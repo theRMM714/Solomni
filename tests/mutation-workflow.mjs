@@ -1,0 +1,144 @@
+// 突变工作流自检：钉住「plan 产出 → GitHub 矩阵消费」「没有分片必须失败」「发布先确认报告再动分支」三条契约。
+// 为什么要单开一个自检：这三处出错时 workflow 仍是**语法合法**的（矩阵求值是 GitHub 侧运行时错误，
+// 脚本里的静默 exit 0 也不是语法问题），actionlint / zizmor 都判绿——只能靠本地断言把语义钉住。
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const mutation = require("./lib/mutation.js");
+const merge = require("./lib/mutation-merge.js");
+const markers = require("./lib/markers.js");
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8");
+const WF = read(".github", "workflows", "mutants.yml");
+const PLAN = read("tests", "mutation-plan.mjs");
+const MERGE_CLI = read("tests", "ci-mutation-merge.mjs");
+const PUBLISH = read("tests", "ci-mutation-publish.mjs");
+
+/** 目的：把分片清单包成 GitHub 的矩阵对象；数组会被 strategy 判「A sequence was not expected」。 */
+function checkMatrixShape() {
+  const matrix = mutation.matrixOf(["1/3", "2/3", "3/3"]);
+  assert.ok(matrix && typeof matrix === "object" && !Array.isArray(matrix), "matrixOf 必须给对象：strategy.matrix 不接受裸数组");
+  assert.deepEqual(matrix, { include: [{ shard: "1/3" }, { shard: "2/3" }, { shard: "3/3" }] }, "分片清单必须挂在 include 下，每项一个 shard");
+  assert.deepEqual(mutation.matrixOf([]), { include: [] }, "空分片也要是对象（形状稳定，调用方不用分支）");
+
+  // 产出端与消费端必须同形：plan 写 p.matrix，workflow 读 needs.plan.outputs.matrix。
+  assert.ok(WF.includes("JSON.stringify(p.matrix)"), "plan 必须把 matrix 对象写进 GITHUB_OUTPUT");
+  assert.ok(!WF.includes("JSON.stringify(p.include)"), "不许再写 p.include：裸数组就是 run 45190171729 的根因");
+  assert.ok(WF.includes("matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}"), "mutation 的矩阵必须仍从 plan 输出读");
+  assert.ok(WF.includes("needs.plan.result == 'success'"), "plan 没成功时不许造分片 job");
+}
+
+/** 目的：plan 脚本真跑一次，确认落盘的 JSON 就是 workflow 消费的形状（不靠猜）。 */
+function checkPlanOutput() {
+  const run = spawnSync(process.execPath, [path.join(ROOT, "tests", "mutation-plan.mjs"), "--fallback=2"], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 5 * 60 * 1000,
+  });
+  assert.equal(run.status, 0, "mutation-plan 必须能跑通：" + String(run.stderr || run.stdout).slice(-400));
+  const plan = JSON.parse(read("target", "mutation-plan.json"));
+  assert.equal(plan.include, undefined, "计划里不该再有 include 字段（形状已收口到 matrix）");
+  assert.ok(plan.matrix && typeof plan.matrix === "object" && !Array.isArray(plan.matrix), "计划必须带 matrix 对象");
+  assert.ok(Array.isArray(plan.matrix.include), "plan.matrix.include 必须是数组");
+  assert.equal(plan.matrix.include.length, plan.shards.length, "矩阵项数必须等于分片数");
+  plan.shards.forEach((s, i) => assert.equal(plan.matrix.include[i].shard, s, "第 " + i + " 片必须对得上 matrix.include[" + i + "].shard"));
+}
+
+/** 目的：数变异体的解析与管道缓冲；默认 1 MiB 会让 --list 的输出 ENOBUFS 并悄悄退回固定片数。 */
+function checkCounting() {
+  const many = Array.from({ length: 5000 }, (_, i) => ({ file: "src/x.rs", line: i + 1, col: 1 }));
+  assert.equal(mutation.countMutants(JSON.stringify(many)), 5000, "整段 JSON 数组要数得对");
+  assert.equal(mutation.countMutants(JSON.stringify({ mutants: many })), 5000, "--list --json 的 {mutants:[…]} 形状要数得对");
+  assert.equal(mutation.countMutants(many.map((m) => JSON.stringify(m)).join("\n")), 5000, "逐行 JSONL 要数得对");
+  assert.equal(mutation.countMutants("src/x.rs:3:7: replace + with -\nsrc/y.rs:9:2: replace < with >"), 2, "纯文本按 file:line:col 行数");
+  assert.equal(mutation.countMutants(""), 0, "空输出算 0，不算错");
+  assert.ok(mutation.LIST_MAX_BUFFER >= 8 * 1024 * 1024, "LIST_MAX_BUFFER 必须显著高于 Node 默认的 1 MiB");
+  assert.ok(PLAN.includes("maxBuffer: mutation.LIST_MAX_BUFFER"), "plan 脚本必须把 LIST_MAX_BUFFER 传给 spawnSync");
+}
+
+/** 目的：没有分片报告时合并必须抛错（不是空跑通过），否则发布环节会清掉上一份结论。 */
+function checkMergeEmpty(tmp) {
+  fs.mkdirSync(path.join(tmp, "target", "shards"), { recursive: true });
+  assert.throws(() => merge.mergeShards(tmp), merge.NoShardReportsError, "没有分片报告时必须抛 NoShardReportsError");
+  assert.ok(!fs.existsSync(path.join(tmp, "target", "mutation-report.json")), "失败时不许留下半份报告");
+  assert.ok(!MERGE_CLI.includes("process.exit(0)"), "合并入口不许对空分片静默成功");
+  assert.ok(MERGE_CLI.includes("process.exit(1)"), "合并入口必须对空分片给非零退出");
+  assert.ok(!PUBLISH.includes("::warning title=ci-mutation 未发布::"), "发布脚本不许把「报告缺失」降级成 warning");
+  assert.ok(PUBLISH.includes("::error title=ci-mutation 未发布::"), "发布脚本必须把「报告缺失」判成错误");
+}
+
+/** 目的：分片真合并——状态取最坏、文件拼齐、报告落盘。 */
+function checkMergeShards(tmp) {
+  const shard = (name, body, missed) => {
+    const dir = path.join(tmp, "target", "shards", name, "target");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "mutation-report.json"), JSON.stringify(body));
+    if (missed) fs.writeFileSync(path.join(dir, "missed.txt"), missed + "\n");
+  };
+  shard("mutation-shard-0", {
+    scope: "weekly", shard: "1/2", shards: 2, status: "missed", summary: "1 个漏网",
+    files: ["src/units/pure/permission/domain/permission.rs"], exitCode: 2, ms: 1000,
+  }, "src/units/pure/permission/domain/permission.rs:12:5: replace == with !=");
+  shard("mutation-shard-1", {
+    scope: "weekly", shard: "2/2", shards: 2, status: "all-caught", summary: "全捕获",
+    files: ["src/units/pure/permission/domain/permission.rs"], exitCode: 0, ms: 900,
+  });
+
+  const { report, reportPath } = merge.mergeShards(tmp);
+  assert.equal(report.status, "missed", "两片取最坏：missed 压过 all-caught");
+  assert.equal(report.exitCode, 2, "missed 对应退出码 2");
+  assert.equal(report.shards, 2, "分片数按报告条数");
+  assert.equal(report.shardsExpected, 2, "期望片数读自分片 body.shards");
+  assert.equal(report.shardReports.length, 2, "逐片记录要齐");
+  assert.deepEqual(report.files, ["src/units/pure/permission/domain/permission.rs"], "文件清单去重");
+  assert.ok(fs.existsSync(reportPath), "报告必须落盘");
+  assert.equal(JSON.parse(fs.readFileSync(reportPath, "utf8")).status, "missed", "落盘报告与返回值一致");
+  const missedTxt = fs.readFileSync(path.join(tmp, "mutants.out", "missed.txt"), "utf8");
+  assert.ok(missedTxt.includes("mutation-shard-0"), "漏网清单要标出片名");
+  assert.ok(missedTxt.includes("replace == with !="), "漏网清单要带原始行");
+}
+
+/** 目的：发布 job 的步骤顺序——先确认报告在，再重建分支；反过来就是「清空 + warning」。 */
+function checkPublishOrder() {
+  const at = (s) => WF.indexOf(s);
+  const download = at("取回突变产物");
+  const verify = at("确认报告存在");
+  const wipe = at("把 ci-mutation 重建为空分支");
+  const publish = at("tests/ci-mutation-publish.mjs");
+  assert.ok(download > 0, "发布 job 必须先取回突变产物");
+  assert.ok(verify > download, "确认报告存在必须排在取产物之后");
+  assert.ok(wipe > verify, "重建空分支必须排在确认报告之后——顺序反了就会丢掉上一份 weekly 结论");
+  assert.ok(publish > wipe, "写入分支必须排在重建之后");
+  assert.ok(WF.includes("target/mutation-report.json"), "确认步骤必须判报告文件");
+  assert.ok(WF.includes("needs.merge.result == 'success'"), "合并没成功时不许发布");
+}
+
+function selfTest() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "solomni-mutation-workflow-"));
+  try {
+    checkMatrixShape();
+    checkPlanOutput();
+    checkCounting();
+    checkMergeEmpty(tmp);
+    checkMergeShards(tmp);
+    checkPublishOrder();
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+try {
+  selfTest();
+  console.log("突变工作流契约：矩阵对象 / 计划落盘 / 计数缓冲 / 空分片失败 / 分片合并 / 发布顺序 全通过");
+  console.log(markers.TEXT.MUTATION_WORKFLOW_OK);
+} catch (e) {
+  console.error("突变工作流自检失败：" + String(e && e.message ? e.message : e));
+  process.exit(1);
+}
