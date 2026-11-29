@@ -68,6 +68,8 @@
 - VM guest 的 per-call 断网由 guest helper 按策略里的 net 做 `unshare(CLONE_NEWNET)`；失败 fail-closed。
 - guest 与本机 Linux 共用 `src/kernel/contracts/fence.rs` 的 `LINUX_READ_ONLY_BASELINE`：除运行库与解释器目录外，含 DNS 配置（`/etc/resolv.conf`、`/etc/hosts`、`/etc/nsswitch.conf`，以及 `resolv.conf` 符号链接常指向的 `/run/systemd/resolve`、`/run/resolvconf`）与 Debian / RHEL 两系的 CA 路径；缺路径由消费者跳过。基线漏掉 DNS 会让 guest 内解析直接失败，漏掉 CA 会让不带 `-k` 的 HTTPS 校验失败。
 - Windows 的容器身份 = `会话租约 + agent + 可达根集合`（`home`、`cwd` 与每条授予都参与派生）：网络档位不进身份。切网络档保留租约、SID 与已授 ACL，不重写 DACL；换模块或 `cwd` 会改变可达根集合，因而换 SID 并重写 ACL。
+- 机器级授权（`sandbox.machine.windows.write_acl`）是运行期事实，不是启动快照：`FenceAuthority` 一份事实同时供工具执行器、`SandboxMode` 与 `/api/state` 读。运行中打开立即生效、机器级预授在后台补齐（失败只记 `phase=failed` 与原因，逐次执行仍按实际准备结果裁决）；运行中关闭立即停止写权限项，并丢掉在世会话（下次调用按新档重取令牌），**不撤已授 ACL**、不重写 DACL。有会话在生成时拒绝切换；`SOLOMNI_FENCE_WRITE` 生效时授权被锁定，只认这个环境变量，运行中不能改。
+- 首次启动的授权写盘后不再整体重启：本次进程继续启动，机器级预授走同一个后台端口。
 
 ## 六、根 ceiling + 子会话逐层收窄
 
@@ -90,6 +92,7 @@
 - 策略不支持出站时从“更多会话设置”编辑成联网档同样被拒，会话仍是离线（`edit_rejects_online_profile_when_the_policy_cannot_reach_network`，`src/tests/session/tree.rs`）。
 - 代理不默认联网；显式联网但策略不支持出站时同样被拒（`proxy_creation_follows_the_default_profile`、`proxy_creation_rejects_explicit_online_when_policy_cannot_reach_network`，`src/tests/runtime/proxy.rs`）。
 - CI 的 `--fence-live` 门禁把安全探针的环境跳过记 `quality-fail`，不许当成通过（`tests/gates/steps.js` 的 `securitySkipsIn`）；`--strict-env` 没带 `--fence-live` 同样失败。
+- 运行中开关机器级授权即时生效：开→授权为真且就绪，关→授权为假并丢掉在世会话；生成中拒绝切换，关授权不撤已授 ACL（`toggling_machine_authorization_takes_effect_without_restart`，`src/tests/session/edit.rs`）。
 - 围栏路径的根内判定在规范化失败时拒绝含上级段的路径（`inside_root_rejects_parent_escape_even_when_canonicalize_fails`，`src/kernel/detail/confine/windows/tests.rs`）。
 
 ## 改动本单元时必须同步

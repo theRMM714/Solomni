@@ -282,21 +282,10 @@ fn main() {
     let fence_write_env = std::env::var("SOLOMNI_FENCE_WRITE")
         .ok()
         .filter(|v| v == "1" || v == "0");
-    let authorized = entry::startup::authorize(
+    let mut authorized = entry::startup::authorize(
         fence_write_env.as_deref(),
         sandbox_cfg.machine.windows.write_acl,
     );
-    let sandbox_mode = Arc::new(kernel::api::fence::SandboxMode::new(
-        fence_cap.fs && (!kernel::api::platform::HAS_EXTERNAL_ACL_STEP || authorized),
-        fence_cap.net && (!kernel::api::platform::HAS_EXTERNAL_ACL_STEP || authorized),
-        fence_cap.tree,
-        true,
-    ));
-    // 授权开关：工具进程与启动报告共用这一份（环境变量只在这里生效一次）。
-    let write_allowed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(authorized));
-    // 先报事实：本机能力 + 容器授权；缺什么由创建会话时的策略选择如实呈现。
-    let fence_report = entry::startup::FenceReport::new(fence_cap.clone(), authorized);
-    entry::startup::print_fence_report(&fence_report);
 
     // 这一次调用要不要常驻运行时：判据只认命令声明里的 `runtime`（`systools/commands.yaml`）。
     // 分派与启动引导共用这一份判定：一次性命令不占视图盘、不起存储自动任务、不拉常驻服务，也不做首次授权问答。
@@ -306,6 +295,7 @@ fn main() {
     };
 
     let tty = std::io::stdin().is_terminal();
+    let mut just_authorized = false;
     // 提问用完就把 stdin 锁放掉：后面的 CLI 还要从同一个 stdin 读命令。
     if runtime_needed {
         let mut stdin = std::io::stdin().lock();
@@ -321,12 +311,12 @@ fn main() {
             &mut stderr,
         ) {
             Ok(true) => {
+                // 首次授权不再整体重启：授权事实立刻生效，机器级预授在后台补齐。
+                authorized = true;
+                just_authorized = true;
                 eprintln!(
-                    "[沙箱] 已写入 data/.home/settings.yaml；启动器会把本进程整体重启（直接运行二进制时请重新启动）。"
+                    "[沙箱] 已写入 data/.home/settings.yaml；机器级预授在后台进行（不用重启）。"
                 );
-                // 首次授权那一趟顺手把机器级预授做掉：之后的会话不必再重写这批 ACL。
-                entry::portable::ensure_after_authorize(&root);
-                std::process::exit(presentation::web::RESTART_EXIT_CODE);
             }
             Ok(false) => {}
             Err(e) => {
@@ -335,8 +325,38 @@ fn main() {
             }
         }
     }
-    // 启动只读对账：机器级预授缺项时只提示（不静默慢写、不阻断）；首次授权那一趟已当场补过。
-    if authorized && runtime_needed {
+    // 授权事实只构造一次：工具执行器、Web 状态页与设置联动读同一份，运行中开关都改它。
+    let authority = Arc::new(kernel::api::fence::FenceAuthority::new(
+        authorized,
+        fence_write_env.is_some(),
+    ));
+    let sandbox_mode = Arc::new(
+        kernel::api::fence::SandboxMode::new(fence_cap.fs, fence_cap.net, fence_cap.tree, true)
+            .with_authority(Arc::clone(&authority)),
+    );
+    // 先报事实：本机能力 + 容器授权；缺什么由创建会话时的策略选择如实呈现。
+    let fence_report = entry::startup::FenceReport::new(fence_cap.clone(), authorized);
+    entry::startup::print_fence_report(&fence_report);
+
+    if just_authorized {
+        // 首次授权：后台补齐机器级预授，本次进程继续服务（不再整体重启）。
+        authority.begin_prepare();
+        let authority = Arc::clone(&authority);
+        let ensure_root = root.clone();
+        std::thread::spawn(
+            move || match entry::portable::ensure_machine(&ensure_root) {
+                Ok(()) => authority.mark_ready(),
+                Err(e) => {
+                    eprintln!(
+                        "[沙箱] 机器级预授未完成：{}（可稍后用 solomni --setup=fence 重跑）",
+                        e
+                    );
+                    authority.mark_failed(e);
+                }
+            },
+        );
+    } else if authorized && runtime_needed {
+        // 启动只读对账：机器级预授缺项时只提示（不静默慢写、不阻断）。
         entry::portable::fence_hint(&root);
     }
     // **会话形状的声明**（systools/loops.yaml + systools/profiles.yaml）：段与角色、会话类型各一张表，
@@ -379,7 +399,7 @@ fn main() {
     let tools = kernel::detail::process::ProcTools::new(
         std::env::current_exe().unwrap_or_default(),
         root.clone(),
-        std::sync::Arc::clone(&write_allowed),
+        authority.flag(),
     )
     .with_mode(std::sync::Arc::clone(&sandbox_mode));
     // 内核的文件事务先装上跨进程锁的落点：各单元写盘时不必逐个穿这一层（显式传入仍优先）。
@@ -538,7 +558,7 @@ fn main() {
                         kernel::detail::ProcessSessions::new(
                             std::env::current_exe().unwrap_or_default(),
                             root.clone(),
-                            std::sync::Arc::clone(&write_allowed),
+                            authority.flag(),
                             std::sync::Arc::clone(&book),
                         )
                         .with_mode(std::sync::Arc::clone(&sandbox_mode)),
@@ -675,7 +695,14 @@ fn main() {
         secrets,
         decls,
     )
-    .with_base_roots(base_roots);
+    .with_base_roots(base_roots)
+    .with_fence_authority(
+        Arc::clone(&authority),
+        Some(Arc::new({
+            let root = root.clone();
+            move || entry::portable::ensure_machine(&root)
+        })),
+    );
 
     // 隐藏模式：实测一条通道支不支持原生工具调用，并把确定结论写回 models.yaml（要真实网络）。
     if let Some(i) = args.iter().position(|a| a == "--probe-tools") {
@@ -814,7 +841,12 @@ fn main() {
         let code = match presentation::cli::shell::run_words(&faces, &system, &words, &opts) {
             presentation::cli::shell::Outcome::Done(code) => code,
             presentation::cli::shell::Outcome::Web(port) => {
-                entry::web::serve_web(faces.clone(), port, &fence_report);
+                entry::web::serve_web(
+                    faces.clone(),
+                    port,
+                    &fence_report,
+                    Some(Arc::clone(&authority)),
+                );
                 0
             }
             presentation::cli::shell::Outcome::Exit => 0,
@@ -829,6 +861,7 @@ fn main() {
             faces,
             flags.port.unwrap_or(presentation::web::DEFAULT_PORT),
             &fence_report,
+            Some(Arc::clone(&authority)),
         );
     } else {
         // CLI 里输入 web 可直接转入 Web，无需重启进程（入站面可克隆，两份呈现共用同一个核心）。
@@ -846,7 +879,12 @@ fn main() {
             ) {
                 presentation::cli::CliExit::Exit => break,
                 presentation::cli::CliExit::Web(port) => {
-                    entry::web::serve_web(faces.clone(), port, &fence_report);
+                    entry::web::serve_web(
+                        faces.clone(),
+                        port,
+                        &fence_report,
+                        Some(Arc::clone(&authority)),
+                    );
                 }
             }
         }

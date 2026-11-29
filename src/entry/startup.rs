@@ -53,7 +53,7 @@ pub(crate) fn ask_yes_no<R: BufRead, W: Write>(
     }
 }
 
-/// 目的：把 Windows 的写 ACL 授权落进设置；调用方负责在成功后整体重启。
+/// 目的：把 Windows 的写 ACL 授权落进设置；调用方负责让授权事实立即生效（不用重启）。
 pub(crate) fn write_acl_setting(
     registry: &mut dyn crate::units::business::catalog::registry::api::Registry,
     value: bool,
@@ -64,7 +64,7 @@ pub(crate) fn write_acl_setting(
 }
 
 /// 目的：首次启动（没有 settings.yaml）时先给一次授权机会；只 Windows、只 TTY、无环境变量覆盖。
-///   返回 true = 已写盘，调用方应以 75 整体重启；false = 没写（用户暂不授权/不适用）。
+///   返回 true = 已写盘，调用方继续本次启动并在后台补机器级预授；false = 没写（用户暂不授权/不适用）。
 pub(crate) fn maybe_onboard_windows<R: BufRead, W: Write>(
     settings_exists: bool,
     tty: bool,

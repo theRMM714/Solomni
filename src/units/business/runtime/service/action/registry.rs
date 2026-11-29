@@ -111,12 +111,11 @@ impl Handle {
                 Ok(Acted::Done(serde_json::json!({ "ok": ok })))
             }
             "set_settings" => {
-                let before = self.settings()?.sandbox;
+                // 机器级围栏授权在核心线程里随设置一起切换：开授权后台预授，关授权丢在世会话；
+                // 两者都不需要整体重启（restart 恒为 false，保留字段给既有前端）。
                 self.apply_settings(args)?;
-                let after = self.settings()?.sandbox;
-                // 机器级围栏授权是进程级启动事实：变了就要求整体重启，避免旧授权半生效。
                 Ok(Acted::Done(
-                    serde_json::json!({ "ok": true, "restart": before != after }),
+                    serde_json::json!({ "ok": true, "restart": false }),
                 ))
             }
             other => Err(format!("未知的登记处动作：{}", other)),

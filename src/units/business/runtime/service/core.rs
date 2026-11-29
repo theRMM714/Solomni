@@ -35,6 +35,10 @@ pub struct Core {
     /// 目的：项目内基础工具链的只读安装根（python / node / cc）——shell 每次调用都放行它们。
     ///  来源是组合根读到的 active.json；不按 agent 的模块重复注入。
     pub(super) base_roots: Vec<std::path::PathBuf>,
+    /// 目的：机器级围栏授权的运行期事实（与工具执行器、Web 状态页共用同一份）。
+    authority: Arc<crate::kernel::api::fence::FenceAuthority>,
+    /// 目的：机器级预授的端口（组合根接 entry 的 SetupHost）；None = 测试装配，不预授。
+    fence_ensure: Option<Arc<dyn Fn() -> Result<(), String> + Send + Sync>>,
     /// 目的：工具总表与机制席位的入站面（授权两张表；名字表由组合根另取）——**表本体在 `tools` 单元里**，与册子互不依赖。
     pub(super) systools: Arc<dyn Tools>,
     /// 目的：回合状态本体（`turn_state`）——在世会话表、运行态与创建占位、裁决队、每会话的 shell 活进程槽。
@@ -151,6 +155,8 @@ impl Core {
             Arc::clone(&log),
         );
         let c = Core {
+            authority: Arc::new(crate::kernel::api::fence::FenceAuthority::new(false, false)),
+            fence_ensure: None,
             registry,
             history,
             vm,
@@ -200,6 +206,84 @@ impl Core {
         self.base_roots = roots.clone();
         self.turn.set_base_roots(roots);
         self
+    }
+
+    /// 目的：注入机器级围栏授权的运行期事实与预授端口（组合根调用一次）。
+    pub fn with_fence_authority(
+        mut self,
+        authority: Arc<crate::kernel::api::fence::FenceAuthority>,
+        ensure: Option<Arc<dyn Fn() -> Result<(), String> + Send + Sync>>,
+    ) -> Core {
+        self.authority = authority;
+        self.fence_ensure = ensure;
+        self
+    }
+
+    /// 目的：设置写盘 + 机器级围栏授权的联动（`set_settings` 的唯一落点）。
+    /// 约束：授权变化要先查环境变量锁与运行中的会话，再写设置；关授权只丢在世会话，不撤已授 ACL。
+    pub(crate) fn set_app_settings(&mut self, app: AppSettings) -> Result<(), String> {
+        let before = self
+            .registry()
+            .app_settings()
+            .sandbox
+            .machine
+            .windows
+            .write_acl;
+        let next = app.sandbox.machine.windows.write_acl;
+        let changed = crate::kernel::api::platform::HAS_EXTERNAL_ACL_STEP && before != next;
+        if changed {
+            if self.authority.locked() {
+                return Err(
+                    "机器级围栏授权由 SOLOMNI_FENCE_WRITE 锁定：运行中不能改；去掉这个环境变量并重启后再改"
+                        .to_string(),
+                );
+            }
+            if self.turn.running_iter().next().is_some() {
+                return Err("有会话正在生成：先停止或等它结束，再改机器级围栏授权".to_string());
+            }
+        }
+        self.registry_write(|r| r.set_app_settings(app))?;
+        if changed {
+            self.switch_fence_authority(next);
+        }
+        Ok(())
+    }
+
+    /// 目的：运行中切换机器级授权。
+    /// 开：立即生效，机器级预授在后台跑；关：立即停止写权限项，丢掉在世会话（不撤已授 ACL）。
+    fn switch_fence_authority(&mut self, on: bool) {
+        if on {
+            self.authority.begin_prepare();
+            let Some(ensure) = self.fence_ensure.clone() else {
+                self.authority.mark_ready();
+                return;
+            };
+            let authority = Arc::clone(&self.authority);
+            std::thread::spawn(move || match ensure() {
+                Ok(()) => authority.mark_ready(),
+                Err(e) => {
+                    eprintln!(
+                        "[沙箱] 机器级预授未完成：{}（可稍后用 solomni --setup=fence 重跑）",
+                        e
+                    );
+                    authority.mark_failed(e);
+                }
+            });
+            return;
+        }
+        self.authority.off();
+        let sids: Vec<String> = self
+            .turn
+            .sessions_iter()
+            .map(|(sid, _)| sid.to_string())
+            .collect();
+        for sid in sids {
+            if let Err(e) = self.residents.reap(&sid) {
+                self.log
+                    .warn("runtime::fence", &format!("回收常驻服务租约未完成：{}", e));
+            }
+            self.turn.take(&sid);
+        }
     }
 
     /// 目的：模块的**有效**启用（用户覆盖 ?? 作者默认）。

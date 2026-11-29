@@ -100,7 +100,7 @@
 - **未授权不等于无围栏**：Windows 的容器围栏（路径级可达范围与断网）要授权才装得上；Linux / macOS 的围栏在守门进程里自足，不受授权影响。
 - **围栏要用就征得同意**：Windows 的路径级围栏要写本机权限项，程序**默认不写**——只有显式授权（`settings.yaml` 的 `sandbox.machine.windows.write_acl: true` 或 `SOLOMNI_FENCE_WRITE=1`）才做；授权后每次写入逐条列出并记进台账。
 - 授权台账、启动对账与按条处置的语义见 [docs/kernel/README.md](docs/kernel/README.md)；分层边界见 [ARCHITECTURE.md](ARCHITECTURE.md)。
-- **首次启动先问一次**：没有 `data/.home/settings.yaml` 时，Windows 上先问是否授权写 ACL；选是就写盘并整体重启，选否不写任何设置。授权后本机围栏才可用；没有授权时创建「本机围栏」会被拒绝。
+- **首次启动先问一次**：没有 `data/.home/settings.yaml` 时，Windows 上先问是否授权写 ACL；选是就写盘并立即生效（机器级预授在后台补齐），选否不写任何设置。授权后本机围栏才可用；没有授权时创建「本机围栏」会被拒绝。
 - **Web 围栏横幅**：本机缺文件系统围栏或网络围栏时显示，说明「带围栏的执行环境创建时会被拒绝，可以改用无沙箱」；不再有进程级降级开关。
 - 上传同名文件绝不静默覆盖（覆盖 / 改名 / 取消）。
 

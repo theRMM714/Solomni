@@ -595,7 +595,7 @@ function settingsForm() {
   // 思考等级目录：标签即档位，顺序即界面顺序。模型登记只能引用这里的标签。
   const thinkLevels = thinkingTagsEditor(app.thinkingLevels());
   // 沙箱策略按会话选；这里只剩「这台机器允许写目录 ACL」这一项机器授权。
-  const writeAcl = checkbox('允许 Windows 写本机目录 ACL', !!(machine.windows && machine.windows.write_acl), '只影响 Windows 的容器围栏；改了要重启');
+  const writeAcl = checkbox('允许 Windows 写本机目录 ACL', !!(machine.windows && machine.windows.write_acl), '只影响 Windows 的容器围栏；保存后立即生效，机器级预授在后台补齐');
   const st = state.settings.storage || {};
   const stPeriodic = checkbox('启用全局周期回收', st.periodic_gc !== false, '关掉只停周期；构建前 headroom 始终启用');
   const stInterval = numberInput('全局自动回收间隔（分钟，至少 15）', st.gc_interval_minutes == null ? 15 : st.gc_interval_minutes, 15, 10080);
@@ -649,8 +649,8 @@ async function saveSettings(c, f, saveBtn) {
   try {
     const saved = await api('POST', app.actionUrl('set_settings'), collectSettings(f));
     await app.refreshState();
-    c.setMsg(saved && saved.restart ? '已保存：机器授权变更，正在重启…' : '已保存');
-    ui.toast(saved && saved.restart ? 'warn' : 'ok', saved && saved.restart ? '已保存，正在重启…' : '设置已保存');
+    c.setMsg('已保存');
+    ui.toast('ok', '设置已保存');
   } catch (e) {
     c.setMsg(e.message, true);
   } finally {

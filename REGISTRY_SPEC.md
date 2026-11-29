@@ -114,7 +114,7 @@ data/.home/
 - 本机只保留机器级授权：`sandbox.machine.windows.write_acl` 决定 Windows 能否写目录 ACL；没有全局网络开关、强制等级、降级询问、主机只读根或全局黑白名单。每条会话要什么由所选策略声明的能力与 `AccessPlan` 决定。
 - `settings.yaml` 用 `deny_unknown_fields`：旧键（`default_sandbox`、`sandbox.policy.network`、`sandbox.defaults`、`sandbox.scope` 等）会让加载报 `settings.yaml 配置非法`；项目不保留迁移层。
 - 权限语义只有一份权威：`docs/permission/README.md`。
-- 首次启动（`data/.home/` 下还没有 `settings.yaml`）在 Windows 上先问一次是否授权 `windows.write_acl`：选是就写盘并以退出码 75 整体重启；选否不写任何设置。这样默认不写本机权限项。
+- 首次启动（`data/.home/` 下还没有 `settings.yaml`）在 Windows 上先问一次是否授权 `windows.write_acl`：选是就写盘并立即生效（机器级预授在后台补齐，不整体重启）；选否不写任何设置。这样默认不写本机权限项。
 - `sandbox.machine.windows.write_acl` 可被环境变量 `SOLOMNI_FENCE_WRITE=1/0` 临时覆盖（优先级高于设置，启动报告与工具进程用同一个值）；它只影响 Windows 的目录 ACL；环境变量生效时不再做首次授权引导。
 - `llm_timeout_secs` 是单次模型调用的总预算，全局通用：连接之外，等响应头 / 读响应体 / 整体都用它；非流式下供应商要等整段生成完才发响应头，单独设一个小的「头超时」会把几十秒的正常长回复误判成不通；预算用尽 = 中断这一轮并如实告知（用户可以点「继续」重试），不是把会话作废。
 - 模型调用次数没有上限：工具循环跑到模型不再发起调用为止（执行席与讨论席一样），用户随时可以点「停止」；`discuss_remind_cap` 只是提醒次数：提醒到顶就如实记一行"未回应"放过它，整轮继续。
