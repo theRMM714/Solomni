@@ -3,7 +3,7 @@
 //! 不管：授权与撤销（在 acl）、台账（在 ledger）、环境与程序名改写（在 launch）、策略（在 confine::windows::prepare_fence）。
 //! 联动：由 confine 的 Windows 后端（prepare_fence / run_fenced）调用；失败如实返回而非假装成功。
 
-use crate::kernel::contracts::fence::{Access, FENCE_FAILED, FencePlan, Reach};
+use crate::kernel::contracts::fence::{FENCE_FAILED, FencePlan};
 use crate::kernel::detail::io::env;
 use std::ffi::c_void;
 use std::os::windows::ffi::OsStrExt;
@@ -38,44 +38,14 @@ pub(crate) use relay::{RELAY_FLAG, relay_entry};
 /// 目的：本程序建的容器 profile 前缀（`container_name` 生成的就是它；`--fence-clean` 按它扫整族）。
 pub(crate) const PROFILE_PREFIX: &str = "Solomni.Agent.";
 
-/// 目的：容器名：**按"会话 + agent + 授予清单"派生**（授予指纹）——授予固定后同一 agent 的清单恒定，
-///   于是同一 (会话, agent) 的后续调用复用同一个 SID 与已有 ACE；清单仍进指纹，防止不同授予集合共用一个身份。
-///   工具链/运行包是可信执行基座（授给 baseline），不在指纹里承担范围含义；net 是令牌能力，也不进指纹。
+/// 目的：容器名：**只按"会话租约 + agent"派生**——同一会话的每次调用复用同一个 SID。
+///   授予集合、home、cwd 与网络都不进身份：换模块、换 cwd、切网络档只改令牌能力与本次授权，不换容器身份，
+///   因而不会因为身份变化重写整棵树的 ACL。不同会话、不同 agent 仍是不同身份。
 ///   外层授权与守门进程各自能算出同一个 SID；其它平台行为不变（这个名字只用于 Windows 的容器身份与日志）。
 pub(crate) fn container_name(spec: &FencePlan) -> String {
     // FNV-1a：只为把名字收敛成定长标识（不是安全用途），避免容器名里出现中文与路径。
     // 字段值逐段喂入并补分隔符，避免 ("ab","c") 与 ("a","bc") 撞成同一个身份。
-    let mut parts: Vec<String> = vec![
-        spec.lease.clone(),
-        spec.agent.clone(),
-        spec.home.to_string_lossy().into_owned(),
-        spec.cwd.to_string_lossy().into_owned(),
-    ];
-    // 每条授予按"访问档 + 落点形状 + 路径"喂入：只改访问档也要换身份，否则宽的那次授权会被窄的一次复用。
-    let mut grants: Vec<String> = spec
-        .grants
-        .iter()
-        .map(|g| {
-            let access = match g.access {
-                Access::Read => "r",
-                Access::Write => "w",
-            };
-            let reach = match g.reach {
-                Reach::Dir => "d",
-                Reach::Tree => "t",
-            };
-            format!(
-                "{}{}{}",
-                access,
-                reach,
-                g.path.to_string_lossy().to_ascii_lowercase()
-            )
-        })
-        .collect();
-    grants.sort();
-    grants.dedup();
-    parts.extend(grants);
-    parts.push("\u{1}".to_string());
+    let parts: Vec<String> = vec![spec.lease.clone(), spec.agent.clone(), "\u{1}".to_string()];
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for part in &parts {
         for b in part.as_bytes() {
@@ -246,7 +216,52 @@ pub(crate) const CAPABILITY_NAME: &str = "solomni.fence.baseline";
 /// 目的：派生本产品的能力 SID（存储自持，调用方不必 LocalFree）。
 /// 约束：profile 声明与令牌声明必须用同一个名字，否则 ACE 认不上。
 pub(crate) fn product_capability_sid() -> Result<Vec<u8>, String> {
-    let name: Vec<u16> = std::ffi::OsStr::new(CAPABILITY_NAME)
+    derive_capability_sid(CAPABILITY_NAME)
+}
+
+/// 目的：每模块数据能力名——模块自己的 userdata 只授给这个能力，不授给会话 SID。
+///   换模块不换容器身份，令牌按本次调用的写根决定带哪个模块能力。
+pub(crate) fn module_capability_name(id: &str) -> String {
+    format!("solomni.module.{}.data", id)
+}
+
+/// 目的：派生某模块的数据能力 SID（存储自持，调用方不必 LocalFree）。
+pub(crate) fn module_capability_sid(id: &str) -> Result<Vec<u8>, String> {
+    derive_capability_sid(&module_capability_name(id))
+}
+
+/// 目的：路径在某个根下时，取它下面第一级目录名（模块 id）。
+/// 约束：逐分量、大小写不敏感；只用于识别模块私有区，不做安全判定。
+pub(crate) fn first_component_under(path: &Path, base: &Path) -> Option<String> {
+    let mut left = path.components();
+    for want in base.components() {
+        let got = left.next()?;
+        if !got
+            .as_os_str()
+            .to_string_lossy()
+            .eq_ignore_ascii_case(&want.as_os_str().to_string_lossy())
+        {
+            return None;
+        }
+    }
+    left.next()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .filter(|s| !s.is_empty())
+}
+
+/// 目的：本次调用要写的模块私有区属于哪个模块——决定令牌带哪个模块数据能力。
+/// 参数：root 是产品安装根（私有区在 data/modules/<id> 下）。
+/// 返回：写根里第一个落在模块私有区的模块 id；没有模块私有区写根时 None。
+pub(crate) fn module_data_capability(spec: &FencePlan, root: &Path) -> Option<String> {
+    let data = crate::kernel::domain::layout::modules_data(root);
+    spec.write_roots()
+        .into_iter()
+        .find_map(|p| first_component_under(&p, &data))
+}
+
+/// 目的：按名字派生自定义包能力 SID；产品基线与每模块数据能力共用这一条。
+fn derive_capability_sid(name: &str) -> Result<Vec<u8>, String> {
+    let wide_name: Vec<u16> = std::ffi::OsStr::new(name)
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
@@ -256,7 +271,7 @@ pub(crate) fn product_capability_sid() -> Result<Vec<u8>, String> {
     let mut cap_count = 0u32;
     let ok = unsafe {
         DeriveCapabilitySidsFromName(
-            name.as_ptr(),
+            wide_name.as_ptr(),
             &mut groups,
             &mut group_count,
             &mut caps,
@@ -265,8 +280,8 @@ pub(crate) fn product_capability_sid() -> Result<Vec<u8>, String> {
     };
     if ok == 0 || caps.is_null() || cap_count == 0 {
         return Err(format!(
-            "派生产品能力 SID 失败（{}，count={}）",
-            CAPABILITY_NAME, cap_count
+            "派生能力 SID 失败（{}，count={}）",
+            name, cap_count
         ));
     }
     let first = unsafe { *caps };
@@ -311,8 +326,9 @@ pub(crate) fn relay_run(
     spec: &FencePlan,
     command: &str,
     ports: &[u16],
+    root: Option<&Path>,
 ) -> Result<i32, String> {
-    relay::run(sid, spec, command, ports)
+    relay::run(sid, spec, command, ports, root)
 }
 
 /// 目的：把工具命令包成容器里要跑的整条命令行：交系统 shell 解释，并配上容器里该用的程序（shell 自身）与 cwd。
@@ -345,19 +361,25 @@ pub(crate) fn container_command(spec: &FencePlan, command: &str) -> (PathBuf, St
 /// 目的：在给定容器身份下起一个进程（stdio 继承调用方的三个标准句柄；环境 = 围栏白名单 + `extra_env`）。
 /// 参数：`app` 给 `None` 时让 Windows 自己解析命令行首词；`command` 只用来算环境白名单，不参与启动。
 /// 返回：起不来的进程句柄（调用方负责 `wait_and_reap`）。
+pub(crate) struct ContainerLaunch<'a> {
+    pub(crate) command: &'a str,
+    pub(crate) app: Option<&'a Path>,
+    pub(crate) cmdline: &'a str,
+    pub(crate) cwd: &'a Path,
+    pub(crate) extra_env: &'a [(String, String)],
+}
+
 pub(crate) fn spawn_in_container(
     sid: PSID,
     spec: &FencePlan,
-    command: &str,
-    app: Option<&Path>,
-    cmdline: &str,
-    cwd: &Path,
-    extra_env: &[(String, String)],
+    root: Option<&Path>,
+    launch: &ContainerLaunch<'_>,
 ) -> Result<PROCESS_INFORMATION, String> {
     // 环境块显式给（见 fence_env）：子进程拿到的就是白名单本身，不靠"守门进程恰好继承了什么"。
-    let mut env = crate::kernel::detail::launch::fence_env(spec, command);
+    let mut env = crate::kernel::detail::launch::fence_env(spec, launch.command);
     env.extend(
-        extra_env
+        launch
+            .extra_env
             .iter()
             .map(|(k, v)| (std::ffi::OsString::from(k), std::ffi::OsString::from(v))),
     );
@@ -373,10 +395,21 @@ pub(crate) fn spawn_in_container(
     // net=true 再加 internetClient（只公网出站，不授 privateNetworkClientServer、不做 loopback 豁免）；net=false 断网。
     let product = product_capability_sid()?;
     let network_sid = internet_client_sid(spec.net.on())?;
+    // 模块私有区只授给该模块的数据能力：令牌按本次写根带能力，换模块就换能力，不换容器身份。
+    let module_sid = match root.and_then(|r| module_data_capability(spec, r)) {
+        Some(id) => Some(module_capability_sid(&id)?),
+        None => None,
+    };
     let mut attrs: Vec<SID_AND_ATTRIBUTES> = vec![SID_AND_ATTRIBUTES {
         Sid: product.as_ptr() as PSID,
         Attributes: SE_GROUP_ENABLED,
     }];
+    if let Some(sid) = module_sid.as_ref() {
+        attrs.push(SID_AND_ATTRIBUTES {
+            Sid: sid.as_ptr() as PSID,
+            Attributes: SE_GROUP_ENABLED,
+        });
+    }
     if let Some(sid) = network_sid.as_ref() {
         attrs.push(SID_AND_ATTRIBUTES {
             Sid: sid.as_ptr() as PSID,
@@ -422,12 +455,12 @@ pub(crate) fn spawn_in_container(
         si.StartupInfo.hStdError = GetStdHandle(STD_ERROR_HANDLE);
     }
     si.lpAttributeList = list;
-    let mut line: Vec<u16> = std::ffi::OsStr::new(cmdline)
+    let mut line: Vec<u16> = std::ffi::OsStr::new(launch.cmdline)
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
-    let app_wide = app.map(wide);
-    let cwd = wide(cwd);
+    let app_wide = launch.app.map(wide);
+    let cwd = wide(launch.cwd);
     let mut pi: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
     let created = unsafe {
         CreateProcessW(
@@ -450,7 +483,10 @@ pub(crate) fn spawn_in_container(
     let err = std::io::Error::last_os_error();
     unsafe { DeleteProcThreadAttributeList(list) };
     if created == 0 {
-        return Err(format!("CreateProcessW 失败（{}）：{}", err, cmdline));
+        return Err(format!(
+            "CreateProcessW 失败（{}）：{}",
+            err, launch.cmdline
+        ));
     }
     Ok(pi)
 }
@@ -468,8 +504,31 @@ pub(crate) fn wait_and_reap(pi: PROCESS_INFORMATION) -> Result<i32, String> {
 }
 
 /// 目的：把工具进程放进容器里跑（常规档：不经回环中继）。
-pub(crate) fn run_in_container(sid: PSID, spec: &FencePlan, command: &str) -> Result<i32, String> {
+/// 参数：root 给产品安装根时，按本次写根给令牌追加对应的模块数据能力；不给则只带产品基线。
+pub(crate) fn run_in_container_at(
+    sid: PSID,
+    spec: &FencePlan,
+    command: &str,
+    root: Option<&Path>,
+) -> Result<i32, String> {
     let (app, cmdline, cwd) = container_command(spec, command);
-    let pi = spawn_in_container(sid, spec, command, Some(&app), &cmdline, &cwd, &[])?;
+    let pi = spawn_in_container(
+        sid,
+        spec,
+        root,
+        &ContainerLaunch {
+            command,
+            app: Some(&app),
+            cmdline: &cmdline,
+            cwd: &cwd,
+            extra_env: &[],
+        },
+    )?;
     wait_and_reap(pi)
+}
+
+/// 目的：不给产品安装根时的容器执行（只给测试用：生产一律走 run_in_container_at，按写根带模块能力）。
+#[cfg(test)]
+pub(crate) fn run_in_container(sid: PSID, spec: &FencePlan, command: &str) -> Result<i32, String> {
+    run_in_container_at(sid, spec, command, None)
 }

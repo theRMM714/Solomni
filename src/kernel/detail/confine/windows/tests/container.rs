@@ -168,8 +168,13 @@ fn container_roundtrip_keeps_module_read_only_and_peer_unreachable() {
     }
     let base = std::env::temp_dir().join(format!("solomni-module-probe-{}", std::process::id()));
     let module = base.join("modules").join("m0");
-    let userdata = module.join("userdata");
+    let userdata = base
+        .join("data")
+        .join("modules")
+        .join("m0")
+        .join("userdata");
     let peer = base.join("session").join("peer");
+    std::fs::create_dir_all(&module).expect("建模块源码目录");
     std::fs::create_dir_all(&userdata).expect("建模块 userdata");
     std::fs::create_dir_all(&peer).expect("建另一席的沙箱");
     std::fs::write(module.join("script.py"), "print(1)\n").expect("写模块脚本");
@@ -198,21 +203,37 @@ fn container_roundtrip_keeps_module_read_only_and_peer_unreachable() {
         }
         panic!("建容器 profile：{}", e);
     }
-    let home = base.join("ledger");
+    let home = base.clone();
     expect_granted(&prepare_fence(&spec, "cmd", &home), "授权应当成功");
     let sid = container_sid(&container).expect("派生容器 SID");
+    // 私有区必须落在**模块能力**上，不是会话 SID：否则换模块/换会话都会重写 ACL，P2 的零写目标不成立。
+    let module_cap = module_capability_sid("m0").expect("派生模块能力 SID");
+    assert!(
+        has_ace_for(module_cap.as_ptr() as PSID, &userdata, RIGHTS_RW),
+        "模块 userdata 应当授给该模块的数据能力"
+    );
+    assert!(
+        !has_ace_for(sid, &userdata, RIGHTS_RW),
+        "模块 userdata 不该授给会话容器 SID"
+    );
 
     // ① 模块目录读得到、userdata 写得进：一条命令验两件事（脚本内容经重定向落进 userdata）。
-    let code = run_in_container(sid, &spec, "type script.py > userdata\\read.txt 2>&1")
-        .expect("容器进程应当能启动");
+    let read_path = userdata.join("read.txt");
+    let code = run_in_container_at(
+        sid,
+        &spec,
+        &format!("type script.py > \"{}\" 2>&1", read_path.display()),
+        Some(&base),
+    )
+    .expect("容器进程应当能启动");
     let read = std::fs::read_to_string(userdata.join("read.txt")).unwrap_or_default();
     assert_eq!(code, 0, "模块目录要读得到、userdata 要写得进：{}", read);
     assert!(read.contains("print(1)"), "模块脚本内容要读得到：{}", read);
 
     // ② 模块目录对 agent 只读：模块根里写不进新文件（写权只来自 rw）。
     let forbidden = module.join("should-not-exist.txt");
-    let code =
-        run_in_container(sid, &spec, "echo x > should-not-exist.txt").expect("容器进程应当能启动");
+    let code = run_in_container_at(sid, &spec, "echo x > should-not-exist.txt", Some(&base))
+        .expect("容器进程应当能启动");
     assert!(
         !forbidden.exists() && code != 0,
         "模块目录对 agent 只读：模块根里不该写得进新文件（exit={}）：{:?}",
@@ -222,10 +243,15 @@ fn container_roundtrip_keeps_module_read_only_and_peer_unreachable() {
 
     // ③ 另一席的沙箱不在任何授权里：明文拿不到（跨 agent 不可达）。
     let peer_file = peer.join("secret.txt");
-    let code = run_in_container(
+    let code = run_in_container_at(
         sid,
         &spec,
-        &format!("type \"{}\" > userdata\\peer.txt 2>&1", peer_file.display()),
+        &format!(
+            "type \"{}\" > \"{}\" 2>&1",
+            peer_file.display(),
+            userdata.join("peer.txt").display()
+        ),
+        Some(&base),
     )
     .expect("容器进程应当能启动");
     let got = std::fs::read_to_string(userdata.join("peer.txt")).unwrap_or_default();
@@ -275,7 +301,11 @@ fn container_runs_a_node_module_tool_with_realpath_skipped() {
     }
     let base = std::env::temp_dir().join(format!("solomni-node-probe-{}", std::process::id()));
     let module = base.join("modules").join("m0");
-    let userdata = module.join("userdata");
+    let userdata = base
+        .join("data")
+        .join("modules")
+        .join("m0")
+        .join("userdata");
     std::fs::create_dir_all(module.join("tools")).expect("建模块 tools");
     std::fs::create_dir_all(&userdata).expect("建模块 userdata");
     // 主脚本 require 同目录的依赖：依赖那一路也要 realpath，光有主模块那个开关不够（这正是两个开关的理由）。
@@ -316,9 +346,10 @@ fn container_runs_a_node_module_tool_with_realpath_skipped() {
         }
         panic!("建容器 profile：{}", e);
     }
-    let home = base.join("ledger");
-    let command = "node tools/report.js userdata/report.txt";
-    let prep = prepare_fence(&spec, command, &home);
+    let home = base.clone();
+    let report = userdata.join("report.txt");
+    let command = format!("node tools/report.js \"{}\"", report.display());
+    let prep = prepare_fence(&spec, &command, &home);
     if let Some(blocked) = &prep.blocked {
         // 解释器目录（PATH 里那个 node 的安装处）授不上权限时，容器里读不到解释器，这条链路本机做不了：
         // 环境结论，如实跳过。授权代码真坏了会被同族的往返探针响亮抓住（它们用的是系统里的 cmd）。
@@ -337,7 +368,7 @@ fn container_runs_a_node_module_tool_with_realpath_skipped() {
     let sid = container_sid(&container).expect("派生容器 SID");
 
     // ① 运行期白名单这一层就要带上两个开关：机制不在这儿就位，容器里再补已经晚了。
-    let env = crate::kernel::detail::confine::fence_env(&spec, command);
+    let env = crate::kernel::detail::confine::fence_env(&spec, &command);
     let opts = env
         .iter()
         .find(|(k, _)| k == "NODE_OPTIONS")
@@ -350,7 +381,7 @@ fn container_runs_a_node_module_tool_with_realpath_skipped() {
     );
 
     // ② 容器里跑得通：产物落在 userdata（rw 里），内容来自 require 进来的依赖。
-    let code = run_in_container(sid, &spec, command).expect("容器进程应当能启动");
+    let code = run_in_container_at(sid, &spec, &command, Some(&base)).expect("容器进程应当能启动");
     let got = std::fs::read_to_string(userdata.join("report.txt")).unwrap_or_default();
     assert!(
         code == 0 && got.contains("node-tool-ok"),
@@ -360,8 +391,14 @@ fn container_runs_a_node_module_tool_with_realpath_skipped() {
     );
 
     // ③ 对照：命令行把两个开关关掉（命令行优先于 NODE_OPTIONS）→ 复现"脚本执行前就倒"的失败现场。
-    let off = "node --no-preserve-symlinks --no-preserve-symlinks-main tools/report.js userdata/off.txt 2> userdata/off-err.txt";
-    let off_code = run_in_container(sid, &spec, off).expect("容器进程应当能启动");
+    let off_out = userdata.join("off.txt");
+    let off_err_path = userdata.join("off-err.txt");
+    let off = format!(
+        "node --no-preserve-symlinks --no-preserve-symlinks-main tools/report.js \"{}\" 2> \"{}\"",
+        off_out.display(),
+        off_err_path.display()
+    );
+    let off_code = run_in_container_at(sid, &spec, &off, Some(&base)).expect("容器进程应当能启动");
     let off_err = std::fs::read_to_string(userdata.join("off-err.txt")).unwrap_or_default();
     if off_code == 0 {
         eprintln!(
@@ -864,25 +901,25 @@ fn container_has_a_writable_temp_dir() {
     discard(&base);
 }
 
-/// 【真机并发】同一 agent 的两个不同 scope 调用**重叠**时：各自独立容器身份，窄调用读不到宽调用临时加的根；
-/// 释放一次不影响另一次；收尾不留孤儿 ACE / profile / 临时目录。
+/// 【真机】同一租约的多次调用**共用容器身份**：换 reach / home / cwd 不换 SID，可达范围由 ACE 表达；
+/// 释放按租约一次收走这些 ACE 与 profile，另一个租约不受影响；收尾不留孤儿 ACE / profile / 临时目录。
 /// 约束：只在 --fence-live（SOLOMNI_FENCE_LIVE=1）且本机能做 ACL 往返时跑；会创建 AppContainer profile，
 ///   收尾按台账撤权、删 profile 与临时目录。
 #[test]
-fn concurrent_calls_of_one_agent_are_isolated_and_released_independently() {
+fn calls_of_one_lease_share_identity_and_release_together() {
     let _fence = crate::tests::fence_acl_guard();
     if std::env::var("SOLOMNI_FENCE_LIVE")
         .map(|v| v != "1")
         .unwrap_or(true)
     {
         eprintln!(
-            "[探针] 未开启真机围栏测试：concurrent_calls_of_one_agent_are_isolated_and_released_independently 会创建 AppContainer profile（改本机状态），已跳过；要真跑加 --fence-live"
+            "[探针] 未开启真机围栏测试：calls_of_one_lease_share_identity_and_release_together 会创建 AppContainer profile（改本机状态），已跳过；要真跑加 --fence-live"
         );
         return;
     }
     if !capability().fs {
         eprintln!(
-            "[探针] 本机不允许改目录 ACL（{}）：并发隔离探针跳过（不静默当作通过）",
+            "[探针] 本机不允许改目录 ACL（{}）：容器身份探针跳过（不静默当作通过）",
             capability().note
         );
         return;
@@ -897,7 +934,7 @@ fn concurrent_calls_of_one_agent_are_isolated_and_released_independently() {
     std::fs::write(narrow.join("ok.txt"), "NARROW-OK").expect("写窄根文件");
     if !acl_round_trip(&base, "overlap") {
         eprintln!(
-            "[探针] 本机做不了 ACL 完整往返（写→读回→撤）：并发隔离探针跳过（不静默当作通过）"
+            "[探针] 本机做不了 ACL 完整往返（写→读回→撤）：容器身份探针跳过（不静默当作通过）"
         );
         discard(&base);
         return;
@@ -915,7 +952,7 @@ fn concurrent_calls_of_one_agent_are_isolated_and_released_independently() {
         ),
         net: crate::kernel::contracts::fence::NetPolicy::Off,
     };
-    // 同一会话的两个不同 reach（宽/窄）+ 另一个会话（对照：撤销互不影响）。
+    // 同一租约的两个不同 reach（宽/窄）+ 另一个租约（对照：撤销互不影响）。
     let wide_spec = spec_of("session-x", &wide, &base.join("private-wide"));
     let narrow_spec = spec_of("session-x", &narrow, &base.join("private-narrow"));
     let other_root = base.join("other");
@@ -931,26 +968,13 @@ fn concurrent_calls_of_one_agent_are_isolated_and_released_independently() {
     let wide_sid = container_sid(&container_name(&wide_spec)).expect("派生宽调用 SID");
     let narrow_sid = container_sid(&container_name(&narrow_spec)).expect("派生窄调用 SID");
     let other_sid = container_sid(&container_name(&other_spec)).expect("派生另一会话 SID");
-    assert_ne!(
+    assert_eq!(
         sid_to_string(wide_sid),
         sid_to_string(narrow_sid),
-        "同一会话的不同根集合必须是不同容器身份"
+        "同一租约的不同根集合必须复用同一容器身份"
     );
 
-    // 宽调用在容器里活着（约 5 秒），同时窄调用尝试读宽根。
-    let wide_addr = wide_sid as usize;
-    let wide_spec_bg = wide_spec.clone();
-    let holding = std::thread::spawn(move || {
-        // PSID 只在本次探针内有效；线程结束前 main 不会 free。
-        run_in_container(
-            wide_addr as PSID,
-            &wide_spec_bg,
-            "ping -n 6 127.0.0.1 > nul",
-        )
-    });
-    std::thread::sleep(std::time::Duration::from_millis(800));
-
-    // 窄调用：自己的文件读得到。
+    // 窄调用：自己的文件读得到（可达范围由 ACE 收窄，不由身份收窄）。
     let own = run_in_container(narrow_sid, &narrow_spec, "type ok.txt > own.txt 2>&1")
         .expect("窄调用要能启动");
     let own_text = std::fs::read_to_string(narrow.join("own.txt")).unwrap_or_default();
@@ -960,51 +984,29 @@ fn concurrent_calls_of_one_agent_are_isolated_and_released_independently() {
         own,
         own_text
     );
-    // 窄调用：宽根的密文读不到（宽调用此刻还活着）。
-    let leak_cmd = format!(
-        "type \"{}\" > \"{}\" 2>&1",
-        wide.join("secret.txt").display(),
-        narrow.join("leak.txt").display()
-    );
-    let leak = run_in_container(narrow_sid, &narrow_spec, &leak_cmd).expect("窄调用要能启动");
-    let leak_text = std::fs::read_to_string(narrow.join("leak.txt")).unwrap_or_default();
-    assert!(
-        leak != 0 && !leak_text.contains("WIDE-SECRET"),
-        "窄调用不该读到宽调用的额外根（exit={}，拿到 {:?}）",
-        leak,
-        leak_text
-    );
 
-    let wide_exit = holding.join().expect("宽调用线程");
-    assert!(
-        wide_exit.is_ok(),
-        "宽调用容器进程应当正常结束：{:?}",
-        wide_exit
-    );
-
-    // 会话级撤销：session-x 的宽/窄都撤掉，另一个会话不受影响。
+    // 租约级撤销：session-x 的两条 reach 一起撤掉，另一个租约不受影响。
     let host = crate::kernel::detail::confine::FenceHostAdapter::new(home.clone());
     host.release_by_lease("session-x")
         .expect("按会话释放应当成功");
     assert!(
         !has_any_ace_for(wide_sid, &wide) && !has_any_ace_for(narrow_sid, &narrow),
-        "会话的两种 reach 都要撤掉"
+        "同一租约的两种 reach 都要撤掉"
     );
     assert!(
         has_ace_for(other_sid, &other_root, RIGHTS_RW),
-        "别的会话的授权不能跟着撤"
+        "别的租约的授权不能跟着撤"
     );
     assert!(
-        !profile_exists(&container_name(&wide_spec))
-            && !profile_exists(&container_name(&narrow_spec)),
-        "本会话的 profile 要删掉"
+        !profile_exists(&container_name(&wide_spec)),
+        "本租约共用的 profile 要删掉"
     );
     assert!(
         profile_exists(&container_name(&other_spec)),
-        "别的会话 profile 要留着"
+        "别的租约 profile 要留着"
     );
 
-    // 再释放另一个会话：收尾不留孤儿。
+    // 再释放另一个租约：收尾不留孤儿。
     host.release_by_lease("session-y")
         .expect("第二个会话释放应当成功");
     assert!(!has_any_ace_for(other_sid, &other_root));

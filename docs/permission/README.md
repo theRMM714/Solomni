@@ -67,7 +67,7 @@
 - `FencePlan::for_session(sandbox, net)`：同一套固定并集，`net` 是 `AccessPlan.net`（`NetPolicy`）；只作会话 base，撤销走会话租约（`release_by_lease`）。
 - VM guest 的 per-call 断网由 guest helper 按策略里的 net 做 `unshare(CLONE_NEWNET)`；失败 fail-closed。
 - guest 与本机 Linux 共用 `src/kernel/contracts/fence.rs` 的 `LINUX_READ_ONLY_BASELINE`：除运行库与解释器目录外，含 DNS 配置（`/etc/resolv.conf`、`/etc/hosts`、`/etc/nsswitch.conf`，以及 `resolv.conf` 符号链接常指向的 `/run/systemd/resolve`、`/run/resolvconf`）与 Debian / RHEL 两系的 CA 路径；缺路径由消费者跳过。基线漏掉 DNS 会让 guest 内解析直接失败，漏掉 CA 会让不带 `-k` 的 HTTPS 校验失败。
-- Windows 的容器身份 = `会话租约 + agent + 可达根集合`（`home`、`cwd` 与每条授予都参与派生）：网络档位不进身份。切网络档保留租约、SID 与已授 ACL，不重写 DACL；换模块或 `cwd` 会改变可达根集合，因而换 SID 并重写 ACL。
+- Windows 的容器身份 = `会话租约 + agent`：`home`、`cwd`、每条授予与网络档位都不进身份。同一会话换模块、换 `cwd`、切网络档复用同一 SID，可达范围由按次 ACE 与令牌能力表达，不重写 DACL。模块代码是产品级可信基座（机器级只读一次授）；模块私有区按每模块数据能力 `solomni.module.<id>.data` 收口（首次调用授一条机器级 ACE，之后零写）。
 - 机器级授权（`sandbox.machine.windows.write_acl`）是运行期事实，不是启动快照：`FenceAuthority` 一份事实同时供工具执行器、`SandboxMode` 与 `/api/state` 读。运行中打开立即生效、机器级预授在后台补齐（失败只记 `phase=failed` 与原因，逐次执行仍按实际准备结果裁决）；运行中关闭立即停止写权限项，并丢掉在世会话（下次调用按新档重取令牌），**不撤已授 ACL**、不重写 DACL。有会话在生成时拒绝切换；`SOLOMNI_FENCE_WRITE` 生效时授权被锁定，只认这个环境变量，运行中不能改。
 - 首次启动的授权写盘后不再整体重启：本次进程继续启动，机器级预授走同一个后台端口。
 

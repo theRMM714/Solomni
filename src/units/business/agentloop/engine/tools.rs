@@ -865,7 +865,7 @@ pub(crate) fn dispatch_external(
                 .map(|v| v.as_slice())
                 .unwrap_or(&[]);
             // 每次调用按固定授予派生围栏：sh 与模块工具同一把尺子（模块目录恒只读，该模块 userdata 可写）。
-            // 容器身份 = 会话 + agent + 受保护根集合（见 container_name）；租约就是会话 id，调用结束不释放。
+            // 容器身份 = 租约 + agent（见 container_name）：换模块/换 cwd 不换身份，可达范围由按次 ACE 与模块数据能力表达。
             let fence = crate::kernel::api::fence::FencePlan::for_call(
                 &ctx.face.bench,
                 Some(&module),

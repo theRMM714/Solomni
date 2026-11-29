@@ -139,11 +139,13 @@ pub(crate) fn grant_targets(plan: &FencePlan, root: Option<&Path>) -> Vec<GrantT
     todo
 }
 
-/// 目的：路径是不是**可信执行基座**（产品内工具链 / 运行包）：只读二进制，不携带任何 scope 信息，
-///   授给 baseline 一次即可，不参与按 reach 的容器身份与授权。
+/// 目的：路径是不是**可信执行基座**（产品内工具链 / 运行包 / 模块代码）：只读二进制，不携带任何 scope 信息，
+///   授给 baseline 一次即可，不参与容器身份与按次授权；模块私有的 userdata 不在其中（按模块能力收口）。
 pub(crate) fn is_trusted_base(path: &Path, product_root: &Path) -> bool {
     let under = |base: &Path| path == base || path.starts_with(base);
-    under(&product_root.join(".tools")) || under(&layout::runtimes(product_root))
+    under(&product_root.join(".tools"))
+        || under(&layout::runtimes(product_root))
+        || under(&layout::modules_src(product_root))
 }
 
 /// 目的：**系统自带**只读基线的主体：ALL APPLICATION PACKAGES（S-1-15-2-1）。
