@@ -553,3 +553,9 @@ pub(crate) fn test_packages_with_base(
 pub(crate) struct InMemoryModuleState {
     pub(crate) state: Mutex<crate::units::business::catalog::modules::domain::state::EnabledState>,
 }
+
+/// 目的：模块安装信任的内存存储（测试用；与 yaml 实现同一条端口）。
+#[derive(Default)]
+pub(crate) struct InMemoryModuleTrust {
+    pub(crate) trust: Mutex<crate::units::business::catalog::modules::domain::trust::ModuleTrust>,
+}

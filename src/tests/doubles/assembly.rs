@@ -186,6 +186,30 @@ impl crate::units::business::catalog::modules::ports::ModuleStateStore for InMem
     }
 }
 
+impl InMemoryModuleTrust {
+    pub(crate) fn new() -> InMemoryModuleTrust {
+        InMemoryModuleTrust {
+            trust: Mutex::new(Default::default()),
+        }
+    }
+}
+
+impl crate::units::business::catalog::modules::ports::ModuleTrustStore for InMemoryModuleTrust {
+    fn load(
+        &self,
+    ) -> Result<crate::units::business::catalog::modules::domain::trust::ModuleTrust, String> {
+        Ok(self.trust.lock().expect("锁").clone())
+    }
+
+    fn save(
+        &self,
+        state: &crate::units::business::catalog::modules::domain::trust::ModuleTrust,
+    ) -> Result<(), String> {
+        *self.trust.lock().expect("锁") = state.clone();
+        Ok(())
+    }
+}
+
 /// 目的：测试用的**模块入站面**——把清单来源与覆盖存储装进 `ModulesService`（与生产同一条路，R12）。
 pub(crate) fn test_modules(
     source: Arc<dyn ModuleSource + Send + Sync>,
@@ -198,9 +222,28 @@ pub(crate) fn test_modules_store(
     source: Arc<dyn ModuleSource + Send + Sync>,
     store: Arc<dyn crate::units::business::catalog::modules::ports::ModuleStateStore + Send + Sync>,
 ) -> Arc<dyn crate::units::business::catalog::modules::api::Modules + Send + Sync> {
+    test_modules_store_with_trust(source, store, Arc::new(InMemoryModuleTrust::new()))
+}
+
+/// 目的：测试用的模块入站面（指定信任存储；安装信任的用例用它）。
+pub(crate) fn test_modules_with_trust(
+    source: Arc<dyn ModuleSource + Send + Sync>,
+    trust: Arc<InMemoryModuleTrust>,
+) -> Arc<dyn crate::units::business::catalog::modules::api::Modules + Send + Sync> {
+    test_modules_store_with_trust(source, Arc::new(InMemoryModuleState::new()), trust)
+}
+
+/// 目的：测试用的模块入站面（三个端口都指定）。
+pub(crate) fn test_modules_store_with_trust(
+    source: Arc<dyn ModuleSource + Send + Sync>,
+    store: Arc<dyn crate::units::business::catalog::modules::ports::ModuleStateStore + Send + Sync>,
+    trust: Arc<dyn crate::units::business::catalog::modules::ports::ModuleTrustStore + Send + Sync>,
+) -> Arc<dyn crate::units::business::catalog::modules::api::Modules + Send + Sync> {
     Arc::new(
-        crate::units::business::catalog::modules::service::ModulesService::new(source, store)
-            .expect("装模块"),
+        crate::units::business::catalog::modules::service::ModulesService::new(
+            source, store, trust,
+        )
+        .expect("装模块"),
     )
 }
 

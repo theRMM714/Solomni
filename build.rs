@@ -62,6 +62,29 @@ fn main() {
     let dest =
         PathBuf::from(std::env::var("OUT_DIR").expect("cargo 必给 OUT_DIR")).join("web_assets.rs");
     fs::write(&dest, out).expect("写生成表失败");
+
+    // 随包模块的来源清单：编译期扫一次 `modules/`，把“这是产品自带的模块”钉进二进制。
+    // 运行期判定只认目录名（= 清单 id，扫描时已校验）；第三方模块不在名单里，必须由用户按版本确认信任。
+    let modules = root.join("modules");
+    println!("cargo:rerun-if-changed={}", modules.display());
+    let mut bundled: Vec<String> = std::fs::read_dir(&modules)
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter(|e| e.path().join("module.yaml").is_file())
+                .filter_map(|e| e.file_name().to_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    bundled.sort();
+    let mut out = String::from("pub const BUNDLED_MODULES: &[&str] = &[\n");
+    for id in &bundled {
+        writeln!(out, "    {:?},", id).expect("写 String 不会失败");
+    }
+    out.push_str("];\n");
+    let dest = PathBuf::from(std::env::var("OUT_DIR").expect("cargo 必给 OUT_DIR"))
+        .join("bundled_modules.rs");
+    fs::write(&dest, out).expect("写随包模块清单失败");
 }
 
 fn collect(base: &Path, dir: &Path, debug: bool, out: &mut Vec<(String, &'static str, PathBuf)>) {

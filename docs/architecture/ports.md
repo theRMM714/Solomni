@@ -35,6 +35,7 @@
 | `Assets` | 随包只读内容（`prompts/`、`systools/`）的入站面：按 `Doc` 读文本、枚举提示词册（按路径排序）；文档形态与解码不在这里 |
 | `AssetFiles` | 随包内容的文件机制：按路径读全文、递归收 `.yaml`（不跟符号链接）；只由 `assets` 的 service 持有 |
 | `ModuleStateStore` | 模块与服务的启停覆盖落盘（`data/.home/modules.yaml`） |
+| `ModuleTrustStore` | 第三方模块的安装信任落盘（`data/.home/modules-trust.yaml`）：随包名单之外的模块按 id + 版本记录；只由 `modules` 的 service 持有 |
 | `PackageSource` | 运行包库来源（扫描依赖文件夹 `data/runtimes/`） |
 | `SourceDigest` | 模块源指纹：构建命令、构建期能力、网络开关与全部源文件内容 → 一段稳定指纹（缓存命中的判据） |
 | `BuildStates` | 构建状态：某模块上次构建的目标与指纹；每次构建的私有家目录落点 |

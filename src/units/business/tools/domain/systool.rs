@@ -70,6 +70,8 @@ pub const HUMAN_ACTIONS: &[&str] = &[
     "clear_secret",
     "control_resident",
     "set_module_enabled",
+    "trust_module",
+    "untrust_module",
     "send_message",
     "set_task",
     "answer_card",

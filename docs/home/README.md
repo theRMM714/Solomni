@@ -6,7 +6,7 @@
 
 ## 管什么 / 不管什么
 
-- 管：登记处文档的**清单**（`Doc`：providers / models / settings / agents / secrets / modules）、**读取**（文件不存在 = `None`，其余错误如实报）、**整份写回**（建目录 → 临时文件 → rename，读者读不到半份）、**私密权限**（除 `modules.yaml` 外一律 0600）。
+- 管：登记处文档的**清单**（`Doc`：providers / models / settings / agents / secrets / modules / modules-trust）、**读取**（文件不存在 = `None`，其余错误如实报）、**整份写回**（建目录 → 临时文件 → rename，读者读不到半份）、**私密权限**（除 `modules.yaml` / `modules-trust.yaml` 外一律 0600）。
 - 不管：文档的**内容形态**——yaml 结构与解码留在各业务单元（`catalog` 的 `registry` / `secrets` / `modules`），本单元只搬运原样文本。
 - 不管：路径本身（`data/.home` 由 `kernel::domain::layout` 给，组合根传进来）。
 - 不管：校验规则（如沙箱授权自洽）——那是 `catalog::registry::domain` 的判断。
@@ -16,7 +16,7 @@
 - 入站面：`api`（`Home` + `Doc`）。
 - 出站端口：`HomeFiles` **只由 `service.rs` 持有**（R12）；真实实现 `detail::FsHome` 只由组合根构造。
 - 状态归属：**无内存状态**——每次读写都直达盘；并发读写由文件系统与 rename 原子性保证，本单元不加锁（登记处的串行由调用方与单实例门共同保证）。
-- 契约方向：`catalog` 的三个持久化适配器（`registry::detail::YamlSettingsStore`、`secrets::detail::YamlSecrets`、`modules::detail::YamlModuleState`）依赖 `Home`，本单元**不依赖任何业务 DTO**——资源单元不反向依赖业务，这是本单元只搬运文本的原因。
+- 契约方向：`catalog` 的持久化适配器（`registry::detail::YamlSettingsStore`、`secrets::detail::YamlSecrets`、`modules::detail::YamlModuleState`、`modules::detail::YamlModuleTrust`）依赖 `Home`，本单元**不依赖任何业务 DTO**——资源单元不反向依赖业务，这是本单元只搬运文本的原因。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
@@ -33,6 +33,7 @@
 | `Doc::Agents` | `agents.yaml` | 是 | `catalog::registry` |
 | `Doc::Secrets` | `secrets.yaml` | 是 | `catalog::secrets` |
 | `Doc::Modules` | `modules.yaml` | 否 | `catalog::modules` |
+| `Doc::ModuleTrust` | `modules-trust.yaml` | 否 | `catalog::modules` |
 
 - 新增一份登记处文档 = 在 `src/units/resource/home/domain/doc.rs` 加一个 `Doc` 变体（文件名 + 是否私密），在消费方接上解码；路径与权限不必再各写一遍。
 - 台账不在这里：`data/state/`（进程账、围栏授权、锁、首启回执）归 kernel 与 `system`，见 [state.md](../architecture/state.md)。

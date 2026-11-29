@@ -119,6 +119,7 @@ pub(crate) fn module_of(id: &str) -> Module {
         },
         root: abs(&[id]),
         private: None,
+        bundled: true,
     }
 }
 

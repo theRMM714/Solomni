@@ -231,6 +231,9 @@ pub struct Module {
     /// 目的：私有区（`data/modules/<id>/userdata`，模块进程的 HOME）。
     /// 约束：`Some` = 现在可用；`None` = 建不出来（只读挂载、权限不足），策略层据此不派它；形状归 `content` 的 `area`。
     pub private: Option<PathBuf>,
+    /// 目的：是否随产品包发布（编译期名单，见 `domain/trust.rs`）。
+    /// 约束：随包模块不需要用户确认；第三方模块要按版本确认后才进入可用的 `modules`。
+    pub bundled: bool,
 }
 
 /// 目的：工具命令的首个 token 若是**模块内的产物入口**（相对路径）就给出它；裸名与绝对路径给 None。
@@ -300,7 +303,10 @@ pub fn check_build(m: &ModuleManifest) -> Result<(), String> {
 
 /// 目的：扫描结果：合法模块 + 拒收原因（校验，不是挑选——如实呈现）。
 pub struct Roster {
+    /// 目的：可以使用（随包，或第三方且这一版已被用户信任）的模块。
     pub modules: Vec<Module>,
+    /// 目的：发现了、契约也合法，但用户还没确认信任这一版的第三方模块；不给 agent 与工具面看见。
+    pub pending: Vec<Module>,
     pub rejected: Vec<String>,
 }
 
