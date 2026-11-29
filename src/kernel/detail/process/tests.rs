@@ -138,8 +138,9 @@ fn fence_run_policy_refuses_missing_requirements_until_degraded() {
         home: PathBuf::new(),
         grants: crate::kernel::contracts::fence::grants_of(Vec::new(), Vec::new(), Vec::new()),
     };
-    // 本机什么都没装：四项要求都缺。
-    let mode = SandboxMode::permissive();
+    // 本机什么都没装：四项要求都缺。permissive() 会把四种机制都标成可用：
+    // Windows 靠 prepared=false 仍能拒，Unix 没有外层 ACL 步骤，断言会假通过成 Ok。
+    let mode = SandboxMode::new(false, false, false, false);
     let strict = FenceRunPolicy {
         require_fs: true,
         require_net: true,
