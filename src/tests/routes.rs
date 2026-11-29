@@ -292,6 +292,14 @@ impl WorkOps for FakeFaces {
     fn session_types(&self) -> Result<Vec<SessionTypeView>, String> {
         Ok(Vec::new())
     }
+    fn bench_choices(
+        &self,
+    ) -> Result<crate::units::business::workbench::api::BenchChoices, String> {
+        Ok(crate::units::business::workbench::api::BenchChoices {
+            default: "versioned".to_string(),
+            policies: Vec::new(),
+        })
+    }
     fn ambient_workspace(
         &self,
         _: &std::path::Path,
@@ -330,6 +338,11 @@ impl WorkOps for FakeFaces {
             }],
             sandbox: SandboxDecl::host(),
             sandbox_locked: false,
+            bench: crate::units::business::workbench::api::BenchChoice {
+                id: "versioned".to_string(),
+                name: "版本控制".to_string(),
+                hint: String::new(),
+            },
             choices: SandboxChoices {
                 default: "host".to_string(),
                 policies: Vec::new(),
@@ -1322,6 +1335,16 @@ fn events_sid_filter_decodes_percent_escapes() {
         "编码过的 sid 要解回原文才能过滤到事件：{}",
         text
     );
+}
+
+/// 目的：新建向导要的工作台清单随 `/api/state` 一起下发（与配置界面读同一份策略表）。
+#[test]
+fn state_carries_the_workbench_choices() {
+    let ops = fake_ops_on(None, crate::units::business::turn::turn::api::event_bus());
+    let (code, text) = call(&ops, "GET", "/api/state", "");
+    assert_eq!(code, 200, "{}", text);
+    assert!(text.contains("\"bench_policies\""), "{text}");
+    assert!(text.contains("\"default\":\"versioned\""), "{text}");
 }
 
 #[test]

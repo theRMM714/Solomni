@@ -531,8 +531,11 @@ impl Turn {
         channel: &Channel,
         registry: &dyn Registry,
     ) -> Result<AgentSession, String> {
-        self.workspace
-            .ensure_layout(&meta.name, &[PROXY_PRIVATE_DIR.to_string()])?;
+        self.workspace.ensure_layout(
+            &meta.name,
+            &[PROXY_PRIVATE_DIR.to_string()],
+            self.bench_policies.layout(&meta.workspace.policy),
+        )?;
         let roots = self
             .workspace
             .roots(&meta.name, &[PROXY_PRIVATE_DIR.to_string()])?;

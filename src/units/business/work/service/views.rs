@@ -36,6 +36,11 @@ impl Work {
             .collect()
     }
 
+    /// 目的：工作台选择表：缺省与全部可选项都由策略自述（界面不另抄一份策略名）。
+    pub(crate) fn bench_choices(&self) -> crate::units::business::workbench::api::BenchChoices {
+        self.bench_policies.choices()
+    }
+
     /// 目的：上下文「继续」是否该出现——判据只在后端（前端不按末条/类型猜）。
     /// 约束：正在跑、已归档、已停止、代理、或没有真实断点时不出现；有流程的会话有挂起卡时由卡承担。
     ///   已停止 / 已归档都是历史态，恢复入口是「启用会话」/「恢复归档」；这时的「继续」会被派发闸拒掉。

@@ -374,6 +374,9 @@ pub struct NewSession {
     /// 目的：外部工作区根（仅人经呈现层：产品目录之外的绝对路径）；None = 产品内布局。
     /// 约束：子会话不接受（沿父会话继承），核心代理的建会话工具也不暴露这个字段。
     pub workspace: Option<String>,
+    /// 目的：工作台策略 id（要不要版本控制；仅人经呈现层）；None = 登记表第一个。
+    /// 约束：与工作区根同样只有顶层能选，子会话沿父会话继承。
+    pub bench: Option<String>,
     /// 目的：创建时就打开过期内容替换（None = 关）：`(开, 保底百分比)`，只对顶层生效。
     pub freshness: Option<(bool, u8)>,
 }
@@ -577,6 +580,8 @@ pub fn resolve_new_session(args: &CreateArgs, catalog: &Catalog) -> Result<NewSe
         permission: None,
         // 工作区只由人经呈现层给；核心代理建的子会话整段继承父会话。
         workspace: None,
+        // 工作台同理：模型不认识这个字段，代理建的会话沿父会话继承。
+        bench: None,
         // 核心代理建的会话没有上下文开关的人机入口，保底取默认。
         freshness: None,
     })

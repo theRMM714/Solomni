@@ -31,7 +31,7 @@ async function openWizard(draft) {
   // 类型表由后端给（systools/profiles.yaml）：界面只按它渲染名字与差别，不写死类型名。
   // 有名单的类型共用一份 agent 卡片列表：单人的恰好 0/1 个，多人的可多个。
   const w = resumed ? draft : {
-    kind: '', agents: [], task: '', sandbox: 'host', guest: '', permission: 'offline',
+    kind: '', agents: [], task: '', sandbox: 'host', guest: '', bench: '', permission: 'offline',
     context_freshness: false, freshness_keep_percent: 80, __wizardDraft: true,
   };
   if (!Array.isArray(w.agents)) w.agents = [];
@@ -248,6 +248,25 @@ function pickWorkspaceDir(onPick) {
     workspaceRow.appendChild(wsDefault);
     const workspaceWrap = doc.createElement('div');
     workspaceWrap.appendChild(workspaceRow);
+    // 工作台：铺不铺版本库由策略自己说明（后端登记表的 choices），界面只按表画、不写死策略名。
+    const benchTable = state.bench_policies || { default: '', policies: [] };
+    const benchList = benchTable.policies || [];
+    if (!resumed && benchTable.default) w.bench = benchTable.default;
+    if (benchList.length && !benchList.some((p) => p.id === w.bench)) {
+      w.bench = benchTable.default || benchList[0].id;
+    }
+    const benchField = doc.createElement('div'); benchField.className = 'wf-field';
+    const benchLabel = doc.createElement('div'); benchLabel.className = 'wf-label'; benchLabel.textContent = '工作台';
+    const benchGroup = doc.createElement('div'); benchGroup.className = 'form-col';
+    for (const p of benchList) {
+      const rr = ui.radio(p.name || p.id, w.bench === p.id, 'wf-bench', false);
+      rr.box.addEventListener('change', () => { if (rr.box.checked) w.bench = p.id; });
+      benchGroup.appendChild(rr.wrap);
+      // 每项的含义由策略自己给（界面不编、也不写死名字）。
+      if (p.hint) benchGroup.appendChild(ui.hint(p.hint));
+    }
+    benchField.appendChild(benchLabel); benchField.appendChild(benchGroup);
+    ui.attachHelp(benchField, wizardCopy.bench);
     // 会话类型是可扩展的数据：选项、名字与差别都来自后端（app.typeOf），这里不复制一份类型知识。
     const types = state.types || [];
     const typeSel = selectInput(
@@ -570,6 +589,8 @@ function pickWorkspaceDir(onPick) {
       const names = agents.map((a) => a.name);
       const dup = names.filter((n, i) => names.indexOf(n) !== i)[0];
       const body = { name, kind: w.kind, agents, sandbox: sandboxDecl, permission: w.permission || 'offline' };
+      // 工作台只在顶层选：子会话沿父会话继承，后端也拒绝子会话自选。
+      if (w.bench) body.bench = { policy: w.bench };
       body.context_freshness = !!w.context_freshness;
       body.freshness_keep_percent = keepNow();
       const bodyWs = workspaceIn.value.trim();
@@ -589,6 +610,7 @@ function pickWorkspaceDir(onPick) {
 
     c.body.appendChild(field('工作名称', nameIn));
     c.body.appendChild(field('工作区（可选）', workspaceWrap, wizardCopy.workspace));
+    if (benchList.length) c.body.appendChild(benchField);
     c.body.appendChild(field('会话类型', typeSel));
     c.body.appendChild(typeHint);
     c.body.appendChild(sandboxField);

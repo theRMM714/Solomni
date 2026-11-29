@@ -3,7 +3,7 @@
 //! 不管：路径拼接与越界判定的纯规则（在 `workbench` 的 `bench.rs`）；版本化落盘（在 `versions` 单元）。
 //! 联动：本端口只由 `service.rs` 持有（R12）；实现见 `detail/fs_workspace.rs`。
 
-use crate::units::business::workbench::api::{WorkFiles, WorkRoots, WorkUsage};
+use crate::units::business::workbench::api::{BenchLayout, WorkFiles, WorkRoots, WorkUsage};
 use std::path::Path;
 
 /// 目的：工作区**目录布局**端口——一次工作的 work 目录与各 agent 沙箱（机制在适配层）。
@@ -17,8 +17,14 @@ pub trait Workdirs {
     /// 目的：拿住该工作区根的**跨会话写闸**；`None` = 产品内布局（已有按工作 / 版本库的锁）。
     /// 约束：多个会话绑定同一个外部目录时共用同一把锁；guard 要活到这次操作结束。
     fn shared_lock_path(&self, session: &str) -> Result<Option<std::path::PathBuf>, String>;
-    /// 按会话铺布局：建 session/<工作名>/work 与每个 agent 的沙箱目录。
-    fn ensure_layout(&self, session: &str, agents: &[String]) -> Result<(), String>;
+    /// 按会话铺布局：建 session/<工作名>/work 与每个 agent 的沙箱目录；版本库目录按 `layout` 决定。
+    /// 约束：`layout` 由本会话的工作台策略给出，适配层不得自己猜这一局要不要版本库。
+    fn ensure_layout(
+        &self,
+        session: &str,
+        agents: &[String],
+        layout: BenchLayout,
+    ) -> Result<(), String>;
     /// 撤销一次失败的铺布局：只删本产品建出的空沙箱 / 空 work/、布局投影与版本库 `.work`。
     /// 约束：调用方只在会话**从未落盘**时调用；用户文件绝不因为一次失败的创建被删。
     fn discard_layout(&self, session: &str, agents: &[String]) -> Result<(), String>;

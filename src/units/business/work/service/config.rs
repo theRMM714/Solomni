@@ -19,6 +19,19 @@ impl Work {
         sid: &str,
     ) -> Result<SessionConfig, String> {
         let (meta, events) = self.history_open(sid)?;
+        // 工作台是会话声明的事实（创建后不能改）：名字与说明由策略自己给，界面只读展示。
+        let bench = match self.bench_policies.get(&meta.workspace.policy) {
+            Some(p) => crate::units::business::workbench::api::BenchChoice {
+                id: p.id().to_string(),
+                name: p.name().to_string(),
+                hint: p.hint().to_string(),
+            },
+            None => crate::units::business::workbench::api::BenchChoice {
+                id: meta.workspace.policy.clone(),
+                name: meta.workspace.policy.clone(),
+                hint: String::new(),
+            },
+        };
         // 过期内容替换与保底是**工作根**的会话级事实：配置界面读根上的值。
         let root = work_root(self.history.as_ref(), sid).unwrap_or_else(|_| sid.to_string());
         let root_meta = self.history.meta(&root)?;
@@ -40,6 +53,7 @@ impl Work {
                 .collect(),
             sandbox: meta.sandbox.clone(),
             sandbox_locked: meta.parent.is_some(),
+            bench,
             choices: self.sandbox_choices(registry),
             net: registry.app().sandbox.policy.network,
             permission: self.permission_view(turn, registry, &meta)?,

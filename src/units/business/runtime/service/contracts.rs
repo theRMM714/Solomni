@@ -150,6 +150,12 @@ impl WorkOps for Handle {
         self.call(|core| Ok(core.session_types()))
     }
 
+    fn bench_choices(
+        &self,
+    ) -> Result<crate::units::business::workbench::api::BenchChoices, String> {
+        self.call(|core| Ok(core.bench_choices()))
+    }
+
     fn ambient_workspace(
         &self,
         raw: &std::path::Path,

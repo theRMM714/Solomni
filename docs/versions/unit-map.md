@@ -22,7 +22,7 @@
 | `src/units/business/versions/service/lifecycle.rs` | 生命周期族：丢失文件、恢复、回收、回滚、归档、删除、归档恢复、还原点、提交后丢弃 |
 | `src/units/business/versions/service/ignore.rs` | 过滤名单族：`work_ignore` 的 list / add / remove、逐条越界校验、行数与字节上限、整份规则的可编译校验与原子写回（只动版本库目录里的 `.workignore`） |
 | `src/units/business/versions/service/driver.rs` | 回合边界的版本化动作与写门禁：`VersionedDriver`（`BenchDriver` 的实现，门禁 / 写前拦 / 写后自动存档 / 批末采纳与回执 / 过期读取判定）与门禁 `SessionWriteGate`（`WriteGate` 的实现：要观察过才准覆盖、压缩后失效） |
-| `src/units/business/versions/service/policies.rs` | `versioned` 工作台策略（`BenchPolicy` 的实现）：声明能力位 `VERSIONS_CAP`、共享区只读；带 `shared-write` 能力组时按 `SHARED_TOOLS` 整组发 11 个 `work_*` 并给出执行者与 `VersionedDriver` |
+| `src/units/business/versions/service/policies.rs` | `versioned` 工作台策略（`BenchPolicy` 的实现）：声明 `name` / `hint` 与布局 `BenchLayout::store()`、能力位 `VERSIONS_CAP`、共享区只读；带 `shared-write` 能力组时按 `SHARED_TOOLS` 整组发 11 个 `work_*` 并给出执行者与 `VersionedDriver` |
 | `src/units/business/versions/service/work_tools.rs` | 成员侧工作工具执行者：`WorkHandler` 认领 `work_pull` / `work_commit` / `work_push` / `work_sync` / `work_status` / `work_ignore` / `work_versions` / `work_diff` / `work_resolve` / `work_reset` / `work_lost`，参数解析与路径权限在这里收口；`work_handlers` 按工具面发放的 `allowed` 现取执行者 |
 | `src/units/business/versions/domain.rs` | 纯逻辑模块根：`asset` / `freshness` / `work_tools` / `workstore` 四个子模块与跨会话写闸持有物 `SharedGuard` |
 | `src/units/business/versions/domain/asset.rs` | 通用资产纯逻辑：分块扫描（指纹 / 大小 / NUL 与 UTF-8 判定 / 受限预览）、`FileVersion`、扩展名媒体类型提示与单文件上限 |

@@ -37,8 +37,9 @@ pub use crate::units::business::workbench::domain::observed::{
 #[allow(unused_imports)]
 // 入站面：策略表与回合钩子（组合根注册、会话装配、引擎执行）
 pub use crate::units::business::workbench::domain::policy::{
-    BatchDone, BenchDriver, BenchPlan, BenchPolicies, BenchPolicy, CallRequest, GateRequest,
-    PLAIN_POLICY, PlanRequest, Policies, SHARED_TOOLS, VERSIONED_POLICY, VERSIONS_CAP, WriteDone,
+    BatchDone, BenchChoice, BenchChoices, BenchDriver, BenchLayout, BenchPlan, BenchPolicies,
+    BenchPolicy, CallRequest, GateRequest, PLAIN_POLICY, PlanRequest, Policies, SHARED_TOOLS,
+    VERSIONED_POLICY, VERSIONS_CAP, WriteDone,
 };
 
 #[allow(unused_imports)]

@@ -559,6 +559,7 @@ impl Core {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(std::path::PathBuf::from),
+            bench: spec.bench.clone(),
             freshness: spec.freshness,
         };
         // 有父 = 子工作（`create_work_inner` 直接给 parent）；没有父 = 顶层会话，走同一个入口包装。

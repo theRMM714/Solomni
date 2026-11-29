@@ -4,13 +4,15 @@
 //! 联动：`docs/storage/README.md`。
 
 use super::support::*;
+use crate::units::business::workbench::api::BenchLayout;
 
 /// 目的：留档一次把主副本与每个 agent 的沙箱一起物化到同一个提交点，未提交内容进该 agent 的 lost 可读回。
 #[test]
 pub(crate) fn work_archive_moves_every_sandbox_to_one_point_and_keeps_uncommitted_in_lost() {
     let (ws, _dirs, store) = work_ws();
     let agents = ["a".to_string(), "b".to_string(), "c".to_string()];
-    ws.ensure_layout("w", &agents).unwrap();
+    ws.ensure_layout("w", &agents, BenchLayout::store())
+        .unwrap();
     let shared = shared_of(&ws, "w");
     let sa = sandbox_of(&ws, "w", "a");
     let sb = sandbox_of(&ws, "w", "b");
@@ -88,7 +90,8 @@ pub(crate) fn work_restore_archive_rewinds_every_sandbox_and_drops_the_fork() {
     use crate::units::business::versions::ports::WorkStore;
     let (ws, _dirs, store) = work_ws();
     let agents = ["a".to_string(), "b".to_string()];
-    ws.ensure_layout("w", &agents).unwrap();
+    ws.ensure_layout("w", &agents, BenchLayout::store())
+        .unwrap();
     let shared = shared_of(&ws, "w");
     let sa = sandbox_of(&ws, "w", "a");
     let sb = sandbox_of(&ws, "w", "b");
@@ -164,7 +167,8 @@ pub(crate) fn work_delete_rolls_every_sandbox_back_and_prunes_archives() {
     use crate::units::business::versions::ports::WorkStore;
     let (ws, _dirs, store) = work_ws();
     let agents = ["a".to_string(), "b".to_string()];
-    ws.ensure_layout("w", &agents).unwrap();
+    ws.ensure_layout("w", &agents, BenchLayout::store())
+        .unwrap();
     let shared = shared_of(&ws, "w");
     let sa = sandbox_of(&ws, "w", "a");
     let sb = sandbox_of(&ws, "w", "b");
@@ -234,7 +238,8 @@ pub(crate) fn work_delete_rolls_every_sandbox_back_and_prunes_archives() {
 pub(crate) fn work_archive_puts_each_sandbox_on_its_own_save_snapshot() {
     let (ws, _dirs, store) = work_ws();
     let agents = ["a".to_string()];
-    ws.ensure_layout("w", &agents).unwrap();
+    ws.ensure_layout("w", &agents, BenchLayout::store())
+        .unwrap();
     let shared = shared_of(&ws, "w");
     let sa = sandbox_of(&ws, "w", "a");
 

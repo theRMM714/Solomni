@@ -437,6 +437,8 @@ pub(crate) struct SessionAsk<'a> {
     pub(crate) task: Option<&'a str>,
     pub(crate) sandbox: String,
     pub(crate) workspace: Option<&'a std::path::Path>,
+    /// 目的：工作台策略 id（None = 后端缺省 versioned）；`--no-version-control` 给 plain。
+    pub(crate) bench: Option<&'a str>,
 }
 
 /// 目的：建会话走**动作表**——与 Web / agent 同一份声明、同一处授权，CLI 只把用户的选择变成参数。
@@ -448,6 +450,7 @@ pub(crate) fn create_session_action(faces: &Faces, ask: SessionAsk<'_>) -> Resul
         task,
         sandbox,
         workspace,
+        bench,
     } = ask;
     let agents: Vec<serde_json::Value> = agents
         .iter()
@@ -495,6 +498,10 @@ pub(crate) fn create_session_action(faces: &Faces, ask: SessionAsk<'_>) -> Resul
     // 启动目录收成的工作区（`--no-workspace` 或判定不过时没有）：绑定与校验都在后端。
     if let Some(w) = workspace {
         args["workspace"] = serde_json::json!(w.to_string_lossy());
+    }
+    // 工作台声明：只在用户显式关掉版本控制时给（缺省由后端按登记表补 versioned）。
+    if let Some(b) = bench {
+        args["bench"] = serde_json::json!({ "policy": b });
     }
     match faces.actions.act(ActionCall {
         id: "create_session".to_string(),

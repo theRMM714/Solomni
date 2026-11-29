@@ -1469,6 +1469,7 @@ fn creating_a_proxy_without_core_default_is_refused() {
     let mut core = core_with_settings(InMemorySettings::without_core());
     let spec = WorkSpec {
         freshness: None,
+        bench: None,
         name: "no-core-proxy".to_string(),
         kind: PROXY.to_string(),
         agents: Vec::new(),

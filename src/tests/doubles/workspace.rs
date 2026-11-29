@@ -48,7 +48,12 @@ impl Workdirs for InMemoryWorkspace {
         // 内存实现不做布局投影；外部工作区用例走真实 FsWorkspace。
         Ok(())
     }
-    fn ensure_layout(&self, _session: &str, _agents: &[String]) -> Result<(), String> {
+    fn ensure_layout(
+        &self,
+        _session: &str,
+        _agents: &[String],
+        _layout: crate::units::business::workbench::api::BenchLayout,
+    ) -> Result<(), String> {
         if let Some(m) = &self.fail {
             return Err(m.clone());
         }

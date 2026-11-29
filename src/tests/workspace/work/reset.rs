@@ -4,6 +4,7 @@
 //! 联动：`docs/storage/README.md`。
 
 use crate::tests::workspace::support::*;
+use crate::units::business::workbench::api::BenchLayout;
 
 /// 目的：work_reset 两种形态——paths 把沙箱恢复成工作线头，to 把工作线移回去并重铺沙箱。
 /// 约束：只能退到自己工作线的祖先；覆盖前备份进 lost/。
@@ -11,8 +12,12 @@ use crate::tests::workspace::support::*;
 pub(crate) fn work_reset_restores_paths_and_moves_the_work_line() {
     use crate::units::business::versions::api::ResetRequest;
     let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string(), "b".to_string()])
-        .unwrap();
+    ws.ensure_layout(
+        "w",
+        &["a".to_string(), "b".to_string()],
+        BenchLayout::store(),
+    )
+    .unwrap();
     let sb = sandbox_of(&ws, "w", "a");
     store.write_under(&sb, "note.md", b"v1\n").unwrap();
     let id1 = ws
@@ -108,7 +113,8 @@ pub(crate) fn work_reset_restores_paths_and_moves_the_work_line() {
 pub(crate) fn work_reset_receipts_name_the_form_that_ran() {
     use crate::units::business::versions::api::{ResetRequest, render_reset};
     let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string()]).unwrap();
+    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
+        .unwrap();
     let sb = sandbox_of(&ws, "w", "a");
     store.write_under(&sb, "note.md", b"v1\n").unwrap();
     let id1 = ws

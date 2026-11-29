@@ -15,6 +15,9 @@ cases:
   - id: cargo/tests::detail::fs
     tier: T1
     note: 工作区文件系统适配
+  - id: cargo/tests::workspace::bench
+    tier: T1
+    note: 创建时的工作台取舍（默认版本控制 / plain / 未知策略 / 子会话继承）
   - id: cargo/tests::workspace::config
     tier: T1
     note: 工作区配置

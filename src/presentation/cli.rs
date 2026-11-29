@@ -83,6 +83,7 @@ pub fn run(
     plain: bool,
     anim: bool,
     startup: Startup,
+    no_version_control: bool,
     system: &dyn System,
 ) -> CliExit {
     let interactive = term::init(plain, anim);
@@ -123,6 +124,7 @@ pub fn run(
         web_port: web_default_port,
         workspace: startup.workspace,
         workspace_skip: startup.skip,
+        no_version_control,
     };
     loop {
         if !interactive {
@@ -320,7 +322,15 @@ mod tests {
         }
         let (handle, faces) = crate::tests::ops_with(vec![], vec![]);
         let system = crate::tests::boot::Fake::default();
-        let exit = run(faces, 49181, true, false, Startup::default(), &system);
+        let exit = run(
+            faces,
+            49181,
+            true,
+            false,
+            Startup::default(),
+            false,
+            &system,
+        );
         assert!(matches!(exit, CliExit::Exit));
         drop(handle);
     }
@@ -402,15 +412,24 @@ mod tests {
         let (handle, faces) = crate::tests::ops_with(vec![], vec![]);
         let system = crate::tests::boot::Fake::default();
         term::feed(&["/--setup bogus", "/--gc", "n", "/--gc", "y", "/exit"]);
-        let (exit, _) =
-            term::capture(|| run(faces, 49181, true, false, Startup::default(), &system));
+        let (exit, _) = term::capture(|| {
+            run(
+                faces,
+                49181,
+                true,
+                false,
+                Startup::default(),
+                false,
+                &system,
+            )
+        });
         assert!(matches!(exit, CliExit::Exit), "exit 之后才离开转录中心");
 
         // 问话没人答（输入到尽头）：按没点头算，不该把维护命令一直吊在确认上。
         let (handle2, ops2) = crate::tests::ops_with(vec![], vec![]);
         term::feed(&["/--gc"]);
         let (exit, _) =
-            term::capture(|| run(ops2, 49181, true, false, Startup::default(), &system));
+            term::capture(|| run(ops2, 49181, true, false, Startup::default(), false, &system));
         assert!(matches!(exit, CliExit::Exit));
         drop(handle2);
         drop(handle);
@@ -422,8 +441,17 @@ mod tests {
         let (handle, faces) = crate::tests::ops_with(vec![], vec![]);
         let system = crate::tests::boot::Fake::default();
         term::feed(&["/version", "/modules", "nope", "/exit"]);
-        let (exit, _) =
-            term::capture(|| run(faces, 49181, true, false, Startup::default(), &system));
+        let (exit, _) = term::capture(|| {
+            run(
+                faces,
+                49181,
+                true,
+                false,
+                Startup::default(),
+                false,
+                &system,
+            )
+        });
         assert!(
             matches!(exit, CliExit::Exit),
             "未知命令只让那一行退 2，不结束转录中心"
@@ -444,6 +472,7 @@ mod tests {
             web_port: 49181,
             workspace: None,
             workspace_skip: None,
+            no_version_control: false,
         };
         let (code, lines) =
             term::capture(
@@ -470,8 +499,17 @@ mod tests {
             term::Answer::Interrupt,
             term::Answer::Line("/exit".to_string()),
         ]);
-        let (exit, lines) =
-            term::capture(|| run(faces, 49181, true, false, Startup::default(), &system));
+        let (exit, lines) = term::capture(|| {
+            run(
+                faces,
+                49181,
+                true,
+                false,
+                Startup::default(),
+                false,
+                &system,
+            )
+        });
         assert!(matches!(exit, CliExit::Exit), "只有 /exit 离开进程");
         assert!(
             lines.iter().any(|l| l.contains("空行不发送任何东西")),

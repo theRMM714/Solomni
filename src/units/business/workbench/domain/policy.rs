@@ -1,11 +1,13 @@
 //! 目的：工作台策略的契约——一席的工具、执行者、写入门禁与回合钩子由策略给出，会话只持策略引用。
-//! 管：`BenchPolicy`（一个策略怎么开一席）、`BenchPolicies`（有哪些策略）、`BenchPlan`（开出来的东西）、
-//!   `BenchDriver`（版本化那类策略在回合边界要做的四件事）。
+//! 管：`BenchPolicy`（一个策略怎么开一席、在界面上怎么自称）、`BenchPolicies`（有哪些策略）、
+//!   `BenchLayout`（这一局铺不铺版本库目录）、`BenchPlan`（开出来的东西）、`BenchDriver`（版本化那类策略在回合边界要做的四件事）。
 //! 不管：实现（`workspace` 的 versioned 与 plain）；组合根接哪几个；布局怎么落盘。
 //! 联动：`agentloop` 装配期调 `plan`、执行期调驱动；`turn` 注入策略表；视图按 `capabilities` 渲染。
 
 use std::path::PathBuf;
 use std::sync::Arc;
+
+use serde::Serialize;
 
 use crate::kernel::api::types::ToolOutcome;
 use crate::kernel::ports::{Log, ToolHandler};
@@ -136,12 +138,57 @@ pub trait BenchDriver: Send + Sync {
     }
 }
 
-/// 目的：一个工作台策略：id、它声明的能力位、以及怎么开一席。
+/// 目的：铺局的形状——由策略给出，工作区只管照做（布局不自己猜这一局要不要版本库）。
+/// 约束：会话创建时按**本会话策略**传一次；子会话沿父会话继承同一形状，整棵树只有一个版本库目录。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BenchLayout {
+    /// 目的：要不要版本库目录（`.work` 与其过滤种子）——只有版本化策略要。
+    /// 约束：false 时工作区不建这个目录，检索面读不到过滤规则即退回种子名单。
+    pub store: bool,
+}
+
+impl BenchLayout {
+    /// 目的：版本化那种铺法：带上版本库目录与过滤种子。
+    pub const fn store() -> Self {
+        Self { store: true }
+    }
+    /// 目的：不版本化那种铺法：只有会话目录、work/ 与各 agent 沙箱。
+    pub const fn plain() -> Self {
+        Self { store: false }
+    }
+}
+
+/// 目的：创建界面上的一个工作台选项（名字与说明由策略自述，前端照抄，不另抄一份）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BenchChoice {
+    /// 目的：策略 id（提交创建时原样带回）。
+    pub id: String,
+    /// 目的：界面显示名。
+    pub name: String,
+    /// 目的：一句说明：给什么、代价是什么。
+    pub hint: String,
+}
+
+/// 目的：创建界面要的工作台清单：缺省 id + 全部选项（登记顺序＝界面顺序）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BenchChoices {
+    /// 目的：不点工作台时用哪一个（登记表第一个）。
+    pub default: String,
+    /// 目的：可选项。
+    pub policies: Vec<BenchChoice>,
+}
+/// 目的：一个工作台策略：id、它在界面上怎么自称、它声明的能力位、以及怎么开一席。
 pub trait BenchPolicy: Send + Sync {
     /// 目的：策略 id（会话声明里存的就是它）。
     fn id(&self) -> &'static str;
+    /// 目的：界面上的显示名（创建向导与配置页照抄，免得前端再抄一份策略名）。
+    fn name(&self) -> &'static str;
+    /// 目的：一句说明：这个工作台给什么、代价是什么（同样由界面照抄）。
+    fn hint(&self) -> &'static str;
     /// 目的：这个策略提供的能力位（视图据此渲染回档 / 留档类按键）。
     fn capabilities(&self) -> &'static [&'static str];
+    /// 目的：铺局形状——创建会话时交给工作区（要不要版本库目录）。
+    fn layout(&self) -> BenchLayout;
     /// 目的：这个策略是不是把共享区当可写工作树（不版本化时是单树直写）。
     fn shared_writable(&self) -> bool;
     /// 目的：外部工作区首次启用时的初始导入（只有版本化策略有这一步；不版本化是空操作）。
@@ -158,6 +205,35 @@ pub trait BenchPolicy: Send + Sync {
 pub trait BenchPolicies: Send + Sync {
     /// 目的：按 id 取策略；没有 = None（调用方如实报「没有这个工作区策略」）。
     fn get(&self, id: &str) -> Option<Arc<dyn BenchPolicy>>;
+    /// 目的：登记表本身（登记顺序＝界面顺序，第一个是缺省）。
+    /// 约束：创建界面照着它渲染选项，可选值只在这里有权威。
+    fn list(&self) -> Vec<Arc<dyn BenchPolicy>>;
+    /// 目的：按 id 取这一局的铺法（铺局只问策略，不在调用点猜）。
+    /// 约束：id 没登记时按版本化铺——既有会话的版本库目录不该因为一次登记缺失被抹掉。
+    fn layout(&self, id: &str) -> BenchLayout {
+        self.get(id)
+            .map(|p| p.layout())
+            .unwrap_or_else(BenchLayout::store)
+    }
+    /// 目的：创建界面要的清单：缺省 id（登记表第一个）+ 全部选项。
+    /// 约束：缺省与 `WorkspaceDecl::default()` 是同一个——组合根把 versioned 登记在第一个。
+    fn choices(&self) -> BenchChoices {
+        let list = self.list();
+        BenchChoices {
+            default: list
+                .first()
+                .map(|p| p.id().to_string())
+                .unwrap_or_else(|| VERSIONED_POLICY.to_string()),
+            policies: list
+                .iter()
+                .map(|p| BenchChoice {
+                    id: p.id().to_string(),
+                    name: p.name().to_string(),
+                    hint: p.hint().to_string(),
+                })
+                .collect(),
+        }
+    }
 }
 
 /// 目的：一张按 id 取的策略表——组合根把哪几个策略接进来由它决定，会话只按 id 取。
@@ -177,6 +253,10 @@ impl BenchPolicies for Policies {
     fn get(&self, id: &str) -> Option<Arc<dyn BenchPolicy>> {
         self.list.iter().find(|p| p.id() == id).cloned()
     }
+
+    fn list(&self) -> Vec<Arc<dyn BenchPolicy>> {
+        self.list.clone()
+    }
 }
 
 #[cfg(test)]
@@ -191,8 +271,20 @@ mod tests {
             "one"
         }
 
+        fn name(&self) -> &'static str {
+            "一个"
+        }
+
+        fn hint(&self) -> &'static str {
+            "测试用"
+        }
+
         fn capabilities(&self) -> &'static [&'static str] {
             &[]
+        }
+
+        fn layout(&self) -> BenchLayout {
+            BenchLayout::store()
         }
 
         fn shared_writable(&self) -> bool {
@@ -205,6 +297,28 @@ mod tests {
                 ..BenchPlan::default()
             })
         }
+    }
+
+    /// 目的：创建界面要的清单与策略表同源：缺省 = 登记表第一个，选项自带名字与说明；
+    ///   未登记的 id 铺局退回版本化（既有会话的版本库目录不该因为一次登记缺失被抹掉）。
+    #[test]
+    fn the_table_reports_choices_and_falls_back_to_the_versioned_layout() {
+        let table = Policies::new(vec![std::sync::Arc::new(OneTool)]);
+        let choices = table.choices();
+        assert_eq!(choices.default, "one");
+        assert_eq!(
+            choices.policies,
+            vec![BenchChoice {
+                id: "one".to_string(),
+                name: "一个".to_string(),
+                hint: "测试用".to_string(),
+            }]
+        );
+        assert_eq!(
+            table.layout("nope"),
+            BenchLayout::store(),
+            "登记缺失时按版本化铺"
+        );
     }
 
     /// 目的：新增一种工作区不需要改 session / tools / agentloop——只要实现端口并登记进策略表。

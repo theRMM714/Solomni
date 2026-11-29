@@ -112,27 +112,63 @@ impl Work {
         Ok((channels, core))
     }
 
-    /// 目的：解析本次创建要的工作台声明：只有顶层会话能指定外部根，路径按档位策略校验（见 `workspace::api::resolve`）；
-    ///   子会话沿父链继承同一个根，不接受自选，自己只写一份没有外部根的声明。
+    /// 目的：解析本次创建要的工作台声明：只有顶层会话能指定外部根与工作台策略（路径按档位策略校验，见
+    ///   `workspace::api::resolve`）；子会话沿父链继承同一个根与同一个策略，不接受自选，自己只写一份没有外部根的声明。
     fn resolve_workspace_decl(
         &self,
         probe: &dyn HostProbe,
         raw: Option<&std::path::Path>,
         side: crate::units::pure::exec_model::api::Side,
         parent: Option<&str>,
+        bench: Option<&str>,
     ) -> Result<crate::units::business::session_model::api::WorkspaceDecl, String> {
-        if let Some(_p) = parent {
+        if let Some(p) = parent {
             if raw.is_some() {
                 return Err("子会话不能自选工作区：沿父会话继承".to_string());
             }
-            return Ok(crate::units::business::session_model::api::WorkspaceDecl::default());
+            if bench.is_some() {
+                return Err("子会话不能自选工作台：沿父会话继承".to_string());
+            }
+            // 策略写在**本会话**的声明里（工作台按本会话 meta 取）：沿父链走到顶，取根上那一份。
+            let root = work_root(self.history.as_ref(), p)?;
+            let policy = self.history.meta(&root)?.workspace.policy;
+            return Ok(crate::units::business::session_model::api::WorkspaceDecl {
+                policy,
+                ..Default::default()
+            });
         }
+        // 工作台策略在这一步收口：没登记就如实拒绝（界面照 `bench_choices` 渲染，可选值只在策略表里有权威）。
+        let policy = match bench.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(id) => {
+                if self.bench_policies.get(id).is_none() {
+                    let known: Vec<String> = self
+                        .bench_policies
+                        .list()
+                        .iter()
+                        .map(|p| p.id().to_string())
+                        .collect();
+                    return Err(format!(
+                        "没有这个工作台策略：{}（可选：{}）",
+                        id,
+                        known.join(" / ")
+                    ));
+                }
+                id.to_string()
+            }
+            None => crate::units::business::session_model::api::DEFAULT_POLICY.to_string(),
+        };
         let Some(raw) = raw else {
-            return Ok(crate::units::business::session_model::api::WorkspaceDecl::default());
+            return Ok(crate::units::business::session_model::api::WorkspaceDecl {
+                policy,
+                ..Default::default()
+            });
         };
         let product = crate::units::business::workspace::api::product_root(&self.root, probe);
         let root = crate::units::business::workspace::api::resolve(raw, side, &product, probe)?;
-        Ok(crate::units::business::session_model::api::WorkspaceDecl::at(root))
+        Ok(crate::units::business::session_model::api::WorkspaceDecl {
+            policy,
+            ..crate::units::business::session_model::api::WorkspaceDecl::at(root)
+        })
     }
 
     /// 目的：创建的第一段（核心，毫秒级）——校验 / 占名 / 建工作区 / 出计划；要起 guest 时把那一段交出去。
@@ -171,6 +207,7 @@ impl Work {
             spec.workspace.as_deref(),
             sandbox_facts.side,
             parent,
+            spec.bench.as_deref(),
         )?;
         // **代理形态**（第三人形态）：没有名单、没有需求——用户选这一形态就是**授予全权**。
         // 它不是一个 agent 工作，装配与其余形态没有共同点，所以在这里就地分岔、不往下走。
@@ -322,11 +359,15 @@ impl Work {
                 Some(p) => self.history.meta(p)?.facts.clone(),
                 None => sandbox_facts.clone(),
             },
-            // 外部根只写在工作根上；子会话沿 parent 链继承，自己只写一份没有根的声明。
+            // 外部根只写在工作根上；子会话沿 parent 链继承，自己只写一份**没有根、但带着同一个策略**的声明
+            // （工作台按本会话 meta 取，策略不落到自己身上就会被当成"没登记"）。
             workspace: if parent.is_none() {
                 workspace.clone()
             } else {
-                Default::default()
+                crate::units::business::session_model::api::WorkspaceDecl {
+                    policy: workspace.policy.clone(),
+                    ..Default::default()
+                }
             },
             permission: match parent {
                 // 子会话只带自己的 narrowing；根 ceiling 沿祖先链现算，不再复制父权限。
@@ -354,16 +395,19 @@ impl Work {
         // 工作区：整棵树只有顶层一个 work/（或外部绑定的根）；各 agent 沙箱按实例名建在会话目录下。
         // 先把绑定刷成布局投影，再建沙箱；失败即失败，不假装已建。
         self.workspace.bind(&root, workspace.root.as_deref())?;
-        self.workspace.ensure_layout(&root, &agent_names)?;
-        if workspace.root.is_some() {
-            // 首次绑定：把工作区现有文件导入成初始提交，agent 立刻就能 pull；失败不挡建会话。
-            if let Err(e) = self
-                .versions
-                .work_import_root(&root, crate::kernel::api::procs::unix_seconds())
-            {
-                self.log
-                    .warn("work::create_work", &format!("工作区初始导入失败：{}", e));
-            }
+        // 铺局形状由**这一局的策略**说：不版本化的策略不建版本库目录，检索面读不到过滤规则即退回种子名单。
+        self.workspace.ensure_layout(
+            &root,
+            &agent_names,
+            self.bench_policies.layout(&workspace.policy),
+        )?;
+        if workspace.root.is_some()
+            && let Some(policy) = self.bench_policies.get(&workspace.policy)
+            && let Err(e) = policy.import_root(&root, crate::kernel::api::procs::unix_seconds())
+        {
+            // 首次绑定：版本库策略把工作区现有文件导入成初始提交，agent 立刻就能 pull；失败不挡建会话。
+            self.log
+                .warn("work::create_work", &format!("工作区初始导入失败：{}", e));
         }
         let sandboxes = turn.sandboxes(registry, host, &meta, &roster)?;
         // 扫描事实如实埋点：本会话用到的模块里，哪些声明的运行包不在包库（缺包同样会在下面按计划拒绝，文件与 guest 声明都看）。
@@ -805,12 +849,14 @@ impl Work {
         let effective = turn.permissions_for(registry, &meta)?;
         ensure_online_allowed(registry, effective.profile)?;
         self.workspace.bind(name, workspace.root.as_deref())?;
-        self.workspace
-            .ensure_layout(name, &[PROXY_PRIVATE_DIR.to_string()])?;
+        self.workspace.ensure_layout(
+            name,
+            &[PROXY_PRIVATE_DIR.to_string()],
+            self.bench_policies.layout(&workspace.policy),
+        )?;
         if workspace.root.is_some()
-            && let Err(e) = self
-                .versions
-                .work_import_root(name, crate::kernel::api::procs::unix_seconds())
+            && let Some(policy) = self.bench_policies.get(&workspace.policy)
+            && let Err(e) = policy.import_root(name, crate::kernel::api::procs::unix_seconds())
         {
             self.log
                 .warn("work::create_proxy", &format!("工作区初始导入失败：{}", e));

@@ -43,9 +43,15 @@ pub trait Workspace: Send + Sync {
     /// 目的：把根会话的工作区绑定落成布局投影（`Some` = 外部工作区根；`None` = 产品内布局）。
     /// 约束：会话 meta 是绑定的唯一真相；本调用只刷新会话目录里的布局投影，不碰工作区文件。
     fn bind(&self, session: &str, root: Option<&std::path::Path>) -> Result<(), String>;
-    /// 按会话铺布局：建 session/<工作名>/work 与每个 agent 的沙箱目录。
-    /// 约束：只落目录与版本库种子，不产生会话 / 工作名 / 通道 / guest——建工作的唯一入口在 work。
-    fn ensure_layout(&self, session: &str, agents: &[String]) -> Result<(), String>;
+    /// 按会话铺布局：建 session/<工作名>/work 与每个 agent 的沙箱目录；版本库目录按 `layout` 决定。
+    /// 约束：`layout` 取本会话工作台策略的铺法（不版本化的会话不建 `.work`）；
+    ///   只落目录与版本库种子，不产生会话 / 工作名 / 通道 / guest——建工作的唯一入口在 work。
+    fn ensure_layout(
+        &self,
+        session: &str,
+        agents: &[String],
+        layout: crate::units::business::workbench::api::BenchLayout,
+    ) -> Result<(), String>;
     /// 撤销一次失败的铺布局：只删本产品建出的空沙箱 / 空 work/、布局投影与版本库 `.work`。
     /// 约束：调用方只在会话**从未落盘**时调用；用户文件绝不因为一次失败的创建被删。
     fn discard_layout(&self, session: &str, agents: &[String]) -> Result<(), String>;
