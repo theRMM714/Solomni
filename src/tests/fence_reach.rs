@@ -6,7 +6,7 @@
 #[cfg(unix)]
 #[test]
 fn fence_reach_for_external_harness() {
-    use crate::kernel::api::fence::FencePlan;
+    use crate::kernel::api::fence::{FencePlan, FenceRunPolicy};
     use crate::kernel::detail::confine;
     use crate::kernel::detail::process::ProcTools;
     use crate::kernel::ports::ProcessRunner;
@@ -56,10 +56,16 @@ fn fence_reach_for_external_harness() {
 
     let runner = ProcTools::new(exe, root.join("home"), Arc::new(AtomicBool::new(false)));
     let fence = FencePlan::standalone(&module, None, None);
+    let policy = FenceRunPolicy {
+        require_fs: true,
+        allow_degraded: false,
+        ..Default::default()
+    };
 
     // 1) 命令里按 PATH 名的程序（python）目录被放行：模块工具跑通一次完整往返。
     let a = runner.run(
         &fence,
+        &policy,
         &format!("{} tools/probe.py", py),
         "{}",
         &[],
@@ -76,6 +82,7 @@ fn fence_reach_for_external_harness() {
     // 2) 绝对路径的程序不被自动放行：模块目录外的可执行文件跑不起来（如实失败，不静默）。
     let b = runner.run(
         &fence,
+        &policy,
         &outside_sh.to_string_lossy(),
         "{}",
         &[],
@@ -92,6 +99,7 @@ fn fence_reach_for_external_harness() {
     // 3) 模块目录之外的运行时数据不可达。
     let c = runner.run(
         &fence,
+        &policy,
         &format!("{} tools/read_outside.py", py),
         "{}",
         &[],

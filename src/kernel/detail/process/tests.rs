@@ -864,9 +864,9 @@ fn real_shell_timeout_and_cancel_kill_the_tree() {
     let set = std::sync::Arc::clone(&flag);
     let spec2 = spec.clone();
     let started = Instant::now();
-    let h = std::thread::spawn(
-        move || {
-            tools.run_shell(&crate::kernel::ports::ShellRun {
+    let h = std::thread::spawn(move || {
+        tools.run_shell(
+            &crate::kernel::ports::ShellRun {
                 fence: &spec2,
                 script: "sleep 5",
                 timeout: Duration::from_secs(30),
@@ -874,10 +874,10 @@ fn real_shell_timeout_and_cancel_kill_the_tree() {
                 path: None,
                 ask: None,
                 gate: None,
-            })
-        },
-        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
-    );
+            },
+            &crate::kernel::contracts::fence::FenceRunPolicy::default(),
+        )
+    });
     std::thread::sleep(Duration::from_millis(300));
     flag.store(true, std::sync::atomic::Ordering::Relaxed);
     let out = h.join().expect("shell 线程");
