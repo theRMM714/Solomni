@@ -210,6 +210,12 @@ fn report(done: Result<String, String>) -> i32 {
     }
 }
 
+/// 目的：--fence-clean-local 的按根收尾——只收这个产品根台账里的按次 / 会话授权、快照与 profile。
+/// 约束：不扫全机 profile、不动机器级授权；夹具根必须独占，单测 teardown 用这条。
+pub fn fence_clean_local(root: &std::path::Path) -> i32 {
+    report(crate::kernel::detail::ledger::clean(root))
+}
+
 /// 目的：--fence-clean 的整体收尾——按台账回收陈旧授权（隐藏模式，用户经文档知道它）。
 /// 约束：台账可能不存在（探针、夹具的台账被删、进程被杀）；回收结果如实报告。
 pub fn fence_clean(root: &std::path::Path) -> i32 {

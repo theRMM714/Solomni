@@ -70,9 +70,13 @@ pub(crate) fn before_root(args: &[String]) -> Option<i32> {
 /// 返回：要退出就给退出码，`None` 表示继续装配。
 pub(crate) fn after_root(root: &Path, args: &[String]) -> Option<i32> {
     // 隐藏模式：按条处置围栏台账（列清单 / 还原一条 / 撤一条 / 删一个 profile）——比整体收尾更细，
-    // 所以排在 --fence-clean 之前；两者共用同一份台账与同一套 ACE 读法（见 docs/kernel/README.md 的「围栏落点：必要与可选」）。
+    // 所以排在 --fence-clean 之前；三者共用同一份台账与同一套 ACE 读法（见 docs/kernel/README.md 的「围栏落点：必要与可选」）。
     if let Some(code) = crate::guard::fence_grant(args, root) {
         return Some(code);
+    }
+    // 隐藏模式：只收这个产品根台账里的按次 / 会话授权与 profile（夹具、单测 teardown 用）。
+    if args.iter().any(|a| a == "--fence-clean-local") {
+        return Some(crate::guard::fence_clean_local(root));
     }
     // 隐藏模式：精确回收围栏写过的权限项（不需要装配核心，也就不需要提示词册）。
     if args.iter().any(|a| a == "--fence-clean") {

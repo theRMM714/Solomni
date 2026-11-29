@@ -4,8 +4,8 @@
 //! 联动：src/guard/、node run-tests.js --fence-live。
 
 use crate::probe::{
-    env_blocks_container, fence_clean, job_json, job_json_local, job_json_net, prepare_fence,
-    run_launcher, runtime_env, scratch,
+    bin, env_blocks_container, fence_cleanup, job_json, job_json_home, job_json_local,
+    job_json_net, ledger_profile_name, prepare_fence, run_launcher, runtime_env, scratch,
 };
 use std::path::PathBuf;
 use std::process::Command;
@@ -419,7 +419,8 @@ fn container_reaches_listed_host_ports_through_the_relay() {
     drop(free);
 
     let root = scratch("container-relay");
-    let home = root.join(".home");
+    // 夹具根独占：预写、运行与收尾都认它，收尾只按它的台账撤，不扫全机 profile。
+    let cleanup = fence_cleanup(&root);
     let sandbox = root.join("sandbox");
     std::fs::create_dir_all(&sandbox).expect("建夹具沙箱");
     let client = sandbox.join("relay-client.js");
@@ -437,7 +438,7 @@ fn container_reaches_listed_host_ports_through_the_relay() {
         std::slice::from_ref(&sandbox),
         &sandbox,
         true,
-        Some(&home),
+        Some(&root),
         &[port],
     );
     let (gcode, _gout, gerr) = prepare_fence(&spec, &allowed);
@@ -446,7 +447,6 @@ fn container_reaches_listed_host_ports_through_the_relay() {
             "[探针] 本机写不了围栏授权，跳过回环中继断言：{}",
             gerr.trim()
         );
-        fence_clean(&root);
         return;
     }
     assert_eq!(gcode, Some(0), "围栏授权应当授上：{}", gerr);
@@ -476,5 +476,66 @@ fn container_reaches_listed_host_ports_through_the_relay() {
         got,
         err
     );
-    fence_clean(&root);
+    cleanup.clean_now().expect("回环中继夹具应当按根收尾成功");
+}
+
+/// **按根收尾的作用域**：清理 A 的夹具后，B 的容器 profile 必须还在。
+/// 这条钉住的是「单测 teardown 不许做全机清扫」：旧实现用 `--fence-clean`，会把 B 一起删掉。
+#[test]
+fn local_cleanup_only_releases_its_own_fixture() {
+    if skip_unless_live("local_cleanup_only_releases_its_own_fixture") {
+        return;
+    }
+    let root_a = scratch("container-clean-a");
+    let root_b = scratch("container-clean-b");
+    let clean_a = fence_cleanup(&root_a);
+    let _clean_b = fence_cleanup(&root_b);
+    let mut prepared = Vec::new();
+    for root in [&root_a, &root_b] {
+        let sandbox = root.join("sandbox");
+        std::fs::create_dir_all(&sandbox).expect("建夹具沙箱");
+        let spec = job_json_home(std::slice::from_ref(&sandbox), &sandbox, true, root);
+        let (code, _out, err) = prepare_fence(&spec, "echo ok");
+        if env_blocks_container(&err) || err.contains("授不上") {
+            eprintln!(
+                "[探针] 本机写不了围栏授权，跳过按根收尾断言：{}",
+                err.trim()
+            );
+            return;
+        }
+        assert_eq!(code, Some(0), "围栏授权应当授上：{}", err);
+        // profile 在真正跑进容器时才建、才记台账；预写只写授权。
+        let (rcode, _rout, rerr) = run_launcher(&spec, "echo ok");
+        if env_blocks_container(&rerr) {
+            eprintln!("[探针] 本环境不允许容器围栏：{}", rerr.trim());
+            return;
+        }
+        assert_eq!(rcode, Some(0), "容器里应当跑得起来：{}", rerr);
+        prepared.push(ledger_profile_name(root).expect("跑过容器后台账里要有 profile"));
+    }
+    assert_ne!(prepared[0], prepared[1], "两个夹具的 profile 必须不同");
+
+    // 只收 A：A 的台账条目销掉，B 的 profile 在盘上仍然存在。
+    clean_a.clean_now().expect("A 夹具应当按根收尾成功");
+    assert!(
+        ledger_profile_name(&root_a).is_none(),
+        "按根收尾后 A 的 profile 台账条目应当销掉"
+    );
+    let out = Command::new(bin())
+        .arg("--root")
+        .arg(&root_b)
+        .arg("--fence-profile-rm")
+        .arg(&prepared[1])
+        .output()
+        .expect("按名删 B 的 profile");
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        text.contains("已按台账删掉这个容器 profile"),
+        "清理 A 不能把 B 的 profile 一起扫掉：{}",
+        text
+    );
 }

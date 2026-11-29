@@ -70,6 +70,22 @@ pub fn job_json_net(rw: &[PathBuf], cwd: &Path, prepared: bool, net: bool) -> St
     plan_json(cwd, net, grants, &format!(",\"prepared\":{}", prepared))
 }
 
+/// 目的：带 `product_home` 的普通守门进程入参（net=off）：夹具要按自己的根记台账 / profile 时用它。
+///   与 `job_json_local` 的区别只是网络档：这里不装回环中继。
+pub fn job_json_home(rw: &[PathBuf], cwd: &Path, prepared: bool, product_home: &Path) -> String {
+    let grants: Vec<String> = rw.iter().map(|p| grant_json(p, "Write", "Tree")).collect();
+    plan_json(
+        cwd,
+        false,
+        grants,
+        &format!(
+            ",\"product_home\":\"{}\",\"prepared\":{}",
+            esc(product_home),
+            prepared
+        ),
+    )
+}
+
 /// 目的：回环中继档的守门进程入参：`net` 是 `Local { ports }`——容器里只放行这几个宿主本机端口。
 ///   约束：真跑中继要先用 `prepare_fence` 把授权写进本机（含本产品可执行文件那一条），再给 `prepared = true`。
 pub fn job_json_local(
@@ -224,6 +240,8 @@ pub fn run_launcher_env(
 /// 目的：预写围栏授权（`--fence-prepare`）：只把授权写进本机，不执行命令。
 ///   为什么探针需要它：容器里要跑**本产品自己的**中继进程，而它那条单文件只读授权只能由授权这一步写下；
 ///   真实会话里这是外层工具进程做的事，探针没有那层，所以直接调同一个入口。
+/// 约束：台账与容器临时目录的落点是 **spec 里的 `product_home`**（`--fence-prepare` 在取根之前分派，`--root` 不参与）；
+///   夹具必须把 `product_home` 写成夹具根，收尾才能按同一个根撤回。
 /// 返回：（退出码, stdout, stderr）；0 = 必要落点全授上。
 pub fn prepare_fence(spec: &str, command: &str) -> (Option<i32>, String, String) {
     let out = Command::new(bin())
@@ -240,20 +258,78 @@ pub fn prepare_fence(spec: &str, command: &str) -> (Option<i32>, String, String)
     )
 }
 
-/// 目的：按台账整体收尾（授权与容器 profile 都撤掉）：夹具根 = 产品根，台账落在它的 `.home/`。
-pub fn fence_clean(root: &Path) {
+/// 目的：按**这个夹具根**的台账收尾：只撤本根记过的授权、快照与 profile。
+/// 约束：绝不调用全机的 `--fence-clean`；根必须由本测试独占（`scratch` 保证）。
+pub fn fence_clean_local(root: &Path) -> Result<(), String> {
     let out = Command::new(bin())
-        .arg("--fence-clean")
+        .arg("--fence-clean-local")
         .arg("--root")
         .arg(root)
+        .output();
+    match out {
+        Ok(out) => {
+            let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            // 行首不能是 [探针]：那是「环境跳过」的诚实标记，门禁会把它算成一条安全探针跳过（CI 不容忍）。
+            eprintln!("围栏按根收尾：{}{}", stdout, stderr);
+            if out.status.success() {
+                Ok(())
+            } else {
+                Err(format!(
+                    "按根收尾失败（exit={:?}）：{}{}",
+                    out.status.code(),
+                    stdout,
+                    stderr
+                ))
+            }
+        }
+        Err(e) => Err(format!("按根收尾没跑起来：{}", e)),
+    }
+}
+
+/// 目的：夹具收尾的 RAII guard：断言失败 / panic 展开时也会按根收尾。
+pub struct FenceCleanup {
+    root: PathBuf,
+}
+
+impl FenceCleanup {
+    /// 目的：立即收尾（重复调用是幂等的；Drop 还会再调一次兜底）。
+    pub fn clean_now(&self) -> Result<(), String> {
+        fence_clean_local(&self.root)
+    }
+}
+
+impl Drop for FenceCleanup {
+    fn drop(&mut self) {
+        // Drop 里不能 panic（会盖住真正的断言失败）：失败只如实打出来，显式调用点负责断言。
+        if let Err(e) = self.clean_now() {
+            eprintln!("[围栏] {}", e);
+        }
+    }
+}
+
+/// 目的：为一个夹具根挂上按根收尾；根必须由本测试独占。
+pub fn fence_cleanup(root: &Path) -> FenceCleanup {
+    FenceCleanup {
+        root: root.to_path_buf(),
+    }
+}
+
+/// 目的：读这个根台账里记着的容器 profile 名（没有就 None）。
+pub fn ledger_profile_name(root: &Path) -> Option<String> {
+    let out = Command::new(bin())
+        .arg("--root")
+        .arg(root)
+        .arg("--fence-ledger")
         .output()
-        .expect("收尾围栏台账");
-    // 行首不能是 [探针]：那是「环境跳过」的诚实标记，门禁会把它算成一条安全探针跳过（CI 不容忍）。
-    eprintln!(
-        "围栏收尾：{}{}",
-        String::from_utf8_lossy(&out.stdout).trim(),
-        String::from_utf8_lossy(&out.stderr).trim()
-    );
+        .expect("读围栏台账");
+    let view: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
+    view["entries"]
+        .as_array()?
+        .iter()
+        .find(|e| e["kind"] == "profile")
+        .and_then(|e| e["path"].as_str())
+        .map(str::to_string)
 }
 
 /// 目的：本环境是否不允许容器围栏（探针据此如实跳过——依据是环境结论，不是被测代码的成功与否）。
