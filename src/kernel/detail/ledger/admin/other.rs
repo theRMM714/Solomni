@@ -59,6 +59,11 @@ pub(super) fn sweep_profiles() -> Result<usize, String> {
 }
 
 /// 目的：非 Windows 围栏不留权限项，无需清理。
+pub(super) fn clean(_home: &Path) -> Result<String, String> {
+    Ok("本平台的围栏不留权限项，无需清理".to_string())
+}
+
+/// 目的：非 Windows 围栏不留权限项，无需清理。
 pub(super) fn clean_all(_home: &Path) -> Result<String, String> {
     Ok("本平台的围栏不留权限项，无需清理".to_string())
 }

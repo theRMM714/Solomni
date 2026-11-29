@@ -71,6 +71,11 @@ pub(super) fn sweep_profiles() -> Result<usize, String> {
     windows::sweep_profiles()
 }
 
+/// 目的：按本根台账收尾（只动按次 / 会话授权与本根记过的 profile）。
+pub(super) fn clean(home: &Path) -> Result<String, String> {
+    windows::clean(home)
+}
+
 /// 目的：全量回收。
 pub(super) fn clean_all(home: &Path) -> Result<String, String> {
     windows::clean_all(home)

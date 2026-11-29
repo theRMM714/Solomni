@@ -225,6 +225,12 @@ pub fn sweep_profiles() -> Result<usize, String> {
     admin::sweep_profiles()
 }
 
+/// 目的：按本根台账收尾：撤按次 / 会话授权、还原根内快照、删本根记过的 profile。
+/// 约束：不扫全机 profile，不动机器级授权；夹具与单测收尾用 `--fence-clean-local`。
+pub fn clean(home: &std::path::Path) -> Result<String, String> {
+    admin::clean(home)
+}
+
 /// 目的：全量回收：连机器级授权一起撤（`--fence-clean` 用）。
 pub fn clean_all(home: &std::path::Path) -> Result<String, String> {
     admin::clean_all(home)

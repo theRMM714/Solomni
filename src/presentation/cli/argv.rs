@@ -226,8 +226,13 @@ pub(crate) fn parse(args: &[String]) -> Result<Flags, String> {
                 flags.version = true;
             }
             // 台账维护旗：由 guard 从原始 argv 分派；这里只吃下旗语本身，后面的 `--root` 仍照常解析。
-            "--fence-clean" | "--fence-reconcile" | "--fence-ledger" | "--fence-restore"
-            | "--fence-revoke" | "--fence-profile-rm" => {}
+            "--fence-clean"
+            | "--fence-clean-local"
+            | "--fence-reconcile"
+            | "--fence-ledger"
+            | "--fence-restore"
+            | "--fence-revoke"
+            | "--fence-profile-rm" => {}
             // 台账清单的可读版修饰符：由 guard 扫描原始 argv，解析层只吃下。
             "--human" => {}
             // 命令自己的旗语（`--reset` / `--category` / 模块工具的 `--out` …）：原样按顺序交给后面那层，

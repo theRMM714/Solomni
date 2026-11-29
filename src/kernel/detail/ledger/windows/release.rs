@@ -21,7 +21,6 @@ pub(crate) fn revoke_one_text(sid_text: &str, path: &Path, recursive: bool) -> R
 ///   机器级（`scope=machine`）是跨会话复用的状态，默认保留：测试每轮调用不会反复重写祖先 ACE
 ///   （真机实测一次祖先链重算约 138 秒），机器级条目由 `--fence-clean` 的全量入口显式撤。
 /// 返回：给用户看的一句话（清理了几条、删了几个 profile、保留了多少机器级授权）。
-#[cfg(test)]
 pub fn clean(root: &Path) -> Result<String, String> {
     clean_impl(root, false)
 }
