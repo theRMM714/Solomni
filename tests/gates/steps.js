@@ -488,6 +488,24 @@ const STEPS = [
     },
   },
   {
+    id: "selfcheck/mutation-workflow",
+    name: "突变工作流自检",
+    deps: [],
+    inputs: ["tests/mutation-workflow.mjs", "tests/lib/mutation.js", "tests/lib/mutation-merge.js", "tests/mutation-plan.mjs", ".github/workflows/mutants.yml"],
+    run(ctx) {
+      ctx.step.announce("突变工作流自检");
+      const mw = ctx.proc.sh(process.execPath, [path.join("tests", "mutation-workflow.mjs")]);
+      ctx.step.announceDone(mw.code === 0 ? "完成" : "失败", "");
+      finish(ctx, {
+        step: "突变工作流自检",
+        // 矩阵求值错误与脚本静默成功都过得了 actionlint，所以这里按标记判通过，不看退出码一项。
+        status: mw.code === 0 && mw.out.includes(markers.TEXT.MUTATION_WORKFLOW_OK) ? "pass" : "fail",
+        detail: mw.out.trim().split(/\r?\n/).slice(-1).join(""),
+        raw: mw.code === 0 ? null : mw.out.slice(-600),
+      });
+    },
+  },
+  {
     id: "e2e",
     name: "L4 端到端",
     deps: [],
@@ -560,6 +578,7 @@ const OUTCOMES = {
   "selfcheck/pins-tool": { status: ["pass", "fail"], envSkip: null },
   "selfcheck/ci-changes": { status: ["pass", "fail"], envSkip: null },
   "selfcheck/env-bootstrap": { status: ["pass", "fail", "env-skip"], envSkip: "非 Windows 平台那条路径不存在（自检打 [探针]）" },
+  "selfcheck/mutation-workflow": { status: ["pass", "fail"], envSkip: null },
   e2e: { status: ["pass", "fail", "gap"], envSkip: null },
   "outside-writes": { status: ["pass", "fail"], envSkip: null },
 };
