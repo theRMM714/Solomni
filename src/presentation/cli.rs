@@ -537,12 +537,17 @@ mod tests {
         drop(handle);
     }
 
-    /// 目的：裸文本开代理会话也要先有执行环境：没给 --sandbox / --no-sandbox 就如实拒绝，不替用户挑档。
+    /// 目的：裸文本开代理会话也要先有执行环境：交互终端里就地选，不替用户挑档。
     #[test]
-    fn bare_text_requires_an_explicit_execution_environment() {
+    fn bare_text_prompts_for_an_execution_environment() {
         let (handle, faces) = crate::tests::ops_with(vec![], vec![]);
         let system = crate::tests::boot::Fake::default();
-        term::feed(&["你好", "/exit"]);
+        term::feed_answers(vec![
+            term::Answer::Line("你好".to_string()),
+            term::Answer::Line("host".to_string()),
+            term::Answer::Interrupt,
+            term::Answer::Line("/exit".to_string()),
+        ]);
         let (exit, lines) = term::capture(|| {
             run(
                 faces,
@@ -557,8 +562,42 @@ mod tests {
         });
         assert!(matches!(exit, CliExit::Exit));
         assert!(
-            lines.iter().any(|l| l.contains("创建会话必须选择执行环境")),
-            "没有执行环境就不建会话：{lines:?}"
+            lines.iter().any(|l| l.contains("新建会话要选执行环境")),
+            "没有旗标时要问，而不是替用户挑档：{lines:?}"
+        );
+        assert!(
+            lines.iter().any(|l| l.contains("用户选定了代理形态")),
+            "选完执行环境才建会话：{lines:?}"
+        );
+        drop(handle);
+    }
+
+    /// 目的：就地选执行环境时取消，不建会话、不吞掉刚输入的那句话——历史里还能找回。
+    #[test]
+    fn cancelling_the_execution_environment_keeps_the_typed_line() {
+        let (handle, faces) = crate::tests::ops_with(vec![], vec![]);
+        let system = crate::tests::boot::Fake::default();
+        term::feed(&["你好", "", "/exit"]);
+        let (exit, lines) = term::capture(|| {
+            run(
+                faces,
+                49181,
+                true,
+                false,
+                Startup::default(),
+                false,
+                None,
+                &system,
+            )
+        });
+        assert!(matches!(exit, CliExit::Exit));
+        assert!(
+            lines.iter().any(|l| l.contains("按 ↑ 可找回")),
+            "取消建会话要说明那句话还在：{lines:?}"
+        );
+        assert!(
+            !lines.iter().any(|l| l.contains("用户选定了代理形态")),
+            "取消就不建会话：{lines:?}"
         );
         drop(handle);
     }

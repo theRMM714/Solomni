@@ -67,14 +67,14 @@
 - `FencePlan::for_session(sandbox, net)`：同一套固定并集，`net` 是 `AccessPlan.net`（`NetPolicy`）；只作会话 base，撤销走会话租约（`release_by_lease`）。
 - VM guest 的 per-call 断网由 guest helper 按策略里的 net 做 `unshare(CLONE_NEWNET)`；失败 fail-closed。
 - guest 与本机 Linux 共用 `src/kernel/contracts/fence.rs` 的 `LINUX_READ_ONLY_BASELINE`：除运行库与解释器目录外，含 DNS 配置（`/etc/resolv.conf`、`/etc/hosts`、`/etc/nsswitch.conf`，以及 `resolv.conf` 符号链接常指向的 `/run/systemd/resolve`、`/run/resolvconf`）与 Debian / RHEL 两系的 CA 路径；缺路径由消费者跳过。基线漏掉 DNS 会让 guest 内解析直接失败，漏掉 CA 会让不带 `-k` 的 HTTPS 校验失败。
-- Windows 的容器身份 = `会话租约 + agent`（**不含可达根集合**）：同一 `(agent, shell)` 的调用复用 SID 与 ACL，档位切换不需要重写 DACL。
+- Windows 的容器身份 = `会话租约 + agent + 可达根集合`（`home`、`cwd` 与每条授予都参与派生）：网络档位不进身份。切网络档保留租约、SID 与已授 ACL，不重写 DACL；换模块或 `cwd` 会改变可达根集合，因而换 SID 并重写 ACL。
 
 ## 六、根 ceiling + 子会话逐层收窄
 
 - 根写 `permission.ceiling`，子写 `permission.narrowing`；effective = `PermissionDefaults::default()`（离线）→ 根 ceiling → 沿祖先链每层 narrowing。
 - 子只能换更低档：`apply_narrowing` 用 `rank()` 比较，比父宽即报错（`src/units/pure/permission/domain/permission/base.rs`）。
 - 共享区的收窄与档位无关：`SharedEdit` 的 `apply_root` / `apply_narrowing`（`src/units/pure/permission/domain/shared_scope.rs`）独立校验，`workspace` 的 `scope_from` 只把策略参数读成它（`src/units/business/workspace/domain/scope.rs`）：子只能更窄，父编辑只改 ceiling、不覆盖子收窄。
-- 档位切换是根级动作：整棵 work tree 有会话在生成时拒绝（先停再切）；切换从下一次求合并起生效。切到 `online` 还要过执行环境能力：检查发生在写 `meta.yaml`、撤旧围栏之前，被拒时会话保持原档且没有落盘副作用；成功时同一次重算 `meta.access`。
+- 档位切换是根级动作：整棵 work tree 有会话在生成时拒绝（先停再切）；切换从下一次求合并起生效。切到 `online` 还要过执行环境能力：检查发生在写 `meta.yaml` 之前，被拒时会话保持原档且没有落盘副作用；成功时同一次重算 `meta.access`，保留租约与已授 ACL，只丢常驻会话（下次调用按新档取令牌）。
 
 ## 七、安全验收
 
@@ -87,7 +87,7 @@
 - Linux 只读基线含 DNS 与 Debian / RHEL 的 CA 路径（`linux_baseline_covers_dns_and_ca_paths`，`src/tests/permission.rs`）。
 - 策略不支持出站时切不到 `online`，且会话仍是 `offline`；换成支持出站的执行环境后 `online` 与随后的 `offline` 都能成功（`set_permission_profile_requires_a_policy_that_can_reach_the_network`，`src/tests/api/session.rs`）。
 - 策略不支持出站时创建联网档被拒且不留会话（`creation_rejects_online_profile_when_policy_cannot_reach_network`，`src/tests/session/tree.rs`）。
-- 策略不支持出站时从“更多权限设置”编辑成联网档同样被拒，会话仍是离线（`edit_rejects_online_profile_when_the_policy_cannot_reach_network`，`src/tests/session/tree.rs`）。
+- 策略不支持出站时从“更多会话设置”编辑成联网档同样被拒，会话仍是离线（`edit_rejects_online_profile_when_the_policy_cannot_reach_network`，`src/tests/session/tree.rs`）。
 - 代理不默认联网；显式联网但策略不支持出站时同样被拒（`proxy_creation_follows_the_default_profile`、`proxy_creation_rejects_explicit_online_when_policy_cannot_reach_network`，`src/tests/runtime/proxy.rs`）。
 - CI 的 `--fence-live` 门禁把安全探针的环境跳过记 `quality-fail`，不许当成通过（`tests/gates/steps.js` 的 `securitySkipsIn`）；`--strict-env` 没带 `--fence-live` 同样失败。
 - 围栏路径的根内判定在规范化失败时拒绝含上级段的路径（`inside_root_rejects_parent_escape_even_when_canonicalize_fails`，`src/kernel/detail/confine/windows/tests.rs`）。

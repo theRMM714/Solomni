@@ -133,9 +133,13 @@ pub(super) fn single_flow(
             }
         }
     };
-    // 执行环境：命令行旗标说了算（--sandbox / --no-sandbox），没给就拒绝创建（与 Web 同一条规则）。
+    // 执行环境：命令行旗标说了算（--sandbox / --no-sandbox）；没给就在交互终端里就地选，不替用户挑档。
     let sandbox = match sandbox_choice(faces, opts) {
-        Ok(id) => id,
+        Ok(Some(id)) => id,
+        Ok(None) => {
+            term::line(&term::ink(theme::Ink::Dim, "[提示] 已取消：没建成会话"));
+            return Outcome::Done(0);
+        }
         Err(e) => {
             term::line(&term::ink(theme::Ink::Dim, &format!("[错误] {}", e)));
             return Outcome::Done(1);
@@ -177,9 +181,26 @@ pub(super) fn proxy_flow(
     opts: &shell::Opts,
 ) -> Outcome {
     let sandbox = match sandbox_choice(faces, opts) {
-        Ok(id) => id,
+        Ok(Some(id)) => id,
+        Ok(None) => {
+            if seed.is_some() {
+                term::line(&term::ink(
+                    theme::Ink::Dim,
+                    "[提示] 已取消建会话；这句话还在输入历史里，按 ↑ 可找回。",
+                ));
+            } else {
+                term::line(&term::ink(theme::Ink::Dim, "[提示] 已取消：没建成会话"));
+            }
+            return Outcome::Done(0);
+        }
         Err(e) => {
             term::line(&term::ink(theme::Ink::Dim, &format!("[错误] {}", e)));
+            if seed.is_some() {
+                term::line(&term::ink(
+                    theme::Ink::Dim,
+                    "[提示] 这句话没有发送；要重发就先选执行环境（--sandbox <id> / --no-sandbox）。",
+                ));
+            }
             return Outcome::Done(1);
         }
     };
@@ -241,7 +262,11 @@ pub(super) fn collab_flow(faces: &Faces, args: &Value, opts: &shell::Opts) {
         }
     };
     let sandbox = match sandbox_choice(faces, opts) {
-        Ok(id) => id,
+        Ok(Some(id)) => id,
+        Ok(None) => {
+            term::line(&term::ink(theme::Ink::Dim, "[提示] 已取消：没建成会话"));
+            return;
+        }
         Err(e) => {
             term::line(&term::ink(theme::Ink::Dim, &format!("[错误] {}", e)));
             return;
@@ -529,27 +554,95 @@ pub(super) fn first_line(s: &str) -> &str {
     s.lines().next().unwrap_or("")
 }
 
-/// 目的：这次启动用哪个执行环境：--sandbox <id> / --no-sandbox 必选——与创建向导同一条规则，没有缺省项。
-/// 错误：旗标没给时如实拒绝，并列出登记处当下的可选 id（策略表归后端，CLI 不复制一份）。
-fn sandbox_choice(faces: &Faces, opts: &shell::Opts) -> Result<String, String> {
+/// 目的：这次启动用哪个执行环境：--sandbox <id> / --no-sandbox 先定；没给就在交互终端里就地选。
+/// 返回：Some(id) = 选定；None = 用户取消（不建会话，调用方保留已输入的文本）。
+/// 错误：非交互终端没有旗标时如实拒绝；登记表读不到或为空也拒绝——策略表归后端，CLI 不复制一份。
+fn sandbox_choice(faces: &Faces, opts: &shell::Opts) -> Result<Option<String>, String> {
     if let Some(id) = &opts.sandbox {
-        return Ok(id.clone());
+        return Ok(Some(id.clone()));
     }
-    let ids = faces
-        .work
-        .sandbox_choices()
-        .map(|c| {
-            c.policies
-                .iter()
-                .map(|p| p.decl.id.clone())
-                .collect::<Vec<_>>()
-                .join("、")
-        })
-        .unwrap_or_default();
-    Err(format!(
-        "创建会话必须选择执行环境：用 --sandbox <id> 指定（可用：{}），不套沙箱用 --no-sandbox",
-        ids
-    ))
+    let choices = faces.work.sandbox_choices()?;
+    let ids = choices
+        .policies
+        .iter()
+        .map(|p| p.decl.id.clone())
+        .collect::<Vec<_>>()
+        .join("、");
+    let refused = || {
+        format!(
+            "创建会话必须选择执行环境：用 --sandbox <id> 指定（可用：{}），不套沙箱用 --no-sandbox",
+            ids
+        )
+    };
+    if choices.policies.is_empty() {
+        return Err(format!("{}（登记处没有可选策略）", refused()));
+    }
+    // 非交互输入（管道 / 脚本）不能就地选：继续用旗标，避免悄悄吃掉下一行输入。
+    if !term::can_prompt() {
+        return Err(refused());
+    }
+    term::line(&term::ink(
+        theme::Ink::Dim,
+        "[提示] 新建会话要选执行环境（没有全局默认；直接回车或 Ctrl+C 取消）",
+    ));
+    for (i, p) in choices.policies.iter().enumerate() {
+        let hint = if p.decl.hint.is_empty() {
+            String::new()
+        } else {
+            format!(" — {}", p.decl.hint)
+        };
+        let state = if p.available {
+            "可用".to_string()
+        } else if p.refusal.is_empty() {
+            "不可用".to_string()
+        } else {
+            format!("不可用：{}", p.refusal)
+        };
+        term::line(&format!(
+            "  {}. {}{}（{}；{}）",
+            i + 1,
+            p.decl.name,
+            hint,
+            p.decl.id,
+            state
+        ));
+    }
+    loop {
+        match term::ask("执行环境>") {
+            term::Answer::Line(raw) => {
+                let raw = raw.trim();
+                if raw.is_empty() {
+                    return Ok(None);
+                }
+                let picked = if let Ok(n) = raw.parse::<usize>() {
+                    n.checked_sub(1).and_then(|i| choices.policies.get(i))
+                } else {
+                    choices.policies.iter().find(|p| p.decl.id == raw)
+                };
+                match picked {
+                    Some(p) if p.available => return Ok(Some(p.decl.id.clone())),
+                    Some(p) => {
+                        let why = if p.refusal.is_empty() {
+                            "现在不可用"
+                        } else {
+                            &p.refusal
+                        };
+                        term::line(&term::ink(
+                            theme::Ink::Dim,
+                            &format!("[提示] {}：{}", p.decl.name, why),
+                        ));
+                    }
+                    None => term::line(&term::ink(
+                        theme::Ink::Dim,
+                        "[提示] 没有这个执行环境：输入编号或 id",
+                    )),
+                }
+            }
+            term::Answer::Interrupt => return Ok(None),
+            term::Answer::Eof if term::tty() => return Ok(None),
+            term::Answer::Eof => return Err(refused()),
+        }
+    }
 }
 
 /// 目的：工作台：无沙箱只能不版本控制，--no-version-control 也换成 plain；其余交给后端缺省 versioned。

@@ -134,8 +134,6 @@ pub struct SandboxChoice {
 /// 目的：新建工作 / 会话配置时的执行环境选择视图（登记项 + 每项的可用性与逐项前置）。
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct SandboxChoices {
-    /// 目的：默认执行环境策略 id（创建必须显式选，所以是空串；不再有全局默认）。
-    pub default: String,
     /// 目的：登记的执行环境策略（按登记序；呈现层照抄，不自己编）。
     pub policies: Vec<SandboxChoice>,
     /// 目的：本机可选的**虚拟根**（`choices` 域 `guests` 的来源，也给界面显示标签）——照抄，不自己编。

@@ -1,4 +1,4 @@
-/* 目的：顶部状态栏——上下文用量、思考档、权限档与共享区卡片入口。
+/* 目的：顶部状态栏——上下文用量、思考档、网络档位与共享区卡片入口。
  * 管：syncStatusbar / openPermissionMenu / openThinkingMenu / switchThinking / switchPermission。
  * 不管：不改会话内容；档位切换走统一动作分发。
  * 联动：档位目录来自 app/stores/settings.js；工作卡来自 app 上的 loadWork / openShellCard。 */
@@ -44,7 +44,7 @@ function openPermissionMenu(chip, s) {
   }));
   if (!s.auto) {
     items.push({ sep: true });
-    items.push({ icon: 'gear', label: '更多权限设置…', onClick: () => openConfig(s.sid) });
+    items.push({ icon: 'gear', label: '更多会话设置…', onClick: () => openConfig(s.sid) });
   }
   ui.menu(chip, items);
 }
@@ -94,11 +94,11 @@ async function switchThinking(sid, level) {
   }
 }
 
-/* 快速切档只改网络档位；共享区范围原样保留，要改这些走“更多权限设置”。 */
+/* 快速切档只改网络档位；共享区范围原样保留，要改这些走“更多会话设置”。 */
 async function switchPermission(sid, profile) {
   const s = state.sessions.get(sid);
   if (!s) return;
-  if (s.running) { ui.toast('warn', '会话正在生成：先停止再切换权限'); return; }
+  if (s.running) { ui.toast('warn', '会话正在生成：先停止再切网络档位'); return; }
   try {
     await api('POST', actionUrl('set_permission_profile'), { session_id: sid, profile });
     await refreshState();
@@ -210,12 +210,12 @@ function syncStatusbar(s) {
   inner.setAttribute('aria-label', '会话状态，可横向滚动');
   bindStatusDrag(inner);
 
-  // 权限档位：proxy 与子会话都必须看得见它实际用的档（档位由执行环境能不能出站决定）。
+  // 网络档位：proxy 与子会话都必须看得见它实际用的档（档位由执行环境能不能出站决定）。
   if (s.permission_label) {
     const permChip = ui.statusChip({
       icon: 'shield',
       text: s.permission_label + (s.permission_narrowed ? '（收窄）' : ''),
-      label: '权限档位',
+      label: '网络档位',
       title: '当前网络档位：' + s.permission_label + '（点开可切换；子会话只能收窄）',
     });
     permChip.onclick = () => openPermissionMenu(permChip, s);

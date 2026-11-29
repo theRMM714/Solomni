@@ -153,6 +153,22 @@ pub(super) fn tty() -> bool {
     current().1
 }
 
+/// 目的：现在能不能就地提问：交互终端，或测试已经喂了脚本（喂入先于 stdin）。
+/// 约束：真实管道 / 脚本不弹提示，免得把下一行输入吃掉；测试靠喂脚本覆盖同一条交互分支。
+pub(super) fn can_prompt() -> bool {
+    tty() || scripted()
+}
+
+#[cfg(test)]
+fn scripted() -> bool {
+    FEED.with(|cell| cell.borrow().is_some())
+}
+
+#[cfg(not(test))]
+fn scripted() -> bool {
+    false
+}
+
 /// 目的：当前终端列数（对话框与折行按它排版）；读不到时按 80 列。
 pub(super) fn cols() -> usize {
     current().2

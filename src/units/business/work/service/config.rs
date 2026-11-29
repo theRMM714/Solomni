@@ -454,9 +454,8 @@ impl Work {
             self.history.save_meta(&child)?;
         }
         self.record_config(turn, sid, &new_meta);
-        for s in &changed {
-            self.release_fences(s);
-        }
+        // 网络档位只改访问计划里的出站许可，租约、SID 与已授的落点都不变：不撤围栏。
+        // 丢掉常驻会话只是让下一次调用按新档重新取令牌；撤/重授会把整棵树的 ACL 重写一遍。
         for s in changed {
             turn.take(&s);
         }
