@@ -606,10 +606,16 @@ mod tests {
                 .expect_err("第二把要拿不到");
         assert!(err.contains("构建缓存卷"), "{}", err);
         drop(held);
-        assert!(
-            !crate::kernel::api::lock::held(&path, "构建缓存卷").expect("要能问"),
-            "句柄放掉后不该再算被持有"
-        );
+        // drop 会 close；并行用例 fork 的子进程在 exec 前会短暂继承同一个 open file description
+        // （CLOEXEC 只在 exec 时生效），锁可能晚一个调度窗口才消失；超过 2 秒就是泄漏。
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while crate::kernel::api::lock::held(&path, "构建缓存卷").expect("要能问") {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "句柄放掉后不该再算被持有"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
         std::fs::write(&path, "pid 999999 at dead").expect("写残锁");
         let again =
             crate::kernel::api::lock::lock_within(&path, Duration::from_millis(50), "构建缓存卷");
