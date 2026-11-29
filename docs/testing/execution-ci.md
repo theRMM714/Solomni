@@ -38,7 +38,7 @@ node run-tests.js --audit=structure  # 只跑结构审查（CI structure job）
 - `docs/presentation/contracts.md` 是机器契约文档（ROUTES 表由 Rust 测试消费），改它仍要走全量；同时它是文档，文档审查也会查它的链接。
 - 多个模式同时出现时 `--coverage` 优先于审查模式，`--docs` 优先于 `--audit`；`--skip-audit` 只作用于全量模式。`--list` / `--only` / `--changed` 在模式判定之前处理（查询或子集，不写报告）。纯文档任务不要为了凑流程跑全量。
 
-- 迭代到一定段落、要按门禁判一次时用完整入口的**质量 job 模式**（T0 全套 + L1 单元 + 四个平台目标 + 前端冒烟 + 开发回路自检 + 环境引导自检，只省 L4）：
+- 迭代到一定段落、要按门禁判一次时用完整入口的**质量 job 模式**（T0 全套 + L1 单元 + 四个平台目标 + 前端冒烟 + 开发回路 / 依赖哈希 / 变更分流 / 环境引导 / 突变工作流自检，只省 L4）：
 
 ```text
 node run-tests.js --skip-e2e
@@ -73,9 +73,10 @@ node run-tests.js
 15. 依赖哈希工具自检（`tests/pins-tool.mjs`：`pins.js` 的台账解析 / 来源推导 / 原地重写；不碰网络）；
 16. 变更分流自检（`tests/ci-changes.mjs --self-test`：`code_changed` / `docs_changed` 两个谓词、`include_str!/include_bytes!` 文档消费、失败兜底）；
 17. 环境引导自检（`tests/env-bootstrap.mjs`：`env.js` 的下载 / 续传 / 结构判定 / sha256 闸、**借用门槛**与 **Zig cc 自举**，见下文；MinGW 仅 Windows 真跑，Zig 仅 Linux / macOS 真跑，时限 5 分钟）；
-18. 存在编排器时运行 `L4 端到端`（编排器会**现场构建 indexer**：编译器版本进日志，构建失败即失败；`--skip-e2e` 时这一步整步不出现）；
-19. `T0 项目外写`（快照项目外缓存根，新增 / 变化即硬失败；顺带清理系统临时目录里上次崩溃残留的 `solomni-*`）；
-20. 写入 `target/` 下的 `test-report.json` 并打印 `TEST-REPORT-OK` 或 `TEST-REPORT-FAIL`；平台缺口账为空时再打印 `TEST-REPORT-ACCEPTED`。
+18. 突变工作流自检（`tests/mutation-workflow.mjs`：plan 落盘的 `matrix` 是对象且被 workflow 消费、数变异体的管道缓冲、**没有分片报告必须失败**、发布 job 先确认报告再重建分支）；
+19. 存在编排器时运行 `L4 端到端`（编排器会**现场构建 indexer**：编译器版本进日志，构建失败即失败；`--skip-e2e` 时这一步整步不出现）；
+20. `T0 项目外写`（快照项目外缓存根，新增 / 变化即硬失败；顺带清理系统临时目录里上次崩溃残留的 `solomni-*`）；
+21. 写入 `target/` 下的 `test-report.json` 并打印 `TEST-REPORT-OK` 或 `TEST-REPORT-FAIL`；平台缺口账为空时再打印 `TEST-REPORT-ACCEPTED`。
 
 - `--docs` / `--audit=docs|structure` 是**独立模式**：只跑上面的第 4 步对应的审查（`--docs` 两者都跑），报告 `mode: "docs"` / `"structure"`，不打印 `TEST-REPORT-ACCEPTED`。
 
@@ -250,8 +251,11 @@ node run-tests.js --coverage
 
 - 安全纯逻辑必须在 `weekly` 里（`src/units/pure/permission/domain/permission.rs`、`src/kernel/detail/launch.rs`）；安全面的突变存活率目标 **≥90%**，在阶段出口人工审计，不接 CI 门禁。
 - 定时：`.github/workflows/mutants.yml` 的 `schedule: cron "0 4 * * 1"`（UTC 04:00 = 北京时间周一 12:00）。GitHub 只在**默认分支最新提交**上跑定时；同一提交若已有 `weekly` 结论（`all-caught` 或 `missed`），preflight 读 ci-mutation 分支上一次 weekly 的 meta.json 后跳过；`404`、坏 JSON、`timeout`、`baseline-failed`、`error` 都照常重跑。手动派发永远执行。
-- 分片并行：`plan` job 先跑 `node tests/mutation-plan.mjs`（`cargo mutants --list --json` 数变异体，约 350 个/片、单个约 29s → 3h 量级），把 n 现算后喂给 `mutation` 的矩阵（`matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}`），每片 `timeout-minutes: 240`、`fail-fast: false` 各自给结论。数不出来时退回固定 4 片并在日志告警。手动与定时共用 `ci-mutation-run` 并发组，不取消正在跑的那次。
-- 分片报告由 `tests/ci-mutation-merge.mjs` 合并成一份（最坏状态优先：`baseline-failed` > `error` > `missed` > `timeout` > `all-caught`），跑在独立的 `merge` job，缺片（超时被取消）也照发并如实打印。
+- 分片并行：`plan` job 先跑 `node tests/mutation-plan.mjs`（`cargo mutants --list --json` 数变异体，约 350 个/片、单个约 29s → 3h 量级），把 n 现算后喂给 `mutation` 的矩阵（`matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}`），每片 `timeout-minutes: 240`、`fail-fast: false` 各自给结论。手动与定时共用 `ci-mutation-run` 并发组，不取消正在跑的那次。
+- 矩阵形状是**对象**：plan 落盘的 `matrix` 必须是 `{"include":[{"shard":"1/4"},…]}`（`tests/lib/mutation.js` 的 `matrixOf` 统一出对象）。喂裸数组时 GitHub 在求值阶段就报 `A sequence was not expected`，分片 job 根本不创建——工作流里两处（产出 / 消费）由 `tests/mutation-workflow.mjs` 钉住。
+- 数不出来时退回固定 4 片并在日志告警；`cargo mutants --list` 的输出受 `maxBuffer`（`LIST_MAX_BUFFER`，64 MiB）约束——默认 1 MiB 会让它 `ENOBUFS` 并永远走回退，日志里 `PLAN-MUTANTS=0` 就是这条信号。
+- 分片报告由 `tests/ci-mutation-merge.mjs`（逻辑在 `tests/lib/mutation-merge.js`）合并成一份（最坏状态优先：`baseline-failed` > `error` > `missed` > `timeout` > `all-caught`），跑在独立的 `merge` job。某片超时被取消时缺片也照发并如实打印；但**一片报告都没有**（矩阵求值失败 / 全被跳过）时合并 `::error` 非零退出——那时没有结论可发，`publish` 因 `needs.merge.result == 'success'` 不成立而不启动，`ci-mutation` 上保留上一次 weekly 结论。
+- `publish` job 的顺序是硬约束：先取回 `mutation-report` 产物 → 确认 `target/mutation-report.json` 存在且非空 → 才把 `ci-mutation` 重建为空分支 → 写报告。反过来（先清空再查）会让「产物缺失」变成「分支被清空 + 只打一条 warning」。
 
 ```text
 （本地，需自己装 cargo-mutants）
@@ -293,7 +297,7 @@ MUTATION_SHARD=2/4 node tests/ci-mutation.mjs     # 只跑第 2 片
 
 | job | 跑什么 | 对应入口 |
 | --- | --- | --- |
-| `quality` | 平台门禁 + 供应链 + L1 单元 + 平台探针 + 前端冒烟 + 前端类型检查（tsc） + 开发回路 / 变更分流 / 环境引导自检（**跳过 L4 与结构审查**） | `node run-tests.js --fence-live --skip-e2e --skip-audit --strict-env` |
+| `quality` | 平台门禁 + 供应链 + L1 单元 + 平台探针 + 前端冒烟 + 前端类型检查（tsc） + 开发回路 / 变更分流 / 环境引导 / 突变工作流自检（**跳过 L4 与结构审查**） | `node run-tests.js --fence-live --skip-e2e --skip-audit --strict-env` |
 | `e2e` | L4 端到端 HTTP 与浏览器两条（自己构建产品，与 `quality` 并行） | `node tests/ci-e2e.mjs`（CI 专用；本地整跑用 `node run-tests.js --fence-live`） |
 | `coverage` | 覆盖率报告（Linux，含测试进程与 L4 子进程；只报不拦：不进 `gate` 判定，`continue-on-error` 让它红了也不改 workflow 结论） | `node tests/coverage.mjs --collect` |
 | `cache-seed` | 仅 `push` 到 `main`：三平台各自用 `lookup-only` 查工具链缓存，未命中才装工具链并保存（只播工具链含 `cargo/bin` 的 rustup 代理，不播 cargo 依赖与 `target`） | `node env.js setup --yes` + `node setup-dev.js --yes` |
@@ -458,6 +462,7 @@ git show origin/ci-report:runs/windows/logs/<某一步>.log  # 失败证据原�
 | `DEV-LOOP-OK` | dev.js 的固定子命令表、run -- 透传口、--ambient 宿主开关与拒绝出口自检通过 | `tests/dev-loop.mjs` |
 | `PINS-TOOL-OK` | pins.js 的台账解析 / 来源推导 / 原地重写自检通过（不碰网络） | `tests/pins-tool.mjs` |
 | `ENV-BOOTSTRAP-OK` | env.js 的下载 / 续传 / 结构判定 / sha256 闸自检通过；非 Windows 那部分记 [探针] | `tests/env-bootstrap.mjs` |
+| `MUTATION-WORKFLOW-OK` | 突变工作流的矩阵形状 / 计划落盘 / 计数缓冲 / 空分片失败 / 分片合并 / 发布顺序契约自检通过 | `tests/mutation-workflow.mjs` |
 | `E2E-OK` | L4 端到端编排通过（整跑与 ci-e2e 都按它判） | `tests/cross-platform/e2e/orchestrator.js` |
 | `E2E-FAILED` | L4 端到端编排失败（失败证据在 e2e 日志） | `tests/cross-platform/e2e/orchestrator.js` |
 | `MUTATION-OK` | 突变测试全捕获（手动 / 每周工作流，不参与验收） | `tests/ci-mutation.mjs` |
