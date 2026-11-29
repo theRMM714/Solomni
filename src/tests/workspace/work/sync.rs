@@ -4,14 +4,19 @@
 //! 联动：`docs/storage/README.md`。
 
 use crate::tests::workspace::support::*;
+use crate::units::business::workbench::api::BenchLayout;
 
 /// 目的：删除型冲突（本地删了、主线改了）被拒时，回执给的补救路径要真能走通。
 #[test]
 pub(crate) fn work_push_delete_vs_modify_is_rejected_with_a_working_remedy() {
     use crate::units::business::versions::ports::WorkStore;
     let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string(), "b".to_string()])
-        .unwrap();
+    ws.ensure_layout(
+        "w",
+        &["a".to_string(), "b".to_string()],
+        BenchLayout::store(),
+    )
+    .unwrap();
     let sb_a = sandbox_of(&ws, "w", "a");
     store.write_under(&sb_a, "note.md", b"v1\n").unwrap();
     ws.work_commit("w", "a", "w--a", &commit_req(&["note.md"], &[], "v1", 1))
@@ -45,8 +50,12 @@ pub(crate) fn work_accept_upstream_after_a_delete_converges() {
     use crate::units::business::versions::api::ResolveTake;
     use crate::units::business::versions::ports::WorkStore;
     let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string(), "b".to_string()])
-        .unwrap();
+    ws.ensure_layout(
+        "w",
+        &["a".to_string(), "b".to_string()],
+        BenchLayout::store(),
+    )
+    .unwrap();
     let sb_a = sandbox_of(&ws, "w", "a");
     store.write_under(&sb_a, "note.md", b"v1\n").unwrap();
     ws.work_commit("w", "a", "w--a", &commit_req(&["note.md"], &[], "v1", 1))
@@ -92,8 +101,12 @@ pub(crate) fn work_reset_before_the_delete_then_pull_converges() {
     use crate::units::business::versions::api::ResetRequest;
     use crate::units::business::versions::ports::WorkStore;
     let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string(), "b".to_string()])
-        .unwrap();
+    ws.ensure_layout(
+        "w",
+        &["a".to_string(), "b".to_string()],
+        BenchLayout::store(),
+    )
+    .unwrap();
     let sb_a = sandbox_of(&ws, "w", "a");
     store.write_under(&sb_a, "note.md", b"v1\n").unwrap();
     ws.work_commit("w", "a", "w--a", &commit_req(&["note.md"], &[], "v1", 1))
@@ -150,8 +163,12 @@ pub(crate) fn work_sync_records_external_edits_on_the_main_line() {
     use crate::units::business::versions::api::WorkState;
     use crate::units::business::versions::ports::WorkStore;
     let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string(), "b".to_string()])
-        .unwrap();
+    ws.ensure_layout(
+        "w",
+        &["a".to_string(), "b".to_string()],
+        BenchLayout::store(),
+    )
+    .unwrap();
     let shared = shared_of(&ws, "w");
     let sandbox_a = sandbox_of(&ws, "w", "a");
     let store_dir = ws.roots("w", &[]).unwrap().store;
@@ -214,7 +231,8 @@ pub(crate) fn work_sync_records_external_edits_on_the_main_line() {
 #[test]
 pub(crate) fn work_archive_point_skips_a_sync_after_the_keep_line() {
     let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string()]).unwrap();
+    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
+        .unwrap();
     let sb = sandbox_of(&ws, "w", "a");
     let shared = shared_of(&ws, "w");
     store.write_under(&sb, "note.md", b"v119").unwrap();
@@ -254,7 +272,8 @@ pub(crate) fn work_archive_point_skips_a_sync_after_the_keep_line() {
 #[test]
 pub(crate) fn work_archive_point_takes_a_sync_before_the_keep_line() {
     let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string()]).unwrap();
+    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
+        .unwrap();
     let sb = sandbox_of(&ws, "w", "a");
     let shared = shared_of(&ws, "w");
     store.write_under(&sb, "note.md", b"v1").unwrap();
@@ -285,7 +304,8 @@ pub(crate) fn work_archive_point_takes_a_sync_before_the_keep_line() {
 pub(crate) fn work_restore_archive_puts_the_work_line_back_to_its_archived_head() {
     use crate::units::business::versions::ports::WorkStore;
     let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string()]).unwrap();
+    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
+        .unwrap();
     let sb = sandbox_of(&ws, "w", "a");
     let root = ws.roots("w", &[]).unwrap().store;
     store.write_under(&sb, "note.md", b"v1").unwrap();

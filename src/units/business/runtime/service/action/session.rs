@@ -261,6 +261,18 @@ impl Handle {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(|s| s.to_string()),
+            // 工作台是一个声明对象（今天只有一个字段）：只照这个形状解析，平铺的字符串不认。
+            bench: match args.get("bench") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(v) => Some(
+                    v.get("policy")
+                        .and_then(|p| p.as_str())
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(|s| s.to_string())
+                        .ok_or_else(|| "bench 要是工作台声明 {policy}".to_string())?,
+                ),
+            },
             freshness: parse_freshness(args)?,
         })
     }

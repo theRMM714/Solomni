@@ -450,6 +450,7 @@ pub(crate) fn create_work_validates_user_choices() {
     // 单模式的**组合语义**：点名多个 = 并成一个临时组合（模块去重、保序；模型取核心默认）。
     let two_agents = WorkSpec {
         freshness: None,
+        bench: None,
         name: "x".to_string(),
         kind: SINGLE.to_string(),
         agents: vec![

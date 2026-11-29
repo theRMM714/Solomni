@@ -4,6 +4,7 @@
 //! 联动：`docs/storage/README.md` 与 `ARCHITECTURE.md`。
 
 mod archive;
+mod bench;
 mod config;
 mod external;
 mod filter;

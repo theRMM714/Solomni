@@ -4,14 +4,19 @@
 //! 联动：`docs/storage/README.md`。
 
 use crate::tests::workspace::support::*;
+use crate::units::business::workbench::api::BenchLayout;
 
 /// 目的：三方比较的核心承诺：a、b 同基线各改同一文件，后者提交必须**报冲突**而不是覆盖；任一提交点都能还原出当时的共享区内容。
 #[test]
 pub(crate) fn work_commit_reports_conflicts_and_restore_returns_a_commit_point() {
     use crate::units::business::versions::ports::WorkStore;
     let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string(), "b".to_string()])
-        .unwrap();
+    ws.ensure_layout(
+        "w",
+        &["a".to_string(), "b".to_string()],
+        BenchLayout::store(),
+    )
+    .unwrap();
     ws.work_commit_user("w", "note.md", b"v1", 1, 0).unwrap();
 
     // a、b 都对准同一版（v1）。
@@ -69,7 +74,7 @@ pub(crate) fn work_commit_reports_conflicts_and_restore_returns_a_commit_point()
 #[test]
 pub(crate) fn work_log_and_commit_preview_keep_off_line_commits_visible() {
     let (ws, _dirs, _store) = work_ws();
-    ws.ensure_layout("w", &[]).unwrap();
+    ws.ensure_layout("w", &[], BenchLayout::store()).unwrap();
     let id1 = ws.work_commit_user("w", "a.txt", b"one", 10, 0).unwrap();
     let id2 = ws
         .work_commit_user("w", "b.bin", &[0, 1, 2], 11, 0)
@@ -144,7 +149,8 @@ pub(crate) fn work_log_and_commit_preview_keep_off_line_commits_visible() {
 pub(crate) fn work_rewind_to_materializes_by_line_anchor_and_discards_later_commits() {
     use crate::units::business::versions::ports::WorkStore;
     let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string()]).unwrap();
+    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
+        .unwrap();
     let sb = sandbox_of(&ws, "w", "a");
     let shared = shared_of(&ws, "w");
     let root = ws.roots("w", &[]).unwrap().store;
@@ -195,8 +201,12 @@ pub(crate) fn work_rewind_to_materializes_by_line_anchor_and_discards_later_comm
 #[test]
 pub(crate) fn work_restore_is_visible_to_a_new_agent_on_pull() {
     let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string(), "b".to_string()])
-        .unwrap();
+    ws.ensure_layout(
+        "w",
+        &["a".to_string(), "b".to_string()],
+        BenchLayout::store(),
+    )
+    .unwrap();
     let id1 = ws.work_commit_user("w", "note.md", b"v1", 1, 0).unwrap();
     let id2 = ws.work_commit_user("w", "note.md", b"v2", 2, 0).unwrap();
     assert_ne!(id1, id2);
@@ -222,7 +232,8 @@ pub(crate) fn work_restore_is_visible_to_a_new_agent_on_pull() {
 #[test]
 pub(crate) fn work_rewind_to_ignores_commits_off_the_current_head() {
     let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string()]).unwrap();
+    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
+        .unwrap();
     let sb = sandbox_of(&ws, "w", "a");
     let shared = shared_of(&ws, "w");
 
@@ -272,7 +283,8 @@ pub(crate) fn work_rewind_to_ignores_commits_off_the_current_head() {
 #[test]
 pub(crate) fn work_user_commit_is_authoritative_and_pull_tracks_the_baseline() {
     let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string()]).unwrap();
+    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
+        .unwrap();
     ws.work_commit_user("w", "note.md", b"v1", 1, 0).unwrap();
     // 权威覆盖：同名再投喂直接成为新的 head，不报冲突。
     let id = ws.work_commit_user("w", "note.md", b"v2", 2, 0).unwrap();
@@ -304,8 +316,12 @@ pub(crate) fn work_user_commit_is_authoritative_and_pull_tracks_the_baseline() {
 #[test]
 pub(crate) fn work_pull_never_clobbers_and_empty_commits_are_refused() {
     let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string(), "b".to_string()])
-        .unwrap();
+    ws.ensure_layout(
+        "w",
+        &["a".to_string(), "b".to_string()],
+        BenchLayout::store(),
+    )
+    .unwrap();
     ws.work_commit_user("w", "note.md", b"v1", 1, 0).unwrap();
     let sb_a = sandbox_of(&ws, "w", "a");
     let sb_b = sandbox_of(&ws, "w", "b");
@@ -352,7 +368,8 @@ pub(crate) fn work_pull_never_clobbers_and_empty_commits_are_refused() {
 #[test]
 pub(crate) fn work_pull_persists_partial_baseline_on_later_failure() {
     let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string()]).unwrap();
+    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
+        .unwrap();
     ws.work_commit_user("w", "a.txt", b"a1", 1, 0).unwrap();
     ws.work_commit_user("w", "b.txt", b"b1", 2, 0).unwrap();
     let sb = sandbox_of(&ws, "w", "a");
@@ -389,7 +406,8 @@ pub(crate) fn work_pull_persists_partial_baseline_on_later_failure() {
 #[test]
 pub(crate) fn work_delete_is_explicit_in_the_commit_request() {
     let (ws, _dirs, _store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string()]).unwrap();
+    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
+        .unwrap();
     ws.work_commit_user("w", "note.md", b"v1", 1, 0).unwrap();
     ws.work_pull("w", "a", &["note.md".to_string()]).unwrap();
 

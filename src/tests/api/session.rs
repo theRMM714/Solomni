@@ -297,6 +297,7 @@ fn single_mode_merges_multiple_agents_into_one_transient() {
         .work
         .create_work(WorkSpec {
             freshness: None,
+            bench: None,
             name: "组合".to_string(),
             kind: SINGLE.to_string(),
             agents: picked,

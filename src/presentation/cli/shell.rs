@@ -29,6 +29,8 @@ pub(crate) struct Opts {
     pub(crate) workspace: Option<std::path::PathBuf>,
     /// 目的：没绑工作区的原因（启动目录不能当工作区时的一句话；`--no-workspace` 时为空）。
     pub(crate) workspace_skip: Option<String>,
+    /// 目的：这次启动的会话不建版本控制（`--no-version-control`，工作台策略 plain）。
+    pub(crate) no_version_control: bool,
 }
 
 /// 目的：一条命令跑完之后屏幕该干什么。

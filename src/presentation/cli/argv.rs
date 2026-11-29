@@ -57,6 +57,13 @@ pub(crate) const FLAGS: &[Flag] = &[
         hidden: false,
     },
     Flag {
+        long: "--no-version-control",
+        short: None,
+        value: None,
+        desc: "这次启动的会话不建版本控制（工作台 plain）：没有提交、回档与留档",
+        hidden: false,
+    },
+    Flag {
         long: "--json",
         short: None,
         value: None,
@@ -111,6 +118,8 @@ pub(crate) struct Flags {
     pub(crate) no_anim: bool,
     /// 目的：不把启动目录当外部工作区（会话沿用产品内 work/）。
     pub(crate) no_workspace: bool,
+    /// 目的：这次启动的会话不建版本控制（工作台策略 plain）。
+    pub(crate) no_version_control: bool,
     /// 目的：机器可读回执（启动命令按 JSON 输出）。
     pub(crate) json: bool,
     pub(crate) help: bool,
@@ -203,6 +212,10 @@ pub(crate) fn parse(args: &[String]) -> Result<Flags, String> {
             "--no-workspace" => {
                 no_value(&inline, name)?;
                 flags.no_workspace = true;
+            }
+            "--no-version-control" => {
+                no_value(&inline, name)?;
+                flags.no_version_control = true;
             }
             "--json" => {
                 no_value(&inline, name)?;
@@ -484,6 +497,28 @@ mod tests {
             flag_rows(false)
                 .iter()
                 .any(|r| r.starts_with("  --no-workspace ")),
+            "手册里要能看见这个开关"
+        );
+    }
+
+    /// 目的：`--no-version-control` 是布尔开关：写一次就关掉版本控制，带值要报错。
+    #[test]
+    fn no_version_control_is_a_boolean_switch() {
+        assert!(
+            run(&["--no-version-control"])
+                .expect("合法")
+                .no_version_control
+        );
+        assert!(
+            !run(&["--web"]).expect("缺省不关").no_version_control,
+            "缺省仍建版本控制"
+        );
+        let err = run(&["--no-version-control=1"]).expect_err("布尔旗不带值");
+        assert!(err.contains("不带值"), "{err}");
+        assert!(
+            flag_rows(false)
+                .iter()
+                .any(|r| r.starts_with("  --no-version-control ")),
             "手册里要能看见这个开关"
         );
     }

@@ -27,6 +27,7 @@ fn cli_session_creation_goes_through_the_action_table() {
             task: None,
             sandbox: "host".to_string(),
             workspace: None,
+            bench: None,
         },
     )
     .expect("走动作表建会话");
@@ -41,11 +42,55 @@ fn cli_session_creation_goes_through_the_action_table() {
                 task: None,
                 sandbox: "host".to_string(),
                 workspace: None,
+                bench: None,
             }
         )
         .is_err(),
         "未知形态在分发处如实拒绝"
     );
+}
+
+/// 目的：`--no-version-control` 的选择经动作表落到后端：建出来是 plain，配置面如实报出策略自述。
+#[test]
+fn cli_can_create_a_session_without_version_control() {
+    let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
+    faces
+        .registry
+        .upsert_agent("甲", &["a".to_string()], "", "", "")
+        .expect("建 agent");
+    let picked = cli::pick_agents(&faces, &["甲".to_string()]).expect("点名");
+    let sid = cli::create_session_action(
+        &faces,
+        cli::SessionAsk {
+            name: Some("cli-plain"),
+            kind: "single",
+            agents: &picked,
+            task: None,
+            sandbox: "host".to_string(),
+            workspace: None,
+            bench: Some("plain"),
+        },
+    )
+    .expect("不版本控制也能建");
+    let cfg = faces.work.config(&sid).expect("配置面");
+    assert_eq!(cfg.bench.id, "plain");
+    assert_eq!(cfg.bench.name, "不版本控制");
+    assert!(!cfg.bench.hint.trim().is_empty(), "配置面要带策略说明");
+
+    let err = cli::create_session_action(
+        &faces,
+        cli::SessionAsk {
+            name: Some("cli-nope"),
+            kind: "single",
+            agents: &picked,
+            task: None,
+            sandbox: "host".to_string(),
+            workspace: None,
+            bench: Some("nope"),
+        },
+    )
+    .expect_err("没登记的策略建不出来");
+    assert!(err.contains("没有这个工作台策略"), "{err}");
 }
 
 /// 目的：CLI 不自己编名字——不给名字时由后端派生 `{预设 id}-{本地到分钟}`，CLI 直接用回包的 sid。
@@ -66,6 +111,7 @@ fn cli_takes_the_backend_derived_session_name() {
             task: None,
             sandbox: "host".to_string(),
             workspace: None,
+            bench: None,
         },
     )
     .expect("建会话");

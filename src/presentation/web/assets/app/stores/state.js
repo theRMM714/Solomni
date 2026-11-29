@@ -19,6 +19,8 @@ export function createState() {
     modules: [], providers: [], models: [], core: null, rejected: [], agents: [],
     // 会话类型表（后端按 systools/profiles.yaml 给）：向导与侧栏的名字都查它。
     types: [],
+    // 工作台表（后端按组合根登记的策略给）：新建向导的单选组照它画，缺省项也由它给。
+    bench_policies: { default: '', policies: [] },
     history: [],
     settings: { ...DEFAULT_SETTINGS },
     fence: null,
@@ -124,6 +126,7 @@ export function projectSnapshot(state, s) {
   state.rejected = s.rejected || [];
   state.agents = s.agents || [];
   state.types = s.session_types || [];
+  state.bench_policies = s.bench_policies || { default: '', policies: [] };
   state.history = s.history || [];
   state.views = new Map((s.sessions || []).map((v) => [v.sid, v]));
   state.running = new Set(

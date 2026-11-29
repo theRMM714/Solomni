@@ -6,7 +6,7 @@
 use crate::kernel::api::fs::{self, Expect};
 use crate::kernel::api::layout;
 use crate::units::business::workbench::api::{
-    AreaUsage, WORKIGNORE, WORKIGNORE_SEED, WorkFiles, WorkRoots, WorkUsage,
+    AreaUsage, BenchLayout, WORKIGNORE, WORKIGNORE_SEED, WorkFiles, WorkRoots, WorkUsage,
 };
 use crate::units::business::workspace::ports::Workdirs;
 use std::collections::{BTreeMap, HashMap};
@@ -169,19 +169,27 @@ impl Workdirs for FsWorkspace {
         }
     }
 
-    fn ensure_layout(&self, session: &str, agents: &[String]) -> Result<(), String> {
+    fn ensure_layout(
+        &self,
+        session: &str,
+        agents: &[String],
+        layout: BenchLayout,
+    ) -> Result<(), String> {
         let dir = self.session_dir(session);
         fs::ensure_dir(&dir).map_err(|fault| fault.message)?;
         // 过滤规则要早于首次导入落地：规则只有一处（版本库目录里），导入与检索面看到同一份名单。
-        let store = dir.join(".work");
-        fs::ensure_dir(&store).map_err(|fault| fault.message)?;
-        let rules = store.join(WORKIGNORE);
-        if !rules.exists() {
-            fs::write(None, &rules, WORKIGNORE_SEED.as_bytes(), Expect::Any)
-                .map(|_| ())
-                .map_err(|fault| {
-                    format!("写过滤规则失败（{}）：{}", rules.display(), fault.message)
-                })?;
+        // 不版本化的会话没有版本库目录，也就没有名单文件——检索面读不到即退回种子（见 tools 的 grep）。
+        if layout.store {
+            let store = dir.join(".work");
+            fs::ensure_dir(&store).map_err(|fault| fault.message)?;
+            let rules = store.join(WORKIGNORE);
+            if !rules.exists() {
+                fs::write(None, &rules, WORKIGNORE_SEED.as_bytes(), Expect::Any)
+                    .map(|_| ())
+                    .map_err(|fault| {
+                        format!("写过滤规则失败（{}）：{}", rules.display(), fault.message)
+                    })?;
+            }
         }
         if !self.is_external(session) {
             fs::ensure_dir(&dir.join("work"))

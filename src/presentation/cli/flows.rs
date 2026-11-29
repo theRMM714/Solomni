@@ -146,6 +146,10 @@ pub(super) fn single_flow(
             task: None,
             sandbox,
             workspace: opts.workspace.as_deref(),
+            // 版本控制默认开：加 --no-version-control 才换成不版本控制的工作台。
+            bench: opts
+                .no_version_control
+                .then_some(crate::units::business::workbench::api::PLAIN_POLICY),
         },
     ) {
         Ok(sid) => sid,
@@ -180,6 +184,10 @@ pub(super) fn proxy_flow(
             task: None,
             sandbox,
             workspace: opts.workspace.as_deref(),
+            // 版本控制默认开：加 --no-version-control 才换成不版本控制的工作台。
+            bench: opts
+                .no_version_control
+                .then_some(crate::units::business::workbench::api::PLAIN_POLICY),
         },
     ) {
         Ok(sid) => sid,
@@ -236,6 +244,10 @@ pub(super) fn collab_flow(faces: &Faces, args: &Value, opts: &shell::Opts) {
             task: Some(&task),
             sandbox,
             workspace: opts.workspace.as_deref(),
+            // 版本控制默认开：加 --no-version-control 才换成不版本控制的工作台。
+            bench: opts
+                .no_version_control
+                .then_some(crate::units::business::workbench::api::PLAIN_POLICY),
         },
     ) {
         Ok(sid) => {

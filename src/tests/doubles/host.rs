@@ -180,6 +180,7 @@ pub(crate) fn work(name: &str, kind: &str, modules: &[&str]) -> WorkSpec {
     };
     WorkSpec {
         freshness: None,
+        bench: None,
         name: name.to_string(),
         kind: kind.to_string(),
         agents,

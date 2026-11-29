@@ -68,8 +68,13 @@ impl TestWork {
         self.layout.bind(name, root)
     }
 
-    pub(crate) fn ensure_layout(&self, name: &str, agents: &[String]) -> Result<(), String> {
-        self.layout.ensure_layout(name, agents)
+    pub(crate) fn ensure_layout(
+        &self,
+        name: &str,
+        agents: &[String],
+        layout: crate::units::business::workbench::api::BenchLayout,
+    ) -> Result<(), String> {
+        self.layout.ensure_layout(name, agents, layout)
     }
 
     pub(crate) fn discard_layout(&self, name: &str, agents: &[String]) -> Result<(), String> {
@@ -317,6 +322,14 @@ pub(crate) fn core_with_workspace(
         Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
         test_decls(),
     )
+}
+
+/// 目的：真实的文件系统工作区端口（布局与版本库目录要真落盘时用）：`sessions` 是会话根。
+/// 约束：装配细节留在替身层，用例不直接取单元的 `::detail::`。
+pub(crate) fn real_workdirs(
+    sessions: std::path::PathBuf,
+) -> Arc<dyn crate::units::business::workspace::ports::Workdirs + Send + Sync> {
+    Arc::new(crate::units::business::workspace::detail::fs_workspace::FsWorkspace::new(sessions))
 }
 
 /// 目的：注入指定工作区端口与**产品根**的装配（外部工作区用例：真实 FsWorkspace + 隔离产品根）。

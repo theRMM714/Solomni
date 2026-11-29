@@ -869,6 +869,7 @@ fn main() {
             web_port: flags.port.unwrap_or(presentation::web::DEFAULT_PORT),
             workspace: startup.workspace,
             workspace_skip: startup.skip,
+            no_version_control: flags.no_version_control,
         };
         let words: Vec<&str> = flags.positionals.iter().map(String::as_str).collect();
         let code = match presentation::cli::shell::run_words(&faces, &system, &words, &opts) {
@@ -900,6 +901,7 @@ fn main() {
                 flags.plain,
                 !flags.no_anim,
                 startup.clone(),
+                flags.no_version_control,
                 &system,
             ) {
                 presentation::cli::CliExit::Exit => break,

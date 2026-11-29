@@ -615,6 +615,11 @@ impl Core {
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
+    pub fn bench_choices(&self) -> crate::units::business::workbench::api::BenchChoices {
+        self.work.bench_choices()
+    }
+
+    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn ambient_workspace(
         &self,
         raw: &std::path::Path,

@@ -13,8 +13,13 @@ impl Workspace for WorkspaceService {
         self.dirs.bind(session, root)
     }
 
-    fn ensure_layout(&self, session: &str, agents: &[String]) -> Result<(), String> {
-        self.dirs.ensure_layout(session, agents)
+    fn ensure_layout(
+        &self,
+        session: &str,
+        agents: &[String],
+        layout: crate::units::business::workbench::api::BenchLayout,
+    ) -> Result<(), String> {
+        self.dirs.ensure_layout(session, agents, layout)
     }
 
     fn discard_layout(&self, session: &str, agents: &[String]) -> Result<(), String> {

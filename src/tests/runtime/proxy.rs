@@ -508,6 +508,7 @@ pub(crate) fn a_finished_child_notifies_the_proxy_without_dumping_its_transcript
                 parent: Some("w-notify".to_string()),
                 permission: None,
                 workspace: None,
+                bench: None,
             };
             Ok(core.create_session(&spec)?.0.session)
         })
@@ -610,6 +611,7 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
     let (handle, faces) = super::super::ops_with(vec![], vec![]);
     let spec = crate::units::business::work::api::WorkSpec {
         freshness: None,
+        bench: None,
         name: "w-user-proxy".to_string(),
         kind: PROXY.to_string(),
         agents: Vec::new(),
@@ -711,6 +713,7 @@ pub(crate) fn proxy_session_exposes_context_usage() {
     let faces = Faces::from_handle(&handle);
     let spec = crate::units::business::work::api::WorkSpec {
         freshness: None,
+        bench: None,
         name: "w-proxy-ctx".to_string(),
         kind: PROXY.to_string(),
         agents: Vec::new(),
@@ -777,6 +780,7 @@ pub(crate) fn ai_created_child_inherits_the_proxy_environment() {
                     parent: Some(proxy),
                     permission: None,
                     workspace: None,
+                    bench: None,
                 };
                 Ok(core.create_session(&spec)?.0.session)
             }

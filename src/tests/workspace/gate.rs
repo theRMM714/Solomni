@@ -4,6 +4,7 @@
 //! 联动：`docs/session/session-model.md`。
 
 use super::support::*;
+use crate::units::business::workbench::api::BenchLayout;
 
 /// 目的：门禁拒绝时写一条可追溯的审计记录，只记版本与路径、不记文件正文。
 #[test]
@@ -12,7 +13,8 @@ pub(crate) fn gate_refusal_is_audited_without_file_content() {
     use crate::units::business::workbench::api::{GateFault, Need, WriteGate};
 
     let (ws, _dirs, _store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string()]).unwrap();
+    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
+        .unwrap();
     ws.work_commit_user("w", "base.md", b"one\ntwo\n", 1, 0)
         .unwrap();
     let log = std::sync::Arc::new(crate::tests::doubles::RecordingLog::new());
@@ -45,7 +47,8 @@ pub(crate) fn batch_gate_returns_the_first_failed_item() {
     use crate::units::business::workbench::api::{GateFault, GateItem, Need, WriteGate};
 
     let (ws, _dirs, _store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string()]).unwrap();
+    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
+        .unwrap();
     ws.work_commit_user("w", "base.md", b"one\ntwo\n", 1, 0)
         .unwrap();
     let gate = SessionWriteGate::new(&ws.versions, "w", "a", "a", &[], None);

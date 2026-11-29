@@ -36,6 +36,9 @@ pub struct WorkSpec {
     /// 目的：外部工作区根（已规范化的绝对路径）；None = 产品内 `session/<名>/work`。
     /// 约束：只有顶层会话能指定；子会话沿父链继承同一个根。
     pub workspace: Option<std::path::PathBuf>,
+    /// 目的：工作台策略 id（要不要版本控制）；None = 登记表第一个（versioned）。
+    /// 约束：只有顶层会话能选；子会话沿父链继承根上的同一个策略，自选即拒绝。
+    pub bench: Option<String>,
     /// 目的：创建时就打开过期内容替换（None = 关）：`(开, 保底百分比)`，保底 0..=90。
     /// 约束：只写在工作根 meta 上；开启且没给百分比时用默认 80。
     pub freshness: Option<(bool, u8)>,
@@ -198,6 +201,8 @@ pub struct SessionConfig {
     pub sandbox: crate::units::business::sandbox::api::SandboxDecl,
     /// 目的：执行环境是否随主会话（子会话为 true）：界面不渲染选择，后端拒绝子会话改。
     pub sandbox_locked: bool,
+    /// 目的：这条会话的工作台（策略 id + 名字 + 说明）：配置界面只读展示，创建后不能改。
+    pub bench: crate::units::business::workbench::api::BenchChoice,
     /// 目的：可选执行环境表（默认策略 + 每个策略的可用性 / 缺什么 / 能不能补），与本工作台 `sandbox_choices` 同源。
     pub choices: SandboxChoices,
     /// 目的：当前生效的网络开关（全局策略，只读展示）。
@@ -506,6 +511,10 @@ pub trait WorkOps: Send + Sync {
     /// 目的：会话类型表给界面看的那份（选类型时的名字与说明、要不要名单与需求）。
     /// 约束：按 systools/profiles.yaml 的声明顺序；界面渲染它，不自己复制类型知识。
     fn session_types(&self) -> Result<Vec<SessionTypeView>, String>;
+    /// 目的：新建会话时的**工作台选择**（缺省 + 可选策略的名字与一句说明）。
+    /// 约束：与建会话的校验同源（同一张策略表）；界面照抄，不自己另抄一份策略名。
+    fn bench_choices(&self)
+    -> Result<crate::units::business::workbench::api::BenchChoices, String>;
     /// 目的：把启动目录收成外部工作区根（"在哪个目录启动就用哪个目录"，建会话前判一次）。
     /// 约束：与建会话时的 `resolve` 同一条阶梯但**不探可写**；不建目录、不落盘。
     ///   Err 是「为什么不能当工作区」的整句文案，调用方据此回退到产品内 work/ 并说明。
