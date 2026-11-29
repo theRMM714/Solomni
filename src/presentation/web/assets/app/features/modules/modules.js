@@ -65,6 +65,10 @@ function renderModulesPanel(ctx, mods, services, reload, pending = []) {
       revoke.onclick = () => fire(ctx, 'untrust_module', { module: m.id }, reload);
       sec.appendChild(revoke);
     }
+    // 安装页的披露：常驻服务不是会话子进程，跑起来就是宿主权限；声明了服务就要说清楚，不能等它在跑才显示。
+    if ((m.services || []).length) {
+      sec.appendChild(emptyHint('常驻服务以宿主权限运行（full-trust，不经会话围栏）。'));
+    }
 
     // 服务：模块声明的常驻服务（声明在 modules[].services，运行态在 services）。
     sec.appendChild(ui.div('cfg-sec-title', '服务'));
@@ -106,7 +110,7 @@ function renderPending(ctx, m, reload) {
   const caps = [];
   if (m.runtimes && m.runtimes.length) caps.push('运行能力：' + m.runtimes.join('、'));
   if (m.tools && m.tools.length) caps.push('工具：' + m.tools.join('、'));
-  if (m.services && m.services.length) caps.push('服务：' + m.services.join('、'));
+  if (m.services && m.services.length) caps.push('服务：' + m.services.join('、') + '（以宿主权限运行，full-trust）');
   if (m.build && m.build.command) {
     caps.push('构建：' + m.build.command +
       (m.build.needs && m.build.needs.length ? '（需要 ' + m.build.needs.join('、') + '）' : '') +
