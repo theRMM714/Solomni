@@ -27,10 +27,16 @@ impl State {
 }
 
 /// 目的：拉起常驻服务前先准备容器围栏；必要落点授不上时 fail-closed。
+/// 约束：无沙箱（系统任务）直接放行，不写 ACL、不建 profile，也不做机制自检。
 pub(super) fn prepare(
     state: &State,
     spec: &SessionSpec,
 ) -> Result<(bool, Option<PathBuf>), String> {
+    // 常驻服务是系统任务，固定「无沙箱」：与 process 后端对齐，不碰本机权限。
+    // 否则每次启动都会对模块目录与 userdata 重写 ACL，还会多跑一次机制自检。
+    if spec.policy.unfenced {
+        return Ok((false, Some(state.root.clone())));
+    }
     let mut prepared = false;
     if state.write_allowed.load(Ordering::Relaxed) {
         let prep = crate::kernel::detail::confine::windows::prepare_fence(
@@ -68,4 +74,41 @@ pub(super) fn prepare(
         ));
     }
     Ok((prepared, Some(state.root.clone())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{State, prepare};
+    use crate::kernel::contracts::fence::{FencePlan, FenceRunPolicy};
+    use crate::kernel::ports::SessionSpec;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+
+    /// 目的：无沙箱的常驻服务不应碰本机 ACL，也不应因围栏准备失败而起不来。
+    /// 夹具：根指向普通文件——旧实现若真去准备围栏，会在建台账时失败；回归不会留下 profile 或 ACE。
+    #[test]
+    fn an_unfenced_service_does_not_prepare_the_fence() {
+        let base = std::env::temp_dir().join(format!(
+            "solomni-session-unfenced-{}-{}",
+            std::process::id(),
+            line!()
+        ));
+        let _ = std::fs::remove_file(&base);
+        std::fs::write(&base, b"not a directory").expect("写测试夹具");
+        let state = State::new(base.clone(), Arc::new(AtomicBool::new(true)));
+        let spec = SessionSpec {
+            fence: FencePlan::standalone(&base, None, None),
+            policy: FenceRunPolicy {
+                unfenced: true,
+                ..Default::default()
+            },
+            command: "cmd".to_string(),
+            env: Vec::new(),
+            path: None,
+        };
+        let (prepared, home) = prepare(&state, &spec).expect("无沙箱服务不应准备围栏");
+        assert!(!prepared);
+        assert_eq!(home.as_deref(), Some(base.as_path()));
+        std::fs::remove_file(&base).ok();
+    }
 }
