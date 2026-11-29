@@ -5,6 +5,7 @@
 
 use super::{Capability, FENCE_FAILED, FencePrep, FenceStep, FenceVerdict, shell_command};
 use crate::kernel::contracts::fence::FencePlan;
+use crate::kernel::detail::container::{first_component_under, module_capability_sid};
 use crate::kernel::detail::io::env;
 use std::sync::OnceLock;
 use std::time::Instant;
@@ -293,6 +294,41 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
             }
             continue;
         }
+        // 模块私有区是**每模块数据能力**的落点：换模块只换令牌能力，不换容器身份，也不按会话反复写 ACL。
+        // 机器级条目（scope=machine）不随会话释放；模块第一次被调用时写一条，之后零写。
+        let module_id = (rights == RIGHTS_RW)
+            .then(|| {
+                first_component_under(path, &crate::kernel::domain::layout::modules_data(&product))
+            })
+            .flatten();
+        if let Some(id) = module_id {
+            let owned = match module_capability_sid(&id) {
+                Ok(sid) => sid,
+                Err(e) => {
+                    record(&mut prep, target.part, target.path.clone(), e);
+                    continue;
+                }
+            };
+            let cap = owned.as_ptr() as PSID;
+            let cap_text = sid_to_string(cap);
+            if !has_ace_for(cap, path, rights) {
+                prompt_first_write(&PROMPT_BASE, STEP_BASE);
+            }
+            let started = Instant::now();
+            match grant_machine_journaled(root, cap, &cap_text, &target, &product) {
+                Ok(true) => {
+                    machine_written += 1;
+                    push_step(&mut prep, STEP_BASE, started);
+                    written.push((cap_text.clone(), target.path.clone(), rights));
+                }
+                Ok(false) => {}
+                Err(e) => {
+                    eprintln!("[围栏] 模块数据授权未完成（{}）：{}", path.display(), e);
+                    record(&mut prep, target.part, target.path.clone(), e);
+                }
+            }
+            continue;
+        }
         // 工具链 / 运行包是**可信执行基座**：只读、无 scope 信息，与祖先链同属机器级授权
         // （授给本产品能力 SID、台账 scope=machine），跨会话复用、启动对账不回收。
         let to_base = rights == RIGHTS_RO && is_trusted_base(path, &product);
@@ -490,8 +526,8 @@ pub fn run_fenced(
         }
     };
     let outcome = match &local_ports {
-        Some(ports) => relay_run(sid, spec, command, ports),
-        None => run_in_container(sid, spec, command),
+        Some(ports) => relay_run(sid, spec, command, ports, root),
+        None => run_in_container_at(sid, spec, command, root),
     };
     free_sid(sid);
     match outcome {

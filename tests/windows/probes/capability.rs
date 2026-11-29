@@ -66,7 +66,12 @@ fn wide_path(p: &Path) -> Vec<u16> {
 /// 目的：派生能力 SID 并给出它的文本形式（探针要断言它落在 S-1-15-3-* 这一段）。
 /// 返回：(SID 存储, 文本)。存储由调用方 LocalFree。
 fn derive_capability() -> Result<(Vec<u8>, String), String> {
-    let name = wide(CAPABILITY_NAME);
+    derive_named(CAPABILITY_NAME)
+}
+
+/// 目的：按能力名派生 SID（模块数据能力也要走同一条派生路径）。
+fn derive_named(capability: &str) -> Result<(Vec<u8>, String), String> {
+    let name = wide(capability);
     let mut groups: *mut PSID = std::ptr::null_mut();
     let mut group_count = 0u32;
     let mut caps: *mut PSID = std::ptr::null_mut();
@@ -82,7 +87,7 @@ fn derive_capability() -> Result<(Vec<u8>, String), String> {
     };
     if ok == 0 || caps.is_null() || cap_count == 0 {
         return Err(format!(
-            "DeriveCapabilitySidsFromName 失败（ok={}，count={}）",
+            "DeriveCapabilitySidsFromName 失败（{capability}，ok={}，count={}）",
             ok, cap_count
         ));
     }
@@ -361,7 +366,14 @@ fn run(sid: PSID, caps: &[PSID], cwd: &Path, command: &str) -> Result<u32, Strin
 
 /// 目的：探针目录（用后即删，不在本机留痕）。
 fn scratch() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("solomni-capability-probe-{}", std::process::id()));
+    // 用例并行跑：每次调用给独立目录，否则一个用例收尾会删掉另一个的探针根。
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!(
+        "solomni-capability-probe-{}-{}",
+        std::process::id(),
+        n
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("建探针目录");
     dir
@@ -531,4 +543,116 @@ fn run_case(probe: &Path, cap_sid: PSID, user_sid: PSID, with_name: &str, withou
         "[诊断] 能力 SID 正反对照成立：带能力读得到、不带能力读不到（exit={}）",
         code
     );
+}
+
+/// 目的：【真机·OS 事实】模块数据能力能不能只在**令牌**里声明（profile 只列产品基线），
+///   以及同一令牌能否同时带基线与模块能力——这是"每模块一条机器级 ACE、不换容器身份"的前提。
+/// 会创建 AppContainer profile 与写目录 ACL（改本机状态），只在 --fence-live 下跑。
+#[test]
+fn module_capability_works_from_the_token_without_profile_declaration() {
+    if !live_enabled() {
+        eprintln!(
+            "[探针] 未开启真机围栏测试：module_capability_works_from_the_token_without_profile_declaration 会创建 AppContainer profile 与写 ACL（改本机状态），已跳过；要真跑加 --fence-live"
+        );
+        return;
+    }
+    let (base, base_text) = derive_capability().expect("派生产品基线能力 SID");
+    let module_name = format!("solomni.module.probe{}.data", std::process::id());
+    let (module, module_text) = derive_named(&module_name).expect("派生模块数据能力 SID");
+    assert!(
+        base_text.starts_with("S-1-15-3-") && module_text.starts_with("S-1-15-3-"),
+        "两个能力 SID 都应落在 S-1-15-3-* 段（{} / {}）",
+        base_text,
+        module_text
+    );
+    let base_sid = base.as_ptr() as PSID;
+    let module_sid = module.as_ptr() as PSID;
+    let user = current_user().expect("取当前用户 SID");
+    let user_sid = user.as_ptr() as PSID;
+
+    let probe = scratch();
+    let profile = format!("Solomni.Probe.Module.{}", std::process::id());
+    let result = std::panic::catch_unwind(|| {
+        // 生产路径：profile 只声明产品基线，不预知模块 id。
+        ensure_profile(&profile, Some(base_sid)).expect("建只声明基线的 profile");
+        let sid = container_sid(&profile).expect("派生容器 SID");
+        let sid_ptr = sid.as_ptr() as PSID;
+        let work = probe.join("work");
+        std::fs::create_dir_all(&work).expect("建容器工作目录");
+        set_dacl(
+            &work,
+            &[
+                Entry {
+                    sid: user_sid,
+                    mask: FILE_ALL_ACCESS,
+                    inherit: OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE,
+                },
+                Entry {
+                    sid: sid_ptr,
+                    mask: FILE_ALL_ACCESS,
+                    inherit: OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE,
+                },
+            ],
+        )
+        .expect("写工作目录 DACL");
+        let secret_dir = probe.join("module-data");
+        std::fs::create_dir_all(&secret_dir).expect("建模块数据目录");
+        set_dacl(
+            &secret_dir,
+            &[
+                Entry {
+                    sid: user_sid,
+                    mask: FILE_ALL_ACCESS,
+                    inherit: OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE,
+                },
+                Entry {
+                    sid: module_sid,
+                    mask: FILE_GENERIC_READ | FILE_GENERIC_EXECUTE,
+                    inherit: OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE,
+                },
+                Entry {
+                    sid: sid_ptr,
+                    mask: FILE_READ_ATTRIBUTES,
+                    inherit: OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE,
+                },
+            ],
+        )
+        .expect("写模块数据目录 DACL");
+        std::fs::write(secret_dir.join("data.txt"), MARKER).expect("写模块数据明文");
+
+        let command = "type ..\\module-data\\data.txt > out.txt 2>&1";
+        let read_out = || std::fs::read_to_string(work.join("out.txt")).unwrap_or_default();
+
+        // 正向：令牌同时带基线 + 模块能力（生产形态），profile 未预声明模块能力。
+        let code = run(sid_ptr, &[base_sid, module_sid], &work, command)
+            .expect("带模块能力的容器应当能启动");
+        let got = read_out();
+        eprintln!(
+            "[诊断] 令牌带 基线+模块能力 读模块专属文件：exit={} 拿到 {:?}",
+            code,
+            got.trim()
+        );
+        assert!(
+            code == 0 && got.contains(MARKER),
+            "令牌声明了模块能力就该读得到只授给它的文件（exit={}，拿到 {:?}）：profile 未预声明不是阻断条件",
+            code,
+            got.trim()
+        );
+
+        // 反向：同一 profile、只带基线，读不到（work 有全权，差异只能归因于模块能力）。
+        let _ = std::fs::remove_file(work.join("out.txt"));
+        let code = run(sid_ptr, &[base_sid], &work, command).expect("只带基线的容器应当能启动");
+        let got = read_out();
+        assert!(
+            !got.contains(MARKER),
+            "只带基线不该读得到模块专属文件（exit={}，拿到 {:?}）",
+            code,
+            got.trim()
+        );
+    });
+    let _ = unsafe { DeleteAppContainerProfile(wide(&profile).as_ptr()) };
+    let _ = std::fs::remove_dir_all(&probe);
+    if let Err(e) = result {
+        std::panic::resume_unwind(e);
+    }
 }

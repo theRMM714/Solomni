@@ -20,10 +20,11 @@ fn internet_client_capability_is_only_built_when_net_is_true() {
     assert!(!sid.is_empty(), "能力 SID 不该是空字节");
 }
 
-/// 容器 profile **按"会话 + agent + 受保护根集合"派生**：同一次派生的两个进程算出同一个身份；
-/// 换会话、换 agent、换 reach（根集合）都是不同身份；`net` 不进指纹（它是令牌能力，不改变 ACL 可见性）。
+/// 容器 profile **只按"会话租约 + agent"派生**：同一次派生的两个进程算出同一个身份；
+/// 换会话、换 agent 才是不同身份；换 reach（根集合）、换 home/cwd、切 `net` 都不换身份——
+/// 可达范围由按次/机器级 ACE 与令牌能力表达，身份不承担"每次调用一个容器"。
 #[test]
-fn container_profile_follows_the_session_and_reach() {
+fn container_profile_follows_only_the_lease_and_agent() {
     let _fence = crate::tests::fence_acl_guard();
     let a = FencePlan {
         agent: "甲".to_string(),
@@ -47,17 +48,19 @@ fn container_profile_follows_the_session_and_reach() {
         container_name(&b),
         "同 reach 的另一个会话不共用 profile（撤销按会话）"
     );
-    // 同会话、不同 reach：独立身份（窄调用看不到宽调用的根）。
+    // 同会话、不同 reach：同一身份（可达范围由 ACE 表达，换模块/换 cwd 不重写整个 profile）。
     let mut c = a.clone();
     c.grants = crate::kernel::contracts::fence::grants_of(
         vec![PathBuf::from("session").join("w2")],
         Vec::new(),
         Vec::new(),
     );
-    assert_ne!(
+    c.home = PathBuf::from("session").join("w2");
+    c.cwd = PathBuf::from("modules").join("m2");
+    assert_eq!(
         container_name(&a),
         container_name(&c),
-        "同一会话的不同根集合必须是不同身份"
+        "同一会话的不同根集合必须复用同一身份"
     );
     // 换 agent：自然不共用。
     let mut d = a.clone();

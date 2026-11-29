@@ -1,7 +1,7 @@
 //! 目的：机器级一次性授权——把「每次新会话都要重写」的产品根只读属性与可信基座只读授权一次授给
 //!   本产品的能力 SID（S-1-15-3-*，见 container::CAPABILITY_NAME），后续围栏准备就只剩 O(深度) 的 ACE 读。
 //!   不授给 ALL APPLICATION PACKAGES：那会把读权限下放给本机所有 AppContainer 应用。
-//! 管：落点清单（产品根 / .tools / runtimes）、只读判定、逐条授权与分步计时、失败如实上报，
+//! 管：落点清单（产品根 / .tools / runtimes / modules）、只读判定、逐条授权与分步计时、失败如实上报，
 //!   以及旧全应用包机器级授权的退役（retire_legacy_machine_grants）。
 //! 不管：每会话的容器数据授权（windows.rs 的 prepare_fence）、ACE 读写（acl.rs）、台账（record/）。
 //! 联动：system 能力的便携维护（detail/setup/fence.rs）与启动首次授权共用 machine_ensure；状态查询与 --setup=status 共用 machine_missing。
@@ -23,7 +23,7 @@ pub(crate) struct MachineStep {
 /// 目的：机器级授权的全部落点。
 ///   产品根：读属性 + (OI)(CI) 继承——根下已有与将来新建的目录/文件都自动带这条 ACE，
 ///     于是每会话的祖先链、模块父目录等 STAT 检查全部命中，不再写 DACL。
-///   可信基座（.tools / runtimes）：递归只读，授给本产品能力 SID；新装进这两个目录的文件也继承。
+///   可信基座（.tools / runtimes）：递归只读，授给本产品能力 SID；新装进这些目录的文件也继承。
 /// 约束：产品根之外的祖先链一级都不写（视图盘把产品根映射成盘符，容器只认映射根这一级）；
 ///   盘根更不写（写盘根 = 整盘继承重算，真机灾难）。
 pub(crate) fn machine_plan(root: &Path) -> Vec<MachineStep> {
@@ -38,6 +38,7 @@ pub(crate) fn machine_plan(root: &Path) -> Vec<MachineStep> {
     for (label, dir) in [
         ("工具链只读（递归）", root.join(".tools")),
         ("运行包只读（递归）", layout::runtimes(root)),
+        ("模块代码只读（递归）", layout::modules_src(root)),
     ] {
         // 目录不存在就跳过：装好之后下一次 ensure 会补上（重复执行只写缺的那几条）。
         if dir.is_dir() {

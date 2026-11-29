@@ -3,7 +3,9 @@
 //! 不管：围栏本身（在 `confine::windows`）、端口清单从哪来（在 tools 的 `shell.local_ports`）。
 //! 联动：`confine::windows::run_fenced` 在 `net.is_local()` 时调 `run`；`src/entry/args.rs` 把 `--fence-relay` 分派到 `container::relay_entry`。
 
-use super::{FENCE_FAILED, PSID, container_command, spawn_in_container, wait_and_reap};
+use super::{
+    ContainerLaunch, FENCE_FAILED, PSID, container_command, spawn_in_container, wait_and_reap,
+};
 use crate::kernel::contracts::fence::FencePlan;
 use crate::kernel::detail::io::env;
 use std::collections::HashMap;
@@ -69,6 +71,7 @@ pub(crate) fn run(
     spec: &FencePlan,
     command: &str,
     ports: &[u16],
+    root: Option<&Path>,
 ) -> Result<i32, String> {
     let exe = env::current_exe().map_err(|e| format!("取本产品可执行文件路径失败：{e}"))?;
     let (in_read, in_write) = pipe()?;
@@ -112,7 +115,18 @@ pub(crate) fn run(
         out_write as usize,
         ports_csv
     );
-    let spawned = spawn_in_container(sid, spec, command, Some(&exe), &cmdline, &cwd, &extra);
+    let spawned = spawn_in_container(
+        sid,
+        spec,
+        root,
+        &ContainerLaunch {
+            command,
+            app: Some(&exe),
+            cmdline: &cmdline,
+            cwd: &cwd,
+            extra_env: &extra,
+        },
+    );
     // 子进程那两端在宿主侧立刻放掉：留着会让自己永远等不到 EOF。
     unsafe {
         CloseHandle(in_read);
