@@ -235,10 +235,10 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
   }
   box.appendChild(secP);
 
-  // 会话权限：网络档位（两档）+ 共享区归属（读写各三态 + 追加黑名单）。
+  // 网络与共享：网络档位（两档）+ 共享区归属（读写各三态 + 追加黑名单）。
   // 沙箱恒可读写、模块目录恒只读、工具面只由角色面决定——没有「逐工具决定」这种东西。
   const secPerm = ui.div('cfg-sec');
-  secPerm.appendChild(ui.div('cfg-sec-title', '会话权限'));
+  secPerm.appendChild(ui.div('cfg-sec-title', '网络与共享区'));
   secPerm.appendChild(ui.detail(sessionConfigCopy.network));
   const perm = draft.permission || {};
   const parseLines = (text) => String(text || '')

@@ -354,6 +354,65 @@ pub(crate) fn deleting_a_session_releases_its_fence_lease() {
     );
 }
 
+/// 目的：切网络档位只换出站许可与令牌，不动租约、SID 和已授落点——不撤围栏。
+/// 约束：丢掉常驻会话是刻意的（下次调用按新档取令牌），但 release_by_lease 必须是 0 次。
+#[test]
+pub(crate) fn switching_the_network_profile_keeps_the_fence_lease() {
+    use crate::tests::doubles::{InMemorySysIo, RecordingFence};
+    use crate::units::pure::permission::api::ProfileId;
+    let hist = Arc::new(InMemoryHistory::new());
+    let fence = Arc::new(RecordingFence::new());
+    let gateway: Arc<dyn ChatGateway + Send + Sync> =
+        Arc::new(gw(BTreeMap::new(), vec!["[]".into()]));
+    let llm = test_llm(
+        Arc::clone(&gateway),
+        Arc::new(FakeCatalog::new(vec!["m".to_string()])),
+    );
+    let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
+    let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
+        test_tools_svc_with(
+            Arc::new(SilentRunner),
+            Arc::new(InMemorySysIo::new()),
+            Arc::clone(&fence) as Arc<dyn crate::kernel::ports::FenceHost + Send + Sync>,
+        );
+    let mut core = Core::new(
+        crate::tests::root_dir(),
+        registry_service(InMemorySettings::new(), Arc::clone(&llm)),
+        test_history_of(Arc::clone(&hist)),
+        work.layout.clone(),
+        work.versions.clone(),
+        test_vm(),
+        test_policies_with(Arc::clone(&toolexec)),
+        test_bench_policies_with(work.versions.clone()),
+        test_packages(Arc::new(InMemoryPackages::empty())),
+        test_provision(),
+        test_modules(Arc::new(VecSource(vec![module_of("a")]))),
+        Arc::new(crate::units::business::maintenance::builds::api::NoBuilds),
+        llm,
+        toolexec,
+        test_prompt(),
+        test_tools_svc(),
+        Arc::new(crate::kernel::ports::NoopLog),
+        crate::tests::doubles::test_host_probe(),
+        Arc::new(crate::units::business::residents::api::NoResidents),
+        Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
+        crate::tests::doubles::test_decls(),
+    );
+    let mut spec = execute_work("w", &["a"], "需求");
+    spec.permission = Some(ProfileId::Online);
+    let sid = core.create_work(spec).unwrap().sid;
+    core.set_permission_profile(&sid, ProfileId::Offline)
+        .expect("切网络档位");
+    assert_eq!(
+        core.session_config(&sid).unwrap().permission.profile,
+        ProfileId::Offline
+    );
+    assert!(
+        fence.lease_releases.lock().expect("锁").is_empty(),
+        "网络档位只改出站许可：撤租约会把整棵树的 ACL 重写一遍"
+    );
+}
+
 #[test]
 pub(crate) fn session_meta_exec_section_roundtrips_and_defaults_to_host() {
     let (sandbox, facts) = sandbox_of(&TargetSpec {

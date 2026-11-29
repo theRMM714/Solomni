@@ -387,7 +387,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     pinSelects[0] && pinSelects[0].children.map((o) => o.textContent).join("|"));
   check("config: 单版本能力不显示选择", !selects.some((s) => (s.children || []).some((o) => String(o.textContent) === "20.11.0")));
   check("config: 单版本已有定版如实说明", t.indexOf("包库里现在看不到这个能力") >= 0);
-  check("config: 会话权限段", t.indexOf("会话权限") >= 0 && t.indexOf("网络档位按会话选") >= 0);
+  check("config: 网络与共享段", t.indexOf("网络与共享区") >= 0 && t.indexOf("网络档位按会话选") >= 0);
   const thinkSel = selects.find((s) => (s.children || []).some((o) => String(o.textContent) === "high"));
   check("config: 思考强度选择器（工作根共享）",
     t.indexOf("思考强度（工作根共享）") >= 0 && !!thinkSel && thinkSel.value === "high" &&

@@ -42,7 +42,6 @@ async function openWizard(draft) {
   let sandboxChoices = null;
   try { const r = await api('GET', '/api/tiers'); sandboxChoices = (r && r.tiers) || null; } catch (e) { sandboxChoices = null; }
   const policies = (sandboxChoices && sandboxChoices.policies) || [];
-  if (!resumed && sandboxChoices && sandboxChoices.default) w.sandbox = sandboxChoices.default;
   if (typeof w.sandbox !== 'string') w.sandbox = '';
   if (!w.sandboxParams || typeof w.sandboxParams !== 'object') w.sandboxParams = {};
   const policyNow = () => policies.find((p) => p.decl && p.decl.id === w.sandbox) || null;
@@ -613,7 +612,7 @@ function pickWorkspaceDir(onPick) {
       const t = typeNow() || {};
       if (!t.roster) {
         // 决定权交给核心的类型：没有名单、没有需求——选这个类型就是授予全权（档位由上面的选择显式落盘）。
-        const proxyBody = { name, kind: w.kind, agents: [], sandbox: sandboxDecl, permission: w.permission || 'online' };
+        const proxyBody = { name, kind: w.kind, agents: [], sandbox: sandboxDecl, permission: w.permission || 'offline' };
         proxyBody.context_freshness = !!w.context_freshness;
         proxyBody.freshness_keep_percent = keepNow();
         const proxyWs = workspaceIn.value.trim();

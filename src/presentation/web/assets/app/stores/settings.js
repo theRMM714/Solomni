@@ -1,4 +1,4 @@
-/* 目的：设置项与枚举的只读投影——思考档位、权限档位都来自 /api/state 的 settings。
+/* 目的：设置项与枚举的只读投影——思考档位、网络档位都来自 /api/state 的 settings。
  * 管：DEFAULT_THINKING_LEVELS / thinkingLevels / thinkingLabel / PERMISSION_ORDER / PERMISSION_LABELS。
  * 不管：不读写其它状态、不发请求、不碰 DOM。
  * 联动：状态栏与设置中心按这里的档位渲染，兜底值只在本文件出现一次。 */

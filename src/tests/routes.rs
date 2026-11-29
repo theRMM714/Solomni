@@ -346,7 +346,6 @@ impl WorkOps for FakeFaces {
                 needs_fence: true,
             },
             choices: SandboxChoices {
-                default: String::new(),
                 policies: Vec::new(),
                 guests: Vec::new(),
                 capabilities: BTreeMap::new(),
@@ -530,7 +529,6 @@ impl WorkOps for FakeFaces {
     fn sandbox_choices(&self) -> Result<SandboxChoices, String> {
         self.guard()?;
         Ok(SandboxChoices {
-            default: "host".to_string(),
             policies: Vec::new(),
             guests: Vec::new(),
             capabilities: BTreeMap::new(),

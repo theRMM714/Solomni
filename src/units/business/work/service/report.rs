@@ -77,10 +77,9 @@ impl Work {
     /// 目的：新建工作的**执行环境选择**（guest 侧可用性与逐项前置）：与「开始」的校验同源。
     ///  为什么单独一条读面：创建向导还没有 sid，拿不到会话配置视图；而 guest 侧的承载探针
     ///  是**与某条会话无关**的事实。
-    /// 约束：`default` 恒为空——创建时没有默认执行环境，用户必须显式选一个。
+    /// 约束：没有默认执行环境——创建时必须显式选一个。
     pub fn sandbox_choices(&self) -> SandboxChoices {
         SandboxChoices {
-            default: String::new(),
             policies: self.policy_views(),
             // 虚拟根清单是**事实**：读不到就空表（界面据此说"没有可选虚拟根"，不编造）。
             guests: self.provision.guest_bases().unwrap_or_default(),
