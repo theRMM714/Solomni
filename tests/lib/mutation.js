@@ -126,4 +126,14 @@ function matrixOf(shards) {
   return { include: shards.map((s) => ({ shard: s })) };
 }
 
-module.exports = { SCHEDULES, unitPrefixes, validate, collect, countMutants, matrixOf, LIST_MAX_BUFFER };
+/**
+ * 报告在 ci-mutation 分支上的键：同一键每次覆盖，只留最近一次。
+ * weekly 一场一份；unit 抽查按单元分键，否则不同单元的抽查会互相覆盖。
+ */
+function reportKey(report) {
+  const scope = String((report && report.scope) || "");
+  const unit = String((report && report.unit) || "");
+  return scope === "unit" && unit ? "unit-" + unit : scope;
+}
+
+module.exports = { SCHEDULES, unitPrefixes, validate, collect, countMutants, matrixOf, reportKey, LIST_MAX_BUFFER };

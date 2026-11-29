@@ -71,7 +71,7 @@ const status =
   "error";
 const report = {
   scope,
-  capability: unit || null,
+  unit: unit || null,
   units: plan.units,
   shard,
   shards: shardCount,

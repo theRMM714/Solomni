@@ -4,7 +4,11 @@
 // 分支模型与 ci-publish.mjs 同源，但 ci-mutation 由本工作流独占——与 test.yml 的 ci-report 各推各的。
 import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const { reportKey } = require("./lib/mutation.js");
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repo = process.env.GITHUB_REPOSITORY || "";
@@ -20,7 +24,8 @@ if (!fs.existsSync(reportPath)) {
   process.exit(1);
 }
 const report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
-const key = report.capability ? report.scope + "-" + report.capability : report.scope;
+// 键的规则只有一处（tests/lib/mutation.js 的 reportKey）：weekly 一档，unit 抽查按单元分档。
+const key = reportKey(report);
 
 const headers = { Authorization: "Bearer " + token, "User-Agent": "solomni-ci", Accept: "application/vnd.github+json" };
 const jsonHeaders = Object.assign({ "Content-Type": "application/json" }, headers);
@@ -66,7 +71,7 @@ const meta = {
   sha,
   at: new Date().toISOString(),
   scope: report.scope,
-  capability: report.capability,
+  unit: report.unit || null,
   status: report.status,
   exitCode: report.exitCode,
   summary: report.summary,
