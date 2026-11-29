@@ -69,7 +69,7 @@ function mergeShards(root) {
   const first = reports[0].body;
   const report = {
     scope: first.scope,
-    capability: first.capability || null,
+    unit: first.unit || null,
     shard: null,
     shards: reports.length,
     shardsExpected: Number(first.shards) || reports.length,

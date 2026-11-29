@@ -1,4 +1,4 @@
-// 突变工作流自检：钉住「plan 产出 → GitHub 矩阵消费」「没有分片必须失败」「发布先确认报告再动分支」三条契约。
+// 突变工作流自检：钉住「plan 产出 → GitHub 矩阵消费」「没有分片必须失败」「报告键只认 unit」「发布先确认报告再动分支」四条契约。
 // 为什么要单开一个自检：这三处出错时 workflow 仍是**语法合法**的（矩阵求值是 GitHub 侧运行时错误，
 // 脚本里的静默 exit 0 也不是语法问题），actionlint / zizmor 都判绿——只能靠本地断言把语义钉住。
 import assert from "node:assert/strict";
@@ -20,6 +20,8 @@ const WF = read(".github", "workflows", "mutants.yml");
 const PLAN = read("tests", "mutation-plan.mjs");
 const MERGE_CLI = read("tests", "ci-mutation-merge.mjs");
 const PUBLISH = read("tests", "ci-mutation-publish.mjs");
+const MUTATION_CLI = read("tests", "ci-mutation.mjs");
+const MERGE_LIB = read("tests", "lib", "mutation-merge.js");
 
 /** 目的：把分片清单包成 GitHub 的矩阵对象；数组会被 strategy 判「A sequence was not expected」。 */
 function checkMatrixShape() {
@@ -83,11 +85,11 @@ function checkMergeShards(tmp) {
     if (missed) fs.writeFileSync(path.join(dir, "missed.txt"), missed + "\n");
   };
   shard("mutation-shard-0", {
-    scope: "weekly", shard: "1/2", shards: 2, status: "missed", summary: "1 个漏网",
+    scope: "weekly", shard: "1/2", shards: 2, status: "missed", summary: "1 个漏网", unit: null,
     files: ["src/units/pure/permission/domain/permission.rs"], exitCode: 2, ms: 1000,
   }, "src/units/pure/permission/domain/permission.rs:12:5: replace == with !=");
   shard("mutation-shard-1", {
-    scope: "weekly", shard: "2/2", shards: 2, status: "all-caught", summary: "全捕获",
+    scope: "weekly", shard: "2/2", shards: 2, status: "all-caught", summary: "全捕获", unit: null,
     files: ["src/units/pure/permission/domain/permission.rs"], exitCode: 0, ms: 900,
   });
 
@@ -103,6 +105,19 @@ function checkMergeShards(tmp) {
   const missedTxt = fs.readFileSync(path.join(tmp, "mutants.out", "missed.txt"), "utf8");
   assert.ok(missedTxt.includes("mutation-shard-0"), "漏网清单要标出片名");
   assert.ok(missedTxt.includes("replace == with !="), "漏网清单要带原始行");
+  assert.equal(report.unit, null, "weekly 没有单元，unit 必须为 null");
+}
+
+/** 目的：报告在 ci-mutation 分支上的键——weekly 一档、unit 抽查按单元分档，别让不同单元互相覆盖。 */
+function checkReportKey() {
+  assert.equal(mutation.reportKey({ scope: "weekly" }), "weekly", "weekly 的键就是 weekly");
+  assert.equal(mutation.reportKey({ scope: "unit", unit: "permission" }), "unit-permission", "unit 抽查要按单元分键");
+  assert.equal(mutation.reportKey({ scope: "unit" }), "unit", "没说单元时退回 scope，不许拼出 unit-undefined");
+  assert.equal(mutation.reportKey({ scope: "weekly", unit: null }), "weekly", "weekly 带 unit 也不改键");
+  assert.ok(PUBLISH.includes("reportKey(report)"), "发布脚本必须用 reportKey，键规则只留一处");
+  for (const [name, text] of [["tests/ci-mutation.mjs", MUTATION_CLI], ["tests/lib/mutation-merge.js", MERGE_LIB], ["tests/ci-mutation-publish.mjs", PUBLISH]]) {
+    assert.ok(!text.includes("capability"), name + " 不许再留 capability：单元抽查的字段就叫 unit");
+  }
 }
 
 /** 目的：发布 job 的步骤顺序——先确认报告在，再重建分支；反过来就是「清空 + warning」。 */
@@ -128,6 +143,7 @@ function selfTest() {
     checkCounting();
     checkMergeEmpty(tmp);
     checkMergeShards(tmp);
+    checkReportKey();
     checkPublishOrder();
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
@@ -136,7 +152,7 @@ function selfTest() {
 
 try {
   selfTest();
-  console.log("突变工作流契约：矩阵对象 / 计划落盘 / 计数缓冲 / 空分片失败 / 分片合并 / 发布顺序 全通过");
+  console.log("突变工作流契约：矩阵对象 / 计划落盘 / 计数缓冲 / 空分片失败 / 分片合并 / 报告键 / 发布顺序 全通过");
   console.log(markers.TEXT.MUTATION_WORKFLOW_OK);
 } catch (e) {
   console.error("突变工作流自检失败：" + String(e && e.message ? e.message : e));

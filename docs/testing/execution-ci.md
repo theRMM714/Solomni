@@ -281,10 +281,10 @@ MUTATION_SHARD=2/4 node tests/ci-mutation.mjs     # 只跑第 2 片
 - 结果分两处，**各推各的**（`ci-report` 由 `test.yml` 独占，突变不碰它）：
 
 - **`ci-mutation` 滚动分支**（小文本，可 `git show`，无凭据也能读）：
-- `git fetch origin && git show origin/ci-mutation:weekly/missed.txt`；键是 `core`、`weekly` 或 `capability-<名字>`，**同一键每次覆盖、只留最近一次**，内容为 `report.json` / `meta.json` / `missed.txt` / `caught.txt` / `timeout.txt` / `unviable.txt` / `outcomes.json`。
+- `git fetch origin && git show origin/ci-mutation:weekly/missed.txt`；键是 `weekly` 或 `unit-<单元名>`（规则只在 `tests/lib/mutation.js` 的 `reportKey`），**同一键每次覆盖、只留最近一次**，内容为 `report.json` / `meta.json` / `missed.txt` / `caught.txt` / `timeout.txt` / `unviable.txt` / `outcomes.json`。
 - **Actions 产物 `mutation-report`**（完整现场，合并后的那一份）：`target/` 下的 `mutation-report.json`（含 `shardReports`）、`target/logs/mutation-*.log`（文件名带 `-shard-<i>-of-<n>`）、`mutants.out/`；各片的原始产物名为 `mutation-shard-<job-index>`。分支只留最近一次，历史看这里。
 
-- 三个范围都只作调查：全捕获 = `MUTATION-OK`，否则 `MUTATION-FOUND`；`weekly` 由定时触发，`capability` 按需派发。棘轮基线只在出现「已知容忍」的未捕获时再建。
+- 两个范围都只作调查：全捕获 = `MUTATION-OK`，否则 `MUTATION-FOUND`；`weekly` 由定时触发，`unit` 按需派发（`--scope unit --unit <单元名>`）。棘轮基线只在出现「已知容忍」的未捕获时再建。
 
 ### CI（GitHub Actions）：跨平台与真机的参考事实来源
 
