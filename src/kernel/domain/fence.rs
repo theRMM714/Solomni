@@ -152,6 +152,16 @@ impl SandboxMode {
         SandboxMode::new(true, true, true, true)
     }
 
+    /// 目的：本机文件系统围栏此刻是否真的可用（Windows 上取决于机器级授权）。
+    pub fn filesystem_available(&self) -> bool {
+        self.effective_paths().0
+    }
+
+    /// 目的：本机网络围栏此刻是否真的可用（Windows 上取决于机器级授权）。
+    pub fn network_available(&self) -> bool {
+        self.effective_paths().1
+    }
+
     /// 目的：本机文件系统 / 网络围栏此刻是否真的可用（Windows 上取决于机器级授权）。
     fn effective_paths(&self) -> (bool, bool) {
         let authorized = self
@@ -175,7 +185,7 @@ impl SandboxMode {
             return Ok(());
         }
         let paths_effective = !crate::kernel::domain::platform::HAS_EXTERNAL_ACL_STEP || prepared;
-        let (filesystem_ok, network_ok) = self.effective_paths();
+        let (filesystem_ok, network_ok) = (self.filesystem_available(), self.network_available());
         let mut missing: Vec<&'static str> = Vec::new();
         if policy.require_fs && (!filesystem_ok || !paths_effective) {
             missing.push("文件系统围栏");

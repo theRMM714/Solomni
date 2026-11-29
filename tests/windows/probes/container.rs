@@ -491,10 +491,10 @@ fn local_cleanup_only_releases_its_own_fixture() {
     let clean_a = fence_cleanup(&root_a);
     let _clean_b = fence_cleanup(&root_b);
     let mut prepared = Vec::new();
-    for root in [&root_a, &root_b] {
+    for (root, lease) in [(&root_a, "clean-a"), (&root_b, "clean-b")] {
         let sandbox = root.join("sandbox");
         std::fs::create_dir_all(&sandbox).expect("建夹具沙箱");
-        let spec = job_json_home(std::slice::from_ref(&sandbox), &sandbox, true, root);
+        let spec = job_json_home(std::slice::from_ref(&sandbox), &sandbox, lease, true, root);
         let (code, _out, err) = prepare_fence(&spec, "echo ok");
         if env_blocks_container(&err) || err.contains("授不上") {
             eprintln!(

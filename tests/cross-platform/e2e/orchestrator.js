@@ -176,6 +176,34 @@ function copyRealModules() {
   console.log("[e2e] 真模块已复制进夹具：harvest / render / indexer");
 }
 
+/** 夹具模块登记安装信任：build.rs 只把仓库 `modules/*` 认作随包模块，
+ * 夹具里另有 research / reviewer / summarizer / toolbox / pkgprobe 这类第三方模块，默认进待信任区。
+ * 这里按清单里的真实版本逐个登记，e2e 才能像用户点过「信任」一样调用它们；不写死版本，避免清单变化后漂移。 */
+function seedModuleTrust() {
+  const modules = path.join(FIXTURE, "modules");
+  const entries = [];
+  for (const name of fs.readdirSync(modules).sort()) {
+    const manifest = path.join(modules, name, "module.yaml");
+    if (!fs.existsSync(manifest)) continue;
+    const text = fs.readFileSync(manifest, "utf8");
+    const id = (text.match(/^id:\s*"?'?([^"'\s]+)"?'?\s*$/m) || [])[1];
+    const version = (text.match(/^version:\s*"?'?([^"'\s]+)"?'?\s*$/m) || [])[1];
+    if (!id || !version) {
+      console.error("[e2e] 模块清单缺 id 或 version：" + path.relative(FIXTURE, manifest));
+      return false;
+    }
+    entries.push("  " + id + ": " + JSON.stringify(version));
+  }
+  if (entries.length === 0) {
+    console.error("[e2e] 夹具里没有可登记信任的模块");
+    return false;
+  }
+  const trust = path.join(FIXTURE, "data", ".home", "modules-trust.yaml");
+  fs.writeFileSync(trust, ["versions:", ...entries].join("\n") + "\n");
+  console.log("[e2e] 已登记夹具模块信任：" + entries.length + " 个（" + path.relative(FIXTURE, trust) + "）");
+  return true;
+}
+
 /** 构建 indexer（C++17，单文件，零第三方依赖）。返回是否成功。
  * 编译器：优先环境变量 SOLOMNI_CXX，其次 c++ / g++ / clang++（Windows 上项目自带 .tools/mingw64）。
  * 与 modules/indexer/README.md 同一条命令——本机与 CI 编的是同一份源码，链接方式按平台：
@@ -532,6 +560,9 @@ async function main() {
   // 为什么复制而不是指过去：夹具根要有自己的模块目录（夹具模块与真模块共存），
   // 而且工具产物（编译出来的 indexer）应该落在夹具里，不污染仓库。
   copyRealModules();
+  if (!seedModuleTrust()) {
+    return 1;
+  }
   // indexer 是编译出来的：真工具链路要用它，所以这里**必须**构建成功（硬失败，不 env-skip）。
   // 与 modules/indexer/README.md 同一条命令；编译器版本打进日志，出问题时本地复现方便。
   if (!buildIndexer()) {
