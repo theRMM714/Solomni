@@ -10,4 +10,4 @@ pub use crate::kernel::contracts::fence::{
     Access, FenceBlocked, FencePlan, FenceRunPolicy, Grant, LINUX_READ_ONLY_BASELINE,
     LINUX_WRITABLE_BASELINE, NetPolicy, Reach,
 };
-pub use crate::kernel::domain::fence::{SandboxMode, call_lease};
+pub use crate::kernel::domain::fence::{FenceAuthority, SandboxMode, call_lease};

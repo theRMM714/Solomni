@@ -464,7 +464,7 @@ impl RegistryOps for Handle {
     }
 
     fn set_settings(&self, app: AppSettings) -> Result<(), String> {
-        self.call(move |core| core.registry_write(|r| r.set_app_settings(app)))
+        self.call(move |core| core.set_app_settings(app))
     }
 
     fn discover_models(&self, provider_id: &str) -> Result<Vec<String>, String> {

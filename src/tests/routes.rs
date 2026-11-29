@@ -871,7 +871,39 @@ fn fence() -> FenceInfo {
         effective_fs: true,
         effective_net: true,
         write_allowed: true,
+        phase: "ready".to_string(),
+        error: None,
+        authority: None,
     }
+}
+
+/// 机器级授权是运行期事实：同一份 `FenceInfo` 不重建，`current()` 要按当前授权重算给前端。
+#[cfg(windows)]
+#[test]
+fn fence_info_recomputes_from_the_live_authority() {
+    let authority = Arc::new(crate::kernel::api::fence::FenceAuthority::new(false, false));
+    let snapshot = FenceInfo {
+        authority: Some(Arc::clone(&authority)),
+        ..fence()
+    };
+    let off = snapshot.current();
+    assert!(!off.write_allowed, "未授权时如实报告");
+    assert!(
+        !off.effective_fs && !off.effective_net,
+        "未授权时路径围栏不可用"
+    );
+    assert_eq!(off.phase, "off");
+    assert!(off.authority.is_none(), "回包不夹带运行期句柄");
+
+    authority.begin_prepare();
+    let preparing = snapshot.current();
+    assert!(preparing.write_allowed && preparing.effective_fs);
+    assert_eq!(preparing.phase, "preparing");
+
+    authority.mark_failed("预授失败");
+    let failed = snapshot.current();
+    assert_eq!(failed.phase, "failed");
+    assert_eq!(failed.error.as_deref(), Some("预授失败"));
 }
 
 fn call(ops: &Faces, method: &str, url: &str, body: &str) -> (u16, String) {

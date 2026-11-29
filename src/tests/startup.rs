@@ -75,7 +75,7 @@ fn write_acl_setting_persists_only_the_machine_authorization() {
 
 #[cfg(windows)]
 #[test]
-fn first_run_authorization_writes_once_and_restarts() {
+fn first_run_authorization_writes_once_without_restart() {
     let mut core = core();
     let mut reader = Cursor::new(b"y\n".to_vec());
     let mut writer = Vec::new();
@@ -89,7 +89,7 @@ fn first_run_authorization_writes_once_and_restarts() {
         &mut writer,
     )
     .expect("写授权");
-    assert!(wrote, "首次选授权必须写盘并重启");
+    assert!(wrote, "首次选授权必须写盘");
     assert!(
         core.registry()
             .app_settings()

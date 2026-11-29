@@ -40,10 +40,38 @@ pub struct FenceInfo {
     pub effective_net: bool,
     /// 目的：用户有没有授权在本机写权限项（只影响 Windows 的容器围栏）。
     pub write_allowed: bool,
+    /// 目的：机器级授权的阶段（off / preparing / ready / failed）。
+    pub phase: String,
+    /// 目的：后台预授失败的原因（没失败时为 null）。
+    pub error: Option<String>,
+    /// 目的：运行期授权事实；有它时每次请求按当前授权重算上面几个字段。
+    /// 约束：O(1) 读，不把启动快照当成永远的事实。
+    #[serde(skip)]
+    pub authority: Option<Arc<crate::kernel::api::fence::FenceAuthority>>,
 }
 
-/// 目的：保存机器级围栏授权后要求启动器整体重启的退出码（start.js 认它）。
-pub const RESTART_EXIT_CODE: i32 = 75;
+impl FenceInfo {
+    /// 目的：按这一刻的机器级授权重算「本次实际」；没有运行期授权时就是构造时的那份快照。
+    pub fn current(&self) -> FenceInfo {
+        let Some(authority) = &self.authority else {
+            return self.clone();
+        };
+        let allowed = authority.authorized();
+        let ok = !crate::kernel::api::platform::HAS_EXTERNAL_ACL_STEP || allowed;
+        FenceInfo {
+            fs: self.fs,
+            net: self.net,
+            tree: self.tree,
+            note: self.note.clone(),
+            effective_fs: self.fs && ok,
+            effective_net: self.net && ok,
+            write_allowed: allowed,
+            phase: authority.phase_label().to_string(),
+            error: authority.error(),
+            authority: None,
+        }
+    }
+}
 
 /// 目的：启动转录中心服务器：**可中断**——收到 Ctrl+C / SIGINT 就正常关闭回到 CLI（进程仍在）。
 /// 参数：`faces` 是入站面，`port` 默认 3081，`fence` 是本机围栏能力。
@@ -269,13 +297,6 @@ pub(crate) fn route(
                                 &s.storage,
                             ),
                         );
-                    }
-                    // 机器级围栏授权变了：先把回包发出去，再整体重启（启动器按退出码拉起）。
-                    if v.get("restart").and_then(|b| b.as_bool()) == Some(true) {
-                        std::thread::spawn(|| {
-                            std::thread::sleep(std::time::Duration::from_millis(300));
-                            std::process::exit(RESTART_EXIT_CODE);
-                        });
                     }
                     ok_json(v)
                 }
@@ -682,7 +703,7 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         })).collect::<Vec<_>>(),
         "rejected": roster.rejected,
         // 本机工具围栏的实际能力（如实显示，不假装）：哪些维度真的被强制了。
-        "fence": fence,
+        "fence": fence.current(),
         // 基础工具链的启动事实：项目内 / 宿主回退 / 缺失；Web 横幅与 CLI 启动报告同一份。
         "toolchains": faces.toolchains,
         // 虚拟机档外部工具：登记了什么、项目内有没有、这次用哪份、能不能用（配置页只读这一份）。

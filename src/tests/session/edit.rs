@@ -413,6 +413,89 @@ pub(crate) fn switching_the_network_profile_keeps_the_fence_lease() {
     );
 }
 
+/// 目的：运行中开关机器级授权即时生效：开→授权为真并置 ready，关→授权为假并丢掉在世会话。
+/// 约束：关授权不撤已授 ACL（release 次数 0），也不要求整体重启。
+#[cfg(windows)]
+#[test]
+pub(crate) fn toggling_machine_authorization_takes_effect_without_restart() {
+    use crate::tests::doubles::{InMemorySysIo, RecordingFence};
+    let fence = Arc::new(RecordingFence::new());
+    let hist = Arc::new(InMemoryHistory::new());
+    let gateway: Arc<dyn ChatGateway + Send + Sync> =
+        Arc::new(gw(BTreeMap::new(), vec!["[]".into()]));
+    let llm = test_llm(
+        Arc::clone(&gateway),
+        Arc::new(FakeCatalog::new(vec!["m".to_string()])),
+    );
+    let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
+    let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
+        test_tools_svc_with(
+            Arc::new(SilentRunner),
+            Arc::new(InMemorySysIo::new()),
+            Arc::clone(&fence) as Arc<dyn crate::kernel::ports::FenceHost + Send + Sync>,
+        );
+    let authority = Arc::new(crate::kernel::api::fence::FenceAuthority::new(false, false));
+    let mut core = Core::new(
+        crate::tests::root_dir(),
+        registry_service(InMemorySettings::new(), Arc::clone(&llm)),
+        test_history_of(Arc::clone(&hist)),
+        work.layout.clone(),
+        work.versions.clone(),
+        test_vm(),
+        test_policies_with(Arc::clone(&toolexec)),
+        test_bench_policies_with(work.versions.clone()),
+        test_packages(Arc::new(InMemoryPackages::empty())),
+        test_provision(),
+        test_modules(Arc::new(VecSource(vec![module_of("a")]))),
+        Arc::new(crate::units::business::maintenance::builds::api::NoBuilds),
+        llm,
+        toolexec,
+        test_prompt(),
+        test_tools_svc(),
+        Arc::new(crate::kernel::ports::NoopLog),
+        crate::tests::doubles::test_host_probe(),
+        Arc::new(crate::units::business::residents::api::NoResidents),
+        Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
+        crate::tests::doubles::test_decls(),
+    )
+    .with_fence_authority(Arc::clone(&authority), None);
+    let sid = core
+        .create_work(execute_work("w", &["a"], "需求"))
+        .unwrap()
+        .sid;
+
+    let mut app = core.registry().app_settings();
+    app.sandbox.machine.windows.write_acl = true;
+    core.set_app_settings(app).expect("打开机器授权");
+    assert!(authority.authorized(), "开授权要立即生效");
+    assert_eq!(authority.phase_label(), "ready", "无预授端口时直接就绪");
+    assert!(core.session_config(&sid).is_ok(), "开授权不丢在世会话");
+
+    // 有会话正在生成时不许切授权：旧任务不能在半旧的授权事实下继续跑。
+    core.turn.mark_running(sid.clone());
+    let mut app = core.registry().app_settings();
+    app.sandbox.machine.windows.write_acl = false;
+    let err = core.set_app_settings(app).expect_err("生成中要拒绝");
+    assert!(err.contains("正在生成"), "错误要说清原因：{err}");
+    assert!(authority.authorized(), "拒绝时授权不能半途改掉");
+    assert!(core.session_config(&sid).is_ok(), "拒绝时不能丢会话");
+    core.turn.unmark_running(&sid);
+
+    let mut app = core.registry().app_settings();
+    app.sandbox.machine.windows.write_acl = false;
+    core.set_app_settings(app).expect("关闭机器授权");
+    assert!(!authority.authorized(), "关授权要立即生效");
+    assert_eq!(authority.phase_label(), "off");
+    assert!(
+        !core.turn.sessions_iter().any(|(s, _)| s.as_str() == sid),
+        "关授权要丢掉在世会话"
+    );
+    assert!(
+        fence.lease_releases.lock().expect("锁").is_empty(),
+        "关授权只丢会话，不撤已授 ACL"
+    );
+}
+
 #[test]
 pub(crate) fn session_meta_exec_section_roundtrips_and_defaults_to_host() {
     let (sandbox, facts) = sandbox_of(&TargetSpec {

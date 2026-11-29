@@ -14,7 +14,7 @@
 | --- | --- |
 | `src/entry.rs` | 根共用机制的入口：注册装配、探针、产品根规范化与启动期工具链 |
 | `src/entry/args.rs` | 内部协议分派：取根前的守门子进程、探针与路由目录，取根后的围栏台账；产品命令不在这里（启动相在 `src/presentation/cli/boot.rs`） |
-| `src/entry/portable.rs` | 启动期的便携对账：围栏机器级预授的缺项提示、首次授权后的一次性预授；`--setup` 本身是启动相命令（实现在 `system` 单元） |
+| `src/entry/portable.rs` | 启动期的便携对账：围栏机器级预授的缺项提示、运行期预授端口（首次授权与运行中开授权共用）；`--setup` 本身是启动相命令（实现在 `system` 单元） |
 | `src/entry/assembly.rs` | 组合根的共用装配：把产品根变成各单元面；端口选型、适配器构造与依赖顺序只在这里落一次 |
 | `src/entry/root.rs` | 产品根规范化：纯词法拼接与归一化，取不到当前目录才退回 canonicalize |
 | `src/entry/toolchains.rs` | 启动期基础工具链：读 `.tools/toolchains/active.json`，校验目标与相对路径，把项目 bin 前置到 PATH 并设置工具环境；每次启动报告项目内 / 宿主回退（含 Windows 围栏可授权性）/ 缺失；不阻断启动 |

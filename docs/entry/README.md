@@ -36,9 +36,9 @@
 - **启动对账**在会话开工前跑两份：围栏授权台账（`kernel::detail::ledger::reconcile`）与长驻子进程账（`ProcessBook::reconcile`，`data/state/processes.json`）。
   - 围栏台账只回收归属明确已死的授权。
   - 进程账清掉已不在的登记，并按**能证明的身份**收掉上次留下的孤儿：Unix 看命令行标记，Windows 看进程创建时间；认不出身份的只报不动手（不误杀别人的进程）。机制见 [kernel 的「长驻子进程的账与回收」](../kernel/README.md)。
-- **围栏写权限**：`SOLOMNI_FENCE_WRITE=1/0` 优先，否则读设置里的 `sandbox.machine.windows.write_acl`；这一份值在**预检前**只读一次，预检、启动报告与工具进程共用（Linux / macOS 的围栏在守门进程里自足）。
+- **围栏写权限**：`SOLOMNI_FENCE_WRITE=1/0` 优先，否则读设置里的 `sandbox.machine.windows.write_acl`；启动时算出初始授权，之后由运行期的 `FenceAuthority` 统一供工具执行器、`SandboxMode` 与 `/api/state` 读（Linux / macOS 的围栏在守门进程里自足）。
 - **启动只报事实，不设门**：`FenceReport` 打印「本机能力：文件系统 / 断网 / 进程树」与「容器授权」，没有全局要求，也没有本次降级。要什么由**创建会话时选的执行环境策略**决定（解析成 `AccessPlan` 落进会话 meta）；本机装不上的策略在创建时被拒，界面里标为不可用并给原因。`runtime: services` 只决定要不要起常驻运行时、要不要做首次授权问答，不再是围栏闸门。
-- **首次启动**（没有 `data/.home/settings.yaml` 且命令需要常驻运行时）：Windows 上先问一次是否授权写 ACL；选是写盘并以退出码 75 整体重启，选否不写盘、继续启动（本机围栏档随后显示为不可用）。授权成功后立刻跑一次机器级预授（同一套 ensure、逐条显示进度）；之后的启动只做 O(深度) 只读对账，缺项打一条 `[便携]` 提示并指向 `--setup=fence`，不静默慢写、不阻断启动。手动预授 `--setup=fence` 成功后会顺手把 `sandbox.machine.windows.write_acl: true` 记进设置。
+- **首次启动**（没有 `data/.home/settings.yaml` 且命令需要常驻运行时）：Windows 上先问一次是否授权写 ACL；选是写盘并立即生效、本次进程继续启动（机器级预授在后台补齐），选否不写盘、继续启动（本机围栏档随后显示为不可用）。之后的启动只做 O(深度) 只读对账，缺项打一条 `[便携]` 提示并指向 `--setup=fence`，不静默慢写、不阻断启动。运行中的授权开关同样不需要重启：打开时后台预授，关闭时丢掉在世会话但不撤已授 ACL；手动预授 `--setup=fence` 成功后会顺手把 `sandbox.machine.windows.write_acl: true` 记进设置。
 - **配置一致性**：旧全局键（`default_sandbox`、`sandbox.policy` / `sandbox.defaults` / `sandbox.scope`）一律按未知键拒绝，加载时报 `配置非法`；不做迁移，直接删掉重写。模式由 `src/units/business/catalog/registry/domain/providers.rs` 的 `deny_unknown_fields` 钉住，用例见 `src/tests/startup.rs` 的 `legacy_global_sandbox_keys_are_rejected`。
 - **执行环境是会话级事实**：没有全局策略、全局网络开关、全局权限默认值或降级开关；`sandbox.machine.windows.write_acl` 是唯一保留的机器授权。
 - **常驻服务**按有效启停拉起（`ResidentOps::start_enabled`，进程级租约，不属于任何会话）。

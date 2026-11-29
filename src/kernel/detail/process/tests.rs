@@ -178,6 +178,44 @@ fn fence_run_policy_refuses_missing_requirements_until_degraded() {
     assert!(!err.contains("网络围栏"), "{}", err);
 }
 
+/// 机器级授权是运行期事实：同一份 `SandboxMode` 不重建，开关授权要立刻改变路径围栏的裁决。
+#[cfg(windows)]
+#[test]
+fn machine_authority_flips_the_path_fence_without_rebuilding_the_mode() {
+    use crate::kernel::contracts::fence::{FenceRunPolicy, NetPolicy};
+    use crate::kernel::domain::fence::{FenceAuthority, SandboxMode};
+    let spec = FencePlan {
+        agent: "a".to_string(),
+        lease: String::new(),
+        cwd: PathBuf::new(),
+        net: NetPolicy::Off,
+        home: PathBuf::new(),
+        grants: crate::kernel::contracts::fence::grants_of(Vec::new(), Vec::new(), Vec::new()),
+    };
+    let strict = FenceRunPolicy {
+        require_fs: true,
+        allow_degraded: false,
+        ..Default::default()
+    };
+    let authority = std::sync::Arc::new(FenceAuthority::new(false, false));
+    let mode =
+        SandboxMode::new(true, true, true, true).with_authority(std::sync::Arc::clone(&authority));
+    assert!(
+        mode.check_run(&strict, &spec, true).is_err(),
+        "未授权时路径围栏必须判为不可用"
+    );
+    authority.begin_prepare();
+    assert!(
+        mode.check_run(&strict, &spec, true).is_ok(),
+        "运行中授权后同一份 mode 立刻放行"
+    );
+    authority.off();
+    assert!(
+        mode.check_run(&strict, &spec, true).is_err(),
+        "运行中撤授权后立刻恢复拒绝"
+    );
+}
+
 /// 未授权时段的放行规矩：**只有本机装不上能降级**。
 /// 自检已确认机制有效却仍装不上 = 我们写错了，那一路必须拒绝执行——
 /// 按无围栏跑等于用户以为有围栏、实际什么都没有（回执只给稳定码，文案在目录里）。

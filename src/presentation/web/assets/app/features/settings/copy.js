@@ -26,7 +26,7 @@ export const settingsCopy = {
     lead: '执行环境（沙箱策略）在创建会话时必选：本机围栏、无沙箱、客机。这里只保留机器级授权。',
   },
   windowsAcl: {
-    safety: '不勾选时，Windows 上「本机围栏」不可用（创建会话时会如实拒绝）；「无沙箱」不受影响。改了要重启。',
+    safety: '不勾选时，Windows 上「本机围栏」不可用（创建会话时会如实拒绝）；「无沙箱」不受影响。保存后立即生效，机器级预授在后台补齐。',
     safetyKind: 'warn',
   },
   externalTools: {
