@@ -127,9 +127,11 @@ impl SandboxPolicy for HostPolicy {
         use crate::units::pure::exec_model::api::Fix;
         let fix = || {
             Fix::host_setting(
-                "在 data/.home/settings.yaml 里把 sandbox.machine.windows.write_acl 设为 true（或启动前设 SOLOMNI_FENCE_WRITE=1），再重启。",
+                "在设置里打开机器授权（或 data/.home/settings.yaml 写 sandbox.machine.windows.write_acl: true），保存后立即生效。",
             )
         };
+        let filesystem_ok = self.mode.filesystem_available();
+        let network_ok = self.mode.network_available();
         let mut requirements = Vec::new();
         let mut add = |ok: bool, id: &str, label: &str, detail: &str| {
             requirements.push(if ok {
@@ -139,20 +141,20 @@ impl SandboxPolicy for HostPolicy {
             });
         };
         add(
-            self.mode.filesystem_ok,
+            filesystem_ok,
             "fs",
             "文件系统围栏",
-            if self.mode.filesystem_ok {
+            if filesystem_ok {
                 "本机的文件系统围栏可用"
             } else {
                 "本机没有可用的文件系统围栏机制，或 Windows 容器授权未开启"
             },
         );
         add(
-            self.mode.network_ok,
+            network_ok,
             "net",
             "网络围栏",
-            if self.mode.network_ok {
+            if network_ok {
                 "本机的网络围栏可用"
             } else {
                 "本机没有可用的网络围栏机制，或 Windows 容器授权未开启"

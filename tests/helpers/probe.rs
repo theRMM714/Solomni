@@ -72,14 +72,22 @@ pub fn job_json_net(rw: &[PathBuf], cwd: &Path, prepared: bool, net: bool) -> St
 
 /// 目的：带 `product_home` 的普通守门进程入参（net=off）：夹具要按自己的根记台账 / profile 时用它。
 ///   与 `job_json_local` 的区别只是网络档：这里不装回环中继。
-pub fn job_json_home(rw: &[PathBuf], cwd: &Path, prepared: bool, product_home: &Path) -> String {
+/// 参数：`lease` = 会话租约；容器身份按「租约 + agent」派生，同一 agent 名的不同夹具必须给不同租约。
+pub fn job_json_home(
+    rw: &[PathBuf],
+    cwd: &Path,
+    lease: &str,
+    prepared: bool,
+    product_home: &Path,
+) -> String {
     let grants: Vec<String> = rw.iter().map(|p| grant_json(p, "Write", "Tree")).collect();
     plan_json(
         cwd,
         false,
         grants,
         &format!(
-            ",\"product_home\":\"{}\",\"prepared\":{}",
+            ",\"lease\":\"{}\",\"product_home\":\"{}\",\"prepared\":{}",
+            lease,
             esc(product_home),
             prepared
         ),

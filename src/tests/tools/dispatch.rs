@@ -507,3 +507,33 @@ pub(crate) fn module_tools_go_into_the_guest_on_vm_tier() {
     );
     assert_eq!(vm.runs.lock().expect("锁").len(), 1, "模块命令要送进 guest");
 }
+
+/// 目的：本机围栏策略的机器能力跟运行中的授权事实走，不读启动时冻结的裸字段。
+/// 约束：Windows 上授权关闭时文件系统 / 网络两项都必须报不满足；授权打开并预授完成后立即变为满足。
+#[cfg(windows)]
+#[test]
+pub(crate) fn host_policy_machine_tracks_the_live_machine_authority() {
+    use crate::kernel::api::fence::{FenceAuthority, SandboxMode};
+    let authority = Arc::new(FenceAuthority::new(false, false));
+    let mode =
+        Arc::new(SandboxMode::new(true, true, true, true).with_authority(Arc::clone(&authority)));
+    let tools: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
+        test_tools_svc();
+    let policy = crate::units::business::tools::api::host_policy(tools, mode);
+
+    let requirement = |id: &str| {
+        policy
+            .machine()
+            .requirements
+            .into_iter()
+            .find(|r| r.id == id)
+            .unwrap_or_else(|| panic!("机器能力里必须有 {id}"))
+    };
+    assert!(!requirement("fs").met, "未授权时文件系统围栏必须报不可用");
+    assert!(!requirement("net").met, "未授权时网络围栏必须报不可用");
+
+    authority.begin_prepare();
+    authority.mark_ready();
+    assert!(requirement("fs").met, "授权就绪后文件系统围栏必须变为可用");
+    assert!(requirement("net").met, "授权就绪后网络围栏必须变为可用");
+}
