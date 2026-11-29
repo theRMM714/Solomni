@@ -284,7 +284,12 @@ pub(crate) fn native_member(
                     .to_string(),
                 builtin_tools: test_systools().tools,
                 unavailable: BTreeMap::new(),
-                fence: crate::kernel::api::fence::FencePlan::for_session(&sb, &[], false),
+                fence: crate::kernel::api::fence::FencePlan::for_session(
+                    &sb,
+                    &[],
+                    crate::kernel::api::fence::NetPolicy::from_flag(false),
+                ),
+                access: crate::units::business::sandbox::api::AccessPlan::host(false),
                 module_env: Default::default(),
                 runtime_roots: Vec::new(),
                 // 测试替身按"执行席"发放全部内置工具与模块的限定 id（机制席位的越权校验另有专门用例）。

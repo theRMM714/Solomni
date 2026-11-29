@@ -7,8 +7,10 @@ pub use crate::units::business::tools::domain::budget::{
     ResultBudget, cap_result_with, continuation_for,
 };
 pub use crate::units::business::tools::domain::commands::{CommandBook, Phase, Runtime};
-pub use crate::units::business::tools::domain::env::{MemberEnvFacts, host_read_roots, member_env};
-pub use crate::units::business::tools::domain::host_exec::{host_policy, host_sandbox};
+pub use crate::units::business::tools::domain::env::{MemberEnvFacts, member_env};
+pub use crate::units::business::tools::domain::host_exec::{
+    host_policy, host_sandbox, none_policy,
+};
 pub use crate::units::business::tools::domain::op::{
     Executor, Op, OpBook, complete as complete_op, parse as parse_op, usage as op_usage,
     usage_named,
@@ -80,6 +82,7 @@ pub trait ToolExec: Send + Sync {
         &self,
         module: &str,
         fence: &crate::kernel::api::fence::FencePlan,
+        policy: &crate::kernel::api::fence::FenceRunPolicy,
         command: &str,
         args_json: &str,
         env: &[(String, String)],
@@ -94,6 +97,7 @@ pub trait ToolExec: Send + Sync {
     fn run_shell(
         &self,
         run: &crate::kernel::ports::ShellRun<'_>,
+        policy: &crate::kernel::api::fence::FenceRunPolicy,
         budget: ResultBudget,
     ) -> ToolOutcome;
 

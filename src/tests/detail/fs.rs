@@ -31,9 +31,10 @@ fn meta(name: &str) -> SessionMeta {
 
             abilities: None,
         }],
-        sandbox: Default::default(),
+        sandbox: crate::units::business::sandbox::api::SandboxDecl::host(),
         facts: Default::default(),
         permission: Default::default(),
+        access: Default::default(),
         parent: None,
         node: None,
         delegation: None,

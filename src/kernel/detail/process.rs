@@ -57,7 +57,7 @@ pub struct ProcTools {
     pub exe: PathBuf,
     /// 目的：单次工具执行的超时（到时连根杀掉整棵树，ok = false）。
     pub timeout: Duration,
-    /// 目的：全局沙箱要求与本进程是否已同意降级。
+    /// 目的：本机围栏能力；这一趟要不要真强制由 `FenceRunPolicy` 给。
     pub mode: std::sync::Arc<crate::kernel::domain::fence::SandboxMode>,
     /// 目的：平台侧状态——Windows 持有产品安装根、写权限开关与 PowerShell 覆盖；其余平台为空。
     platform: platform::State,
@@ -79,7 +79,7 @@ impl ProcTools {
         }
     }
 
-    /// 目的：组合根注入全局沙箱模式；缺省是“无要求”的测试替身。
+    /// 目的：组合根注入本机围栏能力；缺省是“无要求”的测试替身。
     pub fn with_mode(
         mut self,
         mode: std::sync::Arc<crate::kernel::domain::fence::SandboxMode>,
@@ -93,6 +93,7 @@ impl ProcessRunner for ProcTools {
     fn run(
         &self,
         fence: &FencePlan,
+        policy: &crate::kernel::contracts::fence::FenceRunPolicy,
         command: &str,
         args_json: &str,
         env: &[(String, String)],
@@ -102,6 +103,7 @@ impl ProcessRunner for ProcTools {
     ) -> RunOutcome {
         self.run_inner(
             fence,
+            policy,
             command,
             args_json,
             env,
@@ -110,22 +112,24 @@ impl ProcessRunner for ProcTools {
             gate,
             RunPlan {
                 timeout: self.timeout,
-                strict: false,
                 shell: false,
                 cancel: None,
             },
         )
     }
 
-    fn run_shell(&self, run: &crate::kernel::ports::ShellRun<'_>) -> RunOutcome {
-        self.run_shell_impl(run)
+    fn run_shell(
+        &self,
+        run: &crate::kernel::ports::ShellRun<'_>,
+        policy: &crate::kernel::contracts::fence::FenceRunPolicy,
+    ) -> RunOutcome {
+        self.run_shell_impl(run, policy)
     }
 }
 
 /// 目的：一次进程执行的机制选项——模块工具用默认超时与降级策略；shell 用按次超时、严格围栏与取消。
 struct RunPlan<'a> {
     timeout: Duration,
-    strict: bool,
     shell: bool,
     cancel: Option<&'a std::sync::atomic::AtomicBool>,
 }
@@ -134,6 +138,7 @@ struct RunPlan<'a> {
 struct PrepareCtx<'a> {
     tools: &'a ProcTools,
     fence: &'a FencePlan,
+    policy: &'a crate::kernel::contracts::fence::FenceRunPolicy,
     command: &'a str,
     ask: Option<&'a dyn crate::kernel::ports::AskUser>,
     gate: Option<&'a dyn FenceGate>,
@@ -155,6 +160,7 @@ impl ProcTools {
     fn run_inner(
         &self,
         fence: &FencePlan,
+        policy: &crate::kernel::contracts::fence::FenceRunPolicy,
         command: &str,
         stdin_payload: &str,
         env: &[(String, String)],
@@ -175,40 +181,27 @@ impl ProcTools {
         } = platform::prepare(PrepareCtx {
             tools: self,
             fence,
+            policy,
             command,
             ask,
             gate,
-            strict: plan.strict,
+            strict: (policy.require_fs || policy.require_net) && !policy.allow_degraded,
         });
         if let Some(outcome) = stop {
             return outcome;
         }
-        // 全局沙箱要求：机制不可用且本进程未同意降级时，工具**不执行**。
+        // 这一趟的围栏要求：机制不可用且本次不允许降级时，工具**不执行**。
         // shell 严格模式不看本进程降级：它的围栏要求恒为真，由守门进程按 FENCE_FAILED 拒绝。
-        if !plan.strict
-            && unfenced_note.is_none()
-            && let Err(why) = self.mode.check(fence, prepared)
+        if unfenced_note.is_none()
+            && let Err(why) = self.mode.check_run(policy, fence, prepared)
         {
             return RunOutcome::failed(why);
         }
-        let policy = if plan.strict {
-            crate::kernel::contracts::fence::FenceRunPolicy {
-                require_fs: true,
-                require_net: true,
-                allow_degraded: false,
-            }
-        } else {
-            crate::kernel::contracts::fence::FenceRunPolicy {
-                require_fs: self.mode.requirements.filesystem,
-                require_net: self.mode.requirements.network,
-                allow_degraded: self.mode.degraded(),
-            }
-        };
         let job = confine::FenceJob {
             plan: fence.clone(),
             prepared,
             product_home: root,
-            policy,
+            policy: *policy,
         };
         let mut cmd = confine::launcher(&self.exe, &job, command);
         cmd.current_dir(&fence.cwd)
@@ -302,8 +295,12 @@ impl ProcTools {
 
     /// 目的：本机 shell 的启动方式：Windows 用 PowerShell（-File 临时脚本），其它平台用 sh（脚本走 stdin）。
     /// 约束：脚本是数据，不拼进命令行；Windows 的临时脚本落在 shell 的 cwd（私有沙箱）里，跑完删掉。
-    fn run_shell_impl(&self, run: &crate::kernel::ports::ShellRun<'_>) -> RunOutcome {
-        platform::run_shell(self, run)
+    fn run_shell_impl(
+        &self,
+        run: &crate::kernel::ports::ShellRun<'_>,
+        policy: &crate::kernel::contracts::fence::FenceRunPolicy,
+    ) -> RunOutcome {
+        platform::run_shell(self, run, policy)
     }
 
     /// 目的：拼 shell 回执：正文分区 + 退出码 / 超时 / 用户停止 / 围栏失败。

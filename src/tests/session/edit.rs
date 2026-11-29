@@ -53,6 +53,7 @@ pub(crate) fn edit_session_writes_meta_appends_config_record_and_rebuilds() {
                 policy: "vm".to_string(),
                 params: serde_json::json!({ "guest": guest.clone() }),
                 pins: BTreeMap::new(),
+                acknowledge: false,
             },
             permission: None,
             shared: Some(crate::units::pure::permission::api::SharedEdit {
@@ -261,6 +262,7 @@ pub(crate) fn edit_session_enforces_the_same_rules_as_creation() {
         policy: "vm".to_string(),
         params: serde_json::json!({ "guest": vm_guest.clone() }),
         pins: BTreeMap::new(),
+        acknowledge: false,
     };
     let e = core2.edit_session("c", vm_edit.clone()).unwrap_err();
     assert!(e.contains("多个版本"), "{}", e);
@@ -373,6 +375,7 @@ pub(crate) fn session_meta_exec_section_roundtrips_and_defaults_to_host() {
         sandbox,
         facts,
         permission: Default::default(),
+        access: crate::units::business::sandbox::api::AccessPlan::vm(false),
         parent: None,
         node: None,
         delegation: None,
@@ -402,20 +405,12 @@ pub(crate) fn session_meta_exec_section_roundtrips_and_defaults_to_host() {
     let back: SessionMeta =
         yaml_serde::from_str(&yaml_serde::to_string(&stopped).expect("序列化")).expect("反序列化");
     assert_eq!(back.run, RunState::Stopped);
-    // 缺 exec 段按当前默认读回：本机档、无虚拟根、无定版、正常运行。
-    let defaulted: SessionMeta =
-        yaml_serde::from_str("name: w\nspec:\n  kind: single\nmodules: [a]\nts: 1\n")
-            .expect("缺 exec 段的 meta 必须可读");
-    assert_eq!(defaulted.facts.side, Side::Host);
-    assert!(defaulted.facts.guest.is_none());
-    assert!(defaulted.sandbox.pins.is_empty());
-    assert_eq!(defaulted.run, RunState::Active);
-    assert_eq!(
-        crate::units::business::workspace::api::edit_of(&defaulted.workspace.params)
-            .expect("共享区参数应能读回"),
-        Default::default(),
-        "缺 shared 段 = 不额外收窄"
-    );
+    // 执行环境是创建时的必选项：缺 sandbox 的 meta 必须拒绝，不能静默落成某个默认档。
+    let why = yaml_serde::from_str::<SessionMeta>(
+        "name: w\nspec:\n  kind: single\nmodules: [a]\nts: 1\n",
+    )
+    .expect_err("缺 sandbox 的 meta 必须拒绝");
+    assert!(why.to_string().contains("missing field `sandbox`"), "{why}");
 }
 /// 目的：向导与会话配置把「没有参数」发成空对象，本机策略不能因此拒绝（params: {} 与 null 同义）。
 /// 约束：真给了参数仍要拦——本机档不认任何参数。
@@ -427,17 +422,48 @@ pub(crate) fn host_policy_takes_an_empty_params_object_as_no_params() {
         policy: "host".to_string(),
         params: serde_json::json!({}),
         pins: BTreeMap::new(),
+        acknowledge: false,
     };
     policies.check(&empty).expect("空对象等于没有参数");
     let filled = SandboxDecl {
         policy: "host".to_string(),
         params: serde_json::json!({ "guest": "debian-13" }),
         pins: BTreeMap::new(),
+        acknowledge: false,
     };
-    assert!(
-        policies
-            .check(&filled)
-            .unwrap_err()
-            .contains("本机策略没有参数")
+    assert!(policies.check(&filled).unwrap_err().contains("没有参数"));
+}
+
+#[test]
+pub(crate) fn edit_to_unfenced_requires_acknowledgement() {
+    let hist = Arc::new(InMemoryHistory::new());
+    let mut core = core_with_pkgs(
+        vec![module_of("a")],
+        gw(BTreeMap::new(), vec!["[]".into()]),
+        Arc::new(SilentRunner),
+        Arc::new(FakeCatalog::new(vec!["m".to_string()])),
+        Arc::clone(&hist),
+        Arc::new(InMemorySysIo::new()),
+        Arc::new(InMemoryPackages::empty()),
+    );
+    // 无版本控制的工作台不需要围栏，才允许把执行环境改到「无沙箱」。
+    let mut spec = work("w", SINGLE, &["a"]);
+    spec.bench = Some("plain".to_string());
+    let sid = core.create_work(spec).unwrap().sid;
+    let mut edit = edit_of(vec![("a", &["a"], "")]);
+    edit.sandbox = crate::units::business::sandbox::api::SandboxDecl {
+        policy: "none".to_string(),
+        params: serde_json::Value::Null,
+        pins: BTreeMap::new(),
+        acknowledge: false,
+    };
+    let why = core.edit_session(&sid, edit.clone()).unwrap_err();
+    assert!(why.contains("无沙箱需要显式确认风险"), "{}", why);
+    edit.sandbox.acknowledge = true;
+    core.edit_session(&sid, edit).unwrap();
+    assert_eq!(
+        core.session_config(&sid).unwrap().sandbox.policy,
+        "none",
+        "确认风险后才能改成无沙箱"
     );
 }

@@ -167,6 +167,8 @@ pub struct BenchChoice {
     pub name: String,
     /// 目的：一句说明：给什么、代价是什么。
     pub hint: String,
+    /// 目的：这个工作台要不要求会话有文件围栏（无沙箱会话只能选 false 的项）。
+    pub needs_fence: bool,
 }
 
 /// 目的：创建界面要的工作台清单：缺省 id + 全部选项（登记顺序＝界面顺序）。
@@ -185,6 +187,11 @@ pub trait BenchPolicy: Send + Sync {
     fn name(&self) -> &'static str;
     /// 目的：一句说明：这个工作台给什么、代价是什么（同样由界面照抄）。
     fn hint(&self) -> &'static str;
+    /// 目的：这个工作台要不要文件围栏（版本库依赖隔离，直写树不需要）。
+    /// 约束：true 时无沙箱会话不能选它；创建与改配都按这条判。
+    fn needs_fence(&self) -> bool {
+        true
+    }
     /// 目的：这个策略提供的能力位（视图据此渲染回档 / 留档类按键）。
     fn capabilities(&self) -> &'static [&'static str];
     /// 目的：铺局形状——创建会话时交给工作区（要不要版本库目录）。
@@ -230,6 +237,7 @@ pub trait BenchPolicies: Send + Sync {
                     id: p.id().to_string(),
                     name: p.name().to_string(),
                     hint: p.hint().to_string(),
+                    needs_fence: p.needs_fence(),
                 })
                 .collect(),
         }
@@ -312,6 +320,7 @@ mod tests {
                 id: "one".to_string(),
                 name: "一个".to_string(),
                 hint: "测试用".to_string(),
+                needs_fence: true,
             }]
         );
         assert_eq!(

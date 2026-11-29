@@ -76,7 +76,7 @@ pub(crate) fn grant_targets(plan: &FencePlan, root: Option<&Path>) -> Vec<GrantT
         let recursive = grant.reach == Reach::Tree;
         let (rights, part) = match grant.access {
             Access::Write => (RIGHTS_RW, write_part(plan, &grant.path)),
-            // 用户显式授权的主机只读根（`sandbox.policy.host_read_roots`）：只写只读 ACE，
+            // 计划里的只读根（会话的 `AccessPlan` / 模块目录）：只写只读 ACE，
             // **授给该 agent 自己的容器 SID**——不能授给共享组（那等于向任意容器程序开放用户数据）。
             Access::Read if !recursive => (RIGHTS_RO, FencePart::AuthorizedRead),
             // 只读子树（模块目录对 agent 只读）：必须递归可读（工具脚本在目录里）。

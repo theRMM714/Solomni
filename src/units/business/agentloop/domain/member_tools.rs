@@ -199,6 +199,8 @@ pub struct ToolFace {
     pub unavailable: BTreeMap<String, Vec<String>>,
     /// 目的：本成员工具进程的围栏（可达范围 + 断网）：策略在 runtime 派生，机制在 ProcessRunner 适配层安装。
     pub fence: crate::kernel::api::fence::FencePlan,
+    /// 目的：本会话的访问计划（隔离与围栏要求）：执行面按它决定装不装机制。
+    pub access: crate::units::business::sandbox::api::AccessPlan,
     /// 目的：模块 id → 该模块隐私字段的注入项（env 名 → 值）；起进程时只走环境，不进命令行。
     pub module_env: std::collections::BTreeMap<String, Vec<(String, String)>>,
     /// 目的：本机档运行包的生效 PATH（由 packages 计划给出；虚拟机档 / 没有包 = None）。

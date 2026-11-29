@@ -31,6 +31,8 @@ pub(crate) struct Opts {
     pub(crate) workspace_skip: Option<String>,
     /// 目的：这次启动的会话不建版本控制（`--no-version-control`，工作台策略 plain）。
     pub(crate) no_version_control: bool,
+    /// 目的：这次启动的会话用哪个执行环境策略（`--sandbox <id>` / `--no-sandbox`）；None = 还没选，创建时拒绝。
+    pub(crate) sandbox: Option<String>,
 }
 
 /// 目的：一条命令跑完之后屏幕该干什么。

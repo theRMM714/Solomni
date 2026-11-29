@@ -166,7 +166,7 @@ impl Work {
             Some(level.to_string())
         };
         self.history.save_meta(&meta)?;
-        self.record_config(turn, registry, &root, &meta);
+        self.record_config(turn, &root, &meta);
         // 内存里的会话按旧参数装着：整棵丢掉，下一次访问按新档位从转录重建。
         for s in subtree_of(self.history.as_ref(), &root) {
             turn.take(&s);
@@ -181,7 +181,6 @@ impl Work {
     pub(crate) fn set_context_freshness(
         &mut self,
         turn: &mut Turn,
-        registry: &dyn Registry,
         sid: &str,
         on: bool,
         keep_percent: Option<u8>,
@@ -203,7 +202,7 @@ impl Work {
         meta.context_freshness = on;
         meta.freshness_keep_percent = keep;
         self.history.save_meta(&meta)?;
-        self.record_config(turn, registry, &root, &meta);
+        self.record_config(turn, &root, &meta);
         for s in subtree_of(self.history.as_ref(), &root) {
             turn.take(&s);
         }

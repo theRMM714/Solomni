@@ -776,6 +776,7 @@ pub(crate) fn ai_created_child_inherits_the_proxy_environment() {
                         policy: "vm".to_string(),
                         params: serde_json::json!({ "guest": "nope" }),
                         pins: Default::default(),
+                        acknowledge: false,
                     }),
                     parent: Some(proxy),
                     permission: None,
@@ -834,9 +835,9 @@ pub(crate) fn proxy_creation_follows_the_global_default_profile() {
     );
 }
 
-/// 目的：代理显式选联网档也要过全局总开关；全局没开时拒绝且不落会话。
+/// 目的：代理显式选联网档也要过策略能力；策略没有出站能力时拒绝且不落会话。
 #[test]
-pub(crate) fn proxy_creation_rejects_explicit_online_when_global_network_is_off() {
+pub(crate) fn proxy_creation_rejects_explicit_online_when_the_policy_cannot_reach_network() {
     use crate::units::business::work::api::ProxySeed;
     use crate::units::pure::permission::api::ProfileId;
     let (handle, faces) = super::super::ops_with(vec![], vec![]);
@@ -850,7 +851,12 @@ pub(crate) fn proxy_creation_rejects_explicit_online_when_global_network_is_off(
                         name: "w-online",
                         kind: PROXY,
                         granted_at: 1,
-                        sandbox: Default::default(),
+                        sandbox: crate::units::business::sandbox::api::SandboxDecl {
+                            policy: crate::units::business::sandbox::api::NONE_POLICY.to_string(),
+                            pins: Default::default(),
+                            params: serde_json::Value::Null,
+                            acknowledge: true,
+                        },
                         profile: Some(ProfileId::Online),
                         workspace: Default::default(),
                         freshness: None,
@@ -859,7 +865,7 @@ pub(crate) fn proxy_creation_rejects_explicit_online_when_global_network_is_off(
                 .map(|(sid, _)| sid)
         })
         .unwrap_err();
-    assert!(err.contains("允许出站网络"), "{}", err);
+    assert!(err.contains("不支持出站网络"), "{}", err);
     assert!(
         faces.history.open("w-online").is_err(),
         "拒绝后不能留下会话"

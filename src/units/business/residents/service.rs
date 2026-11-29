@@ -38,8 +38,6 @@ pub struct ResidentsService {
     /// 起过、但进程已经结束的服务（key = 模块/服务 → (如实原因, 会话租约)）：
     /// 崩溃检测的落点——如实标失败，不装作还在跑。
     failed: Mutex<BTreeMap<String, (String, String)>>,
-    /// 目的：全局网络开关（常驻服务与一次执行同一份口径）。
-    network: bool,
     /// 目的：本机档的运行包面（包库 + 宿主事实）；没有注入 = 不装载运行包。
     host: Option<(
         Arc<dyn pkgs::Packages + Send + Sync>,
@@ -64,7 +62,6 @@ impl ResidentsService {
             secrets,
             running: Mutex::new(BTreeMap::new()),
             failed: Mutex::new(BTreeMap::new()),
-            network: false,
             host: None,
         }
     }
@@ -76,12 +73,6 @@ impl ResidentsService {
         probe: Arc<dyn crate::kernel::ports::HostProbe + Send + Sync>,
     ) -> ResidentsService {
         self.host = Some((packages, probe));
-        self
-    }
-
-    /// 目的：组合根注入全局网络开关（默认 false；重启后按新设置重建）。
-    pub fn with_network(mut self, network: bool) -> ResidentsService {
-        self.network = network;
         self
     }
 
@@ -175,7 +166,7 @@ impl ResidentOps for ResidentsService {
         // 服务围栏：与"人直接跑模块工具"同一条口径（模块根递归只读 + userdata 可写），并挂上会话租约。
         let mut fence =
             crate::kernel::api::fence::FencePlan::standalone(&m.root, m.private.as_deref(), None);
-        fence.net = crate::kernel::api::fence::NetPolicy::from_flag(self.network);
+        fence.net = crate::kernel::api::fence::NetPolicy::Off;
         fence.lease = lease.to_string();
         fence.agent = format!("resident/{}/{}", module, name);
         // 本机档的运行包：与模块工具同一把尺子（HostProbe 提供事实，packages 给计划）。
@@ -212,6 +203,11 @@ impl ResidentOps for ResidentsService {
             env,
             path,
             fence,
+            // 常驻服务是系统任务：固定「无沙箱」，与用户会话所选的执行环境无关。
+            policy: crate::kernel::api::fence::FenceRunPolicy {
+                unfenced: true,
+                ..Default::default()
+            },
         };
         let (instance, operations) = adapter.start(&spec)?;
         // 重新启动清掉上一次的失败态。

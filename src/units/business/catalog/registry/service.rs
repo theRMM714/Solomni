@@ -22,18 +22,10 @@ fn validate_app(
     app: &AppSettings,
     models: &std::collections::BTreeMap<String, ModelEntry>,
 ) -> Result<(), String> {
-    crate::units::business::catalog::registry::domain::providers::validate_sandbox_settings(
-        &app.sandbox,
-    )
-    .map_err(|e| format!("settings.yaml 配置非法：{}", e))?;
     providers::validate_compact_settings(app, models)
         .map_err(|e| format!("settings.yaml 配置非法：{}", e))?;
     providers::validate_storage_settings(app)
         .map_err(|e| format!("settings.yaml 配置非法：{}", e))?;
-    crate::units::business::catalog::registry::domain::providers::validate_sandbox_authorization(
-        &app.sandbox.policy,
-    )
-    .map_err(|e| format!("settings.yaml 配置非法：{}", e))?;
     // 思考目录：新目录必须自洽，且不能删掉仍被模型引用的档位（否则旧映射悬空）。
     validate_thinking_catalog(&app.thinking)
         .map_err(|e| format!("settings.yaml 配置非法：{}", e))?;
@@ -59,7 +51,7 @@ fn validate_app(
 /// 约束：只改这一项；走与整份设置同一套校验与落盘（四份 yaml 一并刷新）。
 pub fn grant_write_acl(store: &dyn SettingsStore) -> Result<(), String> {
     let mut settings = store.load()?;
-    settings.app.sandbox.policy.windows.write_acl = true;
+    settings.app.sandbox.machine.windows.write_acl = true;
     validate_app(&settings.app, &settings.models)?;
     store.save(&settings)
 }
@@ -100,10 +92,6 @@ impl RegistryService {
         log: Arc<dyn Log + Send + Sync>,
     ) -> Result<RegistryService, String> {
         let settings = store.load()?;
-        crate::units::business::catalog::registry::domain::providers::validate_sandbox_settings(
-            &settings.app.sandbox,
-        )
-        .map_err(|e| format!("settings.yaml 配置非法：{}", e))?;
         providers::validate_compact_percents(&settings.app)
             .map_err(|e| format!("settings.yaml 配置非法：{}", e))?;
         providers::validate_storage_settings(&settings.app)

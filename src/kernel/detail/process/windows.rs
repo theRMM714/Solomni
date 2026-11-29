@@ -43,6 +43,18 @@ impl State {
 
 /// 目的：Windows 的围栏准备——用户授权写 ACL 时先授权，未授权时只提示一次并自检机制。
 pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
+    // 选了「无沙箱」的会话：不装任何 ACL，也不做机制自检——如实按无围栏跑。
+    if ctx.policy.unfenced {
+        return Prepared {
+            stop: None,
+            prepared: false,
+            unfenced_note: ctx
+                .policy
+                .unfenced
+                .then(|| "会话选择了无沙箱：本次不做文件围栏".to_string()),
+            root: Some(ctx.tools.platform.root.clone()),
+        };
+    }
     let tools = ctx.tools;
     let fence = ctx.fence;
     let mut prepared = false;
@@ -95,7 +107,7 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
         }
     } else if !tools.platform.disclosed.swap(true, Ordering::Relaxed) {
         eprintln!(
-            "[围栏] 容器围栏未启用（用户没授权在本机写权限）：外部工具按无围栏执行（能力等级见启动报告）。要启用：在设置里打开，或在 data/.home/settings.yaml 写 sandbox.policy.windows.write_acl: true"
+            "[围栏] 容器围栏未启用（用户没授权在本机写权限）：外部工具按无围栏执行（能力等级见启动报告）。要启用：在设置里打开「允许 Windows 写本机目录 ACL」，或在 data/.home/settings.yaml 写 sandbox.machine.windows.write_acl: true"
         );
     }
     if !prepared
@@ -136,7 +148,11 @@ pub(super) fn kill_tree(child: &mut std::process::Child) {
 }
 
 /// 目的：Windows 的 shell——把脚本写成临时 `.ps1` 交给 PowerShell 执行。
-pub(super) fn run_shell(tools: &ProcTools, run: &ShellRun<'_>) -> RunOutcome {
+pub(super) fn run_shell(
+    tools: &ProcTools,
+    run: &ShellRun<'_>,
+    policy: &crate::kernel::contracts::fence::FenceRunPolicy,
+) -> RunOutcome {
     let (name, file) = match tools.shell_script_file(run) {
         Ok(v) => v,
         Err(e) => return RunOutcome::failed(e),
@@ -153,6 +169,7 @@ pub(super) fn run_shell(tools: &ProcTools, run: &ShellRun<'_>) -> RunOutcome {
     )];
     let out = tools.run_inner(
         run.fence,
+        policy,
         &command,
         "",
         &env,
@@ -161,7 +178,6 @@ pub(super) fn run_shell(tools: &ProcTools, run: &ShellRun<'_>) -> RunOutcome {
         run.gate,
         RunPlan {
             timeout: run.timeout,
-            strict: true,
             shell: true,
             cancel: run.cancel,
         },

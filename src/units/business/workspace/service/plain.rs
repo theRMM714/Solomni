@@ -27,6 +27,10 @@ impl BenchPolicy for PlainPolicy {
         &[]
     }
 
+    fn needs_fence(&self) -> bool {
+        false
+    }
+
     fn layout(&self) -> BenchLayout {
         BenchLayout::plain()
     }

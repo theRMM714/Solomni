@@ -30,9 +30,10 @@ pub(crate) fn child_edit_writes_back_to_the_agent_roster() {
         task: None,
         ts: 2,
         agents: vec![agent_meta("a", &["a"], None)],
-        sandbox: Default::default(),
+        sandbox: crate::units::business::sandbox::api::SandboxDecl::host(),
         facts: Default::default(),
         permission: Default::default(),
+        access: crate::units::business::sandbox::api::AccessPlan::host(false),
         parent: Some("w".to_string()),
         node: None,
         delegation: None,
@@ -98,9 +99,10 @@ pub(crate) fn tree_wide_module_overlap_is_allowed_on_child_edit() {
         task: None,
         ts: 2,
         agents: vec![agent_meta("a", &["a"], None)],
-        sandbox: Default::default(),
+        sandbox: crate::units::business::sandbox::api::SandboxDecl::host(),
         facts: Default::default(),
         permission: Default::default(),
+        access: crate::units::business::sandbox::api::AccessPlan::host(false),
         parent: Some("w".to_string()),
         node: None,
         delegation: None,
@@ -489,9 +491,9 @@ pub(crate) fn creation_writes_the_chosen_profile_into_the_root_ceiling() {
     );
 }
 
-/// 目的：全局网络没开时创建联网档会话必须被拒，且失败不留会话。
+/// 目的：所选策略没有出站能力时创建联网档会话必须被拒，且失败不留会话。
 #[test]
-pub(crate) fn creation_rejects_online_profile_when_global_network_is_off() {
+pub(crate) fn creation_rejects_online_profile_when_the_policy_cannot_reach_network() {
     use crate::units::pure::permission::api::ProfileId;
     let hist = Arc::new(InMemoryHistory::new());
     let mut core = core_with_all_network(
@@ -504,18 +506,24 @@ pub(crate) fn creation_rejects_online_profile_when_global_network_is_off() {
         false,
     );
     let mut spec = work("wv-off", SINGLE, &["a"]);
+    spec.sandbox = crate::units::business::sandbox::api::SandboxDecl {
+        policy: crate::units::business::sandbox::api::NONE_POLICY.to_string(),
+        pins: Default::default(),
+        params: serde_json::Value::Null,
+        acknowledge: true,
+    };
     spec.permission = Some(ProfileId::Online);
     let err = core.create_work(spec).unwrap_err();
-    assert!(err.contains("允许出站网络"), "{}", err);
+    assert!(err.contains("不支持出站网络"), "{}", err);
     assert!(
         core.lifecycle.history_open("wv-off").is_err(),
         "拒绝后不能留下会话"
     );
 }
 
-/// 目的：全局网络没开时，从“更多权限设置”把会话编辑成联网档也必须被拒，不能绕过快速切档的守卫。
+/// 目的：所选策略没有出站能力时，从“更多权限设置”把会话编辑成联网档也必须被拒，不能绕过快速切档的守卫。
 #[test]
-pub(crate) fn edit_rejects_online_profile_when_global_network_is_off() {
+pub(crate) fn edit_rejects_online_profile_when_the_policy_cannot_reach_network() {
     use crate::units::pure::permission::api::{PermissionLayer, ProfileId};
     let hist = Arc::new(InMemoryHistory::new());
     let mut core = core_with_all_network(
@@ -527,16 +535,22 @@ pub(crate) fn edit_rejects_online_profile_when_global_network_is_off() {
         Arc::new(InMemorySysIo::new()),
         false,
     );
-    let sid = core
-        .create_work(work("wv-edit-off", SINGLE, &["a"]))
-        .unwrap()
-        .sid;
+    let mut base = work("wv-edit-off", SINGLE, &["a"]);
+    base.sandbox = crate::units::business::sandbox::api::SandboxDecl {
+        policy: crate::units::business::sandbox::api::NONE_POLICY.to_string(),
+        pins: Default::default(),
+        params: serde_json::Value::Null,
+        acknowledge: true,
+    };
+    let decl = base.sandbox.clone();
+    let sid = core.create_work(base).unwrap().sid;
     let mut edit = edit_of(vec![("a", &["a"], "")]);
+    edit.sandbox = decl;
     edit.permission = Some(PermissionLayer {
         profile: Some(ProfileId::Online),
     });
     let err = core.edit_session(&sid, edit).unwrap_err();
-    assert!(err.contains("允许出站网络"), "{}", err);
+    assert!(err.contains("不支持出站网络"), "{}", err);
     assert_eq!(
         core.session_config(&sid).unwrap().permission.profile,
         ProfileId::Offline,
@@ -615,6 +629,11 @@ pub(crate) fn guest_lease_follows_the_tier_and_the_proxy_root() {
             sandbox,
             facts,
             permission: Default::default(),
+            access: if tier == Side::Guest {
+                crate::units::business::sandbox::api::AccessPlan::vm(false)
+            } else {
+                crate::units::business::sandbox::api::AccessPlan::host(false)
+            },
             parent: parent.map(|p| p.to_string()),
             node: None,
             delegation: None,

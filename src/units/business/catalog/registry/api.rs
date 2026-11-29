@@ -6,9 +6,7 @@
 pub use crate::units::business::catalog::registry::domain::picks::{
     model_listing, resolve_picks, unique_instance_name,
 };
-pub use crate::units::business::catalog::registry::domain::providers::{
-    AppSettings, SandboxEnforceLevel, SandboxUnavailable, Settings,
-};
+pub use crate::units::business::catalog::registry::domain::providers::{AppSettings, Settings};
 pub use crate::units::pure::registry_model::api::{
     AgentView, ModelDraft, ModelView, ProviderView, ToolMode,
 };

@@ -26,6 +26,7 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
         ctx.tools,
         &ctx.tools.platform,
         ctx.fence,
+        ctx.policy,
         ctx.command,
         ctx.ask,
         ctx.gate,
@@ -71,10 +72,15 @@ pub(super) fn kill_tree(child: &mut std::process::Child) {
 
 /// 目的：非 Windows 的 shell——外层守门进程本身就是 `sh -c`，这里再起一个 sh 读 stdin。
 /// 约束：脚本不会与命令的 stdin 抢同一条流。
-pub(super) fn run_shell(tools: &ProcTools, run: &ShellRun<'_>) -> RunOutcome {
+pub(super) fn run_shell(
+    tools: &ProcTools,
+    run: &ShellRun<'_>,
+    policy: &crate::kernel::contracts::fence::FenceRunPolicy,
+) -> RunOutcome {
     let command = "sh -c \"$(cat)\"";
     tools.run_inner(
         run.fence,
+        policy,
         command,
         run.script,
         &[],
@@ -83,7 +89,6 @@ pub(super) fn run_shell(tools: &ProcTools, run: &ShellRun<'_>) -> RunOutcome {
         run.gate,
         RunPlan {
             timeout: run.timeout,
-            strict: true,
             shell: true,
             cancel: run.cancel,
         },

@@ -486,7 +486,7 @@ impl FencePolicy for FakePolicy {
         self.calls.fetch_add(1, Ordering::SeqCst);
         match &self.failure {
             Some(e) => Err(e.clone()),
-            None => Ok("sandbox.policy.windows.write_acl = true（已记进设置）".to_string()),
+            None => Ok("sandbox.machine.windows.write_acl = true（已记进设置）".to_string()),
         }
     }
 }
@@ -514,7 +514,7 @@ fn fence_records_the_authorization_after_a_successful_grant() {
     assert!(
         lines
             .iter()
-            .any(|l| l.contains("sandbox.policy.windows.write_acl = true")),
+            .any(|l| l.contains("sandbox.machine.windows.write_acl = true")),
         "{lines:?}"
     );
 
@@ -550,7 +550,7 @@ fn failed_authorization_write_only_degrades_to_a_progress_line() {
     assert!(
         lines
             .iter()
-            .any(|l| l.contains("未写 sandbox.policy.windows.write_acl：没有管理员权限")),
+            .any(|l| l.contains("未写 sandbox.machine.windows.write_acl：没有管理员权限")),
         "{lines:?}"
     );
     assert_eq!(policy.calls(), 1);

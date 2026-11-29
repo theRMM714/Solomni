@@ -17,18 +17,6 @@ pub(crate) fn serve_web(
         effective_fs: report.fs,
         effective_net: report.net,
         write_allowed: report.write_allowed,
-        read_only_roots: faces
-            .registry
-            .settings()
-            .map(|s| s.sandbox.policy.host_read_roots.len())
-            .unwrap_or(0),
-        sandbox_missing: report
-            .sandbox_mode
-            .missing()
-            .into_iter()
-            .map(|s| s.to_string())
-            .collect(),
-        sandbox_degraded: report.sandbox_mode.degraded(),
     };
     if let Err(e) = crate::presentation::web::serve(faces, port, fence) {
         eprintln!("[Web 服务异常] {}", e);

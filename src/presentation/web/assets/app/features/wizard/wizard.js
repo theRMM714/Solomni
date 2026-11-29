@@ -31,7 +31,7 @@ async function openWizard(draft) {
   // 类型表由后端给（systools/profiles.yaml）：界面只按它渲染名字与差别，不写死类型名。
   // 有名单的类型共用一份 agent 卡片列表：单人的恰好 0/1 个，多人的可多个。
   const w = resumed ? draft : {
-    kind: '', agents: [], task: '', sandbox: 'host', guest: '', bench: '', permission: 'offline',
+    kind: '', agents: [], task: '', sandbox: '', guest: '', bench: '', permission: 'offline',
     context_freshness: false, freshness_keep_percent: 80, __wizardDraft: true,
   };
   if (!Array.isArray(w.agents)) w.agents = [];
@@ -43,6 +43,7 @@ async function openWizard(draft) {
   try { const r = await api('GET', '/api/tiers'); sandboxChoices = (r && r.tiers) || null; } catch (e) { sandboxChoices = null; }
   const policies = (sandboxChoices && sandboxChoices.policies) || [];
   if (!resumed && sandboxChoices && sandboxChoices.default) w.sandbox = sandboxChoices.default;
+  if (typeof w.sandbox !== 'string') w.sandbox = '';
   if (!w.sandboxParams || typeof w.sandboxParams !== 'object') w.sandboxParams = {};
   const policyNow = () => policies.find((p) => p.decl && p.decl.id === w.sandbox) || null;
   const guestList = (sandboxChoices && sandboxChoices.guests) || [];
@@ -51,18 +52,26 @@ async function openWizard(draft) {
   const sandboxField = doc.createElement('div'); sandboxField.className = 'wf-field';
   const sandboxLabel = doc.createElement('div'); sandboxLabel.className = 'wf-label'; sandboxLabel.textContent = '执行环境';
   const sandboxGroup = doc.createElement('div'); sandboxGroup.className = 'form-col';
+  // 选中的执行环境的说明：长说明只显示当前选中项，避免每一项都摊开一大段。
+  const sandboxDesc = ui.hint('');
+  // 工作台列表在工作区块里才建起来；策略切换时要按围栏重画、并按新环境回到缺省项，这里先留钩子。
+  let benchRefresh = null;
+  let benchReset = null;
   for (const p of policies) {
     const rr = ui.radio(p.decl.name || p.decl.id, w.sandbox === p.decl.id, 'wf-sandbox', !p.available);
     rr.box.addEventListener('change', () => {
       if (!rr.box.checked) return;
       w.sandbox = p.decl.id; w.sandboxParams = {};
       renderSandbox();
+      if (benchReset) benchReset();
+      if (benchRefresh) benchRefresh();
     });
     sandboxGroup.appendChild(rr.wrap);
     // 每个策略的说明由它自己的声明给（界面不编、也不写死名字）。
     if (p.decl.hint) sandboxGroup.appendChild(ui.hint(p.decl.hint));
   }
   sandboxField.appendChild(sandboxLabel); sandboxField.appendChild(sandboxGroup);
+  sandboxField.appendChild(sandboxDesc);
   ui.attachHelp(sandboxField, wizardCopy.sandbox);
   // 上下文：过期内容替换与保底。挂在形态与执行环境之后：先定形态与环境，再定这轮的上下文策略。
   const ctxField = doc.createElement('div'); ctxField.className = 'wf-field';
@@ -128,6 +137,11 @@ async function openWizard(draft) {
   function renderSandbox() {
     needBox.innerHTML = '';
     paramBox.innerHTML = '';
+    // 长说明只显示当前选中的执行环境（策略自述，界面不编）。
+    const selNow = policyNow();
+    const selDesc = (selNow && selNow.decl && selNow.decl.desc) || '';
+    sandboxDesc.textContent = selDesc;
+    sandboxDesc.classList.toggle('hidden', !selDesc);
     // 前置逐项照抄后端：**每个当前不可用的策略**都列（不只选中的——选不中才更需要知道怎么修）。
     for (const p of policies) {
       const unmet = (p.needs || []).filter((n) => !n.met);
@@ -258,15 +272,41 @@ function pickWorkspaceDir(onPick) {
     const benchField = doc.createElement('div'); benchField.className = 'wf-field';
     const benchLabel = doc.createElement('div'); benchLabel.className = 'wf-label'; benchLabel.textContent = '工作台';
     const benchGroup = doc.createElement('div'); benchGroup.className = 'form-col';
-    for (const p of benchList) {
-      const rr = ui.radio(p.name || p.id, w.bench === p.id, 'wf-bench', false);
-      rr.box.addEventListener('change', () => { if (rr.box.checked) w.bench = p.id; });
-      benchGroup.appendChild(rr.wrap);
-      // 每项的含义由策略自己给（界面不编、也不写死名字）。
-      if (p.hint) benchGroup.appendChild(ui.hint(p.hint));
-    }
     benchField.appendChild(benchLabel); benchField.appendChild(benchGroup);
     ui.attachHelp(benchField, wizardCopy.bench);
+    // 工作台按执行环境收窄：策略声明 needs_fence 的项只在有围栏时列出（无沙箱只能用不版本化的台）。
+    function fencedNow() {
+      const p = policyNow();
+      return !!(p && p.decl && (p.decl.capabilities || []).includes('fenced'));
+    }
+    // 还没选执行环境时工作台没有意义：先不画，等选了再按该环境的缺省项决定（否则会把
+    // 带围栏的缺省值 versioned 提前降成 plain，之后换回带围栏的环境也停在 plain）。
+    let benchTouched = false;
+    benchReset = () => { if (!benchTouched) w.bench = ''; };
+    function renderBench() {
+      if (!w.sandbox) {
+        benchField.classList.add('hidden');
+        benchGroup.innerHTML = '';
+        return;
+      }
+      const opts = benchList.filter((p) => !p.needs_fence || fencedNow());
+      benchField.classList.toggle('hidden', !opts.length);
+      if (!opts.length) { w.bench = ''; benchGroup.innerHTML = ''; return; }
+      if (!opts.some((p) => p.id === w.bench)) {
+        const wanted = opts.find((p) => p.id === benchTable.default) || opts[0];
+        w.bench = wanted.id;
+      }
+      benchGroup.innerHTML = '';
+      for (const p of opts) {
+        const rr = ui.radio(p.name || p.id, w.bench === p.id, 'wf-bench', false);
+        rr.box.addEventListener('change', () => { if (rr.box.checked) { w.bench = p.id; benchTouched = true; } });
+        benchGroup.appendChild(rr.wrap);
+        // 每项的含义由策略自己给（界面不编、也不写死名字）。
+        if (p.hint) benchGroup.appendChild(ui.hint(p.hint));
+      }
+    }
+    benchRefresh = renderBench;
+    renderBench();
     // 会话类型是可扩展的数据：选项、名字与差别都来自后端（app.typeOf），这里不复制一份类型知识。
     const types = state.types || [];
     const typeSel = selectInput(
@@ -294,6 +334,9 @@ function pickWorkspaceDir(onPick) {
     const cancelBtn = btn('取消', 'btn');
     // 没有可用模型就**不允许创建**：后端也会拒绝，这里先把原因说在前面。
     function createBlocked() {
+      if (!w.sandbox) {
+        return '先选一个执行环境（沙箱策略）：创建会话时必须明确选择';
+      }
       if (!state.models.length) {
         return '未登记任何模型，不能创建会话：先到「设置 → 模型与核心默认」登记供应商与模型';
       }
@@ -546,7 +589,21 @@ function pickWorkspaceDir(onPick) {
         c.setMsg('这个虚拟根还没装齐' + (miss ? '（缺 ' + miss + '）' : '') + '：先点「补齐依赖…」装上再用。', true);
         return;
       }
-      const sandboxDecl = { policy: w.sandbox, params: w.sandboxParams, pins: {} };
+      // 无沙箱是显式选择：提交时带上确认标记，后端也只认带确认的 none。
+      const sandboxDecl = {
+        policy: w.sandbox,
+        params: w.sandboxParams,
+        pins: {},
+        acknowledge: !fencedNow(),
+      };
+      const submitWithConfirm = (body) => {
+        if (fencedNow()) { submit(body); return; }
+        const p = policyNow();
+        app.choiceModal('无沙箱确认', (p && p.decl && p.decl.desc) || '无沙箱会直接以本进程权限运行，能读写本机任意文件。', [
+          ['我已了解风险，继续创建', 'btn btn-primary', () => submit(body)],
+          ['取消', 'btn btn-ghost', () => {}],
+        ]);
+      };
       let agents;
       const t = typeNow() || {};
       if (!t.roster) {
@@ -558,7 +615,7 @@ function pickWorkspaceDir(onPick) {
         if (proxyWs) {
           proxyBody.workspace = proxyWs;
         }
-        await submit(proxyBody);
+        submitWithConfirm(proxyBody);
         return;
       }
       if (!t.flows) {
@@ -600,12 +657,12 @@ function pickWorkspaceDir(onPick) {
       if (task) body.task = task;
       if (dup) {
         app.choiceModal('agent 重名', '本次工作里有同名 agent「' + dup + '」。', [
-          ['按现名继续（后端自动加尾号 -2…）', 'btn btn-primary', () => submit(body)],
+          ['按现名继续（后端自动加尾号 -2…）', 'btn btn-primary', () => submitWithConfirm(body)],
           ['回去改名', 'btn btn-ghost', () => {}],
         ]);
         return;
       }
-      await submit(body);
+      submitWithConfirm(body);
     };
 
     c.body.appendChild(field('工作名称', nameIn));

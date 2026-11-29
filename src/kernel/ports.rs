@@ -27,7 +27,7 @@ impl Log for NoopLog {
     fn error(&self, _at: &str, _msg: &str) {}
 }
 
-use crate::kernel::contracts::fence::{FenceBlocked, FencePlan};
+use crate::kernel::contracts::fence::{FenceBlocked, FencePlan, FenceRunPolicy};
 use crate::kernel::contracts::run::RunOutcome;
 use crate::kernel::contracts::types::{Ask, AskOutcome, ToolOutcome};
 use std::path::{Path, PathBuf};
@@ -212,6 +212,7 @@ pub trait ProcessRunner: Send + Sync {
     fn run(
         &self,
         fence: &FencePlan,
+        policy: &crate::kernel::contracts::fence::FenceRunPolicy,
         command: &str,
         args_json: &str,
         env: &[(String, String)],
@@ -221,14 +222,20 @@ pub trait ProcessRunner: Send + Sync {
     ) -> RunOutcome;
 
     /// 目的：跑一次一次性 shell——平台 shell、按次超时、取消与 head+tail 截断都在适配层。
-    /// 约束：围栏必须真强制（机制装不上就拒绝）；命令的 stdin 不提供交互。
-    fn run_shell(&self, run: &ShellRun<'_>) -> RunOutcome;
+    /// 约束：围栏按 `policy` 真强制（机制装不上就拒绝）；命令的 stdin 不提供交互。
+    fn run_shell(
+        &self,
+        run: &ShellRun<'_>,
+        policy: &crate::kernel::contracts::fence::FenceRunPolicy,
+    ) -> RunOutcome;
 }
 
 /// 目的：一个**长驻**外部进程会话的规格（起常驻服务用）：围栏 + 命令 + 注入项。
 /// 约束：只描述事实；管道、守门进程与杀树机制在 `SessionHost` 的实现里。
+/// 目的：这一趟常驻进程的围栏执行方式（无沙箱档在这里标明不做 OS 围栏）。
 pub struct SessionSpec {
     pub fence: FencePlan,
+    pub policy: FenceRunPolicy,
     pub command: String,
     pub env: Vec<(String, String)>,
     /// 目的：这一趟运行包的 PATH（本机档；`None` = 用围栏白名单里的 PATH）。

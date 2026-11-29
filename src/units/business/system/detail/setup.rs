@@ -55,7 +55,7 @@ impl SetupHost {
         };
         match policy.record_authorization() {
             Ok(line) => sink(&line),
-            Err(e) => sink(&format!("未写 sandbox.policy.windows.write_acl：{e}")),
+            Err(e) => sink(&format!("未写 sandbox.machine.windows.write_acl：{e}")),
         }
     }
 }

@@ -133,10 +133,17 @@ pub(super) fn single_flow(
             }
         }
     };
-    // 执行环境：CLI 不提供交互选择，用设置里的默认策略（与 Web 向导的默认一致）。
-    let sandbox = default_sandbox(faces);
+    // 执行环境：命令行旗标说了算（--sandbox / --no-sandbox），没给就拒绝创建（与 Web 同一条规则）。
+    let sandbox = match sandbox_choice(faces, opts) {
+        Ok(id) => id,
+        Err(e) => {
+            term::line(&term::ink(theme::Ink::Dim, &format!("[错误] {}", e)));
+            return Outcome::Done(1);
+        }
+    };
     // 订阅起点：命令回包只给头部序号，事实一律从事件台按 since 取。
     let mut cursor = faces.events.head();
+    let bench = bench_choice(opts, &sandbox);
     let sid = match create_session_action(
         faces,
         SessionAsk {
@@ -146,10 +153,7 @@ pub(super) fn single_flow(
             task: None,
             sandbox,
             workspace: opts.workspace.as_deref(),
-            // 版本控制默认开：加 --no-version-control 才换成不版本控制的工作台。
-            bench: opts
-                .no_version_control
-                .then_some(crate::units::business::workbench::api::PLAIN_POLICY),
+            bench,
         },
     ) {
         Ok(sid) => sid,
@@ -172,9 +176,16 @@ pub(super) fn proxy_flow(
     seed: Option<String>,
     opts: &shell::Opts,
 ) -> Outcome {
-    let sandbox = default_sandbox(faces);
+    let sandbox = match sandbox_choice(faces, opts) {
+        Ok(id) => id,
+        Err(e) => {
+            term::line(&term::ink(theme::Ink::Dim, &format!("[错误] {}", e)));
+            return Outcome::Done(1);
+        }
+    };
     // 订阅起点：命令回包只给头部序号，事实一律从事件台按 since 取。
     let mut cursor = faces.events.head();
+    let bench = bench_choice(opts, &sandbox);
     let sid = match create_session_action(
         faces,
         SessionAsk {
@@ -184,10 +195,7 @@ pub(super) fn proxy_flow(
             task: None,
             sandbox,
             workspace: opts.workspace.as_deref(),
-            // 版本控制默认开：加 --no-version-control 才换成不版本控制的工作台。
-            bench: opts
-                .no_version_control
-                .then_some(crate::units::business::workbench::api::PLAIN_POLICY),
+            bench,
         },
     ) {
         Ok(sid) => sid,
@@ -232,9 +240,16 @@ pub(super) fn collab_flow(faces: &Faces, args: &Value, opts: &shell::Opts) {
             }
         }
     };
-    let sandbox = default_sandbox(faces);
+    let sandbox = match sandbox_choice(faces, opts) {
+        Ok(id) => id,
+        Err(e) => {
+            term::line(&term::ink(theme::Ink::Dim, &format!("[错误] {}", e)));
+            return;
+        }
+    };
     let mut cursor = faces.events.head();
     // 代拟由形态派生（协作 + 没给名单 = 核心按需求拟名单）；CLI 只交点名结果。
+    let bench = bench_choice(opts, &sandbox);
     let sid = match create_session_action(
         faces,
         SessionAsk {
@@ -244,10 +259,7 @@ pub(super) fn collab_flow(faces: &Faces, args: &Value, opts: &shell::Opts) {
             task: Some(&task),
             sandbox,
             workspace: opts.workspace.as_deref(),
-            // 版本控制默认开：加 --no-version-control 才换成不版本控制的工作台。
-            bench: opts
-                .no_version_control
-                .then_some(crate::units::business::workbench::api::PLAIN_POLICY),
+            bench,
         },
     ) {
         Ok(sid) => {
@@ -517,11 +529,32 @@ pub(super) fn first_line(s: &str) -> &str {
     s.lines().next().unwrap_or("")
 }
 
-/// 目的：设置里的默认执行环境策略 id（CLI 建会话不改它）。
-fn default_sandbox(faces: &Faces) -> String {
-    faces
-        .registry
-        .settings()
-        .map(|s| s.default_sandbox.policy)
-        .unwrap_or_else(|_| crate::units::business::sandbox::api::HOST_POLICY.to_string())
+/// 目的：这次启动用哪个执行环境：--sandbox <id> / --no-sandbox 必选——与创建向导同一条规则，没有缺省项。
+/// 错误：旗标没给时如实拒绝，并列出登记处当下的可选 id（策略表归后端，CLI 不复制一份）。
+fn sandbox_choice(faces: &Faces, opts: &shell::Opts) -> Result<String, String> {
+    if let Some(id) = &opts.sandbox {
+        return Ok(id.clone());
+    }
+    let ids = faces
+        .work
+        .sandbox_choices()
+        .map(|c| {
+            c.policies
+                .iter()
+                .map(|p| p.decl.id.clone())
+                .collect::<Vec<_>>()
+                .join("、")
+        })
+        .unwrap_or_default();
+    Err(format!(
+        "创建会话必须选择执行环境：用 --sandbox <id> 指定（可用：{}），不套沙箱用 --no-sandbox",
+        ids
+    ))
+}
+
+/// 目的：工作台：无沙箱只能不版本控制，--no-version-control 也换成 plain；其余交给后端缺省 versioned。
+fn bench_choice(opts: &shell::Opts, sandbox: &str) -> Option<&'static str> {
+    let none = sandbox == crate::units::business::sandbox::api::NONE_POLICY;
+    (opts.no_version_control || none)
+        .then_some(crate::units::business::workbench::api::PLAIN_POLICY)
 }

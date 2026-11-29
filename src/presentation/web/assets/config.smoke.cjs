@@ -31,8 +31,15 @@ class N {
   get classList() {
     const self = this;
     return {
-      add(c) { self.className = (self.className + " " + c).trim(); },
+      add(c) { if (!self.className.split(" ").includes(c)) self.className = (self.className + " " + c).trim(); },
       remove(c) { self.className = self.className.split(" ").filter((x) => x !== c).join(" "); },
+      contains(c) { return self.className.split(" ").includes(c); },
+      toggle(c, force) {
+        const has = self.className.split(" ").includes(c);
+        const want = force === undefined ? !has : !!force;
+        if (want) this.add(c); else this.remove(c);
+        return want;
+      },
     };
   }
   set innerHTML(v) { this.children = []; this._html = v; }
@@ -98,13 +105,13 @@ const GUESTS = [
 ];
 /** 一组策略视图：本机恒可选；客机的可用性 / 逐项前置由参数给（呈现层只照抄）。 */
 const POLICY_HOST = {
-  decl: { id: "host", name: "本机", hint: "直接在本机跑（不套客机）", params: null },
+  decl: { id: "host", name: "本机", hint: "直接在本机跑（不套客机）", capabilities: ["fenced"], params: null },
   needs: [], available: true, refusal: "", fixable: false,
 };
 function policyVm(available, needs, guestValues) {
   return {
     decl: {
-      id: "vm", name: "客机", hint: "在虚拟机里跑（镜像与运行包按 guest 走）",
+      id: "vm", name: "客机", hint: "在虚拟机里跑（镜像与运行包按 guest 走）", capabilities: ["fenced","vm_guest"],
       params: { guest: { type: "string", required: true, non_empty: true, desc: "虚拟根名", values: guestValues } },
       choices: { guest: "guests" },
     },
@@ -114,6 +121,11 @@ function policyVm(available, needs, guestValues) {
     fixable: true,
   };
 }
+const POLICY_NONE = {
+  decl: { id: "none", name: "无沙箱", hint: "直接在本机跑，不装文件、网络与进程围栏", capabilities: [], params: null,
+    desc: "无沙箱会以本进程权限直接运行，能读写本机任意文件；不能用版本控制。" },
+  needs: [], available: true, refusal: "", fixable: false,
+};
 const VM_NEEDS_STUCK = [
   { id: "hypervisor", label: "虚拟机监视器", met: false, detail: "本机虚拟机监视器不可用（要启用「虚拟机平台」组件）", fix: { kind: "host_setting", summary: "启用「虚拟机平台」组件，然后重启", deps: [], consent: false } },
   { id: "guest", label: "guest 后端验收", met: false, detail: "guest 本体尚未接入（工具进程仍在宿主上跑，没有真正的 guest）", fix: { kind: "none", summary: "等产品的 guest 接入", deps: [], consent: false } },
@@ -191,6 +203,13 @@ const sandbox = {
           { kind: "collab", name: "会议", hint: "先讨论再执行。", flows: true, roster: true, needs_task: true },
           { kind: "proxy", name: "代理", hint: "决定权整块交给核心。", flows: false, roster: false, needs_task: false },
         ],
+        bench_policies: {
+          default: "versioned",
+          policies: [
+            { id: "versioned", name: "版本控制", hint: "建版本库，可提交 / 回档 / 留档", needs_fence: true },
+            { id: "plain", name: "无版本控制", hint: "不建版本库，直接写目录", needs_fence: false },
+          ],
+        },
         sessions: [],
         history: [
           { name: "w", kind: "single", ts: 1, done: true },
@@ -232,7 +251,7 @@ const sandbox = {
     if (url === "/api/tiers") {
       return jsonRes({ tiers: {
         default: "host",
-        policies: [POLICY_HOST, policyVm(tiersVmAvailable, tiersVmAvailable ? [] : VM_NEEDS_STUCK, ["debian-13"])],
+        policies: [POLICY_HOST, policyVm(tiersVmAvailable, tiersVmAvailable ? [] : VM_NEEDS_STUCK, ["debian-13"]), POLICY_NONE],
         guests: [{ guest: "debian-13", label: "debian-13", os: "linux", arch: "amd64", ready: tiersGuestReady,
           missing: tiersGuestReady ? [] : ["vm.guest-runtime.linux"], install: "data/.vm/guest/debian-13", runtimes: ["python"] }],
         capabilities: {},
@@ -368,7 +387,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     pinSelects[0] && pinSelects[0].children.map((o) => o.textContent).join("|"));
   check("config: 单版本能力不显示选择", !selects.some((s) => (s.children || []).some((o) => String(o.textContent) === "20.11.0")));
   check("config: 单版本已有定版如实说明", t.indexOf("包库里现在看不到这个能力") >= 0);
-  check("config: 会话权限段", t.indexOf("会话权限") >= 0 && t.indexOf("网络由全局") >= 0);
+  check("config: 会话权限段", t.indexOf("会话权限") >= 0 && t.indexOf("网络档位按会话选") >= 0);
   const thinkSel = selects.find((s) => (s.children || []).some((o) => String(o.textContent) === "high"));
   check("config: 思考强度选择器（工作根共享）",
     t.indexOf("思考强度（工作根共享）") >= 0 && !!thinkSel && thinkSel.value === "high" &&
@@ -584,6 +603,38 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     sentCreate.agents && sentCreate.agents[0] && sentCreate.agents[0].chara === '测试人设',
     createCall && createCall.body);
   check('busy: 建完之后进入会话、弹层关掉', state.activeSid === 'new-1', 'activeSid=' + state.activeSid);
+
+  /* ---- 无沙箱：确认后提交 acknowledge；工作台只剩「无版本控制」并自动选中 ---- */
+  closeModalIfAny();
+  await vm.runInContext('openWizard()', ctx);
+  await sleep(80);
+  const noneRoot = reg.get('#modal-root');
+  const noneRadios = walk(noneRoot, []).filter((n) => n.type === 'radio' && n.name === 'wf-sandbox');
+  const noneRadio = noneRadios[2];
+  check('none: 无沙箱策略在场', !!noneRadio && noneRadio.disabled !== true);
+  noneRadio.checked = true; (noneRadio._h.change || []).forEach((f) => f());
+  const benchRadios = walk(noneRoot, []).filter((n) => n.type === 'radio' && n.name === 'wf-bench');
+  check('none: 工作台只剩无版本控制并自动选中',
+    benchRadios.length === 1 && benchRadios[0].checked === true, JSON.stringify(benchRadios.map((b) => b.checked)));
+  const noneName = walk(noneRoot, []).find((n) => n.tag === 'input' && String(n.placeholder).indexOf('工作名称') >= 0);
+  noneName.value = 'none-check';
+  addTempAgentWithModule(noneRoot);
+  const createsBeforeNone = calls.filter((c) => /\/api\/actions\/create_session$/.test(c.url)).length;
+  findButton(noneRoot, '创建并开始').onclick();
+  await sleep(30);
+  check('none: 创建前要显式确认风险',
+    calls.filter((c) => /\/api\/actions\/create_session$/.test(c.url)).length === createsBeforeNone
+    && allText(reg.get('#modal-root')).indexOf('无沙箱确认') >= 0);
+  const go = findButton(reg.get('#modal-root'), '我已了解风险，继续创建');
+  check('none: 确认按钮在场', !!go && typeof go.onclick === 'function');
+  go.onclick();
+  await sleep(150);
+  const noneCall = calls.filter((c) => /create_session$/.test(c.url)).pop();
+  let noneSent = {};
+  try { noneSent = JSON.parse(noneCall.body); } catch (e) { noneSent = {}; }
+  check('none: 提交带 acknowledge 且工作台是 plain',
+    noneSent.sandbox && noneSent.sandbox.policy === 'none' && noneSent.sandbox.acknowledge === true
+    && noneSent.bench && noneSent.bench.policy === 'plain', noneCall && noneCall.body);
 
   /* ---- 「打开」接线：点了真的进入会话视图 ---- */
   closeModalIfAny();

@@ -18,14 +18,24 @@ const filesBySid = new Map();
 // smoke-w 一开始就在跑：启动时的状态刷新据此建标签页并补盘上转录，随后轮询把实时行接上。
 const stateStub = {
   sessions: [{ sid: "smoke-w", running: true }],
-  fence: { effective_fs: true, effective_net: true, sandbox_missing: [], sandbox_degraded: false },
+  fence: { fs: true, net: true, tree: true, effective_fs: true, effective_net: true, write_allowed: true },
 };
 function el(tag) {
   const node = {
     tag: tag || "",
     textContent: "", value: "", className: "", dataset: {}, style: {},
     children: [], _h: {},
-    classList: { add() {}, remove() {} },
+    classList: {
+      add(c) { if (!node.className.split(/\s+/).includes(c)) node.className = (node.className + ' ' + c).trim(); },
+      remove(c) { node.className = node.className.split(/\s+/).filter((x) => x && x !== c).join(' '); },
+      contains(c) { return node.className.split(/\s+/).includes(c); },
+      toggle(c, force) {
+        const has = node.classList.contains(c);
+        const want = force === undefined ? !has : !!force;
+        if (want) node.classList.add(c); else node.classList.remove(c);
+        return want;
+      },
+    },
     // 事件处理器**记下来**（不丢）：冒烟要能像用户那样触发它（如向导里切档位、勾模块）。
     addEventListener(t, f) { (node._h[t] = node._h[t] || []).push(f); },
     setPointerCapture() { node.captured = (node.captured || 0) + 1; },
@@ -140,10 +150,10 @@ const sandbox = {
           tiers: {
             default: "host",
             policies: [
-              { decl: { id: "host", name: "本机", hint: "直接在本机跑（不套客机）", params: null }, needs: [], available: true, refusal: "", fixable: false },
+              { decl: { id: "host", name: "本机", hint: "直接在本机跑（不套客机）", capabilities: ["fenced"], params: null }, needs: [], available: true, refusal: "", fixable: false },
               {
                 decl: {
-                  id: "vm", name: "客机", hint: "在虚拟机里跑（镜像与运行包按 guest 走）",
+                  id: "vm", name: "客机", hint: "在虚拟机里跑（镜像与运行包按 guest 走）", capabilities: ["fenced","vm_guest"],
                   params: { guest: { type: "string", required: true, non_empty: true, desc: "虚拟根名", values: ["debian"] } },
                   choices: { guest: "guests" },
                 },
@@ -894,7 +904,7 @@ setTimeout(async () => {
       if (!historyRunTag) loadErrors.push("侧栏运行态检查：" + j + " / 归档段：" + arch);
     } catch (e) { loadErrors.push("侧栏运行态检查失败：" + e.message); }
   }
-  // 围栏横幅：正常 / best_effort 隐藏；降级 / 要求未满足显示（并区分文案）。
+  // 围栏横幅：本机缺文件系统 / 网络围栏时显示；都可用时隐藏。
   let fenceBanner = false;
   if (!loadErrors.length) {
     try {
@@ -902,27 +912,18 @@ setTimeout(async () => {
         "(function () {" +
           " const box = document.querySelector('#fence-banner');" +
           " const text = document.querySelector('#fence-text');" +
-          " state.fence = { effective_fs: false, effective_net: false, sandbox_missing: [], sandbox_degraded: true };" +
-          " renderFenceBanner();" +
-          " const degraded = { cls: box.className, text: text.textContent };" +
-          " state.fence = { effective_fs: false, effective_net: false, sandbox_missing: ['文件系统围栏'], sandbox_degraded: false };" +
+          " state.fence = { fs: false, net: true, note: '未授权写目录 ACL' };" +
           " renderFenceBanner();" +
           " const missing = { cls: box.className, text: text.textContent };" +
-          " state.fence = { effective_fs: false, effective_net: false, sandbox_missing: [], sandbox_degraded: false };" +
-          " renderFenceBanner();" +
-          " const bestEffort = { cls: box.className, text: text.textContent };" +
-          " state.fence = { effective_fs: true, effective_net: true, sandbox_missing: [], sandbox_degraded: false };" +
+          " state.fence = { fs: true, net: true };" +
           " renderFenceBanner();" +
           " const normal = { cls: box.className, text: text.textContent };" +
-          " return { degraded: degraded, missing: missing, bestEffort: bestEffort, normal: normal }; })()",
+          " return { missing: missing, normal: normal }; })()",
         sandbox
       );
       fenceBanner =
-        r.degraded.cls.indexOf("hidden") < 0 &&
-        r.degraded.text.indexOf("降级") >= 0 &&
         r.missing.cls.indexOf("hidden") < 0 &&
-        r.missing.text.indexOf("未满足") >= 0 &&
-        r.bestEffort.cls.indexOf("hidden") >= 0 &&
+        r.missing.text.indexOf("文件系统围栏") >= 0 &&
         r.normal.cls.indexOf("hidden") >= 0;
       if (!fenceBanner) loadErrors.push("围栏横幅检查：" + JSON.stringify(r));
     } catch (e) {

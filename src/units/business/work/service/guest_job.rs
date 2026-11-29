@@ -27,7 +27,6 @@ impl GuestBoot {
         probe: Arc<dyn HostProbe + Send + Sync>,
         log: Arc<dyn Log + Send + Sync>,
         max_guests: u32,
-        host_read_roots: Vec<PathBuf>,
         engine_path: Option<String>,
         share_path: Option<String>,
         shares: Vec<&'static str>,
@@ -43,7 +42,6 @@ impl GuestBoot {
             probe,
             log,
             max_guests,
-            host_read_roots,
             engine_path,
             share_path,
             shares,
@@ -69,7 +67,6 @@ impl GuestBoot {
             probe,
             log,
             max_guests,
-            host_read_roots,
             engine_path,
             share_path,
             shares,
@@ -112,11 +109,7 @@ impl GuestBoot {
             cwd: PathBuf::new(),
             net: net.into(),
             home: PathBuf::new(),
-            grants: crate::kernel::contracts::fence::grants_of(
-                rw,
-                host_read_roots.clone(),
-                ro_tree,
-            ),
+            grants: crate::kernel::contracts::fence::grants_of(rw, Vec::new(), ro_tree),
         };
         // 挂载点走那座桥：同方言时是宿主原路径，跨方言时是 guest 镜像根。
         let bridge = image.bridge();

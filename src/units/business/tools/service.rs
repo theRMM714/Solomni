@@ -98,6 +98,7 @@ impl ToolExec for ToolsService {
         &self,
         module: &str,
         fence: &crate::kernel::api::fence::FencePlan,
+        policy: &crate::kernel::api::fence::FenceRunPolicy,
         command: &str,
         args_json: &str,
         env: &[(String, String)],
@@ -112,6 +113,7 @@ impl ToolExec for ToolsService {
             within_budget(
                 host_outcome(self.runner.run(
                     fence,
+                    policy,
                     command,
                     args_json,
                     env,
@@ -127,6 +129,7 @@ impl ToolExec for ToolsService {
             within_budget(
                 host_outcome(self.runner.run(
                     fence,
+                    policy,
                     command,
                     args_json,
                     env,
@@ -143,6 +146,7 @@ impl ToolExec for ToolsService {
     fn run_shell(
         &self,
         run: &crate::kernel::ports::ShellRun<'_>,
+        policy: &crate::kernel::api::fence::FenceRunPolicy,
         budget: budget::ResultBudget,
     ) -> ToolOutcome {
         // 容器授权按会话持有（见 container_name）：调用结束不释放，会话结束/崩溃时统一回收。
@@ -156,7 +160,7 @@ impl ToolExec for ToolsService {
             gate: Some(self.gate.as_ref()),
         };
         within_budget(
-            host_outcome(self.runner.run_shell(&run)),
+            host_outcome(self.runner.run_shell(&run, policy)),
             Continuation::Command,
             budget,
         )

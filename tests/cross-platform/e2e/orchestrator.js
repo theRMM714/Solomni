@@ -329,7 +329,6 @@ function fenceLedgerCount() {
 function oneShotJsonIsPipeable() {
   const { spawnSync } = require("child_process");
   const env = Object.assign({}, process.env);
-  delete env.SOLOMNI_SANDBOX_DEGRADED;
   delete env.SOLOMNI_FENCE_WRITE;
   const driveRecord = path.join(FIXTURE, "data", "state", "view-drive.json");
   fs.rmSync(driveRecord, { force: true });
@@ -377,55 +376,49 @@ function oneShotJsonIsPipeable() {
   return true;
 }
 
-/** 未授权根上的启动门：没有 ACL 授权、也没有可回答的前端时必须 fail-closed，并把"缺几项 + 每条出路"
- *  写成能整行复制的形状；同一个根上一次性命令照常通过（它不吃这道门）。
- *  只有 Windows 有 ACL 这一步（HAS_EXTERNAL_ACL_STEP），其它平台没有可断言的门。
+/** 未授权根不再是启动门：启动照常，只有「本机围栏」这个执行环境在创建会话时被拒，并给出去路。
+ *  只有 Windows 有 ACL 这一步（HAS_EXTERNAL_ACL_STEP），其它平台没有可断言的行为。
  *  做法是临时把夹具的 settings.yaml 挪走（夹具根就是"万事齐备、只是没授权"的样子），跑完原样放回。
- *  不用空目录：装配要读 systools/ prompts/ 等产品数据，空根会先在装配阶段失败，验不到门。 */
-function unauthorizedRootGateExplainsItsWaysOut() {
+ *  不用空目录：装配要读 systools/ prompts/ 等产品数据，空根会先在装配阶段失败，验不到策略拒绝。 */
+function unauthorizedRootMakesTheFencedPolicyUnavailable() {
   if (process.platform !== "win32") {
-    console.log("[e2e] 未授权根的启动门：本平台没有 ACL 一步，跳过");
+    console.log("[e2e] 未授权根：本平台没有 ACL 一步，跳过");
     return true;
   }
   const { spawnSync } = require("child_process");
   const settings = path.join(FIXTURE, "data", ".home", "settings.yaml");
   const keep = fs.existsSync(settings) ? fs.readFileSync(settings) : null;
   const env = Object.assign({}, process.env);
-  delete env.SOLOMNI_SANDBOX_DEGRADED;
   delete env.SOLOMNI_FENCE_WRITE;
   fs.rmSync(settings, { force: true });
   try {
-    // 进会话的命令（runtime: services）在未授权根上必须被门拦下：退出 1，不进入会话。
-    const r = spawnSync(BIN, ["--root", FIXTURE, "--json", "single"], {
+    // 进会话的命令不再被启动门拦；它在创建会话时按策略能力拒绝本机围栏，并说清缺什么、怎么补。
+    // 用 proxy：它不要求先登记 agent，创建路径同样过 machine_refusal；错误按 --json 的出口在 stdout。
+    const r = spawnSync(BIN, ["--root", FIXTURE, "--sandbox", "host", "--json", "proxy"], {
       cwd: PRODUCT_ROOT,
       encoding: "utf8",
       timeout: 120000,
+      input: "",
       env,
     });
-    const err = r.stderr || "";
-    if (r.status !== 1) {
-      console.error("[e2e] 未授权根上的 single 应被启动门拦下（退出码 " + r.status + "）：" + err.trim());
-      return false;
-    }
-    if (!/缺 \d+ 项强制围栏/.test(err)) {
-      console.error("[e2e] 启动门没写出缺几项：" + err.trim());
+    const err = (r.stdout || "") + (r.stderr || "");
+    if (r.status === 0) {
+      console.error("[e2e] 未授权根上不该能建本机围栏会话：应被策略拒绝，实际退出 0");
       return false;
     }
     const wants = [
-      "没有可回答的前端",
-      "SOLOMNI_FENCE_WRITE=1",
-      "sandbox.policy.windows",
+      "这侧执行环境现在不可用",
+      "文件系统围栏",
+      "sandbox.machine.windows.write_acl",
       "write_acl: true",
-      "sandbox.policy.enforce",
-      "best_effort",
     ];
     for (const want of wants) {
       if (!err.includes(want)) {
-        console.error("[e2e] 启动门缺了「" + want + "」：" + err.trim());
+        console.error("[e2e] 策略拒绝里缺了「" + want + "」：" + err.trim());
         return false;
       }
     }
-    // 同一个未授权根上的转录相命令不吃这道门：退出 0，stdout 只有 JSON。
+    // 同一个未授权根上的转录相命令照常：退出 0，stdout 只有 JSON。
     const q = spawnSync(BIN, ["--root", FIXTURE, "--json", "modules"], {
       cwd: PRODUCT_ROOT,
       encoding: "utf8",
@@ -433,7 +426,7 @@ function unauthorizedRootGateExplainsItsWaysOut() {
       env,
     });
     if (q.status !== 0) {
-      console.error("[e2e] 未授权根上的 --json modules 不该被启动门拦下（退出码 " + q.status + "）：" + ((q.stderr || "").trim()));
+      console.error("[e2e] 未授权根上的 --json modules 不该失败（退出码 " + q.status + "）：" + ((q.stderr || "").trim()));
       return false;
     }
     try {
@@ -442,7 +435,7 @@ function unauthorizedRootGateExplainsItsWaysOut() {
       console.error("[e2e] 未授权根上的 --json modules 的 stdout 不是纯 JSON：" + e.message);
       return false;
     }
-    console.log("[e2e] 未授权根启动门：缺项逐条给路，一次性命令照常通过");
+    console.log("[e2e] 未授权根：启动不设门，本机围栏策略在创建时拒绝并给出去路");
     return true;
   } finally {
     if (keep !== null) fs.writeFileSync(settings, keep);
@@ -522,9 +515,9 @@ async function main() {
     );
     console.log("[e2e] 夹具 data/.vm → 仓库 data/.vm（真机跑用）");
   }
-  // 夹具的 settings.yaml 要**自洽**：Windows 上 require 文件系统/网络围栏必须授权写 ACL。
-  // 驱动后面只改 streaming 这类字段，部分更新会保留这份沙箱，所以它必须是合法组合。
-  const settingsLines = ["sandbox:", "  policy:", "    windows:", "      write_acl: true"];
+  // 夹具的 settings.yaml 只留机器级授权：执行环境是创建会话时选的，没有全局策略可写。
+  // 驱动后面只改 streaming 这类字段，部分更新会保留这份设置，所以它必须是合法组合。
+  const settingsLines = ["sandbox:", "  machine:", "    windows:", "      write_acl: true"];
   // QEMU 路径由环境变量给（机器相关，不写进仓库），起服务前落进 settings.yaml。
   const vmQemu = process.env.SOLOMNI_VM_QEMU || "";
   const vmVirtiofsd = process.env.SOLOMNI_VM_VIRTIOFSD || "";
@@ -548,8 +541,8 @@ async function main() {
   if (!oneShotJsonIsPipeable()) {
     return 1;
   }
-  // 未授权根上的启动门要说清缺什么、每条出路怎么写；那门只管进会话的命令。
-  if (!unauthorizedRootGateExplainsItsWaysOut()) {
+  // 未授权根不再拦启动：只有本机围栏策略在创建时被拒，并说清缺什么、怎么补。
+  if (!unauthorizedRootMakesTheFencedPolicyUnavailable()) {
     return 1;
   }
   // 启动器（start.js / start.bat / start.sh 的共同入口）也要真跑一次：它是用户唯一的那条路。
@@ -571,8 +564,7 @@ async function main() {
     stop(mock);
     return 1;
   }
-  // 安全模式下的 e2e：显式同意本进程降级（Windows 未授权写 ACL 等机制缺项）；不写任何设置。
-  // 同时把围栏写入关掉：安全模式本来就不写本机权限项，宿主解释器因此按"无围栏"跑；
+  // 安全模式下的 e2e 不写本机权限项：宿主解释器按"无围栏"跑；
   // 真机围栏验收（--fence-live）才保留写入，并要求项目内工具链。
   const fenceWrite = process.env.SOLOMNI_FENCE_LIVE === "1" ? "1" : "0";
   // 端口预检：上一次跑掉的进程若还占着 3099，新服务起不来，而驱动会**打到旧的那个**——
@@ -586,7 +578,6 @@ async function main() {
     cwd: PRODUCT_ROOT,
     stdio: "inherit",
     env: Object.assign({}, process.env, {
-      SOLOMNI_SANDBOX_DEGRADED: "1",
       SOLOMNI_FENCE_WRITE: fenceWrite,
     }),
   });

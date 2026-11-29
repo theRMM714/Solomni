@@ -1,4 +1,4 @@
-//! 目的：把会话落盘的策略参数解释成生效的共享区归属（全局默认 → 根覆盖 → 每层收窄 → 全局硬黑名单）。
+//! 目的：把会话落盘的策略参数解释成生效的共享区归属（缺省范围 → 根覆盖 → 每层收窄 → 额外硬黑名单）。
 //! 管：`edit_of` / `edit_params` / `scope_from` 三个纯函数——本单元是 `workspace` 策略参数形状的唯一解释处。
 //! 不管：归属规则本身与值类型（环 1 `permission` 的 `ScopeMode` / `SharedScope` / `SharedEdit`）；IO 与落盘。
 //! 联动：`domain/seats.rs` 用 `scope_from` 算一席的生效态；`session_model` 只搬参数，不解释里面的字段。
@@ -22,8 +22,9 @@ pub fn edit_params(edit: &SharedEdit) -> Result<serde_json::Value, String> {
     serde_json::to_value(edit).map_err(|e| format!("共享区声明写不进参数：{e}"))
 }
 
-/// 目的：一条参数链的生效共享区归属：全局默认 → 根覆盖 → 每层收窄 → 全局硬黑名单。
-/// 参数：`params` = 根在前的策略参数链；`base` = 设置里的全局默认范围；`hard_deny` = 全局硬黑名单。
+/// 目的：一条参数链的生效共享区归属：缺省范围 → 根覆盖 → 每层收窄 → 额外硬黑名单。
+/// 参数：`params` = 根在前的策略参数链；`base` = 缺省范围（没有全局设置，通常取 `SharedScope::default()`）；
+///       `hard_deny` = 调用方追加的硬黑名单（会话侧当前为空）。
 /// 错误：链为空报「会话权限链为空」；某层试图放宽父层时由 `apply_narrowing` 如实拒绝。
 pub fn scope_from(
     params: &[serde_json::Value],

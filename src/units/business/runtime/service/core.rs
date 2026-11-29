@@ -478,13 +478,12 @@ impl Core {
         profile: crate::units::pure::permission::api::ProfileId,
     ) -> Result<(), String> {
         self.work
-            .set_permission_profile(&mut self.turn, self.registry.as_ref(), sid, profile)
+            .set_permission_profile(&mut self.turn, sid, profile)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub(crate) fn commit_edit(&mut self, prepared: PreparedEdit) -> Result<(), String> {
-        self.work
-            .commit_edit(&mut self.turn, self.registry.as_ref(), prepared)
+        self.work.commit_edit(&mut self.turn, prepared)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
@@ -554,13 +553,8 @@ impl Core {
         on: bool,
         keep_percent: Option<u8>,
     ) -> Result<(), String> {
-        self.work.set_context_freshness(
-            &mut self.turn,
-            self.registry.as_ref(),
-            sid,
-            on,
-            keep_percent,
-        )
+        self.work
+            .set_context_freshness(&mut self.turn, sid, on, keep_percent)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
@@ -570,7 +564,7 @@ impl Core {
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn sandbox_choices(&self) -> SandboxChoices {
-        self.work.sandbox_choices(self.registry.as_ref())
+        self.work.sandbox_choices()
     }
 
     /// 目的：薄转发到 `work`：某个执行环境策略缺的依赖怎么补（列清单）。
@@ -663,8 +657,7 @@ impl Core {
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn files_view(&self, sid: &str) -> Result<FilesView, String> {
-        self.work
-            .files_view(&self.turn, self.registry.as_ref(), self.probe.as_ref(), sid)
+        self.work.files_view(&self.turn, self.probe.as_ref(), sid)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。

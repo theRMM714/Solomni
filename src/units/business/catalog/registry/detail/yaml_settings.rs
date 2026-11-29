@@ -75,16 +75,8 @@ impl SettingsStore for YamlSettingsStore {
             None => (BTreeMap::new(), None),
         };
         let app = match self.home.read(Doc::Settings)? {
-            Some(t) => {
-                let app = yaml_serde::from_str::<AppSettings>(&t)
-                    .map_err(|e| settings_error(&e.to_string()))?;
-                // 首启没有文件时上面的 None 分支不拦（交给引导决定）；已存在的文件必须自洽。
-                crate::units::business::catalog::registry::domain::providers::validate_sandbox_authorization(
-                    &app.sandbox.policy,
-                )
-                .map_err(|e| settings_error(&e))?;
-                app
-            }
+            Some(t) => yaml_serde::from_str::<AppSettings>(&t)
+                .map_err(|e| settings_error(&e.to_string()))?,
             None => AppSettings::default(),
         };
         let agents = match self.home.read(Doc::Agents)? {

@@ -376,7 +376,7 @@ pub(crate) fn system(root: &Path, base: &BaseFacts) -> Result<SystemService, Str
     )
 }
 
-/// 目的：预授成功后把"允许写 ACL"记进设置——只改 `sandbox.policy.windows.write_acl` 一项，走登记处同一套校验与写盘。
+/// 目的：预授成功后把"允许写 ACL"记进设置——只改 `sandbox.machine.windows.write_acl` 一项，走登记处同一套写盘。
 struct WriteAclPolicy {
     root: PathBuf,
 }
@@ -386,7 +386,7 @@ impl FencePolicy for WriteAclPolicy {
         crate::units::business::catalog::registry::service::grant_write_acl(&settings_store(
             &self.root,
         ))?;
-        Ok("sandbox.policy.windows.write_acl = true（已记进设置）".to_string())
+        Ok("sandbox.machine.windows.write_acl = true（已记进设置）".to_string())
     }
 }
 
@@ -463,17 +463,10 @@ pub(crate) fn system_with(
             versions: ports.versions,
             modules: ports.modules,
             toolchains: base.clone(),
-            net: network_allowed(root),
+            net: false,
             vm_tools,
         },
         facts,
         setup,
     ))
-}
-
-/// 目的：构建期的全局网络开关（与主程序同一份 settings.yaml；读不到 / 非法按拒绝）。
-fn network_allowed(root: &Path) -> bool {
-    read_settings(root)
-        .map(|a| a.sandbox.policy.network)
-        .unwrap_or(false)
 }

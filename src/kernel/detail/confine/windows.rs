@@ -438,6 +438,9 @@ pub fn run_fenced(
     command: &str,
     policy: &crate::kernel::contracts::fence::FenceRunPolicy,
 ) -> i32 {
+    if policy.unfenced {
+        return run_unfenced(spec, command);
+    }
     if let Err(e) = join_kill_on_close_job(MAX_PROCESSES) {
         eprintln!("[围栏] 进程树围栏安装失败：{}", e);
     }

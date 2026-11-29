@@ -50,7 +50,7 @@
 
 ## 五、四份 yaml 的读写
 - `data/.home/` 下四份文件分开读写：`load` 逐份读，缺哪份就用哪份的默认；`save` 会同时写四份。
-- 设置状态与通道解析在 `src/units/business/catalog/registry/domain/providers.rs`（`AppSettings` / `SandboxSettings` / `Settings` 与 `resolve`）；agent 与模型的值形态在环 1 的 `src/units/pure/registry_model/domain/agents.rs` 与 `src/units/pure/registry_model/domain/models.rs`，名单落地在 `src/units/business/catalog/registry/domain/picks.rs`；解析与写盘在 `src/units/business/catalog/registry/detail/yaml_settings.rs`。
+- 设置状态与通道解析在 `src/units/business/catalog/registry/domain/providers.rs`（`AppSettings` / `SandboxSettings` / `Settings` 与 `resolve`）；沙箱设置只剩 `sandbox.machine.windows.write_acl` 的机器授权，执行环境与权限默认值都不在登记处。agent 与模型的值形态在环 1 的 `src/units/pure/registry_model/domain/agents.rs` 与 `src/units/pure/registry_model/domain/models.rs`，名单落地在 `src/units/business/catalog/registry/domain/picks.rs`；解析与写盘在 `src/units/business/catalog/registry/detail/yaml_settings.rs`。
 - yaml 非法（解析失败）= 装配失败并指出是哪一份。
 - 字段、默认值与拒收规则见 `REGISTRY_SPEC.md`。
 

@@ -25,7 +25,7 @@ pub struct ProcessSessions {
     book: std::sync::Arc<procs::ProcessBook>,
     /// 目的：平台侧状态——Windows 持有产品安装根与写权限开关；其余平台为空。
     platform: platform::State,
-    /// 目的：全局沙箱要求与本进程是否已同意降级。
+    /// 目的：本机围栏能力；这一趟的要求由 `SessionSpec.policy` 给。
     mode: std::sync::Arc<crate::kernel::domain::fence::SandboxMode>,
 }
 
@@ -48,7 +48,7 @@ impl ProcessSessions {
         }
     }
 
-    /// 目的：组合根注入全局沙箱模式；缺省是“无要求”的测试替身。
+    /// 目的：组合根注入本机围栏能力；缺省是“无要求”的测试替身。
     pub fn with_mode(
         mut self,
         mode: std::sync::Arc<crate::kernel::domain::fence::SandboxMode>,
@@ -118,19 +118,15 @@ impl SessionHost for ProcessSessions {
         // 平台后端决定要不要先准备围栏：Windows 的容器围栏要先把可达范围授权给容器 SID；
         // 其余平台没有这一步，直接返回「未准备、无家目录」。
         let (prepared, root) = platform::prepare(&self.platform, spec)?;
-        // 全局沙箱要求：机制不可用且本进程未同意降级时，常驻服务不拉起。
+        // 这一趟的要求来自调用方（会话级 AccessPlan 编译出的执行方式），不看启动期的全局策略。
         self.mode
-            .check(&spec.fence, prepared)
+            .check_run(&spec.policy, &spec.fence, prepared)
             .map_err(|why| format!("服务起不来（沙箱要求未满足）：{}", why))?;
         let job = crate::kernel::detail::confine::FenceJob {
             plan: spec.fence.clone(),
             prepared,
             product_home: root,
-            policy: crate::kernel::contracts::fence::FenceRunPolicy {
-                require_fs: self.mode.requirements.filesystem,
-                require_net: self.mode.requirements.network,
-                allow_degraded: self.mode.degraded(),
-            },
+            policy: spec.policy,
         };
         let launcher = crate::kernel::detail::confine::launcher(&self.exe, &job, &spec.command);
         // 环境从零开始拼：继承来的变量（含凭据）不跟着守门进程走，只给围栏与调用方点名的那几个。

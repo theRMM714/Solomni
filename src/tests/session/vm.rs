@@ -76,6 +76,7 @@ pub(crate) fn child_sessions_share_the_main_guest_and_follow_its_tier() {
         sandbox: sandbox_of(&vm_spec()).0,
         facts: sandbox_of(&vm_spec()).1,
         permission: Default::default(),
+        access: crate::units::business::sandbox::api::AccessPlan::vm(false),
         parent: Some("w".to_string()),
         node: None,
         delegation: None,
@@ -122,6 +123,7 @@ pub(crate) fn child_sessions_share_the_main_guest_and_follow_its_tier() {
         policy: "vm".to_string(),
         params: serde_json::json!({ "guest": crate::tests::test_guest("vm-spec") }),
         pins: BTreeMap::new(),
+        acknowledge: false,
     };
     let (prepared, _job) = core.prepare_edit("w", edit).expect("准备改配");
     let updated = prepared
@@ -151,6 +153,7 @@ pub(crate) fn proxy_children_share_the_proxy_tree_guest() {
         sandbox: sandbox_of(&vm_spec()).0,
         facts: sandbox_of(&vm_spec()).1,
         permission: Default::default(),
+        access: crate::units::business::sandbox::api::AccessPlan::vm(false),
         parent: Some("p".to_string()),
         node: None,
         delegation: None,

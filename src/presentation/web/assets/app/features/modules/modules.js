@@ -65,7 +65,8 @@ function renderModulesPanel(ctx, mods, services, reload) {
         const name = doc.createElement('span');
         name.className = 'svc-name';
         name.textContent = s.name + (rt.adapter ? ' · ' + rt.adapter : '') +
-          ' · ' + (rt.state || (s.enabled ? '未启动' : '已禁用'));
+          ' · ' + (rt.state || (s.enabled ? '未启动' : '已禁用')) +
+          (rt.sandbox === 'none' ? ' · 无沙箱（系统任务）' : '');
         row.appendChild(name);
         const sw = btn(s.enabled ? '停用服务' : '启用服务', 'btn');
         sw.onclick = () => fire(ctx, 'control_resident',

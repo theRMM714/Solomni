@@ -96,7 +96,6 @@ pub(crate) fn test_sandbox(
         private: abs(&["demo", agent]),
         modules: map,
         module_data: std::collections::BTreeMap::new(),
-        permissions: Default::default(),
         scope: Default::default(),
         path_codec: None,
         filter_rules: abs(&[

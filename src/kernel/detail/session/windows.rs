@@ -52,7 +52,7 @@ pub(super) fn prepare(
         }
     } else if !state.disclosed.swap(true, Ordering::Relaxed) {
         eprintln!(
-            "[围栏] 容器围栏未启用（用户没授权在本机写权限）：常驻服务按无围栏执行（要启用：在设置里打开，或写 sandbox.policy.windows.write_acl: true）"
+            "[围栏] 容器围栏未启用（用户没授权在本机写权限）：常驻服务按无围栏执行（要启用：在设置里打开「允许 Windows 写本机目录 ACL」，或写 sandbox.machine.windows.write_acl: true）"
         );
     }
     if !prepared

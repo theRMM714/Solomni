@@ -254,6 +254,16 @@ impl BuildsService {
         );
         let out = self.runner.run(
             &fence,
+            &crate::kernel::api::fence::FenceRunPolicy {
+                require_fs: true,
+                require_net: !net,
+                // 构建是系统任务：有围栏授权就带围栏跑；没有就按本机权限跑完，
+                // 不因为没授权把「装运行包」这条路整块卡死（会话内的执行仍按会话策略裁决）。
+                allow_degraded: true,
+                unfenced: false,
+                require_tree: false,
+                require_env: false,
+            },
             &decl.command,
             "{}",
             &[],

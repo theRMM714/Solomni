@@ -246,7 +246,10 @@ impl Handle {
             sandbox: match args.get("sandbox") {
                 None | Some(serde_json::Value::Null) => None,
                 Some(v) => Some(serde_json::from_value(v.clone()).map_err(|e| {
-                    format!("sandbox 要是执行环境声明 {{policy, params, pins}}：{}", e)
+                    format!(
+                        "sandbox 要是执行环境声明 {{policy, params, pins, acknowledge}}：{}",
+                        e
+                    )
                 })?),
             },
             parent: None,

@@ -22,6 +22,7 @@ fn launch() -> LaunchSpec {
         env: vec![("TOKEN".to_string(), "s3cr3t".to_string())],
         path: None,
         fence: FencePlan::standalone(std::path::Path::new("."), None, None),
+        policy: crate::kernel::api::fence::FenceRunPolicy::default(),
     }
 }
 

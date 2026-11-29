@@ -2,7 +2,7 @@
 //! 管：`FencePlan` / `Grant` / `Access` / `Reach` / `NetPolicy`、执行宽严 `FenceRunPolicy`、
 //!   落点授不上的中性事实 `FenceBlocked`、守门进程的失败退出码 `FENCE_FAILED`。
 //! 不管：意图怎么从沙箱与模块事实派生（`units/business/tools/domain/fence.rs`）；
-//!   意图怎么落到本机机制（`detail/confine` 的平台实现）；按次租约与全局沙箱要求（`kernel/domain/fence.rs`）。
+//!   意图怎么落到本机机制（`detail/confine` 的平台实现）；按次租约与按次围栏要求（`kernel/domain/fence.rs`）。
 //! 联动：由 `src/kernel/api/fence.rs` 重导出；守门进程协议与工具执行层消费它。
 
 use serde::{Deserialize, Serialize};
@@ -53,16 +53,24 @@ pub const LINUX_READ_ONLY_BASELINE: &[&str] = &[
 /// 约束：只给这些设备文件本身，不给整个 /dev；其余基线路径仍只读。
 pub const LINUX_WRITABLE_BASELINE: &[&str] = &["/dev/null"];
 
-/// 目的：守门进程执行时的全局沙箱要求——机制装不上时是降级还是拒绝。
-/// 约束：`allow_degraded` 只来自本进程的启动问答；不落盘。
+/// 目的：这一趟执行对围栏机制的要求——机制装不上时是降级还是拒绝。
+/// 约束：由本次会话的 `AccessPlan` 编译而来；`allow_degraded` 不落盘，只随请求走。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FenceRunPolicy {
     #[serde(default)]
     pub require_fs: bool,
     #[serde(default)]
     pub require_net: bool,
+    #[serde(default)]
+    pub require_tree: bool,
+    #[serde(default)]
+    pub require_env: bool,
     #[serde(default = "default_allow_degraded")]
     pub allow_degraded: bool,
+    /// 目的：这一趟**不做任何 OS 围栏**（会话选了「无沙箱」）：机制侧不装围栏，也不要求它。
+    /// 约束：只对显式选择生效；它不改变任何路径授予或网络意图，只让机制如实放行。
+    #[serde(default)]
+    pub unfenced: bool,
 }
 
 fn default_allow_degraded() -> bool {
@@ -74,7 +82,10 @@ impl Default for FenceRunPolicy {
         FenceRunPolicy {
             require_fs: false,
             require_net: false,
+            require_tree: false,
+            require_env: false,
             allow_degraded: true,
+            unfenced: false,
         }
     }
 }
@@ -138,7 +149,7 @@ impl Grant {
         }
     }
 }
-/// 目的：出站网络的意图（全局 `sandbox.policy.network` 与会话权限的合成结果）。
+/// 目的：出站网络的意图（由会话的 `AccessPlan` 编译而来）。
 /// 约束：Windows 只放行公网出站，不授 private network / loopback；要连宿主回环只能显式要 `Local`（由中继落实）；
 ///   Linux 的 `Off` 用 seccomp 拒绝非本地 socket（`Public` 不装网络过滤器）；macOS 放行 `network-outbound`。
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

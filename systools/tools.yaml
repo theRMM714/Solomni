@@ -280,21 +280,25 @@ tools:
         desc: 工作名（落盘目录名）；省略 = 由核心派生并保证不重名
       sandbox:
         type: object
+        required: true
         desc: |-
-          执行环境声明 {"policy":"策略 id","params":{"guest":"虚拟根名"},"pins":{}}——可选策略与参数由后端按策略自己的声明给
-          （工作台的新建向导与配置界面读同一份）。仅人经呈现层可用：代理建的子会话**永远继承**父会话的执行环境
+          执行环境声明 {"policy":"策略 id","params":{"guest":"虚拟根名"},"pins":{},"acknowledge":false}——创建会话时**必选**，
+          没有缺省策略；可选策略、参数与说明由后端按策略自己的声明给（新建向导与配置界面读同一份）。
+          policy=none（无沙箱）必须 acknowledge=true 显式确认风险，且工作台固定 plain。
+          仅人经呈现层可用：代理建的子会话**永远继承**父会话的执行环境（含 acknowledge）
       workspace:
         type: string
         desc: 仅人经呈现层可用：共享区主副本绑定的外部工作区根（已存在的绝对目录）；省略 = 会话内 work/。子会话继承父会话，不接受自选
       bench:
         type: object
         desc: |-
-          工作台声明 {"policy":"策略 id"}：versioned（默认，建版本库、可提交 / 回档 / 留档）或 plain（不版本控制）——
-          可选值与每项的说明由后端登记表给（新建向导与配置界面读同一份）。仅人经呈现层可用：代理建的子会话**永远继承**父会话的工作台
+          工作台声明 {"policy":"策略 id"}：versioned（建版本库、可提交 / 回档 / 留档）或 plain（不版本控制）——
+          可选值与每项的说明由后端登记表给（新建向导与配置界面读同一份）。缺省按执行环境定：带围栏用 versioned，
+          无沙箱固定 plain（显式选 versioned 会被拒）。仅人经呈现层可用：代理建的子会话**永远继承**父会话的工作台
 
       permission:
         type: string
-        desc: 创建时的网络档位：offline / online（仅人经呈现层；代理子会话继承父 ceiling）；全局网络关闭时 online 会被拒绝
+        desc: 创建时的网络档位：offline / online（仅人经呈现层；代理子会话继承父 ceiling）；online 要求所选执行环境具备出站网络能力，没有就拒绝
       context_freshness:
         type: boolean
         desc: 仅人经呈现层可用：建会话时就打开过期内容替换（读过的文件被改后，那条工具结果在发给模型前换成占位符）；省略 = 关

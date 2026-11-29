@@ -121,6 +121,7 @@ impl Work {
         side: crate::units::pure::exec_model::api::Side,
         parent: Option<&str>,
         bench: Option<&str>,
+        fenced: bool,
     ) -> Result<crate::units::business::session_model::api::WorkspaceDecl, String> {
         if let Some(p) = parent {
             if raw.is_some() {
@@ -140,7 +141,7 @@ impl Work {
         // 工作台策略在这一步收口：没登记就如实拒绝（界面照 `bench_choices` 渲染，可选值只在策略表里有权威）。
         let policy = match bench.map(str::trim).filter(|s| !s.is_empty()) {
             Some(id) => {
-                if self.bench_policies.get(id).is_none() {
+                let Some(p) = self.bench_policies.get(id) else {
                     let known: Vec<String> = self
                         .bench_policies
                         .list()
@@ -152,10 +153,35 @@ impl Work {
                         id,
                         known.join(" / ")
                     ));
+                };
+                if !fenced && p.needs_fence() {
+                    let plain = self
+                        .bench_policies
+                        .list()
+                        .into_iter()
+                        .find(|p| !p.needs_fence())
+                        .map(|p| p.name().to_string())
+                        .unwrap_or_default();
+                    return Err(format!(
+                        "无沙箱只能用不需要文件围栏的工作台：「{}」需要围栏，请改选「{}」或换一个执行环境",
+                        p.name(),
+                        plain
+                    ));
                 }
                 id.to_string()
             }
-            None => crate::units::business::session_model::api::DEFAULT_POLICY.to_string(),
+            // 没自选工作台：按这一侧有没有围栏挑**登记表里第一个**合适的，不写死某个策略。
+            None => {
+                let want_fence = fenced;
+                self.bench_policies
+                    .list()
+                    .into_iter()
+                    .find(|p| p.needs_fence() == want_fence)
+                    .map(|p| p.id().to_string())
+                    .unwrap_or_else(|| {
+                        crate::units::business::session_model::api::DEFAULT_POLICY.to_string()
+                    })
+            }
         };
         let Some(raw) = raw else {
             return Ok(crate::units::business::session_model::api::WorkspaceDecl {
@@ -193,9 +219,26 @@ impl Work {
             )
         })?;
         let driven = decl.driven();
+        // 执行环境属于**主会话**：子会话整段沿用父会话的声明与事实（父会话的事实在建它时已经验过），
+        // 自己给的那份不生效——代理可能照着工具契约随手填一个，不能让它换掉整棵子树的执行环境。
+        let parent_meta = match parent {
+            Some(p) => Some(self.history.meta(&work_root(self.history.as_ref(), p)?)?),
+            None => None,
+        };
+        let sandbox_decl = match &parent_meta {
+            Some(m) => m.sandbox.clone(),
+            None => spec.sandbox.clone(),
+        };
         // 执行环境的声明在这里先过策略自己的校验，再解析成事实一次：寻址、承载与运行包都读同一份派生值。
-        self.policies.check(&spec.sandbox)?;
-        let sandbox_facts = self.policies.facts(&spec.sandbox)?;
+        self.policies.check(&sandbox_decl)?;
+        let sandbox_facts = self.policies.facts(&sandbox_decl)?;
+        // 这台机器承载不了就当场拒绝：不静默降级、也不留一个「建了但第一次执行才失败」的会话。
+        // 子会话不重判：它沿用的父会话当时已验过，授权中途变化由执行期如实报。
+        if parent_meta.is_none()
+            && let Some(why) = self.policies.machine_refusal(&sandbox_facts.policy)
+        {
+            return Err(why);
+        }
         if turn.holds(&spec.name)
             || self.history.load(&spec.name).is_ok()
             || turn.is_starting(&spec.name)
@@ -208,6 +251,7 @@ impl Work {
             sandbox_facts.side,
             parent,
             spec.bench.as_deref(),
+            self.policies.fenced(&sandbox_decl),
         )?;
         // **代理形态**（第三人形态）：没有名单、没有需求——用户选这一形态就是**授予全权**。
         // 它不是一个 agent 工作，装配与其余形态没有共同点，所以在这里就地分岔、不往下走。
@@ -231,8 +275,8 @@ impl Work {
                     name: &spec.name,
                     kind: &spec.kind,
                     granted_at: crate::kernel::api::procs::unix_seconds(),
-                    sandbox: spec.sandbox.clone(),
-                    // 代理不特殊：创建时给什么档就是什么档，没给就跟随全局默认。
+                    sandbox: sandbox_decl.clone(),
+                    // 代理不特殊：用的仍是这次解析出来的执行环境（创建必选，没有缺省项）。
                     profile: spec.permission,
                     workspace,
                     freshness: spec.freshness,
@@ -334,7 +378,7 @@ impl Work {
         let agent_names: Vec<String> = metas.iter().map(|m| m.name.clone()).collect();
         // 过期内容替换与保底是**工作根**的会话级事实：顶层由创建向导决定，子会话沿根继承。
         let (freshness_on, freshness_keep) = spec.freshness.unwrap_or((false, 80));
-        let meta = SessionMeta {
+        let mut meta = SessionMeta {
             usage_totals: Default::default(),
             context_freshness: freshness_on,
             freshness_keep_percent: freshness_keep,
@@ -350,15 +394,11 @@ impl Work {
             node: None,
             delegation: None,
             // 环境属于主会话：子会话整段沿用父会话的声明与事实（策略 / 参数 / 定版）；
-            // 顶层来自**用户在创建向导里的选择**（默认 = 设置里的 `default_sandbox`）。承载不了由下面如实拒绝。
-            sandbox: match parent {
-                Some(p) => self.history.meta(p)?.sandbox.clone(),
-                None => spec.sandbox.clone(),
-            },
-            facts: match parent {
-                Some(p) => self.history.meta(p)?.facts.clone(),
-                None => sandbox_facts.clone(),
-            },
+            // 顶层来自**用户在创建向导里的选择**（必填，没有全局默认）。承载不了由下面如实拒绝。
+            sandbox: sandbox_decl.clone(),
+            facts: sandbox_facts.clone(),
+            // 访问计划随环境声明定稿；子会话整段沿用父会话（根上那一份）。
+            access: Default::default(),
             // 外部根只写在工作根上；子会话沿 parent 链继承，自己只写一份**没有根、但带着同一个策略**的声明
             // （工作台按本会话 meta 取，策略不落到自己身上就会被当成"没登记"）。
             workspace: if parent.is_none() {
@@ -384,10 +424,16 @@ impl Work {
             thinking: None,
             run: RunState::Active,
         };
-        // 联网档的前置条件不具备时不允许创建：先算这条会话的生效权限，再问全局总开关。
+        // 联网档的前置条件不具备时不允许创建：先算这条会话的生效权限，再看所选策略是否具备出站能力。
         // 必须在建工作区之前收口——拒绝就该什么都不留下。
-        let effective = turn.permissions_for(registry, &meta)?;
-        ensure_online_allowed(registry, effective.profile)?;
+        let effective = turn.permissions_for(&meta)?;
+        ensure_online_allowed(&self.policies, &meta.sandbox, effective.profile)?;
+        meta.access = match &parent_meta {
+            Some(m) => m.access.clone(),
+            None => self
+                .policies
+                .access(&meta.sandbox, &meta.facts, &effective)?,
+        };
         // 承载校验：默认档位的前置条件不具备时**不允许创建虚拟机档会话**（用户环境问题，不是选型问题）。
         if let Some(why) = self.policies.refusal(&meta.sandbox, &meta.target()) {
             return Err(why);
@@ -409,7 +455,7 @@ impl Work {
             self.log
                 .warn("work::create_work", &format!("工作区初始导入失败：{}", e));
         }
-        let sandboxes = turn.sandboxes(registry, host, &meta, &roster)?;
+        let sandboxes = turn.sandboxes(host, &meta, &roster)?;
         // 扫描事实如实埋点：本会话用到的模块里，哪些声明的运行包不在包库（缺包同样会在下面按计划拒绝，文件与 guest 声明都看）。
         // 虚拟机档缺包在「开始」前就拒绝；这里的警告只补一条扫描事实。本机档由宿主计划在工具执行时如实拒绝。
         let session_modules: Vec<Module> = roster
@@ -464,7 +510,7 @@ impl Work {
             &session_modules,
             &missing,
             meta.facts.guest.as_deref(),
-            registry.app().sandbox.policy.network,
+            meta.access.net.on(),
         )?;
         self.log.info(
             "work::create_work",
@@ -485,8 +531,8 @@ impl Work {
             let (lease, scope_meta) = guest_scope(self.history.as_ref(), &meta)?
                 .ok_or_else(|| "虚拟机档会话没有解析出 guest 作用域".to_string())?;
             let tree = tree_meta(self.history.as_ref(), &scope_meta, Some(&meta))?;
-            let tree_plan = self.plan_for_meta_with(registry, host, &tree, &roster)?;
-            let tree_sandboxes = turn.sandboxes(registry, host, &tree, &roster)?;
+            let tree_plan = self.plan_for_meta_with(host, &tree, &roster)?;
+            let tree_sandboxes = turn.sandboxes(host, &tree, &roster)?;
             // 运行包不做动态加载：新子会话的包已被这台 guest 装载就直接加入；
             // 引入新包时要等树空闲后按聚合后的 meta 重建这台共享 guest。
             let want: Vec<String> = tree_plan
@@ -515,6 +561,7 @@ impl Work {
                 &tree_sandboxes,
                 restart,
                 &lease,
+                tree.access.net.on(),
             ))
         } else {
             None
@@ -622,12 +669,12 @@ impl Work {
                     channel,
                     &sb,
                     unavailable,
-                    registry.app().sandbox.policy.network,
                     guest,
                     &meta.facts,
                     &meta.sandbox,
                     &lease,
                     &host_plan,
+                    &meta.access,
                     &meta.spec,
                     &meta.workspace,
                 );
@@ -725,14 +772,21 @@ impl Work {
         let roster = self.modules.roster();
         // 共享 guest 的装配按整棵树算：proxy 根自己没有名单，子工作的 agent / 模块 / 包都要进来。
         let tree = tree_meta(self.history.as_ref(), &scope_meta, None)?;
-        let plan = self.plan_for_meta_with(registry, probe.as_ref(), &tree, &roster)?;
-        let sandboxes = turn.sandboxes(registry, probe.as_ref(), &tree, &roster)?;
+        let plan = self.plan_for_meta_with(probe.as_ref(), &tree, &roster)?;
+        let sandboxes = turn.sandboxes(probe.as_ref(), &tree, &roster)?;
         Ok(Some(self.guest_boot(
-            registry, probe, &plan, &sandboxes, false, &lease,
+            registry,
+            probe,
+            &plan,
+            &sandboxes,
+            false,
+            &lease,
+            scope_meta.access.net.on(),
         )))
     }
 
     /// 目的：把"起 guest"这一段打包成交给调用方线程的活——核心只准备参数，不在这里拉起。
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn guest_boot(
         &self,
         registry: &dyn Registry,
@@ -741,6 +795,7 @@ impl Work {
         sandboxes: &crate::units::business::workbench::api::Benches,
         restart: bool,
         lease: &str,
+        net: bool,
     ) -> GuestBoot {
         let tools = self.virtual_tools(registry);
         let share_tool = tools.share.located().map(str::to_string);
@@ -761,14 +816,11 @@ impl Work {
             Arc::clone(probe),
             Arc::clone(&self.log),
             registry.app().max_guests,
-            crate::units::business::tools::api::host_read_roots(
-                &registry.app().sandbox.policy.host_read_roots,
-            ),
             tools.qemu.located().map(str::to_string),
             share_tool,
             shares,
             lease.to_string(),
-            registry.app().sandbox.policy.network,
+            net,
             plan.clone(),
             sandboxes.clone(),
             restart,
@@ -804,6 +856,9 @@ impl Work {
         // 执行环境的事实在这里求一次：承载判定与落盘都用它，策略实现由注册表给。
         self.policies.check(&sandbox)?;
         let facts = self.policies.facts(&sandbox)?;
+        if let Some(why) = self.policies.machine_refusal(&facts.policy) {
+            return Err(why);
+        }
         let target = sandbox.target(&facts);
         // 与其余形态同一把尺子：虚拟机档的承载不成立就不建（用户环境问题，不是选型问题）。
         if let Some(why) = self.policies.refusal(&sandbox, &target) {
@@ -819,7 +874,7 @@ impl Work {
                 kind
             )
         })?;
-        let meta = SessionMeta {
+        let mut meta = SessionMeta {
             usage_totals: Default::default(),
             context_freshness: freshness_on,
             freshness_keep_percent: freshness_keep,
@@ -832,6 +887,7 @@ impl Work {
             agents: Vec::new(),
             sandbox: sandbox.clone(),
             facts,
+            access: Default::default(),
             permission: crate::units::pure::permission::api::PermissionOverride {
                 ceiling: profile.map(|p| crate::units::pure::permission::api::PermissionLayer {
                     profile: Some(p),
@@ -845,9 +901,12 @@ impl Work {
             workspace: workspace.clone(),
             run: RunState::Active,
         };
-        // 代理会话与普通会话同一把尺子：生效档为联网时，全局总开关必须已经打开。
-        let effective = turn.permissions_for(registry, &meta)?;
-        ensure_online_allowed(registry, effective.profile)?;
+        // 代理会话与普通会话同一把尺子：生效档为联网时，所选策略必须声明具备出站能力。
+        let effective = turn.permissions_for(&meta)?;
+        ensure_online_allowed(&self.policies, &meta.sandbox, effective.profile)?;
+        meta.access = self
+            .policies
+            .access(&meta.sandbox, &meta.facts, &effective)?;
         self.workspace.bind(name, workspace.root.as_deref())?;
         self.workspace.ensure_layout(
             name,

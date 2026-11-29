@@ -271,7 +271,7 @@ impl Core {
                     name,
                     kind: crate::units::business::session_model::api::PROXY,
                     granted_at,
-                    sandbox: Default::default(),
+                    sandbox: crate::units::business::sandbox::api::SandboxDecl::host(),
                     profile: None,
                     workspace: Default::default(),
                     freshness: None,

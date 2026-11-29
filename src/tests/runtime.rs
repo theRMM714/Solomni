@@ -88,7 +88,7 @@ fn runtime_for_vm(
     let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
     Core::new(
         crate::tests::root_dir(),
-        registry_service(InMemorySettings::with_tier(Side::Guest), Arc::clone(&llm)),
+        registry_service(InMemorySettings::new(), Arc::clone(&llm)),
         test_history(),
         work.layout.clone(),
         work.versions.clone(),
@@ -451,6 +451,7 @@ pub(crate) fn vm_edit_from_host_to_vm_keeps_external_workspace_mounts() {
                 policy: "vm".to_string(),
                 params: serde_json::json!({ "guest": guest }),
                 pins: BTreeMap::new(),
+                acknowledge: false,
             },
             permission: None,
             shared: None,
@@ -539,11 +540,7 @@ pub(crate) fn vm_tool_paths_follow_provisioned_packages_without_restart() {
         test_provision_with_root(vec![installed_dep("vm.qemu.linux", probe)], Some(&root));
 
     // 没登记：按项目内补齐的那一个判 → 这一项成立，且文案说清是按哪条路找到的。
-    let core = runtime_rooted(
-        &root,
-        InMemorySettings::with_tier(Side::Host),
-        Arc::clone(&provision),
-    );
+    let core = runtime_rooted(&root, InMemorySettings::new(), Arc::clone(&provision));
     let choices = core.sandbox_choices();
     let qemu = choices
         .policies

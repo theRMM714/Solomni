@@ -1,15 +1,14 @@
 //! 目的：钉住「一席的生效面」三处派生——权限链（会话模型）、共享区归属与沙箱清单（工作台）、工具运行环境（工具单元）。
 //! 管：`session_model::api::permissions` 的档位求交、`workspace::api::scope_from` 与 `seat_benches` 的落值、
-//!   `tools::api::member_env` 与 `host_read_roots` 的环境派生；纯内存，不碰端口、不落盘。
+//!   `tools::api::member_env` 的环境派生；纯内存，不碰端口、不落盘。
 //! 不管：取事实（`turn` 的 service 层）、机制侧怎么用围栏。
 //! 联动：`turn/turn/service/facts.rs` 取好会话链与包事实后转调这三处；改派生规则必须同改断言。
 
 use crate::tests::doubles::module_of;
-use crate::units::business::catalog::registry::api::AppSettings;
 use crate::units::business::session_model::api::{
     MEETING, RunState, SINGLE, SessionMeta, WorkspaceDecl,
 };
-use crate::units::business::tools::api::{MemberEnvFacts, host_read_roots, member_env};
+use crate::units::business::tools::api::{MemberEnvFacts, member_env};
 use crate::units::business::workbench::api::{Area, Bench, WorkRoots};
 use crate::units::business::workspace::api::{
     ModuleDir, SeatFacts, SeatPlan, edit_of, edit_params, scope_from, seat_benches,
@@ -46,6 +45,11 @@ fn meta(name: &str, parent: Option<&str>, tier: Side, kind: &str) -> SessionMeta
             ..Default::default()
         },
         permission: PermissionOverride::default(),
+        access: if tier == Side::Guest {
+            crate::units::business::sandbox::api::AccessPlan::vm(false)
+        } else {
+            crate::units::business::sandbox::api::AccessPlan::host(false)
+        },
         workspace: WorkspaceDecl::default(),
         parent: parent.map(str::to_string),
         node: None,
@@ -65,7 +69,6 @@ fn sandbox() -> Bench {
         private: PathBuf::from("work/a"),
         modules: BTreeMap::new(),
         module_data: Default::default(),
-        permissions: PermissionDefaults::default().to_permission_set(),
         scope: SharedScope::default(),
         path_codec: None,
         filter_rules: PathBuf::from(".work").join(".workignore"),
@@ -82,8 +85,9 @@ fn with_shared(mut decl: WorkspaceDecl, edit: SharedEdit) -> WorkspaceDecl {
 /// 目的：网络档位沿链求值——全局默认 → 根覆盖 → 每层子会话收窄；子会话不能选比父更宽的档。
 #[test]
 fn profile_narrows_with_the_chain() {
-    let mut app = AppSettings::default();
-    app.sandbox.defaults.profile = ProfileId::Online;
+    let defaults = PermissionDefaults {
+        profile: ProfileId::Online,
+    };
     let mut root = meta("root", None, Side::Host, SINGLE);
     root.permission = PermissionOverride {
         ceiling: Some(PermissionLayer {
@@ -100,7 +104,7 @@ fn profile_narrows_with_the_chain() {
     };
     let ok = crate::units::business::session_model::api::permissions(
         &[root.clone(), child.clone()],
-        &app.sandbox.defaults,
+        &defaults,
     )
     .expect("档位链应能求值");
     assert_eq!(
@@ -114,7 +118,7 @@ fn profile_narrows_with_the_chain() {
     });
     let why = crate::units::business::session_model::api::permissions(
         &[root, child],
-        &app.sandbox.defaults,
+        &PermissionDefaults::default(),
     )
     .expect_err("子会话不能放宽档位");
     assert!(why.contains("更宽"), "拒绝文案要说清是「更宽」：{}", why);
@@ -123,13 +127,8 @@ fn profile_narrows_with_the_chain() {
 /// 目的：共享区归属沿链求值——全局默认 → 根覆盖 → 子会话收窄；全局硬黑名单最后并上。
 #[test]
 fn shared_scope_applies_root_then_narrows_and_keeps_hard_deny() {
-    let mut app = AppSettings::default();
-    app.sandbox.scope = SharedScope {
-        read: ScopeMode::All,
-        write: ScopeMode::Paths(vec!["docs".to_string()]),
-        deny: Vec::new(),
-    };
-    app.sandbox.policy.deny = vec!["secret/".to_string()];
+    let base = SharedScope::default();
+    let hard_deny = ["secret/".to_string()];
     let mut root = meta("root", None, Side::Host, SINGLE);
     root.workspace = with_shared(
         root.workspace.clone(),
@@ -155,8 +154,8 @@ fn shared_scope_applies_root_then_narrows_and_keeps_hard_deny() {
             root.workspace.params.clone(),
             child.workspace.params.clone(),
         ],
-        &app.sandbox.scope,
-        &app.sandbox.policy.deny,
+        &base,
+        &hard_deny,
     )
     .expect("共享区归属应能求值");
     assert_eq!(out.read, ScopeMode::Paths(vec!["docs".to_string()]));
@@ -177,8 +176,8 @@ fn shared_scope_applies_root_then_narrows_and_keeps_hard_deny() {
     );
     let why = scope_from(
         &[root.workspace.params, child.workspace.params],
-        &app.sandbox.scope,
-        &app.sandbox.policy.deny,
+        &base,
+        &hard_deny,
     )
     .expect_err("子会话不能放宽共享区范围");
     assert!(why.contains("收窄"), "拒绝文案要说清是收窄：{}", why);
@@ -218,8 +217,7 @@ fn member_env_merges_package_roots_once_and_only_host_tier_keeps_base_roots() {
         BTreeMap::from([("m1".to_string(), vec![("K".to_string(), "V".to_string())])]);
     let host = member_env(&MemberEnvFacts {
         bench: &sb,
-        host_read_roots: &[],
-        net: false,
+        net: crate::kernel::api::fence::NetPolicy::Off,
         side: Side::Host,
         base_roots: &base,
         package_roots: &package_roots,
@@ -251,8 +249,7 @@ fn member_env_merges_package_roots_once_and_only_host_tier_keeps_base_roots() {
     );
     let vm = member_env(&MemberEnvFacts {
         bench: &sb,
-        host_read_roots: &[],
-        net: false,
+        net: crate::kernel::api::fence::NetPolicy::Off,
         side: Side::Guest,
         base_roots: &base,
         package_roots: &package_roots,
@@ -263,22 +260,6 @@ fn member_env_merges_package_roots_once_and_only_host_tier_keeps_base_roots() {
         vm.runtime_roots,
         vec![PathBuf::from("rt/pkg-a"), PathBuf::from("rt/pkg-b")],
         "VM 档不带宿主工具链根"
-    );
-}
-
-/// 目的：主机只读根只从全局策略派生——路径逐条去空白、丢掉空项，顺序不变。
-#[test]
-fn host_read_roots_drop_blank_entries() {
-    let mut app = AppSettings::default();
-    assert!(
-        host_read_roots(&app.sandbox.policy.host_read_roots).is_empty(),
-        "缺省一个只读根都不放行"
-    );
-    app.sandbox.policy.host_read_roots = vec!["  /tmp  ".to_string(), String::new()];
-    assert_eq!(
-        host_read_roots(&app.sandbox.policy.host_read_roots),
-        vec![PathBuf::from("/tmp")],
-        "逐条去空白、丢掉空项，只回用户的非空根"
     );
 }
 
@@ -308,19 +289,16 @@ fn seat_benches_give_each_agent_only_its_own_modules() {
         store: PathBuf::from("store"),
     };
     let decl = WorkspaceDecl::default();
-    let permissions = PermissionDefaults::default().to_permission_set();
     let seats = vec![
         SeatPlan {
             agent: "a".to_string(),
             modules: vec!["m1".to_string()],
-            permissions: permissions.clone(),
             params: vec![decl.params.clone()],
             private: None,
         },
         SeatPlan {
             agent: "b".to_string(),
             modules: vec!["m2".to_string()],
-            permissions,
             params: vec![decl.params.clone()],
             private: None,
         },
@@ -367,7 +345,6 @@ fn a_shared_writable_layout_is_a_single_tree() {
     let seats = vec![SeatPlan {
         agent: "a".to_string(),
         modules: Vec::new(),
-        permissions: PermissionDefaults::default().to_permission_set(),
         params: vec![WorkspaceDecl::default().params],
         private: None,
     }];
@@ -412,7 +389,6 @@ fn a_seat_without_a_private_root_is_reported_by_name() {
         seats: &[SeatPlan {
             agent: "a".to_string(),
             modules: Vec::new(),
-            permissions: PermissionDefaults::default().to_permission_set(),
             params: vec![WorkspaceDecl::default().params],
             private: None,
         }],

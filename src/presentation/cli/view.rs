@@ -126,16 +126,12 @@ pub(super) fn startup_tagline() -> String {
 pub(super) fn startup_facts(faces: &Faces) -> Vec<String> {
     let agents = faces.registry.agents().map(|a| a.len()).unwrap_or(0);
     let modules = faces.modules.roster().map(|r| r.modules.len()).unwrap_or(0);
-    let sandbox = faces
-        .registry
-        .settings()
-        .map(|s| s.default_sandbox.policy)
-        .unwrap_or_else(|_| "host".to_string());
     let model = faces.registry.core_model().ok().flatten();
     vec![
         fact("agent", &agents.to_string()),
         fact("模块", &modules.to_string()),
-        fact("执行环境", &sandbox),
+        // 执行环境是创建会话时的必选项，启动页不再报一个全局默认值。
+        fact("执行环境", "创建时选择"),
         fact("模型", model.as_deref().unwrap_or("（未设定）")),
     ]
 }
@@ -143,15 +139,9 @@ pub(super) fn startup_facts(faces: &Faces) -> Vec<String> {
 /// 目的：状态行：就绪、核心默认模型与执行环境。
 pub(super) fn startup_status(faces: &Faces) -> String {
     let model = faces.registry.core_model().ok().flatten();
-    let sandbox = faces
-        .registry
-        .settings()
-        .map(|s| s.default_sandbox.policy)
-        .unwrap_or_else(|_| "host".to_string());
     format!(
-        "● 就绪 · 模型 {} · 执行环境 {}",
-        model.as_deref().unwrap_or("（未设定）"),
-        sandbox
+        "● 就绪 · 模型 {} · 执行环境创建时选择",
+        model.as_deref().unwrap_or("（未设定）")
     )
 }
 
@@ -171,14 +161,8 @@ pub(super) fn print_roster(faces: &Faces) {
             return;
         }
     };
-    let sandbox = match faces.registry.settings() {
-        Ok(s) => s.default_sandbox,
-        Err(e) => {
-            term::say(&format!("[错误] {}", e));
-            return;
-        }
-    };
-    // 运行能力报告与模块清单同源：按默认执行环境如实报（缺包不是崩溃，工具按执行环境不可用）。
+    // 运行能力报告与模块清单同源：按带围栏的本机档如实报（缺包不是崩溃，工具按执行环境不可用）。
+    let sandbox = crate::units::business::sandbox::api::SandboxDecl::host();
     let report = match faces.work.runtime_report(&sandbox) {
         Ok(r) => r,
         Err(e) => {

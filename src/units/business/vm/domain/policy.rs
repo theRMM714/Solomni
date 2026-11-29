@@ -5,8 +5,9 @@
 
 use crate::kernel::ports::HostProbe;
 use crate::units::business::sandbox::api::{
-    ExecKind, ExecOutcome, ExecRequest, Machine, OpenRequest, PolicyDecl, Readiness, Sandbox,
-    SandboxDecl, SandboxFacts, SandboxPolicy, VM_POLICY, guest_image_of, guest_runtimes_of,
+    AccessPlan, ExecKind, ExecOutcome, ExecRequest, Machine, OpenRequest, PolicyDecl, Readiness,
+    Sandbox, SandboxDecl, SandboxFacts, SandboxPolicy, VM_POLICY, guest_image_of,
+    guest_runtimes_of,
 };
 use crate::units::business::vm::api::{GuestRun, OutputLimit, Vm, VmInputs, VmTools};
 use crate::units::pure::exec_model::api::{Fixer, Side, TargetSpec};
@@ -75,6 +76,15 @@ impl SandboxPolicy for VmPolicy {
             id: VM_POLICY.to_string(),
             name: "客机".to_string(),
             hint: "在虚拟机里跑（镜像与运行包按 guest 走）".to_string(),
+            desc: "在隔离的虚拟机里执行：文件、网络与进程都在客机内，不碰本机目录。\n\
+                   需要先在设置里装好虚拟根，并保证本机支持硬件虚拟化。"
+                .to_string(),
+            capabilities: vec![
+                crate::units::business::sandbox::api::PolicyCapability::Fenced,
+                crate::units::business::sandbox::api::PolicyCapability::VmGuest,
+                crate::units::business::sandbox::api::PolicyCapability::NetOff,
+                crate::units::business::sandbox::api::PolicyCapability::NetPublic,
+            ],
             params: Some(params),
             // 虚拟根清单是 provision 的事实：策略只说"这个参数要从虚拟根域里挑"，不抄清单。
             choices: BTreeMap::from([("guest".to_string(), "guests".to_string())]),
@@ -169,6 +179,17 @@ impl SandboxPolicy for VmPolicy {
             tools: &tools,
             probe: self.probe.as_ref(),
         })
+    }
+
+    /// 目的：客机档的访问计划——隔离在 guest 里成立，本机不再叠加文件/网络/进程围栏。
+    /// 约束：网络意图仍按会话档位（断网 = guest 不出站）；无围栏不适用（guest 本身就是边界）。
+    fn access(
+        &self,
+        _decl: &SandboxDecl,
+        _facts: &SandboxFacts,
+        permission: &crate::units::pure::permission::api::PermissionSet,
+    ) -> Result<AccessPlan, String> {
+        Ok(AccessPlan::vm(permission.allows_network()))
     }
 
     fn open(&self, req: &OpenRequest<'_>) -> Result<Arc<dyn Sandbox>, String> {

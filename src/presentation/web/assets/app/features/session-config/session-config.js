@@ -57,6 +57,7 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
       policy: (cfg.sandbox && cfg.sandbox.policy) || '',
       params: Object.assign({}, (cfg.sandbox && cfg.sandbox.params) || {}),
       pins: Object.assign({}, (cfg.sandbox && cfg.sandbox.pins) || {}),
+      acknowledge: !!(cfg.sandbox && cfg.sandbox.acknowledge),
     },
     pins: {},
     permission: cfg.permission || { profile: 'offline', shared: { read: 'all', write: 'all', deny: [] } },
@@ -106,6 +107,8 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
     rr.box.addEventListener('change', () => {
       if (!rr.box.checked) return;
       draft.sandbox.policy = p.decl.id; draft.sandbox.params = {};
+      // 无围栏的执行环境要显式确认：选了它就带上确认标记（后端只认带确认的 none）。
+      draft.sandbox.acknowledge = !((p.decl.capabilities || []).includes('fenced'));
       renderSandbox();
     });
     secT.appendChild(rr.wrap);
@@ -358,7 +361,7 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
     const body = {
       agents: draft.agents.map((a) => ({ name: a.name.trim(), modules: a.modules.slice(), model: a.model || '', chara: a.chara || '' })),
       // 执行环境整份提交：策略 + 参数 + 定版（定版是会话级选择，跟着执行环境走）。
-      sandbox: { policy: draft.sandbox.policy, params: draft.sandbox.params, pins: pins },
+      sandbox: { policy: draft.sandbox.policy, params: draft.sandbox.params, pins: pins, acknowledge: !!draft.sandbox.acknowledge },
       permission: { profile: prof.value },
       shared: {
         read: getRead(),

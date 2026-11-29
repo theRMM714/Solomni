@@ -11,7 +11,7 @@ let field;
 export function mount(root, deps) {
   ({ doc, api, ui, state } = deps);
   ({ field } = ui);
-  Object.assign(root, { buildGeneratePage, buildSandboxPage, buildPermissionsPage, buildResourcesPage });
+  Object.assign(root, { buildGeneratePage, buildSandboxPage, buildResourcesPage });
 }
 /// 分区标题：把一页的字段分成可扫的几组，组间画一条细线。
 function secTitle(text) {
@@ -35,32 +35,12 @@ function buildGeneratePage(c, f) {
   c.body.appendChild(field('压缩用模型', f.compactModel, settingsCopy.compactModel));
 }
 
-/// 2 页：沙箱围栏（全局硬约束）。
+/// 2 页：沙箱围栏。策略在创建会话时选（本机围栏 / 无沙箱 / 客机），这里只剩机器级授权。
 function buildSandboxPage(c, f) {
   c.body.appendChild(ui.detail(settingsCopy.sandboxHard));
-  c.body.appendChild(secTitle('围栏策略'));
-  c.body.appendChild(f.network.wrap);
-  c.body.appendChild(field('文件系统围栏', f.enFs));
-  c.body.appendChild(field('网络围栏（仅在网络关闭时需要）', f.enNet));
-  c.body.appendChild(field('进程树围栏', f.enTree));
-  c.body.appendChild(field('环境白名单', f.enEnv));
-  c.body.appendChild(field('机制不可用时', f.onUnavailable));
   c.body.appendChild(secTitle('Windows 容器'));
   c.body.appendChild(f.writeAcl.wrap);
   c.body.appendChild(ui.detail(settingsCopy.windowsAcl));
-}
-
-/// 3 页：权限默认值。
-function buildPermissionsPage(c, f) {
-  c.body.appendChild(ui.detail(settingsCopy.permissionDefaults));
-  c.body.appendChild(secTitle('可达范围'));
-  c.body.appendChild(f.hostRoots.f);
-  c.body.appendChild(f.hardDeny.f);
-  c.body.appendChild(secTitle('默认授权'));
-  c.body.appendChild(field('默认网络档位', f.defProfile));
-  c.body.appendChild(f.defSharedRead.wrap);
-  c.body.appendChild(f.defSharedWrite.wrap);
-  c.body.appendChild(f.defDeny.f);
 }
 
 /// 外部工具现状：一行一件——登记值 / 项目内那份 / 这次用哪份 / 能不能用（后端同一个解析器算出来）。

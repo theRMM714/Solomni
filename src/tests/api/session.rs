@@ -38,7 +38,7 @@ fn delete_past_an_archive_reports_the_casualties_and_needs_a_confirm() {
     let faces = crate::presentation::faces::Faces::from_handle(&handle);
     let mut st = faces.registry.settings().expect("读设置");
     st.compact_at_percent = 0;
-    st.sandbox.policy.windows.write_acl = true;
+    st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
         .work
@@ -385,7 +385,7 @@ fn set_settings_action_accepts_max_guests() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     // Windows 上 require 围栏必须授权写 ACL，否则设置本身不合法；这条只验动作参数。
     let mut st = faces.registry.settings().expect("读设置");
-    st.sandbox.policy.windows.write_acl = true;
+    st.sandbox.machine.windows.write_acl = true;
     faces
         .registry
         .set_settings(st)
@@ -406,7 +406,7 @@ fn set_settings_action_accepts_max_guests() {
 fn set_settings_action_accepts_storage() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     let mut st = faces.registry.settings().expect("读设置");
-    st.sandbox.policy.windows.write_acl = true;
+    st.sandbox.machine.windows.write_acl = true;
     faces
         .registry
         .set_settings(st)
@@ -442,7 +442,7 @@ fn set_settings_action_accepts_storage() {
 fn set_settings_action_accepts_compact_options() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     let mut st = faces.registry.settings().expect("读设置");
-    st.sandbox.policy.windows.write_acl = true;
+    st.sandbox.machine.windows.write_acl = true;
     faces
         .registry
         .set_settings(st)
@@ -476,7 +476,7 @@ fn set_settings_action_accepts_compact_options() {
 fn set_settings_action_accepts_external_tool_registrations() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     let mut st = faces.registry.settings().expect("读设置");
-    st.sandbox.policy.windows.write_acl = true;
+    st.sandbox.machine.windows.write_acl = true;
     faces
         .registry
         .set_settings(st)
@@ -617,9 +617,8 @@ fn set_permission_profile_action_switches_the_session_profile() {
     let handle = spawn(vec![module_of("a")], Vec::new());
     let faces = Faces::from_handle(&handle);
     let mut st = faces.registry.settings().expect("读设置");
-    st.sandbox.policy.network = true;
     // Windows 上 require 围栏必须同时授权写 ACL；这里只验网络开关。
-    st.sandbox.policy.windows.write_acl = true;
+    st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let (opened, _) = faces
         .work
@@ -654,14 +653,18 @@ fn set_permission_profile_action_switches_the_session_profile() {
 }
 
 #[test]
-fn set_permission_profile_requires_the_global_network_switch() {
+fn set_permission_profile_requires_a_policy_that_can_reach_the_network() {
     use crate::units::pure::permission::api::ProfileId;
     let handle = spawn(vec![module_of("a")], Vec::new());
     let faces = Faces::from_handle(&handle);
-    let (opened, _) = faces
-        .work
-        .create_work(single_work("w-guard", &["a"]))
-        .expect("建会话");
+    let mut spec = single_work("w-guard", &["a"]);
+    spec.sandbox = crate::units::business::sandbox::api::SandboxDecl {
+        policy: crate::units::business::sandbox::api::NONE_POLICY.to_string(),
+        pins: Default::default(),
+        params: serde_json::Value::Null,
+        acknowledge: true,
+    };
+    let (opened, _) = faces.work.create_work(spec).expect("建会话");
     let sid = opened.sid;
     let switch = |profile: &str| {
         faces.actions.act(ActionCall {
@@ -672,28 +675,13 @@ fn set_permission_profile_requires_the_global_network_switch() {
         })
     };
     let err = switch("online").unwrap_err();
-    assert!(err.contains("允许出站网络"), "{}", err);
+    assert!(err.contains("不支持出站网络"), "{}", err);
     assert_eq!(
         faces.work.config(&sid).unwrap().permission.profile,
         ProfileId::Offline,
         "拒绝后档位不动"
     );
-    // 全局联网后：允许切到联网；仍允许单会话切回离线。
-    let mut st = faces.registry.settings().expect("读设置");
-    st.sandbox.policy.network = true;
-    // Windows 上 require 围栏必须同时授权写 ACL；这里只验网络开关。
-    st.sandbox.policy.windows.write_acl = true;
-    faces.registry.set_settings(st).expect("写设置");
-    switch("online").expect("全局联网后允许切换");
-    assert_eq!(
-        faces.work.config(&sid).unwrap().permission.profile,
-        ProfileId::Online
-    );
-    switch("offline").expect("全局联网时允许单会话断网");
-    assert_eq!(
-        faces.work.config(&sid).unwrap().permission.profile,
-        ProfileId::Offline
-    );
+    switch("offline").expect("断网档位本来就成立");
 }
 
 #[test]

@@ -393,7 +393,7 @@ fn action_table_rejects_unknown_id_value_and_caller() {
         .actions
         .act(call(
             "create_session",
-            serde_json::json!({ "kind": "三个和尚", "agents": [] }),
+            serde_json::json!({ "kind": "三个和尚", "agents": [], "sandbox": { "policy": "host" } }),
             Caller::User,
         ))
         .unwrap_err();

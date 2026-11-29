@@ -9,7 +9,6 @@ use std::sync::Arc;
 use crate::kernel::ports::PathCodec;
 use crate::units::business::workbench::api::{Bench, Benches, WORKIGNORE, WorkRoots};
 use crate::units::business::workspace::domain::scope::scope_from;
-use crate::units::pure::permission::api::PermissionSet;
 
 /// 目的：一个可用的模块目录（由调用方从清单解析好，工作台不认识清单类型）。
 #[derive(Debug, Clone)]
@@ -30,7 +29,7 @@ pub struct SeatPlan {
     /// 目的：这一席用到的模块 id。
     pub modules: Vec<String>,
     /// 目的：这一席的生效网络档位。
-    pub permissions: PermissionSet,
+
     /// 目的：根在前的策略参数链（共享区归属按它派生；字段由本单元解释）。
     pub params: Vec<serde_json::Value>,
     /// 目的：私有根显式指定（代理发言席的目录名与发言人不一致时才给）；None = 按 agent 名从工作区根取。
@@ -101,7 +100,6 @@ pub fn seat_benches(facts: &SeatFacts<'_>) -> Result<Benches, String> {
             private,
             modules,
             module_data,
-            permissions: seat.permissions.clone(),
             scope,
             path_codec: facts.codec.clone(),
             filter_rules: facts.roots.store.join(WORKIGNORE),
