@@ -117,13 +117,15 @@ jobs:
           MUTATION_UNIT: ${{ github.event_name == 'workflow_dispatch' && inputs.unit || '' }}
         run: |
           node tests/mutation-plan.mjs
-          node -e "const p = require('./target/mutation-plan.json'); require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT, 'matrix=' + JSON.stringify(p.include) + '\nshards=' + p.shards.length + '\nmutants=' + (p.mutants || 0) + '\n')"
+          # matrix 必须是对象（分片清单挂在 include 下）；裸数组会让 strategy 求值失败，job 根本不创建。
+          node -e "const p = require('./target/mutation-plan.json'); require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT, 'matrix=' + JSON.stringify(p.matrix) + '\nshards=' + p.shards.length + '\nmutants=' + (p.mutants || 0) + '\n')"
 
   mutation:
     # 分片并行：每片跑同一批变异体的 1/n，各自独立给结论（merge 再拼回一份）。
     name: 突变测试（${{ matrix.shard }}）
     needs: [preflight, plan]
-    if: ${{ always() && !cancelled() && needs.preflight.outputs.skip != 'true' }}
+    # plan 失败/被跳过时没有分片计划，不要靠空矩阵硬造 job（否则只剩策略求值错误）。
+    if: ${{ always() && !cancelled() && needs.preflight.outputs.skip != 'true' && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     strategy:
@@ -210,7 +212,8 @@ jobs:
   merge:
     name: 合并分片报告
     needs: [preflight, mutation]
-    # 分片本身已经给出红绿；这里只把片拼回一份，缺片也照发（如某片超时被取消）。
+    # 分片本身已经给出红绿；这里只把片拼回一份。某片超时被取消时缺片也照发，
+    # 但**一片报告都没有**（矩阵求值失败 / 全被跳过）合并会失败——那时没有结论可发，不能清掉上一份。
     if: ${{ always() && !cancelled() && needs.mutation.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -258,7 +261,23 @@ jobs:
       # actions/checkout v7.0.1：本 job 用 git push 重建 ci-mutation 滚动分支，需要 checkout 凭据；其余 checkout 均已关闭持久化。
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # zizmor: ignore[artipacked] 本 job 需要凭据重建滚动分支
 
-      # 关键：把 ci-mutation 重建为**空分支**再写报告。否则 Contents API 建分支时会以默认分支 HEAD 为底座，
+      # 顺序是硬约束：先取产物并确认报告在，再动分支。反过来（先清空再查）会让「报告缺失」变成
+      # 「分支被清空 + 只打一条 warning」——run 45190171729 就是这样把 weekly 结论弄丢的。
+      - name: 取回突变产物
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: mutation-report
+          path: .
+
+      - name: 确认报告存在
+        run: |
+          if [ ! -s target/mutation-report.json ]; then
+            echo "::error title=没有突变报告::mutation-report 产物缺失或为空；不重建 ci-mutation，保留上一次结论"
+            exit 1
+          fi
+
+      # 把 ci-mutation 重建为**空分支**再写报告。否则 Contents API 建分支时会以默认分支 HEAD 为底座，
       # 把整棵源码树背进报告分支（ci-report 的 publish job 也是这么做的）。
       - name: 把 ci-mutation 重建为空分支
         env:
@@ -273,13 +292,6 @@ jobs:
 
       - name: 恢复源码工作树
         run: git checkout --detach "${GITHUB_SHA}"
-
-      - name: 取回突变产物
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        continue-on-error: true
-        with:
-          name: mutation-report
-          path: .
 
       - name: 写入 ci-mutation 分支（小文本；完整现场在产物里）
         env:
