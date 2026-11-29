@@ -192,6 +192,7 @@ impl ModuleSource for VecSource {
     fn scan(&self) -> crate::units::business::catalog::modules::api::Roster {
         crate::units::business::catalog::modules::api::Roster {
             modules: self.0.clone(),
+            pending: Vec::new(),
             rejected: Vec::new(),
         }
     }

@@ -184,7 +184,14 @@ impl System for SystemService {
 
     fn build(&self, req: BuildRequest) -> Result<Built, Fault> {
         let roster = self.deps.modules.roster();
-        let Some(module) = roster.modules.iter().find(|m| m.manifest.id == req.module) else {
+        // 目的：构建是用户点名的一次显式动作，不把模块交给 agent；待信任模块也能先编出产物，
+        // 信任只挡调用面（待信任的模块不进入 roster.modules，agent 与工具面都看不见）。
+        let Some(module) = roster
+            .modules
+            .iter()
+            .chain(roster.pending.iter())
+            .find(|m| m.manifest.id == req.module)
+        else {
             return Err(Fault::usage(format!(
                 "没有模块「{}」（清单被拒收的话见 --doctor）",
                 req.module

@@ -360,6 +360,11 @@ pub(crate) fn system(root: &Path, base: &BaseFacts) -> Result<SystemService, Str
                         home_docs(root),
                     ),
                 ),
+                Arc::new(
+                    crate::units::business::catalog::modules::detail::YamlModuleTrust::new(
+                        home_docs(root),
+                    ),
+                ),
             )
             .map_err(|e| format!("模块清单装配失败：{}", e))?,
         );

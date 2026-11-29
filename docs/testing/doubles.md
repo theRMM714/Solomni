@@ -127,6 +127,7 @@
 | `ModelCatalog` | `FakeCatalog` | `seen` | `fail_with` | 不适用 | `HttpModelCatalog` | 已验收 |
 | `ModuleSource`（modules） | `VecSource`（经 `test_modules` 装进 `ModulesService`） | 不适用 | 不适用（错误进 `rejected`） | 不适用 | `detail::FsModules` | 已验收 |
 | `ModuleStateStore`（modules） | `InMemoryModuleState`（经 `test_modules_store`） | 覆盖落盘可观察 | 不适用 | 不适用 | `detail::YamlModuleState` | 已验收 |
+| `ModuleTrustStore`（modules） | `InMemoryModuleTrust`（经 `test_modules_with_trust`） | 信任落盘可观察 | 不适用 | 不适用 | `detail::YamlModuleTrust` | 已验收 |
 | `PackageSource` | `InMemoryPackages` | 不适用 | 不适用（错误进 `rejected`） | 不适用 | `FsPackages` | 已验收；**持有者只有 `packages::service.rs`**（R12） |
 | `SourceDigest`（builds） | 不适用（用真实 `BuildStore` + 临时产品根） | 指纹可观察（同一份源稳定 / 加一个源文件就变 / 构建期能力集变了也变） | 不适用 | 不适用 | `builds/detail::fingerprint::BuildStore` | 行为由本机构建验证与 T5 旅程覆盖（实现用例已移除，缺口 `test.capability-coverage-after-impl-test-removal`） |
 | `BuildStates`（builds） | 同上 | 状态往返（写进去能原样读回）、按次家目录落点 | 不适用 | 不适用 | 同上 | 同上（实现用例已移除） |
@@ -162,7 +163,7 @@
 | `Log` | `NoopLog`（Stub）、`RecordingLog`（记录 `(级别, 位置, 文案)`，供"事实被记进日志"的断言） | `RecordingLog` 可查 | 不适用 | 不适用 | `FileLog`（三个级别都落盘） | 已验收 |
 | `HostProbe` | `FixedProbe`（只按声明回答）、`TestHostProbe`（真实事实 + 平台共享工具视为在场） | 不适用 | 不适用 | 不适用 | `HostProbeAdapter`（真实路径事实；PATH 上不存在的名字如实说没有） | 已验收 |
 
-- **持有者（R12）**：`ModuleSource` / `ModuleStateStore` 只由 `modules::service.rs` 持有（别的单元经 `modules::api::ModulesOps` 要清单与启停有效值）；`PackageSource` 只由 `packages::service.rs` 持有（别的能力经 `packages::api::Packages` 要运行包库）；`Workdirs` / `WorkStore` 只由 `workspace::service.rs` 持有（别的能力经 `workspace::api::Workspace` 要目录与版本库用例）；`SourceDigest` / `BuildStates` / `BuildCache` 只由 `builds::service.rs` 持有（别的能力经 `builds::api::Builds` 要"确保产物可用"）；`SpaceSurvey` / `SpaceReclaim` / `GuestLiveness` 只由 `storage::service.rs` 持有（别的能力经 `storage::api::Storage` 要空间报告、headroom 与清理）；`Fetcher` / `HostFs` / `Ledger` / `Installers` / `GuestImage` / `Procs` 只由 `provision::service.rs` 持有（别的能力经 `provision::api::Provision` 要状态、装依赖、起取消）。
+- **持有者（R12）**：`ModuleSource` / `ModuleStateStore` / `ModuleTrustStore` 只由 `modules::service.rs` 持有（别的单元经 `modules::api::ModulesOps` 要清单与启停有效值）；`PackageSource` 只由 `packages::service.rs` 持有（别的能力经 `packages::api::Packages` 要运行包库）；`Workdirs` / `WorkStore` 只由 `workspace::service.rs` 持有（别的能力经 `workspace::api::Workspace` 要目录与版本库用例）；`SourceDigest` / `BuildStates` / `BuildCache` 只由 `builds::service.rs` 持有（别的能力经 `builds::api::Builds` 要"确保产物可用"）；`SpaceSurvey` / `SpaceReclaim` / `GuestLiveness` 只由 `storage::service.rs` 持有（别的能力经 `storage::api::Storage` 要空间报告、headroom 与清理）；`Fetcher` / `HostFs` / `Ledger` / `Installers` / `GuestImage` / `Procs` 只由 `provision::service.rs` 持有（别的能力经 `provision::api::Provision` 要状态、装依赖、起取消）。
 
 - `Log`、`PathCodec`、`ToolHandler`、`HostProbe`、`AskUser`、`ProcessRunner`、`SessionHost` / `Session` 与 `FenceHost` 是**不在某个单元 `ports.rs`** 的端口：它们在 `src/kernel/ports.rs`（地基库单元 `kernel`，无领域语义，R12 的例外）。
 - 见 [../kernel/unit-map.md](../kernel/unit-map.md)。

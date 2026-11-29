@@ -60,7 +60,13 @@ fn scan_dir(
     let mut rejected = Vec::new();
     let entries = match std::fs::read_dir(modules_dir) {
         Ok(e) => e,
-        Err(_) => return Roster { modules, rejected },
+        Err(_) => {
+            return Roster {
+                modules,
+                pending: Vec::new(),
+                rejected,
+            };
+        }
     };
     for entry in entries.flatten() {
         let path = entry.path();
@@ -134,10 +140,13 @@ fn scan_dir(
                     );
                 }
                 let private = usable.then(|| content.area(&m.id).userdata());
+                let bundled =
+                    crate::units::business::catalog::modules::domain::trust::is_bundled(&m.id);
                 modules.push(Module {
                     manifest: m,
                     root: path.clone(),
                     private,
+                    bundled,
                 });
             }
             Err(e) => rejected.push(format!(
@@ -148,5 +157,9 @@ fn scan_dir(
         }
     }
     modules.sort_by(|a, b| a.manifest.id.cmp(&b.manifest.id));
-    Roster { modules, rejected }
+    Roster {
+        modules,
+        pending: Vec::new(),
+        rejected,
+    }
 }

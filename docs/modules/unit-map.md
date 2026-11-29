@@ -10,10 +10,12 @@
 | 文件 | 职责 |
 | --- | --- |
 | `src/units/business/catalog/modules/api.rs` | 入站面：模块契约类型、`ModulesOps`（只读面）与 `Modules`（用例面），以及入口判定（`EntryProblem` / `MissingEntry` / `missing_entries_for` / `runs_on_target`） |
-| `src/units/business/catalog/modules/service.rs` | 用例与端口持有者：`ModuleSource` 只在这里（R12） |
-| `src/units/business/catalog/modules/ports.rs` | 出站端口：`ModuleSource`（扫描 `modules/`） |
+| `src/units/business/catalog/modules/service.rs` | 用例与端口持有者：`ModuleSource` / `ModuleStateStore` / `ModuleTrustStore` 只在这里（R12）；读取清单、启停覆盖与安装信任，把合法模块分成 `modules`（可用）与 `pending`（待信任） |
+| `src/units/business/catalog/modules/ports.rs` | 出站端口：`ModuleSource`（扫描 `modules/`）、`ModuleStateStore`（启停覆盖）、`ModuleTrustStore`（安装信任） |
 | `src/units/business/catalog/modules/domain/module.rs` | `module.yaml` 契约、参数类型、校验与清单（`Roster` / `listing`） |
 | `src/units/business/catalog/modules/domain/entry.rs` | 入口判定（纯逻辑）：按平台挑模块声明的入口候选 `missing_entries_for`，以及一个文件能不能在这个目标系统上跑 `runs_on_target`（ELF / PE / 脚本 / Mach-O 的文件头判定） |
 | `src/units/business/catalog/modules/domain/state.rs` | 启停覆盖值与文件形态（`data/.home/modules.yaml` 的 serde 形态） |
+| `src/units/business/catalog/modules/domain/trust.rs` | 安装信任（纯逻辑）：随包名单 `is_bundled`、`ModuleTrust` 的 serde 形态与 `allows`（id + 版本精确匹配） |
 | `src/units/business/catalog/modules/detail/fs_modules.rs` | 适配器：扫描目录、解析清单；私有区是否可用问 `content`（`ensure_userdata`），自己不在源码树里建目录 |
 | `src/units/business/catalog/modules/detail/yaml_module_state.rs` | 适配器：读写 `data/.home/modules.yaml` |
+| `src/units/business/catalog/modules/detail/yaml_module_trust.rs` | 适配器：读写 `data/.home/modules-trust.yaml` |

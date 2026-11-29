@@ -366,10 +366,23 @@ pub(crate) fn listing_json(roster: &Roster, enabled: &dyn Fn(&str) -> bool) -> V
                 "version": m.manifest.version,
                 "enabled": enabled(&m.manifest.id),
                 "brief": m.manifest.brief,
+                "bundled": m.bundled,
             })
         })
         .collect();
-    json!({ "modules": modules, "rejected": roster.rejected })
+    let pending: Vec<Value> = roster
+        .pending
+        .iter()
+        .map(|m| {
+            json!({
+                "id": m.manifest.id,
+                "version": m.manifest.version,
+                "brief": m.manifest.brief,
+                "source": format!("modules/{}", m.manifest.id),
+            })
+        })
+        .collect();
+    json!({ "modules": modules, "pending": pending, "rejected": roster.rejected })
 }
 
 /// 目的：清单正文：模块、版本、启用态、一句话说明，拒收原因单独列（校验不是挑选）。
@@ -390,6 +403,18 @@ pub(crate) fn listing_text(roster: &Roster, enabled: &dyn Fn(&str) -> bool) -> S
             },
             first_line(&m.manifest.brief)
         ));
+    }
+    if !roster.pending.is_empty() {
+        out.push_str("（待信任：第三方模块，确认这一版后才会被 agent 看到）\n");
+        for m in &roster.pending {
+            out.push_str(&format!(
+                "  {:<20} {:<10} {:<6} {}（在 Web 模块页信任此版本）\n",
+                m.manifest.id,
+                m.manifest.version,
+                "待信任",
+                first_line(&m.manifest.brief)
+            ));
+        }
     }
     for reason in &roster.rejected {
         out.push_str(&format!("  （拒收）{}\n", reason));

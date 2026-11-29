@@ -126,6 +126,26 @@ impl Handle {
                 }
                 Ok(Acted::Done(serde_json::json!({ "ok": true })))
             }
+            "trust_module" => {
+                self.modules.trust_module(&s("module"))?;
+                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+            }
+            "untrust_module" => {
+                let id = s("module");
+                // 先收集它的常驻服务：撤销之后清单里就看不到这个模块了。
+                let roster = self.modules.roster();
+                let services: Vec<String> = roster
+                    .modules
+                    .iter()
+                    .find(|m| m.manifest.id == id)
+                    .map(|m| m.manifest.services.keys().cloned().collect())
+                    .unwrap_or_default();
+                self.modules.untrust_module(&id)?;
+                for name in services {
+                    let _ = self.residents.stop(&id, &name);
+                }
+                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+            }
             "control_resident" => {
                 let module = s("module");
                 let name = s("name");

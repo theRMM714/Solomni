@@ -1,5 +1,5 @@
-/* 目的：模块与服务页：模块清单、启停、服务进程（工具调用不在这里）。
- * 管：该页的清单渲染与启停动作（经 /api/actions/{id}）。
+/* 目的：模块与服务页：模块清单、安装信任、启停、服务进程（工具调用不在这里）。
+ * 管：该页的清单渲染、待信任确认与启停动作（经 /api/actions/{id}）。
  * 不管：设置中心分页框架（settings/hub.js）、弹层栈（ui/modal.js）、工具调用（features/actions/page.js）。
  * 联动：settings/hub.js 调用 modulesPage；本文件经 app 调用 actionUrl。
  */
@@ -18,26 +18,32 @@ function modulesPage(c) {
     c.setMsg('加载中…');
     let mods = [];
     let services = [];
+    let pending = [];
     try {
       const st = await api('GET', '/api/state');
       mods = st.modules || [];
       services = st.services || [];
+      pending = st.pending || [];
     } catch (e) {
       c.setMsg('加载失败：' + e.message, true);
       return;
     }
     c.setMsg('');
-    renderModulesPanel(c, mods, services, load);
+    renderModulesPanel(c, mods, services, load, pending);
   };
   load();
 }
 
-/** 纯渲染（数据注入）：模块（状态 + 说明）→ 服务（开关 + 运行态）→ 用它的入口。 */
-function renderModulesPanel(ctx, mods, services, reload) {
-  if (!mods.length) {
+/** 纯渲染（数据注入）：待信任的第三方模块 → 模块（状态 + 说明）→ 服务 → 用它的入口。 */
+function renderModulesPanel(ctx, mods, services, reload, pending = []) {
+  mods = mods || [];
+  services = services || [];
+  pending = pending || [];
+  if (!mods.length && !pending.length) {
     ctx.body.appendChild(emptyHint('（modules/ 下没有模块）'));
     return;
   }
+  for (const m of pending) renderPending(ctx, m, reload);
   for (const m of mods) {
     const sec = panelSection(m.id + (m.version ? ' ' + m.version : '') + (m.brief ? ' · ' + m.brief : ''));
     // 模块开关：停用会连带停掉它的常驻服务（核心侧级联）。
@@ -51,6 +57,14 @@ function renderModulesPanel(ctx, mods, services, reload) {
     toggle.onclick = () => fire(ctx, 'set_module_enabled', { module: m.id, enabled: !m.enabled }, reload);
     head.appendChild(toggle);
     sec.appendChild(head);
+
+    // 来源：随包模块本来可信；第三方模块是用户确认这一版之后才进入可用清单。
+    if (!m.bundled) {
+      sec.appendChild(emptyHint('第三方模块（modules/' + m.id + '）：你确认了这一版；模块版本变化后需重新确认。'));
+      const revoke = btn('撤销信任', 'btn');
+      revoke.onclick = () => fire(ctx, 'untrust_module', { module: m.id }, reload);
+      sec.appendChild(revoke);
+    }
 
     // 服务：模块声明的常驻服务（声明在 modules[].services，运行态在 services）。
     sec.appendChild(ui.div('cfg-sec-title', '服务'));
@@ -66,7 +80,7 @@ function renderModulesPanel(ctx, mods, services, reload) {
         name.className = 'svc-name';
         name.textContent = s.name + (rt.adapter ? ' · ' + rt.adapter : '') +
           ' · ' + (rt.state || (s.enabled ? '未启动' : '已禁用')) +
-          (rt.sandbox === 'none' ? ' · 无沙箱（系统任务）' : '');
+          (rt.sandbox === 'none' ? ' · 无沙箱（full-trust，宿主权限）' : '');
         row.appendChild(name);
         const sw = btn(s.enabled ? '停用服务' : '启用服务', 'btn');
         sw.onclick = () => fire(ctx, 'control_resident',
@@ -81,6 +95,29 @@ function renderModulesPanel(ctx, mods, services, reload) {
     sec.appendChild(emptyHint('工具与服务的调用在「登记 → 动作与工具」：参数按声明现渲染，跑完的回执就在那里。'));
     ctx.body.appendChild(sec);
   }
+}
+
+/** 一张待信任卡片：说明来源、版本与能力，确认只绑这一版。 */
+function renderPending(ctx, m, reload) {
+  const sec = panelSection('待信任 · ' + m.id + (m.version ? ' ' + m.version : '') +
+    (m.brief ? ' · ' + m.brief : ''));
+  sec.appendChild(emptyHint('来源：' + (m.source || ('modules/' + m.id)) +
+    '。信任只绑这一版；模块版本变化后需要重新确认。'));
+  const caps = [];
+  if (m.runtimes && m.runtimes.length) caps.push('运行能力：' + m.runtimes.join('、'));
+  if (m.tools && m.tools.length) caps.push('工具：' + m.tools.join('、'));
+  if (m.services && m.services.length) caps.push('服务：' + m.services.join('、'));
+  if (m.build && m.build.command) {
+    caps.push('构建：' + m.build.command +
+      (m.build.needs && m.build.needs.length ? '（需要 ' + m.build.needs.join('、') + '）' : '') +
+      (m.build.net ? '，构建期联网' : ''));
+  }
+  if (caps.length) sec.appendChild(emptyHint(caps.join('\n')));
+  if (m.system) sec.appendChild(emptyHint(m.system));
+  const trust = btn('信任此版本', 'btn');
+  trust.onclick = () => fire(ctx, 'trust_module', { module: m.id }, reload);
+  sec.appendChild(trust);
+  ctx.body.appendChild(sec);
 }
 
 /** 跑一条动作后再重绘面板：失败如实显示，成功按新状态重绘。 */
@@ -103,4 +140,3 @@ function panelSection(title) {
   sec.appendChild(h);
   return sec;
 }
-

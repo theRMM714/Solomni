@@ -177,6 +177,51 @@ pub(crate) fn effective_enablement_is_override_then_author_default() {
 }
 
 #[test]
+pub(crate) fn a_third_party_module_is_pending_until_its_version_is_trusted() {
+    let mut m = module_of("third");
+    m.bundled = false;
+    let trust = Arc::new(InMemoryModuleTrust::new());
+    let modules = test_modules_with_trust(Arc::new(VecSource(vec![m.clone()])), Arc::clone(&trust));
+
+    let roster = modules.roster();
+    assert!(roster.modules.is_empty(), "未信任的第三方模块不进可用清单");
+    assert_eq!(roster.pending.len(), 1, "它应当出现在待信任里");
+    assert!(
+        !modules.module_enabled("third"),
+        "待信任的模块对 agent 与工具面不可见"
+    );
+    assert!(
+        modules.set_module_enabled("third", true).is_err(),
+        "未信任时不能操作它的启停"
+    );
+
+    modules.trust_module("third").expect("信任当前版本");
+    assert!(modules.module_enabled("third"), "信任后按作者默认启用");
+    assert!(modules.roster().pending.is_empty());
+
+    modules.untrust_module("third").expect("撤销信任");
+    assert_eq!(modules.roster().pending.len(), 1, "撤销后回到待信任");
+
+    // 信任绑定版本：同一存储、换成下一版，必须重新确认。
+    modules.trust_module("third").expect("再次信任 0.1.0");
+    let mut next = m;
+    next.manifest.version = "0.2.0".to_string();
+    let upgraded = test_modules_with_trust(Arc::new(VecSource(vec![next])), trust);
+    assert_eq!(
+        upgraded.roster().pending.len(),
+        1,
+        "版本变了，旧的信任不再放行"
+    );
+
+    assert!(
+        test_modules(Arc::new(VecSource(vec![module_of("harvest")])))
+            .untrust_module("harvest")
+            .is_err(),
+        "随包模块不能撤销信任"
+    );
+}
+
+#[test]
 pub(crate) fn author_can_ship_a_module_disabled() {
     let mut m = module_of("a");
     m.manifest.enabled = false;

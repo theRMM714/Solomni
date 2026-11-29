@@ -482,6 +482,7 @@ pub(crate) fn a_finished_child_notifies_the_proxy_without_dumping_its_transcript
         },
         root: PathBuf::from("modules").join("m1"),
         private: None,
+        bundled: true,
     };
     let (handle, faces) = super::super::ops_with(vec![module], vec![]);
     let proxy = handle
@@ -551,6 +552,7 @@ pub(crate) fn the_proxy_identity_is_the_role_prompt() {
         },
         root: PathBuf::from("modules").join("m1"),
         private: None,
+        bundled: true,
     };
     let (handle, faces) = super::super::ops_with(vec![module], vec![]);
     let proxy = handle

@@ -36,6 +36,10 @@ pub trait Modules: Send + Sync {
     fn set_module_enabled(&self, id: &str, on: bool) -> Result<(), String>;
     /// 目的：写入服务启用覆盖（落盘）；模块或服务不存在 = 报错。
     fn set_service_enabled(&self, module: &str, service: &str, on: bool) -> Result<(), String>;
+    /// 目的：把**当前这一版**的第三方模块记为已信任（落盘）；随包模块本来可信，调用是幂等成功。
+    fn trust_module(&self, id: &str) -> Result<(), String>;
+    /// 目的：撤销第三方模块的信任（落盘）；随包模块不能撤销。
+    fn untrust_module(&self, id: &str) -> Result<(), String>;
 }
 /// 目的：模块源码根（安装根下的 `modules/`）——模块的源码与它自己的构建产物都在各自目录里。
 /// 参数：`install` = 产品安装根。

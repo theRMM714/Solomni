@@ -72,6 +72,7 @@ fn runtime_need_follows_declaration() {
 fn listing_shows_version_state_and_rejections() {
     let roster = Roster {
         modules: vec![render()],
+        pending: Vec::new(),
         rejected: vec!["bad: 缺少 module.yaml".to_string()],
     };
     let text = shell::listing_text(&roster, &|id| id == "render");
@@ -87,6 +88,7 @@ fn listing_shows_version_state_and_rejections() {
     let empty = shell::listing_text(
         &Roster {
             modules: Vec::new(),
+            pending: Vec::new(),
             rejected: Vec::new(),
         },
         &|_| false,

@@ -665,6 +665,14 @@ tools:
     params:
       module: { type: string, required: true, non_empty: true, desc: 模块 id }
       enabled: { type: boolean, required: true, desc: true 启用 / false 停用 }
+  trust_module:
+    desc: 信任第三方模块的**当前版本**（落 .home/modules-trust.yaml）。只对随包模块之外的模块有意义；信任绑定版本，模块更新后需重新确认。随包模块本来就可信，调用是幂等成功。
+    params:
+      module: { type: string, required: true, non_empty: true, desc: 待信任模块 id }
+  untrust_module:
+    desc: 撤销第三方模块的信任（停掉它的常驻服务，后续会话不再看到它）。随包模块不能撤销。
+    params:
+      module: { type: string, required: true, non_empty: true, desc: 模块 id }
   send_message:
     desc: 向一条会话投喂一条**用户发言**并推进它（生成可用 control_session 的 stop 中止）。
     params:

@@ -472,10 +472,14 @@ fn main() {
     let module_state = units::business::catalog::modules::detail::YamlModuleState::new(
         entry::assembly::home_docs(&root),
     );
+    let module_trust = units::business::catalog::modules::detail::YamlModuleTrust::new(
+        entry::assembly::home_docs(&root),
+    );
     let modules: Arc<dyn units::business::catalog::modules::api::Modules + Send + Sync> =
         match units::business::catalog::modules::service::ModulesService::new(
             Arc::new(source),
             Arc::new(module_state),
+            Arc::new(module_trust),
         ) {
             Ok(m) => Arc::new(m),
             Err(e) => {

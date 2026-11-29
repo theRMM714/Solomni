@@ -849,6 +849,7 @@ impl ModulesOps for FakeFaces {
         self.guard()?;
         Ok(Roster {
             modules: Vec::new(),
+            pending: Vec::new(),
             rejected: Vec::new(),
         })
     }

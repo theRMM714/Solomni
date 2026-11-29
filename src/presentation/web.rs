@@ -684,11 +684,26 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
             "system": m.manifest.system,
             // 模块声明的运行能力：创建向导据此预判"这个虚拟根满足不了哪些模块"。
             "runtimes": m.manifest.runtimes,
+            // 来源：随包模块本来可信；第三方模块是用户按版本确认后才出现在这里。
+            "bundled": m.bundled,
             "enabled": faces.modules.module_enabled(&m.manifest.id).unwrap_or(false),
             "services": m.manifest.services.keys().map(|n| json!({
                 "name": n,
                 "enabled": faces.modules.service_enabled(&m.manifest.id, n).unwrap_or(false),
             })).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
+        // 待信任的第三方模块：契约合法但这一版还没被用户确认；agent 与工具面看不到它们。
+        "pending": roster.pending.iter().map(|m| json!({
+            "id": m.manifest.id,
+            "version": m.manifest.version,
+            "brief": m.manifest.brief,
+            "system": m.manifest.system,
+            "runtimes": m.manifest.runtimes,
+            "tools": m.manifest.tools.keys().collect::<Vec<_>>(),
+            "services": m.manifest.services.keys().collect::<Vec<_>>(),
+            "build": m.manifest.build,
+            // 来源目录：让用户知道自己在信任哪个文件夹里的代码。
+            "source": format!("modules/{}", m.manifest.id),
         })).collect::<Vec<_>>(),
         // 常驻服务的**运行态**：模块下的服务开关要显示“在不在跑”（模块声明在 modules[].services）。
         "services": faces.residents.services()?.iter().map(|s| json!({
@@ -698,7 +713,7 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
             "state": s.state.label(),
             "reason": s.reason.clone(),
             "operations": s.operations.iter().map(|o| o.name.clone()).collect::<Vec<_>>(),
-            // 常驻服务是系统任务：固定无沙箱，界面如实显示（与用户会话选的执行环境无关）。
+            // 常驻服务是系统任务：固定无沙箱（full-trust，宿主权限），界面如实显示（与用户会话选的执行环境无关）。
             "sandbox": "none",
         })).collect::<Vec<_>>(),
         "rejected": roster.rejected,
