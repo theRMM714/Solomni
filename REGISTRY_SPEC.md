@@ -168,7 +168,7 @@ agents:
 - `providers.yaml`：`<供应商 id>`、`base_url`、`api_key` 不能为空；更新时 `api_key` 留空且没有旧值 = 报错；删除仍被模型引用的供应商 = 拒绝并列出引用者。
 - `models.yaml`：`name` / `api_model` / `provider` 必填；`provider` 不指向已存在的供应商 = 拒绝新增；`tools` 不是 `envelope` / `native` = 拒收；原生形态保存前实测不通过 = 拒绝新增 / 更新；`thinking` 片段覆盖协议字段 = 保存时拒收；删除核心默认模型 = 拒绝；`core` 未设定或解析失败 = 建会话 / 核心操作如实拒绝。
 - `agents.yaml`：agent 名不满足「六、名字与 id」的校验 = 拒收；同一工作内重名按兜底规则处理。
-- `settings.yaml`：`thinking.levels` 的标签为空、有首尾空白 / 控制字符或重复 = 拒收；删掉仍被引用的档位、模型默认档不在目录里 = 拒绝；拼错键 / 未知键 / 相对的主机只读根 / 非法路径 = 启动即报 `settings.yaml 配置非法`；`require` 文件系统 / 网络围栏与 `windows.write_acl: false` 并用 = 保存拒绝；`storage` 字段范围保存时校验。
+- `settings.yaml`：`thinking.levels` 的标签为空、有首尾空白 / 控制字符或重复 = 拒收；删掉仍被引用的档位、模型默认档不在目录里 = 拒绝；拼错键 / 未知键 / 类型不符 = 启动即报 `settings.yaml 配置非法`；`storage` 字段范围保存时校验。
 - 密钥边界：通道密钥只在 `providers.yaml` 与核心发起的出站调用里存在，永不进入提示词、转录、日志、模块工作区。
 - 密钥边界：模块隐秘字段的值只存在 `data/.home/` 的隐秘登记处；核心按模块作用域经环境变量注入该模块自己的工具 / 服务进程——值不进提示词、转录、日志、模块工作区与命令行；字段的声明与注入名在 `module.yaml` 的 `secrets:`。
 - 密钥边界：界面与报告只呈现「供应商 id + 端点」与「模型 id + 展示名」，永不携带密钥。

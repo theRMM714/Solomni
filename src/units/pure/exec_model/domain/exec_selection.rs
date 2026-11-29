@@ -32,7 +32,7 @@ impl Side {
 
 /// 目的：一次执行的选型事实——哪一侧 + 虚拟根名 + 能力定版。
 /// 约束：由 `SandboxDecl`（策略 id + 参数 + 定版）解析而来；**不落盘**，落盘的是声明本身（会话 meta 的 sandbox 段）。
-///   网络与围栏要求是全局策略，不在这里。
+///   网络与围栏要求在 `AccessPlan` 里，不在这里。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TargetSpec {

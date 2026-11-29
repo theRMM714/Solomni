@@ -103,8 +103,8 @@ pub enum Access {
 }
 
 /// 目的：一份授予的**落点形状**。
-/// 约束：`Dir` 是"只这一层、不含子孙"，只有 Windows 的 DACL 能如实表达（用户授权的主机只读根不递归）；
-///   Landlock（path-beneath）与 seatbelt（subpath）只有子树粒度，在那里按 `Tree` 落实——如实放宽，不假装收窄。
+/// 约束：`Dir` 是"只这一层、不含子孙"；Landlock（path-beneath）与 seatbelt（subpath）只有子树粒度，
+///   在那里按 `Tree` 落实——如实放宽，不假装收窄。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Reach {
     /// 只有这一层。
@@ -122,7 +122,7 @@ pub struct Grant {
 }
 
 impl Grant {
-    /// 目的：只这一层可读（用户显式授权的主机只读根：不递归——用户可能授很大的目录）。
+    /// 目的：只这一层可读（如工具链安装根：不递归）。
     pub fn read(path: impl Into<PathBuf>) -> Grant {
         Grant {
             path: path.into(),

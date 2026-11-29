@@ -48,7 +48,7 @@
   why: |
     共享区是主副本，权限模型里沙箱是唯一可写面（私有沙箱 rw、模块目录 ro、共享区不授 ACL），
     因此 agent 在共享区上跑测试现在做不到：测试要在共享区就地读到**未提交**的依赖，shell 的
-    围栏只有私有沙箱（外加只读的模块目录与主机只读根），看不到共享区。
+    围栏只有私有沙箱（外加只读的模块目录），看不到共享区。
     把共享区整个拷进沙箱再测与"让 agent 把共享区拉下来"等价，没有意义，所以否决该路径。
     结论是不给共享区授 ACL，改由「容器内回环中继」解决：Windows 侧已落地并真机通过
     （`tests/windows/probes/container.rs` 的 `container_reaches_listed_host_ports_through_the_relay`），

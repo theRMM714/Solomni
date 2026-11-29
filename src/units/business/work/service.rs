@@ -227,7 +227,7 @@ fn agent_modules(meta: &SessionMeta) -> BTreeMap<String, Vec<String>> {
 }
 
 /// 目的：这次改配要不要重建共享 guest——模块集合或 TargetSpec（档位 / 虚拟根 / 定版）变了才要。
-/// 网络是全局策略；全局变更走整体重启，不在这里触发按会话重建。
+/// 网络按会话 `AccessPlan` 每次下发，不进入重建判定。
 fn guest_assembly_changed(old: &SessionMeta, new: &SessionMeta) -> bool {
     old.sandbox.policy != new.sandbox.policy
         || old.facts.guest != new.facts.guest

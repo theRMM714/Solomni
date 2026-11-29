@@ -124,7 +124,7 @@ tools:
       看单条命令退出码：Windows `cmd /c exit 3; echo exit=$LASTEXITCODE`，POSIX `cmd; echo exit=$?`；关键步骤失败就整体失败：关键命令后写 `if (-not $?) { exit 1 }`。
       返回非 0 = 这条命令失败（Windows 未处理的 PowerShell 错误会中止并返回非 0）。
       **降级错误 = 放弃退出码**：`-ErrorAction Continue/SilentlyContinue`、`$ErrorActionPreference=Continue`、或 try/catch 吞错误 → 失败只进 stderr、退出码照常 0。靠退出码判成败就别降级；要容错就在 try/catch 里自己判并 `exit 1`。
-      授予固定：读写你的私有沙箱；只读模块目录、系统与项目内基础工具链（python/node/cc 等）、用户授权的主机只读根；网络按会话档位（离线不放行，联网档才出站）。
+      授予固定：读写你的私有沙箱；只读模块目录、系统与项目内基础工具链（python/node/cc 等）；网络按会话档位（离线不放行，联网档才出站）。
       local_ports 列要放行的回环端口（≤8）：容器里那几个 127.0.0.1 端口连到宿主同名端口；**产品自己的端口一律拒**（转录中心、虚拟机控制口、共享盘助手）；不给 = 完全断回环。
       共享区主副本不进容器（读/改先 work_pull 进沙箱，发布走 work_commit + work_push）；模块目录只读，userdata 不可写。围栏装不上直接拒绝，不回退无围栏执行。
       命令超 8000 字符：先用 write 把脚本写进沙箱再执行；timeout_secs 到点连根杀整棵进程树。
@@ -703,7 +703,7 @@ tools:
       session_id: { type: string, required: true, non_empty: true, desc: 会话 id }
       text: { type: string, required: true, desc: 新的需求 }
   set_permission_profile:
-    desc: 快速切换会话网络档位（offline / online）；子会话只能收窄，整棵 work tree 生成中拒绝，全局网络关闭时切 online 被拒绝。
+    desc: 快速切换会话网络档位（offline / online）；子会话只能收窄，整棵 work tree 生成中拒绝，所选执行环境不具备出站网络能力时切 online 被拒绝。
     params:
       session_id: { type: string, required: true, non_empty: true, desc: 会话 id }
       profile: { type: string, required: true, non_empty: true, desc: offline / online }
@@ -712,10 +712,8 @@ tools:
     params:
       session_id: { type: string, required: true, non_empty: true, desc: 会话 id }
       agents: { type: array, required: true, desc: 每个 agent 的配置数组（name / modules / model） }
-      sandbox: { type: string, required: true, non_empty: true, desc: 执行环境策略 id（如 host / vm；空 = 保持原样） }
-      guest: { type: string, desc: 虚拟机档的虚拟根名（清单里的一个名字；可选） }
-      pins: { type: object, desc: 能力定版表（可选） }
-      permission: { type: object, desc: 会话级网络档位（profile；子会话只能收窄；网络是全局策略） }
+      sandbox: { type: object, required: true, desc: "执行环境声明 {policy, params, pins, acknowledge}；policy 留空 = 保留当前策略（参数与定版仍按这次提交的算）" }
+      permission: { type: object, desc: 会话级网络档位（profile；子会话只能收窄；联网要求所选执行环境具备出站网络能力） }
       shared: { type: object, desc: 会话级共享区归属（read / write / deny；子会话只能收窄） }
   upload:
     desc: 把一份文件写进本次工作的共享区（作者 = user，权威提交）；同名冲突如实报出，不静默覆盖。
@@ -798,7 +796,7 @@ tools:
     params:
       name: { type: string, required: true, non_empty: true, desc: agent 名字 }
   set_settings:
-    desc: 改产品设置（部分更新：未提交的字段保留现值）。sandbox 是全局沙箱策略（整段替换），保存后整体重启。
+    desc: 改产品设置（部分更新：未提交的字段保留现值）。sandbox 只放本机围栏机制的机器级授权（整段替换），保存后整体重启。
     params:
       streaming: { type: boolean, desc: 流式传输 }
       show_reasoning: { type: boolean, desc: 思维链显示 }
@@ -810,7 +808,7 @@ tools:
       discuss_remind_cap: { type: integer, min: 0, desc: 一轮内最多提醒几次 }
       max_guests: { type: integer, min: 0, desc: 虚拟机档同时最多几台 guest（0 = 不限制） }
       storage: { type: object, desc: "存储与回收策略（缓存预算、周期回收、保留天数；未提交字段保留现值）" }
-      sandbox: { type: object, desc: 全局沙箱策略（整段替换；保存后整体重启） }
+      sandbox: { type: object, desc: "本机围栏机器授权（整段替换）：{ machine: { windows: { write_acl: bool } } }；保存后整体重启" }
       qemu_path: { type: string, desc: QEMU 可执行文件的登记值（绝对路径或相对安装根）；空串 = 清空登记，按项目内补齐的那份自动发现 }
       virtiofsd_path: { type: string, desc: 共享档 helper virtiofsd 的登记值（Linux / macOS）；空串 = 自动发现 }
       smbd_path: { type: string, desc: 共享档 helper smbd 的登记值（Windows）；空串 = 自动发现 }

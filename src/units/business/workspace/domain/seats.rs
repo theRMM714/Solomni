@@ -46,9 +46,9 @@ pub struct SeatFacts<'a> {
     pub roots: &'a WorkRoots,
     /// 目的：虚拟机档给 guest↔宿主的路径翻译器。
     pub codec: Option<Arc<dyn PathCodec>>,
-    /// 目的：全局默认共享区范围（会话声明的根可在它之上覆盖）。
+    /// 目的：共享区求值的基线范围（会话声明的根可在它之上覆盖；当前调用方传 `SharedScope::default()`）。
     pub base_scope: &'a crate::units::pure::permission::api::SharedScope,
-    /// 目的：全局硬黑名单（任何一层都不得放开）。
+    /// 目的：调用方追加的硬黑名单（任何一层都不得放开；会话侧当前为空）。
     pub hard_deny: &'a [String],
     /// 目的：清单里可用的模块目录。
     pub modules: &'a [ModuleDir],

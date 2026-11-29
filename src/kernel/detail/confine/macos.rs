@@ -127,7 +127,7 @@ pub fn run_fenced(
         let required = policy.require_fs || (policy.require_net && !spec.net.on());
         if required && !policy.allow_degraded {
             eprintln!(
-                "[围栏] 文件系统/网络围栏未生效（{}）：按全局策略拒绝执行",
+                "[围栏] 文件系统/网络围栏未生效（{}）：按本次执行的围栏要求拒绝执行",
                 e
             );
             return FENCE_FAILED;

@@ -279,7 +279,6 @@ pub(crate) fn member_with_service_tools(
             unavailable: BTreeMap::new(),
             fence: crate::kernel::api::fence::FencePlan::for_session(
                 &sb,
-                &[],
                 crate::kernel::api::fence::NetPolicy::from_flag(false),
             ),
             access: crate::units::business::sandbox::api::AccessPlan::host(false),

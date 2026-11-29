@@ -9,8 +9,8 @@ use crate::units::business::workbench::api::Bench;
 use std::path::{Path, PathBuf};
 
 impl FencePlan {
-    /// 目的：为**一次调用**派生围栏；base 是同一会话的 for_session 结果（提供主机只读根与网络意图）。
-    /// 约束：授予是固定的——私有沙箱恒可写（`home` 隐含）、模块目录恒递归只读、主机只读根恒单层只读、
+    /// 目的：为**一次调用**派生围栏；base 是同一会话的 for_session 结果（提供网络意图与单层只读授予）。
+    /// 约束：授予是固定的——私有沙箱恒可写（`home` 隐含）、模块目录恒递归只读、
     ///   共享区永不进授予（提交走 work_commit）；唯一随调用变的是"这次调的是哪个模块"
     ///   （该模块自己的 userdata 加进可写）与这次调用自己放宽的本地端口。
     pub fn for_call(sb: &Bench, module: Option<&str>, base: &FencePlan) -> FencePlan {
@@ -38,14 +38,14 @@ impl FencePlan {
     }
 
     /// 目的：为一个会话派生**并集围栏**——覆盖它可能签发过的全部落点，用于撤销持久授权与生命周期。
-    pub fn for_session(sb: &Bench, host_roots: &[PathBuf], net: NetPolicy) -> FencePlan {
+    pub fn for_session(sb: &Bench, net: NetPolicy) -> FencePlan {
         let mut plan = FencePlan {
             agent: sb.agent.clone(),
             lease: sb.session.clone(),
             home: sb.private.clone(),
             cwd: PathBuf::new(),
             net,
-            grants: host_roots.iter().cloned().map(Grant::read).collect(),
+            grants: Vec::new(),
         };
         plan.grants
             .extend(sb.modules.values().map(Grant::read_tree));

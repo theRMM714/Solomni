@@ -1,4 +1,4 @@
-//! 目的：只有网络的两档档位——档位预设、全局默认、一层覆盖与会话 meta 的权限段。
+//! 目的：只有网络的两档档位——档位预设、缺省档位、一层覆盖与会话 meta 的权限段。
 //! 管：`ProfileId` / `ProfileSpec` / `PermissionDefaults` / `PermissionLayer` / `PermissionOverride`。
 //! 不管：生效态（`base.rs`）、共享区范围（workspace 的 `scope.rs`）。
 //! 联动：设置与会话 meta 直接反序列化成这些类型，`env::access` 把它们合并成生效态（docs/permission/README.md）。
@@ -109,7 +109,7 @@ impl Default for PermissionDefaults {
 }
 
 impl PermissionDefaults {
-    /// 目的：把全局默认变成一份生效权限。
+    /// 目的：把缺省档位变成一份生效权限。
     pub fn to_permission_set(&self) -> PermissionSet {
         PermissionSet {
             profile: self.profile,

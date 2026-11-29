@@ -43,15 +43,15 @@
 
 - **私有沙箱恒可读写**：这是 agent 的工作副本，写它不需要任何档位。
 - **模块目录恒只读**；模块自己的私有区（`data/modules/<id>/userdata`）只给模块工具进程写；模块工具写**调用方 agent 的沙箱**（契约见 [MODULE_SPEC.md](../../MODULE_SPEC.md)）。
-- **没有全局主机只读根**：会话只读可达自己的沙箱、模块目录与工具链；要读外部目录先 `work_pull` 或把它当工作区绑定。
+- 会话的只读面只有自己的沙箱、模块目录与工具链；要读外部目录先 `work_pull` 或把它当工作区绑定。
 - **项目工具链与运行包**恒只读（可信执行基座，机器级一次性预授，与档位无关，见 [kernel/README.md](../kernel/README.md) 的「授权主体分两个」）。
 - 因此「读模块源码」「读写共享区」「执行落点在哪」都不是权限项：前者由工具面（工具面 / 模块声明）决定，后者恒为私有沙箱（见「四」）。
 
 ## 三、共享区归属（规则在本单元，落盘与解释在 workspace）
 
-- 共享区是**主副本**：任何外部进程都读不到、写不到它；agent 只写沙箱，改动经 `work_pull` / `work_commit` / `work_push`。
-- 「这次会话能读 / 能提交共享区的哪些路径」是 `SharedScope`（本单元的值类型：三态 all / none / 路径数组 + 黑名单）；声明写在 `meta.yaml` 的 `workspace.params`（会话只搬声明，参数由工作台单元解释）。没有全局默认范围，也没有全局硬黑名单——根用 `apply_root`，子用 `apply_narrowing`。
-- 它约束的是**内置文件工具与工作工具**的路径归属（谁能拉、谁能提交），不是围栏里的 ACL——因此没有任何按会话的 ACL 授予与对账（依据见 [docs/workspace/README.md](../workspace/README.md)）。
+- 共享区在**版本控制工作台**里是主副本：外部进程读不到、写不到它，agent 只写沙箱，改动经 `work_pull` / `work_commit` / `work_push`。**不版本化（plain）**时共享区就是唯一工作树，内置文件工具直接写它，但每次写都要过写归属。
+- 「这次会话能读 / 能写共享区的哪些路径」是 `SharedScope`（本单元的值类型：三态 all / none / 路径数组 + 黑名单）；声明写在 `meta.yaml` 的 `workspace.params`（会话只搬声明，参数由工作台单元解释）。没有全局默认范围，也没有全局硬黑名单——根用 `apply_root`，子用 `apply_narrowing`。
+- 它约束的是**内置文件工具与工作工具**的路径归属（谁能读、谁能直写、谁能拉、谁能提交），不是围栏里的 ACL——因此没有任何按会话的 ACL 授予与对账（依据见 [docs/workspace/README.md](../workspace/README.md)）。
 - 语义与校验在本单元 `src/units/pure/permission/domain/shared_scope.rs`；`workspace` 的 `scope_from` 只把策略参数读成 `SharedEdit` 再交给 `apply_root` / `apply_narrowing`（`src/units/business/workspace/domain/scope.rs`）。
 
 ## 四、执行落点恒为私有沙箱
@@ -64,7 +64,7 @@
 ## 五、围栏派生
 
 - `FencePlan::for_call(sandbox, module, base)`：`home` = 私有沙箱（隐含一条写授予）；`grants` = 全部模块目录（只读子树）+ 该模块私有区（`sb.module_data` 里的写子树，私有区建不出来时不授）；`net` 沿用 base 的 `AccessPlan.net`。不再有按 reach 的分支。
-- `FencePlan::for_session(sandbox, host_roots, net)`：同一套固定并集，`net` 是 `AccessPlan.net`（`NetPolicy`），`host_roots` 目前恒为空；只作会话 base，撤销走会话租约（`release_by_lease`）。
+- `FencePlan::for_session(sandbox, net)`：同一套固定并集，`net` 是 `AccessPlan.net`（`NetPolicy`）；只作会话 base，撤销走会话租约（`release_by_lease`）。
 - VM guest 的 per-call 断网由 guest helper 按策略里的 net 做 `unshare(CLONE_NEWNET)`；失败 fail-closed。
 - guest 与本机 Linux 共用 `src/kernel/contracts/fence.rs` 的 `LINUX_READ_ONLY_BASELINE`：除运行库与解释器目录外，含 DNS 配置（`/etc/resolv.conf`、`/etc/hosts`、`/etc/nsswitch.conf`，以及 `resolv.conf` 符号链接常指向的 `/run/systemd/resolve`、`/run/resolvconf`）与 Debian / RHEL 两系的 CA 路径；缺路径由消费者跳过。基线漏掉 DNS 会让 guest 内解析直接失败，漏掉 CA 会让不带 `-k` 的 HTTPS 校验失败。
 - Windows 的容器身份 = `会话租约 + agent`（**不含可达根集合**）：同一 `(agent, shell)` 的调用复用 SID 与 ACL，档位切换不需要重写 DACL。

@@ -494,8 +494,8 @@ fn network_deny_refuses_when_the_mechanism_is_unavailable() {
         err
     );
     assert!(
-        err.contains("按全局策略拒绝执行"),
-        "拒绝原因要说清是全局策略：{}",
+        err.contains("按本次执行的围栏要求拒绝执行"),
+        "拒绝原因要说清是本次执行的围栏要求：{}",
         err
     );
     assert!(

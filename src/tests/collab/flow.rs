@@ -384,7 +384,6 @@ pub(crate) fn core_operation_runs_readonly_verification_before_the_op() {
             unavailable: BTreeMap::new(),
             fence: crate::kernel::api::fence::FencePlan::for_session(
                 &sb,
-                &[],
                 crate::kernel::api::fence::NetPolicy::from_flag(false),
             ),
             access: crate::units::business::sandbox::api::AccessPlan::host(false),

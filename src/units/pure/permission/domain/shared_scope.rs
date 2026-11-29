@@ -228,7 +228,7 @@ impl SharedScope {
         Ok(out)
     }
 
-    /// 目的：并上全局硬黑名单。
+    /// 目的：并上调用方给的硬黑名单。
     pub fn with_hard_deny(mut self, deny: &[String]) -> SharedScope {
         append_deny(&mut self.deny, deny);
         self

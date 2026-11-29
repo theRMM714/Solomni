@@ -815,7 +815,7 @@ pub(crate) fn proxy_profile_can_be_quick_switched() {
     );
 }
 
-/// 目的：代理不特殊：没显式给档时跟随全局默认，不写自己的 ceiling。
+/// 目的：代理不特殊：没显式给档时跟随缺省档位，不写自己的 ceiling。
 #[test]
 pub(crate) fn proxy_creation_follows_the_global_default_profile() {
     use crate::units::pure::permission::api::ProfileId;
@@ -831,7 +831,7 @@ pub(crate) fn proxy_creation_follows_the_global_default_profile() {
     assert_eq!(
         faces.work.config(&sid).unwrap().permission.profile,
         ProfileId::Offline,
-        "跟随全局默认（测试默认为离线）"
+        "跟随缺省档位（测试默认为离线）"
     );
 }
 
