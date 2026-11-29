@@ -57,6 +57,8 @@ async function openWizard(draft) {
   // 工作台列表在工作区块里才建起来；策略切换时要按围栏重画、并按新环境回到缺省项，这里先留钩子。
   let benchRefresh = null;
   let benchReset = null;
+  // 创建按钮在弹层里才建：换执行环境时要能立刻重算它的可用性。
+  let createRefresh = null;
   for (const p of policies) {
     const rr = ui.radio(p.decl.name || p.decl.id, w.sandbox === p.decl.id, 'wf-sandbox', !p.available);
     rr.box.addEventListener('change', () => {
@@ -65,6 +67,8 @@ async function openWizard(draft) {
       renderSandbox();
       if (benchReset) benchReset();
       if (benchRefresh) benchRefresh();
+      // 创建按钮的可用性取决于“是否选了执行环境”，换档必须立刻重算。
+      if (createRefresh) createRefresh();
     });
     sandboxGroup.appendChild(rr.wrap);
     // 每个策略的说明由它自己的声明给（界面不编、也不写死名字）。
@@ -361,6 +365,7 @@ function pickWorkspaceDir(onPick) {
       createBtn.disabled = !!why;
       createBtn.title = why;
     }
+    createRefresh = syncCreateButton;
     cancelBtn.onclick = ui.closeModal;
 
     // 向导里的 agent 卡片：新建临时 / 从登记处加入；编辑已加入的卡片。

@@ -13,10 +13,10 @@ mod units;
 mod tests;
 
 // 测试点名的启动事实助手：只在测试构建里外露，入口本身走 `entry::startup` 的路径。
+#[cfg(all(test, windows))]
+pub(crate) use entry::startup::maybe_onboard_windows;
 #[cfg(test)]
-pub(crate) use entry::startup::{
-    FenceReport, ask_yes_no, authorize, maybe_onboard_windows, write_acl_setting,
-};
+pub(crate) use entry::startup::{FenceReport, ask_yes_no, authorize, write_acl_setting};
 
 use crate::kernel::api::layout;
 use crate::presentation::faces::Faces;
