@@ -33,28 +33,6 @@ if (plan.problems.length) {
   process.exit(2);
 }
 
-/** 数 --list 输出的变异体：优先整段 JSON，其次逐行 JSONL，最后退回纯文本「file:line:col: …」。 */
-function countMutants(text) {
-  const t = String(text).trim();
-  if (!t) return 0;
-  try {
-    const parsed = JSON.parse(t);
-    if (Array.isArray(parsed)) return parsed.length;
-    if (parsed && Array.isArray(parsed.mutants)) return parsed.mutants.length;
-  } catch {
-    // 不是整段 JSON，继续按行解析
-  }
-  const lines = t.split(/\r?\n/).filter((l) => l.trim());
-  if (lines.every((l) => l.trim().startsWith("{"))) {
-    let n = 0;
-    for (const l of lines) {
-      try { JSON.parse(l); n++; } catch { /* 表头或告警行，跳过 */ }
-    }
-    return n;
-  }
-  return lines.filter((l) => /\.rs:\d+:\d+:/.test(l)).length;
-}
-
 function listMutants() {
   const resolvedEnv = envLayer.resolve();
   const childEnv = Object.assign({}, resolvedEnv ? resolvedEnv.env : process.env);
@@ -63,16 +41,29 @@ function listMutants() {
     const args = ["mutants", "--list"];
     if (withJson) args.push("--json");
     for (const f of plan.files) args.push("-f", f);
-    return spawnSync("cargo", args, { cwd: ROOT, env: childEnv, encoding: "utf8", timeout: 15 * 60 * 1000 });
+    // maxBuffer 必须显式放大：默认 1 MiB 装不下几百个变异体的 JSON，会 ENOBUFS 并悄悄退回固定片数。
+    return spawnSync("cargo", args, {
+      cwd: ROOT,
+      env: childEnv,
+      encoding: "utf8",
+      timeout: 15 * 60 * 1000,
+      maxBuffer: mutation.LIST_MAX_BUFFER,
+    });
   };
   let r = run(true);
   // 老版本 cargo-mutants 没有 --list --json：退回纯文本，靠「file:line:col:」行数。
   if (r.status !== 0 && /unexpected argument|unrecognized|unknown argument/i.test(String(r.stderr || ""))) {
     r = run(false);
   }
-  if (r.error) return { total: 0, why: String(r.error.message || r.error) };
+  if (r.error) {
+    const code = String(r.error.code || "");
+    if (code === "ENOBUFS") {
+      return { total: 0, why: "cargo mutants --list 的输出超过管道缓冲（maxBuffer " + mutation.LIST_MAX_BUFFER + " 字节）" };
+    }
+    return { total: 0, why: String(r.error.message || r.error) };
+  }
   if (r.status !== 0) return { total: 0, why: "cargo mutants --list 退出码 " + r.status + "：" + String(r.stderr || "").split(/\r?\n/).slice(-3).join(" ") };
-  const total = countMutants(r.stdout);
+  const total = mutation.countMutants(r.stdout);
   return total ? { total, why: "" } : { total: 0, why: "--list 输出里认不出变异体（格式变了？）" };
 }
 
@@ -106,7 +97,8 @@ const out = {
   mutants: total || null,
   maxPerShard: perShard,
   shards,
-  include: shards.map((s) => ({ shard: s })),
+  // GitHub 的 strategy.matrix 只认对象：分片清单挂在 include 下（数组会被判「A sequence was not expected」）。
+  matrix: mutation.matrixOf(shards),
 };
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(out, null, 2));

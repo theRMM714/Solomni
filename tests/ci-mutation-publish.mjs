@@ -13,10 +13,11 @@ const runNumber = process.env.GITHUB_RUN_NUMBER || "0";
 const sha = process.env.GITHUB_SHA || "";
 const BRANCH = "ci-mutation";
 
+// 走到这里说明工作流已经确认过报告存在；再缺就是真出错了——发布空结果会把分支上的上一份结论抹掉。
 const reportPath = path.join(ROOT, "target", "mutation-report.json");
 if (!fs.existsSync(reportPath)) {
-  console.log("::warning title=ci-mutation 未发布::找不到 target/mutation-report.json（突变步骤可能没跑到）");
-  process.exit(0);
+  console.log("::error title=ci-mutation 未发布::找不到 target/mutation-report.json（合并产物没传到发布 job）");
+  process.exit(1);
 }
 const report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
 const key = report.capability ? report.scope + "-" + report.capability : report.scope;

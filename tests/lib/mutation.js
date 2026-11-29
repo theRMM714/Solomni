@@ -93,4 +93,37 @@ function collect(root, opts) {
   return { problems: [], scope, unit, units, files };
 }
 
-module.exports = { SCHEDULES, unitPrefixes, validate, collect };
+/** `cargo mutants --list --json` 的输出随范围线性增长，Node 默认 1 MiB 的管道缓冲装不下；显式放大并留足余量。 */
+const LIST_MAX_BUFFER = 64 * 1024 * 1024;
+
+/** 数 --list 输出的变异体：优先整段 JSON，其次逐行 JSONL，最后退回纯文本「file:line:col: …」。 */
+function countMutants(text) {
+  const t = String(text).trim();
+  if (!t) return 0;
+  try {
+    const parsed = JSON.parse(t);
+    if (Array.isArray(parsed)) return parsed.length;
+    if (parsed && Array.isArray(parsed.mutants)) return parsed.mutants.length;
+  } catch {
+    // 不是整段 JSON，继续按行解析
+  }
+  const lines = t.split(/\r?\n/).filter((l) => l.trim());
+  if (lines.every((l) => l.trim().startsWith("{"))) {
+    let n = 0;
+    for (const l of lines) {
+      try { JSON.parse(l); n++; } catch { /* 表头或告警行，跳过 */ }
+    }
+    return n;
+  }
+  return lines.filter((l) => /\.rs:\d+:\d+:/.test(l)).length;
+}
+
+/**
+ * `strategy.matrix` 的形状收口：GitHub 只接受对象，分片要挂在 `include` 下。
+ * 直接喂数组会得到「A sequence was not expected」，job 根本不会创建——所以这里统一出对象，调用方别再自己拼。
+ */
+function matrixOf(shards) {
+  return { include: shards.map((s) => ({ shard: s })) };
+}
+
+module.exports = { SCHEDULES, unitPrefixes, validate, collect, countMutants, matrixOf, LIST_MAX_BUFFER };
