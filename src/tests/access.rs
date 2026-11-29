@@ -82,7 +82,7 @@ fn with_shared(mut decl: WorkspaceDecl, edit: SharedEdit) -> WorkspaceDecl {
     decl
 }
 
-/// 目的：网络档位沿链求值——全局默认 → 根覆盖 → 每层子会话收窄；子会话不能选比父更宽的档。
+/// 目的：网络档位沿链求值——缺省档位 → 根覆盖 → 每层子会话收窄；子会话不能选比父更宽的档。
 #[test]
 fn profile_narrows_with_the_chain() {
     let defaults = PermissionDefaults {
@@ -124,7 +124,7 @@ fn profile_narrows_with_the_chain() {
     assert!(why.contains("更宽"), "拒绝文案要说清是「更宽」：{}", why);
 }
 
-/// 目的：共享区归属沿链求值——全局默认 → 根覆盖 → 子会话收窄；全局硬黑名单最后并上。
+/// 目的：共享区归属沿链求值——缺省范围 → 根覆盖 → 子会话收窄；调用方硬黑名单最后并上。
 #[test]
 fn shared_scope_applies_root_then_narrows_and_keeps_hard_deny() {
     let base = SharedScope::default();
@@ -163,7 +163,7 @@ fn shared_scope_applies_root_then_narrows_and_keeps_hard_deny() {
     assert!(!out.read_ok("src/x.rs"), "子会话把读范围收窄到了 docs");
     assert!(
         out.deny.iter().any(|d| d == "secret/"),
-        "全局硬黑名单必须并上"
+        "调用方硬黑名单必须并上"
     );
     assert!(!out.read_ok("secret/key.txt"), "硬黑名单优先于范围");
     // 子会话想把读范围放回整棵 = 放宽：拒绝。
@@ -366,7 +366,62 @@ fn a_shared_writable_layout_is_a_single_tree() {
         PathBuf::from("shared"),
         "只有一棵树，私有面不另开"
     );
-    assert!(a.can_write(&Area::Shared), "不版本化时共享区就是工作区");
+    assert!(
+        a.can_write(&Area::Shared, &a.shared.join("x")),
+        "不版本化时共享区就是工作区"
+    );
+}
+
+/// 目的：单树布局也不放开写归属：写范围与黑名单照样挡住内置写工具。
+#[test]
+fn a_shared_writable_layout_still_honors_the_write_scope() {
+    let roots = WorkRoots {
+        shared: PathBuf::from("shared"),
+        session_root: PathBuf::from("sessions/w"),
+        agents: BTreeMap::from([("a".to_string(), PathBuf::from("work/a"))]),
+        store: PathBuf::from("store"),
+    };
+    let seats = vec![SeatPlan {
+        agent: "a".to_string(),
+        modules: Vec::new(),
+        params: vec![WorkspaceDecl::default().params],
+        private: None,
+    }];
+    let scope = SharedScope {
+        read: ScopeMode::All,
+        write: ScopeMode::Paths(vec!["docs".to_string()]),
+        deny: vec!["docs/secret".to_string()],
+    };
+    let out = seat_benches(&SeatFacts {
+        work: "w",
+        session: "s",
+        roots: &roots,
+        codec: None,
+        base_scope: &scope,
+        hard_deny: &[],
+        modules: &[],
+        seats: &seats,
+        shared_writable: true,
+    })
+    .expect("单树布局应能组装");
+    let a = &out.list[0];
+    assert!(
+        a.can_write(&Area::Shared, &a.shared.join("docs").join("x")),
+        "写范围内的路径应可写"
+    );
+    assert!(
+        !a.can_write(&Area::Shared, &a.shared.join("src").join("x")),
+        "写范围外的路径应被挡"
+    );
+    assert!(
+        !a.can_write(&Area::Shared, &a.shared.join("docs").join("secret")),
+        "黑名单优先于写范围"
+    );
+    assert!(
+        a.write_refusal(&Area::Shared, &a.shared.join("src").join("x"))
+            .contains("不在允许写的路径内"),
+        "拒绝要说清写范围"
+    );
 }
 
 /// 目的：工作区没给出某席的私有根时如实报缺哪个 agent（不猜路径）。

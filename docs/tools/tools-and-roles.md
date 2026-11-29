@@ -68,7 +68,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "core_pr
 - **来源只回答"它在不在场"，不回答"准不准"**：越权（面里没有）由装配后的面拦，准不准归权限端口；这条分界让"可见但需批准"能作为同一个端口上的第三种结论加进来（当前只有准 / 不准）。
 - **装配不做解析**：面里只有 id，执行时按 id 找实现（模块 / 服务 / 系统工具各一处），找不到如实回执「没有这个工具」。
 
-- **为什么 `shell` 在 `agent` 来源的读面里**：围栏恒为「私有沙箱 rw + 模块目录只读 + 主机只读根只读」，共享区主副本永不进容器——它改不到共享区，发不发不构成安全问题（`src/units/business/tools/domain/fence.rs`）。
+- **为什么 `shell` 在 `agent` 来源的读面里**：围栏恒为「私有沙箱 rw + 模块目录只读」，共享区主副本永不进容器——它改不到共享区，发不发不构成安全问题（`src/units/business/tools/domain/fence.rs`）。
 - **写面不看角色**：能力组只属于 agent，同一个 agent 换到哪一席，交出的文件面都相同。核心席（`planner` / `orchestrator` / `core_proxy`）只做核实与判定，压住它调写面与发布面的是**授权端口**（按流程段声明的抑制表判），不是来源。
 - 越权防线分两段：**来源合成的面**决定这一刻有哪些工具（在不在场），**授权端口**决定其中哪些还能用（准不准）。两段缺一不可：面里没有的调用一律拒绝（`face_has`），面里有而这一段抑制的由端口拒绝——两道判定都在 `src/units/business/agentloop/engine/tools.rs` 的 `run_branch` 里，先于任何执行。
 
@@ -170,14 +170,14 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "core_pr
   - 超时与用户停止没有命令退出码（`src/units/business/tools/domain/shell.rs` 的 `exit_code` 从说明里取，取不到就是 None），只用状态行表达，不伪造 124 / 143。
   - cwd 用本环境写法：本机档 = 视图盘打开时的视图写法（**视图写法目前只用于 shell（cwd == 私有沙箱）的容器 cwd 与程序名；模块工具沿用宿主 cwd，不参与视图盘收敛**）（如 `S:\session\<工作>\<agent>`，盘符按实例分配，别假设恒为 Z:；宿主路径由路径码翻译；`SOLOMNI_VIEW_DRIVE=0` 或视图盘不可用时回退宿主路径）；虚拟机档 = guest 内路径（路径桥，宿主 `D:\a\b` → `/solomni-host/d/a/b`，见 `src/kernel/domain/path_bridge.rs`；UNC 外部根在 guest 里是 `/solomni-host/unc/<server>/<share>/…`，模型照此写法给路径即可）。
 - 回放只读结构化事实：`src/units/business/agentloop/domain/member_tools.rs` 的 `last_shell` 从内容日志 `Content` 取最后一条带命令的 shell 工具行的 `shell` 事实（cwd / 耗时毫秒 / 围栏准备 / 退出码 / 状态 / 是否截断），不解析回执正文；没有结构化事实的行跳过。派生快照标 `historical`。
-- **授予固定，调用参数里没有范围旋钮**：每次调用的围栏都一样——私有沙箱 rw、模块目录 / 基础与项目工具链 / 主机只读根 ro、net 按会话档位（`offline` 恒 false）；共享区主副本永不进容器（读 / 改先 `work_pull`）。要够到沙箱外的东西，只有「先拉进沙箱」这一条路。唯一的显式例外是 `local_ports`：它不扩大文件系统范围，只把清单里的本机回环端口经中继露给容器（第三态 `NetPolicy::Local`，见 [permission/README.md](../permission/README.md)）。
+- **授予固定，调用参数里没有范围旋钮**：每次调用的围栏都一样——私有沙箱 rw、模块目录 / 基础与项目工具链 ro、net 按会话档位（`offline` 恒 false）；共享区主副本永不进容器（读 / 改先 `work_pull`）。要够到沙箱外的东西，只有「先拉进沙箱」这一条路。唯一的显式例外是 `local_ports`：它不扩大文件系统范围，只把清单里的本机回环端口经中继露给容器（第三态 `NetPolicy::Local`，见 [permission/README.md](../permission/README.md)）。
 - profile：只有 offline / online 两档，差别只在出站；`online` 要求所选执行环境声明 `net_public`，否则创建 / 切档 / 编辑被拒。带围栏的执行环境要求围栏真强制（`allow_degraded=false`），装不上就拒绝；只有创建时显式选 `none` 并确认风险的会话不做 OS 围栏。
 - 围栏：shell 的 `for_call` 另加 `runtime_roots`（项目内基础工具链 + 本 agent 模块运行包根）；`home` 恒为私有沙箱（隐含一条写授予）、写授予另加私有区可用的模块，全部模块目录是只读子树，没有按 reach 的分支。`runtime_roots` 这类**可信执行基座**在 Windows 上一次性授给**本产品的能力 SID**（`S-1-15-3-*`，见 [kernel/README.md](../kernel/README.md) 的「授权主体分两个」）、按机器级归属记台账（`scope=machine`、无归属，启动对账不回收）、不参与按次授权。shell 的容器 cwd 走视图盘（产品根映射成实例独占的盘符；模块工具仍用宿主 cwd），PowerShell 逐级解析只经过产品根内的层级，产品根之外的祖先不授；产品根上的一条 `(OI)(CI)` 读属性是机器级授权——授给同一个能力 SID、跨会话复用（对账时不回收），不再每次会话重写。容器身份按 `会话 + agent` 派生（不含根集合），授权按会话持有（调用结束不释放，会话改配/删除时回收）；一次性调用（构建/独立模块工具）各自唯一租约、跑完即撤。首次真写 ACL 前 stderr 提示一次（解释器目录 / 祖先链 / 受保护根 / 可信基座），完成后一条汇总；回执行文不变（仍只报总秒数）。
 - 平台：Linux / macOS 用 sh；Windows 用 PowerShell（pwsh 7 优先、5.1 回退；`pwsh` 是 Microsoft Store 的应用执行别名——0 字节重解析点——时不选它，那种文件在围栏里起不来，判据在 `src/kernel/detail/process/windows.rs` 的 `exe_fact`；`-File` 临时 .ps1，UTF-8 BOM；脚本先设 `$ErrorActionPreference = 'Stop'`，未处理的 cmdlet 错误中止并以非 0 结束，要容错就在脚本里显式 `-ErrorAction SilentlyContinue` 或 try/catch）；VM Linux guest 用 /bin/sh，helper 按 `timeout_secs` 杀树；host 停止经 QGA 给 helper 发 SIGTERM，立即杀整棵进程树。guest 通道产出与本机同形的正文与说明：超时 / 信号由 `src/units/business/vm/detail/guest_helper.rs` 的机器标记（`solomni-guest-fence: timeout` / `solomni-guest-fence: signal`）表达、用户停止按宿主取消旗判定，由通道翻译成 `shell.timeout` / `shell.signal` 说明；cwd·耗时由工具层在通道返回后统一补（`src/units/business/agentloop/engine/tools.rs`）。围栏拒绝（helper 的 `solomni-guest-fence:` 诊断）没有结束说明——命令没有执行。
 - 围栏基线：本机 Linux / macOS 的只读运行基线**只对 `/dev/null` 例外给写权**（标准重定向要能丢弃输出，`>/dev/null` / `2>/dev/null` 不能用 EACCES 把脚本带偏）；guest helper 同一口径。其余 `/dev` 节点不放行（`src/kernel/detail/confine/linux.rs` 的 `WRITABLE_BASELINE`、`src/kernel/detail/confine/macos.rs` 的 profile、`src/units/business/vm/detail/guest_helper.rs` 的基线）。
 - 状态：最近一次 shell 在会话状态栏出 chip（运行中；结束后按 `ShellLive.status` 分退出码 / 超时 / 停止 / 信号 + 耗时），点开看命令、cwd、状态、退出码、耗时与回执预览；数据来自 `SessionView.shell`，不替代转录里的工具行。重建 / 回放的会话按转录派生（`historical`）：cwd 与耗时只读工具行的结构化事实，起止时间不伪造。
 - 角色：读面恒发，所有角色都有 `shell`（`discussant` / `planner` / `orchestrator` / `core_proxy` 只读核实，`solo` / `executor` 干活）。代理的 shell 只做验收性核对，不替执行席产出；共享区主副本不进它的容器（要读先 work_pull），仍没有 work_pull / work_commit / work_push / work_sync / work_diff / work_reset / 模块工具。
-- 路径：shell 不接受模型给的 path 参数，**不适用** §七 的路径寻址表；边界是围栏。共享区内容先 work_pull 进沙箱；模块目录与主机只读根恒以只读进围栏，联网按会话档位，共享区主副本不进容器。
+- 路径：shell 不接受模型给的 path 参数，**不适用** §七 的路径寻址表；边界是围栏。共享区内容先 work_pull 进沙箱；模块目录恒以只读进围栏，联网按会话档位，共享区主副本不进容器。
 - 隐私：shell 不注入模块 secrets；模块私有区不在它的 rw 里（只有模块工具进程能写）。
 
 ## 六、核心操作必须走工具调用
@@ -274,7 +274,7 @@ prompts/
 | 场景 | 约定 |
 | --- | --- |
 | 代理工具 | 当前：六个工具 + `shell` + `core_proxy` 角色 + 队列桥宿主（真实会话）。代理档位由用户建会话时显式选择并落盘（预设全可达，不再硬编码 full），代理有真实私有沙箱 `.proxy`；权限语义见 [docs/permission/README.md](../permission/README.md)。代理的 `shell` 只做验收性核对（跑测试 / 看产物），不替执行席产出；共享区只读，仍没有 `work_pull` / `work_commit` / `work_push` / `work_diff` / `work_reset` / 模块工具；`net` 取自身会话的 `AccessPlan`（未选档位时离线）。授不上必要落点的调用经统一裁决通道让用户选 `fence_unfenced_once` / `fence_abort`；没有可回答前端一律拒绝。孩子不把转录推给代理：门的通知、意外停止通知 + `read_session_messages` 主动倒查 |
-| 建会话 = 建 + 写开头 + 开工 | `create_session` 一份声明两处调用：**人经呈现层**给 `name` / `kind`（会话类型表里的一个 id）/ `agents`（可省 `sandbox` = 整份执行环境声明 `{policy, params, pins}`；参数名与取值域由策略自己声明，虚拟机策略的 `params.guest` 是虚拟根名）先建出会话，后续用 `send_message` 发言推进；**核心代理**给 `kind`（只能是 `catalog_agents` 的 `scope=types` 列出的那些，即标了 `agent_visible` 的类型）+ `agents`（只写身份：`ref` 或 `name`+`modules`+`model`+`chara`；`chara` 可选，复用项取登记处自己的）+ `task`，**建好就开工**（有流程的类型以 task 当本次需求，没有流程的以它当第一句；有流程的类型按流程的角色要求凑够人数，不够就拒）。`sandbox` / `permission` / `workspace` / `bench` / `context_freshness` 在声明里标成**只给人用**（`human`）：模型面的提示词与 JSON Schema 看不到它们，模型给了会被明确拒绝——代理建的子会话永远继承父会话的执行环境、权限与工作台。`bench` 是工作台声明 `{policy}`：缺省 `versioned`，可选值与每项说明由策略表给；子会话不能自选。后续补充 / 返工 / 代答门仍走 `send_session_message`（**代答要显式给 `reply` = 那张卡上的选项 id**；给不出就不作代答，不替用户猜） |
+| 建会话 = 建 + 写开头 + 开工 | `create_session` 一份声明两处调用：**人经呈现层**给 `name` / `kind`（会话类型表里的一个 id）/ `agents`（`sandbox` = 整份执行环境声明 `{policy, params, pins, acknowledge}`，创建时必选；参数名与取值域由策略自己声明，虚拟机策略的 `params.guest` 是虚拟根名）先建出会话，后续用 `send_message` 发言推进；**核心代理**给 `kind`（只能是 `catalog_agents` 的 `scope=types` 列出的那些，即标了 `agent_visible` 的类型）+ `agents`（只写身份：`ref` 或 `name`+`modules`+`model`+`chara`；`chara` 可选，复用项取登记处自己的）+ `task`，**建好就开工**（有流程的类型以 task 当本次需求，没有流程的以它当第一句；有流程的类型按流程的角色要求凑够人数，不够就拒）。`sandbox` / `permission` / `workspace` / `bench` / `context_freshness` 在声明里标成**只给人用**（`human`）：模型面的提示词与 JSON Schema 看不到它们，模型给了会被明确拒绝——代理建的子会话永远继承父会话的执行环境、权限与工作台。`bench` 是工作台声明 `{policy}`：带围栏的执行环境缺省 `versioned`，无沙箱固定 `plain`，可选值与每项说明由策略表给；子会话不能自选。后续补充 / 返工 / 代答门仍走 `send_session_message`（**代答要显式给 `reply` = 那张卡上的选项 id**；给不出就不作代答，不替用户猜） |
 | 历史态的启用 / 继续 / 恢复归档 | 历史态（只读历史与 `stopped`）只给这一状态下有用的那一个动作：`archived` 给「恢复归档」（翻回 `active`，不唤醒）、`stopped` 与其余给「启用会话」（`activate_session` 从盘上重建、确保 guest、解冻整棵子树，**不跑模型**）。停着不给「继续」——派发会被闸拒。启用后 `SessionView.continue` 说有断点时才显示上下文动作（单 agent「继续」/ 协作「恢复协作」），走 `control_session` 的 `continue`；它**不替用户发言**（末条已是用户发言就直接问模型）；代理不显示。 |
 | 代理工具的生命周期 | `interrupt` = 取消整棵子树在跑的生成、作废等裁决的队，**不动运行态**（会话照常可派发，界面上的「中断」就是这一下）；`stop` = 先整棵子树落成 `stopped`（拦住派发与唤醒）再中断，顺序不能反；`continue` = 解冻（`stopped` → `active`）并按形态重开一轮；`archive` = 整棵子树标成 `archived`、从列表收起，**不是终态**；`restore` = 翻回 `active`，不唤醒、不产生模型调用。中断 / 继续、停止 / 继续、归档 / 恢复各是一对逆操作，没有单独的暂停；都不改写历史 |
 | 代理模式下的子会话审查关卡 | 不问用户：作为**门**交给核心判断，核心用 `send_session_message(kind=user_reply, reply=<选项 id>)` 回答 |
@@ -296,7 +296,7 @@ prompts/
 - 用户投喂是同一条提交路径里的**权威提交**（作者 = user）。
 - 用户可在 Web 会话状态栏或 CLI `work` 命令看提交历史、提交详情与文本预览，并把共享区非破坏性回滚到任一提交点；agent 侧仍只拿 `work_*` 工具，不给回滚入口。
 
-- 执行类系统工具 `shell` 属读面、对所有角色发放：授予固定（私有沙箱 rw、模块目录与基础 / 项目工具链、主机只读根 ro，网络按会话档位）；Windows 上按"会话 + agent + 根集合"派生容器身份（与模块工具同一口径）。
+- 执行类系统工具 `shell` 属读面、对所有角色发放：授予固定（私有沙箱 rw、模块目录与基础 / 项目工具链 ro，网络按会话档位）；Windows 上按"会话 + agent + 根集合"派生容器身份（与模块工具同一口径）。
 - 工具面**按回合按段与角色注入**（总表不进提示词）；越权调用如实拒绝并落工具行；悬空引用由装配期 `loop_check::problems()` 挡下。
 - 核心操作与执行席回报都从**工具参数**取载荷。
 - 代理会话复用**通用成员循环**（没有「代理专用」分支）；工具动作经队列桥回核心线程执行。

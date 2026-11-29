@@ -112,13 +112,16 @@ fn sandbox_places_are_fixed_except_the_shared_scope() {
     let module = sb.modules.get("data").expect("模块目录").clone();
     assert!(sb.can_read(&Area::Shared, &shared.join("docs").join("x")));
     assert!(
-        !sb.can_write(&Area::Shared),
+        !sb.can_write(&Area::Shared, &shared.join("docs").join("x")),
         "共享区主副本永不被直接写：改动经 work_commit"
     );
-    assert!(sb.can_write(&Area::Private), "沙箱恒可写");
+    assert!(
+        sb.can_write(&Area::Private, &sb.private.join("x")),
+        "沙箱恒可写"
+    );
     assert!(sb.can_read(&Area::Module("data".to_string()), &module.join("script.py")));
     assert!(
-        !sb.can_write(&Area::Module("data".to_string())),
+        !sb.can_write(&Area::Module("data".to_string()), &module.join("script.py")),
         "模块目录对 agent 整块只读（userdata 只给模块进程自己）"
     );
 
@@ -166,11 +169,8 @@ fn fence_spec_grants_fixed_surfaces() {
     sb.module_data
         .insert("data".to_string(), module.join("userdata"));
 
-    let session = FencePlan::for_session(
-        &sb,
-        &[],
-        crate::kernel::api::fence::NetPolicy::from_flag(false),
-    );
+    let session =
+        FencePlan::for_session(&sb, crate::kernel::api::fence::NetPolicy::from_flag(false));
     assert!(
         session.paths(Access::Read, Reach::Tree).contains(&module),
         "模块目录对 agent 只读"
@@ -203,22 +203,14 @@ fn fence_spec_grants_fixed_surfaces() {
 
     // 网络只由创建时解析的 AccessPlan 决定：围栏自己不再读权限档或全局开关。
     assert!(
-        FencePlan::for_session(
-            &sb,
-            &[],
-            crate::kernel::api::fence::NetPolicy::from_flag(true)
-        )
-        .net
-        .on()
+        FencePlan::for_session(&sb, crate::kernel::api::fence::NetPolicy::from_flag(true))
+            .net
+            .on()
     );
     assert!(
-        !FencePlan::for_session(
-            &sb,
-            &[],
-            crate::kernel::api::fence::NetPolicy::from_flag(false)
-        )
-        .net
-        .on()
+        !FencePlan::for_session(&sb, crate::kernel::api::fence::NetPolicy::from_flag(false))
+            .net
+            .on()
     );
 }
 
@@ -230,11 +222,8 @@ fn external_shared_root_is_not_a_shell_write_surface() {
     let external = abs(&["external", "proj"]);
     let mut sb = test_sandbox("a1", &[]);
     sb.shared = external.clone();
-    let session = FencePlan::for_session(
-        &sb,
-        &[],
-        crate::kernel::api::fence::NetPolicy::from_flag(false),
-    );
+    let session =
+        FencePlan::for_session(&sb, crate::kernel::api::fence::NetPolicy::from_flag(false));
     assert!(
         !session.write_roots().contains(&external),
         "共享根永不被直接写"
@@ -246,7 +235,7 @@ fn external_shared_root_is_not_a_shell_write_surface() {
         "按次围栏不含共享根：{:?}",
         call.write_roots()
     );
-    assert!(!sb.can_write(&Area::Shared));
+    assert!(!sb.can_write(&Area::Shared, &sb.shared.join("x")));
 }
 
 /// 目的：work_status 的路径清单按读归属过滤，显式越界路径直接拒绝。

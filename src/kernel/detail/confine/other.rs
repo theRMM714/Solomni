@@ -45,7 +45,7 @@ pub fn run_fenced(
         };
     }
     if (policy.require_fs || (policy.require_net && !spec.net.on())) && !policy.allow_degraded {
-        eprintln!("[围栏] 本平台没有接入文件系统/网络围栏：按全局策略拒绝执行");
+        eprintln!("[围栏] 本平台没有接入文件系统/网络围栏：按本次执行的围栏要求拒绝执行");
         return FENCE_FAILED;
     }
     match shell_command(command).current_dir(&spec.cwd).status() {

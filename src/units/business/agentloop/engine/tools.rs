@@ -694,7 +694,7 @@ pub(crate) fn deny(face: &ToolFace, why: String) -> ToolOutcome {
 }
 
 /// 目的：执行一次 shell：按会话的固定授予派生围栏，host 走 ProcessRunner，VM 走 guest。
-/// 约束：没有 scope 这类范围旋钮；围栏恒为沙箱 rw + 模块目录只读 + 主机只读根，网络按会话档位。
+/// 约束：没有 scope 这类范围旋钮；围栏恒为沙箱 rw + 模块目录只读，网络按会话档位。
 pub(crate) fn run_shell(
     ctx: &MemberTools,
     name: &str,

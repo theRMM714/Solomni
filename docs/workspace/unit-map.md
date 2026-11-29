@@ -16,6 +16,6 @@
 | `src/units/business/workspace/service/facade.rs` | `Workspace` 的唯一 trait 实现：十个用例全部直接委托 `Workdirs`（Rust 不允许 trait impl 分块） |
 | `src/units/business/workspace/ports.rs` | 出站端口：`Workdirs`（目录布局、外部根判定、跨会话写闸路径、共享区落文件） |
 | `src/units/business/workspace/domain/seats.rs` | 工作面清单的唯一构造点 `seat_benches`：每席计划（agent 名 / 模块目录 / 生效权限面 / 工作台声明链 / 共享区可不可写）→ 私有根、模块目录、模块私有区与共享区归属，产出 `workbench::api::Benches`；策略声明共享区可写（不版本化）时私有根就是共享根（单树直写）；缺私有根当场点名报错 |
-| `src/units/business/workspace/domain/scope.rs` | 策略参数的唯一解释处：`edit_of`（参数 → 一层覆盖）/ `edit_params`（反向）/ `scope_from`（全局默认 → 根覆盖 → 逐层收窄 → 全局硬黑名单，链为空报错）；归属规则与值类型在 `permission` 的 `shared_scope` |
+| `src/units/business/workspace/domain/scope.rs` | 策略参数的唯一解释处：`edit_of`（参数 → 一层覆盖）/ `edit_params`（反向）/ `scope_from`（缺省范围 → 根覆盖 → 逐层收窄 → 额外硬黑名单，链为空报错）；归属规则与值类型在 `permission` 的 `shared_scope` |
 | `src/units/business/workspace/detail/fs_workspace.rs` | `Workdirs` 的落盘实现：`data/session/<工作名>/` 下的 `work/` 与各 agent 沙箱；准备会话时在版本库目录播种 `.workignore`（已存在不覆盖）；外部工作区绑定投影 `.work-root` 与共享区根解析；跨会话写闸的锁文件路径按落点身份做键（锁本身由调用方取）；用量统计带 2 秒内存缓存且不跟随目录链接 |
 | `src/units/business/workspace/detail/walk.rs` | 目录遍历的实现：递归列文件、逐层按名字排序、给了 `.workignore` 规则就整棵剪掉被忽略的子树、按条数上限截断；`fs_workspace` 的清单用它（`src/units/business/versions/detail/walk.rs` 另有一份，跨单元 detail 不可见） |

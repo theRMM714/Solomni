@@ -118,7 +118,7 @@ impl SessionHost for ProcessSessions {
         // 平台后端决定要不要先准备围栏：Windows 的容器围栏要先把可达范围授权给容器 SID；
         // 其余平台没有这一步，直接返回「未准备、无家目录」。
         let (prepared, root) = platform::prepare(&self.platform, spec)?;
-        // 这一趟的要求来自调用方（会话级 AccessPlan 编译出的执行方式），不看启动期的全局策略。
+        // 这一趟的要求来自调用方（会话级 AccessPlan 编译出的执行方式），只看这一趟。
         self.mode
             .check_run(&spec.policy, &spec.fence, prepared)
             .map_err(|why| format!("服务起不来（沙箱要求未满足）：{}", why))?;

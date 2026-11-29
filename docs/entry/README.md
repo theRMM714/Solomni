@@ -40,7 +40,7 @@
 - **启动只报事实，不设门**：`FenceReport` 打印「本机能力：文件系统 / 断网 / 进程树」与「容器授权」，没有全局要求，也没有本次降级。要什么由**创建会话时选的执行环境策略**决定（解析成 `AccessPlan` 落进会话 meta）；本机装不上的策略在创建时被拒，界面里标为不可用并给原因。`runtime: services` 只决定要不要起常驻运行时、要不要做首次授权问答，不再是围栏闸门。
 - **首次启动**（没有 `data/.home/settings.yaml` 且命令需要常驻运行时）：Windows 上先问一次是否授权写 ACL；选是写盘并以退出码 75 整体重启，选否不写盘、继续启动（本机围栏档随后显示为不可用）。授权成功后立刻跑一次机器级预授（同一套 ensure、逐条显示进度）；之后的启动只做 O(深度) 只读对账，缺项打一条 `[便携]` 提示并指向 `--setup=fence`，不静默慢写、不阻断启动。手动预授 `--setup=fence` 成功后会顺手把 `sandbox.machine.windows.write_acl: true` 记进设置。
 - **配置一致性**：旧全局键（`default_sandbox`、`sandbox.policy` / `sandbox.defaults` / `sandbox.scope`）一律按未知键拒绝，加载时报 `配置非法`；不做迁移，直接删掉重写。模式由 `src/units/business/catalog/registry/domain/providers.rs` 的 `deny_unknown_fields` 钉住，用例见 `src/tests/startup.rs` 的 `legacy_global_sandbox_keys_are_rejected`。
-- **执行环境是会话级事实**：没有全局策略、全局网络开关、全局权限默认值或降级开关；`SOLOMNI_SANDBOX_DEGRADED` 已删除，`sandbox.machine.windows.write_acl` 是唯一保留的机器授权。
+- **执行环境是会话级事实**：没有全局策略、全局网络开关、全局权限默认值或降级开关；`sandbox.machine.windows.write_acl` 是唯一保留的机器授权。
 - **常驻服务**按有效启停拉起（`ResidentOps::start_enabled`，进程级租约，不属于任何会话）。
 - **核心**搬到自己的执行线程（`Handle::spawn`）；呈现层只拿 `Faces`。
 - `--probe-tools` / `--probe-replay` 在核心装配后执行：前者把**确定**结论写回 `models.yaml`，后者只报事实、不改登记处。

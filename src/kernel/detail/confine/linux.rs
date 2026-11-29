@@ -431,7 +431,7 @@ pub fn run_fenced(
         if let Some(e) = net_error {
             eprintln!("[围栏] {}（{}）", NETWORK_NOT_ENFORCED, e);
         }
-        eprintln!("[围栏] 按全局策略拒绝执行");
+        eprintln!("[围栏] 按本次执行的围栏要求拒绝执行");
         return FENCE_FAILED;
     }
     // 如实降级：机制装不上就不装，但不假装装上了（启动时已报告能力等级）。

@@ -8,7 +8,7 @@
 
 - 管：会话元信息 `SessionMeta`（含 `UsageTotals` / `WorkspaceDecl` / `RunState` / `Delegation`）与历史视图 `HistoryView`、默认的新鲜度保留比例 `default_freshness_keep_percent`。
 - 管：工作台声明 `WorkspaceDecl`（`src/units/business/session_model/domain/workspace.rs`：策略 id + 外部根 + 不透明参数）：会话只说「要哪种工作台、参数是什么」，不解释参数的字段（今天参数里装的是共享区覆盖，由 `workspace` 解释）。
-- 管：权限链派生 `permissions`（`src/units/business/session_model/domain/access.rs`：全局默认 → 根 ceiling → 每层 narrowing，子会话只能更窄）。
+- 管：权限链派生 `permissions`（`src/units/business/session_model/domain/access.rs`：缺省档位 → 根 ceiling → 每层 narrowing，子会话只能更窄）。
 - 管：会话类型表 `Profiles` / `Profile` / `SessionSpec` 与装配期校验、内置类型的 id、`sources` / `system_tools`。
 - 管：流程段与角色**声明**——`Role` / `Cast` / `Loop` 三种形状（`Loop.builder` 声明这一段由哪个流程实现跑、`Loop.deny` 声明抑制哪几组能力、`Loop.ask` 声明哪些动作要用户点头、`Loop.accepts` / `Loop.produces` 声明收哪一种交接产物、交哪一种）、`Loops` 表（唯一来源 `systools/loops.yaml`）与按 id 取段 / 角色 / 角色位 / 流程清单 / 成员角色 / 最少人数。
 - 管：两份声明的聚合 `SessionDecls`（段表 + 类型表）：**跨表**规则（流程必须是声明过的流程段、产物交接、工具来源）只在这里校验，`spec_of` / `min_agents` / `known` 以聚合为入口；装载在 `src/units/business/session_model/detail/yaml_decls.rs`。

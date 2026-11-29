@@ -593,11 +593,7 @@ pub(crate) fn read_only_shared_refuses_builtin_writes_and_leaves_the_fence() {
     assert!(ok.ok, "{}", ok.output);
 
     // 围栏：主副本永远不进可写面（写共享只能走 work_commit）；私有沙箱可写。
-    let spec = FencePlan::for_session(
-        &sb,
-        &[],
-        crate::kernel::api::fence::NetPolicy::from_flag(false),
-    );
+    let spec = FencePlan::for_session(&sb, crate::kernel::api::fence::NetPolicy::from_flag(false));
     assert!(!spec.write_roots().contains(&sb.shared), "主副本不该可写");
     assert!(spec.write_roots().contains(&sb.private));
     // 会话租约从沙箱带出：同名 agent 的多个并发会话靠它区分围栏归属。
@@ -605,7 +601,6 @@ pub(crate) fn read_only_shared_refuses_builtin_writes_and_leaves_the_fence() {
     let writable = test_sandbox("a", &[]);
     let spec2 = FencePlan::for_session(
         &writable,
-        &[],
         crate::kernel::api::fence::NetPolicy::from_flag(false),
     );
     assert!(
@@ -625,8 +620,11 @@ pub(crate) fn agent_sandboxes_from_a_work_are_read_only_for_the_shared_area() {
     let roster = core.modules_handle().roster();
     let sandboxes = core.sandboxes(&meta, &roster).unwrap();
     let sb = sandboxes.list.first().expect("至少一个 agent 沙箱");
-    let (place, _path) = sb.resolve(&p(&["w", "work", "x.txt"])).unwrap();
-    assert!(!sb.can_write(&place), "生产里 agent 沙箱不能直接写共享区");
+    let (place, path) = sb.resolve(&p(&["w", "work", "x.txt"])).unwrap();
+    assert!(
+        !sb.can_write(&place, &path),
+        "生产里 agent 沙箱不能直接写共享区"
+    );
 }
 
 /// 目的：GC 只从引用出发算活集合：有 live 钉子时旧提交保住，引用全删才真正回收。

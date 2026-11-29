@@ -114,7 +114,7 @@ impl Handle {
                 let before = self.settings()?.sandbox;
                 self.apply_settings(args)?;
                 let after = self.settings()?.sandbox;
-                // 沙箱策略是进程级启动事实：变了就要求整体重启，避免旧 guest / 旧快照半生效。
+                // 机器级围栏授权是进程级启动事实：变了就要求整体重启，避免旧授权半生效。
                 Ok(Acted::Done(
                     serde_json::json!({ "ok": true, "restart": before != after }),
                 ))
@@ -123,7 +123,7 @@ impl Handle {
         }
     }
 
-    /// 目的：设置的部分更新——未提交的字段保留现值；`sandbox` 整段替换（全局硬约束与会话默认值）。
+    /// 目的：设置的部分更新——未提交的字段保留现值；`sandbox` 整段替换（本机围栏的机器级授权）。
     /// 约束：沙箱段由登记处校验；本层不解释策略。
     pub(super) fn apply_settings(&self, args: &serde_json::Value) -> Result<(), String> {
         let current = self.settings()?;

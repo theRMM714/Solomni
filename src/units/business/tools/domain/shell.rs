@@ -13,7 +13,7 @@ use std::time::Duration;
 /// 目的：单条 shell 命令的字符上限；超过就要求模型先把脚本写进沙箱再执行（命令不拼进命令行）。
 pub const MAX_COMMAND_CHARS: usize = 8_000;
 
-/// 目的：一次已校验的 shell 调用——脚本、本次超时、要放的宿主回环端口。授予是固定的（私有沙箱 rw、模块目录与主机只读根 ro、网络按档位），
+/// 目的：一次已校验的 shell 调用——脚本、本次超时、要放的宿主回环端口。授予是固定的（私有沙箱 rw、模块目录 ro、网络按档位），
 ///   调用参数里唯一的旋钮是 `local_ports`：它不扩大文件系统授予，只决定容器内哪几个宿主回环端口可连。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShellCall {

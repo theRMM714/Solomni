@@ -449,7 +449,7 @@ pub fn run_fenced(
     let local_ports = spec.net.local_ports().map(|p| p.to_vec());
     let hard = strict || local_ports.is_some();
     let refuse = |why: &str| -> i32 {
-        eprintln!("[围栏] {}；按全局策略拒绝执行", why);
+        eprintln!("[围栏] {}；按本次执行的围栏要求拒绝执行", why);
         FENCE_FAILED
     };
     // 容器要先把读放行与落点做好（改本机目录 ACL）才可能真跑起来：外层没授权就直接按无围栏执行，

@@ -84,7 +84,7 @@ pub fn verify_tools(spec: &VerifySpec<'_>) -> Option<Box<dyn CoreVerify>> {
             tools_this_turn: spec.tools_this_turn.to_string(),
             builtin_tools: book,
             unavailable: std::collections::BTreeMap::new(),
-            fence: FencePlan::for_session(&sb, &[], NetPolicy::from_flag(spec.net)),
+            fence: FencePlan::for_session(&sb, NetPolicy::from_flag(spec.net)),
             // 核心核实只走只读内置工具，不装 OS 围栏（也没有模块工具进程）。
             access: crate::units::business::sandbox::api::AccessPlan::none(),
             // 核心核实用的是只读内置工具，没有模块工具进程，也就没有注入项。

@@ -118,11 +118,13 @@ impl Bench {
     }
 
     /// 目的：该落点这一席能不能写：版本化时内置文件工具不直接写共享主副本（写入走 work_commit）；
-    ///    不版本化（`shared_writable`）时共享区就是可写工作树；私有沙箱恒可写；模块目录永久只读。
-    pub fn can_write(&self, area: &Area) -> bool {
+    ///    不版本化（`shared_writable`）时共享区就是可写工作树，但**逐路径仍要过写归属**；私有沙箱恒可写；模块目录永久只读。
+    pub fn can_write(&self, area: &Area, path: &Path) -> bool {
         match area {
             Area::Private => true,
-            Area::Shared => self.shared_writable,
+            Area::Shared => {
+                self.shared_writable && self.scope.write_ok(&self.rel_to(&self.shared, path))
+            }
             Area::Module(_) => false,
         }
     }
@@ -140,7 +142,13 @@ impl Bench {
         match area {
             Area::Shared => {
                 let rel = self.rel_to(&self.shared, path);
-                if self.scope.write_ok(&rel) {
+                if self.shared_writable {
+                    format!(
+                        "共享区：{} 不在允许写的路径内（允许：{}）。",
+                        rel,
+                        self.scope.write_roots_listing()
+                    )
+                } else if self.scope.write_ok(&rel) {
                     format!(
                         "共享区只读：{} 是主副本，不直接写；改动请写进你的沙箱（工作副本）再用 work_commit 提交。",
                         rel
@@ -206,11 +214,13 @@ impl Bench {
 
     /// 目的：系统工具允许的根清单（错误文案里列全，模型照着改）——按本环境的写法给。
     pub fn roots_listing(&self) -> String {
+        let shared_note = if self.shared_writable {
+            "本次工作的共享区（可直接写）"
+        } else {
+            "本次工作的共享区（主副本，只读）"
+        };
         let mut lines = vec![
-            format!(
-                "- 本次工作的共享区（主副本，只读）：{}",
-                self.in_view(&self.shared)
-            ),
+            format!("- {}：{}", shared_note, self.in_view(&self.shared)),
             format!("- 你私有的沙箱：{}", self.in_view(&self.private)),
         ];
         for (id, root) in &self.modules {

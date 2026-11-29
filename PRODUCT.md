@@ -65,7 +65,7 @@
 - 每个工作一个目录 `data/session/<工作名>/`：`work/` 是本工作的共享区主副本（用户投喂与成品；根会话可绑定产品目录之外的目录作为共享区根），版本库固定在会话目录的 `.work/`，每个 agent 有自己的私有沙箱（也就是它的工作副本），子会话落在它的 `children/` 下（可再嵌套）——完整布局与命名规则见 [docs/session/session-model.md](docs/session/session-model.md)。
 - agent 实例名不得占用 `work` / `children`（名单在 `systools/names.yaml`）。
 
-- **构建 / 测试 / 跑脚本用 shell**（执行类系统工具）：cwd 固定私有沙箱，授予也是固定的——私有沙箱读写、模块目录与基础 / 项目工具链、主机只读根只读，网络按会话档位（离线不放行）；调用参数里没有范围旋钮。共享区主副本不进容器（读 / 改先 `work_pull`，发布走 `work_commit` + `work_push`），模块 userdata 不可写，不注入模块 secrets。
+- **构建 / 测试 / 跑脚本用 shell**（执行类系统工具）：cwd 固定私有沙箱，授予也是固定的——私有沙箱读写、模块目录与基础 / 项目工具链只读，网络按会话档位（离线不放行）；调用参数里没有范围旋钮。共享区主副本不进容器（读 / 改先 `work_pull`，发布走 `work_commit` + `work_push`），模块 userdata 不可写，不注入模块 secrets。
 - **文件读写用内置工具**（`read` / `list` / `write` / `edit` / `patch` / `delete` / `grep`；`patch` 用自由格式补丁，大段内容不必塞进 JSON；`delete` 默认只删沙箱里的文件）：核心把占位符替换成**本环境写法的根**（本机档 = 宿主路径，虚拟机档 = guest 路径）；越出这些根（相对路径、`..`）一律拒绝（`src/units/business/tools/service.rs`），虚拟机档下的 guest 写法在寻址前译回宿主路径再校验。
 - **一 agent 一格目录**：读不到别人的私有区、也写不进去；产物有归属，返工找得到人。模块目录不被任何 agent 拥有：agent 只有使用权，agent 的文件工具对模块目录（含 `userdata/`）只读，模块数据由模块自己的工具 / 服务进程维护。
 - 跨 agent 流动只有 `work/`、共用模块的调用与进入上下文的转录这些明路。
@@ -157,7 +157,7 @@ $ start.bat                 # Windows（或 node start.js）；macOS/Linux 用 .
   停止 / 继续 / 关闭；子会话不把整份转录推给它——到门或意外停下会叫醒它，正文由它主动倒查）
 ```
 - 选这个形态就是**授予决定权**；代理的网络档位由用户建会话时显式选择并落盘（未选时是离线），配置页与状态栏都显示它实际用的档。想接管就按「停止」：它按编排归属把相关会话一起停下，按「继续」再解冻接着走。
-- 代理会话自己的档位也是它建出的子工作的根 ceiling；子工作继承它、并可再收窄。**权限管理**的完整语义见 [docs/permission/README.md](docs/permission/README.md)：只有网络两档（offline / online），其余（沙箱、模块目录、工具链、主机只读根）是固定授予；共享区三态归属见 [docs/workspace/README.md](docs/workspace/README.md)。
+- 代理会话自己的档位也是它建出的子工作的根 ceiling；子工作继承它、并可再收窄。**权限管理**的完整语义见 [docs/permission/README.md](docs/permission/README.md)：只有网络两档（offline / online），其余（沙箱、模块目录、工具链）是固定授予；共享区三态归属见 [docs/workspace/README.md](docs/workspace/README.md)。
 - 代理有真实私有沙箱 `.proxy` 与 `shell`：shell 只做验收性核对（跑测试 / 看产物），不替执行席产出；共享区只读，仍没有 `work_pull` / `work_commit` / `work_push` / 模块工具；出站只看它自己会话的权限档与所选执行环境的能力。
 
 ### 退出
