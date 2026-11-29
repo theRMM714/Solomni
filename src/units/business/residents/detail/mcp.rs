@@ -45,6 +45,7 @@ impl ServiceAdapter for McpAdapter {
     ) -> Result<(Box<dyn ServiceInstance>, Vec<Operation>), String> {
         let mut session = self.host.open(&SessionSpec {
             fence: spec.fence.clone(),
+            policy: spec.policy,
             command: spec.command.clone(),
             env: spec.env.clone(),
             path: spec.path.clone(),

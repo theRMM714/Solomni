@@ -33,6 +33,8 @@ use crate::units::pure::registry_model::api::ToolMode;
 pub struct MemberEnvParts {
     /// 目的：本成员工具进程的围栏（可达范围 + 断网）。
     pub fence: FencePlan,
+    /// 目的：本会话的访问计划（隔离与围栏要求）。
+    pub access: crate::units::business::sandbox::api::AccessPlan,
     /// 目的：模块 id → 该模块隐私字段的注入项（env 名 → 值）；起进程时只走环境，不进命令行。
     pub module_env: BTreeMap<String, Vec<(String, String)>>,
     /// 目的：本机档运行包的生效 PATH（由 packages 计划给出；虚拟机档 / 没有包 = None）。
@@ -199,6 +201,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
             unavailable: spec.unavailable.clone(),
             // 围栏、模块注入项、运行路径与工具链根都由 turn 侧的 env 派生后拷进来（本文件不给第二份）。
             fence: spec.env.fence.clone(),
+            access: spec.env.access.clone(),
             module_env: spec.env.module_env.clone(),
             runtime_roots: spec.env.runtime_roots.clone(),
             // 这一席的系统工具面**由装配机按席位合成**（越权校验的唯一判据）：给什么写什么，代码里不留第二份名单。

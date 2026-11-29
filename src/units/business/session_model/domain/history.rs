@@ -33,12 +33,15 @@ pub struct SessionMeta {
     pub agents: Vec<AgentMeta>,
     /// 目的：这条会话要的执行环境：策略 id、定版表与策略自己的参数。
     /// 约束：解释权在策略实现；会话只认事实（下面那格），不读 `params` 里的键。
-    #[serde(default)]
+    ///   **必填**：没有执行环境声明的旧会话拒绝加载，不静默落成「无沙箱」。
     pub sandbox: crate::units::business::sandbox::api::SandboxDecl,
     /// 目的：上面那份声明解析出来的事实（哪一侧、客机是什么）——路径与安装侧据此判定。
     /// 约束：改声明时同一次重新求值（`work` 的改配路径负责），别让两格漂。
     #[serde(default)]
     pub facts: crate::units::business::sandbox::api::SandboxFacts,
+    /// 目的：上面两份声明归一化后的访问计划（创建时定稿，执行期只读）。
+    /// 约束：与 `sandbox` 同一次求值；缺了它说明 meta 不完整，拒绝加载。
+    pub access: crate::units::business::sandbox::api::AccessPlan,
     /// 目的：这条会话要的工作台（策略 id / 外部根 / 策略自己的参数）。
     /// 约束：外部根只写在工作根上（子会话沿 `parent` 链继承同一个根），创建后不可改；
     ///   `params` 由工作台单元解释，会话不认里面的字段。
@@ -209,6 +212,9 @@ pub struct HistoryView {
     /// 目的：声明解析出来的事实（哪一侧、guest 名）：列表视图与就绪判定读它，不各自重算。
     #[serde(default)]
     pub facts: crate::units::business::sandbox::api::SandboxFacts,
+    /// 目的：归一化后的访问计划（展示用；旧视图缺省为无沙箱）。
+    #[serde(default)]
+    pub access: crate::units::business::sandbox::api::AccessPlan,
     /// 目的：谁编排的（子会话 = 父会话名）：侧栏据此把子会话缩进挂在父会话下。
     #[serde(default)]
     pub parent: Option<String>,

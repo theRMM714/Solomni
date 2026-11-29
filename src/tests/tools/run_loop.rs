@@ -759,7 +759,11 @@ pub(crate) fn read_in_the_same_batch_does_not_authorize_write() {
         sb.shared = abs(&["w", "work"]);
         sb.private = abs(&["w", "a"]);
         t.face.bench = sb.clone();
-        t.face.fence = crate::kernel::api::fence::FencePlan::for_session(&sb, &[], false);
+        t.face.fence = crate::kernel::api::fence::FencePlan::for_session(
+            &sb,
+            &[],
+            crate::kernel::api::fence::NetPolicy::from_flag(false),
+        );
         t.driver = Some(crate::units::business::versions::api::versioned_driver(
             Arc::clone(&ws.versions),
         ));
@@ -818,7 +822,11 @@ pub(crate) fn work_commit_refuses_unobserved_tracked_changes() {
         sb.shared = abs(&["w", "work"]);
         sb.private = abs(&["w", "a"]);
         t.face.bench = sb.clone();
-        t.face.fence = crate::kernel::api::fence::FencePlan::for_session(&sb, &[], false);
+        t.face.fence = crate::kernel::api::fence::FencePlan::for_session(
+            &sb,
+            &[],
+            crate::kernel::api::fence::NetPolicy::from_flag(false),
+        );
         t.handlers = crate::units::business::versions::api::work_handlers(
             &ws.versions,
             &sb,

@@ -3,7 +3,7 @@
 //! 不管：策略内部怎么算（实现方）；会话怎么建（`work`）。
 //! 联动：组合根在装配期登记；消费方只经本单元的 `api` 取。
 
-use crate::units::business::sandbox::domain::decl::{HOST_POLICY, SandboxDecl};
+use crate::units::business::sandbox::domain::decl::SandboxDecl;
 use crate::units::business::sandbox::domain::exec::Sandbox;
 use crate::units::business::sandbox::domain::facts::SandboxFacts;
 use crate::units::business::sandbox::domain::policy::{OpenRequest, SandboxPolicy};
@@ -18,7 +18,7 @@ pub struct SandboxPolicies {
 }
 
 impl SandboxPolicies {
-    /// 目的：按登记顺序建表；第一项是缺省策略。
+    /// 目的：按登记顺序建表；没有缺省项（创建必须显式选 id）。
     pub fn new(policies: Vec<Arc<dyn SandboxPolicy>>) -> SandboxPolicies {
         SandboxPolicies { policies }
     }
@@ -26,6 +26,18 @@ impl SandboxPolicies {
     /// 目的：按 id 找策略实现。
     pub fn of(&self, id: &str) -> Option<Arc<dyn SandboxPolicy>> {
         self.policies.iter().find(|p| p.decl().id == id).cloned()
+    }
+
+    /// 目的：这个策略声明的这一侧有没有围栏（工作台规则按它分支，不按策略 id 编话）。
+    pub fn fenced(&self, decl: &SandboxDecl) -> bool {
+        self.of(&decl.policy)
+            .map(|p| {
+                crate::units::business::sandbox::domain::capability::has(
+                    &p.decl().capabilities,
+                    crate::units::business::sandbox::domain::capability::PolicyCapability::Fenced,
+                )
+            })
+            .unwrap_or(false)
     }
 
     /// 目的：登记的策略 id（诊断与报错用）。
@@ -70,14 +82,6 @@ impl SandboxPolicies {
         }
     }
 
-    /// 目的：缺省策略 id（第一项；空表时是本机）。
-    pub fn default_id(&self) -> String {
-        self.policies
-            .first()
-            .map(|p| p.decl().id)
-            .unwrap_or_else(|| HOST_POLICY.to_string())
-    }
-
     /// 目的：按声明开一席的执行句柄。
     /// 错误：策略 id 没登记，或策略自己报的问题。
     pub fn open(&self, req: &OpenRequest<'_>) -> Result<Arc<dyn Sandbox>, String> {
@@ -86,6 +90,24 @@ impl SandboxPolicies {
             None => Err(format!(
                 "没有这个执行环境策略：{}（登记的有：{}）",
                 req.decl.policy,
+                self.ids().join(" / ")
+            )),
+        }
+    }
+
+    /// 目的：把声明与会话权限归一成这次执行的权限语义（创建时解析一次）。
+    /// 错误：策略 id 没登记，或策略自己的参数不合法。
+    pub fn access(
+        &self,
+        decl: &SandboxDecl,
+        facts: &SandboxFacts,
+        permission: &crate::units::pure::permission::api::PermissionSet,
+    ) -> Result<crate::units::business::sandbox::domain::access::AccessPlan, String> {
+        match self.of(&decl.policy) {
+            Some(p) => p.access(decl, facts, permission),
+            None => Err(format!(
+                "没有这个执行环境策略：{}（登记的有：{}）",
+                decl.policy,
                 self.ids().join(" / ")
             )),
         }

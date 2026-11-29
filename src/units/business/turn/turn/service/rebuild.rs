@@ -90,7 +90,7 @@ impl Turn {
                 );
             }
         }
-        let sandboxes = self.sandboxes(registry, probe, meta, &roster)?;
+        let sandboxes = self.sandboxes(probe, meta, &roster)?;
         // 整队的权威是**转录**：重建之前先把队清空并按已发出的卡号续号（内存里那一份不作数）。
         let issued = crate::units::business::turn_state::api::issued_in(events);
         let desk = self.desk_for(&meta.name, issued);
@@ -201,14 +201,7 @@ impl Turn {
                     decl: &meta.sandbox,
                     lease: &lease,
                     shell: self.shell_slot(&sb.session),
-                    env: self.member_env(
-                        registry,
-                        &modules,
-                        &sb,
-                        registry.app().sandbox.policy.network,
-                        meta.facts.side,
-                        &host_plan,
-                    ),
+                    env: self.member_env(&modules, &sb, meta.facts.side, &host_plan, &meta.access),
                     source_ids: &meta.spec.sources,
                     system_tools: &meta.spec.system_tools,
                     abilities: &abilities,
@@ -540,7 +533,6 @@ impl Turn {
             .workspace
             .roots(&meta.name, &[PROXY_PRIVATE_DIR.to_string()])?;
         // 沙箱清单只有一处构造点：代理发言席也是一席，只是私有目录名与发言人不一致。
-        let app = registry.app();
         let params = self.workspace_params_chain(meta)?;
         let shared_writable = self
             .bench_policies
@@ -555,13 +547,12 @@ impl Turn {
                 // 代理发言席自己住在宿主上（文件工具也跑在宿主），不需要 guest 翻译；
                 // 但视图盘打开时仍要同一个视图写法，否则环境块渲染视图路径、寻址却按宿主根判越界。
                 codec: crate::kernel::api::view_drive::view_codec(),
-                base_scope: &app.sandbox.scope,
-                hard_deny: &app.sandbox.policy.deny,
+                base_scope: &crate::units::pure::permission::api::SharedScope::default(),
+                hard_deny: &[],
                 modules: &[],
                 seats: &[crate::units::business::workspace::api::SeatPlan {
                     agent: SPEAKER.to_string(),
                     modules: Vec::new(),
-                    permissions: self.permissions_for(registry, meta)?,
                     params,
                     private: roots.agents.get(PROXY_PRIVATE_DIR).cloned(),
                 }],
@@ -589,12 +580,11 @@ impl Turn {
             lease: "",
             shell: self.shell_slot(&sb.session),
             env: self.member_env(
-                registry,
                 &[],
                 &sb,
-                registry.app().sandbox.policy.network,
                 crate::units::pure::exec_model::api::Side::Host,
                 &crate::units::business::catalog::packages::api::PackagePlan::default(),
+                &meta.access,
             ),
             source_ids: &meta.spec.sources,
             system_tools: &meta.spec.system_tools,

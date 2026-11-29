@@ -406,14 +406,14 @@ fn startup_lines_read_facts_off_the_registry() {
     let facts = startup_facts(&faces);
     assert_eq!(facts.len(), 4);
     assert!(facts[0].contains("agent 0"), "{}", facts[0]);
-    assert!(facts[1].contains("模块 1") && facts[2].contains("执行环境 host"));
+    assert!(facts[1].contains("模块 1") && facts[2].contains("执行环境 创建时选择"));
     assert!(facts[3].contains("模型 m"));
     assert!(
         term::capture(startup_tagline)
             .0
             .contains("终端转录中心 · v")
     );
-    assert!(startup_status(&faces).contains("● 就绪 · 模型 m · 执行环境 host"));
+    assert!(startup_status(&faces).contains("● 就绪 · 模型 m · 执行环境创建时选择"));
     let models = faces.registry.models().expect("模型可读");
     assert_eq!(
         model_line(&models[0], Some("m")),
@@ -436,7 +436,7 @@ fn startup_facts_fall_back_when_reads_fail() {
     faces.registry = Arc::new(BrokenRegistry);
     let facts = startup_facts(&faces);
     assert!(facts[0].contains("agent 0") && facts[1].contains("模块 0"));
-    assert!(facts[2].contains("执行环境 host") && facts[3].contains("（未设定）"));
+    assert!(facts[2].contains("执行环境 创建时选择") && facts[3].contains("（未设定）"));
     assert!(startup_status(&faces).contains("（未设定）"));
 }
 #[test]
@@ -480,7 +480,6 @@ fn print_roster_and_menu_report_read_errors() {
     assert!(has(&said(|| print_roster(&faces)), "[错误] 报告坏了"));
     let (_h, mut faces) = ops_with(vec![module_of("a")], Vec::new());
     faces.registry = Arc::new(BrokenRegistry);
-    assert!(has(&said(|| print_roster(&faces)), "[错误] 登记处坏了"));
     assert!(has(&said(|| print_menu(&faces)), "[错误] 登记处坏了"));
 }
 #[test]

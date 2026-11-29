@@ -37,7 +37,7 @@ fn compacting_replaces_the_send_view_with_one_rolling_summary() {
     let faces = Faces::from_handle(&handle);
     let mut st = faces.registry.settings().expect("读设置");
     st.compact_keep_percent = 0;
-    st.sandbox.policy.windows.write_acl = true;
+    st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
         .work
@@ -135,7 +135,7 @@ fn auto_compaction_kicks_in_when_the_history_exceeds_the_budget() {
     st.compact_at_percent = 1;
     st.compact_keep_percent = 0;
     // Windows 上 require + write_acl=false 是非法组合；这条只验压缩阈值，先给授权。
-    st.sandbox.policy.windows.write_acl = true;
+    st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
         .work
@@ -204,7 +204,7 @@ fn compaction_keeps_the_recent_tail_and_the_new_user_line() {
     let mut st = faces.registry.settings().expect("读设置");
     st.compact_at_percent = 1;
     st.compact_keep_percent = 1;
-    st.sandbox.policy.windows.write_acl = true;
+    st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
         .work
@@ -267,7 +267,7 @@ fn manual_compaction_reports_when_there_is_nothing_to_compact() {
     let mut st = faces.registry.settings().expect("读设置");
     st.compact_at_percent = 0;
     st.compact_keep_percent = 15;
-    st.sandbox.policy.windows.write_acl = true;
+    st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
         .work
@@ -324,7 +324,7 @@ fn slash_compact_message_runs_the_command_instead_of_the_model() {
     let mut st = faces.registry.settings().expect("读设置");
     st.compact_at_percent = 0;
     st.compact_keep_percent = 0;
-    st.sandbox.policy.windows.write_acl = true;
+    st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
         .work
@@ -392,7 +392,7 @@ fn compact_action_takes_only_session_id() {
     let mut st = faces.registry.settings().expect("读设置");
     st.compact_at_percent = 0;
     st.compact_keep_percent = 0;
-    st.sandbox.policy.windows.write_acl = true;
+    st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
         .work
@@ -449,7 +449,7 @@ fn lowering_keep_percent_applies_to_live_manual_compaction() {
     let mut st = faces.registry.settings().expect("读设置");
     st.compact_at_percent = 0;
     st.compact_keep_percent = 15;
-    st.sandbox.policy.windows.write_acl = true;
+    st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
         .work
@@ -504,7 +504,7 @@ fn compaction_model_is_global_and_resolved_at_trigger() {
         .expect("登记第二个模型");
     let mut st = core.registry().app_settings();
     st.compact_model = "m2".to_string();
-    st.sandbox.policy.windows.write_acl = true;
+    st.sandbox.machine.windows.write_acl = true;
     core.registry_mut().set_app_settings(st).expect("写设置");
     core.sync_compact_choice();
 
@@ -569,7 +569,7 @@ fn deleting_the_compaction_line_restores_the_full_send_view() {
     let mut st = faces.registry.settings().expect("读设置");
     st.compact_at_percent = 0; // 只测手动压缩与删除
     st.compact_keep_percent = 0;
-    st.sandbox.policy.windows.write_acl = true;
+    st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
         .work
@@ -652,7 +652,7 @@ fn auto_compaction_uses_provider_usage_when_it_is_available() {
     let mut st = faces.registry.settings().expect("读设置");
     st.compact_at_percent = 10; // 128K × 10% = 12.8K < 20K
     st.compact_keep_percent = 0;
-    st.sandbox.policy.windows.write_acl = true;
+    st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
         .work
@@ -829,7 +829,7 @@ fn the_compaction_call_is_counted_in_cumulative_usage() {
     let faces = Faces::from_handle(&handle);
     let mut st = faces.registry.settings().expect("读设置");
     st.compact_keep_percent = 0;
-    st.sandbox.policy.windows.write_acl = true;
+    st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
         .work

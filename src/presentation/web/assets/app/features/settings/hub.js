@@ -48,7 +48,6 @@ function openSettingsHub(page) {
     const builders = {
       generate: (pane, ctx) => app.buildGeneratePage(ctx, form),
       sandbox: (pane, ctx) => app.buildSandboxPage(ctx, form),
-      permissions: (pane, ctx) => app.buildPermissionsPage(ctx, form),
       resources: (pane, ctx) => app.buildResourcesPage(ctx, form),
       storage: (pane, ctx) => app.buildStoragePage(ctx, form),
       providers: (pane, ctx) => app.providersPage(ctx),
@@ -63,7 +62,7 @@ function openSettingsHub(page) {
       modules: (pane, ctx) => app.modulesPage(ctx),
       actions: (pane, ctx) => app.actionsPage(ctx),
     };
-    const settingsIds = new Set(['generate', 'sandbox', 'permissions', 'resources', 'storage']);
+    const settingsIds = new Set(['generate', 'sandbox', 'resources', 'storage']);
 
     let group = '';
     for (const p of app.SETTINGS_PAGES) {

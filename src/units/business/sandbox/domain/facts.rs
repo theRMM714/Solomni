@@ -1,8 +1,9 @@
 //! 目的：策略回答的事实与注册项。
-//! 管：`SandboxFacts`（这一席在哪一侧、客机是什么）、`PolicyDecl`（策略的自我介绍）。
+//! 管：`SandboxFacts`（这一席在哪一侧、客机是什么）、`PolicyDecl`（策略的自我介绍与能力声明）。
 //! 不管：事实怎么算（各自的策略）；就绪之后怎么装（`work`）。
 //! 联动：`service::Sandboxes` 聚成注册表；`work` 与呈现层按它取展示与判定。
 
+use crate::units::business::sandbox::domain::capability::PolicyCapability;
 use crate::units::business::sandbox::domain::decl::HOST_POLICY;
 use crate::units::pure::exec_model::api::Side;
 use crate::units::pure::registry_model::api::Param;
@@ -46,6 +47,14 @@ impl SandboxFacts {
         }
     }
 
+    /// 目的：无沙箱档的事实——仍在本机跑，但策略 id 是 none。
+    pub fn none() -> SandboxFacts {
+        SandboxFacts {
+            policy: crate::units::business::sandbox::domain::decl::NONE_POLICY.to_string(),
+            ..SandboxFacts::host()
+        }
+    }
+
     /// 目的：客机侧事实——虚拟根名已知，OS 与架构等策略解析镜像时补（`guest_os` / `guest_arch` 留空）。
     #[cfg(test)]
     pub fn guest(guest: &str) -> SandboxFacts {
@@ -73,6 +82,12 @@ pub struct PolicyDecl {
     pub name: String,
     /// 目的：一句话说明（选择器里显示）。
     pub hint: String,
+    /// 目的：较长说明（只渲染当前选中项；说清隔离边界与代价）。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub desc: String,
+    /// 目的：这条策略声明自己具备的权限语义能力（没实现的不写）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub capabilities: Vec<PolicyCapability>,
     /// 目的：参数声明（与工具、命令同一套 `Param`）。
     pub params: Option<BTreeMap<String, Param>>,
     /// 目的：参数名 → **取值域 id**：这个参数的候选值由别处的事实给（如虚拟根清单），

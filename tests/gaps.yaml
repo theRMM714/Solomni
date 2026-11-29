@@ -393,20 +393,21 @@
     恢复按节点路径生效，`node run-tests.js` 全绿。
   blocked_by: 没有真实用户（三条判据均未满足；先记判据，不预造机制）
 
-- id: sandbox.policy-axis-unproven
+- id: sandbox.access-axis-unproven
   scope: global
   level: T2
   why: |
-    执行环境轴只有两个实现：本机策略（`src/units/business/tools/domain/host_exec.rs`）与虚拟机策略
-    （`src/units/business/vm/domain/policy.rs`）。「新增第三个策略不用改 core」这件事没有可执行证据：
+    执行环境轴有三个登记项、两个真实实现：本机围栏与无沙箱共用 `HostPolicy`
+    （`src/units/business/tools/domain/host_exec.rs` 的 `unfenced` 模式），虚拟机策略在
+    `src/units/business/vm/domain/policy.rs`。「新增一个策略不用改 core」这件事没有可执行证据：
     流程轴有 `flow_builders` 的注册项用例，工作台轴有 `any_policy_that_implements_the_port_is_visible_by_its_id`，
-    执行环境轴只有两个真实实现，没有假策略用例。C 阶段那条验收（新增假策略、session / tools / agentloop 零改动）
+    执行环境轴只有真实实现，没有假策略用例。C 阶段那条验收（新增假策略、session / tools / agentloop 零改动）
     只在工作台侧成立。
   how: |
     1) 补一条 T2 用例：测试里定义一个只实现 `decl` / `check` / `facts` / `open` 的假执行环境策略，
        经 `SandboxPolicies::new` 装上，断言它出现在 `decls()` 里、`facts()` 与 `open()` 可用；
        用例不碰 session / tools / agentloop 一行，假策略因此证明端口的开放性。
-    2) 真正的第三实现（容器档）另立产品缺口，不混进这条记账。
+    2) 真正的另一种隔离实现（容器档）另立产品缺口，不混进这条记账。
   accept: |
     假策略用例存在且绿；新增第三个执行环境策略时，除「策略文件 + 组合根注册一行」外零改动的结论由该用例证明。
   blocked_by: 缺少用例（端口已就绪，缺的是可执行证据）

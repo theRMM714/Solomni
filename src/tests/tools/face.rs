@@ -537,6 +537,7 @@ pub(crate) fn module_lease_serializes_exclusive_calls_but_allows_parallel_reader
                     let _ = svc.run_module(
                         "m",
                         fence,
+                        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
                         "python tools/x.py",
                         "{}",
                         env,

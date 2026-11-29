@@ -46,8 +46,10 @@ impl ProfileId {
     /// 目的：一句话说明这个档位能做什么。
     pub fn summary(self) -> &'static str {
         match self {
-            ProfileId::Offline => "沙箱、模块目录与主机只读根照常可用；容器不许出站。",
-            ProfileId::Online => "在离线之上放行出站网络；放行与否仍受全局网络开关约束。",
+            ProfileId::Offline => "沙箱、模块目录照常可用；容器不许出站。",
+            ProfileId::Online => {
+                "在离线之上放行出站网络；能否放行取决于所选执行环境是否具备出站能力。"
+            }
         }
     }
 
@@ -89,7 +91,7 @@ pub struct ProfileSpec {
     pub net: bool,
 }
 
-/// 目的：全局默认权限（设置里的 sandbox.defaults）。
+/// 目的：权限默认值（创建会话时的下限；没有全局设置，通常取 `Default`）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PermissionDefaults {

@@ -36,30 +36,27 @@ pub(crate) fn runtime_base_roots_are_only_put_on_host_member_tools() {
     let sb = test_sandbox("a", &[]);
     let plan = crate::units::business::catalog::packages::api::PackagePlan::default();
     let host = core.turn.member_face(
-        core.registry.as_ref(),
         &[],
         &sb,
         BTreeMap::new(),
-        false,
         crate::units::pure::registry_model::api::ToolMode::Envelope,
         "standard",
         "solo",
         &crate::units::business::sandbox::api::SandboxFacts::host(),
-        &crate::units::business::sandbox::api::SandboxDecl::default(),
+        &crate::units::business::sandbox::api::SandboxDecl::host(),
         "",
         &crate::units::business::session_model::api::WorkspaceDecl::default(),
         &plan,
+        &crate::units::business::sandbox::api::AccessPlan::host(false),
     );
     assert!(
         host.runtime_roots.contains(&abs(&["base"])),
         "基础工具链根要进宿主 shell 的只读根"
     );
     let vm = core.turn.member_face(
-        core.registry.as_ref(),
         &[],
         &sb,
         BTreeMap::new(),
-        false,
         crate::units::pure::registry_model::api::ToolMode::Envelope,
         "standard",
         "solo",
@@ -70,6 +67,7 @@ pub(crate) fn runtime_base_roots_are_only_put_on_host_member_tools() {
         "guest",
         &crate::units::business::session_model::api::WorkspaceDecl::default(),
         &plan,
+        &crate::units::business::sandbox::api::AccessPlan::vm(false),
     );
     assert!(
         !vm.runtime_roots.contains(&abs(&["base"])),

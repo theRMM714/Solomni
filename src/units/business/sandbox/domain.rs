@@ -3,6 +3,8 @@
 //! 不管：策略注册（在 `service`）；命令通道的实现（本机在 `tools`，客机在 `vm`）。
 //! 联动：由本单元的 `api` 重导出。
 
+pub mod access;
+pub mod capability;
 pub mod decl;
 pub mod exec;
 pub mod facts;

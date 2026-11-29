@@ -488,7 +488,7 @@ pub(crate) struct PreparedSession {
 }
 
 impl Core {
-    /// 目的：规整一次建会话的**执行环境**：有父沿用父会话的声明，顶层取载荷里的策略 id 或设置里的默认。
+    /// 目的：规整一次建会话的**执行环境**：有父沿用父会话的声明，顶层必须由人给出策略 id。
     /// 参数：`spec` = 规整后的载荷。
     /// 返回：执行环境声明（策略 id + 定版表 + 参数）。
     /// 错误：策略没登记、或父会话的声明读不出来。
@@ -497,11 +497,15 @@ impl Core {
         if let Some(p) = spec.parent.as_deref() {
             return Ok(self.history.meta(p)?.sandbox.clone());
         }
-        Ok(match &spec.sandbox {
+        match &spec.sandbox {
             // 人给的声明原样用：策略 id、参数（如虚拟根）与定版都在里面，核心不再二次拼装。
-            Some(d) => d.clone(),
-            None => SandboxDecl::of(&self.registry.app_settings().default_sandbox.policy),
-        })
+            Some(d) => Ok(d.clone()),
+            // 执行环境是创建会话的必选项：没有全局默认值可回落。
+            None => Err(
+                "创建会话必须选择执行环境（sandbox）；可用策略见 GET /api/state 的 sandbox_choices"
+                    .to_string(),
+            ),
+        }
     }
 
     /// 目的：建会话的第一段（核心，毫秒级）——规整载荷、占名、备好工作区与计划。

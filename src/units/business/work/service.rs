@@ -43,20 +43,29 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// 目的：联网档的统一前置条件——全局网络开关没开时，不允许创建或切换到联网档。
-/// 约束：只拒绝 `Online`；全局联网时单会话切 `Offline` 永远放行。
-///   调用方在落盘 / 建工作区 / 起 guest 之前调用，失败时不留任何半成品。
+/// 目的：联网档的策略前置条件——所选执行环境没有「出站网络」能力时，不允许联网档。
+/// 约束：只拒绝 `Online`；断网档永远放行。调用方在落盘 / 建工作区 / 起 guest 之前调用。
 pub(crate) fn ensure_online_allowed(
-    registry: &dyn Registry,
+    policies: &crate::units::business::sandbox::api::SandboxPolicies,
+    decl: &crate::units::business::sandbox::api::SandboxDecl,
     profile: crate::units::pure::permission::api::ProfileId,
 ) -> Result<(), String> {
-    if profile == crate::units::pure::permission::api::ProfileId::Online
-        && !registry.app().sandbox.policy.network
-    {
-        return Err(
-            "全局网络未开启：请先在设置里打开「允许出站网络」，再创建或切换到联网档位。"
-                .to_string(),
-        );
+    if profile == crate::units::pure::permission::api::ProfileId::Online {
+        let supports = policies
+            .of(&decl.policy)
+            .map(|p| {
+                crate::units::business::sandbox::api::has(
+                    &p.decl().capabilities,
+                    crate::units::business::sandbox::api::PolicyCapability::NetPublic,
+                )
+            })
+            .unwrap_or(false);
+        if !supports {
+            return Err(format!(
+                "这个执行环境（{}）不支持出站网络：请改选断网档位，或换一个执行环境。",
+                decl.policy
+            ));
+        }
     }
     Ok(())
 }

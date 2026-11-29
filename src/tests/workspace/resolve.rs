@@ -593,13 +593,21 @@ pub(crate) fn read_only_shared_refuses_builtin_writes_and_leaves_the_fence() {
     assert!(ok.ok, "{}", ok.output);
 
     // 围栏：主副本永远不进可写面（写共享只能走 work_commit）；私有沙箱可写。
-    let spec = FencePlan::for_session(&sb, &[], false);
+    let spec = FencePlan::for_session(
+        &sb,
+        &[],
+        crate::kernel::api::fence::NetPolicy::from_flag(false),
+    );
     assert!(!spec.write_roots().contains(&sb.shared), "主副本不该可写");
     assert!(spec.write_roots().contains(&sb.private));
     // 会话租约从沙箱带出：同名 agent 的多个并发会话靠它区分围栏归属。
     assert_eq!(spec.lease, sb.session, "围栏租约 = 沙箱的会话 id");
     let writable = test_sandbox("a", &[]);
-    let spec2 = FencePlan::for_session(&writable, &[], false);
+    let spec2 = FencePlan::for_session(
+        &writable,
+        &[],
+        crate::kernel::api::fence::NetPolicy::from_flag(false),
+    );
     assert!(
         !spec2.write_roots().contains(&writable.shared),
         "共享写不直接进可写面"

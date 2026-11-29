@@ -490,7 +490,11 @@ pub(crate) fn test_policies_at_with_tools(
     tools: Arc<dyn Fn() -> crate::units::business::vm::api::VmTools + Send + Sync>,
 ) -> crate::units::business::sandbox::api::SandboxPolicies {
     crate::units::business::sandbox::api::SandboxPolicies::new(vec![
-        crate::units::business::tools::api::host_policy(toolexec),
+        crate::units::business::tools::api::host_policy(
+            toolexec.clone(),
+            std::sync::Arc::new(crate::kernel::api::fence::SandboxMode::permissive()),
+        ),
+        crate::units::business::tools::api::none_policy(toolexec),
         crate::units::business::vm::api::vm_policy(
             root,
             crate::tests::doubles::vm_capable_host_probe(),

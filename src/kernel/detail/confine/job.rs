@@ -20,7 +20,7 @@ pub struct FenceJob {
     ///   守门进程是唯一真正建 profile 的地方，外层只知道"该建"、不知道"建成了"。
     ///   没有台账的调用方（探针）给 `None`：那类 profile 由 `--fence-clean` 的前缀清扫兜底。
     pub product_home: Option<PathBuf>,
-    /// 目的：全局沙箱要求与“本进程是否已同意降级”——机制装不上时据此拒绝或降级。
+    /// 目的：这一趟的围栏要求与降级许可——机制装不上时据此拒绝或降级。
     pub policy: crate::kernel::contracts::fence::FenceRunPolicy,
 }
 

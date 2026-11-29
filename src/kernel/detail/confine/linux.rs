@@ -409,6 +409,14 @@ pub fn run_fenced(
     command: &str,
     policy: &crate::kernel::contracts::fence::FenceRunPolicy,
 ) -> i32 {
+    // 会话选了「无沙箱」：不装任何机制，直接跑。
+    if policy.unfenced {
+        return shell_command(command)
+            .current_dir(&spec.cwd)
+            .status()
+            .map(|s| s.code().unwrap_or(FENCE_FAILED))
+            .unwrap_or(FENCE_FAILED);
+    }
     // 文件系统与网络**独立**收口：一项装不上不该把另一项也丢掉。
     let fs = install_filesystem(spec, command);
     let net = if spec.net.on() { Ok(()) } else { install_net() };

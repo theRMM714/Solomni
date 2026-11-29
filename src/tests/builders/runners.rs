@@ -12,6 +12,7 @@ impl ProcessRunner for SilentRunner {
     fn run(
         &self,
         _fence: &crate::kernel::api::fence::FencePlan,
+        _policy: &crate::kernel::api::fence::FenceRunPolicy,
         _command: &str,
         _args: &str,
         _env: &[(String, String)],
@@ -22,7 +23,11 @@ impl ProcessRunner for SilentRunner {
         panic!("不应调用工具");
     }
 
-    fn run_shell(&self, _run: &crate::kernel::ports::ShellRun<'_>) -> RunOutcome {
+    fn run_shell(
+        &self,
+        _run: &crate::kernel::ports::ShellRun<'_>,
+        _policy: &crate::kernel::api::fence::FenceRunPolicy,
+    ) -> RunOutcome {
         panic!("不应调用 shell");
     }
 }
@@ -63,6 +68,7 @@ impl ProcessRunner for EnvRecordingRunner {
     fn run(
         &self,
         _fence: &crate::kernel::api::fence::FencePlan,
+        _policy: &crate::kernel::api::fence::FenceRunPolicy,
         _command: &str,
         args_json: &str,
         env: &[(String, String)],
@@ -78,7 +84,11 @@ impl ProcessRunner for EnvRecordingRunner {
         RunOutcome::new(true, format!("跑完了 {}", args_json))
     }
 
-    fn run_shell(&self, run: &crate::kernel::ports::ShellRun<'_>) -> RunOutcome {
+    fn run_shell(
+        &self,
+        run: &crate::kernel::ports::ShellRun<'_>,
+        _policy: &crate::kernel::api::fence::FenceRunPolicy,
+    ) -> RunOutcome {
         self.paths
             .lock()
             .expect("锁")
@@ -91,6 +101,7 @@ impl ProcessRunner for RecordingRunner {
     fn run(
         &self,
         fence: &crate::kernel::api::fence::FencePlan,
+        _policy: &crate::kernel::api::fence::FenceRunPolicy,
         command: &str,
         args_json: &str,
         _env: &[(String, String)],
@@ -107,7 +118,11 @@ impl ProcessRunner for RecordingRunner {
         RunOutcome::new(self.ok, self.out.clone())
     }
 
-    fn run_shell(&self, run: &crate::kernel::ports::ShellRun<'_>) -> RunOutcome {
+    fn run_shell(
+        &self,
+        run: &crate::kernel::ports::ShellRun<'_>,
+        _policy: &crate::kernel::api::fence::FenceRunPolicy,
+    ) -> RunOutcome {
         // shell 也记进同一份 calls：cwd / "shell" / 脚本；超时与围栏看专门的 ShellRunner。
         self.calls.lock().expect("锁").push((
             run.fence.cwd.clone(),
@@ -158,6 +173,7 @@ impl ProcessRunner for ShellRunner {
     fn run(
         &self,
         _fence: &crate::kernel::api::fence::FencePlan,
+        _policy: &crate::kernel::api::fence::FenceRunPolicy,
         _command: &str,
         _args: &str,
         _env: &[(String, String)],
@@ -168,7 +184,11 @@ impl ProcessRunner for ShellRunner {
         panic!("这个替身只该跑 shell");
     }
 
-    fn run_shell(&self, run: &crate::kernel::ports::ShellRun<'_>) -> RunOutcome {
+    fn run_shell(
+        &self,
+        run: &crate::kernel::ports::ShellRun<'_>,
+        _policy: &crate::kernel::api::fence::FenceRunPolicy,
+    ) -> RunOutcome {
         self.calls.lock().expect("锁").push(ShellRecord {
             fence: run.fence.clone(),
             script: run.script.to_string(),
@@ -209,6 +229,7 @@ impl ProcessRunner for ParallelRunner {
     fn run(
         &self,
         _fence: &crate::kernel::api::fence::FencePlan,
+        _policy: &crate::kernel::api::fence::FenceRunPolicy,
         command: &str,
         args_json: &str,
         _env: &[(String, String)],
@@ -225,7 +246,11 @@ impl ProcessRunner for ParallelRunner {
         RunOutcome::new(true, format!("{} 跑完了 {}", command, args_json))
     }
 
-    fn run_shell(&self, run: &crate::kernel::ports::ShellRun<'_>) -> RunOutcome {
+    fn run_shell(
+        &self,
+        run: &crate::kernel::ports::ShellRun<'_>,
+        _policy: &crate::kernel::api::fence::FenceRunPolicy,
+    ) -> RunOutcome {
         RunOutcome::new(true, format!("shell 跑完了 {}", run.script))
     }
 }
@@ -253,6 +278,7 @@ impl ProcessRunner for AskingRunner {
     fn run(
         &self,
         fence: &crate::kernel::api::fence::FencePlan,
+        _policy: &crate::kernel::api::fence::FenceRunPolicy,
         command: &str,
         args_json: &str,
         _env: &[(String, String)],
@@ -302,7 +328,11 @@ impl ProcessRunner for AskingRunner {
         RunOutcome::new(true, "按你的裁决无围栏跑了一次".to_string())
     }
 
-    fn run_shell(&self, _run: &crate::kernel::ports::ShellRun<'_>) -> RunOutcome {
+    fn run_shell(
+        &self,
+        _run: &crate::kernel::ports::ShellRun<'_>,
+        _policy: &crate::kernel::api::fence::FenceRunPolicy,
+    ) -> RunOutcome {
         RunOutcome::new(true, "shell 按你的裁决跑了一次".to_string())
     }
 }

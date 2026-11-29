@@ -670,7 +670,7 @@ fn core_with_pkgs_probe_settings(
     )
 }
 
-/// 目的：指定历史与全局网络开关的装配（断言创建守卫在失败时不落会话）。
+/// 目的：指定历史与出站能力的装配（断言创建守卫在失败时不落会话）。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn core_with_all_network(
     modules: Vec<Module>,
@@ -679,7 +679,7 @@ pub(crate) fn core_with_all_network(
     catalog: Arc<FakeCatalog>,
     history: Arc<InMemoryHistory>,
     io: Arc<InMemorySysIo>,
-    network: bool,
+    _network: bool,
 ) -> Core {
     core_with_pkgs_probe_settings(
         modules,
@@ -690,7 +690,7 @@ pub(crate) fn core_with_all_network(
         io,
         Arc::new(InMemoryPackages::empty()),
         test_host_probe(),
-        InMemorySettings::with_network(network),
+        InMemorySettings::new(),
     )
 }
 

@@ -408,6 +408,8 @@ impl Turn {
             agents: vec![a.clone()],
             sandbox: pmeta.sandbox.clone(),
             facts: pmeta.facts.clone(),
+            // 子会话沿工作根继承执行方式：创建时已定，不在这里重算。
+            access: pmeta.access.clone(),
             // 子会话只带自己的 narrowing；父的 ceiling 在判定时沿链求交，不复制。
             permission: Default::default(),
             parent: Some(parent.to_string()),
@@ -698,7 +700,7 @@ impl Turn {
             meta.modules = flat_modules(&roster);
             self.history.create(&meta)?;
             let module_roster = self.modules.roster();
-            let sandboxes = self.sandboxes(registry, probe, &meta, &module_roster)?;
+            let sandboxes = self.sandboxes(probe, &meta, &module_roster)?;
             // 名单与沙箱是会话级事实，复合流程里每一段都要认得出成员（后一段不再是同一个对象）。
             if let Some(m) = self.session_mut(sid).and_then(|s| s.flow_mut()) {
                 m.set_sandboxes(sandboxes);

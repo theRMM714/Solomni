@@ -176,7 +176,7 @@ cargo deny check
 
 - **注入验证必须在子进程里做**（守门进程 / `--fence-verify`）：unix 上 Landlock / seccomp 与 seatbelt 是**进程级且不可逆**的（`tests/windows/`），在测试进程内调真实后端会把围栏装到测试进程自身，连 `target/` 都写不了，后续用例会整片挂在「建契约测试隔离根：Operation not permitted」。所以单元层只钉注入开关的语义，真实后端的行为由平台探针验收。
 
-- **真机用例统一 opt-in**：会写本机围栏状态的探针用 `--fence-live`；虚拟机档真机用例（L1 与 L4）用 `SOLOMNI_VM_LIVE=1`，约定与用例清单见 [execution-ci.md](execution-ci.md) 的「真机入口」与「虚拟机档真机用例」。
+- **真机用例统一 opt-in**：会写本机围栏状态的探针用 `--fence-live`；Windows 安全模式下没有围栏就没有版本控制工作台，L4 整步按 `[探针]` 跳过，完整旅程只在 `--fence-live` 或 CI 的 `e2e` job 里跑；虚拟机档真机用例（L1 与 L4）用 `SOLOMNI_VM_LIVE=1`，约定与用例清单见 [execution-ci.md](execution-ci.md) 的「真机入口」与「虚拟机档真机用例」。
 
 - 每条探针必须区分（`tests/windows/`）：
 

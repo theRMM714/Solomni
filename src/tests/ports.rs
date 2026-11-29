@@ -69,9 +69,10 @@ fn meta(name: &str) -> SessionMeta {
 
             abilities: None,
         }],
-        sandbox: Default::default(),
+        sandbox: crate::units::business::sandbox::api::SandboxDecl::host(),
         facts: Default::default(),
         permission: Default::default(),
+        access: crate::units::business::sandbox::api::AccessPlan::host(false),
         parent: None,
         node: None,
         delegation: None,
@@ -706,6 +707,7 @@ fn tool_runner_double_records_the_call_site_and_reports_failure_honestly() {
     let ok = RecordingRunner::new("输出", true);
     let out = ok.run(
         &fence,
+        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
         "python tools/x.py",
         "{\"k\":1}",
         &[],
@@ -725,7 +727,16 @@ fn tool_runner_double_records_the_call_site_and_reports_failure_honestly() {
     drop(calls);
 
     let bad = RecordingRunner::new("失败原因", false);
-    let out = bad.run(&fence, "x", "{}", &[], None, None, None);
+    let out = bad.run(
+        &fence,
+        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
+        "x",
+        "{}",
+        &[],
+        None,
+        None,
+        None,
+    );
     assert!(
         !out.ok && out.output == "失败原因",
         "失败必须如实回执（ok = false + 原因）"
@@ -735,7 +746,16 @@ fn tool_runner_double_records_the_call_site_and_reports_failure_honestly() {
 #[test]
 #[should_panic(expected = "不应调用工具")]
 fn silent_runner_double_fails_loudly_on_any_call() {
-    let _ = SilentRunner.run(&spec(), "x", "{}", &[], None, None, None);
+    let _ = SilentRunner.run(
+        &spec(),
+        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
+        "x",
+        "{}",
+        &[],
+        None,
+        None,
+        None,
+    );
 }
 
 // ---------- FenceHost ----------

@@ -76,76 +76,20 @@ pub fn validate_thinking(
     Ok(())
 }
 
-/// 目的：沙箱策略（全局硬约束，会话不可填）。
+/// 目的：沙箱设置（settings.yaml）：只留**本机机制授权**；执行环境策略与权限档位在创建会话时选。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct SandboxSettings {
     #[serde(default)]
-    pub policy: SandboxPolicy,
-    /// 目的：新建会话的默认网络档位（离线 / 联网）。
-    #[serde(default)]
-    pub defaults: crate::units::pure::permission::api::PermissionDefaults,
-    /// 目的：新建会话的默认共享区归属（读范围 / 写范围 / 黑名单）。
-    #[serde(default)]
-    pub scope: crate::units::pure::permission::api::SharedScope,
+    pub machine: MachineSettings,
 }
 
-/// 目的：全局沙箱硬约束。会话不能覆盖这里的任何字段。
+/// 目的：本机围栏机制的机器级设置（与具体会话无关）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
-pub struct SandboxPolicy {
-    /// 目的：是否允许工具 / guest / 常驻服务 / 构建出站。`false` = 断网；是否强制由 `enforce.network` 决定。
-    #[serde(default)]
-    pub network: bool,
-    #[serde(default)]
-    pub enforce: SandboxEnforce,
-    /// 目的：机制不可用时的处置（`ask` 询问本进程降级；`refuse` 直接拒绝；没人答/没有前端 = 拒绝）。
-    #[serde(default)]
-    pub on_unavailable: SandboxUnavailable,
+pub struct MachineSettings {
     #[serde(default)]
     pub windows: WindowsSandbox,
-    /// 目的：用户显式授权的主机绝对路径只读根（默认空）。
-    #[serde(default)]
-    pub host_read_roots: Vec<String>,
-    /// 目的：全局黑名单（工作区相对路径）——硬底线，会话只能追加、不能删除。
-    #[serde(default)]
-    pub deny: Vec<String>,
-}
-
-/// 目的：哪些围栏必须强制；`best_effort` 表示机制不可用时允许降级（但仍如实报告）。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(deny_unknown_fields)]
-pub struct SandboxEnforce {
-    #[serde(default)]
-    pub filesystem: SandboxEnforceLevel,
-    #[serde(default)]
-    pub network: SandboxEnforceLevel,
-    #[serde(default)]
-    pub process_tree: SandboxEnforceLevel,
-    #[serde(default)]
-    pub env_whitelist: SandboxEnforceLevel,
-}
-
-/// 目的：一条围栏特性的要求等级。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum SandboxEnforceLevel {
-    /// 必须强制；不可用时按 `on_unavailable` 处置。
-    #[default]
-    Require,
-    /// 尽力而为；不可用时降级并如实报告。
-    BestEffort,
-}
-
-/// 目的：机制不可用时的处置。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum SandboxUnavailable {
-    /// 询问用户是否本进程降级；没人答/没有前端 = 拒绝。
-    #[default]
-    Ask,
-    /// 直接拒绝。
-    Refuse,
 }
 
 /// 目的：Windows 容器围栏需要写本机目录 ACL 的授权。
@@ -170,10 +114,7 @@ pub struct AppSettings {
     /// 约束：模型映射只能引用这里的档位；删掉仍被模型引用的档位会被拒绝。
     #[serde(default)]
     pub thinking: ThinkingCatalog,
-    /// 目的：默认执行环境：新建会话未单独选定时用它（策略 id + 定版 + 参数，见 `sandbox` 单元的注册表）。
-    #[serde(default)]
-    pub default_sandbox: crate::units::business::sandbox::api::SandboxDecl,
-    /// 目的：全局沙箱策略与会话默认权限。
+    /// 目的：本机围栏机制的机器级授权（与具体会话无关）。
     #[serde(default)]
     pub sandbox: SandboxSettings,
     /// 目的：虚拟机档用的 QEMU 可执行文件路径（默认空 = 兜底看 PATH，或由 setup 脚本装进项目内）。
@@ -258,7 +199,6 @@ impl Default for AppSettings {
             streaming: true,
             show_reasoning: true,
             thinking: ThinkingCatalog::default(),
-            default_sandbox: crate::units::business::sandbox::api::SandboxDecl::host(),
             sandbox: SandboxSettings::default(),
             qemu_path: String::new(),
             virtiofsd_path: String::new(),
@@ -343,47 +283,6 @@ pub fn validate_compact_settings(
     let id = app.compact_model.trim();
     if !id.is_empty() && !models.contains_key(id) {
         return Err(format!("compact_model 未登记：{}", id));
-    }
-    Ok(())
-}
-
-/// 目的：校验 settings.yaml 的沙箱段——路径、枚举与硬黑名单。
-pub fn validate_sandbox_settings(s: &SandboxSettings) -> Result<(), String> {
-    s.scope
-        .validate()
-        .map_err(|why| format!("sandbox.scope：{}", why))?;
-    for e in &s.policy.deny {
-        crate::units::pure::permission::api::validate_entry(e)
-            .map_err(|why| format!("sandbox.policy.deny：{}", why))?;
-    }
-    for r in &s.policy.host_read_roots {
-        let raw = r.trim();
-        if raw.is_empty() {
-            return Err("sandbox.policy.host_read_roots 里的路径不能为空".to_string());
-        }
-        if !std::path::Path::new(raw).is_absolute() {
-            return Err(format!(
-                "sandbox.policy.host_read_roots 必须是绝对路径：{}",
-                raw
-            ));
-        }
-    }
-    Ok(())
-}
-
-/// 目的：Windows 上 `require` 文件系统/网络围栏与“不授权写 ACL”互斥——这组配置永远满足不了。
-/// 约束：只在 Windows 上判定；Linux / macOS 的围栏在守门进程里自足，`write_acl` 不参与。
-pub fn validate_sandbox_authorization(p: &SandboxPolicy) -> Result<(), String> {
-    if crate::kernel::api::platform::HAS_EXTERNAL_ACL_STEP {
-        let fs_required = p.enforce.filesystem == SandboxEnforceLevel::Require;
-        let net_required = p.enforce.network == SandboxEnforceLevel::Require && !p.network;
-        if (fs_required || net_required) && !p.windows.write_acl {
-            return Err(
-                "Windows 上 require 文件系统/网络围栏时必须同时授权 sandbox.policy.windows.write_acl，\
-                 或把对应的 enforce 降为 best_effort"
-                    .to_string(),
-            );
-        }
     }
     Ok(())
 }

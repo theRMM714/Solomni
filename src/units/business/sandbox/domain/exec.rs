@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+use super::access::AccessPlan;
 use crate::kernel::api::budget::ResultBudget;
 use crate::kernel::api::fence::FencePlan;
 use crate::kernel::api::types::ToolOutcome;
@@ -41,6 +42,8 @@ pub struct ExecRequest<'a> {
     pub kind: ExecKind<'a>,
     /// 目的：工作目录（宿主路径；客机侧由实现自己译）。
     pub cwd: &'a Path,
+    /// 目的：这次的访问计划（隔离、范围、网络、围栏要求）——执行侧只按它决定要不要装机制。
+    pub access: &'a AccessPlan,
     /// 目的：这次的围栏意图（路径授予、网络、租约）。
     pub fence: FencePlan,
     /// 目的：超时。

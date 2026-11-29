@@ -88,7 +88,7 @@ impl CollabSession {
                 bench: sb,
                 seat,
                 mode: self.core_mode,
-                net: self.settings.app.sandbox.policy.network,
+                net: false,
                 book: self.systools.book(),
                 tools_this_turn: self
                     .prompts

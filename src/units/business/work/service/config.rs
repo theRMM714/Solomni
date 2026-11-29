@@ -25,11 +25,13 @@ impl Work {
                 id: p.id().to_string(),
                 name: p.name().to_string(),
                 hint: p.hint().to_string(),
+                needs_fence: p.needs_fence(),
             },
             None => crate::units::business::workbench::api::BenchChoice {
                 id: meta.workspace.policy.clone(),
                 name: meta.workspace.policy.clone(),
                 hint: String::new(),
+                needs_fence: false,
             },
         };
         // 过期内容替换与保底是**工作根**的会话级事实：配置界面读根上的值。
@@ -54,9 +56,9 @@ impl Work {
             sandbox: meta.sandbox.clone(),
             sandbox_locked: meta.parent.is_some(),
             bench,
-            choices: self.sandbox_choices(registry),
-            net: registry.app().sandbox.policy.network,
-            permission: self.permission_view(turn, registry, &meta)?,
+            choices: self.sandbox_choices(),
+            net: meta.access.net.on(),
+            permission: self.permission_view(turn, &meta)?,
             thinking: self.thinking_view_for_root(registry, &root),
             context_freshness: root_meta.context_freshness,
             freshness_keep_percent: root_meta.freshness_keep_percent,
@@ -83,7 +85,7 @@ impl Work {
             // 失败什么都不改：meta 还没落盘，现有会话原样还在。
             job.run()?;
         }
-        self.commit_edit(turn, registry, prepared)
+        self.commit_edit(turn, prepared)
     }
 
     /// 目的：改配的第一段（核心，毫秒级）——全部校验 + 出计划，并给出"要等 guest"的那一段（可能没有）。
@@ -178,8 +180,22 @@ impl Work {
             decl.policy = meta.sandbox.policy.clone();
         }
         decl.policy = decl.policy.trim().to_string();
+        // 与创建同一把尺子：策略登记、参数形态与风险确认都在改配时重新校验，不能借编辑绕过。
+        self.policies.check(&decl)?;
         let facts = self.policies.facts(&decl)?;
         let target = decl.target(&facts);
+        // 工作台与执行环境绑定：无围栏的会话不能改到需要围栏的工作台上（改配只换执行环境，工作台创建后不变）。
+        let needs_fence = self
+            .bench_policies
+            .get(&meta.workspace.policy)
+            .map(|p| p.needs_fence())
+            .unwrap_or(true);
+        if needs_fence && !self.policies.fenced(&decl) {
+            return Err(format!(
+                "这个执行环境没有文件围栏，当前工作台「{}」用不了：请换一个带围栏的执行环境",
+                meta.workspace.policy
+            ));
+        }
         // 子会话的执行环境只随主会话：这里只锁策略与 guest，模块与模型仍按各自规则（后续再收口）。
         if meta.parent.is_some()
             && (decl.policy != meta.sandbox.policy || facts.guest != meta.facts.guest)
@@ -240,10 +256,11 @@ impl Work {
             &session_modules,
             &missing,
             facts.guest.as_deref(),
-            registry.app().sandbox.policy.network,
+            meta.access.net.on(),
         )?;
 
         let mut new_meta = meta.clone();
+        let mut effective_permission = turn.permissions_for(&meta)?;
         new_meta.modules = flat_modules(&metas);
         new_meta.agents = metas.clone();
         new_meta.sandbox = decl.clone();
@@ -251,19 +268,19 @@ impl Work {
         if let Some(p) = &edit.permission {
             let target = if meta.parent.is_none() {
                 // 根：只更新 ceiling；子会话的 narrowing 原样保留，出计划/装配时再求交。
-                turn.permissions_for(registry, &meta)?.apply_root(p)?
+                turn.permissions_for(&meta)?.apply_root(p)?
             } else {
                 // 子：只能收窄；父的生效权限是校验基线。
                 let parent = self
                     .history
                     .meta(meta.parent.as_deref().unwrap_or_default())?;
-                turn.permissions_for(registry, &parent)?
-                    .apply_narrowing(p)?
+                turn.permissions_for(&parent)?.apply_narrowing(p)?
             };
-            // 只有明确要切到联网档时才问全局开关：其余编辑不改档位，不因已在线会话被误伤。
+            // 只有明确要切到联网档时才校验策略能力：其余编辑不改档位，不因已在线会话被误伤。
             if p.profile == Some(crate::units::pure::permission::api::ProfileId::Online) {
-                ensure_online_allowed(registry, target.profile)?;
+                ensure_online_allowed(&self.policies, &decl, target.profile)?;
             }
+            effective_permission = target;
             if meta.parent.is_none() {
                 new_meta.permission.ceiling = Some(p.clone());
                 new_meta.permission.narrowing = None;
@@ -275,18 +292,21 @@ impl Work {
         if let Some(s) = &edit.shared {
             if meta.parent.is_none() {
                 // 根：读 / 写范围整体覆盖，黑名单追加；先按当前生效范围校验写法。
-                turn.shared_scope_for(registry, &meta)?.apply_root(s)?;
+                turn.shared_scope_for(&meta)?.apply_root(s)?;
             } else {
                 // 子：只能收窄；父的生效范围是校验基线。
                 let parent = self
                     .history
                     .meta(meta.parent.as_deref().unwrap_or_default())?;
-                turn.shared_scope_for(registry, &parent)?
-                    .apply_narrowing(s)?;
+                turn.shared_scope_for(&parent)?.apply_narrowing(s)?;
             }
             // 会话只搬声明：这一层覆盖进参数，怎么解释归工作台单元。
             new_meta.workspace.params = crate::units::business::workspace::api::edit_params(s)?;
         }
+        // 访问计划是创建时解析一次的落盘事实：沙箱 / 权限都改了，按新的生效权限重算。
+        new_meta.access =
+            self.policies
+                .access(&new_meta.sandbox, &new_meta.facts, &effective_permission)?;
         // 同一 agent 全树只有一份配置：子会话编辑写回所属名单；主会话 / proxy 子工作编辑同步整棵子树。
         let mut new_children: Vec<SessionMeta> = Vec::new();
         if owner.name != meta.name {
@@ -324,7 +344,7 @@ impl Work {
             let mut extras: Vec<&SessionMeta> = vec![&new_meta];
             extras.extend(new_children.iter());
             let tree = tree_meta_with(self.history.as_ref(), &scope_meta, &extras)?;
-            let plan = self.plan_for_meta_with(registry, host, &tree, &roster)?;
+            let plan = self.plan_for_meta_with(host, &tree, &roster)?;
             self.log.info(
                 "work::edit_session",
                 &format!(
@@ -346,7 +366,7 @@ impl Work {
         let job = if needs_guest {
             let tree = tree.as_ref().expect("is_vm 已准备 tree");
             let tree_plan = tree_plan.as_ref().expect("is_vm 已准备 plan");
-            let sandboxes = turn.sandboxes(registry, host, tree, &roster)?;
+            let sandboxes = turn.sandboxes(host, tree, &roster)?;
             Some(EditGuest::Boot(Box::new(self.guest_boot(
                 registry,
                 probe,
@@ -354,6 +374,7 @@ impl Work {
                 &sandboxes,
                 was_vm,
                 lease.as_deref().expect("is_vm 已准备 lease"),
+                tree.access.net.on(),
             ))))
         } else if was_vm && !is_vm {
             let old_lease = old_scope
@@ -379,7 +400,6 @@ impl Work {
     pub(crate) fn set_permission_profile(
         &mut self,
         turn: &mut Turn,
-        registry: &dyn Registry,
         sid: &str,
         profile: crate::units::pure::permission::api::ProfileId,
     ) -> Result<(), String> {
@@ -398,16 +418,15 @@ impl Work {
         .unwrap_or_default();
         layer.profile = Some(profile);
         let target = if meta.parent.is_none() {
-            turn.permissions_for(registry, &meta)?.apply_root(&layer)?
+            turn.permissions_for(&meta)?.apply_root(&layer)?
         } else {
             let parent = self
                 .history
                 .meta(meta.parent.as_deref().unwrap_or_default())?;
-            turn.permissions_for(registry, &parent)?
-                .apply_narrowing(&layer)?
+            turn.permissions_for(&parent)?.apply_narrowing(&layer)?
         };
         // 落盘之前守住总开关：拒绝时 meta、围栏与内存会话都不动。
-        ensure_online_allowed(registry, target.profile)?;
+        ensure_online_allowed(&self.policies, &meta.sandbox, target.profile)?;
         let mut new_meta = meta.clone();
         if meta.parent.is_none() {
             new_meta.permission.ceiling = Some(layer);
@@ -416,9 +435,25 @@ impl Work {
             new_meta.permission.narrowing = Some(layer);
             new_meta.permission.ceiling = None;
         }
+        new_meta.access = self
+            .policies
+            .access(&new_meta.sandbox, &new_meta.facts, &target)?;
         let changed = subtree_of(self.history.as_ref(), sid);
         self.history.save_meta(&new_meta)?;
-        self.record_config(turn, registry, sid, &new_meta);
+        // 子会话沿父链重算访问计划：策略与联网意图都从新的根生效值继承。
+        for s in &changed {
+            if s == sid {
+                continue;
+            }
+            let mut child = self.history.meta(s)?;
+            child.access = self.policies.access(
+                &child.sandbox,
+                &child.facts,
+                &turn.permissions_for(&child)?,
+            )?;
+            self.history.save_meta(&child)?;
+        }
+        self.record_config(turn, sid, &new_meta);
         for s in &changed {
             self.release_fences(s);
         }
@@ -432,7 +467,6 @@ impl Work {
     pub(crate) fn commit_edit(
         &mut self,
         turn: &mut Turn,
-        registry: &dyn Registry,
         prepared: PreparedEdit,
     ) -> Result<(), String> {
         let PreparedEdit {
@@ -443,14 +477,21 @@ impl Work {
         } = prepared;
         self.history.save_meta(&new_meta)?;
         for child in &new_children {
-            self.history.save_meta(child)?;
+            // 根先落盘：子会话的生效权限沿父链重算，访问计划跟着更新。
+            let mut child = child.clone();
+            child.access = self.policies.access(
+                &child.sandbox,
+                &child.facts,
+                &turn.permissions_for(&child)?,
+            )?;
+            self.history.save_meta(&child)?;
         }
         // 权限 / 模块可能变了：按会话租约撤掉旧配置写下的授权与 profile；下一次调用按新 reach 惰性重授。
         self.release_fences(&sid);
         for child in &new_children {
             self.release_fences(&child.name);
         }
-        self.record_config(turn, registry, &sid, &new_meta);
+        self.record_config(turn, &sid, &new_meta);
         // 内存里那份是按旧配置装的：丢掉主会话与整棵子树，下一次访问按新配置从转录重建。
         turn.take(&sid);
         for child in &new_children {
@@ -471,13 +512,7 @@ impl Work {
     }
 
     /// 目的：追加一条旁路配置记录：只作呈现与审计（不进模型上下文，回放与状态派生都跳过它）。
-    pub(crate) fn record_config(
-        &self,
-        turn: &Turn,
-        registry: &dyn Registry,
-        sid: &str,
-        meta: &SessionMeta,
-    ) {
+    pub(crate) fn record_config(&self, turn: &Turn, sid: &str, meta: &SessionMeta) {
         let ev = serde_json::json!({
             "type": "config",
             "ts": crate::kernel::api::procs::unix_seconds(),
@@ -485,15 +520,15 @@ impl Work {
             "sandbox": meta.sandbox.policy,
             "side": meta.facts.side.as_str(),
             "guest": meta.facts.guest,
-            "net": registry.app().sandbox.policy.network,
+            "net": meta.access.net.on(),
             "pins": meta.sandbox.pins,
             "thinking": meta.thinking,
             "context_freshness": meta.context_freshness,
             "freshness_keep_percent": meta.freshness_keep_percent,
             "permission": serde_json::to_value(&meta.permission).unwrap_or(serde_json::Value::Null),
-            "permission_effective": turn.permissions_for(registry, meta).ok().map(|p| serde_json::json!({
+            "permission_effective": turn.permissions_for(meta).ok().map(|p| serde_json::json!({
                 "profile": p.profile,
-                "shared": turn.shared_scope_for(registry, meta).ok(),
+                "shared": turn.shared_scope_for(meta).ok(),
             })),
             "agents": meta.agents.iter().map(|a| serde_json::json!({
                 "name": a.name,

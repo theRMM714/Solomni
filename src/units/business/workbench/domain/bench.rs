@@ -7,7 +7,6 @@
 
 use crate::kernel::api::path::slash;
 use crate::units::business::workbench::domain::area::Area;
-use crate::units::pure::permission::api::PermissionSet;
 use crate::units::pure::permission::api::SharedScope;
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
@@ -32,9 +31,6 @@ pub struct Bench {
     /// 目的：模块 id → 私有区（`data/modules/<id>/userdata`）：**只有私有区可用的模块才进表**。
     ///    事实由 `catalog` 扫描读出、形状由 `content` 给；围栏派生据此决定派不派模块的那条写授予。
     pub module_data: BTreeMap<String, PathBuf>,
-    /// 目的：本席位的网络档位（离线 / 联网）：由 runtime 解析后注入。
-    ///    文件面不再按档位打权限——沙箱恒可读写、模块目录恒只读、工具链与 host_read_roots 恒只读。
-    pub permissions: PermissionSet,
     /// 目的：本席位的共享区路径归属（读 / 写范围与黑名单）：由 runtime 解析后注入。
     ///    只约束**共享区**（主副本）；私有沙箱与模块目录不看它。
     pub scope: SharedScope,

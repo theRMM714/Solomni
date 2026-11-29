@@ -662,6 +662,7 @@ pub(crate) fn history_list_is_ordered_as_a_tree() {
             done: false,
             sandbox: sandbox_of(&Default::default()).0,
             facts: sandbox_of(&Default::default()).1,
+            access: Default::default(),
             parent: parent.map(|s| s.to_string()),
             workspace: None,
             workspace_missing: false,

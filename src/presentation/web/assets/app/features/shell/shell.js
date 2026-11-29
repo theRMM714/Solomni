@@ -60,27 +60,24 @@ async function refreshSnapshot() {
   if (registryChanged) registry.notify();
 }
 
-/// 围栏横幅：只报“本进程降级”或“启动要求未满足”；用户主动选的 best_effort 不在这里打扰。
+/// 围栏横幅：本机机制缺项时提示——创建会话选用不了带围栏的执行环境，无沙箱不受影响。
 function renderFenceBanner() {
   const box = $('#fence-banner');
   const text = $('#fence-text');
   if (!box || !text) return;
   const f = state.fence || {};
-  const missing = Array.isArray(f.sandbox_missing) ? f.sandbox_missing : [];
-  const degraded = !!f.sandbox_degraded;
-  if (!degraded && !missing.length) {
+  const off = [];
+  if (f.fs === false) off.push('文件系统围栏');
+  if (f.net === false) off.push('网络围栏');
+  if (!off.length) {
     box.className = 'fence-banner hidden';
     text.textContent = '';
     return;
   }
-  box.className = degraded ? 'fence-banner' : 'fence-banner fence-err';
-  if (degraded) {
-    text.textContent = '本进程已降级：强制围栏未全部生效'
-      + (missing.length ? '（' + missing.join('、') + '）' : '')
-      + '；重启后重新评估。';
-  } else {
-    text.textContent = '启动要求未满足：' + missing.join('、') + '；模块工具会被拒绝执行。';
-  }
+  box.className = 'fence-banner';
+  text.textContent = '本机缺' + off.join('、') + '：带围栏的执行环境创建时会被拒绝'
+    + (f.note ? '（' + f.note + '）' : '')
+    + '；可以改用「无沙箱」或换一台机器。';
 }
 
 /// 基础工具链横幅：项目内缺失时列出缺失能力、宿主回退是否可授权、补全命令。

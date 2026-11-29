@@ -20,7 +20,7 @@ pub(crate) enum FencePart {
     Sandbox,
     /// 其余**数据边界**（共享区主副本、模块 `userdata/` 这类读写根）：这次执行要用到的根。
     DataBoundary,
-    /// 用户显式授权的主机只读根（`sandbox.policy.host_read_roots`）。
+    /// 计划里的只读根（会话的 `AccessPlan` / 模块目录）。
     AuthorizedRead,
     /// 数据边界的父目录（只授读属性：容器里判"这个目录在不在"用它）。
     Parent,

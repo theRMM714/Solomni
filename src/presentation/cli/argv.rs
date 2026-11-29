@@ -64,6 +64,20 @@ pub(crate) const FLAGS: &[Flag] = &[
         hidden: false,
     },
     Flag {
+        long: "--sandbox",
+        short: None,
+        value: Some("id"),
+        desc: "这次启动的会话用哪个执行环境（host / none / vm）：创建会话必须显式选，省略会拒绝",
+        hidden: false,
+    },
+    Flag {
+        long: "--no-sandbox",
+        short: None,
+        value: None,
+        desc: "这次启动的会话不套沙箱（等价 --sandbox none，会自动确认风险）",
+        hidden: false,
+    },
+    Flag {
         long: "--json",
         short: None,
         value: None,
@@ -120,6 +134,8 @@ pub(crate) struct Flags {
     pub(crate) no_workspace: bool,
     /// 目的：这次启动的会话不建版本控制（工作台策略 plain）。
     pub(crate) no_version_control: bool,
+    /// 目的：这次启动的会话用哪个执行环境策略（--sandbox <id> / --no-sandbox）。
+    pub(crate) sandbox: Option<String>,
     /// 目的：机器可读回执（启动命令按 JSON 输出）。
     pub(crate) json: bool,
     pub(crate) help: bool,
@@ -216,6 +232,11 @@ pub(crate) fn parse(args: &[String]) -> Result<Flags, String> {
             "--no-version-control" => {
                 no_value(&inline, name)?;
                 flags.no_version_control = true;
+            }
+            "--sandbox" => flags.sandbox = Some(take(inline, args, &mut i, name)?),
+            "--no-sandbox" => {
+                no_value(&inline, name)?;
+                flags.sandbox = Some("none".to_string());
             }
             "--json" => {
                 no_value(&inline, name)?;
@@ -520,6 +541,33 @@ mod tests {
                 .iter()
                 .any(|r| r.starts_with("  --no-version-control ")),
             "手册里要能看见这个开关"
+        );
+    }
+
+    /// 目的：`--sandbox` 取一个策略 id，`--no-sandbox` 是它的 none 快捷方式；省略留空（创建时拒绝）。
+    #[test]
+    fn sandbox_flags_pick_a_policy() {
+        assert_eq!(
+            run(&["--sandbox", "vm"]).expect("合法").sandbox.as_deref(),
+            Some("vm")
+        );
+        assert_eq!(
+            run(&["--no-sandbox"]).expect("合法").sandbox.as_deref(),
+            Some("none")
+        );
+        assert!(
+            run(&["--web"]).expect("缺省").sandbox.is_none(),
+            "没给旗标就是没选，创建时再拒绝"
+        );
+        let err = run(&["--sandbox"]).expect_err("缺值");
+        assert!(err.contains("需要一个值"), "{err}");
+        let err = run(&["--no-sandbox=1"]).expect_err("布尔旗不带值");
+        assert!(err.contains("不带值"), "{err}");
+        assert!(
+            flag_rows(false)
+                .iter()
+                .any(|r| r.starts_with("  --sandbox <id>")),
+            "手册里要能看见这个旗语"
         );
     }
 

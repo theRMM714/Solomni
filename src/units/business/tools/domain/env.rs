@@ -1,5 +1,5 @@
 //! 目的：一席工具运行环境的派生规则——围栏、PATH 入口、工具链根与模块注入项。
-//! 管：`member_env`（把沙箱与包事实算成一席的运行环境）、`host_read_roots`（用户显式授权的主机只读根）。
+//! 管：`member_env`（把沙箱与包事实算成一席的运行环境）。
 //! 不管：沙箱怎么来（在工作台单元）、取事实（在 `turn`）、围栏机制（在 kernel）。
 //! 联动：`turn` 取好沙箱与包计划后转调；包事实以「包根 + PATH」两个值进来，本单元不认识包计划类型。
 
@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use crate::kernel::api::fence::FencePlan;
+use crate::kernel::api::fence::{FencePlan, NetPolicy};
 use crate::units::business::workbench::api::Bench;
 use crate::units::pure::exec_model::api::Side;
 
@@ -15,10 +15,8 @@ use crate::units::pure::exec_model::api::Side;
 pub struct MemberEnvFacts<'a> {
     /// 目的：该 agent 的沙箱（可达范围与权限面）。
     pub bench: &'a Bench,
-    /// 目的：用户显式授权的主机只读根。
-    pub host_read_roots: &'a [PathBuf],
-    /// 目的：该会话是否放行出站网络。
-    pub net: bool,
+    /// 目的：该会话的出站网络意图（由创建时的访问计划定）。
+    pub net: NetPolicy,
     /// 目的：执行档位（宿主 / 虚拟机）。
     pub side: Side,
     /// 目的：基础工具链根（只在宿主档放行）。
@@ -44,10 +42,10 @@ pub struct MemberEnv {
 }
 
 /// 目的：派生一席的围栏、运行路径、工具链根与模块注入项；纯函数，不取事实、不落盘。
-/// 参数：`facts` = 调用方已取好的事实（沙箱、只读根、网络、档位、基础根、包根、模块机密）。
+/// 参数：`facts` = 调用方已取好的事实（沙箱、网络意图、档位、基础根、包根、模块机密）。
 /// 返回：围栏（只读树并进包根、去重保序）、PATH 入口、工具链根、模块注入项。
 pub fn member_env(facts: &MemberEnvFacts<'_>) -> MemberEnv {
-    let mut fence = FencePlan::for_session(facts.bench, facts.host_read_roots, facts.net);
+    let mut fence = FencePlan::for_session(facts.bench, &[], facts.net.clone());
     fence.extend_read_tree(facts.package_roots.iter().cloned());
     let mut runtime_roots = if facts.side == Side::Host {
         facts.base_roots.to_vec()
@@ -63,17 +61,4 @@ pub fn member_env(facts: &MemberEnvFacts<'_>) -> MemberEnv {
         runtime_roots,
         module_env: facts.module_vars.clone(),
     }
-}
-
-/// 目的：用户显式授权的主机只读根（设置里的 `sandbox.policy.host_read_roots`）。
-/// 参数：`declared` = 设置里声明的字符串清单。
-/// 约束：逐条去空白、丢掉空项再转路径——空串不是「根」，一个都不放行时给空表
-///   （只读位怎么落由适配层定，这里只给事实）。
-pub fn host_read_roots(declared: &[String]) -> Vec<PathBuf> {
-    declared
-        .iter()
-        .map(|p| p.trim())
-        .filter(|p| !p.is_empty())
-        .map(PathBuf::from)
-        .collect()
 }

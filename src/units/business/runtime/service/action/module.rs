@@ -116,9 +116,9 @@ impl Handle {
             module.private.as_deref(),
             work.as_deref(),
         );
-        fence.net = crate::kernel::api::fence::NetPolicy::from_flag(
-            self.settings()?.sandbox.policy.network,
-        );
+        // 独立模块调用没有会话可依：网络按关闭处理，围栏要照常装。
+        let net = false;
+        fence.net = crate::kernel::api::fence::NetPolicy::Off;
         // 独立调用没有会话：给唯一 lease，跑完按它收尾（Windows 上才有独立的容器身份）。
         fence.lease = crate::kernel::api::fence::call_lease(&fence.agent);
         fence.extend_read_tree(host_plan.roots.iter().cloned());
@@ -129,6 +129,14 @@ impl Handle {
         let outcome = self.tools.run_module(
             &module.manifest.id,
             &fence,
+            &crate::kernel::api::fence::FenceRunPolicy {
+                require_fs: true,
+                require_net: !net,
+                allow_degraded: false,
+                unfenced: false,
+                require_tree: false,
+                require_env: false,
+            },
             &decl.command,
             &args_json,
             &env,

@@ -484,6 +484,7 @@ pub(crate) fn module_tools_go_into_the_guest_on_vm_tier() {
             policy: crate::units::business::sandbox::api::VM_POLICY.to_string(),
             pins: Default::default(),
             params: serde_json::json!({"guest": "w"}),
+            acknowledge: false,
         };
         let facts = crate::units::business::sandbox::api::SandboxFacts::host();
         let exec = policies

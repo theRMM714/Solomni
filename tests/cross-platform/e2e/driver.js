@@ -15,6 +15,10 @@ const path = require('path');
 const { PNG_1X1_BASE64, MP4_FTYP_HEX } = require('../../fixtures/assets.js');
 // 夹具根：本目录下的 root/（隔离根：prompts/、.home、modules 都在里面）。
 const ROOT = path.join(__dirname, 'root');
+// 执行环境是创建时的必填声明：e2e 统一用本机围栏档（真机围栏用例另走环境变量）。
+const HOST_SANDBOX = { policy: 'host', params: {}, pins: {} };
+// 本机围栏能不能用（Windows 未授权时 host 不可选）：安全模式改走无沙箱档，真机围栏跑完整版本。
+let FENCED = true;
 
 /* 动作只有一个入口 /api/actions/{id}：这里把"某会话的动作"包一层，session_id 自动带上。 */
 const act = (sid, id, body) => api('POST', '/api/actions/' + id, Object.assign({ session_id: sid }, body || {}));
@@ -360,6 +364,20 @@ for (let i = 0; i < 60; i++) {
 }
 const st = await stateOk();
 assert(st.status === 200 && Array.isArray(st.json.agents), 'GET /api/state 带 agents', st.text.slice(0, 120));
+// 创建会话必选执行环境：优先本机围栏档；这台机器没授权写 ACL 时它不可选，安全模式改用无沙箱档。
+const tiers = await api('GET', '/api/tiers');
+const hostView = ((((tiers.json || {}).tiers || {}).policies) || []).find((p) => p.decl && p.decl.id === 'host');
+FENCED = !!(hostView && hostView.available);
+if (!FENCED) {
+  // 没有可用的文件围栏 = 没有版本控制工作台：L4 的旅程（回档、资产、外部工作区）全都依赖它。
+  // 安全模式不写本机权限项，所以这里如实跳过，而不是把整条旅程降成另一套语义再假装跑过。
+  console.log('[探针] 本机围栏未授权（安全模式）：L4 需要带围栏的版本控制工作台，跳过；用 node run-tests.js --fence-live 跑完整 e2e');
+  console.log('E2E-DONE exitCode=0');
+  // 与正常收尾同一条路：先让在途 fetch / 定时器落定再退，直接 process.exit 会在 Windows 上撞 libuv 的句柄断言。
+  process.exitCode = 0;
+  setTimeout(() => process.exit(0), 250);
+  return;
+}
 
 await journey('registry', async () => {
 // 登记处：一个供应商 + 两个模型
@@ -388,6 +406,7 @@ await journey('single-write', async () => {
 // 单 agent（模块无外部工具）：内置 write 落在该 agent 私沙箱
 name1 = 'e2e-single-' + Date.now();
 const c1 = await api('POST', '/api/actions/create_session', {
+  sandbox: HOST_SANDBOX,
   name: name1, kind: 'single',
   agents: [{ name: '专属', transient: true, modules: ['research'], model: 'm1' }],
 });
@@ -425,6 +444,7 @@ await journey('rewind-archive', async () => {
 // 恢复按标记把转录与共享区一起展回来（删除模式不写标记，这条是新的一档）。
 const nameArc = 'e2e-archive-' + Date.now();
 const cArc = await api('POST', '/api/actions/create_session', {
+  sandbox: HOST_SANDBOX,
   name: nameArc, kind: 'single',
   agents: [{ name: '专属', transient: true, modules: ['research'], model: 'm1' }],
 });
@@ -473,6 +493,7 @@ if (process.env.E2E_FENCE_LIVE !== '1') {
 } else {
   const nameShell = 'e2e-shell-' + Date.now();
   const cShell = await api('POST', '/api/actions/create_session', {
+    sandbox: HOST_SANDBOX,
     name: nameShell, kind: 'single',
     agents: [{ name: '执行手', transient: true, modules: [], model: 'm1' }],
   });
@@ -515,6 +536,7 @@ await journey('modules', async () => {
 fs.writeFileSync(path.join(ROOT, 'modules', 'toolbox', 'e2e.txt'), '第一行内容\n第二行内容\n');
 const name1b = 'e2e-multi-' + Date.now();
 const c1b = await api('POST', '/api/actions/create_session', {
+  sandbox: HOST_SANDBOX,
   name: name1b, kind: 'single',
   agents: [{ name: '双子形', transient: true, modules: ['research', 'toolbox'], model: 'm1' }],
 });
@@ -584,6 +606,7 @@ await journey('bad-envelope', async () => {
 // 非法工具信封：必须记成一条失败的工具行，且 JSON 绝不上屏（真实 bug 的回归）
 const name1f = 'e2e-badenv-' + Date.now();
 const c1f = await api('POST', '/api/actions/create_session', {
+  sandbox: HOST_SANDBOX,
   name: name1f, kind: 'single',
   agents: [{ name: '坏信封手', transient: true, modules: ['toolbox'], model: 'm1' }],
 });
@@ -602,6 +625,7 @@ await journey('unclosed-envelope', async () => {
 // 正文在前、坏信封在后且未闭合：正文保留，坏 JSON 不上屏
 const name1g = 'e2e-unclosed-' + Date.now();
 const c1g = await api('POST', '/api/actions/create_session', {
+  sandbox: HOST_SANDBOX,
   name: name1g, kind: 'single',
   agents: [{ name: '半截手', transient: true, modules: ['toolbox'], model: 'm1' }],
 });
@@ -620,6 +644,7 @@ await journey('abs-path', async () => {
 // 外部工具 + 真实绝对路径读用户投喂的文件（最初那个"read_txt 不认识路径"的场景，现在必须是绿的）
 const name1h = 'e2e-abspath-' + Date.now();
 const c1h = await api('POST', '/api/actions/create_session', {
+  sandbox: HOST_SANDBOX,
   name: name1h, kind: 'single',
   agents: [{ name: '工具手', transient: true, modules: ['toolbox'], model: 'm1' }],
 });
@@ -641,6 +666,7 @@ await journey('patch', async () => {
 // 自由格式补丁：信封 + 之后原样跟补丁正文（不转义）——这条新路径必须在真实二进制上通
 const name1p = 'e2e-patch-' + Date.now();
 const c1p = await api('POST', '/api/actions/create_session', {
+  sandbox: HOST_SANDBOX,
   name: name1p, kind: 'single',
   agents: [{ name: '补丁手', transient: true, modules: ['research'], model: 'm1' }],
 });
@@ -669,6 +695,7 @@ await journey('ref-collab', async () => {
 // 协作里引用某个 agent 的私沙：如实说明只有那个 agent 能读（speaker = None）
 const name1e = 'e2e-refcollab-' + Date.now();
 const c1e = await api('POST', '/api/actions/create_session', {
+  sandbox: HOST_SANDBOX,
   name: name1e, kind: 'collab', task: '@sandbox:甲/秘密.md 只看这个',
   // 会议要够人数（讨论席两员）：第二个只是凑席，不参与这条断言。
   agents: [
@@ -688,6 +715,7 @@ await journey('prose', async () => {
 // 同一轮"先写正文再发工具信封"：正文进转录，信封 JSON 不出现在任何行里
 const name1d = 'e2e-prose-' + Date.now();
 const c1d = await api('POST', '/api/actions/create_session', {
+  sandbox: HOST_SANDBOX,
   name: name1d, kind: 'single',
   agents: [{ name: '双子形2', transient: true, modules: ['research', 'toolbox'], model: 'm1' }],
 });
@@ -706,6 +734,7 @@ await journey('collab', async () => {
 // 协作（非代拟）：两个 agent 跑完五阶段并交付
 const name2 = 'e2e-collab-' + Date.now();
 const c2 = await api('POST', '/api/actions/create_session', {
+  sandbox: HOST_SANDBOX,
   name: name2, kind: 'collab', task: '一起把事情做完',
   agents: [
     { name: '甲', transient: true, modules: ['summarizer'], model: 'm1' },
@@ -755,7 +784,7 @@ await journey('delegate', async () => {
 // 代拟：核心优先复用（单兵）+ 组装（新助手），确认后名单写回 meta
 const name3 = 'e2e-delegate-' + Date.now();
 // 协作且不给名单 = 委托核心代拟（delegate 由核心按形态派生，不再是参数）。
-const c3 = await api('POST', '/api/actions/create_session', { name: name3, kind: 'collab', agents: [], task: '调研一下再总结' });
+const c3 = await api('POST', '/api/actions/create_session', { sandbox: HOST_SANDBOX, name: name3, kind: 'collab', agents: [], task: '调研一下再总结' });
 assert(c3.status === 200, '建代拟工作（无名单）', c3.text.slice(0, 200));
 // 开场事实在**事件台**上（回包只给 head）：按会话过滤取它自己的流。
 const c3Bus = JSON.stringify(
@@ -789,6 +818,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
   // ① agree 收敛：只有一个人同意时不该收敛（要出现下一轮），两人都同意才收敛。
   const nA = 'e2e-collab-noconv-' + Date.now();
   assert((await api('POST', '/api/actions/create_session', {
+    sandbox: HOST_SANDBOX,
     name: nA, kind: 'collab', task: '不收敛：先各说各的',
     agents: [
       { name: '甲', transient: true, modules: ['summarizer'], model: 'm1' },
@@ -803,6 +833,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
   // ② leave 不可逆：退场后不再被询问；留下的那个人同意即收敛（退场者不算收敛门槛）。
   const nB = 'e2e-collab-leave-' + Date.now();
   assert((await api('POST', '/api/actions/create_session', {
+    sandbox: HOST_SANDBOX,
     name: nB, kind: 'collab', task: '退场：甲先撤',
     agents: [
       { name: '甲', transient: true, modules: ['summarizer'], model: 'm1' },
@@ -822,6 +853,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
   // ③ 轮次上限：谁都不同意 → 触上限并交用户裁决。
   const nC = 'e2e-collab-cap-' + Date.now();
   assert((await api('POST', '/api/actions/create_session', {
+    sandbox: HOST_SANDBOX,
     name: nC, kind: 'collab', task: '上限：一直议下去',
     agents: [
       { name: '甲', transient: true, modules: ['summarizer'], model: 'm1' },
@@ -835,6 +867,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
   // ④ 返工闭环：验收先 fail → 定向返工 → 重验 → 交付。
   const nD = 'e2e-collab-rework-' + Date.now();
   assert((await api('POST', '/api/actions/create_session', {
+    sandbox: HOST_SANDBOX,
     name: nD, kind: 'collab', task: '返工：第一次验收不过',
     agents: [
       { name: '甲', transient: true, modules: ['summarizer'], model: 'm1' },
@@ -863,6 +896,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
   // ⑤ 撤回同意：撤回行进转录，讨论重新打开并继续轮转。
   const nE = 'e2e-collab-withdraw-' + Date.now();
   assert((await api('POST', '/api/actions/create_session', {
+    sandbox: HOST_SANDBOX,
     name: nE, kind: 'collab', task: '不收敛：撤回后重议',
     agents: [
       { name: '甲', transient: true, modules: ['summarizer'], model: 'm1' },
@@ -884,6 +918,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
   // ⑥ ask 中止：agent 提问 → 轮转中止并呈给用户；回答后继续。
   const nF = 'e2e-collab-ask-' + Date.now();
   assert((await api('POST', '/api/actions/create_session', {
+    sandbox: HOST_SANDBOX,
     name: nF, kind: 'collab', task: '提问：需要用户决定',
     agents: [
       { name: '甲', transient: true, modules: ['summarizer'], model: 'm1' },
@@ -927,6 +962,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
       'MCP 服务拉起并发现操作（握手 + tools/list）', JSON.stringify(mcpOps));
     const nameM = 'e2e-mcp-' + Date.now();
     const cM = await api('POST', '/api/actions/create_session', {
+      sandbox: HOST_SANDBOX,
       name: nameM, kind: 'single',
       agents: [{ name: '工具手', transient: true, modules: [MCP_MODULE], model: 'm1' }],
     });
@@ -962,6 +998,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
   const nameR = 'e2e-realtools-' + Date.now();
   const workDir = path.join(ROOT, 'data', 'session', nameR, 'work');
   const cR = await api('POST', '/api/actions/create_session', {
+    sandbox: HOST_SANDBOX,
     name: nameR, kind: 'single',
     agents: [{ name: '资料手', transient: true, modules: ['harvest', 'render', 'indexer'], model: 'm1' }],
   });
@@ -993,7 +1030,10 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
       + String(r.output || '').replace(/\s+/g, ' ').slice(0, 1500));
   }
   // 图片 / 视频走同一套资产契约：work_versions 给媒体类型、指纹与大小，不冒充文本。
-  const versionRows = rowsR.filter((r) => r.name === 'work_versions');
+  // 版本控制工作台要文件围栏：无沙箱档固定无版本控制，这两条断言只在真机围栏下成立。
+  const versionRows = FENCED ? rowsR.filter((r) => r.name === 'work_versions') : [];
+  if (!FENCED) console.log('[探针] 无沙箱档没有版本控制：跳过 work_versions 媒体断言');
+  if (FENCED) {
   const pngV = versionRows.find((r) => String(r.output || '').includes('cover.png'));
   assert(!!pngV && pngV.ok === true && String(pngV.output).includes('image/png')
     && String(pngV.output).includes('hash=') && String(pngV.output).includes('大小=')
@@ -1004,6 +1044,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
     && String(mp4V.output).includes('hash=') && String(mp4V.output).includes('大小=')
     && !String(mp4V.output).includes('--- 主副本内容'),
     'work_versions 对 MP4 给媒体类型 / 指纹 / 大小，不给文本', String((mp4V && mp4V.output) || '').replace(/\s+/g, ' ').slice(0, 400));
+  }
   // 失败时要能一眼分清"目录不在"与"在但没权限"——两者的修法完全不同。
   console.log('   共享区存在吗：' + fs.existsSync(workDir) + '（' + workDir + '）');
   assert(rowsR.some((r) => r.name === 'scan'), 'harvest.scan 真的跑了（python 工具进程）', JSON.stringify(rowsR.map((r) => r.name)));
@@ -1056,6 +1097,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
   assert((await reg('set_settings', { streaming: false })).status === 200, '关流式（本场景用）');
   const name1n = 'e2e-native-' + Date.now();
   const c1n = await api('POST', '/api/actions/create_session', {
+    sandbox: HOST_SANDBOX,
     name: name1n, kind: 'single',
     agents: [{ name: '多调手', transient: true, modules: ['summarizer'], model: 'm1' }],
   });
@@ -1098,7 +1140,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
   {
     await reg('upsert_agent', { name: '代甲', modules: ['render'], model: 'm1' });
     const pName = 'e2e-agency-' + Date.now();
-    const created = await api('POST', '/api/actions/create_session', { name: pName, kind: 'proxy' });
+    const created = await api('POST', '/api/actions/create_session', { sandbox: HOST_SANDBOX, name: pName, kind: 'proxy' });
     assert(created.status === 200 && created.json && created.json.sid === pName, '建代理会话（第三人形态，没有名单）', created.text.slice(0, 200));
     const said = await act(pName, 'send_message', { text: '把这件事做完' });
     assert(said.status === 200, '跟代理说一句，它自己跑一轮', said.text.slice(0, 200));
@@ -1137,13 +1179,14 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
   } else {
     const nameVm = 'e2e-vm-' + Date.now();
     const cv = await api('POST', '/api/actions/create_session', {
+      sandbox: HOST_SANDBOX,
       name: nameVm, kind: 'single',
       agents: [{ name: '探针兵', transient: true, modules: ['toolbox'], model: 'm1' }],
     });
     assert(cv.status === 200, '建虚拟机档工作（先本机档）', cv.text.slice(0, 200));
     const ev = await act(nameVm, 'edit_session', {
       agents: [{ name: '探针兵', modules: ['toolbox'], model: 'm1' }],
-      sandbox: 'vm', guest: vmGuest,
+      sandbox: { policy: 'vm', params: { guest: vmGuest }, pins: {} },
     });
     assert(ev.status === 200, '改入虚拟机档（就绪检测放行）', ev.text.slice(0, 240));
     const saidVm = await act(nameVm, 'send_message', { text: '虚拟机档读一下' });
@@ -1233,9 +1276,10 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
       const nameExt = 'e2e-vm-ext-' + Date.now();
       try {
         const ce = await api('POST', '/api/actions/create_session', {
+          sandbox: HOST_SANDBOX,
           name: nameExt, kind: 'single',
           agents: [{ name: '探针兵', transient: true, modules: ['toolbox'], model: 'm1' }],
-          sandbox: 'vm', guest: vmGuest, workspace: extDir,
+          sandbox: { policy: 'vm', params: { guest: vmGuest }, pins: {} }, workspace: extDir,
           // 这条旅程不联网，档位用默认的离线即可。
           permission: 'offline',
         });

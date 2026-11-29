@@ -25,8 +25,8 @@ use crate::units::business::turn_state::api::Turn;
 use crate::units::business::workbench::api::{Bench, Benches};
 use crate::units::business::workspace::api::{ModuleDir, SeatFacts, SeatPlan, seat_benches};
 use crate::units::pure::exec_model::api::Side;
-use crate::units::pure::permission::api::PermissionSet;
 use crate::units::pure::permission::api::SharedScope;
+use crate::units::pure::permission::api::{PermissionDefaults, PermissionSet};
 use crate::units::pure::registry_model::api::AgentMeta;
 #[cfg(test)]
 use crate::units::pure::registry_model::api::ToolMode;
@@ -38,7 +38,6 @@ impl Turn {
     /// 约束：模块目录只对使用它的 agent 可达；同一模块可被多个 agent 共用（各自独立沙箱与工具面）。
     pub(crate) fn sandboxes(
         &self,
-        registry: &dyn Registry,
         probe: &dyn HostProbe,
         meta: &SessionMeta,
         roster: &Roster,
@@ -62,16 +61,14 @@ impl Turn {
             .collect();
         let mut seats: Vec<SeatPlan> = Vec::new();
         for a in &meta.agents {
-            let (permissions, params) = self.access_for_agent(registry, meta, &a.name)?;
+            let params = self.access_for_agent(meta, &a.name)?;
             seats.push(SeatPlan {
                 agent: a.name.clone(),
                 modules: a.modules.clone(),
-                permissions,
                 params,
                 private: None,
             });
         }
-        let app = registry.app();
         // 共享区可不可写由这一会话的工作台策略说：版本化 = 主副本只读，不版本化 = 单树直写。
         let shared_writable = self
             .bench_policies
@@ -83,8 +80,8 @@ impl Turn {
             session: &meta.name,
             roots: &roots,
             codec,
-            base_scope: &app.sandbox.scope,
-            hard_deny: &app.sandbox.policy.deny,
+            base_scope: &SharedScope::default(),
+            hard_deny: &[],
             modules: &modules,
             seats: &seats,
             shared_writable,
@@ -104,47 +101,32 @@ impl Turn {
         Ok(chain)
     }
 
-    /// 目的：一条会话的**生效权限**：全局默认 → 根 ceiling → 每层 narrowing → 全局硬黑名单。
-    pub(crate) fn permissions_for(
-        &self,
-        registry: &dyn Registry,
-        meta: &SessionMeta,
-    ) -> Result<PermissionSet, String> {
+    /// 目的：一条会话的**生效权限**：缺省档位 → 根 ceiling → 每层 narrowing。
+    pub(crate) fn permissions_for(&self, meta: &SessionMeta) -> Result<PermissionSet, String> {
         let chain = self.permission_chain(meta)?;
-        // 合成规则（默认 → 根 ceiling → 每层 narrowing）在会话模型：这里只取链与全局默认。
-        let app = registry.app();
-        crate::units::business::session_model::api::permissions(&chain, &app.sandbox.defaults)
+        // 合成规则（默认 → 根 ceiling → 每层 narrowing）在会话模型：这里只取链与缺省档位。
+        crate::units::business::session_model::api::permissions(
+            &chain,
+            &PermissionDefaults::default(),
+        )
     }
 
-    /// 目的：一条会话的**生效共享区归属**：全局默认 → 根覆盖 → 每层收窄 → 全局硬黑名单。
-    pub(crate) fn shared_scope_for(
-        &self,
-        registry: &dyn Registry,
-        meta: &SessionMeta,
-    ) -> Result<SharedScope, String> {
+    /// 目的：一条会话的**生效共享区归属**：缺省范围 → 根覆盖 → 每层收窄。
+    pub(crate) fn shared_scope_for(&self, meta: &SessionMeta) -> Result<SharedScope, String> {
         let params = self.workspace_params_chain(meta)?;
-        let app = registry.app();
-        // 合成规则（全局默认 → 根覆盖 → 每层收窄 → 硬黑名单）在工作台单元：会话只搬声明。
-        crate::units::business::workspace::api::scope_from(
-            &params,
-            &app.sandbox.scope,
-            &app.sandbox.policy.deny,
-        )
+        // 合成规则（默认 → 根覆盖 → 每层收窄）在工作台单元：会话只搬声明。
+        crate::units::business::workspace::api::scope_from(&params, &SharedScope::default(), &[])
     }
 
     /// 目的：某个 agent 的生效授权：协作主会话里的发言席优先取它自己的子会话（收窄层在那里）。
     /// 返回：生效网络档位与根在前的策略参数链（共享区归属由工作台单元按链派生）。
     fn access_for_agent(
         &self,
-        registry: &dyn Registry,
         meta: &SessionMeta,
         agent: &str,
-    ) -> Result<(PermissionSet, Vec<serde_json::Value>), String> {
+    ) -> Result<Vec<serde_json::Value>, String> {
         let target = self.seat_meta(meta, agent).unwrap_or_else(|| meta.clone());
-        Ok((
-            self.permissions_for(registry, &target)?,
-            self.workspace_params_chain(&target)?,
-        ))
+        self.workspace_params_chain(&target)
     }
 
     /// 目的：一条会话的策略参数链——根在前，自己最后（沿 parent 走到顶）。
@@ -173,16 +155,15 @@ impl Turn {
     }
 
     /// 目的：一席的工具环境事实：模块注入项 + 宿主可读根 / 网络 / 档位 / 包计划，交给 `env` 派生后**逐字段拷成值结构**。
-    /// 参数：`registry` = 登记处（宿主可读根）；`host_plan` = 本席的包计划。
+    /// 参数：`host_plan` = 本席的包计划；`access` = 本会话的访问计划（含网络意图）。
     /// 约束：`env` 的调用留在这里——装配机在环 2 的 `agentloop`，拿不到 `env`；它只收 `MemberEnvParts` 这个值。
     pub(crate) fn member_env(
         &self,
-        registry: &dyn Registry,
         modules: &[Module],
         sb: &Bench,
-        net: bool,
         side: Side,
         host_plan: &PackagePlan,
+        access: &crate::units::business::sandbox::api::AccessPlan,
     ) -> MemberEnvParts {
         let module_vars: BTreeMap<String, Vec<(String, String)>> = modules
             .iter()
@@ -193,14 +174,10 @@ impl Turn {
                 )
             })
             .collect();
-        let host_read_roots = crate::units::business::tools::api::host_read_roots(
-            &registry.app().sandbox.policy.host_read_roots,
-        );
         let menv = crate::units::business::tools::api::member_env(
             &crate::units::business::tools::api::MemberEnvFacts {
                 bench: sb,
-                host_read_roots: &host_read_roots,
-                net,
+                net: access.net.clone(),
                 side,
                 base_roots: &self.base_roots,
                 package_roots: &host_plan.roots,
@@ -210,6 +187,7 @@ impl Turn {
         );
         MemberEnvParts {
             fence: menv.fence,
+            access: access.clone(),
             module_env: menv.module_env,
             runtime_path: menv.runtime_path,
             runtime_roots: menv.runtime_roots,
@@ -222,11 +200,9 @@ impl Turn {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn member_face(
         &self,
-        registry: &dyn Registry,
         modules: &[Module],
         sb: &Bench,
         unavailable: BTreeMap<String, Vec<String>>,
-        net: bool,
         mode: ToolMode,
         // 这一回合的段与角色：用户建的单 agent 会话 = standard/solo，协作子会话 = 流程的成员角色。
         loop_id: &str,
@@ -236,6 +212,7 @@ impl Turn {
         lease: &str,
         workspace: &crate::units::business::session_model::api::WorkspaceDecl,
         host_plan: &PackagePlan,
+        access: &crate::units::business::sandbox::api::AccessPlan,
     ) -> crate::units::business::agentloop::api::ToolFace {
         let source_ids: Vec<String> = ["agent", "module", "workspace"]
             .iter()
@@ -255,7 +232,7 @@ impl Turn {
             decl,
             lease,
             shell: self.shell_slot(&sb.session),
-            env: self.member_env(registry, modules, sb, net, facts.side, host_plan),
+            env: self.member_env(modules, sb, facts.side, host_plan, access),
             source_ids: &source_ids,
             system_tools: &[],
             abilities: &abilities,
@@ -278,12 +255,12 @@ impl Turn {
         channel: Channel,
         sb: &Bench,
         unavailable: BTreeMap<String, Vec<String>>,
-        net: bool,
         guest: Option<GuestOs>,
         facts: &crate::units::business::sandbox::api::SandboxFacts,
         decl: &crate::units::business::sandbox::api::SandboxDecl,
         lease: &str,
         host_plan: &PackagePlan,
+        access: &crate::units::business::sandbox::api::AccessPlan,
         // 会话形状（会话类型展开后的声明）：工具来源与 system 工具都按它发。
         shape: &crate::units::business::session_model::api::SessionSpec,
         // 这一会话的工作台声明（策略 id + 不透明参数）：共享区动作与回合钩子按它开。
@@ -304,7 +281,7 @@ impl Turn {
                 decl,
                 lease,
                 shell: self.shell_slot(&sb.session),
-                env: self.member_env(registry, modules, sb, net, facts.side, host_plan),
+                env: self.member_env(modules, sb, facts.side, host_plan, access),
                 source_ids: &shape.sources,
                 system_tools: &shape.system_tools,
                 abilities: &abilities,

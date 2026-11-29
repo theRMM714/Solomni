@@ -124,43 +124,56 @@ fn receipt_markers_are_structured_codes() {
     assert!(!whole.output.contains("[截断]"), "装配层不许自己加截断标记");
 }
 
-/// 全局沙箱要求：机制不可用且未同意降级时拒绝；同意降级后放行；"允许联网"不需要网络围栏。
+/// 这趟执行的要求：缺机制且不允许降级时拒绝；允许降级或选无沙箱时放行；"允许联网"不再要求网络围栏。
 #[test]
-fn sandbox_mode_refuses_missing_requirements_until_degraded() {
+fn fence_run_policy_refuses_missing_requirements_until_degraded() {
+    use crate::kernel::contracts::fence::FenceRunPolicy;
+    use crate::kernel::contracts::fence::NetPolicy;
     use crate::kernel::domain::fence::SandboxMode;
-    use crate::kernel::domain::fence::SandboxRequirements;
     let spec = FencePlan {
         agent: "a".to_string(),
         lease: String::new(),
         cwd: PathBuf::new(),
-        net: false.into(),
+        net: NetPolicy::Off,
         home: PathBuf::new(),
         grants: crate::kernel::contracts::fence::grants_of(Vec::new(), Vec::new(), Vec::new()),
     };
-    let mode = SandboxMode::new(
-        SandboxRequirements {
-            filesystem: true,
-            network: true,
-            process_tree: true,
-            env_whitelist: true,
-        },
-        false,
-        false,
-        false,
-        false,
-        true,
+    // 本机什么都没装：四项要求都缺。
+    let mode = SandboxMode::permissive();
+    let strict = FenceRunPolicy {
+        require_fs: true,
+        require_net: true,
+        allow_degraded: false,
+        ..Default::default()
+    };
+    assert!(
+        mode.check_run(&strict, &spec, false).is_err(),
+        "缺机制且不许降级时默认拒绝"
     );
-    assert!(mode.check(&spec, false).is_err(), "缺机制时默认拒绝");
-    mode.set_degraded(true);
-    assert!(mode.check(&spec, false).is_ok(), "本进程同意降级后放行");
-    mode.set_degraded(false);
+    let degraded = FenceRunPolicy {
+        allow_degraded: true,
+        ..strict
+    };
+    assert!(
+        mode.check_run(&degraded, &spec, false).is_ok(),
+        "这条会话允许降级后放行"
+    );
+    let unfenced = FenceRunPolicy {
+        unfenced: true,
+        ..strict
+    };
+    assert!(
+        mode.check_run(&unfenced, &spec, false).is_ok(),
+        "选无沙箱时不查任何机制"
+    );
     let allow_net = FencePlan {
-        net: true.into(),
-        grants: crate::kernel::contracts::fence::grants_of(Vec::new(), Vec::new(), Vec::new()),
+        net: NetPolicy::Public,
         ..spec.clone()
     };
-    // 文件系统仍然缺，所以还是拒绝；但“网络围栏”不应再单独要求。
-    let err = mode.check(&allow_net, false).unwrap_err();
+    // 文件系统仍然缺，所以还是拒绝；但"网络围栏"不应再单独要求。
+    let err = mode
+        .check_run(&strict, &allow_net, false)
+        .expect_err("文件系统仍缺");
     assert!(!err.contains("网络围栏"), "{}", err);
 }
 
@@ -283,6 +296,7 @@ fn real_tool_process_receives_stdin_json_and_reports_success() {
     let tools = real_runner(exe, &dir, 60);
     let out = tools.run(
         &spec_for(&dir),
+        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
         &format!("{} echo_stdin.py", py),
         "{\"k\":\"v\"}",
         &[],
@@ -325,6 +339,7 @@ fn real_tool_process_does_not_inherit_foreign_env() {
     let tools = real_runner(exe, &dir, 60);
     let out = tools.run(
         &spec_for(&dir),
+        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
         &format!("{} echo_env.py", py),
         "{}",
         &[],
@@ -372,6 +387,7 @@ fn real_node_tool_process_carries_the_realpath_skip() {
     let tools = real_runner(exe, &dir, 60);
     let out = tools.run(
         &spec_for(&dir),
+        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
         &format!("{} echo_node_opts.js", node),
         "{}",
         &[],
@@ -396,6 +412,7 @@ fn real_node_tool_process_carries_the_realpath_skip() {
         .expect("写 python 脚本");
         let out = tools.run(
             &spec_for(&dir),
+            &crate::kernel::contracts::fence::FenceRunPolicy::default(),
             &format!("{} echo_node_opts.py", py),
             "{}",
             &[],
@@ -444,7 +461,16 @@ fn real_tool_process_runs_a_relative_program_path() {
         std::fs::set_permissions(&script, perm).expect("加执行位");
     }
     let tools = real_runner(exe, &dir, 60);
-    let out = tools.run(&spec_for(&dir), command, "{}", &[], None, None, None);
+    let out = tools.run(
+        &spec_for(&dir),
+        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
+        command,
+        "{}",
+        &[],
+        None,
+        None,
+        None,
+    );
     assert!(out.ok, "带正斜杠的相对程序名必须能跑起来：{}", out.output);
     assert!(
         out.output.contains("PROBE-OK"),
@@ -475,6 +501,7 @@ fn real_tool_process_is_killed_on_timeout_and_reported() {
     let started = Instant::now();
     let out = tools.run(
         &spec_for(&dir),
+        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
         &format!("{} sleep60.py", py),
         "{}",
         &[],
@@ -616,7 +643,16 @@ fn unwritable_interpreter_dir_never_silently_runs_unfenced() {
     let gate = ToolFenceGate;
     // ① 用户选"本轮无围栏跑一次"：命令真跑，回执**如实标为无围栏**。
     let ask = RecordingAsk::new(Some(OPT_FENCE_UNFENCED));
-    let out = tools.run(&spec, &command, "{}", &[], None, Some(&ask), Some(&gate));
+    let out = tools.run(
+        &spec,
+        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
+        &command,
+        "{}",
+        &[],
+        None,
+        Some(&ask),
+        Some(&gate),
+    );
     assert_eq!(
         ask.asked_ids(),
         vec![vec![
@@ -647,7 +683,16 @@ fn unwritable_interpreter_dir_never_silently_runs_unfenced() {
     );
     // ② 用户选"放弃这次调用"：不执行，回执写清哪一环、哪个目录、缺什么、怎么补。
     let ask = RecordingAsk::new(Some(OPT_FENCE_ABORT));
-    let out = tools.run(&spec, &command, "{}", &[], None, Some(&ask), Some(&gate));
+    let out = tools.run(
+        &spec,
+        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
+        &command,
+        "{}",
+        &[],
+        None,
+        Some(&ask),
+        Some(&gate),
+    );
     assert!(!out.ok, "放弃 = 不执行");
     assert!(
         !out.output.contains("RAN"),
@@ -663,7 +708,16 @@ fn unwritable_interpreter_dir_never_silently_runs_unfenced() {
         );
     }
     // ③ 没有可回答的前端（纯终端 / e2e）：没有可点的选项 = 不执行（fail-closed）。
-    let out = tools.run(&spec, &command, "{}", &[], None, None, Some(&gate));
+    let out = tools.run(
+        &spec,
+        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
+        &command,
+        "{}",
+        &[],
+        None,
+        None,
+        Some(&gate),
+    );
     assert!(!out.ok, "没有可回答的前端 = 不执行");
     assert!(
         !out.output.contains("RAN"),
@@ -699,15 +753,18 @@ fn real_shell_reports_chinese_and_exit_code() {
     }
     let dir = crate::tests::scratch("proc-shell-basic");
     let tools = real_runner(exe, &dir, 30);
-    let out = tools.run_shell(&crate::kernel::ports::ShellRun {
-        fence: &spec_for(&dir),
-        script: "printf '中文\\n'; exit 3",
-        timeout: Duration::from_secs(10),
-        cancel: None,
-        path: None,
-        ask: None,
-        gate: None,
-    });
+    let out = tools.run_shell(
+        &crate::kernel::ports::ShellRun {
+            fence: &spec_for(&dir),
+            script: "printf '中文\\n'; exit 3",
+            timeout: Duration::from_secs(10),
+            cancel: None,
+            path: None,
+            ask: None,
+            gate: None,
+        },
+        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
+    );
     assert!(!out.ok, "退出码 3 应如实失败：{}", out.output);
     assert!(out.output.contains("中文"), "{}", out.output);
     assert_eq!(codes_of(&out), vec![codes::SHELL_EXIT], "{}", out.output);
@@ -742,15 +799,18 @@ fn real_shell_returns_the_whole_body_because_the_budget_truncates() {
     }
     let dir = crate::tests::scratch("proc-shell-long");
     let tools = real_runner(exe, &dir, 30);
-    let out = tools.run_shell(&crate::kernel::ports::ShellRun {
-        fence: &spec_for(&dir),
-        script: "i=0; while [ $i -lt 20000 ]; do printf a; i=$((i+1)); done; printf TAIL",
-        timeout: Duration::from_secs(10),
-        cancel: None,
-        path: None,
-        ask: None,
-        gate: None,
-    });
+    let out = tools.run_shell(
+        &crate::kernel::ports::ShellRun {
+            fence: &spec_for(&dir),
+            script: "i=0; while [ $i -lt 20000 ]; do printf a; i=$((i+1)); done; printf TAIL",
+            timeout: Duration::from_secs(10),
+            cancel: None,
+            path: None,
+            ask: None,
+            gate: None,
+        },
+        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
+    );
     assert!(out.ok, "{}", out.output);
     assert!(out.output.contains("TAIL"), "结尾要保留：{}", out.output);
     assert!(
@@ -781,15 +841,18 @@ fn real_shell_timeout_and_cancel_kill_the_tree() {
     let tools = real_runner(exe, &dir, 30);
     let spec = spec_for(&dir);
     let started = Instant::now();
-    let out = tools.run_shell(&crate::kernel::ports::ShellRun {
-        fence: &spec,
-        script: "sleep 5",
-        timeout: Duration::from_secs(1),
-        cancel: None,
-        path: None,
-        ask: None,
-        gate: None,
-    });
+    let out = tools.run_shell(
+        &crate::kernel::ports::ShellRun {
+            fence: &spec,
+            script: "sleep 5",
+            timeout: Duration::from_secs(1),
+            cancel: None,
+            path: None,
+            ask: None,
+            gate: None,
+        },
+        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
+    );
     assert!(!out.ok, "{}", out.output);
     assert_eq!(codes_of(&out), vec![codes::SHELL_TIMEOUT], "{}", out.output);
     assert!(
@@ -801,17 +864,20 @@ fn real_shell_timeout_and_cancel_kill_the_tree() {
     let set = std::sync::Arc::clone(&flag);
     let spec2 = spec.clone();
     let started = Instant::now();
-    let h = std::thread::spawn(move || {
-        tools.run_shell(&crate::kernel::ports::ShellRun {
-            fence: &spec2,
-            script: "sleep 5",
-            timeout: Duration::from_secs(30),
-            cancel: Some(&set),
-            path: None,
-            ask: None,
-            gate: None,
-        })
-    });
+    let h = std::thread::spawn(
+        move || {
+            tools.run_shell(&crate::kernel::ports::ShellRun {
+                fence: &spec2,
+                script: "sleep 5",
+                timeout: Duration::from_secs(30),
+                cancel: Some(&set),
+                path: None,
+                ask: None,
+                gate: None,
+            })
+        },
+        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
+    );
     std::thread::sleep(Duration::from_millis(300));
     flag.store(true, std::sync::atomic::Ordering::Relaxed);
     let out = h.join().expect("shell 线程");
@@ -844,15 +910,18 @@ fn real_shell_fence_denies_outside_paths_without_claiming_a_reason() {
     let mut spec = spec_for(&inside);
     spec.home = inside.clone();
     let tools = real_runner(exe, &inside, 30);
-    let out = tools.run_shell(&crate::kernel::ports::ShellRun {
-        fence: &spec,
-        script: &format!("cat {}", secret.display()),
-        timeout: Duration::from_secs(10),
-        cancel: None,
-        path: None,
-        ask: None,
-        gate: None,
-    });
+    let out = tools.run_shell(
+        &crate::kernel::ports::ShellRun {
+            fence: &spec,
+            script: &format!("cat {}", secret.display()),
+            timeout: Duration::from_secs(10),
+            cancel: None,
+            path: None,
+            ask: None,
+            gate: None,
+        },
+        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
+    );
     assert!(!out.ok, "{}", out.output);
     assert!(!out.output.contains("SHELL-SECRET"), "{}", out.output);
     // 拒绝发生在工具进程内部：回执只如实交出退出码，不声称"被围栏拒绝"（那是猜的）。
@@ -989,15 +1058,18 @@ fn real_shell_uses_powershell_utf8_exit_code_and_cleans_its_script() {
         let tools = real_runner_with_write(exe.clone(), &home).with_powershell(Some(program));
         let mut spec = spec_for(&dir);
         spec.home = dir.clone();
-        let out = tools.run_shell(&crate::kernel::ports::ShellRun {
-            fence: &spec,
-            script: "Write-Output '中文'; exit 3",
-            timeout: Duration::from_secs(30),
-            cancel: None,
-            path: None,
-            ask: None,
-            gate: None,
-        });
+        let out = tools.run_shell(
+            &crate::kernel::ports::ShellRun {
+                fence: &spec,
+                script: "Write-Output '中文'; exit 3",
+                timeout: Duration::from_secs(30),
+                cancel: None,
+                path: None,
+                ask: None,
+                gate: None,
+            },
+            &crate::kernel::contracts::fence::FenceRunPolicy::default(),
+        );
         assert!(!out.ok, "{}（{}）", out.output, program);
         assert!(out.output.contains("中文"), "{}（{}）", out.output, program);
         assert_eq!(
@@ -1016,15 +1088,18 @@ fn real_shell_uses_powershell_utf8_exit_code_and_cleans_its_script() {
         );
         // 未处理 cmdlet 错误也要非 0。用 Write-Error：它只依赖内核自带 Utility；
         // 容器里的 5.1 找不到 Management（Get-Content 会变 CommandNotFound），不适合验这条契约。
-        let out = tools.run_shell(&crate::kernel::ports::ShellRun {
-            fence: &spec,
-            script: "Write-Error 'boom'",
-            timeout: Duration::from_secs(30),
-            cancel: None,
-            path: None,
-            ask: None,
-            gate: None,
-        });
+        let out = tools.run_shell(
+            &crate::kernel::ports::ShellRun {
+                fence: &spec,
+                script: "Write-Error 'boom'",
+                timeout: Duration::from_secs(30),
+                cancel: None,
+                path: None,
+                ask: None,
+                gate: None,
+            },
+            &crate::kernel::contracts::fence::FenceRunPolicy::default(),
+        );
         assert!(!out.ok, "未处理错误要失败（{}）：{}", program, out.output);
         assert_eq!(
             out.notes[0].args.get("code").map(String::as_str),
@@ -1077,7 +1152,9 @@ fn real_windows_shell_writes_relative_files_in_its_private_cwd() {
         path: None,
         ask: None,
         gate: None,
-    });
+        },
+        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
+    );
     let file = dir.join("shell-ok.txt");
     assert!(
         file.is_file(),
@@ -1143,7 +1220,16 @@ fn fence_prep_handoff_is_read_once_and_reset_each_run() {
 fn missing_launcher_binary_is_reported_honestly() {
     let dir = crate::tests::scratch("proc-tools-missing-exe");
     let tools = real_runner(PathBuf::from("definitely-not-here-solomni"), &dir, 5);
-    let out = tools.run(&spec_for(&dir), "echo hi", "{}", &[], None, None, None);
+    let out = tools.run(
+        &spec_for(&dir),
+        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
+        "echo hi",
+        "{}",
+        &[],
+        None,
+        None,
+        None,
+    );
     assert!(!out.ok);
     assert_eq!(codes_of(&out), vec![codes::RUN_SPAWN_FAILED]);
     assert!(

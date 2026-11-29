@@ -116,6 +116,13 @@ pub fn run_fenced(
     command: &str,
     policy: &crate::kernel::contracts::fence::FenceRunPolicy,
 ) -> i32 {
+    if policy.unfenced {
+        return shell_command(command)
+            .current_dir(&spec.cwd)
+            .status()
+            .map(|s| s.code().unwrap_or(FENCE_FAILED))
+            .unwrap_or(FENCE_FAILED);
+    }
     if let Err(e) = install(spec, command) {
         let required = policy.require_fs || (policy.require_net && !spec.net.on());
         if required && !policy.allow_degraded {

@@ -166,7 +166,11 @@ fn fence_spec_grants_fixed_surfaces() {
     sb.module_data
         .insert("data".to_string(), module.join("userdata"));
 
-    let session = FencePlan::for_session(&sb, &[], false);
+    let session = FencePlan::for_session(
+        &sb,
+        &[],
+        crate::kernel::api::fence::NetPolicy::from_flag(false),
+    );
     assert!(
         session.paths(Access::Read, Reach::Tree).contains(&module),
         "模块目录对 agent 只读"
@@ -197,12 +201,25 @@ fn fence_spec_grants_fixed_surfaces() {
     assert!(!call.write_roots().contains(&module.join("userdata")));
     assert!(call.paths(Access::Read, Reach::Tree).contains(&module));
 
-    // 联网档 + 全局开网：围栏才带 net；关全局则仍是 off。
-    sb.permissions = pset(ProfileId::Online);
-    assert!(FencePlan::for_session(&sb, &[], true).net.on());
-    assert!(!FencePlan::for_session(&sb, &[], false).net.on());
-    sb.permissions = pset(ProfileId::Offline);
-    assert!(!FencePlan::for_session(&sb, &[], true).net.on());
+    // 网络只由创建时解析的 AccessPlan 决定：围栏自己不再读权限档或全局开关。
+    assert!(
+        FencePlan::for_session(
+            &sb,
+            &[],
+            crate::kernel::api::fence::NetPolicy::from_flag(true)
+        )
+        .net
+        .on()
+    );
+    assert!(
+        !FencePlan::for_session(
+            &sb,
+            &[],
+            crate::kernel::api::fence::NetPolicy::from_flag(false)
+        )
+        .net
+        .on()
+    );
 }
 
 /// 目的：外部工作区的共享根不是可写入面——shell 的围栏不含它，内置工具也不能写它。
@@ -213,7 +230,11 @@ fn external_shared_root_is_not_a_shell_write_surface() {
     let external = abs(&["external", "proj"]);
     let mut sb = test_sandbox("a1", &[]);
     sb.shared = external.clone();
-    let session = FencePlan::for_session(&sb, &[], false);
+    let session = FencePlan::for_session(
+        &sb,
+        &[],
+        crate::kernel::api::fence::NetPolicy::from_flag(false),
+    );
     assert!(
         !session.write_roots().contains(&external),
         "共享根永不被直接写"

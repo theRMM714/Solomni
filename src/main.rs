@@ -1,7 +1,7 @@
 //! 目的：Solomni 组合根与进程入口。
 //! 管：启动序列——参数 / 根目录 / 工具链 / 日志 / 授权对账；唯一允许 new 具体适配器并装配各单元（含 runtime）的地方。
 //! 不管：参数表与分派（entry::args）、各适配器与单元的内部实现、装配后的业务行为（在单元与呈现层）。
-//! 联动：装配结果交给呈现层（presentation::cli / presentation::web），runtime 不知道后两者存在；测试构建外露启动门助手（entry::startup）。
+//! 联动：装配结果交给呈现层（presentation::cli / presentation::web），runtime 不知道后两者存在；测试构建外露启动事实助手（entry::startup）。
 
 mod entry;
 mod guard;
@@ -12,12 +12,10 @@ mod units;
 #[cfg(test)]
 mod tests;
 
-// 测试点名的启动门助手：只在测试构建里外露，入口本身走 `entry::startup` 的路径。
+// 测试点名的启动事实助手：只在测试构建里外露，入口本身走 `entry::startup` 的路径。
 #[cfg(test)]
 pub(crate) use entry::startup::{
-    FenceReport, GateOutcome, MissingCause, MissingPart, ask_yes_no, authorize,
-    lower_enforce_to_best_effort, maybe_onboard_windows, missing_parts, run_gate,
-    write_acl_setting,
+    FenceReport, ask_yes_no, authorize, maybe_onboard_windows, write_acl_setting,
 };
 
 use crate::kernel::api::layout;
@@ -278,128 +276,68 @@ fn main() {
             std::process::exit(1);
         }
     };
-    // 全局沙箱模式：要求 vs 本机能力 vs 本机授权。授权只影响 Windows 的容器围栏；
-    // 环境变量优先于设置，且只读一次——预检、启动报告与工具进程必须用同一个值。
+    // 本机围栏能力与 Windows 容器授权：全局只保留「这台机器能装什么」。
+    // 每条会话要什么由创建时选的执行环境策略决定（解析成 AccessPlan 落在会话 meta 里）。
     let sandbox_cfg = registry.app_settings().sandbox.clone();
     let fence_write_env = std::env::var("SOLOMNI_FENCE_WRITE")
         .ok()
         .filter(|v| v == "1" || v == "0");
     let authorized = entry::startup::authorize(
         fence_write_env.as_deref(),
-        sandbox_cfg.policy.windows.write_acl,
+        sandbox_cfg.machine.windows.write_acl,
     );
-    let requirements = kernel::api::fence::SandboxRequirements {
-        filesystem: sandbox_cfg.policy.enforce.filesystem
-            == units::business::catalog::registry::api::SandboxEnforceLevel::Require,
-        network: sandbox_cfg.policy.enforce.network
-            == units::business::catalog::registry::api::SandboxEnforceLevel::Require
-            && !sandbox_cfg.policy.network,
-        process_tree: sandbox_cfg.policy.enforce.process_tree
-            == units::business::catalog::registry::api::SandboxEnforceLevel::Require,
-        env_whitelist: sandbox_cfg.policy.enforce.env_whitelist
-            == units::business::catalog::registry::api::SandboxEnforceLevel::Require,
-    };
     let sandbox_mode = Arc::new(kernel::api::fence::SandboxMode::new(
-        requirements,
         fence_cap.fs && (!kernel::api::platform::HAS_EXTERNAL_ACL_STEP || authorized),
         fence_cap.net && (!kernel::api::platform::HAS_EXTERNAL_ACL_STEP || authorized),
         fence_cap.tree,
         true,
-        sandbox_cfg.policy.on_unavailable
-            == units::business::catalog::registry::api::SandboxUnavailable::Ask,
     ));
     // 授权开关：工具进程与启动报告共用这一份（环境变量只在这里生效一次）。
     let write_allowed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(authorized));
-    // 先报事实，再决定要不要问：用户必须先看清是“未授权”还是“本机不支持”。
-    let fence_report =
-        entry::startup::FenceReport::new(fence_cap.clone(), authorized, Arc::clone(&sandbox_mode));
-    entry::startup::print_fence_report(&fence_report, sandbox_cfg.policy.host_read_roots.len());
+    // 先报事实：本机能力 + 容器授权；缺什么由创建会话时的策略选择如实呈现。
+    let fence_report = entry::startup::FenceReport::new(fence_cap.clone(), authorized);
+    entry::startup::print_fence_report(&fence_report);
 
     // 这一次调用要不要常驻运行时：判据只认命令声明里的 `runtime`（`systools/commands.yaml`）。
-    // 分派与启动门共用这一份判定：一次性命令不占视图盘、不起存储自动任务、不拉常驻服务，也不被围栏授权拦住。
+    // 分派与启动引导共用这一份判定：一次性命令不占视图盘、不起存储自动任务、不拉常驻服务，也不做首次授权问答。
     let runtime_needed = {
         let words: Vec<&str> = flags.positionals.iter().map(String::as_str).collect();
         presentation::cli::shell::needs_runtime(&words, flags.help, flags.version)
     };
-    let missing = entry::startup::missing_parts(&requirements, &fence_cap, authorized);
-    if runtime_needed {
-        for part in &missing {
-            eprintln!("[沙箱] {}：{}", part.name, part.cause.label());
-        }
-    }
-
-    // 测试/CI 的进程级注入：只认 '1' 降级、'0' 严格；其它值不作为覆盖。
-    let forced_degraded = std::env::var("SOLOMNI_SANDBOX_DEGRADED")
-        .ok()
-        .filter(|v| v == "1" || v == "0");
-    match forced_degraded.as_deref() {
-        Some("1") if sandbox_mode.ask_allowed => sandbox_mode.set_degraded(true),
-        Some("0") => sandbox_mode.set_degraded(false),
-        _ => {}
-    }
 
     let tty = std::io::stdin().is_terminal();
     // 提问用完就把 stdin 锁放掉：后面的 CLI 还要从同一个 stdin 读命令。
-    {
+    if runtime_needed {
         let mut stdin = std::io::stdin().lock();
         let mut stderr = std::io::stderr();
-        if runtime_needed && !missing.is_empty() {
-            // 首次启动：没有 settings.yaml 时先给一次授权机会（只 Windows、只 TTY、无环境变量覆盖）。
-            match entry::startup::maybe_onboard_windows(
-                &missing,
-                home.join("settings.yaml").exists(),
-                tty,
-                fence_write_env.as_deref(),
-                forced_degraded.as_deref(),
-                &fence_cap,
-                &mut registry,
-                &mut stdin,
-                &mut stderr,
-            ) {
-                Ok(true) => {
-                    eprintln!(
-                        "[沙箱] 已写入 data/.home/settings.yaml；启动器会把本进程整体重启（直接运行二进制时请重新启动）。"
-                    );
-                    // 首次授权那一趟顺手把机器级预授做掉：之后的会话不必再重写这批 ACL。
-                    entry::portable::ensure_after_authorize(&root);
-                    std::process::exit(presentation::web::RESTART_EXIT_CODE);
-                }
-                Ok(false) => {}
-                Err(e) => {
-                    eprintln!("[沙箱] 写入授权失败：{}", e);
-                    std::process::exit(1);
-                }
+        // 首次启动：没有 settings.yaml 时先给一次授权机会（只 Windows、只 TTY、无环境变量覆盖）。
+        match entry::startup::maybe_onboard_windows(
+            home.join("settings.yaml").exists(),
+            tty,
+            fence_write_env.as_deref(),
+            &fence_cap,
+            &mut registry,
+            &mut stdin,
+            &mut stderr,
+        ) {
+            Ok(true) => {
+                eprintln!(
+                    "[沙箱] 已写入 data/.home/settings.yaml；启动器会把本进程整体重启（直接运行二进制时请重新启动）。"
+                );
+                // 首次授权那一趟顺手把机器级预授做掉：之后的会话不必再重写这批 ACL。
+                entry::portable::ensure_after_authorize(&root);
+                std::process::exit(presentation::web::RESTART_EXIT_CODE);
             }
-        }
-
-        if runtime_needed && !missing.is_empty() && !sandbox_mode.degraded() {
-            match entry::startup::run_gate(
-                &missing,
-                sandbox_mode.ask_allowed,
-                tty,
-                forced_degraded.as_deref(),
-                fence_write_env.as_deref(),
-                &mut registry,
-                &mut stdin,
-                &mut stderr,
-            ) {
-                entry::startup::GateOutcome::Proceed => sandbox_mode.set_degraded(true),
-                entry::startup::GateOutcome::Restart => {
-                    eprintln!(
-                        "[沙箱] 已写入 data/.home/settings.yaml；启动器会把本进程整体重启（直接运行二进制时请重新启动）。"
-                    );
-                    std::process::exit(presentation::web::RESTART_EXIT_CODE);
-                }
-                entry::startup::GateOutcome::Exit(code) => std::process::exit(code),
+            Ok(false) => {}
+            Err(e) => {
+                eprintln!("[沙箱] 写入授权失败：{}", e);
+                std::process::exit(1);
             }
         }
     }
     // 启动只读对账：机器级预授缺项时只提示（不静默慢写、不阻断）；首次授权那一趟已当场补过。
     if authorized && runtime_needed {
         entry::portable::fence_hint(&root);
-    }
-    if runtime_needed && sandbox_mode.degraded() {
-        eprintln!("[沙箱] 本进程已降级：缺失的强制项按如实降级执行；重启后重新评估");
     }
     // **会话形状的声明**（systools/loops.yaml + systools/profiles.yaml）：段与角色、会话类型各一张表，
     // 两张表合起来是会话形状的唯一声明处（提示词册子与工具面都以它为口径）；装配期就校验。
@@ -612,7 +550,6 @@ fn main() {
             Arc::clone(&modules),
             Arc::clone(&secrets),
         )
-        .with_network(registry.app_settings().sandbox.policy.network)
         .with_host_runtime(
             Arc::clone(&packages),
             Arc::new(kernel::detail::HostProbeAdapter),
@@ -688,11 +625,12 @@ fn main() {
             std::process::exit(1);
         }
     };
-    // **执行环境注册表**：本机与客机两个策略；会话 meta 只写策略 id 与参数，解释权在实现方。
-    // 客机策略要回答就绪判定（机器能力 + 这条会话选的虚拟根），外部工具位置事实按设置现算。
+    // **执行环境注册表**：无沙箱 / 本机围栏 / 客机三个策略；会话 meta 只写策略 id 与参数，解释权在实现方。
+    // 顺序即呈现序；创建时必须显式选一个（没有默认项）；客机策略的就绪判定按机器与虚拟根现算。
     let vm_tools = entry::assembly::vm_tools_reader(&root, Arc::clone(&provision));
     let policies = units::business::sandbox::api::SandboxPolicies::new(vec![
-        units::business::tools::api::host_policy(toolexec.clone()),
+        units::business::tools::api::host_policy(toolexec.clone(), Arc::clone(&sandbox_mode)),
+        units::business::tools::api::none_policy(toolexec.clone()),
         units::business::vm::api::vm_policy(
             root.clone(),
             Arc::new(kernel::detail::HostProbeAdapter),
@@ -870,6 +808,7 @@ fn main() {
             workspace: startup.workspace,
             workspace_skip: startup.skip,
             no_version_control: flags.no_version_control,
+            sandbox: flags.sandbox.clone(),
         };
         let words: Vec<&str> = flags.positionals.iter().map(String::as_str).collect();
         let code = match presentation::cli::shell::run_words(&faces, &system, &words, &opts) {
@@ -902,6 +841,7 @@ fn main() {
                 !flags.no_anim,
                 startup.clone(),
                 flags.no_version_control,
+                flags.sandbox.clone(),
                 &system,
             ) {
                 presentation::cli::CliExit::Exit => break,

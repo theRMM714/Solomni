@@ -591,62 +591,11 @@ function settingsForm() {
   const virtiofsdPath = toolPath('共享档 helper：virtiofsd（Linux / macOS）', state.settings.virtiofsd_path);
   const smbdPath = toolPath('共享档 helper：smbd（Windows）', state.settings.smbd_path);
   const sb = state.settings.sandbox || {};
-  const sp = sb.policy || {};
-  const en = sp.enforce || {};
-  const sd = sb.defaults || {};
-  const lines = (v) => (Array.isArray(v) ? v.join('\n') : '');
-  const area = (label, value) => {
-    const t = areaInput('每行一条');
-    t.value = lines(value);
-    return { t, f: field(label, t) };
-  };
+  const machine = sb.machine || {};
   // 思考等级目录：标签即档位，顺序即界面顺序。模型登记只能引用这里的标签。
   const thinkLevels = thinkingTagsEditor(app.thinkingLevels());
-  const network = checkbox('允许出站网络', !!sp.network, '工具 / guest / 常驻服务 / 构建都算在内，全局生效');
-  const writeAcl = checkbox('允许 Windows 写本机目录 ACL', !!(sp.windows && sp.windows.write_acl), '只影响 Windows 的容器围栏');
-  const level = (v) => selectInput([
-    { value: 'require', label: 'require：必须强制，不可用时询问是否本进程降级' },
-    { value: 'best_effort', label: 'best_effort：尽力而为，不可用时降级并如实报告' },
-  ], v || 'require');
-  const enFs = level(en.filesystem);
-  const enNet = level(en.network);
-  const enTree = level(en.process_tree);
-  const enEnv = level(en.env_whitelist);
-  const onUnavailable = selectInput([
-    { value: 'ask', label: 'ask：启动时询问是否本进程降级（不落盘）' },
-    { value: 'refuse', label: 'refuse：直接拒绝' },
-  ], sp.on_unavailable || 'ask');
-  const hostRoots = area('主机只读根（绝对路径，每行一条）', sp.host_read_roots);
-  const hardDeny = area('全局黑名单（工作区相对路径，只增不减）', sp.deny);
-  const defProfile = selectInput([
-    { value: 'offline', label: '离线（默认）' },
-    { value: 'online', label: '联网' },
-  ], sd.profile || 'offline');
-  const scopeArea = (label, value) => {
-    const mode = Array.isArray(value) ? 'paths' : (value === 'none' ? 'none' : 'all');
-    const sel = selectInput([
-      { value: 'all', label: '整棵共享区' },
-      { value: 'none', label: '无权限' },
-      { value: 'paths', label: '指定路径' },
-    ], mode);
-    const t = areaInput('每行一条（相对共享区根）');
-    t.value = Array.isArray(value) ? value.join('\n') : '';
-    const wrap = doc.createElement('div'); wrap.className = 'wf-field';
-    wrap.appendChild(field(label + '方式', sel));
-    const pathField = field(label + '路径', t);
-    wrap.appendChild(pathField);
-    const sync = () => { pathField.style.display = sel.value === 'paths' ? '' : 'none'; };
-    sel.addEventListener('change', sync);
-    sync();
-    return {
-      wrap,
-      get: () => (sel.value === 'all' ? 'all' : sel.value === 'none' ? 'none' : parseSettingLines(t.value)),
-    };
-  };
-  const defScope = sb.scope || {};
-  const defSharedRead = scopeArea('默认共享区读范围', defScope.read || 'all');
-  const defSharedWrite = scopeArea('默认共享区写范围', defScope.write || 'all');
-  const defDeny = area('默认共享区黑名单（工作区相对路径）', defScope.deny);
+  // 沙箱策略按会话选；这里只剩「这台机器允许写目录 ACL」这一项机器授权。
+  const writeAcl = checkbox('允许 Windows 写本机目录 ACL', !!(machine.windows && machine.windows.write_acl), '只影响 Windows 的容器围栏；改了要重启');
   const st = state.settings.storage || {};
   const stPeriodic = checkbox('启用全局周期回收', st.periodic_gc !== false, '关掉只停周期；构建前 headroom 始终启用');
   const stInterval = numberInput('全局自动回收间隔（分钟，至少 15）', st.gc_interval_minutes == null ? 15 : st.gc_interval_minutes, 15, 10080);
@@ -655,7 +604,7 @@ function settingsForm() {
   const stVolume = numberInput('新构建缓存卷大小（GiB）', st.build_volume_gib == null ? 16 : st.build_volume_gib, 1, 1024);
   const stFree = numberInput('宿主最低剩余空间（GiB）', st.min_free_gib == null ? 2 : st.min_free_gib, 0, 1024);
   const stLog = numberInput('日志保留天数（0 = 不按龄）', st.log_keep_days == null ? 14 : st.log_keep_days, 0, 3650);
-  return { stream, cot, to, remind, pct, keep, compactModel, guests, qemuPath, virtiofsdPath, smbdPath, thinkLevels, network, writeAcl, enFs, enNet, enTree, enEnv, onUnavailable, hostRoots, hardDeny, defProfile, defSharedRead, defSharedWrite, defDeny, stPeriodic, stInterval, stCap, stKeep, stVolume, stFree, stLog };
+  return { stream, cot, to, remind, pct, keep, compactModel, guests, qemuPath, virtiofsdPath, smbdPath, thinkLevels, writeAcl, stPeriodic, stInterval, stCap, stKeep, stVolume, stFree, stLog };
 }
 
 function parseSettingLines(text) {
@@ -688,25 +637,7 @@ function collectSettings(f) {
       log_keep_days: Number(f.stLog.input.value) || 0,
     },
     sandbox: {
-      policy: {
-        network: f.network.box.checked,
-        enforce: {
-          filesystem: f.enFs.value,
-          network: f.enNet.value,
-          process_tree: f.enTree.value,
-          env_whitelist: f.enEnv.value,
-        },
-        on_unavailable: f.onUnavailable.value,
-        windows: { write_acl: f.writeAcl.box.checked },
-        host_read_roots: parseSettingLines(f.hostRoots.t.value),
-        deny: parseSettingLines(f.hardDeny.t.value),
-      },
-      defaults: { profile: f.defProfile.value },
-      scope: {
-        read: f.defSharedRead.get(),
-        write: f.defSharedWrite.get(),
-        deny: parseSettingLines(f.defDeny.t.value),
-      },
+      machine: { windows: { write_acl: f.writeAcl.box.checked } },
     },
   };
 }
@@ -714,19 +645,12 @@ function collectSettings(f) {
 async function saveSettings(c, f, saveBtn) {
   const bad = f.thinkLevels.validate();
   if (bad) { c.setMsg(bad, true); return; }
-  const policy = state.settings && state.settings.sandbox && state.settings.sandbox.policy;
-  const wasNetworkOn = !!(policy && policy.network);
-  const networkOff = wasNetworkOn && !f.network.box.checked;
   const reset = busyButton(saveBtn, '保存中…');
   try {
     const saved = await api('POST', app.actionUrl('set_settings'), collectSettings(f));
     await app.refreshState();
-    c.setMsg(saved && saved.restart ? '已保存：沙箱策略变更，正在重启…' : '已保存');
-    if (networkOff) {
-      ui.toast('warn', '已关闭全局网络：已在线会话不会自动降档，但会立即断网；要断网请逐个切到离线');
-    } else {
-      ui.toast(saved && saved.restart ? 'warn' : 'ok', saved && saved.restart ? '已保存，正在重启…' : '设置已保存');
-    }
+    c.setMsg(saved && saved.restart ? '已保存：机器授权变更，正在重启…' : '已保存');
+    ui.toast(saved && saved.restart ? 'warn' : 'ok', saved && saved.restart ? '已保存，正在重启…' : '设置已保存');
   } catch (e) {
     c.setMsg(e.message, true);
   } finally {
@@ -735,12 +659,11 @@ async function saveSettings(c, f, saveBtn) {
 }
 
 /* ---------- 设置中心：左侧分页、右侧单页、底栏统一保存 ----------
- * 1–4 页共享同一份 AppSettings（set_settings 是部分更新，未提交字段保留现值）：控件一次建全，切页只切显示。
+ * 1–3 页共享同一份 AppSettings（set_settings 是部分更新，未提交字段保留现值）：控件一次建全，切页只切显示。
  * 5–8 页是即时的登记 / 启停操作，不显示保存栏。 */
 const SETTINGS_PAGES = [
   { id: 'generate', group: '设置', label: '生成与上下文', icon: 'cpu' },
   { id: 'sandbox', group: '设置', label: '沙箱围栏', icon: 'shield' },
-  { id: 'permissions', group: '设置', label: '权限默认值', icon: 'gear' },
   { id: 'resources', group: '设置', label: '资源与进程', icon: 'dot' },
   { id: 'storage', group: '设置', label: '存储空间', icon: 'folder' },
   { id: 'providers', group: '登记', label: '供应商', icon: 'box' },

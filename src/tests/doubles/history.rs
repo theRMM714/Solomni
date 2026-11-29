@@ -101,6 +101,7 @@ impl HistoryStore for InMemoryHistory {
                     .unwrap_or(false),
                 sandbox: m.sandbox.clone(),
                 facts: m.facts.clone(),
+                access: m.access.clone(),
                 parent: m.parent.clone(),
                 workspace: m
                     .workspace

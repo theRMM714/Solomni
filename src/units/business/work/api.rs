@@ -28,7 +28,7 @@ pub struct WorkSpec {
     pub task: Option<String>,
     /// 目的：保留：委托核心代拟名单（协作且未给 agent 时）。
     pub delegate: bool,
-    /// 目的：执行环境（用户在创建向导里选的策略与参数；默认 = 设置里的 `default_sandbox`）。
+    /// 目的：执行环境（用户在创建向导里选的策略与参数；创建时必填，没有全局默认）。
     /// 约束：承载不了就由 create_work 如实拒绝；子会话整段沿用父会话的这份声明。
     pub sandbox: crate::units::business::sandbox::api::SandboxDecl,
     /// 目的：创建时选的权限档位；None = 用设置里的默认档（代理创建时由呈现层显式选）。
@@ -131,10 +131,10 @@ pub struct SandboxChoice {
     pub fixable: bool,
 }
 
-/// 目的：新建工作 / 会话配置时的执行环境选择视图（默认策略 + 每个策略的可用性与逐项前置）。
+/// 目的：新建工作 / 会话配置时的执行环境选择视图（登记项 + 每项的可用性与逐项前置）。
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct SandboxChoices {
-    /// 目的：默认执行环境策略 id（设置里的 `default_sandbox`；没登记就回落到注册表第一项）。
+    /// 目的：默认执行环境策略 id（创建必须显式选，所以是空串；不再有全局默认）。
     pub default: String,
     /// 目的：登记的执行环境策略（按登记序；呈现层照抄，不自己编）。
     pub policies: Vec<SandboxChoice>,
@@ -184,7 +184,7 @@ pub struct PermissionSharedView {
     pub read: crate::units::pure::permission::api::ScopeMode,
     /// 目的：写范围（提交的准入门槛）。
     pub write: crate::units::pure::permission::api::ScopeMode,
-    /// 目的：黑名单（全局硬底线 + 会话追加）。
+    /// 目的：黑名单（会话自己追加的条目；没有全局硬底线）。
     pub deny: Vec<String>,
 }
 
@@ -203,9 +203,9 @@ pub struct SessionConfig {
     pub sandbox_locked: bool,
     /// 目的：这条会话的工作台（策略 id + 名字 + 说明）：配置界面只读展示，创建后不能改。
     pub bench: crate::units::business::workbench::api::BenchChoice,
-    /// 目的：可选执行环境表（默认策略 + 每个策略的可用性 / 缺什么 / 能不能补），与本工作台 `sandbox_choices` 同源。
+    /// 目的：可选执行环境表（登记项 + 每项可用性 / 缺什么 / 能不能补），与本工作台 `sandbox_choices` 同源。
     pub choices: SandboxChoices,
-    /// 目的：当前生效的网络开关（全局策略，只读展示）。
+    /// 目的：这条会话当前生效的联网档位（由它的 `AccessPlan` 决定，只读展示）。
     pub net: bool,
     /// 目的：当前生效的会话权限（档位 / reach / decision / 共享区范围）。
     pub permission: PermissionView,
@@ -381,8 +381,6 @@ pub struct GuestBoot {
     pub(crate) log: Arc<dyn Log + Send + Sync>,
     /// 目的：同时台上限（0 = 不限制）；到上限在 run 里如实拒绝。
     pub(crate) max_guests: u32,
-    /// 目的：用户授权的主机只读根（进围栏规格，与工具执行那一份同源）。
-    pub(crate) host_read_roots: Vec<PathBuf>,
     pub(crate) engine_path: Option<String>,
     pub(crate) share_path: Option<String>,
     pub(crate) shares: Vec<&'static str>,
@@ -441,9 +439,9 @@ pub(crate) struct ProxySeed<'a> {
     pub(crate) kind: &'a str,
     /// 目的：授予的秒级时间戳，写进 `meta.delegation`。
     pub(crate) granted_at: i64,
-    /// 目的：用户选的执行环境；也是这条会话建子工作时的默认执行环境。
+    /// 目的：用户选的执行环境；子会话永远继承父会话这一份声明。
     pub(crate) sandbox: crate::units::business::sandbox::api::SandboxDecl,
-    /// 目的：创建时选的权限档位；`None` = 跟随全局默认，代理不另外默认联网。
+    /// 目的：创建时选的权限档位；`None` = 默认离线档，代理不另外默认联网。
     pub(crate) profile: Option<crate::units::pure::permission::api::ProfileId>,
     /// 目的：要的工作台声明（外部根已解析，不是原始路径；子会话落一份没有根的声明）。
     pub(crate) workspace: crate::units::business::session_model::api::WorkspaceDecl,
@@ -494,7 +492,7 @@ pub trait WorkOps: Send + Sync {
         &self,
         sandbox: &crate::units::business::sandbox::api::SandboxDecl,
     ) -> Result<RuntimeReport, String>;
-    /// 目的：新建工作时的**执行环境选择**（默认策略 + guest 侧策略可用性与逐项前置）。
+    /// 目的：新建工作时的**执行环境选择**（策略表 + guest 侧策略可用性与逐项前置）。
     /// 与「开始」的校验同源（同一把 `SandboxPolicies::readiness` 尺子），界面照抄，不自己编话。
     fn sandbox_choices(&self) -> Result<SandboxChoices, String>;
     /// 目的：某个执行环境策略缺的依赖**怎么补**（逐条的下载清单）；`ids` 为空 = 现在缺的那些。

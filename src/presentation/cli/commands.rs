@@ -278,6 +278,7 @@ pub(super) fn resident_list(faces: &Faces, json: bool) -> i32 {
                     "state": s.state.label(),
                     "reason": s.reason,
                     "operations": s.operations.iter().map(|o| o.name.clone()).collect::<Vec<_>>(),
+                    "sandbox": "none",
                 })
             })
             .collect();
@@ -297,12 +298,13 @@ pub(super) fn resident_list(faces: &Faces, json: bool) -> i32 {
         } else {
             format!("（{}）", s.reason)
         };
+        let tail = format!("{} · 无沙箱（系统任务）", note);
         println!(
             "  {:<24} {:<12} {}{}",
             format!("{}.{}", s.module, s.name),
             s.adapter,
             s.state.label(),
-            note
+            tail
         );
     }
     0

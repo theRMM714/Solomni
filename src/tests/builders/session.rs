@@ -101,8 +101,9 @@ pub(crate) fn member_with_tools(
                 fence: crate::kernel::api::fence::FencePlan::for_session(
                     &test_sandbox("m0", &[]),
                     &[],
-                    false,
+                    crate::kernel::api::fence::NetPolicy::from_flag(false),
                 ),
+                access: crate::units::business::sandbox::api::AccessPlan::host(false),
                 module_env: Default::default(),
                 runtime_roots: Vec::new(),
                 // 测试替身按"执行席"发放全部内置工具与模块的限定 id（机制席位的越权校验另有专门用例）。
@@ -190,6 +191,7 @@ pub(crate) fn seed_session(
         agents,
         sandbox,
         facts,
+        access: Default::default(),
         permission: Default::default(),
         parent: None,
         node: None,

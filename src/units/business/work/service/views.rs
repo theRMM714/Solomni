@@ -129,7 +129,9 @@ impl Work {
                     .unwrap_or("active")
                     .to_string();
                 // 记的档位来自落盘 meta（权威）：环境变了也要如实提示——**不拦打开**（记录是用户的）。
-                let sandbox = entry.map(|h| h.sandbox.clone()).unwrap_or_default();
+                let sandbox = entry
+                    .map(|h| h.sandbox.clone())
+                    .unwrap_or_else(crate::units::business::sandbox::api::SandboxDecl::host);
                 let facts = entry.map(|h| h.facts.clone()).unwrap_or_default();
                 let readiness = self.policies.readiness(&sandbox, &sandbox.target(&facts));
                 // 「改需求」能力位：有本次需求行才给。在表里看会话种类；不在表里（生成中/未打开）
@@ -155,12 +157,12 @@ impl Work {
                         Ok(m) => {
                             let parent = m.parent.as_ref().and_then(|p| {
                                 self.history.meta(p).ok().and_then(|pm| {
-                                    turn.permissions_for(registry, &pm)
+                                    turn.permissions_for(&pm)
                                         .ok()
                                         .map(|ep| ep.profile.as_str().to_string())
                                 })
                             });
-                            match turn.permissions_for(registry, &m) {
+                            match turn.permissions_for(&m) {
                                 Ok(p) => (
                                     p.profile.as_str().to_string(),
                                     p.profile.label().to_string(),
@@ -298,7 +300,6 @@ impl Work {
     pub fn files_view(
         &self,
         turn: &Turn,
-        registry: &dyn Registry,
         probe: &dyn HostProbe,
         sid: &str,
     ) -> Result<FilesView, String> {
@@ -310,7 +311,7 @@ impl Work {
         let files = self.workspace.files(sid, &names)?;
         let usage = self.workspace.usage(sid, &names)?;
         let roster = self.modules.roster();
-        let sandboxes = turn.sandboxes(registry, probe, &meta, &roster)?;
+        let sandboxes = turn.sandboxes(probe, &meta, &roster)?;
         let mut agents: Vec<FilesAgentView> = Vec::new();
         let mut agent_roots: Vec<FilesAgentRootView> = Vec::new();
         for a in &meta.agents {

@@ -467,9 +467,14 @@ pub(crate) fn create_session_action(faces: &Faces, ask: SessionAsk<'_>) -> Resul
     // 形状只由会话类型定：参数表里只有 kind，没有现拼流程的位置。
     // 执行环境按声明对象给（策略 id + 参数 + 定版）：CLI 不拼平铺字段，与 Web / 代理走同一个形状。
     let mut decl = crate::units::business::sandbox::api::SandboxDecl::of(&sandbox);
+    // 无沙箱要一行人话确认：命令行上 --no-sandbox / --sandbox none 本身就是这个确认。
+    let none = sandbox == crate::units::business::sandbox::api::NONE_POLICY;
+    if none {
+        decl.acknowledge = true;
+    }
     // guest 侧要选一个虚拟根（人默认是设置里的执行环境）：本机只有一个就自动用它，
     // 多个就如实说清有哪些（CLI 不代人挑），一个都没装就交给后端给"怎么补"。
-    if sandbox != crate::units::business::sandbox::api::HOST_POLICY {
+    if sandbox == crate::units::business::sandbox::api::VM_POLICY {
         // 读不到清单（比如补齐面没接入）时不给 guest：交给后端按同一份清单如实拒绝。
         if let Ok(t) = faces.work.sandbox_choices() {
             match pick_guest(&t.guests) {
@@ -499,8 +504,9 @@ pub(crate) fn create_session_action(faces: &Faces, ask: SessionAsk<'_>) -> Resul
     if let Some(w) = workspace {
         args["workspace"] = serde_json::json!(w.to_string_lossy());
     }
-    // 工作台声明：只在用户显式关掉版本控制时给（缺省由后端按登记表补 versioned）。
-    if let Some(b) = bench {
+    // 工作台声明：用户显式关掉版本控制，或选了无沙箱（无沙箱只能不版本控制）才给。
+    if let Some(b) = bench.or(none.then_some(crate::units::business::workbench::api::PLAIN_POLICY))
+    {
         args["bench"] = serde_json::json!({ "policy": b });
     }
     match faces.actions.act(ActionCall {

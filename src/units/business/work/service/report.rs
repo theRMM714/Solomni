@@ -74,19 +74,13 @@ impl Work {
         }
     }
 
-    /// 目的：新建工作的**执行环境选择**（默认策略 + guest 侧可用性与逐项前置）：与「开始」的校验同源。
-    ///  为什么单独一条读面：创建向导还没有 sid，拿不到会话配置视图；而设置里的默认策略与
-    ///  guest 侧的承载探针是**与某条会话无关**的事实。
-    pub fn sandbox_choices(&self, registry: &dyn Registry) -> SandboxChoices {
-        // 设置里写的策略可能已不在注册表里：以注册表为准回落，不让界面拿到点不动的默认值。
-        let configured = registry.app().default_sandbox.policy.clone();
-        let default = if self.policies.of(&configured).is_some() {
-            configured
-        } else {
-            self.policies.default_id()
-        };
+    /// 目的：新建工作的**执行环境选择**（guest 侧可用性与逐项前置）：与「开始」的校验同源。
+    ///  为什么单独一条读面：创建向导还没有 sid，拿不到会话配置视图；而 guest 侧的承载探针
+    ///  是**与某条会话无关**的事实。
+    /// 约束：`default` 恒为空——创建时没有默认执行环境，用户必须显式选一个。
+    pub fn sandbox_choices(&self) -> SandboxChoices {
         SandboxChoices {
-            default,
+            default: String::new(),
             policies: self.policy_views(),
             // 虚拟根清单是**事实**：读不到就空表（界面据此说"没有可选虚拟根"，不编造）。
             guests: self.provision.guest_bases().unwrap_or_default(),
@@ -176,7 +170,6 @@ impl Work {
     /// 约束：模块集合只取清单里、且该会话某个 agent 声明过的；缺什么按 guest 目标判（与计划同一把尺子）。
     pub(crate) fn plan_for_meta_with(
         &self,
-        registry: &dyn Registry,
         probe: &dyn HostProbe,
         meta: &SessionMeta,
         roster: &crate::units::business::catalog::modules::api::Roster,
@@ -218,7 +211,7 @@ impl Work {
             &session_modules,
             &missing,
             meta.facts.guest.as_deref(),
-            registry.app().sandbox.policy.network,
+            meta.access.net.on(),
         )
     }
 
@@ -250,18 +243,14 @@ impl Work {
     pub(crate) fn permission_view(
         &self,
         turn: &Turn,
-        registry: &dyn Registry,
         meta: &SessionMeta,
     ) -> Result<PermissionView, String> {
-        let effective = turn.permissions_for(registry, meta)?;
+        let effective = turn.permissions_for(meta)?;
         let parent_profile = match &meta.parent {
-            Some(parent) => Some(
-                turn.permissions_for(registry, &self.history.meta(parent)?)?
-                    .profile,
-            ),
+            Some(parent) => Some(turn.permissions_for(&self.history.meta(parent)?)?.profile),
             None => None,
         };
-        let scope = turn.shared_scope_for(registry, meta)?;
+        let scope = turn.shared_scope_for(meta)?;
         Ok(PermissionView {
             profile: effective.profile,
             label: effective.profile.label().to_string(),

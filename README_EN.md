@@ -75,8 +75,9 @@ node start.js --provision --ensure --yes # optional (Linux / Windows): install Q
 > equivalent source-tree entry is `node start.js ...`.
 
 - **First start**: without `data/.home/settings.yaml`, Windows first asks whether to authorize the container fence
-  (directory ACLs); choosing no writes nothing and enters the startup gate (unfenced this run / reconfigure / exit).
-  `--web` does not bypass that gate. Runtime prerequisites (Python / Node / C-C++) are not installed by the
+  (directory ACLs); choosing no writes nothing and still starts, only the "host fence" execution environment then shows
+  as unavailable (pick "no sandbox" or grant it in settings later). Startup itself has no fence gate.
+  Runtime prerequisites (Python / Node / C-C++) are not installed by the
   launcher: the product fills them in via `node start.js --provision --ensure=toolchain --yes` (the group alias fills
   only what is missing), and `start.js` just points to it.
 - Toolchain and caches stay **inside the project**: a Rust that can **actually build** is **borrowed read-only**

@@ -46,11 +46,8 @@ pub(crate) fn startup_workspace(faces: &Faces, off: bool) -> Startup {
             };
         }
     };
-    let sandbox = faces
-        .registry
-        .settings()
-        .map(|s| s.default_sandbox)
-        .unwrap_or_default();
+    // 执行环境在创建会话时选，这里只判启动目录能不能当外部工作区：按带围栏的本机档探测。
+    let sandbox = crate::units::business::sandbox::api::SandboxDecl::host();
     match faces.work.ambient_workspace(&cwd, &sandbox) {
         Ok(root) if root.to_str().is_some() => Startup {
             workspace: Some(root),
@@ -77,6 +74,7 @@ pub enum CliExit {
 /// 参数：`web_default_port` 是会话内 `web` 命令不带端口时的默认值；`plain` 为真则强制纯文本；`anim` 为假则生成态不轮流刷帧；
 ///   `startup` 是启动目录当外部工作区的结论（组合根算一次，这里只用不判）；`system` 是启动相命令的执行面
 ///   （与命令行共用同一份系统维护单元，见 `run_boot`）。
+#[allow(clippy::too_many_arguments)]
 pub fn run(
     faces: Faces,
     web_default_port: u16,
@@ -84,6 +82,7 @@ pub fn run(
     anim: bool,
     startup: Startup,
     no_version_control: bool,
+    sandbox: Option<String>,
     system: &dyn System,
 ) -> CliExit {
     let interactive = term::init(plain, anim);
@@ -125,6 +124,7 @@ pub fn run(
         workspace: startup.workspace,
         workspace_skip: startup.skip,
         no_version_control,
+        sandbox,
     };
     loop {
         if !interactive {
@@ -329,6 +329,7 @@ mod tests {
             false,
             Startup::default(),
             false,
+            None,
             &system,
         );
         assert!(matches!(exit, CliExit::Exit));
@@ -420,6 +421,7 @@ mod tests {
                 false,
                 Startup::default(),
                 false,
+                None,
                 &system,
             )
         });
@@ -428,8 +430,18 @@ mod tests {
         // 问话没人答（输入到尽头）：按没点头算，不该把维护命令一直吊在确认上。
         let (handle2, ops2) = crate::tests::ops_with(vec![], vec![]);
         term::feed(&["/--gc"]);
-        let (exit, _) =
-            term::capture(|| run(ops2, 49181, true, false, Startup::default(), false, &system));
+        let (exit, _) = term::capture(|| {
+            run(
+                ops2,
+                49181,
+                true,
+                false,
+                Startup::default(),
+                false,
+                None,
+                &system,
+            )
+        });
         assert!(matches!(exit, CliExit::Exit));
         drop(handle2);
         drop(handle);
@@ -449,6 +461,7 @@ mod tests {
                 false,
                 Startup::default(),
                 false,
+                None,
                 &system,
             )
         });
@@ -473,6 +486,7 @@ mod tests {
             workspace: None,
             workspace_skip: None,
             no_version_control: false,
+            sandbox: None,
         };
         let (code, lines) =
             term::capture(
@@ -507,6 +521,7 @@ mod tests {
                 false,
                 Startup::default(),
                 false,
+                Some("host".to_string()),
                 &system,
             )
         });
@@ -522,6 +537,31 @@ mod tests {
         drop(handle);
     }
 
+    /// 目的：裸文本开代理会话也要先有执行环境：没给 --sandbox / --no-sandbox 就如实拒绝，不替用户挑档。
+    #[test]
+    fn bare_text_requires_an_explicit_execution_environment() {
+        let (handle, faces) = crate::tests::ops_with(vec![], vec![]);
+        let system = crate::tests::boot::Fake::default();
+        term::feed(&["你好", "/exit"]);
+        let (exit, lines) = term::capture(|| {
+            run(
+                faces,
+                49181,
+                true,
+                false,
+                Startup::default(),
+                false,
+                None,
+                &system,
+            )
+        });
+        assert!(matches!(exit, CliExit::Exit));
+        assert!(
+            lines.iter().any(|l| l.contains("创建会话必须选择执行环境")),
+            "没有执行环境就不建会话：{lines:?}"
+        );
+        drop(handle);
+    }
     /// 目的：转录中心的确认只认明确的 yes——n / 空 / 读不到输入都算没点头。
     #[test]
     fn terminal_ask_only_takes_an_explicit_yes() {

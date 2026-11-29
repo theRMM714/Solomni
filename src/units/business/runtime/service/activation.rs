@@ -37,7 +37,8 @@ impl Handle {
             }
         };
         let roster = self.modules.roster();
-        let net = self.call(|core| Ok(core.registry().app().sandbox.policy.network))?;
+        // 系统补编没有会话可依：网络按关闭处理（构建围栏照常装）。
+        let net = false;
         // 一批一起交给构建能力：虚拟机档只起一台 guest、一块缓存卷，不按模块反复起停。
         let modules: Vec<&crate::units::business::catalog::modules::api::Module> = ids
             .iter()

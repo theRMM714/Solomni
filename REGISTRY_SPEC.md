@@ -84,20 +84,7 @@ data/.home/
 | `streaming` | 布尔 | 否 | `true` | 流式传输：向供应商请求逐片返回 |
 | `show_reasoning` | 布尔 | 否 | `true` | 思维链显示（界面上永远默认折叠、点击才展开） |
 | `thinking.levels` | 数组 | 否 | `off / low / high / max` | 全局思考强度目录；标签顺序即界面顺序 |
-| `default_sandbox` | 对象 | 否 | `{policy: host}` | 默认执行环境：不给会话单独选时用它（`policy` 是执行环境策略 id，如 `host` / `vm`，参数写法见 `docs/sandbox/README.md`） |
-| `sandbox.policy.network` | 布尔 | 否 | `false` | 全局网络开关：会话 / 直接模块工具 / 常驻服务 / 构建共用 |
-| `sandbox.policy.enforce.filesystem` | 字符串 | 否 | `require` | 文件系统围栏：`require` / `best_effort` |
-| `sandbox.policy.enforce.network` | 字符串 | 否 | `require` | 网络围栏：`require` / `best_effort` |
-| `sandbox.policy.enforce.process_tree` | 字符串 | 否 | `require` | 进程树围栏：`require` / `best_effort` |
-| `sandbox.policy.enforce.env_whitelist` | 字符串 | 否 | `require` | 环境白名单：`require` / `best_effort` |
-| `sandbox.policy.on_unavailable` | 字符串 | 否 | `ask` | `ask` = 启动门询问是否本进程降级（不落盘）；`refuse` = 直接拒绝 |
-| `sandbox.policy.windows.write_acl` | 布尔 | 否 | `false` | 是否允许 Windows 容器围栏写本机目录 ACL（首次启动会引导） |
-| `sandbox.policy.host_read_roots` | 字符串数组 | 否 | `[]` | 用户显式授权的主机绝对路径只读根 |
-| `sandbox.policy.deny` | 字符串数组 | 否 | `[]` | 全局黑名单（工作区相对路径）：硬底线，会话只能追加 |
-| `sandbox.defaults.profile` | 字符串 | 否 | `offline` | 默认网络档位：`offline` / `online` |
-| `sandbox.scope.read` | 字符串／数组 | 否 | `all` | 默认共享区读范围三态：`all` / `none` / 路径数组 |
-| `sandbox.scope.write` | 字符串／数组 | 否 | `all` | 默认共享区写范围三态 |
-| `sandbox.scope.deny` | 字符串数组 | 否 | `[]` | 默认追加黑名单；全局 `policy.deny` 仍是硬底线 |
+| `sandbox.machine.windows.write_acl` | 布尔 | 否 | `false` | 是否允许 Windows 容器围栏写本机目录 ACL（首次启动会引导） |
 | `qemu_path` | 字符串 | 否 | 空 | 虚拟机档 QEMU 可执行文件路径（绝对路径或相对安装根）；可在配置界面的「外部工具」登记，登记值优先，写空 = 清空登记、回到自动发现（项目内补齐 → PATH） |
 | `virtiofsd_path` | 字符串 | 否 | 空 | 虚拟机档共享后端的外部程序路径；口径同 `qemu_path` |
 | `smbd_path` | 字符串 | 否 | 空 | 虚拟机档 smb 共享档的 helper 路径；口径同 `qemu_path` |
@@ -123,17 +110,12 @@ data/.home/
 - `periodic_gc=false` 只关闭全局周期回收，构建前 headroom 始终保留；`gc_interval_minutes` 控制全局周期回收，默认且最小 15 分钟，改设置最多 30 秒生效、不重启。
 - `compact_at_percent` / `compact_keep_percent` 都按模型窗口算：前者是自动压缩阈值（0 = 关），后者是压缩时至少保留的最近内容（0 = 只留摘要）；压缩只改"发给模型什么"，转录完整保留；压缩记录本身是一条带 `kind = compacted` 的转录行，删除 / 留档 / 恢复走普通行操作；本轮新注入的用户消息 / 派发任务不会被压进摘要（见 `docs/session/session-model.md`）。
 - `compact_model` 是全局压缩用模型：空 = 与会话同模型；非空要在 `models.yaml` 里已登记；它只在压缩触发时解析（不按回合、不刷新会话）；被它引用的模型不能直接删除。
-- `sandbox.policy` 是全局硬约束：会话、子会话、agent 都不能覆盖；改它要保存后整体重启，让所有 guest / 常驻服务 / 工具进程按新策略重建；配置写错（拼错键、未知键、相对的主机只读根、非法路径）启动即报 `settings.yaml 配置非法`。
-- `sandbox.defaults` 是会话权限的全局默认；会话级权限层写在 `meta.yaml` 的 `permission.ceiling` / `permission.narrowing`；`sandbox.policy.deny` 是硬底线，会话只能追加黑名单，不能清空；profile 与工具声明只决定「能到哪、要不要问」，不能突破 policy 的 network / host_read_roots / deny / 强制等级上限。
+- 执行环境（沙箱策略）是**会话级事实**，不是全局设置：创建会话时必选 `host` / `none` / `vm` 之一，声明与解析结果落在 `meta.yaml` 的 `sandbox` / `facts` / `access`；子会话继承父会话，不能自选。
+- 本机只保留机器级授权：`sandbox.machine.windows.write_acl` 决定 Windows 能否写目录 ACL；没有全局网络开关、强制等级、降级询问、主机只读根或全局黑白名单。每条会话要什么由所选策略声明的能力与 `AccessPlan` 决定。
+- `settings.yaml` 用 `deny_unknown_fields`：旧键（`default_sandbox`、`sandbox.policy.network`、`sandbox.defaults`、`sandbox.scope` 等）会让加载报 `settings.yaml 配置非法`；项目不保留迁移层。
 - 权限语义只有一份权威：`docs/permission/README.md`。
-- 网络是全局开关（`sandbox.policy.network`）：会话工具、直接模块工具、常驻服务、模块构建共用；provisioning 首启与核心模型出站不受它影响。
-- 启动门：默认 CLI 与 `--web` 都先过环境检查；`sandbox.policy` 的要求没满足时，只能本次无围栏（不落盘）/ 重新设置 / 退出（`settings.yaml` 的 `on_unavailable`），不会起 CLI 或 Web；没有可回答的前端、或 `refuse` 且不重设 = 退出。
-- 首次启动（`data/.home/` 下还没有 `settings.yaml`）在 Windows 上先问一次是否授权 `windows.write_acl`：选是就写盘并以退出码 75 整体重启；选否不写任何设置，直接进入启动门；这样默认不写本机权限项，又不会让首次启动停在"不可用"状态。
-- 重设只修能修的那一项：Windows 未授权 → 写 `write_acl: true`；本机能力缺失 → 明确询问是否把 `enforce` 四项降为 `best_effort`（持久接受无强制），默认否。
-- Windows 配置一致性：`require` 文件系统 / 网络围栏 + `windows.write_acl: false` 是非法组合——保存时直接拒绝；已存在的 `settings.yaml` 加载时报 `settings.yaml 配置非法`；首启没有文件不拦（交给引导）；要无围栏请把对应 `enforce` 降为 `best_effort`。
-- `on_unavailable=ask` 时，启动门发现 `require` 的机制不可用会询问是否本进程降级；回答不落盘，重启再问；没人答 / 没有前端 / `refuse` = fail-closed；`SOLOMNI_SANDBOX_DEGRADED=1/0` 只供测试与 CI 在进程级注入（`1` 仅在 `ask` 下生效）。
-- `sandbox.policy.windows.write_acl` 可被环境变量 `SOLOMNI_FENCE_WRITE=1/0` 临时覆盖（优先级高于设置，预检、启动报告与工具进程用同一个值）；它只影响 Windows 的目录 ACL；环境变量生效时不再做首次授权引导，重设也不会写无效的设置，而是提示改环境变量。
-- `sandbox.policy.host_read_roots` 是用户显式授权的主机绝对路径只读根（默认空）：工具进程对这些目录只读可达，不继承写；授权落在用户自己的目录上；撤权与 `write_acl` 走同一份台账（`--fence-clean` 一并撤净；启动期按归属对账回收陈旧授权，见 `ARCHITECTURE.md`）。
+- 首次启动（`data/.home/` 下还没有 `settings.yaml`）在 Windows 上先问一次是否授权 `windows.write_acl`：选是就写盘并以退出码 75 整体重启；选否不写任何设置。这样默认不写本机权限项。
+- `sandbox.machine.windows.write_acl` 可被环境变量 `SOLOMNI_FENCE_WRITE=1/0` 临时覆盖（优先级高于设置，启动报告与工具进程用同一个值）；它只影响 Windows 的目录 ACL；环境变量生效时不再做首次授权引导。
 - `llm_timeout_secs` 是单次模型调用的总预算，全局通用：连接之外，等响应头 / 读响应体 / 整体都用它；非流式下供应商要等整段生成完才发响应头，单独设一个小的「头超时」会把几十秒的正常长回复误判成不通；预算用尽 = 中断这一轮并如实告知（用户可以点「继续」重试），不是把会话作废。
 - 模型调用次数没有上限：工具循环跑到模型不再发起调用为止（执行席与讨论席一样），用户随时可以点「停止」；`discuss_remind_cap` 只是提醒次数：提醒到顶就如实记一行"未回应"放过它，整轮继续。
 

@@ -35,6 +35,15 @@ pub fn run_fenced(
     command: &str,
     policy: &crate::kernel::contracts::fence::FenceRunPolicy,
 ) -> i32 {
+    if policy.unfenced {
+        return match shell_command(command).current_dir(&spec.cwd).status() {
+            Ok(s) => s.code().unwrap_or(FENCE_FAILED),
+            Err(e) => {
+                eprintln!("[围栏] 工具进程启动失败：{}", e);
+                FENCE_FAILED
+            }
+        };
+    }
     if (policy.require_fs || (policy.require_net && !spec.net.on())) && !policy.allow_degraded {
         eprintln!("[围栏] 本平台没有接入文件系统/网络围栏：按全局策略拒绝执行");
         return FENCE_FAILED;

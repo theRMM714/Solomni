@@ -16,7 +16,17 @@ function el(tag) {
     textContent: "", value: "", className: "", dataset: {}, style: {},
     type: "", checked: false, disabled: false, title: "", placeholder: "",
     children: [], _h: {},
-    classList: { add() {}, remove() {}, contains: () => false },
+    classList: {
+      add(c) { if (!node.className.split(/\s+/).includes(c)) node.className = (node.className + ' ' + c).trim(); },
+      remove(c) { node.className = node.className.split(/\s+/).filter((x) => x && x !== c).join(' '); },
+      contains(c) { return node.className.split(/\s+/).includes(c); },
+      toggle(c, force) {
+        const has = node.classList.contains(c);
+        const want = force === undefined ? !has : !!force;
+        if (want) node.classList.add(c); else node.classList.remove(c);
+        return want;
+      },
+    },
     addEventListener(t, f) { (node._h[t] = node._h[t] || []).push(f); },
     setAttribute() {},
     querySelector: () => el(),
@@ -84,7 +94,7 @@ const sandbox = {
           providers: [{ id: "p1", base_url: "http://x" }],
           models: [{ id: "m1", name: "M", api_model: "m", provider: "p1", note: "", tools: "native", context: 32000, is_core: true }],
           agents: [],
-          settings: { streaming: true, show_reasoning: true, llm_timeout_secs: 300, discuss_remind_cap: 3, compact_at_percent: 70, compact_keep_percent: 15, compact_model: '', max_guests: 2, sandbox: { policy: { network: false, enforce: { filesystem: "require", network: "require", process_tree: "require", env_whitelist: "require" }, on_unavailable: "ask", windows: { write_acl: false }, host_read_roots: [], deny: [] }, defaults: { profile: "offline", shared: { read: "all", write: "all", deny: [] }, tools: {} } } },
+          settings: { streaming: true, show_reasoning: true, llm_timeout_secs: 300, discuss_remind_cap: 3, compact_at_percent: 70, compact_keep_percent: 15, compact_model: '', max_guests: 2, sandbox: { machine: { windows: { write_acl: false } } } },
           history: [],
         }),
       };
@@ -368,11 +378,14 @@ if (!loadErrors.length) {
     const save = walk(hub, []).find((n) => n.tagName === "BUTTON" && n.textContent === "保存");
     return !!save && typeof save.onclick === "function";
   });
-  check("设置中心：沙箱页含硬约束与网络围栏", () => {
+  check("设置中心：沙箱页只剩机器授权（策略在创建会话时选）", () => {
     vm.runInNewContext("openSettingsHub('generate')", sandbox);
     const page = openPage("sandbox");
     const text = walk(page, []).map((n) => String(n.textContent || "")).join(" ");
-    return text.indexOf("全局硬约束") >= 0 && text.indexOf("网络围栏") >= 0;
+    const ids = vm.runInNewContext("SETTINGS_PAGES.map((p) => p.id)", sandbox);
+    const hit = text.indexOf("创建会话时必选") >= 0 && text.indexOf("允许 Windows 写本机目录 ACL") >= 0
+      && text.indexOf("网络围栏") < 0 && ids.indexOf("permissions") < 0;
+    return hit;
   });
   // 登记处同步：页面已建好并缓存后，新登记的东西必须立刻出现在它的列表 / 下拉里。
   check("模型页先建好，登记供应商后下拉与发现区即时更新", () => {
