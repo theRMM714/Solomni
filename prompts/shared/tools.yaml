@@ -3,82 +3,89 @@
 # 总表只留在核心手里当校验判据（见 docs/tools/tools-and-roles.md 二、三之二）。
 # 这些段落是**会话不变量**（每个参与者都会看到）：不写任何工具名，否则会漏到拿不到它的参与者那里。
 #
-# 工作环境按**环境**分发：本机档按宿主平台选（env_hosts），虚拟机档按 guest 的 os 选（env_guests）。
-# 每条只写 host 或 guest 之一；全表里每个值都必须有条目（装载时校验，不静默漏发一份环境）。
-# 环境块只给事实（平台、根、身份）；工作流细节归 mechanisms 与 work_* 工具说明，不混进这里。
-env_hosts: [linux, windows, macos]
-env_guests: [linux, macos, windows]
+# 工作环境按**事实**分发（`when` 闭集：键间全部命中、同键多值任一命中）：
+#   sandbox: host | vm                    —— 本机档 / 虚拟机里的 guest
+#   os:      linux | windows | macos      —— 模型照着写路径的操作系统
+#   shared:  direct | versioned           —— 单树直写 / 主副本只读
+#   channel: native | envelope            —— 工具调用通道
+#   has_tool: <工具 id>…                  —— 这一回合的面里**全部**有它才成立（判据是面，不是总表）
+#   modules: none | some                  —— 有没有成员模块
+# envs 覆盖本机三平台与三种 guest os（装载时校验，漏一份就是装配错误）；共享区模式单列在 env_shared，
+# 因为它是**同一平台下会变的事实**——写死在平台块里就会把"只读"说给直写档。
+# 环境块只给事实（平台、根、身份）；工作流细节归 mechanisms，工具怎么用归工具说明。
 envs:
-  - host: linux
+  - when: {sandbox: host, os: linux}
     text: |-
       【工作环境】
       system: linux
-      共享工作区（只读主副本）：{{work_root}}
+      共享工作区：{{work_root}}
       你的沙箱（可写工作副本）：{{sandbox_root}}
       {{module_roots}}
       你的agent名：{{agent}}
       当前工作：{{work_name}}
       {{path_rules}}
-      共享区怎么用：取资料、发布产物、冲突与回退都走本回合工具里的工作台工具；本回合没有工作台工具时，直接读写共享区文件。
-  - host: windows
+  - when: {sandbox: host, os: windows}
     text: |-
       【工作环境】
       system: Windows 宿主
-      共享工作区（只读主副本）：{{work_root}}
+      共享工作区：{{work_root}}
       你的沙箱（可写工作副本）：{{sandbox_root}}
       {{module_roots}}
       你的agent名：{{agent}}
       当前工作：{{work_name}}
       {{path_rules}}
       本机命令行：PowerShell（退出码与引号按它的工具说明写）。
-      共享区怎么用：取资料、发布产物、冲突与回退都走本回合工具里的工作台工具；本回合没有工作台工具时，直接读写共享区文件。
-  - host: macos
+  - when: {sandbox: host, os: macos}
     text: |-
       【工作环境】
       system: macOS 宿主
-      共享工作区（只读主副本）：{{work_root}}
+      共享工作区：{{work_root}}
       你的沙箱（可写工作副本）：{{sandbox_root}}
       {{module_roots}}
       你的agent名：{{agent}}
       当前工作：{{work_name}}
       {{path_rules}}
-      共享区怎么用：取资料、发布产物、冲突与回退都走本回合工具里的工作台工具；本回合没有工作台工具时，直接读写共享区文件。
-  - guest: linux
+  - when: {sandbox: vm, os: linux}
     text: |-
       【工作环境】
       system: Linux guest（虚拟机内；下列路径都是 guest 内 POSIX 写法，宿主路径不存在）
       路径桥：宿主 D:\a\b → guest /solomni-host/d/a/b
-      共享工作区（只读主副本）：{{work_root}}
+      共享工作区：{{work_root}}
       你的沙箱（可写工作副本）：{{sandbox_root}}
       {{module_roots}}
       你的agent名：{{agent}}
       当前工作：{{work_name}}
       {{path_rules}}
-      共享区怎么用：取资料、发布产物、冲突与回退都走本回合工具里的工作台工具；本回合没有工作台工具时，直接读写共享区文件。
-  - guest: macos
+  - when: {sandbox: vm, os: macos}
     text: |-
       【工作环境】
       system: macOS guest（虚拟机内；下列路径都是 guest 内 POSIX 写法，宿主路径不存在）
       路径桥：宿主文件按路径桥映射进 guest。
-      共享工作区（只读主副本）：{{work_root}}
+      共享工作区：{{work_root}}
       你的沙箱（可写工作副本）：{{sandbox_root}}
       {{module_roots}}
       你的agent名：{{agent}}
       当前工作：{{work_name}}
       {{path_rules}}
-      共享区怎么用：取资料、发布产物、冲突与回退都走本回合工具里的工作台工具；本回合没有工作台工具时，直接读写共享区文件。
-  - guest: windows
+  - when: {sandbox: vm, os: windows}
     text: |-
       【工作环境】
       system: Windows guest（虚拟机内；下列路径都是 guest 内 Windows 写法，宿主路径不存在）
       路径桥：宿主 /home/u/a → guest C:\solomni-host\home\u\a
-      共享工作区（只读主副本）：{{work_root}}
+      共享工作区：{{work_root}}
       你的沙箱（可写工作副本）：{{sandbox_root}}
       {{module_roots}}
       你的agent名：{{agent}}
       当前工作：{{work_name}}
       {{path_rules}}
-      共享区怎么用：取资料、发布产物、冲突与回退都走本回合工具里的工作台工具；本回合没有工作台工具时，直接读写共享区文件。
+# 共享区怎么用：同一平台下会变的事实（版本化 = 主副本只读，单树直写 = 可写工作树）。
+env_shared:
+  - when: {shared: versioned}
+    text: |-
+      共享区是这次工作的主副本（只读）：取资料、发布产物、冲突与回退都走本回合工具里的工作台工具；本回合没有工作台工具时，只读写沙箱里的副本，不要改共享区。
+  - when: {shared: direct}
+    text: |-
+      共享区是这次工作的唯一树（可直接写）：本回合没有工作台工具时，直接读写共享区文件。
 
 # —— patch 通道的写法：让"改文件"不必把大段文本塞进 JSON（换行/引号/CJK 都不用转义）——
 patch_guide: |-

@@ -3,7 +3,7 @@
 //! 不管：册子布局与加载（在 domain 与 detail）；渲染实现（在 domain/prompt.rs）。
 //! 联动：持有者只有 service.rs 一处；组合根装一次，runtime 只持 Box<dyn Prompt>；别的单元按名字取段。
 
-pub use crate::units::business::prompt::domain::prompt::{Segment, Vars};
+pub use crate::units::business::prompt::domain::prompt::{EnvFacts, Segment, Vars};
 pub use crate::units::business::prompt::domain::refs::{RefRoots, rewrite};
 
 /// 目的：提示词单元：按名字答"某一段是什么"，并共享两块大记录。
@@ -18,7 +18,7 @@ pub trait Prompt: Send + Sync {
     /// 按册子声明顺序拼接（没配 = 空串）。对应关系在 `prompts/shared/mechanisms.yaml`，这里只做匹配。
     fn mechanism(&self, seat: &str) -> String;
 
-    /// 按（**宿主平台**，**guest 的 os**）取工作环境块并渲染：虚拟机档传 guest，本机档传 None。
-    /// 对应关系在 `prompts/shared/tools.yaml` 的 `envs`，这里只做匹配；变量与 `render` 同一套。
-    fn env(&self, host: &str, guest: Option<&str>, vars: Vars) -> String;
+    /// 按这一回合的**事实**（平台 / 共享区模式 / 通道 / 模块 / 可调面）取工作环境块并渲染。
+    /// 条件写在 `prompts/shared/tools.yaml` 的 `when` 里，这里只做匹配；变量与 `render` 同一套。
+    fn env(&self, facts: EnvFacts<'_>, vars: Vars) -> String;
 }

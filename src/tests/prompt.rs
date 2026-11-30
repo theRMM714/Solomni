@@ -14,20 +14,32 @@ pub(crate) fn prompt_render_replaces_and_rejects_missing() {
     assert!(render("{{missing}}", &[]).is_err());
 }
 
-/// 目的：工作环境册按环境分发——三平台各有本机档、guest 档覆盖全表，内容各不相同。
+/// 目的：工作环境册按**事实**分发——平台块覆盖全表，共享区模式单列，内容各不相同。
 #[test]
 pub(crate) fn prompt_env_book_distributes_by_environment() {
+    use crate::units::business::prompt::api::EnvFacts;
     let p = test_prompts();
-    assert_eq!(p.core.env_hosts.len(), 3, "三平台各一份本机档");
-    assert!(!p.core.env_guests.is_empty(), "guest os 全表不能空");
-    for h in &p.core.env_hosts {
-        let block = p.core.env_for(h, None);
-        assert!(!block.trim().is_empty(), "宿主平台 {} 要有环境块", h);
-        assert!(block.contains("{{work_root}}"), "环境块要带路径变量：{}", h);
+    let facts = |sandbox: &'static str, os: &'static str, shared: &'static str| EnvFacts {
+        sandbox,
+        os,
+        shared,
+        channel: "native",
+        tools: &[],
+        modules: false,
+    };
+    for (sandbox, os) in crate::units::business::prompt::domain::prompt::REQUIRED_ENVS {
+        let block = p.core.env_for(&facts(sandbox, os, "versioned"));
+        assert!(!block.trim().is_empty(), "{} / {} 要有环境块", sandbox, os);
+        assert!(
+            block.contains("{{work_root}}"),
+            "环境块要带路径变量：{} / {}",
+            sandbox,
+            os
+        );
     }
-    let lin = p.core.env_for("linux", None);
-    let win = p.core.env_for("windows", None);
-    let mac = p.core.env_for("macos", None);
+    let lin = p.core.env_for(&facts("host", "linux", "versioned"));
+    let win = p.core.env_for(&facts("host", "windows", "versioned"));
+    let mac = p.core.env_for(&facts("host", "macos", "versioned"));
     assert_ne!(lin, win, "不同宿主平台给不同环境块");
     assert_ne!(lin, mac, "不同宿主平台给不同环境块");
     assert!(
@@ -35,7 +47,7 @@ pub(crate) fn prompt_env_book_distributes_by_environment() {
         "Windows 宿主的环境块要说清路径写法：{}",
         win
     );
-    let guest = p.core.env_for("linux", Some("linux"));
+    let guest = p.core.env_for(&facts("vm", "linux", "versioned"));
     assert!(
         guest.contains("Linux guest"),
         "虚拟机档要说清给的是 guest 内路径：{}",
@@ -43,13 +55,48 @@ pub(crate) fn prompt_env_book_distributes_by_environment() {
     );
     assert!(
         p.core
-            .env_for("linux", Some("windows"))
+            .env_for(&facts("vm", "windows", "versioned"))
             .contains("Windows guest")
     );
     assert!(
-        p.core.env_for("linux", Some("nope")).is_empty(),
-        "没有的环境不瞎拼（非法值由装载时校验挡住）"
+        !p.core
+            .env_for(&facts("host", "nope", "versioned"))
+            .contains("【工作环境】"),
+        "没有的平台不瞎拼一份环境块（非法值由装载时校验挡住）"
     );
+}
+
+/// 目的：共享区模式的措辞由**事实**决定——版本化说只读主副本，单树直写说可写，两档不能互相冒充。
+#[test]
+pub(crate) fn prompt_env_shared_mode_follows_the_fact() {
+    use crate::units::business::prompt::api::EnvFacts;
+    let p = test_prompts();
+    let f = |shared: &'static str| EnvFacts {
+        sandbox: "host",
+        os: "linux",
+        shared,
+        channel: "native",
+        tools: &[],
+        modules: false,
+    };
+    let versioned = p.core.env_for(&f("versioned"));
+    let direct = p.core.env_for(&f("direct"));
+    assert!(
+        versioned.contains("主副本（只读）"),
+        "版本化档要说清共享区只读：{}",
+        versioned
+    );
+    assert!(
+        !versioned.contains("唯一树"),
+        "版本化档不得说成可写：{}",
+        versioned
+    );
+    assert!(
+        direct.contains("唯一树（可直接写）"),
+        "单树直写档要说清共享区可写：{}",
+        direct
+    );
+    assert!(!direct.contains("只读"), "直写档不得说成只读：{}", direct);
 }
 
 #[test]

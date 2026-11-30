@@ -138,6 +138,10 @@ pub struct SessionParams {
     pub loop_id: String,
     /// 目的：这场会话跑在哪种 guest 里（本机档 = None）——工作环境块按它选 guest 档，路径按 guest 拼法渲染。
     pub guest: Option<crate::units::business::sandbox::api::GuestOs>,
+    /// 目的：共享区是不是当可写工作树（单树直写）——环境块据此说清共享区的用法，不写死"只读主副本"。
+    pub shared_writable: bool,
+    /// 目的：这一回合的可调面（工具 id）——环境块的 `has_tool` 条件按它判。
+    pub tools_this_turn: Vec<String>,
 }
 
 impl SessionParams {
@@ -168,6 +172,8 @@ impl SessionParams {
             role: role.to_string(),
             loop_id: loop_id.to_string(),
             guest: None,
+            shared_writable: sb.shared_writable,
+            tools_this_turn: Vec::new(),
         }
     }
 
@@ -221,7 +227,7 @@ impl SessionParams {
         prompt: &dyn crate::units::business::prompt::api::Prompt,
         mode: crate::units::pure::registry_model::api::ToolMode,
     ) -> String {
-        let env = env_block(prompt, self);
+        let env = env_block(prompt, self, mode);
         match self.seat_system {
             // 席位身份（代理这类不是 agent 的核心）：同一份机制 / 环境 / 调用约定口径。
             Some(seg) => seat_system(prompt, seg, &self.agent, &env, mode, &self.role),
@@ -255,6 +261,7 @@ pub(crate) fn env_path(
 pub fn env_block(
     prompt: &dyn crate::units::business::prompt::api::Prompt,
     p: &SessionParams,
+    mode: crate::units::pure::registry_model::api::ToolMode,
 ) -> String {
     use crate::units::business::prompt::api::Segment;
     // 路径按**这场会话的环境**渲染：本机档 = 视图盘打开时的视图写法（宿主路径由路径码翻译），否则宿主拼法；
@@ -287,10 +294,25 @@ pub fn env_block(
         Segment::PathRules,
         &[("sandbox_root", sandbox_root.clone())],
     );
-    // 工作环境按**环境**分发：本机档按宿主平台选；虚拟机档按 guest 的 os 选。
+    // 工作环境按**事实**分发：平台、共享区模式、通道、模块与可调面都在这里给值（条件是册子里的 when）。
+    use crate::units::pure::registry_model::api::ToolMode;
+    let facts = crate::units::business::prompt::api::EnvFacts {
+        sandbox: if p.guest.is_some() { "vm" } else { "host" },
+        os: p.guest.map(|g| g.as_str()).unwrap_or(std::env::consts::OS),
+        shared: if p.shared_writable {
+            "direct"
+        } else {
+            "versioned"
+        },
+        channel: match mode {
+            ToolMode::Native => "native",
+            ToolMode::Envelope => "envelope",
+        },
+        tools: &p.tools_this_turn,
+        modules: !p.modules.is_empty(),
+    };
     prompt.env(
-        std::env::consts::OS,
-        p.guest.map(|g| g.as_str()),
+        facts,
         &[
             ("work_name", p.work_name.clone()),
             ("agent", p.agent.clone()),
