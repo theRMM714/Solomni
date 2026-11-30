@@ -91,7 +91,7 @@ pub(crate) fn run_member_turn<H: TurnHost>(
                     );
                 }
             };
-            // 这一回合：身份块（现渲染）+ 本回合席位（工具面由它现拼）+ 该会话的**对话** + 开场/轮转词 + 表态。
+            // 这一回合：身份块（现渲染）+ 本回合参与者位（工具面由它现拼）+ 该会话的**对话** + 开场/轮转词 + 表态。
             let ran = s.discussion_turn(
                 &identity,
                 &who.loop_id,

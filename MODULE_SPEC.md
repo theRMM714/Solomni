@@ -140,7 +140,8 @@ version: 0.1.0
 brief: >-
   调研、对比与选型。只说明能干什么，不列具体能力。
 system: >-
-  scan 用法：root 与 out 必填；include 是可选扩展名白名单，缺省 md,markdown,htm,txt,html,json。
+  扫描目录，把文本资料抽成语料清单：递归、跳过隐藏目录与读不了的文件，回执只给统计与产物路径。
+  路径按【工作环境】给出的写法；产物写沙箱，收尾怎么发布进共享区见本回合工具里的工作台工具。
 ```
 - 带工具、参数、服务、隐秘字段与构建的清单：
 ```yaml
@@ -150,7 +151,8 @@ enabled: true
 brief: >-
   调研、对比与选型。只说明能干什么，不列具体能力。
 system: >-
-  scan 用法：root 与 out 必填；index 用法：root 必填。
+  扫描目录抽成语料清单；要看现场就先跑一次扫描，产物写沙箱。
+  参数契约由下面各工具的 `params` 渲染，这里只说做法与边界，不点参数名。
 runtimes: [python]
 build:
   command: tools/build

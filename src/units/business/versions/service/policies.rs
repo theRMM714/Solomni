@@ -1,7 +1,7 @@
 //! 目的：版本化的工作区策略——共享区是主副本（只读），改动经工作副本与十一个 work_* 动作提交。
 //! 管：`VersionedPolicy`（id / 界面自称 / 能力位 / 铺版本库目录 / 不开就为空 / 按能力组发放共享区动作）与它开的驱动。
 //! 不管：动作本身（`service/work_tools`）；门禁与回合钩子（`service/driver`）；树怎么摆（`workspace`）。
-//! 联动：`turn` 按 `shared_writable`（false）造席位工作面；`agentloop` 装配期拿到工具 id、执行者与驱动。
+//! 联动：`turn` 按 `shared_writable`（false）造参与者位的工作面；`agentloop` 装配期拿到工具 id、执行者与驱动。
 
 use crate::units::business::versions::api::Versions;
 use crate::units::business::versions::service::driver::versioned_driver;

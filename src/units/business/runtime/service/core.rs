@@ -39,7 +39,7 @@ pub struct Core {
     authority: Arc<crate::kernel::api::fence::FenceAuthority>,
     /// 目的：机器级预授的端口（组合根接 entry 的 SetupHost）；None = 测试装配，不预授。
     fence_ensure: Option<Arc<dyn Fn() -> Result<(), String> + Send + Sync>>,
-    /// 目的：工具总表与机制席位的入站面（授权两张表；名字表由组合根另取）——**表本体在 `tools` 单元里**，与册子互不依赖。
+    /// 目的：工具总表与机制参与者位的入站面（授权两张表；名字表由组合根另取）——**表本体在 `tools` 单元里**，与册子互不依赖。
     pub(super) systools: Arc<dyn Tools>,
     /// 目的：回合状态本体（`turn_state`）——在世会话表、运行态与创建占位、裁决队、每会话的 shell 活进程槽。
     ///   一席的装配不在这里（在 `agentloop` 的 `domain/assembly.rs`）。

@@ -157,7 +157,7 @@ pub struct CollabSession {
     /// 目的：核心 AI 给用户的**建议**（随方案 / 节点验收那一次调用一起产出）：只属于**下一次登记**的那一关，
     ///   登记时搬进队列里的那一关；用掉就清，别漏到下一关。
     pub(crate) gate_advice: String,
-    /// 目的：这一段的成员身份（段 id + 成员角色 id）：派节点时给子会话定身份；段里没有成员角色为 None。
+    /// 目的：这一段的成员身份（段 id + 成员参与者 id）：派节点时给子会话定身份；段里没有成员参与者位为 None。
     pub(crate) identity: Option<(String, String)>,
     /// 目的：这一段开跑至少要有几个成员（非参与者位的 min 之和，来自段声明）。
     pub(crate) min_members: usize,

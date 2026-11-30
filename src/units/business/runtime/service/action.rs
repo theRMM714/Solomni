@@ -472,7 +472,7 @@ impl ActionOps for Handle {
     }
 }
 
-/// 目的：建会话的缺省名——顶层 `{预设 id}-{本地到分钟}`，子会话 `{父}--{席位名}`。
+/// 目的：建会话的缺省名——顶层 `{预设 id}-{本地到分钟}`，子会话 `{父}--{参与者名}`。
 /// 约束：预设只是数据（`systools/profiles.yaml` 会改会删），名字从载荷里取，不把模式名硬编码进代码；
 ///   时间戳到分钟，同一分钟内的重名由 `unique_work_name` 加尾号解决。
 pub(crate) fn derived_session_name(spec: &d::NewSession) -> String {
@@ -550,7 +550,7 @@ impl Core {
                 )
             })
             .collect();
-        // 名字：点名就用它（撞名加尾号），否则派生（子会话按父 + 席位名，顶层按预设 id + 本地到分钟）。
+        // 名字：点名就用它（撞名加尾号），否则派生（子会话按父 + 参与者名，顶层按预设 id + 本地到分钟）。
         let derived = derived_session_name(spec);
         let name = match spec
             .name

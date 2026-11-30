@@ -81,7 +81,7 @@ pub fn serviced_tools(
 pub struct FaceInput<'a> {
     /// 目的：这一回合在哪个流程段（loop 来源按它查参与者位的机制动作）。
     pub loop_id: &'a str,
-    /// 目的：这一回合的角色 id。
+    /// 目的：这一回合的参与者 id。
     pub role: &'a str,
     /// 目的：当前回合是哪个 agent。
     pub agent: &'a str,
@@ -101,7 +101,7 @@ pub struct FaceInput<'a> {
     pub bench: &'a Bench,
     pub prompt: &'a dyn Prompt,
     pub residents: &'a dyn ResidentOps,
-    /// 目的：这一席工作台策略（按它开工具、执行者与回合钩子）；没有工作区的席位给 None。
+    /// 目的：这个参与者位的工作台策略（按它开工具、执行者与回合钩子）；没有工作区的参与者位给 None。
     pub policy: Option<Arc<dyn crate::units::business::workbench::api::BenchPolicy>>,
     /// 目的：工作台策略参数（会话声明里那一段不透明 JSON；策略自己解释）。
     pub workspace_params: &'a serde_json::Value,

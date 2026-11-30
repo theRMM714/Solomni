@@ -16,7 +16,7 @@ pub struct ToolRequest<'a> {
     pub sources: &'a [String],
     /// 目的：这一回合在哪个流程段（静止段的会话是它的静止段 id）。
     pub loop_id: &'a str,
-    /// 目的：这一回合的角色 id。
+    /// 目的：这一回合的参与者 id。
     pub role: &'a str,
 }
 

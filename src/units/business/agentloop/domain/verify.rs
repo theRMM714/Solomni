@@ -1,7 +1,7 @@
 //! 目的：核心核实用的小工具环境——**只读**、根是本次工作的共享区。
 //! 管：`VerifySpec`（核实环境的全部事实与端口）与 `verify_tools`（装配成 `CoreVerify`）。
 //! 不管：核心操作的回路（在 `engine::core_op`）；谁该核实（在 `collab` / `slate` 的调用点）。
-//! 联动：`collab` 的各关卡在调核心操作前按席位装配一份；工具面只发**该席位声明里的工具**。
+//! 联动：`collab` 的各关卡在调核心操作前按参与者位装配一份；工具面只发**该参与者位声明里的工具**。
 
 use std::sync::Arc;
 
@@ -16,17 +16,17 @@ use crate::units::business::tools::api::{Observations, ToolBook, ToolExec};
 use crate::units::business::workbench::api::Bench;
 use crate::units::pure::registry_model::api::ToolMode;
 
-/// 目的：装配核心核实环境所需的全部事实与端口：沙箱、席位、通道形态、网络、工具总表、说明块素材与四个端口。
+/// 目的：装配核心核实环境所需的全部事实与端口：沙箱、参与者位、通道形态、网络、工具总表、说明块素材与四个端口。
 pub struct VerifySpec<'a> {
     /// 目的：这一场工作的沙箱（调用方给 `sandboxes.list.first()`）；核实的根是它的共享区。
     pub bench: &'a Bench,
-    /// 目的：这一席的席位 id（机制声明的席位）：只发它名下的工具。
+    /// 目的：这个参与者位的参与者 id（机制声明的参与者位）：只发它名下的工具。
     pub seat: &'a str,
     /// 目的：核心通道的工具调用形态（原生才声明工具；信封通道看提示词里的说明）。
     pub mode: ToolMode,
     /// 目的：本次执行是否放行出站网络（随围栏交给机制层）。
     pub net: bool,
-    /// 目的：工具总表（席位面过滤与内置工具的参数契约都按它来）。
+    /// 目的：工具总表（参与者位的面过滤与内置工具的参数契约都按它来）。
     pub book: ToolBook,
     /// 目的：工具说明块的标题模板（来自提示词段 `tools_this_turn`）。
     pub tools_this_turn: &'a str,
@@ -112,7 +112,7 @@ pub fn verify_tools(spec: &VerifySpec<'_>) -> Option<Box<dyn CoreVerify>> {
         reply_seq: 0,
         line: Default::default(),
         handlers: seat.handlers,
-        // 核实环境不换席（席位在装配时定死），模块表也恒空。
+        // 核实环境不换参与者位（参与者位在装配时定死），模块表也恒空。
         modules: Vec::new(),
         prompt: Arc::clone(&spec.prompt),
         policy: crate::units::business::agentloop::domain::policy::default_policy(),

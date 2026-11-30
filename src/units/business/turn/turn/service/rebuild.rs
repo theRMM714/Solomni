@@ -564,7 +564,7 @@ impl Turn {
             .pop()
             .ok_or_else(|| "代理会话没有私有沙箱路径".to_string())?;
         let tool_mode = registry.tool_mode(None);
-        // 身份是**席位提示词**（proxy），不是某个 agent 的模块能力包：
+        // 身份是**参与者提示词**（proxy），不是某个 agent 的模块能力包：
         // 流程 / 环境 / 调用约定仍与 agent 身份同一份口径（见 workspace 的 render_system）。
         let mut params =
             SessionParams::from_workspace(SPEAKER, &sb, &[], &meta.spec.loop_id, &meta.spec.role);

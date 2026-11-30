@@ -29,7 +29,7 @@ pub use crate::units::business::versions::domain::workstore::{
     VersionView, WorkGcReport, WorkLineEntry, WorkState,
 };
 
-/// 目的：`work_*` 工具执行者——`turn` 装配工具面时按席位面发放的工具 id 现取。
+/// 目的：`work_*` 工具执行者——`turn` 装配工具面时按参与者位的面发放的工具 id 现取。
 #[allow(unused_imports)]
 pub use crate::units::business::versions::service::work_tools::{WorkHandler, work_handlers};
 

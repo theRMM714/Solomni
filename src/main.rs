@@ -413,7 +413,7 @@ fn main() {
             std::process::exit(1);
         }
     };
-    // 工具总表与机制席位必须自洽（悬空引用 / 缺能力都是装配错误）：装配期就挡下，不拖到运行期。
+    // 工具总表与机制参与者位必须自洽（悬空引用 / 缺能力都是装配错误）：装配期就挡下，不拖到运行期。
     // 三张表归**工具单元**（加载器在它自己的 detail 里；装载后由它的 service 持有）。
     let systools_source = units::business::tools::detail::yaml_systools::YamlSystools::new(
         std::sync::Arc::clone(&assets),

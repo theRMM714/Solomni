@@ -172,7 +172,7 @@ pub fn converse_with(
     verbs: bool,
 ) -> Vec<Round> {
     // 身份 + 本回合工具 + 对话 + 本回合提示：**唯一的装配点**。
-    // 工具面取自这一席位（执行席的表现 + 它自己模块的工具）；讨论席的动词面也在这里（见 crate::units::business::agentloop::api::TurnRun）。
+    // 工具面取自这个参与者位（执行席的表现 + 它自己模块的工具）；讨论席的动词面也在这里（见 crate::units::business::agentloop::api::TurnRun）。
     let (ids, with_modules) = match tools.as_ref() {
         Some(ctx) => (ctx.face.allowed.clone(), ctx.face.with_modules),
         None => (Vec::new(), false),

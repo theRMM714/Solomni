@@ -29,7 +29,7 @@ pub struct ExplainInput<'a> {
     pub kind: &'a str,
     /// 目的：这一回合在哪个流程段。
     pub loop_id: &'a str,
-    /// 目的：这一回合的角色 id。
+    /// 目的：这一回合的参与者 id。
     pub role: &'a str,
     /// 目的：当前回合是哪个 agent。
     pub agent: &'a str,
@@ -84,7 +84,7 @@ pub struct ExplainReport {
     pub kind: String,
     /// 目的：流程段 id。
     pub loop_id: String,
-    /// 目的：角色 id。
+    /// 目的：参与者 id。
     pub role: String,
     /// 目的：agent 实例名。
     pub agent: String,

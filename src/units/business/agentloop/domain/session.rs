@@ -265,7 +265,7 @@ impl AgentSession {
         &self.params
     }
 
-    /// 目的：这一回合的角色 id（流程换段时由驱动按回合现换，跑完还原）。
+    /// 目的：这一回合的参与者 id（流程换段时由驱动按回合现换，跑完还原）。
     pub fn role(&self) -> &str {
         &self.params.role
     }

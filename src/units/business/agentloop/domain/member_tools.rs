@@ -1,6 +1,6 @@
 //! 目的：会话的成员工具面——一个成员这一回合能调什么（内置工具 + 自己模块的外部工具）。
 //! 管：`MemberTools`（工具面 + 观察账本 + sandbox 根）、只含值的 `ToolFace`、核实用例的端口 `CoreVerify`、按模块汇总的工具表（`tool_table` / `service_ops_for_modules`）与 shell 现场视图。
-//! 不管：工具总表与席位声明（在 tools 能力与 `session::domain::mechanism`）；工具执行（在 `units::business::tools`）。
+//! 不管：工具总表与参与者位声明（在 tools 能力与 `session::domain::mechanism`）；工具执行（在 `units::business::tools`）。
 //! 联动：由 `session.rs` 装配进会话；执行经 `crate::units::business::tools::api::ToolExec`。
 
 use crate::kernel::api::clock;
@@ -212,7 +212,7 @@ pub struct ToolFace {
     pub allowed: Vec<String>,
     /// 目的：这一回合在哪个流程段（loop 来源按 (段, 角色) 查参与者位的机制动作）。
     pub loop_id: String,
-    /// 目的：这一回合的角色 id（流程段声明的角色）——工具调用的审计记录用它当调用者身份。
+    /// 目的：这一回合的参与者 id（流程段声明的参与者位）——工具调用的审计记录用它当调用者身份。
     pub role: String,
     /// 目的：会话类型声明挂哪些工具来源（换席时装配机按它造来源实例）。
     pub source_ids: Vec<String>,
@@ -251,7 +251,7 @@ pub(crate) struct MemberTools {
     pub workspace_params: serde_json::Value,
     /// 目的：本次会话的观察账本（哪些文件完整读过 / 由核心写过）：改动前的证据（见 crate::units::business::tools::api::Observations）。
     pub observations: crate::units::business::tools::api::Observations,
-    /// 目的：这个会话最近一次 shell 的实时状态（状态栏卡片）；没有 shell 的席位为 None。
+    /// 目的：这个会话最近一次 shell 的实时状态（状态栏卡片）；没有 shell 的参与者位为 None。
     pub shell_live: Option<Arc<ShellSlot>>,
     /// 目的：**回复 id 计数器**：一次模型回复一个号，跨重启单调（重建时按转录里的最大值续号）。
     ///   转录行靠它分组（哪几行属于同一次回复），会话靠它按回复原子回档。
@@ -263,7 +263,7 @@ pub(crate) struct MemberTools {
     ///   循环只问“这一回合的工具面里有没有它、谁认领它”（见 `kernel::ports::ToolHandler`）。
     ///   空 = 这一席没有这类工具（讨论席与普通执行席都是空）。
     pub handlers: Vec<Arc<dyn crate::kernel::ports::ToolHandler>>,
-    /// 目的：这个成员的模块：换席时现拼工具面要用，与席位无关（席位只决定发不发模块工具）。
+    /// 目的：这个成员的模块：换席时现拼工具面要用，与参与者位无关（参与者位只决定发不发模块工具）。
     pub modules: Vec<crate::units::business::catalog::modules::api::Module>,
     /// 目的：提示词面（换席时现拼说明块的素材）：**不持它的端口**（R12）。
     pub prompt: Arc<dyn crate::units::business::prompt::api::Prompt>,
@@ -378,7 +378,7 @@ impl MemberTools {
                 }
             }
         }
-        // patch 是自由格式工具：它不在参数清单里，写法跟一段补丁正文（只有拿到它的席位才给）。
+        // patch 是自由格式工具：它不在参数清单里，写法跟一段补丁正文（只有拿到它的参与者位才给）。
         if ids
             .iter()
             .any(|i| i == crate::units::business::tools::api::PATCH)
