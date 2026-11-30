@@ -1,0 +1,20 @@
+# mutation-shard-0/mutants.out
+src/units/business/versions/service/commit.rs:527:9: replace VersionService::work_commit -> Result<CommitReport, String> with Ok(Default::default())
+src/units/business/versions/service/commit.rs:581:17: replace && with || in VersionService::push_base
+src/units/business/versions/service/commit.rs:611:9: replace VersionService::plan_push -> Result<PushPlan, String> with Ok(Default::default())
+src/units/business/versions/service/commit.rs:771:9: replace VersionService::work_commit_auto -> Result<Option<CommitReport>, String> with Ok(Some(Default::default()))
+src/units/business/versions/service/commit.rs:812:31: replace > with < in VersionService::work_commit_user
+src/units/business/vm/domain/exec.rs:46:5: replace vm_requirements -> Vec<Requirement> with vec![Default::default()]
+src/units/business/vm/domain/exec.rs:178:5: replace default_combos -> &'static[Combo] with Vec::leak(vec![Default::default()])
+src/units/business/vm/domain/exec.rs:265:5: replace choose -> Chosen with Default::default()
+src/units/business/vm/domain/exec.rs:351:5: replace share_requirement -> Requirement with Default::default()
+src/units/business/vm/domain/exec.rs:420:5: replace top_user_combo -> Option<&'static Combo> with Some(Box::leak(Box::new(Default::default())))
+src/units/business/vm/domain/exec.rs:449:5: replace qemu_requirement -> Requirement with Default::default()
+src/units/business/vm/domain/exec.rs:476:5: replace guest_requirement -> Requirement with Default::default()
+src/units/business/vm/domain/exec.rs:539:5: replace guest_share_requirement -> Option<Requirement> with Some(Default::default())
+src/units/business/vm/domain/guest.rs:79:9: replace GuestAccess::from_fence -> GuestAccess with Default::default()
+src/units/business/vm/domain/guest.rs:176:5: replace translate_run -> GuestRun with Default::default()
+src/units/business/vm/domain/guest.rs:286:5: replace mounts_from -> Vec<GuestMount> with vec![Default::default()]
+src/units/business/workspace/service/roots.rs:33:9: replace && with || in policy
+src/units/business/workspace/service/roots.rs:32:9: replace && with || in policy
+src/units/business/versions/domain/workstore/merge.rs:106:5: replace plan_commit -> Result<CommitPlan, Vec<ConflictAt>> with Ok(Default::default())
