@@ -243,6 +243,7 @@ impl Core {
             }
         }
         self.registry_write(|r| r.set_app_settings(app))?;
+        crate::kernel::api::admit::install(self.registry().app_settings().admission_limits());
         if changed {
             self.switch_fence_authority(next);
         }

@@ -581,6 +581,12 @@ function settingsForm() {
   }
   const compactModel = selectInput(compactModels, state.settings.compact_model || '');
   const guests = numberInput('虚拟机档同时最多几台', state.settings.max_guests, 0, 64);
+  const lim = state.settings.limits || {};
+  const outbound = numberInput('出站请求并发上限（0 = 不限制）', lim.outbound == null ? 8 : lim.outbound, 0, 64);
+  const outboundBg = numberInput('其中后台最多占几个（0 = 不限制）', lim.outbound_background == null ? 2 : lim.outbound_background, 0, 64);
+  const processes = numberInput('一次性进程并发上限（0 = 不限制）', lim.processes == null ? 8 : lim.processes, 0, 64);
+  const perOwner = numberInput('单个 owner 最多占几个进程（0 = 不限制）', lim.processes_per_owner == null ? 4 : lim.processes_per_owner, 0, 64);
+  const loopback = numberInput('回环同时在飞请求上限（0 = 不限制）', lim.loopback == null ? 16 : lim.loopback, 0, 256);
   // 外部工具：登记值可写、留空 = 按项目内补齐的那份自动发现（与自检同一份解析，界面不另算）。
   const toolPath = (label, value) => {
     const input = textInput('留空 = 用项目内补齐的那份（自动发现）');
@@ -604,7 +610,7 @@ function settingsForm() {
   const stVolume = numberInput('新构建缓存卷大小（GiB）', st.build_volume_gib == null ? 16 : st.build_volume_gib, 1, 1024);
   const stFree = numberInput('宿主最低剩余空间（GiB）', st.min_free_gib == null ? 2 : st.min_free_gib, 0, 1024);
   const stLog = numberInput('日志保留天数（0 = 不按龄）', st.log_keep_days == null ? 14 : st.log_keep_days, 0, 3650);
-  return { stream, cot, to, remind, pct, keep, compactModel, guests, qemuPath, virtiofsdPath, smbdPath, thinkLevels, writeAcl, stPeriodic, stInterval, stCap, stKeep, stVolume, stFree, stLog };
+  return { stream, cot, to, remind, pct, keep, compactModel, guests, outbound, outboundBg, processes, perOwner, loopback, qemuPath, virtiofsdPath, smbdPath, thinkLevels, writeAcl, stPeriodic, stInterval, stCap, stKeep, stVolume, stFree, stLog };
 }
 
 function parseSettingLines(text) {
@@ -623,6 +629,13 @@ function collectSettings(f) {
     compact_keep_percent: Number(f.keep.input.value) || 0,
     compact_model: f.compactModel.value || '',
     max_guests: Number(f.guests.input.value) || 0,
+    limits: {
+      outbound: Number(f.outbound.input.value) || 0,
+      outbound_background: Number(f.outboundBg.input.value) || 0,
+      processes: Number(f.processes.input.value) || 0,
+      processes_per_owner: Number(f.perOwner.input.value) || 0,
+      loopback: Number(f.loopback.input.value) || 0,
+    },
     // 登记值：提交即写盘；清空（空串）就是回到按项目内补齐自动发现。
     qemu_path: String(f.qemuPath.input.value || '').trim(),
     virtiofsd_path: String(f.virtiofsdPath.input.value || '').trim(),

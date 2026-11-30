@@ -12,6 +12,7 @@ import { setCatalog } from '../core/i18n.js';
 const DEFAULT_SETTINGS = {
   streaming: true, show_reasoning: true, llm_timeout_secs: 300,
   discuss_remind_cap: 3, compact_at_percent: 70, compact_keep_percent: 15, compact_model: '',
+  limits: { outbound: 8, outbound_background: 2, processes: 8, processes_per_owner: 4, loopback: 16 },
 };
 
 export function createState() {
@@ -23,6 +24,7 @@ export function createState() {
     bench_policies: { default: '', policies: [] },
     history: [],
     settings: { ...DEFAULT_SETTINGS },
+    admission: null,
     fence: null,
     toolchains: null,
     i18n: { lang: 'zh-CN', messages: {} },
@@ -148,6 +150,7 @@ export function projectSnapshot(state, s) {
     if (v) align(state, cur, v);
   }
   state.settings = s.settings || { ...DEFAULT_SETTINGS };
+  state.admission = s.admission || null;
   state.fence = s.fence || null;
   state.toolchains = s.toolchains || null;
   // 回执说明的词表随快照下来：工具卡片按码取文本，不自己复制一份中文表。

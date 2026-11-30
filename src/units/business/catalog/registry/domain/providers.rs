@@ -100,6 +100,59 @@ pub struct WindowsSandbox {
     pub write_acl: bool,
 }
 
+/// 目的：本机 IO 并发准入的五项配额（0 = 不限制；后台份额是总量里的份额，不是额外名额）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LimitSettings {
+    /// 目的：同时在飞的出站请求上限。
+    #[serde(default = "default_outbound")]
+    pub outbound: usize,
+    /// 目的：出站里后台车道最多占多少（交互可用满 `outbound`）。
+    #[serde(default = "default_outbound_background")]
+    pub outbound_background: usize,
+    /// 目的：同时跑的一次性进程上限（长驻 daemon 不计）。
+    #[serde(default = "default_processes")]
+    pub processes: usize,
+    /// 目的：单个 owner（租约 / agent / 用途）最多占几个进程名额。
+    #[serde(default = "default_processes_per_owner")]
+    pub processes_per_owner: usize,
+    /// 目的：回环同时在飞请求上限（超出直接 503，不排队）。
+    #[serde(default = "default_loopback")]
+    pub loopback: usize,
+}
+
+impl Default for LimitSettings {
+    fn default() -> Self {
+        LimitSettings {
+            outbound: 8,
+            outbound_background: 2,
+            processes: 8,
+            processes_per_owner: 4,
+            loopback: 16,
+        }
+    }
+}
+
+fn default_outbound() -> usize {
+    8
+}
+
+fn default_outbound_background() -> usize {
+    2
+}
+
+fn default_processes() -> usize {
+    8
+}
+
+fn default_processes_per_owner() -> usize {
+    4
+}
+
+fn default_loopback() -> usize {
+    16
+}
+
 /// 目的：基本设置（settings.yaml）：一般 agent 都有的开关。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -133,6 +186,9 @@ pub struct AppSettings {
     /// 约束：每台固定 `-m 2048 -smp 2`；同时开太多会把宿主的 CPU / 内存吃光。默认 2，见 docs/vm/README.md 的「并发」。
     #[serde(default = "default_max_guests")]
     pub max_guests: u32,
+    /// 目的：本机 IO 并发准入的五项配额（出站 / 后台出站 / 进程 / 单 owner 进程 / 回环）。
+    #[serde(default)]
+    pub limits: LimitSettings,
     /// 目的：可回收缓存的空间预算与保留策略（见 REGISTRY_SPEC 的 settings.yaml）。
     #[serde(default)]
     pub storage: StorageSettings,
@@ -204,6 +260,7 @@ impl Default for AppSettings {
             virtiofsd_path: String::new(),
             smbd_path: String::new(),
             max_guests: 2,
+            limits: LimitSettings::default(),
             storage: StorageSettings::default(),
             llm_timeout_secs: crate::kernel::api::types::DEFAULT_LLM_TIMEOUT_SECS,
             compact_at_percent: 70,
@@ -213,6 +270,52 @@ impl Default for AppSettings {
             lang: default_lang(),
         }
     }
+}
+
+impl AppSettings {
+    /// 目的：把设置里的五项配额翻成内核准入面的形状（0 = 不限制）。
+    pub fn admission_limits(&self) -> crate::kernel::api::admit::Limits {
+        crate::kernel::api::admit::Limits {
+            outbound: self.limits.outbound,
+            outbound_background: self.limits.outbound_background,
+            processes: self.limits.processes,
+            processes_per_owner: self.limits.processes_per_owner,
+            loopback: self.limits.loopback,
+        }
+    }
+}
+
+/// 目的：limits 段的范围与组合校验；保存与加载共用同一把尺子。
+/// 约束：0 = 不限制；后台份额不能超过总量，单 owner 预算不能超过进程总量（总量为 0 时两者各自独立）。
+pub fn validate_limit_settings(app: &AppSettings) -> Result<(), String> {
+    let l = &app.limits;
+    for (name, value, max) in [
+        ("limits.outbound", l.outbound, 64),
+        ("limits.outbound_background", l.outbound_background, 64),
+        ("limits.processes", l.processes, 64),
+        ("limits.processes_per_owner", l.processes_per_owner, 64),
+        ("limits.loopback", l.loopback, 256),
+    ] {
+        if value > max {
+            return Err(format!(
+                "{} 必须在 0..={}（现在是 {}；0 = 不限制）",
+                name, max, value
+            ));
+        }
+    }
+    if l.outbound != 0 && l.outbound_background > l.outbound {
+        return Err(format!(
+            "limits.outbound_background 不能大于 limits.outbound（{} > {}；后台份额是总量里的份额）",
+            l.outbound_background, l.outbound
+        ));
+    }
+    if l.processes != 0 && l.processes_per_owner > l.processes {
+        return Err(format!(
+            "limits.processes_per_owner 不能大于 limits.processes（{} > {}；单 owner 预算不能超过总量）",
+            l.processes_per_owner, l.processes
+        ));
+    }
+    Ok(())
 }
 
 /// 目的：storage 段的范围校验；保存与加载共用同一把尺子。

@@ -432,3 +432,52 @@ pub(crate) fn thinking_registration_rejects_unknown_levels_defaults_and_reserved
     let err = core.registry_mut().set_app_settings(app).unwrap_err();
     assert!(err.contains("仍被模型 m 使用"), "删档要拒：{}", err);
 }
+
+#[test]
+pub(crate) fn limit_settings_reject_impossible_budgets_and_map_to_admission() {
+    use crate::units::business::catalog::registry::api::AppSettings;
+
+    let mut app = AppSettings::default();
+    assert_eq!(app.admission_limits().outbound, 8);
+    assert_eq!(app.admission_limits().outbound_background, 2);
+    assert_eq!(app.admission_limits().processes, 8);
+    assert_eq!(app.admission_limits().processes_per_owner, 4);
+    assert_eq!(app.admission_limits().loopback, 16);
+    // 0 = 不限制：总量为 0 时后台份额与单 owner 预算各自独立。
+    app.limits.outbound = 0;
+    app.limits.outbound_background = 2;
+    app.limits.processes = 0;
+    app.limits.processes_per_owner = 4;
+    let mut core = core_with(vec![module_of("a")], gw(BTreeMap::new(), vec!["[]".into()]));
+    core.registry_mut().set_app_settings(app.clone()).unwrap();
+
+    let mut bad = app.clone();
+    bad.limits.outbound = 8;
+    bad.limits.outbound_background = 9;
+    let err = core.registry_mut().set_app_settings(bad).unwrap_err();
+    assert!(
+        err.contains("不能大于 limits.outbound"),
+        "后台份额要拒：{}",
+        err
+    );
+
+    let mut bad = app.clone();
+    bad.limits.processes = 8;
+    bad.limits.processes_per_owner = 9;
+    let err = core.registry_mut().set_app_settings(bad).unwrap_err();
+    assert!(
+        err.contains("不能大于 limits.processes"),
+        "单 owner 预算要拒：{}",
+        err
+    );
+
+    let mut bad = app.clone();
+    bad.limits.outbound = 65;
+    let err = core.registry_mut().set_app_settings(bad).unwrap_err();
+    assert!(err.contains("0..=64"), "越界要拒：{}", err);
+
+    let mut bad = app.clone();
+    bad.limits.loopback = 257;
+    let err = core.registry_mut().set_app_settings(bad).unwrap_err();
+    assert!(err.contains("0..=256"), "回环越界要拒：{}", err);
+}
