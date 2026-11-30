@@ -77,9 +77,7 @@ pub fn retryable_status(code: u16) -> bool {
 /// 目的：从 URL 取主机名（保留端口，去掉 scheme 与路径）——出站准入的 owner 标签用。
 pub fn host_of(url: &str) -> &str {
     let rest = url.split_once("://").map(|(_, rest)| rest).unwrap_or(url);
-    rest.split(|c| matches!(c, '/' | '?' | '#'))
-        .next()
-        .unwrap_or(rest)
+    rest.split(['/', '?', '#']).next().unwrap_or(rest)
 }
 
 /// 目的：模型出站的 owner 标签：`llm:<host>`。

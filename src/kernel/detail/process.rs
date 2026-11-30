@@ -454,7 +454,7 @@ impl Done {
 
 /// 目的：把宿主程序跑到底并收齐输出（见 `Run` 的参数与约束）。
 pub fn run_to_end(run: &Run<'_>) -> Result<Done, String> {
-    run_to_end_with(&admit::global(), run)
+    run_to_end_with(admit::global(), run)
 }
 
 /// 目的：`run_to_end` 的实现体；准入实例可注入，测试据此验证排队与拒绝而不动全局配额。
