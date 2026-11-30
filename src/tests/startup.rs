@@ -156,6 +156,70 @@ fn onboarding_stays_quiet_when_it_cannot_ask() {
     }
 }
 
+/// 目的：视图盘开关没生效（非 Windows / `SOLOMNI_VIEW_DRIVE=0`）时，定字母这一步不出声、不挡启动。
+#[test]
+fn view_letter_resolution_is_quiet_without_a_view_drive() {
+    let dir = crate::tests::scratch("view-letter-noop");
+    let mut reader = Cursor::new(Vec::new());
+    let mut writer = Vec::new();
+    let outcome =
+        crate::entry::startup::resolve_view_letter(&dir, false, None, &mut reader, &mut writer);
+    assert_eq!(
+        outcome,
+        crate::entry::startup::ViewLetterOutcome::Continue,
+        "没有视图盘就没有字母要定"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 目的：字母用不了又没有终端可问（Web / 管道）时，说明冲突与出路后按真实路径启动。
+#[cfg(windows)]
+#[test]
+fn view_letter_conflict_without_a_terminal_falls_back_to_real_paths() {
+    let dir = crate::tests::scratch("view-letter-no-tty");
+    let mut reader = Cursor::new(Vec::new());
+    let mut writer = Vec::new();
+    let outcome = crate::entry::startup::resolve_view_letter(
+        &dir,
+        false,
+        Some("A:"),
+        &mut reader,
+        &mut writer,
+    );
+    assert_eq!(
+        outcome,
+        crate::entry::startup::ViewLetterOutcome::SkipPaths,
+        "问不了人就按下真实路径启动"
+    );
+    let text = String::from_utf8(writer).expect("UTF-8");
+    assert!(text.contains("A:"), "要说清哪个字母用不了：{text}");
+    assert!(
+        text.contains("SOLOMNI_VIEW_LETTER"),
+        "没有终端时必须给出非交互的出路：{text}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 目的：有终端时问一句；空回答 = 不换字母，同样按真实路径启动。
+#[cfg(windows)]
+#[test]
+fn view_letter_prompt_treats_an_empty_answer_as_giving_up() {
+    let dir = crate::tests::scratch("view-letter-prompt");
+    let mut reader = Cursor::new(b"\n".to_vec());
+    let mut writer = Vec::new();
+    let outcome = crate::entry::startup::resolve_view_letter(
+        &dir,
+        true,
+        Some("B:"),
+        &mut reader,
+        &mut writer,
+    );
+    assert_eq!(outcome, crate::entry::startup::ViewLetterOutcome::SkipPaths);
+    let text = String::from_utf8(writer).expect("UTF-8");
+    assert!(text.contains("盘符"), "要问用户输入盘符：{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// 目的：旧版全局围栏键已经删除；再出现要如实拒绝，指向文件与出路。
 #[test]
 fn legacy_global_sandbox_keys_are_rejected() {

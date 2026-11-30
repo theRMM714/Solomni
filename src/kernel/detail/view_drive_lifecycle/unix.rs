@@ -6,6 +6,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use crate::kernel::contracts::types::ViewLetterChange;
 use crate::kernel::ports::PathCodec;
 
 /// 目的：非 Windows 没有视图盘：不分配。
@@ -24,4 +25,17 @@ pub(super) fn release(_root: &Path) {}
 /// 目的：非 Windows 路径怎么写就怎么用，恒 `None`。
 pub(super) fn codec() -> Option<Arc<dyn PathCodec>> {
     None
+}
+
+/// 目的：非 Windows 没有视图盘，开关恒不生效。
+pub(super) fn enabled_now() -> bool {
+    false
+}
+
+/// 目的：非 Windows 没有盘符可预留：如实拒绝，不假装成功。
+pub(super) fn reserve_letter(
+    _root: &Path,
+    _want: Option<&str>,
+) -> Result<ViewLetterChange, String> {
+    Err("本平台没有视图盘盘符".to_string())
 }

@@ -130,6 +130,18 @@ pub enum AskOutcome {
     NoOptions,
 }
 
+/// 目的：视图盘预留字母的结果——换过字母就带上旧字母与待重建的容器内环境目录。
+/// 约束：只有 Windows 会产生换字母；其它平台没有盘符，恒为空结果。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ViewLetterChange {
+    /// 目的：定下的字母。
+    pub letter: String,
+    /// 目的：被换掉的旧字母——没换过就是 `None`。
+    pub replaced_from: Option<String>,
+    /// 目的：已改名待重建的环境目录（沙箱内的 `.venv` / `venv` / `node_modules`）。
+    pub retired: Vec<String>,
+}
+
 impl AskOutcome {
     /// 目的：这次**照哪个选项 id 办**——只有用户真的答了才算；`None` = 这次不办。
     /// 约束：发起方只需要看这一个结果，不必逐态 match；"为什么没答案"的如实记录由端口落进会话。

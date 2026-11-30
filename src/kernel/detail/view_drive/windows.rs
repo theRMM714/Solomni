@@ -5,15 +5,19 @@
 //! 不管：ACL 授权（confine/windows）、装配层在何时调用（入口层组合根与守门进程）。
 //! 联动：confine/windows.rs 的 prepare_fence 用 active_shell_view(spec) 判断祖先链边界，
 //!   container.rs 用它决定 CreateProcessW 的 cwd 与程序名写法；ports::PathCodec 的实现在这里。
-//!   记录文件 data/state/view-drive.json 是 JSON 数组：
-//!   [{"letter":"Z:","root":"D:\\…","users":[{"pid":123,"created":133456789012345678}]}]。
-//!   每个进程启动时分配（同 root 复用字母、登记自己的 pid 与进程创建时刻），退出时注销；启动清扫
-//!   归属已死的条目、目标不存在或不匹配的条目，让残留的盘符映射不会越积越多。系统会复用 pid，
-//!   所以只认「pid + 创建时刻」这一对——与围栏台账 current_owner 的归属模型同一口径。盘符映射是
-//!   登录会话级的（同用户的所有进程都看得见），因此守门进程只调 attach_view_drive 读记录、校验映射，
-//!   不重复登记。
+//!   记录文件 data/state/view-drive.json 是对象：预留字母 + 在用的条目。
+//!   {"reserved":"Z:","entries":[{"letter":"Z:","root":"D:\\…","users":[{"pid":123,"created":133456789012345678}]}]}。
+//!   **字母先定、产物后生**：容器里生成的环境（python 虚拟环境、node_modules）会把 cwd 的盘符写进
+//!   自己的文件（pyvenv.cfg、脚本头、.bin 里的相对链），这些坐标我们控制不了；字母若每次启动重挑，
+//!   已生成的产物就指向一个不存在的盘。所以首次分配时把字母记成 reserved 并持久化，之后每次启动
+//!   都用它——reserved 与「这次有没有映射」无关：映射仍按进程分配、退出即撤，字母留到下次。
+//!   每个进程启动时分配（预留字母、登记自己的 pid 与进程创建时刻），退出时注销；启动清扫归属已死的
+//!   条目、目标不存在或不匹配的条目，让残留的盘符映射不会越积越多。系统会复用 pid，所以只认
+//!   「pid + 创建时刻」这一对——与围栏台账 current_owner 的归属模型同一口径。盘符映射是登录会话级的
+//!   （同用户的所有进程都看得见），因此守门进程只调 attach_view_drive 读记录、校验映射，不重复登记。
 
 use crate::kernel::contracts::fence::FencePlan;
+use crate::kernel::contracts::types::ViewLetterChange;
 use crate::kernel::ports::PathCodec;
 use serde::{Deserialize, Serialize};
 use std::path::{Component, Path, PathBuf};
@@ -204,6 +208,34 @@ struct User {
     created: u64,
 }
 
+/// 目的：记录文件的整体形状：预留字母 + 在用的条目。
+/// 约束：reserved 一旦写定就只由 `reserve_letter` 改（换字母意味着容器内已生成产物的坐标失效）。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct Record {
+    #[serde(default)]
+    reserved: Option<String>,
+    #[serde(default)]
+    entries: Vec<ViewEntry>,
+}
+
+/// 目的：把用户/环境给的字母规范成 "Z:" 形状；不在 C–Z 的字母直接拒绝。
+/// 参数：raw —— 可以是 "z"、"Z:"、"Z:\\"、"z:\\" 等写法，前后空白忽略。
+/// 返回：规范化后的字母；不认识的写法给错误说明。
+fn normalize_letter(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim().trim_end_matches(['\\', '/']);
+    let mut chars = trimmed.chars();
+    let first = chars.next().ok_or_else(|| "没有给盘符".to_string())?;
+    let rest: String = chars.collect();
+    if !first.is_ascii_alphabetic() || !(rest.is_empty() || rest == ":") {
+        return Err(format!("不是盘符：{}（要一个 C–Z 的字母）", raw.trim()));
+    }
+    let letter = format!("{}:", first.to_ascii_uppercase());
+    if !LETTERS.iter().any(|known| *known == letter) {
+        return Err(format!("{} 不能作视图盘（A: / B: 是软盘传统字母）", letter));
+    }
+    Ok(letter)
+}
+
 /// 目的：视图盘记录目录（`data/state`）——kernel 机制一律持产品安装根，介质子路径只在 layout 拼。
 fn state_dir(root: &Path) -> PathBuf {
     crate::kernel::domain::layout::state(root)
@@ -246,17 +278,17 @@ fn lock_view_within(root: &Path, wait: std::time::Duration) -> Result<ViewGuard,
     })
 }
 
-fn load_entries(root: &Path) -> Vec<ViewEntry> {
+fn load_record(root: &Path) -> Record {
     std::fs::read_to_string(record_path(root))
         .ok()
-        .and_then(|t| serde_json::from_str::<Vec<ViewEntry>>(&t).ok())
+        .and_then(|t| serde_json::from_str::<Record>(&t).ok())
         .unwrap_or_default()
 }
 
-/// 目的：把条目落盘；没有条目就删掉记录文件——空数组也算残留，不留。
+/// 目的：把记录落盘；既没有预留字母也没有条目就删掉记录文件——空记录也算残留，不留。
 /// 约束：调用方必须已持有 lock_view；文件本来就不存在时删除不算错。
-fn save_entries(root: &Path, entries: &[ViewEntry]) -> Result<(), String> {
-    if entries.is_empty() {
+fn save_record(root: &Path, record: &Record) -> Result<(), String> {
+    if record.reserved.is_none() && record.entries.is_empty() {
         return match std::fs::remove_file(record_path(root)) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -264,7 +296,7 @@ fn save_entries(root: &Path, entries: &[ViewEntry]) -> Result<(), String> {
         };
     }
     std::fs::create_dir_all(state_dir(root)).map_err(|e| format!("建记录目录失败：{}", e))?;
-    let text = serde_json::to_string_pretty(entries).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string_pretty(record).map_err(|e| e.to_string())?;
     std::fs::write(record_path(root), text).map_err(|e| e.to_string())
 }
 
@@ -410,7 +442,8 @@ mod imp {
     }
 
     /// 目的：盘符当前的映射目标（真实路径）；没有映射或查不到给 None。
-    fn query_letter(letter: &str) -> Option<PathBuf> {
+    /// 约束：测试也要用（判断"这台机器有没有把这个字母占掉"），故在模块内可见。
+    pub(super) fn query_letter(letter: &str) -> Option<PathBuf> {
         let name = wide(letter);
         let mut buf = [0u16; 1024];
         let len = unsafe { QueryDosDeviceW(name.as_ptr(), buf.as_mut_ptr(), buf.len() as u32) };
@@ -515,9 +548,14 @@ mod imp {
 
     /// 目的：清扫记录并尽力撤掉孤儿映射，返回留下的条目与被撤掉的盘符。
     /// 约束：调用方必须已持有 lock_view；撤不掉的条目以空 users 保留，留给下次清扫。
-    fn sweep_locked(root: &Path) -> (Vec<ViewEntry>, Vec<String>) {
-        let entries = load_entries(root);
-        let sweep = sweep_entries(entries, user_alive, query_letter, |path| path.is_dir());
+    fn sweep_locked(root: &Path) -> (Record, Vec<String>) {
+        let mut record = load_record(root);
+        let sweep = sweep_entries(
+            std::mem::take(&mut record.entries),
+            user_alive,
+            query_letter,
+            |path| path.is_dir(),
+        );
         let mut kept = sweep.kept;
         let mut removed = Vec::new();
         for entry in sweep.remove {
@@ -542,7 +580,8 @@ mod imp {
                 Err(e) => eprintln!("[视图盘] {}", e),
             }
         }
-        (kept, removed)
+        record.entries = kept;
+        (record, removed)
     }
 
     /// 目的：只清扫记录、不分配盘符：摘死归属与目标不存在的条目、撤孤儿映射、落盘。
@@ -551,8 +590,8 @@ mod imp {
         let Ok(_lock) = lock_view(root) else {
             return 0;
         };
-        let (kept, removed) = sweep_locked(root);
-        if let Err(e) = save_entries(root, &kept) {
+        let (record, removed) = sweep_locked(root);
+        if let Err(e) = save_record(root, &record) {
             eprintln!("[视图盘] 记录落盘失败：{}", e);
         }
         for letter in &removed {
@@ -561,30 +600,51 @@ mod imp {
         removed.len()
     }
 
-    /// 目的：分配/复用视图盘：清扫记录、同根复用、找空字母建映射；成功设进程级 active。
+    /// 目的：分配/复用视图盘：清扫记录、按**预留字母**建映射（首次运行先把字母定下来并落盘）；
+    ///   成功设进程级 active。
+    /// 约束：预留字母被别的程序占用时报错、**不换字母**——换字母会让容器内已生成产物的坐标失效，
+    ///   该由用户确认（`reserve_letter`）。映射仍是每进程一份、退出即撤；字母跨启动不变。
     pub(super) fn ensure(root: &Path) -> Result<ViewDrive, String> {
         let root = normalize_root(root)?;
         let _lock = lock_view(&root)?;
-        let (mut kept, _removed) = sweep_locked(&root);
+        let (mut record, _removed) = sweep_locked(&root);
         let me = self_owner()?;
-        if let Some(pos) = kept
-            .iter()
-            .position(|e| same_path(Path::new(&e.root), &root))
-        {
-            let entry = &mut kept[pos];
+        let letter = match record.reserved.clone() {
+            Some(letter) => letter,
+            None => {
+                let Some(letter) = free_letter(|candidate| query_letter(candidate).is_some())
+                else {
+                    return Err("没有空闲盘符可作视图盘（请先释放被占用的盘符映射）".to_string());
+                };
+                record.reserved = Some(letter.clone());
+                letter
+            }
+        };
+        // 同字母同根：上次运行留下的条目（或另一个还在跑的实例），复用并登记本进程。
+        if let Some(entry) = record.entries.iter_mut().find(|e| {
+            e.letter.eq_ignore_ascii_case(&letter) && same_path(Path::new(&e.root), &root)
+        }) {
             if !entry.users.contains(&me) {
                 entry.users.push(me.clone());
             }
-            let letter = entry.letter.clone();
-            save_entries(&root, &kept)?;
+            save_record(&root, &record)?;
             let view = ViewDrive { letter, root };
             set_active(&view);
             return Ok(view);
         }
-        let Some(letter) = free_letter(|candidate| query_letter(candidate).is_some()) else {
-            return Err("没有空闲盘符可作视图盘（请先释放被占用的盘符映射）".to_string());
-        };
-        define_mapping(&letter, &root)?;
+        // 预留字母还被别的东西占着：如实报冲突，不私自换字母。
+        if let Some(target) = query_letter(&letter)
+            && !same_path(&target, &root)
+        {
+            return Err(format!(
+                "盘符 {} 已被占用（当前映射到 {}），视图盘不能用它；换字母要先确认",
+                letter,
+                target.display()
+            ));
+        }
+        if query_letter(&letter).is_none() {
+            define_mapping(&letter, &root)?;
+        }
         if !query_letter(&letter).is_some_and(|target| same_path(&target, &root)) {
             let mapped = query_letter(&letter);
             let _ = remove_mapping(&letter, &root);
@@ -595,13 +655,21 @@ mod imp {
                 root.display()
             ));
         }
-        let mut entries = kept;
-        entries.push(ViewEntry {
+        // 同根的残条目：上一套字母留下的（换字母前没清干净），撤掉它的映射，别留两个字母指向同一个根。
+        for stale in record.entries.iter().filter(|e| {
+            !e.letter.eq_ignore_ascii_case(&letter) && same_path(Path::new(&e.root), &root)
+        }) {
+            let _ = remove_mapping(&stale.letter, Path::new(&stale.root));
+        }
+        record
+            .entries
+            .retain(|e| !same_path(Path::new(&e.root), &root));
+        record.entries.push(ViewEntry {
             letter: letter.clone(),
             root: root.to_string_lossy().into_owned(),
             users: vec![me],
         });
-        if let Err(e) = save_entries(&root, &entries) {
+        if let Err(e) = save_record(&root, &record) {
             let _ = remove_mapping(&letter, &root);
             return Err(e);
         }
@@ -610,10 +678,84 @@ mod imp {
         Ok(view)
     }
 
+    /// 目的：定或换预留字母——`want` 给出就用它，没给就沿用现有的（还没有就挑一个空闲字母）。
+    /// 参数：root = 产品根；want = 用户指定的字母（"S"、"S:" 都认）。
+    /// 返回：定下的字母、换字母时的旧字母与被标成待重建的环境目录。
+    /// 约束：目标字母必须空闲（映射到本根算空：那是上次崩掉的孤儿）；换字母会撤掉旧字母的映射与
+    ///   条目，并把会话沙箱里容器生成的环境改名（坐标记的是旧字母，必须重建才算干净）。
+    pub(super) fn reserve(root: &Path, want: Option<&str>) -> Result<ViewLetterChange, String> {
+        let root = normalize_root(root)?;
+        let _lock = lock_view(&root)?;
+        let (mut record, _removed) = sweep_locked(&root);
+        let previous = record.reserved.clone();
+        let letter = match want.map(normalize_letter).transpose()?.or(previous.clone()) {
+            Some(letter) => letter,
+            None => {
+                let Some(letter) = free_letter(|candidate| query_letter(candidate).is_some())
+                else {
+                    return Err("没有空闲盘符可作视图盘（请先释放被占用的盘符映射）".to_string());
+                };
+                record.reserved = Some(letter.clone());
+                save_record(&root, &record)?;
+                return Ok(ViewLetterChange {
+                    letter,
+                    replaced_from: None,
+                    retired: Vec::new(),
+                });
+            }
+        };
+        if let Some(target) = query_letter(&letter)
+            && !same_path(&target, &root)
+        {
+            return Err(format!(
+                "盘符 {} 已被占用（当前映射到 {}）",
+                letter,
+                target.display()
+            ));
+        }
+        if previous
+            .as_deref()
+            .is_some_and(|old| old.eq_ignore_ascii_case(&letter))
+        {
+            return Ok(ViewLetterChange {
+                letter,
+                replaced_from: None,
+                retired: Vec::new(),
+            });
+        }
+        let replaced_from = previous.filter(|old| !old.eq_ignore_ascii_case(&letter));
+        if let Some(old) = &replaced_from {
+            for entry in record
+                .entries
+                .iter()
+                .filter(|e| e.letter.eq_ignore_ascii_case(old))
+            {
+                match remove_mapping(&entry.letter, Path::new(&entry.root)) {
+                    Ok(()) => {}
+                    Err(e) => eprintln!("[视图盘] {}", e),
+                }
+            }
+            record
+                .entries
+                .retain(|e| !e.letter.eq_ignore_ascii_case(old));
+        }
+        record.reserved = Some(letter.clone());
+        save_record(&root, &record)?;
+        let retired = match &replaced_from {
+            Some(old) => retire_generated_envs(&root, old),
+            None => Vec::new(),
+        };
+        Ok(ViewLetterChange {
+            letter,
+            replaced_from,
+            retired,
+        })
+    }
+
     /// 目的：守门进程只挂现成视图盘：读记录、要求映射仍指向记录的产品根，不登记 pid。
     /// 约束：优先选产品安装根本身的条目；找不到就退而取第一条映射有效的条目。
     pub(super) fn attach(root: &Path) -> Option<ViewDrive> {
-        let entries = load_entries(root);
+        let entries = load_record(root).entries;
         let preferred = root.is_dir().then(|| root.to_path_buf());
         let mut fallback: Option<ViewDrive> = None;
         for entry in entries {
@@ -654,11 +796,11 @@ mod imp {
         let Ok(_lock) = lock_view_within(root, wait) else {
             return;
         };
-        let mut entries = load_entries(root);
+        let mut record = load_record(root);
         let pid = std::process::id();
         let mut changed = false;
         let mut removed_letters: Vec<String> = Vec::new();
-        for entry in &mut entries {
+        for entry in &mut record.entries {
             // 按 pid 摘本进程的条目：同 pid 的旧归属（上一世创建时刻不同）本来就是死的，一起摘掉不吃亏。
             let Some(pos) = entry.users.iter().position(|user| user.pid == pid) else {
                 continue;
@@ -678,12 +820,12 @@ mod imp {
             }
             removed_letters.push(entry.letter.clone());
         }
-        entries.retain(|e| {
+        record.entries.retain(|e| {
             !removed_letters
                 .iter()
                 .any(|letter| letter.eq_ignore_ascii_case(&e.letter))
         });
-        if changed && let Err(e) = save_entries(root, &entries) {
+        if changed && let Err(e) = save_record(root, &record) {
             eprintln!("[视图盘] 记录落盘失败：{}", e);
         }
         for letter in removed_letters {
@@ -719,248 +861,82 @@ pub fn release_view_drive_within(root: &Path, wait: std::time::Duration) {
     imp::release_within(root, wait)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// 目的：定或换预留字母（`want` 给出就用它，没给就沿用现有的）。
+/// 返回：定下的字母、换字母时的旧字母与被标成待重建的环境目录。
+/// 约束：目标字母被别人占着就报错，不静默换字母。
+pub fn reserve_view_letter(root: &Path, want: Option<&str>) -> Result<ViewLetterChange, String> {
+    imp::reserve(root, want)
+}
 
-    fn user(pid: u32, created: u64) -> User {
-        User { pid, created }
-    }
+/// 容器内生成的环境目录名：它们把 cwd 的盘符写进了自己的文件（虚拟环境的 pyvenv.cfg、脚本头、
+/// node 的 .bin 相对链），换字母后这些坐标全部失效，必须重建。
+const GENERATED_ENVS: [&str; 3] = [".venv", "venv", "node_modules"];
 
-    fn entry(letter: &str, root: &str, users: &[User]) -> ViewEntry {
-        ViewEntry {
-            letter: letter.to_string(),
-            root: root.to_string(),
-            users: users.to_vec(),
+/// 目的：换字母后，把会话沙箱里容器生成的环境改名成 `<原名>.stale-<旧字母>`——下次在沙箱里生成时重建。
+/// 为什么改名而不是删除：容器里生成的目录从外面看不出归属，删了无法挽回；改名既保留内容，又让工具
+///   必须按新字母重新生成。
+/// 返回：被改名的路径（相对会话根），调用方据此给人读回执。
+/// 约束：只认 `GENERATED_ENVS` 这几个约定名；只扫会话根下 `ENV_SCAN_DEPTH` 层；符号链接 / 目录联接
+///   一概不碰（目标可能在会话根之外，改名会动到别人的东西）；单个目录失败只记一行，不影响启动。
+fn retire_generated_envs(root: &Path, old: &str) -> Vec<String> {
+    /// 覆盖 `session/<工作>/<agent>/<项目>/.venv` 这类深度。
+    const ENV_SCAN_DEPTH: usize = 5;
+    let session = crate::kernel::domain::layout::session(root);
+    let tag = old.trim_end_matches(':').to_ascii_lowercase();
+    let mut out = Vec::new();
+    let mut stack = vec![(session.clone(), 1usize)];
+    while let Some((dir, depth)) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if !kind.is_dir() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if GENERATED_ENVS
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(&name))
+            {
+                let target = stale_name(&dir, &name, &tag);
+                match std::fs::rename(entry.path(), &target) {
+                    Ok(()) => out.push(
+                        target
+                            .strip_prefix(&session)
+                            .unwrap_or(&target)
+                            .display()
+                            .to_string(),
+                    ),
+                    Err(e) => eprintln!(
+                        "[视图盘] 环境目录 {} 改名失败：{}",
+                        entry.path().display(),
+                        e
+                    ),
+                }
+                continue;
+            }
+            if depth < ENV_SCAN_DEPTH {
+                stack.push((entry.path(), depth + 1));
+            }
         }
     }
-
-    #[test]
-    fn view_paths_round_trip_and_respect_the_root() {
-        // 用运行期临时目录构造产品根：源码里不写任何机器绝对路径。
-        let root = std::env::temp_dir().join("solomni-view-root");
-        let drive = ViewDrive {
-            letter: "Z:".to_string(),
-            root: root.clone(),
-        };
-        let host = crate::kernel::domain::layout::session(&root)
-            .join("test")
-            .join("test");
-        let view = drive.view_of(&host).expect("根下路径要能译成视图写法");
-        assert_eq!(view, PathBuf::from(r"Z:\data\session\test\test"));
-        assert_eq!(drive.host_of(&view), Some(host.clone()));
-        assert!(drive.is_view(&view));
-        assert!(!drive.is_view(&host));
-        // 根外、相对路径都不译。
-        assert!(drive.view_of(&root.with_file_name("other")).is_none());
-        assert!(drive.view_of(Path::new("session")).is_none());
-        // 产品根本身 = 盘符根。
-        assert_eq!(drive.view_of(drive.root()), Some(PathBuf::from(r"Z:\")));
-        // 别的盘符不是这个视图。
-        assert!(drive.host_of(Path::new(r"Y:\x")).is_none());
-        // 大小写不敏感。
-        let upper = PathBuf::from(root.to_string_lossy().to_uppercase()).join("a");
-        assert_eq!(drive.view_of(&upper), Some(PathBuf::from(r"Z:\a")));
-    }
-
-    #[test]
-    fn sweep_drops_dead_pids_and_stale_targets_but_keeps_live_ones() {
-        let entries = vec![
-            entry("Z:", r"D:\root", &[user(1, 10), user(2, 20)]),
-            entry("Y:", r"D:\dead", &[user(3, 30)]),
-            entry("X:", r"D:\stale", &[user(4, 40)]),
-            entry("W:", r"D:\gone", &[user(5, 50)]),
-        ];
-        let query = |letter: &str| match letter {
-            "Z:" => Some(PathBuf::from(r"D:\root")),
-            "Y:" => Some(PathBuf::from(r"D:\dead")),
-            "X:" => Some(PathBuf::from(r"D:\stale-other")),
-            _ => None,
-        };
-        let alive = |user: &User| user.pid == 2;
-        let exists = |path: &Path| path != Path::new(r"D:\dead");
-        let sweep = sweep_entries(entries, alive, query, exists);
-        assert_eq!(sweep.kept.len(), 1);
-        assert_eq!(
-            sweep.kept[0].users,
-            vec![user(2, 20)],
-            "死 pid 摘掉、活归属留着"
-        );
-        // Y 根不存在要撤映射；X 的映射指向别处只丢条目、不撤别人的映射（不在 remove 里）；
-        // W 的映射已经不在（进程被强杀后的样子）只丢条目，没有映射可撤。
-        assert_eq!(sweep.remove.len(), 1);
-        assert!(sweep.remove.iter().any(|e| e.letter == "Y:"));
-        assert!(!sweep.remove.iter().any(|e| e.letter == "X:"));
-        assert!(!sweep.remove.iter().any(|e| e.letter == "W:"));
-        assert!(!sweep.kept.iter().any(|e| e.letter == "W:"));
-    }
-
-    #[test]
-    fn sweep_keeps_entries_with_no_users_for_a_retry() {
-        let entries = vec![entry("Z:", r"D:\root", &[])];
-        let sweep = sweep_entries(
-            entries,
-            |_| true,
-            |_| Some(PathBuf::from(r"D:\root")),
-            |_| true,
-        );
-        assert_eq!(sweep.remove.len(), 1, "空归属要交给调用方撤映射");
-    }
-
-    #[test]
-    fn orphan_mappings_only_reclaim_targets_under_the_product_root() {
-        let query = |letter: &str| match letter {
-            "Z:" => Some(PathBuf::from(r"D:\root")),
-            "Y:" => Some(PathBuf::from(r"D:\root\sub")),
-            "X:" => Some(PathBuf::from(r"C:\Temp")),
-            "W:" => Some(PathBuf::from(r"D:\root2")),
-            _ => None,
-        };
-        let orphans = orphan_mappings(Path::new(r"D:\root"), &[], query);
-        assert_eq!(
-            orphans,
-            vec![("Z:".to_string(), PathBuf::from(r"D:\root"))],
-            "只撤正好指向本产品根的映射：根内子目录 Y:、C:\\Temp、同前缀的 D:\\root2 都不算"
-        );
-        // 记录里还有活持有者的字母是在用的视图盘，不撤。
-        let kept = vec![entry("Z:", r"D:\root", &[user(7, 70)])];
-        assert!(orphan_mappings(Path::new(r"D:\root"), &kept, query).is_empty());
-    }
-
-    #[test]
-    fn free_letter_skips_occupied_and_floppy_letters() {
-        let occupied = |letter: &str| letter == "Z:" || letter == "Y:";
-        assert_eq!(free_letter(occupied).as_deref(), Some("X:"));
-        assert_eq!(free_letter(|_| true), None);
-        assert!(free_letter(|_| false).is_some_and(|l| l == "Z:"));
-    }
-
-    #[test]
-    fn ownership_needs_the_creation_time_not_just_the_pid() {
-        let me = imp::self_owner().expect("本进程的归属要能读出来");
-        assert!(imp::user_alive(&me), "pid 与创建时刻都对得上 = 活着");
-        // pid 复用：同一个 pid、上一世实例的创建时刻 → 判死，不能凭 pid 继续占住盘符。
-        assert!(
-            !imp::user_alive(&User {
-                pid: me.pid,
-                created: me.created.wrapping_add(1),
-            }),
-            "创建时刻对不上就是另一个进程，哪怕 pid 相同"
-        );
-        // 记录里没有归属证据（旧格式 / 无主条目）→ 判死，交清扫回收。
-        assert!(
-            !imp::user_alive(&User {
-                pid: me.pid,
-                created: 0,
-            }),
-            "没有创建时刻的记录证不出归属，留着就会让死实例永久占住盘符"
-        );
-        assert!(!imp::user_alive(&User { pid: 0, created: 0 }));
-    }
-
-    #[test]
-    fn records_carry_pid_and_creation_time_and_reject_the_pid_only_shape() {
-        let entries = vec![entry("Z:", r"D:\root", &[user(7, 1234)])];
-        let text = serde_json::to_string(&entries).expect("序列化记录");
-        assert!(
-            text.contains(r#""created":1234"#),
-            "记录要带上创建时刻：{}",
-            text
-        );
-        let back: Vec<ViewEntry> = serde_json::from_str(&text).expect("反序列化记录");
-        assert_eq!(back, entries);
-        // 旧格式（users 是裸 pid）不再被认：整份记录解析失败 → 按空记录处理，
-        // 残留映射交给孤儿映射兜底回收，不会因 pid 复用被当成"还有人用"。
-        let old = r#"[{"letter":"Z:","root":"D:\\root","users":[123]}]"#;
-        assert!(serde_json::from_str::<Vec<ViewEntry>>(old).is_err());
-    }
-
-    /// 目的：一套干净的临时私有区；盘符一律用 Q:，没映射时就等于"映射已不在"。
-    fn temp_home(name: &str) -> PathBuf {
-        let home = std::env::temp_dir().join(format!(
-            "solomni-view-drive-{}-{}",
-            name,
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(&home).expect("建临时私有区");
-        home
-    }
-
-    #[test]
-    fn saving_no_entries_removes_the_record_file() {
-        let home = temp_home("save-empty");
-        save_entries(&home, &[entry("Q:", r"D:\root", &[user(1, 10)])]).expect("写记录");
-        assert!(record_path(&home).exists());
-        save_entries(&home, &[]).expect("存空记录");
-        assert!(!record_path(&home).exists(), "没有条目就不留文件");
-        save_entries(&home, &[]).expect("再存一次空记录不算错");
-        let _ = std::fs::remove_dir_all(&home);
-    }
-
-    #[test]
-    fn sweep_removes_a_record_whose_mapping_is_gone() {
-        // 映射已被撤、记录里还挂着死 pid 的样子（另一个实例正常退出撤了映射，记录没落盘）。
-        let home = temp_home("sweep-gone");
-        let root = home.join("product-root");
-        std::fs::create_dir_all(&root).expect("建假产品根");
-        save_entries(
-            &home,
-            &[ViewEntry {
-                letter: "Q:".to_string(),
-                root: root.to_string_lossy().into_owned(),
-                users: vec![user(0, 0)],
-            }],
-        )
-        .expect("写记录");
-        assert!(record_path(&home).exists());
-        sweep_view_drive(&home);
-        assert!(
-            !record_path(&home).exists(),
-            "映射已不在的记录要在启动清扫里删掉"
-        );
-        let _ = std::fs::remove_dir_all(&home);
-    }
-
-    #[test]
-    fn release_cleans_the_record_when_the_mapping_is_gone() {
-        let home = temp_home("release-gone");
-        let root = home.join("product-root");
-        std::fs::create_dir_all(&root).expect("建假产品根");
-        save_entries(
-            &home,
-            &[ViewEntry {
-                letter: "Q:".to_string(),
-                root: root.to_string_lossy().into_owned(),
-                users: vec![user(std::process::id(), 1)],
-            }],
-        )
-        .expect("写记录");
-        release_view_drive(&home);
-        assert!(
-            !record_path(&home).exists(),
-            "最后一个使用者注销后记录文件要一起清掉"
-        );
-        let _ = std::fs::remove_dir_all(&home);
-    }
-
-    #[test]
-    fn bounded_release_cleans_up_like_the_regular_one() {
-        // 退出清理只肯等很短：锁空着时必须与常规释放同效，记录照样清掉。
-        let home = temp_home("release-bounded");
-        let root = home.join("product-root");
-        std::fs::create_dir_all(&root).expect("建假产品根");
-        save_entries(
-            &home,
-            &[ViewEntry {
-                letter: "Q:".to_string(),
-                root: root.to_string_lossy().into_owned(),
-                users: vec![user(std::process::id(), 1)],
-            }],
-        )
-        .expect("写记录");
-        release_view_drive_within(&home, std::time::Duration::ZERO);
-        assert!(!record_path(&home).exists(), "限时释放同样要清掉记录");
-        let _ = std::fs::remove_dir_all(&home);
-    }
+    out.sort();
+    out
 }
+
+/// 目的：改名目标——`<原名>.stale-<旧字母>`，同名已存在就加序号，不覆盖任何东西。
+fn stale_name(dir: &Path, name: &str, tag: &str) -> PathBuf {
+    let mut candidate = dir.join(format!("{}.stale-{}", name, tag));
+    let mut n = 2;
+    while candidate.exists() {
+        candidate = dir.join(format!("{}.stale-{}-{}", name, tag, n));
+        n += 1;
+    }
+    candidate
+}
+
+#[cfg(test)]
+mod tests;

@@ -4,7 +4,11 @@
 //!   会话级的围栏要求（那由会话创建时选的执行环境策略决定）。
 //! 联动：`src/main.rs` 在装配后调用；`entry/web.rs` 读 `FenceReport`；`docs/` 的围栏说明。
 
+use crate::kernel::api::view_drive::{
+    ViewLetterChange, view_drive_enabled, view_drive_reserve_letter,
+};
 use std::io::{BufRead, Write};
+use std::path::Path;
 
 /// 目的：环境变量优先于设置里的写 ACL 授权；只认 1/0，其它值不覆盖。
 pub(crate) fn authorize(env: Option<&str>, setting: bool) -> bool {
@@ -96,6 +100,83 @@ pub(crate) fn maybe_onboard_windows<R: BufRead, W: Write>(
     }
     write_acl_setting(registry, true)?;
     Ok(true)
+}
+
+/// 目的：启动期定字母的结论——继续分配视图盘，或本次改用真实路径。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ViewLetterOutcome {
+    Continue,
+    SkipPaths,
+}
+
+/// 目的：启动期把视图盘的预留字母定下来——预留字母被别的程序占着就先换字母，再谈分配盘符。
+/// 返回：`Continue` = 照常分配视图盘；`SkipPaths` = 本次按真实路径启动（开关关着、用户放弃、没有终端）。
+/// 约束：只在视图盘开关生效时做事；换字母会把容器内已生成的环境标成待重建（它们的坐标记的是旧字母）。
+///   非交互（Web / 管道）没有地方问人：把冲突与两条出路说清楚后按真实路径继续——不悄悄换个字母，
+///   换了字母，容器里现成的 venv / node_modules 就都指向一个不存在的盘。
+pub(crate) fn resolve_view_letter<R: BufRead, W: Write>(
+    root: &Path,
+    tty: bool,
+    env_letter: Option<&str>,
+    reader: &mut R,
+    writer: &mut W,
+) -> ViewLetterOutcome {
+    if !view_drive_enabled() {
+        return ViewLetterOutcome::Continue;
+    }
+    let mut want = env_letter
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    loop {
+        match view_drive_reserve_letter(root, want.as_deref()) {
+            Ok(change) => {
+                report_letter(writer, &change);
+                return ViewLetterOutcome::Continue;
+            }
+            Err(e) => {
+                let _ = writeln!(writer, "[围栏] 视图盘字母用不了：{}", e);
+                if !tty {
+                    let _ = writeln!(
+                        writer,
+                        "[围栏] 没有可交互的终端：本次按真实路径启动；换字母后可恢复（设置 SOLOMNI_VIEW_LETTER=<字母>）"
+                    );
+                    return ViewLetterOutcome::SkipPaths;
+                }
+                let _ = write!(writer, "[围栏] 输入一个可用盘符（C–Z，直接回车放弃）：");
+                let _ = writer.flush();
+                let mut line = String::new();
+                if reader.read_line(&mut line).is_err() {
+                    return ViewLetterOutcome::SkipPaths;
+                }
+                let line = line.trim();
+                if line.is_empty() {
+                    let _ = writeln!(writer, "[围栏] 没换字母：本次按真实路径启动。");
+                    return ViewLetterOutcome::SkipPaths;
+                }
+                want = Some(line.to_string());
+            }
+        }
+    }
+}
+
+/// 目的：换过字母就报出旧新字母与被标成待重建的环境；字母没变不吭声（每次启动都念一遍是噪音）。
+fn report_letter<W: Write>(writer: &mut W, change: &ViewLetterChange) {
+    let Some(old) = &change.replaced_from else {
+        return;
+    };
+    let _ = writeln!(writer, "[围栏] 视图盘字母 {} → {}。", old, change.letter);
+    if change.retired.is_empty() {
+        let _ = writeln!(writer, "[围栏] 容器里还没有要重建的环境。");
+        return;
+    }
+    let _ = writeln!(
+        writer,
+        "[围栏] 这些容器内环境已标成待重建（下次在沙箱里按新字母重新生成）："
+    );
+    for path in &change.retired {
+        let _ = writeln!(writer, "[围栏]   {}", path);
+    }
 }
 
 /// 目的：启动报告与 Web 概览共用的一份围栏事实：本机能力 + 本次授权后的路径级围栏。

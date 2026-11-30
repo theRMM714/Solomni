@@ -4,6 +4,7 @@
 //! 联动：由 `src/kernel/detail/view_drive_lifecycle.rs` 按平台选中。
 
 use super::super::view_drive;
+use crate::kernel::contracts::types::ViewLetterChange;
 use crate::kernel::detail::io::env;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -51,9 +52,14 @@ fn install_exit_hook(root: &Path) {
     }
 }
 
+/// 目的：视图盘开关现在生效吗——启动期先定字母也只在这个开关打开时做。
+pub(super) fn enabled_now() -> bool {
+    enabled(env::var("SOLOMNI_VIEW_DRIVE").as_deref())
+}
+
 /// 目的：分配本实例的视图盘；返回是否真的分配了。
 pub(super) fn begin(root: &Path) -> bool {
-    if !enabled(env::var("SOLOMNI_VIEW_DRIVE").as_deref()) {
+    if !enabled_now() {
         return false;
     }
     match view_drive::ensure_view_drive(root) {
@@ -83,6 +89,11 @@ pub(super) fn codec() -> Option<Arc<dyn PathCodec>> {
     view_drive::view_codec()
 }
 
+/// 目的：定或换预留字母（`want` 给出就用它，没给就沿用现有的）。
+pub(super) fn reserve_letter(root: &Path, want: Option<&str>) -> Result<ViewLetterChange, String> {
+    view_drive::reserve_view_letter(root, want)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{cleanup, enabled};
@@ -104,20 +115,33 @@ mod tests {
         let root = home.join("product-root");
         std::fs::create_dir_all(&root).expect("建假产品根");
         let pid = std::process::id();
-        let record = serde_json::json!([{
-            "letter": "Q:",
-            "root": root.to_string_lossy(),
-            "users": [{
-                "pid": pid,
-                "created": crate::kernel::detail::procs::created(pid).unwrap_or(0),
+        let record = serde_json::json!({
+            "reserved": "Q:",
+            "entries": [{
+                "letter": "Q:",
+                "root": root.to_string_lossy(),
+                "users": [{
+                    "pid": pid,
+                    "created": crate::kernel::detail::procs::created(pid).unwrap_or(0),
+                }],
             }],
-        }]);
+        });
         let record_dir = crate::kernel::domain::layout::state(&home);
         std::fs::create_dir_all(&record_dir).expect("建记录目录");
         let record_file = record_dir.join("view-drive.json");
         std::fs::write(&record_file, record.to_string()).expect("写记录");
         cleanup(&home);
-        assert!(!record_file.exists(), "退出清理后不该留下盘符登记");
+        // 条目撤掉、预留字母留着：盘符不常驻，字母要留到下次启动。
+        let text =
+            std::fs::read_to_string(&record_file).expect("退出清理后记录文件留着（还有预留字母）");
+        let left: serde_json::Value = serde_json::from_str(&text).expect("解析记录");
+        assert_eq!(left["reserved"], "Q:", "预留字母要留着：{}", text);
+        assert_eq!(
+            left["entries"].as_array().map(Vec::len),
+            Some(0),
+            "条目要撤干净：{}",
+            text
+        );
         let _ = std::fs::remove_dir_all(&home);
     }
 }

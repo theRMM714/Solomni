@@ -83,10 +83,11 @@
 | `src/kernel/detail/session/windows.rs` | `session` 的 Windows 后端：常驻服务拉起前的容器围栏准备 |
 | `src/kernel/detail/session/unix.rs` | `session` 的非 Windows 后端：没有容器围栏准备 |
 | `src/kernel/detail/view_drive.rs` | 视图盘模块门面：只有 Windows 有实现（`src/kernel/detail/view_drive/windows.rs`），其余平台为空模块 |
-| `src/kernel/detail/view_drive/windows.rs` | 视图盘的 Windows 实现：产品根映射成实例独占盘符、宿主与视图路径互译、按「pid + 进程创建时刻」登记归属与退出释放；归属已死（pid 被复用 / 创建时刻对不上 / 记录缺归属证据）与失效登记（映射已不在 / 目标不匹配 / 无人使用）在启动清扫与 `--fence-clean` 里摘掉，条目清空即删记录文件 |
-| `src/kernel/detail/view_drive_lifecycle.rs` | 视图盘生命周期门面：分配、清扫、释放与路径编解码；按平台选中 `src/kernel/detail/view_drive_lifecycle/{windows,unix}.rs` |
+| `src/kernel/detail/view_drive/windows.rs` | 视图盘的 Windows 实现：产品根映射成实例独占盘符、宿主与视图路径互译、按「pid + 进程创建时刻」登记归属与退出释放；预留字母（`reserved`）首次分配即落盘、之后每次启动复用——容器内生成的 `venv` / `node_modules` 把盘符写进了自己的文件，字母必须先于产物定死；换字母只由 `reserve_view_letter` 显式发起（目标字母被占就报错，不静默换），换过把会话沙箱里的 `.venv` / `venv` / `node_modules` 改名成 `<原名>.stale-<旧字母>` 待重建；归属已死（pid 被复用 / 创建时刻对不上 / 记录缺归属证据）与失效登记（映射已不在 / 目标不匹配 / 无人使用）在启动清扫与 `--fence-clean` 里摘掉，条目清空但 `reserved` 还在就保留记录文件 |
+| `src/kernel/detail/view_drive/windows/tests.rs` | 视图盘用例：盘符与路径互译、记录台账的清扫与归属判死、盘符写法归一、换字母时把会话沙箱里容器生成的环境改名待重建（`#[cfg(test)] mod tests;` 指向） |
+| `src/kernel/detail/view_drive_lifecycle.rs` | 视图盘生命周期门面：开关（`enabled`）、字母预留（`reserve_letter` 与 `ViewLetterChange`）、分配、清扫、释放与路径编解码；按平台选中 `src/kernel/detail/view_drive_lifecycle/{windows,unix}.rs` |
 | `src/kernel/detail/view_drive_lifecycle/windows.rs` | 视图盘生命周期的 Windows 后端：逃生口、真分配与释放、控制台终止（Ctrl+C / 关窗 / 注销 / 关机）时的退出清理 |
-| `src/kernel/detail/view_drive_lifecycle/unix.rs` | 视图盘生命周期的非 Windows 后端：不分配、编解码恒 `None` |
+| `src/kernel/detail/view_drive_lifecycle/unix.rs` | 视图盘生命周期的非 Windows 后端：开关恒关、没有字母可预留（`Err`）、不分配、编解码恒 `None` |
 | `src/kernel/detail/confine.rs` | 围栏**实现**门面：`trait Confine`（`capability` / `verify` / `effective_paths` / `local_relay` / `run`）与平台后端选择（Windows 另有自己的 `prepare_fence` 授权入口，不属于跨平台契约）——上层只认计划，平台差异全在四个实现里；另含 `FenceHost` 释放适配（台账动作在 `src/kernel/detail/ledger.rs`） |
 | `src/kernel/detail/confine/job.rs` | 守门进程的围栏作业：`FenceJob` 的 JSON 形态、启动命令（`launcher`）与执行转交（`run_fenced`）；策略由调用方传入；`NetPolicy::Local` 在 `local_relay()` 为假的平台上在这里拒绝执行 |
 | `src/kernel/detail/confine/prep.rs` | 围栏准备与机器级预授（门面）：`FencePrep` / `FenceStep` 的成败记录与步骤计时；机器级预授按平台经 `src/kernel/detail/confine/prep/windows.rs` / `src/kernel/detail/confine/prep/other.rs` 转交 |

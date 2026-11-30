@@ -18,7 +18,7 @@
 | `src/entry/assembly.rs` | 组合根的共用装配：把产品根变成各单元面；端口选型、适配器构造与依赖顺序只在这里落一次 |
 | `src/entry/root.rs` | 产品根规范化：纯词法拼接与归一化，取不到当前目录才退回 canonicalize |
 | `src/entry/toolchains.rs` | 启动期基础工具链：读 `.tools/toolchains/active.json`，校验目标与相对路径，把项目 bin 前置到 PATH 并设置工具环境；每次启动报告项目内 / 宿主回退（含 Windows 围栏可授权性）/ 缺失；不阻断启动 |
-| `src/entry/startup.rs` | 启动事实与首次引导：围栏能力与授权、Windows 首次授权问答、机器级预授提示，以及与 Web 概览共用的 `FenceReport`（没有启动门） |
+| `src/entry/startup.rs` | 启动事实与首次引导：围栏能力与授权、Windows 首次授权问答、机器级预授提示、视图盘字母（`resolve_view_letter`：预留字母被占时问人换一个，没有终端就按真实路径启动），以及与 Web 概览共用的 `FenceReport`（没有启动门） |
 | `src/entry/web.rs` | Web 通道启动：把围栏事实翻成呈现层结构后交给 `presentation::web::serve` |
 | `src/main.rs` | 组合根：启动形态、产品根规范化、基础工具链 → 启动相命令（有 `flags.command` 就地执行后退出）→ 启动对账与围栏能力报告 → Windows 首次授权 → 经 `entry::assembly` 装配各单元 → 交给 CLI 或 Web；执行环境在创建会话时选，本层不设全局要求 |
 | `src/entry/probes.rs` | 内部协议探针的入口：导出围栏环境与验证、出站 HTTPS、解归档、路由目录四个模式 |

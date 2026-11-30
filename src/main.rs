@@ -789,9 +789,25 @@ fn main() {
     // 视图盘记录：先清上一次崩溃 / 强杀留下的死登记——盘符映射是登录会话级的，进程死了也还在，
     // 所以死登记常见「映射还在、记录还在」；放在分配之前、不受开关影响，`SOLOMNI_VIEW_DRIVE=0` 时也要清。
     view_drive_sweep(&root);
+    // 字母先定、产物后生：容器里生成的 venv / node_modules 会把 cwd 的盘符写进自己的文件，所以要早于任何产物定死；
+    // 被别的程序占着时要人换一个；没有终端可问或用户放弃时本次按真实路径继续。
+    let letter_ready = !runtime_needed || {
+        let tty = std::io::stdin().is_terminal();
+        let letter_env = std::env::var("SOLOMNI_VIEW_LETTER").ok();
+        let stdin = std::io::stdin();
+        let mut reader = stdin.lock();
+        let mut writer = std::io::stderr();
+        entry::startup::resolve_view_letter(
+            &root,
+            tty,
+            letter_env.as_deref(),
+            &mut reader,
+            &mut writer,
+        ) == entry::startup::ViewLetterOutcome::Continue
+    };
     // 视图盘唯一的分配点：维护旗、探针与启动期早退都已返回；`std::process::exit` 不走 Drop，早分配必然泄漏盘符。
     // 一次性命令（`runtime: none`）不分配（跑完就退）；细节与逃生口见 `view_drive_begin`。
-    let view_drive = runtime_needed && view_drive_begin(&root);
+    let view_drive = runtime_needed && letter_ready && view_drive_begin(&root);
     // 核心搬到它自己的执行线程：此后呈现层只持有**入站面**——拿不到核心本体，也拿不到任何核心锁。
     let handle = match units::business::runtime::api::Handle::spawn(core) {
         Ok(h) => h,
