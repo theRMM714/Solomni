@@ -923,13 +923,24 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
                     );
                 }
             } else {
-                let block = tools.tools_block(&tools.face.allowed, tools.face.with_modules);
+                let block = tools.turn_block(&tools.face.allowed, tools.face.with_modules);
                 assert!(
                     !block.is_empty(),
                     "{} / {} 通道的说明块不能为空",
                     seat.label,
                     channel
                 );
+                // 机制说明也是回合事实：它与清单同处这一块，L0 身份块里不含它。
+                let mechanism = tools.prompt.mechanism(seat.role);
+                if !mechanism.trim().is_empty() {
+                    assert!(
+                        block.contains(mechanism.trim()),
+                        "{} / {} 通道的说明块没带这一席的机制说明：\n{}",
+                        seat.label,
+                        channel,
+                        block
+                    );
+                }
                 let leaks = out_of_face(&block);
                 assert!(
                     leaks.is_empty(),

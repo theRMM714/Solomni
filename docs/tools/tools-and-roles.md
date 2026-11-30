@@ -73,7 +73,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 - **写面不看参与者**：能力组只属于 agent，同一个 agent 换到哪一段，交出的文件面都相同。要压住某一段的写面与发布面，就把能力组写进该段的 `deny`——装配期直接从面里删掉（`suppress`），不靠调用时才拒。
 - 越权防线分两段：**来源合成的面**决定这一刻有哪些工具（在不在场），**流程段的 `deny`** 在装配期把整组能力从面里删掉（`suppress`，见 §三）。删完的面是唯一口径：提示词、原生声明与执行校验共用它，面里没有的调用一律被 `face_has` 拒绝（`src/units/business/agentloop/engine/tools.rs` 的 `run_branch`，先于任何执行）；运行期 `Policy::verdict_of` 仍按段判，作为同一份判据的兜底。
 
-- **注入口径（唯一）**：**总表不进提示词**。每回合由核心查"这一回合的身份能用的工具"：信封通道把说明与参数作为一条系统消息注入；原生通道由**声明槽**下发（名字 / 说明 / JSON Schema），不再重复文字清单，只保留 patch 这类声明表达不了的写法。
+- **注入口径（唯一）**：**总表不进提示词**，**身份块（L0）也不写机制与工具名**——两块系统消息分工见 [prompts.md](../prompt/prompts.md) 的「两层注入」：L0 是整场会话不变的身份 / 环境 / 调用约定，L1 是这一回合的机制说明 + 工具清单。每回合由核心查"这一回合的身份能用的工具"：信封通道把说明与参数作为一条系统消息注入；原生通道由**声明槽**下发（名字 / 说明 / JSON Schema），不再重复文字清单，只保留 patch 这类声明表达不了的写法。
 - **回执预算（唯一）**：所有工具回执（read / grep / list / shell / 模块工具 / 核心操作的只读核实）送回模型前受**两级预算**。第一级是单条静态上限 16k 字符（开头约 1/4、结尾约 3/4），超出时把正文换成「开头 + 结尾」。第二级按**本批**剩余上下文收紧：`ResultBudget` 取 `min(16k, (窗口 - 已用 - reserve) × 4 × 50% / 本批调用数)`，`reserve = min(2000 token, 窗口 / 10)`；算出的每条上限低于 1000 字符即视为上下文枯竭，**整批预检失败、任何工具都不执行**（避免 shell 已产生副作用却看不到回执）。只要没枯竭，生产者在生成回执时就按本批上限截断：read 只显示能放下的行，并只把实际显示的行记成观察事实；shell / 模块工具与核心操作的只读核实同受此限；会话层再用同一预算兜底，已按更大上限截过的回执允许二次收缩。截断加 `result.truncated`（原始字符数、实际保留数、本批上限）与 `result.truncated.context`（提示先压缩会话或分页读取）两条 `Note`；文件类续读给 read 的 offset/limit，执行类给「缩小命令输出 / 写到文件再 read」。实现唯一在 `src/kernel/domain/budget.rs`，本机与虚拟机档都经过它；read 的续读 offset、shell 的状态行 / 末行都在尾部，因此保留。
 
 | 回合 | 参与者 | 这一份是什么 |
@@ -125,10 +125,10 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 - `--audit=structure` 只比文件与文档结构，不解析这些声明；改参与者 / 工具表要跑全量入口（或至少 `src/tests/detail/` 的用例）。
 - 可解释性的约束：
 
-- **工具面能被问出来**：`explain_tools`（`session_id` 必填，`agent` / `loop` / `role` 可选）按会话 meta 重算面并回一份报告——每个来源交了哪些 id、合并后的面、每个 id 的授权判定与理由（`Allow` / `Ask` / `Deny`）、面里有但总表与模块工具表都没有的孤儿 id（`src/units/business/agentloop/domain/explain.rs`）。
+- **工具面能被问出来**：`explain_tools`（`session_id` 必填，`agent` / `loop` / `role` 可选）按会话 meta 重算面并回一份报告——每个来源交了哪些 id、合并后的面、每个 id 的授权判定与理由（`Allow` / `Ask` / `Deny`）、面里有但总表与模块工具表都没有的孤儿 id、以及**文本点名了面外的工具**（`leaks`：拿这一席的静态提示词段与装上的模块 `brief` / `system`，按词边界找"点了名、面里却没有"的 id；`src/units/business/agentloop/domain/explain.rs`）。
 - **解释与装配同源**：报告走同一条取数（`tool_table` → 参与者位动作 → `build_sources` → 逐个 `offer` 再合并，`offers_of` / `merge_offers` 由 `face_of` 与解释共用，抑制由同一个 `suppress` 算），所以解释不会与真实放行不一致。
 - **拒绝也说得清上下文**：越权（`note_unauthorized`）与未知工具（`check_call`）的回执写明当时在哪个段 / 参与者、这一回合的面里实际有哪些 id（`src/units/business/agentloop/engine/tools.rs`），模型据此换来源或改口，不必反复试同一个名字。
-- CLI 入口：`explain <会话> [--agent <名>] [--loop <段>] [--role <参与者>]` 打印可读行文（头行 → 来源 → 逐 id 判定与理由 → 孤儿），`--json` 打原始报告。
+- CLI 入口：`explain <会话> [--agent <名>] [--loop <段>] [--role <参与者>]` 打印可读行文（头行 → 来源 → 逐 id 判定与理由 → 孤儿 → 文本点名了面外的工具），`--json` 打原始报告。
 
 ## 四、动作与分发（一张表，两条执行路径）
 

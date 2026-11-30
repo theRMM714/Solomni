@@ -321,9 +321,9 @@ pub(crate) fn work_root_walks_to_the_top_across_nested_sub_sessions() {
     assert_eq!(root_of(&low).unwrap(), top, "第三层也锚在顶");
 }
 
-/// 目的：身份块里的机制说明按**席位**取：有这份说明的拿得到，没有的不拿。
+/// 目的：身份块（L0）只写整场会话不变的事实：**不带任何参与者位的机制说明**，也逐字可复现。
 #[test]
-pub(crate) fn identity_takes_the_mechanism_of_its_seat() {
+pub(crate) fn identity_carries_no_seat_mechanism_and_renders_the_same_twice() {
     let prompt = test_prompts();
     let mode = crate::units::pure::registry_model::api::ToolMode::Envelope;
     let identity = |role: &str| {
@@ -335,18 +335,24 @@ pub(crate) fn identity_takes_the_mechanism_of_its_seat() {
     let discussant = identity("discussant");
     let executor = identity("executor");
     let proxy = identity("proxy");
-    let planner_role = identity("planner");
-    assert!(solo.contains("单 agent 工作"), "{}", solo);
-    assert!(discussant.contains("动词"), "{}", discussant);
-    assert!(executor.contains("收尾如实回报"), "{}", executor);
-    assert!(proxy.contains("派完活就让出回合"), "{}", proxy);
-    assert!(!solo.contains("派完活就让出回合"), "各拿自己那一份");
-    assert!(!discussant.contains("单 agent 工作"), "各拿自己那一份");
-    assert!(
-        !planner_role.contains("== 这个系统怎么运转 =="),
-        "没配说明的参与者不拿机制说明：{}",
-        planner_role
-    );
+    assert_eq!(solo, identity("solo"), "同一份参数渲染两次必须逐字相等");
+    for (role, text) in [
+        ("solo", &solo),
+        ("discussant", &discussant),
+        ("executor", &executor),
+        ("proxy", &proxy),
+    ] {
+        let mechanism = prompt.mechanism(role);
+        assert!(!mechanism.trim().is_empty(), "{} 有机制说明", role);
+        assert!(
+            !text.contains(mechanism.trim()),
+            "{} 的机制说明不该进身份块（L0），应随回合注入：{}",
+            role,
+            text
+        );
+    }
+    assert_eq!(solo, discussant, "L0 只随会话变，不随参与者位变");
+    assert_eq!(solo, executor, "L0 只随会话变，不随参与者位变");
 }
 
 /// 目的：子树里任一节点在生成中就**整体拒绝**：不能删到一半留下半个状态。

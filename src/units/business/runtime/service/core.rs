@@ -56,6 +56,9 @@ pub struct Core {
     pub(super) policies: crate::units::business::sandbox::api::SandboxPolicies,
     /// 目的：工作台策略表——会话只按会话声明里的策略 id 取；工具面解释与视图能力位都读它。
     pub(super) bench_policies: Arc<dyn crate::units::business::workbench::api::BenchPolicies>,
+    /// 目的：提示词册的入站面——解释工具面时要读这一席的静态文本（查"文本点了名、面里没有"）；
+    ///   会话自己按同一份端口渲染，这里只多持一个引用，不另存文本。
+    pub(super) prompt: Arc<dyn crate::units::business::prompt::api::Prompt>,
 }
 
 /// 目的：在世会话形态（`turn_state` 的状态类型）：测试访问器用它读会话内容。
@@ -155,6 +158,7 @@ impl Core {
             Arc::clone(&log),
         );
         let c = Core {
+            prompt: Arc::clone(&prompt),
             authority: Arc::new(crate::kernel::api::fence::FenceAuthority::new(false, false)),
             fence_ensure: None,
             registry,
@@ -503,6 +507,19 @@ impl Core {
         } else {
             role
         };
+        // 对账素材：这一席会收进提示词的静态段 + 它装的模块说明。
+        // 模块文本按模块进册子（每个模块各写各的 brief/system），所以按模块逐条给，段标签带上模块 id。
+        let mut texts = self.prompt.audit_texts(role);
+        for m in &modules {
+            texts.push((
+                format!("模块 {} 的能力摘要", m.manifest.id),
+                m.manifest.brief.clone(),
+            ));
+            texts.push((
+                format!("模块 {} 的工具用法", m.manifest.id),
+                m.manifest.system.clone(),
+            ));
+        }
         Ok(crate::units::business::agentloop::api::explain(
             crate::units::business::agentloop::api::ExplainInput {
                 kind: &meta.spec.kind,
@@ -519,6 +536,7 @@ impl Core {
                 workspace_params: &meta.workspace.params,
                 loops: self.decls.loops(),
                 book: &book,
+                texts: &texts,
             },
         ))
     }

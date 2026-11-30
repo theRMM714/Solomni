@@ -26,6 +26,27 @@ impl Prompt for Prompts {
         render(&self.core.env_for(&facts), vars)
             .expect("提示词渲染失败：变量缺失属于装配错误，须修复 prompts/ 或调用方")
     }
+
+    fn audit_texts(&self, role: &str) -> Vec<(String, String)> {
+        let core = &self.core;
+        let mut out: Vec<(String, String)> = vec![
+            ("agent.system".to_string(), core.agent.system.clone()),
+            ("proxy.system".to_string(), core.proxy.system.clone()),
+            (
+                "tool_calling.envelope".to_string(),
+                core.tool_calling_envelope.clone(),
+            ),
+            (
+                "tool_calling.native".to_string(),
+                core.tool_calling_native.clone(),
+            ),
+        ];
+        let mechanism = core.mechanisms_for(role);
+        if !mechanism.trim().is_empty() {
+            out.push((format!("mechanism[{}]", role), mechanism));
+        }
+        out
+    }
 }
 
 /// 目的：组合根专用：装载册子（缺文件 / 缺键 = 装配错误，如实报错）。

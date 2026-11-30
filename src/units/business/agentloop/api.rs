@@ -20,7 +20,7 @@ pub use crate::units::business::agentloop::domain::assembly::{
 };
 #[allow(unused_imports)]
 pub use crate::units::business::agentloop::domain::explain::{
-    ExplainInput, ExplainReport, SourceOffer, ToolLine, explain,
+    ExplainInput, ExplainReport, Leak, SourceOffer, ToolLine, explain,
 };
 #[allow(unused_imports)]
 pub use crate::units::business::agentloop::domain::member_tools::{

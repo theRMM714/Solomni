@@ -360,12 +360,15 @@ impl MemberTools {
         self.reply_seq
     }
 
-    /// 目的：**本回合的工具说明块**：核心按这一回合的身份（ids）现渲染，只列这一回合真能调的。
+    /// 目的：**本回合的回合事实块**（L1）：这一席的机制说明 + 这一回合真能调的工具。
     ///   为什么不是系统提示里的整本总表：模型会照着给的清单去调工具，列出必然被拒的等于请它去撞墙；
     ///   总表只该留在核心手里当校验判据（见 docs/tools/tools-and-roles.md 二、三之二）。
-    ///   为什么随回合：同一个 agent 会话会用两种身份干活（说话 / 干活），能用的工具随回合变。
-    ///   空串 = 这一回合没有可用工具（调用方不注入空块）。
-    pub(crate) fn tools_block(&self, ids: &[String], with_modules: bool) -> String {
+    ///   为什么随回合：同一个 agent 会话会换参与者位干活（说话 / 干活），机制说明与能用的工具都随位变；
+    ///   身份块只写整场会话不变的事实，凡是"这一回合才成立"的都归这里。
+    ///   空串 = 这一回合既没有机制说明也没有可用工具（调用方不注入空块）。
+    pub(crate) fn turn_block(&self, ids: &[String], with_modules: bool) -> String {
+        // 机制说明按参与者位从册子里取（对应关系是数据，这里只做匹配）；它与工具清单同属"这一回合才成立"的事实。
+        let mechanism = self.prompt.mechanism(&self.face.role);
         // 原生通道的工具面由**声明槽**下发（名字 / 说明 / JSON Schema），这里不再重复文字清单：
         // 只保留声明表达不了的内容（patch 的自由格式写法）。信封通道仍由这段文字承载全部工具说明。
         let native = self.face.mode == crate::units::pure::registry_model::api::ToolMode::Native;
@@ -389,12 +392,19 @@ impl MemberTools {
             parts.push(self.face.notes.module_tools.clone());
             parts.push(self.face.notes.module_tool_params.clone());
         }
-        if parts.is_empty() {
-            return String::new();
+        let tools = if parts.is_empty() {
+            String::new()
+        } else {
+            self.face
+                .tools_this_turn
+                .replace("{{tools}}", &parts.join("\n"))
+        };
+        let mechanism = mechanism.trim();
+        match (mechanism.is_empty(), tools.is_empty()) {
+            (true, _) => tools,
+            (false, true) => mechanism.to_string(),
+            (false, false) => format!("{}\n\n{}", mechanism, tools),
         }
-        self.face
-            .tools_this_turn
-            .replace("{{tools}}", &parts.join("\n"))
     }
 }
 
