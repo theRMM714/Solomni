@@ -545,7 +545,7 @@ pub struct Admission {
 impl Admission {
     /// 目的：按一份配额建三道闸；`Limits::default()` 全是 0（不限制），只给未装配的场合。
     pub fn new(limits: Limits) -> Admission {
-        let admission = Admission {
+        Admission {
             limits: Mutex::new(limits),
             outbound: Arc::new(Gate::new(
                 "出站",
@@ -562,8 +562,7 @@ impl Admission {
                 true,
             )),
             loopback: Arc::new(Gate::new("回环", limits.loopback, 0, 0, false)),
-        };
-        admission
+        }
     }
 
     /// 目的：热更新配额——已在跑的不打断；新请求按新值重新判定，等待者被唤醒重查。

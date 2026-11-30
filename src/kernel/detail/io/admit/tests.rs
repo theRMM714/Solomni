@@ -36,11 +36,9 @@ fn a_third_request_waits_for_a_free_slot() {
     }));
     let first = admission
         .acquire_outbound(Lane::Interactive, "llm:a", &wait_ms(1_000))
-        .ok()
         .expect("第一个名额");
     let second = admission
         .acquire_outbound(Lane::Interactive, "llm:b", &wait_ms(1_000))
-        .ok()
         .expect("第二个名额");
 
     let (ready_tx, ready_rx) = mpsc::channel();
@@ -49,7 +47,6 @@ fn a_third_request_waits_for_a_free_slot() {
     let handle = thread::spawn(move || {
         let permit = worker
             .acquire_outbound(Lane::Interactive, "llm:c", &wait_ms(3_000))
-            .ok()
             .expect("第三个名额");
         ready_tx.send(permit.lane).expect("回报车道");
         release_rx.recv().expect("等待放行");
@@ -81,7 +78,6 @@ fn background_yields_to_a_queued_interactive_request() {
     }));
     let background = admission
         .acquire_outbound(Lane::Background, "provision", &wait_ms(1_000))
-        .ok()
         .expect("后台占住唯一名额");
 
     let (bg_tx, bg_rx) = mpsc::channel();
@@ -89,7 +85,6 @@ fn background_yields_to_a_queued_interactive_request() {
     let bg_handle = thread::spawn(move || {
         let lane = bg_worker
             .acquire_outbound(Lane::Background, "provision", &wait_ms(3_000))
-            .ok()
             .expect("后台第二个名额")
             .lane;
         bg_tx.send(lane).expect("回报后台");
@@ -101,7 +96,6 @@ fn background_yields_to_a_queued_interactive_request() {
     let fg_handle = thread::spawn(move || {
         let permit = fg_worker
             .acquire_outbound(Lane::Interactive, "llm", &wait_ms(3_000))
-            .ok()
             .expect("交互名额");
         fg_tx.send(permit.lane).expect("回报交互");
         fg_release_rx.recv().expect("等待放行");
@@ -142,7 +136,6 @@ fn owner_budget_refuses_and_names_the_owner() {
     });
     let _first = admission
         .acquire_process(Lane::Interactive, "fence:lease-7", &wait_ms(100))
-        .ok()
         .expect("第一个子进程");
     let error =
         refused(admission.acquire_process(Lane::Interactive, "fence:lease-7", &wait_ms(100)));
@@ -159,7 +152,6 @@ fn a_cancelled_wait_returns_promptly() {
     }));
     let held = admission
         .acquire_outbound(Lane::Interactive, "llm:a", &wait_ms(1_000))
-        .ok()
         .expect("占住名额");
 
     let cancelled = Arc::new(AtomicBool::new(false));
@@ -186,7 +178,6 @@ fn raising_the_limit_wakes_a_waiter() {
     }));
     let held = admission
         .acquire_outbound(Lane::Interactive, "llm:a", &wait_ms(1_000))
-        .ok()
         .expect("占住名额");
 
     let (tx, rx) = mpsc::channel();
@@ -194,7 +185,6 @@ fn raising_the_limit_wakes_a_waiter() {
     let handle = thread::spawn(move || {
         let permit = worker
             .acquire_outbound(Lane::Interactive, "llm:b", &wait_ms(3_000))
-            .ok()
             .expect("热更新后放行");
         tx.send(permit.lane).expect("回报");
     });
@@ -220,7 +210,6 @@ fn a_timeout_is_recorded_in_the_recent_events() {
     });
     let held = admission
         .acquire_outbound(Lane::Interactive, "llm:a", &wait_ms(1_000))
-        .ok()
         .expect("占住名额");
     let error = refused(admission.acquire_outbound(Lane::Interactive, "llm:b", &wait_ms(20)));
     assert_eq!(error.reason, Reason::Timeout);
@@ -241,7 +230,7 @@ fn loopback_refuses_at_the_limit_and_releases_on_drop() {
         loopback: 1,
         ..Limits::default()
     });
-    let guard = admission.try_loopback("转录中心").ok().expect("第一个请求");
+    let guard = admission.try_loopback("转录中心").expect("第一个请求");
     let error = refused_loop(admission.try_loopback("转录中心"));
     assert_eq!(error.reason, Reason::LoopbackFull);
     assert!(error.to_string().contains("转录中心"));
@@ -258,12 +247,10 @@ fn dropping_a_permit_returns_the_slot() {
     });
     let permit = admission
         .acquire_process(Lane::Interactive, "fence:a", &wait_ms(100))
-        .ok()
         .expect("第一个子进程");
     drop(permit);
     let again = admission
         .acquire_process(Lane::Interactive, "fence:a", &wait_ms(100))
-        .ok()
         .expect("释放后可再取");
     assert_eq!(admission.snapshot().processes.active, 1);
     drop(again);
