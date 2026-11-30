@@ -16,7 +16,7 @@ impl SeedServer {
     pub(super) fn start(docs: &SeedDocs) -> Result<SeedServer, String> {
         let user_data = docs.user_data.clone();
         let meta_data = docs.meta_data.clone();
-        let server = net::serve(0, 64 * 1024, move |call| {
+        let server = net::serve(0, 64 * 1024, "cloud-init", move |call| {
             let path = call.path.split(['?', '#']).next().unwrap_or("");
             match path {
                 "/user-data" => Answer::new(200, user_data.clone()),
