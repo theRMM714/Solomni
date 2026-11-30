@@ -93,7 +93,7 @@ pub(crate) fn pick_source(
     on_line(&format!("测速选源（{} 个候选，各探 2 MB）...", urls.len()));
     let mut samples: Vec<(String, u16, f64)> = Vec::new();
     for u in urls {
-        let (code, kbps) = probe_speed(agent, u);
+        let (code, kbps) = probe_speed(agent, u)?;
         on_line(&format!("  {:.0} KB/s  [http {}]  {}", kbps, code, u));
         samples.push((u.clone(), code, kbps));
     }
@@ -117,33 +117,31 @@ pub(crate) fn choose_fastest(samples: &[(String, u16, f64)]) -> Result<String, S
 }
 
 /// 目的：一次 2 MB 的范围 GET，回 (状态码, KB/s)；网络层失败记 000（与 curl 的观感一致）。
-/// 约束：非 2xx 再试一次——受限网络上瞬时重置很常见，只探一次会把可达源误杀。
-pub(crate) fn probe_speed(agent: &ureq::Agent, url: &str) -> (u16, f64) {
-    let first = probe_speed_once(agent, url);
+/// 约束：非 2xx 再试一次——受限网络上瞬时重置很常见，只探一次会把可达源误杀；
+///   准入拒绝作为 `Err` 交给选源（不能伪装成 000，否则会误导成代理 / 网络故障）。
+pub(crate) fn probe_speed(agent: &ureq::Agent, url: &str) -> Result<(u16, f64), String> {
+    let first = probe_speed_once(agent, url)?;
     if (200..300).contains(&first.0) {
-        return first;
+        return Ok(first);
     }
     probe_speed_once(agent, url)
 }
 
-pub(crate) fn probe_speed_once(agent: &ureq::Agent, url: &str) -> (u16, f64) {
-    let _permit = match background_permit("provision") {
-        Ok(permit) => permit,
-        Err(_) => return (0, 0.0),
-    };
+pub(crate) fn probe_speed_once(agent: &ureq::Agent, url: &str) -> Result<(u16, f64), String> {
+    let _permit = background_permit("provision")?;
     let started = Instant::now();
     let resp = match agent.get(url).header("Range", "bytes=0-2097151").call() {
         Ok(r) => r,
-        Err(_) => return (0, 0.0),
+        Err(_) => return Ok((0, 0.0)),
     };
     let code = resp.status().as_u16();
     if !(200..300).contains(&code) {
-        return (code, 0.0);
+        return Ok((code, 0.0));
     }
     let mut reader = resp.into_body().into_reader().take(2 * 1024 * 1024);
     let bytes = io::copy(&mut reader, &mut io::sink()).unwrap_or(0);
     let secs = started.elapsed().as_secs_f64().max(0.001);
-    (code, bytes as f64 / 1024.0 / secs)
+    Ok((code, bytes as f64 / 1024.0 / secs))
 }
 
 /// 目的：分片路径（`.part`）——下载先写它再改名，半截文件不会被当成缓存。
