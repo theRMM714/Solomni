@@ -60,7 +60,7 @@ fn area_usage(root: &Path) -> AreaUsage {
 }
 
 pub struct FsWorkspace {
-    /// 会话根（产品根下的 session/）。
+    /// 会话根（数据根的 session/）。
     sessions: PathBuf,
     /// 用量缓存：session + agents → (取数时刻, 结果)。只读路径，过 TTL 重算。
     usage: Mutex<HashMap<String, (Instant, WorkUsage)>>,
