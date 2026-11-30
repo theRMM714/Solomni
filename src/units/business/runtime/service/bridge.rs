@@ -315,7 +315,7 @@ impl crate::units::business::proxy::api::ProxyHost for ProxyBridge {
         let handle = self.handle.lock().unwrap_or_else(|e| e.into_inner());
         // 模型侧只是**适配器**：调用者身份 + 载荷交给唯一实现（建会话 + 建好就开工）。
         let caller = crate::units::business::runtime::api::Caller::Role {
-            role: "core_proxy".to_string(),
+            role: "proxy".to_string(),
             work: spec.parent.clone().unwrap_or_default(),
             agent: SPEAKER.to_string(),
         };
@@ -392,7 +392,7 @@ impl crate::units::business::proxy::api::ProxyHost for ProxyBridge {
         let handle = self.handle.lock().unwrap_or_else(|e| e.into_inner());
         // 模型侧只是**适配器**：调用者身份 + 控制语义交给唯一实现。
         let caller = crate::units::business::runtime::api::Caller::Role {
-            role: "core_proxy".to_string(),
+            role: "proxy".to_string(),
             work: session.to_string(),
             agent: SPEAKER.to_string(),
         };

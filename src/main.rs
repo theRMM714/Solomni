@@ -454,7 +454,7 @@ fn main() {
     let toolexec: Arc<dyn units::business::tools::api::ToolExec + Send + Sync> = tools_svc.clone();
     let systools: Arc<dyn units::business::tools::api::Tools + Send + Sync> = tools_svc;
 
-    // 流程段、角色与工具总表必须自洽（角色位里的机制动作都在总表）：
+    // 流程段、角色与工具总表必须自洽（参与者位里的机制动作都在总表）：
     // 悬空引用是装配错误，与上面的工具总表自检同一条时机。
     let loop_problems = units::business::conversation::session::api::loop_problems(
         decls.loops(),

@@ -133,7 +133,7 @@ pub struct RebuildSpec<'a> {
 
 /// 目的：装配一条代理会话所需的全部事实（参数、席事实、通道、预算、模型与过期清理开关）。
 pub struct ProxySpec<'a> {
-    /// 目的：会话参数（身份是席位提示词 `core_proxy`）。
+    /// 目的：会话参数（身份是席位提示词 `proxy`）。
     pub params: SessionParams,
     /// 目的：这一席的工具面事实。
     pub member: MemberSpec<'a>,

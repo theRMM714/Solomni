@@ -21,7 +21,7 @@ use crate::units::pure::registry_model::api::AgentMeta;
 pub struct Identity {
     /// 目的：流程段 id（standard / discuss / execute / proxy）。
     pub loop_id: String,
-    /// 目的：这一段里的角色 id（solo / discussant / planner / executor / core_proxy…）。
+    /// 目的：这一段里的角色 id（solo / discussant / planner / executor / proxy…）。
     pub role: String,
 }
 

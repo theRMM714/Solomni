@@ -10,7 +10,7 @@
 ## 一、形态
 - **执行席按 agent 一会话**（含同 agent 串行）、**讨论回合开工具循环**（能只读核实、拿不到模块工具）、**讨论由核心驱动**（泵只决定"该问谁"，成员回合在它自己的会话里跑，核实行与回合标记都落进那个会话；主会话只留"谁说了什么"）。
 - **会话类型是落盘的声明，不是分支**：建会话时把类型表里那一条解析成 `SessionSpec`（`kind` / `name` / `loop_id` / `role` / `flows` / `auto` / `sources` / `system_tools`）写进 `meta.yaml`，之后装配只看这份声明——有流程就按流程装配，没有就一个 agent 直接轮循环（`spec.driven()`）；代码里没有「形态枚举」，也不按 id 分支（「整块交给核心」看 `auto`，不看名字）。类型 id 同时是命令与落盘用的词（ASCII），`name` 只给界面显示，`hint` 是选类型时的一句说明。
-- **会话类型是数据**：一个会话类型就是一串流程 id，声明在 `systools/profiles.yaml`（自带 single / collab / proxy 三条；`flows` 为空 = 没有流程、直接轮循环）。每条写清 `id`（命令与落盘用）、`name`（界面显示）、`hint`（一句说明）、`flows`、`auto`（这个类型整块交给核心：没有名单也没有需求）、`agent_visible`（**agent** 能不能用 `create_session` 建它；默认 false = 只有人经呈现层能建，人的入口不受它限制）、`sources`（挂哪几个工具来源：`agent` / `module` / `loop` / `workspace` / `profile`）、`system_tools`（系统工具 id，建会话时展开进 `meta`），以及**没有流程时**坐的静止段 `loop`（如 `standard` / `proxy`，解析成它唯一那个角色位）。**角色与角色位不在这里报**：一个流程段由哪些角色出演（`core: true` = 核心通道，不进成员表；其余是成员角色，角色位各报 `min` 员与它交的机制动作）是段自己的声明，在 `systools/loops.yaml` 的 `loops`（新增流程段在那里加一条，写了 `builder` 的才能当流程；角色本身在同文件的 `roles`）。装配期校验：id 唯一且不含空白、流程已注册且不重复出现、没有流程的类型要有静止段且它不能是流程段、有流程的类型不该再声明静止段、每个流程至少各有一个核心角色与成员角色、角色位引用的角色在册且它交的动作都在工具总表里；各流程成员角色位人数取最大折成 `min_agents`：建会话时人数不够就直接拒绝，代拟名单由流程在建组时判（跨表规则在 `src/units/business/session_model/domain/decls.rs` 的 `SessionDecls::validate`，装载在 `src/units/business/session_model/detail/yaml_decls.rs`）。
+- **会话类型是数据**：一个会话类型就是一串流程 id，声明在 `systools/profiles.yaml`（自带 single / collab / proxy 三条；`flows` 为空 = 没有流程、直接轮循环）。每条写清 `id`（命令与落盘用）、`name`（界面显示）、`hint`（一句说明）、`flows`、`auto`（这个类型整块交给核心：没有名单也没有需求）、`agent_visible`（**agent** 能不能用 `create_session` 建它；默认 false = 只有人经呈现层能建，人的入口不受它限制）、`sources`（挂哪几个工具来源：`agent` / `module` / `loop` / `workspace` / `profile`）、`system_tools`（系统工具 id，建会话时展开进 `meta`），以及**没有流程时**坐的静止段 `loop`（如 `standard` / `proxy`，解析成它唯一那个角色位）。**参与者与参与者位不在这里报**：一个流程段由哪些参与者出演（参与者只是 `roles` 白名单里的一个 id，没有提示词、也没有核心 / 成员之分；参与者位各报 `min` 员与它交的机制动作）是段自己的声明，在 `systools/loops.yaml` 的 `loops`（新增流程段在那里加一条，写了 `builder` 的才能当流程；参与者白名单在同文件的 `roles`）。装配期校验：id 唯一且不含空白、流程已注册且不重复出现、没有流程的类型要有静止段且它不能是流程段、有流程的类型不该再声明静止段、流程段至少一个参与者位、静止段恰好一个、参与者位引用的参与者在册且它交的动作都在工具总表里；每个流程段把它的参与者位人数求和，一条会话类型的几个流程段取最大，折成 `min_agents`（这一串流程开跑至少要有几个 agent，每段都得在自己的会话里跑得起来）：建会话时人数不够就直接拒绝，代拟名单由流程在建组时判（跨表规则在 `src/units/business/session_model/domain/decls.rs` 的 `SessionDecls::validate`，装载在 `src/units/business/session_model/detail/yaml_decls.rs`）。
 - **形状只由类型表定**：没有现拼流程的旁路——`create_session` 的 `kind` 必填，表里没有的类型直接建不出来（`Work::create` 报「会话类型表里没有「…」这个类型」，`src/units/business/work/service/create.rs`）。两扇门共用同一份类型表，但收窄面不同：**人经呈现层**只按「表里有没有」判；**agent** 的 `create_session` 只收 `agent_visible: true` 的类型（`catalog_agents` 的 `scope=types` 也只列这一组，`src/units/business/proxy/service/proxy.rs` 的 `resolve_new_session` 按 `catalog.kinds` 校验）。
 - **复合流程按段推进、按段恢复**：一条类型的多个流程段由 `Sequence` 串起来，前一段收尾就把产物（`Artifact`）原样交给下一段并把行号接上；每推进一段写一条 `kind = stage` 的落盘事实（`seq[i]`、切点行号、交出的产物），重建时据此**只造起跑点之后的段**，当前段只拿切点之后的转录窗口（`src/units/business/turn_state/domain/stage.rs`、`src/units/business/turn_state/domain/sequence.rs`、`src/units/business/turn_state/domain/flows.rs`）。产物种类与本段 `produces` / 下一段 `accepts` 对不上就停在原地并记一条提示，不静默推进；进度事实缺失或段表变了（事实指向的段不在了）就退回第一段重推。
 - **agent 会话在第一个回合按需建**。
@@ -223,7 +223,7 @@ session/<工作名>/
 | 节点没过 | `node_rework` / `node_say`（同上） |
 
 - 工具层那一问（围栏装不上）自带 `kind = fence` 与 `payload`，选项是 `fence_unfenced_once` / `fence_abort`（见 [docs/kernel/README.md](../kernel/README.md)）。
-- **策略提出的那一问**：流程段可以在 `Loop.ask` 里声明「这一段里哪些动作要用户点头」，引擎把这一次调用翻成一张 `kind = policy` 的卡（`src/units/business/agentloop/domain/policy.rs` 的 `ask_card`：`name` 是 agent，`body` 是策略给的理由，`detail` 写明段与角色，选项固定 `allow` / `deny`），走同一条队、同一套落盘。**只有答了 `allow` 才执行**；`deny`、没人答、被停止、构不出选项，以及这一趟没有可回答的前端，一律当没放行——回执写明这一次没有执行（`src/units/business/agentloop/engine/tools.rs` 的 `gate`）。
+- **策略提出的那一问**：流程段可以在 `Loop.ask` 里声明「这一段里哪些动作要用户点头」，引擎把这一次调用翻成一张 `kind = policy` 的卡（`src/units/business/agentloop/domain/policy.rs` 的 `ask_card`：`name` 是 agent，`body` 是策略给的理由，`detail` 写明段与参与者，选项固定 `allow` / `deny`），走同一条队、同一套落盘。**只有答了 `allow` 才执行**；`deny`、没人答、被停止、构不出选项，以及这一趟没有可回答的前端，一律当没放行——回执写明这一次没有执行（`src/units/business/agentloop/engine/tools.rs` 的 `gate`）。
 
 ### 泵的状态机
 
@@ -302,7 +302,7 @@ session/<工作名>/
 
 - **模块工具只在执行回合给**：讨论回合的会话类型（`collab` 的子会话）不挂 `module` 来源，所以拿不到"干活"的手段——不是"被拒绝"，是**没有**。
 - **这一份工具面是随回合注入的**：核心查"这一回合的身份能用的工具"。信封通道把那一份（说明 + 参数）作为一条系统消息放进该回合的上下文；原生通道由**声明槽**下发名字 / 说明 / JSON Schema，不再重复文字清单（只保留 patch 这类声明表达不了的写法）。**整本工具总表不进提示词**——列了必然被拒的工具等于请模型去撞墙（细则见 [tools-and-roles.md](../tools/tools-and-roles.md) 二）。
-- 工具来源（src/units/business/session_model/domain/tools.rs 的 `ToolSource`）**各自交 id**：agent 按能力组交文件面与执行面、module 交限定 id、loop 交当前这一回合（段 + 角色）的机制动作、workspace 交 `work_*`、profile 交会话类型声明的系统工具；这一面由**唯一装配机**现拼（src/units/business/agentloop/domain/assemble.rs 的 `assemble` → `FaceInput` / `SeatFace`，实现见 `sources.rs`）：发放（提示词块与原生声明槽）与越权校验同出一份清单，代码里不另写名单。回合只携带**段与角色**（`TurnRun.loop_id` / `TurnRun.role`）：每回合驱动换身份时由会话现拼这一身份的面并还原（AgentSession::enter_identity → MemberTools::enter_identity）；节点 / 单 agent 回合在准备段就把身份装进会话，不沿用会话出生时的面（见 [tools-and-roles.md](../tools/tools-and-roles.md) 三）。
+- 工具来源（src/units/business/session_model/domain/tools.rs 的 `ToolSource`）**各自交 id**：agent 按能力组交文件面与执行面、module 交限定 id、loop 交当前这一回合（段 + 参与者）的机制动作、workspace 交 `work_*`、profile 交会话类型声明的系统工具；装配期再按流程段的 `deny` 把抑制的整组能力从面里删掉（`assemble` 的 `suppress`），删完的面同时进提示词、原生声明与调用校验；这一面由**唯一装配机**现拼（src/units/business/agentloop/domain/assemble.rs 的 `assemble` → `FaceInput` / `SeatFace`，实现见 `sources.rs`）：发放（提示词块与原生声明槽）与越权校验同出一份清单，代码里不另写名单。回合只携带**段与角色**（`TurnRun.loop_id` / `TurnRun.role`）：每回合驱动换身份时由会话现拼这一身份的面并还原（AgentSession::enter_identity → MemberTools::enter_identity）；节点 / 单 agent 回合在准备段就把身份装进会话，不沿用会话出生时的面（见 [tools-and-roles.md](../tools/tools-and-roles.md) 三）。
 - **派发三类来源同一条路径**：这一回合的工具面里，系统工具走 `ToolExec::run_builtin`，模块工具走 `dispatch_external`，**核心自有工具**（代理工具等）问注入的 `ToolHandler` 谁认领它——三类同一条路径（`src/kernel/ports.rs` 的 `ToolHandler`，见 [architecture/README.md](../architecture/README.md) §二）。加一类工具只注册一个 handler，不改循环。
 
 ### 四之一、会话参数与对话分开
@@ -445,7 +445,7 @@ session/<工作名>/
 ## 十一、联动
 
 - 任务链、审查关卡、验收与边界：见 [task-chain.md](../collab/task-chain.md)
-- 系统工具、流程段与角色（谁能用哪些工具）：见 [tools-and-roles.md](../tools/tools-and-roles.md)
+- 系统工具、流程段与参与者（谁能用哪些工具）：见 [tools-and-roles.md](../tools/tools-and-roles.md)
 - 协作流程的产品视角：见 [PRODUCT.md](../../PRODUCT.md)
 
 ## 检查
@@ -455,7 +455,7 @@ session/<工作名>/
 
 ## 路由
 - 任务链与审查关卡：[../collab/task-chain.md](../collab/task-chain.md)
-- 工具、流程段与角色：[../tools/tools-and-roles.md](../tools/tools-and-roles.md)
+- 工具、流程段与参与者：[../tools/tools-and-roles.md](../tools/tools-and-roles.md)
 - 呈现层契约：[../presentation/contracts.md](../presentation/contracts.md)
 - 权限语义：[../permission/README.md](../permission/README.md)
 - 架构约束：[architecture/README.md](../architecture/README.md)

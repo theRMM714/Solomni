@@ -250,10 +250,18 @@ pub(crate) fn discussion_member_cannot_write_even_though_its_agent_has_the_abili
         .unwrap()
         .sid;
     let events = answer_card(&mut core, &sid, OPT_BEGIN, "").unwrap();
+    // 抑制在**装配期**就删面：讨论位的面里没有写工具，所以 write 是"面里没有"，
+    // 而不是"面里有、授权端口拒"——回执要如实说明它没被发给这一席。
     assert!(
         events.iter().any(|e| matches!(e, SessionEvent::ToolCall(t)
-            if !t.ok && t.name == "write" && t.output.contains("不发给 discussant 的 fs-write 能力"))),
-        "讨论段抑制的写入该被授权端口挡下并说清理由：{:?}",
+            if !t.ok && t.name == "write" && t.output.contains("没有工具 write"))),
+        "讨论位没有写面，write 该被如实拒绝：{:?}",
+        events
+    );
+    assert!(
+        events.iter().any(|e| matches!(e, SessionEvent::Notice(n)
+            if n.contains("write") && n.contains("这一回合的面有 read、list、grep、shell、say、agree、leave、ask"))),
+        "越权回执要列出这一回合实际可调的面：{:?}",
         events
     );
     assert!(

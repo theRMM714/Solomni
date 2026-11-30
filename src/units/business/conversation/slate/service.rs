@@ -47,7 +47,7 @@ pub fn propose(
     let verify = req.verify.take();
     let payload = core_operation(
         parties.tools,
-        "slate",
+        crate::units::business::agentloop::api::SLATE,
         req.tool_mode,
         req.chat,
         &[

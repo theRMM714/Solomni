@@ -1,6 +1,7 @@
 # 工作环境、两套调用约定与补丁语法。
-# **这里不列工具**：能用哪些工具由核心按这一回合的席位现合成、随回合注入，
+# **这里不列工具**：能用哪些工具由装配期按这一回合的来源现合成、随回合注入，
 # 总表只留在核心手里当校验判据（见 docs/tools/tools-and-roles.md 二、三之二）。
+# 这些段落是**会话不变量**（每个参与者都会看到）：不写任何工具名，否则会漏到拿不到它的参与者那里。
 #
 # 工作环境按**环境**分发：本机档按宿主平台选（env_hosts），虚拟机档按 guest 的 os 选（env_guests）。
 # 每条只写 host 或 guest 之一；全表里每个值都必须有条目（装载时校验，不静默漏发一份环境）。
@@ -18,7 +19,7 @@ envs:
       你的agent名：{{agent}}
       当前工作：{{work_name}}
       {{path_rules}}
-      共享区只读：资料 work_pull 进沙箱，产物 work_commit + work_push 发布（细节见 work_* 工具说明）。
+      共享区怎么用：取资料、发布产物、冲突与回退都走本回合工具里的工作台工具；本回合没有工作台工具时，直接读写共享区文件。
   - host: windows
     text: |-
       【工作环境】
@@ -29,8 +30,8 @@ envs:
       你的agent名：{{agent}}
       当前工作：{{work_name}}
       {{path_rules}}
-      本机 shell：PowerShell（退出码写法见 shell 工具说明）。
-      共享区只读：资料 work_pull 进沙箱，产物 work_commit + work_push 发布（细节见 work_* 工具说明）。
+      本机命令行：PowerShell（退出码与引号按它的工具说明写）。
+      共享区怎么用：取资料、发布产物、冲突与回退都走本回合工具里的工作台工具；本回合没有工作台工具时，直接读写共享区文件。
   - host: macos
     text: |-
       【工作环境】
@@ -41,7 +42,7 @@ envs:
       你的agent名：{{agent}}
       当前工作：{{work_name}}
       {{path_rules}}
-      共享区只读：资料 work_pull 进沙箱，产物 work_commit + work_push 发布（细节见 work_* 工具说明）。
+      共享区怎么用：取资料、发布产物、冲突与回退都走本回合工具里的工作台工具；本回合没有工作台工具时，直接读写共享区文件。
   - guest: linux
     text: |-
       【工作环境】
@@ -53,7 +54,7 @@ envs:
       你的agent名：{{agent}}
       当前工作：{{work_name}}
       {{path_rules}}
-      共享区只读：资料 work_pull 进沙箱，产物 work_commit + work_push 发布（细节见 work_* 工具说明）。
+      共享区怎么用：取资料、发布产物、冲突与回退都走本回合工具里的工作台工具；本回合没有工作台工具时，直接读写共享区文件。
   - guest: macos
     text: |-
       【工作环境】
@@ -65,7 +66,7 @@ envs:
       你的agent名：{{agent}}
       当前工作：{{work_name}}
       {{path_rules}}
-      共享区只读：资料 work_pull 进沙箱，产物 work_commit + work_push 发布（细节见 work_* 工具说明）。
+      共享区怎么用：取资料、发布产物、冲突与回退都走本回合工具里的工作台工具；本回合没有工作台工具时，直接读写共享区文件。
   - guest: windows
     text: |-
       【工作环境】
@@ -77,7 +78,7 @@ envs:
       你的agent名：{{agent}}
       当前工作：{{work_name}}
       {{path_rules}}
-      共享区只读：资料 work_pull 进沙箱，产物 work_commit + work_push 发布（细节见 work_* 工具说明）。
+      共享区怎么用：取资料、发布产物、冲突与回退都走本回合工具里的工作台工具；本回合没有工作台工具时，直接读写共享区文件。
 
 # —— patch 通道的写法：让"改文件"不必把大段文本塞进 JSON（换行/引号/CJK 都不用转义）——
 patch_guide: |-
@@ -107,9 +108,9 @@ tool_calling_envelope: |-
   {"type":"tool","module":"模块id","name":"工具名","args":{...参数对象...}}
   模块工具带所属模块 id（见清单每行开头）；系统工具不写 module。
   一次发多个互不依赖的调用：写进同一信封的 calls 数组，核心按声明的并发性一起跑，结果按你写的顺序发回：
-  {"type":"tool","calls":[{"name":"read","args":{...参数对象...}},{"module":"模块id","name":"工具名","args":{...参数对象...}}]}
+  {"type":"tool","calls":[{"name":"工具名","args":{...参数对象...}},{"module":"模块id","name":"工具名","args":{...参数对象...}}]}
   calls 每项的 name/module/args 与单数形态一样；两种形态不混用（一封里要么 name 要么 calls）；一次回复只发一个信封（多段不拼）。
-  patch 例外：只能单独发，补丁正文原样跟在它自己的信封之后。
+  带正文的工具（例如改文件）只能单独发，正文原样跟在它自己的信封之后。
 tool_calling_native: |-
   工具调用约定：本通道用原生工具调用——需要工具时直接发起调用（一次可多个），参数按各工具的参数说明填进参数槽。
   不要在正文里写 JSON 信封：正文信封不会被执行，只记成一条失败的工具行。

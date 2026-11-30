@@ -14,4 +14,4 @@
 | `src/units/business/conversation/session/service.rs` | 用例与端口持有者：历史落盘端口只在这里（R12）；增量落盘手柄 `Persister` 与事件收编 `record_events`（核心操作回路在 `agentloop`） |
 | `src/units/business/conversation/session/service/tree.rs` | 会话树派生：子树、工作根、配置归属、树级装配 meta、guest 作用域与租约、树序与扁平模块 |
 | `src/units/business/conversation/session/ports.rs` | 出站端口：`HistoryStore`（会话历史的读写与删除） |
-| `src/units/business/conversation/session/domain/loop_check.rs` | 流程段与工具总表的自洽断言（`problems(loops, book)`，工具面装配在 `agentloop`）：角色 id 唯一、提示词非空，流程段 id 唯一、角色位引用的角色在册、角色位交的机制动作都在总表里，流程段要同时有核心与成员角色、静止段恰好一个角色位，`ask` 的动作在总表、`deny` 的能力组在册；声明本身在 `session_model` |
+| `src/units/business/conversation/session/domain/loop_check.rs` | 流程段与工具总表的自洽断言（`problems(loops, book)`，工具面装配在 `agentloop`）：参与者 id 唯一，流程段 id 唯一、参与者位引用的参与者在册、参与者位交的机制动作都在总表里，流程段至少一个参与者位、静止段恰好一个，`ask` 的动作在总表、`deny` 的能力组在册；声明本身在 `session_model` |

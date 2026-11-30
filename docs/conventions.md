@@ -43,9 +43,10 @@
 | 业务边界（`src/units/<单元>/<子业务>/`；独立业务的判据见 `docs/architecture/boundaries.md`） | **子业务**（能力 / capability） | 业务模块、模块 |
 | 一次任务里"用谁、怎么组合、谁拍板" | **形态**（single / collab / proxy） | 模式、架构、拓扑 |
 | 一个会话类型的组成（id 与显示名、流程序列、是否整块交给核心、挂哪些工具来源、没有流程时坐哪个静止段） | **会话类型**（`Profiles`；数据在 `systools/profiles.yaml`；落盘是 `SessionSpec`） | 会话模板、流程模板 |
-| 一段流程里的身份位：哪个角色、要几员、交哪些机制动作；写了实现名 `builder` 的能当流程串进会话，其余是静止段 | **流程段**（`Loop`；声明在 `systools/loops.yaml` 的 `loops`，类型在 `src/units/business/session_model/domain/mechanism.rs`） | 阶段、机制、角色组 |
-| 流程段里的一个角色位：角色 + 人数 + 它在这一段交的机制动作 | **角色位**（`Cast`） | 席位、席位声明 |
-| 一个身份的提示词与是否核心通道：核心位不进成员表 | **角色**（`Role`；同一份 yaml 的 `roles`，id 全局唯一） | 席位、seat |
+| 一段流程里的身份位：哪些参与者出演、各要几员、交哪些机制动作；写了实现名 `builder` 的能当流程串进会话（至少一个参与者位），其余是静止段（恰好一个） | **流程段**（`Loop`；声明在 `systools/loops.yaml` 的 `loops`，类型在 `src/units/business/session_model/domain/mechanism.rs`） | 阶段、机制、角色组 |
+| 流程段里的一个参与者位：参与者 + 人数 + 它在这一段交的机制动作 | **参与者位**（`Cast`） | 席位、席位声明、角色位 |
+| 段里出演的身份 id：只是 `roles` 白名单里的一个名字，没有提示词、没有核心 / 成员之分 | **参与者**（`systools/loops.yaml` 的 `roles`） | 角色、席位、seat |
+| 由需求方（`collab` / `slate`）自带提示词段与工具、直接发一次请求完成的整理 / 验收 / 名单 / 判定 | **核心操作**（`agentloop::core_op`；不占参与者位） | 核心角色、核心席位 |
 | 驱动与具体流程之间的插件契约（推一步 / 让出一步 / 交回 / 处置自己发的关卡） | **流程**（`Flow`；写了 `builder` 的段即流程，实现名与段 id 由段表对上） | 流程引擎、编排器 |
 | 一次运行与它的落盘单元 | **会话**（session） | 对话、聊天 |
 | 挂在父会话 `children/` 下的会话 | **子会话**（强调"它是一场完整工作"时可写**子工作**） | 子 agent、子任务 |

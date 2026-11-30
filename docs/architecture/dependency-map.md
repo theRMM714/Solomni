@@ -17,14 +17,14 @@ flowchart RL
   R1["环 1 · 纯<br/>4 个单元"]
   R2["环 2 · 状态与机制<br/>20 个单元"]
   R3["环 3 · 用例<br/>9 个单元"]
-  R3 -->|"596 处 / 81 对"| R2
+  R3 -->|"601 处 / 81 对"| R2
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
-| 环 3 · 用例 | 环 2 · 状态与机制 | 81 | 596 |
+| 环 3 · 用例 | 环 2 · 状态与机制 | 81 | 601 |
 
-> 1 种跨环边、81 对单元、596 处引用；本段由 `tests/gates/structure/layers.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 1 种跨环边、81 对单元、601 处引用；本段由 `tests/gates/structure/layers.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-rings -->
 
 ## 二、同环：没有层，只有先后
@@ -106,9 +106,9 @@ flowchart RL
 | `turn` | `turn_state` | 环 3 · 用例 → 环 2 · 状态与机制 | 31 |
 | `work` | `catalog` | 环 3 · 用例 → 环 2 · 状态与机制 | 30 |
 | `turn` | `transcript` | 环 3 · 用例 → 环 2 · 状态与机制 | 29 |
+| `collab` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 27 |
 | `turn` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 25 |
 | `work` | `sandbox` | 环 3 · 用例 → 环 2 · 状态与机制 | 25 |
-| `collab` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 23 |
 | `runtime` | `catalog` | 环 3 · 用例 → 环 2 · 状态与机制 | 18 |
 | `runtime` | `turn_state` | 环 3 · 用例 → 环 2 · 状态与机制 | 15 |
 | `turn` | `catalog` | 环 3 · 用例 → 环 2 · 状态与机制 | 15 |
@@ -146,6 +146,7 @@ flowchart RL
 | `conversation` | `transcript` | 环 3 · 用例 → 环 2 · 状态与机制 | 4 |
 | `work` | `transcript` | 环 3 · 用例 → 环 2 · 状态与机制 | 4 |
 | `collab` | `workbench` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
+| `conversation` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
 | `conversation` | `catalog` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
 | `lifecycle` | `workbench` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
 | `lifecycle` | `versions` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
@@ -156,7 +157,6 @@ flowchart RL
 | `work` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
 | `conversation` | `tools` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |
 | `conversation` | `turn_state` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |
-| `conversation` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |
 | `conversation` | `llm` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |
 | `conversation` | `prompt` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |
 | `lifecycle` | `turn_state` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |

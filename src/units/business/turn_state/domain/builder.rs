@@ -16,7 +16,7 @@ pub struct BuildRequest<'a> {
     pub seg: &'a str,
     /// 目的：这一段的成员身份（段 id, 角色 id）；没有成员角色的段为 `None`。
     pub identity: Option<(String, String)>,
-    /// 目的：这一段开跑至少要几个成员（按角色位的 `min` 求和）。
+    /// 目的：这一段开跑至少要几个成员（按参与者位的 `min` 求和）。
     pub min_members: usize,
     /// 目的：造一段的共用现场（登记处快照、名册、沙箱、裁决通道）。
     pub setup: &'a FlowSetup,
@@ -101,9 +101,7 @@ mod tests {
     use crate::kernel::api::types::Ask;
     use crate::units::business::agentloop::api::MemberTurn;
     use crate::units::business::catalog::registry::api::Settings;
-    use crate::units::business::session_model::api::{
-        AskDesk, Cast, Kind, Loop, Loops, Profiles, Role,
-    };
+    use crate::units::business::session_model::api::{AskDesk, Cast, Kind, Loop, Loops, Profiles};
     use crate::units::business::transcript::api::SessionEvent;
     use crate::units::business::turn_state::domain::flow::{Handback, MemberAsk};
     use crate::units::business::workbench::api::Benches;
@@ -167,33 +165,15 @@ mod tests {
     fn decls(builder: &str) -> SessionDecls {
         SessionDecls::new(
             Loops {
-                roles: vec![
-                    Role {
-                        id: "core".to_string(),
-                        prompt: "roles/core".to_string(),
-                        core: true,
-                    },
-                    Role {
-                        id: "member".to_string(),
-                        prompt: "roles/member".to_string(),
-                        core: false,
-                    },
-                ],
+                roles: vec!["member".to_string()],
                 loops: vec![Loop {
                     id: "solo".to_string(),
                     builder: Some(builder.to_string()),
-                    cast: vec![
-                        Cast {
-                            role: "core".to_string(),
-                            min: 0,
-                            tools: Vec::new(),
-                        },
-                        Cast {
-                            role: "member".to_string(),
-                            min: 2,
-                            tools: Vec::new(),
-                        },
-                    ],
+                    cast: vec![Cast {
+                        role: "member".to_string(),
+                        min: 2,
+                        tools: Vec::new(),
+                    }],
                     deny: Vec::new(),
                     ask: Vec::new(),
                     accepts: vec![Kind::Requirement],

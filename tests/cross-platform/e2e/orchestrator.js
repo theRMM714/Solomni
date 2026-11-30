@@ -503,17 +503,16 @@ async function main() {
     console.error("[e2e] 找不到二进制（" + path.relative(PRODUCT_ROOT, BIN) + "）：先 cargo build");
     return 1;
   }
-  // 提示词册是产品的一部分，必须用当前那份（夹具里不放副本，否则必然过期）。
-  // 册子是**目录**（按角色分文件）：整份复制过去，夹具里不留第二份真相。
-  fs.cpSync(path.join(PRODUCT_ROOT, "prompts"), path.join(FIXTURE, "prompts"), {
-    recursive: true,
-    force: true,
-  });
-  // 工具总表也是产品的一部分（工具是什么的唯一真相），同样整份复制。
-  fs.cpSync(path.join(PRODUCT_ROOT, "systools"), path.join(FIXTURE, "systools"), {
-    recursive: true,
-    force: true,
-  });
+  // 提示词册与工具总表都是产品的一部分，必须用当前那份（夹具里不放副本，否则必然过期）。
+  // **先清空再整份复制**：cpSync 是合并语义，产品里删掉 / 改名的文件会留在夹具里，
+  // 册子按顶层键合并时就会撞出"键在两个文件里重复"这类假失败。
+  const copyProductDir = (name) => {
+    const to = path.join(FIXTURE, name);
+    fs.rmSync(to, { recursive: true, force: true });
+    fs.cpSync(path.join(PRODUCT_ROOT, name), to, { recursive: true, force: true });
+  };
+  copyProductDir("prompts");
+  copyProductDir("systools");
   // 夹具根也要看得到**项目内工具链**：否则产品按宿主 PATH 找解释器，围栏里跑不到（宿主装在用户目录时）。
   linkFixtureToolchains();
   // 工具命令行按平台生成：Linux / macOS 上解释器通常叫 python3，Windows 上叫 python（写死一个必然在另一个平台挂）。

@@ -24,7 +24,7 @@ use std::sync::Arc;
 /// 节点验收的结论：逐节点 (node, ok, note)。
 type NodeVerdicts = Vec<(String, bool, String)>;
 
-/// 节点验收的一条结论（核心 AI 的 JSON 回执，见 prompts/roles/planner.yaml 的 node_review）。
+/// 节点验收的一条结论（核心 AI 的 JSON 回执，见 prompts/ops/planning.yaml 的 node_review）。
 #[derive(Debug, Clone, serde::Deserialize)]
 struct NodeVerdict {
     node: String,
@@ -159,7 +159,7 @@ pub struct CollabSession {
     pub(crate) gate_advice: String,
     /// 目的：这一段的成员身份（段 id + 成员角色 id）：派节点时给子会话定身份；段里没有成员角色为 None。
     pub(crate) identity: Option<(String, String)>,
-    /// 目的：这一段开跑至少要有几个成员（非核心角色位的 min 之和，来自段声明）。
+    /// 目的：这一段开跑至少要有几个成员（非参与者位的 min 之和，来自段声明）。
     pub(crate) min_members: usize,
 }
 
@@ -317,7 +317,7 @@ impl CollabSession {
         }
         let payload = crate::units::business::agentloop::api::core_operation(
             systools,
-            "verdict",
+            crate::units::business::agentloop::api::VERDICT,
             mode,
             core_chat,
             &msgs,
@@ -390,7 +390,7 @@ impl CollabSession {
         // 带核实回路：模型想先读/查落盘物时，核心执行只读工具再回灌（不再直接判"没调用"）。
         let payload = crate::units::business::agentloop::api::core_operation(
             systools,
-            "node_verdict",
+            crate::units::business::agentloop::api::NODE_VERDICT,
             mode,
             core_chat,
             &msgs,

@@ -28,7 +28,7 @@ pub fn agent_system(
     )
 }
 
-/// 目的：**席位身份块**（不是 agent 的核心身份）：渲染席位提示词段 + 环境 + 调用约定。 代理会话（core_proxy）用它：它的身份是席位提示词（`prompts/roles/core_proxy.yaml`）， 不是"某个 agent 的模块能力包"；机制 / 环境 / 调用约定与 agent 身份同一份口径。
+/// 目的：**席位身份块**（不是 agent 的核心身份）：渲染席位提示词段 + 环境 + 调用约定。 代理会话（proxy）用它：它的身份是席位提示词（`prompts/roles/proxy.yaml`）， 不是"某个 agent 的模块能力包"；机制 / 环境 / 调用约定与 agent 身份同一份口径。
 #[allow(clippy::too_many_arguments)]
 pub fn seat_system(
     prompt: &dyn crate::units::business::prompt::api::Prompt,
@@ -131,10 +131,10 @@ pub struct SessionParams {
     pub modules: Vec<ModulePrompt>,
     /// 目的：**席位提示词段**：`None` = 普通 agent（模块能力包 + `AgentSystem`）； `Some(seg)` = 不是 agent 的核心身份（代理这类），身份块渲染 `seg` 那一段席位提示词。 存段名而不是渲染好的文本：身份块**每回合现渲染**（册子一改，下一次调用就生效）。
     pub seat_system: Option<crate::units::business::prompt::api::Segment>,
-    /// 目的：这一回合的**角色**（solo / executor / discussant / core_proxy…）：身份块与 tool 来源按它取。
+    /// 目的：这一回合的**角色**（solo / executor / discussant / proxy…）：身份块与 tool 来源按它取。
     ///   约束：这是「当前的角色」——流程换段时驱动随回合换它、跑完还原（`TurnRun.role`）。
     pub role: String,
-    /// 目的：这一回合坐在哪个**流程段**（standard / discuss / execute / proxy）：loop 来源按 (段, 角色) 查角色位。
+    /// 目的：这一回合坐在哪个**流程段**（standard / discuss / execute / proxy）：loop 来源按 (段, 角色) 查参与者位。
     pub loop_id: String,
     /// 目的：这场会话跑在哪种 guest 里（本机档 = None）——工作环境块按它选 guest 档，路径按 guest 拼法渲染。
     pub guest: Option<crate::units::business::sandbox::api::GuestOs>,

@@ -79,7 +79,7 @@ pub fn serviced_tools(
 
 /// 目的：装配一席工具面要的**全部输入**：回合上下文 + 来源 id + 会话侧的模块/沙箱 + 三个端口面。
 pub struct FaceInput<'a> {
-    /// 目的：这一回合在哪个流程段（loop 来源按它查角色位的机制动作）。
+    /// 目的：这一回合在哪个流程段（loop 来源按它查参与者位的机制动作）。
     pub loop_id: &'a str,
     /// 目的：这一回合的角色 id。
     pub role: &'a str,
@@ -170,6 +170,13 @@ pub fn assemble(input: FaceInput<'_>) -> SeatFace {
         &plan.tools,
     );
     let (allowed, used) = face_of(&ctx, &sources);
+    // 段抑制的能力组在装配期就从面里减掉：提示词清单、原生声明槽与执行校验看到的是同一个可调面。
+    let deny = input
+        .loops
+        .and_then(|loops| loops.of(input.loop_id))
+        .map(|seg| seg.deny.clone())
+        .unwrap_or_default();
+    let (allowed, _suppressed) = suppress(allowed, &deny);
     let handlers = plan.handlers;
     let driver = plan.driver;
     let mut notes = tool_notes(
@@ -237,6 +244,30 @@ pub fn face_of(ctx: &TurnCtx<'_>, sources: &[Arc<dyn ToolSource>]) -> (Vec<Strin
     merge_offers(&offers_of(ctx, sources))
 }
 
+/// 目的：按段的 deny 把来源并出来的面减成**可调面**：返回（留下的 id，被抑制的 id）。
+/// 参数：face = 来源并出来的 id；deny = 段抑制的能力组。
+/// 约束：抑制清单由 `policy::ids_of` 给出——发放与抑制共用同一份能力组→工具 id 映射，不另写一份。
+pub fn suppress(face: Vec<String>, deny: &[String]) -> (Vec<String>, Vec<String>) {
+    use crate::units::business::agentloop::domain::policy::ids_of;
+    if deny.is_empty() {
+        return (face, Vec::new());
+    }
+    let denied: Vec<&str> = deny
+        .iter()
+        .flat_map(|a| ids_of(a).iter().copied())
+        .collect();
+    let mut kept: Vec<String> = Vec::with_capacity(face.len());
+    let mut suppressed: Vec<String> = Vec::new();
+    for id in face {
+        if denied.contains(&id.as_str()) {
+            suppressed.push(id);
+        } else {
+            kept.push(id);
+        }
+    }
+    (kept, suppressed)
+}
+
 /// 目的：测试用——按某个角色在它所在段里的全能力口径算工具面 id（生产路径只有 assemble）。
 /// 约束：段按角色反查（取第一个含它的段）；模块来源恒空（测试只看声明与能力组），有工作区、无 system 工具。
 #[cfg(test)]
@@ -273,5 +304,10 @@ pub fn role_face(loops: &Loops, role_id: &str) -> Vec<String> {
         .map(|s| s.to_string())
         .collect();
     let sources = build_sources(&ids, &BTreeMap::new(), &[], &loop_tools, &shared);
-    face_of(&ctx, &sources).0
+    let (face, _) = face_of(&ctx, &sources);
+    let deny = loops
+        .of(loop_id)
+        .map(|l| l.deny.clone())
+        .unwrap_or_default();
+    suppress(face, &deny).0
 }

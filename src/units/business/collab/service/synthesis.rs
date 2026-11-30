@@ -50,7 +50,7 @@ pub fn draft_plan(
     // 核心操作走工具调用：载荷形状是 plan + nodes，入口是 plan 工具。
     let payload = crate::units::business::agentloop::api::core_operation(
         systools,
-        "plan",
+        crate::units::business::agentloop::api::PLAN,
         mode,
         core_chat,
         &msgs,
@@ -85,7 +85,7 @@ pub fn draft_plan(
     Ok((parsed.plan, chain, parsed.advice))
 }
 
-/// 核心整理的结构化回执（形状见 prompts/roles/planner.yaml 的 synthesize）。
+/// 核心整理的结构化回执（形状见 prompts/ops/planning.yaml 的 synthesize）。
 #[derive(Debug, Clone, Deserialize)]
 struct SynthReply {
     plan: String,
@@ -207,7 +207,7 @@ impl Execution {
         // 核心操作走工具调用：总验收清单由 checklist 工具承载。
         let made = crate::units::business::agentloop::api::core_operation(
             systools,
-            "checklist",
+            crate::units::business::agentloop::api::CHECKLIST,
             mode,
             core_chat,
             &msgs,

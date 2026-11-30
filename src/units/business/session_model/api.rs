@@ -16,7 +16,7 @@ pub use crate::units::business::session_model::domain::history::{
     Delegation, HistoryView, RunState, SessionMeta, UsageTotals, default_freshness_keep_percent,
 };
 #[allow(unused_imports)]
-pub use crate::units::business::session_model::domain::mechanism::{Cast, Loop, Loops, Role};
+pub use crate::units::business::session_model::domain::mechanism::{Cast, Loop, Loops};
 #[allow(unused_imports)]
 pub use crate::units::business::session_model::domain::persist::{
     PersistPolicy, SYSTEM_SID_SUGGEST, is_system_session, persist_policy_for,
