@@ -677,7 +677,7 @@ pub(crate) fn changing_the_declared_mode_takes_effect_on_the_next_generation() {
     );
 }
 /// 目的：共享区版本化的六个工具：有工作区且有 `shared-write` 能力组才发（谁不许调由权限端口判）；
-///   声明在工具总表里（机制席位的悬空引用由装配期 `SystemTools::problems()` 与 `src/tests/detail/` 锁死）。
+///   声明在工具总表里（机制段的悬空引用由装配期 `SystemTools::problems()` 与 `src/tests/detail/` 锁死）。
 #[test]
 pub(crate) fn work_versioning_tools_are_granted_to_the_working_roles_only() {
     use crate::units::business::tools::api::Tools;
@@ -736,7 +736,7 @@ pub(crate) fn work_versioning_tools_are_granted_to_the_working_roles_only() {
             abilities: &[],
             params: &params,
         })
-        .expect("版本化策略对没有能力的席位给空名单");
+        .expect("版本化策略对没有能力的席给空名单");
     assert!(
         none.tools.is_empty(),
         "没有共享区写入能力就一个也不发：{:?}",
@@ -977,7 +977,7 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
 ///   为什么按矩阵而不是按单点：这类泄露只在**某些组合**里出现——"none 档还看得见 work_*"
 ///   要 plain 档才成立，"讨论席看得见写工具"要段抑制才成立，"模块说明点名别的模块"要挂模块才成立。
 ///   判据：① 身份块不含任何工具 id；② 回合文本（说明块或声明）按词提到的 id ⊆ 面；
-///   ③ plain 档的面里没有工作台动作，versioned + 有共享区来源的席位面里有；④ 环境块按共享区档说事实。
+///   ③ plain 档的面里没有工作台动作，versioned + 有共享区来源的席的面里有；④ 环境块按共享区档说事实。
 #[test]
 pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
     use crate::units::business::agentloop::api::{FaceInput, SessionParams, assemble, tool_table};
@@ -1155,7 +1155,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                             } else {
                                 assert!(
                                     !work_ids.is_empty(),
-                                    "{}：版本化档 + 有共享区来源的席位该拿到工作台动作：{:?}",
+                                    "{}：版本化档 + 有共享区来源的席该拿到工作台动作：{:?}",
                                     cell,
                                     face.allowed
                                 );
@@ -1212,7 +1212,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                         let in_identity = named(&identity, false);
                         assert!(
                             in_identity.is_empty(),
-                            "{}：身份块（L0）点了工具名，这些会漏给拿不到它的席位：{:#?}\n{}",
+                            "{}：身份块（L0）点了工具名，这些会漏给拿不到它的那一席：{:#?}\n{}",
                             cell,
                             in_identity,
                             identity

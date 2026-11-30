@@ -23,7 +23,7 @@ pub struct SessionPorts {
     pub log: Arc<dyn Log + Send + Sync>,
     /// 目的：提示词册：工具说明与压缩提示从它取段。
     pub prompt: Arc<dyn Prompt>,
-    /// 目的：工具总表：参与者位的面合成与内置工具表都从它读。
+    /// 目的：工具总表：席的面合成与内置工具表都从它读。
     pub systools: Arc<dyn Tools>,
     /// 目的：工具执行面：一席的工具环境要它跑外部 / 内置工具。
     pub tools: Arc<dyn ToolExec + Send + Sync>,

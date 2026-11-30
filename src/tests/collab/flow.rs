@@ -60,8 +60,8 @@ pub(crate) fn core_collab_demo_runs_full_five_stages() {
         CollabEvent::of(e),
         Some(CollabEvent::Delivery { ok: true, .. })
     )));
-    // 同一份 agent 会话跨段复用：讨论段坐讨论席，进执行段后落盘席位必须换成执行席，
-    // 且在世会话的工具面也得跟着换——节点回合按会话现坐的席位现拼面。
+    // 同一份 agent 会话跨段复用：讨论段坐讨论席，进执行段后落盘的席必须换成执行席，
+    // 且在世会话的工具面也得跟着换——节点回合按会话现坐的席现拼面。
     let child = format!("{}--a", sid);
     let (meta, _) = core
         .history_handle()
@@ -194,7 +194,7 @@ pub(crate) fn collab_delegated_roster_written_back_and_rebuilt_from_meta() {
         "{\"type\":\"tool\",\"name\":\"slate\",\"args\":{\"picks\":[{\"name\":\"调研员\",\"modules\":[\"a\"],\"model\":\"m\",\"why\":\"对口\"},{\"name\":\"复核员\",\"modules\":[\"a\"],\"model\":\"m\",\"why\":\"复核\"}]}}".to_string(),
         // 讨论段收敛后，核心先写一份总结——它就是执行段的需求。
         "结论：由 a 按需求把事做完。".to_string(),
-        // 负责人必须是**名单里真实存在的席位**（代拟出来的叫"调研员"）——否则链的自洽门禁会如实挡下。
+        // 负责人必须是**名单里真实存在的参与者**（代拟出来的叫"调研员"）——否则链的自洽门禁会如实挡下。
         "{\"type\":\"tool\",\"name\":\"plan\",\"args\":{\"plan\":\"方案：A 做 X\",\"nodes\":[{\"id\":\"n1\",\"title\":\"做 X\",\"objective\":\"把 X 做完\",\"assignee\":\"调研员\",\"deps\":[]}]}}".to_string(),
         "{\"type\":\"tool\",\"name\":\"verdict\",\"args\":{\"clear\":true,\"why\":\"照他说的开工\"}}".to_string(),
         "{\"type\":\"tool\",\"name\":\"node_verdict\",\"args\":{\"verdicts\":[{\"node\":\"n1-1\",\"ok\":true,\"note\":\"够用\"}]}}".to_string(),

@@ -13,7 +13,7 @@ pub(crate) struct ExecLike {
     pub raws: BTreeMap<String, Vec<String>>,
 }
 
-/// 目的：执行入口的席位：成员本身（不带工具面）或测试席位（成员 + 工具环境）。
+/// 目的：执行入口的两种对象：成员本身（不带工具面）或测试用的一席（成员 + 工具环境）。
 pub(crate) trait Seat {
     fn parts_mut(
         &mut self,

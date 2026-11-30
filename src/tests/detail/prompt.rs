@@ -1,10 +1,10 @@
-//! 目的：随包提示词书与机制席位的自洽与加载契约。
-//! 管：席位面、目录保留名、系统工具与机制席位的自洽、会话种类与机制书、`YamlPrompts` 的缺文件与坏文件。
+//! 目的：随包提示词书与机制段的自洽与加载契约。
+//! 管：席的面、目录保留名、系统工具与机制段的自洽、会话种类与机制书、`YamlPrompts` 的缺文件与坏文件。
 //! 不管：提示词渲染（见 src/tests/prompt.rs）。
 //! 联动：隔离根 `tests::scratch`。
 
 use super::*;
-/// 席位的工具面**来自机制声明**（不是提示词里另写一遍）：给什么写什么，没给的不出现。
+/// 席的工具面**来自机制声明**（不是提示词里另写一遍）：给什么写什么，没给的不出现。
 /// 这一份面同时喂三处：回合注入的工具块、原生声明槽、越权校验——所以判据只有它一个。
 #[test]
 fn a_seat_face_comes_from_the_mechanism_declaration() {
@@ -18,7 +18,7 @@ fn a_seat_face_comes_from_the_mechanism_declaration() {
         let face = role_face(decls.loops(), id);
         assert!(
             face.iter().all(|t| st.tools.contains_key(t)),
-            "席位面引用的工具都在总表里：{:?}",
+            "席的面引用的工具都在总表里：{:?}",
             face
         );
         face
@@ -157,7 +157,7 @@ fn system_tools_and_mechanism_faces_are_self_consistent() {
     );
 }
 
-/// 机制册必须与席位声明自洽：**适用席位**都在册；而且真实会话路径上每个席位都拿得到机制说明——
+/// 机制册必须与流程段声明自洽：**适用的参与者**都在册；而且真实会话路径上每一席都拿得到机制说明——
 /// 对应关系是数据，这里只校验不写死。
 #[test]
 fn mechanism_book_covers_every_seat_in_play() {
@@ -176,11 +176,11 @@ fn mechanism_book_covers_every_seat_in_play() {
     let role_ids: Vec<&str> = roles.iter().map(|r| r.as_str()).collect();
     assert!(!prompts.core.mechanisms.is_empty(), "机制册不能为空");
     for m in &prompts.core.mechanisms {
-        assert!(!m.seats.is_empty(), "一条机制至少要有一个适用席位");
+        assert!(!m.seats.is_empty(), "一条机制至少要有一个适用参与者");
         for r in &m.seats {
             assert!(
                 role_ids.contains(&r.as_str()),
-                "适用席位没在机制声明里：{}",
+                "适用参与者没在机制声明里：{}",
                 r
             );
         }
@@ -257,7 +257,7 @@ fn yaml_prompts_loads_the_shipped_book_and_reports_missing_or_broken_files() {
 /// 目的：**会话不变量段**里不出现任何工具名（环境块、身份、调用约定、机制说明、工具块标题）。
 /// 判据：工具总表的每个 id 当词按边界扫这些段；命中 = 有一席会看到它拿不到的工具
 /// （"none 档还看得见 work_*""讨论席看得见写工具"就是这一类）。
-/// 为什么是这些段：它们每个席位都会渲染，而工具清单只能由「本回合可调面」派生（工具块、补丁指南、模块工具参数）。
+/// 为什么是这些段：它们每一席都会渲染，而工具清单只能由「本回合可调面」派生（工具块、补丁指南、模块工具参数）。
 /// 例外（按需注入，不算不变量）：`discuss_reminder`（只在讨论轮、且四个动词在面里时）、
 /// `compact_prompt`（压缩请求自带该工具）、`patch_guide`（面里有补丁工具才追加）。
 #[test]
@@ -315,7 +315,7 @@ fn shared_segments_never_name_a_tool() {
     }
     assert!(
         leaks.is_empty(),
-        "会话不变量段里出现了工具名——它们会漏给拿不到该工具的席位，改成不点名的指代：{:#?}",
+        "会话不变量段里出现了工具名——它们会漏给拿不到该工具的那一席，改成不点名的指代：{:#?}",
         leaks
     );
 }

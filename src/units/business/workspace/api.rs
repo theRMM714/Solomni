@@ -1,14 +1,14 @@
 //! 目的：工作区单元的入站面——其它单元与呈现层只准用这里（不许碰 `domain` / `ports`）。
-//! 管：`Workspace` 用例 trait（目录布局与文件寻址）、席位工作面的组装（`seat_benches` 与它的参数对象）、
+//! 管：`Workspace` 用例 trait（目录布局与文件寻址）、席的工作面组装（`seat_benches` 与它的参数对象）、
 //!   共享区归属规则（`edit_of` / `edit_params` / `scope_from`）、@ 改写用的引用根（`ref_roots`）、外部根策略（`roots`）。
 //! 不管：工作面本身的形状与寻址语义（环 2 契约单元 `workbench`）；版本化用例（`versions`）；落盘机制（`detail/`）。
-//! 联动：实现见 `service.rs`；`tools` / `agentloop` 只认 `workbench` 的形状，`turn` 用本面组装席位工作面。
+//! 联动：实现见 `service.rs`；`tools` / `agentloop` 只认 `workbench` 的形状，`turn` 用本面组装每席的工作面。
 
 /// 目的：把会话落盘的策略参数解释成生效归属——值类型与规则在 `permission`，参数形状只在本单元解释。
 #[allow(unused_imports)] // 入站面：参数函数给调用方与测试取用
 pub use crate::units::business::workspace::domain::scope::{edit_of, edit_params, scope_from};
 
-/// 目的：席位工作面的组装入口与它的参数对象——`turn` 取好事实后转调，工作面清单的唯一构造点。
+/// 目的：席的工作面组装入口与它的参数对象——`turn` 取好事实后转调，工作面清单的唯一构造点。
 #[allow(unused_imports)] // 入站面：组装函数给调用方与测试取用
 pub use crate::units::business::workspace::domain::seats::{
     ModuleDir, SeatFacts, SeatPlan, seat_benches,
@@ -25,7 +25,7 @@ pub use crate::units::business::workspace::service::roots::{
 pub use crate::units::business::workspace::service::plain::plain_policy;
 
 /// 目的：用户输入里 @ 引用要的根（共享区 + 本会话的路径翻译器）——协作 / 主持人的话用它改写。
-/// 参数：`boxes` = 这次工作的席位工作面清单。
+/// 参数：`boxes` = 这次工作的每席工作面清单。
 /// 约束：private 恒为 None——这些入口没有"自己的沙箱"（与说话人无关的共读文本）。
 pub fn ref_roots(
     boxes: &crate::units::business::workbench::api::Benches,

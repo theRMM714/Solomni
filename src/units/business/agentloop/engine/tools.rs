@@ -349,7 +349,7 @@ pub(crate) fn note_unauthorized(
     for (module, tool, _args) in plan {
         if !face_has(ctx, module.as_deref(), tool) {
             sink(SessionEvent::Notice(format!(
-                "[越权] 本席位没有工具 {}：{}，这一回合的面有 {}。本轮不执行、不当表态（如实拒绝）",
+                "[越权] 本席没有工具 {}：{}，这一回合的面有 {}。本轮不执行、不当表态（如实拒绝）",
                 tool,
                 where_of(ctx),
                 face_preview(ctx, 8)

@@ -93,7 +93,7 @@ pub(crate) fn the_six_tools_are_declared_and_granted_to_proxy() {
         "代理参与者位的工具面已交给会话类型：{:?}",
         core.tools
     );
-    assert!(!st.tools.contains_key("proxy"), "proxy 是席位，不是工具");
+    assert!(!st.tools.contains_key("proxy"), "proxy 是参与者，不是工具");
 }
 
 /// 目的：没有授权就什么都不做：六个工具全部如实拒绝，且**根本没碰宿主**。
@@ -513,7 +513,7 @@ pub(crate) fn a_finished_child_notifies_the_proxy_without_dumping_its_transcript
         .expect("建子工作");
     assert_eq!(
         child, "w-notify--c1",
-        "子会话名 = 父名 -- 席位名（不另起时间戳）"
+        "子会话名 = 父名 -- 参与者名（不另起时间戳）"
     );
     let notified = handle
         .call({
@@ -528,7 +528,7 @@ pub(crate) fn a_finished_child_notifies_the_proxy_without_dumping_its_transcript
     assert!(!text.contains("做事"), "不得把子会话的转录灌进来：{}", text);
 }
 
-/// 目的：代理会话的身份是**席位提示词**（proxy）+ 环境 + 调用约定，不是普通 agent 身份；
+/// 目的：代理会话的身份是**代理提示词段**（proxy）+ 环境 + 调用约定，不是普通 agent 身份；
 ///   反过来，普通 agent 会话也不会沾上代理席的话。
 #[test]
 pub(crate) fn the_proxy_identity_is_the_role_prompt() {
@@ -564,7 +564,7 @@ pub(crate) fn the_proxy_identity_is_the_role_prompt() {
         .expect("代理会话在表里");
     assert!(
         identity.contains("你是核心代理"),
-        "席位提示词没进去：{}",
+        "代理提示词段没进去：{}",
         identity
     );
     assert!(

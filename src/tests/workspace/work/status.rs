@@ -1,5 +1,5 @@
 //! 目的：共享区只读视图：状态、版本、媒体、paths、存储形态、工作线提交链。
-//! 管：五态判定、版本猜测、媒体冲突、paths 不整读、根+增量落盘、工具取用按席位面、提交链渲染。
+//! 管：五态判定、版本猜测、媒体冲突、paths 不整读、根+增量落盘、工具取用按席的面、提交链渲染。
 //! 不管：提交与推送（`work/commit.rs`、`work/push.rs`）。
 //! 联动：`docs/storage/README.md`。
 
@@ -254,7 +254,7 @@ pub(crate) fn work_commits_store_roots_and_deltas_but_read_full_tree() {
     );
 }
 
-/// 目的：验成员侧工作工具执行者按席位面发放的名单现取——没发任何 `work_*` 就一个都不装。
+/// 目的：验成员侧工作工具执行者按席的面发放的名单现取——没发任何 `work_*` 就一个都不装。
 #[test]
 pub(crate) fn work_handlers_are_taken_only_when_the_seat_face_allows_them() {
     use crate::units::business::versions::api::work_handlers;

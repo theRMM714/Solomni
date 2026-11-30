@@ -28,6 +28,7 @@ const S = {
   values: require("./structure/values.js"),
   capability: require("./structure/capability.js"),
   resourceNames: require("./structure/resource-names.js"),
+  terms: require("./structure/terms.js"),
   kernelProducts: require("./structure/kernel-products.js"),
   envSurface: require("./structure/env-surface.js"),
   fsSurface: require("./structure/fs-surface.js"),
@@ -136,6 +137,27 @@ const GATES = [
     inputs: ["src/kernel/domain/layout.rs", "src/**/*.rs"],
     run: (root, ctx) => {
       const r = S.resourceNames.resourceNames(root);
+      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
+      return r.problems;
+    },
+  },
+  {
+    id: "structure/terms",
+    lane: "structure",
+    step: "T0 结构审查",
+    kind: "text",
+    inputs: [
+      "src/**/*.rs",
+      "docs/**/*.md",
+      "prompts/**/*.yaml",
+      "systools/**/*.yaml",
+      "modules/**/*.yaml",
+      "tests/**/*.js",
+      "tests/**/*.rs",
+      "*.md",
+    ],
+    run: (root, ctx) => {
+      const r = S.terms.terms(root);
       ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
       return r.problems;
     },
