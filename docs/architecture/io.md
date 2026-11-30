@@ -16,7 +16,7 @@
 | 类别 | 唯一实现 | 取用面 | 直接调用的例外 |
 | --- | --- | --- | --- |
 | 出站网络（TLS 策略、代理预算） | `src/kernel/detail/io/net/backend.rs`（平台分叉在 `src/kernel/detail/io/net/backend/unix.rs` 与 `src/kernel/detail/io/net/backend/windows.rs`）、`src/kernel/detail/io/net/outbound.rs` | `kernel::api::net`：`agent` / `configure_reqwest` / `tls_backend` | `src/units/business/llm/detail/http_stream.rs` 自建 `reqwest::Client`（流式必须 async），TLS 仍经 `configure_reqwest` |
-| IO 并发准入 | `src/kernel/detail/io/admit.rs` | `kernel::api::admit`：`acquire_outbound` / `acquire_process` / `try_loopback` / `install` / `snapshot` | 无：出站通道、工具进程、宿主程序与回环都在调用点取名额 |
+| IO 并发准入 | `src/kernel/detail/io/admit.rs` | `kernel::api::admit`：出站取名额 `acquire_outbound`、装配 `install` 与快照 `snapshot`；进程与回环的名额由内核机制在调用点内部取 | 无：出站通道、工具进程、宿主程序与回环都在调用点取名额 |
 | 入站回环 HTTP | `src/kernel/detail/io/net/loopback.rs` | `kernel::api::net`：`serve` → `Loopback`（`port` / `url` / `stop`），handler 收 `Call` 回 `Answer`；`serve` 要一个 `purpose`（端口登记与准入 owner） | 无：屏与单元都走这个面 |
 | 回环 TCP | `src/kernel/detail/io/net/tcp.rs` | `kernel::api::net`：`reserve_port` / `await_loopback` | 内核中继 `src/kernel/detail/container/windows/relay.rs` 绑 `127.0.0.2`（同一条回环上的另一个地址），`dial` 不外露 |
 | 进程环境 | `src/kernel/detail/io/env.rs` | `kernel::api::env`：`var` / `temp_dir` / `current_exe`（其余访问器只在核心里用） | `src/main.rs`、`src/entry/`、`src/presentation/`：启动参数与终端能力探测是原始输入，不收 |
@@ -46,9 +46,10 @@
 - 两条车道：交互可用满上限；后台最多占后台份额；有交互在排队时，新后台请求不拿名额，已在跑的不抢占。
 - 一次性工具进程（`ProcTools` 的 `run` / `run_shell`）在准备围栏前取交互名额，owner 取租约（空则 agent）：拒绝时连围栏准备都不做；等待者可被本次执行的停止位打断。长驻 daemon 不占这份配额（它们由 `max_guests` 与结构上限约束）。
 - 宿主程序经 `run_to_end` 走后台名额，owner 由调用点给（`provision` / `guest-image` / `vm` / `storage`）。
-- 回环请求入场先过 `try_loopback`：同时在飞到上限直接回 503（不排队，前端事件流按 3 秒重试），handler 见不到这次请求；端口按 `purpose` 登记，同一端口再绑时错误点名先占者。
+- 回环请求入场先过准入（机制内部 `try_loopback`）：同时在飞到上限直接回 503（不排队，前端事件流按 3 秒重试），handler 见不到这次请求；端口按 `purpose` 登记，同一端口再绑时错误点名先占者。
 - 满则排队：最多 64 个等待者、最多等 60 秒、可按取消位退出；队满 / 超时 / owner 超预算都返回结构化 `LimitError`（资源、车道、owner、上限、当时 active / queued、原因），调用方把它变成自己的错误文案，不静默丢弃。
 - 拒绝事件带时刻与当时水位，`/api/state` 的 `admission` 快照给出三本账的 active / queued / peak / refused 与最近 64 条拒绝。
+- 五项配额来自 `settings.yaml` 的 `limits`（出站 / 后台出站 / 进程 / 单 owner 进程 / 回环，默认 8 / 2 / 8 / 4 / 16，`0` = 不限制）；启动时装一次，保存设置后热更新同一份，改小不抢占已在跑的（见 `REGISTRY_SPEC.md` 的「五、settings.yaml」）。
 
 ## 五、明确不做
 - 不合并 ureq / reqwest 两套传输；不实现带宽整形、按域名限速与令牌桶。

@@ -322,15 +322,44 @@ if (!loadErrors.length) {
       sandbox.fetch = original;
     }
   });
-  // ⑥ 同时上台数要随保存一起提交（后端 set_settings 收这个字段）；"现在在跑什么"同页。
-  check("设置中心：资源页含同时上台数与进程区块", () => {
+  // ⑥ 同时上台数、并发准入五项与"现在在跑什么"同页；数字都要随保存提交。
+  check("设置中心：资源页含同时上台数、并发准入与进程区块", () => {
     vm.runInNewContext("openSettingsHub('generate')", sandbox);
     const page = openPage("resources");
     const nums = inputsIn(page).filter((i) => i.type === "number");
     const nodes = walk(page, []);
     const title = nodes.find((n) => n.className === "wf-label" && n.textContent === "现在在跑什么");
-    const log = nodes.find((n) => n.className === "cfg-log");
-    return nums.length >= 1 && !!title && !!log;
+    const admit = nodes.find((n) => n.className === "form-sec-title" && n.textContent === "并发准入");
+    const logs = nodes.filter((n) => n.className === "cfg-log");
+    return nums.length >= 6 && !!title && !!admit && logs.length >= 1;
+  });
+  // ⑥之一 并发准入五项随保存提交：默认 8/2、8/4、16 原样进 payload。
+  check("设置中心：资源页保存提交并发准入五项", () => {
+    const original = sandbox.fetch;
+    let captured = null;
+    sandbox.fetch = async (url, opts) => {
+      if (String(url).indexOf("/api/actions/set_settings") >= 0) {
+        captured = JSON.parse(opts.body);
+        return { ok: true, json: async () => ({}) };
+      }
+      return original(url, opts);
+    };
+    try {
+      vm.runInNewContext("openSettingsHub('generate')", sandbox);
+      const page = openPage("resources");
+      const nums = inputsIn(page).filter((i) => i.type === "number");
+      if (nums.length < 6) return false;
+      const values = ["8", "2", "8", "4", "16"];
+      nums.slice(1, 6).forEach((n, i) => { n.value = values[i]; });
+      const save = walk(hubBody(), []).find((n) => n.tagName === "BUTTON" && n.textContent === "保存");
+      if (!save) return false;
+      save.onclick();
+      const l = captured && captured.limits;
+      return !!l && l.outbound === 8 && l.outbound_background === 2 &&
+        l.processes === 8 && l.processes_per_owner === 4 && l.loopback === 16;
+    } finally {
+      sandbox.fetch = original;
+    }
   });
   // ⑥之二 外部工具的登记值与现状同页：三个登记值随保存提交，现状行由后端算（这里读不到也要如实说）。
   check("设置中心：外部工具登记值与现状", () => {

@@ -89,6 +89,11 @@ data/.home/
 | `virtiofsd_path` | 字符串 | 否 | 空 | 虚拟机档共享后端的外部程序路径；口径同 `qemu_path` |
 | `smbd_path` | 字符串 | 否 | 空 | 虚拟机档 smb 共享档的 helper 路径；口径同 `qemu_path` |
 | `max_guests` | 整数 | 否 | `2` | 虚拟机档同时最多几台 guest（0 = 不限制；每台固定 `-m 2048 -smp 2`） |
+| `limits.outbound` | 整数 | 否 | `8` | 同时在飞的出站请求上限（0 = 不限制，最多 64） |
+| `limits.outbound_background` | 整数 | 否 | `2` | 出站里后台车道最多占几个；交互可用满 `limits.outbound`（0 = 不限制，最多 64） |
+| `limits.processes` | 整数 | 否 | `8` | 同时跑的一次性进程上限；长驻 daemon 不计（0 = 不限制，最多 64） |
+| `limits.processes_per_owner` | 整数 | 否 | `4` | 单个 owner（租约 / agent / 用途）最多占几个进程名额（0 = 不限制，最多 64） |
+| `limits.loopback` | 整数 | 否 | `16` | 回环同时在飞请求上限，超出直接 503 不排队（0 = 不限制，最多 256） |
 | `storage.periodic_gc` | 布尔 | 否 | `true` | 启用全局周期回收；构建前 headroom 始终启用 |
 | `storage.gc_interval_minutes` | 整数 | 否 | `15` | 全局自动回收间隔（分钟，至少 15） |
 | `storage.cache_cap_gib` | 整数 | 否 | `20` | 可回收缓存总预算（GiB）；0 = 按磁盘 10%，夹 10–50 GiB |
@@ -106,6 +111,7 @@ data/.home/
 - `thinking.levels` 是全局思考等级标签目录：默认四档，用户可追加任意标签（例如 `xhigh`、`高`、`极高 档`）；标签可以任意字符，但不能为空、不能有首尾空白或控制字符，不能重复。
 - 删掉仍被模型 `thinking.levels` 引用的档位 = 拒绝并列出模型；模型默认档不在新目录里 = 同样拒绝。
 - 会话里切档是会话级事实（写在 `data/session/` 下那张 `meta.yaml` 的 `thinking`，工作根持有、子会话共享）；状态栏与配置页只列这组模型都登记了的档，没选过档时直接显示共同默认档（见 `docs/session/session-model.md`）。
+- `limits` 是**本机并发准入**的五项配额，只管在飞数量，不做带宽整形或速率限制：出站请求与一次性进程满则排队（最多 64 个等待者、最多 60 秒，可取消），后台份额不得挤掉交互；回环满直接 503；长驻进程（QEMU / 共享守护）不占进程配额。`0` = 不限制；`outbound_background` 不得大于 `outbound`，`processes_per_owner` 不得大于 `processes`（总量为 0 时各自独立）；保存后不重启即生效（见 `docs/architecture/io.md` 的「并发准入」）。
 - `storage` 只约束可回收缓存（构建缓存卷 / 下载缓存 / 过期可写层 / 日志），不约束会话、虚拟根、模块产物；到上限先回收一次，不拒绝构建；只有宿主剩余低于 `min_free_gib` 且回收后仍低才拒绝；字段范围保存时校验。
 - `periodic_gc=false` 只关闭全局周期回收，构建前 headroom 始终保留；`gc_interval_minutes` 控制全局周期回收，默认且最小 15 分钟，改设置最多 30 秒生效、不重启。
 - `compact_at_percent` / `compact_keep_percent` 都按模型窗口算：前者是自动压缩阈值（0 = 关），后者是压缩时至少保留的最近内容（0 = 只留摘要）；压缩只改"发给模型什么"，转录完整保留；压缩记录本身是一条带 `kind = compacted` 的转录行，删除 / 留档 / 恢复走普通行操作；本轮新注入的用户消息 / 派发任务不会被压进摘要（见 `docs/session/session-model.md`）。
@@ -168,7 +174,7 @@ agents:
 - `providers.yaml`：`<供应商 id>`、`base_url`、`api_key` 不能为空；更新时 `api_key` 留空且没有旧值 = 报错；删除仍被模型引用的供应商 = 拒绝并列出引用者。
 - `models.yaml`：`name` / `api_model` / `provider` 必填；`provider` 不指向已存在的供应商 = 拒绝新增；`tools` 不是 `envelope` / `native` = 拒收；原生形态保存前实测不通过 = 拒绝新增 / 更新；`thinking` 片段覆盖协议字段 = 保存时拒收；删除核心默认模型 = 拒绝；`core` 未设定或解析失败 = 建会话 / 核心操作如实拒绝。
 - `agents.yaml`：agent 名不满足「六、名字与 id」的校验 = 拒收；同一工作内重名按兜底规则处理。
-- `settings.yaml`：`thinking.levels` 的标签为空、有首尾空白 / 控制字符或重复 = 拒收；删掉仍被引用的档位、模型默认档不在目录里 = 拒绝；拼错键 / 未知键 / 类型不符 = 启动即报 `settings.yaml 配置非法`；`storage` 字段范围保存时校验。
+- `settings.yaml`：`thinking.levels` 的标签为空、有首尾空白 / 控制字符或重复 = 拒收；删掉仍被引用的档位、模型默认档不在目录里 = 拒绝；拼错键 / 未知键 / 类型不符 = 启动即报 `settings.yaml 配置非法`；`storage` 与 `limits` 字段范围、组合非法（后台份额超总量、单 owner 预算超总量）保存与加载都校验。
 - 密钥边界：通道密钥只在 `providers.yaml` 与核心发起的出站调用里存在，永不进入提示词、转录、日志、模块工作区。
 - 密钥边界：模块隐秘字段的值只存在 `data/.home/` 的隐秘登记处；核心按模块作用域经环境变量注入该模块自己的工具 / 服务进程——值不进提示词、转录、日志、模块工作区与命令行；字段的声明与注入名在 `module.yaml` 的 `secrets:`。
 - 密钥边界：界面与报告只呈现「供应商 id + 端点」与「模型 id + 展示名」，永不携带密钥。
