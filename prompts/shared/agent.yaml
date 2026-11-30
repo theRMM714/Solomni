@@ -8,8 +8,6 @@ agent:
     你的能力由以下模块的能力摘要与工具用法拼装：
     {{modules}}
 
-    {{mechanism}}
-
     {{env}}
 
     {{tool_calling}}

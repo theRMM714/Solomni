@@ -53,6 +53,8 @@ pub struct ExplainInput<'a> {
     pub loops: &'a Loops,
     /// 目的：工具总表（判「面里的 id 有没有形状」）。
     pub book: &'a ToolBook,
+    /// 目的：这一席可能收进提示词的**静态文本**（段标签, 原文）；空 = 不查「文本点名了面外的工具」。
+    pub texts: &'a [(String, String)],
 }
 
 /// 目的：一个来源这一刻交出的工具 id。
@@ -75,6 +77,16 @@ pub struct ToolLine {
     pub why: String,
     /// 目的：把这个 id 交出来的来源（同一个 id 可以由多个来源交出）。
     pub from: Vec<String>,
+}
+
+/// 目的：一处**文本与面不一致**：提示词文本点了这个 id，这一席的面里却没有它。
+///   （来源：机制说明写死了工具名、模块说明提了别的模块的工具、段被 deny 抑制后文本还在。）
+#[derive(Debug, Clone, Serialize)]
+pub struct Leak {
+    /// 目的：哪段文本点的名（段标签）。
+    pub segment: String,
+    /// 目的：被点名、但不在这一席可调面里的工具 id。
+    pub tool: String,
 }
 
 /// 目的：一次工具面解释的完整报告。
@@ -106,6 +118,8 @@ pub struct ExplainReport {
     pub tools: Vec<ToolLine>,
     /// 目的：面里但工具总表与模块工具表都没有的 id（来源交了形状，执行侧会当未知工具拒）。
     pub orphans: Vec<String>,
+    /// 目的：提示词文本点名了面外的工具（模型会照着调，调一次拒一次）。
+    pub leaks: Vec<Leak>,
     /// 目的：这次解释发现的不一致（段没在册、角色不在段里、来源 id 不在册等）。
     pub notes: Vec<String>,
 }
@@ -229,6 +243,27 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
             from,
         });
     }
+    // 文本与面的对账：文本点了名、面里没有 = 模型会照着调、调一次拒一次（机制写死工具名就是这么漏的）。
+    let mut leaks: Vec<Leak> = Vec::new();
+    if input.texts.is_empty() {
+        notes.push("没有提供提示词文本：本次不查「文本点名了面外的工具」".to_string());
+    } else {
+        let known = known_ids(input.book, &table);
+        for (segment, text) in input.texts {
+            for id in &known {
+                if face.iter().any(|known| known == id) {
+                    continue;
+                }
+                if mentions(text, id) {
+                    leaks.push(Leak {
+                        segment: segment.clone(),
+                        tool: id.clone(),
+                    });
+                }
+            }
+        }
+        leaks.dedup_by(|a, b| a.segment == b.segment && a.tool == b.tool);
+    }
     ExplainReport {
         kind: input.kind.to_string(),
         loop_id: input.loop_id.to_string(),
@@ -246,8 +281,35 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
         suppressed,
         tools,
         orphans,
+        leaks,
         notes,
     }
+}
+
+/// 目的：这条判据能认出的全部 id：工具总表的 id + 模块工具表里的限定 id（`模块.工具` / `模块.操作`）。
+/// 参数：book = 工具总表；table = 模块工具表。
+/// 返回：去重后的 id 列表（顺序固定，便于报告逐字复现）。
+fn known_ids(book: &ToolBook, table: &BTreeMap<String, ModuleTools>) -> Vec<String> {
+    let mut ids: Vec<String> = book.keys().cloned().collect();
+    for (module, mt) in table {
+        for name in mt.commands.keys().chain(mt.services.keys()) {
+            ids.push(format!("{}.{}", module, name));
+        }
+    }
+    ids.sort();
+    ids.dedup();
+    ids
+}
+
+/// 目的：文本有没有按**词边界**点名某个 id（`read` 不该命中 `already`；`render.corpus` 按整词算一个词）。
+/// 参数：text = 段文本；id = 工具 id。
+/// 返回：点名了为 true。
+fn mentions(text: &str, id: &str) -> bool {
+    if id.is_empty() {
+        return false;
+    }
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.'))
+        .any(|word| word == id)
 }
 
 /// 目的：来源 id 是不是五个在册来源之一（装配期已拦，这里给诊断用）。
@@ -338,7 +400,38 @@ mod tests {
             workspace_params: &serde_json::Value::Null,
             loops,
             book,
+            texts: &[],
         }
+    }
+
+    #[test]
+    fn leaks_are_ids_the_text_names_but_the_face_lacks() {
+        let (loops, book) = (declared(), book());
+        let abilities = abilities();
+        let sources = [SOURCE_AGENT.to_string(), SOURCE_LOOP.to_string()];
+        // 面（读面 + say）里有 read；面试图点名 edit，但这一段 deny 了 fs-write，它不在面里。
+        let texts = [
+            (
+                "机制说明".to_string(),
+                "先用 read 看清现场，再交给 edit 收尾".to_string(),
+            ),
+            ("模块说明".to_string(), "already 不是工具名".to_string()),
+        ];
+        let mut input = shape(&loops, &book, &abilities, &sources);
+        input.texts = &texts;
+        let report = explain(input);
+        assert_eq!(report.leaks.len(), 1, "{:?}", report.leaks);
+        assert_eq!(report.leaks[0].segment, "机制说明");
+        assert_eq!(report.leaks[0].tool, "edit");
+
+        // 没给文本 = 这条判据没跑：如实记一条注意，不假装查过。
+        let bare = explain(shape(&loops, &book, &abilities, &sources));
+        assert!(bare.leaks.is_empty());
+        assert!(
+            bare.notes.iter().any(|n| n.contains("没有提供提示词文本")),
+            "{:?}",
+            bare.notes
+        );
     }
 
     #[test]

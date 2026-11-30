@@ -20,8 +20,8 @@ pub struct ToolRun {
     pub msgs: Vec<Msg>,
 }
 
-/// 目的：拼一次模型调用的消息：**身份 + 本回合工具 + 对话 + 本回合提示**。
-///   为什么只有这一处：身份与工具块都是**派生**的（登记处 + 提示词册 + 这一回合的身份），
+/// 目的：拼一次模型调用的消息：**身份（L0）+ 本回合事实（L1）+ 对话 + 本回合提示**。
+///   为什么只有这一处：身份与本回合事实都是**派生**的（登记处 + 提示词册 + 这一回合的身份），
 ///   它们不占对话的位置——对话里只有真正发生过的事（谁说了什么、调了什么工具）。
 ///   实时与重建都从这里拼，所以"回放与实时产出同样的消息"只约束对话本身。
 pub fn assemble(
@@ -35,7 +35,7 @@ pub fn assemble(
     let mut out: Vec<Msg> = Vec::with_capacity(dialogue.len() + turn.len() + 2);
     out.push(Msg::system(identity));
     if let Some(ctx) = tools {
-        let block = ctx.tools_block(ids, with_modules);
+        let block = ctx.turn_block(ids, with_modules);
         if !block.is_empty() {
             out.push(Msg::system(block));
         }

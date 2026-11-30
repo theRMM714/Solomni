@@ -23,4 +23,9 @@ pub trait Prompt: Send + Sync {
     /// 按这一回合的**事实**（平台 / 共享区模式 / 通道 / 模块 / 可调面）取工作环境块并渲染。
     /// 条件写在 `prompts/shared/tools.yaml` 的 `when` 里，这里只做匹配；变量与 `render` 同一套。
     fn env(&self, facts: EnvFacts<'_>, vars: Vars) -> String;
+
+    /// 取**这一参与者位可能收进提示词的静态文本**（身份段 / 机制段 / 两套调用约定），供 `explain` 查"文本点了名、面里却没有"。
+    /// 返回：`(段标签, 原文)` 的有序列表；原文保留 `{{变量}}` 不渲染——工具名不来自变量，渲染与否不影响判据。
+    /// 不管：按事实分发的环境片段（它们的取舍由 `env` 与 `when` 决定，不参与这条判据）、模块文本（在模块声明里）。
+    fn audit_texts(&self, role: &str) -> Vec<(String, String)>;
 }

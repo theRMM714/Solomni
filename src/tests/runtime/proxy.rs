@@ -568,8 +568,8 @@ pub(crate) fn the_proxy_identity_is_the_role_prompt() {
         identity
     );
     assert!(
-        identity.contains("派完活就让出回合"),
-        "代理这一类会话的机制说明要进身份块：{}",
+        !identity.contains("派完活就让出回合"),
+        "机制说明是回合事实，随工具清单一同注入（L1），不该进身份块（L0）：{}",
         identity
     );
     assert!(identity.contains("w-role"), "环境块不能缺席：{}", identity);
@@ -598,8 +598,9 @@ pub(crate) fn the_proxy_identity_is_the_role_prompt() {
         "普通会话不该有代理席：{}",
         plain
     );
-    // 机制说明按**这个会话的类别**取：单 agent 工作拿单 agent 那一份，不沾代理那份。
-    assert!(plain.contains("单 agent 工作"), "{}", plain);
+    // 机制说明是**回合事实**（L1，随工具清单一同注入），两份身份块里都不该有它；
+    // 按会话类别取哪一份由 MemberTools::turn_block 判，另有面级用例覆盖。
+    assert!(!plain.contains("单 agent 工作"), "{}", plain);
     assert!(!plain.contains("派完活就让出回合"), "{}", plain);
 }
 

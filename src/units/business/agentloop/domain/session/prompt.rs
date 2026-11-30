@@ -5,7 +5,7 @@
 
 use crate::units::business::llm::api::Msg;
 
-/// 目的：**身份块的系统提示**：把 `{{mechanism}}` / `{{env}}` / `{{tool_calling}}` 三件事按同一口径填进模板。 模块只是能力包（没有"发言"这回事）；发言席是 agent，所以这份 system 按 agent 成文。 `brief` 是能力摘要，`system` 是工具用法；两者都来自模块声明。 env 由 tools 的 systool 按该 agent 的沙箱渲染后传入。 **工具清单不在这里**：本回合能用哪些工具随回合注入（见 collab 的 engine::tools_block）。
+/// 目的：**身份块的系统提示**：把 `{{env}}` / `{{tool_calling}}` 两件事按同一口径填进模板。 模块只是能力包（没有"发言"这回事）；发言席是 agent，所以这份 system 按 agent 成文。 `brief` 是能力摘要，`system` 是工具用法；两者都来自模块声明。 env 由 tools 的 systool 按该 agent 的沙箱渲染后传入。 **机制说明与工具清单都不在这里**（L0 只放整场会话不变的事实）：机制按参与者位随回合注入，能用哪些工具也随回合注入（见 `MemberTools::turn_block`）。
 #[allow(clippy::too_many_arguments)]
 pub fn agent_system(
     prompt: &dyn crate::units::business::prompt::api::Prompt,
@@ -14,7 +14,6 @@ pub fn agent_system(
     modules: &[ModulePrompt],
     env: &str,
     mode: crate::units::pure::registry_model::api::ToolMode,
-    seat: &str,
 ) -> String {
     render_system(
         prompt,
@@ -24,11 +23,10 @@ pub fn agent_system(
         modules,
         env,
         mode,
-        seat,
     )
 }
 
-/// 目的：**参与者位身份块**（不是 agent 的核心身份）：渲染参与者提示词段 + 环境 + 调用约定。 代理会话（proxy）用它：它的身份是参与者提示词（`prompts/roles/proxy.yaml`）， 不是"某个 agent 的模块能力包"；机制 / 环境 / 调用约定与 agent 身份同一份口径。
+/// 目的：**参与者位身份块**（不是 agent 的核心身份）：渲染参与者提示词段 + 环境 + 调用约定。 代理会话（proxy）用它：它的身份是参与者提示词（`prompts/roles/proxy.yaml`）， 不是"某个 agent 的模块能力包"；环境 / 调用约定与 agent 身份同一份口径。
 #[allow(clippy::too_many_arguments)]
 pub fn seat_system(
     prompt: &dyn crate::units::business::prompt::api::Prompt,
@@ -36,9 +34,8 @@ pub fn seat_system(
     agent: &str,
     env: &str,
     mode: crate::units::pure::registry_model::api::ToolMode,
-    seat: &str,
 ) -> String {
-    render_system(prompt, segment, agent, "", &[], env, mode, seat)
+    render_system(prompt, segment, agent, "", &[], env, mode)
 }
 
 /// 两处身份（agent / 参与者位）**共用这一份装配**：模板不同，变量与取值口径完全相同——
@@ -52,7 +49,6 @@ fn render_system(
     modules: &[ModulePrompt],
     env: &str,
     mode: crate::units::pure::registry_model::api::ToolMode,
-    seat: &str,
 ) -> String {
     use crate::units::business::prompt::api::Segment;
     let parts = modules
@@ -67,9 +63,6 @@ fn render_system(
         })
         .collect::<Vec<_>>()
         .join("");
-    // 机制说明**按参与者位**从册子里取：对应关系是数据，这里只做匹配。
-    //（AI 不知道机制就只会写散文。）
-    let mechanism = prompt.mechanism(seat);
     // 人设块是**独立指令段**：空人设不产生空标题；模板文案在册子里，不在代码里。
     let chara_block = if chara.trim().is_empty() {
         String::new()
@@ -82,7 +75,6 @@ fn render_system(
             ("agent", agent.to_string()),
             ("chara_block", chara_block),
             ("modules", parts),
-            ("mechanism", mechanism),
             ("env", env.to_string()),
             // 两套调用约定**互斥**：一个通道只用一套（同时教会让模型在正文里讲解参数而被误判成调用）
             (
@@ -230,16 +222,8 @@ impl SessionParams {
         let env = env_block(prompt, self, mode);
         match self.seat_system {
             // 参与者位身份（代理这类不是 agent 的核心）：同一份机制 / 环境 / 调用约定口径。
-            Some(seg) => seat_system(prompt, seg, &self.agent, &env, mode, &self.role),
-            None => agent_system(
-                prompt,
-                &self.agent,
-                &self.chara,
-                &self.modules,
-                &env,
-                mode,
-                &self.role,
-            ),
+            Some(seg) => seat_system(prompt, seg, &self.agent, &env, mode),
+            None => agent_system(prompt, &self.agent, &self.chara, &self.modules, &env, mode),
         }
     }
 }

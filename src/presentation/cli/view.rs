@@ -9,7 +9,7 @@ use crate::units::business::collab::api::CollabEvent;
 
 /// 目的：工具面解释的可读行文：会话形状、来源归属、逐 id 的判定，再补孤儿与不一致。
 /// 参数：`v` = `explain_tools` 动作的回包（解释报告的 JSON）。
-/// 返回：要打印的行（头信息 → 来源 → 逐 id → 孤儿 → 不一致）。
+/// 返回：要打印的行（头信息 → 来源 → 逐 id → 孤儿 → 文本点名了面外的工具 → 注意）。
 pub(super) fn explain_lines(v: &serde_json::Value) -> Vec<String> {
     let s = |key: &str| -> String {
         v.get(key)
@@ -107,6 +107,26 @@ pub(super) fn explain_lines(v: &serde_json::Value) -> Vec<String> {
     let orphans = strings("orphans");
     if !orphans.is_empty() {
         out.push(format!("  孤儿（面里有、总表没有）{}", joined(&orphans)));
+    }
+    // 文本点了名、面里没有：模型会照着调、调一次拒一次，是最该修的一类。
+    let leaks: Vec<serde_json::Value> = v
+        .get("leaks")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if !leaks.is_empty() {
+        out.push(format!("  文本点名了面外的工具 {} 处", leaks.len()));
+        for leak in &leaks {
+            let tool = leak
+                .get("tool")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            let segment = leak
+                .get("segment")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            out.push(format!("    {} ← 提到它的是 {}", tool, segment));
+        }
     }
     for note in strings("notes") {
         out.push(format!("  注意 {}", note));
