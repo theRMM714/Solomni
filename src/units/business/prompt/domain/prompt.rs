@@ -119,38 +119,48 @@ pub fn merge_book(docs: &[String]) -> Result<Prompts, String> {
     // 剩下的键就是"核心段"（`core:` 的内容）。
     let core: CoreTexts = yaml_serde::from_value(yaml_serde::Value::Mapping(merged))
         .map_err(|e| format!("提示词册缺键或类型不对：{}", e))?;
-    // 环境册自检：每条只写 host 或 guest 之一、值在全表里；全表里每个值都要有条目（不静默漏发一份环境）。
+    // 环境册自检：条件只许用闭集里的轴与取值；必需的平台组合一份都不能少（不静默漏发一份环境）。
+    for (label, blocks) in [("envs", &core.envs), ("env_shared", &core.env_shared)] {
+        for e in blocks.iter() {
+            for (key, values) in [
+                ("sandbox", &e.when.sandbox),
+                ("os", &e.when.os),
+                ("shared", &e.when.shared),
+                ("channel", &e.when.channel),
+                ("modules", &e.when.modules),
+            ] {
+                for v in values {
+                    if !closed(key).iter().any(|x| x == v) {
+                        return Err(format!(
+                            "环境册非法：{} 的 when.{} 取值不在闭集里：{}（{:?}）",
+                            label,
+                            key,
+                            v,
+                            closed(key)
+                        ));
+                    }
+                }
+            }
+        }
+    }
     for e in &core.envs {
-        match (&e.host, &e.guest) {
-            (Some(h), None) => {
-                if !core.env_hosts.iter().any(|x| x == h) {
-                    return Err(format!("环境册非法：宿主平台不在 env_hosts 里：{}", h));
-                }
-            }
-            (None, Some(g)) => {
-                if !core.env_guests.iter().any(|x| x == g) {
-                    return Err(format!("环境册非法：guest os 不在 env_guests 里：{}", g));
-                }
-            }
-            _ => return Err("环境册非法：每条只写 host 或 guest 之一".to_string()),
+        if e.when.sandbox.is_empty() || e.when.os.is_empty() {
+            return Err(
+                "环境册非法：envs 的每条都要写 when.sandbox 与 when.os（共享区模式写在 env_shared）"
+                    .to_string(),
+            );
         }
     }
-    for h in &core.env_hosts {
+    for (sandbox, os) in REQUIRED_ENVS {
         if !core
             .envs
             .iter()
-            .any(|e| e.host.as_deref() == Some(h.as_str()))
+            .any(|e| hit(&e.when.sandbox, sandbox) && hit(&e.when.os, os))
         {
-            return Err(format!("环境册非法：宿主平台没有对应的工作环境：{}", h));
-        }
-    }
-    for g in &core.env_guests {
-        if !core
-            .envs
-            .iter()
-            .any(|e| e.guest.as_deref() == Some(g.as_str()))
-        {
-            return Err(format!("环境册非法：guest os 没有对应的工作环境：{}", g));
+            return Err(format!(
+                "环境册非法：{} 的 {} 没有对应的工作环境",
+                sandbox, os
+            ));
         }
     }
     Ok(Prompts { core })
@@ -181,12 +191,10 @@ pub struct CoreTexts {
     pub tool_calling_envelope: String,
     /// 目的：工具调用约定：原生工具调用（native 形态）；与上一条**互斥**，一个通道只用一套。
     pub tool_calling_native: String,
-    /// 目的：工作环境册的**宿主平台全表**（本机档按它匹配与校验）。
-    pub env_hosts: Vec<String>,
-    /// 目的：工作环境册的 **guest os 全表**（虚拟机档按它匹配与校验）。
-    pub env_guests: Vec<String>,
-    /// 目的：**工作环境册**——每条按宿主平台或 guest 的 os 分发（见 `env_for`）；变量 work_name / agent / work_root / sandbox_root / module_roots。
+    /// 目的：**工作环境册**：平台事实（每条按 `when` 的 sandbox × os 命中，见 `env_for`）；变量 work_name / agent / work_root / sandbox_root / module_roots。
     pub envs: Vec<EnvBlock>,
+    /// 目的：**共享区模式片段**：按 `when.shared` 命中后接在平台块之后（单树直写 / 主副本只读各一条事实）。
+    pub env_shared: Vec<EnvBlock>,
     /// 目的：patch 通道的写法说明（模型侧）；变量：work_root, sandbox_root
     pub patch_guide: String,
     /// 目的：路径写法的唯一说明；变量：sandbox_root。
@@ -268,14 +276,114 @@ pub struct SlatePrompts {
     pub mode_collab: String,
 }
 
-/// 目的：一条工作环境说明——`host`（宿主平台）或 `guest`（guest 的 os）恰有其一（见 `CoreTexts::env_for`）。
+/// 目的：条件片段的判定轴（闭集）：键是事实轴，值是允许的取值——**键间全部命中、同键多值任一命中**。
+/// 约束：未知键由反序列化直接拒绝（拼错会静默少一段，所以不放过）；取值由 `merge_book` 按闭集校验。
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct When {
+    /// 目的：执行环境档：`host`（本机）/ `vm`（虚拟机里的 guest）。
+    #[serde(default, deserialize_with = "one_or_many")]
+    pub sandbox: Vec<String>,
+    /// 目的：模型照着写路径的操作系统：`linux` / `windows` / `macos`。
+    #[serde(default, deserialize_with = "one_or_many")]
+    pub os: Vec<String>,
+    /// 目的：共享区模式：`direct`（单树直写）/ `versioned`（主副本只读 + 工作台工具）。
+    #[serde(default, deserialize_with = "one_or_many")]
+    pub shared: Vec<String>,
+    /// 目的：工具调用通道：`native` / `envelope`。
+    #[serde(default, deserialize_with = "one_or_many")]
+    pub channel: Vec<String>,
+    /// 目的：这些工具 id **全部**在这一回合的可调面里时才成立（判据是面，不是总表）。
+    #[serde(default, deserialize_with = "one_or_many")]
+    pub has_tool: Vec<String>,
+    /// 目的：模块档：`none`（没有成员模块）/ `some`（至少一个）。
+    #[serde(default, deserialize_with = "one_or_many")]
+    pub modules: Vec<String>,
+}
+
+/// 目的：一条工作环境/共享区说明：`when` 命中就注入（见 `CoreTexts::env_for`）。
 #[derive(Debug, Clone, Deserialize)]
 pub struct EnvBlock {
     #[serde(default)]
-    pub host: Option<String>,
-    #[serde(default)]
-    pub guest: Option<String>,
+    pub when: When,
     pub text: String,
+}
+
+/// 目的：渲染一次工作环境块要的**事实**：平台、共享区模式、通道、模块与这一回合的可调面。
+/// 约束：只由调用方按真实事实填（`sandbox` 用 `assert` 式的闭集写法），不在这里推断。
+#[derive(Debug, Clone, Copy)]
+pub struct EnvFacts<'a> {
+    /// 目的：`host` 或 `vm`。
+    pub sandbox: &'a str,
+    /// 目的：模型照着写路径的操作系统。
+    pub os: &'a str,
+    /// 目的：`direct` 或 `versioned`。
+    pub shared: &'a str,
+    /// 目的：`native` 或 `envelope`。
+    pub channel: &'a str,
+    /// 目的：这一回合的可调面（`has_tool` 的判据）。
+    pub tools: &'a [String],
+    /// 目的：这个回合有没有成员模块。
+    pub modules: bool,
+}
+
+impl When {
+    /// 目的：这条条件在给定事实上是否成立（键间与、同键或）。
+    pub fn matches(&self, f: &EnvFacts<'_>) -> bool {
+        hit(&self.sandbox, f.sandbox)
+            && hit(&self.os, f.os)
+            && hit(&self.shared, f.shared)
+            && hit(&self.channel, f.channel)
+            && hit(&self.modules, if f.modules { "some" } else { "none" })
+            && self
+                .has_tool
+                .iter()
+                .all(|id| f.tools.iter().any(|t| t == id))
+    }
+}
+
+/// 目的：同键多值任一命中；键没写 = 不限制。
+fn hit(list: &[String], value: &str) -> bool {
+    list.is_empty() || list.iter().any(|x| x == value)
+}
+
+/// 目的：`when` 的取值既可以写一个标量也可以写列表（列表 = 任一命中）。
+fn one_or_many<'de, D>(d: D) -> Result<Vec<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum OneOrMany {
+        One(String),
+        Many(Vec<String>),
+    }
+    Ok(match OneOrMany::deserialize(d)? {
+        OneOrMany::One(s) => vec![s],
+        OneOrMany::Many(v) => v,
+    })
+}
+
+/// 目的：工作环境册必须覆盖的平台组合（本机三平台 + 虚拟机三种 guest os）——漏一份就是装配错误。
+pub const REQUIRED_ENVS: &[(&str, &str)] = &[
+    ("host", "linux"),
+    ("host", "windows"),
+    ("host", "macos"),
+    ("vm", "linux"),
+    ("vm", "macos"),
+    ("vm", "windows"),
+];
+
+/// 目的：`when` 的闭集取值表：取值写错就是装配错误，不静默少一段。
+fn closed(key: &str) -> &'static [&'static str] {
+    match key {
+        "sandbox" => &["host", "vm"],
+        "os" => &["linux", "windows", "macos"],
+        "shared" => &["direct", "versioned"],
+        "channel" => &["native", "envelope"],
+        "modules" => &["none", "some"],
+        _ => &[],
+    }
 }
 
 /// 目的：一条机制说明：**适用席位对上**就注入（见 `CoreTexts::mechanisms_for`）。
@@ -306,14 +414,12 @@ impl CoreTexts {
             .join("\n\n")
     }
 
-    /// 目的：按（宿主平台，guest 的 os）取工作环境块——虚拟机档传 guest，本机档传 None；只拿匹配的条目按声明顺序拼接（装载时校验全表覆盖）。
-    pub fn env_for(&self, host: &str, guest: Option<&str>) -> String {
+    /// 目的：按事实取工作环境块：平台块在前、共享区模式片段在后，只拿命中的条目（装载时校验必需组合覆盖）。
+    pub fn env_for(&self, facts: &EnvFacts<'_>) -> String {
         self.envs
             .iter()
-            .filter(|e| match guest {
-                Some(g) => e.guest.as_deref() == Some(g),
-                None => e.host.as_deref() == Some(host),
-            })
+            .chain(self.env_shared.iter())
+            .filter(|e| e.when.matches(facts))
             .map(|e| e.text.trim().to_string())
             .collect::<Vec<_>>()
             .join("\n\n")

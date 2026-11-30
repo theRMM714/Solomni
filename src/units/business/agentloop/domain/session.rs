@@ -283,6 +283,9 @@ impl AgentSession {
         self.set_identity(loop_id, role);
         if let Some(tools) = self.tools.as_mut() {
             tools.enter_identity(loop_id, role);
+            // 身份块的环境条件按**这一回合的面**判：换席换了面，这里跟着换。
+            let ids = tools.allowed().to_vec();
+            self.params.tools_this_turn = ids;
         }
     }
 
@@ -332,6 +335,12 @@ impl AgentSession {
             cur_reply: 0,
         };
         s.set_next_line(0);
+        // 出生时的面也是这一回合的面：环境条件与执行校验读同一份（装配之后不再各拼）。
+        s.params.tools_this_turn = s
+            .tools
+            .as_ref()
+            .map(|t| t.allowed().to_vec())
+            .unwrap_or_default();
         s
     }
 
@@ -944,6 +953,8 @@ mod tests {
             role: "solo".to_string(),
             loop_id: "standard".to_string(),
             guest: None,
+            shared_writable: false,
+            tools_this_turn: Vec::new(),
         };
         AgentSession::new(
             "s",

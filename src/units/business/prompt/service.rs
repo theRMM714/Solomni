@@ -3,7 +3,7 @@
 //! 不管：文件系统与 yaml 解析（在 detail/yaml_prompts.rs）；渲染细节（在 domain/prompt.rs）。
 //! 联动：状态就是 domain 的 Prompts；组合根调用 load 得到 Arc<dyn Prompt> 交给 runtime。
 
-use crate::units::business::prompt::api::{Prompt, Segment, Vars};
+use crate::units::business::prompt::api::{EnvFacts, Prompt, Segment, Vars};
 use crate::units::business::prompt::domain::prompt::{Prompts, render};
 use crate::units::business::prompt::ports::PromptSource;
 use std::sync::Arc;
@@ -22,8 +22,8 @@ impl Prompt for Prompts {
         self.core.mechanisms_for(seat)
     }
 
-    fn env(&self, host: &str, guest: Option<&str>, vars: Vars) -> String {
-        render(&self.core.env_for(host, guest), vars)
+    fn env(&self, facts: EnvFacts<'_>, vars: Vars) -> String {
+        render(&self.core.env_for(&facts), vars)
             .expect("提示词渲染失败：变量缺失属于装配错误，须修复 prompts/ 或调用方")
     }
 }

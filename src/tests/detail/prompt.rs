@@ -271,14 +271,22 @@ fn shared_segments_never_name_a_tool() {
         .expect("读提示词册");
     let core = &p.core;
     let mut blocks: Vec<(String, String)> = Vec::new();
-    for h in &core.env_hosts {
-        blocks.push((format!("环境块（宿主 {}）", h), core.env_for(h, None)));
-    }
-    for g in &core.env_guests {
-        blocks.push((
-            format!("环境块（guest {}）", g),
-            core.env_for("linux", Some(g)),
-        ));
+    // 环境块把两档共享区模式都渲染一遍：两档都是不变量段，都不能点工具名。
+    for (sandbox, os) in crate::units::business::prompt::domain::prompt::REQUIRED_ENVS {
+        for shared in ["versioned", "direct"] {
+            let facts = crate::units::business::prompt::api::EnvFacts {
+                sandbox,
+                os,
+                shared,
+                channel: "native",
+                tools: &[],
+                modules: false,
+            };
+            blocks.push((
+                format!("环境块（{} / {} / {}）", sandbox, os, shared),
+                core.env_for(&facts),
+            ));
+        }
     }
     blocks.push(("agent.system".into(), core.agent.system.clone()));
     blocks.push(("agent.chara".into(), core.agent.chara.clone()));
