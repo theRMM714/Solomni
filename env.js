@@ -228,6 +228,27 @@ function projectNodeBin() {
 }
 
 /**
+ * 目的：fn 执行期间本进程不响应 Ctrl+C / Ctrl+Break，返回后恢复默认。
+ * 为什么：控制台事件发给控制台里的每个进程，被 re-exec 的那一层 node 若照默认动作退出，libuv 的作业对象会连带对子进程
+ *        TerminateProcess；产品来不及释放视图盘，Explorer 里就留下空盘符（接管逻辑在 start.js 的 run() 里，re-exec 之前不生效）。
+ * 约束：只包同步调用——同步期间不跑本进程的事件循环，装监听即可让子进程独享这次中断。
+ * 返回：fn 的返回值。
+ */
+function holdConsoleWhile(fn) {
+  const held = [];
+  for (const sig of ["SIGINT", "SIGBREAK"]) {
+    const ignore = () => {};
+    process.on(sig, ignore);
+    held.push([sig, ignore]);
+  }
+  try {
+    return fn();
+  } finally {
+    for (const [sig, ignore] of held) process.removeListener(sig, ignore);
+  }
+}
+
+/**
  * 目的：入口 re-exec——项目内 node 在场就用它重跑当前入口（宿主 node 只点火，与 cargo 同构）。
  * 为什么：下游所有 process.execPath 都该是项目内 node，门禁结论不再随宿主 node 版本漂。
  * 约束：SOLOMNI_NODE_REEXEC 守卫防循环；项目内 node 缺失 / 与当前同一个 / 起不来都返回 false（调用方照宿主继续）。
@@ -237,10 +258,12 @@ function reexecProjectNode() {
   if (process.env.SOLOMNI_NODE_REEXEC === "1") return false;
   const node = projectNodeBin();
   if (!node || path.resolve(node) === path.resolve(process.execPath)) return false;
-  const r = spawnSync(node, [process.argv[1]].concat(process.argv.slice(2)), {
-    stdio: "inherit",
-    env: Object.assign({}, process.env, { SOLOMNI_NODE_REEXEC: "1" }),
-  });
+  const r = holdConsoleWhile(() =>
+    spawnSync(node, [process.argv[1]].concat(process.argv.slice(2)), {
+      stdio: "inherit",
+      env: Object.assign({}, process.env, { SOLOMNI_NODE_REEXEC: "1" }),
+    }),
+  );
   if (r.error) {
     console.error("[env] 项目内 node 起不来（" + r.error.message + "）：照宿主 node 继续");
     return false;
@@ -1424,6 +1447,6 @@ async function main() {
 
 // 只导出入口层（dev.js / setup-dev.js / start.js / 门禁的 tests/lib/proc.js）真正用到的这些；
 // 路径常量、下载与安装细节是这个文件自己的实现。readToolchainDep / installIdentity 供自检钉住跨语言身份口径。
-module.exports = { resolve, ensure, ensureProject, pinTemp, findProjectCargo, probeBuild, readToolchainDep, installIdentity, projectNodeBin, reexecProjectNode };
+module.exports = { resolve, ensure, ensureProject, pinTemp, findProjectCargo, probeBuild, readToolchainDep, installIdentity, projectNodeBin, reexecProjectNode, holdConsoleWhile };
 
 if (require.main === module) main();
