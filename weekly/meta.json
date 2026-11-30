@@ -1,0 +1,11 @@
+{
+  "run": "3",
+  "sha": "81715217c18a517569bbff69d76edb0939e606ff",
+  "at": "2026-11-30T18:57:19.633Z",
+  "scope": "weekly",
+  "unit": null,
+  "status": "error",
+  "exitCode": 1,
+  "summary": "2/2 error",
+  "ms": 75
+}
