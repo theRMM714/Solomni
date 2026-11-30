@@ -71,6 +71,7 @@ pub(crate) fn run_tool(
         cwd,
         timeout,
         stdin: None,
+        owner: "guest-image",
     };
     crate::kernel::api::process::run_to_end(&run)
         .map_err(|e| format!("跑不了 {program}（缺这个系统工具？）：{e}"))

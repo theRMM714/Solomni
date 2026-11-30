@@ -168,6 +168,7 @@ pub(crate) fn ensure_guest_initrd(
         cwd: None,
         timeout: std::time::Duration::from_secs(900),
         stdin: None,
+        owner: "guest-image",
     })
     .map_err(|e| format!("起不了 unshare（需要 util-linux）：{}", e))?;
     let _ = crate::kernel::api::fs::remove_tree(&script);

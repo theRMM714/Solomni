@@ -14,6 +14,7 @@ pub(crate) fn root_partition(disk: &Path) -> Result<(u64, u64), String> {
         cwd: None,
         timeout: std::time::Duration::from_secs(120),
         stdin: None,
+        owner: "guest-image",
     })
     .map_err(|e| format!("跑不了 sfdisk（需要 util-linux）：{}", e))?;
     if !out.ok() {
@@ -96,6 +97,7 @@ pub(crate) fn extract_deb(deb: &Path, dest: &Path, cache: &Path) -> Result<(), S
         cwd: Some(&tmp),
         timeout: std::time::Duration::from_secs(120),
         stdin: None,
+        owner: "guest-image",
     })
     .map_err(|e| format!("跑不了 ar（需要 binutils）：{}", e))?;
     if !out.ok() {

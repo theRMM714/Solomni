@@ -464,6 +464,7 @@ pub fn create_disk(engine_exe: &str, path: &Path, mib: u64) -> Result<(), String
         cwd: None,
         timeout: std::time::Duration::from_secs(600),
         stdin: None,
+        owner: "vm",
     })
     .map_err(|e| format!("起不了 qemu-img（{}）：{}", img, e))?;
     if !out.ok() {
@@ -499,6 +500,7 @@ fn create_overlay(engine_exe: &str, base: &Path, overlay: &Path) -> Result<(), S
         cwd: None,
         timeout: std::time::Duration::from_secs(600),
         stdin: None,
+        owner: "vm",
     })
     .map_err(|e| format!("起不了 qemu-img（{}）：{}", img, e))?;
     if !out.ok() {

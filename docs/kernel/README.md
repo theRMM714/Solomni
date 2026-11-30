@@ -195,7 +195,7 @@
 
 - **写盘只经 `kernel::api::fs`**：`write` / `write_private` / `append` / `stream_into` / `transact_with` 把「按路径排序取锁（进程内互斥 + 跨进程 `lock_within`）→ 同目录暂存 → `Expect` 在锁内比对 → 一次发布 → 失败整体回滚」一次做完（`src/kernel/detail/fs.rs`）。旧版本比对在锁里，所以读后写门禁与写入之间没有 TOCTOU：期望的旧版本是事务形状的一部分，不是调用方自己再查一遍。
 - **锁目录由组合根装一次**：装配期调 `install_lock_space(LockSpace::new(layout::locks(&root)))`（`src/main.rs`）；调用方不拼锁名、不猜锁文件放哪（键由落点身份派生，同一物理对象同键）。显式传入 `Some(&space)` 仍优先，测试据此换等待上限。
-- **宿主程序只经 `kernel::api::process::run_to_end`**（`Run` / `Done`）：等到底、超时杀整棵树、输出保留字节、可送 stdin；单元里「跑一个外部程序到结束」都走它。会话内的执行不走这里——那由 `sandbox` 的执行端口按策略开句柄。
+- **宿主程序只经 `kernel::api::process::run_to_end`**（`Run` / `Done`）：等到底、超时杀整棵树、输出保留字节、可送 stdin；`Run` 带 `owner`，走后台并发名额。单元里「跑一个外部程序到结束」都走它。会话内的执行不走这里——那由 `sandbox` 的执行端口按策略开句柄。
 - **策略不进内核**：能不能写、写什么内容归 `workbench`；版本语义与读后写门禁归 `versions`；围栏与可达域归 `detail/confine`。内核只答「怎么安全地写、怎么安全地跑」。
 - 两个面各有一条门禁：`structure/fs-surface`（除 `src/kernel/` 外不许 `std::fs` 变更原语与 `File::create` / `OpenOptions::new`）、`structure/process-surface`（除 `src/kernel/` 外不许 `std::process::Command::new`）。判据在 `tests/gates/structure/`，清单见 [boundaries.md](../architecture/boundaries.md)。
 

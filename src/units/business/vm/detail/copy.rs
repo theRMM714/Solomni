@@ -154,6 +154,7 @@ pub fn host_tar(dir: &Path) -> Result<Vec<u8>, String> {
         cwd: None,
         timeout: std::time::Duration::from_secs(600),
         stdin: None,
+        owner: "vm",
     })
     .map_err(|e| format!("起不了 tar：{}", e))?;
     if !out.ok() {
@@ -181,6 +182,7 @@ pub fn host_untar(dir: &Path, tar: &[u8]) -> Result<(), String> {
         cwd: None,
         timeout: std::time::Duration::from_secs(600),
         stdin: Some(tar),
+        owner: "vm",
     })
     .map_err(|e| format!("起不了 tar：{}", e))?;
     if !out.ok() {
