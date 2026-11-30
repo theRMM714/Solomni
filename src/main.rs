@@ -89,6 +89,28 @@ fn view_drive_release(root: &Path) {
     kernel::api::view_drive::view_drive_release(root);
 }
 
+/// 目的：本进程的视图盘租约——正常退出与 panic 展开离开作用域时都撤掉盘符，不留可见残留。
+/// 约束：`std::process::exit` 不展开栈，走它的路径必须先 `release_now()`；没分配视图盘时什么都不做。
+struct ViewDriveLease {
+    root: std::path::PathBuf,
+    active: bool,
+}
+
+impl ViewDriveLease {
+    /// 目的：立刻注销登记（重复调用只生效一次）。
+    fn release_now(&mut self) {
+        if std::mem::take(&mut self.active) {
+            view_drive_release(&self.root);
+        }
+    }
+}
+
+impl Drop for ViewDriveLease {
+    fn drop(&mut self) {
+        self.release_now();
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     // 参数表与分派在 entry::args：入口只决定"继续启动"还是"就此退出"。
@@ -808,6 +830,10 @@ fn main() {
     // 视图盘唯一的分配点：维护旗、探针与启动期早退都已返回；`std::process::exit` 不走 Drop，早分配必然泄漏盘符。
     // 一次性命令（`runtime: none`）不分配（跑完就退）；细节与逃生口见 `view_drive_begin`。
     let view_drive = runtime_needed && letter_ready && view_drive_begin(&root);
+    let mut lease = ViewDriveLease {
+        root: root.clone(),
+        active: view_drive,
+    };
     // 核心搬到它自己的执行线程：此后呈现层只持有**入站面**——拿不到核心本体，也拿不到任何核心锁。
     let handle = match units::business::runtime::api::Handle::spawn(core) {
         Ok(h) => h,
@@ -871,9 +897,7 @@ fn main() {
             }
             presentation::cli::shell::Outcome::Exit => 0,
         };
-        if view_drive {
-            view_drive_release(&root);
-        }
+        lease.release_now();
         std::process::exit(code);
     }
     if web {
@@ -909,11 +933,8 @@ fn main() {
             }
         }
     }
-    // 正常退出：注销本 pid 的视图盘登记，没有存活 pid 才真撤映射。Ctrl+C / 关窗 / 注销 / 关机
-    // 由分配时装上的控制台钩子先撤（见 `view_drive_begin`）；崩溃 / 强杀来不及跑的残留由下次启动清扫。
-    if view_drive {
-        view_drive_release(&root);
-    }
+    // 正常退出与 panic 展开都由 `lease` 的 Drop 注销本 pid 的登记；Ctrl+C / 关窗 / 注销 / 关机
+    // 由分配时装上的控制台钩子先撤（见 `view_drive_begin`）；只有强杀来不及跑，残留交给下次启动清扫。
 }
 
 #[cfg(test)]
@@ -938,6 +959,33 @@ mod prelude_tests {
         assert_eq!(early_exit(&version), Some(0));
 
         assert_eq!(early_exit(&Flags::default()), None, "普通启动继续装配");
+    }
+
+    /// 目的：租约在 Drop 时就注销登记——panic 展开走的也是这条路，不是只在正常退出路径上靠人工调用。
+    /// 约束：只判登记文件，不碰真盘符：Windows 上分配盘符会改登录会话的映射，用例不该有环境副作用。
+    #[cfg(windows)]
+    #[test]
+    fn view_drive_lease_releases_on_drop() {
+        let home = std::env::temp_dir().join(format!("solomni-view-lease-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let pid = std::process::id();
+        let record_dir = layout::state(&home);
+        std::fs::create_dir_all(&record_dir).expect("建记录目录");
+        let record = record_dir.join("view-drive.json");
+        let entry = serde_json::json!({
+            "entries": [{
+                "letter": "Q:",
+                "root": home.to_string_lossy(),
+                "users": [{ "pid": pid, "created": kernel::detail::procs::created(pid).unwrap_or(0) }],
+            }],
+        });
+        std::fs::write(&record, entry.to_string()).expect("写记录");
+        drop(ViewDriveLease {
+            root: home.clone(),
+            active: true,
+        });
+        assert!(!record.exists(), "Drop 要注销登记，盘符才不会被留下");
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     /// 目的：非 Windows 构建里视图盘三个钩子都是空操作——不分配、不清扫、不释放，路径编解码器恒 None。
