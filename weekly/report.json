@@ -1,0 +1,44 @@
+{
+  "scope": "weekly",
+  "unit": null,
+  "shard": null,
+  "shards": 1,
+  "shardsExpected": 2,
+  "shardReports": [
+    {
+      "shard": "2/2",
+      "status": "error",
+      "summary": "",
+      "ms": 75
+    }
+  ],
+  "files": [
+    "src/units/business/catalog/registry/detail/yaml_settings.rs",
+    "src/units/business/conversation/slate/service.rs",
+    "src/kernel/detail/launch.rs",
+    "src/kernel/detail/ledger.rs",
+    "src/kernel/detail/unpack.rs",
+    "src/kernel/domain/path.rs",
+    "src/units/business/llm/detail/repair.rs",
+    "src/units/pure/permission/domain/permission.rs",
+    "src/units/business/versions/domain/workstore.rs",
+    "src/units/business/versions/domain/workstore/merge.rs",
+    "src/units/business/versions/domain/workstore/status.rs",
+    "src/units/business/versions/service/commit.rs",
+    "src/units/business/vm/domain/guest.rs",
+    "src/units/business/vm/domain/exec.rs",
+    "src/units/business/vm/service.rs",
+    "src/units/business/workspace/domain/scope.rs",
+    "src/units/business/workspace/domain/seats.rs",
+    "src/units/business/workspace/service/roots.rs"
+  ],
+  "timeoutSecs": 60,
+  "exitCode": 1,
+  "status": "error",
+  "summary": "2/2 error",
+  "ms": 75,
+  "log": [
+    "target/logs/mutation-weekly-shard-2-of-2.log"
+  ],
+  "mergedAt": "2026-11-30T18:57:08.010Z"
+}
