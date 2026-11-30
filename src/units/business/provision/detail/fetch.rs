@@ -8,6 +8,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use crate::kernel::api::admit;
 use crate::kernel::api::env;
 use crate::kernel::api::fs as kfs;
 use crate::units::business::provision::ports::Fetcher;
@@ -126,6 +127,10 @@ pub(crate) fn probe_speed(agent: &ureq::Agent, url: &str) -> (u16, f64) {
 }
 
 pub(crate) fn probe_speed_once(agent: &ureq::Agent, url: &str) -> (u16, f64) {
+    let _permit = match background_permit("provision") {
+        Ok(permit) => permit,
+        Err(_) => return (0, 0.0),
+    };
     let started = Instant::now();
     let resp = match agent.get(url).header("Range", "bytes=0-2097151").call() {
         Ok(r) => r,
@@ -183,6 +188,7 @@ pub(crate) fn download_with_resume(
     kfs::write(None, &marker, url.as_bytes(), kfs::Expect::Any)
         .map(|_| ())
         .map_err(|fault| format!("写来源标记 {} 失败：{}", marker.display(), fault.message))?;
+    let _permit = background_permit("provision")?;
     let mut req = agent.get(url);
     if offset > 0 {
         req = req.header("Range", format!("bytes={}-", offset));
@@ -233,6 +239,12 @@ pub(crate) fn download_with_resume(
     }
     Ok(())
 }
+/// 目的：后台出站名额（补齐/下载不抢交互回合）；拒绝时把原因作为错误交给调用方。
+fn background_permit(owner: &str) -> Result<admit::Permit, String> {
+    let wait = admit::Wait::new(admit::WAIT_BUDGET);
+    admit::acquire_outbound(admit::Lane::Background, owner, &wait).map_err(|e| e.to_string())
+}
+
 /// 目的：一个文件的 sha256（小写十六进制）——依赖补齐的完整性判据。
 /// 约束：复用内核的 `content_hash`（项目里唯一那份零依赖 SHA-256，见 `src/kernel/domain/hash.rs`：
 ///   "不引入加密库（项目依赖刻意保持最小）"）。整份读进内存是一次性的补齐全动作，最多几百 MB——
@@ -243,6 +255,7 @@ pub(crate) fn sha256_file(path: &Path) -> Result<String, String> {
 }
 /// 目的：取一个目录页的纯文本（列 Debian 包名用）。
 pub(crate) fn get_text(agent: &ureq::Agent, url: &str) -> Result<String, String> {
+    let _permit = background_permit("provision")?;
     let resp = agent
         .get(url)
         .call()

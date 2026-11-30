@@ -1,7 +1,7 @@
 # 单元地图 · kernel
 
 > 定位：kernel（地基库）逐文件职责的唯一权威；由 T0 结构审查与磁盘双向比对。
-> 效力：契约｜核对：2026-11-28｜依据：`src/kernel/api.rs`、`docs/kernel/mechanisms.yaml`
+> 效力：契约｜核对：2026-11-30｜依据：`src/kernel/api.rs`、`src/kernel/detail/io/admit.rs`、`docs/kernel/mechanisms.yaml`
 
 > 本文是 **kernel** 逐文件职责的唯一权威；由 `node run-tests.js` 的 T0 结构审查与磁盘**双向比对**
 > （表里每个路径必须存在；`src/` 下每个 `.rs` 都必须出现在某一张单元地图里）。
@@ -14,6 +14,7 @@
 | --- | --- |
 | `src/kernel.rs` | 地基库的入口与公开面：`contracts` / `api` / `ports` / `domain` / `detail` 五个子模块的形状声明 |
 | `src/kernel/api.rs` | 地基库对外面的入口：只声明 `api/` 下的面模块。面按**对外概念**切（`fence` / `note` / `run` / `types` / `clock` / `fs` / `host_probe` / `i18n` / `locus` / `process` / `procs` / `lock` / `view_drive` / `actor` / `jobs` / `layout` / `name` / `net` / `path` / `platform` / `hash` / `budget` / `path_bridge`），每个面只做重导出、不定义条目；能力与装配层经 `api::<面>` 取用，内核内部直取所属机制（见 [README](README.md) 的「六、对外面」） |
+| `src/kernel/api/admit.rs` | 并发准入的对外面：重导出机制的 `Admission` / `Limits` / `Lane` / `Wait` / `Permit` / `LoopGuard` / `LimitError` / 快照与全局取用函数（`install` / `acquire_outbound` / `acquire_process` / `try_loopback`） |
 | `src/kernel/ports.rs` | 全项目共享的机制端口：`Log` / `PathCodec` / `AskUser` / `ToolHandler` / `HostProbe` / `ProcessRunner` / `SessionHost` / `FenceHost` / `FenceGate` / `UserPath` 的 trait 定义与它们的纯数据形态（含 `ShellRun` 的 `gate`、用户 PATH 的 `PathValue`） |
 | `src/kernel/contracts.rs` | 跨层共享形状的入口：`fence` / `note` / `run` / `types` 四个子模块声明 |
 | `src/kernel/contracts/types.rs` | 跨层共享的端口载荷（纯数据）：`SessionId` / `ToolOutcome` / `Ask` / `AskOutcome` 与默认预算、能力名文法（执行档位与作业进度归 `exec_model`，不在 kernel） |
@@ -53,7 +54,7 @@
 | `src/kernel/detail/locus.rs` | 落点身份（门面）：按卷 + 文件 id 判同一物理对象与物理包含；平台实现在 `src/kernel/detail/locus/windows.rs` / `src/kernel/detail/locus/unix.rs` |
 | `src/kernel/detail/locus/windows.rs` | `locus` 的 Windows 后端：卷序列号 + 文件 id、UNC 与映射盘判定 |
 | `src/kernel/detail/locus/unix.rs` | `locus` 的非 Windows 后端：设备号 + inode、网络路径恒 false |
-| `src/kernel/detail/io.rs` | IO 面（门面）：唯一直接碰 OS / 网络 / 进程 / 时钟的一层，声明 IO 子模块（`env`：进程环境；`net`：出站网络与入站回环） |
+| `src/kernel/detail/io.rs` | IO 面（门面）：唯一直接碰 OS / 网络 / 进程 / 时钟的一层，声明 IO 子模块（`env`：进程环境；`net`：出站网络与入站回环；`admit`：并发准入） |
 | `src/kernel/detail/io/net.rs` | 网络原语（门面）：声明 `backend` / `loopback` / `outbound` / `tcp`；出站让 ureq 与 reqwest 两条通道共用一份平台 TLS 决策，入站与回环 TCP 也只在这里落地 |
 | `src/kernel/detail/io/net/backend.rs` | 平台 TLS 装配门面：三个出口（ureq 的 TLS 配置、reqwest 构建器注入、后端名称），按平台选中 `backend/{windows,unix}.rs` |
 | `src/kernel/detail/io/net/backend/windows.rs` | `backend` 的 Windows 后端：ureq 显式 native-tls + 系统证书库；reqwest 的 native-tls 由依赖特性定死，构建器原样返回 |
@@ -61,6 +62,8 @@
 | `src/kernel/detail/io/net/outbound.rs` | ureq 代理构建：连接 / 总超时预算，4xx/5xx 当**数据**不当错误（状态由调用方判） |
 | `src/kernel/detail/io/net/loopback.rs` | 入站回环 HTTP 服务：只绑 127.0.0.1、请求体有界（坏 body 直接 400，handler 见不到）、每请求一线程、`stop` 能收回线程；交出 `Call` / `Answer` 两个中性形状 |
 | `src/kernel/detail/io/net/tcp.rs` | 回环 TCP 原语：`reserve_port`（先占后放，只压小碰撞面）、`dial`（唯一写死回环客户端地址处）、`await_loopback`（带「对端已死」回调的就绪等待） |
+| `src/kernel/detail/io/admit.rs` | 并发准入机制：`Limits` 五键额度、交互 / 后台两条车道、有界排队（等待上限与取消位）与结构化拒绝；回环只数在飞请求、不排队。`Permit` / `LoopGuard` 丢掉即还；全局实例由组合根 `install` 装一次，设置保存后热更新 |
+| `src/kernel/detail/io/admit/tests.rs` | 准入机制的契约用例：排队、后台让位交互、owner 超预算点名、取消、提高上限唤醒、超时入拒绝事件、回环满即拒、丢掉名额即还 |
 | `src/kernel/detail/io/env.rs` | 进程环境的唯一读取面：`var` / `os` 两个原语 + 具名宿主事实（PATH、PATHEXT、SystemRoot、LOCALAPPDATA、可执行文件、临时目录） |
 | `src/kernel/detail/user_path.rs` | `UserPath` 端口的门面：Windows 实现在 `src/kernel/detail/user_path/windows.rs`，其余平台为空模块 |
 | `src/kernel/detail/user_path/windows.rs` | `UserPath` 的 Windows 实现：读写 `HKCU\Environment` 的 `Path`，保留 `REG_SZ` / `REG_EXPAND_SZ` 类型并广播 `WM_SETTINGCHANGE` |
