@@ -3,6 +3,8 @@
 //! 不管：册子布局与加载（在 domain 与 detail）；渲染实现（在 domain/prompt.rs）。
 //! 联动：持有者只有 service.rs 一处；组合根装一次，runtime 只持 Box<dyn Prompt>；别的单元按名字取段。
 
+#[cfg(test)]
+pub use crate::units::business::prompt::domain::prompt::REQUIRED_ENVS;
 pub use crate::units::business::prompt::domain::prompt::{EnvFacts, Segment, Vars};
 pub use crate::units::business::prompt::domain::refs::{RefRoots, rewrite};
 

@@ -38,7 +38,7 @@ flowchart RL
 | 环 2 · 状态与机制 | `agentloop` | `llm` | 38 |
 | 环 2 · 状态与机制 | `agentloop` | `transcript` | 31 |
 | 环 2 · 状态与机制 | `agentloop` | `workbench` | 25 |
-| 环 2 · 状态与机制 | `agentloop` | `prompt` | 20 |
+| 环 2 · 状态与机制 | `agentloop` | `prompt` | 21 |
 | 环 2 · 状态与机制 | `tools` | `workbench` | 19 |
 | 环 2 · 状态与机制 | `vm` | `sandbox` | 18 |
 | 环 2 · 状态与机制 | `agentloop` | `sandbox` | 17 |

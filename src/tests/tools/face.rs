@@ -758,9 +758,9 @@ pub(crate) fn work_versioning_tools_are_granted_to_the_working_roles_only() {
 
 /// 目的：**工具说明块与原生声明只列这一回合的面**：两条通道的清单都由同一份 `face.allowed` 派生，
 ///   绝不把总表里别的工具递给模型——工具说明之间会互相点名，点名面外的 id 就是在教模型去撞墙。
-/// 覆盖两席 × 两通道：单 agent（standard/solo，面里有写工具与共享区动作）与讨论参与者
+///   覆盖两席 × 两通道：单 agent（standard/solo，面里有写工具与共享区动作）与讨论参与者
 ///   （discuss/discussant，段的 deny 在装配期把 fs-write / shared-write 减掉，面里没有写工具）。
-/// 判据：① 说明块/声明里**按词**出现的工具 id 都在这份面里；② 面里的每个 id 都被列出来（不漏发）。
+///   判据：① 说明块/声明里**按词**出现的工具 id 都在这份面里；② 面里的每个 id 都被列出来（不漏发）。
 #[test]
 pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
     use crate::units::business::agentloop::api::{FaceInput, assemble};
@@ -800,9 +800,8 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
             loop_id: "discuss",
             role: "discussant",
             profile: "collab",
-            // 不给 exec：讨论席的面里没有共享区动作，而 shell 的说明会点名 work_*，
-            // 那验的就是另一件事了。fs-write / shared-write 照给——discuss 段的 deny
-            // 在装配期把它们减掉，正是这一席要证的面。
+            // 不给 exec：shell 的说明会点名 work_*，那验的就是另一件事了；
+            // 写能力照给——discuss 段的 deny 在装配期把它减掉，正是这一席要证的面。
             abilities: ids(&["fs-read", "fs-write", "shared-write"]),
             sources: ids(&[SOURCE_AGENT, SOURCE_MODULE, SOURCE_WORKSPACE, SOURCE_LOOP]),
             expect: &["read", "say", "agree", "leave", "ask"],
