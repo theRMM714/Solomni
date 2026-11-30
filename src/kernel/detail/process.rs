@@ -84,6 +84,7 @@ impl ProcTools {
     }
 
     /// 目的：测试注入一份本地准入实例（生产恒用全局那一份，随设置热更新）。
+    #[cfg(test)]
     pub fn with_admission(mut self, admission: std::sync::Arc<admit::Admission>) -> ProcTools {
         self.admission = Some(admission);
         self

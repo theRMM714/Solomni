@@ -517,13 +517,6 @@ pub struct Permit {
     owner: String,
 }
 
-impl Permit {
-    /// 目的：这条名额属于哪条车道（诊断与用例按它断言）。
-    pub fn lane(&self) -> Lane {
-        self.lane
-    }
-}
-
 impl Drop for Permit {
     fn drop(&mut self) {
         self.gate.release(self.lane, &self.owner);
@@ -676,16 +669,6 @@ pub fn snapshot() -> Snapshot {
 /// 目的：取一个出站名额（全局那一份）。
 pub fn acquire_outbound(lane: Lane, owner: &str, wait: &Wait<'_>) -> Result<Permit, LimitError> {
     global().acquire_outbound(lane, owner, wait)
-}
-
-/// 目的：取一个子进程名额（全局那一份）。
-pub fn acquire_process(lane: Lane, owner: &str, wait: &Wait<'_>) -> Result<Permit, LimitError> {
-    global().acquire_process(lane, owner, wait)
-}
-
-/// 目的：回环请求入场（全局那一份），到上限直接拒绝。
-pub fn try_loopback(purpose: &str) -> Result<LoopGuard, LimitError> {
-    global().try_loopback(purpose)
 }
 
 #[cfg(test)]

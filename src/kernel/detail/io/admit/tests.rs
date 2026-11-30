@@ -51,7 +51,7 @@ fn a_third_request_waits_for_a_free_slot() {
             .acquire_outbound(Lane::Interactive, "llm:c", &wait_ms(3_000))
             .ok()
             .expect("第三个名额");
-        ready_tx.send(permit.lane()).expect("回报车道");
+        ready_tx.send(permit.lane).expect("回报车道");
         release_rx.recv().expect("等待放行");
         drop(permit);
     });
@@ -91,7 +91,7 @@ fn background_yields_to_a_queued_interactive_request() {
             .acquire_outbound(Lane::Background, "provision", &wait_ms(3_000))
             .ok()
             .expect("后台第二个名额")
-            .lane();
+            .lane;
         bg_tx.send(lane).expect("回报后台");
     });
 
@@ -103,7 +103,7 @@ fn background_yields_to_a_queued_interactive_request() {
             .acquire_outbound(Lane::Interactive, "llm", &wait_ms(3_000))
             .ok()
             .expect("交互名额");
-        fg_tx.send(permit.lane()).expect("回报交互");
+        fg_tx.send(permit.lane).expect("回报交互");
         fg_release_rx.recv().expect("等待放行");
         drop(permit);
     });
@@ -196,7 +196,7 @@ fn raising_the_limit_wakes_a_waiter() {
             .acquire_outbound(Lane::Interactive, "llm:b", &wait_ms(3_000))
             .ok()
             .expect("热更新后放行");
-        tx.send(permit.lane()).expect("回报");
+        tx.send(permit.lane).expect("回报");
     });
 
     assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());

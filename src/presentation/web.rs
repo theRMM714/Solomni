@@ -728,6 +728,8 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         "core": faces.registry.core_model()?,
         "agents": faces.registry.agents()?,
         "settings": settings,
+        // 本机 IO 并发准入的只读快照：计数、峰值与最近拒绝（设置页与诊断读它）。
+        "admission": crate::kernel::api::admit::snapshot(),
         // 回执说明的界面词表：语言按设置协商，模板源文本由后端给（前端只做参数替换）。
         "i18n": {
             "lang": lang.tag(),

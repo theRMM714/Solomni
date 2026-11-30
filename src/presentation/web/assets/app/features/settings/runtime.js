@@ -62,10 +62,36 @@ function toolStatusBox() {
   return box;
 }
 
+/// 并发准入现状：三条闸的计数、峰值、拒绝数，以及最近几条拒绝。
+function admissionStatus() {
+  const box = doc.createElement('div');
+  box.className = 'cfg-log';
+  const a = state.admission;
+  if (!a) { box.textContent = '读不到准入状态（后端未给出）。'; return box; }
+  const line = (g) => g.resource + '：在跑 ' + g.active +
+    (g.queued ? '（排队 ' + g.queued + '）' : '') +
+    ' · 峰值 ' + g.peak + ' · 拒绝 ' + g.refused;
+  const why = { 'queue-full': '队满', timeout: '超时', 'owner-budget': 'owner 预算', cancelled: '取消', 'loopback-full': '回环满' };
+  const rows = [line(a.outbound), line(a.processes), line(a.loopback)];
+  const recent = (a.recent || []).slice(-3).map((e) =>
+    e.resource + ' · ' + e.owner + ' · ' + (why[e.reason] || e.reason));
+  if (recent.length) rows.push('最近拒绝：' + recent.join('；'));
+  box.textContent = rows.join('\n');
+  return box;
+}
+
 /// 4 页：资源与进程。
 function buildResourcesPage(c, f) {
-  c.body.appendChild(secTitle('并发'));
+  c.body.appendChild(secTitle('虚拟机'));
   c.body.appendChild(ui.attachHelp(f.guests.wrap, settingsCopy.guestLimits));
+  c.body.appendChild(secTitle('并发准入'));
+  c.body.appendChild(ui.detail(settingsCopy.ioLimits));
+  c.body.appendChild(f.outbound.wrap);
+  c.body.appendChild(f.outboundBg.wrap);
+  c.body.appendChild(f.processes.wrap);
+  c.body.appendChild(f.perOwner.wrap);
+  c.body.appendChild(f.loopback.wrap);
+  c.body.appendChild(admissionStatus());
   c.body.appendChild(secTitle('外部工具'));
   c.body.appendChild(f.qemuPath.wrap);
   c.body.appendChild(f.virtiofsdPath.wrap);

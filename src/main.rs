@@ -298,6 +298,8 @@ fn main() {
             std::process::exit(1);
         }
     };
+    // 本机 IO 并发配额：设置一读出来就装；保存设置时由核心热更新同一份。
+    kernel::api::admit::install(registry.app_settings().admission_limits());
     // 本机围栏能力与 Windows 容器授权：全局只保留「这台机器能装什么」。
     // 每条会话要什么由创建时选的执行环境策略决定（解析成 AccessPlan 落在会话 meta 里）。
     let sandbox_cfg = registry.app_settings().sandbox.clone();

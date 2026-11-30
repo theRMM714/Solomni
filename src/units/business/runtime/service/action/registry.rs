@@ -144,6 +144,11 @@ impl Handle {
                 .map_err(|e| format!("settings.thinking 配置非法：{}", e))?,
             None => current.thinking.clone(),
         };
+        let limits: LimitSettings = match args.get("limits") {
+            Some(v) => serde_json::from_value(v.clone())
+                .map_err(|e| format!("settings.limits 配置非法：{}", e))?,
+            None => current.limits.clone(),
+        };
         let storage: StorageSettings = match args.get("storage") {
             Some(v) => serde_json::from_value(v.clone())
                 .map_err(|e| format!("settings.storage 配置非法：{}", e))?,
@@ -166,6 +171,7 @@ impl Handle {
             max_guests: num("max_guests")
                 .map(|v| v as u32)
                 .unwrap_or(current.max_guests),
+            limits,
             storage,
             llm_timeout_secs: num("llm_timeout_secs").unwrap_or(current.llm_timeout_secs),
             compact_at_percent: num("compact_at_percent")
