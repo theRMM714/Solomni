@@ -970,3 +970,311 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
         }
     }
 }
+
+/// 目的：**提示词全矩阵**——会话类型 × 沙箱档 × 共享区档 × 模块 × 通道的每一个组合里，
+///   模型看到的文本都只点名这一席真能调的工具：身份块（L0）一个工具 id 都不出现，
+///   回合事实块 / 原生声明（L1）提到的 id 都在这一席的面里，共享区模式的说法跟着档位走。
+///   为什么按矩阵而不是按单点：这类泄露只在**某些组合**里出现——"none 档还看得见 work_*"
+///   要 plain 档才成立，"讨论席看得见写工具"要段抑制才成立，"模块说明点名别的模块"要挂模块才成立。
+///   判据：① 身份块不含任何工具 id；② 回合文本（说明块或声明）按词提到的 id ⊆ 面；
+///   ③ plain 档的面里没有工作台动作，versioned + 有共享区来源的席位面里有；④ 环境块按共享区档说事实。
+#[test]
+pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
+    use crate::units::business::agentloop::api::{FaceInput, SessionParams, assemble, tool_table};
+    use crate::units::business::agentloop::engine::tools::tool_decls;
+    use crate::units::business::catalog::modules::api::ModuleManifest;
+    use crate::units::business::residents::api::NoResidents;
+    use crate::units::business::sandbox::api::GuestOs;
+    use crate::units::business::session_model::api::{
+        MEETING, PROXY, SOURCE_MODULE, SOURCE_WORKSPACE,
+    };
+    use crate::units::pure::registry_model::api::{DEFAULT_ABILITIES, ToolMode};
+
+    struct Seat {
+        label: String,
+        kind: String,
+        loop_id: String,
+        role: String,
+        sources: Vec<String>,
+        system_tools: Vec<String>,
+        /// 这个类型是不是"整块交给核心代理"（身份用参与者提示词段，不用 agent 身份）。
+        seat_system: bool,
+    }
+    let decls = test_decls();
+    let loops = decls.loops();
+    // 座次由**真声明**派生：产品表改了，矩阵自动跟着变（不在这里另写一份类型表）。
+    let mut seats: Vec<Seat> = Vec::new();
+    for kind in [SINGLE, MEETING, PROXY] {
+        let spec = decls.spec_of(kind).expect("产品自带的会话类型");
+        let phases: Vec<(String, String)> = if spec.flows.is_empty() {
+            vec![(spec.loop_id.clone(), spec.role.clone())]
+        } else {
+            spec.flows
+                .iter()
+                .map(|flow| {
+                    let l = loops.of(flow).expect("类型引用的流程段在册");
+                    let role = l.cast.first().expect("流程段有参与者位").role.clone();
+                    (flow.clone(), role)
+                })
+                .collect()
+        };
+        for (loop_id, role) in phases {
+            seats.push(Seat {
+                label: format!("{}/{}", loop_id, role),
+                kind: kind.to_string(),
+                loop_id,
+                role,
+                sources: spec.sources.clone(),
+                system_tools: spec.system_tools.clone(),
+                seat_system: spec.auto,
+            });
+        }
+    }
+    assert!(
+        seats.len() >= 4,
+        "矩阵至少要覆盖单机 / 讨论 / 执行 / 代理：{:?}",
+        seats.len()
+    );
+
+    let product = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    // 模块取**产品自带的那一个**（真清单：能力摘要 + 工具用法 + 参数契约），不另造假的说明文本。
+    let manifest_text =
+        std::fs::read_to_string(product.join("modules").join("render").join("module.yaml"))
+            .expect("产品自带的模块清单");
+    let render = Module {
+        manifest: yaml_serde::from_str::<ModuleManifest>(&manifest_text).expect("模块清单要能解析"),
+        root: abs(&["modules", "render"]),
+        private: None,
+        bundled: true,
+    };
+    let modules_some = vec![render];
+    let modules_none: Vec<Module> = Vec::new();
+
+    let prompt = test_prompts();
+    let book = test_systools().tools;
+    let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
+    let versioned =
+        crate::units::business::versions::api::versioned_policy(Arc::clone(&work.versions));
+    let plain = crate::units::business::workspace::api::plain_policy();
+    let abilities: Vec<String> = DEFAULT_ABILITIES.iter().map(|s| s.to_string()).collect();
+    let params = serde_json::Value::Null;
+    let mut cells = 0usize;
+
+    for seat in &seats {
+        let has_module_source = seat.sources.iter().any(|s| s == SOURCE_MODULE);
+        for vm in [false, true] {
+            for shared in ["versioned", "plain"] {
+                for with_module in [false, true] {
+                    if with_module && !has_module_source {
+                        continue;
+                    }
+                    let modules = if with_module {
+                        modules_some.clone()
+                    } else {
+                        modules_none.clone()
+                    };
+                    for mode in [ToolMode::Native, ToolMode::Envelope] {
+                        cells += 1;
+                        let agent = "甲";
+                        let dirs: Vec<&str> = if with_module {
+                            vec!["render"]
+                        } else {
+                            Vec::new()
+                        };
+                        let mut sb = test_sandbox(agent, &dirs);
+                        sb.shared_writable = shared == "plain";
+                        let denied_shared_write = loops
+                            .of(&seat.loop_id)
+                            .map(|l| {
+                                l.deny.iter().any(|d| {
+                                    d == crate::units::business::session_model::api::SHARED_WRITE
+                                })
+                            })
+                            .unwrap_or(false);
+                        let policy = if shared == "plain" {
+                            Arc::clone(&plain)
+                        } else {
+                            Arc::clone(&versioned)
+                        };
+                        let face = assemble(FaceInput {
+                            loop_id: &seat.loop_id,
+                            role: &seat.role,
+                            agent,
+                            workspace_name: Some(sb.work_name.as_str()),
+                            abilities: &abilities,
+                            profile: &seat.kind,
+                            source_ids: &seat.sources,
+                            system_tools: &seat.system_tools,
+                            loops: Some(loops),
+                            modules: &modules,
+                            bench: &sb,
+                            prompt: &prompt,
+                            residents: &NoResidents,
+                            policy: Some(policy),
+                            workspace_params: &params,
+                        });
+                        let cell = format!(
+                            "{} / {} / {} / {} / {}",
+                            seat.label,
+                            if vm { "guest" } else { "本机" },
+                            shared,
+                            if with_module {
+                                "挂模块"
+                            } else {
+                                "无模块"
+                            },
+                            if mode == ToolMode::Native {
+                                "原生"
+                            } else {
+                                "信封"
+                            }
+                        );
+                        assert!(!face.allowed.is_empty(), "{}：面不该是空的", cell);
+                        // ③ 共享区动作只随版本化档发：plain 档（含 --no-sandbox）一个都不该有。
+                        let work_ids: Vec<&String> = face
+                            .allowed
+                            .iter()
+                            .filter(|id| crate::units::business::versions::api::is_work_tool(id))
+                            .collect();
+                        if shared == "plain" {
+                            assert!(
+                                work_ids.is_empty(),
+                                "{}：plain 档的面里还有工作台动作 {:?}",
+                                cell,
+                                work_ids
+                            );
+                        } else if seat.sources.iter().any(|s| s == SOURCE_WORKSPACE) {
+                            if denied_shared_write {
+                                // 段把共享区写入抑制掉：来源照交，装配期删面——动作一个都不该在。
+                                assert!(
+                                    work_ids.is_empty(),
+                                    "{}：这一段抑制了共享区写入，面里不该有工作台动作 {:?}",
+                                    cell,
+                                    work_ids
+                                );
+                            } else {
+                                assert!(
+                                    !work_ids.is_empty(),
+                                    "{}：版本化档 + 有共享区来源的席位该拿到工作台动作：{:?}",
+                                    cell,
+                                    face.allowed
+                                );
+                            }
+                        }
+
+                        // 身份块：L0 只写整场会话不变的事实，一个工具 id 都不该出现。
+                        let mut p = SessionParams::from_workspace(
+                            agent,
+                            &sb,
+                            &modules,
+                            &seat.loop_id,
+                            &seat.role,
+                        );
+                        p.shared_writable = sb.shared_writable;
+                        p.tools_this_turn = face.allowed.clone();
+                        if vm {
+                            p.guest = Some(GuestOs::Linux);
+                        }
+                        if seat.seat_system {
+                            p.seat_system = Some(Segment::ProxySystem);
+                        }
+                        let identity = p.identity(&prompt, mode);
+                        // ④ 环境块按**事实**说共享区：直写档不能说成只读主副本。
+                        if shared == "plain" {
+                            assert!(
+                                identity.contains("唯一树"),
+                                "{}：直写档的环境块没说清共享区可写：{}",
+                                cell,
+                                identity
+                            );
+                        } else {
+                            assert!(
+                                identity.contains("主副本"),
+                                "{}：只读档的环境块没说清共享区只读：{}",
+                                cell,
+                                identity
+                            );
+                        }
+                        let mut known: Vec<String> = book.keys().cloned().collect();
+                        for m in &modules {
+                            for tool in m.manifest.tools.keys() {
+                                known.push(format!("{}.{}", m.manifest.id, tool));
+                            }
+                        }
+                        let named = |text: &str, only_outside: bool| -> Vec<String> {
+                            known
+                                .iter()
+                                .filter(|id| mentions_id(text, id))
+                                .filter(|id| !only_outside || !face.allowed.contains(id))
+                                .cloned()
+                                .collect()
+                        };
+                        let in_identity = named(&identity, false);
+                        assert!(
+                            in_identity.is_empty(),
+                            "{}：身份块（L0）点了工具名，这些会漏给拿不到它的席位：{:#?}\n{}",
+                            cell,
+                            in_identity,
+                            identity
+                        );
+
+                        // 回合事实块 / 原生声明：这一回合的文本，提到的 id 必须都在面里。
+                        let mut tools = native_member(
+                            agent,
+                            Arc::new(InMemorySysIo::new()),
+                            Vec::new(),
+                            Default::default(),
+                            Default::default(),
+                        )
+                        .tools
+                        .expect("成员带工具环境");
+                        {
+                            let f = &mut tools.face;
+                            f.mode = mode;
+                            f.loop_id = seat.loop_id.clone();
+                            f.role = seat.role.clone();
+                            f.allowed = face.allowed.clone();
+                            f.modules = tool_table(&modules);
+                            f.with_modules = face.with_modules;
+                            f.notes = test_notes(&sb, &modules);
+                            f.bench = sb.clone();
+                            f.builtin_tools = book.clone();
+                            f.source_ids = seat.sources.clone();
+                            f.system_tools = seat.system_tools.clone();
+                            f.abilities = abilities.clone();
+                            f.profile = seat.kind.clone();
+                            f.tools_this_turn = prompt
+                                .text(crate::units::business::prompt::api::Segment::ToolsThisTurn)
+                                .to_string();
+                        }
+                        let text = if mode == ToolMode::Native {
+                            let decls = tool_decls(&tools.face);
+                            assert!(!decls.list.is_empty(), "{}：原生声明不能为空", cell);
+                            decls
+                                .list
+                                .iter()
+                                .map(|d| format!("{}\n{}\n{}", d.name, d.description, d.parameters))
+                                .collect::<Vec<String>>()
+                                .join("\n")
+                        } else {
+                            let block =
+                                tools.turn_block(&tools.face.allowed, tools.face.with_modules);
+                            assert!(!block.is_empty(), "{}：信封通道的说明块不能为空", cell);
+                            block
+                        };
+                        let leaks = named(&text, true);
+                        assert!(
+                            leaks.is_empty(),
+                            "{}：这一回合的文本点名了面外的工具：{:#?}\n面：{:?}\n文本：\n{}",
+                            cell,
+                            leaks,
+                            face.allowed,
+                            text
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert!(cells >= 40, "矩阵格数太少，维度没跑全：{}", cells);
+}
