@@ -190,6 +190,7 @@ pub(crate) fn install_appimage(
         cwd: Some(dest),
         timeout: std::time::Duration::from_secs(600),
         stdin: None,
+        owner: "provision",
     })
     .map_err(|e| format!("跑不了 AppImage 解包（{}）：{}", archive.display(), e))?;
     if !out.ok() {

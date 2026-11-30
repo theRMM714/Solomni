@@ -7,6 +7,7 @@ use crate::kernel::contracts::fence::FencePlan;
 use crate::kernel::contracts::note::{Note, Severity, codes, severity_of};
 use crate::kernel::contracts::run::RunOutcome;
 use crate::kernel::detail::confine;
+use crate::kernel::detail::io::admit;
 use crate::kernel::ports::{FenceGate, ProcessRunner};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -61,6 +62,8 @@ pub struct ProcTools {
     pub mode: std::sync::Arc<crate::kernel::domain::fence::SandboxMode>,
     /// 目的：平台侧状态——Windows 持有产品安装根、写权限开关与 PowerShell 覆盖；其余平台为空。
     platform: platform::State,
+    /// 目的：测试注入的本地准入实例；`None` = 全局那一份（组合根按设置装配）。
+    admission: Option<std::sync::Arc<admit::Admission>>,
 }
 
 impl ProcTools {
@@ -76,7 +79,14 @@ impl ProcTools {
             timeout: Duration::from_secs(30),
             mode: std::sync::Arc::new(crate::kernel::domain::fence::SandboxMode::permissive()),
             platform: platform::State::new(root, write_allowed),
+            admission: None,
         }
+    }
+
+    /// 目的：测试注入一份本地准入实例（生产恒用全局那一份，随设置热更新）。
+    pub fn with_admission(mut self, admission: std::sync::Arc<admit::Admission>) -> ProcTools {
+        self.admission = Some(admission);
+        self
     }
 
     /// 目的：组合根注入本机围栏能力；缺省是“无要求”的测试替身。
@@ -171,6 +181,27 @@ impl ProcTools {
     ) -> RunOutcome {
         // 上一趟的交棒只对那一趟有效：新一趟先清空，这趟没走到围栏准备就保持空（读即清见 take_fence_prep）。
         reset_fence_prep();
+        // 进程名额先取：拒绝时连围栏准备都不做（零副作用），等待者可被本趟的停止位打断。
+        let admission: &admit::Admission = match &self.admission {
+            Some(local) => local,
+            None => admit::global(),
+        };
+        let stop = || {
+            plan.cancel
+                .is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed))
+        };
+        let wait = admit::Wait::new(admit::WAIT_BUDGET).cancel_with(&stop);
+        let owner = if !fence.lease.is_empty() {
+            fence.lease.as_str()
+        } else if !fence.agent.is_empty() {
+            fence.agent.as_str()
+        } else {
+            "process"
+        };
+        let _permit = match admission.acquire_process(admit::Lane::Interactive, owner, &wait) {
+            Ok(permit) => permit,
+            Err(e) => return RunOutcome::failed(e.to_string()),
+        };
         // 平台后端决定要不要先准备围栏：Windows 的容器围栏要先把可达范围授权给容器 SID；
         // 其余平台没有这一步，直接返回「未准备、无家目录」。
         let Prepared {
@@ -390,6 +421,8 @@ pub struct Run<'a> {
     pub cwd: Option<&'a Path>,
     pub timeout: Duration,
     pub stdin: Option<&'a [u8]>,
+    /// 目的：并发准入的 owner 标签（后台车道；同一 owner 超预算时拒绝并点名）。
+    pub owner: &'a str,
 }
 
 /// 目的：一次宿主程序执行的结果。
@@ -420,6 +453,15 @@ impl Done {
 
 /// 目的：把宿主程序跑到底并收齐输出（见 `Run` 的参数与约束）。
 pub fn run_to_end(run: &Run<'_>) -> Result<Done, String> {
+    run_to_end_with(&admit::global(), run)
+}
+
+/// 目的：`run_to_end` 的实现体；准入实例可注入，测试据此验证排队与拒绝而不动全局配额。
+fn run_to_end_with(admission: &admit::Admission, run: &Run<'_>) -> Result<Done, String> {
+    let wait = admit::Wait::new(admit::WAIT_BUDGET);
+    let _permit = admission
+        .acquire_process(admit::Lane::Background, run.owner, &wait)
+        .map_err(|e| e.to_string())?;
     let mut cmd = Command::new(run.program);
     cmd.args(run.args);
     for (k, v) in run.env {

@@ -38,6 +38,7 @@ pub fn info(qemu: &Path, path: &Path) -> Option<DiskInfo> {
         cwd: None,
         timeout: std::time::Duration::from_secs(120),
         stdin: None,
+        owner: "storage",
     })
     .ok()?;
     if !out.ok() {
@@ -80,6 +81,7 @@ pub fn convert(qemu: &Path, path: &Path) -> Result<u64, String> {
         cwd: None,
         timeout: std::time::Duration::from_secs(1800),
         stdin: None,
+        owner: "storage",
     })
     .map_err(|e| format!("起不了 qemu-img：{}", e))?;
     if !out.ok() {

@@ -1278,3 +1278,120 @@ fn missing_launcher_binary_is_reported_honestly() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 目的：工具进程按 owner 预算拒绝：同一 owner 占满后立即回执并点名，不拉起子进程。
+#[test]
+fn tool_process_refuses_over_owner_budget_and_names_the_owner() {
+    use crate::kernel::detail::io::admit;
+    let dir = crate::tests::scratch("proc-admit-owner");
+    let admission = std::sync::Arc::new(admit::Admission::new(admit::Limits {
+        processes: 1,
+        processes_per_owner: 1,
+        ..admit::Limits::default()
+    }));
+    let wait = admit::Wait::new(Duration::from_millis(200));
+    let _held = admission
+        .acquire_process(admit::Lane::Interactive, "proc", &wait)
+        .expect("首个名额");
+    let tools = ProcTools::new(
+        PathBuf::from("solomni"),
+        dir.clone(),
+        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+    )
+    .with_admission(std::sync::Arc::clone(&admission));
+    let out = tools.run(
+        &spec_for(&dir),
+        &crate::kernel::contracts::fence::FenceRunPolicy::default(),
+        "echo hi",
+        "{}",
+        &[],
+        None,
+        None,
+        None,
+    );
+    assert!(!out.ok, "超额应当不执行");
+    assert!(
+        out.output.contains("proc"),
+        "必须点名 owner：{}",
+        out.output
+    );
+    assert!(
+        out.output.contains("预算"),
+        "必须说清是 owner 预算：{}",
+        out.output
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 目的：`run_to_end` 走后台车道：满员时排队等空位，拿到后照常跑完。
+#[test]
+fn run_to_end_waits_for_a_free_process_slot() {
+    use crate::kernel::detail::io::admit;
+    let admission = admit::Admission::new(admit::Limits {
+        processes: 2,
+        processes_per_owner: 0,
+        ..admit::Limits::default()
+    });
+    let wait = admit::Wait::new(Duration::from_secs(2));
+    let first = admission
+        .acquire_process(admit::Lane::Interactive, "other", &wait)
+        .expect("名额一");
+    let second = admission
+        .acquire_process(admit::Lane::Interactive, "other", &wait)
+        .expect("名额二");
+    let release = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(150));
+        drop(first);
+    });
+    #[cfg(windows)]
+    let (program, args) = ("cmd", vec!["/C".to_string(), "exit 0".to_string()]);
+    #[cfg(not(windows))]
+    let (program, args) = ("sh", vec!["-c".to_string(), "exit 0".to_string()]);
+    let run = Run {
+        program: Path::new(program),
+        args: &args,
+        env: &[],
+        cwd: None,
+        timeout: Duration::from_secs(10),
+        stdin: None,
+        owner: "provision",
+    };
+    let started = Instant::now();
+    let done = run_to_end_with(&admission, &run).expect("空位释放后应当跑完");
+    assert!(done.ok(), "命令应当成功：{:?}", done.code);
+    assert!(
+        started.elapsed() >= Duration::from_millis(120),
+        "应当等过被占满的那一段：{:?}",
+        started.elapsed()
+    );
+    release.join().expect("释放线程");
+    drop(second);
+}
+
+/// 目的：`run_to_end` 的 owner 预算满时立即拒绝并点名，不静默排队到超时。
+#[test]
+fn run_to_end_refuses_over_owner_budget_and_names_the_owner() {
+    use crate::kernel::detail::io::admit;
+    let admission = admit::Admission::new(admit::Limits {
+        processes: 4,
+        processes_per_owner: 1,
+        ..admit::Limits::default()
+    });
+    let wait = admit::Wait::new(Duration::from_millis(200));
+    let _held = admission
+        .acquire_process(admit::Lane::Interactive, "installer", &wait)
+        .expect("首个名额");
+    let args: Vec<String> = Vec::new();
+    let run = Run {
+        program: Path::new("definitely-not-here-solomni"),
+        args: &args,
+        env: &[],
+        cwd: None,
+        timeout: Duration::from_secs(10),
+        stdin: None,
+        owner: "installer",
+    };
+    let err = run_to_end_with(&admission, &run).expect_err("owner 预算满应当拒绝");
+    assert!(err.contains("installer"), "必须点名 owner：{err}");
+    assert!(err.contains("预算"), "必须说清是 owner 预算：{err}");
+}
