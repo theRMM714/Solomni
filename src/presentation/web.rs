@@ -118,7 +118,7 @@ pub(crate) fn serve_until(
             }
         }
     };
-    let mut server = net::serve(port, MAX_BODY_BYTES, handler)?;
+    let mut server = net::serve(port, MAX_BODY_BYTES, "web", handler)?;
     log.info(
         "web::serve",
         &format!("转录中心启动，端口 {}", server.port()),

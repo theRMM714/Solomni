@@ -186,7 +186,7 @@
 - **只有一份实现，不做端口**：出站网络与进程环境落在 `src/kernel/detail/io/`，单元经 `kernel::api::net` / `kernel::api::env` 取用；平台差异收在 `net/backend/{unix,windows}.rs`（`src/kernel/detail/io/net/backend/`）。判据与理由见 [ports.md](../architecture/ports.md) 的「IO 原语不画端口」。
 - **出站**：ureq 与 reqwest 两条通道共用一份平台 TLS 决策（`src/kernel/detail/io/net/backend.rs` 的三个出口），连接 / 总超时预算在 `src/kernel/detail/io/net/outbound.rs`；内核不引 reqwest / tokio，也不判 4xx/5xx 与重试（那是供应商语义，留单元）。
 - **并发准入**：`src/kernel/detail/io/admit.rs` 管三本账（出站 / 一次性进程 / 回环），交互与后台两条车道、有界排队与结构化拒绝；取用经 `kernel::api::admit`，`Permit` / `LoopGuard` 丢掉即还，配额由组合根装一次（`install`）并可热更新。
-- **入站回环**：`src/kernel/detail/io/net/loopback.rs` 的 `serve(port, max_body, handler)` 只绑 `127.0.0.1`，每请求一线程，请求体超过上限或不是 UTF-8 就由它直接回 400（handler 见不到坏 body）；交出 `Loopback`（`port` / `url` / `stop`，丢掉即收）。呈现层的转录中心与虚拟机的 cloud-init 种子服务都走它，`tiny_http` 的类型不出这一层。
+- **入站回环**：`src/kernel/detail/io/net/loopback.rs` 的 `serve(port, max_body, purpose, handler)` 只绑 `127.0.0.1`，每请求一线程，请求体超过上限或不是 UTF-8 就由它直接回 400（handler 见不到坏 body）；端口按 `purpose` 登记（同端口再绑点名先占者），同时在飞请求到上限直接回 503。交出 `Loopback`（`port` / `url` / `stop`，丢掉即收）。呈现层的转录中心与虚拟机的 cloud-init 种子服务都走它，`tiny_http` 的类型不出这一层。
 - **回环 TCP**：`src/kernel/detail/io/net/tcp.rs` 的 `reserve_port`（先占后放，只压小碰撞面、不作保留）、`dial`（唯一写死回环客户端地址处）、`await_loopback`（就绪轮询 + `gone` 回调，让调用方把「对端已死」说成自己的话）。
 - **进程环境**：`src/kernel/detail/io/env.rs` 是唯一读取面——`var` / `os` 两个原语 + 具名宿主事实（PATH、PATHEXT、SystemRoot、LOCALAPPDATA、可执行文件、临时目录）。`std::env::` 只许在它、`src/main.rs`、`src/entry/` 与 `src/presentation/`（终端能力探测）出现，其余经机制——门禁 `structure/env-surface` 判。
 - **内核不认识产品**：IO 层只提供原语，产品名与它的 argv / 配置文件名留在单元（门禁 `structure/kernel-products`）。
