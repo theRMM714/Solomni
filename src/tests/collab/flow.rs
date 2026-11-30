@@ -358,7 +358,7 @@ pub(crate) fn core_operations_require_a_tool_call_not_body_json() {
 /// 目的：核心操作的**提示词段**与它这一轮的入口工具清单一致：`prompts/ops/planning.yaml` 里点名的
 ///   每个工具都必须在核心操作这一轮的面里，入口工具也一个都不能在段里缺席——否则提示词在教模型
 ///   调一个它够不到的工具，或者没告诉它该交哪一条。
-/// 判据：工具总表的每个 id 都当"可能的工具名"按词边界扫全文（只按面里的 id 扫会放过别的工具名）；
+///   判据：工具总表的每个 id 都当"可能的工具名"按词边界扫全文（只按面里的 id 扫会放过别的工具名）；
 ///   命中且不在面里 = 漏。核心操作的面 = 入口工具（`CORE_OP_TOOLS`）+ read / list / grep。
 #[test]
 pub(crate) fn core_op_prompt_segments_only_name_tools_in_the_core_face() {

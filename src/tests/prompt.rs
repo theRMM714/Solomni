@@ -27,7 +27,7 @@ pub(crate) fn prompt_env_book_distributes_by_environment() {
         tools: &[],
         modules: false,
     };
-    for (sandbox, os) in crate::units::business::prompt::domain::prompt::REQUIRED_ENVS {
+    for (sandbox, os) in crate::units::business::prompt::api::REQUIRED_ENVS {
         let block = p.core.env_for(&facts(sandbox, os, "versioned"));
         assert!(!block.trim().is_empty(), "{} / {} 要有环境块", sandbox, os);
         assert!(

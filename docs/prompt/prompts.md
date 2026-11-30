@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | `shared/mechanisms.yaml` | `mechanisms[].seats` / `mechanisms[].text` | **机制说明按适用参与者分发**：一个回合的身份块把**适用该参与者**的条目按声明顺序拼起来（`{{mechanism}}`）。`seats` 匹配的是**参与者 id**（声明在 `systools/loops.yaml` 的 `roles`）——对应关系全在数据里，代码只做匹配（`CoreTexts::mechanisms_for`）；哪个段由哪些参与者位出演由同一份 yaml 的 `loops` 报。文本只讲做法与边界，**不写工具名**（见「三、册子规则」） |
 | `shared/protocol.yaml` | `chat_protocol` | 讨论约定（讨论席与执行席一起注入，可自由演化） |
-| `shared/tools.yaml` | `envs[].when\|text` / `env_shared[].when\|text` | **工作环境按事实分发**：每条用 `when` 闭集判定（键间全部命中、同键多值任一命中）——`sandbox`（host / vm）、`os`（linux / windows / macos）、`shared`（direct / versioned）、`channel`（native / envelope）、`has_tool`（这一回合的面里全部有它）、`modules`（none / some）。`envs` 是平台块（装载时校验本机三平台 + 三种 guest os 全覆盖），`env_shared` 是共享区模式片段（同一平台下会变的事实单列，直写档不会被说成只读）。文本变量：work_name / agent / work_root / sandbox_root / module_roots / path_rules——虚拟机档给的是 **guest 内路径**；路径规矩只有一处（`texts.yaml` 的 `path_rules`，`env_block` 用它渲染后插进每个环境块） |
+| `shared/tools.yaml` | `envs[]` / `env_shared[]`（每条自带判定与文本） | **工作环境按事实分发**：每条用 `when` 闭集判定（键间全部命中、同键多值任一命中）——`sandbox`（host / vm）、`os`（linux / windows / macos）、`shared`（direct / versioned）、`channel`（native / envelope）、`has_tool`（这一回合的面里全部有它）、`modules`（none / some）。`envs` 是平台块（装载时校验本机三平台 + 三种 guest os 全覆盖），`env_shared` 是共享区模式片段（同一平台下会变的事实单列，直写档不会被说成只读）。文本变量：work_name / agent / work_root / sandbox_root / module_roots / path_rules——虚拟机档给的是 **guest 内路径**；路径规矩只有一处（`texts.yaml` 的 `path_rules`，`env_block` 用它渲染后插进每个环境块） |
 | | `patch_guide` | 自由格式补丁的写法（每块以 `*** End File` 收尾、SEARCH 要整行一致、一次可多块、整体原子） |
 | | `tool_calling_envelope` / `tool_calling_native` | 工具调用约定**两套，互斥**：一个通道只用一套，由通道形态决定注入哪套 |
 | `shared/texts.yaml` | `module_tool_params_header` | 模块工具参数段的小标题（静态模块工具或已就绪服务操作声明了 `params` 时出现；两类参数合并成一段，标题只出现一次） |
