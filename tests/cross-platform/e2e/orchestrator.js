@@ -273,7 +273,7 @@ async function stopGraceful(child) {
 }
 
 /** 视图盘回收（仅 Windows）：核心在收尾总被硬杀（Windows 上 kill 即 TerminateProcess，控制台清理钩子
- * 不跑），盘符映射与 .home/view-drive.json 登记必然留下。产品的 --fence-clean 现在也清扫视图盘，
+ * 不跑），盘符映射与 data/state/view-drive.json 登记必然留下。产品的 --fence-clean 现在也清扫视图盘，
  * 这里仍先自己收一遍：只按「映射目标 == 夹具根」精确回收（不判归属活性——那是产品登记清扫的事），
  * 指向其它根的盘符（别的实例的视图盘）一律不碰，残留直接判 e2e 失败。
  * 返回是否收干净（false = 有残留，改判 e2e）。 */
@@ -351,7 +351,7 @@ function fenceLedgerCount() {
 }
 
 /** 一次性命令的 stdout 契约：--json 的转录相命令只写结果，启动期诊断一律走 stderr。
- *  同一次运行还要证明它**不装常驻运行时**：不占视图盘（.home/view-drive.json 不出现）、
+ *  同一次运行还要证明它**不装常驻运行时**：不占视图盘（data/state/view-drive.json 不出现）、
  *  不拉常驻服务、不碰围栏（ACL 台账条数不变）。夹具根已授权，所以这里不注入任何降级覆盖——
  *  一次性命令本来就不该被围栏授权拦住。 */
 function oneShotJsonIsPipeable() {
