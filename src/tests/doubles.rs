@@ -67,6 +67,25 @@ pub(crate) fn assets_at(
     ))
 }
 
+/// 目的：`id` 是否在 `text` 里**按词**出现：id 前后都不能接标识符字符（字母数字、`_`、`.`、`-`）。
+/// 参数：`text` = 待扫文本；`id` = 工具 id（任何标识符都行）。
+/// 约束：工具 id 之间前缀关系很多（`work` 与 `work_pull`、`verdict` 与 `node_verdict`），
+///   用 `contains` 会把它们混为一谈；判"这份文本提到了哪些工具"一律走这里。
+pub(crate) fn mentions_id(text: &str, id: &str) -> bool {
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-';
+    let mut from = 0usize;
+    while let Some(pos) = text[from..].find(id) {
+        let at = from + pos;
+        let before = text[..at].chars().next_back();
+        let after = text[at + id.len()..].chars().next();
+        if !before.is_some_and(ident) && !after.is_some_and(ident) {
+            return true;
+        }
+        from = at + id.len();
+    }
+    false
+}
+
 pub(crate) use assembly::*;
 pub(crate) use chat::*;
 pub(crate) use fixtures::*;

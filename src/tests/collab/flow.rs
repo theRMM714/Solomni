@@ -355,6 +355,52 @@ pub(crate) fn core_operations_require_a_tool_call_not_body_json() {
     );
 }
 
+/// 目的：核心操作的**提示词段**与它这一轮的入口工具清单一致：`prompts/ops/planning.yaml` 里点名的
+///   每个工具都必须在核心操作这一轮的面里，入口工具也一个都不能在段里缺席——否则提示词在教模型
+///   调一个它够不到的工具，或者没告诉它该交哪一条。
+/// 判据：工具总表的每个 id 都当"可能的工具名"按词边界扫全文（只按面里的 id 扫会放过别的工具名）；
+///   命中且不在面里 = 漏。核心操作的面 = 入口工具（`CORE_OP_TOOLS`）+ read / list / grep。
+#[test]
+pub(crate) fn core_op_prompt_segments_only_name_tools_in_the_core_face() {
+    use crate::units::business::agentloop::api::CORE_OP_TOOLS;
+    use crate::units::business::tools::api::{GREP, LIST, READ};
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let text = std::fs::read_to_string(root.join("prompts").join("ops").join("planning.yaml"))
+        .expect("读核心操作的提示词段");
+    // 与 engine/core_op.rs 的 `core_operation` 同一条判据：入口工具 ∪ 只读核实面。
+    let mut face: Vec<&str> = CORE_OP_TOOLS.to_vec();
+    for id in [READ, LIST, GREP] {
+        if !face.contains(&id) {
+            face.push(id);
+        }
+    }
+    let systools = test_systools();
+    let leaks: Vec<&str> = systools
+        .tools
+        .keys()
+        .map(String::as_str)
+        .filter(|id| mentions_id(&text, id) && !face.contains(id))
+        .collect();
+    assert!(
+        leaks.is_empty(),
+        "prompts/ops/planning.yaml 点名了核心操作的面里不存在的工具：{:#?}\
+         ——核心操作的面 = 入口工具（CORE_OP_TOOLS）+ read / list / grep，\
+         见 src/units/business/agentloop/engine/core_op.rs",
+        leaks
+    );
+    // 反向一致：清单里的入口工具都该在段里出现，模型才知道这一轮能交哪一条。
+    let missing: Vec<&str> = CORE_OP_TOOLS
+        .iter()
+        .copied()
+        .filter(|id| !mentions_id(&text, id))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "核心操作的提示词段与入口工具清单对不上，段里没提：{:#?}",
+        missing
+    );
+}
+
 /// 目的：**核心操作也要能先核实**：模型先发只读核实（read），核心执行并把结果回灌，
 ///   然后再要那一次核心操作调用（plan）。单次调用会让模型一想核实就被判"没有调用 plan"，
 ///   整步中断。

@@ -1,5 +1,5 @@
 //! 目的：钉本回合工具面、原生通道与并发（含写入屏障）的契约。
-//! 管：模式变更无需重建会话、仅本回合工具、原生多结构化调用、拒绝手写信封、并行读保序、写调用屏障、模块工具声明式并发、租约排他与并行读。
+//! 管：模式变更无需重建会话、仅本回合工具、工具说明块与原生声明不外溢、原生多结构化调用、拒绝手写信封、并行读保序、写调用屏障、模块工具声明式并发、租约排他与并行读。
 //! 不管：内置工具参数契约（run_loop.rs）。
 //! 联动：src/units/business/tools/、llm 信封。
 
@@ -754,4 +754,209 @@ pub(crate) fn work_versioning_tools_are_granted_to_the_working_roles_only() {
             && !book["work_resolve"].parallel
             && !book["work_lost"].parallel
     );
+}
+
+/// 目的：**工具说明块与原生声明只列这一回合的面**：两条通道的清单都由同一份 `face.allowed` 派生，
+///   绝不把总表里别的工具递给模型——工具说明之间会互相点名，点名面外的 id 就是在教模型去撞墙。
+/// 覆盖两席 × 两通道：单 agent（standard/solo，面里有写工具与共享区动作）与讨论参与者
+///   （discuss/discussant，段的 deny 在装配期把 fs-write / shared-write 减掉，面里没有写工具）。
+/// 判据：① 说明块/声明里**按词**出现的工具 id 都在这份面里；② 面里的每个 id 都被列出来（不漏发）。
+#[test]
+pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
+    use crate::units::business::agentloop::api::{FaceInput, assemble};
+    use crate::units::business::agentloop::engine::tools::tool_decls;
+    use crate::units::business::residents::api::NoResidents;
+    use crate::units::business::session_model::api::{
+        SOURCE_AGENT, SOURCE_LOOP, SOURCE_MODULE, SOURCE_WORKSPACE,
+    };
+    use crate::units::pure::registry_model::api::{DEFAULT_ABILITIES, ToolMode};
+
+    struct Seat {
+        label: &'static str,
+        loop_id: &'static str,
+        role: &'static str,
+        profile: &'static str,
+        abilities: Vec<String>,
+        sources: Vec<String>,
+        /// 这一席**该有**的 id（先钉住面本身，下面的通道断言才不是在一个假面上成立）。
+        expect: &'static [&'static str],
+        /// 这一席**不该有**的 id。
+        forbid: &'static [&'static str],
+    }
+    let ids = |list: &[&str]| list.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+    let seats = vec![
+        Seat {
+            label: "单 agent（standard/solo）",
+            loop_id: "standard",
+            role: "solo",
+            profile: "single",
+            abilities: ids(&DEFAULT_ABILITIES),
+            sources: ids(&[SOURCE_AGENT, SOURCE_MODULE, SOURCE_WORKSPACE]),
+            expect: &["read", "patch", "shell", "work_commit"],
+            forbid: &["say", "submit_report"],
+        },
+        Seat {
+            label: "讨论参与者（discuss/discussant）",
+            loop_id: "discuss",
+            role: "discussant",
+            profile: "collab",
+            // 不给 exec：讨论席的面里没有共享区动作，而 shell 的说明会点名 work_*，
+            // 那验的就是另一件事了。fs-write / shared-write 照给——discuss 段的 deny
+            // 在装配期把它们减掉，正是这一席要证的面。
+            abilities: ids(&["fs-read", "fs-write", "shared-write"]),
+            sources: ids(&[SOURCE_AGENT, SOURCE_MODULE, SOURCE_WORKSPACE, SOURCE_LOOP]),
+            expect: &["read", "say", "agree", "leave", "ask"],
+            forbid: &["write", "edit", "patch", "delete", "shell", "work_commit"],
+        },
+    ];
+
+    let shapes = test_decls();
+    let prompt = test_prompts();
+    let book = test_systools().tools;
+    let work = crate::tests::doubles::test_workspace(Arc::new(
+        crate::tests::doubles::InMemoryWorkspace::new(),
+    ));
+    let policy =
+        crate::units::business::versions::api::versioned_policy(Arc::clone(&work.versions));
+    let params = serde_json::Value::Null;
+
+    for seat in seats {
+        let agent = "甲";
+        let sb = test_sandbox(agent, &[]);
+        let face = assemble(FaceInput {
+            loop_id: seat.loop_id,
+            role: seat.role,
+            agent,
+            workspace_name: Some(sb.work_name.as_str()),
+            abilities: &seat.abilities,
+            profile: seat.profile,
+            source_ids: &seat.sources,
+            system_tools: &[],
+            loops: Some(shapes.loops()),
+            modules: &[],
+            bench: &sb,
+            prompt: &prompt,
+            residents: &NoResidents,
+            policy: Some(Arc::clone(&policy)),
+            workspace_params: &params,
+        });
+        for id in seat.expect {
+            assert!(
+                face.allowed.iter().any(|t| t == id),
+                "{} 的面该有 {}：{:?}",
+                seat.label,
+                id,
+                face.allowed
+            );
+        }
+        for id in seat.forbid {
+            assert!(
+                !face.allowed.iter().any(|t| t == id),
+                "{} 的面不该有 {}：{:?}",
+                seat.label,
+                id,
+                face.allowed
+            );
+        }
+        // 两条通道共用同一份面，只有模式不同：面由装配机产出，通道只决定它怎么被说给模型。
+        for (mode, channel) in [(ToolMode::Native, "原生"), (ToolMode::Envelope, "信封")] {
+            let mut tools = native_member(
+                agent,
+                Arc::new(InMemorySysIo::new()),
+                Vec::new(),
+                Default::default(),
+                Default::default(),
+            )
+            .tools
+            .expect("成员带工具环境");
+            let face_mut = &mut tools.face;
+            face_mut.mode = mode;
+            face_mut.loop_id = seat.loop_id.to_string();
+            face_mut.role = seat.role.to_string();
+            face_mut.allowed = face.allowed.clone();
+            face_mut.modules = face.modules.clone();
+            face_mut.with_modules = face.with_modules;
+            face_mut.notes = face.notes.clone();
+            face_mut.source_ids = seat.sources.clone();
+            face_mut.abilities = seat.abilities.clone();
+            face_mut.profile = seat.profile.to_string();
+            let out_of_face = |text: &str| -> Vec<String> {
+                book.keys()
+                    .filter(|id| mentions_id(text, id))
+                    .filter(|id| !face.allowed.contains(*id))
+                    .cloned()
+                    .collect()
+            };
+            if mode == ToolMode::Native {
+                let decls = tool_decls(&tools.face);
+                assert!(
+                    !decls.list.is_empty(),
+                    "{} / {} 通道的声明不能为空：{:?}",
+                    seat.label,
+                    channel,
+                    face.allowed
+                );
+                let text = decls
+                    .list
+                    .iter()
+                    .map(|d| format!("{}\n{}\n{}", d.name, d.description, d.parameters))
+                    .collect::<Vec<String>>()
+                    .join("\n");
+                let leaks = out_of_face(&text);
+                assert!(
+                    leaks.is_empty(),
+                    "{} / {} 通道的声明点名了面外的工具：{:#?}\n面：{:?}",
+                    seat.label,
+                    channel,
+                    leaks,
+                    face.allowed
+                );
+                // 不漏发：面里的每个 id 都该有一条同名声明（这两席都没挂模块，不存在模块限定名）。
+                let names: BTreeSet<&str> = decls.list.iter().map(|d| d.name.as_str()).collect();
+                for id in &face.allowed {
+                    assert!(
+                        names.contains(id.as_str()),
+                        "{} / {} 通道少声明了面里的 {}：{:?}",
+                        seat.label,
+                        channel,
+                        id,
+                        names
+                    );
+                }
+            } else {
+                let block = tools.tools_block(&tools.face.allowed, tools.face.with_modules);
+                assert!(
+                    !block.is_empty(),
+                    "{} / {} 通道的说明块不能为空",
+                    seat.label,
+                    channel
+                );
+                let leaks = out_of_face(&block);
+                assert!(
+                    leaks.is_empty(),
+                    "{} / {} 通道的说明块点名了面外的工具：{:#?}\n面：{:?}\n说明块：\n{}",
+                    seat.label,
+                    channel,
+                    leaks,
+                    face.allowed,
+                    block
+                );
+                // 逐条列出的形态是"单独成行、整行就是这个 id"（`tools_block` 按 `{id}\n说明` 拼）：
+                // 按行取比按词扫更严——说明之间会互相点名，按词命中可能是别的工具的说明在提它。
+                let mut listed: Vec<&str> = block
+                    .lines()
+                    .map(str::trim)
+                    .filter(|line| face.allowed.iter().any(|id| id == line))
+                    .collect();
+                let mut wanted: Vec<&str> = face.allowed.iter().map(String::as_str).collect();
+                listed.sort_unstable();
+                wanted.sort_unstable();
+                assert_eq!(
+                    listed, wanted,
+                    "{} / {} 通道的说明块列出的工具与这一回合的面不一致：\n{}",
+                    seat.label, channel, block
+                );
+            }
+        }
+    }
 }
