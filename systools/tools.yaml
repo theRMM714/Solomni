@@ -58,7 +58,7 @@ tools:
   delete:
     desc: |
       删除**你自己沙箱里**的文件；默认只删文件，目录必须显式 recursive=true。
-      共享区不在这里删（用 work_commit 的 deletes 记进工作线，work_push 后才从共享区去掉）；模块目录（含 userdata）由模块自己的工具 / 服务进程维护。
+      共享区不在这里删（共享区的删除要记进工作线、发布后才生效，见本回合工具里的工作台工具）；模块目录（含 userdata）由模块自己的工具 / 服务进程维护。
       不跟随符号链接 / junction：删除链接只删链接本身。
     params:
       paths:
@@ -126,8 +126,8 @@ tools:
       **降级错误 = 放弃退出码**：`-ErrorAction Continue/SilentlyContinue`、`$ErrorActionPreference=Continue`、或 try/catch 吞错误 → 失败只进 stderr、退出码照常 0。靠退出码判成败就别降级；要容错就在 try/catch 里自己判并 `exit 1`。
       授予固定：读写你的私有沙箱；只读模块目录、系统与项目内基础工具链（python/node/cc 等）；网络按会话档位（离线不放行，联网档才出站）。
       local_ports 列要放行的回环端口（≤8）：容器里那几个 127.0.0.1 端口连到宿主同名端口；**产品自己的端口一律拒**（转录中心、虚拟机控制口、共享盘助手）；不给 = 完全断回环。
-      共享区主副本不进容器（读/改先 work_pull 进沙箱，发布走 work_commit + work_push）；模块目录只读，userdata 不可写。围栏装不上直接拒绝，不回退无围栏执行。
-      命令超 8000 字符：先用 write 把脚本写进沙箱再执行；timeout_secs 到点连根杀整棵进程树。
+      共享区主副本不进容器（读/改先取进沙箱，发布走本回合工具里的工作台工具）；模块目录只读，userdata 不可写。围栏装不上直接拒绝，不回退无围栏执行。
+      命令超 8000 字符：先把脚本写进沙箱再执行；timeout_secs 到点连根杀整棵进程树。
     params:
       command:
         type: string
