@@ -49,7 +49,7 @@ modules/<模块 id>/
 - `system` 写工具用法；有 `tools` / `services` 的模块只写怎么用（参数、路径、输入输出、错误、前置条件），能力摘要写在 `brief`，不写"你负责 / 你是 / 你的职责 / 管辖边界"这类职责与人格描述。
 - 纯提示词模块没有工具可描述，`system` 写它要求模型遵守的行为约束，同样避免把 agent 人格化。
 - 不要在 `system` 里复述讨论协议——协议由核心按身份注入（见「二、模块工具」），写了多余，协议改了还会漂。
-- `system` 与 `params.*.desc` 里**不写工具名**（`work_pull`、`submit_report`，以及本模块自己的服务操作名如 `toolbox.now`）：工具名只允许出现在由「本回合可调面」派生的段里（工具块、补丁指南、模块工具参数）。写死名字会漏到拿不到它的席位上（讨论席没有写面、没有版本控制时不发工作台工具、缺运行包的模块不进面），提示词与实际可调面就对不上；要说做法就写"用本回合工具里的工作台工具"这类不点名的指代。四个随包模块已按此改写，改模块时照这几个样本对齐：`modules/harvest/module.yaml`、`modules/indexer/module.yaml`、`modules/render/module.yaml`、`modules/mcp-toolbox/module.yaml`。
+- `system` 与 `params.*.desc` 里**不写工具名**（`work_pull`、`submit_report`，以及本模块自己的服务操作名如 `toolbox.now`）：工具名只允许出现在由「本回合可调面」派生的段里（工具块、补丁指南、模块工具参数）。写死名字会漏到拿不到它的那一席（讨论席没有写面、没有版本控制时不发工作台工具、缺运行包的模块不进面），提示词与实际可调面就对不上；要说做法就写"用本回合工具里的工作台工具"这类不点名的指代。四个随包模块已按此改写，改模块时照这几个样本对齐：`modules/harvest/module.yaml`、`modules/indexer/module.yaml`、`modules/render/module.yaml`、`modules/mcp-toolbox/module.yaml`。
 - `runtimes` 只声明能力名（`python` / `node` / `bash` / `cc`……），格式不合法或重复 = 拒收并说明原因；两档的就绪判据见 `docs/vm/README.md`。
 - 声明不构成保证：命令仍是模块作者的自由文本，能力没装载、命令跑不起来都如实报错，不静默兜底；唯一的例外是相对路径入口——它是模块内产物，建会话前会先查它到底在不在。
 - `userdata/` 是模块私有的跨任务状态区（缓存 / 记忆 / 配置）：**落点在数据根的 `data/modules/<id>/userdata`，不在模块目录里**；数据不出工作区；载入模块时确保它存在（产品唯一的自动写盘，幂等）；建不了不阻断加载、如实标注——这一席就拿不到私有可写落点。

@@ -1,7 +1,7 @@
 //! 目的：工作区的取值形状——寻址根、文件清单、区用量与文件名净化。
 //! 管：`WorkRoots`（一次工作的共享区 / 会话树 / 各 agent 私有根 / 版本库目录）、`WorkFiles`、
 //!   `AreaUsage` / `WorkUsage` 与 `safe_file_name`。
-//! 不管：这些根怎么落盘（在 `workspace` 的端口实现）；怎么拼成工作面（在 `workspace` 的席位组装）。
+//! 不管：这些根怎么落盘（在 `workspace` 的端口实现）；怎么拼成工作面（在 `workspace` 的每席组装）。
 //! 联动：`workspace` 的端口与 `versions`、`work`、呈现层只经 `workbench::api` 取这些值。
 
 use serde::Serialize;

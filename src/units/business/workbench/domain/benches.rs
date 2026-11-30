@@ -1,6 +1,6 @@
-//! 目的：一次工作内全部席位的工作面（发言席就是 agent，工作面与 agent 一一对应）。
+//! 目的：一次工作内全部席的工作面（发言席就是 agent，工作面与 agent 一一对应）。
 //! 管：`Benches`（共享区根、会话树根、每席工作面、路径翻译器）与按 agent 取席。
-//! 不管：这些值怎么组装（在 `workspace` 的席位组装处）；文件清单与用量（在 `workspace` 端口）。
+//! 不管：这些值怎么组装（在 `workspace` 的每席组装处）；文件清单与用量（在 `workspace` 端口）。
 //! 联动：协作 / 流程 / 工作单元持它；提示词与 @ 改写经它取根。
 
 use crate::units::business::workbench::domain::bench::Bench;

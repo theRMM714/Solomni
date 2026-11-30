@@ -28,7 +28,7 @@ pub(crate) fn roster() -> Vec<String> {
 pub(crate) const TOOL_CALL: &str =
     "{\"type\":\"tool\",\"name\":\"scan\",\"args\":{\"keyword\":\"x\"}}";
 
-/// 目的：带工具环境的测试席位：生产里工具面归会话（`AgentSession`），测试里跟成员放在一起，便于逐席改 face、通道与执行服务。
+/// 目的：带工具环境的测试用的一席：生产里工具面归会话（`AgentSession`），测试里跟成员放在一起，便于逐席改 face、通道与执行服务。
 pub(crate) struct WithTools {
     pub member: Member,
     pub tools: Option<MemberTools>,
@@ -105,7 +105,7 @@ pub(crate) fn member_with_tools(
                 access: crate::units::business::sandbox::api::AccessPlan::host(false),
                 module_env: Default::default(),
                 runtime_roots: Vec::new(),
-                // 测试替身按"执行席"发放全部内置工具与模块的限定 id（机制席位的越权校验另有专门用例）。
+                // 测试替身按"执行席"发放全部内置工具与模块的限定 id（机制下的越权校验另有专门用例）。
                 allowed,
                 source_ids: vec!["agent".to_string(), "module".to_string()],
                 system_tools: Vec::new(),

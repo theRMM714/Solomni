@@ -306,7 +306,7 @@ impl Work {
                     decl.name.clone()
                 };
                 return Err(format!(
-                    "{} 的流程至少要 {} 个 agent（现在 {} 个）：人数由流程的席位要求决定",
+                    "{} 的流程至少要 {} 个 agent（现在 {} 个）：人数由流程的参与者位要求决定",
                     label,
                     need,
                     spec.agents.len()

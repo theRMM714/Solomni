@@ -102,6 +102,7 @@
 - **resourceNames**（介质名）：`.home` / `.vm` / `data` / `logs` / `session` / `runtimes` / `prompts` / `systools` 只在 `src/kernel/domain/layout.rs` 拼；业务代码写 `.join("<介质名>")` 即报错，改走 `kernel::api::layout` 的对应函数（`tests/gates/structure/resource-names.js`）；
 - **rootEntries**（根目录条目）：仓库根只许受版本管理的骨架条目；产品介质一律写 `data/`，旧位置（`.home` / `.vm` / `logs` / `session` / `runtimes`）出现即报错；`modules/<id>/userdata` 也算越界（源码树不长数据）（`tests/gates/structure/root-entries.js`）；
 - **kernelProducts**（内核无产品名）：`src/kernel` 下任何 `.rs`（含注释与测试）不得出现 `qemu` / `smbd` / `virtiofsd`——内核只提供通用机制，产品名与它的 argv、配置文件名留在单元里；命中即失败、零豁免（`tests/gates/structure/kernel-products.js`）；
+- **terms**（术语）：口径表里标为剔除的写法不得出现在源码、提示词册、声明表、模块与文档里——判定表在 `tests/gates/structure/terms.js` 的 `BANNED`，口径见 [conventions](../conventions.md)；口径表自身除外（它要能列出被拒的写法），命中即失败、零豁免；
 - **envSurface**（环境面）：`std::env::` 只许在 `src/kernel/detail/io/env.rs`、`src/main.rs`、`src/entry/`、`src/presentation/` 出现（呈现面是终端能力探测）；其余一律经 `kernel::api::env`，`std::env::consts` 与 `split_paths` 不在判据内（`tests/gates/structure/env-surface.js`）；
 - **fsSurface**（文件面）：写盘只经 `kernel::api::fs`——除 `src/kernel/` 与测试文件外，`std::fs` 的变更原语（写 / 删除 / 改名 / 建目录 / 复制 / 链接 / 改权限）与 `File::create` / `OpenOptions::new` 出现即报错（锁、旧版本比对、暂存与一次发布都在内核事务里）（`tests/gates/structure/fs-surface.js`）；
 - **processSurface**（进程面）：跑外部程序只经 `kernel::api::process`——除 `src/kernel/` 与测试文件外，`std::process::Command::new` 出现即报错（等待、超时与杀树只有一处实现）（`tests/gates/structure/process-surface.js`）；

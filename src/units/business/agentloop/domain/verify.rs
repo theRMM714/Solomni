@@ -26,7 +26,7 @@ pub struct VerifySpec<'a> {
     pub mode: ToolMode,
     /// 目的：本次执行是否放行出站网络（随围栏交给机制层）。
     pub net: bool,
-    /// 目的：工具总表（参与者位的面过滤与内置工具的参数契约都按它来）。
+    /// 目的：工具总表（席的面过滤与内置工具的参数契约都按它来）。
     pub book: ToolBook,
     /// 目的：工具说明块的标题模板（来自提示词段 `tools_this_turn`）。
     pub tools_this_turn: &'a str,

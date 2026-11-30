@@ -332,7 +332,7 @@ fn global_flags_work_on_both_sides_of_a_boot_command() {
 }
 
 /// 覆盖：\`systools/tools.yaml\` 的每条动作都有归属——要么在人的命令面（\`HUMAN_ACTIONS\`）里，
-/// 要么由某个会话来源在会话里交出（内置面 / 模块工具 / 席位工具 / 工作区工具 / 会话类型的系统工具）。
+/// 要么由某个会话来源在会话里交出（内置面 / 模块工具 / 流程段工具 / 工作区工具 / 会话类型的系统工具）。
 ///
 /// 口径：人的命令面在 tools 单元的 \`is_human_action\` 里只有一处；呈现层入口检查对这份名单做，
 /// 名单里少数只有工具形态、没有按钮的条目在下面登记豁免。
@@ -373,7 +373,7 @@ fn every_action_belongs_to_the_human_face_or_a_session_source() {
     for p in &decls.profiles().profiles {
         session.extend(p.system_tools.iter().cloned());
     }
-    // 核心操作的工具是需求方在调用时直接给的（不建席位、不占参与者位），所以不进任何来源；
+    // 核心操作的工具是需求方在调用时直接给的（不占参与者位），所以不进任何来源；
     // 它们是"有入口"的，判据在 `CORE_OP_TOOLS` 这一处。
     session.extend(
         crate::units::business::agentloop::api::CORE_OP_TOOLS

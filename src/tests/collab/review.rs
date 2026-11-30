@@ -97,7 +97,7 @@ pub(crate) fn approved_plan_spawns_a_sub_session_per_ready_node() {
         sid,
         "沙箱锚在顶层工作上（整棵树共用一个 work/）"
     );
-    assert_eq!(cmeta.agents.len(), 1, "子会话只有一个席位");
+    assert_eq!(cmeta.agents.len(), 1, "子会话只有一个 agent");
     assert_eq!(cmeta.agents[0].name, "a");
 }
 

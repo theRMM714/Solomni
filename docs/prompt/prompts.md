@@ -37,7 +37,7 @@
 > `execute` 段的 `executor` 另加 `submit_report`（`systools/loops.yaml`）。
 >
 > `ops/` 下的段属于**核心操作**（整理方案 / 节点验收 / 名单 / 判定 / 总验收）：调用点（`collab`、`slate`）自己带提示词段
-> 与工具 id 发一次请求，不建席位、不占参与者位（`agentloop::core_op` 的面 = 该工具 + 只读核实面）。
+> 与工具 id 发一次请求，不占参与者位（`agentloop::core_op` 的面 = 该工具 + 只读核实面）。
 
 ## 二、怎么被装载、怎么被取用
 
@@ -61,7 +61,7 @@
 - **缺了就报错**：缺文件 / 缺键 / 缺变量都让装配或渲染失败，禁止静默兜底文案；占位符写作 `{{key}}`（渲染器见「二、怎么被装载、怎么被取用」）。
 - **一份册子，一个持有者**：只由 `prompt` 单元持有一次并以 `Arc` 共享；别的单元按名字取段，不点字段路径（`Prompt::text` / `render` + `Segment`）。
 - **按"谁做决定"分归属**：说话人身份这类结构化字段、只给用户看的呈现文案、运行时回执都不进册子——回执由产生它的模块返回（路径 / 权限拒绝归 workspace，工具回执归 tools，信封与围栏标注归 llm / kernel，清单行归 registry / modules / tools）。
-- **不变量段不写工具名**：`shared/` 的环境块、身份骨架、协议与机制说明只描述平台事实与做法（"用本回合工具里的工作台工具"），不点名任何工具 id；工具名只允许出现在由本回合可调面派生的段（工具块、补丁指南、模块工具参数）。否则这些段落会被发给拿不到那个工具的席位（`src/tests/detail/prompt.rs` 的 `shared_segments_never_name_a_tool` 锁死）。
+- **不变量段不写工具名**：`shared/` 的环境块、身份骨架、协议与机制说明只描述平台事实与做法（"用本回合工具里的工作台工具"），不点名任何工具 id；工具名只允许出现在由本回合可调面派生的段（工具块、补丁指南、模块工具参数）。否则这些段落会被发给拿不到那个工具的那一席（`src/tests/detail/prompt.rs` 的 `shared_segments_never_name_a_tool` 锁死）。
 - **工具说明之间也不互相点名**：`systools/tools.yaml` 的 `description` 只在那一个工具进面时渲，但它会点名别的工具（"先用 `work_commit` 记进工作线"）——档位一变那个工具就不在面里（`--no-sandbox` 的 plain 档没有任何工作台动作，讨论席 `deny` 了写能力组），模型于是被教去调一个调不动的工具。说明里的指代写"本回合工具里的工作台工具"，不写 id；只有保证同进同出的工具（同一个来源一起发的 id，如 `read` / `list` / `grep`）才可以互相点名。
 - **仓库里没有机器路径**：路径占位符由协调业务在运行时替换成真实根目录后才交给 agent。
 
@@ -77,4 +77,4 @@
 - 为什么分：段与参与者会在一次会话里切换（讨论位 → 执行位 → 代理），L0 若含着回合事实，每切一次身份整块前缀就变；分开后 **L0 逐字稳定、只换 L1**，缓存前缀不被打散，也让"这一段用哪些工具"只有一个落点。
 - 事实只有一份：清单来自装配好的面（`SeatFace.allowed`，段的 `deny` 在装配期已删掉对应 id），机制段按参与者 id 取；两者都不手写工具名（见「三、册子规则」）。
 - 对账：`explain_tools` 的 `leaks` 用 `Prompt::audit_texts`（L0 的四条静态段 + 该参与者的机制段）与装上的模块 `brief` / `system` 对照面，报出"文本点了名、面里却没有"的 id（`src/units/business/agentloop/domain/explain.rs`）。
-- 矩阵：`src/tests/tools/face.rs` 的 `prompt_matrix_never_names_a_tool_outside_the_face` 在**会话类型 × 沙箱档（本机 / 虚拟机）× 共享区档（versioned / plain）× 模块（无 / `render`）× 通道（原生 / 信封）**的每一格上装面、渲身份块与回合块，断言 L0 零工具 id、L1 按词提到的 id 都在面里、plain 档没有工作台动作、版本化档有共享区来源的席位（除被 `deny` 掉共享区写入的）拿到工作台动作、环境块按档位说"唯一树"或"主副本"。
+- 矩阵：`src/tests/tools/face.rs` 的 `prompt_matrix_never_names_a_tool_outside_the_face` 在**会话类型 × 沙箱档（本机 / 虚拟机）× 共享区档（versioned / plain）× 模块（无 / `render`）× 通道（原生 / 信封）**的每一格上装面、渲身份块与回合块，断言 L0 零工具 id、L1 按词提到的 id 都在面里、plain 档没有工作台动作、版本化档有共享区来源的席（除被 `deny` 掉共享区写入的）拿到工作台动作、环境块按档位说"唯一树"或"主副本"。
