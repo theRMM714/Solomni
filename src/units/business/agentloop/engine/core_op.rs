@@ -70,7 +70,7 @@ fn core_rows(
     rows
 }
 
-/// 核心 AI 的一次**操作**：声明该席位的工具面、跑一次模型、从**工具调用参数**里取载荷。
+/// 核心 AI 的一次**操作**：声明该参与者位的工具面、跑一次模型、从**工具调用参数**里取载荷。
 ///
 /// 为什么必须走工具调用（见 docs/tools/tools-and-roles.md）：核心操作会驱动核心走下一步
 /// （建任务链、判交付、确认名单、推进状态机），属于"操作"而不是"说话"——
@@ -246,7 +246,7 @@ pub fn core_operation(
             }
             return Ok(payload);
         }
-        // 没有目标调用：看它请求的是不是**该席位拿得到的只读核实工具**（read / grep）。
+        // 没有目标调用：看它请求的是不是**该参与者位拿得到的只读核实工具**（read / grep）。
         let calls: Vec<(String, String, String)> = if mode
             == crate::units::pure::registry_model::api::ToolMode::Native
             && !done.calls.is_empty()

@@ -561,7 +561,7 @@ pub(crate) fn run_batch(
 pub(crate) fn tool_decls(face: &ToolFace) -> ToolDecls {
     let mut decls = ToolDecls::default();
     let mut taken: Vec<String> = Vec::new();
-    // **只声明这个席位拿到的工具**（判据与执行时校验同一份 allowed）：声明了却调不动没有意义，
+    // **只声明这个参与者位拿到的工具**（判据与执行时校验同一份 allowed）：声明了却调不动没有意义，
     // 模型会照着声明去调，被拒一次就白烧一轮（见 docs/tools/tools-and-roles.md 二）。
     for (name, schema) in &face.builtin_tools {
         if !face.allowed.iter().any(|t| t == name) {
@@ -588,7 +588,7 @@ pub(crate) fn tool_decls(face: &ToolFace) -> ToolDecls {
         );
         decls.list.push(patch);
     }
-    // 模块工具按**成员归属**发放（不是席位的通用属性）：面里没有 `<模块>.<工具>` 就不声明它们。
+    // 模块工具按**成员归属**发放（不是参与者位的通用属性）：面里没有 `<模块>.<工具>` 就不声明它们。
     for (id, mt) in &face.modules {
         for tool in mt.commands.keys() {
             if !face

@@ -1,5 +1,5 @@
 //! 目的：会话的系统提示拼装：身份块、工具面、本回合提示、表态约定与回合号。
-//! 管：agent 身份与席位身份两条入口共用一份装配；模块提示与回合参数的类型也在这里。
+//! 管：agent 身份与参与者位身份两条入口共用一份装配；模块提示与回合参数的类型也在这里。
 //! 不管：会话状态与转录（`domain/session.rs`）、提示词模板与落盘（`prompt` 能力）。
 //! 联动：`domain/session.rs` 重导出，`api.rs` 对外给呈现层；模板在 `units/business/prompt`。
 
@@ -28,7 +28,7 @@ pub fn agent_system(
     )
 }
 
-/// 目的：**席位身份块**（不是 agent 的核心身份）：渲染席位提示词段 + 环境 + 调用约定。 代理会话（proxy）用它：它的身份是席位提示词（`prompts/roles/proxy.yaml`）， 不是"某个 agent 的模块能力包"；机制 / 环境 / 调用约定与 agent 身份同一份口径。
+/// 目的：**参与者位身份块**（不是 agent 的核心身份）：渲染参与者提示词段 + 环境 + 调用约定。 代理会话（proxy）用它：它的身份是参与者提示词（`prompts/roles/proxy.yaml`）， 不是"某个 agent 的模块能力包"；机制 / 环境 / 调用约定与 agent 身份同一份口径。
 #[allow(clippy::too_many_arguments)]
 pub fn seat_system(
     prompt: &dyn crate::units::business::prompt::api::Prompt,
@@ -41,7 +41,7 @@ pub fn seat_system(
     render_system(prompt, segment, agent, "", &[], env, mode, seat)
 }
 
-/// 两处身份（agent / 席位）**共用这一份装配**：模板不同，变量与取值口径完全相同——
+/// 两处身份（agent / 参与者位）**共用这一份装配**：模板不同，变量与取值口径完全相同——
 /// 各写一份必然漂移。
 #[allow(clippy::too_many_arguments)]
 fn render_system(
@@ -67,7 +67,7 @@ fn render_system(
         })
         .collect::<Vec<_>>()
         .join("");
-    // 机制说明**按席位**从册子里取：对应关系是数据，这里只做匹配。
+    // 机制说明**按参与者位**从册子里取：对应关系是数据，这里只做匹配。
     //（AI 不知道机制就只会写散文。）
     let mechanism = prompt.mechanism(seat);
     // 人设块是**独立指令段**：空人设不产生空标题；模板文案在册子里，不在代码里。
@@ -129,7 +129,7 @@ pub struct SessionParams {
     pub chara: String,
     /// 目的：模块能力包：id + 能力摘要 + 工具用法（顺序即装配顺序）。
     pub modules: Vec<ModulePrompt>,
-    /// 目的：**席位提示词段**：`None` = 普通 agent（模块能力包 + `AgentSystem`）； `Some(seg)` = 不是 agent 的核心身份（代理这类），身份块渲染 `seg` 那一段席位提示词。 存段名而不是渲染好的文本：身份块**每回合现渲染**（册子一改，下一次调用就生效）。
+    /// 目的：**参与者提示词段**：`None` = 普通 agent（模块能力包 + `AgentSystem`）； `Some(seg)` = 不是 agent 的核心身份（代理这类），身份块渲染 `seg` 那一段参与者提示词。 存段名而不是渲染好的文本：身份块**每回合现渲染**（册子一改，下一次调用就生效）。
     pub seat_system: Option<crate::units::business::prompt::api::Segment>,
     /// 目的：这一回合的**角色**（solo / executor / discussant / proxy…）：身份块与 tool 来源按它取。
     ///   约束：这是「当前的角色」——流程换段时驱动随回合换它、跑完还原（`TurnRun.role`）。
@@ -229,7 +229,7 @@ impl SessionParams {
     ) -> String {
         let env = env_block(prompt, self, mode);
         match self.seat_system {
-            // 席位身份（代理这类不是 agent 的核心）：同一份机制 / 环境 / 调用约定口径。
+            // 参与者位身份（代理这类不是 agent 的核心）：同一份机制 / 环境 / 调用约定口径。
             Some(seg) => seat_system(prompt, seg, &self.agent, &env, mode, &self.role),
             None => agent_system(
                 prompt,
@@ -324,11 +324,11 @@ pub fn env_block(
     )
 }
 
-/// 目的：跑**一个回合**要的那几样（单 agent / 节点 / 讨论成员共用同一条轮循环，差别只在这里）： 身份块（谁）、席位（能调什么）、本回合提示（说什么）、表态约定、回合号（行按它对上）。
+/// 目的：跑**一个回合**要的那几样（单 agent / 节点 / 讨论成员共用同一条轮循环，差别只在这里）： 身份块（谁）、参与者位（能调什么）、本回合提示（说什么）、表态约定、回合号（行按它对上）。
 pub struct TurnRun<'a> {
     /// 目的：本回合的身份块（驱动按当前提示词册现渲染；不进对话）。
     pub identity: &'a str,
-    /// 目的：本回合坐的流程段与角色 id（工具面按它们现拼）——**每回合必给**。
+    /// 目的：本回合坐的流程段与参与者 id（工具面按它们现拼）——**每回合必给**。
     ///   讨论席 / 节点按回合给；单 agent 给会话自己的那一段与角色。
     pub loop_id: &'a str,
     pub role: &'a str,

@@ -109,8 +109,8 @@ impl Turn {
             if self.history.load(&child).is_err() {
                 self.spawn_agent_session(sid, &ask.member, &ask.who, registry, probe)?;
             }
-            // ③ 跑这一回合：**与单 agent 同一条轮循环**（身份块 + 本回合席位 + 对话 + 本回合提示 + 表态）。
-            // 工具面由会话按席位现拼（讨论席 = 动词 + 沙箱面）；产出逐轮落进**它自己的会话**。
+            // ③ 跑这一回合：**与单 agent 同一条轮循环**（身份块 + 本回合参与者位 + 对话 + 本回合提示 + 表态）。
+            // 工具面由会话按参与者位现拼（讨论席 = 动词 + 沙箱面）；产出逐轮落进**它自己的会话**。
             let mut s = self.take_single(&child)?;
             // 思考强度是**工作根**的会话级事实：成员回合也按它解析（成员模型各自映射）。
             let thinking = self.thinking_fragment_for(registry, &child)?;
@@ -293,7 +293,7 @@ impl Turn {
     }
 
     /// 目的：为链里"就绪且还没有子会话"的节点建子会话并标记派发。
-    ///  返回（要外送的事件, 要起生成的节点：(节点, 子会话, 任务提示词, 席位)）——
+    ///  返回（要外送的事件, 要起生成的节点：(节点, 子会话, 任务提示词, 参与者位)）——
     ///  生成怎么跑由调用方决定：测试路径同步跑，生产路径交给工作线程。
     pub(crate) fn spawn_ready_nodes(
         &mut self,

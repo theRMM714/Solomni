@@ -14,7 +14,7 @@ use crate::units::business::turn_state::domain::flows::{FlowSetup, Flows};
 pub struct BuildRequest<'a> {
     /// 目的：段 id（实现可以拿它查自己的段声明，也可以只用来报错）。
     pub seg: &'a str,
-    /// 目的：这一段的成员身份（段 id, 角色 id）；没有成员角色的段为 `None`。
+    /// 目的：这一段的成员身份（段 id, 参与者 id）；没有成员参与者位的段为 `None`。
     pub identity: Option<(String, String)>,
     /// 目的：这一段开跑至少要几个成员（按参与者位的 `min` 求和）。
     pub min_members: usize,

@@ -128,7 +128,7 @@
 - 路径桥（`src/kernel/domain/path_bridge.rs`，宿主与 `sandbox` 共用同一份）：宿主路径 ↔ guest 路径只有一座桥；同方言时恒等（宿主路径原样在 guest 里成立）；跨方言时编进镜像根（宿主 `D:\a\b` → POSIX guest `/solomni-host/d/a/b`；POSIX 宿主 → Windows guest `C:\solomni-host\…`，非法字符转义）；UNC 根编成保留段（宿主 `\\server\share\a` → `/solomni-host/unc/server/share/a`，盘符段只可能是单字母，两种段不会撞）；宿主文件系统自己的错误（例如 Windows 对 `<>` 这类非法文件名的错误码）会原样出现在 guest 的回执里——这是共享盘语义，不是 guest 内核的判定。
 - 挂载表优先：宿主路径落在某个已挂稳定根 / 包根内时用该挂载的 guest 点，表外才退镜像根；外部工作区根同样由桥给挂载点（内部布局下共享区在会话树内，不额外挂）。
 - 挂载点与命令装配（`cwd` / 路径型 `env`）都走路径桥；反向也走它：系统工具跑在宿主侧，靠它把模型给的 guest 写法译回宿主路径（`PathCodec`，见 `docs/tools/tools-and-roles.md` 的「路径模型」）。起 guest 前校验每个稳定根都能经桥往返（`check_stable_roots`）；UNC 经保留段编码后往返成立（虚拟机档因此支持 UNC 外部根），卷 GUID 与非 UTF-8 如实拒绝。
-- 工作环境提示词按环境分发（`prompts/shared/tools.yaml` 的 `env_hosts` / `env_guests` / `envs`）：本机档按宿主平台给，虚拟机档按 guest 的 os 给——虚拟机档给出的路径就是 guest 内路径；系统工具与模块工具同一套写法（路径规矩只在提示词册的 `path_rules` 里说一次，核心在寻址前翻译）。
+- 工作环境提示词按**事实**分发（`prompts/shared/tools.yaml` 的 `envs` / `env_shared` 的 `when`）：`sandbox`（host / vm）与 `os` 选中平台块——虚拟机档给出的路径就是 guest 内路径；`shared`（direct / versioned）单独选中共享区说明。系统工具与模块工具同一套写法（路径规矩只在提示词册的 `path_rules` 里说一次，核心在寻址前翻译）。
 - 补齐入口是界面里的一个动作：虚拟机档不可用、或选中的虚拟根未装齐时，配置面板与创建向导给出「补齐虚拟机依赖」（先看清单与体积、再确认下载、按进度长轮询）；CLI `solomni --provision --ensure --yes` 是没有界面时的等价路径。
 - 两件外部工具（QEMU + 本平台共享 helper）的位置只有一个解析器：`provision::api::vm_tools` 把设置登记值与项目内补齐那份收成一份 `VmTools`，判据、启动装配与 `--doctor` 都读它，界面不另算一套。
 - 三条路与优先序：登记值 → 项目内补齐 → PATH。登记了就以登记的为准（登记值不在场判否，不偷偷改用项目内那份；文案会说清项目内那份在哪、清空登记即可改用）。每次判据取用时现算，装完即生效，不必重启。

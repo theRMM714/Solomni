@@ -43,7 +43,7 @@ pub struct MemberEnvParts {
     pub runtime_roots: Vec<PathBuf>,
 }
 
-/// 目的：装配一席工具面所需的全部事实（模块、沙箱、形态、档位、席位、shell 槽与工具环境事实）。
+/// 目的：装配一席工具面所需的全部事实（模块、沙箱、形态、档位、参与者位、shell 槽与工具环境事实）。
 pub struct MemberSpec<'a> {
     /// 目的：这一席挂的模块（工具表与隐私注入项按它算）。
     pub modules: &'a [Module],
@@ -55,7 +55,7 @@ pub struct MemberSpec<'a> {
     pub mode: ToolMode,
     /// 目的：这一回合坐的流程段 id（standard / discuss / execute / proxy）。
     pub loop_id: &'a str,
-    /// 目的：这一回合的角色 id（用户建的单 agent 会话 = solo，协作子会话 = executor）。
+    /// 目的：这一回合的参与者 id（用户建的单 agent 会话 = solo，协作子会话 = executor）。
     pub role: &'a str,
     /// 目的：这一会话的执行环境声明（策略 id + 不透明参数）：装配时据此开一个执行面。
     pub decl: &'a crate::units::business::sandbox::api::SandboxDecl,
@@ -133,7 +133,7 @@ pub struct RebuildSpec<'a> {
 
 /// 目的：装配一条代理会话所需的全部事实（参数、席事实、通道、预算、模型与过期清理开关）。
 pub struct ProxySpec<'a> {
-    /// 目的：会话参数（身份是席位提示词 `proxy`）。
+    /// 目的：会话参数（身份是参与者提示词 `proxy`）。
     pub params: SessionParams,
     /// 目的：这一席的工具面事实。
     pub member: MemberSpec<'a>,
@@ -169,7 +169,7 @@ fn open_exec(
     opened.unwrap_or_else(crate::units::business::sandbox::api::refused)
 }
 
-/// 目的：装配一席的工具环境：把席位声明与端口面交给**会话唯一的装配机**（`domain::assemble`），再包成活的工具面对象。
+/// 目的：装配一席的工具环境：把参与者位声明与端口面交给**会话唯一的装配机**（`domain::assemble`），再包成活的工具面对象。
 pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools {
     let sb = spec.bench;
     // 工作台策略按会话声明取：没有这个策略时这一席没有共享区动作（组合根装配期已校验）。
@@ -204,7 +204,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
             access: spec.env.access.clone(),
             module_env: spec.env.module_env.clone(),
             runtime_roots: spec.env.runtime_roots.clone(),
-            // 这一席的系统工具面**由装配机按席位合成**（越权校验的唯一判据）：给什么写什么，代码里不留第二份名单。
+            // 这一席的系统工具面**由装配机按参与者位合成**（越权校验的唯一判据）：给什么写什么，代码里不留第二份名单。
             allowed: seat.allowed,
             loop_id: spec.loop_id.to_string(),
             role: seat.role,
@@ -212,7 +212,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
             system_tools: spec.system_tools.to_vec(),
             abilities: spec.abilities.to_vec(),
             profile: spec.profile.to_string(),
-            // 能不能用自己模块的工具由席位声明；说明块素材在同一个装配机里算好（服务操作已并进模块表）。
+            // 能不能用自己模块的工具由参与者位声明；说明块素材在同一个装配机里算好（服务操作已并进模块表）。
             with_modules: seat.with_modules,
             notes: seat.notes,
         },
@@ -231,7 +231,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
         reply_seq: 0,
         line: Default::default(),
         handlers: seat.handlers,
-        // 换席要现拼一席：模块、席位与说明块素材都留在活对象上（不靠会话外再传一遍）。
+        // 换席要现拼一席：模块、参与者位与说明块素材都留在活对象上（不靠会话外再传一遍）。
         modules: spec.modules.to_vec(),
         prompt: Arc::clone(&ports.prompt),
         // 授权：装配期按当前段的声明拍平（抑制哪些能力组、哪些要点头）；换策略只换这一处注入。

@@ -37,7 +37,7 @@ pub struct Member {
     pub id: String,
     /// 目的：会话参数：身份块由它**每回合现渲染**（不给成员存一份渲染好的文本）。
     pub params: crate::units::business::agentloop::api::SessionParams,
-    /// 目的：该席位的通道形态（登记处派生）：身份块里的调用约定按它渲染。
+    /// 目的：该参与者位的通道形态（登记处派生）：身份块里的调用约定按它渲染。
     pub mode: crate::units::pure::registry_model::api::ToolMode,
     /// 目的：内存通道：**只有测试用**（生产里回合跑在各自的 agent 会话里，见 session-model.md 二之二）。
     #[cfg(test)]
@@ -154,7 +154,7 @@ pub(crate) enum Cursor {
 }
 
 impl Discussion {
-    /// 目的：内存通道的成员回合（薄包装）：借用本席位自己的 chat/tools，把核实行并进讨论转录。
+    /// 目的：内存通道的成员回合（薄包装）：借用本参与者位自己的 chat/tools，把核实行并进讨论转录。
     ///   核心驱动那条路直接调 turn_with，把核实行落进该 agent 自己的会话。
     #[cfg(test)]
     pub(crate) fn member_turn(
@@ -183,7 +183,7 @@ impl Discussion {
         Ok(turn)
     }
 
-    /// 目的：一个成员回合（**关联函数**：只借用调用方的通道）：**薄适配**——把本席位自己的通道交给
+    /// 目的：一个成员回合（**关联函数**：只借用调用方的通道）：**薄适配**——把本参与者位自己的通道交给
     ///   单 agent / 节点 / 讨论席**共用的那一条轮循环**（engine::converse_with），跑完从末轮取表态。
     ///   生产里成员回合跑在各自的 agent 会话里（crate::units::business::agentloop::api::AgentSession::discussion_turn）——两条路同一条循环；
     ///   工具面属会话（本函数不装、也不还原）。
@@ -509,7 +509,7 @@ impl Discussion {
         }
     }
 
-    /// 目的：这个席位的身份块：**每回合现渲染**（成员的参数 + 当前提示词册 + 登记处给的形态）。
+    /// 目的：这个参与者位的身份块：**每回合现渲染**（成员的参数 + 当前提示词册 + 登记处给的形态）。
     pub(crate) fn member_identity(&self, i: usize) -> String {
         let m = &self.members[i];
         m.params.identity(&*self.prompts, m.mode)
