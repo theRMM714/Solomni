@@ -305,25 +305,10 @@ fn shared_segments_never_name_a_tool() {
     for m in &core.mechanisms {
         blocks.push((format!("机制说明 {:?}", m.seats), m.text.clone()));
     }
-    // 词边界：id 前后不能接标识符字符（`work` 不该命中 `work_pull`，`plan` 不该命中 `planet`）。
-    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-';
-    let hit = |text: &str, id: &str| -> bool {
-        let mut from = 0usize;
-        while let Some(pos) = text[from..].find(id) {
-            let at = from + pos;
-            let before = text[..at].chars().next_back();
-            let after = text[at + id.len()..].chars().next();
-            if !before.is_some_and(ident) && !after.is_some_and(ident) {
-                return true;
-            }
-            from = at + id.len();
-        }
-        false
-    };
     let mut leaks: Vec<String> = Vec::new();
     for (label, text) in &blocks {
         for id in st.tools.keys() {
-            if hit(text, id) {
+            if mentions_id(text, id) {
                 leaks.push(format!("{} 提到 {}", label, id));
             }
         }

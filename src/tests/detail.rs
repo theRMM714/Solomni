@@ -15,7 +15,7 @@ mod yaml;
 use super::scratch;
 use crate::kernel::detail::file_log::FileLog;
 use crate::kernel::ports::{Log, NoopLog};
-use crate::tests::doubles::assets_at;
+use crate::tests::doubles::{assets_at, mentions_id};
 use crate::units::business::catalog::modules::detail::fs_modules::FsModules;
 use crate::units::business::catalog::modules::ports::ModuleSource;
 use crate::units::business::catalog::packages::detail::FsPackages;
