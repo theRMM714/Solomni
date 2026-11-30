@@ -985,6 +985,22 @@ function toolchainInjectionSelfCheck() {
   console.log("PASS toolchain-injection");
 }
 
+/** 夹具：进出 holdConsoleWhile 时数一遍 SIGINT / SIGBREAK 监听，顺带验返回值与抛错路径。 */
+const HOLD_CONSOLE_FIXTURE = [
+  'const env = require("./env.js");',
+  'const out = { before: process.listenerCount("SIGINT"), breakBefore: process.listenerCount("SIGBREAK") };',
+  "out.ret = env.holdConsoleWhile(() => {",
+  '  out.during = process.listenerCount("SIGINT");',
+  '  out.breakDuring = process.listenerCount("SIGBREAK");',
+  "  return 42;",
+  "});",
+  'out.after = process.listenerCount("SIGINT");',
+  'out.breakAfter = process.listenerCount("SIGBREAK");',
+  'try { env.holdConsoleWhile(() => { throw new Error("boom"); }); } catch (e) { out.threw = e.message; }',
+  'out.afterThrow = process.listenerCount("SIGINT");',
+  "console.log(JSON.stringify(out));",
+].join("\n");
+
 /**
  * 目的：入口 re-exec 自检——项目内 node 在场时入口必须改由它跑（下游 process.execPath 统一）；
  *   守卫防循环、未登记回退宿主、项目内 node 起不来也回退宿主。
@@ -1048,6 +1064,21 @@ function reexecSelfCheck() {
   assert.equal(r.status, 0, "起不来要回退宿主而不是失败：" + (r.stderr || ""));
   assert.equal(r.stdout.trim(), process.execPath, "起不来照宿主 node 跑");
   assert.match(r.stderr, /项目内 node 起不来/, "回退要如实报原因");
+
+  // ⑤ 子进程存活期间不响应当前控制台的中断：SIGINT / SIGBREAK 各挂一个空监听，返回（含抛错）后全撤。
+  // 为什么机器查：外层 node 照默认动作退出会经 libuv 作业对象连带杀掉子进程，产品来不及释放视图盘。
+  fs.writeFileSync(path.join(dir, "hold.cjs"), HOLD_CONSOLE_FIXTURE);
+  const hold = spawnSync(process.execPath, [path.join(dir, "hold.cjs")], { cwd: dir, encoding: "utf8", timeout: 60000 });
+  assert.equal(hold.status, 0, "holdConsoleWhile 夹具要正常退出：" + (hold.stderr || ""));
+  const seen = JSON.parse(hold.stdout.trim());
+  assert.equal(seen.before, 0, "夹具进程本来不该有 SIGINT 监听");
+  assert.equal(seen.ret, 42, "holdConsoleWhile 要原样交回返回值");
+  assert.equal(seen.during, 1, "执行期间 SIGINT 要挂上监听（不再按默认动作退出）");
+  assert.equal(seen.breakDuring, 1, "执行期间 SIGBREAK 也要挂上监听");
+  assert.equal(seen.after, 0, "返回后 SIGINT 监听要撤干净");
+  assert.equal(seen.breakAfter, 0, "返回后 SIGBREAK 监听要撤干净");
+  assert.equal(seen.threw, "boom", "被包函数抛错要照原样抛回");
+  assert.equal(seen.afterThrow, 0, "抛错路径也不许留下监听");
 
   fs.rmSync(dir, { recursive: true, force: true });
   console.log("PASS entry-reexec");
