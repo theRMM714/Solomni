@@ -439,6 +439,49 @@ fn set_settings_action_accepts_storage() {
 }
 
 #[test]
+fn set_settings_action_accepts_limits() {
+    let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
+    let mut st = faces.registry.settings().expect("读设置");
+    st.sandbox.machine.windows.write_acl = true;
+    faces
+        .registry
+        .set_settings(st)
+        .expect("准备 Windows 合法的沙箱策略");
+    faces
+        .actions
+        .act(ActionCall {
+            id: "set_settings".to_string(),
+            args: serde_json::json!({ "limits": {
+                "outbound": 12,
+                "outbound_background": 3,
+                "processes": 10,
+                "processes_per_owner": 5,
+                "loopback": 24
+            } }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect("set_settings 应接受 limits");
+    let got = faces.registry.settings().expect("读设置").limits;
+    assert_eq!(got.outbound, 12);
+    assert_eq!(got.outbound_background, 3);
+    assert_eq!(got.processes, 10);
+    assert_eq!(got.processes_per_owner, 5);
+    assert_eq!(got.loopback, 24);
+
+    let err = faces
+        .actions
+        .act(ActionCall {
+            id: "set_settings".to_string(),
+            args: serde_json::json!({ "limits": { "outbound": 2, "outbound_background": 3 } }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .unwrap_err();
+    assert!(err.contains("outbound_background"), "{err}");
+}
+
+#[test]
 fn set_settings_action_accepts_compact_options() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     let mut st = faces.registry.settings().expect("读设置");
