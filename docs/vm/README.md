@@ -90,6 +90,7 @@
 - 用户在生成中按停止：host 置取消旗后经 QGA 给 guest helper 发 SIGTERM，helper 杀掉子进程组并退出；`timeout_secs` 仍照常收口。
 - 稳定挂载根：共享 guest 只挂三个稳定根——会话树根（各 agent 私沙与 `.work` 的父目录，rw）、外部工作区根（仅根会话绑定外部工作区时，rw）、模块树根（rw）；内部布局下共享区在会话树内、不重复挂，外部绑定时会话树根与外部根互不包含、各挂一条。新 agent 沙箱按会话树根出现、新模块目录按模块树根出现，不逐项枚举挂载；具体某个 agent 能看什么由当次围栏决定。外部工作区根挂 rw：`src/units/business/vm/service.rs` 会把只读挂载无条件并入每次调用的允许集，只读会让它绕过按次授权；**共享区主副本不进任何按次允许集**——容器里的进程要读 / 要改先 `work_pull`，发布走宿主侧 `work_commit` + `work_push`。
 - 运行包集合仍是启动期装配：新子会话只加模块、不加新包时直接加入运行中的 guest；包集合变化按新计划重建共享 guest（要求树空闲）；`system` 包仍按 guest 全局叠写，per-agent 只保证文件可达范围，不承诺系统包隔离。
+- 宿主侧一次性程序（`qemu-img`、镜像初始化、构建与复制）受 `settings.yaml` 的 `limits.processes` / `limits.processes_per_owner` 约束（后台车道，满则排队）；长驻 QEMU 与共享守护不占这份配额，它们由 `max_guests` 与进程账约束。
 - 每个 QEMU 与共享进程起时记账（`data/state/` 的 `processes.json`，`src/kernel/detail/procs.rs`：用途 + 归属 + 标记），销毁时注销。
 - 共享守护进程（`virtiofsd` / SMB helper）由对应共享后端按租约起停：起时进同一份进程账并绑父死子亡，释放时清理（`virtiofsd` 按进程组）。
 - 父死子亡：核心被强杀也不留孤儿攥着镜像；三平台机制见 `docs/kernel/README.md` 的「长驻子进程的账与回收」。
