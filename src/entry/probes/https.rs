@@ -14,6 +14,18 @@ pub fn https_check(args: &[String], i: usize) -> i32 {
         return 2;
     }
     let backend = crate::kernel::api::net::tls_backend();
+    let wait = crate::kernel::api::admit::Wait::new(crate::kernel::api::admit::WAIT_BUDGET);
+    let _permit = match crate::kernel::api::admit::acquire_outbound(
+        crate::kernel::api::admit::Lane::Background,
+        "probe",
+        &wait,
+    ) {
+        Ok(permit) => permit,
+        Err(error) => {
+            println!("[HTTPS] fail {} {}", backend, error);
+            return 0;
+        }
+    };
     let agent = crate::kernel::api::net::agent(10, 20);
     match agent.get(&url).call() {
         Ok(resp) => {

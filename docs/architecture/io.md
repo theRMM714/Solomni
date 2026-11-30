@@ -1,7 +1,7 @@
 <!-- docs-template: spec -->
 # IO：原语清单与唯一实现
 > 定位：IO 面的唯一权威：哪些东西算 IO、各自只有哪一份实现、谁可以取。
-> 效力：规范｜核对：2026-11-28｜依据：`src/kernel/api.rs`、`src/kernel/detail/io/`、`tests/gates/structure/io-owners.js`
+> 效力：规范｜核对：2026-11-30｜依据：`src/kernel/api.rs`、`src/kernel/detail/io/`、`src/kernel/detail/io/admit.rs`、`tests/gates/structure/io-owners.js`
 
 ## 适用与判据
 - 新增副作用、新增网络或进程代码前读本文；违反由 `structure/io-owners`、`structure/env-surface`、`structure/fs-surface`、`structure/process-surface`、`structure/capability-internal`、`structure/disk-owners` 判。
@@ -16,6 +16,7 @@
 | 类别 | 唯一实现 | 取用面 | 直接调用的例外 |
 | --- | --- | --- | --- |
 | 出站网络（TLS 策略、代理预算） | `src/kernel/detail/io/net/backend.rs`（平台分叉在 `src/kernel/detail/io/net/backend/unix.rs` 与 `src/kernel/detail/io/net/backend/windows.rs`）、`src/kernel/detail/io/net/outbound.rs` | `kernel::api::net`：`agent` / `configure_reqwest` / `tls_backend` | `src/units/business/llm/detail/http_stream.rs` 自建 `reqwest::Client`（流式必须 async），TLS 仍经 `configure_reqwest` |
+| 出站并发准入 | `src/kernel/detail/io/admit.rs` | `kernel::api::admit`：`acquire_outbound` / `install` / `snapshot` | 无：两条出站通道都在调用点取名额 |
 | 入站回环 HTTP | `src/kernel/detail/io/net/loopback.rs` | `kernel::api::net`：`serve` → `Loopback`（`port` / `url` / `stop`），handler 收 `Call` 回 `Answer` | 无：屏与单元都走这个面 |
 | 回环 TCP | `src/kernel/detail/io/net/tcp.rs` | `kernel::api::net`：`reserve_port` / `await_loopback` | 内核中继 `src/kernel/detail/container/windows/relay.rs` 绑 `127.0.0.2`（同一条回环上的另一个地址），`dial` 不外露 |
 | 进程环境 | `src/kernel/detail/io/env.rs` | `kernel::api::env`：`var` / `temp_dir` / `current_exe`（其余访问器只在核心里用） | `src/main.rs`、`src/entry/`、`src/presentation/`：启动参数与终端能力探测是原始输入，不收 |
@@ -40,8 +41,14 @@
 - 桶编码**角色**，不编码环号：环只由 `layers.yaml` 决定，换环只改一行表，不引发全量改名。
 - 认单元名一律走 `tests/gates/structure/unitpath.js`（`unitOfPath` / `unitOfModule` / `unitDir` / `unitPrefix`），禁止按路径位次假设。
 
-## 四、明确不做
-- 不合并 ureq / reqwest 两套传输；不实现 admission（并发、带宽、速率、端口准入），缺口见 `tests/gaps.yaml` 的 `io-admission-outbound` / `io-admission-process` / `io-admission-loopback`。
+## 四、并发准入
+- 出站请求先取名额再发：`kernel::api::admit::acquire_outbound(lane, owner, &wait)` 交一个 RAII `Permit`，丢掉即还；机制在 `src/kernel/detail/io/admit.rs`。模型流式 / 非流式与模型目录走交互车道（owner `llm:<host>`），补齐、下载与自检走后台车道（owner `provision` / `probe`）。
+- 两条车道：交互可用满上限；后台最多占后台份额；有交互在排队时，新后台请求不拿名额，已在跑的不抢占。
+- 满则排队：最多 64 个等待者、最多等 60 秒、可按取消位退出；队满 / 超时 / owner 超预算都返回结构化 `LimitError`（资源、车道、owner、上限、当时 active / queued、原因），调用方把它变成自己的错误文案，不静默丢弃。
+- 拒绝事件带时刻与当时水位，`/api/state` 的 `admission` 快照给出三本账的 active / queued / peak / refused 与最近 64 条拒绝。
+
+## 五、明确不做
+- 不合并 ureq / reqwest 两套传输；不实现带宽整形、按域名限速与令牌桶。
 - 不收控制台输出（多为围栏诊断），不做随机数与 ID 端口，不把 qemu / smbd / virtiofsd 迁进内核（迁的是起停机制，不是 daemon 本体）。
 - 不在没有重复实现的地方造抽象：代理环境变量由传输栈自己读，TLS 错误归类是 provider 侧词汇，两者都留在原地。
 

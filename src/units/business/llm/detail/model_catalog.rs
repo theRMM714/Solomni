@@ -3,8 +3,11 @@
 //! 不管：模型登记与持久化（在 registry）；端点候选逻辑（在 endpoint）。
 //! 联动：实现 ports::ModelCatalog；由 detail.rs 重导出 HttpModelCatalog 供组合根装配；端点规则见 detail/endpoint.rs。
 
-use super::endpoint::{Attempt, Memo, memo_get, memo_set, models_candidates, resolve_candidates};
+use super::endpoint::{
+    Attempt, Memo, llm_owner, memo_get, memo_set, models_candidates, resolve_candidates,
+};
 use super::http_agent::{finish_request, redact};
+use crate::kernel::api::admit;
 use crate::kernel::ports::Log;
 use crate::units::business::llm::ports::ModelCatalog;
 use std::sync::Arc;
@@ -23,6 +26,12 @@ impl HttpModelCatalog {
 
     /// 单次 GET：请求与解析都在此；失败按「可换候选 / 立即报」归类。
     fn fetch(&self, url: &str, api_key: &str) -> Attempt<Vec<String>> {
+        let wait = admit::Wait::new(admit::WAIT_BUDGET);
+        let _permit =
+            match admit::acquire_outbound(admit::Lane::Interactive, &llm_owner(url), &wait) {
+                Ok(permit) => permit,
+                Err(error) => return Attempt::Fatal(error.to_string()),
+            };
         let agent = super::http_agent::agent(10, 30);
         let resp = match finish_request(
             agent

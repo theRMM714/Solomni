@@ -3,8 +3,9 @@
 //! 不管：端点候选与重试归类（endpoint）、通道构造（http_chat）、字段名与 JSON 形状（detail/protocol）、会话状态与行落盘（会话单元）。
 //! 联动：http_chat 调它；预算来自 llm::api::CompleteOpts；TLS 装配与代理由 kernel 的 `io/net` 统一决定（经 `api::net` 注入）。
 
-use super::endpoint::{Attempt, retryable_status};
+use super::endpoint::{Attempt, llm_owner, retryable_status};
 use super::http_agent::redact;
+use crate::kernel::api::admit;
 use crate::units::business::llm::api::{Cancelled, Chunk, CompleteOpts, Completion};
 use crate::units::business::llm::domain::stream::StreamAcc;
 use crate::units::business::llm::ports::{EventStep, Protocol};
@@ -82,6 +83,14 @@ pub(crate) async fn stream_once(
     if is_cancelled(opts.cancel.as_deref()) {
         return cancelled();
     }
+    // 出站并发：交互回合占交互车道；额度满时排队，停止位一置位就退出。
+    let owner = llm_owner(url);
+    let stopped = || is_cancelled(opts.cancel.as_deref());
+    let wait = admit::Wait::new(admit::WAIT_BUDGET).cancel_with(&stopped);
+    let _permit = match admit::acquire_outbound(admit::Lane::Interactive, &owner, &wait) {
+        Ok(permit) => permit,
+        Err(error) => return Attempt::Fatal(error.to_string()),
+    };
     let client = match client() {
         Ok(c) => c,
         Err(e) => return Attempt::Fatal(redact(e, key)),
@@ -253,6 +262,13 @@ pub(crate) async fn attempt_async(
     if is_cancelled(cancel) {
         return cancelled();
     }
+    let owner = llm_owner(url);
+    let stopped = || is_cancelled(cancel);
+    let wait = admit::Wait::new(admit::WAIT_BUDGET).cancel_with(&stopped);
+    let _permit = match admit::acquire_outbound(admit::Lane::Interactive, &owner, &wait) {
+        Ok(permit) => permit,
+        Err(error) => return Attempt::Fatal(error.to_string()),
+    };
     let client = match client() {
         Ok(c) => c,
         Err(e) => return Attempt::Fatal(redact(e, key)),
