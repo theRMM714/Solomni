@@ -1,4 +1,4 @@
-//! 目的：核心代理（core_proxy）工具的纯逻辑——入参解析、授权校验、载荷规整与回执拼装。
+//! 目的：核心代理（proxy）工具的纯逻辑——入参解析、授权校验、载荷规整与回执拼装。
 //! 管：工具 id 与席位面判定、任务级授权校验（`Grant`）、各工具的参数语义校验与规整载荷，
 //!   以及只读清单事实与回执的拼装（`Catalog` / `Snapshot` / `MessagesPage` / `ControlState`）。
 //! 不管：会话读写与外部动作（一律经 `api.rs` 的 `ProxyHost`，见 service/proxy.rs）；不碰端口、不认识会话。
@@ -16,7 +16,7 @@ pub const CONTROL: &str = "control_session";
 /// 目的：消息查询——按“最新→更早”倒查子会话的消息（不把整份转录推给代理）。
 pub const MESSAGES: &str = "read_session_messages";
 
-/// 目的：这六个 id 就是“代理工具面”（`core_proxy` 席位的 `tools` 引用它们）。
+/// 目的：这六个 id 就是“代理工具面”（`proxy` 席位的 `tools` 引用它们）。
 pub fn is_proxy_tool(name: &str) -> bool {
     name == CATALOG
         || name == CREATE

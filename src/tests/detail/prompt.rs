@@ -83,6 +83,21 @@ fn a_seat_face_comes_from_the_mechanism_declaration() {
             solo
         );
     }
+    // 段声明的抑制在**装配期**就删面：讨论段 deny 了 fs-write / shared-write，
+    // 所以讨论位的面里既没有写工具、也没有工作台工具（工具块与声明槽都照这份面走）。
+    for denied in ["write", "edit", "patch", "delete"] {
+        assert!(
+            !discussant.iter().any(|t| t == denied),
+            "讨论位被 deny 了写面，不该出现 {}：{:?}",
+            denied,
+            discussant
+        );
+    }
+    assert!(
+        !discussant.iter().any(|t| t.starts_with("work_")),
+        "讨论位被 deny 了共享区写面，不该出现工作台工具：{:?}",
+        discussant
+    );
 }
 
 /// 目录保留名来自仓库自带的名字表（不在代码里硬编码）：布局固定的目录都必须在册。
@@ -156,9 +171,9 @@ fn mechanism_book_covers_every_seat_in_play() {
     let prompts = YamlPrompts::new(assets_at(&root))
         .load()
         .expect("读提示词册");
-    // 装载时已校验两张表；这里只锁机制册的适用角色都在声明里。
+    // 装载时已校验两张表；这里只锁机制册的适用参与者都在声明里。
     let roles = &decls.loops().roles;
-    let role_ids: Vec<&str> = roles.iter().map(|r| r.id.as_str()).collect();
+    let role_ids: Vec<&str> = roles.iter().map(|r| r.as_str()).collect();
     assert!(!prompts.core.mechanisms.is_empty(), "机制册不能为空");
     for m in &prompts.core.mechanisms {
         assert!(!m.seats.is_empty(), "一条机制至少要有一个适用席位");
@@ -170,7 +185,7 @@ fn mechanism_book_covers_every_seat_in_play() {
             );
         }
     }
-    for role in ["solo", "discussant", "executor", "core_proxy"] {
+    for role in ["solo", "discussant", "executor", "proxy"] {
         assert!(
             !prompts.core.mechanisms_for(role).trim().is_empty(),
             "{} 没有机制说明",
@@ -179,7 +194,7 @@ fn mechanism_book_covers_every_seat_in_play() {
     }
     assert!(
         prompts.core.mechanisms_for("planner").trim().is_empty(),
-        "没配说明的席位拿到空串"
+        "没配说明的参与者拿到空串"
     );
 }
 
@@ -237,4 +252,77 @@ fn yaml_prompts_loads_the_shipped_book_and_reports_missing_or_broken_files() {
     );
 
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 目的：**会话不变量段**里不出现任何工具名（环境块、身份、调用约定、机制说明、工具块标题）。
+/// 判据：工具总表的每个 id 当词按边界扫这些段；命中 = 有一席会看到它拿不到的工具
+/// （"none 档还看得见 work_*""讨论席看得见写工具"就是这一类）。
+/// 为什么是这些段：它们每个席位都会渲染，而工具清单只能由「本回合可调面」派生（工具块、补丁指南、模块工具参数）。
+/// 例外（按需注入，不算不变量）：`discuss_reminder`（只在讨论轮、且四个动词在面里时）、
+/// `compact_prompt`（压缩请求自带该工具）、`patch_guide`（面里有补丁工具才追加）。
+#[test]
+fn shared_segments_never_name_a_tool() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let st = YamlSystools::new(assets_at(&root))
+        .load()
+        .expect("读工具总表");
+    let p = YamlPrompts::new(assets_at(&root))
+        .load()
+        .expect("读提示词册");
+    let core = &p.core;
+    let mut blocks: Vec<(String, String)> = Vec::new();
+    for h in &core.env_hosts {
+        blocks.push((format!("环境块（宿主 {}）", h), core.env_for(h, None)));
+    }
+    for g in &core.env_guests {
+        blocks.push((
+            format!("环境块（guest {}）", g),
+            core.env_for("linux", Some(g)),
+        ));
+    }
+    blocks.push(("agent.system".into(), core.agent.system.clone()));
+    blocks.push(("agent.chara".into(), core.agent.chara.clone()));
+    blocks.push(("proxy.system".into(), core.proxy.system.clone()));
+    blocks.push(("chat_protocol".into(), core.chat_protocol.clone()));
+    blocks.push(("path_rules".into(), core.path_rules.clone()));
+    blocks.push(("tools_this_turn".into(), core.tools_this_turn.clone()));
+    blocks.push((
+        "tool_calling_envelope".into(),
+        core.tool_calling_envelope.clone(),
+    ));
+    blocks.push((
+        "tool_calling_native".into(),
+        core.tool_calling_native.clone(),
+    ));
+    for m in &core.mechanisms {
+        blocks.push((format!("机制说明 {:?}", m.seats), m.text.clone()));
+    }
+    // 词边界：id 前后不能接标识符字符（`work` 不该命中 `work_pull`，`plan` 不该命中 `planet`）。
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-';
+    let hit = |text: &str, id: &str| -> bool {
+        let mut from = 0usize;
+        while let Some(pos) = text[from..].find(id) {
+            let at = from + pos;
+            let before = text[..at].chars().next_back();
+            let after = text[at + id.len()..].chars().next();
+            if !before.is_some_and(ident) && !after.is_some_and(ident) {
+                return true;
+            }
+            from = at + id.len();
+        }
+        false
+    };
+    let mut leaks: Vec<String> = Vec::new();
+    for (label, text) in &blocks {
+        for id in st.tools.keys() {
+            if hit(text, id) {
+                leaks.push(format!("{} 提到 {}", label, id));
+            }
+        }
+    }
+    assert!(
+        leaks.is_empty(),
+        "会话不变量段里出现了工具名——它们会漏给拿不到该工具的席位，改成不点名的指代：{:#?}",
+        leaks
+    );
 }

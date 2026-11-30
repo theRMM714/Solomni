@@ -148,7 +148,7 @@ http.createServer((req, res) => {
     } else if (user.includes('== 讨论转录 ==')) {
       // 按**用户提示词里的标记**路由，不按工具说明里的措辞：成员与核心的系统提示都会列工具说明，
       // 拿"逐节点核对/总结讨论"这类词当判据会把别的请求也认成核心操作（工具总表一加工具就撞）。
-      // 核心整理的回执是**结构化任务链**（plan + nodes）：形状见 prompts/roles/planner.yaml。
+      // 核心整理的回执是**结构化任务链**（plan + nodes）：形状见 prompts/ops/planning.yaml。
   // 负责人要取**提示词里给的名单**（退场场景下甲已不在名单里，写死甲会被自洽门禁如实挡下）。
   const ulines = user.split('\n');
   const ridx = ulines.findIndex((l) => l.includes('名单'));

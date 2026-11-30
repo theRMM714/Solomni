@@ -47,7 +47,9 @@ pub use crate::units::business::agentloop::domain::sources::WorkspaceSource;
 #[allow(unused_imports)]
 pub use crate::units::business::agentloop::domain::verify::{VerifySpec, verify_tools};
 #[allow(unused_imports)]
-pub use crate::units::business::agentloop::engine::core_op::core_operation;
+pub use crate::units::business::agentloop::engine::core_op::{
+    CHECKLIST, CORE_OP_TOOLS, NODE_VERDICT, PLAN, SLATE, VERDICT, core_operation,
+};
 #[allow(unused_imports)]
 pub use crate::units::business::agentloop::engine::io::{CompactedTurn, MemberTurn, TurnIo};
 #[allow(unused_imports)]

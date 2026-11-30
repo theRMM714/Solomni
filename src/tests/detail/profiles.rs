@@ -6,7 +6,8 @@
 use super::*;
 
 /// 目的：一份最小可用的流程段表（坏表用例要有它，才能走到会话类型表那一步）。
-const MINIMAL_LOOPS: &str = "roles:\n  - id: solo\n    prompt: roles/executor\nloops:\n  - id: standard\n    cast:\n      - role: solo\n";
+const MINIMAL_LOOPS: &str =
+    "roles: [solo]\nloops:\n  - id: standard\n    cast:\n      - role: solo\n";
 
 #[test]
 fn the_shipped_table_covers_the_three_modes_and_its_roles_exist() {

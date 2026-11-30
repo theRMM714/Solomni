@@ -1,10 +1,10 @@
-# 工具、流程段与角色
+# 工具、流程段与参与者
 
-> 定位：系统工具、流程段与角色（身份）与"谁能用哪些工具"的唯一权威。
+> 定位：系统工具、流程段与参与者（身份）与"谁能用哪些工具"的唯一权威。
 > 效力：规范｜核对：2026-11-28｜依据：`systools/tools.yaml`、`systools/loops.yaml`、`src/units/business/session_model/domain/mechanism.rs`
 
 ## 适用与判据
-- 声明系统工具、流程段与角色和越权校验时以本文为准（`docs/tools/tools-and-roles.md`）。
+- 声明系统工具、流程段与参与者和越权校验时以本文为准（`docs/tools/tools-and-roles.md`）。
 - 模块工具在各自 `module.yaml` 声明（`MODULE_SPEC.md`），本文只管系统工具。
 - 违反由 T0 结构审查与 `src/tests/detail/` 的悬空引用用例判定。
 
@@ -12,7 +12,7 @@
 
 - 工具**是什么**在 `systools/tools.yaml`（一句话说明、参数契约、能不能并发）；**谁能拿到它**不在这张表里——由若干**工具来源**各自交 id（见 §二）。
 - 来源的端口在 `src/units/business/session_model/domain/tools.rs`（`ToolSource`：`id` + `offer(TurnCtx)`）；会话类型表（`systools/profiles.yaml`）只声明**挂哪几个来源**与**系统工具**的 id，`systools/names.yaml` 是布局的第三份（`data/session/<工作>/` 的保留目录名），与工具面无关。
-- 代码里**不得**出现"哪个角色能调哪个工具"的名单：只有三个动作——**来源按上下文自己交 id**（`src/units/business/agentloop/domain/sources.rs` 的五个实现）、**装配机把来源交的 id 去重成面**（`src/units/business/agentloop/domain/assemble.rs` 的 `assemble`，唯一实现）、**按面校验调用**（`src/units/business/agentloop/engine/tools.rs` 的 `face_has`）。
+- 代码里**不得**出现"哪个参与者能调哪个工具"的名单：只有三个动作——**来源按上下文自己交 id**（`src/units/business/agentloop/domain/sources.rs` 的五个实现）、**装配机把来源交的 id 去重成面**（`src/units/business/agentloop/domain/assemble.rs` 的 `assemble`，唯一实现）、**按面校验调用**（`src/units/business/agentloop/engine/tools.rs` 的 `face_has`）。
 
 ```yaml
 tools:
@@ -35,32 +35,33 @@ tools:
 - 参数不合法 → **如实拒绝并落工具行**。
 
 ```rust
-// 角色：身份（提示词 + 是否核心通道），声明在 src/units/business/session_model/domain/mechanism.rs
-Role { id: "discussant", prompt: "roles/discussant", core: false }
-// 角色位：某一段里的这个角色要几员、交哪些机制动作
+// 参与者：只是 id；`systools/loops.yaml` 的 `roles` 是参与者白名单
+"discussant"
+// 参与者位：某一段里的这个参与者要几员、交哪些机制动作
 Cast { role: "discussant", min: 2, tools: &["say", "agree", "leave", "ask"] }
-// 流程段：回合身份的来源；builder 是实现名（写了才能当流程串），cast 按声明顺序（核心位与成员位混排）
-Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "core_proxy", .. }, Cast { role: "discussant", .. }] }
+// 流程段：回合身份的来源；builder 是实现名（写了才能当流程串），cast 按声明顺序
+Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discussant", .. }] }
 ```
 
-- **角色位 = 绑在段上的身份位**：`discussant` 只在 `discuss` 段出场、`orchestrator` 只在 `execute` 段出场；人数与机制动作都在角色位上，**同一个角色在不同段可以交不同的工具**，所以不需要"阶段 → 工具"的第二张表。
-- **流程段 = 回合身份的来源**：写了实现名 `builder` 的段能当流程串进会话（`discuss` / `execute` 各自绑一个实现），没写的段是没有流程的会话坐的**静止段**（`standard` 坐 `solo`、`proxy` 坐 `core_proxy`）。段与角色声明在 `systools/loops.yaml`；会话类型表（`systools/profiles.yaml`）的 `flows` 列流程段，`loop` 写静止段。
-- **工具只认「段 + 角色」**：落盘的 `SessionSpec` 带 `loop_id` 与 `role`，装配期按这两个值查出角色位再拍平成 `loop` 来源要交的 id；换段时两者一起换（`Identity`），不许只换一个。文件面与执行面归 agent 的能力组，模块面归 agent 装了哪些模块，共享区面归工作台策略（`versioned` 看 `shared-write`，`plain` 不给），系统工具归会话类型——角色位只声明人数与机制动作。
-- **角色 id 全局唯一**：流程段只引用 id，不复制声明；装配期 `loop_check::problems` 断言角色在册、角色位交的动作都在总表里。
-- **核心角色是数据不是特判**：`core: true` 由会话的核心通道出演（核心代理 / 计划 / 验收），不进成员表；`core: false` 才是成员会话。哪一段里有核心位由该段的 `cast` 决定，这条约束由 `loop_check::problems` 断言。
-- **不做角色继承**：重复列几个 id 没有代价，继承会引入隐式耦合。
+- **参与者位 = 绑在段上的身份位**：`discussant` 只在 `discuss` 段出场、`executor` 只在 `execute` 段出场；人数与机制动作都在参与者位上，**同一个参与者在不同段可以交不同的工具**，所以不需要"阶段 → 工具"的第二张表。
+- **流程段 = 回合身份的来源**：写了实现名 `builder` 的段能当流程串进会话（`discuss` / `execute` 各自绑一个实现），没写的段是没有流程的会话坐的**静止段**（`standard` 坐 `solo`、`proxy` 坐 `proxy`）。段与参与者声明在 `systools/loops.yaml`；会话类型表（`systools/profiles.yaml`）的 `flows` 列流程段，`loop` 写静止段。
+- **工具只认「段 + 参与者」**：落盘的 `SessionSpec` 带 `loop_id` 与 `role`，装配期按这两个值查出参与者位再拍平成 `loop` 来源要交的 id；换段时两者一起换（`Identity`），不许只换一个。文件面与执行面归 agent 的能力组，模块面归 agent 装了哪些模块，共享区面归工作台策略（`versioned` 看 `shared-write`，`plain` 不给），系统工具归会话类型——参与者位只声明人数与机制动作。
+- **参与者 id 全局唯一**：流程段只引用 id，不复制声明；装配期 `loop_check::problems` 断言参与者在册、参与者位交的动作都在总表里。
+- **流程段至少一个参与者位，静止段恰好一个**：流程由参与者推进，没有"坐在主会话里的核心角色"这种特例；整理方案 / 节点验收 / 名单 / 判定 / 总验收是**核心操作**（见 §二末），不占参与者位。
+- **不做参与者继承**：重复列几个 id 没有代价，继承会引入隐式耦合。
 
 ## 二、可用工具面（运行时合成）
 
 ```text
 本回合工具面 = dedupe( ⋃ 来源.offer(这一回合的上下文) )   # 来源由会话类型声明，去重按来源顺序
+再按流程段的 deny 删面   # 抑制清单由 policy::ids_of 从能力组展开，装配期就删，不留到调用时
 ```
 
 | 来源 | 发哪些 | 判据 |
 | --- | --- | --- |
 | `agent` | `read` `list` `grep`、`write` `edit` `patch` `delete`、`shell` | agent 的能力组 `fs-read` / `fs-write` / `exec`（`agents.yaml` 的 `abilities`；不写 = 全给） |
 | `module` | 该 agent 的模块工具，限定 id `<模块>.<工具>` / `<模块>.<服务>.<操作>` | agent 装了哪些模块（`agents.yaml` 的 `modules`） |
-| `loop` | 当前角色位的机制动作（`say` / `submit_report` / `plan` / `node_verdict` …） | 这一回合的段与角色（装配期用 `(loop_id, role)` 在段表里查出 `Cast.tools`，之后来源只持有这份 id 清单） |
+| `loop` | 当前参与者位的机制动作（`say` / `submit_report` …） | 这一回合的段与参与者（装配期用 `(loop_id, role)` 在段表里查出 `Cast.tools`，之后来源只持有这份 id 清单） |
 | `workspace` | 工作台策略的 `plan` 给的名单（`versioned` = 11 个 `work_*`，`plain` = 空） | 有工作区；`versioned` 还要能力组含 `shared-write` |
 | `profile` | 会话类型声明的系统工具（代理类型的六个会话控制动作） | 会话 meta 里的 `system_tools`（建会话时按类型表展开） |
 
@@ -69,24 +70,22 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "core_pr
 - **装配不做解析**：面里只有 id，执行时按 id 找实现（模块 / 服务 / 系统工具各一处），找不到如实回执「没有这个工具」。
 
 - **为什么 `shell` 在 `agent` 来源的读面里**：围栏恒为「私有沙箱 rw + 模块目录只读」，共享区主副本永不进容器——它改不到共享区，发不发不构成安全问题（`src/units/business/tools/domain/fence.rs`）。
-- **写面不看角色**：能力组只属于 agent，同一个 agent 换到哪一席，交出的文件面都相同。核心席（`planner` / `orchestrator` / `core_proxy`）只做核实与判定，压住它调写面与发布面的是**授权端口**（按流程段声明的抑制表判），不是来源。
-- 越权防线分两段：**来源合成的面**决定这一刻有哪些工具（在不在场），**授权端口**决定其中哪些还能用（准不准）。两段缺一不可：面里没有的调用一律拒绝（`face_has`），面里有而这一段抑制的由端口拒绝——两道判定都在 `src/units/business/agentloop/engine/tools.rs` 的 `run_branch` 里，先于任何执行。
+- **写面不看参与者**：能力组只属于 agent，同一个 agent 换到哪一段，交出的文件面都相同。要压住某一段的写面与发布面，就把能力组写进该段的 `deny`——装配期直接从面里删掉（`suppress`），不靠调用时才拒。
+- 越权防线分两段：**来源合成的面**决定这一刻有哪些工具（在不在场），**流程段的 `deny`** 在装配期把整组能力从面里删掉（`suppress`，见 §三）。删完的面是唯一口径：提示词、原生声明与执行校验共用它，面里没有的调用一律被 `face_has` 拒绝（`src/units/business/agentloop/engine/tools.rs` 的 `run_branch`，先于任何执行）；运行期 `Policy::verdict_of` 仍按段判，作为同一份判据的兜底。
 
 - **注入口径（唯一）**：**总表不进提示词**。每回合由核心查"这一回合的身份能用的工具"：信封通道把说明与参数作为一条系统消息注入；原生通道由**声明槽**下发（名字 / 说明 / JSON Schema），不再重复文字清单，只保留 patch 这类声明表达不了的写法。
 - **回执预算（唯一）**：所有工具回执（read / grep / list / shell / 模块工具 / 核心操作的只读核实）送回模型前受**两级预算**。第一级是单条静态上限 16k 字符（开头约 1/4、结尾约 3/4），超出时把正文换成「开头 + 结尾」。第二级按**本批**剩余上下文收紧：`ResultBudget` 取 `min(16k, (窗口 - 已用 - reserve) × 4 × 50% / 本批调用数)`，`reserve = min(2000 token, 窗口 / 10)`；算出的每条上限低于 1000 字符即视为上下文枯竭，**整批预检失败、任何工具都不执行**（避免 shell 已产生副作用却看不到回执）。只要没枯竭，生产者在生成回执时就按本批上限截断：read 只显示能放下的行，并只把实际显示的行记成观察事实；shell / 模块工具与核心操作的只读核实同受此限；会话层再用同一预算兜底，已按更大上限截过的回执允许二次收缩。截断加 `result.truncated`（原始字符数、实际保留数、本批上限）与 `result.truncated.context`（提示先压缩会话或分页读取）两条 `Note`；文件类续读给 read 的 offset/limit，执行类给「缩小命令输出 / 写到文件再 read」。实现唯一在 `src/kernel/domain/budget.rs`，本机与虚拟机档都经过它；read 的续读 offset、shell 的状态行 / 末行都在尾部，因此保留。
 
-| 回合 | 角色 | 这一份是什么 |
+| 回合 | 参与者 | 这一份是什么 |
 | --- | --- | --- |
 | 讨论回合 | `discussant` | 读面 + `say` `agree` `leave` `ask`；`module` 来源只在成员装了模块时给（讨论席通常在 `collab` 的 `execute` 节点才干活） |
 | 执行回合·单 agent 工作 | `solo` | 读面 + 写面 + 发布面 + 该 agent 的模块工具（**不发** `submit_report`） |
 | 执行回合·协作节点 | `executor` | 与 `solo` 同面，另发 `submit_report` |
-| 计划回合 | `planner` | 读面 + `plan` `slate` `verdict` |
-| 推进回合 | `orchestrator` | 读面 + `node_verdict` `checklist` |
-| 核心代理回合 | `core_proxy` | 会话类型声明的六个系统工具（`catalog_agents` / `create_session` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session`）；`proxy` 类型只挂 `profile` 来源，因此**没有**文件面 |
+| 代理会话回合 | `proxy` | 会话类型声明的六个系统工具（`catalog_agents` / `create_session` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session`）；`proxy` 类型只挂 `profile` 来源，因此**没有**文件面 |
 
 - 发放与校验是**同一份判据**：列出来的就是这一刻真能调的；没拿到的既不在提示词里、也不在声明槽里，真去调会被如实拒绝。
-- 发放只有一处：`src/units/business/agentloop/domain/assemble.rs`（造 `TurnCtx`、按会话类型挂的来源逐个问 `offer`、去重成面，再配说明块与共享区工具执行者）。来源与角色都不合成别人的名单。
-- 回合只携带**段与角色**（`session::TurnRun.loop_id` / `TurnRun.role`）：驱动换身份时由会话现拼这一身份的面（`AgentSession::enter_identity` → `MemberTools::enter_identity`），跑完一并还原——同一个会话因此能用两种身份干活（讨论角色说话 / 执行角色干活）。节点 / 单 agent 回合在准备段就把身份装进会话，不靠会话出生时的面。
+- 发放只有一处：`src/units/business/agentloop/domain/assemble.rs`（造 `TurnCtx`、按会话类型挂的来源逐个问 `offer`、去重成面，再配说明块与共享区工具执行者）。来源与参与者段都不合成别人的名单。
+- 回合只携带**段与参与者**（`session::TurnRun.loop_id` / `TurnRun.role`）：驱动换身份时由会话现拼这一身份的面（`AgentSession::enter_identity` → `MemberTools::enter_identity`），跑完一并还原——同一个会话因此能用两种身份干活（讨论位发言 / 执行位干活）。节点 / 单 agent 回合在准备段就把身份装进会话，不靠会话出生时的面。
 
 - **两条硬口径**（`systools/tools.yaml` 是唯一真相）：
 
@@ -99,22 +98,21 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "core_pr
 
 - 身份与环境同理：它们是**会话参数**（`session::SessionParams`），每次调用现渲染成系统消息，不占对话的位置（见 [session-model.md](../session/session-model.md) 的「会话参数与对话分开」）。
 
-- 核心自己的操作（`planner` / `orchestrator`）不走 agent 会话：原生通道由声明槽给出它们的角色的面，信封通道由各自的角色提示词写清载荷形状——总表同样不进提示词。
+- **核心操作不走 agent 会话**：整理方案 / 节点验收 / 名单 / 判定 / 总验收由需求方（`collab`、`slate`）直接发一次请求，自带提示词段（`prompts/ops/planning.yaml`）与工具 id；面 = 该工具 + 只读核实面（`agentloop::core_op`）。原生通道由声明槽给声明，信封通道由提示词段写清载荷——总表同样不进提示词。它们既不占参与者位，也不在 `systools/loops.yaml` 的 `cast` 里。
 
 ## 三、越权校验
 
 - **工具面与越权校验都出自来源合成**：
 
 - 讨论回合坐 `discussant`：`loop` 来源只交 `say` / `agree` / `leave` / `ask`；
-- 执行回合**按角色**：用户建的单 agent 工作用 `solo`，协作的节点子会话用 `executor`，两者只差回报工具；
-- 计划 / 推进回合坐 `planner` / `orchestrator`：`loop` 来源交各自那三个 / 两个动作；
-- 核心代理回合坐 `core_proxy`：它的机制动作是空的，工具全来自会话类型的 `system_tools`。
+- 执行回合**按参与者**：用户建的单 agent 工作坐 `solo`，协作的节点子会话坐 `executor`，两者只差回报工具；
+- 代理会话回合坐 `proxy`：它的机制动作是空的，工具全来自会话类型的 `system_tools`。
 
-- 代码里**没有任何**"哪个角色能调哪个工具"的名单，加一个工具只改一处（工具总表）；要让它出现在某个面上，由对应来源自己交 id。
+- 代码里**没有任何**"哪个参与者能调哪个工具"的名单，加一个工具只改一处（工具总表）；要让它出现在某个面上，由对应来源自己交 id。
 
 - 授权判定的约束：
 
-- **在不在场与准不准是两个端口**：来源只交 id（`ToolSource::offer`），准不准问 `Policy::decide`（`src/units/business/agentloop/domain/policy.rs`），请求带工具 id、交它的来源、当前段与角色。默认实现 `LoopPolicy` 只按段判：段声明抑制哪几组能力（`Loop.deny`，可选 `fs-read` / `fs-write` / `exec` / `shared-write`），这一段里那几组工具就不能调，回执说清是哪一段抑制了哪一组能力。结论有三种：`Allow`（放行）、`Ask`（先问用户，见下一条）、`Deny`（拒绝）。
+- **在不在场与准不准是两个端口**：来源只交 id（`ToolSource::offer`），准不准问 `Policy::decide`（`src/units/business/agentloop/domain/policy.rs`），请求带工具 id、交它的来源、当前段与参与者。默认实现 `LoopPolicy` 只按段判：段声明抑制哪几组能力（`Loop.deny`，可选 `fs-read` / `fs-write` / `exec` / `shared-write`），结论有三种：`Allow`（放行）、`Ask`（先问用户，见下一条）、`Deny`（拒绝）。**抑制在装配期就生效**：`assemble` 用同一份 `policy::ids_of` 把那几组 id 从面里删掉（`suppress`），回来的是 `(允许的面, 被抑制的 id)`；删完的面同时用于提示词、原生声明与执行校验，所以被抑制的工具既不出现在提示词里，也不会在调用时才被拒。`explain_tools` 的报告单列 `suppressed`。
 - **抑制写在段上，不写工具名**：`deny` 写能力组，能力组到 id 的映射只有一份（`policy::ids_of`，与来源发放共用），所以加一个写工具不需要动任何抑制声明。
 - **要点头的动作也写在段上，按工具 id 写**：`Loop.ask` 列的是这一段里要用户点头才执行的动作 id——不是能力组（能力组里混着只读动作，按组问会把一次查询变成弹窗）。引擎把它翻成一张 `kind = policy` 的卡（`policy::ask_card`，选项固定 `allow` / `deny`），走会话的裁决通道；**只有答了 `allow` 才执行**，`deny` / 没人答 / 被停止 / 构不出选项 / 这一趟没有可回答的前端，一律当没放行（回执写明这一次没有执行，`src/units/business/agentloop/engine/tools.rs` 的 `gate`）。生产声明现在四个段都是空的。
 - **引擎每次调用都过一遍授权**：`src/units/business/agentloop/engine/tools.rs` 的 `run_branch` 先按面判在场，再问 `Policy`，然后才进内置 / shell / 模块 / 核心自有工具四条执行路（授权拒绝不产生副作用、不当表态）；要问的动作在这一步停下来等答复，答了才继续。
@@ -123,14 +121,14 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "core_pr
 
 - **原生模式与信封模式走同一个校验点**；两者**互斥但等价**——等价性一破，回放就与实时不一致。
 - 越权调用 → **如实拒绝 + 落工具行**（用户要能看到"它越权了"）。
-- **悬空引用**（角色位或会话类型引用总表里不存在的 id）→ **装配期 `loop_check::problems()` 硬失败**（`src/tests/detail/` 锁死）。`SystemTools::problems()` 另管总表自身：id 非空且无空白。
-- `--audit=structure` 只比文件与文档结构，不解析这些声明；改角色 / 工具表要跑全量入口（或至少 `src/tests/detail/` 的用例）。
+- **悬空引用**（参与者位或会话类型引用总表里不存在的 id）→ **装配期 `loop_check::problems()` 硬失败**（`src/tests/detail/` 锁死）。`SystemTools::problems()` 另管总表自身：id 非空且无空白。
+- `--audit=structure` 只比文件与文档结构，不解析这些声明；改参与者 / 工具表要跑全量入口（或至少 `src/tests/detail/` 的用例）。
 - 可解释性的约束：
 
 - **工具面能被问出来**：`explain_tools`（`session_id` 必填，`agent` / `loop` / `role` 可选）按会话 meta 重算面并回一份报告——每个来源交了哪些 id、合并后的面、每个 id 的授权判定与理由（`Allow` / `Ask` / `Deny`）、面里有但总表与模块工具表都没有的孤儿 id（`src/units/business/agentloop/domain/explain.rs`）。
-- **解释与装配同源**：报告走同一条取数（`tool_table` → 角色位动作 → `build_sources` → 逐个 `offer` 再合并，`offers_of` / `merge_offers` 由 `face_of` 与解释共用），所以解释不会与真实放行不一致。
-- **拒绝也说得清上下文**：越权（`note_unauthorized`）与未知工具（`check_call`）的回执写明当时在哪个段 / 角色、这一回合的面里实际有哪些 id（`src/units/business/agentloop/engine/tools.rs`），模型据此换来源或改口，不必反复试同一个名字。
-- CLI 入口：`explain <会话> [--agent <名>] [--loop <段>] [--role <角色>]` 打印可读行文（头行 → 来源 → 逐 id 判定与理由 → 孤儿），`--json` 打原始报告。
+- **解释与装配同源**：报告走同一条取数（`tool_table` → 参与者位动作 → `build_sources` → 逐个 `offer` 再合并，`offers_of` / `merge_offers` 由 `face_of` 与解释共用，抑制由同一个 `suppress` 算），所以解释不会与真实放行不一致。
+- **拒绝也说得清上下文**：越权（`note_unauthorized`）与未知工具（`check_call`）的回执写明当时在哪个段 / 参与者、这一回合的面里实际有哪些 id（`src/units/business/agentloop/engine/tools.rs`），模型据此换来源或改口，不必反复试同一个名字。
+- CLI 入口：`explain <会话> [--agent <名>] [--loop <段>] [--role <参与者>]` 打印可读行文（头行 → 来源 → 逐 id 判定与理由 → 孤儿），`--json` 打原始报告。
 
 ## 四、动作与分发（一张表，两条执行路径）
 
@@ -176,7 +174,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "core_pr
 - 平台：Linux / macOS 用 sh；Windows 用 PowerShell（pwsh 7 优先、5.1 回退；`pwsh` 是 Microsoft Store 的应用执行别名——0 字节重解析点——时不选它，那种文件在围栏里起不来，判据在 `src/kernel/detail/process/windows.rs` 的 `exe_fact`；`-File` 临时 .ps1，UTF-8 BOM；脚本先设 `$ErrorActionPreference = 'Stop'`，未处理的 cmdlet 错误中止并以非 0 结束，要容错就在脚本里显式 `-ErrorAction SilentlyContinue` 或 try/catch）；VM Linux guest 用 /bin/sh，helper 按 `timeout_secs` 杀树；host 停止经 QGA 给 helper 发 SIGTERM，立即杀整棵进程树。guest 通道产出与本机同形的正文与说明：超时 / 信号由 `src/units/business/vm/detail/guest_helper.rs` 的机器标记（`solomni-guest-fence: timeout` / `solomni-guest-fence: signal`）表达、用户停止按宿主取消旗判定，由通道翻译成 `shell.timeout` / `shell.signal` 说明；cwd·耗时由工具层在通道返回后统一补（`src/units/business/agentloop/engine/tools.rs`）。围栏拒绝（helper 的 `solomni-guest-fence:` 诊断）没有结束说明——命令没有执行。
 - 围栏基线：本机 Linux / macOS 的只读运行基线**只对 `/dev/null` 例外给写权**（标准重定向要能丢弃输出，`>/dev/null` / `2>/dev/null` 不能用 EACCES 把脚本带偏）；guest helper 同一口径。其余 `/dev` 节点不放行（`src/kernel/detail/confine/linux.rs` 的 `WRITABLE_BASELINE`、`src/kernel/detail/confine/macos.rs` 的 profile、`src/units/business/vm/detail/guest_helper.rs` 的基线）。
 - 状态：最近一次 shell 在会话状态栏出 chip（运行中；结束后按 `ShellLive.status` 分退出码 / 超时 / 停止 / 信号 + 耗时），点开看命令、cwd、状态、退出码、耗时与回执预览；数据来自 `SessionView.shell`，不替代转录里的工具行。重建 / 回放的会话按转录派生（`historical`）：cwd 与耗时只读工具行的结构化事实，起止时间不伪造。
-- 角色：读面恒发，所有角色都有 `shell`（`discussant` / `planner` / `orchestrator` / `core_proxy` 只读核实，`solo` / `executor` 干活）。代理的 shell 只做验收性核对，不替执行席产出；共享区主副本不进它的容器（要读先 work_pull），仍没有 work_pull / work_commit / work_push / work_sync / work_diff / work_reset / 模块工具。
+- 参与者：读面恒发，所有参与者都有 `shell`（`discussant` / `proxy` 只读核实，`solo` / `executor` 干活）。讨论段 `deny` 了 `fs-write` 与 `shared-write`，讨论位的面里因此没有写工具与工作台工具——装配期就删掉（§三）。代理会话只挂 `profile` 来源，没有文件面、模块工具与工作台工具。
 - 路径：shell 不接受模型给的 path 参数，**不适用** §七 的路径寻址表；边界是围栏。共享区内容先 work_pull 进沙箱；模块目录恒以只读进围栏，联网按会话档位，共享区主副本不进容器。
 - 隐私：shell 不注入模块 secrets；模块私有区不在它的 rw 里（只有模块工具进程能写）。
 
@@ -188,7 +186,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "core_pr
 - **为什么**：这些载荷要驱动下一步（建会话、派发、推进或定向返工）；正文 JSON 既没有 schema 校验、也不进工具台账，写坏就整轮失败。
 - **普通说话仍可以是正文**：不驱动核心的发言（讨论意见、执行席的收尾话）不必包成工具——这就是"说话"与"操作"的分界。
 - **工具与载荷形状**在 `systools/tools.yaml`（`plan` / `node_verdict` / `checklist` / `slate` / `submit_report` …）。
-- **核心代理的工具面**（`core_proxy`，逐项见「角色与工具面」表）同样只从工具参数取载荷；外部动作经 `proxy::api` 的 `ProxyHost`（生产宿主是 `src/units/business/runtime/service/bridge.rs` 的队列桥，见「边界」）。子会话**不把整份转录推给核心**：门与意外停止由机制送达，正文经 `read_session_messages` 倒查。
+- **核心代理的工具面**（`proxy`，逐项见「参与者与工具面」表）同样只从工具参数取载荷；外部动作经 `proxy::api` 的 `ProxyHost`（生产宿主是 `src/units/business/runtime/service/bridge.rs` 的队列桥，见「边界」）。子会话**不把整份转录推给核心**：门与意外停止由机制送达，正文经 `read_session_messages` 倒查。
 - **载荷不合法 → 如实失败并中止这一步**（不猜、不回落正文 JSON）。
 - **核心可以先核实**：模型先请求 `read` / `grep` 时，核心执行并把结果回灌，然后再要那一次核心操作调用；它用的是**只读**小环境（根 = 本次工作的共享区，只发 `read` / `list` / `grep` 三个只读工具）。没有这条回路，模型一想核实就会被判"没有调用 X"而整步中断。
 
@@ -232,39 +230,38 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "core_pr
   - 所以 `@` 引用与系统工具寻址用同一种写法；系统工具先译回宿主再校验。
   - 引用别人的私有沙箱时如实说明无权读取，且不泄漏对方的真实路径。
 
-## 八、提示词按角色分配
+## 八、提示词按参与者分配
 
 ```text
 prompts/
-  shared/  协议、信封约定、工具协议、文案兜底、refs
-  roles/   discussant / executor / planner / orchestrator / core_proxy（solo 复用 executor 的文件）
+  shared/  协议、信封约定、机制说明、环境块、总结段、文案兜底、refs
+  roles/   discussant / executor / proxy（solo 与 executor 共用 executor 的身份段）
+  ops/     核心操作自带的段（整理方案 / 节点验收 / 名单 / 判定 / 总验收）
 ```
 
 - 每份文件里**具体有哪些键、每个键干什么**：[prompts.md](../prompt/prompts.md)。
 
-- **角色位 = 一个角色在这一段的机制动作**（`loops.yaml` 的 `cast`，类型是 `src/units/business/session_model/domain/mechanism.rs` 的 `Cast`；角色本身是 `Role` 的提示词 + core）：信封模式下这一回合能用的信封清单**要渲染进该回合的上下文**（原生通道则由声明槽给出）。文件面 / 模块面 / 系统工具不随角色位声明，它们各自有来源，分开声明不会漂——来源只答"在不在场"。
+- **参与者位 = 一个参与者在这一段的机制动作**（`loops.yaml` 的 `cast`，类型是 `src/units/business/session_model/domain/mechanism.rs` 的 `Cast`；参与者本身只是 id，身份段按顶层键从册子里取）：信封模式下这一回合能用的信封清单**要渲染进该回合的上下文**（原生通道则由声明槽给出）。文件面 / 模块面 / 系统工具不随参与者位声明，它们各自有来源，分开声明不会漂——来源只答"在不在场"。
 - **身份必须可派生**：提示词与工具面决定了上下文与转录，重启 / 回档后必须重建出**同样的身份与上下文**（回放与实时产出同样的消息），所以身份**不能**是运行时内存里的临时状态；每回合由 `TurnRun.loop_id` / `TurnRun.role` 现给（`src/units/business/prompt/domain/prompt.rs`）。
-- **planner 与 orchestrator 分开**（上下文不同、工具面不同、指令互斥），只共享**背景知识**（链的语义、节点状态定义、信封协议）——共享的是背景，不是指令。
+- **核心操作各有自己的段**（上下文不同、工具面不同、指令互斥），只共享**背景知识**（链的语义、节点状态定义、信封协议）——共享的是背景，不是指令；调用点传哪一段、哪个工具，面就是那一个工具加只读核实面。
 - **executor 是全新上下文**：讨论内容只经任务提示词带入，不继承讨论转录。
 - **solo 与 executor 只差回报工具**：`submit_report` 的消费者只有协作的节点；用户建的单 agent 会话没有消费者——发了它只会多一次工具往返、把最终答复塞进工具参数。
 
-### 角色与工具面（当前）
+### 参与者与工具面（当前）
 
-| 角色 | 何时 | 这一角色位交的动作（`Cast.tools`，即 `loop` 来源） |
+| 参与者 | 何时 | 这一参与者位交的动作（`Cast.tools`，即 `loop` 来源） |
 | --- | --- | --- |
 | `discussant` | 讨论阶段 | `say` `agree` `leave` `ask` |
 | `executor` | 任务链节点（agent 子会话） | `submit_report` |
 | `solo` | 用户建的单 agent 工作 | 无（与 `executor` 的差别就在这里） |
-| `planner` | 核心整理派发 | `plan` `slate` `verdict` |
-| `orchestrator` | 核心链中推进 | `node_verdict` `checklist` |
-| `core_proxy` | 核心代理（用户把决定权整块交给它，代用户决定） | 无（六个会话控制动作是会话类型的系统工具） |
+| `proxy` | 代理会话（用户把决定权整块交给它，代用户决定） | 无（六个会话控制动作是会话类型的系统工具） |
 
-- 其余三面照 §二 的来源算：读面 / 写面 / `shell` 由 `agent` 来源按能力组给，11 个 `work_*` 由 `workspace` 来源给，模块工具由 `module` 来源给。
-- **验收不是独立角色**：它是 `orchestrator` 的一个工具 / 一步（"根据验收情况推进任务"本就是同一个循环）。
+- 其余三面照 §二 的来源算：读面 / 写面 / `shell` 由 `agent` 来源按能力组给，11 个 `work_*` 由 `workspace` 来源给（段 `deny` 了 `shared-write` 就从面里删掉），模块工具由 `module` 来源给。
+- **验收不是独立参与者**：节点验收与总验收都是核心操作（需求方直接发一次带工具的请求），不占参与者位。
 
 ## 九、协作动词工具化
 
-- `say` / `agree` / `leave` / `ask` 是**声明式工具**（声明在 `systools/tools.yaml`，由 `discussant` 角色的 `tools` 发放）：原生模式走供应商的结构化槽位，信封模式走**同一份声明**渲染出的信封——两套产出同样语义，参数经同一处 schema 校验：
+- `say` / `agree` / `leave` / `ask` 是**声明式工具**（声明在 `systools/tools.yaml`，由 `discussant` 参与者位的 `tools` 发放）：原生模式走供应商的结构化槽位，信封模式走**同一份声明**渲染出的信封——两套产出同样语义，参数经同一处 schema 校验：
 - 写坏的信封**不降级成普通发言**，而是如实记一条失败的工具行；没有信封的纯正文 = 这一轮**没表态**。
 
 ## 十、边界
@@ -273,7 +270,7 @@ prompts/
 
 | 场景 | 约定 |
 | --- | --- |
-| 代理工具 | 当前：六个工具 + `shell` + `core_proxy` 角色 + 队列桥宿主（真实会话）。代理档位由用户建会话时显式选择并落盘（预设全可达，不再硬编码 full），代理有真实私有沙箱 `.proxy`；权限语义见 [docs/permission/README.md](../permission/README.md)。代理的 `shell` 只做验收性核对（跑测试 / 看产物），不替执行席产出；共享区只读，仍没有 `work_pull` / `work_commit` / `work_push` / `work_diff` / `work_reset` / 模块工具；`net` 取自身会话的 `AccessPlan`（未选档位时离线）。授不上必要落点的调用经统一裁决通道让用户选 `fence_unfenced_once` / `fence_abort`；没有可回答前端一律拒绝。孩子不把转录推给代理：门的通知、意外停止通知 + `read_session_messages` 主动倒查 |
+| 代理工具 | 当前：六个工具 + `shell` + `proxy` 参与者 + 队列桥宿主（真实会话）。代理档位由用户建会话时显式选择并落盘（预设全可达，不再硬编码 full），代理有真实私有沙箱 `.proxy`；权限语义见 [docs/permission/README.md](../permission/README.md)。代理的 `shell` 只做验收性核对（跑测试 / 看产物），不替执行席产出；共享区只读，仍没有 `work_pull` / `work_commit` / `work_push` / `work_diff` / `work_reset` / 模块工具；`net` 取自身会话的 `AccessPlan`（未选档位时离线）。授不上必要落点的调用经统一裁决通道让用户选 `fence_unfenced_once` / `fence_abort`；没有可回答前端一律拒绝。孩子不把转录推给代理：门的通知、意外停止通知 + `read_session_messages` 主动倒查 |
 | 建会话 = 建 + 写开头 + 开工 | `create_session` 一份声明两处调用：**人经呈现层**给 `name` / `kind`（会话类型表里的一个 id）/ `agents`（`sandbox` = 整份执行环境声明 `{policy, params, pins, acknowledge}`，创建时必选；参数名与取值域由策略自己声明，虚拟机策略的 `params.guest` 是虚拟根名）先建出会话，后续用 `send_message` 发言推进；**核心代理**给 `kind`（只能是 `catalog_agents` 的 `scope=types` 列出的那些，即标了 `agent_visible` 的类型）+ `agents`（只写身份：`ref` 或 `name`+`modules`+`model`+`chara`；`chara` 可选，复用项取登记处自己的）+ `task`，**建好就开工**（有流程的类型以 task 当本次需求，没有流程的以它当第一句；有流程的类型按流程的角色要求凑够人数，不够就拒）。`sandbox` / `permission` / `workspace` / `bench` / `context_freshness` 在声明里标成**只给人用**（`human`）：模型面的提示词与 JSON Schema 看不到它们，模型给了会被明确拒绝——代理建的子会话永远继承父会话的执行环境、权限与工作台。`bench` 是工作台声明 `{policy}`：带围栏的执行环境缺省 `versioned`，无沙箱固定 `plain`，可选值与每项说明由策略表给；子会话不能自选。后续补充 / 返工 / 代答门仍走 `send_session_message`（**代答要显式给 `reply` = 那张卡上的选项 id**；给不出就不作代答，不替用户猜） |
 | 历史态的启用 / 继续 / 恢复归档 | 历史态（只读历史与 `stopped`）只给这一状态下有用的那一个动作：`archived` 给「恢复归档」（翻回 `active`，不唤醒）、`stopped` 与其余给「启用会话」（`activate_session` 从盘上重建、确保 guest、解冻整棵子树，**不跑模型**）。停着不给「继续」——派发会被闸拒。启用后 `SessionView.continue` 说有断点时才显示上下文动作（单 agent「继续」/ 协作「恢复协作」），走 `control_session` 的 `continue`；它**不替用户发言**（末条已是用户发言就直接问模型）；代理不显示。 |
 | 代理工具的生命周期 | `interrupt` = 取消整棵子树在跑的生成、作废等裁决的队，**不动运行态**（会话照常可派发，界面上的「中断」就是这一下）；`stop` = 先整棵子树落成 `stopped`（拦住派发与唤醒）再中断，顺序不能反；`continue` = 解冻（`stopped` → `active`）并按形态重开一轮；`archive` = 整棵子树标成 `archived`、从列表收起，**不是终态**；`restore` = 翻回 `active`，不唤醒、不产生模型调用。中断 / 继续、停止 / 继续、归档 / 恢复各是一对逆操作，没有单独的暂停；都不改写历史 |
@@ -296,8 +293,8 @@ prompts/
 - 用户投喂是同一条提交路径里的**权威提交**（作者 = user）。
 - 用户可在 Web 会话状态栏或 CLI `work` 命令看提交历史、提交详情与文本预览，并把共享区非破坏性回滚到任一提交点；agent 侧仍只拿 `work_*` 工具，不给回滚入口。
 
-- 执行类系统工具 `shell` 属读面、对所有角色发放：授予固定（私有沙箱 rw、模块目录与基础 / 项目工具链 ro，网络按会话档位）；Windows 上按"会话租约 + agent"派生容器身份（与模块工具同一口径），可达范围由 ACE 与模块数据能力表达。
-- 工具面**按回合按段与角色注入**（总表不进提示词）；越权调用如实拒绝并落工具行；悬空引用由装配期 `loop_check::problems()` 挡下。
+- 执行类系统工具 `shell` 属读面、对所有参与者发放：授予固定（私有沙箱 rw、模块目录与基础 / 项目工具链 ro，网络按会话档位）；Windows 上按"会话租约 + agent"派生容器身份（与模块工具同一口径），可达范围由 ACE 与模块数据能力表达。
+- 工具面**按回合按段与参与者注入**（总表不进提示词）；越权调用如实拒绝并落工具行；悬空引用由装配期 `loop_check::problems()` 挡下。
 - 核心操作与执行席回报都从**工具参数**取载荷。
 - 代理会话复用**通用成员循环**（没有「代理专用」分支）；工具动作经队列桥回核心线程执行。
 - 呈现面：Web 建工作向导含代理形态，会话状态栏显示上下文用量与共享区提交；上下文卡片的累计行读 meta 的 `usage_totals`；「过期内容换成占位符」与保底在创建向导与会话配置里设（动作 `set_context_freshness`）；CLI 有 `resident` / `secret` / `work` 入口。链的流程见 [task-chain.md](../collab/task-chain.md)。
@@ -325,7 +322,7 @@ prompts/
 - 内部协议旗语（守门子进程、探针、路由目录）**不进**命令面，只在 `src/presentation/cli/argv.rs` 的透明透传段里。
 
 ## 检查
-- 系统工具总表与角色面的一致性 → `src/tests/detail/`（`SystemTools::problems()` 管总表自身，`loop_check::problems()` 管角色位与会话类型引用的 id 都在总表里）。
+- 系统工具总表与角色面的一致性 → `src/tests/detail/`（`SystemTools::problems()` 管总表自身，`loop_check::problems()` 管参与者位与会话类型引用的 id 都在总表里）。
 - 命令表与两处分派的一致性 → `src/tests/commands.rs`（另含表自检与手册行文）。
 - 工具面与越权 → `src/tests/tools/` 与 `src/tests/api/`。
 

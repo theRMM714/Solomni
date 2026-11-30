@@ -330,26 +330,22 @@ pub(crate) fn core_collab_tool_modules_run_in_execution() {
 pub(crate) fn core_operations_require_a_tool_call_not_body_json() {
     let systools = test_systools();
     let decls = crate::tests::doubles::test_decls();
-    // 段声明把核心操作发给对应的核心角色（越权校验与工具面的判据都是它）。
+    // 核心操作由需求方带着工具 id 直接发请求：它们不占参与者位，也不进任何一席的工具面。
     let face = |id: &str| -> Vec<String> {
         crate::units::business::agentloop::api::role_face(decls.loops(), id)
     };
-    for (role, tool) in [
-        ("planner", "plan"),
-        ("planner", "slate"),
-        ("orchestrator", "node_verdict"),
-        ("orchestrator", "checklist"),
-    ] {
-        assert!(
-            face(role).iter().any(|t| t == tool),
-            "{} 该拿到 {} 工具",
-            role,
-            tool
-        );
+    let core_ops = crate::units::business::agentloop::api::CORE_OP_TOOLS;
+    assert!(core_ops.contains(&"plan"), "核心操作的工具清单里该有 plan");
+    for role in ["discussant", "executor", "solo", "proxy"] {
+        for tool in core_ops {
+            assert!(
+                !face(role).iter().any(|t| t == tool),
+                "{} 不该拿到核心操作 {}",
+                role,
+                tool
+            );
+        }
     }
-    // 讨论席与执行席不拿核心操作（越权会被如实拒绝）。
-    assert!(!face("discussant").iter().any(|t| t == "plan"));
-    assert!(!face("executor").iter().any(|t| t == "checklist"));
     // 载荷是**数组**参数（嵌套结构），不是标量。
     let schema = systools.tools.get("plan").expect("plan 该在工具总表里");
     assert_eq!(

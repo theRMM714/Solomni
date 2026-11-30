@@ -29,7 +29,7 @@
 | providers、models、agents、settings 登记处 | [REGISTRY_SPEC.md](REGISTRY_SPEC.md) |
 | 会话目录、转录、行结构、回档与压缩 | [docs/session/session-model.md](docs/session/session-model.md) |
 | 提示词键表 | [docs/prompt/prompts.md](docs/prompt/prompts.md) |
-| 工具、角色与工具清单 | [docs/tools/tools-and-roles.md](docs/tools/tools-and-roles.md) |
+| 工具、参与者与工具面 | [docs/tools/tools-and-roles.md](docs/tools/tools-and-roles.md) |
 | 协作任务链 | [docs/collab/task-chain.md](docs/collab/task-chain.md) |
 | 呈现层契约（CLI / Web 的入站面） | [docs/presentation/contracts.md](docs/presentation/contracts.md) |
 | 围栏落点、进程台账、运行日志细则 | [docs/kernel/README.md](docs/kernel/README.md) |

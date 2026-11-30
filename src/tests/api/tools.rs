@@ -308,7 +308,7 @@ fn registry_actions_are_user_only_and_go_through_the_dispatcher() {
 
     // 席位不能调登记处动作：供应商 / 密钥类是产品级资源，默认只给人。
     let role = Caller::Role {
-        role: "core_proxy".to_string(),
+        role: "proxy".to_string(),
         work: "w".to_string(),
         agent: "a".to_string(),
     };

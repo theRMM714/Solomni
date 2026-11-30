@@ -68,38 +68,20 @@ impl SessionDecls {
 mod tests {
     use super::*;
     use crate::units::business::session_model::domain::artifact::Kind;
-    use crate::units::business::session_model::domain::mechanism::{Cast, Loop, Role};
+    use crate::units::business::session_model::domain::mechanism::{Cast, Loop};
     use crate::units::business::session_model::domain::profile::Profile;
 
     fn loops() -> Loops {
         Loops {
-            roles: vec![
-                Role {
-                    id: "core".to_string(),
-                    prompt: "roles/core".to_string(),
-                    core: true,
-                },
-                Role {
-                    id: "member".to_string(),
-                    prompt: "roles/member".to_string(),
-                    core: false,
-                },
-            ],
+            roles: vec!["member".to_string()],
             loops: vec![Loop {
                 id: "work".to_string(),
                 builder: Some("work".to_string()),
-                cast: vec![
-                    Cast {
-                        role: "core".to_string(),
-                        min: 0,
-                        tools: Vec::new(),
-                    },
-                    Cast {
-                        role: "member".to_string(),
-                        min: 2,
-                        tools: Vec::new(),
-                    },
-                ],
+                cast: vec![Cast {
+                    role: "member".to_string(),
+                    min: 2,
+                    tools: Vec::new(),
+                }],
                 deny: Vec::new(),
                 ask: Vec::new(),
                 accepts: vec![Kind::Requirement],
@@ -149,18 +131,11 @@ mod tests {
         l.loops.push(Loop {
             id: "review".to_string(),
             builder: Some("work".to_string()),
-            cast: vec![
-                Cast {
-                    role: "core".to_string(),
-                    min: 0,
-                    tools: Vec::new(),
-                },
-                Cast {
-                    role: "member".to_string(),
-                    min: 3,
-                    tools: vec!["say".to_string()],
-                },
-            ],
+            cast: vec![Cast {
+                role: "member".to_string(),
+                min: 3,
+                tools: vec!["say".to_string()],
+            }],
             deny: Vec::new(),
             ask: Vec::new(),
             accepts: vec![Kind::Requirement],

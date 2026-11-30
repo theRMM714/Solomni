@@ -237,7 +237,7 @@ tools:
         non_empty: true
         desc: 要留下的摘要：结论、决定、待办、关键路径——丢掉细节，留下"以后还要用的"。
 
-  # —— 核心代理（core_proxy）：核心代用户建会话、转达、观察与控制 ——
+  # —— 核心代理（proxy）：核心代用户建会话、转达、观察与控制 ——
   # 真实会话宿主已落地：外部动作经 proxy 的 ProxyHost 端口，生产实现是 runtime 的 ProxyBridge（src/units/runtime/service/bridge.rs）
   catalog_agents:
     desc: 读取当前有效的 agent、模块与模型的公开登记信息（只读；agent 含人设 chara）。不返回密钥、真实私有路径或无关内容。
@@ -611,7 +611,7 @@ tools:
         type: string
         desc: restore 必填：当前沙箱文件的 hash；文件不存在传空串（列表回执会给当前 hash）
 
-  # —— 协作动词：讨论阶段的表态（声明式工具：声明在总表，由 discussant 席位的 tools 发放）——
+  # —— 协作动词：讨论阶段的表态（声明式工具：声明在总表，由 discussant 参与者位的 tools 发放）——
   say:
     desc: 发表意见、提方案（讨论阶段的正常发言）。
     params:
@@ -738,7 +738,7 @@ tools:
       expect_head: { type: integer, required: true, min: 0, desc: 你看到提交历史时的 head 提交号；空共享区传 0（与当前不符会被拒绝） }
 
   # —— 登记处动作：产品级资源（供应商 / 密钥 / 模型 / agent / 设置）——
-  # callers **只给 user**：这些是产品级资源，默认不开放给任何席位（密钥与全局配置只由人操作）。
+  # callers **只给 user**：这些是产品级资源，默认不开放给任何会话身份（密钥与全局配置只由人操作）。
   upsert_provider:
     desc: 登记（或更新）一个供应商：端点 + 密钥。api_key 留空 = 保留原密钥（界面从不回显，值也不进动作目录）。
     params:

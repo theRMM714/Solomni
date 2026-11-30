@@ -9,7 +9,7 @@ use std::sync::Arc;
 use serde::Serialize;
 
 use crate::units::business::agentloop::domain::assemble::{
-    merge_offers, offers_of, service_ops_of, serviced_tools,
+    merge_offers, offers_of, service_ops_of, serviced_tools, suppress,
 };
 use crate::units::business::agentloop::domain::member_tools::{
     ModuleTools, service_ops_for_modules, tool_table,
@@ -98,8 +98,10 @@ pub struct ExplainReport {
     pub ask: Vec<String>,
     /// 目的：每个来源交了什么（只列交了东西的来源）。
     pub sources: Vec<SourceOffer>,
-    /// 目的：合并后的工具面（去重、按来源顺序）。
+    /// 目的：可调面（来源并集去重后，再按段抑制的能力组减掉）。
     pub face: Vec<String>,
+    /// 目的：被段抑制的能力组减掉的 id（它们在来源交出的面里，但这一席调不动）。
+    pub suppressed: Vec<String>,
     /// 目的：逐 id 的判定与来源。
     pub tools: Vec<ToolLine>,
     /// 目的：面里但工具总表与模块工具表都没有的 id（来源交了形状，执行侧会当未知工具拒）。
@@ -154,6 +156,8 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
         Some(seg) => (seg.deny.clone(), seg.ask.clone()),
         None => (Vec::new(), Vec::new()),
     };
+    // 与装配同一个减法：解释视图里的面必须和这一席真正能调的面逐字一致。
+    let (face, suppressed) = suppress(face, &deny);
     let mut notes: Vec<String> = Vec::new();
     if input.loops.of(input.loop_id).is_none() {
         notes.push(format!(
@@ -162,7 +166,7 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
         ));
     } else if input.loops.cast_of(input.loop_id, input.role).is_none() {
         notes.push(format!(
-            "角色 {} 不在这一段（{}）的角色位里：段来源交空面",
+            "角色 {} 不在这一段（{}）的参与者位里：段来源交空面",
             input.role, input.loop_id
         ));
     }
@@ -239,6 +243,7 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
             .map(|(source, tools)| SourceOffer { source, tools })
             .collect(),
         face,
+        suppressed,
         tools,
         orphans,
         notes,
@@ -271,38 +276,20 @@ fn is_module_tool(table: &BTreeMap<String, ModuleTools>, id: &str) -> bool {
 mod tests {
     use super::*;
     use crate::units::business::session_model::api::{
-        Cast, FS_READ, FS_WRITE, Loop, Role, SOURCE_AGENT, SOURCE_LOOP,
+        Cast, FS_READ, FS_WRITE, Loop, SOURCE_AGENT, SOURCE_LOOP,
     };
 
     fn declared() -> Loops {
         Loops {
-            roles: vec![
-                Role {
-                    id: "core".to_string(),
-                    prompt: "roles/core".to_string(),
-                    core: true,
-                },
-                Role {
-                    id: "worker".to_string(),
-                    prompt: "roles/executor".to_string(),
-                    core: false,
-                },
-            ],
+            roles: vec!["worker".to_string()],
             loops: vec![Loop {
                 id: "talk".to_string(),
                 builder: Some("discuss".to_string()),
-                cast: vec![
-                    Cast {
-                        role: "core".to_string(),
-                        min: 0,
-                        tools: Vec::new(),
-                    },
-                    Cast {
-                        role: "worker".to_string(),
-                        min: 1,
-                        tools: vec!["say".to_string()],
-                    },
-                ],
+                cast: vec![Cast {
+                    role: "worker".to_string(),
+                    min: 1,
+                    tools: vec!["say".to_string()],
+                }],
                 deny: vec![FS_WRITE.to_string()],
                 ask: Vec::new(),
                 accepts: Vec::new(),
@@ -376,30 +363,29 @@ mod tests {
     }
 
     #[test]
-    fn a_suppressed_ability_shows_up_as_deny_with_its_group() {
+    fn a_suppressed_ability_is_removed_from_the_face() {
         let (loops, book) = (declared(), book());
         let abilities = abilities();
         let sources = [SOURCE_AGENT.to_string()];
         let report = explain(shape(&loops, &book, &abilities, &sources));
-        let write = report
-            .tools
-            .iter()
-            .find(|t| t.tool == "write")
-            .expect("写面在面里");
-        assert_eq!(write.verdict, "deny");
-        assert!(write.why.contains("fs-write"), "{}", write.why);
-        let delete = report
-            .tools
-            .iter()
-            .find(|t| t.tool == "delete")
-            .expect("写面在面里");
-        assert_eq!(delete.verdict, "deny");
+        assert!(
+            !report.face.contains(&"write".to_string()),
+            "抑制的写面不该留在可调面里：{:?}",
+            report.face
+        );
+        assert!(report.suppressed.contains(&"write".to_string()));
+        assert!(report.suppressed.contains(&"delete".to_string()));
+        assert!(
+            !report.tools.iter().any(|t| t.tool == "write"),
+            "逐 id 解释只列可调面里的 id"
+        );
+        assert!(report.face.contains(&"read".to_string()), "只读面留着");
     }
 
     #[test]
     fn an_id_without_a_shape_is_reported_as_an_orphan() {
         let mut loops = declared();
-        loops.loops[0].cast[1].tools = vec!["say".to_string(), "ghost_tool".to_string()];
+        loops.loops[0].cast[0].tools = vec!["say".to_string(), "ghost_tool".to_string()];
         let book = book();
         let abilities = abilities();
         let sources = [SOURCE_LOOP.to_string()];

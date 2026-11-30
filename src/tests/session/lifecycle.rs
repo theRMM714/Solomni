@@ -334,17 +334,17 @@ pub(crate) fn identity_takes_the_mechanism_of_its_seat() {
     let solo = identity("solo");
     let discussant = identity("discussant");
     let executor = identity("executor");
-    let proxy = identity("core_proxy");
+    let proxy = identity("proxy");
     let planner_role = identity("planner");
     assert!(solo.contains("单 agent 工作"), "{}", solo);
     assert!(discussant.contains("动词"), "{}", discussant);
-    assert!(executor.contains("submit_report"), "{}", executor);
+    assert!(executor.contains("收尾如实回报"), "{}", executor);
     assert!(proxy.contains("派完活就让出回合"), "{}", proxy);
     assert!(!solo.contains("派完活就让出回合"), "各拿自己那一份");
     assert!(!discussant.contains("单 agent 工作"), "各拿自己那一份");
     assert!(
         !planner_role.contains("== 这个系统怎么运转 =="),
-        "没配说明的席位不拿机制说明：{}",
+        "没配说明的参与者不拿机制说明：{}",
         planner_role
     );
 }

@@ -77,7 +77,7 @@ pub enum Segment {
     SlateModeCollab,
     VerdictSystem,
     VerdictUser,
-    /// 核心代理（core_proxy）的身份提示词：在用户授予的任务级授权范围内代用户决定与转达。
+    /// 核心代理（proxy）的身份提示词：在用户授予的任务级授权范围内代用户决定与转达。
     ProxySystem,
     AgentSystem,
     /// 目的：agent 的人设块（只有登记了人设时才渲染；空人设不产生空标题）。
@@ -173,7 +173,7 @@ pub struct CoreTexts {
     pub slate: SlatePrompts,
     /// 目的：判定用户对裁决的回应是否明确到可以开工/放行。
     pub verdict: VerdictPrompts,
-    /// 目的：核心代理（core_proxy）的身份提示词。
+    /// 目的：核心代理（proxy）的身份提示词。
     pub proxy: ProxyPrompts,
     /// 目的：一个 agent 的职责提示词（由它的模块合成为一份能力包）。
     pub agent: AgentPrompts,

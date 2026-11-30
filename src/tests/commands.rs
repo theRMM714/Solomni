@@ -373,6 +373,13 @@ fn every_action_belongs_to_the_human_face_or_a_session_source() {
     for p in &decls.profiles().profiles {
         session.extend(p.system_tools.iter().cloned());
     }
+    // 核心操作的工具是需求方在调用时直接给的（不建席位、不占参与者位），所以不进任何来源；
+    // 它们是"有入口"的，判据在 `CORE_OP_TOOLS` 这一处。
+    session.extend(
+        crate::units::business::agentloop::api::CORE_OP_TOOLS
+            .iter()
+            .map(|s| s.to_string()),
+    );
     let mut orphan: Vec<&str> = Vec::new();
     for id in &ids {
         if t::is_human_action(id) || session.contains(id) {

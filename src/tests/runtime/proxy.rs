@@ -1,4 +1,4 @@
-//! 目的：钉 core_proxy 六工具的声明、授权、幂等、部分成功与游标契约。
+//! 目的：钉 proxy 六工具的声明、授权、幂等、部分成功与游标契约。
 //! 管：六工具声明与授权、无授权不达宿主、授权范围过期与边界、create_session 幂等、send 部分成功、observe 无正文、分页、control 幂等、声明形态、真实 bridge。
 //! 不管：HTTP 路由（routes.rs）与讨论发言规则。
 //! 联动：`proxy::api` 的 `ProxyHost` / `ProxyTools` / `ProxyHandler`、FakeProxyHost、runtime 的 `service/proxy.rs`（`ProxyBridge`）。
@@ -41,7 +41,7 @@ fn ctx(grant: Option<d::Grant>) -> d::ProxyCall {
 
 /// 目的：六个工具必须真的在总表里，且只挂在代理会话类型的 `system_tools` 上（越权防线出自会话形状）。
 #[test]
-pub(crate) fn the_six_tools_are_declared_and_granted_to_core_proxy() {
+pub(crate) fn the_six_tools_are_declared_and_granted_to_proxy() {
     let st = test_systools();
     const SIX: [&str; 6] = [
         d::CATALOG,
@@ -83,20 +83,17 @@ pub(crate) fn the_six_tools_are_declared_and_granted_to_core_proxy() {
             );
         }
     }
-    // 角色位不再含这些名字：它们来自会话类型，不来自流程段。
+    // 参与者位不再含这些名字：它们来自会话类型，不来自流程段。
     let core = decls
         .loops()
-        .cast_of("proxy", "core_proxy")
-        .expect("代理段的核心角色位在册");
+        .cast_of("proxy", "proxy")
+        .expect("代理段的参与者位在册");
     assert!(
         core.tools.is_empty(),
-        "代理角色位的工具面已交给会话类型：{:?}",
+        "代理参与者位的工具面已交给会话类型：{:?}",
         core.tools
     );
-    assert!(
-        !st.tools.contains_key("core_proxy"),
-        "core_proxy 是席位，不是工具"
-    );
+    assert!(!st.tools.contains_key("proxy"), "proxy 是席位，不是工具");
 }
 
 /// 目的：没有授权就什么都不做：六个工具全部如实拒绝，且**根本没碰宿主**。
@@ -531,7 +528,7 @@ pub(crate) fn a_finished_child_notifies_the_proxy_without_dumping_its_transcript
     assert!(!text.contains("做事"), "不得把子会话的转录灌进来：{}", text);
 }
 
-/// 目的：代理会话的身份是**席位提示词**（core_proxy）+ 环境 + 调用约定，不是普通 agent 身份；
+/// 目的：代理会话的身份是**席位提示词**（proxy）+ 环境 + 调用约定，不是普通 agent 身份；
 ///   反过来，普通 agent 会话也不会沾上代理席的话。
 #[test]
 pub(crate) fn the_proxy_identity_is_the_role_prompt() {
@@ -630,7 +627,7 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
     assert!(meta.delegation.is_some(), "选代理形态 = 授予全权");
     assert!(meta.agents.is_empty() && meta.parent.is_none());
     assert_eq!(meta.run, RunState::Active);
-    // 代理会话在表里、身份是 core_proxy 面（与 create_proxy 同一条装配）。
+    // 代理会话在表里、身份是 proxy 面（与 create_proxy 同一条装配）。
     let identity = handle
         .call({
             let s = opened.sid.clone();

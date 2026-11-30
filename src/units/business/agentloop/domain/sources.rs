@@ -78,13 +78,13 @@ impl ToolSource for ModuleSource {
 }
 
 /// 目的：当前流程段交的机制动作：装配期按「段 + 角色」在声明表里查一次，拍平成值。
-/// 约束：段或角色位没在册时装配期交空面（流程段表校验已拦下）；同一角色在不同段可以拿不同的机制动作。
+/// 约束：段或参与者位没在册时装配期交空面（流程段表校验已拦下）；同一角色在不同段可以拿不同的机制动作。
 pub struct LoopSource {
     actions: Vec<String>,
 }
 
 impl LoopSource {
-    /// 目的：按这一席所在段的角色位拍平出段来源（动作 id 已在装配期取好）。
+    /// 目的：按这一席所在段的参与者位拍平出段来源（动作 id 已在装配期取好）。
     pub fn new(actions: &[String]) -> LoopSource {
         LoopSource {
             actions: actions.to_vec(),

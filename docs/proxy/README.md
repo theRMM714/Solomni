@@ -1,6 +1,6 @@
 # proxy（核心代理工具）
 
-> 定位：核心代理（`core_proxy`）的工具面——六个代理工具的载荷与回执、授权判据、幂等账与成员侧执行者；宿主契约 `ProxyHost` 由它声明。
+> 定位：核心代理（`proxy`）的工具面——六个代理工具的载荷与回执、授权判据、幂等账与成员侧执行者；宿主契约 `ProxyHost` 由它声明。
 > 效力：规范｜核对：2026-11-28｜依据：`src/units/business/proxy/api.rs`
 > 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
 
@@ -13,7 +13,7 @@
 - 管：**宿主契约** `ProxyHost`（`src/units/business/proxy/api.rs`）：`catalog` / `create_session` / `send` / `observe` / `control` / `messages` 六个动作；方法注释即约束（只读动作不推进、建会话不留半成品、失败如实回报）。
 - 不管：真实会话动作、命令队列与生成——生产宿主是 `runtime` 的 `ProxyBridge`（`src/units/business/runtime/service/bridge.rs`），装配在 `src/units/business/runtime/service/handle.rs` 的 `inject_proxy_handler`。
 - 不管：会话本体与运行态（`turn_state`）、转录（`session`）、工作区（`workspace`）；授予读会话的 `meta.delegation`，本单元不另存一份。
-- 不管：工具声明、工具面与提示词——`systools/tools.yaml`、`systools/loops.yaml`（段与角色声明）、会话装配机 `src/units/business/agentloop/domain/assemble.rs`（现拼）与 `prompts/roles/core_proxy.yaml` 是它们的唯一落点。
+- 不管：工具声明、工具面与提示词——`systools/tools.yaml`、`systools/loops.yaml`（段与角色声明）、会话装配机 `src/units/business/agentloop/domain/assemble.rs`（现拼）与 `prompts/roles/proxy.yaml` 是它们的唯一落点。
 
 ## 入站契约与状态归属
 

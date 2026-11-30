@@ -30,7 +30,7 @@
 
 ## 改动本单元时必须同步
 
-- 工具表与流程段与角色的同步见 [tools-and-roles.md](tools-and-roles.md) 与 `systools/`。
+- 工具表与流程段与参与者的同步见 [tools-and-roles.md](tools-and-roles.md) 与 `systools/`。
 - 围栏机制的同步细则（平台探针、台账、ACE、解释器基线）与围栏落点（必要 / 可选、授不上的行为、平台差异）都在 [kernel](../kernel/README.md) 的「一、围栏落点：必要与可选」与「二、工具进程与守门协议」。
 - `FencePlan.net` 的平台落点以 kernel 的「二、工具进程与守门协议」为准；tools 只派生**计划**，不解释平台能力。
 - 授权面按**注入的事实**派生：
@@ -38,7 +38,7 @@
   - domain 不读盘：私有区落点作为事实随沙箱注入（`Sandbox.module_data`）。
   - 事实为否（建不了）时不进 `rw`；`standalone` 的缺省工作目录退回模块根。
   - `prepare_fence` 跳过不存在的落点，不判整次失败。
-- 新增 / 修改系统工具 → 改 `systools/tools.yaml` 与（需要时）`systools/loops.yaml` 的角色位声明；尚未实现的方向记在 `systool_gaps.yaml`（仓库根；不替代测试缺口账）。
+- 新增 / 修改系统工具 → 改 `systools/tools.yaml` 与（需要时）`systools/loops.yaml` 的参与者位声明；尚未实现的方向记在 `systool_gaps.yaml`（仓库根；不替代测试缺口账）。
 - 新增 / 修改产品命令（命令名、别名、分组、参数声明、确认门槛、执行者）→ 改 `systools/commands.yaml`；写法、校验与补全由参数声明派生（`src/units/business/tools/domain/op.rs`），执行分派仍写在入口与终端层，表与分派的对齐由 `src/tests/commands.rs` 锁死。
 
 ## 本目录
@@ -46,4 +46,4 @@
 | 文件 | 内容 |
 | --- | --- |
 | [`unit-map.md`](unit-map.md) | 逐文件职责（T0 与磁盘双向比对） |
-| [`tools-and-roles.md`](tools-and-roles.md) | 系统工具、流程段与角色（身份）与「谁能用哪些工具」 |
+| [`tools-and-roles.md`](tools-and-roles.md) | 系统工具、流程段与参与者（身份）与「谁能用哪些工具」 |

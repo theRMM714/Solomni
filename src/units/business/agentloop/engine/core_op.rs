@@ -9,6 +9,21 @@ use crate::units::business::agentloop::domain::session::{delta_visible, stream_p
 
 // 核心操作回路：在会话的工具面上跑一次核心操作并产出会话行；调用侧的取消 / 分片包装只有这一处。
 // 语义见 docs/tools/tools-and-roles.md（核心操作必须走工具调用 + 只读核实回路）。
+/// 目的：核心操作全部的入口工具 id——由需求方（`collab` / `slate`）连同提示词段在调用时直接给出，不经任何工具来源。
+/// 约束：这些 id 不进参与者位的 `cast`，也不出现在任何参与者的工具面里；`core_operation` 只认清单里的入口（写错名字直接报错）。
+pub const CORE_OP_TOOLS: &[&str] = &[PLAN, SLATE, VERDICT, NODE_VERDICT, CHECKLIST];
+
+/// 目的：整理方案（任务链节点表）的入口工具 id。
+pub const PLAN: &str = "plan";
+/// 目的：名单（推荐 / 代拟）的入口工具 id。
+pub const SLATE: &str = "slate";
+/// 目的：判定用户那一句是否明确的入口工具 id。
+pub const VERDICT: &str = "verdict";
+/// 目的：节点验收的入口工具 id。
+pub const NODE_VERDICT: &str = "node_verdict";
+/// 目的：总验收清单的入口工具 id。
+pub const CHECKLIST: &str = "checklist";
+
 /// 原文前 n 个字符（如实报错时带上一点现场；按字符切，不切坏多字节）。
 fn head_chars(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
@@ -79,6 +94,14 @@ pub fn core_operation(
     // 核心这一轮的**事实出口**（推；落盘与否由会话模块决定）。
     sink: &mut dyn FnMut(crate::units::business::transcript::api::SessionEvent),
 ) -> Result<serde_json::Value, String> {
+    // 入口工具必须来自 `CORE_OP_TOOLS`：提示词段、载荷契约与这份名单对不上就是装配错误，
+    // 不静默放行（写错名字会让声明面缺一条，模型只能瞎猜）。
+    if !CORE_OP_TOOLS.contains(&tool) {
+        return Err(format!(
+            "核心操作的入口工具不在清单里：{}（见 core_op::CORE_OP_TOOLS）",
+            tool
+        ));
+    }
     // 声明面按**通道形态**给：原生通道才声明（信封通道的模型看提示词里的工具说明）。
     let book = systools.book();
     // 这一轮的面 = 它要交的那条动作 ∪ 只读核实面（read / list / grep）：段声明写了什么就只交那一条，不跨段合并、不按角色猜；

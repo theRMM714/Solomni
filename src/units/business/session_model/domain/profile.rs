@@ -21,7 +21,7 @@ pub const MEETING: &str = "collab";
 /// 约束：只有产品自带的会话类型表与测试知道它——代码按声明分支，不按 id 分支。
 #[cfg(test)]
 pub const PROXY: &str = "proxy";
-/// 目的：核心代理会话坐的静止段（代理式会话没有流程，坐它唯一的角色 core_proxy）。
+/// 目的：核心代理会话坐的静止段（代理式会话没有流程，坐它唯一的角色 proxy）。
 /// 约束：产品自带类型表里的代理项声明它；代码按声明里的 `auto` 判定，不认这个名字。
 #[cfg(test)]
 pub const PROXY_LOOP: &str = "proxy";
@@ -39,7 +39,7 @@ pub struct SessionSpec {
     ///   有流程且自己不跑回合的会话为空串。
     #[serde(default)]
     pub loop_id: String,
-    /// 目的：这一回合坐的**角色** id（由段的角色位解析出来，如 solo / core_proxy / executor）；
+    /// 目的：这一回合坐的**角色** id（由段的参与者位解析出来，如 solo / proxy / executor）；
     ///   有流程且自己不跑回合的会话为空串（身份由流程按回合给角色）。
     #[serde(default)]
     pub role: String,
@@ -142,7 +142,7 @@ pub struct Profiles {
 
 impl Profiles {
     /// 目的：把一个类型解析成落盘声明；没有这个类型返回 `None`。
-    /// 约束：有流程的会话 `loop_id` / `role` 取空串（流程按回合给）；没有流程时取类型声明的静止段与它的第一个角色位。
+    /// 约束：有流程的会话 `loop_id` / `role` 取空串（流程按回合给）；没有流程时取类型声明的静止段与它的第一个参与者位。
     pub fn spec_of(&self, kind: &str, loops: &Loops) -> Option<SessionSpec> {
         self.profiles
             .iter()
@@ -196,13 +196,7 @@ impl Profiles {
         flows
             .iter()
             .filter_map(|id| loops.of(id))
-            .map(|l| {
-                l.cast
-                    .iter()
-                    .filter(|c| loops.role(&c.role).map(|r| !r.core).unwrap_or(false))
-                    .map(|c| c.min)
-                    .sum::<usize>()
-            })
+            .map(|l| l.cast.iter().map(|c| c.min).sum::<usize>())
             .max()
             .unwrap_or(0)
     }
@@ -333,15 +327,7 @@ pub(crate) fn chain_problem(steps: &[&Loop]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::units::business::session_model::domain::mechanism::{Cast, Role};
-
-    fn role(id: &str, core: bool) -> Role {
-        Role {
-            id: id.to_string(),
-            prompt: format!("roles/{id}"),
-            core,
-        }
-    }
+    use crate::units::business::session_model::domain::mechanism::Cast;
 
     fn cast(role_id: &str, min: usize) -> Cast {
         Cast {
@@ -372,24 +358,23 @@ mod tests {
     fn loops() -> Loops {
         Loops {
             roles: vec![
-                role("core_proxy", true),
-                role("discussant", false),
-                role("planner", true),
-                role("executor", false),
-                role("solo", false),
+                "proxy".to_string(),
+                "discussant".to_string(),
+                "executor".to_string(),
+                "solo".to_string(),
             ],
             loops: vec![
                 seg(
                     "discuss",
                     true,
-                    vec![cast("core_proxy", 0), cast("discussant", 2)],
+                    vec![cast("discussant", 2)],
                     vec![Kind::Requirement],
                     Some(Kind::Summary),
                 ),
                 seg(
                     "execute",
                     true,
-                    vec![cast("planner", 0), cast("executor", 1)],
+                    vec![cast("executor", 1)],
                     vec![Kind::Requirement, Kind::Summary],
                     None,
                 ),
@@ -400,13 +385,7 @@ mod tests {
                     vec![Kind::Requirement],
                     None,
                 ),
-                seg(
-                    "proxy",
-                    false,
-                    vec![cast("core_proxy", 0)],
-                    Vec::new(),
-                    None,
-                ),
+                seg("proxy", false, vec![cast("proxy", 0)], Vec::new(), None),
             ],
         }
     }
@@ -475,7 +454,7 @@ mod tests {
         assert_eq!(single.role, "solo");
         let proxy = p.spec_of(PROXY, &loops).expect("代理");
         assert_eq!(proxy.loop_id, "proxy");
-        assert_eq!(proxy.role, "core_proxy");
+        assert_eq!(proxy.role, "proxy");
         assert!(
             p.spec_of("临时", &loops).is_none(),
             "没声明的类型解析不出声明"

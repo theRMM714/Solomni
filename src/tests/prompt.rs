@@ -55,16 +55,16 @@ pub(crate) fn prompt_env_book_distributes_by_environment() {
 #[test]
 pub(crate) fn prompt_book_loads_from_yaml() {
     let p = test_prompts();
-    // 语气约定；**能用哪些表态由席位面渲染**（见 session/domain/mechanism.rs 的 SEATS），不在这句话里。
+    // 语气约定；**能用哪些表态由这一席的面渲染**（见 session/domain/mechanism.rs），不在这句话里。
     assert!(!p.core.chat_protocol.trim().is_empty());
-    // 机制册按**适用席位**分发：每条非空、都写了适用席位（席位归 session/domain/mechanism.rs 的 SEATS）。
+    // 机制册按**适用参与者**分发：每条非空、都写了适用参与者（参与者归 systools/loops.yaml 的 roles）。
     assert!(
         p.core.mechanisms.len() >= 4,
-        "机制册至少要覆盖单机 / 讨论 / 执行 / 核心代理"
+        "机制册至少要覆盖单机 / 讨论 / 执行 / 代理"
     );
     for m in &p.core.mechanisms {
         assert!(!m.text.trim().is_empty(), "机制说明不能为空：{:?}", m.seats);
-        assert!(!m.seats.is_empty(), "每条机制都要写清适用席位");
+        assert!(!m.seats.is_empty(), "每条机制都要写清适用参与者");
     }
     assert!(p.core.mechanisms_for("solo").contains("单 agent 工作"));
     assert!(
@@ -72,17 +72,13 @@ pub(crate) fn prompt_book_loads_from_yaml() {
         "讨论席要看到表态约定"
     );
     assert!(
-        p.core.mechanisms_for("executor").contains("submit_report"),
+        p.core.mechanisms_for("executor").contains("收尾如实回报"),
         "执行席要看到收尾回报"
     );
-    assert!(
-        p.core
-            .mechanisms_for("core_proxy")
-            .contains("派完活就让出回合")
-    );
+    assert!(p.core.mechanisms_for("proxy").contains("派完活就让出回合"));
     assert!(
         p.core.mechanisms_for("planner").trim().is_empty(),
-        "没配说明的席位拿到空串"
+        "没配说明的参与者拿到空串"
     );
     assert!(p.core.discuss.opener.contains("{{protocol}}"));
 }
