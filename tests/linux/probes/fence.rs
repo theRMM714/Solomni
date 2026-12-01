@@ -5,8 +5,7 @@
 
 use crate::probe::{
     FENCE_FAILED, SELFCHECK_FAIL_FLAG, bin, job_json, job_json_net, job_json_net_policy,
-    job_json_tree, python_command, run_launcher, run_launcher_env, run_launcher_events, scratch,
-    unenforced,
+    job_json_tree, python_command, run_launcher, run_launcher_events, scratch, unenforced,
 };
 
 #[test]
