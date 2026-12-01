@@ -22,13 +22,19 @@ pub(crate) fn open_writer(report: Option<&str>) -> Option<Box<dyn Write + Send>>
         let file = std::fs::OpenOptions::new().append(true).open(path).ok()?;
         return Some(Box::new(file));
     }
-    // 没有这条 fd = 调用方不是从父进程的通道拉起来的（手工调试）：本次没有通道。
-    if unsafe { libc::fcntl(CHANNEL_FD, libc::F_GETFD) } < 0 {
+    adopt(CHANNEL_FD).map(|stream| Box::new(stream) as Box<dyn Write + Send>)
+}
+
+/// 目的：接手一条已经就位的 fd 作为通道写端，并给它加 close-on-exec。
+/// 返回：None = 这条 fd 不存在（调用方不是从父进程的通道拉起来的，本次没有通道）。
+/// 约束：加 close-on-exec 是契约的一部分——工具是任意第三方程序，能写就能伪造回报。
+fn adopt(fd: i32) -> Option<UnixStream> {
+    if unsafe { libc::fcntl(fd, libc::F_GETFD) } < 0 {
         return None;
     }
     unsafe {
-        libc::fcntl(CHANNEL_FD, libc::F_SETFD, libc::FD_CLOEXEC);
-        Some(Box::new(UnixStream::from_raw_fd(CHANNEL_FD)))
+        libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+        Some(UnixStream::from_raw_fd(fd))
     }
 }
 
@@ -91,5 +97,33 @@ impl Channel {
         let mut buf = Vec::new();
         let _ = reader.read_to_end(&mut buf);
         parse(&String::from_utf8_lossy(&buf))
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adopted_fd_is_closed_before_exec() {
+        // 工具是任意第三方程序：通道 fd 必须带 close-on-exec，否则它能读也能伪造回报。
+        let (_reader, writer) = UnixStream::pair().unwrap();
+        let fd = writer.as_raw_fd();
+        let adopted = adopt(fd).expect("这条 fd 存在，应当接得上");
+        std::mem::forget(writer); // fd 的所有权已经交给 adopted，不能再关一次
+        let flags = unsafe { libc::fcntl(adopted.as_raw_fd(), libc::F_GETFD) };
+        assert!(
+            flags >= 0 && flags & libc::FD_CLOEXEC != 0,
+            "fd {} 没带 FD_CLOEXEC",
+            adopted.as_raw_fd()
+        );
+    }
+
+    #[test]
+    fn a_missing_fd_means_no_channel() {
+        let (reader, writer) = UnixStream::pair().unwrap();
+        let fd = writer.as_raw_fd();
+        drop(reader);
+        drop(writer);
+        assert!(adopt(fd).is_none(), "fd {} 已经关掉了，不该接得上", fd);
     }
 }

@@ -121,7 +121,8 @@ pub fn run_fenced(
         return spawn_tool(spec, command, report);
     }
     // seatbelt 一次性整体装上：装不上 = 文件系统与（需要挡时的）网络一起没生效。
-    if let Err(e) = install(spec, command) {
+    let installed = install(spec, command);
+    if let Err(e) = installed {
         let cause = if e.starts_with(PROFILE_REJECTED_MARK) {
             Cause::ProfileRejected
         } else {
@@ -143,6 +144,8 @@ pub fn run_fenced(
         for piece in pieces {
             report.degraded(*piece, cause);
         }
+    } else {
+        report.enforced();
     }
     spawn_tool(spec, command, report)
 }

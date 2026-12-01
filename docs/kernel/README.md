@@ -70,7 +70,7 @@
   - **容器临时目录先建**（仅 Windows）：`prepare_fence` 在授权前建好 `<私有沙箱>/Packages/<容器名>/AC/Temp`——AppContainer 的 `GetTempPath2` **不读 TMP/TEMP**，编译器这类程序缺了它直接 abort（`Cannot create temporary file`）；目录在私有沙箱（`home`）之下，递归 ACE 覆盖它，不单列一条授权。`private` 为空时跳过并记一条事实。
   - **未授权只影响本机围栏档**（仅 Windows）：没开 `sandbox.machine.windows.write_acl` 时外层不写权限项，容器围栏不装；本机围栏策略在创建会话时被判为不可用（不落「先建后炸」的会话），`none` 不受影响。Linux / macOS 没有外层授权这一步，围栏照常装。
   - **启动只报事实（组合根）**：没有全局要求，也没有启动门或进程级降级。组合根只打印「本机能力：文件系统 / 断网 / 进程树」与「容器授权」（`src/main.rs`、`src/entry/startup.rs`）；要什么由创建会话时选的执行环境策略决定，本机装不上的策略在创建时拒绝，界面标不可用并给原因。首次授权（没有 `settings.yaml`、Windows、TTY）只问一次写 ACL，授权后跑机器级预授；之后启动只做 O(深度) 只读对账，缺项只提示 `--setup=fence`，不阻断。旧全局键在加载时按未知键拒绝。
-  - **不声称失败原因**：越界拒绝发生在工具子进程内部（ACL / Landlock / seatbelt 都在那里），守门进程只看得到退出码与被本地化的 OS 文案。回执因此**只说跑没跑、退出码多少**，不写"被围栏拒绝"之类因果；可达范围目前只在启动报告里以能力等级出现，不随回执下发。**但「围栏这次没装上」与「按策略拒绝执行」不在此列**：这两件事就发生在守门进程里、它自己知道，经结构化回报交出结论（见「二、工具进程与守门协议」），回执按项给 `fence.degraded.*` / `fence.refused`。
+  - **不声称失败原因**：越界拒绝发生在工具子进程内部（ACL / Landlock / seatbelt 都在那里），守门进程只看得到退出码与被本地化的 OS 文案。回执因此**不写"被围栏拒绝"之类因果**，只交退出码。**守门进程自己知道的两件事不在此列**：这次围栏有没有真的装上、按策略拒绝执行——两者都经结构化回报交出结论（见「二、工具进程与守门协议」），回执按项给 `fence.degraded.*` / `fence.refused`；围栏确实装上了、工具又失败时，再补一条 `fence.scope` 正向声明可达范围（否则不提范围，免得把「没围栏」说成「围栏里的范围」）。
 - **意图与实现分家**：上层只交 `FencePlan`（`agent` / `lease` / `home` / `cwd` / `grants` / `net`）。每条授予是 `Grant { path, access, reach }`：
   - `access` 只有 `Read` / `Write` 两档——写蕴含读与执行（三平台都给不出「只收窄执行位」这种授予，设第三档就是假抽象）；
   - `reach` 只有 `Dir`（只这一层）/ `Tree`（整棵子树）——只有 Windows 的 DACL 能如实表达「不递归」，Landlock 的 path-beneath 只能按子树落实（如实放宽，不假装精确；Windows 侧的落实见 `src/kernel/detail/acl/windows/target.rs` 的 `grant_targets`，Linux 侧见 `src/kernel/detail/confine/linux.rs` 的 `install_rules`）；
@@ -88,7 +88,7 @@
 - 一次工具执行（`ProcessRunner` 的实现 `ProcTools`）：
   - 外层用**当前程序自己**当守门进程：`--fence-run <FenceJob JSON> -- <命令>`。
   - `FenceJob` = `FencePlan` + `prepared`（外层是否已写完本机授权）+ `product_home`（产品私有区，容器 profile 的台账落点）+ `policy`（本进程的强制项与降级许可）；扁平成一个 JSON 传给守门进程。`product_home` 不叫 `home`：`FencePlan.home` 是 agent 的私有沙箱，两者不是一回事。
-  - **守门进程的结论走独立通道**：`FenceJob.report` 指一条只写不读的回报通道——Unix 是外层用 `socketpair` 在 spawn 时把写端 `dup2` 成 **fd 3**（守门进程取走后置 `FD_CLOEXEC`，工具继承不到），Windows 是 `%TEMP%` 下一份独占打开（共享模式只留 `FILE_SHARE_READ`）的 `.jsonl`，路径随作业 JSON 传进去。协议是一行一个 JSON 对象（`{"v":1,"e":…}`），读侧**忽略不认识的成员与事件**、版本不符整行跳过：`degraded` / `refused` 带 `piece`（`fs` / `net` / `tree`）与闭集 `cause`（`unavailable` / `rules-rejected` / `profile-rejected` / `env-blocked` / `no-relay` / `broken`），`exec` 表示命令真的起来了。父进程把 `degraded` / `refused` 译成回执说明（`fence.degraded.fs` / `.net` / `.tree` / `fence.refused`）；`exec` 是「命令跑过」的唯一凭据（`src/kernel/detail/confine/report.rs`、`src/kernel/detail/process.rs` 的 `fence_notes` / `fence_refused_to_run`）。
+  - **守门进程的结论走独立通道**：`FenceJob.report` 指一条只写不读的回报通道——Unix 是外层用 `socketpair` 在 spawn 时把写端 `dup2` 成 **fd 3**（守门进程取走后置 `FD_CLOEXEC`，工具继承不到），Windows 是 `%TEMP%` 下一份独占打开（共享模式只留 `FILE_SHARE_READ`）的 `.jsonl`，路径随作业 JSON 传进去。协议是一行一个 JSON 对象（`{"v":1,"e":…}`），读侧**忽略不认识的成员与事件**、版本不符整行跳过：`degraded` / `refused` 带 `piece`（`fs` / `net` / `tree`）与闭集 `cause`（`unavailable` / `rules-rejected` / `profile-rejected` / `env-blocked` / `no-relay` / `broken`），`exec` 表示命令真的起来了。`enforced` 表示**这次要求的围栏真的都装上了**——正向边界声明（`fence.scope`）只认它，不从「没有降级」的缺席反推。父进程把 `degraded` / `refused` 译成回执说明（`fence.degraded.fs` / `.net` / `.tree` / `fence.refused`），`enforced` + 工具失败时补一条 `fence.scope`；`exec` 是「命令跑过」的唯一凭据（`src/kernel/detail/confine/report.rs`、`src/kernel/detail/process.rs` 的 `fence_notes` / `fence_refused_to_run`）。
   - **守门进程不往工具 stderr 写面向用户的话**：那条 stderr 与工具自己的 stderr 同管道、会原样进回执。降级 / 拒绝只走上面那条通道；`--fence-verify` 的三种判定与 `SOLOMNI_FENCE_PROFILE` 这类排障输出留在开发者通道（探针与本地排障用，生产不设开关就不打）。
   - 命令作为**一个 argv** 交给守门进程，外层不拼 shell；模块工具的参数 JSON 经 stdin 送进工具进程，不进命令行；shell 的脚本自身经 stdin（Unix）或临时 `.ps1`（Windows）送达。
   - 守门进程用系统 shell 执行模块作者写的命令行（`sh -c` / `cmd /C`）——命令行是模块声明的一部分。shell 的启动命令由机制生成：Unix `sh -c "$(cat)"`；Windows PowerShell（pwsh 7 优先、5.1 回退，`-File` 临时 .ps1；脚本先设 `$ErrorActionPreference = 'Stop'`，未处理的 PowerShell 错误当场中止并以非 0 结束；脚本尾部 `if ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }` 把**最后一次原生命令**的码变成回执退出码（PowerShell 自己不会传播它），显式 `exit N` 优先）。
@@ -103,7 +103,7 @@
   - Windows 外层未授权（`sandbox.machine.windows.write_acl=false`）：容器不装；本机围栏策略在创建会话时即判不可用，不会建出跑到一半才失败的会话。出站网络随会话 `AccessPlan.net`，不存在全局网络开关。
   - Windows 未授权时段先自检（`confine::verify`）：`EnvUnavailable` = 本机不支持，降级照跑；`Broken` = 自检说机制有效却装不上（我们写错了），**拒绝执行**，不按无围栏跑。
   - 固定退出码 `111`（`FENCE_FAILED`）用于：`FenceJob` JSON 非法、守门进程里工具命令起不来、工具被信号结束拿不到退出码，或 `FenceRunPolicy` 要求强制而机制装不上（拒绝执行）。工具自己也可能以 111 退出，所以父进程不单看退出码：通道里有 `exec`（命令跑过）就不产 `fence.failed`。
-  - 围栏生效且工具非零退出：回执只如实交退出码（`shell.exit` / `shell.signal` 说明），不补边界说明——拒绝发生在子进程内部，守门进程没有可靠信号（见 `tests/gaps.yaml` 的 `tools.fence-boundary-note-trigger`）。
+  - 围栏确实生效（守门进程发了 `enforced`）且工具非零退出：回执照旧交退出码（`shell.exit` / `shell.signal`），并补一条 `fence.scope` **正向声明**这次的可达范围——只给机器可读的事实（`write` = 可写根清单、`read` = 只读根个数、`net` = `off` / `public` / `local`），明说非零退出不代表越界被拒。越界拒绝发生在工具子进程内部（ACL / Landlock / seatbelt 都在那里），守门进程没有可靠信号，所以不做「被围栏拒绝」的断言（见 `tests/gaps.yaml` 的 `tools.fence-boundary-note-trigger`）。无沙箱（`unfenced`）或任一项降级时不带这条声明——没有 `enforced` 就没有范围可说。
 - 平台差异：
 
 | 平台 | 文件系统 | 出站网络 | 机制 |
