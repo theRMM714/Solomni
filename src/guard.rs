@@ -19,7 +19,9 @@ pub fn fence_run(args: &[String], flag: usize) -> i32 {
     match crate::kernel::detail::confine::FenceJob::from_json(&raw_job) {
         Ok(job) => crate::kernel::detail::confine::run_fenced(&job, &command),
         Err(e) => {
-            eprintln!("[围栏] {}", e);
+            // 作业 JSON 拼错只可能是我们自己（生产路径不会走到）：留一条稳定 ASCII 前缀给探针与排障锚定。
+            // 面向用户的围栏结论走结构化回报（fence.degraded / fence.refused），不走这条文本。
+            eprintln!("fence.bad-job: {}", e);
             crate::kernel::detail::confine::FENCE_FAILED
         }
     }

@@ -3,7 +3,7 @@
 //! 不管：祖先目录不用授**穿过**（容器令牌自带 SeChangeNotifyPrivilege）；例外是 shell 的 cwd = private 时给祖先只读属性（PowerShell 解析 cwd 需要），不递归、不继承、不授内容。
 //! 联动：授权与撤销由外层进程做（见 confine::windows::prepare_fence），守门进程只按同一个名字派生同一个 SID；机制不可用时一律如实降级。
 
-use super::{Capability, FENCE_FAILED, FencePrep, FenceStep, FenceVerdict, shell_command};
+use super::{Capability, Cause, FENCE_FAILED, FencePrep, FenceStep, FenceVerdict, Piece, Sink, shell_command};
 use crate::kernel::contracts::fence::FencePlan;
 use crate::kernel::detail::container::{first_component_under, module_capability_sid};
 use crate::kernel::detail::io::env;
@@ -473,29 +473,48 @@ pub fn run_fenced(
     root: Option<&Path>,
     command: &str,
     policy: &crate::kernel::contracts::fence::FenceRunPolicy,
+    report: &Sink,
 ) -> i32 {
     if policy.unfenced {
-        return run_unfenced(spec, command);
+        return run_unfenced(spec, command, report);
     }
-    if let Err(e) = join_kill_on_close_job(MAX_PROCESSES) {
-        eprintln!("[围栏] 进程树围栏安装失败：{}", e);
+    // 容器一起就同时管住文件系统与（需要挡时的）网络：装不上就是两块一起没生效。
+    let net_needed = !spec.net.on() || spec.net.is_local();
+    let pieces: &[Piece] = if net_needed {
+        &[Piece::Fs, Piece::Net]
+    } else {
+        &[Piece::Fs]
+    };
+    if join_kill_on_close_job(MAX_PROCESSES).is_err() {
+        if policy.require_tree && !policy.allow_degraded {
+            report.refused(Piece::Tree, Cause::Unavailable);
+            return FENCE_FAILED;
+        }
+        report.degraded(Piece::Tree, Cause::Unavailable);
     }
     let strict = (policy.require_fs || policy.require_net) && !policy.allow_degraded;
     // 回环中继档同样不许降级：一降级就没有容器，等于白送整个宿主回环（比断网还宽）。
     let local_ports = spec.net.local_ports().map(|p| p.to_vec());
     let hard = strict || local_ports.is_some();
-    let refuse = |why: &str| -> i32 {
-        eprintln!("[围栏] {}；按本次执行的围栏要求拒绝执行", why);
+    let refuse = |cause: Cause| -> i32 {
+        for piece in pieces {
+            report.refused(*piece, cause);
+        }
         FENCE_FAILED
+    };
+    let degrade = |cause: Cause| {
+        for piece in pieces {
+            report.degraded(*piece, cause);
+        }
     };
     // 容器要先把读放行与落点做好（改本机目录 ACL）才可能真跑起来：外层没授权就直接按无围栏执行，
     // 不去试一个注定读不到模块目录与解释器的容器（那样只会把工具报成一堆"拒绝访问"）。
     if !prepared {
         if hard {
-            return refuse("外层未授权本机写入，容器围栏不可用");
+            return refuse(Cause::Unavailable);
         }
-        eprintln!("[围栏] 外层未授权本机写入：容器围栏不可用，按如实降级继续执行");
-        return run_unfenced(spec, command);
+        degrade(Cause::Unavailable);
+        return run_unfenced(spec, command, report);
     }
     // 守门进程：挂现成视图盘（读记录 + 校验映射；不分配、不登记 pid），容器 cwd 才会写成盘符路径。
     // 已在本进程生效时是幂等的：只是重设同一个 active 视图。
@@ -504,12 +523,12 @@ pub fn run_fenced(
     }
     let name = container_name(spec);
     // 容器身份先立起来（profile 是容器能读到系统目录的前提）。
-    if let Err(e) = ensure_profile(&name) {
+    if ensure_profile(&name).is_err() {
         if hard {
-            return refuse(&format!("{}{}）", ENV_BLOCKED_MARK, e));
+            return refuse(Cause::EnvBlocked);
         }
-        eprintln!("[围栏] {}{}）：按如实降级继续执行", ENV_BLOCKED_MARK, e);
-        return run_unfenced(spec, command);
+        degrade(Cause::EnvBlocked);
+        return run_unfenced(spec, command, report);
     }
     // 建过就记进台账：守门进程是唯一真正建 profile 的地方，外层只知道"该建"、不知道"建成了"。
     if let Some(h) = root {
@@ -517,12 +536,12 @@ pub fn run_fenced(
     }
     let sid = match container_sid(&name) {
         Ok(s) => s,
-        Err(e) => {
+        Err(_) => {
             if hard {
-                return refuse(&format!("容器围栏未生效（{}）", e));
+                return refuse(Cause::Broken);
             }
-            eprintln!("[围栏] 容器围栏未生效（{}）：按如实降级继续执行", e);
-            return run_unfenced(spec, command);
+            degrade(Cause::Broken);
+            return run_unfenced(spec, command, report);
         }
     };
     let outcome = match &local_ports {
@@ -531,31 +550,33 @@ pub fn run_fenced(
     };
     free_sid(sid);
     match outcome {
-        Ok(code) => code,
-        Err(e) => {
-            // 容器起不来要如实说清；net=Public 时不能退回无围栏（那样会连文件系统围栏一起丢掉），直接拒绝。
-            eprintln!("[围栏] 容器围栏未生效（{}）", e);
+        Ok(code) => {
+            report.exec();
+            code
+        }
+        // 容器起不来要如实归类；net=Public 时不能退回无围栏（那样会连文件系统围栏一起丢掉），直接拒绝。
+        Err(_) => {
             if hard {
-                eprintln!(
-                    "[围栏] 本次要求放行出站网络（或只放行指定回环端口）或强制围栏，但能力/容器授不上：拒绝执行（不按无围栏跑）"
-                );
-                return FENCE_FAILED;
+                return refuse(Cause::Broken);
             }
-            eprintln!("[围栏] 按如实降级继续执行");
-            run_unfenced(spec, command)
+            degrade(Cause::Broken);
+            run_unfenced(spec, command, report)
         }
     }
 }
 
 /// 目的：无围栏执行：容器不可用（外层没授权、profile 建不起来、容器起不来）时的如实降级——
 ///   命令仍交系统 shell 解释、cwd 仍是模块根，只是少了容器那层强制（启动报告里已说明能力等级）。
-pub(crate) fn run_unfenced(spec: &FencePlan, command: &str) -> i32 {
-    match shell_command(command).current_dir(&spec.cwd).status() {
-        Ok(s) => s.code().unwrap_or(FENCE_FAILED),
-        Err(e) => {
-            eprintln!("[围栏] 工具进程启动失败：{}", e);
-            FENCE_FAILED
+pub(crate) fn run_unfenced(spec: &FencePlan, command: &str, report: &Sink) -> i32 {
+    match shell_command(command).current_dir(&spec.cwd).spawn() {
+        Ok(mut child) => {
+            report.exec();
+            match child.wait() {
+                Ok(status) => status.code().unwrap_or(FENCE_FAILED),
+                Err(_) => FENCE_FAILED,
+            }
         }
+        Err(_) => FENCE_FAILED,
     }
 }
 
@@ -586,7 +607,8 @@ impl super::Confine for Backend {
         prepared: super::Prepared,
         command: &str,
         policy: &crate::kernel::contracts::fence::FenceRunPolicy,
+        report: &super::Sink,
     ) -> i32 {
-        run_fenced(plan, prepared.prepared, prepared.root, command, policy)
+        run_fenced(plan, prepared.prepared, prepared.root, command, policy, report)
     }
 }

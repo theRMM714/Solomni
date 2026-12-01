@@ -106,8 +106,16 @@ pub mod codes {
     pub const RUN_TIMEOUT: &str = "run.timeout";
     /// 目的：工具进程没起来（`error` = 机制原样错误）。
     pub const RUN_SPAWN_FAILED: &str = "run.spawn-failed";
-    /// 目的：围栏机制没装上，命令没有执行。
+    /// 目的：围栏机制没装上，命令没有执行（守门进程没把工具进程拉起来）。
     pub const FENCE_FAILED: &str = "fence.failed";
+    /// 目的：按本次执行的围栏要求拒绝执行（`piece` = 哪一块，`cause` = 机制侧的稳定原因 id）。
+    pub const FENCE_REFUSED: &str = "fence.refused";
+    /// 目的：文件系统围栏没装上，按如实降级继续执行（`cause` = 机制侧的稳定原因 id）。
+    pub const FENCE_DEGRADED_FS: &str = "fence.degraded.fs";
+    /// 目的：网络围栏没装上，按如实降级继续执行（`cause` = 机制侧的稳定原因 id）。
+    pub const FENCE_DEGRADED_NET: &str = "fence.degraded.net";
+    /// 目的：进程树围栏没装上，按如实降级继续执行（`cause` = 机制侧的稳定原因 id）。
+    pub const FENCE_DEGRADED_TREE: &str = "fence.degraded.tree";
     /// 目的：回执被 head+tail 预算截断（`total` / `head` / `tail` 字符数）。
     pub const RESULT_TRUNCATED: &str = "result.truncated";
     /// 目的：截断后怎么接着取——执行类（stdout 不是文件）。
@@ -135,6 +143,10 @@ pub mod codes {
         RUN_TIMEOUT,
         RUN_SPAWN_FAILED,
         FENCE_FAILED,
+        FENCE_REFUSED,
+        FENCE_DEGRADED_FS,
+        FENCE_DEGRADED_NET,
+        FENCE_DEGRADED_TREE,
         RESULT_TRUNCATED,
         RESULT_TRUNCATED_COMMAND,
         RESULT_TRUNCATED_READ,

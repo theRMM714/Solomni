@@ -1,6 +1,6 @@
 /**
  * 结构审查·跨平台文本门禁：平台专属代码本地不编译（unix 的 #[cfg] 在 Windows 上不存在，反之亦然），
- * 这些错只在别的平台炸，所以只能按文本挡住：FenceSpec 字面量必带 ro、macOS/Linux 探针标记不许串、
+ * 这些错只在别的平台炸，所以只能按文本挡住：FenceSpec 字面量必带 ro、探针不许按守门进程的中文散文断言、
  * 批处理脚本只允许 ASCII、#[ignore] 一律禁止。
  */
 "use strict";
@@ -68,30 +68,36 @@ function batchAscii(root) {
   return problems;
 }
 
-/** 平台探针标记不许串：常量名写串了只在那个平台上炸（本地不编译，按文本挡住这一对）。 */
-function crossMarks(root) {
+/** 探针不许按守门进程的中文散文断言：围栏结论只走结构化回报（fence.degraded / fence.refused / fence.failed），
+ *  散文一改，按文本断言的探针会静默失去约束——而它偏偏只在别的平台的 CI 上才跑得到。 */
+function fenceProse(root) {
   const problems = [];
-  const crossPlatformMarks = [
-    ["tests/macos", "RULES_REJECTED_MARK", "Linux 的标记出现在 macOS 探针里"],
-    ["tests/linux", "PROFILE_REJECTED_MARK", "macOS 的标记出现在 Linux 探针里"],
+  const banned = [
+    "landlock 规则被拒绝",
+    "seccomp 规则被拒绝",
+    "seatbelt profile 被拒绝",
+    "文件系统围栏未生效",
+    "网络围栏未生效",
+    "容器围栏未生效",
+    "按如实降级继续执行",
+    "按本次执行的围栏要求拒绝执行",
   ];
-  for (const [dir, needle, why] of crossPlatformMarks) {
-    const abs = path.join(root, dir);
-    if (!fs.existsSync(abs)) continue;
-    const walkMarks = (d) => {
-      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-        const p = path.join(d, e.name);
-        if (e.isDirectory()) { walkMarks(p); continue; }
-        if (!e.name.endsWith(".rs")) continue;
-        fs.readFileSync(p, "utf8").split(/\r?\n/).forEach((line, i) => {
-          if (line.includes(needle) && !line.trim().startsWith("//")) {
-            problems.push(rel(root, p) + ":" + (i + 1) + " " + why + "（本地不编译，CI 才会炸）");
-          }
-        });
-      }
-    };
-    walkMarks(abs);
-  }
+  const walkProse = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) { walkProse(p); continue; }
+      if (!e.name.endsWith(".rs")) continue;
+      fs.readFileSync(p, "utf8").split(/\r?\n/).forEach((line, i) => {
+        if (line.trim().startsWith("//")) return;
+        const hit = banned.find((s) => line.includes(s));
+        if (hit) {
+          problems.push(rel(root, p) + ":" + (i + 1) + " 按守门进程的中文散文断言（「" + hit + "」）：围栏结论改按结构化回报断言，散文是开发者通道，不承诺稳定");
+        }
+      });
+    }
+  };
+  const tests = path.join(root, "tests");
+  if (fs.existsSync(tests)) walkProse(tests);
   return problems;
 }
 
@@ -114,4 +120,4 @@ function ignoreBan(root) {
   return problems;
 }
 
-module.exports = { fenceLiterals, batchAscii, crossMarks, ignoreBan };
+module.exports = { fenceLiterals, batchAscii, fenceProse, ignoreBan };

@@ -29,6 +29,9 @@ use other as platform;
 
 mod job;
 pub(crate) mod prep;
+mod report;
+
+pub(crate) use report::{Cause, Channel, Event, Piece, Sink};
 
 #[cfg(test)]
 mod tests;
@@ -82,13 +85,14 @@ pub(crate) trait Confine: Sync {
     ///   不能的平台在守门进程里**拒绝执行**，不降级成回环全通（那会把产品端口一起送出去）。
     fn local_relay(&self) -> bool;
 
-    /// 目的：装围栏 → 跑命令 → 返回退出码。
+    /// 目的：装围栏 → 跑命令 → 返回退出码；过程中把结构化事实写进回报通道（不是往 stderr 打散文）。
     fn run(
         &self,
         plan: &FencePlan,
         prepared: Prepared,
         command: &str,
         policy: &FenceRunPolicy,
+        report: &Sink,
     ) -> i32;
 }
 

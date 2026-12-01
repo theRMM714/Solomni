@@ -3,12 +3,7 @@
 //! 不管：其它平台。
 //! 联动：src/guard/、守门进程 --fence-run、SOLOMNI_FENCE_PROFILE=1。
 
-use crate::probe::{job_json, run_launcher_env, scratch};
-
-/// 与 src/kernel/detail/confine/macos.rs 的 PROFILE_REJECTED_MARK 一致（集成测试看不到 crate 内部）。
-/// 自检已确认本机 seatbelt 有效，却仍装不上 = 我们生成的 profile 写错了；
-/// 那种情况**必须响亮失败**，否则「绿」等于围栏根本没验收。
-const PROFILE_REJECTED_MARK: &str = "seatbelt profile 被拒绝";
+use crate::probe::{job_json, run_launcher_env, run_launcher_events, scratch, unenforced};
 
 #[test]
 fn fence_denies_outside_paths_and_allows_the_given_roots() {
@@ -22,24 +17,13 @@ fn fence_denies_outside_paths_and_allows_the_given_roots() {
     let spec = job_json(std::slice::from_ref(&inside), &inside, false);
 
     // 允许的根里：写得进。
-    let (code, out, err) = run_launcher_env(
+    let (code, out, err, events) = run_launcher_events(
         &spec,
         &format!("echo ok > {}", inside.join("x.txt").display()),
         profile,
     );
-    if err.contains(PROFILE_REJECTED_MARK) {
-        // 非法操作名、语法错、转义错都会走到这里：是 profile 写错，不是环境不允许。
-        panic!(
-            "本机 seatbelt 机制有效，但生成的 profile 被 sandbox_init 拒绝（profile 写错，不是环境不允许）：{}",
-            err.trim()
-        );
-    }
-    if err.contains("文件系统围栏未生效") {
-        // 剩下的只能是「本机该私有 ABI 失效」这类环境结论：如实跳过并留痕（不算通过）。
-        eprintln!(
-            "[探针] 本机 seatbelt 不产生实际约束（环境结论，如实跳过，不作为通过）：{}",
-            err.trim()
-        );
+    // profile 被拒 = 我们写错了（响亮失败）；本机该私有 ABI 失效 = 环境结论（如实跳过，不算通过）。
+    if unenforced(&events, "fs") {
         return;
     }
     if !inside.join("x.txt").exists() {
@@ -115,19 +99,8 @@ fn network_follows_the_net_flag() {
     }
     let dir = scratch("fence-net");
     let closed = job_json_net(std::slice::from_ref(&dir), &dir, false, false);
-    let (_, out, err) = run_launcher(&closed, &cmd);
-    if err.contains(PROFILE_REJECTED_MARK) {
-        panic!(
-            "本机 seatbelt 机制有效，但网络 profile 被 sandbox_init 拒绝（profile 写错）：{}",
-            err.trim()
-        );
-    }
-    if err.contains("文件系统围栏未生效") || err.contains("seatbelt 不产生实际约束")
-    {
-        eprintln!(
-            "[探针] 本机 seatbelt 不产生实际约束（环境结论，如实跳过）：{}",
-            err.trim()
-        );
+    let (_, out, err, events) = run_launcher_events(&closed, &cmd, &[]);
+    if unenforced(&events, "fs") {
         return;
     }
     assert_eq!(
@@ -137,19 +110,8 @@ fn network_follows_the_net_flag() {
         err
     );
     let open = job_json_net(std::slice::from_ref(&dir), &dir, false, true);
-    let (_, out, err) = run_launcher(&open, &cmd);
-    if err.contains(PROFILE_REJECTED_MARK) {
-        panic!(
-            "本机 seatbelt 机制有效，但 net=true 的 profile 被 sandbox_init 拒绝（profile 写错）：{}",
-            err.trim()
-        );
-    }
-    if err.contains("文件系统围栏未生效") || err.contains("seatbelt 不产生实际约束")
-    {
-        eprintln!(
-            "[探针] 本机 seatbelt 不产生实际约束（环境结论，如实跳过）：{}",
-            err.trim()
-        );
+    let (_, out, err, events) = run_launcher_events(&open, &cmd, &[]);
+    if unenforced(&events, "fs") {
         return;
     }
     assert_eq!(
@@ -189,7 +151,7 @@ fn verify_separates_env_unavailable_from_a_rejected_profile() {
 #[test]
 fn env_unavailable_degrades_and_still_runs_the_command() {
     use crate::probe::{
-        SELFCHECK_FAIL_FLAG, degraded_by_env, job_json, run_launcher_env, verdict_is_broken,
+        SELFCHECK_FAIL_FLAG, job_json, run_launcher_events, verdict_is_broken,
         verdict_is_env_unavailable, verify_fence_with,
     };
     let dir = scratch("fence-env-unavailable");
@@ -208,16 +170,22 @@ fn env_unavailable_degrades_and_still_runs_the_command() {
         verdict
     );
 
-    // 降级照跑：命令真的执行了（写出文件），stderr 如实说明围栏未生效。
+    // 降级照跑：命令真的执行了（写出文件），结构化回报如实说明围栏没装上。
     let mark = dir.join("ran.txt");
-    let (code, _out, err) =
-        run_launcher_env(&spec, &format!("echo ok > {}", mark.display()), injected);
+    let (code, _out, err, events) =
+        run_launcher_events(&spec, &format!("echo ok > {}", mark.display()), injected);
     assert_eq!(code, Some(0), "本机不允许时应降级照跑：{}", err);
     assert!(mark.exists(), "命令要真的执行了：{}", err);
+    assert_eq!(
+        events.degraded_on("fs"),
+        Some("unavailable"),
+        "回报要如实交出「文件系统围栏没装上」：{}",
+        events.describe()
+    );
     assert!(
-        degraded_by_env(&err),
-        "stderr 要如实说明围栏未生效：{}",
-        err
+        events.exec(),
+        "降级是照跑，不是拒绝执行：{}",
+        events.describe()
     );
 }
 /// 只读档（计划里的只读根）：授权的根**读得到、写不进**，而读写根照旧写得进。
@@ -237,18 +205,9 @@ fn read_only_roots_are_readable_but_not_writable() {
     );
 
     // ① 只读根读得到。
-    let (code, out, err) = run_launcher(&spec, &format!("cat {}", secret.display()));
-    if err.contains(PROFILE_REJECTED_MARK) {
-        panic!(
-            "本机 seatbelt 机制有效，但 profile 被拒（profile 写错，不是环境不允许）：{}",
-            err.trim()
-        );
-    }
-    if err.contains("文件系统围栏未生效") {
-        eprintln!(
-            "[探针] 本机 seatbelt 不产生实际约束（环境结论，如实跳过）：{}",
-            err.trim()
-        );
+    let (code, out, err, events) =
+        run_launcher_events(&spec, &format!("cat {}", secret.display()), &[]);
+    if unenforced(&events, "fs") {
         return;
     }
     assert!(
@@ -287,19 +246,9 @@ fn shared_area_is_outside_the_agent_fence() {
     // 沙箱里写得进（对照：不是整条围栏坏了）。
     let ok = sandbox.join("out.txt");
     let profile: &[(&str, &str)] = &[("SOLOMNI_FENCE_PROFILE", "1")];
-    let (code, _out, err) =
-        run_launcher_env(&spec, &format!("echo ok > {}", ok.display()), profile);
-    if err.contains(PROFILE_REJECTED_MARK) {
-        panic!(
-            "本机 seatbelt 机制有效，但 profile 被 sandbox_init 拒绝（profile 写错，不是环境不允许）：{}",
-            err.trim()
-        );
-    }
-    if err.contains("文件系统围栏未生效") {
-        eprintln!(
-            "[探针] 本机 seatbelt 不产生实际约束（环境结论，如实跳过，不作为通过）：{}",
-            err.trim()
-        );
+    let (code, _out, err, events) =
+        run_launcher_events(&spec, &format!("echo ok > {}", ok.display()), profile);
+    if unenforced(&events, "fs") {
         return;
     }
     assert_eq!(code, Some(0), "沙箱要写得进：{}", err);
@@ -335,18 +284,8 @@ fn module_dir_is_read_only_but_userdata_is_writable() {
         &module,
         false,
     );
-    let (_, _, err) = run_launcher_env(&spec, "true", profile);
-    if err.contains(PROFILE_REJECTED_MARK) {
-        panic!(
-            "本机 seatbelt 机制有效，但 profile 被 sandbox_init 拒绝（profile 写错，不是环境不允许）：{}",
-            err.trim()
-        );
-    }
-    if err.contains("文件系统围栏未生效") {
-        eprintln!(
-            "[探针] 本机 seatbelt 不产生实际约束（环境结论，如实跳过，不作为通过）：{}",
-            err.trim()
-        );
+    let (_, _, _, events) = run_launcher_events(&spec, "true", profile);
+    if unenforced(&events, "fs") {
         return;
     }
     let (code, _out, werr) = run_launcher(&spec, &format!("echo x > {}", script.display()));

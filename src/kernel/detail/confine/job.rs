@@ -3,8 +3,8 @@
 //! 不管：围栏怎么装、命令怎么跑——平台差异在 `linux.rs` / `macos.rs` / `windows/` / `other.rs`。
 //! 联动：由 `confine.rs` 门面与根/探针的 `--fence-run` 消费；作业 JSON 的字段与 `contracts/fence.rs` 的 `FencePlan` 同步。
 
-use super::{FENCE_FLAG, Prepared, backend};
-use crate::kernel::contracts::fence::FencePlan;
+use super::{Cause, FENCE_FLAG, Piece, Prepared, Sink, backend};
+use crate::kernel::contracts::fence::{FENCE_FAILED, FencePlan};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -22,6 +22,9 @@ pub struct FenceJob {
     pub product_home: Option<PathBuf>,
     /// 目的：这一趟的围栏要求与降级许可——机制装不上时据此拒绝或降级。
     pub policy: crate::kernel::contracts::fence::FenceRunPolicy,
+    /// 目的：结构化回报的落点——只有 Windows 用得上（父进程建好的回报文件路径）；
+    ///   Unix 走继承的 fd 3，不看这个字段。缺省 = 本次没有通道（探针、手工调试）。
+    pub report: Option<String>,
 }
 
 impl FenceJob {
@@ -43,6 +46,10 @@ impl FenceJob {
             "policy".to_string(),
             serde_json::to_value(self.policy).unwrap_or(serde_json::Value::Null),
         );
+        fields.insert(
+            "report".to_string(),
+            serde_json::to_value(&self.report).unwrap_or(serde_json::Value::Null),
+        );
         serde_json::Value::Object(fields).to_string()
     }
 
@@ -59,6 +66,9 @@ impl FenceJob {
             /// 缺省 = 旧探针/旧调用方：按“允许降级”处理（不改变既有降级路径的语义）。
             #[serde(default)]
             policy: crate::kernel::contracts::fence::FenceRunPolicy,
+            /// 缺省 = 本次没有回报通道（Unix 走 fd 3，本来也不看它）。
+            #[serde(default)]
+            report: Option<String>,
         }
         serde_json::from_str::<Raw>(text)
             .map(|raw| FenceJob {
@@ -66,6 +76,7 @@ impl FenceJob {
                 prepared: raw.prepared,
                 product_home: raw.product_home,
                 policy: raw.policy,
+                report: raw.report,
             })
             .map_err(|e| format!("围栏参数非法：{}", e))
     }
@@ -81,17 +92,15 @@ pub fn launcher(exe: &Path, job: &FenceJob, command: &str) -> Command {
     cmd
 }
 
-/// 目的：守门进程内：装围栏 → 跑命令 → 返回退出码。失败必须报错（stderr）并用 FENCE_FAILED 退出。
+/// 目的：守门进程内：装围栏 → 跑命令 → 返回退出码；过程中的事实写进回报通道。
+/// 约束：拿不到通道（接不上）就只剩退出码，父进程按「未知」处理——不在这里编造结论。
 pub fn run_fenced(job: &FenceJob, command: &str) -> i32 {
+    let report = Sink::attach(job.report.as_deref());
     // 回环中继是平台能力：不支持的平台**拒绝执行**，不降级成回环全通——
     // 这些平台的 net=off 本来就放行本地回环，按 off 落下去会把宿主回环上的一切（含产品端口）一起送出去。
     if job.plan.net.is_local() && !backend().local_relay() {
-        let ports = job.plan.net.local_ports().map_or(0, <[u16]>::len);
-        eprintln!(
-            "[围栏] 本平台还没有回环中继：local_ports（{} 个端口）这次不成立，拒绝执行（不降级成回环全通）",
-            ports
-        );
-        return crate::kernel::contracts::fence::FENCE_FAILED;
+        report.refused(Piece::Net, Cause::NoRelay);
+        return FENCE_FAILED;
     }
     backend().run(
         &job.plan,
@@ -101,5 +110,6 @@ pub fn run_fenced(job: &FenceJob, command: &str) -> i32 {
         },
         command,
         &job.policy,
+        &report,
     )
 }

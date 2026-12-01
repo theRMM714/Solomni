@@ -260,6 +260,7 @@ fn fence_job_round_trips_and_rejects_incomplete_json() {
         prepared: true,
         product_home: Some(PathBuf::from("home")),
         policy: Default::default(),
+        report: None,
     };
     let text = job.to_json();
     assert!(text.contains("\"prepared\":true"), "{}", text);
@@ -282,6 +283,7 @@ fn fence_job_round_trips_and_rejects_incomplete_json() {
         prepared: false,
         product_home: None,
         policy: Default::default(),
+        report: None,
     };
     assert_eq!(
         FenceJob::from_json(&no_home.to_json()).expect("回读"),

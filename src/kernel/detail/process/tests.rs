@@ -87,22 +87,22 @@ fn receipt_markers_are_structured_codes() {
         std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
     );
 
-    let ok = tools.assemble("正常输出".to_string(), String::new(), false, Some(0));
+    let ok = tools.assemble("正常输出".to_string(), String::new(), false, Some(0), &[]);
     assert!(ok.ok);
     assert_eq!(ok.severity, Severity::Info);
     assert_eq!(ok.output, "正常输出", "没有异常就不加任何标记");
     assert!(ok.notes.is_empty());
 
-    let with_err = tools.assemble("正文".to_string(), "警告".to_string(), false, Some(0));
+    let with_err = tools.assemble("正文".to_string(), "警告".to_string(), false, Some(0), &[]);
     assert!(with_err.output.contains(STDERR_HEADER) && with_err.output.contains("警告"));
     assert!(with_err.notes.is_empty(), "stderr 只是正文分区，不是说明");
 
-    let failed = tools.assemble(String::new(), String::new(), false, Some(3));
+    let failed = tools.assemble(String::new(), String::new(), false, Some(3), &[]);
     assert!(!failed.ok);
     assert_eq!(failed.severity, Severity::Error);
     assert!(failed.notes.is_empty(), "非 shell 执行的退出码不进说明");
 
-    let timed = tools.assemble(String::new(), String::new(), true, None);
+    let timed = tools.assemble(String::new(), String::new(), true, None, &[]);
     assert!(!timed.ok);
     assert_eq!(codes_of(&timed), vec![codes::RUN_TIMEOUT]);
     assert!(timed.output.is_empty(), "文案不进正文");
@@ -112,6 +112,7 @@ fn receipt_markers_are_structured_codes() {
         String::new(),
         false,
         Some(confine::FENCE_FAILED),
+        &[],
     );
     assert!(!fenced.ok);
     assert_eq!(codes_of(&fenced), vec![codes::FENCE_FAILED]);
@@ -119,9 +120,93 @@ fn receipt_markers_are_structured_codes() {
 
     // 装配层不做截断：超限只由送回模型前的工具预算统一收口（units::business::tools::domain::budget）。
     let long = "字".repeat(20_000);
-    let whole = tools.assemble(long, String::new(), false, Some(0));
+    let whole = tools.assemble(long, String::new(), false, Some(0), &[]);
     assert_eq!(whole.output.chars().count(), 20_000, "装配层原样交出");
     assert!(!whole.output.contains("[截断]"), "装配层不许自己加截断标记");
+}
+
+/// 守门进程交回的事件决定说明：降级按块出码、拒绝单独出码、工具自己退 111 不冒充"没进入围栏"。
+#[test]
+fn fence_events_decide_the_receipt() {
+    use confine::{Cause, Event, Piece};
+    let tools = ProcTools::new(
+        PathBuf::from("solomni"),
+        PathBuf::from("target").join("test-scratch"),
+        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+    );
+
+    let degraded = tools.assemble(
+        String::new(),
+        String::new(),
+        false,
+        Some(0),
+        &[Event::Degraded {
+            piece: Piece::Fs,
+            cause: Cause::Unavailable,
+        }],
+    );
+    assert!(degraded.ok, "降级照样跑完了，成功与否只看退出码");
+    assert_eq!(codes_of(&degraded), vec![codes::FENCE_DEGRADED_FS]);
+    assert_eq!(degraded.severity, Severity::Warning, "降级要人看见");
+    assert_eq!(
+        degraded.notes[0].args.get("cause").map(String::as_str),
+        Some("unavailable"),
+        "参数只放机制词汇的稳定 id"
+    );
+    assert!(degraded.output.is_empty(), "文案不进正文");
+
+    let net = tools.assemble(
+        String::new(),
+        String::new(),
+        false,
+        Some(0),
+        &[Event::Degraded {
+            piece: Piece::Net,
+            cause: Cause::NoRelay,
+        }],
+    );
+    assert_eq!(codes_of(&net), vec![codes::FENCE_DEGRADED_NET]);
+
+    let refused = tools.assemble(
+        String::new(),
+        String::new(),
+        false,
+        Some(confine::FENCE_FAILED),
+        &[Event::Refused {
+            piece: Piece::Net,
+            cause: Cause::NoRelay,
+        }],
+    );
+    assert!(!refused.ok);
+    assert_eq!(codes_of(&refused), vec![codes::FENCE_REFUSED]);
+    assert_eq!(refused.severity, Severity::Error);
+
+    // 工具自己退出 111：它真的跑过（有 exec），不能再报"命令未执行"。
+    let own_111 = tools.assemble(
+        String::new(),
+        String::new(),
+        false,
+        Some(confine::FENCE_FAILED),
+        &[Event::Exec],
+    );
+    assert!(!own_111.ok);
+    assert!(own_111.notes.is_empty(), "退出码 111 不构成围栏结论");
+
+    // 有事件但没有 exec 也没有拒绝（守门进程半路死了）：仍然如实说命令没跑起来。
+    let half = tools.assemble(
+        String::new(),
+        String::new(),
+        false,
+        Some(confine::FENCE_FAILED),
+        &[Event::Degraded {
+            piece: Piece::Fs,
+            cause: Cause::Broken,
+        }],
+    );
+    assert_eq!(
+        codes_of(&half),
+        vec![codes::FENCE_DEGRADED_FS, codes::FENCE_FAILED]
+    );
 }
 
 /// 这趟执行的要求：缺机制且不允许降级时拒绝；允许降级或选无沙箱时放行；"允许联网"不再要求网络围栏。
@@ -549,10 +634,20 @@ fn real_tool_process_is_killed_on_timeout_and_reported() {
         None,
     );
     assert!(!out.ok, "超时必须如实回执失败：{}", out.output);
+    // 本机的文件系统 / 网络围栏可能装不上（未授权写 ACL 时属如实降级）：那几条只能当警告追加，
+    // 不许冒充「命令未执行」的围栏失败；超时说明必须排在最前。
+    let got = codes_of(&out);
     assert_eq!(
-        codes_of(&out),
-        vec![codes::RUN_TIMEOUT],
-        "回执要带上超时说明"
+        got.first(),
+        Some(&codes::RUN_TIMEOUT),
+        "回执要带上超时说明：{got:?}"
+    );
+    assert!(
+        got.iter().skip(1).all(|code| matches!(
+            *code,
+            codes::FENCE_DEGRADED_FS | codes::FENCE_DEGRADED_NET | codes::FENCE_DEGRADED_TREE
+        )),
+        "超时回执里只允许追加降级警告：{got:?}"
     );
     assert!(
         started.elapsed() < Duration::from_secs(30),
