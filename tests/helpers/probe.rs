@@ -478,7 +478,10 @@ pub fn ledger_profile_name(root: &Path) -> Option<String> {
 ///   判据是结构化事件：文件系统那一项没装上、且原因是环境挡住（`env-blocked`）或机制不可用（`unavailable`）。
 ///   规则被拒（`broken`/`*-rejected`）不算环境结论，那是我方写错，探针要响亮失败。
 pub fn env_blocks_container(events: &FenceEvents) -> bool {
-    matches!(events.degraded_on("fs"), Some("env-blocked" | "unavailable"))
+    matches!(
+        events.degraded_on("fs"),
+        Some("env-blocked" | "unavailable")
+    )
 }
 
 /// 目的：`--fence-prepare`（外层授权这一步）没成：本环境建不出容器身份或写不了目录 ACL。

@@ -364,7 +364,11 @@ fn network_follows_the_net_flag() {
 
     let open = job_json_net(std::slice::from_ref(&dir), &dir, false, true);
     let (code, out, err, events) = run_launcher_events(&open, &cmd, &[]);
-    assert!(!events.rejected(), "围栏规则装不上（规则写错）：{}", events.describe());
+    assert!(
+        !events.rejected(),
+        "围栏规则装不上（规则写错）：{}",
+        events.describe()
+    );
     assert_eq!(code, Some(0), "net=true 应放行回环出站：{} / {}", out, err);
     assert_eq!(out.trim(), "200", "net=true 应放行回环出站：stderr={}", err);
 }
@@ -429,11 +433,8 @@ fn network_deny_refuses_when_the_mechanism_is_unavailable() {
         true,
         false,
     );
-    let (code, out, err, events) = run_launcher_events(
-        &spec,
-        "echo should-not-run",
-        &[(SELFCHECK_FAIL_FLAG, "1")],
-    );
+    let (code, out, err, events) =
+        run_launcher_events(&spec, "echo should-not-run", &[(SELFCHECK_FAIL_FLAG, "1")]);
     assert_eq!(
         code,
         Some(FENCE_FAILED),

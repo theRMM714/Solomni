@@ -3,7 +3,9 @@
 //! 不管：祖先目录不用授**穿过**（容器令牌自带 SeChangeNotifyPrivilege）；例外是 shell 的 cwd = private 时给祖先只读属性（PowerShell 解析 cwd 需要），不递归、不继承、不授内容。
 //! 联动：授权与撤销由外层进程做（见 confine::windows::prepare_fence），守门进程只按同一个名字派生同一个 SID；机制不可用时一律如实降级。
 
-use super::{Capability, Cause, FENCE_FAILED, FencePrep, FenceStep, FenceVerdict, Piece, Sink, shell_command};
+use super::{
+    Capability, Cause, FENCE_FAILED, FencePrep, FenceStep, FenceVerdict, Piece, Sink, shell_command,
+};
 use crate::kernel::contracts::fence::FencePlan;
 use crate::kernel::detail::container::{first_component_under, module_capability_sid};
 use crate::kernel::detail::io::env;
@@ -615,6 +617,13 @@ impl super::Confine for Backend {
         policy: &crate::kernel::contracts::fence::FenceRunPolicy,
         report: &super::Sink,
     ) -> i32 {
-        run_fenced(plan, prepared.prepared, prepared.root, command, policy, report)
+        run_fenced(
+            plan,
+            prepared.prepared,
+            prepared.root,
+            command,
+            policy,
+            report,
+        )
     }
 }

@@ -189,6 +189,9 @@ impl NetPolicy {
     }
 
     /// 目的：这次要放的宿主回环端口；`None` = 不是 `Local` 档。
+    /// 约束：只有 Windows 的容器中继逐端口消费它（Unix 的后端只按 `is_local` 判中继能力），
+    ///   非 Windows 构建里它是没有调用点的访问器——`allow` 只豁免这一条，并带着这条理由。
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn local_ports(&self) -> Option<&[u16]> {
         match self {
             NetPolicy::Local { ports } => Some(ports),
