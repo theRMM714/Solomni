@@ -229,13 +229,18 @@ impl ProcTools {
         {
             return RunOutcome::failed(why);
         }
+        // 结构化回报通道：守门进程把「哪块围栏没装上 / 按本次要求拒绝执行 / 命令真的起了」写成事件交回来，
+        // 与工具自己的输出流物理分离（见 confine::report）。先建再组作业：Windows 的落点要随作业过去。
+        let channel = confine::Channel::open();
         let job = confine::FenceJob {
             plan: fence.clone(),
             prepared,
             product_home: root,
             policy: *policy,
+            report: channel.job_field(),
         };
         let mut cmd = confine::launcher(&self.exe, &job, command);
+        channel.attach(&mut cmd);
         cmd.current_dir(&fence.cwd)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -308,10 +313,30 @@ impl ProcTools {
         let out = out_reader.join().unwrap_or_default();
         let err = err_reader.join().unwrap_or_default();
         let code = child.try_wait().ok().flatten().and_then(|s| s.code());
-        let mut outcome = if plan.shell {
-            self.assemble_shell(out, err, timed_out, cancelled, code, plan.timeout)
+        // 守门进程退出后再读：通道里就是它这次交回的全部事实（写端已随它关闭）。
+        let events = channel.events();
+        // 用户已裁决「本轮无围栏跑一次」（unfenced_note）：同一件事不再由机制事件说第二遍；
+        // 拒绝仍要如实交回——那是矛盾，不是重复。
+        let events = if unfenced_note.is_some() {
+            events
+                .into_iter()
+                .filter(|event| {
+                    !matches!(
+                        event,
+                        confine::Event::Degraded {
+                            piece: confine::Piece::Fs | confine::Piece::Net,
+                            ..
+                        }
+                    )
+                })
+                .collect()
         } else {
-            self.assemble(out, err, timed_out, code)
+            events
+        };
+        let mut outcome = if plan.shell {
+            self.assemble_shell(out, err, timed_out, cancelled, code, plan.timeout, &events)
+        } else {
+            self.assemble(out, err, timed_out, code, &events)
         };
         // 用户裁决"本轮无围栏跑一次"：这次执行在回执里**如实标为无围栏**（模型与用户都看得到）。
         // 说明文本来自裁决端口（业务文案，见 tests/gaps.yaml 的 P1 缺口）；轻重是机制事实：围栏收窄 = 需留意。
@@ -346,6 +371,7 @@ impl ProcTools {
         cancelled: bool,
         code: Option<i32>,
         timeout: Duration,
+        events: &[confine::Event],
     ) -> RunOutcome {
         let end = if cancelled {
             crate::kernel::domain::receipt::ShellEnd::Cancelled
@@ -358,7 +384,8 @@ impl ProcTools {
         };
         let receipt = crate::kernel::domain::receipt::shell_receipt(&out, &err, end);
         let mut notes = receipt.notes;
-        if code == Some(confine::FENCE_FAILED) {
+        notes.extend(fence_notes(events));
+        if fence_refused_to_run(events, code) {
             notes.push(Note::error(codes::FENCE_FAILED));
         }
         RunOutcome {
@@ -375,6 +402,44 @@ pub(crate) fn kill_tree(child: &mut std::process::Child) {
     platform::kill_tree(child);
 }
 
+/// 目的：把守门进程交回的事实翻成回执说明——降级与拒绝各自一条（码 + 机器可读参数，人话在边缘渲染）。
+/// 约束：只在**真的收到**事件时出说明；收不到事件就一个字都不编（未知就是未知）。
+fn fence_notes(events: &[confine::Event]) -> Vec<Note> {
+    let mut notes = Vec::new();
+    for event in events {
+        if let confine::Event::Refused { piece, cause } = event {
+            notes.push(
+                Note::error(codes::FENCE_REFUSED)
+                    .arg("piece", piece.id())
+                    .arg("cause", cause.id()),
+            );
+        }
+    }
+    for event in events {
+        if let confine::Event::Degraded { piece, cause } = event {
+            let code = match piece {
+                confine::Piece::Fs => codes::FENCE_DEGRADED_FS,
+                confine::Piece::Net => codes::FENCE_DEGRADED_NET,
+                confine::Piece::Tree => codes::FENCE_DEGRADED_TREE,
+            };
+            notes.push(Note::warning(code).arg("cause", cause.id()));
+        }
+    }
+    notes
+}
+
+/// 目的：这才是「守门进程没把命令跑起来」的判据：固定退出码 + 没有 exec 事件 + 没有拒绝事件。
+/// 约束：工具自己退出 111 时已经交过 exec，不能再说成"命令未执行"；没有通道（探针直调）时退回只看退出码。
+fn fence_refused_to_run(events: &[confine::Event], code: Option<i32>) -> bool {
+    if code != Some(confine::FENCE_FAILED) || events.is_empty() {
+        return code == Some(confine::FENCE_FAILED);
+    }
+    !events.iter().any(|event| match event {
+        confine::Event::Exec | confine::Event::Refused { .. } => true,
+        confine::Event::Degraded { .. } => false,
+    })
+}
+
 fn read_to_string(r: &mut impl std::io::Read) -> String {
     let mut buf = Vec::new();
     let _ = r.read_to_end(&mut buf);
@@ -385,14 +450,22 @@ impl ProcTools {
     /// 把工具进程的原始输出与事实拼成回执：成功与否看退出码；
     /// 超时与「围栏没装上」只产出结构化说明（码 + 参数），文案在边缘按语言渲染；
     /// 输出原样交出，超限由工具预算统一收口。
-    fn assemble(&self, out: String, err: String, timed_out: bool, code: Option<i32>) -> RunOutcome {
+    fn assemble(
+        &self,
+        out: String,
+        err: String,
+        timed_out: bool,
+        code: Option<i32>,
+        events: &[confine::Event],
+    ) -> RunOutcome {
         let ok = !timed_out && code == Some(0);
         let mut notes = Vec::new();
         if timed_out {
             notes.push(Note::error(codes::RUN_TIMEOUT));
         }
-        // 围栏没装上：守门进程用固定退出码报明（命令没被执行），这里如实告诉模型。
-        if code == Some(confine::FENCE_FAILED) {
+        notes.extend(fence_notes(events));
+        // 只有「守门进程没把命令跑起来」才是围栏没进入：它自己退 111 不算（见 fence_refused_to_run）。
+        if fence_refused_to_run(events, code) {
             notes.push(Note::error(codes::FENCE_FAILED));
         }
         let severity = if notes.is_empty() {

@@ -3,7 +3,7 @@
 //! 不管：文件系统围栏——绝不假装有。
 //! 联动：能力等级由启动报告如实给出；调用方见 confine.rs。
 
-use super::{Capability, FENCE_FAILED, FenceVerdict, shell_command};
+use super::{Capability, Cause, FENCE_FAILED, FenceVerdict, Piece, Sink, shell_command};
 use crate::kernel::contracts::fence::FencePlan;
 
 pub fn capability() -> Capability {
@@ -34,26 +34,33 @@ pub fn run_fenced(
     _home: Option<&std::path::Path>,
     command: &str,
     policy: &crate::kernel::contracts::fence::FenceRunPolicy,
+    report: &Sink,
 ) -> i32 {
-    if policy.unfenced {
-        return match shell_command(command).current_dir(&spec.cwd).status() {
-            Ok(s) => s.code().unwrap_or(FENCE_FAILED),
-            Err(e) => {
-                eprintln!("[围栏] 工具进程启动失败：{}", e);
-                FENCE_FAILED
-            }
-        };
-    }
-    if (policy.require_fs || (policy.require_net && !spec.net.on())) && !policy.allow_degraded {
-        eprintln!("[围栏] 本平台没有接入文件系统/网络围栏：按本次执行的围栏要求拒绝执行");
-        return FENCE_FAILED;
-    }
-    match shell_command(command).current_dir(&spec.cwd).status() {
-        Ok(s) => s.code().unwrap_or(FENCE_FAILED),
-        Err(e) => {
-            eprintln!("[围栏] 工具进程启动失败：{}", e);
-            FENCE_FAILED
+    // 本平台从来就没有这两块围栏（能力等级已在启动报告里说过）：照跑不算"降级"，也就不报降级；
+    // 只有按次要求强制时才是拒绝，此时如实交出是哪一块没满足。
+    if !policy.unfenced && !policy.allow_degraded {
+        let mut refused = false;
+        if policy.require_fs {
+            report.refused(Piece::Fs, Cause::Unavailable);
+            refused = true;
         }
+        if policy.require_net && !spec.net.on() {
+            report.refused(Piece::Net, Cause::Unavailable);
+            refused = true;
+        }
+        if refused {
+            return FENCE_FAILED;
+        }
+    }
+    match shell_command(command).current_dir(&spec.cwd).spawn() {
+        Ok(mut child) => {
+            report.exec();
+            match child.wait() {
+                Ok(status) => status.code().unwrap_or(FENCE_FAILED),
+                Err(_) => FENCE_FAILED,
+            }
+        }
+        Err(_) => FENCE_FAILED,
     }
 }
 
@@ -83,7 +90,8 @@ impl super::Confine for Backend {
         prepared: super::Prepared,
         command: &str,
         policy: &crate::kernel::contracts::fence::FenceRunPolicy,
+        report: &super::Sink,
     ) -> i32 {
-        run_fenced(plan, prepared.prepared, prepared.root, command, policy)
+        run_fenced(plan, prepared.prepared, prepared.root, command, policy, report)
     }
 }

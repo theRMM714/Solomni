@@ -3,9 +3,9 @@
 //!   计划里的写授予（读写）与读授予（只读）；
 //!   网络按 `net`：`Public` = 放行出站，`Off` = 拒绝。
 //! 不管：入站 / 局域网 / 回环的细分策略——本档只按 `net` 放行出站。
-//! 联动：装不上时如实降级（打印说明后照常执行）；降级原因分「本机 ABI 失效」（环境结论）与「profile 被拒」（写错，探针硬失败）。
+//! 联动：装不上时如实降级（按结构化事件回报，不往工具 stderr 写散文）；降级原因分「本机 ABI 失效」（环境结论）与「profile 被拒」（写错，探针硬失败）。
 
-use super::{Capability, FENCE_FAILED, FenceVerdict, shell_command};
+use super::{Capability, Cause, FENCE_FAILED, FenceVerdict, Piece, Sink, shell_command};
 use crate::kernel::contracts::fence::{Access, FencePlan};
 use crate::kernel::detail::io::env;
 use crate::kernel::detail::launch::interpreter_dirs;
@@ -115,47 +115,54 @@ pub fn run_fenced(
     _home: Option<&std::path::Path>,
     command: &str,
     policy: &crate::kernel::contracts::fence::FenceRunPolicy,
+    report: &Sink,
 ) -> i32 {
     if policy.unfenced {
-        return shell_command(command)
-            .current_dir(&spec.cwd)
-            .status()
-            .map(|s| s.code().unwrap_or(FENCE_FAILED))
-            .unwrap_or(FENCE_FAILED);
+        return spawn_tool(spec, command, report);
     }
+    // seatbelt 一次性整体装上：装不上 = 文件系统与（需要挡时的）网络一起没生效。
     if let Err(e) = install(spec, command) {
-        let required = policy.require_fs || (policy.require_net && !spec.net.on());
+        let cause = if e.starts_with(PROFILE_REJECTED_MARK) {
+            Cause::ProfileRejected
+        } else {
+            Cause::Unavailable
+        };
+        let net_needed = !spec.net.on();
+        let required = policy.require_fs || (policy.require_net && net_needed);
+        let pieces: &[Piece] = if net_needed {
+            &[Piece::Fs, Piece::Net]
+        } else {
+            &[Piece::Fs]
+        };
         if required && !policy.allow_degraded {
-            eprintln!(
-                "[围栏] 文件系统/网络围栏未生效（{}）：按本次执行的围栏要求拒绝执行",
-                e
-            );
+            for piece in pieces {
+                report.refused(*piece, cause);
+            }
             return FENCE_FAILED;
         }
-        eprintln!("[围栏] 文件系统围栏未生效（{}）：按如实降级继续执行", e);
+        for piece in pieces {
+            report.degraded(*piece, cause);
+        }
     }
+    spawn_tool(spec, command, report)
+}
+
+/// 目的：把工具进程拉起来并如实交回退出码；起来后先写 exec——它是「命令执行过」的唯一凭据。
+/// 约束：拿不到退出码（被信号结束 / 起不来）时只回 FENCE_FAILED，不写 exec。
+fn spawn_tool(spec: &FencePlan, command: &str, report: &Sink) -> i32 {
     let mut cmd = shell_command(command);
     cmd.current_dir(&spec.cwd);
     // 孤儿防护：**不要**给工具另起进程组——守门进程自成一组（由拉起它的一侧设置），
     // 杀那一组 = 连根杀整棵工具树（与 Windows 的 Job Object 同一套语义）；另起组会让工具逃出去变成孤儿。
-    match cmd.status() {
-        Ok(s) => match s.code() {
-            Some(c) => c,
-            None => {
-                // 被信号结束（例如内核按围栏规则直接杀）：如实说出信号，便于定位，
-                // 否则外层只看到"命令未执行"，看不出是围栏干的还是程序自己崩的。
-                use std::os::unix::process::ExitStatusExt;
-                match s.signal() {
-                    Some(sig) => eprintln!("[围栏] 工具进程被信号结束：signal {}", sig),
-                    None => eprintln!("[围栏] 工具进程没有正常结束，也拿不到信号号"),
-                }
-                FENCE_FAILED
+    match cmd.spawn() {
+        Ok(mut child) => {
+            report.exec();
+            match child.wait() {
+                Ok(status) => status.code().unwrap_or(FENCE_FAILED),
+                Err(_) => FENCE_FAILED,
             }
-        },
-        Err(e) => {
-            eprintln!("[围栏] 工具进程启动失败：{}", e);
-            FENCE_FAILED
         }
+        Err(_) => FENCE_FAILED,
     }
 }
 
@@ -191,20 +198,6 @@ fn install(spec: &FencePlan, command: &str) -> Result<(), String> {
 /// 生成并装上 profile（自检由调用方先做）：走到这里才失败 = profile 写错，一律带稳定标记。
 fn install_profile(spec: &FencePlan, command: &str) -> Result<(), String> {
     let profile = profile_text(spec, command);
-    // 规则规模如实报一行：失败时（探针/端到端日志）能据此判断"是不是规则太宽/太窄"。
-    eprintln!(
-        "[围栏] seatbelt 规则 {} 条（默认拒绝；放行只读 {} 处、读写 {} 处）",
-        profile.lines().count().saturating_sub(5),
-        spec.grants
-            .iter()
-            .filter(|g| g.access == Access::Read)
-            .count(),
-        spec.grants
-            .iter()
-            .filter(|g| g.access == Access::Write)
-            .count()
-            + usize::from(!spec.home.as_os_str().is_empty())
-    );
     // 排障开关：把解释器解析结果与完整 profile 打出来（探针打开它；正常运行不打，免得污染工具回执）。
     if env::var("SOLOMNI_FENCE_PROFILE").is_some() {
         let dirs: Vec<String> = interpreter_dirs(command)
@@ -342,7 +335,8 @@ impl super::Confine for Backend {
         prepared: super::Prepared,
         command: &str,
         policy: &crate::kernel::contracts::fence::FenceRunPolicy,
+        report: &super::Sink,
     ) -> i32 {
-        run_fenced(plan, prepared.prepared, prepared.root, command, policy)
+        run_fenced(plan, prepared.prepared, prepared.root, command, policy, report)
     }
 }

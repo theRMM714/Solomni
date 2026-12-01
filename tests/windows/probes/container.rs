@@ -5,7 +5,8 @@
 
 use crate::probe::{
     bin, env_blocks_container, fence_cleanup, job_json, job_json_home, job_json_local,
-    job_json_net, ledger_profile_name, prepare_fence, run_launcher, runtime_env, scratch,
+    job_json_net, ledger_profile_name, prepare_fence, prepare_was_refused, run_launcher,
+    run_launcher_events, runtime_env, scratch,
 };
 use std::path::PathBuf;
 use std::process::Command;
@@ -51,15 +52,20 @@ fn container_starts_and_passes_stdio_through() {
         return;
     }
     let dir = scratch("container-ok");
-    let (code, out, err) = run_launcher(&spec_for(&dir), "echo container-ok");
-    if env_blocks_container(&err) {
+    let (code, out, err, events) =
+        run_launcher_events(&spec_for(&dir), "echo container-ok", &[]);
+    if env_blocks_container(&events) {
         eprintln!(
             "[探针] 本环境不允许容器围栏：{}（请在普通 shell 里重跑本探针）",
-            err.trim()
+            events.describe()
         );
         return;
     }
-    assert!(!err.contains("容器围栏未生效"), "本机应能建起容器：{}", err);
+    assert!(
+        events.degraded_on("fs").is_none(),
+        "本机应能建起容器：{}",
+        events.describe()
+    );
     assert!(
         out.contains("container-ok"),
         "stdout 要透传：{} / {}",
@@ -77,11 +83,15 @@ fn container_cannot_read_outside_its_roots() {
     let dir = scratch("container-deny-read");
     let secret = dir.join("secret.txt");
     std::fs::write(&secret, "SECRET-DO-NOT-LEAK").unwrap();
-    let (code, out, err) = run_launcher(&spec_for(&dir), &format!("type {}", secret.display()));
-    if env_blocks_container(&err) {
+    let (code, out, err, events) = run_launcher_events(
+        &spec_for(&dir),
+        &format!("type {}", secret.display()),
+        &[],
+    );
+    if env_blocks_container(&events) {
         eprintln!(
             "[探针] 本环境不允许容器围栏，跳过越界读断言：{}",
-            err.trim()
+            events.describe()
         );
         return;
     }
@@ -103,11 +113,15 @@ fn container_cannot_write_outside_its_roots() {
     }
     let dir = scratch("container-deny-write");
     let target = dir.join("should-not-exist.txt");
-    let (code, out, err) = run_launcher(&spec_for(&dir), &format!("echo x> {}", target.display()));
-    if env_blocks_container(&err) {
+    let (code, out, err, events) = run_launcher_events(
+        &spec_for(&dir),
+        &format!("echo x> {}", target.display()),
+        &[],
+    );
+    if env_blocks_container(&events) {
         eprintln!(
             "[探针] 本环境不允许容器围栏，跳过越界写断言：{}",
-            err.trim()
+            events.describe()
         );
         return;
     }
@@ -131,11 +145,11 @@ fn container_keeps_the_shared_area_out_of_reach() {
 
     // 容器跑得起来（对照：不是整条机制坏了）——用 stdio 往返，**不要求写盘**：
     // 这些探针不写目录 ACL（授权是产品在真实会话里做的），所以 rw 里的正向写盘不能当断言。
-    let (code, out, err) = run_launcher(&spec, "echo container-ok");
-    if env_blocks_container(&err) {
+    let (code, out, err, events) = run_launcher_events(&spec, "echo container-ok", &[]);
+    if env_blocks_container(&events) {
         eprintln!(
             "[探针] 本环境不允许容器围栏，跳过共享区断言：{}",
-            err.trim()
+            events.describe()
         );
         return;
     }
@@ -182,11 +196,11 @@ fn container_network_follows_the_net_flag() {
         return;
     }
     let dir = scratch("container-net");
-    let (_, out, err) = run_launcher(&spec_for_net(&dir, false), &cmd);
-    if env_blocks_container(&err) {
+    let (_, out, err, events) = run_launcher_events(&spec_for_net(&dir, false), &cmd, &[]);
+    if env_blocks_container(&events) {
         eprintln!(
             "[探针] 本环境不允许容器围栏，跳过网络开关断言：{}",
-            err.trim()
+            events.describe()
         );
         return;
     }
@@ -197,11 +211,11 @@ fn container_network_follows_the_net_flag() {
         outside_code,
         err
     );
-    let (_, out, err) = run_launcher(&spec_for_net(&dir, true), &cmd);
-    if env_blocks_container(&err) {
+    let (_, out, err, _events) = run_launcher_events(&spec_for_net(&dir, true), &cmd, &[]);
+    if env_blocks_container(&_events) {
         eprintln!(
             "[探针] 本环境不允许容器围栏，跳过网络开关断言：{}",
-            err.trim()
+            _events.describe()
         );
         return;
     }
@@ -249,11 +263,11 @@ fn internet_client_does_not_open_loopback() {
         return;
     }
     let dir = scratch("container-net-loopback");
-    let (_, out, err) = run_launcher(&spec_for_net(&dir, true), &cmd);
-    if env_blocks_container(&err) {
+    let (_, out, err, events) = run_launcher_events(&spec_for_net(&dir, true), &cmd, &[]);
+    if env_blocks_container(&events) {
         eprintln!(
             "[探针] 本环境不允许容器围栏，跳过 loopback 边界断言：{}",
-            err.trim()
+            events.describe()
         );
         return;
     }
@@ -334,7 +348,7 @@ fn verify_separates_env_unavailable_from_broken_container_steps() {
 #[test]
 fn env_unavailable_degrades_and_still_runs_the_command() {
     use crate::probe::{
-        SELFCHECK_FAIL_FLAG, degraded_by_env, job_json, run_launcher_env, verdict_is_broken,
+        SELFCHECK_FAIL_FLAG, job_json, run_launcher_events, verdict_is_broken,
         verdict_is_env_unavailable, verify_fence_with,
     };
     let dir = scratch("container-env-unavailable");
@@ -358,14 +372,22 @@ fn env_unavailable_degrades_and_still_runs_the_command() {
     );
 
     let mark = dir.join("ran.txt");
-    let (code, _out, err) =
-        run_launcher_env(&spec, &format!("echo ok> {}", mark.display()), injected);
+    let (code, _out, err, events) =
+        run_launcher_events(&spec, &format!("echo ok> {}", mark.display()), injected);
     assert_eq!(code, Some(0), "本环境不允许时应降级照跑：{}", err);
     assert!(mark.exists(), "命令要真的执行了：{}", err);
+    // 两路都算环境结论：外层没写本机授权（unavailable）或建 profile 被环境挡住（env-blocked）；
+    // 具体走哪一路取决于这台机器能不能写 ACL，探针只钉「不在场的是环境，不是我们写错了」。
+    let cause = events.degraded_on("fs");
     assert!(
-        degraded_by_env(&err),
-        "stderr 要如实说明容器围栏未生效：{}",
-        err
+        matches!(cause, Some("unavailable" | "env-blocked")),
+        "回报要如实交出「容器围栏没装上、原因是环境不允许」：{}",
+        events.describe()
+    );
+    assert!(
+        events.exec(),
+        "降级是照跑，不是拒绝执行：{}",
+        events.describe()
     );
     // 这一路**不写**本机任何权限项：与「我们写错了」那条拒绝执行的路径形成对照，
     // 也让"降级照跑"不等于"偷偷动了本机状态"这一点可判。
@@ -442,7 +464,7 @@ fn container_reaches_listed_host_ports_through_the_relay() {
         &[port],
     );
     let (gcode, _gout, gerr) = prepare_fence(&spec, &allowed);
-    if env_blocks_container(&gerr) || gerr.contains("授不上") {
+    if prepare_was_refused(&gerr) {
         eprintln!(
             "[探针] 本机写不了围栏授权，跳过回环中继断言：{}",
             gerr.trim()
@@ -496,7 +518,7 @@ fn local_cleanup_only_releases_its_own_fixture() {
         std::fs::create_dir_all(&sandbox).expect("建夹具沙箱");
         let spec = job_json_home(std::slice::from_ref(&sandbox), &sandbox, lease, true, root);
         let (code, _out, err) = prepare_fence(&spec, "echo ok");
-        if env_blocks_container(&err) || err.contains("授不上") {
+        if prepare_was_refused(&err) {
             eprintln!(
                 "[探针] 本机写不了围栏授权，跳过按根收尾断言：{}",
                 err.trim()
@@ -505,9 +527,9 @@ fn local_cleanup_only_releases_its_own_fixture() {
         }
         assert_eq!(code, Some(0), "围栏授权应当授上：{}", err);
         // profile 在真正跑进容器时才建、才记台账；预写只写授权。
-        let (rcode, _rout, rerr) = run_launcher(&spec, "echo ok");
-        if env_blocks_container(&rerr) {
-            eprintln!("[探针] 本环境不允许容器围栏：{}", rerr.trim());
+        let (rcode, _rout, rerr, events) = run_launcher_events(&spec, "echo ok", &[]);
+        if env_blocks_container(&events) {
+            eprintln!("[探针] 本环境不允许容器围栏：{}", events.describe());
             return;
         }
         assert_eq!(rcode, Some(0), "容器里应当跑得起来：{}", rerr);

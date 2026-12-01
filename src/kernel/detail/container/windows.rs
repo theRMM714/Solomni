@@ -85,11 +85,8 @@ pub(crate) fn is_our_profile(name: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// 目的：环境不允许容器围栏时的标记（探针据此区分"环境不允许"与"代码有问题"，不互相顶包）。
-pub const ENV_BLOCKED_MARK: &str = "容器围栏不可用（本环境不允许";
-
-/// 目的：本环境**建不出**容器 profile 的标记（与 ENV_BLOCKED_MARK 同一用途：环境结论要能被机器认出来，
-///   不能靠猜字符串）。改不了目录 ACL 的会话、受限令牌的会话都走这一态。
+/// 目的：本环境**建不出**容器 profile 的标记（环境结论要能被机器认出来，不能靠猜字符串）。
+///   改不了目录 ACL 的会话、受限令牌的会话都走这一态。
 pub const PROFILE_ENV_BLOCKED_MARK: &str = "拒绝访问：本环境不允许建 AppContainer profile";
 
 /// 目的：建（或复用）容器 profile：**必须有 profile** —— 没有 profile 的派生 SID 拿不到

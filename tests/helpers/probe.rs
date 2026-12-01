@@ -10,8 +10,6 @@ use std::time::Duration;
 
 /// 目的：围栏装不上时的退出码（与 src/kernel/detail/confine.rs 的 FENCE_FAILED 一致）。
 pub const FENCE_FAILED: i32 = 111;
-/// 目的："本环境不允许容器围栏"的标记（与 confine::windows::ENV_BLOCKED_MARK 一致）。
-pub const ENV_BLOCKED_MARK: &str = "容器围栏不可用（本环境不允许";
 
 /// 目的：被测二进制（cargo 保证它在跑集成测试前已构建）。
 pub fn bin() -> PathBuf {
@@ -245,6 +243,134 @@ pub fn run_launcher_env(
     )
 }
 
+/// 目的：把作业 JSON 指到一条回报文件上（守门进程结构化回报：一条事件一行 JSON）。
+///   为什么探针走路径形态：生产 Unix 由父进程接一个固定 fd 交给守门进程，探针没有那层父进程；
+///   路径形态同一条通道、平台无关（守门进程两种都认）。
+fn with_report(job: &str, path: &Path) -> String {
+    let inner = job
+        .trim_end()
+        .strip_suffix('}')
+        .expect("作业 JSON 要以 } 收尾");
+    format!("{inner},\"report\":\"{}\"}}", esc(path))
+}
+
+/// 目的：读一条回报文件（不存在 = 没有通道 = 空事实；坏行、版本不符、不认识的成员一律忽略）。
+fn report_path(tag: &str) -> PathBuf {
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!(
+        "solomni-probe-fence-{tag}-{}-{seq}.jsonl",
+        std::process::id()
+    ));
+    // 守门进程按追加打开：文件必须先存在（Windows 上还要保证建立时就允许共享读）。
+    std::fs::File::create(&path).expect("建回报文件");
+    path
+}
+
+/// 目的：守门进程按结构化事件交出的事实（降级/拒绝/命令是否起过）。
+///   为什么探针要读它：守门进程不再往 stderr 写面向用户的散文，结论只能从事件里认。
+#[derive(Default, Debug)]
+pub struct FenceEvents {
+    degraded: Vec<(String, String)>,
+    refused: Vec<(String, String)>,
+    exec: bool,
+}
+
+impl FenceEvents {
+    /// 目的：从一个回报文件读回事件；读侧与守门进程同一套宽容规则。
+    fn read(path: &Path) -> Self {
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        let mut events = Self::default();
+        for line in text.lines() {
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(line.trim()) else {
+                continue;
+            };
+            if v["v"].as_u64() != Some(1) {
+                continue;
+            }
+            let pair = || {
+                (
+                    v["piece"].as_str().unwrap_or_default().to_string(),
+                    v["cause"].as_str().unwrap_or_default().to_string(),
+                )
+            };
+            match v["e"].as_str() {
+                Some("degraded") => events.degraded.push(pair()),
+                Some("refused") => events.refused.push(pair()),
+                Some("exec") => events.exec = true,
+                _ => {}
+            }
+        }
+        events
+    }
+
+    /// 目的：这一项围栏没装上时的原因（None = 装上了或没提）。
+    pub fn degraded_on(&self, piece: &str) -> Option<&str> {
+        self.degraded
+            .iter()
+            .find(|(p, _)| p == piece)
+            .map(|(_, cause)| cause.as_str())
+    }
+
+    /// 目的：这一项围栏被拒绝执行时的原因（None = 没拒绝）。
+    pub fn refused_on(&self, piece: &str) -> Option<&str> {
+        self.refused
+            .iter()
+            .find(|(p, _)| p == piece)
+            .map(|(_, cause)| cause.as_str())
+    }
+
+    /// 目的：我们写错了（机制自检已过、规则/profile 却被拒）——探针遇到必须响亮失败。
+    pub fn rejected(&self) -> bool {
+        self.degraded
+            .iter()
+            .chain(self.refused.iter())
+            .any(|(_, cause)| cause.ends_with("-rejected"))
+    }
+
+    /// 目的：命令到底起过没有（有 exec 事件 = 起过，退出码才算工具自己的）。
+    pub fn exec(&self) -> bool {
+        self.exec
+    }
+
+    /// 目的：panic 文本里要看得见的结构化事实。
+    pub fn describe(&self) -> String {
+        let list = |items: &[(String, String)]| {
+            items
+                .iter()
+                .map(|(piece, cause)| format!("{piece}:{cause}"))
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        format!(
+            "degraded=[{}] refused=[{}] exec={}",
+            list(&self.degraded),
+            list(&self.refused),
+            self.exec
+        )
+    }
+}
+
+/// 目的：跑一次守门进程，并把它的结构化回报一并读回（环境与运行期一致）。
+pub fn run_launcher_events(
+    spec: &str,
+    command: &str,
+    extra: &[(&str, &str)],
+) -> (Option<i32>, String, String, FenceEvents) {
+    let path = report_path("run");
+    let spec = with_report(spec, &path);
+    let (code, out, err) = run_launcher_env(&spec, command, extra);
+    let events = FenceEvents::read(&path);
+    let _ = std::fs::remove_file(&path);
+    (code, out, err, events)
+}
+
+/// 目的：只带回报文件跑一次，调用方不要 stdout/stderr 时省掉解包。
+pub fn run_launcher_events_plain(spec: &str, command: &str) -> (Option<i32>, FenceEvents) {
+    let (code, _out, _err, events) = run_launcher_events(spec, command, &[]);
+    (code, events)
+}
+
 /// 目的：预写围栏授权（`--fence-prepare`）：只把授权写进本机，不执行命令。
 ///   为什么探针需要它：容器里要跑**本产品自己的**中继进程，而它那条单文件只读授权只能由授权这一步写下；
 ///   真实会话里这是外层工具进程做的事，探针没有那层，所以直接调同一个入口。
@@ -311,7 +437,7 @@ impl Drop for FenceCleanup {
     fn drop(&mut self) {
         // Drop 里不能 panic（会盖住真正的断言失败）：失败只如实打出来，显式调用点负责断言。
         if let Err(e) = self.clean_now() {
-            eprintln!("[围栏] {}", e);
+            eprintln!("[探针] 围栏按根收尾失败：{}", e);
         }
     }
 }
@@ -341,8 +467,36 @@ pub fn ledger_profile_name(root: &Path) -> Option<String> {
 }
 
 /// 目的：本环境是否不允许容器围栏（探针据此如实跳过——依据是环境结论，不是被测代码的成功与否）。
-pub fn env_blocks_container(err: &str) -> bool {
-    err.contains(ENV_BLOCKED_MARK)
+///   判据是结构化事件：文件系统那一项没装上、且原因是环境挡住（`env-blocked`）或机制不可用（`unavailable`）。
+///   规则被拒（`broken`/`*-rejected`）不算环境结论，那是我方写错，探针要响亮失败。
+pub fn env_blocks_container(events: &FenceEvents) -> bool {
+    matches!(events.degraded_on("fs"), Some("env-blocked" | "unavailable"))
+}
+
+/// 目的：`--fence-prepare`（外层授权这一步）没成：本环境建不出容器身份或写不了目录 ACL。
+///   为什么这里还看文本：授权发生在父进程，那条路不在本缺口范围内（结构化回报只覆盖守门进程）。
+pub fn prepare_was_refused(err: &str) -> bool {
+    err.contains("授不上")
+}
+
+/// 目的：这一项围栏本机没装上（环境结论）→ 调用方如实跳过；规则被拒 = 我们写错了，响亮失败。
+///   判据只认结构化回报：守门进程不再往 stderr 写面向用户的散文。
+pub fn unenforced(events: &FenceEvents, piece: &str) -> bool {
+    assert!(
+        !events.rejected(),
+        "围栏规则被拒（规则/profile 写错，不是环境不允许）：{}",
+        events.describe()
+    );
+    match events.degraded_on(piece) {
+        Some(_) => {
+            eprintln!(
+                "[探针] 本机 {piece} 围栏不产生实际约束（环境结论，如实跳过，不作为通过）：{}",
+                events.describe()
+            );
+            true
+        }
+        None => false,
+    }
 }
 
 /// 目的：测试专用的自检注入开关（与 src/kernel/detail/confine.rs 的 SELFCHECK_FAIL_FLAG 一致）。
@@ -376,14 +530,8 @@ pub fn verify_fence_with(spec: &str, command: &str, extra: &[(&str, &str)]) -> S
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
-/// 目的：守门进程（`--fence-run`）按「本机不允许」执行时的降级标记。
-///   与 src/kernel/detail/confine/linux.rs / macos.rs / windows.rs 的原文一致——探针据此断言"确实降级了"。
-pub fn degraded_by_env(err: &str) -> bool {
-    err.contains("文件系统围栏未生效") || err.contains("容器围栏不可用")
-}
-
 /// 目的：自检已确认机制有效却仍装不上 = 我们写错了（不是环境不允许）。
-///   与 src/kernel/detail/confine/linux.rs 的 RULES_REJECTED_MARK、macos.rs 的 PROFILE_REJECTED_MARK 同义。
+///   与守门进程结构化回报里的 `*-rejected` 原因同义（探针看 `FenceEvents::rejected`）。
 pub fn verdict_is_broken(verdict: &str) -> bool {
     verdict.starts_with("broken")
 }

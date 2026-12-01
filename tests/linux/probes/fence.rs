@@ -5,19 +5,9 @@
 
 use crate::probe::{
     FENCE_FAILED, SELFCHECK_FAIL_FLAG, bin, job_json, job_json_net, job_json_net_policy,
-    job_json_tree, python_command, run_launcher, run_launcher_env, scratch,
+    job_json_tree, python_command, run_launcher, run_launcher_env, run_launcher_events, scratch,
+    unenforced,
 };
-
-/// 与 src/kernel/detail/confine/linux.rs 的 RULES_REJECTED_MARK 一致（集成测试看不到 crate 内部）。
-/// 自检已确认本机 Landlock 有效，却仍装不上 = 我们的规则写错了；
-/// 那种情况**必须响亮失败**，否则「绿」等于围栏根本没验收。
-const RULES_REJECTED_MARK: &str = "landlock 规则被拒绝";
-
-/// 与 src/kernel/detail/confine/linux.rs 的 SECCOMP_REJECTED_MARK 一致：
-/// 自检已确认机制有效、却仍装不上 = 规则写错，必须响亮失败。
-const SECCOMP_REJECTED_MARK: &str = "seccomp 规则被拒绝";
-/// 与 linux.rs 的 NETWORK_NOT_ENFORCED 一致：机制不可用，工具按无网络围栏降级。
-const NETWORK_NOT_ENFORCED: &str = "网络围栏未生效";
 
 #[test]
 fn fence_denies_outside_paths_and_allows_the_given_roots() {
@@ -29,23 +19,13 @@ fn fence_denies_outside_paths_and_allows_the_given_roots() {
     let spec = job_json(std::slice::from_ref(&inside), &inside, false);
 
     // 允许的根里：写得进。
-    let (code, out, err) = run_launcher(
+    let (code, out, err, events) = run_launcher_events(
         &spec,
         &format!("echo ok > {}", inside.join("x.txt").display()),
+        &[],
     );
-    if err.contains(RULES_REJECTED_MARK) {
-        // 掩码/路径写错都会走到这里：是规则写错，不是环境不允许。
-        panic!(
-            "本机 Landlock 机制有效，但规则装不上（规则写错，不是环境不允许）：{}",
-            err.trim()
-        );
-    }
-    if err.contains("文件系统围栏未生效") {
-        // 剩下的只能是「本机内核不能围栏」这类环境结论：如实跳过并留痕（不算通过）。
-        eprintln!(
-            "[探针] 本机 Landlock 不产生实际约束（环境结论，如实跳过，不作为通过）：{}",
-            err.trim()
-        );
+    // 规则被内核拒 = 我们写错了（响亮失败）；本机内核不能围栏 = 环境结论（如实跳过，不算通过）。
+    if unenforced(&events, "fs") {
         return;
     }
     if !inside.join("x.txt").exists() {
@@ -118,7 +98,7 @@ fn verify_separates_env_unavailable_from_broken_rules() {
 #[test]
 fn env_unavailable_degrades_and_still_runs_the_command() {
     use crate::probe::{
-        SELFCHECK_FAIL_FLAG, degraded_by_env, job_json, run_launcher_env, verdict_is_broken,
+        SELFCHECK_FAIL_FLAG, job_json, run_launcher_events, verdict_is_broken,
         verdict_is_env_unavailable, verify_fence_with,
     };
     let dir = scratch("fence-env-unavailable");
@@ -137,16 +117,22 @@ fn env_unavailable_degrades_and_still_runs_the_command() {
         verdict
     );
 
-    // 降级照跑：命令真的执行了（写出文件），stderr 如实说明围栏未生效。
+    // 降级照跑：命令真的执行了（写出文件），结构化回报如实说明围栏没装上。
     let mark = dir.join("ran.txt");
-    let (code, _out, err) =
-        run_launcher_env(&spec, &format!("echo ok > {}", mark.display()), injected);
+    let (code, _out, err, events) =
+        run_launcher_events(&spec, &format!("echo ok > {}", mark.display()), injected);
     assert_eq!(code, Some(0), "本机不允许时应降级照跑：{}", err);
     assert!(mark.exists(), "命令要真的执行了：{}", err);
+    assert_eq!(
+        events.degraded_on("fs"),
+        Some("unavailable"),
+        "回报要如实交出「文件系统围栏没装上」：{}",
+        events.describe()
+    );
     assert!(
-        degraded_by_env(&err),
-        "stderr 要如实说明围栏未生效：{}",
-        err
+        events.exec(),
+        "降级是照跑，不是拒绝执行：{}",
+        events.describe()
     );
 }
 /// 只读档（计划里的只读根）：授权的根**读得到、写不进**，而读写根照旧写得进。
@@ -166,18 +152,9 @@ fn read_only_roots_are_readable_but_not_writable() {
     );
 
     // ① 只读根读得到。
-    let (code, out, err) = run_launcher(&spec, &format!("cat {}", secret.display()));
-    if err.contains(RULES_REJECTED_MARK) {
-        panic!(
-            "本机 Landlock 机制有效，但规则装不上（规则写错，不是环境不允许）：{}",
-            err.trim()
-        );
-    }
-    if err.contains("文件系统围栏未生效") {
-        eprintln!(
-            "[探针] 本机 Landlock 不产生实际约束（环境结论，如实跳过）：{}",
-            err.trim()
-        );
+    let (code, out, err, events) =
+        run_launcher_events(&spec, &format!("cat {}", secret.display()), &[]);
+    if unenforced(&events, "fs") {
         return;
     }
     assert!(
@@ -214,18 +191,9 @@ fn shared_area_is_outside_the_agent_fence() {
 
     // 沙箱里写得进（对照：不是整条围栏坏了）。
     let ok = sandbox.join("out.txt");
-    let (code, _out, err) = run_launcher(&spec, &format!("echo ok > {}", ok.display()));
-    if err.contains(RULES_REJECTED_MARK) {
-        panic!(
-            "本机 Landlock 机制有效，但规则装不上（规则写错，不是环境不允许）：{}",
-            err.trim()
-        );
-    }
-    if err.contains("文件系统围栏未生效") {
-        eprintln!(
-            "[探针] 本机 Landlock 不产生实际约束（环境结论，如实跳过，不作为通过）：{}",
-            err.trim()
-        );
+    let (code, _out, err, events) =
+        run_launcher_events(&spec, &format!("echo ok > {}", ok.display()), &[]);
+    if unenforced(&events, "fs") {
         return;
     }
     assert_eq!(code, Some(0), "沙箱要写得进：{}", err);
@@ -259,18 +227,8 @@ fn module_dir_is_read_only_but_userdata_is_writable() {
         &module,
         false,
     );
-    let (_, _, err) = run_launcher(&spec, "true");
-    if err.contains(RULES_REJECTED_MARK) {
-        panic!(
-            "本机 Landlock 机制有效，但规则装不上（规则写错，不是环境不允许）：{}",
-            err.trim()
-        );
-    }
-    if err.contains("文件系统围栏未生效") {
-        eprintln!(
-            "[探针] 本机 Landlock 不产生实际约束（环境结论，如实跳过，不作为通过）：{}",
-            err.trim()
-        );
+    let (_, _, _, events) = run_launcher_events(&spec, "true", &[]);
+    if unenforced(&events, "fs") {
         return;
     }
     // 模块代码写不进。
@@ -317,18 +275,8 @@ fn fence_allows_node_to_start_by_reading_the_openssl_config() {
         &module,
         false,
     );
-    let (code, out, err) = run_launcher(&spec, "node listdir.js");
-    if err.contains(RULES_REJECTED_MARK) {
-        panic!(
-            "本机 Landlock 机制有效，但规则装不上（规则写错，不是环境不允许）：{}",
-            err.trim()
-        );
-    }
-    if err.contains("文件系统围栏未生效") {
-        eprintln!(
-            "[探针] 本机 Landlock 不产生实际约束（环境结论，如实跳过，不作为通过）：{}",
-            err.trim()
-        );
+    let (code, out, err, events) = run_launcher_events(&spec, "node listdir.js", &[]);
+    if unenforced(&events, "fs") {
         return;
     }
     assert_eq!(code, Some(0), "围栏里 node 要起得来：{} / {}", out, err);
@@ -375,24 +323,8 @@ fn network_follows_the_net_flag() {
         return;
     }
     let closed = job_json_net(std::slice::from_ref(&dir), &dir, false, false);
-    let (code, out, err) = run_launcher(&closed, &cmd);
-    if err.contains(RULES_REJECTED_MARK) {
-        panic!(
-            "本机 Landlock 机制有效，但规则装不上（规则写错）：{}",
-            err.trim()
-        );
-    }
-    if err.contains(SECCOMP_REJECTED_MARK) {
-        panic!(
-            "本机 seccomp 机制有效，但网络规则装不上（规则写错）：{}",
-            err.trim()
-        );
-    }
-    if err.contains(NETWORK_NOT_ENFORCED) {
-        eprintln!(
-            "[探针] 本机 seccomp 网络围栏不可用（环境结论，如实跳过，不作为通过）：{}",
-            err.trim()
-        );
+    let (code, out, err, events) = run_launcher_events(&closed, &cmd, &[]);
+    if unenforced(&events, "net") {
         return;
     }
     assert_ne!(code, Some(0), "net=false 不该连得上回环：{} / {}", out, err);
@@ -404,10 +336,8 @@ fn network_follows_the_net_flag() {
     );
 
     let open = job_json_net(std::slice::from_ref(&dir), &dir, false, true);
-    let (code, out, err) = run_launcher(&open, &cmd);
-    if err.contains(RULES_REJECTED_MARK) || err.contains(SECCOMP_REJECTED_MARK) {
-        panic!("围栏规则装不上（规则写错）：{}", err.trim());
-    }
+    let (code, out, err, events) = run_launcher_events(&open, &cmd, &[]);
+    assert!(!events.rejected(), "围栏规则装不上（规则写错）：{}", events.describe());
     assert_eq!(code, Some(0), "net=true 应放行回环出站：{} / {}", out, err);
     assert_eq!(out.trim(), "200", "net=true 应放行回环出站：stderr={}", err);
 }
@@ -434,15 +364,8 @@ except OSError:
     };
     let dir = scratch("fence-net-udp");
     let spec = job_json_net(std::slice::from_ref(&dir), &dir, false, false);
-    let (_, out, err) = run_launcher(&spec, &cmd);
-    if err.contains(RULES_REJECTED_MARK) || err.contains(SECCOMP_REJECTED_MARK) {
-        panic!("围栏规则装不上（规则写错）：{}", err.trim());
-    }
-    if err.contains(NETWORK_NOT_ENFORCED) {
-        eprintln!(
-            "[探针] 本机 seccomp 网络围栏不可用（环境结论，如实跳过，不作为通过）：{}",
-            err.trim()
-        );
+    let (_, out, err, events) = run_launcher_events(&spec, &cmd, &[]);
+    if unenforced(&events, "net") {
         return;
     }
     assert!(
@@ -479,8 +402,11 @@ fn network_deny_refuses_when_the_mechanism_is_unavailable() {
         true,
         false,
     );
-    let (code, out, err) =
-        run_launcher_env(&spec, "echo should-not-run", &[(SELFCHECK_FAIL_FLAG, "1")]);
+    let (code, out, err, events) = run_launcher_events(
+        &spec,
+        "echo should-not-run",
+        &[(SELFCHECK_FAIL_FLAG, "1")],
+    );
     assert_eq!(
         code,
         Some(FENCE_FAILED),
@@ -488,15 +414,16 @@ fn network_deny_refuses_when_the_mechanism_is_unavailable() {
         out,
         err
     );
-    assert!(
-        err.contains(NETWORK_NOT_ENFORCED),
-        "拒绝原因要带稳定标记：{}",
-        err
+    assert_eq!(
+        events.refused_on("net"),
+        Some("unavailable"),
+        "拒绝原因要走结构化回报（网络围栏不可用）：{}",
+        events.describe()
     );
     assert!(
-        err.contains("按本次执行的围栏要求拒绝执行"),
-        "拒绝原因要说清是本次执行的围栏要求：{}",
-        err
+        !events.exec(),
+        "拒绝执行时命令不得起过：{}",
+        events.describe()
     );
     assert!(
         !out.contains("should-not-run"),

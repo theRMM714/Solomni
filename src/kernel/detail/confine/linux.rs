@@ -4,9 +4,9 @@
 //!   断网——`net=Off` 时用 seccomp 拒绝非 AF_UNIX / AF_NETLINK socket（TCP / UDP / raw 都出不去），
 //!   `net=Public` 不装网络过滤器（Linux 没有与 Windows / macOS 对等的入站限制，平台差异见 docs/kernel/README.md）。
 //! 不管：虚拟机档网络——由虚拟化引擎的网卡决定。
-//! 联动：机制不可用时（老内核、规则被内核拒、seccomp 不可用）如实降级并打印说明；能力等级在启动报告里已如实告知。
+//! 联动：机制不可用时（老内核、规则被内核拒、seccomp 不可用）如实降级并按结构化事件回报（不往工具 stderr 写散文）；能力等级在启动报告里已如实告知。
 
-use super::{Capability, FENCE_FAILED, FenceVerdict, shell_command};
+use super::{Capability, Cause, FENCE_FAILED, FenceVerdict, Piece, Sink, shell_command};
 use crate::kernel::contracts::fence::{
     Access, FencePlan, LINUX_READ_ONLY_BASELINE, LINUX_WRITABLE_BASELINE,
 };
@@ -26,12 +26,19 @@ pub const RULES_REJECTED_MARK: &str = "landlock 规则被拒绝";
 ///   与「本机环境不允许 seccomp」是两回事——探针据此响亮失败，而不是当成环境跳过。
 pub const SECCOMP_REJECTED_MARK: &str = "seccomp 规则被拒绝";
 
-/// 目的：网络围栏未生效时的稳定说法（环境不允许 / 降级）；探针与日志都按它判定。
-pub const NETWORK_NOT_ENFORCED: &str = "网络围栏未生效";
-
 /// 自检之后仍然装不上 = 规则写错，统一带上稳定标记（与 macOS 的 PROFILE_REJECTED_MARK 对称）。
 fn rules_rejected(reason: String) -> String {
     format!("{}：{}", RULES_REJECTED_MARK, reason)
+}
+
+/// 目的：没装上的原因归类——自检过了还失败 = 规则写错（我们的 bug），否则是本机环境的结论。
+/// 约束：稳定 id 进回报通道；OS 原话只留在 --fence-verify 那条探针通道上，不进回执。
+fn cause_of(error: &str, rejected_mark: &str) -> Cause {
+    if error.starts_with(rejected_mark) {
+        Cause::RulesRejected
+    } else {
+        Cause::Unavailable
+    }
 }
 
 const LANDLOCK_CREATE_RULESET_VERSION: u32 = 1;
@@ -408,42 +415,42 @@ pub fn run_fenced(
     _home: Option<&std::path::Path>,
     command: &str,
     policy: &crate::kernel::contracts::fence::FenceRunPolicy,
+    report: &Sink,
 ) -> i32 {
-    // 会话选了「无沙箱」：不装任何机制，直接跑。
+    // 会话选了「无沙箱」：不装任何机制，直接跑（回执由外层按「无围栏」自陈）。
     if policy.unfenced {
-        return shell_command(command)
-            .current_dir(&spec.cwd)
-            .status()
-            .map(|s| s.code().unwrap_or(FENCE_FAILED))
-            .unwrap_or(FENCE_FAILED);
+        return spawn_tool(spec, command, report);
     }
     // 文件系统与网络**独立**收口：一项装不上不该把另一项也丢掉。
     let fs = install_filesystem(spec, command);
     let net = if spec.net.on() { Ok(()) } else { install_net() };
-    let fs_error = fs.as_ref().err();
-    let net_error = net.as_ref().err();
-    let required =
-        (policy.require_fs && fs_error.is_some()) || (policy.require_net && net_error.is_some());
+    let missing = [
+        (Piece::Fs, fs.as_ref().err(), RULES_REJECTED_MARK),
+        (Piece::Net, net.as_ref().err(), SECCOMP_REJECTED_MARK),
+    ];
+    let required = (policy.require_fs && missing[0].1.is_some())
+        || (policy.require_net && missing[1].1.is_some());
+    // 这次要求强制且不许降级：如实拒绝执行（事实进通道，不往 stderr 打散文）。
     if required && !policy.allow_degraded {
-        if let Some(e) = fs_error {
-            eprintln!("[围栏] 文件系统围栏未生效（{}）", e);
+        for (piece, error, mark) in missing {
+            if let Some(error) = error {
+                report.refused(piece, cause_of(error, mark));
+            }
         }
-        if let Some(e) = net_error {
-            eprintln!("[围栏] {}（{}）", NETWORK_NOT_ENFORCED, e);
-        }
-        eprintln!("[围栏] 按本次执行的围栏要求拒绝执行");
         return FENCE_FAILED;
     }
     // 如实降级：机制装不上就不装，但不假装装上了（启动时已报告能力等级）。
-    if let Some(e) = fs_error {
-        eprintln!("[围栏] 文件系统围栏未生效（{}）：按如实降级继续执行", e);
+    for (piece, error, mark) in missing {
+        if let Some(error) = error {
+            report.degraded(piece, cause_of(error, mark));
+        }
     }
-    if let Some(e) = net_error {
-        eprintln!(
-            "[围栏] {}（{}）：按如实降级继续执行",
-            NETWORK_NOT_ENFORCED, e
-        );
-    }
+    spawn_tool(spec, command, report)
+}
+
+/// 目的：把工具进程拉起来并如实交回退出码；起来之后先写 exec——「命令执行过」的唯一凭据。
+/// 约束：起不来时只回 FENCE_FAILED（没有 exec），外层据此仍说「命令未执行」。
+fn spawn_tool(spec: &FencePlan, command: &str, report: &Sink) -> i32 {
     let mut cmd = shell_command(command);
     cmd.current_dir(&spec.cwd);
     // 父进程（守门进程）一死，工具进程跟着死——不留孤儿。
@@ -459,12 +466,15 @@ pub fn run_fenced(
             Ok(())
         });
     }
-    match cmd.status() {
-        Ok(s) => s.code().unwrap_or(FENCE_FAILED),
-        Err(e) => {
-            eprintln!("[围栏] 工具进程启动失败：{}", e);
-            FENCE_FAILED
+    match cmd.spawn() {
+        Ok(mut child) => {
+            report.exec();
+            child
+                .wait()
+                .map(|s| s.code().unwrap_or(FENCE_FAILED))
+                .unwrap_or(FENCE_FAILED)
         }
+        Err(_) => FENCE_FAILED,
     }
 }
 
@@ -640,7 +650,8 @@ impl super::Confine for Backend {
         prepared: super::Prepared,
         command: &str,
         policy: &crate::kernel::contracts::fence::FenceRunPolicy,
+        report: &super::Sink,
     ) -> i32 {
-        run_fenced(plan, prepared.prepared, prepared.root, command, policy)
+        run_fenced(plan, prepared.prepared, prepared.root, command, policy, report)
     }
 }

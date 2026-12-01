@@ -4,8 +4,8 @@
 //! 联动：src/guard/、docs/testing/levels.md。
 
 use crate::probe::{
-    FENCE_FAILED, bin, job_json, kill_like_runtime, python_command, run_launcher, scratch,
-    spawn_fenced, wait,
+    FENCE_FAILED, bin, job_json, kill_like_runtime, python_command, run_launcher,
+    run_launcher_events, scratch, spawn_fenced, wait,
 };
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -27,14 +27,37 @@ fn fence_failure_is_reported_honestly() {
         "围栏装不上必须如实失败"
     );
     assert!(
-        String::from_utf8_lossy(&out.stderr).contains("[围栏]"),
-        "要在 stderr 说明原因"
+        String::from_utf8_lossy(&out.stderr).contains("fence.bad-job"),
+        "要按稳定 ASCII 锚点说明原因（面向用户的结论才有结构化回报，这条走排障通道）"
     );
     assert!(
         !String::from_utf8_lossy(&out.stdout).contains("不该被执行"),
         "命令不得执行"
     );
     let _ = dir;
+}
+
+#[test]
+fn a_tool_exiting_111_is_not_a_fence_failure() {
+    // 退出码 111 同时是 FENCE_FAILED 与某个工具自己的约定：靠通道里的 exec 事件区分——
+    // 命令真跑过就不是「没有进入围栏」，回执那边由 fence_refused_to_run 判（见 process 的单测）。
+    let dir = scratch("tool-111");
+    let (code, out, err, events) = run_launcher_events(
+        &job_json(std::slice::from_ref(&dir), &dir, false),
+        "exit 111",
+        &[],
+    );
+    assert_eq!(code, Some(FENCE_FAILED), "退出码如实回传：{} / {}", out, err);
+    assert!(
+        events.exec(),
+        "命令确实跑过，通道里必须有 exec 事件：{}",
+        events.describe()
+    );
+    assert!(
+        events.refused_on("fs").is_none() && events.refused_on("net").is_none(),
+        "没有哪一项被拒绝，不许冒充围栏拒绝：{}",
+        events.describe()
+    );
 }
 
 #[test]

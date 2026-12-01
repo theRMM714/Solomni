@@ -196,24 +196,6 @@
   blocked_by: |
     需要平台带外信号（seccomp notif / ETW / seatbelt 日志）；当前机制层只有退出码与输出
 
-- id: tools.unix-fence-degrade-text-only
-  scope: global
-  level: T3
-  why: |
-    Windows 的「本轮无围栏跑」由外层 `platform::prepare` 判定，外层看得到，回执能把轻重提成 warning
-    并带上裁决文案（`src/kernel/detail/process.rs` 的 `unfenced_note`）。Linux / macOS 的如实降级发生在
-    守门进程内部（`src/kernel/detail/confine/linux.rs` 的 `run_fenced` 只往 stderr 打一行
-    「[围栏] …：按如实降级继续执行」），外层拿不到结构化事实：退出码为 0 时回执是 `shell.exit` 的 info，
-    界面上看不出这次是降级跑的，那行中文也只混在正文里。
-  how: |
-    1) 守门进程在降级执行时输出机器标记（与 `FENCE_FAILED` 同族的固定退出码或固定 ASCII 前缀），标明缺哪一项；
-    2) 外层装配回执时把它翻成稳定码（例如 `fence.degraded`），轻重提成 warning，正文不再混入守门进程的散文；
-    3) 用例：强制策略且机制可装时不带该码；允许降级且机制不可用时带该码（平台用例进 `tests/<平台>/`）。
-  accept: |
-    unix 上降级执行的回执带 `fence.degraded` 说明且轻重为 warning；未降级时不带；
-    守门进程不再往正文里写散文；`node run-tests.js` 全绿。
-  blocked_by: 缺少守门进程侧的信号（当前只回退出码与输出）
-
 - id: receipt.business-text
   scope: global
   level: T3
@@ -222,7 +204,7 @@
     其余会进模型上下文或界面的文案仍是硬编码中文：能力层的业务句（`core_rows` 的「工具 X → 成功/失败」、
     信封修复的 `[信封修复] …`、VM 传输护栏的「[截断] 输出共 N 字符」、共享区拒绝与各工具的错误句）、
     内核的机制句（`SandboxMode::check` 的错误、`FenceVerdict` 的裁决文案、PowerShell 包装脚本的定位失败提示）
-    与守卫进程的 `eprintln!` 日志。换语言时这些不会变。
+    与维护子命令（`--fence-clean` / `--fence-ledger` / `--fence-restore` 等）的 `[围栏] …` 输出。换语言时这些不会变。
   how: |
     1) 按域补码：能力层用 `tools.*` / `work.*` / `collab.*`，机制用 `sandbox.unavailable` / `fence.refused`；
     2) 文案进 `locales/<lang>.ftl`，代码只留码与类型化参数（内核受 R6 约束，本就不该构造业务文案）；
