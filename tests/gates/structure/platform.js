@@ -1,7 +1,7 @@
 /**
  * 结构审查·跨平台文本门禁：平台专属代码本地不编译（unix 的 #[cfg] 在 Windows 上不存在，反之亦然），
  * 这些错只在别的平台炸，所以只能按文本挡住：FenceSpec 字面量必带 ro、探针不许按守门进程的中文散文断言、
- * 批处理脚本只允许 ASCII、#[ignore] 一律禁止。
+ * 批处理脚本只允许 ASCII、跳过只准写平台门控那一种形态（见 ignoreBan）。
  */
 "use strict";
 const fs = require("fs");
@@ -101,7 +101,24 @@ function fenceProse(root) {
   return problems;
 }
 
-/** #[ignore] 一律不许：跳过必须显式、可判（进缺口账或 env-skip），不能用测试框架的 ignore 藏起来。 */
+/** 跳过只有一种合法形态：平台门控的 `#[cfg_attr(not(target_os = "…"), ignore = "理由")]`
+ *  ——平台测试目标在别的宿主上照常编译（好让 `cargo clippy --all-targets` 看见它），但不跑。
+ *  其余一律不许：跳过必须显式、可判（进缺口账或 env-skip），不能用测试框架的 ignore 藏起来。
+ *  约束：rustfmt 会把长属性折成多行（理由一长就折），所以按拼起来的整块属性判，不按单行。 */
+const PLATFORM_IGNORE = /^#\[cfg_attr\(\s*not\(\s*target_os\s*=\s*"(?:windows|macos|linux)"\s*\)\s*,\s*ignore\s*=\s*"[^"]+"\s*\)\]$/;
+const IGNORE_ADVICE = "跳过只准写平台门控形态 #[cfg_attr(not(target_os = \"…\"), ignore = \"理由\")]；其它写法被禁止（跳过要如实记账，不能用框架 ignore 藏起来）";
+/** 属性块拼成一行：从起行到括号配平（理由里不出现 ASCII 括号，够用）。 */
+function attributeBlock(lines, from) {
+  let block = lines[from].trim();
+  let depth = (block.match(/\(/g) || []).length - (block.match(/\)/g) || []).length;
+  let i = from;
+  while (depth > 0 && i + 1 < lines.length) {
+    i++;
+    block += " " + lines[i].trim();
+    depth += (lines[i].match(/\(/g) || []).length - (lines[i].match(/\)/g) || []).length;
+  }
+  return { block, end: i };
+}
 function ignoreBan(root) {
   const problems = [];
   for (const d of [path.join(root, "src"), path.join(root, "tests")]) {
@@ -110,9 +127,15 @@ function ignoreBan(root) {
         const p = path.join(dir, e.name);
         if (e.isDirectory()) { scanIgnore(p); continue; }
         if (!e.name.endsWith(".rs")) continue;
-        fs.readFileSync(p, "utf8").split(/\r?\n/).forEach((line, i) => {
-          if (/^\s*#\[ignore/.test(line)) problems.push("#[ignore] 被禁止（跳过要如实记账，不能用框架 ignore）：" + rel(root, p) + ":" + (i + 1));
-        });
+        const lines = fs.readFileSync(p, "utf8").split(/\r?\n/);
+        for (let i = 0; i < lines.length; i++) {
+          const t = lines[i].trim();
+          if (!t.startsWith("#[")) continue;
+          const { block, end } = attributeBlock(lines, i);
+          if (!/\bignore\b/.test(block)) { i = end; continue; }
+          if (!PLATFORM_IGNORE.test(block)) problems.push(IGNORE_ADVICE + "：" + rel(root, p) + ":" + (i + 1));
+          i = end;
+        }
       }
     };
     scanIgnore(d);

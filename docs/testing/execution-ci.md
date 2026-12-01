@@ -67,7 +67,7 @@ node run-tests.js
 9. `T0 依赖重复（cargo tree）`（硬失败；重复项必须写进 `tests/dependency-policy.json` 的 `allow`——crate、理由、复核条件三样齐全，未记录即失败）；
 10. `T0 供应链（audit/deny）`（工具缺失或取不到 advisory 数据 = env-skip）；
 11. `L1 单元（--bin solomni）`（默认并行；`--serial` 改为串行，仅诊断用）；
-12. 逐个运行四个测试目标 `cross-platform` / `windows` / `linux` / `macos`（同样默认并行；非本平台且整目标为空的记 `skip-platform`）；
+12. 逐个运行四个测试目标 `cross-platform` / `windows` / `linux` / `macos`（同样默认并行；非本平台、整目标按平台门控跳过（用例全被 `cfg_attr(not(target_os = "…"), ignore = "…")` 挡下）的记 `skip-platform`，本平台目标 `ignored > 0` 即失败）；
 13. 前端冒烟；
 14. 开发回路自检（`tests/dev-loop.mjs`：`dev.js` 的子命令表与"环境没就绪就如实拒绝"）；
 15. 依赖哈希工具自检（`tests/pins-tool.mjs`：`pins.js` 的台账解析 / 来源推导 / 原地重写；不碰网络）；
@@ -440,7 +440,7 @@ git show origin/ci-report:runs/windows/logs/<某一步>.log  # 失败证据原�
 - `fail`：断言或命令失败（硬失败，含编译、交叉类型检查、供应链、项目外写与业务用例）；
 - `quality-fail`：结构审查 / 格式 / clippy / 编译告警 / 依赖重复不过；
 - `env-skip`：工具缺失等环境性跳过（步骤级），与 `envSkips`（探针级的 `[探针]` 行）并列；带 `--strict-env` 时必装项不产生 `env-skip`（记失败）；
-- `skip-platform`：当前平台不适用的空平台目标；
+- `skip-platform`：当前平台不适用的平台测试目标（整目标按平台门控跳过）与开发机专属的交叉检查；
 - `gap`：入口没有找到应运行的部分。
 
 - 本地 `target/` 下的 `test-report.json` 的字段：`mode`（`full` / `docs` / `structure`；`--docs` 是文档审查 + 结构审查，`--audit=docs` / `--audit=structure` 只跑其中一路）、`platform` / `arch` / `osKey` / `profile` / `fenceLive` / `doctor`（本次运行的环境事实）、`toolchain`（`rustc` / `cargo` / `git` 的版本事实；取不到记 `null`，不猜）、`steps`（逐步骤状态、用时 `ms` 与超预算标记 `slow`——"哪一步慢"要看它，不看感觉）、`envSkips`（探针级跳过）、`timeouts`（被墙钟超时终止的命令）、`quality`（`failed` / `steps`）、`gaps`（平台缺口账）、`globalGaps`（`tests/gaps.yaml` 的长期目标）、`failed`（状态为 `fail` 的步骤数；`quality-fail` 另由 `quality.failed` 计）。

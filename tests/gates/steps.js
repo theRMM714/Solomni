@@ -355,12 +355,14 @@ const STEPS = [
       const isOtherPlatform = t !== "cross-platform" && t !== ctx.osKey;
       let status;
       if (r.code !== 0) status = "fail";
-      else if (c.ignored > 0) status = "fail";
+      // 别的平台：平台测试目标照常编译、整份按 #平台门控跳过（见 structure/platform.js 的 ignoreBan）；本平台仍不容忍 ignore。
+      else if (!isOtherPlatform && c.ignored > 0) status = "fail";
       else if (c.resultLines === 0) status = "fail";
       else if (c.passed === 0 && isOtherPlatform) status = "skip-platform";
       else if (securitySkips.length) status = "quality-fail";
       else status = "pass";
-      const counts = c.passed + " passed / " + c.failed + " failed" + (c.ignored ? " / " + c.ignored + " ignored（#[ignore] 被禁止）" : "");
+      const counts = c.passed + " passed / " + c.failed + " failed" +
+        (c.ignored ? " / " + c.ignored + (isOtherPlatform ? " 条按平台门控跳过" : " ignored（#[ignore] 被禁止）") : "");
       const detail = counts + (status === "skip-platform" ? "（本平台不适用）" : "") +
         (securitySkips.length ? "；安全探针环境跳过 " + securitySkips.length + " 条（CI 不容忍）" : "") +
         (skips.length ? "；env-skip " + skips.length + " 条" : "");

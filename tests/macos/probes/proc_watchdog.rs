@@ -14,6 +14,7 @@ fn long_lived() -> Child {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
@@ -30,6 +31,7 @@ fn watchdog(parent: u32, child: u32) -> Child {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
@@ -60,6 +62,10 @@ fn stop(child: &mut Child) {
 }
 
 /// 核心被强杀（不是正常退出）：子进程必须跟着没，守门进程自己正常退出。
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "非 macOS 主机：本探针只在 macOS 真机上跑"
+)]
 #[test]
 fn watchdog_kills_the_child_group_after_the_core_is_killed() {
     let mut core = long_lived();
@@ -90,6 +96,10 @@ fn watchdog_kills_the_child_group_after_the_core_is_killed() {
 }
 
 /// 守门进程起得比核心的死还晚：注册核心拿到 ESRCH 时要把子进程组立刻收掉。
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "非 macOS 主机：本探针只在 macOS 真机上跑"
+)]
 #[test]
 fn watchdog_collects_the_child_when_the_core_is_already_gone() {
     let mut core = long_lived();
@@ -119,6 +129,10 @@ fn watchdog_collects_the_child_when_the_core_is_already_gone() {
 }
 
 /// 子进程自己先收场：守门进程跟着退，不去 KILL 一个可能被复用的进程组，也不动核心。
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "非 macOS 主机：本探针只在 macOS 真机上跑"
+)]
 #[test]
 fn watchdog_leaves_the_core_alone_when_the_child_is_already_gone() {
     let mut core = long_lived();

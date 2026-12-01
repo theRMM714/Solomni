@@ -5,6 +5,10 @@
 
 use crate::probe::{job_json, run_launcher_env, run_launcher_events, scratch, unenforced};
 
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "非 macOS 主机：本探针只在 macOS 真机上跑"
+)]
 #[test]
 fn fence_denies_outside_paths_and_allows_the_given_roots() {
     // 排障开关不在运行期白名单里，由探针自己带给守门进程（探针的环境与运行期一致，见 probe.rs）。
@@ -68,6 +72,10 @@ fn fence_denies_outside_paths_and_allows_the_given_roots() {
 
 /// **网络开关**：`net=false` 拒绝出站；`net=true` 只放 `network-outbound`（不放入站/绑定）。
 /// 用本机回环监听做确定性对照：先证明宿主连得上，再验容器里两种模式的差异。
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "非 macOS 主机：本探针只在 macOS 真机上跑"
+)]
 #[test]
 fn network_follows_the_net_flag() {
     use crate::probe::job_json_net;
@@ -126,6 +134,10 @@ fn network_follows_the_net_flag() {
 /// 与 `fence_denies_outside_paths_and_allows_the_given_roots` 同一把尺子，只是这里要的是**结论**，不是跑命令。
 /// **三态都要认**：本机 seatbelt 装得上（真机 CI 就是这一态，断言要照它过）也走这一条；
 /// 只有既不是装上了、也不是本机不允许的结论才该响亮失败（那才是"profile 写错"）。
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "非 macOS 主机：本探针只在 macOS 真机上跑"
+)]
 #[test]
 fn verify_separates_env_unavailable_from_a_rejected_profile() {
     use crate::probe::{job_json, verdict_is_broken, verdict_is_env_unavailable, verify_fence};
@@ -148,6 +160,10 @@ fn verify_separates_env_unavailable_from_a_rejected_profile() {
 }
 /// 未授权时段 + **本机不允许**这一路（测试专用注入）：结论必须是 env-unavailable（不是 broken），
 /// 而且守门进程要**照常执行命令**（如实降级，不是拒绝执行）——这条分支正常 runner 上碰不到。
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "非 macOS 主机：本探针只在 macOS 真机上跑"
+)]
 #[test]
 fn env_unavailable_degrades_and_still_runs_the_command() {
     use crate::probe::{
@@ -195,6 +211,10 @@ fn env_unavailable_degrades_and_still_runs_the_command() {
 }
 /// 围栏真装上时守门进程要**正面**说出来（`enforced` 事件）：回执的可达范围只认这条凭据。
 /// 约束：本机机制不产生实际约束时如实跳过——“没有降级”不能当“有围栏”。
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "非 macOS 主机：本探针只在 macOS 真机上跑"
+)]
 #[test]
 fn enforced_run_reports_that_the_fence_held() {
     use crate::probe::{job_json, run_launcher_events, scratch, unenforced};
@@ -218,6 +238,10 @@ fn enforced_run_reports_that_the_fence_held() {
 }
 /// 只读档（计划里的只读根）：授权的根**读得到、写不进**，而读写根照旧写得进。
 /// 三件事分开断言，才能区分"只读位生效"与"整条围栏坏了"。
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "非 macOS 主机：本探针只在 macOS 真机上跑"
+)]
 #[test]
 fn read_only_roots_are_readable_but_not_writable() {
     use crate::probe::{job_json_ro, run_launcher, scratch};
@@ -262,6 +286,10 @@ fn read_only_roots_are_readable_but_not_writable() {
 /// **共享区产品契约**：agent 的围栏只放行它自己的沙箱，共享主副本在 rw 之外——
 /// 模块工具进程因此绕不过 work_pull / work_push 直接读写共享区（工具层那一半由 workspace 的用例钉住）。
 /// seatbelt 的 profile 排障开关与既有探针一致。
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "非 macOS 主机：本探针只在 macOS 真机上跑"
+)]
 #[test]
 fn shared_area_is_outside_the_agent_fence() {
     let sandbox = scratch("shared-area-sandbox");
@@ -297,6 +325,10 @@ fn shared_area_is_outside_the_agent_fence() {
 
 /// **模块目录对 agent 只读**（策略层把模块根放进 `ro_tree`、只把 `userdata/` 放进 `rw`）：
 /// 模块代码写不进、目录读得到、`userdata/` 写得进。
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "非 macOS 主机：本探针只在 macOS 真机上跑"
+)]
 #[test]
 fn module_dir_is_read_only_but_userdata_is_writable() {
     use crate::probe::{job_json_tree, run_launcher, scratch};
