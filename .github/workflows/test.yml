@@ -267,6 +267,7 @@ jobs:
             .tools/toolchains
             .tools/mingw64
             .tools/bin
+            .tools/zig
           key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
 
       # 只缓存依赖（registry / git）与 debug 产物：cargo/bin 归工具链缓存（代理与工具链同进同出），
@@ -355,6 +356,7 @@ jobs:
             .tools/toolchains
             .tools/mingw64
             .tools/bin
+            .tools/zig
           key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
 
       - name: 保存依赖与编译产物缓存（仅 main）
@@ -412,6 +414,7 @@ jobs:
             .tools/toolchains
             .tools/mingw64
             .tools/bin
+            .tools/zig
           key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
 
       # 浏览器 E2E 用项目内 playwright（根 package.json + 锁文件）；不跑安装脚本，浏览器由 CLI 单独下载。
@@ -538,6 +541,7 @@ jobs:
             .tools/toolchains
             .tools/mingw64
             .tools/bin
+            .tools/zig
           key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
 
       - name: 建项目内 CARGO_HOME（缓存要求目录先存在）
@@ -810,6 +814,7 @@ jobs:
             .tools/toolchains
             .tools/mingw64
             .tools/bin
+            .tools/zig
           key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
           lookup-only: true
 
@@ -832,4 +837,5 @@ jobs:
             .tools/toolchains
             .tools/mingw64
             .tools/bin
+            .tools/zig
           key: ${{ steps.toolchain.outputs.cache-primary-key }}
