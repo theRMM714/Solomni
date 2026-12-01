@@ -47,7 +47,13 @@ fn a_tool_exiting_111_is_not_a_fence_failure() {
         "exit 111",
         &[],
     );
-    assert_eq!(code, Some(FENCE_FAILED), "退出码如实回传：{} / {}", out, err);
+    assert_eq!(
+        code,
+        Some(FENCE_FAILED),
+        "退出码如实回传：{} / {}",
+        out,
+        err
+    );
     assert!(
         events.exec(),
         "命令确实跑过，通道里必须有 exec 事件：{}",

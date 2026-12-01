@@ -95,7 +95,17 @@ impl ProcTools {
         code: Option<i32>,
         events: &[confine::Event],
     ) -> crate::kernel::contracts::run::RunOutcome {
-        self.assemble(out, err, timed_out, code, events, &plain_plan())
+        let plan = plain_plan();
+        self.assemble(
+            out,
+            err,
+            timed_out,
+            code,
+            FenceTrace {
+                events,
+                plan: &plan,
+            },
+        )
     }
 }
 
@@ -119,7 +129,8 @@ fn receipt_markers_are_structured_codes() {
     assert_eq!(ok.output, "正常输出", "没有异常就不加任何标记");
     assert!(ok.notes.is_empty());
 
-    let with_err = tools.assemble_plain("正文".to_string(), "警告".to_string(), false, Some(0), &[]);
+    let with_err =
+        tools.assemble_plain("正文".to_string(), "警告".to_string(), false, Some(0), &[]);
     assert!(with_err.output.contains(STDERR_HEADER) && with_err.output.contains("警告"));
     assert!(with_err.notes.is_empty(), "stderr 只是正文分区，不是说明");
 
@@ -250,7 +261,10 @@ fn fence_scope_is_declared_only_when_the_fence_held() {
     let shared = PathBuf::from("demo").join("shared");
     let scoped = FencePlan {
         home: home.clone(),
-        grants: vec![Grant::write_tree(home.clone()), Grant::read_tree(shared.clone())],
+        grants: vec![
+            Grant::write_tree(home.clone()),
+            Grant::read_tree(shared.clone()),
+        ],
         ..plain_plan()
     };
 
@@ -259,8 +273,10 @@ fn fence_scope_is_declared_only_when_the_fence_held() {
         String::new(),
         false,
         Some(3),
-        &[Event::Enforced, Event::Exec],
-        &scoped,
+        FenceTrace {
+            events: &[Event::Enforced, Event::Exec],
+            plan: &scoped,
+        },
     );
     assert_eq!(codes_of(&failed), vec![codes::FENCE_SCOPE]);
     assert_eq!(failed.severity, Severity::Info, "范围是事实，不当异常");
@@ -280,8 +296,10 @@ fn fence_scope_is_declared_only_when_the_fence_held() {
         String::new(),
         false,
         Some(0),
-        &[Event::Enforced, Event::Exec],
-        &scoped,
+        FenceTrace {
+            events: &[Event::Enforced, Event::Exec],
+            plan: &scoped,
+        },
     );
     assert!(ok.notes.is_empty(), "成功退出不附范围：{:?}", codes_of(&ok));
 
@@ -291,14 +309,16 @@ fn fence_scope_is_declared_only_when_the_fence_held() {
         String::new(),
         false,
         Some(3),
-        &[
-            Event::Degraded {
-                piece: Piece::Fs,
-                cause: Cause::Unavailable,
-            },
-            Event::Exec,
-        ],
-        &scoped,
+        FenceTrace {
+            events: &[
+                Event::Degraded {
+                    piece: Piece::Fs,
+                    cause: Cause::Unavailable,
+                },
+                Event::Exec,
+            ],
+            plan: &scoped,
+        },
     );
     assert_eq!(codes_of(&degraded), vec![codes::FENCE_DEGRADED_FS]);
 }
@@ -995,7 +1015,19 @@ fn real_shell_reports_chinese_and_exit_code() {
     );
     assert!(!out.ok, "退出码 3 应如实失败：{}", out.output);
     assert!(out.output.contains("中文"), "{}", out.output);
-    assert_eq!(codes_of(&out), vec![codes::SHELL_EXIT], "{}", out.output);
+    // 执行事实排在最前；其后只允许围栏自己交回的事实（围栏确已装上加工具失败 → fence.scope）。
+    let codes = codes_of(&out);
+    assert_eq!(
+        codes.first().copied(),
+        Some(codes::SHELL_EXIT),
+        "{}",
+        out.output
+    );
+    assert!(
+        codes[1..].iter().all(|code| *code == codes::FENCE_SCOPE),
+        "围栏说明只许是正向范围声明：{:?}",
+        codes
+    );
     assert_eq!(
         out.notes[0].args.get("code").map(String::as_str),
         Some("3"),
@@ -1152,9 +1184,27 @@ fn real_shell_fence_denies_outside_paths_without_claiming_a_reason() {
     );
     assert!(!out.ok, "{}", out.output);
     assert!(!out.output.contains("SHELL-SECRET"), "{}", out.output);
-    // 拒绝发生在工具进程内部：回执只如实交出退出码，不声称"被围栏拒绝"（那是猜的）。
-    // 守门进程自己的 `[围栏] …` 日志仍在 stderr 里（日志文案目录化见 tests/gaps.yaml 的 receipt.business-text）。
-    assert_eq!(codes_of(&out), vec![codes::SHELL_EXIT], "{}", out.output);
+    // 拒绝发生在工具进程内部：回执交执行事实与正向范围声明，不声称"被围栏拒绝"（那是猜的）。
+    let codes = codes_of(&out);
+    assert_eq!(
+        codes.first().copied(),
+        Some(codes::SHELL_EXIT),
+        "{}",
+        out.output
+    );
+    if codes.len() > 1 {
+        assert_eq!(codes[1], codes::FENCE_SCOPE, "{}", out.output);
+        let write = out.notes[1]
+            .args
+            .get("write")
+            .map(String::as_str)
+            .unwrap_or("");
+        assert!(
+            write.contains(inside.to_string_lossy().as_ref()),
+            "范围要与授权同一份清单：{}",
+            write
+        );
+    }
     assert!(!out.output.contains("被围栏拒绝"), "{}", out.output);
     let _ = std::fs::remove_dir_all(&inside);
     let _ = std::fs::remove_dir_all(&outside);
@@ -1300,12 +1350,25 @@ fn real_shell_uses_powershell_utf8_exit_code_and_cleans_its_script() {
         );
         assert!(!out.ok, "{}（{}）", out.output, program);
         assert!(out.output.contains("中文"), "{}（{}）", out.output, program);
+        // 执行事实排在最前；其后只允许围栏自己交回的事实（降级 / 拒绝 / 正向范围声明）。
+        let codes = codes_of(&out);
         assert_eq!(
-            codes_of(&out),
-            vec![codes::SHELL_EXIT],
+            codes.first().copied(),
+            Some(codes::SHELL_EXIT),
             "{}（{}）",
             out.output,
             program
+        );
+        assert!(
+            codes[1..].iter().all(|code| matches!(
+                *code,
+                codes::FENCE_SCOPE
+                    | codes::FENCE_DEGRADED_FS
+                    | codes::FENCE_DEGRADED_NET
+                    | codes::FENCE_DEGRADED_TREE
+            )),
+            "围栏说明只许是结构化事实：{:?}",
+            codes
         );
         assert_eq!(
             out.notes[0].args.get("code").map(String::as_str),

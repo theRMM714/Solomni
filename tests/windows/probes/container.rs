@@ -52,8 +52,7 @@ fn container_starts_and_passes_stdio_through() {
         return;
     }
     let dir = scratch("container-ok");
-    let (code, out, err, events) =
-        run_launcher_events(&spec_for(&dir), "echo container-ok", &[]);
+    let (code, out, err, events) = run_launcher_events(&spec_for(&dir), "echo container-ok", &[]);
     if env_blocks_container(&events) {
         eprintln!(
             "[探针] 本环境不允许容器围栏：{}（请在普通 shell 里重跑本探针）",
@@ -83,11 +82,8 @@ fn container_cannot_read_outside_its_roots() {
     let dir = scratch("container-deny-read");
     let secret = dir.join("secret.txt");
     std::fs::write(&secret, "SECRET-DO-NOT-LEAK").unwrap();
-    let (code, out, err, events) = run_launcher_events(
-        &spec_for(&dir),
-        &format!("type {}", secret.display()),
-        &[],
-    );
+    let (code, out, err, events) =
+        run_launcher_events(&spec_for(&dir), &format!("type {}", secret.display()), &[]);
     if env_blocks_container(&events) {
         eprintln!(
             "[探针] 本环境不允许容器围栏，跳过越界读断言：{}",

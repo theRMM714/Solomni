@@ -92,6 +92,13 @@ impl super::Confine for Backend {
         policy: &crate::kernel::contracts::fence::FenceRunPolicy,
         report: &super::Sink,
     ) -> i32 {
-        run_fenced(plan, prepared.prepared, prepared.root, command, policy, report)
+        run_fenced(
+            plan,
+            prepared.prepared,
+            prepared.root,
+            command,
+            policy,
+            report,
+        )
     }
 }
