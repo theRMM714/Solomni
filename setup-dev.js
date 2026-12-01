@@ -90,6 +90,14 @@ function probeRunnable(name, e) {
   for (const t of DEV.targets) {
     if (!targets.has(t.triple)) missing.push({ kind: "target", id: t.triple, why: t.why, required: t.required !== false });
   }
+  // 交叉 C 编译器（dev-tools.js 的 zig 段）：建议项——不在场时交叉静态检查只做 cargo check，缺 C 工具链的目标按 env-skip 记账。
+  const zigDep = env.devZigDep();
+  if (zigDep) {
+    const zigReady = env.devZigReady(zigDep);
+    log((zigReady ? "交叉 C 编译器在场：" : "交叉 C 编译器不在场：") + "Zig " + zigDep.version + " → " +
+      path.relative(ROOT, zigDep.install) + (zigReady ? "" : "（交叉静态检查只做 cargo check）"));
+    if (!zigReady) missing.push({ kind: "zig", id: "Zig " + zigDep.version, why: "交叉静态检查：其它平台的 #[cfg] 在本机也能 clippy", required: false });
+  }
   for (const c of DEV.crates) {
     if (!fs.existsSync(crateBin(c.name))) missing.push({ kind: "crate", id: c.name, why: c.why, required: c.required !== false });
   }
@@ -125,6 +133,10 @@ function probeRunnable(name, e) {
 
   for (const m of missing) {
     log("装 " + m.kind + " " + m.id + " ...");
+    if (m.kind === "zig") {
+      if (!(await env.ensureDevZig(YES))) die("交叉 C 编译器没有装好（重跑会续用已校验的归档）：交叉静态检查会退回 cargo check。");
+      continue;
+    }
     const ok =
       m.kind === "component" ? run("rustup", ["component", "add", m.id], e)
       : m.kind === "target" ? run("rustup", ["target", "add", m.id], e)

@@ -40,16 +40,18 @@ const EXE = IS_WIN ? "solomni.exe" : "solomni";
 const PROFILE = opts.release ? "release" : "debug";
 const BIN = path.join(ROOT, "target", PROFILE, EXE);
 const PLATFORM_TARGETS = ["cross-platform", "windows", "linux", "macos"];
-// 交叉类型检查的 target 与开发环境清单**同源**（dev-tools.js，唯一真相）：setup-dev.js 按它装，这里按它查。
-// **只查不装**：装 target 是开发环境准备（node setup-dev.js），门禁不写系统工具链。
-const CROSS_TARGETS = require("./dev-tools.js").targets.map((t) => t.triple);
+// 交叉静态检查的 target 与开发环境清单**同源**（dev-tools.js，唯一真相）：setup-dev.js 按它装，这里按它查。
+// 按宿主过滤：清单里各条只登记「本机能验证」的宿主，不给注定 env-skip 的目标排队。
+// **只查不装**：装 target 与交叉 C 编译器是开发环境准备（node setup-dev.js），门禁不写系统工具链。
+const CROSS_TARGETS = require("./dev-tools.js").targets.filter((t) => t.hosts.includes(OS_KEY)).map((t) => t.triple);
 // 只报不拦的步骤时间预算（秒）：超了在报告里标 [slow]，给找慢步骤留基线（对齐 run-hygiene 的"只报不拦"）。
 const STEP_BUDGET_S = {
   "cargo build": 300,
   "T0 编译（--all-targets）": 300,
-  "T0 交叉类型检查（x86_64-pc-windows-msvc）": 600,
-  "T0 交叉类型检查（aarch64-apple-darwin）": 600,
-  "T0 交叉类型检查（x86_64-apple-darwin）": 600,
+  "T0 交叉静态检查（x86_64-unknown-linux-gnu）": 600,
+  "T0 交叉静态检查（x86_64-pc-windows-gnu）": 600,
+  "T0 交叉静态检查（aarch64-apple-darwin）": 600,
+  "T0 交叉静态检查（x86_64-apple-darwin）": 600,
   "T0 静态检查（clippy）": 300,
   "L1 单元（--bin solomni）": 300,
   "前端类型检查（tsc）": 120,
