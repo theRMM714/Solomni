@@ -1134,7 +1134,7 @@ function installBuildCC(dep) {
   const zig = findZig(tmp);
   if (!zig) {
     fs.rmSync(tmp, { recursive: true, force: true });
-    die("解出的包里找不到 zig 可执行文件：" + path.relative(ROOT, tmp));
+    throw new Error("解出的包里找不到 zig 可执行文件：" + path.relative(ROOT, tmp));
   }
   writeZigWrappers(tmp, zig);
   fs.rmSync(dep.install, { recursive: true, force: true });
@@ -1279,7 +1279,7 @@ function installDevZig(dep) {
     fs.rmSync(archive, { force: true });
     log("downloading " + url + (zip ? " (about 93 MB)" : " (about 51 MB)"));
     if (!download(url, archive, false)) {
-      die("下载没有完成（网络中断？）。重跑会续用校验通过的归档，否则重下整份；也可以手动把归档放到 " + archive + "。");
+      throw new Error("下载没有完成（网络中断？）。重跑会续用校验通过的归档，否则重下整份；也可以手动把归档放到 " + archive + "。");
     }
     verifyArchiveHash(archive, dep, url, want);
   }
@@ -1287,10 +1287,16 @@ function installDevZig(dep) {
   fs.rmSync(tmp, { recursive: true, force: true });
   fs.mkdirSync(tmp, { recursive: true });
   log("extracting Zig...");
-  const tar = spawnSync("tar", ["-xf", archive, "-C", tmp], { stdio: "inherit" });
-  if (tar.error || tar.status !== 0) {
-    fs.rmSync(tmp, { recursive: true, force: true });
-    die("解包 " + archive + " 失败：检查系统 tar（Windows 10+ 也自带 bsdtar，能直接解 .zip）。");
+  // Windows 一律用 System32 的 bsdtar 全路径：Git Bash 把 GNU tar 排在 PATH 前面，它读不了 zip，
+  // 还把 -C D:\… 的盘符冒号当远程主机语法（CI 实证 "Cannot connect to D: resolve failed"）。
+  const tar = zipTar();
+  const extracted = tar ? spawnSync(tar, ["-xf", archive, "-C", tmp], { stdio: "inherit" }) : { status: 1 };
+  if (extracted.error || extracted.status !== 0) {
+    if (!(IS_WIN && zip)) {
+      fs.rmSync(tmp, { recursive: true, force: true });
+      throw new Error("解包 " + archive + " 失败：检查系统 tar（Linux / macOS 都应有）。");
+    }
+    runPS("Expand-Archive -Force '" + archive + "' -DestinationPath '" + tmp + "'");
   }
   const zig = findZig(tmp);
   if (!zig) {
@@ -1320,7 +1326,13 @@ async function ensureDevZig(yes) {
     (link(dep.source).endsWith(".zip") ? "93" : "51") + "MB）到 " + path.relative(ROOT, dep.install) +
     " 吗？装了，其它平台的 #[cfg] 在本机也能 clippy。[y/N] ", { yes });
   if (ans === null || ans.trim().toLowerCase() !== "y") return false;
-  installDevZig(dep);
+  try {
+    installDevZig(dep);
+  } catch (e) {
+    // 可选件：装不上就如实说，交叉静态检查退回 cargo check；不替用户中断整个环境准备。
+    log("交叉 C 编译器没有装好：" + e.message);
+    return false;
+  }
   return devZigReady(dep);
 }
 

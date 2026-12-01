@@ -134,7 +134,11 @@ function probeRunnable(name, e) {
   for (const m of missing) {
     log("装 " + m.kind + " " + m.id + " ...");
     if (m.kind === "zig") {
-      if (!(await env.ensureDevZig(YES))) die("交叉 C 编译器没有装好（重跑会续用已校验的归档）：交叉静态检查会退回 cargo check。");
+      // 可选件：没装成不阻断环境准备，但如实说出来；--strict 才按缺项判失败。
+      if (!(await env.ensureDevZig(YES))) {
+        if (STRICT) die("交叉 C 编译器没有装好（重跑会续用已校验的归档）：交叉静态检查会退回 cargo check。");
+        bad("交叉 C 编译器没有装好：交叉静态检查会退回 cargo check（重跑 setup-dev 可重试）。");
+      }
       continue;
     }
     const ok =
