@@ -116,6 +116,9 @@ pub mod codes {
     pub const FENCE_DEGRADED_NET: &str = "fence.degraded.net";
     /// 目的：进程树围栏没装上，按如实降级继续执行（`cause` = 机制侧的稳定原因 id）。
     pub const FENCE_DEGRADED_TREE: &str = "fence.degraded.tree";
+    /// 目的：这次确实在围栏里跑过，附上可达范围（`write` = 可写根，`read` = 只读根个数，`net` = 网络档）。
+    /// 约束：只陈述范围，不断言因果——工具非零退出与「越界被拒」在这里仍是同一件事。
+    pub const FENCE_SCOPE: &str = "fence.scope";
     /// 目的：回执被 head+tail 预算截断（`total` / `head` / `tail` 字符数）。
     pub const RESULT_TRUNCATED: &str = "result.truncated";
     /// 目的：截断后怎么接着取——执行类（stdout 不是文件）。
@@ -147,6 +150,7 @@ pub mod codes {
         FENCE_DEGRADED_FS,
         FENCE_DEGRADED_NET,
         FENCE_DEGRADED_TREE,
+        FENCE_SCOPE,
         RESULT_TRUNCATED,
         RESULT_TRUNCATED_COMMAND,
         RESULT_TRUNCATED_READ,

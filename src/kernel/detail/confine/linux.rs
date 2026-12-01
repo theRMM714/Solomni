@@ -430,6 +430,8 @@ pub fn run_fenced(
     ];
     let required = (policy.require_fs && missing[0].1.is_some())
         || (policy.require_net && missing[1].1.is_some());
+    // 正向边界声明的前提：**这次要求的**围栏真的都装上了（一项没装上就不声明）。
+    let enforced = missing.iter().all(|(_, error, _)| error.is_none());
     // 这次要求强制且不许降级：如实拒绝执行（事实进通道，不往 stderr 打散文）。
     if required && !policy.allow_degraded {
         for (piece, error, mark) in missing {
@@ -444,6 +446,9 @@ pub fn run_fenced(
         if let Some(error) = error {
             report.degraded(piece, cause_of(error, mark));
         }
+    }
+    if enforced {
+        report.enforced();
     }
     spawn_tool(spec, command, report)
 }

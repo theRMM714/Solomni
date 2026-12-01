@@ -267,12 +267,13 @@ fn report_path(tag: &str) -> PathBuf {
     path
 }
 
-/// 目的：守门进程按结构化事件交出的事实（降级/拒绝/命令是否起过）。
+/// 目的：守门进程按结构化事件交出的事实（降级/拒绝/围栏是否真装上/命令是否起过）。
 ///   为什么探针要读它：守门进程不再往 stderr 写面向用户的散文，结论只能从事件里认。
 #[derive(Default, Debug)]
 pub struct FenceEvents {
     degraded: Vec<(String, String)>,
     refused: Vec<(String, String)>,
+    enforced: bool,
     exec: bool,
 }
 
@@ -297,6 +298,7 @@ impl FenceEvents {
             match v["e"].as_str() {
                 Some("degraded") => events.degraded.push(pair()),
                 Some("refused") => events.refused.push(pair()),
+                Some("enforced") => events.enforced = true,
                 Some("exec") => events.exec = true,
                 _ => {}
             }
@@ -328,6 +330,11 @@ impl FenceEvents {
             .any(|(_, cause)| cause.ends_with("-rejected"))
     }
 
+    /// 目的：这次要求的围栏是否真的都装上了（正向边界声明的前提）。
+    pub fn enforced(&self) -> bool {
+        self.enforced
+    }
+
     /// 目的：命令到底起过没有（有 exec 事件 = 起过，退出码才算工具自己的）。
     pub fn exec(&self) -> bool {
         self.exec
@@ -343,9 +350,10 @@ impl FenceEvents {
                 .join(",")
         };
         format!(
-            "degraded=[{}] refused=[{}] exec={}",
+            "degraded=[{}] refused=[{}] enforced={} exec={}",
             list(&self.degraded),
             list(&self.refused),
+            self.enforced,
             self.exec
         )
     }

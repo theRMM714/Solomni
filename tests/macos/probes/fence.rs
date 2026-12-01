@@ -187,6 +187,34 @@ fn env_unavailable_degrades_and_still_runs_the_command() {
         "降级是照跑，不是拒绝执行：{}",
         events.describe()
     );
+    assert!(
+        !events.enforced(),
+        "降级不能正面声明围栏成立：{}",
+        events.describe()
+    );
+}
+/// 围栏真装上时守门进程要**正面**说出来（`enforced` 事件）：回执的可达范围只认这条凭据。
+/// 约束：本机机制不产生实际约束时如实跳过——“没有降级”不能当“有围栏”。
+#[test]
+fn enforced_run_reports_that_the_fence_held() {
+    use crate::probe::{job_json, run_launcher_events, scratch, unenforced};
+    let dir = scratch("fence-enforced");
+    let spec = job_json(std::slice::from_ref(&dir), &dir, false);
+    let (code, out, err, events) = run_launcher_events(
+        &spec,
+        &format!("echo ok > {}", dir.join("ran.txt").display()),
+        &[],
+    );
+    if unenforced(&events, "fs") || unenforced(&events, "net") {
+        return;
+    }
+    assert_eq!(code, Some(0), "{} / {}", out, err);
+    assert!(
+        events.enforced(),
+        "围栏装上了就要正面说出来：{}",
+        events.describe()
+    );
+    assert!(events.exec(), "{}", events.describe());
 }
 /// 只读档（计划里的只读根）：授权的根**读得到、写不进**，而读写根照旧写得进。
 /// 三件事分开断言，才能区分"只读位生效"与"整条围栏坏了"。

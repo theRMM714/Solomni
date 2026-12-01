@@ -73,6 +73,32 @@ fn env_whitelist_drops_foreign_vars_and_moves_home_into_the_sandbox() {
     }
 }
 
+/// 目的：测试里普遍不关心可达范围——补一份最小计划（空的可写根、0 个只读根、断网）。
+fn plain_plan() -> FencePlan {
+    FencePlan {
+        agent: "probe".to_string(),
+        lease: String::new(),
+        cwd: PathBuf::from("demo").join("mods").join("m0"),
+        net: false.into(),
+        home: PathBuf::new(),
+        grants: Vec::new(),
+    }
+}
+
+/// 目的：给「只关心说明」的用例省掉可达范围参数。
+impl ProcTools {
+    fn assemble_plain(
+        &self,
+        out: String,
+        err: String,
+        timed_out: bool,
+        code: Option<i32>,
+        events: &[confine::Event],
+    ) -> crate::kernel::contracts::run::RunOutcome {
+        self.assemble(out, err, timed_out, code, events, &plain_plan())
+    }
+}
+
 /// 目的：把回执的说明压成码序列——断言只看稳定码，不看任何文案。
 fn codes_of(out: &crate::kernel::contracts::run::RunOutcome) -> Vec<&str> {
     out.notes.iter().map(|n| n.code.as_str()).collect()
@@ -87,27 +113,27 @@ fn receipt_markers_are_structured_codes() {
         std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
     );
 
-    let ok = tools.assemble("正常输出".to_string(), String::new(), false, Some(0), &[]);
+    let ok = tools.assemble_plain("正常输出".to_string(), String::new(), false, Some(0), &[]);
     assert!(ok.ok);
     assert_eq!(ok.severity, Severity::Info);
     assert_eq!(ok.output, "正常输出", "没有异常就不加任何标记");
     assert!(ok.notes.is_empty());
 
-    let with_err = tools.assemble("正文".to_string(), "警告".to_string(), false, Some(0), &[]);
+    let with_err = tools.assemble_plain("正文".to_string(), "警告".to_string(), false, Some(0), &[]);
     assert!(with_err.output.contains(STDERR_HEADER) && with_err.output.contains("警告"));
     assert!(with_err.notes.is_empty(), "stderr 只是正文分区，不是说明");
 
-    let failed = tools.assemble(String::new(), String::new(), false, Some(3), &[]);
+    let failed = tools.assemble_plain(String::new(), String::new(), false, Some(3), &[]);
     assert!(!failed.ok);
     assert_eq!(failed.severity, Severity::Error);
     assert!(failed.notes.is_empty(), "非 shell 执行的退出码不进说明");
 
-    let timed = tools.assemble(String::new(), String::new(), true, None, &[]);
+    let timed = tools.assemble_plain(String::new(), String::new(), true, None, &[]);
     assert!(!timed.ok);
     assert_eq!(codes_of(&timed), vec![codes::RUN_TIMEOUT]);
     assert!(timed.output.is_empty(), "文案不进正文");
 
-    let fenced = tools.assemble(
+    let fenced = tools.assemble_plain(
         String::new(),
         String::new(),
         false,
@@ -120,7 +146,7 @@ fn receipt_markers_are_structured_codes() {
 
     // 装配层不做截断：超限只由送回模型前的工具预算统一收口（units::business::tools::domain::budget）。
     let long = "字".repeat(20_000);
-    let whole = tools.assemble(long, String::new(), false, Some(0), &[]);
+    let whole = tools.assemble_plain(long, String::new(), false, Some(0), &[]);
     assert_eq!(whole.output.chars().count(), 20_000, "装配层原样交出");
     assert!(!whole.output.contains("[截断]"), "装配层不许自己加截断标记");
 }
@@ -135,7 +161,7 @@ fn fence_events_decide_the_receipt() {
         std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
     );
 
-    let degraded = tools.assemble(
+    let degraded = tools.assemble_plain(
         String::new(),
         String::new(),
         false,
@@ -155,7 +181,7 @@ fn fence_events_decide_the_receipt() {
     );
     assert!(degraded.output.is_empty(), "文案不进正文");
 
-    let net = tools.assemble(
+    let net = tools.assemble_plain(
         String::new(),
         String::new(),
         false,
@@ -167,7 +193,7 @@ fn fence_events_decide_the_receipt() {
     );
     assert_eq!(codes_of(&net), vec![codes::FENCE_DEGRADED_NET]);
 
-    let refused = tools.assemble(
+    let refused = tools.assemble_plain(
         String::new(),
         String::new(),
         false,
@@ -182,7 +208,7 @@ fn fence_events_decide_the_receipt() {
     assert_eq!(refused.severity, Severity::Error);
 
     // 工具自己退出 111：它真的跑过（有 exec），不能再报"命令未执行"。
-    let own_111 = tools.assemble(
+    let own_111 = tools.assemble_plain(
         String::new(),
         String::new(),
         false,
@@ -193,7 +219,7 @@ fn fence_events_decide_the_receipt() {
     assert!(own_111.notes.is_empty(), "退出码 111 不构成围栏结论");
 
     // 有事件但没有 exec 也没有拒绝（守门进程半路死了）：仍然如实说命令没跑起来。
-    let half = tools.assemble(
+    let half = tools.assemble_plain(
         String::new(),
         String::new(),
         false,
@@ -207,6 +233,74 @@ fn fence_events_decide_the_receipt() {
         codes_of(&half),
         vec![codes::FENCE_DEGRADED_FS, codes::FENCE_FAILED]
     );
+}
+
+/// 正向边界声明只认 `enforced`：围栏真的装上且工具失败时才说范围，其余一概不说。
+/// 约束：参数是机器可读的范围事实，不带因果断言（越界与否由工具自己的输出决定）。
+#[test]
+fn fence_scope_is_declared_only_when_the_fence_held() {
+    use crate::kernel::contracts::fence::Grant;
+    use confine::{Cause, Event, Piece};
+    let tools = ProcTools::new(
+        PathBuf::from("solomni"),
+        PathBuf::from("target").join("test-scratch"),
+        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+    );
+    let home = PathBuf::from("demo").join(".agent").join("probe");
+    let shared = PathBuf::from("demo").join("shared");
+    let scoped = FencePlan {
+        home: home.clone(),
+        grants: vec![Grant::write_tree(home.clone()), Grant::read_tree(shared.clone())],
+        ..plain_plan()
+    };
+
+    let failed = tools.assemble(
+        String::new(),
+        String::new(),
+        false,
+        Some(3),
+        &[Event::Enforced, Event::Exec],
+        &scoped,
+    );
+    assert_eq!(codes_of(&failed), vec![codes::FENCE_SCOPE]);
+    assert_eq!(failed.severity, Severity::Info, "范围是事实，不当异常");
+    let args = &failed.notes[0].args;
+    assert_eq!(
+        args.get("write").map(String::as_str),
+        Some(home.to_string_lossy().as_ref()),
+        "可写根只列 home 与写授予"
+    );
+    assert_eq!(args.get("read").map(String::as_str), Some("1"));
+    assert_eq!(args.get("net").map(String::as_str), Some("off"));
+    assert!(!args.contains_key("cause"), "范围说明不带因果");
+
+    // 工具成功退出：没有要解释的失败，不附范围。
+    let ok = tools.assemble(
+        String::new(),
+        String::new(),
+        false,
+        Some(0),
+        &[Event::Enforced, Event::Exec],
+        &scoped,
+    );
+    assert!(ok.notes.is_empty(), "成功退出不附范围：{:?}", codes_of(&ok));
+
+    // 围栏没装上（降级）：不能说成“在围栏里跑的”。
+    let degraded = tools.assemble(
+        String::new(),
+        String::new(),
+        false,
+        Some(3),
+        &[
+            Event::Degraded {
+                piece: Piece::Fs,
+                cause: Cause::Unavailable,
+            },
+            Event::Exec,
+        ],
+        &scoped,
+    );
+    assert_eq!(codes_of(&degraded), vec![codes::FENCE_DEGRADED_FS]);
 }
 
 /// 这趟执行的要求：缺机制且不允许降级时拒绝；允许降级或选无沙箱时放行；"允许联网"不再要求网络围栏。

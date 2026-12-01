@@ -485,12 +485,15 @@ pub fn run_fenced(
     } else {
         &[Piece::Fs]
     };
+    // 正向边界声明的前提：这次要求的围栏真的都装上了（有一项降级就不声明）。
+    let mut enforced = true;
     if join_kill_on_close_job(MAX_PROCESSES).is_err() {
         if policy.require_tree && !policy.allow_degraded {
             report.refused(Piece::Tree, Cause::Unavailable);
             return FENCE_FAILED;
         }
         report.degraded(Piece::Tree, Cause::Unavailable);
+        enforced = false;
     }
     let strict = (policy.require_fs || policy.require_net) && !policy.allow_degraded;
     // 回环中继档同样不许降级：一降级就没有容器，等于白送整个宿主回环（比断网还宽）。
@@ -551,6 +554,9 @@ pub fn run_fenced(
     free_sid(sid);
     match outcome {
         Ok(code) => {
+            if enforced {
+                report.enforced();
+            }
             report.exec();
             code
         }

@@ -18,6 +18,7 @@ fence-refused = [围栏] 按本次执行的围栏要求拒绝执行：命令未�
 fence-degraded-fs = [围栏] 文件系统围栏这次没装上：按如实降级继续执行（可达范围没有强制）
 fence-degraded-net = [围栏] 网络围栏这次没装上：按如实降级继续执行（出站没有强制）
 fence-degraded-tree = [围栏] 进程树围栏这次没装上：工具退出后它拉起的子孙进程可能不被一并终止
+fence-scope = [围栏] 这次是在围栏里跑的：可写 { $write }；只读根 { $read } 个；网络 { $net }。非零退出不代表越界被拒
 result-truncated = [结果截断] 输出共 { $total } 字符；保留开头 { $head } 与结尾 { $tail } 字符。
 result-truncated-command = 需要更多请缩小命令的输出（只取要看的行、或用 head/tail 之类的筛选），或把输出写到文件再用 read 分段查看。
 result-truncated-read = 需要更多请用 offset/limit 分段读取。

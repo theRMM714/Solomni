@@ -178,23 +178,28 @@
   scope: global
   level: T3
   why: |
-    回执不再声称失败原因：围栏拒绝发生在工具子进程内部（ACL / Landlock / seatbelt / 容器 SID），
-    守门进程只看得到退出码与被本地化的 OS 文案，任何平台都没有「本次确被围栏拒绝」的机器可读事实，
-    因此回执只交退出码与信号（`shell.exit` / `shell.signal` 等稳定码），可达范围与网络状态只进
-    工具行的结构化事实（`ShellFacts`，`src/units/business/tools/domain/shell.rs`），界面可见、模型不可见。
-    代价是**模型侧没有可靠信号**：围栏里的越界失败与普通失败在模型眼里一样，
-    模型不会知道「可达哪里」；直接补固定提示会退回「任何非零退出都像越界」的老问题。
+    回执不声称失败原因：围栏拒绝发生在工具子进程内部（ACL / Landlock / seatbelt / 容器 SID），
+    守门进程只看得到退出码与被本地化的 OS 文案，任何平台都没有「本次确被围栏拒绝」的机器可读事实。
+    **可达范围这一半已经收口**：守门进程在「这次要求的围栏真的都装上了」时发 `enforced` 事件，
+    父进程据它给回执补 `fence.scope`（可写根清单 / 只读根个数 / 网络档，机器可读、不带因果），
+    无沙箱或任一项降级时不带——见 `docs/kernel/README.md` 的「二、工具进程与守门协议」。
+    剩下的代价是**模型侧仍分不清「越界被拒」与普通失败**：两条在模型眼里一样；
+    而把「被拒」变成可信事实的唯一通用办法是自己当被围对象，工具却是任意第三方程序，不成立。
   how: |
-    1) 找平台侧的带外信号：Linux 的 seccomp user notification / fanotify / audit，Windows 的 ETW ACL 拒绝事件，
-       macOS 的 seatbelt 拒绝日志（`log stream` 的 sandbox 子系统）；只取「本次 pid 的拒绝」这一事实；
-    2) 守门进程把它表达成回执说明的稳定码（例如 `fence.denied`，参数只放路径类别，不放人读句子）；
-    3) 只有拿到该码时才在生产回执里附「可达范围」说明，普通非零退出保持现状；
+    1) 先拿平台带外事实，且只认「本次 pid 的拒绝」：Linux 的 seccomp user notification
+       （`SECCOMP_USER_NOTIF`：要自建 supervisor，man 明确 "not intended as a method implementing security policy"）
+       或 Landlock 6.17 起的 `AUDIT_LANDLOCK_ACCESS`（读审计要 `CAP_AUDIT_READ`）；
+       macOS 的统一日志 `subsystem=com.apple.sandbox.reporting` / `category=violation`（异步、pid 只在正文，
+       须解析文本 + 时间窗关联，pid 复用与日志延迟使它不完全可靠）；Windows 的 4663 审计或 ETW；
+    2) 该事实进守门进程结构化回报的同一协议（新事件，如 `denied`，参数只放路径类别，不放人读句子）；
+    3) 只有拿到该事件时才在回执里补「越界被拒」，普通非零退出保持只给 `fence.scope`；
     4) 补用例：普通非零退出不带该说明、真越界带该说明；平台证据记在 `tests/<平台>/gaps.yaml`。
   accept: |
-    沙箱里一次真实的范围外读写被拒时，模型回执带 `fence.denied` 说明（含可达范围）；
-    普通非零退出不带该说明；`cargo test --bin solomni` 与 `node run-tests.js` 全绿。
+    沙箱里一次真实的范围外读写被拒时，模型回执多一条「被围栏拒绝」的说明（参数是路径类别）；
+    普通非零退出只有 `fence.scope`、不带该说明；`cargo test --bin solomni` 与 `node run-tests.js` 全绿。
   blocked_by: |
-    需要平台带外信号（seccomp notif / ETW / seatbelt 日志）；当前机制层只有退出码与输出
+    需要平台带外信号（seccomp notif / Landlock 审计 / ETW / seatbelt 日志），都要求特权或文本解析；
+    当前机制层只有退出码、输出与守门进程自己的结构化回报
 
 - id: receipt.business-text
   scope: global

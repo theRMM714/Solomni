@@ -3,7 +3,7 @@
 //! 不管：命令行与可达范围的策略（由调用方派生后传入）；命令来自 module.yaml，JSON 参数走 stdin（不进命令行）。
 //! 联动：围栏机制在 confine；ProcessRunner 端口形状见 src/kernel/ports.rs。
 
-use crate::kernel::contracts::fence::FencePlan;
+use crate::kernel::contracts::fence::{Access, FencePlan, NetPolicy};
 use crate::kernel::contracts::note::{Note, Severity, codes, severity_of};
 use crate::kernel::contracts::run::RunOutcome;
 use crate::kernel::detail::confine;
@@ -334,9 +334,9 @@ impl ProcTools {
             events
         };
         let mut outcome = if plan.shell {
-            self.assemble_shell(out, err, timed_out, cancelled, code, plan.timeout, &events)
+            self.assemble_shell(out, err, timed_out, cancelled, code, plan.timeout, &events, fence)
         } else {
-            self.assemble(out, err, timed_out, code, &events)
+            self.assemble(out, err, timed_out, code, &events, fence)
         };
         // 用户裁决"本轮无围栏跑一次"：这次执行在回执里**如实标为无围栏**（模型与用户都看得到）。
         // 说明文本来自裁决端口（业务文案，见 tests/gaps.yaml 的 P1 缺口）；轻重是机制事实：围栏收窄 = 需留意。
@@ -372,6 +372,7 @@ impl ProcTools {
         code: Option<i32>,
         timeout: Duration,
         events: &[confine::Event],
+        fence: &FencePlan,
     ) -> RunOutcome {
         let end = if cancelled {
             crate::kernel::domain::receipt::ShellEnd::Cancelled
@@ -384,7 +385,9 @@ impl ProcTools {
         };
         let receipt = crate::kernel::domain::receipt::shell_receipt(&out, &err, end);
         let mut notes = receipt.notes;
-        notes.extend(fence_notes(events));
+        // 正向声明只在「工具自己以非零码结束」时有意义：超时与用户停止没有工具自己的退出码可解释。
+        let failed = !cancelled && !timed_out && matches!(code, Some(code) if code != 0);
+        notes.extend(fence_notes(events, fence, failed));
         if fence_refused_to_run(events, code) {
             notes.push(Note::error(codes::FENCE_FAILED));
         }
@@ -404,7 +407,7 @@ pub(crate) fn kill_tree(child: &mut std::process::Child) {
 
 /// 目的：把守门进程交回的事实翻成回执说明——降级与拒绝各自一条（码 + 机器可读参数，人话在边缘渲染）。
 /// 约束：只在**真的收到**事件时出说明；收不到事件就一个字都不编（未知就是未知）。
-fn fence_notes(events: &[confine::Event]) -> Vec<Note> {
+fn fence_notes(events: &[confine::Event], fence: &FencePlan, failed: bool) -> Vec<Note> {
     let mut notes = Vec::new();
     for event in events {
         if let confine::Event::Refused { piece, cause } = event {
@@ -425,7 +428,49 @@ fn fence_notes(events: &[confine::Event]) -> Vec<Note> {
             notes.push(Note::warning(code).arg("cause", cause.id()));
         }
     }
+    // 正向边界声明：只有守门进程说「要求的围栏都装上了」，且工具又确实失败时，才附可达范围。
+    // 这里不解释失败原因（围栏里的越界与普通失败仍是同一件事），只把「可达哪里」交成机器可读字段。
+    if failed && events.iter().any(|event| matches!(event, confine::Event::Enforced)) {
+        notes.push(
+            Note::info(codes::FENCE_SCOPE)
+                .arg("write", write_roots_text(fence))
+                .arg("read", read_roots(fence).to_string())
+                .arg("net", net_scope(&fence.net)),
+        );
+    }
     notes
+}
+
+/// 目的：可达范围里的可写根——与授权同一份清单（`FencePlan::write_roots`：私有沙箱 + 写授予）。
+/// 约束：多条用 `;` 连成一条字符串（说明参数只放数据，形状稳定）；没有可写根时写 `none`，免得文案里空一格。
+fn write_roots_text(fence: &FencePlan) -> String {
+    let roots = fence.write_roots();
+    if roots.is_empty() {
+        return "none".to_string();
+    }
+    roots
+        .iter()
+        .map(|path| path.display().to_string())
+        .collect::<Vec<String>>()
+        .join(";")
+}
+
+/// 目的：可达范围里的只读根个数——与授权同一份清单（`Grant::access` 为 `Read` 的条数）。
+fn read_roots(fence: &FencePlan) -> usize {
+    fence
+        .grants
+        .iter()
+        .filter(|grant| grant.access == Access::Read)
+        .count()
+}
+
+/// 目的：网络档的稳定 id（说明参数只放机器可读值，人话在边缘渲染）。
+fn net_scope(net: &NetPolicy) -> &'static str {
+    match net {
+        NetPolicy::Off => "off",
+        NetPolicy::Public => "public",
+        NetPolicy::Local { .. } => "local",
+    }
 }
 
 /// 目的：这才是「守门进程没把命令跑起来」的判据：固定退出码 + 没有 exec 事件 + 没有拒绝事件。
@@ -436,7 +481,7 @@ fn fence_refused_to_run(events: &[confine::Event], code: Option<i32>) -> bool {
     }
     !events.iter().any(|event| match event {
         confine::Event::Exec | confine::Event::Refused { .. } => true,
-        confine::Event::Degraded { .. } => false,
+        confine::Event::Degraded { .. } | confine::Event::Enforced => false,
     })
 }
 
@@ -457,13 +502,15 @@ impl ProcTools {
         timed_out: bool,
         code: Option<i32>,
         events: &[confine::Event],
+        fence: &FencePlan,
     ) -> RunOutcome {
         let ok = !timed_out && code == Some(0);
         let mut notes = Vec::new();
         if timed_out {
             notes.push(Note::error(codes::RUN_TIMEOUT));
         }
-        notes.extend(fence_notes(events));
+        let failed = !timed_out && matches!(code, Some(code) if code != 0);
+        notes.extend(fence_notes(events, fence, failed));
         // 只有「守门进程没把命令跑起来」才是围栏没进入：它自己退 111 不算（见 fence_refused_to_run）。
         if fence_refused_to_run(events, code) {
             notes.push(Note::error(codes::FENCE_FAILED));

@@ -389,6 +389,11 @@ fn env_unavailable_degrades_and_still_runs_the_command() {
         "降级是照跑，不是拒绝执行：{}",
         events.describe()
     );
+    assert!(
+        !events.enforced(),
+        "降级不能正面声明围栏成立：{}",
+        events.describe()
+    );
     // 这一路**不写**本机任何权限项：与「我们写错了」那条拒绝执行的路径形成对照，
     // 也让"降级照跑"不等于"偷偷动了本机状态"这一点可判。
     assert!(

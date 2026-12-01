@@ -97,13 +97,16 @@ impl Cause {
 }
 
 /// 目的：守门进程对本次执行说的一条结构化事实。
-/// 约束：`Exec` 是「命令真的被执行过」的唯一凭据——工具自己退出 111 与守门进程拒绝执行靠它区分。
+/// 约束：`Exec` 是「命令真的被执行过」的唯一凭据——工具自己退出 111 与守门进程拒绝执行靠它区分；
+///   `Enforced` 是「本次要求的围栏真的都装上了」的唯一凭据，正向边界声明（`fence.scope`）只认它。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Event {
     /// 这块围栏没装上，按如实降级继续执行。
     Degraded { piece: Piece, cause: Cause },
     /// 按本次执行的围栏要求拒绝执行（工具进程没有起，命令未执行）。
     Refused { piece: Piece, cause: Cause },
+    /// 这次要求的围栏都装上了（没有降级、没有拒绝）。
+    Enforced,
     /// 围栏装好后真的起了工具进程。
     Exec,
 }
@@ -118,6 +121,7 @@ impl Event {
             Event::Refused { piece, cause } => {
                 json!({"v": VERSION, "e": "refused", "piece": piece.id(), "cause": cause.id()})
             }
+            Event::Enforced => json!({"v": VERSION, "e": "enforced"}),
             Event::Exec => json!({"v": VERSION, "e": "exec"}),
         };
         value.to_string()
@@ -153,6 +157,7 @@ pub(crate) fn parse(text: &str) -> Vec<Event> {
                     piece: piece?,
                     cause: cause?,
                 }),
+                "enforced" => Some(Event::Enforced),
                 "exec" => Some(Event::Exec),
                 _ => None,
             }
@@ -195,6 +200,11 @@ impl Sink {
     /// 目的：按本次执行的围栏要求拒绝执行（命令没有起）。
     pub fn refused(&self, piece: Piece, cause: Cause) {
         self.emit(Event::Refused { piece, cause });
+    }
+
+    /// 目的：这次要求的围栏都装上了——正向边界声明（`fence.scope`）的凭据。
+    pub fn enforced(&self) {
+        self.emit(Event::Enforced);
     }
 
     /// 目的：工具进程已经起来（围栏装完之后）——「命令执行过」的凭据。
