@@ -1042,7 +1042,8 @@ function findZig(root) {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) subdirs.push(p);
-      else if (e.name === "zig") return p;
+      // Windows 的 Zig 归档里可执行文件叫 zig.exe，其它平台叫 zig。
+      else if (e.name === "zig" || e.name === "zig.exe") return p;
     }
     for (const d of subdirs) {
       const found = walk(d, depth + 1);
@@ -1137,7 +1138,7 @@ function installBuildCC(dep) {
   }
   writeZigWrappers(tmp, zig);
   fs.rmSync(dep.install, { recursive: true, force: true });
-  fs.renameSync(tmp, dep.install);
+  renameDir(tmp, dep.install);
   fs.rmSync(archive, { force: true });
   log("project-local C toolchain ready: " + path.relative(ROOT, dep.install));
 }
@@ -1175,6 +1176,178 @@ async function ensureBuildCC(yes) {
   installBuildCC(dep);
   registerBuildCC();
   return buildCCReady(dep);
+}
+
+/**
+ * 目的：交叉静态检查要的 Zig 描述——版本 / 安装位置 / 下载源来自 dev-tools.js（开发环境清单的唯一真相）。
+ * 返回：下载与安装要的字段；清单缺条目、或 links.yaml 没有该平台的下载源时给 null。
+ */
+function devZigDep() {
+  const dev = require("./dev-tools.js").zig;
+  if (!dev || !dev.install || !dev.version) return null;
+  const source = (dev.sources || {})[TARGET_KEY];
+  // 清单登记的下载源必须在 links.yaml 里真有：两处名字对不上就如实返回 null（调用方 env-skip），不猜。
+  if (!source || !Object.prototype.hasOwnProperty.call(LINKS, source)) return null;
+  return { version: dev.version, install: path.join(ROOT, dev.install), source };
+}
+
+/** 目的：交叉 C 编译器的包装器在场 = 已装好（包装由安装最后一步写，缺它就是半套）。 */
+function devZigReady(dep) {
+  return !!dep && fs.existsSync(path.join(dep.install, "bin", "zigcc.js"));
+}
+
+/**
+ * 目的：把 Zig 包成 cc-rs 认得的交叉编译器与归档器（只用字符串命令，cc-rs 不接受带引号的路径）。
+ * 为什么用 Node 脚本：Windows 没有 POSIX sh，三种宿主上用同一份实现；命令形态是「<项目内 node> <包装器>」。
+ * 为什么翻译 target 放进环境变量：Rust 三元组到 Zig 目标名的对照只在 dev-tools.js 写一次，包装器不重复实现。
+ * 约束：调用方必须带 SOLOMNI_ZIG_TARGET；Zig 缓存钉在安装目录内，不写 ~/.cache/zig。
+ */
+function writeDevZigWrappers(install, zig) {
+  const rel = path.relative(install, zig).split(path.sep).join("/");
+  const bin = path.join(install, "bin");
+  fs.mkdirSync(bin, { recursive: true });
+  const prelude = [
+    '"use strict";',
+    "// 开发门禁的交叉 C 编译器包装（不进发行版）：把 cc-rs 的调用交给 Zig。",
+    "// 约束：目标名由调用方用 SOLOMNI_ZIG_TARGET 给出；Zig 缓存钉在安装目录内，不写 ~/.cache/zig。",
+    'const { spawnSync } = require("node:child_process");',
+    'const path = require("node:path");',
+    'const ZIG = path.join(__dirname, "..", ' + JSON.stringify(rel) + ");",
+    'const CACHE = path.join(__dirname, "..", "cache");',
+    "const env = Object.assign({}, process.env, {",
+    '  ZIG_GLOBAL_CACHE_DIR: process.env.ZIG_GLOBAL_CACHE_DIR || path.join(CACHE, "global"),',
+    '  ZIG_LOCAL_CACHE_DIR: process.env.ZIG_LOCAL_CACHE_DIR || path.join(CACHE, "local"),',
+    "});",
+  ];
+  const tail = [
+    'const r = spawnSync(ZIG, argv, { stdio: "inherit", env });',
+    "process.exit(r.error || r.status === null ? 1 : r.status);",
+    "",
+  ];
+  fs.writeFileSync(path.join(bin, "zigcc.js"), prelude.concat([
+    "// cc-rs 给的是 Rust 三元组（--target=x86_64-unknown-linux-gnu），Zig 只认自己的目标名。",
+    "const target = process.env.SOLOMNI_ZIG_TARGET;",
+    "if (!target) {",
+    '  console.error("zigcc: 缺少 SOLOMNI_ZIG_TARGET（这个包装只服务交叉静态检查）");',
+    "  process.exit(1);",
+    "}",
+    'const argv = ["cc"];',
+    "for (let i = 0; i < process.argv.length - 2; i++) {",
+    "  const a = process.argv[i + 2];",
+    '  if (a === "--target") { i++; argv.push("-target", target); continue; }',
+    '  if (a.startsWith("--target=")) { argv.push("-target", target); continue; }',
+    "  argv.push(a);",
+    "}",
+  ], tail).join("\n") + "\n");
+  fs.writeFileSync(path.join(bin, "zigar.js"), prelude.concat([
+    'const argv = ["ar"].concat(process.argv.slice(2));',
+  ], tail).join("\n") + "\n");
+}
+
+/**
+ * 目的：目录整搬（解包临时目录变成正式安装目录），带重试。
+ * 为什么重试：Windows 上杀毒扫描新解出的几万个文件时会短暂占用目录，rename 拿到 EPERM / EBUSY 是瞬时的。
+ * 返回：成功后目录已就位；重试用尽抛出最后一次错误。
+ */
+function renameDir(from, to) {
+  for (let i = 0; ; i++) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch (e) {
+      if (i >= 10 || (e.code !== "EPERM" && e.code !== "EBUSY" && e.code !== "EACCES")) throw e;
+      // 同步等 300ms：安装本身是同步流程，Node 主线程上 Atomics.wait 可用，不必为一次重试拆成异步。
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+    }
+  }
+}
+
+/**
+ * 目的：把清单里的 Zig 装成开发期交叉 C 编译器（只给门禁的交叉静态检查，产品运行期那份另装）。
+ * 约束：先解到临时目录再 rename；只有完整解出 Zig 并写好包装才替换旧目录。
+ */
+function installDevZig(dep) {
+  const url = link(dep.source);
+  const want = link(dep.source + ".sha256").toLowerCase();
+  fs.mkdirSync(TOOLS, { recursive: true });
+  const zip = url.endsWith(".zip");
+  const archive = path.join(TOOLS, zip ? "dev-zig.zip" : "dev-zig.tar.xz");
+  // 上次中断留下的归档只要校验值对就直接用：整份重下 93MB 是纯浪费。
+  if (fs.existsSync(archive) && sha256File(archive) === want) {
+    log("reusing verified archive " + path.relative(ROOT, archive));
+  } else {
+    fs.rmSync(archive, { force: true });
+    log("downloading " + url + (zip ? " (about 93 MB)" : " (about 51 MB)"));
+    if (!download(url, archive, false)) {
+      die("下载没有完成（网络中断？）。重跑会续用校验通过的归档，否则重下整份；也可以手动把归档放到 " + archive + "。");
+    }
+    verifyArchiveHash(archive, dep, url, want);
+  }
+  const tmp = dep.install + ".tmp-" + process.pid;
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.mkdirSync(tmp, { recursive: true });
+  log("extracting Zig...");
+  const tar = spawnSync("tar", ["-xf", archive, "-C", tmp], { stdio: "inherit" });
+  if (tar.error || tar.status !== 0) {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    die("解包 " + archive + " 失败：检查系统 tar（Windows 10+ 也自带 bsdtar，能直接解 .zip）。");
+  }
+  const zig = findZig(tmp);
+  if (!zig) {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    die("解出的包里找不到 zig 可执行文件：" + path.relative(ROOT, tmp));
+  }
+  writeDevZigWrappers(tmp, zig);
+  fs.rmSync(dep.install, { recursive: true, force: true });
+  fs.mkdirSync(path.dirname(dep.install), { recursive: true });
+  renameDir(tmp, dep.install);
+  fs.rmSync(archive, { force: true });
+  log("cross C compiler ready: " + path.relative(ROOT, dep.install));
+}
+
+/**
+ * 目的：征得同意后装好开发期交叉 C 编译器；返回是否可用。
+ * 约束：可选件——不装时交叉静态检查退回 cargo check，缺 C 工具链的目标按 env-skip 如实记账。
+ */
+async function ensureDevZig(yes) {
+  const dep = devZigDep();
+  if (!dep) {
+    log("dev-tools.js 没有登记本平台的交叉 C 编译器（" + TARGET_KEY + "）：跳过");
+    return false;
+  }
+  if (devZigReady(dep)) return true;
+  const ans = await ask("装交叉 C 编译器（Zig " + dep.version + "，约 " +
+    (link(dep.source).endsWith(".zip") ? "93" : "51") + "MB）到 " + path.relative(ROOT, dep.install) +
+    " 吗？装了，其它平台的 #[cfg] 在本机也能 clippy。[y/N] ", { yes });
+  if (ans === null || ans.trim().toLowerCase() !== "y") return false;
+  installDevZig(dep);
+  return devZigReady(dep);
+}
+
+/**
+ * 目的：给一条交叉目标算出跑 clippy 要的 C 编译器环境变量（cc-rs 认 CC_<下划线三元组> 这套）。
+ * 为什么必须成对给：ring 等 C 依赖既编译也要归档；只给 CC 时归档器按宿主默认，跨架构会错。
+ * 约束：cc-rs 把 CC_* 的值按空格切成「程序 + 参数」，**不支持引号**——项目内 node 或安装路径含空格就没法用。
+ * 返回：{ env, why }；env 为 null 时 why 是如实的环境结论（调用方退回 cargo check 并 env-skip）。
+ */
+function crossCC(triple) {
+  const target = require("./dev-tools.js").targets.find((t) => t.triple === triple);
+  if (!target || !target.zig) return { env: null, why: "本平台没有该目标的 Zig 交叉编译器（改用系统工具链）" };
+  const dep = devZigDep();
+  if (!devZigReady(dep)) return { env: null, why: "交叉 C 编译器未安装：node setup-dev.js --yes" };
+  const node = projectNodeBin();
+  if (!node) return { env: null, why: "项目内 node 不在场，拼不出交叉 C 编译器命令" };
+  const cc = path.join(dep.install, "bin", "zigcc.js");
+  const ar = path.join(dep.install, "bin", "zigar.js");
+  if (/\s/.test(node) || /\s/.test(cc)) {
+    return { env: null, why: "项目路径含空格：cc-rs 的 CC_* 不支持带引号的路径" };
+  }
+  const key = triple.replace(/-/g, "_");
+  const env = { SOLOMNI_ZIG_TARGET: target.zig };
+  env["CC_" + key] = node + " " + cc;
+  env["CXX_" + key] = node + " " + cc;
+  env["AR_" + key] = node + " " + ar;
+  return { env, why: "Zig " + dep.version + " 交叉 C 编译器" };
 }
 
 /**
@@ -1447,6 +1620,6 @@ async function main() {
 
 // 只导出入口层（dev.js / setup-dev.js / start.js / 门禁的 tests/lib/proc.js）真正用到的这些；
 // 路径常量、下载与安装细节是这个文件自己的实现。readToolchainDep / installIdentity 供自检钉住跨语言身份口径。
-module.exports = { resolve, ensure, ensureProject, pinTemp, findProjectCargo, probeBuild, readToolchainDep, installIdentity, projectNodeBin, reexecProjectNode, holdConsoleWhile };
+module.exports = { resolve, ensure, ensureProject, pinTemp, findProjectCargo, probeBuild, readToolchainDep, installIdentity, projectNodeBin, reexecProjectNode, holdConsoleWhile, devZigDep, devZigReady, ensureDevZig, crossCC };
 
 if (require.main === module) main();

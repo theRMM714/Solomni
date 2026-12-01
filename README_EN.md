@@ -119,7 +119,8 @@ node dev.js test|fmt|clippy   # one-layer dev commands; cargo only runs through 
 
 - The **item inventory** of the dev environment is [dev-tools.js](dev-tools.js) (the single authority): `setup-dev.js`
   installs per it, `run-tests.js` checks / `env-skip`s per it. Required: rustfmt / clippy / cargo-audit / cargo-deny
-  (the T0 checks themselves); optional: cross targets (the CI three-platform matrix is authoritative) and
+  (the T0 checks themselves); optional: cross targets plus the cross C compiler (with them, other platforms'
+  `#[cfg]` gets clippy'd on your machine too; the CI three-platform matrix stays authoritative) and
   llvm-tools-preview / cargo-llvm-cov (coverage discovery mode).
 - Why it is separate from the runtime environment: people who only run the product do not need any of it, and the
   gate still runs on a runtime-only machine — missing optional items are reported as `env-skip`, never silently.

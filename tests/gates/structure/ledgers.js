@@ -72,6 +72,13 @@ function links(root) {
   };
   // 消费点：环境层（rustup / MinGW 引导）与依赖清单的 source（工具链与产品侧下载源都在 dependencies.yaml）。
   scanLinkUses(path.join(root, "env.js"));
+  // 开发环境清单也按名字登记下载源（dev-tools.js 的 zig.sources），由 env.js 解析成 link()：引用了键就算消费点。
+  const toolsFile = path.join(root, "dev-tools.js");
+  if (fs.existsSync(toolsFile)) {
+    for (const m of fs.readFileSync(toolsFile, "utf8").matchAll(/"([A-Za-z0-9_.-]+)"/g)) {
+      if (declared.has(m[1])) used.add(m[1]);
+    }
+  }
   const depsFile = path.join(root, "dependencies.yaml");
   if (fs.existsSync(depsFile)) {
     for (const m of fs.readFileSync(depsFile, "utf8").matchAll(/^\s*source:\s*([A-Za-z0-9_.:/-]+)\s*$/gm)) {

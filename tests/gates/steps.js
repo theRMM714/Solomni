@@ -20,10 +20,16 @@ function installedTargets(ctx) {
   return r.out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
 }
 
-/** 交叉检查失败是不是"本机没有该平台的 C 工具链 / SDK"这类环境结论（只对 macOS 判定，别处一律当失败）。 */
+/**
+ * 交叉检查失败是不是"本机没有该平台的 C 工具链 / SDK"这类环境结论（不是代码问题）。
+ * 判据只认工具链侧的证词：cc-rs 起不来编译器、编译器找不到、Apple 专属编译选项不被 host 编译器接受。
+ * 其余一律算失败——把真代码错误说成环境结论，等于让门禁自己撒谎。
+ */
 function crossEnvLimited(target, out) {
-  if (!target.includes("apple-darwin")) return false;
-  return /unrecognized command-line option '-arch'/.test(out) || /-mmacosx-version-min/.test(out) || /error occurred in cc-rs/.test(out);
+  if (/error occurred in cc-rs/.test(out)) return true;
+  if (/failed to find tool/.test(out)) return true;
+  if (/unrecognized command-line option '-arch'/.test(out) || /-mmacosx-version-min/.test(out)) return true;
+  return target.includes("apple-darwin") && /SDK|linker 'cc' not found/.test(out);
 }
 
 /** 依赖重复治理记录：tests/dependency-policy.json；读不动就是治理链断了，门禁要红而不是静默放行。 */
@@ -228,41 +234,49 @@ const STEPS = [
   },
   {
     id: "cross-check",
-    name: "T0 交叉类型检查",
+    name: "T0 交叉静态检查",
     deps: [],
-    inputs: ["src/**/*.rs", "tests/**/*.rs", "Cargo.toml", "dev-tools.js"],
+    inputs: ["src/**/*.rs", "tests/**/*.rs", "Cargo.toml", "dev-tools.js", "env.js"],
     run(ctx) {
       // 开发机专属：CI 由三平台矩阵各自原生编译 --all-targets 覆盖，这里不跑。
       if (process.env.CI) {
-        ctx.step.announce("T0 交叉类型检查");
+        ctx.step.announce("T0 交叉静态检查");
         ctx.step.announceDone("skip-platform", "CI 各平台原生编译已覆盖");
         finish(ctx, {
-          step: "T0 交叉类型检查",
+          step: "T0 交叉静态检查",
           status: "skip-platform",
-          detail: "CI：三平台矩阵各自原生 cargo check --all-targets 已覆盖本平台；交叉检查是开发机补齐它平台的手段，这里不跑",
+          detail: "CI：三平台矩阵各自原生 cargo clippy --all-targets 已覆盖本平台；交叉检查是开发机补齐它平台的手段，这里不跑",
         });
         return;
       }
       const installed = installedTargets(ctx);
+      const envLayer = require(path.join(ctx.root, "env.js"));
       for (const target of ctx.crossTargets) {
-        const label = "T0 交叉类型检查（" + target + "）";
+        const label = "T0 交叉静态检查（" + target + "）";
         ctx.step.announce(label);
         if (!installed || !installed.includes(target)) {
           ctx.step.announceDone("env-skip", "未安装该 target");
           finish(ctx, { step: label, status: "env-skip", detail: "未安装 " + target + "：rustup target add " + target });
           continue;
         }
+        // 有交叉 C 编译器（dev-tools.js 登记的 Zig）就跑 clippy，口径与原生一致；没有只做类型检查。
         // --all-targets：平台专属的测试代码本机也不编译，必须一起查（CI 就是在 Windows 上这样红的）。
-        const r = ctx.proc.sh("cargo", ["check", "--target", target, "--all-targets", "--color", "never"]);
+        const cross = envLayer.crossCC(target);
+        const clippy = !!cross.env;
+        const args = clippy
+          ? ["clippy", "--target", target, "--all-targets", "--color", "never", "--", "-D", "warnings"]
+          : ["check", "--target", target, "--all-targets", "--color", "never"];
+        const r = ctx.proc.sh("cargo", args, 600000, cross.env || null);
+        const mode = clippy ? "clippy -D warnings（" + cross.why + "）" : "cargo check（" + cross.why + "）";
         if (r.code === 0) {
           ctx.step.announceDone("完成", "");
-          finish(ctx, { step: label, status: "pass", detail: "" });
+          finish(ctx, { step: label, status: "pass", detail: mode });
         } else if (crossEnvLimited(target, r.out)) {
           ctx.step.announceDone("env-skip", "本机没有该平台的 C 工具链 / SDK");
-          finish(ctx, { step: label, status: "env-skip", detail: "本机无法交叉编译 " + target + "（缺 Apple SDK / 交叉 C 工具链）：真实检查归该平台的真机 CI" });
+          finish(ctx, { step: label, status: "env-skip", detail: "本机无法交叉编译 " + target + "（" + cross.why + "）：真实检查归该平台的真机 CI" });
         } else {
-          ctx.step.announceDone("失败", "编译失败");
-          finish(ctx, { step: label, status: "fail", detail: "交叉类型检查失败（平台专属代码本机不编译）：" + (r.error || "") + " 日志：" + r.log, raw: r.out.slice(-1200) });
+          ctx.step.announceDone("失败", "静态检查失败");
+          finish(ctx, { step: label, status: "fail", detail: "交叉静态检查失败（平台专属代码本机不编译）：" + (r.error || "") + " 日志：" + r.log, raw: r.out.slice(-1200) });
         }
       }
     },

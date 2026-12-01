@@ -48,6 +48,8 @@ toolchain.zig.0.15.2.macos-x86_64: https://ziglang.org/download/0.15.2/zig-x86_6
 toolchain.zig.0.15.2.macos-x86_64.sha256: 375b6909fc1495d16fc2c7db9538f707456bfc3373b14ee83fdd3e22b3d43f7f
 toolchain.zig.0.15.2.macos-aarch64: https://ziglang.org/download/0.15.2/zig-aarch64-macos-0.15.2.tar.xz
 toolchain.zig.0.15.2.macos-aarch64.sha256: 3cc2bab367e185cdfb27501c4b30b1b0653c28d9f73df8dc91488e66ece5fa6b
+toolchain.zig.0.15.2.windows-x86_64: https://ziglang.org/download/0.15.2/zig-x86_64-windows-0.15.2.zip
+toolchain.zig.0.15.2.windows-x86_64.sha256: 3a0ed1e8799a2f8ce2a6e6290a9ff22e6906f8227865911fb7ddedc3cc14cb0c
 guest.debian.image: https://cdimage.debian.org/cdimage/cloud/trixie/latest/debian-13-genericcloud-amd64.tar.xz
 # 直接用磁盘镜像（qcow2）：不用解 tar.xz，firmware 引导即可（Windows / macOS 宿主没有 9p，root 必须是磁盘）。
 guest.debian.qcow2: https://cdimage.debian.org/cdimage/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2

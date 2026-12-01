@@ -63,7 +63,7 @@ cargo deny check
 | `T0 格式（fmt --check）` | pass / quality-fail / env-skip | cargo-fmt 未安装（--strict-env 下算失败） |
 | `T0 静态检查（clippy）` | pass / quality-fail / env-skip | cargo-clippy 未安装（--strict-env 下算失败） |
 | `T0 编译告警` | pass / quality-fail | — |
-| `T0 交叉类型检查` | pass / fail / env-skip / skip-platform | 可选：该 target 未安装，或本机缺该平台的 C 工具链 / SDK；CI 原生矩阵才是权威，--strict-env 不强制 |
+| `T0 交叉静态检查` | pass / fail / env-skip / skip-platform | 可选：该 target 未安装，或本机缺该平台的 C 工具链 / SDK；CI 原生矩阵才是权威，--strict-env 不强制 |
 | `T0 依赖重复（cargo tree）` | pass / quality-fail / env-skip | cargo-tree 不可用（--strict-env 下算失败） |
 | `T0 供应链（audit/deny）` | pass / fail / env-skip | cargo-audit / cargo-deny 未安装或取不到 advisory 数据（--strict-env 下算失败） |
 | `T0 项目外写` | pass / fail | — |
@@ -71,7 +71,7 @@ cargo deny check
 > 9 项：4 项没有环境跳过出口（不过即硬失败），5 项在工具 / 环境不具备时可记 `env-skip`（不算通过）。
 <!-- END:gate-steps -->
 
-- 环境跳过不算通过；没装工具要写明怎么装（`node setup-dev.js`，条目清单 [dev-tools.js](../../dev-tools.js)）。交叉类型检查是**开发机专属**（CI 由三平台矩阵各自原生 `--all-targets` 覆盖，记 `skip-platform`）；target 清单与开发环境同源。
+- 环境跳过不算通过；没装工具要写明怎么装（`node setup-dev.js`，条目清单 [dev-tools.js](../../dev-tools.js)）。交叉静态检查是**开发机专属**（CI 由三平台矩阵各自原生 `--all-targets` 覆盖，记 `skip-platform`）；有交叉 C 编译器就按原生口径跑 clippy，没有只做 `cargo check`。target 与交叉 C 编译器清单都与开发环境同源。
 - 设计取舍类 lint 要**带理由窄 allow**，清单见 [quality-isolation.md](quality-isolation.md)。每步都有墙钟上限（超时 = 硬失败，证据进报告 `timeouts`），每步用时超预算只标 `[slow]`、不改变成败。
 
 ### T1：单元测试

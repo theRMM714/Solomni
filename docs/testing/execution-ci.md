@@ -63,7 +63,7 @@ node run-tests.js
 5. `T0 格式（fmt --check）`（硬失败）；
 6. `T0 静态检查（clippy）`（硬失败）；
 7. `T0 编译告警`（硬失败）；
-8. `T0 交叉类型检查`（各已装 target）（**开发机专属**：`cargo check --target … --all-targets` 兜平台专属 `#[cfg]`（含测试）的类型错误；target 未装或本机缺交叉 C 工具链 = `env-skip`；**CI 上记 `skip-platform` 直接跳过**，因为三平台矩阵各自原生 `--all-targets` 已覆盖）；
+8. `T0 交叉静态检查`（本宿主登记的各 target）（**开发机专属**：有交叉 C 编译器时跑 `cargo clippy --target … --all-targets -- -D warnings`，没有就退回 `cargo check --target … --all-targets`——前者与原生门禁同口径，兜平台专属 `#[cfg]`（含测试）的告警与类型错误；target 与交叉 C 编译器都来自 `dev-tools.js` 的 `targets` / `zig` 两段，target 未装或工具链起不来 = `env-skip`；**CI 上记 `skip-platform` 直接跳过**，因为三平台矩阵各自原生 `--all-targets` 已覆盖）；
 9. `T0 依赖重复（cargo tree）`（硬失败；重复项必须写进 `tests/dependency-policy.json` 的 `allow`——crate、理由、复核条件三样齐全，未记录即失败）；
 10. `T0 供应链（audit/deny）`（工具缺失或取不到 advisory 数据 = env-skip）；
 11. `L1 单元（--bin solomni）`（默认并行；`--serial` 改为串行，仅诊断用）；
@@ -272,7 +272,9 @@ MUTATION_SHARD=2/4 node tests/ci-mutation.mjs     # 只跑第 2 片
 - 借用的门槛是**能构建**：借用前编译并链接一个空程序，链接不了就当没有可用工具链（Windows 上 msvc host 缺 `link.exe` 是常见原因），如实报出 host 与编译器原文，再走项目内安装。
 
 - **开发环境同步**：换机器 / 换人开发时跑 `node setup-dev.js`（`--check` 只读校验）。它统一用**项目内**工具链（`platform/<os>/rustup`、`platform/<os>/cargo`），组件、交叉 target 与项目内工具都装那里——**不写系统 `~/.rustup`、`~/.cargo`**；运行前提工具链（Python / Node）经 `env.js` 统一引导一并装进项目内（与 Rust 同等待遇），node/python 探测走注入后的 PATH；条目清单见 [dev-tools.js](../../dev-tools.js)。
-- 清单分**必装**（rustfmt / clippy / cargo-audit / cargo-deny：T0 判据本身）与**可选**（交叉 target、llvm-tools-preview / cargo-llvm-cov）：`--check` 只对必装项非零，`--strict` 才要求全齐；缺可选项目不阻断开发，但报告里会如实记 `env-skip`。
+- 交叉 target 按宿主登记（`dev-tools.js` 的 `targets[].hosts`）：只装本机能验证的目标——Windows 宿主装 Linux 目标、Linux / macOS 宿主装 Windows 目标、只有 macOS 宿主装两个 Apple 目标；注定 `env-skip` 的目标不排队。
+- 交叉 C 编译器是 `targets[].zig` 指名、`dev-tools.js` 的 `zig` 段给版本（与产品运行期的 cc 同源，下载源与校验值在 `links.yaml`）的那份 Zig，装到 `.tools/zig/<版本>`：`env.js` 的 `crossCC()` 把它包成 cc-rs 认得的 `CC_<target>` / `CXX_<target>` / `AR_<target>`（命令是「项目内 node + 包装器」，Windows 没有 POSIX sh 也同一个形态）。没有它时交叉静态检查只做类型检查，不起 C 依赖。
+- 清单分**必装**（rustfmt / clippy / cargo-audit / cargo-deny：T0 判据本身）与**可选**（交叉 target、交叉 C 编译器、llvm-tools-preview / cargo-llvm-cov）：`--check` 只对必装项非零，`--strict` 才要求全齐；缺可选项目不阻断开发，但报告里会如实记 `env-skip`。
 - **前端类型检查依赖**：根 `package.json` / `package-lock.json` 固定 TypeScript 5.9.3（7.0.2 native 的 `include` 通配在 Windows 上会报 TS18003，升级前先验证）；首次或换机后跑 `npm ci --ignore-scripts`（项目内 `node_modules`，不入库）。`frontend-typecheck` 步骤以 `tsconfig.json` 为工程文件运行项目内 TypeScript；缺 `node_modules` 时记 `env-skip`，CI 的 `--strict-env` 下算失败。
 
 - 突变测试的测试命令固定「只跑 `--bin solomni`」并按串行跑（逐条变异单独复现，与门禁的默认并行无关）。`cargo-mutants` 按「工具获取」策略在 CI 预编译装（见 [quality-isolation.md](quality-isolation.md)；一次性临时环境，不改本机）。已知**等价变异体**在仓库根的 `.cargo/mutants.toml` 的 `exclude_re` 里排除（每条都要写明为什么等价，当前 1 条）。
@@ -364,7 +366,7 @@ MUTATION_SHARD=2/4 node tests/ci-mutation.mjs     # 只跑第 2 片
 | 平台专属代码（`kernel/detail/confine/` 各平台文件、`tests/<平台>/`） | 平台目标的 `main.rs` 首行是 `#![cfg(target_os = …)]`：非本平台的目标整目标为空，代码根本不编译 | 三平台各编译并各跑一次 |
 | 真机围栏（ACL / 容器 profile / Landlock / seatbelt） | 本地默认安全模式会跳过会改本机状态的探针 | 一次性 runner 上真跑，并验撤权与 profile 回收 |
 | HTTPS/TLS 出站链路 | 受限环境可能取不到系统 TLS 凭证（判据见 [levels.md](levels.md) 的 T4），本地只能 env-skip | 干净 runner 上真连公网端点 |
-| T0 九项（clippy 只编译当前平台的 `#[cfg]`；交叉类型检查在本机无目标或交叉 C 工具链时 env-skip；依赖图随平台变；供应链要联网装工具） | 本机只能代表本平台（判的是**平台差异**，不是「改了门禁就要派发」） | 三平台各跑同一套平台相关门禁（结构审查由独立 `structure` job 跑一次）：硬失败项零容忍，环境项记 `env-skip` |
+| T0 九项（clippy 只编译当前平台的 `#[cfg]`；交叉静态检查在本机无目标或交叉 C 工具链时 env-skip；依赖图随平台变；供应链要联网装工具） | 本机只能代表本平台（判的是**平台差异**，不是「改了门禁就要派发」） | 三平台各跑同一套平台相关门禁（结构审查由独立 `structure` job 跑一次）：硬失败项零容忍，环境项记 `env-skip` |
 | 三种语言的模块（python / node / C++）在真进程里跑 | 本机只代表本平台的解释器与编译器 | 三平台各跑一次真工具链路，indexer 现场编译 |
 | 发布前验收 | 本地通过 ≠ 三平台通过 | 三平台报告 + 三平台 `TEST-REPORT-ACCEPTED` |
 
@@ -437,7 +439,7 @@ git show origin/ci-report:runs/windows/logs/<某一步>.log  # 失败证据原�
 - 当前实现实际会输出：
 
 - `pass`：步骤完成；
-- `fail`：断言或命令失败（硬失败，含编译、交叉类型检查、供应链、项目外写与业务用例）；
+- `fail`：断言或命令失败（硬失败，含编译、交叉静态检查、供应链、项目外写与业务用例）；
 - `quality-fail`：结构审查 / 格式 / clippy / 编译告警 / 依赖重复不过；
 - `env-skip`：工具缺失等环境性跳过（步骤级），与 `envSkips`（探针级的 `[探针]` 行）并列；带 `--strict-env` 时必装项不产生 `env-skip`（记失败）；
 - `skip-platform`：当前平台不适用的平台测试目标（整目标按平台门控跳过）与开发机专属的交叉检查；

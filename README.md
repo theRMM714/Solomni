@@ -81,7 +81,7 @@ node dev.js test|fmt|clippy   # 本机开发回路：改一层验一层；cargo 
 ```
 
 - 开发环境的**条目清单**是 [dev-tools.js](dev-tools.js)（唯一真相）：`setup-dev.js` 按它装，`run-tests.js` 按它查 / `env-skip`。
-  必装：rustfmt / clippy / cargo-audit / cargo-deny（T0 判据本身）；可选：交叉 target（权威验收是 CI 三平台原生矩阵）与 llvm-tools-preview / cargo-llvm-cov（覆盖率发现模式）。
+  必装：rustfmt / clippy / cargo-audit / cargo-deny（T0 判据本身）；可选：交叉 target 与交叉 C 编译器（装好后别的平台的 `#[cfg]` 在本机也能 clippy；权威验收仍是 CI 三平台原生矩阵）与 llvm-tools-preview / cargo-llvm-cov（覆盖率发现模式）。
 - 与运行环境分开的理由：只想跑产品的人不需要这些；门禁在只有运行环境的机器上仍能跑，可选项目缺失如实 `env-skip`。
 - `node setup-dev.js --check` 只校验必装项（`--strict` 才要求清单全齐）；`node run-tests.js --strict-env` 把必装工具缺失记为失败，CI 的 `quality` job 用它，缺工具不许冒充通过。
 - 环境是独立一层（[env.js](env.js)）：路径约定、**Rust / MinGW / Zig cc / Python / Node** 工具链的探测、环境拼装与安装都在这里（运行前提与 Rust 同等待遇：缺就征得同意装进项目内，装完写产品台账身份并合并登记 active.json）；`node env.js` 看解析结果，`node env.js --print-env` 给出机器可读的解析结果与完整变量表（`env`：`PATH` / `CARGO_HOME` / `RUSTUP_HOME` / `TMP` / `TMPDIR` / `TEMP`，含项目内 `nodeBin` 与工具链在场事实）。`setup-dev.js` 装齐开发环境（Rust 组件 / target / crates；运行前提与缺宿主 `cc` 时的 Zig cc 由 `env.js` 一并引导）。
