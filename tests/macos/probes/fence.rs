@@ -70,7 +70,7 @@ fn fence_denies_outside_paths_and_allows_the_given_roots() {
 /// 用本机回环监听做确定性对照：先证明宿主连得上，再验容器里两种模式的差异。
 #[test]
 fn network_follows_the_net_flag() {
-    use crate::probe::{job_json_net, run_launcher};
+    use crate::probe::job_json_net;
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("占回环端口");
     let port = listener.local_addr().expect("取回环端口").port();
     std::thread::spawn(move || {
