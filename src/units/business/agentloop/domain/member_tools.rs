@@ -382,11 +382,17 @@ impl MemberTools {
             }
         }
         // patch 是自由格式工具：它不在参数清单里，写法跟一段补丁正文（只有拿到它的参与者位才给）。
+        // 传输方式随通道变：原生写进 body 参数，信封跟在信封之后；不能烘死成一种通道的说法。
         if ids
             .iter()
             .any(|i| i == crate::units::business::tools::api::PATCH)
         {
             parts.push(self.face.notes.patch_guide.clone());
+            parts.push(if native {
+                self.face.notes.patch_transport_native.clone()
+            } else {
+                self.face.notes.patch_transport_envelope.clone()
+            });
         }
         if with_modules && !native {
             parts.push(self.face.notes.module_tools.clone());

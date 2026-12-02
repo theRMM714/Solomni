@@ -85,6 +85,12 @@ pub enum Segment {
     ToolCallingEnvelope,
     ToolCallingNative,
     PatchGuide,
+    /// 目的：原生通道里补丁正文怎么传（写进 patch 的 body 参数）。与信封传输段互斥。
+    PatchTransportNative,
+    /// 目的：信封通道里补丁正文怎么传（信封之后原样跟文本）。与原生传输段互斥。
+    PatchTransportEnvelope,
+    /// 目的：所有模块共用的规矩（路径写法 / 产物发布 / userdata 边界）；只在有模块时注入一次。
+    ModuleRules,
     /// 路径写法的唯一说明（env_block 把它插进每个环境块）。
     PathRules,
     /// 本回合工具说明块的标题（变量：tools）。
@@ -195,8 +201,14 @@ pub struct CoreTexts {
     pub envs: Vec<EnvBlock>,
     /// 目的：**共享区模式片段**：按 `when.shared` 命中后接在平台块之后（单树直写 / 主副本只读各一条事实）。
     pub env_shared: Vec<EnvBlock>,
-    /// 目的：patch 通道的写法说明（模型侧）；变量：work_root, sandbox_root
+    /// 目的：patch 的补丁语法（模型侧）；变量：work_root, sandbox_root。传输方式由下面两段按通道选。
     pub patch_guide: String,
+    /// 目的：原生通道的补丁传输说明（补丁正文写进 body 参数）。
+    pub patch_transport_native: String,
+    /// 目的：信封通道的补丁传输说明（信封之后原样跟补丁正文）。
+    pub patch_transport_envelope: String,
+    /// 目的：模块共用的路径、发布与 userdata 规矩；只在身份块含模块时注入一次。
+    pub module_rules: String,
     /// 目的：路径写法的唯一说明；变量：sandbox_root。
     pub path_rules: String,
     /// 目的：本回合工具说明块的标题；变量：tools。
@@ -453,6 +465,9 @@ impl CoreTexts {
             Segment::ToolCallingEnvelope => &self.tool_calling_envelope,
             Segment::ToolCallingNative => &self.tool_calling_native,
             Segment::PatchGuide => &self.patch_guide,
+            Segment::PatchTransportNative => &self.patch_transport_native,
+            Segment::PatchTransportEnvelope => &self.patch_transport_envelope,
+            Segment::ModuleRules => &self.module_rules,
             Segment::PathRules => &self.path_rules,
             Segment::ToolsThisTurn => &self.tools_this_turn,
             Segment::CompactPrompt => &self.compact_prompt,

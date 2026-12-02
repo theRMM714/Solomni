@@ -355,3 +355,27 @@
   accept: |
     假策略用例存在且绿；新增第三个执行环境策略时，除「策略文件 + 组合根注册一行」外零改动的结论由该用例证明。
   blocked_by: 缺少用例（端口已就绪，缺的是可执行证据）
+
+- id: prompt.request-history
+  scope: global
+  level: T3
+  why: |
+    调提示词时只能看到改后的文本，看不到**模型实际收到的那一份**：身份块、模块 brief、机制说明、
+    这一回合的工具面都在装配期与回合期拼出来，任何一段被丢掉或重复都无法从产物反推。
+    用户需要「最近 n 次发送的提示词留在内存，默认 5，可设置」，只在调提示词时用，进程内有效即可。
+  how: |
+    1) 在唯一的出站汇合点记录，不动 agentloop：`src/units/business/llm/service.rs` 的
+       `member_channel` / `core_channel` 外面套一层 `RecordingChat`，所有出站请求都经过它。
+    2) `PromptLog`：`Mutex<VecDeque<PromptRecord>>` + `AtomicUsize limit` + `AtomicU64 seq`；
+       limit 默认 5，0 = 关闭，上限 50；单条上限 8 MiB（超了截断并标记）。
+    3) `PromptRecord` 记 msgs / tools / model / module / 时间 / 字符数 / usage / 错误 / 耗时；
+       只留内存，新进程为空。
+    4) `Llm` trait 加 `prompt_history(limit)` / `set_prompt_history_limit(n)`；
+       `Core` 持有 `llm` 字段（`Core::new` 已收 llm 参数，见 `src/units/business/runtime/service/core.rs`），
+       在 `set_settings` 热更新 limit。
+    5) 设置项 `prompt_history`；动作 `prompt_history` + CLI `prompts` 读最近记录。Web 面板后置。
+    6) 按全局记录，不做按会话过滤（用户明确全局够用）。
+  accept: |
+    调 `prompt_history` 能拿到最近 n 条实际出站请求（含 msgs 与 tools），默认 5、可设 0 关闭；
+    limit 热更新立即生效；记录不落盘，进程重启后为空；有 T3 用例覆盖记录、截断、关闭与热更新。
+  blocked_by: 缺少实现（用户决定本次只记账，不实现）

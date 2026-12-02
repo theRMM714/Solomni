@@ -7,9 +7,6 @@ system: >-
   给语料建倒排索引、做毫秒级本地检索，顺带找近似重复：先建索引，再按索引检索，或在语料上直接比对重复。
   输入是 harvest 产出的 corpus.jsonl：每行一个 JSON 对象，字段 rel / path / kind / bytes / chars /
   lines / headings / links / text；只读输入，产物写沙箱。
-  路径一律按【工作环境】给出的写法：语料是共享区资料在你自己沙箱里的副本；
-  收尾怎么把产物发布进共享区见本回合工具里的工作台工具。
-  userdata/ 是模块自己的跨任务私有区（模块进程可写），不是本次成品区，不要把任务成果放进去。
   检索按 ASCII 词（长度 >= 2，转小写）与中文相邻二元组匹配。
   本模块的可执行产物要编译：首次使用前按 modules/indexer/README.md 构建一次（Windows 产出 indexer.exe，
   Linux/macOS 产出 indexer）；构建失败就如实报告，不要假装检索过。

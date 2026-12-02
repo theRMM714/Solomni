@@ -63,6 +63,12 @@ fn render_system(
         })
         .collect::<Vec<_>>()
         .join("");
+    // 模块共用的规矩只注入一次：它原先逐份复制在每个模块的 system 里，三份副本必然漂移。
+    let modules_block = if parts.is_empty() {
+        String::new()
+    } else {
+        format!("{}\n{}", parts, prompt.text(Segment::ModuleRules).trim())
+    };
     // 人设块是**独立指令段**：空人设不产生空标题；模板文案在册子里，不在代码里。
     let chara_block = if chara.trim().is_empty() {
         String::new()
@@ -74,7 +80,7 @@ fn render_system(
         &[
             ("agent", agent.to_string()),
             ("chara_block", chara_block),
-            ("modules", parts),
+            ("modules", modules_block),
             ("env", env.to_string()),
             // 两套调用约定**互斥**：一个通道只用一套（同时教会让模型在正文里讲解参数而被误判成调用）
             (
