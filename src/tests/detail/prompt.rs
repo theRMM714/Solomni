@@ -254,6 +254,126 @@ fn yaml_prompts_loads_the_shipped_book_and_reports_missing_or_broken_files() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// 目的：**散文与 schema 的同一事实**：read 的 limit 说明必须与它的缺省值和上限一致。
+///   提示词写"尽量多"、schema 却是 2000，模型会按前者预期一份超长回执，再把截断当成工具坏了。
+#[test]
+fn read_limit_description_matches_its_default_and_max() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let st = YamlSystools::new(assets_at(&root))
+        .load()
+        .expect("读工具总表");
+    let read = st.tools.get("read").expect("总表里有 read");
+    let limit = read
+        .params
+        .as_ref()
+        .and_then(|p| p.get("limit"))
+        .expect("read.limit 有参数声明");
+    assert_eq!(
+        limit.default.as_ref().and_then(|v| v.as_u64()),
+        Some(2000),
+        "read.limit 的缺省值"
+    );
+    assert_eq!(limit.max, Some(2000.0), "read.limit 的上限");
+    assert!(
+        limit.desc.contains("2000"),
+        "read.limit 的说明要与 schema 一致（写明 2000）：{}",
+        limit.desc
+    );
+}
+
+/// 目的：**模块公共规则只在一个地方**：路径写法、产物发布、userdata 边界原先逐字抄在每个模块的
+///   system 里，三份副本必然漂移。它们上收到 `texts.yaml` 的 `module_rules`，由身份块只在有模块时注入一次。
+/// 判据：每个模块的 system 都不再含这三条公共句；公共段本身非空。
+#[test]
+fn module_shared_rules_are_not_copied_into_each_module() {
+    use crate::units::business::catalog::modules::api::ModuleManifest;
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let p = YamlPrompts::new(assets_at(&root))
+        .load()
+        .expect("读提示词册");
+    assert!(
+        !p.core.module_rules.trim().is_empty(),
+        "模块公共规则段不能为空"
+    );
+    let stems = [
+        "路径一律按【工作环境】给出的写法",
+        "收尾怎么把产物发布进共享区",
+        "userdata/ 是模块自己的跨任务私有区",
+    ];
+    let modules = root.join("modules");
+    for entry in std::fs::read_dir(&modules).expect("读 modules/") {
+        let dir = entry.expect("目录项").path();
+        let file = dir.join("module.yaml");
+        if !file.is_file() {
+            continue;
+        }
+        let raw = std::fs::read_to_string(&file).expect("读 module.yaml");
+        let m: ModuleManifest = yaml_serde::from_str(&raw)
+            .unwrap_or_else(|e| panic!("{} 解析失败：{}", file.display(), e));
+        for stem in stems {
+            assert!(
+                !m.system.contains(stem),
+                "{} 的 system 又复制了公共规则「{}」——它只该在 texts.yaml 的 module_rules 里出现一次",
+                m.id,
+                stem
+            );
+        }
+    }
+}
+
+/// 目的：**静态身份块有预算**：L0 每回合都进上下文，任何一段无意识的膨胀都会永久挤占任务上下文。
+/// 判据：在最重的组合（两个通道的调用约定与补丁传输都算上、模块非空、含工作环境）下，
+///   单回合身份块不超过 20000 字符（中文近似 token）；超了就该把内容移出 L0 或删冗余。
+#[test]
+fn a_turn_identity_block_stays_within_budget() {
+    use crate::units::business::prompt::api::EnvFacts;
+    const MAX_CHARS: usize = 20_000;
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let p = YamlPrompts::new(assets_at(&root))
+        .load()
+        .expect("读提示词册");
+    let core = &p.core;
+    let fixed = [
+        core.agent.system.as_str(),
+        core.agent.chara.as_str(),
+        core.tool_calling_native.as_str(),
+        core.tool_calling_envelope.as_str(),
+        core.patch_guide.as_str(),
+        core.patch_transport_native.as_str(),
+        core.patch_transport_envelope.as_str(),
+        core.module_rules.as_str(),
+        core.path_rules.as_str(),
+        core.tools_this_turn.as_str(),
+        core.compact_prompt.as_str(),
+        core.discuss_reminder.as_str(),
+    ]
+    .iter()
+    .map(|s| s.chars().count())
+    .sum::<usize>();
+    for sandbox in ["host", "vm"] {
+        for os in ["linux", "windows", "macos"] {
+            for shared in ["direct", "versioned"] {
+                for channel in ["native", "envelope"] {
+                    let facts = EnvFacts {
+                        sandbox,
+                        os,
+                        shared,
+                        channel,
+                        tools: &[],
+                        modules: true,
+                    };
+                    let env = core.env_for(&facts).chars().count();
+                    let total = fixed + env;
+                    assert!(
+                        total <= MAX_CHARS,
+                        "{sandbox}/{os}/{shared}/{channel} 的身份块 {total} 字符，超过预算 {MAX_CHARS}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// 目的：**会话不变量段**里不出现任何工具名（环境块、身份、调用约定、机制说明、工具块标题）。
 /// 判据：工具总表的每个 id 当词按边界扫这些段；命中 = 有一席会看到它拿不到的工具
 /// （"none 档还看得见 work_*""讨论席看得见写工具"就是这一类）。
@@ -293,6 +413,7 @@ fn shared_segments_never_name_a_tool() {
     blocks.push(("proxy.system".into(), core.proxy.system.clone()));
     blocks.push(("chat_protocol".into(), core.chat_protocol.clone()));
     blocks.push(("path_rules".into(), core.path_rules.clone()));
+    blocks.push(("module_rules".into(), core.module_rules.clone()));
     blocks.push(("tools_this_turn".into(), core.tools_this_turn.clone()));
     blocks.push((
         "tool_calling_envelope".into(),

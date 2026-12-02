@@ -70,6 +70,40 @@ pub(crate) fn patch_channel_writes_files_without_json_escaping() {
     );
 }
 
+/// 目的：原生通道的补丁正文走 `body` 参数（不是正文信封，也不要求模型自己转义）。
+///   与信封用例成对：同一套块语法，两种传输方式都必须真的落盘。
+#[test]
+pub(crate) fn native_patch_body_is_the_patch_text() {
+    use crate::units::business::llm::api::ToolCall;
+    let path = s(&["demo", "a", "note.txt"]);
+    let body = format!("*** Add File: {}\n原生补丁正文\n*** End File\n", path);
+    let io = Arc::new(InMemorySysIo::new());
+    let mut m = native_member(
+        "a",
+        Arc::clone(&io),
+        vec![
+            NativeStep::Calls(vec![ToolCall {
+                id: "c1".to_string(),
+                name: "patch".to_string(),
+                args_json: serde_json::json!({ "body": body }).to_string(),
+            }]),
+            NativeStep::Text("{\"type\":\"say\",\"text\":\"写好了\"}".to_string()),
+        ],
+        Arc::new(Mutex::new(Vec::new())),
+        Arc::new(Mutex::new(Vec::new())),
+    );
+    let prompts = test_prompts();
+    let exec = run_execution(std::slice::from_mut(&mut m), "写个文件", &prompts);
+    let trace = exec.traces.get("a").expect("应记一条工具行");
+    assert_eq!(trace.len(), 1);
+    assert!(trace[0].ok, "原生 patch 应成功：{}", trace[0].output);
+    assert_eq!(
+        io.get(&["demo", "a", "note.txt"]).as_deref(),
+        Some("原生补丁正文"),
+        "body 参数里的补丁正文要原样落盘"
+    );
+}
+
 #[test]
 pub(crate) fn a_failing_patch_block_writes_nothing_at_all() {
     // 第 2 块找不到 SEARCH：整体不写盘，回执点名第几块、为什么

@@ -1247,19 +1247,65 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                                 .text(crate::units::business::prompt::api::Segment::ToolsThisTurn)
                                 .to_string();
                         }
+                        // 两条通道的 L1 都要真的渲染：原生通道过去的矩阵只渲声明槽，
+                        // patch 传输说明与模块参数从未进过任何断言（调用写法与通道不匹配也测不出来）。
+                        let block = tools.turn_block(&tools.face.allowed, tools.face.with_modules);
                         let text = if mode == ToolMode::Native {
                             let decls = tool_decls(&tools.face);
                             assert!(!decls.list.is_empty(), "{}：原生声明不能为空", cell);
-                            decls
+                            let mut text = decls
                                 .list
                                 .iter()
                                 .map(|d| format!("{}\n{}\n{}", d.name, d.description, d.parameters))
                                 .collect::<Vec<String>>()
-                                .join("\n")
+                                .join("\n");
+                            let has_patch = tools
+                                .face
+                                .allowed
+                                .iter()
+                                .any(|id| id == crate::units::business::tools::api::PATCH);
+                            if !block.is_empty() {
+                                if has_patch {
+                                    assert!(
+                                        block.contains("body 参数"),
+                                        "{}：原生通道拿到 patch 却没教它把正文写进 body：\n{}",
+                                        cell,
+                                        block
+                                    );
+                                    assert!(
+                                        !block.contains("信封之后"),
+                                        "{}：原生通道的 patch 传输说明用了信封写法：\n{}",
+                                        cell,
+                                        block
+                                    );
+                                }
+                                text.push('\n');
+                                text.push_str(&block);
+                            } else {
+                                assert!(!has_patch, "{}：原生通道有 patch 却没有回合说明块", cell);
+                            }
+                            text
                         } else {
-                            let block =
-                                tools.turn_block(&tools.face.allowed, tools.face.with_modules);
                             assert!(!block.is_empty(), "{}：信封通道的说明块不能为空", cell);
+                            if tools
+                                .face
+                                .allowed
+                                .iter()
+                                .any(|id| id == crate::units::business::tools::api::PATCH)
+                            {
+                                assert!(
+                                    block.contains("信封之后"),
+                                    "{}：信封通道的 patch 传输说明没教它把正文跟在信封之后：\n{}",
+                                    cell,
+                                    block
+                                );
+                                assert!(
+                                    !block.contains("body 参数"),
+                                    "{}：信封通道的 patch 传输说明混进了原生的 body 写法：\n{}",
+                                    cell,
+                                    block
+                                );
+                            }
                             block
                         };
                         let leaks = named(&text, true);

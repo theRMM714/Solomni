@@ -154,17 +154,22 @@ pub fn patch_decl() -> crate::units::business::llm::api::ToolDecl {
     }
 }
 
-/// 目的：自由格式工具：输入不是 JSON 参数，而是**信封之后的那段原样文本**（不必转义）。
-///    存在的理由：把大段内容塞进 JSON 字符串要转义换行/引号，是真实会话里反复出事的点。
+/// 目的：自由格式工具：输入不是普通 JSON 参数，而是**一大段原样文本**。
+///    原生通道把它放在 `body` 参数里（转义由供应商编解码器负责）；信封通道放在信封之后的正文里。
+///    存在的理由：让模型不必自己手写转义换行/引号，这是真实会话里反复出事的点。
 pub fn is_freeform(name: &str) -> bool {
     name == PATCH
 }
 
-/// 目的：工具说明块的**素材**（装配期算一次，随回合注入）：patch 语法、模块工具清单、模块工具参数。
+/// 目的：工具说明块的**素材**（装配期算一次，随回合注入）：patch 语法、两种传输说明、模块工具清单、模块工具参数。
 ///    为什么在这里算：它们只与这个 agent 的沙箱与模块有关、与回合无关；而回合执行路径上拿不到提示词册。
 #[derive(Debug, Clone, Default)]
 pub struct ToolNotes {
     pub patch_guide: String,
+    /// 目的：原生通道的补丁传输说明；只有工具面里有 patch 时才注入。
+    pub patch_transport_native: String,
+    /// 目的：信封通道的补丁传输说明；只有工具面里有 patch 时才注入。
+    pub patch_transport_envelope: String,
     pub module_tools: String,
     /// 目的：模块工具与**已就绪服务操作的参数合并成一段**；标题只出现一次（服务行由装配方传入）。
     pub module_tool_params: String,
@@ -194,6 +199,8 @@ pub fn tool_notes(
                 ("sandbox_root", view(&sb.private)),
             ],
         ),
+        patch_transport_native: prompt.text(Segment::PatchTransportNative).to_string(),
+        patch_transport_envelope: prompt.text(Segment::PatchTransportEnvelope).to_string(),
         module_tools: crate::units::business::tools::domain::module_tools::module_tools(modules),
         module_tool_params: crate::units::business::tools::domain::module_tools::module_tool_params(
             prompt,
