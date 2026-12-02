@@ -22,6 +22,9 @@ export const settingsCopy = {
   compactModel: {
     detail: '默认与会话同模型，保住前缀缓存；也可以选登记处里的另一个模型专门做总结。只在压缩触发时解析，不按回合、不刷新会话。',
   },
+  promptHistory: {
+    detail: '只记录最近 N 次模型调用：按实际 messages[] 顺序保存，对话与当前工具循环折成 {{session_history}} 占位；0 = 关闭并清空。',
+  },
   sandboxHard: {
     lead: '执行环境（沙箱策略）在创建会话时必选：本机围栏、无沙箱、客机。这里只保留机器级授权。',
   },

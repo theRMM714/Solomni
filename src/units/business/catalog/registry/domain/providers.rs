@@ -209,6 +209,10 @@ pub struct AppSettings {
     /// 约束：只在压缩触发时解析，不参与每个回合。
     #[serde(default)]
     pub compact_model: String,
+    /// 目的：保留最近多少次**实际发给供应商**的请求（0 = 关闭并清空）。
+    /// 约束：0..=50；只影响留存与展示，不改变发送内容。
+    #[serde(default = "default_prompt_history")]
+    pub prompt_history: u8,
     /// 目的：**一轮内对同一个成员最多提醒几次**（提醒 = 系统注入"你还没用讨论动词表态"）。
     ///    到顶就放它过去：主会话如实记一行"未回应"，整轮继续（不阻塞）。
     #[serde(default = "default_discuss_remind_cap")]
@@ -241,6 +245,10 @@ fn default_compact_keep_percent() -> u8 {
     15
 }
 
+fn default_prompt_history() -> u8 {
+    crate::units::business::llm::api::DEFAULT_PROMPT_HISTORY
+}
+
 fn default_llm_timeout_secs() -> u64 {
     crate::kernel::api::types::DEFAULT_LLM_TIMEOUT_SECS
 }
@@ -266,6 +274,7 @@ impl Default for AppSettings {
             compact_at_percent: 70,
             compact_keep_percent: 15,
             compact_model: String::new(),
+            prompt_history: default_prompt_history(),
             discuss_remind_cap: 3,
             lang: default_lang(),
         }
@@ -377,12 +386,25 @@ pub fn validate_compact_percents(app: &AppSettings) -> Result<(), String> {
     Ok(())
 }
 
+/// 目的：请求留存条数的硬范围（0 = 关闭；上限与记录器同源）。
+pub fn validate_prompt_history(app: &AppSettings) -> Result<(), String> {
+    if app.prompt_history > crate::units::business::llm::api::MAX_PROMPT_HISTORY {
+        return Err(format!(
+            "prompt_history 必须在 0..={}（现在是 {}）",
+            crate::units::business::llm::api::MAX_PROMPT_HISTORY,
+            app.prompt_history
+        ));
+    }
+    Ok(())
+}
+
 /// 目的：保存设置时的完整校验：百分比范围 + 压缩模型必须已登记。
 pub fn validate_compact_settings(
     app: &AppSettings,
     models: &BTreeMap<String, ModelEntry>,
 ) -> Result<(), String> {
     validate_compact_percents(app)?;
+    validate_prompt_history(app)?;
     let id = app.compact_model.trim();
     if !id.is_empty() && !models.contains_key(id) {
         return Err(format!("compact_model 未登记：{}", id));

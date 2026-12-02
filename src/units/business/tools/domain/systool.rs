@@ -95,6 +95,7 @@ pub const HUMAN_ACTIONS: &[&str] = &[
     "upsert_agent",
     "remove_agent",
     "set_settings",
+    "prompt_history",
 ];
 
 /// 目的：这条动作有没有人的入口（呈现层能不能调它）。

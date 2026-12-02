@@ -34,6 +34,7 @@ import { mount as mountActions } from './features/actions/actions.js';
 import { mount as mountActionsPage } from './features/actions/page.js';
 import { mount as mountWork } from './features/work/work.js';
 import { mount as mountCommits } from './features/work/commits.js';
+import { mount as mountPromptHistory } from './features/prompt-history/prompt-history.js';
 import { mount as mountShell, start } from './features/shell/shell.js';
 
 /* 装配顺序：先是读法（stores）与通用组件（ui/dialog、ui/modal、状态栏派生），再是各功能区，
@@ -44,7 +45,8 @@ const MOUNTS = [
   mountSettingsPages, mountSettingsRuntime, mountSettingsStorage, mountSettingsHub,
   mountAgents, mountFiles, mountSetup, mountModules,
   mountSidebar, mountWizard, mountSessionConfig, mountTabs, mountStatusBar, mountComposer,
-  mountFlow, mountTranscript, mountActions, mountActionsPage, mountWork, mountCommits, mountShell,
+  mountFlow, mountTranscript, mountActions, mountActionsPage, mountWork, mountCommits,
+  mountPromptHistory, mountShell,
 ];
 
 /** 本次装配的共享对象；冒烟用它取 state / api / ui。 */

@@ -330,6 +330,19 @@ impl Handle {
                 self.secrets.clear(&s("module"), &s("name"))?;
                 Ok(Acted::Done(serde_json::json!({ "ok": true })))
             }
+            // 请求记录：只读、只给人看；不按会话过滤（记录本身就是全局的）。
+            "prompt_history" => {
+                let seq = args.get("seq").and_then(|v| v.as_u64());
+                let out = self.call(move |core| match seq {
+                    Some(seq) => core
+                        .llm
+                        .prompt_history_get(seq)
+                        .map(|r| serde_json::json!(r))
+                        .ok_or_else(|| format!("没有这条请求记录：{}", seq)),
+                    None => Ok(serde_json::json!(core.llm.prompt_history())),
+                })?;
+                Ok(Acted::Done(out))
+            }
             // 文件域 / 协作动词 / 核心操作这些动作由成员工具循环执行，不经分发器。
             // 登记处动作（供应商 / 密钥 / 模型 / agent / 设置）：产品级资源，只给人用。
             "upsert_provider" | "remove_provider" | "discover_models" | "upsert_model"

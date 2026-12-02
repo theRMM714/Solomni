@@ -7,4 +7,5 @@ pub mod api;
 pub mod detail;
 pub mod domain;
 pub mod ports;
+pub(crate) mod prompt_log;
 pub mod service;

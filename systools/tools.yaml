@@ -803,6 +803,10 @@ tools:
     desc: 从登记处移除一个 agent。
     params:
       name: { type: string, required: true, non_empty: true, desc: agent 名字 }
+  prompt_history:
+    desc: 查看最近实际发给供应商的请求结构（全局保留最近 N 条；省略 seq = 列列表，给出 seq = 看这一条的完整请求）。
+    params:
+      seq: { type: integer, min: 1, desc: 请求序号；省略 = 只列最近的记录 }
   set_settings:
     desc: 改产品设置（部分更新：未提交的字段保留现值）。sandbox 只放本机围栏机制的机器级授权（整段替换），保存后立即生效：打开时后台补机器级预授，关闭时丢掉在世会话（不撤已授 ACL）。
     params:
@@ -814,6 +818,7 @@ tools:
       compact_keep_percent: { type: integer, min: 0, max: 100, desc: 压缩时至少保留最近百分之多少的模型窗口（0 = 只留摘要） }
       compact_model: { type: string, desc: 压缩用模型 id；空 = 会话同模型 }
       discuss_remind_cap: { type: integer, min: 0, desc: 一轮内最多提醒几次 }
+      prompt_history: { type: integer, min: 0, max: 50, desc: 保留最近多少次实际发给供应商的请求（0 = 关闭并清空） }
       max_guests: { type: integer, min: 0, desc: 虚拟机档同时最多几台 guest（0 = 不限制） }
       limits: { type: object, desc: "本机并发准入（未提交字段保留现值）：outbound / outbound_background / processes / processes_per_owner / loopback；0 = 不限制" }
       storage: { type: object, desc: "存储与回收策略（缓存预算、周期回收、保留天数；未提交字段保留现值）" }

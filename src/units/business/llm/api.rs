@@ -8,6 +8,10 @@ pub use crate::units::business::llm::domain::envelope::{
     Malformed, Reply, Tail, ToolInvoke, Verb, parse,
 };
 pub use crate::units::business::llm::domain::malformed::malformed_report;
+pub use crate::units::business::llm::prompt_log::{
+    DEFAULT_LIMIT as DEFAULT_PROMPT_HISTORY, MAX_LIMIT as MAX_PROMPT_HISTORY, PromptHistoryList,
+    PromptRecord,
+};
 
 use crate::kernel::api::types::DEFAULT_LLM_TIMEOUT_SECS;
 
@@ -98,6 +102,10 @@ pub struct CompleteOpts<'a> {
     pub cancel: Option<std::sync::Arc<dyn Cancelled + 'a>>,
     /// 目的：本轮要合并进请求体的思考参数片段（None = 不发）。
     pub thinking: Option<std::sync::Arc<serde_json::Value>>,
+    /// 目的：本次 `messages` 里属于会话历史的若干连续区间（装配时的对话段 + 本回合内追加的
+    ///   工具循环段）；只给请求记录折叠用，不进 wire。
+    ///   None = 整份都按原样记录（调用方没交装配区间时不去猜边界）。
+    pub history: Option<Vec<std::ops::Range<usize>>>,
 }
 
 impl<'a> CompleteOpts<'a> {
@@ -109,6 +117,7 @@ impl<'a> CompleteOpts<'a> {
             timeout_secs: DEFAULT_LLM_TIMEOUT_SECS,
             cancel: None,
             thinking: None,
+            history: None,
         }
     }
 
@@ -425,4 +434,13 @@ pub trait Llm: Send + Sync {
 
     /// 手写的工具信封不合法时，**先**问它能不能按无歧义的写法修好。
     fn repair(&self, raw: &str, kind: &Malformed) -> RepairOutcome;
+
+    /// 最近实际发给供应商的请求（全局，新到旧；只含列表项）。
+    fn prompt_history(&self) -> PromptHistoryList;
+
+    /// 按序号取一条完整请求；序号已滑出保留窗口 = None。
+    fn prompt_history_get(&self, seq: u64) -> Option<PromptRecord>;
+
+    /// 热改保留条数（0 = 关闭并清空）；启动与设置保存后调用。
+    fn set_prompt_history_limit(&self, limit: usize);
 }

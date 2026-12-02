@@ -516,6 +516,46 @@ fn set_settings_action_accepts_compact_options() {
 }
 
 #[test]
+fn set_settings_action_rejects_prompt_history_overflow() {
+    let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
+    let mut st = faces.registry.settings().expect("读设置");
+    st.sandbox.machine.windows.write_acl = true;
+    faces
+        .registry
+        .set_settings(st)
+        .expect("准备 Windows 合法的沙箱策略");
+    let before = faces.registry.settings().expect("读设置").prompt_history;
+
+    // 300 若按 `as u8` 截断会变成 44，绕过校验；必须按超界拒绝。
+    let err = faces
+        .actions
+        .act(ActionCall {
+            id: "set_settings".to_string(),
+            args: serde_json::json!({ "prompt_history": 300 }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .unwrap_err();
+    assert!(err.contains("prompt_history"), "{err}");
+    assert_eq!(
+        faces.registry.settings().expect("读设置").prompt_history,
+        before,
+        "超界值不能写进设置"
+    );
+
+    faces
+        .actions
+        .act(ActionCall {
+            id: "set_settings".to_string(),
+            args: serde_json::json!({ "prompt_history": 3 }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect("set_settings 应接受范围内的请求记录条数");
+    assert_eq!(faces.registry.settings().expect("读设置").prompt_history, 3);
+}
+
+#[test]
 fn set_settings_action_accepts_external_tool_registrations() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     let mut st = faces.registry.settings().expect("读设置");

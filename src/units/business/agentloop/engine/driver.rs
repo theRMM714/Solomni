@@ -35,6 +35,11 @@ pub fn compact_turn(
         &s.dialogue[..cut],
         &[Msg::user(prompt.to_string())],
     );
+    // 被总结前缀在最终 messages 里的连续区间：只交给请求记录折叠。
+    let history = {
+        let start = msgs.len().saturating_sub(cut + 1);
+        start..start + cut
+    };
     if let Some(c) = spec.as_ref() {
         let chars: usize = msgs.iter().map(|m| m.content.chars().count()).sum();
         let estimate = (chars / 4).max(if chars > 0 { 1 } else { 0 }) as u64;
@@ -50,6 +55,7 @@ pub fn compact_turn(
     if let Some(d) = decl.as_ref() {
         opts.tools = Some(std::slice::from_ref(d));
     }
+    opts.history = Some(vec![history]);
     let mut keep = |_c: crate::units::business::llm::api::Chunk| true;
     let chat: &mut crate::units::business::llm::api::BoxedChat = match spec.as_mut() {
         Some(c) => &mut c.chat,

@@ -29,3 +29,4 @@
 | `src/units/business/llm/domain/cancel.rs` | 取消位的只读端口适配：把调用方持有的停止位包成 `Cancelled`（唯一入口 `cancel_flag`）；置位仍在持有原子的一方 |
 | `src/units/business/llm/domain/envelope.rs` | 发言信封的解析（纯逻辑）：认出最外层结构（发言 / 表态 / 工具调用），并给出不合法信封的判定类别与收尾状态 |
 | `src/units/business/llm/domain/malformed.rs` | 不合法信封的回执装配：按判定类别给出对应修法；单数形态与 `calls` 数组形态都示范（文案归本模块，不经提示词册） |
+| `src/units/business/llm/prompt_log.rs` | 最近请求记录的进程内环形账：按实际 `messages[]` 顺序保存，装配时把对话与当前工具循环折成一条 `{{session_history}}`，单条 / 全局按字节上限截断；只读接口给动作与 CLI，不落盘 |

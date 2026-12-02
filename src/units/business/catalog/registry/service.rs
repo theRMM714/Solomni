@@ -96,6 +96,8 @@ impl RegistryService {
         let settings = store.load()?;
         providers::validate_compact_percents(&settings.app)
             .map_err(|e| format!("settings.yaml 配置非法：{}", e))?;
+        providers::validate_prompt_history(&settings.app)
+            .map_err(|e| format!("settings.yaml 配置非法：{}", e))?;
         providers::validate_storage_settings(&settings.app)
             .map_err(|e| format!("settings.yaml 配置非法：{}", e))?;
         providers::validate_limit_settings(&settings.app)

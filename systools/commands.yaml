@@ -273,6 +273,19 @@ commands:
         max: 65535
         desc: 监听端口（省略 = 缺省端口）
 
+  - name: prompts
+    group: 系统
+    phase: core
+    executor: core
+    runtime: services
+    brief: 看最近实际发给供应商的请求结构（省略序号 = 列表）
+    params:
+      seq:
+        type: integer
+        positional: 1
+        min: 1
+        desc: 请求序号；省略 = 只列最近的记录
+
   - name: help
     group: 系统
     phase: core

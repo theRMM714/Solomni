@@ -62,7 +62,10 @@ function syncSendButton(s) {
 
 const atState = { open: false, loading: false, items: [], all: [], active: 0, start: -1, sid: null, mode: '' };
 
-const COMMANDS = [{ name: '/compact', insert: '/compact', desc: '压缩上下文' }];
+const COMMANDS = [
+  { name: '/compact', insert: '/compact', desc: '压缩上下文' },
+  { name: '/prompt_history', insert: '/prompt_history', desc: '查看实际发给供应商的请求结构' },
+];
 
 function atMenuEl() { return $('#at-menu'); }
 
@@ -338,6 +341,11 @@ function onSend() {
   if (String($('#input').value || '').trim() === '/compact') {
     takeInput();
     compactNow(s);
+    return;
+  }
+  if (String($('#input').value || '').trim() === '/prompt_history') {
+    takeInput();
+    app.openPromptHistory();
     return;
   }
   if (s.awaiting === 'task') { const v = takeInput(); if (v) act('task', v); return; }

@@ -580,6 +580,7 @@ function settingsForm() {
     compactModels.push({ value: state.settings.compact_model, label: state.settings.compact_model + '（登记处已无此模型）' });
   }
   const compactModel = selectInput(compactModels, state.settings.compact_model || '');
+  const promptHistory = numberInput('保留最近几次请求记录（0 = 关闭并清空）', state.settings.prompt_history == null ? 5 : state.settings.prompt_history, 0, 50);
   const guests = numberInput('虚拟机档同时最多几台', state.settings.max_guests, 0, 64);
   const lim = state.settings.limits || {};
   const outbound = numberInput('出站请求并发上限（0 = 不限制）', lim.outbound == null ? 8 : lim.outbound, 0, 64);
@@ -610,7 +611,7 @@ function settingsForm() {
   const stVolume = numberInput('新构建缓存卷大小（GiB）', st.build_volume_gib == null ? 16 : st.build_volume_gib, 1, 1024);
   const stFree = numberInput('宿主最低剩余空间（GiB）', st.min_free_gib == null ? 2 : st.min_free_gib, 0, 1024);
   const stLog = numberInput('日志保留天数（0 = 不按龄）', st.log_keep_days == null ? 14 : st.log_keep_days, 0, 3650);
-  return { stream, cot, to, remind, pct, keep, compactModel, guests, outbound, outboundBg, processes, perOwner, loopback, qemuPath, virtiofsdPath, smbdPath, thinkLevels, writeAcl, stPeriodic, stInterval, stCap, stKeep, stVolume, stFree, stLog };
+  return { stream, cot, to, remind, pct, keep, compactModel, promptHistory, guests, outbound, outboundBg, processes, perOwner, loopback, qemuPath, virtiofsdPath, smbdPath, thinkLevels, writeAcl, stPeriodic, stInterval, stCap, stKeep, stVolume, stFree, stLog };
 }
 
 function parseSettingLines(text) {
@@ -628,6 +629,7 @@ function collectSettings(f) {
     compact_at_percent: Number(f.pct.input.value) || 0,
     compact_keep_percent: Number(f.keep.input.value) || 0,
     compact_model: f.compactModel.value || '',
+    prompt_history: Number(f.promptHistory.input.value) || 0,
     max_guests: Number(f.guests.input.value) || 0,
     limits: {
       outbound: Number(f.outbound.input.value) || 0,
