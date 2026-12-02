@@ -19,6 +19,8 @@ pub struct Core {
     pub(super) modules: Arc<dyn Modules + Send + Sync>,
     /// 目的：构建入站面（**不持它的端口**，R12）——创建会话前补编声明了 `build:` 的模块。
     pub(super) builds: Arc<dyn Builds + Send + Sync>,
+    /// 目的：模型用例面——请求记录的读取与保留上限的热更新经它，不另存一份记录。
+    pub(super) llm: Arc<dyn Llm + Send + Sync>,
     /// 目的：压缩通道工厂——全局设置只在这里对账，会话在压缩触发时现取（不刷新会话）。
     pub(super) compact: Arc<CompactRuntime>,
     /// 目的：工具执行面（**不持它的端口**，R12）——跑外部/内置工具、释放围栏授权都走它。
@@ -166,6 +168,7 @@ impl Core {
             vm,
             modules,
             builds,
+            llm,
             compact,
             tools,
             log,
@@ -182,6 +185,8 @@ impl Core {
             bench_policies,
         };
         c.sync_compact_choice();
+        c.llm
+            .set_prompt_history_limit(c.registry().app_settings().prompt_history as usize);
         c
     }
 
@@ -247,6 +252,8 @@ impl Core {
             }
         }
         self.registry_write(|r| r.set_app_settings(app))?;
+        self.llm
+            .set_prompt_history_limit(self.registry().app_settings().prompt_history as usize);
         crate::kernel::api::admit::install(self.registry().app_settings().admission_limits());
         if changed {
             self.switch_fence_authority(next);

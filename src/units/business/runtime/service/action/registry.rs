@@ -185,6 +185,16 @@ impl Handle {
                 .and_then(|v| v.as_str())
                 .map(|s| s.trim().to_string())
                 .unwrap_or_else(|| current.compact_model.clone()),
+            prompt_history: match num("prompt_history") {
+                Some(v) => u8::try_from(v).map_err(|_| {
+                    format!(
+                        "prompt_history 必须在 0..={}（现在是 {}）",
+                        crate::units::business::llm::api::MAX_PROMPT_HISTORY,
+                        v
+                    )
+                })?,
+                None => current.prompt_history,
+            },
             discuss_remind_cap: num("discuss_remind_cap")
                 .map(|v| v as u32)
                 .unwrap_or(current.discuss_remind_cap),

@@ -33,6 +33,7 @@ function buildGeneratePage(c, f) {
   c.body.appendChild(ui.attachHelp(f.pct.wrap, settingsCopy.compactAt));
   c.body.appendChild(ui.attachHelp(f.keep.wrap, settingsCopy.compactKeep));
   c.body.appendChild(field('压缩用模型', f.compactModel, settingsCopy.compactModel));
+  c.body.appendChild(ui.attachHelp(f.promptHistory.wrap, settingsCopy.promptHistory));
 }
 
 /// 2 页：沙箱围栏。策略在创建会话时选（本机围栏 / 无沙箱 / 客机），这里只剩机器级授权。

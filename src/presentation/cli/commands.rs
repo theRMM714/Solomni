@@ -94,6 +94,80 @@ pub(super) fn explain_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
     }
 }
 
+/// 目的：列出 / 查看实际发给供应商的请求结构（全局记录；序号省略 = 列表）。
+/// 参数：`faces` = 入站面；`args` = 已校验的命令参数（`seq` 可选）；`json` = 打原始 JSON（两种输出都是同一份结构）。
+pub(super) fn prompts_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
+    let seq = num(args, "seq");
+    let mut payload = json!({});
+    if let Some(seq) = seq {
+        payload["seq"] = json!(seq);
+    }
+    match faces.actions.act(ActionCall {
+        id: "prompt_history".to_string(),
+        args: payload,
+        caller: Caller::User,
+        out: Output::Final,
+    }) {
+        Ok(Acted::Done(v)) => {
+            if json || seq.is_some() {
+                println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+                return 0;
+            }
+            let limit = v.get("limit").and_then(Value::as_u64).unwrap_or(0) as usize;
+            if limit == 0 {
+                println!("请求记录已关闭（设置 prompt_history 可打开）");
+                return 0;
+            }
+            let reqs = v
+                .get("requests")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            println!(
+                "保留最近 {} 条实际发给供应商的请求（现有 {} 条）",
+                limit,
+                reqs.len()
+            );
+            for r in &reqs {
+                let seq = r.get("seq").and_then(Value::as_u64).unwrap_or(0);
+                let at = r.get("at").and_then(Value::as_i64).unwrap_or(0);
+                let source = r.get("source").and_then(Value::as_str).unwrap_or("?");
+                let module = r.get("module").and_then(Value::as_str).unwrap_or("");
+                let model = r
+                    .get("model")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("（未记录）");
+                let truncated = r.get("truncated").and_then(Value::as_bool).unwrap_or(false);
+                let source_label = match source {
+                    "core" => "核心编排".to_string(),
+                    "member" if module.is_empty() => "成员会话".to_string(),
+                    "member" => format!("成员会话 · {}", module),
+                    other => other.to_string(),
+                };
+                println!(
+                    "  #{:<4} {:<12} {:<20} {}{}",
+                    seq,
+                    time_label(at),
+                    source_label,
+                    model,
+                    if truncated { "  [已截断]" } else { "" }
+                );
+            }
+            println!("（用 prompts <序号> 看完整结构）");
+            0
+        }
+        Ok(_) => {
+            println!("[完成]");
+            0
+        }
+        Err(e) => {
+            println!("[错误] {}", e);
+            1
+        }
+    }
+}
+
 /// 目的：列模块声明的隐秘字段；置值与清除都走统一动作面（值不回显）。
 pub(super) fn secret_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
     match text(args, "action").as_deref() {

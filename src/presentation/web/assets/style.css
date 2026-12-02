@@ -853,3 +853,32 @@ body {
 .cfg-agent-head { font-weight: 600; font-size: var(--fs-s); }
 .cfg-actions { display: flex; gap: 8px; align-items: center; }
 .cfg-actions .btn { flex: none; }
+
+/* ---------- 提示词请求记录 ---------- */
+.prompt-bar { display: flex; gap: var(--sp-2); margin: var(--sp-3) 0; }
+.prompt-history { display: flex; flex-direction: column; gap: var(--sp-2); }
+.prompt-row {
+  display: block; width: 100%; text-align: left; cursor: pointer;
+  border: 1px solid var(--color-border); border-radius: var(--r-1);
+  background: var(--color-surface); padding: var(--sp-2) var(--sp-3);
+}
+.prompt-row:hover { border-color: var(--color-accent); }
+.prompt-row-head { display: flex; gap: var(--sp-2); align-items: baseline; font-size: var(--fs-s); }
+.prompt-seq { font-weight: 600; color: var(--color-accent); }
+.prompt-time, .prompt-src { color: var(--color-text-dim); }
+.prompt-flag { margin-left: auto; color: var(--color-warn); }
+.prompt-model { margin-top: 2px; font-size: var(--fs-xs); color: var(--color-text-dim); }
+.prompt-meta { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--sp-3); }
+.prompt-meta-row { display: flex; gap: var(--sp-2); font-size: var(--fs-s); }
+.prompt-meta-label { width: 6em; color: var(--color-text-dim); }
+.prompt-warn { margin: var(--sp-2) 0; color: var(--color-warn); font-size: var(--fs-s); }
+.prompt-msg { margin-bottom: var(--sp-3); }
+.prompt-role {
+  font-size: var(--fs-s); font-weight: 600; color: var(--color-text-dim);
+  margin-bottom: 2px; text-transform: none;
+}
+.prompt-call { margin: 2px 0 var(--sp-2); }
+.prompt-call-name { font-family: var(--font-mono); font-size: var(--fs-xs); }
+.prompt-tools { margin-top: var(--sp-4); }
+.prompt-tool { margin: 4px 0; }
+.prompt-tool summary { cursor: pointer; font-size: var(--fs-s); }

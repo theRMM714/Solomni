@@ -258,6 +258,11 @@ function openToolsMenu(chip, s) {
       label: '保留 ' + (keep > 0 ? '至少 ' + keep + '% 窗口' : '只留摘要') + ' · 总结模型 ' + model,
       disabled: true,
     },
+    {
+      label: '查看请求记录（/prompt_history）',
+      icon: 'box',
+      onClick: () => app.openPromptHistory(),
+    },
   ]);
 }
 

@@ -185,6 +185,14 @@ pub fn converse_with(
         &dialogue,
         turn,
     );
+    // 对话在最终 messages 里的连续区间：只交给请求记录折叠，装配本身不省一条消息。
+    let dialogue_span = {
+        let start = msgs
+            .len()
+            .saturating_sub(turn.len())
+            .saturating_sub(dialogue.len());
+        start..start + dialogue.len()
+    };
     // 观察账本随会话保存（回档时清空），这里不动它——它的语义是"这一段转录里的读取证据"。
     let mut rounds: Vec<Round> = Vec::new();
     // 逐轮产出：**一轮跑完就把它交出去**（调用方据此立刻外送与落盘，不必等整个回合结束）。
@@ -244,6 +252,16 @@ pub fn converse_with(
                 }
                 keep
             };
+            // 本回合内追加的工具循环也属于转录：与对话段一起折进同一个占位块；
+            // turn 夹在两段之间时仍留在原位（占位块落最早一段的起点）。
+            let history = {
+                let mut spans = vec![dialogue_span.clone()];
+                let loop_start = dialogue_span.end + turn.len();
+                if msgs.len() > loop_start {
+                    spans.push(loop_start..msgs.len());
+                }
+                spans
+            };
             let opts = CompleteOpts {
                 stream: llm.stream,
                 tools: if decls.list.is_empty() {
@@ -254,6 +272,7 @@ pub fn converse_with(
                 timeout_secs: llm.timeout_secs,
                 cancel: None,
                 thinking: llm.thinking.clone(),
+                history: Some(history),
             }
             .with_cancel(crate::units::business::llm::api::cancel_flag_ref(cancel));
             chat.complete(&msgs, opts, &mut sink)

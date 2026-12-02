@@ -398,3 +398,166 @@ pub(crate) fn user_at_reference_is_rewritten_in_transcript_and_history() {
         h
     );
 }
+
+/// 目的：请求记录按真实 messages 顺序保存，且装配时已知的历史区间折成一个占位块。
+///   区间外（身份 / 回合块 / 当前轮）原样保留；工具声明是请求的独立字段，不进 messages。
+#[test]
+pub(crate) fn prompt_history_records_request_shape_and_folds_history() {
+    use crate::units::business::llm::api::{Msg, ToolDecl};
+    use crate::units::business::llm::prompt_log::PromptLog;
+    let log = PromptLog::new(2);
+    let msgs = vec![
+        Msg::system("身份与机制"),
+        Msg::user("上一轮"),
+        Msg::assistant("上一轮回答"),
+        Msg::user("这一轮"),
+    ];
+    let tools = vec![ToolDecl {
+        name: "read".to_string(),
+        description: "读文件".to_string(),
+        parameters: serde_json::json!({ "type": "object" }),
+    }];
+    let span = 1..3;
+    let seq = log.record(
+        "member",
+        "harvest",
+        "test-model",
+        &msgs,
+        &tools,
+        Some(std::slice::from_ref(&span)),
+    );
+    let r = log.get(seq).expect("刚记录的一条要查得到");
+    assert_eq!(
+        r.messages.len(),
+        3,
+        "两条历史折成一条占位：{:?}",
+        r.messages
+    );
+    assert_eq!(r.messages[0].content, "身份与机制");
+    assert_eq!(r.messages[1].role, "history");
+    assert_eq!(r.messages[1].content, "{{session_history}}");
+    assert_eq!(r.messages[2].content, "这一轮");
+    assert_eq!(r.tools.len(), 1, "工具声明单独保留");
+    assert_eq!(r.tools[0].name, "read");
+    assert!(!r.truncated);
+    // 区间越界 / 空区间不折：不猜一个不存在的边界。
+    let wide = 0..99;
+    let s2 = log.record(
+        "core",
+        "",
+        "m",
+        &msgs,
+        &[],
+        Some(std::slice::from_ref(&wide)),
+    );
+    assert_eq!(log.get(s2).unwrap().messages.len(), 4);
+    let empty = 2..2;
+    let s3 = log.record(
+        "core",
+        "",
+        "m",
+        &msgs,
+        &[],
+        Some(std::slice::from_ref(&empty)),
+    );
+    assert_eq!(log.get(s3).unwrap().messages.len(), 4);
+}
+
+/// 目的：本回合内追加的工具循环与对话段折进同一个占位块；夹在两段之间的 turn 留在原位。
+#[test]
+fn prompt_history_folds_current_tool_loop_into_same_history() {
+    use crate::units::business::llm::api::{Msg, ToolCall};
+    use crate::units::business::llm::prompt_log::PromptLog;
+    let log = PromptLog::new(1);
+    let msgs = vec![
+        Msg::system("身份"),
+        Msg::user("上一轮"),
+        Msg::assistant("上一轮回答"),
+        Msg::system("本回合提示"),
+        Msg::assistant_calls(
+            "调用工具",
+            vec![ToolCall {
+                id: "c1".to_string(),
+                name: "read".to_string(),
+                args_json: "{}".to_string(),
+            }],
+        ),
+        Msg::tool("c1", "工具结果"),
+    ];
+    let seq = log.record("member", "harvest", "m", &msgs, &[], Some(&[1..3, 4..6]));
+    let r = log.get(seq).expect("刚记录的一条要查得到");
+    assert_eq!(r.messages.len(), 3, "两段折成一个占位：{:?}", r.messages);
+    assert_eq!(r.messages[0].content, "身份");
+    assert_eq!(r.messages[1].content, "{{session_history}}");
+    assert_eq!(r.messages[2].content, "本回合提示", "turn 仍在原位");
+}
+
+/// 目的：保留条数热改——0 立即关闭并清空，缩小上限立即裁掉最旧的。
+#[test]
+pub(crate) fn prompt_history_limit_is_hot_and_zero_disables() {
+    use crate::units::business::llm::api::Msg;
+    use crate::units::business::llm::prompt_log::PromptLog;
+    let log = PromptLog::new(2);
+    let msgs = vec![Msg::user("x")];
+    log.record("core", "", "m", &msgs, &[], None);
+    log.record("core", "", "m", &msgs, &[], None);
+    log.record("core", "", "m", &msgs, &[], None);
+    let list = log.list();
+    assert_eq!(list.len(), 2, "默认上限 2 只留最新的两条");
+    assert!(list[0].seq > list[1].seq, "列表新到旧");
+    log.set_limit(1);
+    assert_eq!(log.list().len(), 1);
+    log.set_limit(0);
+    assert!(log.list().is_empty(), "0 = 关闭并清空");
+    let seq = log.record("core", "", "m", &msgs, &[], None);
+    assert!(log.get(seq).is_none(), "关闭后不再留存");
+}
+
+/// 目的：单条超过留存上限时按 UTF-8 边界截断正文并如实标记，不把整份请求留在内存里。
+#[test]
+fn prompt_history_truncates_oversized_request() {
+    use crate::units::business::llm::api::Msg;
+    use crate::units::business::llm::prompt_log::PromptLog;
+    let log = PromptLog::new(1);
+    let msgs = vec![Msg::user("x".repeat(8 * 1024 * 1024 + 1024))];
+    let seq = log.record("core", "", "m", &msgs, &[], None);
+    let r = log.get(seq).expect("超限请求仍要能查到（截断后）");
+    assert!(r.truncated, "超过单条上限要标记截断");
+    assert!(
+        r.messages[0].content.len() <= 8 * 1024 * 1024,
+        "截断后不应超过单条上限"
+    );
+    assert!(
+        r.messages[0].content.chars().all(|c| c == 'x'),
+        "截断不能切坏 UTF-8 边界"
+    );
+}
+
+/// 目的：一次请求带很多大调用时，调用参数也要有总预算，不能把正文挤成空、把单条撑爆。
+#[test]
+fn prompt_history_caps_total_call_arguments() {
+    use crate::units::business::llm::api::{Msg, ToolCall};
+    use crate::units::business::llm::prompt_log::PromptLog;
+    let log = PromptLog::new(1);
+    let calls = (0..200)
+        .map(|i| ToolCall {
+            id: format!("call-{i}"),
+            name: "run".to_string(),
+            args_json: "y".repeat(64 * 1024),
+        })
+        .collect::<Vec<_>>();
+    let msgs = vec![Msg::assistant_calls("正文", calls)];
+    let seq = log.record("core", "", "m", &msgs, &[], None);
+    let r = log.get(seq).expect("仍要能查到");
+    assert!(r.truncated, "调用参数超预算要标记截断");
+    let args: usize = r
+        .messages
+        .iter()
+        .flat_map(|m| m.calls.iter())
+        .map(|c| c.args_json.len())
+        .sum();
+    assert!(
+        args <= 4 * 1024 * 1024,
+        "调用参数总长要受一半预算约束，实际 {args}"
+    );
+}
