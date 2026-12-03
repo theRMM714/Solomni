@@ -59,6 +59,12 @@ export function typeLabel(state, kind) {
   return (t && t.name) || kind || '';
 }
 
+/** 目的：会话视图的工作台能力位在前端的唯一投影（缺省空表，读的人不必判空）。
+ * 快照新建、快照对齐与历史回放三处都从这里取，能力位口径只此一份。 */
+export function sessionCapabilities(v) {
+  return Array.isArray(v && v.capabilities) ? v.capabilities.slice() : [];
+}
+
 function newSession(v, h) {
   return {
     sid: v.sid, kind: v.kind || '', flows: !!v.flows, auto: !!v.auto,
@@ -68,6 +74,7 @@ function newSession(v, h) {
     running: false, working: null, running_known: false,
     can_update_task: !!v.can_update_task,
     continue_action: v.continue || null,
+    capabilities: sessionCapabilities(v),
     sandbox: v.sandbox, sandbox_ready: v.sandbox_ready, sandbox_missing: v.sandbox_missing || [],
     permission_profile: v.permission_profile || '', permission_label: v.permission_label || '',
     thinking: v.thinking || null,
@@ -86,6 +93,8 @@ function newSession(v, h) {
 
 function align(state, cur, v) {
   cur.can_update_task = !!v.can_update_task;
+  // 能力位随工作台策略走：启用版本管理的会话才有留档/删除/恢复（前端只认这份投影）。
+  cur.capabilities = sessionCapabilities(v);
   cur.run = v.run || 'active';
   // 类型与流程是落盘事实：变了就跟着变（类型表改名不影响已开会话的 kind）。
   if (v.kind !== undefined) cur.kind = v.kind;

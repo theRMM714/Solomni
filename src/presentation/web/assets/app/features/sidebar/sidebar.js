@@ -4,6 +4,7 @@
  * 联动：会话读法来自 app/stores/sessions.js；弹层来自 app/ui；刷新走 app.refreshState。 */
 
 import { activePath, generating } from '../../stores/sessions.js';
+import { sessionCapabilities } from '../../stores/state.js';
 import { sidebarCopy } from './copy.js';
 
 let g, doc, state, api, ui, app;
@@ -275,6 +276,8 @@ async function openHistory(name) {
     const s = {
       sid: name, kind: (r.meta && r.meta.kind) || '', title: name,
       parent: (r.meta && r.meta.parent) || null,
+      // 历史回放同样按工作台能力位画行内动作（回档/恢复留档）：视图由 /api/state 给。
+      capabilities: sessionCapabilities(state.views && state.views.get(name)),
       lines: [], live: [], pending: null, sending: false,
       running: false, working: null, running_known: false,
       activating: false, continue_action: null,
