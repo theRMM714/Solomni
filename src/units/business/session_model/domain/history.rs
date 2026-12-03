@@ -43,9 +43,9 @@ pub struct SessionMeta {
     /// 约束：与 `sandbox` 同一次求值；缺了它说明 meta 不完整，拒绝加载。
     pub access: crate::units::business::sandbox::api::AccessPlan,
     /// 目的：这条会话要的工作台（策略 id / 外部根 / 策略自己的参数）。
-    /// 约束：外部根只写在工作根上（子会话沿 `parent` 链继承同一个根），创建后不可改；
+    /// 约束：**必填**——「没自选」由创建链路按策略表解析成具体 id 再落盘，缺了它说明 meta 不完整，拒绝加载。
+    ///   外部根只写在工作根上（子会话沿 `parent` 链继承同一个根），创建后不可改；
     ///   `params` 由工作台单元解释，会话不认里面的字段。
-    #[serde(default)]
     pub workspace: crate::units::business::session_model::domain::workspace::WorkspaceDecl,
     /// 目的：这条会话的权限层：根是 ceiling，子是 narrowing。全局给默认值，这里只覆盖显式字段。
     #[serde(default)]

@@ -45,7 +45,7 @@ pub(crate) fn runtime_base_roots_are_only_put_on_host_member_tools() {
         &crate::units::business::sandbox::api::SandboxFacts::host(),
         &crate::units::business::sandbox::api::SandboxDecl::host(),
         "",
-        &crate::units::business::session_model::api::WorkspaceDecl::default(),
+        &crate::tests::builders::versioned_workspace(),
         &plan,
         &crate::units::business::sandbox::api::AccessPlan::host(false),
     );
@@ -65,7 +65,7 @@ pub(crate) fn runtime_base_roots_are_only_put_on_host_member_tools() {
             crate::units::business::sandbox::api::VM_POLICY,
         ),
         "guest",
-        &crate::units::business::session_model::api::WorkspaceDecl::default(),
+        &crate::tests::builders::versioned_workspace(),
         &plan,
         &crate::units::business::sandbox::api::AccessPlan::vm(false),
     );

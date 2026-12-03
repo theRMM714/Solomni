@@ -39,7 +39,7 @@ pub(crate) fn child_edit_writes_back_to_the_agent_roster() {
         delegation: None,
         thinking: None,
         run: RunState::Active,
-        workspace: Default::default(),
+        workspace: versioned_workspace(),
     };
     hist.create(&child).expect("子会话落盘");
     let mut core = core_with_pkgs(
@@ -108,7 +108,7 @@ pub(crate) fn tree_wide_module_overlap_is_allowed_on_child_edit() {
         delegation: None,
         thinking: None,
         run: RunState::Active,
-        workspace: Default::default(),
+        workspace: versioned_workspace(),
     };
     hist.create(&child).expect("子会话落盘");
     let mut core = core_with_pkgs(
@@ -639,7 +639,7 @@ pub(crate) fn guest_lease_follows_the_tier_and_the_proxy_root() {
             delegation: None,
             thinking: None,
             run: RunState::Active,
-            workspace: Default::default(),
+            workspace: versioned_workspace(),
         }
     };
     let proxy = meta("proxy-root", None, Side::Guest, PROXY);

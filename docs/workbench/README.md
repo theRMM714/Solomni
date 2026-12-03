@@ -12,7 +12,7 @@
 - 管：**读取事实** `ReadFact`：哪个工作树、哪个路径、读到哪几行、当时的整份指纹——它随工具行落盘，过期由它派生。
 - 管：**过滤名单**——`.workignore` 的文件名与播种内容、与 git 同引擎的匹配器 `Rules`；内容面与检索面共用这一份（`src/units/business/workbench/domain/filter.rs`）。
 - 管：**观察事实** `ObservationFact` / `Coverage`：工具行落盘的「读过没有、读到哪几行」，门禁与写回执都从这里取，不在别处重算。
-- 管：**工作台策略的契约**——`BenchPolicy`（id / 自称 `name` 与一句说明 `hint` / 能力位 / 共享区可不可写 / 铺局事实 `layout` → `BenchLayout{store}` / `plan` 开一席）、`BenchPlan`（工具 id、执行者、回合钩子 `BenchDriver`）与策略表 `BenchPolicies`（`list` 按登记顺序＝界面顺序、首个即缺省；`choices` 给创建界面 `{default, policies:[{id,name,hint}]}`；`layout(id)` 未登记时退回 `BenchLayout::store()`，既有会话的版本库目录不因登记缺失被抹掉）；共享区版本化动作的整组名单 `SHARED_TOOLS` 与能力位 `VERSIONS_CAP` 也在这里，实现分在 `versions`（versioned）与 `workspace`（plain）。
+- 管：**工作台策略的契约**——`BenchPolicy`（id / 自称 `name` 与一句说明 `hint` / 能力位 / 共享区可不可写 / 铺局事实 `layout` → `BenchLayout{store}` / `plan` 开一席）、`BenchPlan`（工具 id、执行者、回合钩子 `BenchDriver`）与策略表 `BenchPolicies`（`list` 按登记顺序＝界面顺序、`default_for(fenced)` 取第一个满足围栏要求的策略；`choices` 给创建界面 `{default, policies:[{id,name,hint}]}`；`layout(id)` 未登记时退回 `BenchLayout::store()`，既有会话的版本库目录不因登记缺失被抹掉）；共享区版本化动作的整组名单 `SHARED_TOOLS` 与能力位 `VERSIONS_CAP` 也在这里，实现分在 `versions`（versioned）与 `workspace`（plain）。
 - 不管：**怎么铺**（`workspace` 的布局策略）、**怎么版本化**（`versions` 的策略）、**怎么起进程**（`sandbox` 的策略与其实现 `vm`）。
 - 不管：**谁被授权**（`session_model` 的规则链与授权端口 `Policy`）、**门禁怎么判**（实现在 `versions` 的 `SessionWriteGate`，它读版本库快照）、**哪个策略接进来**（组合根拼 `Policies`）。
 

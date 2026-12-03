@@ -36,7 +36,7 @@ pub struct WorkSpec {
     /// 目的：外部工作区根（已规范化的绝对路径）；None = 产品内 `session/<名>/work`。
     /// 约束：只有顶层会话能指定；子会话沿父链继承同一个根。
     pub workspace: Option<std::path::PathBuf>,
-    /// 目的：工作台策略 id（要不要版本控制）；None = 登记表第一个（versioned）。
+    /// 目的：工作台策略 id（要不要版本控制）；None = 按围栏取登记表里第一个合适项（versioned 或 plain）。
     /// 约束：只有顶层会话能选；子会话沿父链继承根上的同一个策略，自选即拒绝。
     pub bench: Option<String>,
     /// 目的：创建时就打开过期内容替换（None = 关）：`(开, 保底百分比)`，保底 0..=90。

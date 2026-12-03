@@ -3,7 +3,7 @@
 //! 不管：真实适配器（adapters.rs）与进程/HTTP 真实路径。
 //! 联动：docs/testing/doubles.md、tests/doubles、adapters.rs。
 
-use super::builders::{RecordingRunner, SilentRunner};
+use super::builders::{RecordingRunner, SilentRunner, versioned_workspace};
 use super::doubles::{
     FakeCatalog, InMemoryHistory, InMemoryPackages, InMemorySettings, InMemorySysIo,
     InMemoryWorkStore, InMemoryWorkspace, NoFenceHost, RecordingFence, ScriptGateway, SharedScript,
@@ -78,7 +78,7 @@ fn meta(name: &str) -> SessionMeta {
         delegation: None,
         thinking: None,
         run: crate::units::business::session_model::api::RunState::Active,
-        workspace: Default::default(),
+        workspace: versioned_workspace(),
     }
 }
 

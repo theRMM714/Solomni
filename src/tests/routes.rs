@@ -23,6 +23,7 @@ use crate::units::business::work::api::{
 
 use crate::presentation::web::routes::{self, ROUTES};
 use crate::presentation::web::{self, FenceInfo};
+use crate::tests::builders::versioned_workspace;
 use crate::units::business::catalog::modules::api::{ModulesOps, Roster};
 use crate::units::business::catalog::registry::api::AppSettings;
 use crate::units::business::catalog::registry::api::RegistryOps;
@@ -285,7 +286,7 @@ fn meta(name: &str) -> SessionMeta {
         delegation: None,
         thinking: None,
         run: crate::units::business::session_model::api::RunState::Active,
-        workspace: Default::default(),
+        workspace: versioned_workspace(),
     }
 }
 
