@@ -1,5 +1,6 @@
 //! 目的：补丁通道（patch 工具）的纯逻辑——解析一段**自由格式**的改动文本，并在文件内容上应用；
-//!   存在的理由：改文件时不必把大段文本塞进 JSON 字符串——换行 / 引号 / CJK 的转义是真实会话里反复出事的点。
+//!   存在的理由：块语法逐行原样书写（信封通道照写即可；原生通道整段作为 body 字符串传，漏转义由核心兜底修补），
+//!   把换行 / 引号 / CJK 的转义负担尽量从模型手里收走——这是真实会话里反复出事的点。
 //! 管：标记行 = 行首以 *** 加一个空格开头，一次可写多块并按顺序应用；只认 Add File / Update File / SEARCH / REPLACE /
 //!   End File 五种（名字不区分大小写）；每块必须以 *** End File 收尾（否则模型在补丁后补一句"我改完了"就会被写进文件），
 //!   第一个标记之前的散行忽略；*** 是保留前缀（内容里必须出现这种行时改写它）；匹配按**整行**比较，行尾风格保持原样，
@@ -222,8 +223,8 @@ fn need_path(s: &Section) -> Result<String, Fault> {
 /// 目的：一处改动失败的事实（文案在提示词册）。
 #[derive(Debug, Clone, PartialEq)]
 pub enum EditFault {
-    /// 原文在这份文件里找不到。
-    NotFound { total: usize },
+    /// 原文在这份文件里找不到：带上它要的原文（逐行），模型才知道自己抄的是什么。
+    NotFound { total: usize, search: String },
     /// 命中了多处。
     Multiple { lines: Vec<usize> },
     /// 只差空白：给出第一个候选行的行号与该行原文（照着改）。
@@ -358,7 +359,24 @@ fn near_or_not_found(lines: &[String], want: &[&str]) -> EditFault {
             }
         }
     }
-    EditFault::NotFound { total: lines.len() }
+    EditFault::NotFound {
+        total: lines.len(),
+        search: wanted_text(want),
+    }
+}
+
+/// 目的：把 SEARCH 要的原文原样回显（最多前 6 行 / 400 字符）：模型据此跟自己"以为的原文"对照。
+fn wanted_text(want: &[&str]) -> String {
+    let head: Vec<&str> = want.iter().take(6).copied().collect();
+    let mut out = head.join("\n");
+    if want.len() > head.len() {
+        out.push_str(&format!("\n…（共 {} 行）", want.len()));
+    }
+    if out.chars().count() > 400 {
+        out = out.chars().take(400).collect();
+        out.push('…');
+    }
+    out
 }
 
 #[cfg(test)]
@@ -525,7 +543,13 @@ mod tests {
                     replace: "x".to_string()
                 }]
             ),
-            Err((1, EditFault::NotFound { total: 2 }))
+            Err((
+                1,
+                EditFault::NotFound {
+                    total: 2,
+                    search: "没有这行".to_string()
+                }
+            ))
         );
         assert_eq!(
             apply_edits(
@@ -564,7 +588,13 @@ mod tests {
                     },
                 ]
             ),
-            Err((2, EditFault::NotFound { total: 1 }))
+            Err((
+                2,
+                EditFault::NotFound {
+                    total: 1,
+                    search: "nope".to_string()
+                }
+            ))
         );
     }
 

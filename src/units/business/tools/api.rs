@@ -15,6 +15,9 @@ pub use crate::units::business::tools::domain::op::{
     Executor, Op, OpBook, complete as complete_op, parse as parse_op, usage as op_usage,
     usage_named,
 };
+/// 目的：测试用——守护「提示词里的补丁演示必须能被解析器接受」。
+#[cfg(test)]
+pub use crate::units::business::tools::domain::patch::parse as parse_patch;
 pub use crate::units::business::tools::domain::patch::{EditFault, Fault};
 pub use crate::units::business::tools::domain::schema::{
     ArgFault, ToolBook, ToolSchema, json_schema_lines,

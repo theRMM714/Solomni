@@ -136,8 +136,8 @@ pub fn names() -> Vec<String> {
 }
 
 /// 目的：patch 在**原生通道**上的声明：参数只有一个 body。
-///    原生协议要求参数是 JSON 对象，所以补丁正文当字符串值传——转义交给供应商的解码器，
-///    模型不必自己写转义（这正是原生通道相对手写信封的收益）。
+///    原生协议要求参数是 JSON 对象，补丁正文只能当**字符串值**传，因此换行 / 引号必须按 JSON 转义；
+///    模型写漏时由核心的无歧义修补兜底（见 llm 的 UnambiguousRepair），修不了就如实报错，不静默丢弃。
 pub fn patch_decl() -> crate::units::business::llm::api::ToolDecl {
     crate::units::business::llm::api::ToolDecl {
         name: PATCH.to_string(),
@@ -147,7 +147,7 @@ pub fn patch_decl() -> crate::units::business::llm::api::ToolDecl {
         parameters: serde_json::json!({
             "type": "object",
             "properties": {
-                "body": { "type": "string", "description": "补丁正文（原样写，不用转义换行）" }
+                "body": { "type": "string", "description": "补丁正文（JSON 字符串：换行写 \\n，引号前加反斜杠；漏了转义核心会先做无歧义修补）" }
             },
             "required": ["body"],
             "additionalProperties": false,
@@ -156,8 +156,9 @@ pub fn patch_decl() -> crate::units::business::llm::api::ToolDecl {
 }
 
 /// 目的：自由格式工具：输入不是普通 JSON 参数，而是**一大段原样文本**。
-///    原生通道把它放在 `body` 参数里（转义由供应商编解码器负责）；信封通道放在信封之后的正文里。
-///    存在的理由：让模型不必自己手写转义换行/引号，这是真实会话里反复出事的点。
+///    原生通道把它放在 `body` 参数里（JSON 字符串，换行写 \n；写漏由核心兜底修补）；
+///    信封通道放在信封之后的正文里（那段不转义）。
+///    存在的理由：块语法本身不必逐行转义，这是真实会话里反复出事的点。
 pub fn is_freeform(name: &str) -> bool {
     name == PATCH
 }
@@ -546,9 +547,10 @@ pub(crate) fn patch_fault(f: &crate::units::business::tools::api::Fault) -> Stri
 pub(crate) fn edit_fault_reason(f: &crate::units::business::tools::api::EditFault) -> String {
     use crate::units::business::tools::api::EditFault as E;
     match f {
-        E::NotFound { total } => {
-            format!("SEARCH 的原文按**整行**匹配找不到（该文件共 {} 行）", total)
-        }
+        E::NotFound { total, search } => format!(
+            "SEARCH 的原文按**整行**匹配找不到（该文件共 {} 行）。它要的是（逐行照抄，含缩进）：\n{}\n先 read 这个文件，把 SEARCH 换成读回来的原样行再发（别凭记忆写）。",
+            total, search
+        ),
         E::Multiple { lines } => format!(
             "SEARCH 命中了 {} 处（第 {} 行）：把上下文补足，让它唯一",
             lines.len(),

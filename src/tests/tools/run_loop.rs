@@ -5,7 +5,7 @@
 
 use super::super::builders::*;
 use super::super::prelude::*;
-use crate::units::business::agentloop::api::run_batch;
+use crate::units::business::agentloop::api::{Planned, decode_freeform, run_batch};
 use crate::units::business::session_model::api::SINGLE;
 use crate::units::business::workbench::api::BenchLayout;
 #[test]
@@ -544,6 +544,18 @@ pub(crate) fn builtin_write_needs_a_complete_prior_read_of_an_existing_file() {
     );
 }
 
+/// 目的：原生自由格式工具收到"整段正文"而不是 JSON 对象时照原文收下——
+///   自由格式本来就是一段原样文本，不能因为少了一层 {"body": …} 就把它丢掉。
+#[test]
+pub(crate) fn freeform_args_may_be_the_bare_body() {
+    let wt = member_with_tools("m0", Vec::new(), Arc::new(SilentRunner));
+    let tools = wt.tools.as_ref().expect("工具面");
+    let raw = "*** Add File: a.txt\nhi\n*** End File";
+    let (body, note) = decode_freeform(tools, "patch", raw).expect("裸正文照收");
+    assert_eq!(body, raw, "正文要原样交出去");
+    assert!(note.is_none(), "原样收下没有修补可说");
+}
+
 /// 目的：剩余上下文连最小回执都放不下时，run_batch 必须在执行前整批失败——shell 绝不产生副作用。
 #[test]
 pub(crate) fn exhausted_budget_skips_the_whole_batch() {
@@ -556,12 +568,12 @@ pub(crate) fn exhausted_budget_skips_the_whole_batch() {
     let mut tools = wt.tools.take().expect("工具面");
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let plan = vec![
-        (
+        Planned::new(
             Some("m0".to_string()),
             "scan".to_string(),
             "{\"pattern\":\"x\"}".to_string(),
         ),
-        (None, "read".to_string(), "{\"path\":\"a\"}".to_string()),
+        Planned::new(None, "read".to_string(), "{\"path\":\"a\"}".to_string()),
     ];
     let budget = crate::units::business::tools::api::ResultBudget::for_batch(20_000, 19_800, 2);
     assert!(budget.exhausted(), "构造前提：预算已枯竭");

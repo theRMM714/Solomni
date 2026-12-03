@@ -57,6 +57,8 @@ pub use crate::units::business::agentloop::engine::round::{
     LineSink, Round, RoundSink, build_round_lines, converse_with, verb_tag,
 };
 
-/// 目的：测试直调工具批执行器；生产路径只经回合引擎，不从这里取。
+/// 目的：测试直调工具批执行器（连同它吃的调用形态）；生产路径只经回合引擎，不从这里取。
 #[cfg(test)]
-pub(crate) use crate::units::business::agentloop::engine::tools::run_batch;
+pub(crate) use crate::units::business::agentloop::engine::tools::{
+    Planned, decode_freeform, run_batch,
+};

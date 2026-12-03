@@ -374,6 +374,53 @@ fn a_turn_identity_block_stays_within_budget() {
     }
 }
 
+/// 目的：**提示词里的补丁演示必须能被真解析器接受**：模型照抄演示，演示错一行就是一轮轮回失败。
+/// 判据：渲染后的 `patch_guide` 里从第一个 `***` 行到最后一个 `***` 行的切片喂 `parse_patch` 必须成功，
+///   且恰好读出「一块 Update 改 note.txt + 一块 Add 新建 out.md」——少一行 `*** End File`、
+///   块序写反、标记写成两三个星号，都会在这里当场失败，而不是等真模型踩。
+#[test]
+fn the_patch_demo_in_prompts_parses() {
+    use crate::units::business::prompt::api::{Prompt, Segment};
+    use crate::units::business::tools::api::parse_patch;
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let p = YamlPrompts::new(assets_at(&root))
+        .load()
+        .expect("读提示词册");
+    let guide = p.render(
+        Segment::PatchGuide,
+        &[
+            ("work_root", "/work".to_string()),
+            ("sandbox_root", "/sandbox".to_string()),
+        ],
+    );
+    let lines: Vec<&str> = guide.lines().collect();
+    let first = lines
+        .iter()
+        .position(|l| l.starts_with("*** "))
+        .expect("演示里该有标记行");
+    let last = lines
+        .iter()
+        .rposition(|l| l.starts_with("*** "))
+        .expect("演示里该有标记行");
+    let demo = lines[first..=last].join("\n");
+    let blocks = parse_patch(&demo).unwrap_or_else(|f| panic!("演示解析失败（{f:?}）：\n{demo}"));
+    assert_eq!(
+        blocks.len(),
+        2,
+        "演示该是「改一处 + 新建一份」两块：{blocks:?}\n{demo}"
+    );
+    assert_eq!(
+        blocks[0].path(),
+        "/sandbox/note.txt",
+        "第一块改的是 note.txt：{demo}"
+    );
+    assert_eq!(
+        blocks[1].path(),
+        "/sandbox/out.md",
+        "第二块新建 out.md：{demo}"
+    );
+}
+
 /// 目的：**会话不变量段**里不出现任何工具名（环境块、身份、调用约定、机制说明、工具块标题）。
 /// 判据：工具总表的每个 id 当词按边界扫这些段；命中 = 有一席会看到它拿不到的工具
 /// （"none 档还看得见 work_*""讨论席看得见写工具"就是这一类）。

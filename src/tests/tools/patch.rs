@@ -70,6 +70,52 @@ pub(crate) fn patch_channel_writes_files_without_json_escaping() {
     );
 }
 
+/// 目的：信封通道的补丁正文是空白时单独说"正文是空的"——不能和"没认出任何块"混成一句，
+///   否则模型只会去改块语法，改多少遍都还是空。
+#[test]
+pub(crate) fn an_empty_patch_body_says_so_instead_of_no_markers() {
+    let io = Arc::new(InMemorySysIo::new());
+    let mut member = BTreeMap::new();
+    member.insert(
+        "m0".to_string(),
+        vec![
+            "{\"type\":\"tool\",\"name\":\"patch\"}\n   \n".to_string(),
+            "{\"type\":\"say\",\"text\":\"好\"}".to_string(),
+        ],
+    );
+    let mut core = core_with_io_gateway(
+        vec![module_of("m0")],
+        gw(member, vec!["[]".into()]),
+        Arc::clone(&io),
+    );
+    let sid = core.create_work(work("w", SINGLE, &["m0"])).unwrap().sid;
+    let events = with_turn_io(|io, cancel, emit| {
+        core.turn.single_say(
+            &sid,
+            "改一下",
+            io,
+            cancel,
+            emit,
+            core.registry.as_ref(),
+            core.probe.as_ref(),
+        )
+    })
+    .unwrap();
+    let views = tool_views(&events);
+    assert_eq!(views.len(), 1, "{:?}", views.len());
+    assert!(!views[0].ok, "空正文不能算成功");
+    assert!(
+        views[0].output.contains("补丁正文是空的"),
+        "要直说正文没带：{}",
+        views[0].output
+    );
+    assert!(
+        !views[0].output.contains("没认出任何补丁标记"),
+        "空正文不该冒充语法错误：{}",
+        views[0].output
+    );
+}
+
 /// 目的：原生通道的补丁正文走 `body` 参数（不是正文信封，也不要求模型自己转义）。
 ///   与信封用例成对：同一套块语法，两种传输方式都必须真的落盘。
 #[test]
@@ -571,5 +617,150 @@ pub(crate) fn builtin_arg_mistakes_are_named_and_the_signature_comes_back() {
         !nope.ok && nope.output.contains("未知的内置工具：nope"),
         "{}",
         nope.output
+    );
+}
+
+/// 目的：原生通道里模型漏了 JSON 转义（body 里是真实换行）时，核心按无歧义方式补好并写明，
+///   补丁照常落盘——绝不能退化成"工具收到空参数"再让模型盲猜补丁格式。
+#[test]
+pub(crate) fn native_patch_args_with_a_bare_newline_are_repaired_not_lost() {
+    use crate::units::business::llm::api::ToolCall;
+    let path = s(&["demo", "a", "raw.txt"]);
+    // 手拼而不是 json!：json! 会替模型转义，就造不出"漏转义"的现场。
+    let args = format!(
+        "{{\"body\": \"*** Add File: {}{}第一行{}*** End File\"}}",
+        path, '\n', '\n'
+    );
+    let io = Arc::new(InMemorySysIo::new());
+    let mut m = native_member(
+        "a",
+        Arc::clone(&io),
+        vec![
+            NativeStep::Calls(vec![ToolCall {
+                id: "c1".to_string(),
+                name: "patch".to_string(),
+                args_json: args,
+            }]),
+            NativeStep::Text("{\"type\":\"say\",\"text\":\"写好了\"}".to_string()),
+        ],
+        Arc::new(Mutex::new(Vec::new())),
+        Arc::new(Mutex::new(Vec::new())),
+    );
+    // 工具面替身默认不修；这里要验的就是"真修复器接进来之后"的行为（生产同装配）。
+    m.tools.as_mut().expect("工具面").llm = test_llm_with_repair(Arc::new(
+        crate::units::business::llm::api::UnambiguousRepair,
+    ));
+    let prompts = test_prompts();
+    let exec = run_execution(std::slice::from_mut(&mut m), "写个文件", &prompts);
+    let trace = exec.traces.get("a").expect("应记一条工具行");
+    assert_eq!(trace.len(), 1);
+    assert!(trace[0].ok, "补好转义后应真的写入：{}", trace[0].output);
+    assert!(
+        trace[0].output.contains("补过"),
+        "补过要如实留痕，别让模型以为自己的写法本来就对：{}",
+        trace[0].output
+    );
+    assert_eq!(
+        io.get(&["demo", "a", "raw.txt"]).as_deref(),
+        Some("第一行"),
+        "正文要一字不差地落盘"
+    );
+}
+
+/// 目的：原生参数真的解不出来（缺 body / JSON 没写完）时，回执要说清是参数坏了、这次没执行；
+///   不能只说"没认出任何补丁标记"，那会让模型一直去改补丁语法。
+#[test]
+pub(crate) fn native_patch_args_that_are_not_json_say_why() {
+    use crate::units::business::llm::api::ToolCall;
+    let io = Arc::new(InMemorySysIo::new());
+    let mut m = native_member(
+        "a",
+        Arc::clone(&io),
+        vec![
+            NativeStep::Calls(vec![ToolCall {
+                id: "c1".to_string(),
+                name: "patch".to_string(),
+                args_json: "{\"text\":\"x\"}".to_string(),
+            }]),
+            NativeStep::Calls(vec![ToolCall {
+                id: "c2".to_string(),
+                name: "patch".to_string(),
+                args_json: "{\"body\": \"*** Add File: a.txt".to_string(),
+            }]),
+            NativeStep::Text("{\"type\":\"say\",\"text\":\"好\"}".to_string()),
+        ],
+        Arc::new(Mutex::new(Vec::new())),
+        Arc::new(Mutex::new(Vec::new())),
+    );
+    let prompts = test_prompts();
+    let exec = run_execution(std::slice::from_mut(&mut m), "写个文件", &prompts);
+    let trace = exec.traces.get("a").expect("应记工具行");
+    assert_eq!(trace.len(), 2, "{trace:?}");
+    assert!(
+        !trace[0].ok && trace[0].output.contains("没有 body"),
+        "缺 body 要单独说清：{}",
+        trace[0].output
+    );
+    assert!(
+        !trace[1].ok
+            && trace[1].output.contains("不是合法 JSON")
+            && trace[1].output.contains("核心没有执行"),
+        "JSON 没写完要说坏在哪且没执行：{}",
+        trace[1].output
+    );
+    assert!(
+        trace
+            .iter()
+            .all(|v| !v.output.contains("没认出任何补丁标记")),
+        "参数层失败不该冒充补丁语法错误：{trace:?}"
+    );
+}
+
+/// 目的：同一种失败连着来时，第二次就把"先 read、整行照抄"直接写进回执——
+///   顺便钉住 SEARCH 找不到时回显原文（否则模型只能凭记忆猜行）。
+#[test]
+pub(crate) fn a_repeated_patch_failure_echoes_the_search_and_says_read_first() {
+    use crate::units::business::llm::api::ToolCall;
+    let path = s(&["demo", "a", "note.txt"]);
+    let body = format!(
+        "*** Update File: {}\n*** SEARCH\n没有这行\n*** REPLACE\nx\n*** End File\n",
+        path
+    );
+    let io = Arc::new(InMemorySysIo::new());
+    io.seed(&["demo", "a", "note.txt"], "只有这行\n");
+    let call = || ToolCall {
+        id: "c1".to_string(),
+        name: "patch".to_string(),
+        args_json: serde_json::json!({ "body": body }).to_string(),
+    };
+    let mut m = native_member(
+        "a",
+        Arc::clone(&io),
+        vec![
+            NativeStep::Calls(vec![call()]),
+            NativeStep::Calls(vec![call()]),
+            NativeStep::Text("{\"type\":\"say\",\"text\":\"好\"}".to_string()),
+        ],
+        Arc::new(Mutex::new(Vec::new())),
+        Arc::new(Mutex::new(Vec::new())),
+    );
+    let prompts = test_prompts();
+    let exec = run_execution(std::slice::from_mut(&mut m), "改一行", &prompts);
+    let trace = exec.traces.get("a").expect("应记工具行");
+    assert_eq!(trace.len(), 2, "{trace:?}");
+    assert!(
+        !trace[0].ok && trace[0].output.contains("没有这行"),
+        "{}",
+        trace[0].output
+    );
+    assert!(
+        trace[0].output.contains("先 read"),
+        "找不到就要指路：{}",
+        trace[0].output
+    );
+    assert!(
+        !trace[1].ok && trace[1].output.contains("已连续失败 2 次"),
+        "第二次同因失败要直说：{}",
+        trace[1].output
     );
 }
