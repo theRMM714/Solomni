@@ -1,5 +1,7 @@
-/* 目的：转录的纯数据映射——一行 LineView 变渲染对象，一轮的多行合成正文 / 思维链。
- * 管：lineParts 的种类→样式映射，以及 turnWorthy / turnKey / turnText / turnReasoning 四个纯函数。
+/* 目的：转录的纯数据映射——一行 LineView 变渲染对象，一次回复的多行合成正文 / 思维链，
+ *   一次触发到收尾的多条回复合成一个「回合」。
+ * 管：lineParts 的种类→样式映射，turnWorthy / turnKey / turnText / turnReasoning 四个回复级纯函数，
+ *   以及 loopStarts / bodyPart / loopsOf 三个回合级纯函数。
  * 不管：不碰 DOM、不读写会话状态、不发请求；同输入必得同输出（单元测试直接 import）。
  * 联动：absorb 用它把 transcript 事件变成行；渲染层用它算一轮气泡的键与正文。 */
 
@@ -43,7 +45,11 @@ function lineParts(l) {
   // 有说话人 = 核心署名的记录（色条用强调色），没有 = 无署名的提示（色条用警示色）。
   if (kind === 'notice') return [{ cls: 'sys notice' + (speaker ? ' record' : ''), who: speaker, text: text }];
   // 系统行：系统注入的提醒/边界（没有说话人），或核心自己的行（代拟…）。
-  if (kind === 'system' || l.system) return [{ cls: 'sys system', who: speaker, text: text }];
+  // 派发行（核心把活派给这个 agent）同形，但带着`task` 结构化标记——它是**一次触发**：
+  // 回合按它切分（见 loopStarts），不靠匹配正文里的"派活"字样。
+  if (kind === 'system' || l.system) {
+    return [{ cls: 'sys system', who: speaker, text: text, task: l.task === true }];
+  }
   // 讨论的轮次分隔行：身份是"轮次"，正文是号（结构化字段，不从文本里拆括号）。
   if (kind === 'round') return [{ cls: 'sys round', who: '', text: speaker + ' ' + text }];
   // 用户说的行：标签在字段里（需求/开始/撤回/名单…），界面上就是"用户 + 那句话"。
@@ -92,4 +98,48 @@ function turnReasoning(parts) {
   return out.join('\n\n');
 }
 
-export { lineParts, turnWorthy, turnKey, turnText, turnReasoning };
+/* ---------- 回合：一次触发到收尾 ---------- */
+
+/// 回合的起行：用户说的、讨论的轮次分隔行、核心派发的任务行。
+/// 为什么是这三行：它们各自开启一段"等模型回答"的工作；而「继续」不落行——
+/// 它并进当前回合，这正是用户说的"从开始回复到收尾算一轮"。
+function loopStarts(p) {
+  if (!p) return false;
+  if (p.cls === 'user' || p.cls === 'sys round') return true;
+  return p.task === true;
+}
+
+/// 助手正文：折叠一个回合时，只有"该回合末条是助手正文"才留在折叠外面。
+/// 工具卡、思维链、系统行都不算——它们是那一轮的中间产物。
+function bodyPart(p) {
+  if (!p) return false;
+  if (p.cls !== 'line' && p.cls !== 'ok' && p.cls !== 'plan') return false;
+  return String(p.text == null ? '' : p.text).trim() !== '';
+}
+
+/** @typedef {{ key: string, who: any, parts: any[], tail: any }} LoopGroup */
+/// 行序列 → 回合列表：一次触发开启一个回合；触发之前的行（会话说明、开场记录）自成一回合。
+/// 返回 [{ key, who, parts, tail }]：key 取起行的 id（会话内稳定，折叠状态按它存），
+/// tail 只在**末行是助手正文**时有值——那是折叠后仍要留在外面的一条。
+function loopsOf(parts) {
+  /** @type {LoopGroup[]} */
+  const list = [];
+  /** @type {LoopGroup|null} */
+  let cur = null;
+  for (const p of parts || []) {
+    if (!cur || loopStarts(p)) {
+      cur = {
+        key: 'L' + (typeof p.id === 'number' ? p.id : 'P' + list.length),
+        who: p.who || p.speaker || '',
+        parts: [],
+        tail: null,
+      };
+      list.push(cur);
+    }
+    cur.parts.push(p);
+  }
+  for (const lp of list) lp.tail = bodyPart(lp.parts[lp.parts.length - 1]) ? lp.parts[lp.parts.length - 1] : null;
+  return list;
+}
+
+export { lineParts, turnWorthy, turnKey, turnText, turnReasoning, loopStarts, bodyPart, loopsOf };
