@@ -48,6 +48,29 @@ check(model.turnKey({ reply: 5 }) === "R5" && model.turnKey({ id: 9 }) === "K9",
 check(model.turnText(parts) === "第一段\n\n第二段", "正文跳过工具与空行");
 check(model.turnReasoning(parts) === "想一想", "思维链去重且不跳过工具行");
 
+/* ---------- 回合切分：一次触发到收尾算一个回合，每回合的末条助手正文留在折叠外面 ---------- */
+const seq = [
+  { id: 0, cls: "sys system", text: "会话说明" },
+  { id: 1, cls: "user", text: "做吧" },
+  { id: 2, cls: "line", text: "好" },
+  { id: 3, cls: "tool", text: "" },
+  { id: 4, cls: "line", text: "做完了" },
+  { id: 5, cls: "user", text: "再改一处" },
+  { id: 6, cls: "line", text: "改好了" },
+];
+const loops = model.loopsOf(seq);
+check(loops.length === 3, "回合数按触发算，不按回复算");
+check(loops[0].key === "L0" && loops[0].parts.length === 1, "首个触发之前的行自成一回合");
+check(loops[1].key === "L1" && loops[1].parts.length === 4, "用户发言到下一次发言算一个回合");
+check(loops[1].tail && loops[1].tail.id === 4, "末条是助手正文就留在折叠外面");
+check(loops[2].tail && loops[2].tail.text === "改好了", "每个回合各留自己的末条");
+check(model.loopsOf([{ id: 7, cls: "user", text: "x" }, { id: 8, cls: "tool", text: "" }])[0].tail === null,
+  "末条是工具卡就整回合折进去");
+check(model.loopStarts({ cls: "sys system", task: true }), "核心派发的任务行开回合");
+check(!model.loopStarts({ cls: "line", text: "继续" }), "「继续」不落行，并进当前回合");
+check(model.loopsOf([{ id: 9, cls: "user", text: "x" }, { id: 10, cls: "sys round", text: "轮次 2" }, { id: 11, cls: "line", text: "y" }]).length === 2,
+  "讨论的轮次分隔行也开回合");
+
 /* ---------- 事件吸收：装配一个假 app，只验数据侧 ---------- */
 const state = { sessions: new Map(), activeSid: null, nodeBySid: new Map() };
 const calls = { renderStream: 0, renderAll: 0, tick: 0, refresh: 0, history: 0 };

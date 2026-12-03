@@ -102,6 +102,40 @@ body {
 /* 定稿容器与流式容器：display:contents 让它们不参与布局，
  * 子节点仍是 .stream 这个 flex 容器的直接项目（对齐与间距保持原样）。 */
 .stream-done, .stream-live { display: contents; }
+/* ---- 回合：一次触发到收尾（用户发言 / 派发行 / 轮次行开启，到下一行触发为止） ---- */
+/* 回合是折叠与滚动的单位：头行常显，内容是自己的滚动区——阅读时滚动条在这一回合内部，
+ * 而不是把整页转录挤成一条页面级滚动条。展开的回合按 flex 均分剩余高度、各自内滚，
+ * 折叠的回合只占头行（外加它自己最后一条助手正文）的高度。 */
+.loop {
+  display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0;
+  width: 100%; max-width: var(--w-read); margin: 0 auto;
+}
+.loop.collapsed { flex: 0 0 auto; }
+/* 回合之间的分界：一条细线，一眼能看出「到上一轮了」。
+ * 只画在下一个回合头顶，不额外占高度，折叠 / 展开混排时边界也不会糊。 */
+.loop + .loop { border-top: 1px solid var(--color-border); padding-top: var(--sp-3); }
+.loop-head { display: flex; align-items: center; gap: 8px; flex: none; }
+.loop-who { font-size: var(--fs-s); color: var(--color-text-dim); white-space: nowrap; }
+.loop-meta { font-size: var(--fs-s); color: var(--color-text-dim); white-space: nowrap; }
+.loop-preview {
+  display: none; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font-size: var(--fs-s); color: var(--color-text-dim);
+}
+.loop.collapsed .loop-preview { display: block; }
+.loop-toggle { width: 24px; height: 24px; flex: none; }
+/* 箭头口径：展开朝下（内容在下面）、折叠朝右（收起来了）——ui/icons.js 的 chevron 基准朝下。 */
+.loop-toggle .ui-icon { transform: none; transition: transform var(--dur-fast) var(--ease-out); }
+.loop.collapsed .loop-toggle .ui-icon { transform: rotate(-90deg); }
+.loop-body {
+  display: flex; flex-direction: column; gap: var(--sp-5);
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 2px 0 var(--sp-2);
+}
+.loop.collapsed .loop-body { flex: 0 0 auto; overflow: visible; }
+/* 折叠回合露在外面的"末条"只该是一句话：那一轮的头行（身份 / 折叠箭头）与它自己的思维链 / 工具组都省掉
+ * ——回合头已经交代了是谁、几次回复、几个工具，再露一遍是把同一件事说两次。 */
+.loop.collapsed .loop-body .turn > .turn-head { display: none; }
+.loop.collapsed .loop-body .turn > .turn-body > :not(.turn-text) { display: none; }
 .line {
   position: relative; width: 100%; max-width: var(--w-read); margin: 0 auto;
   padding: 2px 0 2px var(--sp-4); background: transparent; border: none; border-radius: 0;
@@ -151,8 +185,9 @@ body {
 }
 .turn.collapsed .turn-preview { display: block; }
 .turn-toggle { width: 24px; height: 24px; margin-left: auto; flex: none; }
-.turn-toggle .ui-icon { transform: rotate(90deg); transition: transform var(--dur-fast) var(--ease-out); }
-.turn.collapsed .turn-toggle .ui-icon { transform: none; }
+/* 箭头口径与回合头一致：展开朝下、折叠朝左——成对出现时一眼分得清是层级还是开合。 */
+.turn-toggle .ui-icon { transform: none; transition: transform var(--dur-fast) var(--ease-out); }
+.turn.collapsed .turn-toggle .ui-icon { transform: rotate(90deg); }
 .turn.empty { display: none; }
 .turn.streaming .turn-text::after {
   content: "▍"; margin-left: 2px; animation: blink var(--dur-pulse) infinite;
