@@ -174,7 +174,8 @@ pub struct BenchChoice {
 /// 目的：创建界面要的工作台清单：缺省 id + 全部选项（登记顺序＝界面顺序）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BenchChoices {
-    /// 目的：不点工作台时用哪一个（登记表第一个）。
+    /// 目的：创建界面预选哪一个（登记表里第一个带文件围栏要求的策略）。
+    /// 约束：向导按 `needs_fence` 过滤选项，预选不适用时改取第一个合适项；真正落盘的缺省由创建链路解析。
     pub default: String,
     /// 目的：可选项。
     pub policies: Vec<BenchChoice>,
@@ -212,9 +213,14 @@ pub trait BenchPolicy: Send + Sync {
 pub trait BenchPolicies: Send + Sync {
     /// 目的：按 id 取策略；没有 = None（调用方如实报「没有这个工作区策略」）。
     fn get(&self, id: &str) -> Option<Arc<dyn BenchPolicy>>;
-    /// 目的：登记表本身（登记顺序＝界面顺序，第一个是缺省）。
+    /// 目的：登记表本身（登记顺序＝界面顺序）。
     /// 约束：创建界面照着它渲染选项，可选值只在这里有权威。
     fn list(&self) -> Vec<Arc<dyn BenchPolicy>>;
+    /// 目的：没自选工作台时的缺省——登记表里第一个满足围栏要求的策略。
+    /// 约束：创建链路与界面预选共用这一条；没有什么合适项时返回 `None`（由调用方如实报错或留空）。
+    fn default_for(&self, fenced: bool) -> Option<Arc<dyn BenchPolicy>> {
+        self.list().into_iter().find(|p| p.needs_fence() == fenced)
+    }
     /// 目的：按 id 取这一局的铺法（铺局只问策略，不在调用点猜）。
     /// 约束：id 没登记时按版本化铺——既有会话的版本库目录不该因为一次登记缺失被抹掉。
     fn layout(&self, id: &str) -> BenchLayout {
@@ -222,15 +228,15 @@ pub trait BenchPolicies: Send + Sync {
             .map(|p| p.layout())
             .unwrap_or_else(BenchLayout::store)
     }
-    /// 目的：创建界面要的清单：缺省 id（登记表第一个）+ 全部选项。
-    /// 约束：缺省与 `WorkspaceDecl::default()` 是同一个——组合根把 versioned 登记在第一个。
+    /// 目的：创建界面要的清单：预选 id（带围栏会话的缺省）+ 全部选项。
+    /// 约束：预选与创建链路同取 `default_for`；没有什么合适项时留空，界面取第一个选项。
     fn choices(&self) -> BenchChoices {
         let list = self.list();
         BenchChoices {
-            default: list
-                .first()
+            default: self
+                .default_for(true)
                 .map(|p| p.id().to_string())
-                .unwrap_or_else(|| VERSIONED_POLICY.to_string()),
+                .unwrap_or_default(),
             policies: list
                 .iter()
                 .map(|p| BenchChoice {
@@ -245,13 +251,13 @@ pub trait BenchPolicies: Send + Sync {
 }
 
 /// 目的：一张按 id 取的策略表——组合根把哪几个策略接进来由它决定，会话只按 id 取。
-/// 约束：首个即缺省；id 重复时先来的生效（装配期问题由调用方在 `main` 报）。
+/// 约束：登记顺序只决定界面顺序；id 重复时先来的生效（装配期问题由调用方在 `main` 报）。
 pub struct Policies {
     list: Vec<Arc<dyn BenchPolicy>>,
 }
 
 impl Policies {
-    /// 目的：按顺序接一组策略（第一个是缺省）。
+    /// 目的：按顺序接一组策略（顺序只影响界面呈现）。
     pub fn new(list: Vec<Arc<dyn BenchPolicy>>) -> Self {
         Self { list }
     }
@@ -307,13 +313,22 @@ mod tests {
         }
     }
 
-    /// 目的：创建界面要的清单与策略表同源：缺省 = 登记表第一个，选项自带名字与说明；
+    /// 目的：创建界面要的清单与策略表同源：预选 = 带围栏会话的缺省，选项自带名字与说明；
     ///   未登记的 id 铺局退回版本化（既有会话的版本库目录不该因为一次登记缺失被抹掉）。
     #[test]
     fn the_table_reports_choices_and_falls_back_to_the_versioned_layout() {
         let table = Policies::new(vec![std::sync::Arc::new(OneTool)]);
         let choices = table.choices();
         assert_eq!(choices.default, "one");
+        assert_eq!(
+            table.default_for(true).map(|p| p.id().to_string()),
+            Some("one".to_string()),
+            "有围栏时取登记表里第一个带围栏要求的策略"
+        );
+        assert!(
+            table.default_for(false).is_none(),
+            "没有无围栏策略时如实没有缺省"
+        );
         assert_eq!(
             choices.policies,
             vec![BenchChoice {

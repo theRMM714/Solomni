@@ -4,12 +4,13 @@
 //! 不管：取事实（`turn` 的 service 层）、机制侧怎么用围栏。
 //! 联动：`turn/turn/service/facts.rs` 取好会话链与包事实后转调这三处；改派生规则必须同改断言。
 
+use crate::tests::builders::versioned_workspace;
 use crate::tests::doubles::module_of;
 use crate::units::business::session_model::api::{
     MEETING, RunState, SINGLE, SessionMeta, WorkspaceDecl,
 };
 use crate::units::business::tools::api::{MemberEnvFacts, member_env};
-use crate::units::business::workbench::api::{Area, Bench, WorkRoots};
+use crate::units::business::workbench::api::{Area, Bench, VERSIONED_POLICY, WorkRoots};
 use crate::units::business::workspace::api::{
     ModuleDir, SeatFacts, SeatPlan, edit_of, edit_params, scope_from, seat_benches,
 };
@@ -50,7 +51,7 @@ fn meta(name: &str, parent: Option<&str>, tier: Side, kind: &str) -> SessionMeta
         } else {
             crate::units::business::sandbox::api::AccessPlan::host(false)
         },
-        workspace: WorkspaceDecl::default(),
+        workspace: versioned_workspace(),
         parent: parent.map(str::to_string),
         node: None,
         delegation: None,
@@ -187,17 +188,14 @@ fn shared_scope_applies_root_then_narrows_and_keeps_hard_deny() {
 #[test]
 fn a_layer_round_trips_through_the_declaration_params() {
     let decl = with_shared(
-        WorkspaceDecl::default(),
+        versioned_workspace(),
         SharedEdit {
             read: Some(ScopeMode::Paths(vec!["docs".to_string()])),
             write: None,
             deny: vec!["tmp/".to_string()],
         },
     );
-    assert_eq!(
-        decl.policy,
-        crate::units::business::session_model::api::DEFAULT_POLICY
-    );
+    assert_eq!(decl.policy, VERSIONED_POLICY);
     let back = edit_of(&decl.params).expect("参数应能读回");
     assert_eq!(back.read, Some(ScopeMode::Paths(vec!["docs".to_string()])));
     assert_eq!(back.write, None, "没写的格不覆盖");
@@ -288,7 +286,7 @@ fn seat_benches_give_each_agent_only_its_own_modules() {
         ]),
         store: PathBuf::from("store"),
     };
-    let decl = WorkspaceDecl::default();
+    let decl = versioned_workspace();
     let seats = vec![
         SeatPlan {
             agent: "a".to_string(),
@@ -345,7 +343,7 @@ fn a_shared_writable_layout_is_a_single_tree() {
     let seats = vec![SeatPlan {
         agent: "a".to_string(),
         modules: Vec::new(),
-        params: vec![WorkspaceDecl::default().params],
+        params: vec![versioned_workspace().params],
         private: None,
     }];
     let out = seat_benches(&SeatFacts {
@@ -384,7 +382,7 @@ fn a_shared_writable_layout_still_honors_the_write_scope() {
     let seats = vec![SeatPlan {
         agent: "a".to_string(),
         modules: Vec::new(),
-        params: vec![WorkspaceDecl::default().params],
+        params: vec![versioned_workspace().params],
         private: None,
     }];
     let scope = SharedScope {
@@ -444,7 +442,7 @@ fn a_seat_without_a_private_root_is_reported_by_name() {
         seats: &[SeatPlan {
             agent: "a".to_string(),
             modules: Vec::new(),
-            params: vec![WorkspaceDecl::default().params],
+            params: vec![versioned_workspace().params],
             private: None,
         }],
         shared_writable: false,

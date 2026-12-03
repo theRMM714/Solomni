@@ -82,7 +82,7 @@ pub(crate) fn child_sessions_share_the_main_guest_and_follow_its_tier() {
         delegation: None,
         thinking: None,
         run: RunState::Active,
-        workspace: Default::default(),
+        workspace: versioned_workspace(),
     };
     hist.create(&child).expect("子会话落盘");
     let mut core = core_with_pkgs(
@@ -159,7 +159,7 @@ pub(crate) fn proxy_children_share_the_proxy_tree_guest() {
         delegation: None,
         thinking: None,
         run: RunState::Active,
-        workspace: Default::default(),
+        workspace: versioned_workspace(),
     };
     hist.create(&child).expect("子工作落盘");
     let core = core_with_pkgs(

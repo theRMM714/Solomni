@@ -418,10 +418,9 @@ impl Turn {
             thinking: None,
             // 外部根沿工作根继承：子会话只落一份没有根的声明——但工作台策略要跟着根走（工作台按本会话 meta 取）。
             run: RunState::Active,
-            workspace: crate::units::business::session_model::api::WorkspaceDecl {
-                policy: pmeta.workspace.policy.clone(),
-                ..Default::default()
-            },
+            workspace: crate::units::business::session_model::api::WorkspaceDecl::of(
+                pmeta.workspace.policy.clone(),
+            ),
         };
         // 沙箱锚在**顶层工作**上：该 agent 的目录在共享区那一层已经建好。
         let work = work_root(self.history.as_ref(), parent)?;

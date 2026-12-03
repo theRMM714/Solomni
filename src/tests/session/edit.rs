@@ -523,7 +523,7 @@ pub(crate) fn session_meta_exec_section_roundtrips_and_defaults_to_host() {
         delegation: None,
         thinking: None,
         run: RunState::Active,
-        workspace: Default::default(),
+        workspace: versioned_workspace(),
     };
     let text = yaml_serde::to_string(&meta).expect("序列化");
     let back: SessionMeta = yaml_serde::from_str(&text).expect("反序列化");
@@ -541,7 +541,7 @@ pub(crate) fn session_meta_exec_section_roundtrips_and_defaults_to_host() {
         freshness_keep_percent: 80,
         thinking: None,
         run: RunState::Stopped,
-        workspace: Default::default(),
+        workspace: versioned_workspace(),
         ..meta.clone()
     };
     let back: SessionMeta =

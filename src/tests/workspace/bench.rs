@@ -29,8 +29,8 @@ pub(crate) fn the_default_workbench_is_versioned_and_lays_out_a_store() {
     let (meta, _) = core.history_read(&sid).expect("读回会话");
     assert_eq!(
         meta.workspace.policy,
-        crate::units::business::session_model::api::DEFAULT_POLICY,
-        "没选就是缺省策略"
+        crate::units::business::workbench::api::VERSIONED_POLICY,
+        "没选就是带围栏会话的缺省策略"
     );
     let dir = product.join("session").join(&sid);
     assert!(dir.join(".work").is_dir(), "版本控制要建版本库目录");
@@ -103,7 +103,10 @@ pub(crate) fn a_child_inherits_the_parents_workbench_and_cannot_pick_its_own() {
 pub(crate) fn the_creation_choices_come_from_the_registry() {
     let (core, _product) = core_at("bench-choices");
     let choices = core.bench_choices();
-    assert_eq!(choices.default, "versioned", "缺省是登记表第一个");
+    assert_eq!(
+        choices.default, "versioned",
+        "缺省是登记表里第一个带围栏要求的策略"
+    );
     let ids: Vec<&str> = choices.policies.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(ids, vec!["versioned", "plain"]);
     for p in &choices.policies {

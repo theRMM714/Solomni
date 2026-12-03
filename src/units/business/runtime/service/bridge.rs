@@ -273,7 +273,9 @@ impl Core {
                     granted_at,
                     sandbox: crate::units::business::sandbox::api::SandboxDecl::host(),
                     profile: None,
-                    workspace: Default::default(),
+                    workspace: crate::units::business::session_model::api::WorkspaceDecl::of(
+                        crate::units::business::workbench::api::VERSIONED_POLICY,
+                    ),
                     freshness: None,
                 },
             )

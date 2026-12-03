@@ -133,10 +133,7 @@ impl Work {
             // 策略写在**本会话**的声明里（工作台按本会话 meta 取）：沿父链走到顶，取根上那一份。
             let root = work_root(self.history.as_ref(), p)?;
             let policy = self.history.meta(&root)?.workspace.policy;
-            return Ok(crate::units::business::session_model::api::WorkspaceDecl {
-                policy,
-                ..Default::default()
-            });
+            return Ok(crate::units::business::session_model::api::WorkspaceDecl::of(policy));
         }
         // 工作台策略在这一步收口：没登记就如实拒绝（界面照 `bench_choices` 渲染，可选值只在策略表里有权威）。
         let policy = match bench.map(str::trim).filter(|s| !s.is_empty()) {
@@ -170,31 +167,27 @@ impl Work {
                 }
                 id.to_string()
             }
-            // 没自选工作台：按这一侧有没有围栏挑**登记表里第一个**合适的，不写死某个策略。
-            None => {
-                let want_fence = fenced;
-                self.bench_policies
-                    .list()
-                    .into_iter()
-                    .find(|p| p.needs_fence() == want_fence)
-                    .map(|p| p.id().to_string())
-                    .unwrap_or_else(|| {
-                        crate::units::business::session_model::api::DEFAULT_POLICY.to_string()
-                    })
-            }
+            // 没自选工作台：按这一侧有没有围栏取**登记表里第一个**合适的，不写死某个策略。
+            None => match self.bench_policies.default_for(fenced) {
+                Some(p) => p.id().to_string(),
+                None => {
+                    return Err(format!(
+                        "工作台策略表里没有{}的策略，无法创建会话",
+                        if fenced {
+                            "带文件围栏"
+                        } else {
+                            "无文件围栏"
+                        }
+                    ));
+                }
+            },
         };
         let Some(raw) = raw else {
-            return Ok(crate::units::business::session_model::api::WorkspaceDecl {
-                policy,
-                ..Default::default()
-            });
+            return Ok(crate::units::business::session_model::api::WorkspaceDecl::of(policy));
         };
         let product = crate::units::business::workspace::api::product_root(&self.root, probe);
         let root = crate::units::business::workspace::api::resolve(raw, side, &product, probe)?;
-        Ok(crate::units::business::session_model::api::WorkspaceDecl {
-            policy,
-            ..crate::units::business::session_model::api::WorkspaceDecl::at(root)
-        })
+        Ok(crate::units::business::session_model::api::WorkspaceDecl::at(root, policy))
     }
 
     /// 目的：创建的第一段（核心，毫秒级）——校验 / 占名 / 建工作区 / 出计划；要起 guest 时把那一段交出去。
@@ -404,10 +397,9 @@ impl Work {
             workspace: if parent.is_none() {
                 workspace.clone()
             } else {
-                crate::units::business::session_model::api::WorkspaceDecl {
-                    policy: workspace.policy.clone(),
-                    ..Default::default()
-                }
+                crate::units::business::session_model::api::WorkspaceDecl::of(
+                    workspace.policy.clone(),
+                )
             },
             permission: match parent {
                 // 子会话只带自己的 narrowing；根 ceiling 沿祖先链现算，不再复制父权限。

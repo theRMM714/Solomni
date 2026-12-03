@@ -4,6 +4,7 @@
 //! 联动：隔离根 `tests::scratch`；会话元数据夹具 `meta` 在文件内。
 
 use super::*;
+use crate::tests::builders::versioned_workspace;
 use crate::tests::doubles::test_workspace_store;
 use crate::units::business::session_model::api::{MEETING, SINGLE, SessionSpec};
 use crate::units::business::transcript::api::Content;
@@ -40,7 +41,7 @@ fn meta(name: &str) -> SessionMeta {
         delegation: None,
         thinking: None,
         run: crate::units::business::session_model::api::RunState::Active,
-        workspace: Default::default(),
+        workspace: versioned_workspace(),
     }
 }
 

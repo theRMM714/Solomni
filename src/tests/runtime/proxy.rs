@@ -5,7 +5,7 @@
 
 use super::super::prelude::*;
 use crate::presentation::faces::Faces;
-use crate::tests::builders::decl_of;
+use crate::tests::builders::{decl_of, versioned_workspace};
 
 use crate::units::business::proxy::api as d;
 use crate::units::business::proxy::api::ProxyTools;
@@ -858,7 +858,7 @@ pub(crate) fn proxy_creation_rejects_explicit_online_when_the_policy_cannot_reac
                             acknowledge: true,
                         },
                         profile: Some(ProfileId::Online),
-                        workspace: Default::default(),
+                        workspace: versioned_workspace(),
                         freshness: None,
                     },
                 )
