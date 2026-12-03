@@ -56,6 +56,8 @@ fn reset_fence_prep() {
 /// 目的：一次执行器是否参与「用户授权写本机目录 ACL」这一步。
 /// 约束：`Machine` 读的是运行中的授权事实（设置热更新）；`NotApplicable` 是**设计上的不适用**——
 ///   构建是系统动作，AppContainer 的临时目录写不了文件，故构建执行器永不装容器围栏，与用户是否授权无关。
+// 只有 Windows 的围栏准备读它：Unix 没有要写 ACL 的步骤，非 Windows 构建上如实放行死代码。
+#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Clone)]
 pub enum AclStep {
     /// 用机器级授权开关：true = 已授权，prepare 时先写 ACL。
@@ -64,6 +66,8 @@ pub enum AclStep {
     NotApplicable,
 }
 
+// 同上：非 Windows 构建上没有读授权位的地方。
+#[cfg_attr(not(windows), allow(dead_code))]
 impl AclStep {
     /// 目的：这一刻的授权事实——`Some(true)` 已授权、`Some(false)` 未授权，`None` 表示本执行器不参与这一步。
     /// 约束：`None` 不能读成「未授权」：不参与的执行器既不该写 ACL，也不该报授权提示。
@@ -77,6 +81,8 @@ impl AclStep {
 
 /// 目的：未授权提示的判据——只对参与授权步骤的执行器提示，且每个执行器只提示一次。
 /// 约束：不参与的执行器不占用 `disclosed`，将来接上真正的授权开关也不会漏掉提示。
+// 未授权提示只属于 Windows 的围栏准备；非 Windows 构建上它没有调用点。
+#[cfg_attr(not(windows), allow(dead_code))]
 fn unauthorized_notice_once(acl: &AclStep, disclosed: &std::sync::atomic::AtomicBool) -> bool {
     acl.authorized() == Some(false) && !disclosed.swap(true, std::sync::atomic::Ordering::Relaxed)
 }
