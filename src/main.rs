@@ -423,7 +423,7 @@ fn main() {
     let tools = kernel::detail::process::ProcTools::new(
         std::env::current_exe().unwrap_or_default(),
         root.clone(),
-        authority.flag(),
+        kernel::detail::process::AclStep::Machine(authority.flag()),
     )
     .with_mode(std::sync::Arc::clone(&sandbox_mode));
     // 内核的文件事务先装上跨进程锁的落点：各单元写盘时不必逐个穿这一层（显式传入仍优先）。
@@ -623,11 +623,13 @@ fn main() {
         storage_service.clone();
     // **构建子业务**：创建会话前补编模块产物（本机档宿主、虚拟机档 guest）；执行器与 `--build` 同一条路——
     // **不申请容器身份**（构建是系统动作）：AppContainer 的临时目录写不了文件；可达范围仍由围栏规格给出。
-    let build_runner = kernel::detail::process::ProcTools::new(
-        std::env::current_exe().unwrap_or_default(),
-        root.clone(),
-        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-    );
+    let build_runner = match entry::assembly::build_runner(&root) {
+        Ok(runner) => runner,
+        Err(e) => {
+            eprintln!("[装配失败] {}", e);
+            std::process::exit(1);
+        }
+    };
     // 项目内基础工具链的只读安装根：构建与 shell 共用同一份（不按 agent 重复注入）。
     let base_roots = entry::toolchains::active_roots(&root);
     // 构建的三个端口各一个适配器：源指纹与构建状态共用一份本机档（BuildStore），缓存卷落盘（CacheOnDisk）。

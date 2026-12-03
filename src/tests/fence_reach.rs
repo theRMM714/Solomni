@@ -8,10 +8,8 @@
 fn fence_reach_for_external_harness() {
     use crate::kernel::api::fence::{FencePlan, FenceRunPolicy};
     use crate::kernel::detail::confine;
-    use crate::kernel::detail::process::ProcTools;
+    use crate::kernel::detail::process::{AclStep, ProcTools};
     use crate::kernel::ports::ProcessRunner;
-    use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
 
     let Some(exe) = crate::tests::doubles::built_exe() else {
         eprintln!("[探针] 未找到已构建的可执行文件，跳过围栏可达范围契约");
@@ -54,7 +52,7 @@ fn fence_reach_for_external_harness() {
     )
     .expect("写读取脚本");
 
-    let runner = ProcTools::new(exe, root.join("home"), Arc::new(AtomicBool::new(false)));
+    let runner = ProcTools::new(exe, root.join("home"), AclStep::NotApplicable);
     let fence = FencePlan::standalone(&module, None, None);
     let policy = FenceRunPolicy {
         require_fs: true,

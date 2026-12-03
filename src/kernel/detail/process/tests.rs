@@ -120,7 +120,7 @@ fn receipt_markers_are_structured_codes() {
     let tools = ProcTools::new(
         PathBuf::from("solomni"),
         PathBuf::from("target").join("test-scratch"),
-        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        acl_off(),
     );
 
     let ok = tools.assemble_plain("正常输出".to_string(), String::new(), false, Some(0), &[]);
@@ -169,7 +169,7 @@ fn fence_events_decide_the_receipt() {
     let tools = ProcTools::new(
         PathBuf::from("solomni"),
         PathBuf::from("target").join("test-scratch"),
-        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        acl_off(),
     );
 
     let degraded = tools.assemble_plain(
@@ -255,7 +255,7 @@ fn fence_scope_is_declared_only_when_the_fence_held() {
     let tools = ProcTools::new(
         PathBuf::from("solomni"),
         PathBuf::from("target").join("test-scratch"),
-        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        acl_off(),
     );
     let home = PathBuf::from("demo").join(".agent").join("probe");
     let shared = PathBuf::from("demo").join("shared");
@@ -486,13 +486,58 @@ fn node() -> Option<&'static str> {
     if ok { Some("node") } else { None }
 }
 
+/// 目的：测试执行器的授权步骤——按机器授权开关的「未授权」档造；这些用例都不写 ACL。
+fn acl_off() -> AclStep {
+    AclStep::Machine(std::sync::Arc::new(std::sync::atomic::AtomicBool::new(
+        false,
+    )))
+}
+
+/// 目的：同上，已授权档（只有会真写 ACL 的真机探针才用）。
+#[cfg(windows)]
+fn acl_on() -> AclStep {
+    AclStep::Machine(std::sync::Arc::new(std::sync::atomic::AtomicBool::new(
+        true,
+    )))
+}
+
+/// 未授权提示是授权步骤的产物：不参与这一步的执行器（构建）既不写 ACL，也不该报「用户没授权」。
+#[test]
+fn unauthorized_notice_skips_a_runner_without_the_acl_step() {
+    let disclosed = std::sync::atomic::AtomicBool::new(false);
+    assert_eq!(AclStep::NotApplicable.authorized(), None);
+    assert!(!unauthorized_notice_once(
+        &AclStep::NotApplicable,
+        &disclosed
+    ));
+    assert!(
+        !disclosed.load(std::sync::atomic::Ordering::Relaxed),
+        "不参与授权步骤的执行器不该占用一次性提示标记"
+    );
+}
+
+/// 参与授权步骤的执行器：未授权提示一次，已授权不提示。
+#[test]
+fn unauthorized_notice_fires_once_for_the_machine_step() {
+    let off = acl_off();
+    let disclosed = std::sync::atomic::AtomicBool::new(false);
+    assert!(unauthorized_notice_once(&off, &disclosed));
+    assert!(
+        !unauthorized_notice_once(&off, &disclosed),
+        "同一执行器只提示一次"
+    );
+    let on = AclStep::Machine(std::sync::Arc::new(std::sync::atomic::AtomicBool::new(
+        true,
+    )));
+    assert!(!unauthorized_notice_once(
+        &on,
+        &std::sync::atomic::AtomicBool::new(false)
+    ));
+}
+
 /// 造一个按「cwd = 隔离根」跑真工具的 runner（命令用裸文件名，避免命令行里出现引号）。
 fn real_runner(exe: PathBuf, home: &std::path::Path, timeout_secs: u64) -> ProcTools {
-    let mut t = ProcTools::new(
-        exe,
-        home.to_path_buf(),
-        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-    );
+    let mut t = ProcTools::new(exe, home.to_path_buf(), acl_off());
     t.timeout = Duration::from_secs(timeout_secs);
     t
 }
@@ -775,11 +820,7 @@ fn real_tool_process_is_killed_on_timeout_and_reported() {
 /// 授权是把本机目录 ACL 写给容器身份（真机探针才用，所以它在 `--fence-live` 之外没人调）。
 #[cfg(windows)]
 fn real_runner_with_write(exe: PathBuf, home: &std::path::Path) -> ProcTools {
-    let mut t = ProcTools::new(
-        exe,
-        home.to_path_buf(),
-        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
-    );
+    let mut t = ProcTools::new(exe, home.to_path_buf(), acl_on());
     t.timeout = Duration::from_secs(60);
     t
 }
@@ -1218,11 +1259,7 @@ fn real_shell_fence_denies_outside_paths_without_claiming_a_reason() {
 #[test]
 fn generated_shell_script_fails_on_unhandled_powershell_errors() {
     let dir = crate::tests::scratch("proc-shell-script-stop");
-    let tools = ProcTools::new(
-        PathBuf::from("not-used"),
-        dir.clone(),
-        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-    );
+    let tools = ProcTools::new(PathBuf::from("not-used"), dir.clone(), acl_off());
     let program = tools.powershell_program();
     if crate::kernel::detail::host_probe::find_exe(program).is_none() {
         eprintln!("[探针] 本机没有 {}：跳过 PowerShell 脚本契约", program);
@@ -1545,12 +1582,8 @@ fn tool_process_refuses_over_owner_budget_and_names_the_owner() {
     let _held = admission
         .acquire_process(admit::Lane::Interactive, "proc", &wait)
         .expect("首个名额");
-    let tools = ProcTools::new(
-        PathBuf::from("solomni"),
-        dir.clone(),
-        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-    )
-    .with_admission(std::sync::Arc::clone(&admission));
+    let tools = ProcTools::new(PathBuf::from("solomni"), dir.clone(), acl_off())
+        .with_admission(std::sync::Arc::clone(&admission));
     let out = tools.run(
         &spec_for(&dir),
         &crate::kernel::contracts::fence::FenceRunPolicy::default(),

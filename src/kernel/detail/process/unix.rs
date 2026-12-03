@@ -6,15 +6,13 @@
 use super::*;
 use crate::kernel::ports::ShellRun;
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
 /// 目的：非 Windows 没有需要随工具执行器一起保存的平台状态。
 pub(super) struct State;
 
 impl State {
-    /// 目的：非 Windows 不保存产品安装根与写权限开关。
-    pub(super) fn new(_root: PathBuf, _write_allowed: Arc<AtomicBool>) -> State {
+    /// 目的：非 Windows 不保存产品安装根与授权步骤（没有容器围栏可装）。
+    pub(super) fn new(_root: PathBuf, _acl: AclStep) -> State {
         State
     }
 }
