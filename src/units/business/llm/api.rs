@@ -395,6 +395,16 @@ pub fn truncated(finish: &str) -> bool {
     matches!(finish, "length" | "max_tokens" | "max_output_tokens")
 }
 
+/// 目的：把"一段解不出来的 JSON"归到哪一种坏法（裸控制字符 / 没写完 / 语法 / 形状），
+///   供**非信封**的自由格式参数复用同一套判定与无歧义修补：坏法只判一次，口径只有一处。
+pub fn classify_broken(frag: &str) -> Malformed {
+    crate::units::business::llm::domain::envelope::broken_kind(frag, None)
+}
+
+/// 目的：测试用——真修复器（生产由组合根装配，见 `main.rs`）：让"漏了转义由核心补好"这条路径能被验证。
+#[cfg(test)]
+pub use crate::units::business::llm::detail::UnambiguousRepair;
+
 /// 目的：探测结论：这条通道到底支不支持原生工具调用（**事实**，不是猜测；三种都如实回报）。
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProbeOutcome {

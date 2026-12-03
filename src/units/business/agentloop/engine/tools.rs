@@ -28,6 +28,28 @@ pub(crate) type BranchDone = (
     Option<ShellFacts>,
 );
 
+/// 目的：一个待执行的调用：落到哪个工具、参数是什么（原生通道的线上名已翻回模块与工具）。
+/// 约束：`fault` 非空 = 参数解不出来、这条不执行而直接落失败行；`note` 记核心做过的无歧义修补，随回执给模型看。
+pub(crate) struct Planned {
+    pub module: Option<String>,
+    pub tool: String,
+    pub args: String,
+    pub fault: Option<String>,
+    pub note: Option<String>,
+}
+
+impl Planned {
+    pub fn new(module: Option<String>, tool: String, args: String) -> Self {
+        Self {
+            module,
+            tool,
+            args,
+            fault: None,
+            note: None,
+        }
+    }
+}
+
 /// 目的：一次调用的执行上下文（问卡、取消、批前观察快照），只为把签名读短。
 pub(crate) struct CallCtl<'a> {
     pub ask: Option<&'a dyn crate::kernel::ports::AskUser>,
@@ -239,7 +261,7 @@ fn gate(
 /// 约束：只有这一批里真的跑成过不透明工具才问策略；策略不带回合钩子（不版本化）时整段不做。
 fn adopt_batch(
     ctx: &MemberTools,
-    plan: &[(Option<String>, String, String)],
+    plan: &[Planned],
     done: &mut [Option<CallDone>],
     facts: &[crate::units::business::tools::api::ObservationFact],
 ) {
@@ -251,8 +273,12 @@ fn adopt_batch(
     }
     // 最后一个跑成的不透明工具：回执挂它的结果后面（下一次生成能看到的通道）。
     let mut last: Option<usize> = None;
-    for (i, (module, tool, _)) in plan.iter().enumerate() {
-        if module.is_none() && !crate::units::business::tools::api::is_exec(tool) {
+    for (i, p) in plan.iter().enumerate() {
+        // 没进过工具的调用没有副作用可言（参数都没解出来 / 越权），不参与采纳。
+        if p.fault.is_some() {
+            continue;
+        }
+        if p.module.is_none() && !crate::units::business::tools::api::is_exec(&p.tool) {
             continue;
         }
         if matches!(&done[i], Some((_, o, _, _)) if o.ok) {
@@ -343,14 +369,18 @@ fn face_preview(ctx: &MemberTools, max: usize) -> String {
 /// 约束：回执必须说清当时在哪个段/角色、面里实际有哪些 id——模型据此换来源或改口，而不是反复试同一个名字。
 pub(crate) fn note_unauthorized(
     ctx: &MemberTools,
-    plan: &[(Option<String>, String, String)],
+    plan: &[Planned],
     sink: &mut dyn FnMut(SessionEvent),
 ) {
-    for (module, tool, _args) in plan {
-        if !face_has(ctx, module.as_deref(), tool) {
+    for p in plan {
+        // 参数都没解出来的调用不叠加"越权"：它本来就不会执行，两种回执混在一起只会更难读。
+        if p.fault.is_some() {
+            continue;
+        }
+        if !face_has(ctx, p.module.as_deref(), &p.tool) {
             sink(SessionEvent::Notice(format!(
                 "[越权] 本席没有工具 {}：{}，这一回合的面有 {}。本轮不执行、不当表态（如实拒绝）",
-                tool,
+                p.tool,
                 where_of(ctx),
                 face_preview(ctx, 8)
             )));
@@ -442,7 +472,7 @@ fn check_call(
 ///   每次调用先过预检：未知工具 / 非法 shell 参数如实拒绝、不执行。
 pub(crate) fn run_batch(
     ctx: &mut MemberTools,
-    plan: &[(Option<String>, String, String)],
+    plan: &[Planned],
     ask: Option<&dyn crate::kernel::ports::AskUser>,
     cancel: &std::sync::atomic::AtomicBool,
     budget: crate::units::business::tools::api::ResultBudget,
@@ -452,9 +482,9 @@ pub(crate) fn run_batch(
         let why = "上下文剩余不足：这次调用没有执行；请先压缩会话，再重试。".to_string();
         return plan
             .iter()
-            .map(|(module, _tool, _args)| {
+            .map(|p| {
                 (
-                    module.clone().unwrap_or_default(),
+                    p.module.clone().unwrap_or_default(),
                     ToolOutcome::new(false, why.clone()),
                     Vec::new(),
                     None,
@@ -463,25 +493,35 @@ pub(crate) fn run_batch(
             .collect();
     }
     let mut done: Vec<Option<CallDone>> = (0..plan.len()).map(|_| None).collect();
+    // 参数在进工具前就解不出来的（自由格式正文坏到修不了）走同一条路：不执行、落一条说清原因的失败行。
     let checks: Vec<Result<(), String>> = plan
         .iter()
-        .map(|(module, tool, args)| check_call(ctx, module.as_deref(), tool, args))
+        .map(|p| match &p.fault {
+            Some(why) => Err(why.clone()),
+            None => check_call(ctx, p.module.as_deref(), &p.tool, &p.args),
+        })
         .collect();
     // 同批调用共享批前观察快照：这一批里 read 出来的内容，模型还没看到，不能授权同批后面的写。
     let gate_facts = ctx.observations.facts().to_vec();
     let mut i = 0;
     while i < plan.len() {
-        let (module, tool, args) = &plan[i];
-        let label = module.clone().unwrap_or_default();
+        let p = &plan[i];
+        let label = p.module.clone().unwrap_or_default();
         if let Err(why) = &checks[i] {
-            done[i] = Some((label, deny(&ctx.face, why.clone()), Vec::new(), None));
+            // 参数坏了不附工具清单（清单与"正文没解出来"无关，只会扰民）。
+            let outcome = if p.fault.is_some() {
+                refuse(why.clone())
+            } else {
+                deny(&ctx.face, why.clone())
+            };
+            done[i] = Some((label, outcome, Vec::new(), None));
             i += 1;
             continue;
         }
-        if is_parallel(&ctx.face, module.as_deref(), tool) {
+        if is_parallel(&ctx.face, p.module.as_deref(), &p.tool) {
             let mut j = i;
             while j < plan.len()
-                && is_parallel(&ctx.face, plan[j].0.as_deref(), &plan[j].1)
+                && is_parallel(&ctx.face, plan[j].module.as_deref(), &plan[j].tool)
                 && checks[j].is_ok()
             {
                 j += 1;
@@ -490,14 +530,14 @@ pub(crate) fn run_batch(
             let batch: Vec<BranchDone> = std::thread::scope(|s| {
                 let handles: Vec<_> = plan[i..j]
                     .iter()
-                    .map(|(module, tool, args)| {
+                    .map(|p| {
                         let facts = gate_facts.clone();
                         s.spawn(move || {
                             run_branch(
                                 ctx_ref,
-                                module.as_deref(),
-                                tool,
-                                args,
+                                p.module.as_deref(),
+                                &p.tool,
+                                &p.args,
                                 &CallCtl {
                                     ask,
                                     cancel,
@@ -521,9 +561,9 @@ pub(crate) fn run_batch(
         } else {
             done[i] = Some(run_one(
                 ctx,
-                module.as_deref(),
-                tool,
-                args,
+                p.module.as_deref(),
+                &p.tool,
+                &p.args,
                 &CallCtl {
                     ask,
                     cancel,
@@ -536,9 +576,10 @@ pub(crate) fn run_batch(
     }
     adopt_batch(ctx, plan, &mut done, &gate_facts);
     // 每一次调用都留一条**同形状的审计记录**（与呈现层的动作记录同一处格式化）：可查、可对账。
-    for ((module, tool, _args), slot) in plan.iter().zip(done.iter()) {
+    for (p, slot) in plan.iter().zip(done.iter()) {
         if let Some((_label, outcome, _facts, _shell)) = slot {
-            let name = crate::units::business::transcript::api::qualify(module.as_deref(), tool);
+            let name =
+                crate::units::business::transcript::api::qualify(p.module.as_deref(), &p.tool);
             ctx.log.info(
                 "action",
                 &crate::units::business::tools::api::action_audit(
@@ -553,6 +594,176 @@ pub(crate) fn run_batch(
     done.into_iter()
         .map(|d| d.expect("每个调用都有执行结果"))
         .collect()
+}
+
+/// 目的：把自由格式工具（patch）的参数解成**正文**——参数是 JSON 字符串，模型漏了转义时先在核心补，
+///   补不了就如实说清坏在哪；绝不退化成"工具收到空参数"，让模型去猜补丁哪里写错。
+/// 约束：只走无歧义修补（llm 的信封修复端口），不做猜测性重写；原生通道与信封通道的自由格式共用这一条路径。
+pub(crate) fn decode_freeform(
+    ctx: &MemberTools,
+    tool: &str,
+    raw: &str,
+) -> Result<(String, Option<String>), String> {
+    let (value, note) = match serde_json::from_str::<serde_json::Value>(raw) {
+        Ok(v) => (v, None),
+        Err(err) => {
+            let kind = crate::units::business::llm::api::classify_broken(raw);
+            let fixed = ctx.llm.repair(raw, &kind);
+            let again = fixed
+                .repaired
+                .as_deref()
+                .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok());
+            match again {
+                Some(v) => {
+                    let what = if fixed.what.is_empty() {
+                        "转义".to_string()
+                    } else {
+                        fixed.what.join("；")
+                    };
+                    ctx.log.warn(
+                        "engine::tool_args",
+                        &format!(
+                            "{tool} 的参数 JSON 不合法（{err}），核心按无歧义方式补好了：{what}"
+                        ),
+                    );
+                    (
+                        v,
+                        Some(format!(
+                            "参数 JSON 曾被核心按无歧义方式补过 {what}；这次就这么用，但下次请直接输出合法 JSON（换行写 \\n）。"
+                        )),
+                    )
+                }
+                None => {
+                    // 不是 JSON、也压根不像 JSON（不以 { 或 " 开头）= 模型把正文原样发了过来：
+                    // 自由格式本来就是"一段原样文本"，照原文收下，正文对不对交给补丁解析器判。
+                    let head = raw.trim_start();
+                    if !head.is_empty() && !head.starts_with('{') && !head.starts_with('"') {
+                        ctx.log.warn(
+                            "engine::tool_args",
+                            &format!(
+                                "{tool} 的参数不是 JSON 对象，按正文原文收下（{} 字符）",
+                                raw.chars().count()
+                            ),
+                        );
+                        return Ok((raw.to_string(), None));
+                    }
+                    ctx.log.warn(
+                        "engine::tool_args",
+                        &format!(
+                            "{tool} 的参数解不出来：{err}；原文：{}",
+                            first_chars(raw, 4000)
+                        ),
+                    );
+                    return Err(format!(
+                        "[{tool}] 的参数**不是合法 JSON**：{err}\n{}\n补丁正文是 JSON 字符串：换行要写成 \\n、引号前加反斜杠，正文的每一行都不能直接换行。核心没有执行这一次调用——把参数改好再发。",
+                        broken_hint(&kind)
+                    ));
+                }
+            }
+        }
+    };
+    // 参数整体只写成一段 JSON 字符串（少了一层 {"body": …}）也照收：内容在，就别让它白丢。
+    if let serde_json::Value::String(text) = &value {
+        ctx.log.warn(
+            "engine::tool_args",
+            &format!("{tool} 的参数是裸字符串，按正文收下"),
+        );
+        if text.trim().is_empty() {
+            return Err(format!(
+                "[{tool}] 的 body 是空的：补丁正文一个字都没有。正文要完整写进 body（换行写 \\n），核心没有执行这一次调用。"
+            ));
+        }
+        return Ok((text.clone(), note));
+    }
+    let serde_json::Value::Object(fields) = value else {
+        return Err(format!(
+            "[{tool}] 的参数该是一个 JSON 对象（形如 {{\"body\": \"…\"}}），收到的是 {}。核心没有执行这一次调用。",
+            json_kind(&value)
+        ));
+    };
+    let Some(body) = fields.get("body") else {
+        let keys: Vec<&str> = fields.keys().map(String::as_str).collect();
+        return Err(format!(
+            "[{tool}] 的参数里**没有 body**：补丁正文一个字都没收到（收到的键：{}）。正文必须写在 body 里——JSON 字符串，换行写 \\n。核心没有执行这一次调用。",
+            keys.join("、")
+        ));
+    };
+    let Some(text) = body.as_str() else {
+        return Err(format!(
+            "[{tool}] 的 body 不是字符串（收到的是 {}）：补丁正文要当整段文本放进 body。核心没有执行这一次调用。",
+            json_kind(body)
+        ));
+    };
+    if text.trim().is_empty() {
+        return Err(format!(
+            "[{tool}] 的 body 是空的：补丁正文一个字都没有。正文要完整写进 body（换行写 \\n），核心没有执行这一次调用。"
+        ));
+    }
+    Ok((text.to_string(), note))
+}
+
+/// 目的：把"坏在哪"写成一句人话——只说事实（位置 / 缺什么），不猜模型想写什么。
+fn broken_hint(kind: &crate::units::business::llm::api::Malformed) -> String {
+    use crate::units::business::llm::api::Malformed;
+    match kind {
+        Malformed::RawControl { ch, line, tail } => {
+            let mut why = format!(
+                "第 {line} 行的字符串里出现了没转义的{}（U+{:04X}），JSON 不允许这样写。",
+                control_name(*ch),
+                *ch as u32
+            );
+            if let Some(t) = tail {
+                why.push(' ');
+                why.push_str(&tail_hint(t));
+            }
+            why
+        }
+        Malformed::Unclosed(t) => tail_hint(t),
+        Malformed::Syntax(why) => format!("JSON 语法错误：{why}"),
+        Malformed::Shape(why) => format!("JSON 形状不对：{why}"),
+    }
+}
+
+/// 目的：未闭合时"还差什么"的那半句（与信封通道同一口径：断在字符串里 = 内容可能也没写完）。
+fn tail_hint(t: &crate::units::business::llm::api::Tail) -> String {
+    if t.in_string {
+        "JSON 断在字符串中间：缺收尾的引号与右花括号，内容也可能没写完。".to_string()
+    } else if t.missing.is_empty() {
+        "JSON 没写完。".to_string()
+    } else {
+        format!("JSON 没写完：还差 {}", t.missing)
+    }
+}
+
+/// 目的：控制字符的通俗名字（回执里给模型看的是"换行"，不是码点）。
+fn control_name(ch: char) -> &'static str {
+    match ch {
+        '\n' => "换行",
+        '\r' => "回车",
+        '\t' => "制表符",
+        _ => "控制字符",
+    }
+}
+
+/// 目的：JSON 值的种类名（回执里说"收到的是数字"，不把一整段原文倒回去）。
+fn json_kind(v: &serde_json::Value) -> &'static str {
+    match v {
+        serde_json::Value::Null => "null",
+        serde_json::Value::Bool(_) => "布尔值",
+        serde_json::Value::Number(_) => "数字",
+        serde_json::Value::String(_) => "字符串",
+        serde_json::Value::Array(_) => "数组",
+        serde_json::Value::Object(_) => "对象",
+    }
+}
+
+/// 目的：日志里留原始参数时按字符截断（不切坏 UTF-8，也不把整段补丁灌进日志）。
+fn first_chars(s: &str, max: usize) -> String {
+    let mut out: String = s.chars().take(max).collect();
+    if s.chars().nth(max).is_some() {
+        out.push('…');
+    }
+    out
 }
 
 /// 目的：本成员这次请求要声明的工具（原生通道用）：内置工具 + 模块工具。

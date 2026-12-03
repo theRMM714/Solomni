@@ -702,6 +702,12 @@ fn apply_patch(
     body: &str,
 ) -> ToolOutcome {
     use crate::units::business::tools::domain::patch::Block;
+    if body.trim().is_empty() {
+        return fail(
+            "补丁正文是空的：这次调用没有带任何 *** Add File / *** Update File 块。正文要整段写进 body 参数（信封通道写在信封之后），核心没有执行任何写入。"
+                .to_string(),
+        );
+    }
     let blocks = match crate::units::business::tools::domain::patch::parse(body) {
         Ok(b) => b,
         Err(f) => return fail(patch_fault(&f)),

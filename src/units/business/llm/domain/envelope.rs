@@ -286,10 +286,8 @@ pub fn parse(raw: &str) -> Reply {
     }
 }
 
-/// 判定一段坏信封属于哪一类（可判定的确切事实，按此给修法）：
-/// ①字符串里的裸控制字符（最常见：内容里直接换了行）→ ②JSON 合法但字段不合法 → ③JSON 语法非法 → ④未闭合。
-/// 控制字符与未闭合可以同时成立（真实会话里就是这样），所以两类都带上 tail，不互相遮蔽。
-fn broken_kind(frag: &str, shape_why: Option<&str>) -> Malformed {
+/// 目的：判定一段坏 JSON 属于哪一类，调用方据此决定能不能按无歧义方式修补（控制字符与未闭合可同时成立）。
+pub(crate) fn broken_kind(frag: &str, shape_why: Option<&str>) -> Malformed {
     if let Some((ch, at)) = raw_control_in_string(frag) {
         return Malformed::RawControl {
             ch,

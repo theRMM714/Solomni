@@ -35,7 +35,7 @@ flowchart RL
 | 环 | 从 | 到 | 引用处 |
 | --- | --- | --- | --- |
 | 环 2 · 状态与机制 | `agentloop` | `tools` | 60 |
-| 环 2 · 状态与机制 | `agentloop` | `llm` | 38 |
+| 环 2 · 状态与机制 | `agentloop` | `llm` | 42 |
 | 环 2 · 状态与机制 | `agentloop` | `transcript` | 31 |
 | 环 2 · 状态与机制 | `agentloop` | `workbench` | 25 |
 | 环 2 · 状态与机制 | `agentloop` | `prompt` | 21 |

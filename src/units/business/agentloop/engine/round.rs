@@ -128,11 +128,11 @@ impl Round {
 }
 
 /// 用户已停止：**不执行**，但每个调用仍留一条失败行，说明为什么没有执行。
-fn refused_batch(plan: &[(Option<String>, String, String)]) -> Vec<CallDone> {
+fn refused_batch(plan: &[Planned]) -> Vec<CallDone> {
     plan.iter()
-        .map(|(module, _, _)| {
+        .map(|p| {
             (
-                module.clone().unwrap_or_default(),
+                p.module.clone().unwrap_or_default(),
                 ToolOutcome::new(
                     false,
                     "用户已停止：这一轮的工具调用**没有执行**。".to_string(),
@@ -142,6 +142,43 @@ fn refused_batch(plan: &[(Option<String>, String, String)]) -> Vec<CallDone> {
             )
         })
         .collect()
+}
+
+/// 目的：同一工具在本回合里连续失败时，把"先取证再改"的提示直接写进回执——
+///   否则弱模型会沿着同一个错法反复重发（真实会话里连发 12 次补丁，每次都只被告知"没认出补丁标记"）。
+/// 约束：只看本回合已落的工具行，不引持久状态；只追加一句，不改失败原因本身。
+fn note_repeat_failures(rounds: &[Round], views: &mut [ToolCallView]) {
+    let mut seen: Vec<(String, bool)> = Vec::new();
+    for r in rounds {
+        if let Some(t) = &r.tool {
+            seen.push((t.view.name.clone(), t.view.ok));
+        }
+    }
+    for view in views.iter_mut() {
+        let name = view.name.clone();
+        if view.ok {
+            seen.push((name, true));
+            continue;
+        }
+        let streak = seen
+            .iter()
+            .rev()
+            .take_while(|(n, ok)| n == &name && !ok)
+            .count()
+            + 1;
+        if streak >= 2 {
+            // 只有补丁才有 SEARCH/REPLACE：别的工具连着失败给通用建议，别硬塞补丁术语。
+            let advice = if name == "patch" {
+                "先 read 目标文件，把要改的行连同缩进**整行照抄**进 SEARCH（别凭记忆写），再发一次。"
+            } else {
+                "先取证（read / list / grep）看清现状，再换一种做法重发，别原样重试。"
+            };
+            view.output.push_str(&format!(
+                "\n（本回合 {name} 已连续失败 {streak} 次：{advice}）"
+            ));
+        }
+        seen.push((name, false));
+    }
 }
 
 /// stream/on 透传给通道（呈现层在 on 里外送 Delta）；on 返回 false = 用户要求中止。
@@ -492,9 +529,9 @@ pub fn converse_with(
         {
             // ① 有原生调用：逐个执行，各成一条工具行；助手消息如实记下"它调了什么"（回放与下一轮都看得到）
             if !calls.is_empty() {
-                // 先定好每个调用落在哪个工具、参数是什么（patch 的正文在 body 参数里，
-                // 原生协议要求参数是 JSON 对象；转义交给供应商的解码器）。
-                let plan: Vec<(Option<String>, String, String)> = calls
+                // 自由格式工具（patch）的正文在 body 参数里：原生协议要求参数是 JSON 对象，正文就成了 JSON 字符串。
+                // 模型漏转义时核心先按无歧义方式补好；补不了就落一条说清原因的失败行，绝不退化成空串喂给工具。
+                let plan: Vec<Planned> = calls
                     .iter()
                     .map(|c| {
                         let (module, tool) = decls
@@ -502,19 +539,19 @@ pub fn converse_with(
                             .get(&c.name)
                             .cloned()
                             .unwrap_or((None, c.name.clone()));
-                        let args = if crate::units::business::tools::api::is_freeform(&tool) {
-                            serde_json::from_str::<serde_json::Value>(&c.args_json)
-                                .ok()
-                                .and_then(|v| {
-                                    v.get("body")
-                                        .and_then(|b| b.as_str())
-                                        .map(|s| s.to_string())
-                                })
-                                .unwrap_or_default()
-                        } else {
-                            c.args_json.clone()
-                        };
-                        (module, tool, args)
+                        if !crate::units::business::tools::api::is_freeform(&tool) {
+                            return Planned::new(module, tool, c.args_json.clone());
+                        }
+                        match decode_freeform(ctx, &tool, &c.args_json) {
+                            Ok((body, note)) => Planned {
+                                note,
+                                ..Planned::new(module, tool, body)
+                            },
+                            Err(why) => Planned {
+                                fault: Some(why),
+                                ..Planned::new(module, tool, c.args_json.clone())
+                            },
+                        }
                     })
                     .collect();
                 // 调度：**连续**声明可并发的调用合成一批并发跑，其余各自独占（写入类因此是批次之间的屏障）。
@@ -541,13 +578,21 @@ pub fn converse_with(
                 } else {
                     reply.text.clone()
                 };
-                let views: Vec<ToolCallView> = calls
+                let mut views: Vec<ToolCallView> = calls
                     .iter()
                     .enumerate()
                     .map(|(i, c)| {
                         let (label, mut outcome, observations, mut shell) = done[i].clone();
                         // 模型可见的最末一处：与执行侧共用同一批预算（执行侧已收过的原样放回）。
-                        cap_result_with(&mut outcome, continuation_for(&label, &plan[i].1), budget);
+                        cap_result_with(
+                            &mut outcome,
+                            continuation_for(&label, &plan[i].tool),
+                            budget,
+                        );
+                        // 核心替它补过转义就明说一句：模型才知道下次别把裸换行写进 JSON 字符串。
+                        if let Some(note) = &plan[i].note {
+                            outcome.output.push_str(&format!("\n（{note}）"));
+                        }
                         if let Some(facts) = shell.as_mut() {
                             facts.truncated =
                                 crate::units::business::tools::api::truncated(&outcome.notes);
@@ -555,11 +600,11 @@ pub fn converse_with(
                         ToolCallView {
                             speaker: speaker.to_string(),
                             module: label,
-                            name: plan[i].1.clone(),
+                            name: plan[i].tool.clone(),
                             ok: outcome.ok,
                             severity: outcome.severity,
                             notes: outcome.notes.clone(),
-                            args: plan[i].2.clone(),
+                            args: plan[i].args.clone(),
                             output: outcome.output,
                             call_id: c.id.clone(),
                             reply: reply_id,
@@ -568,6 +613,7 @@ pub fn converse_with(
                         }
                     })
                     .collect();
+                note_repeat_failures(&rounds, &mut views);
                 let msgs_of = reply_msgs(ctx.face.mode, &reply_text, &views);
                 for m in &msgs_of {
                     msgs.push(m.clone());
@@ -724,16 +770,16 @@ pub fn converse_with(
                 {
                     reply.text = invokes[0].lead.clone();
                 }
-                let plan: Vec<(Option<String>, String, String)> = invokes
+                let plan: Vec<Planned> = invokes
                     .iter()
                     .map(|t| {
-                        let freeform = crate::units::business::tools::api::is_freeform(&t.name);
-                        let args = if freeform {
+                        // 自由格式的正文在信封之后（不必转义），普通工具的参数仍是一段 JSON。
+                        let args = if crate::units::business::tools::api::is_freeform(&t.name) {
                             t.body.clone()
                         } else {
                             t.args_json.clone()
                         };
-                        (t.module.clone(), t.name.clone(), args)
+                        Planned::new(t.module.clone(), t.name.clone(), args)
                     })
                     .collect();
                 // 内置工具（read/write/edit/grep）优先且不属于任何模块；外部工具按模块定 cwd。
@@ -770,14 +816,14 @@ pub fn converse_with(
                         _ => outcome,
                     }
                 };
-                let views: Vec<ToolCallView> = plan
+                let mut views: Vec<ToolCallView> = plan
                     .iter()
                     .enumerate()
-                    .map(|(i, (_module, tool, _args))| {
+                    .map(|(i, p)| {
                         let (label, outcome, observations, mut shell) = done[i].clone();
                         let mut outcome = annotate(outcome);
                         // 与原生通道同一处预算：信封通道的回执也收进同一批剩余空间（read / 模块工具的续读提示各按能力给）。
-                        cap_result_with(&mut outcome, continuation_for(&label, tool), budget);
+                        cap_result_with(&mut outcome, continuation_for(&label, &p.tool), budget);
                         if let Some(facts) = shell.as_mut() {
                             facts.truncated =
                                 crate::units::business::tools::api::truncated(&outcome.notes);
@@ -785,11 +831,11 @@ pub fn converse_with(
                         ToolCallView {
                             speaker: speaker.to_string(),
                             module: label,
-                            name: tool.clone(),
+                            name: p.tool.clone(),
                             ok: outcome.ok,
                             severity: outcome.severity,
                             notes: outcome.notes.clone(),
-                            args: invokes[i].args_json.clone(),
+                            args: p.args.clone(),
                             output: outcome.output,
                             call_id: String::new(),
                             reply: reply_id,
@@ -798,6 +844,7 @@ pub fn converse_with(
                         }
                     })
                     .collect();
+                note_repeat_failures(&rounds, &mut views);
                 let msgs_of = reply_msgs(mode, &dialog_raw, &views);
                 for m in &msgs_of {
                     msgs.push(m.clone());
