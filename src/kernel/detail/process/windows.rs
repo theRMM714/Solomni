@@ -8,7 +8,7 @@ use crate::kernel::ports::{FenceCase, FenceVerdict, ShellRun};
 use std::os::windows::fs::MetadataExt;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 /// 目的：围栏没装上时的收场——命令没有执行（正文为空，只有一条 `fence.failed` 说明）。
@@ -24,24 +24,25 @@ fn fence_not_entered() -> RunOutcome {
 /// 目的：Windows 侧需要随工具执行器一起持有的状态。
 pub(super) struct State {
     root: PathBuf,
-    write_allowed: Arc<AtomicBool>,
+    /// 目的：本执行器参不参与授权写 ACL——不参与时既不写 ACL，也不提示未授权。
+    acl: AclStep,
     disclosed: Arc<AtomicBool>,
     shell_ps: Option<&'static str>,
 }
 
 impl State {
-    /// 目的：保存组合根注入的产品安装根与写权限开关。
-    pub(super) fn new(root: PathBuf, write_allowed: Arc<AtomicBool>) -> State {
+    /// 目的：保存组合根注入的产品安装根与授权步骤。
+    pub(super) fn new(root: PathBuf, acl: AclStep) -> State {
         State {
             root,
-            write_allowed,
+            acl,
             disclosed: Arc::new(AtomicBool::new(false)),
             shell_ps: None,
         }
     }
 }
 
-/// 目的：Windows 的围栏准备——用户授权写 ACL 时先授权，未授权时只提示一次并自检机制。
+/// 目的：Windows 的围栏准备——参与授权步骤时按用户授权写 ACL；参与但未授权时提示一次；不参与的执行器只做机制自检。
 pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
     // 选了「无沙箱」的会话：不装任何 ACL，也不做机制自检——如实按无围栏跑。
     if ctx.policy.unfenced {
@@ -59,7 +60,7 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
     let fence = ctx.fence;
     let mut prepared = false;
     let mut note: Option<String> = None;
-    if tools.platform.write_allowed.load(Ordering::Relaxed) {
+    if tools.platform.acl.authorized() == Some(true) {
         // 围栏准备单独计时：首调用逐条写 ACL 常常占掉整次耗时的绝大部分，回执要能分辨它。
         let fence_started = Instant::now();
         let prep = confine::windows::prepare_fence(fence, ctx.command, &tools.platform.root);
@@ -105,7 +106,7 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
                 }
             }
         }
-    } else if !tools.platform.disclosed.swap(true, Ordering::Relaxed) {
+    } else if unauthorized_notice_once(&tools.platform.acl, &tools.platform.disclosed) {
         eprintln!(
             "[围栏] 容器围栏未启用（用户没授权在本机写权限）：外部工具按无围栏执行（能力等级见启动报告）。要启用：在设置里打开「允许 Windows 写本机目录 ACL」，或在 data/.home/settings.yaml 写 sandbox.machine.windows.write_acl: true"
         );

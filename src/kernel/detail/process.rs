@@ -53,6 +53,34 @@ fn reset_fence_prep() {
     FENCE_PREP.with(|slot| slot.set(None));
 }
 
+/// 目的：一次执行器是否参与「用户授权写本机目录 ACL」这一步。
+/// 约束：`Machine` 读的是运行中的授权事实（设置热更新）；`NotApplicable` 是**设计上的不适用**——
+///   构建是系统动作，AppContainer 的临时目录写不了文件，故构建执行器永不装容器围栏，与用户是否授权无关。
+#[derive(Clone)]
+pub enum AclStep {
+    /// 用机器级授权开关：true = 已授权，prepare 时先写 ACL。
+    Machine(std::sync::Arc<std::sync::atomic::AtomicBool>),
+    /// 本执行器不做授权步骤：不写 ACL，也不提示「未授权」。
+    NotApplicable,
+}
+
+impl AclStep {
+    /// 目的：这一刻的授权事实——`Some(true)` 已授权、`Some(false)` 未授权，`None` 表示本执行器不参与这一步。
+    /// 约束：`None` 不能读成「未授权」：不参与的执行器既不该写 ACL，也不该报授权提示。
+    pub fn authorized(&self) -> Option<bool> {
+        match self {
+            AclStep::Machine(flag) => Some(flag.load(std::sync::atomic::Ordering::Relaxed)),
+            AclStep::NotApplicable => None,
+        }
+    }
+}
+
+/// 目的：未授权提示的判据——只对参与授权步骤的执行器提示，且每个执行器只提示一次。
+/// 约束：不参与的执行器不占用 `disclosed`，将来接上真正的授权开关也不会漏掉提示。
+fn unauthorized_notice_once(acl: &AclStep, disclosed: &std::sync::atomic::AtomicBool) -> bool {
+    acl.authorized() == Some(false) && !disclosed.swap(true, std::sync::atomic::Ordering::Relaxed)
+}
+
 pub struct ProcTools {
     /// 目的：守门进程用的可执行文件（组合根注入当前程序路径）。
     pub exe: PathBuf,
@@ -60,25 +88,22 @@ pub struct ProcTools {
     pub timeout: Duration,
     /// 目的：本机围栏能力；这一趟要不要真强制由 `FenceRunPolicy` 给。
     pub mode: std::sync::Arc<crate::kernel::domain::fence::SandboxMode>,
-    /// 目的：平台侧状态——Windows 持有产品安装根、写权限开关与 PowerShell 覆盖；其余平台为空。
+    /// 目的：平台侧状态——Windows 持有产品安装根、授权步骤与 PowerShell 覆盖；其余平台为空。
     platform: platform::State,
     /// 目的：测试注入的本地准入实例；`None` = 全局那一份（组合根按设置装配）。
     admission: Option<std::sync::Arc<admit::Admission>>,
 }
 
 impl ProcTools {
-    /// 目的：组合根注入：当前可执行文件（守门进程就是它自己）、产品安装根与写权限开关。
-    /// 约束：安装根不是台账目录——台账（`data/state`）由内核机制自己从它派生。
-    pub fn new(
-        exe: PathBuf,
-        root: PathBuf,
-        write_allowed: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    ) -> ProcTools {
+    /// 目的：组合根注入：当前可执行文件（守门进程就是它自己）、产品安装根与授权步骤。
+    /// 约束：安装根不是台账目录——台账（`data/state`）由内核机制自己从它派生；
+    ///   不写 ACL 的执行器给 `AclStep::NotApplicable`，别用「未授权的开关」冒充。
+    pub fn new(exe: PathBuf, root: PathBuf, acl: AclStep) -> ProcTools {
         ProcTools {
             exe,
             timeout: Duration::from_secs(30),
             mode: std::sync::Arc::new(crate::kernel::domain::fence::SandboxMode::permissive()),
-            platform: platform::State::new(root, write_allowed),
+            platform: platform::State::new(root, acl),
             admission: None,
         }
     }

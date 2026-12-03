@@ -202,13 +202,15 @@ pub(crate) fn build_vm(root: &Path) -> Arc<dyn Vm + Send + Sync> {
 }
 
 /// 目的：构建用的执行器——与外层工具执行同一套守门进程机制（围栏在它里面装）。
+/// 约束：构建**不参与**授权写 ACL 这一步（`AclStep::NotApplicable`）：它永不装容器围栏，
+///   拿「未授权的开关」冒充会让 prepare 误报用户没授权。
 pub(crate) fn build_runner(
     root: &Path,
 ) -> Result<crate::kernel::detail::process::ProcTools, String> {
     Ok(crate::kernel::detail::process::ProcTools::new(
         std::env::current_exe().unwrap_or_default(),
         root.to_path_buf(),
-        Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        crate::kernel::detail::process::AclStep::NotApplicable,
     ))
 }
 
