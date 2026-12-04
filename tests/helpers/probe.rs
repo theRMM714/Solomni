@@ -427,13 +427,23 @@ pub fn run_launcher_events_plain(spec: &str, command: &str) -> (Option<i32>, Fen
 ///   夹具必须把 `product_home` 写成夹具根，收尾才能按同一个根撤回。
 /// 返回：（退出码, stdout, stderr）；0 = 必要落点全授上。
 pub fn prepare_fence(spec: &str, command: &str) -> (Option<i32>, String, String) {
-    let out = Command::new(bin())
-        .arg("--fence-prepare")
-        .arg(spec)
-        .arg("--")
-        .arg(command)
-        .output()
-        .expect("预写围栏授权");
+    prepare_fence_env(spec, command, &[])
+}
+
+/// 目的：同上，并给**授权进程**补上调用方要的环境：解释器是按它的 PATH 解析的，
+///   所以探针要把 PATH 钉在自己的夹具解释器上时，授权与运行必须看到**同一份** PATH——
+///   否则授权授的是一个目录，容器里跑的是另一个（真机见过：授权跳过了，容器报 Access is denied）。
+pub fn prepare_fence_env(
+    spec: &str,
+    command: &str,
+    extra: &[(&str, &str)],
+) -> (Option<i32>, String, String) {
+    let mut cmd = Command::new(bin());
+    cmd.arg("--fence-prepare").arg(spec).arg("--").arg(command);
+    for (k, v) in extra {
+        cmd.env(k, v);
+    }
+    let out = cmd.output().expect("预写围栏授权");
     (
         out.status.code(),
         String::from_utf8_lossy(&out.stdout).into_owned(),
