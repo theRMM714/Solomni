@@ -1,8 +1,9 @@
 /**
  * 测试计划的收集与过滤（编排器只做这一件事：**声明 → 选择 → 派发**）。
  *
- * 收集：`tests/specs/*.yaml` 是唯一声明处，一条用例一行（id / tier / note）。
- * 过滤：`--unit` / `--tier` / `--journey` 都是"选子集"，选完由调用方派发。
+ * 收集：`tests/specs/*.yaml` 是唯一声明处，一条用例一行（id / tier / note / platforms）。
+ * 过滤：`--unit` / `--tier` / `--journey` 都是"选子集"；另按本平台过滤一次（声明了 `platforms` 的
+ * 用例只在列出的平台派发，被排除的由调用方打印出来——不派发不等于没声明）。选完由调用方派发。
  * 派发不看实现细节：cargo 用例按**测试路径前缀**成组跑，旅程按 id 走 e2e。
  */
 "use strict";
@@ -15,7 +16,7 @@ function collect(root) {
   const { specs, problems } = loadSpecs(root);
   const entries = [];
   for (const s of specs) {
-    for (const c of s.cases) entries.push({ unit: s.unit, spec: s.file, id: c.id, tier: c.tier, note: c.note || "" });
+    for (const c of s.cases) entries.push({ unit: s.unit, spec: s.file, id: c.id, tier: c.tier, note: c.note || "", platforms: c.platforms || null });
   }
   return { entries, specs, problems };
 }
@@ -30,17 +31,30 @@ function isEmpty(f) {
   return !f.units.length && !f.tiers.length && !f.journeys.length;
 }
 
-/** 选子集：三个维度是"与"（都要满足），维度内部是"或"。 */
-function select(entries, f) {
-  return entries.filter((e) => {
-    if (f.units.length && !f.units.includes(e.unit)) return false;
-    if (f.tiers.length && !f.tiers.includes(e.tier)) return false;
-    if (f.journeys.length) {
-      const { kind, target } = splitCaseId(e.id);
-      if (kind !== "e2e" || !f.journeys.includes(target)) return false;
-    }
-    return true;
-  });
+/** 三个过滤器维度是"与"（都要满足），维度内部是"或"。 */
+function hitsFilters(e, f) {
+  if (f.units.length && !f.units.includes(e.unit)) return false;
+  if (f.tiers.length && !f.tiers.includes(e.tier)) return false;
+  if (f.journeys.length) {
+    const { kind, target } = splitCaseId(e.id);
+    if (kind !== "e2e" || !f.journeys.includes(target)) return false;
+  }
+  return true;
+}
+
+/** 这条用例在本平台跑不跑：不写 `platforms` = 每个平台都有。 */
+function runsOn(e, osKey) {
+  return !e.platforms || !e.platforms.length || !osKey ? true : e.platforms.includes(osKey);
+}
+
+/** 选子集：先按三个维度过滤，再按本平台过滤（平台不适用的不派发）。 */
+function select(entries, f, osKey) {
+  return entries.filter((e) => hitsFilters(e, f) && runsOn(e, osKey));
+}
+
+/** 同一套过滤器下被平台维度排除的用例（调用方打印成"本平台不适用"，不算失败）。 */
+function outOfPlatform(entries, f, osKey) {
+  return entries.filter((e) => hitsFilters(e, f) && !runsOn(e, osKey));
 }
 
 /** 声明能不能落地：id 可解析、目标存在、旅程在清单里。返回问题列表。 */
@@ -140,6 +154,7 @@ module.exports = {
   parseFilters,
   isEmpty,
   select,
+  outOfPlatform,
   verify,
   cargoFilters,
   platformTargets,

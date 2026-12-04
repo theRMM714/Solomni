@@ -417,11 +417,20 @@ function resolvePlan() {
   const { entries, problems } = planLib.collect(ROOT);
   if (problems.length) planFail("测试声明解析失败（tests/specs/*.yaml）：", problems);
   const filters = planLib.parseFilters(opts);
-  const selected = planLib.select(entries, filters);
+  const selected = planLib.select(entries, filters, OS_KEY);
+  // 声明了 `platforms` 的用例不在本平台：不派发，但要显形（不派发不等于没声明）。
+  const notHere = planLib.outOfPlatform(entries, filters, OS_KEY);
   const mismatched = planLib.verify(ROOT, selected);
   if (mismatched.length) planFail("测试声明与实现对不上：", mismatched);
-  if (!selected.length) planFail("没有选中任何用例——检查 --unit / --tier / --journey 的取值（--plan 不带过滤器可看全量）：", []);
-  return { entries, filters, selected };
+  if (!selected.length) planFail("没有选中任何用例——检查 --unit / --tier / --journey 的取值（--plan 不带过滤器可看全量），或它们被 platforms 声明排除在本平台之外：", []);
+  return { entries, filters, selected, notHere };
+}
+
+/** 被 `platforms` 声明排除在本平台之外的用例：不派发，但必须显形（否则像"声明丢了"）。 */
+function printOutOfPlatform(list, pad) {
+  if (!list || !list.length) return;
+  console.log(pad + "[plan] 本平台不适用（platforms 里没有 " + OS_KEY + "，不派发）——" + list.length + " 条：");
+  for (const e of list) console.log(pad + "  " + e.tier + " " + e.id + "（platforms: " + e.platforms.join(", ") + "）");
 }
 
 /** --plan：只打印会跑什么，不跑。`--json` 给机器读（每条带派发形态）。 */
@@ -446,6 +455,7 @@ function printPlan(p) {
             note: e.note,
             adapter: planLib.adapterOf(e.id),
           })),
+          notOnThisPlatform: p.notHere.map((e) => ({ id: e.id, tier: e.tier, platforms: e.platforms })),
         },
         null,
         2
@@ -453,7 +463,8 @@ function printPlan(p) {
     );
     return;
   }
-  console.log("[plan] 共 " + s.total + " 条声明：" + s.tiers.map((x) => x.tier + " " + x.count).join(" / "));
+  console.log("[plan] 本平台派发 " + s.total + " 条声明：" + s.tiers.map((x) => x.tier + " " + x.count).join(" / "));
+  printOutOfPlatform(p.notHere, "");
   console.log("[plan] 派发：" + planLib.cargoFilters(p.selected).length + " 个 cargo 测试模块、" + planLib.platformTargets(p.selected).length + " 个平台目标、" + planLib.journeyIds(p.selected).length + " 段旅程");
   const byUnit = new Map();
   for (const e of p.selected) {
@@ -470,6 +481,7 @@ function printPlan(p) {
 /** 带过滤器的子集执行：分组看 tests/lib/plan.js，具体怎么跑交给 tests/adapters。 */
 function runFiltered(p) {
   console.log("[plan] 子集运行：不写 target/test-report.json、不打印 TEST-REPORT-*；验收请整跑（node run-tests.js）");
+  printOutOfPlatform(p.notHere, "  ");
   const ctx = makeCtx();
   const serial = opts.serial ? ["--test-threads=1"] : [];
   const groups = planLib.groups(p.selected);
