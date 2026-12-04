@@ -6,29 +6,10 @@
 use crate::probe::{
     bin, env_blocks_container, fence_cleanup, job_json, job_json_home, job_json_local,
     job_json_net, ledger_profile_name, prepare_fence, prepare_was_refused, run_launcher,
-    run_launcher_events, runtime_env, scratch,
+    run_launcher_events, runtime_env, scratch, skip_unless_live,
 };
 use std::path::PathBuf;
 use std::process::Command;
-
-/// 是否允许跑"会改本机状态"的探针（默认否：测试不该在真机上留下痕迹）。
-fn live_enabled() -> bool {
-    std::env::var("SOLOMNI_FENCE_LIVE")
-        .map(|v| v == "1")
-        .unwrap_or(false)
-}
-
-/// 未开启就如实跳过（不静默算过，并说清为什么与怎么开）。
-fn skip_unless_live(name: &str) -> bool {
-    if live_enabled() {
-        return false;
-    }
-    eprintln!(
-        "[探针] 未开启真机围栏测试：{} 会创建 AppContainer profile（改本机状态），已跳过；要真跑加 --fence-live",
-        name
-    );
-    true
-}
 
 /// 探针用的围栏：rw 给一个落点；cwd 用系统目录（容器默认可读，避免把"CWD 能不能读"混进断言）。
 fn spec_for(rw: &PathBuf) -> String {

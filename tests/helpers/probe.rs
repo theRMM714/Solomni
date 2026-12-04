@@ -27,6 +27,29 @@ pub fn scratch(name: &str) -> PathBuf {
     d
 }
 
+/// 目的：真机探针的总闸——只有 `--fence-live`（门禁注入 `SOLOMNI_FENCE_LIVE=1`）才允许改本机状态
+///   （建 AppContainer profile、写目录 ACL）。
+pub fn live_enabled() -> bool {
+    std::env::var("SOLOMNI_FENCE_LIVE")
+        .map(|v| v == "1")
+        .unwrap_or(false)
+}
+
+/// 目的：没开真机档就如实跳过：返回 `true` 表示已打 `[探针]`、调用方直接 return。
+/// 参数：`name` = 用例名（写进跳过原因，报告里对得上号）。
+/// 约束：行首必须是 `[探针]`（报告里的 envSkips 认这个前缀），它是「本机验不了」不是通过；
+///   `--fence-live` 下门禁把含围栏 / ACL 字样的这类行判红（发布机必须真验，见 tests/gates/steps.js 的 securitySkipsIn）。
+pub fn skip_unless_live(name: &str) -> bool {
+    if live_enabled() {
+        return false;
+    }
+    eprintln!(
+        "[探针] 未开启真机围栏测试：{} 会建 AppContainer profile / 写目录 ACL（改本机状态），已跳过；要真跑加 --fence-live",
+        name
+    );
+    true
+}
+
 /// 目的：手写守门进程的入参 JSON（字段与 kernel/contracts/fence.rs 的 `FencePlan` 同层，外加 `prepared`）。
 ///   `prepared` = 外层是否已经把本机授权做完（只有 Windows 的容器围栏用得上）。
 ///   验容器机制传 true（ACL 授权是产品在真实会话里做的，探针不写本机权限项）；验协议与降级路径传 false
@@ -153,10 +176,28 @@ pub fn job_json_ro(rw: &[PathBuf], ro: &[PathBuf], cwd: &Path, prepared: bool) -
 }
 
 /// 目的：带**只读子树**的守门进程入参：模块目录对 agent 只读时用它——整棵子树可读（`Read` + `Tree`）。
-pub fn job_json_tree(rw: &[PathBuf], ro_tree: &[PathBuf], cwd: &Path, prepared: bool) -> String {
+/// 参数：`lease` = 会话租约（同一 agent 名的不同夹具必须给不同租约）；`product_home` = 夹具的台账根
+///   （给了就按它记台账 / 放容器临时目录，收尾才按同一根撤回；unix 的机制在守门进程内自足，可以不给）。
+pub fn job_json_tree(
+    rw: &[PathBuf],
+    ro_tree: &[PathBuf],
+    cwd: &Path,
+    lease: &str,
+    prepared: bool,
+    product_home: Option<&Path>,
+) -> String {
     let mut grants: Vec<String> = rw.iter().map(|p| grant_json(p, "Write", "Tree")).collect();
     grants.extend(ro_tree.iter().map(|p| grant_json(p, "Read", "Tree")));
-    plan_json(cwd, false, grants, &format!(",\"prepared\":{}", prepared))
+    let home = match product_home {
+        Some(h) => format!(",\"product_home\":\"{}\"", esc(h)),
+        None => String::new(),
+    };
+    plan_json(
+        cwd,
+        false,
+        grants,
+        &format!(",\"lease\":\"{}\"{},\"prepared\":{}", lease, home, prepared),
+    )
 }
 
 /// 目的：运行期交给工具进程的环境白名单：**问产品自己拿**（`--print-fence-env`），不在这里另抄一份（它随命令而变）。

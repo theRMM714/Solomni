@@ -279,7 +279,9 @@ fn module_dir_is_read_only_but_userdata_is_writable() {
         std::slice::from_ref(&userdata),
         std::slice::from_ref(&module),
         &module,
+        "",
         false,
+        None,
     );
     let (_, _, _, events) = run_launcher_events(&spec, "true", &[]);
     if unenforced(&events, "fs") {
@@ -331,7 +333,9 @@ fn fence_allows_node_to_start_by_reading_the_openssl_config() {
         std::slice::from_ref(&module),
         std::slice::from_ref(&module),
         &module,
+        "",
         false,
+        None,
     );
     let (code, out, err, events) = run_launcher_events(&spec, "node listdir.js", &[]);
     if unenforced(&events, "fs") {

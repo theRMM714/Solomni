@@ -3,6 +3,7 @@
 //! 不管：产品的授权策略、台账与撤销（在 src/kernel/detail/confine/）。
 //! 联动：tests/windows/probes.rs；node run-tests.js --fence-live。
 
+use crate::probe::skip_unless_live;
 use std::ffi::c_void;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -41,13 +42,6 @@ const SE_GROUP_ENABLED: u32 = 0x0000_0004;
 const SE_FILE_OBJECT: i32 = 1;
 /// 目的：探针文件里的明文标记——读到它才算越过了能力边界。
 const MARKER: &str = "CAPABILITY-ONLY-SECRET";
-
-/// 目的：是否允许跑"会改本机状态"的探针（默认否：测试不该在真机上留下痕迹）。
-fn live_enabled() -> bool {
-    std::env::var("SOLOMNI_FENCE_LIVE")
-        .map(|v| v == "1")
-        .unwrap_or(false)
-}
 
 fn wide(s: &str) -> Vec<u16> {
     std::ffi::OsStr::new(s)
@@ -386,10 +380,7 @@ fn scratch() -> PathBuf {
 /// 会创建 AppContainer profile 与写目录 ACL（改本机状态），只在 --fence-live 下跑。
 #[test]
 fn capability_sid_is_grantable_and_not_blanket() {
-    if !live_enabled() {
-        eprintln!(
-            "[探针] 未开启真机围栏测试：capability_sid_is_grantable_and_not_blanket 会创建 AppContainer profile 与写 ACL（改本机状态），已跳过；要真跑加 --fence-live"
-        );
+    if skip_unless_live("capability_sid_is_grantable_and_not_blanket") {
         return;
     }
     let (cap, cap_text) = derive_capability().expect("派生能力 SID");
@@ -550,10 +541,7 @@ fn run_case(probe: &Path, cap_sid: PSID, user_sid: PSID, with_name: &str, withou
 /// 会创建 AppContainer profile 与写目录 ACL（改本机状态），只在 --fence-live 下跑。
 #[test]
 fn module_capability_works_from_the_token_without_profile_declaration() {
-    if !live_enabled() {
-        eprintln!(
-            "[探针] 未开启真机围栏测试：module_capability_works_from_the_token_without_profile_declaration 会创建 AppContainer profile 与写 ACL（改本机状态），已跳过；要真跑加 --fence-live"
-        );
+    if skip_unless_live("module_capability_works_from_the_token_without_profile_declaration") {
         return;
     }
     let (base, base_text) = derive_capability().expect("派生产品基线能力 SID");
