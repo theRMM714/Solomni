@@ -4,6 +4,7 @@
 //! 联动：`confine` 的 prepare_fence / run_fenced 写账，`ledger` 的 release_by_lease 与 --fence-reconcile 按账收尾。
 
 mod catalog;
+mod gate;
 mod journal;
 mod liveness;
 mod paths;
@@ -13,6 +14,7 @@ mod store;
 mod sweep;
 
 pub(crate) use catalog::*;
+pub(crate) use gate::*;
 pub(crate) use journal::*;
 pub(crate) use liveness::*;
 pub(crate) use paths::*;

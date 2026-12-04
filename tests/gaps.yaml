@@ -331,3 +331,22 @@
   accept: |
     假策略用例存在且绿；新增第三个执行环境策略时，除「策略文件 + 组合根注册一行」外零改动的结论由该用例证明。
   blocked_by: 缺少用例（端口已就绪，缺的是可执行证据）
+
+- id: residents.service-fence
+  scope: global
+  level: T3
+  why: |
+    常驻服务（`module.yaml` 的 `services`）以宿主权限运行：`src/units/business/residents/service.rs`
+    固定 `policy.unfenced = true`，进程既不经会话围栏，也不受模块 `permissions.fs` 的路径域收窄
+    （清单因此要求这类模块如实声明 `permissions.run: full`，见 `modules/mcp-toolbox/module.yaml`）。
+    工具调用一侧已经能声明并执行围栏，常驻服务这一侧还没有执行期边界：服务代码以宿主身份读写它够得着的任何路径。
+  how: |
+    1) 定常驻服务的围栏形态：进程寿命是会话级而不是一次调用，所以按会话建立容器与可达范围、会话结束统一撤，
+       不套用按次授权（`FencePlan::for_call`）。
+    2) 启动改走围栏通道（`src/kernel/detail/process.rs`）而不是当前的 `unfenced` 分支；
+       模块 `permissions.fs` 对服务进程同样生效，`run: full` 只剩显式声明的例外。
+    3) 用例：真机档证明服务进程读不到模块外数据、写不进模块外路径，会话结束撤净；缺环境如实 env-skip。
+  accept: |
+    声明 `permissions.run: fenced` 的常驻服务能在真机围栏里起、能收发、能写自己的 userdata，
+    但读不到模块外数据；会话结束后按会话收尾把授权撤净；`node run-tests.js` 全绿。
+  blocked_by: 缺少实现

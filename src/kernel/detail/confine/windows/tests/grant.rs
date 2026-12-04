@@ -590,6 +590,79 @@ fn revoke_removes_the_container_ace_from_the_given_roots() {
     discard(&base);
 }
 
+/// 解释器基线归**机器级**：授给本产品能力 SID、不记任何进程归属，所以按会话撤权（release_fence）撤不掉它。
+/// 解释器是所有会话共用的：按次记账会让某个会话收尾把别的会话正在用的这条撤掉（真机见过 Access is denied
+/// 的偶发，根因是同一个落点在两个进程里「复查 — 写 — 撤」交错）。
+#[test]
+fn interpreter_baseline_is_machine_scoped_and_survives_a_session_release() {
+    let _fence = crate::tests::fence_acl_guard();
+    let base = std::env::temp_dir().join(format!("solomni-interp-scope-{}", std::process::id()));
+    discard(&base);
+    std::fs::create_dir_all(&base).expect("建探针目录");
+    // 解释器按 PATH 解析：本机没有 node 就没有这条落点，如实跳过（不静默当作通过）。
+    let Some((dir, program)) = interpreter_sites("node").into_iter().next() else {
+        eprintln!("[探针] 本机没有可用的 node：解释器基线归属探针跳过（不静默当作通过）");
+        discard(&base);
+        return;
+    };
+    if !acl_round_trip(&base, "interp") {
+        eprintln!(
+            "[探针] 本机做不了 ACL 完整往返（写→读回→撤）：解释器基线归属探针跳过（不静默当作通过）"
+        );
+        discard(&base);
+        return;
+    }
+    // 系统自带的基线（全应用包）不是我们写的、也不进台账：那种环境下这条落点不存在。
+    if interpreter_baseline_source(&dir).unwrap_or(None) == Some("全应用包") {
+        eprintln!(
+            "[诊断] 解释器目录由系统基线覆盖（全应用包），不产生台账条目：这条探针在本机没有落点"
+        );
+        discard(&base);
+        return;
+    }
+    if let Err(why) = interpreter_dir_usable(&dir) {
+        eprintln!(
+            "[探针] 解释器目录本机授不进（{}）：解释器基线归属探针跳过（不静默当作通过）",
+            why
+        );
+        discard(&base);
+        return;
+    }
+    let spec = FencePlan {
+        agent: "probe-interp".to_string(),
+        lease: "w".to_string(),
+        cwd: base.clone(),
+        net: false.into(),
+        home: PathBuf::new(),
+        grants: crate::kernel::contracts::fence::grants_of(
+            vec![base.clone()],
+            Vec::new(),
+            Vec::new(),
+        ),
+    };
+    let home = base.clone();
+    expect_granted(&prepare_fence(&spec, "node", &home), "授权应当成功");
+    let key = dir.to_string_lossy().into_owned();
+    let entry = load_record(&home)
+        .grants
+        .into_iter()
+        .find(|g| g.path == key)
+        .expect("解释器目录要进台账");
+    assert_eq!(entry.scope, GrantScope::Machine, "解释器基线是机器级授权");
+    assert!(entry.owners.is_empty(), "机器级条目不记任何进程归属");
+    assert_eq!(entry_state(&entry), OwnersState::Keep, "机器级条目一律保留");
+    release_fence(&spec, &home).expect("按会话撤权应当成功");
+    let baseline = product_sid().expect("派生本产品能力 SID");
+    let kept = has_ace_for(baseline, &program, RIGHTS_RO);
+    free_sid(baseline);
+    assert!(
+        kept,
+        "程序文件上的解释器基线不该被会话撤权撤掉——它是所有会话共用的"
+    );
+    clean_all(&home).expect("整份台账回收应当成功");
+    discard(&base);
+}
+
 /// 只读档的真机验收：授权的只读根上写下的是**只读 ACE**，且撤权能把它撤净。
 /// 与读写授权分开断言——只读档的价值就在于"读得到、写不进"。
 #[test]

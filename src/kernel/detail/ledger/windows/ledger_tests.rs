@@ -679,7 +679,7 @@ fn machine_grant_has_no_owners_and_survives_reconcile() {
         inherit: false,
         part: FencePart::Parent,
     };
-    grant_machine_journaled(&home, base_sid, &base_text, &grant, &base)
+    grant_machine_journaled(&home, base_sid, &base_text, &grant, &base, None)
         .expect("机器级授权应当先落台账、再写并核对");
     let key = target.to_string_lossy().into_owned();
     {
@@ -731,6 +731,100 @@ fn machine_grant_has_no_owners_and_survives_reconcile() {
     let rec = load_record(&home);
     assert!(rec.grants.is_empty(), "全量收尾后机器级条目也要销账");
     assert!(rec.snapshots.is_empty(), "全量收尾后快照也要销账");
+    free_sid(base_sid);
+    discard(&base);
+}
+
+/// 【机器级·见证】落点上已有可继承 ACE、见证对象（真正要被覆盖到的那个文件）上却没有时，不能当成
+/// 「已够用」跳过：真机上解释器目录有、node.exe 没有，容器里就是 Access is denied。
+#[test]
+fn machine_grant_rechecks_the_witness_before_skipping() {
+    let _fence = crate::tests::fence_acl_guard();
+    let base = std::env::temp_dir().join(format!("solomni-machine-witness-{}", std::process::id()));
+    let dir = base.join("interp");
+    let program = dir.join("node.exe");
+    std::fs::create_dir_all(&dir).expect("建探针目录");
+    if !acl_round_trip(&base, "witness") {
+        eprintln!(
+            "[探针] 本机做不了 ACL 完整往返（写→读回→撤）：机器级见证探针跳过（不静默当作通过）"
+        );
+        discard(&base);
+        return;
+    }
+    let home = base.clone();
+    let base_sid = match product_sid() {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("[探针] 派生不出本产品能力 SID：机器级见证探针跳过（{}）", e);
+            discard(&base);
+            return;
+        }
+    };
+    let base_text = sid_to_string(base_sid);
+    // 先只给目录挂可继承 ACE；程序文件先在目录外建好再挪进来——同卷移动保留原安全描述符，
+    // 于是得到「目录有、文件没有」的形态（真机上就是先授安装目录、后放解释器的时序）。
+    let seed = base.join("seed.exe");
+    std::fs::write(&seed, b"probe").expect("写探针文件");
+    let dir_only = GrantTarget {
+        path: dir.clone(),
+        rights: RIGHTS_RO,
+        recursive: false,
+        inherit: true,
+        part: FencePart::Interpreter,
+    };
+    assert!(
+        grant_machine_journaled(&home, base_sid, &base_text, &dir_only, &base, None)
+            .expect("第一次机器级授权应当先落台账、再写并核对"),
+        "第一次要真的写下去"
+    );
+    assert!(
+        has_inheritable_ace_for(base_sid, &dir, RIGHTS_RO),
+        "目录上要有可继承 ACE，这是这条探针的前提"
+    );
+    std::fs::rename(&seed, &program).expect("把程序文件挪进目录");
+    assert!(
+        !has_ace_for(base_sid, &program, RIGHTS_RO),
+        "挪进来的程序文件保留自己的 ACL，不该带目录的 ACE——这是这条探针的前提"
+    );
+    assert!(
+        !has_ace_for(base_sid, &program, RIGHTS_RO),
+        "目录有可继承 ACE、文件后建时，文件自己不该有 ACE——这是这条探针的前提"
+    );
+    // 「够用」判据只看落点会说够用（目录有可继承 ACE），加上见证对象才看得见缺口。
+    let whole_tree = GrantTarget {
+        recursive: true,
+        ..dir_only.clone()
+    };
+    assert!(
+        grant_machine_journaled(
+            &home,
+            base_sid,
+            &base_text,
+            &whole_tree,
+            &base,
+            Some(&program)
+        )
+        .expect("补授权应当成功"),
+        "目录有 ACE 但程序文件没有时不能当成够用"
+    );
+    assert!(
+        has_ace_for(base_sid, &program, RIGHTS_RO),
+        "递归写下去后程序文件要被覆盖"
+    );
+    // 两者都覆盖了，才允许跳过。
+    assert!(
+        !grant_machine_journaled(
+            &home,
+            base_sid,
+            &base_text,
+            &whole_tree,
+            &base,
+            Some(&program)
+        )
+        .expect("复查应当成功"),
+        "目录与见证对象都覆盖了才允许跳过"
+    );
+    clean_all(&home).expect("全量收尾回收应当成功");
     free_sid(base_sid);
     discard(&base);
 }

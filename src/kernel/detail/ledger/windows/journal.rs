@@ -2,10 +2,12 @@
 //! 管：容器 profile、根外授权摘要、根内文件快照的记账，按 (SID, 路径, 权限) 合并同一条，以及授权写后的核对。
 //! 不管：ACL 的读写与还原（acl.rs），也不管台账文件本身的锁与落盘（store.rs）。
 //! 联动：windows.rs 的 prepare_fence 逐条调用；台账事务只罩「读—改—写」（store.rs 的 with_ledger），
-//!   慢的整树 ACL 写在锁外——同进程并发调用不因 ACL 写互相排队。
+//!   慢的整树 ACL 写在锁外——同进程并发调用不因 ACL 写互相排队。同一落点的「复查 + 写」由 gate.rs 的
+//!   路径互斥体串行（跨进程也串），锁序是「台账锁 → 路径锁」，两把锁从不嵌套。
 
 use super::super::Owner;
 use super::super::*;
+use super::PathGate;
 use std::path::Path;
 use windows_sys::Win32::Security::PSID;
 
@@ -228,7 +230,8 @@ pub(crate) fn abort_one(
 ///   witness 是「真的要被覆盖到的那个对象」——落点本身有可继承 ACE 不代表已有的子项也被覆盖（真机见过目录有、程序文件没有）。
 /// 错误：台账落盘、写后核对或回滚失败时返回原因（回滚失败会一并写进错误）。
 /// 返回：true = 真改了 ACL；false = ACE 已够用、只补记了归属（不重复改）。
-/// 约束：台账事务（claim / abort）各自加锁；中间的 ACL 读写不持锁（慢的整树重算在锁外）。
+/// 约束：台账事务（claim / abort）各自加锁；中间的 ACL 读写不持台账锁（慢的整树重算在锁外），
+///   但「复查 + 写」这一段持有落点的路径互斥体（gate.rs）——别的进程对同一落点只能在复查前排队。
 pub(crate) fn grant_one_journaled(
     root: &Path,
     sid: PSID,
@@ -239,18 +242,30 @@ pub(crate) fn grant_one_journaled(
     witness: Option<&Path>,
 ) -> Result<bool, String> {
     let claim = claim_one(root, sid_text, target, product, owner.clone())?;
-    // ACE 已够用：归属已经补记（同名 agent 的另一个会话靠它保住这条授权），不重复改 DACL。
-    // 给了 witness 就按它判断：落点上有可继承 ACE、子项上却没有时，要重设这棵树，不能当成够用。
-    if has_ace_for(sid, witness.unwrap_or(target.path.as_path()), target.rights) {
-        return Ok(false);
-    }
-    match grant_verified(
-        sid,
-        &target.path,
-        target.rights,
-        target.recursive,
-        target.inherit,
-    ) {
+    let gate = match PathGate::enter(&target.path) {
+        Ok(gate) => gate,
+        // 拿不到门就不写：先把这次的归属 / 快照撤掉再如实报错（不能留下没写 ACL 的按次条目）。
+        Err(e) => {
+            let journal = abort_one(root, sid_text, target, root, owner, claim).err();
+            return Err(combine(e, journal));
+        }
+    };
+    let outcome = {
+        let _held = gate;
+        // ACE 已够用：归属已经补记（同名 agent 的另一个会话靠它保住这条授权），不重复改 DACL。
+        // 给了 witness 就按它判断：落点上有可继承 ACE、子项上却没有时，要重设这棵树，不能当成够用。
+        if has_ace_for(sid, witness.unwrap_or(target.path.as_path()), target.rights) {
+            return Ok(false);
+        }
+        grant_verified(
+            sid,
+            &target.path,
+            target.rights,
+            target.recursive,
+            target.inherit,
+        )
+    };
+    match outcome {
         Ok(()) => Ok(true),
         Err(e) => {
             // 写失败 = 这一个字节都没改：grant_verified 只在**写成功**后负责还原。
@@ -396,35 +411,55 @@ pub(crate) fn abort_machine(
 }
 
 /// 目的：按「先落台账、再写 ACL、写后核对、失败回滚」完成一条**机器级**授权（授给本产品能力 SID）。
-/// 参数：root 是台账目录的锚（产品安装根）；sid/sid_text 是基线 SID；target 是落点（祖先链 / 可信基座）；product 是产品根。
+/// 参数：root 是台账目录的锚（产品安装根）；sid/sid_text 是基线 SID；target 是落点（祖先链 / 可信基座 /
+///   解释器基线 / 模块数据能力）；product 是产品根；witness 是「真的要被覆盖到的那个对象」——落点本身有
+///   可继承 ACE 不代表已有的子项也被覆盖（真机见过目录有、程序文件没有）。
 /// 错误：台账落盘、写后核对或回滚失败时返回原因。
 /// 返回：true = 真改了 ACL；false = ACE 已够用、只补记了台账（不重复改）。
-/// 约束：与 grant_one_journaled 同一套快照与核对语义，区别只在归属：机器级不记 owner，回滚只撤本次新建的条目。
+/// 约束：与 grant_one_journaled 同一套快照与核对语义，区别只在归属：机器级不记 owner，回滚只撤本次新建的条目；
+///   「复查 + 写」持有落点的路径互斥体（gate.rs），台账事务在锁外。
 pub(crate) fn grant_machine_journaled(
     root: &Path,
     sid: PSID,
     sid_text: &str,
     target: &GrantTarget,
     product: &Path,
+    witness: Option<&Path>,
 ) -> Result<bool, String> {
     let claim = claim_machine(root, sid_text, target, product)?;
-    // ACE 已够用（后续会话就走到这里）：不重复改 DACL，台账已记着这条机器级授权。
-    // 要继承的落点必须已有**可继承**的 ACE：每会话祖先链留下的不可继承 ACE 传不到子目录，不算够用。
-    let enough = if target.inherit {
-        has_inheritable_ace_for(sid, &target.path, target.rights)
-    } else {
-        has_ace_for(sid, &target.path, target.rights)
+    let gate = match PathGate::enter(&target.path) {
+        Ok(gate) => gate,
+        // 拿不到门就不写：撤掉本次新建的条目 / 快照再如实报错。
+        Err(e) => {
+            let journal = abort_machine(root, sid_text, target, root, claim).err();
+            return Err(combine(e, journal));
+        }
     };
-    if enough {
-        return Ok(false);
-    }
-    match grant_verified(
-        sid,
-        &target.path,
-        target.rights,
-        target.recursive,
-        target.inherit,
-    ) {
+    let outcome = {
+        let _held = gate;
+        // ACE 已够用（后续会话就走到这里）：不重复改 DACL，台账已记着这条机器级授权。
+        // 要继承的落点必须已有**可继承**的 ACE；给了 witness 还要再核它一次（递归 ACE 未必落到子项上）。
+        let landed = if target.inherit {
+            has_inheritable_ace_for(sid, &target.path, target.rights)
+        } else {
+            has_ace_for(sid, &target.path, target.rights)
+        };
+        let enough = landed
+            && witness
+                .map(|w| has_ace_for(sid, w, target.rights))
+                .unwrap_or(true);
+        if enough {
+            return Ok(false);
+        }
+        grant_verified(
+            sid,
+            &target.path,
+            target.rights,
+            target.recursive,
+            target.inherit,
+        )
+    };
+    match outcome {
         Ok(()) => Ok(true),
         Err(e) => {
             // 写失败 = 这一个字节都没改：这里只撤本次新建的台账条目 / 快照，不按 ACE 反推。

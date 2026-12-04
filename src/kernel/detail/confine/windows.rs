@@ -152,9 +152,11 @@ fn print_slow_summary(prep: &FencePrep) {
 /// 目的：把围栏要用的授权一次性做好（按 (SID, 路径, 权限) 去重，不重复改 ACL），并如实分出
 ///   **必要**落点（授不上就要问用户或拒绝）与**可选**落点（只记事实）。
 /// 约束：每条授权先落台账再动 ACL，写后核对；失败就回滚并如实记进结论（不静默降级）。归属分三种：
-///   容器数据边界按本次调用记（收尾可精确撤）；祖先链的只读属性、可信执行基座是**机器级**——授给本产品能力 SID、
-///   跨会话复用（见 is_machine_target / is_trusted_base 与 record 的 GrantScope）。
-///   台账锁只罩「读—改—写」（record/store.rs 的 with_ledger）：慢的 ACL 写在锁外，并发调用不互相排队。
+///   容器数据边界按本次调用记（收尾可精确撤）；解释器基线、祖先链的只读属性、可信执行基座、模块数据能力是
+///   **机器级**——授给本产品能力 SID 或每模块能力 SID、跨会话复用（见 interpreter_baseline_source /
+///   is_machine_target / is_trusted_base 与 record 的 GrantScope）。
+///   台账锁只罩「读—改—写」（record/store.rs 的 with_ledger）：慢的 ACL 写在锁外，并发调用不互相排队；
+///   同一落点的「复查 + 写」由 ledger 的路径互斥体串行（gate.rs），跨进程也串。
 pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep {
     // 这一轮真正写下去的授权（用于如实打印足迹）。
     let mut written: Vec<(String, PathBuf, u32)> = Vec::new();
@@ -171,8 +173,6 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
     // 容器数据授权带本次会话的租约：同名 agent 的多个并发会话各持一份，释放时互不影响。
     let mut container_owner = current_owner();
     container_owner.lease = spec.lease.clone();
-    // 解释器基线不属于任何会话（全应用包共享组）：进程级归属。
-    let base_owner = current_owner();
     let container = container_name(spec);
     // profile 名先有主：这条落不下就不能动本机权限项。
     if let Err(e) = with_ledger(root, |rec| {
@@ -193,39 +193,54 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
     let base = base_owned.as_ptr() as PSID;
     let base_text = sid_to_string(base);
     let interpreters = interpreter_sites(command);
+    // 本轮写下去的机器级授权条数（解释器基线 + 祖先链 + 可信基座；只用于在"已写权限"行后补一句去向说明）。
+    let mut machine_written = 0usize;
     // 基线一：解释器安装目录与程序文件（只读+执行）——**必要**：拿不到它，容器里连解释器都起不来。
+    // 归口是**机器级**（不记归属）：按次记账会让某个会话收尾撤掉别的会话正在用的这条（真机见过 Access is denied）。
     for (dir, program) in interpreters.iter().cloned() {
         if missing(&dir) {
             eprintln!("[诊断] 授权落点不存在，跳过（{}）", dir.display());
             continue;
         }
-        // 基线的 ACE 可能**早已存在**（系统目录上常有全应用包的允许项）：那不是我们写的，记进台账会让收尾
-        // 去撤系统目录（拒绝访问）。已存在就跳过，不记归属、也不改 DACL。两个主体都认（见 interpreter_baseline_present）。
-        if let Ok(Some(source)) = interpreter_baseline_source(&dir) {
-            // 只看目录不够：目录上有允许项不代表程序文件拿得到（真机踩过：CI 上目录有、node.exe 没有，容器报 Access is denied）。
-            if interpreter_baseline_source(&program)
+        // 基线的 ACE 可能**早已存在**（系统目录上常有全应用包的允许项）：按来源分流——全应用包不是我们写的，
+        // 连台账都不碰（否则收尾会去撤系统目录）；能力 SID 是我们自己写的，仍走一遍机器级台账把旧条目归正。
+        let dir_source = interpreter_baseline_source(&dir).unwrap_or(None);
+        let covered = dir_source.is_some()
+            && interpreter_baseline_source(&program)
                 .unwrap_or(None)
-                .is_some()
-            {
+                .is_some();
+        if let Some(source) = dir_source {
+            if covered && source == "全应用包" {
                 eprintln!(
-                    "[诊断] 解释器目录与程序文件都已有基线授权（{}），跳过（{}）",
+                    "[诊断] 解释器目录与程序文件都由系统基线覆盖（{}），跳过（{}）",
                     source,
                     dir.display()
                 );
                 continue;
             }
-            // 跳过要留痕：看着够用的 ACE 若不真让容器读到解释器，症状是 Access is denied；只有这行能指回是哪个主体放的行。
-            eprintln!(
-                "[诊断] 解释器目录有基线授权（{}），但程序文件没有，改为补授权（{}）",
-                source,
-                program.display()
-            );
+            if covered {
+                eprintln!(
+                    "[诊断] 解释器目录与程序文件都已有基线授权（{}），核对台账（{}）",
+                    source,
+                    dir.display()
+                );
+            } else {
+                // 跳过要留痕：看着够用的 ACE 若不真让容器读到解释器，症状是 Access is denied；只有这行能指回是哪个主体放的行。
+                eprintln!(
+                    "[诊断] 解释器目录有基线授权（{}），但程序文件没有，改为补授权（{}）",
+                    source,
+                    program.display()
+                );
+            }
         }
-        // 预检即终局：这一条授权写不进去时，连尝试都不做——不产生"写一半/回滚"的状态。
-        if let Err(why) = interpreter_dir_usable(&dir) {
-            eprintln!("[围栏] 解释器目录不可授权（{}）：{}", dir.display(), why);
-            record(&mut prep, FencePart::Interpreter, dir, why);
-            continue;
+        if !covered {
+            // 预检即终局：这一条授权写不进去时，连尝试都不做——不产生"写一半/回滚"的状态。
+            if let Err(why) = interpreter_dir_usable(&dir) {
+                eprintln!("[围栏] 解释器目录不可授权（{}）：{}", dir.display(), why);
+                record(&mut prep, FencePart::Interpreter, dir, why);
+                continue;
+            }
+            prompt_first_write(&PROMPT_INTERPRETER, STEP_INTERPRETER);
         }
         let target = GrantTarget {
             path: dir.clone(),
@@ -234,18 +249,17 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
             inherit: true,
             part: FencePart::Interpreter,
         };
-        prompt_first_write(&PROMPT_INTERPRETER, STEP_INTERPRETER);
         let started = Instant::now();
-        match grant_one_journaled(
+        match grant_machine_journaled(
             root,
             base,
             &base_text,
             &target,
             &product,
-            base_owner.clone(),
             Some(program.as_path()),
         ) {
             Ok(true) => {
+                machine_written += 1;
                 push_step(&mut prep, STEP_INTERPRETER, started);
                 written.push((base_text.clone(), dir, RIGHTS_RO));
                 // 写后核对：递归允许项没落到程序文件上时容器里照样读不到；只留痕，不升级成失败（缺环境不等于围栏坏）。
@@ -293,8 +307,6 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
     let shell_view = crate::kernel::detail::view_drive::active_shell_view(spec).is_some();
     let plan_root = shell_view.then_some(product.as_path());
     let todo = grant_targets(spec, plan_root);
-    // 本轮写下去的机器级授权条数（祖先链 + 可信基座；只用于在"已写权限"行后补一句去向说明）。
-    let mut machine_written = 0usize;
     for target in todo {
         let (path, rights) = (&target.path, target.rights);
         // 落点不存在（例如没有 userdata 的模块，或授权面派生与执行之间有竞态）：跳过这一条，不判整次失败。
@@ -310,7 +322,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
             }
             prompt_first_write(&PROMPT_ANCESTOR, STEP_ANCESTOR);
             let started = Instant::now();
-            match grant_machine_journaled(root, base, &base_text, &target, &product) {
+            match grant_machine_journaled(root, base, &base_text, &target, &product, None) {
                 Ok(true) => {
                     machine_written += 1;
                     push_step(&mut prep, STEP_ANCESTOR, started);
@@ -345,7 +357,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
                 prompt_first_write(&PROMPT_BASE, STEP_BASE);
             }
             let started = Instant::now();
-            match grant_machine_journaled(root, cap, &cap_text, &target, &product) {
+            match grant_machine_journaled(root, cap, &cap_text, &target, &product, None) {
                 Ok(true) => {
                     machine_written += 1;
                     push_step(&mut prep, STEP_BASE, started);
@@ -367,7 +379,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
                 prompt_first_write(&PROMPT_BASE, STEP_BASE);
             }
             let started = Instant::now();
-            match grant_machine_journaled(root, base, &base_text, &target, &product) {
+            match grant_machine_journaled(root, base, &base_text, &target, &product, None) {
                 Ok(true) => {
                     machine_written += 1;
                     push_step(&mut prep, STEP_BASE, started);
