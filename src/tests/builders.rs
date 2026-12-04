@@ -13,9 +13,11 @@ mod events;
 mod exec;
 mod runners;
 mod session;
+mod vm;
 
 pub(crate) use chat::*;
 pub(crate) use events::*;
 pub(crate) use exec::*;
 pub(crate) use runners::*;
 pub(crate) use session::*;
+pub(crate) use vm::*;

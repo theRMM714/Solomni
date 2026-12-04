@@ -216,7 +216,6 @@ fn core_for_external_vm(
     tag: &str,
     engine: FakeEngine,
 ) -> (Core, std::path::PathBuf, std::path::PathBuf, String) {
-    use crate::units::business::workspace::detail::FsWorkspace;
     let root = crate::tests::scratch(tag);
     let product = root.join("product");
     let external = root.join("outside");
@@ -229,7 +228,7 @@ fn core_for_external_vm(
         product.clone(),
         vec![module_of("a")],
         gw(BTreeMap::new(), vec![]),
-        Arc::new(FsWorkspace::new(product.join("session"))),
+        real_workdirs(product.join("session")),
         engine,
     );
     (core, product, external, guest)

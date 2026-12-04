@@ -191,15 +191,11 @@ impl crate::units::business::provision::api::Provision for FakeProvision {
     }
     fn tool_location(
         &self,
-        tool: crate::units::business::provision::api::HostTool,
+        _tool: crate::units::business::provision::api::HostTool,
         registered: &str,
     ) -> crate::units::business::vm::api::ToolPath {
-        crate::units::business::provision::domain::tool_location(
-            tool,
-            registered,
-            std::path::Path::new(""),
-            &fake_deps(),
-        )
+        // 目的：假实现只如实回"登记了什么"，不假装项目内已补齐——这一格没有用例断言。
+        crate::units::business::vm::api::ToolPath::new(Some(registered), None)
     }
     fn ensure_spec(&self, _spec: &str, _on_line: &mut dyn FnMut(&str)) -> Result<(), String> {
         self.guard()

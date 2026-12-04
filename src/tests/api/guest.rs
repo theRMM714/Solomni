@@ -3,7 +3,7 @@
 //! 不管：虚拟机档实现（`src/tests/vm/`）、动作分发（`tools.rs`）。
 //! 联动：`src/units/business/vm/domain/diagnose.rs` 与 `src/units/business/runtime/api/action.rs`。
 
-use super::super::builders::{agent_meta, seed_session, vm_spec};
+use super::super::builders::{agent_meta, sample_diagnosis, seed_session, vm_spec};
 use super::super::doubles::InMemoryHistory;
 use super::super::doubles::module_of;
 use super::super::{ops_with, ops_with_vm};
@@ -72,59 +72,6 @@ impl crate::units::business::vm::api::Vm for DiagnosingVm {
         _lease: &str,
     ) -> Result<crate::units::business::vm::api::GuestDiagnosis, String> {
         Ok(self.report.clone())
-    }
-}
-
-fn sample_diagnosis(lease: &str) -> crate::units::business::vm::api::GuestDiagnosis {
-    use crate::units::business::vm::domain::diagnose as va;
-    va::GuestDiagnosis {
-        lease: lease.to_string(),
-        uptime_secs: 1234.5,
-        loadavg: [0.5, 0.4, 0.3],
-        process_total: 1,
-        truncated: false,
-        processes: vec![va::GuestProcess {
-            pid: 42,
-            ppid: 1,
-            state: "R".to_string(),
-            cpu_percent: 12.5,
-            rss_kb: 2048,
-            etime_secs: 30,
-            comm: "probe".to_string(),
-            args: "probe --busy".to_string(),
-        }],
-        memory: va::GuestMemory {
-            total_kb: 2_097_152,
-            available_kb: 1_048_576,
-            free_kb: 524_288,
-            buffers_kb: 1024,
-            cached_kb: 4096,
-            swap_total_kb: 0,
-            swap_free_kb: 0,
-            used_percent: 50.0,
-        },
-        cpu: va::GuestCpu {
-            user: 100,
-            nice: 0,
-            system: 50,
-            idle: 900,
-            iowait: 5,
-            irq: 0,
-            softirq: 1,
-            steal: 0,
-            idle_percent: 85.0,
-        },
-        mounts: vec![va::GuestMountInfo {
-            source: "overlay".to_string(),
-            target: "/".to_string(),
-            fstype: "overlay".to_string(),
-            total_kb: 4_194_304,
-            free_kb: 2_097_152,
-        }],
-        guest: va::GuestMeta {
-            kernel: "6.1.0".to_string(),
-            nproc: 2,
-        },
     }
 }
 
