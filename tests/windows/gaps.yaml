@@ -19,21 +19,3 @@
   accept: |
     只读挂载在 guest 里写入失败且宿主目录不出现新文件；可写挂载的写入实时落回宿主。
   blocked_by: 需要真机共享后端（QEMU 9p 或 smbd.exe）与 SOLOMNI_VM_LIVE 探针档
-
-- id: fence.reach-contract-unverified
-  scope: windows
-  level: T4
-  why: |
-    「外部 harness 的程序目录可达 / 依赖与数据不可达」这条契约目前只在 unix 的进程内用例与 Windows 的机制探针上验。
-    Windows 的可达范围靠写本机 ACL 的容器档建立：`src/kernel/detail/process/windows.rs` 的 `prepare` 只在
-    `acl.authorized() == Some(true)` 时写 ACE，进程内槽位的 `AclStep::NotApplicable` 不写 ACL，因此
-    `src/tests/fence_reach.rs` 在非 unix 上如实打 `[探针]` 跳过。`tests/windows/probes/container.rs` 钉的是容器读写边界、
-    `tests/windows/probes/capability.rs` 钉的是 SID 可授权性，都不是「PATH 名程序可达 + 目录外依赖不可达」的往返。
-  how: |
-    1) 在 `tests/windows/` 加一条 `--fence-live` 档真机探针：用授权过的执行器起一个模块，跑 `python tools/probe.py`
-    断言 PROBE-OK；跑模块外绝对路径程序断言不可达；读模块外文件断言 READ-DENIED。
-    2) 或复用 `src/kernel/detail/confine/windows/tests.rs` 已写真实 ACE 的那一档环境，在同一档里跑这套往返。
-  accept: |
-    Windows 真机（`--fence-live`，环境具备时）：PATH 名解析的解释器目录可达、模块外绝对路径程序不可达、模块外数据 READ-DENIED；
-    缺环境记 `[探针]` 的 env-skip，不算通过。
-  blocked_by: 缺少用例（进程内槽位不写本机 ACL，只能在 --fence-live 档里用授权过的执行器跑同一组断言）

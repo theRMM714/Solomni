@@ -13,7 +13,7 @@ cases:
   - id: cargo/tests::fence_reach
     tier: T1
     platforms: linux, macos
-    note: 围栏可达集（进程内只验 unix；Windows 的可达范围要写本机 ACL，见缺口 fence.reach-contract-unverified）
+    note: 围栏可达集（进程内只验 unix；Windows 的可达范围由真机探针 tests/windows/probes/reach.rs 钉住）
   - id: cargo/tests::permission
     tier: T1
     note: 权限合成与裁决

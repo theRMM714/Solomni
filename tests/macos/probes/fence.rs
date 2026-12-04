@@ -342,7 +342,9 @@ fn module_dir_is_read_only_but_userdata_is_writable() {
         std::slice::from_ref(&userdata),
         std::slice::from_ref(&module),
         &module,
+        "",
         false,
+        None,
     );
     let (_, _, _, events) = run_launcher_events(&spec, "true", profile);
     if unenforced(&events, "fs") {
