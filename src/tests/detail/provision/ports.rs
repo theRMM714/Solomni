@@ -1,6 +1,6 @@
 //! 目的：provision 端口实现的用例——宿主文件系统、台账、取数与进程账。
 //! 管：`detail::host` / `detail::ledger` / `detail::fetch` / `detail::procs` 的契约。
-//! 不管：编排与镜像（见 `service.rs`、`image.rs`）。
+//! 不管：清单语义与安装编排（见 `service.rs`）。
 //! 联动：被测实现是 `units::business::provision::detail` 的各端口适配器。
 
 use crate::units::business::provision::detail::fetch::HttpFetch;

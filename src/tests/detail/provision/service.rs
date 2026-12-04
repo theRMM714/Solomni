@@ -1,6 +1,6 @@
 //! 目的：清单语义、台账、取数续传与安装编排的用例。
 //! 管：service 的编排与 domain 规则（清单解析、身份判定、缓存与哈希、状态与安装、续传）。
-//! 不管：guest 镜像与文件系统权限位（见 `image.rs`）、端口实现（见 `ports.rs`）。
+//! 不管：端口实现（见 `ports.rs`）。
 //! 联动：被测实现是 `units::business::provision::{service,domain}`。
 
 use crate::units::business::provision::api::Provision;
