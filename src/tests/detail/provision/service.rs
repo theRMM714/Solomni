@@ -1,7 +1,7 @@
-//! 目的：清单语义、台账、取数续传与安装编排的用例。
-//! 管：service 的编排与 domain 规则（清单解析、身份判定、缓存与哈希、状态与安装、续传）。
-//! 不管：端口实现（见 `ports.rs`）。
-//! 联动：被测实现是 `units::business::provision::{service,domain}`。
+//! 目的：补齐管线的适配器边界用例——真实端口下的缓存与哈希、状态、安装、续传与起 guest。
+//! 管：清单条目经真实文件系统与真实端口跑通整条管线；基础工具链「安装→启动期读回」的往返。
+//! 不管：清单解析、身份判定、版本挑选这些纯规则（紧跟实现的内联用例）；端口实现（见 `ports.rs`）。
+//! 联动：被测实现是 `units::business::provision::{service,detail}`，组合根 `crate::entry::assembly`。
 
 use crate::units::business::provision::api::Provision;
 use crate::units::business::provision::detail::fetch::HttpFetch;
@@ -9,7 +9,7 @@ use crate::units::business::provision::detail::guest_image::*;
 use crate::units::business::provision::detail::host::RealHost;
 use crate::units::business::provision::detail::install::HostInstallers;
 use crate::units::business::provision::detail::ledger::{
-    FileLedger, probe_present, read_ledger, record_installed,
+    FileLedger, probe_present, read_ledger, record_installed, sync_toolchain_active,
 };
 use crate::units::business::provision::detail::procs::BookProcs;
 use crate::units::business::provision::domain::*;
@@ -18,12 +18,11 @@ use crate::units::business::provision::service::*;
 use crate::units::business::provision::service::{
     run as run_pipeline, verify_cached as verify_cached_pinned,
 };
-use crate::units::pure::exec_model::api::JobState;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex};
 
 /// 目的：测试里用一个真实取数实现（不联网的用例只用它的摘要与路径函数）。
 pub(super) fn test_fetch() -> Arc<dyn Fetcher> {
@@ -112,25 +111,6 @@ pub(super) fn dep_of(id: &str, kind: &str, install: &str, probe: &str) -> Dep {
     }
 }
 
-/// 目的：`--ensure` 取值的两种解释——全为 kind 时按组别名，否则按 id 列表；混写如实拒绝。
-#[test]
-fn ensure_spec_splits_kinds_from_ids_and_refuses_mixed() {
-    let all = [
-        dep_of("toolchain.python.x", "toolchain", ".t/py", ".t/py/bin"),
-        dep_of("vm.qemu.x", "archive", ".t/q", ".t/q/bin"),
-    ];
-    assert_eq!(
-        split_ensure_spec(&all, "toolchain").expect("组别名"),
-        EnsureSpec::Kinds(vec!["toolchain".to_string()])
-    );
-    assert_eq!(
-        split_ensure_spec(&all, "vm.qemu.x,vm.guest.x").expect("id 列表"),
-        EnsureSpec::Ids(vec!["vm.qemu.x".to_string(), "vm.guest.x".to_string()])
-    );
-    let err = split_ensure_spec(&all, "toolchain,vm.qemu.x").expect_err("混写要拒绝");
-    assert!(err.contains("不能混写"), "{}", err);
-}
-
 /// 目的：组别名只挑「不在场」的条目——在位的不重装（260 MB 的包不重解）。
 #[test]
 fn pending_of_a_kind_lists_only_missing_entries() {
@@ -150,52 +130,6 @@ fn pending_of_a_kind_lists_only_missing_entries() {
         vec!["vm.qemu.x".to_string()]
     );
     let _ = fs::remove_dir_all(&root);
-}
-
-/// 目的：安装身份跟着清单走——pin / 载荷变了身份就变，没变就稳定。
-#[test]
-fn install_identity_follows_the_manifest() {
-    let dep = dep_of("vm.qemu.x", "archive", ".t/q", ".t/q/bin");
-    let base = install_identity(&dep);
-    assert_eq!(base, install_identity(&dep), "同一份清单身份稳定");
-    let mut pinned = dep.clone();
-    pinned.sha256 = "a".repeat(64);
-    assert_ne!(base, install_identity(&pinned), "pin 变了身份要变");
-    let mut resized = dep.clone();
-    resized.size_mb = 999;
-    assert_ne!(base, install_identity(&resized), "体积变了身份要变");
-    let mut moved = dep.clone();
-    moved.install = ".t/elsewhere".to_string();
-    moved.probe = ".t/elsewhere/bin".to_string();
-    assert_eq!(base, install_identity(&moved), "只换位置不算换了内容");
-}
-
-/// 目的：安装身份与脚本侧 env.js 逐字节同口径——同一份合成清单两侧必须算出同一指纹。
-///   env.js 装完工具链按这个身份写台账，产品按它判「已装」；口径漂了就是重复下载。
-///   钉住常量与 `tests/env-bootstrap.mjs` 的工具链身份用例共享；材料布局变更时两侧同步更新。
-#[test]
-fn install_identity_is_pinned_across_languages() {
-    let mut dep = dep_of(
-        "toolchain.python.pin-test",
-        "toolchain",
-        "test/install",
-        "test/install/probe",
-    );
-    dep.source = "test.source".to_string();
-    dep.sha256 = "ab".repeat(32);
-    dep.size_mb = 48;
-    dep.toolchain = Some(ToolchainSpec {
-        tool: "python".to_string(),
-        version: "9.9.9".to_string(),
-        target: Some("test-target".to_string()),
-        bins: vec!["bin".to_string(), "sbin".to_string()],
-        wrappers: false,
-    });
-    assert_eq!(
-        install_identity(&dep),
-        "c936afade0b996008570b9bd08a26bcb0e085ebe2ed14581635f2ea4f9d8c043",
-        "身份材料布局要与 env.js 的 installIdentity 逐字节一致"
-    );
 }
 
 /// 目的：探针在场但台账里没有记录 = 还没按当前清单装好（升级后第一次跑要重装）。
@@ -311,147 +245,6 @@ fn cached_file_is_checked_against_the_pinned_hash() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// 目的：pin 的来源二选一——清单条目的 `sha256` 优先，链接类源回落到 `links.yaml` 的 `<source>.sha256`。
-#[test]
-fn pin_comes_from_the_manifest_entry_or_the_ledger_pair() {
-    let from_ledger = "D5DB".repeat(16);
-    let links = BTreeMap::from([(
-        "smbd.windows.sha256".to_string(),
-        format!("  {}  ", from_ledger),
-    )]);
-    let mut dep = Dep {
-        id: "x".to_string(),
-        os: "windows".to_string(),
-        arch: "x86_64".to_string(),
-        install: "data/.vm/x".to_string(),
-        probe: "data/.vm/x/x.exe".to_string(),
-        source: "smbd.windows".to_string(),
-        kind: "file".to_string(),
-        guest: None,
-        family: None,
-        toolchain: None,
-        strip: 0,
-        size_mb: 1,
-        sha256: String::new(),
-        note: String::new(),
-    };
-    assert_eq!(
-        pinned_sha256(&dep, &links).as_deref(),
-        Some(from_ledger.to_ascii_lowercase().as_str()),
-        "链接类源回落到台账里成对的那条（去掉首尾空白、转小写）"
-    );
-    let own = "E96F".repeat(16);
-    dep.sha256 = own.clone();
-    assert_eq!(
-        pinned_sha256(&dep, &links).as_deref(),
-        Some(own.to_ascii_lowercase().as_str()),
-        "清单条目自己的 pin 优先"
-    );
-    dep.source = "guest.debian.image".to_string();
-    dep.sha256 = String::new();
-    assert_eq!(pinned_sha256(&dep, &links), None, "都没 pin = 不校验");
-}
-
-/// 目的：目录页里按版本挑最新 .deb（数字感知，不受字典序影响）。
-#[test]
-fn picks_newest_deb_numerically() {
-    let listing = r#"<a href="linux-image-6.9.0-amd64-unsigned_6.9.0-1_amd64.deb">x</a>
-<a href="linux-image-6.12.111+deb13-amd64-unsigned_6.12.111-1_amd64.deb">y</a>"#;
-    let got = pick_deb(listing, "linux-image-", "-amd64-unsigned_").expect("有候选");
-    assert_eq!(
-        got,
-        "linux-image-6.12.111+deb13-amd64-unsigned_6.12.111-1_amd64.deb"
-    );
-}
-
-/// 目的：Debian 配方带齐 initrd 的配置 / 脚本 / 产物；脚本先固定 guest PATH，
-///   宿主 PATH 缺 /usr/sbin 时也能找到 depmod / mkinitramfs。
-#[test]
-fn debian_family_carries_the_initrd_recipe() {
-    let family = guest_family("debian").expect("debian 要有配方");
-    assert_eq!(family.initrd_conf, "etc/initramfs-tools/modules");
-    let conf = (family.initrd_conf_text)(&["9p".to_string(), "virtio".to_string()]);
-    assert_eq!(conf, "9p\nvirtio\n");
-    let script = (family.initrd_script)("6.12.0");
-    assert!(
-        script.contains("export PATH=/usr/sbin:/usr/bin:/sbin:/bin"),
-        "{script}"
-    );
-    assert!(script.contains("depmod 6.12.0"), "{script}");
-    assert!(
-        script.contains("mkinitramfs -o /boot/initrd.img-6.12.0 6.12.0"),
-        "{script}"
-    );
-    assert_eq!((family.initrd_artifact)("6.12.0"), "boot/initrd.img-6.12.0");
-}
-
-/// 目的：模块清单按原顺序合并、去空行、不重复；已有的条目不被改写。
-#[test]
-fn initrd_modules_are_merged_without_duplicates() {
-    let got = merge_initrd_modules(" foo \n\n9p\n", &["9p", "virtio"]);
-    assert_eq!(got, vec!["foo", "9p", "virtio"]);
-}
-
-/// 目的：清单没声明或声明了不认识的族都要如实拒绝，并指出预构造镜像的出路；不猜、不回落 Debian。
-#[test]
-fn unknown_family_is_refused_with_a_prebuilt_image_way_out() {
-    let mut dep = Dep {
-        id: "vm.guest.linux".to_string(),
-        os: "linux".to_string(),
-        arch: "x86_64".to_string(),
-        install: "data/.vm/guest/debian".to_string(),
-        probe: "data/.vm/guest/debian/rootfs.ext4".to_string(),
-        source: "guest.debian.image".to_string(),
-        kind: "guest-rootfs".to_string(),
-        guest: Some("debian".to_string()),
-        family: Some("alpine".to_string()),
-        toolchain: None,
-        strip: 0,
-        size_mb: 0,
-        sha256: String::new(),
-        note: String::new(),
-    };
-    let err = family_of(&dep).expect_err("没有 alpine 配方要拒绝");
-    assert!(err.contains("alpine"), "{}", err);
-    assert!(err.contains("预构造镜像"), "{}", err);
-    dep.family = None;
-    let err = family_of(&dep).expect_err("缺 family 也要拒绝");
-    assert!(err.contains("family"), "{}", err);
-    assert!(err.contains("预构造镜像"), "{}", err);
-}
-
-/// 目的：失败信息带退出码与子进程输出尾部，不改写成因；没有输出时也如实说清。
-#[test]
-fn initrd_failure_reports_the_real_output() {
-    let err = initrd_failure(
-        Some(127),
-        b"/bin/bash: line 3: depmod: command not found\n",
-        b"",
-    );
-    assert!(err.contains("退出码 127"), "{}", err);
-    assert!(err.contains("depmod: command not found"), "{}", err);
-    assert!(
-        !err.contains("命名空间"),
-        "不许把 PATH 问题推给内核：{}",
-        err
-    );
-    let quiet = initrd_failure(None, b"", b"");
-    assert!(quiet.contains("被信号终止"), "{}", quiet);
-    assert!(quiet.contains("无输出"), "{}", quiet);
-}
-
-/// 目的：清单里的 Debian 虚拟根必须写明 family——构造配方只按显式声明取，不靠 id 或目录名猜。
-#[test]
-fn manifest_declares_the_debian_family() {
-    let all = deps().expect("清单可解析");
-    let dep = all
-        .iter()
-        .find(|d| d.id == "vm.guest.linux")
-        .expect("有 Linux 虚拟根条目");
-    assert_eq!(dep.family.as_deref(), Some("debian"));
-}
-
-/// 目的：单文件安装按 probe 的文件名落进安装目录。
 /// 目的：内核 ABI 必须带 9p 模块才算数——cloud 内核没有（`CONFIG_NET_9P` 没编），不能拿它当 9p 根的内核。
 #[test]
 fn only_a_kernel_with_9p_modules_counts() {
@@ -522,43 +315,15 @@ fn only_a_kernel_with_9p_modules_counts() {
     let _ = fs::remove_dir_all(&root);
 }
 
-/// 目的：内核包名要能取出 ABI，包的选择要排除 `-rt-` / `-cloud-`（它们起不了 / 不是我们要的 9p 根）。
+/// 目的：rootfs 的 Debian 大版本从 `/etc/debian_version` 读——没有就不挑版本。
 #[test]
-fn kernel_pick_avoids_rt_and_cloud_flavors() {
-    let listing = r#"<a href="linux-image-6.12.111+deb13-amd64-unsigned_6.12.111-1_amd64.deb">a</a>
-<a href="linux-image-6.12.111+deb13-rt-amd64-unsigned_6.12.111-1_amd64.deb">b</a>
-<a href="linux-image-6.12.111+deb13-cloud-amd64-unsigned_6.12.111-1_amd64.deb">c</a>
-<a href="linux-image-7.2.11+deb14-amd64-unsigned_7.2.11-1_amd64.deb">d</a>"#;
-    assert_eq!(
-        pick_kernel_deb(listing, Some("13")).as_deref(),
-        Some("linux-image-6.12.111+deb13-amd64-unsigned_6.12.111-1_amd64.deb"),
-        "同代内核里挑普通那个"
-    );
-    let only_bad = r#"<a href="linux-image-6.12.111+deb13-rt-amd64-unsigned_6.12.111-1_amd64.deb">b</a>
-<a href="linux-image-6.12.111+deb13-cloud-amd64-unsigned_6.12.111-1_amd64.deb">c</a>"#;
-    assert_eq!(pick_kernel_deb(only_bad, Some("13")), None);
-    assert_eq!(
-        pick_kernel_deb(only_bad, None),
-        None,
-        "兜底也要排除 rt / cloud"
-    );
-    assert_eq!(
-        pick_kernel_deb(listing, None).as_deref(),
-        Some("linux-image-7.2.11+deb14-amd64-unsigned_7.2.11-1_amd64.deb"),
-        "没有版本偏好时挑最新的普通内核"
-    );
-    assert_eq!(
-        abi_of_deb("linux-image-6.12.111+deb13-amd64-unsigned_6.12.111-1_amd64.deb").as_deref(),
-        Some("6.12.111+deb13-amd64")
-    );
-    assert_eq!(abi_of_deb("nope.deb"), None);
-    // rootfs 的 Debian 大版本：读 `/etc/debian_version`。
+fn debian_major_reads_the_rootfs_version() {
     let root = crate::tests::scratch("provision-debian-major");
     assert_eq!(debian_major(&root), None, "没有 debian_version 就不挑版本");
-    fs::create_dir_all(root.join("etc")).expect("建 etc");
-    fs::write(root.join("etc").join("debian_version"), "13.1\n").expect("写版本");
+    std::fs::create_dir_all(root.join("etc")).expect("建 etc");
+    std::fs::write(root.join("etc").join("debian_version"), "13.1\n").expect("写版本");
     assert_eq!(debian_major(&root).as_deref(), Some("13"));
-    let _ = fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&root);
 }
 /// 目的：归档里的入口程序装完必须能跑——归档不带 unix 权限位时（0644）要补上可执行位。
 #[cfg(unix)]
@@ -624,6 +389,8 @@ fn archive_probe_gets_an_executable_bit() {
     );
     let _ = fs::remove_dir_all(&root);
 }
+
+/// 目的：单文件安装按 probe 的文件名落进安装目录。
 #[test]
 fn install_file_uses_probe_name() {
     let root = crate::tests::scratch("provision-file");
@@ -716,75 +483,6 @@ fn guest_disk_install_writes_guest_yaml() {
     let y = fs::read_to_string(base.join("guest.yaml")).expect("guest.yaml");
     assert!(y.contains("agent: qga"), "{}", y);
     let _ = fs::remove_dir_all(&root);
-}
-
-/// 目的：进度序号单调递增；行窗口只留最近 200 行（前端按 seq 增量取）。
-#[test]
-fn push_line_keeps_seq_and_window() {
-    let j = Mutex::new(JobState::default());
-    for i in 0..205 {
-        push_line(&j, &format!("line {}", i));
-    }
-    let s = j.lock().expect("锁");
-    assert_eq!(s.seq, 205);
-    assert_eq!(s.lines.len(), 200);
-    assert_eq!(s.lines.first().map(String::as_str), Some("line 5"));
-    assert_eq!(s.lines.last().map(String::as_str), Some("line 204"));
-}
-
-/// 目的：内嵌清单与台账必须自洽——每条依赖的下载源都解析得成 https。
-#[test]
-fn embedded_manifest_and_links_resolve() {
-    let deps = deps().expect("清单可解析");
-    assert!(
-        deps.iter().any(|d| d.id == "vm.qemu.linux"),
-        "Linux QEMU 要在清单里"
-    );
-    let links = links().expect("台账可解析");
-    for d in &deps {
-        let url = source_url(&d.source, &links)
-            .unwrap_or_else(|e| panic!("{} 的下载源解析不了：{}", d.id, e));
-        assert!(
-            url.starts_with("https://"),
-            "{} 的源不是 https：{}",
-            d.id,
-            url
-        );
-    }
-    let q = deps.iter().find(|d| d.id == "vm.qemu.linux").unwrap();
-    assert!(q.source.starts_with("release:"), "自托管包用 release: 前缀");
-    let v = deps
-        .iter()
-        .find(|d| d.id == "vm.virtiofsd.linux")
-        .expect("virtiofsd 在清单里");
-    assert_eq!(
-        v.strip, 3,
-        "zip 里 target/<三斜杠>/release/<bin> 四段，剥 3 段"
-    );
-}
-
-/// 目的：自托管 release 源带版本 tag——`release:<tag>/<资产>` 拼成可下载 URL。
-#[test]
-fn release_source_carries_the_release_tag() {
-    let all = links().expect("台账可解析");
-    let base = all.get("release.base").expect("台账有 release.base");
-    assert_eq!(
-        source_url("release:virtiofsd/1.14.0/a.bin", &all).expect("要拼得出 URL"),
-        format!("{}/virtiofsd/1.14.0/a.bin", base.trim_end_matches('/')),
-        "tag 要原样保留在 URL 里"
-    );
-}
-
-/// 目的：清单按本机 os/arch 筛（含 any）；平台不匹配的不出现。
-#[test]
-fn host_filter_selects_only_this_platform() {
-    let all = deps().expect("清单可解析");
-    let linux = for_host(&all, "linux", "x86_64");
-    let ids: Vec<&str> = linux.iter().map(|d| d.id.as_str()).collect();
-    assert!(ids.contains(&"vm.qemu.linux") && ids.contains(&"vm.virtiofsd.linux"));
-    assert!(!ids.contains(&"vm.qemu.windows"), "windows 条目不该出现");
-    assert!(ids.contains(&"vm.guest.linux"), "linux guest 在 linux 上");
-    assert!(!ids.contains(&"vm.guest.windows"), "windows guest 不该出现");
 }
 
 /// 目的：虚拟根清单按 guest 归并——多条条目共用一个根，缺哪条如实列出来。
@@ -1100,14 +798,68 @@ fn a_moved_placement_relocates_without_downloading() {
     let _ = fs::remove_dir_all(&root);
 }
 
-/// 目的：给不存在的 id 要如实拒绝，且不碰网络。
+/// 目的：基础工具链装好后的登记与启动期读取是同一份事实：安装（补齐管线写 active.json）→
+///   启动期（entry 读同一份）把项目 bin 前置到 PATH；缺 bin 的工具如实算缺，不假装装上。
 #[test]
-fn unknown_dep_id_is_refused() {
-    let root = crate::tests::scratch("provision-missing");
-    let p = service(&root);
-    let err = p
-        .ensure(&["不存在".to_string()], &mut |_| {})
-        .expect_err("不存在的 id 要拒");
-    assert!(err.contains("没有匹配"), "{}", err);
-    let _ = fs::remove_dir_all(&root);
+fn installed_toolchains_are_registered_and_read_back_at_startup() {
+    let Some(target) = crate::entry::toolchains::target() else {
+        return;
+    };
+    let root = crate::tests::scratch("toolchains-register");
+    // 两个工具：python 的两个 bin 目录都在场；node 的安装目录不在场（缺件）。
+    let py = format!(".tools/toolchains/{}/python/9.9.9", target);
+    std::fs::create_dir_all(root.join(&py).join("bin")).unwrap();
+    std::fs::create_dir_all(root.join(&py).join("site")).unwrap();
+    let deps = [
+        toolchain_dep("toolchain.python", target, &py, &["bin", "site"], "python"),
+        toolchain_dep(
+            "toolchain.node",
+            target,
+            ".tools/toolchains/x/node/1",
+            &["bin"],
+            "node",
+        ),
+    ];
+    sync_toolchain_active(&root, &deps).expect("登记 active.json");
+    let file = root.join(".tools").join("toolchains").join("active.json");
+    let raw = std::fs::read_to_string(&file).expect("active.json 要在场");
+    let c = crate::entry::toolchains::compose(&root, &raw, std::ffi::OsStr::new(""), target)
+        .expect("启动期要能读");
+    assert_eq!(
+        c.active,
+        vec![("python".to_string(), "9.9.9".to_string())],
+        "只登记 bin 目录都在场的工具"
+    );
+    assert_eq!(c.missing, vec!["node".to_string()], "缺件如实算缺");
+    let first = std::env::split_paths(&c.path)
+        .next()
+        .expect("PATH 有第一段");
+    assert_eq!(first, root.join(&py).join("bin"), "项目 bin 要前置到 PATH");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 目的：造一条 kind: toolchain 的清单条目（字段形状与 dependencies.yaml 一致）。
+fn toolchain_dep(id: &str, target: &str, install: &str, bins: &[&str], tool: &str) -> Dep {
+    Dep {
+        id: id.to_string(),
+        os: std::env::consts::OS.to_string(),
+        arch: std::env::consts::ARCH.to_string(),
+        install: install.to_string(),
+        probe: format!("{}/{}", install, bins.first().copied().unwrap_or("bin")),
+        source: "toolchain.python.3.14.9.windows-x86_64".to_string(),
+        kind: "toolchain".to_string(),
+        guest: None,
+        toolchain: Some(ToolchainSpec {
+            tool: tool.to_string(),
+            version: "9.9.9".to_string(),
+            target: Some(target.to_string()),
+            bins: bins.iter().map(|b| b.to_string()).collect(),
+            wrappers: false,
+        }),
+        family: None,
+        strip: 0,
+        size_mb: 0,
+        sha256: String::new(),
+        note: String::new(),
+    }
 }

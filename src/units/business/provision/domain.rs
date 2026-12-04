@@ -321,4 +321,177 @@ mod tests {
             Some(want.to_string_lossy().as_ref())
         );
     }
+
+    /// 目的：造一条清单条目（纯规则用例的夹具，只关心被测字段）。
+    fn entry(id: &str, kind: &str, install: &str, probe: &str) -> Dep {
+        Dep {
+            id: id.to_string(),
+            os: "any".to_string(),
+            arch: "any".to_string(),
+            install: install.to_string(),
+            probe: probe.to_string(),
+            source: "release:x".to_string(),
+            kind: kind.to_string(),
+            guest: None,
+            toolchain: None,
+            family: None,
+            strip: 0,
+            size_mb: 0,
+            sha256: String::new(),
+            note: String::new(),
+        }
+    }
+
+    /// 目的：安装身份跟着清单走——pin / 载荷变了身份就变，没变就稳定。
+    #[test]
+    fn install_identity_follows_the_manifest() {
+        let dep = entry("vm.qemu.x", "archive", ".t/q", ".t/q/bin");
+        let base = install_identity(&dep);
+        assert_eq!(base, install_identity(&dep), "同一份清单身份稳定");
+        let mut pinned = dep.clone();
+        pinned.sha256 = "a".repeat(64);
+        assert_ne!(base, install_identity(&pinned), "pin 变了身份要变");
+        let mut resized = dep.clone();
+        resized.size_mb = 999;
+        assert_ne!(base, install_identity(&resized), "体积变了身份要变");
+        let mut moved = dep.clone();
+        moved.install = ".t/elsewhere".to_string();
+        moved.probe = ".t/elsewhere/bin".to_string();
+        assert_eq!(base, install_identity(&moved), "只换位置不算换了内容");
+    }
+
+    /// 目的：安装身份与脚本侧 env.js 逐字节同口径——同一份合成清单两侧必须算出同一指纹。
+    ///   env.js 装完工具链按这个身份写台账，产品按它判「已装」；口径漂了就是重复下载。
+    ///   钉住常量与 `tests/env-bootstrap.mjs` 的工具链身份用例共享；材料布局变更时两侧同步更新。
+    #[test]
+    fn install_identity_is_pinned_across_languages() {
+        let mut dep = entry(
+            "toolchain.python.pin-test",
+            "toolchain",
+            "test/install",
+            "test/install/probe",
+        );
+        dep.source = "test.source".to_string();
+        dep.sha256 = "ab".repeat(32);
+        dep.size_mb = 48;
+        dep.toolchain = Some(ToolchainSpec {
+            tool: "python".to_string(),
+            version: "9.9.9".to_string(),
+            target: Some("test-target".to_string()),
+            bins: vec!["bin".to_string(), "sbin".to_string()],
+            wrappers: false,
+        });
+        assert_eq!(
+            install_identity(&dep),
+            "c936afade0b996008570b9bd08a26bcb0e085ebe2ed14581635f2ea4f9d8c043",
+            "身份材料布局要与 env.js 的 installIdentity 逐字节一致"
+        );
+    }
+
+    /// 目的：pin 的来源二选一——清单条目的 `sha256` 优先，链接类源回落到 `links.yaml` 的 `<source>.sha256`。
+    #[test]
+    fn pin_comes_from_the_manifest_entry_or_the_ledger_pair() {
+        let from_ledger = "D5DB".repeat(16);
+        let links = BTreeMap::from([(
+            "smbd.windows.sha256".to_string(),
+            format!("  {}  ", from_ledger),
+        )]);
+        let mut dep = Dep {
+            id: "x".to_string(),
+            os: "windows".to_string(),
+            arch: "x86_64".to_string(),
+            install: "data/.vm/x".to_string(),
+            probe: "data/.vm/x/x.exe".to_string(),
+            source: "smbd.windows".to_string(),
+            kind: "file".to_string(),
+            guest: None,
+            family: None,
+            toolchain: None,
+            strip: 0,
+            size_mb: 1,
+            sha256: String::new(),
+            note: String::new(),
+        };
+        assert_eq!(
+            pinned_sha256(&dep, &links).as_deref(),
+            Some(from_ledger.to_ascii_lowercase().as_str()),
+            "链接类源回落到台账里成对的那条（去掉首尾空白、转小写）"
+        );
+        let own = "E96F".repeat(16);
+        dep.sha256 = own.clone();
+        assert_eq!(
+            pinned_sha256(&dep, &links).as_deref(),
+            Some(own.to_ascii_lowercase().as_str()),
+            "清单条目自己的 pin 优先"
+        );
+        dep.source = "guest.debian.image".to_string();
+        dep.sha256 = String::new();
+        assert_eq!(pinned_sha256(&dep, &links), None, "都没 pin = 不校验");
+    }
+
+    /// 目的：清单里的 Debian 虚拟根必须写明 family——构造配方只按显式声明取，不靠 id 或目录名猜。
+    #[test]
+    fn manifest_declares_the_debian_family() {
+        let all = deps().expect("清单可解析");
+        let dep = all
+            .iter()
+            .find(|d| d.id == "vm.guest.linux")
+            .expect("有 Linux 虚拟根条目");
+        assert_eq!(dep.family.as_deref(), Some("debian"));
+    }
+
+    /// 目的：内嵌清单与台账必须自洽——每条依赖的下载源都解析得成 https。
+    #[test]
+    fn embedded_manifest_and_links_resolve() {
+        let deps = deps().expect("清单可解析");
+        assert!(
+            deps.iter().any(|d| d.id == "vm.qemu.linux"),
+            "Linux QEMU 要在清单里"
+        );
+        let links = links().expect("台账可解析");
+        for d in &deps {
+            let url = source_url(&d.source, &links)
+                .unwrap_or_else(|e| panic!("{} 的下载源解析不了：{}", d.id, e));
+            assert!(
+                url.starts_with("https://"),
+                "{} 的源不是 https：{}",
+                d.id,
+                url
+            );
+        }
+        let q = deps.iter().find(|d| d.id == "vm.qemu.linux").unwrap();
+        assert!(q.source.starts_with("release:"), "自托管包用 release: 前缀");
+        let v = deps
+            .iter()
+            .find(|d| d.id == "vm.virtiofsd.linux")
+            .expect("virtiofsd 在清单里");
+        assert_eq!(
+            v.strip, 3,
+            "zip 里 target/<三斜杠>/release/<bin> 四段，剥 3 段"
+        );
+    }
+
+    /// 目的：自托管 release 源带版本 tag——`release:<tag>/<资产>` 拼成可下载 URL。
+    #[test]
+    fn release_source_carries_the_release_tag() {
+        let all = links().expect("台账可解析");
+        let base = all.get("release.base").expect("台账有 release.base");
+        assert_eq!(
+            source_url("release:virtiofsd/1.14.0/a.bin", &all).expect("要拼得出 URL"),
+            format!("{}/virtiofsd/1.14.0/a.bin", base.trim_end_matches('/')),
+            "tag 要原样保留在 URL 里"
+        );
+    }
+
+    /// 目的：清单按本机 os/arch 筛（含 any）；平台不匹配的不出现。
+    #[test]
+    fn host_filter_selects_only_this_platform() {
+        let all = deps().expect("清单可解析");
+        let linux = for_host(&all, "linux", "x86_64");
+        let ids: Vec<&str> = linux.iter().map(|d| d.id.as_str()).collect();
+        assert!(ids.contains(&"vm.qemu.linux") && ids.contains(&"vm.virtiofsd.linux"));
+        assert!(!ids.contains(&"vm.qemu.windows"), "windows 条目不该出现");
+        assert!(ids.contains(&"vm.guest.linux"), "linux guest 在 linux 上");
+        assert!(!ids.contains(&"vm.guest.windows"), "windows guest 不该出现");
+    }
 }

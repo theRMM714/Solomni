@@ -192,3 +192,89 @@ pub(crate) fn ensure_guest_initrd(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 目的：造一条 guest-rootfs 清单条目（配方案例的夹具）。
+    fn guest_entry(family: Option<&str>) -> Dep {
+        Dep {
+            id: "vm.guest.linux".to_string(),
+            os: "linux".to_string(),
+            arch: "x86_64".to_string(),
+            install: "data/.vm/guest/debian".to_string(),
+            probe: "data/.vm/guest/debian/rootfs.ext4".to_string(),
+            source: "guest.debian.image".to_string(),
+            kind: "guest-rootfs".to_string(),
+            guest: Some("debian".to_string()),
+            family: family.map(str::to_string),
+            toolchain: None,
+            strip: 0,
+            size_mb: 0,
+            sha256: String::new(),
+            note: String::new(),
+        }
+    }
+
+    /// 目的：Debian 配方带齐 initrd 的配置 / 脚本 / 产物；脚本先固定 guest PATH，
+    ///   宿主 PATH 缺 /usr/sbin 时也能找到 depmod / mkinitramfs。
+    #[test]
+    fn debian_family_carries_the_initrd_recipe() {
+        let family = guest_family("debian").expect("debian 要有配方");
+        assert_eq!(family.initrd_conf, "etc/initramfs-tools/modules");
+        let conf = (family.initrd_conf_text)(&["9p".to_string(), "virtio".to_string()]);
+        assert_eq!(conf, "9p\nvirtio\n");
+        let script = (family.initrd_script)("6.12.0");
+        assert!(
+            script.contains("export PATH=/usr/sbin:/usr/bin:/sbin:/bin"),
+            "{script}"
+        );
+        assert!(script.contains("depmod 6.12.0"), "{script}");
+        assert!(
+            script.contains("mkinitramfs -o /boot/initrd.img-6.12.0 6.12.0"),
+            "{script}"
+        );
+        assert_eq!((family.initrd_artifact)("6.12.0"), "boot/initrd.img-6.12.0");
+    }
+
+    /// 目的：模块清单按原顺序合并、去空行、不重复；已有的条目不被改写。
+    #[test]
+    fn initrd_modules_are_merged_without_duplicates() {
+        let got = merge_initrd_modules(" foo \n\n9p\n", &["9p", "virtio"]);
+        assert_eq!(got, vec!["foo", "9p", "virtio"]);
+    }
+
+    /// 目的：清单没声明或声明了不认识的族都要如实拒绝，并指出预构造镜像的出路；不猜、不回落 Debian。
+    #[test]
+    fn unknown_family_is_refused_with_a_prebuilt_image_way_out() {
+        let mut dep = guest_entry(Some("alpine"));
+        let err = family_of(&dep).expect_err("没有 alpine 配方要拒绝");
+        assert!(err.contains("alpine"), "{}", err);
+        assert!(err.contains("预构造镜像"), "{}", err);
+        dep.family = None;
+        let err = family_of(&dep).expect_err("缺 family 也要拒绝");
+        assert!(err.contains("family"), "{}", err);
+        assert!(err.contains("预构造镜像"), "{}", err);
+    }
+
+    /// 目的：失败信息带退出码与子进程输出尾部，不改写成因；没有输出时也如实说清。
+    #[test]
+    fn initrd_failure_reports_the_real_output() {
+        let err = initrd_failure(
+            Some(127),
+            b"/bin/bash: line 3: depmod: command not found\n",
+            b"",
+        );
+        assert!(err.contains("退出码 127"), "{}", err);
+        assert!(err.contains("depmod: command not found"), "{}", err);
+        assert!(
+            !err.contains("命名空间"),
+            "不许把 PATH 问题推给内核：{}",
+            err
+        );
+        let quiet = initrd_failure(None, b"", b"");
+        assert!(quiet.contains("被信号终止"), "{}", quiet);
+        assert!(quiet.contains("无输出"), "{}", quiet);
+    }
+}
