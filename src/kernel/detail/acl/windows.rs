@@ -96,14 +96,21 @@ unsafe extern "system" {
 ///   也改不动，但它确实让容器读得到解释器，所以同样算放行。
 /// 约束：只读探测，不写任何 DACL。
 pub(crate) fn interpreter_baseline_present(dir: &Path) -> Result<bool, String> {
+    Ok(interpreter_baseline_source(dir)?.is_some())
+}
+
+/// 目的：够用的基线 ACE 是**哪个主体**写的：「能力 SID」（我们自己写的）、「全应用包」（系统自带），
+///   都没有就是 None。基线跳过要留痕：看着够用却让容器读不到解释器时，只有这条能指回是哪种来源放的行。
+/// 约束：只读探测，不写任何 DACL。
+pub(crate) fn interpreter_baseline_source(dir: &Path) -> Result<Option<&'static str>, String> {
     let product = product_capability_sid().map_err(|e| format!("派生产品能力 SID 失败：{}", e))?;
     if has_ace_for(product.as_ptr() as PSID, dir, RIGHTS_RO) {
-        return Ok(true);
+        return Ok(Some("能力 SID"));
     }
     let aapp = system_baseline_sid().map_err(|e| format!("派生共享包 SID 失败：{}", e))?;
     let has = has_ace_for(aapp, dir, RIGHTS_RO);
     free_sid(aapp);
-    Ok(has)
+    Ok(has.then_some("全应用包"))
 }
 
 /// 目的：解释器安装目录在 Windows 容器围栏下能不能放行。
