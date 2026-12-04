@@ -167,7 +167,8 @@ pub struct BenchChoice {
     pub name: String,
     /// 目的：一句说明：给什么、代价是什么。
     pub hint: String,
-    /// 目的：这个工作台要不要求会话有文件围栏（无沙箱会话只能选 false 的项）。
+    /// 目的：这个工作台要不要求会话有文件围栏（值由策略的 `shared_writable` 派生，两者不能各说各话）。
+    /// 约束：选项只在 `needs_fence == 会话有没有围栏` 时可用——无沙箱只列 false，带围栏只列 true。
     pub needs_fence: bool,
 }
 
@@ -188,10 +189,11 @@ pub trait BenchPolicy: Send + Sync {
     fn name(&self) -> &'static str;
     /// 目的：一句说明：这个工作台给什么、代价是什么（同样由界面照抄）。
     fn hint(&self) -> &'static str;
-    /// 目的：这个工作台要不要文件围栏（版本库依赖隔离，直写树不需要）。
-    /// 约束：true 时无沙箱会话不能选它；创建与改配都按这条判。
+    /// 目的：这个工作台要不要文件围栏。
+    /// 约束：**由 `shared_writable` 派生，不给实现覆盖**——围栏存在的理由就是共享区不能写；两者各说各话会
+    ///   造出「带围栏 + 共享区当可写工作树」这种一把围栏、一把工具层限额的组合。
     fn needs_fence(&self) -> bool {
-        true
+        !self.shared_writable()
     }
     /// 目的：这个策略提供的能力位（视图据此渲染回档 / 留档类按键）。
     fn capabilities(&self) -> &'static [&'static str];
@@ -216,7 +218,7 @@ pub trait BenchPolicies: Send + Sync {
     /// 目的：登记表本身（登记顺序＝界面顺序）。
     /// 约束：创建界面照着它渲染选项，可选值只在这里有权威。
     fn list(&self) -> Vec<Arc<dyn BenchPolicy>>;
-    /// 目的：没自选工作台时的缺省——登记表里第一个满足围栏要求的策略。
+    /// 目的：没自选工作台时的缺省——登记表里第一个**围栏要求与本侧一致**的策略。
     /// 约束：创建链路与界面预选共用这一条；没有什么合适项时返回 `None`（由调用方如实报错或留空）。
     fn default_for(&self, fenced: bool) -> Option<Arc<dyn BenchPolicy>> {
         self.list().into_iter().find(|p| p.needs_fence() == fenced)
@@ -301,8 +303,9 @@ mod tests {
             BenchLayout::store()
         }
 
+        /// 目的：交一个**带围栏**的策略（共享区不可写）：无围栏那一档由 `shared_writable` 派生。
         fn shared_writable(&self) -> bool {
-            true
+            false
         }
 
         fn plan(&self, _req: &PlanRequest<'_>) -> Result<BenchPlan, String> {
@@ -311,6 +314,48 @@ mod tests {
                 ..BenchPlan::default()
             })
         }
+    }
+
+    /// 目的：围栏要求由共享区可写性派生：共享区可写的策略一定是「不需要围栏」那一档。
+    #[test]
+    fn a_shared_writable_policy_never_asks_for_a_fence() {
+        struct SingleTree;
+        impl BenchPolicy for SingleTree {
+            fn id(&self) -> &'static str {
+                "single-tree"
+            }
+            fn name(&self) -> &'static str {
+                "单树"
+            }
+            fn hint(&self) -> &'static str {
+                "测试用"
+            }
+            fn capabilities(&self) -> &'static [&'static str] {
+                &[]
+            }
+            fn layout(&self) -> BenchLayout {
+                BenchLayout::plain()
+            }
+            fn shared_writable(&self) -> bool {
+                true
+            }
+            fn plan(&self, _req: &PlanRequest<'_>) -> Result<BenchPlan, String> {
+                Ok(BenchPlan::default())
+            }
+        }
+        let policy = SingleTree;
+        assert!(policy.shared_writable());
+        assert!(!policy.needs_fence(), "共享区可写就不可能要围栏");
+        let table = Policies::new(vec![std::sync::Arc::new(SingleTree)]);
+        assert_eq!(
+            table.default_for(false).map(|p| p.id().to_string()),
+            Some("single-tree".to_string()),
+            "无沙箱会话取登记表里第一个不需围栏的策略"
+        );
+        assert!(
+            table.default_for(true).is_none(),
+            "没有带围栏的策略时，带围栏的会话不该被塞一个共享区可写的台"
+        );
     }
 
     /// 目的：创建界面要的清单与策略表同源：预选 = 带围栏会话的缺省，选项自带名字与说明；
@@ -352,7 +397,8 @@ mod tests {
             std::sync::Arc::new(Policies::new(vec![std::sync::Arc::new(OneTool)]));
         let policy = table.get("one").expect("按 id 取到");
         assert_eq!(policy.id(), "one");
-        assert!(policy.shared_writable());
+        assert!(!policy.shared_writable(), "共享区不可写：这是带围栏那一档");
+        assert!(policy.needs_fence(), "围栏要求由共享区可写性派生");
         let abilities: Vec<String> = Vec::new();
         let params = serde_json::Value::Null;
         let plan = policy

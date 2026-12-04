@@ -277,7 +277,8 @@ function pickWorkspaceDir(onPick) {
     const benchGroup = doc.createElement('div'); benchGroup.className = 'form-col';
     benchField.appendChild(benchLabel); benchField.appendChild(benchGroup);
     ui.attachHelp(benchField, wizardCopy.bench);
-    // 工作台按执行环境收窄：策略声明 needs_fence 的项只在有围栏时列出（无沙箱只能用不版本化的台）。
+    // 工作台按执行环境收窄：选项只在「围栏要求 == 本侧有没有围栏」时列出。
+    // 两个方向都要挡：无沙箱只能选不版本化的台；带围栏也不能选把共享区当可写工作树的那档。
     function fencedNow() {
       const p = policyNow();
       return !!(p && p.decl && (p.decl.capabilities || []).includes('fenced'));
@@ -292,7 +293,7 @@ function pickWorkspaceDir(onPick) {
         benchGroup.innerHTML = '';
         return;
       }
-      const opts = benchList.filter((p) => !p.needs_fence || fencedNow());
+      const opts = benchList.filter((p) => !!p.needs_fence === fencedNow());
       benchField.classList.toggle('hidden', !opts.length);
       if (!opts.length) { w.bench = ''; benchGroup.innerHTML = ''; return; }
       if (!opts.some((p) => p.id === w.bench)) {

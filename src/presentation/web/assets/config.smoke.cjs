@@ -636,6 +636,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     noneSent.sandbox && noneSent.sandbox.policy === 'none' && noneSent.sandbox.acknowledge === true
     && noneSent.bench && noneSent.bench.policy === 'plain', noneCall && noneCall.body);
 
+  /* ---- 带围栏：工作台只剩「版本控制」——plain 让共享区就是工作树，围栏之下不成立 ---- */
+  closeModalIfAny();
+  await vm.runInContext('openWizard()', ctx);
+  await sleep(80);
+  const fencedRoot = reg.get('#modal-root');
+  const fencedRadios = walk(fencedRoot, []).filter((n) => n.type === 'radio' && n.name === 'wf-sandbox');
+  const fencedRadio = fencedRadios[0];
+  check('fenced: 带围栏策略在场', !!fencedRadio);
+  fencedRadio.checked = true; (fencedRadio._h.change || []).forEach((f) => f());
+  const fencedBenches = walk(fencedRoot, []).filter((n) => n.type === 'radio' && n.name === 'wf-bench');
+  check('fenced: 工作台只剩版本控制并自动选中',
+    fencedBenches.length === 1 && fencedBenches[0].checked === true
+    && allText(fencedBenches[0].parentNode).indexOf('版本控制') >= 0,
+    JSON.stringify(fencedBenches.map((b) => b.checked)));
+  closeModalIfAny();
+
   /* ---- 「打开」接线：点了真的进入会话视图 ---- */
   closeModalIfAny();
   let openErrored = null;

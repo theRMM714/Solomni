@@ -8,7 +8,7 @@
 
 - 管：按会话铺局（`ensure_layout` / `discard_layout`）、共享区落文件（上传）、文件视图与用量、根（共享区根 / 会话树根 / 各 agent 私沙根）、根会话的外部工作区绑定投影（`.work-root`）与根策略。
 - 管：**工作面清单的唯一构造点**（`src/units/business/workspace/domain/seats.rs` 的 `seat_benches`）：调用方只交「每席要什么」（agent 名、模块目录、生效权限面、工作台声明链），本单元算出每席的私有根、模块目录、模块私有区与共享区归属，产出 `workbench::api::Benches`；缺私有根就地报「工作区没有给出 agent <名> 的工作面路径」。代理会话与普通会话走同一条路。
-- 管：**不版本化的工作台策略 `plain`**（`src/units/business/workspace/service/plain.rs`）：能力位为空、共享区可写、不发任何 `work_*`、不给回合钩子、布局 `BenchLayout::plain()`（不建 `.work` 与过滤种子）——一席直接在共享那棵树上写；与 `versions` 的 `versioned` 同属 `workbench::api::BenchPolicy`，会话只在声明里记策略 id（带围栏的执行环境缺省 `versioned`，无沙箱固定 `plain`，见 `src/units/business/work/service/create.rs` 的 `resolve_workspace_decl`）。
+- 管：**不版本化的工作台策略 `plain`**（`src/units/business/workspace/service/plain.rs`）：能力位为空、共享区可写、不发任何 `work_*`、不给回合钩子、布局 `BenchLayout::plain()`（不建 `.work` 与过滤种子）——一席直接在共享那棵树上写；与 `versions` 的 `versioned` 同属 `workbench::api::BenchPolicy`，会话只在声明里记策略 id（带围栏的执行环境缺省 `versioned`，无沙箱固定 `plain`，见 `src/units/business/work/service/create.rs` 的 `resolve_workspace_decl`）。**两边互斥**：`needs_fence` 由 `shared_writable` 派生（`src/units/business/workbench/domain/policy.rs`），带围栏的会话不能选 `plain`（围栏之下共享区必须只读），无沙箱的会话不能选 `versioned`（共享区在无围栏进程里可直写，提交 / 回档的语义会被绕过）；工作台创建后不可改，所以这一对在创建时一次选定。
 - 管：**共享区归属的求值**（`src/units/business/workspace/domain/scope.rs` 的 `scope_from`）：缺省范围 → 根覆盖 → 逐层收窄 → 额外硬黑名单，顺序错了就会放宽本该收紧的面；会话只在 `SessionMeta.workspace.params` 里存自己那层声明（`edit_of` / `edit_params` 是读写它的唯一入口）。
 - 不管：**版本化**——提交记录、三条线、推送合并、差异与解决、回档 / 留档 / 回收、`work_*` 十一个工具的处理器与 `versioned` 策略，全部在 [`docs/versions`](../versions/README.md)；本单元只回答「在哪儿」与不版本化那一档，不持版本库状态。
 - 不管：**哪个策略接进来**——策略表由组合根拼（`workbench::api::Policies::new`，登记顺序只定界面顺序；没自选时按围栏取登记表里第一个合适项），本单元只提供 `plain_policy`。
