@@ -34,7 +34,7 @@
 - 出站的上限不再是全局开关，而是**会话创建时选的执行环境策略**：`online` 要求策略在 `PolicyDecl.capabilities` 里声明 `net_public`；没声明的（如 `none`）在创建、切档与编辑权限时统一拒绝，文案含「不支持出站网络」（`ensure_online_allowed`，`src/units/business/work/service.rs`）。
 - 策略在创建时把「权限档 + 策略能力」编译成 `AccessPlan` 落进 `meta.yaml`：`AccessPlan.net` 就是这一趟围栏用的 `NetPolicy`。改档会重算 `AccessPlan`，不靠运行时读全局设置。
 - 代理不特殊、不默认联网：未显式选择档位时用 `PermissionDefaults::default()` 的 `offline`，与普通会话同一条创建路径、同一套校验（`ProxySeed.profile = None` 表示用默认档）。
-- 独立模块工具、常驻服务与构建没有会话策略可依：它们按显式 `FenceRunPolicy` 跑，不读任何全局网络开关；常驻服务固定无沙箱（系统任务），清单必须用 `permissions.run: full` 如实声明（`src/units/business/catalog/modules/domain/module.rs` 的 `check_permissions`）。
+- 独立模块工具、常驻服务与构建没有会话策略可依：它们按显式 `FenceRunPolicy` 跑，不读任何全局网络开关；常驻服务固定无沙箱（系统任务），清单必须用 `permissions.run: full` 如实声明（`src/units/business/catalog/modules/domain/module.rs` 的 `check_permissions`）。常驻服务这一侧的执行期围栏还没做，记在 `tests/gaps.yaml` 的 `residents.service-fence`。
 - 模块可以只收窄网络：声明 `permissions.net: off` 的模块，它那次调用的 `FencePlan.net` 被收到 `Off`——会话放行网络时也照样断网。
 - 档位名不描述「能读哪里」——没有那样的档位，也没有逐工具决定。
 - `FencePlan.net` 还有第三态 `Local { ports }`：它**不是档位**，而是一次调用的显式例外——`shell` 的 `local_ports` 让容器里的 `127.0.0.2:<端口>` 经中继到达宿主的 `127.0.0.1:<端口>`，清单外连不上，产品自己监听的端口一律拒（判据是「监听者落在本产品进程树里，或它跑的就是本产品这个可执行文件」（用户另起的实例也算），不靠端口表：`src/kernel/detail/container/windows/relay.rs`）。

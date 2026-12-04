@@ -128,7 +128,7 @@ pub(crate) fn machine_ensure(
             inherit: step.inherit,
             part: FencePart::Parent,
         };
-        match grant_machine_journaled(home, base, &base_text, &target, root) {
+        match grant_machine_journaled(home, base, &base_text, &target, root, None) {
             Ok(true) => {
                 written += 1;
                 out(&format!(
