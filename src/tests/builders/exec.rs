@@ -144,6 +144,16 @@ pub(crate) fn decl_of(
     sandbox_of(&spec).0
 }
 
+/// 目的：无沙箱的执行环境声明（已确认风险）：这一档只能配不版本控制的工作台，见 `work` 的创建判定。
+pub(crate) fn none_decl() -> crate::units::business::sandbox::api::SandboxDecl {
+    crate::units::business::sandbox::api::SandboxDecl {
+        policy: crate::units::business::sandbox::api::NONE_POLICY.to_string(),
+        params: serde_json::Value::Null,
+        pins: BTreeMap::new(),
+        acknowledge: true,
+    }
+}
+
 /// 目的：虚拟机档选型：基础根 + 不联网（定版留空 = 让库自己决定；多版本时报歧义）。
 pub(crate) fn vm_spec() -> TargetSpec {
     TargetSpec {

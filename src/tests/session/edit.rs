@@ -576,8 +576,10 @@ pub(crate) fn host_policy_takes_an_empty_params_object_as_no_params() {
     assert!(policies.check(&filled).unwrap_err().contains("没有参数"));
 }
 
+/// 目的：改配不能跨围栏档：先要显式确认风险，确认了也过不去——版本化的共享区在无沙箱下没人守。
+/// 约束：工作台创建后不变，而「无沙箱 ⇔ 不版本控制」是成对的，所以无沙箱只能在建会话时选。
 #[test]
-pub(crate) fn edit_to_unfenced_requires_acknowledgement() {
+pub(crate) fn edit_to_unfenced_requires_acknowledgement_and_a_plain_bench() {
     let hist = Arc::new(InMemoryHistory::new());
     let mut core = core_with_pkgs(
         vec![module_of("a")],
@@ -588,10 +590,8 @@ pub(crate) fn edit_to_unfenced_requires_acknowledgement() {
         Arc::new(InMemorySysIo::new()),
         Arc::new(InMemoryPackages::empty()),
     );
-    // 无版本控制的工作台不需要围栏，才允许把执行环境改到「无沙箱」。
-    let mut spec = work("w", SINGLE, &["a"]);
-    spec.bench = Some("plain".to_string());
-    let sid = core.create_work(spec).unwrap().sid;
+    // 缺省工作台是带围栏的 versioned：它靠围栏把共享区挡在可达范围之外。
+    let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
     let mut edit = edit_of(vec![("a", &["a"], "")]);
     edit.sandbox = crate::units::business::sandbox::api::SandboxDecl {
         policy: "none".to_string(),
@@ -602,10 +602,10 @@ pub(crate) fn edit_to_unfenced_requires_acknowledgement() {
     let why = core.edit_session(&sid, edit.clone()).unwrap_err();
     assert!(why.contains("无沙箱需要显式确认风险"), "{}", why);
     edit.sandbox.acknowledge = true;
-    core.edit_session(&sid, edit).unwrap();
-    assert_eq!(
-        core.session_config(&sid).unwrap().sandbox.policy,
-        "none",
-        "确认风险后才能改成无沙箱"
+    let why = core.edit_session(&sid, edit).unwrap_err();
+    assert!(why.contains("没有文件围栏"), "{}", why);
+    assert!(
+        core.session_config(&sid).unwrap().sandbox.policy != "none",
+        "改配不能把带围栏的会话换成无沙箱"
     );
 }

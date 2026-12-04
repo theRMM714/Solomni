@@ -1,5 +1,7 @@
 //! 目的：不版本化的工作区策略——所有 agent 直接写同一棵工作树，没有共享区分界、没有 work_* 动作。
 //! 管：`PlainPolicy`（id / 界面自称 / 能力位 / 共享区可写 / 不铺版本库目录 / 不开任何工具与钩子）。
+//! 约束：共享区可写 ⇒ 不需要文件围栏（`needs_fence` 由 `shared_writable` 派生，见 `workbench::domain::policy`）：
+//!   带文件围栏的会话不允许选它，无沙箱会话只在这一档上跑。
 //! 不管：树怎么摆（`workspace` 的每席组装）；版本化的那套（`versions` 的 versioned 策略）。
 //! 联动：`turn` 按 `shared_writable` 造每席的工作面；`agentloop` 装配期拿到空计划。
 
@@ -25,10 +27,6 @@ impl BenchPolicy for PlainPolicy {
 
     fn capabilities(&self) -> &'static [&'static str] {
         &[]
-    }
-
-    fn needs_fence(&self) -> bool {
-        false
     }
 
     fn layout(&self) -> BenchLayout {
@@ -74,6 +72,10 @@ mod tests {
             "不版本化没有回合边界钩子：引擎只经驱动与处理器碰版本库"
         );
         assert!(policy.shared_writable(), "共享区就是工作区");
+        assert!(
+            !policy.needs_fence(),
+            "共享区可写 ⇒ 不需要文件围栏（派生，不是各实现自说自话）"
+        );
         assert!(
             policy.capabilities().is_empty(),
             "没有能力位：前端不渲染回档类按键"

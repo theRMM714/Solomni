@@ -151,6 +151,8 @@ impl Work {
                         known.join(" / ")
                     ));
                 };
+                // 双向判定：无沙箱只能用不需围栏的工作台；带围栏也不能用「共享区就是工作树」的工作台——
+                // 那等于让围栏把整棵共享树按私有沙箱授成可写，与工具层的写归属限额变成两把尺子。
                 if !fenced && p.needs_fence() {
                     let plain = self
                         .bench_policies
@@ -163,6 +165,20 @@ impl Work {
                         "无沙箱只能用不需要文件围栏的工作台：「{}」需要围栏，请改选「{}」或换一个执行环境",
                         p.name(),
                         plain
+                    ));
+                }
+                if fenced && p.shared_writable() {
+                    let fenced_bench = self
+                        .bench_policies
+                        .list()
+                        .into_iter()
+                        .find(|p| p.needs_fence())
+                        .map(|p| p.name().to_string())
+                        .unwrap_or_default();
+                    return Err(format!(
+                        "带文件围栏的执行环境不能用把共享区当可写工作树的工作台：「{}」让共享区就是工作树，而围栏之下共享区必须只读；请改选「{}」或换一个无沙箱执行环境",
+                        p.name(),
+                        fenced_bench
                     ));
                 }
                 id.to_string()
