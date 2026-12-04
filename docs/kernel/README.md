@@ -214,6 +214,7 @@
 - **预检即终局**：解释器根先过 `interpreter_dir_usable`（已有 AAPP 只读、属主、或 `AccessCheck` 判出 `WRITE_DAC`）；不可用就直接记成必要落点缺失，**不尝试写**（`src/kernel/detail/container/windows.rs`）。
 - 命令里的解释器有**基线**：`node <文件>` 的命令由围栏注入 `NODE_OPTIONS=--preserve-symlinks --preserve-symlinks-main`（`src/kernel/detail/container/windows.rs`）——node 的 `fs.realpathSync` 会 lstat 卷根与祖先前缀，而这两类落点按设计不在可达范围；少了它，进程在脚本执行前就 EPERM 死。只在 Windows 注入（Landlock 不管读属性、seatbelt 已给祖先放行 `file-read-metadata`）；判据与 `interpreter_dirs` 共用同一份 PATH 解析（`command_programs_in`）。
 - **真机测试（`--fence-live`）**：`unwritable_interpreter_dir_never_silently_runs_unfenced`（`ProcTools` 的用例）断言三条：选「跑一次」才跑且回执如实标为无围栏；选「放弃」不执行；没有可回答的前端也不执行。宿主解释器的真身可授权时如实 env-skip（构造不出「授不上」这一态）；「写失败不报回滚、不撤预存 ACE」的契约由注入用例 `failed_write_keeps_preexisting_ace_and_never_says_rollback` 覆盖。
+- **可达范围契约的真机证据**：`tests/windows/probes/reach.rs` 在授权过的容器里断言 PATH 名解释器目录可达、模块内程序与数据可达（正对照）、模块外绝对路径程序不可达、模块外数据 `READ-DENIED`；夹具按 `FencePlan::standalone` 的形态给（模块根只读、私有区可写、`product_home` 是夹具根），收尾按同一根撤 ACE 与 profile。
 - 改 `procs` 的登记字段或回收判据时，本页的「三、长驻子进程的账与回收」、`src/main.rs` 的启动对账、`--doctor` 的 `processes` 字段与 `GET /api/processes` 的响应要一起看。
 
 ## 本目录
