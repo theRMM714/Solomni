@@ -98,6 +98,28 @@ impl AccessPlan {
         }
     }
 
+    /// 目的：按模块声明（`permissions.run: full`）决定**这一次模块调用**的访问计划。
+    /// 返回：`None` = 沿用会话的计划（围栏档）；`Some(plan)` = 换成无围栏计划，网络意图照会话。
+    /// 约束：虚拟机档给不了宿主权限（guest 是另一台机器）：返回 Err，调用方如实拒收，
+    ///   不静默降级成"围栏里跑"——那会让声明与事实不符。
+    pub fn for_module(
+        declared_full: bool,
+        base: &AccessPlan,
+    ) -> Result<Option<AccessPlan>, String> {
+        if !declared_full {
+            return Ok(None);
+        }
+        if base.isolation == Isolation::Vm {
+            return Err(
+                "声明了 permissions.run: full（宿主同权限），虚拟机档的 guest 给不了：请改用本机执行环境"
+                    .to_string(),
+            );
+        }
+        let mut plan = AccessPlan::none();
+        plan.net = base.net.clone();
+        Ok(Some(plan))
+    }
+
     /// 目的：客机隔离档（宿主侧不装围栏；网络按会话档位决定）。
     pub fn vm(allows_network: bool) -> AccessPlan {
         AccessPlan {

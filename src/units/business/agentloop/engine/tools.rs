@@ -1083,6 +1083,24 @@ pub(crate) fn dispatch_external(
                 &ctx.face.fence,
             )
             .at(&mt.root);
+            // 模块声明了 permissions.run: full（宿主同权限）就换一份无围栏访问计划：不 prepare 围栏、不写容器 SID。
+            // 虚拟机档给不了宿主权限（guest 是另一台机器）：如实拒收，不静默降级成"围栏里跑"。
+            let declared_full = ctx
+                .face
+                .bench
+                .module_access
+                .get(&module)
+                .map(|a| a.run_full)
+                .unwrap_or(false);
+            let switched = match crate::units::business::sandbox::api::AccessPlan::for_module(
+                declared_full,
+                &ctx.face.access,
+            ) {
+                Ok(switched) => switched,
+                // 虚拟机档给不了宿主权限：如实拒收，不静默降级成"围栏里跑"。
+                Err(why) => return (module.clone(), refuse(format!("模块 {}：{}", module, why))),
+            };
+            let access = switched.as_ref().unwrap_or(&ctx.face.access);
             // 执行面自己认这一档：本机直接起进程，虚拟机先把相对入口落进 guest 本地副本再跑。
             let exec = crate::units::business::sandbox::api::ExecRequest {
                 kind: crate::units::business::sandbox::api::ExecKind::Module {
@@ -1093,7 +1111,7 @@ pub(crate) fn dispatch_external(
                     parallel: mt.parallel.contains(&inv.name),
                 },
                 cwd: &mt.root,
-                access: &ctx.face.access,
+                access,
                 fence,
                 timeout: std::time::Duration::from_secs(30),
                 ask,

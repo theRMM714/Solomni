@@ -7,7 +7,7 @@
 ## 管什么 / 不管什么
 
 - 管：网络档位（`offline` / `online`）的解析、根 ceiling 与子会话 narrowing 的合并；生效态 `PermissionSet` 只承载这一个开关。
-- 不管：文件可达范围。沙箱、模块目录、工具链都是**固定授予**，不参与判定（见「二、固定授予」）。
+- 不管：文件可达范围。沙箱、模块目录、工具链都是**固定授予**，不参与判定（见「二、固定授予」）；模块清单里的 `permissions`（`MODULE_SPEC.md`「五、权限」）也由工作台的围栏派生与执行档消费，不经过这里的档位判定。
 - 管：共享区路径归属的规则与值类型——`ScopeMode` / `SharedScope` / `SharedEdit` 与命中、收窄（`src/units/pure/permission/domain/shared_scope.rs`）。
 - 不管：共享区怎么落盘与寻址（在 `workspace` 的策略）；策略参数里那份不透明字段怎么解释在 `src/units/business/workspace/domain/scope.rs`（见「三、共享区归属」）。
 - 不管：不认会话、不碰文件系统、不持端口、不持有状态。落盘的声明只在会话 `meta.yaml`（`permission.ceiling` / `permission.narrowing`），生效态每次现算；全局没有权限默认值。
@@ -34,7 +34,8 @@
 - 出站的上限不再是全局开关，而是**会话创建时选的执行环境策略**：`online` 要求策略在 `PolicyDecl.capabilities` 里声明 `net_public`；没声明的（如 `none`）在创建、切档与编辑权限时统一拒绝，文案含「不支持出站网络」（`ensure_online_allowed`，`src/units/business/work/service.rs`）。
 - 策略在创建时把「权限档 + 策略能力」编译成 `AccessPlan` 落进 `meta.yaml`：`AccessPlan.net` 就是这一趟围栏用的 `NetPolicy`。改档会重算 `AccessPlan`，不靠运行时读全局设置。
 - 代理不特殊、不默认联网：未显式选择档位时用 `PermissionDefaults::default()` 的 `offline`，与普通会话同一条创建路径、同一套校验（`ProxySeed.profile = None` 表示用默认档）。
-- 独立模块工具、常驻服务与构建没有会话策略可依：它们按显式 `FenceRunPolicy` 跑，不读任何全局网络开关；常驻服务固定无沙箱（系统任务）。
+- 独立模块工具、常驻服务与构建没有会话策略可依：它们按显式 `FenceRunPolicy` 跑，不读任何全局网络开关；常驻服务固定无沙箱（系统任务），清单必须用 `permissions.run: full` 如实声明（`src/units/business/catalog/modules/domain/module.rs` 的 `check_permissions`）。
+- 模块可以只收窄网络：声明 `permissions.net: off` 的模块，它那次调用的 `FencePlan.net` 被收到 `Off`——会话放行网络时也照样断网。
 - 档位名不描述「能读哪里」——没有那样的档位，也没有逐工具决定。
 - `FencePlan.net` 还有第三态 `Local { ports }`：它**不是档位**，而是一次调用的显式例外——`shell` 的 `local_ports` 让容器里的 `127.0.0.2:<端口>` 经中继到达宿主的 `127.0.0.1:<端口>`，清单外连不上，产品自己监听的端口一律拒（判据是「监听者落在本产品进程树里，或它跑的就是本产品这个可执行文件」（用户另起的实例也算），不靠端口表：`src/kernel/detail/container/windows/relay.rs`）。
 - 只有 Windows 后端把 `Local` 落得下去（`Confine::local_relay` → `true`）；其它平台给了 `local_ports` 就在守门进程里拒绝执行，**不**降级成回环全通（那等于把宿主回环上的产品端口一起送出去，`src/kernel/detail/confine/job.rs`）。
@@ -43,6 +44,7 @@
 
 - **私有沙箱恒可读写**：这是 agent 的工作副本，写它不需要任何档位。
 - **模块目录恒只读**；模块自己的私有区（`data/modules/<id>/userdata`）只给模块工具进程写；模块工具写**调用方 agent 的沙箱**（契约见 [MODULE_SPEC.md](../../MODULE_SPEC.md)）。
+- **共享区只读**只在那一个模块声明了 `fs.read: workspace` 时、只对它的调用授一次；写共享区谁都做不到，改动走 `work_commit` / `work_push`。
 - 会话的只读面只有自己的沙箱、模块目录与工具链；要读外部目录先 `work_pull` 或把它当工作区绑定。
 - **项目工具链与运行包**恒只读（可信执行基座，机器级一次性预授，与档位无关，见 [kernel/README.md](../kernel/README.md) 的「授权主体分两个」）。
 - 因此「读模块源码」「读写共享区」「执行落点在哪」都不是权限项：前者由工具面（工具面 / 模块声明）决定，后者恒为私有沙箱（见「四」）。

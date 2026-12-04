@@ -70,6 +70,7 @@ fn sandbox() -> Bench {
         private: PathBuf::from("work/a"),
         modules: BTreeMap::new(),
         module_data: Default::default(),
+        module_access: Default::default(),
         scope: SharedScope::default(),
         path_codec: None,
         filter_rules: PathBuf::from(".work").join(".workignore"),
@@ -270,11 +271,13 @@ fn seat_benches_give_each_agent_only_its_own_modules() {
             id: m2.manifest.id.clone(),
             root: m2.root.clone(),
             private: m2.private.clone(),
+            access: Default::default(),
         },
         ModuleDir {
             id: module_of("m1").manifest.id,
             root: module_of("m1").root,
             private: None,
+            access: Default::default(),
         },
     ];
     let roots = WorkRoots {

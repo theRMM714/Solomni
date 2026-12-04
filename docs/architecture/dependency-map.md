@@ -17,14 +17,14 @@ flowchart RL
   R1["环 1 · 纯<br/>4 个单元"]
   R2["环 2 · 状态与机制<br/>20 个单元"]
   R3["环 3 · 用例<br/>9 个单元"]
-  R3 -->|"603 处 / 81 对"| R2
+  R3 -->|"604 处 / 81 对"| R2
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
-| 环 3 · 用例 | 环 2 · 状态与机制 | 81 | 603 |
+| 环 3 · 用例 | 环 2 · 状态与机制 | 81 | 604 |
 
-> 1 种跨环边、81 对单元、603 处引用；本段由 `tests/gates/structure/layers.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 1 种跨环边、81 对单元、604 处引用；本段由 `tests/gates/structure/layers.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-rings -->
 
 ## 二、同环：没有层，只有先后
@@ -40,8 +40,8 @@ flowchart RL
 | 环 2 · 状态与机制 | `agentloop` | `workbench` | 25 |
 | 环 2 · 状态与机制 | `agentloop` | `prompt` | 21 |
 | 环 2 · 状态与机制 | `tools` | `workbench` | 19 |
+| 环 2 · 状态与机制 | `agentloop` | `sandbox` | 18 |
 | 环 2 · 状态与机制 | `vm` | `sandbox` | 18 |
-| 环 2 · 状态与机制 | `agentloop` | `sandbox` | 17 |
 | 环 2 · 状态与机制 | `agentloop` | `session_model` | 12 |
 | 环 2 · 状态与机制 | `workspace` | `workbench` | 12 |
 | 环 2 · 状态与机制 | `provision` | `vm` | 9 |
@@ -153,6 +153,7 @@ flowchart RL
 | `maintenance` | `sandbox` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
 | `maintenance` | `vm` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
 | `system` | `versions` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
+| `turn` | `workbench` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
 | `work` | `provision` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
 | `work` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
 | `conversation` | `tools` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |
@@ -163,7 +164,6 @@ flowchart RL
 | `maintenance` | `provision` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |
 | `proxy` | `transcript` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |
 | `runtime` | `prompt` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |
-| `turn` | `workbench` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |
 | `turn` | `prompt` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |
 | `work` | `llm` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |
 | `lifecycle` | `catalog` | 环 3 · 用例 → 环 2 · 状态与机制 | 1 |

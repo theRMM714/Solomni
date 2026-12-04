@@ -11,8 +11,9 @@ use std::path::{Path, PathBuf};
 impl FencePlan {
     /// 目的：为**一次调用**派生围栏；base 是同一会话的 for_session 结果（提供网络意图与单层只读授予）。
     /// 约束：授予是固定的——私有沙箱恒可写（`home` 隐含）、模块目录恒递归只读、
-    ///   共享区永不进授予（提交走 work_commit）；唯一随调用变的是"这次调的是哪个模块"
-    ///   （该模块自己的 userdata 加进可写）与这次调用自己放宽的本地端口。
+    ///   共享区默认不进授予（提交走 work_commit）；随调用变的只有两处："这次调的是哪个模块"
+    ///   （该模块自己的 userdata 加进可写；它声明了 `fs.read: workspace` 才把共享区按只读授一次）
+    ///   与这次调用自己放宽的本地端口。声明 `net: off` 的模块还会把这次的网络档收到 `Off`。
     pub fn for_call(sb: &Bench, module: Option<&str>, base: &FencePlan) -> FencePlan {
         let mut plan = FencePlan {
             agent: sb.agent.clone(),
@@ -28,10 +29,23 @@ impl FencePlan {
         };
         plan.grants
             .extend(sb.modules.values().map(Grant::read_tree));
-        if let Some(id) = module
-            && let Some(private) = sb.module_data.get(id)
-        {
-            plan.grants.push(Grant::write_tree(private));
+        if let Some(id) = module {
+            // 模块声明"要读共享区"才授这一条（只读、递归）：基线里共享区对围栏进程不可达。
+            if sb
+                .module_access
+                .get(id)
+                .map(|a| a.read_workspace)
+                .unwrap_or(false)
+            {
+                plan.grants.push(Grant::read_tree(sb.shared.clone()));
+            }
+            // 声明断网的模块：这一次调用的网络档收到 Off（只能收窄，会话更宽也不放行）。
+            if sb.module_access.get(id).map(|a| a.net_off).unwrap_or(false) {
+                plan.net = NetPolicy::Off;
+            }
+            if let Some(private) = sb.module_data.get(id) {
+                plan.grants.push(Grant::write_tree(private));
+            }
         }
         plan.normalize();
         plan
@@ -51,6 +65,10 @@ impl FencePlan {
             .extend(sb.modules.values().map(Grant::read_tree));
         plan.grants
             .extend(sb.module_data.values().map(Grant::write_tree));
+        // 有成员模块声明读共享区时，这一场会话可能签发过那条只读授予：并集里必须有它，撤销才收得干净。
+        if sb.module_access.values().any(|a| a.read_workspace) {
+            plan.grants.push(Grant::read_tree(sb.shared.clone()));
+        }
         plan.normalize();
         plan
     }

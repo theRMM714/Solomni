@@ -42,6 +42,21 @@ pub struct Bench {
     pub filter_rules: PathBuf,
     /// 目的：共享区当可写工作树（不版本化的策略是单树直写；版本化时共享区只读，写入走 `work_commit`）。
     pub shared_writable: bool,
+    /// 目的：成员模块**声明**的执行期要求（模块 id → 要求）：围栏派生与执行档按它多派 / 换档。
+    ///   缺项的模块按基线走（围栏、只读模块目录 + 可写私有区）。
+    pub module_access: BTreeMap<String, ModuleAccess>,
+}
+
+/// 目的：一个成员模块声明里**执行期用得上**的那部分（声明本身在 `catalog`；工作台不认识清单类型）。
+/// 约束：只承载"已经过清单校验"的事实：矛盾的组合在扫描期就被拒收，这里不再判。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ModuleAccess {
+    /// 目的：模块要求读共享区（`permissions.fs.read` 含 `workspace`）：本席围栏给它一条只读授予。
+    pub read_workspace: bool,
+    /// 目的：模块要求在宿主权限下跑（`permissions.run: full`）：工具调用不进围栏。
+    pub run_full: bool,
+    /// 目的：模块要求断网（`permissions.net: off`）：它那次调用的围栏网络档收到 `Off`（只能收窄）。
+    pub net_off: bool,
 }
 
 impl Bench {

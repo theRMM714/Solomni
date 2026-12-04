@@ -69,6 +69,10 @@ function renderModulesPanel(ctx, mods, services, reload, pending = []) {
     if ((m.services || []).length) {
       sec.appendChild(emptyHint('常驻服务以宿主权限运行（full-trust，不经会话围栏）。'));
     }
+    // 权限声明（话术来自核心的 Permissions::brief）：超出基线的要求必须在启用前看见，空串表示没有额外要求。
+    if (m.permissions_text) {
+      sec.appendChild(emptyHint('权限声明：' + m.permissions_text + '。'));
+    }
 
     // 服务：模块声明的常驻服务（声明在 modules[].services，运行态在 services）。
     sec.appendChild(ui.div('cfg-sec-title', '服务'));
@@ -111,6 +115,8 @@ function renderPending(ctx, m, reload) {
   if (m.runtimes && m.runtimes.length) caps.push('运行能力：' + m.runtimes.join('、'));
   if (m.tools && m.tools.length) caps.push('工具：' + m.tools.join('、'));
   if (m.services && m.services.length) caps.push('服务：' + m.services.join('、') + '（以宿主权限运行，full-trust）');
+  // 信任前最该看见的一条：模块自己声明要什么权限（宿主权限 / 读共享区 / 断网）。
+  if (m.permissions_text) caps.push('权限：' + m.permissions_text);
   if (m.build && m.build.command) {
     caps.push('构建：' + m.build.command +
       (m.build.needs && m.build.needs.length ? '（需要 ' + m.build.needs.join('、') + '）' : '') +

@@ -42,6 +42,11 @@ pub struct ModuleManifest {
     /// 目的：隐秘字段表：字段名 → 它注入该模块进程的环境变量名。**只声明标识，永不声明值**（见 check_secrets）。
     #[serde(default)]
     pub secrets: BTreeMap<String, SecretDecl>,
+    /// 目的：模块**要求**的权限面（可选）：它要在什么执行档里跑、要读哪些路径域、网络要不要断。
+    ///   缺省 = 围栏档、只读自己的模块目录与私有沙箱、网络随会话；声明只会**如实说明要求**，
+    ///   不会收窄基线（见 check_permissions 与 MODULE_SPEC 的「权限」）。
+    #[serde(default)]
+    pub permissions: Option<Permissions>,
 }
 
 /// 目的：一个常驻服务：模块作者声明「用哪个适配器拉起它、怎么启动、默认开不开」。
@@ -186,6 +191,83 @@ pub fn check_tools(m: &ModuleManifest, reserved: &[String]) -> Result<(), String
     Ok(())
 }
 
+/// 目的：模块声明的权限面（`module.yaml` 的 `permissions:` 段）——作者如实说明"我要什么"。
+/// 约束：这里只有文本声明，没有执行；解释与执行在 `tools`（围栏派生）与 `agentloop`（执行档）。
+#[derive(Debug, Clone, Default, Deserialize, serde::Serialize, PartialEq, Eq)]
+pub struct Permissions {
+    /// 目的：执行档：`fenced`（缺省，经会话围栏）/ `full`（不受围栏限制、宿主同权限）。
+    /// 约束：`full` 与 `fs` / `net` **互斥**——full 之下这两项没有意义（见 check_permissions）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+    /// 目的：文件路径域要求（`run: full` 时不得出现）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fs: Option<FsPerms>,
+    /// 目的：网络档：`session`（缺省，随会话）/ `off`（断网）：只能收窄，不能放开。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub net: Option<String>,
+}
+
+/// 目的：模块声明的文件路径域要求——`read` / `write` 各是一组域名。
+#[derive(Debug, Clone, Default, Deserialize, serde::Serialize, PartialEq, Eq)]
+pub struct FsPerms {
+    /// 目的：要读的域：`module`（自己的模块目录，基线）/ `agent`（自己的私有沙箱，基线）/
+    ///   `workspace`（本工作共享区——只读；基线不可达，声明才授）。
+    #[serde(default)]
+    pub read: Vec<String>,
+    /// 目的：要写的域：`agent`（私有沙箱，基线）/ `module`（自己的模块私有区，基线）。
+    ///   约束：`workspace` 写一律拒收——共享区永不进围栏授予（提交走 work_commit）。
+    #[serde(default)]
+    pub write: Vec<String>,
+}
+
+/// 目的：允许的执行档（`permissions.run`）。
+pub const RUN_MODES: [&str; 2] = ["fenced", "full"];
+/// 目的：允许的读域（`permissions.fs.read`）。
+pub const FS_READ_DOMAINS: [&str; 3] = ["module", "agent", "workspace"];
+/// 目的：允许的写域（`permissions.fs.write`）；`workspace` 不在其中。
+pub const FS_WRITE_DOMAINS: [&str; 2] = ["agent", "module"];
+/// 目的：允许的网络档（`permissions.net`）。
+pub const NET_MODES: [&str; 2] = ["session", "off"];
+
+impl Permissions {
+    /// 目的：这个模块要求在宿主权限下跑（`run: full`）：不进围栏、不写容器 SID。
+    /// 约束：只在 `check_permissions` 通过后才有意义；未声明视为 `fenced`。
+    pub fn runs_full(&self) -> bool {
+        self.run.as_deref() == Some("full")
+    }
+
+    /// 目的：这个模块要求读共享区（`fs.read` 含 `workspace`）：围栏据此多一条只读授予。
+    /// 约束：`run: full` 与 `fs` 互斥，所以它为真时一定走在围栏档里。
+    pub fn reads_workspace(&self) -> bool {
+        self.fs
+            .as_ref()
+            .map(|f| f.read.iter().any(|d| d == "workspace"))
+            .unwrap_or(false)
+    }
+
+    /// 目的：这个模块要求断网（`net: off`）：只能收窄会话的网络档。
+    pub fn net_off(&self) -> bool {
+        self.net.as_deref() == Some("off")
+    }
+
+    /// 目的：给界面与模型看的一句话：没声明任何超出基线的要求时给空串（不打扰）。
+    pub fn brief(&self) -> String {
+        let mut out: Vec<String> = Vec::new();
+        if self.runs_full() {
+            out.push("宿主权限（run: full，不经围栏）".to_string());
+        }
+        if let Some(f) = &self.fs {
+            if f.read.iter().any(|d| d == "workspace") {
+                out.push("读共享区（只读）".to_string());
+            }
+        }
+        if self.net_off() {
+            out.push("断网".to_string());
+        }
+        out.join("；")
+    }
+}
+
 /// 目的：常驻服务表的校验（纯逻辑；扫描模块时由适配层调用）：**只校验语法**。
 ///   适配器名是否存在由 `residents` 在使用时按注册表判——模块子业务不认识适配器。
 pub fn check_services(m: &ModuleManifest) -> Result<(), String> {
@@ -202,6 +284,114 @@ pub fn check_services(m: &ModuleManifest) -> Result<(), String> {
         if decl.command.trim().is_empty() {
             return Err(format!("services 里的 {} 没写 command（启动命令）", name));
         }
+    }
+    Ok(())
+}
+
+/// 目的：权限面声明的校验（纯逻辑；扫描模块时由适配层调用）：词表、互斥与"服务必须如实声明宿主权限"。
+/// 约束：这里只判声明自洽；能不能满足由执行侧按声明解释——虚拟机档给不了宿主权限时拒收那次调用，
+///   不会静默按围栏跑（见 agentloop 的模块工具派发）。
+pub fn check_permissions(m: &ModuleManifest) -> Result<(), String> {
+    let Some(p) = &m.permissions else {
+        if !m.services.is_empty() {
+            return Err(format!(
+                "模块 {} 声明了常驻服务，必须在 permissions.run 写 full：服务进程以宿主权限运行，不能靠缺省蒙过去（见 MODULE_SPEC 的「权限」）",
+                m.id
+            ));
+        }
+        return Ok(());
+    };
+    if let Some(run) = &p.run {
+        if !RUN_MODES.contains(&run.as_str()) {
+            return Err(format!(
+                "permissions.run 只认 fenced / full（fenced = 经会话围栏，full = 宿主同权限），收到：{}",
+                run
+            ));
+        }
+    }
+    // run: full 之下 fs / net 没有意义：宿主权限不受围栏授予约束，网络也没有机制可收。
+    if p.runs_full() {
+        if p.fs.is_some() {
+            return Err(
+                "permissions.run: full 之下不能声明 fs：宿主权限不受路径域约束；要路径域就留在 fenced"
+                    .to_string(),
+            );
+        }
+        if p.net.is_some() {
+            return Err(
+                "permissions.run: full 之下不能声明 net：宿主权限的进程没有可收的网络边界；要断网就留在 fenced"
+                    .to_string(),
+            );
+        }
+    } else {
+        if let Some(fs) = &p.fs {
+            check_domains(
+                &fs.read,
+                &FS_READ_DOMAINS,
+                "permissions.fs.read",
+                &[
+                    "module = 自己的模块目录（基线）",
+                    "agent = 自己的私有沙箱（基线）",
+                    "workspace = 本工作共享区（只读；声明才授）",
+                ],
+            )?;
+            // 写共享区要先单独判：它不在词表里，但值得给出"为什么不行、该怎么办"，而不是一条干巴巴的"不合法"。
+            if fs.write.iter().any(|d| d == "workspace") {
+                return Err(
+                    "permissions.fs.write 不能写 workspace：共享区永不进围栏授予，写共享区走 work_commit；请改成 agent 或 module"
+                        .to_string(),
+                );
+            }
+            check_domains(
+                &fs.write,
+                &FS_WRITE_DOMAINS,
+                "permissions.fs.write",
+                &[
+                    "agent = 自己的私有沙箱（基线）",
+                    "module = 自己的模块私有区（基线）",
+                ],
+            )?;
+        }
+        if let Some(net) = &p.net {
+            if !NET_MODES.contains(&net.as_str()) {
+                return Err(format!(
+                    "permissions.net 只认 session / off（session = 随会话，off = 断网，只能收窄），收到：{}",
+                    net
+                ));
+            }
+        }
+    }
+    // 常驻服务本来就是宿主权限（residents 固定 unfenced）：声明必须如实写出来，界面与信任卡片才有东西可显示。
+    if !m.services.is_empty() && !p.runs_full() {
+        return Err(format!(
+            "模块 {} 声明了常驻服务，permissions.run 必须是 full：服务进程以宿主权限运行，写成 fenced 会让声明与事实不符（见 MODULE_SPEC 的「权限」）",
+            m.id
+        ));
+    }
+    Ok(())
+}
+
+/// 目的：一组域名的校验：每个都必须在词表里、且不重复；报错时把允许值与各自含义列全。
+fn check_domains(
+    got: &[String],
+    allowed: &[&str],
+    field: &str,
+    meanings: &[&str],
+) -> Result<(), String> {
+    let mut seen: Vec<&String> = Vec::new();
+    for d in got {
+        if !allowed.contains(&d.as_str()) {
+            return Err(format!(
+                "{} 里的 {} 不合法；只认：{}",
+                field,
+                d,
+                meanings.join("、")
+            ));
+        }
+        if seen.contains(&d) {
+            return Err(format!("{} 里重复声明了：{}", field, d));
+        }
+        seen.push(d);
     }
     Ok(())
 }

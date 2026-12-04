@@ -130,6 +130,13 @@ fn scan_dir(
                     rejected.push(format!("{}: {}", dir_name, why));
                     continue;
                 }
+                // 权限面：词表、互斥（run: full 与 fs/net 不能并存）、"常驻服务必须以宿主权限声明"。
+                if let Err(why) =
+                    crate::units::business::catalog::modules::api::check_permissions(&m)
+                {
+                    rejected.push(format!("{}: {}", dir_name, why));
+                    continue;
+                }
                 // 私有区在 data/modules/<id>/userdata，不在源码树里（源码随包只读）；载入即确保它存在
                 // （产品唯一的自动写盘，幂等）。建不了不阻断加载（只读挂载、权限不足）：如实记一条，事实字段给"能不能用"。
                 let usable = content.ensure_userdata(&m.id);

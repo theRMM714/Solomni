@@ -1,7 +1,6 @@
 //! 目的：不版本化的工作区策略——所有 agent 直接写同一棵工作树，没有共享区分界、没有 work_* 动作。
-//! 管：`PlainPolicy`（id / 界面自称 / 能力位 / 共享区可写 / 不铺版本库目录 / 不开任何工具与钩子）。
-//! 约束：共享区可写 ⇒ 不需要文件围栏（`needs_fence` 由 `shared_writable` 派生，见 `workbench::domain::policy`）：
-//!   带文件围栏的会话不允许选它，无沙箱会话只在这一档上跑。
+//! 管：`PlainPolicy`（id / 界面自称 / 能力位 / 共享区可写 / 不铺版本库目录 / 不开任何工具与钩子）；共享区可写 ⇒ 不需要文件围栏
+//!   （`needs_fence` 由 `shared_writable` 派生，见 `workbench::domain::policy`）：带文件围栏的会话不允许选它，无沙箱会话只在这一档上跑。
 //! 不管：树怎么摆（`workspace` 的每席组装）；版本化的那套（`versions` 的 versioned 策略）。
 //! 联动：`turn` 按 `shared_writable` 造每席的工作面；`agentloop` 装配期拿到空计划。
 

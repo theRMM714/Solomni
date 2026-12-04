@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::kernel::ports::PathCodec;
-use crate::units::business::workbench::api::{Bench, Benches, WORKIGNORE, WorkRoots};
+use crate::units::business::workbench::api::{Bench, Benches, ModuleAccess, WORKIGNORE, WorkRoots};
 use crate::units::business::workspace::domain::scope::scope_from;
 
 /// 目的：一个可用的模块目录（由调用方从清单解析好，工作台不认识清单类型）。
@@ -19,6 +19,8 @@ pub struct ModuleDir {
     pub root: std::path::PathBuf,
     /// 目的：模块私有区（有则可写）。
     pub private: Option<std::path::PathBuf>,
+    /// 目的：该模块声明的执行期要求（读共享区 / 宿主权限）：工作台按它派围栏授予、执行档按它换档。
+    pub access: ModuleAccess,
 }
 
 /// 目的：一席要的东西：谁、用哪些模块、权限面、以及沿链的工作台声明（最外层是根）。
@@ -83,12 +85,14 @@ pub fn seat_benches(facts: &SeatFacts<'_>) -> Result<Benches, String> {
         };
         let mut modules = BTreeMap::new();
         let mut module_data = BTreeMap::new();
+        let mut module_access = BTreeMap::new();
         for id in &seat.modules {
             if let Some(m) = facts.modules.iter().find(|m| &m.id == id) {
                 modules.insert(id.clone(), m.root.clone());
                 if let Some(private) = &m.private {
                     module_data.insert(id.clone(), private.clone());
                 }
+                module_access.insert(id.clone(), m.access);
             }
         }
         let scope = scope_from(&seat.params, facts.base_scope, facts.hard_deny)?;
@@ -104,6 +108,7 @@ pub fn seat_benches(facts: &SeatFacts<'_>) -> Result<Benches, String> {
             path_codec: facts.codec.clone(),
             filter_rules: facts.roots.store.join(WORKIGNORE),
             shared_writable: facts.shared_writable,
+            module_access,
         });
     }
     Ok(Benches {
