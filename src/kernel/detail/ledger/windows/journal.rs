@@ -224,7 +224,8 @@ pub(crate) fn abort_one(
 }
 
 /// 目的：按「先落台账、再写 ACL、写后核对、失败回滚」完成一条按次授权。
-/// 参数：root 是台账目录的锚（产品安装根）；sid_text 是 SID 字符串；target 是落点；product 是产品根；owner 是本次归属。
+/// 参数：root 是台账目录的锚（产品安装根）；sid_text 是 SID 字符串；target 是落点；product 是产品根；owner 是本次归属；
+///   witness 是「真的要被覆盖到的那个对象」——落点本身有可继承 ACE 不代表已有的子项也被覆盖（真机见过目录有、程序文件没有）。
 /// 错误：台账落盘、写后核对或回滚失败时返回原因（回滚失败会一并写进错误）。
 /// 返回：true = 真改了 ACL；false = ACE 已够用、只补记了归属（不重复改）。
 /// 约束：台账事务（claim / abort）各自加锁；中间的 ACL 读写不持锁（慢的整树重算在锁外）。
@@ -235,10 +236,12 @@ pub(crate) fn grant_one_journaled(
     target: &GrantTarget,
     product: &Path,
     owner: Owner,
+    witness: Option<&Path>,
 ) -> Result<bool, String> {
     let claim = claim_one(root, sid_text, target, product, owner.clone())?;
     // ACE 已够用：归属已经补记（同名 agent 的另一个会话靠它保住这条授权），不重复改 DACL。
-    if has_ace_for(sid, &target.path, target.rights) {
+    // 给了 witness 就按它判断：落点上有可继承 ACE、子项上却没有时，要重设这棵树，不能当成够用。
+    if has_ace_for(sid, witness.unwrap_or(target.path.as_path()), target.rights) {
         return Ok(false);
     }
     match grant_verified(

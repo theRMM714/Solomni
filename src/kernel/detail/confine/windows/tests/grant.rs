@@ -994,6 +994,7 @@ fn failed_write_keeps_preexisting_ace_and_never_says_rollback() {
         &target,
         &base,
         current_owner(),
+        None,
     )
     .expect_err("注入的写失败要如实返回");
     assert!(

@@ -8,7 +8,7 @@
 use super::{Capability, Cause, FENCE_FAILED, FenceVerdict, Piece, Sink, shell_command};
 use crate::kernel::contracts::fence::{Access, FencePlan};
 use crate::kernel::detail::io::env;
-use crate::kernel::detail::launch::interpreter_dirs;
+use crate::kernel::detail::launch::interpreter_sites;
 use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_int};
 use std::path::Path;
@@ -203,9 +203,9 @@ fn install_profile(spec: &FencePlan, command: &str) -> Result<(), String> {
     let profile = profile_text(spec, command);
     // 排障开关：把解释器解析结果与完整 profile 打出来（探针打开它；正常运行不打，免得污染工具回执）。
     if env::var("SOLOMNI_FENCE_PROFILE").is_some() {
-        let dirs: Vec<String> = interpreter_dirs(command)
+        let dirs: Vec<String> = interpreter_sites(command)
             .iter()
-            .map(|d| d.display().to_string())
+            .map(|(dir, _)| dir.display().to_string())
             .collect();
         eprintln!("[围栏] 命令：{}", command);
         eprintln!("[围栏] 解析出的解释器目录：{:?}", dirs);
@@ -246,7 +246,7 @@ fn profile_text(spec: &FencePlan, command: &str) -> String {
             ro_paths.push(p.to_string());
         }
     }
-    for dir in interpreter_dirs(command) {
+    for (dir, _) in interpreter_sites(command) {
         ro_paths.push(dir.to_string_lossy().replace('\\', "/"));
     }
     // 读授予：只放 `file-read*`，一个写位都不给。seatbelt 的 subpath 天然递归，
