@@ -201,7 +201,13 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
         }
         // 基线的 ACE 可能**早已存在**（系统目录上常有全应用包的允许项）：那不是我们写的，记进台账会让收尾
         // 去撤系统目录（拒绝访问）。已存在就跳过，不记归属、也不改 DACL。两个主体都认（见 interpreter_baseline_present）。
-        if interpreter_baseline_present(&dir).unwrap_or(false) {
+        if let Ok(Some(source)) = interpreter_baseline_source(&dir) {
+            // 跳过要留痕：看着够用的 ACE 若不真让容器读到解释器，症状是 Access is denied；只有这行能指回是哪个主体放的行。
+            eprintln!(
+                "[诊断] 解释器目录已有基线授权（{}），跳过（{}）",
+                source,
+                dir.display()
+            );
             continue;
         }
         // 预检即终局：这一条授权写不进去时，连尝试都不做——不产生"写一半/回滚"的状态。
