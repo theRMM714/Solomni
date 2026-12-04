@@ -4,7 +4,7 @@
  * 重构搬目录就全量失真。声明与实现分开后，搬实现只动适配层，声明仍指向行为。
  *
  * 语法是**受限子集**（不是通用 YAML）：只认 unit / title / cases / mutation，
- * 以及每个 case 的 id / tier / note、mutation 的 schedule / files。
+ * 以及每个 case 的 id / tier / note / platforms、mutation 的 schedule / files。
  * 认不出的语法一律报错（带行号）——静默忽略会让"声明了但没生效"看起来全绿。
  */
 "use strict";
@@ -14,6 +14,8 @@ const path = require("path");
 
 const KINDS = ["cargo", "platform", "e2e"];
 const TIERS = { cargo: ["T1", "T2", "T3"], platform: ["T4"], e2e: ["T5"] };
+// 声明的平台维度：不写 = 每个平台都该有这条用例；写了就只在列出的平台派发（见 plan.js 的 select）。
+const PLATFORMS = ["windows", "linux", "macos"];
 
 /** 去掉行尾注释与两侧空白；引号包住的值去引号（注释符在引号里不算注释）。 */
 function valueOf(raw) {
@@ -61,7 +63,7 @@ function parseSpec(text, file) {
     }
     if (mode === "cases") {
       if (indent === 2 && t.startsWith("- ")) {
-        cur = { id: null, tier: null, note: "" };
+        cur = { id: null, tier: null, note: "", platforms: null };
         out.cases.push(cur);
         const kv = t.slice(2).match(/^([a-z]+):\s*(.*)$/);
         if (!kv || kv[1] !== "id") throw new Error(at() + " 列表项的第一行必须是 - id: …：" + t);
@@ -73,7 +75,8 @@ function parseSpec(text, file) {
         if (!kv) throw new Error(at() + " 无法解析：" + t);
         if (kv[1] === "tier") cur.tier = valueOf(kv[2]);
         else if (kv[1] === "note") cur.note = valueOf(kv[2]);
-        else throw new Error(at() + " 未知字段：" + kv[1] + "（只认 tier / note）");
+        else if (kv[1] === "platforms") cur.platforms = valueOf(kv[2]).split(",").map((x) => x.trim()).filter(Boolean);
+        else throw new Error(at() + " 未知字段：" + kv[1] + "（只认 tier / note / platforms）");
         continue;
       }
       throw new Error(at() + " 缩进不对（列表项 2 格、字段 4 格）：" + t);
@@ -117,6 +120,12 @@ function parseSpec(text, file) {
   for (const [i, c] of out.cases.entries()) {
     if (!c.id) throw new Error((file || "spec") + " 第 " + (i + 1) + " 个用例缺 id");
     if (!c.tier) throw new Error((file || "spec") + " 用例 " + c.id + " 缺 tier");
+    if (c.platforms) {
+      if (!c.platforms.length) throw new Error((file || "spec") + " 用例 " + c.id + " 的 platforms 是空的（全平台就别写这一行）");
+      for (const p of c.platforms) {
+        if (!PLATFORMS.includes(p)) throw new Error((file || "spec") + " 用例 " + c.id + " 的 platforms 只认 " + PLATFORMS.join(" / ") + "，收到：" + p);
+      }
+    }
   }
   return out;
 }
@@ -178,4 +187,4 @@ function loadSpecs(root) {
   return { specs, problems };
 }
 
-module.exports = { KINDS, TIERS, parseSpec, splitCaseId, cargoTargetExists, platformTargetExists, loadSpecs };
+module.exports = { KINDS, TIERS, PLATFORMS, parseSpec, splitCaseId, cargoTargetExists, platformTargetExists, loadSpecs };

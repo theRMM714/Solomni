@@ -1,23 +1,11 @@
 //! 目的：外部 harness 的围栏可达范围——这组结论钉住的是"程序目录可达 / 依赖不可达"这条现行契约。
 //! 管：PATH 名解析的程序目录可达 / 绝对路径的程序不自动放行（不可达即如实失败）/ 模块目录之外的运行时依赖不可达。
-//! 不管：围栏机制本身（在 kernel）；平台差异（进程内只验 unix 且本机文件系统围栏真能强制时跑，否则如实跳过——非 unix 打个 [探针] 就返回，见下）。
+//! 不管：围栏机制本身（在 kernel）；平台差异（只在 unix 且本机文件系统围栏真能强制时跑，否则如实跳过；Windows 的可达范围要写本机 ACL，见 tests/windows/gaps.yaml 的 fence.reach-contract-unverified）。
 //! 联动：结论落在 MODULE_SPEC.md 的「外部可执行文件与可达范围」。
 
+#[cfg(unix)]
 #[test]
 fn fence_reach_for_external_harness() {
-    // 进程内槽位不写本机 ACL：Windows 的可达范围靠写 ACL 的容器档建立（见 kernel 的 confine::windows），
-    // 这里如实跳过——真机结论在 tests/windows/ 的 --fence-live 探针，缺口记在 tests/windows/gaps.yaml。
-    #[cfg(not(unix))]
-    eprintln!(
-        "[探针] 非 unix 平台的围栏可达范围要写本机 ACL 的容器档才验得了（进程内槽位不写 ACL），跳过围栏可达范围契约"
-    );
-    #[cfg(unix)]
-    unix_reach_contract();
-}
-
-/// 目的：unix 上的可达范围契约——进程内围栏在守门进程里自足，不需要写本机 ACL。
-#[cfg(unix)]
-fn unix_reach_contract() {
     use crate::kernel::api::fence::{FencePlan, FenceRunPolicy};
     use crate::kernel::detail::confine;
     use crate::kernel::detail::process::{AclStep, ProcTools};

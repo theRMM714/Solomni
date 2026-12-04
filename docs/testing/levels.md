@@ -76,7 +76,7 @@ cargo deny check
 
 ### T1：单元测试
 
-- 位置：`src/tests/` 下**按业务分文件**的用例（一个子业务一个文件，用例多的按域分子目录，见 [gaps-acceptance.md](gaps-acceptance.md) 的目录与命名），以及实现文件内部的 `#[cfg(test)] mod tests`。用例清单声明在 `tests/specs/<单元>.yaml`（一条用例一行：`id` / `tier` / `note`），`src/tests` 下每个带 `#[test]` 的模块都必须被声明（门禁 `structure/specs`）——搬运文件只改这一行，删掉的用例不会静默消失。同一目录里还有真实适配器契约（`src/tests/detail/`，含 `src/tests/detail/mcp.rs`）与入口 / 围栏契约用例（`diagnostics.rs` / `fence_reach.rs`）：前者按 T2 判定，后者按真实进程边界判定。
+- 位置：`src/tests/` 下**按业务分文件**的用例（一个子业务一个文件，用例多的按域分子目录，见 [gaps-acceptance.md](gaps-acceptance.md) 的目录与命名），以及实现文件内部的 `#[cfg(test)] mod tests`。用例清单声明在 `tests/specs/<单元>.yaml`（一条用例一行：`id` / `tier` / `note`，可选 `platforms` 限定平台——例如 `fence_reach.rs` 只在 unix 成立，Windows 的可达范围记缺口 `fence.reach-contract-unverified`），`src/tests` 下每个带 `#[test]` 的模块都必须被声明（门禁 `structure/specs`）——搬运文件只改这一行，删掉的用例不会静默消失。同一目录里还有真实适配器契约（`src/tests/detail/`，含 `src/tests/detail/mcp.rs`）与入口 / 围栏契约用例（`diagnostics.rs` / `fence_reach.rs`）：前者按 T2 判定，后者按真实进程边界判定。
 
 - **只测入站面与内核**：T1 的被测对象是入站面对象（`units/<单元>/<子业务>/api.rs`）、端口契约与内核真实实例。`service` / `domain` / `detail` 的自由函数、内部结构与状态机不单独写用例——实现会频繁搬迁，钉住它的用例最先腐烂；这些行为经入站面用例或 T5 旅程覆盖（判据见 [../../TESTING.md](../../TESTING.md) 的「测试只钉可观察行为」与「不做内部实现测试」）。机器判据：`src/tests/**` 出现 `::service` / `::domain` / `::detail` 即失败（门禁 `structure/tests-api`，豁免只有替身与装配层）。
 

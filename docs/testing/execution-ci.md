@@ -89,10 +89,11 @@ node run-tests.js
 
 ### 测试计划（`--plan` / `--unit` / `--tier` / `--journey`）
 
-- 测试清单的唯一声明处是 `tests/specs/<单元>.yaml`（一条用例一行：`id` / `tier` / `note`）；`node run-tests.js --plan` 打印按声明解析出的计划（单元、层级、派发的 cargo 模块 / 平台目标 / 旅程段），与下面三个过滤器叠加就是"看子集会跑什么"。
+- 测试清单的唯一声明处是 `tests/specs/<单元>.yaml`（一条用例一行：`id` / `tier` / `note`，可选 `platforms` 限定平台）；`node run-tests.js --plan` 打印按声明解析出的计划（单元、层级、派发的 cargo 模块 / 平台目标 / 旅程段），与下面三个过滤器叠加就是"看子集会跑什么"。
 - `--unit=<单元>[,…]` / `--tier=<T1..T5>[,…]` / `--journey=<id>[,…]` 是**子集执行**：维度间"与"、维度内"或"；旅程自动带上前置段（`tests/journeys/index.js` 的 `deps`）。cargo 用例按模块路径前缀成组跑，平台目标按 `--test <name>`，旅程经 `E2E_JOURNEY` 传给编排器。
 - 过滤器命中 0 个用例判失败：cargo 对匹配不到的过滤器同样退 0，那种绿是假绿（`run-tests.js` 的 `plan.lib` 派发检查 `passed > 0`）。
 - 子集不写 `target/test-report.json`、不打 `TEST-REPORT-*`，因此不能当验收；验收仍是车道级整跑。
+- `platforms` 不含本平台的用例不派发，`--plan` 与子集运行逐条打印「本平台不适用（platforms 里没有 <平台>）」：这条用例在本平台没有合同，不是「本机缺能力」——后者走 `[探针]` / `env-skip`，CI 的 `--fence-live` 不容忍。
 - 子集里的 `[探针]` 跳过逐条打成 `[env-skip] <模块>：<原因>`（与整跑报告 `envSkips` 同源，`tests/adapters/inproc.js`）：`env-skip` 不算通过，这条绿只说明本机验不了；跳过不可见就是假绿。
 - 声明与实现对不上（模块文件被搬走、旅程没登记进清单、`tier` 写错、有 `#[test]` 的模块没声明）由门禁 `structure/specs` 判红，不会静默少跑。
 - 派发形态收在 `tests/adapters/`（`inproc` = cargo 测试模块、`cli` = 独立测试二进制、`http` = 经 HTTP 驱动真二进制的旅程）；新增或替换一种形态只加一个适配器，并在 `tests/lib/plan.js` 的 `ADAPTER_OF` 登记，编排器与 spec 声明都不用改。
