@@ -273,3 +273,52 @@ pub(crate) fn link_guest_kernel(base: &Path, abi: &str) -> Result<(), String> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 目的：目录页里按版本挑最新 .deb（数字感知，不受字典序影响）。
+    #[test]
+    fn picks_newest_deb_numerically() {
+        let listing = r#"<a href="linux-image-6.9.0-amd64-unsigned_6.9.0-1_amd64.deb">x</a>
+<a href="linux-image-6.12.111+deb13-amd64-unsigned_6.12.111-1_amd64.deb">y</a>"#;
+        let got = pick_deb(listing, "linux-image-", "-amd64-unsigned_").expect("有候选");
+        assert_eq!(
+            got,
+            "linux-image-6.12.111+deb13-amd64-unsigned_6.12.111-1_amd64.deb"
+        );
+    }
+
+    /// 目的：内核包名要能取出 ABI，包的选择要排除 `-rt-` / `-cloud-`（它们起不了 / 不是我们要的 9p 根）。
+    #[test]
+    fn kernel_pick_avoids_rt_and_cloud_flavors() {
+        let listing = r#"<a href="linux-image-6.12.111+deb13-amd64-unsigned_6.12.111-1_amd64.deb">a</a>
+<a href="linux-image-6.12.111+deb13-rt-amd64-unsigned_6.12.111-1_amd64.deb">b</a>
+<a href="linux-image-6.12.111+deb13-cloud-amd64-unsigned_6.12.111-1_amd64.deb">c</a>
+<a href="linux-image-7.2.11+deb14-amd64-unsigned_7.2.11-1_amd64.deb">d</a>"#;
+        assert_eq!(
+            pick_kernel_deb(listing, Some("13")).as_deref(),
+            Some("linux-image-6.12.111+deb13-amd64-unsigned_6.12.111-1_amd64.deb"),
+            "同代内核里挑普通那个"
+        );
+        let only_bad = r#"<a href="linux-image-6.12.111+deb13-rt-amd64-unsigned_6.12.111-1_amd64.deb">b</a>
+<a href="linux-image-6.12.111+deb13-cloud-amd64-unsigned_6.12.111-1_amd64.deb">c</a>"#;
+        assert_eq!(pick_kernel_deb(only_bad, Some("13")), None);
+        assert_eq!(
+            pick_kernel_deb(only_bad, None),
+            None,
+            "兜底也要排除 rt / cloud"
+        );
+        assert_eq!(
+            pick_kernel_deb(listing, None).as_deref(),
+            Some("linux-image-7.2.11+deb14-amd64-unsigned_7.2.11-1_amd64.deb"),
+            "没有版本偏好时挑最新的普通内核"
+        );
+        assert_eq!(
+            abi_of_deb("linux-image-6.12.111+deb13-amd64-unsigned_6.12.111-1_amd64.deb").as_deref(),
+            Some("6.12.111+deb13-amd64")
+        );
+        assert_eq!(abi_of_deb("nope.deb"), None);
+    }
+}

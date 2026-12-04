@@ -143,7 +143,7 @@ node run-tests.js
 | python/node 无 TTY 无 `--yes` | 不下载、如实报未安装并指路 `setup --yes` |
 | python/node sha256 不符 | 退出 1、报台账值 / 实际值 / 来源、保留归档、不装 |
 | python/node 归档缺探针 | 退出 1、报探针缺失、不替换安装目录、临时目录清掉 |
-| 安装身份跨语言钉住 | 同一份合成清单与 Rust `install_identity` 算出同一指纹（常量与 `src/tests/detail/provision/service.rs` 共享） |
+| 安装身份跨语言钉住 | 同一份合成清单与 Rust `install_identity` 算出同一指纹（常量与 `src/units/business/provision/domain.rs` 的 `install_identity_is_pinned_across_languages` 共享） |
 | 入口 re-exec | 项目内 node 在场入口改由它跑；守卫在场不再 re-exec；未登记 / 项目内 node 起不来照宿主继续并如实报 |
 
 - dlltool 只在 Windows、Zig 引导只在 POSIX：各自平台缺的另一条路如实 `[探针]` 跳过，不算通过。

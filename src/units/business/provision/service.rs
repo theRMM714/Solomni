@@ -612,3 +612,61 @@ pub(crate) fn run(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 目的：造一条任意 kind 的清单条目（纯规则用例的夹具）。
+    fn entry(id: &str, kind: &str, install: &str, probe: &str) -> Dep {
+        Dep {
+            id: id.to_string(),
+            os: "any".to_string(),
+            arch: "any".to_string(),
+            install: install.to_string(),
+            probe: probe.to_string(),
+            source: "release:x".to_string(),
+            kind: kind.to_string(),
+            guest: None,
+            toolchain: None,
+            family: None,
+            strip: 0,
+            size_mb: 0,
+            sha256: String::new(),
+            note: String::new(),
+        }
+    }
+
+    /// 目的：`--ensure` 取值的两种解释——全为 kind 时按组别名，否则按 id 列表；混写如实拒绝。
+    #[test]
+    fn ensure_spec_splits_kinds_from_ids_and_refuses_mixed() {
+        let all = [
+            entry("toolchain.python.x", "toolchain", ".t/py", ".t/py/bin"),
+            entry("vm.qemu.x", "archive", ".t/q", ".t/q/bin"),
+        ];
+        assert_eq!(
+            split_ensure_spec(&all, "toolchain").expect("组别名"),
+            EnsureSpec::Kinds(vec!["toolchain".to_string()])
+        );
+        assert_eq!(
+            split_ensure_spec(&all, "vm.qemu.x,vm.guest.x").expect("id 列表"),
+            EnsureSpec::Ids(vec!["vm.qemu.x".to_string(), "vm.guest.x".to_string()])
+        );
+        let err = split_ensure_spec(&all, "toolchain,vm.qemu.x").expect_err("混写要拒绝");
+        assert!(err.contains("不能混写"), "{}", err);
+    }
+
+    /// 目的：进度序号单调递增；行窗口只留最近 200 行（前端按 seq 增量取）。
+    #[test]
+    fn push_line_keeps_seq_and_window() {
+        let j = Mutex::new(JobState::default());
+        for i in 0..205 {
+            push_line(&j, &format!("line {}", i));
+        }
+        let s = j.lock().expect("锁");
+        assert_eq!(s.seq, 205);
+        assert_eq!(s.lines.len(), 200);
+        assert_eq!(s.lines.first().map(String::as_str), Some("line 5"));
+        assert_eq!(s.lines.last().map(String::as_str), Some("line 204"));
+    }
+}

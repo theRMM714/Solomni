@@ -10,9 +10,3 @@ mod fixer;
 pub(crate) mod guest;
 pub mod ports;
 pub(crate) mod service;
-
-#[cfg(test)]
-pub(crate) use detail::ledger::sync_toolchain_active;
-/// 目的：给跨层用例提供 kind: toolchain 的清单条目形状与登记入口（只在测试构建里出现）。
-#[cfg(test)]
-pub(crate) use domain::{Dep, ToolchainSpec};

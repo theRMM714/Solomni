@@ -5,12 +5,15 @@
 unit: provision
 title: 引导与工具链
 cases:
+  - id: cargo/tests::provision
+    tier: T1
+    note: 入站面：补齐状态与未知 id 的拒绝
   - id: cargo/tests::detail::provision::ports
     tier: T2
     note: 端口契约：引导
   - id: cargo/tests::detail::provision::service
     tier: T2
-    note: 工具链引导
+    note: 补齐管线的适配器边界（缓存、状态、安装、续传、工具链往返）
   - id: cargo/tests::toolchains
     tier: T1
     note: 工具链与环境引导
