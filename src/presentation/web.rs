@@ -684,6 +684,9 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
             "system": m.manifest.system,
             // 模块声明的运行能力：创建向导据此预判"这个虚拟根满足不了哪些模块"。
             "runtimes": m.manifest.runtimes,
+            // 权限声明：原文给界面判断，人话给界面展示（话术只有一份，在 domain 的 Permissions::brief）。
+            "permissions": m.manifest.permissions,
+            "permissions_text": m.manifest.permissions.as_ref().map(|p| p.brief()).unwrap_or_default(),
             // 来源：随包模块本来可信；第三方模块是用户按版本确认后才出现在这里。
             "bundled": m.bundled,
             "enabled": faces.modules.module_enabled(&m.manifest.id).unwrap_or(false),
@@ -701,6 +704,9 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
             "runtimes": m.manifest.runtimes,
             "tools": m.manifest.tools.keys().collect::<Vec<_>>(),
             "services": m.manifest.services.keys().collect::<Vec<_>>(),
+            // 信任前先看它要什么权限：宿主权限（run: full）是用户确认时最该知道的一条。
+            "permissions": m.manifest.permissions,
+            "permissions_text": m.manifest.permissions.as_ref().map(|p| p.brief()).unwrap_or_default(),
             "build": m.manifest.build,
             // 来源目录：让用户知道自己在信任哪个文件夹里的代码。
             "source": format!("modules/{}", m.manifest.id),

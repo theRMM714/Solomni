@@ -8,7 +8,7 @@
 #[allow(unused_imports)]
 pub use crate::units::business::workbench::domain::area::Area;
 #[allow(unused_imports)]
-pub use crate::units::business::workbench::domain::bench::Bench;
+pub use crate::units::business::workbench::domain::bench::{Bench, ModuleAccess};
 #[allow(unused_imports)]
 pub use crate::units::business::workbench::domain::benches::Benches;
 

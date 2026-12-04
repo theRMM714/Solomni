@@ -535,8 +535,10 @@ if (!loadErrors.length) {
       (() => {
         const ctx = openModal('测试', () => {});
         renderModulesPanel(ctx,
-          [{ id: 'research', version: '0.1.0', brief: '调研', enabled: true, services: [{ name: 'fs', enabled: false }] },
-           { id: 'lonely', brief: '只有 system', enabled: false, services: [] }],
+          [{ id: 'research', version: '0.1.0', brief: '调研', enabled: true,
+             permissions: { run: 'full' }, permissions_text: '宿主权限（run: full，不经围栏）',
+             services: [{ name: 'fs', enabled: false }] },
+           { id: 'lonely', brief: '只有 system', enabled: false, permissions: null, services: [] }],
           [{ module: 'research', name: 'fs', adapter: 'mcp', state: '未启动' }],
           async () => {});
         const walk = (n, out) => { out.push(n); for (const c of (n.children || [])) walk(c, out); return out; };
@@ -548,6 +550,9 @@ if (!loadErrors.length) {
           service: texts.some((t) => t.indexOf('fs · mcp · 未启动') >= 0),
           noInvoke: labels.indexOf('运行') < 0 && labels.indexOf('使用') < 0,
           hint: texts.some((t) => t.indexOf('动作与工具') >= 0),
+          // 权限声明只出现在声明了的模块上：话术来自核心，条数如实（不让页面自己编）。
+          perm: texts.filter((t) => t.indexOf('权限声明：') >= 0).length === 1 &&
+            texts.some((t) => t.indexOf('权限声明：宿主权限（run: full，不经围栏）') >= 0),
         };
       })()
     `, sandbox);
@@ -578,7 +583,7 @@ if (!loadErrors.length) {
         };
       })()
     `, sandbox);
-    return mods.version && mods.service && mods.noInvoke && mods.hint &&
+    return mods.version && mods.service && mods.noInvoke && mods.hint && mods.perm &&
       form.required && form.positional && form.select && form.bounds && form.bool && form.run;
   });
   // ⑧ 核心默认块：设置模型页顶部有下拉与保存，容器须给二者留间距（保存按钮紧贴下拉的回归）。

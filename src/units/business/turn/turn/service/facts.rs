@@ -57,6 +57,17 @@ impl Turn {
                 id: m.manifest.id.clone(),
                 root: m.root.clone(),
                 private: m.private.clone(),
+                // 声明只在这里翻译一次：工作台按"读共享区 / 宿主权限"两个事实派授予与执行档。
+                access: m
+                    .manifest
+                    .permissions
+                    .as_ref()
+                    .map(|p| crate::units::business::workbench::api::ModuleAccess {
+                        read_workspace: p.reads_workspace(),
+                        run_full: p.runs_full(),
+                        net_off: p.net_off(),
+                    })
+                    .unwrap_or_default(),
             })
             .collect();
         let mut seats: Vec<SeatPlan> = Vec::new();

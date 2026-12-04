@@ -214,6 +214,122 @@ fn fence_spec_grants_fixed_surfaces() {
     );
 }
 
+/// 目的：共享区的只读授予随模块声明走——只有声明 `fs.read: workspace` 的那次调用拿到它。
+/// 约束：基线与 shell 调用永远不给（共享区默认对围栏进程不可达）；只读意味着写面一点都不变。
+#[test]
+fn workspace_read_grant_follows_the_module_declaration() {
+    use crate::kernel::api::fence::{Access, FencePlan, Reach};
+    use crate::units::business::workbench::api::ModuleAccess;
+    let mut sb = test_sandbox("a1", &["data", "other"]);
+    sb.module_data
+        .insert("data".to_string(), abs(&["mods", "data"]).join("userdata"));
+    let net = crate::kernel::api::fence::NetPolicy::from_flag(false);
+
+    // 未声明：会话并集与按次围栏都没有共享区。
+    let session = FencePlan::for_session(&sb, net.clone());
+    assert!(
+        !session
+            .paths(Access::Read, Reach::Tree)
+            .contains(&sb.shared),
+        "没有模块声明读共享区：会话并集不该出现它"
+    );
+    let call = FencePlan::for_call(&sb, Some("data"), &session);
+    assert!(
+        !call.paths(Access::Read, Reach::Tree).contains(&sb.shared),
+        "未声明就不授共享区：{:?}",
+        call.paths(Access::Read, Reach::Tree)
+    );
+
+    // data 声明读共享区：并集里要有它（撤销才收得干净），但只有 data 的那次调用拿得到。
+    sb.module_access.insert(
+        "data".to_string(),
+        ModuleAccess {
+            read_workspace: true,
+            run_full: false,
+            net_off: true,
+        },
+    );
+    let session = FencePlan::for_session(&sb, net);
+    assert!(
+        session
+            .paths(Access::Read, Reach::Tree)
+            .contains(&sb.shared),
+        "会话并集要覆盖可能签发过的只读授予"
+    );
+    let call = FencePlan::for_call(&sb, Some("data"), &session);
+    assert!(
+        call.paths(Access::Read, Reach::Tree).contains(&sb.shared),
+        "声明了才授共享区只读：{:?}",
+        call.paths(Access::Read, Reach::Tree)
+    );
+    assert!(
+        !call.write_roots().contains(&sb.shared),
+        "只读：写面不变（写共享区走 work_commit）"
+    );
+    let other = FencePlan::for_call(&sb, Some("other"), &session);
+    assert!(
+        !other.paths(Access::Read, Reach::Tree).contains(&sb.shared),
+        "别的模块的调用不带这条授予"
+    );
+    let shell = FencePlan::for_call(&sb, None, &session);
+    assert!(
+        !shell.paths(Access::Read, Reach::Tree).contains(&sb.shared),
+        "shell 调用永远不授共享区"
+    );
+
+    // 声明断网：那一场调用的网络档收到 Off —— 会话更宽也收窄，别处照会话。
+    let wide = FencePlan::for_session(&sb, crate::kernel::api::fence::NetPolicy::from_flag(true));
+    assert!(wide.net.on(), "前提：会话放行网络");
+    let call = FencePlan::for_call(&sb, Some("data"), &wide);
+    assert!(
+        !call.net.on(),
+        "声明 net: off 的模块，它那次调用必须断网（只能收窄）"
+    );
+    sb.module_access.insert(
+        "other".to_string(),
+        ModuleAccess {
+            read_workspace: false,
+            run_full: false,
+            net_off: false,
+        },
+    );
+    let other = FencePlan::for_call(&sb, Some("other"), &wide);
+    assert!(other.net.on(), "没声明断网的模块照会话");
+    let shell = FencePlan::for_call(&sb, None, &wide);
+    assert!(shell.net.on(), "shell 调用不受模块声明约束");
+}
+
+/// 目的：`permissions.run: full` 的落地语义——本机档换成无围栏计划（网络意图照会话），虚拟机档如实拒收。
+/// 约束：这是声明唯一的执行面翻译；未声明就必须原样沿用会话计划（不悄悄换档）。
+#[test]
+fn declared_full_switches_the_access_plan_only_on_the_host() {
+    use crate::units::business::sandbox::api::{AccessPlan, Isolation};
+    let host = AccessPlan::host(true);
+    assert_eq!(
+        AccessPlan::for_module(false, &host).expect("围栏档不受影响"),
+        None,
+        "没声明 run: full 就不换档"
+    );
+    let full = AccessPlan::for_module(true, &host)
+        .expect("本机档给得了宿主权限")
+        .expect("声明了就要换档");
+    assert!(full.unfenced, "宿主权限 = 不经围栏");
+    assert_eq!(full.isolation, Isolation::None, "没有任何隔离机制参与");
+    assert!(full.net.on(), "网络意图照会话（无围栏档没有可收的边界）");
+    assert!(
+        !full.requirements.filesystem,
+        "无围栏档不再向机制要文件围栏"
+    );
+
+    let vm = AccessPlan::vm(true);
+    let err = AccessPlan::for_module(true, &vm).expect_err("虚拟机档给不了宿主权限");
+    assert!(
+        err.contains("虚拟机档") && err.contains("full"),
+        "拒收要说清是哪条声明与为什么：{}",
+        err
+    );
+}
+
 /// 目的：外部工作区的共享根不是可写入面——shell 的围栏不含它，内置工具也不能写它。
 /// 约束：外部磁盘的改动由 work_sync 采纳；work_adopt_sandbox 对它返回空是预期，不是门禁例外。
 #[test]

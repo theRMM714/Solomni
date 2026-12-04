@@ -116,6 +116,7 @@ pub(crate) fn module_of(id: &str) -> Module {
             tools: BTreeMap::new(),
             services: Default::default(),
             secrets: Default::default(),
+            permissions: None,
         },
         root: abs(&[id]),
         private: None,

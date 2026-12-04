@@ -106,7 +106,7 @@ fn fs_modules_validates_service_and_secret_declarations() {
     };
     put(
         "ok",
-        "id: ok\nversion: 0.1.0\nbrief: b\nsystem: s\nservices:\n  fs:\n    adapter: mcp\n    command: npx -y server\nsecrets:\n  token:\n    env: TOKEN\n",
+        "id: ok\nversion: 0.1.0\nbrief: b\nsystem: s\npermissions:\n  run: full\nservices:\n  fs:\n    adapter: mcp\n    command: npx -y server\nsecrets:\n  token:\n    env: TOKEN\n",
     );
     put(
         "noadapter",
@@ -133,6 +133,144 @@ fn fs_modules_validates_service_and_secret_declarations() {
     let all = roster.rejected.join("\n");
     assert!(all.contains("adapter"), "缺 adapter 要拒收：{}", all);
     assert!(all.contains("env"), "缺 env 要拒收：{}", all);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 权限面的语法校验：词表、run: full 与 fs/net 互斥、共享区不可写、常驻服务必须声明 full。
+/// 这些拒收都发生在扫描期：声明不成立时模块不进清单，而不是运行到一半才发现。
+#[test]
+fn fs_modules_validates_permission_declarations() {
+    let root = scratch("fs-modules-perms");
+    let dir = root.join("modules");
+    let put = |folder: &str, yaml: &str| {
+        let d = dir.join(folder);
+        std::fs::create_dir_all(&d).expect("建模块目录");
+        std::fs::write(d.join("module.yaml"), yaml).expect("写清单");
+    };
+    let head = |id: &str| format!("id: {}\nversion: 0.1.0\nbrief: b\nsystem: s\n", id);
+    put(
+        "fenced",
+        &format!(
+            "{}permissions:\n  fs:\n    read: [module, workspace]\n    write: [module]\n  net: off\n",
+            head("fenced")
+        ),
+    );
+    put(
+        "full",
+        &format!(
+            "{}permissions:\n  run: full\nservices:\n  svc:\n    adapter: mcp\n    command: x\n",
+            head("full")
+        ),
+    );
+    put(
+        "badrun",
+        &format!("{}permissions:\n  run: sandboxed\n", head("badrun")),
+    );
+    put(
+        "fullwithfs",
+        &format!(
+            "{}permissions:\n  run: full\n  fs:\n    read: [module]\n",
+            head("fullwithfs")
+        ),
+    );
+    put(
+        "fullwithnet",
+        &format!(
+            "{}permissions:\n  run: full\n  net: off\n",
+            head("fullwithnet")
+        ),
+    );
+    put(
+        "writespace",
+        &format!(
+            "{}permissions:\n  fs:\n    write: [workspace]\n",
+            head("writespace")
+        ),
+    );
+    put(
+        "badread",
+        &format!("{}permissions:\n  fs:\n    read: [host]\n", head("badread")),
+    );
+    put(
+        "badnet",
+        &format!("{}permissions:\n  net: always\n", head("badnet")),
+    );
+    put(
+        "svcwithoutfull",
+        &format!(
+            "{}services:\n  svc:\n    adapter: mcp\n    command: x\n",
+            head("svcwithoutfull")
+        ),
+    );
+
+    let roster = FsModules::new(
+        dir,
+        crate::units::business::tools::api::names(),
+        Vec::new(),
+        content_at(&root),
+    )
+    .scan();
+    let ids: Vec<&str> = roster
+        .modules
+        .iter()
+        .map(|m| m.manifest.id.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        vec!["fenced", "full"],
+        "只有合法声明进清单：{:?}",
+        roster.rejected
+    );
+    let all = roster.rejected.join("\n");
+    assert!(
+        all.contains("sandboxed") && all.contains("只认 fenced / full"),
+        "run 档位非法要拒收并列出词表：{}",
+        all
+    );
+    assert!(
+        all.contains("full 之下不能声明 fs"),
+        "full 与 fs 互斥：{}",
+        all
+    );
+    assert!(
+        all.contains("full 之下不能声明 net"),
+        "full 与 net 互斥：{}",
+        all
+    );
+    assert!(
+        all.contains("不能写 workspace") && all.contains("work_commit"),
+        "写共享区要拒收并指出替代路径：{}",
+        all
+    );
+    assert!(
+        all.contains("'host'") || all.contains("不合法"),
+        "读域非法要拒收：{}",
+        all
+    );
+    assert!(
+        all.contains("always") && all.contains("session / off"),
+        "网络档非法要拒收并列出词表：{}",
+        all
+    );
+    assert!(
+        all.contains("常驻服务") && all.contains("run: full"),
+        "有服务必须以宿主权限声明：{}",
+        all
+    );
+
+    // 声明的落地语义：读共享区为真、run: full 为真；缺省（无声明）两者都假。
+    let by_id = |id: &str| {
+        roster
+            .modules
+            .iter()
+            .find(|m| m.manifest.id == id)
+            .and_then(|m| m.manifest.permissions.clone())
+            .expect("合法模块带声明")
+    };
+    assert!(by_id("fenced").reads_workspace(), "fs.read 含 workspace");
+    assert!(!by_id("fenced").runs_full(), "未写 run 就是围栏档");
+    assert!(by_id("full").runs_full(), "run: full");
+    assert!(!by_id("full").reads_workspace(), "full 之下没有路径域");
     let _ = std::fs::remove_dir_all(&root);
 }
 

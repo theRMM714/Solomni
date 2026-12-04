@@ -6,7 +6,7 @@
 
 ## 管什么 / 不管什么
 
-- 管：扫描 `modules/`、`module.yaml` 契约与校验、模块清单（`Roster`，含待信任的 `pending`）、清单文本（`listing`）、模块与服务的启停状态（有效值 = 用户覆盖 ?? 作者默认）、第三方模块的安装信任（信任绑定版本）。
+- 管：扫描 `modules/`、`module.yaml` 契约与校验（含 `permissions` 的词表与互斥）、模块清单（`Roster`，含待信任的 `pending`）、清单文本（`listing`）、模块与服务的启停状态（有效值 = 用户覆盖 ?? 作者默认）、第三方模块的安装信任（信任绑定版本）。
 - 不管：工具面与参数渲染（`tools` / `session` 消费模块声明）、常驻服务的运行态与生命周期（`residents`）、隐秘字段的**值**（`secrets`）、运行包库与选包（`packages`）、执行计划（`packages` 的 `run_plan`）、身份块渲染（`session`）、名单 / 登记 / 装配（`slate` / `registry` / `runtime`）。
 
 ## 入站契约与状态归属

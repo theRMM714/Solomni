@@ -9,9 +9,10 @@ pub use crate::units::business::catalog::modules::domain::entry::{
 #[allow(unused_imports)]
 // 目的：入口候选只有用例在核（bin 本体只经 missing_entries_for 用它）。
 pub use crate::units::business::catalog::modules::domain::module::{
-    BuildDecl, Module, ModuleManifest, Roster, SecretDecl, ServiceDecl, ToolDecl, check_build,
-    check_module_id, check_runtimes, check_secrets, check_services, check_tools, check_version,
-    entry_candidates, listing, local_entry,
+    BuildDecl, FS_READ_DOMAINS, FS_WRITE_DOMAINS, FsPerms, Module, ModuleManifest, NET_MODES,
+    Permissions, RUN_MODES, Roster, SecretDecl, ServiceDecl, ToolDecl, check_build,
+    check_module_id, check_permissions, check_runtimes, check_secrets, check_services, check_tools,
+    check_version, entry_candidates, listing, local_entry,
 };
 
 /// 目的：模块公地的只读面（呈现层与消费方）——清单事实与启停有效值。
