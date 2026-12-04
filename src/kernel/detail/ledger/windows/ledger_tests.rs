@@ -271,8 +271,16 @@ fn ledger_catalog_and_per_item_disposal_keep_the_rest_untouched() {
         inherit: false,
         part: FencePart::DataBoundary,
     };
-    grant_one_journaled(&home, sid, &sid_text, &inside_target, &base, owner.clone())
-        .expect("根内授权应当成功");
+    grant_one_journaled(
+        &home,
+        sid,
+        &sid_text,
+        &inside_target,
+        &base,
+        owner.clone(),
+        None,
+    )
+    .expect("根内授权应当成功");
     let outside_target = GrantTarget {
         path: outside.clone(),
         rights: RIGHTS_RO,
@@ -280,8 +288,16 @@ fn ledger_catalog_and_per_item_disposal_keep_the_rest_untouched() {
         inherit: false,
         part: FencePart::Interpreter,
     };
-    grant_one_journaled(&home, sid, &sid_text, &outside_target, &base, owner.clone())
-        .expect("根外授权应当成功");
+    grant_one_journaled(
+        &home,
+        sid,
+        &sid_text,
+        &outside_target,
+        &base,
+        owner.clone(),
+        None,
+    )
+    .expect("根外授权应当成功");
     free_sid(sid);
     // 清单：两条都看得见，都如实标成“现在还在”，且与盘上的 ACE 对得上。
     let view = catalog(&home);

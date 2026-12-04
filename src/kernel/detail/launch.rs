@@ -25,14 +25,6 @@ pub(crate) use windows::{
 #[cfg(all(windows, test))]
 pub(super) use windows::{canonical_path_var, node_realpath_env_in};
 
-/// 目的：命令里可能出现的外部程序：按 PATH 解析出真实路径（解析不出的跳过，不猜）。
-///   它们的**安装目录**必须放行（只读+执行），否则受限进程连解释器都起不来——Windows 的目录 ACL 与 macOS 的 seatbelt 都靠它。
-pub(crate) fn interpreter_dirs(command: &str) -> Vec<std::path::PathBuf> {
-    let path_var = env::path_var().unwrap_or_default();
-    let pathext = env::pathext();
-    interpreter_dirs_in(command, &path_var, pathext.as_deref())
-}
-
 /// 可执行扩展名：PATHEXT（若在场）**加**一份标准兜底，按小写去重。
 /// 兜底不是装饰：PATHEXT 可能缺席（CI 的 runner 起 node 再起产品），
 /// 那时只按 PATHEXT 找扩展名会一个解释器都解析不出来——容器里的工具连 python 都找不到。
@@ -56,7 +48,7 @@ fn exec_extensions(pathext: Option<&str>) -> Vec<String> {
 }
 
 /// 命令里出现的**程序**：按 PATH 解析出真实路径（解析不出的跳过，不猜）。
-/// 约束：绝对路径的 token 一律不算——那可能是数据文件，把它当程序会连带把它放行（见 interpreter_dirs 的用例）。
+/// 约束：绝对路径的 token 一律不算——那可能是数据文件，把它当程序会连带把它放行（见 interpreter_sites 的用例）。
 /// 约束：解释器目录与「命令用到了哪个解释器」都从这一份派生——两处各写一遍迟早会漏掉某一类。
 fn command_programs_in(
     command: &str,
@@ -104,19 +96,32 @@ fn command_programs_in(
     hits
 }
 
-/// 目的：按调用方喂进来的环境形状解析解释器目录（**不能假设 PATH / PATHEXT 一定在场或一定干净**）。
-pub(super) fn interpreter_dirs_in(
+/// 目的：命令里出现的程序：按 PATH 解析出真实路径（解析不出的跳过，不猜），给出（安装根，**程序文件**本身）。
+///   安装根必须放行（只读+执行），否则受限进程连解释器都起不来——Windows 的目录 ACL 与 macOS 的 seatbelt 都靠它。
+///   带上程序文件是为了核对 ACE 真落到文件上：目录上有允许项不代表文件拿得到读+执行（真机踩过：CI 上目录有、node.exe 没有）。
+pub(crate) fn interpreter_sites(command: &str) -> Vec<(std::path::PathBuf, std::path::PathBuf)> {
+    let path_var = env::path_var().unwrap_or_default();
+    let pathext = env::pathext();
+    interpreter_sites_in(command, &path_var, pathext.as_deref())
+}
+
+/// 目的：按调用方喂进来的环境形状解析（安装根，程序文件）对；同一安装根只留第一对。
+pub(super) fn interpreter_sites_in(
     command: &str,
     path_var: &std::ffi::OsStr,
     pathext: Option<&str>,
-) -> Vec<std::path::PathBuf> {
-    let mut dirs: Vec<std::path::PathBuf> = Vec::new();
+) -> Vec<(std::path::PathBuf, std::path::PathBuf)> {
+    let mut sites: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
     for hit in command_programs_in(command, path_var, pathext) {
-        dirs.extend(interpreter_roots_for_exe(&hit));
+        for dir in interpreter_roots_for_exe(&hit) {
+            if sites.iter().any(|(seen, _)| seen == &dir) {
+                continue;
+            }
+            sites.push((dir, hit.clone()));
+        }
     }
-    dirs.sort();
-    dirs.dedup();
-    dirs
+    sites.sort();
+    sites
 }
 
 /// 目的：解释器程序 → 要授权的安装根（Windows 按真身；Unix 链接与真身都留）。

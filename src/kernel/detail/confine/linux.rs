@@ -11,7 +11,7 @@ use crate::kernel::contracts::fence::{
     Access, FencePlan, LINUX_READ_ONLY_BASELINE, LINUX_WRITABLE_BASELINE,
 };
 use crate::kernel::detail::io::env;
-use crate::kernel::detail::launch::interpreter_dirs;
+use crate::kernel::detail::launch::interpreter_sites;
 use std::ffi::CString;
 use std::os::raw::c_int;
 use std::os::unix::process::CommandExt;
@@ -563,7 +563,7 @@ fn install_rules(spec: &FencePlan, command: &str) -> Result<(), String> {
         }
     }
     // 命令里解释器的安装目录也要只读放行：否则解释器装在 /usr 之外（pyenv、homebrew、自装）时，工具在围栏里起不来。
-    for dir in interpreter_dirs(command) {
+    for (dir, _) in interpreter_sites(command) {
         wanted.push((dir, RO_ALL));
     }
     for (path, access) in &wanted {

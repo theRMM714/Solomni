@@ -296,7 +296,7 @@ fn fence_job_round_trips_and_rejects_incomplete_json() {
 /// 解析解释器不能假设环境形状：PATHEXT 缺席（真机 CI 上见过）时靠标准兜底扩展名照样找到 .exe，
 /// 带引号的 PATH 项照样能用——否则容器里的工具连解释器都找不到。
 #[test]
-fn interpreter_dirs_resolves_without_pathext_and_with_quoted_path_entries() {
+fn interpreter_sites_resolves_without_pathext_and_with_quoted_path_entries() {
     let root = crate::tests::scratch("interpreter-dirs");
     let pydir = root.join("pydir");
     std::fs::create_dir_all(&pydir).expect("建解释器目录");
@@ -315,25 +315,25 @@ fn interpreter_dirs_resolves_without_pathext_and_with_quoted_path_entries() {
     }
     let path = pydir.as_os_str();
     assert_eq!(
-        interpreter_dirs_in("python tools/x.py", path, None),
-        vec![pydir.clone()],
+        interpreter_sites_in("python tools/x.py", path, None),
+        vec![(pydir.clone(), exe.clone())],
         "PATHEXT 缺席也要解析出解释器目录"
     );
     assert_eq!(
-        interpreter_dirs_in("python tools/x.py", path, Some(".EXE;.BAT")),
-        vec![pydir.clone()],
+        interpreter_sites_in("python tools/x.py", path, Some(".EXE;.BAT")),
+        vec![(pydir.clone(), exe.clone())],
         "PATHEXT 在场照走 PATHEXT"
     );
     let quoted = std::ffi::OsString::from(format!("\"{}\"", pydir.display()));
     assert_eq!(
-        interpreter_dirs_in("python tools/x.py", &quoted, None),
-        vec![pydir.clone()],
+        interpreter_sites_in("python tools/x.py", &quoted, None),
+        vec![(pydir.clone(), exe.clone())],
         "带引号的 PATH 项也要能解析"
     );
     assert!(
-        interpreter_dirs_in(&format!("cat {}", exe.display()), path, None)
+        interpreter_sites_in(&format!("cat {}", exe.display()), path, None)
             .iter()
-            .all(|d| d != &pydir),
+            .all(|(dir, _)| dir != &pydir),
         "数据文件路径不算解释器（否则等于给围栏开洞）"
     );
     let _ = std::fs::remove_dir_all(&root);
@@ -342,13 +342,16 @@ fn interpreter_dirs_resolves_without_pathext_and_with_quoted_path_entries() {
 /// 命令里的解释器要按 PATH 解析出真实路径，并给出它的安装目录；
 /// 数据文件路径不算解释器（否则会把那个文件放行，等于开洞）。
 #[test]
-fn interpreter_dirs_resolves_programs_but_not_data_files() {
+fn interpreter_sites_resolves_programs_but_not_data_files() {
     let cmd = if cfg!(windows) {
         "cmd /C echo hi"
     } else {
         "sh -c 'echo hi'"
     };
-    let dirs = interpreter_dirs(cmd);
+    let dirs: Vec<std::path::PathBuf> = interpreter_sites(cmd)
+        .into_iter()
+        .map(|(dir, _)| dir)
+        .collect();
     assert!(!dirs.is_empty(), "系统 shell 应当能被解析出来：{:?}", dirs);
     for d in &dirs {
         assert!(d.is_dir(), "只报真实存在的目录：{:?}", d);
@@ -361,9 +364,9 @@ fn interpreter_dirs_resolves_programs_but_not_data_files() {
         "/nope/nope"
     };
     assert!(
-        interpreter_dirs(&format!("cat {}", missing))
+        interpreter_sites(&format!("cat {}", missing))
             .iter()
-            .all(|d| !d.ends_with("nope")),
+            .all(|(dir, _)| !dir.ends_with("nope")),
         "数据/缺失路径不该被当成解释器"
     );
 }

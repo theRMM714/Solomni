@@ -192,9 +192,9 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
     };
     let base = base_owned.as_ptr() as PSID;
     let base_text = sid_to_string(base);
-    let interpreters = interpreter_dirs(command);
-    // 基线一：解释器安装目录（只读+执行）——**必要**：拿不到它，容器里连解释器都起不来。
-    for dir in interpreters.iter().cloned() {
+    let interpreters = interpreter_sites(command);
+    // 基线一：解释器安装目录与程序文件（只读+执行）——**必要**：拿不到它，容器里连解释器都起不来。
+    for (dir, program) in interpreters.iter().cloned() {
         if missing(&dir) {
             eprintln!("[诊断] 授权落点不存在，跳过（{}）", dir.display());
             continue;
@@ -202,13 +202,24 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
         // 基线的 ACE 可能**早已存在**（系统目录上常有全应用包的允许项）：那不是我们写的，记进台账会让收尾
         // 去撤系统目录（拒绝访问）。已存在就跳过，不记归属、也不改 DACL。两个主体都认（见 interpreter_baseline_present）。
         if let Ok(Some(source)) = interpreter_baseline_source(&dir) {
+            // 只看目录不够：目录上有允许项不代表程序文件拿得到（真机踩过：CI 上目录有、node.exe 没有，容器报 Access is denied）。
+            if interpreter_baseline_source(&program)
+                .unwrap_or(None)
+                .is_some()
+            {
+                eprintln!(
+                    "[诊断] 解释器目录与程序文件都已有基线授权（{}），跳过（{}）",
+                    source,
+                    dir.display()
+                );
+                continue;
+            }
             // 跳过要留痕：看着够用的 ACE 若不真让容器读到解释器，症状是 Access is denied；只有这行能指回是哪个主体放的行。
             eprintln!(
-                "[诊断] 解释器目录已有基线授权（{}），跳过（{}）",
+                "[诊断] 解释器目录有基线授权（{}），但程序文件没有，改为补授权（{}）",
                 source,
-                dir.display()
+                program.display()
             );
-            continue;
         }
         // 预检即终局：这一条授权写不进去时，连尝试都不做——不产生"写一半/回滚"的状态。
         if let Err(why) = interpreter_dir_usable(&dir) {
@@ -232,10 +243,21 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
             &target,
             &product,
             base_owner.clone(),
+            Some(program.as_path()),
         ) {
             Ok(true) => {
                 push_step(&mut prep, STEP_INTERPRETER, started);
                 written.push((base_text.clone(), dir, RIGHTS_RO));
+                // 写后核对：递归允许项没落到程序文件上时容器里照样读不到；只留痕，不升级成失败（缺环境不等于围栏坏）。
+                if interpreter_baseline_source(&program)
+                    .unwrap_or(None)
+                    .is_none()
+                {
+                    eprintln!(
+                        "[诊断] 补授权后程序文件仍未被覆盖（{}）：容器里可能仍读不到解释器",
+                        program.display()
+                    );
+                }
             }
             Ok(false) => {}
             Err(e) => {
@@ -372,6 +394,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
             &target,
             &product,
             container_owner.clone(),
+            None,
         ) {
             Ok(true) => {
                 push_step(&mut prep, STEP_ROOT, started);
