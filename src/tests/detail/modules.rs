@@ -202,6 +202,20 @@ fn fs_modules_validates_permission_declarations() {
             head("svcwithoutfull")
         ),
     );
+    put(
+        "svcfenced",
+        &format!(
+            "{}permissions:\n  run: fenced\nservices:\n  svc:\n    adapter: mcp\n    command: x\n",
+            head("svcfenced")
+        ),
+    );
+    put(
+        "dupdomain",
+        &format!(
+            "{}permissions:\n  fs:\n    read: [module, module]\n",
+            head("dupdomain")
+        ),
+    );
 
     let roster = FsModules::new(
         dir,
@@ -257,6 +271,16 @@ fn fs_modules_validates_permission_declarations() {
         "有服务必须以宿主权限声明：{}",
         all
     );
+    assert!(
+        all.contains("permissions.run 必须是 full"),
+        "写了 fenced 但带服务也要拒收（声明与事实不能不符）：{}",
+        all
+    );
+    assert!(
+        all.contains("重复声明了：module"),
+        "同一域重复声明要拒收：{}",
+        all
+    );
 
     // 声明的落地语义：读共享区为真、run: full 为真；缺省（无声明）两者都假。
     let by_id = |id: &str| {
@@ -268,9 +292,22 @@ fn fs_modules_validates_permission_declarations() {
             .expect("合法模块带声明")
     };
     assert!(by_id("fenced").reads_workspace(), "fs.read 含 workspace");
+    assert!(by_id("fenced").net_off(), "net: off");
     assert!(!by_id("fenced").runs_full(), "未写 run 就是围栏档");
+    assert_eq!(
+        by_id("fenced").brief(),
+        "读共享区（只读）；断网",
+        "界面与信任卡片要能看到超出基线的要求"
+    );
     assert!(by_id("full").runs_full(), "run: full");
     assert!(!by_id("full").reads_workspace(), "full 之下没有路径域");
+    assert!(!by_id("full").net_off(), "full 之下没有网络档");
+    assert_eq!(by_id("full").brief(), "宿主权限（run: full，不经围栏）");
+    assert_eq!(
+        crate::units::business::catalog::modules::api::Permissions::default().brief(),
+        "",
+        "没声明任何超出基线的要求时不打扰"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 

@@ -141,6 +141,9 @@ function writeMcpModule(py) {
     "system: >-",
     "  你手上有一个 MCP 工具箱（常驻服务 toolbox），操作有 toolbox.sha256 / toolbox.uuid / toolbox.now /",
     "  toolbox.remember / toolbox.recall。需要摘要、随机标识或当前时间时用它们，不要凭空编造。",
+    // 常驻服务以宿主权限跑，清单契约要求如实声明 run: full（见 MODULE_SPEC 的「权限」）：不写这一行，扫描会拒收整个模块。
+    "permissions:",
+    "  run: full",
     "services:",
     "  toolbox:",
     "    adapter: mcp",

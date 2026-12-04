@@ -256,10 +256,10 @@ impl Permissions {
         if self.runs_full() {
             out.push("宿主权限（run: full，不经围栏）".to_string());
         }
-        if let Some(f) = &self.fs {
-            if f.read.iter().any(|d| d == "workspace") {
-                out.push("读共享区（只读）".to_string());
-            }
+        if let Some(f) = &self.fs
+            && f.read.iter().any(|d| d == "workspace")
+        {
+            out.push("读共享区（只读）".to_string());
         }
         if self.net_off() {
             out.push("断网".to_string());
@@ -301,13 +301,13 @@ pub fn check_permissions(m: &ModuleManifest) -> Result<(), String> {
         }
         return Ok(());
     };
-    if let Some(run) = &p.run {
-        if !RUN_MODES.contains(&run.as_str()) {
-            return Err(format!(
-                "permissions.run 只认 fenced / full（fenced = 经会话围栏，full = 宿主同权限），收到：{}",
-                run
-            ));
-        }
+    if let Some(run) = &p.run
+        && !RUN_MODES.contains(&run.as_str())
+    {
+        return Err(format!(
+            "permissions.run 只认 fenced / full（fenced = 经会话围栏，full = 宿主同权限），收到：{}",
+            run
+        ));
     }
     // run: full 之下 fs / net 没有意义：宿主权限不受围栏授予约束，网络也没有机制可收。
     if p.runs_full() {
@@ -352,13 +352,13 @@ pub fn check_permissions(m: &ModuleManifest) -> Result<(), String> {
                 ],
             )?;
         }
-        if let Some(net) = &p.net {
-            if !NET_MODES.contains(&net.as_str()) {
-                return Err(format!(
-                    "permissions.net 只认 session / off（session = 随会话，off = 断网，只能收窄），收到：{}",
-                    net
-                ));
-            }
+        if let Some(net) = &p.net
+            && !NET_MODES.contains(&net.as_str())
+        {
+            return Err(format!(
+                "permissions.net 只认 session / off（session = 随会话，off = 断网，只能收窄），收到：{}",
+                net
+            ));
         }
     }
     // 常驻服务本来就是宿主权限（residents 固定 unfenced）：声明必须如实写出来，界面与信任卡片才有东西可显示。
