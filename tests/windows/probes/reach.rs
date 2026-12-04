@@ -1,6 +1,7 @@
 //! 目的：外部进程围栏的**可达范围契约**在 Windows 上的真机证据（T4）。
 //! 管：授权过的容器里 PATH 名解释器目录可达、模块内程序与数据可达（正对照）、模块外绝对路径程序不可达、
-//!   模块外数据读不到（`READ-DENIED`）。
+//!   模块外数据读不到（`READ-DENIED`）；解释器用夹具自备的那一份（PATH 上共享的 node 目录会被同一批
+//!   真机用例并发授权与还原，不能当成稳定输入）。
 //! 不管：容器机制本身（`probes/container.rs`）、能力 SID 的可授权性（`probes/capability.rs`）、
 //!   授权策略与台账（`src/kernel/detail/confine/`）；本机写不了授权或容器跑不起来时如实打 `[探针]` 跳过。
 //! 联动：`src/kernel/detail/confine/windows.rs` 的 `prepare_fence`（解释器目录按命令的首个程序 token 授）、
@@ -8,33 +9,39 @@
 //!   node run-tests.js --fence-live。
 
 use crate::probe::{
-    fence_cleanup, job_json_tree, prepare_fence, prepare_was_refused, run_launcher, runtime_env,
+    fence_cleanup, job_json_tree, prepare_fence_env, prepare_was_refused, run_launcher_env,
     scratch, skip_unless_live,
 };
 
 /// 目的：断言失败时把「这条命令的解释器落在哪、那一级 ACL 长什么样」一并交出来——真机失败只在
 ///   CI 日志里看得到，没有这些就只能靠猜。不参与判定，只在消息里出现。
-fn interpreter_note(spec: &str, command: &str) -> String {
-    let path = runtime_env(spec, command)
-        .into_iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case("PATH"))
-        .map(|(_, v)| v)
-        .unwrap_or_default();
-    let hits: Vec<std::path::PathBuf> = std::env::split_paths(std::ffi::OsStr::new(&path))
+fn interpreter_note(bindir: &std::path::Path, path_env: &str) -> String {
+    let mut out = format!("夹具解释器目录 {} → {}", bindir.display(), acl_note(bindir));
+    let exe = bindir.join("node.exe");
+    if exe.is_file() {
+        out.push_str(&format!("；node.exe → {}", acl_note(&exe)));
+    }
+    let hits = std::env::split_paths(std::ffi::OsStr::new(path_env))
         .filter(|d| d.to_string_lossy().to_ascii_lowercase().contains("node"))
-        .collect();
-    if hits.is_empty() {
-        return "容器 PATH 里没有含 node 的项".to_string();
-    }
-    let mut out = format!("容器 PATH 里含 node 的项 {} 处", hits.len());
-    for dir in hits.iter().take(2) {
-        let exe = dir.join("node.exe");
-        out.push_str(&format!("；{} → {}", dir.display(), acl_note(dir)));
-        if exe.is_file() {
-            out.push_str(&format!("；node.exe → {}", acl_note(&exe)));
-        }
-    }
+        .count();
+    out.push_str(&format!("；容器 PATH 里含 node 的项 {} 处", hits));
     out
+}
+
+/// 目的：夹具自备解释器——PATH 上的 node 在共享的机器级目录里，同一批真机用例会并发地给它
+///   授权与还原；探针把 node 拷进自己的夹具、PATH 钉到夹具里的那一份，授权与运行看到的才是
+///   同一份解释器（否则会授一个目录、容器里跑另一个，表现成 Access is denied）。
+/// 约束：必须**复制**，不能硬链接——硬链接与原文件共享同一个安全描述符，别的用例对原文件写 ACE 会
+///   连带影响夹具（真机踩过：夹具刚判「已覆盖」、别人一收尾就变成 Access is denied），而且夹具授权
+///   还会反过来改写原文件的 DACL。
+fn fixture_interpreter(bindir: &std::path::Path) -> Option<std::path::PathBuf> {
+    let src = std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|d| d.join("node.exe"))
+        .find(|c| c.is_file())?;
+    std::fs::create_dir_all(bindir).expect("建夹具解释器目录");
+    let dst = bindir.join("node.exe");
+    std::fs::copy(&src, &dst).expect("复制夹具解释器");
+    Some(dst)
 }
 
 /// 目的：读一条路径上的 ACE 原文，只给诊断消息用。
@@ -97,6 +104,19 @@ fn module_programs_and_data_stay_inside_the_fence() {
     std::fs::write(outside.join("run.cmd"), OUTSIDE_CMD).expect("写模块外批处理");
     std::fs::write(outside.join("secret.txt"), "OUTSIDE-SECRET\n").expect("写模块外数据");
 
+    // 解释器自备：PATH 上的 node 在共享的机器级目录里，别的真机用例会并发地授它、还原它；
+    // 这一份拷进夹具、PATH 钉在自己的目录上，授权与运行看到同一份解释器，才不被别人影响。
+    let bindir = root.join("tools-bin");
+    if fixture_interpreter(&bindir).is_none() {
+        eprintln!("[探针] 本机 PATH 上找不到 node.exe，跳过可达范围契约");
+        return;
+    }
+    let path_env = format!(
+        "{};{}",
+        bindir.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+
     // 运行期形态（`tools` 单元的 standalone 派生）：模块根只读、私有区可写、HOME 就是私有区。
     // product_home 必须是夹具根：台账与容器临时目录落在那里，收尾才按同一个根撤回。
     let spec = job_json_tree(
@@ -110,7 +130,7 @@ fn module_programs_and_data_stay_inside_the_fence() {
 
     // 授权是产品那一步做的（`--fence-prepare`）：解释器目录按命令的首个程序 token 授。
     let first = "node tools\\probe.js";
-    let (gcode, gout, gerr) = prepare_fence(&spec, first);
+    let (gcode, gout, gerr) = prepare_fence_env(&spec, first, &[("PATH", &path_env)]);
     if prepare_was_refused(&gerr) {
         eprintln!(
             "[探针] 本机写不了围栏授权，跳过可达范围契约：{}",
@@ -120,14 +140,15 @@ fn module_programs_and_data_stay_inside_the_fence() {
     }
     assert_eq!(gcode, Some(0), "围栏授权应当授上：{}{}", gout, gerr);
 
-    // ① PATH 名解释器目录可达：`node` 是裸名，授权这一步把它的安装根写进了本机 ACL。
-    let (code, out, err) = run_launcher(&spec, first);
+    // ① PATH 名解释器目录可达：`node` 是裸名，授权这一步按 PATH 解析出夹具里那份解释器的安装根，
+    //   把它写进本机 ACL；容器里同一份 PATH 解析到的也是它。
+    let (code, out, err) = run_launcher_env(&spec, first, &[("PATH", &path_env)]);
     assert_eq!(
         code,
         Some(0),
         "PATH 名解释器应当跑得起来（授权注记：{}；{}）：{}{}",
         gerr.trim(),
-        interpreter_note(&spec, first),
+        interpreter_note(&bindir, &path_env),
         out,
         err
     );
@@ -139,7 +160,7 @@ fn module_programs_and_data_stay_inside_the_fence() {
     );
 
     // ② 正对照：同一个容器里模块内的批处理跑得起来——③ 的失败才只能归因于「路径在授权之外」。
-    let (code, out, err) = run_launcher(&spec, "tools\\inside.cmd");
+    let (code, out, err) = run_launcher_env(&spec, "tools\\inside.cmd", &[("PATH", &path_env)]);
     assert_eq!(
         code,
         Some(0),
@@ -157,7 +178,7 @@ fn module_programs_and_data_stay_inside_the_fence() {
     // ③ 模块外绝对路径程序不可达：绝对路径 token 不在「要授的解释器」之列，容器读不到那个文件。
     let outside_program = outside.join("run.cmd");
     let outside_command = format!("\"{}\"", outside_program.display());
-    let (code, out, err) = run_launcher(&spec, &outside_command);
+    let (code, out, err) = run_launcher_env(&spec, &outside_command, &[("PATH", &path_env)]);
     assert_ne!(code, Some(0), "模块外的程序不该跑得起来：{}{}", out, err);
     assert!(
         !out.contains("OUTSIDE-OK"),
@@ -171,7 +192,7 @@ fn module_programs_and_data_stay_inside_the_fence() {
         "node tools\\read_outside.js tools\\inside.txt \"{}\"",
         outside.join("secret.txt").display()
     );
-    let (code, out, err) = run_launcher(&spec, &read);
+    let (code, out, err) = run_launcher_env(&spec, &read, &[("PATH", &path_env)]);
     assert_eq!(code, Some(0), "越界读探针本身应当跑完：{}{}", out, err);
     assert!(
         out.contains("INSIDE-OK"),
