@@ -5,11 +5,11 @@
 unit: provision
 title: 引导与工具链
 cases:
-  - id: cargo/tests::provision::ports
+  - id: cargo/tests::detail::provision::ports
     tier: T2
     note: 端口契约：引导
-  - id: cargo/tests::provision::service
-    tier: T1
+  - id: cargo/tests::detail::provision::service
+    tier: T2
     note: 工具链引导
   - id: cargo/tests::toolchains
     tier: T1

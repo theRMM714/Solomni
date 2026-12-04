@@ -688,7 +688,7 @@ async function runPosixCases() {
 /**
  * 目的：安装身份跨语言钉住——同一份合成清单，env.js 与 Rust install_identity 必须算出同一指纹。
  * 为什么机器查：env.js 装完按身份写产品台账，产品按它判「已装」；材料布局漂了就是重复下载。
- * 约束：常量与 `src/tests/provision/service.rs` 的 install_identity_is_pinned_across_languages 共享。
+ * 约束：常量与 `src/tests/detail/provision/service.rs` 的 install_identity_is_pinned_across_languages 共享。
  */
 function toolchainIdentityPin() {
   const envLayer = require(path.join(ROOT, "env.js"));
