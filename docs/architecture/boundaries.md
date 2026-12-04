@@ -77,7 +77,7 @@
 - **R7**：**不留兼容层**：项目是 GREEN FIELD，**只维护当前唯一实现**——旧实现直接删，不留转发壳或历史说明 <!-- hygiene-ignore -->
 - **R8**：**文档同步**：改结构必须同一次改 `docs/architecture/` 对应细则 / `docs/<单元>/unit-map.md` / 相关细则 / `AGENTS.md` 路由表
 - **R9**：**跨平台与路径**：一律 `PathBuf` 组件拼接；对外用 `/`；不假设平台
-- **R10**：**测试跟着业务分区走**：`units/<单元>/<子业务>/` ↔ `src/tests/<子业务>.rs`（用例多的按域分成子目录，一域一个文件），单文件 ≤ 2000 行；用例只经 `::api` / `::ports` / 组合根 `crate::entry::assembly`，出现 `::service` / `::domain` / `::detail` 即失败（`tests/gates/structure/tests-api.js`）。（存量 8 个适配器边界用例按名豁免，记账在 `tests/gaps.yaml` 的 `tests.impl-partition-imports`）
+- **R10**：**测试跟着业务分区走**：`units/<单元>/<子业务>/` ↔ `src/tests/<子业务>.rs`（用例多的按域分成子目录，一域一个文件），单文件 ≤ 2000 行；用例只经 `::api` / `::ports` / 组合根 `crate::entry::assembly`，出现 `::service` / `::domain` / `::detail` 即失败（`tests/gates/structure/tests-api.js`）。真实适配器边界的用例统一放 `src/tests/detail/`，与替身层同等级
 - **R11**：**测试入口 = 生产入口**：禁止 `#[cfg(test)]` 专用语义入口（门禁 `structure/cfg-boundaries`）
 - **R12**：**端口只有一个持有者**：定义它的那个单元的 `service.rs`；别人只拿 `api` 面。**例外**：`kernel` 的机制端口是全项目共享的机制接口
 - **R13**：**跨单元的同形重复不许存在**：要么收进唯一所有者，要么独立成一个业务（见「判据」第 2 条）

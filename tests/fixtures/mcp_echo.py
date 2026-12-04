@@ -1,5 +1,5 @@
 # 目的：测试用的最小 MCP stdio 服务——按行 JSON-RPC，只提供 echo 一个工具。
-# 约束：自包含、不联网、随手可删；只被 src/tests/mcp.rs 的真实端到端用例拉起。
+# 约束：自包含、不联网、随手可删；只被 src/tests/detail/mcp.rs 的真实端到端用例拉起。
 import json
 import sys
 

@@ -14,6 +14,6 @@ cases:
   - id: cargo/tests::diagnostics
     tier: T1
     note: 诊断报告
-  - id: cargo/tests::setup
-    tier: T1
+  - id: cargo/tests::detail::setup
+    tier: T2
     note: 系统工具装配
