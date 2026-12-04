@@ -12,7 +12,7 @@ mutation:
 cases:
   - id: cargo/tests::fence_reach
     tier: T1
-    note: 围栏可达集
+    note: 围栏可达集（进程内只验 unix；Windows 要写本机 ACL 的容器档，见 tests/windows 的 --fence-live 探针）
   - id: cargo/tests::permission
     tier: T1
     note: 权限合成与裁决

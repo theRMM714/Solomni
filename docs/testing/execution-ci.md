@@ -93,6 +93,7 @@ node run-tests.js
 - `--unit=<单元>[,…]` / `--tier=<T1..T5>[,…]` / `--journey=<id>[,…]` 是**子集执行**：维度间"与"、维度内"或"；旅程自动带上前置段（`tests/journeys/index.js` 的 `deps`）。cargo 用例按模块路径前缀成组跑，平台目标按 `--test <name>`，旅程经 `E2E_JOURNEY` 传给编排器。
 - 过滤器命中 0 个用例判失败：cargo 对匹配不到的过滤器同样退 0，那种绿是假绿（`run-tests.js` 的 `plan.lib` 派发检查 `passed > 0`）。
 - 子集不写 `target/test-report.json`、不打 `TEST-REPORT-*`，因此不能当验收；验收仍是车道级整跑。
+- 子集里的 `[探针]` 跳过逐条打成 `[env-skip] <模块>：<原因>`（与整跑报告 `envSkips` 同源，`tests/adapters/inproc.js`）：`env-skip` 不算通过，这条绿只说明本机验不了；跳过不可见就是假绿。
 - 声明与实现对不上（模块文件被搬走、旅程没登记进清单、`tier` 写错、有 `#[test]` 的模块没声明）由门禁 `structure/specs` 判红，不会静默少跑。
 - 派发形态收在 `tests/adapters/`（`inproc` = cargo 测试模块、`cli` = 独立测试二进制、`http` = 经 HTTP 驱动真二进制的旅程）；新增或替换一种形态只加一个适配器，并在 `tests/lib/plan.js` 的 `ADAPTER_OF` 登记，编排器与 spec 声明都不用改。
 

@@ -485,6 +485,8 @@ function runFiltered(p) {
         console.log("  FAIL " + r.label + "（" + r.detail + "）");
         console.log(r.tail.trim().split(/\r?\n/).slice(-15).join("\n"));
       }
+      // 子集运行不写报告：`[探针]` 跳过必须在这里显形，否则「本机验不了」会变成看不见的绿。
+      for (const s of r.skips || []) console.log("  [env-skip] " + r.label + "：" + s);
     }
   }
   process.exitCode = bad ? 1 : 0;
