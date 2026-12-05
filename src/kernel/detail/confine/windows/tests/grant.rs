@@ -1298,3 +1298,119 @@ fn clean_keeps_machine_scope_unless_full_cleanup_is_requested() {
     free_sid(cap);
     discard(&base);
 }
+
+/// 目的：工作区共享区的只读授予算**工作区的**：落点进 Shared 环节（授给工作区能力 SID、机器级一份），
+///   不落在这一次执行的容器 SID 上；授不上只记事实（可选落点，这次执行少一条可达范围）。
+#[test]
+fn shared_read_tree_is_a_workspace_target() {
+    let _fence = crate::tests::fence_acl_guard();
+    let base = std::env::temp_dir().join("solomni-grant-targets");
+    let shared = base.join("workspaces").join("w1").join("work");
+    let spec = FencePlan {
+        agent: "probe".to_string(),
+        lease: "s1".to_string(),
+        cwd: base.join("modules").join("m0"),
+        net: false.into(),
+        home: PathBuf::new(),
+        grants: vec![crate::kernel::contracts::fence::Grant::shared_read_tree(
+            shared.clone(),
+        )],
+    };
+    let targets = grant_targets(&spec, None);
+    let got = targets
+        .iter()
+        .find(|t| t.path == shared && t.rights == RIGHTS_RO)
+        .expect("共享区要有只读落点");
+    assert_eq!(got.part, FencePart::Shared, "共享区的归属是工作区");
+    assert!(got.recursive && got.inherit, "共享区整棵可读");
+    assert!(
+        !got.part.necessary(),
+        "共享区授不上只记事实（这次执行少一条可达范围，不断围栏成立）"
+    );
+}
+
+/// 目的：同一个工作区的两个会话（两个 lease）只写一条共享区授权：ACE 授给工作区能力 SID、机器级归属，
+///   第二个会话纯命中零写，也不随会话回收（会话删光后目录删掉，ACE 随之消失）。
+/// 约束：与其它真机探针一样先做 ACL 完整往返预检（本机受限沙箱会如实跳过）。
+#[test]
+fn shared_work_root_is_granted_once_for_the_workspace() {
+    let _fence = crate::tests::fence_acl_guard();
+    let base = std::env::temp_dir().join(format!("solomni-shared-scope-{}", std::process::id()));
+    let work = base.join("workspaces").join("w1").join("work");
+    let one = base
+        .join("workspaces")
+        .join("w1")
+        .join("trees")
+        .join("w1")
+        .join("a");
+    let two = base
+        .join("workspaces")
+        .join("w1")
+        .join("trees")
+        .join("w1")
+        .join("b");
+    std::fs::create_dir_all(&work).expect("建共享区");
+    std::fs::create_dir_all(&one).expect("建第一个会话的沙箱");
+    std::fs::create_dir_all(&two).expect("建第二个会话的沙箱");
+    if !acl_round_trip(&base, "shared-scope") {
+        eprintln!(
+            "[探针] 本机做不了 ACL 完整往返（写→读回→撤）：工作区共享区归属探针跳过（不静默当作通过）"
+        );
+        discard(&base);
+        return;
+    }
+    let plan = |lease: &str, private: &Path| FencePlan {
+        agent: "probe-shared".to_string(),
+        lease: lease.to_string(),
+        cwd: private.to_path_buf(),
+        net: false.into(),
+        home: private.to_path_buf(),
+        grants: vec![crate::kernel::contracts::fence::Grant::shared_read_tree(
+            work.clone(),
+        )],
+    };
+    let home = base.clone();
+    let first = prepare_fence(&plan("s1", &one), "cmd", &home);
+    expect_granted(&first, "第一个会话授权应当成功");
+    let owned = workspace_capability_sid(&work).expect("派生工作区能力 SID");
+    let cap = owned.as_ptr() as PSID;
+    assert!(
+        has_ace_for(cap, &work, RIGHTS_RO),
+        "共享区上要有工作区能力的只读 ACE"
+    );
+    assert!(
+        first.steps.iter().any(|s| s.label == STEP_BASE),
+        "第一次要写共享区授权：{:?}",
+        first.steps
+    );
+    {
+        let rec = load_record(&home);
+        let entries: Vec<_> = rec
+            .grants
+            .iter()
+            .filter(|g| Path::new(&g.path) == work && g.sid == sid_to_string(cap))
+            .collect();
+        assert_eq!(entries.len(), 1, "同一共享区只记一条授权");
+        assert_eq!(
+            entries[0].scope,
+            GrantScope::Machine,
+            "共享区授权是机器级（授给工作区能力 SID）"
+        );
+        assert!(entries[0].owners.is_empty(), "机器级条目不记任何进程归属");
+        assert!(entries[0].recursive, "共享区是递归只读授权");
+    }
+    // 同一工作区的另一个会话：ACE 已在 → 不再写第二遍。
+    let second = prepare_fence(&plan("s2", &two), "cmd", &home);
+    expect_granted(&second, "第二个会话授权应当成功");
+    assert!(
+        !second.steps.iter().any(|s| s.label == STEP_BASE),
+        "共享区已有 ACE，第二个会话不该再写：{:?}",
+        second.steps
+    );
+    clean_all(&home).expect("全量回收应当成功");
+    assert!(
+        !has_ace_for(cap, &work, RIGHTS_RO),
+        "全量回收要撤掉工作区能力在共享区上的 ACE"
+    );
+    discard(&base);
+}

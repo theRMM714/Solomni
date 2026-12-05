@@ -113,12 +113,28 @@ pub enum Reach {
     Tree,
 }
 
+/// 目的：这条授予**算谁的**——决定授权落在谁的账上、跟谁一起回收。
+/// 约束：`Call` 是默认，一次执行一次写、随这次执行回收；`Workspace` 只出现在工作区共享区的只读授予上：
+///   共享区属于工作区（多个会话共用一棵），所以 ACE 授给工作区级能力身份、机器级归属，
+///   不随任何一次执行或任何一个会话写第二遍、也不随它们回收。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum GrantOwner {
+    /// 这一次执行（私有沙箱、模块目录、数据边界这些按调用派生的落点）。
+    #[default]
+    Call,
+    /// 会话所在的工作区（跨会话、跨执行复用同一份授权）。
+    Workspace,
+}
+
 /// 目的：一条"某个路径上给到什么访问、给到多深"的意图；平台按自己的机制落实它。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Grant {
     pub path: PathBuf,
     pub access: Access,
     pub reach: Reach,
+    /// 目的：这条授予算谁的（默认这一次执行）。
+    #[serde(default)]
+    pub owner: GrantOwner,
 }
 
 impl Grant {
@@ -128,6 +144,7 @@ impl Grant {
             path: path.into(),
             access: Access::Read,
             reach: Reach::Dir,
+            owner: GrantOwner::Call,
         }
     }
 
@@ -137,6 +154,19 @@ impl Grant {
             path: path.into(),
             access: Access::Read,
             reach: Reach::Tree,
+            owner: GrantOwner::Call,
+        }
+    }
+
+    /// 目的：整棵子树可读，且这份授予算**工作区的**（共享区：同一工作区的所有会话共用一份）。
+    /// 约束：只用在工作区共享区上——它是跨会话复用的落点，ACE 必须授给工作区级能力身份，
+    ///   不能授给某一次执行的容器 SID（那会随会话建删重复写、重复回收）。
+    pub fn shared_read_tree(path: impl Into<PathBuf>) -> Grant {
+        Grant {
+            path: path.into(),
+            access: Access::Read,
+            reach: Reach::Tree,
+            owner: GrantOwner::Workspace,
         }
     }
 
@@ -146,6 +176,7 @@ impl Grant {
             path: path.into(),
             access: Access::Write,
             reach: Reach::Tree,
+            owner: GrantOwner::Call,
         }
     }
 }

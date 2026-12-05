@@ -20,8 +20,11 @@ pub const LOCKS: &str = "locks";
 /// 目的：运行日志目录名（数据根下）。
 pub const LOGS: &str = "logs";
 
-/// 目的：会话记录目录名（数据根下）——转录、共享区与沙箱。
+/// 目的：会话记录目录名（数据根下）——转录、沙箱与子会话。
 pub const SESSION: &str = "session";
+
+/// 目的：工作区目录名（数据根下）——共享区、版本库与挂在上面的会话树。
+pub const WORKSPACES: &str = "workspaces";
 
 /// 目的：虚拟机与构建缓存目录名（数据根下）。
 pub const VM: &str = ".vm";
@@ -88,6 +91,13 @@ pub fn logs(install: &Path) -> PathBuf {
 /// 返回：`data/session`。
 pub fn session(install: &Path) -> PathBuf {
     data(install).join(SESSION)
+}
+
+/// 目的：工作区目录的绝对路径。
+/// 参数：`install` 安装根。
+/// 返回：`data/workspaces`。
+pub fn workspaces(install: &Path) -> PathBuf {
+    data(install).join(WORKSPACES)
 }
 
 /// 目的：虚拟机与构建缓存目录的绝对路径。
@@ -168,6 +178,7 @@ mod tests {
         assert_eq!(locks(install), root.join(STATE).join(LOCKS));
         assert_eq!(home(install), root.join(HOME));
         assert_eq!(session(install), root.join(SESSION));
+        assert_eq!(workspaces(install), root.join(WORKSPACES));
         assert_eq!(vm(install), root.join(VM));
         assert_eq!(runtimes(install), root.join(RUNTIMES));
         assert_eq!(

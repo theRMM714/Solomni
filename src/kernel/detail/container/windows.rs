@@ -227,6 +227,24 @@ pub(crate) fn module_capability_sid(id: &str) -> Result<Vec<u8>, String> {
     derive_capability_sid(&module_capability_name(id))
 }
 
+/// 目的：每个工作区共享区一个能力名——共享区的只读 ACE 授给它，同一工作区的所有会话共用一份。
+/// 约束：由共享区的**规范化小写路径**派生（大小写不敏感，跨进程稳定）：授权那一步与启动容器那一步
+///   各算一次，必须算出同一个名字，否则 ACE 认不上。名字长短固定，落在能力名的长度上限之内。
+pub(crate) fn workspace_capability_name(path: &Path) -> String {
+    let key = path
+        .canonicalize()
+        .unwrap_or_else(|_| path.to_path_buf())
+        .to_string_lossy()
+        .to_lowercase();
+    let digest = crate::kernel::domain::hash::content_hash(key.as_bytes());
+    format!("solomni.workspace.{}", &digest[..32])
+}
+
+/// 目的：派生某个工作区共享区的能力 SID（存储自持，调用方不必 LocalFree）。
+pub(crate) fn workspace_capability_sid(path: &Path) -> Result<Vec<u8>, String> {
+    derive_capability_sid(&workspace_capability_name(path))
+}
+
 /// 目的：路径在某个根下时，取它下面第一级目录名（模块 id）。
 /// 约束：逐分量、大小写不敏感；只用于识别模块私有区，不做安全判定。
 pub(crate) fn first_component_under(path: &Path, base: &Path) -> Option<String> {
@@ -397,11 +415,32 @@ pub(crate) fn spawn_in_container(
         Some(id) => Some(module_capability_sid(&id)?),
         None => None,
     };
+    // 工作区共享区：计划里有算工作区的授予时，令牌要带上那个工作区的能力——共享区的只读 ACE
+    // 授给它（跨会话同一份），不是授给这次执行的容器 SID。同一路径只派生一次。
+    let mut workspace_paths: Vec<PathBuf> = Vec::new();
+    let mut workspace_sids: Vec<Vec<u8>> = Vec::new();
+    for grant in spec
+        .grants
+        .iter()
+        .filter(|g| g.owner == crate::kernel::contracts::fence::GrantOwner::Workspace)
+    {
+        if workspace_paths.iter().any(|p| p == &grant.path) {
+            continue;
+        }
+        workspace_paths.push(grant.path.clone());
+        workspace_sids.push(workspace_capability_sid(&grant.path)?);
+    }
     let mut attrs: Vec<SID_AND_ATTRIBUTES> = vec![SID_AND_ATTRIBUTES {
         Sid: product.as_ptr() as PSID,
         Attributes: SE_GROUP_ENABLED,
     }];
     if let Some(sid) = module_sid.as_ref() {
+        attrs.push(SID_AND_ATTRIBUTES {
+            Sid: sid.as_ptr() as PSID,
+            Attributes: SE_GROUP_ENABLED,
+        });
+    }
+    for sid in &workspace_sids {
         attrs.push(SID_AND_ATTRIBUTES {
             Sid: sid.as_ptr() as PSID,
             Attributes: SE_GROUP_ENABLED,
@@ -529,3 +568,36 @@ pub(crate) fn run_in_container_at(
 pub(crate) fn run_in_container(sid: PSID, spec: &FencePlan, command: &str) -> Result<i32, String> {
     run_in_container_at(sid, spec, command, None)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{workspace_capability_name, workspace_capability_sid};
+    use std::path::Path;
+
+    /// 目的：工作区能力名由共享区路径派生——同一路径恒同名（授权那一步与起容器那一步各算一次），
+    ///   不同路径不同名（一个工作区的共享区不给另一个工作区开门）。
+    #[test]
+    fn workspace_capability_name_is_stable_and_path_specific() {
+        let one = Path::new(r"D:\solomni-test\workspaces\w1\work");
+        let again = Path::new(r"d:\solomni-test\workspaces\w1\work");
+        let other = Path::new(r"D:\solomni-test\workspaces\w2\work");
+        assert_eq!(
+            workspace_capability_name(one),
+            workspace_capability_name(again),
+            "大小写不同的同一个目录要算出同一个能力名（路径存在与否都一样）"
+        );
+        assert_ne!(
+            workspace_capability_name(one),
+            workspace_capability_name(other),
+            "不同工作区的共享区必须是不同的能力"
+        );
+        let name = workspace_capability_name(one);
+        assert!(name.starts_with("solomni.workspace."), "能力名要有产品前缀：{name}");
+        assert!(name.len() <= 128, "能力名要落在系统上限之内：{name}");
+        assert!(
+            workspace_capability_sid(one).is_ok(),
+            "能力 SID 要派得出来（派生规则与产品基线、模块数据能力同一条）"
+        );
+    }
+}
+

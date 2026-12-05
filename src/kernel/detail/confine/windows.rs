@@ -7,7 +7,9 @@ use super::{
     Capability, Cause, FENCE_FAILED, FencePrep, FenceStep, FenceVerdict, Piece, Sink, shell_command,
 };
 use crate::kernel::contracts::fence::FencePlan;
-use crate::kernel::detail::container::{first_component_under, module_capability_sid};
+use crate::kernel::detail::container::{
+    first_component_under, module_capability_sid, workspace_capability_sid,
+};
 use crate::kernel::detail::io::env;
 use std::sync::OnceLock;
 use std::time::Instant;
@@ -336,6 +338,48 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
             }
             continue;
         }
+        // 工作区共享区是**工作区**的落点：同一工作区的所有会话共用一条只读 ACE，授给工作区级能力身份。
+        // 机器级条目（scope=machine）：第一个会话写一次，之后零写；不随会话建删写、也不随会话回收。
+        if target.part == FencePart::Shared {
+            // 盘根拒写（纵深防御）：往盘根授递归 ACE 会触发整盘继承重算。正常路径上共享区恒在产品内，
+            // 这条只防"工作区被绑到了盘根"这类结构外输入。
+            if path.parent().is_none() {
+                record(
+                    &mut prep,
+                    target.part,
+                    target.path.clone(),
+                    "工作区共享区落在盘根上：不能对整盘授递归只读，请把工作区放回产品目录".to_string(),
+                );
+                continue;
+            }
+            let owned = match workspace_capability_sid(path) {
+                Ok(sid) => sid,
+                Err(e) => {
+                    record(&mut prep, target.part, target.path.clone(), e);
+                    continue;
+                }
+            };
+            let cap = owned.as_ptr() as PSID;
+            let cap_text = sid_to_string(cap);
+            if has_ace_for(cap, path, rights) {
+                continue;
+            }
+            prompt_first_write(&PROMPT_BASE, STEP_BASE);
+            let started = Instant::now();
+            match grant_machine_journaled(root, cap, &cap_text, &target, &product, None) {
+                Ok(true) => {
+                    machine_written += 1;
+                    push_step(&mut prep, STEP_BASE, started);
+                    written.push((cap_text.clone(), target.path.clone(), rights));
+                }
+                Ok(false) => {}
+                Err(e) => {
+                    eprintln!("[围栏] 工作区共享区授权未完成（{}）：{}", path.display(), e);
+                    record(&mut prep, target.part, target.path.clone(), e);
+                }
+            }
+            continue;
+        }
         // 模块私有区是**每模块数据能力**的落点：换模块只换令牌能力，不换容器身份，也不按会话反复写 ACL。
         // 机器级条目（scope=machine）不随会话释放；模块第一次被调用时写一条，之后零写。
         let module_id = (rights == RIGHTS_RW)
@@ -433,7 +477,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
     if machine_written > 0 {
         // 机器级授权的去向单独交代：它们不随会话回收，之后每次调用都不必再写。
         eprintln!(
-            "[围栏] 其中机器级授权 {} 处：授给本产品能力 SID（跨会话复用，启动对账不回收）",
+            "[围栏] 其中机器级授权 {} 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）",
             machine_written
         );
     }

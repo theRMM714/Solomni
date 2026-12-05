@@ -31,7 +31,7 @@ pub(crate) use target::*;
 pub(crate) use verify::*;
 
 /// 目的：围栏意图（`FencePlan` / `Access` / `Reach`）——授权落点清单按它算，入参形状来自契约。
-pub(crate) use crate::kernel::contracts::fence::{Access, FencePlan, Reach};
+pub(crate) use crate::kernel::contracts::fence::{Access, FencePlan, GrantOwner, Reach};
 /// 目的：容器身份（`container`）的那批符号——ACL 层要按它派生 SID、转 UTF-16、放行解释器基线。
 pub(crate) use crate::kernel::detail::container::*;
 

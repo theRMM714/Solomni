@@ -37,7 +37,9 @@ impl FencePlan {
                 .map(|a| a.read_workspace)
                 .unwrap_or(false)
             {
-                plan.grants.push(Grant::read_tree(sb.shared.clone()));
+                // 共享区是**工作区的**：授予算工作区（跨会话复用一份 ACE），不随这次执行写、也不随它回收。
+                plan.grants
+                    .push(Grant::shared_read_tree(sb.shared.clone()));
             }
             // 声明断网的模块：这一次调用的网络档收到 Off（只能收窄，会话更宽也不放行）。
             if sb.module_access.get(id).map(|a| a.net_off).unwrap_or(false) {
@@ -67,7 +69,8 @@ impl FencePlan {
             .extend(sb.module_data.values().map(Grant::write_tree));
         // 有成员模块声明读共享区时，这一场会话可能签发过那条只读授予：并集里必须有它，撤销才收得干净。
         if sb.module_access.values().any(|a| a.read_workspace) {
-            plan.grants.push(Grant::read_tree(sb.shared.clone()));
+            plan.grants
+                .push(Grant::shared_read_tree(sb.shared.clone()));
         }
         plan.normalize();
         plan
