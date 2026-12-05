@@ -140,8 +140,11 @@ function renderHistory() {
       // 记录的执行环境来自落盘 meta（h.sandbox 是声明：策略 id + 定版），能不能跑由后端视图说了算。
       const recorded = (h.sandbox && h.sandbox.policy) || '';
       const liveView = state.views.get(h.name);
+      // 树根上标出工作区名：一个工作区可以挂多棵树，界面必须让人看出这棵树归谁（子会话沿树继承，不重复标）。
+      const ws = (!h.parent && h.workspace) ? (state.workspaces || []).find((w) => w.id === h.workspace) : null;
       mode.textContent = app.typeLabel(h.kind) +
         (liveView && liveView.sandbox_ready === false ? '·执行环境不可用' + (recorded ? '（' + recorded + '）' : '') : '') +
+        (ws ? '·工作区 ' + ws.name : '') +
         (h.workspace_missing ? '·工作区不存在' : '');
       const pencil = ui.iconButton({ icon: 'pencil', label: '会话操作', tip: '', cls: 'hpen' });
       pencil.onclick = (e) => { e.stopPropagation(); ui.menu(pencil, historyMenu(h)); };
@@ -288,8 +291,13 @@ async function openHistory(name) {
       done: true, awaiting: null, readonly: true, fold: {}, scroll: {},
     };
     const hist = (state.history || []).find((x) => x.name === name);
-    s.workspace = (hist && hist.workspace) || null;
-    s.workspace_missing = !!(hist && hist.workspace_missing);
+    s.workspace_id = (hist && hist.workspace) || '';
+    const wsTop = (state.workspaces || []).find((w) => w.id === s.workspace_id) || null;
+    s.workspace_name = (wsTop && wsTop.name) || s.workspace_id;
+    s.workspace_policy = (wsTop && wsTop.policy) || '';
+    s.workspace_policy_label = (wsTop && wsTop.policy_label) || '';
+    s.workspace_root = (wsTop && wsTop.root) || null;
+    s.workspace_missing = !!(hist && hist.workspace_missing) || !!(s.workspace_id && !wsTop);
     s.run = (hist && hist.run) || 'active';
     // 历史回放也显示累计花费：累计量、开关与保底都是落盘事实（meta），不是运行态。
     const meta = r.meta || {};
@@ -332,10 +340,11 @@ async function archiveHistory(name) { await app.archiveSession(name); }
 async function restoreHistory(name) { await app.restoreArchive(name); }
 
 async function deleteHistory(name) {
-  // 外部工作区不归本产品所有：删除只删会话目录，必须先说清“工作区文件保留”。
   const sess = state.sessions.get(name);
-  if (sess && sess.workspace) {
-    if (!(await ui.confirmBox('删除会话', '删除会话「' + name + '」？记录与版本库将被永久删除；工作区 ' + sess.workspace + ' 里的文件会保留，不会被删除。', '删除'))) return;
+  // 工作区绑的是**外部目录**：目录不归本产品，删会话不动那里的文件——先把"保留"说清。
+  if (sess && sess.workspace_root) {
+    const wsName = sess.workspace_name || sess.workspace_id || '';
+    if (!(await ui.confirmBox('删除会话', '删除会话「' + name + '」？记录与版本库将被永久删除；工作区「' + wsName + '」绑的是外部目录 ' + sess.workspace_root + '，那里的文件保留，不会被删除。', '删除'))) return;
     try {
       await api('POST', '/api/history/' + encodeURIComponent(name) + '/delete', {});
       if (state.sessions.has(name)) {
@@ -367,9 +376,11 @@ async function deleteHistory(name) {
       const u = usage.agents[a];
       if (u && u.files) areas.push('· 沙箱 ' + a + '/：' + u.files + ' 个文件（' + u.bytes + ' 字节）');
     }
+    const wsName = (sess && (sess.workspace_name || sess.workspace_id)) || '';
     const text = '会话「' + name + '」的记录将被永久删除，它的工作区里还有 ' + usage.files +
       ' 个文件（共 ' + usage.bytes + ' 字节）：\n' + areas.join('\n') +
-      '\n这些文件也会一起删掉（子会话一并删除）。';
+      '\n这些文件也会一起删掉（子会话一并删除）。' +
+      (wsName ? '\n工作区「' + wsName + '」上如果没有别的会话树，工作区也会一并回收。' : '');
     if (!(await ui.confirmBox('删除会话与工作区文件', text, '一起删除'))) return;
   } else if (!(await ui.confirmBox('删除会话', '删除会话「' + name + '」？该会话的记录将被永久删除。', '删除'))) {
     return;

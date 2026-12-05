@@ -66,21 +66,21 @@ fn talk(
     }
 }
 
-/// 目的：工作区的一句话——绑到哪，没绑就用产品内 work/（原因另起一行说，不塞进括号）。
+/// 目的：共享区的一句话——绑了外部根就不说；没绑说原因，并交代共享区落在产品内（不塞进括号）。
 fn workspace_note(opts: &shell::Opts) {
     if let Some(why) = &opts.workspace_skip {
         term::line(&term::ink(
             theme::Ink::Dim,
-            &format!("[提示] {}；本次会话用产品内 work/", why),
+            &format!("[提示] {}；这次新建的工作区共享区放在产品内 work/", why),
         ));
     }
 }
 
-/// 目的：建完会话的第一行：会话名 + 这次的工作区（绑了才写路径；没绑由 `workspace_note` 说明）。
+/// 目的：建完会话的第一行：会话名 + 这次新建工作区的共享区（绑了外部根才写路径；没绑由 `workspace_note` 说明）。
 fn opened_line(what: &str, sid: &str, opts: &shell::Opts) -> String {
     match &opts.workspace {
         Some(root) => format!(
-            "（{} {} —— 工作区 {}，输入消息，Ctrl+C 两次离开）",
+            "（{} {} —— 共享区 {}，输入消息，Ctrl+C 两次离开）",
             what,
             sid,
             root.display()

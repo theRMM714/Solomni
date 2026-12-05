@@ -748,6 +748,8 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         "session_types": faces.work.session_types()?,
         // 工作台选择（要不要版本控制）：缺省与每个策略的名字 / 说明都由策略自述，前端不复制一份。
         "bench_policies": faces.work.bench_choices()?,
+        // 工作区清单：新建会话时"加入已有工作区"、侧栏分组与删除确认文案都读它（前端不自己拼）。
+        "workspaces": faces.work.workspaces()?,
         "sessions": sessions,
         "history": history,
     }))

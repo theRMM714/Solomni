@@ -25,9 +25,9 @@ pub(crate) struct Opts {
     pub(crate) interactive: bool,
     /// 目的：转录中心里 `web` 不带端口时的缺省值。
     pub(crate) web_port: u16,
-    /// 目的：启动目录收成的工作区根（None = 会话用产品内 work/）。
+    /// 目的：启动目录收成的工作区**外部根**（None = 新建工作区的共享区用产品内 work/）。
     pub(crate) workspace: Option<std::path::PathBuf>,
-    /// 目的：没绑工作区的原因（启动目录不能当工作区时的一句话；`--no-workspace` 时为空）。
+    /// 目的：没有外部根的原因（启动目录不能当共享区时的一句话；`--no-workspace` 时为空）。
     pub(crate) workspace_skip: Option<String>,
     /// 目的：这次启动的会话不建版本控制（`--no-version-control`，工作台策略 plain）。
     pub(crate) no_version_control: bool,

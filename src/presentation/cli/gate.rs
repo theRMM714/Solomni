@@ -500,9 +500,10 @@ pub(crate) fn create_session_action(faces: &Faces, ask: SessionAsk<'_>) -> Resul
     if let Some(t) = task {
         args["task"] = serde_json::json!(t);
     }
-    // 启动目录收成的工作区（`--no-workspace` 或判定不过时没有）：绑定与校验都在后端。
+    // 启动目录 = 这次新建工作区的外根部（`--no-workspace` 或判定不过时没有）：绑定与校验都在后端。
+    // 工作区 id 只由「加入已有工作区」给，CLI 不加入已有工作区——每个会话按自己的名字建一个工作区。
     if let Some(w) = workspace {
-        args["workspace"] = serde_json::json!(w.to_string_lossy());
+        args["root"] = serde_json::json!(w.to_string_lossy());
     }
     // 工作台声明：用户显式关掉版本控制，或选了无沙箱（无沙箱只能不版本控制）才给。
     if let Some(b) = bench.or(none.then_some(crate::units::business::workbench::api::PLAIN_POLICY))

@@ -34,7 +34,7 @@ function renderReadonly(s) {
   const note = doc.createElement('span');
   note.className = 'readonly-note';
   if (s.workspace_missing) {
-    note.textContent = '工作区已不存在：恢复目录或删除会话后才能启用（当前只能查看记录）';
+    note.textContent = '工作区记录已被删（它的目录已经不在）：这条会话只能查看记录，请删掉后重建';
     bar.appendChild(note);
     return;
   }

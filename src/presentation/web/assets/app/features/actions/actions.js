@@ -122,7 +122,7 @@ function withdrawAgree(agent) {
 
 async function activateFlow() {
   const s = app.activeSession();
-  if (s && s.workspace_missing) { ui.notice('工作区已不存在', '这条会话绑定的工作区已不可达：恢复目录或删除会话后再启用。', 'err'); return; }
+  if (s && s.workspace_missing) { ui.notice('工作区已不存在', '这条会话所在的工作区记录已被删（目录也一起没了）：只能查看记录，删掉后重建才能继续。', 'err'); return; }
   // 只读历史视图，或活动视图被「停止会话」冻结之后：这是它们唯一的解冻入口。
   if (!s || s.activating) return;
   if (!s.readonly && s.run !== 'stopped') return;
