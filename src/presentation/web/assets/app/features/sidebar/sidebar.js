@@ -140,14 +140,13 @@ function renderHistory() {
   const known = new Map(places.map((w) => [w.id, w]));
   // 工作区段：按后端给的顺序铺；每行下面是它的树（树的根按 parent 递归展开）。
   for (const ws of places) {
-    const mine = roots.filter((h) => h.workspace === ws.id);
-    wsBox.appendChild(workspaceRow(ws, mine.length));
+    wsBox.appendChild(workspaceRow(ws, (ws.trees || []).length));
     if (state.wsClosed.has(ws.id)) continue;
     const into = doc.createElement('div');
     into.className = 'ws-kids';
     // 从空父名起画这棵工作区的树（branch 画的是「某个父下面的子」）；accept 只放本工作区的树进来。
     branch('', into, by, (h) => h.workspace === ws.id);
-    if (!mine.length) {
+    if (!(ws.trees || []).length) {
       const empty = doc.createElement('div');
       empty.className = 'ws-empty';
       empty.textContent = '（这个工作区还没有会话：点 + 开一个）';
@@ -172,7 +171,7 @@ function renderHistory() {
     }
     branch('', box, by, (h) => !known.has(h.workspace));
   }
-  if (!items.length) {
+  if (!items.length && !places.length) {
     const empty = doc.createElement('div');
     empty.textContent = '（还没有历史会话）';
     box.appendChild(empty);
