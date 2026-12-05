@@ -89,9 +89,7 @@ impl TreeLayout {
         }
         // 清点失败就不猜：留着工作区比误删用户的目录安全。
         let empty = matches!(self.workspace.trees(&self.id), Ok(t) if t.is_empty());
-        if empty
-            && let Err(e) = self.workspace.remove(&self.id)
-        {
+        if empty && let Err(e) = self.workspace.remove(&self.id) {
             self.log.warn(
                 "lifecycle::delete_tree",
                 &format!("回收空工作区未完成（{}）：{}", self.id, e),

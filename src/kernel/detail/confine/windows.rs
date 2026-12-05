@@ -348,7 +348,8 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
                     &mut prep,
                     target.part,
                     target.path.clone(),
-                    "工作区共享区落在盘根上：不能对整盘授递归只读，请把工作区放回产品目录".to_string(),
+                    "工作区共享区落在盘根上：不能对整盘授递归只读，请把工作区放回产品目录"
+                        .to_string(),
                 );
                 continue;
             }

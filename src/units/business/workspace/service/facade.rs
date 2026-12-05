@@ -113,22 +113,12 @@ impl Workspace for WorkspaceService {
         self.dirs.tree_roots(&top, tree, agents)
     }
 
-    fn files(
-        &self,
-        workspace: &str,
-        tree: &str,
-        agents: &[String],
-    ) -> Result<WorkFiles, String> {
+    fn files(&self, workspace: &str, tree: &str, agents: &[String]) -> Result<WorkFiles, String> {
         let top = self.dirs.read(workspace)?;
         self.dirs.tree_files(&top, tree, agents)
     }
 
-    fn usage(
-        &self,
-        workspace: &str,
-        tree: &str,
-        agents: &[String],
-    ) -> Result<WorkUsage, String> {
+    fn usage(&self, workspace: &str, tree: &str, agents: &[String]) -> Result<WorkUsage, String> {
         let top = self.dirs.read(workspace)?;
         self.dirs.tree_usage(&top, tree, agents)
     }

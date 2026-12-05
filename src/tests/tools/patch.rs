@@ -17,7 +17,10 @@ pub(crate) fn patch_channel_writes_files_without_json_escaping() {
     );
     let raw = format!("{{\"type\":\"tool\",\"name\":\"patch\"}}\n{}", body);
     let io = Arc::new(InMemorySysIo::new());
-    io.seed(&["w", "trees", "w", "m0", "note.txt"], "旧的第一行\n第二行\n");
+    io.seed(
+        &["w", "trees", "w", "m0", "note.txt"],
+        "旧的第一行\n第二行\n",
+    );
     let mut member = BTreeMap::new();
     member.insert(
         "m0".to_string(),
@@ -248,7 +251,11 @@ pub(crate) fn a_patch_whose_second_file_fails_writes_neither() {
         "{}",
         views[0].output
     );
-    assert_eq!(io.get(&["w", "trees", "w", "m0", "a.txt"]), None, "第 1 个也不许留");
+    assert_eq!(
+        io.get(&["w", "trees", "w", "m0", "a.txt"]),
+        None,
+        "第 1 个也不许留"
+    );
     assert_eq!(io.get(&["w", "trees", "w", "m0", "b.txt"]), None);
 }
 
@@ -290,7 +297,11 @@ pub(crate) fn a_patch_without_end_marker_is_refused_with_the_line() {
         "{}",
         views[0].output
     );
-    assert_eq!(io.get(&["w", "trees", "w", "m0", "out.md"]), None, "绝不落盘");
+    assert_eq!(
+        io.get(&["w", "trees", "w", "m0", "out.md"]),
+        None,
+        "绝不落盘"
+    );
 }
 
 #[test]

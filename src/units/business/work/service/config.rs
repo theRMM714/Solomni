@@ -20,7 +20,10 @@ impl Work {
     ) -> Result<SessionConfig, String> {
         let (meta, events) = self.history_open(sid)?;
         // 工作台是**工作区**的事实（建工作区时定，之后不能改）：名字与说明由策略自己给，界面只读展示。
-        let policy = self.workspace.policy(&meta.workspace.id).unwrap_or_default();
+        let policy = self
+            .workspace
+            .policy(&meta.workspace.id)
+            .unwrap_or_default();
         let bench = match self.bench_policies.get(&policy) {
             Some(p) => crate::units::business::workbench::api::BenchChoice {
                 id: p.id().to_string(),
@@ -186,7 +189,10 @@ impl Work {
         let facts = self.policies.facts(&decl)?;
         let target = decl.target(&facts);
         // 工作台与执行环境绑定：两把尺子都不能翻（改配只换执行环境，工作台是工作区的属性，不随会话改）。
-        let policy = self.workspace.policy(&meta.workspace.id).unwrap_or_default();
+        let policy = self
+            .workspace
+            .policy(&meta.workspace.id)
+            .unwrap_or_default();
         let bench = self.bench_policies.get(&policy);
         let needs_fence = bench.as_ref().map(|p| p.needs_fence()).unwrap_or(true);
         if needs_fence && !self.policies.fenced(&decl) {

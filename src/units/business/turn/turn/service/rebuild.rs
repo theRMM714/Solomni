@@ -11,9 +11,7 @@ use crate::units::business::catalog::modules::api::Module;
 use crate::units::business::catalog::registry::api::Registry;
 
 use crate::units::business::agentloop::api::{AgentSession, SessionParams};
-use crate::units::business::conversation::session::api::{
-    guest_lease_for, work_root_of,
-};
+use crate::units::business::conversation::session::api::{guest_lease_for, work_root_of};
 use crate::units::business::llm::api::{Channel, Msg};
 use crate::units::business::session_model::api::SessionMeta;
 use crate::units::business::turn_state::api::Session;
@@ -60,7 +58,10 @@ impl Turn {
         // 打开 / 重建时按 meta 刷新布局投影（会话目录可能被复制或迁移；meta 是权威）。
         let work = work_root_of(self.history.as_ref(), meta)?;
         // 工作台策略是工作区的属性：重建也要按同一条记录取，不能从会话声明里猜。
-        let policy = self.workspace.policy(&meta.workspace.id).unwrap_or_default();
+        let policy = self
+            .workspace
+            .policy(&meta.workspace.id)
+            .unwrap_or_default();
         // 过期清理开关与保底都是**工作根**的会话级事实：子会话沿根继承，自己 meta 里那份不作准。
         let root_meta = self.history.meta(&work)?;
         let freshness = (
@@ -517,7 +518,10 @@ impl Turn {
         )?;
         // 沙箱清单只有一处构造点：代理发言席也是一席，只是私有目录名与发言人不一致。
         let params = self.workspace_params_chain(meta)?;
-        let policy = self.workspace.policy(&meta.workspace.id).unwrap_or_default();
+        let policy = self
+            .workspace
+            .policy(&meta.workspace.id)
+            .unwrap_or_default();
         let shared_writable = self
             .bench_policies
             .get(&policy)

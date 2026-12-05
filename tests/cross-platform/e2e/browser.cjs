@@ -174,15 +174,20 @@ async function saveArtifacts(context, page, stamp) {
     await page.locator("#conn-text").waitFor({ state: "visible" });
     console.log("PASS 首页加载完成");
 
-    // ② 向导建会话：名称 → 从登记处选 agent → 创建
+    // ② 工作区是一等实体：先建工作区，建完直接弹「新建会话」——会话开在它里面
     workName = "ui-browser-" + Date.now();
-    await page.click("#btn-new-work");
-    await page.locator(".modal-title", { hasText: "新建工作" }).waitFor();
-    await page.fill('input[placeholder^="工作名称"]', workName);
+    await page.click("#btn-new-workspace");
+    await page.locator(".modal-title", { hasText: "新建工作区" }).waitFor();
+    await page.fill('input[placeholder^="工作区名"]', workName);
+    // 工作台默认选中登记表的缺省项：这里只确认它能提交（策略本身由登记处给）。
+    await page.locator('.modal-panel button:has-text("创建")').click();
+    await page.locator(".modal-title", { hasText: "新建会话 · " + workName }).waitFor();
+    console.log("PASS 建工作区并进入会话向导");
+    await page.fill('input[placeholder^="会话名"]', workName);
     await page.click('button:has-text("从登记处加入")');
     await page.locator(".modal-title", { hasText: "选择 agent" }).waitFor();
     await page.locator('.reg-item:has-text("单兵") button:has-text("选择")').click();
-    await page.locator(".modal-title", { hasText: "新建工作" }).waitFor();
+    await page.locator(".modal-title", { hasText: "新建会话 · " }).waitFor();
     // 执行环境必须由人在创建时选定（产品不给缺省）：按界面结构挑第一个可用项，
     // 不写死策略名；选完后工作台会按该环境自动落到可用项。
     const envField = page.locator(".wf-field").filter({
@@ -196,7 +201,7 @@ async function saveArtifacts(context, page, stamp) {
     });
     console.log("PASS 向导选定执行环境");
     await page.click('button:has-text("创建并开始")');
-    await page.locator(".modal-title", { hasText: "新建工作" }).waitFor({ state: "detached" });
+    await page.locator(".modal-title", { hasText: "新建会话 · " }).waitFor({ state: "detached" });
     const created = await waitFor(() => findSession(workName), 30000, "新会话落盘");
     console.log("PASS 向导创建会话：" + workName + "（" + created.sid + "）");
     const sid = created.sid;

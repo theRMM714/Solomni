@@ -31,20 +31,11 @@ pub trait WorkspaceStore {
     fn trees(&self, workspace: &str) -> Result<Vec<String>, String>;
     /// 目的：铺一棵会话树：`trees/<树>/` 与每个 agent 的私有沙箱目录。
     /// 约束：共享区、版本库与过滤规则属于工作区，这里不重复建。
-    fn ensure_tree(
-        &self,
-        top: &WorkspaceTop,
-        tree: &str,
-        agents: &[String],
-    ) -> Result<(), String>;
+    fn ensure_tree(&self, top: &WorkspaceTop, tree: &str, agents: &[String]) -> Result<(), String>;
     /// 目的：撤销一次失败的铺树：只删本产品刚建出的空沙箱与空树目录。
     /// 约束：调用方只在会话**从未落盘**时调用；共享区里的用户文件绝不因此被删。
-    fn discard_tree(
-        &self,
-        top: &WorkspaceTop,
-        tree: &str,
-        agents: &[String],
-    ) -> Result<(), String>;
+    fn discard_tree(&self, top: &WorkspaceTop, tree: &str, agents: &[String])
+    -> Result<(), String>;
     /// 目的：这棵树的寻址根（共享区 / 树根 / 各 agent 私沙 / 版本库）：布局机制在适配层。
     fn tree_roots(
         &self,

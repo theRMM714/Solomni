@@ -80,9 +80,9 @@ flowchart RL
 | 环 3 · 用例 | `turn` | `conversation` | 9 |
 | 环 3 · 用例 | `runtime` | `conversation` | 7 |
 | 环 3 · 用例 | `system` | `maintenance` | 6 |
+| 环 3 · 用例 | `runtime` | `lifecycle` | 5 |
 | 环 3 · 用例 | `runtime` | `proxy` | 5 |
 | 环 3 · 用例 | `collab` | `conversation` | 4 |
-| 环 3 · 用例 | `runtime` | `lifecycle` | 4 |
 | 环 3 · 用例 | `runtime` | `maintenance` | 3 |
 | 环 3 · 用例 | `lifecycle` | `conversation` | 2 |
 | 环 3 · 用例 | `lifecycle` | `collab` | 2 |

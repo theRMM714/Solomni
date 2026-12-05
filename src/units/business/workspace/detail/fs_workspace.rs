@@ -110,11 +110,7 @@ impl WorkspaceStore for FsWorkspace {
             Ok(entries) => entries,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(e) => {
-                return Err(format!(
-                    "清点工作区失败（{}）：{}",
-                    self.roots.display(),
-                    e
-                ));
+                return Err(format!("清点工作区失败（{}）：{}", self.roots.display(), e));
             }
         };
         let mut list = Vec::new();
@@ -171,9 +167,7 @@ impl WorkspaceStore for FsWorkspace {
         let path = topology::meta_file(&dir);
         fs::write(None, &path, text.as_bytes(), Expect::Any)
             .map(|_| ())
-            .map_err(|fault| {
-                format!("写工作区记录失败（{}）：{}", path.display(), fault.message)
-            })
+            .map_err(|fault| format!("写工作区记录失败（{}）：{}", path.display(), fault.message))
     }
 
     fn prepare(&self, top: &WorkspaceTop, store: bool) -> Result<(), String> {
@@ -227,12 +221,7 @@ impl WorkspaceStore for FsWorkspace {
         Ok(list)
     }
 
-    fn ensure_tree(
-        &self,
-        top: &WorkspaceTop,
-        tree: &str,
-        agents: &[String],
-    ) -> Result<(), String> {
+    fn ensure_tree(&self, top: &WorkspaceTop, tree: &str, agents: &[String]) -> Result<(), String> {
         let dir = self.dir(&top.id);
         let base = topology::tree(&dir, tree);
         fs::ensure_dir(&base).map_err(|fault| format!("建会话树失败：{}", fault.message))?;

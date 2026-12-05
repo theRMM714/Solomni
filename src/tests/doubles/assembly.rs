@@ -81,7 +81,11 @@ impl TestWork {
     }
 
     /// 目的：按名字取工作区记录；没有就按给定策略现开一个（外部根由 `bind` 先写好）。
-    fn top_of(&self, name: &str, policy: &str) -> Result<crate::units::business::workspace::api::WorkspaceTop, String> {
+    fn top_of(
+        &self,
+        name: &str,
+        policy: &str,
+    ) -> Result<crate::units::business::workspace::api::WorkspaceTop, String> {
         if let Ok(top) = self.layout.top(name) {
             return Ok(top);
         }
@@ -237,7 +241,6 @@ pub(crate) fn test_workspace_store_with_max(
         product: crate::tests::root_dir(),
     }
 }
-
 
 impl InMemoryModuleState {
     /// 目的：空覆盖起步。

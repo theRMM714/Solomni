@@ -288,7 +288,9 @@ fn workspace_double_prepares_writes_lists_and_propagates_failure() {
     ws.write_work(&top, "note.txt", b"hi").expect("写入成功");
     assert!(ws.work_has(&top, "note.txt"), "写入后必须可见");
     assert_eq!(
-        ws.tree_files(&top, "w", &["a".to_string()]).expect("列文件").work,
+        ws.tree_files(&top, "w", &["a".to_string()])
+            .expect("列文件")
+            .work,
         vec!["note.txt".to_string()]
     );
 

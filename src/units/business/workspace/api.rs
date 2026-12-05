@@ -151,5 +151,3 @@ pub trait Workspace: Send + Sync {
         agents: &[String],
     ) -> Result<crate::units::business::workbench::api::WorkUsage, String>;
 }
-
-

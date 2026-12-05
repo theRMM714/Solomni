@@ -42,27 +42,31 @@ pub struct Lifecycle {
     log: Arc<dyn Log + Send + Sync>,
 }
 
+/// 目的：组合根交给 `Lifecycle` 的入站面集合——入站面已有八个，收成结构体让调用点按名给，不再靠位置。
+/// 约束：只由 `Core` 构造；本单元不新建任何实现，全部 Arc 克隆自 runtime 的同一批入站面。
+pub struct LifecycleDeps {
+    pub history: Arc<dyn History + Send + Sync>,
+    pub versions: Arc<dyn crate::units::business::versions::api::Versions + Send + Sync>,
+    pub tools: Arc<dyn ToolExec + Send + Sync>,
+    pub vm: Arc<dyn Vm + Send + Sync>,
+    pub residents: Arc<dyn ResidentOps + Send + Sync>,
+    pub workspace: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync>,
+    pub bench_policies: Arc<dyn crate::units::business::workbench::api::BenchPolicies>,
+    pub log: Arc<dyn Log + Send + Sync>,
+}
+
 impl Lifecycle {
     /// 目的：组合根专用——与 `Core` 共享同一批入站面，不新建任何实现。
-    pub fn new(
-        history: Arc<dyn History + Send + Sync>,
-        versions: Arc<dyn crate::units::business::versions::api::Versions + Send + Sync>,
-        tools: Arc<dyn ToolExec + Send + Sync>,
-        vm: Arc<dyn Vm + Send + Sync>,
-        residents: Arc<dyn ResidentOps + Send + Sync>,
-        workspace: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync>,
-        bench_policies: Arc<dyn crate::units::business::workbench::api::BenchPolicies>,
-        log: Arc<dyn Log + Send + Sync>,
-    ) -> Lifecycle {
+    pub fn new(deps: LifecycleDeps) -> Lifecycle {
         Lifecycle {
-            history,
-            versions,
-            tools,
-            vm,
-            residents,
-            workspace,
-            bench_policies,
-            log,
+            history: deps.history,
+            versions: deps.versions,
+            tools: deps.tools,
+            vm: deps.vm,
+            residents: deps.residents,
+            workspace: deps.workspace,
+            bench_policies: deps.bench_policies,
+            log: deps.log,
         }
     }
 }

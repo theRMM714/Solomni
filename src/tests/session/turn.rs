@@ -154,7 +154,11 @@ pub(crate) fn workspace_list_reports_work_and_agent_files() {
         created_at: 0,
     };
     let f = ws
-        .tree_files(&top, "w", &["甲".to_string(), "乙".to_string(), "丙".to_string()])
+        .tree_files(
+            &top,
+            "w",
+            &["甲".to_string(), "乙".to_string(), "丙".to_string()],
+        )
         .unwrap();
     assert_eq!(
         f.work,

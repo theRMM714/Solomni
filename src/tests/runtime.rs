@@ -314,7 +314,11 @@ pub(crate) fn external_workspace_vm_session_boots_with_two_stable_mounts() {
         "复检返回的绑定根要与 meta 一致"
     );
     let session = product.join("session").join("wx");
-    let tree = product.join("workspaces").join("wx").join("trees").join("wx");
+    let tree = product
+        .join("workspaces")
+        .join("wx")
+        .join("trees")
+        .join("wx");
     assert!(tree.is_dir(), "会话树落在工作区里");
     assert!(!session.join("work").exists(), "外部绑定不建会话内 work/");
     assert_two_stable_mounts(&engine, &product, &external, "wx");
@@ -477,9 +481,7 @@ pub(crate) fn acl_fence_refuses_external_root() {
     let (mut core, product, external, _guest) = core_for_external_vm("acl-ext-refuse", engine);
     let mut spec = work("wx", SINGLE, &["a"]);
     spec.root = Some(external.clone());
-    let err = core
-        .create_work(spec)
-        .expect_err("外部根 + 本机围栏要拒");
+    let err = core.create_work(spec).expect_err("外部根 + 本机围栏要拒");
     assert!(err.contains("不能这样授"), "{err}");
     assert!(err.contains("虚拟机档"), "要给出改法：{err}");
     assert!(
@@ -504,7 +506,11 @@ pub(crate) fn external_workspace_vm_delete_stops_guest_and_keeps_external() {
     spec.sandbox = decl_of(Side::Guest, Some(&guest));
     spec.root = Some(external.clone());
     let sid = core.create_work(spec).expect("建会话").sid;
-    let session = product.join("workspaces").join("wx").join("trees").join("wx");
+    let session = product
+        .join("workspaces")
+        .join("wx")
+        .join("trees")
+        .join("wx");
     assert!(session.is_dir(), "会话树目录在");
     core.lifecycle
         .history_delete(&mut core.turn, &sid)
@@ -539,7 +545,11 @@ pub(crate) fn failed_guest_boot_cleans_external_workspace_store() {
     spec.root = Some(external.clone());
     let err = core.create_work(spec).expect_err("起不来要如实拒绝");
     assert!(err.contains("起不来"), "{}", err);
-    let session = product.join("workspaces").join("wx").join("trees").join("wx");
+    let session = product
+        .join("workspaces")
+        .join("wx")
+        .join("trees")
+        .join("wx");
     assert!(
         !session.exists(),
         "失败的准备不能让会话目录（含 .work）留下：{:?}",
@@ -958,7 +968,11 @@ pub(crate) fn prose_then_tool_envelope_keeps_prose_line_and_rebuilds_identically
         Arc::clone(&io),
     );
     // 重启后内存台账是新的：把会话引用的工作区记录接回来（真实产品里记录与目录同落盘）。
-    reopen_workspace(&core2, &sid, crate::units::business::workbench::api::VERSIONED_POLICY);
+    reopen_workspace(
+        &core2,
+        &sid,
+        crate::units::business::workbench::api::VERSIONED_POLICY,
+    );
     crate::tests::lifecycle::rewind(
         &mut core2,
         &sid,
@@ -1118,7 +1132,11 @@ pub(crate) fn native_multi_call_rebuilds_identically_to_live() {
     );
     core2.registry_mut().probe_model_tools("m").expect("探测");
     // 重启后内存台账是新的：把会话引用的工作区记录接回来（真实产品里记录与目录同落盘）。
-    reopen_workspace(&core2, &sid, crate::units::business::workbench::api::VERSIONED_POLICY);
+    reopen_workspace(
+        &core2,
+        &sid,
+        crate::units::business::workbench::api::VERSIONED_POLICY,
+    );
     let rows = transcript_rows(&events).len() as u64;
     crate::tests::lifecycle::rewind(
         &mut core2,

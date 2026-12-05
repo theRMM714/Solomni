@@ -28,10 +28,16 @@ pub(crate) fn the_default_workbench_is_versioned_and_lays_out_a_store() {
         .expect("默认工作台能建")
         .sid;
     let (meta, _) = core.history_read(&sid).expect("读回会话");
-    assert_eq!(meta.workspace.id, "w", "工作区按会话名现开，会话只记它的 id");
+    assert_eq!(
+        meta.workspace.id, "w",
+        "工作区按会话名现开，会话只记它的 id"
+    );
     let dir = product.join("workspaces").join("w");
     let record = std::fs::read_to_string(dir.join("workspace.yaml")).expect("读工作区记录");
-    assert!(record.contains("versioned"), "没选就是带围栏会话的缺省策略：{record}");
+    assert!(
+        record.contains("versioned"),
+        "没选就是带围栏会话的缺省策略：{record}"
+    );
     assert!(dir.join(".work").is_dir(), "版本控制要建版本库目录");
     assert!(dir.join("work").is_dir(), "共享区仍要建");
     assert!(dir.join("trees").join("w").is_dir(), "会话树铺在工作区下");
@@ -50,7 +56,10 @@ pub(crate) fn plain_workbench_skips_the_store_and_keeps_the_shared_area() {
     assert_eq!(meta.workspace.id, "w");
     let dir = product.join("workspaces").join("w");
     let record = std::fs::read_to_string(dir.join("workspace.yaml")).expect("读工作区记录");
-    assert!(record.contains("plain"), "会话选了 plain，工作区就按 plain 建：{record}");
+    assert!(
+        record.contains("plain"),
+        "会话选了 plain，工作区就按 plain 建：{record}"
+    );
     assert!(!dir.join(".work").exists(), "不版本控制就不该留版本库目录");
     assert!(dir.join("work").is_dir(), "共享区仍要建");
     assert!(dir.join("trees").join("w").join("a").is_dir(), "私沙仍要建");
@@ -160,7 +169,12 @@ pub(crate) fn vm_stable_root_is_the_workspace_not_the_session_tree() {
     };
     let (rw_one, ro_one) = stable_roots(&boxes(&tree_one));
     let (rw_two, ro_two) = stable_roots(&boxes(&tree_two));
-    assert_eq!(rw_one, vec![workspace.clone()], "稳定根是工作区根：{:?}", rw_one);
+    assert_eq!(
+        rw_one,
+        vec![workspace.clone()],
+        "稳定根是工作区根：{:?}",
+        rw_one
+    );
     assert_eq!(rw_one, rw_two, "换一棵会话树不改变挂载点");
     assert!(ro_one.is_empty() && ro_two.is_empty(), "稳定根本身整棵可写");
     assert!(
@@ -196,6 +210,9 @@ pub(crate) fn vm_stable_roots_keep_the_external_shared_area() {
         codec: None,
     };
     let (rw, _ro) = stable_roots(&boxes);
-    assert_eq!(rw, vec![external, workspace], "两条稳定根：外共享区 + 工作区");
+    assert_eq!(
+        rw,
+        vec![external, workspace],
+        "两条稳定根：外共享区 + 工作区"
+    );
 }
-

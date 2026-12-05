@@ -467,7 +467,9 @@ pub(crate) struct ReadyActivation {
 pub(crate) use crate::units::business::work::service::{PreparedEdit, PreparedWork, Work};
 // 虚拟机稳定挂载根的两条纯计算（会话树根 → 工作区根）：用例直接验它们，不必起 guest。
 #[cfg(test)]
-pub(crate) use crate::units::business::work::service::guest_job::{check_stable_roots, stable_roots};
+pub(crate) use crate::units::business::work::service::guest_job::{
+    check_stable_roots, stable_roots,
+};
 
 /// 目的：建代理会话要落进 `meta` 的那几项——工作名、授予时刻、执行环境声明与外部工作区。
 pub(crate) struct ProxySeed<'a> {

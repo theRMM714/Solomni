@@ -635,7 +635,6 @@ fn create_session_and_config_carry_chara_as_a_snapshot() {
     assert_eq!(meta.agents[0].chara, "会话里临时改的人设");
 }
 
-
 /// 目的：工作区先于会话——动作面先落一个工作区，会话只加入它（名字不再自动开工作区）。
 /// 为什么：多会话共用一个工作区时，删除一个会话不能回收别人用的授权；回收的单位是工作区。
 #[test]
@@ -758,8 +757,14 @@ fn delete_workspace_takes_its_trees_and_sessions_with_it() {
     };
     assert_eq!(v["workspace"], "ws-del");
     assert_eq!(v["sessions"], 2, "两棵会话树一起删：{v}");
-    assert!(faces.work.workspaces().expect("列工作区").is_empty(), "工作区要回收");
-    assert!(faces.history.list().expect("历史").is_empty(), "会话记录要一起删");
+    assert!(
+        faces.work.workspaces().expect("列工作区").is_empty(),
+        "工作区要回收"
+    );
+    assert!(
+        faces.history.list().expect("历史").is_empty(),
+        "会话记录要一起删"
+    );
     // 原地再用这个名字开会话：工作区不存在了，如实报错而不是偷偷新建。
     let err = faces
         .actions

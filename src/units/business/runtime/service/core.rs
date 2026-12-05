@@ -151,14 +151,16 @@ impl Core {
             flows,
         );
         let lifecycle = crate::units::business::lifecycle::api::Lifecycle::new(
-            Arc::clone(&history),
-            Arc::clone(&versions),
-            Arc::clone(&tools),
-            Arc::clone(&vm),
-            Arc::clone(&residents),
-            Arc::clone(&workspace),
-            Arc::clone(&bench_policies),
-            Arc::clone(&log),
+            crate::units::business::lifecycle::api::LifecycleDeps {
+                history: Arc::clone(&history),
+                versions: Arc::clone(&versions),
+                tools: Arc::clone(&tools),
+                vm: Arc::clone(&vm),
+                residents: Arc::clone(&residents),
+                workspace: Arc::clone(&workspace),
+                bench_policies: Arc::clone(&bench_policies),
+                log: Arc::clone(&log),
+            },
         );
         let c = Core {
             prompt: Arc::clone(&prompt),
@@ -713,7 +715,9 @@ impl Core {
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
-    pub fn workspaces(&self) -> Result<Vec<crate::units::business::work::api::WorkspaceView>, String> {
+    pub fn workspaces(
+        &self,
+    ) -> Result<Vec<crate::units::business::work::api::WorkspaceView>, String> {
         self.work.workspaces()
     }
 

@@ -78,9 +78,7 @@ pub(crate) fn grant_targets(plan: &FencePlan, root: Option<&Path>) -> Vec<GrantT
             Access::Write => (RIGHTS_RW, write_part(plan, &grant.path)),
             // 工作区共享区：授予算工作区的（授给工作区级能力身份，跨会话只写一份，见 confine 的授权步骤）。
             // 先于下面两条判：同样的路径在别的组合里是"这次执行的只读根"，这里换的是**归属**。
-            Access::Read if grant.owner == GrantOwner::Workspace => {
-                (RIGHTS_RO, FencePart::Shared)
-            }
+            Access::Read if grant.owner == GrantOwner::Workspace => (RIGHTS_RO, FencePart::Shared),
             // 计划里的只读根（会话的 `AccessPlan` / 模块目录）：只写只读 ACE，
             // **授给该 agent 自己的容器 SID**——不能授给共享组（那等于向任意容器程序开放用户数据）。
             Access::Read if !recursive => (RIGHTS_RO, FencePart::AuthorizedRead),
