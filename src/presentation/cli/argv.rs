@@ -18,7 +18,7 @@ pub(crate) const FLAGS: &[Flag] = &[
         long: "--root",
         short: None,
         value: Some("dir"),
-        desc: "工作区根目录，默认当前目录",
+        desc: "共享区绑的外部根目录，默认当前目录（这次新建的工作区用它）",
         hidden: false,
     },
     Flag {
@@ -53,7 +53,7 @@ pub(crate) const FLAGS: &[Flag] = &[
         long: "--no-workspace",
         short: None,
         value: None,
-        desc: "不把启动目录当外部工作区：这次启动的会话都用产品内 work/",
+        desc: "不把启动目录当外部根：这次新建的工作区的共享区用产品内 work/",
         hidden: false,
     },
     Flag {
@@ -130,7 +130,7 @@ pub(crate) struct Flags {
     pub(crate) port: Option<u16>,
     pub(crate) plain: bool,
     pub(crate) no_anim: bool,
-    /// 目的：不把启动目录当外部工作区（会话沿用产品内 work/）。
+    /// 目的：不把启动目录当外部根（新建工作区的共享区沿用产品内 work/）。
     pub(crate) no_workspace: bool,
     /// 目的：这次启动的会话不建版本控制（工作台策略 plain）。
     pub(crate) no_version_control: bool,
@@ -504,13 +504,13 @@ mod tests {
         );
     }
 
-    /// 目的：`--no-workspace` 是布尔开关：写一次就关掉「启动目录当工作区」，带值要报错。
+    /// 目的：`--no-workspace` 是布尔开关：写一次就关掉「启动目录当共享区的外部根」，带值要报错。
     #[test]
     fn no_workspace_is_a_boolean_switch() {
         assert!(run(&["--no-workspace"]).expect("合法").no_workspace);
         assert!(
             !run(&["--web"]).expect("缺省不关").no_workspace,
-            "缺省仍把启动目录当工作区"
+            "缺省仍把启动目录当共享区的外部根"
         );
         let err = run(&["--no-workspace=1"]).expect_err("布尔旗不带值");
         assert!(err.contains("不带值"), "{err}");

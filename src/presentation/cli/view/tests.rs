@@ -8,7 +8,7 @@ use crate::presentation::faces::Faces;
 use crate::units::business::runtime::api::Handle;
 use crate::units::business::work::api::{
     AgentSuggestion, FilesView, RuntimeDiagnosis, RuntimeReport, SandboxChoices, SessionConfig,
-    SessionEdit, SessionTypeView, SessionView, WorkOpened, WorkOps, WorkSpec,
+    SessionEdit, SessionTypeView, SessionView, WorkOpened, WorkOps, WorkSpec, WorkspaceView,
 };
 
 use crate::tests::doubles::{
@@ -289,6 +289,9 @@ impl WorkOps for FakeCore {
     }
     fn suggest_models(&self, _: &str, _: &str) -> Result<Vec<AgentSuggestion>, String> {
         Err("没装推荐".into())
+    }
+    fn workspaces(&self) -> Result<Vec<WorkspaceView>, String> {
+        Err("没装工作区清单".into())
     }
     fn session_types(&self) -> Result<Vec<SessionTypeView>, String> {
         Err("没装类型表".into())

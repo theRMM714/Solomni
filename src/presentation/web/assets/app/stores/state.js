@@ -22,6 +22,8 @@ export function createState() {
     types: [],
     // 工作台表（后端按组合根登记的策略给）：新建向导的单选组照它画，缺省项也由它给。
     bench_policies: { default: '', policies: [] },
+    // 工作区清单（后端按工作区记录给）：新建向导的"加入哪个工作区"、侧栏分组与删除文案都查它。
+    workspaces: [],
     history: [],
     settings: { ...DEFAULT_SETTINGS },
     admission: null,
@@ -86,7 +88,12 @@ function newSession(v, h) {
     shell: v.shell || null,
     work: null, workAt: 0, workDirty: false, workError: '',
     readonly: false, hydrated: false, buffer: [],
-    workspace: v.workspace || (h && h.workspace) || null,
+    // 工作区是会话的**父实体**：id 来自会话记录，名字 / 策略 / 外部根来自工作区清单（侧栏与删除文案用它）。
+    workspace_id: v.workspace_id || (h && h.workspace) || '',
+    workspace_name: v.workspace_name || (h && h.workspace) || '',
+    workspace_policy: v.workspace_policy || '',
+    workspace_policy_label: v.workspace_policy_label || '',
+    workspace_root: v.workspace_root || null,
     workspace_missing: !!(v.workspace_missing || (h && h.workspace_missing)),
   };
 }
@@ -106,6 +113,13 @@ function align(state, cur, v) {
   cur.sandbox = v.sandbox;
   cur.sandbox_ready = v.sandbox_ready;
   cur.sandbox_missing = v.sandbox_missing || [];
+  // 工作区事实（名字 / 策略 / 外部根 / 是否还在）随快照刷新：删了工作区要当场标红。
+  if (v.workspace_id) cur.workspace_id = v.workspace_id;
+  if (v.workspace_name) cur.workspace_name = v.workspace_name;
+  cur.workspace_policy = v.workspace_policy || cur.workspace_policy;
+  cur.workspace_policy_label = v.workspace_policy_label || cur.workspace_policy_label;
+  cur.workspace_root = v.workspace_root || null;
+  cur.workspace_missing = !!v.workspace_missing;
   cur.permission_profile = v.permission_profile || cur.permission_profile;
   cur.permission_label = v.permission_label || cur.permission_label;
   if (v.thinking !== undefined) cur.thinking = v.thinking || null;
@@ -138,6 +152,7 @@ export function projectSnapshot(state, s) {
   state.agents = s.agents || [];
   state.types = s.session_types || [];
   state.bench_policies = s.bench_policies || { default: '', policies: [] };
+  state.workspaces = s.workspaces || [];
   state.history = s.history || [];
   state.views = new Map((s.sessions || []).map((v) => [v.sid, v]));
   state.running = new Set(
