@@ -79,35 +79,37 @@ function lampDot(lamp) {
   return dot;
 }
 
-/* 工作区一行：折叠钮 + 名字 + 策略与树数 + 「+」（在这个工作区里开会话）。
+/* 工作区一行：名字 + 「+」（在这个工作区里开会话）+ 「⋯」（删除）。
+ * 整行都是折叠开关：点名字这一条就收起 / 展开，不另设箭头——多一个箭头就多一个要瞄准的点。
  * 会话树**按工作区分组**：树的根一定归某个工作区，空工作区也占一行（否则新建完看不见入口）。
  * 折叠态记在 state.wsClosed 里：默认全展开，用户收起过的不再被重画抢回去。 */
-function workspaceRow(ws, trees) {
+function workspaceRow(ws) {
   const closed = state.wsClosed.has(ws.id);
+  const label = ws.name || ws.id;
   const row = doc.createElement('div');
-  row.className = 'ws-item';
-  const t = doc.createElement('button');
-  t.type = 'button';
-  t.className = 'history-toggle' + (closed ? '' : ' open');
-  t.title = closed ? '展开这个工作区的会话' : '收起这个工作区的会话';
-  t.setAttribute('aria-label', t.title);
-  t.appendChild(ui.icon('chevron'));
-  t.onclick = (e) => {
-    e.stopPropagation();
+  row.className = 'ws-item' + (closed ? ' closed' : '');
+  row.setAttribute('role', 'button');
+  row.tabIndex = 0;
+  row.setAttribute('aria-expanded', closed ? 'false' : 'true');
+  row.title = label + '\n' + (ws.root ? ws.root : '共享区在产品内') +
+    (ws.policy_label || ws.policy ? '（' + (ws.policy_label || ws.policy) + '）' : '');
+  const toggle = () => {
     if (closed) state.wsClosed.delete(ws.id); else state.wsClosed.add(ws.id);
     renderHistory();
   };
+  row.onclick = toggle;
+  row.onkeydown = (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    toggle();
+  };
   const name = doc.createElement('span');
-  name.className = 'ws-name'; name.textContent = ws.name;
-  name.title = (ws.root ? ws.root : '产品内') + (ws.policy_label || ws.policy ? '（' + (ws.policy_label || ws.policy) + '）' : '');
-  const mode = doc.createElement('span');
-  mode.className = 'ws-mode';
-  mode.textContent = (ws.policy_label || '') + ' · ' + (trees ? trees + ' 棵树' : '空');
+  name.className = 'ws-name'; name.textContent = label;
   const add = ui.iconButton({ icon: 'plus', label: '在这个工作区开会话', tip: '在这个工作区开会话', cls: 'ws-add' });
   add.onclick = (e) => { e.stopPropagation(); openWizard(ws); };
   const more = ui.iconButton({ icon: 'more', label: '工作区操作', tip: '', cls: 'ws-more' });
   more.onclick = (e) => { e.stopPropagation(); ui.menu(more, workspaceMenu(ws)); };
-  row.appendChild(t); row.appendChild(name); row.appendChild(mode); row.appendChild(add); row.appendChild(more);
+  row.appendChild(name); row.appendChild(add); row.appendChild(more);
   return row;
 }
 
@@ -192,8 +194,13 @@ function renderHistory() {
   const mode = state.wsMode === 'archived' ? 'archived' : 'active';
   renderWsTabs(mode);
   // 活跃路径的祖先自动展开一次（切换会话时）；用户手动折叠后不再被抢回去。
+  // 判据绑在「切到了哪个会话」上：只有换了会话才展开它所在的工作区，
+  // 否则每次重画（点折叠、切档、刷新）都会把用户刚收起的那一行抢回展开态。
   const active = items.find((x) => x.name === state.activeSid);
-  if (active && active.workspace) state.wsClosed.delete(active.workspace);
+  if (state.autoOpenWsFor !== state.activeSid) {
+    state.autoOpenWsFor = state.activeSid;
+    if (active && active.workspace) state.wsClosed.delete(active.workspace);
+  }
   if (state.autoOpenedFor !== state.activeSid) {
     state.autoOpenedFor = state.activeSid;
     for (const n of activePath()) {
@@ -214,7 +221,7 @@ function renderHistory() {
   const known = new Map(places.map((w) => [w.id, w]));
   // 工作区段：按后端给的顺序铺；每行下面是它的树（树的根按 parent 递归展开）。
   for (const ws of places) {
-    wsBox.appendChild(workspaceRow(ws, (ws.trees || []).length));
+    wsBox.appendChild(workspaceRow(ws));
     if (state.wsClosed.has(ws.id)) continue;
     const into = doc.createElement('div');
     into.className = 'ws-kids';

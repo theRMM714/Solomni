@@ -1049,6 +1049,38 @@ setTimeout(async () => {
       if (!historyRunTag) loadErrors.push("侧栏运行态检查：" + act + " / " + arch + " / 归档档：" + archText + archAll);
     } catch (e) { loadErrors.push("侧栏运行态检查失败：" + e.message); }
   }
+  // **工作区行就是折叠开关**：整行点一下就收起，重画不把用户刚收起的那行抢回展开态；
+  // 行里只给工作区名字（不再夹策略名与"几棵树"这类统计）。
+  let workspaceFold = false;
+  if (!loadErrors.length) {
+    try {
+      const r = vm.runInNewContext(
+        "(function () {" +
+          " state.sessions = new Map(); state.views = new Map();" +
+          " state.workspaces = [{ id: 'w1', name: '工作区甲', policy: 'plain', policy_label: '无版本控制', trees: ['p'] }];" +
+          " state.history = [{ name: 'p', kind: 'single', ts: 1, done: false, run: 'active', sandbox: { policy: 'none' }, parent: null, workspace: 'w1' }];" +
+          " state.activeSid = 'p'; state.wsMode = 'active'; state.wsClosed = new Set(); state.autoOpenWsFor = undefined;" +
+          " renderHistory();" +
+          " const box = document.querySelector('#workspace-list');" +
+          " const row = box.children[0];" +
+          " const name = (row.children || []).filter(function (c) { return String(c.className) === 'ws-name'; })[0];" +
+          " const flat = (row.children || []).map(function (c) { return String(c.textContent); }).join('|');" +
+          " const openKids = box.children.length;" +
+          " row.onclick();" +                    // 点整行 = 收起
+          " renderHistory();" +                    // 重画一次（活跃会话没变）
+          " const afterFold = box.children.length;" +
+          " const closedCls = String(box.children[0].className).indexOf('closed') >= 0;" +
+          " box.children[0].onclick();" +          // 再点一次 = 展开
+          " const afterOpen = box.children.length;" +
+          " state.workspaces = []; state.history = []; state.activeSid = null; state.wsClosed = new Set();" +
+          " return { name: name && name.textContent, flat, openKids, afterFold, closedCls, afterOpen }; })()",
+        sandbox
+      );
+      workspaceFold = r.name === '工作区甲' && r.flat.indexOf('棵树') < 0
+        && r.openKids === 2 && r.afterFold === 1 && r.closedCls && r.afterOpen === 2;
+      if (!workspaceFold) loadErrors.push("工作区折叠检查：" + JSON.stringify(r));
+    } catch (e) { loadErrors.push("工作区折叠检查失败：" + e.message); }
+  }
   // 围栏横幅：本机缺文件系统 / 网络围栏时显示；都可用时隐藏。
   let fenceBanner = false;
   if (!loadErrors.length) {

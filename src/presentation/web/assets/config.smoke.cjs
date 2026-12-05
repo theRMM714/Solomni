@@ -354,7 +354,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const wsBox = reg.get("#workspace-list");
   const wsRows = findByClass(wsBox, "ws-item");
   check("workspace: 每个工作区一行", wsRows.length === 2, "rows=" + wsRows.length);
-  check("workspace: 行里带工作台与树数", allText(wsRows[0]).indexOf("版本控制") >= 0, allText(wsRows[0]));
+  // 行里只给工作区名字：策略与"几棵树"这类统计不进这一行（详情靠悬停提示）。
+  check("workspace: 行里只给工作区名字", allText(wsRows[0]).trim() === "ws-versioned", allText(wsRows[0]));
+  // 整行就是折叠开关：点一下收起它下面的树，再点一下展开（没有单独的箭头要找）。
+  // 重画会换掉整棵 DOM，所以每次点之前重新取那一行（跟真实点击一样）。
+  const rowNow = () => findByClass(wsBox, "ws-item")[0];
+  check("workspace: 整行可点（接线在行上）", typeof rowNow().onclick === "function");
+  const kidsBefore = findByClass(wsBox, "ws-kids").length;
+  rowNow().onclick();
+  const kidsFolded = findByClass(wsBox, "ws-kids").length;
+  rowNow().onclick();
+  const kidsBack = findByClass(wsBox, "ws-kids").length;
+  check("workspace: 点整行收起 / 再点展开", kidsBefore === 2 && kidsFolded === 1 && kidsBack === 2,
+    kidsBefore + " / " + kidsFolded + " / " + kidsBack);
   const wsAdds = findByClass(wsBox, "ws-add");
   check("workspace: 空工作区也有「+ 开会话」入口",
     wsAdds.length === 2 && wsAdds.every((b) => typeof b.onclick === "function"));
