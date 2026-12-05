@@ -17,6 +17,7 @@
 | `src/units/business/work/domain.rs` | 建工作的纯逻辑：工作名校验、模块去重、单会话合并、工作形态文案、开场事实判定 |
 | `src/units/business/work/service.rs` | 工作方法族的入口：`Work` 的入站面与两段结果（`PreparedWork` / `PendingWork` / `PreparedEdit`）、模块声明的能力表、运行包重建判据 |
 | `src/units/business/work/service/create.rs` | 建工作两段与 guest 启动：占名、备工作区、装通道、起 guest、失败撤销；代理会话的创建与启动目录收成外部工作区的 `ambient_workspace` 也在这一处 |
+| `src/units/business/work/service/place.rs` | 创建落点与回滚：`Place` / `Discard` / `Rollback`、按名字落一个工作区（`land_workspace`）、解析落点（`resolve_place`：子会话沿父链继承、顶层加入已有工作区或新建）；靠写访问控制项成立的围栏在这里拒绝外部共享区（`fences_owned_targets` / `refuse_external_root`） |
 | `src/units/business/work/service/config.rs` | 会话配置读写：配置视图、改配两段、权限档提交、围栏撤权、配置记录落盘 |
 | `src/units/business/work/service/views.rs` | 会话与文件视图：在世会话 × 历史的并集、继续判据、文件视图 / 上传 / 日志 / 提交恢复 |
 | `src/units/business/work/service/model.rs` | 调用参数与思考档：流式与预算取值、思考片段、树上可用思考档、按根设置 |
