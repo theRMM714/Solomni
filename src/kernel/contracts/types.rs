@@ -138,7 +138,7 @@ pub struct ViewLetterChange {
     pub letter: String,
     /// 目的：被换掉的旧字母——没换过就是 `None`。
     pub replaced_from: Option<String>,
-    /// 目的：已改名待重建的环境目录（沙箱内的 `.venv` / `venv` / `node_modules`）。
+    /// 目的：已改名待重建的环境目录（工作区里 agent 私沙与产品内共享区的 `.venv` / `venv` / `node_modules`，相对工作区根）。
     pub retired: Vec<String>,
 }
 

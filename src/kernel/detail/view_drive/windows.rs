@@ -682,7 +682,7 @@ mod imp {
     /// 参数：root = 产品根；want = 用户指定的字母（"S"、"S:" 都认）。
     /// 返回：定下的字母、换字母时的旧字母与被标成待重建的环境目录。
     /// 约束：目标字母必须空闲（映射到本根算空：那是上次崩掉的孤儿）；换字母会撤掉旧字母的映射与
-    ///   条目，并把会话沙箱里容器生成的环境改名（坐标记的是旧字母，必须重建才算干净）。
+    ///   条目，并把工作区里（agent 私沙与产品内共享区）容器生成的环境改名（坐标记的是旧字母，必须重建才算干净）。
     pub(super) fn reserve(root: &Path, want: Option<&str>) -> Result<ViewLetterChange, String> {
         let root = normalize_root(root)?;
         let _lock = lock_view(&root)?;
@@ -872,19 +872,23 @@ pub fn reserve_view_letter(root: &Path, want: Option<&str>) -> Result<ViewLetter
 /// node 的 .bin 相对链），换字母后这些坐标全部失效，必须重建。
 const GENERATED_ENVS: [&str; 3] = [".venv", "venv", "node_modules"];
 
-/// 目的：换字母后，把会话沙箱里容器生成的环境改名成 `<原名>.stale-<旧字母>`——下次在沙箱里生成时重建。
+/// 版本库目录名：产品元数据（历史按内容哈希寻址），不是容器生成的环境，退役扫描跳过。
+/// 与 workspace 单元 topology::STORE 同名；kernel 不反向依赖业务单元，这里钉住名字。
+const VERSION_STORE: &str = ".work";
+
+/// 目的：换字母后，把工作区里（agent 私沙与产品内共享区）容器生成的环境改名成 `<原名>.stale-<旧字母>`——下次在沙箱里生成时重建。
 /// 为什么改名而不是删除：容器里生成的目录从外面看不出归属，删了无法挽回；改名既保留内容，又让工具
 ///   必须按新字母重新生成。
-/// 返回：被改名的路径（相对会话根），调用方据此给人读回执。
-/// 约束：只认 `GENERATED_ENVS` 这几个约定名；只扫会话根下 `ENV_SCAN_DEPTH` 层；符号链接 / 目录联接
-///   一概不碰（目标可能在会话根之外，改名会动到别人的东西）；单个目录失败只记一行，不影响启动。
+/// 返回：被改名的路径（相对工作区根），调用方据此给人读回执。
+/// 约束：只认 `GENERATED_ENVS` 这几个约定名；只扫工作区根下 `ENV_SCAN_DEPTH` 层；版本库 `VERSION_STORE`
+///   与符号链接 / 目录联接一概不碰（目标可能在工作区根之外，改名会动到别人的东西）；单个目录失败只记一行，不影响启动。
 fn retire_generated_envs(root: &Path, old: &str) -> Vec<String> {
-    /// 覆盖 `session/<工作>/<agent>/<项目>/.venv` 这类深度。
-    const ENV_SCAN_DEPTH: usize = 5;
-    let session = crate::kernel::domain::layout::session(root);
+    /// 覆盖 `workspaces/<工作区>/trees/<树>/<agent>/<项目>/.venv` 这类深度，多留一层余量。
+    const ENV_SCAN_DEPTH: usize = 7;
+    let workspaces = crate::kernel::domain::layout::workspaces(root);
     let tag = old.trim_end_matches(':').to_ascii_lowercase();
     let mut out = Vec::new();
-    let mut stack = vec![(session.clone(), 1usize)];
+    let mut stack = vec![(workspaces.clone(), 1usize)];
     while let Some((dir, depth)) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
@@ -897,6 +901,9 @@ fn retire_generated_envs(root: &Path, old: &str) -> Vec<String> {
                 continue;
             }
             let name = entry.file_name().to_string_lossy().into_owned();
+            if name.eq_ignore_ascii_case(VERSION_STORE) {
+                continue;
+            }
             if GENERATED_ENVS
                 .iter()
                 .any(|known| known.eq_ignore_ascii_case(&name))
@@ -905,7 +912,7 @@ fn retire_generated_envs(root: &Path, old: &str) -> Vec<String> {
                 match std::fs::rename(entry.path(), &target) {
                     Ok(()) => out.push(
                         target
-                            .strip_prefix(&session)
+                            .strip_prefix(&workspaces)
                             .unwrap_or(&target)
                             .display()
                             .to_string(),
