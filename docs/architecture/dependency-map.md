@@ -1,7 +1,7 @@
 <!-- docs-template: spec -->
 # 依赖地图
 > 定位：单元之间依赖边的唯一权威：跨环与同环各有哪几条边、各多少处、怎么重算、漂移怎么判。
-> 效力：规范｜核对：2026-11-28｜依据：`layers.yaml`、`tests/gates/structure/layers.js`、`tests/gates/structure/graph.js`、`tests/docs-sync.mjs`
+> 效力：规范｜核对：2026-12-05｜依据：`layers.yaml`、`tests/gates/structure/layers.js`、`tests/gates/structure/graph.js`、`tests/docs-sync.mjs`
 
 ## 适用与判据
 - 要看「谁依赖谁」读本文；环号、环间规则（H1/H2）与同环 rank 的定义以 [layers.md](layers.md) 为准，本文只把边摊开成可核对的两张表与一张环图。
@@ -33,7 +33,7 @@ flowchart RL
 
 ## 二、同环：没有层，只有先后
 - 同环边只许指向 rank 更低的单元，rank 由同环边现算（`ranksOf`），成环即判红；这张表就是 rank 的原料，扇出（引用处数）只回执、不设预算。
-- 同环互用只有三种正当处置：合并成一个单元、把被引的形状下沉到环 1、端口反转（内层声明、外层实现）。
+- 同环互用的正当处置以 [layers.md](layers.md) 为准；本文只摊开边，不复述处置。
 
 <!-- BEGIN:dependency-same -->
 | 环 | 从 | 到 | 引用处 |

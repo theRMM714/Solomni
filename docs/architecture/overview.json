@@ -11,7 +11,7 @@
       "url": "https://github.com/theRMM714/Solomni",
       "provider": "github",
       "link_mode": "web",
-      "revision": "d9dad33e76612716f4010dbd0323e7ea2456133f"
+      "revision": "046b92c8438eb66bbad305dec4942589876f723e"
     }
   },
   "layout": {
@@ -44,7 +44,7 @@
       "id": "pres",
       "type": "frontend",
       "label": "屏面",
-      "sublabel": "11 屏 · 47 处引用单元",
+      "sublabel": "11 屏 · 51 处引用单元",
       "tag": "src/presentation",
       "sources": [
         {
@@ -86,8 +86,8 @@
       "id": "ring1",
       "type": "backend",
       "label": "环 1 纯",
-      "sublabel": "4 个单元 · 无 IO",
-      "tag": "exec_model · permission · registry_model · taskchain",
+      "sublabel": "5 个单元 · 无 IO",
+      "tag": "exec_model · permission · registry_model · taskchain · tool_names",
       "sources": [
         {
           "path": "src/units/pure/"
@@ -101,7 +101,7 @@
       "id": "kernel",
       "type": "backend",
       "label": "环 0 内核",
-      "sublabel": "38 个机制 · 24 个 api 面",
+      "sublabel": "38 个机制 · 25 个 api 面",
       "tag": "src/kernel",
       "sources": [
         {
@@ -145,27 +145,27 @@
       "id": "pres-ring3",
       "from": "pres",
       "to": "ring3",
-      "label": "屏 → 用例 47 处"
+      "label": "屏 → 用例 19 处"
     },
     {
       "id": "ring3-ring2",
       "from": "ring3",
       "to": "ring2",
-      "label": "80 条 / 582 处",
+      "label": "86 对 / 633 处",
       "variant": "emphasis"
     },
     {
       "id": "ring2-ring1",
       "from": "ring2",
       "to": "ring1",
-      "label": "193 处直接引用",
+      "label": "111 处直接引用",
       "variant": "dashed"
     },
     {
       "id": "ring2-kernel",
       "from": "ring2",
       "to": "kernel",
-      "label": "24 个 api 面",
+      "label": "25 个 api 面",
       "variant": "default"
     }
   ],
@@ -183,9 +183,9 @@
       "dot": "emerald",
       "title": "规模",
       "items": [
-        "33 个单元 · 9 个用例单元",
-        "136 条单元依赖边 · 82 条机制边",
-        "38 个内核机制 · 24 个 api 面"
+        "34 个单元 · 9 个用例单元",
+        "193 条单元依赖边 · 87 条机制边",
+        "38 个内核机制 · 25 个 api 面"
       ]
     },
     {
@@ -193,7 +193,7 @@
       "title": "层间接口",
       "items": [
         "单元之间只经 api 面协作",
-        "内核对外只暴露 24 个 api 面",
+        "内核对外只暴露 25 个 api 面",
         "依赖地图与环表随门禁同一次重算"
       ]
     }
