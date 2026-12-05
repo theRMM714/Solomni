@@ -11,7 +11,7 @@
 ## 一、两张表与字段
 
 - 工具**是什么**在 `systools/tools.yaml`（一句话说明、参数契约、能不能并发）；**谁能拿到它**不在这张表里——由若干**工具来源**各自交 id（见 §二）。
-- 来源的端口在 `src/units/business/session_model/domain/tools.rs`（`ToolSource`：`id` + `offer(TurnCtx)`）；会话类型表（`systools/profiles.yaml`）只声明**挂哪几个来源**与**系统工具**的 id，`systools/names.yaml` 是布局的第三份（`data/session/<工作>/` 的保留目录名），与工具面无关。
+- 来源的端口在 `src/units/business/session_model/domain/tools.rs`（`ToolSource`：`id` + `offer(TurnCtx)`）；会话类型表（`systools/profiles.yaml`）只声明**挂哪几个来源**与**系统工具**的 id，`systools/names.yaml` 是布局的第三份（工作区目录 `data/workspaces/<工作区>/` 的保留目录名），与工具面无关。
 - 代码里**不得**出现"哪个参与者能调哪个工具"的名单：只有三个动作——**来源按上下文自己交 id**（`src/units/business/agentloop/domain/sources.rs` 的五个实现）、**装配机把来源交的 id 去重成面**（`src/units/business/agentloop/domain/assemble.rs` 的 `assemble`，唯一实现）、**按面校验调用**（`src/units/business/agentloop/engine/tools.rs` 的 `face_has`）。
 
 ```yaml
@@ -205,8 +205,8 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 
 | 占位符 | 运行时替换为 | 可达范围 |
 | --- | --- | --- |
-| `{{work_root}}` | 本次工作共享区根：默认 `data/session/<工作名>/work/`，根会话绑定外部工作区时是该目录的绝对路径（**主副本**）；虚拟机档由路径桥渲染成 guest 内写法（内部布局落在会话树挂载点下，外部绑定时落在外部工作区挂载点下） | 本工作内 agent 的内置文件工具（**只读**：写会被拒绝，写入走 `work_commit` + `work_push`）；容器里的进程（shell / 模块工具）读不到它，要就地处理先 `work_pull` |
-| `{{sandbox_root}}` | 该 agent 私有沙箱 `data/session/<工作名>/<agent实例名>/` 的绝对路径 | 只有它自己（**永远全权**） |
+| `{{work_root}}` | 本次工作的共享区根：工作区默认的 `data/workspaces/<工作区>/work/`，工作区绑了外部根时是该目录的绝对路径（**主副本**）；虚拟机档由路径桥渲染成 guest 内写法（内部布局落在工作区挂载点下，外部根落在外部工作区挂载点下） | 本工作内 agent 的内置文件工具（**只读**：写会被拒绝，写入走 `work_commit` + `work_push`）；容器里的进程（shell / 模块工具）读不到它，要就地处理先 `work_pull` |
+| `{{sandbox_root}}` | 该 agent 私有沙箱 `data/workspaces/<工作区>/trees/<树>/<agent实例名>/` 的绝对路径 | 只有它自己（**永远全权**） |
 | `{{module_roots}}` | 该 agent 使用的模块目录的绝对路径（只读表头 + 一行一个；无模块时给「成员模块目录：无」） | 只有使用该模块的 agent（**对 agent 的内置文件工具永久只读**：agent 只有使用权；模块工具 / 服务进程可写自己的私有区（`data/modules/<id>/userdata`）） |
 
 - **越界即拒绝**：
