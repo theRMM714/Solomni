@@ -170,6 +170,44 @@ impl Work {
         })
     }
 
+    /// 目的：单独开一个工作区（不带会话）——工作区的名字由用户给，绑了外部目录时名字就是目录名。
+    /// 约束：本机 / 虚拟两侧都还不知道，外部根按**虚拟侧**过策略（网络路径留给虚拟机档；加入时按会话档位再复核）。
+    ///   同名同根同策略再来一次是幂等的（`ensure`）：重复选同一个目录不会报错，也不会建出第二个工作区。
+    pub(crate) fn open_workspace(
+        &self,
+        spec: crate::units::business::workspace::api::WorkspaceSpec,
+        probe: &dyn HostProbe,
+    ) -> Result<WorkspaceView, String> {
+        let product = crate::units::business::workspace::api::product_root(&self.root, probe);
+        let side = crate::units::pure::exec_model::api::Side::Guest;
+        let mut spec = spec;
+        if let Some(raw) = spec.root.clone() {
+            let root = crate::units::business::workspace::api::resolve(&raw, side, &product, probe)?;
+            let name = root
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(str::trim)
+                .filter(|n| !n.is_empty())
+                .ok_or_else(|| {
+                    format!(
+                        "无法从目录名得到工作区名：{}（换一个目录：工作区名就是目录名）",
+                        root.display()
+                    )
+                })?;
+            spec.name = name.to_string();
+            spec.root = Some(root);
+        }
+        let ctx = crate::units::business::workspace::api::PlaceCtx {
+            product: &product,
+            side,
+            probe,
+        };
+        let top = self
+            .workspace
+            .ensure(&spec, &ctx, self.bench_policies.as_ref())?;
+        self.workspace_view(&top)
+    }
+
     /// 目的：解析本次创建落在**哪个工作区**——只有顶层会话能新建工作区或加入一个已有工作区；
     ///   子会话沿父链继承同一个工作区，不接受自选（工作区与围栏档是整棵树的事实）。
     /// 返回：落点（工作区记录 + 声明 + 这次是不是新开的工作区，失败回滚要连它一起撤）。
@@ -237,6 +275,11 @@ impl Work {
                         "共享区由工作区决定：工作区「{}」已经绑好，会话不能再指定根",
                         top.id
                     ));
+                }
+                // 工作区的外部根按**这次会话的档位**再复检一次：建工作区时还不知道跑在哪一侧，
+                // 本机档不能加入网络路径的工作区（建工作区时按虚拟侧放过了）。
+                if let Some(root) = top.root.as_ref() {
+                    crate::units::business::workspace::api::recheck(root, side, &product, probe)?;
                 }
                 (top, false)
             }

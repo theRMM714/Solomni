@@ -369,10 +369,16 @@ impl Work {
         if let Some(r) = rollback.as_mut() {
             r.holds(agent_names.clone());
         }
+        // 外部根只在**这个工作区的第一棵树**建出来时导入一次：工作区可以先单独建、后建会话；
+        // 已经有树的工作区早就有历史，重导会造出第二个初始提交。
+        let first_tree = self
+            .workspace
+            .trees(&place.decl.id)
+            .map(|t| t.is_empty())
+            .unwrap_or(false);
         self.workspace
             .ensure_layout(&place.decl.id, &root, &agent_names)?;
-        // 只在新开的工作区绑外部根时导入一次：复用别人的工作区时它早就有历史，重导会造出第二个初始提交。
-        if place.created
+        if first_tree
             && place.top.root.is_some()
             && let Some(policy) = self.bench_policies.get(&place.top.policy)
             && let Err(e) = policy.import_root(&root, crate::kernel::api::procs::unix_seconds())
@@ -845,9 +851,14 @@ impl Work {
             .policies
             .access(&meta.sandbox, &meta.facts, &effective)?;
         // 代理会话自己就是一整棵树（没有子会话）：树名 = 工作名。
+        let first_tree = self
+            .workspace
+            .trees(&place.decl.id)
+            .map(|t| t.is_empty())
+            .unwrap_or(false);
         self.workspace
             .ensure_layout(&place.decl.id, name, &[PROXY_PRIVATE_DIR.to_string()])?;
-        if place.created
+        if first_tree
             && place.top.root.is_some()
             && let Some(policy) = self.bench_policies.get(&place.top.policy)
             && let Err(e) = policy.import_root(name, crate::kernel::api::procs::unix_seconds())
