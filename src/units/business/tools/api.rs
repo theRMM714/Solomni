@@ -1,6 +1,6 @@
 //! 目的：工具单元的入站面——其它单元与呈现层只准用这里（不许碰 `domain` / `ports`）。
 //! 管：`Tools`（拿总表与保留名）与 `ToolExec`（执行外部工具 / shell / 内置工具、释放围栏授权）两个 trait，并重导出领域共享类型；席的面由会话单元按总表合成。
-//! 不管：实现与机制（在 `service/` / `detail/`）；端口定义（在 `ports.rs`）。
+//! 不管：实现与机制（在 `service/` / `detail/`）；端口定义（在 `ports.rs`）；系统工具保留名词汇（在 `pure::tool_names`，消费方直接向下取）。
 //! 联动：实现见 `service.rs`；`runtime` 等消费方只持 `Arc<dyn Tools>` / `Arc<dyn ToolExec>`。
 
 pub use crate::units::business::tools::domain::budget::{
@@ -30,9 +30,7 @@ pub use crate::units::business::tools::domain::shell::{
 #[cfg(test)]
 pub use crate::units::business::tools::domain::systool::HUMAN_ACTIONS;
 pub use crate::units::business::tools::domain::systool::{
-    DELETE, EDIT, GREP, LIST, Observations, PATCH, READ, REPORT, SHELL, ToolNotes, ToolOutcome,
-    WRITE, arg_fault_text, is_builtin, is_exec, is_freeform, is_human_action, names, patch_decl,
-    refuse, tool_notes,
+    Observations, ToolNotes, ToolOutcome, arg_fault_text, is_human_action, patch_decl, tool_notes,
 };
 pub use crate::units::business::tools::domain::table::{SystemTools, action_audit};
 

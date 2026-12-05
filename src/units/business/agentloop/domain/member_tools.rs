@@ -289,7 +289,7 @@ pub trait CoreVerify {
 
 impl CoreVerify for MemberTools {
     fn is_readonly(&self, name: &str) -> bool {
-        use crate::units::business::tools::api::{GREP, LIST, READ};
+        use crate::units::pure::tool_names::api::{GREP, LIST, READ};
         matches!(name, READ | LIST | GREP)
             && self.face.builtin_tools.contains_key(name)
             && self.face.allowed.iter().any(|n| n == name)
@@ -385,7 +385,7 @@ impl MemberTools {
         // 传输方式随通道变：原生写进 body 参数，信封跟在信封之后；不能烘死成一种通道的说法。
         if ids
             .iter()
-            .any(|i| i == crate::units::business::tools::api::PATCH)
+            .any(|i| i == crate::units::pure::tool_names::api::PATCH)
         {
             parts.push(self.face.notes.patch_guide.clone());
             parts.push(if native {

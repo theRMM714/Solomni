@@ -8,6 +8,9 @@ use crate::units::business::tools::domain::systool::*;
 use crate::units::business::tools::ports::{Expect, Mutation, SysIo, WriteFault, WriteOp};
 use crate::units::business::workbench::api::{Area, Bench};
 use crate::units::business::workbench::api::{GateItem, Need, VersionRef};
+use crate::units::pure::tool_names::api::{
+    DELETE, EDIT, GREP, LIST, PATCH, READ, REPORT, WRITE, is_freeform,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 /// 目的：把门禁拒绝同时写进 output 与结构化说明（稳定错误码供 UI / 模型分流）。

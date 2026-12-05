@@ -117,7 +117,7 @@ pub(crate) fn module_tools_may_not_take_builtin_names() {
     assert!(
         crate::units::business::catalog::modules::api::check_tools(
             &m.manifest,
-            &crate::units::business::tools::api::names(),
+            &crate::units::pure::tool_names::api::names(),
         )
         .is_ok(),
         "普通工具名可用"
@@ -128,7 +128,7 @@ pub(crate) fn module_tools_may_not_take_builtin_names() {
             .insert(name.to_string(), decl("python tools/x.py"));
         let why = crate::units::business::catalog::modules::api::check_tools(
             &m.manifest,
-            &crate::units::business::tools::api::names(),
+            &crate::units::pure::tool_names::api::names(),
         )
         .unwrap_err();
         assert!(why.contains("保留名"), "内置工具名要拒收：{}", why);

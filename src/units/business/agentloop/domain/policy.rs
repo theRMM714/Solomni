@@ -142,7 +142,7 @@ pub fn default_policy() -> Arc<dyn Policy> {
 /// 目的：一个能力组覆盖哪些工具 id——来源（发放）与策略（抑制）共用这一份映射，避免两处漂。
 /// 参数：ability = 能力组 id（`fs-read` / `fs-write` / `exec` / `shared-write`）；不认识的组给空。
 pub fn ids_of(ability: &str) -> &'static [&'static str] {
-    use crate::units::business::tools::api as t;
+    use crate::units::pure::tool_names::api as t;
     match ability {
         FS_READ => &[t::READ, t::LIST, t::GREP],
         FS_WRITE => &[t::WRITE, t::EDIT, t::PATCH, t::DELETE],
@@ -170,13 +170,13 @@ mod tests {
     fn a_declared_action_asks_before_it_runs() {
         let sources: Vec<String> =
             vec![crate::units::business::session_model::api::SOURCE_AGENT.to_string()];
-        let ask = [crate::units::business::tools::api::WRITE.to_string()];
+        let ask = [crate::units::pure::tool_names::api::WRITE.to_string()];
         assert!(matches!(
             verdict_of(
                 "asking",
                 &[],
                 &ask,
-                &req(crate::units::business::tools::api::WRITE, &sources)
+                &req(crate::units::pure::tool_names::api::WRITE, &sources)
             ),
             Verdict::Ask { .. }
         ));
@@ -185,7 +185,7 @@ mod tests {
                 "asking",
                 &[],
                 &ask,
-                &req(crate::units::business::tools::api::READ, &sources)
+                &req(crate::units::pure::tool_names::api::READ, &sources)
             ),
             Verdict::Allow
         ));
@@ -197,13 +197,13 @@ mod tests {
         let sources: Vec<String> =
             vec![crate::units::business::session_model::api::SOURCE_AGENT.to_string()];
         let deny = [FS_WRITE.to_string()];
-        let ask = [crate::units::business::tools::api::WRITE.to_string()];
+        let ask = [crate::units::pure::tool_names::api::WRITE.to_string()];
         assert!(matches!(
             verdict_of(
                 "both",
                 &deny,
                 &ask,
-                &req(crate::units::business::tools::api::WRITE, &sources)
+                &req(crate::units::pure::tool_names::api::WRITE, &sources)
             ),
             Verdict::Deny(_)
         ));
@@ -216,7 +216,7 @@ mod tests {
             vec![crate::units::business::session_model::api::SOURCE_AGENT.to_string()];
         let card = ask_card(
             "甲",
-            &req(crate::units::business::tools::api::WRITE, &sources),
+            &req(crate::units::pure::tool_names::api::WRITE, &sources),
             "要你点头",
         );
         assert_eq!(card.role, "tools");
@@ -226,7 +226,7 @@ mod tests {
         assert_eq!(card.kind, "policy");
         assert_eq!(
             card.payload["tool"],
-            crate::units::business::tools::api::WRITE
+            crate::units::pure::tool_names::api::WRITE
         );
     }
 
@@ -251,16 +251,16 @@ mod tests {
                 Verdict::Deny(_)
             )
         };
-        assert!(deny(crate::units::business::tools::api::WRITE));
+        assert!(deny(crate::units::pure::tool_names::api::WRITE));
         assert!(deny(
             crate::units::business::workbench::api::SHARED_TOOLS[1]
         ));
-        assert!(!deny(crate::units::business::tools::api::READ));
-        assert!(!deny(crate::units::business::tools::api::SHELL));
+        assert!(!deny(crate::units::pure::tool_names::api::READ));
+        assert!(!deny(crate::units::pure::tool_names::api::SHELL));
         let open = LoopPolicy::none();
         assert!(!matches!(
             open.decide(&ToolRequest {
-                tool: crate::units::business::tools::api::WRITE,
+                tool: crate::units::pure::tool_names::api::WRITE,
                 sources: &sources,
                 loop_id: "execute",
                 role: "executor"

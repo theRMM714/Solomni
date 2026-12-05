@@ -402,7 +402,7 @@ pub fn converse_with(
         let freeform_tool = reply
             .tools
             .iter()
-            .any(|t| crate::units::business::tools::api::is_freeform(&t.name));
+            .any(|t| crate::units::pure::tool_names::api::is_freeform(&t.name));
         let mut repaired: Option<String> = None;
         if !aborted
             && !freeform_tool
@@ -539,7 +539,7 @@ pub fn converse_with(
                             .get(&c.name)
                             .cloned()
                             .unwrap_or((None, c.name.clone()));
-                        if !crate::units::business::tools::api::is_freeform(&tool) {
+                        if !crate::units::pure::tool_names::api::is_freeform(&tool) {
                             return Planned::new(module, tool, c.args_json.clone());
                         }
                         match decode_freeform(ctx, &tool, &c.args_json) {
@@ -766,7 +766,7 @@ pub fn converse_with(
                 // 自由格式工具（patch）只能单发：它的输入是**信封之后的那段正文**（不必转义），
                 // 显示正文只认信封**之前**那段——补丁内容不该被当成 AI 发言渲染出来。
                 if invokes.len() == 1
-                    && crate::units::business::tools::api::is_freeform(&invokes[0].name)
+                    && crate::units::pure::tool_names::api::is_freeform(&invokes[0].name)
                 {
                     reply.text = invokes[0].lead.clone();
                 }
@@ -774,7 +774,7 @@ pub fn converse_with(
                     .iter()
                     .map(|t| {
                         // 自由格式的正文在信封之后（不必转义），普通工具的参数仍是一段 JSON。
-                        let args = if crate::units::business::tools::api::is_freeform(&t.name) {
+                        let args = if crate::units::pure::tool_names::api::is_freeform(&t.name) {
                             t.body.clone()
                         } else {
                             t.args_json.clone()

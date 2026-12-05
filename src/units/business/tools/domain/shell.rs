@@ -6,7 +6,8 @@
 use crate::kernel::api::note::Note;
 use crate::kernel::api::note::codes;
 use crate::units::business::tools::domain::schema::ToolSchema;
-use crate::units::business::tools::domain::systool::{SHELL, arg_fault_text};
+use crate::units::business::tools::domain::systool::arg_fault_text;
+use crate::units::pure::tool_names::api::SHELL;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

@@ -1,26 +1,17 @@
 //! 目的：核心自带内置工具（read / write / edit / patch / delete / list / grep）的纯规则——参数校验、取缺省值、拼回执、观察账本。
 //! 管：按 `systools/tools.yaml` 的声明校验参数、取缺省值与拼回执；**参数契约不在本文件里**（声明在工具表，本文件只按声明行事）。
-//! 不管：执行策略（名字固定、放行、寻址、根内校验、改动前的"读过"证据）在 runtime；读写机制在 `SysIo` 端口（适配层）。
+//! 不管：保留名与内置 / 执行 / 自由格式判定在 `pure::tool_names`；执行策略（名字固定、放行、寻址、根内校验、改动前的"读过"证据）在 runtime；读写机制在 `SysIo` 端口（适配层）。
 //! 联动：由 `service/systool.rs` 调用；路径一律真实绝对路径（根目录经提示词册如实告知），模块声明的外部工具与内置工具同一套路径。
 
 use crate::units::business::prompt::api::{Prompt, Segment};
 use crate::units::business::tools::api::{ArgFault, ToolSchema};
 use crate::units::business::workbench::api::Bench;
+use crate::units::pure::tool_names::api::{GREP, LIST, PATCH, READ, SHELL};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// 目的：一次工具执行结果的形状：**归 kernel 共享**——内置、模块与核心自有工具同一形状（R6）。
 pub use crate::kernel::api::types::ToolOutcome;
-
-pub const READ: &str = "read";
-pub const WRITE: &str = "write";
-pub const EDIT: &str = "edit";
-pub const PATCH: &str = "patch";
-pub const DELETE: &str = "delete";
-pub const LIST: &str = "list";
-pub const GREP: &str = "grep";
-/// 目的：执行类系统工具——一次性 shell（机制在 kernel 的 ProcessRunner / guest，不在 SysIo）。
-pub const SHELL: &str = "shell";
 
 /// 目的：单次读取回传的字符上限（超出如实截断，并在回执里给出接着读的 offset）。
 /// 约束：必须低于 budget::MAX_RESULT_CHARS，给文件头与“接着读”提示留余量——否则发送前还会被
@@ -45,10 +36,6 @@ pub const MAX_GREP_CONTEXT: usize = 10;
 pub const MAX_GREP_FILES: usize = 5_000;
 /// 目的：grep 回执正文的字符上限（`max` 条 × 单行上限之后仍要落在结果预算内）。
 pub const MAX_GREP_CHARS: usize = crate::kernel::api::budget::MAX_RESULT_CHARS - 2_000;
-
-/// 目的：执行席的**回报**工具：不碰文件，只把"做完了什么"承载成一次工具调用。
-///    为什么是工具而不是正文 JSON：回报会驱动核心（判节点完成），属于核心操作（见 tools-and-roles.md）。
-pub const REPORT: &str = "submit_report";
 
 /// 目的：**人的命令面**——呈现层（CLI / Web 动作目录）对外暴露的那些动作 id。
 /// 约束：只回答「这条动作有没有人的入口」，不是授权：会话里的工具面由来源各自交出（见 session_model
@@ -104,38 +91,6 @@ pub const HUMAN_ACTIONS: &[&str] = &[
 pub fn is_human_action(id: &str) -> bool {
     HUMAN_ACTIONS.contains(&id)
 }
-/// 目的：内置工具名（保留名）。
-///    与 systools/tools.yaml 的 tools 是同一份名单，测试「builtin_tool_book_is_the_one_source_of_names_and_paths」锁死两者一致。
-pub fn is_builtin(name: &str) -> bool {
-    name == READ
-        || name == WRITE
-        || name == EDIT
-        || name == PATCH
-        || name == DELETE
-        || name == LIST
-        || name == GREP
-        || name == REPORT
-}
-
-/// 目的：这个系统工具名是不是执行类（shell）——不是 SysIo 内置文件工具，但同样按系统工具面发放与校验。
-pub fn is_exec(name: &str) -> bool {
-    name == SHELL
-}
-
-/// 目的：系统工具保留名清单（拼错误提示、模块工具不得占用）。
-pub fn names() -> Vec<String> {
-    vec![
-        READ.to_string(),
-        WRITE.to_string(),
-        EDIT.to_string(),
-        PATCH.to_string(),
-        DELETE.to_string(),
-        LIST.to_string(),
-        GREP.to_string(),
-        REPORT.to_string(),
-        SHELL.to_string(),
-    ]
-}
 
 /// 目的：patch 在**原生通道**上的声明：参数只有一个 body。
 ///    原生协议要求参数是 JSON 对象，补丁正文只能当**字符串值**传，因此换行 / 引号必须按 JSON 转义；
@@ -155,14 +110,6 @@ pub fn patch_decl() -> crate::units::business::llm::api::ToolDecl {
             "additionalProperties": false,
         }),
     }
-}
-
-/// 目的：自由格式工具：输入不是普通 JSON 参数，而是**一大段原样文本**。
-///    原生通道把它放在 `body` 参数里（JSON 字符串，换行写 \n；写漏由核心兜底修补）；
-///    信封通道放在信封之后的正文里（那段不转义）。
-///    存在的理由：块语法本身不必逐行转义，这是真实会话里反复出事的点。
-pub fn is_freeform(name: &str) -> bool {
-    name == PATCH
 }
 
 /// 目的：工具说明块的**素材**（装配期算一次，随回合注入）：patch 语法、两种传输说明、模块工具清单、模块工具参数。
@@ -592,14 +539,6 @@ pub fn arg_fault_text(name: &str, schema: &ToolSchema, fault: &ArgFault) -> Stri
     };
     let signature = format!("{}\n{}", name, schema.render_for_prompt());
     format!("{}。{}", why, signature)
-}
-
-/// 目的：越权调用：这一席没有这个工具（它的面由参与者位决定）——**如实拒绝**，不执行。
-pub fn refuse(name: &str) -> ToolOutcome {
-    fail(format!(
-        "这一席没有工具 {}：机制段没发给它（越权调用一律不执行）。",
-        name
-    ))
 }
 
 pub(crate) fn fail(msg: String) -> ToolOutcome {

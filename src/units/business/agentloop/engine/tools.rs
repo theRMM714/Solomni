@@ -98,12 +98,12 @@ pub(crate) fn run_branch(
         // **按这一回合的工具面校验**：不在面里的调用一律如实拒绝（不静默执行、也不当表态）。
         (
             String::new(),
-            crate::units::business::tools::api::refuse(name),
+            crate::units::pure::tool_names::api::refuse(name),
         )
     } else if let Some(outcome) = authorized(ctx, name, *ask) {
         // 在面内、但这一段不给用（或问了没点头）：回执说清原因；拒绝路径不产生任何副作用。
         (String::new(), outcome)
-    } else if crate::units::business::tools::api::is_builtin(name) {
+    } else if crate::units::pure::tool_names::api::is_builtin(name) {
         // 门禁看的是"这一批调用发出时模型还能看到的观察"：批前快照，同批 read 不授权后面的 write。
         let facts = gate_facts.to_vec();
         // 审计口要交给门禁长期持有，类型收窄成不带 auto trait 的那一种（同一个对象）。
@@ -143,7 +143,7 @@ pub(crate) fn run_branch(
             outcome.output.push_str(&note);
         }
         (String::new(), outcome)
-    } else if crate::units::business::tools::api::is_exec(name) {
+    } else if crate::units::pure::tool_names::api::is_exec(name) {
         let (outcome, facts) = run_shell(ctx, name, args_json, *ask, cancel, *budget);
         shell = facts;
         (String::new(), outcome)
@@ -278,7 +278,7 @@ fn adopt_batch(
         if p.fault.is_some() {
             continue;
         }
-        if p.module.is_none() && !crate::units::business::tools::api::is_exec(&p.tool) {
+        if p.module.is_none() && !crate::units::pure::tool_names::api::is_exec(&p.tool) {
             continue;
         }
         if matches!(&done[i], Some((_, o, _, _)) if o.ok) {
@@ -305,8 +305,8 @@ fn adopt_batch(
 pub(crate) fn face_has(ctx: &MemberTools, module: Option<&str>, name: &str) -> bool {
     // 系统工具册里的名字（含 `compact` 这类只由系统发起的工具）也按工具面校验：
     // 不能因为“没写 module”就落进模块工具的兜底分支。
-    if crate::units::business::tools::api::is_builtin(name)
-        || crate::units::business::tools::api::is_exec(name)
+    if crate::units::pure::tool_names::api::is_builtin(name)
+        || crate::units::pure::tool_names::api::is_exec(name)
         || ctx.face.builtin_tools.contains_key(name)
     {
         ctx.face.allowed.iter().any(|t| t == name)
@@ -399,7 +399,7 @@ pub(crate) fn is_parallel(face: &ToolFace, module: Option<&str>, name: &str) -> 
             .map(|m| m.parallel.contains(name))
             .unwrap_or(false),
         None => {
-            crate::units::business::tools::api::is_builtin(name)
+            crate::units::pure::tool_names::api::is_builtin(name)
                 && face
                     .builtin_tools
                     .get(name)
@@ -421,8 +421,8 @@ fn module_schema() -> ToolSchema {
 
 /// 目的：按这次调用找到工具声明；系统工具读总表，模块工具用派生声明。
 fn schema_for(ctx: &MemberTools, module: Option<&str>, tool: &str) -> Option<ToolSchema> {
-    if crate::units::business::tools::api::is_builtin(tool)
-        || crate::units::business::tools::api::is_exec(tool)
+    if crate::units::pure::tool_names::api::is_builtin(tool)
+        || crate::units::pure::tool_names::api::is_exec(tool)
         || handler_for(ctx, tool).is_some()
     {
         return ctx.face.builtin_tools.get(tool).cloned();
@@ -462,7 +462,7 @@ fn check_call(
         }
     };
     // shell 的语义校验（命令长度 / timeout）放在执行前：非法命令不落进程。
-    if crate::units::business::tools::api::is_exec(tool) {
+    if crate::units::pure::tool_names::api::is_exec(tool) {
         crate::units::business::tools::api::parse_shell(&schema, args_json)?;
     }
     Ok(())
@@ -779,7 +779,7 @@ pub(crate) fn tool_decls(face: &ToolFace) -> ToolDecls {
             continue;
         }
         // patch 是自由格式：它的声明单独写（参数是 body 字符串，不是 JSON 信封的 args）
-        if crate::units::business::tools::api::is_freeform(name) {
+        if crate::units::pure::tool_names::api::is_freeform(name) {
             continue;
         }
         decls.list.push(schema.decl(name));
@@ -789,13 +789,13 @@ pub(crate) fn tool_decls(face: &ToolFace) -> ToolDecls {
     if face
         .allowed
         .iter()
-        .any(|t| t == crate::units::business::tools::api::PATCH)
+        .any(|t| t == crate::units::pure::tool_names::api::PATCH)
     {
         let patch = crate::units::business::tools::api::patch_decl();
         taken.push(patch.name.clone());
         decls.wire.insert(
             patch.name.clone(),
-            (None, crate::units::business::tools::api::PATCH.to_string()),
+            (None, crate::units::pure::tool_names::api::PATCH.to_string()),
         );
         decls.list.push(patch);
     }
@@ -916,7 +916,7 @@ pub(crate) fn run_shell(
 ) -> (ToolOutcome, Option<ShellFacts>) {
     use crate::units::business::tools::api;
     let Some(schema) = ctx.face.builtin_tools.get(name) else {
-        return (api::refuse(name), None);
+        return (crate::units::pure::tool_names::api::refuse(name), None);
     };
     let call = match api::parse_shell(schema, args_json) {
         Ok(c) => c,
@@ -1172,7 +1172,7 @@ mod tests {
         let sources: Vec<String> =
             vec![crate::units::business::session_model::api::SOURCE_AGENT.to_string()];
         let req = ToolRequest {
-            tool: crate::units::business::tools::api::WRITE,
+            tool: crate::units::pure::tool_names::api::WRITE,
             sources: &sources,
             loop_id: "asking",
             role: "solo",
@@ -1191,7 +1191,7 @@ mod tests {
         let sources: Vec<String> =
             vec![crate::units::business::session_model::api::SOURCE_AGENT.to_string()];
         let req = ToolRequest {
-            tool: crate::units::business::tools::api::WRITE,
+            tool: crate::units::pure::tool_names::api::WRITE,
             sources: &sources,
             loop_id: "asking",
             role: "solo",
@@ -1211,7 +1211,7 @@ mod tests {
         let sources: Vec<String> =
             vec![crate::units::business::session_model::api::SOURCE_AGENT.to_string()];
         let req = ToolRequest {
-            tool: crate::units::business::tools::api::WRITE,
+            tool: crate::units::pure::tool_names::api::WRITE,
             sources: &sources,
             loop_id: "asking",
             role: "solo",
@@ -1231,7 +1231,7 @@ mod tests {
         let sources: Vec<String> =
             vec![crate::units::business::session_model::api::SOURCE_AGENT.to_string()];
         let req = ToolRequest {
-            tool: crate::units::business::tools::api::WRITE,
+            tool: crate::units::pure::tool_names::api::WRITE,
             sources: &sources,
             loop_id: "asking",
             role: "solo",
@@ -1250,7 +1250,7 @@ mod tests {
         let sources: Vec<String> =
             vec![crate::units::business::session_model::api::SOURCE_AGENT.to_string()];
         let req = ToolRequest {
-            tool: crate::units::business::tools::api::WRITE,
+            tool: crate::units::pure::tool_names::api::WRITE,
             sources: &sources,
             loop_id: "discuss",
             role: "discussant",

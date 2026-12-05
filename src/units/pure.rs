@@ -7,3 +7,4 @@ pub mod exec_model;
 pub mod permission;
 pub mod registry_model;
 pub mod taskchain;
+pub mod tool_names;

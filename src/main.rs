@@ -491,7 +491,7 @@ fn main() {
     module_reserved.extend(command_ops().ids());
     let source = units::business::catalog::modules::detail::FsModules::new(
         units::business::catalog::modules::api::source_dir(&root),
-        units::business::tools::api::names(),
+        units::pure::tool_names::api::names(),
         module_reserved,
         entry::assembly::content(&root),
     );
