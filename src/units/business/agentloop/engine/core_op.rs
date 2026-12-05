@@ -108,9 +108,9 @@ pub fn core_operation(
     // 核实面恒在——核心操作也要先看现场再下结论，而 `is_readonly` 只放行这三个。
     let mut ids: Vec<&str> = vec![tool];
     for id in [
-        crate::units::business::tools::api::READ,
-        crate::units::business::tools::api::LIST,
-        crate::units::business::tools::api::GREP,
+        crate::units::pure::tool_names::api::READ,
+        crate::units::pure::tool_names::api::LIST,
+        crate::units::pure::tool_names::api::GREP,
     ] {
         if !ids.contains(&id) {
             ids.push(id);

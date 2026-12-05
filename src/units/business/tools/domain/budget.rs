@@ -7,7 +7,7 @@ pub use crate::kernel::api::budget::{Continuation, ResultBudget, cap_result_with
 
 /// 目的：按「模块 id + 工具名」判这次调用怎么续读：模块工具与 shell 属执行类，其余按文件类。
 pub fn continuation_for(module: &str, tool: &str) -> Continuation {
-    if !module.is_empty() || crate::units::business::tools::api::is_exec(tool) {
+    if !module.is_empty() || crate::units::pure::tool_names::api::is_exec(tool) {
         Continuation::Command
     } else {
         Continuation::Read

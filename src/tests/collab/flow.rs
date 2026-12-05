@@ -363,7 +363,7 @@ pub(crate) fn core_operations_require_a_tool_call_not_body_json() {
 #[test]
 pub(crate) fn core_op_prompt_segments_only_name_tools_in_the_core_face() {
     use crate::units::business::agentloop::api::CORE_OP_TOOLS;
-    use crate::units::business::tools::api::{GREP, LIST, READ};
+    use crate::units::pure::tool_names::api::{GREP, LIST, READ};
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let text = std::fs::read_to_string(root.join("prompts").join("ops").join("planning.yaml"))
         .expect("读核心操作的提示词段");

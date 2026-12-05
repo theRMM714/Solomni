@@ -358,7 +358,7 @@ fn every_action_belongs_to_the_human_face_or_a_session_source() {
     assert!(!ids.is_empty(), "工具表里应当有动作");
 
     // 会话侧会交出的 id：内置面（含 submit_report）、工作区工具、段声明里的机制动作、会话类型的系统工具。
-    let mut session: Vec<String> = t::names();
+    let mut session: Vec<String> = crate::units::pure::tool_names::api::names();
     session.extend(
         crate::units::business::workbench::api::SHARED_TOOLS
             .iter()

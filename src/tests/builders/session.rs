@@ -47,7 +47,7 @@ pub(crate) struct WithTools {
 pub(crate) fn face_allowed(
     modules: &BTreeMap<String, crate::units::business::agentloop::api::ModuleTools>,
 ) -> Vec<String> {
-    let mut out = crate::units::business::tools::api::names();
+    let mut out = crate::units::pure::tool_names::api::names();
     for (id, tools) in modules {
         for name in tools.commands.keys().chain(tools.services.keys()) {
             let qualified = format!("{}.{}", id, name);

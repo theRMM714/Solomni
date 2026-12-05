@@ -1264,7 +1264,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                                 .face
                                 .allowed
                                 .iter()
-                                .any(|id| id == crate::units::business::tools::api::PATCH);
+                                .any(|id| id == crate::units::pure::tool_names::api::PATCH);
                             if !block.is_empty() {
                                 if has_patch {
                                     assert!(
@@ -1292,7 +1292,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                                 .face
                                 .allowed
                                 .iter()
-                                .any(|id| id == crate::units::business::tools::api::PATCH)
+                                .any(|id| id == crate::units::pure::tool_names::api::PATCH)
                             {
                                 assert!(
                                     block.contains("信封之后"),
