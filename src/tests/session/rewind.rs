@@ -403,7 +403,7 @@ pub(crate) fn rebuilt_context_keeps_tool_result() {
     // 同一份落盘历史 + 新的 Core 模拟「重启」：重建上下文时工具子轮不能丢。
     let hist = Arc::new(InMemoryHistory::new());
     let io = Arc::new(InMemorySysIo::new());
-    let note = s(&["w", "a", "note.txt"]);
+    let note = s(&["w", "trees", "w", "a", "note.txt"]);
     let mut member = BTreeMap::new();
     member.insert("a".to_string(), vec![
         format!("{{\"type\":\"tool\",\"name\":\"write\",\"args\":{{\"path\":\"{}\",\"content\":\"你好\"}}}}", note),
@@ -441,6 +441,8 @@ pub(crate) fn rebuilt_context_keeps_tool_result() {
         Arc::clone(&io),
     );
     // 内存里没有这个会话 → 走 rebuild_session（保留全部 3 行）
+    // 重启后内存台账是新的：把会话引用的工作区记录接回来（真实产品里记录与目录同落盘）。
+    reopen_workspace(&core2, &sid, crate::units::business::workbench::api::VERSIONED_POLICY);
     crate::tests::lifecycle::rewind(
         &mut core2,
         &sid,
@@ -461,7 +463,7 @@ pub(crate) fn rebuilt_context_keeps_tool_result() {
         h
     );
     assert_eq!(
-        io.get(&["w", "a", "note.txt"]).as_deref(),
+        io.get(&["w", "trees", "w", "a", "note.txt"]).as_deref(),
         Some("你好"),
         "重建后沙箱里的成品仍在"
     );
@@ -580,10 +582,10 @@ pub(crate) fn rewind_never_splits_a_reply() {
     use crate::units::business::llm::api::ToolCall;
     let hist = Arc::new(InMemoryHistory::new());
     let io = Arc::new(InMemorySysIo::new());
-    io.seed(&["w", "a", "a.txt"], "A1\n");
-    io.seed(&["w", "a", "b.txt"], "B1\n");
-    let a = s(&["w", "a", "a.txt"]);
-    let b = s(&["w", "a", "b.txt"]);
+    io.seed(&["w", "trees", "w", "a", "a.txt"], "A1\n");
+    io.seed(&["w", "trees", "w", "a", "b.txt"], "B1\n");
+    let a = s(&["w", "trees", "w", "a", "a.txt"]);
+    let b = s(&["w", "trees", "w", "a", "b.txt"]);
     let steps = vec![
         NativeStep::Calls(vec![
             ToolCall {
@@ -695,7 +697,12 @@ pub(crate) fn a_plain_session_has_no_version_library_to_rewind() {
         Arc::clone(&hist),
         Arc::new(InMemorySysIo::new()),
     );
-    let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
+    // 策略是工作区的属性：建会话时选 plain，这条工作区就没有版本库。
+    let mut w = work("w", SINGLE, &["a"]);
+    w.bench = Some(crate::units::business::workbench::api::PLAIN_POLICY.to_string());
+    // 共享区当工作树的工作台只在无沙箱下成立：围栏之下共享区必须只读。
+    w.sandbox = crate::tests::builders::none_decl();
+    let sid = core.create_work(w).unwrap().sid;
     with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
             &sid,
@@ -709,9 +716,6 @@ pub(crate) fn a_plain_session_has_no_version_library_to_rewind() {
     })
     .unwrap();
     // 约束：plain 工作台没有版本库，回档三模式都不成立（转录只往前加）。
-    let (mut meta, _) = core.history_read(&sid).unwrap();
-    meta.workspace.policy = "plain".to_string();
-    core.history_save_meta(&meta).unwrap();
     let err = crate::tests::lifecycle::rewind(
         &mut core,
         &sid,

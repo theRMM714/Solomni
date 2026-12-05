@@ -224,6 +224,7 @@ pub(crate) fn agent_crud_and_work_with_agents() {
         permission: None,
         sandbox: decl_of(crate::units::pure::exec_model::api::Side::Host, None),
         workspace: None,
+        root: None,
     };
     let opened = core.create_work(spec).unwrap();
     assert_eq!(opened.agents, vec!["调研".to_string()]);
@@ -272,6 +273,7 @@ pub(crate) fn agent_crud_and_work_with_agents() {
         permission: None,
         sandbox: decl_of(crate::units::pure::exec_model::api::Side::Host, None),
         workspace: None,
+        root: None,
     };
     let opened = core.create_work(cross).expect("同一模块可跨 agent 共用");
     assert_eq!(opened.agents, vec!["x".to_string(), "y".to_string()]);

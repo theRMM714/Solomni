@@ -484,6 +484,7 @@ pub(crate) fn create_work_validates_user_choices() {
         permission: None,
         sandbox: decl_of(crate::units::pure::exec_model::api::Side::Host, None),
         workspace: None,
+        root: None,
     };
     let opened = core
         .create_work(two_agents)

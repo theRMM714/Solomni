@@ -5,7 +5,7 @@
 
 use super::super::prelude::*;
 use crate::presentation::faces::Faces;
-use crate::tests::builders::{decl_of, versioned_workspace};
+use crate::tests::builders::decl_of;
 
 use crate::units::business::proxy::api as d;
 use crate::units::business::proxy::api::ProxyTools;
@@ -507,6 +507,7 @@ pub(crate) fn a_finished_child_notifies_the_proxy_without_dumping_its_transcript
                 parent: Some("w-notify".to_string()),
                 permission: None,
                 workspace: None,
+                root: None,
                 bench: None,
             };
             Ok(core.create_session(&spec)?.0.session)
@@ -622,6 +623,7 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
         permission: None,
         sandbox: decl_of(Side::Host, None),
         workspace: None,
+        root: None,
     };
     let (opened, _head) = faces.work.create_work(spec.clone()).expect("建代理会话");
     assert!(opened.agents.is_empty(), "代理会话没有名单");
@@ -724,6 +726,7 @@ pub(crate) fn proxy_session_exposes_context_usage() {
         permission: None,
         sandbox: decl_of(Side::Host, None),
         workspace: None,
+        root: None,
     };
     let sid = faces.work.create_work(spec).expect("建代理会话").0.sid;
     faces
@@ -783,6 +786,7 @@ pub(crate) fn ai_created_child_inherits_the_proxy_environment() {
                     parent: Some(proxy),
                     permission: None,
                     workspace: None,
+                    root: None,
                     bench: None,
                 };
                 Ok(core.create_session(&spec)?.0.session)
@@ -840,33 +844,23 @@ pub(crate) fn proxy_creation_follows_the_global_default_profile() {
 /// 目的：代理显式选联网档也要过策略能力；策略没有出站能力时拒绝且不落会话。
 #[test]
 pub(crate) fn proxy_creation_rejects_explicit_online_when_the_policy_cannot_reach_network() {
-    use crate::units::business::work::api::ProxySeed;
     use crate::units::pure::permission::api::ProfileId;
-    let (handle, faces) = super::super::ops_with(vec![], vec![]);
-    let err = handle
-        .call(|core| {
-            core.work
-                .create_proxy_with_facts(
-                    &mut core.turn,
-                    core.registry.as_ref(),
-                    ProxySeed {
-                        name: "w-online",
-                        kind: PROXY,
-                        granted_at: 1,
-                        sandbox: crate::units::business::sandbox::api::SandboxDecl {
-                            policy: crate::units::business::sandbox::api::NONE_POLICY.to_string(),
-                            pins: Default::default(),
-                            params: serde_json::Value::Null,
-                            acknowledge: true,
-                        },
-                        profile: Some(ProfileId::Online),
-                        workspace: versioned_workspace(),
-                        freshness: None,
-                    },
-                )
-                .map(|(sid, _)| sid)
-        })
-        .unwrap_err();
+    let (_handle, faces) = super::super::ops_with(vec![], vec![]);
+    // 无沙箱 + 不版本控制：策略没有出站能力，但因为选了联网档而要拒绝。
+    let spec = crate::units::business::work::api::WorkSpec {
+        freshness: None,
+        bench: Some(crate::units::business::workbench::api::PLAIN_POLICY.to_string()),
+        name: "w-online".to_string(),
+        kind: PROXY.to_string(),
+        agents: Vec::new(),
+        task: None,
+        delegate: false,
+        permission: Some(ProfileId::Online),
+        sandbox: crate::tests::builders::none_decl(),
+        workspace: None,
+        root: None,
+    };
+    let err = faces.work.create_work(spec).unwrap_err();
     assert!(err.contains("不支持出站网络"), "{}", err);
     assert!(
         faces.history.open("w-online").is_err(),

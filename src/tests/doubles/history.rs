@@ -103,17 +103,9 @@ impl HistoryStore for InMemoryHistory {
                 facts: m.facts.clone(),
                 access: m.access.clone(),
                 parent: m.parent.clone(),
-                workspace: m
-                    .workspace
-                    .root
-                    .as_ref()
-                    .map(|root| root.display().to_string()),
-                workspace_missing: m
-                    .workspace
-                    .root
-                    .as_ref()
-                    .map(|root| !root.is_dir())
-                    .unwrap_or(false),
+                workspace: Some(m.workspace.id.clone()),
+                // 详情层不查工作区记录：外部根是否还在由 work 视图按记录判定。
+                workspace_missing: false,
                 run: m.run,
             })
             .collect())

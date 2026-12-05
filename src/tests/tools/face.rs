@@ -606,6 +606,7 @@ pub(crate) fn changing_the_declared_mode_takes_effect_on_the_next_generation() {
             permission: None,
             sandbox: decl_of(crate::units::pure::exec_model::api::Side::Host, None),
             workspace: None,
+            root: None,
         })
         .expect("建会话")
         .sid;

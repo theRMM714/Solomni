@@ -43,7 +43,7 @@ pub use crate::units::business::vm::api::{self as exec};
 pub use crate::units::pure::exec_model::api::TargetSpec;
 
 pub use crate::units::business::catalog::modules::ports::ModuleSource;
-pub use crate::units::business::workspace::ports::Workdirs;
+pub use crate::units::business::workspace::ports::WorkspaceStore;
 
 pub use crate::units::business::transcript::api::SessionEvent;
 pub use crate::units::business::work::api::{ConfigAgent, SessionEdit, WorkSpec};

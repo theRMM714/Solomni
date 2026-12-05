@@ -146,8 +146,15 @@ pub(crate) fn workspace_list_reports_work_and_agent_files() {
     ws.seed("w", "work", "sub/b.txt");
     ws.seed("w", "甲", "note.txt");
     ws.seed("w", "乙", "x.txt");
+    let top = crate::units::business::workspace::api::WorkspaceTop {
+        id: "w".to_string(),
+        name: "w".to_string(),
+        policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
+        root: None,
+        created_at: 0,
+    };
     let f = ws
-        .list("w", &["甲".to_string(), "乙".to_string(), "丙".to_string()])
+        .tree_files(&top, "w", &["甲".to_string(), "乙".to_string(), "丙".to_string()])
         .unwrap();
     assert_eq!(
         f.work,
@@ -197,8 +204,8 @@ pub(crate) fn core_files_view_carries_lists_and_real_roots() {
     );
     assert_eq!(
         f.roots.agents[0].root,
-        s(&["w", "a"]),
-        "agent 根 = 它的私有沙箱"
+        s(&["w", "trees", "w", "a"]),
+        "agent 根 = 它的私有沙箱（工作区 / 树 / agent 实例名）"
     );
     for root in std::iter::once(&f.roots.work).chain(f.roots.agents.iter().map(|r| &r.root)) {
         assert!(
