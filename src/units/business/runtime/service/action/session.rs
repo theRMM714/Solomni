@@ -264,6 +264,13 @@ impl Handle {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(|s| s.to_string()),
+            // 外部根是**工作区**的属性：只有新建工作区时才有意义，给了就带上（绝对路径由工作区策略判）。
+            root: args
+                .get("root")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(std::path::PathBuf::from),
             // 工作台是一个声明对象（今天只有一个字段）：只照这个形状解析，平铺的字符串不认。
             bench: match args.get("bench") {
                 None | Some(serde_json::Value::Null) => None,

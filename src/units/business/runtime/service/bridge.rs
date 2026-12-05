@@ -260,22 +260,39 @@ impl Core {
         })
     }
 
-    /// 目的：测试专用：造一条代理父会话（不经动作表）。
+    /// 目的：测试专用：造一条代理父会话（不经动作表），档位取缺省。
     #[cfg(test)]
     pub fn create_proxy(&mut self, name: &str, granted_at: i64) -> Result<String, String> {
+        self.create_proxy_with_profile(name, granted_at, None)
+    }
+
+    /// 目的：测试专用：造一条代理父会话并指定授权档位（要验档位与策略能力冲突时用）。
+    #[cfg(test)]
+    pub fn create_proxy_with_profile(
+        &mut self,
+        name: &str,
+        granted_at: i64,
+        profile: Option<crate::units::pure::permission::api::ProfileId>,
+    ) -> Result<String, String> {
+        let sandbox = crate::units::business::sandbox::api::SandboxDecl::host();
+        let place = self.work.open_place(
+            name,
+            crate::units::business::workbench::api::VERSIONED_POLICY,
+            None,
+            &sandbox,
+            self.probe.as_ref(),
+        )?;
         self.work
             .create_proxy_with_facts(
                 &mut self.turn,
                 self.registry.as_ref(),
+                place,
                 crate::units::business::work::api::ProxySeed {
                     name,
                     kind: crate::units::business::session_model::api::PROXY,
                     granted_at,
-                    sandbox: crate::units::business::sandbox::api::SandboxDecl::host(),
-                    profile: None,
-                    workspace: crate::units::business::session_model::api::WorkspaceDecl::of(
-                        crate::units::business::workbench::api::VERSIONED_POLICY,
-                    ),
+                    sandbox,
+                    profile,
                     freshness: None,
                 },
             )

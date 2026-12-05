@@ -73,7 +73,9 @@ pub struct MemberSpec<'a> {
     pub abilities: &'a [String],
     /// 目的：会话类型 id。
     pub profile: &'a str,
-    /// 目的：这一会话的工作台声明（策略 id + 不透明参数）：共享区动作与回合钩子按它开。
+    /// 目的：这一会话所在的工作台策略 id（工作区的属性，不在会话声明里）：共享区动作与回合钩子按它开。
+    pub policy: &'a str,
+    /// 目的：这一会话工作区的不透明参数：共享区归属按它派生。
     pub workspace: &'a crate::units::business::session_model::api::WorkspaceDecl,
 }
 
@@ -172,8 +174,8 @@ fn open_exec(
 /// 目的：装配一席的工具环境：把参与者位声明与端口面交给**会话唯一的装配机**（`domain::assemble`），再包成活的工具面对象。
 pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools {
     let sb = spec.bench;
-    // 工作台策略按会话声明取：没有这个策略时这一席没有共享区动作（组合根装配期已校验）。
-    let bench_policy = ports.bench_policies.get(&spec.workspace.policy);
+    // 工作台策略按**工作区**取：没有这个策略时这一席没有共享区动作（组合根装配期已校验）。
+    let bench_policy = ports.bench_policies.get(spec.policy);
     let seat = assemble_face(FaceInput {
         loop_id: spec.loop_id,
         role: spec.role,

@@ -330,7 +330,7 @@ pub(crate) fn system(root: &Path, base: &BaseFacts) -> Result<SystemService, Str
         Arc::new(
             crate::units::business::workspace::service::WorkspaceService::new(Arc::new(
                 crate::units::business::workspace::detail::fs_workspace::FsWorkspace::new(
-                    sessions(root).root(),
+                    crate::kernel::api::layout::workspaces(root),
                 ),
             )),
         );

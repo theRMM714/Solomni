@@ -256,7 +256,10 @@ fn main() {
     let sessions = entry::assembly::sessions(&root);
     let history =
         units::business::conversation::session::detail::fs_history::FsHistory::new(sessions.root());
-    let workspace = units::business::workspace::detail::FsWorkspace::new(sessions.root());
+    // 工作区台账在**自己的**目录下（data/workspaces），与会话记录（data/session）平级。
+    let workspace = units::business::workspace::detail::FsWorkspace::new(
+        kernel::api::layout::workspaces(&root),
+    );
     let workstore = units::business::versions::detail::FsWorkStore::new();
     // 运行包能力：依赖文件夹 runtimes/（一个包 = 一个文件夹 + package.yaml）。
     let packages: Arc<dyn units::business::catalog::packages::api::Packages + Send + Sync> =

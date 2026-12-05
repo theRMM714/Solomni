@@ -1,8 +1,17 @@
 //! 目的：工作区单元的入站面——其它单元与呈现层只准用这里（不许碰 `domain` / `ports`）。
-//! 管：`Workspace` 用例 trait（目录布局与文件寻址）、席的工作面组装（`seat_benches` 与它的参数对象）、
-//!   共享区归属规则（`edit_of` / `edit_params` / `scope_from`）、@ 改写用的引用根（`ref_roots`）、外部根策略（`roots`）。
+//! 管：`Workspace` 用例 trait（记录、共享区寻址、会话树布局，以及建 / 加入 / 清点 / 删工作区）、
+//!   席的工作面组装（`seat_benches` 与它的参数对象）、共享区归属规则（`edit_of` / `edit_params` / `scope_from`）、
+//!   @ 改写用的引用根（`ref_roots`）、外部根策略（`roots`）。
 //! 不管：工作面本身的形状与寻址语义（环 2 契约单元 `workbench`）；版本化用例（`versions`）；落盘机制（`detail/`）。
 //! 联动：实现见 `service.rs`；`tools` / `agentloop` 只认 `workbench` 的形状，`turn` 用本面组装每席的工作面。
+
+/// 目的：工作区实体（`workspace.yaml` 的形状）——会话按 `id` 引用工作区，呈现层按它渲染。
+#[allow(unused_imports)] // 入站面：记录给调用方与测试取用
+pub use crate::units::business::workspace::domain::entity::WorkspaceTop;
+
+/// 目的：工作区目录内的布局常量与路径函数（共享区落点、版本库、会话树）——落盘断言与探针只经这里拼。
+#[allow(unused_imports)] // 入站面：布局常量给测试与呈现层取用
+pub use crate::units::business::workspace::domain::topology;
 
 /// 目的：把会话落盘的策略参数解释成生效归属——值类型与规则在 `permission`，参数形状只在本单元解释。
 #[allow(unused_imports)] // 入站面：参数函数给调用方与测试取用
@@ -14,13 +23,13 @@ pub use crate::units::business::workspace::domain::seats::{
     ModuleDir, SeatFacts, SeatPlan, seat_benches,
 };
 
-/// 目的：外部工作区根的策略（判定 / 创建校验 / 加载复检）——`runtime` 建会话与重开时只经这里取。
+/// 目的：外部工作区根的策略（判定 / 创建校验 / 加载复检）——建工作区与重开时只经这里取。
 #[allow(unused_imports)] // 入站面：策略函数给调用方与测试取用
 pub use crate::units::business::workspace::service::roots::{
     ambient, policy, product_root, recheck, resolve,
 };
 
-/// 目的：不版本化的工作区策略（单树直写）——组合根接策略表时与 `versions` 的 versioned 一起接。
+/// 目的：不版本化的工作区策略（共享区可写）——组合根接策略表时与 `versions` 的 versioned 一起接。
 #[allow(unused_imports)] // 入站面：策略给组合根取用
 pub use crate::units::business::workspace::service::plain::plain_policy;
 
@@ -37,50 +46,110 @@ pub fn ref_roots(
     }
 }
 
-/// 目的：工作区的**用例面**（`service.rs` 实现）：目录布局与文件寻址，走这里。
-/// 约束：出站端口（`Workdirs`）**只由它持有**（R12）；版本化用例在 `versions::api::Versions`。
+/// 目的：新建一个工作区的入参（建会话时没指定已存在的工作区，就用会话名现开一个）。
+/// 约束：`policy` 必须是 `workbench` 登记表里的键；`root` 是外部根（要过 `roots::resolve`）。
+#[derive(Debug, Clone, Default)]
+pub struct WorkspaceSpec {
+    /// 目的：工作区名（也是它的标识与目录名）。
+    pub name: String,
+    /// 目的：工作台策略 id：决定铺局、围栏要求与共享区可写性。
+    pub policy: String,
+    /// 目的：外部根；`None` = 共享区在产品内（`data/workspaces/<id>/work`）。
+    pub root: Option<std::path::PathBuf>,
+}
+
+/// 目的：建工作区时需要的环境事实（校验外部根要它们，本单元不自己去探宿主）。
+pub struct PlaceCtx<'a> {
+    /// 目的：产品根（规范化后的安装根）：外部根不能与它互相包含。
+    pub product: &'a std::path::Path,
+    /// 目的：这次要建的会话跑在哪一侧（本机 / 虚拟机）：外部根的判定按它分档。
+    pub side: crate::units::pure::exec_model::api::Side,
+    /// 目的：宿主探针（规范化、元数据、可写探测）。
+    pub probe: &'a dyn crate::kernel::ports::HostProbe,
+}
+
+/// 目的：工作区的**用例面**（`service.rs` 实现）：台账（建 / 加入 / 清点 / 删）、记录、共享区，以及挂在它下面的会话树。
+/// 约束：出站端口（`WorkspaceStore`）**只由它持有**（R12）；版本化用例在 `versions::api::Versions`。
+///   删除只撤工作区自己的东西（授权、目录、台账），**绝不删外部根**；上面还有会话树时拒绝删。
 pub trait Workspace: Send + Sync {
-    /// 目的：把根会话的工作区绑定落成布局投影（`Some` = 外部工作区根；`None` = 产品内布局）。
-    /// 约束：会话 meta 是绑定的唯一真相；本调用只刷新会话目录里的布局投影，不碰工作区文件。
-    fn bind(&self, session: &str, root: Option<&std::path::Path>) -> Result<(), String>;
-    /// 按会话铺布局：建 session/<工作名>/work 与每个 agent 的沙箱目录；版本库目录按 `layout` 决定。
-    /// 约束：`layout` 取本会话工作台策略的铺法（不版本化的会话不建 `.work`）；
-    ///   只落目录与版本库种子，不产生会话 / 工作名 / 通道 / guest——建工作的唯一入口在 work。
-    fn ensure_layout(
+    /// 目的：新建一个工作区：写记录、铺目录骨架（可选 `.work`），`id` 取校验后的名字。
+    /// 错误：名字非法 / 已存在 / 策略不在册 / 外部根不合规时如实报错；铺目录失败会先把记录撤掉。
+    /// 为什么把策略表当参数传：铺局形状（要不要 `.work`）与策略校验都是工作台策略表的事实，
+    ///   而策略表要用版本化用例、版本化用例要用本单元——由调用方（已有策略表的一侧）传进来，
+    ///   本单元就不必回指策略表，组合根也不用绕成环。
+    fn create(
         &self,
-        session: &str,
-        agents: &[String],
-        layout: crate::units::business::workbench::api::BenchLayout,
-    ) -> Result<(), String>;
-    /// 撤销一次失败的铺布局：只删本产品建出的空沙箱 / 空 work/、布局投影与版本库 `.work`。
-    /// 约束：调用方只在会话**从未落盘**时调用；用户文件绝不因为一次失败的创建被删。
-    fn discard_layout(&self, session: &str, agents: &[String]) -> Result<(), String>;
-    /// work/ 下是否已有同名文件（上传同名冲突判定）。
-    fn work_has(&self, session: &str, name: &str) -> bool;
-    /// 列出本工作可引用的文件（work/ 与各 agent 沙箱；相对路径、/ 分隔、排序稳定）。
-    fn files(
+        spec: &WorkspaceSpec,
+        place: &PlaceCtx<'_>,
+        bench: &dyn crate::units::business::workbench::api::BenchPolicies,
+    ) -> Result<WorkspaceTop, String>;
+    /// 目的：加入一个已存在的工作区（名字相同就复用），不存在则按 `create` 新建。
+    /// 错误：已存在的工作区策略或外部根与入参不一致时如实报错（改策略只能删掉重建）。
+    fn ensure(
         &self,
-        session: &str,
-        agents: &[String],
-    ) -> Result<crate::units::business::workbench::api::WorkFiles, String>;
-    /// 统计工作区用量（共享区 + 各 agent 沙箱的文件数与总字节）：删除前如实交代用。
-    fn usage(
-        &self,
-        session: &str,
-        agents: &[String],
-    ) -> Result<crate::units::business::workbench::api::WorkUsage, String>;
-    /// 沙箱寻址根（work 与各 agent 私有区）：布局机制在适配层，拼接与越界校验在工作台契约单元。
+        spec: &WorkspaceSpec,
+        place: &PlaceCtx<'_>,
+        bench: &dyn crate::units::business::workbench::api::BenchPolicies,
+    ) -> Result<WorkspaceTop, String>;
+    /// 目的：清点全部工作区（按标识稳定排序）——呈现层的工作区清单按它画。
+    fn list(&self) -> Result<Vec<WorkspaceTop>, String>;
+    /// 目的：删掉一个工作区——上面还有会话树时拒绝；否则撤授权、删目录、销台账。
+    /// 错误：工作区不存在或还有树时如实报错。
+    fn remove(&self, workspace: &str) -> Result<(), String>;
+    /// 目的：读一个工作区的记录（会话按 `meta.workspace.id` 引用它）。
+    /// 错误：工作区不存在时如实报错（记录被删 = 会话的工作区已失效）。
+    fn top(&self, workspace: &str) -> Result<WorkspaceTop, String>;
+    /// 目的：原样落一条工作区记录（不铺目录、不写授权）：把**记录与目录已经对得上**的工作区接回来。
+    /// 约束：日常建 / 加入工作区走 `create` / `ensure`；这里只补台账，不给新目录补授权。
+    #[allow(dead_code)] // 只有测试装配直接用：生产路径建工作区一律走 create / ensure
+    fn record(&self, top: &WorkspaceTop) -> Result<(), String>;
+    /// 目的：该工作区的工作台策略 id（围栏要求与共享区可写性都由它决定）。
+    fn policy(&self, workspace: &str) -> Result<String, String>;
+    /// 目的：反查一棵会话树属于哪个工作区。
+    /// 约束：树名就是根会话名，而会话名全局唯一（一个名字只有一个会话目录），所以这层反查成立；
+    ///   只给"手上只有树名"的调用面用（版本化的寻址），日常路径都直接带着工作区 id。
+    fn tree_top(&self, tree: &str) -> Result<WorkspaceTop, String>;
+    /// 目的：该工作区的共享区是不是外部目录（只读记录，不判存在）。
+    fn is_external(&self, workspace: &str) -> bool;
+    /// 目的：拿住该工作区共享区的**跨会话写闸**；`None` = 产品内共享区（已有按工作区 / 版本库的锁）。
+    /// 约束：同一工作区的多棵会话树共用同一把锁；guard 要活到这次操作结束。
+    fn shared_lock_path(&self, workspace: &str) -> Result<Option<std::path::PathBuf>, String>;
+    /// 目的：界面投喂：把文件写进共享区（文件名由调用方净化）。
+    fn write_work(&self, workspace: &str, name: &str, bytes: &[u8]) -> Result<(), String>;
+    /// 目的：共享区下是否已有同名文件（上传同名冲突判定）。
+    fn work_has(&self, workspace: &str, name: &str) -> bool;
+    /// 目的：工作区下已有的会话树名（`trees/` 下的目录名）。
+    /// 约束：它是"这个工作区上还有没有会话"的唯一判据——删工作区只在这一列为空时允许；
+    ///   「加入已有工作区」与侧栏分组也按它说明"这里挂着几棵树"。
+    fn trees(&self, workspace: &str) -> Result<Vec<String>, String>;
+    /// 目的：铺一棵会话树：`trees/<树>/` 与每个 agent 的私有沙箱。
+    /// 约束：共享区 / 版本库 / 过滤规则属于工作区（建工作区时已铺好，这里不重复）；
+    ///   只落目录，不产生会话 / 通道 / guest——建工作的唯一入口在 `work`。
+    fn ensure_layout(&self, workspace: &str, tree: &str, agents: &[String]) -> Result<(), String>;
+    /// 目的：撤销一次失败的铺树：只删本产品刚建出的空沙箱与空树目录。
+    /// 约束：调用方只在会话**从未落盘**时调用；共享区里的用户文件绝不因为一次失败的创建被删。
+    fn discard_layout(&self, workspace: &str, tree: &str, agents: &[String]) -> Result<(), String>;
+    /// 目的：一棵树的寻址根（共享区 / 树根 / 各 agent 私沙 / 版本库）：布局机制在适配层。
     fn roots(
         &self,
-        session: &str,
+        workspace: &str,
+        tree: &str,
         agents: &[String],
     ) -> Result<crate::units::business::workbench::api::WorkRoots, String>;
-
-    /// 目的：该会话是否绑定了外部工作区（只读布局投影）。
-    fn is_external(&self, session: &str) -> bool;
-    /// 目的：拿住该工作区根的**跨会话写闸**；`None` = 产品内布局（已有按工作 / 版本库的锁）。
-    /// 约束：多个会话绑定同一个外部目录时共用同一把锁；guard 要活到这次操作结束。
-    fn shared_lock_path(&self, session: &str) -> Result<Option<std::path::PathBuf>, String>;
-    /// 界面投喂：把文件写进本工作的 work/（文件名由调用方净化）。
-    fn write_work(&self, session: &str, name: &str, bytes: &[u8]) -> Result<(), String>;
+    /// 目的：列出这棵树可引用的文件（共享区与各 agent 沙箱；相对路径、/ 分隔、排序稳定）。
+    fn files(
+        &self,
+        workspace: &str,
+        tree: &str,
+        agents: &[String],
+    ) -> Result<crate::units::business::workbench::api::WorkFiles, String>;
+    /// 目的：统计这棵树的用量（共享区 + 各 agent 沙箱的文件数与总字节）：删除前如实交代用。
+    fn usage(
+        &self,
+        workspace: &str,
+        tree: &str,
+        agents: &[String],
+    ) -> Result<crate::units::business::workbench::api::WorkUsage, String>;
 }
+
+

@@ -10,6 +10,8 @@ use crate::units::business::conversation::session::api::{
 };
 use crate::units::business::vm::api::GuestStop;
 
+use super::place::{Discard, Place, Rollback};
+
 impl Work {
     /// 目的：工作名的缺省与唯一化（命名策略在 `session`；这里只提供"存在吗"）。
     pub fn unique_work_name(&self, turn: &Turn, base: &str, fallback: &str) -> String {
@@ -21,12 +23,16 @@ impl Work {
     /// 目的：把启动目录收成外部工作区根——呈现层建会话前判一次（缺省把「在哪个目录启动」当工作区）。
     /// 约束：与建会话的 `resolve` 同一条阶梯但**不探可写**；不建目录、不落盘。
     ///   返回规范化后的根；Err 是「为什么不能当工作区」的整句文案（由呈现层回退并说明）。
+    ///   靠写访问控制项成立的围栏在这里就先回绝外部目录：呈现层据此退回产品内，不在建会话时才硬失败。
     pub(crate) fn ambient_workspace(
         &self,
         probe: &dyn HostProbe,
         raw: &std::path::Path,
         sandbox: &crate::units::business::sandbox::api::SandboxDecl,
     ) -> Result<std::path::PathBuf, String> {
+        if self.fences_owned_targets(sandbox) {
+            return Err(self.refuse_external_root("启动目录", raw));
+        }
         let side = self.policies.facts(sandbox)?.side;
         let product = crate::units::business::workspace::api::product_root(&self.root, probe);
         crate::units::business::workspace::api::ambient(raw, side, &product, probe)
@@ -112,100 +118,6 @@ impl Work {
         Ok((channels, core))
     }
 
-    /// 目的：解析本次创建要的工作台声明：只有顶层会话能指定外部根与工作台策略（路径按档位策略校验，见
-    ///   `workspace::api::resolve`）；子会话沿父链继承同一个根与同一个策略，不接受自选，自己只写一份没有外部根的声明。
-    fn resolve_workspace_decl(
-        &self,
-        probe: &dyn HostProbe,
-        raw: Option<&std::path::Path>,
-        side: crate::units::pure::exec_model::api::Side,
-        parent: Option<&str>,
-        bench: Option<&str>,
-        fenced: bool,
-    ) -> Result<crate::units::business::session_model::api::WorkspaceDecl, String> {
-        if let Some(p) = parent {
-            if raw.is_some() {
-                return Err("子会话不能自选工作区：沿父会话继承".to_string());
-            }
-            if bench.is_some() {
-                return Err("子会话不能自选工作台：沿父会话继承".to_string());
-            }
-            // 策略写在**本会话**的声明里（工作台按本会话 meta 取）：沿父链走到顶，取根上那一份。
-            let root = work_root(self.history.as_ref(), p)?;
-            let policy = self.history.meta(&root)?.workspace.policy;
-            return Ok(crate::units::business::session_model::api::WorkspaceDecl::of(policy));
-        }
-        // 工作台策略在这一步收口：没登记就如实拒绝（界面照 `bench_choices` 渲染，可选值只在策略表里有权威）。
-        let policy = match bench.map(str::trim).filter(|s| !s.is_empty()) {
-            Some(id) => {
-                let Some(p) = self.bench_policies.get(id) else {
-                    let known: Vec<String> = self
-                        .bench_policies
-                        .list()
-                        .iter()
-                        .map(|p| p.id().to_string())
-                        .collect();
-                    return Err(format!(
-                        "没有这个工作台策略：{}（可选：{}）",
-                        id,
-                        known.join(" / ")
-                    ));
-                };
-                // 双向判定：无沙箱只能用不需围栏的工作台；带围栏也不能用「共享区就是工作树」的工作台——
-                // 那等于让围栏把整棵共享树按私有沙箱授成可写，与工具层的写归属限额变成两把尺子。
-                if !fenced && p.needs_fence() {
-                    let plain = self
-                        .bench_policies
-                        .list()
-                        .into_iter()
-                        .find(|p| !p.needs_fence())
-                        .map(|p| p.name().to_string())
-                        .unwrap_or_default();
-                    return Err(format!(
-                        "无沙箱只能用不需要文件围栏的工作台：「{}」需要围栏，请改选「{}」或换一个执行环境",
-                        p.name(),
-                        plain
-                    ));
-                }
-                if fenced && p.shared_writable() {
-                    let fenced_bench = self
-                        .bench_policies
-                        .list()
-                        .into_iter()
-                        .find(|p| p.needs_fence())
-                        .map(|p| p.name().to_string())
-                        .unwrap_or_default();
-                    return Err(format!(
-                        "带文件围栏的执行环境不能用把共享区当可写工作树的工作台：「{}」让共享区就是工作树，而围栏之下共享区必须只读；请改选「{}」或换一个无沙箱执行环境",
-                        p.name(),
-                        fenced_bench
-                    ));
-                }
-                id.to_string()
-            }
-            // 没自选工作台：按这一侧有没有围栏取**登记表里第一个**合适的，不写死某个策略。
-            None => match self.bench_policies.default_for(fenced) {
-                Some(p) => p.id().to_string(),
-                None => {
-                    return Err(format!(
-                        "工作台策略表里没有{}的策略，无法创建会话",
-                        if fenced {
-                            "带文件围栏"
-                        } else {
-                            "无文件围栏"
-                        }
-                    ));
-                }
-            },
-        };
-        let Some(raw) = raw else {
-            return Ok(crate::units::business::session_model::api::WorkspaceDecl::of(policy));
-        };
-        let product = crate::units::business::workspace::api::product_root(&self.root, probe);
-        let root = crate::units::business::workspace::api::resolve(raw, side, &product, probe)?;
-        Ok(crate::units::business::session_model::api::WorkspaceDecl::at(root, policy))
-    }
-
     /// 目的：创建的第一段（核心，毫秒级）——校验 / 占名 / 建工作区 / 出计划；要起 guest 时把那一段交出去。
     /// 返回：准备结果 + 可选的那段"要等 guest"的活（虚拟机档才有）。
     /// 错误：形态、名字、档位、名单、模型通道或选型不成立时如实拒绝，什么都不留下。
@@ -254,14 +166,24 @@ impl Work {
         {
             return Err(format!("工作名已存在：{}", spec.name));
         }
-        let workspace = self.resolve_workspace_decl(
-            host,
-            spec.workspace.as_deref(),
+        // 工作区在**建树之前**定稿：加进已有工作区（策略由它说了算）或按会话名新开一个。
+        // 围栏档与工作台策略的双向校验也在这一步收口——拒绝就该什么都不留下。
+        let place = self.resolve_place(
+            &spec,
             sandbox_facts.side,
             parent,
-            spec.bench.as_deref(),
             self.policies.fenced(&sandbox_decl),
+            host,
         )?;
+        // 从这一刻起已经有"半成品"了（新开的工作区 / 目录）：任何提前返回都要把它撤干净。
+        let mut rollback = parent.is_none().then(|| {
+            Rollback::new(
+                &place,
+                &spec.name,
+                Arc::clone(&self.workspace),
+                Arc::clone(&self.log),
+            )
+        });
         // **代理形态**（第三人形态）：没有名单、没有需求——用户选这一形态就是**授予全权**。
         // 它不是一个 agent 工作，装配与其余形态没有共同点，所以在这里就地分岔、不往下走。
         if !driven && decl.auto {
@@ -280,6 +202,7 @@ impl Work {
             let (sid, facts) = self.create_proxy_with_facts(
                 turn,
                 registry,
+                place,
                 ProxySeed {
                     name: &spec.name,
                     kind: &spec.kind,
@@ -287,10 +210,12 @@ impl Work {
                     sandbox: sandbox_decl.clone(),
                     // 代理不特殊：用的仍是这次解析出来的执行环境（创建必选，没有缺省项）。
                     profile: spec.permission,
-                    workspace,
                     freshness: spec.freshness,
                 },
             )?;
+            if let Some(r) = rollback.take() {
+                r.disarm();
+            }
             return Ok((
                 PreparedWork::Ready(WorkOpened {
                     sid,
@@ -408,15 +333,8 @@ impl Work {
             facts: sandbox_facts.clone(),
             // 访问计划随环境声明定稿；子会话整段沿用父会话（根上那一份）。
             access: Default::default(),
-            // 外部根只写在工作根上；子会话沿 parent 链继承，自己只写一份**没有根、但带着同一个策略**的声明
-            // （工作台按本会话 meta 取，策略不落到自己身上就会被当成"没登记"）。
-            workspace: if parent.is_none() {
-                workspace.clone()
-            } else {
-                crate::units::business::session_model::api::WorkspaceDecl::of(
-                    workspace.policy.clone(),
-                )
-            },
+            // 工作区是**整棵树**的事实：子会话也写同一个工作区 id（工作台策略按工作区取）。
+            workspace: place.decl.clone(),
             permission: match parent {
                 // 子会话只带自己的 narrowing；根 ceiling 沿祖先链现算，不再复制父权限。
                 Some(_) => Default::default(),
@@ -446,17 +364,17 @@ impl Work {
         if let Some(why) = self.policies.refusal(&meta.sandbox, &meta.target()) {
             return Err(why);
         }
-        // 工作区：整棵树只有顶层一个 work/（或外部绑定的根）；各 agent 沙箱按实例名建在会话目录下。
-        // 先把绑定刷成布局投影，再建沙箱；失败即失败，不假装已建。
-        self.workspace.bind(&root, workspace.root.as_deref())?;
-        // 铺局形状由**这一局的策略**说：不版本化的策略不建版本库目录，检索面读不到过滤规则即退回种子名单。
-        self.workspace.ensure_layout(
-            &root,
-            &agent_names,
-            self.bench_policies.layout(&workspace.policy),
-        )?;
-        if workspace.root.is_some()
-            && let Some(policy) = self.bench_policies.get(&workspace.policy)
+        // 工作区：共享区归工作区（外部根或工作区的 work/），各 agent 沙箱按实例名建在这棵树的目录下。
+        // 树目录建起来就成功一半；失败即失败，不假装已建。
+        if let Some(r) = rollback.as_mut() {
+            r.holds(agent_names.clone());
+        }
+        self.workspace
+            .ensure_layout(&place.decl.id, &root, &agent_names)?;
+        // 只在新开的工作区绑外部根时导入一次：复用别人的工作区时它早就有历史，重导会造出第二个初始提交。
+        if place.created
+            && place.top.root.is_some()
+            && let Some(policy) = self.bench_policies.get(&place.top.policy)
             && let Err(e) = policy.import_root(&root, crate::kernel::api::procs::unix_seconds())
         {
             // 首次绑定：版本库策略把工作区现有文件导入成初始提交，agent 立刻就能 pull；失败不挡建会话。
@@ -527,12 +445,13 @@ impl Work {
 
         // 占名：准备与提交之间隔着一次 guest 启动，同名并发创建不能都通过上面那道检查。
         turn.mark_starting(name.clone());
-        // 子会话与父会话共用同一个 session/ 目录：只对顶层会话记得"失败要撤掉空目录"。
-        let discard = if parent.is_none() {
-            Some((name.clone(), agent_names.clone()))
-        } else {
-            None
-        };
+        // 一棵树只有顶层记得"失败要撤掉这棵树的目录"；工作区是这次新开的还要连它一起撤。
+        let discard = parent.is_none().then(|| Discard {
+            workspace: place.decl.id.clone(),
+            tree: name.clone(),
+            agents: agent_names.clone(),
+            created: place.created,
+        });
         // 代拟名单还没确认：沙箱/模块都不知道，先不起 guest；第一次真正生成前 ensure_guest 再起。
         let boot = if meta.facts.on_guest() && !(meta.delegate && meta.agents.is_empty()) {
             // 共享 guest：按整棵树装配（proxy 子工作都进代理根那一台），租约取作用域根。
@@ -574,6 +493,9 @@ impl Work {
         } else {
             None
         };
+        if let Some(r) = rollback.take() {
+            r.disarm();
+        }
         Ok((
             PreparedWork::Pending(Box::new(PendingWork {
                 meta: Box::new(meta),
@@ -670,6 +592,8 @@ impl Work {
                     };
                 // 执行租约要在装配前算好：装配按它开这一席的执行面（虚拟机档 = 共享 guest 的作用域根）。
                 let lease = guest_lease_for(self.history.as_ref(), &meta)?;
+                // 工作台策略是**工作区**的属性：装配要用它决定共享区可不可写、工具面给不给版本动作。
+                let policy = self.workspace.policy(&meta.workspace.id).unwrap_or_default();
                 let (mut s, opened) = turn.build_single(
                     registry,
                     a,
@@ -684,6 +608,7 @@ impl Work {
                     &host_plan,
                     &meta.access,
                     &meta.spec,
+                    &policy,
                     &meta.workspace,
                 );
                 // 过期清理是**落盘事实**：装配时按 meta 装回开关与保底，默认关。
@@ -725,8 +650,10 @@ impl Work {
         };
         // 会话身份落盘：失败即失败（名字即目录，这是承诺，不假装已保存）。
         if let Err(e) = turn.admit(&meta, session) {
-            if let Some((session, agents)) = discard {
-                let _ = self.workspace.discard_layout(&session, &agents);
+            if let Some(d) = &discard {
+                for w in d.run(self.workspace.as_ref()) {
+                    self.log.warn("work::create_work", &w);
+                }
             }
             return Err(e);
         }
@@ -743,8 +670,10 @@ impl Work {
     pub(crate) fn abort_work(&mut self, turn: &mut Turn, prepared: PreparedWork) {
         if let PreparedWork::Pending(p) = prepared {
             turn.unmark_starting(&p.name);
-            if let Some((session, agents)) = p.discard {
-                let _ = self.workspace.discard_layout(&session, &agents);
+            if let Some(d) = &p.discard {
+                for w in d.run(self.workspace.as_ref()) {
+                    self.log.warn("work::abort_work", &w);
+                }
             }
         }
     }
@@ -846,6 +775,7 @@ impl Work {
         &mut self,
         turn: &mut Turn,
         registry: &dyn Registry,
+        place: Place,
         seed: ProxySeed<'_>,
     ) -> Result<(String, Vec<SessionEvent>), String> {
         let ProxySeed {
@@ -854,7 +784,6 @@ impl Work {
             granted_at,
             sandbox,
             profile,
-            workspace,
             freshness,
         } = seed;
         validate_work_name(name)?;
@@ -906,7 +835,7 @@ impl Work {
             node: None,
             delegation: Some(Delegation { granted_at }),
             thinking: None,
-            workspace: workspace.clone(),
+            workspace: place.decl.clone(),
             run: RunState::Active,
         };
         // 代理会话与普通会话同一把尺子：生效档为联网时，所选策略必须声明具备出站能力。
@@ -915,27 +844,56 @@ impl Work {
         meta.access = self
             .policies
             .access(&meta.sandbox, &meta.facts, &effective)?;
-        self.workspace.bind(name, workspace.root.as_deref())?;
-        self.workspace.ensure_layout(
-            name,
-            &[PROXY_PRIVATE_DIR.to_string()],
-            self.bench_policies.layout(&workspace.policy),
-        )?;
-        if workspace.root.is_some()
-            && let Some(policy) = self.bench_policies.get(&workspace.policy)
+        // 代理会话自己就是一整棵树（没有子会话）：树名 = 工作名。
+        self.workspace
+            .ensure_layout(&place.decl.id, name, &[PROXY_PRIVATE_DIR.to_string()])?;
+        if place.created
+            && place.top.root.is_some()
+            && let Some(policy) = self.bench_policies.get(&place.top.policy)
             && let Err(e) = policy.import_root(name, crate::kernel::api::procs::unix_seconds())
         {
             self.log
                 .warn("work::create_proxy", &format!("工作区初始导入失败：{}", e));
         }
-        let mut session = turn.build_proxy(&meta, registry)?;
-        let mut events = Vec::new();
-        // 授予事实既是 meta 的 `delegation`（可重建），也留一条**可回放记录**：
-        // 打开这条会话的人应当看得见"决定权是整块交出去的"，而不是只能去读 meta。
-        events
-            .extend(session.note_notice("[授予] 用户选定了代理形态——决定权整块交给核心（全权）。"));
-        self.history.create(&meta)?;
-        turn.put(name.to_string(), Session::Single(session));
+        // 树目录与工作区都是这次建出来的一半成品：装配或落盘失败就撤干净，别留一个空树占着工作区。
+        let done = (|| -> Result<(Session, Vec<SessionEvent>), String> {
+            let mut session = turn.build_proxy(&meta, registry)?;
+            let mut events = Vec::new();
+            // 授予事实既是 meta 的 `delegation`（可重建），也留一条**可回放记录**：
+            // 打开这条会话的人应当看得见"决定权是整块交出去的"，而不是只能去读 meta。
+            events.extend(
+                session.note_notice("[授予] 用户选定了代理形态——决定权整块交给核心（全权）。"),
+            );
+            Ok((Session::Single(session), events))
+        })();
+        let (session, mut events) = match done {
+            Ok(v) => v,
+            Err(e) => {
+                let d = Discard {
+                    workspace: place.decl.id.clone(),
+                    tree: name.to_string(),
+                    agents: vec![PROXY_PRIVATE_DIR.to_string()],
+                    created: place.created,
+                };
+                for w in d.run(self.workspace.as_ref()) {
+                    self.log.warn("work::create_proxy", &w);
+                }
+                return Err(e);
+            }
+        };
+        if let Err(e) = self.history.create(&meta) {
+            let d = Discard {
+                workspace: place.decl.id.clone(),
+                tree: name.to_string(),
+                agents: vec![PROXY_PRIVATE_DIR.to_string()],
+                created: place.created,
+            };
+            for w in d.run(self.workspace.as_ref()) {
+                self.log.warn("work::create_proxy", &w);
+            }
+            return Err(e);
+        }
+        turn.put(name.to_string(), session);
         self.record_events(name, &mut events);
         Ok((name.to_string(), events))
     }

@@ -1,6 +1,6 @@
 //! 目的：把「一席要什么」变成一份工作面——工作面清单的唯一构造点（工作台形状只在这里落值）。
 //! 管：`seat_benches`（工作名 / 会话名 / 每席的私有根、模块目录、权限面与共享区归属）。
-//! 不管：工作面与寻址的**形状与语义**（环 2 契约单元 `workbench`）；这些事实从哪来（在 `turn` 取齐）；策略注册与布局（在 service 与 `Workdirs`）。
+//! 不管：工作面与寻址的**形状与语义**（环 2 契约单元 `workbench`）；这些事实从哪来（在 `turn` 取齐）；策略注册与布局（在 service 与 `WorkspaceStore`）。
 //! 联动：`turn` 取好工作根与每席计划后转调；代理会话与普通会话走同一条路，不再各造一份。
 
 use std::collections::BTreeMap;
@@ -113,7 +113,8 @@ pub fn seat_benches(facts: &SeatFacts<'_>) -> Result<Benches, String> {
     }
     Ok(Benches {
         shared: facts.roots.shared.clone(),
-        session_root: facts.roots.session_root.clone(),
+        workspace_root: facts.roots.workspace_root.clone(),
+        tree_root: facts.roots.tree_root.clone(),
         list,
         codec: facts.codec.clone(),
     })

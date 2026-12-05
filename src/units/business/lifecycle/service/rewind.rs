@@ -57,7 +57,7 @@ impl Lifecycle {
         }
         let (meta, raw) = self.history.load(sid)?;
         // 约束：回档三模式都要动共享区的版本库；没有版本能力的策略（plain）只往前加，三种模式一律不收。
-        let policy_id = meta.workspace.policy.clone();
+        let policy_id = turn.workspace_policy(&meta);
         let caps = self
             .bench_policies
             .get(&policy_id)

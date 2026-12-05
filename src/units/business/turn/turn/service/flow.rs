@@ -416,19 +416,14 @@ impl Turn {
             node: None,
             delegation: None,
             thinking: None,
-            // 外部根沿工作根继承：子会话只落一份没有根的声明——但工作台策略要跟着根走（工作台按本会话 meta 取）。
+            // 工作区沿整棵树继承：子会话写**同一个**工作区 id，自己的工作台策略照工作区记录取。
             run: RunState::Active,
-            workspace: crate::units::business::session_model::api::WorkspaceDecl::of(
-                pmeta.workspace.policy.clone(),
-            ),
+            workspace: pmeta.workspace.clone(),
         };
         // 沙箱锚在**顶层工作**上：该 agent 的目录在共享区那一层已经建好。
         let work = work_root(self.history.as_ref(), parent)?;
-        self.workspace.ensure_layout(
-            &work,
-            std::slice::from_ref(&a.name),
-            self.bench_policies.layout(&meta.workspace.policy),
-        )?;
+        self.workspace
+            .ensure_layout(&pmeta.workspace.id, &work, std::slice::from_ref(&a.name))?;
         self.history.create(&meta)?;
         self.ensure_session(&child, registry, probe)?;
         Ok(child)
@@ -693,8 +688,9 @@ impl Turn {
         if let Some(roster) = confirmed {
             let names: Vec<String> = roster.iter().map(|a| a.name.clone()).collect();
             let (mut meta, _) = self.history.load(sid)?;
-            let layout = self.bench_policies.layout(&meta.workspace.policy);
-            self.workspace.ensure_layout(sid, &names, layout)?;
+            let work = work_root(self.history.as_ref(), sid)?;
+            self.workspace
+                .ensure_layout(&meta.workspace.id, &work, &names)?;
             meta.agents = roster.clone();
             meta.modules = flat_modules(&roster);
             self.history.create(&meta)?;

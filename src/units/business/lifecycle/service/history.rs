@@ -65,6 +65,41 @@ impl FenceRelease {
 /// 目的：删除会话的收尾——**先停 guest，再删会话目录，最后把撤权甩到后台**。
 /// 约束：在调用方线程上执行；Windows 上 guest / 共享进程可能还占着会话目录里的文件，顺序反过来会 sharing violation。
 ///   先删目录让产品根内的授权自动走「路径不在 → 只销账」快分支；外部根的递归撤权不占用户等待路径。
+/// 目的：会话树随会话消失时的落点清理——撤这棵树的目录；工作区上没有树了就把工作区一起回收。
+/// 约束：只删产品自己建的目录（外部共享区与外部根从不碰）；失败只记日志，不影响会话已删除的事实。
+struct TreeLayout {
+    workspace: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync>,
+    id: String,
+    tree: String,
+    agents: Vec<String>,
+    log: Arc<dyn Log + Send + Sync>,
+}
+
+impl TreeLayout {
+    /// 目的：删树 → 空工作区回收（撤授权、删目录、销台账都在 Workspace::remove 里）。
+    fn run(&self) {
+        if let Err(e) = self
+            .workspace
+            .discard_layout(&self.id, &self.tree, &self.agents)
+        {
+            self.log.warn(
+                "lifecycle::delete_tree",
+                &format!("撤会话树目录未完成（{}）：{}", self.tree, e),
+            );
+        }
+        // 清点失败就不猜：留着工作区比误删用户的目录安全。
+        let empty = matches!(self.workspace.trees(&self.id), Ok(t) if t.is_empty());
+        if empty
+            && let Err(e) = self.workspace.remove(&self.id)
+        {
+            self.log.warn(
+                "lifecycle::delete_tree",
+                &format!("回收空工作区未完成（{}）：{}", self.id, e),
+            );
+        }
+    }
+}
+
 pub(crate) struct SessionDelete {
     stop: crate::units::business::vm::api::GuestStop,
     history: Arc<dyn History + Send + Sync>,
@@ -74,6 +109,8 @@ pub(crate) struct SessionDelete {
     target: String,
     /// 围栏撤权段；没有租约或测试替身不需要时为 None。
     fences: Option<FenceRelease>,
+    /// 会话树的落点清理；子会话删除不动布局（树随根会话走），所以可能为 None。
+    layout: Option<TreeLayout>,
 }
 
 impl SessionDelete {
@@ -98,6 +135,7 @@ impl SessionDelete {
                 release,
                 log,
             }),
+            layout: None,
         }
     }
 
@@ -108,6 +146,7 @@ impl SessionDelete {
             dirs,
             target,
             fences,
+            layout,
         } = self;
         stop.run();
         let mut result = Ok(false);
@@ -124,6 +163,10 @@ impl SessionDelete {
                     break;
                 }
             }
+        }
+        // 会话目录删完再动树：先删树会让仍在落盘的会话目录变成孤儿。
+        if let Some(layout) = layout {
+            layout.run();
         }
         if let Some(fences) = fences {
             fences.spawn();
@@ -186,6 +229,7 @@ impl Lifecycle {
                 dirs: vec![name.to_string()],
                 target: name.to_string(),
                 fences: None,
+                layout: None,
             });
         };
         // 子会话由核心管理，不允许用户单独删。
@@ -241,12 +285,34 @@ impl Lifecycle {
             release,
             log: Arc::clone(&self.log),
         };
+        // 树随根会话走：删的是根会话时，把这棵树的目录一起撤掉，并在没有别的树时回收工作区。
+        // 子会话单独删不到这里（上面已经拒了）；它随父一起删时树由根会话那次清理。
+        let layout = meta.parent.is_none().then(|| {
+            let mut agents: Vec<String> = Vec::new();
+            for sid in &subtree {
+                if let Ok(m) = self.history.meta(sid) {
+                    for a in &m.agents {
+                        if !agents.iter().any(|x| x == &a.name) {
+                            agents.push(a.name.clone());
+                        }
+                    }
+                }
+            }
+            TreeLayout {
+                workspace: Arc::clone(&self.workspace),
+                id: meta.workspace.id.clone(),
+                tree: name.to_string(),
+                agents,
+                log: Arc::clone(&self.log),
+            }
+        });
         Ok(SessionDelete {
             stop,
             history: Arc::clone(&self.history),
             dirs,
             target: name.to_string(),
             fences: Some(fences),
+            layout,
         })
     }
 }

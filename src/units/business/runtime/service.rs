@@ -35,7 +35,7 @@ use crate::units::business::work::api::WorkOps;
 use crate::units::business::work::api::{
     AgentSuggestion, EditGuest, FilesView, GuestBoot, PreparedActivation, PreparedEdit,
     PreparedWork, RuntimeReport, SandboxChoices, SessionConfig, SessionEdit, SessionTypeView,
-    SessionView, Work, WorkOpened, WorkSpec,
+    SessionView, Work, WorkOpened, WorkSpec, WorkspaceView,
 };
 use crate::units::business::workspace::api::Workspace;
 use crate::units::pure::registry_model::api::AgentView;

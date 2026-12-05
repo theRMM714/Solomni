@@ -156,6 +156,7 @@ impl Core {
             Arc::clone(&tools),
             Arc::clone(&vm),
             Arc::clone(&residents),
+            Arc::clone(&workspace),
             Arc::clone(&bench_policies),
             Arc::clone(&log),
         );
@@ -418,14 +419,6 @@ impl Core {
         self.history.load(sid)
     }
 
-    /// 目的：测试用：改写某个会话的元信息（生产路径在 work / runtime 的用例里）。
-    pub fn history_save_meta(
-        &self,
-        meta: &crate::units::business::session_model::api::SessionMeta,
-    ) -> Result<(), String> {
-        self.history.save_meta(meta)
-    }
-
     /// 目的：该会话此刻的**身份块**（按当前提示词册与形态现渲染）：测试用它断言"它被告诉了什么"。
     pub fn single_identity(&self, sid: &str) -> Option<String> {
         self.turn.identity_block(sid)
@@ -502,8 +495,9 @@ impl Core {
         let workspace =
             crate::units::business::conversation::session::api::work_root_of(history, &meta)?;
         let book = self.systools.book();
-        // 共享区动作名单与回合钩子都由这一会话的工作台策略说（解释与装配同一份取数）。
-        let bench_policy = self.bench_policies.get(&meta.workspace.policy);
+        // 共享区动作名单与回合钩子都由这一会话**所在工作区**的工作台策略说（解释与装配同一份取数）。
+        let policy = self.turn.workspace_policy(&meta);
+        let bench_policy = self.bench_policies.get(&policy);
         let loop_id = if loop_id.trim().is_empty() {
             meta.spec.loop_id.as_str()
         } else {
@@ -716,6 +710,11 @@ impl Core {
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn session_types(&self) -> Vec<crate::units::business::work::api::SessionTypeView> {
         self.work.session_types()
+    }
+
+    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
+    pub fn workspaces(&self) -> Result<Vec<crate::units::business::work::api::WorkspaceView>, String> {
+        self.work.workspaces()
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。

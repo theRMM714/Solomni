@@ -162,18 +162,20 @@ impl GuestBoot {
     }
 }
 
-/// 目的：共享 guest 的稳定挂载根——会话树根（各 agent 私沙与 .work）、外部工作区根（仅外部绑定时）
-///   与模块根（含 userdata）。
-/// 约束：这里只给"可见范围"，不表达某个 agent 的权限；per-agent 允许集由当次 GuestAccess 决定。
-///   内部布局下 shared 在会话树内，不重复挂；外部绑定下两者互不包含（绑定校验保证），各挂一条。
+/// 目的：共享 guest 的稳定挂载根——**工作区根**（共享区、版本库与全部会话树都在它下面）、
+///   外部绑定的共享区（仅此时另挂）与模块根（含 userdata）。
+/// 约束：稳定根按**工作区**取，不按会话树取：同一工作区再开一棵树、换掉根会话，挂载点都不移动，
+///   guest 因此能跨会话复用（会话树根会随树名漂移，不能当稳定根）。
+///   这里只给"可见范围"，不表达某个 agent 的权限；per-agent 允许集由当次 GuestAccess 决定。
+///   内部布局下 shared 在工作区根内，不重复挂；外部绑定时两者互不包含，各挂一条。
 pub(crate) fn stable_roots(sandboxes: &Benches) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let mut rw: Vec<PathBuf> = Vec::new();
-    if !sandboxes.session_root.as_os_str().is_empty() {
-        rw.push(sandboxes.session_root.clone());
+    if !sandboxes.workspace_root.as_os_str().is_empty() {
+        rw.push(sandboxes.workspace_root.clone());
     }
     let external = !sandboxes.shared.as_os_str().is_empty()
-        && (sandboxes.session_root.as_os_str().is_empty()
-            || !sandboxes.shared.starts_with(&sandboxes.session_root));
+        && (sandboxes.workspace_root.as_os_str().is_empty()
+            || !sandboxes.shared.starts_with(&sandboxes.workspace_root));
     if external {
         rw.push(sandboxes.shared.clone());
     }
@@ -200,21 +202,27 @@ pub(crate) fn stable_roots(sandboxes: &Benches) -> (Vec<PathBuf>, Vec<PathBuf>) 
     (rw, Vec::new())
 }
 
-/// 目的：起 guest 前校验稳定挂载——每个 agent 私沙都在会话树根下，且每个稳定根都能经路径桥往返。
+/// 目的：起 guest 前校验稳定挂载——每个 agent 私沙都在工作区根下，且每个稳定根都能经路径桥往返。
 /// 约束：能往返的根才能挂（UNC 有单射编码，Windows 虚拟机档因此支持网络工作区）；卷 GUID 与非 UTF-8
 ///   表示不了，这里显式拒绝——不让它变成"guest 起来了、每次工具调用一条 fail-closed 诊断"。
 pub(crate) fn check_stable_roots(
     sandboxes: &Benches,
     bridge: &crate::units::business::vm::api::PathBridge,
 ) -> Result<(), String> {
-    let root = &sandboxes.session_root;
+    let root = &sandboxes.workspace_root;
     if root.as_os_str().is_empty() {
-        return Err("虚拟机档挂载计划不一致：会话树根为空".to_string());
+        return Err("虚拟机档挂载计划不一致：工作区根为空".to_string());
+    }
+    if !sandboxes.tree_root.starts_with(root) {
+        return Err(format!(
+            "虚拟机档挂载计划不一致：会话树根不在工作区内（{}）",
+            sandboxes.tree_root.display()
+        ));
     }
     for sb in &sandboxes.list {
         if !sb.private.starts_with(root) {
             return Err(format!(
-                "虚拟机档挂载计划不一致：agent {} 的私沙不在会话树内（{}）",
+                "虚拟机档挂载计划不一致：agent {} 的私沙不在工作区内（{}）",
                 sb.agent,
                 sb.private.display()
             ));
@@ -222,7 +230,7 @@ pub(crate) fn check_stable_roots(
     }
     if !bridge.round_trips(root) {
         return Err(format!(
-            "虚拟机档挂载计划不一致：会话树根无法在 guest 内表示：{}",
+            "虚拟机档挂载计划不一致：工作区根无法在 guest 内表示：{}",
             root.display()
         ));
     }

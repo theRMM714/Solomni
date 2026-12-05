@@ -104,17 +104,10 @@ impl FsHistory {
             access: meta.access,
             // 编排者：子会话在侧栏里缩进挂在父会话下。
             parent: meta.parent,
-            workspace: meta
-                .workspace
-                .root
-                .as_ref()
-                .map(|root| root.display().to_string()),
-            workspace_missing: meta
-                .workspace
-                .root
-                .as_ref()
-                .map(|root| !root.is_dir())
-                .unwrap_or(false),
+            // 工作区是**整棵树**的一个 id（子会话也指向它）：外部根与目录形状由工作区记录回答，
+            // 详情层不查盘——"工作区还在不在"是 work 视图结合记录判的。
+            workspace: Some(meta.workspace.id.clone()),
+            workspace_missing: false,
             // 运行态：侧栏据此标出已暂停 / 已关闭的会话。
             run: meta.run,
         })

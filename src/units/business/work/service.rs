@@ -8,6 +8,7 @@ mod activation;
 mod config;
 mod create;
 pub(crate) mod guest_job;
+mod place;
 mod host;
 mod model;
 mod report;
@@ -34,7 +35,8 @@ use crate::units::business::work::api::{
     AgentSuggestion, ConfigAgent, ContinueView, EditGuest, FilesAgentRootView, FilesAgentView,
     FilesRootsView, FilesView, GuestBoot, PermissionSharedView, PermissionView, PreparedActivation,
     ProxySeed, ReadyActivation, RuntimeDiagnosis, RuntimeReport, SandboxChoice, SandboxChoices,
-    SessionConfig, SessionEdit, SessionTypeView, SessionView, ThinkingView, WorkOpened, WorkSpec,
+    SessionConfig, SessionEdit, SessionTypeView, SessionView, ThinkingView, WorkOpened, WorkspaceView,
+    WorkSpec,
 };
 use crate::units::business::work::domain::{merge_into_one, session_started, validate_work_name};
 use crate::units::business::workspace::api::Workspace;
@@ -173,8 +175,9 @@ pub(crate) struct PendingWork {
     channels: BTreeMap<String, Channel>,
     /// 协作会话核心自己的通道（协作必须有；单 agent 未用核心默认时为空）。
     core_channel: Option<Channel>,
-    /// 失败时要撤掉的工作区空目录（只对顶层会话给：子会话与父共用目录）。
-    discard: Option<(String, Vec<String>)>,
+    /// 失败时要撤掉的会话树（只对顶层会话给：子会话与父共用一棵树与一个工作区）。
+    /// 撤的顺序是"树目录 → 本次新建的空工作区"，由 create 模块的 Discard 自己保证。
+    discard: Option<place::Discard>,
 }
 
 /// 目的：一次改配的准备结果——新的 meta 与要同步的子树（落盘用）。

@@ -12,7 +12,7 @@ use crate::units::business::catalog::registry::api::Registry;
 
 use crate::units::business::agentloop::api::{AgentSession, SessionParams};
 use crate::units::business::conversation::session::api::{
-    guest_lease_for, work_root, work_root_of,
+    guest_lease_for, work_root_of,
 };
 use crate::units::business::llm::api::{Channel, Msg};
 use crate::units::business::session_model::api::SessionMeta;
@@ -34,22 +34,13 @@ impl Turn {
         meta: &SessionMeta,
         probe: &dyn HostProbe,
     ) -> Result<Option<std::path::PathBuf>, String> {
-        let (root, side) = match &meta.workspace.root {
-            Some(root) => (root.clone(), meta.facts.side),
-            None => match &meta.parent {
-                None => return Ok(None),
-                Some(p) => {
-                    let top = work_root(self.history.as_ref(), p)?;
-                    let top_meta = self.history.meta(&top)?;
-                    match top_meta.workspace.root {
-                        Some(root) => (root, top_meta.facts.side),
-                        None => return Ok(None),
-                    }
-                }
-            },
+        // 根的真相是**工作区记录**：会话 meta 只记得自己属于哪个工作区，不再各自存一份根。
+        let top = self.workspace.top(&meta.workspace.id)?;
+        let Some(root) = top.root.clone() else {
+            return Ok(None);
         };
         let product = crate::units::business::workspace::api::product_root(&self.root, probe);
-        crate::units::business::workspace::api::recheck(&root, side, &product, probe)?;
+        crate::units::business::workspace::api::recheck(&root, meta.facts.side, &product, probe)?;
         Ok(Some(root))
     }
 
@@ -68,28 +59,16 @@ impl Turn {
         let content = crate::units::business::transcript::api::Content::of_events(events);
         // 打开 / 重建时按 meta 刷新布局投影（会话目录可能被复制或迁移；meta 是权威）。
         let work = work_root_of(self.history.as_ref(), meta)?;
+        // 工作台策略是工作区的属性：重建也要按同一条记录取，不能从会话声明里猜。
+        let policy = self.workspace.policy(&meta.workspace.id).unwrap_or_default();
         // 过期清理开关与保底都是**工作根**的会话级事实：子会话沿根继承，自己 meta 里那份不作准。
         let root_meta = self.history.meta(&work)?;
         let freshness = (
             root_meta.context_freshness,
             root_meta.freshness_keep_percent,
         );
-        let binding = self.workspace_binding_of(meta, probe)?;
-        self.workspace.bind(&work, binding.as_deref())?;
-        if binding.is_some() {
-            // 旧会话首次启用：补一次初始导入（有 head 时无操作）。
-            let imported = self
-                .bench_policies
-                .get(&meta.workspace.policy)
-                .map(|p| p.import_root(&work, crate::kernel::api::procs::unix_seconds()))
-                .unwrap_or(Ok(()));
-            if let Err(e) = imported {
-                self.log.warn(
-                    "turn::rebuild_session",
-                    &format!("工作区初始导入失败：{}", e),
-                );
-            }
-        }
+        // 外部根是否还能用要在重建前问一次：工作区被移走/权限变了就如实拒绝，不装看不见。
+        self.workspace_binding_of(meta, probe)?;
         let sandboxes = self.sandboxes(probe, meta, &roster)?;
         // 整队的权威是**转录**：重建之前先把队清空并按已发出的卡号续号（内存里那一份不作数）。
         let issued = crate::units::business::turn_state::api::issued_in(events);
@@ -206,6 +185,7 @@ impl Turn {
                     system_tools: &meta.spec.system_tools,
                     abilities: &abilities,
                     profile: &meta.spec.kind,
+                    policy: &policy,
                     workspace: &meta.workspace,
                 };
                 // 重建也要恢复上下文预算与最近一次用量：否则重启后自动压缩与状态栏都失忆。
@@ -524,19 +504,23 @@ impl Turn {
         channel: &Channel,
         registry: &dyn Registry,
     ) -> Result<AgentSession, String> {
+        // 代理自己就是一整棵树：树名 = 工作名，落在它所属的工作区里。
         self.workspace.ensure_layout(
+            &meta.workspace.id,
             &meta.name,
             &[PROXY_PRIVATE_DIR.to_string()],
-            self.bench_policies.layout(&meta.workspace.policy),
         )?;
-        let roots = self
-            .workspace
-            .roots(&meta.name, &[PROXY_PRIVATE_DIR.to_string()])?;
+        let roots = self.workspace.roots(
+            &meta.workspace.id,
+            &meta.name,
+            &[PROXY_PRIVATE_DIR.to_string()],
+        )?;
         // 沙箱清单只有一处构造点：代理发言席也是一席，只是私有目录名与发言人不一致。
         let params = self.workspace_params_chain(meta)?;
+        let policy = self.workspace.policy(&meta.workspace.id).unwrap_or_default();
         let shared_writable = self
             .bench_policies
-            .get(&meta.workspace.policy)
+            .get(&policy)
             .map(|p| p.shared_writable())
             .unwrap_or(false);
         let mut seats = crate::units::business::workspace::api::seat_benches(
@@ -591,6 +575,7 @@ impl Turn {
             // 代理发言席不是某个 agent：没有能力组，工具面只由来源（会话类型展开的 system 工具）给。
             abilities: &[],
             profile: &meta.spec.kind,
+            policy: &policy,
             workspace: &meta.workspace,
         };
         let (window, percent, keep_percent) = self.context_budget(registry, None);
