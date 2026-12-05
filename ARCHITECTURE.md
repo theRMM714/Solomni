@@ -1,13 +1,13 @@
 # 架构（门户）
 
 > 定位：架构约束的唯一门面：回答「要做什么、读哪一份」；细则在 `docs/architecture/`，本页不复述判据。
-> 效力：索引｜核对：2026-11-17
+> 效力：索引｜核对：2026-12-05
 
 ## 架构细则
 
 | 要找什么 | 读哪一份 |
 | --- | --- |
-| 三层与地基、层表、开放架构五条、单元与子业务的分工 | [docs/architecture/layers.md](docs/architecture/layers.md) |
+| 四环与适配器、层表、开放架构五条、单元与子业务的分工 | [docs/architecture/layers.md](docs/architecture/layers.md) |
 | 什么该是端口、有哪些端口、谁持有它 | [docs/architecture/ports.md](docs/architecture/ports.md) |
 | 状态归谁、落盘契约、运行日志、提示词册 | [docs/architecture/state.md](docs/architecture/state.md) |
 | 业务边界判据、状态归属、三分法、粒度上限、硬要求 R1–R20、T0 判据 | [docs/architecture/boundaries.md](docs/architecture/boundaries.md) |
