@@ -46,8 +46,8 @@ pub trait Tools: Send + Sync {
     /// 内置工具总表（工具**是什么**的声明书）：调用方要持有它时拿走一份。
     fn book(&self) -> ToolBook;
 
-    /// agent 保留名（`systools/names.yaml` 的 `agents`）：`session/<工作>/` 下由布局固定占用的
-    /// 目录名，agent 实例名不得占用。名单在表里，不在代码里。
+    /// agent 保留名（`systools/names.yaml` 的 `agents`）：由落盘布局固定占用的目录名（跨工作区盘与会话盘），
+    /// agent 实例名不得占用。名单在表里，不在代码里。
     fn reserved_agents(&self) -> Vec<String>;
 
     /// 模块保留名（同表 `modules` 块）：模块 id 不得占用。产品命令名与别名由 Op 目录在装配期并入。

@@ -19,8 +19,8 @@ pub fn action_audit(caller: &str, action: &str, ok: bool, detail: &str) -> Strin
 #[derive(Debug, Clone, Default)]
 pub struct SystemTools {
     pub tools: crate::units::business::tools::api::ToolBook,
-    /// 目的：agent 保留名（`systools/names.yaml` 的 `agents`）：`session/<工作>/` 下由布局固定
-    ///    占用的目录名，agent 实例名不得占用。名单不硬编码在代码里，布局改了就改表。
+    /// 目的：agent 保留名（`systools/names.yaml` 的 `agents`）：由落盘布局固定占用的目录名（跨工作区盘与会话盘），
+    ///    agent 实例名不得占用。名单不硬编码在代码里，布局改了就改表。
     pub reserved_agents: Vec<String>,
     /// 目的：模块保留名（同表 `modules` 块）：模块 id 不得占用——它会成为动作 id 前缀
     ///    `module.<模块>.<工具>`。产品命令名与别名由 Op 目录在装配期并进来，不抄第二份。
