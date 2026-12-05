@@ -14,7 +14,7 @@ fn core_at(tag: &str) -> (Core, PathBuf) {
         root.clone(),
         vec![module_of("a")],
         gw(BTreeMap::new(), vec![]),
-        real_workdirs(root.join("session")),
+        real_workdirs(root.join("workspaces")),
     );
     (core, root)
 }
@@ -28,14 +28,13 @@ pub(crate) fn the_default_workbench_is_versioned_and_lays_out_a_store() {
         .expect("默认工作台能建")
         .sid;
     let (meta, _) = core.history_read(&sid).expect("读回会话");
-    assert_eq!(
-        meta.workspace.policy,
-        crate::units::business::workbench::api::VERSIONED_POLICY,
-        "没选就是带围栏会话的缺省策略"
-    );
-    let dir = product.join("session").join(&sid);
+    assert_eq!(meta.workspace.id, "w", "工作区按会话名现开，会话只记它的 id");
+    let dir = product.join("workspaces").join("w");
+    let record = std::fs::read_to_string(dir.join("workspace.yaml")).expect("读工作区记录");
+    assert!(record.contains("versioned"), "没选就是带围栏会话的缺省策略：{record}");
     assert!(dir.join(".work").is_dir(), "版本控制要建版本库目录");
     assert!(dir.join("work").is_dir(), "共享区仍要建");
+    assert!(dir.join("trees").join("w").is_dir(), "会话树铺在工作区下");
 }
 
 /// 目的：plain 不建版本库目录（没有提交 / 回档 / 留档的落点），但共享区与私沙照旧。
@@ -48,11 +47,13 @@ pub(crate) fn plain_workbench_skips_the_store_and_keeps_the_shared_area() {
     spec.bench = Some(crate::units::business::workbench::api::PLAIN_POLICY.to_string());
     let sid = core.create_work(spec).expect("plain 能建").sid;
     let (meta, _) = core.history_read(&sid).expect("读回会话");
-    assert_eq!(meta.workspace.policy, "plain");
-    let dir = product.join("session").join(&sid);
+    assert_eq!(meta.workspace.id, "w");
+    let dir = product.join("workspaces").join("w");
+    let record = std::fs::read_to_string(dir.join("workspace.yaml")).expect("读工作区记录");
+    assert!(record.contains("plain"), "会话选了 plain，工作区就按 plain 建：{record}");
     assert!(!dir.join(".work").exists(), "不版本控制就不该留版本库目录");
     assert!(dir.join("work").is_dir(), "共享区仍要建");
-    assert!(dir.join("a").is_dir(), "私沙仍要建");
+    assert!(dir.join("trees").join("w").join("a").is_dir(), "私沙仍要建");
 }
 
 /// 目的：带文件围栏的会话不能选 plain——那等于让围栏把整棵共享树授成可写，共享区就不再是共享区。
@@ -122,11 +123,7 @@ pub(crate) fn a_child_inherits_the_parents_workbench_and_cannot_pick_its_own() {
     let sid = core.commit_work(prepared).expect("落盘子会话").sid;
     let (meta, _) = core.history_read(&sid).expect("读回子会话");
     assert_eq!(meta.parent.as_deref(), Some("w"));
-    assert_eq!(
-        meta.workspace.policy, "plain",
-        "子会话的声明要随根会话的工作台"
-    );
-    assert_eq!(meta.workspace.root, None, "外部根仍然只记在根会话上");
+    assert_eq!(meta.workspace.id, "w", "子会话挂进同一个工作区");
 }
 
 /// 目的：创建界面拿到的清单与策略表同源：缺省 = 第一个，选项带名字与说明。
@@ -145,3 +142,60 @@ pub(crate) fn the_creation_choices_come_from_the_registry() {
         assert!(!p.hint.trim().is_empty(), "策略要给一句说明：{}", p.id);
     }
 }
+
+/// 目的：虚拟机档的稳定根按**工作区**取，不按会话树取：同一工作区开第二棵树不移动挂载点，guest 因此能跨会话复用。
+/// 约束：会话树根一定在工作区根之下，所以它不单独成挂载；共享区在内部绑定下也不重复挂。
+#[test]
+pub(crate) fn vm_stable_root_is_the_workspace_not_the_session_tree() {
+    use crate::units::business::work::api::{check_stable_roots, stable_roots};
+    let workspace = PathBuf::from("workspaces").join("w");
+    let tree_one = workspace.join("trees").join("w");
+    let tree_two = workspace.join("trees").join("w2");
+    let boxes = |tree: &std::path::Path| crate::units::business::workbench::api::Benches {
+        shared: workspace.join("work"),
+        workspace_root: workspace.clone(),
+        tree_root: tree.to_path_buf(),
+        list: Vec::new(),
+        codec: None,
+    };
+    let (rw_one, ro_one) = stable_roots(&boxes(&tree_one));
+    let (rw_two, ro_two) = stable_roots(&boxes(&tree_two));
+    assert_eq!(rw_one, vec![workspace.clone()], "稳定根是工作区根：{:?}", rw_one);
+    assert_eq!(rw_one, rw_two, "换一棵会话树不改变挂载点");
+    assert!(ro_one.is_empty() && ro_two.is_empty(), "稳定根本身整棵可写");
+    assert!(
+        !rw_one.contains(&tree_one) && !rw_one.contains(&tree_two),
+        "会话树不单独成挂载：{:?}",
+        rw_one
+    );
+    let bridge =
+        crate::units::business::vm::api::PathBridge::for_session(std::env::consts::OS, None);
+    check_stable_roots(&boxes(&tree_two), &bridge).expect("工作区里的树要能挂");
+    let stray = crate::units::business::workbench::api::Benches {
+        shared: workspace.join("work"),
+        workspace_root: workspace.clone(),
+        tree_root: PathBuf::from("elsewhere").join("trees").join("w"),
+        list: Vec::new(),
+        codec: None,
+    };
+    let why = check_stable_roots(&stray, &bridge).expect_err("树不在工作区里要拒");
+    assert!(why.contains("会话树根不在工作区内"), "{why}");
+}
+
+/// 目的：外部绑定的共享区在用户盘上，与工作区根互不包含：虚拟机档要各挂一条，不能漏挂共享区。
+#[test]
+pub(crate) fn vm_stable_roots_keep_the_external_shared_area() {
+    use crate::units::business::work::api::stable_roots;
+    let workspace = PathBuf::from("workspaces").join("w");
+    let external = PathBuf::from("D:").join("proj").join("shared");
+    let boxes = crate::units::business::workbench::api::Benches {
+        shared: external.clone(),
+        workspace_root: workspace.clone(),
+        tree_root: workspace.join("trees").join("w"),
+        list: Vec::new(),
+        codec: None,
+    };
+    let (rw, _ro) = stable_roots(&boxes);
+    assert_eq!(rw, vec![external, workspace], "两条稳定根：外共享区 + 工作区");
+}
+

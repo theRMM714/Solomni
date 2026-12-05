@@ -102,5 +102,9 @@ impl SettingsStore for InMemorySettings {
 #[derive(Default)]
 pub(crate) struct InMemoryWorkspace {
     pub(crate) files: Mutex<BTreeMap<String, Vec<u8>>>,
+    /// 目的：工作区台账（workspace.yaml 的内存形状），键是工作区 id。
+    pub(crate) tops: Mutex<BTreeMap<String, crate::units::business::workspace::api::WorkspaceTop>>,
+    /// 目的：每个工作区下已铺的会话树名（内存里没有目录，用清单顶）。
+    pub(crate) trees: Mutex<BTreeMap<String, Vec<String>>>,
     pub(crate) fail: Option<String>,
 }

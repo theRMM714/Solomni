@@ -5,11 +5,9 @@
 
 use super::*;
 use crate::tests::builders::versioned_workspace;
-use crate::tests::doubles::test_workspace_store;
 use crate::units::business::session_model::api::{MEETING, SINGLE, SessionSpec};
 use crate::units::business::transcript::api::Content;
 use crate::units::business::versions::api::{ChangeKind, CommitAnchor};
-use crate::units::business::workbench::api::BenchLayout;
 use crate::units::business::workbench::api::{WORKIGNORE, WORKIGNORE_SEED};
 
 fn meta(name: &str) -> SessionMeta {
@@ -48,39 +46,41 @@ fn meta(name: &str) -> SessionMeta {
 #[test]
 fn fs_workspace_builds_the_real_layout_and_lists_only_files() {
     let root = scratch("fs-workspace");
-    let sessions = root.join("session");
-    let ws = FsWorkspace::new(sessions.clone());
-    ws.ensure_layout(
-        "w",
-        &["a".to_string(), "b".to_string()],
-        BenchLayout::store(),
-    )
-    .expect("建目录成功");
+    let ws = FsWorkspace::new(root.join("workspaces"));
+    let top = crate::units::business::workspace::domain::entity::WorkspaceTop {
+        id: "w".to_string(),
+        name: "w".to_string(),
+        policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
+        root: None,
+        created_at: 0,
+    };
+    ws.prepare(&top, true).expect("建工作区骨架");
+    ws.ensure_tree(&top, "w", &["a".to_string(), "b".to_string()])
+        .expect("建会话树");
+    let dir = root.join("workspaces").join("w");
+    assert!(dir.join("work").is_dir(), "共享区要真的建出来");
+    assert!(dir.join(".work").is_dir(), "版本库目录由骨架铺出");
     assert!(
-        sessions.join("w").join("work").is_dir(),
-        "共享区要真的建出来"
-    );
-    assert!(
-        sessions.join("w").join("a").is_dir() && sessions.join("w").join("b").is_dir(),
+        dir.join("trees").join("w").join("a").is_dir() && dir.join("trees").join("w").join("b").is_dir(),
         "每个 agent 一个私有沙箱"
     );
 
-    assert!(!ws.work_has("w", "note.txt"));
-    ws.write_work("w", "note.txt", "你好".as_bytes())
+    assert!(!ws.work_has(&top, "note.txt"));
+    ws.write_work(&top, "note.txt", "你好".as_bytes())
         .expect("写入成功");
-    assert!(ws.work_has("w", "note.txt"));
+    assert!(ws.work_has(&top, "note.txt"));
     assert_eq!(
-        std::fs::read_to_string(sessions.join("w").join("work").join("note.txt")).expect("读回"),
+        std::fs::read_to_string(dir.join("work").join("note.txt")).expect("读回"),
         "你好"
     );
 
-    std::fs::create_dir_all(sessions.join("w").join("a").join("sub")).expect("造子目录");
+    std::fs::create_dir_all(dir.join("trees").join("w").join("a").join("sub")).expect("造子目录");
     std::fs::write(
-        sessions.join("w").join("a").join("sub").join("deep.txt"),
+        dir.join("trees").join("w").join("a").join("sub").join("deep.txt"),
         "x",
     )
     .expect("造私有文件");
-    let files = ws.list("w", &["a".to_string()]).expect("列文件");
+    let files = ws.tree_files(&top, "w", &["a".to_string()]).expect("列文件");
     assert_eq!(
         files.work,
         vec!["note.txt".to_string()],
@@ -92,15 +92,15 @@ fn fs_workspace_builds_the_real_layout_and_lists_only_files() {
         "递归列出，只列文件"
     );
 
-    let roots = ws.roots("w", &["a".to_string()]).expect("取根");
+    let roots = ws.tree_roots(&top, "w", &["a".to_string()]).expect("取根");
     assert!(
         roots.shared.is_absolute() && roots.agents.contains_key("a"),
         "根一律绝对路径"
     );
-    // 列清单是查询不是创建：会话不存在 = 空清单，不报错也不造目录。
-    let none = ws.list("没这个会话", &[]).expect("列不存在的会话不报错");
+    // 列清单是查询不是创建：树没铺过 = 没有私沙清单，不报错也不造目录。
+    let none = ws.tree_files(&top, "没这棵树", &[]).expect("列不存在的树不报错");
     assert!(
-        none.work.is_empty() && !sessions.join("没这个会话").exists(),
+        none.agents.is_empty() && !dir.join("trees").join("没这棵树").exists(),
         "查询不该有副作用"
     );
     let _ = std::fs::remove_dir_all(&root);
@@ -110,22 +110,34 @@ fn fs_workspace_builds_the_real_layout_and_lists_only_files() {
 #[test]
 fn fs_workspace_reports_usage_by_area() {
     let root = scratch("fs-workspace-usage");
-    let sessions = root.join("session");
-    let ws = FsWorkspace::new(sessions.clone());
-    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
-        .expect("建目录");
-    ws.write_work("w", "note.txt", "你好".as_bytes())
+    let ws = FsWorkspace::new(root.join("workspaces"));
+    let top = crate::units::business::workspace::domain::entity::WorkspaceTop {
+        id: "w".to_string(),
+        name: "w".to_string(),
+        policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
+        root: None,
+        created_at: 0,
+    };
+    ws.prepare(&top, true).expect("建工作区骨架");
+    ws.ensure_tree(&top, "w", &["a".to_string()]).expect("铺树");
+    ws.write_work(&top, "note.txt", "你好".as_bytes())
         .expect("投喂");
-    std::fs::write(sessions.join("w").join("a").join("out.bin"), [0u8; 5]).expect("写产物");
-    let u = ws.usage("w", &["a".to_string()]).expect("统计用量");
+    std::fs::write(
+        root.join("workspaces").join("w").join("trees").join("w").join("a").join("out.bin"),
+        [0u8; 5],
+    )
+    .expect("写产物");
+    let u = ws.tree_usage(&top, "w", &["a".to_string()]).expect("统计用量");
     assert_eq!(u.files, 2);
     assert_eq!(u.bytes, "你好".len() as u64 + 5);
     assert_eq!(u.work.files, 1);
     assert_eq!(u.work.bytes, "你好".len() as u64);
     assert_eq!(u.agents["a"].files, 1);
     assert_eq!(u.agents["a"].bytes, 5);
-    let empty = ws.usage("没这个会话", &[]).expect("统计不存在的会话不报错");
-    assert_eq!(empty.files, 0, "查询不该有副作用");
+    // 共享区属于工作区：树不存在也照旧统计它；私沙那边没有这一棵树。
+    let empty = ws.tree_usage(&top, "没这棵树", &[]).expect("统计不存在的树不报错");
+    assert_eq!(empty.files, 1, "查询不该有副作用");
+    assert!(empty.agents.is_empty());
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -784,25 +796,30 @@ fn fs_sys_io_write_lock_is_cross_instance_and_releases() {
 #[test]
 fn fs_workspace_prepare_seeds_workignore_once() {
     let root = scratch("fs-workignore-seed");
-    let sessions = root.join("session");
-    let ws = FsWorkspace::new(sessions.clone());
-    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
-        .expect("建目录");
+    let ws = FsWorkspace::new(root.join("workspaces"));
+    let dir = root.join("workspaces").join("w");
+    let top = crate::units::business::workspace::domain::entity::WorkspaceTop {
+        id: "w".to_string(),
+        name: "w".to_string(),
+        policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
+        root: None,
+        created_at: 0,
+    };
+    ws.prepare(&top, true).expect("建工作区骨架");
 
-    let rules = sessions.join("w").join(".work").join(WORKIGNORE);
+    let rules = dir.join(".work").join(WORKIGNORE);
     assert_eq!(
         std::fs::read_to_string(&rules).expect("种子要落地"),
         WORKIGNORE_SEED,
         "初始规则就是常量这一份"
     );
     assert!(
-        !sessions.join("w").join("work").join(WORKIGNORE).exists(),
+        !dir.join("work").join(WORKIGNORE).exists(),
         "规则不进共享区：它属于版本库目录"
     );
 
     std::fs::write(&rules, "*.log\n").expect("用户改规则");
-    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
-        .expect("再次准备");
+    ws.prepare(&top, true).expect("再次准备");
     assert_eq!(
         std::fs::read_to_string(&rules).expect("读回"),
         "*.log\n",
@@ -811,7 +828,7 @@ fn fs_workspace_prepare_seeds_workignore_once() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// 目的：`list_visible` 按规则剪枝，`list` 仍列全部——内容面只差"发现"这一步，语义只有一份。
+/// 目的：按规则剪枝，`list` 仍列全部——内容面只差"发现"这一步，语义只有一份。
 #[test]
 fn fs_work_store_lists_visible_files_by_rules() {
     let root = scratch("fs-list-visible");
@@ -859,21 +876,38 @@ fn fs_work_store_lists_visible_files_by_rules() {
 #[test]
 fn work_import_root_respects_workignore_and_still_takes_explicit_paths() {
     let root = scratch("fs-import-workignore");
-    let sessions = root.join("session");
-    let external = root.join("project");
+    // 外部根用进程临时目录：用完即删，不落进仓库。
+    let outside = std::env::temp_dir().join(format!("solomni-ext-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&outside);
+    let external = outside.join("project");
     for rel in ["README.md", "src/a.txt", "node_modules/x.js", ".git/config"] {
         let p = external.join(rel);
         std::fs::create_dir_all(p.parent().expect("父目录")).expect("造目录");
         std::fs::write(&p, rel).expect("造文件");
     }
 
-    let ws = test_workspace_store(
-        Arc::new(FsWorkspace::new(sessions.clone())),
+    // 直调端口：外部根与产品根是否互相包含由组合根校验，这里只验导入规则。
+    use crate::units::business::versions::api::Versions as _;
+    use crate::tests::prelude::WorkspaceStore as _;
+
+    let dirs = Arc::new(FsWorkspace::new(root.join("workspaces")));
+    let top = crate::units::business::workspace::domain::entity::WorkspaceTop {
+        id: "w".to_string(),
+        name: "w".to_string(),
+        policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
+        root: Some(external.clone()),
+        created_at: 0,
+    };
+    dirs.write(&top).expect("落工作区记录");
+    dirs.prepare(&top, true).expect("建工作区骨架");
+    dirs.ensure_tree(&top, "w", &["a".to_string()])
+        .expect("建会话树");
+    let places: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync> =
+        Arc::new(crate::units::business::workspace::service::WorkspaceService::new(dirs));
+    let ws = crate::units::business::versions::service::VersionService::new(
+        places,
         Arc::new(FsWorkStore::new()),
     );
-    ws.bind("w", Some(&external)).expect("绑定外部工作区");
-    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
-        .expect("准备");
     ws.work_import_root("w", 7).expect("初始导入");
 
     let mut tree = ws.work_status("w", "a", &[]).expect("读状态").tree;
@@ -911,4 +945,5 @@ fn work_import_root_respects_workignore_and_still_takes_explicit_paths() {
         "新文件按新增处理"
     );
     let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&outside);
 }

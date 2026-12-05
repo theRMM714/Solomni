@@ -306,6 +306,7 @@ fn single_mode_merges_multiple_agents_into_one_transient() {
             permission: None,
             sandbox: decl_of(crate::units::pure::exec_model::api::Side::Host, None),
             workspace: None,
+            root: None,
         })
         .expect("建工作");
     assert_eq!(

@@ -13,7 +13,8 @@ use super::super::prelude::*;
 pub(crate) fn sandboxes_lookup_is_by_agent() {
     let boxes = crate::units::business::workbench::api::Benches {
         shared: abs(&["w", "work"]),
-        session_root: abs(&["w"]),
+        workspace_root: abs(&["w"]),
+        tree_root: abs(&["w"]),
         list: vec![test_sandbox("甲", &["a"])],
         codec: None,
     };

@@ -49,10 +49,17 @@ pub(crate) fn test_llm_demo() -> Arc<dyn crate::units::business::llm::api::Llm +
 }
 
 /// 目的：测试用的工作区对：布局面（`Workspace`）与版本面（`Versions`）由同一份目录替身造出，与生产同一条装配路（R12）。
-/// 约束：布局方法在 `TestWork` 上直通，版本方法经 `Deref` 到 `dyn Versions`——用例照旧一处调两边。
+/// 约束：布局方法在 `TestWork` 上直通，版本方法经 `Deref` 到 `dyn Versions`——用例照旧一处调两边；
+///   便利方法按"工作区 = 树 = 名字"约定补全参数（建会话时工作区按会话名现开，所以一个名字定位两边）。
 pub(crate) struct TestWork {
     pub layout: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync>,
     pub versions: Arc<dyn crate::units::business::versions::api::Versions + Send + Sync>,
+    /// 目的：策略表——建工作区要按策略决定铺局形状，所以布局侧也得拿到它（生产由 work 传给 workspace）。
+    bench: Arc<dyn crate::units::business::workbench::api::BenchPolicies + Send + Sync>,
+    /// 目的：宿主探针——外部根校验要规范化路径、看元数据、试可写。
+    probe: Arc<dyn crate::kernel::ports::HostProbe + Send + Sync>,
+    /// 目的：产品根（外部根不能与它互相包含）。
+    product: std::path::PathBuf,
 }
 
 impl std::ops::Deref for TestWork {
@@ -64,8 +71,36 @@ impl std::ops::Deref for TestWork {
 }
 
 impl TestWork {
+    /// 目的：建工作区 / 校验外部根时要的环境事实。
+    fn ctx(&self) -> crate::units::business::workspace::api::PlaceCtx<'_> {
+        crate::units::business::workspace::api::PlaceCtx {
+            product: &self.product,
+            side: crate::units::pure::exec_model::api::Side::Host,
+            probe: &*self.probe,
+        }
+    }
+
+    /// 目的：按名字取工作区记录；没有就按给定策略现开一个（外部根由 `bind` 先写好）。
+    fn top_of(&self, name: &str, policy: &str) -> Result<crate::units::business::workspace::api::WorkspaceTop, String> {
+        if let Ok(top) = self.layout.top(name) {
+            return Ok(top);
+        }
+        let spec = crate::units::business::workspace::api::WorkspaceSpec {
+            name: name.to_string(),
+            policy: policy.to_string(),
+            root: None,
+        };
+        self.layout.ensure(&spec, &self.ctx(), &*self.bench)
+    }
+
     pub(crate) fn bind(&self, name: &str, root: Option<&std::path::Path>) -> Result<(), String> {
-        self.layout.bind(name, root)
+        let spec = crate::units::business::workspace::api::WorkspaceSpec {
+            name: name.to_string(),
+            policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
+            root: root.map(|p| p.to_path_buf()),
+        };
+        self.layout.create(&spec, &self.ctx(), &*self.bench)?;
+        Ok(())
     }
 
     pub(crate) fn ensure_layout(
@@ -74,11 +109,18 @@ impl TestWork {
         agents: &[String],
         layout: crate::units::business::workbench::api::BenchLayout,
     ) -> Result<(), String> {
-        self.layout.ensure_layout(name, agents, layout)
+        // 要不要铺 `.work` 由策略决定：用例给的 `BenchLayout` 正是那条策略的布局，按 `store` 反推策略 id。
+        let policy = if layout.store {
+            crate::units::business::workbench::api::VERSIONED_POLICY
+        } else {
+            crate::units::business::workbench::api::PLAIN_POLICY
+        };
+        let top = self.top_of(name, policy)?;
+        self.layout.ensure_layout(&top.id, name, agents)
     }
 
     pub(crate) fn discard_layout(&self, name: &str, agents: &[String]) -> Result<(), String> {
-        self.layout.discard_layout(name, agents)
+        self.layout.discard_layout(name, name, agents)
     }
 
     pub(crate) fn work_has(&self, session: &str, name: &str) -> bool {
@@ -90,7 +132,7 @@ impl TestWork {
         session: &str,
         agents: &[String],
     ) -> Result<crate::units::business::workbench::api::WorkFiles, String> {
-        self.layout.files(session, agents)
+        self.layout.files(session, session, agents)
     }
 
     pub(crate) fn usage(
@@ -98,7 +140,7 @@ impl TestWork {
         session: &str,
         agents: &[String],
     ) -> Result<crate::units::business::workbench::api::WorkUsage, String> {
-        self.layout.usage(session, agents)
+        self.layout.usage(session, session, agents)
     }
 
     pub(crate) fn roots(
@@ -106,7 +148,7 @@ impl TestWork {
         name: &str,
         agents: &[String],
     ) -> Result<crate::units::business::workbench::api::WorkRoots, String> {
-        self.layout.roots(name, agents)
+        self.layout.roots(name, name, agents)
     }
 
     pub(crate) fn is_external(&self, session: &str) -> bool {
@@ -126,12 +168,12 @@ impl TestWork {
 }
 
 /// 目的：测试用的工作区面（布局 + 版本）：版本库默认用内存替身；要观察主副本/提交记录的用例用 `test_workspace_store`。
-pub(crate) fn test_workspace(dirs: Arc<dyn Workdirs + Send + Sync>) -> TestWork {
+pub(crate) fn test_workspace(dirs: Arc<dyn WorkspaceStore + Send + Sync>) -> TestWork {
     test_workspace_store(dirs, Arc::new(InMemoryWorkStore::new()))
 }
 
 pub(crate) fn test_workspace_store(
-    dirs: Arc<dyn Workdirs + Send + Sync>,
+    dirs: Arc<dyn WorkspaceStore + Send + Sync>,
     store: Arc<dyn WorkStore + Send + Sync>,
 ) -> TestWork {
     let layout: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync> = Arc::new(
@@ -140,12 +182,39 @@ pub(crate) fn test_workspace_store(
     let versions: Arc<dyn crate::units::business::versions::api::Versions + Send + Sync> = Arc::new(
         crate::units::business::versions::service::VersionService::new(Arc::clone(&layout), store),
     );
-    TestWork { layout, versions }
+    let bench = test_bench_policies_with(Arc::clone(&versions));
+    TestWork {
+        layout,
+        versions,
+        bench,
+        probe: test_host_probe(),
+        product: crate::tests::root_dir(),
+    }
+}
+
+/// 目的：把一条工作区记录原样补进核里——只有"记录与目录已经对得上"的用例才用它：
+///   伪造 meta 的装配（工作区没走过创建）、以及重启重建（内存台账随旧核一起丢掉）。
+/// 约束：策略由用例给出（记录里没有别的来源）；真实产品里记录与目录同落盘，不会凭空消失。
+pub(crate) fn record_workspace(core: &Core, meta: &SessionMeta, policy: &str) {
+    let top = crate::units::business::workspace::api::WorkspaceTop {
+        id: meta.workspace.id.clone(),
+        name: meta.workspace.id.clone(),
+        policy: policy.to_string(),
+        root: None,
+        created_at: 0,
+    };
+    core.turn.workspace.record(&top).expect("落工作区记录");
+}
+
+/// 目的：重启重建用例用——按会话名把它的工作区记录接回新核（工作区 id 就是会话名）。
+pub(crate) fn reopen_workspace(core: &Core, sid: &str, policy: &str) {
+    let meta = core.history_handle().meta(sid).expect("会话要在内存里");
+    record_workspace(core, &meta, policy);
 }
 
 /// 目的：用指定的单文件上限装配工作区面（测试超限分支时避免造 64 MiB 数据）。
 pub(crate) fn test_workspace_store_with_max(
-    dirs: Arc<dyn Workdirs + Send + Sync>,
+    dirs: Arc<dyn WorkspaceStore + Send + Sync>,
     store: Arc<dyn WorkStore + Send + Sync>,
     max: u64,
 ) -> TestWork {
@@ -159,8 +228,16 @@ pub(crate) fn test_workspace_store_with_max(
             max,
         ),
     );
-    TestWork { layout, versions }
+    let bench = test_bench_policies_with(Arc::clone(&versions));
+    TestWork {
+        layout,
+        versions,
+        bench,
+        probe: test_host_probe(),
+        product: crate::tests::root_dir(),
+    }
 }
+
 
 impl InMemoryModuleState {
     /// 目的：空覆盖起步。
@@ -371,7 +448,7 @@ pub(crate) fn core_with_workspace(
 /// 约束：装配细节留在替身层，用例不直接取单元的 `::detail::`。
 pub(crate) fn real_workdirs(
     sessions: std::path::PathBuf,
-) -> Arc<dyn crate::units::business::workspace::ports::Workdirs + Send + Sync> {
+) -> Arc<dyn crate::units::business::workspace::ports::WorkspaceStore + Send + Sync> {
     Arc::new(crate::units::business::workspace::detail::fs_workspace::FsWorkspace::new(sessions))
 }
 
@@ -380,7 +457,7 @@ pub(crate) fn core_with_workdirs(
     root: std::path::PathBuf,
     modules: Vec<Module>,
     gateway: ScriptGateway,
-    dirs: Arc<dyn Workdirs + Send + Sync>,
+    dirs: Arc<dyn crate::units::business::workspace::ports::WorkspaceStore + Send + Sync>,
 ) -> Core {
     let gateway: Arc<dyn crate::units::business::llm::ports::ChatGateway + Send + Sync> =
         Arc::new(gateway);
@@ -443,7 +520,7 @@ pub(crate) fn core_with_workdirs_vm(
     root: std::path::PathBuf,
     modules: Vec<Module>,
     gateway: ScriptGateway,
-    dirs: Arc<dyn Workdirs + Send + Sync>,
+    dirs: Arc<dyn crate::units::business::workspace::ports::WorkspaceStore + Send + Sync>,
     engine: FakeEngine,
 ) -> Core {
     let gateway: Arc<dyn crate::units::business::llm::ports::ChatGateway + Send + Sync> =

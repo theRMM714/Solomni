@@ -196,7 +196,10 @@ fn a_layer_round_trips_through_the_declaration_params() {
             deny: vec!["tmp/".to_string()],
         },
     );
-    assert_eq!(decl.policy, VERSIONED_POLICY);
+    assert_eq!(
+        decl.id, VERSIONED_POLICY,
+        "声明只带工作区 id 与参数：策略是工作区记录上的属性"
+    );
     let back = edit_of(&decl.params).expect("参数应能读回");
     assert_eq!(back.read, Some(ScopeMode::Paths(vec!["docs".to_string()])));
     assert_eq!(back.write, None, "没写的格不覆盖");
@@ -282,7 +285,8 @@ fn seat_benches_give_each_agent_only_its_own_modules() {
     ];
     let roots = WorkRoots {
         shared: PathBuf::from("shared"),
-        session_root: PathBuf::from("sessions/w"),
+        workspace_root: PathBuf::from("workspaces/w"),
+        tree_root: PathBuf::from("workspaces/w/trees/w"),
         agents: BTreeMap::from([
             ("a".to_string(), PathBuf::from("work/a")),
             ("b".to_string(), PathBuf::from("work/b")),
@@ -331,7 +335,8 @@ fn seat_benches_give_each_agent_only_its_own_modules() {
         Some(std::path::Path::new("data/modules/m2/userdata"))
     );
     assert_eq!(out.shared, PathBuf::from("shared"));
-    assert_eq!(out.session_root, PathBuf::from("sessions/w"));
+    assert_eq!(out.workspace_root, PathBuf::from("workspaces/w"));
+    assert_eq!(out.tree_root, PathBuf::from("workspaces/w/trees/w"));
 }
 
 /// 目的：不版本化的工作区只有一棵树：私有面指到共享区那一棵，共享区可写（没有工作副本要提交）。
@@ -339,7 +344,8 @@ fn seat_benches_give_each_agent_only_its_own_modules() {
 fn a_shared_writable_layout_is_a_single_tree() {
     let roots = WorkRoots {
         shared: PathBuf::from("shared"),
-        session_root: PathBuf::from("sessions/w"),
+        workspace_root: PathBuf::from("workspaces/w"),
+        tree_root: PathBuf::from("workspaces/w/trees/w"),
         agents: BTreeMap::from([("a".to_string(), PathBuf::from("work/a"))]),
         store: PathBuf::from("store"),
     };
@@ -378,7 +384,8 @@ fn a_shared_writable_layout_is_a_single_tree() {
 fn a_shared_writable_layout_still_honors_the_write_scope() {
     let roots = WorkRoots {
         shared: PathBuf::from("shared"),
-        session_root: PathBuf::from("sessions/w"),
+        workspace_root: PathBuf::from("workspaces/w"),
+        tree_root: PathBuf::from("workspaces/w/trees/w"),
         agents: BTreeMap::from([("a".to_string(), PathBuf::from("work/a"))]),
         store: PathBuf::from("store"),
     };
@@ -430,7 +437,8 @@ fn a_shared_writable_layout_still_honors_the_write_scope() {
 fn a_seat_without_a_private_root_is_reported_by_name() {
     let roots = WorkRoots {
         shared: PathBuf::from("shared"),
-        session_root: PathBuf::from("sessions/w"),
+        workspace_root: PathBuf::from("workspaces/w"),
+        tree_root: PathBuf::from("workspaces/w/trees/w"),
         agents: BTreeMap::new(),
         store: PathBuf::from("store"),
     };

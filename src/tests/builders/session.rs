@@ -25,8 +25,8 @@ pub(crate) fn roster() -> Vec<String> {
     vec!["甲".to_string(), "乙".to_string()]
 }
 
-/// 目的：测试里一份版本化工作台声明（不关心工作台行为的用例用它，省得每处写策略 id）。
-/// 约束：策略 id 取 `workbench` 注册表导出的常量，不在测试里另抄字面量。
+/// 目的：测试里一份工作区声明（不关心工作区行为的用例用它，省得每处写 id）。
+/// 约束：id 取 `workbench` 注册表导出的策略常量当占位——纯逻辑用例不建工作区，只借这个名字让声明非空。
 pub(crate) fn versioned_workspace() -> crate::units::business::session_model::api::WorkspaceDecl {
     crate::units::business::session_model::api::WorkspaceDecl::of(
         crate::units::business::workbench::api::VERSIONED_POLICY,

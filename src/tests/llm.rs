@@ -155,6 +155,8 @@ pub(crate) fn malformed_tool_envelope_becomes_a_failed_tool_line() {
         Arc::clone(&hist),
         Arc::clone(&io),
     );
+    // 重启后内存台账是新的：把会话引用的工作区记录接回来（真实产品里记录与目录同落盘）。
+    reopen_workspace(&core2, &sid, crate::units::business::workbench::api::VERSIONED_POLICY);
     crate::tests::lifecycle::rewind(
         &mut core2,
         &sid,
@@ -538,7 +540,7 @@ pub(crate) fn envelope_only_round_produces_only_a_tool_line() {
 pub(crate) fn an_aborted_generation_never_executes_a_repairable_envelope() {
     // 被停止的生成留下的"只差一个括号"的信封：即便修复端口能修，也绝不执行——
     // 半截信封是停下来的产物，不是模型的意图（真实会话里第一轮三次都是这个形状）。
-    let note = s(&["w", "a", "note.txt"]);
+    let note = s(&["w", "trees", "w", "a", "note.txt"]);
     let raw = format!(
         "{{\"type\":\"tool\",\"name\":\"write\",\"args\":{{\"path\":\"{}\",\"content\":\"正文\"}}",
         note
@@ -576,13 +578,13 @@ pub(crate) fn an_aborted_generation_never_executes_a_repairable_envelope() {
         "要如实说清信封没写完：{}",
         views[0].output
     );
-    assert_eq!(io.get(&["w", "a", "note.txt"]), None, "绝不落盘");
+    assert_eq!(io.get(&["w", "trees", "w", "a", "note.txt"]), None, "绝不落盘");
 }
 
 #[test]
 pub(crate) fn a_cancelled_generation_never_executes_a_valid_tool_envelope() {
     // 与上一条互补：信封本身**合法**，只是用户在生成途中按了停止。工具仍不得执行。
-    let note = s(&["w", "a", "note.txt"]);
+    let note = s(&["w", "trees", "w", "a", "note.txt"]);
     let raw = format!(
         "{{\"type\":\"tool\",\"name\":\"write\",\"args\":{{\"path\":\"{}\",\"content\":\"正文\"}}}}",
         note
@@ -611,7 +613,7 @@ pub(crate) fn a_cancelled_generation_never_executes_a_valid_tool_envelope() {
             .unwrap()
     };
     assert_eq!(
-        io.get(&["w", "a", "note.txt"]),
+        io.get(&["w", "trees", "w", "a", "note.txt"]),
         None,
         "取消后合法信封也绝不落盘"
     );
@@ -812,10 +814,10 @@ pub(crate) fn a_freeform_envelope_is_never_repaired() {
 pub(crate) fn envelope_multi_call_runs_every_call_and_rebuilds_identically() {
     let hist = Arc::new(InMemoryHistory::new());
     let io = Arc::new(InMemorySysIo::new());
-    io.seed(&["w", "a", "a.txt"], "A1\n");
-    io.seed(&["w", "a", "b.txt"], "B1\n");
-    let a = s(&["w", "a", "a.txt"]);
-    let b = s(&["w", "a", "b.txt"]);
+    io.seed(&["w", "trees", "w", "a", "a.txt"], "A1\n");
+    io.seed(&["w", "trees", "w", "a", "b.txt"], "B1\n");
+    let a = s(&["w", "trees", "w", "a", "a.txt"]);
+    let b = s(&["w", "trees", "w", "a", "b.txt"]);
     let raw = format!(
         "{{\"type\":\"tool\",\"calls\":[{{\"name\":\"read\",\"args\":{{\"path\":\"{}\"}}}},{{\"name\":\"read\",\"args\":{{\"path\":\"{}\"}}}}]}}",
         a, b
@@ -891,6 +893,8 @@ pub(crate) fn envelope_multi_call_runs_every_call_and_rebuilds_identically() {
         Arc::clone(&hist),
         Arc::clone(&io),
     );
+    // 重启后内存台账是新的：把会话引用的工作区记录接回来（真实产品里记录与目录同落盘）。
+    reopen_workspace(&core2, &sid, crate::units::business::workbench::api::VERSIONED_POLICY);
     crate::tests::lifecycle::rewind(
         &mut core2,
         &sid,
@@ -916,7 +920,7 @@ pub(crate) fn envelope_multi_call_runs_every_call_and_rebuilds_identically() {
 #[test]
 pub(crate) fn envelope_rejects_mixing_the_single_and_calls_shapes() {
     let io = Arc::new(InMemorySysIo::new());
-    let out = s(&["w", "a", "out.md"]);
+    let out = s(&["w", "trees", "w", "a", "out.md"]);
     let raw = format!(
         "{{\"type\":\"tool\",\"name\":\"write\",\"args\":{{\"path\":\"{}\",\"content\":\"x\"}},\"calls\":[{{\"name\":\"write\",\"args\":{{\"path\":\"{}\",\"content\":\"y\"}}}}]}}",
         out, out
@@ -952,7 +956,7 @@ pub(crate) fn envelope_rejects_mixing_the_single_and_calls_shapes() {
     assert!(!views[0].ok, "混用两种形态必须失败");
     assert!(views[0].output.contains("互斥"), "{}", views[0].output);
     assert_eq!(
-        io.get(&["w", "a", "out.md"]),
+        io.get(&["w", "trees", "w", "a", "out.md"]),
         None,
         "一个工具都不执行（绝不落盘）"
     );

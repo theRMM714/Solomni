@@ -1,110 +1,188 @@
 //! 目的：内存工作区与版本库替身——目录布局与内容寻址对象树都不碰盘。
 //! 管：共享区/私有区根、写入与清单、版本库的文件原语与提交记录。
 //! 不管：文件系统替身（`io.rs`）、真实适配器（`src/units/business/workspace/detail/`）。
-//! 联动：`src/units/business/workspace/ports.rs` 的 `Workdirs` 与 `WorkStore`。
+//! 联动：`src/units/business/workspace/ports.rs` 的 `WorkspaceStore` 与 `versions/ports.rs` 的 `WorkStore`。
 
 use super::*;
+use crate::units::business::workbench::api::{AreaUsage, WorkFiles, WorkRoots, WorkUsage};
+use crate::units::business::workspace::api::WorkspaceTop;
+use crate::units::business::workspace::ports::WorkspaceStore;
 
 impl InMemoryWorkspace {
     pub(crate) fn new() -> InMemoryWorkspace {
-        InMemoryWorkspace {
-            files: Mutex::new(BTreeMap::new()),
-            fail: None,
-        }
+        InMemoryWorkspace::default()
     }
 
-    /// 目的：注入失败：ensure_layout / roots / write_work / list 一律返回该原因（work_has 是布尔查询，不受影响）。
+    /// 目的：注入失败：除布尔查询（`exists` / `work_has`）外一律返回该原因。
     pub(crate) fn fail_with(mut self, msg: &str) -> InMemoryWorkspace {
         self.fail = Some(msg.to_string());
         self
     }
-    /// 目的：直接放一个文件（模拟落盘），键与真实布局同构：<session>/work/<名字> 或 <session>/<agent>/<相对路径>。
-    pub(crate) fn seed(&self, session: &str, area: &str, rel: &str) {
+
+    /// 目的：直接放一个文件（模拟落盘），键与真实布局同构：`<工作区>/work/<名字>` 或
+    ///   `<工作区>/trees/<树>/<agent>/<相对路径>`。
+    /// 约束：测试里工作区与树同名（建会话时工作区按会话名现开），所以这里一个名字就能定位两边。
+    pub(crate) fn seed(&self, name: &str, area: &str, rel: &str) {
         self.files
             .lock()
             .expect("锁")
-            .insert(format!("{}/{}/{}", session, area, rel), Vec::new());
+            .insert(seed_key(name, area, rel), Vec::new());
     }
 
     /// 目的：放一个**指定大小**的文件（用量断言用）：键与真实布局同构。
-    pub(crate) fn seed_bytes(&self, session: &str, area: &str, rel: &str, bytes: usize) {
+    pub(crate) fn seed_bytes(&self, name: &str, area: &str, rel: &str, bytes: usize) {
         self.files
             .lock()
             .expect("锁")
-            .insert(format!("{}/{}/{}", session, area, rel), vec![0u8; bytes]);
+            .insert(seed_key(name, area, rel), vec![0u8; bytes]);
     }
 }
 
-impl Workdirs for InMemoryWorkspace {
-    fn is_external(&self, _session: &str) -> bool {
-        false
+/// 目的：种子文件的键——与 `tree_files` / `tree_usage` 扫的前缀一致（共享区 `work` 是工作区的，其余是私有沙箱）。
+fn seed_key(name: &str, area: &str, rel: &str) -> String {
+    if area == "work" {
+        format!("{}/work/{}", name, rel)
+    } else {
+        format!("{}/trees/{}/{}/{}", name, name, area, rel)
     }
+}
 
-    fn shared_lock_path(&self, _session: &str) -> Result<Option<std::path::PathBuf>, String> {
-        Ok(None)
-    }
-
-    fn bind(&self, _session: &str, _root: Option<&std::path::Path>) -> Result<(), String> {
-        // 内存实现不做布局投影；外部工作区用例走真实 FsWorkspace。
-        Ok(())
-    }
-    fn ensure_layout(
-        &self,
-        _session: &str,
-        _agents: &[String],
-        _layout: crate::units::business::workbench::api::BenchLayout,
-    ) -> Result<(), String> {
+impl WorkspaceStore for InMemoryWorkspace {
+    fn list(&self) -> Result<Vec<WorkspaceTop>, String> {
         if let Some(m) = &self.fail {
             return Err(m.clone());
         }
-        Ok(())
+        Ok(self.tops.lock().expect("锁").values().cloned().collect())
     }
-    fn discard_layout(&self, _session: &str, _agents: &[String]) -> Result<(), String> {
-        // 内存实现里没有目录可删。
+
+    fn read(&self, workspace: &str) -> Result<WorkspaceTop, String> {
+        if let Some(m) = &self.fail {
+            return Err(m.clone());
+        }
+        self.tops
+            .lock()
+            .expect("锁")
+            .get(workspace)
+            .cloned()
+            .ok_or_else(|| format!("没有这个工作区：{}", workspace))
+    }
+
+    fn exists(&self, workspace: &str) -> bool {
+        self.tops.lock().expect("锁").contains_key(workspace)
+    }
+
+    fn write(&self, top: &WorkspaceTop) -> Result<(), String> {
+        if let Some(m) = &self.fail {
+            return Err(m.clone());
+        }
+        self.tops
+            .lock()
+            .expect("锁")
+            .insert(top.id.clone(), top.clone());
         Ok(())
     }
 
-    fn roots(
+    fn prepare(&self, top: &WorkspaceTop, _store: bool) -> Result<(), String> {
+        // 内存实现没有目录可铺：记录写下去就算准备好了。
+        self.write(top)
+    }
+
+    fn remove(&self, workspace: &str) -> Result<(), String> {
+        if let Some(m) = &self.fail {
+            return Err(m.clone());
+        }
+        self.tops.lock().expect("锁").remove(workspace);
+        self.trees.lock().expect("锁").remove(workspace);
+        let prefix = format!("{}/", workspace);
+        self.files
+            .lock()
+            .expect("锁")
+            .retain(|k, _| !k.starts_with(&prefix));
+        Ok(())
+    }
+
+    fn trees(&self, workspace: &str) -> Result<Vec<String>, String> {
+        if let Some(m) = &self.fail {
+            return Err(m.clone());
+        }
+        Ok(self
+            .trees
+            .lock()
+            .expect("锁")
+            .get(workspace)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    fn ensure_tree(&self, top: &WorkspaceTop, tree: &str, _agents: &[String]) -> Result<(), String> {
+        if let Some(m) = &self.fail {
+            return Err(m.clone());
+        }
+        // 内存实现只有清单：树名进清单即算铺好，重复铺幂等。
+        self.tops
+            .lock()
+            .expect("锁")
+            .entry(top.id.clone())
+            .or_insert_with(|| top.clone());
+        let mut trees = self.trees.lock().expect("锁");
+        let list = trees.entry(top.id.clone()).or_default();
+        if !list.iter().any(|t| t == tree) {
+            list.push(tree.to_string());
+            list.sort();
+        }
+        Ok(())
+    }
+
+    fn discard_tree(&self, top: &WorkspaceTop, tree: &str, _agents: &[String]) -> Result<(), String> {
+        if let Some(m) = &self.fail {
+            return Err(m.clone());
+        }
+        if let Some(list) = self.trees.lock().expect("锁").get_mut(&top.id) {
+            list.retain(|t| t != tree);
+        }
+        let prefix = format!("{}/trees/{}/", top.id, tree);
+        self.files
+            .lock()
+            .expect("锁")
+            .retain(|k, _| !k.starts_with(&prefix));
+        Ok(())
+    }
+
+    fn tree_roots(
         &self,
-        session: &str,
+        top: &WorkspaceTop,
+        tree: &str,
         agents: &[String],
-    ) -> Result<crate::units::business::workbench::api::WorkRoots, String> {
+    ) -> Result<WorkRoots, String> {
         if let Some(m) = &self.fail {
             return Err(m.clone());
         }
         // 与 FsWorkspace 同构的**绝对**路径（以当前目录为锚；只读 env，不碰盘）。
         let mut map = BTreeMap::new();
         for a in agents {
-            map.insert(a.clone(), abs(&[session, a]));
+            map.insert(
+                a.clone(),
+                abs(&[top.id.as_str(), "trees", tree, a.as_str()]),
+            );
         }
-        Ok(crate::units::business::workbench::api::WorkRoots {
-            shared: abs(&[session, "work"]),
-            session_root: abs(&[session]),
+        Ok(WorkRoots {
+            shared: top
+                .root
+                .clone()
+                .unwrap_or_else(|| abs(&[top.id.as_str(), "work"])),
+            workspace_root: abs(&[top.id.as_str()]),
+            tree_root: abs(&[top.id.as_str(), "trees", tree]),
             agents: map,
-            store: abs(&[session, ".work"]),
+            store: abs(&[top.id.as_str(), ".work"]),
         })
     }
-    fn write_work(&self, session: &str, name: &str, bytes: &[u8]) -> Result<(), String> {
-        if let Some(m) = &self.fail {
-            return Err(m.clone());
-        }
-        self.files
-            .lock()
-            .expect("锁")
-            .insert(format!("{}/work/{}", session, name), bytes.to_vec());
-        Ok(())
-    }
-    fn work_has(&self, session: &str, name: &str) -> bool {
-        self.files
-            .lock()
-            .expect("锁")
-            .contains_key(&format!("{}/work/{}", session, name))
-    }
-    fn list(
+
+    fn tree_files(
         &self,
-        session: &str,
+        top: &WorkspaceTop,
+        tree: &str,
         agents: &[String],
-    ) -> Result<crate::units::business::workbench::api::WorkFiles, String> {
+    ) -> Result<WorkFiles, String> {
         if let Some(m) = &self.fail {
             return Err(m.clone());
         }
@@ -116,26 +194,26 @@ impl Workdirs for InMemoryWorkspace {
                 .filter_map(|k| k.strip_prefix(prefix).map(|s| s.to_string()))
                 .collect::<Vec<_>>()
         };
-        let mut work = pick(&format!("{}/work/", session));
+        let mut work = pick(&format!("{}/work/", top.id));
         work.sort();
         let mut map = BTreeMap::new();
         for a in agents {
-            let mut got = pick(&format!("{}/{}/", session, a));
+            let mut got = pick(&format!("{}/trees/{}/{}/", top.id, tree, a));
             got.sort();
             map.insert(a.clone(), got);
         }
-        Ok(crate::units::business::workbench::api::WorkFiles { work, agents: map })
+        Ok(WorkFiles { work, agents: map })
     }
 
-    fn usage(
+    fn tree_usage(
         &self,
-        session: &str,
+        top: &WorkspaceTop,
+        tree: &str,
         agents: &[String],
-    ) -> Result<crate::units::business::workbench::api::WorkUsage, String> {
+    ) -> Result<WorkUsage, String> {
         if let Some(m) = &self.fail {
             return Err(m.clone());
         }
-        use crate::units::business::workbench::api::AreaUsage;
         let files = self.files.lock().expect("锁");
         let area = |prefix: &str| -> AreaUsage {
             let mut out = AreaUsage::default();
@@ -147,16 +225,38 @@ impl Workdirs for InMemoryWorkspace {
             }
             out
         };
-        let work = area(&format!("{}/work/", session));
+        let work = area(&format!("{}/work/", top.id));
         let mut map = BTreeMap::new();
         for a in agents {
-            map.insert(a.clone(), area(&format!("{}/{}/", session, a)));
+            map.insert(a.clone(), area(&format!("{}/trees/{}/{}/", top.id, tree, a)));
         }
-        Ok(crate::units::business::workbench::api::WorkUsage::total(
-            work, map,
-        ))
+        Ok(WorkUsage::total(work, map))
+    }
+
+    fn write_work(&self, top: &WorkspaceTop, name: &str, bytes: &[u8]) -> Result<(), String> {
+        if let Some(m) = &self.fail {
+            return Err(m.clone());
+        }
+        self.files
+            .lock()
+            .expect("锁")
+            .insert(format!("{}/work/{}", top.id, name), bytes.to_vec());
+        Ok(())
+    }
+
+    fn work_has(&self, top: &WorkspaceTop, name: &str) -> bool {
+        self.files
+            .lock()
+            .expect("锁")
+            .contains_key(&format!("{}/work/{}", top.id, name))
+    }
+
+    fn shared_lock_path(&self, _top: &WorkspaceTop) -> Result<Option<std::path::PathBuf>, String> {
+        // 内存实现不落锁文件；要观察外部共享区那把锁的用例走真实 FsWorkspace。
+        Ok(None)
     }
 }
+
 
 /// 目的：内存版本库：文件原语 + 内容寻址对象、提交记录、head 与各 agent 的拉取基线。键一律用「根路径字符串|相对键」，与真实适配器同一份语义，供端口契约测试与协调业务用例使用。
 #[derive(Default)]

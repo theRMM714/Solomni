@@ -18,7 +18,7 @@ use crate::units::business::turn_state::api::HistoryOps;
 use crate::units::business::work::api::{
     AgentSuggestion, ConfigAgent, FilesAgentView, FilesRootsView, FilesView, RuntimeReport,
     SandboxChoices, SessionConfig, SessionEdit, SessionTypeView, SessionView, WorkOpened, WorkOps,
-    WorkSpec,
+    WorkSpec, WorkspaceView,
 };
 
 use crate::presentation::web::routes::{self, ROUTES};
@@ -287,6 +287,9 @@ fn meta(name: &str) -> SessionMeta {
 }
 
 impl WorkOps for FakeFaces {
+    fn workspaces(&self) -> Result<Vec<WorkspaceView>, String> {
+        Ok(Vec::new())
+    }
     fn session_types(&self) -> Result<Vec<SessionTypeView>, String> {
         Ok(Vec::new())
     }
@@ -513,7 +516,11 @@ impl WorkOps for FakeFaces {
                 continue_action: None,
                 context: None,
                 shell: None,
-                workspace: h.workspace.clone(),
+                workspace_id: h.workspace.clone().unwrap_or_default(),
+                workspace_name: h.workspace.clone().unwrap_or_default(),
+                workspace_policy: String::new(),
+                workspace_policy_label: String::new(),
+                workspace_root: None,
                 workspace_missing: h.workspace_missing,
                 capabilities: Vec::new(),
             })
@@ -653,7 +660,11 @@ impl RuntimeOps for FakeFaces {
             continue_action: None,
             context: None,
             shell: None,
-            workspace: Default::default(),
+            workspace_id: String::new(),
+            workspace_name: String::new(),
+            workspace_policy: String::new(),
+            workspace_policy_label: String::new(),
+            workspace_root: None,
             workspace_missing: false,
             capabilities: Vec::new(),
         })
@@ -826,7 +837,7 @@ impl HistoryOps for FakeFaces {
             facts: Default::default(),
             access: Default::default(),
             parent: None,
-            workspace: Default::default(),
+            workspace: None,
             workspace_missing: false,
             run: crate::units::business::session_model::api::RunState::Active,
         }])

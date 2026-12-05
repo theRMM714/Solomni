@@ -228,14 +228,15 @@ fn core_for_external_vm(
         product.clone(),
         vec![module_of("a")],
         gw(BTreeMap::new(), vec![]),
-        real_workdirs(product.join("session")),
+        real_workdirs(product.join("workspaces")),
         engine,
     );
     (core, product, external, guest)
 }
 
-/// 目的：一次起 guest 的**稳定挂载计划**：会话树根与外部工作区根各一条，私沙被会话树根覆盖。
-/// 约束：退回 `shared.parent()` 会命中"外部根的父目录"（外部根是被挂的兄弟目录）——那一条必须不出现。
+/// 目的：一次起 guest 的**稳定挂载计划**：工作区根与外部工作区根各一条，私沙被工作区根覆盖。
+/// 约束：稳定根按工作区取（不按会话树取）——换一棵树不移动挂载点；退回 `shared.parent()`
+///   会命中"外部根的父目录"（外部根是被挂的兄弟目录），那一条必须不出现。
 #[cfg(not(target_os = "macos"))]
 fn assert_two_stable_mounts(
     engine: &FakeEngine,
@@ -246,12 +247,13 @@ fn assert_two_stable_mounts(
     let specs = engine.specs.lock().expect("锁").clone();
     let spec = specs.first().expect("起过一次 guest");
     let hosts: Vec<std::path::PathBuf> = spec.mounts.iter().map(|m| m.host.clone()).collect();
-    let session_root = product.join("session").join(work_name);
+    let workspace_root = product.join("workspaces").join(work_name);
+    let session_root = workspace_root.join("trees").join(work_name);
     let external =
         crate::kernel::api::path::native(&external.canonicalize().expect("规范化外部根"));
     assert!(
-        hosts.contains(&session_root),
-        "会话树根（私沙 + .work 的父目录）要单独挂：{:?}",
+        hosts.contains(&workspace_root),
+        "工作区根（共享区 / 版本库 / 会话树的父目录）要单独挂：{:?}",
         hosts
     );
     assert!(
@@ -273,7 +275,7 @@ fn assert_two_stable_mounts(
     );
 }
 
-/// 目的：外部工作区 × 虚拟机档建会话时，起 guest 的挂载计划是"会话树 + 外部根"两条稳定根。
+/// 目的：外部工作区 × 虚拟机档建会话时，起 guest 的挂载计划是"工作区根 + 外部根"两条稳定根。
 /// 约束：两条根互不包含（绑定校验保证外部根在产品根之外），所以不能再用 `shared.parent()` 猜挂载点。
 #[cfg(not(target_os = "macos"))]
 #[test]
@@ -282,7 +284,7 @@ pub(crate) fn external_workspace_vm_session_boots_with_two_stable_mounts() {
     let (mut core, product, external, guest) = core_for_external_vm("vm-ext-boot", engine.clone());
     let mut spec = work("wx", SINGLE, &["a"]);
     spec.sandbox = decl_of(Side::Guest, Some(&guest));
-    spec.workspace = Some(external.clone());
+    spec.root = Some(external.clone());
     let sid = core
         .create_work(spec)
         .expect("外部工作区 + 虚拟机档可建")
@@ -290,11 +292,15 @@ pub(crate) fn external_workspace_vm_session_boots_with_two_stable_mounts() {
     assert_eq!(sid, "wx");
     let (meta, _) = core.lifecycle.history_open(&sid).expect("会话");
     assert_eq!(
-        meta.workspace.root.clone(),
+        core.turn
+            .workspace
+            .top(&meta.workspace.id)
+            .expect("工作区记录")
+            .root,
         Some(crate::kernel::api::path::native(
             &external.canonicalize().expect("规范化外部路径")
         )),
-        "绑定写进根会话 meta（规范化绝对路径）"
+        "外部根写进工作区记录（规范化绝对路径）：会话只认工作区 id"
     );
     let binding = core
         .turn
@@ -308,7 +314,8 @@ pub(crate) fn external_workspace_vm_session_boots_with_two_stable_mounts() {
         "复检返回的绑定根要与 meta 一致"
     );
     let session = product.join("session").join("wx");
-    assert!(session.join(".work-root").is_file(), "布局投影已落盘");
+    let tree = product.join("workspaces").join("wx").join("trees").join("wx");
+    assert!(tree.is_dir(), "会话树落在工作区里");
     assert!(!session.join("work").exists(), "外部绑定不建会话内 work/");
     assert_two_stable_mounts(&engine, &product, &external, "wx");
 }
@@ -425,13 +432,14 @@ pub(crate) fn loaded_binding_is_rechecked_against_the_tier() {
 
 /// 目的：先建本机档 + 外部绑定，再切进虚拟机档——起 guest 的挂载计划与直接建虚拟机档一致。
 /// 约束：改配走的是 `EditGuest::Boot`（不是创建那段），所以两条稳定根要在两处都成立。
-#[cfg(not(target_os = "macos"))]
+///   Windows 不做：那里的本机围栏靠给目标目录写访问控制项成立，外部根在建会话时就被拒（见 `acl_fence_refuses_external_root`）。
+#[cfg(all(not(target_os = "macos"), not(windows)))]
 #[test]
 pub(crate) fn vm_edit_from_host_to_vm_keeps_external_workspace_mounts() {
     let engine = FakeEngine::new();
     let (mut core, product, external, guest) = core_for_external_vm("vm-ext-edit", engine.clone());
     let mut spec = work("wx", SINGLE, &["a"]);
-    spec.workspace = Some(external.clone());
+    spec.root = Some(external.clone());
     let sid = core.create_work(spec).expect("本机档 + 外部工作区可建").sid;
     assert!(
         engine.specs.lock().expect("锁").is_empty(),
@@ -460,6 +468,31 @@ pub(crate) fn vm_edit_from_host_to_vm_keeps_external_workspace_mounts() {
     assert_two_stable_mounts(&engine, &product, &external, "wx");
 }
 
+/// 目的：靠写访问控制项成立的本机围栏只授本产品拥有的目录——外部根当共享区要在创建时就拒，并说清改法。
+/// 约束：拒的时候不留半成品（空工作区目录、会话记录都不该出现）；启动目录那条同一条尺子（`ambient_workspace`）。
+#[cfg(windows)]
+#[test]
+pub(crate) fn acl_fence_refuses_external_root() {
+    let engine = FakeEngine::new();
+    let (mut core, product, external, _guest) = core_for_external_vm("acl-ext-refuse", engine);
+    let mut spec = work("wx", SINGLE, &["a"]);
+    spec.root = Some(external.clone());
+    let err = core
+        .create_work(spec)
+        .expect_err("外部根 + 本机围栏要拒");
+    assert!(err.contains("不能这样授"), "{err}");
+    assert!(err.contains("虚拟机档"), "要给出改法：{err}");
+    assert!(
+        !product.join("workspaces").join("wx").exists(),
+        "被拒时不留空工作区"
+    );
+    let sandbox = crate::units::business::sandbox::api::SandboxDecl::host();
+    let err = core
+        .ambient_workspace(&external, &sandbox)
+        .expect_err("启动目录同一条尺子");
+    assert!(err.contains("不能这样授"), "{err}");
+}
+
 /// 目的：删掉绑定了外部工作区的虚拟机档会话：guest 被销毁、会话目录被清掉，外部目录里的文件一个不少。
 #[cfg(not(target_os = "macos"))]
 #[test]
@@ -469,10 +502,10 @@ pub(crate) fn external_workspace_vm_delete_stops_guest_and_keeps_external() {
         core_for_external_vm("vm-ext-delete", engine.clone());
     let mut spec = work("wx", SINGLE, &["a"]);
     spec.sandbox = decl_of(Side::Guest, Some(&guest));
-    spec.workspace = Some(external.clone());
+    spec.root = Some(external.clone());
     let sid = core.create_work(spec).expect("建会话").sid;
-    let session = product.join("session").join("wx");
-    assert!(session.is_dir(), "会话目录在");
+    let session = product.join("workspaces").join("wx").join("trees").join("wx");
+    assert!(session.is_dir(), "会话树目录在");
     core.lifecycle
         .history_delete(&mut core.turn, &sid)
         .expect("删除会话");
@@ -503,10 +536,10 @@ pub(crate) fn failed_guest_boot_cleans_external_workspace_store() {
     let (mut core, product, external, guest) = core_for_external_vm("vm-ext-boot-fail", engine);
     let mut spec = work("wx", SINGLE, &["a"]);
     spec.sandbox = decl_of(Side::Guest, Some(&guest));
-    spec.workspace = Some(external.clone());
+    spec.root = Some(external.clone());
     let err = core.create_work(spec).expect_err("起不来要如实拒绝");
     assert!(err.contains("起不来"), "{}", err);
-    let session = product.join("session").join("wx");
+    let session = product.join("workspaces").join("wx").join("trees").join("wx");
     assert!(
         !session.exists(),
         "失败的准备不能让会话目录（含 .work）留下：{:?}",
@@ -842,7 +875,7 @@ pub(crate) fn prose_then_tool_envelope_keeps_prose_line_and_rebuilds_identically
     // 重建上下文必须与实时历史逐条一致（工具轮的文本行不另推 assistant）。
     let hist = Arc::new(InMemoryHistory::new());
     let io = Arc::new(InMemorySysIo::new());
-    let n = s(&["w", "a", "n.txt"]);
+    let n = s(&["w", "trees", "w", "a", "n.txt"]);
     let mut member = BTreeMap::new();
     member.insert("a".to_string(), vec![
         format!("我先看看这个文件。{{\"type\":\"tool\",\"module\":\"a\",\"name\":\"write\",\"args\":{{\"path\":\"{}\",\"content\":\"hi\"}}}}", n),
@@ -893,7 +926,7 @@ pub(crate) fn prose_then_tool_envelope_keeps_prose_line_and_rebuilds_identically
         rows[2]
     );
     assert_eq!(
-        io.get(&["w", "a", "n.txt"]).as_deref(),
+        io.get(&["w", "trees", "w", "a", "n.txt"]).as_deref(),
         Some("hi"),
         "工具真的跑了"
     );
@@ -924,6 +957,8 @@ pub(crate) fn prose_then_tool_envelope_keeps_prose_line_and_rebuilds_identically
         Arc::clone(&hist),
         Arc::clone(&io),
     );
+    // 重启后内存台账是新的：把会话引用的工作区记录接回来（真实产品里记录与目录同落盘）。
+    reopen_workspace(&core2, &sid, crate::units::business::workbench::api::VERSIONED_POLICY);
     crate::tests::lifecycle::rewind(
         &mut core2,
         &sid,
@@ -1014,10 +1049,10 @@ pub(crate) fn native_multi_call_rebuilds_identically_to_live() {
     use crate::units::business::llm::api::ToolCall;
     let hist = Arc::new(InMemoryHistory::new());
     let io = Arc::new(InMemorySysIo::new());
-    io.seed(&["w", "a", "a.txt"], "A1\nA2\n");
-    io.seed(&["w", "a", "b.txt"], "B1\nB2\n");
-    let a = s(&["w", "a", "a.txt"]);
-    let b = s(&["w", "a", "b.txt"]);
+    io.seed(&["w", "trees", "w", "a", "a.txt"], "A1\nA2\n");
+    io.seed(&["w", "trees", "w", "a", "b.txt"], "B1\nB2\n");
+    let a = s(&["w", "trees", "w", "a", "a.txt"]);
+    let b = s(&["w", "trees", "w", "a", "b.txt"]);
     let scripts = || {
         vec![
             NativeStep::Calls(vec![
@@ -1082,6 +1117,8 @@ pub(crate) fn native_multi_call_rebuilds_identically_to_live() {
         Arc::clone(&io),
     );
     core2.registry_mut().probe_model_tools("m").expect("探测");
+    // 重启后内存台账是新的：把会话引用的工作区记录接回来（真实产品里记录与目录同落盘）。
+    reopen_workspace(&core2, &sid, crate::units::business::workbench::api::VERSIONED_POLICY);
     let rows = transcript_rows(&events).len() as u64;
     crate::tests::lifecycle::rewind(
         &mut core2,
@@ -1121,8 +1158,8 @@ pub(crate) fn read_facts_rebuild_identically_to_live() {
     use crate::units::business::llm::api::ToolCall;
     let hist = Arc::new(InMemoryHistory::new());
     let io = Arc::new(InMemorySysIo::new());
-    io.seed(&["w", "a", "a.txt"], "A1\nA2\n");
-    let a = s(&["w", "a", "a.txt"]);
+    io.seed(&["w", "trees", "w", "a", "a.txt"], "A1\nA2\n");
+    let a = s(&["w", "trees", "w", "a", "a.txt"]);
     let mut core = native_core(
         NativeGateway {
             scripts: Mutex::new(vec![vec![
@@ -1207,8 +1244,8 @@ pub(crate) fn stale_read_turns_into_a_placeholder_in_the_next_send_view() {
             i
         ));
     }
-    io.seed(&["w", "a", "big.txt"], &big);
-    let path = s(&["w", "a", "big.txt"]);
+    io.seed(&["w", "trees", "w", "a", "big.txt"], &big);
+    let path = s(&["w", "trees", "w", "a", "big.txt"]);
     let seen: SeenLog = Default::default();
     let mut core = native_core(
         NativeGateway {
@@ -1319,8 +1356,8 @@ pub(crate) fn stale_read_of_a_large_file_is_replaced_segment_by_segment() {
             i
         ));
     }
-    io.seed(&["w", "a", "big.txt"], &big);
-    let path = s(&["w", "a", "big.txt"]);
+    io.seed(&["w", "trees", "w", "a", "big.txt"], &big);
+    let path = s(&["w", "trees", "w", "a", "big.txt"]);
     let seen: SeenLog = Default::default();
     let mut core = native_core(
         NativeGateway {
@@ -1474,6 +1511,7 @@ fn creating_a_proxy_without_core_default_is_refused() {
         permission: None,
         sandbox: decl_of(Side::Host, None),
         workspace: None,
+        root: None,
     };
     let err = core
         .create_work(spec)

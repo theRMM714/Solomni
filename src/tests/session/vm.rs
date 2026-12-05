@@ -28,6 +28,8 @@ pub(crate) fn activating_a_vm_history_session_boots_the_shared_guest() {
         Arc::new(InMemorySysIo::new()),
         Arc::new(InMemoryPackages::empty()),
     );
+    // 伪造 meta 的装配：工作区没走过创建，得先补一条记录（策略是会话引用的那条）。
+    reopen_workspace(&core, "w", crate::units::business::workbench::api::VERSIONED_POLICY);
     let prepared = core.prepare_activation("w").expect("准备启用");
     let (sid, boot, lease) = match prepared {
         PreparedActivation::Ready(ready) => {

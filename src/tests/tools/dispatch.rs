@@ -37,6 +37,7 @@ pub(crate) fn same_named_tools_across_modules_are_no_longer_a_conflict() {
         permission: None,
         sandbox: decl_of(crate::units::pure::exec_model::api::Side::Host, None),
         workspace: None,
+        root: None,
     };
     assert!(
         core.create_work(one_agent).is_ok(),
@@ -73,6 +74,7 @@ pub(crate) fn same_named_tools_across_modules_are_no_longer_a_conflict() {
         permission: None,
         sandbox: decl_of(crate::units::pure::exec_model::api::Side::Host, None),
         workspace: None,
+        root: None,
     };
     let opened = core
         .create_work(cross)

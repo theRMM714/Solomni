@@ -23,8 +23,7 @@ use crate::units::business::prompt::ports::PromptSource;
 use crate::units::business::session_model::api::{MEETING, SINGLE, SessionMeta, SessionSpec};
 use crate::units::business::tools::ports::SysIo;
 use crate::units::business::transcript::api::Content;
-use crate::units::business::workbench::api::BenchLayout;
-use crate::units::business::workspace::ports::Workdirs;
+use crate::units::business::workspace::ports::WorkspaceStore;
 use crate::units::pure::registry_model::api::AgentMeta;
 use crate::units::pure::registry_model::api::Provider;
 use std::collections::BTreeMap;
@@ -270,33 +269,36 @@ fn package_source_double_builds_a_library_and_reports_its_dir() {
 #[test]
 fn workspace_double_prepares_writes_lists_and_propagates_failure() {
     let ws = InMemoryWorkspace::new();
-    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
-        .expect("准备成功");
-    let roots = ws.roots("w", &["a".to_string()]).expect("取根");
+    let top = crate::units::business::workspace::api::WorkspaceTop {
+        id: "w".to_string(),
+        name: "w".to_string(),
+        policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
+        root: None,
+        created_at: 0,
+    };
+    ws.prepare(&top, true).expect("准备成功");
+    ws.ensure_tree(&top, "w", &["a".to_string()]).expect("铺树");
+    let roots = ws.tree_roots(&top, "w", &["a".to_string()]).expect("取根");
     assert!(
         roots.shared.is_absolute(),
         "根一律绝对路径（相对路径会被围栏判为越界）"
     );
     assert!(roots.agents.contains_key("a"));
-    assert!(!ws.work_has("w", "note.txt"));
-    ws.write_work("w", "note.txt", b"hi").expect("写入成功");
-    assert!(ws.work_has("w", "note.txt"), "写入后必须可见");
+    assert!(!ws.work_has(&top, "note.txt"));
+    ws.write_work(&top, "note.txt", b"hi").expect("写入成功");
+    assert!(ws.work_has(&top, "note.txt"), "写入后必须可见");
     assert_eq!(
-        ws.list("w", &["a".to_string()]).expect("列文件").work,
+        ws.tree_files(&top, "w", &["a".to_string()]).expect("列文件").work,
         vec!["note.txt".to_string()]
     );
 
     let bad = InMemoryWorkspace::new().fail_with("工作区不可用");
-    assert_eq!(
-        bad.ensure_layout("w", &[], BenchLayout::store())
-            .unwrap_err(),
-        "工作区不可用"
-    );
-    assert_eq!(bad.roots("w", &[]).unwrap_err(), "工作区不可用");
-    assert_eq!(bad.write_work("w", "x", b"").unwrap_err(), "工作区不可用");
-    assert_eq!(bad.list("w", &[]).unwrap_err(), "工作区不可用");
+    assert_eq!(bad.prepare(&top, true).unwrap_err(), "工作区不可用");
+    assert_eq!(bad.tree_roots(&top, "w", &[]).unwrap_err(), "工作区不可用");
+    assert_eq!(bad.write_work(&top, "x", b"").unwrap_err(), "工作区不可用");
+    assert_eq!(bad.tree_files(&top, "w", &[]).unwrap_err(), "工作区不可用");
     assert!(
-        !bad.work_has("w", "x"),
+        !bad.work_has(&top, "x"),
         "布尔查询没有错误通道，不受失败注入影响"
     );
 }
