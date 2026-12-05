@@ -37,10 +37,16 @@
         <div class="sidebar-head">
           <button id="btn-drawer-close" class="icon-btn" type="button" aria-label="关闭侧栏"></button>
         </div>
-        <section class="panel">
-          <button id="btn-new-work" class="btn btn-primary btn-block">+ 新建工作</button>
+        <!-- 工作区先于会话：侧栏按工作区分组，组头右侧 + 新建工作区，每行 + 在该工作区里开会话。 -->
+        <section class="panel ws-panel">
+          <div class="ws-head">
+            <h2>工作区</h2>
+            <button id="btn-new-workspace" class="icon-btn" type="button" aria-label="新建工作区" title="新建工作区"></button>
+          </div>
+          <div id="workspace-list" class="workspace-list"></div>
         </section>
         <div id="rejected" class="rejected"></div>
+        <!-- 没有工作区归属的会话（工作区被删 / 旧记录）仍在这里列出，别让记录消失得无声无息。 -->
         <section class="panel">
           <h2>会话历史</h2>
           <div id="history-list" class="history-list"></div>

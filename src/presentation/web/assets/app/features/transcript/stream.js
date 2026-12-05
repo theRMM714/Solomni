@@ -242,7 +242,7 @@ function renderStream(force) {
       '<div class="hint">' + transcriptCopy.emptyHint + '</div></div>';
     const empty = box.firstChild;
     const cta = ui.btn(transcriptCopy.emptyCta, 'btn btn-primary');
-    cta.onclick = () => app.openWizard();
+    cta.onclick = () => app.openWorkspaceWizard();
     if (empty) empty.appendChild(cta);
     return;
   }

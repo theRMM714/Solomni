@@ -152,7 +152,7 @@ export function start() {
   $('#input').addEventListener('input', () => { app.autoGrow(); app.atOnInput(); });
 
   $('#drawer-mask').onclick = () => app.closeDrawer();
-  $('#btn-new-work').onclick = () => app.openWizard();
+  $('#btn-new-workspace').onclick = () => app.openWorkspaceWizard();
   $('#btn-settings').onclick = () => app.openSettingsHub('generate');
   $('#fence-settings').onclick = () => app.openSettingsHub('sandbox');
   $('#btn-upload').onclick = () => app.pickUploadFile();
