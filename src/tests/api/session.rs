@@ -711,6 +711,74 @@ fn create_workspace_action_lands_one_place_and_sessions_join_it() {
     );
 }
 
+/// 目的：删工作区连带它下面所有会话树（含归档），工作区自己的目录与台账一起回收。
+/// 为什么：回收的单位是工作区——删一个会话不能动别人共用的授权，删工作区才是「这块地不要了」。
+#[test]
+fn delete_workspace_takes_its_trees_and_sessions_with_it() {
+    use crate::units::business::workbench::api::VERSIONED_POLICY;
+    let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
+    faces
+        .actions
+        .act(ActionCall {
+            id: "create_workspace".to_string(),
+            args: serde_json::json!({ "name": "ws-del", "policy": VERSIONED_POLICY }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect("建工作区");
+    for name in ["t-one", "t-two"] {
+        faces
+            .actions
+            .act(ActionCall {
+                id: "create_session".to_string(),
+                args: serde_json::json!({
+                    "name": name,
+                    "kind": "single",
+                    "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
+                    "sandbox": {"policy": "host"},
+                    "workspace": "ws-del"
+                }),
+                caller: Caller::User,
+                out: Output::Final,
+            })
+            .expect("在工作区里开会话");
+    }
+    assert_eq!(faces.work.workspaces().expect("列工作区").len(), 1);
+    let done = faces
+        .actions
+        .act(ActionCall {
+            id: "delete_workspace".to_string(),
+            args: serde_json::json!({ "workspace": "ws-del" }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect("删工作区");
+    let Acted::Done(v) = done else {
+        panic!("删工作区应同步完成");
+    };
+    assert_eq!(v["workspace"], "ws-del");
+    assert_eq!(v["sessions"], 2, "两棵会话树一起删：{v}");
+    assert!(faces.work.workspaces().expect("列工作区").is_empty(), "工作区要回收");
+    assert!(faces.history.list().expect("历史").is_empty(), "会话记录要一起删");
+    // 原地再用这个名字开会话：工作区不存在了，如实报错而不是偷偷新建。
+    let err = faces
+        .actions
+        .act(ActionCall {
+            id: "create_session".to_string(),
+            args: serde_json::json!({
+                "name": "t-three",
+                "kind": "single",
+                "agents": [{ "name": "乙", "transient": true, "modules": ["a"] }],
+                "sandbox": {"policy": "host"},
+                "workspace": "ws-del"
+            }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .unwrap_err();
+    assert!(err.contains("没有这个工作区"), "{err}");
+}
+
 #[test]
 fn host_session_uses_package_bin_path() {
     use std::sync::Arc;

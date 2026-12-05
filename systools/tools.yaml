@@ -327,6 +327,16 @@ tools:
         type: string
         desc: 外部共享区目录（绝对路径，必须是已存在的可写目录）；省略 = 工作区落在产品内 data/workspaces/ 下
     human: [name, policy, root]
+  delete_workspace:
+    desc: |
+      删掉一个工作区，连同它下面的全部会话（含子会话与已归档的），再回收工作区目录与授权。
+      外部根目录里的文件一律不删：工作区删掉后那里只是不再被本产品管理。
+    params:
+      workspace:
+        type: string
+        required: true
+        desc: 工作区 id（清单里的工作区标识，通常就是它的名字）
+    human: [workspace]
   send_session_message:
     desc: |
       代替用户向子会话转达消息（后续补充 / 返工 / 代答门）。核心转达的每一条都留一条

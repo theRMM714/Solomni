@@ -117,6 +117,12 @@ impl Handle {
                 let view = self.call(move |core| core.create_workspace(spec))?;
                 Ok(Acted::Done(serde_json::json!(view)))
             }
+            "delete_workspace" => {
+                // 删工作区是破坏性动作：连它下面的所有会话（含归档）一起删，外部根里的文件不动。
+                let id = s("workspace");
+                let out = self.call(move |core| core.delete_workspace(&id))?;
+                Ok(Acted::Done(out))
+            }
             "send_message" => {
                 // 整段输入恰好是 `/compact`：命令走动作，不把命令本身发给模型。
                 // 服务端收口，Web 旧缓存 / CLI 直接输入也能触发。

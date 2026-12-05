@@ -725,6 +725,31 @@ impl Core {
         self.work.open_workspace(spec, self.probe.as_ref())
     }
 
+    /// 目的：删掉一个工作区连同它下面的全部会话（动作面 `delete_workspace` 的落点）。
+    pub fn delete_workspace(&mut self, id: &str) -> Result<serde_json::Value, String> {
+        // 先逐个删树根会话：子会话、树目录与空工作区回收都在生命周期那条链上。
+        let top = self.turn.workspace.top(id)?;
+        let roots: Vec<String> = self
+            .lifecycle
+            .history_list()
+            .iter()
+            .filter(|v| v.workspace.as_deref() == Some(id) && v.parent.is_none())
+            .map(|v| v.name.clone())
+            .collect();
+        let mut removed = 0usize;
+        for name in roots {
+            self.lifecycle
+                .delete_bookkeeping(&mut self.turn, &name)?
+                .run()?;
+            removed += 1;
+        }
+        // 最后一棵树删完时工作区就已经被回收了；这里只为空工作区与残留台账兜一次。
+        if self.turn.workspace.top(id).is_ok() {
+            self.turn.workspace.remove(id)?;
+        }
+        Ok(serde_json::json!({ "workspace": top.name, "sessions": removed }))
+    }
+
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn bench_choices(&self) -> crate::units::business::workbench::api::BenchChoices {
         self.work.bench_choices()
