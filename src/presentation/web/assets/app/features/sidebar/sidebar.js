@@ -1,5 +1,5 @@
 /* 目的：左侧栏——会话历史树、铅笔菜单、抽屉与宽窄布局。
- * 管：renderSidebar / renderHistory / hydrateHistory / openHistory / deleteHistory / setupSidebar 与抽屉开合。
+ * 管：renderSidebar / renderHistory（工作区分组 + 会话树）/ hydrateHistory / openHistory / deleteHistory / setupSidebar 与抽屉开合。
  * 不管：不拉历史、不改会话内容；打开会话与改配置都走 app 上的入口。
  * 联动：会话读法来自 app/stores/sessions.js；弹层来自 app/ui；刷新走 app.refreshState。 */
 
@@ -79,13 +79,47 @@ function lampDot(lamp) {
   return dot;
 }
 
+/* 工作区一行：折叠钮 + 名字 + 策略与树数 + 「+」（在这个工作区里开会话）。
+ * 会话树**按工作区分组**：树的根一定归某个工作区，空工作区也占一行（否则新建完看不见入口）。
+ * 折叠态记在 state.wsClosed 里：默认全展开，用户收起过的不再被重画抢回去。 */
+function workspaceRow(ws, trees) {
+  const closed = state.wsClosed.has(ws.id);
+  const row = doc.createElement('div');
+  row.className = 'ws-item';
+  const t = doc.createElement('button');
+  t.type = 'button';
+  t.className = 'history-toggle' + (closed ? '' : ' open');
+  t.title = closed ? '展开这个工作区的会话' : '收起这个工作区的会话';
+  t.setAttribute('aria-label', t.title);
+  t.appendChild(ui.icon('chevron'));
+  t.onclick = (e) => {
+    e.stopPropagation();
+    if (closed) state.wsClosed.delete(ws.id); else state.wsClosed.add(ws.id);
+    renderHistory();
+  };
+  const name = doc.createElement('span');
+  name.className = 'ws-name'; name.textContent = ws.name;
+  name.title = (ws.root ? ws.root : '产品内') + (ws.policy_label || ws.policy ? '（' + (ws.policy_label || ws.policy) + '）' : '');
+  const mode = doc.createElement('span');
+  mode.className = 'ws-mode';
+  mode.textContent = (ws.policy_label || '') + ' · ' + (trees ? trees + ' 棵树' : '空');
+  const add = ui.iconButton({ icon: 'plus', label: '在这个工作区开会话', tip: '在这个工作区开会话', cls: 'ws-add' });
+  add.onclick = (e) => { e.stopPropagation(); openWizard(ws); };
+  row.appendChild(t); row.appendChild(name); row.appendChild(mode); row.appendChild(add);
+  return row;
+}
+
 function renderHistory() {
   const box = $('#history-list');
-  if (!box) return;
+  const wsBox = $('#workspace-list');
+  if (!box || !wsBox) return;
   box.innerHTML = '';
+  wsBox.innerHTML = '';
   const items = state.history || [];
-  if (!items.length) { box.textContent = '（还没有历史会话）'; return; }
+  if (!state.wsClosed) state.wsClosed = new Set();
   // 活跃路径的祖先自动展开一次（切换会话时）；用户手动折叠后不再被抢回去。
+  const active = items.find((x) => x.name === state.activeSid);
+  if (active && active.workspace) state.wsClosed.delete(active.workspace);
   if (state.autoOpenedFor !== state.activeSid) {
     state.autoOpenedFor = state.activeSid;
     for (const n of activePath()) {
@@ -101,8 +135,56 @@ function renderHistory() {
     if (!by.has(p)) by.set(p, []);
     by.get(p).push(h);
   }
-  const branch = (parent, into) => {
+  const roots = by.get('') || [];
+  const places = state.workspaces || [];
+  const known = new Map(places.map((w) => [w.id, w]));
+  // 工作区段：按后端给的顺序铺；每行下面是它的树（树的根按 parent 递归展开）。
+  for (const ws of places) {
+    const mine = roots.filter((h) => h.workspace === ws.id);
+    wsBox.appendChild(workspaceRow(ws, mine.length));
+    if (state.wsClosed.has(ws.id)) continue;
+    const into = doc.createElement('div');
+    into.className = 'ws-kids';
+    // 从空父名起画这棵工作区的树（branch 画的是「某个父下面的子」）；accept 只放本工作区的树进来。
+    branch('', into, by, (h) => h.workspace === ws.id);
+    if (!mine.length) {
+      const empty = doc.createElement('div');
+      empty.className = 'ws-empty';
+      empty.textContent = '（这个工作区还没有会话：点 + 开一个）';
+      into.appendChild(empty);
+    }
+    wsBox.appendChild(into);
+  }
+  if (!places.length) {
+    const empty = doc.createElement('div');
+    empty.className = 'ws-empty';
+    empty.textContent = '（还没有工作区：点上面的 + 新建一个）';
+    wsBox.appendChild(empty);
+  }
+  // 没归入任何已知工作区的会话（工作区被删 / 旧记录）：单独列出来，不让记录无声消失。
+  const orphans = roots.filter((h) => !known.has(h.workspace));
+  if (orphans.length) {
+    if (places.length) {
+      const head = doc.createElement('div');
+      head.className = 'history-archived-group';
+      head.textContent = '未归入工作区';
+      box.appendChild(head);
+    }
+    branch('', box, by, (h) => !known.has(h.workspace));
+  }
+  if (!items.length) {
+    const empty = doc.createElement('div');
+    empty.textContent = '（还没有历史会话）';
+    box.appendChild(empty);
+  }
+  renderArchivedSection(box, items.filter((h) => h.run === 'archived'));
+}
+
+/// 一棵会话树：`parent` 名下的子行 + 递归的子子行（每个会话按名字挂在自己的父下）。
+/// accept 是画这一组的判据（按工作区分组 / 孤儿组）：只过滤根行，子行沿同一裁决继续。
+function branch(parent, into, by, accept) {
     for (const h of (by.get(parent) || [])) {
+      if (accept && !accept(h)) continue;
       const row = doc.createElement('div');
       row.className = 'history-item' + (h.workspace_missing ? ' bad' : '');
       row.title = h.workspace_missing ? '工作区已不存在：只能查看记录，不能启用' : '点击打开会话';
@@ -140,11 +222,9 @@ function renderHistory() {
       // 记录的执行环境来自落盘 meta（h.sandbox 是声明：策略 id + 定版），能不能跑由后端视图说了算。
       const recorded = (h.sandbox && h.sandbox.policy) || '';
       const liveView = state.views.get(h.name);
-      // 树根上标出工作区名：一个工作区可以挂多棵树，界面必须让人看出这棵树归谁（子会话沿树继承，不重复标）。
-      const ws = (!h.parent && h.workspace) ? (state.workspaces || []).find((w) => w.id === h.workspace) : null;
+      // 归属由外层的「工作区」段表达，行里只留类型与不可用原因（子会话沿树继承，不重复标）。
       mode.textContent = app.typeLabel(h.kind) +
         (liveView && liveView.sandbox_ready === false ? '·执行环境不可用' + (recorded ? '（' + recorded + '）' : '') : '') +
-        (ws ? '·工作区 ' + ws.name : '') +
         (h.workspace_missing ? '·工作区不存在' : '');
       const pencil = ui.iconButton({ icon: 'pencil', label: '会话操作', tip: '', cls: 'hpen' });
       pencil.onclick = (e) => { e.stopPropagation(); ui.menu(pencil, historyMenu(h)); };
@@ -153,13 +233,10 @@ function renderHistory() {
       into.appendChild(row);
       if (kids.length && open) {
         const wrap = doc.createElement('div'); wrap.className = 'history-kids';
-        branch(h.name, wrap);
+        branch(h.name, wrap, by, accept);
         into.appendChild(wrap);
       }
     }
-  };
-  branch('', box);
-  renderArchivedSection(box, items.filter((h) => h.run === 'archived'));
 }
 
 /* 「已归档」段：默认展开，点标题折叠。**按主会话名归类**——归档的子会话要让人一眼看出
@@ -465,11 +542,13 @@ function setupSidebar() {
   const rail = $('#sidebar-rail');
   if (rail && !(rail.children || []).length) {
     const expand = () => { applyRail(false); saveRail(); };
-    rail.appendChild(ui.iconButton({ icon: 'plus', label: '新建工作', tip: '新建工作', onClick: openWizard }));
+    rail.appendChild(ui.iconButton({ icon: 'folder-plus', label: '新建工作区', tip: '新建工作区', onClick: () => app.openWorkspaceWizard() }));
     rail.appendChild(ui.iconButton({ icon: 'clock', label: '会话历史', tip: '会话历史', onClick: expand }));
     rail.appendChild(ui.iconButton({ icon: 'gear', label: '设置', tip: '设置', onClick: () => app.openSettingsHub('generate') }));
     rail.appendChild(ui.iconButton({ icon: 'chevron', label: '展开侧栏', tip: '展开侧栏', onClick: expand }));
   }
+  const newWs = $('#btn-new-workspace');
+  if (newWs && !(newWs.children || []).length) newWs.appendChild(ui.icon('folder-plus'));
   const closeBtn = $('#btn-drawer-close');
   if (closeBtn) {
     closeBtn.innerHTML = '';

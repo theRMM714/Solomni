@@ -588,6 +588,28 @@ body {
 .disc-id { color: var(--color-text-dim); min-width: 84px; }
 .chips { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
 
+/* ---- 工作区段：一行一个工作区，会话树挂在它下面 ---- */
+/* 工作区是一等实体（共享区 / 版本库 / 树都在它下面），所以侧栏先铺工作区，再把树缩进挂在各自下面；
+ * 空工作区也占一行——新建完没有会话时入口（行尾 +）仍然在。见 `app/features/sidebar/sidebar.js` 的 renderHistory。 */
+.ws-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.ws-head h2 { margin-bottom: 0; }
+.workspace-list { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-s); }
+.ws-item { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 2px 4px; border-radius: 6px; }
+.ws-item:hover { background: var(--color-surface-2); }
+.ws-item .ws-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-item .ws-mode { flex: none; color: var(--color-text-dim); font-size: var(--fs-s); }
+.ws-item .icon-btn { width: 28px; height: 28px; opacity: .55; }
+.ws-item:hover .icon-btn, .ws-item .icon-btn:focus-visible { opacity: 1; }
+.ws-kids { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 6px 14px; padding-left: 6px; border-left: 1px solid var(--color-border); }
+.ws-empty { color: var(--color-text-dim); font-size: var(--fs-s); padding: 4px 6px; }
+
+/* 只读落点块（会话向导里的工作区 / 工作台）：像输入框但不可改——落点由工作区决定。 */
+.wf-static {
+  display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 6px 10px;
+  background: var(--color-surface-2); border: 1px solid var(--color-border); border-radius: var(--r-1);
+  font-size: var(--fs-s); min-width: 0; overflow-wrap: anywhere;
+}
+
 .history-list { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-s); }
 .history-list:empty::before { content: "（还没有历史会话）"; color: var(--color-text-dim); font-size: var(--fs-s); }
 /* 条目本身是入口：点（或 Enter / 空格）直接开会话，行尾铅笔才是改动菜单。 */

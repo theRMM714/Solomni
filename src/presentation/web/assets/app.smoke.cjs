@@ -96,6 +96,15 @@ const sandbox = {
             { kind: 'collab', name: '会议', hint: '先讨论再执行。', flows: true, roster: true, needs_task: true },
             { kind: 'proxy', name: '代理', hint: '决定权整块交给核心。', flows: false, roster: false, needs_task: false },
           ],
+          // 工作区是一等实体：会话在某个工作区里开，工作台（版本化与否）由它定。
+          bench_policies: {
+            default: 'versioned',
+            policies: [
+              { id: 'versioned', name: '版本控制', hint: '建版本库，可提交 / 回档 / 留档', needs_fence: true },
+              { id: 'plain', name: '无版本控制', hint: '不建版本库，直接写目录', needs_fence: false },
+            ],
+          },
+          workspaces: [{ id: 'ws-v', name: 'ws-v', policy: 'versioned', policy_label: '版本控制', root: null, created_at: 1, trees: [] }],
           fence: stateStub.fence,
           sessions: stateStub.sessions,
         }),
@@ -892,7 +901,7 @@ setTimeout(async () => {
   let wizardBlocked = false;
   if (!loadErrors.length) {
     try {
-      await vm.runInNewContext("openWizard()", sandbox);
+      await vm.runInNewContext("openWizard(state.workspaces[0])", sandbox);
       const root = els.get("#modal-root");
       const all = [];
       (function walk(n) { for (const c of (n.children || [])) { all.push(c); walk(c); } })(root);

@@ -210,6 +210,11 @@ const sandbox = {
             { id: "plain", name: "无版本控制", hint: "不建版本库，直接写目录", needs_fence: false },
           ],
         },
+        // 工作区是一等实体：向导按它那一行开的会话，工作台（版本化与否）由它定，所以向导里不再有工作台选择。
+        workspaces: [
+          { id: "ws-versioned", name: "ws-versioned", policy: "versioned", policy_label: "版本控制", root: null, created_at: 1, trees: [] },
+          { id: "ws-plain", name: "ws-plain", policy: "plain", policy_label: "无版本控制", root: null, created_at: 2, trees: [] },
+        ],
         sessions: [],
         history: [
           { name: "w", kind: "single", ts: 1, done: true },
@@ -340,6 +345,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check("history: 状态灯表运行态",
     lampClass(items[0]) === "hdot idle" && lampClass(busyItem) === "hdot run",
     lampClass(items[0]) + " / " + lampClass(busyItem));
+
+  /* ---- 工作区段：一行一个工作区，空工作区也留着入口（新建完没有会话时点 + 开一个） ---- */
+  const wsBox = reg.get("#workspace-list");
+  const wsRows = findByClass(wsBox, "ws-item");
+  check("workspace: 每个工作区一行", wsRows.length === 2, "rows=" + wsRows.length);
+  check("workspace: 行里带工作台与树数", allText(wsRows[0]).indexOf("版本控制") >= 0, allText(wsRows[0]));
+  const wsAdds = findByClass(wsBox, "ws-add");
+  check("workspace: 空工作区也有「+ 开会话」入口",
+    wsAdds.length === 2 && wsAdds.every((b) => typeof b.onclick === "function"));
+  check("workspace: 空工作区给出说明", findByClass(wsBox, "ws-empty").length === 2);
+  check("workspace: 段头的新建入口在", !!reg.get("#btn-new-workspace"));
+  // 没归入任何工作区的会话（工作区被删 / 旧记录）单列，不让记录无声消失。
+  check("workspace: 孤儿会话仍有组头与条目",
+    allText(list).indexOf("未归入工作区") >= 0 && items.length === 2, allText(list).slice(0, 80));
 
   /* ---- 配置面板（started=true、虚拟机档）：冻结、模块、模型、档位、运行能力、定版、网络 ---- */
   openConfig("w");
@@ -518,7 +537,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   closeModalIfAny();
   setupStarted = false; setupPolls = 0;
   let wizardErrored = null;
-  try { await vm.runInContext('openWizard()', ctx); await sleep(80); } catch (e) { wizardErrored = e && e.message; }
+  try { await vm.runInContext('openWizard(state.workspaces[0])', ctx); await sleep(80); } catch (e) { wizardErrored = e && e.message; }
   check('wizard: 打得开且说明客机策略不可用', !wizardErrored && allText(reg.get('#modal-root')).indexOf('现在不能选') >= 0, String(wizardErrored));
   const wizSetup = findSetupBtn(reg.get('#modal-root'));
   check('wizard: 不可用时给出补齐按钮', !!wizSetup && typeof wizSetup.onclick === 'function');
@@ -535,7 +554,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   setupStarted = false; setupPolls = 0;
   tiersVmAvailable = true; tiersGuestReady = false;
   let guestErrored = null;
-  try { await vm.runInContext('openWizard()', ctx); await sleep(80); } catch (e) { guestErrored = e && e.message; }
+  try { await vm.runInContext('openWizard(state.workspaces[0])', ctx); await sleep(80); } catch (e) { guestErrored = e && e.message; }
   const wizGuestRoot = reg.get('#modal-root');
   check('wizard: 虚拟根未装齐时可打开向导', !guestErrored, String(guestErrored));
   const wizGuestRadios = walk(wizGuestRoot, []).filter((n) => n.type === 'radio' && n.name === 'wf-sandbox');
@@ -544,7 +563,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const wizGuestSetup = findSetupBtn(wizGuestRoot);
   check('wizard: 虚拟根未装齐时给出补齐按钮', !!wizGuestSetup && typeof wizGuestSetup.onclick === 'function');
   // 填个名字、在 agent 弹层里选个模块，点创建：未装齐应当在本地被拦住，不发 create_session。
-  const guestNameInp = walk(wizGuestRoot, []).find((n) => n.tag === 'input' && String(n.placeholder).indexOf('工作名称') >= 0);
+  const guestNameInp = walk(wizGuestRoot, []).find((n) => n.tag === 'input' && String(n.placeholder).indexOf('会话名') >= 0);
   guestNameInp.value = 'guest-not-ready';
   const addErr = addTempAgentWithModule(wizGuestRoot);
   check('wizard: 能通过加号新建临时 agent 并选模块', !addErr, addErr);
@@ -571,14 +590,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   /* ---- 创建时的忙碌态：虚拟机档要在这一步起 guest（要等），按钮必须转圈并说清在等什么 ---- */
   closeModalIfAny();
   tiersVmAvailable = true; // 这一段要验虚拟机档的创建（它才要等 guest 起来）
-  await vm.runInContext('openWizard()', ctx);
+  await vm.runInContext('openWizard(state.workspaces[0])', ctx);
   await sleep(80);
   const wizRoot = reg.get('#modal-root');
   const wizRadios = walk(wizRoot, []).filter((n) => n.type === 'radio' && n.name === 'wf-sandbox');
   const wizVm = wizRadios[1];
   check('busy: 虚拟机档可用时可选', !!wizVm && wizVm.disabled !== true);
   wizVm.checked = true; (wizVm._h.change || []).forEach((f) => f());
-  const nameInp = walk(wizRoot, []).find((n) => n.tag === 'input' && String(n.placeholder).indexOf('工作名称') >= 0);
+  const nameInp = walk(wizRoot, []).find((n) => n.tag === 'input' && String(n.placeholder).indexOf('会话名') >= 0);
   nameInp.value = 'busy-check';
   const busyAddErr = addTempAgentWithModule(wizRoot);
   check('busy: 向导里能用加号新建临时 agent', !busyAddErr, busyAddErr);
@@ -602,21 +621,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('busy: 建会话体带 agent 人设',
     sentCreate.agents && sentCreate.agents[0] && sentCreate.agents[0].chara === '测试人设',
     createCall && createCall.body);
+  check('busy: 建会话体只带工作区 id、不带工作台（策略是工作区的属性）',
+    sentCreate.workspace === 'ws-versioned' && sentCreate.bench === undefined, createCall && createCall.body);
   check('busy: 建完之后进入会话、弹层关掉', state.activeSid === 'new-1', 'activeSid=' + state.activeSid);
 
-  /* ---- 无沙箱：确认后提交 acknowledge；工作台只剩「无版本控制」并自动选中 ---- */
+  /* ---- 无沙箱：工作区是 plain → 只有无沙箱那一档可用，确认后提交 acknowledge ---- */
   closeModalIfAny();
-  await vm.runInContext('openWizard()', ctx);
+  await vm.runInContext('openWizard(state.workspaces[1])', ctx);
   await sleep(80);
   const noneRoot = reg.get('#modal-root');
   const noneRadios = walk(noneRoot, []).filter((n) => n.type === 'radio' && n.name === 'wf-sandbox');
   const noneRadio = noneRadios[2];
   check('none: 无沙箱策略在场', !!noneRadio && noneRadio.disabled !== true);
+  // 围栏要求来自工作区的策略：plain 只要无沙箱，两档带围栏的执行环境必须置灰（不隐藏——要看见它存在、也知道为什么不能选）。
+  check('none: plain 工作区下带围栏的两档都置灰',
+    noneRadios[0].disabled === true && noneRadios[1].disabled === true,
+    JSON.stringify(noneRadios.map((r) => r.disabled)));
+  check('none: 说明为什么只能选无沙箱', allText(noneRoot).indexOf('只能用无沙箱执行环境') >= 0);
+  check('none: 向导里不再选工作台（由工作区定）',
+    walk(noneRoot, []).filter((n) => n.type === 'radio' && n.name === 'wf-bench').length === 0);
   noneRadio.checked = true; (noneRadio._h.change || []).forEach((f) => f());
-  const benchRadios = walk(noneRoot, []).filter((n) => n.type === 'radio' && n.name === 'wf-bench');
-  check('none: 工作台只剩无版本控制并自动选中',
-    benchRadios.length === 1 && benchRadios[0].checked === true, JSON.stringify(benchRadios.map((b) => b.checked)));
-  const noneName = walk(noneRoot, []).find((n) => n.tag === 'input' && String(n.placeholder).indexOf('工作名称') >= 0);
+  const noneName = walk(noneRoot, []).find((n) => n.tag === 'input' && String(n.placeholder).indexOf('会话名') >= 0);
   noneName.value = 'none-check';
   addTempAgentWithModule(noneRoot);
   const createsBeforeNone = calls.filter((c) => /\/api\/actions\/create_session$/.test(c.url)).length;
@@ -632,24 +657,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const noneCall = calls.filter((c) => /create_session$/.test(c.url)).pop();
   let noneSent = {};
   try { noneSent = JSON.parse(noneCall.body); } catch (e) { noneSent = {}; }
-  check('none: 提交带 acknowledge 且工作台是 plain',
+  check('none: 提交带 acknowledge、带工作区 id、不带工作台',
     noneSent.sandbox && noneSent.sandbox.policy === 'none' && noneSent.sandbox.acknowledge === true
-    && noneSent.bench && noneSent.bench.policy === 'plain', noneCall && noneCall.body);
+    && noneSent.workspace === 'ws-plain' && noneSent.bench === undefined, noneCall && noneCall.body);
 
-  /* ---- 带围栏：工作台只剩「版本控制」——plain 让共享区就是工作树，围栏之下不成立 ---- */
+  /* ---- 带围栏：工作区是 versioned → 只有带文件围栏的两档可用，无沙箱那一档置灰 ---- */
   closeModalIfAny();
-  await vm.runInContext('openWizard()', ctx);
+  await vm.runInContext('openWizard(state.workspaces[0])', ctx);
   await sleep(80);
   const fencedRoot = reg.get('#modal-root');
   const fencedRadios = walk(fencedRoot, []).filter((n) => n.type === 'radio' && n.name === 'wf-sandbox');
   const fencedRadio = fencedRadios[0];
-  check('fenced: 带围栏策略在场', !!fencedRadio);
+  check('fenced: 带围栏策略在场', !!fencedRadio && fencedRadio.disabled !== true);
+  check('fenced: versioned 工作区下无沙箱那一档置灰', fencedRadios[2].disabled === true,
+    JSON.stringify(fencedRadios.map((r) => r.disabled)));
+  check('fenced: 说明为什么必须带文件围栏', allText(fencedRoot).indexOf('必须带文件围栏') >= 0);
   fencedRadio.checked = true; (fencedRadio._h.change || []).forEach((f) => f());
   const fencedBenches = walk(fencedRoot, []).filter((n) => n.type === 'radio' && n.name === 'wf-bench');
-  check('fenced: 工作台只剩版本控制并自动选中',
-    fencedBenches.length === 1 && fencedBenches[0].checked === true
-    && allText(fencedBenches[0].parentNode).indexOf('版本控制') >= 0,
-    JSON.stringify(fencedBenches.map((b) => b.checked)));
+  check('fenced: 向导里不再选工作台（由工作区定）', fencedBenches.length === 0);
   closeModalIfAny();
 
   /* ---- 「打开」接线：点了真的进入会话视图 ---- */
