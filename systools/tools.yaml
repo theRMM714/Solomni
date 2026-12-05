@@ -309,6 +309,24 @@ tools:
         type: string
         desc: 幂等标识（核心代理必填）：同一个 request_id 重放不会重复创建
     human: [sandbox, workspace, permission, context_freshness, freshness_keep_percent]
+  create_workspace:
+    desc: |
+      先建一个工作区（会话的父实体：共享区、版本库与它下面的全部会话树都在这里），再往里建会话。
+      绑了外部目录时工作区名就是目录名（目录名做不出合法名字会被拒）；没绑就是产品内工作区，名字由人给。
+      同一个外部目录再选一次是幂等的：复用已有工作区，不建第二个、不改它的策略或根。
+      工作台策略由工作区定下（versioned 可提交 / 回档 / 留档，plain 不版本控制），后续会话不能改选。
+    params:
+      name:
+        type: string
+        desc: 产品内工作区的名字（落盘目录名）；绑了外部目录时忽略：工作区名取目录名
+      policy:
+        type: string
+        required: true
+        desc: 工作台策略 id（versioned / plain）：可选值与说明由后端登记表给（与新建会话向导读同一份）
+      root:
+        type: string
+        desc: 外部共享区目录（绝对路径，必须是已存在的可写目录）；省略 = 工作区落在产品内 data/workspaces/ 下
+    human: [name, policy, root]
   send_session_message:
     desc: |
       代替用户向子会话转达消息（后续补充 / 返工 / 代答门）。核心转达的每一条都留一条

@@ -100,6 +100,23 @@ impl Handle {
                     serde_json::json!({ "sid": created.session, "agents": created.agents }),
                 ))
             }
+            "create_workspace" => {
+                // 工作区先于会话：这里只落工作区（名字 / 策略 / 可选外部根），不建任何会话。
+                // 外部根给了就是名字的来源（工作区名 = 目录名），由 work 用例自己规范化并复核。
+                let root = args
+                    .get("root")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|r| !r.is_empty())
+                    .map(std::path::PathBuf::from);
+                let spec = crate::units::business::workspace::api::WorkspaceSpec {
+                    name: s("name"),
+                    policy: s("policy"),
+                    root,
+                };
+                let view = self.call(move |core| core.create_workspace(spec))?;
+                Ok(Acted::Done(serde_json::json!(view)))
+            }
             "send_message" => {
                 // 整段输入恰好是 `/compact`：命令走动作，不把命令本身发给模型。
                 // 服务端收口，Web 旧缓存 / CLI 直接输入也能触发。

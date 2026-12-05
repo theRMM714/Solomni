@@ -635,6 +635,82 @@ fn create_session_and_config_carry_chara_as_a_snapshot() {
     assert_eq!(meta.agents[0].chara, "会话里临时改的人设");
 }
 
+
+/// 目的：工作区先于会话——动作面先落一个工作区，会话只加入它（名字不再自动开工作区）。
+/// 为什么：多会话共用一个工作区时，删除一个会话不能回收别人用的授权；回收的单位是工作区。
+#[test]
+fn create_workspace_action_lands_one_place_and_sessions_join_it() {
+    use crate::units::business::workbench::api::VERSIONED_POLICY;
+    let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
+    let done = faces
+        .actions
+        .act(ActionCall {
+            id: "create_workspace".to_string(),
+            args: serde_json::json!({ "name": "ws-one", "policy": VERSIONED_POLICY }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect("建工作区");
+    let Acted::Done(v) = done else {
+        panic!("建工作区应同步完成");
+    };
+    assert_eq!(v["id"], "ws-one");
+    assert_eq!(v["name"], "ws-one");
+    assert_eq!(v["policy"], VERSIONED_POLICY);
+    assert_eq!(
+        v["trees"].as_array().map(|t| t.len()),
+        Some(0),
+        "新工作区还没有会话树"
+    );
+    // 会话只加入已有的工作区：给 workspace 就不再按会话名开一个。
+    let done = faces
+        .actions
+        .act(ActionCall {
+            id: "create_session".to_string(),
+            args: serde_json::json!({
+                "name": "s-one",
+                "kind": "single",
+                "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
+                "sandbox": {"policy": "host"},
+                "workspace": "ws-one"
+            }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect("在建好的工作区里开会话");
+    let Acted::Done(v) = done else {
+        panic!("建会话应同步完成");
+    };
+    let sid = v["sid"].as_str().expect("sid").to_string();
+    let (meta, _) = faces.history.open(&sid).expect("读 meta");
+    assert_eq!(meta.workspace.id, "ws-one");
+    let ws = faces.work.workspaces().expect("列工作区");
+    assert_eq!(ws.len(), 1, "会话不能自己再开一个工作区");
+    assert_eq!(ws[0].trees, vec!["s-one".to_string()], "会话名就是树名");
+    // 没有这个工作区：如实报错，不偷偷新建一个。
+    let err = faces
+        .actions
+        .act(ActionCall {
+            id: "create_session".to_string(),
+            args: serde_json::json!({
+                "name": "s-two",
+                "kind": "single",
+                "agents": [{ "name": "乙", "transient": true, "modules": ["a"] }],
+                "sandbox": {"policy": "host"},
+                "workspace": "no-such"
+            }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .unwrap_err();
+    assert!(err.contains("没有这个工作区"), "{err}");
+    assert_eq!(
+        faces.work.workspaces().expect("列工作区").len(),
+        1,
+        "失败不落半成品"
+    );
+}
+
 #[test]
 fn host_session_uses_package_bin_path() {
     use std::sync::Arc;

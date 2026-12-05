@@ -717,6 +717,14 @@ impl Core {
         self.work.workspaces()
     }
 
+    /// 目的：单独开一个工作区（动作面 `create_workspace` 的落点）——外部根按虚拟侧过策略。
+    pub fn create_workspace(
+        &self,
+        spec: crate::units::business::workspace::api::WorkspaceSpec,
+    ) -> Result<crate::units::business::work::api::WorkspaceView, String> {
+        self.work.open_workspace(spec, self.probe.as_ref())
+    }
+
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn bench_choices(&self) -> crate::units::business::workbench::api::BenchChoices {
         self.work.bench_choices()

@@ -13,23 +13,30 @@ impl Work {
     pub(crate) fn workspaces(&self) -> Result<Vec<WorkspaceView>, String> {
         let mut out = Vec::new();
         for top in self.workspace.list()? {
-            let trees = self.workspace.trees(&top.id).unwrap_or_default();
-            let policy_label = self
+            out.push(self.workspace_view(&top)?);
+        }
+        Ok(out)
+    }
+
+    /// 目的：一个工作区记录翻成界面要的样子——策略名查登记表，树清单就是目录本身。
+    /// 约束：空策略名表示登记表里没有这个 id（界面照实显示空的策列，不冒充某个策略）。
+    pub(crate) fn workspace_view(
+        &self,
+        top: &crate::units::business::workspace::api::WorkspaceTop,
+    ) -> Result<WorkspaceView, String> {
+        Ok(WorkspaceView {
+            root: top.root.as_ref().map(|r| r.display().to_string()),
+            id: top.id.clone(),
+            name: top.name.clone(),
+            policy: top.policy.clone(),
+            policy_label: self
                 .bench_policies
                 .get(&top.policy)
                 .map(|p| p.name().to_string())
-                .unwrap_or_default();
-            out.push(WorkspaceView {
-                root: top.root.as_ref().map(|r| r.display().to_string()),
-                id: top.id,
-                name: top.name,
-                policy: top.policy,
-                policy_label,
-                trees,
-                created_at: top.created_at,
-            });
-        }
-        Ok(out)
+                .unwrap_or_default(),
+            trees: self.workspace.trees(&top.id).unwrap_or_default(),
+            created_at: top.created_at,
+        })
     }
 
     /// 目的：会话类型表翻成界面要的样子（名字、一句说明、要不要名单与需求）。
