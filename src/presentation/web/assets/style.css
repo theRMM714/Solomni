@@ -610,8 +610,14 @@ body {
   font-size: var(--fs-s); min-width: 0; overflow-wrap: anywhere;
 }
 
-.history-list { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-s); }
-.history-list:empty::before { content: "（还没有历史会话）"; color: var(--color-text-dim); font-size: var(--fs-s); }
+/* 会话 / 归档 两档：切的是 #workspace-list 的内容；工作区行两档都在。 */
+.ws-filter { display: flex; gap: 2px; margin-bottom: var(--sp-1); padding: 2px; background: var(--color-surface-2); border-radius: 6px; }
+.ws-tab {
+  flex: 1; min-height: 26px; padding: 2px 8px; border: 1px solid transparent; border-radius: 4px;
+  background: none; color: var(--color-text-dim); font: inherit; font-size: var(--fs-s); cursor: pointer;
+}
+.ws-tab:hover { color: var(--color-text); }
+.ws-tab.on { background: var(--color-surface); border-color: var(--color-border); color: var(--color-text); font-weight: 600; }
 /* 条目本身是入口：点（或 Enter / 空格）直接开会话，行尾铅笔才是改动菜单。 */
 .history-item.bad .hname { color: var(--color-err); font-weight: 600; }
 .history-item.bad .hmode { color: var(--color-err); }
@@ -638,13 +644,7 @@ body {
 .history-item .hname { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .history-item .hmode { flex: none; color: var(--color-text-dim); font-size: var(--fs-s); }
 .history-kids { display: flex; flex-direction: column; gap: 4px; margin-left: 14px; padding-left: 6px; border-left: 1px solid var(--color-border); }
-/* 「已归档」段：默认收起在主树下面，点标题折叠；归档行整体弱化，但仍可点开只读查看。 */
-.history-archived-head {
-  margin-top: 6px; min-height: 32px; padding: 4px 8px; text-align: left;
-  background: none; border: 1px dashed var(--color-border); border-radius: 6px;
-  color: var(--color-text-dim); font-size: var(--fs-s); cursor: pointer;
-}
-.history-archived-head:hover { border-color: var(--color-accent); color: var(--color-text); }
+/* 归档档里的组头（「主会话：X」/「未归入工作区」）；归档行整体弱化，但仍可点开只读查看。 */
 .history-archived-group { margin: 6px 0 2px 8px; color: var(--color-text-dim); font-size: var(--fs-s); }
 .history-item.archived { opacity: .72; }
 .history-item.archived .hname { font-weight: 500; }

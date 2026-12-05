@@ -105,18 +105,92 @@ function workspaceRow(ws, trees) {
   mode.textContent = (ws.policy_label || '') + ' · ' + (trees ? trees + ' 棵树' : '空');
   const add = ui.iconButton({ icon: 'plus', label: '在这个工作区开会话', tip: '在这个工作区开会话', cls: 'ws-add' });
   add.onclick = (e) => { e.stopPropagation(); openWizard(ws); };
-  row.appendChild(t); row.appendChild(name); row.appendChild(mode); row.appendChild(add);
+  const more = ui.iconButton({ icon: 'more', label: '工作区操作', tip: '', cls: 'ws-more' });
+  more.onclick = (e) => { e.stopPropagation(); ui.menu(more, workspaceMenu(ws)); };
+  row.appendChild(t); row.appendChild(name); row.appendChild(mode); row.appendChild(add); row.appendChild(more);
   return row;
 }
 
+/* 工作区行尾的菜单：开会话 / 删除工作区。删工作区连带它下面所有会话树（含归档）——
+ * 一次确认里把树数、会话名与外部根说清，避免"以为只删了个目录"。 */
+function workspaceMenu(ws) {
+  return [
+    { label: '在这个工作区开会话', icon: 'plus', onClick: () => openWizard(ws) },
+    { sep: true },
+    { label: '删除工作区', icon: 'close', danger: true, onClick: () => deleteWorkspace(ws) },
+  ];
+}
+
+/// 删除工作区：先让它下面的每棵树走会话删除链（子会话 + 树目录 + 空工作区回收），
+/// 最后撤工作区自己的授权/目录/台账；外部根目录只卸载，里面的文件不动。
+async function deleteWorkspace(ws) {
+  const trees = (ws.trees || []).length;
+  const rows = (state.history || []).filter((h) => h.workspace === ws.id);
+  const lines = [
+    '删除工作区「' + ws.name + '」？',
+    '它下面的 ' + trees + ' 棵会话树、' + rows.length + ' 条会话（含归档）会一起被永久删除。',
+  ];
+  if (rows.length) lines.push('· ' + rows.map((h) => h.name).join('、'));
+  if (ws.root) lines.push('共享区绑的是外部目录 ' + ws.root + '：那里的文件保留，不会被删除。');
+  else lines.push('共享区在产品内：这个工作区的目录会连同记录一起回收。');
+  if (!(await ui.confirmBox('删除工作区', lines.join('\n'), '删除工作区'))) return;
+  try {
+    const r = await api('POST', actionUrl('delete_workspace'), { workspace: ws.id });
+    for (const row of rows) {
+      state.sessions.delete(row.name);
+      state.views.delete(row.name);
+    }
+    if (rows.some((row) => row.name === state.activeSid)) {
+      const it = state.sessions.keys().next();
+      state.activeSid = it.done ? null : it.value;
+    }
+    state.wsClosed.delete(ws.id);
+    await refreshState();
+    renderAll();
+    ui.toast('ok', '已删除工作区：' + ws.name + ((r && r.sessions) ? '（' + r.sessions + ' 条会话）' : ''));
+  } catch (err) { ui.notice('操作失败', err.message, 'err'); }
+}
+
+/// 两档按钮（会话 / 归档）在 JS 里建：HTML 只留 #ws-filter 容器，替身 DOM 上也能接线。
+let wsTabs = [];
+const WS_MODES = [['active', '会话'], ['archived', '归档']];
+
+function ensureTabs() {
+  const filter = $('#ws-filter');
+  if (!filter || wsTabs.length) return wsTabs;
+  for (const [mode, label] of WS_MODES) {
+    const b = doc.createElement('button');
+    b.type = 'button';
+    b.className = 'ws-tab' + (mode === 'active' ? ' on' : '');
+    b.dataset.mode = mode;
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', mode === 'active' ? 'true' : 'false');
+    b.textContent = label;
+    b.onclick = () => { state.wsMode = mode; renderHistory(); };
+    wsTabs.push(b);
+    filter.appendChild(b);
+  }
+  return wsTabs;
+}
+
+/// 两档切换：会话（还活着的树）/ 归档（从主列表收起的）。工作区行两档都在——
+/// 归档会话也要能按工作区找、点开、恢复或删除。
+function renderWsTabs(mode) {
+  for (const b of ensureTabs()) {
+    const on = b.dataset.mode === mode;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  }
+}
+
 function renderHistory() {
-  const box = $('#history-list');
   const wsBox = $('#workspace-list');
-  if (!box || !wsBox) return;
-  box.innerHTML = '';
+  if (!wsBox) return;
   wsBox.innerHTML = '';
   const items = state.history || [];
   if (!state.wsClosed) state.wsClosed = new Set();
+  const mode = state.wsMode === 'archived' ? 'archived' : 'active';
+  renderWsTabs(mode);
   // 活跃路径的祖先自动展开一次（切换会话时）；用户手动折叠后不再被抢回去。
   const active = items.find((x) => x.name === state.activeSid);
   if (active && active.workspace) state.wsClosed.delete(active.workspace);
@@ -127,10 +201,10 @@ function renderHistory() {
       if (h && h.parent) state.treeOpen.add(h.parent);
     }
   }
-  // 归档会话从主树收起（统一放到下面的「已归档」段），主树只走还活着的会话。
+  // 每档只铺自己那一批：活跃档跳过归档，归档档只走归档。
   const by = new Map();
   for (const h of items) {
-    if (h.run === 'archived') continue;
+    if ((h.run === 'archived') !== (mode === 'archived')) continue;
     const p = h.parent || '';
     if (!by.has(p)) by.set(p, []);
     by.get(p).push(h);
@@ -144,13 +218,23 @@ function renderHistory() {
     if (state.wsClosed.has(ws.id)) continue;
     const into = doc.createElement('div');
     into.className = 'ws-kids';
-    // 从空父名起画这棵工作区的树（branch 画的是「某个父下面的子」）；accept 只放本工作区的树进来。
-    branch('', into, by, (h) => h.workspace === ws.id);
-    if (!(ws.trees || []).length) {
-      const empty = doc.createElement('div');
-      empty.className = 'ws-empty';
-      empty.textContent = '（这个工作区还没有会话：点 + 开一个）';
-      into.appendChild(empty);
+    if (mode === 'archived') {
+      renderArchivedGroup(into, (h) => h.workspace === ws.id);
+      if (!(state.history || []).some((h) => h.run === 'archived' && h.workspace === ws.id)) {
+        const empty = doc.createElement('div');
+        empty.className = 'ws-empty';
+        empty.textContent = '（这个工作区没有归档会话）';
+        into.appendChild(empty);
+      }
+    } else {
+      // 从空父名起画这棵工作区的树（branch 画的是「某个父下面的子」）；accept 只放本工作区的树进来。
+      branch('', into, by, (h) => h.workspace === ws.id);
+      if (!(ws.trees || []).length) {
+        const empty = doc.createElement('div');
+        empty.className = 'ws-empty';
+        empty.textContent = '（这个工作区还没有会话：点 + 开一个）';
+        into.appendChild(empty);
+      }
     }
     wsBox.appendChild(into);
   }
@@ -160,23 +244,23 @@ function renderHistory() {
     empty.textContent = '（还没有工作区：点上面的 + 新建一个）';
     wsBox.appendChild(empty);
   }
-  // 没归入任何已知工作区的会话（工作区被删 / 旧记录）：单独列出来，不让记录无声消失。
-  const orphans = roots.filter((h) => !known.has(h.workspace));
-  if (orphans.length) {
-    if (places.length) {
-      const head = doc.createElement('div');
-      head.className = 'history-archived-group';
-      head.textContent = '未归入工作区';
-      box.appendChild(head);
-    }
-    branch('', box, by, (h) => !known.has(h.workspace));
+  // 没归入任何已知工作区的会话（工作区被删 / 旧记录）：两档都单独列出来，不让记录无声消失。
+  // 归档档里这些会话的父可能在别处，所以判据看「这一档里有没有散落的条目」，而不是只看根行。
+  const stray = items.filter((h) => ((h.run === 'archived') === (mode === 'archived')) && !known.has(h.workspace));
+  if (stray.length) {
+    const head = doc.createElement('div');
+    head.className = 'history-archived-group';
+    head.textContent = '未归入工作区';
+    wsBox.appendChild(head);
+    if (mode === 'archived') renderArchivedGroup(wsBox, (h) => !known.has(h.workspace));
+    else branch('', wsBox, by, (h) => !known.has(h.workspace));
   }
   if (!items.length && !places.length) {
     const empty = doc.createElement('div');
-    empty.textContent = '（还没有历史会话）';
-    box.appendChild(empty);
+    empty.className = 'ws-empty';
+    empty.textContent = '（还没有工作区和会话：点上面的 + 新建一个工作区）';
+    wsBox.appendChild(empty);
   }
-  renderArchivedSection(box, items.filter((h) => h.run === 'archived'));
 }
 
 /// 一棵会话树：`parent` 名下的子行 + 递归的子子行（每个会话按名字挂在自己的父下）。
@@ -238,19 +322,12 @@ function branch(parent, into, by, accept) {
     }
 }
 
-/* 「已归档」段：默认展开，点标题折叠。**按主会话名归类**——归档的子会话要让人一眼看出
- * 它属于哪个主会话，而不是散成一堆同名子会话（用户明确要求）。 */
-function renderArchivedSection(box, items) {
+/* 归档档里的一组（某个工作区 / 孤儿）：**按主会话名归类**——归档的子会话要让人一眼看出
+ * 它属于哪个主会话，而不是散成一堆同名子会话（用户明确要求）。
+ * 行尾铅笔菜单仍给「恢复归档」与删除：这一档就是用户处理归档的地方。 */
+function renderArchivedGroup(into, accept) {
+  const items = (state.history || []).filter((h) => h.run === 'archived' && accept(h));
   if (!items.length) return;
-  const open = state.archiveOpen !== false;
-  const head = doc.createElement('button');
-  head.type = 'button';
-  head.className = 'history-archived-head';
-  head.textContent = (open ? '▾ ' : '▸ ') + '已归档（' + items.length + '）';
-  head.setAttribute('aria-expanded', open ? 'true' : 'false');
-  head.onclick = () => { state.archiveOpen = !open; renderHistory(); };
-  box.appendChild(head);
-  if (!open) return;
   const groups = new Map();
   for (const it of items) {
     const root = it.parent || it.name;
@@ -263,9 +340,9 @@ function renderArchivedSection(box, items) {
       gt.className = 'history-archived-group';
       gt.textContent = '主会话：' + root;
       gt.title = '这些子会话归档自「' + root + '」';
-      box.appendChild(gt);
+      into.appendChild(gt);
     }
-    for (const it of rows) box.appendChild(archivedRow(it));
+    for (const it of rows) into.appendChild(archivedRow(it));
   }
 }
 
@@ -548,6 +625,7 @@ function setupSidebar() {
   }
   const newWs = $('#btn-new-workspace');
   if (newWs && !(newWs.children || []).length) newWs.appendChild(ui.icon('folder-plus'));
+  ensureTabs();
   const closeBtn = $('#btn-drawer-close');
   if (closeBtn) {
     closeBtn.innerHTML = '';

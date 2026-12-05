@@ -315,7 +315,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   renderHistory();
 
   /* ---- 会话列表：铅笔菜单 + 点条目不进会话 + 生成中禁用「编辑配置」 ---- */
-  const list = reg.get("#history-list");
+  const list = reg.get("#workspace-list");
   const items = findByClass(list, "history-item");
   check("history: 两项都渲染", items.length === 2, "items=" + items.length);
   check("history: 条目本身可点击打开", items.every((it) => typeof it.onclick === "function"));
@@ -685,13 +685,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   closeModalIfAny();
   let openErrored = null;
   try {
-    const firstItem = findByClass(reg.get("#history-list"), "history-item")[0];
+    const firstItem = findByClass(reg.get("#workspace-list"), "history-item")[0];
     firstItem.onclick();
     await sleep(80);
   } catch (e) { openErrored = e && e.message; }
   check("open: 点「打开」进入会话视图不报错", !openErrored, String(openErrored));
   check("open: 会话被激活、按历史只读回放", state.activeSid === "w" && !!state.sessions.get("w"), "activeSid=" + state.activeSid);
-  check("open: 条目本身仍是入口", typeof findByClass(reg.get("#history-list"), "history-item")[0].onclick === "function");
+  check("open: 条目本身仍是入口", typeof findByClass(reg.get("#workspace-list"), "history-item")[0].onclick === "function");
 
 
   /* ---- 机器前置齐、虚拟根未装齐：配置面板也要给出补齐动作 ---- */
