@@ -442,7 +442,11 @@ pub(crate) fn rebuilt_context_keeps_tool_result() {
     );
     // 内存里没有这个会话 → 走 rebuild_session（保留全部 3 行）
     // 重启后内存台账是新的：把会话引用的工作区记录接回来（真实产品里记录与目录同落盘）。
-    reopen_workspace(&core2, &sid, crate::units::business::workbench::api::VERSIONED_POLICY);
+    reopen_workspace(
+        &core2,
+        &sid,
+        crate::units::business::workbench::api::VERSIONED_POLICY,
+    );
     crate::tests::lifecycle::rewind(
         &mut core2,
         &sid,

@@ -52,7 +52,11 @@ pub(crate) fn child_edit_writes_back_to_the_agent_roster() {
         Arc::new(InMemoryPackages::empty()),
     );
     // 伪造 meta 的装配：工作区没走过创建，得先补一条记录（策略是会话引用的那条）。
-    reopen_workspace(&core, "w", crate::units::business::workbench::api::VERSIONED_POLICY);
+    reopen_workspace(
+        &core,
+        "w",
+        crate::units::business::workbench::api::VERSIONED_POLICY,
+    );
     let (prepared, job) = core
         .prepare_edit("w--a", edit_of(vec![("a", &["c"], "")]))
         .expect("子会话可以改模块");
@@ -123,7 +127,11 @@ pub(crate) fn tree_wide_module_overlap_is_allowed_on_child_edit() {
         Arc::new(InMemoryPackages::empty()),
     );
     // 伪造 meta 的装配：工作区没走过创建，得先补一条记录（策略是会话引用的那条）。
-    reopen_workspace(&core, "w", crate::units::business::workbench::api::VERSIONED_POLICY);
+    reopen_workspace(
+        &core,
+        "w",
+        crate::units::business::workbench::api::VERSIONED_POLICY,
+    );
     let prepared = core
         .prepare_edit("w--a", edit_of(vec![("a", &["b"], "")]))
         .expect("同一模块可被多个 agent 共用");
@@ -164,7 +172,11 @@ pub(crate) fn continue_hint_is_derived_from_the_session_state() {
         Arc::new(InMemoryPackages::empty()),
     );
     // 伪造 meta 的装配：工作区没走过创建，得先补一条记录（策略是会话引用的那条）。
-    reopen_workspace(&core, "w", crate::units::business::workbench::api::VERSIONED_POLICY);
+    reopen_workspace(
+        &core,
+        "w",
+        crate::units::business::workbench::api::VERSIONED_POLICY,
+    );
     let prepared = core.prepare_activation("w").expect("准备启用");
     let view = core.commit_activation(prepared).expect("提交启用");
     let hint = view.continue_action.expect("末条是用户：要有继续");
@@ -214,7 +226,11 @@ pub(crate) fn stopped_session_offers_enable_instead_of_continue() {
         Arc::new(InMemoryPackages::empty()),
     );
     // 伪造 meta 的装配：工作区没走过创建，得先补一条记录（策略是会话引用的那条）。
-    reopen_workspace(&core, "w", crate::units::business::workbench::api::VERSIONED_POLICY);
+    reopen_workspace(
+        &core,
+        "w",
+        crate::units::business::workbench::api::VERSIONED_POLICY,
+    );
     let prepared = core.prepare_activation("w").expect("准备启用");
     core.commit_activation(prepared).expect("提交启用");
     core.turn
@@ -264,7 +280,11 @@ pub(crate) fn archive_hides_dispatch_and_restore_brings_it_back() {
         Arc::new(InMemoryPackages::empty()),
     );
     // 伪造 meta 的装配：工作区没走过创建，得先补一条记录（策略是会话引用的那条）。
-    reopen_workspace(&core, "w", crate::units::business::workbench::api::VERSIONED_POLICY);
+    reopen_workspace(
+        &core,
+        "w",
+        crate::units::business::workbench::api::VERSIONED_POLICY,
+    );
     let prepared = core.prepare_activation("w").expect("准备启用");
     core.commit_activation(prepared).expect("提交启用");
 

@@ -16,11 +16,7 @@ impl WorkspaceService {
         if bench.get(policy).is_some() {
             return Ok(());
         }
-        let known: Vec<String> = bench
-            .list()
-            .iter()
-            .map(|p| p.id().to_string())
-            .collect();
+        let known: Vec<String> = bench.list().iter().map(|p| p.id().to_string()).collect();
         Err(format!(
             "没有这个工作台策略：{}（可选：{}）",
             policy,

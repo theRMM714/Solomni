@@ -258,7 +258,11 @@ pub(crate) fn edit_session_enforces_the_same_rules_as_creation() {
         ])),
     );
     // 伪造 meta 的装配：工作区没走过创建，得先补一条记录（策略是会话引用的那条）。
-    reopen_workspace(&core2, "c", crate::units::business::workbench::api::VERSIONED_POLICY);
+    reopen_workspace(
+        &core2,
+        "c",
+        crate::units::business::workbench::api::VERSIONED_POLICY,
+    );
     let mut vm_edit = edit_of(vec![("x", &["a"], "")]);
     vm_edit.sandbox = crate::units::business::sandbox::api::SandboxDecl {
         policy: "vm".to_string(),

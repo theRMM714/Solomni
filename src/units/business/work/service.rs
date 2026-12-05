@@ -8,9 +8,9 @@ mod activation;
 mod config;
 mod create;
 pub(crate) mod guest_job;
-mod place;
 mod host;
 mod model;
+mod place;
 mod report;
 mod suggest;
 mod views;
@@ -35,8 +35,8 @@ use crate::units::business::work::api::{
     AgentSuggestion, ConfigAgent, ContinueView, EditGuest, FilesAgentRootView, FilesAgentView,
     FilesRootsView, FilesView, GuestBoot, PermissionSharedView, PermissionView, PreparedActivation,
     ProxySeed, ReadyActivation, RuntimeDiagnosis, RuntimeReport, SandboxChoice, SandboxChoices,
-    SessionConfig, SessionEdit, SessionTypeView, SessionView, ThinkingView, WorkOpened, WorkspaceView,
-    WorkSpec,
+    SessionConfig, SessionEdit, SessionTypeView, SessionView, ThinkingView, WorkOpened, WorkSpec,
+    WorkspaceView,
 };
 use crate::units::business::work::domain::{merge_into_one, session_started, validate_work_name};
 use crate::units::business::workspace::api::Workspace;

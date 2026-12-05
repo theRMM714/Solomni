@@ -599,7 +599,10 @@ impl Work {
                 // 执行租约要在装配前算好：装配按它开这一席的执行面（虚拟机档 = 共享 guest 的作用域根）。
                 let lease = guest_lease_for(self.history.as_ref(), &meta)?;
                 // 工作台策略是**工作区**的属性：装配要用它决定共享区可不可写、工具面给不给版本动作。
-                let policy = self.workspace.policy(&meta.workspace.id).unwrap_or_default();
+                let policy = self
+                    .workspace
+                    .policy(&meta.workspace.id)
+                    .unwrap_or_default();
                 let (mut s, opened) = turn.build_single(
                     registry,
                     a,

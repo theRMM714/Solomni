@@ -114,7 +114,12 @@ impl WorkspaceStore for InMemoryWorkspace {
             .unwrap_or_default())
     }
 
-    fn ensure_tree(&self, top: &WorkspaceTop, tree: &str, _agents: &[String]) -> Result<(), String> {
+    fn ensure_tree(
+        &self,
+        top: &WorkspaceTop,
+        tree: &str,
+        _agents: &[String],
+    ) -> Result<(), String> {
         if let Some(m) = &self.fail {
             return Err(m.clone());
         }
@@ -133,7 +138,12 @@ impl WorkspaceStore for InMemoryWorkspace {
         Ok(())
     }
 
-    fn discard_tree(&self, top: &WorkspaceTop, tree: &str, _agents: &[String]) -> Result<(), String> {
+    fn discard_tree(
+        &self,
+        top: &WorkspaceTop,
+        tree: &str,
+        _agents: &[String],
+    ) -> Result<(), String> {
         if let Some(m) = &self.fail {
             return Err(m.clone());
         }
@@ -228,7 +238,10 @@ impl WorkspaceStore for InMemoryWorkspace {
         let work = area(&format!("{}/work/", top.id));
         let mut map = BTreeMap::new();
         for a in agents {
-            map.insert(a.clone(), area(&format!("{}/trees/{}/{}/", top.id, tree, a)));
+            map.insert(
+                a.clone(),
+                area(&format!("{}/trees/{}/{}/", top.id, tree, a)),
+            );
         }
         Ok(WorkUsage::total(work, map))
     }
@@ -256,7 +269,6 @@ impl WorkspaceStore for InMemoryWorkspace {
         Ok(None)
     }
 }
-
 
 /// 目的：内存版本库：文件原语 + 内容寻址对象、提交记录、head 与各 agent 的拉取基线。键一律用「根路径字符串|相对键」，与真实适配器同一份语义，供端口契约测试与协调业务用例使用。
 #[derive(Default)]

@@ -156,7 +156,11 @@ pub(crate) fn malformed_tool_envelope_becomes_a_failed_tool_line() {
         Arc::clone(&io),
     );
     // 重启后内存台账是新的：把会话引用的工作区记录接回来（真实产品里记录与目录同落盘）。
-    reopen_workspace(&core2, &sid, crate::units::business::workbench::api::VERSIONED_POLICY);
+    reopen_workspace(
+        &core2,
+        &sid,
+        crate::units::business::workbench::api::VERSIONED_POLICY,
+    );
     crate::tests::lifecycle::rewind(
         &mut core2,
         &sid,
@@ -578,7 +582,11 @@ pub(crate) fn an_aborted_generation_never_executes_a_repairable_envelope() {
         "要如实说清信封没写完：{}",
         views[0].output
     );
-    assert_eq!(io.get(&["w", "trees", "w", "a", "note.txt"]), None, "绝不落盘");
+    assert_eq!(
+        io.get(&["w", "trees", "w", "a", "note.txt"]),
+        None,
+        "绝不落盘"
+    );
 }
 
 #[test]
@@ -894,7 +902,11 @@ pub(crate) fn envelope_multi_call_runs_every_call_and_rebuilds_identically() {
         Arc::clone(&io),
     );
     // 重启后内存台账是新的：把会话引用的工作区记录接回来（真实产品里记录与目录同落盘）。
-    reopen_workspace(&core2, &sid, crate::units::business::workbench::api::VERSIONED_POLICY);
+    reopen_workspace(
+        &core2,
+        &sid,
+        crate::units::business::workbench::api::VERSIONED_POLICY,
+    );
     crate::tests::lifecycle::rewind(
         &mut core2,
         &sid,

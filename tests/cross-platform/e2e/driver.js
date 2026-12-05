@@ -112,7 +112,14 @@ async function waitPidGone(pid, ms) {
     await new Promise((r) => setTimeout(r, 50));
   }
 }
-const dir = (name) => path.join(ROOT, 'data', 'session', name);
+/** 会话身份目录（`meta.yaml` / 转录）：工作区不再在这里，只有会话自己的东西。 */
+const sessionDir = (name) => path.join(ROOT, 'data', 'session', name);
+/** 工作区根（记录 / `.work` / `.work-root` / `work`）：工作台策略与共享区都归它。 */
+const wsDir = (name) => path.join(ROOT, 'data', 'workspaces', name);
+/** 一棵会话树的目录：各 agent 私沙与工作副本都在它下面。 */
+const treeDir = (workspace, tree) => path.join(wsDir(workspace), 'trees', tree);
+/** 按会话名现开的工作区：工作区名 = 树名 = 根会话名，所以树目录仍能按会话名直接取。 */
+const dir = (name) => treeDir(name, name);
 /** 两个绝对路径是不是同一落点：Windows 大小写不敏感、分隔符统一（核心存的是 native 绝对路径）。 */
 const samePath = (a, b) =>
   path.resolve(String(a || '')).toLowerCase().replace(/\\/g, '/') ===
@@ -123,7 +130,7 @@ function pwdLine(text) {
   return m ? m[1] : '';
 }
 /** 判这行 PWD 与真实私有沙箱同落点：允许宿主真实路径，也允许「任意盘符字母 + 视图写法」。
- *  视图盘盘符按实例分配（并发时不确定），所以只判 `session/<工作>/<agent>` 之后的后缀，不硬编码盘符。 */
+ *  视图盘盘符按实例分配（并发时不确定），所以只判 `trees/<树>/<agent>` 之后的后缀，不硬编码盘符。 */
 function sameSandboxCwd(shown, hostPrivate) {
   const raw = String(shown || '').trim();
   if (!raw) return false;
@@ -131,7 +138,7 @@ function sameSandboxCwd(shown, hostPrivate) {
   const view = raw.replace(/\\/g, '/').toLowerCase();
   if (!/^[a-z]:\//.test(view)) return false;
   const host = path.resolve(String(hostPrivate)).replace(/\\/g, '/').toLowerCase();
-  const cut = host.lastIndexOf('/session/');
+  const cut = host.lastIndexOf('/trees/');
   const suffix = cut >= 0 ? host.slice(cut) : '/' + path.basename(host);
   return view.endsWith(suffix);
 }
@@ -411,7 +418,7 @@ const c1 = await api('POST', '/api/actions/create_session', {
   agents: [{ name: '专属', transient: true, modules: ['research'], model: 'm1' }],
 });
 assert(c1.status === 200, '建单 agent 工作', c1.text.slice(0, 200));
-const meta1 = fs.readFileSync(path.join(dir(name1), 'meta.yaml'), 'utf8');
+const meta1 = fs.readFileSync(path.join(sessionDir(name1), 'meta.yaml'), 'utf8');
 assert(/kind: single/.test(meta1), 'meta.spec.kind = single', meta1.split('\n').slice(0, 6).join(' | '));
 
 const said = await act(name1, 'send_message', { text: '记一笔' });
@@ -430,7 +437,7 @@ assert((await act(name1, 'rewind', { id: 0, mode: 'delete' })).status === 200, '
 const l1r = await lines(name1);
 assert(l1r.length === 0, '删除第一行后转录清空', JSON.stringify(l1r).slice(0, 160));
 assert(!fs.existsSync(note), '删除把沙箱里的成品一起退回删除点', note);
-const lostRoot = path.join(dir(name1), '.work', 'lost', '专属');
+const lostRoot = path.join(wsDir(name1), '.work', 'lost', '专属');
 const lostFiles = fs.existsSync(lostRoot) ? fs.readdirSync(lostRoot, { recursive: true }).map(String) : [];
 assert(lostFiles.some((p) => p.endsWith('mock-note.txt')), '删除前的沙箱成品进了 lost 备份', JSON.stringify(lostFiles));
 // 后面的文件清单场景还要看沙箱成品：再跑一轮把它写回来。
@@ -541,7 +548,7 @@ const c1b = await api('POST', '/api/actions/create_session', {
   agents: [{ name: '双子形', transient: true, modules: ['research', 'toolbox'], model: 'm1' }],
 });
 assert(c1b.status === 200, '建单 agent 工作（1 个 agent 带 2 个模块）', c1b.text.slice(0, 200));
-const meta1b = fs.readFileSync(path.join(dir(name1b), 'meta.yaml'), 'utf8');
+const meta1b = fs.readFileSync(path.join(sessionDir(name1b), 'meta.yaml'), 'utf8');
 assert((meta1b.match(/- research|- toolbox/g) || []).length >= 2, 'meta 记录了该 agent 的两个模块');
 const said1b = await act(name1b, 'send_message', { text: '读一下' });
 assert(said1b.status === 200, '多模块 agent 发言', said1b.text.slice(0, 200));
@@ -567,7 +574,7 @@ const b64 = Buffer.from('用户投喂').toString('base64');
 const up1 = await act(name1, 'upload', { name: 'f.txt', data_base64: b64 });
 const up2 = await act(name1, 'upload', { name: 'f.txt', data_base64: b64 });
 assert(up1.status === 200 && up2.status === 200 && up2.json && up2.json.uploaded === false, '上传同名如实报出、不静默覆盖', up1.status + '/' + up2.status + ' ' + up2.text.slice(0, 120));
-assert(fs.existsSync(path.join(dir(name1), 'work', 'f.txt')), '投喂落在 work/');
+assert(fs.existsSync(path.join(wsDir(name1), 'work', 'f.txt')), '投喂落在 work/');
 const files = await api('GET', '/api/sessions/' + encodeURIComponent(name1) + '/files');
 assert(files.status === 200 && (files.json.work || []).includes('f.txt'), 'GET /files 列出共享区文件', files.text.slice(0, 200));
 const af = (files.json.agents || [])[0] || {};
@@ -793,7 +800,7 @@ const c3Bus = JSON.stringify(
 assert(c3Bus.includes('代拟'), '核心已代拟名单', c3Bus.slice(0, 240));
 const slate = await answer(name3, 'slate_confirm');
 assert(slate.status === 200, '确认代拟名单', slate.text.slice(0, 200));
-const meta3 = fs.readFileSync(path.join(dir(name3), 'meta.yaml'), 'utf8');
+const meta3 = fs.readFileSync(path.join(sessionDir(name3), 'meta.yaml'), 'utf8');
 assert(meta3.includes('单兵') && meta3.includes('新助手'), '名单写回 meta.yaml（复用项 + 组装项）', meta3.split('\n').slice(0, 20).join(' | '));
 assert(/transient: false/.test(meta3), '复用项记为非常驻（transient: false）');
 assert(/transient: true/.test(meta3), '组装项记为临时（transient: true）');
@@ -996,7 +1003,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
    * 工具用真进程，所以路径必须是**提示词里给出的真实绝对路径**（相对路径会被围栏拒绝）。
    */
   const nameR = 'e2e-realtools-' + Date.now();
-  const workDir = path.join(ROOT, 'data', 'session', nameR, 'work');
+  const workDir = path.join(wsDir(nameR), 'work');
   const cR = await api('POST', '/api/actions/create_session', {
     sandbox: HOST_SANDBOX,
     name: nameR, kind: 'single',
@@ -1265,31 +1272,35 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
     // 外部目录放 target/（仓库内、产品根 e2e/root 之外）：既是"产品根之外"，也不写系统临时目录。
     // 设了 SOLOMNI_UNC_ROOT 就跑第二遍，同一组断言换成 UNC 外部根（虚拟机档的 UNC 支持）；
     // UNC 根要是共享下的目录（共享根会被绑定层按真实原因拒）。
-    const extDirs = [path.resolve(__dirname, '..', '..', '..', 'target', 'e2e-ext-ws-' + process.pid)];
+    // 每个外部根一个**不同**目录名：工作区 id 就是目录名，两个根同名会被当成同一个工作区。
+    const extDirs = [path.resolve(__dirname, '..', '..', '..', 'target', 'e2e-ext-ws-' + process.pid + '-a')];
     if (process.env.SOLOMNI_UNC_ROOT) {
-      extDirs.push(path.join(process.env.SOLOMNI_UNC_ROOT, 'e2e-ext-ws-' + process.pid));
+      extDirs.push(path.join(process.env.SOLOMNI_UNC_ROOT, 'e2e-ext-ws-' + process.pid + '-b'));
     }
     for (const extDir of extDirs) {
       fs.rmSync(extDir, { recursive: true, force: true });
       fs.mkdirSync(extDir, { recursive: true });
       fs.writeFileSync(path.join(extDir, 'marker.txt'), 'VM-EXT-MARKER');
       const nameExt = 'e2e-vm-ext-' + Date.now();
+      // 工作区是一等实体：先把外部根绑成一个工作区（id 就是目录名），再把会话开在它里面。
+      const wsExt = path.basename(extDir);
       try {
+        const cw = await api('POST', '/api/actions/create_workspace', { name: wsExt, policy: 'versioned', root: extDir });
+        assert(cw.status === 200, '建外部工作区（共享区绑外部目录）', cw.text.slice(0, 240));
         const ce = await api('POST', '/api/actions/create_session', {
-          sandbox: HOST_SANDBOX,
-          name: nameExt, kind: 'single',
+          name: nameExt, kind: 'single', workspace: wsExt,
           agents: [{ name: '探针兵', transient: true, modules: ['toolbox'], model: 'm1' }],
-          sandbox: { policy: 'vm', params: { guest: vmGuest }, pins: {} }, workspace: extDir,
+          sandbox: { policy: 'vm', params: { guest: vmGuest }, pins: {} },
           // 这条旅程不联网，档位用默认的离线即可。
           permission: 'offline',
         });
-        assert(ce.status === 200, '建虚拟机档工作并绑定外部工作区', ce.text.slice(0, 240));
+        assert(ce.status === 200, '在外部工作区里建虚拟机档会话', ce.text.slice(0, 240));
         if (ce.status === 200) {
-          const rootMark = path.join(dir(nameExt), '.work-root');
+          const rootMark = path.join(wsDir(wsExt), '.work-root');
           assert(fs.existsSync(rootMark), '外部绑定落成布局投影 .work-root', rootMark);
           const bound = fs.existsSync(rootMark) ? fs.readFileSync(rootMark, 'utf8').trim() : '';
           assert(samePath(bound, extDir), '.work-root 指向外部目录', bound + ' vs ' + extDir);
-          assert(!fs.existsSync(path.join(dir(nameExt), 'work')), '外部绑定不建会话内 work/');
+          assert(!fs.existsSync(path.join(wsDir(wsExt), 'work')), '外部绑定不建工作区内 work/');
           const saidExt = await act(nameExt, 'send_message', { text: '虚拟机档外部工作区' });
           assert(saidExt.status === 200, '虚拟机档外部工作区发言', saidExt.text.slice(0, 200));
           const le = (await lines(nameExt)).filter((x) => x.tool).map((x) => x.tool);
@@ -1303,7 +1314,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
           assert(shellExt[1] && shellExt[1].ok === false, '共享区在 guest 内只读：往外部根写被拒', JSON.stringify(shellExt[1] || {}).slice(0, 300));
           assert(!fs.existsSync(path.join(extDir, 'deny.txt')), '被拒的写没有落到宿主外部目录');
           assert(shellExt[2] && shellExt[2].ok === true, 'guest shell 写私沙成功', JSON.stringify(shellExt[2] || {}).slice(0, 300));
-          const privFile = path.join(dir(nameExt), '探针兵', 'ext-priv.txt');
+          const privFile = path.join(treeDir(wsExt, nameExt), '探针兵', 'ext-priv.txt');
           assert(
             fs.existsSync(privFile) && fs.readFileSync(privFile, 'utf8').includes('VM-EXT-PRIV-OK'),
             'guest 写私沙落回会话树（宿主可见）',
@@ -1312,10 +1323,11 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
           const delExt = await api('POST', '/api/history/' + encodeURIComponent(nameExt) + '/delete', {});
           assert(delExt.status === 200, '删除外部工作区的虚拟机档会话', delExt.text.slice(0, 200));
           await new Promise((res) => setTimeout(res, 1500));
-          assert(!fs.existsSync(dir(nameExt)), '删除会话后目录清掉', nameExt);
+          assert(!fs.existsSync(treeDir(wsExt, nameExt)), '删除会话后会话树目录清掉', nameExt);
+          assert(!fs.existsSync(wsDir(wsExt)), '最后一棵树没了，空工作区一并回收', wsExt);
           assert(
             fs.existsSync(path.join(extDir, 'marker.txt')) && fs.readFileSync(path.join(extDir, 'marker.txt'), 'utf8').includes('VM-EXT-MARKER'),
-            '删除会话不删外部工作区',
+            '删除会话不删外部目录',
           );
         }
       } finally {

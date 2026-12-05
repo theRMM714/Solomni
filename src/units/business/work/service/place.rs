@@ -53,7 +53,10 @@ impl Discard {
     /// 目的：撤这次创建留下的东西；工作区是这次新开的就一并删掉。
     /// 约束：不在这里写日志——回滚点的日志标签由调用方给；返回的每条都是"没撤干净"的说明。
     ///   撤失败也**不能**盖住原始错误，调用方只把返回值记成警告。
-    pub(crate) fn run(&self, places: &dyn crate::units::business::workspace::api::Workspace) -> Vec<String> {
+    pub(crate) fn run(
+        &self,
+        places: &dyn crate::units::business::workspace::api::Workspace,
+    ) -> Vec<String> {
         let mut out = Vec::new();
         if let Err(e) = places.discard_layout(&self.workspace, &self.tree, &self.agents) {
             out.push(format!("撤会话树目录未完成（{}）：{}", self.tree, e));
@@ -163,11 +166,7 @@ impl Work {
         };
         let (top, created) = self.land_workspace(name, policy, root, &ctx)?;
         let decl = crate::units::business::session_model::api::WorkspaceDecl::of(top.id.clone());
-        Ok(Place {
-            decl,
-            top,
-            created,
-        })
+        Ok(Place { decl, top, created })
     }
 
     /// 目的：单独开一个工作区（不带会话）——工作区的名字由用户给，绑了外部目录时名字就是目录名。
@@ -182,7 +181,8 @@ impl Work {
         let side = crate::units::pure::exec_model::api::Side::Guest;
         let mut spec = spec;
         if let Some(raw) = spec.root.clone() {
-            let root = crate::units::business::workspace::api::resolve(&raw, side, &product, probe)?;
+            let root =
+                crate::units::business::workspace::api::resolve(&raw, side, &product, probe)?;
             let name = root
                 .file_name()
                 .and_then(|n| n.to_str())
@@ -252,7 +252,11 @@ impl Work {
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty());
-        let bench = spec.bench.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        let bench = spec
+            .bench
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
         let (top, created) = match requested {
             Some(id) => {
                 // 加入已有工作区：策略与共享区由它自己的记录说了算，会话自选即拒绝。
@@ -352,10 +356,6 @@ impl Work {
                 fenced_bench
             ));
         }
-        Ok(Place {
-            decl,
-            top,
-            created,
-        })
+        Ok(Place { decl, top, created })
     }
 }

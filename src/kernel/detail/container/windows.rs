@@ -592,7 +592,10 @@ mod tests {
             "不同工作区的共享区必须是不同的能力"
         );
         let name = workspace_capability_name(one);
-        assert!(name.starts_with("solomni.workspace."), "能力名要有产品前缀：{name}");
+        assert!(
+            name.starts_with("solomni.workspace."),
+            "能力名要有产品前缀：{name}"
+        );
         assert!(name.len() <= 128, "能力名要落在系统上限之内：{name}");
         assert!(
             workspace_capability_sid(one).is_ok(),
@@ -600,4 +603,3 @@ mod tests {
         );
     }
 }
-

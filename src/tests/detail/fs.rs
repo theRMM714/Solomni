@@ -61,7 +61,8 @@ fn fs_workspace_builds_the_real_layout_and_lists_only_files() {
     assert!(dir.join("work").is_dir(), "共享区要真的建出来");
     assert!(dir.join(".work").is_dir(), "版本库目录由骨架铺出");
     assert!(
-        dir.join("trees").join("w").join("a").is_dir() && dir.join("trees").join("w").join("b").is_dir(),
+        dir.join("trees").join("w").join("a").is_dir()
+            && dir.join("trees").join("w").join("b").is_dir(),
         "每个 agent 一个私有沙箱"
     );
 
@@ -76,11 +77,17 @@ fn fs_workspace_builds_the_real_layout_and_lists_only_files() {
 
     std::fs::create_dir_all(dir.join("trees").join("w").join("a").join("sub")).expect("造子目录");
     std::fs::write(
-        dir.join("trees").join("w").join("a").join("sub").join("deep.txt"),
+        dir.join("trees")
+            .join("w")
+            .join("a")
+            .join("sub")
+            .join("deep.txt"),
         "x",
     )
     .expect("造私有文件");
-    let files = ws.tree_files(&top, "w", &["a".to_string()]).expect("列文件");
+    let files = ws
+        .tree_files(&top, "w", &["a".to_string()])
+        .expect("列文件");
     assert_eq!(
         files.work,
         vec!["note.txt".to_string()],
@@ -98,7 +105,9 @@ fn fs_workspace_builds_the_real_layout_and_lists_only_files() {
         "根一律绝对路径"
     );
     // 列清单是查询不是创建：树没铺过 = 没有私沙清单，不报错也不造目录。
-    let none = ws.tree_files(&top, "没这棵树", &[]).expect("列不存在的树不报错");
+    let none = ws
+        .tree_files(&top, "没这棵树", &[])
+        .expect("列不存在的树不报错");
     assert!(
         none.agents.is_empty() && !dir.join("trees").join("没这棵树").exists(),
         "查询不该有副作用"
@@ -123,11 +132,18 @@ fn fs_workspace_reports_usage_by_area() {
     ws.write_work(&top, "note.txt", "你好".as_bytes())
         .expect("投喂");
     std::fs::write(
-        root.join("workspaces").join("w").join("trees").join("w").join("a").join("out.bin"),
+        root.join("workspaces")
+            .join("w")
+            .join("trees")
+            .join("w")
+            .join("a")
+            .join("out.bin"),
         [0u8; 5],
     )
     .expect("写产物");
-    let u = ws.tree_usage(&top, "w", &["a".to_string()]).expect("统计用量");
+    let u = ws
+        .tree_usage(&top, "w", &["a".to_string()])
+        .expect("统计用量");
     assert_eq!(u.files, 2);
     assert_eq!(u.bytes, "你好".len() as u64 + 5);
     assert_eq!(u.work.files, 1);
@@ -135,7 +151,9 @@ fn fs_workspace_reports_usage_by_area() {
     assert_eq!(u.agents["a"].files, 1);
     assert_eq!(u.agents["a"].bytes, 5);
     // 共享区属于工作区：树不存在也照旧统计它；私沙那边没有这一棵树。
-    let empty = ws.tree_usage(&top, "没这棵树", &[]).expect("统计不存在的树不报错");
+    let empty = ws
+        .tree_usage(&top, "没这棵树", &[])
+        .expect("统计不存在的树不报错");
     assert_eq!(empty.files, 1, "查询不该有副作用");
     assert!(empty.agents.is_empty());
     let _ = std::fs::remove_dir_all(&root);
@@ -887,8 +905,8 @@ fn work_import_root_respects_workignore_and_still_takes_explicit_paths() {
     }
 
     // 直调端口：外部根与产品根是否互相包含由组合根校验，这里只验导入规则。
-    use crate::units::business::versions::api::Versions as _;
     use crate::tests::prelude::WorkspaceStore as _;
+    use crate::units::business::versions::api::Versions as _;
 
     let dirs = Arc::new(FsWorkspace::new(root.join("workspaces")));
     let top = crate::units::business::workspace::domain::entity::WorkspaceTop {
