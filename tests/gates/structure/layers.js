@@ -85,7 +85,7 @@ function shapeProblems(root, tiers, dirs) {
 
 /** 依赖边：单元 A 的文件引用了 crate::units::[桶::]B（剔除注释与测试模块）。
  *  同一对边只记首个命中文件与引用处数；forward 记「这条边全是 pub use 再导出」。 */
-const EDGE = new RegExp("crate::units::(?:" + [...BUCKETS].join("|") + "::)?([a-z_][a-z0-9_]*)", "g");
+const EDGE = new RegExp("crate::units::(?:(?:" + [...BUCKETS].join("|") + ")::)?([a-z_][a-z0-9_]*)", "g");
 function edgesOf(root, dirs) {
   const edges = new Map();
   for (const cap of dirs) {
@@ -207,7 +207,7 @@ function layers(root) {
   return { problems, notes };
 }
 
-module.exports = { layers, parseLayers, edgesOf, dirsOf, rsFilesOf, ranksOf, edgeProblem, unitDir, RINGS };
+module.exports = { EDGE, layers, parseLayers, edgesOf, dirsOf, rsFilesOf, ranksOf, edgeProblem, unitDir, RINGS };
 
 /** 命令行：打印环表、同环 rank 与判据结果；环由人决定，没有 --write。 */
 if (require.main === module) {

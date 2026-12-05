@@ -249,6 +249,14 @@ function gateParserSelfTest(root) {
   eq("parseEntryTiersText 报行号与格式", /入口分层表第 2 行/.test(parseEntryTiersText("root: 0\nmain: 高\n").problems.join()), true);
   eq("parseEntryTiersText 报模块名不合规", /模块名不合规/.test(parseEntryTiersText("src/entry/args: 1\n").problems.join()), true);
   eq("parseEntryTiersText 报重复归层", /归了两次层/.test(parseEntryTiersText("root: 0\nroot: 1\n").problems.join()), true);
+  // edgesOf 的 EDGE 必须抓「桶前缀::单元名」里的单元名，而不是桶名本身：
+  // 旧构造 (?:pure|resource|business::)? 的 :: 只挂最后一个备选，pure/resource 边被 BUCKETS.has 跳过而失明。
+  const { EDGE } = require("../gates/structure/layers.js");
+  eq(
+    "EDGE 抓 pure/resource/business 三桶前缀后的单元名",
+    [..."crate::units::pure::registry_model crate::units::resource::vmstore crate::units::business::tools".matchAll(EDGE)].map((m) => m[1]),
+    ["registry_model", "vmstore", "tools"],
+  );
   return bad;
 }
 
