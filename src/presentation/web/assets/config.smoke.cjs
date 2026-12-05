@@ -238,6 +238,10 @@ const sandbox = {
         pending,
       });
     }
+    // 先建工作区、再在工作区里开会话：新入口的提交体由本文件末尾的回归盯着。
+    if (url === "/api/actions/create_workspace") {
+      return jsonRes({ id: "ws-new", name: "ws-new", policy: "versioned", policy_label: "版本控制", root: null, created_at: 3, trees: [] });
+    }
     // 建会话（虚拟机会慢）：故意拖一会儿，好在请求在飞的时候验"按钮在转圈"。
     if (url === "/api/actions/create_session") {
       await new Promise((r) => setTimeout(r, 60));
@@ -706,6 +710,34 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(120);
   check("config: 点虚拟根旁的补齐打开同一个弹层",
     allText(reg.get("#modal-root")).indexOf("virtiofsd 便携包") >= 0);
+  closeModalIfAny();
+
+  /* ---- 新建工作区向导：屏幕上填的名字必须原样发出去 ---- */
+  // 回归锚：提交体曾经读另存的一份镜像，镜像没跟上时就发出空名字，后端如实回「工作区名不能为空」。
+  closeModalIfAny();
+  let wsErrored = null;
+  try { await vm.runInContext('openWorkspaceWizard()', ctx); await sleep(60); } catch (e) { wsErrored = e && e.message; }
+  const wsRoot = reg.get('#modal-root');
+  check('workspace-wizard: 打得开', !wsErrored, String(wsErrored));
+  const wsNameIn = walk(wsRoot, []).find((n) => n.tag === 'input' && String(n.placeholder).indexOf('工作区名') >= 0);
+  check('workspace-wizard: 工作区名输入在场', !!wsNameIn);
+  wsNameIn.value = 'ws-new';
+  // 复现用户那一步：名字填好后再点「默认（产品内）」（共享区根本来就空，点它等于什么都没变）。
+  const wsResetBtn = findButton(wsRoot, '默认（产品内）');
+  check('workspace-wizard: 有回到默认的按钮', !!wsResetBtn);
+  wsResetBtn.onclick();
+  const wsCreateBtn = findButton(wsRoot, '创建');
+  check('workspace-wizard: 有名字时创建可点', !!wsCreateBtn && wsCreateBtn.disabled !== true, wsCreateBtn && wsCreateBtn.title);
+  wsCreateBtn.onclick();
+  await sleep(120);
+  const wsCall = calls.filter((c) => /\/api\/actions\/create_workspace$/.test(c.url)).pop();
+  let wsSent = {};
+  try { wsSent = JSON.parse(wsCall.body); } catch (e) { wsSent = {}; }
+  check('workspace-wizard: 提交体带屏幕上的名字与工作台',
+    wsSent.name === 'ws-new' && wsSent.policy === 'versioned' && wsSent.root === undefined,
+    wsCall && wsCall.body);
+  check('workspace-wizard: 建完直接进这个工作区的会话向导',
+    allText(reg.get('#modal-root')).indexOf('新建会话') >= 0, allText(reg.get('#modal-root')).slice(0, 120));
   closeModalIfAny();
 
   finish();
