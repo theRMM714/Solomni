@@ -141,13 +141,13 @@ pub struct AgentDraft {
     pub chara: String,
 }
 
-/// 目的：agent 名即将成为（session 内）目录名：非空、不含路径分隔符与 Windows 非法字符、不是保留名。
+/// 目的：agent 名即将成为目录名（工作区 `trees/<树>/` 下的私沙）：非空、不含路径分隔符与 Windows 非法字符、不是保留名。
 ///   规则本身是内核的名字契约（`kernel::api::name::validate_dir_name`），这里只补主语。
 pub fn validate_name(name: &str) -> Result<(), String> {
     crate::kernel::api::name::validate_dir_name(name, "agent 名")
 }
 
-/// 目的：目录保留名校验：这些名字由工作区布局固定占用（`session/<工作>/work`、`session/<工作>/children`），
+/// 目的：目录保留名校验：这些名字由落盘布局固定占用（工作区盘的 `work/`、`.work/` 与会话盘的 `children/` 等），
 ///    agent 实例名不得占用。名单来自 `systools/names.yaml`，不硬编码在代码里。
 ///    大小写不敏感：Windows 的文件系统本来就不区分。
 pub fn check_reserved(name: &str, reserved: &[String]) -> Result<(), String> {

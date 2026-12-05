@@ -1,5 +1,5 @@
 # 系统侧名字表：两类保留名，都不在代码里硬编码。
-# agents：`session/<工作>/` 下由布局固定占用的目录名；agent 实例名不得占用（会与共享区 work/ 或子会话容器 children/ 撞路径）。
+# agents：由落盘布局固定占用的保留目录名（工作区盘的 work/、.work/、.work-root 与会话盘的 children/ 等，布局见 docs/session/session-model.md）；agent 实例名落工作区 trees/<树>/ 下，不得占用这些保留名。
 # modules：模块 id 不得占用的词——模块 id 会成为动作 id 的前缀 `module.<模块>.<工具>`。
 #   产品命令名与别名在装配期由 Op 目录并进来，**不要**抄第二份；这里只写非命令类的占位词。
 # 布局一改，这里必须同步（见 docs/session/session-model.md 与 PRODUCT.md 的落盘布局）。
