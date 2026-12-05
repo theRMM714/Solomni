@@ -80,7 +80,7 @@ pub(crate) fn an_unfenced_session_cannot_pick_the_versioned_bench() {
     spec.bench = Some(crate::units::business::workbench::api::VERSIONED_POLICY.to_string());
     let err = core.create_work(spec).expect_err("无沙箱不能建 versioned");
     assert!(err.contains("无沙箱只能用不需要文件围栏的工作台"), "{err}");
-    assert!(err.contains("不版本控制"), "要指出能改选哪个：{err}");
+    assert!(err.contains("无版本控制"), "要指出能改选哪个：{err}");
 }
 
 /// 目的：策略只认登记表：没登记的 id 如实拒绝，并把可选值列出来（界面照同一份表渲染）。

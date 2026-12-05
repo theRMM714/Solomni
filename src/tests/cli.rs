@@ -74,7 +74,7 @@ fn cli_can_create_a_session_without_version_control() {
     .expect("无沙箱可以不版本控制");
     let cfg = faces.work.config(&sid).expect("配置面");
     assert_eq!(cfg.bench.id, "plain");
-    assert_eq!(cfg.bench.name, "不版本控制");
+    assert_eq!(cfg.bench.name, "无版本控制");
     assert!(!cfg.bench.hint.trim().is_empty(), "配置面要带策略说明");
 
     let err = cli::create_session_action(

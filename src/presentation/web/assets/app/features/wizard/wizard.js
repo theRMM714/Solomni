@@ -102,7 +102,7 @@ function openWorkspaceWizard() {
     const okBtn = btn('创建', 'btn btn-primary');
     const cancelBtn = btn('取消', 'btn');
     function blocked() {
-      if (!w.policy) return '先选一个工作台策略（要版本库 / 不版本化）';
+      if (!w.policy) return '先选一个工作台策略（要版本库 / 无版本控制）';
       if (rootIn.value.trim() && !derived()) return '无法从目录名得到工作区名：换一个目录';
       if (!rootIn.value.trim() && !nameIn.value.trim()) return '工作区名必填（它也是落盘目录名）';
       return '';
@@ -228,9 +228,7 @@ async function openWizard(wsOrDraft) {
     if (p.decl.hint) sandboxGroup.appendChild(ui.hint(p.decl.hint));
   }
   if (benchList.length) {
-    sandboxGroup.appendChild(ui.hint(needFence
-      ? '这个工作区要版本库（共享区只读）：执行环境必须带文件围栏，无沙箱那一档用不了。'
-      : '这个工作区不版本化（共享区就是工作树）：只能用无沙箱执行环境，带文件围栏的那一档用不了。'));
+    sandboxGroup.appendChild(ui.hint(needFence ? wizardCopy.sandboxNeedFence : wizardCopy.sandboxNoFence));
   }
   sandboxField.appendChild(sandboxLabel); sandboxField.appendChild(sandboxGroup);
   sandboxField.appendChild(sandboxDesc);
@@ -361,7 +359,7 @@ async function openWizard(wsOrDraft) {
     wsName.textContent = ws.name + (ws.root ? '（共享区：' + ws.root + '）' : '（共享区：产品内）');
     const wsHint = ui.hint(wsPolicy
       ? '工作台：' + (wsPolicy.name || wsPolicy.id) + '（' + (needFence
-        ? '要版本库，只能用带文件围栏的执行环境' : '不版本化，只能用无沙箱执行环境') + '）'
+        ? '要版本库，只能用带文件围栏的执行环境' : '无版本控制，只能用无沙箱执行环境') + '）'
       : '这个工作区的策略不在登记表里：先登记这个策略，或删掉工作区重建。');
     const workspaceWrap = doc.createElement('div');
     workspaceWrap.appendChild(wsName);
@@ -400,10 +398,10 @@ async function openWizard(wsOrDraft) {
       }
       // 围栏要求来自工作区的工作台：不合的执行环境置灰了，这里再挡一次（键盘 / 草稿重开也走得到）。
       if (needFence && !fencedNow()) {
-        return '这个工作区要版本库：执行环境必须带文件围栏（换一档，或改建一个不版本化的工作区）';
+        return '这个工作区要版本库：执行环境必须带文件围栏（换一档，或改建一个无版本控制的工作区）';
       }
       if (!needFence && fencedNow()) {
-        return '这个工作区不版本化、共享区就是工作树：执行环境不能带文件围栏';
+        return '这个工作区没有版本控制、共享区就是工作树：执行环境不能带文件围栏';
       }
       if (!state.models.length) {
         return '未登记任何模型，不能创建会话：先到「设置 → 模型与核心默认」登记供应商与模型';
