@@ -198,7 +198,7 @@ async function archiveSession(sid) {
     if (s) { s.run = 'archived'; s.readonly = true; s.continue_action = null; }
     await app.refreshState();
     app.renderAll();
-    ui.toast('ok', '已归档：「' + sid + '」（在侧栏「已归档」里可恢复）');
+    ui.toast('ok', '已归档：「' + sid + '」（侧栏切到「归档」档可查看、恢复）');
   } catch (err) { ui.notice('操作失败', err.message, 'err'); }
 }
 

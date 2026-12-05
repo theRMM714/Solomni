@@ -1021,26 +1021,32 @@ setTimeout(async () => {
           "   { name: 'p', kind: 'proxy', auto: true, ts: 1, done: false, run: 'stopped', sandbox: { policy: 'host' }, parent: null }," +
           "   { name: 'c', kind: 'single', ts: 2, done: false, run: 'archived', sandbox: { policy: 'host' }, parent: 'p' }," +
           "   { name: 'a', kind: 'single', ts: 3, done: false, run: 'active', sandbox: { policy: 'host' }, parent: null }];" +
-          " const box = document.querySelector('#history-list'); box.children.length = 0;" +
-          " state.treeOpen.add('p'); renderHistory();" +
-          " const all = []; (function walk(n) { for (const c of (n.children || [])) { all.push(c); walk(c); } })(box);" +
-          " const tags = all.map(function (el) {" +
-          "   return (el.children || []).map(function (x) { return String(x.textContent); }).join('|'); });" +
-          " const dots = all.map(function (el) {" +
+          " const collect = () => {" +
+          "   const all = []; const walk = (n) => { for (const c of (n.children || [])) { all.push(c); walk(c); } };" +
+          "   walk(document.querySelector('#workspace-list')); return all; };" +
+          " const dots = () => collect().map(function (el) {" +
           "   return (el.children || []).map(function (x) { return String(x.className || ''); })" +
           "     .filter(function (c) { return c.indexOf('hdot') === 0; }).join(','); });" +
-          " const archBox = []; (function walk(n) { for (const c of (n.children || [])) { archBox.push(String(c.textContent)); walk(c); } })(box);" +
-          " return { tags: tags, dots: dots, arch: archBox }; })()",
+          " const tags = () => collect().map(function (el) {" +
+          "   return (el.children || []).map(function (x) { return String(x.textContent); }).join('|'); });" +
+          " state.treeOpen.add('p'); state.wsMode = 'active'; renderHistory();" +
+          " const activeDots = dots(), activeTags = tags();" +
+          " state.wsMode = 'archived'; renderHistory();" +
+          " const archDots = dots(), archTags = tags();" +
+          " const archAll = collect().map((n) => String(n.textContent));" +
+          " return { activeDots, activeTags, archDots, archTags, archAll }; })()",
         sandbox
       );
-      const j = JSON.stringify(r.dots);
-      const arch = JSON.stringify(r.arch);
-      // 状态改由行首的灯表达：停止 / 在跑各一颗，文字里不再重复；归档段仍按主会话名归类。
-      const tags = JSON.stringify(r.tags);
-      historyRunTag = j.indexOf("hdot stop") >= 0 && j.indexOf("hdot run") >= 0
-        && j.indexOf("hdot archived") >= 0 && tags.indexOf("进行中") < 0
-        && arch.indexOf("主会话：p") >= 0 && arch.indexOf("c") >= 0;
-      if (!historyRunTag) loadErrors.push("侧栏运行态检查：" + j + " / 归档段：" + arch);
+      const act = JSON.stringify(r.activeDots);
+      const arch = JSON.stringify(r.archDots);
+      // 状态改由行首的灯表达：停止 / 在跑各一颗，文字里不再重复；归档档按主会话名归类。
+      const tags = JSON.stringify(r.activeTags);
+      const archText = JSON.stringify(r.archTags);
+      const archAll = JSON.stringify(r.archAll);
+      historyRunTag = act.indexOf("hdot stop") >= 0 && act.indexOf("hdot run") >= 0
+        && act.indexOf("hdot archived") < 0 && tags.indexOf("进行中") < 0
+        && arch.indexOf("hdot archived") >= 0 && archAll.indexOf("主会话：p") >= 0;
+      if (!historyRunTag) loadErrors.push("侧栏运行态检查：" + act + " / " + arch + " / 归档档：" + archText + archAll);
     } catch (e) { loadErrors.push("侧栏运行态检查失败：" + e.message); }
   }
   // 围栏横幅：本机缺文件系统 / 网络围栏时显示；都可用时隐藏。
