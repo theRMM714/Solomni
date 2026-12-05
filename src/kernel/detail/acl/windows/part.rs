@@ -22,6 +22,8 @@ pub(crate) enum FencePart {
     DataBoundary,
     /// 计划里的只读根（会话的 `AccessPlan` / 模块目录）。
     AuthorizedRead,
+    /// 工作区共享区：**整棵工作区共用**的只读落点（授给工作区级能力身份，跨会话只写一份）。
+    Shared,
     /// 数据边界的父目录（只授读属性：容器里判"这个目录在不在"用它）。
     Parent,
     /// 容器身份（派生 AppContainer SID）：没有它谈不上容器围栏。
@@ -39,7 +41,10 @@ impl FencePart {
     /// 约束：判据只有这一处（枚举里这两条就是可选的）；可选落点授不上只记事实（见 `FencePrep`），
     ///   不牵动这次执行。
     pub(crate) fn necessary(&self) -> bool {
-        !matches!(self, FencePart::AuthorizedRead | FencePart::Parent)
+        !matches!(
+            self,
+            FencePart::AuthorizedRead | FencePart::Parent | FencePart::Shared
+        )
     }
 
     /// 目的：给人看的环节名（回执、裁决卡与警告都用它）。
@@ -50,6 +55,7 @@ impl FencePart {
             FencePart::Sandbox => "该 agent 的私有沙箱",
             FencePart::DataBoundary => "数据边界（这次执行要读写的根）",
             FencePart::AuthorizedRead => "用户授权的只读根",
+            FencePart::Shared => "工作区共享区",
             FencePart::Parent => "数据边界的父目录",
             FencePart::ContainerIdentity => "容器身份",
             FencePart::Ledger => "授权台账",
@@ -77,7 +83,7 @@ impl FencePart {
             FencePart::Relay => {
                 "确认本产品可执行文件在你拥有的位置、这次调用读得到它（它自己不能被换成别的文件）"
             }
-            FencePart::AuthorizedRead | FencePart::Parent => {
+            FencePart::AuthorizedRead | FencePart::Parent | FencePart::Shared => {
                 "这一次不影响围栏成立；下次想让它可达再补"
             }
         }

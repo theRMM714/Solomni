@@ -80,6 +80,8 @@ impl SandboxPolicy for HostPolicy {
         ];
         if crate::kernel::api::platform::IS_WINDOWS {
             capabilities.push(PolicyCapability::NetLocalPorts);
+            // 容器围栏靠给目标目录写访问控制项成立：只授本产品拥有的目录，外部目录不能当共享区。
+            capabilities.push(PolicyCapability::TargetAcls);
         }
         PolicyDecl {
             id: HOST_POLICY.to_string(),
