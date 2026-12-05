@@ -192,6 +192,7 @@ pub(crate) fn single_work(
         permission: None,
         sandbox: decl_of(crate::units::pure::exec_model::api::Side::Host, None),
         workspace: None,
+        root: None,
     }
 }
 
