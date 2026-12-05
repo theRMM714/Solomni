@@ -195,22 +195,52 @@ fn reserve_keeps_the_letter_and_only_changes_it_on_request() {
 #[test]
 fn retiring_generated_envs_renames_known_envs_and_keeps_their_content() {
     let home = temp_home("retire");
-    let session = crate::kernel::domain::layout::session(&home);
+    let workspaces = crate::kernel::domain::layout::workspaces(&home);
+    let ws = workspaces.join("demo");
+    let sandbox = ws.join("trees").join("main").join("coder");
     let envs = [
-        session.join("work").join("agent").join(".venv"),
-        session.join("work").join("agent").join("node_modules"),
+        // 深层沙箱：<工作区>/trees/<树>/<agent>/<项目>/.venv。
+        sandbox.join("proj").join(".venv"),
+        sandbox.join("proj").join("node_modules"),
+        // 沙箱直属的环境也算。
+        sandbox.join("venv"),
+        // 产品内共享区同在视图盘下，坐标同样失效。
+        ws.join("work").join("proj").join(".venv"),
     ];
     for dir in &envs {
         std::fs::create_dir_all(dir).expect("建容器内环境");
         std::fs::write(dir.join("keep.txt"), "x").expect("写内容");
     }
-    let untouched = session.join("work").join("agent").join("src");
+    // 版本库是产品元数据：里面就算有同名目录也不碰。
+    let store_env = ws.join(".work").join("objects").join(".venv");
+    std::fs::create_dir_all(&store_env).expect("建版本库内同名目录");
+    // 会话盘已没有沙箱：旧布局下的环境不在扫描范围。
+    let legacy = crate::kernel::domain::layout::session(&home)
+        .join("work")
+        .join("agent")
+        .join(".venv");
+    std::fs::create_dir_all(&legacy).expect("建旧布局环境");
+    let untouched = sandbox.join("proj").join("src");
     std::fs::create_dir_all(&untouched).expect("建普通目录");
     let retired = retire_generated_envs(&home, "Q:");
-    assert_eq!(retired.len(), 2, "两个环境都要标成待重建：{:?}", retired);
+    assert_eq!(
+        retired.len(),
+        envs.len(),
+        "工作区里的环境都要标成待重建：{:?}",
+        retired
+    );
     assert!(envs.iter().all(|dir| !dir.exists()), "原环境要改名");
-    let stale = session.join("work").join("agent").join(".venv.stale-q");
+    let stale = sandbox.join("proj").join(".venv.stale-q");
     assert!(stale.join("keep.txt").exists(), "内容不丢，只是改名");
+    // 回执路径相对工作区根。
+    let rel = stale
+        .strip_prefix(&workspaces)
+        .unwrap()
+        .display()
+        .to_string();
+    assert!(retired.contains(&rel), "回执要相对工作区根：{:?}", retired);
+    assert!(store_env.exists(), "版本库不碰");
+    assert!(legacy.exists(), "会话盘不在扫描范围");
     assert!(untouched.exists(), "普通目录不动");
     // 再来一次：重名加序号，不覆盖上一次的结果。
     std::fs::create_dir_all(&envs[0]).expect("重建环境");
