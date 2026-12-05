@@ -17,7 +17,7 @@ impl BenchPolicy for PlainPolicy {
     }
 
     fn name(&self) -> &'static str {
-        "不版本控制"
+        "无版本控制"
     }
 
     fn hint(&self) -> &'static str {
