@@ -19,8 +19,9 @@ impl Work {
         sid: &str,
     ) -> Result<SessionConfig, String> {
         let (meta, events) = self.history_open(sid)?;
-        // 工作台是会话声明的事实（创建后不能改）：名字与说明由策略自己给，界面只读展示。
-        let bench = match self.bench_policies.get(&meta.workspace.policy) {
+        // 工作台是**工作区**的事实（建工作区时定，之后不能改）：名字与说明由策略自己给，界面只读展示。
+        let policy = self.workspace.policy(&meta.workspace.id).unwrap_or_default();
+        let bench = match self.bench_policies.get(&policy) {
             Some(p) => crate::units::business::workbench::api::BenchChoice {
                 id: p.id().to_string(),
                 name: p.name().to_string(),
@@ -28,8 +29,8 @@ impl Work {
                 needs_fence: p.needs_fence(),
             },
             None => crate::units::business::workbench::api::BenchChoice {
-                id: meta.workspace.policy.clone(),
-                name: meta.workspace.policy.clone(),
+                id: policy.clone(),
+                name: policy.clone(),
                 hint: String::new(),
                 needs_fence: false,
             },
@@ -184,13 +185,14 @@ impl Work {
         self.policies.check(&decl)?;
         let facts = self.policies.facts(&decl)?;
         let target = decl.target(&facts);
-        // 工作台与执行环境绑定：两把尺子都不能翻（改配只换执行环境，工作台创建后不变）。
-        let bench = self.bench_policies.get(&meta.workspace.policy);
+        // 工作台与执行环境绑定：两把尺子都不能翻（改配只换执行环境，工作台是工作区的属性，不随会话改）。
+        let policy = self.workspace.policy(&meta.workspace.id).unwrap_or_default();
+        let bench = self.bench_policies.get(&policy);
         let needs_fence = bench.as_ref().map(|p| p.needs_fence()).unwrap_or(true);
         if needs_fence && !self.policies.fenced(&decl) {
             return Err(format!(
                 "这个执行环境没有文件围栏，当前工作台「{}」用不了：请换一个带围栏的执行环境",
-                meta.workspace.policy
+                policy
             ));
         }
         // 反向：把共享区当可写工作树的工作台（不版本控制）不能在带围栏的执行环境里跑——
@@ -199,7 +201,7 @@ impl Work {
         if shared_writable && self.policies.fenced(&decl) {
             return Err(format!(
                 "当前工作台「{}」把共享区当可写工作树，带文件围栏的执行环境用不了：请保持无沙箱执行环境",
-                meta.workspace.policy
+                policy
             ));
         }
         // 子会话的执行环境只随主会话：这里只锁策略与 guest，模块与模型仍按各自规则（后续再收口）。

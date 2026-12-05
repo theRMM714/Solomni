@@ -119,8 +119,10 @@ impl VersionService {
         }
     }
     /// 一个工作的（主副本根, 版本库目录）。
+    /// 约束：手上只有树名（= 根会话名）：主副本与版本库属于**工作区**，先反查它挂在哪个工作区下。
     fn work_roots(&self, work: &str) -> Result<(PathBuf, PathBuf), String> {
-        let roots = self.places.roots(work, &[])?;
+        let top = self.places.tree_top(work)?;
+        let roots = self.places.roots(&top.id, work, &[])?;
         Ok((roots.shared, roots.store))
     }
 
@@ -174,7 +176,8 @@ impl VersionService {
 
     /// 一个工作里某 agent 的（主副本根, 版本库目录, 该 agent 沙箱）。
     fn agent_roots(&self, work: &str, agent: &str) -> Result<(PathBuf, PathBuf, PathBuf), String> {
-        let roots = self.places.roots(work, &[agent.to_string()])?;
+        let top = self.places.tree_top(work)?;
+        let roots = self.places.roots(&top.id, work, &[agent.to_string()])?;
         let sandbox = roots
             .agents
             .get(agent)

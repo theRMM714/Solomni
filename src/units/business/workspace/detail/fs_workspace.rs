@@ -1,14 +1,16 @@
-//! 目的：工作区落盘——会话目录下的共享区、各 agent 沙箱与外部工作区绑定投影。
-//! 管：目录布局（`work/`、沙箱、`.work-root`）与文件清单 / 用量。
-//! 不管：版本库提交语义（在 service/domain）与会话 meta 的读写（在 session）。
+//! 目的：工作区落盘——`data/workspaces/<工作区>/` 下的记录、共享区、版本库与会话树。
+//! 管：`workspace.yaml` 的读写与清点、目录骨架、每棵树的沙箱目录、文件清单与用量。
+//! 不管：版本库提交语义（在 versions 单元）与会话 meta 的读写（在 session）；策略语义（在 workbench）。
 //! 联动：由 workspace 的 service.rs 持有（R12）；布局见 docs/session/session-model.md；写盘一律经内核的文件事务。
 
 use crate::kernel::api::fs::{self, Expect};
 use crate::kernel::api::layout;
 use crate::units::business::workbench::api::{
-    AreaUsage, BenchLayout, WORKIGNORE, WORKIGNORE_SEED, WorkFiles, WorkRoots, WorkUsage,
+    AreaUsage, WORKIGNORE, WORKIGNORE_SEED, WorkFiles, WorkRoots, WorkUsage,
 };
-use crate::units::business::workspace::ports::Workdirs;
+use crate::units::business::workspace::domain::entity::WorkspaceTop;
+use crate::units::business::workspace::domain::topology;
+use crate::units::business::workspace::ports::WorkspaceStore;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -20,10 +22,6 @@ const MAX_LISTED: usize = 300;
 /// 用量结果的内存缓存时长：前端在 `@` 菜单与删除确认里取用量，短时间重复取不必重走整棵树。
 /// 写路径不做逐写失效——陈旧上界就是这个 TTL。
 const USAGE_TTL: Duration = Duration::from_secs(2);
-
-/// 工作区绑定的布局投影文件名（相对会话目录）：内容 = 外部工作区根的绝对路径。
-/// 它只是布局适配层的投影，权威在会话 meta 的 `workspace` 段。
-const ROOT_MARK: &str = ".work-root";
 
 /// 目的：路径本身是不是链接 / 联接（不跟随）。用量统计只数它本身，不递归进去。
 ///   跟随会重复计数（链接与真身各算一次），自指链接还会成环；`symlink_metadata` 只看链接本身。
@@ -60,58 +58,41 @@ fn area_usage(root: &Path) -> AreaUsage {
 }
 
 pub struct FsWorkspace {
-    /// 会话根（数据根的 session/）。
-    sessions: PathBuf,
-    /// 用量缓存：session + agents → (取数时刻, 结果)。只读路径，过 TTL 重算。
+    /// 工作区根（数据根的 workspaces/）。
+    roots: PathBuf,
+    /// 用量缓存：工作区 + 树 + agents → (取数时刻, 结果)。只读路径，过 TTL 重算。
     usage: Mutex<HashMap<String, (Instant, WorkUsage)>>,
     /// 缓存时长（测试可缩短；产品固定 `USAGE_TTL`）。
     usage_ttl: Duration,
 }
 
 impl FsWorkspace {
-    pub fn new(sessions: PathBuf) -> FsWorkspace {
+    pub fn new(workspaces: PathBuf) -> FsWorkspace {
         FsWorkspace {
-            sessions,
+            roots: workspaces,
             usage: Mutex::new(HashMap::new()),
             usage_ttl: USAGE_TTL,
         }
     }
 
-    fn session_dir(&self, session: &str) -> PathBuf {
-        self.sessions.join(session)
+    fn dir(&self, workspace: &str) -> PathBuf {
+        self.roots.join(workspace)
     }
 
-    fn mark_path(&self, session: &str) -> PathBuf {
-        self.session_dir(session).join(ROOT_MARK)
-    }
-
-    /// 共享区主副本根：有绑定投影就用它，否则是产品内的 session/<名>/work。
-    fn shared_root(&self, session: &str) -> Result<PathBuf, String> {
-        let mark = self.mark_path(session);
-        match std::fs::read_to_string(&mark) {
-            Ok(text) => {
-                let root = crate::kernel::api::path::native(&PathBuf::from(text.trim()));
-                if !root.is_absolute() {
-                    return Err(format!("工作区绑定不是绝对路径：{}", root.display()));
-                }
-                // 外部根可能被用户移走 / 删除：会话记录仍可打开，但一切工作区操作如实报错。
-                let meta = std::fs::metadata(&root)
-                    .map_err(|e| format!("工作区已不存在：{}（{}）", root.display(), e))?;
-                if !meta.is_dir() {
-                    return Err(format!("工作区已不是目录：{}", root.display()));
-                }
-                Ok(root)
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                Ok(self.session_dir(session).join("work"))
-            }
-            Err(e) => Err(format!("读工作区绑定失败（{}）：{}", mark.display(), e)),
+    /// 共享区落点：绑了外部根就是它（要判存在），否则是产品内的 `<工作区>/work`。
+    fn shared(&self, top: &WorkspaceTop) -> Result<PathBuf, String> {
+        let root = topology::shared(top, &self.dir(&top.id));
+        let native = crate::kernel::api::path::native(&root);
+        if !top.external() {
+            return Ok(native);
         }
-    }
-
-    /// 这个会话是否绑定了外部工作区（看布局投影，不看 meta）。
-    fn is_external(&self, session: &str) -> bool {
-        self.mark_path(session).is_file()
+        // 外部根可能被用户移走 / 删除：工作区记录仍在，但一切共享区操作如实报错。
+        let meta = std::fs::metadata(&native)
+            .map_err(|e| format!("工作区已不存在：{}（{}）", native.display(), e))?;
+        if !meta.is_dir() {
+            return Err(format!("工作区已不是目录：{}", native.display()));
+        }
+        Ok(native)
     }
 }
 
@@ -123,66 +104,94 @@ fn lock_key(text: &str) -> String {
     format!("{:016x}", h.finish())
 }
 
-impl Workdirs for FsWorkspace {
-    fn is_external(&self, session: &str) -> bool {
-        self.mark_path(session).is_file()
-    }
-
-    fn shared_lock_path(&self, session: &str) -> Result<Option<PathBuf>, String> {
-        if !self.is_external(session) {
-            return Ok(None);
-        }
-        let shared = self.shared_root(session)?;
-        let canonical = shared
-            .canonicalize()
-            .map_err(|e| format!("工作区不可达：{}（{}）", shared.display(), e))?;
-        // 锁放在产品侧（.home/locks），不写用户目录；键按**落点身份**——同一物理目录的 UNC 写法、
-        // 映射盘写法与盘符写法因此共用一把锁（取不到文件 id 时退回规范化文本）。
-        let key = crate::kernel::api::locus::locus_of(&canonical)
-            .map(|l| l.key())
-            .unwrap_or_else(|_| canonical.to_string_lossy().into_owned());
-        let product = self.sessions.parent().unwrap_or(&self.sessions);
-        let dir = layout::locks(product);
-        fs::ensure_dir(&dir).map_err(|fault| fault.message)?;
-        Ok(Some(dir.join(format!("workspace-{}.lock", lock_key(&key)))))
-    }
-
-    fn bind(&self, session: &str, root: Option<&Path>) -> Result<(), String> {
-        let dir = self.session_dir(session);
-        fs::ensure_dir(&dir).map_err(|fault| fault.message)?;
-        let mark = dir.join(ROOT_MARK);
-        match root {
-            Some(p) => {
-                if !p.is_absolute() {
-                    return Err(format!("工作区根不是绝对路径：{}", p.display()));
-                }
-                let p = crate::kernel::api::path::native(p);
-                fs::write(None, &mark, p.to_string_lossy().as_bytes(), Expect::Any)
-                    .map(|_| ())
-                    .map_err(|fault| {
-                        format!("写工作区绑定失败（{}）：{}", mark.display(), fault.message)
-                    })
+impl WorkspaceStore for FsWorkspace {
+    fn list(&self) -> Result<Vec<WorkspaceTop>, String> {
+        let entries = match std::fs::read_dir(&self.roots) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => {
+                return Err(format!(
+                    "清点工作区失败（{}）：{}",
+                    self.roots.display(),
+                    e
+                ));
             }
-            None => fs::remove_tree(&mark).map_err(|fault| {
-                format!("清工作区绑定失败（{}）：{}", mark.display(), fault.message)
-            }),
+        };
+        let mut list = Vec::new();
+        for e in entries.flatten() {
+            if !e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                continue;
+            }
+            let Some(id) = e.file_name().to_str().map(str::to_string) else {
+                continue;
+            };
+            if !topology::meta_file(&e.path()).is_file() {
+                continue;
+            }
+            list.push(self.read(&id)?);
         }
+        list.sort_by(|a, b| a.id.cmp(&b.id));
+        Ok(list)
     }
 
-    fn ensure_layout(
-        &self,
-        session: &str,
-        agents: &[String],
-        layout: BenchLayout,
-    ) -> Result<(), String> {
-        let dir = self.session_dir(session);
+    fn read(&self, workspace: &str) -> Result<WorkspaceTop, String> {
+        let path = topology::meta_file(&self.dir(workspace));
+        let text = std::fs::read_to_string(&path).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                format!("没有这个工作区：{}", workspace)
+            } else {
+                format!("读工作区记录失败（{}）：{}", path.display(), e)
+            }
+        })?;
+        let top: WorkspaceTop = yaml_serde::from_str(&text)
+            .map_err(|e| format!("工作区记录格式不对（{}）：{}", path.display(), e))?;
+        if let Some(root) = &top.root
+            && !root.is_absolute()
+        {
+            return Err(format!("工作区根不是绝对路径：{}", root.display()));
+        }
+        if top.id != workspace {
+            return Err(format!(
+                "工作区记录与目录名不一致（{} 里写的是 {}）",
+                workspace, top.id
+            ));
+        }
+        Ok(top)
+    }
+
+    fn exists(&self, workspace: &str) -> bool {
+        topology::meta_file(&self.dir(workspace)).is_file()
+    }
+
+    fn write(&self, top: &WorkspaceTop) -> Result<(), String> {
+        let dir = self.dir(&top.id);
         fs::ensure_dir(&dir).map_err(|fault| fault.message)?;
+        let text =
+            yaml_serde::to_string(top).map_err(|e| format!("工作区记录序列化失败：{}", e))?;
+        let path = topology::meta_file(&dir);
+        fs::write(None, &path, text.as_bytes(), Expect::Any)
+            .map(|_| ())
+            .map_err(|fault| {
+                format!("写工作区记录失败（{}）：{}", path.display(), fault.message)
+            })
+    }
+
+    fn prepare(&self, top: &WorkspaceTop, store: bool) -> Result<(), String> {
+        let dir = self.dir(&top.id);
+        fs::ensure_dir(&dir).map_err(|fault| fault.message)?;
+        // 绑了外部根时产品内不建空 work/：共享区就是用户那个目录。
+        if !top.external() {
+            fs::ensure_dir(&topology::work(&dir))
+                .map_err(|fault| format!("建共享区失败：{}", fault.message))?;
+        }
+        fs::ensure_dir(&topology::trees(&dir))
+            .map_err(|fault| format!("建会话树目录失败：{}", fault.message))?;
         // 过滤规则要早于首次导入落地：规则只有一处（版本库目录里），导入与检索面看到同一份名单。
-        // 不版本化的会话没有版本库目录，也就没有名单文件——检索面读不到即退回种子（见 tools 的 grep）。
-        if layout.store {
-            let store = dir.join(".work");
-            fs::ensure_dir(&store).map_err(|fault| fault.message)?;
-            let rules = store.join(WORKIGNORE);
+        // 不版本化的工作区没有版本库目录，也就没有名单文件——检索面读不到即退回种子（见 tools 的 grep）。
+        if store {
+            let store_dir = topology::store(&dir);
+            fs::ensure_dir(&store_dir).map_err(|fault| fault.message)?;
+            let rules = store_dir.join(WORKIGNORE);
             if !rules.exists() {
                 fs::write(None, &rules, WORKIGNORE_SEED.as_bytes(), Expect::Any)
                     .map(|_| ())
@@ -191,49 +200,133 @@ impl Workdirs for FsWorkspace {
                     })?;
             }
         }
-        if !self.is_external(session) {
-            fs::ensure_dir(&dir.join("work"))
-                .map_err(|fault| format!("建 work 目录失败：{}", fault.message))?;
-        }
+        Ok(())
+    }
+
+    fn remove(&self, workspace: &str) -> Result<(), String> {
+        // 只删产品自己建的目录；外部根是用户的，永远不碰。
+        fs::remove_tree(&self.dir(workspace))
+            .map_err(|fault| format!("删工作区目录失败（{}）：{}", workspace, fault.message))
+    }
+
+    fn trees(&self, workspace: &str) -> Result<Vec<String>, String> {
+        let dir = topology::trees(&self.dir(workspace));
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => {
+                return Err(format!("清点会话树失败（{}）：{}", dir.display(), e));
+            }
+        };
+        let mut list: Vec<String> = entries
+            .flatten()
+            .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+            .filter_map(|e| e.file_name().to_str().map(str::to_string))
+            .collect();
+        list.sort();
+        Ok(list)
+    }
+
+    fn ensure_tree(
+        &self,
+        top: &WorkspaceTop,
+        tree: &str,
+        agents: &[String],
+    ) -> Result<(), String> {
+        let dir = self.dir(&top.id);
+        let base = topology::tree(&dir, tree);
+        fs::ensure_dir(&base).map_err(|fault| format!("建会话树失败：{}", fault.message))?;
         for a in agents {
-            fs::ensure_dir(&dir.join(a))
+            fs::ensure_dir(&base.join(a))
                 .map_err(|fault| format!("建 agent 沙箱失败：{}", fault.message))?;
         }
         Ok(())
     }
 
-    fn discard_layout(&self, session: &str, agents: &[String]) -> Result<(), String> {
-        // 撤销一次**失败的铺布局**：只删本产品建出的空沙箱 / 空 work/、布局投影与版本库 .work。
-        // 调用方只在会话**从未落盘**时调用；.work 不清会留下"有 head 但没有会话"的残档（同名重建会跳过初始导入），用户文件绝不删。
-        let dir = self.session_dir(session);
+    fn discard_tree(
+        &self,
+        top: &WorkspaceTop,
+        tree: &str,
+        agents: &[String],
+    ) -> Result<(), String> {
+        // 撤销一次**失败的铺树**：只删本产品刚建出的空沙箱与空树目录。
+        // 调用方只在会话**从未落盘**时调用；共享区（可能已有用户文件）与版本库不在这里清。
+        let base = topology::tree(&self.dir(&top.id), tree);
         for a in agents {
-            let _ = fs::remove_tree(&dir.join(a));
+            let _ = fs::remove_tree(&base.join(a));
         }
-        let _ = fs::remove_tree(&dir.join(".work"));
-        let _ = fs::remove_tree(&dir.join("work"));
-        let _ = fs::remove_tree(&dir.join(ROOT_MARK));
-        let _ = fs::remove_tree(&dir);
+        let _ = fs::remove_tree(&base);
         Ok(())
     }
 
-    fn roots(&self, session: &str, agents: &[String]) -> Result<WorkRoots, String> {
-        let dir = self.session_dir(session);
+    fn tree_roots(
+        &self,
+        top: &WorkspaceTop,
+        tree: &str,
+        agents: &[String],
+    ) -> Result<WorkRoots, String> {
+        let dir = self.dir(&top.id);
+        let base = topology::tree(&dir, tree);
         let mut map = BTreeMap::new();
         for a in agents {
-            map.insert(a.clone(), dir.join(a));
+            map.insert(a.clone(), base.join(a));
         }
         Ok(WorkRoots {
-            shared: self.shared_root(session)?,
-            session_root: dir.clone(),
+            shared: self.shared(top)?,
+            workspace_root: dir.clone(),
+            tree_root: base,
             agents: map,
-            store: dir.join(".work"),
+            store: topology::store(&dir),
         })
     }
 
-    fn write_work(&self, session: &str, name: &str, bytes: &[u8]) -> Result<(), String> {
+    fn tree_files(
+        &self,
+        top: &WorkspaceTop,
+        tree: &str,
+        agents: &[String],
+    ) -> Result<WorkFiles, String> {
+        let base = topology::tree(&self.dir(&top.id), tree);
+        let mut work = Vec::new();
+        super::walk::collect(&self.shared(top)?, &mut work, "", None, MAX_LISTED);
+        let mut map = BTreeMap::new();
+        for a in agents {
+            let mut files = Vec::new();
+            super::walk::collect(&base.join(a), &mut files, "", None, MAX_LISTED);
+            map.insert(a.clone(), files);
+        }
+        Ok(WorkFiles { work, agents: map })
+    }
+
+    fn tree_usage(
+        &self,
+        top: &WorkspaceTop,
+        tree: &str,
+        agents: &[String],
+    ) -> Result<WorkUsage, String> {
+        // 同一工作区 + 同一棵树 + 同一 agent 清单在 TTL 内复用结果；前端可能同时开 `@` 菜单与删除确认。
+        let key = format!("{}\u{0}{}\u{0}{}", top.id, tree, agents.join("\u{0}"));
+        let cache = || self.usage.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, value)) = cache().get(&key)
+            && at.elapsed() < self.usage_ttl
+        {
+            return Ok(value.clone());
+        }
+        let base = topology::tree(&self.dir(&top.id), tree);
+        let work = area_usage(&self.shared(top)?);
+        let mut map = BTreeMap::new();
+        for a in agents {
+            map.insert(a.clone(), area_usage(&base.join(a)));
+        }
+        let usage = WorkUsage::total(work, map);
+        cache().insert(key, (Instant::now(), usage.clone()));
+        Ok(usage)
+    }
+
+    fn write_work(&self, top: &WorkspaceTop, name: &str, bytes: &[u8]) -> Result<(), String> {
         // name 已由 runtime 净化（策略在 runtime）；这里只负责落盘。
-        let shared = self.shared_root(session)?;
-        if !self.is_external(session) {
+        let shared = self.shared(top)?;
+        if !top.external() {
             fs::ensure_dir(&shared).map_err(|fault| fault.message)?;
         }
         fs::write(None, &shared.join(name), bytes, Expect::Any)
@@ -241,42 +334,28 @@ impl Workdirs for FsWorkspace {
             .map_err(|fault| format!("写入 work 失败：{}", fault.message))
     }
 
-    fn work_has(&self, session: &str, name: &str) -> bool {
-        self.shared_root(session)
+    fn work_has(&self, top: &WorkspaceTop, name: &str) -> bool {
+        self.shared(top)
             .map(|shared| shared.join(name).exists())
             .unwrap_or(false)
     }
 
-    fn list(&self, session: &str, agents: &[String]) -> Result<WorkFiles, String> {
-        let dir = self.session_dir(session);
-        let mut work = Vec::new();
-        super::walk::collect(&self.shared_root(session)?, &mut work, "", None, MAX_LISTED);
-        let mut map = BTreeMap::new();
-        for a in agents {
-            let mut files = Vec::new();
-            super::walk::collect(&dir.join(a), &mut files, "", None, MAX_LISTED);
-            map.insert(a.clone(), files);
+    fn shared_lock_path(&self, top: &WorkspaceTop) -> Result<Option<PathBuf>, String> {
+        if !top.external() {
+            return Ok(None);
         }
-        Ok(WorkFiles { work, agents: map })
-    }
-
-    fn usage(&self, session: &str, agents: &[String]) -> Result<WorkUsage, String> {
-        // 同一会话 + 同一 agent 清单在 TTL 内复用结果；前端可能同时开 `@` 菜单与删除确认。
-        let key = format!("{}\u{0}{}", session, agents.join("\u{0}"));
-        let cache = || self.usage.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((at, value)) = cache().get(&key)
-            && at.elapsed() < self.usage_ttl
-        {
-            return Ok(value.clone());
-        }
-        let dir = self.session_dir(session);
-        let work = area_usage(&self.shared_root(session)?);
-        let mut map = BTreeMap::new();
-        for a in agents {
-            map.insert(a.clone(), area_usage(&dir.join(a)));
-        }
-        let usage = WorkUsage::total(work, map);
-        cache().insert(key, (Instant::now(), usage.clone()));
-        Ok(usage)
+        let shared = self.shared(top)?;
+        let canonical = shared
+            .canonicalize()
+            .map_err(|e| format!("工作区不可达：{}（{}）", shared.display(), e))?;
+        // 锁放在产品侧（data/state/locks），不写用户目录；键按**落点身份**——同一物理目录的 UNC 写法、
+        // 映射盘写法与盘符写法因此共用一把锁（取不到文件 id 时退回规范化文本）。
+        let key = crate::kernel::api::locus::locus_of(&canonical)
+            .map(|l| l.key())
+            .unwrap_or_else(|_| canonical.to_string_lossy().into_owned());
+        let product = self.roots.parent().unwrap_or(&self.roots);
+        let dir = layout::locks(product);
+        fs::ensure_dir(&dir).map_err(|fault| fault.message)?;
+        Ok(Some(dir.join(format!("workspace-{}.lock", lock_key(&key)))))
     }
 }

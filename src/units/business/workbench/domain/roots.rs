@@ -23,24 +23,29 @@ pub fn safe_file_name(name: &str) -> Result<String, String> {
     Ok(n.to_string())
 }
 
-/// 目的：工作区寻址根（由 `Workdirs` 端口如实给出；`workspace` 的 service 据此拼装工作面）。
+/// 目的：一次工作的寻址根（由 `WorkspaceStore` 端口如实给出；`workspace` 的 service 据此拼装工作面）。
 #[derive(Debug, Clone)]
 pub struct WorkRoots {
     /// 目的：本工作共享区。
     pub shared: PathBuf,
-    /// 目的：本次工作的**会话树根**（`session/<顶层工作名>`）：各 agent 私沙与 `.work` 的父目录。
-    /// 约束：会话目录内的布局事实由工作区单元给出，虚拟机档不再自己从 `shared.parent()` 反推。
-    pub session_root: PathBuf,
+    /// 目的：**工作区根**（`data/workspaces/<工作区>`）：共享区（内部绑定）、版本库与全部会话树都在它下面。
+    /// 约束：布局事实由工作区单元给出，虚拟机档不再自己从 `shared.parent()` 反推；它是虚拟机的稳定挂载根
+    ///   （换会话树、换根会话都不移动，同一工作区的多棵树因此共用一份挂载）。
+    pub workspace_root: PathBuf,
+    /// 目的：本棵**会话树根**（`data/workspaces/<工作区>/trees/<树名>`）：各 agent 私沙的父目录。
+    /// 约束：布局事实由工作区单元给出；它只是工作区根下的一段，不单独作为虚拟机的稳定根。
+    pub tree_root: PathBuf,
     /// 目的：agent 实例名 → 私有沙箱目录。
     pub agents: BTreeMap<String, PathBuf>,
-    /// 目的：版本库目录（`session/<工作名>/.work`）：提交记录、内容寻址对象与各 agent 的拉取基线。
+    /// 目的：版本库目录（`data/workspaces/<工作区>/.work`）：提交记录、内容寻址对象与各 agent 的拉取基线。
+    /// 约束：一个工作区一份——同一工作区的多棵会话树共享同一段提交历史。
     pub store: PathBuf,
 }
 
 /// 目的：一次工作的文件清单（给前端的 @ 菜单用）：相对路径，**一律用 / 分隔**，排序稳定。
 #[derive(Debug, Clone, Default)]
 pub struct WorkFiles {
-    /// 目的：work/ 共享区下的文件。
+    /// 目的：共享区下的文件。
     pub work: Vec<String>,
     /// 目的：agent 实例名 → 其私有沙箱下的文件。
     pub agents: BTreeMap<String, Vec<String>>,
@@ -61,7 +66,7 @@ pub struct WorkUsage {
     pub files: usize,
     /// 目的：全部总字节。
     pub bytes: u64,
-    /// 目的：共享区 `work/`。
+    /// 目的：共享区。
     pub work: AreaUsage,
     /// 目的：agent 实例名 → 它的私有沙箱。
     pub agents: BTreeMap<String, AreaUsage>,

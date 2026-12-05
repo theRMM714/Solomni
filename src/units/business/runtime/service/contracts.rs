@@ -150,6 +150,10 @@ impl WorkOps for Handle {
         self.call(|core| Ok(core.session_types()))
     }
 
+    fn workspaces(&self) -> Result<Vec<WorkspaceView>, String> {
+        self.call(|core| core.workspaces())
+    }
+
     fn bench_choices(
         &self,
     ) -> Result<crate::units::business::workbench::api::BenchChoices, String> {

@@ -33,11 +33,14 @@ pub struct WorkSpec {
     pub sandbox: crate::units::business::sandbox::api::SandboxDecl,
     /// 目的：创建时选的权限档位；None = 用设置里的默认档（代理创建时由呈现层显式选）。
     pub permission: Option<crate::units::pure::permission::api::ProfileId>,
-    /// 目的：外部工作区根（已规范化的绝对路径）；None = 产品内 `session/<名>/work`。
-    /// 约束：只有顶层会话能指定；子会话沿父链继承同一个根。
-    pub workspace: Option<std::path::PathBuf>,
-    /// 目的：工作台策略 id（要不要版本控制）；None = 按围栏取登记表里第一个合适项（versioned 或 plain）。
-    /// 约束：只有顶层会话能选；子会话沿父链继承根上的同一个策略，自选即拒绝。
+    /// 目的：加进哪个**已有工作区**（id）；None = 按会话名新建一个同名工作区。
+    /// 约束：只有顶层会话能选；子会话沿父链继承同一个工作区，自选即拒绝。
+    pub workspace: Option<String>,
+    /// 目的：新建工作区时共享区绑的**外部**根（已规范化的绝对路径）；None = 产品内 `<工作区>/work`。
+    /// 约束：只对新建生效——加进已有工作区时共享区由那个工作区的记录决定，给了即拒绝。
+    pub root: Option<std::path::PathBuf>,
+    /// 目的：新建工作区时的工作台策略 id（要不要版本控制）；None = 按围栏取登记表里第一个合适项（versioned 或 plain）。
+    /// 约束：只对新建生效；加进已有工作区时策略由工作区决定，给了即拒绝。子会话不能自选。
     pub bench: Option<String>,
     /// 目的：创建时就打开过期内容替换（None = 关）：`(开, 保底百分比)`，保底 0..=90。
     /// 约束：只写在工作根 meta 上；开启且没给百分比时用默认 80。
@@ -314,16 +317,50 @@ pub struct SessionView {
     /// 目的：最近一次 shell 的运行状态（状态栏卡片）；没跑过 shell 就是 null。
     /// 约束：总是出现（null = 没有）——前端据此清掉回档已经截掉的旧快照。
     pub shell: Option<crate::units::business::agentloop::api::ShellLive>,
-    /// 目的：外部工作区根；None = 产品内布局。界面据此显示“删除只删记录”、工作区标记。
+    /// 目的：这一会话所在**工作区**的 id（整棵树同一个 id）：界面按它分组，**不拿它当路径**。
+    #[serde(default)]
+    pub workspace_id: String,
+    /// 目的：工作区给人看的名字（与 id 通常相同）：侧栏与删除确认文案直接用它。
+    #[serde(default)]
+    pub workspace_name: String,
+    /// 目的：工作区的工作台策略 id（`versioned` / `plain`）：界面据此说明这个工作区有没有版本库。
+    #[serde(default)]
+    pub workspace_policy: String,
+    /// 目的：工作台策略的显示名（后端给，前端不按 id 自己编话）。
+    #[serde(default)]
+    pub workspace_policy_label: String,
+    /// 目的：工作区共享区是外部目录时的绝对路径；None = 产品内布局（界面不显示路径，只说"产品内"）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub workspace: Option<String>,
+    pub workspace_root: Option<String>,
     /// 目的：这条会话的工作台支持哪些能力位（如 `versions`）：前端按位决定渲不渲染回档 / 留档。
     /// 约束：来自会话声明的策略（`BenchPolicy::capabilities`），**不按有没有存档推断**；空 = 一个都不渲染。
     #[serde(default)]
     pub capabilities: Vec<String>,
-    /// 目的：外部工作区根不可达（界面禁止打开 / 不渲染启动按钮）。
+    /// 目的：工作区记录已不在（被删 / 手工挪走）：界面标红、禁止打开（记录本身还在，只是它的工作区没了）。
     #[serde(default)]
     pub workspace_missing: bool,
+}
+
+/// 目的：工作区清单里的一项（新建会话选"加入哪个工作区"、侧栏分组、删除确认文案都用它）。
+/// 约束：只报事实（记录 + 挂在下面的会话树），不替界面判断该不该删。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct WorkspaceView {
+    /// 目的：工作区 id（会话 `meta.workspace.id` 引用的就是它）。
+    pub id: String,
+    /// 目的：给人看的名字（与 id 通常相同）。
+    pub name: String,
+    /// 目的：工作台策略 id（`versioned` / `plain`）：界面据此说明这个工作区有没有版本库。
+    pub policy: String,
+    /// 目的：工作台策略的显示名（后端给，前端不自己编）。
+    pub policy_label: String,
+    /// 目的：共享区是外部目录时的绝对路径；None = 产品内布局。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<String>,
+    /// 目的：挂在这个工作区下的会话树名（树名 = 根会话名）：界面据此显示"几棵树"、说明删工作区回收什么。
+    #[serde(default)]
+    pub trees: Vec<String>,
+    /// 目的：建工作区的秒级时间戳（列表稳定排序用）。
+    pub created_at: i64,
 }
 
 /// 目的：思考强度视图：当前选择 + 共同默认档 + 可选档（状态栏与配置页共用一份事实）。
@@ -428,6 +465,9 @@ pub(crate) struct ReadyActivation {
 
 /// 目的：工作方法族与两段结果（实现在 `service`，入站面只经这里取）。
 pub(crate) use crate::units::business::work::service::{PreparedEdit, PreparedWork, Work};
+// 虚拟机稳定挂载根的两条纯计算（会话树根 → 工作区根）：用例直接验它们，不必起 guest。
+#[cfg(test)]
+pub(crate) use crate::units::business::work::service::guest_job::{check_stable_roots, stable_roots};
 
 /// 目的：建代理会话要落进 `meta` 的那几项——工作名、授予时刻、执行环境声明与外部工作区。
 pub(crate) struct ProxySeed<'a> {
@@ -441,8 +481,6 @@ pub(crate) struct ProxySeed<'a> {
     pub(crate) sandbox: crate::units::business::sandbox::api::SandboxDecl,
     /// 目的：创建时选的权限档位；`None` = 默认离线档，代理不另外默认联网。
     pub(crate) profile: Option<crate::units::pure::permission::api::ProfileId>,
-    /// 目的：要的工作台声明（外部根已解析，不是原始路径；子会话落一份没有根的声明）。
-    pub(crate) workspace: crate::units::business::session_model::api::WorkspaceDecl,
     /// 目的：创建时定的过期内容替换（None = 关）：`(开, 保底百分比)`，写进新会话的工作根 meta。
     pub(crate) freshness: Option<(bool, u8)>,
 }
@@ -507,6 +545,9 @@ pub trait WorkOps: Send + Sync {
     /// 目的：会话类型表给界面看的那份（选类型时的名字与说明、要不要名单与需求）。
     /// 约束：按 systools/profiles.yaml 的声明顺序；界面渲染它，不自己复制类型知识。
     fn session_types(&self) -> Result<Vec<SessionTypeView>, String>;
+    /// 目的：工作区清单（含挂在下面的会话树）：界面据此让人"加入已有工作区"，
+    ///   也据此说明删工作区会回收什么（还有树时删不掉）。
+    fn workspaces(&self) -> Result<Vec<WorkspaceView>, String>;
     /// 目的：新建会话时的**工作台选择**（缺省 + 可选策略的名字与一句说明）。
     /// 约束：与建会话的校验同源（同一张策略表）；界面照抄，不自己另抄一份策略名。
     fn bench_choices(&self)

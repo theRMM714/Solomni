@@ -371,9 +371,12 @@ pub struct NewSession {
     pub parent: Option<String>,
     /// 目的：创建时的权限档位；None = 用设置默认（子会话忽略并继承父 ceiling）。
     pub permission: Option<crate::units::pure::permission::api::ProfileId>,
-    /// 目的：外部工作区根（仅人经呈现层：产品目录之外的绝对路径）；None = 产品内布局。
+    /// 目的：挂进哪个**已有工作区**（按 id；仅人经呈现层）；None = 按会话名新开一个工作区。
     /// 约束：子会话不接受（沿父会话继承），核心代理的建会话工具也不暴露这个字段。
     pub workspace: Option<String>,
+    /// 目的：新建工作区时共享区绑的**外部**根（绝对路径；仅人经呈现层）；None = 产品内 `<工作区>/work`。
+    /// 约束：只对新建生效——加进已有工作区时根由那个工作区决定；子会话沿父会话继承；模型不认识这个字段。
+    pub root: Option<std::path::PathBuf>,
     /// 目的：工作台策略 id（要不要版本控制；仅人经呈现层）；None = 按围栏取登记表里第一个合适项。
     /// 约束：与工作区根同样只有顶层能选，子会话沿父会话继承。
     pub bench: Option<String>,
@@ -580,6 +583,8 @@ pub fn resolve_new_session(args: &CreateArgs, catalog: &Catalog) -> Result<NewSe
         permission: None,
         // 工作区只由人经呈现层给；核心代理建的子会话整段继承父会话。
         workspace: None,
+        // 同理：外部根只由人经呈现层给，而且是工作区的属性。
+        root: None,
         // 工作台同理：模型不认识这个字段，代理建的会话沿父会话继承。
         bench: None,
         // 核心代理建的会话没有上下文开关的人机入口，保底取默认。

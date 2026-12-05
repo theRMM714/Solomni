@@ -12,9 +12,12 @@ use std::sync::Arc;
 pub struct Benches {
     /// 目的：本工作共享区的真实根（@ 改写要它；代拟还没名单时也有）。
     pub shared: PathBuf,
-    /// 目的：本次工作的**会话树根**（`session/<顶层工作名>`）——各 agent 私沙与 `.work` 的父目录。
-    /// 约束：布局归工作区单元；虚拟机档据此挂稳定根，不靠 `shared.parent()` 猜（外部绑定时后者不是会话树）。
-    pub session_root: PathBuf,
+    /// 目的：**工作区根**（`data/workspaces/<工作区>`）：虚拟机档的稳定挂载根——同一工作区换会话树不移动。
+    /// 约束：布局归工作区单元；不靠 `shared.parent()` 猜（外部绑定时后者在用户盘上）。
+    pub workspace_root: PathBuf,
+    /// 目的：本棵**会话树根**（`data/workspaces/<工作区>/trees/<树名>`）——各 agent 私沙的父目录。
+    /// 约束：它一定在工作区根之下；虚拟机档的稳定根取工作区根，不取它。
+    pub tree_root: PathBuf,
     /// 目的：每席的工作面（顺序即名单顺序）。
     pub list: Vec<Bench>,
     /// 目的：这场会话的路径翻译器（虚拟机档 guest↔宿主；本机档 None = 恒等）。

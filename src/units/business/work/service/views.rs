@@ -8,6 +8,30 @@ use super::*;
 use crate::units::business::conversation::session::api::{subtree_of, work_root};
 
 impl Work {
+    /// 目的：工作区清单：记录 + 挂在下面的会话树（树名 = 根会话名）。
+    /// 约束：只报事实；还有树的工作区在这里照样列出（删不掉由 `remove` 自己拒）。
+    pub(crate) fn workspaces(&self) -> Result<Vec<WorkspaceView>, String> {
+        let mut out = Vec::new();
+        for top in self.workspace.list()? {
+            let trees = self.workspace.trees(&top.id).unwrap_or_default();
+            let policy_label = self
+                .bench_policies
+                .get(&top.policy)
+                .map(|p| p.name().to_string())
+                .unwrap_or_default();
+            out.push(WorkspaceView {
+                root: top.root.as_ref().map(|r| r.display().to_string()),
+                id: top.id,
+                name: top.name,
+                policy: top.policy,
+                policy_label,
+                trees,
+                created_at: top.created_at,
+            });
+        }
+        Ok(out)
+    }
+
     /// 目的：会话类型表翻成界面要的样子（名字、一句说明、要不要名单与需求）。
     /// 约束：顺序照声明；要不要需求按声明里的流程（有流程才必填本次需求）；代理式（没有流程、坐核心代理席）不要名单。
     pub(crate) fn session_types(&self) -> Vec<SessionTypeView> {
@@ -209,12 +233,35 @@ impl Work {
                         note: String::new(),
                     },
                 };
-                // 能力位来自会话声明的策略：不版本化的会话一个都不给，界面据此不渲染回档 / 留档。
-                let capabilities: Vec<String> = self
+                // 能力位来自**工作区**的工作台策略：不版本化的工作区一个都不给，界面据此不渲染回档 / 留档。
+                let workspace_id = self
                     .history
                     .meta(&sid)
-                    .ok()
-                    .and_then(|m| self.bench_policies.get(&m.workspace.policy))
+                    .map(|m| m.workspace.id.clone())
+                    .or_else(|_| entry.and_then(|h| h.workspace.clone()).ok_or(()))
+                    .unwrap_or_default();
+                // 工作区的名字 / 策略 / 外部根都来自**工作区记录**（一次取全，条目里不重复问）。
+                let top = self.workspace.top(&workspace_id).ok();
+                let workspace_name = top
+                    .as_ref()
+                    .map(|t| t.name.clone())
+                    .unwrap_or_else(|| workspace_id.clone());
+                let workspace_policy = top.as_ref().map(|t| t.policy.clone()).unwrap_or_default();
+                let workspace_policy_label = self
+                    .bench_policies
+                    .get(&workspace_policy)
+                    .map(|p| p.name().to_string())
+                    .unwrap_or_default();
+                let workspace_root = top
+                    .as_ref()
+                    .and_then(|t| t.root.as_ref())
+                    .map(|r| r.display().to_string());
+                // 记录里说"工作区已不在"，或者记录根本读不到（工作区被删）：都按"不存在"标红。
+                let workspace_missing = entry.map(|h| h.workspace_missing).unwrap_or(false)
+                    || (!workspace_id.is_empty() && top.is_none());
+                let capabilities: Vec<String> = self
+                    .bench_policies
+                    .get(&workspace_policy)
                     .map(|p| p.capabilities().iter().map(|s| s.to_string()).collect())
                     .unwrap_or_default();
                 SessionView {
@@ -242,8 +289,12 @@ impl Work {
                     context,
                     usage_totals,
                     shell,
-                    workspace: entry.and_then(|h| h.workspace.clone()),
-                    workspace_missing: entry.map(|h| h.workspace_missing).unwrap_or(false),
+                    workspace_id,
+                    workspace_name,
+                    workspace_policy,
+                    workspace_policy_label,
+                    workspace_root,
+                    workspace_missing,
                     capabilities,
                 }
             })
@@ -273,8 +324,10 @@ impl Work {
         }
         // 先恢复未完成的版本库事务，再做同名文件判定：否则 pending 里的文件会被当成不存在。
         let work = work_root(self.history.as_ref(), sid).unwrap_or_else(|_| sid.to_string());
+        // 共享区归**工作区**：同名判定按工作区 id 问（树名反查，建好还没落盘的会话也走这条）。
+        let top = self.workspace.tree_top(&work)?;
         self.versions.work_recover(&work)?;
-        if self.workspace.work_has(&work, &name) && !overwrite {
+        if self.workspace.work_has(&top.id, &name) && !overwrite {
             return Ok(false);
         }
         // 用户投喂 = 一次**权威提交**（作者 user）：共享区只有提交这一条写路径。
@@ -308,8 +361,10 @@ impl Work {
             .load(sid)
             .map_err(|_| format!("无此会话：{}", sid))?;
         let names: Vec<String> = meta.agents.iter().map(|a| a.name.clone()).collect();
-        let files = self.workspace.files(sid, &names)?;
-        let usage = self.workspace.usage(sid, &names)?;
+        // 清单按（工作区，树）问：同一工作区下的多棵树各有各的共享区与沙箱。
+        let work = work_root(self.history.as_ref(), sid)?;
+        let files = self.workspace.files(&meta.workspace.id, &work, &names)?;
+        let usage = self.workspace.usage(&meta.workspace.id, &work, &names)?;
         let roster = self.modules.roster();
         let sandboxes = turn.sandboxes(probe, &meta, &roster)?;
         let mut agents: Vec<FilesAgentView> = Vec::new();

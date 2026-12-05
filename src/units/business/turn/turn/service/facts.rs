@@ -33,6 +33,12 @@ use crate::units::pure::registry_model::api::ToolMode;
 
 /// 目的：一席事实的取用：沙箱、权限、工具面入参与上下文预算。
 impl Turn {
+    /// 目的：这一会话所在工作区的工作台策略 id——策略是工作区的属性，会话声明里没有它。
+    /// 约束：工作区记录缺策略时按空串返回，由调用方的 bench_policies.get 如实报「不在登记表里」。
+    pub(crate) fn workspace_policy(&self, meta: &SessionMeta) -> String {
+        self.workspace.policy(&meta.workspace.id).unwrap_or_default()
+    }
+
     /// 目的：组装本次工作的沙箱清单：工作根来自 Workspace 端口，每席的私有根与模块目录交给工作台单元落值。
     /// 参数：`registry` = 登记处；`probe` = 宿主探针（虚拟机档据此给 guest↔宿主翻译器）。
     /// 约束：模块目录只对使用它的 agent 可达；同一模块可被多个 agent 共用（各自独立沙箱与工具面）。
@@ -43,9 +49,9 @@ impl Turn {
         roster: &Roster,
     ) -> Result<Benches, String> {
         let names: Vec<String> = meta.agents.iter().map(|a| a.name.clone()).collect();
-        // 沙箱锚在**顶层工作**上：整棵树不论嵌套多少层只有一个 work/。
+        // 沙箱锚在**顶层工作**上：整棵树不论嵌套多少层只有一个共享区，共享区与版本库都归工作区。
         let work = work_root_of(self.history.as_ref(), meta)?;
-        let roots = self.workspace.roots(&work, &names)?;
+        let roots = self.workspace.roots(&meta.workspace.id, &work, &names)?;
         // 虚拟机档给 guest↔宿主翻译器：system 工具跑在宿主侧，但收模型给的 guest 写法；
         // **同一份**也交给 @ 改写（挂载点、命令装配与用户引用用同一座桥，三处不会各给一种写法）。
         let codec =
@@ -80,10 +86,12 @@ impl Turn {
                 private: None,
             });
         }
-        // 共享区可不可写由这一会话的工作台策略说：版本化 = 主副本只读，不版本化 = 单树直写。
+        // 共享区可不可写由**工作区**的工作台策略说：版本化 = 主副本只读，不版本化 = 单树直写。
+        // 工作区记录读不到时按"不可写"处理：读不到策略就别放开写，让上层如实报错。
+        let policy = self.workspace.policy(&meta.workspace.id).unwrap_or_default();
         let shared_writable = self
             .bench_policies
-            .get(&meta.workspace.policy)
+            .get(&policy)
             .map(|p| p.shared_writable())
             .unwrap_or(false);
         seat_benches(&SeatFacts {
@@ -221,6 +229,7 @@ impl Turn {
         facts: &crate::units::business::sandbox::api::SandboxFacts,
         decl: &crate::units::business::sandbox::api::SandboxDecl,
         lease: &str,
+        policy: &str,
         workspace: &crate::units::business::session_model::api::WorkspaceDecl,
         host_plan: &PackagePlan,
         access: &crate::units::business::sandbox::api::AccessPlan,
@@ -248,6 +257,7 @@ impl Turn {
             system_tools: &[],
             abilities: &abilities,
             profile: "",
+            policy,
             workspace,
         };
         member_face(&self.session_ports(), &spec)
@@ -274,7 +284,8 @@ impl Turn {
         access: &crate::units::business::sandbox::api::AccessPlan,
         // 会话形状（会话类型展开后的声明）：工具来源与 system 工具都按它发。
         shape: &crate::units::business::session_model::api::SessionSpec,
-        // 这一会话的工作台声明（策略 id + 不透明参数）：共享区动作与回合钩子按它开。
+        // 这一会话所在工作区的策略 id 与不透明参数：共享区动作与回合钩子按它开。
+        policy: &str,
         workspace: &crate::units::business::session_model::api::WorkspaceDecl,
     ) -> (AgentSession, Vec<SessionEvent>) {
         // 形态按登记处解析；通道已在前置判据里解析成功，这里不再有"没有通道"的分支。
@@ -297,6 +308,7 @@ impl Turn {
                 system_tools: &shape.system_tools,
                 abilities: &abilities,
                 profile: &shape.kind,
+                policy,
                 workspace,
             },
             channel,

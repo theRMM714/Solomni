@@ -218,10 +218,10 @@ pub struct HistoryView {
     /// 目的：谁编排的（子会话 = 父会话名）：侧栏据此把子会话缩进挂在父会话下。
     #[serde(default)]
     pub parent: Option<String>,
-    /// 目的：外部工作区根；None = 产品内布局。侧栏据此把删除文案说成“只删记录”。
+    /// 目的：这一会话所在**工作区**的 id（整棵树同一个 id）；布局与外部根在工作区记录里。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<String>,
-    /// 目的：绑定外部工作区但根已不可达（侧栏标红、禁止打开）。
+    /// 目的：这条记录指的工作区已不在（侧栏标红、禁止打开）；由 work 视图按工作区记录判定。
     #[serde(default)]
     pub workspace_missing: bool,
     /// 目的：运行态（`active` / `stopped` / `archived`）：侧栏据此标出已停止 / 已归档的会话

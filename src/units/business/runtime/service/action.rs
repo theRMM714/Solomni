@@ -590,12 +590,15 @@ impl Core {
             delegate,
             sandbox,
             permission: spec.permission,
+            // 工作区是**已有实体**的 id：会话挂进去，不在这里造目录。
             workspace: spec
                 .workspace
                 .as_deref()
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
-                .map(std::path::PathBuf::from),
+                .map(str::to_string),
+            // 外部根是**工作区**的属性：只有新建工作区时才有意义（加进已有工作区时由它决定）。
+            root: spec.root.clone(),
             bench: spec.bench.clone(),
             freshness: spec.freshness,
         };
