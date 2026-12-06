@@ -154,21 +154,18 @@ pub fn tree_meta_with(
     Ok(out)
 }
 
-/// 目的：这条会话的共享 guest 租约；空 = 本机侧，或代理父会话自己没有 guest。
-/// 约束：一个主会话树一台 guest；proxy 父会话没有 guest，它的每个子工作临时各占一台。
-pub fn guest_lease(meta: &SessionMeta, top: &SessionMeta) -> Option<String> {
+/// 目的：这棵会话树的共享 guest 租约；None = 本机侧（没有 guest）。
+/// 约束：一个主会话树一台 guest，整棵树（含代理根与子工作）共用顶层那台，租约 = 顶层工作名。
+pub fn guest_lease(top: &SessionMeta) -> Option<String> {
     if !top.facts.on_guest() {
-        return None;
-    }
-    if top.is_proxy() && meta.parent.is_none() {
         return None;
     }
     Some(top.name.clone())
 }
 
 /// 目的：这台会话的**共享 guest 作用域**——(guest 租约, 该租约对应的会话 meta)。
-/// 约束：一个主会话树一台 guest；proxy 父会话没有 guest，它的每个子工作临时各占一台。
-///   host 侧 / proxy 父会话 = None；其余 = (租约, 作用域根 meta)。
+/// 约束：一个主会话树一台 guest，整棵树（含代理根与子工作）共用顶层那台。
+///   host 侧 = None；其余 = (租约, 作用域根 meta)。
 pub fn guest_scope(
     history: &dyn History,
     meta: &SessionMeta,
@@ -183,8 +180,8 @@ pub fn guest_scope(
     } else {
         history.meta(&root)?
     };
-    // 租约判据：proxy 父会话自己没有 guest，子工作共用代理根那台。
-    match guest_lease(meta, &top) {
+    // 租约判据：整棵树共用顶层那台（代理根与子工作同一租约）。
+    match guest_lease(&top) {
         Some(lease) => Ok(Some((lease, top))),
         None => Ok(None),
     }

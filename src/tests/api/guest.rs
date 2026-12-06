@@ -188,8 +188,8 @@ fn guest_diagnose_returns_the_guest_report_and_names_missing_guests() {
         .unwrap_err();
     assert!(err.contains("本机档"), "{}", err);
 
-    // 代理父会话：自己没有 guest，要指向子工作。
-    let err = faces
+    // 代理根：虚拟机档与子工作共用顶层那台 guest，本身就可诊断（不再指向子工作）。
+    let v = match faces
         .actions
         .act(ActionCall {
             id: "guest_diagnose".to_string(),
@@ -197,8 +197,12 @@ fn guest_diagnose_returns_the_guest_report_and_names_missing_guests() {
             caller: Caller::User,
             out: Output::Final,
         })
-        .unwrap_err();
-    assert!(err.contains("代理父会话"), "{}", err);
+        .expect("代理根虚拟机档可诊断")
+    {
+        Acted::Done(v) => v,
+        _ => panic!("诊断要给结构化结果"),
+    };
+    assert_cpu_and_memory_sections(&v);
 }
 
 fn assert_cpu_and_memory_sections(v: &serde_json::Value) {

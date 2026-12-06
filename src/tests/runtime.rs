@@ -521,7 +521,11 @@ pub(crate) fn external_root_choices_follow_target_acls() {
         if has(&pb.decl.capabilities, PolicyCapability::TargetAcls) {
             assert!(!pe.available, "{} 靠目标 ACL，外部根下要不可选", pb.decl.id);
             assert!(pe.refusal.contains("外部目录"), "{:?}", pe.refusal);
-            assert!(pe.refusal.contains("虚拟机档"), "要给出改法：{:?}", pe.refusal);
+            assert!(
+                pe.refusal.contains("虚拟机档"),
+                "要给出改法：{:?}",
+                pe.refusal
+            );
         } else {
             assert_eq!(
                 pb.available, pe.available,

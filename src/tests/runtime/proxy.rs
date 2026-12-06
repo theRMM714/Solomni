@@ -753,6 +753,120 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
     }
 }
 
+/// 目的：虚拟机档代理根按自身名拉起共享 guest，shell 真送进那台 guest 执行——
+///   执行租约 = 代理根工作名，不再因装配时硬编空租约被「没有 guest 租约」拒掉（问题2 回归锁）。
+/// 约束：core.vm 与客机策略共用同一台 RecordingVm（起 guest 与执行落在同一实例，与生产一致）。
+#[test]
+pub(crate) fn vm_proxy_root_shell_runs_in_the_shared_guest() {
+    use crate::units::business::runtime::api::Handle;
+    use crate::units::business::runtime::service::Core;
+    use crate::units::business::sandbox::api::SandboxPolicies;
+    use crate::units::business::tools::api::{host_policy, none_policy};
+    use crate::units::business::turn::turn::api::Output;
+    use crate::units::business::vm::api::{VmTools, vm_policy};
+    let shell = r#"{"type":"tool","name":"shell","args":{"command":"echo hi"}}"#;
+    let gateway: Arc<dyn ChatGateway + Send + Sync> = Arc::new(gw(
+        BTreeMap::new(),
+        vec![shell.to_string(), "好".to_string()],
+    ));
+    let llm = test_llm(
+        Arc::clone(&gateway),
+        Arc::new(FakeCatalog::new(vec!["m".to_string()])),
+    );
+    let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
+    let vm = Arc::new(RecordingVm::default());
+    let toolexec = test_tools_svc_with(
+        Arc::new(crate::tests::builders::SilentRunner),
+        Arc::new(InMemorySysIo::new()),
+        Arc::new(NoFenceHost),
+    );
+    let policies = SandboxPolicies::new(vec![
+        host_policy(
+            toolexec.clone(),
+            Arc::new(crate::kernel::api::fence::SandboxMode::permissive()),
+        ),
+        none_policy(toolexec.clone()),
+        vm_policy(
+            crate::tests::root_dir(),
+            vm_capable_host_probe(),
+            vm.clone(),
+            Arc::new(VmTools::default),
+            None,
+        ),
+    ]);
+    let core = Core::new(
+        crate::tests::root_dir(),
+        registry_service(InMemorySettings::new(), Arc::clone(&llm)),
+        test_history(),
+        work.layout.clone(),
+        work.versions.clone(),
+        vm.clone(),
+        policies,
+        test_bench_policies_with(work.versions.clone()),
+        test_packages(Arc::new(InMemoryPackages::empty())),
+        test_provision(),
+        test_modules(Arc::new(VecSource(vec![]))),
+        Arc::new(crate::units::business::maintenance::builds::api::NoBuilds),
+        llm,
+        toolexec,
+        test_prompt(),
+        test_tools_svc(),
+        Arc::new(crate::kernel::ports::NoopLog),
+        test_host_probe(),
+        Arc::new(crate::units::business::residents::api::NoResidents),
+        Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
+        test_decls(),
+    );
+    let handle = Handle::spawn(core).expect("起核心线程");
+    let faces = Faces::from_handle(&handle);
+    let guest = crate::tests::test_guest("proxy-vm-shell");
+    let spec = WorkSpec {
+        freshness: None,
+        bench: None,
+        name: "w-proxy-vm-shell".to_string(),
+        kind: PROXY.to_string(),
+        agents: Vec::new(),
+        task: None,
+        delegate: false,
+        permission: None,
+        sandbox: decl_of(Side::Guest, Some(&guest)),
+        workspace: None,
+        root: None,
+    };
+    let (opened, _head) = faces.work.create_work(spec).expect("建虚拟机档代理会话");
+    let (meta, _) = faces.history.open(&opened.sid).expect("落盘");
+    assert_eq!(meta.facts.side, Side::Guest, "代理根落在虚拟机档");
+    faces
+        .turn
+        .say(&opened.sid, "开始", Output::Final)
+        .expect("跑一轮");
+    assert!(
+        vm.leases
+            .lock()
+            .expect("锁")
+            .iter()
+            .any(|l| l == "w-proxy-vm-shell"),
+        "代理根要按自身名拉起共享 guest：{:?}",
+        vm.leases.lock().expect("锁")
+    );
+    assert!(
+        vm.runs
+            .lock()
+            .expect("锁")
+            .iter()
+            .any(|c| c.contains("echo hi")),
+        "shell 命令要真送进 guest：{:?}",
+        vm.runs.lock().expect("锁")
+    );
+    let (_meta, events) = faces.history.open(&opened.sid).expect("打开代理会话");
+    let text = serde_json::to_string(&events).expect("转录");
+    assert!(
+        !text.contains("没有 guest 租约") && !text.contains("shell 没有执行"),
+        "虚拟机档代理 shell 不该因空租约被拒：{}",
+        text
+    );
+}
+
 /// 目的：代理会话是 `Session::Single`，有一条持续对话，所以也要显示上下文用量（窗口取核心默认模型）。
 #[test]
 pub(crate) fn proxy_session_exposes_context_usage() {

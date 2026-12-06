@@ -7,7 +7,7 @@ use super::*;
 
 impl Core {
     /// 目的：一次 guest 只读诊断的准备（毫秒级）：定位这条会话的 guest 租约。
-    /// 约束：本机档没有 guest；代理父会话自己没有 guest，要诊断它下面的某个工作。
+    /// 约束：本机档没有 guest；虚拟机档整棵树（含代理根）共用顶层那台，按该租约诊断。
     pub(crate) fn prepare_guest_diagnose(
         &self,
         sid: &str,
@@ -24,9 +24,6 @@ impl Core {
                 Arc::clone(&self.vm),
                 lease,
             )),
-            None if meta.is_proxy() && meta.parent.is_none() => {
-                Err("代理父会话本身没有 guest，请对它下面某个工作诊断".to_string())
-            }
             None => Err("这条会话没有可诊断的 guest".to_string()),
         }
     }
