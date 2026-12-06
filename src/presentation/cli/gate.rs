@@ -476,7 +476,7 @@ pub(crate) fn create_session_action(faces: &Faces, ask: SessionAsk<'_>) -> Resul
     // 多个就如实说清有哪些（CLI 不代人挑），一个都没装就交给后端给"怎么补"。
     if sandbox == crate::units::business::sandbox::api::VM_POLICY {
         // 读不到清单（比如补齐面没接入）时不给 guest：交给后端按同一份清单如实拒绝。
-        if let Ok(t) = faces.work.sandbox_choices() {
+        if let Ok(t) = faces.work.sandbox_choices(workspace.as_deref()) {
             match pick_guest(&t.guests) {
                 Some(g) => decl.params = serde_json::json!({ "guest": g }),
                 None => {

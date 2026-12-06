@@ -561,7 +561,7 @@ fn sandbox_choice(faces: &Faces, opts: &shell::Opts) -> Result<Option<String>, S
     if let Some(id) = &opts.sandbox {
         return Ok(Some(id.clone()));
     }
-    let choices = faces.work.sandbox_choices()?;
+    let choices = faces.work.sandbox_choices(opts.workspace.as_deref())?;
     let ids = choices
         .policies
         .iter()

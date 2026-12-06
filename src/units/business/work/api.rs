@@ -532,7 +532,8 @@ pub trait WorkOps: Send + Sync {
     ) -> Result<RuntimeReport, String>;
     /// 目的：新建工作时的**执行环境选择**（策略表 + guest 侧策略可用性与逐项前置）。
     /// 与「开始」的校验同源（同一把 `SandboxPolicies::readiness` 尺子），界面照抄，不自己编话。
-    fn sandbox_choices(&self) -> Result<SandboxChoices, String>;
+    /// `root` = 要落的工作区共享区根（外部目录 = Some）：靠写访问控制项成立的围栏不能拥有外部目录，据此标不可选。
+    fn sandbox_choices(&self, root: Option<&std::path::Path>) -> Result<SandboxChoices, String>;
     /// 目的：某个执行环境策略缺的依赖**怎么补**（逐条的下载清单）；`ids` 为空 = 现在缺的那些。
     /// 约束：只有策略自己登记了补齐器才成立；没有 = 如实拒绝（不是所有策略都需要装东西）。
     fn fix_plan(
@@ -555,13 +556,10 @@ pub trait WorkOps: Send + Sync {
     fn bench_choices(&self)
     -> Result<crate::units::business::workbench::api::BenchChoices, String>;
     /// 目的：把启动目录收成外部工作区根（"在哪个目录启动就用哪个目录"，建会话前判一次）。
-    /// 约束：与建会话时的 `resolve` 同一条阶梯但**不探可写**；不建目录、不落盘。
-    ///   Err 是「为什么不能当工作区」的整句文案，调用方据此回退到产品内 work/ 并说明。
-    fn ambient_workspace(
-        &self,
-        raw: &std::path::Path,
-        sandbox: &crate::units::business::sandbox::api::SandboxDecl,
-    ) -> Result<PathBuf, String>;
+    /// 约束：与建会话时的 `resolve` 同一条阶梯但**不探可写**；不建目录、不落盘；不判执行环境档位
+    ///   （档位兼容性留到建会话 / 选执行环境时判）。Err 是「为什么不能当工作区」的整句文案，
+    ///   调用方据此回退到产品内 work/ 并说明。
+    fn ambient_workspace(&self, raw: &std::path::Path) -> Result<PathBuf, String>;
 }
 
 /// 目的：一个会话类型在界面上的样子（新建向导的逐个选项）。

@@ -112,8 +112,9 @@ impl WorkOps for Handle {
         self.call(move |core| Ok(core.runtime_report(&sandbox)))
     }
 
-    fn sandbox_choices(&self) -> Result<SandboxChoices, String> {
-        self.call(|core| Ok(core.sandbox_choices()))
+    fn sandbox_choices(&self, root: Option<&std::path::Path>) -> Result<SandboxChoices, String> {
+        let root = root.map(|p| p.to_path_buf());
+        self.call(move |core| Ok(core.sandbox_choices(root.as_deref())))
     }
 
     fn fix_plan(
@@ -160,14 +161,9 @@ impl WorkOps for Handle {
         self.call(|core| Ok(core.bench_choices()))
     }
 
-    fn ambient_workspace(
-        &self,
-        raw: &std::path::Path,
-        sandbox: &SandboxDecl,
-    ) -> Result<std::path::PathBuf, String> {
+    fn ambient_workspace(&self, raw: &std::path::Path) -> Result<std::path::PathBuf, String> {
         let raw = raw.to_path_buf();
-        let sandbox = sandbox.clone();
-        self.call(move |core| core.ambient_workspace(&raw, &sandbox))
+        self.call(move |core| core.ambient_workspace(&raw))
     }
 }
 

@@ -152,7 +152,7 @@ pub(crate) fn creating_a_vm_session_does_not_block_the_core() {
     // 让 boot 真的开始，再问核心一件小事：它必须立刻回，而不是等 400ms。
     std::thread::sleep(std::time::Duration::from_millis(80));
     let t0 = std::time::Instant::now();
-    let answered = faces.work.sandbox_choices();
+    let answered = faces.work.sandbox_choices(None);
     let waited = t0.elapsed();
     let created = creator.join().expect("线程没崩").expect("建会话");
     assert!(answered.is_ok(), "核心要能应答");
@@ -473,7 +473,8 @@ pub(crate) fn vm_edit_from_host_to_vm_keeps_external_workspace_mounts() {
 }
 
 /// 目的：靠写访问控制项成立的本机围栏只授本产品拥有的目录——外部根当共享区要在创建时就拒，并说清改法。
-/// 约束：拒的时候不留半成品（空工作区目录、会话记录都不该出现）；启动目录那条同一条尺子（`ambient_workspace`）。
+/// 约束：拒的时候不留半成品（空工作区目录、会话记录都不该出现）；启动目录探测（`ambient_workspace`）与档位无关，
+///   外部目录照样能收成工作区根——档位兼容性只在建会话 / 选执行环境时判。
 #[cfg(windows)]
 #[test]
 pub(crate) fn acl_fence_refuses_external_root() {
@@ -488,11 +489,57 @@ pub(crate) fn acl_fence_refuses_external_root() {
         !product.join("workspaces").join("wx").exists(),
         "被拒时不留空工作区"
     );
-    let sandbox = crate::units::business::sandbox::api::SandboxDecl::host();
-    let err = core
-        .ambient_workspace(&external, &sandbox)
-        .expect_err("启动目录同一条尺子");
-    assert!(err.contains("不能这样授"), "{err}");
+    // 启动目录探测与档位解耦：外部目录照样能收成工作区根（本机围栏的拒绝只发生在建会话时）。
+    let root = core
+        .ambient_workspace(&external)
+        .expect("启动目录探测不判档位，外部目录能当工作区根");
+    assert_eq!(root.file_name(), external.file_name(), "{}", root.display());
+}
+
+/// 目的：执行环境候选按工作区共享区根判逐档可用性——靠写访问控制项成立的围栏不能拥有外部目录，
+///   这一档在外部根工作区下标不可选并说清改法；不靠目标 ACL 的档可用性不随外部根改变。
+/// 约束：与创建落点（`resolve_place`）同源（`fences_owned_targets`）；不带根（None）时只按机器级判。
+#[cfg(not(target_os = "macos"))]
+#[test]
+pub(crate) fn external_root_choices_follow_target_acls() {
+    use crate::units::business::sandbox::api::{HOST_POLICY, PolicyCapability, has};
+    use crate::units::business::work::api::{SandboxChoice, SandboxChoices};
+    let engine = FakeEngine::new();
+    let (core, _product, external, _guest) = core_for_external_vm("ext-choices", engine);
+    fn pick<'a>(choices: &'a SandboxChoices, id: &str) -> &'a SandboxChoice {
+        choices
+            .policies
+            .iter()
+            .find(|p| p.decl.id == id)
+            .expect("策略要在候选表里")
+    }
+    let bare = core.sandbox_choices(None);
+    let ext = core.sandbox_choices(Some(&external));
+    // 逐档不变式：带目标 ACL 的档在外部根下不可选 + 给改法；其余档可用性不随外部根改变。
+    for pb in &bare.policies {
+        let pe = pick(&ext, &pb.decl.id);
+        if has(&pb.decl.capabilities, PolicyCapability::TargetAcls) {
+            assert!(!pe.available, "{} 靠目标 ACL，外部根下要不可选", pb.decl.id);
+            assert!(pe.refusal.contains("外部目录"), "{:?}", pe.refusal);
+            assert!(pe.refusal.contains("虚拟机档"), "要给出改法：{:?}", pe.refusal);
+        } else {
+            assert_eq!(
+                pb.available, pe.available,
+                "{} 不靠目标 ACL，外部根不该改变可用性",
+                pb.decl.id
+            );
+        }
+    }
+    // 本机围栏不带根时按机器级判（测试替身围栏机制全可用）→ 可选。
+    assert!(
+        pick(&bare, HOST_POLICY).available,
+        "不带根时本机围栏按机器级判可选"
+    );
+    #[cfg(windows)]
+    assert!(
+        !pick(&ext, HOST_POLICY).available,
+        "Windows 本机围栏靠目标 ACL，外部根下要不可选"
+    );
 }
 
 /// 目的：删掉绑定了外部工作区的虚拟机档会话：guest 被销毁、会话目录被清掉，外部目录里的文件一个不少。
@@ -583,7 +630,7 @@ pub(crate) fn vm_tool_paths_follow_provisioned_packages_without_restart() {
 
     // 没登记：按项目内补齐的那一个判 → 这一项成立，且文案说清是按哪条路找到的。
     let core = runtime_rooted(&root, InMemorySettings::new(), Arc::clone(&provision));
-    let choices = core.sandbox_choices();
+    let choices = core.sandbox_choices(None);
     let qemu = choices
         .policies
         .iter()
@@ -604,7 +651,7 @@ pub(crate) fn vm_tool_paths_follow_provisioned_packages_without_restart() {
         Arc::clone(&provision),
     );
     let qemu = registered
-        .sandbox_choices()
+        .sandbox_choices(None)
         .policies
         .into_iter()
         .flat_map(|p| p.needs)

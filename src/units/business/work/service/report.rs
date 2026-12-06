@@ -78,9 +78,11 @@ impl Work {
     ///  为什么单独一条读面：创建向导还没有 sid，拿不到会话配置视图；而 guest 侧的承载探针
     ///  是**与某条会话无关**的事实。
     /// 约束：没有默认执行环境——创建时必须显式选一个。
-    pub fn sandbox_choices(&self) -> SandboxChoices {
+    /// `root` = 这次要落的工作区共享区根（外部目录 = Some）：靠写访问控制项成立的围栏不能拥有外部目录，
+    ///   这一档据此标不可选（与 `resolve_place` 同源）；None = 不带工作区上下文，只按机器级判可用。
+    pub fn sandbox_choices(&self, root: Option<&std::path::Path>) -> SandboxChoices {
         SandboxChoices {
-            policies: self.policy_views(),
+            policies: self.policy_views(root),
             // 虚拟根清单是**事实**：读不到就空表（界面据此说"没有可选虚拟根"，不编造）。
             guests: self.provision.guest_bases().unwrap_or_default(),
             // 包库可用能力同样是事实：界面按它 + 虚拟根自带能力预判缺口，判据仍以后端为准。
@@ -120,9 +122,10 @@ impl Work {
     }
 
     /// 目的：把注册表里的策略逐个翻成呈现层的一项：自我介绍、逐项前置、能不能选、能不能补。
-    /// 约束：这一层不产生判断——可用性来自策略自己的 `machine`，补齐能力来自它自己的 `fixer`；
+    /// 约束：这一层不另起判据——机器可用性来自策略自己的 `machine`，补齐能力来自它自己的 `fixer`；
+    ///   「外部根 × 目标 ACL 围栏」的兼容事实与创建落点（`resolve_place`）同源（`fences_owned_targets`）；
     ///   取值域（`PolicyDecl::choices`）在这里解析成实际清单（认不出的域留空 = 手填）。
-    pub(crate) fn policy_views(&self) -> Vec<SandboxChoice> {
+    pub(crate) fn policy_views(&self, root: Option<&std::path::Path>) -> Vec<SandboxChoice> {
         // 虚拟根域：只列装齐了的（没装齐的选了也起不来；缺什么另由 provision 面板说）。
         let guests: Vec<String> = self
             .provision
@@ -152,8 +155,20 @@ impl Work {
                 // 能补 = 这个策略自己登记了补齐器（它列清单、它起作业）；缺项里哪些能装、哪些只能改本机,
                 // 由补齐器的清单与每条 requirement 的 fix 如实说明，界面不预判。
                 let fixable = self.policies.fixer(&decl.id).is_some();
-                let available = view.machine.ready();
-                let refusal = self.policies.machine_refusal(&decl.id).unwrap_or_default();
+                let machine_ready = view.machine.ready();
+                // 外部根工作区 × 靠写访问控制项成立的围栏：这一档不能拥有外部目录，与创建落点同源拒绝。
+                let external_conflict = match root {
+                    Some(root) if self.fences_owned_targets(&decl.id) => Some(root),
+                    _ => None,
+                };
+                let available = machine_ready && external_conflict.is_none();
+                let refusal = if !machine_ready {
+                    self.policies.machine_refusal(&decl.id).unwrap_or_default()
+                } else if let Some(root) = external_conflict {
+                    self.refuse_external_root_tier(root)
+                } else {
+                    String::new()
+                };
                 SandboxChoice {
                     decl,
                     needs: view.machine.requirements,

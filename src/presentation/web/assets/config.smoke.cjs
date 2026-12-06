@@ -257,9 +257,8 @@ const sandbox = {
       return jsonRes({ ok: true, deps: ["vm.virtiofsd.windows"] });
     }
     // 创建向导与配置面板都要读这张表：每个登记的策略自带可用性 / 逐项前置 / 参数取值域。
-    if (url === "/api/tiers") {
+    if (url.split("?")[0] === "/api/tiers") {
       return jsonRes({ tiers: {
-        default: "host",
         policies: [POLICY_HOST, policyVm(tiersVmAvailable, tiersVmAvailable ? [] : VM_NEEDS_STUCK, ["debian-13"]), POLICY_NONE],
         guests: [{ guest: "debian-13", label: "debian-13", os: "linux", arch: "amd64", ready: tiersGuestReady,
           missing: tiersGuestReady ? [] : ["vm.guest-runtime.linux"], install: "data/.vm/guest/debian-13", runtimes: ["python"] }],

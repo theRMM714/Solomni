@@ -189,7 +189,7 @@ async function openWizard(wsOrDraft) {
   // 执行环境：可选项、可用性、逐项前置与"能不能补"全部来自后端（GET /api/tiers 的 policies 表）；
   // 界面按表渲染，不写死任何策略名——新增一个策略只要在组合根登记，这里不用动。
   let sandboxChoices = null;
-  try { const r = await api('GET', '/api/tiers'); sandboxChoices = (r && r.tiers) || null; } catch (e) { sandboxChoices = null; }
+  try { const r = await api('GET', '/api/tiers?workspace=' + encodeURIComponent(ws.id)); sandboxChoices = (r && r.tiers) || null; } catch (e) { sandboxChoices = null; }
   const policies = (sandboxChoices && sandboxChoices.policies) || [];
   if (typeof w.sandbox !== 'string') w.sandbox = '';
   if (!w.sandboxParams || typeof w.sandboxParams !== 'object') w.sandboxParams = {};

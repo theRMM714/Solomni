@@ -274,7 +274,7 @@ impl WorkOps for FakeCore {
     ) -> Result<RuntimeReport, String> {
         self.0.clone()
     }
-    fn sandbox_choices(&self) -> Result<SandboxChoices, String> {
+    fn sandbox_choices(&self, _: Option<&std::path::Path>) -> Result<SandboxChoices, String> {
         Err("没装执行环境选择".into())
     }
     fn fix_plan(
@@ -301,11 +301,7 @@ impl WorkOps for FakeCore {
     ) -> Result<crate::units::business::workbench::api::BenchChoices, String> {
         Err("没装工作台表".into())
     }
-    fn ambient_workspace(
-        &self,
-        _: &std::path::Path,
-        _: &crate::units::business::sandbox::api::SandboxDecl,
-    ) -> Result<std::path::PathBuf, String> {
+    fn ambient_workspace(&self, _: &std::path::Path) -> Result<std::path::PathBuf, String> {
         Err("没装启动目录".into())
     }
     fn create_work(&self, _: WorkSpec) -> Result<(WorkOpened, u64), String> {

@@ -60,7 +60,13 @@ impl Work {
             sandbox: meta.sandbox.clone(),
             sandbox_locked: meta.parent.is_some(),
             bench,
-            choices: self.sandbox_choices(),
+            choices: self.sandbox_choices(
+                self.workspace
+                    .top(&meta.workspace.id)
+                    .ok()
+                    .and_then(|t| t.root)
+                    .as_deref(),
+            ),
             net: meta.access.net.on(),
             permission: self.permission_view(turn, &meta)?,
             thinking: self.thinking_view_for_root(registry, &root),

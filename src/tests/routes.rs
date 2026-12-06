@@ -301,11 +301,7 @@ impl WorkOps for FakeFaces {
             policies: Vec::new(),
         })
     }
-    fn ambient_workspace(
-        &self,
-        _: &std::path::Path,
-        _: &SandboxDecl,
-    ) -> Result<std::path::PathBuf, String> {
+    fn ambient_workspace(&self, _: &std::path::Path) -> Result<std::path::PathBuf, String> {
         Err("呈现层测试不定启动目录".into())
     }
     fn create_work(&self, _spec: WorkSpec) -> Result<(WorkOpened, u64), String> {
@@ -530,7 +526,7 @@ impl WorkOps for FakeFaces {
         self.guard()?;
         Ok(report())
     }
-    fn sandbox_choices(&self) -> Result<SandboxChoices, String> {
+    fn sandbox_choices(&self, _: Option<&std::path::Path>) -> Result<SandboxChoices, String> {
         self.guard()?;
         Ok(SandboxChoices {
             policies: Vec::new(),
@@ -1466,6 +1462,8 @@ fn success_shapes_are_pinned_per_route() {
         // 登记处动作现在都走 /api/actions/{id}（上面已有成功用例盯着这条路由的形态）。
         ("GET", "/api/settings", "", 200, "\"settings\""),
         ("GET", "/api/tiers", "", 200, "\"tiers\""),
+        // 带工作区 id 但工作区不存在：如实 404（替身的工作区表是空的）。
+        ("GET", "/api/tiers?workspace=nope", "", 404, "\"error\""),
         ("GET", "/api/history", "", 200, "\"sessions\""),
         ("GET", "/api/history/w1", "", 200, "\"meta\""),
         ("POST", "/api/history/w1/delete", "", 200, "\"ok\""),
