@@ -7,13 +7,11 @@ use super::*;
 use crate::units::business::conversation::session::api::work_root;
 
 impl Work {
-    /// 目的：这套执行环境是不是靠**对目标目录写访问控制项**成立围栏（Windows 容器围栏）：这种围栏只能授本产品拥有的目录。
-    pub(super) fn fences_owned_targets(
-        &self,
-        sandbox: &crate::units::business::sandbox::api::SandboxDecl,
-    ) -> bool {
+    /// 目的：这条执行环境策略是不是靠**对目标目录写访问控制项**成立围栏（Windows 容器围栏）：这种围栏只能授本产品拥有的目录。
+    /// 约束：判据只此一处——创建落点（`resolve_place`）与执行环境候选（`policy_views`）共用，不另起第二套。
+    pub(super) fn fences_owned_targets(&self, policy: &str) -> bool {
         self.policies
-            .of(&sandbox.policy)
+            .of(policy)
             .map(|p| {
                 crate::units::business::sandbox::api::has(
                     &p.decl().capabilities,
@@ -28,6 +26,15 @@ impl Work {
         format!(
             "本机围栏靠给目录写访问控制项成立，只对本产品拥有的目录授：工作区「{}」的共享区在外部目录 {}，不能这样授。请把共享区放进产品内（新建工作区时不填外部根），或把执行环境改成虚拟机档 / 无沙箱",
             workspace,
+            root.display()
+        )
+    }
+
+    /// 目的：选执行环境时就说清——靠写访问控制项成立的围栏不能拥有外部共享区，这一档对该工作区不可选。
+    /// 约束：与 `resolve_place` 的拒绝同源（`fences_owned_targets` + 外部根）；这里面向选档，没有工作区名。
+    pub(super) fn refuse_external_root_tier(&self, root: &std::path::Path) -> String {
+        format!(
+            "本机围栏靠给目录写访问控制项成立，只对本产品拥有的目录授：共享区在外部目录 {}，不能这样授。请把执行环境改成虚拟机档 / 无沙箱，或把共享区放进产品内",
             root.display()
         )
     }
@@ -307,7 +314,7 @@ impl Work {
                     },
                 };
                 if let Some(root) = spec.root.as_ref()
-                    && self.fences_owned_targets(&spec.sandbox)
+                    && self.fences_owned_targets(&spec.sandbox.policy)
                 {
                     return Err(self.refuse_external_root(&spec.name, root));
                 }
@@ -315,7 +322,7 @@ impl Work {
             }
         };
         if let Some(root) = top.root.as_ref()
-            && self.fences_owned_targets(&spec.sandbox)
+            && self.fences_owned_targets(&spec.sandbox.policy)
         {
             return Err(self.refuse_external_root(&top.id, root));
         }

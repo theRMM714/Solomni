@@ -23,19 +23,20 @@ impl Work {
     /// 目的：把启动目录收成外部工作区根——呈现层建会话前判一次（缺省把「在哪个目录启动」当工作区）。
     /// 约束：与建会话的 `resolve` 同一条阶梯但**不探可写**；不建目录、不落盘。
     ///   返回规范化后的根；Err 是「为什么不能当工作区」的整句文案（由呈现层回退并说明）。
-    ///   靠写访问控制项成立的围栏在这里就先回绝外部目录：呈现层据此退回产品内，不在建会话时才硬失败。
+    ///   启动目录是宿主路径，只按本机侧路径政策判，**不判执行环境档位**：本机围栏能不能拥有外部目录
+    ///   留到建会话 / 选执行环境时判（与候选读面同源），这里不预判，免得 Windows 上启动目录永远成不了工作区。
     pub(crate) fn ambient_workspace(
         &self,
         probe: &dyn HostProbe,
         raw: &std::path::Path,
-        sandbox: &crate::units::business::sandbox::api::SandboxDecl,
     ) -> Result<std::path::PathBuf, String> {
-        if self.fences_owned_targets(sandbox) {
-            return Err(self.refuse_external_root("启动目录", raw));
-        }
-        let side = self.policies.facts(sandbox)?.side;
         let product = crate::units::business::workspace::api::product_root(&self.root, probe);
-        crate::units::business::workspace::api::ambient(raw, side, &product, probe)
+        crate::units::business::workspace::api::ambient(
+            raw,
+            crate::units::pure::exec_model::api::Side::Host,
+            &product,
+            probe,
+        )
     }
 }
 

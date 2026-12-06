@@ -446,10 +446,35 @@ pub(crate) fn route(
             }))
         }
 
-        "tiers" => match faces.work.sandbox_choices() {
-            Ok(v) => ok_json(json!({ "tiers": v })),
-            Err(e) => complaint(400, e),
-        },
+        "tiers" => {
+            // 带 ?workspace=<id> = 按这个工作区的共享区根判逐档可用性（外部根 × 目标 ACL 围栏不可选）；
+            // 不带 = 只按机器级判。创建向导先建工作区再选档，故总是带。
+            let ws_id = url
+                .split('?')
+                .nth(1)
+                .unwrap_or("")
+                .split('&')
+                .find_map(|kv| kv.strip_prefix("workspace="))
+                .map(routes::url_decode)
+                .filter(|s| !s.is_empty());
+            let root = match ws_id {
+                Some(id) => {
+                    let list = match faces.work.workspaces() {
+                        Ok(list) => list,
+                        Err(e) => return complaint(400, e),
+                    };
+                    match list.into_iter().find(|w| w.id == id) {
+                        Some(w) => w.root.map(std::path::PathBuf::from),
+                        None => return complaint(404, format!("没有这个工作区：{}", id)),
+                    }
+                }
+                None => None,
+            };
+            match faces.work.sandbox_choices(root.as_deref()) {
+                Ok(v) => ok_json(json!({ "tiers": v })),
+                Err(e) => complaint(400, e),
+            }
+        }
 
         // ---- 存储空间：盘点 / 回收 / 显式清理 ----
         "storage" => match faces.storage.report() {

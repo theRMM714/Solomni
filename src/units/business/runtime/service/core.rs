@@ -669,8 +669,8 @@ impl Core {
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
-    pub fn sandbox_choices(&self) -> SandboxChoices {
-        self.work.sandbox_choices()
+    pub fn sandbox_choices(&self, root: Option<&std::path::Path>) -> SandboxChoices {
+        self.work.sandbox_choices(root)
     }
 
     /// 目的：薄转发到 `work`：某个执行环境策略缺的依赖怎么补（列清单）。
@@ -760,13 +760,8 @@ impl Core {
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
-    pub fn ambient_workspace(
-        &self,
-        raw: &std::path::Path,
-        sandbox: &SandboxDecl,
-    ) -> Result<std::path::PathBuf, String> {
-        self.work
-            .ambient_workspace(self.probe.as_ref(), raw, sandbox)
+    pub fn ambient_workspace(&self, raw: &std::path::Path) -> Result<std::path::PathBuf, String> {
+        self.work.ambient_workspace(self.probe.as_ref(), raw)
     }
 
     /// 目的：声明解析成事实（在哪一侧、哪个客机）——补编与建会话前的判定读它。

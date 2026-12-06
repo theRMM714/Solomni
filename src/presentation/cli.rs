@@ -46,9 +46,9 @@ pub(crate) fn startup_workspace(faces: &Faces, off: bool) -> Startup {
             };
         }
     };
-    // 执行环境在创建会话时选，这里只判启动目录能不能当外部工作区：按带围栏的本机档探测。
-    let sandbox = crate::units::business::sandbox::api::SandboxDecl::host();
-    match faces.work.ambient_workspace(&cwd, &sandbox) {
+    // 只判启动目录能不能当外部工作区（宿主路径政策），与执行环境档位无关：
+    // 档位兼容性（本机围栏能不能拥有外部目录）留到建会话 / 选执行环境时判。
+    match faces.work.ambient_workspace(&cwd) {
         Ok(root) if root.to_str().is_some() => Startup {
             workspace: Some(root),
             skip: None,
