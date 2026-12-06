@@ -460,6 +460,57 @@ pub(crate) fn the_proxy_session_runs_a_turn_through_the_generic_loop() {
         text
     );
 }
+/// 目的：代理席 lifting 后能验收、不产出、不发布——shell / read / work_clone 在面内（不报「没有工具」），
+///   write / work_commit 在面外（越权拒绝）。经 create_proxy → 通用成员循环钉住代理的**真实装配面**。
+#[test]
+pub(crate) fn proxy_seat_can_accept_but_cannot_write_or_publish() {
+    use crate::units::business::turn::turn::api::Output;
+
+    let (handle, faces) = super::super::ops_with(
+        vec![],
+        vec![
+            r#"{"type":"tool","name":"write","args":{"path":"x.txt","content":"y"}}"#,
+            r#"{"type":"tool","name":"work_commit","args":{}}"#,
+            r#"{"type":"tool","name":"work_clone","args":{}}"#,
+            r#"{"type":"tool","name":"shell","args":{}}"#,
+            r#"{"type":"tool","name":"read","args":{}}"#,
+            "好",
+        ],
+    );
+    let sid = handle
+        .call(|core| core.create_proxy("w-proxy-accept", 7))
+        .expect("建代理会话");
+    faces.turn.say(&sid, "开始", Output::Final).expect("跑一轮");
+    let (_meta, events) = faces.history.open(&sid).expect("打开代理会话");
+    let text = serde_json::to_string(&events).expect("转录");
+    // 面外：写面（在总表、不在本席面）与发布动作（不在总表）都拒绝。
+    assert!(
+        text.contains("没有工具 write"),
+        "write 该被越权拒绝：{}",
+        text
+    );
+    assert!(
+        text.contains("未知工具：work_commit"),
+        "work_commit 该被拒绝（代理无 shared-write）：{}",
+        text
+    );
+    // 面内：work_clone 真的执行（忠实快照回执）；拒绝回执列出的可用面含读面 + shell + work_clone，共 11 个。
+    assert!(
+        text.contains("已克隆到沙箱"),
+        "work_clone 该在面内并执行：{}",
+        text
+    );
+    assert!(
+        text.contains("可用：read、list、grep、shell、work_clone"),
+        "代理验收面该含 read/list/grep/shell/work_clone：{}",
+        text
+    );
+    assert!(
+        text.contains("共 11 个"),
+        "代理面 = 六会话工具 + 读面三 + shell + work_clone：{}",
+        text
+    );
+}
 /// 目的：子会话停下 → 通知代理（只写一条通知行，**不转发子会话转录**）。
 #[test]
 pub(crate) fn a_finished_child_notifies_the_proxy_without_dumping_its_transcript() {

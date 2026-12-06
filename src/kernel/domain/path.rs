@@ -1,10 +1,12 @@
 //! 目的：路径的对外书写形式——一律用 /；以及 Windows 扩展前缀的还原与 UNC 形态识别（纯逻辑）。
-//! 管：把路径拼成跨平台可读的字符串（提示词、回执与 API 用）；\\?\ 前缀还原成用户能认的写法；判定与拆分 UNC。
+//! 管：把路径拼成跨平台可读的字符串（提示词、回执与 API 用）；\\?\ 前缀还原成用户能认的写法；判定与拆分 UNC；
+//!   共享区相对路径的校验与拼接（clean_rel / validate_paths / join_rel）。
 //! 不管：真实文件系统访问（在 kernel::detail）；把用户输入解析回路径。
-//! 联动：各处拼对外路径时调用 slash；native / is_unc / unc_parts 由绑定校验、围栏与路径桥共用（与 R9 同源）。
+//! 联动：各处拼对外路径时调用 slash；native / is_unc / unc_parts 由绑定校验、围栏与路径桥共用（与 R9 同源）；
+//!   clean_rel / join_rel 由 versions 工作区入口与 tools 的 work_clone 共用（纯路径原语，跨单元不各写一份）。
 
 use std::ffi::OsString;
-use std::path::{Component, PathBuf, Prefix};
+use std::path::{Component, Path, PathBuf, Prefix};
 
 #[cfg(windows)]
 mod windows;
@@ -78,4 +80,51 @@ fn unc_prefix(p: &std::path::Path) -> Option<(OsString, OsString)> {
         }
         _ => None,
     }
+}
+
+/// 目的：校验一条共享区相对路径：非空、以 `/` 分隔、无空段、无 `.` / `..`、无控制字符、无反斜杠。
+///    只做路径本身的事；落在哪个根之内由调用方用 `join_rel` 之后再校验。
+pub fn clean_rel(raw: &str) -> Result<String, String> {
+    if raw.is_empty() {
+        return Err("路径不能为空".to_string());
+    }
+    if raw.contains('\\') {
+        return Err(format!("路径要用 / 分隔：{}", raw));
+    }
+    if raw.starts_with('/') {
+        return Err(format!("路径必须是共享区内的相对路径：{}", raw));
+    }
+    let mut parts: Vec<&str> = Vec::new();
+    for seg in raw.split('/') {
+        if seg.is_empty() {
+            return Err(format!("路径不能有空段或首尾斜杠：{}", raw));
+        }
+        if seg == "." || seg == ".." {
+            return Err(format!("路径不能包含 . 或 ..：{}", raw));
+        }
+        if seg.chars().any(|c| c.is_control()) {
+            return Err(format!("路径不能包含控制字符：{}", raw));
+        }
+        parts.push(seg);
+    }
+    Ok(parts.join("/"))
+}
+
+/// 目的：校验一组共享区相对路径：所有以共享区相对路径为入口的动作都先过这里。
+///   非法路径整条拒绝，不再降级成 `missing`（否则“路径写错”会被误报成“上游没有”）。
+pub fn validate_paths(paths: &[String]) -> Result<(), String> {
+    for raw in paths {
+        clean_rel(raw)?;
+    }
+    Ok(())
+}
+
+/// 目的：把一条已校验的相对路径拼到一个根下（一律用路径组件，禁止把分隔符写进字符串再拼）。
+pub fn join_rel(root: &Path, rel: &str) -> Result<PathBuf, String> {
+    let clean = clean_rel(rel)?;
+    let mut p = root.to_path_buf();
+    for seg in clean.split('/') {
+        p.push(seg);
+    }
+    Ok(p)
 }

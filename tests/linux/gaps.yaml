@@ -1,3 +1,19 @@
 # Linux 平台的缺口账（当前状态：条目存在 = 这条测试还没有；补上就删条目）。
 #
-# 当前为空。
+# 容器回环中继（shell 的 local_ports）尚未在 Linux 落地；Windows 侧已真机通过。
+
+- id: container.loopback-relay
+  scope: linux
+  level: T4
+  why: |
+    shell 的 local_ports 要让容器里的 127.0.0.2:<端口> 经宿主中继到达 127.0.0.1:<端口>：清单外连不上、
+    产品自己监听的端口（转录中心 / QGA / SMB 助手）一律拒。Windows 侧已落地并真机通过
+    （tests/windows/probes/container.rs 的 container_reaches_listed_host_ports_through_the_relay）；
+    Linux 侧的端口级回环还没实现，shell 在 Linux 容器里跑需本地端口的测试连不上宿主服务。
+  how: |
+    用 netns 只留 lo 且精确到端口：容器内 bind 127.0.0.2:<端口>，宿主按端口清单 dial 127.0.0.1:<端口>，
+    两侧用继承的匿名管道传帧（不走网络），帧协议参照 src/kernel/detail/container/windows/relay.rs
+    （OPEN / DATA / CLOSE / REFUSE）；端口清单在宿主侧校验，产品端口按「监听者 pid 在本产品进程树里」判。
+  accept: |
+    Linux 真机探针：容器内自起服务自连经中继通；清单外端口连不上；产品 / QGA / SMB 端口在容器内不可达。
+  blocked_by: 缺少 Linux 侧实现（netns 端口级回环）

@@ -17,6 +17,7 @@ impl InMemorySysIo {
             peak: AtomicUsize::new(0),
             delay_ms: 0,
             extra: Mutex::new(BTreeMap::new()),
+            volume: None,
         }
     }
 
@@ -246,6 +247,30 @@ impl SysIo for InMemorySysIo {
         }
         files.retain(|k, _| !k.starts_with(&prefix));
         Ok(())
+    }
+
+    fn copy_file(
+        &self,
+        from: &std::path::Path,
+        to: &std::path::Path,
+    ) -> Result<crate::units::business::tools::ports::CopyMethod, String> {
+        use crate::units::business::tools::ports::CopyMethod;
+        if let Some(m) = &self.fail {
+            return Err(m.clone());
+        }
+        let src = from.to_string_lossy().into_owned();
+        let dst = to.to_string_lossy().into_owned();
+        let mut files = self.files.lock().expect("锁");
+        let text = files
+            .get(&src)
+            .cloned()
+            .ok_or_else(|| format!("复制 {} 失败：不存在", from.display()))?;
+        files.insert(dst, text);
+        Ok(CopyMethod::Full)
+    }
+
+    fn volume(&self, _root: &std::path::Path) -> Option<(u64, u64)> {
+        self.volume
     }
 
     fn read_small(&self, path: &std::path::Path) -> Result<Option<String>, String> {

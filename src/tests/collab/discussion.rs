@@ -260,7 +260,7 @@ pub(crate) fn discussion_member_cannot_write_even_though_its_agent_has_the_abili
     );
     assert!(
         events.iter().any(|e| matches!(e, SessionEvent::Notice(n)
-            if n.contains("write") && n.contains("这一回合的面有 read、list、grep、shell、say、agree、leave、ask"))),
+            if n.contains("write") && n.contains("这一回合的面有 read、list、grep、shell、work_clone、say、agree、leave"))),
         "越权回执要列出这一回合实际可调的面：{:?}",
         events
     );

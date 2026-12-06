@@ -9,6 +9,5 @@ pub mod paths;
 pub mod qemu;
 pub mod reclaim;
 pub mod scan;
-pub mod space;
 pub mod state;
 pub mod survey;

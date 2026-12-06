@@ -14,9 +14,11 @@
 contracts/fence: 0
 contracts/note: 0
 detail/clock: 0
+detail/cow: 0
 detail/fs_meta: 0
 detail/io: 0
 detail/lock: 0
+detail/space: 0
 detail/unpack: 0
 domain/fs: 0
 domain/hash: 0

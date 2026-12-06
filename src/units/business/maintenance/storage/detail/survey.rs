@@ -13,7 +13,7 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use super::{guests, paths, qemu, scan, space};
+use super::{guests, paths, qemu, scan};
 
 /// 目的：按产品根盘点空间事实。
 pub struct DiskSurvey {
@@ -52,7 +52,7 @@ impl SpaceSurvey for DiskSurvey {
             categories.push(sessions(root));
             categories.push(module_outputs(root));
         }
-        let (total_bytes, free_bytes) = space::total_free(root).unwrap_or((0, 0));
+        let (total_bytes, free_bytes) = crate::kernel::api::fs::total_free(root).unwrap_or((0, 0));
         SpaceFacts {
             generated_at: now,
             total_bytes,

@@ -16,6 +16,9 @@ cases:
   - id: cargo/tests::access
     tier: T1
     note: 一席的生效面（权限链、共享区归属、沙箱清单、工具运行环境）
+  - id: cargo/tests::tools::clone
+    tier: T1
+    note: work_clone 行为契约（忠实快照 / paths 子集 / 读权限 / 磁盘守卫 / clean / 非法输入）
   - id: cargo/tests::tools::dispatch
     tier: T1
     note: 工具派发

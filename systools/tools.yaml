@@ -466,7 +466,28 @@ tools:
         type: string
         desc: 按哪个角色看；省略 = 会话 meta 里记的角色
 
-  # —— 共享区版本化工作区：agent 只写自己的沙箱，用 pull / commit / push 与主副本同步 ——
+  # —— 共享区版本化工作区：agent 只写自己的沙箱，用 clone 取忠实副本跑测试、pull / commit / push 与主副本同步 ——
+  work_clone:
+    desc: |
+      把共享区（主副本）的工作树**忠实拷进你自己的沙箱** `.clone/<label>`，供在沙箱里就地跑测试（连未提交的依赖 node_modules / target / .venv 一起拷）。
+      宿主侧批量 IO：产品进程读共享、写沙箱，与内置文件工具同一信任边界，不经容器围栏、不给共享区按会话 ACL；**不产生提交 / 基线 / refs，共享区零改动**。
+      与「拉取受管版本」的区别：那条路只拉受跟踪文件、记基线、参与版本合并；clone 是纯文件系统快照（含未跟踪文件），只为跑测试，不进版本线。
+      磁盘守卫：克隆后所在卷剩余须 ≥ 总量的 15%，不足整次拒绝并提示用 paths 收窄。
+      action=clean 永久删 `.clone/<label>` 副本（直接删文件系统，不登记回收、不可找回）。
+    params:
+      action:
+        type: string
+        values: [clone, clean]
+        default: clone
+        desc: clone（拷副本，省略即此）/ clean（永久删该 label 的副本）
+      paths:
+        type: array
+        desc: 要拷的共享区子路径数组（相对共享区、/ 分隔；文件夹整棵展开）；省略 = 整棵共享区工作树。clean 时忽略
+      label:
+        type: string
+        non_empty: true
+        default: test
+        desc: 副本名（落在沙箱 .clone/<label>）；省略 = test。只允许单层名字，不得含路径分隔符或 ..
   work_pull:
     desc: |
       把共享区（主副本）指定路径拉进**你自己的沙箱**（同一相对路径），记下拉取基线。路径以共享区为根、/ 分隔；文件或文件夹（整棵拉取）。

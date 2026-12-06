@@ -49,6 +49,15 @@
 | `src/kernel/detail/fs_meta/windows.rs` | `fs_meta` 的 Windows 后端：可执行性按文件、权限位空操作、重解析点判定、占用按长度 |
 | `src/kernel/detail/fs_meta/unix.rs` | `fs_meta` 的 Unix 后端：模式位、软链、0600、块占用、0755 脚本 |
 | `src/kernel/detail/fs_meta/other.rs` | `fs_meta` 的兜底后端：没有模式位与软链，如实降级 |
+| `src/kernel/detail/cow.rs` | 写时复制门面：`clone_file` 优先同卷共享 extent（reflink），不支持或失败返回 false 由调用方全量拷贝；按平台选中 `src/kernel/detail/cow/{linux,macos,windows,other}.rs` |
+| `src/kernel/detail/cow/linux.rs` | `cow` 的 Linux 后端：`ioctl(FICLONE)` 同卷 reflink（btrfs / xfs），失败清掉半成品 |
+| `src/kernel/detail/cow/macos.rs` | `cow` 的 macOS 后端：`clonefile` APFS 克隆，失败不落半成品 |
+| `src/kernel/detail/cow/windows.rs` | `cow` 的 Windows 后端：ReFS / Dev Drive 的 `FSCTL_DUPLICATE_EXTENTS_TO_FILE`（同卷、目标预建同长），NTFS / 跨卷失败回退 |
+| `src/kernel/detail/cow/other.rs` | `cow` 的兜底后端：如实不支持（返回 false），由调用方全量拷贝 |
+| `src/kernel/detail/space.rs` | 宿主磁盘总量 / 可用量（门面）：`total_free` 按平台选中 `src/kernel/detail/space/{unix,windows,other}.rs` |
+| `src/kernel/detail/space/unix.rs` | `space` 的 Unix 后端：`statvfs` |
+| `src/kernel/detail/space/windows.rs` | `space` 的 Windows 后端：`GetDiskFreeSpaceExW` |
+| `src/kernel/detail/space/other.rs` | `space` 的兜底后端：如实返回 None |
 | `src/kernel/detail/lock.rs` | 跨进程文件锁的协议（门面）：`lock_within` 打开锁文件、25ms 轮询 `try_lock`、有界等待；`try_lock` 非阻塞拿锁（有人持着给 `None`）；`held` 只问不拿（不建锁文件）。超时与打开失败都报原因 |
 | `src/kernel/detail/lock/tests.rs` | 文件锁协议的契约用例：真文件真句柄，拿到后第二次在等待上限内超时、放掉后可再拿（`#[cfg(test)] mod tests;` 指向） |
 | `src/kernel/detail/locus.rs` | 落点身份（门面）：按卷 + 文件 id 判同一物理对象与物理包含；平台实现在 `src/kernel/detail/locus/windows.rs` / `src/kernel/detail/locus/unix.rs` |
