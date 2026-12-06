@@ -30,11 +30,11 @@ const die = (m) => {
   console.error("[突变] " + m);
   process.exit(2);
 };
-// 分片：k/n，把同一范围的变异体均分到 n 个 job 上并行（单个范围已超过 GitHub 的 6 小时 job 上限）。
-const shard = process.env.MUTATION_SHARD || "1/1";
-if (!/^\d+\/\d+$/.test(shard)) die("MUTATION_SHARD 只认 k/n 形式（如 2/4），收到：" + shard);
+// 分片：k/n（k 从 0 起，cargo-mutants 要求 k<n），把同一范围的变异体均分到 n 个 job 上并行（单个范围已超过 GitHub 的 6 小时 job 上限）。
+const shard = process.env.MUTATION_SHARD || "0/1";
+if (!/^\d+\/\d+$/.test(shard)) die("MUTATION_SHARD 只认 k/n 形式（如 1/4），收到：" + shard);
 const [shardIndex, shardCount] = shard.split("/").map(Number);
-if (!(shardCount >= 1 && shardIndex >= 1 && shardIndex <= shardCount)) die("MUTATION_SHARD 越界：" + shard);
+if (!(shardCount >= 1 && shardIndex >= 0 && shardIndex < shardCount)) die("MUTATION_SHARD 越界（k 须满足 0<=k<n）：" + shard);
 const sharded = shardCount > 1;
 
 const plan = mutation.collect(ROOT, { scope, unit });

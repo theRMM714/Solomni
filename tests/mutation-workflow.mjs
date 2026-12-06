@@ -1,4 +1,4 @@
-// 突变工作流自检：钉住「plan 产出 → GitHub 矩阵消费」「没有分片必须失败」「报告键只认 unit」「发布先确认报告再动分支」四条契约。
+// 突变工作流自检：钉住「plan 产出 → GitHub 矩阵消费」「分片 0 起（k<n）」「没有分片必须失败」「报告键只认 unit」「发布先确认报告再动分支」等契约。
 // 为什么要单开一个自检：这三处出错时 workflow 仍是**语法合法**的（矩阵求值是 GitHub 侧运行时错误，
 // 脚本里的静默 exit 0 也不是语法问题），actionlint / zizmor 都判绿——只能靠本地断言把语义钉住。
 import assert from "node:assert/strict";
@@ -25,9 +25,9 @@ const MERGE_LIB = read("tests", "lib", "mutation-merge.js");
 
 /** 目的：把分片清单包成 GitHub 的矩阵对象；数组会被 strategy 判「A sequence was not expected」。 */
 function checkMatrixShape() {
-  const matrix = mutation.matrixOf(["1/3", "2/3", "3/3"]);
+  const matrix = mutation.matrixOf(["0/3", "1/3", "2/3"]);
   assert.ok(matrix && typeof matrix === "object" && !Array.isArray(matrix), "matrixOf 必须给对象：strategy.matrix 不接受裸数组");
-  assert.deepEqual(matrix, { include: [{ shard: "1/3" }, { shard: "2/3" }, { shard: "3/3" }] }, "分片清单必须挂在 include 下，每项一个 shard");
+  assert.deepEqual(matrix, { include: [{ shard: "0/3" }, { shard: "1/3" }, { shard: "2/3" }] }, "分片清单必须挂在 include 下，每项一个 shard");
   assert.deepEqual(mutation.matrixOf([]), { include: [] }, "空分片也要是对象（形状稳定，调用方不用分支）");
 
   // 产出端与消费端必须同形：plan 写 p.matrix，workflow 读 needs.plan.outputs.matrix。
@@ -51,6 +51,30 @@ function checkPlanOutput() {
   assert.ok(Array.isArray(plan.matrix.include), "plan.matrix.include 必须是数组");
   assert.equal(plan.matrix.include.length, plan.shards.length, "矩阵项数必须等于分片数");
   plan.shards.forEach((s, i) => assert.equal(plan.matrix.include[i].shard, s, "第 " + i + " 片必须对得上 matrix.include[" + i + "].shard"));
+}
+
+/** 目的：分片索引必须 0 起且 k<n——cargo-mutants 的 --shard 拒绝 k=n（run 46444428688 末片 n/n 被拒的根因）。 */
+function checkShardIndexBase() {
+  // plan 真跑一次：无论走计数还是 --fallback，分片都必须是 0/n…(n-1)/n（与环境是否装 cargo-mutants 无关）。
+  const run = spawnSync(process.execPath, [path.join(ROOT, "tests", "mutation-plan.mjs"), "--fallback=3"], {
+    cwd: ROOT, encoding: "utf8", timeout: 5 * 60 * 1000,
+  });
+  assert.equal(run.status, 0, "mutation-plan --fallback=3 必须跑通：" + String(run.stderr || run.stdout).slice(-400));
+  const plan = JSON.parse(read("target", "mutation-plan.json"));
+  const n = plan.shards.length;
+  assert.ok(n >= 1, "至少一片");
+  plan.shards.forEach((s, i) => assert.equal(s, i + "/" + n, "第 " + i + " 片必须 " + i + "/" + n + "（0 起连续）"));
+  assert.equal(plan.shards[0], "0/" + n, "首片必须 0/n");
+  assert.equal(plan.shards[n - 1], (n - 1) + "/" + n, "末片必须 (n-1)/n（k<n），不是 n/n");
+  // ci-mutation 校验源必须是 0<=k<n。
+  assert.ok(MUTATION_CLI.includes("shardIndex >= 0 && shardIndex < shardCount"), "ci-mutation 校验必须是 0<=k<n");
+  // 行为验证：k=n（2/2）必须在调 cargo 前就被拒、退出 2。
+  const bad = spawnSync(process.execPath, [path.join(ROOT, "tests", "ci-mutation.mjs")], {
+    cwd: ROOT, encoding: "utf8", timeout: 60 * 1000,
+    env: Object.assign({}, process.env, { MUTATION_SHARD: "2/2" }),
+  });
+  assert.equal(bad.status, 2, "MUTATION_SHARD=2/2（k=n）必须被拒、退出 2");
+  assert.ok(/越界/.test(String(bad.stderr || "")), "拒绝时要说明越界");
 }
 
 /** 目的：数变异体的解析与管道缓冲；默认 1 MiB 会让 --list 的输出 ENOBUFS 并悄悄退回固定片数。 */
@@ -85,11 +109,11 @@ function checkMergeShards(tmp) {
     if (missed) fs.writeFileSync(path.join(dir, "missed.txt"), missed + "\n");
   };
   shard("mutation-shard-0", {
-    scope: "weekly", shard: "1/2", shards: 2, status: "missed", summary: "1 个漏网", unit: null,
+    scope: "weekly", shard: "0/2", shards: 2, status: "missed", summary: "1 个漏网", unit: null,
     files: ["src/units/pure/permission/domain/permission.rs"], exitCode: 2, ms: 1000,
   }, "src/units/pure/permission/domain/permission.rs:12:5: replace == with !=");
   shard("mutation-shard-1", {
-    scope: "weekly", shard: "2/2", shards: 2, status: "all-caught", summary: "全捕获", unit: null,
+    scope: "weekly", shard: "1/2", shards: 2, status: "all-caught", summary: "全捕获", unit: null,
     files: ["src/units/pure/permission/domain/permission.rs"], exitCode: 0, ms: 900,
   });
 
@@ -140,6 +164,7 @@ function selfTest() {
   try {
     checkMatrixShape();
     checkPlanOutput();
+    checkShardIndexBase();
     checkCounting();
     checkMergeEmpty(tmp);
     checkMergeShards(tmp);
@@ -152,7 +177,7 @@ function selfTest() {
 
 try {
   selfTest();
-  console.log("突变工作流契约：矩阵对象 / 计划落盘 / 计数缓冲 / 空分片失败 / 分片合并 / 报告键 / 发布顺序 全通过");
+  console.log("突变工作流契约：矩阵对象 / 计划落盘 / 分片0起(k<n) / 计数缓冲 / 空分片失败 / 分片合并 / 报告键 / 发布顺序 全通过");
   console.log(markers.TEXT.MUTATION_WORKFLOW_OK);
 } catch (e) {
   console.error("突变工作流自检失败：" + String(e && e.message ? e.message : e));

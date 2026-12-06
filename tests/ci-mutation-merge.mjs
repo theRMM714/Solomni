@@ -13,7 +13,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 try {
   const { report, reportPath } = mergeShards(ROOT);
   console.log("[突变合并] " + report.shards + " 个分片 → " + report.status);
-  for (const s of report.shardReports) console.log("  " + (s.shard || "1/1") + " " + s.status + "：" + (s.summary || "无摘要"));
+  for (const s of report.shardReports) console.log("  " + (s.shard || "0/1") + " " + s.status + "：" + (s.summary || "无摘要"));
   console.log("[突变合并] 报告 " + path.relative(ROOT, reportPath));
 } catch (e) {
   if (e instanceof NoShardReportsError) {

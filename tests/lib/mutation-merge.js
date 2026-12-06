@@ -78,7 +78,7 @@ function mergeShards(root) {
     timeoutSecs: first.timeoutSecs,
     exitCode: EXIT[status],
     status,
-    summary: reports.map((r) => (r.body.shard || "1/1") + " " + (r.body.summary || r.body.status)).join("；"),
+    summary: reports.map((r) => (r.body.shard || "0/1") + " " + (r.body.summary || r.body.status)).join("；"),
     ms: reports.reduce((n, r) => Math.max(n, r.body.ms || 0), 0),
     log: reports.map((r) => r.body.log).filter(Boolean),
     mergedAt: new Date().toISOString(),

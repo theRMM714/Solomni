@@ -1,4 +1,5 @@
 // 突变分片计划：先数「这次要跑多少个变异体」，再把 `--shard k/n` 切成 n 片，输出 GitHub Actions 的 matrix。
+// k 从 0 起：cargo-mutants 的 --shard 要求 k<n（k=n 会被拒），所以分片是 0/n…(n-1)/n。
 // 为什么不在 workflow 里写死 4 片：片数应当由变异体总数现算（单变异体约 29s，350 个≈3h），
 // 范围变大时自动加片，范围变小时不浪费 job。
 // 只读：不动源码、不写 TEST-REPORT-*。--list 不可用（本机没装 cargo-mutants）时退回固定 --fallback 片并显式告警。
@@ -80,10 +81,10 @@ try {
 let shards;
 if (total > 0) {
   const n = Math.ceil(total / perShard);
-  shards = Array.from({ length: n }, (_, i) => i + 1 + "/" + n);
+  shards = Array.from({ length: n }, (_, i) => i + "/" + n);
 } else if (fallback > 0) {
   warn("数不出变异体，退回固定 " + fallback + " 片" + (why ? "（原因：" + why + "）" : ""));
-  shards = Array.from({ length: fallback }, (_, i) => i + 1 + "/" + fallback);
+  shards = Array.from({ length: fallback }, (_, i) => i + "/" + fallback);
 } else {
   warn("数不出变异体且禁用回退：" + why);
   process.exit(2);

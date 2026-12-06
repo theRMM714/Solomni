@@ -123,6 +123,7 @@ jobs:
 
   mutation:
     # 分片并行：每片跑同一批变异体的 1/n，各自独立给结论（merge 再拼回一份）。
+    # matrix.shard 由 plan 产出，0 起（0/n…(n-1)/n，cargo-mutants 要求 k<n）。
     name: 突变测试（${{ matrix.shard }}）
     needs: [preflight, plan]
     # plan 失败/被跳过时没有分片计划，不要靠空矩阵硬造 job（否则只剩策略求值错误）。
