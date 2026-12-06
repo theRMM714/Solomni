@@ -756,6 +756,9 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
 /// 目的：虚拟机档代理根按自身名拉起共享 guest，shell 真送进那台 guest 执行——
 ///   执行租约 = 代理根工作名，不再因装配时硬编空租约被「没有 guest 租约」拒掉（问题2 回归锁）。
 /// 约束：core.vm 与客机策略共用同一台 RecordingVm（起 guest 与执行落在同一实例，与生产一致）。
+///   macOS 的 guest 后端尚未真机验收（VERIFIED_HOSTS 只含 linux/windows），虚拟机档如实不可用，
+///   故与其余客机执行用例一样 cfg 掉 macOS。
+#[cfg(not(target_os = "macos"))]
 #[test]
 pub(crate) fn vm_proxy_root_shell_runs_in_the_shared_guest() {
     use crate::units::business::runtime::api::Handle;
