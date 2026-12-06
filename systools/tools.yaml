@@ -288,7 +288,10 @@ tools:
           仅人经呈现层可用：代理建的子会话**永远继承**父会话的执行环境（含 acknowledge）
       workspace:
         type: string
-        desc: 仅人经呈现层可用：共享区主副本绑定的外部工作区根（已存在的绝对目录）；省略 = 会话内 work/。子会话继承父会话，不接受自选
+        desc: 仅人经呈现层可用：挂进哪个**已有工作区**（按 id）；省略 = 按会话名新开一个工作区。子会话继承父会话，不接受自选
+      root:
+        type: string
+        desc: 仅人经呈现层可用：新建工作区时共享区绑的**外部根**（已存在的绝对目录）；省略 = 产品内 work/。只对新建生效——加进已有工作区（workspace）时根由那个工作区定；子会话继承父会话，不接受自选
       bench:
         type: object
         desc: |-
@@ -308,7 +311,7 @@ tools:
       request_id:
         type: string
         desc: 幂等标识（核心代理必填）：同一个 request_id 重放不会重复创建
-    human: [sandbox, workspace, permission, context_freshness, freshness_keep_percent]
+    human: [sandbox, workspace, root, permission, context_freshness, freshness_keep_percent]
   create_workspace:
     desc: |
       先建一个工作区（会话的父实体：共享区、版本库与它下面的全部会话树都在这里），再往里建会话。
