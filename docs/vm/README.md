@@ -31,9 +31,9 @@
 ## 二、执行分派与就绪
 
 > 就绪判定的**问法**在 `sandbox`（`SandboxPolicies::machine` / `readiness` / `refusal`）：本单元只实现虚拟机策略要答的那几项，会话侧（`work` / `turn` / `system`）不认策略 id、不拼判据。
-- 会话的事实是客机侧（`SandboxFacts.side == guest`）时把模块命令交给 guest；建会话 / 启用历史会话时装配并拉起，删除会话时销毁。
+- 会话的事实是客机侧（`SandboxFacts.side == guest`）时把模块命令交给 guest；建会话 / 启用历史会话时装配并拉起，删除会话时销毁（proxy 根创建时只装配，首次生成前再拉起整棵树共享的那台 guest）。
 - 改配按装配输入变化重建：模块集合 / 执行环境策略 / 虚拟根 / 定版变了才重建；只改模型或权限不重建；出站网络随会话 `AccessPlan.net`，改它会重算会话策略而不是走全局开关。
-- 一个主会话树共用一台 guest：guest 租约 = 顶层工作名（proxy 树 = 代理根名），协作 / 节点 / proxy 子工作的工具租约都指向它；主机围栏租约仍按子会话（`FencePlan.lease` 与客机租约分开：客机租约在装配期经 `sandbox::api::OpenRequest.lease` 交给执行句柄）。
+- 一个主会话树共用一台 guest：guest 租约 = 顶层工作名（proxy 树 = 代理根名），协作 / 节点 / proxy 根与其子工作的工具租约都指向它（proxy 根自己的 shell / 文件工具也在这台 guest 里执行）；主机围栏租约仍按子会话（`FencePlan.lease` 与客机租约分开：客机租约在装配期经 `sandbox::api::OpenRequest.lease` 交给执行句柄）。
 - 环境属于主会话：执行环境声明（策略 id + `params.guest` + `pins`）由人建主会话时决定，子会话只读继承；核心代理的 `create_session` 不接受模型自选环境。
 - 出站网络是会话事实（`AccessPlan.net`，由执行环境策略与权限档编译），不是全局开关：虚拟机档决定 guest 网卡；本机档由平台围栏决定（Windows `internetClient`、macOS `network-outbound`、Linux `net=false` 用 seccomp 拒绝非本地 socket；Linux `net=true` 不装网络过滤器，不限制入站 / 绑定）；`online` 要求策略声明 `net_public`，Windows 只放行公网出站，不授 private network / loopback。
 - guest 装配按整棵树聚合：plan / 沙箱 / 包冲突 / 定版取作用域根与整棵子树的并集；新子会话的包已被运行 guest 装载就直接加入，引入新包时要求树空闲后按新装配重建，不做运行包动态加载。
@@ -77,7 +77,7 @@
 - 模块工具在 guest 里只能串行（`module.yaml` 的 `tools.<名>.parallel` 不改变这一点）：同一租约一把锁、一台 guest 只有一条 QGA 命令通道；`parallel` 表达的是"可并发"的意图，在不具备并发条件的执行环境里以串行为准（不算违约）。
 
 ## 五、并发与可写层
-- 每个主会话树一条 guest 租约（固定 `-m 2048 -smp 2`）；协作子会话与 proxy 子工作都共用这一条。
+- 每个主会话树一条 guest 租约（固定 `-m 2048 -smp 2`）；协作子会话与 proxy 根及其子工作都共用这一条。
 - 同时台上限是设置项 `max_guests`（默认 2，0 = 不限制），按主会话树计数，到上限如实拒绝；同一租约重启不占新名额（见 `REGISTRY_SPEC.md` 与 `src/units/business/vm/domain/exec.rs` 的 `admit_guest`）。
 - 会话启动时用 qemu-img 在基础镜像上建一份每租约可写层（`data/.vm/overlays/<租约>.qcow2`），删会话即丢——多台并发不同写一份基础镜像；供给编排直写基础镜像（它要改的就是镜像本身，`GuestSpec.isolated = false`）。
 - 启用 = 按基础镜像重建 guest：guest 内未落到宿主挂载点（共享区 / 外部工作区 / 沙箱 / 模块目录）的改动不保留。
