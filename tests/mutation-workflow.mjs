@@ -1,4 +1,4 @@
-// 突变工作流自检：钉住「plan 产出 → GitHub 矩阵消费」「分片 0 起（k<n）」「没有分片必须失败」「报告键只认 unit」「发布先确认报告再动分支」等契约。
+// 突变工作流自检：钉住「plan 产出 → GitHub 矩阵消费」「分片 0 起（k<n）」「没有分片必须失败」「缺片必须判红」「报告键只认 unit」「发布先确认报告再动分支」等契约。
 // 为什么要单开一个自检：这三处出错时 workflow 仍是**语法合法**的（矩阵求值是 GitHub 侧运行时错误，
 // 脚本里的静默 exit 0 也不是语法问题），actionlint / zizmor 都判绿——只能靠本地断言把语义钉住。
 import assert from "node:assert/strict";
@@ -132,6 +132,40 @@ function checkMergeShards(tmp) {
   assert.equal(report.unit, null, "weekly 没有单元，unit 必须为 null");
 }
 
+/** 目的：缺片（某片超时/被取消没写报告）必须抛错判红——不能拿剩余片冒充完整结论照发（假绿）。 */
+function checkMergeIncomplete() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "solomni-mutation-incomplete-"));
+  try {
+    const shard = (name, body) => {
+      const d = path.join(dir, "target", "shards", name, "target");
+      fs.mkdirSync(d, { recursive: true });
+      fs.writeFileSync(path.join(d, "mutation-report.json"), JSON.stringify(body));
+    };
+    const body = (s) => ({ scope: "weekly", shard: s, shards: 3, status: "all-caught", summary: "全捕获", unit: null, files: [], exitCode: 0, ms: 100 });
+    // 期望 3 片，只到 0/3 与 2/3，缺 1/3（模拟该片超时被取消、没写报告）。
+    shard("mutation-shard-0", body("0/3"));
+    shard("mutation-shard-2", body("2/3"));
+    assert.throws(() => merge.mergeShards(dir), (e) => {
+      assert.ok(e instanceof merge.IncompleteShardsError, "缺片必须抛 IncompleteShardsError");
+      assert.ok(/1\/3/.test(e.message), "错误信息要指出缺 1/3");
+      assert.equal(e.expected, 3, "期望片数 3");
+      assert.equal(e.got, 2, "实收片数 2");
+      return true;
+    }, "缺片时必须抛 IncompleteShardsError");
+    assert.ok(!fs.existsSync(path.join(dir, "target", "mutation-report.json")), "缺片失败时不许留下半份报告");
+    // 入口必须把缺片判成错误（非零退出），不许静默成功。
+    assert.ok(MERGE_CLI.includes("IncompleteShardsError"), "合并入口必须识别 IncompleteShardsError");
+    assert.ok(MERGE_CLI.includes("::error title=突变分片不齐::"), "合并入口必须对缺片判红");
+    assert.ok(MERGE_LIB.includes("class IncompleteShardsError"), "合并库必须定义 IncompleteShardsError");
+    // 补齐缺片后应正常合并（证明检测不误伤完整结论）。
+    shard("mutation-shard-1", body("1/3"));
+    const ok = merge.mergeShards(dir);
+    assert.equal(ok.report.shards, 3, "补齐后 3 片正常合并");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /** 目的：报告在 ci-mutation 分支上的键——weekly 一档、unit 抽查按单元分档，别让不同单元互相覆盖。 */
 function checkReportKey() {
   assert.equal(mutation.reportKey({ scope: "weekly" }), "weekly", "weekly 的键就是 weekly");
@@ -168,6 +202,7 @@ function selfTest() {
     checkCounting();
     checkMergeEmpty(tmp);
     checkMergeShards(tmp);
+    checkMergeIncomplete();
     checkReportKey();
     checkPublishOrder();
   } finally {
@@ -177,7 +212,7 @@ function selfTest() {
 
 try {
   selfTest();
-  console.log("突变工作流契约：矩阵对象 / 计划落盘 / 分片0起(k<n) / 计数缓冲 / 空分片失败 / 分片合并 / 报告键 / 发布顺序 全通过");
+  console.log("突变工作流契约：矩阵对象 / 计划落盘 / 分片0起(k<n) / 计数缓冲 / 空分片失败 / 分片合并 / 缺片判红 / 报告键 / 发布顺序 全通过");
   console.log(markers.TEXT.MUTATION_WORKFLOW_OK);
 } catch (e) {
   console.error("突变工作流自检失败：" + String(e && e.message ? e.message : e));

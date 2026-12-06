@@ -216,8 +216,8 @@ jobs:
   merge:
     name: 合并分片报告
     needs: [preflight, mutation]
-    # 分片本身已经给出红绿；这里只把片拼回一份。某片超时被取消时缺片也照发，
-    # 但**一片报告都没有**（矩阵求值失败 / 全被跳过）合并会失败——那时没有结论可发，不能清掉上一份。
+    # 分片本身已经给出红绿；这里把片拼回一份。**缺片**（某片超时被取消没写报告，实收 < 期望）
+    # 与**一片报告都没有**（矩阵求值失败 / 全被跳过）都会让合并失败——没有完整结论可发，不能清掉或失真上一份。
     if: ${{ always() && !cancelled() && needs.mutation.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10

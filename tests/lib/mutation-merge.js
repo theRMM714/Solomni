@@ -3,6 +3,7 @@
  * 并把各片的 mutants.out/*.txt 与 outcomes.json 拼到仓库根，供 ci-mutation-publish.mjs 照原样发布。
  * 一片报告都没有时**必须失败**：矩阵求值失败或分片全被跳过时，这里若当成通过，发布环节就会把
  * ci-mutation 的上一份结论清掉（见 run 45190171729）。所以「没有分片」是不可重试的硬错，不是空跑。
+ * 缺片（某片超时/被取消没写报告）同样**必须失败**：实收片数与期望不符时若照发，weekly 结论会失真（假绿）。
  */
 "use strict";
 const fs = require("fs");
@@ -20,6 +21,17 @@ class NoShardReportsError extends Error {
   }
 }
 
+/** 「缺片」：跑了但某片超时/被取消没写报告，实收片数 < 期望——不是完整结论，不许照发。 */
+class IncompleteShardsError extends Error {
+  constructor(expected, got, missing) {
+    super("分片报告不齐：期望 " + expected + " 片，实收 " + got + " 片，缺 " + missing.join("、") + "（某片超时/被取消没写报告）；本次不产出报告，保留上一份结论");
+    this.name = "IncompleteShardsError";
+    this.expected = expected;
+    this.got = got;
+    this.missing = missing;
+  }
+}
+
 function walk(dir) {
   const out = [];
   if (!fs.existsSync(dir)) return out;
@@ -33,7 +45,7 @@ function walk(dir) {
 
 /**
  * 合并一次运行的全部分片。参数全部相对 root（CI 里是仓库根，自检里是临时目录）。
- * 返回 { report, reportPath, outDir }；没有分片时抛 NoShardReportsError。
+ * 返回 { report, reportPath, outDir }；没有分片时抛 NoShardReportsError，缺片时抛 IncompleteShardsError。
  */
 function mergeShards(root) {
   const shardsDir = path.join(root, "target", "shards");
@@ -54,6 +66,18 @@ function mergeShards(root) {
     .filter(Boolean);
 
   if (!reports.length) throw new NoShardReportsError(rel(shardsDir) || shardsDir);
+
+  // 缺片判红：期望片数取各片 body.shards 的最大值（同一次运行所有片共用 n）；
+  // 按 0 起索引核对实收片，缺任何一片都抛错——某片超时/被取消没写报告时不能拿剩余片冒充完整结论。
+  const expected = reports.reduce((m, r) => Math.max(m, Number(r.body.shards) || 1), 1);
+  const present = new Set();
+  for (const r of reports) {
+    const m = /^(\d+)\/\d+$/.exec(String(r.body.shard || ""));
+    if (m) present.add(Number(m[1]));
+  }
+  const missing = [];
+  for (let k = 0; k < expected; k++) if (!present.has(k)) missing.push(k + "/" + expected);
+  if (missing.length) throw new IncompleteShardsError(expected, reports.length, missing);
 
   const worst = reports
     .map((r) => String(r.body.status || "error"))
@@ -106,4 +130,4 @@ function mergeShards(root) {
   return { report, reportPath, outDir };
 }
 
-module.exports = { mergeShards, NoShardReportsError, ORDER, EXIT };
+module.exports = { mergeShards, NoShardReportsError, IncompleteShardsError, ORDER, EXIT };
