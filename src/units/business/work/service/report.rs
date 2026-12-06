@@ -78,7 +78,7 @@ impl Work {
     ///  为什么单独一条读面：创建向导还没有 sid，拿不到会话配置视图；而 guest 侧的承载探针
     ///  是**与某条会话无关**的事实。
     /// 约束：没有默认执行环境——创建时必须显式选一个。
-    /// `root` = 这次要落的工作区共享区根（外部目录 = Some）：靠写访问控制项成立的围栏不能拥有外部目录，
+    /// 参数：`root` 是这次要落的工作区共享区根（外部目录 = Some）：靠写访问控制项成立的围栏不能拥有外部目录，
     ///   这一档据此标不可选（与 `resolve_place` 同源）；None = 不带工作区上下文，只按机器级判可用。
     pub fn sandbox_choices(&self, root: Option<&std::path::Path>) -> SandboxChoices {
         SandboxChoices {
