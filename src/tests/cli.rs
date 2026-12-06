@@ -93,6 +93,59 @@ fn cli_can_create_a_session_without_version_control() {
     assert!(err.contains("没有这个工作台策略"), "{err}");
 }
 
+/// 目的：外部目录启动收成工作区根后，CLI 建会话把 root 经动作表送进后端——create_session
+///   声明必须认 root（人用参数），否则「没有参数 root」堵死外部工作区快速开始（启动探测与档位解耦后暴露的缺口）。
+/// 联动：systools/tools.yaml create_session.params.root、cli/gate.rs 的 args["root"]、build_new_session 解析。
+#[test]
+fn cli_session_creation_carries_the_external_root_through_the_action_table() {
+    // 隔离产品根 + 兄弟外部目录（都在 target/test-scratch 内）：外部根天然在产品根之外，互相包含校验才放行。
+    // 不用 ops_with：其产品根是仓库根，而 dev.js 注入的临时目录落在仓库内，会被互相包含校验拒掉。
+    let base = super::scratch("cli-ext-root");
+    let product = base.join("product");
+    let external = base.join("outside");
+    std::fs::create_dir_all(&product).expect("建产品根");
+    std::fs::create_dir_all(&external).expect("建外部目录");
+    let core = super::doubles::core_with_workdirs(
+        product.clone(),
+        vec![module_of("a")],
+        super::doubles::gw(BTreeMap::new(), vec![]),
+        super::doubles::real_workdirs(product.join("workspaces")),
+    );
+    let handle = crate::units::business::runtime::api::Handle::spawn(core).expect("起核心线程");
+    let faces = crate::presentation::faces::Faces::from_handle(&handle);
+    faces
+        .registry
+        .upsert_agent("甲", &["a".to_string()], "", "", "")
+        .expect("建 agent");
+    let picked = cli::pick_agents(&faces, &["甲".to_string()]).expect("点名");
+    let sid = cli::create_session_action(
+        &faces,
+        cli::SessionAsk {
+            name: Some("cli-ext"),
+            kind: "single",
+            agents: &picked,
+            task: None,
+            sandbox: "none".to_string(),
+            workspace: Some(&external),
+            bench: None,
+        },
+    )
+    .expect("外部根经动作表建会话：root 必须是已声明的人用参数");
+    let _ = sid;
+    let views = faces.work.workspaces().expect("工作区清单");
+    let bound = views
+        .iter()
+        .find_map(|w| w.root.as_deref())
+        .expect("外部根工作区要报出根");
+    // 两边都走 std 规范化再比，避开 Windows native / verbatim 显示形式差异。
+    assert_eq!(
+        std::fs::canonicalize(bound).expect("规范化报出的根"),
+        std::fs::canonicalize(&external).expect("规范化外部根"),
+        "工作区共享区落在外部目录"
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// 目的：CLI 不自己编名字——不给名字时由后端派生 `{预设 id}-{本地到分钟}`，CLI 直接用回包的 sid。
 #[test]
 fn cli_takes_the_backend_derived_session_name() {
