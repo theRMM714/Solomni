@@ -30,7 +30,7 @@ const MARKERS = [
   { text: TEXT.DEV_LOOP_OK, owner: "tests/dev-loop.mjs", meaning: "dev.js 的固定子命令表、run -- 透传口、--ambient 宿主开关与拒绝出口自检通过" },
   { text: TEXT.PINS_TOOL_OK, owner: "tests/pins-tool.mjs", meaning: "pins.js 的台账解析 / 来源推导 / 原地重写自检通过（不碰网络）" },
   { text: TEXT.ENV_BOOTSTRAP_OK, owner: "tests/env-bootstrap.mjs", meaning: "env.js 的下载 / 续传 / 结构判定 / sha256 闸自检通过；非 Windows 那部分记 [探针]" },
-  { text: TEXT.MUTATION_WORKFLOW_OK, owner: "tests/mutation-workflow.mjs", meaning: "突变工作流的矩阵形状 / 计划落盘 / 计数缓冲 / 空分片失败 / 分片合并 / 发布顺序契约自检通过" },
+  { text: TEXT.MUTATION_WORKFLOW_OK, owner: "tests/mutation-workflow.mjs", meaning: "突变工作流的矩阵形状 / 计划落盘 / 分片0起(k<n) / 计数缓冲 / 空分片失败 / 分片合并 / 缺片判红 / 发布顺序契约自检通过" },
   { text: TEXT.E2E_OK, owner: "tests/cross-platform/e2e/orchestrator.js", meaning: "L4 端到端编排通过（整跑与 ci-e2e 都按它判）" },
   { text: TEXT.E2E_FAILED, owner: "tests/cross-platform/e2e/orchestrator.js", meaning: "L4 端到端编排失败（失败证据在 e2e 日志）" },
   { text: TEXT.MUTATION_OK, owner: "tests/ci-mutation.mjs", meaning: "突变测试全捕获（手动 / 每周工作流，不参与验收）" },
