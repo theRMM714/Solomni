@@ -69,6 +69,8 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Pipes",
     "Win32_NetworkManagement_IpHelper",
     "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
 ] }
 
 [target.'cfg(not(windows))'.dependencies]

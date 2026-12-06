@@ -7,8 +7,8 @@ use crate::kernel::api::fs::{self, Fault, LockSpace};
 use crate::kernel::api::hash::{Sha256, content_hash};
 use crate::units::business::tools::api::LineRange;
 use crate::units::business::tools::ports::{
-    DirEntry, Expect, FilePage, FileRead, MAX_SCAN_LINE_BYTES, Mutation, ScanSummary, SysIo,
-    WalkEntry, WalkOpts, WriteFault, WriteOp, WriteReceipt,
+    CopyMethod, DirEntry, Expect, FilePage, FileRead, MAX_SCAN_LINE_BYTES, Mutation, ScanSummary,
+    SysIo, WalkEntry, WalkOpts, WriteFault, WriteOp, WriteReceipt,
 };
 use crate::units::business::workbench::api::Rules;
 use std::io::Read;
@@ -448,6 +448,22 @@ impl SysIo for FsSysIo {
             fs::remove_tree(path)
         })
         .map_err(|fault| fault.message)
+    }
+
+    fn copy_file(&self, from: &Path, to: &Path) -> Result<CopyMethod, String> {
+        // 先建父目录，再试写时复制快路径（同卷共享 extent）；不支持或失败回退全量拷贝（保留权限位）。
+        if let Some(dir) = to.parent() {
+            fs::ensure_dir(dir).map_err(|fault| fault.message)?;
+        }
+        if fs::clone_file(from, to) {
+            return Ok(CopyMethod::Reflink);
+        }
+        fs::copy_file(from, to).map_err(|fault| fault.message)?;
+        Ok(CopyMethod::Full)
+    }
+
+    fn volume(&self, root: &Path) -> Option<(u64, u64)> {
+        fs::total_free(root)
     }
 
     fn list(&self, path: &Path) -> Result<Vec<DirEntry>, String> {

@@ -1,7 +1,7 @@
 //! 目的：`space` 的 Unix 后端——`statvfs` 读卷总量与可用量。
 //! 管：路径所在的卷的 (total, free) 字节。
 //! 不管：预算、回收与文案。
-//! 联动：由 `src/units/storage/detail/space.rs` 按平台选中。
+//! 联动：由 `src/kernel/detail/space.rs` 按平台选中。
 
 use std::ffi::CString;
 use std::os::unix::ffi::OsStrExt;

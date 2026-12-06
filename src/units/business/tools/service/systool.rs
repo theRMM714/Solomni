@@ -1,4 +1,4 @@
-//! 目的：内置工具的**执行编排**——驱动 `SysIo` 读写盘上的文件（read / write / edit / patch / delete / list / grep）。
+//! 目的：内置工具的**执行编排**——驱动 `SysIo` 读写盘上的文件（read / write / edit / patch / delete / list / grep / clone）。
 //! 管：解析 JSON → 认工具 → 按声明校验参数 → 补缺省 → 寻址 → 调用 `domain` 的纯规则。
 //! 不管：纯规则（参数校验、回执文案、观察账本、`ToolOutcome`）在 `domain/systool.rs`。
 //! 联动：引 `ports` 的 `SysIo` 做 IO；`domain/` 不引 `ports`（见 docs/architecture/boundaries.md 的「三分法」）。
@@ -9,7 +9,7 @@ use crate::units::business::tools::ports::{Expect, Mutation, SysIo, WriteFault, 
 use crate::units::business::workbench::api::{Area, Bench};
 use crate::units::business::workbench::api::{GateItem, Need, VersionRef};
 use crate::units::pure::tool_names::api::{
-    DELETE, EDIT, GREP, LIST, PATCH, READ, REPORT, WRITE, is_freeform,
+    DELETE, EDIT, GREP, LIST, PATCH, READ, REPORT, WORK_CLONE, WRITE, is_freeform,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -115,6 +115,10 @@ pub fn execute_with_budget(
     }
     if name == DELETE {
         return delete(sb, io, obs, &args);
+    }
+    // 克隆工具：宿主侧把共享工作树拷进沙箱 scratch，不取单 path、不记共享观察（写的是私有沙箱）。
+    if name == WORK_CLONE {
+        return crate::units::business::tools::service::clone::run(sb, io, &args);
     }
     let spec = match args.get("path").and_then(|p| p.as_str()) {
         Some(p) => p.to_string(),

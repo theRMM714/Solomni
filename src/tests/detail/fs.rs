@@ -965,3 +965,84 @@ fn work_import_root_respects_workignore_and_still_takes_explicit_paths() {
     let _ = std::fs::remove_dir_all(&root);
     let _ = std::fs::remove_dir_all(&outside);
 }
+
+/// 目的：FsSysIo 的原始字节拷贝在真实磁盘上二进制保真、按需建父目录；卷余量如实返回总量与剩余。
+#[test]
+fn fs_sys_io_copies_raw_bytes_and_reports_volume() {
+    use crate::units::business::tools::ports::{CopyMethod, SysIo};
+    let root = scratch("fs-sysio-copy");
+    let io = FsSysIo::default();
+    let from = root.join("src.bin");
+    let bytes: Vec<u8> = (0u8..=255).collect();
+    std::fs::write(&from, &bytes).expect("铺源");
+    let to = root.join("deep").join("nested").join("dst.bin");
+    let method = io.copy_file(&from, &to).expect("拷贝要自动建父目录");
+    assert!(
+        matches!(method, CopyMethod::Reflink | CopyMethod::Full),
+        "方式须如实回报"
+    );
+    assert_eq!(
+        std::fs::read(&to).expect("读回"),
+        bytes,
+        "原始字节须保真（非 UTF-8 也不丢）"
+    );
+    let (total, free) = io.volume(&root).expect("真实卷应能取到余量");
+    assert!(total > 0 && free <= total, "total={total} free={free}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 目的：真实磁盘上的忠实快照——二进制保真、含未跟踪依赖、共享区零改动（FsSysIo 走内核 copy / 写时复制）。
+#[test]
+fn clone_on_real_fs_is_byte_faithful_and_leaves_shared_untouched() {
+    use crate::tests::prelude::run_builtin;
+    use crate::units::business::workbench::api::Bench;
+    let root = scratch("clone-real");
+    let shared = root.join("work");
+    let private = root.join("a1");
+    std::fs::create_dir_all(shared.join("sub")).expect("建共享子目录");
+    std::fs::create_dir_all(shared.join("node_modules")).expect("建依赖目录");
+    std::fs::create_dir_all(&private).expect("建沙箱");
+    let bin: Vec<u8> = (0u8..=255).collect();
+    std::fs::write(shared.join("a.txt"), "甲").expect("写文本");
+    std::fs::write(shared.join("sub").join("b.bin"), &bin).expect("写二进制");
+    std::fs::write(shared.join("node_modules").join("dep.js"), "依赖").expect("写未跟踪依赖");
+    let sb = Bench {
+        work_name: "demo".to_string(),
+        session: "demo".to_string(),
+        agent: "a1".to_string(),
+        shared: shared.clone(),
+        private: private.clone(),
+        modules: Default::default(),
+        module_data: Default::default(),
+        module_access: Default::default(),
+        scope: Default::default(),
+        path_codec: None,
+        filter_rules: root.join(".work").join(WORKIGNORE),
+        shared_writable: false,
+    };
+    let io = FsSysIo::default();
+    let out = run_builtin(&sb, &io, "work_clone", "{}");
+    assert!(out.ok, "{}", out.output);
+    assert!(out.output.contains("3 个文件"), "{}", out.output);
+    let copy = private.join(".clone").join("test");
+    assert_eq!(
+        std::fs::read(copy.join("a.txt")).expect("读回"),
+        "甲".as_bytes()
+    );
+    assert_eq!(
+        std::fs::read(copy.join("sub").join("b.bin")).expect("读回"),
+        bin,
+        "二进制须逐字节保真"
+    );
+    assert_eq!(
+        std::fs::read_to_string(copy.join("node_modules").join("dep.js")).expect("读回"),
+        "依赖"
+    );
+    // 共享区零改动：副本只落沙箱。
+    assert_eq!(
+        std::fs::read(shared.join("a.txt")).expect("读回"),
+        "甲".as_bytes()
+    );
+    assert!(!shared.join(".clone").exists(), "副本不该落进共享区");
+    let _ = std::fs::remove_dir_all(&root);
+}

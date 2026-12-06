@@ -230,6 +230,16 @@ pub struct ScanSummary {
 /// 目的：扫描单行时最多读多少字节；超出的部分丢掉并计入 `long_lines`。
 pub const MAX_SCAN_LINE_BYTES: usize = 64 * 1024;
 
+/// 目的：一次文件复制走了哪条路——写时复制（共享物理块，磁盘足迹近 0）还是全量拷贝。
+///    约束：只报机制，不报成败；成败由 `copy_file` 的 `Result` 给。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopyMethod {
+    /// 目的：写时复制（reflink / clonefile / extent 复制）：目标与源共享物理块，任一方改时才分裂。
+    Reflink,
+    /// 目的：全量逐字节拷贝。
+    Full,
+}
+
 /// 目的：内置文件工具的读写端口：机制在适配层，放行/寻址/越界在本单元。
 ///   读严格按 UTF-8 解码，非法字节如实标注；写一律 UTF-8；列目录只报名字/类型/大小。
 pub trait SysIo: Send + Sync {
@@ -273,6 +283,14 @@ pub trait SysIo: Send + Sync {
     fn is_dir(&self, path: &std::path::Path) -> Result<bool, String>;
     /// 删除一个文件 / 链接；`recursive=true` 时删除整棵目录（不跟随其内部的链接）。
     fn delete(&self, path: &std::path::Path, recursive: bool) -> Result<(), String>;
+    /// 目的：把一个文件按原始字节复制到新落点（二进制安全，不经 UTF-8 解码）；返回用了哪条路。
+    /// 约束：目标父目录不存在时先建；优先写时复制（同卷 reflink），不支持或失败回退全量拷贝；
+    ///   调用方只喂常规文件（遍历不跟链接），实现不必处理链接本身。
+    fn copy_file(&self, from: &std::path::Path, to: &std::path::Path)
+    -> Result<CopyMethod, String>;
+    /// 目的：查一个落点所在卷的 (总字节, 剩余字节)；取不到 = None（调用方据此跳过余量守卫）。
+    /// 约束：只读卷事实，不碰文件内容；work_clone 的磁盘守卫据此估算克隆后余量。
+    fn volume(&self, root: &std::path::Path) -> Option<(u64, u64)>;
     /// 目的：读一份小配置文本（不过哈希、不按读上限截断）：不存在 = Ok(None)。
     /// 约束：只给 `.workignore` 这类工作区级配置用；正文读取仍走 `read` / `read_page`。
     fn read_small(&self, path: &std::path::Path) -> Result<Option<String>, String>;

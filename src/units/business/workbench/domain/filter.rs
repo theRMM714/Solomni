@@ -10,7 +10,7 @@ use std::path::Path;
 /// 目的：过滤规则文件名——放在版本库目录 `.work/` 下，随会话树共享，不进共享区也不进沙箱。
 pub const WORKIGNORE: &str = ".workignore";
 
-/// 目的：创建会话时播下的初始规则：VCS 元数据与依赖缓存（用户之后可经 `work_ignore` 增删）。
+/// 目的：创建会话时播下的初始规则：VCS 元数据、依赖缓存与 clone scratch（用户之后可经 `work_ignore` 增删）。
 pub const WORKIGNORE_SEED: &str = "\
 # 工作区内容过滤：本文件决定哪些路径不算工作区内容（初始导入、未跟踪清单、提交展开与 grep 都按它）。
 # 语法同 .gitignore：一行一条规则；# 开头是注释；! 开头表示放行；/ 开头锚定工作区根；dir/ 只匹配目录。
@@ -22,7 +22,8 @@ node_modules
 target
 __pycache__
 .venv
-venv";
+venv
+.clone";
 
 /// 目的：一份规则文本编译出的匹配器（语法与 git 同源，语义不自己发明）。
 pub struct Rules {

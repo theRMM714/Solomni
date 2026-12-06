@@ -9,7 +9,7 @@
 - 管：**共享区版本化**——内容寻址的提交记录、三条线（存档线自动快照 + 各 agent 的工作线 + 主线）、推送时的文件级三方合并、三方视图与显式冲突解决、按提交点还原、留档 / 删除 / 回收、过滤名单的维护。
 - 管：**成员侧十一个工作工具**的处理器与回执：`work_pull` / `work_commit` / `work_push` / `work_sync` / `work_status` / `work_ignore` / `work_versions` / `work_diff` / `work_resolve` / `work_reset` / `work_lost` 由 `src/units/business/versions/service/work_tools.rs` 的 `WorkHandler` 认领，回执文本由 `src/units/business/versions/domain/work_tools.rs` 渲染；`work_handlers` 按工具面发放的名单现取执行者。
 - 管：**写门禁与回合边界**——`SessionWriteGate`（`WriteGate` 的实现，读版本库快照判「先读后改」）与 `VersionedDriver`（`BenchDriver` 的实现：写前拦 `work_commit` 未读的路径、写后自动存档、批末采纳并给出回执、过期读取判定），都在 `src/units/business/versions/service/driver.rs`；引擎只按驱动给的形状调，不认识版本库。
-- 管：**工作台策略 `versioned`**（`src/units/business/versions/service/policies.rs`）：自称 `name`「版本控制」与一句 `hint`（改动落成提交：可回档、留档、看差异），布局 `BenchLayout::store()`（铺 `.work` 与过滤种子），能力位 `versions`、共享区只读；带 `shared-write` 能力组时整组发 11 个 `work_*` 并给出执行者与驱动。
+- 管：**工作台策略 `versioned`**（`src/units/business/versions/service/policies.rs`）：自称 `name`「版本控制」与一句 `hint`（改动落成提交：可回档、留档、看差异），布局 `BenchLayout::store()`（铺 `.work` 与过滤种子），能力位 `versions`、共享区只读；恒发 `work_clone`（内置快照工具，处理器在 `tools` 单元、不属本单元的 11 个 `work_*`，任何版本化席都给、不需 `shared-write`），带 `shared-write` 能力组时整组追加 11 个 `work_*` 并给出执行者与驱动。
 - 管：**写门禁的版本快照** `work_gate_info(work, agent, paths)`——只回答三条事实：路径是否受管（在主线 head 树或该 agent 工作线 head 树里）、沙箱当前版本的整份 SHA-256、基线版本（工作线头优先，否则主线头）。它不加锁、不比对读账本；门禁与上下文账本在 `tools` 侧合成（`src/units/business/versions/service.rs`、`src/units/business/tools/api.rs`）。自动存档线不算受管——否则脚本随手建的 scratch 也会被纳入。
 - 不管：**目录在哪儿**——布局、沙箱、根、外部绑定投影全在 `workspace`；本单元只经 `api::Workspace` 问「共享区根 / 会话树根 / 各 agent 私沙根」与「这会话是不是外部工作区、锁文件放哪」。
 - 不管：建工作（`work`）、模块清单（`modules`）、工具面归属与授权（`tools` / `agentloop` 的流程段与角色）、会话流水（`session`）。

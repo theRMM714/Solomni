@@ -13,7 +13,7 @@ use crate::units::business::catalog::registry::api::Registry;
 use crate::units::business::agentloop::api::{AgentSession, SessionParams};
 use crate::units::business::conversation::session::api::{guest_lease_for, work_root_of};
 use crate::units::business::llm::api::{Channel, Msg};
-use crate::units::business::session_model::api::SessionMeta;
+use crate::units::business::session_model::api::{EXEC, FS_READ, SessionMeta};
 use crate::units::business::turn_state::api::Session;
 use crate::units::business::turn_state::api::Turn;
 
@@ -576,8 +576,9 @@ impl Turn {
             ),
             source_ids: &meta.spec.sources,
             system_tools: &meta.spec.system_tools,
-            // 代理发言席不是某个 agent：没有能力组，工具面只由来源（会话类型展开的 system 工具）给。
-            abilities: &[],
+            // 代理发言席是核心：给 exec（shell）与 fs-read（read/list/grep）做验收性核对（跑测试 / 看产物），
+            // 不替执行席产出；无 shared-write 故不发 work_*，work_clone 经工作区来源恒发（拷共享树进沙箱跑测试）。
+            abilities: &[EXEC.to_string(), FS_READ.to_string()],
             profile: &meta.spec.kind,
             policy: &policy,
             workspace: &meta.workspace,

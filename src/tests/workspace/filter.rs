@@ -102,7 +102,7 @@ fn check_rule_rejects_escaping_paths_and_catch_all_patterns() {
     assert!(check_rule("a\0b").is_err(), "NUL 字符要拒绝");
 }
 
-/// 目的：播种的默认名单覆盖 VCS 元数据与依赖缓存，但不把隐藏文件一律忽略。
+/// 目的：播种的默认名单覆盖 VCS 元数据、依赖缓存与 clone scratch，但不把隐藏文件一律忽略。
 #[test]
 fn seed_rules_cover_noise_dirs_but_keep_hidden_files() {
     let r = rules(WORKIGNORE_SEED);
@@ -115,6 +115,7 @@ fn seed_rules_cover_noise_dirs_but_keep_hidden_files() {
         "__pycache__",
         ".venv",
         "venv",
+        ".clone",
     ] {
         assert!(r.is_ignored(dir, true), "种子要忽略 {dir}");
         assert!(

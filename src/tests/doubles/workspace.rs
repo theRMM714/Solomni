@@ -980,4 +980,6 @@ pub(crate) struct InMemorySysIo {
     pub(crate) delay_ms: u64,
     // 指定文件的额外耗时：用来构造"后发的先完成"，验结果仍按原始顺序回填。
     pub(crate) extra: Mutex<BTreeMap<String, u64>>,
+    // 卷余量 (总, 剩余)：work_clone 磁盘守卫用例据此设值；None = 取不到（跳过守卫）。
+    pub(crate) volume: Option<(u64, u64)>,
 }

@@ -29,6 +29,7 @@ profiles:
     loop: proxy
     auto: true
     flows: []
-    # 代理：整块交给核心，工具面只有会话类型展开进来的 system 工具。
-    sources: [profile]
+    # 代理：整块交给核心——会话 system 工具 + agent 来源（exec/fs-read 做验收性核对）+ 工作区来源
+    # （work_clone 把共享工作树拷进自己的沙箱跑测试）；无 shared-write 能力组，不发十一个 work_*。
+    sources: [agent, workspace, profile]
     system_tools: [catalog_agents, create_session, send_session_message, observe_session, read_session_messages, control_session]

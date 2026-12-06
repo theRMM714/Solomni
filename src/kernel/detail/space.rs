@@ -1,7 +1,7 @@
 //! 目的：宿主磁盘总量与可用量（跨平台，不引入额外 crate）。
 //! 管：按平台选中 statvfs / GetDiskFreeSpaceExW 的薄封装；失败给 None。
-//! 不管：预算与回收策略。
-//! 联动：storage::service 用它算自动上限与最低剩余。
+//! 不管：预算与回收策略（storage）、克隆前的余量守卫阈值（tools）。
+//! 联动：经 kernel::api::fs 给 storage 盘点与 work_clone 磁盘守卫用。
 
 use std::path::Path;
 

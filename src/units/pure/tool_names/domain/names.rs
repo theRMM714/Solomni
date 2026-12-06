@@ -1,5 +1,5 @@
-//! 目的：系统工具保留名的纯词汇——九个名字常量与「内置 / 执行类 / 自由格式」的可穷举判定。
-//! 管：read / write / edit / patch / delete / list / grep / shell / submit_report 的保留名，及 is_builtin / is_exec / is_freeform / names / refuse。
+//! 目的：系统工具保留名的纯词汇——十个名字常量与「内置 / 执行类 / 自由格式」的可穷举判定。
+//! 管：read / write / edit / patch / delete / list / grep / shell / submit_report / work_clone 的保留名，及 is_builtin / is_exec / is_freeform / names / refuse。
 //! 不管：参数校验、取缺省、拼回执、观察账本（在 tools）；预算与截断（在 kernel）；名单与 `systools/tools.yaml` 的一致性由测试锁死。
 //! 联动：由 `src/units/pure/tool_names/api.rs` 导出；tools 与 agentloop 经 api 向下取用，不再横向借 tools 的词汇。
 
@@ -19,6 +19,10 @@ pub const SHELL: &str = "shell";
 ///    为什么是工具而不是正文 JSON：回报会驱动核心（判节点完成），属于核心操作（见 tools-and-roles.md）。
 pub const REPORT: &str = "submit_report";
 
+/// 目的：把共享区工作树忠实拷进私有沙箱（`.clone/<label>`）供 shell 就地跑测试；宿主侧批量 IO，不产生提交 / 基线 / refs。
+///    为什么内置：与 read / write 同一信任边界（产品进程读共享、写沙箱），不经容器围栏；`clean` 动作永久删副本、不进 GC。
+pub const WORK_CLONE: &str = "work_clone";
+
 /// 目的：内置工具名（保留名）。
 ///    模块工具不得占用这些名字：测试 `module_tools_may_not_take_builtin_names`（src/tests/modules.rs）锁死。
 pub fn is_builtin(name: &str) -> bool {
@@ -30,6 +34,7 @@ pub fn is_builtin(name: &str) -> bool {
         || name == LIST
         || name == GREP
         || name == REPORT
+        || name == WORK_CLONE
 }
 
 /// 目的：这个系统工具名是不是执行类（shell）——不是 SysIo 内置文件工具，但同样按系统工具面发放与校验。
@@ -48,6 +53,7 @@ pub fn names() -> Vec<String> {
         LIST.to_string(),
         GREP.to_string(),
         REPORT.to_string(),
+        WORK_CLONE.to_string(),
         SHELL.to_string(),
     ]
 }
@@ -76,7 +82,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reserved_names_are_the_nine_literals_in_order() {
+    fn reserved_names_are_the_ten_literals_in_order() {
         let expected: Vec<String> = [
             "read",
             "write",
@@ -86,6 +92,7 @@ mod tests {
             "list",
             "grep",
             "submit_report",
+            "work_clone",
             "shell",
         ]
         .iter()
@@ -95,8 +102,10 @@ mod tests {
     }
 
     #[test]
-    fn is_builtin_covers_file_and_report_names_only() {
-        for n in [READ, WRITE, EDIT, PATCH, DELETE, LIST, GREP, REPORT] {
+    fn is_builtin_covers_file_report_and_clone_names() {
+        for n in [
+            READ, WRITE, EDIT, PATCH, DELETE, LIST, GREP, REPORT, WORK_CLONE,
+        ] {
             assert!(is_builtin(n), "{n} 应是内置保留名");
         }
         for n in [SHELL, "", "module_tool", "readx", "Submit_Report"] {
@@ -108,7 +117,7 @@ mod tests {
     fn is_exec_is_only_shell() {
         assert!(is_exec(SHELL));
         for n in [
-            READ, WRITE, EDIT, PATCH, DELETE, LIST, GREP, REPORT, "", "shellx",
+            READ, WRITE, EDIT, PATCH, DELETE, LIST, GREP, REPORT, WORK_CLONE, "", "shellx",
         ] {
             assert!(!is_exec(n), "{n} 不应是执行类");
         }
@@ -117,7 +126,9 @@ mod tests {
     #[test]
     fn is_freeform_is_only_patch() {
         assert!(is_freeform(PATCH));
-        for n in [READ, WRITE, EDIT, DELETE, LIST, GREP, REPORT, SHELL, ""] {
+        for n in [
+            READ, WRITE, EDIT, DELETE, LIST, GREP, REPORT, WORK_CLONE, SHELL, "",
+        ] {
             assert!(!is_freeform(n), "{n} 不应是自由格式");
         }
     }

@@ -1,7 +1,7 @@
 # macos 平台的缺口账（当前状态：条目存在 = 这条测试还没有；补上就删条目）。
 #
 # 平台围栏探针（tests/macos/probes/fence.rs）与整仓全量测试都已在真机跑通；
-# 下面三条是虚拟机档 macOS 组合的机制与验收缺口（全局账 tests/gaps.yaml 不再重复）。
+# 下面是 macOS 的机制与验收缺口（虚拟机档组合三条 + 容器回环中继一条；全局账 tests/gaps.yaml 不再重复）。
 # 探针只在"本机该私有 ABI 失效"时如实跳过，并出现在报告的 envSkips 里；
 # profile 被 sandbox_init 拒绝会直接 panic（那是 profile 写错）。
 
@@ -57,3 +57,17 @@
     macOS 真机 vm 档会话跑通（模块工具在 guest 内执行、删会话销毁 guest），e2e 的 vm 场景在该平台通过。
   blocked_by: |
     需要一台 macOS 机器才能钉定 API 与验收。
+
+- id: container.loopback-relay
+  scope: macos
+  level: T4
+  why: |
+    同 Linux：shell 的 local_ports 需容器内回环中继（127.0.0.2:<端口> → 宿主 127.0.0.1:<端口>，清单外与产品端口拒）。
+    Windows 已落地；macOS 侧未实现。seatbelt 没有端口维度（不能像 netns 那样精确到端口），需另设用户态中继。
+  how: |
+    参照 Windows 的用户态中继：容器内 bind 127.0.0.2:<端口>，宿主按清单 dial 127.0.0.1:<端口>，继承管道传帧
+    （帧协议见 src/kernel/detail/container/windows/relay.rs）；端口清单宿主侧校验、产品端口按监听者 pid 判。
+    seatbelt 下回环地址的可达与隔离方式需 macOS 真机钉定。
+  accept: |
+    macOS 真机探针：容器内自起服务自连经中继通；清单外端口连不上；产品端口在容器内不可达。
+  blocked_by: 缺少 macOS 侧实现（seatbelt 无端口维度，需用户态中继）；需要一台 macOS 真机
