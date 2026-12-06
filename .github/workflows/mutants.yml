@@ -69,7 +69,7 @@ jobs:
           '
 
   plan:
-    # 先数变异体再定片数：片数由总数现算（约 350 个/片），范围变大自动加片、变小不浪费 job。
+    # 先数变异体再定片数：片数由总数现算（约 135 个/片），范围变大自动加片、变小不浪费 job。
     # 为什么不能写死：weekly 单跑超过 GitHub 的 6 小时 job 上限（实测 6h 未完成、被取消），
     # 而 `--shard k/n` 要求所有片共用同一个 n——n 只能在开跑前算出来。
     name: 数与分片
@@ -129,7 +129,8 @@ jobs:
     # plan 失败/被跳过时没有分片计划，不要靠空矩阵硬造 job（否则只剩策略求值错误）。
     if: ${{ always() && !cancelled() && needs.preflight.outputs.skip != 'true' && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    # 自设 5h：平台 job 上限 6h，实测每片约 2.5h（135 个×67s），留约 49% 余量抗耗时波动。
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
