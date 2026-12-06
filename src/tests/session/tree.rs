@@ -633,7 +633,7 @@ pub(crate) fn quick_profile_switch_updates_root_and_children_cannot_widen() {
     assert!(err.contains("更宽"), "{}", err);
 }
 
-/// 目的：guest 租约按档位与代理根派生：虚拟机档的子树共用顶层租约，代理根自己没有 guest。
+/// 目的：guest 租约按档位派生：虚拟机档整棵树（含代理根）共用顶层租约，本机档没有 guest。
 #[test]
 pub(crate) fn guest_lease_follows_the_tier_and_the_proxy_root() {
     use crate::units::business::conversation::session::api::guest_lease;
@@ -673,15 +673,13 @@ pub(crate) fn guest_lease_follows_the_tier_and_the_proxy_root() {
         }
     };
     let proxy = meta("proxy-root", None, Side::Guest, PROXY);
-    assert_eq!(guest_lease(&proxy, &proxy), None, "代理根自己没有 guest");
-    let child = meta("proxy-root--a", Some("proxy-root"), Side::Guest, MEETING);
     assert_eq!(
-        guest_lease(&child, &proxy),
+        guest_lease(&proxy),
         Some("proxy-root".to_string()),
-        "子工作共用代理根那一台"
+        "代理根虚拟机档也共用顶层那台（租约 = 自身工作名）"
     );
     let solo = meta("solo", None, Side::Guest, SINGLE);
-    assert_eq!(guest_lease(&solo, &solo), Some("solo".to_string()));
+    assert_eq!(guest_lease(&solo), Some("solo".to_string()));
     let host = meta("host", None, Side::Host, SINGLE);
-    assert_eq!(guest_lease(&host, &host), None, "本机档没有 guest");
+    assert_eq!(guest_lease(&host), None, "本机档没有 guest");
 }

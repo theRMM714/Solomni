@@ -286,6 +286,7 @@ impl Core {
             .create_proxy_with_facts(
                 &mut self.turn,
                 self.registry.as_ref(),
+                self.probe.as_ref(),
                 place,
                 crate::units::business::work::api::ProxySeed {
                     name,

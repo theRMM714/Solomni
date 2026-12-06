@@ -221,7 +221,7 @@ impl Turn {
         } else {
             // 代理会话：没有 agent（核心自己说话）；外壳由 build_proxy 装配，回放与单 agent 共用同一件。
             {
-                let mut s = self.build_proxy(meta, registry)?;
+                let mut s = self.build_proxy(meta, registry, probe)?;
                 let (history, marks, line_reply, line_ids, compacted_upto, compacted_line) =
                     replay_dialogue(events, s.tool_mode());
                 s.dialogue = history;
@@ -488,14 +488,15 @@ pub fn replay_dialogue(
 /// 目的：代理会话的装配。
 impl Turn {
     /// 目的：造一条代理会话（核心身份，私有沙箱，core 通道）。
-    /// 参数：`registry` = 登记处（core 通道从这里解析）。
+    /// 参数：`registry` = 登记处（core 通道从这里解析）；`probe` = 宿主探针（guest 翻译与租约按它派生）。
     pub fn build_proxy(
         &self,
         meta: &SessionMeta,
         registry: &dyn Registry,
+        probe: &dyn HostProbe,
     ) -> Result<AgentSession, String> {
         let channel = registry.core_channel()?;
-        self.build_proxy_with(meta, &channel, registry)
+        self.build_proxy_with(meta, &channel, registry, probe)
     }
 
     /// 目的：用已解析的通道造代理会话：私有沙箱、权限面与工具面都按 meta 取。
@@ -504,6 +505,7 @@ impl Turn {
         meta: &SessionMeta,
         channel: &Channel,
         registry: &dyn Registry,
+        probe: &dyn HostProbe,
     ) -> Result<AgentSession, String> {
         // 代理自己就是一整棵树：树名 = 工作名，落在它所属的工作区里。
         self.workspace.ensure_layout(
@@ -532,9 +534,13 @@ impl Turn {
                 work: &meta.name,
                 session: &meta.name,
                 roots: &roots,
-                // 代理发言席自己住在宿主上（文件工具也跑在宿主），不需要 guest 翻译；
-                // 但视图盘打开时仍要同一个视图写法，否则环境块渲染视图路径、寻址却按宿主根判越界。
-                codec: crate::kernel::api::view_drive::view_codec(),
+                // 代理发言席与其余成员同一把尺子：本机档用视图写法，虚拟机档给 guest↔宿主翻译器
+                // （文件工具与 shell 都跑在所选侧，视图盘打开时三处寻址用同一座桥）。
+                codec: crate::units::business::sandbox::api::path_codec_of(
+                    &self.root,
+                    probe,
+                    &meta.target(),
+                ),
                 base_scope: &crate::units::pure::permission::api::SharedScope::default(),
                 hard_deny: &[],
                 modules: &[],
@@ -555,8 +561,15 @@ impl Turn {
         // 身份是**参与者提示词**（proxy），不是某个 agent 的模块能力包：
         // 流程 / 环境 / 调用约定仍与 agent 身份同一份口径（见 workspace 的 render_system）。
         let mut params =
-            SessionParams::from_workspace(SPEAKER, &sb, &[], &meta.spec.loop_id, &meta.spec.role);
+            SessionParams::from_workspace(SPEAKER, &sb, &[], &meta.spec.loop_id, &meta.spec.role)
+                .with_guest(crate::units::business::sandbox::api::guest_os_of(
+                    &self.root,
+                    probe,
+                    &meta.target(),
+                ));
         params.seat_system = Some(crate::units::business::prompt::api::Segment::ProxySystem);
+        // 执行租约在装配之前算好：虚拟机档代理与子工作共用顶层那台 guest（本机档为空）。
+        let lease = guest_lease_for(self.history.as_ref(), meta)?;
         let member = crate::units::business::agentloop::api::MemberSpec {
             modules: &[],
             bench: &sb,
@@ -565,12 +578,12 @@ impl Turn {
             loop_id: &meta.spec.loop_id,
             role: &meta.spec.role,
             decl: &meta.sandbox,
-            lease: "",
+            lease: &lease,
             shell: self.shell_slot(&sb.session),
             env: self.member_env(
                 &[],
                 &sb,
-                crate::units::pure::exec_model::api::Side::Host,
+                meta.facts.side,
                 &crate::units::business::catalog::packages::api::PackagePlan::default(),
                 &meta.access,
             ),

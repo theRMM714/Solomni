@@ -203,6 +203,7 @@ impl Work {
             let (sid, facts) = self.create_proxy_with_facts(
                 turn,
                 registry,
+                host,
                 place,
                 ProxySeed {
                     name: &spec.name,
@@ -694,7 +695,7 @@ impl Work {
     }
 
     /// 目的：按一条会话的现状准备"确保 guest"那一段（启用、发言、成员回合共用）。
-    /// 返回：None = 本机档 / proxy 父会话 / 已有活 guest / 代拟名单还没确认；有 = 要在调用方线程跑。
+    /// 返回：None = 本机档 / 已有活 guest / 代拟名单还没确认；有 = 要在调用方线程跑。
     pub(crate) fn prepare_guest_boot(
         &self,
         turn: &Turn,
@@ -785,6 +786,7 @@ impl Work {
         &mut self,
         turn: &mut Turn,
         registry: &dyn Registry,
+        probe: &dyn HostProbe,
         place: Place,
         seed: ProxySeed<'_>,
     ) -> Result<(String, Vec<SessionEvent>), String> {
@@ -872,7 +874,7 @@ impl Work {
         }
         // 树目录与工作区都是这次建出来的一半成品：装配或落盘失败就撤干净，别留一个空树占着工作区。
         let done = (|| -> Result<(Session, Vec<SessionEvent>), String> {
-            let mut session = turn.build_proxy(&meta, registry)?;
+            let mut session = turn.build_proxy(&meta, registry, probe)?;
             let mut events = Vec::new();
             // 授予事实既是 meta 的 `delegation`（可重建），也留一条**可回放记录**：
             // 打开这条会话的人应当看得见"决定权是整块交出去的"，而不是只能去读 meta。

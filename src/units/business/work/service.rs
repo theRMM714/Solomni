@@ -156,7 +156,7 @@ impl Work {
 
 /// 目的：一次创建的准备结果——"已经建完"或"待提交"（后者等调用方线程把 guest 起起来）。
 pub(crate) enum PreparedWork {
-    /// 已经建完（代理形态：没有 guest 可等）。
+    /// 已经建完（代理形态：创建时不起 guest，首次生成前再拉起共享 guest）。
     Ready(WorkOpened),
     /// 目的：待提交——核心已占名并备好工作区与计划，慢的那一段由调用方跑；装箱避免枚举被最大变体撑大。
     Pending(Box<PendingWork>),

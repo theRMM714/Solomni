@@ -140,7 +140,7 @@ pub(crate) fn child_sessions_share_the_main_guest_and_follow_its_tier() {
     assert_eq!(updated.facts.side, Side::Guest, "子会话环境跟主会话");
 }
 
-/// 目的：proxy 树里的子工作共用代理根那一台 guest，不再每个子工作各起一台。
+/// 目的：proxy 树（含代理根自己）共用顶层那一台 guest，租约 = 顶层工作名。
 #[test]
 pub(crate) fn proxy_children_share_the_proxy_tree_guest() {
     let hist = Arc::new(InMemoryHistory::new());
@@ -193,7 +193,7 @@ pub(crate) fn proxy_children_share_the_proxy_tree_guest() {
             &hist.meta("p").expect("代理根"),
         )
         .expect("代理根租约"),
-        "",
-        "代理根自己没有 guest；由子工作按同一租约拉起"
+        "p",
+        "代理根与子工作共用同一台 guest（租约 = 顶层工作名）"
     );
 }
