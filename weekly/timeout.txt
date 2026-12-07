@@ -1,0 +1,2 @@
+# mutation-shard-4/mutants.out
+src/units/business/workspace/domain/seats.rs:69:5: replace seat_benches -> Result<Benches, String> with Ok(Default::default())
