@@ -1,5 +1,5 @@
 //! 目的：Landlock 探针：真机验收 Linux 文件系统围栏与网络开关。
-//! 管：根内写得进/根外读不到、env 不可用与坏规则分开、只读根、共享区与模块目录、node 启动读 openssl 配置、net 开关、udp 拒绝保留 unix socket、doctor。
+//! 管：根内写得进/根外读不到、env 不可用与坏规则分开、只读根、共享区与模块目录、plain 共享树可写、node 启动读 openssl 配置、net 开关、udp 拒绝保留 unix socket、doctor。
 //! 不管：目录 ACL 授权（产品在真实会话里做）。
 //! 联动：src/guard/、守门进程 --fence-run。
 
@@ -259,6 +259,48 @@ fn shared_area_is_outside_the_agent_fence() {
         "共享区不该被工具进程直接读：{}",
         ro
     );
+}
+
+/// **plain（单树直写）契约**：不版本化时共享树就是可写工作树——围栏把它当可写根整棵授，
+/// 写得进、读得到，根外照旧挡。与 versioned 的 `shared_area_is_outside_the_agent_fence` 相反：
+/// 那一条共享区在 rw 之外被挡，这一条共享区就是 rw 本身（home）。
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "非 Linux 主机：本探针只在 Linux 真机上跑"
+)]
+#[test]
+fn plain_shared_tree_is_the_writable_home() {
+    let shared = scratch("plain-shared-home");
+    let outside = scratch("plain-shared-outside");
+    let planted = shared.join("planted.txt");
+    std::fs::write(&planted, "SHARED-CONTENT").unwrap();
+    // plain 运行期形态：共享树就是可写根（home），不在只读面。
+    let spec = job_json(std::slice::from_ref(&shared), &shared, false);
+
+    // 共享树里写得进（versioned 下这一写会被挡）。
+    let ok = shared.join("out.txt");
+    let (code, _out, err, events) =
+        run_launcher_events(&spec, &format!("echo ok > {}", ok.display()), &[]);
+    if unenforced(&events, "fs") {
+        return;
+    }
+    assert_eq!(code, Some(0), "plain：共享树要写得进：{}", err);
+    assert!(ok.exists(), "plain：共享树要写得进：{}", err);
+
+    // 共享树里读得到。
+    let (rc, ro, re) = run_launcher(&spec, &format!("cat {}", planted.display()));
+    assert!(
+        ro.contains("SHARED-CONTENT"),
+        "plain：共享树要读得到：{} / {}",
+        ro,
+        re
+    );
+    assert_eq!(rc, Some(0), "{}", re);
+
+    // 根外写不进（对照：围栏仍在收窄，plain 不是把围栏拆了）。
+    let target = outside.join("pwn.txt");
+    let (_wc, _wo, _we) = run_launcher(&spec, &format!("echo x > {}", target.display()));
+    assert!(!target.exists(), "plain：共享树之外不该写得进");
 }
 
 /// **模块目录对 agent 只读**（策略层把模块根放进 `ro_tree`、只把 `userdata/` 放进 `rw`）：

@@ -1,5 +1,5 @@
 //! 目的：seatbelt 探针：真机验收 macOS 文件系统围栏与网络开关。
-//! 管：根内写得进/根外读不到、net 开关、env 不可用与 profile 被拒分开、只读根、共享区与模块目录。
+//! 管：根内写得进/根外读不到、net 开关、env 不可用与 profile 被拒分开、只读根、共享区与模块目录、plain 共享树可写。
 //! 不管：其它平台。
 //! 联动：src/guard/、守门进程 --fence-run、SOLOMNI_FENCE_PROFILE=1。
 
@@ -321,6 +321,46 @@ fn shared_area_is_outside_the_agent_fence() {
         "共享区不该被工具进程直接读：{}",
         ro
     );
+}
+
+/// **plain（单树直写）契约**：共享树就是可写工作树，写得进、读得到、根外挡。
+/// 与 versioned 的 `shared_area_is_outside_the_agent_fence` 相反。seatbelt profile 排障开关与既有探针一致；
+/// 本机 fs 围栏失效（新版 macOS 的 sandbox_init 不产生实际约束）时如实跳过。
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "非 macOS 主机：本探针只在 macOS 真机上跑"
+)]
+#[test]
+fn plain_shared_tree_is_the_writable_home() {
+    let profile: &[(&str, &str)] = &[("SOLOMNI_FENCE_PROFILE", "1")];
+    let shared = scratch("plain-shared-home");
+    let outside = scratch("plain-shared-outside");
+    let planted = shared.join("planted.txt");
+    std::fs::write(&planted, "SHARED-CONTENT").unwrap();
+    let spec = job_json(std::slice::from_ref(&shared), &shared, false);
+
+    let ok = shared.join("out.txt");
+    let (code, _out, err, events) =
+        run_launcher_events(&spec, &format!("echo ok > {}", ok.display()), profile);
+    if unenforced(&events, "fs") {
+        return;
+    }
+    assert_eq!(code, Some(0), "plain：共享树要写得进：{}", err);
+    assert!(ok.exists(), "plain：共享树要写得进：{}", err);
+
+    let (rc, ro, re) = run_launcher_env(&spec, &format!("cat {}", planted.display()), profile);
+    assert!(
+        ro.contains("SHARED-CONTENT"),
+        "plain：共享树要读得到：{} / {}",
+        ro,
+        re
+    );
+    assert_eq!(rc, Some(0), "{}", re);
+
+    let target = outside.join("pwn.txt");
+    let (_wc, _wo, _we) =
+        run_launcher_env(&spec, &format!("echo x > {}", target.display()), profile);
+    assert!(!target.exists(), "plain：共享树之外不该写得进");
 }
 
 /// **模块目录对 agent 只读**（策略层把模块根放进 `ro_tree`、只把 `userdata/` 放进 `rw`）：
