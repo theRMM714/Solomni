@@ -1,7 +1,7 @@
 # 单元地图 · workspace
 
 > 定位：workspace（工作区）逐文件职责的唯一权威；由 T0 结构审查与磁盘双向比对。
-> 效力：契约｜核对：2026-11-27｜依据：`src/units/business/workspace/api.rs`
+> 效力：契约｜核对：2026-12-07｜依据：`src/units/business/workspace/api.rs`
 
 > 本文是 **workspace** 逐文件职责的唯一权威；由 `node run-tests.js` 的 T0 结构审查与磁盘**双向比对**
 > （表里每个路径必须存在；`src/` 下每个 `.rs` 都必须出现在某一张单元地图里）。
@@ -9,10 +9,10 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/units/business/workspace/api.rs` | 入站面：`Workspace`（建 / 加入 / 清点 / 删 / 改名 / 换根工作区，外部根失联 `root_missing`，记录与共享区寻址（`shared_root`），会话树布局 `ensure_layout` / `discard_layout` / `trees` / `tree_top`，跨会话写闸路径，共享区落文件）、入参 `WorkspaceSpec`（`name` 为可选显示名）/ `PlaceCtx`、按根反查 `by_root`、实体与布局转出（`WorkspaceTop` / `topology`）、组装入口 `seat_benches`、共享区归属 `scope_from` / `edit_of` / `edit_params`、`ref_roots`、外部工作区根策略（`product_root` / `policy` / `resolve` / `ambient` / `recheck`）、不版本化的工作台策略 `plain_policy`；工作面形状与版本化能力不在这一面（在 `workbench::api` 与 `versions::api`） |
+| `src/units/business/workspace/api.rs` | 入站面：`Workspace`（建 / 加入 / 清点 / 删 / 改名 / 换根工作区，外部根失联 `root_missing`，记录与共享区寻址（`shared_root`），会话树布局 `ensure_layout` / `discard_layout` / `trees` / `tree_top`，跨会话写闸路径，共享区落文件）、入参 `WorkspaceSpec`（`name` 为可选显示名）/ `PlaceCtx`、按根反查 `by_root`、产品默认工作区 `ensure_default`（固定 id `DEFAULT_WORKSPACE_ID`）、实体与布局转出（`WorkspaceTop` / `topology`）、组装入口 `seat_benches`、共享区归属 `scope_from` / `edit_of` / `edit_params`、`ref_roots`、外部工作区根策略（`product_root` / `policy` / `resolve` / `ambient` / `recheck`）、不版本化的工作台策略 `plain_policy`；工作面形状与版本化能力不在这一面（在 `workbench::api` 与 `versions::api`） |
 | `src/units/business/workspace/service/plain.rs` | `plain` 工作台策略（`BenchPolicy` 的实现）：能力位为空、共享区可写；`plan` 不发任何工具、不给驱动——单树直写，引擎侧零版本库调用 |
 | `src/units/business/workspace/service.rs` | 门面：`WorkspaceStore` 端口只在这里（R12）；`WorkspaceService` 只做「在哪儿」的转发——台账、记录、会话树布局、文件视图、用量、外部根判定、跨会话写闸路径、共享区落文件；策略表不进字段（建工作区由调用方传） |
-| `src/units/business/workspace/service/ops.rs` | 台账用例的实现：建 / 加入 / 清点 / 删一个工作区——**一根一工作区**（create 拒同根另开、ensure 与 `by_root` 按规范化路径 + `root_locus` 认出复用）、内部键 id 取根目录 basename 或人给名并静默 `dedup_suffix`、显示名经 `validate_label`（允许重名）、策略校验（策略表当参数收）、外部根经 `roots::resolve` 解析并记 `root_locus`、改名只换显示名（id 与会话绑定不动）、换根 `rebind_root`（同路径或同 locus 无缝、异身份须显式 confirm、拒已被占的根与产品内工作区）、写记录、铺目录骨架、删除前「还有会话树」守卫；删工作区只撤自己的目录与记录，不碰外部根 |
+| `src/units/business/workspace/service/ops.rs` | 台账用例的实现：建 / 加入 / 清点 / 删一个工作区——**一根一工作区**（create 拒同根另开、ensure 与 `by_root` 按规范化路径 + `root_locus` 认出复用）、内部键 id 取根目录 basename 或人给名并静默 `dedup_suffix`（保留 `default` 不被用户同名占用）、默认工作区 `ensure_default_workspace`（固定 id `default`、内部根，首建定策略之后复用、策略对不上拒绝）、显示名经 `validate_label`（允许重名）、策略校验（策略表当参数收）、外部根经 `roots::resolve` 解析并记 `root_locus`、改名只换显示名（id 与会话绑定不动）、换根 `rebind_root`（同路径或同 locus 无缝、异身份须显式 confirm、拒已被占的根与产品内工作区）、写记录、铺目录骨架、删除前「还有会话树」守卫；删工作区只撤自己的目录与记录，不碰外部根 |
 | `src/units/business/workspace/service/roots.rs` | 外部工作区根的策略：按执行侧（host / guest）判网络路径 / 共享根 / 文件系统根 / UTF-8 与产品根的互包含（文本 + 落点身份），并做目录与可写探测；创建走 `resolve`，CLI 启动目录走 `ambient`（同一条阶梯、不探可写），加载复检走 `recheck`，三种用法共用同一份 `policy` 与 `check_bounds` |
 | `src/units/business/workspace/service/facade.rs` | `Workspace` 的唯一 trait 实现：全部用例直接委托 `WorkspaceStore`（Rust 不允许 trait impl 分块） |
 | `src/units/business/workspace/ports.rs` | 出站端口：`WorkspaceStore`（工作区记录、目录布局与会话树、外部根判定与失联判定、共享根寻址（`shared_root`）、文件清单与用量、跨会话写闸路径、共享区落文件） |

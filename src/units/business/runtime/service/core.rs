@@ -669,8 +669,12 @@ impl Core {
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
-    pub fn sandbox_choices(&self, root: Option<&std::path::Path>) -> SandboxChoices {
-        self.work.sandbox_choices(root)
+    pub fn sandbox_choices(
+        &self,
+        root: Option<&std::path::Path>,
+        bench: Option<&str>,
+    ) -> SandboxChoices {
+        self.work.sandbox_choices(root, bench)
     }
 
     /// 目的：薄转发到 `work`：某个执行环境策略缺的依赖怎么补（列清单）。
@@ -719,6 +723,14 @@ impl Core {
         &self,
     ) -> Result<Vec<crate::units::business::work::api::WorkspaceView>, String> {
         self.work.workspaces()
+    }
+
+    /// 目的：薄转发到 `work`：按根解析要复用的工作区（外部根 / 产品默认工作区）。
+    pub fn workspace_at(
+        &self,
+        root: Option<&std::path::Path>,
+    ) -> Result<Option<crate::units::business::work::api::WorkspaceView>, String> {
+        self.work.workspace_at(root)
     }
 
     /// 目的：单独开一个工作区（动作面 `create_workspace` 的落点）——外部根按虚拟侧过策略。

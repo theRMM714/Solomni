@@ -132,7 +132,7 @@ impl VersionService {
             return Err("没有可提交的改动：paths 与 deletes 都是空的".to_string());
         }
         // 外部工作区的磁盘是真相：写共享区前要核对外部改动（存档线不碰共享区）。
-        if line == CommitLine::Main && self.places.is_external(work) {
+        if line == CommitLine::Main && self.places.is_external(&self.workspace_id(work)?) {
             self.reject_external_changes(&shared, &tree, &locals)?;
         }
         let plan = match plan_commit(&index, &tree, &locals) {
@@ -691,7 +691,7 @@ impl VersionService {
             locals.insert(ch.path.clone(), value);
         }
         // 外部工作区的磁盘是真相：合并要写共享区，先核对外部改动。
-        if self.places.is_external(work) {
+        if self.places.is_external(&self.workspace_id(work)?) {
             self.reject_external_changes(&shared, &theirs, &locals)?;
         }
         // 对象：工作线提交时已把内容灌进版本库，这里只核对对象还在（缺了就是版本库损坏）。

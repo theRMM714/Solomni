@@ -290,6 +290,9 @@ impl WorkOps for FakeFaces {
     fn workspaces(&self) -> Result<Vec<WorkspaceView>, String> {
         Ok(Vec::new())
     }
+    fn workspace_at(&self, _: Option<&std::path::Path>) -> Result<Option<WorkspaceView>, String> {
+        Ok(None)
+    }
     fn session_types(&self) -> Result<Vec<SessionTypeView>, String> {
         Ok(Vec::new())
     }
@@ -526,7 +529,11 @@ impl WorkOps for FakeFaces {
         self.guard()?;
         Ok(report())
     }
-    fn sandbox_choices(&self, _: Option<&std::path::Path>) -> Result<SandboxChoices, String> {
+    fn sandbox_choices(
+        &self,
+        _: Option<&std::path::Path>,
+        _: Option<&str>,
+    ) -> Result<SandboxChoices, String> {
         self.guard()?;
         Ok(SandboxChoices {
             policies: Vec::new(),

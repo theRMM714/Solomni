@@ -544,6 +544,7 @@ mod tests {
         let system = crate::tests::boot::Fake::default();
         term::feed_answers(vec![
             term::Answer::Line("你好".to_string()),
+            term::Answer::Line(String::new()),
             term::Answer::Line("host".to_string()),
             term::Answer::Interrupt,
             term::Answer::Line("/exit".to_string()),
@@ -572,12 +573,18 @@ mod tests {
         drop(handle);
     }
 
-    /// 目的：就地选执行环境时取消，不建会话、不吞掉刚输入的那句话——历史里还能找回。
+    /// 目的：就地选执行环境时取消（Ctrl+C），不建会话、不吞掉刚输入的那句话——历史里还能找回。
+    ///   空行现在是接受工作台策略预选，取消执行环境要用 Ctrl+C。
     #[test]
     fn cancelling_the_execution_environment_keeps_the_typed_line() {
         let (handle, faces) = crate::tests::ops_with(vec![], vec![]);
         let system = crate::tests::boot::Fake::default();
-        term::feed(&["你好", "", "/exit"]);
+        term::feed_answers(vec![
+            term::Answer::Line("你好".to_string()),
+            term::Answer::Line(String::new()),
+            term::Answer::Interrupt,
+            term::Answer::Line("/exit".to_string()),
+        ]);
         let (exit, lines) = term::capture(|| {
             run(
                 faces,
@@ -598,6 +605,42 @@ mod tests {
         assert!(
             !lines.iter().any(|l| l.contains("用户选定了代理形态")),
             "取消就不建会话：{lines:?}"
+        );
+        drop(handle);
+    }
+    /// 目的：无根快速对话复用产品默认工作区——第二条裸文本不再另建，明示复用同一工作区。
+    ///   用 --no-sandbox 旗标跳过问卷（派生 plain），聚焦复用判定本身。
+    #[test]
+    fn bare_text_reuses_the_default_workspace_across_sessions() {
+        let (handle, faces) = crate::tests::ops_with(vec![], vec![]);
+        let system = crate::tests::boot::Fake::default();
+        term::feed_answers(vec![
+            term::Answer::Line("第一句".to_string()),
+            term::Answer::Interrupt,
+            term::Answer::Line("第二句".to_string()),
+            term::Answer::Interrupt,
+            term::Answer::Line("/exit".to_string()),
+        ]);
+        let (exit, lines) = term::capture(|| {
+            run(
+                faces,
+                49181,
+                true,
+                false,
+                Startup::default(),
+                false,
+                Some("none".to_string()),
+                &system,
+            )
+        });
+        assert!(matches!(exit, CliExit::Exit));
+        assert!(
+            lines.iter().any(|l| l.contains("复用工作区")),
+            "第二条裸文本要明示复用而非另建：{lines:?}"
+        );
+        assert!(
+            lines.iter().any(|l| l.contains("默认工作区")),
+            "复用的是产品默认工作区：{lines:?}"
         );
         drop(handle);
     }

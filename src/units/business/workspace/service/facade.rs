@@ -29,6 +29,14 @@ impl Workspace for WorkspaceService {
         self.ensure_workspace(spec, place, bench)
     }
 
+    fn ensure_default(
+        &self,
+        policy: &str,
+        bench: &dyn crate::units::business::workbench::api::BenchPolicies,
+    ) -> Result<WorkspaceTop, String> {
+        self.ensure_default_workspace(policy, bench)
+    }
+
     fn by_root(&self, root: &std::path::Path) -> Result<Option<WorkspaceTop>, String> {
         self.by_root(root)
     }

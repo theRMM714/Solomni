@@ -89,7 +89,10 @@ impl WorkspaceService {
             }
             None => base.clone(),
         };
-        let id = crate::kernel::api::name::dedup_suffix(&base, |k| self.dirs.exists(k));
+        // 保留默认工作区的固定 id：用户同名工作区让位（default → default-2），稳定复用键不被占。
+        let id = crate::kernel::api::name::dedup_suffix(&base, |k| {
+            k == crate::units::business::workspace::api::DEFAULT_WORKSPACE_ID || self.dirs.exists(k)
+        });
         let root_locus = root
             .as_ref()
             .and_then(|r| crate::kernel::api::locus::locus_of(r).ok())
@@ -137,6 +140,43 @@ impl WorkspaceService {
             }
         }
         self.create_workspace(spec, place, bench)
+    }
+
+    /// 目的：确保产品默认工作区存在——固定 id 的稳定复用键（无外部根启动落这里）。
+    /// 约束：已存在就复用，策略必须一致（首建后固定，换策略只能删掉重建）；共享区在产品内，没有外部根。
+    /// 错误：策略不一致；登记或共享区布局建不起来（建一半撤掉记录，不留指向空布局的台账）。
+    pub(crate) fn ensure_default_workspace(
+        &self,
+        policy: &str,
+        bench: &dyn crate::units::business::workbench::api::BenchPolicies,
+    ) -> Result<WorkspaceTop, String> {
+        Self::check_policy(bench, policy)?;
+        let id = crate::units::business::workspace::api::DEFAULT_WORKSPACE_ID;
+        if self.dirs.exists(id) {
+            let top = self.dirs.read(id)?;
+            if top.policy != policy {
+                return Err(format!(
+                    "默认工作区的工作台策略是「{}」：不能改成「{}」（要换策略只能删掉默认工作区重建）",
+                    top.policy, policy
+                ));
+            }
+            return Ok(top);
+        }
+        let top = WorkspaceTop {
+            id: id.to_string(),
+            name: "默认工作区".to_string(),
+            policy: policy.to_string(),
+            root: None,
+            root_locus: None,
+            created_at: crate::kernel::api::procs::unix_seconds(),
+        };
+        self.dirs.write(&top)?;
+        let store = bench.layout(policy).store;
+        if let Err(e) = self.dirs.prepare(&top, store) {
+            let _ = self.dirs.remove(&top.id);
+            return Err(e);
+        }
+        Ok(top)
     }
 
     /// 目的：按外部根反查工作区——路径文本相同，或落点身份相同（联接 / 符号链接 / 短名别名骗不过身份）。

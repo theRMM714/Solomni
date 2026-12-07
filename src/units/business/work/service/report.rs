@@ -80,9 +80,14 @@ impl Work {
     /// 约束：没有默认执行环境——创建时必须显式选一个。
     /// 参数：`root` 是这次要落的工作区共享区根（外部目录 = Some）：靠写访问控制项成立的围栏不能拥有外部目录，
     ///   这一档据此标不可选（与 `resolve_place` 同源）；None = 不带工作区上下文，只按机器级判可用。
-    pub fn sandbox_choices(&self, root: Option<&std::path::Path>) -> SandboxChoices {
+    ///   `bench` = 这次的工作台策略 id（Some）：围栏与工作台策略必须互相成立，不合的档标不可选并给拒因（同 `bench_fence_refusal`）。
+    pub fn sandbox_choices(
+        &self,
+        root: Option<&std::path::Path>,
+        bench: Option<&str>,
+    ) -> SandboxChoices {
         SandboxChoices {
-            policies: self.policy_views(root),
+            policies: self.policy_views(root, bench),
             // 虚拟根清单是**事实**：读不到就空表（界面据此说"没有可选虚拟根"，不编造）。
             guests: self.provision.guest_bases().unwrap_or_default(),
             // 包库可用能力同样是事实：界面按它 + 虚拟根自带能力预判缺口，判据仍以后端为准。
@@ -123,9 +128,14 @@ impl Work {
 
     /// 目的：把注册表里的策略逐个翻成呈现层的一项：自我介绍、逐项前置、能不能选、能不能补。
     /// 约束：这一层不另起判据——机器可用性来自策略自己的 `machine`，补齐能力来自它自己的 `fixer`；
-    ///   「外部根 × 目标 ACL 围栏」的兼容事实与创建落点（`resolve_place`）同源（`fences_owned_targets`）；
+    ///   「外部根 × 目标 ACL 围栏」与「围栏 × 工作台策略」的兼容事实都与创建落点（`resolve_place`）同源
+    ///   （`fences_owned_targets` / `bench_fence_refusal`）；`bench` 给了才判配对，None = 不带工作台上下文；
     ///   取值域（`PolicyDecl::choices`）在这里解析成实际清单（认不出的域留空 = 手填）。
-    pub(crate) fn policy_views(&self, root: Option<&std::path::Path>) -> Vec<SandboxChoice> {
+    pub(crate) fn policy_views(
+        &self,
+        root: Option<&std::path::Path>,
+        bench: Option<&str>,
+    ) -> Vec<SandboxChoice> {
         // 虚拟根域：只列装齐了的（没装齐的选了也起不来；缺什么另由 provision 面板说）。
         let guests: Vec<String> = self
             .provision
@@ -137,6 +147,8 @@ impl Work {
             .collect();
         let mut domains: BTreeMap<String, Vec<String>> = BTreeMap::new();
         domains.insert("guests".to_string(), guests);
+        // 工作台策略 × 围栏配对：与创建落点（resolve_place）共用 bench_fence_refusal，不另起第二套。
+        let bench_policy = bench.and_then(|b| self.bench_policies.get(b));
         self.policies
             .catalog()
             .into_iter()
@@ -161,13 +173,22 @@ impl Work {
                     Some(root) if self.fences_owned_targets(&decl.id) => Some(root),
                     _ => None,
                 };
-                let available = machine_ready && external_conflict.is_none();
+                let fenced =
+                    self.policies
+                        .fenced(&crate::units::business::sandbox::api::SandboxDecl::of(
+                            &decl.id,
+                        ));
+                let bench_refusal = bench_policy
+                    .as_ref()
+                    .and_then(|bp| self.bench_fence_refusal(fenced, bp.as_ref()));
+                let available =
+                    machine_ready && external_conflict.is_none() && bench_refusal.is_none();
                 let refusal = if !machine_ready {
                     self.policies.machine_refusal(&decl.id).unwrap_or_default()
                 } else if let Some(root) = external_conflict {
                     self.refuse_external_root_tier(root)
                 } else {
-                    String::new()
+                    bench_refusal.unwrap_or_default()
                 };
                 SandboxChoice {
                     decl,

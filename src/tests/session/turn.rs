@@ -182,10 +182,13 @@ pub(crate) fn core_files_view_carries_lists_and_real_roots() {
         gw(BTreeMap::new(), vec!["[]".into()]),
         Arc::clone(&ws),
     );
-    let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
-    ws.seed("w", "work", "投喂.txt");
-    ws.seed("w", "a", "note.txt");
-    ws.seed("w", "b", "别人的.txt"); // 不属于本工作的 agent → 不该出现
+    let sid = core
+        .create_work(work("default", SINGLE, &["a"]))
+        .unwrap()
+        .sid;
+    ws.seed("default", "work", "投喂.txt");
+    ws.seed("default", "a", "note.txt");
+    ws.seed("default", "b", "别人的.txt"); // 不属于本工作的 agent → 不该出现
     let f = core.files_view(&sid).unwrap();
     assert_eq!(f.work, vec!["投喂.txt".to_string()]);
     assert_eq!(f.agents.len(), 1, "只列本工作的 agent：{:?}", f.agents);
@@ -194,7 +197,7 @@ pub(crate) fn core_files_view_carries_lists_and_real_roots() {
     // roots：真实绝对路径、/ 书写形式、与 agents 同序同名
     assert_eq!(
         f.roots.work,
-        s(&["w", "work"]),
+        s(&["default", "work"]),
         "共享区根 = Sandboxes.shared"
     );
     assert_eq!(f.roots.agents.len(), f.agents.len());
@@ -209,7 +212,7 @@ pub(crate) fn core_files_view_carries_lists_and_real_roots() {
     );
     assert_eq!(
         f.roots.agents[0].root,
-        s(&["w", "trees", "w", "a"]),
+        s(&["default", "trees", "default", "a"]),
         "agent 根 = 它的私有沙箱（工作区 / 树 / agent 实例名）"
     );
     for root in std::iter::once(&f.roots.work).chain(f.roots.agents.iter().map(|r| &r.root)) {

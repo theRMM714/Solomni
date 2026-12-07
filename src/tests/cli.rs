@@ -27,6 +27,7 @@ fn cli_session_creation_goes_through_the_action_table() {
             task: None,
             sandbox: "host".to_string(),
             workspace: None,
+            root: None,
             bench: None,
         },
     )
@@ -42,6 +43,7 @@ fn cli_session_creation_goes_through_the_action_table() {
                 task: None,
                 sandbox: "host".to_string(),
                 workspace: None,
+                root: None,
                 bench: None,
             }
         )
@@ -68,6 +70,7 @@ fn cli_can_create_a_session_without_version_control() {
             task: None,
             sandbox: "none".to_string(),
             workspace: None,
+            root: None,
             bench: Some("plain"),
         },
     )
@@ -86,6 +89,7 @@ fn cli_can_create_a_session_without_version_control() {
             task: None,
             sandbox: "host".to_string(),
             workspace: None,
+            root: None,
             bench: Some("nope"),
         },
     )
@@ -126,7 +130,8 @@ fn cli_session_creation_carries_the_external_root_through_the_action_table() {
             agents: &picked,
             task: None,
             sandbox: "none".to_string(),
-            workspace: Some(&external),
+            workspace: None,
+            root: Some(&external),
             bench: None,
         },
     )
@@ -164,6 +169,7 @@ fn cli_takes_the_backend_derived_session_name() {
             task: None,
             sandbox: "host".to_string(),
             workspace: None,
+            root: None,
             bench: None,
         },
     )

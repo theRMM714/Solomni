@@ -822,10 +822,10 @@ pub(crate) fn a_freeform_envelope_is_never_repaired() {
 pub(crate) fn envelope_multi_call_runs_every_call_and_rebuilds_identically() {
     let hist = Arc::new(InMemoryHistory::new());
     let io = Arc::new(InMemorySysIo::new());
-    io.seed(&["w", "trees", "w", "a", "a.txt"], "A1\n");
-    io.seed(&["w", "trees", "w", "a", "b.txt"], "B1\n");
-    let a = s(&["w", "trees", "w", "a", "a.txt"]);
-    let b = s(&["w", "trees", "w", "a", "b.txt"]);
+    io.seed(&["default", "trees", "w", "a", "a.txt"], "A1\n");
+    io.seed(&["default", "trees", "w", "a", "b.txt"], "B1\n");
+    let a = s(&["default", "trees", "w", "a", "a.txt"]);
+    let b = s(&["default", "trees", "w", "a", "b.txt"]);
     let raw = format!(
         "{{\"type\":\"tool\",\"calls\":[{{\"name\":\"read\",\"args\":{{\"path\":\"{}\"}}}},{{\"name\":\"read\",\"args\":{{\"path\":\"{}\"}}}}]}}",
         a, b

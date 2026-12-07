@@ -9,8 +9,8 @@ use crate::units::business::session_model::api::SINGLE;
 #[test]
 pub(crate) fn patch_channel_writes_files_without_json_escaping() {
     // 自由格式：信封之后原样跟补丁文本（含中文与换行，完全不转义）；一次两块、落在两个文件。
-    let old = s(&["w", "trees", "w", "m0", "note.txt"]);
-    let new = s(&["w", "trees", "w", "m0", "out.md"]);
+    let old = s(&["default", "trees", "w", "m0", "note.txt"]);
+    let new = s(&["default", "trees", "w", "m0", "out.md"]);
     let body = format!(
         "*** Update File: {}\n*** SEARCH\n旧的第一行\n*** REPLACE\n新的第一行\n*** End File\n*** Add File: {}\n第一行\n第二行「带引号也没事」\n*** End File\n先改这两处。",
         old, new
@@ -18,7 +18,7 @@ pub(crate) fn patch_channel_writes_files_without_json_escaping() {
     let raw = format!("{{\"type\":\"tool\",\"name\":\"patch\"}}\n{}", body);
     let io = Arc::new(InMemorySysIo::new());
     io.seed(
-        &["w", "trees", "w", "m0", "note.txt"],
+        &["default", "trees", "w", "m0", "note.txt"],
         "旧的第一行\n第二行\n",
     );
     let mut member = BTreeMap::new();
@@ -61,13 +61,15 @@ pub(crate) fn patch_channel_writes_files_without_json_escaping() {
         rows
     );
     assert_eq!(
-        io.get(&["w", "trees", "w", "m0", "note.txt"]).as_deref(),
+        io.get(&["default", "trees", "w", "m0", "note.txt"])
+            .as_deref(),
         Some("新的第一行\n第二行\n"),
         "只改 SEARCH 指定的那几行"
     );
     // 原样落盘：模型写了几行就是几行（末尾没有空行就不补——与 read/write 的"照原文"口径一致）
     assert_eq!(
-        io.get(&["w", "trees", "w", "m0", "out.md"]).as_deref(),
+        io.get(&["default", "trees", "w", "m0", "out.md"])
+            .as_deref(),
         Some("第一行\n第二行「带引号也没事」"),
         "新建文件的整份内容原样落盘（补丁之后那句话没有混进去）"
     );
@@ -156,15 +158,15 @@ pub(crate) fn native_patch_body_is_the_patch_text() {
 #[test]
 pub(crate) fn a_failing_patch_block_writes_nothing_at_all() {
     // 第 2 块找不到 SEARCH：整体不写盘，回执点名第几块、为什么
-    let first = s(&["w", "trees", "w", "m0", "a.txt"]);
-    let second = s(&["w", "trees", "w", "m0", "b.txt"]);
+    let first = s(&["default", "trees", "w", "m0", "a.txt"]);
+    let second = s(&["default", "trees", "w", "m0", "b.txt"]);
     let body = format!(
         "*** Add File: {}\n新文件内容\n*** End File\n*** Update File: {}\n*** SEARCH\n这行不存在\n*** REPLACE\nx\n*** End File\n",
         first, second
     );
     let raw = format!("{{\"type\":\"tool\",\"name\":\"patch\"}}\n{}", body);
     let io = Arc::new(InMemorySysIo::new());
-    io.seed(&["w", "trees", "w", "m0", "b.txt"], "只有这一行\n");
+    io.seed(&["default", "trees", "w", "m0", "b.txt"], "只有这一行\n");
     let mut member = BTreeMap::new();
     member.insert(
         "m0".to_string(),
@@ -198,12 +200,12 @@ pub(crate) fn a_failing_patch_block_writes_nothing_at_all() {
     );
     assert!(views[0].output.contains("找不到"), "{}", views[0].output);
     assert_eq!(
-        io.get(&["w", "trees", "w", "m0", "a.txt"]),
+        io.get(&["default", "trees", "w", "m0", "a.txt"]),
         None,
         "第 1 块也不许写盘（原子）"
     );
     assert_eq!(
-        io.get(&["w", "trees", "w", "m0", "b.txt"]).as_deref(),
+        io.get(&["default", "trees", "w", "m0", "b.txt"]).as_deref(),
         Some("只有这一行\n"),
         "没改"
     );
@@ -212,15 +214,15 @@ pub(crate) fn a_failing_patch_block_writes_nothing_at_all() {
 #[test]
 pub(crate) fn a_patch_whose_second_file_fails_writes_neither() {
     // 事务在第 2 个文件失败：第 1 个也不能留下（不是"前面的已经写入"）。
-    let first = s(&["w", "trees", "w", "m0", "a.txt"]);
-    let second = s(&["w", "trees", "w", "m0", "b.txt"]);
+    let first = s(&["default", "trees", "w", "m0", "a.txt"]);
+    let second = s(&["default", "trees", "w", "m0", "b.txt"]);
     let body = format!(
         "*** Add File: {}\n甲\n*** End File\n*** Add File: {}\n乙\n*** End File\n",
         first, second
     );
     let raw = format!("{{\"type\":\"tool\",\"name\":\"patch\"}}\n{}", body);
     let io = Arc::new(InMemorySysIo::new());
-    io.fail_on(&["w", "trees", "w", "m0", "b.txt"]);
+    io.fail_on(&["default", "trees", "w", "m0", "b.txt"]);
     let mut member = BTreeMap::new();
     member.insert(
         "m0".to_string(),
@@ -252,17 +254,17 @@ pub(crate) fn a_patch_whose_second_file_fails_writes_neither() {
         views[0].output
     );
     assert_eq!(
-        io.get(&["w", "trees", "w", "m0", "a.txt"]),
+        io.get(&["default", "trees", "w", "m0", "a.txt"]),
         None,
         "第 1 个也不许留"
     );
-    assert_eq!(io.get(&["w", "trees", "w", "m0", "b.txt"]), None);
+    assert_eq!(io.get(&["default", "trees", "w", "m0", "b.txt"]), None);
 }
 
 #[test]
 pub(crate) fn a_patch_without_end_marker_is_refused_with_the_line() {
     // 少了 End File：不能猜哪里是结尾（否则补丁后面那句话会被写进文件）
-    let target = s(&["w", "trees", "w", "m0", "out.md"]);
+    let target = s(&["default", "trees", "w", "m0", "out.md"]);
     let raw = format!(
         "{{\"type\":\"tool\",\"name\":\"patch\"}}\n*** Add File: {}\n内容\n我改完了。\n",
         target
@@ -298,7 +300,7 @@ pub(crate) fn a_patch_without_end_marker_is_refused_with_the_line() {
         views[0].output
     );
     assert_eq!(
-        io.get(&["w", "trees", "w", "m0", "out.md"]),
+        io.get(&["default", "trees", "w", "m0", "out.md"]),
         None,
         "绝不落盘"
     );
@@ -309,7 +311,7 @@ pub(crate) fn rewind_leaves_the_file_untracked_so_overwrite_is_allowed() {
     // 回档把转录与工作线一起截掉了：这个路径不再受管，按 tracked-only 不拦；
     // 若它仍受管（主线或工作线头里有），门禁会要求重新观察当前版本。
     let io = Arc::new(InMemorySysIo::new());
-    let note = s(&["w", "trees", "w", "a", "note.txt"]);
+    let note = s(&["default", "trees", "w", "a", "note.txt"]);
     let write = format!(
         "{{\"type\":\"tool\",\"name\":\"write\",\"args\":{{\"path\":\"{}\",\"content\":\"v1\"}}}}",
         note
@@ -368,7 +370,8 @@ pub(crate) fn rewind_leaves_the_file_untracked_so_overwrite_is_allowed() {
     let v2 = tool_views(&e2);
     assert!(v2[0].ok, "未追踪路径不设读门禁：{}", v2[0].output);
     assert_eq!(
-        io.get(&["w", "trees", "w", "a", "note.txt"]).as_deref(),
+        io.get(&["default", "trees", "w", "a", "note.txt"])
+            .as_deref(),
         Some("v1"),
         "写入照常落盘"
     );

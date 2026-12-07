@@ -91,7 +91,7 @@ impl VersionService {
         &self,
         work: &str,
     ) -> Result<Option<crate::units::business::versions::domain::SharedGuard>, String> {
-        let Some(path) = self.places.shared_lock_path(work)? else {
+        let Some(path) = self.places.shared_lock_path(&self.workspace_id(work)?)? else {
             return Ok(None);
         };
         crate::kernel::api::lock::lock_within(&path, std::time::Duration::from_secs(10), "工作区")
@@ -124,6 +124,13 @@ impl VersionService {
         let top = self.places.tree_top(work)?;
         let roots = self.places.roots(&top.id, work, &[])?;
         Ok((roots.shared, roots.store))
+    }
+    /// 目的：版本化按**树名**（= 根会话名）寻址，而工作区级端口（外部判定 / 共享区写 / 跨会话锁）
+    ///   要的是**工作区 id**：先反查记录再取 id，绝不拿树名当工作区 id 用。
+    /// 约束：树名全局唯一（tree_top 靠这条成立）；无根会话落产品默认工作区后树名与工作区 id 不再同名，
+    ///   这层反查是两者之间唯一的桥。查不到如实报错。
+    fn workspace_id(&self, work: &str) -> Result<String, String> {
+        Ok(self.places.tree_top(work)?.id)
     }
 
     /// 目的：一个工作的内容面过滤规则原文（版本库目录里的 `.workignore`）。
@@ -337,7 +344,7 @@ impl VersionService {
         store: &Path,
         target: Option<u64>,
     ) -> Result<Vec<String>, String> {
-        if !self.places.is_external(work) {
+        if !self.places.is_external(&self.workspace_id(work)?) {
             return Ok(Vec::new());
         }
         let current = match self.store.head(store)? {
@@ -438,7 +445,11 @@ impl VersionService {
                         ChangeKind::Add | ChangeKind::Modify => {
                             if commit.author == "user" {
                                 let bytes = self.store.read_object(store, &ch.hash)?;
-                                self.places.write_work(work, &ch.path, &bytes)?;
+                                self.places.write_work(
+                                    &self.workspace_id(work)?,
+                                    &ch.path,
+                                    &bytes,
+                                )?;
                             } else {
                                 self.store
                                     .copy_object_to_under(store, &ch.hash, shared, &ch.path)?;
