@@ -107,7 +107,7 @@ function renderTabs() {
       const el = doc.createElement('button');
       el.type = 'button';
       el.className = 'tab' + (name === state.activeSid ? ' active' : '') + (opened ? '' : ' ghost');
-      el.title = name;
+      el.dataset.tip = name;
       el.setAttribute('aria-selected', name === state.activeSid ? 'true' : 'false');
       el.dataset.badge = tabPendingDeep(name) && name !== state.activeSid ? '1' : '0';
       const label = doc.createElement('span');
@@ -121,7 +121,7 @@ function renderTabs() {
       if (opened) {
         const close = doc.createElement('span');
         close.className = 'close';
-        close.title = '关闭标签';
+        close.dataset.tip = '关闭标签';
         close.appendChild(ui.icon('close'));
         close.onclick = (e) => { e.stopPropagation(); closeView(name); };
         el.appendChild(close);

@@ -47,6 +47,7 @@ function el(tag) {
     contains(n) { return node.children.indexOf(n) >= 0; },
     getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0 }; },
     focus() {},
+    select() {},
     onclick: null,
   };
   // 真实 DOM：innerHTML = '' 会清空子节点。桩不模拟这一条，整帧重建就会留着旧节点。
@@ -214,6 +215,8 @@ try {
   const booted = main.boot(sandbox);
   // 入口按原名挂到沙箱（getter 转发，读到的永远是模块里的当前值）；state / api / ui 与 $ 由装配提供。
   for (const k of Object.keys(booted)) Object.defineProperty(sandbox, k, { get: () => booted[k], configurable: true });
+  // ui 层入口（notice / confirmBox / promptBox / 叠层弹窗）也按原名铺进沙箱：装配把它们装在 ui 上。
+  for (const k of Object.keys(main.context.ui)) Object.defineProperty(sandbox, k, { get: () => main.context.ui[k], configurable: true });
   sandbox.state = main.context.state;
   sandbox.api = main.context.api;
   sandbox.ui = main.context.ui;
@@ -238,6 +241,27 @@ setTimeout(async () => {
       // 桩 DOM 不实现 innerHTML 解析，所以按"打开了 + 挂上了子节点"判断渲染。
       rendered = noticeRoot.className.indexOf("open") >= 0 && noticeRoot.children.length > 0;
     } catch (e) { loadErrors.push("notice 调用失败：" + e.message); }
+    // 装配钉子：ui 层六个入口必须齐（promptBox 曾漏抄，造成「重命名点了没反应」）；
+    // promptBox 真往返一次：预填值 → 点确认 → resolve 原值，且遮罩收起。
+    const uiMissing = ["notice", "confirmBox", "promptBox", "openModal", "openModalLayer", "closeModal"]
+      .filter((k) => typeof main.context.ui[k] !== "function");
+    if (uiMissing.length) loadErrors.push("ui 入口缺失：" + uiMissing.join(","));
+    if (!uiMissing.length) {
+      try {
+        const pending = main.context.ui.promptBox("重命名工作区", "改显示名", "旧名", "重命名");
+        const find = (n, pred) => (pred(n) ? n : (n.children || []).map((c) => find(c, pred)).find(Boolean));
+        const input = find(noticeRoot, (n) => n.tag === "input");
+        const yes = find(noticeRoot, (n) => n.textContent === "重命名" && n.onclick);
+        if (!input || input.value !== "旧名") loadErrors.push("promptBox 预填值不对");
+        else if (!yes) loadErrors.push("promptBox 确认按钮没找到");
+        else {
+          yes.onclick();
+          const got = await pending;
+          if (got !== "旧名") loadErrors.push("promptBox 确认没回原值：" + got);
+          if (noticeRoot.className.indexOf("open") >= 0) loadErrors.push("promptBox 确认后遮罩没收起");
+        }
+      } catch (e) { loadErrors.push("promptBox 往返失败：" + e.message); }
+    }
   }
   // 每条消息都要显示身份（说话人 · 动词）：正文**追加**，不许把身份标题一起抹掉。
   // 真实 DOM 里 el.innerHTML = … 会清空子节点——桩 DOM 默认是一根普通属性，测不出这个错，
@@ -1227,7 +1251,7 @@ setTimeout(async () => {
           " })(box);" +
           " return { all: text.join(' | '), links: links.length," +
           "   linkIsFn: !!(links[0] && typeof links[0].onclick === 'function')," +
-          "   linkTitle: links[0] ? String(links[0].title) : '' };" +
+          "   linkTitle: links[0] ? String(links[0].dataset.tip) : '' };" +
           "})()",
         sandbox
       );

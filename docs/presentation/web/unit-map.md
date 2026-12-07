@@ -21,5 +21,5 @@
 | `src/presentation/web/assets/app/` | 浏览器端 ES Module 的唯一入口 `main.js`（装配点：建共享上下文、按顺序 `mount`、启动接线）；`package.json` 只给 node 声明模块类型 |
 | `src/presentation/web/assets/app/core/` | 不依赖其它层的原语：`http.js` HTTP 封装（JSON 进出、统一错误形状、按 `timeoutMs` 有界等待）、`events.js` 长轮询传输、`dom.js` 的 DOM 原语、`format.js` 纯格式化函数、`i18n.js` 的界面词表 |
 | `src/presentation/web/assets/app/stores/` | API 回包与事件的投影（只由回包与事件写入）：`state.js` 快照、`sessions.js` 会话读法、`settings.js` 思考档位与权限文案 |
-| `src/presentation/web/assets/app/ui/` | 组件库（只收参数、发回调，只依赖 `core/`）：`index.js` 组装，`icons` / `buttons` / `forms` / `overlays`（含 `detail` 三段文案）/ `dialog` / `modal` |
+| `src/presentation/web/assets/app/ui/` | 组件库（只收参数、发回调，只依赖 `core/`）：`index.js` 组装，`icons` / `buttons` / `forms` / `overlays`（含 `detail` 三段文案与统一悬停小卡片）/ `dialog` / `modal` |
 | `src/presentation/web/assets/app/features/` | 各功能区（每个导出 `mount(root, deps)`，功能之间互不 import）：`sidebar` / `wizard` / `session-config` / `tabs` / `status-bar` / `composer` / `transcript` / `flow` / `actions` / `work` / `shell` / `settings` / `agents` / `files` / `setup` / `modules` |

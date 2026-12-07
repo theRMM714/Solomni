@@ -1,6 +1,7 @@
 /* 目的：浮层类组件（折叠、浮层菜单、toast、弹层关闭判据与弹层栈、锚定小卡片）。
- * 管：建节点、定位（夹在视口内）、点外面 / Esc 关闭；弹层栈保证 Esc 只关最上面一层。
- * 不管：浮层里装什么、关掉之后做什么（调用方的回调）。
+ * 管：建节点、定位（夹在视口内）、点外面 / Esc 关闭；弹层栈保证 Esc 只关最上面一层；
+ *   统一悬停（data-tip 锚定小卡片，悬停 / 聚焦显示，离开 / 失焦收起）。
+ * 不管：浮层里装什么、关掉之后做什么（调用方的回调）；禁用态节点的原生 title 保留（浏览器对 disabled 控件不派发指针事件）。
  * 联动：挂载点 `#menu-root` / `#toast-root` 在 `assets/index.html`；样式在 `assets/ui.css`；
  *   弹层关闭判据见 `docs/presentation/web/README.md` 的「弹层关闭判据」。 */
 
@@ -95,6 +96,7 @@ export function createOverlays(dom, icons) {
       b.appendChild(el('span', '', it.label || ''));
       if (it.disabled) {
         b.disabled = true;
+        // 禁用态保留原生 title：指针事件被浏览器抑制，统一悬停小卡片收不到。
         if (it.reason) b.title = it.reason;
       }
       if (typeof it.onClick === 'function' && !it.disabled) {
@@ -277,6 +279,41 @@ export function createOverlays(dom, icons) {
       },
     };
     return { node, close: closePopover, place };
+  }
+
+  /* 统一悬停：带 data-tip 的节点悬停 / 聚焦时开锚定小卡片（复用 popover 的视口夹取与关闭判据）。
+   * 顶替浏览器原生 title 与旧 CSS 单行气泡：气泡长在节点上，会被滚动容器（侧栏列表）裁掉；
+   * 小卡片挂 #menu-root，不受容器裁剪。卡片不接鼠标（pointer-events: none），移入即视为离开锚点。 */
+  let tipAnchor = null;
+  function hideTip() {
+    if (tipAnchor && openPopover && openPopover.anchor === tipAnchor) closePopover();
+    tipAnchor = null;
+  }
+  function showTip(t) {
+    if (tipAnchor === t) return;
+    hideTip();
+    tipAnchor = t;
+    popover(t, el('div', 'tip-body', t.dataset.tip || ''), {
+      cls: 'tip',
+      label: t.dataset.tip || '',
+      onClose: () => { tipAnchor = null; },
+    });
+  }
+  function tipOf(e) {
+    const t = e && e.target;
+    return t && typeof t.closest === 'function' ? t.closest('[data-tip]') : null;
+  }
+  if (doc.addEventListener) {
+    doc.addEventListener('pointerover', (e) => { const t = tipOf(e); if (t) showTip(t); else hideTip(); });
+    doc.addEventListener('pointerout', (e) => {
+      const t = tipAnchor;
+      if (!t) return;
+      const to = e.relatedTarget;
+      if (to && (to === t || (t.contains && t.contains(to)))) return;
+      hideTip();
+    });
+    doc.addEventListener('focusin', (e) => { const t = tipOf(e); if (t) showTip(t); });
+    doc.addEventListener('focusout', () => hideTip());
   }
 
   return { fold, help, detail, menu, closeMenu, toast, dismisses, bindDismiss, popover, closePopover };

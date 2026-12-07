@@ -115,9 +115,9 @@ function thinkingTagsEditor(levels) {
       const label = doc.createElement('span');
       label.className = 'mod-chip-label';
       label.textContent = id;
-      chip.title = id;
+      chip.dataset.tip = id;
       const x = btn('', 'mod-chip-x');
-      x.title = '移除 ' + id;
+      x.dataset.tip = '移除 ' + id;
       x.setAttribute('aria-label', '移除 ' + id);
       x.appendChild(ui.icon('close'));
       x.onclick = () => {
@@ -230,7 +230,7 @@ function thinkingMapEditor() {
     input.value = row.value;
     input.addEventListener('input', () => { row.value = input.value; });
     const del = btn('', 'link-btn danger');
-    del.title = '移除这一行';
+    del.dataset.tip = '移除这一行';
     del.setAttribute('aria-label', '移除这一行');
     del.appendChild(ui.icon('close'));
     del.onclick = () => removeRow(row);
@@ -270,6 +270,7 @@ function thinkingMapEditor() {
     if (!cat.length) {
       add.disabled = true;
       add.textContent = '+ 添加映射';
+      // 禁用态保留原生 title（指针事件被浏览器抑制）。
       add.title = '先在设置页添加思考等级';
     } else if (!unused.length) {
       add.disabled = true;

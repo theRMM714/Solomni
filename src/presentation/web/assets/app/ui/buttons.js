@@ -32,8 +32,7 @@ export function createButtons(dom, icons) {
     const label = o.label || '';
     if (label) {
       attr(b, 'aria-label', label);
-      b.title = label;
-    }
+          }
     const tip = o.tip === undefined ? label : o.tip;
     if (tip) b.dataset.tip = tip;
     b.appendChild(icons.icon(o.icon));
@@ -48,7 +47,7 @@ export function createButtons(dom, icons) {
     const b = el('button', 'status-chip' + (o.cls ? ' ' + o.cls : ''));
     b.type = 'button';
     if (o.label) attr(b, 'aria-label', o.label);
-    if (o.title) b.title = o.title;
+    if (o.title) b.dataset.tip = o.title;
     if (o.icon) b.appendChild(icons.icon(o.icon));
     if (o.text != null) b.appendChild(el('span', 'status-chip-text', o.text));
     if (o.hint != null) b.appendChild(el('span', 'status-chip-hint', o.hint));

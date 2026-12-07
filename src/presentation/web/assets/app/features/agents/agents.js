@@ -50,13 +50,13 @@ function moduleChips(opts) {
       const label = doc.createElement('span');
       label.className = 'mod-chip-label';
       label.textContent = id + (m ? '' : '（已不在清单）');
-      if (m && m.brief) chip.title = m.brief;
+      if (m && m.brief) chip.dataset.tip = m.brief;
       chip.appendChild(label);
       if (!o.disabled) {
         const x = doc.createElement('button');
         x.type = 'button'; x.className = 'mod-chip-x';
         x.setAttribute('aria-label', '移除 ' + id);
-        x.title = '移除 ' + id;
+        x.dataset.tip = '移除 ' + id;
         x.appendChild(ui.icon('close'));
         x.onclick = () => commit(ids.filter((xid) => xid !== id));
         chip.appendChild(x);
@@ -98,7 +98,7 @@ function openModulePicker(opts) {
       b.type = 'button';
       b.className = 'mod-tile' + (isAdded ? ' is-added' : '') + (m.missing ? ' is-orphan' : '');
       b.setAttribute('aria-pressed', isAdded ? 'true' : 'false');
-      b.title = (isAdded ? '点击移除：' : '点击加入：') + m.id + (m.brief ? '——' + m.brief : '');
+      b.dataset.tip = (isAdded ? '点击移除：' : '点击加入：') + m.id + (m.brief ? '——' + m.brief : '');
       const head = doc.createElement('span'); head.className = 'mod-tile-head';
       const id = doc.createElement('span'); id.className = 'mod-tile-id'; id.textContent = m.id;
       const mark = doc.createElement('span'); mark.className = 'mod-tile-mark';

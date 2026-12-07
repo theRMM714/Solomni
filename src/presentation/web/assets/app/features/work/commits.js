@@ -79,10 +79,11 @@ function openWorkHistory(s, selected) {
         size.textContent = ch.size + ' B';
         row.appendChild(kind); row.appendChild(path); row.appendChild(size);
         if (ch.kind !== 'delete') {
-          row.title = '预览该提交里的这个文件';
+          row.dataset.tip = '预览该提交里的这个文件';
           row.onclick = () => previewCommitFile(detail, s, d.id, ch.path);
         } else {
           row.disabled = true;
+          // 禁用态保留原生 title（指针事件被浏览器抑制）。
           row.title = '该提交删除了这个文件';
         }
         changes.appendChild(row);
@@ -92,6 +93,7 @@ function openWorkHistory(s, selected) {
       foot.className = 'popover-foot';
       const restore = btn('回滚到此处', 'btn btn-primary');
       const blocked = s.readonly ? '历史回放只读：先启用会话' : (app.isBusy(s) ? '会话正在生成：先停止再回滚' : '');
+      // 禁用态保留原生 title（指针事件被浏览器抑制）。
       if (blocked) { restore.disabled = true; restore.title = blocked; }
       restore.onclick = () => restoreCommit(c, s, d);
       foot.appendChild(restore);

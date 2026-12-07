@@ -92,7 +92,7 @@ function toolCard(t, sess, key, who) {
   const sev = SEVERITY[info.severity] || (info.ok ? SEVERITY.info : SEVERITY.error);
   const el = doc.createElement('div');
   el.className = 'line tool-card ' + sev.cls;
-  el.title = info.speaker ? info.speaker + ' 调用工具' : '工具调用';
+  el.dataset.tip = info.speaker ? info.speaker + ' 调用工具' : '工具调用';
   // 左上角先标出**是谁**在调工具：与其它行同一条规则（每个 kind 都带身份）。
   const speaker = who || info.speaker || '';
   if (speaker) {
@@ -189,7 +189,7 @@ function rewindButton(id, s) {
     cls: 'line-act',
     onClick: () => app.rewindTo(id),
   });
-  b.title = '回到这一行：留档（可恢复）或删除（不可恢复）';
+  b.dataset.tip = '回到这一行：留档（可恢复）或删除（不可恢复）';
   return b;
 }
 

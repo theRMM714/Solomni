@@ -93,13 +93,13 @@ function buildTurn(group, s) {
   if (typeof parts[0].id === 'number') {
     const rb = rewindButton(parts[0].id, s);
     if (rb) {
-      rb.title = '回档到这一轮之前：留档（可恢复）或删除（不可恢复）';
+      rb.dataset.tip = '回档到这一轮之前：留档（可恢复）或删除（不可恢复）';
       foot.appendChild(rb);
     }
   }
   if (head.verb === 'agree' && head.speaker) {
     const w = ui.iconButton({ icon: 'close', label: '撤回同意', tip: '', cls: 'line-act' });
-    w.title = '让该 agent 本轮不再算同意';
+    w.dataset.tip = '让该 agent 本轮不再算同意';
     w.onclick = () => app.withdrawAgree(head.speaker);
     foot.appendChild(w);
   }
@@ -220,7 +220,7 @@ function applyLoop(lp, s, isNewest) {
   lp.open = open;
   lp.node.classList[open ? 'remove' : 'add']('collapsed');
   lp.toggle.setAttribute('aria-expanded', String(open));
-  lp.toggle.title = open ? transcriptCopy.loopFold : transcriptCopy.loopUnfold;
+  lp.toggle.dataset.tip = open ? transcriptCopy.loopFold : transcriptCopy.loopUnfold;
   // 展开就全露；折叠只留末条（没有末条可留时整块收起来——末条是工具卡等中间产物）。
   const keep = open ? null : tailNodeOf(lp);
   for (const n of contentNodes(lp)) {
@@ -275,7 +275,7 @@ function appendFinalRow(l, s, lp) {
   if (rb0) built.node.appendChild(rb0);
   if (typeof l.mark === 'number' && canRewind(s)) {
     const rb = ui.iconButton({ icon: 'undo', label: '恢复留档', tip: '', cls: 'line-act' });
-    rb.title = '恢复到这次留档之前（标记及其后的内容会被删除）';
+    rb.dataset.tip = '恢复到这次留档之前（标记及其后的内容会被删除）';
     rb.onclick = () => app.restoreMark(l.mark);
     built.node.appendChild(rb);
   }

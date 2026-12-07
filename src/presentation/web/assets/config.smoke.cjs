@@ -292,6 +292,8 @@ try {
   const booted = main.boot(sandbox);
   // 入口按原名挂到沙箱（getter 转发，读到的永远是模块里的当前值）；state / api / ui 与 $ 由装配提供。
   for (const k of Object.keys(booted)) Object.defineProperty(sandbox, k, { get: () => booted[k], configurable: true });
+  // ui 层入口（notice / confirmBox / promptBox / 叠层弹窗）也按原名铺进沙箱：装配把它们装在 ui 上。
+  for (const k of Object.keys(main.context.ui)) Object.defineProperty(sandbox, k, { get: () => main.context.ui[k], configurable: true });
   sandbox.state = main.context.state;
   sandbox.api = main.context.api;
   sandbox.ui = main.context.ui;
