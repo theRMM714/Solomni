@@ -152,6 +152,36 @@ fn fluent_id(code: &str) -> String {
     code.replace('.', "-")
 }
 
+/// 目的：把枚举型参数值（稳定 id，如网络档 off）渲染成目录里的词（关）；非枚举值原样返回。
+/// 约束：目录里 `enum-<参数名>-<值>` 存在才替换；列表值（`;` 分隔）仅当至少一段命中枚举词条才逐段映射、
+///   用「、」连接，否则原样——路径清单没有枚举词条，保持 `;` 连接不脏。参数仍携带数据 id，词只在渲染时取
+///   （见 note.rs 的 args_carry_data_not_text）；这样 ftl 不必用 select（Web 极简解析不支持）。
+fn resolve_arg(lang: Lang, key: &str, value: &str) -> String {
+    let catalog = catalog_for(lang);
+    if let Some(text) = catalog.get(format!("enum-{key}-{value}").as_str()) {
+        return (*text).to_string();
+    }
+    if value.contains(';') {
+        let parts: Vec<&str> = value.split(';').collect();
+        if parts
+            .iter()
+            .any(|part| catalog.contains_key(format!("enum-{key}-{part}").as_str()))
+        {
+            return parts
+                .iter()
+                .map(|part| {
+                    catalog
+                        .get(format!("enum-{key}-{part}").as_str())
+                        .map(|text| (*text).to_string())
+                        .unwrap_or_else(|| (*part).to_string())
+                })
+                .collect::<Vec<_>>()
+                .join("、");
+        }
+    }
+    value.to_string()
+}
+
 /// 目的：导出整份目录——界面拿它给回执说明上文案，不必自己复制一份词表。
 /// 约束：键是稳定码，值是**源语言**模板；界面语言变时换的是目录，不是码。
 pub fn messages(lang: Lang) -> Vec<(&'static str, &'static str)> {
@@ -178,7 +208,7 @@ pub fn render(lang: Lang, note: &Note) -> String {
         };
         let mut args = FluentArgs::new();
         for (key, value) in &note.args {
-            args.set(key.as_str(), value.as_str());
+            args.set(key.as_str(), resolve_arg(lang, key, value));
         }
         let mut errors = Vec::new();
         bundle
@@ -291,6 +321,23 @@ mod tests {
     #[test]
     fn unknown_codes_render_as_the_code() {
         assert_eq!(render(zh(), &Note::info("nope.missing")), "[nope.missing]");
+    }
+
+    /// 目的：枚举型参数渲染成目录里的词，数据型参数（路径清单 / 数字）原样代入——程度2 可读化。
+    #[test]
+    fn enum_args_render_as_words_while_data_args_pass_through() {
+        for (id, word) in [("off", "关"), ("public", "公网"), ("local", "仅回环")] {
+            let note = Note::info(codes::FENCE_SCOPE)
+                .arg("write", "/work;/tmp")
+                .arg("read", 3)
+                .arg("net", id);
+            let text = render(zh(), &note);
+            assert!(text.contains(&format!("网络 {word}")), "{text}");
+            assert!(text.contains("可写 /work;/tmp"), "路径清单原样：{text}");
+            assert!(text.contains("只读根 3 个"), "数字原样：{text}");
+        }
+        let raw = Note::info(codes::SHELL_PLACE).arg("cwd", "/a;/b").arg("secs", 1);
+        assert!(render(zh(), &raw).contains("cwd /a;/b"));
     }
 
     /// 目的：语言协商——精确匹配 > 主语言 > 源语言；设置优先于环境变量。
