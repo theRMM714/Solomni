@@ -1,0 +1,45 @@
+# mutation-shard-0/mutants.out
+src/kernel/detail/launch.rs:151:5: replace shell_command -> Command with Default::default()
+src/kernel/detail/ledger.rs:184:5: replace ledger -> Ledger with Default::default()
+# mutation-shard-1/mutants.out
+src/kernel/detail/unpack.rs:219:5: replace write_file -> Result<File, String> with Ok(Default::default())
+src/units/business/vm/service.rs:61:9: replace VmService::candidates -> Vec<Arc<dyn ShareBackend +Send +Sync>> with vec![Arc::new(Default::default())]
+src/units/business/vm/service.rs:84:9: replace VmService::run_guest -> ToolOutcome with Default::default()
+src/units/business/vm/service.rs:182:9: replace <impl Vm for VmService>::guest_run -> ToolOutcome with Default::default()
+src/units/business/vm/service.rs:191:9: replace <impl Vm for VmService>::guest_run_fenced -> ToolOutcome with Default::default()
+src/units/business/vm/service.rs:201:9: replace <impl Vm for VmService>::guest_run_fenced_cancellable -> ToolOutcome with Default::default()
+src/units/business/vm/service.rs:232:13: replace && with || in <impl Vm for VmService>::stage_exec
+src/units/business/vm/service.rs:276:50: replace + with * in <impl Vm for VmService>::guest_wait_agent
+src/units/business/vm/service.rs:315:9: replace <impl Vm for VmService>::guest_diagnose -> Result<crate::units::business::vm::api::GuestDiagnosis, String> with Ok(Default::default())
+src/units/business/vm/service.rs:417:5: replace fail -> ToolOutcome with Default::default()
+src/units/business/conversation/slate/service.rs:25:5: replace propose -> Result<Proposal, String> with Ok(Default::default())
+src/units/business/llm/detail/repair.rs:15:9: replace <impl EnvelopeRepair for UnambiguousRepair>::repair -> RepairOutcome with Default::default()
+src/units/business/llm/detail/repair.rs:60:5: replace nothing -> RepairOutcome with Default::default()
+# mutation-shard-2/mutants.out
+src/units/business/versions/service/commit.rs:48:9: replace VersionService::commit_locked -> Result<CommitReport, String> with Ok(Default::default())
+src/units/business/versions/service/commit.rs:325:13: replace && with || in VersionService::advance_save_line
+src/units/business/versions/service/commit.rs:527:9: replace VersionService::work_commit -> Result<CommitReport, String> with Ok(Default::default())
+src/units/business/versions/service/commit.rs:581:17: replace && with || in VersionService::push_base
+src/units/business/versions/service/commit.rs:611:9: replace VersionService::plan_push -> Result<PushPlan, String> with Ok(Default::default())
+src/units/business/versions/service/commit.rs:771:9: replace VersionService::work_commit_auto -> Result<Option<CommitReport>, String> with Ok(Some(Default::default()))
+src/units/business/versions/service/commit.rs:812:31: replace > with < in VersionService::work_commit_user
+src/units/business/vm/domain/exec.rs:46:5: replace vm_requirements -> Vec<Requirement> with vec![Default::default()]
+# mutation-shard-3/mutants.out
+src/units/business/vm/domain/exec.rs:178:5: replace default_combos -> &'static[Combo] with Vec::leak(vec![Default::default()])
+src/units/business/vm/domain/exec.rs:265:5: replace choose -> Chosen with Default::default()
+src/units/business/vm/domain/exec.rs:351:5: replace share_requirement -> Requirement with Default::default()
+src/units/business/vm/domain/exec.rs:420:5: replace top_user_combo -> Option<&'static Combo> with Some(Box::leak(Box::new(Default::default())))
+src/units/business/vm/domain/exec.rs:449:5: replace qemu_requirement -> Requirement with Default::default()
+src/units/business/vm/domain/exec.rs:476:5: replace guest_requirement -> Requirement with Default::default()
+src/units/business/vm/domain/exec.rs:539:5: replace guest_share_requirement -> Option<Requirement> with Some(Default::default())
+src/units/business/vm/domain/guest.rs:79:9: replace GuestAccess::from_fence -> GuestAccess with Default::default()
+# mutation-shard-4/mutants.out
+src/units/business/vm/domain/guest.rs:176:5: replace translate_run -> GuestRun with Default::default()
+src/units/business/vm/domain/guest.rs:286:5: replace mounts_from -> Vec<GuestMount> with vec![Default::default()]
+src/units/business/workspace/service/roots.rs:33:9: replace && with || in policy
+src/units/business/workspace/service/roots.rs:32:9: replace && with || in policy
+src/units/business/versions/domain/workstore/merge.rs:106:5: replace plan_commit -> Result<CommitPlan, Vec<ConflictAt>> with Ok(Default::default())
+src/units/business/versions/domain/workstore/merge.rs:186:5: replace pull_verdict -> PullVerdict with Default::default()
+src/units/business/versions/domain/workstore/merge.rs:237:5: replace plan_merge -> Result<MergePlan, Vec<ConflictAt>> with Ok(Default::default())
+src/units/business/versions/domain/workstore/status.rs:66:5: replace work_state_of -> WorkState with Default::default()
+src/units/business/versions/domain/workstore/status.rs:98:5: replace status_of -> StatusState with Default::default()
