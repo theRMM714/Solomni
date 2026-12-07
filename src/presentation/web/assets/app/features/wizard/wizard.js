@@ -205,17 +205,17 @@ async function openWizard(wsOrDraft) {
   const sandboxDesc = ui.hint('');
   // 创建按钮在弹层里才建：换执行环境时要能立刻重算它的可用性。
   let createRefresh = null;
-  // 工作台已经定下围栏要求：不合的执行环境置灰（不隐藏——要让人看见它存在、也知道为什么不能选）。
+  // 执行环境可用性（含与工作台围栏的配对）由后端 sandbox_choices 判定：不合的置灰（不隐藏——要让人看见它存在、也知道为什么不能选）。
   if (w.sandbox) {
     const cur = policies.find((p) => p.decl.id === w.sandbox);
-    if (cur && (!cur.available || fencedOf(cur) !== needFence)) w.sandbox = '';
+    if (cur && !cur.available) w.sandbox = '';
   }
   if (!w.sandbox) {
-    const pick = policies.find((p) => p.available && fencedOf(p) === needFence);
+    const pick = policies.find((p) => p.available);
     if (pick) { w.sandbox = pick.decl.id; w.sandboxParams = {}; }
   }
   for (const p of policies) {
-    const usable = p.available && fencedOf(p) === needFence;
+    const usable = p.available;
     const rr = ui.radio(p.decl.name || p.decl.id, w.sandbox === p.decl.id, 'wf-sandbox', !usable);
     rr.box.addEventListener('change', () => {
       if (!rr.box.checked) return;
@@ -397,12 +397,11 @@ async function openWizard(wsOrDraft) {
       if (!w.sandbox) {
         return '先选一个执行环境（沙箱策略）：创建会话时必须明确选择';
       }
-      // 围栏要求来自工作区的工作台：不合的执行环境置灰了，这里再挡一次（键盘 / 草稿重开也走得到）。
-      if (needFence && !fencedNow()) {
-        return '这个工作区要版本库：执行环境必须带文件围栏（换一档，或改建一个无版本控制的工作区）';
-      }
-      if (!needFence && fencedNow()) {
-        return '这个工作区没有版本控制、共享区就是工作树：执行环境不能带文件围栏';
+      // 可用性（与工作台围栏的配对、机器就绪、外部根冲突）由后端 sandbox_choices 判定：
+      // 置灰之外再挡一次（键盘 / 草稿重开也走得到），拒因直接用后端给的，不在前端复算配对。
+      const curSandbox = policyNow();
+      if (!curSandbox || !curSandbox.available) {
+        return (curSandbox && curSandbox.refusal) || '这个执行环境对当前工作区不可用：换一档，或改建一个策略匹配的工作区';
       }
       if (!state.models.length) {
         return '未登记任何模型，不能创建会话：先到「设置 → 模型与核心默认」登记供应商与模型';

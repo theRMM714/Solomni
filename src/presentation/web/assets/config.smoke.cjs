@@ -257,9 +257,24 @@ const sandbox = {
       return jsonRes({ ok: true, deps: ["vm.virtiofsd.windows"] });
     }
     // 创建向导与配置面板都要读这张表：每个登记的策略自带可用性 / 逐项前置 / 参数取值域。
+    // 可用性由后端判：机器就绪 × 外部根 × 工作台围栏配对（?workspace 给定时按工作区策略过滤）。
+    // 呈现层照抄后端，这里如实模拟——否则桩恒可用，验不出「plain 工作区置灰带围栏档」。
     if (url.split("?")[0] === "/api/tiers") {
+      const wsId = decodeURIComponent((String(url).split("workspace=")[1] || "").split("&")[0]);
+      const wsPolicy = wsId === "ws-plain" ? "plain" : (wsId ? "versioned" : null);
+      const needFence = wsPolicy === "versioned";
+      const paired = (fenced) => wsPolicy === null || fenced === needFence;
+      const fenceRefusal = "带文件围栏的执行环境不能用把共享区当可写工作树的工作台：请改选无版本控制的工作台或换一个无沙箱执行环境";
+      const noneRefusal = "无沙箱只能用不需要文件围栏的工作台：请改选版本控制的工作台或换一个执行环境";
+      const hostOk = paired(true);
+      const vmOk = tiersVmAvailable && paired(true);
+      const noneOk = paired(false);
+      const host = Object.assign({}, POLICY_HOST, { available: hostOk, refusal: hostOk ? "" : fenceRefusal });
+      const vm = policyVm(vmOk, tiersVmAvailable ? [] : VM_NEEDS_STUCK, ["debian-13"]);
+      if (!vmOk && tiersVmAvailable) vm.refusal = fenceRefusal; // 机器就绪但配对不合
+      const none = Object.assign({}, POLICY_NONE, { available: noneOk, refusal: noneOk ? "" : noneRefusal });
       return jsonRes({ tiers: {
-        policies: [POLICY_HOST, policyVm(tiersVmAvailable, tiersVmAvailable ? [] : VM_NEEDS_STUCK, ["debian-13"]), POLICY_NONE],
+        policies: [host, vm, none],
         guests: [{ guest: "debian-13", label: "debian-13", os: "linux", arch: "amd64", ready: tiersGuestReady,
           missing: tiersGuestReady ? [] : ["vm.guest-runtime.linux"], install: "data/.vm/guest/debian-13", runtimes: ["python"] }],
         capabilities: {},
