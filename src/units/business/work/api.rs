@@ -347,7 +347,7 @@ pub struct SessionView {
 pub struct WorkspaceView {
     /// 目的：工作区 id（会话 `meta.workspace.id` 引用的就是它）。
     pub id: String,
-    /// 目的：给人看的名字（与 id 通常相同）。
+    /// 目的：给人看的显示名（可重名、可与 id 不同；认工作区用 id）。
     pub name: String,
     /// 目的：工作台策略 id（`versioned` / `plain`）：界面据此说明这个工作区有没有版本库。
     pub policy: String,

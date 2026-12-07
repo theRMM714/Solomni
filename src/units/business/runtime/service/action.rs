@@ -101,8 +101,14 @@ impl Handle {
                 ))
             }
             "create_workspace" => {
-                // 工作区先于会话：这里只落工作区（名字 / 策略 / 可选外部根），不建任何会话。
-                // 外部根给了就是名字的来源（工作区名 = 目录名），由 work 用例自己规范化并复核。
+                // 工作区先于会话：这里只落工作区（显示名 / 策略 / 可选外部根），不建任何会话。
+                // 外部根给了就是默认显示名的来源（目录名），name 可覆盖显示名；识别与复用按根，由 work 用例规范化并复核。
+                let name = args
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty())
+                    .map(str::to_string);
                 let root = args
                     .get("root")
                     .and_then(|v| v.as_str())
@@ -110,7 +116,7 @@ impl Handle {
                     .filter(|r| !r.is_empty())
                     .map(std::path::PathBuf::from);
                 let spec = crate::units::business::workspace::api::WorkspaceSpec {
-                    name: s("name"),
+                    name,
                     policy: s("policy"),
                     root,
                 };

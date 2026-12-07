@@ -151,6 +151,7 @@ pub(crate) fn workspace_list_reports_work_and_agent_files() {
         name: "w".to_string(),
         policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
         root: None,
+        root_locus: None,
         created_at: 0,
     };
     let f = ws

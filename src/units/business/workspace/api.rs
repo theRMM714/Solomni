@@ -46,12 +46,13 @@ pub fn ref_roots(
     }
 }
 
-/// 目的：新建一个工作区的入参（建会话时没指定已存在的工作区，就用会话名现开一个）。
+/// 目的：新建一个工作区的入参（建会话时没指定已存在的工作区：绑了根按根复用 / 按目录名新开，产品内按给名新开）。
 /// 约束：`policy` 必须是 `workbench` 登记表里的键；`root` 是外部根（要过 `roots::resolve`）。
 #[derive(Debug, Clone, Default)]
 pub struct WorkspaceSpec {
-    /// 目的：工作区名（也是它的标识与目录名）。
-    pub name: String,
+    /// 目的：显示名请求；`None` = 取外部根的目录名（此时 `root` 必须有值）。
+    /// 约束：只作显示名（可重名），不作标识；产品内工作区必须给（它没有目录名可取）。
+    pub name: Option<String>,
     /// 目的：工作台策略 id：决定铺局、围栏要求与共享区可写性。
     pub policy: String,
     /// 目的：外部根；`None` = 共享区在产品内（`data/workspaces/<id>/work`）。
@@ -72,8 +73,9 @@ pub struct PlaceCtx<'a> {
 /// 约束：出站端口（`WorkspaceStore`）**只由它持有**（R12）；版本化用例在 `versions::api::Versions`。
 ///   删除只撤工作区自己的东西（授权、目录、台账），**绝不删外部根**；上面还有会话树时拒绝删。
 pub trait Workspace: Send + Sync {
-    /// 目的：新建一个工作区：写记录、铺目录骨架（可选 `.work`），`id` 取校验后的名字。
-    /// 错误：名字非法 / 已存在 / 策略不在册 / 外部根不合规时如实报错；铺目录失败会先把记录撤掉。
+    /// 目的：新建一个工作区：写记录、铺目录骨架（可选 `.work`）；`id` 是内部存储键（根目录名 / 给名 + 静默去重后缀），
+    ///   `name` 是显示名（给名或根目录名）。
+    /// 错误：名字非法 / 策略不在册 / 外部根不合规 / 该根已有工作区（一根一工作区）时如实报错；铺目录失败会先把记录撤掉。
     /// 为什么把策略表当参数传：铺局形状（要不要 `.work`）与策略校验都是工作台策略表的事实，
     ///   而策略表要用版本化用例、版本化用例要用本单元——由调用方（已有策略表的一侧）传进来，
     ///   本单元就不必回指策略表，组合根也不用绕成环。
@@ -83,14 +85,18 @@ pub trait Workspace: Send + Sync {
         place: &PlaceCtx<'_>,
         bench: &dyn crate::units::business::workbench::api::BenchPolicies,
     ) -> Result<WorkspaceTop, String>;
-    /// 目的：加入一个已存在的工作区（名字相同就复用），不存在则按 `create` 新建。
-    /// 错误：已存在的工作区策略或外部根与入参不一致时如实报错（改策略只能删掉重建）。
+    /// 目的：加入一个已存在的工作区（**外部根相同就复用**：路径文本或落点身份任一相同），不存在则按 `create` 新建；
+    ///   产品内工作区没有复用键，每次新建（显示名允许重名，不能按名字认）。
+    /// 错误：复用到的工作区策略与入参不一致时如实报错（改策略只能删掉重建）。
     fn ensure(
         &self,
         spec: &WorkspaceSpec,
         place: &PlaceCtx<'_>,
         bench: &dyn crate::units::business::workbench::api::BenchPolicies,
     ) -> Result<WorkspaceTop, String>;
+    /// 目的：按外部根反查工作区（规范化路径文本或落点身份任一相同）——一根一工作区的复用键。
+    /// 返回：`None` = 这个根还没有工作区；根取不到落点身份时只按路径文本认。
+    fn by_root(&self, root: &std::path::Path) -> Result<Option<WorkspaceTop>, String>;
     /// 目的：清点全部工作区（按标识稳定排序）——呈现层的工作区清单按它画。
     fn list(&self) -> Result<Vec<WorkspaceTop>, String>;
     /// 目的：删掉一个工作区——上面还有会话树时拒绝；否则撤授权、删目录、销台账。

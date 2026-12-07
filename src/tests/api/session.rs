@@ -710,6 +710,63 @@ fn create_workspace_action_lands_one_place_and_sessions_join_it() {
     );
 }
 
+/// 目的：快速开始绑外部根——工作区按目录名命名（不是会话名），同根第二个会话加入同一工作区。
+/// 为什么：工作区名 = 根目录名是产品约定；会话名只是这次树的名字，不能渗进工作区标识。
+#[test]
+fn quick_start_with_root_names_workspace_after_directory_and_reuses_it() {
+    // 隔离产品根 + 兄弟外部根（真 FsWorkspace 落盘）：仓库根与 dev.js 注入的临时目录都过不了互相包含校验。
+    let base = crate::tests::scratch("ws-quickstart-root");
+    let product = base.join("product");
+    let dir = base.join("proj");
+    std::fs::create_dir_all(&product).expect("建产品根");
+    std::fs::create_dir_all(&dir).expect("造外部根");
+    let core = crate::tests::doubles::core_with_workdirs(
+        product.clone(),
+        vec![module_of("a")],
+        crate::tests::doubles::gw(std::collections::BTreeMap::new(), vec![]),
+        crate::tests::doubles::real_workdirs(product.join("workspaces")),
+    );
+    let _h = crate::units::business::runtime::api::Handle::spawn(core).expect("起核心线程");
+    let faces = crate::presentation::faces::Faces::from_handle(&_h);
+    let root = dir.to_string_lossy().to_string();
+    let mut ids = Vec::new();
+    for name in ["会话甲", "会话乙"] {
+        let done = faces
+            .actions
+            .act(ActionCall {
+                id: "create_session".to_string(),
+                args: serde_json::json!({
+                    "name": name,
+                    "kind": "single",
+                    "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
+                    "sandbox": {"policy": "none", "acknowledge": true},
+                    "root": root
+                }),
+                caller: Caller::User,
+                out: Output::Final,
+            })
+            .expect("快速开始建会话");
+        let Acted::Done(v) = done else {
+            panic!("建会话应同步完成");
+        };
+        let sid = v["sid"].as_str().expect("sid").to_string();
+        let (meta, _) = faces.history.open(&sid).expect("读 meta");
+        ids.push(meta.workspace.id);
+    }
+    assert_eq!(ids[0], "proj", "工作区存储键取目录名，不是会话名");
+    assert_eq!(ids[0], ids[1], "同根复用同一个工作区");
+    let ws = faces.work.workspaces().expect("列工作区");
+    assert_eq!(ws.len(), 1, "一根一工作区");
+    assert_eq!(ws[0].name, "proj", "显示名取目录名");
+    assert_eq!(ws[0].trees.len(), 2, "两棵会话树挂同一个工作区");
+    assert!(
+        ws[0].trees.contains(&"会话甲".to_string()) && ws[0].trees.contains(&"会话乙".to_string()),
+        "会话名只是树名：{:?}",
+        ws[0].trees
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// 目的：删工作区连带它下面所有会话树（含归档），工作区自己的目录与台账一起回收。
 /// 为什么：回收的单位是工作区——删一个会话不能动别人共用的授权，删工作区才是「这块地不要了」。
 #[test]

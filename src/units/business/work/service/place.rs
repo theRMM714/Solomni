@@ -129,21 +129,34 @@ impl Drop for Rollback {
 }
 
 impl Work {
-    /// 目的：按名字落一个工作区——已存在就复用（策略与根必须一致），没有就新开。
+    /// 目的：落一个工作区——绑了外部根时同根复用（策略必须一致）、否则按根目录名新开；产品内按给名新开。
+    /// 参数：`label` = 显示名请求；`None` = 取根目录名（快速开始绑根时不拿会话名当工作区名）。
     /// 返回：工作区记录 + 是不是这次新开的（失败回滚要连它一起撤）。
     pub(super) fn land_workspace(
         &self,
-        name: &str,
+        label: Option<&str>,
         policy: &str,
         root: Option<std::path::PathBuf>,
         place: &crate::units::business::workspace::api::PlaceCtx<'_>,
     ) -> Result<(crate::units::business::workspace::api::WorkspaceTop, bool), String> {
-        let want = crate::units::business::workspace::api::WorkspaceSpec {
-            name: name.to_string(),
-            policy: policy.to_string(),
-            root,
+        let resolved = match &root {
+            Some(raw) => Some(crate::units::business::workspace::api::resolve(
+                raw,
+                place.side,
+                place.product,
+                place.probe,
+            )?),
+            None => None,
         };
-        let existed = self.workspace.top(&want.name).is_ok();
+        let existed = match &resolved {
+            Some(r) => self.workspace.by_root(r)?.is_some(),
+            None => false,
+        };
+        let want = crate::units::business::workspace::api::WorkspaceSpec {
+            name: label.map(str::to_string),
+            policy: policy.to_string(),
+            root: resolved,
+        };
         let top = if existed {
             self.workspace
                 .ensure(&want, place, self.bench_policies.as_ref())?
@@ -171,14 +184,14 @@ impl Work {
             side,
             probe,
         };
-        let (top, created) = self.land_workspace(name, policy, root, &ctx)?;
+        let (top, created) = self.land_workspace(Some(name), policy, root, &ctx)?;
         let decl = crate::units::business::session_model::api::WorkspaceDecl::of(top.id.clone());
         Ok(Place { decl, top, created })
     }
 
-    /// 目的：单独开一个工作区（不带会话）——工作区的名字由用户给，绑了外部目录时名字就是目录名。
+    /// 目的：单独开一个工作区（不带会话）——显示名默认取根目录名、也可由用户给；产品内必须给名。
     /// 约束：本机 / 虚拟两侧都还不知道，外部根按**虚拟侧**过策略（网络路径留给虚拟机档；加入时按会话档位再复核）。
-    ///   同名同根同策略再来一次是幂等的（`ensure`）：重复选同一个目录不会报错，也不会建出第二个工作区。
+    ///   同根同策略再来一次是幂等的（`ensure` 按根复用）：重复选同一个目录不会报错，也不会建出第二个工作区。
     pub(crate) fn open_workspace(
         &self,
         spec: crate::units::business::workspace::api::WorkspaceSpec,
@@ -186,24 +199,6 @@ impl Work {
     ) -> Result<WorkspaceView, String> {
         let product = crate::units::business::workspace::api::product_root(&self.root, probe);
         let side = crate::units::pure::exec_model::api::Side::Guest;
-        let mut spec = spec;
-        if let Some(raw) = spec.root.clone() {
-            let root =
-                crate::units::business::workspace::api::resolve(&raw, side, &product, probe)?;
-            let name = root
-                .file_name()
-                .and_then(|n| n.to_str())
-                .map(str::trim)
-                .filter(|n| !n.is_empty())
-                .ok_or_else(|| {
-                    format!(
-                        "无法从目录名得到工作区名：{}（换一个目录：工作区名就是目录名）",
-                        root.display()
-                    )
-                })?;
-            spec.name = name.to_string();
-            spec.root = Some(root);
-        }
         let ctx = crate::units::business::workspace::api::PlaceCtx {
             product: &product,
             side,
@@ -269,7 +264,7 @@ impl Work {
                 // 加入已有工作区：策略与共享区由它自己的记录说了算，会话自选即拒绝。
                 let top = self.workspace.top(id).map_err(|_| {
                     format!(
-                        "没有这个工作区：{}（要新开就把工作区留空，会按会话名开一个）",
+                        "没有这个工作区：{}（要新开就把工作区留空：绑了根按目录名开或同根复用，产品内按会话名开）",
                         id
                     )
                 })?;
@@ -295,7 +290,8 @@ impl Work {
                 (top, false)
             }
             None => {
-                // 没指定工作区 = 按会话名新开一个；同名工作区还在就复用它（策略与根必须对得上）。
+                // 没指定工作区 = 新开或按根复用：绑了外部根时显示名取目录名、同根复用已有工作区；
+                // 产品内没有复用键，按会话名新开一个（会话名不是工作区标识，只是这次的给名）。
                 let policy = match bench {
                     Some(id) => id.to_string(),
                     // 没自选工作台：按这一侧有没有围栏取**登记表里第一个**合适的，不写死某个策略。
@@ -318,7 +314,12 @@ impl Work {
                 {
                     return Err(self.refuse_external_root(&spec.name, root));
                 }
-                self.land_workspace(&spec.name, &policy, spec.root.clone(), &place)?
+                let label = if spec.root.is_some() {
+                    None
+                } else {
+                    Some(spec.name.as_str())
+                };
+                self.land_workspace(label, &policy, spec.root.clone(), &place)?
             }
         };
         if let Some(root) = top.root.as_ref()
