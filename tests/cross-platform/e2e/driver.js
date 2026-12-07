@@ -118,8 +118,11 @@ const sessionDir = (name) => path.join(ROOT, 'data', 'session', name);
 const wsDir = (name) => path.join(ROOT, 'data', 'workspaces', name);
 /** 一棵会话树的目录：各 agent 私沙与工作副本都在它下面。 */
 const treeDir = (workspace, tree) => path.join(wsDir(workspace), 'trees', tree);
-/** 按会话名现开的工作区：工作区名 = 树名 = 根会话名，所以树目录仍能按会话名直接取。 */
-const dir = (name) => treeDir(name, name);
+/** 无外部根的会话统一落产品默认工作区（固定 id `default`，对应 workspace::DEFAULT_WORKSPACE_ID）：
+ *  工作区 id 不再等于会话名，树名才是根会话名。 */
+const DEFAULT_WS = 'default';
+/** 无根会话的树目录：默认工作区下按树名（= 根会话名）取。 */
+const dir = (name) => treeDir(DEFAULT_WS, name);
 /** 两个绝对路径是不是同一落点：Windows 大小写不敏感、分隔符统一（核心存的是 native 绝对路径）。 */
 const samePath = (a, b) =>
   path.resolve(String(a || '')).toLowerCase().replace(/\\/g, '/') ===
@@ -437,7 +440,7 @@ assert((await act(name1, 'rewind', { id: 0, mode: 'delete' })).status === 200, '
 const l1r = await lines(name1);
 assert(l1r.length === 0, '删除第一行后转录清空', JSON.stringify(l1r).slice(0, 160));
 assert(!fs.existsSync(note), '删除把沙箱里的成品一起退回删除点', note);
-const lostRoot = path.join(wsDir(name1), '.work', 'lost', '专属');
+const lostRoot = path.join(wsDir(DEFAULT_WS), '.work', 'lost', '专属');
 const lostFiles = fs.existsSync(lostRoot) ? fs.readdirSync(lostRoot, { recursive: true }).map(String) : [];
 assert(lostFiles.some((p) => p.endsWith('mock-note.txt')), '删除前的沙箱成品进了 lost 备份', JSON.stringify(lostFiles));
 // 后面的文件清单场景还要看沙箱成品：再跑一轮把它写回来。
@@ -574,7 +577,7 @@ const b64 = Buffer.from('用户投喂').toString('base64');
 const up1 = await act(name1, 'upload', { name: 'f.txt', data_base64: b64 });
 const up2 = await act(name1, 'upload', { name: 'f.txt', data_base64: b64 });
 assert(up1.status === 200 && up2.status === 200 && up2.json && up2.json.uploaded === false, '上传同名如实报出、不静默覆盖', up1.status + '/' + up2.status + ' ' + up2.text.slice(0, 120));
-assert(fs.existsSync(path.join(wsDir(name1), 'work', 'f.txt')), '投喂落在 work/');
+assert(fs.existsSync(path.join(wsDir(DEFAULT_WS), 'work', 'f.txt')), '投喂落在 work/');
 const files = await api('GET', '/api/sessions/' + encodeURIComponent(name1) + '/files');
 assert(files.status === 200 && (files.json.work || []).includes('f.txt'), 'GET /files 列出共享区文件', files.text.slice(0, 200));
 const af = (files.json.agents || [])[0] || {};
@@ -1003,7 +1006,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
    * 工具用真进程，所以路径必须是**提示词里给出的真实绝对路径**（相对路径会被围栏拒绝）。
    */
   const nameR = 'e2e-realtools-' + Date.now();
-  const workDir = path.join(wsDir(nameR), 'work');
+  const workDir = path.join(wsDir(DEFAULT_WS), 'work');
   const cR = await api('POST', '/api/actions/create_session', {
     sandbox: HOST_SANDBOX,
     name: nameR, kind: 'single',
