@@ -5,6 +5,7 @@
 //! 联动：由 `src/kernel/api.rs` 重导出；启动期能力探测与工具执行层消费它。
 
 use crate::kernel::contracts::fence::{FencePlan, FenceRunPolicy};
+use crate::kernel::contracts::note::{Note, codes};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -175,12 +176,13 @@ impl SandboxMode {
 
     /// 目的：执行前检查——按**这一次**会话的要求裁决（全局要求已取消，要求随请求进来）。
     /// 约束：`policy.unfenced` 的请求不检查任何机制；`spec.net` 放行出站时不需要网络围栏来拦出站。
+    /// 约束：拒绝交码基说明（`fence.unmet`，`missing` = 缺哪几块的稳定 id），文案由消费方按语言渲染。
     pub fn check_run(
         &self,
         policy: &FenceRunPolicy,
         spec: &FencePlan,
         prepared: bool,
-    ) -> Result<(), String> {
+    ) -> Result<(), Note> {
         if policy.unfenced {
             return Ok(());
         }
@@ -188,23 +190,20 @@ impl SandboxMode {
         let (filesystem_ok, network_ok) = (self.filesystem_available(), self.network_available());
         let mut missing: Vec<&'static str> = Vec::new();
         if policy.require_fs && (!filesystem_ok || !paths_effective) {
-            missing.push("文件系统围栏");
+            missing.push("fs");
         }
         if policy.require_net && !spec.net.on() && (!network_ok || !paths_effective) {
-            missing.push("网络围栏");
+            missing.push("net");
         }
         if policy.require_tree && !self.tree_ok {
-            missing.push("进程树围栏");
+            missing.push("tree");
         }
         if policy.require_env && !self.env_ok {
-            missing.push("环境白名单");
+            missing.push("env");
         }
         if missing.is_empty() || policy.allow_degraded {
             return Ok(());
         }
-        Err(format!(
-            "这条会话要求{}，但本机机制不可用或未获授权；本次不执行（要无围栏运行，请在创建会话时选「无沙箱」）",
-            missing.join("、")
-        ))
+        Err(Note::error(codes::FENCE_UNMET).arg("missing", missing.join(";")))
     }
 }

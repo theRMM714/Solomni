@@ -340,6 +340,16 @@ mod tests {
         assert!(render(zh(), &raw).contains("cwd /a;/b"));
     }
 
+    /// 目的：fence.unmet 的 missing 稳定 id 列表渲染成可读词（; 分隔 → 、 连），稳定 id 本身不进正文。
+    #[test]
+    fn fence_unmet_renders_missing_ids_as_words() {
+        let text = render(zh(), &Note::error(codes::FENCE_UNMET).arg("missing", "fs;net"));
+        assert!(text.contains("文件系统围栏、网络围栏"), "{text}");
+        assert!(!text.contains("fs;net"), "稳定 id 不进正文：{text}");
+        let one = render(zh(), &Note::error(codes::FENCE_UNMET).arg("missing", "env"));
+        assert!(one.contains("环境白名单"), "{one}");
+    }
+
     /// 目的：语言协商——精确匹配 > 主语言 > 源语言；设置优先于环境变量。
     #[test]
     fn language_negotiation_prefers_settings_then_env_then_source() {
