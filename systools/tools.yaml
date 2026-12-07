@@ -373,6 +373,16 @@ tools:
         type: boolean
         desc: 新根与原根落点身份不同时必填 true：确认要换绑到另一个目录（省略 = 身份不同就拒绝）
     human: [workspace, root, confirm]
+  reveal_workspace_root:
+    desc: |
+      拉起宿主文件管理器并定位到工作区的共享区根（绑了外部根就是该目录，否则是产品内共享区）。
+      一次性宿主交互：不等文件管理器退出；外部根被移走 / 删除时如实报错（先换根或删工作区）。
+    params:
+      workspace:
+        type: string
+        required: true
+        desc: 工作区 id（清单里的工作区标识：内部存储键，建后不变）
+    human: [workspace]
   send_session_message:
     desc: |
       代替用户向子会话转达消息（后续补充 / 返工 / 代答门）。核心转达的每一条都留一条

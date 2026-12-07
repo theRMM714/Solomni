@@ -768,7 +768,7 @@ fn quick_start_with_root_names_workspace_after_directory_and_reuses_it() {
 }
 
 /// 目的：改名 / 换根动作——改名只动显示名（会话按 id 的引用不受影响）；同卷移走后换根无缝接回；
-///   换到另一个目录须确认；外部根删掉后工作区清单标记失联（记录与会话树仍在）。
+///   换到另一个目录须确认；外部根删掉后工作区清单标记失联（记录与会话树仍在），在文件夹显示如实报错。
 #[test]
 fn rename_and_rebind_workspace_actions_keep_session_bindings() {
     let base = crate::tests::scratch("ws-rename-rebind");
@@ -863,6 +863,13 @@ fn rename_and_rebind_workspace_actions_keep_session_bindings() {
     let ws = faces.work.workspaces().expect("列工作区");
     assert!(ws[0].root_missing, "外部根删掉 = 失联标记");
     assert_eq!(ws[0].id, wid, "失联不销记录");
+    // 在文件夹显示：外部根失联如实报错（不臆造路径、不拉文件管理器）。
+    let err = act(
+        "reveal_workspace_root",
+        serde_json::json!({"workspace": wid}),
+    )
+    .unwrap_err();
+    assert!(err.contains("工作区已不存在"), "{err}");
     let _ = std::fs::remove_dir_all(&base);
 }
 

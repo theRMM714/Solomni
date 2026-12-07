@@ -1,5 +1,6 @@
 //! 目的：平台事实——编译期确定的常量与纯判断，供各机制共用。
-//! 管：可执行文件后缀、PATH 列表分隔符、宿主路径的大小写语义、Windows 特有的路径与授权事实。
+//! 管：可执行文件后缀、PATH 列表分隔符、宿主路径的大小写语义、Windows 特有的路径与授权事实、
+//!   宿主文件管理器程序名与一次性子进程收尸语义。
 //! 不管：任何 IO；任何平台机制实现（各机制的 `<os>.rs` 后端负责）；业务策略。
 //! 联动：由 `src/kernel/api.rs` 重导出；机制后端与各单元的 detail 按需引用。
 
@@ -28,6 +29,18 @@ pub const IS_MACOS: bool = cfg!(target_os = "macos");
 
 /// 目的：当前目标的 CPU 架构（与 `std::env::consts::ARCH` 同源）。
 pub const HOST_ARCH: &str = std::env::consts::ARCH;
+
+/// 目的：宿主文件管理器的程序名（「在文件夹显示」的一次性 opener）。
+pub const FOLDER_OPENER: &str = if cfg!(windows) {
+    "explorer.exe"
+} else if cfg!(target_os = "macos") {
+    "open"
+} else {
+    "xdg-open"
+};
+
+/// 目的：一次性子进程拉起后是否要线程收尸避免僵尸（Unix 语义；Windows drop 即可）。
+pub const CHILD_REAP_NEEDED: bool = cfg!(unix);
 
 /// 目的：判断两条宿主路径是不是同一个落点。
 /// 约束：Windows 忽略 ASCII 大小写；非 UTF-8 在 lossy 比较下会丢字节，两边都是合法 UTF-8 才比，否则给 false。

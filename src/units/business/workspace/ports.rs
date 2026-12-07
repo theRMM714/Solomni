@@ -67,4 +67,7 @@ pub trait WorkspaceStore {
     /// 目的：外部根是否失联（记录还在，但目录被移走 / 删除 / 不再是目录）：清单据此标记失联态。
     /// 约束：产品内共享区与记录不存在都回 false（后者是会话级的 workspace_missing，另一回事）。
     fn root_missing(&self, workspace: &str) -> bool;
+    /// 目的：共享区的本机落点路径（外部根 = 根本身且要判存在；产品内 = `<工作区>/work`）。
+    /// 约束：外部根被移走 / 删除时如实报错（与共享区操作同一判据）；调用方拿它寻址（如「在文件夹显示」）。
+    fn shared_root(&self, top: &WorkspaceTop) -> Result<PathBuf, String>;
 }

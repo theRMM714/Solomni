@@ -10,6 +10,7 @@ mutation:
   files:
     - src/kernel/detail/launch.rs
     - src/kernel/detail/ledger.rs
+    - src/kernel/detail/reveal.rs
     - src/kernel/detail/unpack.rs
     - src/kernel/domain/path.rs
 cases:

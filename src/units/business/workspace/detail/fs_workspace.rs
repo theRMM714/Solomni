@@ -79,21 +79,6 @@ impl FsWorkspace {
         self.roots.join(workspace)
     }
 
-    /// 共享区落点：绑了外部根就是它（要判存在），否则是产品内的 `<工作区>/work`。
-    fn shared(&self, top: &WorkspaceTop) -> Result<PathBuf, String> {
-        let root = topology::shared(top, &self.dir(&top.id));
-        let native = crate::kernel::api::path::native(&root);
-        if !top.external() {
-            return Ok(native);
-        }
-        // 外部根可能被用户移走 / 删除：工作区记录仍在，但一切共享区操作如实报错。
-        let meta = std::fs::metadata(&native)
-            .map_err(|e| format!("工作区已不存在：{}（{}）", native.display(), e))?;
-        if !meta.is_dir() {
-            return Err(format!("工作区已不是目录：{}", native.display()));
-        }
-        Ok(native)
-    }
 }
 
 /// 锁文件名的稳定摘要：只求同一文本得到同一名字，不承担版本库的内容寻址。
@@ -261,7 +246,7 @@ impl WorkspaceStore for FsWorkspace {
             map.insert(a.clone(), base.join(a));
         }
         Ok(WorkRoots {
-            shared: self.shared(top)?,
+            shared: self.shared_root(top)?,
             workspace_root: dir.clone(),
             tree_root: base,
             agents: map,
@@ -277,7 +262,7 @@ impl WorkspaceStore for FsWorkspace {
     ) -> Result<WorkFiles, String> {
         let base = topology::tree(&self.dir(&top.id), tree);
         let mut work = Vec::new();
-        super::walk::collect(&self.shared(top)?, &mut work, "", None, MAX_LISTED);
+        super::walk::collect(&self.shared_root(top)?, &mut work, "", None, MAX_LISTED);
         let mut map = BTreeMap::new();
         for a in agents {
             let mut files = Vec::new();
@@ -302,7 +287,7 @@ impl WorkspaceStore for FsWorkspace {
             return Ok(value.clone());
         }
         let base = topology::tree(&self.dir(&top.id), tree);
-        let work = area_usage(&self.shared(top)?);
+        let work = area_usage(&self.shared_root(top)?);
         let mut map = BTreeMap::new();
         for a in agents {
             map.insert(a.clone(), area_usage(&base.join(a)));
@@ -314,7 +299,7 @@ impl WorkspaceStore for FsWorkspace {
 
     fn write_work(&self, top: &WorkspaceTop, name: &str, bytes: &[u8]) -> Result<(), String> {
         // name 已由 runtime 净化（策略在 runtime）；这里只负责落盘。
-        let shared = self.shared(top)?;
+        let shared = self.shared_root(top)?;
         if !top.external() {
             fs::ensure_dir(&shared).map_err(|fault| fault.message)?;
         }
@@ -324,7 +309,7 @@ impl WorkspaceStore for FsWorkspace {
     }
 
     fn work_has(&self, top: &WorkspaceTop, name: &str) -> bool {
-        self.shared(top)
+        self.shared_root(top)
             .map(|shared| shared.join(name).exists())
             .unwrap_or(false)
     }
@@ -333,7 +318,7 @@ impl WorkspaceStore for FsWorkspace {
         if !top.external() {
             return Ok(None);
         }
-        let shared = self.shared(top)?;
+        let shared = self.shared_root(top)?;
         let canonical = shared
             .canonicalize()
             .map_err(|e| format!("工作区不可达：{}（{}）", shared.display(), e))?;
@@ -356,9 +341,24 @@ impl WorkspaceStore for FsWorkspace {
             return false;
         };
         let native = crate::kernel::api::path::native(root);
-        // 与 shared() 同一判据：元数据取不到或不是目录 = 失联（记录仍在，共享区操作会如实报错）。
+        // 与 shared_root() 同一判据：元数据取不到或不是目录 = 失联（记录仍在，共享区操作会如实报错）。
         !std::fs::metadata(&native)
             .map(|m| m.is_dir())
             .unwrap_or(false)
+    }
+
+    fn shared_root(&self, top: &WorkspaceTop) -> Result<PathBuf, String> {
+        let root = topology::shared(top, &self.dir(&top.id));
+        let native = crate::kernel::api::path::native(&root);
+        if !top.external() {
+            return Ok(native);
+        }
+        // 外部根可能被用户移走 / 删除：工作区记录仍在，但一切共享区操作如实报错。
+        let meta = std::fs::metadata(&native)
+            .map_err(|e| format!("工作区已不存在：{}（{}）", native.display(), e))?;
+        if !meta.is_dir() {
+            return Err(format!("工作区已不是目录：{}", native.display()));
+        }
+        Ok(native)
     }
 }

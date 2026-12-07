@@ -114,6 +114,8 @@ pub trait Workspace: Send + Sync {
     /// 目的：外部根是否失联（记录还在但目录被移走 / 删除）：清单标记失联态用；共享区操作另会如实报错。
     /// 约束：产品内共享区与记录不存在都回 false（后者是会话级的 workspace_missing）。
     fn root_missing(&self, workspace: &str) -> bool;
+    /// 目的：共享区的本机落点路径（寻址用：如「在文件夹显示」）；外部根失联时如实报错。
+    fn shared_root(&self, workspace: &str) -> Result<std::path::PathBuf, String>;
     /// 目的：清点全部工作区（按标识稳定排序）——呈现层的工作区清单按它画。
     fn list(&self) -> Result<Vec<WorkspaceTop>, String>;
     /// 目的：删掉一个工作区——上面还有会话树时拒绝；否则撤授权、删目录、销台账。
