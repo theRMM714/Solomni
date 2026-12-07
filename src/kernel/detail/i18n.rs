@@ -446,4 +446,195 @@ mod tests {
         assert_eq!(label(zh(), Severity::Warning), "警告");
         assert_eq!(label(zh(), Severity::Error), "失败");
     }
+
+    /// 目的：能力层回执码逐字渲染——枚举成词、多参占位、JSON 骨架作参数与布局前缀留代码的口径都钉住。
+    #[test]
+    fn capability_receipts_render_from_codes() {
+        assert_eq!(
+            render(zh(), &Note::info(codes::TOOLS_LIST_EMPTY)),
+            "（空目录）"
+        );
+        assert_eq!(
+            render(zh(), &Note::info(codes::TOOLS_DELETED_HEADER)),
+            "已删除："
+        );
+        assert_eq!(render(zh(), &Note::info(codes::AGENT_STOPPED)), "已停止");
+        assert_eq!(
+            render(
+                zh(),
+                &Note::info(codes::TOOLS_LIST_ROW)
+                    .arg("name", "a.txt")
+                    .arg("suffix", "")
+                    .arg("bytes", 12)
+            ),
+            "a.txt  12 字节"
+        );
+        assert_eq!(
+            render(
+                zh(),
+                &Note::info(codes::TOOLS_LIST_ROW)
+                    .arg("name", "d")
+                    .arg("suffix", "/")
+                    .arg("bytes", 0)
+            ),
+            "d/  0 字节"
+        );
+        assert_eq!(
+            render(
+                zh(),
+                &Note::info(codes::TOOLS_DELETE_ROW)
+                    .arg("spec", "x")
+                    .arg("kind", "dir")
+            ),
+            "- x（目录）"
+        );
+        assert_eq!(
+            render(
+                zh(),
+                &Note::info(codes::TOOLS_DELETE_ROW)
+                    .arg("spec", "x")
+                    .arg("kind", "file")
+            ),
+            "- x（文件/链接）"
+        );
+        assert_eq!(
+            render(
+                zh(),
+                &Note::info(codes::TOOLS_READ_MORE_WINDOW)
+                    .arg("from", 1)
+                    .arg("to", 200)
+                    .arg("total", 500)
+                    .arg("offset", 201)
+            ),
+            "（已显示第 1-200 行，共 500 行；本次到单次读取上限，继续读用 offset=201）"
+        );
+        assert_eq!(
+            render(
+                zh(),
+                &Note::info(codes::TOOLS_EDIT_MANY_HITS)
+                    .arg("count", 2)
+                    .arg("lines", "3、7")
+            ),
+            "old_string 命中 2 处（第 3、7 行）：补足上下文让它唯一，或加 \"replace_all\":true 全改。"
+        );
+        assert_eq!(
+            render(
+                zh(),
+                &Note::info(codes::TOOLS_PATCH_DONE_HEADER)
+                    .arg("blocks", 2)
+                    .arg("files", 3)
+            ),
+            "[patch] 已应用 2 块改动，写了 3 个文件："
+        );
+        assert_eq!(
+            render(
+                zh(),
+                &Note::info(codes::TOOLS_REPORT_LINE)
+                    .arg("key", "summary")
+                    .arg("value", "改了")
+            ),
+            "summary：改了"
+        );
+        assert_eq!(
+            render(
+                zh(),
+                &Note::info(codes::TOOLS_CLONE_LOW_DISK)
+                    .arg("estimate", 100)
+                    .arg("free", 5)
+                    .arg("total", 1000)
+                    .arg("percent", 15)
+            ),
+            "磁盘余量不足：克隆约需 100 字节，当前剩余 5 / 共 1000；克隆后须至少保留 15% 余量。请用 paths 收窄范围。"
+        );
+        assert_eq!(
+            render(
+                zh(),
+                &Note::info(codes::GREP_MODE)
+                    .arg("mode", "literal")
+                    .arg("fold", "")
+            ),
+            "按字面"
+        );
+        assert_eq!(
+            render(
+                zh(),
+                &Note::info(codes::GREP_MODE)
+                    .arg("mode", "regex")
+                    .arg("fold", "ignore")
+            ),
+            "正则、忽略大小写"
+        );
+        assert_eq!(
+            render(
+                zh(),
+                &Note::info(codes::GREP_HEADER)
+                    .arg("spec", "src")
+                    .arg("pattern", "foo")
+                    .arg("mode", "按字面")
+                    .arg("glob", "")
+            ),
+            "[grep] src 匹配「foo」（按字面）"
+        );
+        assert_eq!(
+            render(
+                zh(),
+                &Note::info(codes::GREP_STATS)
+                    .arg("hits", 3)
+                    .arg("files", 2)
+                    .arg("scanned", 10)
+                    .arg("binary", 1)
+                    .arg("denied", 0)
+            ),
+            "命中 3 行 / 2 个文件；扫描 10 个文件（跳过 1 个二进制、0 个无读权限）"
+        );
+        assert_eq!(
+            render(
+                zh(),
+                &Note::info(codes::SHELL_COMMAND_TOO_LONG)
+                    .arg("count", 9000)
+                    .arg("limit", 8000)
+            ),
+            "命令太长（9000 字符，上限 8000）：请先用 write 把脚本写进你的沙箱，再执行那个脚本（这条命令没有执行）。"
+        );
+        assert_eq!(
+            render(
+                zh(),
+                &Note::info(codes::AGENT_CORE_OP_BAD_JSON)
+                    .arg("tool", "core_operation")
+                    .arg("error", "expected value")
+                    .arg("args", "{bad}")
+            ),
+            "core_operation 的参数不是合法 JSON（expected value）：{bad}"
+        );
+        assert_eq!(
+            render(
+                zh(),
+                &Note::info(codes::AGENT_ENVELOPE_NATIVE_REFUSED)
+                    .arg("name", "shell")
+                    .arg("finish", "tool_calls")
+                    .arg(
+                        "example",
+                        "{\"type\":\"tool\",\"name\":\"...\",\"args\":{...}}"
+                    )
+            ),
+            "这一回合走**信封通道**，但供应商返回了原生工具调用（name=shell，finish_reason=tool_calls）；核心没有执行。请把同样的调用写成信封重发：{\"type\":\"tool\",\"name\":\"...\",\"args\":{...}}。"
+        );
+        assert_eq!(
+            render(
+                zh(),
+                &Note::info(codes::AGENT_REPEAT_FAILURE_NOTE)
+                    .arg("name", "patch")
+                    .arg("streak", 3)
+                    .arg("advice", "先取证")
+            ),
+            "（本回合 patch 已连续失败 3 次：先取证）"
+        );
+        assert_eq!(
+            render(
+                zh(),
+                &Note::info(codes::COLLAB_MEMBER_UNANSWERED).arg("id", "m1")
+            ),
+            "[m1] 本轮未回应"
+        );
+    }
 }

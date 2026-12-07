@@ -276,10 +276,12 @@ impl Discussion {
             true,
         );
         if cancel.load(std::sync::atomic::Ordering::Relaxed) {
-            return Err("已停止".to_string());
+            return Err(render(Lang::source(), &Note::info(codes::AGENT_STOPPED)));
         }
         // 末轮就是这一回合的结论（表态轮，或"没表态"的散文轮）；调用失败如实报错。
-        let last = rounds.last().ok_or_else(|| "已停止".to_string())?;
+        let last = rounds
+            .last()
+            .ok_or_else(|| render(Lang::source(), &Note::info(codes::AGENT_STOPPED)))?;
         if let Some(err) = &last.error {
             return Err(err.clone());
         }
@@ -378,7 +380,11 @@ impl Discussion {
                         // 内存驱动没有会话可注入提醒：直接重问同一个人（计数照走）。
                         AfterTurn::Remind => continue,
                         AfterTurn::Unanswered => {
-                            self.note_system(&format!("[{}] 本轮未回应", self.members[i].id));
+                            self.note_system(&render(
+                                Lang::source(),
+                                &Note::info(codes::COLLAB_MEMBER_UNANSWERED)
+                                    .arg("id", &self.members[i].id),
+                            ));
                             self.skip(i);
                         }
                     }
@@ -418,7 +424,11 @@ impl Discussion {
                         // 内存驱动没有会话可注入提醒：直接重问同一个人（计数照走）。
                         AfterTurn::Remind => continue,
                         AfterTurn::Unanswered => {
-                            self.note_system(&format!("[{}] 本轮未回应", self.members[i].id));
+                            self.note_system(&render(
+                                Lang::source(),
+                                &Note::info(codes::COLLAB_MEMBER_UNANSWERED)
+                                    .arg("id", &self.members[i].id),
+                            ));
                             self.skip(i);
                         }
                     }

@@ -31,9 +31,19 @@ pub(super) fn connect_within(
         child
             .as_mut()
             .and_then(|proc| proc.try_wait())
-            .map(|status| format!("QEMU 进程已退出（{}）", status))
+            .map(|status| {
+                render(
+                    Lang::source(),
+                    &Note::info(codes::VM_QEMU_EXITED).arg("status", status),
+                )
+            })
     };
-    net::await_loopback(port, "QGA 通道", budget, &mut gone)
+    net::await_loopback(
+        port,
+        &render(Lang::source(), &Note::info(codes::VM_QGA_CHANNEL)),
+        budget,
+        &mut gone,
+    )
 }
 
 pub(super) struct QemuHandle {
@@ -77,7 +87,12 @@ impl QemuHandle {
         let stream = connect_within(self.port, Duration::from_secs(5), self.daemon.as_mut())?;
         stream
             .set_read_timeout(Some(Duration::from_secs(10)))
-            .map_err(|e| format!("给 QGA 通道设读超时失败：{}", e))?;
+            .map_err(|e| {
+                render(
+                    Lang::source(),
+                    &Note::info(codes::VM_QGA_READ_TIMEOUT_FAILED).arg("error", e),
+                )
+            })?;
         self.writer = stream.try_clone().map_err(|e| e.to_string())?;
         self.reader = BufReader::new(stream);
         Ok(())
@@ -131,9 +146,17 @@ impl QemuHandle {
             .read_line(&mut line)
             .map_err(|e| e.to_string())?;
         if n == 0 {
-            return Err("QGA 通道断了".to_string());
+            return Err(render(
+                Lang::source(),
+                &Note::info(codes::VM_QGA_DISCONNECTED),
+            ));
         }
-        serde_json::from_str(line.trim()).map_err(|e| format!("QGA 回包不是 JSON：{}", e))
+        serde_json::from_str(line.trim()).map_err(|e| {
+            render(
+                Lang::source(),
+                &Note::info(codes::VM_QGA_BAD_JSON).arg("error", e),
+            )
+        })
     }
 
     fn sync(&mut self) -> Result<(), String> {
@@ -145,7 +168,10 @@ impl QemuHandle {
                 return Ok(());
             }
         }
-        Err("QGA 同步不上".to_string())
+        Err(render(
+            Lang::source(),
+            &Note::info(codes::VM_QGA_SYNC_FAILED),
+        ))
     }
 
     /// 目的：打开 guest 里的一个文件，拿回 QGA 句柄。
@@ -157,7 +183,7 @@ impl QemuHandle {
         let v = self.recv()?;
         v.get("return")
             .and_then(|r| r.as_i64())
-            .ok_or_else(|| "QGA 没给出文件句柄".to_string())
+            .ok_or_else(|| render(Lang::source(), &Note::info(codes::VM_QGA_NO_FILE_HANDLE)))
     }
 
     /// 目的：关掉 guest 文件句柄（回包不关心）。
@@ -209,7 +235,10 @@ impl QemuHandle {
             let n = clock::now_nanos();
             let path = format!("/tmp/solomni-fence-{}-{}.json", std::process::id(), n);
             if let Err(why) = self.put_file(&path, policy.to_string().as_bytes()) {
-                return fail(&format!("把 per-agent 围栏写进 guest 失败：{}", why));
+                return fail(&render(
+                    Lang::source(),
+                    &Note::info(codes::VM_QGA_FENCE_WRITE_FAILED).arg("error", why),
+                ));
             }
             serde_json::json!({
                 "execute":"guest-exec",
@@ -249,7 +278,12 @@ impl QemuHandle {
             {
                 Some(p) => p,
                 // 回执里没有 pid 通常是一条 error（例如 QGA 拒了这次 exec）：把原话带出来，别只说"没给"。
-                None => return fail(&format!("QGA 没给出进程号：{}", v)),
+                None => {
+                    return fail(&render(
+                        Lang::source(),
+                        &Note::info(codes::VM_QGA_NO_PID).arg("reply", v),
+                    ));
+                }
             },
             Err(why) => return fail(&why),
         };
@@ -287,7 +321,10 @@ impl QemuHandle {
                 Err(why) => return fail(&why),
             };
             let Some(ret) = v.get("return") else {
-                return fail("QGA 回包里没有 return");
+                return fail(&render(
+                    Lang::source(),
+                    &Note::info(codes::VM_QGA_NO_RETURN),
+                ));
             };
             if ret.get("exited").and_then(|b| b.as_bool()) == Some(true) {
                 let code = ret.get("exitcode").and_then(|c| c.as_i64()).unwrap_or(-1);
@@ -336,7 +373,10 @@ impl QemuHandle {
                     );
                     return ToolOutcome::new(false, receipt.payload).with_notes(receipt.notes);
                 }
-                return fail("等 guest 里的命令超时");
+                return fail(&render(
+                    Lang::source(),
+                    &Note::info(codes::VM_QGA_EXEC_TIMEOUT),
+                ));
             }
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -484,7 +524,10 @@ impl GuestChannel for QemuHandle {
                 .unwrap_or(0);
             if n <= 0 {
                 self.file_close(handle);
-                return Err("QGA 写 guest 文件返回 0 字节".to_string());
+                return Err(render(
+                    Lang::source(),
+                    &Note::info(codes::VM_QGA_WRITE_ZERO),
+                ));
             }
             off += n as usize;
         }
@@ -516,7 +559,10 @@ impl GuestChannel for QemuHandle {
                 Some(r) => r,
                 None => {
                     self.file_close(handle);
-                    return Err("QGA 读文件回包里没有 return".to_string());
+                    return Err(render(
+                        Lang::source(),
+                        &Note::info(codes::VM_QGA_READ_NO_RETURN),
+                    ));
                 }
             };
             let n = ret.get("count").and_then(|c| c.as_i64()).unwrap_or(0);
