@@ -136,7 +136,7 @@
 | GET | `/api/history` | `HistoryOps::list` | — | `{sessions}` | 200, 400 |
 | GET | `/api/history/{name}` | `HistoryOps::open` | — | `{meta,events,live,head,shell}`（`shell` 从转录派生：回放/重建后的状态栏快照；读工具行的结构化事实 `tool.shell`，不解析回执正文） | 200, 404 |
 | POST | `/api/history/{name}/delete` | `HistoryOps::delete` | — | `{ok}` | 200, 400 |
-| GET | `/api/tiers` | `WorkOps::sandbox_choices` | `?workspace=<id>`（可选） | `{tiers:{default,policies:[{decl:{id,name,hint,params,choices},needs:[{id,label,met,detail,fix}],available,refusal,fixable}],guests,capabilities}}`（`?workspace=<id>` 时按该工作区的根与工作台策略判可用性：`sandbox_choices(root, bench)` 把机器就绪 × 外部根 × 围栏配对收敛到后端一处，每条自带可用性、逐项前置与能不能补；呈现层照抄、不在前端复算配对，不写死策略名） | 200, 400 |
+| GET | `/api/tiers` | `WorkOps::sandbox_choices` | `?workspace=<id>`（可选） | `{tiers:{default,policies:[{decl:{id,name,hint,params,choices},needs:[{id,label,met,detail,fix}],available,refusal,fixable}],guests,capabilities}}`（`?workspace=<id>` 时按该工作区的根与工作台策略判可用性：`sandbox_choices(root, bench)` 把机器就绪 × 外部根 × 围栏需求匹配收敛到后端一处，每条自带可用性、逐项前置与能不能补；呈现层照抄、不在前端复算匹配，不写死策略名） | 200, 400 |
 | GET | `/api/processes` | `Provision::processes` | — | `{procs:[{pid,alive,purpose,owner,since,orphanRisk,guardNote}]}` | 200, 400 |
 | GET | `/api/setup/status` | `Provision::status + job` | 查询 `since` / `wait` | `{deps:[{id,guest,present,install,probe,source,url,size_mb,note}],job:{running,seq,lines,error},missing,pending:[id]}` | 200, 400 |
 | GET | `/api/setup/plan` | `WorkOps::fix_plan` | 查询 `policy` | `{steps:[{id,label,url,size_mb,note}]}`（不缺 = 空表） | 200, 400 |
