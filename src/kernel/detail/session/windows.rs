@@ -4,6 +4,8 @@
 //! 联动：由 `src/kernel/detail/session.rs` 按平台选中；围栏机制在 `confine`。
 
 use super::*;
+use crate::kernel::contracts::note::{Note, codes};
+use crate::kernel::detail::i18n::{Lang, render};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -46,19 +48,29 @@ pub(super) fn prepare(
         );
         // 可选落点授不上只记事实（不牵动这次拉起）。
         for n in &prep.notes {
-            eprintln!("[围栏] {}（可选落点，本次照常执行）", n);
+            eprintln!(
+                "{}",
+                render(
+                    Lang::source(),
+                    &Note::info(codes::FENCE_MECH_OPTIONAL_NOTE).arg("note", n)
+                )
+            );
         }
         if prep.ok() {
             prepared = true;
         } else if let Some(blocked) = &prep.blocked {
-            return Err(format!(
-                "[围栏] 服务起不来（必要落点授不上）：{}",
-                blocked.line()
+            return Err(render(
+                Lang::source(),
+                &Note::error(codes::FENCE_MECH_SERVICE_BLOCKED).arg("detail", blocked.line()),
             ));
         }
     } else if !state.disclosed.swap(true, Ordering::Relaxed) {
         eprintln!(
-            "[围栏] 容器围栏未启用（用户没授权在本机写权限）：常驻服务按无围栏执行（要启用：在设置里打开「允许 Windows 写本机目录 ACL」，或写 sandbox.machine.windows.write_acl: true）"
+            "{}",
+            render(
+                Lang::source(),
+                &Note::warning(codes::FENCE_MECH_UNAUTHORIZED_SERVICE)
+            )
         );
     }
     if !prepared

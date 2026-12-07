@@ -8,6 +8,8 @@
 use super::super::Owner;
 use super::super::*;
 use super::PathGate;
+use crate::kernel::contracts::note::{Note, codes};
+use crate::kernel::detail::i18n::{Lang, render};
 use std::path::Path;
 use windows_sys::Win32::Security::PSID;
 
@@ -28,7 +30,10 @@ pub(crate) fn journal_add_profile(
             if let Some(p) = rec.profiles.iter_mut().find(|p| p.name == name) {
                 p.owners.retain(|o| *o != owner);
             }
-            return Err(format!("授权台账落盘失败：{}", e));
+            return Err(render(
+                Lang::source(),
+                &Note::error(codes::FENCE_LEDGER_SAVE_FAILED).arg("detail", e),
+            ));
         }
         return Ok(());
     }
@@ -39,7 +44,10 @@ pub(crate) fn journal_add_profile(
     });
     if let Err(e) = save_record(root, rec) {
         rec.profiles.retain(|p| p.name != name);
-        return Err(format!("授权台账落盘失败：{}", e));
+        return Err(render(
+            Lang::source(),
+            &Note::error(codes::FENCE_LEDGER_SAVE_FAILED).arg("detail", e),
+        ));
     }
     Ok(())
 }
@@ -74,7 +82,10 @@ pub(crate) fn journal_claim_grant(
             {
                 g.owners.retain(|o| *o != owner);
             }
-            return Err(format!("授权台账落盘失败：{}", e));
+            return Err(render(
+                Lang::source(),
+                &Note::error(codes::FENCE_LEDGER_SAVE_FAILED).arg("detail", e),
+            ));
         }
         return Ok((false, true));
     }
@@ -89,7 +100,10 @@ pub(crate) fn journal_claim_grant(
     });
     if let Err(e) = save_record(root, rec) {
         rec.grants.retain(|g| !(g.sid == sid && g.path == key));
-        return Err(format!("授权台账落盘失败：{}", e));
+        return Err(render(
+            Lang::source(),
+            &Note::error(codes::FENCE_LEDGER_SAVE_FAILED).arg("detail", e),
+        ));
     }
     Ok((true, true))
 }
@@ -120,7 +134,10 @@ pub(crate) fn journal_release_grant(
         rec.grants.retain(|g| !(g.sid == sid && g.path == key));
     }
     if let Err(e) = save_record(root, rec) {
-        return Err(format!("授权台账落盘失败：{}", e));
+        return Err(render(
+            Lang::source(),
+            &Note::error(codes::FENCE_LEDGER_SAVE_FAILED).arg("detail", e),
+        ));
     }
     Ok(empty)
 }
@@ -144,7 +161,10 @@ pub(crate) fn journal_add_snapshot(
     });
     if let Err(e) = save_record(root, rec) {
         rec.snapshots.retain(|s| s.path != key);
-        return Err(format!("授权台账落盘失败：{}", e));
+        return Err(render(
+            Lang::source(),
+            &Note::error(codes::FENCE_LEDGER_SAVE_FAILED).arg("detail", e),
+        ));
     }
     Ok(true)
 }
@@ -179,8 +199,12 @@ pub(crate) fn claim_one(
 ) -> Result<OneClaim, String> {
     with_ledger(root, |rec| {
         let snap_created = if inside_root(&target.path, product) {
-            let bytes =
-                sd_bytes(&target.path).map_err(|e| format!("读原始安全描述符失败：{}", e))?;
+            let bytes = sd_bytes(&target.path).map_err(|e| {
+                render(
+                    Lang::source(),
+                    &Note::error(codes::FENCE_LEDGER_READ_SD_FAILED).arg("detail", e),
+                )
+            })?;
             journal_add_snapshot(root, rec, &target.path, bytes)?
         } else {
             false
@@ -316,7 +340,10 @@ pub(crate) fn journal_claim_machine(
             {
                 *g = before;
             }
-            return Err(format!("授权台账落盘失败：{}", e));
+            return Err(render(
+                Lang::source(),
+                &Note::error(codes::FENCE_LEDGER_SAVE_FAILED).arg("detail", e),
+            ));
         }
         return Ok(false);
     }
@@ -331,7 +358,10 @@ pub(crate) fn journal_claim_machine(
     });
     if let Err(e) = save_record(root, rec) {
         rec.grants.retain(|g| !(g.sid == sid && g.path == key));
-        return Err(format!("授权台账落盘失败：{}", e));
+        return Err(render(
+            Lang::source(),
+            &Note::error(codes::FENCE_LEDGER_SAVE_FAILED).arg("detail", e),
+        ));
     }
     Ok(true)
 }
@@ -353,7 +383,12 @@ pub(crate) fn journal_drop_machine(
         return Ok(());
     }
     rec.grants.retain(|g| !(g.sid == sid && g.path == key));
-    save_record(root, rec).map_err(|e| format!("授权台账落盘失败：{}", e))
+    save_record(root, rec).map_err(|e| {
+        render(
+            Lang::source(),
+            &Note::error(codes::FENCE_LEDGER_SAVE_FAILED).arg("detail", e),
+        )
+    })
 }
 
 /// 目的：机器级授权的「先落台账」阶段：快照 + 机器级条目，一次锁内的台账事务（毫秒级）。
@@ -366,8 +401,12 @@ pub(crate) fn claim_machine(
 ) -> Result<MachineClaim, String> {
     with_ledger(root, |rec| {
         let snap_created = if inside_root(&target.path, product) {
-            let bytes =
-                sd_bytes(&target.path).map_err(|e| format!("读原始安全描述符失败：{}", e))?;
+            let bytes = sd_bytes(&target.path).map_err(|e| {
+                render(
+                    Lang::source(),
+                    &Note::error(codes::FENCE_LEDGER_READ_SD_FAILED).arg("detail", e),
+                )
+            })?;
             journal_add_snapshot(root, rec, &target.path, bytes)?
         } else {
             false
@@ -473,8 +512,10 @@ pub(crate) fn grant_machine_journaled(
 fn combine(primary: String, journal: Option<String>) -> String {
     let mut out = primary;
     if let Some(j) = journal {
-        out.push_str("；台账更新失败：");
-        out.push_str(&j);
+        out.push_str(&render(
+            Lang::source(),
+            &Note::error(codes::FENCE_LEDGER_UPDATE_FAILED_SUFFIX).arg("detail", j),
+        ));
     }
     out
 }

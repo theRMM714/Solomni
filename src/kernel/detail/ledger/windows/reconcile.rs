@@ -5,6 +5,8 @@
 
 use super::super::ReconcileReport;
 use super::super::*;
+use crate::kernel::contracts::note::{Note, codes};
+use crate::kernel::detail::i18n::{Lang, render};
 use std::path::{Path, PathBuf};
 
 /// 目的：启动期对账——按台账回收"归属明确已死"的陈旧授权；无法判定的报告后跳过。
@@ -34,10 +36,13 @@ pub fn reconcile(root: &Path) -> ReconcileReport {
                 .filter(|n| !known.contains(&n.to_ascii_lowercase()))
                 .collect();
         }
-        Err(e) => rep.errors.push(format!("列举容器 profile 失败：{}", e)),
+        Err(e) => rep.errors.push(render(
+            Lang::source(),
+            &Note::error(codes::FENCE_LEDGER_LIST_PROFILES_FAILED).arg("detail", e),
+        )),
     }
     if rec.is_empty() {
-        rep.note = "没有台账：本程序没在本机写过权限项".to_string();
+        rep.note = render(Lang::source(), &Note::info(codes::FENCE_LEDGER_NO_RECORD));
         return rep;
     }
     // 归属分类：机器级授权一律 Keep（不撤 ACE、不还原其快照，计入 kept）；按次条目按归属集合判。
@@ -84,7 +89,10 @@ pub fn reconcile(root: &Path) -> ReconcileReport {
     // 清理前先备份整份台账（审计 + 想重跑/核对的依据）。
     match backup_record(root) {
         Ok(p) => rep.backup = p.map(|x| x.to_string_lossy().into_owned()),
-        Err(e) => rep.errors.push(format!("台账备份失败（继续回收）：{}", e)),
+        Err(e) => rep.errors.push(render(
+            Lang::source(),
+            &Note::error(codes::FENCE_LEDGER_BACKUP_FAILED_CONTINUE).arg("detail", e),
+        )),
     }
     let mut errors: Vec<String> = Vec::new();
     // ① 逐条撤"根外 / 同路径还有保留授权"的授权；根内且是最后一个归属的交给快照整体还原。
@@ -139,7 +147,10 @@ pub fn reconcile(root: &Path) -> ReconcileReport {
         if delete_profile(&p.name) {
             rep.deleted_profiles += 1;
         } else {
-            errors.push(format!("删不掉容器 profile：{}", p.name));
+            errors.push(render(
+                Lang::source(),
+                &Note::error(codes::FENCE_LEDGER_RECONCILE_PROFILE_FAILED).arg("name", &p.name),
+            ));
         }
     }
     if errors.is_empty() {
@@ -166,7 +177,10 @@ pub fn reconcile(root: &Path) -> ReconcileReport {
             .map(|(p, _)| p.clone())
             .collect();
         if let Err(e) = save_record(root, &rec) {
-            errors.push(format!("台账更新失败：{}", e));
+            errors.push(render(
+                Lang::source(),
+                &Note::error(codes::FENCE_LEDGER_RECORD_UPDATE_FAILED).arg("detail", e),
+            ));
         } else {
             rec.drop_if_empty(root);
         }

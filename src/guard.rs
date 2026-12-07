@@ -3,9 +3,15 @@
 //! 不管：围栏与进程账的机制本身（在 `src/kernel/detail/confine` 与 `src/kernel/detail/procs.rs`）；启动形态。
 //! 联动：由工具进程按 `--fence-run` 拉起、由 `procs::watch` 按 `--proc-watchdog` 拉起；`src/main.rs` 负责分发。
 
+use crate::kernel::contracts::note::{Note, codes};
+use crate::kernel::detail::i18n::{Lang, render};
+
 /// 目的：`--fence-revoke` 的用法（SID + 路径）；返回 2 让调用方直接收场。
 fn revoke_usage() -> i32 {
-    eprintln!("用法：solomni --fence-revoke <SID> <路径>（按 SID 撤一条授权，台账外残留也照撤）");
+    eprintln!(
+        "{}",
+        render(Lang::source(), &Note::error(codes::FENCE_USAGE_REVOKE))
+    );
     2
 }
 
@@ -36,8 +42,12 @@ pub fn proc_watch(args: &[String], flag: usize) -> i32 {
         (Some(parent), Some(child)) => crate::kernel::detail::procs::watchdog_serve(parent, child),
         _ => {
             eprintln!(
-                "用法：solomni {} <核心 pid> <子进程 pid>（内部协议，用户不用）",
-                crate::kernel::detail::procs::WATCHDOG_FLAG
+                "{}",
+                render(
+                    Lang::source(),
+                    &Note::error(codes::FENCE_USAGE_WATCHDOG)
+                        .arg("flag", crate::kernel::detail::procs::WATCHDOG_FLAG)
+                )
             );
             2
         }
@@ -59,10 +69,22 @@ pub fn fence_grant(args: &[String], root: &std::path::Path) -> Option<i32> {
     if args.iter().any(|a| a == "--fence-reconcile") {
         let rep = crate::kernel::detail::ledger::reconcile(root);
         if rep.errors.is_empty() {
-            println!("[围栏] {}", rep.summary());
+            println!(
+                "{}",
+                render(
+                    Lang::source(),
+                    &Note::info(codes::FENCE_MECH_LINE).arg("line", rep.summary())
+                )
+            );
             return Some(0);
         }
-        eprintln!("[围栏] {}", rep.summary());
+        eprintln!(
+            "{}",
+            render(
+                Lang::source(),
+                &Note::error(codes::FENCE_MECH_LINE).arg("line", rep.summary())
+            )
+        );
         return Some(1);
     }
     // 撤授权：一个参数 = 外部工作区的机器级只读（显式动作，O(子树)，会慢）；两个参数 = 旧语义按 SID+路径。
@@ -98,13 +120,25 @@ pub fn fence_grant(args: &[String], root: &std::path::Path) -> Option<i32> {
         let view = crate::kernel::detail::ledger::ledger(root);
         if args.iter().any(|a| a == "--human") {
             for line in ledger_lines(&view) {
-                println!("[围栏] {}", line);
+                println!(
+                    "{}",
+                    render(
+                        Lang::source(),
+                        &Note::info(codes::FENCE_MECH_LINE).arg("line", line)
+                    )
+                );
             }
         } else {
             match serde_json::to_string_pretty(&view) {
                 Ok(text) => println!("{}", text),
                 Err(e) => {
-                    eprintln!("[围栏] 台账序列化失败：{}", e);
+                    eprintln!(
+                        "{}",
+                        render(
+                            Lang::source(),
+                            &Note::error(codes::FENCE_LEDGER_SERIALIZE_FAILED).arg("detail", e)
+                        )
+                    );
                     return Some(1);
                 }
             }
@@ -114,7 +148,10 @@ pub fn fence_grant(args: &[String], root: &std::path::Path) -> Option<i32> {
     // 按路径只还原一条快照（其余条目与整份 DACL 不受影响）。
     if args.iter().any(|a| a == "--fence-restore") {
         let Some(path) = after("--fence-restore") else {
-            eprintln!("用法：solomni --fence-restore 路径（要整体收尾用 --fence-clean）");
+            eprintln!(
+                "{}",
+                render(Lang::source(), &Note::error(codes::FENCE_USAGE_RESTORE))
+            );
             return Some(2);
         };
         return Some(report(crate::kernel::detail::ledger::restore_one(
@@ -125,7 +162,10 @@ pub fn fence_grant(args: &[String], root: &std::path::Path) -> Option<i32> {
     // 按名只删一个容器 profile。
     if args.iter().any(|a| a == "--fence-profile-rm") {
         let Some(name) = after("--fence-profile-rm") else {
-            eprintln!("用法：solomni --fence-profile-rm <profile 名>");
+            eprintln!(
+                "{}",
+                render(Lang::source(), &Note::error(codes::FENCE_USAGE_PROFILE_RM))
+            );
             return Some(2);
         };
         return Some(report(crate::kernel::detail::ledger::remove_profile_one(
@@ -154,46 +194,78 @@ fn ledger_lines(view: &crate::kernel::detail::ledger::Ledger) -> Vec<String> {
             ace_sids,
             notes,
         } = e;
-        let state = if *present {
-            "现在还在"
-        } else {
-            "现在不在了"
-        };
+        let state = if *present { "present" } else { "absent" };
         let mut line = match *kind {
-            "snapshot" => format!("[快照] {}（记于 {} 秒；{}）", path, at, state),
-            "grant" => format!(
-                "[授权] {} → {}（权限位 0x{:X}，记于 {} 秒；{}）",
-                sid,
-                path,
-                rights.unwrap_or(0),
-                at,
-                state
+            "snapshot" => render(
+                Lang::source(),
+                &Note::info(codes::FENCE_LEDGER_SNAPSHOT)
+                    .arg("path", path)
+                    .arg("at", at)
+                    .arg("state", state),
             ),
-            _ => format!("[profile] {}（记于 {} 秒；{}）", path, at, state),
+            "grant" => render(
+                Lang::source(),
+                &Note::info(codes::FENCE_LEDGER_GRANT)
+                    .arg("sid", sid)
+                    .arg("path", path)
+                    .arg("rights", format!("0x{:X}", rights.unwrap_or(0)))
+                    .arg("at", at)
+                    .arg("state", state),
+            ),
+            _ => render(
+                Lang::source(),
+                &Note::info(codes::FENCE_LEDGER_PROFILE)
+                    .arg("path", path)
+                    .arg("at", at)
+                    .arg("state", state),
+            ),
         };
         if !owners.is_empty() {
             let who: Vec<String> = owners
                 .iter()
                 .map(|o| {
                     if o.lease.is_empty() {
-                        format!("pid {}（创建于 {}）", o.pid, o.start)
+                        render(
+                            Lang::source(),
+                            &Note::info(codes::FENCE_LEDGER_OWNER)
+                                .arg("pid", o.pid)
+                                .arg("start", o.start),
+                        )
                     } else {
-                        format!("pid {}（创建于 {}，会话 {}）", o.pid, o.start, o.lease)
+                        render(
+                            Lang::source(),
+                            &Note::info(codes::FENCE_LEDGER_OWNER_LEASE)
+                                .arg("pid", o.pid)
+                                .arg("start", o.start)
+                                .arg("lease", &o.lease),
+                        )
                     }
                 })
                 .collect();
-            line.push_str(&format!("；归属：{}", who.join("、")));
+            line.push_str(&render(
+                Lang::source(),
+                &Note::info(codes::FENCE_LEDGER_OWNERS).arg("who", who.join("、")),
+            ));
         }
         if !ace_sids.is_empty() {
-            line.push_str(&format!("；盘上显式包授权：{}", ace_sids.join("、")));
+            line.push_str(&render(
+                Lang::source(),
+                &Note::info(codes::FENCE_LEDGER_ACE_SIDS).arg("sids", ace_sids.join("、")),
+            ));
         }
         for n in notes {
-            line.push_str(&format!("；{}", n));
+            line.push_str(&render(
+                Lang::source(),
+                &Note::info(codes::FENCE_LEDGER_NOTE).arg("note", n),
+            ));
         }
         out.push(line);
     }
     if out.is_empty() {
-        out.push("台账里没有条目".to_string());
+        out.push(render(
+            Lang::source(),
+            &Note::info(codes::FENCE_LEDGER_EMPTY),
+        ));
     }
     out
 }
@@ -202,11 +274,23 @@ fn ledger_lines(view: &crate::kernel::detail::ledger::Ledger) -> Vec<String> {
 fn report(done: Result<String, String>) -> i32 {
     match done {
         Ok(msg) => {
-            println!("[围栏] {}", msg);
+            println!(
+                "{}",
+                render(
+                    Lang::source(),
+                    &Note::info(codes::FENCE_MECH_LINE).arg("line", msg)
+                )
+            );
             0
         }
         Err(e) => {
-            eprintln!("[围栏] {}", e);
+            eprintln!(
+                "{}",
+                render(
+                    Lang::source(),
+                    &Note::error(codes::FENCE_MECH_LINE).arg("line", e)
+                )
+            );
             1
         }
     }
@@ -226,7 +310,10 @@ pub fn fence_clean(root: &std::path::Path) -> i32 {
     match crate::kernel::detail::ledger::clean_all(root) {
         Ok(msg) => lines.push(msg),
         Err(e) => {
-            lines.push(format!("台账回收未完成：{}", e));
+            lines.push(render(
+                Lang::source(),
+                &Note::error(codes::FENCE_CLEAN_RECLAIM_FAILED).arg("detail", e),
+            ));
             failed = true;
         }
     }
@@ -234,19 +321,34 @@ pub fn fence_clean(root: &std::path::Path) -> i32 {
     match crate::kernel::detail::ledger::sweep_orphan_aces(root) {
         Ok(0) => {
             if crate::kernel::api::platform::HAS_EXTERNAL_ACL_STEP {
-                lines.push("产品根内没有台账外的孤儿授权".to_string());
+                lines.push(render(
+                    Lang::source(),
+                    &Note::info(codes::FENCE_CLEAN_NO_ORPHAN_ACES),
+                ));
             }
         }
-        Ok(n) => lines.push(format!("产品根内孤儿授权清扫：连树撤掉 {} 处", n)),
+        Ok(n) => lines.push(render(
+            Lang::source(),
+            &Note::info(codes::FENCE_CLEAN_ORPHAN_ACES).arg("count", n),
+        )),
         Err(e) => {
-            lines.push(format!("孤儿授权清扫未完成：{}", e));
+            lines.push(render(
+                Lang::source(),
+                &Note::error(codes::FENCE_CLEAN_ORPHAN_ACES_FAILED).arg("detail", e),
+            ));
             failed = true;
         }
     }
     match crate::kernel::detail::ledger::sweep_profiles() {
-        Ok(n) => lines.push(format!("扫掉 {} 个本程序建过的容器 profile", n)),
+        Ok(n) => lines.push(render(
+            Lang::source(),
+            &Note::info(codes::FENCE_CLEAN_PROFILES).arg("count", n),
+        )),
         Err(e) => {
-            lines.push(format!("容器 profile 清扫未完成：{}", e));
+            lines.push(render(
+                Lang::source(),
+                &Note::error(codes::FENCE_CLEAN_PROFILES_FAILED).arg("detail", e),
+            ));
             failed = true;
         }
     }
@@ -255,15 +357,33 @@ pub fn fence_clean(root: &std::path::Path) -> i32 {
     if crate::kernel::api::platform::IS_WINDOWS {
         let reclaimed = crate::kernel::api::view_drive::view_drive_sweep(root);
         lines.push(match reclaimed {
-            0 => "没有残留的视图盘盘符映射".to_string(),
-            n => format!("撤掉 {} 个残留的视图盘盘符映射", n),
+            0 => render(
+                Lang::source(),
+                &Note::info(codes::FENCE_CLEAN_NO_VIEW_DRIVES),
+            ),
+            n => render(
+                Lang::source(),
+                &Note::info(codes::FENCE_CLEAN_VIEW_DRIVES).arg("count", n),
+            ),
         });
     }
     for line in &lines {
         if failed {
-            eprintln!("[围栏] 清理未完成：{}", line);
+            eprintln!(
+                "{}",
+                render(
+                    Lang::source(),
+                    &Note::error(codes::FENCE_CLEAN_FAILED_LINE).arg("line", line)
+                )
+            );
         } else {
-            println!("[围栏] 清理完成：{}", line);
+            println!(
+                "{}",
+                render(
+                    Lang::source(),
+                    &Note::info(codes::FENCE_CLEAN_DONE_LINE).arg("line", line)
+                )
+            );
         }
     }
     if failed { 1 } else { 0 }

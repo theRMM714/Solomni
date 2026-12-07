@@ -4,6 +4,8 @@
 //! 联动：容器名与 SID 派生在 container.rs；ACE 的读法在 acl.rs；台账写事务在 store.rs。
 
 use super::super::*;
+use crate::kernel::contracts::note::{Note, codes};
+use crate::kernel::detail::i18n::{Lang, render};
 use crate::kernel::detail::io::env;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::MetadataExt;
@@ -18,8 +20,11 @@ pub(crate) fn record_profile(root: &Path, name: &str, lease: &str) {
         Ok(l) => l,
         Err(e) => {
             eprintln!(
-                "[围栏] 容器 profile 台账加锁失败（影响收尾的精确回收）：{}",
-                e
+                "{}",
+                render(
+                    Lang::source(),
+                    &Note::warning(codes::FENCE_LEDGER_PROFILE_LOCK_FAILED).arg("detail", e)
+                )
             );
             return;
         }
@@ -37,8 +42,11 @@ pub(crate) fn record_profile(root: &Path, name: &str, lease: &str) {
     });
     if let Err(e) = save_record(root, &rec) {
         eprintln!(
-            "[围栏] 容器 profile 台账落盘失败（影响收尾的精确回收）：{}",
-            e
+            "{}",
+            render(
+                Lang::source(),
+                &Note::warning(codes::FENCE_LEDGER_PROFILE_SAVE_FAILED).arg("detail", e)
+            )
         );
     }
 }
@@ -47,7 +55,10 @@ pub(crate) fn record_profile(root: &Path, name: &str, lease: &str) {
 /// 约束：profile 可能来自没有台账的路径（探针、夹具的台账被删、进程被杀），所以按名字前缀扫。
 pub(crate) fn our_profile_names() -> Result<Vec<String>, String> {
     let Some(root) = env::local_app_data() else {
-        return Err("取不到 LOCALAPPDATA（容器 profile 的存储根）".to_string());
+        return Err(render(
+            Lang::source(),
+            &Note::error(codes::FENCE_LEDGER_NO_LOCALAPPDATA),
+        ));
     };
     let root = root.join("Packages");
     let entries = match std::fs::read_dir(&root) {
@@ -104,7 +115,13 @@ pub fn sweep_orphan_aces(root: &Path) -> Result<usize, String> {
     for name in our_profile_names()? {
         match container_sid(&name) {
             Ok(s) => sids.push(s),
-            Err(e) => eprintln!("[围栏] {}：该容器的孤儿扫描跳过", e),
+            Err(e) => eprintln!(
+                "{}",
+                render(
+                    Lang::source(),
+                    &Note::warning(codes::FENCE_LEDGER_ORPHAN_SCAN_SKIP).arg("detail", e)
+                )
+            ),
         }
     }
     // 一个 profile 都派生不出 SID 时也要扫：台账外的残留可能来自根本没建过 profile 的路径。
@@ -135,18 +152,24 @@ fn sweep_dir_down(dir: &Path, sids: &[PSID], swept: &mut usize, errors: &mut Vec
     if known || !orphans.is_empty() {
         for s in sids {
             if let Err(e) = revoke_one(*s, dir, true) {
-                errors.push(format!("孤儿撤权未完成（{}）：{}", dir.display(), e));
+                errors.push(render(
+                    Lang::source(),
+                    &Note::error(codes::FENCE_LEDGER_ORPHAN_REVOKE_FAILED)
+                        .arg("path", dir.display())
+                        .arg("detail", e),
+                ));
             }
         }
         for text in orphans {
             match sid_from_string(&text) {
                 Ok(sid) => {
                     if let Err(e) = revoke_one(sid, dir, true) {
-                        errors.push(format!(
-                            "孤儿撤权未完成（{}，{}）：{}",
-                            dir.display(),
-                            text,
-                            e
+                        errors.push(render(
+                            Lang::source(),
+                            &Note::error(codes::FENCE_LEDGER_ORPHAN_REVOKE_SID_FAILED)
+                                .arg("path", dir.display())
+                                .arg("sid", &text)
+                                .arg("detail", e),
                         ));
                     }
                     free_sid(sid);
