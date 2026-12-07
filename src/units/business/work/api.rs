@@ -536,7 +536,12 @@ pub trait WorkOps: Send + Sync {
     /// 目的：新建工作时的**执行环境选择**（策略表 + guest 侧策略可用性与逐项前置）。
     /// 与「开始」的校验同源（同一把 `SandboxPolicies::readiness` 尺子），界面照抄，不自己编话。
     /// `root` = 要落的工作区共享区根（外部目录 = Some）：靠写访问控制项成立的围栏不能拥有外部目录，据此标不可选。
-    fn sandbox_choices(&self, root: Option<&std::path::Path>) -> Result<SandboxChoices, String>;
+    /// `bench` = 这次的工作台策略 id（Some）：围栏与工作台策略必须互相成立，不合的档标不可选并给拒因（与创建落点同源）。
+    fn sandbox_choices(
+        &self,
+        root: Option<&std::path::Path>,
+        bench: Option<&str>,
+    ) -> Result<SandboxChoices, String>;
     /// 目的：某个执行环境策略缺的依赖**怎么补**（逐条的下载清单）；`ids` 为空 = 现在缺的那些。
     /// 约束：只有策略自己登记了补齐器才成立；没有 = 如实拒绝（不是所有策略都需要装东西）。
     fn fix_plan(
@@ -554,6 +559,10 @@ pub trait WorkOps: Send + Sync {
     /// 目的：工作区清单（含挂在下面的会话树）：界面据此让人"加入已有工作区"，
     ///   也据此说明删工作区会回收什么（还有树时删不掉）。
     fn workspaces(&self) -> Result<Vec<WorkspaceView>, String>;
+    /// 目的：按根解析要复用的工作区（快速对话先查工作区）：外部根按 `by_root`，无根按产品默认工作区固定 id。
+    /// 返回：None = 这个根还没有工作区（要新建）；Some = 复用候选（含策略，供执行环境过滤与预选）。
+    fn workspace_at(&self, root: Option<&std::path::Path>)
+    -> Result<Option<WorkspaceView>, String>;
     /// 目的：新建会话时的**工作台选择**（缺省 + 可选策略的名字与一句说明）。
     /// 约束：与建会话的校验同源（同一张策略表）；界面照抄，不自己另抄一份策略名。
     fn bench_choices(&self)

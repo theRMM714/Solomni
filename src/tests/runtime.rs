@@ -152,7 +152,7 @@ pub(crate) fn creating_a_vm_session_does_not_block_the_core() {
     // 让 boot 真的开始，再问核心一件小事：它必须立刻回，而不是等 400ms。
     std::thread::sleep(std::time::Duration::from_millis(80));
     let t0 = std::time::Instant::now();
-    let answered = faces.work.sandbox_choices(None);
+    let answered = faces.work.sandbox_choices(None, None);
     let waited = t0.elapsed();
     let created = creator.join().expect("线程没崩").expect("建会话");
     assert!(answered.is_ok(), "核心要能应答");
@@ -520,8 +520,8 @@ pub(crate) fn external_root_choices_follow_target_acls() {
             .find(|p| p.decl.id == id)
             .expect("策略要在候选表里")
     }
-    let bare = core.sandbox_choices(None);
-    let ext = core.sandbox_choices(Some(&external));
+    let bare = core.sandbox_choices(None, None);
+    let ext = core.sandbox_choices(Some(&external), None);
     // 逐档不变式：带目标 ACL 的档在外部根下不可选 + 给改法；其余档可用性不随外部根改变。
     for pb in &bare.policies {
         let pe = pick(&ext, &pb.decl.id);
@@ -642,7 +642,7 @@ pub(crate) fn vm_tool_paths_follow_provisioned_packages_without_restart() {
 
     // 没登记：按项目内补齐的那一个判 → 这一项成立，且文案说清是按哪条路找到的。
     let core = runtime_rooted(&root, InMemorySettings::new(), Arc::clone(&provision));
-    let choices = core.sandbox_choices(None);
+    let choices = core.sandbox_choices(None, None);
     let qemu = choices
         .policies
         .iter()
@@ -663,7 +663,7 @@ pub(crate) fn vm_tool_paths_follow_provisioned_packages_without_restart() {
         Arc::clone(&provision),
     );
     let qemu = registered
-        .sandbox_choices(None)
+        .sandbox_choices(None, None)
         .policies
         .into_iter()
         .flat_map(|p| p.needs)
@@ -944,7 +944,7 @@ pub(crate) fn prose_then_tool_envelope_keeps_prose_line_and_rebuilds_identically
     // 重建上下文必须与实时历史逐条一致（工具轮的文本行不另推 assistant）。
     let hist = Arc::new(InMemoryHistory::new());
     let io = Arc::new(InMemorySysIo::new());
-    let n = s(&["w", "trees", "w", "a", "n.txt"]);
+    let n = s(&["default", "trees", "w", "a", "n.txt"]);
     let mut member = BTreeMap::new();
     member.insert("a".to_string(), vec![
         format!("我先看看这个文件。{{\"type\":\"tool\",\"module\":\"a\",\"name\":\"write\",\"args\":{{\"path\":\"{}\",\"content\":\"hi\"}}}}", n),
@@ -995,7 +995,7 @@ pub(crate) fn prose_then_tool_envelope_keeps_prose_line_and_rebuilds_identically
         rows[2]
     );
     assert_eq!(
-        io.get(&["w", "trees", "w", "a", "n.txt"]).as_deref(),
+        io.get(&["default", "trees", "w", "a", "n.txt"]).as_deref(),
         Some("hi"),
         "工具真的跑了"
     );
@@ -1122,10 +1122,10 @@ pub(crate) fn native_multi_call_rebuilds_identically_to_live() {
     use crate::units::business::llm::api::ToolCall;
     let hist = Arc::new(InMemoryHistory::new());
     let io = Arc::new(InMemorySysIo::new());
-    io.seed(&["w", "trees", "w", "a", "a.txt"], "A1\nA2\n");
-    io.seed(&["w", "trees", "w", "a", "b.txt"], "B1\nB2\n");
-    let a = s(&["w", "trees", "w", "a", "a.txt"]);
-    let b = s(&["w", "trees", "w", "a", "b.txt"]);
+    io.seed(&["default", "trees", "w", "a", "a.txt"], "A1\nA2\n");
+    io.seed(&["default", "trees", "w", "a", "b.txt"], "B1\nB2\n");
+    let a = s(&["default", "trees", "w", "a", "a.txt"]);
+    let b = s(&["default", "trees", "w", "a", "b.txt"]);
     let scripts = || {
         vec![
             NativeStep::Calls(vec![
@@ -1235,8 +1235,8 @@ pub(crate) fn read_facts_rebuild_identically_to_live() {
     use crate::units::business::llm::api::ToolCall;
     let hist = Arc::new(InMemoryHistory::new());
     let io = Arc::new(InMemorySysIo::new());
-    io.seed(&["w", "trees", "w", "a", "a.txt"], "A1\nA2\n");
-    let a = s(&["w", "trees", "w", "a", "a.txt"]);
+    io.seed(&["default", "trees", "w", "a", "a.txt"], "A1\nA2\n");
+    let a = s(&["default", "trees", "w", "a", "a.txt"]);
     let mut core = native_core(
         NativeGateway {
             scripts: Mutex::new(vec![vec![
@@ -1321,8 +1321,8 @@ pub(crate) fn stale_read_turns_into_a_placeholder_in_the_next_send_view() {
             i
         ));
     }
-    io.seed(&["w", "trees", "w", "a", "big.txt"], &big);
-    let path = s(&["w", "trees", "w", "a", "big.txt"]);
+    io.seed(&["default", "trees", "w", "a", "big.txt"], &big);
+    let path = s(&["default", "trees", "w", "a", "big.txt"]);
     let seen: SeenLog = Default::default();
     let mut core = native_core(
         NativeGateway {
@@ -1433,8 +1433,8 @@ pub(crate) fn stale_read_of_a_large_file_is_replaced_segment_by_segment() {
             i
         ));
     }
-    io.seed(&["w", "trees", "w", "a", "big.txt"], &big);
-    let path = s(&["w", "trees", "w", "a", "big.txt"]);
+    io.seed(&["default", "trees", "w", "a", "big.txt"], &big);
+    let path = s(&["default", "trees", "w", "a", "big.txt"]);
     let seen: SeenLog = Default::default();
     let mut core = native_core(
         NativeGateway {

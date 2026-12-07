@@ -38,6 +38,45 @@ impl Work {
             root.display()
         )
     }
+
+    /// 目的：围栏档 × 工作台策略的配对拒因——创建落点（`resolve_place`）与执行环境候选（`policy_views`）共用这一处，不另起第二套。
+    /// 约束：无沙箱只能用不需围栏的工作台；带围栏不能用「共享区就是工作树」的工作台（围栏之下共享区必须只读）。
+    /// 返回：合时 None；不合时 Some(拒因)，文案与创建落点完全一致。
+    pub(super) fn bench_fence_refusal(
+        &self,
+        fenced: bool,
+        policy: &dyn crate::units::business::workbench::api::BenchPolicy,
+    ) -> Option<String> {
+        if !fenced && policy.needs_fence() {
+            let plain = self
+                .bench_policies
+                .list()
+                .into_iter()
+                .find(|p| !p.needs_fence())
+                .map(|p| p.name().to_string())
+                .unwrap_or_default();
+            return Some(format!(
+                "无沙箱只能用不需要文件围栏的工作台：「{}」需要围栏，请改选「{}」或换一个执行环境",
+                policy.name(),
+                plain
+            ));
+        }
+        if fenced && policy.shared_writable() {
+            let fenced_bench = self
+                .bench_policies
+                .list()
+                .into_iter()
+                .find(|p| p.needs_fence())
+                .map(|p| p.name().to_string())
+                .unwrap_or_default();
+            return Some(format!(
+                "带文件围栏的执行环境不能用把共享区当可写工作树的工作台：「{}」让共享区就是工作树，而围栏之下共享区必须只读；请改选「{}」或换一个无沙箱执行环境",
+                policy.name(),
+                fenced_bench
+            ));
+        }
+        None
+    }
 }
 
 /// 目的：这次创建落在哪个工作区——树写进哪个工作区、工作区记录、以及是不是这次新开的。
@@ -129,7 +168,7 @@ impl Drop for Rollback {
 }
 
 impl Work {
-    /// 目的：落一个工作区——绑了外部根时同根复用（策略必须一致）、否则按根目录名新开；产品内按给名新开。
+    /// 目的：落一个工作区——绑了外部根时同根复用（策略必须一致）、否则按根目录名新开；无外部根落产品默认工作区（固定 id 复用）。
     /// 参数：`label` = 显示名请求；`None` = 取根目录名（快速开始绑根时不拿会话名当工作区名）。
     /// 返回：工作区记录 + 是不是这次新开的（失败回滚要连它一起撤）。
     pub(super) fn land_workspace(
@@ -148,14 +187,22 @@ impl Work {
             )?),
             None => None,
         };
-        let existed = match &resolved {
-            Some(r) => self.workspace.by_root(r)?.is_some(),
-            None => false,
+        // 无外部根：落产品默认工作区（固定 id 的稳定复用键），不再按会话名每次新建。
+        let Some(resolved) = resolved else {
+            let existed = self
+                .workspace
+                .top(crate::units::business::workspace::api::DEFAULT_WORKSPACE_ID)
+                .is_ok();
+            let top = self
+                .workspace
+                .ensure_default(policy, self.bench_policies.as_ref())?;
+            return Ok((top, !existed));
         };
+        let existed = self.workspace.by_root(&resolved)?.is_some();
         let want = crate::units::business::workspace::api::WorkspaceSpec {
             name: label.map(str::to_string),
             policy: policy.to_string(),
-            root: resolved,
+            root: Some(resolved),
         };
         let top = if existed {
             self.workspace
@@ -361,33 +408,8 @@ impl Work {
                 top.id, top.policy
             ));
         };
-        if !fenced && policy.needs_fence() {
-            let plain = self
-                .bench_policies
-                .list()
-                .into_iter()
-                .find(|p| !p.needs_fence())
-                .map(|p| p.name().to_string())
-                .unwrap_or_default();
-            return Err(format!(
-                "无沙箱只能用不需要文件围栏的工作台：「{}」需要围栏，请改选「{}」或换一个执行环境",
-                policy.name(),
-                plain
-            ));
-        }
-        if fenced && policy.shared_writable() {
-            let fenced_bench = self
-                .bench_policies
-                .list()
-                .into_iter()
-                .find(|p| p.needs_fence())
-                .map(|p| p.name().to_string())
-                .unwrap_or_default();
-            return Err(format!(
-                "带文件围栏的执行环境不能用把共享区当可写工作树的工作台：「{}」让共享区就是工作树，而围栏之下共享区必须只读；请改选「{}」或换一个无沙箱执行环境",
-                policy.name(),
-                fenced_bench
-            ));
+        if let Some(refusal) = self.bench_fence_refusal(fenced, policy.as_ref()) {
+            return Err(refusal);
         }
         Ok(Place { decl, top, created })
     }

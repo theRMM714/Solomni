@@ -59,7 +59,7 @@ impl VersionService {
         } else {
             self.expand_forced(&sandbox, &available, paths)?
         };
-        let external = if self.places.is_external(work) {
+        let external = if self.places.is_external(&self.workspace_id(work)?) {
             let mut out = Vec::new();
             for rel in &want {
                 let disk = self.disk_hash(&shared, rel)?;

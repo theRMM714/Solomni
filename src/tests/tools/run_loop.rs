@@ -154,7 +154,7 @@ pub(crate) fn builtin_grep_reports_line_numbers_and_respects_case() {
 pub(crate) fn builtin_file_tools_run_in_direct_session() {
     let io = Arc::new(InMemorySysIo::new());
     // 落点 = workspaces/<工作区>/trees/<树>/<agent 实例名>/（树名 = 根会话名）
-    let note = s(&["w", "trees", "w", "a", "note.txt"]);
+    let note = s(&["default", "trees", "w", "a", "note.txt"]);
     let mut member = BTreeMap::new();
     member.insert(
         "a".to_string(),
@@ -184,7 +184,8 @@ pub(crate) fn builtin_file_tools_run_in_direct_session() {
     .unwrap();
     // 落点 = workspaces/<工作区>/trees/<树>/<agent 实例名>/（测试里的临时 agent 名取模块名）
     assert_eq!(
-        io.get(&["w", "trees", "w", "a", "note.txt"]).as_deref(),
+        io.get(&["default", "trees", "w", "a", "note.txt"])
+            .as_deref(),
         Some("你好")
     );
     let tool_lines = tool_line_texts(&events);

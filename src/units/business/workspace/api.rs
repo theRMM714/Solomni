@@ -69,6 +69,12 @@ pub struct PlaceCtx<'a> {
     pub probe: &'a dyn crate::kernel::ports::HostProbe,
 }
 
+/// 目的：产品默认工作区的**固定 id**——无外部根启动时的稳定复用键。
+/// 约束：它没有外部根（共享区在 data/workspaces/default/work/），`by_root` 的复用键只认外部根，
+///   所以默认工作区按这个固定 id 复用（`ensure_default`），不靠根反查；id 在 `create` 里被保留，
+///   用户同名工作区会自动让位（dedup 成 default-2）。一个产品至多一个默认工作区，策略首建后固定。
+pub const DEFAULT_WORKSPACE_ID: &str = "default";
+
 /// 目的：工作区的**用例面**（`service.rs` 实现）：台账（建 / 加入 / 清点 / 删）、记录、共享区，以及挂在它下面的会话树。
 /// 约束：出站端口（`WorkspaceStore`）**只由它持有**（R12）；版本化用例在 `versions::api::Versions`。
 ///   删除只撤工作区自己的东西（授权、目录、台账），**绝不删外部根**；上面还有会话树时拒绝删。
@@ -92,6 +98,15 @@ pub trait Workspace: Send + Sync {
         &self,
         spec: &WorkspaceSpec,
         place: &PlaceCtx<'_>,
+        bench: &dyn crate::units::business::workbench::api::BenchPolicies,
+    ) -> Result<WorkspaceTop, String>;
+    /// 目的：确保**产品默认工作区**存在（无外部根启动的复用键）：已存在就复用（策略必须一致），否则建一个固定 id 的内部工作区。
+    /// 约束：默认工作区共享区在产品内（data/workspaces/default/work/），没有外部根、不进 `by_root` 索引；
+    ///   策略首建后固定，要换只能删掉重建（与「一根一工作区」同口径）。一个产品至多一个。
+    /// 错误：策略与已有默认工作区不一致；登记或共享区布局建不起来（建一半会撤掉记录）。
+    fn ensure_default(
+        &self,
+        policy: &str,
         bench: &dyn crate::units::business::workbench::api::BenchPolicies,
     ) -> Result<WorkspaceTop, String>;
     /// 目的：按外部根反查工作区（规范化路径文本或落点身份任一相同）——一根一工作区的复用键。

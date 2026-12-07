@@ -66,6 +66,7 @@ impl Work {
                     .ok()
                     .and_then(|t| t.root)
                     .as_deref(),
+                Some(policy.as_str()),
             ),
             net: meta.access.net.on(),
             permission: self.permission_view(turn, &meta)?,

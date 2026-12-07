@@ -403,7 +403,7 @@ pub(crate) fn rebuilt_context_keeps_tool_result() {
     // 同一份落盘历史 + 新的 Core 模拟「重启」：重建上下文时工具子轮不能丢。
     let hist = Arc::new(InMemoryHistory::new());
     let io = Arc::new(InMemorySysIo::new());
-    let note = s(&["w", "trees", "w", "a", "note.txt"]);
+    let note = s(&["default", "trees", "w", "a", "note.txt"]);
     let mut member = BTreeMap::new();
     member.insert("a".to_string(), vec![
         format!("{{\"type\":\"tool\",\"name\":\"write\",\"args\":{{\"path\":\"{}\",\"content\":\"你好\"}}}}", note),
@@ -467,7 +467,8 @@ pub(crate) fn rebuilt_context_keeps_tool_result() {
         h
     );
     assert_eq!(
-        io.get(&["w", "trees", "w", "a", "note.txt"]).as_deref(),
+        io.get(&["default", "trees", "w", "a", "note.txt"])
+            .as_deref(),
         Some("你好"),
         "重建后沙箱里的成品仍在"
     );
@@ -586,10 +587,10 @@ pub(crate) fn rewind_never_splits_a_reply() {
     use crate::units::business::llm::api::ToolCall;
     let hist = Arc::new(InMemoryHistory::new());
     let io = Arc::new(InMemorySysIo::new());
-    io.seed(&["w", "trees", "w", "a", "a.txt"], "A1\n");
-    io.seed(&["w", "trees", "w", "a", "b.txt"], "B1\n");
-    let a = s(&["w", "trees", "w", "a", "a.txt"]);
-    let b = s(&["w", "trees", "w", "a", "b.txt"]);
+    io.seed(&["default", "trees", "w", "a", "a.txt"], "A1\n");
+    io.seed(&["default", "trees", "w", "a", "b.txt"], "B1\n");
+    let a = s(&["default", "trees", "w", "a", "a.txt"]);
+    let b = s(&["default", "trees", "w", "a", "b.txt"]);
     let steps = vec![
         NativeStep::Calls(vec![
             ToolCall {

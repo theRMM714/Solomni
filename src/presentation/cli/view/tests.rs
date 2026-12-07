@@ -274,7 +274,11 @@ impl WorkOps for FakeCore {
     ) -> Result<RuntimeReport, String> {
         self.0.clone()
     }
-    fn sandbox_choices(&self, _: Option<&std::path::Path>) -> Result<SandboxChoices, String> {
+    fn sandbox_choices(
+        &self,
+        _: Option<&std::path::Path>,
+        _: Option<&str>,
+    ) -> Result<SandboxChoices, String> {
         Err("没装执行环境选择".into())
     }
     fn fix_plan(
@@ -292,6 +296,9 @@ impl WorkOps for FakeCore {
     }
     fn workspaces(&self) -> Result<Vec<WorkspaceView>, String> {
         Err("没装工作区清单".into())
+    }
+    fn workspace_at(&self, _: Option<&std::path::Path>) -> Result<Option<WorkspaceView>, String> {
+        Err("没装工作区解析".into())
     }
     fn session_types(&self) -> Result<Vec<SessionTypeView>, String> {
         Err("没装类型表".into())

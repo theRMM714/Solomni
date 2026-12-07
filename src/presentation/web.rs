@@ -457,20 +457,23 @@ pub(crate) fn route(
                 .find_map(|kv| kv.strip_prefix("workspace="))
                 .map(routes::url_decode)
                 .filter(|s| !s.is_empty());
-            let root = match ws_id {
+            let (root, bench) = match ws_id {
                 Some(id) => {
                     let list = match faces.work.workspaces() {
                         Ok(list) => list,
                         Err(e) => return complaint(400, e),
                     };
                     match list.into_iter().find(|w| w.id == id) {
-                        Some(w) => w.root.map(std::path::PathBuf::from),
+                        Some(w) => (w.root.map(std::path::PathBuf::from), Some(w.policy)),
                         None => return complaint(404, format!("没有这个工作区：{}", id)),
                     }
                 }
-                None => None,
+                None => (None, None),
             };
-            match faces.work.sandbox_choices(root.as_deref()) {
+            match faces
+                .work
+                .sandbox_choices(root.as_deref(), bench.as_deref())
+            {
                 Ok(v) => ok_json(json!({ "tiers": v })),
                 Err(e) => complaint(400, e),
             }

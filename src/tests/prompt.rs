@@ -382,11 +382,11 @@ pub(crate) fn user_at_reference_is_rewritten_in_transcript_and_history() {
     .unwrap();
     // 转录的用户行已是确切寻址（不是 @ 引用）
     let rows = transcript_rows(&events);
-    let want = format!("[用户] {} 看一下", s(&["w", "work", "a.txt"]));
+    let want = format!("[用户] {} 看一下", s(&["default", "work", "a.txt"]));
     assert_eq!(rows[0].1, want, "{:?}", rows);
     // 进上下文的是同一份文本（转录即内容）
     let h = core.single_history(&sid).unwrap();
-    let want_msg = format!("{} 看一下", s(&["w", "work", "a.txt"]));
+    let want_msg = format!("{} 看一下", s(&["default", "work", "a.txt"]));
     assert!(
         h.iter().any(|m| m.role == "user" && m.content == want_msg),
         "{:?}",

@@ -53,7 +53,7 @@ impl VersionService {
         let _g = gate.lock().unwrap_or_else(|e| e.into_inner());
         let _shared = self.shared_guard(work)?;
         let (shared, store, sandbox) = self.agent_roots(work, agent)?;
-        let external = self.places.is_external(work);
+        let external = self.places.is_external(&self.workspace_id(work)?);
         let _lock = self.store.lock(&store)?;
         self.recover_locked(work, &shared, &store)?;
         let (head, tree) = self.head_tree(&store)?;
@@ -155,7 +155,7 @@ impl VersionService {
         line: u64,
     ) -> Result<AdoptReport, String> {
         // 外部工作区的真相是磁盘（work_sync 采纳）；沙箱副本不是它的权威版本。
-        if self.places.is_external(work) {
+        if self.places.is_external(&self.workspace_id(work)?) {
             return Ok(AdoptReport::default());
         }
         let gate = self.gate(work);
@@ -466,7 +466,7 @@ impl VersionService {
     }
 
     pub(super) fn work_import_root(&self, work: &str, time: i64) -> Result<SyncReport, String> {
-        if !self.places.is_external(work) {
+        if !self.places.is_external(&self.workspace_id(work)?) {
             return Ok(SyncReport::default());
         }
         let (shared, store) = self.work_roots(work)?;

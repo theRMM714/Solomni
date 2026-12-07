@@ -18,6 +18,25 @@ impl Work {
         Ok(out)
     }
 
+    /// 目的：按根解析要复用的工作区——外部根按 `by_root`（一根一工作区），无根按产品默认工作区固定 id。
+    /// 约束：只报事实；None = 这个根还没有工作区（调用方据此走新建）。
+    pub(crate) fn workspace_at(
+        &self,
+        root: Option<&std::path::Path>,
+    ) -> Result<Option<WorkspaceView>, String> {
+        let top = match root {
+            Some(r) => self.workspace.by_root(r)?,
+            None => self
+                .workspace
+                .top(crate::units::business::workspace::api::DEFAULT_WORKSPACE_ID)
+                .ok(),
+        };
+        match top {
+            Some(t) => Ok(Some(self.workspace_view(&t)?)),
+            None => Ok(None),
+        }
+    }
+
     /// 目的：工作区共享区的本机落点路径（动作面 `reveal_workspace_root` 的寻址）。
     /// 约束：外部根失联时如实报错，不臆造路径。
     pub(crate) fn shared_root(&self, workspace: &str) -> Result<std::path::PathBuf, String> {

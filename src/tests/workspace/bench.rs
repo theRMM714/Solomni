@@ -29,10 +29,10 @@ pub(crate) fn the_default_workbench_is_versioned_and_lays_out_a_store() {
         .sid;
     let (meta, _) = core.history_read(&sid).expect("读回会话");
     assert_eq!(
-        meta.workspace.id, "w",
-        "工作区按会话名现开，会话只记它的 id"
+        meta.workspace.id, "default",
+        "无根会话落产品默认工作区，会话只记它的 id"
     );
-    let dir = product.join("workspaces").join("w");
+    let dir = product.join("workspaces").join("default");
     let record = std::fs::read_to_string(dir.join("workspace.yaml")).expect("读工作区记录");
     assert!(
         record.contains("versioned"),
@@ -53,8 +53,8 @@ pub(crate) fn plain_workbench_skips_the_store_and_keeps_the_shared_area() {
     spec.bench = Some(crate::units::business::workbench::api::PLAIN_POLICY.to_string());
     let sid = core.create_work(spec).expect("plain 能建").sid;
     let (meta, _) = core.history_read(&sid).expect("读回会话");
-    assert_eq!(meta.workspace.id, "w");
-    let dir = product.join("workspaces").join("w");
+    assert_eq!(meta.workspace.id, "default");
+    let dir = product.join("workspaces").join("default");
     let record = std::fs::read_to_string(dir.join("workspace.yaml")).expect("读工作区记录");
     assert!(
         record.contains("plain"),
@@ -132,7 +132,7 @@ pub(crate) fn a_child_inherits_the_parents_workbench_and_cannot_pick_its_own() {
     let sid = core.commit_work(prepared).expect("落盘子会话").sid;
     let (meta, _) = core.history_read(&sid).expect("读回子会话");
     assert_eq!(meta.parent.as_deref(), Some("w"));
-    assert_eq!(meta.workspace.id, "w", "子会话挂进同一个工作区");
+    assert_eq!(meta.workspace.id, "default", "子会话挂进同一个默认工作区");
 }
 
 /// 目的：创建界面拿到的清单与策略表同源：缺省 = 第一个，选项带名字与说明。
@@ -150,6 +150,92 @@ pub(crate) fn the_creation_choices_come_from_the_registry() {
         assert!(!p.name.trim().is_empty(), "策略要能自称：{}", p.id);
         assert!(!p.hint.trim().is_empty(), "策略要给一句说明：{}", p.id);
     }
+}
+
+/// 目的：无根会话都落同一个产品默认工作区——第二条会话复用而非另建，工作区下挂两棵会话树。
+#[test]
+pub(crate) fn no_root_sessions_share_one_default_workspace() {
+    let (mut core, product) = core_at("bench-default-reuse");
+    core.create_work(work("w1", SINGLE, &["a"]))
+        .expect("第一条无根会话建默认工作区");
+    let sid2 = core
+        .create_work(work("w2", SINGLE, &["a"]))
+        .expect("第二条无根会话复用默认工作区")
+        .sid;
+    let (meta2, _) = core.history_read(&sid2).expect("读回第二条");
+    assert_eq!(meta2.workspace.id, "default", "第二条仍落默认工作区");
+    let view = core
+        .workspace_at(None)
+        .expect("查询不报错")
+        .expect("默认工作区已建");
+    assert_eq!(view.id, "default");
+    assert!(view.root.is_none(), "默认工作区是产品内根");
+    assert!(
+        view.trees.iter().any(|t| t == "w1") && view.trees.iter().any(|t| t == "w2"),
+        "两棵会话树挂同一工作区：{:?}",
+        view.trees
+    );
+    let dir = product.join("workspaces").join("default");
+    assert!(dir.join("trees").join("w1").is_dir() && dir.join("trees").join("w2").is_dir());
+}
+
+/// 目的：默认工作区的工作台策略首建后固定——后来者要换策略只能删掉重建，不能静默改判。
+#[test]
+pub(crate) fn the_default_workspace_policy_is_fixed_after_first_create() {
+    let (mut core, _product) = core_at("bench-default-fixed");
+    core.create_work(work("first", SINGLE, &["a"]))
+        .expect("首建默认工作区是 versioned");
+    let mut spec = work("second", SINGLE, &["a"]);
+    spec.sandbox = none_decl();
+    spec.bench = Some(crate::units::business::workbench::api::PLAIN_POLICY.to_string());
+    let err = core
+        .create_work(spec)
+        .expect_err("默认工作区策略已固定，不能改成 plain");
+    assert!(err.contains("默认工作区的工作台策略"), "{err}");
+    assert!(err.contains("不能改成"), "{err}");
+}
+
+/// 目的：执行环境候选按工作台围栏需求配对——与创建落点同源（bench_fence_refusal）：
+///   versioned 要围栏则无沙箱不合配，plain 共享区可写则带围栏档不合配，各给改法。
+#[test]
+pub(crate) fn sandbox_choices_pair_with_the_workbench_fence() {
+    use crate::units::business::sandbox::api::{HOST_POLICY, NONE_POLICY};
+    use crate::units::business::work::api::{SandboxChoice, SandboxChoices};
+    let (core, _product) = core_at("bench-choices-fence");
+    fn pick<'a>(choices: &'a SandboxChoices, id: &str) -> &'a SandboxChoice {
+        choices
+            .policies
+            .iter()
+            .find(|p| p.decl.id == id)
+            .expect("策略要在候选表里")
+    }
+    let versioned = core.sandbox_choices(
+        None,
+        Some(crate::units::business::workbench::api::VERSIONED_POLICY),
+    );
+    let plain = core.sandbox_choices(
+        None,
+        Some(crate::units::business::workbench::api::PLAIN_POLICY),
+    );
+    assert!(
+        pick(&versioned, HOST_POLICY).available,
+        "versioned 配带围栏的 host"
+    );
+    let none_v = pick(&versioned, NONE_POLICY);
+    assert!(!none_v.available, "versioned 要围栏，无沙箱不合配");
+    assert!(
+        none_v.refusal.contains("无沙箱只能用不需要文件围栏"),
+        "{:?}",
+        none_v.refusal
+    );
+    let host_p = pick(&plain, HOST_POLICY);
+    assert!(!host_p.available, "plain 共享区可写，带围栏的 host 不合配");
+    assert!(
+        host_p.refusal.contains("带文件围栏的执行环境不能用"),
+        "{:?}",
+        host_p.refusal
+    );
+    assert!(pick(&plain, NONE_POLICY).available, "plain 配无沙箱");
 }
 
 /// 目的：虚拟机档的稳定根按**工作区**取，不按会话树取：同一工作区开第二棵树不移动挂载点，guest 因此能跨会话复用。
