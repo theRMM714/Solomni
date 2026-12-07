@@ -136,6 +136,18 @@ pub mod codes {
     pub const LABEL_WARNING: &str = "cli.warning";
     /// 目的：见 `LABEL_OK`。
     pub const LABEL_ERROR: &str = "cli.error";
+    /// 目的：转录里一条工具行的状态句（`label` = 调用视图标签，`status` = ok/fail 枚举）。
+    pub const TOOLS_RESULT: &str = "tools.result";
+    /// 目的：发给模型的工具结果消息抬头（`label` = 调用视图标签）。
+    pub const TOOLS_RESULT_HEADER: &str = "tools.result-header";
+    /// 目的：核心修过手写信封后如实标注在回执最前（`what` = 修了什么的机制原样说明）。
+    pub const AGENT_ENVELOPE_REPAIRED: &str = "agent.envelope-repaired";
+    /// 目的：转录正文行被中断的行尾标记。
+    pub const TRANSCRIPT_CUT: &str = "transcript.cut";
+    /// 目的：转录正文行被输出长度截断的行尾标记。
+    pub const TRANSCRIPT_TRUNCATED: &str = "transcript.truncated";
+    /// 目的：协作发言缺信封、按发言收录的行尾标记。
+    pub const COLLAB_ENVELOPE_MISSING: &str = "collab.envelope-missing";
 
     /// 目的：全部码（目录完整性检查与 Web 导出按它遍历）。
     pub const ALL: &[&str] = &[
@@ -162,6 +174,12 @@ pub mod codes {
         LABEL_OK,
         LABEL_WARNING,
         LABEL_ERROR,
+        TOOLS_RESULT,
+        TOOLS_RESULT_HEADER,
+        AGENT_ENVELOPE_REPAIRED,
+        TRANSCRIPT_CUT,
+        TRANSCRIPT_TRUNCATED,
+        COLLAB_ENVELOPE_MISSING,
     ];
 }
 

@@ -15,7 +15,12 @@ pub fn tool_result_body(c: &ToolCallView) -> String {
         &c.output,
         &c.notes,
     );
-    format!("[工具结果] {}\n{}", c.label(), body)
+    let header = crate::kernel::api::i18n::render(
+        crate::kernel::api::i18n::Lang::source(),
+        &crate::kernel::api::note::Note::info(crate::kernel::api::note::codes::TOOLS_RESULT_HEADER)
+            .arg("label", c.label()),
+    );
+    format!("{}\n{}", header, body)
 }
 
 /// 目的：把**一次模型回复**翻译成发给模型的消息——**实时与重建都只走这一处**。
