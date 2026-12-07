@@ -3,6 +3,9 @@
 //! 不管：ACL 怎么读写与还原（在 `acl`）、容器 SID 怎么派生（在 `container`）、一次围栏准备（在 `confine`）、启动流程（在根）。
 //! 联动：启动对账由 `src/main.rs` 与 `src/guard.rs` 调用；`confine` 的 prepare_fence 写账、release_by_lease 按账收尾。
 
+use crate::kernel::contracts::note::{Note, codes};
+use crate::kernel::detail::i18n::{Lang, render};
+
 mod admin;
 #[cfg(windows)]
 mod windows;
@@ -83,9 +86,10 @@ impl ReconcileReport {
         if self.orphan_profiles.is_empty() {
             String::new()
         } else {
-            format!(
-                "；台账外还有 {} 个容器 profile（不自动回收，用 --fence-clean 处理）",
-                self.orphan_profiles.len()
+            render(
+                Lang::source(),
+                &Note::info(codes::FENCE_LEDGER_ORPHAN_PROFILES)
+                    .arg("count", self.orphan_profiles.len()),
             )
         }
     }
@@ -94,47 +98,74 @@ impl ReconcileReport {
     pub fn summary(&self) -> String {
         if !self.errors.is_empty() {
             let skipped = if self.skipped_unjudgeable > 0 {
-                format!("；另有 {} 条无法判定已跳过", self.skipped_unjudgeable)
+                render(
+                    Lang::source(),
+                    &Note::info(codes::FENCE_LEDGER_SKIPPED_SUFFIX)
+                        .arg("count", self.skipped_unjudgeable),
+                )
             } else {
                 String::new()
             };
-            return format!(
-                "对账未完成：{}（已还原 {} 处、撤销 {} 条、删 {} 个 profile；台账保留供重试{}）{}",
-                self.errors.join("；"),
-                self.restored_snapshots,
-                self.reclaimed_grants,
-                self.deleted_profiles,
-                skipped,
-                self.orphan_note()
+            return render(
+                Lang::source(),
+                &Note::error(codes::FENCE_LEDGER_RECONCILE_FAILED)
+                    .arg("errors", self.errors.join("；"))
+                    .arg("restored", self.restored_snapshots)
+                    .arg("reclaimed", self.reclaimed_grants)
+                    .arg("deleted", self.deleted_profiles)
+                    .arg("suffix", skipped)
+                    .arg("orphan", self.orphan_note()),
             );
         }
         if !self.note.is_empty() {
-            return format!("{}{}", self.note, self.orphan_note());
+            return render(
+                Lang::source(),
+                &Note::info(codes::FENCE_LEDGER_RECONCILE_NOTE)
+                    .arg("note", &self.note)
+                    .arg("orphan", self.orphan_note()),
+            );
         }
         if self.reclaimed_grants == 0 && self.restored_snapshots == 0 && self.deleted_profiles == 0
         {
             let base = if self.skipped_unjudgeable > 0 {
-                format!(
-                    "没有可回收的陈旧授权；{} 条无法判定已跳过（用 --fence-clean 处置）",
-                    self.skipped_unjudgeable
+                render(
+                    Lang::source(),
+                    &Note::info(codes::FENCE_LEDGER_RECONCILE_UNJUDGEABLE)
+                        .arg("count", self.skipped_unjudgeable),
                 )
             } else {
-                "没有陈旧授权，无需回收".to_string()
+                render(
+                    Lang::source(),
+                    &Note::info(codes::FENCE_LEDGER_RECONCILE_NOTHING),
+                )
             };
-            return format!("{}{}", base, self.orphan_note());
+            return render(
+                Lang::source(),
+                &Note::info(codes::FENCE_LEDGER_RECONCILE_NOTE)
+                    .arg("note", base)
+                    .arg("orphan", self.orphan_note()),
+            );
         }
-        format!(
-            "已回收陈旧授权：还原快照 {} 处、撤销授权 {} 条、删除 profile {} 个；保留 {} 条{}{}",
-            self.restored_snapshots,
-            self.reclaimed_grants,
-            self.deleted_profiles,
-            self.kept,
-            if self.skipped_unjudgeable > 0 {
-                format!("（另有 {} 条无法判定已跳过）", self.skipped_unjudgeable)
-            } else {
-                String::new()
-            },
-            self.orphan_note()
+        render(
+            Lang::source(),
+            &Note::info(codes::FENCE_LEDGER_RECONCILE_DONE)
+                .arg("restored", self.restored_snapshots)
+                .arg("reclaimed", self.reclaimed_grants)
+                .arg("deleted", self.deleted_profiles)
+                .arg("kept", self.kept)
+                .arg(
+                    "suffix",
+                    if self.skipped_unjudgeable > 0 {
+                        render(
+                            Lang::source(),
+                            &Note::info(codes::FENCE_LEDGER_SKIPPED_PAREN)
+                                .arg("count", self.skipped_unjudgeable),
+                        )
+                    } else {
+                        String::new()
+                    },
+                )
+                .arg("orphan", self.orphan_note()),
         )
     }
 }

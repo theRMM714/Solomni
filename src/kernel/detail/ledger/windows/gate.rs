@@ -5,6 +5,9 @@
 //!   锁序是「台账锁（claim / abort 的短事务）→ 路径锁」，两把锁从不嵌套。
 
 use std::path::Path;
+
+use crate::kernel::contracts::note::{Note, codes};
+use crate::kernel::detail::i18n::{Lang, render};
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject};
 
@@ -26,19 +29,22 @@ impl PathGate {
         let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
         let handle = unsafe { CreateMutexW(std::ptr::null(), 0, wide.as_ptr()) };
         if handle.is_null() {
-            return Err(format!(
-                "建不出授权互斥体（{}）：{}",
-                name,
-                std::io::Error::last_os_error()
+            return Err(render(
+                Lang::source(),
+                &Note::error(codes::FENCE_GATE_MUTEX_FAILED)
+                    .arg("name", name)
+                    .arg("detail", std::io::Error::last_os_error()),
             ));
         }
         match unsafe { WaitForSingleObject(handle, WAIT_MS) } {
             WAIT_OBJECT_0 | WAIT_ABANDONED => Ok(PathGate { handle }),
             other => {
                 unsafe { CloseHandle(handle) };
-                Err(format!(
-                    "等另一处授权让出超时（{}，等待结果 {:#x}）：同一落点上的写一直没结束",
-                    name, other
+                Err(render(
+                    Lang::source(),
+                    &Note::error(codes::FENCE_GATE_WAIT_TIMEOUT)
+                        .arg("name", name)
+                        .arg("wait", format!("{:#x}", other)),
                 ))
             }
         }

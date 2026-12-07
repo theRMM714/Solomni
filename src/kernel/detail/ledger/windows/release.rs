@@ -5,6 +5,8 @@
 
 use super::super::*;
 use crate::kernel::contracts::fence::FencePlan;
+use crate::kernel::contracts::note::{Note, codes};
+use crate::kernel::detail::i18n::{Lang, render};
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use windows_sys::Win32::Security::Isolation::DeleteAppContainerProfile;
@@ -37,7 +39,10 @@ fn clean_impl(root: &Path, include_machine: bool) -> Result<String, String> {
         load_record(root)
     };
     if rec.is_empty() {
-        return Ok("没有台账：本程序没在本机写过权限项".to_string());
+        return Ok(render(
+            Lang::source(),
+            &Note::info(codes::FENCE_LEDGER_NO_RECORD),
+        ));
     }
     // 保留机器级条目时，带机器级授权的路径不能按快照整体还原（那会把机器级 ACE 一起抹掉）；
     // 这些路径上的按次 / 会话 ACE 改走逐条精确撤销，快照留给机器级条目显式撤除时用。
@@ -116,12 +121,13 @@ fn clean_impl(root: &Path, include_machine: bool) -> Result<String, String> {
     }
     if !errors.is_empty() {
         // 还有没清掉的：台账保留，供下次重试（删了就等于把待办也删了）。
-        return Err(format!(
-            "台账回收未完成：{}（已还原 {} 处、已撤销 {} 条、已删 {} 个 profile；台账保留供重试）",
-            errors.join("；"),
-            restored,
-            removed,
-            deleted
+        return Err(render(
+            Lang::source(),
+            &Note::error(codes::FENCE_LEDGER_CLEAN_FAILED)
+                .arg("errors", errors.join("；"))
+                .arg("restored", restored)
+                .arg("removed", removed)
+                .arg("deleted", deleted),
         ));
     }
     // 清干净了才改台账：锁内按本次成功清单销账，删不掉本身就是没收干净，如实报错。
@@ -155,11 +161,21 @@ fn clean_impl(root: &Path, include_machine: bool) -> Result<String, String> {
             match std::fs::remove_file(record_path(root)) {
                 Ok(()) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(format!("权限项已清干净，但删除授权台账失败：{}", e)),
+                Err(e) => {
+                    return Err(render(
+                        Lang::source(),
+                        &Note::error(codes::FENCE_LEDGER_CLEAN_DROP_FAILED).arg("detail", e),
+                    ));
+                }
             }
             0
         } else {
-            save_record(root, &rec).map_err(|e| format!("授权台账更新失败：{}", e))?;
+            save_record(root, &rec).map_err(|e| {
+                render(
+                    Lang::source(),
+                    &Note::error(codes::FENCE_LEDGER_UPDATE_FAILED).arg("detail", e),
+                )
+            })?;
             rec.grants
                 .iter()
                 .filter(|g| g.scope == GrantScope::Machine)
@@ -167,14 +183,21 @@ fn clean_impl(root: &Path, include_machine: bool) -> Result<String, String> {
         }
     };
     if include_machine {
-        Ok(format!(
-            "已还原 {} 处原始权限、撤销 {} 条授权、删除 {} 个容器 profile",
-            restored, removed, deleted
+        Ok(render(
+            Lang::source(),
+            &Note::info(codes::FENCE_LEDGER_CLEANED_ALL)
+                .arg("restored", restored)
+                .arg("removed", removed)
+                .arg("deleted", deleted),
         ))
     } else {
-        Ok(format!(
-            "已还原 {} 处原始权限、撤销 {} 条按次 / 会话授权、删除 {} 个容器 profile；保留 {} 条机器级授权（用 --fence-clean 全量回收）",
-            restored, removed, deleted, kept
+        Ok(render(
+            Lang::source(),
+            &Note::info(codes::FENCE_LEDGER_CLEANED)
+                .arg("restored", restored)
+                .arg("removed", removed)
+                .arg("deleted", deleted)
+                .arg("kept", kept),
         ))
     }
 }
@@ -300,7 +323,12 @@ fn commit_release(
     if rec.is_empty() {
         rec.drop_if_empty(root);
     } else if had_record {
-        save_record(root, &rec).map_err(|e| format!("授权台账更新失败：{}", e))?;
+        save_record(root, &rec).map_err(|e| {
+            render(
+                Lang::source(),
+                &Note::error(codes::FENCE_LEDGER_UPDATE_FAILED).arg("detail", e),
+            )
+        })?;
     }
     Ok(())
 }
@@ -322,7 +350,12 @@ pub fn release_fence(spec: &FencePlan, root: &Path) -> Result<(), String> {
         let mut rec = load_record(root);
         let plans = plan_release(&mut rec, &owner, Some(&sid_text));
         if had_record {
-            save_record(root, &rec).map_err(|e| format!("授权台账更新失败：{}", e))?;
+            save_record(root, &rec).map_err(|e| {
+                render(
+                    Lang::source(),
+                    &Note::error(codes::FENCE_LEDGER_UPDATE_FAILED).arg("detail", e),
+                )
+            })?;
         }
         plans
     };
@@ -343,7 +376,10 @@ pub fn release_fence(spec: &FencePlan, root: &Path) -> Result<(), String> {
 ///   两阶段：锁内摘归属 / 收集变空的 profile，锁外做 ACL / 删 profile，再锁内复检销账。
 pub fn release_by_lease(root: &Path, lease: &str) -> Result<(), String> {
     if lease.trim().is_empty() {
-        return Err("按会话释放需要一个租约（空租约不留归属）".to_string());
+        return Err(render(
+            Lang::source(),
+            &Note::error(codes::FENCE_LEDGER_LEASE_REQUIRED),
+        ));
     }
     let me = current_owner();
     let owner = super::super::Owner {
@@ -370,7 +406,12 @@ pub fn release_by_lease(root: &Path, lease: &str) -> Result<(), String> {
         names.sort();
         names.dedup();
         if had_record {
-            save_record(root, &rec).map_err(|e| format!("授权台账更新失败：{}", e))?;
+            save_record(root, &rec).map_err(|e| {
+                render(
+                    Lang::source(),
+                    &Note::error(codes::FENCE_LEDGER_UPDATE_FAILED).arg("detail", e),
+                )
+            })?;
         }
         (plans, names)
     };
@@ -382,7 +423,10 @@ pub fn release_by_lease(root: &Path, lease: &str) -> Result<(), String> {
         .map(|name| {
             let done = delete_profile(&name);
             if !done {
-                errors.push(format!("删除容器 profile 失败：{}", name));
+                errors.push(render(
+                    Lang::source(),
+                    &Note::error(codes::FENCE_LEDGER_PROFILE_DELETE_FAILED).arg("name", &name),
+                ));
             }
             (name, done)
         })

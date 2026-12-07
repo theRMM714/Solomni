@@ -392,6 +392,209 @@ pub mod codes {
     pub const AGENT_MALFORMED_TRUNCATED_NOTE: &str = "agent.malformed-truncated-note";
     /// 目的：讨论成员本轮未回应（id）。
     pub const COLLAB_MEMBER_UNANSWERED: &str = "collab.member-unanswered";
+    /// 目的：--fence-revoke 用法行（无参）。
+    pub const FENCE_USAGE_REVOKE: &str = "fence.usage.revoke";
+    /// 目的：proc-watchdog 用法行（flag）。
+    pub const FENCE_USAGE_WATCHDOG: &str = "fence.usage.watchdog";
+    /// 目的：--fence-restore 用法行（无参）。
+    pub const FENCE_USAGE_RESTORE: &str = "fence.usage.restore";
+    /// 目的：--fence-profile-rm 用法行（无参）。
+    pub const FENCE_USAGE_PROFILE_RM: &str = "fence.usage.profile-rm";
+    /// 目的：维护输出的 [围栏] 前缀包装（line）。
+    pub const FENCE_MECH_LINE: &str = "fence.mech.line";
+    /// 目的：本次执行无围栏的如实注记（无参）。
+    pub const FENCE_MECH_UNFENCED: &str = "fence.mech.unfenced";
+    /// 目的：可选落点授不上、本次照常执行的提示（note）。
+    pub const FENCE_MECH_OPTIONAL_NOTE: &str = "fence.mech.optional-note";
+    /// 目的：外部工具的容器围栏未启用提示（无参）。
+    pub const FENCE_MECH_UNAUTHORIZED: &str = "fence.mech.unauthorized";
+    /// 目的：常驻服务的容器围栏未启用提示（无参）。
+    pub const FENCE_MECH_UNAUTHORIZED_SERVICE: &str = "fence.mech.unauthorized-service";
+    /// 目的：常驻服务因必要落点授不上起不来（detail）。
+    pub const FENCE_MECH_SERVICE_BLOCKED: &str = "fence.mech.service-blocked";
+    /// 目的：台账序列化失败（detail）。
+    pub const FENCE_LEDGER_SERIALIZE_FAILED: &str = "fence.ledger.serialize-failed";
+    /// 目的：台账清单的快照条目（path/at/state）。
+    pub const FENCE_LEDGER_SNAPSHOT: &str = "fence.ledger.snapshot";
+    /// 目的：台账清单的授权条目（sid/path/rights/at/state）。
+    pub const FENCE_LEDGER_GRANT: &str = "fence.ledger.grant";
+    /// 目的：台账清单的 profile 条目（path/at/state）。
+    pub const FENCE_LEDGER_PROFILE: &str = "fence.ledger.profile";
+    /// 目的：归属进程行·无会话（pid/start）。
+    pub const FENCE_LEDGER_OWNER: &str = "fence.ledger.owner";
+    /// 目的：归属进程行·带会话（pid/start/lease）。
+    pub const FENCE_LEDGER_OWNER_LEASE: &str = "fence.ledger.owner-lease";
+    /// 目的：条目的归属集合后缀（who）。
+    pub const FENCE_LEDGER_OWNERS: &str = "fence.ledger.owners";
+    /// 目的：条目的盘上显式包授权后缀（sids）。
+    pub const FENCE_LEDGER_ACE_SIDS: &str = "fence.ledger.ace-sids";
+    /// 目的：条目的注记后缀（note）。
+    pub const FENCE_LEDGER_NOTE: &str = "fence.ledger.note";
+    /// 目的：台账清单为空（无参）。
+    pub const FENCE_LEDGER_EMPTY: &str = "fence.ledger.empty";
+    /// 目的：对账摘要的台账外 profile 注记（count）。
+    pub const FENCE_LEDGER_ORPHAN_PROFILES: &str = "fence.ledger.orphan-profiles";
+    /// 目的：对账未完成的跳过条数后缀（count）。
+    pub const FENCE_LEDGER_SKIPPED_SUFFIX: &str = "fence.ledger.skipped-suffix";
+    /// 目的：对账未完成摘要（errors/restored/reclaimed/deleted/suffix/orphan）。
+    pub const FENCE_LEDGER_RECONCILE_FAILED: &str = "fence.ledger.reconcile-failed";
+    /// 目的：对账摘要·注记加台账外注记（note/orphan）。
+    pub const FENCE_LEDGER_RECONCILE_NOTE: &str = "fence.ledger.reconcile-note";
+    /// 目的：无可回收但有判不了的条目（count）。
+    pub const FENCE_LEDGER_RECONCILE_UNJUDGEABLE: &str = "fence.ledger.reconcile-unjudgeable";
+    /// 目的：没有陈旧授权无需回收（无参）。
+    pub const FENCE_LEDGER_RECONCILE_NOTHING: &str = "fence.ledger.reconcile-nothing";
+    /// 目的：对账成功的跳过条数括注（count）。
+    pub const FENCE_LEDGER_SKIPPED_PAREN: &str = "fence.ledger.skipped-paren";
+    /// 目的：对账成功摘要（restored/reclaimed/deleted/kept/suffix/orphan）。
+    pub const FENCE_LEDGER_RECONCILE_DONE: &str = "fence.ledger.reconcile-done";
+    /// 目的：授权台账落盘失败（detail）。
+    pub const FENCE_LEDGER_SAVE_FAILED: &str = "fence.ledger.save-failed";
+    /// 目的：读原始安全描述符失败（detail）。
+    pub const FENCE_LEDGER_READ_SD_FAILED: &str = "fence.ledger.read-sd-failed";
+    /// 目的：部分成功后的台账更新失败后缀（detail）。
+    pub const FENCE_LEDGER_UPDATE_FAILED_SUFFIX: &str = "fence.ledger.update-failed-suffix";
+    /// 目的：台账进程内锁被毒化（无参）。
+    pub const FENCE_LEDGER_LOCK_POISONED: &str = "fence.ledger.lock-poisoned";
+    /// 目的：建台账目录失败（detail）。
+    pub const FENCE_LEDGER_MKDIR_FAILED: &str = "fence.ledger.mkdir-failed";
+    /// 目的：建台账备份目录失败（detail）。
+    pub const FENCE_LEDGER_BACKUP_MKDIR_FAILED: &str = "fence.ledger.backup-mkdir-failed";
+    /// 目的：备份台账失败（detail）。
+    pub const FENCE_LEDGER_BACKUP_FAILED: &str = "fence.ledger.backup-failed";
+    /// 目的：旧台账备份未清理提示（name/detail）。
+    pub const FENCE_LEDGER_BACKUP_PRUNE_FAILED: &str = "fence.ledger.backup-prune-failed";
+    /// 目的：布局认不出的 ACE 条数（count）。
+    pub const FENCE_LEDGER_UNPARSED_ACES: &str = "fence.ledger.unparsed-aces";
+    /// 目的：台账加锁失败（detail）。
+    pub const FENCE_LEDGER_LOCK_FAILED: &str = "fence.ledger.lock-failed";
+    /// 目的：本机没有台账（无参）。
+    pub const FENCE_LEDGER_NO_RECORD: &str = "fence.ledger.no-record";
+    /// 目的：条目路径现在不在了（无参）。
+    pub const FENCE_LEDGER_PATH_ABSENT: &str = "fence.ledger.path-absent";
+    /// 目的：台账有授权而盘上已无 ACE（无参）。
+    pub const FENCE_LEDGER_ACE_GONE: &str = "fence.ledger.ace-gone";
+    /// 目的：机器级授权的注记（无参）。
+    pub const FENCE_LEDGER_MACHINE_SCOPE: &str = "fence.ledger.machine-scope";
+    /// 目的：profile 现在不在了（无参）。
+    pub const FENCE_LEDGER_PROFILE_ABSENT: &str = "fence.ledger.profile-absent";
+    /// 目的：台账里没有该路径的快照（path）。
+    pub const FENCE_LEDGER_RESTORE_NO_SNAPSHOT: &str = "fence.ledger.restore-no-snapshot";
+    /// 目的：路径现在不在了·带路径（path）。
+    pub const FENCE_LEDGER_PATH_GONE: &str = "fence.ledger.path-gone";
+    /// 目的：还原未完成（path/detail）。
+    pub const FENCE_LEDGER_RESTORE_FAILED: &str = "fence.ledger.restore-failed";
+    /// 目的：已还原但台账更新失败（detail）。
+    pub const FENCE_LEDGER_RESTORED_UPDATE_FAILED: &str = "fence.ledger.restored-update-failed";
+    /// 目的：已按台账还原快照（path）。
+    pub const FENCE_LEDGER_RESTORED: &str = "fence.ledger.restored";
+    /// 目的：撤销未完成（sid/path/detail）。
+    pub const FENCE_LEDGER_REVOKE_FAILED: &str = "fence.ledger.revoke-failed";
+    /// 目的：已撤 ACE 但台账更新失败（detail）。
+    pub const FENCE_LEDGER_REVOKED_UPDATE_FAILED: &str = "fence.ledger.revoked-update-failed";
+    /// 目的：已按台账撤销授权（sid/path）。
+    pub const FENCE_LEDGER_REVOKED: &str = "fence.ledger.revoked";
+    /// 目的：已撤台账外残留 ACE（sid/path）。
+    pub const FENCE_LEDGER_REVOKED_ORPHAN: &str = "fence.ledger.revoked-orphan";
+    /// 目的：盘上已无 ACE、台账条目已删（sid/path）。
+    pub const FENCE_LEDGER_REVOKE_ACE_GONE: &str = "fence.ledger.revoke-ace-gone";
+    /// 目的：盘上与台账都没有这一条（sid/path）。
+    pub const FENCE_LEDGER_REVOKE_NOTHING: &str = "fence.ledger.revoke-nothing";
+    /// 目的：删不掉容器 profile（name）。
+    pub const FENCE_LEDGER_PROFILE_UNDELETABLE: &str = "fence.ledger.profile-undeletable";
+    /// 目的：已删 profile 但台账更新失败（detail）。
+    pub const FENCE_LEDGER_PROFILE_DELETED_UPDATE_FAILED: &str =
+        "fence.ledger.profile-deleted-update-failed";
+    /// 目的：已按台账删容器 profile（name）。
+    pub const FENCE_LEDGER_PROFILE_DELETED: &str = "fence.ledger.profile-deleted";
+    /// 目的：已删台账外容器 profile（name）。
+    pub const FENCE_LEDGER_PROFILE_DELETED_ORPHAN: &str = "fence.ledger.profile-deleted-orphan";
+    /// 目的：profile 已不在、台账条目已删（name）。
+    pub const FENCE_LEDGER_PROFILE_GONE: &str = "fence.ledger.profile-gone";
+    /// 目的：profile 与台账都没有这一条（name）。
+    pub const FENCE_LEDGER_PROFILE_NOTHING: &str = "fence.ledger.profile-nothing";
+    /// 目的：台账回收未完成（errors/restored/removed/deleted）。
+    pub const FENCE_LEDGER_CLEAN_FAILED: &str = "fence.ledger.clean-failed";
+    /// 目的：权限已清但删台账失败（detail）。
+    pub const FENCE_LEDGER_CLEAN_DROP_FAILED: &str = "fence.ledger.clean-drop-failed";
+    /// 目的：授权台账更新失败（detail）。
+    pub const FENCE_LEDGER_UPDATE_FAILED: &str = "fence.ledger.update-failed";
+    /// 目的：全量回收回执（restored/removed/deleted）。
+    pub const FENCE_LEDGER_CLEANED_ALL: &str = "fence.ledger.cleaned-all";
+    /// 目的：按次 / 会话回收回执（restored/removed/deleted/kept）。
+    pub const FENCE_LEDGER_CLEANED: &str = "fence.ledger.cleaned";
+    /// 目的：按会话释放需要租约（无参）。
+    pub const FENCE_LEDGER_LEASE_REQUIRED: &str = "fence.ledger.lease-required";
+    /// 目的：删除容器 profile 失败（name）。
+    pub const FENCE_LEDGER_PROFILE_DELETE_FAILED: &str = "fence.ledger.profile-delete-failed";
+    /// 目的：列举容器 profile 失败（detail）。
+    pub const FENCE_LEDGER_LIST_PROFILES_FAILED: &str = "fence.ledger.list-profiles-failed";
+    /// 目的：台账备份失败但继续回收（detail）。
+    pub const FENCE_LEDGER_BACKUP_FAILED_CONTINUE: &str = "fence.ledger.backup-failed-continue";
+    /// 目的：对账删不掉容器 profile（name）。
+    pub const FENCE_LEDGER_RECONCILE_PROFILE_FAILED: &str = "fence.ledger.reconcile-profile-failed";
+    /// 目的：对账的台账更新失败（detail）。
+    pub const FENCE_LEDGER_RECORD_UPDATE_FAILED: &str = "fence.ledger.record-update-failed";
+    /// 目的：容器 profile 台账加锁失败（detail）。
+    pub const FENCE_LEDGER_PROFILE_LOCK_FAILED: &str = "fence.ledger.profile-lock-failed";
+    /// 目的：容器 profile 台账落盘失败（detail）。
+    pub const FENCE_LEDGER_PROFILE_SAVE_FAILED: &str = "fence.ledger.profile-save-failed";
+    /// 目的：取不到 LOCALAPPDATA（无参）。
+    pub const FENCE_LEDGER_NO_LOCALAPPDATA: &str = "fence.ledger.no-localappdata";
+    /// 目的：某容器的孤儿扫描跳过（detail）。
+    pub const FENCE_LEDGER_ORPHAN_SCAN_SKIP: &str = "fence.ledger.orphan-scan-skip";
+    /// 目的：孤儿撤权未完成（path/detail）。
+    pub const FENCE_LEDGER_ORPHAN_REVOKE_FAILED: &str = "fence.ledger.orphan-revoke-failed";
+    /// 目的：孤儿撤权未完成·带 SID（path/sid/detail）。
+    pub const FENCE_LEDGER_ORPHAN_REVOKE_SID_FAILED: &str = "fence.ledger.orphan-revoke-sid-failed";
+    /// 目的：删按次临时目录失败（path/detail）。
+    pub const FENCE_LEDGER_CALL_DIR_DELETE_FAILED: &str = "fence.ledger.call-dir-delete-failed";
+    /// 目的：其它平台没有台账可对账（无参）。
+    pub const FENCE_LEDGER_OTHER_NO_RECONCILE: &str = "fence.ledger.other-no-reconcile";
+    /// 目的：其它平台没有台账（无参）。
+    pub const FENCE_LEDGER_OTHER_NO_RECORD: &str = "fence.ledger.other-no-record";
+    /// 目的：其它平台没有可还原的快照（无参）。
+    pub const FENCE_LEDGER_OTHER_NO_RESTORE: &str = "fence.ledger.other-no-restore";
+    /// 目的：其它平台没有可撤销的授权（无参）。
+    pub const FENCE_LEDGER_OTHER_NO_REVOKE: &str = "fence.ledger.other-no-revoke";
+    /// 目的：其它平台没有容器 profile（无参）。
+    pub const FENCE_LEDGER_OTHER_NO_PROFILE: &str = "fence.ledger.other-no-profile";
+    /// 目的：其它平台无需清理（无参）。
+    pub const FENCE_LEDGER_OTHER_NO_CLEAN: &str = "fence.ledger.other-no-clean";
+    /// 目的：--fence-clean 的台账回收未完成（detail）。
+    pub const FENCE_CLEAN_RECLAIM_FAILED: &str = "fence.clean.reclaim-failed";
+    /// 目的：产品根内没有台账外孤儿授权（无参）。
+    pub const FENCE_CLEAN_NO_ORPHAN_ACES: &str = "fence.clean.no-orphan-aces";
+    /// 目的：产品根内孤儿授权清扫回执（count）。
+    pub const FENCE_CLEAN_ORPHAN_ACES: &str = "fence.clean.orphan-aces";
+    /// 目的：孤儿授权清扫未完成（detail）。
+    pub const FENCE_CLEAN_ORPHAN_ACES_FAILED: &str = "fence.clean.orphan-aces-failed";
+    /// 目的：容器 profile 清扫回执（count）。
+    pub const FENCE_CLEAN_PROFILES: &str = "fence.clean.profiles";
+    /// 目的：容器 profile 清扫未完成（detail）。
+    pub const FENCE_CLEAN_PROFILES_FAILED: &str = "fence.clean.profiles-failed";
+    /// 目的：没有残留的视图盘盘符映射（无参）。
+    pub const FENCE_CLEAN_NO_VIEW_DRIVES: &str = "fence.clean.no-view-drives";
+    /// 目的：视图盘盘符映射清扫回执（count）。
+    pub const FENCE_CLEAN_VIEW_DRIVES: &str = "fence.clean.view-drives";
+    /// 目的：清理未完成的逐行包装（line）。
+    pub const FENCE_CLEAN_FAILED_LINE: &str = "fence.clean.failed-line";
+    /// 目的：清理完成的逐行包装（line）。
+    pub const FENCE_CLEAN_DONE_LINE: &str = "fence.clean.done-line";
+    /// 目的：建不出落点授权互斥体（name = 互斥体名，detail = 机制原样错误）。
+    pub const FENCE_GATE_MUTEX_FAILED: &str = "fence.gate.mutex-failed";
+    /// 目的：等另一处授权让出超时（name = 互斥体名，wait = 等待结果十六进制）。
+    pub const FENCE_GATE_WAIT_TIMEOUT: &str = "fence.gate.wait-timeout";
+    /// 目的：PS 包装定位失败提示（p0/p1 是 PS -f 占位符，运行时填）。
+    pub const SHELL_PS_LOCATE_FAILED: &str = "shell.ps-locate-failed";
+    /// 目的：shell 没有可写的私有沙箱（无参）。
+    pub const SHELL_NO_SANDBOX: &str = "shell.no-sandbox";
+    /// 目的：写 shell 临时脚本失败（detail）。
+    pub const SHELL_WRITE_SCRIPT_FAILED: &str = "shell.write-script-failed";
+    /// 目的：建 shell 临时脚本失败（detail）。
+    pub const SHELL_CREATE_SCRIPT_FAILED: &str = "shell.create-script-failed";
+    /// 目的：建 shell 临时脚本的名字用完了（无参）。
+    pub const SHELL_CREATE_SCRIPT_EXHAUSTED: &str = "shell.create-script-exhausted";
 
     /// 目的：全部码（目录完整性检查与 Web 导出按它遍历）。
     pub const ALL: &[&str] = &[
@@ -547,6 +750,107 @@ pub mod codes {
         AGENT_NATIVE_ENVELOPE_REFUSED,
         AGENT_MALFORMED_TRUNCATED_NOTE,
         COLLAB_MEMBER_UNANSWERED,
+        FENCE_USAGE_REVOKE,
+        FENCE_USAGE_WATCHDOG,
+        FENCE_USAGE_RESTORE,
+        FENCE_USAGE_PROFILE_RM,
+        FENCE_MECH_LINE,
+        FENCE_MECH_UNFENCED,
+        FENCE_MECH_OPTIONAL_NOTE,
+        FENCE_MECH_UNAUTHORIZED,
+        FENCE_MECH_UNAUTHORIZED_SERVICE,
+        FENCE_MECH_SERVICE_BLOCKED,
+        FENCE_LEDGER_SERIALIZE_FAILED,
+        FENCE_LEDGER_SNAPSHOT,
+        FENCE_LEDGER_GRANT,
+        FENCE_LEDGER_PROFILE,
+        FENCE_LEDGER_OWNER,
+        FENCE_LEDGER_OWNER_LEASE,
+        FENCE_LEDGER_OWNERS,
+        FENCE_LEDGER_ACE_SIDS,
+        FENCE_LEDGER_NOTE,
+        FENCE_LEDGER_EMPTY,
+        FENCE_LEDGER_ORPHAN_PROFILES,
+        FENCE_LEDGER_SKIPPED_SUFFIX,
+        FENCE_LEDGER_RECONCILE_FAILED,
+        FENCE_LEDGER_RECONCILE_NOTE,
+        FENCE_LEDGER_RECONCILE_UNJUDGEABLE,
+        FENCE_LEDGER_RECONCILE_NOTHING,
+        FENCE_LEDGER_SKIPPED_PAREN,
+        FENCE_LEDGER_RECONCILE_DONE,
+        FENCE_LEDGER_SAVE_FAILED,
+        FENCE_LEDGER_READ_SD_FAILED,
+        FENCE_LEDGER_UPDATE_FAILED_SUFFIX,
+        FENCE_LEDGER_LOCK_POISONED,
+        FENCE_LEDGER_MKDIR_FAILED,
+        FENCE_LEDGER_BACKUP_MKDIR_FAILED,
+        FENCE_LEDGER_BACKUP_FAILED,
+        FENCE_LEDGER_BACKUP_PRUNE_FAILED,
+        FENCE_LEDGER_UNPARSED_ACES,
+        FENCE_LEDGER_LOCK_FAILED,
+        FENCE_LEDGER_NO_RECORD,
+        FENCE_LEDGER_PATH_ABSENT,
+        FENCE_LEDGER_ACE_GONE,
+        FENCE_LEDGER_MACHINE_SCOPE,
+        FENCE_LEDGER_PROFILE_ABSENT,
+        FENCE_LEDGER_RESTORE_NO_SNAPSHOT,
+        FENCE_LEDGER_PATH_GONE,
+        FENCE_LEDGER_RESTORE_FAILED,
+        FENCE_LEDGER_RESTORED_UPDATE_FAILED,
+        FENCE_LEDGER_RESTORED,
+        FENCE_LEDGER_REVOKE_FAILED,
+        FENCE_LEDGER_REVOKED_UPDATE_FAILED,
+        FENCE_LEDGER_REVOKED,
+        FENCE_LEDGER_REVOKED_ORPHAN,
+        FENCE_LEDGER_REVOKE_ACE_GONE,
+        FENCE_LEDGER_REVOKE_NOTHING,
+        FENCE_LEDGER_PROFILE_UNDELETABLE,
+        FENCE_LEDGER_PROFILE_DELETED_UPDATE_FAILED,
+        FENCE_LEDGER_PROFILE_DELETED,
+        FENCE_LEDGER_PROFILE_DELETED_ORPHAN,
+        FENCE_LEDGER_PROFILE_GONE,
+        FENCE_LEDGER_PROFILE_NOTHING,
+        FENCE_LEDGER_CLEAN_FAILED,
+        FENCE_LEDGER_CLEAN_DROP_FAILED,
+        FENCE_LEDGER_UPDATE_FAILED,
+        FENCE_LEDGER_CLEANED_ALL,
+        FENCE_LEDGER_CLEANED,
+        FENCE_LEDGER_LEASE_REQUIRED,
+        FENCE_LEDGER_PROFILE_DELETE_FAILED,
+        FENCE_LEDGER_LIST_PROFILES_FAILED,
+        FENCE_LEDGER_BACKUP_FAILED_CONTINUE,
+        FENCE_LEDGER_RECONCILE_PROFILE_FAILED,
+        FENCE_LEDGER_RECORD_UPDATE_FAILED,
+        FENCE_LEDGER_PROFILE_LOCK_FAILED,
+        FENCE_LEDGER_PROFILE_SAVE_FAILED,
+        FENCE_LEDGER_NO_LOCALAPPDATA,
+        FENCE_LEDGER_ORPHAN_SCAN_SKIP,
+        FENCE_LEDGER_ORPHAN_REVOKE_FAILED,
+        FENCE_LEDGER_ORPHAN_REVOKE_SID_FAILED,
+        FENCE_LEDGER_CALL_DIR_DELETE_FAILED,
+        FENCE_LEDGER_OTHER_NO_RECONCILE,
+        FENCE_LEDGER_OTHER_NO_RECORD,
+        FENCE_LEDGER_OTHER_NO_RESTORE,
+        FENCE_LEDGER_OTHER_NO_REVOKE,
+        FENCE_LEDGER_OTHER_NO_PROFILE,
+        FENCE_LEDGER_OTHER_NO_CLEAN,
+        FENCE_CLEAN_RECLAIM_FAILED,
+        FENCE_CLEAN_NO_ORPHAN_ACES,
+        FENCE_CLEAN_ORPHAN_ACES,
+        FENCE_CLEAN_ORPHAN_ACES_FAILED,
+        FENCE_CLEAN_PROFILES,
+        FENCE_CLEAN_PROFILES_FAILED,
+        FENCE_CLEAN_NO_VIEW_DRIVES,
+        FENCE_CLEAN_VIEW_DRIVES,
+        FENCE_CLEAN_FAILED_LINE,
+        FENCE_CLEAN_DONE_LINE,
+        FENCE_GATE_MUTEX_FAILED,
+        FENCE_GATE_WAIT_TIMEOUT,
+        SHELL_PS_LOCATE_FAILED,
+        SHELL_NO_SANDBOX,
+        SHELL_WRITE_SCRIPT_FAILED,
+        SHELL_CREATE_SCRIPT_FAILED,
+        SHELL_CREATE_SCRIPT_EXHAUSTED,
     ];
 }
 

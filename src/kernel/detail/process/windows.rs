@@ -4,6 +4,7 @@
 //! 联动：由 `src/kernel/detail/process.rs` 按平台选中；围栏机制在 `confine`。
 
 use super::*;
+use crate::kernel::detail::i18n::{Lang, render};
 use crate::kernel::ports::{FenceCase, FenceVerdict, ShellRun};
 use std::os::windows::fs::MetadataExt;
 use std::path::PathBuf;
@@ -52,7 +53,7 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
             unfenced_note: ctx
                 .policy
                 .unfenced
-                .then(|| "会话选择了无沙箱：本次不做文件围栏".to_string()),
+                .then(|| render(Lang::source(), &Note::info(codes::FENCE_MECH_UNFENCED))),
             root: Some(ctx.tools.platform.root.clone()),
         };
     }
@@ -73,7 +74,13 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
         });
         // 可选落点授不上只记事实（不牵动这次执行）：脚印打在 stderr，回执里不打扰模型。
         for n in &prep.notes {
-            eprintln!("[围栏] {}（可选落点，本次照常执行）", n);
+            eprintln!(
+                "{}",
+                render(
+                    Lang::source(),
+                    &Note::info(codes::FENCE_MECH_OPTIONAL_NOTE).arg("note", n)
+                )
+            );
         }
         // 必要落点授不上：机制只把事实交给裁决端口；没有端口就按 fail-closed 拒绝。
         if prep.ok() {
@@ -108,7 +115,11 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
         }
     } else if unauthorized_notice_once(&tools.platform.acl, &tools.platform.disclosed) {
         eprintln!(
-            "[围栏] 容器围栏未启用（用户没授权在本机写权限）：外部工具按无围栏执行（能力等级见启动报告）。要启用：在设置里打开「允许 Windows 写本机目录 ACL」，或在 data/.home/settings.yaml 写 sandbox.machine.windows.write_acl: true"
+            "{}",
+            render(
+                Lang::source(),
+                &Note::warning(codes::FENCE_MECH_UNAUTHORIZED)
+            )
         );
     }
     if !prepared
@@ -276,9 +287,10 @@ fn resolve_powershell(tools: &ProcTools) -> &'static str {
     pick_powershell(tools.platform.shell_ps, exe_fact(found.as_deref()))
 }
 
-/// 目的：Windows PowerShell 5.1 在容器里自动加载内核模块会带非终止错误；先按 Continue 载入常用模块，
-///   再开 Stop（否则 Stop 会把加载错误变终止，Set-Location 之类就成了「命令不存在」）。
-const PS_PRELUDE: &str = concat!(
+/// 目的：PowerShell 脚本前导的固定头部——Windows PowerShell 5.1 在容器里自动加载内核模块会带非终止错误；
+///   先按 Continue 载入常用模块，再开 Stop（否则 Stop 会把加载错误变终止，Set-Location 之类就成了「命令不存在」）。
+///   当前定位切不过去的报告行在写脚本时由回执码 shell.ps-locate-failed 渲染，嵌在 HEAD 与 TAIL 之间。
+const PS_PRELUDE_HEAD: &str = concat!(
     "try { Import-Module Microsoft.PowerShell.Management, Microsoft.PowerShell.Utility -ErrorAction SilentlyContinue } catch { }\n",
     "$ErrorActionPreference = 'Stop'\n",
     "try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }\n",
@@ -287,10 +299,11 @@ const PS_PRELUDE: &str = concat!(
     "try { Set-Location -LiteralPath $PSScriptRoot -ErrorAction Stop }\n",
     "catch {\n",
     "    if ((Get-Location).Path -ne $PSScriptRoot) {\n",
-    "        [Console]::Error.WriteLine((\"[shell] 当前定位没能切到工作目录（{0}）：{1}\" -f $PSScriptRoot, $_.Exception.Message))\n",
-    "    }\n",
-    "}\n",
 );
+
+/// 目的：前导里当前定位切换失败分支的收尾；中间报告行的 {0}/{1} 由 PowerShell 的 -f 在运行时填
+///   （$PSScriptRoot / 异常消息）。
+const PS_PRELUDE_TAIL: &str = concat!("    }\n", "}\n");
 
 /// 目的：PowerShell 脚本的退出码尾巴——原生进程的码原样带出。
 const PS_TAIL: &str = "\nif ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }\n";
@@ -304,7 +317,10 @@ fn write_shell_script(run: &ShellRun<'_>) -> Result<(String, PathBuf), String> {
         run.fence.home.clone()
     };
     if dir.as_os_str().is_empty() {
-        return Err("shell 没有可写的私有沙箱（cwd 为空）".to_string());
+        return Err(render(
+            Lang::source(),
+            &Note::error(codes::SHELL_NO_SANDBOX),
+        ));
     }
     let pid = std::process::id();
     for n in 0..100u32 {
@@ -318,23 +334,45 @@ fn write_shell_script(run: &ShellRun<'_>) -> Result<(String, PathBuf), String> {
             Ok(mut f) => {
                 use std::io::Write;
                 // 未处理错误由包装器收成 exit 1：不依赖宿主进程对"未捕获终止错误"的收场路径。
+                // 当前定位失败报告行按回执码渲染；渲染出的 {0}/{1} 嵌进脚本由 PowerShell 的 -f 填。
+                let locate_failed = render(
+                    Lang::source(),
+                    &Note::info(codes::SHELL_PS_LOCATE_FAILED)
+                        .arg("p0", "{0}")
+                        .arg("p1", "{1}"),
+                );
+                let prelude = format!(
+                    "{}        [Console]::Error.WriteLine((\"{}\" -f $PSScriptRoot, $_.Exception.Message))\n{}",
+                    PS_PRELUDE_HEAD, locate_failed, PS_PRELUDE_TAIL
+                );
                 let body = format!(
                     "{}try {{\n{}\n}} catch {{\n    [Console]::Error.WriteLine(($_ | Out-String))\n    exit 1\n}}\n{}",
-                    PS_PRELUDE, run.script, PS_TAIL
+                    prelude, run.script, PS_TAIL
                 );
                 let mut bytes = vec![0xEF, 0xBB, 0xBF];
                 bytes.extend_from_slice(body.as_bytes());
                 if let Err(e) = f.write_all(&bytes) {
                     let _ = std::fs::remove_file(&path);
-                    return Err(format!("写 shell 临时脚本失败：{}", e));
+                    return Err(render(
+                        Lang::source(),
+                        &Note::error(codes::SHELL_WRITE_SCRIPT_FAILED).arg("detail", e),
+                    ));
                 }
                 return Ok((name, path));
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(format!("建 shell 临时脚本失败：{}", e)),
+            Err(e) => {
+                return Err(render(
+                    Lang::source(),
+                    &Note::error(codes::SHELL_CREATE_SCRIPT_FAILED).arg("detail", e),
+                ));
+            }
         }
     }
-    Err("建 shell 临时脚本失败：名字用完了".to_string())
+    Err(render(
+        Lang::source(),
+        &Note::error(codes::SHELL_CREATE_SCRIPT_EXHAUSTED),
+    ))
 }
 
 #[cfg(test)]
