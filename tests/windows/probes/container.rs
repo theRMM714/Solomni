@@ -80,7 +80,7 @@ fn container_cannot_read_outside_its_roots() {
     );
     assert_ne!(code, Some(0), "越界读应以非零退出：{} / {}", out, err);
     // 判据只有「拿不到 + 非零退出」：回执不声称失败原因（守门进程看不见子进程里的拒绝，
-    // 见 tests/gaps.yaml 的 tools.fence-boundary-note-trigger）。
+    // 逐次因果拒绝需平台带外观察，属平台差异，见 docs/kernel/README.md 的「平台差异」）。
 }
 
 #[test]

@@ -103,7 +103,7 @@
   - Windows 外层未授权（`sandbox.machine.windows.write_acl=false`）：容器不装；本机围栏策略在创建会话时即判不可用，不会建出跑到一半才失败的会话。出站网络随会话 `AccessPlan.net`，不存在全局网络开关。
   - Windows 未授权时段先自检（`confine::verify`）：`EnvUnavailable` = 本机不支持，降级照跑；`Broken` = 自检说机制有效却装不上（我们写错了），**拒绝执行**，不按无围栏跑。
   - 固定退出码 `111`（`FENCE_FAILED`）用于：`FenceJob` JSON 非法、守门进程里工具命令起不来、工具被信号结束拿不到退出码，或 `FenceRunPolicy` 要求强制而机制装不上（拒绝执行）。工具自己也可能以 111 退出，所以父进程不单看退出码：通道里有 `exec`（命令跑过）就不产 `fence.failed`。
-  - 围栏确实生效（守门进程发了 `enforced`）且工具非零退出：回执照旧交退出码（`shell.exit` / `shell.signal`），并补一条 `fence.scope` **正向声明**这次的可达范围——只给机器可读的事实（`write` = 可写根清单、`read` = 只读根个数、`net` = `off` / `public` / `local`），明说非零退出不代表越界被拒。越界拒绝发生在工具子进程内部（ACL / Landlock / seatbelt 都在那里），守门进程没有可靠信号，所以不做「被围栏拒绝」的断言（见 `tests/gaps.yaml` 的 `tools.fence-boundary-note-trigger`）。无沙箱（`unfenced`）或任一项降级时不带这条声明——没有 `enforced` 就没有范围可说。
+  - 围栏确实生效（守门进程发了 `enforced`）且工具非零退出：回执照旧交退出码（`shell.exit` / `shell.signal`），并补一条 `fence.scope` **正向声明**这次的可达范围——只给机器可读的事实（`write` = 可写根清单、`read` = 只读根个数、`net` = `off` / `public` / `local`），明说非零退出不代表越界被拒，并附一句诚实的条件式引导（涉及范围外路径可能被围栏拒绝），不断言本次确被拒。逐次因果拒绝（「这次确被围栏拒绝」）需要平台带外观察——Linux seccomp user notification / Landlock 审计、macOS seatbelt 违规日志、Windows 审计 / ETW——都要特权或文本解析，与纯 Rust 免提权、三平台对称的约束冲突，属**平台差异**而非缺口（见下方平台差异表）。无沙箱（`unfenced`）或任一项降级时不带这条声明——没有 `enforced` 就没有范围可说。
 - 平台差异：
 
 | 平台 | 文件系统 | 出站网络 | 机制 |
@@ -112,6 +112,7 @@
 | macOS | seatbelt（`sandbox_init` 是私有且已弃用的 ABI；失效时如实降级） | 按 `net`（真 = 放行 `network-outbound`；假 = 拒绝 `network*`） | 守门进程内装 seatbelt；祖先元数据放行 `file-read-metadata` |
 | Windows | AppContainer（外层 `prepare_fence` 把可达范围写进目录 ACL） | 按 `net`（真 = 授 `internetClient` 公网出站；假 = 不授） | 守门进程建容器 profile 并在容器内跑；作业对象管进程树与进程数上限 |
 | 其它 | 无（如实降级） | 无 | 只有超时与整棵树终止 |
+- **逐次因果拒绝的可观测性也是平台差异**：「本次确被围栏拒绝」只有平台带外信号能给（Linux seccomp user notification / Landlock 审计、macOS seatbelt 违规日志、Windows 审计 / ETW），都要特权或文本解析；纯 Rust 免提权、三平台对称的发行版拿不到统一可靠信号，故回执只做 `fence.scope` 正向声明与条件式引导，不断言本次被拒。
 
 - 三平台同一口径：Linux 只读运行基线 + PATH 解析、Windows 按落点授权、macOS seatbelt；模块作者向结论见 [docs/tools/tools-and-roles.md](../tools/tools-and-roles.md) 的「工具进程边界」与「路径模型」。
 
