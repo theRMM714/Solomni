@@ -122,6 +122,10 @@ pub mod codes {
     /// 目的：会话的围栏要求未满足、机制不可用或未获授权，本次拒绝执行（`missing` = 缺哪几块的稳定 id 列表）。
     /// 约束：只陈述要求未满足，不断言工具失败因果；要无围栏运行由创建会话时选「无沙箱」。
     pub const FENCE_UNMET: &str = "fence.unmet";
+    /// 目的：机制层自检判「本机环境不允许装围栏」（`reason` = 稳定原因 id，`detail` = 机制原样错误，可空）。
+    pub const FENCE_MECH_UNAVAILABLE: &str = "fence.mech.unavailable";
+    /// 目的：机制层自检判「机制有效却装不上 = 我们写错了」（`reason` = 稳定原因 id，`detail` = 机制原样错误，可空）。
+    pub const FENCE_MECH_BROKEN: &str = "fence.mech.broken";
     /// 目的：回执被 head+tail 预算截断（`total` / `head` / `tail` 字符数）。
     pub const RESULT_TRUNCATED: &str = "result.truncated";
     /// 目的：截断后怎么接着取——执行类（stdout 不是文件）。
@@ -148,6 +152,84 @@ pub mod codes {
     pub const TRANSCRIPT_TRUNCATED: &str = "transcript.truncated";
     /// 目的：协作发言缺信封、按发言收录的行尾标记。
     pub const COLLAB_ENVELOPE_MISSING: &str = "collab.envelope-missing";
+    /// 目的：未知内置工具（`name`）。
+    pub const TOOLS_UNKNOWN_TOOL: &str = "tools.unknown-tool";
+    /// 目的：参数不是合法 JSON（`error`）。
+    pub const TOOLS_BAD_JSON: &str = "tools.bad-json";
+    /// 目的：缺少必填参数 path。
+    pub const TOOLS_MISSING_PATH: &str = "tools.missing-path";
+    /// 目的：找不到落点对应的根（`spec`）。
+    pub const TOOLS_ROOT_NOT_FOUND: &str = "tools.root-not-found";
+    /// 目的：list 结果抬头（`spec` / `count`）。
+    pub const TOOLS_LIST_HEADER: &str = "tools.list-header";
+    /// 目的：缺少必填参数 paths。
+    pub const TOOLS_MISSING_PATHS: &str = "tools.missing-paths";
+    /// 目的：paths 为空。
+    pub const TOOLS_PATHS_EMPTY: &str = "tools.paths-empty";
+    /// 目的：paths 项不是路径字符串。
+    pub const TOOLS_PATHS_NOT_STRING: &str = "tools.paths-not-string";
+    /// 目的：delete 拒绝（`spec` / `why` 机制原样）。
+    pub const TOOLS_DELETE_REFUSED: &str = "tools.delete-refused";
+    pub const TOOLS_DELETE_SHARED_REDIRECT: &str = "tools.delete-shared-redirect";
+    pub const TOOLS_DELETE_MODULE: &str = "tools.delete-module";
+    /// 目的：目标是目录、需 recursive（`spec`）。
+    pub const TOOLS_DELETE_DIR: &str = "tools.delete-dir";
+    /// 目的：read 结果抬头（`spec` / `bytes`）。
+    pub const TOOLS_READ_HEADER: &str = "tools.read-header";
+    /// 目的：offset 超出末行（`total`）。
+    pub const TOOLS_READ_PAST_END: &str = "tools.read-past-end";
+    /// 目的：单行超本次预算被截断的行尾标记。
+    pub const TOOLS_READ_LINE_CAPPED: &str = "tools.read-line-capped";
+    /// 目的：只读了部分行（`from` / `to` / `total`）。
+    pub const TOOLS_READ_RANGE: &str = "tools.read-range";
+    /// 目的：已到文件末尾（`total`）。
+    pub const TOOLS_READ_AT_END: &str = "tools.read-at-end";
+    /// 目的：edit 目标行只差空白（`line` / `actual`）。
+    pub const TOOLS_EDIT_WS_DIFF: &str = "tools.edit-ws-diff";
+    /// 目的：写前读失败但文件确实存在（`spec` / `error`）。
+    pub const TOOLS_READ_FAILED_EXISTS: &str = "tools.read-failed-exists";
+    /// 目的：写前读失败且无法确认存在（`spec` / `error` / `fallback`）。
+    pub const TOOLS_READ_FAILED_UNKNOWN: &str = "tools.read-failed-unknown";
+    /// 目的：找不到工作树相对路径（`spec`）。
+    pub const TOOLS_REL_NOT_FOUND: &str = "tools.rel-not-found";
+    /// 目的：edit 成功摘要行（`spec` / `count`）。
+    pub const TOOLS_EDIT_SUMMARY: &str = "tools.edit-summary";
+    /// 目的：共享区读取被拒（会话无读权限）。
+    pub const TOOLS_SHARED_READ_DENIED: &str = "tools.shared-read-denied";
+    /// 目的：遍历共享区失败（`error`）。
+    pub const TOOLS_SHARED_WALK_FAILED: &str = "tools.shared-walk-failed";
+    /// 目的：clone label 不是单层目录名。
+    pub const TOOLS_CLONE_BAD_LABEL: &str = "tools.clone-bad-label";
+    /// 目的：clone label 非法（`error`）。
+    pub const TOOLS_CLONE_LABEL_INVALID: &str = "tools.clone-label-invalid";
+    /// 目的：未知 work_clone 动作（`other`）。
+    pub const TOOLS_CLONE_UNKNOWN_ACTION: &str = "tools.clone-unknown-action";
+    /// 目的：clone 副本不存在无需清理（`dir` / `label`）。
+    pub const TOOLS_CLONE_ABSENT: &str = "tools.clone-absent";
+    /// 目的：已清理 clone 副本（`dir` / `label`）。
+    pub const TOOLS_CLONE_CLEANED: &str = "tools.clone-cleaned";
+    /// 目的：清理 clone 副本失败（`dir` / `label` / `error`）。
+    pub const TOOLS_CLEANUP_FAILED: &str = "tools.cleanup-failed";
+    /// 目的：清理旧副本失败（`dir` / `label` / `error`）。
+    pub const TOOLS_CLONE_OLD_CLEANUP_FAILED: &str = "tools.clone-old-cleanup-failed";
+    /// 目的：已克隆到沙箱（`dir` / `label` / `copied` / `bytes` / `method`）。
+    pub const TOOLS_CLONED: &str = "tools.cloned";
+    /// 目的：跳过无读权限文件的后缀（`skipped`）。
+    pub const TOOLS_CLONE_SKIPPED: &str = "tools.clone-skipped";
+    /// 目的：未命中 paths 的后缀（`missing`）。
+    pub const TOOLS_CLONE_MISSING_PATHS: &str = "tools.clone-missing-paths";
+    /// 目的：glob 不合法（`glob` / `error`）。
+    pub const GREP_GLOB_INVALID: &str = "grep.glob-invalid";
+    /// 目的：glob 不合法（`error`）。
+    pub const GREP_GLOB_INVALID_SIMPLE: &str = "grep.glob-invalid-simple";
+    /// 目的：扫描失败（`display` / `error`）。
+    pub const GREP_SCAN_FAILED: &str = "grep.scan-failed";
+    /// 目的：grep 命中文件抬头（`display` / `hits`）。
+    pub const GREP_FILE_HEADER: &str = "grep.file-header";
+    /// 目的：VM 传输护栏只保留开头（`total` / `kept`）。
+    pub const VM_OUTPUT_CAPPED: &str = "vm.output-capped";
+    /// 目的：VM 传输护栏保留开头与结尾（`total` / `head` / `tail`）。
+    pub const VM_OUTPUT_CAPPED_HEAD_TAIL: &str = "vm.output-capped-head-tail";
 
     /// 目的：全部码（目录完整性检查与 Web 导出按它遍历）。
     pub const ALL: &[&str] = &[
@@ -167,6 +249,8 @@ pub mod codes {
         FENCE_DEGRADED_TREE,
         FENCE_SCOPE,
         FENCE_UNMET,
+        FENCE_MECH_UNAVAILABLE,
+        FENCE_MECH_BROKEN,
         RESULT_TRUNCATED,
         RESULT_TRUNCATED_COMMAND,
         RESULT_TRUNCATED_READ,
@@ -180,6 +264,46 @@ pub mod codes {
         TRANSCRIPT_CUT,
         TRANSCRIPT_TRUNCATED,
         COLLAB_ENVELOPE_MISSING,
+        TOOLS_UNKNOWN_TOOL,
+        TOOLS_BAD_JSON,
+        TOOLS_MISSING_PATH,
+        TOOLS_ROOT_NOT_FOUND,
+        TOOLS_LIST_HEADER,
+        TOOLS_MISSING_PATHS,
+        TOOLS_PATHS_EMPTY,
+        TOOLS_PATHS_NOT_STRING,
+        TOOLS_DELETE_REFUSED,
+        TOOLS_DELETE_SHARED_REDIRECT,
+        TOOLS_DELETE_MODULE,
+        TOOLS_DELETE_DIR,
+        TOOLS_READ_HEADER,
+        TOOLS_READ_PAST_END,
+        TOOLS_READ_LINE_CAPPED,
+        TOOLS_READ_RANGE,
+        TOOLS_READ_AT_END,
+        TOOLS_EDIT_WS_DIFF,
+        TOOLS_READ_FAILED_EXISTS,
+        TOOLS_READ_FAILED_UNKNOWN,
+        TOOLS_REL_NOT_FOUND,
+        TOOLS_EDIT_SUMMARY,
+        TOOLS_SHARED_READ_DENIED,
+        TOOLS_SHARED_WALK_FAILED,
+        TOOLS_CLONE_BAD_LABEL,
+        TOOLS_CLONE_LABEL_INVALID,
+        TOOLS_CLONE_UNKNOWN_ACTION,
+        TOOLS_CLONE_ABSENT,
+        TOOLS_CLONE_CLEANED,
+        TOOLS_CLEANUP_FAILED,
+        TOOLS_CLONE_OLD_CLEANUP_FAILED,
+        TOOLS_CLONED,
+        TOOLS_CLONE_SKIPPED,
+        TOOLS_CLONE_MISSING_PATHS,
+        GREP_GLOB_INVALID,
+        GREP_GLOB_INVALID_SIMPLE,
+        GREP_SCAN_FAILED,
+        GREP_FILE_HEADER,
+        VM_OUTPUT_CAPPED,
+        VM_OUTPUT_CAPPED_HEAD_TAIL,
     ];
 }
 

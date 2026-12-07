@@ -3,6 +3,8 @@
 //! 不管：复制机制（在 `SysIo` 适配层与内核）；围栏与按会话 ACL（work_clone 是宿主侧批量 IO，与 read/write 同信任边界，不进容器）；版本提交 / 基线 / refs（纯文件系统快照，不产生任何版本对象）。
 //! 联动：由 `service/systool.rs` 的 `execute_with_budget` 按 `WORK_CLONE` 路由进来；寻址与读权限用 `workbench` 的 `Bench` / `SharedScope`；路径原语取 `kernel::api`，卷余量经 `SysIo::volume`。
 
+use crate::kernel::api::i18n::{Lang, render};
+use crate::kernel::api::note::{Note, codes};
 use crate::kernel::api::path::{clean_rel, join_rel};
 use crate::units::business::tools::domain::systool::{ToolOutcome, fail};
 use crate::units::business::tools::ports::{CopyMethod, SysIo, WalkOpts};
@@ -27,14 +29,27 @@ pub fn run(sb: &Bench, io: &dyn SysIo, args: &Value) -> ToolOutcome {
     let raw_label = args.get("label").and_then(|v| v.as_str()).unwrap_or("test");
     let label = match clean_rel(raw_label) {
         Ok(l) if !l.contains('/') => l,
-        Ok(_) => return fail("label 必须是单层目录名（不能含路径分隔 /）".to_string()),
-        Err(e) => return fail(format!("label 非法：{e}")),
+        Ok(_) => {
+            return fail(render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_CLONE_BAD_LABEL),
+            ));
+        }
+        Err(e) => {
+            return fail(render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_CLONE_LABEL_INVALID).arg("error", e),
+            ));
+        }
     };
     let target = sb.private.join(CLONE_DIR).join(&label);
     match action {
         "clean" => clean(io, &target, &label),
         "clone" => clone(sb, io, args, &target, &label),
-        other => fail(format!("未知的 work_clone 动作：{other}")),
+        other => fail(render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_CLONE_UNKNOWN_ACTION).arg("other", other),
+        )),
     }
 }
 
@@ -44,15 +59,31 @@ fn clean(io: &dyn SysIo, target: &Path, label: &str) -> ToolOutcome {
     if !io.is_dir(target).unwrap_or(false) {
         return ToolOutcome::new(
             true,
-            format!("clone 副本 {CLONE_DIR}/{label} 不存在，无需清理"),
+            render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_CLONE_ABSENT)
+                    .arg("dir", CLONE_DIR)
+                    .arg("label", label),
+            ),
         );
     }
     match io.delete(target, true) {
         Ok(()) => ToolOutcome::new(
             true,
-            format!("已清理 clone 副本 {CLONE_DIR}/{label}（永久删除，不可找回）"),
+            render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_CLONE_CLEANED)
+                    .arg("dir", CLONE_DIR)
+                    .arg("label", label),
+            ),
         ),
-        Err(e) => fail(format!("清理 {CLONE_DIR}/{label} 失败：{e}")),
+        Err(e) => fail(render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_CLEANUP_FAILED)
+                .arg("dir", CLONE_DIR)
+                .arg("label", label)
+                .arg("error", e),
+        )),
     }
 }
 
@@ -60,7 +91,10 @@ fn clean(io: &dyn SysIo, target: &Path, label: &str) -> ToolOutcome {
 /// 约束：读源不应用 `.workignore`（node_modules / target / .venv 正是测试要的依赖）；逐文件过共享区读权限；克隆后磁盘须至少剩 15%。
 fn clone(sb: &Bench, io: &dyn SysIo, args: &Value, target: &Path, label: &str) -> ToolOutcome {
     if !sb.scope.may_read() {
-        return fail("读取被拒：当前会话没有共享区读取权限".to_string());
+        return fail(render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_SHARED_READ_DENIED),
+        ));
     }
     let paths = match parse_paths(args) {
         Ok(p) => p,
@@ -76,7 +110,12 @@ fn clone(sb: &Bench, io: &dyn SysIo, args: &Value, target: &Path, label: &str) -
         },
     ) {
         Ok(e) => e,
-        Err(e) => return fail(format!("遍历共享区失败：{e}")),
+        Err(e) => {
+            return fail(render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_SHARED_WALK_FAILED).arg("error", e),
+            ));
+        }
     };
     let mut files: Vec<(String, u64)> = Vec::new();
     let mut matched: BTreeSet<String> = BTreeSet::new();
@@ -120,7 +159,13 @@ fn clone(sb: &Bench, io: &dyn SysIo, args: &Value, target: &Path, label: &str) -
     if io.is_dir(target).unwrap_or(false)
         && let Err(e) = io.delete(target, true)
     {
-        return fail(format!("清理旧副本 {CLONE_DIR}/{label} 失败：{e}"));
+        return fail(render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_CLONE_OLD_CLEANUP_FAILED)
+                .arg("dir", CLONE_DIR)
+                .arg("label", label)
+                .arg("error", e),
+        ));
     }
     let mut copied = 0u64;
     let mut bytes = 0u64;
@@ -155,13 +200,26 @@ fn clone(sb: &Bench, io: &dyn SysIo, args: &Value, target: &Path, label: &str) -
     } else {
         "mixed"
     };
-    let mut out =
-        format!("已克隆到沙箱 {CLONE_DIR}/{label}：{copied} 个文件，{bytes} 字节，方式 {method}");
+    let mut out = render(
+        Lang::source(),
+        &Note::info(codes::TOOLS_CLONED)
+            .arg("dir", CLONE_DIR)
+            .arg("label", label)
+            .arg("copied", copied)
+            .arg("bytes", bytes)
+            .arg("method", method),
+    );
     if skipped > 0 {
-        out.push_str(&format!("；跳过 {skipped} 个无读权限的文件"));
+        out.push_str(&render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_CLONE_SKIPPED).arg("skipped", skipped),
+        ));
     }
     if !missing.is_empty() {
-        out.push_str(&format!("；未命中的 paths：{}", missing.join(", ")));
+        out.push_str(&render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_CLONE_MISSING_PATHS).arg("missing", missing.join(", ")),
+        ));
     }
     out.push_str(&format!(
         "\n测试入口：cd {CLONE_DIR}/{label}（shell 在私有沙箱内跑，共享区零改动）"

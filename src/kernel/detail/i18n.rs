@@ -350,6 +350,19 @@ mod tests {
         assert!(one.contains("环境白名单"), "{one}");
     }
 
+    /// 目的：机制裁决按码渲染——原因枚举成词、机制原样错误作字段透传（探针/日志开发者通道）。
+    #[test]
+    fn fence_mech_renders_reason_as_word() {
+        let text = render(zh(), &Note::error(codes::FENCE_MECH_UNAVAILABLE).arg("reason", "win-profile").arg("detail", "：拒绝访问"));
+        assert!(text.contains("容器 profile 建不起来"), "{text}");
+        assert!(text.contains("：拒绝访问"), "机制原样错误透传：{text}");
+        assert!(!text.contains("win-profile"), "稳定 id 不进正文：{text}");
+        let nofs = render(zh(), &Note::error(codes::FENCE_MECH_UNAVAILABLE).arg("reason", "no-fs").arg("detail", ""));
+        assert!(nofs.contains("本平台没有接入文件系统围栏"), "{nofs}");
+        let broken = render(zh(), &Note::error(codes::FENCE_MECH_BROKEN).arg("reason", "install").arg("detail", "：e"));
+        assert!(broken.starts_with("[围栏] 围栏机制装不上：机制安装失败"), "{broken}");
+    }
+
     /// 目的：能力层业务句按码渲染——工具行状态枚举成词、结果抬头与转录标记都进目录（模型通道源语言）。
     #[test]
     fn business_sentences_render_from_codes() {

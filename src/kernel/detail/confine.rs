@@ -7,6 +7,7 @@
 //! 联动：能力不足时如实上报（capability），降级而非崩溃——绝不静默假装有围栏。
 
 use crate::kernel::contracts::fence::{FencePlan, FenceRunPolicy};
+use crate::kernel::contracts::note::{codes, Note};
 use crate::kernel::detail::io::env;
 use std::path::{Path, PathBuf};
 
@@ -49,9 +50,9 @@ pub enum FenceVerdict {
     /// 机制真装上了，强制生效。
     Enforced,
     /// 本机环境不允许装（内核不支持、私有 ABI 失效、系统拒绝建容器）——降级照跑，不是我们的错。
-    EnvUnavailable(String),
+    EnvUnavailable(Note),
     /// 自检已确认机制有效，但我们的规则/步骤装不上 = 我们写错了。未授权时据此**拒绝执行**。
-    Broken(String),
+    Broken(Note),
 }
 
 /// 目的：测试专用的注入开关：让探针能确定性地构造「本机不允许」这一态。
@@ -113,10 +114,11 @@ pub(crate) fn backend() -> &'static dyn Confine {
 ///   未授权时段靠它把「环境不允许」与「我们写错了」分开——后者绝不能被当成降级吞掉。
 pub fn verify(spec: &FencePlan, command: &str) -> FenceVerdict {
     if selfcheck_forced_unavailable() {
-        return FenceVerdict::EnvUnavailable(format!(
-            "{}（测试注入：按本机不允许处理）",
-            SELFCHECK_FAIL_FLAG
-        ));
+        return FenceVerdict::EnvUnavailable(
+            Note::error(codes::FENCE_MECH_UNAVAILABLE)
+                .arg("reason", "selfcheck")
+                .arg("detail", ""),
+        );
     }
     backend().verify(spec, command)
 }

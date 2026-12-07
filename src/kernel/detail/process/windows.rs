@@ -191,10 +191,13 @@ pub(super) fn run_shell(
 ///   自检已确认机制有效却仍装不上 = 我们写错了，所以拒绝执行（命令不落进程）。
 pub(crate) fn refuse_when_broken(verdict: confine::FenceVerdict) -> Option<RunOutcome> {
     match verdict {
-        confine::FenceVerdict::Broken(why) => {
+        confine::FenceVerdict::Broken(note) => {
+            // 日志走开发者通道：只留码与字段，不进语言目录（文案由探针按源语言渲染）。
             eprintln!(
-                "[围栏] 容器围栏机制装不上（{}）：本次拒绝执行，不按无围栏跑",
-                why
+                "[{}] reason={} detail={}",
+                note.code,
+                note.args.get("reason").map(String::as_str).unwrap_or(""),
+                note.args.get("detail").map(String::as_str).unwrap_or("")
             );
             Some(fence_not_entered())
         }

@@ -10,6 +10,7 @@ use super::{Capability, Cause, FENCE_FAILED, FenceVerdict, Piece, Sink, shell_co
 use crate::kernel::contracts::fence::{
     Access, FencePlan, LINUX_READ_ONLY_BASELINE, LINUX_WRITABLE_BASELINE,
 };
+use crate::kernel::contracts::note::{codes, Note};
 use crate::kernel::detail::io::env;
 use crate::kernel::detail::launch::interpreter_sites;
 use std::ffi::CString;
@@ -492,22 +493,18 @@ pub fn effective_paths(fs: bool, net: bool, _write_allowed: bool) -> (bool, bool
 
 pub fn verify(spec: &FencePlan, command: &str) -> FenceVerdict {
     if !landlock_confines() {
-        return FenceVerdict::EnvUnavailable(
-            "本机 Landlock 不产生实际约束（内核不支持，或规则被内核拒绝）".to_string(),
-        );
+        return FenceVerdict::EnvUnavailable(Note::error(codes::FENCE_MECH_UNAVAILABLE).arg("reason", "linux-landlock").arg("detail", ""));
     }
     if !spec.net.on() && !network_confines() {
-        return FenceVerdict::EnvUnavailable(
-            "本机 seccomp 不产生实际约束（内核不支持或环境不允许）".to_string(),
-        );
+        return FenceVerdict::EnvUnavailable(Note::error(codes::FENCE_MECH_UNAVAILABLE).arg("reason", "linux-seccomp").arg("detail", ""));
     }
     // 两条路都试一遍：自检说机制有效却装不上 = 我们写错了，如实归到 Broken。
     let fs = install_rules(spec, command);
     let net = if spec.net.on() { Ok(()) } else { install_net() };
     match (fs, net) {
         (Ok(()), Ok(())) => FenceVerdict::Enforced,
-        (Err(e), _) => FenceVerdict::Broken(e),
-        (_, Err(e)) => FenceVerdict::Broken(e),
+        (Err(e), _) => FenceVerdict::Broken(Note::error(codes::FENCE_MECH_BROKEN).arg("reason", "install").arg("detail", format!("：{}", e))),
+        (_, Err(e)) => FenceVerdict::Broken(Note::error(codes::FENCE_MECH_BROKEN).arg("reason", "install").arg("detail", format!("：{}", e))),
     }
 }
 

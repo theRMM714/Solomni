@@ -3,6 +3,8 @@
 //! 不管：遍历与剪枝机制（`ignore` 与 `Rules` 在 `src/units/business/tools/detail/sys_io.rs` 的 `SysIo::walk`）、结果预算规则（`src/units/business/tools/domain/budget.rs`）、工具面发放（`systools/tools.yaml`）。
 //! 联动：`src/units/business/tools/service/systool.rs` 验参后调 `run`；过滤规则来自 `src/units/business/workbench/domain/filter.rs`，IO 走 `SysIo` 端口。
 
+use crate::kernel::api::i18n::{Lang, render};
+use crate::kernel::api::note::{Note, codes};
 use crate::units::business::tools::api::ResultBudget;
 use crate::units::business::tools::domain::systool::*;
 use crate::units::business::tools::ports::{SysIo, WalkOpts};
@@ -62,13 +64,22 @@ fn grep_globs(globs: &[String]) -> Result<Option<globset::GlobSet>, String> {
     }
     let mut builder = globset::GlobSetBuilder::new();
     for g in globs {
-        let glob = globset::Glob::new(g).map_err(|e| format!("glob 不合法（{}）：{}", g, e))?;
+        let glob = globset::Glob::new(g).map_err(|e| {
+            render(
+                Lang::source(),
+                &Note::info(codes::GREP_GLOB_INVALID)
+                    .arg("glob", g)
+                    .arg("error", e),
+            )
+        })?;
         builder.add(glob);
     }
-    builder
-        .build()
-        .map(Some)
-        .map_err(|e| format!("glob 不合法：{}", e))
+    builder.build().map(Some).map_err(|e| {
+        render(
+            Lang::source(),
+            &Note::info(codes::GREP_GLOB_INVALID_SIMPLE).arg("error", e),
+        )
+    })
 }
 
 /// 目的：一条相对路径过不过 glob：整条相对路径或文件名命中都算（`*.rs` 因此能匹配任意深度）。
@@ -278,7 +289,14 @@ pub(super) fn run(
         let room = max - total_hits;
         let file = match grep_file(io, real, &matcher, context, room) {
             Ok(f) => f,
-            Err(e) => return fail(format!("扫描 {} 失败：{}", display, e)),
+            Err(e) => {
+                return fail(render(
+                    Lang::source(),
+                    &Note::info(codes::GREP_SCAN_FAILED)
+                        .arg("display", display)
+                        .arg("error", e),
+                ));
+            }
         };
         if file.binary {
             skipped_binary += 1;
@@ -295,7 +313,12 @@ pub(super) fn run(
             per_file_cut = true;
         }
         if files_only {
-            body.push(format!("{}（{} 行）", display, file.hits));
+            body.push(render(
+                Lang::source(),
+                &Note::info(codes::GREP_FILE_HEADER)
+                    .arg("display", display)
+                    .arg("hits", file.hits),
+            ));
             continue;
         }
         if !body.is_empty() {

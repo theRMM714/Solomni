@@ -96,11 +96,14 @@ fn selfcheck_injection_switch_reports_env_unavailable() {
         std::env::remove_var(SELFCHECK_FAIL_FLAG);
     }
     match injected {
-        FenceVerdict::EnvUnavailable(why) => assert!(
-            why.contains(SELFCHECK_FAIL_FLAG),
-            "理由要带得出注入标记：{}",
-            why
-        ),
+        FenceVerdict::EnvUnavailable(note) => {
+            assert_eq!(note.code, crate::kernel::contracts::note::codes::FENCE_MECH_UNAVAILABLE);
+            assert_eq!(
+                note.args.get("reason").map(String::as_str),
+                Some("selfcheck"),
+                "理由要带得出注入标记"
+            );
+        }
         other => panic!("注入后必须是本机不允许，实际 {:?}", other),
     }
     // 开关关掉之后必须回到真实判定入口（不被上一次注入粘住）。
