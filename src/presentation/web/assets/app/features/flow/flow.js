@@ -116,10 +116,10 @@ function nodeRow(node) {
   if (node.assignee) row.appendChild(span('flow-node-who', node.assignee));
   const badge = BADGE[node.status] + (node.status === 'done' && node.rework ? ' · 返工 ' + node.rework : '');
   row.appendChild(span('flow-node-badge', badge));
-  row.title = node.report ? String(node.report).split('\n')[0] : '';
+  row.dataset.tip = node.report ? String(node.report).split('\n')[0] : '';
   if (node.sid) {
     row.className += ' link';
-    row.title = '进入 ' + (node.title || node.id) + ' 的子会话';
+    row.dataset.tip = '进入 ' + (node.title || node.id) + ' 的子会话';
     row.onclick = () => app.openPath(node.sid);
   }
   return row;
@@ -143,7 +143,7 @@ function renderFlow(s) {
   head.type = 'button';
   head.className = 'flow-head';
   head.setAttribute('aria-expanded', String(open));
-  head.title = open ? '收起节点列表' : '展开节点列表';
+  head.dataset.tip = open ? '收起节点列表' : '展开节点列表';
   const mark = doc.createElement('span');
   mark.className = 'flow-mark ' + headStatus(flow, done, running, failed);
   head.appendChild(mark);

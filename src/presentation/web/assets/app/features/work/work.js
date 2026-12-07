@@ -181,7 +181,7 @@ function openContextCard(s, anchor) {
       const mark = doc.createElement('span');
       mark.className = 'ctx-mark';
       mark.style.left = at + '%';
-      mark.title = '自动压缩阈值 ' + at + '%';
+      mark.dataset.tip = '自动压缩阈值 ' + at + '%';
       bar.appendChild(mark);
     }
     box.appendChild(bar);
@@ -214,7 +214,7 @@ function openContextCard(s, anchor) {
   link.textContent = '压缩：' + (at > 0 ? at + '% 触发' : '已关闭') + ' · ' +
     (keep > 0 ? '至少保留 ' + keep + '% 窗口' : '只留摘要') + ' · 总结模型 ' +
     ((state.settings && state.settings.compact_model) || '默认（会话同模型）');
-  link.title = '点开设置中心「生成与上下文」改这三项';
+  link.dataset.tip = '点开设置中心「生成与上下文」改这三项';
   link.onclick = () => { ui.closePopover(); app.openSettingsHub('generate'); };
   box.appendChild(link);
   if (c) {

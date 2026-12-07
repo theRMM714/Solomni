@@ -39,9 +39,14 @@ import { mount as mountShell, start } from './features/shell/shell.js';
 
 /* 装配顺序：先是读法（stores）与通用组件（ui/dialog、ui/modal、状态栏派生），再是各功能区，
  * 最后是外壳（它要在启动时调用前面所有入口）。 */
+/* 提示框与叠层弹窗直接装到 ui 上：功能与冒烟统一从 ui 取入口，装配不再转抄一份出口——
+ * 转抄漏项就是「菜单点了没反应」一类回归（promptBox 曾漏抄）。 */
+const mountDialogOnUi = (app, deps) => mountDialog(deps.ui, deps);
+const mountModalOnUi = (app, deps) => mountModal(deps.ui, deps);
+
 const MOUNTS = [
   mountSessions, mountSettings,
-  mountDialog, mountModal, mountPrint,
+  mountDialogOnUi, mountModalOnUi, mountPrint,
   mountSettingsPages, mountSettingsRuntime, mountSettingsStorage, mountSettingsHub,
   mountAgents, mountFiles, mountSetup, mountModules,
   mountSidebar, mountWizard, mountSessionConfig, mountTabs, mountStatusBar, mountComposer,
@@ -78,11 +83,6 @@ export function boot(g) {
   app.typeOf = (kind) => stateStore.typeOf(state, kind);
   app.typeLabel = (kind) => stateStore.typeLabel(state, kind);
   for (const mount of MOUNTS) mount(app, deps);
-  // 提示框与叠层弹窗是 ui 层的入口：功能统一从 ui 取，不直接依赖 dialog/modal 两个模块。
-  Object.assign(ui, {
-    notice: app.notice, confirmBox: app.confirmBox,
-    openModal: app.openModal, openModalLayer: app.openModalLayer, closeModal: app.closeModal,
-  });
   start();
   context = { state, api, ui, app, deps };
   return app;

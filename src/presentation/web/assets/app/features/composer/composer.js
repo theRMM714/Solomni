@@ -35,7 +35,7 @@ function syncComposer(s) {
   else cont.classList.add('hidden');
   if (c) {
     cont.textContent = c.label || '继续';
-    cont.title = c.reason || '';
+    cont.dataset.tip = c.reason || '';
   }
 }
 
@@ -49,7 +49,7 @@ function syncSendButton(s) {
   sendBtn.className = busy ? 'btn btn-danger' : 'btn btn-primary';
   // 只读视图整块隐藏输入区；这里只处理正常会话的发送/停止。
   sendBtn.disabled = false;
-  sendBtn.title = '';
+  sendBtn.dataset.tip = '';
   // 「改需求」是**用户的动作**（不是核心推的门）：没有"本次需求"就**根本不渲染**（不是灰着）；
   // 会话正在工作时不可点。
   const up = $('#btn-update-task');

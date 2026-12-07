@@ -65,7 +65,7 @@ function makeJump(lp) {
   const btn = doc.createElement('button');
   btn.type = 'button';
   btn.className = 'jump-bottom hidden';
-  btn.title = transcriptCopy.jumpBottom;
+  btn.dataset.tip = transcriptCopy.jumpBottom;
   btn.setAttribute('aria-label', transcriptCopy.jumpBottom);
   btn.appendChild(ui.icon('chevron'));
   const fresh = doc.createElement('span');

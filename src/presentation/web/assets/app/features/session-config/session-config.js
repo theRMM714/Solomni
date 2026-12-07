@@ -421,7 +421,7 @@ function cfgRuntimeBlock(rt, dir, rescan) {
   const head = ui.div('cfg-sec-head');
   head.appendChild(ui.div('cfg-sec-title', '运行能力（模块声明 / 包库可用 / 缺什么）'));
   const again = btn('重新扫描', 'btn');
-  again.title = sessionConfigCopy.rescanTitle;
+  again.dataset.tip = sessionConfigCopy.rescanTitle;
   again.onclick = rescan;
   head.appendChild(again);
   sec.appendChild(head);

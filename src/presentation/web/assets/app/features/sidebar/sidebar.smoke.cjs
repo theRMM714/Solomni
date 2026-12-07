@@ -20,6 +20,7 @@ function node() {
       contains(c) { return n.classes.has(c); },
     },
     setAttribute(k, v) { n.attrs[k] = String(v); },
+    dataset: {},
     children: [],
     appendChild(c) { n.children.push(c); return c; },
   };
@@ -45,17 +46,17 @@ function node() {
   // 工作区行与菜单：悬停说清根 / 策略 / 创建时间，失联标徽标，菜单给在文件夹显示。
   const wsExt = { id: "proj", name: "proj", root: "D:/x/proj", policy_label: "隔离", created_at: 1760000000, root_missing: false, trees: [] };
   const rowExt = mod.workspaceRow(wsExt);
-  check("工作区悬停含根路径与创建时间", rowExt.title.includes("D:/x/proj") && rowExt.title.includes("创建于"), rowExt.title);
+  check("工作区悬停含根路径与创建时间", rowExt.dataset.tip.includes("D:/x/proj") && rowExt.dataset.tip.includes("创建于"), rowExt.dataset.tip);
   const labelsExt = mod.workspaceMenu(wsExt).filter((i) => i.label).map((i) => i.label);
   check("外部根菜单含在文件夹显示与更改根目录", labelsExt.includes("在文件夹显示") && labelsExt.includes("更改根目录"), labelsExt.join("/"));
   const rowBad = mod.workspaceRow({ ...wsExt, root_missing: true });
   check("失联工作区行标 bad", String(rowBad.className).split(/\s+/).includes("bad"), rowBad.className);
   check("失联行有失联徽标", rowBad.children.some((c) => c.textContent === "失联"));
-  check("失联悬停提示可接回", rowBad.title.includes("失联") && rowBad.title.includes("更改根目录"), rowBad.title);
+  check("失联悬停提示可接回", rowBad.dataset.tip.includes("失联") && rowBad.dataset.tip.includes("更改根目录"), rowBad.dataset.tip);
   const wsInner = { id: "p2", name: "p2", root: null, created_at: 0, root_missing: false, trees: [] };
   const labelsInner = mod.workspaceMenu(wsInner).filter((i) => i.label).map((i) => i.label);
   check("产品内菜单不给更改根目录但给在文件夹显示", !labelsInner.includes("更改根目录") && labelsInner.includes("在文件夹显示"), labelsInner.join("/"));
-  check("产品内悬停说共享区在产品内", mod.workspaceRow(wsInner).title.includes("共享区在产品内"));
+  check("产品内悬停说共享区在产品内", mod.workspaceRow(wsInner).dataset.tip.includes("共享区在产品内"));
 
   // 状态灯：颜色判据是纯函数，不必搭完整的会话树 DOM。
   const lamp = mod.lampOf;

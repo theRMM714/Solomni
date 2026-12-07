@@ -112,7 +112,8 @@ function openWorkspaceWizard() {
       if (base) { nameIn.value = base; nameIn.readOnly = true; }
       else nameIn.readOnly = false;
       const why = blocked();
-      okBtn.disabled = !!why; okBtn.title = why;
+      // 禁用态保留原生 title（指针事件被浏览器抑制，统一小卡片收不到）。
+    okBtn.disabled = !!why; okBtn.title = why;
     }
     // 校验与提交都以**屏幕上**的值为准（不另存一份镜像）：输入框就是唯一事实，少一处同步就少一类静默错。
     nameIn.addEventListener('input', sync);
@@ -425,6 +426,7 @@ async function openWizard(wsOrDraft) {
     function syncCreateButton() {
       const why = createBlocked();
       createBtn.disabled = !!why;
+      // 禁用态保留原生 title（指针事件被浏览器抑制）。
       createBtn.title = why;
     }
     createRefresh = syncCreateButton;

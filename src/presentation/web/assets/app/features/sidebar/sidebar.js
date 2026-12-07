@@ -75,7 +75,7 @@ export function lampOf(h, live, runningNames) {
 function lampDot(lamp) {
   const dot = doc.createElement('span');
   dot.className = 'hdot ' + lamp;
-  dot.title = LAMP_TIP[lamp];
+  dot.dataset.tip = LAMP_TIP[lamp];
   dot.setAttribute('aria-label', LAMP_TIP[lamp]);
   return dot;
 }
@@ -92,7 +92,7 @@ export function workspaceRow(ws) {
   row.setAttribute('role', 'button');
   row.tabIndex = 0;
   row.setAttribute('aria-expanded', closed ? 'false' : 'true');
-  row.title = label + '\n' + (ws.root ? ws.root : '共享区在产品内') +
+  row.dataset.tip = label + '\n' + (ws.root ? ws.root : '共享区在产品内') +
     (ws.policy_label || ws.policy ? '（' + (ws.policy_label || ws.policy) + '）' : '') +
     '\n创建于 ' + fmtDateTime(ws.created_at) +
     (ws.root_missing ? '\n外部根已失联：目录被移走或删除，可用「更改根目录」接回' : '');
@@ -339,7 +339,7 @@ function branch(parent, into, by, accept) {
       if (accept && !accept(h)) continue;
       const row = doc.createElement('div');
       row.className = 'history-item' + (h.workspace_missing ? ' bad' : '');
-      row.title = h.workspace_missing ? '工作区已不存在：只能查看记录，不能启用' : '点击打开会话';
+      row.dataset.tip = h.name + '\n' + (h.workspace_missing ? '工作区已不存在：只能查看记录，不能启用' : '点击打开会话');
       row.setAttribute('role', 'button');
       row.tabIndex = 0;
       row.onclick = () => openHistory(h.name);
@@ -354,8 +354,9 @@ function branch(parent, into, by, accept) {
         const t = doc.createElement('button');
         t.type = 'button';
         t.className = 'history-toggle' + (open ? ' open' : '');
-        t.title = open ? '收起子会话' : '展开子会话';
-        t.setAttribute('aria-label', t.title);
+        const toggleTip = open ? '收起子会话' : '展开子会话';
+        t.dataset.tip = toggleTip;
+        t.setAttribute('aria-label', toggleTip);
         t.appendChild(ui.icon('chevron'));
         t.onclick = (e) => {
           e.stopPropagation();
@@ -367,9 +368,9 @@ function branch(parent, into, by, accept) {
         const sp = doc.createElement('span'); sp.className = 'history-toggle'; row.appendChild(sp);
       }
       const name = doc.createElement('span');
-      name.className = 'hname'; name.textContent = h.name; name.title = h.name;
+      name.className = 'hname'; name.textContent = h.name;
       const mode = doc.createElement('span'); mode.className = 'hmode';
-      // 运行状态改由行首的灯表达（颜色 + title），文字只留类型与不可用原因。
+      // 运行状态改由行首的灯表达（颜色 + 悬停小卡片），文字只留类型与不可用原因。
       const live = state.sessions.get(h.name);
       // 记录的执行环境来自落盘 meta（h.sandbox 是声明：策略 id + 定版），能不能跑由后端视图说了算。
       const recorded = (h.sandbox && h.sandbox.policy) || '';
@@ -408,7 +409,7 @@ function renderArchivedGroup(into, accept) {
       const gt = doc.createElement('div');
       gt.className = 'history-archived-group';
       gt.textContent = '主会话：' + root;
-      gt.title = '这些子会话归档自「' + root + '」';
+      gt.dataset.tip = '这些子会话归档自「' + root + '」';
       into.appendChild(gt);
     }
     for (const it of rows) into.appendChild(archivedRow(it));
@@ -419,7 +420,7 @@ function renderArchivedGroup(into, accept) {
 function archivedRow(it) {
   const row = doc.createElement('div');
   row.className = 'history-item archived';
-  row.title = '已归档：点开只读查看，可「恢复归档」';
+  row.dataset.tip = it.name + '\n已归档：点开只读查看，可「恢复归档」';
   row.setAttribute('role', 'button');
   row.tabIndex = 0;
   row.onclick = () => openHistory(it.name);
@@ -430,7 +431,7 @@ function archivedRow(it) {
   };
   const sp = doc.createElement('span'); sp.className = 'history-toggle'; row.appendChild(sp);
   const name = doc.createElement('span');
-  name.className = 'hname'; name.textContent = it.name; name.title = it.name;
+  name.className = 'hname'; name.textContent = it.name;
   const mode = doc.createElement('span'); mode.className = 'hmode';
   mode.textContent = '·已归档 ' + app.typeLabel(it.kind);
   const pencil = ui.iconButton({ icon: 'pencil', label: '会话操作', tip: '', cls: 'hpen' });

@@ -87,15 +87,13 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
 .icon-btn > svg { width: 16px; height: 16px; }
 .ui-icon svg { width: 100%; height: 100%; }
 
-[data-tip] { position: relative; }
-[data-tip]:hover::after, [data-tip]:focus-visible::after {
-  content: attr(data-tip);
-  position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%);
-  z-index: var(--z-toast); pointer-events: none; white-space: nowrap;
-  background: var(--color-surface-3); color: var(--color-text);
-  border: 1px solid var(--color-border); border-radius: var(--r-1);
+/* 统一悬停小卡片（overlays 的 showTip 挂到 #menu-root）：多行原文、不接鼠标、不被滚动容器裁。 */
+.popover.tip {
+  width: auto; max-width: 320px; max-height: none; overflow: visible;
   padding: var(--sp-1) var(--sp-2); font-size: var(--fs-s);
-  box-shadow: var(--shadow-1);
+  background: var(--color-surface-3); border-color: var(--color-border);
+  border-radius: var(--r-1); box-shadow: var(--shadow-1);
+  pointer-events: none; white-space: pre-line; text-align: left;
 }
 
 /* ---- 表单控件 ---- */

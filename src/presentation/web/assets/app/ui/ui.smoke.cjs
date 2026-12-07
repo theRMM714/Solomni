@@ -1,4 +1,4 @@
-/* 组件库冒烟：图标 / 按钮 / 表单 / 折叠 / toast / 菜单 / 弹层关闭判据 / 小卡片。
+/* 组件库冒烟：图标 / 按钮 / 表单 / 折叠 / toast / 菜单 / 弹层关闭判据 / 小卡片 / 统一悬停。
  * 用法：node src/presentation/web/assets/app/ui/ui.smoke.cjs   （输出 UI-SMOKE-OK / FAIL）
  * 为什么需要：组件不经构建直接进浏览器，结构错了只有真机才看得出来；这里用最小桩 DOM 钉住形状。
  */
@@ -33,12 +33,13 @@ function el(tag) {
 const toastRoot = el("div");
 const menuRoot = el("div");
 const body = el("body");
+const docHandlers = {};
 const doc = {
   createElement: (t) => el(t),
   querySelector: (s) => (s === "#toast-root" ? toastRoot : s === "#menu-root" ? menuRoot : null),
   body,
-  addEventListener() {},
-  removeEventListener() {},
+  addEventListener(t, f) { (docHandlers[t] = docHandlers[t] || []).push(f); },
+  removeEventListener(t, f) { const a = docHandlers[t] || []; const i = a.indexOf(f); if (i >= 0) a.splice(i, 1); },
 };
 const sandbox = {
   document: doc, setTimeout, clearTimeout, console, JSON, Object, Array, String, Number, Boolean, Math, Error, Map, Set,
@@ -215,6 +216,26 @@ check("说明块", dv.className === "cfg-sec-title" && dv.textContent === "服�
 const nt = ui.hint("读了后端字段", "warn");
 check("旁注带状态类", nt.className === "cfg-hint warn" && nt.textContent === "读了后端字段");
 check("旁注无状态类", ui.hint("纯说明").className === "cfg-hint");
+
+// 统一悬停：data-tip 悬停 / 聚焦开锚定小卡片，离开 / 失焦收起（顶替原生 title 与旧 CSS 气泡）。
+ui.closeMenu(); ui.closePopover();
+const tipBase = menuRoot.children.length;
+const tipTarget = el("div");
+tipTarget.dataset.tip = "Solomni\nD:/x/proj\n创建于 2026/10/25 15:08";
+tipTarget.closest = (sel) => (sel === "[data-tip]" ? tipTarget : null);
+const fire = (t, e) => (docHandlers[t] || []).slice().forEach((f) => f(e));
+fire("pointerover", { target: tipTarget });
+const tipCard = menuRoot.children[menuRoot.children.length - 1];
+check("悬停开锚定小卡片", menuRoot.children.length === tipBase + 1 && !!tipCard && tipCard.className.indexOf("tip") >= 0, tipCard && tipCard.className);
+check("小卡片装多行原文", !!tipCard && tipCard.children[0].textContent === tipTarget.dataset.tip);
+fire("pointerover", { target: tipTarget });
+check("同锚点重复悬停不叠卡片", menuRoot.children.length === tipBase + 1);
+fire("pointerout", { target: tipTarget, relatedTarget: body });
+check("离开悬停收起", menuRoot.children.length === tipBase, menuRoot.children.length);
+fire("focusin", { target: tipTarget });
+check("聚焦也开小卡片", menuRoot.children.length === tipBase + 1);
+fire("focusout", { target: tipTarget });
+check("失焦收起", menuRoot.children.length === tipBase);
 
 if (failures.length) {
   console.log(failures.join("\n"));
