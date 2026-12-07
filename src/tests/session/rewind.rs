@@ -705,7 +705,7 @@ pub(crate) fn a_plain_session_has_no_version_library_to_rewind() {
     // 策略是工作区的属性：建会话时选 plain，这条工作区就没有版本库。
     let mut w = work("w", SINGLE, &["a"]);
     w.bench = Some(crate::units::business::workbench::api::PLAIN_POLICY.to_string());
-    // 共享区当工作树的工作台只在无沙箱下成立：围栏之下共享区必须只读。
+    // 这条用无沙箱跑 plain（单树直写）；plain 也允许带围栏，那时共享树当可写 home（见 workspace/bench 测试）。
     w.sandbox = crate::tests::builders::none_decl();
     let sid = core.create_work(w).unwrap().sid;
     with_turn_io(|io, cancel, emit| {

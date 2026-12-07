@@ -178,7 +178,7 @@ async function openWizard(wsOrDraft) {
     context_freshness: false, freshness_keep_percent: 80, __wizardDraft: true,
   };
   w.__ws = ws;
-  // 工作台（要不要版本库）是工作区的属性：它决定围栏要求，从而决定执行环境只能选哪一半。
+  // 工作台（要不要版本库）是工作区的属性：它决定围栏需求；强制要围栏的只配带围栏档，不强制的两侧都配。
   const benchTable = state.bench_policies || { default: '', policies: [] };
   const benchList = benchTable.policies || [];
   const wsPolicy = benchList.find((p) => p.id === ws.policy) || null;
@@ -353,14 +353,14 @@ async function openWizard(wsOrDraft) {
   ui.openModal('新建会话 · ' + ws.name, (c) => {
     const nameIn = textInput('会话名（必填：落盘目录名，也是这棵会话树的树名）');
     if (w.name) nameIn.value = w.name;   // 草稿重开：把用户填过的带回来
-    // 工作区已经定了：共享区在哪、工作台要不要版本库、执行环境只能选哪一半，都由它决定。
+    // 工作区已经定了：共享区在哪、工作台要不要版本库、执行环境哪些合配，都由它决定。
     // 这里只如实显示落点，不再给「新建 / 加入」两条路——工作区在侧栏那一行建，会话在它下面开。
     const wsName = doc.createElement('div');
     wsName.className = 'wf-static';
     wsName.textContent = ws.name + (ws.root ? '（共享区：' + ws.root + '）' : '（共享区：产品内）');
     const wsHint = ui.hint(wsPolicy
       ? '工作台：' + (wsPolicy.name || wsPolicy.id) + '（' + (needFence
-        ? '要版本库，只能用带文件围栏的执行环境' : '无版本控制，只能用无沙箱执行环境') + '）'
+        ? '要版本库，必须用带文件围栏的执行环境' : '无版本控制，共享树当可写工作树，无沙箱与带围栏都能用') + '）'
       : '这个工作区的策略不在登记表里：先登记这个策略，或删掉工作区重建。');
     const workspaceWrap = doc.createElement('div');
     workspaceWrap.appendChild(wsName);
