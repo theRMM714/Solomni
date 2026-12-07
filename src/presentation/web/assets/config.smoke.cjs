@@ -257,21 +257,19 @@ const sandbox = {
       return jsonRes({ ok: true, deps: ["vm.virtiofsd.windows"] });
     }
     // 创建向导与配置面板都要读这张表：每个登记的策略自带可用性 / 逐项前置 / 参数取值域。
-    // 可用性由后端判：机器就绪 × 外部根 × 工作台围栏配对（?workspace 给定时按工作区策略过滤）。
-    // 呈现层照抄后端，这里如实模拟——否则桩恒可用，验不出「plain 工作区置灰带围栏档」。
+    // 可用性由后端判：机器就绪 × 外部根 × 工作台围栏需求匹配（?workspace 给定时按工作区策略判）。
+    // 呈现层照抄后端，这里如实模拟——否则桩恒可用，验不出「versioned 工作区置灰无沙箱档」。
     if (url.split("?")[0] === "/api/tiers") {
       const wsId = decodeURIComponent((String(url).split("workspace=")[1] || "").split("&")[0]);
       const wsPolicy = wsId === "ws-plain" ? "plain" : (wsId ? "versioned" : null);
-      const needFence = wsPolicy === "versioned";
-      const paired = (fenced) => wsPolicy === null || fenced === needFence;
-      const fenceRefusal = "带文件围栏的执行环境不能用把共享区当可写工作树的工作台：请改选无版本控制的工作台或换一个无沙箱执行环境";
+      const required = wsPolicy === "versioned"; // 工作台强制要围栏？
+      const satisfied = (fenced) => wsPolicy === null || !required || fenced; // 需求×能力匹配
       const noneRefusal = "无沙箱只能用不需要文件围栏的工作台：请改选版本控制的工作台或换一个执行环境";
-      const hostOk = paired(true);
-      const vmOk = tiersVmAvailable && paired(true);
-      const noneOk = paired(false);
-      const host = Object.assign({}, POLICY_HOST, { available: hostOk, refusal: hostOk ? "" : fenceRefusal });
+      const hostOk = satisfied(true);
+      const vmOk = tiersVmAvailable && satisfied(true);
+      const noneOk = satisfied(false);
+      const host = Object.assign({}, POLICY_HOST, { available: hostOk, refusal: "" });
       const vm = policyVm(vmOk, tiersVmAvailable ? [] : VM_NEEDS_STUCK, ["debian-13"]);
-      if (!vmOk && tiersVmAvailable) vm.refusal = fenceRefusal; // 机器就绪但配对不合
       const none = Object.assign({}, POLICY_NONE, { available: noneOk, refusal: noneOk ? "" : noneRefusal });
       return jsonRes({ tiers: {
         policies: [host, vm, none],
@@ -657,7 +655,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     sentCreate.workspace === 'ws-versioned' && sentCreate.bench === undefined, createCall && createCall.body);
   check('busy: 建完之后进入会话、弹层关掉', state.activeSid === 'new-1', 'activeSid=' + state.activeSid);
 
-  /* ---- 无沙箱：工作区是 plain → 只有无沙箱那一档可用，确认后提交 acknowledge ---- */
+  /* ---- 无沙箱：工作区是 plain → 三档都可用（不强制围栏），选无沙箱确认后提交 acknowledge ---- */
   closeModalIfAny();
   await vm.runInContext('openWizard(state.workspaces[1])', ctx);
   await sleep(80);
@@ -665,11 +663,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const noneRadios = walk(noneRoot, []).filter((n) => n.type === 'radio' && n.name === 'wf-sandbox');
   const noneRadio = noneRadios[2];
   check('none: 无沙箱策略在场', !!noneRadio && noneRadio.disabled !== true);
-  // 围栏要求来自工作区的策略：plain 只要无沙箱，两档带围栏的执行环境必须置灰（不隐藏——要看见它存在、也知道为什么不能选）。
-  check('none: plain 工作区下带围栏的两档都置灰',
-    noneRadios[0].disabled === true && noneRadios[1].disabled === true,
+  // 围栏需求来自工作区的策略：plain 不强制围栏，带围栏的两档也合配（共享树当可写 home），不置灰。
+  check('none: plain 工作区下带围栏的两档也可用',
+    noneRadios[0].disabled !== true && noneRadios[1].disabled !== true,
     JSON.stringify(noneRadios.map((r) => r.disabled)));
-  check('none: 说明为什么只能选无沙箱', allText(noneRoot).indexOf('只能用无沙箱执行环境') >= 0);
+  check('none: 说明 plain 共享树可写与围栏信任级', allText(noneRoot).indexOf('共享区就是可写工作树') >= 0);
   check('none: 向导里不再选工作台（由工作区定）',
     walk(noneRoot, []).filter((n) => n.type === 'radio' && n.name === 'wf-bench').length === 0);
   noneRadio.checked = true; (noneRadio._h.change || []).forEach((f) => f());

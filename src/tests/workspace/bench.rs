@@ -44,7 +44,7 @@ pub(crate) fn the_default_workbench_is_versioned_and_lays_out_a_store() {
 }
 
 /// 目的：plain 不建版本库目录（没有提交 / 回档 / 留档的落点），但共享区与私沙照旧。
-/// 约束：plain 的共享区就是工作树，所以它只跟无沙箱的执行环境配对。
+/// 约束：plain 的共享区就是可写工作树，不强制围栏——无沙箱与带围栏的执行环境都能配。
 #[test]
 pub(crate) fn plain_workbench_skips_the_store_and_keeps_the_shared_area() {
     let (mut core, product) = core_at("bench-plain");
@@ -65,18 +65,25 @@ pub(crate) fn plain_workbench_skips_the_store_and_keeps_the_shared_area() {
     assert!(dir.join("trees").join("w").join("a").is_dir(), "私沙仍要建");
 }
 
-/// 目的：带文件围栏的会话不能选 plain——那等于让围栏把整棵共享树授成可写，共享区就不再是共享区。
+/// 目的：plain 不强制围栏——带文件围栏的会话也能选它：共享树当可写 home 整棵授，进程仍受围栏约束。
+/// 约束：这与 versioned 不同（versioned 强制围栏、共享主副本只读）；plain×fence 没有逐路径写归属与提交纪律，
+///   信任级由呈现与文档按组合陈述。这里用产品内工作区（host 的目标 ACL 围栏只授本产品拥有的目录）。
 #[test]
-pub(crate) fn a_fenced_session_cannot_pick_the_plain_bench() {
-    let (mut core, _product) = core_at("bench-plain-fenced");
+pub(crate) fn a_fenced_session_can_pick_the_plain_bench() {
+    let (mut core, product) = core_at("bench-plain-fenced");
     let mut spec = work("w", SINGLE, &["a"]);
     spec.bench = Some(crate::units::business::workbench::api::PLAIN_POLICY.to_string());
-    let err = core.create_work(spec).expect_err("带围栏不能建 plain");
-    assert!(err.contains("带文件围栏的执行环境不能用"), "{err}");
-    assert!(err.contains("共享区就是工作树"), "{err}");
+    let sid = core
+        .create_work(spec)
+        .expect("plain 不强制围栏，带围栏的 host 也能建")
+        .sid;
+    let (meta, _) = core.history_read(&sid).expect("读回会话");
+    assert_eq!(meta.workspace.id, "default");
+    let dir = product.join("workspaces").join("default");
+    assert!(!dir.join(".work").exists(), "plain 不建版本库目录");
     assert!(
-        err.contains("versioned") || err.contains("版本控制"),
-        "要指出能改选哪个：{err}"
+        dir.join("work").is_dir(),
+        "共享区仍要建：带围栏时它就是可写 home"
     );
 }
 
@@ -195,10 +202,10 @@ pub(crate) fn the_default_workspace_policy_is_fixed_after_first_create() {
     assert!(err.contains("不能改成"), "{err}");
 }
 
-/// 目的：执行环境候选按工作台围栏需求配对——与创建落点同源（bench_fence_refusal）：
-///   versioned 要围栏则无沙箱不合配，plain 共享区可写则带围栏档不合配，各给改法。
+/// 目的：执行环境候选按工作台围栏需求匹配——与创建落点同源（bench_fence_refusal）：
+///   versioned 强制围栏则无沙箱不合配；plain 不强制围栏，带围栏与无沙箱都合配。
 #[test]
-pub(crate) fn sandbox_choices_pair_with_the_workbench_fence() {
+pub(crate) fn sandbox_choices_match_the_workbench_fence_requirement() {
     use crate::units::business::sandbox::api::{HOST_POLICY, NONE_POLICY};
     use crate::units::business::work::api::{SandboxChoice, SandboxChoices};
     let (core, _product) = core_at("bench-choices-fence");
@@ -229,11 +236,9 @@ pub(crate) fn sandbox_choices_pair_with_the_workbench_fence() {
         none_v.refusal
     );
     let host_p = pick(&plain, HOST_POLICY);
-    assert!(!host_p.available, "plain 共享区可写，带围栏的 host 不合配");
     assert!(
-        host_p.refusal.contains("带文件围栏的执行环境不能用"),
-        "{:?}",
-        host_p.refusal
+        host_p.available,
+        "plain 不强制围栏，带围栏的 host 合配（共享树当可写 home）"
     );
     assert!(pick(&plain, NONE_POLICY).available, "plain 配无沙箱");
 }

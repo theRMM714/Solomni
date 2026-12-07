@@ -29,7 +29,7 @@ impl Work {
                 id: p.id().to_string(),
                 name: p.name().to_string(),
                 hint: p.hint().to_string(),
-                needs_fence: p.needs_fence(),
+                needs_fence: p.fence_requirement().required,
             },
             None => crate::units::business::workbench::api::BenchChoice {
                 id: policy.clone(),
@@ -195,25 +195,20 @@ impl Work {
         self.policies.check(&decl)?;
         let facts = self.policies.facts(&decl)?;
         let target = decl.target(&facts);
-        // 工作台与执行环境绑定：两把尺子都不能翻（改配只换执行环境，工作台是工作区的属性，不随会话改）。
+        // 工作台与执行环境绑定：改配只换执行环境，工作台是工作区的属性不随会话改；
+        // 强制要围栏的工作台不能改入无沙箱（不强制围栏的工作台两侧都可用，带围栏时共享树按可写 home 授）。
         let policy = self
             .workspace
             .policy(&meta.workspace.id)
             .unwrap_or_default();
         let bench = self.bench_policies.get(&policy);
-        let needs_fence = bench.as_ref().map(|p| p.needs_fence()).unwrap_or(true);
-        if needs_fence && !self.policies.fenced(&decl) {
+        let required = bench
+            .as_ref()
+            .map(|p| p.fence_requirement().required)
+            .unwrap_or(true);
+        if required && !self.policies.fenced(&decl) {
             return Err(format!(
                 "这个执行环境没有文件围栏，当前工作台「{}」用不了：请换一个带围栏的执行环境",
-                policy
-            ));
-        }
-        // 反向：把共享区当可写工作树的工作台（不版本控制）不能在带围栏的执行环境里跑——
-        // 围栏会把整棵共享树按私有沙箱授成可写，共享区就不再是共享区了。
-        let shared_writable = bench.as_ref().map(|p| p.shared_writable()).unwrap_or(false);
-        if shared_writable && self.policies.fenced(&decl) {
-            return Err(format!(
-                "当前工作台「{}」把共享区当可写工作树，带文件围栏的执行环境用不了：请保持无沙箱执行环境",
                 policy
             ));
         }

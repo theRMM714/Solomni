@@ -299,6 +299,59 @@ fn workspace_read_grant_follows_the_module_declaration() {
     assert!(shell.net.on(), "shell 调用不受模块声明约束");
 }
 
+/// 目的：plain（单树直写）带围栏时，共享树就是**可写 home**——围栏投影不把它当只读主副本。
+/// 约束：private==shared（与 seats.rs 单树直写一致）；模块声明读共享区时那条只读授予被 normalize
+///   收掉（home 已覆盖它），写面含共享树，供 guest 可写挂载与本机写 ACE 按它算。
+///   这是 plain×vm / plain×host 成立的围栏层证据；真机收窄由三平台探针给。
+#[test]
+fn plain_bench_fences_the_shared_tree_as_a_writable_home() {
+    use crate::kernel::api::fence::{Access, FencePlan, NetPolicy, Reach};
+    use crate::units::business::workbench::api::ModuleAccess;
+    let mut sb = test_sandbox("a1", &["data"]);
+    // plain：私有根折叠进共享树（seats.rs 单树直写）。
+    sb.shared_writable = true;
+    sb.private = sb.shared.clone();
+    let userdata = abs(&["mods", "data"]).join("userdata");
+    sb.module_data.insert("data".to_string(), userdata.clone());
+    sb.module_access.insert(
+        "data".to_string(),
+        ModuleAccess {
+            read_workspace: true,
+            run_full: false,
+            net_off: false,
+        },
+    );
+    let net = NetPolicy::from_flag(false);
+
+    let session = FencePlan::for_session(&sb, net.clone());
+    assert_eq!(session.home, sb.shared, "plain：HOME/TEMP 落在共享树");
+    assert!(
+        session.write_roots().contains(&sb.shared),
+        "plain：共享树是可写根（挂载与写 ACE 按它算）"
+    );
+    assert!(
+        !session
+            .paths(Access::Read, Reach::Tree)
+            .contains(&sb.shared),
+        "只读授予被可写 home 覆盖收掉，不与 home 冲突"
+    );
+
+    let call = FencePlan::for_call(&sb, Some("data"), &session);
+    assert_eq!(call.home, sb.shared);
+    assert!(
+        call.write_roots().contains(&sb.shared),
+        "plain×fence：模块调用也能写共享树"
+    );
+    assert!(
+        !call.paths(Access::Read, Reach::Tree).contains(&sb.shared),
+        "声明读共享区在 plain 下退化为可写 home，不再另授只读"
+    );
+    assert!(
+        call.write_roots().contains(&userdata),
+        "模块 userdata 照旧可写"
+    );
+}
+
 /// 目的：`permissions.run: full` 的落地语义——本机档换成无围栏计划（网络意图照会话），虚拟机档如实拒收。
 /// 约束：这是声明唯一的执行面翻译；未声明就必须原样沿用会话计划（不悄悄换档）。
 #[test]

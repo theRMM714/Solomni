@@ -39,40 +39,27 @@ impl Work {
         )
     }
 
-    /// 目的：围栏档 × 工作台策略的配对拒因——创建落点（`resolve_place`）与执行环境候选（`policy_views`）共用这一处，不另起第二套。
-    /// 约束：无沙箱只能用不需围栏的工作台；带围栏不能用「共享区就是工作树」的工作台（围栏之下共享区必须只读）。
+    /// 目的：围栏档 × 工作台需求的匹配拒因——创建落点（`resolve_place`）与执行环境候选（`policy_views`）共用这一处，不另起第二套。
+    /// 约束：强制要围栏的工作台不能配无沙箱；不强制围栏的工作台（共享树当可写工作树）带围栏与无沙箱都可用——
+    ///   带围栏时共享树按可写 home 授，信任级由呈现与文档按组合陈述。能不能授到外部目录另由 `fences_owned_targets` 判。
     /// 返回：合时 None；不合时 Some(拒因)，文案与创建落点完全一致。
     pub(super) fn bench_fence_refusal(
         &self,
         fenced: bool,
         policy: &dyn crate::units::business::workbench::api::BenchPolicy,
     ) -> Option<String> {
-        if !fenced && policy.needs_fence() {
-            let plain = self
+        if !policy.fence_requirement().satisfied_by(fenced) {
+            let alt = self
                 .bench_policies
                 .list()
                 .into_iter()
-                .find(|p| !p.needs_fence())
+                .find(|p| !p.fence_requirement().required)
                 .map(|p| p.name().to_string())
                 .unwrap_or_default();
             return Some(format!(
                 "无沙箱只能用不需要文件围栏的工作台：「{}」需要围栏，请改选「{}」或换一个执行环境",
                 policy.name(),
-                plain
-            ));
-        }
-        if fenced && policy.shared_writable() {
-            let fenced_bench = self
-                .bench_policies
-                .list()
-                .into_iter()
-                .find(|p| p.needs_fence())
-                .map(|p| p.name().to_string())
-                .unwrap_or_default();
-            return Some(format!(
-                "带文件围栏的执行环境不能用把共享区当可写工作树的工作台：「{}」让共享区就是工作树，而围栏之下共享区必须只读；请改选「{}」或换一个无沙箱执行环境",
-                policy.name(),
-                fenced_bench
+                alt
             ));
         }
         None
@@ -400,8 +387,8 @@ impl Work {
             return Err(self.refuse_external_root(&top.id, root));
         }
         let decl = crate::units::business::session_model::api::WorkspaceDecl::of(top.id.clone());
-        // 围栏档与工作台策略必须互相成立：无沙箱只能用不需围栏的工作台；带围栏也不能用「共享区就是工作树」
-        // 的工作台——那等于让围栏把整棵共享树按私有沙箱授成可写，与工具层的写归属限额变成两把尺子。
+        // 围栏档与工作台需求必须互相成立：强制要围栏的工作台不能配无沙箱；不强制围栏的工作台（共享树当可写
+        // 工作树）两侧都可用——带围栏时共享树按可写 home 授，只靠围栏约束进程，没有版本化的逐路径写归属与提交纪律。
         let Some(policy) = self.bench_policies.get(&top.policy) else {
             return Err(format!(
                 "工作区「{}」的工作台策略「{}」不在登记表里：先登记这个策略，或删掉这个工作区重建",
