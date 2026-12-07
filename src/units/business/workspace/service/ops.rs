@@ -1,5 +1,6 @@
-//! 目的：工作区台账用例的实现——建 / 加入 / 清点 / 删一个工作区。
-//! 管：显示名 / 存储键规则、策略校验、外部根解析与按根复用（一根一工作区）、写记录、铺目录骨架、删除前的"还有会话树"守卫。
+//! 目的：工作区台账用例的实现——建 / 加入 / 清点 / 删 / 改名 / 换根一个工作区。
+//! 管：显示名 / 存储键规则、策略校验、外部根解析与按根复用（一根一工作区）、写记录、铺目录骨架、删除前的"还有会话树"守卫、
+//!   改名只动显示名（id 不动）、换根的落点身份比对与确认闸。
 //! 不管：目录怎么拼（domain/topology）、怎么落盘（detail）；版本库内容（`versions`）。
 //! 联动：入站面在 `api::Workspace`（create / ensure / list / remove），facade.rs 转发到这里的固有方法。
 
@@ -172,5 +173,70 @@ impl WorkspaceService {
         }
         // 授权（Windows 工作区级 ACE）随工作区一起回收：入口只在删工作区这一处（阶段 5 接上）。
         self.dirs.remove(workspace)
+    }
+
+    /// 目的：改显示名——id 是内部存储键不动（会话按 id 引用，改名不牵动任何引用），显示名允许重名。
+    /// 错误：工作区不存在或名字不合法时如实报错。
+    pub(crate) fn rename_workspace(
+        &self,
+        workspace: &str,
+        name: &str,
+    ) -> Result<WorkspaceTop, String> {
+        let mut top = self.dirs.read(workspace)?;
+        crate::kernel::api::name::validate_label(name, "工作区名")?;
+        top.name = name.trim().to_string();
+        self.dirs.write(&top)?;
+        Ok(top)
+    }
+
+    /// 目的：换外部根（目录在产品外被改名 / 移动后把绑定接回来）：落点身份相同 = 无缝换绑（只更新路径文本与身份）；
+    ///   身份不同 = 真的是另一个目录，须调用方显式确认才换（会话树与版本库都在产品侧，不受换根影响）。
+    /// 约束：一根一工作区——新根已是别的工作区的根时拒绝；产品内工作区没有外部根可换。
+    /// 错误：工作区不存在 / 新根不合规 / 新根被占用 / 身份不同且未确认时如实报错。
+    pub(crate) fn rebind_root(
+        &self,
+        workspace: &str,
+        root: &std::path::Path,
+        place: &PlaceCtx<'_>,
+        confirm: bool,
+    ) -> Result<WorkspaceTop, String> {
+        let mut top = self.dirs.read(workspace)?;
+        if top.root.is_none() {
+            return Err(format!(
+                "工作区「{}」的共享区在产品内：没有外部根可换（要绑外部目录请新建工作区）",
+                top.name
+            ));
+        }
+        let resolved = crate::units::business::workspace::api::resolve(
+            root,
+            place.side,
+            place.product,
+            place.probe,
+        )?;
+        if let Some(owner) = self.by_root(&resolved)?
+            && owner.id != top.id
+        {
+            return Err(format!(
+                "目录 {} 已经是工作区「{}」的根：一个根只对应一个工作区",
+                resolved.display(),
+                owner.name
+            ));
+        }
+        let locus = crate::kernel::api::locus::locus_of(&resolved)
+            .ok()
+            .map(|l| l.key());
+        let same_place = top.root.as_deref() == Some(resolved.as_path())
+            || (locus.is_some() && locus == top.root_locus);
+        if !same_place && !confirm {
+            return Err(format!(
+                "新根 {} 与原根 {} 不是同一个目录（落点身份不同）：确认要换绑到另一个目录再重试（confirm=true）",
+                resolved.display(),
+                top.root.as_ref().map(|r| r.display().to_string()).unwrap_or_default()
+            ));
+        }
+        top.root = Some(resolved);
+        top.root_locus = locus;
+        self.dirs.write(&top)?;
+        Ok(top)
     }
 }

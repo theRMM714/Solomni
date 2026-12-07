@@ -361,6 +361,9 @@ pub struct WorkspaceView {
     pub trees: Vec<String>,
     /// 目的：建工作区的秒级时间戳（列表稳定排序用）。
     pub created_at: i64,
+    /// 目的：外部根失联（记录还在但目录被移走 / 删除）：界面标失联、共享区操作会如实报错；产品内恒 false。
+    #[serde(default)]
+    pub root_missing: bool,
 }
 
 /// 目的：思考强度视图：当前选择 + 共同默认档 + 可选档（状态栏与配置页共用一份事实）。

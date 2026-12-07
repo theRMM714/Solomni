@@ -97,6 +97,23 @@ pub trait Workspace: Send + Sync {
     /// 目的：按外部根反查工作区（规范化路径文本或落点身份任一相同）——一根一工作区的复用键。
     /// 返回：`None` = 这个根还没有工作区；根取不到落点身份时只按路径文本认。
     fn by_root(&self, root: &std::path::Path) -> Result<Option<WorkspaceTop>, String>;
+    /// 目的：改显示名（允许重名）——id 是内部存储键不动，会话按 id 的引用不受影响。
+    /// 错误：工作区不存在或名字不合法时如实报错。
+    fn rename(&self, workspace: &str, name: &str) -> Result<WorkspaceTop, String>;
+    /// 目的：换外部根（目录在产品外被改名 / 移动后接回绑定）：落点身份相同 = 无缝换绑；身份不同须 `confirm` 显式确认。
+    /// 约束：一根一工作区（新根已是别的工作区的根时拒绝）；产品内工作区没有外部根可换；
+    ///   会话树与版本库都在产品侧，换根只改共享区指向。
+    /// 错误：工作区不存在 / 新根不合规 / 新根被占用 / 身份不同且未确认时如实报错。
+    fn rebind_root(
+        &self,
+        workspace: &str,
+        root: &std::path::Path,
+        place: &PlaceCtx<'_>,
+        confirm: bool,
+    ) -> Result<WorkspaceTop, String>;
+    /// 目的：外部根是否失联（记录还在但目录被移走 / 删除）：清单标记失联态用；共享区操作另会如实报错。
+    /// 约束：产品内共享区与记录不存在都回 false（后者是会话级的 workspace_missing）。
+    fn root_missing(&self, workspace: &str) -> bool;
     /// 目的：清点全部工作区（按标识稳定排序）——呈现层的工作区清单按它画。
     fn list(&self) -> Result<Vec<WorkspaceTop>, String>;
     /// 目的：删掉一个工作区——上面还有会话树时拒绝；否则撤授权、删目录、销台账。
