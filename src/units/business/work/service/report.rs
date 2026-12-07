@@ -147,7 +147,7 @@ impl Work {
             .collect();
         let mut domains: BTreeMap<String, Vec<String>> = BTreeMap::new();
         domains.insert("guests".to_string(), guests);
-        // 工作台策略 × 围栏配对：与创建落点（resolve_place）共用 bench_fence_refusal，不另起第二套。
+        // 工作台策略 × 围栏需求匹配：与创建落点（resolve_place）共用 bench_fence_refusal，不另起第二套。
         let bench_policy = bench.and_then(|b| self.bench_policies.get(b));
         self.policies
             .catalog()
