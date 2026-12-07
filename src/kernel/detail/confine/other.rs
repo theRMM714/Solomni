@@ -5,6 +5,7 @@
 
 use super::{Capability, Cause, FENCE_FAILED, FenceVerdict, Piece, Sink, shell_command};
 use crate::kernel::contracts::fence::FencePlan;
+use crate::kernel::contracts::note::{codes, Note};
 
 pub fn capability() -> Capability {
     Capability {
@@ -23,7 +24,7 @@ pub fn effective_paths(fs: bool, net: bool, _write_allowed: bool) -> (bool, bool
 }
 
 pub fn verify(_spec: &FencePlan, _command: &str) -> FenceVerdict {
-    FenceVerdict::EnvUnavailable("本平台没有接入文件系统围栏（只有超时与整棵树终止）".to_string())
+    FenceVerdict::EnvUnavailable(Note::error(codes::FENCE_MECH_UNAVAILABLE).arg("reason", "no-fs").arg("detail", ""))
 }
 
 /// 目的：`_prepared`（外层是否已完成本机授权）与 `_home`（容器 profile 的台账落点）只有 Windows 的容器围栏用得上：

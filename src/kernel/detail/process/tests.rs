@@ -422,8 +422,12 @@ fn machine_authority_flips_the_path_fence_without_rebuilding_the_mode() {
 #[cfg(windows)]
 #[test]
 fn broken_mechanism_refuses_execution_instead_of_degrading() {
-    let broken = refuse_when_broken(confine::FenceVerdict::Broken("profile 写错".to_string()))
-        .expect("我们写错了必须拒绝执行");
+    let broken = refuse_when_broken(confine::FenceVerdict::Broken(
+        crate::kernel::contracts::note::Note::error(codes::FENCE_MECH_BROKEN)
+            .arg("reason", "install")
+            .arg("detail", "：profile 写错"),
+    ))
+    .expect("我们写错了必须拒绝执行");
     assert!(!broken.ok, "拒绝执行时 ok 必须为假");
     assert_eq!(broken.severity, Severity::Error);
     assert_eq!(codes_of(&broken), vec![codes::FENCE_FAILED]);
@@ -434,7 +438,9 @@ fn broken_mechanism_refuses_execution_instead_of_degrading() {
     );
     assert!(
         refuse_when_broken(confine::FenceVerdict::EnvUnavailable(
-            "内核不支持".to_string()
+            crate::kernel::contracts::note::Note::error(codes::FENCE_MECH_UNAVAILABLE)
+                .arg("reason", "linux-landlock")
+                .arg("detail", ""),
         ))
         .is_none(),
         "本机不允许是环境结论：如实降级照跑，不拒绝"

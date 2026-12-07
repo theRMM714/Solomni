@@ -8,7 +8,9 @@ use super::seed::SeedServer;
 use crate::kernel::api::clock;
 use crate::kernel::api::fence::{LINUX_READ_ONLY_BASELINE, LINUX_WRITABLE_BASELINE};
 use crate::kernel::api::fs;
+use crate::kernel::api::i18n::{Lang, render};
 use crate::kernel::api::net;
+use crate::kernel::api::note::{Note, codes};
 use crate::kernel::api::process::Daemon;
 use crate::kernel::api::types::ToolOutcome;
 use crate::kernel::domain::receipt::{ShellEnd, shell_receipt};
@@ -562,7 +564,16 @@ fn cap_output(text: String, limit: OutputLimit) -> String {
     match limit {
         OutputLimit::Head => {
             let head: String = text.chars().take(MAX).collect();
-            format!("{}\n[截断] 输出共 {} 字符，仅保留前 {}", head, count, MAX)
+            format!(
+                "{}\n{}",
+                head,
+                render(
+                    Lang::source(),
+                    &Note::info(codes::VM_OUTPUT_CAPPED)
+                        .arg("total", count)
+                        .arg("kept", MAX)
+                )
+            )
         }
         OutputLimit::HeadAndTail | OutputLimit::Shell => {
             let head_n = MAX / 4;
@@ -570,8 +581,16 @@ fn cap_output(text: String, limit: OutputLimit) -> String {
             let head: String = text.chars().take(head_n).collect();
             let tail: String = text.chars().skip(count - tail_n).collect();
             format!(
-                "{}\n[截断] 输出共 {} 字符；保留开头 {} 与结尾 {} 字符\n{}",
-                head, count, head_n, tail_n, tail
+                "{}\n{}\n{}",
+                head,
+                render(
+                    Lang::source(),
+                    &Note::info(codes::VM_OUTPUT_CAPPED_HEAD_TAIL)
+                        .arg("total", count)
+                        .arg("head", head_n)
+                        .arg("tail", tail_n)
+                ),
+                tail
             )
         }
     }

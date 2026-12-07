@@ -3,6 +3,8 @@
 //! 不管：纯规则（参数校验、回执文案、观察账本、`ToolOutcome`）在 `domain/systool.rs`。
 //! 联动：引 `ports` 的 `SysIo` 做 IO；`domain/` 不引 `ports`（见 docs/architecture/boundaries.md 的「三分法」）。
 
+use crate::kernel::api::i18n::{Lang, render};
+use crate::kernel::api::note::{Note, codes};
 use crate::units::business::tools::api::{Coverage, LineRange, ObservationFact, ObservationSource};
 use crate::units::business::tools::domain::systool::*;
 use crate::units::business::tools::ports::{Expect, Mutation, SysIo, WriteFault, WriteOp};
@@ -80,19 +82,33 @@ pub fn execute_with_budget(
     // 自由格式工具：输入是一段原样文本（不是 JSON），也不吃参数校验——认工具后就交给它自己解释。
     if is_freeform(name) {
         if !book.contains_key(name) {
-            return fail(format!("未知的内置工具：{}", name));
+            return fail(render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_UNKNOWN_TOOL).arg("name", name),
+            ));
         }
         return match name {
             PATCH => apply_patch(sb, io, obs, gate, args_json),
-            other => fail(format!("未知的内置工具：{}", other)),
+            other => fail(render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_UNKNOWN_TOOL).arg("name", other),
+            )),
         };
     }
     let mut args: serde_json::Value = match serde_json::from_str(args_json) {
         Ok(v) => v,
-        Err(e) => return fail(format!("参数不是合法 JSON：{}", e)),
+        Err(e) => {
+            return fail(render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_BAD_JSON).arg("error", e),
+            ));
+        }
     };
     let Some(schema) = book.get(name) else {
-        return fail(format!("未知的内置工具：{}", name));
+        return fail(render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_UNKNOWN_TOOL).arg("name", name),
+        ));
     };
     if let Err(fault) = schema.check_model(&args) {
         return fail(arg_fault_text(name, schema, &fault));
@@ -123,7 +139,12 @@ pub fn execute_with_budget(
     let spec = match args.get("path").and_then(|p| p.as_str()) {
         Some(p) => p.to_string(),
         // 声明里每个内置工具都声明了必填 path，走到这里说明声明与实现不一致。
-        None => return fail("缺少必填参数 path".to_string()),
+        None => {
+            return fail(render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_MISSING_PATH),
+            ));
+        }
     };
     let (place, path) = match sb.resolve(&spec) {
         Ok(x) => x,
@@ -140,7 +161,10 @@ pub fn execute_with_budget(
     }
     // 词法上在根内不等于真实落点在根内：符号链接 / junction 指向根外时一律拒绝。
     let Some(root) = sb.root_of(&place) else {
-        return fail(format!("找不到落点对应的根：{}", spec));
+        return fail(render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_ROOT_NOT_FOUND).arg("spec", spec),
+        ));
     };
     if let Err(e) = io.within(root, &path) {
         return fail(e);
@@ -167,7 +191,10 @@ pub fn execute_with_budget(
         ),
         LIST => list(io, &spec, &path),
         GREP => super::grep::run(sb, &place, io, budget, &args, &spec, &path),
-        other => fail(format!("未知的内置工具：{}", other)),
+        other => fail(render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_UNKNOWN_TOOL).arg("name", other),
+        )),
     }
 }
 
@@ -249,7 +276,12 @@ fn list(io: &dyn SysIo, spec: &str, path: &Path) -> ToolOutcome {
             .collect::<Vec<_>>()
             .join("\n")
     };
-    let header = format!("[list] {} （{} 项）", spec, entries.len());
+    let header = render(
+        Lang::source(),
+        &Note::info(codes::TOOLS_LIST_HEADER)
+            .arg("spec", spec)
+            .arg("count", entries.len()),
+    );
     ToolOutcome::new(true, format!("{}\n{}", header, rows))
 }
 
@@ -263,10 +295,16 @@ fn delete(
     args: &serde_json::Value,
 ) -> ToolOutcome {
     let Some(raw_paths) = args.get("paths").and_then(|v| v.as_array()) else {
-        return fail("缺少必填参数 paths（要删除的路径数组）".to_string());
+        return fail(render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_MISSING_PATHS),
+        ));
     };
     if raw_paths.is_empty() {
-        return fail("paths 不能为空".to_string());
+        return fail(render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_PATHS_EMPTY),
+        ));
     }
     let recursive = args
         .get("recursive")
@@ -282,7 +320,10 @@ fn delete(
     // 先全部校验、一个都不删：目录没 recursive、越权、路径不存在都在动盘前整体拒绝。
     for raw in raw_paths {
         let Some(spec) = raw.as_str() else {
-            return fail("paths 里每一项都必须是路径字符串".to_string());
+            return fail(render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_PATHS_NOT_STRING),
+            ));
         };
         let (place, path) = match sb.resolve(spec) {
             Ok(x) => x,
@@ -290,19 +331,25 @@ fn delete(
         };
         if !matches!(&place, Area::Private) {
             let why = match &place {
-                Area::Shared => "共享区不在这里删：用 work_commit 的 deletes 显式列出",
-                Area::Module(_) => {
-                    "模块目录（含 userdata）由模块自己的工具 / 服务进程维护；delete 只删你自己的沙箱"
-                }
+                Area::Shared => render(Lang::source(), &Note::info(codes::TOOLS_DELETE_SHARED_REDIRECT)),
+                Area::Module(_) => render(Lang::source(), &Note::info(codes::TOOLS_DELETE_MODULE)),
                 Area::Private => unreachable!(),
             };
-            return fail(format!("delete 拒绝 {}：{}", spec, why));
+            return fail(render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_DELETE_REFUSED)
+                    .arg("spec", spec)
+                    .arg("why", why),
+            ));
         }
         if !seen.insert(path.clone()) {
             continue;
         }
         let Some(root) = sb.root_of(&place) else {
-            return fail(format!("找不到落点对应的根：{}", spec));
+            return fail(render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_ROOT_NOT_FOUND).arg("spec", spec),
+            ));
         };
         if let Err(e) = io.within_parent(root, &path) {
             return fail(e);
@@ -312,7 +359,10 @@ fn delete(
             Err(e) => return fail(e),
         };
         if is_dir && !recursive {
-            return fail(format!("{} 是目录；要整棵删除，加 recursive=true", spec));
+            return fail(render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_DELETE_DIR).arg("spec", spec),
+            ));
         }
         plans.push(Plan {
             spec: spec.to_string(),
@@ -388,7 +438,18 @@ fn read(
             Err(_) => return fail(e),
         },
     };
-    let header = |body: String| format!("[read] {} （{} 字节）\n{}", spec, page.bytes, body);
+    let header = |body: String| {
+        format!(
+            "{}\n{}",
+            render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_READ_HEADER)
+                    .arg("spec", spec)
+                    .arg("bytes", page.bytes)
+            ),
+            body
+        )
+    };
     let total = page.total_lines as usize;
     let offset = offset as usize;
     let lines: Vec<&str> = page.text.lines().collect();
@@ -400,7 +461,10 @@ fn read(
             "什么都没读到（offset 越过了末行）".to_string(),
             hash,
         );
-        let note = format!("（超出末行：该文件共 {} 行，offset 从 1 数起）", total);
+        let note = render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_READ_PAST_END).arg("total", total),
+        );
         return ToolOutcome::new(true, header(note));
     }
     // 正文预算：既不超过静态读取上限，也不超过本批分给这一条的剩余空间（给文件头与续读提示留 512 字符）。
@@ -432,7 +496,11 @@ fn read(
                 // 第一行就超过本批预算：按字符切到预算内并标成截断，绝不把它记成完整读过。
                 let keep = body_budget.saturating_sub(40).max(32);
                 let (head, _) = truncate_chars(&row, keep);
-                row = format!("{}［本行超过本次预算，已截断］", head);
+                row = format!(
+                    "{}{}",
+                    head,
+                    render(Lang::source(), &Note::info(codes::TOOLS_READ_LINE_CAPPED))
+                );
                 line_cut = true;
                 to = line_no;
                 body.push(row);
@@ -456,7 +524,13 @@ fn read(
             offset, to, total
         )
     } else {
-        format!("只读了第 {}-{} 行（共 {} 行）", offset, to, total)
+        render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_READ_RANGE)
+                .arg("from", offset)
+                .arg("to", to)
+                .arg("total", total),
+        )
     };
     obs.note_read(path, complete, why, hash);
     // 观察事实：完整读 = 全文；分段读 = 读到的行区间。单行截断、编码损失都不记
@@ -496,7 +570,10 @@ fn read(
             )
         }
     } else {
-        format!("（已到文件末尾，共 {} 行）", total)
+        render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_READ_AT_END).arg("total", total),
+        )
     };
     out.push_str(&format!("\n{}", tail));
     if page.lossy {
@@ -658,7 +735,12 @@ fn edit(
         );
         if let Some((line, actual)) = near_match(&hay, old) {
             why.push('\n');
-            why.push_str(&format!("（第 {} 行与它只差空白：{}）", line, actual));
+            why.push_str(&render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_EDIT_WS_DIFF)
+                    .arg("line", line)
+                    .arg("actual", actual),
+            ));
         }
         return fail(why);
     }
@@ -741,7 +823,13 @@ fn apply_patch(
             return fail(block_fault(n, sb.write_refusal(&place, &path)));
         }
         let Some(root) = sb.root_of(&place) else {
-            return fail(block_fault(n, format!("找不到落点对应的根：{}", spec)));
+            return fail(block_fault(
+                n,
+                render(
+                    Lang::source(),
+                    &Note::info(codes::TOOLS_ROOT_NOT_FOUND).arg("spec", spec),
+                ),
+            ));
         };
         if let Err(e) = io.within(root, &path) {
             return fail(block_fault(n, e));
@@ -763,13 +851,24 @@ fn apply_patch(
                     Ok(Some(_)) => {
                         return fail(block_fault(
                             n,
-                            format!("读取 {} 失败，且它确实存在：{}；这次没有写盘。", spec, e),
+                            render(
+                                Lang::source(),
+                                &Note::info(codes::TOOLS_READ_FAILED_EXISTS)
+                                    .arg("spec", spec)
+                                    .arg("error", e),
+                            ),
                         ));
                     }
                     Err(f) => {
                         return fail(block_fault(
                             n,
-                            format!("读取 {} 失败，也无法确认它是否存在：{}；{}", spec, e, f),
+                            render(
+                                Lang::source(),
+                                &Note::info(codes::TOOLS_READ_FAILED_UNKNOWN)
+                                    .arg("spec", spec)
+                                    .arg("error", e)
+                                    .arg("fallback", f),
+                            ),
                         ));
                     }
                 },
@@ -787,7 +886,10 @@ fn apply_patch(
             let Some(rel) = rel_of(sb, &place, &path) else {
                 return fail(block_fault(
                     n,
-                    format!("找不到 {} 在工作树里的相对路径", spec),
+                    render(
+                        Lang::source(),
+                        &Note::info(codes::TOOLS_REL_NOT_FOUND).arg("spec", spec),
+                    ),
                 ));
             };
             let need = match b {
@@ -850,7 +952,12 @@ fn apply_patch(
                 match crate::units::business::tools::domain::patch::apply_edits_tracked(&cur, edits)
                 {
                     Ok((new, ranges)) => {
-                        lines.push(format!("- 更新 {}（替换 {} 处）", spec, edits.len()));
+                        lines.push(render(
+                            Lang::source(),
+                            &Note::info(codes::TOOLS_EDIT_SUMMARY)
+                                .arg("spec", spec)
+                                .arg("count", edits.len()),
+                        ));
                         if !matches!(coverage.get(&path), Some(Coverage::Full)) {
                             let mut all = match coverage.get(&path) {
                                 Some(Coverage::Ranges(v)) => v.clone(),

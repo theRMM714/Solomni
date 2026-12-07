@@ -7,6 +7,7 @@
 
 use super::{Capability, Cause, FENCE_FAILED, FenceVerdict, Piece, Sink, shell_command};
 use crate::kernel::contracts::fence::{Access, FencePlan};
+use crate::kernel::contracts::note::{codes, Note};
 use crate::kernel::detail::io::env;
 use crate::kernel::detail::launch::interpreter_sites;
 use std::ffi::{CStr, CString};
@@ -178,13 +179,11 @@ pub fn effective_paths(fs: bool, net: bool, _write_allowed: bool) -> (bool, bool
 
 pub fn verify(spec: &FencePlan, command: &str) -> FenceVerdict {
     if !seatbelt_confines() {
-        return FenceVerdict::EnvUnavailable(
-            "本机 sandbox_init 不产生实际约束（该私有 ABI 在新版 macOS 上已失效）".to_string(),
-        );
+        return FenceVerdict::EnvUnavailable(Note::error(codes::FENCE_MECH_UNAVAILABLE).arg("reason", "macos-abi").arg("detail", ""));
     }
     match install_profile(spec, command) {
         Ok(()) => FenceVerdict::Enforced,
-        Err(e) => FenceVerdict::Broken(e),
+        Err(e) => FenceVerdict::Broken(Note::error(codes::FENCE_MECH_BROKEN).arg("reason", "install").arg("detail", format!("：{}", e))),
     }
 }
 
