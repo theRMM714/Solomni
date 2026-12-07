@@ -34,7 +34,7 @@ pub(super) fn connect_within(
             .map(|status| {
                 render(
                     Lang::source(),
-                    &Note::info(codes::VM_QEMU_EXITED).arg("status", status),
+                    &Note::info(codes::VM_GUEST_EXITED).arg("status", status),
                 )
             })
     };
