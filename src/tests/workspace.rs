@@ -9,6 +9,7 @@ mod config;
 mod external;
 mod filter;
 mod gate;
+mod identity;
 mod ignore;
 mod resolve;
 mod support;

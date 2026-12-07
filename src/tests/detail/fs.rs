@@ -52,6 +52,7 @@ fn fs_workspace_builds_the_real_layout_and_lists_only_files() {
         name: "w".to_string(),
         policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
         root: None,
+        root_locus: None,
         created_at: 0,
     };
     ws.prepare(&top, true).expect("建工作区骨架");
@@ -125,6 +126,7 @@ fn fs_workspace_reports_usage_by_area() {
         name: "w".to_string(),
         policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
         root: None,
+        root_locus: None,
         created_at: 0,
     };
     ws.prepare(&top, true).expect("建工作区骨架");
@@ -821,6 +823,7 @@ fn fs_workspace_prepare_seeds_workignore_once() {
         name: "w".to_string(),
         policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
         root: None,
+        root_locus: None,
         created_at: 0,
     };
     ws.prepare(&top, true).expect("建工作区骨架");
@@ -914,6 +917,7 @@ fn work_import_root_respects_workignore_and_still_takes_explicit_paths() {
         name: "w".to_string(),
         policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
         root: Some(external.clone()),
+        root_locus: None,
         created_at: 0,
     };
     dirs.write(&top).expect("落工作区记录");

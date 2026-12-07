@@ -247,7 +247,10 @@ fn assert_two_stable_mounts(
     let specs = engine.specs.lock().expect("锁").clone();
     let spec = specs.first().expect("起过一次 guest");
     let hosts: Vec<std::path::PathBuf> = spec.mounts.iter().map(|m| m.host.clone()).collect();
-    let workspace_root = product.join("workspaces").join(work_name);
+    // 工作区内部键取根目录 basename（不是会话名）；会话名只是树名。
+    let workspace_root = product
+        .join("workspaces")
+        .join(external.file_name().expect("外部根要有目录名"));
     let session_root = workspace_root.join("trees").join(work_name);
     let external =
         crate::kernel::api::path::native(&external.canonicalize().expect("规范化外部根"));
@@ -313,10 +316,14 @@ pub(crate) fn external_workspace_vm_session_boots_with_two_stable_mounts() {
         )),
         "复检返回的绑定根要与 meta 一致"
     );
+    assert_eq!(
+        meta.workspace.id, "outside",
+        "工作区内部键取根目录名，与会话名无关"
+    );
     let session = product.join("session").join("wx");
     let tree = product
         .join("workspaces")
-        .join("wx")
+        .join(&meta.workspace.id)
         .join("trees")
         .join("wx");
     assert!(tree.is_dir(), "会话树落在工作区里");
@@ -557,9 +564,10 @@ pub(crate) fn external_workspace_vm_delete_stops_guest_and_keeps_external() {
     spec.sandbox = decl_of(Side::Guest, Some(&guest));
     spec.root = Some(external.clone());
     let sid = core.create_work(spec).expect("建会话").sid;
+    let (meta, _) = core.lifecycle.history_open(&sid).expect("会话");
     let session = product
         .join("workspaces")
-        .join("wx")
+        .join(&meta.workspace.id)
         .join("trees")
         .join("wx");
     assert!(session.is_dir(), "会话树目录在");

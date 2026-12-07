@@ -55,7 +55,7 @@ pub(crate) struct TestWork {
     pub layout: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync>,
     pub versions: Arc<dyn crate::units::business::versions::api::Versions + Send + Sync>,
     /// 目的：策略表——建工作区要按策略决定铺局形状，所以布局侧也得拿到它（生产由 work 传给 workspace）。
-    bench: Arc<dyn crate::units::business::workbench::api::BenchPolicies + Send + Sync>,
+    pub bench: Arc<dyn crate::units::business::workbench::api::BenchPolicies + Send + Sync>,
     /// 目的：宿主探针——外部根校验要规范化路径、看元数据、试可写。
     probe: Arc<dyn crate::kernel::ports::HostProbe + Send + Sync>,
     /// 目的：产品根（外部根不能与它互相包含）。
@@ -80,7 +80,7 @@ impl TestWork {
         }
     }
 
-    /// 目的：按名字取工作区记录；没有就按给定策略现开一个（外部根由 `bind` 先写好）。
+    /// 目的：按存储键取工作区记录；没有就按给名现开一个产品内工作区（外部根用例自己走 create/ensure）。
     fn top_of(
         &self,
         name: &str,
@@ -90,21 +90,11 @@ impl TestWork {
             return Ok(top);
         }
         let spec = crate::units::business::workspace::api::WorkspaceSpec {
-            name: name.to_string(),
+            name: Some(name.to_string()),
             policy: policy.to_string(),
             root: None,
         };
         self.layout.ensure(&spec, &self.ctx(), &*self.bench)
-    }
-
-    pub(crate) fn bind(&self, name: &str, root: Option<&std::path::Path>) -> Result<(), String> {
-        let spec = crate::units::business::workspace::api::WorkspaceSpec {
-            name: name.to_string(),
-            policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
-            root: root.map(|p| p.to_path_buf()),
-        };
-        self.layout.create(&spec, &self.ctx(), &*self.bench)?;
-        Ok(())
     }
 
     pub(crate) fn ensure_layout(
@@ -205,12 +195,13 @@ pub(crate) fn record_workspace(core: &Core, meta: &SessionMeta, policy: &str) {
         name: meta.workspace.id.clone(),
         policy: policy.to_string(),
         root: None,
+        root_locus: None,
         created_at: 0,
     };
     core.turn.workspace.record(&top).expect("落工作区记录");
 }
 
-/// 目的：重启重建用例用——按会话名把它的工作区记录接回新核（工作区 id 就是会话名）。
+/// 目的：重启重建用例用——按会话 meta 里的工作区 id 把记录接回新核（id 是内部存储键，产品内快速开始与会话名同源）。
 pub(crate) fn reopen_workspace(core: &Core, sid: &str, policy: &str) {
     let meta = core.history_handle().meta(sid).expect("会话要在内存里");
     record_workspace(core, &meta, policy);

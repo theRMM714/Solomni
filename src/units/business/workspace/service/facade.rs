@@ -1,5 +1,5 @@
 //! 目的：`Workspace` 用例面的唯一 trait 实现——读记录后直接转发到端口。
-//! 管：入站用例到端口调用（或 ops.rs 台账用例）的映射（create / ensure / list / remove / top / policy /
+//! 管：入站用例到端口调用（或 ops.rs 台账用例）的映射（create / ensure / by_root / list / remove / top / policy /
 //!   is_external / shared_lock_path / write_work / work_has / trees / ensure_layout / discard_layout / roots / files / usage）。
 //! 不管：台账用例的规则（在 ops.rs）；版本化用例（在 `versions` 单元）；落盘机制（detail）。
 //! 联动：`api::Workspace` 的唯一实现就是本文件；组合根注入 `FsWorkspace` 与策略表。
@@ -26,6 +26,10 @@ impl Workspace for WorkspaceService {
         bench: &dyn crate::units::business::workbench::api::BenchPolicies,
     ) -> Result<WorkspaceTop, String> {
         self.ensure_workspace(spec, place, bench)
+    }
+
+    fn by_root(&self, root: &std::path::Path) -> Result<Option<WorkspaceTop>, String> {
+        self.by_root(root)
     }
 
     fn list(&self) -> Result<Vec<WorkspaceTop>, String> {

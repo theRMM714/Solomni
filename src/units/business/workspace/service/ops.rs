@@ -1,5 +1,5 @@
 //! 目的：工作区台账用例的实现——建 / 加入 / 清点 / 删一个工作区。
-//! 管：名字与策略校验、外部根解析、写记录、铺目录骨架、删除前的"还有会话树"守卫。
+//! 管：显示名 / 存储键规则、策略校验、外部根解析与按根复用（一根一工作区）、写记录、铺目录骨架、删除前的"还有会话树"守卫。
 //! 不管：目录怎么拼（domain/topology）、怎么落盘（detail）；版本库内容（`versions`）。
 //! 联动：入站面在 `api::Workspace`（create / ensure / list / remove），facade.rs 转发到这里的固有方法。
 
@@ -24,12 +24,21 @@ impl WorkspaceService {
         ))
     }
 
-    /// 目的：一个工作区记录的根描述（报错文案用）。
-    fn describe_root(top: &WorkspaceTop) -> String {
-        match &top.root {
-            Some(root) => root.display().to_string(),
-            None => "产品内共享区".to_string(),
-        }
+    /// 目的：外部根的目录名（存储键与默认显示名的来源）；取不出合法名字时如实报错。
+    fn root_base(root: &std::path::Path) -> Result<String, String> {
+        let base = root
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .ok_or_else(|| {
+                format!(
+                    "无法从目录名得到工作区名：{}（换一个目录：工作区名就是目录名）",
+                    root.display()
+                )
+            })?;
+        crate::kernel::api::name::validate_dir_name(base, "工作区名")?;
+        Ok(base.to_string())
     }
 
     pub(crate) fn create_workspace(
@@ -38,12 +47,7 @@ impl WorkspaceService {
         place: &PlaceCtx<'_>,
         bench: &dyn crate::units::business::workbench::api::BenchPolicies,
     ) -> Result<WorkspaceTop, String> {
-        let id = spec.name.trim().to_string();
-        crate::kernel::api::name::validate_dir_name(&id, "工作区名")?;
         Self::check_policy(bench, &spec.policy)?;
-        if self.dirs.exists(&id) {
-            return Err(format!("工作区已存在：{}", id));
-        }
         let root = match &spec.root {
             Some(raw) => Some(crate::units::business::workspace::api::resolve(
                 raw,
@@ -53,11 +57,48 @@ impl WorkspaceService {
             )?),
             None => None,
         };
+        // 一根一工作区：这个根已经有工作区就不再建第二个（要共用就直接加入那个工作区）。
+        if let Some(r) = &root
+            && let Some(owner) = self.by_root(r)?
+        {
+            return Err(format!(
+                "目录 {} 已经是工作区「{}」的根：一个根只对应一个工作区（要共用就直接加入那个工作区）",
+                r.display(),
+                owner.name
+            ));
+        }
+        // 存储键：根目录名（产品内 = 给名）+ 静默去重后缀；显示名：给名或根目录名，允许重名。
+        let base = match &root {
+            Some(r) => Self::root_base(r)?,
+            None => spec
+                .name
+                .as_deref()
+                .map(str::trim)
+                .filter(|n| !n.is_empty())
+                .ok_or_else(|| "产品内工作区必须给名字".to_string())?
+                .to_string(),
+        };
+        if root.is_none() {
+            crate::kernel::api::name::validate_dir_name(&base, "工作区名")?;
+        }
+        let name = match &spec.name {
+            Some(label) => {
+                crate::kernel::api::name::validate_label(label, "工作区名")?;
+                label.trim().to_string()
+            }
+            None => base.clone(),
+        };
+        let id = crate::kernel::api::name::dedup_suffix(&base, |k| self.dirs.exists(k));
+        let root_locus = root
+            .as_ref()
+            .and_then(|r| crate::kernel::api::locus::locus_of(r).ok())
+            .map(|l| l.key());
         let top = WorkspaceTop {
-            id: id.clone(),
-            name: id,
+            id,
+            name,
             policy: spec.policy.clone(),
             root,
+            root_locus,
             created_at: crate::kernel::api::procs::unix_seconds(),
         };
         self.dirs.write(&top)?;
@@ -76,17 +117,7 @@ impl WorkspaceService {
         place: &PlaceCtx<'_>,
         bench: &dyn crate::units::business::workbench::api::BenchPolicies,
     ) -> Result<WorkspaceTop, String> {
-        let id = spec.name.trim().to_string();
-        if !self.dirs.exists(&id) {
-            return self.create_workspace(spec, place, bench);
-        }
-        let top = self.dirs.read(&id)?;
-        if top.policy != spec.policy {
-            return Err(format!(
-                "工作区「{}」的工作台策略是「{}」：不能改成「{}」（要换策略只能删掉这个工作区重建）",
-                top.id, top.policy, spec.policy
-            ));
-        }
+        // 复用键只有外部根：同根（路径文本或落点身份）就加入已有工作区；产品内每次新建。
         if let Some(raw) = &spec.root {
             let root = crate::units::business::workspace::api::resolve(
                 raw,
@@ -94,16 +125,35 @@ impl WorkspaceService {
                 place.product,
                 place.probe,
             )?;
-            if top.root.as_deref() != Some(root.as_path()) {
-                return Err(format!(
-                    "工作区「{}」绑的是{}：不能再绑到 {}",
-                    top.id,
-                    Self::describe_root(&top),
-                    root.display()
-                ));
+            if let Some(top) = self.by_root(&root)? {
+                if top.policy != spec.policy {
+                    return Err(format!(
+                        "工作区「{}」的工作台策略是「{}」：不能改成「{}」（要换策略只能删掉这个工作区重建）",
+                        top.name, top.policy, spec.policy
+                    ));
+                }
+                return Ok(top);
             }
         }
-        Ok(top)
+        self.create_workspace(spec, place, bench)
+    }
+
+    /// 目的：按外部根反查工作区——路径文本相同，或落点身份相同（联接 / 符号链接 / 短名别名骗不过身份）。
+    pub(crate) fn by_root(&self, root: &std::path::Path) -> Result<Option<WorkspaceTop>, String> {
+        let locus = crate::kernel::api::locus::locus_of(root)
+            .ok()
+            .map(|l| l.key());
+        for top in self.dirs.list()? {
+            if top.root.as_deref() == Some(root) {
+                return Ok(Some(top));
+            }
+            if let (Some(want), Some(have)) = (&locus, &top.root_locus)
+                && want == have
+            {
+                return Ok(Some(top));
+            }
+        }
+        Ok(None)
     }
 
     pub(crate) fn list_workspaces(&self) -> Result<Vec<WorkspaceTop>, String> {

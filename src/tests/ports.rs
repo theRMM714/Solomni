@@ -274,6 +274,7 @@ fn workspace_double_prepares_writes_lists_and_propagates_failure() {
         name: "w".to_string(),
         policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
         root: None,
+        root_locus: None,
         created_at: 0,
     };
     ws.prepare(&top, true).expect("准备成功");
