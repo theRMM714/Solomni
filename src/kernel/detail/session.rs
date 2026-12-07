@@ -121,7 +121,12 @@ impl SessionHost for ProcessSessions {
         // 这一趟的要求来自调用方（会话级 AccessPlan 编译出的执行方式），只看这一趟。
         self.mode
             .check_run(&spec.policy, &spec.fence, prepared)
-            .map_err(|why| format!("服务起不来（沙箱要求未满足）：{}", why))?;
+            .map_err(|note| {
+                format!(
+                    "服务起不来（沙箱要求未满足）：{}",
+                    crate::kernel::detail::i18n::render(crate::kernel::detail::i18n::Lang::source(), &note)
+                )
+            })?;
         let job = crate::kernel::detail::confine::FenceJob {
             plan: spec.fence.clone(),
             prepared,

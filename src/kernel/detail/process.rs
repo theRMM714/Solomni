@@ -273,9 +273,14 @@ impl ProcTools {
         // 这一趟的围栏要求：机制不可用且本次不允许降级时，工具**不执行**。
         // shell 严格模式不看本进程降级：它的围栏要求恒为真，由守门进程按 FENCE_FAILED 拒绝。
         if unfenced_note.is_none()
-            && let Err(why) = self.mode.check_run(policy, fence, prepared)
+            && let Err(note) = self.mode.check_run(policy, fence, prepared)
         {
-            return RunOutcome::failed(why);
+            return RunOutcome {
+                ok: false,
+                severity: Severity::Error,
+                output: String::new(),
+                notes: vec![note],
+            };
         }
         // 结构化回报通道：守门进程把「哪块围栏没装上 / 按本次要求拒绝执行 / 命令真的起了」写成事件交回来，
         // 与工具自己的输出流物理分离（见 confine::report）。先建再组作业：Windows 的落点要随作业过去。
