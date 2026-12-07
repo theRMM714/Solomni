@@ -50,9 +50,9 @@ fn grep_matcher(pattern: &str, fixed: bool, ignore_case: bool) -> Result<GrepMat
         .build()
         .map(GrepMatch::Regex)
         .map_err(|e| {
-            format!(
-                "pattern 不是合法正则：{}。要按字面匹配就加 \"fixed\":true。",
-                e
+            render(
+                Lang::source(),
+                &Note::info(codes::GREP_PATTERN_INVALID).arg("error", e),
             )
         })
 }
@@ -184,9 +184,10 @@ pub(super) fn run(
         .trim()
         .to_string();
     if pattern.is_empty() {
-        return fail(
-            "缺少必填参数 pattern（要搜的文本；想按字面匹配加 \"fixed\":true）".to_string(),
-        );
+        return fail(render(
+            Lang::source(),
+            &Note::info(codes::GREP_MISSING_PATTERN),
+        ));
     }
     let fixed = flag(args, "fixed");
     let ignore_case = flag(args, "ignore_case");
@@ -342,73 +343,96 @@ pub(super) fn run(
             break;
         }
     }
-    let mode = format!(
-        "{}{}",
-        if fixed { "按字面" } else { "正则" },
-        if ignore_case {
-            "、忽略大小写"
-        } else {
-            ""
-        }
+    let mode = render(
+        Lang::source(),
+        &Note::info(codes::GREP_MODE)
+            .arg("mode", if fixed { "literal" } else { "regex" })
+            .arg("fold", if ignore_case { "ignore" } else { "" }),
     );
     let glob_note = if globs.is_empty() {
         String::new()
     } else {
-        format!("，glob {:?}", globs)
+        render(
+            Lang::source(),
+            &Note::info(codes::GREP_GLOB_NOTE).arg("globs", format!("{:?}", globs)),
+        )
     };
-    let mut out = format!(
-        "[grep] {} 匹配「{}」（{}{}）",
-        spec, pattern, mode, glob_note
+    let mut out = render(
+        Lang::source(),
+        &Note::info(codes::GREP_HEADER)
+            .arg("spec", spec)
+            .arg("pattern", pattern)
+            .arg("mode", mode)
+            .arg("glob", glob_note),
     );
     if body.is_empty() {
-        out.push_str("\n（没有命中行）");
+        out.push('\n');
+        out.push_str(&render(Lang::source(), &Note::info(codes::GREP_NO_HITS)));
     } else {
         out.push('\n');
         out.push_str(&body.join("\n"));
     }
-    out.push_str(&format!(
-        "\n命中 {} 行 / {} 个文件；扫描 {} 个文件（跳过 {} 个二进制、{} 个无读权限）",
-        total_hits, hit_files, scanned, skipped_binary, denied
+    out.push('\n');
+    out.push_str(&render(
+        Lang::source(),
+        &Note::info(codes::GREP_STATS)
+            .arg("hits", total_hits)
+            .arg("files", hit_files)
+            .arg("scanned", scanned)
+            .arg("binary", skipped_binary)
+            .arg("denied", denied),
     ));
     if total_hits == 0 {
-        out.push_str(
-            "\n（被 .gitignore / .workignore 排除的文件不会出现在结果里；要连它们一起搜加 \"no_ignore\":true，隐藏文件加 \"hidden\":true）",
-        );
+        out.push('\n');
+        out.push_str(&render(
+            Lang::source(),
+            &Note::info(codes::GREP_IGNORE_NOTE),
+        ));
     }
     if walked > MAX_GREP_FILES {
-        out.push_str(&format!(
-            "\n[截断] 目录里有 {} 个文件，只扫了前 {} 个；用 glob 或更小的 path 缩小范围。",
-            walked, MAX_GREP_FILES
+        out.push('\n');
+        out.push_str(&render(
+            Lang::source(),
+            &Note::info(codes::GREP_CUT_FILES)
+                .arg("walked", walked)
+                .arg("limit", MAX_GREP_FILES),
         ));
     }
     if per_file_cut {
-        out.push_str(&format!(
-            "\n[截断] 有文件命中超过 {} 行，多出的只计数没列出；单独搜那个文件或缩小 pattern。",
-            MAX_GREP_PER_FILE
+        out.push('\n');
+        out.push_str(&render(
+            Lang::source(),
+            &Note::info(codes::GREP_CUT_PER_FILE).arg("limit", MAX_GREP_PER_FILE),
         ));
     }
     if stopped_at_max {
-        out.push_str(&format!(
-            "\n[截断] 已达到 max={} 条上限，后面的文件没有扫。",
-            max
+        out.push('\n');
+        out.push_str(&render(
+            Lang::source(),
+            &Note::info(codes::GREP_CUT_MAX).arg("max", max),
         ));
     }
     if budget_cut {
-        out.push_str("\n[截断] 回执超过本次预算，只列出了前一部分。");
+        out.push('\n');
+        out.push_str(&render(Lang::source(), &Note::info(codes::GREP_CUT_BUDGET)));
     }
     if long_lines > 0 {
-        out.push_str(&format!(
-            "\n[长行] {} 行超过 64 KiB，超出部分没有参与匹配。",
-            long_lines
+        out.push('\n');
+        out.push_str(&render(
+            Lang::source(),
+            &Note::info(codes::GREP_LONG_LINES).arg("count", long_lines),
         ));
     }
     if lossy {
-        out.push_str("\n[编码] 有文件含非法 UTF-8 字节，命中行按替换字符呈现。");
+        out.push('\n');
+        out.push_str(&render(Lang::source(), &Note::info(codes::GREP_LOSSY_NOTE)));
     }
     if no_ignore {
-        out.push_str(
-            "\n[过滤] 这次关掉了忽略规则与工作区过滤，.git 与 node_modules 之类也会被扫。",
-        );
+        out.push('\n');
+        out.push_str(&render(
+            Lang::source(),
+            &Note::info(codes::GREP_NO_IGNORE_NOTE),
+        ));
     }
     ToolOutcome::new(true, out)
 }

@@ -123,9 +123,18 @@ pub fn execute_with_budget(
                 .to_string()
         };
         let (s, c, o) = (get("summary"), get("changes"), get("open"));
-        let mut out = format!("summary：{}\nchanges：{}", s, c);
+        let line = |key: &str, value: &str| {
+            render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_REPORT_LINE)
+                    .arg("key", key)
+                    .arg("value", value),
+            )
+        };
+        let mut out = format!("{}\n{}", line("summary", &s), line("changes", &c));
         if !o.trim().is_empty() {
-            out.push_str(&format!("\nopen：{}", o));
+            out.push('\n');
+            out.push_str(&line("open", &o));
         }
         return ToolOutcome::new(true, out);
     }
@@ -261,16 +270,20 @@ fn list(io: &dyn SysIo, spec: &str, path: &Path) -> ToolOutcome {
         Err(e) => return fail(e),
     };
     let rows = if entries.is_empty() {
-        "（空目录）".to_string()
+        render(Lang::source(), &Note::info(codes::TOOLS_LIST_EMPTY))
     } else {
         entries
             .iter()
             .map(|e| {
                 format!(
-                    "  {}{}  {} 字节",
-                    e.name,
-                    if e.is_dir { "/" } else { "" },
-                    e.bytes
+                    "  {}",
+                    render(
+                        Lang::source(),
+                        &Note::info(codes::TOOLS_LIST_ROW)
+                            .arg("name", &e.name)
+                            .arg("suffix", if e.is_dir { "/" } else { "" })
+                            .arg("bytes", e.bytes)
+                    )
                 )
             })
             .collect::<Vec<_>>()
@@ -380,7 +393,7 @@ fn delete(
             .count()
             .cmp(&a.path.components().count())
     });
-    let mut out = String::from("已删除：");
+    let mut out = render(Lang::source(), &Note::info(codes::TOOLS_DELETED_HEADER));
     for p in plans {
         match io.delete(&p.path, recursive) {
             Ok(()) => {
@@ -388,16 +401,20 @@ fn delete(
                 if !p.is_dir {
                     obs.note_removed(&p.path);
                 }
-                out.push_str(&format!(
-                    "\n- {}（{}）",
-                    p.spec,
-                    if p.is_dir { "目录" } else { "文件/链接" }
+                out.push('\n');
+                out.push_str(&render(
+                    Lang::source(),
+                    &Note::info(codes::TOOLS_DELETE_ROW)
+                        .arg("spec", &p.spec)
+                        .arg("kind", if p.is_dir { "dir" } else { "file" }),
                 ))
             }
             Err(e) => {
-                return fail(format!(
-                    "删除中断：{} 失败：{}；它前面的已删，后面的未动",
-                    p.spec, e
+                return fail(render(
+                    Lang::source(),
+                    &Note::info(codes::TOOLS_DELETE_INTERRUPTED)
+                        .arg("spec", &p.spec)
+                        .arg("error", e),
                 ));
             }
         }
@@ -433,9 +450,9 @@ fn read(
         // 目录不是文件：如实引导到 list，而不是把 IO 错原样丢给模型。
         Err(e) => match io.list(path) {
             Ok(_) => {
-                return fail(format!(
-                    "这是目录，不是文件：用 list 列它的内容（{}）。",
-                    spec
+                return fail(render(
+                    Lang::source(),
+                    &Note::info(codes::TOOLS_READ_IS_DIR).arg("spec", spec),
                 ));
             }
             Err(_) => return fail(e),
@@ -461,7 +478,7 @@ fn read(
         obs.note_read(
             path,
             false,
-            "什么都没读到（offset 越过了末行）".to_string(),
+            render(Lang::source(), &Note::info(codes::TOOLS_READ_NOTHING)),
             hash,
         );
         let note = render(
@@ -486,9 +503,9 @@ fn read(
         line_cut |= cut;
         let mut row = format!("{}: {}", line_no, text);
         if cut {
-            row.push_str(&format!(
-                "［本行超过 {} 字符，已截断］",
-                MAX_READ_LINE_CHARS
+            row.push_str(&render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_READ_LINE_CUT).arg("limit", MAX_READ_LINE_CHARS),
             ));
         }
         // 字符预算用完就停：至少给出第一行，绝不空手而归。
@@ -518,13 +535,16 @@ fn read(
     // 单行被 MAX_READ_LINE_CHARS 截断时，模型看到的是省略号，不是那一行的原文。
     let complete = !page.lossy && !line_cut && offset == 1 && to == total;
     let why = if page.lossy {
-        "文件含非法 UTF-8 字节，读到的不是全部原文".to_string()
+        render(Lang::source(), &Note::info(codes::TOOLS_READ_WHY_LOSSY))
     } else if line_cut {
-        "有单行超过显示上限被截断，读到的不是全部原文".to_string()
+        render(Lang::source(), &Note::info(codes::TOOLS_READ_WHY_LINE_CUT))
     } else if page.window_cut && to < total {
-        format!(
-            "只读了第 {}-{} 行（共 {} 行；本次到单次读取上限）",
-            offset, to, total
+        render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_READ_WHY_WINDOW)
+                .arg("from", offset)
+                .arg("to", to)
+                .arg("total", total),
         )
     } else {
         render(
@@ -556,20 +576,22 @@ fn read(
     let mut out = header(body.join("\n"));
     let tail = if to < total {
         if page.window_cut {
-            format!(
-                "（已显示第 {}-{} 行，共 {} 行；本次到单次读取上限，继续读用 offset={}）",
-                offset,
-                to,
-                total,
-                to + 1
+            render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_READ_MORE_WINDOW)
+                    .arg("from", offset)
+                    .arg("to", to)
+                    .arg("total", total)
+                    .arg("offset", to + 1),
             )
         } else {
-            format!(
-                "（已显示第 {}-{} 行，共 {} 行；继续读用 offset={}）",
-                offset,
-                to,
-                total,
-                to + 1
+            render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_READ_MORE)
+                    .arg("from", offset)
+                    .arg("to", to)
+                    .arg("total", total)
+                    .arg("offset", to + 1),
             )
         }
     } else {
@@ -580,9 +602,11 @@ fn read(
     };
     out.push_str(&format!("\n{}", tail));
     if page.lossy {
-        out.push_str(
-            "\n[编码] 该文件含非法 UTF-8 字节，以上是按替换字符呈现的近似内容；本程序不猜编码。",
-        );
+        out.push('\n');
+        out.push_str(&render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_READ_LOSSY_NOTE),
+        ));
     }
     let mut outcome = ToolOutcome::new(true, out);
     if budget_cut {
@@ -614,9 +638,9 @@ fn write(
     let current = match io.fingerprint(path) {
         // 读不到 = 还没有这个文件；机制层的真实错误由下面的 write 如实报出。
         Err(_) => {
-            return fail(format!(
-                "{} 现在读不到，无法判断是不是要覆盖已有内容；这次没有写盘。",
-                spec
+            return fail(render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_WRITE_UNREADABLE).arg("spec", spec),
             ));
         }
         Ok(Some(hash)) => Some(VersionRef { hash, size: None }),
@@ -624,9 +648,9 @@ fn write(
     };
     if let Some(gate) = gate {
         let Some(rel) = origin.rel.as_deref() else {
-            return fail(format!(
-                "找不到 {} 在工作树里的相对路径；这次没有写盘。",
-                spec
+            return fail(render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_WRITE_REL_NOT_FOUND).arg("spec", spec),
             ));
         };
         if let Err(fault) = gate.check(rel, Need::Full, current.as_ref()) {
@@ -660,10 +684,11 @@ fn write(
     );
     ToolOutcome::new(
         true,
-        format!(
-            "[write] 已写入 {}（{} 字符，UTF-8）",
-            spec,
-            content.chars().count()
+        render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_WRITE_DONE)
+                .arg("spec", spec)
+                .arg("chars", content.chars().count()),
         ),
     )
 }
@@ -692,31 +717,32 @@ fn edit(
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
     if old == new {
-        return fail(
-            "old_string 与 new_string 相同：这次调用什么都不会变，核心没有写盘。".to_string(),
-        );
+        return fail(render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_EDIT_SAME_STRINGS),
+        ));
     }
     let got = match io.read(path) {
         Ok(g) => g,
         Err(e) => return fail(e),
     };
     if got.cut {
-        return fail(format!(
-            "{} 超过单次读取上限，核心只读到开头部分：照这个视图改写会丢掉没读到的内容，所以这次没有写盘。",
-            spec
+        return fail(render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_EDIT_CUT_REFUSED).arg("spec", spec),
         ));
     }
     if got.lossy {
-        return fail(format!(
-            "{} 含非法 UTF-8 字节，本程序不猜编码：改写会把整份文件重写成 UTF-8，所以这次没有写盘。",
-            spec
+        return fail(render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_EDIT_LOSSY_REFUSED).arg("spec", spec),
         ));
     }
     if let Some(gate) = gate {
         let Some(rel) = origin.rel.as_deref() else {
-            return fail(format!(
-                "找不到 {} 在工作树里的相对路径；这次没有写盘。",
-                spec
+            return fail(render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_WRITE_REL_NOT_FOUND).arg("spec", spec),
             ));
         };
         let need = if all { Need::Full } else { Need::Observed };
@@ -732,9 +758,9 @@ fn edit(
     let hay = got.text;
     let hits = find_all(&hay, old);
     if hits.is_empty() {
-        let mut why = format!(
-            "没找到 old_string（按**字面**匹配，含缩进与换行）。该文件共 {} 行；请先用 read 分段看清原文，或改用 write 整份重写。",
-            hay.lines().count()
+        let mut why = render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_EDIT_NOT_FOUND).arg("total", hay.lines().count()),
         );
         if let Some((line, actual)) = near_match(&hay, old) {
             why.push('\n');
@@ -749,10 +775,11 @@ fn edit(
     }
     if hits.len() > 1 && !all {
         let lines: Vec<String> = hits.iter().map(|i| line_of(&hay, *i).to_string()).collect();
-        return fail(format!(
-            "old_string 命中 {} 处（第 {} 行）：补足上下文让它唯一，或加 \"replace_all\":true 全改。",
-            hits.len(),
-            lines.join("、")
+        return fail(render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_EDIT_MANY_HITS)
+                .arg("count", hits.len())
+                .arg("lines", lines.join("、")),
         ));
     }
     // 落盘交给 SysIo：锁内按"读到的那个版本"再校验，锚点也在同一份内容上重新定位。
@@ -776,9 +803,12 @@ fn edit(
     );
     ToolOutcome::new(
         true,
-        format!(
-            "[edit] 已改 {}（替换 {} 处；该文件现 {} 行）",
-            spec, receipt.replaced, receipt.total_lines
+        render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_EDIT_DONE)
+                .arg("spec", spec)
+                .arg("count", receipt.replaced)
+                .arg("total", receipt.total_lines),
         ),
     )
 }
@@ -795,10 +825,10 @@ fn apply_patch(
 ) -> ToolOutcome {
     use crate::units::business::tools::domain::patch::Block;
     if body.trim().is_empty() {
-        return fail(
-            "补丁正文是空的：这次调用没有带任何 *** Add File / *** Update File 块。正文要整段写进 body 参数（信封通道写在信封之后），核心没有执行任何写入。"
-                .to_string(),
-        );
+        return fail(render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_PATCH_EMPTY),
+        ));
     }
     let blocks = match crate::units::business::tools::domain::patch::parse(body) {
         Ok(b) => b,
@@ -913,42 +943,44 @@ fn apply_patch(
                     {
                         return fail(block_fault(n, why));
                     }
-                    lines.push(format!(
-                        "- 整份覆盖 {}（{} 字符）",
-                        spec,
-                        content.chars().count()
+                    lines.push(render(
+                        Lang::source(),
+                        &Note::info(codes::TOOLS_PATCH_OVERWRITE_ROW)
+                            .arg("spec", &spec)
+                            .arg("chars", content.chars().count()),
                     ));
                     pending.insert(path.clone(), align_eol(content, cur));
                 }
                 None => {
-                    lines.push(format!(
-                        "- 新建 {}（{} 字符）",
-                        spec,
-                        content.chars().count()
+                    lines.push(render(
+                        Lang::source(),
+                        &Note::info(codes::TOOLS_PATCH_ADD_ROW)
+                            .arg("spec", &spec)
+                            .arg("chars", content.chars().count()),
                     ));
                     pending.insert(path.clone(), content.clone());
                 }
             },
             Block::Update { edits, .. } => {
                 let Some((cur, cut, lossy, _)) = source else {
-                    let why = format!(
-                        "{} 不存在：Update 只能改已有文件，新建请用 *** Add File:",
-                        spec
+                    let why = render(
+                        Lang::source(),
+                        &Note::info(codes::TOOLS_PATCH_UPDATE_MISSING).arg("spec", &spec),
                     );
                     return fail(block_fault(n, why));
                 };
                 // 只看到开头 / 看到的是替换字符：照这个视图改写会把没看到的东西弄丢 → 不改
                 if cut {
-                    let why = format!(
-                        "{} 超过单次读取上限，核心只读到开头部分：照这个视图改写会丢掉没读到的内容，所以这次没有写盘。",
-                        spec
+                    let why = render(
+                        Lang::source(),
+                        &Note::info(codes::TOOLS_EDIT_CUT_REFUSED).arg("spec", spec),
                     );
                     return fail(block_fault(n, why));
                 }
                 if lossy {
-                    let why = format!(
-                        "{} 含非法 UTF-8 字节，本程序不猜编码：改写会把整份文件重写成 UTF-8，所以这次没有写盘。",
-                        spec
+                    let why = render(
+                        Lang::source(),
+                        &Note::info(codes::TOOLS_EDIT_LOSSY_REFUSED).arg("spec", spec),
                     );
                     return fail(block_fault(n, why));
                 }
@@ -980,9 +1012,13 @@ fn apply_patch(
                     }
                     Err((k, f)) => {
                         let why = edit_fault_reason(&f);
-                        return fail(format!(
-                            "[patch] 第 {} 块的第 {} 处改动不成立，**没有任何文件被写入**：{}（{}）",
-                            n, k, why, spec
+                        return fail(render(
+                            Lang::source(),
+                            &Note::info(codes::TOOLS_PATCH_EDIT_FAILED)
+                                .arg("block", n)
+                                .arg("edit", k)
+                                .arg("why", why)
+                                .arg("spec", &spec),
                         ));
                     }
                 }
@@ -1028,9 +1064,9 @@ fn apply_patch(
     let receipts = match io.transact(ops) {
         Ok(receipts) => receipts,
         Err(fault) => {
-            return fail(format!(
-                "[patch] 写盘事务失败，**没有任何文件被写入**（已回滚）：{}",
-                fault.message
+            return fail(render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_PATCH_TRANSACT_FAILED).arg("error", fault.message),
             ));
         }
     };
@@ -1057,9 +1093,13 @@ fn apply_patch(
     ToolOutcome::new(
         true,
         format!(
-            "[patch] 已应用 {} 块改动，写了 {} 个文件：\n{}",
-            blocks.len(),
-            order.len(),
+            "{}\n{}",
+            render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_PATCH_DONE_HEADER)
+                    .arg("blocks", blocks.len())
+                    .arg("files", order.len())
+            ),
             lines.join("\n")
         ),
     )

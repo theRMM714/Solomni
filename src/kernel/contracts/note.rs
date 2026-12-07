@@ -230,6 +230,168 @@ pub mod codes {
     pub const VM_OUTPUT_CAPPED: &str = "vm.output-capped";
     /// 目的：VM 传输护栏保留开头与结尾（`total` / `head` / `tail`）。
     pub const VM_OUTPUT_CAPPED_HEAD_TAIL: &str = "vm.output-capped-head-tail";
+    /// 目的：list 空目录回执。
+    pub const TOOLS_LIST_EMPTY: &str = "tools.list-empty";
+    /// 目的：list 单行（name/suffix/bytes）。
+    pub const TOOLS_LIST_ROW: &str = "tools.list-row";
+    /// 目的：delete 回执抬头。
+    pub const TOOLS_DELETED_HEADER: &str = "tools.deleted-header";
+    /// 目的：delete 单行（spec/kind）。
+    pub const TOOLS_DELETE_ROW: &str = "tools.delete-row";
+    /// 目的：delete 中断（spec/error）。
+    pub const TOOLS_DELETE_INTERRUPTED: &str = "tools.delete-interrupted";
+    /// 目的：read 目标是目录（spec）。
+    pub const TOOLS_READ_IS_DIR: &str = "tools.read-is-dir";
+    /// 目的：read offset 越界。
+    pub const TOOLS_READ_NOTHING: &str = "tools.read-nothing";
+    /// 目的：read 单行截断注记（limit）。
+    pub const TOOLS_READ_LINE_CUT: &str = "tools.read-line-cut";
+    /// 目的：read 非法 UTF-8 原因。
+    pub const TOOLS_READ_WHY_LOSSY: &str = "tools.read-why-lossy";
+    /// 目的：read 单行截断原因。
+    pub const TOOLS_READ_WHY_LINE_CUT: &str = "tools.read-why-line-cut";
+    /// 目的：read 窗口原因（from/to/total）。
+    pub const TOOLS_READ_WHY_WINDOW: &str = "tools.read-why-window";
+    /// 目的：read 继续读注记·到上限（from/to/total/offset）。
+    pub const TOOLS_READ_MORE_WINDOW: &str = "tools.read-more-window";
+    /// 目的：read 继续读注记（from/to/total/offset）。
+    pub const TOOLS_READ_MORE: &str = "tools.read-more";
+    /// 目的：read 编码注记。
+    pub const TOOLS_READ_LOSSY_NOTE: &str = "tools.read-lossy-note";
+    /// 目的：write 拒绝·读不到（spec）。
+    pub const TOOLS_WRITE_UNREADABLE: &str = "tools.write-unreadable";
+    /// 目的：write/edit 拒绝·无相对路径（spec）。
+    pub const TOOLS_WRITE_REL_NOT_FOUND: &str = "tools.write-rel-not-found";
+    /// 目的：write 回执（spec/chars）。
+    pub const TOOLS_WRITE_DONE: &str = "tools.write-done";
+    /// 目的：edit 拒绝·新旧相同。
+    pub const TOOLS_EDIT_SAME_STRINGS: &str = "tools.edit-same-strings";
+    /// 目的：edit 拒绝·超读取上限（spec）。
+    pub const TOOLS_EDIT_CUT_REFUSED: &str = "tools.edit-cut-refused";
+    /// 目的：edit 拒绝·非法 UTF-8（spec）。
+    pub const TOOLS_EDIT_LOSSY_REFUSED: &str = "tools.edit-lossy-refused";
+    /// 目的：edit 没找到 old_string（total）。
+    pub const TOOLS_EDIT_NOT_FOUND: &str = "tools.edit-not-found";
+    /// 目的：edit 命中多处（count/lines）。
+    pub const TOOLS_EDIT_MANY_HITS: &str = "tools.edit-many-hits";
+    /// 目的：edit 回执（spec/count/total）。
+    pub const TOOLS_EDIT_DONE: &str = "tools.edit-done";
+    /// 目的：patch 空正文拒绝。
+    pub const TOOLS_PATCH_EMPTY: &str = "tools.patch-empty";
+    /// 目的：patch 整份覆盖行（spec/chars）。
+    pub const TOOLS_PATCH_OVERWRITE_ROW: &str = "tools.patch-overwrite-row";
+    /// 目的：patch 新建行（spec/chars）。
+    pub const TOOLS_PATCH_ADD_ROW: &str = "tools.patch-add-row";
+    /// 目的：patch Update 目标不存在（spec）。
+    pub const TOOLS_PATCH_UPDATE_MISSING: &str = "tools.patch-update-missing";
+    /// 目的：patch 某处改动不成立（block/edit/why/spec）。
+    pub const TOOLS_PATCH_EDIT_FAILED: &str = "tools.patch-edit-failed";
+    /// 目的：patch 写盘事务失败（error）。
+    pub const TOOLS_PATCH_TRANSACT_FAILED: &str = "tools.patch-transact-failed";
+    /// 目的：patch 回执抬头（blocks/files）。
+    pub const TOOLS_PATCH_DONE_HEADER: &str = "tools.patch-done-header";
+    /// 目的：report 单行（key/value）。
+    pub const TOOLS_REPORT_LINE: &str = "tools.report-line";
+    /// 目的：clone 磁盘余量不足（estimate/free/total/percent）。
+    pub const TOOLS_CLONE_LOW_DISK: &str = "tools.clone-low-disk";
+    /// 目的：clone 复制中断（rel/error）。
+    pub const TOOLS_CLONE_COPY_INTERRUPTED: &str = "tools.clone-copy-interrupted";
+    /// 目的：clone 测试入口注记（dir/label）。
+    pub const TOOLS_CLONE_TEST_ENTRY: &str = "tools.clone-test-entry";
+    /// 目的：clone paths 非数组。
+    pub const TOOLS_CLONE_PATHS_NOT_ARRAY: &str = "tools.clone-paths-not-array";
+    /// 目的：grep 非法正则（error）。
+    pub const GREP_PATTERN_INVALID: &str = "grep.pattern-invalid";
+    /// 目的：grep 缺少 pattern。
+    pub const GREP_MISSING_PATTERN: &str = "grep.missing-pattern";
+    /// 目的：grep 匹配模式（mode/fold）。
+    pub const GREP_MODE: &str = "grep.mode";
+    /// 目的：grep glob 注记（globs）。
+    pub const GREP_GLOB_NOTE: &str = "grep.glob-note";
+    /// 目的：grep 匹配抬头（spec/pattern/mode/glob）。
+    pub const GREP_HEADER: &str = "grep.header";
+    /// 目的：grep 没有命中行。
+    pub const GREP_NO_HITS: &str = "grep.no-hits";
+    /// 目的：grep 命中统计（hits/files/scanned/binary/denied）。
+    pub const GREP_STATS: &str = "grep.stats";
+    /// 目的：grep 排除注记。
+    pub const GREP_IGNORE_NOTE: &str = "grep.ignore-note";
+    /// 目的：grep 文件数截断（walked/limit）。
+    pub const GREP_CUT_FILES: &str = "grep.cut-files";
+    /// 目的：grep 单文件命中截断（limit）。
+    pub const GREP_CUT_PER_FILE: &str = "grep.cut-per-file";
+    /// 目的：grep max 截断（max）。
+    pub const GREP_CUT_MAX: &str = "grep.cut-max";
+    /// 目的：grep 预算截断。
+    pub const GREP_CUT_BUDGET: &str = "grep.cut-budget";
+    /// 目的：grep 长行注记（count）。
+    pub const GREP_LONG_LINES: &str = "grep.long-lines";
+    /// 目的：grep 编码注记。
+    pub const GREP_LOSSY_NOTE: &str = "grep.lossy-note";
+    /// 目的：grep 关闭忽略注记。
+    pub const GREP_NO_IGNORE_NOTE: &str = "grep.no-ignore-note";
+    /// 目的：shell 命令太长（count/limit）。
+    pub const SHELL_COMMAND_TOO_LONG: &str = "shell.command-too-long";
+    /// 目的：shell local_ports 过多（limit/given）。
+    pub const SHELL_PORTS_TOO_MANY: &str = "shell.ports-too-many";
+    /// 目的：shell 端口非整数（value）。
+    pub const SHELL_PORT_NOT_NUMBER: &str = "shell.port-not-number";
+    /// 目的：shell 端口越界（port）。
+    pub const SHELL_PORT_OUT_OF_RANGE: &str = "shell.port-out-of-range";
+    /// 目的：QEMU 进程已退出（status）。
+    pub const VM_QEMU_EXITED: &str = "vm.qemu-exited";
+    /// 目的：QGA 通道标签。
+    pub const VM_QGA_CHANNEL: &str = "vm.qga-channel";
+    /// 目的：QGA 设读超时失败（error）。
+    pub const VM_QGA_READ_TIMEOUT_FAILED: &str = "vm.qga-read-timeout-failed";
+    /// 目的：QGA 通道断了。
+    pub const VM_QGA_DISCONNECTED: &str = "vm.qga-disconnected";
+    /// 目的：QGA 回包非 JSON（error）。
+    pub const VM_QGA_BAD_JSON: &str = "vm.qga-bad-json";
+    /// 目的：QGA 同步不上。
+    pub const VM_QGA_SYNC_FAILED: &str = "vm.qga-sync-failed";
+    /// 目的：QGA 没给出文件句柄。
+    pub const VM_QGA_NO_FILE_HANDLE: &str = "vm.qga-no-file-handle";
+    /// 目的：写 guest 围栏失败（error）。
+    pub const VM_QGA_FENCE_WRITE_FAILED: &str = "vm.qga-fence-write-failed";
+    /// 目的：QGA 没给出进程号（reply）。
+    pub const VM_QGA_NO_PID: &str = "vm.qga-no-pid";
+    /// 目的：QGA 回包无 return。
+    pub const VM_QGA_NO_RETURN: &str = "vm.qga-no-return";
+    /// 目的：等 guest 命令超时。
+    pub const VM_QGA_EXEC_TIMEOUT: &str = "vm.qga-exec-timeout";
+    /// 目的：QGA 写文件返回 0 字节。
+    pub const VM_QGA_WRITE_ZERO: &str = "vm.qga-write-zero";
+    /// 目的：QGA 读文件回包无 return。
+    pub const VM_QGA_READ_NO_RETURN: &str = "vm.qga-read-no-return";
+    /// 目的：核心操作入口工具不在清单（tool）。
+    pub const AGENT_CORE_OP_UNKNOWN_TOOL: &str = "agent.core-op-unknown-tool";
+    /// 目的：已停止。
+    pub const AGENT_STOPPED: &str = "agent.stopped";
+    /// 目的：核心操作参数非 JSON（tool/error/args）。
+    pub const AGENT_CORE_OP_BAD_JSON: &str = "agent.core-op-bad-json";
+    /// 目的：没有调用入口工具（tool/raw）。
+    pub const AGENT_CORE_OP_NO_CALL: &str = "agent.core-op-no-call";
+    /// 目的：用户已停止·整批未执行。
+    pub const AGENT_STOPPED_BATCH: &str = "agent.stopped-batch";
+    /// 目的：连续失败建议·patch。
+    pub const AGENT_REPEAT_ADVICE_PATCH: &str = "agent.repeat-advice-patch";
+    /// 目的：连续失败建议·通用。
+    pub const AGENT_REPEAT_ADVICE_GENERIC: &str = "agent.repeat-advice-generic";
+    /// 目的：连续失败注记（name/streak/advice）。
+    pub const AGENT_REPEAT_FAILURE_NOTE: &str = "agent.repeat-failure-note";
+    /// 目的：长度截断日志（finish/round/chars）。
+    pub const AGENT_LENGTH_TRUNCATED_LOG: &str = "agent.length-truncated-log";
+    /// 目的：信封通道收到原生调用日志（count/finish）。
+    pub const AGENT_ENVELOPE_NATIVE_LOG: &str = "agent.envelope-native-log";
+    /// 目的：信封通道拒绝原生调用（name/finish/example）。
+    pub const AGENT_ENVELOPE_NATIVE_REFUSED: &str = "agent.envelope-native-refused";
+    /// 目的：原生通道拒绝信封。
+    pub const AGENT_NATIVE_ENVELOPE_REFUSED: &str = "agent.native-envelope-refused";
+    /// 目的： malformed 截断注记。
+    pub const AGENT_MALFORMED_TRUNCATED_NOTE: &str = "agent.malformed-truncated-note";
+    /// 目的：讨论成员本轮未回应（id）。
+    pub const COLLAB_MEMBER_UNANSWERED: &str = "collab.member-unanswered";
 
     /// 目的：全部码（目录完整性检查与 Web 导出按它遍历）。
     pub const ALL: &[&str] = &[
@@ -304,6 +466,87 @@ pub mod codes {
         GREP_FILE_HEADER,
         VM_OUTPUT_CAPPED,
         VM_OUTPUT_CAPPED_HEAD_TAIL,
+        TOOLS_LIST_EMPTY,
+        TOOLS_LIST_ROW,
+        TOOLS_DELETED_HEADER,
+        TOOLS_DELETE_ROW,
+        TOOLS_DELETE_INTERRUPTED,
+        TOOLS_READ_IS_DIR,
+        TOOLS_READ_NOTHING,
+        TOOLS_READ_LINE_CUT,
+        TOOLS_READ_WHY_LOSSY,
+        TOOLS_READ_WHY_LINE_CUT,
+        TOOLS_READ_WHY_WINDOW,
+        TOOLS_READ_MORE_WINDOW,
+        TOOLS_READ_MORE,
+        TOOLS_READ_LOSSY_NOTE,
+        TOOLS_WRITE_UNREADABLE,
+        TOOLS_WRITE_REL_NOT_FOUND,
+        TOOLS_WRITE_DONE,
+        TOOLS_EDIT_SAME_STRINGS,
+        TOOLS_EDIT_CUT_REFUSED,
+        TOOLS_EDIT_LOSSY_REFUSED,
+        TOOLS_EDIT_NOT_FOUND,
+        TOOLS_EDIT_MANY_HITS,
+        TOOLS_EDIT_DONE,
+        TOOLS_PATCH_EMPTY,
+        TOOLS_PATCH_OVERWRITE_ROW,
+        TOOLS_PATCH_ADD_ROW,
+        TOOLS_PATCH_UPDATE_MISSING,
+        TOOLS_PATCH_EDIT_FAILED,
+        TOOLS_PATCH_TRANSACT_FAILED,
+        TOOLS_PATCH_DONE_HEADER,
+        TOOLS_REPORT_LINE,
+        TOOLS_CLONE_LOW_DISK,
+        TOOLS_CLONE_COPY_INTERRUPTED,
+        TOOLS_CLONE_TEST_ENTRY,
+        TOOLS_CLONE_PATHS_NOT_ARRAY,
+        GREP_PATTERN_INVALID,
+        GREP_MISSING_PATTERN,
+        GREP_MODE,
+        GREP_GLOB_NOTE,
+        GREP_HEADER,
+        GREP_NO_HITS,
+        GREP_STATS,
+        GREP_IGNORE_NOTE,
+        GREP_CUT_FILES,
+        GREP_CUT_PER_FILE,
+        GREP_CUT_MAX,
+        GREP_CUT_BUDGET,
+        GREP_LONG_LINES,
+        GREP_LOSSY_NOTE,
+        GREP_NO_IGNORE_NOTE,
+        SHELL_COMMAND_TOO_LONG,
+        SHELL_PORTS_TOO_MANY,
+        SHELL_PORT_NOT_NUMBER,
+        SHELL_PORT_OUT_OF_RANGE,
+        VM_QEMU_EXITED,
+        VM_QGA_CHANNEL,
+        VM_QGA_READ_TIMEOUT_FAILED,
+        VM_QGA_DISCONNECTED,
+        VM_QGA_BAD_JSON,
+        VM_QGA_SYNC_FAILED,
+        VM_QGA_NO_FILE_HANDLE,
+        VM_QGA_FENCE_WRITE_FAILED,
+        VM_QGA_NO_PID,
+        VM_QGA_NO_RETURN,
+        VM_QGA_EXEC_TIMEOUT,
+        VM_QGA_WRITE_ZERO,
+        VM_QGA_READ_NO_RETURN,
+        AGENT_CORE_OP_UNKNOWN_TOOL,
+        AGENT_STOPPED,
+        AGENT_CORE_OP_BAD_JSON,
+        AGENT_CORE_OP_NO_CALL,
+        AGENT_STOPPED_BATCH,
+        AGENT_REPEAT_ADVICE_PATCH,
+        AGENT_REPEAT_ADVICE_GENERIC,
+        AGENT_REPEAT_FAILURE_NOTE,
+        AGENT_LENGTH_TRUNCATED_LOG,
+        AGENT_ENVELOPE_NATIVE_LOG,
+        AGENT_ENVELOPE_NATIVE_REFUSED,
+        AGENT_NATIVE_ENVELOPE_REFUSED,
+        AGENT_MALFORMED_TRUNCATED_NOTE,
+        COLLAB_MEMBER_UNANSWERED,
     ];
 }
 

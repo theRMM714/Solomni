@@ -3,6 +3,7 @@
 //! 不管：进程拉起、围栏安装、guest 执行与输出截断（在 kernel 的 ProcessRunner / vm 的 guest）；围栏派生在 domain/fence.rs。
 //! 联动：由 collab 的成员循环在派发 `shell` 前调用；声明在 systools/tools.yaml，经 tools::api 导出。
 
+use crate::kernel::api::i18n::{Lang, render};
 use crate::kernel::api::note::Note;
 use crate::kernel::api::note::codes;
 use crate::units::business::tools::domain::schema::ToolSchema;
@@ -34,8 +35,12 @@ pub const MAX_LOCAL_PORTS: usize = 8;
 /// 返回：已补缺省（timeout_secs=120）的调用。
 /// 错误：参数不是 JSON、缺必填 / 类型不符（含不认识的参数）、命令超过 `MAX_COMMAND_CHARS`。
 pub fn parse(schema: &ToolSchema, args_json: &str) -> Result<ShellCall, String> {
-    let mut args: serde_json::Value =
-        serde_json::from_str(args_json).map_err(|e| format!("参数不是合法 JSON：{}", e))?;
+    let mut args: serde_json::Value = serde_json::from_str(args_json).map_err(|e| {
+        render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_BAD_JSON).arg("error", e),
+        )
+    })?;
     if let Err(fault) = schema.check_model(&args) {
         return Err(arg_fault_text(SHELL, schema, &fault));
     }
@@ -47,9 +52,11 @@ pub fn parse(schema: &ToolSchema, args_json: &str) -> Result<ShellCall, String> 
         .to_string();
     let count = script.chars().count();
     if count > MAX_COMMAND_CHARS {
-        return Err(format!(
-            "命令太长（{} 字符，上限 {}）：请先用 write 把脚本写进你的沙箱，再执行那个脚本（这条命令没有执行）。",
-            count, MAX_COMMAND_CHARS
+        return Err(render(
+            Lang::source(),
+            &Note::info(codes::SHELL_COMMAND_TOO_LONG)
+                .arg("count", count)
+                .arg("limit", MAX_COMMAND_CHARS),
         ));
     }
     let secs = args
@@ -71,24 +78,25 @@ fn parse_local_ports(args: &serde_json::Value) -> Result<Vec<u16>, String> {
         return Ok(Vec::new());
     };
     if arr.len() > MAX_LOCAL_PORTS {
-        return Err(format!(
-            "local_ports 最多 {} 个端口（这次给了 {} 个）：一个中继进程绑这么多监听没有意义，请只列测试真正要连的端口。",
-            MAX_LOCAL_PORTS,
-            arr.len()
+        return Err(render(
+            Lang::source(),
+            &Note::info(codes::SHELL_PORTS_TOO_MANY)
+                .arg("limit", MAX_LOCAL_PORTS)
+                .arg("given", arr.len()),
         ));
     }
     let mut out: Vec<u16> = Vec::with_capacity(arr.len());
     for item in arr {
         let Some(n) = item.as_u64() else {
-            return Err(format!(
-                "local_ports 的成员必须是端口号（整数 1-65535），这次给了 {}：这条调用没有执行。",
-                item
+            return Err(render(
+                Lang::source(),
+                &Note::info(codes::SHELL_PORT_NOT_NUMBER).arg("value", item),
             ));
         };
         if n == 0 || n > u64::from(u16::MAX) {
-            return Err(format!(
-                "local_ports 里的 {} 不是合法端口（1-65535）：这条调用没有执行。",
-                n
+            return Err(render(
+                Lang::source(),
+                &Note::info(codes::SHELL_PORT_OUT_OF_RANGE).arg("port", n),
             ));
         }
         let port = u16::try_from(n).unwrap_or_default();

@@ -137,7 +137,7 @@ fn refused_batch(plan: &[Planned]) -> Vec<CallDone> {
                 p.module.clone().unwrap_or_default(),
                 ToolOutcome::new(
                     false,
-                    "用户已停止：这一轮的工具调用**没有执行**。".to_string(),
+                    render(Lang::source(), &Note::info(codes::AGENT_STOPPED_BATCH)),
                 ),
                 Vec::new(),
                 None,
@@ -171,12 +171,23 @@ fn note_repeat_failures(rounds: &[Round], views: &mut [ToolCallView]) {
         if streak >= 2 {
             // 只有补丁才有 SEARCH/REPLACE：别的工具连着失败给通用建议，别硬塞补丁术语。
             let advice = if name == "patch" {
-                "先 read 目标文件，把要改的行连同缩进**整行照抄**进 SEARCH（别凭记忆写），再发一次。"
+                render(
+                    Lang::source(),
+                    &Note::info(codes::AGENT_REPEAT_ADVICE_PATCH),
+                )
             } else {
-                "先取证（read / list / grep）看清现状，再换一种做法重发，别原样重试。"
+                render(
+                    Lang::source(),
+                    &Note::info(codes::AGENT_REPEAT_ADVICE_GENERIC),
+                )
             };
-            view.output.push_str(&format!(
-                "\n（本回合 {name} 已连续失败 {streak} 次：{advice}）"
+            view.output.push('\n');
+            view.output.push_str(&render(
+                Lang::source(),
+                &Note::info(codes::AGENT_REPEAT_FAILURE_NOTE)
+                    .arg("name", &name)
+                    .arg("streak", streak)
+                    .arg("advice", advice),
             ));
         }
         seen.push((name, false));
@@ -383,11 +394,12 @@ pub fn converse_with(
         if truncated && let Some(t) = tools.as_deref_mut() {
             t.log.warn(
                 "engine::converse",
-                &format!(
-                    "模型输出被长度截断（finish_reason={}）：第 {} 轮，正文 {} 字",
-                    finish,
-                    rounds.len() + 1,
-                    raw.chars().count()
+                &render(
+                    Lang::source(),
+                    &Note::info(codes::AGENT_LENGTH_TRUNCATED_LOG)
+                        .arg("finish", &finish)
+                        .arg("round", rounds.len() + 1)
+                        .arg("chars", raw.chars().count()),
                 ),
             );
         }
@@ -473,10 +485,11 @@ pub fn converse_with(
             let c = &calls[0];
             ctx.log.warn(
                 "engine::converse",
-                &format!(
-                    "信封通道收到原生 tool_calls（{} 个，finish_reason={}）：不执行，落失败工具行",
-                    calls.len(),
-                    finish
+                &render(
+                    Lang::source(),
+                    &Note::info(codes::AGENT_ENVELOPE_NATIVE_LOG)
+                        .arg("count", calls.len())
+                        .arg("finish", &finish),
                 ),
             );
             let view = ToolCallView {
@@ -487,9 +500,15 @@ pub fn converse_with(
                 severity: crate::kernel::api::note::Severity::Error,
                 notes: Vec::new(),
                 args: c.args_json.clone(),
-                output: format!(
-                    "这一回合走**信封通道**，但供应商返回了原生工具调用（name={}，finish_reason={}）；核心没有执行。请把同样的调用写成信封重发：{{\"type\":\"tool\",\"name\":\"...\",\"args\":{{...}}}}。",
-                    c.name, finish
+                output: render(
+                    Lang::source(),
+                    &Note::info(codes::AGENT_ENVELOPE_NATIVE_REFUSED)
+                        .arg("name", &c.name)
+                        .arg("finish", &finish)
+                        .arg(
+                            "example",
+                            "{\"type\":\"tool\",\"name\":\"...\",\"args\":{...}}",
+                        ),
                 ),
                 call_id: String::new(),
                 reply: reply_id,
@@ -660,19 +679,22 @@ pub fn converse_with(
             {
                 if let Some(inv) = reply.tools.first().cloned() {
                     let view = ToolCallView {
-                            speaker: speaker.to_string(),
-                            module: inv.module.clone().unwrap_or_default(),
-                            name: inv.name.clone(),
-                            ok: false,
-                            severity: crate::kernel::api::note::Severity::Error,
-                            notes: Vec::new(),
-                            args: inv.args_json.clone(),
-                            output: "这条通道用**原生工具调用**：正文里的 JSON 信封不会被当成调用执行。需要工具时请直接发起工具调用（一次可以发起多个）。".to_string(),
-                            call_id: String::new(),
-                            reply: reply_id,
-                            observations: Vec::new(),
-                            shell: None,
-                        };
+                        speaker: speaker.to_string(),
+                        module: inv.module.clone().unwrap_or_default(),
+                        name: inv.name.clone(),
+                        ok: false,
+                        severity: crate::kernel::api::note::Severity::Error,
+                        notes: Vec::new(),
+                        args: inv.args_json.clone(),
+                        output: render(
+                            Lang::source(),
+                            &Note::info(codes::AGENT_NATIVE_ENVELOPE_REFUSED),
+                        ),
+                        call_id: String::new(),
+                        reply: reply_id,
+                        observations: Vec::new(),
+                        shell: None,
+                    };
                     on_tool(&view);
                     // 这条没有合法原生 id（模型是手写的信封）：走文本形状，不能发 role=tool。
                     let msgs_of = reply_msgs(mode, &dialog_raw, std::slice::from_ref(&view));
@@ -718,7 +740,10 @@ pub fn converse_with(
                 // 供应商说是长度截断：那"写坏 JSON"就不是模型的错，改法也不同（分次写/拆小步骤）。
                 if truncated {
                     why.push('\n');
-                    why.push_str("注意：这次输出是**被供应商按输出长度截断的**（finish_reason=length），不是你 JSON 写坏了——请把内容分次写，或把这一步拆小。");
+                    why.push_str(&render(
+                        Lang::source(),
+                        &Note::info(codes::AGENT_MALFORMED_TRUNCATED_NOTE),
+                    ));
                 }
                 let view = ToolCallView {
                     speaker: speaker.to_string(),

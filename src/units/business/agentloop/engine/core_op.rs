@@ -100,9 +100,9 @@ pub fn core_operation(
     // 入口工具必须来自 `CORE_OP_TOOLS`：提示词段、载荷契约与这份名单对不上就是装配错误，
     // 不静默放行（写错名字会让声明面缺一条，模型只能瞎猜）。
     if !CORE_OP_TOOLS.contains(&tool) {
-        return Err(format!(
-            "核心操作的入口工具不在清单里：{}（见 core_op::CORE_OP_TOOLS）",
-            tool
+        return Err(render(
+            Lang::source(),
+            &Note::info(codes::AGENT_CORE_OP_UNKNOWN_TOOL).arg("tool", tool),
         ));
     }
     // 声明面按**通道形态**给：原生通道才声明（信封通道的模型看提示词里的工具说明）。
@@ -186,7 +186,7 @@ pub fn core_operation(
         };
         // 停止优先：已取消的调用不得再解析载荷、执行核实工具或进入下一轮。
         if done.cancelled || cancel.is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed)) {
-            return Err("已停止".to_string());
+            return Err(render(Lang::source(), &Note::info(codes::AGENT_STOPPED)));
         }
         if let Some(err) = done.error {
             return Err(err);
@@ -194,8 +194,15 @@ pub fn core_operation(
         let parsed = crate::units::business::llm::api::parse(&done.raw);
         // native：结构化槽位里找这个名字的调用。
         if let Some(c) = done.calls.iter().find(|c| c.name == tool) {
-            let payload: serde_json::Value = serde_json::from_str(&c.args_json)
-                .map_err(|e| format!("{} 的参数不是合法 JSON（{}）：{}", tool, e, c.args_json))?;
+            let payload: serde_json::Value = serde_json::from_str(&c.args_json).map_err(|e| {
+                render(
+                    Lang::source(),
+                    &Note::info(codes::AGENT_CORE_OP_BAD_JSON)
+                        .arg("tool", tool)
+                        .arg("error", e)
+                        .arg("args", &c.args_json),
+                )
+            })?;
             // **推这一轮的事实**：它调了什么、带了什么参数、模型怎么想的。
             for row in core_rows(
                 tool,
@@ -223,8 +230,15 @@ pub fn core_operation(
         }
         // 手写信封：正文里的信封里找。
         if let Some(t) = parsed.tools.iter().find(|t| t.name == tool) {
-            let payload: serde_json::Value = serde_json::from_str(&t.args_json)
-                .map_err(|e| format!("{} 的参数不是合法 JSON（{}）：{}", tool, e, t.args_json))?;
+            let payload: serde_json::Value = serde_json::from_str(&t.args_json).map_err(|e| {
+                render(
+                    Lang::source(),
+                    &Note::info(codes::AGENT_CORE_OP_BAD_JSON)
+                        .arg("tool", tool)
+                        .arg("error", e)
+                        .arg("args", &t.args_json),
+                )
+            })?;
             for row in core_rows(
                 tool,
                 crate::units::business::transcript::api::ToolCallView {
@@ -268,10 +282,11 @@ pub fn core_operation(
         let ctx = match verify.as_deref_mut() {
             Some(c) => c,
             None => {
-                return Err(format!(
-                    "没有调用 {}（核心操作必须走工具调用）：{}",
-                    tool,
-                    head_chars(&done.raw, 200)
+                return Err(render(
+                    Lang::source(),
+                    &Note::info(codes::AGENT_CORE_OP_NO_CALL)
+                        .arg("tool", tool)
+                        .arg("raw", head_chars(&done.raw, 200)),
                 ));
             }
         };
@@ -280,10 +295,11 @@ pub fn core_operation(
             .filter(|(_, n, _)| face_ids.iter().any(|f| f == n) && ctx.is_readonly(n))
             .collect();
         if readonly.is_empty() {
-            return Err(format!(
-                "没有调用 {}（核心操作必须走工具调用）：{}",
-                tool,
-                head_chars(&done.raw, 200)
+            return Err(render(
+                Lang::source(),
+                &Note::info(codes::AGENT_CORE_OP_NO_CALL)
+                    .arg("tool", tool)
+                    .arg("raw", head_chars(&done.raw, 200)),
             ));
         }
         let mut views: Vec<crate::units::business::transcript::api::ToolCallView> = Vec::new();

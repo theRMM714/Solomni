@@ -151,8 +151,13 @@ fn clone(sb: &Bench, io: &dyn SysIo, args: &Value, target: &Path, label: &str) -
     if let Some((total, free)) = io.volume(&sb.private)
         && !headroom_ok(total, free, estimate)
     {
-        return fail(format!(
-            "磁盘余量不足：克隆约需 {estimate} 字节，当前剩余 {free} / 共 {total}；克隆后须至少保留 {MIN_FREE_PERCENT}% 余量。请用 paths 收窄范围。"
+        return fail(render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_CLONE_LOW_DISK)
+                .arg("estimate", estimate)
+                .arg("free", free)
+                .arg("total", total)
+                .arg("percent", MIN_FREE_PERCENT),
         ));
     }
     // 守卫过后清旧副本，保证忠实快照无残留（清旧在守卫之后，余量不足不会毁掉已有副本）。
@@ -183,8 +188,11 @@ fn clone(sb: &Bench, io: &dyn SysIo, args: &Value, target: &Path, label: &str) -
             Ok(CopyMethod::Reflink) => reflink += 1,
             Ok(CopyMethod::Full) => {}
             Err(e) => {
-                return fail(format!(
-                    "复制中断：{rel} 失败：{e}；它前面的已拷，后面的未动"
+                return fail(render(
+                    Lang::source(),
+                    &Note::info(codes::TOOLS_CLONE_COPY_INTERRUPTED)
+                        .arg("rel", rel)
+                        .arg("error", e),
                 ));
             }
         }
@@ -192,7 +200,7 @@ fn clone(sb: &Bench, io: &dyn SysIo, args: &Value, target: &Path, label: &str) -
         bytes += sz;
     }
     let method = if copied == 0 {
-        "无"
+        "none"
     } else if reflink == copied {
         "cow"
     } else if reflink == 0 {
@@ -221,8 +229,12 @@ fn clone(sb: &Bench, io: &dyn SysIo, args: &Value, target: &Path, label: &str) -
             &Note::info(codes::TOOLS_CLONE_MISSING_PATHS).arg("missing", missing.join(", ")),
         ));
     }
-    out.push_str(&format!(
-        "\n测试入口：cd {CLONE_DIR}/{label}（shell 在私有沙箱内跑，共享区零改动）"
+    out.push('\n');
+    out.push_str(&render(
+        Lang::source(),
+        &Note::info(codes::TOOLS_CLONE_TEST_ENTRY)
+            .arg("dir", CLONE_DIR)
+            .arg("label", label),
     ));
     ToolOutcome::new(true, out)
 }
@@ -237,12 +249,18 @@ fn parse_paths(args: &Value) -> Result<Vec<String>, String> {
         return Ok(Vec::new());
     }
     let Some(arr) = v.as_array() else {
-        return Err("paths 必须是路径字符串数组".to_string());
+        return Err(render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_CLONE_PATHS_NOT_ARRAY),
+        ));
     };
     let mut out = Vec::new();
     for item in arr {
         let Some(s) = item.as_str() else {
-            return Err("paths 里每一项都必须是路径字符串".to_string());
+            return Err(render(
+                Lang::source(),
+                &Note::info(codes::TOOLS_PATHS_NOT_STRING),
+            ));
         };
         out.push(clean_rel(s)?);
     }
