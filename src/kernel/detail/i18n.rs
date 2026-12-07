@@ -336,14 +336,19 @@ mod tests {
             assert!(text.contains("可写 /work;/tmp"), "路径清单原样：{text}");
             assert!(text.contains("只读根 3 个"), "数字原样：{text}");
         }
-        let raw = Note::info(codes::SHELL_PLACE).arg("cwd", "/a;/b").arg("secs", 1);
+        let raw = Note::info(codes::SHELL_PLACE)
+            .arg("cwd", "/a;/b")
+            .arg("secs", 1);
         assert!(render(zh(), &raw).contains("cwd /a;/b"));
     }
 
     /// 目的：fence.unmet 的 missing 稳定 id 列表渲染成可读词（; 分隔 → 、 连），稳定 id 本身不进正文。
     #[test]
     fn fence_unmet_renders_missing_ids_as_words() {
-        let text = render(zh(), &Note::error(codes::FENCE_UNMET).arg("missing", "fs;net"));
+        let text = render(
+            zh(),
+            &Note::error(codes::FENCE_UNMET).arg("missing", "fs;net"),
+        );
         assert!(text.contains("文件系统围栏、网络围栏"), "{text}");
         assert!(!text.contains("fs;net"), "稳定 id 不进正文：{text}");
         let one = render(zh(), &Note::error(codes::FENCE_UNMET).arg("missing", "env"));
@@ -353,28 +358,77 @@ mod tests {
     /// 目的：机制裁决按码渲染——原因枚举成词、机制原样错误作字段透传（探针/日志开发者通道）。
     #[test]
     fn fence_mech_renders_reason_as_word() {
-        let text = render(zh(), &Note::error(codes::FENCE_MECH_UNAVAILABLE).arg("reason", "win-profile").arg("detail", "：拒绝访问"));
+        let text = render(
+            zh(),
+            &Note::error(codes::FENCE_MECH_UNAVAILABLE)
+                .arg("reason", "win-profile")
+                .arg("detail", "：拒绝访问"),
+        );
         assert!(text.contains("容器 profile 建不起来"), "{text}");
         assert!(text.contains("：拒绝访问"), "机制原样错误透传：{text}");
         assert!(!text.contains("win-profile"), "稳定 id 不进正文：{text}");
-        let nofs = render(zh(), &Note::error(codes::FENCE_MECH_UNAVAILABLE).arg("reason", "no-fs").arg("detail", ""));
+        let nofs = render(
+            zh(),
+            &Note::error(codes::FENCE_MECH_UNAVAILABLE)
+                .arg("reason", "no-fs")
+                .arg("detail", ""),
+        );
         assert!(nofs.contains("本平台没有接入文件系统围栏"), "{nofs}");
-        let broken = render(zh(), &Note::error(codes::FENCE_MECH_BROKEN).arg("reason", "install").arg("detail", "：e"));
-        assert!(broken.starts_with("[围栏] 围栏机制装不上：机制安装失败"), "{broken}");
+        let broken = render(
+            zh(),
+            &Note::error(codes::FENCE_MECH_BROKEN)
+                .arg("reason", "install")
+                .arg("detail", "：e"),
+        );
+        assert!(
+            broken.starts_with("[围栏] 围栏机制装不上：机制安装失败"),
+            "{broken}"
+        );
     }
 
     /// 目的：能力层业务句按码渲染——工具行状态枚举成词、结果抬头与转录标记都进目录（模型通道源语言）。
     #[test]
     fn business_sentences_render_from_codes() {
-        let ok = render(zh(), &Note::info(codes::TOOLS_RESULT).arg("label", "read").arg("status", "ok"));
+        let ok = render(
+            zh(),
+            &Note::info(codes::TOOLS_RESULT)
+                .arg("label", "read")
+                .arg("status", "ok"),
+        );
         assert_eq!(ok, "工具 read → 成功");
-        let fail = render(zh(), &Note::info(codes::TOOLS_RESULT).arg("label", "read").arg("status", "fail"));
+        let fail = render(
+            zh(),
+            &Note::info(codes::TOOLS_RESULT)
+                .arg("label", "read")
+                .arg("status", "fail"),
+        );
         assert_eq!(fail, "工具 read → 失败");
-        assert_eq!(render(zh(), &Note::info(codes::TOOLS_RESULT_HEADER).arg("label", "read")), "[工具结果] read");
-        assert_eq!(render(zh(), &Note::info(codes::TRANSCRIPT_CUT)), "（已中断）");
-        assert_eq!(render(zh(), &Note::info(codes::TRANSCRIPT_TRUNCATED)), "（本段被输出长度截断）");
-        assert_eq!(render(zh(), &Note::info(codes::COLLAB_ENVELOPE_MISSING)), "　（信封缺失，按发言收录）");
-        assert!(render(zh(), &Note::info(codes::AGENT_ENVELOPE_REPAIRED).arg("what", "补了 id")).starts_with("[信封修复] 补了 id；"));
+        assert_eq!(
+            render(
+                zh(),
+                &Note::info(codes::TOOLS_RESULT_HEADER).arg("label", "read")
+            ),
+            "[工具结果] read"
+        );
+        assert_eq!(
+            render(zh(), &Note::info(codes::TRANSCRIPT_CUT)),
+            "（已中断）"
+        );
+        assert_eq!(
+            render(zh(), &Note::info(codes::TRANSCRIPT_TRUNCATED)),
+            "（本段被输出长度截断）"
+        );
+        assert_eq!(
+            render(zh(), &Note::info(codes::COLLAB_ENVELOPE_MISSING)),
+            "　（信封缺失，按发言收录）"
+        );
+        assert!(
+            render(
+                zh(),
+                &Note::info(codes::AGENT_ENVELOPE_REPAIRED).arg("what", "补了 id")
+            )
+            .starts_with("[信封修复] 补了 id；")
+        );
     }
 
     /// 目的：语言协商——精确匹配 > 主语言 > 源语言；设置优先于环境变量。

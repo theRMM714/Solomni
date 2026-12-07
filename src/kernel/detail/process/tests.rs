@@ -375,7 +375,12 @@ fn fence_run_policy_refuses_missing_requirements_until_degraded() {
         .check_run(&strict, &allow_net, false)
         .expect_err("文件系统仍缺");
     assert_eq!(err.code, crate::kernel::contracts::note::codes::FENCE_UNMET);
-    assert_eq!(err.args.get("missing").map(String::as_str), Some("fs"), "{:?}", err);
+    assert_eq!(
+        err.args.get("missing").map(String::as_str),
+        Some("fs"),
+        "{:?}",
+        err
+    );
 }
 
 /// 机器级授权是运行期事实：同一份 `SandboxMode` 不重建，开关授权要立刻改变路径围栏的裁决。

@@ -97,7 +97,10 @@ fn selfcheck_injection_switch_reports_env_unavailable() {
     }
     match injected {
         FenceVerdict::EnvUnavailable(note) => {
-            assert_eq!(note.code, crate::kernel::contracts::note::codes::FENCE_MECH_UNAVAILABLE);
+            assert_eq!(
+                note.code,
+                crate::kernel::contracts::note::codes::FENCE_MECH_UNAVAILABLE
+            );
             assert_eq!(
                 note.args.get("reason").map(String::as_str),
                 Some("selfcheck"),

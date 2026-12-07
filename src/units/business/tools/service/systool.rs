@@ -331,7 +331,10 @@ fn delete(
         };
         if !matches!(&place, Area::Private) {
             let why = match &place {
-                Area::Shared => render(Lang::source(), &Note::info(codes::TOOLS_DELETE_SHARED_REDIRECT)),
+                Area::Shared => render(
+                    Lang::source(),
+                    &Note::info(codes::TOOLS_DELETE_SHARED_REDIRECT),
+                ),
                 Area::Module(_) => render(Lang::source(), &Note::info(codes::TOOLS_DELETE_MODULE)),
                 Area::Private => unreachable!(),
             };

@@ -7,7 +7,7 @@ use super::{
     Capability, Cause, FENCE_FAILED, FencePrep, FenceStep, FenceVerdict, Piece, Sink, shell_command,
 };
 use crate::kernel::contracts::fence::FencePlan;
-use crate::kernel::contracts::note::{codes, Note};
+use crate::kernel::contracts::note::{Note, codes};
 use crate::kernel::detail::container::{
     first_component_under, module_capability_sid, workspace_capability_sid,
 };
@@ -540,19 +540,31 @@ pub fn effective_paths(fs: bool, net: bool, write_allowed: bool) -> (bool, bool)
 pub fn verify(spec: &FencePlan, _command: &str) -> FenceVerdict {
     let name = container_name(spec);
     if let Err(e) = ensure_profile(&name) {
-        return FenceVerdict::EnvUnavailable(Note::error(codes::FENCE_MECH_UNAVAILABLE).arg("reason", "win-profile").arg("detail", format!("：{}", e)));
+        return FenceVerdict::EnvUnavailable(
+            Note::error(codes::FENCE_MECH_UNAVAILABLE)
+                .arg("reason", "win-profile")
+                .arg("detail", format!("：{}", e)),
+        );
     }
     if spec.net.on()
         && let Err(e) = internet_client_sid(true)
     {
-        return FenceVerdict::Broken(Note::error(codes::FENCE_MECH_BROKEN).arg("reason", "win-net").arg("detail", format!("：{}", e)));
+        return FenceVerdict::Broken(
+            Note::error(codes::FENCE_MECH_BROKEN)
+                .arg("reason", "win-net")
+                .arg("detail", format!("：{}", e)),
+        );
     }
     match container_sid(&name) {
         Ok(sid) => {
             free_sid(sid);
             FenceVerdict::Enforced
         }
-        Err(e) => FenceVerdict::Broken(Note::error(codes::FENCE_MECH_BROKEN).arg("reason", "win-sid").arg("detail", format!("：{}", e))),
+        Err(e) => FenceVerdict::Broken(
+            Note::error(codes::FENCE_MECH_BROKEN)
+                .arg("reason", "win-sid")
+                .arg("detail", format!("：{}", e)),
+        ),
     }
 }
 
