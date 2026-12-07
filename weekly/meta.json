@@ -1,0 +1,11 @@
+{
+  "run": "5",
+  "sha": "fa0a7367ca5ef9ed14eb104a43531fbfad3c4c33",
+  "at": "2026-12-07T16:42:43.240Z",
+  "scope": "weekly",
+  "unit": null,
+  "status": "missed",
+  "exitCode": 2,
+  "summary": "0/5 110 mutants tested in 2h: 27 missed, 81 caught, 2 unviable；1/5 110 mutants tested in 2h: 50 missed, 47 caught, 13 unviable；2/5 110 mutants tested in 2h: 27 missed, 75 caught, 8 unviable；3/5 110 mutants tested in 2h: 61 missed, 41 caught, 8 unviable；4/5 109 mutants tested in 2h: 37 missed, 62 caught, 9 unviable, 1 timeouts",
+  "ms": 7127639
+}
