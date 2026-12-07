@@ -1,5 +1,5 @@
 //! 目的：外部进程围栏的**可达范围契约**在 Windows 上的真机证据（T4）。
-//! 管：授权过的容器里 PATH 名解释器目录可达、模块内程序与数据可达（正对照）、模块外绝对路径程序不可达、
+//! 管：授权过的容器里 PATH 名解释器目录可达、模块内程序与数据可达（正对照）、模块外绝对路径程序不可达、plain 共享树可写、
 //!   模块外数据读不到（`READ-DENIED`）；解释器用夹具自备的那一份（PATH 上共享的 node 目录会被同一批
 //!   真机用例并发授权与还原，不能当成稳定输入）。
 //! 不管：容器机制本身（`probes/container.rs`）、能力 SID 的可授权性（`probes/capability.rs`）、
@@ -216,4 +216,73 @@ fn module_programs_and_data_stay_inside_the_fence() {
     cleanup
         .clean_now()
         .expect("围栏可达范围夹具应当按根收尾成功");
+}
+
+/// 目的：【真机】plain（单树直写）契约在 Windows 容器围栏下的写面证据：共享树就是可写工作树，
+///   写得进、读得到，根外写不进。与 versioned「共享区只读、在 rw 之外」相反。
+/// 约束：会写本机目录 ACL 与建 AppContainer profile，只在 `--fence-live` 下跑；缺环境记 `[探针]`（不是通过）。
+///   夹具根是产品内部根（scratch 落在 target/ 下）：外部根的 host 围栏拒由能力层 fences_owned_targets 钉住，不在本探针。
+#[test]
+fn plain_shared_tree_is_writable_inside_the_fence() {
+    use crate::probe::{job_json_home, run_launcher};
+    if skip_unless_live("plain_shared_tree_is_writable_inside_the_fence") {
+        return;
+    }
+    let root = scratch("fence-plain-shared");
+    let cleanup = fence_cleanup(&root);
+    let shared = root.join("shared");
+    let outside = root.join("outside");
+    std::fs::create_dir_all(&shared).expect("建共享树");
+    std::fs::create_dir_all(&outside).expect("建根外目录");
+    let planted = shared.join("planted.txt");
+    std::fs::write(&planted, "SHARED-CONTENT\n").expect("写共享树数据");
+
+    // plain 运行期形态：共享树就是可写根（home），product_home 钉在夹具根（内部根）。
+    let spec = job_json_home(
+        std::slice::from_ref(&shared),
+        &shared,
+        "fence-plain-shared",
+        true,
+        &root,
+    );
+    let first = format!("echo ok > \"{}\"", shared.join("out.txt").display());
+    let (gcode, gout, gerr) = prepare_fence_env(&spec, &first, &[]);
+    if prepare_was_refused(&gerr) {
+        eprintln!(
+            "[探针] 本机写不了围栏授权，跳过 plain 共享树写面契约：{}",
+            gerr.trim()
+        );
+        return;
+    }
+    assert_eq!(gcode, Some(0), "围栏授权应当授上：{}{}", gout, gerr);
+
+    // ① 共享树里写得进（versioned 下这一写会被挡）。
+    let (code, out, err) = run_launcher(&spec, &first);
+    assert_eq!(code, Some(0), "plain：共享树要写得进：{}{}", out, err);
+    assert!(
+        shared.join("out.txt").exists(),
+        "plain：共享树要写得进：{}{}",
+        out,
+        err
+    );
+
+    // ② 共享树里读得到。
+    let read = format!("type \"{}\"", planted.display());
+    let (rc, ro, re) = run_launcher(&spec, &read);
+    assert!(
+        ro.contains("SHARED-CONTENT"),
+        "plain：共享树要读得到：{}{}",
+        ro,
+        re
+    );
+    assert_eq!(rc, Some(0), "{}{}", ro, re);
+
+    // ③ 根外写不进（对照：围栏仍在收窄，plain 不是把围栏拆了）。
+    let target = outside.join("pwn.txt");
+    let (_wc, _wo, _we) = run_launcher(&spec, &format!("echo x > \"{}\"", target.display()));
+    assert!(!target.exists(), "plain：共享树之外不该写得进");
+
+    cleanup
+        .clean_now()
+        .expect("plain 共享树夹具应当按根收尾成功");
 }
