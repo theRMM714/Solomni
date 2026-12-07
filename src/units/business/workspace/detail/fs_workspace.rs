@@ -78,7 +78,6 @@ impl FsWorkspace {
     fn dir(&self, workspace: &str) -> PathBuf {
         self.roots.join(workspace)
     }
-
 }
 
 /// 锁文件名的稳定摘要：只求同一文本得到同一名字，不承担版本库的内容寻址。

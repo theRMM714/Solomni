@@ -127,6 +127,7 @@ export function workspaceRow(ws) {
  * 重命名只换显示名（存储键与会话绑定不动）；更改根目录把共享区换绑到另一个路径，同目录移动/改名无缝。
  * 在文件夹显示拉起宿主文件管理器定位到共享区根（产品内工作区定位到产品内共享区）。 */
 export function workspaceMenu(ws) {
+  /** @type {Array<{label?: string, icon?: string, disabled?: boolean, reason?: string, sep?: boolean, danger?: boolean, onClick?: () => void}>} */
   const items = [
     { label: '在这个工作区开会话', icon: 'plus', onClick: () => openWizard(ws) },
     { label: '重命名工作区', icon: 'pencil', onClick: () => renameWorkspace(ws) },

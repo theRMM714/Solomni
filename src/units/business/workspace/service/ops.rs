@@ -231,7 +231,10 @@ impl WorkspaceService {
             return Err(format!(
                 "新根 {} 与原根 {} 不是同一个目录（落点身份不同）：确认要换绑到另一个目录再重试（confirm=true）",
                 resolved.display(),
-                top.root.as_ref().map(|r| r.display().to_string()).unwrap_or_default()
+                top.root
+                    .as_ref()
+                    .map(|r| r.display().to_string())
+                    .unwrap_or_default()
             ));
         }
         top.root = Some(resolved);

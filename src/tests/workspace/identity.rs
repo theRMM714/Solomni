@@ -306,10 +306,7 @@ fn rebind_refuses_occupied_root_and_inner_workspace() {
         .layout
         .create(&spec(None, Some(dir2.clone())), &ctx, &*ws.bench)
         .expect("建工作区");
-    let err = ws
-        .layout
-        .rebind_root(&a.id, &dir2, &ctx, true)
-        .unwrap_err();
+    let err = ws.layout.rebind_root(&a.id, &dir2, &ctx, true).unwrap_err();
     assert!(err.contains("一个根只对应一个工作区"), "{err}");
     let inner = ws
         .layout
@@ -397,10 +394,11 @@ fn shared_root_addresses_external_root_and_reports_missing() {
     };
     dirs.write(&inner).expect("写台账");
     assert!(
-        dirs.shared_root(&inner).expect("产品内寻址").ends_with("work"),
+        dirs.shared_root(&inner)
+            .expect("产品内寻址")
+            .ends_with("work"),
         "产品内共享区 = <工作区>/work"
     );
     assert!(!dirs.root_missing("inner"), "产品内永不失联");
     let _ = std::fs::remove_dir_all(&base);
 }
-

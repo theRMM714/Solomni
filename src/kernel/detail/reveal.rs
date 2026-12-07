@@ -17,13 +17,13 @@ pub fn reveal_command(path: &Path) -> (&'static str, Vec<std::ffi::OsString>) {
 /// 错误：前置不成立（不存在 / 不是目录）或拉不起进程时如实报错。
 /// 约束：不看退出码（explorer.exe 成功也退 1）；Unix 用线程收尸避免僵尸，不阻塞调用方。
 pub fn reveal_in_folder(path: &Path) -> Result<(), String> {
-    let meta = std::fs::metadata(path)
-        .map_err(|e| format!("打不开目录：{}（{}）", path.display(), e))?;
+    let meta =
+        std::fs::metadata(path).map_err(|e| format!("打不开目录：{}（{}）", path.display(), e))?;
     if !meta.is_dir() {
         return Err(format!("不是目录：{}", path.display()));
     }
     let (program, args) = reveal_command(path);
-    let child = Command::new(program)
+    let mut child = Command::new(program)
         .args(&args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
