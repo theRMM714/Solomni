@@ -729,6 +729,26 @@ impl Core {
         self.work.open_workspace(spec, self.probe.as_ref())
     }
 
+    /// 目的：改工作区显示名（动作面 `rename_workspace` 的落点）——id 不动，会话引用不受影响。
+    pub fn rename_workspace(
+        &self,
+        id: &str,
+        name: &str,
+    ) -> Result<crate::units::business::work::api::WorkspaceView, String> {
+        self.work.rename_workspace(id, name)
+    }
+
+    /// 目的：换工作区的外部根（动作面 `rebind_workspace_root` 的落点）——身份不同须确认。
+    pub fn rebind_workspace_root(
+        &self,
+        id: &str,
+        root: &std::path::Path,
+        confirm: bool,
+    ) -> Result<crate::units::business::work::api::WorkspaceView, String> {
+        self.work
+            .rebind_workspace_root(id, root, confirm, self.probe.as_ref())
+    }
+
     /// 目的：删掉一个工作区连同它下面的全部会话（动作面 `delete_workspace` 的落点）。
     pub fn delete_workspace(&mut self, id: &str) -> Result<serde_json::Value, String> {
         // 先逐个删树根会话：子会话、树目录与空工作区回收都在生命周期那条链上。

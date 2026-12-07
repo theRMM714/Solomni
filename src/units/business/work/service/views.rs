@@ -36,6 +36,7 @@ impl Work {
                 .unwrap_or_default(),
             trees: self.workspace.trees(&top.id).unwrap_or_default(),
             created_at: top.created_at,
+            root_missing: self.workspace.root_missing(&top.id),
         })
     }
 

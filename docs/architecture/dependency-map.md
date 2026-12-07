@@ -18,17 +18,17 @@ flowchart RL
   R2["环 2 · 状态与机制<br/>20 个单元"]
   R3["环 3 · 用例<br/>9 个单元"]
   R2 -->|"112 处 / 26 对"| R1
-  R3 -->|"124 处 / 18 对"| R1
-  R3 -->|"632 处 / 86 对"| R2
+  R3 -->|"125 处 / 18 对"| R1
+  R3 -->|"634 处 / 86 对"| R2
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
 | 环 2 · 状态与机制 | 环 1 · 纯 | 26 | 112 |
-| 环 3 · 用例 | 环 1 · 纯 | 18 | 124 |
-| 环 3 · 用例 | 环 2 · 状态与机制 | 86 | 632 |
+| 环 3 · 用例 | 环 1 · 纯 | 18 | 125 |
+| 环 3 · 用例 | 环 2 · 状态与机制 | 86 | 634 |
 
-> 3 种跨环边、130 对单元、868 处引用；本段由 `tests/gates/structure/layers.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨环边、130 对单元、871 处引用；本段由 `tests/gates/structure/layers.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-rings -->
 
 ## 二、同环：没有层，只有先后
@@ -87,7 +87,7 @@ flowchart RL
 | 环 2 · 状态与机制 | `versions` | `workspace` | 1 |
 | 环 2 · 状态与机制 | `vm` | `vmstore` | 1 |
 | 环 3 · 用例 | `runtime` | `turn` | 21 |
-| 环 3 · 用例 | `runtime` | `work` | 15 |
+| 环 3 · 用例 | `runtime` | `work` | 17 |
 | 环 3 · 用例 | `work` | `conversation` | 12 |
 | 环 3 · 用例 | `turn` | `conversation` | 9 |
 | 环 3 · 用例 | `runtime` | `conversation` | 7 |
@@ -147,7 +147,7 @@ flowchart RL
 | `collab` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 27 |
 | `work` | `sandbox` | 环 3 · 用例 → 环 2 · 状态与机制 | 26 |
 | `turn` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 25 |
-| `work` | `workspace` | 环 3 · 用例 → 环 2 · 状态与机制 | 21 |
+| `work` | `workspace` | 环 3 · 用例 → 环 2 · 状态与机制 | 23 |
 | `collab` | `taskchain` | 环 3 · 用例 → 环 1 · 纯 | 19 |
 | `runtime` | `registry_model` | 环 3 · 用例 → 环 1 · 纯 | 18 |
 | `runtime` | `catalog` | 环 3 · 用例 → 环 2 · 状态与机制 | 18 |
@@ -164,6 +164,7 @@ flowchart RL
 | `runtime` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 11 |
 | `turn` | `llm` | 环 3 · 用例 → 环 2 · 状态与机制 | 9 |
 | `work` | `vm` | 环 3 · 用例 → 环 2 · 状态与机制 | 9 |
+| `work` | `exec_model` | 环 3 · 用例 → 环 1 · 纯 | 9 |
 | `work` | `turn_state` | 环 3 · 用例 → 环 2 · 状态与机制 | 9 |
 | `conversation` | `registry_model` | 环 3 · 用例 → 环 1 · 纯 | 8 |
 | `maintenance` | `vmstore` | 环 3 · 用例 → 环 2 · 状态与机制 | 8 |
@@ -171,7 +172,6 @@ flowchart RL
 | `runtime` | `llm` | 环 3 · 用例 → 环 2 · 状态与机制 | 8 |
 | `runtime` | `versions` | 环 3 · 用例 → 环 2 · 状态与机制 | 8 |
 | `work` | `versions` | 环 3 · 用例 → 环 2 · 状态与机制 | 8 |
-| `work` | `exec_model` | 环 3 · 用例 → 环 1 · 纯 | 8 |
 | `runtime` | `session_model` | 环 3 · 用例 → 环 2 · 状态与机制 | 7 |
 | `turn` | `workspace` | 环 3 · 用例 → 环 2 · 状态与机制 | 7 |
 | `turn` | `registry_model` | 环 3 · 用例 → 环 1 · 纯 | 7 |

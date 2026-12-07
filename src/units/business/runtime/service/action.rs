@@ -129,6 +129,25 @@ impl Handle {
                 let out = self.call(move |core| core.delete_workspace(&id))?;
                 Ok(Acted::Done(out))
             }
+            "rename_workspace" => {
+                // 只改显示名：id 是内部存储键不动，会话按 id 的引用不受影响；显示名允许重名。
+                let id = s("workspace");
+                let name = s("name");
+                let view = self.call(move |core| core.rename_workspace(&id, &name))?;
+                Ok(Acted::Done(serde_json::json!(view)))
+            }
+            "rebind_workspace_root" => {
+                // 换外部根：落点身份相同无缝换绑；身份不同须 confirm 显式确认（真的是另一个目录）。
+                let id = s("workspace");
+                let root = std::path::PathBuf::from(s("root"));
+                let confirm = args
+                    .get("confirm")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let view =
+                    self.call(move |core| core.rebind_workspace_root(&id, &root, confirm))?;
+                Ok(Acted::Done(serde_json::json!(view)))
+            }
             "send_message" => {
                 // 整段输入恰好是 `/compact`：命令走动作，不把命令本身发给模型。
                 // 服务端收口，Web 旧缓存 / CLI 直接输入也能触发。

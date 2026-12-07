@@ -268,6 +268,11 @@ impl WorkspaceStore for InMemoryWorkspace {
         // 内存实现不落锁文件；要观察外部共享区那把锁的用例走真实 FsWorkspace。
         Ok(None)
     }
+
+    fn root_missing(&self, _workspace: &str) -> bool {
+        // 失联是宿主事实（目录在不在），内存替身不碰盘：恒报不失联；要观察失联态的用例走真实 FsWorkspace。
+        false
+    }
 }
 
 /// 目的：内存版本库：文件原语 + 内容寻址对象、提交记录、head 与各 agent 的拉取基线。键一律用「根路径字符串|相对键」，与真实适配器同一份语义，供端口契约测试与协调业务用例使用。

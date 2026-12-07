@@ -210,6 +210,31 @@ impl Work {
         self.workspace_view(&top)
     }
 
+    /// 目的：改工作区显示名（动作面 `rename_workspace` 的落点）——id 不动，会话引用不受影响。
+    pub(crate) fn rename_workspace(&self, id: &str, name: &str) -> Result<WorkspaceView, String> {
+        let top = self.workspace.rename(id, name)?;
+        self.workspace_view(&top)
+    }
+
+    /// 目的：换工作区的外部根（动作面 `rebind_workspace_root` 的落点）——外部根按**虚拟侧**过策略（与开工作区同源）。
+    /// 约束：落点身份相同无缝换绑；身份不同须确认；一根一工作区由 workspace 用例守卫。
+    pub(crate) fn rebind_workspace_root(
+        &self,
+        id: &str,
+        root: &std::path::Path,
+        confirm: bool,
+        probe: &dyn HostProbe,
+    ) -> Result<WorkspaceView, String> {
+        let product = crate::units::business::workspace::api::product_root(&self.root, probe);
+        let ctx = crate::units::business::workspace::api::PlaceCtx {
+            product: &product,
+            side: crate::units::pure::exec_model::api::Side::Guest,
+            probe,
+        };
+        let top = self.workspace.rebind_root(id, root, &ctx, confirm)?;
+        self.workspace_view(&top)
+    }
+
     /// 目的：解析本次创建落在**哪个工作区**——只有顶层会话能新建工作区或加入一个已有工作区；
     ///   子会话沿父链继承同一个工作区，不接受自选（工作区与围栏档是整棵树的事实）。
     /// 返回：落点（工作区记录 + 声明 + 这次是不是新开的工作区，失败回滚要连它一起撤）。

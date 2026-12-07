@@ -767,6 +767,105 @@ fn quick_start_with_root_names_workspace_after_directory_and_reuses_it() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// 目的：改名 / 换根动作——改名只动显示名（会话按 id 的引用不受影响）；同卷移走后换根无缝接回；
+///   换到另一个目录须确认；外部根删掉后工作区清单标记失联（记录与会话树仍在）。
+#[test]
+fn rename_and_rebind_workspace_actions_keep_session_bindings() {
+    let base = crate::tests::scratch("ws-rename-rebind");
+    let product = base.join("product");
+    let old = base.join("甲");
+    std::fs::create_dir_all(&product).expect("建产品根");
+    std::fs::create_dir_all(&old).expect("造外部根");
+    let core = crate::tests::doubles::core_with_workdirs(
+        product.clone(),
+        vec![module_of("a")],
+        crate::tests::doubles::gw(std::collections::BTreeMap::new(), vec![]),
+        crate::tests::doubles::real_workdirs(product.join("workspaces")),
+    );
+    let _h = crate::units::business::runtime::api::Handle::spawn(core).expect("起核心线程");
+    let faces = crate::presentation::faces::Faces::from_handle(&_h);
+    let act = |id: &str, args: serde_json::Value| {
+        faces.actions.act(ActionCall {
+            id: id.to_string(),
+            args,
+            caller: Caller::User,
+            out: Output::Final,
+        })
+    };
+    let done = act(
+        "create_session",
+        serde_json::json!({
+            "name": "会话甲",
+            "kind": "single",
+            "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
+            "sandbox": {"policy": "none", "acknowledge": true},
+            "root": old.to_string_lossy()
+        }),
+    )
+    .expect("快速开始建会话");
+    let Acted::Done(v) = done else {
+        panic!("建会话应同步完成");
+    };
+    let sid = v["sid"].as_str().expect("sid").to_string();
+    let (meta, _) = faces.history.open(&sid).expect("读 meta");
+    let wid = meta.workspace.id.clone();
+    // 改名：显示名换标签，id 与会话引用不动。
+    let renamed = act(
+        "rename_workspace",
+        serde_json::json!({"workspace": wid, "name": "新名字"}),
+    )
+    .expect("改名");
+    let Acted::Done(view) = renamed else {
+        panic!("改名应同步完成");
+    };
+    assert_eq!(view["id"].as_str(), Some(wid.as_str()), "id 不动");
+    assert_eq!(view["name"].as_str(), Some("新名字"));
+    let (meta2, _) = faces.history.open(&sid).expect("读 meta");
+    assert_eq!(meta2.workspace.id, wid, "会话按 id 引用，不受改名影响");
+    // 同卷移走 + 换根：无缝接回，不需要确认。
+    let new = base.join("乙");
+    std::fs::rename(&old, &new).expect("同卷改名");
+    let rebound = act(
+        "rebind_workspace_root",
+        serde_json::json!({"workspace": wid, "root": new.to_string_lossy()}),
+    )
+    .expect("无缝换根");
+    let Acted::Done(view) = rebound else {
+        panic!("换根应同步完成");
+    };
+    assert!(
+        view["root"].as_str().expect("root").ends_with("乙"),
+        "根文本更新到新目录：{view}"
+    );
+    let ws = faces.work.workspaces().expect("列工作区");
+    assert_eq!(ws.len(), 1, "换根不新建工作区");
+    assert!(
+        ws[0].trees.contains(&"会话甲".to_string()),
+        "会话树仍挂同一个工作区"
+    );
+    assert!(!ws[0].root_missing, "接回后不算失联");
+    // 换到另一个目录：未确认拒绝、确认后换绑。
+    let other = base.join("丙");
+    std::fs::create_dir_all(&other).expect("造另一个目录");
+    let err = act(
+        "rebind_workspace_root",
+        serde_json::json!({"workspace": wid, "root": other.to_string_lossy()}),
+    )
+    .unwrap_err();
+    assert!(err.contains("落点身份不同"), "{err}");
+    act(
+        "rebind_workspace_root",
+        serde_json::json!({"workspace": wid, "root": other.to_string_lossy(), "confirm": true}),
+    )
+    .expect("确认后换绑");
+    // 外部根删掉：清单标记失联，记录与会话树仍在。
+    std::fs::remove_dir_all(&other).expect("删外部根");
+    let ws = faces.work.workspaces().expect("列工作区");
+    assert!(ws[0].root_missing, "外部根删掉 = 失联标记");
+    assert_eq!(ws[0].id, wid, "失联不销记录");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// 目的：删工作区连带它下面所有会话树（含归档），工作区自己的目录与台账一起回收。
 /// 为什么：回收的单位是工作区——删一个会话不能动别人共用的授权，删工作区才是「这块地不要了」。
 #[test]

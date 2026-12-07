@@ -341,6 +341,38 @@ tools:
         required: true
         desc: 工作区 id（清单里的工作区标识：内部存储键，建后不变；显示名可重名，认工作区用 id 不用名字）
     human: [workspace]
+  rename_workspace:
+    desc: |
+      改工作区的显示名（只给人看，允许重名）：内部存储键 id 不变，会话按 id 的引用不受影响。
+      名字规则：非空、无首尾空白、无控制字符、不超过 64 字符。
+    params:
+      workspace:
+        type: string
+        required: true
+        desc: 工作区 id（清单里的工作区标识：内部存储键，建后不变；认工作区用 id 不用名字）
+      name:
+        type: string
+        required: true
+        desc: 新显示名（允许与别的工作区重名；不参与识别与复用）
+    human: [workspace, name]
+  rebind_workspace_root:
+    desc: |
+      换工作区绑的外部根目录（目录在产品外被改名 / 移动后把绑定接回来）：会话树与版本库都在产品侧，不受换根影响。
+      新根与原根落点身份相同（同卷移动 / 改名）= 无缝换绑；身份不同 = 另一个目录，须 confirm=true 显式确认才换。
+      一个根只对应一个工作区：新根已是别的工作区的根时拒绝；产品内工作区没有外部根可换。
+    params:
+      workspace:
+        type: string
+        required: true
+        desc: 工作区 id（清单里的工作区标识：内部存储键，建后不变）
+      root:
+        type: string
+        required: true
+        desc: 新的外部共享区目录（绝对路径，必须是已存在的可写目录）
+      confirm:
+        type: boolean
+        desc: 新根与原根落点身份不同时必填 true：确认要换绑到另一个目录（省略 = 身份不同就拒绝）
+    human: [workspace, root, confirm]
   send_session_message:
     desc: |
       代替用户向子会话转达消息（后续补充 / 返工 / 代答门）。核心转达的每一条都留一条

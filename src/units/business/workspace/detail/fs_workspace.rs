@@ -347,4 +347,18 @@ impl WorkspaceStore for FsWorkspace {
         fs::ensure_dir(&dir).map_err(|fault| fault.message)?;
         Ok(Some(dir.join(format!("workspace-{}.lock", lock_key(&key)))))
     }
+
+    fn root_missing(&self, workspace: &str) -> bool {
+        let Ok(top) = self.read(workspace) else {
+            return false;
+        };
+        let Some(root) = top.root.as_ref() else {
+            return false;
+        };
+        let native = crate::kernel::api::path::native(root);
+        // 与 shared() 同一判据：元数据取不到或不是目录 = 失联（记录仍在，共享区操作会如实报错）。
+        !std::fs::metadata(&native)
+            .map(|m| m.is_dir())
+            .unwrap_or(false)
+    }
 }

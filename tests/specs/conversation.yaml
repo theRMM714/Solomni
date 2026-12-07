@@ -24,7 +24,7 @@ cases:
     note: 跨单元 api 面：事件台（也覆盖 lifecycle 的状态推送）
   - id: cargo/tests::api::session
     tier: T3
-    note: 跨单元 api 面：会话生命周期
+    note: 跨单元 api 面：会话生命周期（含工作区改名 / 换根动作链与失联视图）
   - id: cargo/tests::collab::discussion
     tier: T1
     note: 协作：讨论阶段

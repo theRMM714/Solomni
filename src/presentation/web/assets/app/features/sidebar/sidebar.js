@@ -113,14 +113,57 @@ function workspaceRow(ws) {
   return row;
 }
 
-/* 工作区行尾的菜单：开会话 / 删除工作区。删工作区连带它下面所有会话树（含归档）——
- * 一次确认里把树数、会话名与外部根说清，避免"以为只删了个目录"。 */
+/* 工作区行尾的菜单：开会话 / 重命名 / 更改根目录（仅外部根）/ 删除工作区。
+ * 删工作区连带它下面所有会话树（含归档）——一次确认里把树数、会话名与外部根说清，避免"以为只删了个目录"。
+ * 重命名只换显示名（存储键与会话绑定不动）；更改根目录把共享区换绑到另一个路径，同目录移动/改名无缝。 */
 function workspaceMenu(ws) {
-  return [
+  const items = [
     { label: '在这个工作区开会话', icon: 'plus', onClick: () => openWizard(ws) },
-    { sep: true },
-    { label: '删除工作区', icon: 'close', danger: true, onClick: () => deleteWorkspace(ws) },
+    { label: '重命名工作区', icon: 'pencil', onClick: () => renameWorkspace(ws) },
   ];
+  if (ws.root) items.push({ label: '更改根目录', icon: 'folder', onClick: () => rebindWorkspace(ws) });
+  items.push({ sep: true }, { label: '删除工作区', icon: 'close', danger: true, onClick: () => deleteWorkspace(ws) });
+  return items;
+}
+
+/// 重命名工作区：只改显示名；名字可重名，非空、≤64 字符由后端校验，这里只挡空输入。
+async function renameWorkspace(ws) {
+  const next = await ui.promptBox('重命名工作区',
+    '只改显示名：存储键与它下面会话的绑定都不动。名字可以和其它工作区重名。',
+    ws.name, '重命名');
+  if (next === null || !next.trim()) return;
+  const name = next.trim();
+  try {
+    await api('POST', actionUrl('rename_workspace'), { workspace: ws.id, name });
+    await refreshState();
+    renderAll();
+    ui.toast('ok', '已重命名工作区：' + name);
+  } catch (err) { ui.notice('操作失败', err.message, 'err'); }
+}
+
+/// 更改根目录：填新路径。后端判落点身份——同目录（移动/改名）无缝换绑；
+/// 身份不同先报错，这里把报错原文给用户确认后再带 confirm=true 重试（换到另一个目录是显式决定）。
+async function rebindWorkspace(ws) {
+  const next = await ui.promptBox('更改根目录',
+    '工作区「' + ws.name + '」现在的根：\n' + ws.root +
+    '\n填新的根目录路径；同一个目录移动或改名后的新位置可以直接换绑。',
+    ws.root, '更改根目录');
+  if (next === null || !next.trim()) return;
+  const root = next.trim();
+  try {
+    await api('POST', actionUrl('rebind_workspace_root'), { workspace: ws.id, root });
+  } catch (err) {
+    if (!String(err.message).includes('落点身份不同')) { ui.notice('操作失败', err.message, 'err'); return; }
+    const ok = await ui.confirmBox('换绑到另一个目录',
+      err.message + '\n确认把工作区「' + ws.name + '」的共享区换绑到这个新目录？', '确认换绑', true);
+    if (!ok) return;
+    try {
+      await api('POST', actionUrl('rebind_workspace_root'), { workspace: ws.id, root, confirm: true });
+    } catch (err2) { ui.notice('操作失败', err2.message, 'err'); return; }
+  }
+  await refreshState();
+  renderAll();
+  ui.toast('ok', '已更改根目录：' + ws.name);
 }
 
 /// 删除工作区：先让它下面的每棵树走会话删除链（子会话 + 树目录 + 空工作区回收），

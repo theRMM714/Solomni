@@ -29,7 +29,7 @@ cases:
     note: 过滤规则语义（.workignore）
   - id: cargo/tests::workspace::identity
     tier: T1
-    note: 工作区身份（一根一工作区 / 按根与 locus 复用 / 显示名可重名 / 内部键唯一 / 显示名边界）
+    note: 工作区身份（一根一工作区 / 按根与 locus 复用 / 显示名可重名 / 内部键唯一 / 显示名边界 / 改名 / 换根 / 失联标记）
   - id: cargo/tests::workspace::resolve
     tier: T1
     note: 路径解析与虚拟根
