@@ -338,8 +338,8 @@ pub mod codes {
     pub const SHELL_PORT_NOT_NUMBER: &str = "shell.port-not-number";
     /// 目的：shell 端口越界（port）。
     pub const SHELL_PORT_OUT_OF_RANGE: &str = "shell.port-out-of-range";
-    /// 目的：QEMU 进程已退出（status）。
-    pub const VM_QEMU_EXITED: &str = "vm.qemu-exited";
+    /// 目的：虚拟机进程已退出（status）。
+    pub const VM_GUEST_EXITED: &str = "vm.guest-exited";
     /// 目的：QGA 通道标签。
     pub const VM_QGA_CHANNEL: &str = "vm.qga-channel";
     /// 目的：QGA 设读超时失败（error）。
@@ -723,7 +723,7 @@ pub mod codes {
         SHELL_PORTS_TOO_MANY,
         SHELL_PORT_NOT_NUMBER,
         SHELL_PORT_OUT_OF_RANGE,
-        VM_QEMU_EXITED,
+        VM_GUEST_EXITED,
         VM_QGA_CHANNEL,
         VM_QGA_READ_TIMEOUT_FAILED,
         VM_QGA_DISCONNECTED,

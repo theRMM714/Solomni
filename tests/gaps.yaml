@@ -149,26 +149,6 @@
     `node run-tests.js --audit=structure` 与 `--docs` 全绿。
   blocked_by: 需 Linux 宿主的 KVM 与 e2fsprogs（debugfs），CI 不具备
 
-- id: receipt.business-text
-  scope: global
-  level: T3
-  why: |
-    只有 shell 与围栏的结束说明迁成了稳定码（`src/kernel/contracts/note.rs` 的 `codes` + `locales/zh-CN.ftl`）。
-    其余会进模型上下文或界面的文案仍是硬编码中文：能力层的业务句（`core_rows` 的「工具 X → 成功/失败」、
-    信封修复的 `[信封修复] …`、VM 传输护栏的「[截断] 输出共 N 字符」、共享区拒绝与各工具的错误句）、
-    内核的机制句（`SandboxMode::check` 的错误、`FenceVerdict` 的裁决文案、PowerShell 包装脚本的定位失败提示）
-    与维护子命令（`--fence-clean` / `--fence-ledger` / `--fence-restore` 等）的 `[围栏] …` 输出。换语言时这些不会变。
-  how: |
-    1) 按域补码：能力层用 `tools.*` / `work.*` / `collab.*`，机制用 `sandbox.unavailable` / `fence.refused`；
-    2) 文案进 `locales/<lang>.ftl`，代码只留码与类型化参数（内核受 R6 约束，本就不该构造业务文案）；
-    3) 日志走开发者通道：固定源语言或只留码与结构化字段，不进语言目录；
-    4) 逐域补用例：码有目录、参数类型化、渲染形状稳定（沿用 `src/kernel/detail/i18n.rs` 的 `catalog_covers_every_code` 判据）。
-  accept: |
-    上述位置不再有硬编码中文；模型通道按源语言、界面按当前语言渲染同一组码；日志只有码与字段；
-    `node run-tests.js` 全绿。
-  blocked_by: |
-    本轮范围决定（先收口回执分级与 shell/fence 说明；业务与内核文案按域分批）
-
 - id: ui.text-catalog
   scope: global
   level: T2
