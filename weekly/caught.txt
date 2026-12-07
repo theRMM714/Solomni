@@ -1,0 +1,311 @@
+# mutation-shard-0/mutants.out
+src/kernel/detail/launch.rs:58:5: replace command_programs_in -> Vec<std::path::PathBuf> with vec![]
+src/kernel/detail/launch.rs:58:5: replace command_programs_in -> Vec<std::path::PathBuf> with vec![Default::default()]
+src/kernel/detail/launch.rs:60:44: replace == with != in command_programs_in
+src/kernel/detail/launch.rs:60:56: replace == with != in command_programs_in
+src/kernel/detail/launch.rs:60:69: replace == with != in command_programs_in
+src/kernel/detail/launch.rs:60:81: replace == with != in command_programs_in
+src/kernel/detail/launch.rs:78:41: replace == with != in command_programs_in
+src/kernel/detail/launch.rs:103:5: replace interpreter_sites -> Vec<(std::path::PathBuf, std::path::PathBuf)> with vec![]
+src/kernel/detail/launch.rs:103:5: replace interpreter_sites -> Vec<(std::path::PathBuf, std::path::PathBuf)> with vec![(Default::default(), Default::default())]
+src/kernel/detail/launch.rs:114:5: replace interpreter_sites_in -> Vec<(std::path::PathBuf, std::path::PathBuf)> with vec![]
+src/kernel/detail/launch.rs:114:5: replace interpreter_sites_in -> Vec<(std::path::PathBuf, std::path::PathBuf)> with vec![(Default::default(), Default::default())]
+src/kernel/detail/launch.rs:129:5: replace interpreter_roots_for_exe -> Vec<std::path::PathBuf> with vec![]
+src/kernel/detail/launch.rs:129:5: replace interpreter_roots_for_exe -> Vec<std::path::PathBuf> with vec![Default::default()]
+src/kernel/detail/launch.rs:134:5: replace install_dir -> std::path::PathBuf with Default::default()
+src/kernel/detail/launch.rs:138:22: replace || with && in install_dir
+src/kernel/detail/launch.rs:138:13: replace == with != in install_dir
+src/kernel/detail/launch.rs:138:30: replace == with != in install_dir
+src/kernel/detail/launch.rs:141:25: replace match guard up.parent().is_some() with true in install_dir
+src/kernel/detail/launch.rs:141:25: replace match guard up.parent().is_some() with false in install_dir
+src/kernel/detail/launch.rs:157:5: replace fence_env -> Vec<(OsString, OsString)> with vec![]
+src/kernel/detail/launch.rs:157:5: replace fence_env -> Vec<(OsString, OsString)> with vec![(Default::default(), Default::default())]
+src/kernel/detail/ledger.rs:21:5: replace reconcile -> ReconcileReport with Default::default()
+src/kernel/detail/ledger.rs:27:5: replace sweep_orphan_aces -> Result<usize, String> with Ok(1)
+src/kernel/detail/ledger.rs:73:9: replace ReconcileReport::has_activity -> bool with true
+src/kernel/detail/ledger.rs:73:9: replace ReconcileReport::has_activity -> bool with false
+src/kernel/detail/ledger.rs:78:13: replace || with && in ReconcileReport::has_activity
+src/kernel/detail/ledger.rs:77:13: replace || with && in ReconcileReport::has_activity
+src/kernel/detail/ledger.rs:76:13: replace || with && in ReconcileReport::has_activity
+src/kernel/detail/ledger.rs:73:31: replace > with == in ReconcileReport::has_activity
+src/kernel/detail/ledger.rs:73:31: replace > with >= in ReconcileReport::has_activity
+src/kernel/detail/ledger.rs:74:40: replace > with == in ReconcileReport::has_activity
+src/kernel/detail/ledger.rs:74:40: replace > with >= in ReconcileReport::has_activity
+src/kernel/detail/ledger.rs:75:38: replace > with == in ReconcileReport::has_activity
+src/kernel/detail/ledger.rs:75:38: replace > with >= in ReconcileReport::has_activity
+src/kernel/detail/ledger.rs:76:41: replace > with == in ReconcileReport::has_activity
+src/kernel/detail/ledger.rs:76:41: replace > with < in ReconcileReport::has_activity
+src/kernel/detail/ledger.rs:76:41: replace > with >= in ReconcileReport::has_activity
+src/kernel/detail/ledger.rs:77:16: delete ! in ReconcileReport::has_activity
+src/kernel/detail/ledger.rs:78:16: delete ! in ReconcileReport::has_activity
+src/kernel/detail/ledger.rs:83:9: replace ReconcileReport::orphan_note -> String with String::new()
+src/kernel/detail/ledger.rs:83:9: replace ReconcileReport::orphan_note -> String with "xyzzy".into()
+src/kernel/detail/ledger.rs:95:9: replace ReconcileReport::summary -> String with String::new()
+src/kernel/detail/ledger.rs:95:9: replace ReconcileReport::summary -> String with "xyzzy".into()
+src/kernel/detail/ledger.rs:95:12: delete ! in ReconcileReport::summary
+src/kernel/detail/ledger.rs:96:55: replace > with == in ReconcileReport::summary
+src/kernel/detail/ledger.rs:96:55: replace > with < in ReconcileReport::summary
+src/kernel/detail/ledger.rs:96:55: replace > with >= in ReconcileReport::summary
+src/kernel/detail/ledger.rs:111:12: delete ! in ReconcileReport::summary
+src/kernel/detail/ledger.rs:114:71: replace && with || in ReconcileReport::summary
+src/kernel/detail/ledger.rs:114:39: replace && with || in ReconcileReport::summary
+src/kernel/detail/ledger.rs:114:34: replace == with != in ReconcileReport::summary
+src/kernel/detail/ledger.rs:114:66: replace == with != in ReconcileReport::summary
+src/kernel/detail/ledger.rs:114:96: replace == with != in ReconcileReport::summary
+src/kernel/detail/ledger.rs:116:52: replace > with == in ReconcileReport::summary
+src/kernel/detail/ledger.rs:116:52: replace > with < in ReconcileReport::summary
+src/kernel/detail/ledger.rs:116:52: replace > with >= in ReconcileReport::summary
+src/kernel/detail/ledger.rs:190:5: replace restore_one -> Result<String, String> with Ok(String::new())
+src/kernel/detail/ledger.rs:190:5: replace restore_one -> Result<String, String> with Ok("xyzzy".into())
+src/kernel/detail/ledger.rs:200:5: replace revoke_grant -> Result<String, String> with Ok(String::new())
+src/kernel/detail/ledger.rs:200:5: replace revoke_grant -> Result<String, String> with Ok("xyzzy".into())
+src/kernel/detail/ledger.rs:206:5: replace remove_profile_one -> Result<String, String> with Ok(String::new())
+src/kernel/detail/ledger.rs:206:5: replace remove_profile_one -> Result<String, String> with Ok("xyzzy".into())
+src/kernel/detail/ledger.rs:225:5: replace sweep_profiles -> Result<usize, String> with Ok(1)
+src/kernel/detail/ledger.rs:236:5: replace clean_all -> Result<String, String> with Ok(String::new())
+src/kernel/detail/ledger.rs:236:5: replace clean_all -> Result<String, String> with Ok("xyzzy".into())
+src/kernel/detail/reveal.rs:13:5: replace reveal_command -> (&'static str, Vec<std::ffi::OsString>) with ("", vec![])
+src/kernel/detail/reveal.rs:13:5: replace reveal_command -> (&'static str, Vec<std::ffi::OsString>) with ("", vec![Default::default()])
+src/kernel/detail/reveal.rs:13:5: replace reveal_command -> (&'static str, Vec<std::ffi::OsString>) with ("xyzzy", vec![])
+src/kernel/detail/reveal.rs:13:5: replace reveal_command -> (&'static str, Vec<std::ffi::OsString>) with ("xyzzy", vec![Default::default()])
+src/kernel/detail/reveal.rs:20:5: replace reveal_in_folder -> Result<(), String> with Ok(())
+src/kernel/detail/reveal.rs:22:8: delete ! in reveal_in_folder
+src/kernel/detail/unpack.rs:24:34: replace * with +
+src/kernel/detail/unpack.rs:24:34: replace * with /
+src/kernel/detail/unpack.rs:29:5: replace extract -> Result<(), String> with Ok(())
+src/kernel/detail/unpack.rs:34:5: replace extract_into -> Result<(), String> with Ok(())
+src/kernel/detail/unpack.rs:49:41: replace || with && in extract_into
+src/kernel/detail/unpack.rs:53:41: replace || with && in extract_into
+src/kernel/detail/unpack.rs:71:5: replace unpack_tar -> Result<(), String> with Ok(())
+src/kernel/detail/unpack.rs:81:12: delete ! in unpack_tar
+src/kernel/detail/unpack.rs:89:17: replace == with != in unpack_tar
+src/kernel/detail/unpack.rs:97:44: replace || with && in unpack_tar
+# mutation-shard-1/mutants.out
+src/kernel/detail/unpack.rs:97:17: replace == with != in unpack_tar
+src/kernel/detail/unpack.rs:97:52: replace == with != in unpack_tar
+src/kernel/detail/unpack.rs:108:17: replace == with != in unpack_tar
+src/kernel/detail/unpack.rs:118:20: delete ! in unpack_tar
+src/kernel/detail/unpack.rs:157:5: replace strip_rel -> Option<PathBuf> with None
+src/kernel/detail/unpack.rs:157:5: replace strip_rel -> Option<PathBuf> with Some(Default::default())
+src/kernel/detail/unpack.rs:157:14: replace == with != in strip_rel
+src/kernel/detail/unpack.rs:161:20: replace <= with > in strip_rel
+src/kernel/detail/unpack.rs:177:5: replace unpack_zip -> Result<(), String> with Ok(())
+src/kernel/detail/unpack.rs:186:12: delete ! in unpack_zip
+src/kernel/detail/unpack.rs:209:5: replace safe_rel -> bool with false
+src/kernel/detail/unpack.rs:209:5: delete ! in safe_rel
+src/kernel/detail/unpack.rs:210:12: delete ! in safe_rel
+src/kernel/detail/unpack.rs:231:5: replace try_symlink -> bool with true
+src/kernel/domain/path.rs:23:5: replace slash -> String with String::new()
+src/kernel/domain/path.rs:23:5: replace slash -> String with "xyzzy".into()
+src/kernel/domain/path.rs:38:9: replace Locus::key -> String with String::new()
+src/kernel/domain/path.rs:38:9: replace Locus::key -> String with "xyzzy".into()
+src/kernel/domain/path.rs:47:5: replace native -> std::path::PathBuf with Default::default()
+src/kernel/domain/path.rs:88:5: replace clean_rel -> Result<String, String> with Ok(String::new())
+src/kernel/domain/path.rs:88:5: replace clean_rel -> Result<String, String> with Ok("xyzzy".into())
+src/kernel/domain/path.rs:102:23: replace || with && in clean_rel
+src/kernel/domain/path.rs:102:16: replace == with != in clean_rel
+src/kernel/domain/path.rs:102:30: replace == with != in clean_rel
+src/kernel/domain/path.rs:124:5: replace join_rel -> Result<PathBuf, String> with Ok(Default::default())
+src/units/business/vm/service.rs:61:9: replace VmService::candidates -> Vec<Arc<dyn ShareBackend +Send +Sync>> with vec![]
+src/units/business/vm/service.rs:130:9: replace <impl Vm for VmService>::guest_start -> Result<(), String> with Ok(())
+src/units/business/vm/service.rs:130:12: delete ! in <impl Vm for VmService>::guest_start
+src/units/business/vm/service.rs:293:9: replace <impl Vm for VmService>::guest_stop with ()
+src/units/business/vm/service.rs:411:5: replace stop_lease with ()
+src/units/business/llm/detail/repair.rs:17:13: delete match arm Malformed::RawControl{tail, ..} in <impl EnvelopeRepair for UnambiguousRepair>::repair
+src/units/business/llm/detail/repair.rs:37:13: delete match arm Malformed::Unclosed(tail) in <impl EnvelopeRepair for UnambiguousRepair>::repair
+src/units/business/llm/detail/repair.rs:24:32: replace match guard t.in_string with true in <impl EnvelopeRepair for UnambiguousRepair>::repair
+src/units/business/llm/detail/repair.rs:24:32: replace match guard t.in_string with false in <impl EnvelopeRepair for UnambiguousRepair>::repair
+src/units/business/llm/detail/repair.rs:25:32: replace match guard !t.missing.is_empty() with false in <impl EnvelopeRepair for UnambiguousRepair>::repair
+src/units/business/llm/detail/repair.rs:25:32: delete ! in <impl EnvelopeRepair for UnambiguousRepair>::repair
+src/units/business/llm/detail/repair.rs:53:5: replace brace_fix -> Option<String> with None
+src/units/business/llm/detail/repair.rs:53:5: replace brace_fix -> Option<String> with Some(String::new())
+src/units/business/llm/detail/repair.rs:53:5: replace brace_fix -> Option<String> with Some("xyzzy".into())
+src/units/business/llm/detail/repair.rs:53:50: replace || with && in brace_fix
+src/units/business/llm/detail/repair.rs:53:23: replace || with && in brace_fix
+src/units/business/llm/detail/repair.rs:53:68: replace > with == in brace_fix
+src/units/business/llm/detail/repair.rs:53:68: replace > with < in brace_fix
+src/units/business/llm/detail/repair.rs:53:68: replace > with >= in brace_fix
+src/units/business/llm/detail/repair.rs:69:5: replace escape_controls -> (String, Vec<String>) with (String::new(), vec![])
+src/units/business/llm/detail/repair.rs:69:5: replace escape_controls -> (String, Vec<String>) with (String::new(), vec![String::new()])
+src/units/business/llm/detail/repair.rs:69:5: replace escape_controls -> (String, Vec<String>) with (String::new(), vec!["xyzzy".into()])
+# mutation-shard-2/mutants.out
+src/units/business/llm/detail/repair.rs:69:5: replace escape_controls -> (String, Vec<String>) with ("xyzzy".into(), vec![])
+src/units/business/llm/detail/repair.rs:69:5: replace escape_controls -> (String, Vec<String>) with ("xyzzy".into(), vec![String::new()])
+src/units/business/llm/detail/repair.rs:69:5: replace escape_controls -> (String, Vec<String>) with ("xyzzy".into(), vec!["xyzzy".into()])
+src/units/business/llm/detail/repair.rs:74:12: delete ! in escape_controls
+src/units/business/llm/detail/repair.rs:75:18: replace == with != in escape_controls
+src/units/business/llm/detail/repair.rs:107:18: replace match guard (c as u32) < 0x20 with true in escape_controls
+src/units/business/llm/detail/repair.rs:107:18: replace match guard (c as u32) < 0x20 with false in escape_controls
+src/units/business/llm/detail/repair.rs:107:29: replace < with == in escape_controls
+src/units/business/llm/detail/repair.rs:107:29: replace < with > in escape_controls
+src/units/business/llm/detail/repair.rs:107:29: replace < with <= in escape_controls
+src/units/business/llm/detail/repair.rs:122:5: replace note with ()
+src/units/business/llm/detail/repair.rs:122:8: delete ! in note
+src/units/business/llm/detail/repair.rs:122:31: replace == with != in note
+src/units/business/versions/service/commit.rs:76:12: delete ! in VersionService::commit_locked
+src/units/business/versions/service/commit.rs:89:21: replace > with < in VersionService::commit_locked
+src/units/business/versions/service/commit.rs:99:12: delete ! in VersionService::commit_locked
+src/units/business/versions/service/commit.rs:102:17: replace != with == in VersionService::commit_locked
+src/units/business/versions/service/commit.rs:114:17: replace == with != in VersionService::commit_locked
+src/units/business/versions/service/commit.rs:131:30: replace && with || in VersionService::commit_locked
+src/units/business/versions/service/commit.rs:143:31: replace && with || in VersionService::commit_locked
+src/units/business/versions/service/commit.rs:214:9: replace VersionService::work_ref -> String with String::new()
+src/units/business/versions/service/commit.rs:214:9: replace VersionService::work_ref -> String with "xyzzy".into()
+src/units/business/versions/service/commit.rs:219:9: replace VersionService::save_ref -> String with String::new()
+src/units/business/versions/service/commit.rs:219:9: replace VersionService::save_ref -> String with "xyzzy".into()
+src/units/business/versions/service/commit.rs:231:9: replace VersionService::set_line_head -> Result<(), String> with Ok(())
+src/units/business/versions/service/commit.rs:246:9: replace VersionService::save_head -> Result<Option<u64>, String> with Ok(None)
+src/units/business/versions/service/commit.rs:246:9: replace VersionService::save_head -> Result<Option<u64>, String> with Ok(Some(0))
+src/units/business/versions/service/commit.rs:246:9: replace VersionService::save_head -> Result<Option<u64>, String> with Ok(Some(1))
+src/units/business/versions/service/commit.rs:264:9: replace VersionService::save_tree -> Result<(Option<u64>, Tree), String> with Ok((Some(0), Default::default()))
+src/units/business/versions/service/commit.rs:264:9: replace VersionService::save_tree -> Result<(Option<u64>, Tree), String> with Ok((Some(1), Default::default()))
+src/units/business/versions/service/commit.rs:276:9: replace VersionService::work_tree -> Result<(Option<u64>, Tree), String> with Ok((None, Default::default()))
+src/units/business/versions/service/commit.rs:276:9: replace VersionService::work_tree -> Result<(Option<u64>, Tree), String> with Ok((Some(0), Default::default()))
+src/units/business/versions/service/commit.rs:276:9: replace VersionService::work_tree -> Result<(Option<u64>, Tree), String> with Ok((Some(1), Default::default()))
+src/units/business/versions/service/commit.rs:324:9: replace VersionService::advance_save_line -> Result<(), String> with Ok(())
+src/units/business/versions/service/commit.rs:337:9: replace VersionService::work_line_head -> Result<Option<u64>, String> with Ok(None)
+src/units/business/versions/service/commit.rs:337:9: replace VersionService::work_line_head -> Result<Option<u64>, String> with Ok(Some(0))
+src/units/business/versions/service/commit.rs:337:9: replace VersionService::work_line_head -> Result<Option<u64>, String> with Ok(Some(1))
+src/units/business/versions/service/commit.rs:350:9: replace VersionService::fast_forward_work -> Result<(), String> with Ok(())
+src/units/business/versions/service/commit.rs:367:9: replace VersionService::archive_point -> Result<Option<u64>, String> with Ok(None)
+src/units/business/versions/service/commit.rs:367:9: replace VersionService::archive_point -> Result<Option<u64>, String> with Ok(Some(0))
+src/units/business/versions/service/commit.rs:367:9: replace VersionService::archive_point -> Result<Option<u64>, String> with Ok(Some(1))
+src/units/business/versions/service/commit.rs:370:16: delete ! in VersionService::archive_point
+src/units/business/versions/service/commit.rs:380:37: replace <= with > in VersionService::archive_point
+src/units/business/versions/service/commit.rs:401:9: replace VersionService::lay_down_tree -> Result<usize, String> with Ok(0)
+src/units/business/versions/service/commit.rs:401:9: replace VersionService::lay_down_tree -> Result<usize, String> with Ok(1)
+src/units/business/versions/service/commit.rs:406:31: replace == with != in VersionService::lay_down_tree
+src/units/business/versions/service/commit.rs:414:24: replace += with -= in VersionService::lay_down_tree
+src/units/business/versions/service/commit.rs:414:24: replace += with *= in VersionService::lay_down_tree
+src/units/business/versions/service/commit.rs:424:17: replace == with != in VersionService::lay_down_tree
+src/units/business/versions/service/commit.rs:425:16: delete ! in VersionService::lay_down_tree
+src/units/business/versions/service/commit.rs:460:9: replace VersionService::save_point_at -> Result<Option<u64>, String> with Ok(None)
+src/units/business/versions/service/commit.rs:460:9: replace VersionService::save_point_at -> Result<Option<u64>, String> with Ok(Some(0))
+src/units/business/versions/service/commit.rs:460:9: replace VersionService::save_point_at -> Result<Option<u64>, String> with Ok(Some(1))
+src/units/business/versions/service/commit.rs:463:16: delete ! in VersionService::save_point_at
+src/units/business/versions/service/commit.rs:471:36: replace == with != in VersionService::save_point_at
+src/units/business/versions/service/commit.rs:471:55: replace <= with > in VersionService::save_point_at
+src/units/business/versions/service/commit.rs:483:9: replace VersionService::delete_prefix -> String with String::new()
+src/units/business/versions/service/commit.rs:483:9: replace VersionService::delete_prefix -> String with "xyzzy".into()
+src/units/business/versions/service/commit.rs:496:9: replace VersionService::prune_archives_locked -> Result<Vec<u64>, String> with Ok(vec![])
+src/units/business/versions/service/commit.rs:496:9: replace VersionService::prune_archives_locked -> Result<Vec<u64>, String> with Ok(vec![0])
+src/units/business/versions/service/commit.rs:496:9: replace VersionService::prune_archives_locked -> Result<Vec<u64>, String> with Ok(vec![1])
+src/units/business/versions/service/commit.rs:499:23: replace != with == in VersionService::prune_archives_locked
+src/units/business/versions/service/commit.rs:563:9: replace VersionService::push_base -> Result<Tree, String> with Ok(Default::default())
+src/units/business/versions/service/commit.rs:580:16: delete ! in VersionService::push_base
+src/units/business/versions/service/commit.rs:597:9: replace VersionService::merge_base -> Result<Option<u64>, String> with Ok(None)
+src/units/business/versions/service/commit.rs:597:9: replace VersionService::merge_base -> Result<Option<u64>, String> with Ok(Some(0))
+src/units/business/versions/service/commit.rs:597:9: replace VersionService::merge_base -> Result<Option<u64>, String> with Ok(Some(1))
+src/units/business/versions/service/commit.rs:620:26: delete ! in VersionService::plan_push
+src/units/business/versions/service/commit.rs:655:9: replace VersionService::work_push -> Result<PushReport, String> with Ok(Default::default())
+src/units/business/versions/service/commit.rs:710:26: delete ! in VersionService::work_push
+src/units/business/versions/service/commit.rs:771:9: replace VersionService::work_commit_auto -> Result<Option<CommitReport>, String> with Ok(None)
+src/units/business/versions/service/commit.rs:808:9: replace VersionService::work_commit_user -> Result<u64, String> with Ok(0)
+src/units/business/versions/service/commit.rs:808:9: replace VersionService::work_commit_user -> Result<u64, String> with Ok(1)
+src/units/business/versions/service/commit.rs:812:31: replace > with == in VersionService::work_commit_user
+src/units/business/vm/domain/exec.rs:46:5: replace vm_requirements -> Vec<Requirement> with vec![]
+# mutation-shard-3/mutants.out
+src/units/business/vm/domain/exec.rs:139:5: replace host_verified -> bool with false
+src/units/business/vm/domain/exec.rs:178:5: replace default_combos -> &'static[Combo] with Vec::leak(Vec::new())
+src/units/business/vm/domain/exec.rs:179:9: delete match arm "linux" in default_combos
+src/units/business/vm/domain/exec.rs:189:5: replace guest_backend_verified -> bool with false
+src/units/business/vm/domain/exec.rs:202:5: replace copy_share_enabled -> bool with true
+src/units/business/vm/domain/exec.rs:208:5: replace copy_share_setting -> bool with true
+src/units/business/vm/domain/exec.rs:220:5: replace share_tool_of -> Option<&'static str> with Some("")
+src/units/business/vm/domain/exec.rs:220:5: replace share_tool_of -> Option<&'static str> with Some("xyzzy")
+src/units/business/vm/domain/exec.rs:230:5: replace share_carries -> bool with true
+src/units/business/vm/domain/exec.rs:230:5: replace share_carries -> bool with false
+src/units/business/vm/domain/exec.rs:233:9: delete match arm "smb" in share_carries
+src/units/business/vm/domain/exec.rs:231:40: replace && with || in share_carries
+src/units/business/vm/domain/exec.rs:232:34: replace && with || in share_carries
+src/units/business/vm/domain/exec.rs:233:35: replace && with || in share_carries
+src/units/business/vm/domain/exec.rs:233:25: replace == with != in share_carries
+src/units/business/vm/domain/exec.rs:314:5: replace share_chain -> Vec<&'static str> with vec![]
+src/units/business/vm/domain/exec.rs:314:5: replace share_chain -> Vec<&'static str> with vec![""]
+src/units/business/vm/domain/exec.rs:314:5: replace share_chain -> Vec<&'static str> with vec!["xyzzy"]
+src/units/business/vm/domain/exec.rs:316:30: replace == with != in share_chain
+src/units/business/vm/domain/exec.rs:324:5: replace share_available -> bool with false
+src/units/business/vm/domain/exec.rs:324:8: delete ! in share_available
+src/units/business/vm/domain/exec.rs:450:9: delete match arm Chosen::Usable(p, src) in qemu_requirement
+src/units/business/vm/domain/exec.rs:484:48: delete ! in guest_requirement
+src/units/business/vm/domain/exec.rs:494:8: delete ! in guest_requirement
+src/units/business/vm/domain/exec.rs:539:5: replace guest_share_requirement -> Option<Requirement> with None
+src/units/business/vm/domain/exec.rs:539:48: delete ! in guest_share_requirement
+src/units/business/vm/domain/exec.rs:541:8: delete ! in guest_share_requirement
+src/units/business/vm/domain/exec.rs:594:5: replace capability_refusal -> Option<String> with Some(String::new())
+src/units/business/vm/domain/exec.rs:594:5: replace capability_refusal -> Option<String> with Some("xyzzy".into())
+src/units/business/vm/domain/exec.rs:599:5: replace refusal_text -> Option<String> with Some(String::new())
+src/units/business/vm/domain/exec.rs:599:5: replace refusal_text -> Option<String> with Some("xyzzy".into())
+src/units/business/vm/domain/exec.rs:601:21: delete ! in refusal_text
+src/units/business/vm/domain/exec.rs:624:5: replace tier_readiness -> Readiness with Default::default()
+src/units/business/vm/domain/exec.rs:624:18: replace != with == in tier_readiness
+src/units/business/vm/domain/exec.rs:644:5: replace tier_refusal -> Option<String> with Some(String::new())
+src/units/business/vm/domain/exec.rs:644:5: replace tier_refusal -> Option<String> with Some("xyzzy".into())
+src/units/business/vm/domain/exec.rs:653:5: replace admit_guest -> Result<(), String> with Ok(())
+src/units/business/vm/domain/exec.rs:653:17: replace || with && in admit_guest
+src/units/business/vm/domain/exec.rs:653:12: replace == with != in admit_guest
+src/units/business/vm/domain/exec.rs:653:45: replace == with != in admit_guest
+src/units/business/vm/domain/exec.rs:656:22: replace >= with < in admit_guest
+# mutation-shard-4/mutants.out
+src/units/business/vm/domain/guest.rs:280:5: replace sh_quote -> String with String::new()
+src/units/business/vm/domain/guest.rs:280:5: replace sh_quote -> String with "xyzzy".into()
+src/units/business/vm/domain/guest.rs:286:5: replace mounts_from -> Vec<GuestMount> with vec![]
+src/units/business/vm/domain/guest.rs:317:12: delete ! in mounts_from
+src/units/business/workspace/domain/scope.rs:12:5: replace edit_of -> Result<SharedEdit, String> with Ok(Default::default())
+src/units/business/workspace/domain/scope.rs:22:5: replace edit_params -> Result<serde_json::Value, String> with Ok(Default::default())
+src/units/business/workspace/domain/scope.rs:34:5: replace scope_from -> Result<SharedScope, String> with Ok(Default::default())
+src/units/business/workspace/domain/seats.rs:90:66: replace == with != in seat_benches
+src/units/business/workspace/service/roots.rs:14:5: replace product_root -> PathBuf with Default::default()
+src/units/business/workspace/service/roots.rs:25:8: delete ! in policy
+src/units/business/workspace/service/roots.rs:28:27: replace && with || in policy
+src/units/business/workspace/service/roots.rs:44:28: replace && with || in policy
+src/units/business/workspace/service/roots.rs:61:5: replace resolve -> Result<PathBuf, String> with Ok(Default::default())
+src/units/business/workspace/service/roots.rs:78:5: replace ambient -> Result<PathBuf, String> with Ok(Default::default())
+src/units/business/workspace/service/roots.rs:90:5: replace checked_dir -> Result<PathBuf, String> with Ok(Default::default())
+src/units/business/workspace/service/roots.rs:100:8: delete ! in checked_dir
+src/units/business/workspace/service/roots.rs:116:5: replace recheck -> Result<(), String> with Ok(())
+src/units/business/workspace/service/roots.rs:133:5: replace check_bounds -> Result<(), String> with Ok(())
+src/units/business/workspace/service/roots.rs:133:21: replace == with != in check_bounds
+src/units/business/catalog/registry/detail/yaml_settings.rs:47:5: replace settings_error -> String with String::new()
+src/units/business/catalog/registry/detail/yaml_settings.rs:47:5: replace settings_error -> String with "xyzzy".into()
+src/units/business/catalog/registry/detail/yaml_settings.rs:61:9: replace <impl SettingsStore for YamlSettingsStore>::load -> Result<Settings, String> with Ok(Default::default())
+src/units/business/catalog/registry/detail/yaml_settings.rs:100:9: replace <impl SettingsStore for YamlSettingsStore>::save -> Result<(), String> with Ok(())
+src/units/business/versions/domain/workstore/merge.rs:121:43: replace match guard b == h with true in plan_commit
+src/units/business/versions/domain/workstore/merge.rs:121:43: replace match guard b == h with false in plan_commit
+src/units/business/versions/domain/workstore/merge.rs:121:45: replace == with != in plan_commit
+src/units/business/versions/domain/workstore/merge.rs:138:39: replace == with != in plan_commit
+src/units/business/versions/domain/workstore/merge.rs:145:39: replace == with != in plan_commit
+src/units/business/versions/domain/workstore/merge.rs:152:39: replace == with != in plan_commit
+src/units/business/versions/domain/workstore/merge.rs:153:34: replace == with != in plan_commit
+src/units/business/versions/domain/workstore/merge.rs:158:46: replace == with != in plan_commit
+src/units/business/versions/domain/workstore/merge.rs:160:37: replace == with != in plan_commit
+src/units/business/versions/domain/workstore/merge.rs:192:24: replace match guard l == head with true in pull_verdict
+src/units/business/versions/domain/workstore/merge.rs:192:26: replace == with != in pull_verdict
+src/units/business/versions/domain/workstore/merge.rs:198:22: replace == with != in pull_verdict
+src/units/business/versions/domain/workstore/merge.rs:205:22: replace == with != in pull_verdict
+src/units/business/versions/domain/workstore/merge.rs:206:26: replace == with != in pull_verdict
+src/units/business/versions/domain/workstore/merge.rs:211:29: replace == with != in pull_verdict
+src/units/business/versions/domain/workstore/merge.rs:213:29: replace == with != in pull_verdict
+src/units/business/versions/domain/workstore/merge.rs:249:27: replace == with != in plan_merge
+src/units/business/versions/domain/workstore/merge.rs:251:21: replace == with != in plan_merge
+src/units/business/versions/domain/workstore/merge.rs:253:21: replace == with != in plan_merge
+src/units/business/versions/domain/workstore/merge.rs:260:21: delete match arm (Some(_), None, Some(_)) in plan_merge
+src/units/business/versions/domain/workstore/merge.rs:269:22: replace != with == in plan_merge
+src/units/business/versions/domain/workstore/status.rs:69:18: replace != with == in work_state_of
+src/units/business/versions/domain/workstore/status.rs:71:28: replace == with != in work_state_of
+src/units/business/versions/domain/workstore/status.rs:78:24: replace match guard m == l with true in work_state_of
+src/units/business/versions/domain/workstore/status.rs:78:24: replace match guard m == l with false in work_state_of
+src/units/business/versions/domain/workstore/status.rs:78:26: replace == with != in work_state_of
+src/units/business/versions/domain/workstore/status.rs:105:24: replace match guard l == h with true in status_of
+src/units/business/versions/domain/workstore/status.rs:105:26: replace == with != in status_of
+src/units/business/versions/domain/workstore/status.rs:116:24: replace match guard l == b with true in status_of
+src/units/business/versions/domain/workstore/status.rs:116:24: replace match guard l == b with false in status_of
+src/units/business/versions/domain/workstore/status.rs:123:24: replace match guard l == h with true in status_of
+src/units/business/versions/domain/workstore/status.rs:110:22: replace == with != in status_of
+src/units/business/versions/domain/workstore/status.rs:116:26: replace == with != in status_of
+src/units/business/versions/domain/workstore/status.rs:117:22: replace == with != in status_of
+src/units/business/versions/domain/workstore/status.rs:123:26: replace == with != in status_of
+src/units/business/versions/domain/workstore/status.rs:125:22: replace == with != in status_of
+src/units/business/versions/domain/workstore/status.rs:134:24: replace match guard l == b with true in status_of
+src/units/business/versions/domain/workstore/status.rs:134:24: replace match guard l == b with false in status_of
+src/units/business/versions/domain/workstore/status.rs:134:26: replace == with != in status_of
