@@ -10,7 +10,7 @@ use super::{Capability, Cause, FENCE_FAILED, FenceVerdict, Piece, Sink, shell_co
 use crate::kernel::contracts::fence::{
     Access, FencePlan, LINUX_READ_ONLY_BASELINE, LINUX_WRITABLE_BASELINE,
 };
-use crate::kernel::contracts::note::{codes, Note};
+use crate::kernel::contracts::note::{Note, codes};
 use crate::kernel::detail::io::env;
 use crate::kernel::detail::launch::interpreter_sites;
 use std::ffi::CString;
@@ -493,18 +493,34 @@ pub fn effective_paths(fs: bool, net: bool, _write_allowed: bool) -> (bool, bool
 
 pub fn verify(spec: &FencePlan, command: &str) -> FenceVerdict {
     if !landlock_confines() {
-        return FenceVerdict::EnvUnavailable(Note::error(codes::FENCE_MECH_UNAVAILABLE).arg("reason", "linux-landlock").arg("detail", ""));
+        return FenceVerdict::EnvUnavailable(
+            Note::error(codes::FENCE_MECH_UNAVAILABLE)
+                .arg("reason", "linux-landlock")
+                .arg("detail", ""),
+        );
     }
     if !spec.net.on() && !network_confines() {
-        return FenceVerdict::EnvUnavailable(Note::error(codes::FENCE_MECH_UNAVAILABLE).arg("reason", "linux-seccomp").arg("detail", ""));
+        return FenceVerdict::EnvUnavailable(
+            Note::error(codes::FENCE_MECH_UNAVAILABLE)
+                .arg("reason", "linux-seccomp")
+                .arg("detail", ""),
+        );
     }
     // 两条路都试一遍：自检说机制有效却装不上 = 我们写错了，如实归到 Broken。
     let fs = install_rules(spec, command);
     let net = if spec.net.on() { Ok(()) } else { install_net() };
     match (fs, net) {
         (Ok(()), Ok(())) => FenceVerdict::Enforced,
-        (Err(e), _) => FenceVerdict::Broken(Note::error(codes::FENCE_MECH_BROKEN).arg("reason", "install").arg("detail", format!("：{}", e))),
-        (_, Err(e)) => FenceVerdict::Broken(Note::error(codes::FENCE_MECH_BROKEN).arg("reason", "install").arg("detail", format!("：{}", e))),
+        (Err(e), _) => FenceVerdict::Broken(
+            Note::error(codes::FENCE_MECH_BROKEN)
+                .arg("reason", "install")
+                .arg("detail", format!("：{}", e)),
+        ),
+        (_, Err(e)) => FenceVerdict::Broken(
+            Note::error(codes::FENCE_MECH_BROKEN)
+                .arg("reason", "install")
+                .arg("detail", format!("：{}", e)),
+        ),
     }
 }
 

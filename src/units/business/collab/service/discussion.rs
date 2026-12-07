@@ -2,6 +2,8 @@
 //! 管：Discussion 的推进步骤与回合处置（Adv / TurnOut / AfterTurn）；成员工具面与并发调度策略；讨论转录行外送。
 //! 不管：模型调用与工具执行机制（在 llm / tools 的端口后）；整理与验收（synthesis.rs）；会话状态机与关卡（collab.rs）；泵的装配（pump.rs）。
 //! 联动：工具循环联动 envelope::Verb::Tool 与 kernel::ports::ProcessRunner；文案经 units/business/prompt 渲染自提示词册；约定见 docs/session/session-model.md。
+use crate::kernel::api::i18n::{Lang, render};
+use crate::kernel::api::note::{Note, codes};
 use crate::units::business::agentloop::api::{LineSink, MemberTurn, verb_tag};
 #[cfg(test)]
 use crate::units::business::agentloop::api::{Round, build_round_lines, converse_with};
@@ -15,8 +17,6 @@ use crate::units::business::prompt::api::{Prompt, Segment};
 #[cfg(test)]
 use crate::units::business::transcript::api::ToolCallView;
 use crate::units::business::transcript::api::{LineView, SessionEvent};
-use crate::kernel::api::i18n::{render, Lang};
-use crate::kernel::api::note::{codes, Note};
 use std::sync::Arc;
 
 pub const MAX_ROUNDS: usize = 6;
@@ -588,11 +588,17 @@ impl Discussion {
         // 正文 = 发言本身（说话人与动词在字段里）；降级/截断的说明照样跟在正文后。
         let mut line = text;
         if degraded {
-            line.push_str(&render(Lang::source(), &Note::info(codes::COLLAB_ENVELOPE_MISSING)));
+            line.push_str(&render(
+                Lang::source(),
+                &Note::info(codes::COLLAB_ENVELOPE_MISSING),
+            ));
         }
         // 被长度截断：如实写在行尾（与"降级"同一套做法）——模型与用户都看得到
         if truncated {
-            line.push_str(&render(Lang::source(), &Note::info(codes::TRANSCRIPT_TRUNCATED)));
+            line.push_str(&render(
+                Lang::source(),
+                &Note::info(codes::TRANSCRIPT_TRUNCATED),
+            ));
         }
         let mut v = LineView::speech(id, verb_tag(verb), line);
         v.degraded = degraded;

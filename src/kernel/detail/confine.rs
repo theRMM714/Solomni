@@ -7,7 +7,7 @@
 //! 联动：能力不足时如实上报（capability），降级而非崩溃——绝不静默假装有围栏。
 
 use crate::kernel::contracts::fence::{FencePlan, FenceRunPolicy};
-use crate::kernel::contracts::note::{codes, Note};
+use crate::kernel::contracts::note::{Note, codes};
 use crate::kernel::detail::io::env;
 use std::path::{Path, PathBuf};
 

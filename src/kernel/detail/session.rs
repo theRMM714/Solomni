@@ -124,7 +124,10 @@ impl SessionHost for ProcessSessions {
             .map_err(|note| {
                 format!(
                     "服务起不来（沙箱要求未满足）：{}",
-                    crate::kernel::detail::i18n::render(crate::kernel::detail::i18n::Lang::source(), &note)
+                    crate::kernel::detail::i18n::render(
+                        crate::kernel::detail::i18n::Lang::source(),
+                        &note
+                    )
                 )
             })?;
         let job = crate::kernel::detail::confine::FenceJob {
