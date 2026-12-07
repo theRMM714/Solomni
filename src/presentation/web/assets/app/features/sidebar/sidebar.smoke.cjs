@@ -36,7 +36,7 @@ function node() {
   const root = {};
   mod.mount(root, {
     g: { matchMedia: () => ({ matches: true }), addEventListener() {} },
-    doc: { querySelector: (s) => nodes.get(s) || node(), addEventListener() {} },
+    doc: { querySelector: (s) => nodes.get(s) || node(), createElement: () => node(), addEventListener() {} },
     state: { wsClosed: new Set() }, api: {},
     ui: { iconButton: (o) => { const n = node(); n.iconLabel = o.label; return n; }, menu: () => {} },
     app: {},
@@ -49,7 +49,7 @@ function node() {
   const labelsExt = mod.workspaceMenu(wsExt).filter((i) => i.label).map((i) => i.label);
   check("外部根菜单含在文件夹显示与更改根目录", labelsExt.includes("在文件夹显示") && labelsExt.includes("更改根目录"), labelsExt.join("/"));
   const rowBad = mod.workspaceRow({ ...wsExt, root_missing: true });
-  check("失联工作区行标 bad", rowBad.classes.has("bad"));
+  check("失联工作区行标 bad", String(rowBad.className).split(/\s+/).includes("bad"), rowBad.className);
   check("失联行有失联徽标", rowBad.children.some((c) => c.textContent === "失联"));
   check("失联悬停提示可接回", rowBad.title.includes("失联") && rowBad.title.includes("更改根目录"), rowBad.title);
   const wsInner = { id: "p2", name: "p2", root: null, created_at: 0, root_missing: false, trees: [] };
