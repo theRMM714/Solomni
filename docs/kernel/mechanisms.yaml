@@ -32,6 +32,7 @@ contracts/run: 1
 detail/i18n: 1
 detail/locus: 1
 detail/procs: 1
+detail/reveal: 1
 domain/fence: 1
 domain/receipt: 1
 

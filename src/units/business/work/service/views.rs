@@ -18,6 +18,12 @@ impl Work {
         Ok(out)
     }
 
+    /// 目的：工作区共享区的本机落点路径（动作面 `reveal_workspace_root` 的寻址）。
+    /// 约束：外部根失联时如实报错，不臆造路径。
+    pub(crate) fn shared_root(&self, workspace: &str) -> Result<std::path::PathBuf, String> {
+        self.workspace.shared_root(workspace)
+    }
+
     /// 目的：一个工作区记录翻成界面要的样子——策略名查登记表，树清单就是目录本身。
     /// 约束：空策略名表示登记表里没有这个 id（界面照实显示空的策列，不冒充某个策略）。
     pub(crate) fn workspace_view(

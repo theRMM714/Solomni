@@ -17,13 +17,13 @@
 | `src/units/business/runtime.rs` | 单元入口与公开面 |
 | `src/units/business/runtime/api.rs` | 入站契约：`RuntimeOps`（启用 / 改需求 / 回档 / 停止）、`ActionOps`（动作目录与分发）、`LogOps` 与动作词汇（`Caller` / `ActionCall` / `ActionView` / `Acted`）；另有内核词汇 `i18n` / `Note` / `Severity` 的转出（呈现层因此不必依赖 kernel）；别处单元的形状不再经这里转出 |
 | `src/units/business/runtime/service.rs` | 子模块声明与共用 import（各单元 `api` 的类型、压缩工厂、动作词汇）；不含任何用例身体 |
-| `src/units/business/runtime/service/core.rs` | 核心本体 `Core`：注入面字段、21 参构造 `Core::new`、访问器（`registry` / `registry_mut` / `log_handle` / `tools_handle` / …）、`registry_write`、`sync_compact_choice`，以及一批同名薄转发（含 `ambient_workspace`） |
+| `src/units/business/runtime/service/core.rs` | 核心本体 `Core`：注入面字段、21 参构造 `Core::new`、访问器（`registry` / `registry_mut` / `log_handle` / `tools_handle` / …）、`registry_write`、`sync_compact_choice`，以及一批同名薄转发（含 `ambient_workspace`、`reveal_workspace_root`） |
 | `src/units/business/runtime/service/handle.rs` | 核心手柄 `Handle`：`spawn` 把 `Core` 搬进 `kernel` 的 `Actor`（线程名 `solomni-core`）、`call` / `publish` / `record_notice` / `events` / `allow_tool_cards`，以及 `TurnHost` 的宿主侧实现 |
 | `src/units/business/runtime/service/contracts.rs` | 各入站契约在 `Handle` 上的实现：`WorkOps` / `TurnOps` / `RuntimeOps` / `RegistryOps` / `HistoryOps` / `ModulesOps` / `LogOps`，每方法一行 `self.call(...)` 或一行转发 |
 | `src/units/business/runtime/service/activation.rs` | 长步骤两段式的调用方线程侧：补编 `ensure_built`、guest 启动租约 `run_guest_boot` / `ensure_guest`、启用会话 `activate_session` |
 | `src/units/business/runtime/service/rewind.rs` | 回档编排：`rewind_with_reset` 先 `settle_tree` 停稳子树再回档，`stop_tree` / `void_gates` / `publish_rewound` |
 | `src/units/business/runtime/service/bridge.rs` | 代理工具的队列桥 `ProxyBridge`（实现 `proxy` 的 `ProxyHost`）、`Core` 的 `proxy_*` 视图族与 `inject_proxy_handler` |
-| `src/units/business/runtime/service/action.rs` | 动作分发主干：`base64_decode`、`authorize_action` / `audit_action` / `execute_action` 的分派与 `ActionOps` 实现，以及建会话载荷的核心两步（`prepare_session` / `commit_session`） |
+| `src/units/business/runtime/service/action.rs` | 动作分发主干：`base64_decode`、`authorize_action` / `audit_action` / `execute_action` 的分派与 `ActionOps` 实现，以及建会话载荷的核心两步（`prepare_session` / `commit_session`）、工作区台账臂（`rename_workspace` / `rebind_workspace_root` / `reveal_workspace_root`） |
 | `src/units/business/runtime/service/action/session.rs` | 建会话与控会话动作：`create_session_call` / `control_session_call` / `build_new_session` |
 | `src/units/business/runtime/service/action/module.rs` | 模块工具动作：可用性判定、授权、清单解析与执行（`run_module_action`） |
 | `src/units/business/runtime/service/action/registry.rs` | 登记处动作与设置：`execute_registry` / `apply_settings` / `probe_json`，以及探测回包的纯逻辑 `probe_view` 与其单测 |

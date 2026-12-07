@@ -1,5 +1,5 @@
 //! 目的：`Workspace` 用例面的唯一 trait 实现——读记录后直接转发到端口。
-//! 管：入站用例到端口调用（或 ops.rs 台账用例）的映射（create / ensure / by_root / rename / rebind_root / root_missing /
+//! 管：入站用例到端口调用（或 ops.rs 台账用例）的映射（create / ensure / by_root / rename / rebind_root / root_missing / shared_root /
 //!   list / remove / top / policy / is_external / shared_lock_path / write_work / work_has / trees / ensure_layout /
 //!   discard_layout / roots / files / usage）。
 //! 不管：台账用例的规则（在 ops.rs）；版本化用例（在 `versions` 单元）；落盘机制（detail）。
@@ -49,6 +49,11 @@ impl Workspace for WorkspaceService {
 
     fn root_missing(&self, workspace: &str) -> bool {
         self.dirs.root_missing(workspace)
+    }
+
+    fn shared_root(&self, workspace: &str) -> Result<PathBuf, String> {
+        let top = self.dirs.read(workspace)?;
+        self.dirs.shared_root(&top)
     }
 
     fn list(&self) -> Result<Vec<WorkspaceTop>, String> {

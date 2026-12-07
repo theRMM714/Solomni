@@ -360,3 +360,47 @@ fn root_missing_marks_unreachable_external_root() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// 目的：端口级共享根寻址与失联报错（真实 FsWorkspace）：外部根在 = 根本身，移走 = 报错 + 失联标记；
+///   产品内工作区寻址到 `<工作区>/work`，永不失联。
+#[test]
+fn shared_root_addresses_external_root_and_reports_missing() {
+    let (base, product) = fixture("shared-root");
+    let dirs = crate::tests::doubles::real_workdirs(product.join("workspaces"));
+    let dir = base.join("proj");
+    std::fs::create_dir_all(&dir).expect("造外部根");
+    let top = WorkspaceTop {
+        id: "proj".to_string(),
+        name: "proj".to_string(),
+        policy: VERSIONED_POLICY.to_string(),
+        root: Some(dir.clone()),
+        root_locus: None,
+        created_at: 0,
+    };
+    dirs.write(&top).expect("写台账");
+    assert_eq!(
+        dirs.shared_root(&top).expect("寻址"),
+        crate::kernel::api::path::native(&dir),
+        "外部根在 = 根本身"
+    );
+    assert!(!dirs.root_missing("proj"));
+    std::fs::remove_dir_all(&dir).expect("移走外部根");
+    assert!(dirs.root_missing("proj"), "目录不在 = 失联");
+    let err = dirs.shared_root(&top).expect_err("失联要如实报错");
+    assert!(err.starts_with("工作区已不存在"), "{err}");
+    let inner = WorkspaceTop {
+        id: "inner".to_string(),
+        name: "inner".to_string(),
+        policy: VERSIONED_POLICY.to_string(),
+        root: None,
+        root_locus: None,
+        created_at: 0,
+    };
+    dirs.write(&inner).expect("写台账");
+    assert!(
+        dirs.shared_root(&inner).expect("产品内寻址").ends_with("work"),
+        "产品内共享区 = <工作区>/work"
+    );
+    assert!(!dirs.root_missing("inner"), "产品内永不失联");
+    let _ = std::fs::remove_dir_all(&base);
+}
+

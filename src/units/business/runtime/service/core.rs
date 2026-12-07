@@ -749,6 +749,13 @@ impl Core {
             .rebind_workspace_root(id, root, confirm, self.probe.as_ref())
     }
 
+    /// 目的：拉起宿主文件管理器定位到工作区共享区根（动作面 `reveal_workspace_root` 的落点）。
+    pub fn reveal_workspace_root(&self, id: &str) -> Result<String, String> {
+        let path = self.work.shared_root(id)?;
+        crate::kernel::api::reveal::reveal_in_folder(&path)?;
+        Ok(path.display().to_string())
+    }
+
     /// 目的：删掉一个工作区连同它下面的全部会话（动作面 `delete_workspace` 的落点）。
     pub fn delete_workspace(&mut self, id: &str) -> Result<serde_json::Value, String> {
         // 先逐个删树根会话：子会话、树目录与空工作区回收都在生命周期那条链上。

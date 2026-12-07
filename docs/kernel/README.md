@@ -21,7 +21,7 @@
 
 ## 入站契约与状态归属
 
-- 入站面：`api`（按对外概念分文件：`fence` / `note` / `run` / `types` / `clock` / `fs` / `host_probe` / `i18n` / `locus` / `process` / `procs` / `lock` / `view_drive` / `actor` / `jobs` / `layout` / `name` / `net` / `admit` / `path` / `platform` / `hash` / `budget` / `path_bridge`——见「六、对外面」）、`ports`（`Log`、`HostProbe`、`ToolHandler`、`AskUser`、`PathCodec`、`ProcessRunner`、`SessionHost`、`FenceHost`、`FenceGate`、`UserPath`——R12 的例外：全项目共享）、`contracts`（共享形状、围栏描述符、执行回执与回执说明）、`domain`（路径书写、取消表、沙箱模式、回执装配）、`detail`（`clock`、`file_log`、`fs`、`host_probe`、`io`（`env` / `net` / `admit`）、`unpack`、`user_path`、`process`、`procs`、`session`、`i18n`、`confine`：门面 + `job` / `ledger` / `paths` / `prep`）。
+- 入站面：`api`（按对外概念分文件：`fence` / `note` / `run` / `types` / `clock` / `fs` / `host_probe` / `i18n` / `locus` / `process` / `procs` / `reveal` / `lock` / `view_drive` / `actor` / `jobs` / `layout` / `name` / `net` / `admit` / `path` / `platform` / `hash` / `budget` / `path_bridge`——见「六、对外面」）、`ports`（`Log`、`HostProbe`、`ToolHandler`、`AskUser`、`PathCodec`、`ProcessRunner`、`SessionHost`、`FenceHost`、`FenceGate`、`UserPath`——R12 的例外：全项目共享）、`contracts`（共享形状、围栏描述符、执行回执与回执说明）、`domain`（路径书写、取消表、沙箱模式、回执装配）、`detail`（`clock`、`file_log`、`fs`、`host_probe`、`io`（`env` / `net` / `admit`）、`unpack`、`user_path`、`process`、`procs`、`session`、`i18n`、`confine`：门面 + `job` / `ledger` / `paths` / `prep`）。
 - `AskUser` 是「需要用户裁决的机制请用户裁决」的**唯一**入口（`src/kernel/ports.rs`），工具执行层与围栏用它。
   - 形状：`ask(问题) -> 选项 id`，**阻塞**。
   - `halt(为什么)` = 停会话 + 落警告；调用方只在有可回答前端时用它，没有前端按 fail-closed 收场。
@@ -198,6 +198,7 @@
 - **写盘只经 `kernel::api::fs`**：`write` / `write_private` / `append` / `stream_into` / `transact_with` 把「按路径排序取锁（进程内互斥 + 跨进程 `lock_within`）→ 同目录暂存 → `Expect` 在锁内比对 → 一次发布 → 失败整体回滚」一次做完（`src/kernel/detail/fs.rs`）。旧版本比对在锁里，所以读后写门禁与写入之间没有 TOCTOU：期望的旧版本是事务形状的一部分，不是调用方自己再查一遍。
 - **锁目录由组合根装一次**：装配期调 `install_lock_space(LockSpace::new(layout::locks(&root)))`（`src/main.rs`）；调用方不拼锁名、不猜锁文件放哪（键由落点身份派生，同一物理对象同键）。显式传入 `Some(&space)` 仍优先，测试据此换等待上限。
 - **宿主程序只经 `kernel::api::process::run_to_end`**（`Run` / `Done`）：等到底、超时杀整棵树、输出保留字节、可送 stdin；`Run` 带 `owner`，走后台并发名额。单元里「跑一个外部程序到结束」都走它。会话内的执行不走这里——那由 `sandbox` 的执行端口按策略开句柄。
+- **拉起宿主文件管理器只经 `kernel::api::reveal::reveal_in_folder`**：fire-and-forget 定位到目录（Windows `explorer.exe` / macOS `open` / 其余 `xdg-open`），前置判存在且是目录、拉起不看退出码（explorer 成功也退 1）；opener 不是产品子进程——不进进程账、不父死子亡，Unix 线程收尸。与 `run_to_end` 的分工：后者是「跑一个外部程序到结束并收输出」。
 - **策略不进内核**：能不能写、写什么内容归 `workbench`；版本语义与读后写门禁归 `versions`；围栏与可达域归 `detail/confine`。内核只答「怎么安全地写、怎么安全地跑」。
 - 两个面各有一条门禁：`structure/fs-surface`（除 `src/kernel/` 外不许 `std::fs` 变更原语与 `File::create` / `OpenOptions::new`）、`structure/process-surface`（除 `src/kernel/` 外不许 `std::process::Command::new`）。判据在 `tests/gates/structure/`，清单见 [boundaries.md](../architecture/boundaries.md)。
 

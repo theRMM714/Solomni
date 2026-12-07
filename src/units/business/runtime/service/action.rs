@@ -148,6 +148,12 @@ impl Handle {
                     self.call(move |core| core.rebind_workspace_root(&id, &root, confirm))?;
                 Ok(Acted::Done(serde_json::json!(view)))
             }
+            "reveal_workspace_root" => {
+                // 在文件夹显示：fire-and-forget 拉起宿主文件管理器；外部根失联如实报错。
+                let id = s("workspace");
+                let root = self.call(move |core| core.reveal_workspace_root(&id))?;
+                Ok(Acted::Done(serde_json::json!({ "root": root })))
+            }
             "send_message" => {
                 // 整段输入恰好是 `/compact`：命令走动作，不把命令本身发给模型。
                 // 服务端收口，Web 旧缓存 / CLI 直接输入也能触发。

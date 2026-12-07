@@ -4,6 +4,7 @@
  * 联动：会话读法来自 app/stores/sessions.js；弹层来自 app/ui；刷新走 app.refreshState。 */
 
 import { activePath, generating } from '../../stores/sessions.js';
+import { fmtDateTime } from '../../core/format.js';
 import { sessionCapabilities } from '../../stores/state.js';
 import { sidebarCopy } from './copy.js';
 
@@ -83,16 +84,18 @@ function lampDot(lamp) {
  * 整行都是折叠开关：点名字这一条就收起 / 展开，不另设箭头——多一个箭头就多一个要瞄准的点。
  * 会话树**按工作区分组**：树的根一定归某个工作区，空工作区也占一行（否则新建完看不见入口）。
  * 折叠态记在 state.wsClosed 里：默认全展开，用户收起过的不再被重画抢回去。 */
-function workspaceRow(ws) {
+export function workspaceRow(ws) {
   const closed = state.wsClosed.has(ws.id);
   const label = ws.name || ws.id;
   const row = doc.createElement('div');
-  row.className = 'ws-item' + (closed ? ' closed' : '');
+  row.className = 'ws-item' + (closed ? ' closed' : '') + (ws.root_missing ? ' bad' : '');
   row.setAttribute('role', 'button');
   row.tabIndex = 0;
   row.setAttribute('aria-expanded', closed ? 'false' : 'true');
   row.title = label + '\n' + (ws.root ? ws.root : '共享区在产品内') +
-    (ws.policy_label || ws.policy ? '（' + (ws.policy_label || ws.policy) + '）' : '');
+    (ws.policy_label || ws.policy ? '（' + (ws.policy_label || ws.policy) + '）' : '') +
+    '\n创建于 ' + fmtDateTime(ws.created_at) +
+    (ws.root_missing ? '\n外部根已失联：目录被移走或删除，可用「更改根目录」接回' : '');
   const toggle = () => {
     if (closed) state.wsClosed.delete(ws.id); else state.wsClosed.add(ws.id);
     renderHistory();
@@ -105,25 +108,40 @@ function workspaceRow(ws) {
   };
   const name = doc.createElement('span');
   name.className = 'ws-name'; name.textContent = label;
+  row.appendChild(name);
+  if (ws.root_missing) {
+    const badge = doc.createElement('span');
+    badge.className = 'badge-soft warn ws-missing'; badge.textContent = '失联';
+    row.appendChild(badge);
+  }
   const add = ui.iconButton({ icon: 'plus', label: '在这个工作区开会话', tip: '在这个工作区开会话', cls: 'ws-add' });
   add.onclick = (e) => { e.stopPropagation(); openWizard(ws); };
   const more = ui.iconButton({ icon: 'more', label: '工作区操作', tip: '', cls: 'ws-more' });
   more.onclick = (e) => { e.stopPropagation(); ui.menu(more, workspaceMenu(ws)); };
-  row.appendChild(name); row.appendChild(add); row.appendChild(more);
+  row.appendChild(add); row.appendChild(more);
   return row;
 }
 
-/* 工作区行尾的菜单：开会话 / 重命名 / 更改根目录（仅外部根）/ 删除工作区。
+/* 工作区行尾的菜单：开会话 / 重命名 / 更改根目录（仅外部根）/ 在文件夹显示 / 删除工作区。
  * 删工作区连带它下面所有会话树（含归档）——一次确认里把树数、会话名与外部根说清，避免"以为只删了个目录"。
- * 重命名只换显示名（存储键与会话绑定不动）；更改根目录把共享区换绑到另一个路径，同目录移动/改名无缝。 */
-function workspaceMenu(ws) {
+ * 重命名只换显示名（存储键与会话绑定不动）；更改根目录把共享区换绑到另一个路径，同目录移动/改名无缝。
+ * 在文件夹显示拉起宿主文件管理器定位到共享区根（产品内工作区定位到产品内共享区）。 */
+export function workspaceMenu(ws) {
   const items = [
     { label: '在这个工作区开会话', icon: 'plus', onClick: () => openWizard(ws) },
     { label: '重命名工作区', icon: 'pencil', onClick: () => renameWorkspace(ws) },
   ];
-  if (ws.root) items.push({ label: '更改根目录', icon: 'folder', onClick: () => rebindWorkspace(ws) });
+  if (ws.root) items.push({ label: '更改根目录', icon: 'restore', onClick: () => rebindWorkspace(ws) });
+  items.push({ label: '在文件夹显示', icon: 'folder', onClick: () => revealWorkspace(ws) });
   items.push({ sep: true }, { label: '删除工作区', icon: 'close', danger: true, onClick: () => deleteWorkspace(ws) });
   return items;
+}
+
+/// 在文件夹显示：fire-and-forget 拉起宿主文件管理器；外部根失联时后端如实报错，这里原文呈现。
+async function revealWorkspace(ws) {
+  try {
+    await api('POST', actionUrl('reveal_workspace_root'), { workspace: ws.id });
+  } catch (err) { ui.notice('操作失败', err.message, 'err'); }
 }
 
 /// 重命名工作区：只改显示名；名字可重名，非空、≤64 字符由后端校验，这里只挡空输入。
