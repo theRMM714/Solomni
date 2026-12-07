@@ -118,12 +118,11 @@ mod tests {
         );
     }
 
+    /// 目的：验证「认不上一条不存在的 fd」——adopt 对无效 fd 返回 None（本次没有通道）。
+    /// 约束：不拿「刚 drop 的 fd 号」试——并行测试会复用该号，fcntl 反而成功，adopt 接手别人的活 fd、
+    ///   drop 时再关一次触发 IO-safety abort；改用远超任何 fd 上限、必然不存在的号，确定性走 EBADF → None。
     #[test]
     fn a_missing_fd_means_no_channel() {
-        // 目的：验证「认不上一条不存在的 fd」——adopt 对无效 fd 返回 None（本次没有通道）。
-        // 约束：不能拿「刚 drop 的 fd 号」试——并行测试会复用这个号，fcntl 反而成功，
-        //   adopt 接手了别人的活 fd，drop 时又把它关一次，触发 IO-safety abort 搅乱整轮测试。
-        //   用一个远超任何 fd 上限、必然不存在的号，确定性走 fcntl EBADF → None 这条契约。
         let missing = i32::MAX;
         assert!(
             adopt(missing).is_none(),
