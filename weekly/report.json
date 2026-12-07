@@ -1,0 +1,73 @@
+{
+  "scope": "weekly",
+  "unit": null,
+  "shard": null,
+  "shards": 5,
+  "shardsExpected": 5,
+  "shardReports": [
+    {
+      "shard": "0/5",
+      "status": "missed",
+      "summary": "110 mutants tested in 2h: 27 missed, 81 caught, 2 unviable",
+      "ms": 7127639
+    },
+    {
+      "shard": "1/5",
+      "status": "missed",
+      "summary": "110 mutants tested in 2h: 50 missed, 47 caught, 13 unviable",
+      "ms": 6511569
+    },
+    {
+      "shard": "2/5",
+      "status": "missed",
+      "summary": "110 mutants tested in 2h: 27 missed, 75 caught, 8 unviable",
+      "ms": 6233702
+    },
+    {
+      "shard": "3/5",
+      "status": "missed",
+      "summary": "110 mutants tested in 2h: 61 missed, 41 caught, 8 unviable",
+      "ms": 6995142
+    },
+    {
+      "shard": "4/5",
+      "status": "timeout",
+      "summary": "109 mutants tested in 2h: 37 missed, 62 caught, 9 unviable, 1 timeouts",
+      "ms": 6831830
+    }
+  ],
+  "files": [
+    "src/units/business/catalog/registry/detail/yaml_settings.rs",
+    "src/units/business/conversation/slate/service.rs",
+    "src/kernel/detail/launch.rs",
+    "src/kernel/detail/ledger.rs",
+    "src/kernel/detail/reveal.rs",
+    "src/kernel/detail/unpack.rs",
+    "src/kernel/domain/path.rs",
+    "src/units/business/llm/detail/repair.rs",
+    "src/units/pure/permission/domain/permission.rs",
+    "src/units/business/versions/domain/workstore.rs",
+    "src/units/business/versions/domain/workstore/merge.rs",
+    "src/units/business/versions/domain/workstore/status.rs",
+    "src/units/business/versions/service/commit.rs",
+    "src/units/business/vm/domain/guest.rs",
+    "src/units/business/vm/domain/exec.rs",
+    "src/units/business/vm/service.rs",
+    "src/units/business/workspace/domain/scope.rs",
+    "src/units/business/workspace/domain/seats.rs",
+    "src/units/business/workspace/service/roots.rs"
+  ],
+  "timeoutSecs": 60,
+  "exitCode": 2,
+  "status": "missed",
+  "summary": "0/5 110 mutants tested in 2h: 27 missed, 81 caught, 2 unviable；1/5 110 mutants tested in 2h: 50 missed, 47 caught, 13 unviable；2/5 110 mutants tested in 2h: 27 missed, 75 caught, 8 unviable；3/5 110 mutants tested in 2h: 61 missed, 41 caught, 8 unviable；4/5 109 mutants tested in 2h: 37 missed, 62 caught, 9 unviable, 1 timeouts",
+  "ms": 7127639,
+  "log": [
+    "target/logs/mutation-weekly-shard-0-of-5.log",
+    "target/logs/mutation-weekly-shard-1-of-5.log",
+    "target/logs/mutation-weekly-shard-2-of-5.log",
+    "target/logs/mutation-weekly-shard-3-of-5.log",
+    "target/logs/mutation-weekly-shard-4-of-5.log"
+  ],
+  "mergedAt": "2026-12-07T16:42:32.457Z"
+}
