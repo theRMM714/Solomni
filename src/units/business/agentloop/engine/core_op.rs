@@ -6,6 +6,8 @@
 use crate::units::business::agentloop::domain::member_tools::CoreVerify;
 use crate::units::business::agentloop::domain::reply::reply_msgs;
 use crate::units::business::agentloop::domain::session::{delta_visible, stream_piece};
+use crate::kernel::api::i18n::{render, Lang};
+use crate::kernel::api::note::{codes, Note};
 
 // 核心操作回路：在会话的工具面上跑一次核心操作并产出会话行；调用侧的取消 / 分片包装只有这一处。
 // 语义见 docs/tools/tools-and-roles.md（核心操作必须走工具调用 + 只读核实回路）。
@@ -53,10 +55,11 @@ fn core_rows(
         speaker: "核心".to_string(),
         verb: tool.to_string(),
         kind: "tool".to_string(),
-        line: format!(
-            "工具 {} → {}",
-            view.label(),
-            if view.ok { "成功" } else { "失败" }
+        line: render(
+            Lang::source(),
+            &Note::info(codes::TOOLS_RESULT)
+                .arg("label", view.label())
+                .arg("status", if view.ok { "ok" } else { "fail" }),
         ),
         reasoning: if reasoning.trim().is_empty() {
             None

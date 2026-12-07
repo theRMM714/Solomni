@@ -350,6 +350,20 @@ mod tests {
         assert!(one.contains("环境白名单"), "{one}");
     }
 
+    /// 目的：能力层业务句按码渲染——工具行状态枚举成词、结果抬头与转录标记都进目录（模型通道源语言）。
+    #[test]
+    fn business_sentences_render_from_codes() {
+        let ok = render(zh(), &Note::info(codes::TOOLS_RESULT).arg("label", "read").arg("status", "ok"));
+        assert_eq!(ok, "工具 read → 成功");
+        let fail = render(zh(), &Note::info(codes::TOOLS_RESULT).arg("label", "read").arg("status", "fail"));
+        assert_eq!(fail, "工具 read → 失败");
+        assert_eq!(render(zh(), &Note::info(codes::TOOLS_RESULT_HEADER).arg("label", "read")), "[工具结果] read");
+        assert_eq!(render(zh(), &Note::info(codes::TRANSCRIPT_CUT)), "（已中断）");
+        assert_eq!(render(zh(), &Note::info(codes::TRANSCRIPT_TRUNCATED)), "（本段被输出长度截断）");
+        assert_eq!(render(zh(), &Note::info(codes::COLLAB_ENVELOPE_MISSING)), "　（信封缺失，按发言收录）");
+        assert!(render(zh(), &Note::info(codes::AGENT_ENVELOPE_REPAIRED).arg("what", "补了 id")).starts_with("[信封修复] 补了 id；"));
+    }
+
     /// 目的：语言协商——精确匹配 > 主语言 > 源语言；设置优先于环境变量。
     #[test]
     fn language_negotiation_prefers_settings_then_env_then_source() {

@@ -12,6 +12,8 @@ use crate::units::business::llm::api::{self as envelope, Verb};
 use crate::units::business::llm::api::{Chat, Chunk, CompleteOpts, Msg};
 use crate::units::business::tools::api::{ResultBudget, cap_result_with, continuation_for};
 use crate::units::business::transcript::api::{LineView, SessionEvent, ToolCallView};
+use crate::kernel::api::i18n::{render, Lang};
+use crate::kernel::api::note::{codes, Note};
 
 /// 目的：一次工具调用的产出：调用视图 + 它压进历史的消息。
 pub struct ToolRun {
@@ -802,9 +804,9 @@ pub fn converse_with(
                 let annotate = |outcome: ToolOutcome| -> ToolOutcome {
                     match repaired.as_deref() {
                         Some(what) if !what.is_empty() => {
-                            let repaired = format!(
-                                "[信封修复] {}；核心按无歧义的写法修好后执行了本次调用（下次请直接输出合法信封）。",
-                                what
+                            let repaired = render(
+                                Lang::source(),
+                                &Note::info(codes::AGENT_ENVELOPE_REPAIRED).arg("what", what),
                             );
                             ToolOutcome {
                                 ok: outcome.ok,
@@ -978,10 +980,10 @@ pub fn build_round_lines(
         // 正文 = 内容本身（说话人/动词在字段里）；被中断/被截断的说明照样跟在正文后。
         let mut line = text.clone();
         if round.cut {
-            line.push_str("（已中断）");
+            line.push_str(&render(Lang::source(), &Note::info(codes::TRANSCRIPT_CUT)));
         }
         if truncated {
-            line.push_str("（本段被输出长度截断）");
+            line.push_str(&render(Lang::source(), &Note::info(codes::TRANSCRIPT_TRUNCATED)));
         }
         let mut v = make(line, verb, "msg", reasoning.take(), None);
         // 半句只给人看：行上带结构化标记，重建与回放据此把它挡在对话之外。
@@ -992,11 +994,16 @@ pub fn build_round_lines(
         Some(run) => {
             // 先出「思考+正文」文本行（只有信封没有正文/思维链时不出空行）。
             text_line(&mut reasoning, &mut out);
-            let status = if run.view.ok { "成功" } else { "失败" };
+            let status = if run.view.ok { "ok" } else { "fail" };
             // 没有文本行时思维链挂到工具行上，不丢。
             // 工具行自带调用视图（呈现层按卡片渲染）：说话人已知，动词留空（不是一次表态）。
             out.push(make(
-                format!("工具 {} → {}", run.view.label(), status),
+                render(
+                    Lang::source(),
+                    &Note::info(codes::TOOLS_RESULT)
+                        .arg("label", run.view.label())
+                        .arg("status", status),
+                ),
                 "",
                 "tool",
                 reasoning.take(),

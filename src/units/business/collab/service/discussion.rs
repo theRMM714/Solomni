@@ -15,6 +15,8 @@ use crate::units::business::prompt::api::{Prompt, Segment};
 #[cfg(test)]
 use crate::units::business::transcript::api::ToolCallView;
 use crate::units::business::transcript::api::{LineView, SessionEvent};
+use crate::kernel::api::i18n::{render, Lang};
+use crate::kernel::api::note::{codes, Note};
 use std::sync::Arc;
 
 pub const MAX_ROUNDS: usize = 6;
@@ -586,11 +588,11 @@ impl Discussion {
         // 正文 = 发言本身（说话人与动词在字段里）；降级/截断的说明照样跟在正文后。
         let mut line = text;
         if degraded {
-            line.push_str("　（信封缺失，按发言收录）");
+            line.push_str(&render(Lang::source(), &Note::info(codes::COLLAB_ENVELOPE_MISSING)));
         }
         // 被长度截断：如实写在行尾（与"降级"同一套做法）——模型与用户都看得到
         if truncated {
-            line.push_str("（本段被输出长度截断）");
+            line.push_str(&render(Lang::source(), &Note::info(codes::TRANSCRIPT_TRUNCATED)));
         }
         let mut v = LineView::speech(id, verb_tag(verb), line);
         v.degraded = degraded;

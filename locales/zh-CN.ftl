@@ -39,3 +39,13 @@ enum-missing-fs = 文件系统围栏
 enum-missing-net = 网络围栏
 enum-missing-tree = 进程树围栏
 enum-missing-env = 环境白名单
+enum-status-ok = 成功
+enum-status-fail = 失败
+
+# 能力层业务句：转录行与发给模型的消息抬头（码表见 note.rs；模型通道按源语言渲染）。
+tools-result = 工具 { $label } → { $status }
+tools-result-header = [工具结果] { $label }
+agent-envelope-repaired = [信封修复] { $what }；核心按无歧义的写法修好后执行了本次调用（下次请直接输出合法信封）。
+transcript-cut = （已中断）
+transcript-truncated = （本段被输出长度截断）
+collab-envelope-missing = 　（信封缺失，按发言收录）
