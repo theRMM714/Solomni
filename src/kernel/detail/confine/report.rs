@@ -317,7 +317,11 @@ mod tests {
     #[test]
     fn a_channel_naming_an_unusable_target_is_no_channel() {
         let far = format!("fd:{}", i32::MAX);
-        assert!(platform::open_writer(None, Some(&far)).is_none(), "fd {} 不存在，不该接得上", i32::MAX);
+        assert!(
+            platform::open_writer(None, Some(&far)).is_none(),
+            "fd {} 不存在，不该接得上",
+            i32::MAX
+        );
         assert!(
             platform::open_writer(None, Some("socket")).is_none(),
             "认不出的通道形态按没有通道处理"

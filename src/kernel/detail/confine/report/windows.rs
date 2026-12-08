@@ -18,7 +18,10 @@ const SHARE_READ: u32 = 0x0000_0001;
 /// 目的：守门进程侧按计划里的路径打开回报文件，拿到写端。
 /// 约束：路径由父进程建好（守门进程可能已在受限身份里，建文件不一定成）；打不开就退化成没有通道。
 ///   `channel`（Unix 的 fd 通道点名）在这里没有含义，恒忽略。
-pub(crate) fn open_writer(report: Option<&str>, _channel: Option<&str>) -> Option<Box<dyn Write + Send>> {
+pub(crate) fn open_writer(
+    report: Option<&str>,
+    _channel: Option<&str>,
+) -> Option<Box<dyn Write + Send>> {
     use std::os::windows::fs::OpenOptionsExt;
     let file = std::fs::OpenOptions::new()
         .append(true)

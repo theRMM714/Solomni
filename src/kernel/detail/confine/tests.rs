@@ -301,7 +301,11 @@ fn fence_job_round_trips_and_rejects_incomplete_json() {
     );
     // 作业里没有 channel 这一项 = 本次没有通道（探针与旧调用方的形态），绝不退化成「去探 fd 3」。
     let legacy = no_home.to_json().replace("\"channel\":null,", "");
-    assert!(!legacy.contains("\"channel\""), "样例应已去掉该字段：{}", legacy);
+    assert!(
+        !legacy.contains("\"channel\""),
+        "样例应已去掉该字段：{}",
+        legacy
+    );
     assert_eq!(
         FenceJob::from_json(&legacy).expect("回读旧形态").channel,
         None,

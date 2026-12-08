@@ -28,7 +28,10 @@ fn channel_fd(spec: &str) -> Option<i32> {
 ///   很可能属于别的对象，接手就是把它关掉，原主随后 drop 触发二次关闭 → IO-safety abort 带走整个进程。
 ///   通道没点名或接不上时按点名的回报文件落笔（探针与跨平台测试没有父进程替它接 fd）；两者都没有就是 None。
 ///   接上后给 fd 加 close-on-exec，工具进程继承不到。
-pub(crate) fn open_writer(report: Option<&str>, channel: Option<&str>) -> Option<Box<dyn Write + Send>> {
+pub(crate) fn open_writer(
+    report: Option<&str>,
+    channel: Option<&str>,
+) -> Option<Box<dyn Write + Send>> {
     if let Some(stream) = channel.and_then(channel_fd).and_then(adopt) {
         return Some(Box::new(stream) as Box<dyn Write + Send>);
     }
