@@ -6,17 +6,30 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-/// 目的：在 `wait` 内拿到 `path` 上的独占文件锁；返回的句柄 drop 即释放。
-/// 参数：`what` 只进报错文案（如「工作区」「台账」），不参与判断。
-/// 约束：有界等待，不无限阻塞；拿不到就如实报错，不静默跳过保护。
-pub fn lock_within(path: &Path, wait: Duration, what: &str) -> Result<std::fs::File, String> {
-    let file = std::fs::OpenOptions::new()
+/// 目的：打开（必要时连目录一起建）锁文件并取句柄——**拿锁的一方**共用这一处。
+/// 约束：锁文件放哪由调用方定，所以目录不存在不是"锁被占用"，而是还没人拿过；
+///   不先建就会把首次使用报成失败（例如虚拟根构造锁在 `build-cache/` 还不存在时）。
+fn open_for_lock(path: &Path, what: &str) -> Result<std::fs::File, String> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("建{}锁的目录失败（{}）：{}", what, parent.display(), e))?;
+    }
+    std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .read(true)
         .write(true)
         .open(path)
-        .map_err(|e| format!("打开{}锁失败（{}）：{}", what, path.display(), e))?;
+        .map_err(|e| format!("打开{}锁失败（{}）：{}", what, path.display(), e))
+}
+
+/// 目的：在 `wait` 内拿到 `path` 上的独占文件锁；返回的句柄 drop 即释放。
+/// 参数：`what` 只进报错文案（如「工作区」「台账」），不参与判断。
+/// 约束：有界等待，不无限阻塞；拿不到就如实报错，不静默跳过保护；锁文件的目录不在就先建。
+pub fn lock_within(path: &Path, wait: Duration, what: &str) -> Result<std::fs::File, String> {
+    let file = open_for_lock(path, what)?;
     let deadline = Instant::now() + wait;
     loop {
         match file.try_lock() {
@@ -34,15 +47,9 @@ pub fn lock_within(path: &Path, wait: Duration, what: &str) -> Result<std::fs::F
 
 /// 目的：非阻塞拿 `path` 上的独占文件锁；别人持着就给 `None`，从不等待。
 /// 参数：`what` 只进报错文案（如「构建缓存卷」），不参与判断。
-/// 约束：判断与取得是同一个原子操作，不会出现"先看再抢"的空档；锁文件不存在时会建。
+/// 约束：判断与取得是同一个原子操作，不会出现"先看再抢"的空档；锁文件与它所在的目录不在时都会建。
 pub fn try_lock(path: &Path, what: &str) -> Result<Option<std::fs::File>, String> {
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(path)
-        .map_err(|e| format!("打开{}锁失败（{}）：{}", what, path.display(), e))?;
+    let file = open_for_lock(path, what)?;
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
         Err(std::fs::TryLockError::WouldBlock) => Ok(None),
