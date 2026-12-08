@@ -2,6 +2,8 @@
  * 门禁清单：**哪一项检查在哪、读哪些路径、属于哪条车道**只在这里登记。
  * 目的：--list 从这份清单读、--changed 从同一份 inputs 反查、自测按这份清单查完整性——
  *   影响面清单不另写一份，避免"第二权威"。
+ * 车道没有第二份顺序表：`lane` 字段决定 gate 进哪条车道，**数组声明顺序即车道顺序**，
+ *   所以加一条 gate 只需登记一处，漏登车道在结构上不可能发生（详见 LANES）。
  * 纯文本 / 只读：gate 不起 cargo；docs 的两项会 spawn 已有的 docs-gov.mjs / docs-sync.mjs（判据不搬家）。
  */
 "use strict";
@@ -58,6 +60,11 @@ const D = {
 
 /** 每条记录：id（--only 用）/ lane / 所属报告步骤 / 输入（--changed 用）/ 执行函数。 */
 const GATES = [
+  { id: "docs/portals", lane: "docs", step: "T0 文档审查", kind: "text", inputs: ["*.md", "docs/**/*.md"], run: (root) => D.portals.portals(root) },
+  { id: "docs/root-router", lane: "docs", step: "T0 文档审查", kind: "text", inputs: ["*.md", "AGENTS.md"], run: (root) => D.rootRouter.rootRouter(root) },
+  { id: "docs/index", lane: "docs", step: "T0 文档审查", kind: "text", inputs: ["docs/**/README.md", "docs/README.md"], run: (root) => D.unitIndex.unitIndex(root) },
+  { id: "docs/templates", lane: "docs", step: "T0 文档审查", kind: "spawn", inputs: ["docs/templates/**", "docs/**/*.md"], run: (root) => D.templates.templates(root) },
+  { id: "docs/generated", lane: "docs", step: "T0 文档审查", kind: "spawn", inputs: ["docs/**/*.md", "src/units/business/vm/domain/exec.rs", "tests/**/gaps.yaml"], run: (root) => D.generated.generated(root) },
   { id: "structure/targets", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["Cargo.toml", "tests/**/*.rs"], run: (root, ctx) => S.targets.registration(root, ctx) },
   { id: "structure/orphans", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["Cargo.toml", "tests/**/*.rs"], run: (root, ctx) => S.targets.orphans(root, ctx) },
   { id: "structure/gap-format", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["tests/**/gaps.yaml"], run: (root) => S.ledgers.gapFormat(root) },
@@ -72,10 +79,6 @@ const GATES = [
   { id: "structure/selftest/outside", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["tests/lib/**/*.js"], run: (root) => S.selftest.outside(root) },
   { id: "structure/ignore-ban", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs", "tests/**/*.rs"], run: (root) => S.platform.ignoreBan(root) },
   { id: "structure/cfg-boundaries", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs"], run: (root) => S.cfgBoundaries.boundaries(root) },
-  { id: "structure/kernel-tests", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/kernel/**/*.rs"], run: (root) => S.kernelTests.kernelTests(root) },
-  { id: "structure/tests-api", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/tests/**/*.rs"], run: (root) => S.testsApi.testsApiOnly(root) },
-  { id: "structure/specs", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["tests/specs/**/*.yaml", "tests/journeys/**/*.js", "tests/cross-platform/e2e/driver.js", "src/tests/**/*.rs"], run: (root) => S.specs.specsGate(root) },
-  { id: "structure/mutation", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["tests/specs/**/*.yaml", "src/**/*.rs"], run: (root) => S.mutation.mutationGate(root) },
   { id: "structure/prompt-keys", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["docs/prompt/prompts.md", "prompts/**/*.yaml"], run: (root) => S.docsTruth.promptKeys(root) },
   { id: "structure/systools", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["systools/**/*.yaml", "SYSTOOL.md", "docs/tools/tools-and-roles.md"], run: (root) => S.docsTruth.systools(root) },
   { id: "structure/links", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["links.yaml", "dependencies.yaml", "env.js", "src/**/*.rs"], run: (root) => S.ledgers.links(root) },
@@ -89,42 +92,6 @@ const GATES = [
     inputs: ["layers.yaml", "src/units/**/*.rs"],
     run: (root, ctx) => {
       const r = S.layers.layers(root);
-      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
-      return r.problems;
-    },
-  },
-  {
-    id: "structure/kernel-mechanisms",
-    lane: "structure",
-    step: "T0 结构审查",
-    kind: "text",
-    inputs: ["docs/kernel/mechanisms.yaml", "src/kernel/**/*.rs"],
-    run: (root, ctx) => {
-      const r = S.kernelMechanisms.kernelMechanisms(root);
-      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
-      return r.problems;
-    },
-  },
-  {
-    id: "structure/presentation-inbound",
-    lane: "structure",
-    step: "T0 结构审查",
-    kind: "text",
-    inputs: ["docs/presentation/inbound.yaml", "src/presentation/**/*.rs"],
-    run: (root, ctx) => {
-      const r = S.presentationInbound.presentationInbound(root);
-      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
-      return r.problems;
-    },
-  },
-  {
-    id: "structure/entry-tiers",
-    lane: "structure",
-    step: "T0 结构审查",
-    kind: "text",
-    inputs: ["docs/entry/layers.yaml", "src/entry/**/*.rs", "src/entry.rs", "src/main.rs"],
-    run: (root, ctx) => {
-      const r = S.entryTiers.entryTiers(root);
       ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
       return r.problems;
     },
@@ -163,109 +130,37 @@ const GATES = [
     },
   },
   {
-    id: "structure/kernel-products",
+    id: "structure/kernel-mechanisms",
     lane: "structure",
     step: "T0 结构审查",
     kind: "text",
-    inputs: ["src/kernel/**/*.rs"],
+    inputs: ["docs/kernel/mechanisms.yaml", "src/kernel/**/*.rs"],
     run: (root, ctx) => {
-      const r = S.kernelProducts.kernelProducts(root);
+      const r = S.kernelMechanisms.kernelMechanisms(root);
       ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
       return r.problems;
     },
   },
   {
-    id: "structure/env-surface",
+    id: "structure/presentation-inbound",
     lane: "structure",
     step: "T0 结构审查",
     kind: "text",
-    inputs: ["src/**/*.rs"],
+    inputs: ["docs/presentation/inbound.yaml", "src/presentation/**/*.rs"],
     run: (root, ctx) => {
-      const r = S.envSurface.envSurface(root);
+      const r = S.presentationInbound.presentationInbound(root);
       ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
       return r.problems;
     },
   },
   {
-    id: "structure/fs-surface",
+    id: "structure/entry-tiers",
     lane: "structure",
     step: "T0 结构审查",
     kind: "text",
-    inputs: ["src/**/*.rs"],
+    inputs: ["docs/entry/layers.yaml", "src/entry/**/*.rs", "src/entry.rs", "src/main.rs"],
     run: (root, ctx) => {
-      const r = S.fsSurface.fsSurface(root);
-      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
-      return r.problems;
-    },
-  },
-  {
-    id: "structure/process-surface",
-    lane: "structure",
-    step: "T0 结构审查",
-    kind: "text",
-    inputs: ["src/**/*.rs"],
-    run: (root, ctx) => {
-      const r = S.processSurface.processSurface(root);
-      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
-      return r.problems;
-    },
-  },
-  {
-    id: "structure/root-entries",
-    lane: "structure",
-    step: "T0 结构审查",
-    kind: "text",
-    inputs: [".gitignore", "modules/**", "src/kernel/domain/layout.rs"],
-    run: (root, ctx) => {
-      const r = S.rootEntries.rootEntries(root);
-      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
-      return r.problems;
-    },
-  },
-  {
-    id: "structure/disk-owners",
-    lane: "structure",
-    step: "T0 结构审查",
-    kind: "text",
-    inputs: ["src/kernel/domain/layout.rs", "src/**/*.rs"],
-    run: (root, ctx) => {
-      const r = S.diskOwners.diskOwners(root);
-      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
-      return r.problems;
-    },
-  },
-  {
-    id: "structure/unit-buckets",
-    lane: "structure",
-    step: "T0 结构审查",
-    kind: "text",
-    inputs: ["src/units/**", "layers.yaml"],
-    run: (root, ctx) => {
-      const r = S.unitBuckets.unitBuckets(root);
-      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
-      return r.problems;
-    },
-  },
-  {
-    id: "structure/io-owners",
-    lane: "structure",
-    step: "T0 结构审查",
-    kind: "text",
-    inputs: ["src/**/*.rs"],
-    run: (root, ctx) => {
-      const r = S.ioOwners.ioOwners(root);
-      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
-      return r.problems;
-    },
-  },
-  {
-    id: "structure/tool-paths",
-    lane: "structure",
-    step: "T0 结构审查",
-    kind: "text",
-    inputs: ["src/**/*.rs"],
-    run: (root, ctx) => {
-      const r = S.toolPaths.toolPaths(root);
+      const r = S.entryTiers.entryTiers(root);
       ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
       return r.problems;
     },
@@ -331,6 +226,114 @@ const GATES = [
       return r.problems;
     },
   },
+  {
+    id: "structure/root-entries",
+    lane: "structure",
+    step: "T0 结构审查",
+    kind: "text",
+    inputs: [".gitignore", "modules/**", "src/kernel/domain/layout.rs"],
+    run: (root, ctx) => {
+      const r = S.rootEntries.rootEntries(root);
+      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
+      return r.problems;
+    },
+  },
+  {
+    id: "structure/disk-owners",
+    lane: "structure",
+    step: "T0 结构审查",
+    kind: "text",
+    inputs: ["src/kernel/domain/layout.rs", "src/**/*.rs"],
+    run: (root, ctx) => {
+      const r = S.diskOwners.diskOwners(root);
+      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
+      return r.problems;
+    },
+  },
+  {
+    id: "structure/unit-buckets",
+    lane: "structure",
+    step: "T0 结构审查",
+    kind: "text",
+    inputs: ["src/units/**", "layers.yaml"],
+    run: (root, ctx) => {
+      const r = S.unitBuckets.unitBuckets(root);
+      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
+      return r.problems;
+    },
+  },
+  {
+    id: "structure/io-owners",
+    lane: "structure",
+    step: "T0 结构审查",
+    kind: "text",
+    inputs: ["src/**/*.rs"],
+    run: (root, ctx) => {
+      const r = S.ioOwners.ioOwners(root);
+      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
+      return r.problems;
+    },
+  },
+  {
+    id: "structure/kernel-products",
+    lane: "structure",
+    step: "T0 结构审查",
+    kind: "text",
+    inputs: ["src/kernel/**/*.rs"],
+    run: (root, ctx) => {
+      const r = S.kernelProducts.kernelProducts(root);
+      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
+      return r.problems;
+    },
+  },
+  {
+    id: "structure/env-surface",
+    lane: "structure",
+    step: "T0 结构审查",
+    kind: "text",
+    inputs: ["src/**/*.rs"],
+    run: (root, ctx) => {
+      const r = S.envSurface.envSurface(root);
+      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
+      return r.problems;
+    },
+  },
+  {
+    id: "structure/fs-surface",
+    lane: "structure",
+    step: "T0 结构审查",
+    kind: "text",
+    inputs: ["src/**/*.rs"],
+    run: (root, ctx) => {
+      const r = S.fsSurface.fsSurface(root);
+      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
+      return r.problems;
+    },
+  },
+  {
+    id: "structure/process-surface",
+    lane: "structure",
+    step: "T0 结构审查",
+    kind: "text",
+    inputs: ["src/**/*.rs"],
+    run: (root, ctx) => {
+      const r = S.processSurface.processSurface(root);
+      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
+      return r.problems;
+    },
+  },
+  {
+    id: "structure/tool-paths",
+    lane: "structure",
+    step: "T0 结构审查",
+    kind: "text",
+    inputs: ["src/**/*.rs"],
+    run: (root, ctx) => {
+      const r = S.toolPaths.toolPaths(root);
+      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
+      return r.problems;
+    },
+  },
   { id: "structure/permission-values", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs"], run: (root) => S.permissionValues.permissionValues(root) },
   { id: "structure/import-names", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs"], run: (root) => S.importNames.importNames(root) },
   {
@@ -355,76 +358,36 @@ const GATES = [
       return [];
     },
   },
-  { id: "docs/portals", lane: "docs", step: "T0 文档审查", kind: "text", inputs: ["*.md", "docs/**/*.md"], run: (root) => D.portals.portals(root) },
-  { id: "docs/root-router", lane: "docs", step: "T0 文档审查", kind: "text", inputs: ["*.md", "AGENTS.md"], run: (root) => D.rootRouter.rootRouter(root) },
-  { id: "docs/index", lane: "docs", step: "T0 文档审查", kind: "text", inputs: ["docs/**/README.md", "docs/README.md"], run: (root) => D.unitIndex.unitIndex(root) },
-  { id: "docs/templates", lane: "docs", step: "T0 文档审查", kind: "spawn", inputs: ["docs/templates/**", "docs/**/*.md"], run: (root) => D.templates.templates(root) },
-  { id: "docs/generated", lane: "docs", step: "T0 文档审查", kind: "spawn", inputs: ["docs/**/*.md", "src/units/business/vm/domain/exec.rs", "tests/**/gaps.yaml"], run: (root) => D.generated.generated(root) },
+  { id: "structure/kernel-tests", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/kernel/**/*.rs"], run: (root) => S.kernelTests.kernelTests(root) },
+  { id: "structure/tests-api", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/tests/**/*.rs"], run: (root) => S.testsApi.testsApiOnly(root) },
+  { id: "structure/specs", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["tests/specs/**/*.yaml", "tests/journeys/**/*.js", "tests/cross-platform/e2e/driver.js", "src/tests/**/*.rs"], run: (root) => S.specs.specsGate(root) },
+  { id: "structure/mutation", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["tests/specs/**/*.yaml", "src/**/*.rs"], run: (root) => S.mutation.mutationGate(root) },
 ];
 
-/** 车道 = 有序 id 列表（顺序即报告里问题的顺序；改动顺序会让 detail 字符串变化）。 */
-const LANE_ORDER = {
-  docs: ["docs/portals", "docs/root-router", "docs/index", "docs/templates", "docs/generated"],
-  structure: [
-    "structure/targets",
-    "structure/orphans",
-    "structure/gap-format",
-    "structure/unit-map",
-    "structure/doc-refs",
-    "structure/comment-contract",
-    "structure/comment-hygiene-tests",
-    "structure/fence-literals",
-    "structure/batch-ascii",
-    "structure/fence-prose",
-    "structure/selftest/parsers",
-    "structure/selftest/outside",
-    "structure/ignore-ban",
-    "structure/cfg-boundaries",
-    "structure/prompt-keys",
-    "structure/systools",
-    "structure/links",
-    "structure/deps-sha256",
-    "structure/dependency",
-    "structure/layers",
-    "structure/resource-names",
-    "structure/kernel-mechanisms",
-    "structure/presentation-inbound",
-    "structure/entry-tiers",
-    "structure/values",
-    "structure/graph",
-    "structure/module-files",
-    "structure/web-layers",
-    "structure/file-size",
-    "structure/capability-internal",
-    "structure/root-entries",
-    "structure/disk-owners",
-    "structure/unit-buckets",
-    "structure/io-owners",
-    "structure/kernel-products",
-    "structure/env-surface",
-    "structure/tool-paths",
-    "structure/permission-values",
-    "structure/import-names",
-    "structure/dead-params",
-    "structure/similar-functions",
-    "structure/kernel-tests",
-    "structure/tests-api",
-    "structure/specs",
-    "structure/mutation",
-  ],
-};
-
-/** --docs / 全量 T0：文档审查 + 结构审查（顺序与既有报告一致）。 */
-const LANE_ORDER_ALL = LANE_ORDER.docs.concat(LANE_ORDER.structure);
-
-/** 自测车道：门禁自身的可信度（解析器 / 项目外写 / 注释契约三项 / 清单自检由调用方补）。 */
-const LANE_ORDER_SELFTEST = ["structure/selftest/parsers", "structure/selftest/outside", "structure/comment-hygiene-tests"];
-
+/** id → gate 记录：runGates / find / 自检共用的索引。 */
 const BY_ID = new Map(GATES.map((g) => [g.id, g]));
 
+/**
+ * 车道 = 由 GATES 派生的有序 id 列表：`lane` 决定归属、声明顺序决定次序。
+ * 报告里 problems 的拼接次序跟着它走——要调报告顺序就调 GATES 的声明顺序。
+ */
+const LANES = {
+  docs: GATES.filter((g) => g.lane === "docs").map((g) => g.id),
+  structure: GATES.filter((g) => g.lane === "structure").map((g) => g.id),
+};
+
+/** --docs / 全量 T0：文档审查在前、结构审查在后（T0 步骤顺序见 docs/testing/levels.md 的生成段）。 */
+const LANE_ORDER_ALL = LANES.docs.concat(LANES.structure);
+
+/**
+ * 自测车道：门禁自身的可信度（解析器 / 项目外写 / 注释契约三项 / 清单自检由调用方补）。
+ * 这是唯一的显式例外——它是验收车道的一个子集，次序按"先解析器再写盘再注释"排，与车道顺序无关。
+ */
+const LANE_ORDER_SELFTEST = ["structure/selftest/parsers", "structure/selftest/outside", "structure/comment-hygiene-tests"];
+
 function laneIds(name) {
-  if (name === "docs") return LANE_ORDER.docs.slice();
-  if (name === "structure") return LANE_ORDER.structure.slice();
+  if (name === "docs") return LANES.docs.slice();
+  if (name === "structure") return LANES.structure.slice();
   if (name === "all") return LANE_ORDER_ALL.slice();
   if (name === "selftest") return LANE_ORDER_SELFTEST.slice();
   return null;
@@ -457,7 +420,7 @@ function runLane(root, name) {
   return runGates(root, ids);
 }
 
-/** 清单自检：id 唯一、车道无悬空引用、字段齐全、inputs 至少命中一个受版本管理的文件（防漂移）。 */
+/** 清单自检：id 唯一、lane 取值合法（决定 gate 进哪条车道）、自测子集引用有效、字段齐全、inputs 至少命中一个受版本管理的文件（防漂移）。 */
 function selfTest(root) {
   const problems = [];
   const bad = (msg) => problems.push("门禁清单自检失败：" + msg);
@@ -472,17 +435,18 @@ function selfTest(root) {
     if (typeof g.run !== "function") bad(g.id + " 缺 run");
     if (!Array.isArray(g.inputs) || !g.inputs.length) bad(g.id + " 缺 inputs（--changed 依赖它反查）");
   }
-  for (const [lane, ids] of Object.entries(LANE_ORDER)) {
+  // 车道由清单派生，不存在"漏进顺序表"；能漂移的只剩自测子集的引用与派生的覆盖性。
+  for (const [lane, ids] of Object.entries({ docs: LANES.docs, structure: LANES.structure, selftest: LANE_ORDER_SELFTEST })) {
     const dup = new Set();
     for (const id of ids) {
       if (!BY_ID.has(id)) bad(lane + " 车道引用了不存在的 gate：" + id);
       if (dup.has(id)) bad(lane + " 车道有重复 gate：" + id);
       dup.add(id);
     }
-    for (const g of GATES) {
-      if (g.lane === lane && !ids.includes(g.id)) bad(lane + " 车道的 gate 没进顺序表：" + g.id);
-    }
   }
+  // 每条 gate 必须落在某条验收车道里（lane 写错 = 该 gate 在任何车道都跑不到，等于静默失效）。
+  const inLane = new Set(LANE_ORDER_ALL);
+  for (const g of GATES) if (!inLane.has(g.id)) bad("gate 没落进任何验收车道：" + g.id);
   // inputs 至少命中一个 git 跟踪文件：glob 写错时 --changed 会静默失效。
   let files = null;
   try {
@@ -506,4 +470,4 @@ function listModel() {
   return GATES.map((g) => ({ id: g.id, lane: g.lane, step: g.step, kind: g.kind, inputs: g.inputs.slice() }));
 }
 
-module.exports = { GATES, LANE_ORDER, LANE_ORDER_ALL, LANE_ORDER_SELFTEST, laneIds, find, runGates, runLane, selfTest, listModel };
+module.exports = { GATES, LANES, LANE_ORDER_ALL, LANE_ORDER_SELFTEST, laneIds, find, runGates, runLane, selfTest, listModel };

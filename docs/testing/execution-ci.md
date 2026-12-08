@@ -1,7 +1,7 @@
 # 执行入口、报告与 CI
 
 > 定位：测试执行入口、报告状态、成功标记与 CI 流程的唯一权威。
-> 效力：规范｜核对：2026-11-25｜依据：`run-tests.js`
+> 效力：规范｜核对：2026-12-09｜依据：`run-tests.js`
 
 ## 适用与判据
 - 跑入口、读报告、认成功标记、发布 CI 报告时以本文为准（`docs/testing/execution-ci.md`）。
@@ -34,7 +34,7 @@ node run-tests.js --audit=docs       # 只跑文档审查（CI docs job）
 node run-tests.js --audit=structure  # 只跑结构审查（CI structure job）
 ```
 
-- `--docs` 同时跑文档审查（门户存在 / 链接、根文档路由、模板、生成段）与结构审查（代码↔文档结构：unit-map、提示词键表、systools、links.yaml、注释契约、依赖方向、测试目标 / 孤儿 / `#[ignore]` 等；不编译），报告标 `mode: "docs"`。CI 把两者拆成独立的 `docs` / `structure` job，`--audit=docs|structure` 只跑其中一路（structure 报告 `mode: "structure"`）。
+- `--docs` 同时跑文档审查（门户存在 / 链接、根文档路由、模板、生成段）与结构审查（代码↔文档结构：unit-map、提示词键表、systools、links.yaml、注释契约、依赖方向、术语口径、文件面与进程面、测试目标 / 孤儿 / `#[ignore]` 等；不编译），报告标 `mode: "docs"`。CI 把两者拆成独立的 `docs` / `structure` job，`--audit=docs|structure` 只跑其中一路（structure 报告 `mode: "structure"`）。
 - `docs/presentation/contracts.md` 是机器契约文档（ROUTES 表由 Rust 测试消费），改它仍要走全量；同时它是文档，文档审查也会查它的链接。
 - 多个模式同时出现时 `--coverage` 优先于审查模式，`--docs` 优先于 `--audit`；`--skip-audit` 只作用于全量模式。`--list` / `--only` / `--changed` 在模式判定之前处理（查询或子集，不写报告）。纯文档任务不要为了凑流程跑全量。
 
@@ -83,6 +83,7 @@ node run-tests.js
 ### 选择性执行（`--list` / `--only` / `--changed`）
 
 - `node run-tests.js --list [--json]` 是模式 / 车道 / gate / 步骤 / 标记的**唯一清单**（数量随常量变化，不在这里写死）；同一份数据由 `tests/gates/registry.js`、`tests/gates/steps.js` 与 `tests/lib/markers.js` 提供，`--only` / `--changed` 的取值也从这里读。
+- 车道没有第二份顺序表：一条 gate 属于哪条车道由它的 `lane` 字段决定，报告里问题的次序由 `GATES` 的声明顺序决定（`--only=selftest` 是唯一的显式例外，它是子集不是车道）。新增 gate 只在 `GATES` 登记一处即进道；登记了却没进车道的情形不存在。
 - `--only=<gate|lane|step>`：只跑需要的那几项（步骤依赖自动补齐；`--only=full|docs|structure|selftest` 是车道别名）。
 - `--changed [--run]`：按工作树与 HEAD 的差异反查受影响的 gate、步骤与建议车道（默认只打印，`--run` 才执行；门禁引擎自身改动按全量处理）。
 - **报告只由车道级运行产出**：`full` / `docs` / `structure` / `--only=<车道>` 才写 `target/test-report.json`、才打 `TEST-REPORT-*`；任意 gate 或步骤子集不写报告、不能当验收。
