@@ -314,22 +314,19 @@ function runFull() {
 
 // ---------- 门禁自测（--only=selftest） ----------
 
+/** 自测车道 = 清单里标了 selftest 的 gate（同一条车道不在这里重列名字，避免又一份手工表）。 */
 function runSelftestLane() {
-  console.log("[selftest] 门禁自测：解析器 / 项目外写 / 注释契约三项 / 门禁清单 / 步骤表");
-  const groups = [
-    ["结构审查内自测（解析器 + 项目外写 + 注释契约三项）", () => gates.runLane(ROOT, "selftest").problems],
-    ["门禁清单", () => gates.selfTest(ROOT)],
-    ["步骤表", () => stepsLib.selfTest()],
-  ];
+  const ids = gates.laneIds("selftest");
+  console.log("[selftest] 门禁自测（" + ids.length + " 条，来自清单的 selftest 标记）：" + ids.map((id) => id.replace("structure/", "")).join(" / "));
   let bad = 0;
-  for (const [name, fn] of groups) {
-    const problems = fn();
+  for (const id of ids) {
+    const problems = gates.runGates(ROOT, [id]).problems;
     if (problems.length) {
       bad += problems.length;
-      console.log("[selftest] " + name + " FAIL（" + problems.length + " 条）");
+      console.log("[selftest] " + id + " FAIL（" + problems.length + " 条）");
       for (const p of problems) console.log("  " + p);
     } else {
-      console.log("[selftest] " + name + " ok");
+      console.log("[selftest] " + id + " ok");
     }
   }
   process.exitCode = bad ? 1 : 0;

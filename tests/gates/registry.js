@@ -58,7 +58,10 @@ const D = {
   generated: require("./docs/generated.js"),
 };
 
-/** 每条记录：id（--only 用）/ lane / 所属报告步骤 / 输入（--changed 用）/ 执行函数。 */
+/**
+ * 每条记录：id（--only 用）/ lane（决定进哪条车道）/ 所属报告步骤 / kind / inputs（--changed 反查用）/ 执行函数；
+ * 再加 `selftest: true` 表示它自证门禁自身可信，额外进自测车道（见 LANE_ORDER_SELFTEST）。
+ */
 const GATES = [
   { id: "docs/portals", lane: "docs", step: "T0 文档审查", kind: "text", inputs: ["*.md", "docs/**/*.md"], run: (root) => D.portals.portals(root) },
   { id: "docs/root-router", lane: "docs", step: "T0 文档审查", kind: "text", inputs: ["*.md", "AGENTS.md"], run: (root) => D.rootRouter.rootRouter(root) },
@@ -71,12 +74,14 @@ const GATES = [
   { id: "structure/unit-map", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["docs/**/unit-map.md", "src/**/*.rs"], run: (root) => S.map.unitMap(root) },
   { id: "structure/doc-refs", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs", "docs/**/*.md"], run: (root) => S.map.docRefs(root) },
   { id: "structure/comment-contract", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs", "tests/**/*.rs"], run: (root) => S.comments.contract(root).problems },
-  { id: "structure/comment-hygiene-tests", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs", "tests/**/*.rs"], run: (root) => S.comments.hygieneSelfTests(root) },
+  { id: "structure/comment-hygiene-tests", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["src/**/*.rs", "tests/**/*.rs"], run: (root) => S.comments.hygieneSelfTests(root) },
   { id: "structure/fence-literals", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs"], run: (root) => S.platform.fenceLiterals(root) },
   { id: "structure/batch-ascii", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["**/*.cmd", "**/*.bat"], run: (root) => S.platform.batchAscii(root) },
   { id: "structure/fence-prose", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["tests/**/*.rs"], run: (root) => S.platform.fenceProse(root) },
-  { id: "structure/selftest/parsers", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["tests/lib/**/*.js"], run: (root) => S.selftest.parsers(root) },
-  { id: "structure/selftest/outside", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["tests/lib/**/*.js"], run: (root) => S.selftest.outside(root) },
+  { id: "structure/selftest/parsers", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/lib/**/*.js"], run: (root) => S.selftest.parsers(root) },
+  { id: "structure/selftest/outside", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/lib/**/*.js"], run: (root) => S.selftest.outside(root) },
+  { id: "structure/selftest/list", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/registry.js"], run: (root) => selfTest(root) },
+  { id: "structure/selftest/steps", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/steps.js"], run: () => require("./steps.js").selfTest() },
   { id: "structure/ignore-ban", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs", "tests/**/*.rs"], run: (root) => S.platform.ignoreBan(root) },
   { id: "structure/cfg-boundaries", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs"], run: (root) => S.cfgBoundaries.boundaries(root) },
   { id: "structure/prompt-keys", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["docs/prompt/prompts.md", "prompts/**/*.yaml"], run: (root) => S.docsTruth.promptKeys(root) },
@@ -380,10 +385,11 @@ const LANES = {
 const LANE_ORDER_ALL = LANES.docs.concat(LANES.structure);
 
 /**
- * 自测车道：门禁自身的可信度（解析器 / 项目外写 / 注释契约三项 / 清单自检由调用方补）。
- * 这是唯一的显式例外——它是验收车道的一个子集，次序按"先解析器再写盘再注释"排，与车道顺序无关。
+ * 自测车道 = 带 `selftest` 标记的 gate，按声明顺序，不是又一张手工表。
+ * 这些 gate 同时也在结构车道里跑（`lane: "structure"`），所以自检是验收必经；
+ * 单列一条车道只为 `--only=selftest` 的诊断：不写报告、只跑门禁自身的可信度。
  */
-const LANE_ORDER_SELFTEST = ["structure/selftest/parsers", "structure/selftest/outside", "structure/comment-hygiene-tests"];
+const LANE_ORDER_SELFTEST = GATES.filter((g) => g.selftest).map((g) => g.id);
 
 function laneIds(name) {
   if (name === "docs") return LANES.docs.slice();
@@ -420,7 +426,7 @@ function runLane(root, name) {
   return runGates(root, ids);
 }
 
-/** 清单自检：id 唯一、lane 取值合法（决定 gate 进哪条车道）、自测子集引用有效、字段齐全、inputs 至少命中一个受版本管理的文件（防漂移）。 */
+/** 清单自检：id 唯一、lane 取值合法且落进验收车道、selftest 标记有效、字段齐全、inputs 至少命中一个受版本管理的文件（防漂移）。 */
 function selfTest(root) {
   const problems = [];
   const bad = (msg) => problems.push("门禁清单自检失败：" + msg);
@@ -435,18 +441,17 @@ function selfTest(root) {
     if (typeof g.run !== "function") bad(g.id + " 缺 run");
     if (!Array.isArray(g.inputs) || !g.inputs.length) bad(g.id + " 缺 inputs（--changed 依赖它反查）");
   }
-  // 车道由清单派生，不存在"漏进顺序表"；能漂移的只剩自测子集的引用与派生的覆盖性。
-  for (const [lane, ids] of Object.entries({ docs: LANES.docs, structure: LANES.structure, selftest: LANE_ORDER_SELFTEST })) {
-    const dup = new Set();
-    for (const id of ids) {
-      if (!BY_ID.has(id)) bad(lane + " 车道引用了不存在的 gate：" + id);
-      if (dup.has(id)) bad(lane + " 车道有重复 gate：" + id);
-      dup.add(id);
-    }
-  }
+  // 车道与自测子集都由清单派生，"引用不存在的 gate / 重复 / 漏进顺序表"这三类在结构上不可能发生，
+  // 因此不写只会恒真的断言；这里只判仍然会错的事。
   // 每条 gate 必须落在某条验收车道里（lane 写错 = 该 gate 在任何车道都跑不到，等于静默失效）。
   const inLane = new Set(LANE_ORDER_ALL);
   for (const g of GATES) if (!inLane.has(g.id)) bad("gate 没落进任何验收车道：" + g.id);
+  // 自测标记：漏标 = `--only=selftest` 静默少一项；标在 docs 车道的 gate 上 = 它不进结构验收，自检成了旁路。
+  if (!LANE_ORDER_SELFTEST.length) bad("没有任何 gate 标了 selftest：自测车道为空");
+  for (const g of GATES) {
+    if (g.selftest && g.lane !== "structure") bad("gate 标了 selftest 但不在 structure 车道：" + g.id);
+    if (!g.selftest && /^structure\/selftest\//.test(g.id)) bad("自测命名空间的 gate 缺 selftest 标记：" + g.id);
+  }
   // inputs 至少命中一个 git 跟踪文件：glob 写错时 --changed 会静默失效。
   let files = null;
   try {
@@ -467,7 +472,7 @@ function selfTest(root) {
 
 /** --list / --changed 共用的只读视图（不含函数，方便 JSON 化）。 */
 function listModel() {
-  return GATES.map((g) => ({ id: g.id, lane: g.lane, step: g.step, kind: g.kind, inputs: g.inputs.slice() }));
+  return GATES.map((g) => ({ id: g.id, lane: g.lane, step: g.step, kind: g.kind, selftest: !!g.selftest, inputs: g.inputs.slice() }));
 }
 
 module.exports = { GATES, LANES, LANE_ORDER_ALL, LANE_ORDER_SELFTEST, laneIds, find, runGates, runLane, selfTest, listModel };
