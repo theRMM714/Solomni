@@ -91,7 +91,7 @@ const VIEW_GATES = {
 };
 
 function judgeProblems(root) {
-  const registry = require("../registry.js"); // 惰性：registry 顶层就 require 了本文件，正序拿到的是半成品
+  const registry = require("../registry.js"); // 必须延迟到调用时取：registry.js 在加载期就 require 本文件，写在顶层会拿到还没导出的模块
   const ctx = { stats: {} };
   const view = (ids) => {
     const out = [];
