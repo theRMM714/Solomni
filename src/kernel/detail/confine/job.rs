@@ -22,9 +22,13 @@ pub struct FenceJob {
     pub product_home: Option<PathBuf>,
     /// 目的：这一趟的围栏要求与降级许可——机制装不上时据此拒绝或降级。
     pub policy: crate::kernel::contracts::fence::FenceRunPolicy,
-    /// 目的：结构化回报的落点——只有 Windows 用得上（父进程建好的回报文件路径）；
-    ///   Unix 走继承的 fd 3，不看这个字段。缺省 = 本次没有通道（探针、手工调试）。
+    /// 目的：结构化回报的落点文件——父进程建好的回报文件路径（Windows 的主路径；Unix 的探针与跨平台测试也可用它）。
+    ///   缺省 = 没点名文件，此时只看 `channel`。
     pub report: Option<String>,
+    /// 目的：父进程交代「这一趟确实给了回报通道」，形态标签如 `fd:3`（Unix 的 socketpair 写端已在 spawn 时 dup2 过去）。
+    /// 约束：**缺省就是没有通道**，守门侧绝不因为某个 fd 号恰好可用来接手——那会抢走别人拥有的 fd，
+    ///   drop 时二次关闭触发 IO-safety abort（`report/unix.rs` 的 `adopt`）。谁建通道谁写这一项。
+    pub channel: Option<String>,
 }
 
 impl FenceJob {
@@ -50,6 +54,10 @@ impl FenceJob {
             "report".to_string(),
             serde_json::to_value(&self.report).unwrap_or(serde_json::Value::Null),
         );
+        fields.insert(
+            "channel".to_string(),
+            serde_json::to_value(&self.channel).unwrap_or(serde_json::Value::Null),
+        );
         serde_json::Value::Object(fields).to_string()
     }
 
@@ -66,9 +74,12 @@ impl FenceJob {
             /// 缺省 = 旧探针/旧调用方：按“允许降级”处理（不改变既有降级路径的语义）。
             #[serde(default)]
             policy: crate::kernel::contracts::fence::FenceRunPolicy,
-            /// 缺省 = 本次没有回报通道（Unix 走 fd 3，本来也不看它）。
+            /// 缺省 = 没点名回报文件；有没有通道只看 `channel`。
             #[serde(default)]
             report: Option<String>,
+            /// 缺省 = 本次没有回报通道（旧调用方与探针本来就没有）。绝不拿「fd 恰好可用」当有通道。
+            #[serde(default)]
+            channel: Option<String>,
         }
         serde_json::from_str::<Raw>(text)
             .map(|raw| FenceJob {
@@ -77,6 +88,7 @@ impl FenceJob {
                 product_home: raw.product_home,
                 policy: raw.policy,
                 report: raw.report,
+                channel: raw.channel,
             })
             .map_err(|e| format!("围栏参数非法：{}", e))
     }
@@ -95,7 +107,7 @@ pub fn launcher(exe: &Path, job: &FenceJob, command: &str) -> Command {
 /// 目的：守门进程内：装围栏 → 跑命令 → 返回退出码；过程中的事实写进回报通道。
 /// 约束：拿不到通道（接不上）就只剩退出码，父进程按「未知」处理——不在这里编造结论。
 pub fn run_fenced(job: &FenceJob, command: &str) -> i32 {
-    let report = Sink::attach(job.report.as_deref());
+    let report = Sink::attach(job.report.as_deref(), job.channel.as_deref());
     // 回环中继是平台能力：不支持的平台**拒绝执行**，不降级成回环全通——
     // 这些平台的 net=off 本来就放行本地回环，按 off 落下去会把宿主回环上的一切（含产品端口）一起送出去。
     if job.plan.net.is_local() && !backend().local_relay() {

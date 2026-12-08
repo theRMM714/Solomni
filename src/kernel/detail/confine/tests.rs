@@ -267,9 +267,12 @@ fn fence_job_round_trips_and_rejects_incomplete_json() {
         product_home: Some(PathBuf::from("home")),
         policy: Default::default(),
         report: None,
+        // 点名通道才交接得住：回读要能原样带回这个形态标签。
+        channel: Some("fd:3".to_string()),
     };
     let text = job.to_json();
     assert!(text.contains("\"prepared\":true"), "{}", text);
+    assert!(text.contains("\"channel\":\"fd:3\""), "{}", text);
     assert_eq!(FenceJob::from_json(&text).expect("回读守门进程入参"), job);
     // 没有台账可落是合法形态（探针），所以 product_home 允许缺省；prepared 缺了才报错。
     let bare = FencePlan {
@@ -290,10 +293,19 @@ fn fence_job_round_trips_and_rejects_incomplete_json() {
         product_home: None,
         policy: Default::default(),
         report: None,
+        channel: None,
     };
     assert_eq!(
         FenceJob::from_json(&no_home.to_json()).expect("回读"),
         no_home
+    );
+    // 作业里没有 channel 这一项 = 本次没有通道（探针与旧调用方的形态），绝不退化成「去探 fd 3」。
+    let legacy = no_home.to_json().replace("\"channel\":null,", "");
+    assert!(!legacy.contains("\"channel\""), "样例应已去掉该字段：{}", legacy);
+    assert_eq!(
+        FenceJob::from_json(&legacy).expect("回读旧形态").channel,
+        None,
+        "缺 channel 字段必须按没有通道处理"
     );
     assert!(FenceJob::from_json("{}").is_err(), "缺字段必须报错，不猜");
     assert!(FenceJob::from_json("这不是 JSON").is_err());

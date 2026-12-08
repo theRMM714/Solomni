@@ -1,7 +1,7 @@
 # 单元地图 · kernel
 
 > 定位：kernel（地基库）逐文件职责的唯一权威；由 T0 结构审查与磁盘双向比对。
-> 效力：契约｜核对：2026-11-30｜依据：`src/kernel/api.rs`、`src/kernel/detail/io/admit.rs`、`docs/kernel/mechanisms.yaml`
+> 效力：契约｜核对：2026-12-09｜依据：`src/kernel/api.rs`、`src/kernel/detail/io/admit.rs`、`docs/kernel/mechanisms.yaml`
 
 > 本文是 **kernel** 逐文件职责的唯一权威；由 `node run-tests.js` 的 T0 结构审查与磁盘**双向比对**
 > （表里每个路径必须存在；`src/` 下每个 `.rs` 都必须出现在某一张单元地图里）。
@@ -104,7 +104,7 @@
 | `src/kernel/detail/confine.rs` | 围栏**实现**门面：`trait Confine`（`capability` / `verify` / `effective_paths` / `local_relay` / `run`）与平台后端选择（Windows 另有自己的 `prepare_fence` 授权入口，不属于跨平台契约）——上层只认计划，平台差异全在四个实现里；另含 `FenceHost` 释放适配（台账动作在 `src/kernel/detail/ledger.rs`） |
 | `src/kernel/detail/confine/job.rs` | 守门进程的围栏作业：`FenceJob` 的 JSON 形态、启动命令（`launcher`）与执行转交（`run_fenced`）；策略由调用方传入；`NetPolicy::Local` 在 `local_relay()` 为假的平台上在这里拒绝执行 |
 | `src/kernel/detail/confine/report.rs` | 守门进程 → 父进程的结构化回报协议：一条事件一行 JSON（`v` 版本 + `e` 事件名），`degraded` / `refused` 带 piece（fs / net / tree）与闭集 cause，`exec` 是「命令真的跑过」的唯一凭据；读侧忽略未知成员与事件、版本不符即跳过；两侧端点 `Sink`（守门进程写）与 `Channel`（父进程读写）的载体按平台在 `src/kernel/detail/confine/report/{unix,windows}.rs` |
-| `src/kernel/detail/confine/report/unix.rs` | 回报通道的 Unix 载体：父进程建 socketpair，写端在 spawn 时复制成固定 fd 3（守门进程接上后加 close-on-exec，工具进程继承不到）；计划里点名回报文件时按文件落笔（探针与跨平台测试没有父进程接 fd） |
+| `src/kernel/detail/confine/report/unix.rs` | 回报通道的 Unix 载体：父进程建 socketpair，写端在 spawn 时复制成固定 fd 3，并由 `channel_field()` 以 `fd:3` 点名给守门进程（守门进程接手后加 close-on-exec，工具进程继承不到）；**只接被点名的号，不探测 fd**——接手别人的 fd 会在 drop 时二次关闭触发 IO-safety abort；没点名时按 `report` 的回报文件落笔（探针与跨平台测试没有父进程接 fd） |
 | `src/kernel/detail/confine/report/windows.rs` | 回报通道的 Windows 载体：父进程在临时目录建回报文件，路径经作业 JSON 交给守门进程；守门进程以「只许别人读」的共享方式独占写端，工具进程写不进去，读完即删 |
 | `src/kernel/detail/confine/prep.rs` | 围栏准备与机器级预授（门面）：`FencePrep` / `FenceStep` 的成败记录与步骤计时；机器级预授按平台经 `src/kernel/detail/confine/prep/windows.rs` / `src/kernel/detail/confine/prep/other.rs` 转交 |
 | `src/kernel/detail/confine/prep/windows.rs` | `prep` 的 Windows 后端：围栏授权准备、按次回收与机器级预授的转交 |

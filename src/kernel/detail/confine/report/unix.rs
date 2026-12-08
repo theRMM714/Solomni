@@ -11,18 +11,30 @@ use std::process::Command;
 
 use super::{Event, parse};
 
-/// 目的：父进程与守门进程约定的通道 fd——写端复制到这里，守门进程在 `open_writer` 里认它。
+/// 目的：父进程与守门进程约定的通道 fd——写端复制到这里，父进程用 `channel_field` 把这个号点名给守门进程。
 const CHANNEL_FD: i32 = 3;
 
-/// 目的：守门进程侧接上通道，拿到写端。
-/// 约束：计划里点名了回报文件就按文件落笔（探针与跨平台测试没有父进程替它接 fd），否则认 fd 3；
-///   接不上就是 None（本次执行照跑，父进程按「未知」处理）；接上后给 fd 加 close-on-exec，工具进程继承不到。
-pub(crate) fn open_writer(report: Option<&str>) -> Option<Box<dyn Write + Send>> {
-    if let Some(path) = report {
-        let file = std::fs::OpenOptions::new().append(true).open(path).ok()?;
-        return Some(Box::new(file));
+/// 目的：解析作业点名的通道形态 `fd:<n>`；认不出就是 None（按没有通道处理，不猜）。
+fn channel_fd(spec: &str) -> Option<i32> {
+    let mut parts = spec.splitn(2, ':');
+    match (parts.next(), parts.next()) {
+        (Some("fd"), Some(n)) => n.parse::<i32>().ok().filter(|n| *n >= 0),
+        _ => None,
     }
-    adopt(CHANNEL_FD).map(|stream| Box::new(stream) as Box<dyn Write + Send>)
+}
+
+/// 目的：守门进程侧接上通道，拿到写端。
+/// 约束：**只接作业点名的通道**（形如 `fd:3`）——不探测、不因为某个 fd 号恰好可用就接手：本进程里那个号
+///   很可能属于别的对象，接手就是把它关掉，原主随后 drop 触发二次关闭 → IO-safety abort 带走整个进程。
+///   通道没点名或接不上时按点名的回报文件落笔（探针与跨平台测试没有父进程替它接 fd）；两者都没有就是 None。
+///   接上后给 fd 加 close-on-exec，工具进程继承不到。
+pub(crate) fn open_writer(report: Option<&str>, channel: Option<&str>) -> Option<Box<dyn Write + Send>> {
+    if let Some(stream) = channel.and_then(channel_fd).and_then(adopt) {
+        return Some(Box::new(stream) as Box<dyn Write + Send>);
+    }
+    let path = report?;
+    let file = std::fs::OpenOptions::new().append(true).open(path).ok()?;
+    Some(Box::new(file))
 }
 
 /// 目的：接手一条已经就位的 fd 作为通道写端，并给它加 close-on-exec。
@@ -79,10 +91,17 @@ impl Channel {
         }
     }
 
-    /// 目的：本次计划里要交代的通道位置——Unix 走固定 fd，没有路径可交代。
-    /// 返回：恒为 None。
+    /// 目的：作业里要交代的**回报文件**位置——Unix 的通道走 fd，没有文件可交代。
+    /// 返回：恒为 None（通道本身由 `channel_field` 交代）。
     pub fn job_field(&self) -> Option<String> {
         None
+    }
+
+    /// 目的：作业里点名本次的回报通道，形如 `fd:3`——守门进程只接手被点名的号，不自己探测。
+    /// 约束：与 `attach` 同步——写端没建成（`Channel::open` 失败）时既不 dup2 也不点名，
+    ///   否则守门进程会去接手那个号上别人的 fd。
+    pub fn channel_field(&self) -> Option<String> {
+        self.writer.as_ref().map(|_| format!("fd:{}", CHANNEL_FD))
     }
 
     /// 目的：读回本次执行的事件（守门进程已退出，通道里就是它的全部事实）。
