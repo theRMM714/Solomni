@@ -128,26 +128,23 @@
     `--setup=status` 如实报告 shim 与 PATH 事实；`unset` / `undo` 幂等且可还原。
   blocked_by: 本批范围决定（POSIX 只打印指引，见 PR #80 的「明确不做」）
 
-- id: test.real-machine-behavior
+- id: vm.live-overlay-and-timeout
   scope: global
-  level: T4
+  level: T5
   why: |
-    Windows 宿主的真机面已收进旅程：`vm` 段覆盖 guest 内工具与 shell、外部工作区往返（含 UNC 共享根）、
-    guest 诊断列出 guest 里的后台进程、按「停止」后 guest 不留残留进程、删会话销毁 guest 不动外部根；
-    `parent-death` 段覆盖核心被强杀后常驻服务跟着消失。
-    剩下三件只有 Linux 宿主能验，Windows 侧落的是 `rootfs.qcow2`，看不到 `rootfs.ext4`：
-    4K 块镜像、特权位与属主回填、virtiofs / 9p 两种挂载变体。
+    移除实现耦合的 `SOLOMNI_VM_LIVE` 探针时，两件真机事实没有拿到等价用例：
+    多台虚拟机档会话共用一份基础镜像、各写自己的每租约可写层（原 `vm_live_two_guests_share_one_base_without_writing_it`），
+    以及 guest shell 的 `timeout_secs` 到点回执（原 `vm_live_cancel_kills_the_guest_process_tree` 只剩"取消"那半，
+    现由 `vm` 旅程段覆盖）。基础镜像被并发写坏、或超时后 guest 里留下孤儿进程，只有真跑才看得见。
   how: |
-    1) 4K 块与属性：Linux 上先 `reset_guest`，再读 `rootfs.ext4` 的超级块
-       （magic `0xEF53` 在 1024+0x38，块大小 `1024 << log_block_size` 在 0x18，必须 == 4096），
-       用 `debugfs` 查 `mode/uid/gid`（`/usr/bin/sudo` 4755、`/usr/bin/ssh-agent` 2755、
-       `/etc/shadow` 640 gid 42、`/tmp` 1777、`/var/mail` 2775 gid 8）。
-    2) 挂载变体：Linux 宿主上带 `SOLOMNI_VM_VIRTIOFSD` 与 9p 共享根各跑一次 `--journey=vm`。
-    3) 缺环境一律记 `env-skip`，不写成通过（`docs/testing/execution-ci.md` 的「虚拟机档与真机行为（本地 opt-in）」）。
+    1) 可写层：在 `vm` 旅程段里同时开两条虚拟机档会话（两个租约共用一个虚拟根），各写一个文件；
+       断言基础镜像 `rootfs.ext4` 的 sha256 全程不变、两份写入互不可见、删会话后 `data/.vm/overlays/<租约>` 撤净。
+    2) 超时：给一条 `timeout_secs` 远短于运行时长的 guest shell（如 `sleep 30` 配 2 秒），
+       断言回执按稳定码给出超时、且 guest 进程表里不留该命令的残留。
+    3) 缺 KVM / 没装齐虚拟根一律记 `env-skip`，不写成通过（口径见 `docs/testing/execution-ci.md` 的「虚拟机档与真机行为（本地 opt-in）」）。
   accept: |
-    上述三件各有一条 Linux 宿主上的可重跑证据（记在 PR 或平台账里）；
-    `node run-tests.js --audit=structure` 与 `--docs` 全绿。
-  blocked_by: 需 Linux 宿主的 KVM 与 e2fsprogs（debugfs），CI 不具备
+    两条判据各有真机上的可重跑证据（记在 PR 或平台账里）；`node run-tests.js` 全绿。
+  blocked_by: 缺少用例（构造链与运行期编排已就位，缺的是真机断言）
 
 - id: ui.text-catalog
   scope: global

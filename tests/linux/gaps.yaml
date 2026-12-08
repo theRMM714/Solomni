@@ -1,6 +1,7 @@
 # Linux 平台的缺口账（当前状态：条目存在 = 这条测试还没有；补上就删条目）。
 #
 # 容器回环中继（shell 的 local_ports）尚未在 Linux 落地；Windows 侧已真机通过。
+# 虚拟机档的外部共享区在 guest 内读不到（两变体同现），原因未定位。
 
 - id: container.loopback-relay
   scope: linux
@@ -17,3 +18,23 @@
   accept: |
     Linux 真机探针：容器内自起服务自连经中继通；清单外端口连不上；产品 / QGA / SMB 端口在容器内不可达。
   blocked_by: 缺少 Linux 侧实现（netns 端口级回环）
+
+- id: vm.external-root-unreadable-in-guest
+  scope: linux
+  level: T5
+  why: |
+    真机跑 `vm` 旅程段的外部工作区子场景：外部绑定的共享区**已经挂进 guest**（失败回执是
+    `cat: <外部根>/marker.txt: Permission denied`，不是 `No such file or directory`），但 agent 的
+    shell 读不到根里的文件；9p 与 virtiofs 两趟一字不差地同样失败，所以与共享后端无关。
+    宿主侧 `stable_roots` 确实把外部共享区放进了可写挂载（`src/units/business/work/service/guest_job.rs`），
+    而 guest 内某个 agent 能看什么由 helper 按当次 `GuestAccess` 决定——嫌疑在当次允许集没含外部共享区。
+    Windows + SMB 侧此前记为已验，要一并复核，不把两平台的结论互相顶替。
+  how: |
+    1) 取证：Linux 真机起一条外部工作区的虚拟机档会话，读 `guest_diagnose` 的挂载表确认外部根的挂载点与
+       只读位，再用 shell 分别 `ls` / `cat` 该目录，把拒绝点定到宿主挂载权限、guest 内当次允许集，或路径桥给的落点；
+    2) 按结论改产品（当次允许集要含外部共享区）或改旅程断言（guest 内的正确写法本不是宿主路径），不猜着改；
+    3) 同次复核 Windows + SMB 的同一子场景。
+  accept: |
+    `SOLOMNI_VM_LIVE=1 node run-tests.js --journey=vm` 在 Linux 的 9p 与 virtiofs 两趟全绿（含"guest 里读到
+    外部工作区的 marker"），或该断言按正确的 guest 写法改写后全绿；两平台的结论各记各的。
+  blocked_by: 缺少调查（缺陷已复现，原因未定位）
