@@ -23,8 +23,10 @@ const PRESERVED: &[(&str, u32, u32, u32)] = &[
     ("/var/mail", 0o042775, 0, 8),
 ];
 
-/// 目的：构造链要用的宿主工具（清单条目 `vm.guest.linux` 的 note 同一份）。
-const HOST_TOOLS: &[&str] = &["sfdisk", "dd", "debugfs", "ar", "tar", "unshare", "mke2fs"];
+/// 目的：构造链要用的宿主工具（与清单条目 `vm.guest.linux` 的 note 同一份）。
+const HOST_TOOLS: &[&str] = &[
+    "sfdisk", "dd", "debugfs", "ar", "tar", "unshare", "mke2fs", "chroot",
+];
 
 /// 目的：验 Linux 虚拟根产物：ext4 块大小是 4 KiB，`PRESERVED` 那几条特权位 / 属主如实回填。
 /// 约束：先经产品入口还原虚拟根再验——判的是**当前配方**刚造出来的镜像，不是盘上可能过期的残留；
@@ -44,12 +46,17 @@ fn guest_root_image_is_4k_blocked_and_keeps_privileged_attrs() {
     }
     let missing = missing_host_tools();
     if !missing.is_empty() {
-        eprintln!("[探针] 本机缺构造工具（{}）：{name} 已跳过；装 e2fsprogs / binutils / util-linux 后重跑", missing.join("、"));
+        eprintln!(
+            "[探针] 本机缺构造工具（{}）：{name} 已跳过；装 e2fsprogs / binutils / util-linux 后重跑",
+            missing.join("、")
+        );
         return;
     }
     let root = product_root();
     if !Path::new("/dev/kvm").exists() {
-        eprintln!("[探针] 本机没有硬件加速（/dev/kvm 不在场，清单的运行期编排要真起一次 guest）：{name} 已跳过");
+        eprintln!(
+            "[探针] 本机没有硬件加速（/dev/kvm 不在场，清单的运行期编排要真起一次 guest）：{name} 已跳过"
+        );
         return;
     }
     let Some((guest, install)) = ext4_guest_dep(&root) else {
@@ -100,12 +107,20 @@ fn guest_root_image_is_4k_blocked_and_keeps_privileged_attrs() {
     }
     let names = ["setuid", "setgid", "sticky"];
     for (kind, hit) in names.iter().zip(classes) {
-        assert!(hit > 0, "{kind} 这一类没被 PRESERVED 覆盖（判据会退化成永真）");
+        assert!(
+            hit > 0,
+            "{kind} 这一类没被 PRESERVED 覆盖（判据会退化成永真）"
+        );
     }
     println!(
         "[虚拟根] {guest} 的镜像判据成立：块 4096，{} 条属性（{} {} 条 / {} {} 条 / {} {} 条）",
         PRESERVED.len(),
-        names[0], classes[0], names[1], classes[1], names[2], classes[2]
+        names[0],
+        classes[0],
+        names[1],
+        classes[1],
+        names[2],
+        classes[2]
     );
 }
 
@@ -158,7 +173,8 @@ fn ext4_guest_dep(root: &Path) -> Option<(String, PathBuf)> {
         "--provision 状态命令要能跑完：{}",
         String::from_utf8_lossy(&out.stderr).trim()
     );
-    let v: serde_json::Value = serde_json::from_slice(&out.stdout).expect("--provision --json 给的是 JSON");
+    let v: serde_json::Value =
+        serde_json::from_slice(&out.stdout).expect("--provision --json 给的是 JSON");
     v["deps"].as_array()?.iter().find_map(|d| {
         if !d["probe"].as_str()?.ends_with("rootfs.ext4") {
             return None;
@@ -177,7 +193,11 @@ fn ensure_deps(root: &Path) {
 
 /// 目的：还原并重建虚拟根（缺口原文的 reset_guest）——断言的对象因此是当前配方刚造出来的那份。
 fn reset_guest(root: &Path, guest: &str) {
-    run_solomni(root, &["--provision", "--reset", guest, "--yes"], "还原虚拟根");
+    run_solomni(
+        root,
+        &["--provision", "--reset", guest, "--yes"],
+        "还原虚拟根",
+    );
 }
 
 /// 目的：跑一条会写盘的产品命令并如实判掉结果。
@@ -259,7 +279,10 @@ fn debugfs_attrs(image: &Path, dirs: &[String]) -> BTreeMap<String, (u32, u32, u
             if name == "." || name == ".." {
                 continue;
             }
-            out.insert(format!("{}/{name}", dir.trim_end_matches('/')), (mode, uid, gid));
+            out.insert(
+                format!("{}/{name}", dir.trim_end_matches('/')),
+                (mode, uid, gid),
+            );
         }
     }
     out
