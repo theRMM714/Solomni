@@ -48,8 +48,9 @@
 - Windows 验收前提：硬件加速（WHPX）可用——`accel` 取 `whpx`（`src/units/business/vm/detail/qemu.rs:26`）；取不到时虚拟机档就绪项判否，启动如实报「本平台没有可用的硬件加速：虚拟机档只走硬件加速（KVM / WHPX / HVF），不退回软件模拟」（`src/units/business/vm/detail/qemu.rs:236`），不降级。
 - guest 内诊断入口：CLI 交互命令 `diagnose <会话>` 造一次 `guest_diagnose` 动作（`systools/tools.yaml`，人的命令面，参数 `session_id` 必填非空）——只读列出 guest 进程表（pid / ppid / 状态 / CPU 占用 / RSS / 运行时长 / 命令与参数）、CPU 汇总、内存、负载、挂载与内核 / 核数；诊断本身只读、不写 guest 文件（为复用既有 fenced 通道，宿主会按既有机制写一份策略临时文件，helper 读取后立即删除）、不改会话状态、不套 per-agent 围栏，guest 内走 helper 的只读诊断模式，宿主侧只用已持有的 QGA 通道（不新增外部端口，见 `src/units/business/vm/service.rs` 的 `guest_diagnose`）。
 - 诊断失败如实分类：没有活 guest / 只有 Linux guest / QGA 通道不通 / guest 诊断助手不在或不支持 / guest 缺 python3 / 诊断超时 / 输出不可解析；「读不到」不说成「没有进程」（`src/units/business/vm/domain/diagnose.rs`）。
-- 验收证据：引擎级探针（`vm_live_guest_runs_command_inside_guest`）+ 并发可写层探针（`vm_live_two_guests_share_one_base_without_writing_it`）与 e2e 的虚拟机档会话场景都过（虚拟根默认 `debian-13`，`SOLOMNI_VM_GUEST` 可换）；外部工作区往返探针 `vm_live_external_workspace_round_trip` 与 e2e 的外部工作区场景已在 Windows 真机通过（WHPX + SMB：guest 内读外部根、写私沙落宿主、写共享区被拒、删会话不删外部根），Linux 的 virtiofs / 9p 两变体已在 KVM 上通过；两端的 QEMU 与 guest 镜像由 provision 能力按清单装入。
-- 诊断的真机探针 `vm_live_guest_diagnose_lists_processes`（`SOLOMNI_VM_LIVE=1` + `SOLOMNI_VM_QEMU`，默认 `[探针]` 跳过）验：guest 里起一个忙进程后诊断能列出该 pid 与 CPU / 内存 / 负载 / 挂载，停 guest 后如实报没有活 guest。
+- 验收证据：T5 旅程 `vm` 段（`tests/cross-platform/e2e/driver.js`，`SOLOMNI_VM_LIVE=1` 才跑）验 guest 内工具与 shell、私沙写回宿主、外部工作区往返（含 UNC 根）、按「停止」后 guest 不留残留进程、删会话销毁 guest 与共享守护进程而不动外部根；虚拟根产物本身（ext4 块大小与特权位 / 属主回填）由 T4 探针 `tests/linux/probes/guest_image.rs` 现造现验（Windows 落 `rootfs.qcow2`，看不到那份镜像）。
+- 共享后端按平台组合验：Windows 走 WHPX + SMB；Linux 走 KVM，virtiofs 与 9p 两趟各跑一次，实际档位由 guest 挂载表的 `fstype` 判（见 [docs/testing/execution-ci.md](../testing/execution-ci.md) 的「虚拟机档与真机行为（本地 opt-in）」）。
+- 诊断的真机断言也在 `vm` 段里：guest 里起一个后台忙进程后，`guest_diagnose` 要列出该 pid 与 CPU / 内存 / 负载 / 挂载——那张挂载表同时就是共享档的判据。
 - 多台虚拟机档会话并发时各写自己的每租约可写层（不共写基础镜像），同时台上限 `max_guests`（见「五、并发与可写层」）。
 - macOS 组合：缺 QEMU 取包与 Apple vz 引擎 + 自研 agent（vsock 通道）；缺口与验收标准只记在 `tests/macos/gaps.yaml`。
 
@@ -113,8 +114,10 @@
 - 虚拟根 = 项目内 `data/.vm/guest/<名>` 的一格目录：一份磁盘镜像（`rootfs.ext4` / `rootfs.qcow2` / `disk.qcow2` / `disk.raw` / `rootdisk.qcow2`）——会话的每租约可写层叠在它上面；可选 `vmlinuz` / `initrd.img`（有内核就直启并传 `root=/dev/vda`，没有就靠镜像自带引导）。
 - 一格目录里的 `guest.yaml` 声明画像（`id` / `arch` / `os` / `agent` / `clients` / `runtimes`）：`runtimes` 是 guest 里确实可用的运行能力名，如 python / node，选型诊断据此不必再要 `data/runtimes/` 包；缺省按目录名与 Debian 默认（os 缺省 linux），不认识的值如实拒收。
 - 清单（`dependencies.yaml`）给每条 guest 条目一个 `guest:` 名，多条条目可以共同装一个虚拟根；名字按 guest 的「发行版-大版本」取（`debian-13`），不按宿主平台取——两个宿主装的是同一个 Debian 13；界面读 provision 的虚拟根清单，不自己看盘。
-- 真机探针的门槛：`SOLOMNI_VM_LIVE=1` + `SOLOMNI_VM_QEMU` / `SOLOMNI_VM_VIRTIOFSD` / `SOLOMNI_VM_SMBD` 指向 `data/.vm/`；虚拟根默认 `debian-13`，可用 `SOLOMNI_VM_GUEST` 换；外部工作区往返探针 `vm_live_external_workspace_round_trip` 另按平台要求共享工具（Windows 要 `SOLOMNI_VM_SMBD`；Linux 要 KVM + `SOLOMNI_VM_VIRTIOFSD` 跑 virtiofs 变体，不设它跑 9p 变体，两条各跑一次）；默认 `[探针]` 跳过。共享边界的只读验收当前没有自动化断言（原来钉它的用例属具体实现，已按 `TESTING.md` 的口径移除），缺口记在 `tests/windows/gaps.yaml` 的 `vm.read-only-share-boundary-unverified`：判据是只读挂载在 guest 里写不进去、宿主目录不出现新文件，可写挂载的写入实时落回宿主。
-- 取消与超时的真机证据走不依赖共享后端的 `vm_live_cancel_kills_the_guest_process_tree`（`NoneShare` + guest 内 `/tmp` 围栏）：取消要 15 秒内返回、回执含 `[shell] 用户停止`、guest 内无残留 `sleep`；`timeout_secs` 到点回执含 `[shell] 超时（2 秒）`（用例给 2 秒）；直调通道只到状态行，cwd·耗时尾行由工具层在端到端 shell 回执里追加（见 `docs/tools/tools-and-roles.md` 的「执行类系统工具：shell」）；判决以无孤儿 + 快速返回为准。
+- 真机验收的门槛：总闸 `SOLOMNI_VM_LIVE=1`（旅程段与平台探针都读它，缺省打 `[探针]` 跳过，不算通过）；`SOLOMNI_VM_QEMU` / `SOLOMNI_VM_VIRTIOFSD` 是夹具登记进 `settings.yaml` 的**工具路径**，登记与否决定这一趟算哪一共享档——Linux 要跑两趟：装了 virtiofsd 并登记它跑 virtiofs，本机确实没有 virtiofsd 时跑 9p；`SOLOMNI_VM_GUEST` 点名虚拟根，不设就取清单里装齐的那个（名字不写死在测试里）；`SOLOMNI_UNC_ROOT` 给第二个外部根。Windows 的 smbd 没有环境变量入口，走清单补齐或登记的 `smbd_path`。完整约定见 [docs/testing/execution-ci.md](../testing/execution-ci.md) 的「虚拟机档与真机行为（本地 opt-in）」。
+- 共享边界的只读验收当前没有自动化断言（原来钉它的用例属具体实现，已按 `TESTING.md` 的口径移除），缺口记在 `tests/cross-platform/gaps.yaml` 的 `vm.read-only-share-boundary-unverified`：判据是只读挂载在 guest 里写不进去、宿主目录不出现新文件，可写挂载的写入实时落回宿主。
+- 取消的真机证据在 `vm` 旅程段里：一条长命令跑着时按「停止」，回执要 `[shell] 用户停止`、guest 内不留残留 `sleep`、会话不再在跑——判决以无孤儿 + 快速返回为准（不依赖共享后端，`NoneShare` 也能成立）。`timeout_secs` 到点的超时回执与「两台 guest 共用一份基础镜像而互不写坏」的并发可写层当前没有等价用例，记在 `tests/gaps.yaml` 的 `vm.live-overlay-and-timeout`。
+- 直调通道只到状态行，cwd·耗时尾行由工具层在端到端 shell 回执里追加（见 [tools-and-roles.md](../tools/tools-and-roles.md) 的「执行类系统工具：shell」）。
 - macOS 保持检测 + 指路（缺口见 `tests/macos/gaps.yaml`）；产品侧构造链当前只有 Debian 配方，其它 Linux 发行版可用预构造镜像 + `guest.yaml`。
 
 ## 七、多平台组合与路径桥
