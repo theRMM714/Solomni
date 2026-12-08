@@ -14,6 +14,7 @@
 const fs = require("fs");
 const path = require("path");
 const { stripTestModules } = require("./dependency.js");
+const { rel } = require("../../lib/fsutil.js"); // 仓库相对路径只有这一处实现
 const { mask } = require("../../lib/rust-mask.js");
 const { parseEntryTiersText, LABEL, TABLE: TABLE_NAME } = require("../../lib/entry-tiers.js");
 
@@ -175,10 +176,10 @@ function entryTiers(root) {
     const a = tiers.get(from);
     const b = tiers.get(to);
     if (b >= a) {
-      const rel = b === a ? "同段互依赖" : "向上依赖";
+      const dir = b === a ? "同段互依赖" : "向上依赖";
       problems.push(
-        LABEL + "：模块 " + from + "（第 " + a + " 段）" + rel + " " + to + "（第 " + b + " 段），见 " +
-          info.file.slice(root.length + 1).replace(/\\/g, "/"),
+        LABEL + "：模块 " + from + "（第 " + a + " 段）" + dir + " " + to + "（第 " + b + " 段），见 " +
+          rel(root, info.file),
       );
     }
   }
