@@ -235,12 +235,16 @@ async function vmGuestNames() {
   return Array.isArray(spec.values) ? spec.values : [];
 }
 
-/** guest 诊断里的进程表（只读诊断；虚拟机档才有内容，别的档如实报错）。 */
+/** guest 诊断的原始报告（只读诊断；虚拟机档才有内容，别的档如实报错）。 */
 let lastDiag = '';
-async function guestProcesses(sid) {
+async function diagnose(sid) {
   const d = await act(sid, 'guest_diagnose', {});
   lastDiag = d.status + ' ' + String(d.text).slice(0, 240);
-  return (d.json && d.json.processes) || [];
+  return d.json || {};
+}
+/** guest 诊断里的进程表。 */
+async function guestProcesses(sid) {
+  return (await diagnose(sid)).processes || [];
 }
 /** 等 guest 里出现（或消失）匹配 re 的进程：命中返回进程数组/true，到点返回 null/false。 */
 async function waitGuestProcess(sid, re, ms, absent) {
@@ -1231,6 +1235,19 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
       fs.existsSync(vmShellFile) && fs.readFileSync(vmShellFile, 'utf8').includes('VM-SHELL-OK'),
       'guest shell 的 cwd 是私有沙箱且写出来了',
       vmShellFile
+    );
+
+    // 共享后端的**实际形状**：两变体各跑一次要靠这条分辨，而不是靠"设了哪个环境变量"。
+    // fstype 是 guest 内核记的事实（`mount -t virtiofs` / `mount -t 9p`），宿主配了什么不算——
+    // 登记了 virtiofsd 就必须真挂上 virtiofs，没登记就必须真走 9p，静默回退不再算通过。
+    const wantShare = process.env.SOLOMNI_VM_VIRTIOFSD ? 'virtiofs' : '9p';
+    const diag = await diagnose(nameVm);
+    const gotFs = (diag.mounts || []).map((m) => String(m.fstype || ''));
+    console.log('    [虚拟机档] 本次共享档 = ' + wantShare + '（guest 挂载表：' + (gotFs.join(', ') || '(空)') + '）');
+    assert(
+      gotFs.includes(wantShare),
+      'guest 实际挂上的是 ' + wantShare + ' 档（不是静默回退）：9p 那趟要真的没有 virtiofsd（不在清单、不在 PATH），virtiofs 那趟要登记 SOLOMNI_VM_VIRTIOFSD',
+      '挂载=' + gotFs.join(',') + ' 截断=' + (diag.truncated === true ? '是' : '否') + ' :: 诊断=' + lastDiag
     );
 
     // virtiofs 档：会话活着时守护进程要在跑（登记了 virtiofsd 才会选它，与组合根同一份判据）。
