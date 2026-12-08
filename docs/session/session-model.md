@@ -40,7 +40,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
  trees/<树>/<agent 实例名>/   # 会话树：一棵树一个根会话，树名就是根会话名；<agent> 是该 agent 的私有沙箱与**工作副本**（work_pull 落在这里）
 ```
 
-- **目录保留名**（`work` / `children` / `.proxy` / `.work` / `.work-root`）的名单在 `systools/names.yaml`：布局一改就改表，代码里不硬编码。
+- **目录保留名**（`work` / `children` / `.proxy` / `.work`）的名单在 `systools/names.yaml`：布局一改就改表，代码里不硬编码。
 - **缺省名由后端派生**：没显式给名字时，会话名 = 预设 id + 本机到分钟的时间戳（如 `single-20261124-2053`）；没有预设 id 就退到 `work`；子会话是 `<父名>--<角色名>`，不另起时间戳。显式给了名字才用它，重名一律带 `-2` / `-3` 尾号（`src/units/business/runtime/service/action.rs` 的 `derived_session_name` + `unique_work_name`，时间戳来自 `src/kernel/detail/clock.rs` 的 `local_stamp`）。
 - `meta.yaml` 的 `agents` 是名单的唯一真相（代拟路径在用户确认那一刻写回）；`sandbox` 段是执行环境的唯一真相（策略 id / 定版 `pins` / 不透明 `params`，缺段按默认读回），`facts` 段是它解出来的事实快照（哪一侧、客机名与系统架构；改声明时同一次重算）。会话级权限层在 `permission.ceiling`（根）/ `permission.narrowing`（子）。
 - agent 会话**在第一个讨论回合按需建**（名单确认时不预建），命名 `<工作>--<agent>`。
