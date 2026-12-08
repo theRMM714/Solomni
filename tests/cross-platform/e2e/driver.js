@@ -114,7 +114,7 @@ async function waitPidGone(pid, ms) {
 }
 /** 会话身份目录（`meta.yaml` / 转录）：工作区不再在这里，只有会话自己的东西。 */
 const sessionDir = (name) => path.join(ROOT, 'data', 'session', name);
-/** 工作区根（记录 / `.work` / `.work-root` / `work`）：工作台策略与共享区都归它。 */
+/** 工作区根（记录 `workspace.yaml` / 版本库 `.work` / 产品内共享区 `work`）：工作台策略与共享区都归它。 */
 const wsDir = (name) => path.join(ROOT, 'data', 'workspaces', name);
 /** 一棵会话树的目录：各 agent 私沙与工作副本都在它下面。 */
 const treeDir = (workspace, tree) => path.join(wsDir(workspace), 'trees', tree);
@@ -1327,22 +1327,26 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
         });
         assert(ce.status === 200, '在外部工作区里建虚拟机档会话', ce.text.slice(0, 240));
         if (ce.status === 200) {
-          const rootMark = path.join(wsDir(wsExt), '.work-root');
-          assert(fs.existsSync(rootMark), '外部绑定落成布局投影 .work-root', rootMark);
-          const bound = fs.existsSync(rootMark) ? fs.readFileSync(rootMark, 'utf8').trim() : '';
-          assert(samePath(bound, extDir), '.work-root 指向外部目录', bound + ' vs ' + extDir);
+          // 外部根的唯一真相是工作区记录（`workspace.yaml` 的 `root`），会话侧没有第二份投影
+          // （判据见 `WorkspaceTop.root` 的约束）；所以这里读记录本身。
+          const meta = path.join(wsDir(wsExt), 'workspace.yaml');
+          assert(fs.existsSync(meta), '外部绑定写了工作区记录', meta);
+          const bound = fs.existsSync(meta) ? String((fs.readFileSync(meta, 'utf8').match(/^root:\s*(.+)$/m) || [])[1] || '').trim() : '';
+          assert(bound && samePath(bound, extDir), '工作区记录的外部根指向那个目录', bound + ' vs ' + extDir);
           assert(!fs.existsSync(path.join(wsDir(wsExt), 'work')), '外部绑定不建工作区内 work/');
           const saidExt = await act(nameExt, 'send_message', { text: '虚拟机档外部工作区' });
           assert(saidExt.status === 200, '虚拟机档外部工作区发言', saidExt.text.slice(0, 200));
           const le = (await lines(nameExt)).filter((x) => x.tool).map((x) => x.tool);
           const shellExt = le.filter((t) => t.name === 'shell');
           assert(shellExt.length >= 3, '三趟 guest shell 都落了工具行', JSON.stringify(le.map((t) => t.name)));
+          // 失败现场要能分辨"读不到"与"没挂上"：receipt 的 output 是唯一的证人，别只给截断的 JSON 头部。
+          const extEvidence = (t) => 'output=' + String((t || {}).output || '').replace(/\s+/g, ' ').slice(0, 400) + ' :: ' + JSON.stringify(t || {}).slice(0, 400);
           assert(
             shellExt[0] && shellExt[0].ok === true && String(shellExt[0].output || '').includes('VM-EXT-MARKER'),
             'guest 里读到外部工作区的 marker（外部根已挂进 guest）',
-            JSON.stringify(shellExt[0] || {}).slice(0, 300),
+            extEvidence(shellExt[0]),
           );
-          assert(shellExt[1] && shellExt[1].ok === false, '共享区在 guest 内只读：往外部根写被拒', JSON.stringify(shellExt[1] || {}).slice(0, 300));
+          assert(shellExt[1] && shellExt[1].ok === false, '共享区在 guest 内只读：往外部根写被拒', extEvidence(shellExt[1]));
           assert(!fs.existsSync(path.join(extDir, 'deny.txt')), '被拒的写没有落到宿主外部目录');
           assert(shellExt[2] && shellExt[2].ok === true, 'guest shell 写私沙成功', JSON.stringify(shellExt[2] || {}).slice(0, 300));
           const privFile = path.join(treeDir(wsExt, nameExt), '探针兵', 'ext-priv.txt');
