@@ -58,3 +58,23 @@ fn try_lock_answers_at_once_and_held_leaves_no_trace() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 目的：锁文件所在的目录还不存在时，**拿**锁要把它建出来——首次使用不能被报成"锁打不开"。
+/// 约束：`held` 仍然只问不建（上一条用例钉着这条边界）。
+#[test]
+fn taking_a_lock_creates_its_missing_directory() {
+    let dir = crate::tests::scratch("lock-missing-dir");
+    let nested = dir.join("build-cache").join("debian-13.lock");
+    let first = try_lock(&nested, "构建缓存卷")
+        .expect("目录不在也要能拿锁")
+        .expect("没人持着");
+    assert!(
+        nested.parent().expect("锁名之上还有目录").is_dir(),
+        "拿锁顺手建出目录"
+    );
+    drop(first);
+    let waited = lock_within(&nested, Duration::from_millis(200), "构建缓存卷")
+        .expect("等锁这条路也要建目录");
+    drop(waited);
+    let _ = std::fs::remove_dir_all(&dir);
+}
