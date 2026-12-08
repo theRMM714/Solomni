@@ -9,15 +9,18 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-/// 目的：本探针钉的每条"打包会丢的属性"——镜像内路径 + mode / uid / gid（mode 按八进制写）。
-/// 约束：三类特殊位都要有覆盖（setuid / setgid / sticky），否则这条用例退化成永真；
-///   `rdump` 以普通用户身份剥特权位、也改不动属主，`mke2fs -d` 拿不到它们——只有回填对了这些值才成立。
+/// 目的：本探针钉的每条"打包会丢的属性"——镜像内路径 + debugfs 的完整 mode + uid / gid。
+/// 约束：mode 含**文件类型位**（`ls -l -p` 打的是 `104755` 这种全值，不是 `4755`）；
+///   三类特殊位都要有覆盖（setuid / setgid / sticky），否则这条用例退化成永真；
+///   `rdump` 以普通用户身份剥特权位、也改不动属主，`mke2fs -d` 也拿不到它们——只有回填对了这些值才成立。
+///   gid 取自 Debian 13 genericcloud 的画像（`ssh-agent` 属 `ssh` 组 = 103，`shadow` 组 = 42，`mail` 组 = 8）；
+///   这份画像里 `/var/spool/mail` 是指向 `../mail` 的软链，带 setgid 的目录是 `/var/mail`，所以钉后者。
 const PRESERVED: &[(&str, u32, u32, u32)] = &[
-    ("/usr/bin/sudo", 0o4755, 0, 0),
-    ("/usr/bin/ssh-agent", 0o2755, 0, 0),
-    ("/etc/shadow", 0o640, 0, 42),
-    ("/tmp", 0o1777, 0, 0),
-    ("/var/spool/mail", 0o2775, 0, 8),
+    ("/usr/bin/sudo", 0o104755, 0, 0),
+    ("/usr/bin/ssh-agent", 0o102755, 0, 103),
+    ("/etc/shadow", 0o100640, 0, 42),
+    ("/tmp", 0o041777, 0, 0),
+    ("/var/mail", 0o042775, 0, 8),
 ];
 
 /// 目的：构造链要用的宿主工具（清单条目 `vm.guest.linux` 的 note 同一份）。
@@ -219,7 +222,8 @@ fn superblock(image: &Path) -> (u16, u32) {
 }
 
 /// 目的：用 debugfs 读镜像里那几个目录的直接条目，回 镜像内路径 → (mode, uid, gid)。
-/// 约束：`ls -l -p` 的行是 `/inode/mode/uid/gid/name/size/`（八进制 mode，与产品同一份 debugfs 事实）；
+/// 约束：`ls -l -p` 的行是 `/inode/mode/uid/gid/name/size/`，mode 是**含文件类型位**的八进制全值
+///   （普通文件 `104755`、目录 `041777`；与产品同一份 debugfs 事实）；
 ///   只看给定目录不递归；mode / uid / gid 解析不出来就如实失败，不当成"没有这条"。
 fn debugfs_attrs(image: &Path, dirs: &[String]) -> BTreeMap<String, (u32, u32, u32)> {
     let mut out = BTreeMap::new();
@@ -250,6 +254,7 @@ fn debugfs_attrs(image: &Path, dirs: &[String]) -> BTreeMap<String, (u32, u32, u
             let gid = parts[4]
                 .parse::<u32>()
                 .unwrap_or_else(|_| panic!("看不懂 debugfs 的 gid：{line}"));
+            // splitn(7) 把行尾多余的 `/` 全留给第 7 段，名字段本身不带斜杠（与产品同一份解析）。
             let name = parts[5];
             if name == "." || name == ".." {
                 continue;
