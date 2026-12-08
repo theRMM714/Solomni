@@ -2,12 +2,12 @@
  * 结构审查·结构图：每次跑门禁把当前架构画成一张离线 HTML（仓库根 Structure.html）。
  * 目的：把「分层 / 依赖方向 / 出口 / 文件头四槽」变成一眼可见的东西——节点与边的颜色只表示门禁会拦什么，不自己判好坏。
  * 管：一张全景 + 四个视图。全景只画四层与层间聚合数（entry 装配 → presentation 屏 → units 单元 → kernel 机制）；
- *     各视图调各自门禁的判据收事实（layers / kernel-mechanisms / entry-tiers / presentation-inbound 的层表与边，
- *     以及 dependency / capability / values / size / comments / unit-map 的问题清单），按各自的登记表分层排布；
+ *     问题清单按 `tests/gates/registry.js` 的 gate id 取（调清单登记的 run，见 VIEW_GATES）；
+ *     层表与边调 layers.js / kernel-mechanisms.js / entry-tiers.js / presentation-inbound.js 的解析函数，按各自的登记表分层排布；
  *     点节点下钻到文件级依赖，点文件看四槽与命中问题；产物每次覆盖，不进库（.gitignore 已忽略）。
  * 不管：不新增判据、不判红（永远 pass）、不改任何源码；除 Structure.html 之外不写文件。
  * 联动：layers.js、kernel-mechanisms.js、entry-tiers.js、presentation-inbound.js 的边与层表（四个视图各用各的权威，
- *       图里不重算判据）、run-hygiene.js 的 headerOf（四槽唯一解析器）、tests/gates/registry.js 的登记。
+ *       图里不重算判据）、run-hygiene.js 的 headerOf（四槽唯一解析器）、tests/gates/registry.js 的 gate 登记（问题清单唯一来源）。
  */
 "use strict";
 const fs = require("fs");
@@ -18,12 +18,8 @@ const K = require("./kernel-mechanisms.js");
 const E = require("./entry-tiers.js");
 const P = require("./presentation-inbound.js");
 const presentation = require("../../lib/presentation.js");
-const dependency = require("./dependency.js");
-const capability = require("./capability.js");
-const values = require("./values.js");
-const size = require("./size.js");
-const comments = require("./comments.js");
-const units = require("./map.js");
+const dependency = require("./dependency.js"); // 只用它的 stripTestModules 剥测试模块（文件级着色），问题清单不走这里
+const size = require("./size.js"); // 只用它的 LIMITS 画行数档位
 const { mask } = require("../../lib/rust-mask.js");
 
 const OUT = "Structure.html";
@@ -82,23 +78,34 @@ function dedupe(list) {
   return out;
 }
 
-/** 四类门禁的问题清单：结构图只搬运，不产生判断。 */
+/**
+ * 四类门禁的问题清单：结构图只搬运，不产生判断。
+ * 问题一律按**清单 id** 取（调 gate 登记的 run），图里不再各记一遍模块名、函数名与返回形状——
+ * 判据怎么跑只有 `tests/gates/registry.js` 一处说；id 写错当场抛错，不会安静画出一张旧图。
+ */
+const VIEW_GATES = {
+  cap: ["structure/layers", "structure/dependency", "structure/capability-internal", "structure/values", "structure/file-size", "structure/comment-contract", "structure/unit-map"],
+  mech: ["structure/kernel-mechanisms"],
+  entry: ["structure/entry-tiers"],
+  pres: ["structure/presentation-inbound"],
+};
+
 function judgeProblems(root) {
-  const cap = [];
-  const push = (gate, list) => {
-    for (const t of list || []) cap.push({ gate: gate, text: String(t) });
+  const registry = require("../registry.js"); // 惰性：registry 顶层就 require 了本文件，正序拿到的是半成品
+  const ctx = { stats: {} };
+  const view = (ids) => {
+    const out = [];
+    for (const id of ids) {
+      const gate = registry.find(id);
+      if (!gate) throw new Error("结构图引用了清单里没有的 gate：" + id);
+      for (const t of gate.run(root, ctx) || []) out.push({ gate: id, text: String(t) });
+    }
+    return out;
   };
-  push("layers", L.layers(root).problems);
-  push("dependency", dependency.direction(root));
-  push("capability", capability.internal(root).problems);
-  push("values", values.values(root).problems);
-  push("size", size.fileSize(root).problems);
-  push("comments", comments.contract(root).problems);
-  push("unit-map", units.unitMap(root));
-  const of = (gate, list) => (list || []).map((t) => ({ gate: gate, text: String(t) }));
-  const mech = of("kernel-mechanisms", K.kernelMechanisms(root).problems);
-  const entry = of("entry-tiers", E.entryTiers(root).problems);
-  const pres = of("presentation-inbound", P.presentationInbound(root).problems);
+  const cap = view(VIEW_GATES.cap);
+  const mech = view(VIEW_GATES.mech);
+  const entry = view(VIEW_GATES.entry);
+  const pres = view(VIEW_GATES.pres);
   return {
     cap: dedupe(cap),
     mech: dedupe(mech),
