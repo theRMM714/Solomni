@@ -32,4 +32,4 @@ cases:
     note: 共享目录
   - id: e2e/vm
     tier: T5
-    note: 虚拟机档：guest 内工具与 shell、外部工作区、删除即销毁
+    note: 虚拟机档：guest 内工具与 shell、外部工作区、删除即销毁、共享后端按挂载表判实际档位（virtiofs / 9p 两趟）
