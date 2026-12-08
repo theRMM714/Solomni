@@ -227,6 +227,14 @@ async function settle(p, ms, label) {
   return r;
 }
 
+/** 产品认为可选的虚拟根名（vm 策略 guest 参数的值域 = provision 清单里装齐的那些，没装齐的不进值域）。 */
+async function vmGuestNames() {
+  const t = await api('GET', '/api/tiers');
+  const pol = ((((t.json || {}).tiers || {}).policies) || []).find((p) => p.decl && p.decl.id === 'vm');
+  const spec = ((((pol || {}).decl || {}).params) || {}).guest || {};
+  return Array.isArray(spec.values) ? spec.values : [];
+}
+
 /** guest 诊断里的进程表（只读诊断；虚拟机档才有内容，别的档如实报错）。 */
 let lastDiag = '';
 async function guestProcesses(sid) {
@@ -1181,11 +1189,14 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
   await journey('vm', async () => {
   // 虚拟机档真机会话（opt-in）：工具真在 guest 里跑，删会话后 guest 销毁。
   // 本段另含「外部工作区 + 虚拟机档」：会话树与外部根各挂一条稳定根（guest 内读外部根、写外部根被拒、写私沙落回宿主）。
-  // 虚拟根名默认 debian（清单里的默认项）；装了别的再设 SOLOMNI_VM_GUEST 指定。
-  const vmGuest = process.env.SOLOMNI_VM_GUEST || 'debian';
   const vmLive = process.env.SOLOMNI_VM_LIVE === '1' || process.env.SOLOMNI_VM_QEMU;
+  // 虚拟根名不写死：取产品的值域（vm 策略 guest 参数的 values 就是 provision 清单里装齐的那些）。
+  // 写死过一次名的代价：清单改名后这段在任何新机器上都起不来，而失败症状是"就绪检测不放行"。
+  const vmGuest = process.env.SOLOMNI_VM_GUEST || (await vmGuestNames())[0] || '';
   if (!vmLive) {
-    console.log('    [探针] 未开启虚拟机档会话验收：设 SOLOMNI_VM_LIVE=1、SOLOMNI_VM_QEMU 后重跑（虚拟根默认 debian）');
+    console.log('    [探针] 未开启虚拟机档会话验收：设 SOLOMNI_VM_LIVE=1、SOLOMNI_VM_QEMU 后重跑');
+  } else if (!vmGuest) {
+    console.log('    [探针] 本机没有装齐的虚拟根：先 solomni --provision --ensure --yes 补齐，或设 SOLOMNI_VM_GUEST 点名');
   } else {
     const nameVm = 'e2e-vm-' + Date.now();
     const cv = await api('POST', '/api/actions/create_session', {
