@@ -55,14 +55,14 @@
 2. `sfdisk` 读 GPT 取 root 分区，`dd` 切出 `rootfs.ext4`。
 3. `debugfs rdump` 把 rootfs 解成目录树。**此时先读出一份「打包会丢」的属性清单**（特权位 setuid / setgid / sticky、非 root 属主与属组）——随后要装内核与 agent，目录树不再与源镜像一一对应。
 4. 装通用内核。cloud 镜像自带内核的 `CONFIG_NET_9P` 没编（`# CONFIG_NET_9P is not set`），共享回退档 9p 就用不了；所以只在「已装 ABI 真带 `9pnet_virtio` 模块」时沿用，否则装与 rootfs 同 Debian 大版本的**普通**通用内核（排除 `-rt-` / `-cloud-`）。
-5. 装 `qemu-guest-agent`。
+5. 装 `qemu-guest-agent`：候选按 rootfs 的 Debian 大版本排（`debian_major` 读 `/etc/debian_version`，同代的排前），**每一份都要在基础根里 `unshare -r` + `chroot` 跑一次 `qemu-ga --version` 自证**，起不来的直接换下一份。原因：`deb.debian.org` 的 `pool/main/q/qemu/` 跨 suite 共用一个目录，只看"数字最新"会拿到 sid 的 RC——它按更新的 liburing 符号版本链接（`LIBURING_2.10`），在 stable 镜像里每次启动就被 `ld.so` 判死，guest 的 agent 单元烧光 systemd 的重启预算后永不再起，表现是「等 guest 里的 qemu-guest-agent 超时」。全部候选都自证不过就硬失败，不把跑不起来的 agent 交出去。
 6. 清掉 cloud 镜像留下的 `fstab` 与 remount 单元（root 由内核命令行给出），按配方的配置路径与写法补 9p / virtio 模块，在 chroot 里生成 initrd（执行器固定 guest PATH，失败带退出码与输出尾部），并把 `vmlinuz` / `initrd.img` 两个稳定软链换指。
 7. 写基础 `guest.yaml` 画像。
 8. `unshare -r` + `mke2fs -d` 把目录树打包成 `rootfs.ext4` 磁盘镜像（4 KiB 块）；镜像里的属主才是 root。
 9. 在镜像上**回填第 3 步读出的属性**并核对：rdump / mke2fs 拿不到特权位与 uid/gid。
 10. 写 `.qga-ready`（agent 已进镜像），删掉目录中间产物，只留镜像 + 内核 + initrd + `guest.yaml`。
 
-- 调用的系统工具：`tar` / `sfdisk` / `dd` / `debugfs` / `ar` / `unshare` / `mke2fs`。
+- 调用的系统工具：`tar` / `sfdisk` / `dd` / `debugfs` / `ar` / `unshare` / `mke2fs` / `chroot`。
 - 重跑时：缓存里的 `disk.raw` / `rootfs.ext4` 与已解出的目录树直接复用；打新镜像前先删掉上一次的 `rootfs.ext4`（否则那份旧镜像会被一起打进新镜像）。
 
 ## 三、guest-runtime：虚拟根运行期编排

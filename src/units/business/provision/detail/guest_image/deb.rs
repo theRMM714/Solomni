@@ -216,28 +216,150 @@ pub(crate) fn pick_kernel_deb(listing: &str, major: Option<&str>) -> Option<Stri
         pick("-amd64-unsigned_").filter(|n| !n.contains("-rt-") && !n.contains("-cloud-"))
     })
 }
+/// 目的：候选 qemu-guest-agent 包名（版本新→旧），**与 rootfs 同代的排在前面**。
+/// 参数：major = rootfs 的 Debian 大版本号（`debian_major`）；None = 没有偏好，按最新排。
+/// 约束：Debian 的 `pool/main/q/qemu/` 跨 suite 共用一个目录，只看"数字最新"会拿到 sid 的 RC——
+///   它依赖的 liburing 符号版本比 stable 镜像里那份新，`qemu-ga` 每次启动就被 ld.so 判死
+///   （`version 'LIBURING_2.10' not found`），guest 里 agent 单元烧光 systemd 的重启预算后永不再起。
+///   同代优先只是少走弯路，**最终判据是 `qga_runs` 的自证**。
+///   组内序按 `version_key` 的数字感知比较，不复刻 dpkg 的 `+b1` 那类尾部修订规则——同代的两份
+///   都能过自证，先后不影响正确性，只影响第一次命中哪个。
+pub(crate) fn qga_candidates(listing: &str, major: Option<&str>) -> Vec<String> {
+    let mut all: Vec<String> = Vec::new();
+    for tok in listing.split(|c: char| {
+        !(c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '_' | '.' | '~' | ':'))
+    }) {
+        if tok.starts_with("qemu-guest-agent_")
+            && tok.ends_with("_amd64.deb")
+            && !all.iter().any(|n| n == tok)
+        {
+            all.push(tok.to_string());
+        }
+    }
+    let same_generation = |n: &str| match major {
+        Some(m) => n.contains(&format!("+deb{m}")),
+        None => false,
+    };
+    let (mut preferred, mut rest): (Vec<String>, Vec<String>) =
+        all.into_iter().partition(|n| same_generation(n));
+    // 两组内部都按版本号新→旧（`version_key` 把数字段零填充成可比较的键）。
+    let desc = |v: &mut Vec<String>| {
+        v.sort_by_key(|n| std::cmp::Reverse(version_key(n)));
+    };
+    desc(&mut preferred);
+    desc(&mut rest);
+    preferred.extend(rest);
+    preferred
+}
+
+/// 目的：自证——这个 `qemu-ga` 能不能**在基础根里**跑起来（chroot 里问一次 `--version`）。
+/// 参数：staged = 要看的那份二进制（候选解到暂存目录的那份，或基础根里已装的那份）；
+///   副本一律落在基础根的临时名下，判完就删，试错不留下第二份真相。
+/// 约束：走 `unshare -r` + `chroot`，与生成 initrd 同一条非特权通道；动态链接发生在解析参数之前，
+///   所以缺库与符号版本不够都会非零退出——正是这条要挡的东西；探针用临时名，试错不留残留。
+fn qga_runs(base: &Path, staged: &Path) -> Result<(), String> {
+    const PROBE: &str = ".solomni-qga-probe";
+    let probe = base.join("usr").join("sbin").join(PROBE);
+    fs::copy(staged, &probe).map_err(|e| format!("放探针副本失败：{}", e))?;
+    ensure_executable(&probe);
+    let done = run_tool(
+        "unshare",
+        vec![
+            "-r".to_string(),
+            "chroot".to_string(),
+            base.to_string_lossy().into_owned(),
+            format!("/usr/sbin/{PROBE}"),
+            "--version".to_string(),
+        ],
+        None,
+        std::time::Duration::from_secs(60),
+    );
+    let _ = fs::remove_file(&probe);
+    let done = done.map_err(|e| format!("跑不了 unshare + chroot（需要 util-linux）：{}", e))?;
+    if done.ok() {
+        return Ok(());
+    }
+    let why = done.stderr_text().trim().to_string();
+    if !why.is_empty() {
+        return Err(why);
+    }
+    Err(if done.timed_out {
+        "问 --version 超时（60 秒）".to_string()
+    } else {
+        format!("退出码 {:?}", done.code)
+    })
+}
+
 /// 目的：装入 qemu-guest-agent 并让它随 virtio-serial 端口出现而启动。
+/// 约束：装哪一份由 `qga_candidates` 排序 + `qga_runs` 自证决定，**不把跑不起来的 agent 交给用户**；
+///   基础根里已有一份但自证不过（例如上一次装到了跨代的包）也重走这条链换掉它。
 pub(crate) fn ensure_guest_qga(
     cache: &Path,
     base: &Path,
     fetch: &dyn Fetcher,
     on_line: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
-    if !base.join("usr").join("sbin").join("qemu-ga").is_file() {
-        let url = link("guest.debian.pool")
-            .ok_or_else(|| "links.yaml 缺 guest.debian.pool".to_string())?;
-        let listing = fetch.text(&url)?;
-        let name = pick_deb(&listing, "qemu-guest-agent_", "amd64.deb")
-            .ok_or_else(|| "qemu 源里没找到 guest agent 包".to_string())?;
-        let deb = cache.join(&name);
+    let installed = base.join("usr").join("sbin").join("qemu-ga");
+    // 可执行位：解归档没还原权限位的安装靠它自愈——agent 起不来就是这里的锅。
+    ensure_executable(&installed);
+    if installed.is_file() && qga_runs(base, &installed).is_ok() {
+        return Ok(());
+    }
+    let url =
+        link("guest.debian.pool").ok_or_else(|| "links.yaml 缺 guest.debian.pool".to_string())?;
+    let listing = fetch.text(&url)?;
+    let candidates = qga_candidates(&listing, debian_major(base).as_deref());
+    if candidates.is_empty() {
+        return Err("qemu 源里没找到 guest agent 包".to_string());
+    }
+    // 自证最多试这么多个候选：再往下就是拿网络与磁盘换一个"总能碰上一个能跑的"，
+    // 碰不到就该把原因摊开给人看（全部候选的失败原文），而不是一直试下去。
+    const MAX_TRIED: usize = 3;
+    let stage = cache.join("qga-stage");
+    let mut tried: Vec<String> = Vec::new();
+    let mut chosen = false;
+    for name in candidates.iter().take(MAX_TRIED) {
+        let deb = cache.join(name);
         if !deb.is_file() {
             fetch.download(&format!("{}{}", url, name), &deb, on_line)?;
         }
-        on_line(&format!("装入 qemu-guest-agent：{}", name));
-        extract_deb(&deb, base, cache)?;
+        let _ = fs::remove_dir_all(&stage);
+        fs::create_dir_all(&stage).map_err(|e| format!("建 {} 失败：{}", stage.display(), e))?;
+        extract_deb(&deb, &stage, cache)?;
+        let staged = stage.join("usr").join("sbin").join("qemu-ga");
+        if !staged.is_file() {
+            tried.push(format!("{}（包里没有 usr/sbin/qemu-ga）", name));
+            continue;
+        }
+        match qga_runs(base, &staged) {
+            Ok(()) => {
+                on_line(&format!(
+                    "装入 qemu-guest-agent：{}（在基础根里自证通过）",
+                    name
+                ));
+                extract_deb(&deb, base, cache)?;
+                let _ = fs::remove_dir_all(&stage);
+                chosen = true;
+                break;
+            }
+            Err(e) => {
+                tried.push(format!("{}：{}", name, e));
+                on_line(&format!(
+                    "qemu-guest-agent {} 在基础根里起不来，换下一个候选：{}",
+                    name, e
+                ));
+            }
+        }
     }
-    // 可执行位：解归档没还原权限位的安装靠它自愈——agent 起不来就是这里的锅。
-    ensure_executable(&base.join("usr").join("sbin").join("qemu-ga"));
+    let _ = fs::remove_dir_all(&stage);
+    if !chosen {
+        return Err(format!(
+            "{} 个候选 qemu-guest-agent 都没在基础根里自证通过（试到 {} 个）：{}",
+            candidates.len(),
+            MAX_TRIED,
+            tried.join("；")
+        ));
+    }
     let wants = base
         .join("etc")
         .join("systemd")
@@ -287,6 +409,59 @@ mod tests {
         assert_eq!(
             got,
             "linux-image-6.12.111+deb13-amd64-unsigned_6.12.111-1_amd64.deb"
+        );
+    }
+
+    /// 目的：guest agent 的候选顺序——与 rootfs 同代的那份排在最前，跨代的（sid 的 RC）退到最后。
+    /// 约束：只看"数字最新"会拿到需要更新 liburing 符号版本的那份，agent 在镜像里根本起不来。
+    #[test]
+    fn qga_candidates_prefer_the_rootfs_generation() {
+        let listing = r#"<a href="qemu-guest-agent_5.2+dfsg-11+deb11u3_amd64.deb">a</a>
+<a href="qemu-guest-agent_7.2+dfsg-7+deb12u18+b3_amd64.deb">b</a>
+<a href="qemu-guest-agent_10.0.13+ds-0+deb13u1_amd64.deb">c</a>
+<a href="qemu-guest-agent_10.0.13+ds-0+deb13u1+b1_amd64.deb">d</a>
+<a href="qemu-guest-agent_11.1.4+ds-1_amd64.deb">e</a>
+<a href="qemu-guest-agent_11.2.0~rc2+ds-1_amd64.deb">f</a>
+<a href="qemu-guest-agent_9.9.9+ds-0_amd64.deb">g</a>
+<a href="qemu-guest-agent_10.0.13+ds-0+deb13u1+b1_arm64.deb">h</a>"#;
+        let got = qga_candidates(listing, Some("13"));
+        let same_generation: Vec<&String> = got.iter().take(2).collect();
+        assert!(
+            same_generation
+                .iter()
+                .all(|n| n.contains("+deb13u1") && n.starts_with("qemu-guest-agent_10.0.13")),
+            "最前两位必须是同代（trixie）的那批：{:?}",
+            same_generation
+        );
+        // 判据是"同代整体在前"，不是"跨代垫底"：同代都自证不过时才轮到跨代的最新那份。
+        let last_same = got
+            .iter()
+            .rposition(|n| n.contains("+deb13"))
+            .expect("同代的那份要在候选里");
+        let first_other = got
+            .iter()
+            .position(|n| !n.contains("+deb13"))
+            .expect("非同代的也要留在候选里兜底");
+        assert!(
+            last_same < first_other,
+            "同代必须整体排在跨代前面（跨代的 sid RC 数字最新也不行）：{:?}",
+            got
+        );
+        assert!(
+            !got.iter().any(|n| n.ends_with("_arm64.deb")),
+            "只要本机能用的 amd64 包"
+        );
+        assert_eq!(
+            qga_candidates(listing, None).first().map(String::as_str),
+            Some("qemu-guest-agent_11.2.0~rc2+ds-1_amd64.deb"),
+            "读不出 rootfs 大版本时不猜代际，按最新排"
+        );
+        assert_eq!(
+            qga_candidates(listing, Some("14"))
+                .first()
+                .map(String::as_str),
+            Some("qemu-guest-agent_11.2.0~rc2+ds-1_amd64.deb"),
+            "那一代还没进源时退回最新，让自证去判能不能用"
         );
     }
 
