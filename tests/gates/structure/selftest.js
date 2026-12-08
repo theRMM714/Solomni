@@ -47,8 +47,10 @@ function jsSources(root) {
  *   ② 按根的字符长度切路径求相对路径：切出来的东西既不是真路径，也会被拿去读盘报 ENOENT——
  *      求相对路径统一用 tests/lib/fsutil.js 的 rel()。
  */
-const ROOT_REQUIRE = /require\(\s*(?:path\.)?join\(\s*(?:ctx\.)?root\b/;
-const ROOT_SLICE = /\.slice\(\s*(?:ctx\.)?root\.length\b/;
+const ROOT_REQUIRE = /require\(\s*(?:path\.)?join\(\s*(?:ctx\.)?\w*root\w*\b/i;
+// 只认名字里带 root 的根变量（root / ctx.root / ROOT / rootDir…）；换了别的名字（如形参写成 r）这条抓不到——
+// 它是文本闸，兜不住任意别名；真正的防线是「求相对路径只有 fsutil.rel 一处」。
+const ROOT_SLICE = /(?:\.slice|\.substring)\(\s*(?:ctx\.)?\w*root\w*\.length\b/i;
 
 function rootPaths(root) {
   const problems = [];
