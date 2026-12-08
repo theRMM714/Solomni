@@ -12,6 +12,14 @@ const markers = require("../lib/markers.js");
 
 const E2E_TIMEOUT_MS = 20 * 60 * 1000;
 const ENV_BOOTSTRAP_TIMEOUT_MS = 5 * 60 * 1000;
+// 虚拟机档真机验收（SOLOMNI_VM_LIVE=1）里，平台目标要现造虚拟根（还原 + 重建 rootfs + 起一次 guest 自证运行包），
+// L4 旅程要真起 guest 走完几段发言：两者都比缺省档慢一个量级，缺省的子进程预算装不下（会被 SIGKILL 成"超时"）。
+const VM_LIVE_TIMEOUT_MS = 3 * 60 * 60 * 1000;
+
+/** 开了虚拟机档真机验收就把子进程预算换成真机档的那份；`base` 为空 = 用入口默认。 */
+function vmLiveBudget(base) {
+  return process.env.SOLOMNI_VM_LIVE === "1" ? VM_LIVE_TIMEOUT_MS : base;
+}
 
 /** 已安装的交叉 target（rustup 不在或查不动 = null；门禁只查不装）。 */
 function installedTargets(ctx) {
@@ -362,7 +370,7 @@ const STEPS = [
     run(ctx) {
       ctx.step.announce("目标 " + t);
       const tArgs = ["test", "--color", "never", "--test", t, "--", "--nocapture"].concat(ctx.opts.serial ? ["--test-threads=1"] : []);
-      const r = ctx.proc.sh("cargo", tArgs, undefined, { SOLOMNI_TEST_BIN: ctx.bin });
+      const r = ctx.proc.sh("cargo", tArgs, vmLiveBudget(undefined), { SOLOMNI_TEST_BIN: ctx.bin });
       const c = parsers.cargoCounts(r.out);
       const skips = parsers.skipsIn(r.out);
       const securitySkips = ctx.opts.fenceLive ? securitySkipsIn(skips) : [];
@@ -532,7 +540,7 @@ const STEPS = [
       const e2e = path.join(ctx.root, "tests", "cross-platform", "e2e", "orchestrator.js");
       if (fs.existsSync(e2e)) {
         ctx.step.announce("L4 端到端");
-        const r = ctx.proc.sh(process.execPath, [e2e], E2E_TIMEOUT_MS);
+        const r = ctx.proc.sh(process.execPath, [e2e], vmLiveBudget(E2E_TIMEOUT_MS));
         ctx.step.announceDone(r.code === 0 ? "完成" : "失败", "");
         finish(ctx, {
           step: "L4 端到端",
@@ -654,4 +662,4 @@ function listModel() {
   }));
 }
 
-module.exports = { STEPS, selfTest, listModel, E2E_TIMEOUT_MS, ENV_BOOTSTRAP_TIMEOUT_MS };
+module.exports = { STEPS, selfTest, listModel, E2E_TIMEOUT_MS, ENV_BOOTSTRAP_TIMEOUT_MS, vmLiveBudget };
