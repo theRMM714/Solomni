@@ -258,7 +258,7 @@ const STEPS = [
         return;
       }
       const installed = installedTargets(ctx);
-      const envLayer = require(path.join(ctx.root, "env.js"));
+      const envLayer = require(path.resolve(ctx.root, "env.js"));
       for (const target of ctx.crossTargets) {
         const label = "T0 交叉静态检查（" + target + "）";
         ctx.step.announce(label);

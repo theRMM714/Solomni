@@ -8,7 +8,7 @@ const path = require("path");
 
 function contract(root) {
   const problems = [];
-  const hygiene = require(path.join(root, "run-hygiene.js"));
+  const hygiene = require(path.resolve(root, "run-hygiene.js"));
   for (const f of hygiene.scanCommentContract().findings) {
     problems.push("注释契约违规：" + f.file + " :: " + f.rule);
   }
@@ -18,7 +18,7 @@ function contract(root) {
 /** 两项自测：任一条失败都算结构问题（门禁可信度是硬要求）。 */
 function hygieneSelfTests(root) {
   const problems = [];
-  const hygiene = require(path.join(root, "run-hygiene.js"));
+  const hygiene = require(path.resolve(root, "run-hygiene.js"));
   for (const b of hygiene.commentLexerSelfTest()) problems.push("注释词法自测失败：" + b);
   for (const b of hygiene.semanticSelfTest()) problems.push("语义卫生自测失败：" + b);
   return problems;

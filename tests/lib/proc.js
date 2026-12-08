@@ -18,7 +18,7 @@ function create(opts) {
 
   /** 子进程环境：env.js 解析 + 项目内工具区进 PATH + 围栏开关传给测试与产品。 */
   function buildEnv() {
-    const envLayer = require(path.join(root, "env.js"));
+    const envLayer = require(path.resolve(root, "env.js"));
     const resolved = envLayer.resolve();
     const e = Object.assign({}, resolved ? resolved.env : process.env);
     envLayer.pinTemp(e);

@@ -386,7 +386,7 @@ function collect(root) {
     entry.nodes.reduce((acc, c) => acc.concat(c.files), []),
     pres.screens.reduce((acc, c) => acc.concat(c.files), []),
   );
-  const heads = require(path.join(root, "run-hygiene.js")).headers(files.map((f) => f.path));
+  const heads = require(path.resolve(root, "run-hygiene.js")).headers(files.map((f) => f.path));
   for (const f of files) f.head = heads[f.path] || {};
 
   const wide = caps.nodes.slice().sort((a, b) => b.out - a.out || a.name.localeCompare(b.name)).slice(0, 3).map((c) => c.name);
