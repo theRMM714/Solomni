@@ -590,7 +590,7 @@ pub(crate) fn external_workspace_vm_delete_stops_guest_and_keeps_external() {
 }
 
 /// 目的：起 guest 失败时，外部绑定的半成品要一并撤掉（会话目录连同 .work 不残留），外部文件不少。
-/// 约束：绑定会先落 `.work-root` 并把外部文件导入成初始提交（`.work/`）；只删空目录的撤销会留下残档。
+/// 约束：绑定会把外部文件导入成初始提交（版本库 `.work/`，外部根就是共享区）；只删空目录的撤销会留下残档。
 #[cfg(not(target_os = "macos"))]
 #[test]
 pub(crate) fn failed_guest_boot_cleans_external_workspace_store() {
