@@ -17,7 +17,8 @@ const SHARE_READ: u32 = 0x0000_0001;
 
 /// 目的：守门进程侧按计划里的路径打开回报文件，拿到写端。
 /// 约束：路径由父进程建好（守门进程可能已在受限身份里，建文件不一定成）；打不开就退化成没有通道。
-pub(crate) fn open_writer(report: Option<&str>) -> Option<Box<dyn Write + Send>> {
+///   `channel`（Unix 的 fd 通道点名）在这里没有含义，恒忽略。
+pub(crate) fn open_writer(report: Option<&str>, _channel: Option<&str>) -> Option<Box<dyn Write + Send>> {
     use std::os::windows::fs::OpenOptionsExt;
     let file = std::fs::OpenOptions::new()
         .append(true)
@@ -53,12 +54,18 @@ impl Channel {
     /// 目的：把通道接到要拉起的守门进程上——Windows 走作业 JSON 里的路径，命令本身不用改。
     pub fn attach(&self, _cmd: &mut Command) {}
 
-    /// 目的：本次计划里要交代的通道位置（守门进程按它打开回报文件）。
+    /// 目的：本次计划里要交代的**回报文件**位置（守门进程按它打开回报文件——Windows 的通道就是这个文件）。
     /// 返回：回报文件路径；没有通道时为 None。
     pub fn job_field(&self) -> Option<String> {
         self.path
             .as_ref()
             .map(|path| path.to_string_lossy().into_owned())
+    }
+
+    /// 目的：作业里点名的 fd 通道——Windows 没有这个形态，通道走 `job_field` 的文件路径。
+    /// 返回：恒为 None。
+    pub fn channel_field(&self) -> Option<String> {
+        None
     }
 
     /// 目的：读回本次执行的事件，并把回报文件删掉。

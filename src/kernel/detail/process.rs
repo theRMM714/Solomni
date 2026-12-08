@@ -291,6 +291,7 @@ impl ProcTools {
             product_home: root,
             policy: *policy,
             report: channel.job_field(),
+            channel: channel.channel_field(),
         };
         let mut cmd = confine::launcher(&self.exe, &job, command);
         channel.attach(&mut cmd);

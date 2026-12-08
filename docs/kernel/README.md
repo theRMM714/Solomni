@@ -1,7 +1,7 @@
 # kernel（地基库）
 
 > 定位：没有领域语义的机制库；不是层，是依赖图最底层的地基。
-> 效力：规范｜核对：2026-11-30｜依据：`src/kernel/api.rs`、`src/kernel/detail/io/admit.rs`、`docs/kernel/mechanisms.yaml`
+> 效力：规范｜核对：2026-12-09｜依据：`src/kernel/api.rs`、`src/kernel/detail/io/admit.rs`、`docs/kernel/mechanisms.yaml`
 > 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；机制与机制之间的层号在 `docs/kernel/mechanisms.yaml`（门禁 `tests/gates/structure/kernel-mechanisms.js`），分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
 
 ## 管什么 / 不管什么
@@ -87,8 +87,8 @@
 
 - 一次工具执行（`ProcessRunner` 的实现 `ProcTools`）：
   - 外层用**当前程序自己**当守门进程：`--fence-run <FenceJob JSON> -- <命令>`。
-  - `FenceJob` = `FencePlan` + `prepared`（外层是否已写完本机授权）+ `product_home`（产品私有区，容器 profile 的台账落点）+ `policy`（本进程的强制项与降级许可）；扁平成一个 JSON 传给守门进程。`product_home` 不叫 `home`：`FencePlan.home` 是 agent 的私有沙箱，两者不是一回事。
-  - **守门进程的结论走独立通道**：`FenceJob.report` 指一条只写不读的回报通道——Unix 是外层用 `socketpair` 在 spawn 时把写端 `dup2` 成 **fd 3**（守门进程取走后置 `FD_CLOEXEC`，工具继承不到），Windows 是 `%TEMP%` 下一份独占打开（共享模式只留 `FILE_SHARE_READ`）的 `.jsonl`，路径随作业 JSON 传进去。协议是一行一个 JSON 对象（`{"v":1,"e":…}`），读侧**忽略不认识的成员与事件**、版本不符整行跳过：`degraded` / `refused` 带 `piece`（`fs` / `net` / `tree`）与闭集 `cause`（`unavailable` / `rules-rejected` / `profile-rejected` / `env-blocked` / `no-relay` / `broken`），`exec` 表示命令真的起来了。`enforced` 表示**这次要求的围栏真的都装上了**——正向边界声明（`fence.scope`）只认它，不从「没有降级」的缺席反推。父进程把 `degraded` / `refused` 译成回执说明（`fence.degraded.fs` / `.net` / `.tree` / `fence.refused`），`enforced` + 工具失败时补一条 `fence.scope`；`exec` 是「命令跑过」的唯一凭据（`src/kernel/detail/confine/report.rs`、`src/kernel/detail/process.rs` 的 `fence_notes` / `fence_refused_to_run`）。
+  - `FenceJob` = `FencePlan` + `prepared`（外层是否已写完本机授权）+ `product_home`（产品私有区，容器 profile 的台账落点）+ `policy`（本进程的强制项与降级许可）+ `report`（回报文件路径）+ `channel`（点名的回报通道，形如 `fd:3`）；扁平成一个 JSON 传给守门进程。`product_home` 不叫 `home`：`FencePlan.home` 是 agent 的私有沙箱，两者不是一回事。
+  - **守门进程的结论走一条只写不读的独立通道，且通道必须由作业点名**：`FenceJob.channel` 给 `fd:<n>`（Unix——外层用 `socketpair`，spawn 时把写端 `dup2` 成那个号，守门进程接手后置 `FD_CLOEXEC`，工具继承不到），`FenceJob.report` 给回报文件路径（Windows 的主路径：`%TEMP%` 下一份独占打开、共享模式只留 `FILE_SHARE_READ` 的 `.jsonl`；Unix 的探针与跨平台测试也走这条）。**没点名就是没有通道**——守门侧不得因为某个 fd 号恰好可用就去接手：那会关掉本进程里属于别的对象的 fd，原主随后 drop 就是二次关闭，触发 std 的 IO 安全守卫 abort 整个进程。协议是一行一个 JSON 对象（`{"v":1,"e":…}`），读侧**忽略不认识的成员与事件**、版本不符整行跳过：`degraded` / `refused` 带 `piece`（`fs` / `net` / `tree`）与闭集 `cause`（`unavailable` / `rules-rejected` / `profile-rejected` / `env-blocked` / `no-relay` / `broken`），`exec` 表示命令真的起来了。`enforced` 表示**这次要求的围栏真的都装上了**——正向边界声明（`fence.scope`）只认它，不从「没有降级」的缺席反推。父进程把 `degraded` / `refused` 译成回执说明（`fence.degraded.fs` / `.net` / `.tree` / `fence.refused`），`enforced` + 工具失败时补一条 `fence.scope`；`exec` 是「命令跑过」的唯一凭据（`src/kernel/detail/confine/report.rs`、`src/kernel/detail/process.rs` 的 `fence_notes` / `fence_refused_to_run`）。
   - **守门进程不往工具 stderr 写面向用户的话**：那条 stderr 与工具自己的 stderr 同管道、会原样进回执。降级 / 拒绝只走上面那条通道；`--fence-verify` 的三种判定与 `SOLOMNI_FENCE_PROFILE` 这类排障输出留在开发者通道（探针与本地排障用，生产不设开关就不打）。
   - 命令作为**一个 argv** 交给守门进程，外层不拼 shell；模块工具的参数 JSON 经 stdin 送进工具进程，不进命令行；shell 的脚本自身经 stdin（Unix）或临时 `.ps1`（Windows）送达。
   - 守门进程用系统 shell 执行模块作者写的命令行（`sh -c` / `cmd /C`）——命令行是模块声明的一部分。shell 的启动命令由机制生成：Unix `sh -c "$(cat)"`；Windows PowerShell（pwsh 7 优先、5.1 回退，`-File` 临时 .ps1；脚本先设 `$ErrorActionPreference = 'Stop'`，未处理的 PowerShell 错误当场中止并以非 0 结束；脚本尾部 `if ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }` 把**最后一次原生命令**的码变成回执退出码（PowerShell 自己不会传播它），显式 `exit N` 优先）。

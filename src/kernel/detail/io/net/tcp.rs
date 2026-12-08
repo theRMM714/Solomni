@@ -71,22 +71,42 @@ pub fn await_loopback(
 mod tests {
     use super::*;
 
+    /// 目的：拿一个「此刻确实没人监听」的回环端口：占号 → 放开 → 试连确认被拒，被抢就换一个号重来。
+    /// 约束：本二进制并行跑着真起监听的用例（http 流、cloud-init 服务、mcp stdio），
+    ///   放开的号随时可能被复用；先确认前提再让断言依赖它，比拿被抢的号去证明"没人监听"诚实。
+    ///   确认与被测之间仍有一个极小窗口，这是本机回环能做到的最强前提。
+    fn unoccupied_port() -> u16 {
+        for _ in 0..16 {
+            let reserved = reserve_port().expect("占端口");
+            let port = reserved.port();
+            reserved.release();
+            if dial(port).is_err() {
+                return port;
+            }
+        }
+        panic!("连续 16 次都没拿到没人监听的回环端口");
+    }
+
     #[test]
     fn a_reserved_port_is_free_again_after_release() {
-        let reserved = reserve_port().expect("占端口");
-        let port = reserved.port();
-        assert!(port > 0);
-        reserved.release();
-        // 放开之后同一个端口能重新 bind（系统可能给别的端口，那就再占一次也算通）。
-        let again = TcpListener::bind((Ipv4Addr::LOCALHOST, port));
-        assert!(again.is_ok(), "放开后端口应能重新绑定：{:?}", again.err());
+        // 放开后要能重新 bind 回同一个号；号被并行用例抢走就换一个再验——验的是同一个性质，不是放宽断言。
+        let mut last = None;
+        for _ in 0..16 {
+            let reserved = reserve_port().expect("占端口");
+            let port = reserved.port();
+            assert!(port > 0);
+            reserved.release();
+            match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
+                Ok(_) => return,
+                Err(e) => last = Some(format!("{}: {}", port, e)),
+            }
+        }
+        panic!("放开后没能重新绑定同一个端口（最后一次：{:?}）", last);
     }
 
     #[test]
     fn awaiting_a_port_that_nobody_serves_times_out_with_the_caller_word() {
-        let reserved = reserve_port().expect("占端口");
-        let port = reserved.port();
-        reserved.release();
+        let port = unoccupied_port();
         let mut alive = || None;
         let started = Instant::now();
         let out = await_loopback(port, "某通道", Duration::from_millis(120), &mut alive);
@@ -100,9 +120,7 @@ mod tests {
 
     #[test]
     fn a_dead_peer_is_reported_before_the_budget_runs_out() {
-        let reserved = reserve_port().expect("占端口");
-        let port = reserved.port();
-        reserved.release();
+        let port = unoccupied_port();
         let mut dead = || Some("对端已退出（exit status: 1）".to_string());
         let out = await_loopback(port, "某通道", Duration::from_secs(30), &mut dead);
         assert!(

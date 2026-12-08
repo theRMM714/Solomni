@@ -2,9 +2,10 @@
 //! 管：事件的线上形状（`v` 版本 + `e` 事件名 + 该事件的字段）、宽容读法（不认识就跳过）、守门进程侧的写入口（`Sink`）与父进程侧的读入口（`Channel`）。
 //! 不管：事件怎么翻成回执说明（在 `src/kernel/detail/process.rs`）；文案（`locales/`）；围栏机制本身与通道载体（各平台后端，与 `src/kernel/detail/confine/report/` 下的两个载体）。
 //! 联动：`src/kernel/detail/confine/job.rs` 把 `Sink` 交给平台后端；`src/kernel/detail/process.rs` 建 `Channel`、读事件、出说明。
-//!   通道不经过工具进程：Unix 走固定 fd 3（工具进程 close-on-exec 拿不到），Windows 走父进程建的回报文件
-//!   （守门进程以「只许别人读」的方式持有，工具进程写不进去）。拿不到事件（通道没建起来、守门进程早死）
-//!   就是未知，父进程不据此编造结论。
+//!   通道不经过工具进程：Unix 走父进程 dup2 过去的固定 fd（工具进程 close-on-exec 拿不到），Windows 走父进程建的回报文件
+//!   （守门进程以「只许别人读」的方式持有，工具进程写不进去）。通道由作业里的 `channel` 字段点名，
+//!   **没点名就是没有通道**：守门侧不得因为某个 fd 号可用来就接手，那是别人的 fd。拿不到事件（通道没建起来、
+//!   守门进程早死）就是未知，父进程不据此编造结论。
 
 #[cfg(windows)]
 mod windows;
@@ -172,12 +173,13 @@ pub(crate) struct Sink {
 }
 
 impl Sink {
-    /// 目的：在守门进程里接上通道——载体按平台在 `report/unix.rs` 与 `report/windows.rs`；两者都先认计划里点名的回报文件。
-    /// 约束：接不上就是空的（本次执行照跑，父进程按「未知」处理）；接上之后工具进程也拿不到它。
-    ///   计划里点名了路径时按路径落笔（探针与跨平台测试走的这条：那里没有父进程替你接 fd）。
-    pub fn attach(report: Option<&str>) -> Sink {
+    /// 目的：在守门进程里接上通道——载体按平台在 `report/unix.rs` 与 `report/windows.rs`。
+    /// 参数：`channel` = 父进程点名的通道（形如 `fd:3`）；`report` = 点名的回报文件路径（探针与跨平台测试用这条）。
+    /// 约束：两者都没点名就是空通道（本次执行照跑，父进程按「未知」处理）——**不拿「某个 fd 恰好可用」当有通道**，
+    ///   接手别人的 fd 会在 drop 时二次关闭，触发 IO-safety abort。接上之后工具进程也拿不到它。
+    pub fn attach(report: Option<&str>, channel: Option<&str>) -> Sink {
         Sink {
-            out: std::cell::RefCell::new(platform::open_writer(report)),
+            out: std::cell::RefCell::new(platform::open_writer(report, channel)),
         }
     }
 
@@ -260,10 +262,12 @@ mod tests {
         assert_eq!(parse(&text), vec![Event::Exec]);
     }
 
-    /// 目的：没有通道时写入是空操作——通道是旁路，接不上不许影响本次执行。
+    /// 目的：没点名通道时写入是空操作——通道是旁路，接不上不许影响本次执行。
+    /// 约束：这里必须走「作业没点名」这条路，而不是靠「fd 3 恰好空闲」：本进程里 fd 3 常属于别的对象，
+    ///   接手它会把它关掉，那个对象再 drop 就是二次关闭 → 整个测试进程 IO-safety abort。
     #[test]
     fn sink_without_channel_says_nothing() {
-        let sink = Sink::attach(None);
+        let sink = Sink::attach(None, None);
         sink.exec();
         sink.degraded(Piece::Fs, Cause::Unavailable);
     }
@@ -281,7 +285,7 @@ mod tests {
                 .unwrap_or(0)
         ));
         std::fs::write(&path, "").expect("建得起临时回报文件");
-        let sink = Sink::attach(Some(&path.to_string_lossy()));
+        let sink = Sink::attach(Some(&path.to_string_lossy()), None);
         sink.degraded(Piece::Net, Cause::NoRelay);
         sink.exec();
         let text = std::fs::read_to_string(&path).expect("读得回回报文件");
@@ -296,5 +300,48 @@ mod tests {
                 Event::Exec,
             ]
         );
+    }
+
+    /// 目的：作业没点名通道就是没有通道——与本进程当时有没有可用的 fd 无关。
+    /// 约束：判据与「本进程当时有没有可用的 fd」无关——接手一个没点名的号就是替别人关掉它的 fd，
+    ///   原主随后 drop 即二次关闭，整个进程被 IO 安全守卫中止。
+    #[test]
+    fn an_unnamed_channel_is_never_adopted() {
+        assert!(
+            platform::open_writer(None, None).is_none(),
+            "没点名的通道不许接手"
+        );
+    }
+
+    /// 目的：点名了一条不存在的通道就是不接手（返回空，不 panic、不关别人的东西）。
+    #[test]
+    fn a_channel_naming_an_unusable_target_is_no_channel() {
+        let far = format!("fd:{}", i32::MAX);
+        assert!(platform::open_writer(None, Some(&far)).is_none(), "fd {} 不存在，不该接得上", i32::MAX);
+        assert!(
+            platform::open_writer(None, Some("socket")).is_none(),
+            "认不出的通道形态按没有通道处理"
+        );
+    }
+
+    /// 目的：点名了回报文件而没点名通道时，仍按文件落笔（探针与跨平台测试那条路不受通道字段影响）。
+    #[cfg(unix)]
+    #[test]
+    fn a_report_file_still_wins_when_no_channel_is_named() {
+        let path = crate::kernel::detail::io::env::temp_dir().join(format!(
+            "solomni-fence-report-unnamed-{}-{}.jsonl",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.subsec_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::write(&path, "").expect("建得起临时回报文件");
+        let sink = Sink::attach(Some(&path.to_string_lossy()), None);
+        sink.exec();
+        drop(sink);
+        let text = std::fs::read_to_string(&path).expect("读得回回报文件");
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(parse(&text), vec![Event::Exec]);
     }
 }
