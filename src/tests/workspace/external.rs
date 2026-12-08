@@ -1,14 +1,13 @@
-//! 目的：外部工作区的绑定、导入与磁盘回执。
-//! 管：首次导入、跨会话写锁、pull 回执、根 meta 绑定、UNC 全链路、起 guest 失败撤销。
-//! 不管：共享区提交算法（`work.rs`）。
+//! 目的：外部工作区落点与沙箱身份的取用。
+//! 管：沙箱按 agent 实例名取（不按模块 id 反查）。
+//! 不管：共享区提交算法（`work.rs`）；外部根的绑定与导入等真机行为——那些走 e2e 的 `vm` 旅程段
+//!   （`tests/cross-platform/e2e/driver.js`，含 `SOLOMNI_UNC_ROOT` 的 UNC 外部根一趟）。
 //! 联动：`docs/storage/README.md`。
 
 use super::super::prelude::*;
 
-/// 目的：真机验收（默认跳过）：UNC 外部工作区的全链路——虚拟机档绑定落成 native UNC、写探测真的落在共享上、
-///   首绑导入 / pull / commit / status / sync 都走真实共享、删会话不删外部；产品根的 UNC 别名必须按落点身份拒。
-/// 约束：只在 SOLOMNI_UNC_ROOT 指向一个可写的 UNC 目录时执行（如 \\\\localhost\D$\\\\writable\\\\dir）；
-///   CI 没有 UNC，缺省打印 [探针] 如实跳过；用例自己在 UNC 根下建子目录并在结束时清掉。
+/// 目的：工作区的沙箱集合按 **agent 实例名**取，不再拿模块 id 反查。
+/// 约束：模块 id 与 agent 名可以同名不同物，按 id 反查会把别人的私沙递给这个 agent。
 #[test]
 pub(crate) fn sandboxes_lookup_is_by_agent() {
     let boxes = crate::units::business::workbench::api::Benches {
