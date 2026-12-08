@@ -18,6 +18,7 @@ const path = require("path");
 const { stripTestModules } = require("./dependency.js");
 const { mask } = require("../../lib/rust-mask.js");
 const { parseMechanismsText } = require("../../lib/mechanisms.js");
+const { rel } = require("../../lib/fsutil.js"); // 仓库相对路径只有这一处实现
 
 const TABLE = "docs/kernel/mechanisms.yaml";
 const AREAS = ["contracts", "domain", "detail"];
@@ -204,7 +205,7 @@ function kernelMechanisms(root) {
 
   for (const hit of apiFaceRefs(root, mechs)) {
     problems.push(
-      "机制分层：" + hit.file.slice(root.length + 1).replace(/\\/g, "/") + " 第 " + hit.line +
+      "机制分层：" + rel(root, hit.file) + " 第 " + hit.line +
         " 行绕道内核对外面 kernel::api——内核内部直取所属机制（crate::kernel::contracts|domain|detail::<机制>）",
     );
   }
@@ -229,10 +230,10 @@ function kernelMechanisms(root) {
     const a = tiers.get(from);
     const b = tiers.get(to);
     if (b >= a) {
-      const rel = b === a ? "同层互依赖" : "向上依赖";
+      const dir = b === a ? "同层互依赖" : "向上依赖";
       problems.push(
-        "机制分层：机制 " + from + "（第 " + a + " 层）" + rel + " " + to + "（第 " + b + " 层），见 " +
-          info.file.slice(root.length + 1).replace(/\\/g, "/"),
+        "机制分层：机制 " + from + "（第 " + a + " 层）" + dir + " " + to + "（第 " + b + " 层），见 " +
+          rel(root, info.file),
       );
     }
   }

@@ -21,6 +21,7 @@ const presentation = require("../../lib/presentation.js");
 const dependency = require("./dependency.js"); // 只用它的 stripTestModules 剥测试模块（文件级着色），问题清单不走这里
 const size = require("./size.js"); // 只用它的 LIMITS 画行数档位
 const { mask } = require("../../lib/rust-mask.js");
+const { rel } = require("../../lib/fsutil.js"); // 仓库相对路径只有这一处实现（tests/lib/fsutil.js）
 
 const OUT = "Structure.html";
 const GAP_X = 14;
@@ -50,9 +51,6 @@ const HINTS = {
   pres:
     "<h2>怎么看 · 屏面入站面</h2><p class=hint>左边一屏（presentation 里的文件），右边它取的单元。清单在 docs/presentation/inbound.yaml，源码与清单双向比对；红边是清单外的取用或同层互依赖。点一屏看它的单元与四槽。</p>",
 };
-
-/** 仓库相对路径（正斜杠）。 */
-const relOf = (root, f) => f.slice(root.length + 1).replace(/\\/g, "/");
 
 /** 路径所属单元；不在单元目录下返回空串。 */
 function capOf(rel) {
@@ -235,8 +233,8 @@ function capView(root, rows, problems) {
   }
   const nodes = dirs.map((name) => {
     const layer = tiers.has(name) ? tiers.get(name) : 0;
-    const rels = L.rsFilesOf(L.unitDir(root, name)).map((f) => relOf(root, f)).sort();
-    const dir = relOf(root, L.unitDir(root, name));
+    const rels = L.rsFilesOf(L.unitDir(root, name)).map((f) => rel(root, f)).sort();
+    const dir = rel(root, L.unitDir(root, name));
     return { name: name, layer: layer, dir: dir, out: 0, inn: 0, files: fileRows(rows, rels, fileHit), issues: byCap.get(name) || [] };
   });
   const byName = new Map(nodes.map((c) => [c.name, c]));
@@ -244,7 +242,7 @@ function capView(root, rows, problems) {
   const edges = [];
   for (const [key, info] of [...capEdges].sort()) {
     const [from, to] = key.split(">");
-    edges.push({ from: from, to: to, refs: info.refs, file: relOf(root, info.file), violation: !!L.edgeProblem(tiers, ranks.rank, from, to) });
+    edges.push({ from: from, to: to, refs: info.refs, file: rel(root, info.file), violation: !!L.edgeProblem(tiers, ranks.rank, from, to) });
     if (byName.has(from)) byName.get(from).out++;
     if (byName.has(to)) byName.get(to).inn++;
   }
@@ -264,7 +262,7 @@ function mechView(root, rows, problems) {
   const fileHit = attachByFiles(problems);
   const edgeMap = K.edgesOf(root, mechs);
   const nodes = [...mechs.keys()].sort().map((name) => {
-    const rels = mechs.get(name).map((f) => relOf(root, f)).sort();
+    const rels = mechs.get(name).map((f) => rel(root, f)).sort();
     return { name: name, layer: tiers.has(name) ? tiers.get(name) : 0, out: 0, inn: 0, files: fileRows(rows, rels, fileHit), issues: byName.get(name) || [] };
   });
   const byNode = new Map(nodes.map((n) => [n.name, n]));
@@ -273,7 +271,7 @@ function mechView(root, rows, problems) {
     const [from, to] = key.split(">");
     const a = tiers.get(from);
     const b = tiers.get(to);
-    edges.push({ from: from, to: to, refs: info.refs, file: relOf(root, info.file), violation: b >= a });
+    edges.push({ from: from, to: to, refs: info.refs, file: rel(root, info.file), violation: b >= a });
     if (byNode.has(from)) byNode.get(from).out++;
     if (byNode.has(to)) byNode.get(to).inn++;
   }
@@ -293,7 +291,7 @@ function entryView(root, rows, problems) {
   const fileHit = attachByFiles(problems);
   const edgeMap = E.edgesOf(root, mods);
   const nodes = [...mods.keys()].sort().map((name) => {
-    const rels = mods.get(name).map((f) => relOf(root, f)).sort();
+    const rels = mods.get(name).map((f) => rel(root, f)).sort();
     return { name: name, layer: tiers.has(name) ? tiers.get(name) : 0, out: 0, inn: 0, files: fileRows(rows, rels, fileHit), issues: byName.get(name) || [] };
   });
   const byNode = new Map(nodes.map((n) => [n.name, n]));
@@ -302,7 +300,7 @@ function entryView(root, rows, problems) {
     const [from, to] = key.split(">");
     const a = tiers.get(from);
     const b = tiers.get(to);
-    edges.push({ from: from, to: to, refs: info.refs, file: relOf(root, info.file), violation: b >= a });
+    edges.push({ from: from, to: to, refs: info.refs, file: rel(root, info.file), violation: b >= a });
     if (byNode.has(from)) byNode.get(from).out++;
     if (byNode.has(to)) byNode.get(to).inn++;
   }

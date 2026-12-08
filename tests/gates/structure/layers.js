@@ -14,6 +14,7 @@ const fs = require("fs");
 const path = require("path");
 const { stripTestModules } = require("./dependency.js");
 const { BUCKETS, unitDir } = require("./unitpath.js");
+const { rel } = require("../../lib/fsutil.js"); // 仓库相对路径只有这一处实现
 
 const TABLE = "layers.yaml";
 const RINGS = new Map([[0, "地基"], [1, "纯"], [2, "状态与机制"], [3, "用例"]]);
@@ -162,13 +163,13 @@ function pureProblems(root, unit) {
   ];
   for (const f of rsFilesOf(dir)) {
     const text = stripTestModules(fs.readFileSync(f, "utf8"));
-    const rel = f.slice(root.length + 1).replace(/\\/g, "/");
+    const at = rel(root, f);
     text.split(/\r?\n/).forEach((line, i) => {
       if (!line.trim() || line.trim().startsWith("//")) return;
-      for (const [re, why] of bad) if (re.test(line)) problems.push("纯层：环 1 的 " + unit + " 出现" + why + "，见 " + rel + ":" + (i + 1));
+      for (const [re, why] of bad) if (re.test(line)) problems.push("纯层：环 1 的 " + unit + " 出现" + why + "，见 " + at + ":" + (i + 1));
       // kernel 是环 0 的共享内核：纯契约值（contracts、api 的两个值面）可用；机制面与访问器不行。
       if (/^\s*use\s+crate::kernel\b/.test(line) && !/^\s*use\s+crate::kernel::(?:contracts\b|api::(?:types|note)\b)/.test(line))
-        problems.push("纯层：环 1 的 " + unit + " 依赖 kernel 的机制面（只准 contracts 与 api::types/note 的纯值），见 " + rel + ":" + (i + 1));
+        problems.push("纯层：环 1 的 " + unit + " 依赖 kernel 的机制面（只准 contracts 与 api::types/note 的纯值），见 " + at + ":" + (i + 1));
     });
   }
   return problems;
@@ -190,7 +191,7 @@ function layers(root) {
     const [from, to] = key.split(">");
     fanout.set(from, (fanout.get(from) || 0) + 1);
     const why = edgeProblem(tiers, rank, from, to);
-    if (why) problems.push("环表：单元 " + from + "（环 " + tiers.get(from) + "）" + why + "，见 " + info.file.slice(root.length + 1).replace(/\\/g, "/"));
+    if (why) problems.push("环表：单元 " + from + "（环 " + tiers.get(from) + "）" + why + "，见 " + rel(root, info.file));
   }
   for (const unit of [...tiers].filter(([, r]) => r === 1).map(([n]) => n).sort()) problems.push(...pureProblems(root, unit));
 
