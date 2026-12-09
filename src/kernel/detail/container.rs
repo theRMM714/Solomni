@@ -10,13 +10,17 @@
 /// 约束：不进命令表、不进 `--help`；三平台共用同一个字面量，分派只有一处（`src/entry/args.rs`）。
 pub(crate) const RELAY_FLAG: &str = "--fence-relay";
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod relay;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
 pub(crate) use windows::*;
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub(crate) use linux::*;
+#[cfg(not(any(windows, target_os = "linux")))]
 mod other;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub(crate) use other::*;

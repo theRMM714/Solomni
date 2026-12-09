@@ -25,6 +25,9 @@ pub(crate) const RELAY_ADDR: &str = "127.0.0.2";
 /// 约束：为什么经环境变量给：命令行本身含中文与引号，塞进中继的命令行会被宿主 shell 再解释一遍。
 pub(crate) const ENV_CMD: &str = "SOLOMNI_FENCE_RELAY_CMD";
 pub(crate) const ENV_CWD: &str = "SOLOMNI_FENCE_RELAY_CWD";
+/// 目的：系统 shell 的路径——只有 Windows 侧要传，Linux 的中继直接取 `detail::launch` 的 `shell_command`。
+/// 约束：非 Windows 构建里它没有调用点，`allow` 只豁免这一条并带着这条理由。
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) const ENV_APP: &str = "SOLOMNI_FENCE_RELAY_APP";
 
 /// 目的：一帧的种类：容器侧要连一个端口 / 一段字节 / 收尾 / 宿主拒绝。

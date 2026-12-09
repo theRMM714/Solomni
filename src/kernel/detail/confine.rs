@@ -110,6 +110,13 @@ pub(crate) fn backend() -> &'static dyn Confine {
     &platform::Backend
 }
 
+/// 目的：本机能不能把 `NetPolicy::Local` 落成端口级回环中继（策略面据此决定是否声明 `net_local_ports` 能力）。
+/// 约束：这是**按本机**的答案，不是按平台的答案——同一平台上内核关掉非特权命名空间时这里就是 `false`；
+///   答案与守门进程拒绝执行用的是同一处判据（`job.rs`），不会一处说行、另一处拒。
+pub fn local_relay_available() -> bool {
+    backend().local_relay()
+}
+
 /// 目的：本机能不能强制住这次执行的围栏（机制层自检，**不写本机任何权限项**）。
 ///   未授权时段靠它把「环境不允许」与「我们写错了」分开——后者绝不能被当成降级吞掉。
 pub fn verify(spec: &FencePlan, command: &str) -> FenceVerdict {

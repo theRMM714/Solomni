@@ -190,8 +190,9 @@ pub enum NetPolicy {
     Off,
     /// 放行公网出站。
     Public,
-    /// **只**放行这些宿主回环端口的出站（容器里表现为 `127.0.0.1:<端口>` 可连，其余照旧不可达）。
-    /// 约束：只在 Windows 有落实（容器内中继 + 宿主侧按端口校验）；Unix 两平台如实降级并在能力说明里讲清。
+    /// **只**放行这些宿主回环端口的出站（容器里表现为 `127.0.0.2:<端口>` 可连，其余照旧不可达）。
+    /// 约束：Windows 与 Linux 有落实（容器内中继 + 宿主侧按端口校验）；Linux 落不落得成还看本机建不建得出
+    ///   网络命名空间（`Confine::local_relay`），建不出的平台**拒绝执行**、不降级成回环全通。
     Local {
         /// 要放行的宿主回环端口（容器侧绑同名端口，只在这份清单里的端口会被宿主真正 dial）。
         ports: Vec<u16>,
@@ -220,9 +221,9 @@ impl NetPolicy {
     }
 
     /// 目的：这次要放的宿主回环端口；`None` = 不是 `Local` 档。
-    /// 约束：只有 Windows 的容器中继逐端口消费它（Unix 的后端只按 `is_local` 判中继能力），
-    ///   非 Windows 构建里它是没有调用点的访问器——`allow` 只豁免这一条，并带着这条理由。
-    #[cfg_attr(not(windows), allow(dead_code))]
+    /// 约束：Windows 与 Linux 的容器中继逐端口消费它（其余平台的后端只按 `is_local` 判中继能力），
+    ///   没有中继的构建里它是没有调用点的访问器——`allow` 只豁免这一条，并带着这条理由。
+    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
     pub fn local_ports(&self) -> Option<&[u16]> {
         match self {
             NetPolicy::Local { ports } => Some(ports),

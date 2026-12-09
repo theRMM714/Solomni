@@ -1,23 +1,46 @@
 # Linux 平台的缺口账（当前状态：条目存在 = 这条测试还没有；补上就删条目）。
 #
-# 容器回环中继（shell 的 local_ports）尚未在 Linux 落地；Windows 侧已真机通过。
+# 非特权 user namespace 被 AppArmor 挡住的机器上，端口级回环中继落不下去，产品该怎么应对还没定。
 # 虚拟机档的外部共享区在 guest 内读不到（两变体同现），原因未定位。
 
-- id: container.loopback-relay
+- id: container.loopback-relay-restricted-userns
   scope: linux
   level: T4
   why: |
-    shell 的 local_ports 要让容器里的 127.0.0.2:<端口> 经宿主中继到达 127.0.0.1:<端口>：清单外连不上、
-    产品自己监听的端口（转录中心 / QGA / SMB 助手）一律拒。Windows 侧已落地并真机通过
-    （tests/windows/probes/container.rs 的 container_reaches_listed_host_ports_through_the_relay）；
-    Linux 侧的端口级回环还没实现，shell 在 Linux 容器里跑需本地端口的测试连不上宿主服务。
+    端口级回环中继要新建网络命名空间；没有 CAP_SYS_ADMIN 的进程得叠 CLONE_NEWUSER，而 Ubuntu 23.10+ 默认开
+    kernel.apparmor_restrict_unprivileged_userns=1，未受 AppArmor 约束的进程建不出 user namespace。
+    此时机制自检如实答不可用：能力面不声明 net_local_ports、守门进程拒绝执行（fail-closed 已在 tests/linux/probes/relay.rs 钉住），
+    但「让这些机器也能用上」这件事还没有结论——受影响面也没量化（含 CI 的 ubuntu-latest）。
   how: |
-    用 netns 只留 lo 且精确到端口：容器内 bind 127.0.0.2:<端口>，宿主按端口清单 dial 127.0.0.1:<端口>，
-    两侧用继承的匿名管道传帧（不走网络），帧协议参照 src/kernel/detail/container/windows/relay.rs
-    （OPEN / DATA / CLOSE / REFUSE）；端口清单在宿主侧校验，产品端口按「监听者 pid 在本产品进程树里」判。
+    1) 量化受影响面：在 CI runner 与一台 Ubuntu 24.04 默认配置的桌面机上取 relay_available() 的结论，
+       并把「拒绝执行」的回执与能力面表现记成事实；
+    2) 备选方案各评一次：随发行版带一份只授 userns 的 AppArmor profile（绑定本产品可执行文件路径）、
+       在回执与能力面给出用户可执行的路径说明、或维持现状只如实告知；
+    3) 选定后补 T4 探针，在受限环境上把「拒绝执行 + 能力面不声明」这条钉住（不能只在本机可建 netns 的环境上验）。
   accept: |
-    Linux 真机探针：容器内自起服务自连经中继通；清单外端口连不上；产品 / QGA / SMB 端口在容器内不可达。
-  blocked_by: 缺少 Linux 侧实现（netns 端口级回环）
+    受限环境（Ubuntu 24.04 默认配置或同等 CI runner）上有可重跑证据：要么中继能用，要么明确如实告知不可用
+    并给出用户可执行的路径；两者都要有探针钉住，且不许把 env-skip 当通过。
+  blocked_by: 需要一台受限环境的真机（或 runner）才能量化与钉定方案
+
+- id: container.loopback-relay-product-ports
+  scope: linux
+  level: T4
+  why: |
+    「产品自己监听的端口（转录中心 / QGA / SMB 助手）在容器内不可达」这条判据目前只有单元证据：
+    src/kernel/detail/container/linux.rs 的用例在真实 /proc 上验 served_by_product 与 same_executable
+    （自己进程在听的算产品的、没人听的算不是、127.0.0.2 上的监听不算）。缺的是**端到端**一条：
+    拿一个真的产品端口报进 local_ports，断言容器侧连不上且宿主侧 accepted = 0。
+    T4 起不来这样的监听——中继档里守门进程的所有后代都在 netns 内，宿主 TCP 表看不到它们，
+    所以能命中判据的只有「跑的就是本产品可执行文件」这一轴，而它要求真的把产品实例跑起来（--web 要一个已装配的产品根）。
+  how: |
+    1) 优先挂在已有的真产品实例上：L4 旅程段里产品本来就在跑（转录中心已监听），
+       在该段加一次 shell 调用带 local_ports = [转录中心端口]，断言容器侧 ERR 且宿主侧没被连过；
+    2) 或在 T4 造夹具：用 e2e 那份产品根起 --web，读到端口后再跑一次 Local 档守门进程；
+       两条路都别用「探针进程自己 listen」顶替——那命中不了任何一轴，等于没验。
+  accept: |
+    一条真机用例：把产品在听的那个端口报进 local_ports，容器侧连不上、宿主侧 accepted = 0，
+    且该用例在 --fence-live 或 e2e 车道里实际被派发（不是 env-skip）。
+  blocked_by: 缺少载体（T4 起不出真的产品监听；要挂到 e2e 或造 --web 夹具）
 
 - id: vm.external-root-unreadable-in-guest
   scope: linux
