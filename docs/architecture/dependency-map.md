@@ -19,16 +19,16 @@ flowchart RL
   R3["环 3 · 用例<br/>9 个单元"]
   R2 -->|"112 处 / 26 对"| R1
   R3 -->|"125 处 / 18 对"| R1
-  R3 -->|"639 处 / 86 对"| R2
+  R3 -->|"642 处 / 86 对"| R2
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
 | 环 2 · 状态与机制 | 环 1 · 纯 | 26 | 112 |
 | 环 3 · 用例 | 环 1 · 纯 | 18 | 125 |
-| 环 3 · 用例 | 环 2 · 状态与机制 | 86 | 639 |
+| 环 3 · 用例 | 环 2 · 状态与机制 | 86 | 642 |
 
-> 3 种跨环边、130 对单元、876 处引用；本段由 `tests/gates/structure/layers.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨环边、130 对单元、879 处引用；本段由 `tests/gates/structure/layers.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-rings -->
 
 ## 二、同环：没有层，只有先后
@@ -163,6 +163,7 @@ flowchart RL
 | `collab` | `tools` | 环 3 · 用例 → 环 2 · 状态与机制 | 11 |
 | `runtime` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 11 |
 | `turn` | `llm` | 环 3 · 用例 → 环 2 · 状态与机制 | 9 |
+| `work` | `session_model` | 环 3 · 用例 → 环 2 · 状态与机制 | 9 |
 | `work` | `vm` | 环 3 · 用例 → 环 2 · 状态与机制 | 9 |
 | `work` | `exec_model` | 环 3 · 用例 → 环 1 · 纯 | 9 |
 | `work` | `turn_state` | 环 3 · 用例 → 环 2 · 状态与机制 | 9 |
@@ -175,7 +176,6 @@ flowchart RL
 | `runtime` | `session_model` | 环 3 · 用例 → 环 2 · 状态与机制 | 7 |
 | `turn` | `workspace` | 环 3 · 用例 → 环 2 · 状态与机制 | 7 |
 | `turn` | `registry_model` | 环 3 · 用例 → 环 1 · 纯 | 7 |
-| `work` | `session_model` | 环 3 · 用例 → 环 2 · 状态与机制 | 7 |
 | `work` | `registry_model` | 环 3 · 用例 → 环 1 · 纯 | 7 |
 | `collab` | `catalog` | 环 3 · 用例 → 环 2 · 状态与机制 | 6 |
 | `conversation` | `session_model` | 环 3 · 用例 → 环 2 · 状态与机制 | 6 |
@@ -195,6 +195,7 @@ flowchart RL
 | `runtime` | `permission` | 环 3 · 用例 → 环 1 · 纯 | 4 |
 | `turn` | `tools` | 环 3 · 用例 → 环 2 · 状态与机制 | 4 |
 | `work` | `transcript` | 环 3 · 用例 → 环 2 · 状态与机制 | 4 |
+| `work` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 4 |
 | `collab` | `workbench` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
 | `conversation` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
 | `conversation` | `catalog` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
@@ -209,7 +210,6 @@ flowchart RL
 | `turn` | `workbench` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
 | `turn` | `permission` | 环 3 · 用例 → 环 1 · 纯 | 3 |
 | `work` | `provision` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
-| `work` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
 | `conversation` | `tools` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |
 | `conversation` | `turn_state` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |
 | `conversation` | `llm` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |

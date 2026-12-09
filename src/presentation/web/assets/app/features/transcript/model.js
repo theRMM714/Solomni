@@ -44,6 +44,21 @@ function lineParts(l) {
   // 只给人看、不进模型上下文；身份在 speaker 里，正文照常 Markdown。
   // 有说话人 = 核心署名的记录（色条用强调色），没有 = 无署名的提示（色条用警示色）。
   if (kind === 'notice') return [{ cls: 'sys notice' + (speaker ? ' record' : ''), who: speaker, text: text }];
+  // 约定文档注入行：正文是给模型的上下文，给人看的是一行摘要——默认折叠，点开才看全文。
+  // 身份仍是系统行（不冒充用户发言）；折叠只在呈现层，转录与发给模型的内容都不因此变短。
+  // 判据取结构化字段（payload.doc），不从正文里抠标签。
+  if ((kind === 'system' || l.system) && l.payload && l.payload.doc) {
+    const bytes = Number(l.payload.bytes || 0);
+    const note = l.payload.truncated ? '（只注入了开头）' : '';
+    const nl = text.indexOf('\n');
+    return [{
+      cls: 'sys system doc',
+      who: speaker,
+      text: '约定文档 ' + l.payload.doc + ' · 全文 ' + bytes + ' 字节' + note,
+      docBody: nl >= 0 ? text.slice(nl + 1) : text,
+      reply: l.reply || 0,
+    }];
+  }
   // 系统行：系统注入的提醒/边界（没有说话人），或核心自己的行（代拟…）。
   // 派发行（核心把活派给这个 agent）同形，但带着`task` 结构化标记——它是**一次触发**：
   // 回合按它切分（见 loopStarts），不靠匹配正文里的"派活"字样。

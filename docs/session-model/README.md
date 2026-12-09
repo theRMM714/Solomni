@@ -6,7 +6,7 @@
 
 ## 管什么 / 不管什么
 
-- 管：会话元信息 `SessionMeta`（含 `UsageTotals` / `WorkspaceDecl` / `RunState` / `Delegation`）与历史视图 `HistoryView`、默认的新鲜度保留比例 `default_freshness_keep_percent`。
+- 管：会话元信息 `SessionMeta`（含 `UsageTotals` / `WorkspaceDecl` / `RunState` / `Delegation`）与历史视图 `HistoryView`、默认的新鲜度保留比例 `default_freshness_keep_percent`、单份约定文档的注入上限 `CONTEXT_DOC_MAX_BYTES`。
 - 管：工作台声明 `WorkspaceDecl`（`src/units/business/session_model/domain/workspace.rs`：策略 id + 外部根 + 不透明参数）：会话只说「要哪种工作台、参数是什么」，不解释参数的字段（今天参数里装的是共享区覆盖，由 `workspace` 解释）。
 - 管：权限链派生 `permissions`（`src/units/business/session_model/domain/access.rs`：缺省档位 → 根 ceiling → 每层 narrowing，子会话只能更窄）。
 - 管：会话类型表 `Profiles` / `Profile` / `SessionSpec` 与装配期校验、内置类型的 id、`sources` / `system_tools`。

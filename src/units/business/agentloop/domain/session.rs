@@ -525,7 +525,39 @@ impl AgentSession {
     ///   上下文里是 system 角色，转录里是系统行。
     ///   它**不得在界面与记录里长得像用户发的**——身份是核心，界面按系统行样式（见 session-model.md 二）。
     pub fn note_system(&mut self, text: &str) -> Vec<SessionEvent> {
-        self.inject_line(text, Msg::system(text.to_string()), false)
+        self.inject_line(text, Msg::system(text.to_string()), false, None)
+    }
+
+    /// 目的：把一份**约定文档**注入会话历史头部（建会话时按名单逐份调它）：
+    ///   上下文里是 user 角色（这些指令要够重，且请求至少要有一条 user），转录里是系统行（界面按系统行渲染）。
+    /// 参数：`path` 是工作区里的斜杠相对路径；`body` 是注入的正文（可能只是开头一段）；
+    ///   `sha256` 是**整份文件**的指纹；`size` 是完整字节数；`truncated` = 正文只是开头。
+    /// 约束：正文只活在 `line` 里——重建按它还原消息，`payload` 只放不参与还原的元数据（路径 / 指纹 /
+    ///   大小 / 是否截断），后续回合据此判"盘上还是不是这一份"；**不进观察账本**，记了就等于允许不经
+    ///   `read` 整份覆盖这份文档（见 docs/session/session-model.md 二）。
+    pub fn note_context_doc(
+        &mut self,
+        path: &str,
+        body: &str,
+        sha256: &str,
+        size: u64,
+        truncated: bool,
+    ) -> Vec<SessionEvent> {
+        let mut text = format!("[约定文档 · {}]\n", path);
+        text.push_str(body);
+        if truncated {
+            text.push_str(&format!(
+                "\n[已截断：共 {} 字节，只注入了开头；需要其余用 read 读 {}]",
+                size, path
+            ));
+        }
+        let payload = serde_json::json!({
+            "doc": path,
+            "sha256": sha256,
+            "bytes": size,
+            "truncated": truncated,
+        });
+        self.inject_line(&text, Msg::user(text.clone()), false, Some(payload))
     }
 
     /// 目的：注入一条**内容类系统提示**——转录里是一等行（有 id、可回档/折叠、能删除），**不进模型上下文**。
@@ -590,22 +622,29 @@ impl AgentSession {
     ///   会话协议要求请求里至少有一条 user 消息（全是 system 的请求会被供应商整条拒收）。
     ///   两处口径随行落档（`system` + `task`），重建/回放才产得出**同一条**消息。
     pub fn note_task(&mut self, text: &str) -> Vec<SessionEvent> {
-        self.inject_line(text, Msg::user(text.to_string()), true)
+        self.inject_line(text, Msg::user(text.to_string()), true, None)
     }
 
     /// 目的：系统注入行的唯一落点——压进对话、落一条系统行，并让它**自成一条回复**。
-    /// 参数：`msg` = 压进对话的消息（提醒 / 边界是 system 角色，派发是 user 角色）；`task` = 是否落 `task` 标记。
+    /// 参数：`msg` = 压进对话的消息（提醒 / 边界是 system 角色，派发与约定文档是 user 角色）；
+    ///   `task` = 是否落 `task` 标记；`payload` = 随行落档的结构化元数据（不参与还原正文）。
     /// 约束：回复号取自己的行 id，与重建侧给 system 行的规则逐字一致（`turn` 的 `replay_dialogue` 按
     ///   `reply = 自身 id` 还原）；否则实时注入的行会并进上一条模型回复的组，回档按回复原子截断时
     ///   实时与重建截出不同的东西。
-    fn inject_line(&mut self, text: &str, msg: Msg, task: bool) -> Vec<SessionEvent> {
+    fn inject_line(
+        &mut self,
+        text: &str,
+        msg: Msg,
+        task: bool,
+        payload: Option<serde_json::Value>,
+    ) -> Vec<SessionEvent> {
         self.dialogue.push(msg);
         self.cur_reply = self.next_line;
         let v = self.line(text.to_string(), "system", "", "", None, None);
-        let v = if task {
-            LineView { task: true, ..v }
-        } else {
-            v
+        let v = LineView {
+            payload: payload.or(v.payload),
+            task,
+            ..v
         };
         vec![SessionEvent::Transcript(vec![v])]
     }

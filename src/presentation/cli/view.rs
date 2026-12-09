@@ -546,6 +546,24 @@ fn check_mark(status: &str) -> (&'static str, theme::Ink) {
     }
 }
 
+/// 目的：约定文档行在终端上的**一行摘要**（注入了哪份、多大、是否截断）；不是这种行返回 `None`。
+/// 约束：正文只活在上下文里，不逐行刷进终端——一份文档就能盖掉整屏对话。
+fn doc_line(l: &crate::units::business::transcript::api::LineView) -> Option<String> {
+    let p = l.payload.as_ref()?;
+    let name = p.get("doc")?.as_str()?;
+    let bytes = p.get("bytes").and_then(|v| v.as_u64()).unwrap_or(0);
+    let cut = p
+        .get("truncated")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    Some(format!(
+        "约定文档 {} · 全文 {} 字节{}（正文只进模型上下文）",
+        name,
+        bytes,
+        if cut { "，已截断" } else { "" }
+    ))
+}
+
 fn render_lines(lines: &[crate::units::business::transcript::api::LineView]) {
     for l in lines {
         if l.kind == "compacted" {
@@ -591,6 +609,10 @@ fn render_lines(lines: &[crate::units::business::transcript::api::LineView]) {
             continue;
         }
         if l.system || l.kind == "system" {
+            if let Some(one) = doc_line(l) {
+                term::say(&term::ink(theme::Ink::Dim, &format!("· {}", one)));
+                continue;
+            }
             for row in l.line.lines() {
                 term::say(&format!(
                     "{} {}",
@@ -673,6 +695,10 @@ pub(super) fn render_plain(events: &[SessionEvent]) {
                     }
                     // 系统消息（提醒/"未回应"这类**不是谁说的**内容）标出来，别和用户/发言混在一起。
                     let mark = if l.system { "[系统] " } else { "" };
+                    if let Some(one) = doc_line(l) {
+                        term::say(&format!("{}{}", mark, one));
+                        continue;
+                    }
                     term::say(&format!("{}{}", mark, l.line));
                 }
             }

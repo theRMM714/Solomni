@@ -1,13 +1,15 @@
 //! 目的：`Workspace` 用例面的唯一 trait 实现——读记录后直接转发到端口。
 //! 管：入站用例到端口调用（或 ops.rs 台账用例）的映射（create / ensure / by_root / rename / rebind_root / root_missing / shared_root /
-//!   list / remove / top / policy / is_external / shared_lock_path / write_work / work_has / trees / ensure_layout /
+//!   list / remove / top / policy / is_external / shared_lock_path / write_work / work_has / read_work / trees / ensure_layout /
 //!   discard_layout / roots / files / usage）。
 //! 不管：台账用例的规则（在 ops.rs）；版本化用例（在 `versions` 单元）；落盘机制（detail）。
 //! 联动：`api::Workspace` 的唯一实现就是本文件；组合根注入 `FsWorkspace` 与策略表。
 
 use super::*;
 use crate::units::business::workbench::api::{WorkFiles, WorkRoots, WorkUsage};
-use crate::units::business::workspace::api::{PlaceCtx, Workspace, WorkspaceSpec, WorkspaceTop};
+use crate::units::business::workspace::api::{
+    PlaceCtx, WorkSnip, Workspace, WorkspaceSpec, WorkspaceTop,
+};
 use std::path::PathBuf;
 
 impl Workspace for WorkspaceService {
@@ -116,6 +118,11 @@ impl Workspace for WorkspaceService {
             .read(workspace)
             .map(|top| self.dirs.work_has(&top, name))
             .unwrap_or(false)
+    }
+
+    fn read_work(&self, workspace: &str, rel: &str, cap: u64) -> Result<Option<WorkSnip>, String> {
+        let top = self.dirs.read(workspace)?;
+        self.dirs.read_work(&top, rel, cap)
     }
 
     fn trees(&self, workspace: &str) -> Result<Vec<String>, String> {
