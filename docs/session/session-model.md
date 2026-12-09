@@ -90,6 +90,8 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 
 - 结构化信号随行落档（`system: true`），呈现层据此换样式，**不靠匹配文本**；进上下文时按它该有的角色进去（提醒是给模型的指令），但**用户看到的是系统行**。
 
+- **注入行不属于任何模型回复**：`AgentSession::note_system` / `note_task` 用它自己的行 id 当 `reply`，`replay_dialogue` 还原 system 行时是同一条规则——所以回档到注入行只截它自己，不会连带上一条模型回复一起消失。两侧同口径由 `src/tests/session/rewind.rs` 的 `injected_system_line_is_its_own_reply` 钉住。
+
 - **内容类系统提示是另一种行：`kind: "notice"`。** 它只给人看、**不进模型上下文**，有会话内稳定 id，能与普通行一样折叠、回档、删除（建组、阶段验收、返工、停止、中断、代理授予/转达…）。
 - 分配点在会话对象里（`AgentSession::note_notice` / `CollabSession::notice`）——和普通行共用一个单调计数器，落盘、重建、回档因此走同一套账；重建时 `replay_dialogue` 明确跳过它，不产生任何消息。
 - **协作的裁决事实也走这一种行**（`LineView::record` + `CollabSession::record`）：核心整理的方案、总验收清单、交付结论都落成带 id 的 `notice` 行，身份放在 `speaker`（核心整理 / 验收清单 / 交付）——刷新、回档、换端都读得到同一行。对应的 `Push` 事件（`plan` / `review` / `delivery`）只作流程视图的增量，**不再由前端自造转录行**（否则同一件事两处画、刷新即丢）。
