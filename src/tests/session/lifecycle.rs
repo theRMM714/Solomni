@@ -626,11 +626,7 @@ pub(crate) fn compaction_reinjects_context_docs() {
     let store = Arc::new(InMemoryWorkStore::new());
     let doc = "规矩一\n只留这条就够；压缩后必须还能看见它。\n";
     ws.seed_text("default", "CLAUDE.md", doc);
-    store.seed(
-        &std::path::PathBuf::from(s(&["default", "work"])),
-        "CLAUDE.md",
-        doc,
-    );
+    store.seed(&abs(&["default", "work"]), "CLAUDE.md", doc);
     let long = "长".repeat(4000);
     let mut core = core_with_workspace_store(
         vec![module_of("a")],
@@ -747,7 +743,9 @@ pub(crate) fn changed_context_doc_gets_one_receipt_on_the_next_turn() {
     let old = "规矩一\n规矩三\n";
     let now = "规矩一\n规矩二\n规矩三\n";
     ws.seed_text("default", "CLAUDE.md", old);
-    let shared = std::path::PathBuf::from(s(&["default", "work"]));
+    // 键要用**平台原形**（abs / p），不是书写形式 s()：内存替身按 PathBuf 的 to_string_lossy 建键，
+    // 而产品端给的是原生路径——Windows 上 "C:/a" 与 "C:\\a" 是两个键，对不上就一路报成「文档已删除」。
+    let shared = abs(&["default", "work"]);
     store.seed(&shared, "CLAUDE.md", old);
     let mut core = core_with_workspace_store(
         vec![module_of("a")],
@@ -938,7 +936,7 @@ pub(crate) fn oversized_context_doc_keeps_whole_file_fingerprint() {
 /// 约束：没注入过 ≠ 一条事实——盘上没有时什么都不做也不记账（不谎报"已删除"），所以下一回合照样再试。
 #[test]
 pub(crate) fn context_doc_written_after_creation_gets_injected_later() {
-    let shared = std::path::PathBuf::from(s(&["default", "work"]));
+    let shared = abs(&["default", "work"]);
     let ws = Arc::new(InMemoryWorkspace::new());
     let store = Arc::new(InMemoryWorkStore::new());
     // 登记处默认名单是 CLAUDE.md + AGENTS.md：建会话时只有前者在盘上。
@@ -1032,7 +1030,7 @@ pub(crate) fn context_doc_written_after_creation_gets_injected_later() {
 /// 约束：补回走与首次注入完全同一条路（同一种行、同样记账），所以重启前后判据一致。
 #[test]
 pub(crate) fn rewind_past_the_injection_reinjects_the_doc() {
-    let shared = std::path::PathBuf::from(s(&["default", "work"]));
+    let shared = abs(&["default", "work"]);
     let ws = Arc::new(InMemoryWorkspace::new());
     let store = Arc::new(InMemoryWorkStore::new());
     ws.seed_text("default", "CLAUDE.md", "规矩一\n");
@@ -1097,7 +1095,7 @@ pub(crate) fn rewind_past_the_injection_reinjects_the_doc() {
 /// 约束：改名单会丢掉内存会话按新名单重建（名单是落盘事实），所以断言都看落盘行与重建后的账本。
 #[test]
 pub(crate) fn dropping_a_doc_from_the_list_stops_tracking_it() {
-    let shared = std::path::PathBuf::from(s(&["default", "work"]));
+    let shared = abs(&["default", "work"]);
     let ws = Arc::new(InMemoryWorkspace::new());
     let store = Arc::new(InMemoryWorkStore::new());
     ws.seed_text("default", "CLAUDE.md", "规矩一\n");
