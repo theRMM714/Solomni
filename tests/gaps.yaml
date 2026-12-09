@@ -275,3 +275,46 @@
     声明 `permissions.run: fenced` 的常驻服务能在真机围栏里起、能收发、能写自己的 userdata，
     但读不到模块外数据；会话结束后按会话收尾把授权撤净；`node run-tests.js` 全绿。
   blocked_by: 缺少实现
+
+- id: tools.face-constancy
+  scope: global
+  level: T3
+  why: |
+    一次回合发出去的请求体里，`tools` 数组随**参与者位**变化：换段 / 换角色时装配机按当回合的来源与
+    `allowed` 重新拼面（`src/units/business/agentloop/domain/member_tools.rs` 的 `ToolFace`），
+    KV 缓存前缀因此整段失效。既有断言 `src/tests/tools/face.rs` 的
+    `prompt_matrix_never_names_a_tool_outside_the_face` 只钉住「提示词不点名面外的工具」，不钉「面本身恒定」；
+    `docs/tools/tools-and-roles.md` 的面装配公式也是按段/角色取集合。本条从 PR #194 拆出（原阶段 6）：
+    它要改验收标准与门禁断言，与约定文档注入不是同一条不变式。
+  how: |
+    1) 稳定工具一次声明、顺序确定、会话内不增删（在场恒定）：面装配按**会话**成形，不按回合重算。
+    2) 可用性下沉到授权层：当回合调不动的工具被调用时走既有越权回执（`note_unauthorized`），
+       回执写明当时在哪个段 / 参与者、面里实际有哪些 id。
+    3) 「按需」只做文本层的说明追加：声明恒在 `tools` 里，长说明推到历史尾部（判据见
+       `tools.ondemand-declaration-unproven`）。
+    4) 同次改 `src/tests/tools/face.rs` 的断言口径与 `docs/tools/tools-and-roles.md` 的面装配公式。
+  accept: |
+    同一会话换参与者位时请求体 `tools` 数组逐字节不变（`src/tests/detail/http.rs` 的请求体断言）；
+    面里不可用的工具被调用得到既有越权回执口径；`node run-tests.js` 全绿。
+  blocked_by: 未实施（从 PR #194 拆出，待按任务流程另行受理）
+
+- id: tools.ondemand-declaration-unproven
+  scope: global
+  level: T3
+  why: |
+    「只声明工具 schema、不带 tool_call / tool_result 的消息，OpenAI 兼容端点收不收、收得下调用吗」
+    目前只有**桌面取证**（官方文档与社区 issue，结论与出处见 PR #194 的评论），没有实测。
+    既有探针 `src/units/business/llm/detail/protocol/openai.rs` 的 `replay_shapes` 只覆盖工具调用
+    **历史**的形状（基线 `baseline-text` 与 content-empty / content-null / content-prose / tool-with-name），
+    没有覆盖「声明」这一类形状，所以 `tools.face-constancy` 的「按需」那一半建立在文档证据上而非实测。
+  how: |
+    1) 给 `replay_shapes` 补候选：text-schema-decl（只在正文声明、不在 `tools` 里）、
+       text-schema-decl-with-tool（正文声明 + 在 `tools` 里）、orphan-tool-msg（`role: tool` 无前置调用）、
+       assistant-toolcalls-unanswered（带 `tool_calls` 无结果）。
+    2) 判据沿用现有形状：基线不通如实报「测不了」，其余逐形状报「端点收不收 / 模型是否真调得动」。
+    3) 在已登记的通道上跑 `probe_replay_shape`（手动派发见 `docs/testing/execution-ci.md`），
+       结论写回本条与 `docs/tools/tools-and-roles.md`。
+  accept: |
+    至少一条真实通道上跑出新形状的接受与可调用结论并记录在案；文档不再以「未实测」表述该判据；
+    新形状随 `probe_replay_shape` 进既有门禁车道。
+  blocked_by: 本机没有登记的通道（缺产品根的 `.home/providers.yaml`）；声明形状探针未补
