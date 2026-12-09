@@ -525,9 +525,7 @@ impl AgentSession {
     ///   上下文里是 system 角色，转录里是系统行。
     ///   它**不得在界面与记录里长得像用户发的**——身份是核心，界面按系统行样式（见 session-model.md 二）。
     pub fn note_system(&mut self, text: &str) -> Vec<SessionEvent> {
-        self.dialogue.push(Msg::system(text.to_string()));
-        let v = self.line(text.to_string(), "system", "", "", None, None);
-        vec![SessionEvent::Transcript(vec![v])]
+        self.inject_line(text, Msg::system(text.to_string()), false)
     }
 
     /// 目的：注入一条**内容类系统提示**——转录里是一等行（有 id、可回档/折叠、能删除），**不进模型上下文**。
@@ -592,11 +590,24 @@ impl AgentSession {
     ///   会话协议要求请求里至少有一条 user 消息（全是 system 的请求会被供应商整条拒收）。
     ///   两处口径随行落档（`system` + `task`），重建/回放才产得出**同一条**消息。
     pub fn note_task(&mut self, text: &str) -> Vec<SessionEvent> {
-        self.dialogue.push(Msg::user(text.to_string()));
-        // 派发行不属于任何模型回复：给它自己的行号当回复号（与重建规则一致）。
+        self.inject_line(text, Msg::user(text.to_string()), true)
+    }
+
+    /// 目的：系统注入行的唯一落点——压进对话、落一条系统行，并让它**自成一条回复**。
+    /// 参数：`msg` = 压进对话的消息（提醒 / 边界是 system 角色，派发是 user 角色）；`task` = 是否落 `task` 标记。
+    /// 约束：回复号取自己的行 id，与重建侧给 system 行的规则逐字一致（`turn` 的 `replay_dialogue` 按
+    ///   `reply = 自身 id` 还原）；否则实时注入的行会并进上一条模型回复的组，回档按回复原子截断时
+    ///   实时与重建截出不同的东西。
+    fn inject_line(&mut self, text: &str, msg: Msg, task: bool) -> Vec<SessionEvent> {
+        self.dialogue.push(msg);
         self.cur_reply = self.next_line;
         let v = self.line(text.to_string(), "system", "", "", None, None);
-        vec![SessionEvent::Transcript(vec![LineView { task: true, ..v }])]
+        let v = if task {
+            LineView { task: true, ..v }
+        } else {
+            v
+        };
+        vec![SessionEvent::Transcript(vec![v])]
     }
 
     /// 目的：设本会话的上下文预算：窗口、压缩阈值百分比（0 = 关）、保留百分比与字符兜底一起算好。

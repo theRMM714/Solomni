@@ -770,3 +770,62 @@ pub(crate) fn a_changed_task_is_appended_and_the_old_line_is_only_hidden() {
         "读视图里有新需求"
     );
 }
+
+/// 目的：系统注入行**自成一条回复**——实时注入与重建还原同一口径，回档到它不连带截掉上一条模型回复。
+/// 约束：`AgentSession::inject_line` 取自身行 id 当回复号，`turn` 的 `replay_dialogue` 给 system 行同一规则。
+#[test]
+pub(crate) fn injected_system_line_is_its_own_reply() {
+    let mut member = BTreeMap::new();
+    member.insert(
+        "a".to_string(),
+        vec!["{\"type\":\"say\",\"text\":\"答一\"}".to_string()],
+    );
+    let hist = Arc::new(InMemoryHistory::new());
+    let mut core = core_with_all(
+        vec![module_of("a")],
+        gw(member, vec!["[]".into()]),
+        Arc::new(SilentRunner),
+        Arc::new(FakeCatalog::new(vec!["m".to_string()])),
+        Arc::clone(&hist),
+        Arc::new(InMemorySysIo::new()),
+    );
+    let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
+    with_turn_io(|io, cancel, emit| {
+        core.turn.single_say(
+            &sid,
+            "问一",
+            io,
+            cancel,
+            emit,
+            core.registry.as_ref(),
+            core.probe.as_ref(),
+        )
+    })
+    .unwrap(); // 行 0 = 用户，行 1 = 答复
+
+    // 行 2 = 注入的系统行：不属于任何模型回复，回复号取自己的行 id（与重建侧同一规则）。
+    let events = core.turn.note_system(&sid, "[约定文档] AGENTS.md").unwrap();
+    let injected = match &events[..] {
+        [crate::units::business::transcript::api::SessionEvent::Transcript(lines)] => &lines[0],
+        other => panic!("注入应产出一条转录事件：{:?}", other),
+    };
+    assert_eq!(injected.id, 2, "注入行接在答复之后");
+    assert_eq!(
+        injected.reply, injected.id,
+        "系统注入行自成一条回复，不并进上一条模型回复"
+    );
+
+    // 回档到注入行本身 = 只截它自己；并进上一条回复组时这里会连带丢掉「答一」。
+    let replayed = crate::tests::lifecycle::rewind(
+        &mut core,
+        &sid,
+        crate::units::business::lifecycle::api::RewindTarget::Delete(2),
+    )
+    .unwrap();
+    assert_eq!(
+        replay_lines(&replayed),
+        vec!["[用户] 问一".to_string(), "[a] 答一".to_string()],
+        "回档到注入行只截它自己：{:?}",
+        replay_lines(&replayed)
+    );
+}
