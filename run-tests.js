@@ -35,7 +35,8 @@ const stepsLib = require("./tests/gates/steps.js");
 const { matchAny } = require("./tests/lib/fsutil.js");
 
 const IS_WIN = process.platform === "win32";
-const OS_KEY = IS_WIN ? "windows" : process.platform === "darwin" ? "macos" : "linux";
+// 宿主 key 只在 env.js 推导一次（它同时决定 platform/<os>/ 的落点）：这里取同一份，不再各写一遍。
+const OS_KEY = require("./env.js").osKey;
 const EXE = IS_WIN ? "solomni.exe" : "solomni";
 const PROFILE = opts.release ? "release" : "debug";
 const BIN = path.join(ROOT, "target", PROFILE, EXE);
