@@ -7,7 +7,7 @@ import { thinkingLabel } from '../../stores/settings.js';
 import { sessionConfigCopy } from './copy.js';
 
 let g, doc, api, ui, app;
-let areaInput, btn, checkbox, emptyHint, field, hint, numberInput, selectInput, syncSelect, textInput;
+let areaInput, btn, checkbox, chipList, emptyHint, field, hint, numberInput, selectInput, syncSelect, textInput;
 const actionUrl = (...a) => app.actionUrl(...a);
 const modelOptions = (...a) => app.modelOptions(...a);
 const refreshState = (...a) => app.refreshState(...a);
@@ -345,6 +345,25 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
   secCtx.appendChild(keepIn.wrap);
   secCtx.appendChild(ui.detail(sessionConfigCopy.freshness.detail));
   secCtx.appendChild(ui.detail(sessionConfigCopy.freshnessKeep.detail));
+  // 约定文档名单：加一份 / 去一份都是整份提交（旁路动作落工作根 meta），与上面的过期替换同一个"改了就生效"口径。
+  const applyDocs = async (list) => {
+    try {
+      await api('POST', actionUrl('set_context_docs'), { session_id: sid, docs: list });
+      await refreshState();
+      c.setMsg('约定文档名单已更新');
+      loadConfig(sid, c, box, setSync);
+    } catch (e) { c.setMsg(e.message, true); }
+  };
+  const docsBox = chipList({
+    values: cfg.context_docs || [],
+    placeholder: '工作根下的相对路径',
+    addLabel: '+ 加一份',
+    emptyText: '（不跟踪任何约定文档）',
+    onChange: applyDocs,
+  });
+  secCtx.appendChild(field('约定文档', docsBox.node));
+  secCtx.appendChild(ui.detail(sessionConfigCopy.contextDocs.lead));
+  secCtx.appendChild(ui.detail(sessionConfigCopy.contextDocs.detail));
   box.appendChild(secCtx);
 
   // 动作
@@ -471,6 +490,6 @@ function cfgRuntimeBlock(rt, dir, rescan) {
 /// 挂载：装配依赖并把本模块的入口交给组装点。
 export function mount(root, deps) {
   ({ g, doc, api, ui, app } = deps);
-  ({ areaInput, btn, checkbox, emptyHint, field, hint, numberInput, selectInput, syncSelect, textInput } = ui);
+  ({ areaInput, btn, checkbox, chipList, emptyHint, field, hint, numberInput, selectInput, syncSelect, textInput } = ui);
   Object.assign(root, { openConfig, loadConfig, buildConfigForm, cfgAgentBlock, cfgRuntimeBlock });
 }

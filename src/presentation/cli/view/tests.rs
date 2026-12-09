@@ -143,8 +143,14 @@ fn tool_line(module: &str, ok: bool, args: &str) -> LineView {
 fn transcript() -> Vec<LineView> {
     let mut compacted = line("compacted", "", "旧内容");
     compacted.payload = Some(serde_json::json!({"up_to": 3}));
+    // 约定文档注入行：终端只给一行摘要（注入了哪份、多大、截没截），正文不刷进屏。
+    let mut doc = LineView::system("系统", "[约定文档 · AGENTS.md]\n规矩一\n规矩二".into());
+    doc.payload = Some(serde_json::json!({
+        "doc": "AGENTS.md", "bytes": 999u64, "sha256": "ab12", "truncated": true,
+    }));
     vec![
         compacted,
+        doc,
         tool_line("a", true, "ls  -l"),
         tool_line("", false, ""),
         line("tool", "", ""),
@@ -517,11 +523,16 @@ fn rich_renders_the_event_vocabulary() {
         "子会话 s1 · 负责人 a|r1|做完了|返工第 1 轮|改好了|验收|清单解析失败|原文|清单|",
         "第二条|第三条|全部通过，交付用户。|返工超限仍未通过，交用户裁决。|",
         "未能通过，详见上面的验收清单。|选一个|甲 在等你作答|甲 答了 c1：选了 o1|",
-        "作废 2 张没答的卡（c1、c2）：会话停了",
+        "作废 2 张没答的卡（c1、c2）：会话停了|",
+        "约定文档 AGENTS.md · 全文 999 字节，已截断（正文只进模型，不在这里刷屏）",
     );
     for needle in needles.split('|') {
         assert!(has(&lines, needle), "富渲染缺片段：{needle}");
     }
+    assert!(
+        lines.iter().all(|l| !l.contains("规矩一")),
+        "约定文档的正文不刷进终端：{lines:?}"
+    );
     assert_eq!(lines.iter().filter(|l| l.contains("开始干活")).count(), 1);
     assert!(
         lines.iter().all(|l| !l.contains("上下文")),
@@ -553,11 +564,16 @@ fn plain_renders_flat_text() {
         "  [FAIL] 第二条 第二条注|  [待定] 第三条 第三条注|[交付] 全部通过，交付用户。|",
         "[裁决] 返工超限仍未通过，交用户裁决。|[交付] 未能通过。|",
         "[裁决] 有一张卡在等你：选一个（甲）——按提示作答|[裁决] 甲 答了 c1：选了 o1|",
-        "[裁决] 作废 2 张没答的卡（c1、c2）：会话停了",
+        "[裁决] 作废 2 张没答的卡（c1、c2）：会话停了|",
+        "约定文档 AGENTS.md · 全文 999 字节，已截断（正文只进模型，不在这里刷屏）",
     );
     for needle in needles.split('|') {
         assert!(has(&lines, needle), "纯文本缺片段：{needle}");
     }
+    assert!(
+        lines.iter().all(|l| !l.contains("规矩一")),
+        "纯文本同样只给摘要，正文不进终端：{lines:?}"
+    );
 }
 #[test]
 fn render_picks_rich_for_tty_and_plain_otherwise() {

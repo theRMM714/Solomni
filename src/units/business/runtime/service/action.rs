@@ -321,6 +321,20 @@ impl Handle {
                 self.call(move |core| core.set_context_freshness(&sid, on, keep_percent))?;
                 Ok(Acted::Done(serde_json::json!({ "ok": true })))
             }
+            "set_context_docs" => {
+                let sid = s("session_id");
+                // 名单是整份替换（不是增删一条）：界面提交的就是"用户最终勾中的那些"，顺序即注入顺序。
+                let docs: Vec<String> = args
+                    .get("docs")
+                    .map(|v| serde_json::from_value::<Vec<String>>(v.clone()))
+                    .transpose()
+                    .map_err(|e| format!("docs 要是字符串数组（工作根下的相对路径）：{}", e))?
+                    .ok_or_else(|| {
+                        "缺少 docs：要一份字符串数组（空数组 = 不再跟踪）".to_string()
+                    })?;
+                self.call(move |core| core.set_context_docs(&sid, docs))?;
+                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+            }
             "edit_session" => {
                 // 动作信封的 session_id 不属于编辑体：先摘掉再按严格 DTO 反序列化。
                 let mut body = args.clone();

@@ -73,6 +73,7 @@ impl Work {
             thinking: self.thinking_view_for_root(registry, &root),
             context_freshness: root_meta.context_freshness,
             freshness_keep_percent: root_meta.freshness_keep_percent,
+            context_docs: root_meta.context_docs.clone(),
             runtime: self.runtime_report_for(probe, &meta.sandbox),
             runtimes_dir: crate::kernel::api::path::slash(&self.packages.runtimes_dir()),
             sandbox_ready: readiness.ready(),
@@ -540,6 +541,7 @@ impl Work {
             "thinking": meta.thinking,
             "context_freshness": meta.context_freshness,
             "freshness_keep_percent": meta.freshness_keep_percent,
+            "context_docs": meta.context_docs,
             "permission": serde_json::to_value(&meta.permission).unwrap_or(serde_json::Value::Null),
             "permission_effective": turn.permissions_for(meta).ok().map(|p| serde_json::json!({
                 "profile": p.profile,

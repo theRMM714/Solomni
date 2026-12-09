@@ -1263,6 +1263,7 @@ setTimeout(async () => {
           " const s = { sid: 'cx', context: { total_tokens: 11229, window: 0, prompt_tokens: 20000, completion_tokens: 1200, cache_read: 18000, cache_creation: 0, exact: true }," +
           "   usage_totals: { calls: 3, prompt: 20000, completion: 1200, cache_read: 18000, cache_creation: 0 }," +
           "   context_freshness: true, freshness_keep_percent: 80," +
+          "   context_docs: ['CLAUDE.md', 'AGENTS.md']," +
           "   freshness_stats: { judged: 5, replaced: 3, saved_tokens: 4200, skipped: false } };" +
           " openContextCard(s, {});" +
           " const root = document.querySelector('#menu-root');" +
@@ -1287,6 +1288,8 @@ setTimeout(async () => {
         /缓存（累计） \| 读 18K · 命中 90%/.test(r.all) &&
         /共 3 次模型调用/.test(r.all) &&
         /过期占位符 \| 开 · 保底 80%/.test(r.all) &&
+        // 跟踪中的约定文档：只读呈现名单（编辑在会话配置那边）。
+        /约定文档 \| CLAUDE\.md · AGENTS\.md/.test(r.all) &&
         /本次替换 3 处 · 省 ≈4\.2K tokens/.test(r.all) &&
         /压缩：70% 触发 · 至少保留 15% 窗口/.test(r.all) &&
         r.links === 1 && r.linkIsFn && r.linkTitle.indexOf('设置中心') >= 0;

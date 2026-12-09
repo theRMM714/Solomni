@@ -295,6 +295,8 @@ impl Core {
                     sandbox,
                     profile,
                     freshness: None,
+                    // 核心自建的代理子工作没有那一屏选择：名单取登记处默认（与 agent 名单同一口径）。
+                    docs: None,
                 },
             )
             .map(|(sid, _)| sid)

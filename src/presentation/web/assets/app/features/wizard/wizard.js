@@ -6,7 +6,7 @@
 import { wizardCopy } from './copy.js';
 
 let g, doc, state, api, ui, app;
-let areaInput, btn, busyButton, checkbox, emptyHint, field, fold, hint, numberInput, selectInput, textInput;
+let areaInput, btn, busyButton, checkbox, chipList, emptyHint, field, fold, hint, numberInput, selectInput, textInput;
 const actionUrl = (...a) => app.actionUrl(...a);
 const atClose = (...a) => app.atClose(...a);
 const atLoad = (...a) => app.atLoad(...a);
@@ -165,6 +165,9 @@ function openWorkspaceWizard() {
 }
 
 /* ---------- 新建工作向导 ---------- */
+/// 约定文档的默认勾选：跟着登记处那份默认走（文件名与条数都不在界面里写死，权威是 settings.yaml）。
+const defaultDocs = () => ((state.settings && state.settings.context_docs) || []).slice();
+
 async function openWizard(wsOrDraft) {
   // 两个入口：在工作区那一行点 +（传工作区视图），或补依赖后按草稿重开（传草稿，工作区随草稿带回来）。
   // onclick 直接挂本函数时第一个参数是事件对象，所以按**标记**认草稿，不按真值认。
@@ -175,9 +178,11 @@ async function openWizard(wsOrDraft) {
   // 有名单的类型共用一份 agent 卡片列表：单人的恰好 0/1 个，多人的可多个。
   const w = resumed ? wsOrDraft : {
     kind: '', agents: [], task: '', sandbox: '', guest: '', permission: 'offline',
-    context_freshness: false, freshness_keep_percent: 80, __wizardDraft: true,
+    context_freshness: false, freshness_keep_percent: 80, context_docs: defaultDocs(), __wizardDraft: true,
   };
   w.__ws = ws;
+  // 续开的草稿可能出自名单这一格之前：缺格按登记处默认补，别让它静默变成"一份都不注入"。
+  if (!Array.isArray(w.context_docs)) w.context_docs = defaultDocs();
   // 工作台（要不要版本库）是工作区的属性：它决定围栏需求；强制要围栏的只配带围栏档，不强制的两侧都配。
   const benchTable = state.bench_policies || { default: '', policies: [] };
   const benchList = benchTable.policies || [];
@@ -249,6 +254,18 @@ async function openWizard(wsOrDraft) {
   ctxField.appendChild(ctxLabel); ctxField.appendChild(freshOn.wrap); ctxField.appendChild(freshKeep.wrap);
   ui.attachHelp(ctxField, wizardCopy.context);
   syncCtx();
+  // 约定文档：这条工作注入哪些仓库约定文档。名单是**候选**——存不存在、能不能读由后端判，界面只管列。
+  const docsField = doc.createElement('div'); docsField.className = 'wf-field';
+  const docsLabel = doc.createElement('div'); docsLabel.className = 'wf-label'; docsLabel.textContent = '约定文档';
+  const docsBox = chipList({
+    values: w.context_docs,
+    placeholder: '工作根下的相对路径',
+    addLabel: '+ 加一份',
+    emptyText: '（不注入任何约定文档）',
+    onChange: (v) => { w.context_docs = v; },
+  });
+  docsField.appendChild(docsLabel); docsField.appendChild(docsBox.node);
+  ui.attachHelp(docsField, wizardCopy.docs);
   // 网络档位：只影响出站网络；执行环境自己的围栏另算。
   const profileField = doc.createElement('div'); profileField.className = 'wf-field';
   const profileLabel = doc.createElement('div'); profileLabel.className = 'wf-label'; profileLabel.textContent = '网络档位';
@@ -681,6 +698,7 @@ async function openWizard(wsOrDraft) {
         const proxyBody = { name, kind: w.kind, agents: [], sandbox: sandboxDecl, permission: w.permission || 'offline' };
         proxyBody.context_freshness = !!w.context_freshness;
         proxyBody.freshness_keep_percent = keepNow();
+        proxyBody.context_docs = (w.context_docs || []).slice();
         applyWorkspace(proxyBody);
         submitWithConfirm(proxyBody);
         return;
@@ -716,6 +734,7 @@ async function openWizard(wsOrDraft) {
       const body = { name, kind: w.kind, agents, sandbox: sandboxDecl, permission: w.permission || 'offline' };
       body.context_freshness = !!w.context_freshness;
       body.freshness_keep_percent = keepNow();
+      body.context_docs = (w.context_docs || []).slice();
       applyWorkspace(body);
       if (task) body.task = task;
       if (dup) {
@@ -734,6 +753,7 @@ async function openWizard(wsOrDraft) {
     c.body.appendChild(typeHint);
     c.body.appendChild(sandboxField);
     c.body.appendChild(ctxField);
+    c.body.appendChild(docsField);
     c.body.appendChild(profileField);
     c.body.appendChild(needBox);
     c.body.appendChild(paramBox);
@@ -767,6 +787,7 @@ async function startSession(body) {
     running: false, working: null, running_known: false,
     context: null, shell: null, work: null, workAt: 0, workDirty: false, workError: '',
     context_freshness: body.context_freshness === true, freshness_keep_percent: Number(body.freshness_keep_percent == null ? 80 : body.freshness_keep_percent),
+    context_docs: Array.isArray(body.context_docs) ? body.context_docs.slice() : [],
     done: false, awaiting: null, fold: {}, scroll: {},
   };
   // 开场事实由 /api/sessions 那一刻就推给事件台了（回包只给头部序号），所以这里**合流**一次：
@@ -817,6 +838,6 @@ async function loadPathRoots(sid) {
 /// 挂载：装配依赖并把本模块的入口交给组装点。
 export function mount(root, deps) {
   ({ g, doc, state, api, ui, app } = deps);
-  ({ areaInput, btn, busyButton, checkbox, emptyHint, field, fold, hint, numberInput, selectInput, textInput } = ui);
+  ({ areaInput, btn, busyButton, checkbox, chipList, emptyHint, field, fold, hint, numberInput, selectInput, textInput } = ui);
   Object.assign(root, { openWorkspaceWizard, openWizard, startSession, setActive, applyPathRoots, loadPathRoots });
 }

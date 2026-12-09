@@ -147,6 +147,7 @@ const CFG = {
       { id: "online", label: "联网", summary: "" },
     ],
   },
+  context_docs: ["CLAUDE.md", "AGENTS.md"],
   thinking: { level: null, default_level: "high", label: "high", options: [{ id: "high", label: "high" }], note: "" },
   sandbox_ready: true, sandbox_missing: [],
   runtime: {
@@ -282,6 +283,7 @@ const sandbox = {
     if (/\/files$/.test(url)) return jsonRes({ work: [], agents: [], roots: { work: "/session/w/work", agents: [] } });
     if (/\/api\/sessions\/w\/config$/.test(url)) return jsonRes({ config: CFG });
     if (/\/api\/sessions\/raw\/config$/.test(url)) return jsonRes({ config: RAW });
+    if (url === "/api/actions/set_context_docs") return jsonRes({ ok: true });
     if (url === "/api/actions/edit_session") {
       let sid = "";
       try { sid = String((JSON.parse(opts.body || "{}") || {}).session_id || ""); } catch (e) { sid = ""; }
@@ -479,6 +481,29 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const sent2 = JSON.parse(calls.filter((c) => /\/api\/actions\/edit_session$/.test(c.url)).pop().body);
   check("config: 取消定版后不从 pins 提交空串",
     !("python" in sent2.sandbox.pins) && sent2.sandbox.pins.ruby === "3.2", JSON.stringify(sent2.sandbox.pins));
+
+  /* ---- 约定文档名单：chips 显示现名单，加一份 / 去一份都**整份**提交 set_context_docs ---- */
+  const chipBox = findByClass(modal, "chip-list")[0];
+  check("config: 上下文区渲染约定文档名单", !!chipBox
+    && allText(chipBox).indexOf("CLAUDE.md") >= 0 && allText(chipBox).indexOf("+ 加一份") >= 0,
+    allText(modal).slice(0, 200));
+  const docsCall = () => calls.filter((c) => /\/api\/actions\/set_context_docs$/.test(c.url)).pop();
+  findByClass(modal, "chip-add-input")[0].value = "docs/STYLE.md";
+  findByClass(modal, "chip-add")[0].onclick();
+  await sleep(60);
+  let sentDocs = docsCall() ? JSON.parse(docsCall().body) : null;
+  check("config: 加一份整份提交名单（顺序即注入顺序）", !!sentDocs
+    && sentDocs.session_id === "w"
+    && JSON.stringify(sentDocs.docs) === JSON.stringify(["CLAUDE.md", "AGENTS.md", "docs/STYLE.md"]),
+    sentDocs && JSON.stringify(sentDocs.docs));
+  // 提交后表单按后端快照重绘（桩里的 CFG 恒是两条），所以重新取节点再验移除那条路。
+  const firstX = findByClass(modal, "chip-x")[0];
+  check("config: 重绘后仍按后端名单渲染", !!firstX, allText(modal).slice(0, 160));
+  firstX.onclick();
+  await sleep(60);
+  sentDocs = JSON.parse(docsCall().body);
+  check("config: 去一份提交剩下的那一份",
+    JSON.stringify(sentDocs.docs) === JSON.stringify(["AGENTS.md"]), JSON.stringify(sentDocs.docs));
 
   /* ---- 重新扫描 = 重新 GET config 并重绘 ---- */
   const before = calls.filter((c) => /\/config$/.test(c.url)).length;

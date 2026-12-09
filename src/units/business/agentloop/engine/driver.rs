@@ -497,14 +497,19 @@ fn freshness_now(
     Some((view, stats))
 }
 
-/// 目的：回合开始前对一遍**约定文档**：盘上变了就追加一条回执，再问模型。
-/// 约束：只追加、不改已发出的行（所以不动已缓存前缀，与过期占位符的"就地替换"是两回事）；
-///   账本为空、这一席没有判定入口、或 `doc_state` 判不动（返回 None）时一律什么都不做——
+/// 目的：回合开始前把**约定文档**的上下文向名单收敛一次：该注入的注入、该报变化的报变化、
+///   已离开名单的停止跟踪，然后才问模型。
+/// 约束：判据在 `AgentSession::plan_context_docs`（名单 = 意图，账本 = 现状），这里只负责问盘与落行；
+///   只追加、不改已发出的行（所以不动已缓存前缀，与过期占位符的"就地替换"是两回事）；
+///   这一席没有判定入口、或 `doc_state` 判不动（返回 None）时一律什么都不做——
 ///   宁可这轮不报变化，也不拿"读不到"当成"变了"或"没变"。
+///   名单内的文档盘上没有 / 读不出正文时**不记账也不占行**（名单是**候选**），所以会话中途才写出来的
+///   约定文档会在它出现后的那一回合补上；离开名单只停止跟踪，已注入的正文仍是转录事实。
 fn sync_context_docs(s: &mut AgentSession, sink: &mut dyn FnMut(SessionEvent)) {
+    use crate::units::business::agentloop::domain::session::DocAction;
     use crate::units::business::workbench::api::DocState;
 
-    if s.docs().is_empty() {
+    if s.context_docs().is_empty() && s.docs().is_empty() {
         return;
     }
     // 先把判定入口与工作面名字取出来，避免拿着 `s.tools` 的借图去改 `s`。
@@ -514,36 +519,55 @@ fn sync_context_docs(s: &mut AgentSession, sink: &mut dyn FnMut(SessionEvent)) {
     };
     let Some(driver) = driver else { return };
     let cap = crate::units::business::session_model::api::CONTEXT_DOC_MAX_BYTES;
-    let seen: Vec<(String, String, Option<String>)> = s
-        .docs()
-        .iter()
-        .map(|(p, d)| (p.clone(), d.sha256.clone(), d.body.clone()))
-        .collect();
-    for (path, known, old) in seen {
-        match driver.doc_state(&work, &path, &known, old.as_deref(), cap) {
-            Some(DocState::Changed {
-                sha256,
-                size,
-                body,
-                diff,
-            }) => {
-                for ev in s.note_context_doc_change(
-                    &path,
-                    Some(&sha256),
-                    Some(size),
-                    body.as_deref(),
-                    diff.as_deref(),
-                ) {
-                    sink(ev);
+    for (path, action) in s.plan_context_docs() {
+        match action {
+            // 还没注入过：`known` 传空串，回来的就是"当前内容"。超上限只注入开头并标 `truncated`，
+            // 但指纹覆盖整份文件，后续回合照样判得出变没变。
+            DocAction::Inject => {
+                if let Some(DocState::Changed {
+                    sha256,
+                    size,
+                    text,
+                    complete,
+                    ..
+                }) = driver.doc_state(&work, &path, "", None, cap)
+                    && let Some(body) = text.as_deref()
+                {
+                    for ev in s.note_context_doc(&path, body, &sha256, size, !complete) {
+                        sink(ev);
+                    }
                 }
             }
-            Some(DocState::Gone) => {
-                for ev in s.note_context_doc_change(&path, None, None, None, None) {
-                    sink(ev);
+            DocAction::Check { sha256, body } => {
+                match driver.doc_state(&work, &path, &sha256, body.as_deref(), cap) {
+                    Some(DocState::Changed {
+                        sha256,
+                        size,
+                        text,
+                        complete,
+                        diff,
+                    }) => {
+                        // 账本只留**完整**正文做下次的 diff 基线；被截断过的宁可不给摘要也不拿半份冒充。
+                        for ev in s.note_context_doc_change(
+                            &path,
+                            Some(&sha256),
+                            Some(size),
+                            complete.then_some(text).flatten().as_deref(),
+                            diff.as_deref(),
+                        ) {
+                            sink(ev);
+                        }
+                    }
+                    Some(DocState::Gone) => {
+                        for ev in s.note_context_doc_change(&path, None, None, None, None) {
+                            sink(ev);
+                        }
+                    }
+                    // Same / 判不动：这轮照旧，什么都不追加。
+                    Some(DocState::Same) | None => {}
                 }
             }
-            // Same / 判不动：这轮照旧，什么都不追加。
-            Some(DocState::Same) | None => {}
+            DocAction::Untrack => s.untrack_context_doc(&path),
         }
     }
 }

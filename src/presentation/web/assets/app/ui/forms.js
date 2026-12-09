@@ -1,9 +1,9 @@
-/* 目的：表单类组件（文本 / 数字 / 多行 / 下拉 / 勾选 / 单选、带标签的字段、空态提示）。
+/* 目的：表单类组件（文本 / 数字 / 多行 / 下拉 / 勾选 / 单选、带标签的字段、字符串名单的 chips 编辑件、空态提示）。
  * 管：建节点；下拉原地换选项并保留当前选中（值已不在选项里时退回第一个）。
  * 不管：校验规则、选项从哪来、保存。
- * 联动：样式类 `.field-input` / `.wf-field` / `.chk` / `.reg-empty` 在 `assets/style.css` 与 `assets/ui.css`。 */
+ * 联动：样式类 `.field-input` / `.wf-field` / `.chk` / `.chip-list` / `.reg-empty` 在 `assets/style.css` 与 `assets/ui.css`。 */
 
-export function createForms(dom, overlays) {
+export function createForms(dom, overlays, icons) {
   const doc = dom.doc;
 
   function textInput(placeholder, type) {
@@ -122,5 +122,66 @@ export function createForms(dom, overlays) {
     return e;
   }
 
-  return { div, hint, textInput, field, attachHelp, numberInput, areaInput, selectInput, syncSelect, checkbox, radio, emptyHint };
+  /**
+   * 一条**字符串名单**的 chips 编辑件（约定文档路径这类自由条目）：已选画成可移除的 chips，
+   * 末尾一个输入框 + 「添加」（回车同效）。界面不判条目存在性——名单是**候选**，存不存在由后端判。
+   * opts: { values, onChange, placeholder, addLabel, emptyText } → { node, get, set }。
+   */
+  function chipList(opts) {
+    const o = opts || {};
+    const box = doc.createElement('div');
+    box.className = 'chip-list';
+    let values = (Array.isArray(o.values) ? o.values : []).slice();
+
+    function render() {
+      box.innerHTML = '';
+      if (!values.length) {
+        const empty = doc.createElement('span');
+        empty.className = 'chip-list-empty';
+        empty.textContent = o.emptyText || '（没有条目）';
+        box.appendChild(empty);
+      }
+      for (const v of values) {
+        const chip = doc.createElement('span'); chip.className = 'chip';
+        const label = doc.createElement('span'); label.className = 'chip-label'; label.textContent = v;
+        const x = doc.createElement('button');
+        x.type = 'button'; x.className = 'chip-x';
+        x.setAttribute('aria-label', '移除 ' + v);
+        if (x.dataset) x.dataset.tip = '移除 ' + v;
+        if (icons && icons.icon) x.appendChild(icons.icon('close')); else x.textContent = '×';
+        x.onclick = () => { values = values.filter((id) => id !== v); commit(); };
+        chip.appendChild(label); chip.appendChild(x);
+        box.appendChild(chip);
+      }
+      const input = doc.createElement('input');
+      input.className = 'chip-add-input'; input.type = 'text';
+      input.placeholder = o.placeholder || '';
+      const add = doc.createElement('button');
+      add.type = 'button'; add.className = 'chip-add';
+      add.textContent = o.addLabel || '+ 添加';
+      const submit = () => {
+        const v = String(input.value || '').trim();
+        if (!v || values.includes(v)) return;
+        values.push(v); input.value = '';
+        commit();
+      };
+      add.onclick = submit;
+      input.addEventListener('keydown', (e) => { if (e && e.key === 'Enter') { e.preventDefault(); submit(); } });
+      box.appendChild(input); box.appendChild(add);
+    }
+
+    function commit() {
+      render();
+      if (o.onChange) o.onChange(values.slice());
+    }
+
+    render();
+    return {
+      node: box,
+      get: () => values.slice(),
+      set: (v) => { values = (Array.isArray(v) ? v : []).slice(); render(); },
+    };
+  }
+
+  return { div, hint, textInput, field, attachHelp, numberInput, areaInput, selectInput, syncSelect, checkbox, radio, emptyHint, chipList };
 }

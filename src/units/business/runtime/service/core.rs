@@ -677,6 +677,11 @@ impl Core {
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
+    pub(crate) fn set_context_docs(&mut self, sid: &str, docs: Vec<String>) -> Result<(), String> {
+        self.work.set_context_docs(&mut self.turn, sid, &docs)
+    }
+
+    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn runtime_report(&self, sandbox: &SandboxDecl) -> RuntimeReport {
         self.work.runtime_report(self.probe.as_ref(), sandbox)
     }

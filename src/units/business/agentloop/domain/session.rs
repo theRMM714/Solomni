@@ -11,7 +11,7 @@ pub mod context_docs;
 pub mod prompt;
 
 /// 目的：约定文档账本的条目形状（定义在子模块，这里重导出给本文件与 `api` 用）。
-pub use context_docs::DocSeen;
+pub use context_docs::{DocAction, DocSeen};
 
 pub use prompt::{SessionParams, TurnRun};
 
@@ -83,9 +83,14 @@ pub struct AgentSession {
     /// 目的：最近一次发送视图的替换统计（面板显示"本次替换 N 处 · 省 T tokens"）。
     /// 约束：只反映**这一次**发送；开关关、判定失败或还没发过时为 None。
     freshness_stats: Option<FreshnessStats>,
+    /// 目的：**约定文档名单**（这条会话要跟踪哪些文档，工作根 meta 的副本）：回合边界的收敛按它判。
+    /// 约束：它是落盘事实（`SessionMeta.context_docs`）经装配带进来的**只读副本**，与 `freshness` 同一条路；
+    ///   名单是**意图**，`docs` 是**已注入的现状**——两者的差集决定这一回合补注入什么、停止跟踪什么。
+    context_docs: Vec<String>,
     /// 目的：**约定文档账本**（路径 → 上次注入的整份指纹与正文）：每回合据此判"盘上变了没"。
     /// 约束：它是转录里注入行 / 回执行的派生物（新建时由注入记、重建时由 `replay_docs` 回填），
     ///   不单独落盘；正文只在**没被截断**时留着做 diff，截断过就置 None（长度不齐的 diff 会骗人）。
+    ///   只装名单内的条目——名单外的文档即便转录里有注入行也不再跟踪（见 `replay_docs` 的名单过滤）。
     docs: std::collections::BTreeMap<String, DocSeen>,
     /// 目的：本会话里"读过什么"的台账（读事实 + 当时那条工具结果消息的正文）。
     /// 约束：**派生视图的输入**，不是对话内容；压缩会移走旧消息，所以按正文匹配、不按下标。
@@ -341,6 +346,7 @@ impl AgentSession {
             line_reply: Vec::new(),
             line_ids: Vec::new(),
             cur_reply: 0,
+            context_docs: Vec::new(),
             docs: Default::default(),
         };
         s.set_next_line(0);
@@ -400,6 +406,7 @@ impl AgentSession {
             line_reply,
             line_ids,
             cur_reply: 0,
+            context_docs: Vec::new(),
             docs: Default::default(),
         };
         s.set_next_line(next);
@@ -880,6 +887,9 @@ impl AgentSession {
             t.observations.clear();
         }
         self.reads.clear();
+        // 约定文档：记录行被截在保留点之后的跟着从账本去掉，下一回合再由名单补回——就地回退不重建对象，
+        //   不截就留下"转录里已经没有、账本还以为在上下文里"的错位（既不重注入，又会报指向空行的回执）。
+        self.docs.retain(|_, d| d.line < keep_id);
         let rows = self.marks.len();
         self.line_reply.truncate(rows);
         self.line_ids.truncate(rows);

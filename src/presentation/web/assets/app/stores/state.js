@@ -13,6 +13,7 @@ const DEFAULT_SETTINGS = {
   streaming: true, show_reasoning: true, llm_timeout_secs: 300,
   discuss_remind_cap: 3, compact_at_percent: 70, compact_keep_percent: 15, compact_model: '',
   limits: { outbound: 8, outbound_background: 2, processes: 8, processes_per_owner: 4, loopback: 16 },
+  context_docs: [],
 };
 
 export function createState() {
@@ -125,6 +126,8 @@ function align(state, cur, v) {
   if (v.thinking !== undefined) cur.thinking = v.thinking || null;
   if (v.context_freshness !== undefined) cur.context_freshness = !!v.context_freshness;
   if (v.freshness_keep_percent !== undefined) cur.freshness_keep_percent = Number(v.freshness_keep_percent);
+  // 约定文档名单是工作根会话级事实（后端读工作根 meta）：整份替换，不做增量合并。
+  if (Array.isArray(v.context_docs)) cur.context_docs = v.context_docs.slice();
   cur.freshness_stats = v.freshness_stats || null;
   cur.permission_narrowed = !!v.permission_narrowed;
   cur.permission_parent = v.permission_parent || null;

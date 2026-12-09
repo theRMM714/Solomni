@@ -527,6 +527,7 @@ async function openHistory(name) {
     s.usage_totals = meta.usage_totals || null;
     s.context_freshness = !!meta.context_freshness;
     s.freshness_keep_percent = meta.freshness_keep_percent == null ? 80 : Number(meta.freshness_keep_percent);
+    s.context_docs = Array.isArray(meta.context_docs) ? meta.context_docs.slice() : [];
     s.hydrated = true;
     // 合流：盘上转录 + 事件台尾巴一次给全；水位 = 合流时的头部（之后的实时批次照收）。
     if (typeof r.head === 'number') s.floor = r.head;

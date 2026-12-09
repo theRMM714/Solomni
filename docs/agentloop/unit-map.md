@@ -13,7 +13,7 @@
 | `src/units/business/agentloop/api.rs` | 入站面：重导出会话对象与回合事实、面装配与整场装配（含 `SessionPorts` 与三种在世形态的入口）、核实环境、消息回灌与核心操作回路 |
 | `src/units/business/agentloop/domain.rs` | 定义入口：声明 `assemble` / `assembly` / `explain` / `member_tools` / `policy` / `ports` / `reply` / `session` / `sources` / `verify` 十个概念子模块 |
 | `src/units/business/agentloop/domain/session.rs` | 单 agent 会话运行时：上下文、行 id、回合与回复簿记、压缩与回档、观察账本与新鲜度判定 |
-| `src/units/business/agentloop/domain/session/context_docs.rs` | 约定文档上下文：账本条目形状、头部注入行、变化 / 删除回执与账本读写 |
+| `src/units/business/agentloop/domain/session/context_docs.rs` | 约定文档上下文：名单（意图）与账本（现状）两份事实、`DocAction` 收敛判据（注入 / 判变化 / 停止跟踪）、头部注入行与变化 / 删除回执 |
 | `src/units/business/agentloop/domain/session/prompt.rs` | 系统提示拼装：agent 身份与代理会话身份两条入口、模块提示、回合参数、环境块 |
 | `src/units/business/agentloop/domain/member_tools.rs` | 成员工具面：本回合可调的工具、观察账本与执行面句柄 `exec: Arc<dyn sandbox::api::Sandbox>`（本机 / 客机由策略在装配期开出，`ToolFace` 不再带 `side` / `guest_lease` / 运行期路径）；工作台策略与它给的回合钩子 `driver: Option<Arc<dyn BenchDriver>>`（换席时随面重开）；只含值的 `ToolFace` 与核实用例端口 `CoreVerify`；shell 状态槽与按内容日志派生最近一次 shell（`last_shell`） |
 | `src/units/business/agentloop/domain/assemble.rs` | 工具面的**唯一装配机**：`assemble(FaceInput) -> SeatFace` 造 `TurnCtx`、按会话类型挂的 `ToolSource` 逐个问 `offer`、去重成面，再按工作台策略的 `plan` 拿共享区动作与执行者（`FaceInput.policy` + `workspace_params`，本单元不认识版本化）；段与参与者在这里按声明表拍平（`FaceInput.loops` 查出参与者位的动作交给 `loop` 来源），再按段的 `deny` 把抑制的整组能力从面里删掉（`suppress`）；另含纯派生 `offers_of` / `merge_offers` / `face_of` / `service_ops_of` / `serviced_tools` |

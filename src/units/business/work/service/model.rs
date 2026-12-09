@@ -208,4 +208,36 @@ impl Work {
         }
         Ok(())
     }
+
+    /// 目的：改这条工作的**约定文档名单**：写在工作根 meta 上，整棵子树共享。
+    /// 约束：名单是**意图**，真正生效在回合边界的收敛（`AgentSession::plan_context_docs`）——新加的等下一
+    ///   个回合注入（盘上没有就这回合什么都不做，之后写出来会自动补上）；去掉的只是**停止跟踪**，已注入
+    ///   的正文仍是转录事实，要连正文一起撤掉只能回档。校验与创建期同一把尺子（`validate_context_list`）；
+    ///   整棵 work tree 有会话在生成时拒绝；改完丢掉内存会话，下一次访问按新名单从转录重建——
+    ///   名单是落盘事实，回放与实时必须产出同一条请求。
+    pub(crate) fn set_context_docs(
+        &mut self,
+        turn: &mut Turn,
+        sid: &str,
+        docs: &[String],
+    ) -> Result<(), String> {
+        let root = work_root(self.history.as_ref(), sid)?;
+        for s in subtree_of(self.history.as_ref(), &root) {
+            if turn.is_running(&s) {
+                return Err(Turn::running_refusal(&s));
+            }
+        }
+        let mut meta = self.history.meta(&root)?;
+        crate::units::business::catalog::registry::api::validate_context_list(docs)?;
+        if meta.context_docs == docs {
+            return Ok(());
+        }
+        meta.context_docs = docs.to_vec();
+        self.history.save_meta(&meta)?;
+        self.record_config(turn, &root, &meta);
+        for s in subtree_of(self.history.as_ref(), &root) {
+            turn.take(&s);
+        }
+        Ok(())
+    }
 }
