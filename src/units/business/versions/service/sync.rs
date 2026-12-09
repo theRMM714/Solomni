@@ -9,6 +9,10 @@ use crate::units::business::versions::api::{
     SyncReport,
 };
 
+/// 目的：约定文档改动摘要的字符预算：超过就不给 diff，回执退回"只报路径 + 需要时重读"。
+/// 约束：一次改动给几万字符的行差异，值不回它破掉的那段缓存（与过期占位符同一把尺子）。
+const DOC_DIFF_MAX_CHARS: usize = 4096;
+
 /// 目的：判断沙箱相对路径是不是本工具 Windows AppContainer 的私有存量（容器的包目录：shell 的缓存与临时文件）。
 /// 参数：`rel` 是 `WorkStore::list` 返回的相对路径（`/` 分隔）。
 /// 返回：`AppData/Local/Packages/<容器名>/…` 或 `Packages/<容器名>/…`、且容器名以本工具容器前缀开头时为 true。
@@ -252,6 +256,61 @@ impl VersionService {
     /// 目的：逐条判定「读过的行现在还在不在」——主副本的读对照 head 树，沙箱的读对照沙箱当前内容。
     /// 返回：与 `queries` 同序的判决；版本变了但读过的内容还在 = Shifted，内容变了 = Changed。
     /// 约束：判定失败一律按 Changed 处理（宁可供模型重读，也不供奉可能错的旧内容）。
+    /// 目的：判一份约定文档（共享区主副本）相对上次记录变没变，变了给可进上下文的改动摘要。
+    /// 约束：判据是**整份内容指纹**；文件不在 = `Gone`；只有"上次正文完整未截断 + 这次也读到完整正文"
+    ///   才渲染 diff——两份长度不齐的 diff 会把没读到的尾巴报成删除。摘要超过 `DOC_DIFF_MAX_CHARS` 不给，
+    ///   调用方退回"只报路径"。
+    pub(super) fn doc_state(
+        &self,
+        work: &str,
+        rel: &str,
+        known: &str,
+        old: Option<&str>,
+        cap: u64,
+    ) -> Result<crate::units::business::workbench::api::DocState, String> {
+        use crate::units::business::workbench::api::DocState;
+        let (shared, _store) = self.work_roots(work)?;
+        let Some(now) = self.store.scan_under(&shared, rel, Some(cap as usize))? else {
+            return Ok(DocState::Gone);
+        };
+        if now.hash == known {
+            return Ok(DocState::Same);
+        }
+        let complete = now.size <= cap;
+        // 扫描器已判过 UTF-8：`text` 就是解好的预览（None = 二进制或太大没读正文）。
+        let new = now.text.as_deref();
+        let diff = match (old.filter(|_| complete), new.filter(|_| complete)) {
+            (Some(o), Some(n)) => {
+                let report = crate::units::business::versions::domain::workstore::DiffReport {
+                    from: "上次注入".to_string(),
+                    to: "当前盘上".to_string(),
+                    truncated: false,
+                    entries: vec![
+                        crate::units::business::versions::domain::workstore::DiffEntry {
+                            path: rel.to_string(),
+                            kind: ChangeKind::Modify,
+                            binary: false,
+                            too_large: false,
+                            hunks: crate::units::business::versions::domain::workstore::diff_text(
+                                o, n,
+                            ),
+                        },
+                    ],
+                };
+                let text =
+                    crate::units::business::versions::domain::work_tools::render_diff(&report);
+                (text.chars().count() <= DOC_DIFF_MAX_CHARS).then_some(text)
+            }
+            _ => None,
+        };
+        Ok(DocState::Changed {
+            sha256: now.hash,
+            size: now.size,
+            body: new.filter(|_| complete).map(|s| s.to_string()),
+            diff,
+        })
+    }
+
     pub(super) fn judge_reads(
         &self,
         work: &str,

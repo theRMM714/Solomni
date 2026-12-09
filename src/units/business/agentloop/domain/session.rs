@@ -7,7 +7,11 @@ use crate::units::business::llm::api::{BoxedChat, Msg, TokenUsage};
 use crate::units::business::session_model::api::{UsageTotals, default_freshness_keep_percent};
 use crate::units::business::transcript::api::{LineView, SessionEvent, ToolCallView};
 
+pub mod context_docs;
 pub mod prompt;
+
+/// 目的：约定文档账本的条目形状（定义在子模块，这里重导出给本文件与 `api` 用）。
+pub use context_docs::DocSeen;
 
 pub use prompt::{SessionParams, TurnRun};
 
@@ -79,6 +83,10 @@ pub struct AgentSession {
     /// 目的：最近一次发送视图的替换统计（面板显示"本次替换 N 处 · 省 T tokens"）。
     /// 约束：只反映**这一次**发送；开关关、判定失败或还没发过时为 None。
     freshness_stats: Option<FreshnessStats>,
+    /// 目的：**约定文档账本**（路径 → 上次注入的整份指纹与正文）：每回合据此判"盘上变了没"。
+    /// 约束：它是转录里注入行 / 回执行的派生物（新建时由注入记、重建时由 `replay_docs` 回填），
+    ///   不单独落盘；正文只在**没被截断**时留着做 diff，截断过就置 None（长度不齐的 diff 会骗人）。
+    docs: std::collections::BTreeMap<String, DocSeen>,
     /// 目的：本会话里"读过什么"的台账（读事实 + 当时那条工具结果消息的正文）。
     /// 约束：**派生视图的输入**，不是对话内容；压缩会移走旧消息，所以按正文匹配、不按下标。
     pub(crate) reads: Vec<ReadAt>,
@@ -333,6 +341,7 @@ impl AgentSession {
             line_reply: Vec::new(),
             line_ids: Vec::new(),
             cur_reply: 0,
+            docs: Default::default(),
         };
         s.set_next_line(0);
         // 出生时的面也是这一回合的面：环境条件与执行校验读同一份（装配之后不再各拼）。
@@ -391,6 +400,7 @@ impl AgentSession {
             line_reply,
             line_ids,
             cur_reply: 0,
+            docs: Default::default(),
         };
         s.set_next_line(next);
         s
@@ -526,38 +536,6 @@ impl AgentSession {
     ///   它**不得在界面与记录里长得像用户发的**——身份是核心，界面按系统行样式（见 session-model.md 二）。
     pub fn note_system(&mut self, text: &str) -> Vec<SessionEvent> {
         self.inject_line(text, Msg::system(text.to_string()), false, None)
-    }
-
-    /// 目的：把一份**约定文档**注入会话历史头部（建会话时按名单逐份调它）：
-    ///   上下文里是 user 角色（这些指令要够重，且请求至少要有一条 user），转录里是系统行（界面按系统行渲染）。
-    /// 参数：`path` 是工作区里的斜杠相对路径；`body` 是注入的正文（可能只是开头一段）；
-    ///   `sha256` 是**整份文件**的指纹；`size` 是完整字节数；`truncated` = 正文只是开头。
-    /// 约束：正文只活在 `line` 里——重建按它还原消息，`payload` 只放不参与还原的元数据（路径 / 指纹 /
-    ///   大小 / 是否截断），后续回合据此判"盘上还是不是这一份"；**不进观察账本**，记了就等于允许不经
-    ///   `read` 整份覆盖这份文档（见 docs/session/session-model.md 二）。
-    pub fn note_context_doc(
-        &mut self,
-        path: &str,
-        body: &str,
-        sha256: &str,
-        size: u64,
-        truncated: bool,
-    ) -> Vec<SessionEvent> {
-        let mut text = format!("[约定文档 · {}]\n", path);
-        text.push_str(body);
-        if truncated {
-            text.push_str(&format!(
-                "\n[已截断：共 {} 字节，只注入了开头；需要其余用 read 读 {}]",
-                size, path
-            ));
-        }
-        let payload = serde_json::json!({
-            "doc": path,
-            "sha256": sha256,
-            "bytes": size,
-            "truncated": truncated,
-        });
-        self.inject_line(&text, Msg::user(text.clone()), false, Some(payload))
     }
 
     /// 目的：注入一条**内容类系统提示**——转录里是一等行（有 id、可回档/折叠、能删除），**不进模型上下文**。

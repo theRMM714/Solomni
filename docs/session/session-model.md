@@ -93,6 +93,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - **注入行不属于任何模型回复**：`AgentSession::note_system` / `note_task` 用它自己的行 id 当 `reply`，`replay_dialogue` 还原 system 行时是同一条规则——所以回档到注入行只截它自己，不会连带上一条模型回复一起消失。两侧同口径由 `src/tests/session/rewind.rs` 的 `injected_system_line_is_its_own_reply` 钉住。
 
 - **约定文档注入**（`AgentSession::note_context_doc`）是系统行的一种：建会话时按 `meta.context_docs` 的顺序，从共享区**主副本**读出每份文档，注入成会话最前面的几行。上下文里是 **user 角色**（这些指令要够重，且请求至少要有一条 user，全 system 会被供应商拒收），界面按系统行渲染、默认折叠。`payload` 放不参与还原的元数据：`doc`（斜杠相对路径）/ `sha256`（**整份文件**的指纹，不受截断影响）/ `bytes`（完整大小）/ `truncated`（正文是否只是开头，上限 `CONTEXT_DOC_MAX_BYTES`）；正文只活在 `line` 里，重建据此还原出逐字相同的消息。注入内容**不进观察账本**——记了就等于允许不经 `read` 整份覆盖这份文档。名单里的文档不存在就跳过（没有这一份是常态，不占行、不打扰人），读不动或不是 UTF-8 文本才留一行给人看的 `notice` 并打日志。
+- **约定文档变了追加回执，不改已发出的行**：每个回合开始、问模型之前（`src/units/business/agentloop/engine/driver.rs` 的 `sync_context_docs`，四个回合入口都经过这里），按会话的**约定文档账本**（路径 → 上次记录的整份指纹与正文）逐个问 `BenchDriver::doc_state`；变了就追加一条系统行（上下文里同样是 user 角色）——改动小时给 unified 摘要，改动大 / 读不出正文 / 上次被截断时只报路径与规模并提示重读；文件被删则报"已删除"并从账本去掉。因为是**追加**，已缓存的前缀不受影响（与过期占位符的"就地替换"相反，那个要付缓存失效、所以有"省得不够就不换"的门槛）。账本本身不落盘：新建时由注入记、重建时由转录里的注入行 / 回执行还原（`replay_docs`），实时与重启后判据同源。
 
 - **内容类系统提示是另一种行：`kind: "notice"`。** 它只给人看、**不进模型上下文**，有会话内稳定 id，能与普通行一样折叠、回档、删除（建组、阶段验收、返工、停止、中断、代理授予/转达…）。
 - 分配点在会话对象里（`AgentSession::note_notice` / `CollabSession::notice`）——和普通行共用一个单调计数器，落盘、重建、回档因此走同一套账；重建时 `replay_dialogue` 明确跳过它，不产生任何消息。

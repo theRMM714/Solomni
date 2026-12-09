@@ -477,6 +477,18 @@ impl BenchDriver for VersionedDriver {
         Some(note)
     }
 
+    fn doc_state(
+        &self,
+        work: &str,
+        rel: &str,
+        known: &str,
+        old: Option<&str>,
+        cap: u64,
+    ) -> Option<crate::units::business::workbench::api::DocState> {
+        // 判不动就如实返回 None（宁可这轮不报变化，也不拿"读不到"当成"没变"或"变了"）。
+        self.versions.doc_state(work, rel, known, old, cap).ok()
+    }
+
     fn stale_reads(&self, work: &str, agent: &str, queries: &[ReadQuery]) -> Option<Vec<bool>> {
         Some(
             self.versions

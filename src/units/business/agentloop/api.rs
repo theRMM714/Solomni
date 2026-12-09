@@ -37,9 +37,9 @@ pub use crate::units::business::agentloop::domain::ports::SessionPorts;
 pub use crate::units::business::agentloop::domain::reply::{reply_msgs, tool_result_body};
 #[allow(unused_imports)]
 pub use crate::units::business::agentloop::domain::session::{
-    AgentSession, CompactChatFactory, CompactChatSpec, CompactionPlan, FRESHNESS_MIN_SAVED_CHARS,
-    FreshnessStats, ReadAt, SessionParams, TurnRun, delta_visible, expired_note, freshness_view,
-    stream_piece, summary_message, unique_work_name,
+    AgentSession, CompactChatFactory, CompactChatSpec, CompactionPlan, DocSeen,
+    FRESHNESS_MIN_SAVED_CHARS, FreshnessStats, ReadAt, SessionParams, TurnRun, delta_visible,
+    expired_note, freshness_view, stream_piece, summary_message, unique_work_name,
 };
 /// 目的：测试用——直接造一个来源，验「它按什么条件交 id」；生产路径由会话类型挂来源。
 #[cfg(test)]

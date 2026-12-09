@@ -211,6 +211,7 @@ impl Turn {
                     freshness_keep_percent: freshness.1,
                     reads,
                     observations,
+                    docs: replay_docs(events),
                     usage: content.last_usage(),
                 };
                 Session::Single(crate::units::business::agentloop::api::rebuild_single(
@@ -235,6 +236,7 @@ impl Turn {
                 s.set_context_freshness(freshness.0);
                 s.set_freshness_keep_percent(freshness.1);
                 let (observations, reads) = replay_ledgers(events, compacted_upto);
+                s.set_docs(replay_docs(events));
                 s.restore_observations(observations);
                 for (reply, body, fact) in reads {
                     s.note_read_at(body, reply, fact);
@@ -255,6 +257,57 @@ impl Turn {
 /// 约束：两个账本必须同水位——压缩点之前的行既不再授权写、也不再参与过期替换；
 ///   回档后的转录本身已截断，不另判。正文按 `tool_result_body` 现算，必须与 `reply_msgs`
 ///   同源（发送视图按正文找消息）。
+/// 目的：从转录行还原**约定文档账本**（路径 → 整份指纹 + 可用于行差异的完整正文）。
+/// 约束：以每条文档的最后一条行为准；回执只带摘要不带全文、注入被截断时也只存了开头，这两种情况正文都
+///   记为 None——宁可不给下次的 diff，也不拿半份正文做出假的删除；文档已删 = 从账本里去掉。
+fn replay_docs(
+    events: &[serde_json::Value],
+) -> std::collections::BTreeMap<String, crate::units::business::agentloop::api::DocSeen> {
+    let mut out = std::collections::BTreeMap::new();
+    for ev in events {
+        if ev.get("type").and_then(|t| t.as_str()) != Some("transcript") {
+            continue;
+        }
+        let Some(lines) = ev.get("lines").and_then(|l| l.as_array()) else {
+            continue;
+        };
+        for l in lines {
+            if l.get("kind").and_then(|k| k.as_str()) != Some("system") {
+                continue;
+            }
+            let Some(p) = l.get("payload") else { continue };
+            let Some(doc) = p.get("doc").and_then(|v| v.as_str()) else {
+                continue;
+            };
+            if p.get("deleted").and_then(|v| v.as_bool()).unwrap_or(false) {
+                out.remove(doc);
+                continue;
+            }
+            let Some(sha256) = p.get("sha256").and_then(|v| v.as_str()) else {
+                continue;
+            };
+            let text = l.get("line").and_then(|t| t.as_str()).unwrap_or("");
+            let whole = !p.get("changed").and_then(|v| v.as_bool()).unwrap_or(false)
+                && !p
+                    .get("truncated")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+            let body = match (whole, text.find('\n')) {
+                (true, Some(i)) => Some(text[i + 1..].to_string()),
+                _ => None,
+            };
+            out.insert(
+                doc.to_string(),
+                crate::units::business::agentloop::api::DocSeen {
+                    sha256: sha256.to_string(),
+                    body,
+                },
+            );
+        }
+    }
+    out
+}
+
 fn replay_ledgers(
     events: &[serde_json::Value],
     compacted_upto: u64,

@@ -385,6 +385,19 @@ impl Core {
         }
     }
 
+    /// 目的：单 agent 会话的**约定文档账本**（路径 → 整份指纹与可用正文）：回放一致性用它对账。
+    /// 约束：只读投影，账本本体在会话上（派生自转录，不单独落盘）。
+    pub fn single_docs(
+        &self,
+        sid: &str,
+    ) -> Option<std::collections::BTreeMap<String, crate::units::business::agentloop::api::DocSeen>>
+    {
+        match self.turn.session(sid) {
+            Some(Session::Single(s)) => Some(s.docs().clone()),
+            _ => None,
+        }
+    }
+
     pub fn single_reads(
         &self,
         sid: &str,

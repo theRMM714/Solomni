@@ -336,6 +336,8 @@ fn run_rounds(
         }
         per_round.borrow_mut().push(views);
     };
+    // 约定文档变了就先追加回执，再问模型：追加在末尾，所以不动已缓存的前缀。
+    sync_context_docs(s, sink);
     let rounds = run(s, spec, io, cancel, emit, &mut on_round, sink);
     s.next_line = next_line.get();
 
@@ -488,6 +490,57 @@ fn freshness_now(
         crate::units::business::agentloop::api::freshness_view(&s.dialogue, &judged, keep_chars);
     stats.keep_percent = keep_percent;
     Some((view, stats))
+}
+
+/// 目的：回合开始前对一遍**约定文档**：盘上变了就追加一条回执，再问模型。
+/// 约束：只追加、不改已发出的行（所以不动已缓存前缀，与过期占位符的"就地替换"是两回事）；
+///   账本为空、这一席没有判定入口、或 `doc_state` 判不动（返回 None）时一律什么都不做——
+///   宁可这轮不报变化，也不拿"读不到"当成"变了"或"没变"。
+fn sync_context_docs(s: &mut AgentSession, sink: &mut dyn FnMut(SessionEvent)) {
+    use crate::units::business::workbench::api::DocState;
+
+    if s.docs().is_empty() {
+        return;
+    }
+    // 先把判定入口与工作面名字取出来，避免拿着 `s.tools` 的借图去改 `s`。
+    let (driver, work) = match s.tools.as_ref() {
+        Some(t) => (t.driver.clone(), t.face.bench.work_name.clone()),
+        None => return,
+    };
+    let Some(driver) = driver else { return };
+    let cap = crate::units::business::session_model::api::CONTEXT_DOC_MAX_BYTES;
+    let seen: Vec<(String, String, Option<String>)> = s
+        .docs()
+        .iter()
+        .map(|(p, d)| (p.clone(), d.sha256.clone(), d.body.clone()))
+        .collect();
+    for (path, known, old) in seen {
+        match driver.doc_state(&work, &path, &known, old.as_deref(), cap) {
+            Some(DocState::Changed {
+                sha256,
+                size,
+                body,
+                diff,
+            }) => {
+                for ev in s.note_context_doc_change(
+                    &path,
+                    Some(&sha256),
+                    Some(size),
+                    body.as_deref(),
+                    diff.as_deref(),
+                ) {
+                    sink(ev);
+                }
+            }
+            Some(DocState::Gone) => {
+                for ev in s.note_context_doc_change(&path, None, None, None, None) {
+                    sink(ev);
+                }
+            }
+            // Same / 判不动：这轮照旧，什么都不追加。
+            Some(DocState::Same) | None => {}
+        }
+    }
 }
 
 /// 以现有对话跑一次工具循环；流式时逐片外送短暂 Delta（信封正文不外流，避免糊屏）。

@@ -129,6 +129,9 @@ pub struct RebuildSpec<'a> {
     pub reads: Vec<(u64, String, ReadFact)>,
     /// 目的：观察账本（写门禁的授权证据），重建后与实时一致。
     pub observations: Vec<ObservationFact>,
+    /// 目的：约定文档账本（路径 → 整份指纹与可用正文），重建后与实时一致。
+    /// 约束：由转录里的注入行 / 回执行派生（`replay_docs`），不另存一份落盘事实。
+    pub docs: BTreeMap<String, crate::units::business::agentloop::api::DocSeen>,
     /// 目的：最近一次调用的用量（状态栏与压缩判定读它）。
     pub usage: Option<ContextUsage>,
 }
@@ -329,6 +332,7 @@ pub fn rebuild_single(ports: &SessionPorts, spec: RebuildSpec<'_>) -> AgentSessi
         &ports.compact,
         Some((spec.freshness, spec.freshness_keep_percent)),
     );
+    s.set_docs(spec.docs);
     for (reply, body, fact) in spec.reads {
         s.note_read_at(body, reply, fact);
     }

@@ -19,16 +19,16 @@ flowchart RL
   R3["环 3 · 用例<br/>9 个单元"]
   R2 -->|"112 处 / 26 对"| R1
   R3 -->|"125 处 / 18 对"| R1
-  R3 -->|"642 处 / 86 对"| R2
+  R3 -->|"645 处 / 86 对"| R2
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
 | 环 2 · 状态与机制 | 环 1 · 纯 | 26 | 112 |
 | 环 3 · 用例 | 环 1 · 纯 | 18 | 125 |
-| 环 3 · 用例 | 环 2 · 状态与机制 | 86 | 642 |
+| 环 3 · 用例 | 环 2 · 状态与机制 | 86 | 645 |
 
-> 3 种跨环边、130 对单元、879 处引用；本段由 `tests/gates/structure/layers.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨环边、130 对单元、882 处引用；本段由 `tests/gates/structure/layers.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-rings -->
 
 ## 二、同环：没有层，只有先后
@@ -38,19 +38,19 @@ flowchart RL
 <!-- BEGIN:dependency-same -->
 | 环 | 从 | 到 | 引用处 |
 | --- | --- | --- | --- |
-| 环 2 · 状态与机制 | `agentloop` | `llm` | 42 |
+| 环 2 · 状态与机制 | `agentloop` | `llm` | 43 |
 | 环 2 · 状态与机制 | `agentloop` | `tools` | 36 |
-| 环 2 · 状态与机制 | `agentloop` | `transcript` | 31 |
-| 环 2 · 状态与机制 | `agentloop` | `workbench` | 25 |
+| 环 2 · 状态与机制 | `agentloop` | `transcript` | 32 |
+| 环 2 · 状态与机制 | `agentloop` | `workbench` | 26 |
 | 环 2 · 状态与机制 | `agentloop` | `prompt` | 21 |
 | 环 2 · 状态与机制 | `tools` | `workbench` | 20 |
 | 环 2 · 状态与机制 | `workspace` | `workbench` | 20 |
 | 环 2 · 状态与机制 | `agentloop` | `sandbox` | 18 |
 | 环 2 · 状态与机制 | `vm` | `sandbox` | 18 |
-| 环 2 · 状态与机制 | `agentloop` | `session_model` | 12 |
+| 环 2 · 状态与机制 | `versions` | `workbench` | 14 |
+| 环 2 · 状态与机制 | `agentloop` | `session_model` | 13 |
 | 环 2 · 状态与机制 | `provision` | `vm` | 9 |
 | 环 2 · 状态与机制 | `turn_state` | `session_model` | 9 |
-| 环 2 · 状态与机制 | `versions` | `workbench` | 9 |
 | 环 2 · 状态与机制 | `agentloop` | `catalog` | 7 |
 | 环 2 · 状态与机制 | `agentloop` | `residents` | 6 |
 | 环 2 · 状态与机制 | `catalog` | `llm` | 6 |
@@ -145,8 +145,8 @@ flowchart RL
 | `work` | `catalog` | 环 3 · 用例 → 环 2 · 状态与机制 | 31 |
 | `turn` | `transcript` | 环 3 · 用例 → 环 2 · 状态与机制 | 29 |
 | `collab` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 27 |
+| `turn` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 27 |
 | `work` | `sandbox` | 环 3 · 用例 → 环 2 · 状态与机制 | 27 |
-| `turn` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 25 |
 | `work` | `workspace` | 环 3 · 用例 → 环 2 · 状态与机制 | 25 |
 | `collab` | `taskchain` | 环 3 · 用例 → 环 1 · 纯 | 19 |
 | `runtime` | `registry_model` | 环 3 · 用例 → 环 1 · 纯 | 18 |
@@ -159,9 +159,9 @@ flowchart RL
 | `collab` | `prompt` | 环 3 · 用例 → 环 2 · 状态与机制 | 12 |
 | `collab` | `registry_model` | 环 3 · 用例 → 环 1 · 纯 | 12 |
 | `maintenance` | `catalog` | 环 3 · 用例 → 环 2 · 状态与机制 | 12 |
+| `runtime` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 12 |
 | `turn` | `sandbox` | 环 3 · 用例 → 环 2 · 状态与机制 | 12 |
 | `collab` | `tools` | 环 3 · 用例 → 环 2 · 状态与机制 | 11 |
-| `runtime` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 11 |
 | `turn` | `llm` | 环 3 · 用例 → 环 2 · 状态与机制 | 9 |
 | `work` | `session_model` | 环 3 · 用例 → 环 2 · 状态与机制 | 9 |
 | `work` | `vm` | 环 3 · 用例 → 环 2 · 状态与机制 | 9 |
