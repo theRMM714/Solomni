@@ -12,7 +12,7 @@ use crate::kernel::contracts::fence::FencePlan;
 use crate::kernel::detail::container::RELAY_FLAG;
 use crate::kernel::detail::container::relay::{
     ENV_APP, ENV_CMD, ENV_CWD, HostFacts, KIND_CLOSE, KIND_DATA, KIND_OPEN, KIND_REFUSE,
-    RELAY_ADDR, lock, parse_ports, ports_arg, pump, send,
+    RELAY_ADDR, lock, parse_ports, ports_arg, pump, read_frame, send,
 };
 use crate::kernel::detail::io::env;
 use std::collections::HashMap;
