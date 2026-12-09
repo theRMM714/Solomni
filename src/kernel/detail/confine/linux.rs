@@ -11,6 +11,7 @@ use crate::kernel::contracts::fence::{
     Access, FencePlan, LINUX_READ_ONLY_BASELINE, LINUX_WRITABLE_BASELINE,
 };
 use crate::kernel::contracts::note::{Note, codes};
+use crate::kernel::detail::container;
 use crate::kernel::detail::io::env;
 use crate::kernel::detail::launch::interpreter_sites;
 use std::ffi::CString;
@@ -422,6 +423,10 @@ pub fn run_fenced(
     if policy.unfenced {
         return spawn_tool(spec, command, report);
     }
+    // 回环中继档：网络边界由命名空间给出，seccomp 那一档**不装**——装了会把宿主侧的 dial 一起挡掉。
+    if let Some(ports) = spec.net.local_ports() {
+        return run_local(spec, command, ports, policy, report);
+    }
     // 文件系统与网络**独立**收口：一项装不上不该把另一项也丢掉。
     let fs = install_filesystem(spec, command);
     let net = if spec.net.on() { Ok(()) } else { install_net() };
@@ -452,6 +457,70 @@ pub fn run_fenced(
         report.enforced();
     }
     spawn_tool(spec, command, report)
+}
+
+/// 目的：`NetPolicy::Local` 的落点——把命令起在只留回环的 netns 里，清单内端口经宿主中继接到 `127.0.0.1:<端口>`。
+/// 约束：**网络这一项不许降级**——没有命名空间就等于把宿主回环上的一切（含产品端口）全送出去，
+///   所以中继起不来一律拒绝执行（与 `confine::job` 对「本机落不出中继」同一口径）；
+///   文件系统这一项仍与普通档一致，按策略降级或拒绝，两项独立判定。
+/// 约束：规则在本进程构造（本模块是唯一懂 Landlock 的地方）、在容器内的子进程里应用，顺序不能颠倒——
+///   守门进程自己先进了围栏，fork 出的中继就写不动 `/proc/self/uid_map`；这一档里守门进程本来也在容器外，
+///   它要 dial 宿主回环替容器搬字节（与 Windows 的中继同形）。中继自己那条单文件只读授权必须在交给它之前
+///   写进规则，否则它 `execve` 不动自己。
+/// 返回：命令的退出码；拒绝执行时是 `FENCE_FAILED` 且**不写** exec 事实（外层据此说「命令未执行」）。
+fn run_local(
+    spec: &FencePlan,
+    command: &str,
+    ports: &[u16],
+    policy: &crate::kernel::contracts::fence::FenceRunPolicy,
+    report: &Sink,
+) -> i32 {
+    let mut fs_ok = true;
+    let ruleset = match build_ruleset(spec, command).and_then(|fd| {
+        grant_relay_exec(fd).inspect_err(|_| unsafe {
+            libc::close(fd);
+        })?;
+        Ok(fd)
+    }) {
+        Ok(fd) => Some(fd),
+        Err(e) => {
+            let cause = cause_of(&e, RULES_REJECTED_MARK);
+            if policy.require_fs && !policy.allow_degraded {
+                report.refused(Piece::Fs, cause);
+                return FENCE_FAILED;
+            }
+            fs_ok = false;
+            report.degraded(Piece::Fs, cause);
+            None
+        }
+    };
+    let outcome = container::run_relay(spec, command, ports, ruleset);
+    if let Some(fd) = ruleset {
+        unsafe {
+            libc::close(fd);
+        }
+    }
+    match outcome {
+        Ok(code) => {
+            // 正向声明的前提：这次要求的每一项都真装上了（Landlock 没落上就没有范围可说）。
+            if fs_ok {
+                report.enforced();
+            }
+            report.exec();
+            code
+        }
+        // 中继起不来：命令一步都没走，按「我们这一步失败」拒绝，绝不退回无容器执行。
+        Err(_) => {
+            report.refused(Piece::Net, Cause::Broken);
+            FENCE_FAILED
+        }
+    }
+}
+
+/// 目的：本平台能不能把 `Local` 落成端口级中继——本机建不出 netns 就是不能（不降级成回环全通）。
+/// 约束：测试专用的注入开关优先，让探针能确定性地压出「本机不允许」那一路（见 `confine::SELFCHECK_FAIL_FLAG`）。
+fn local_relay() -> bool {
+    !super::selfcheck_forced_unavailable() && container::relay_available()
 }
 
 /// 目的：把工具进程拉起来并如实交回退出码；起来之后先写 exec——「命令执行过」的唯一凭据。
@@ -499,7 +568,15 @@ pub fn verify(spec: &FencePlan, command: &str) -> FenceVerdict {
                 .arg("detail", ""),
         );
     }
-    if !spec.net.on() && !network_confines() {
+    if spec.net.is_local() {
+        if !local_relay() {
+            return FenceVerdict::EnvUnavailable(
+                Note::error(codes::FENCE_MECH_UNAVAILABLE)
+                    .arg("reason", "linux-netns")
+                    .arg("detail", ""),
+            );
+        }
+    } else if !spec.net.on() && !network_confines() {
         return FenceVerdict::EnvUnavailable(
             Note::error(codes::FENCE_MECH_UNAVAILABLE)
                 .arg("reason", "linux-seccomp")
@@ -508,7 +585,12 @@ pub fn verify(spec: &FencePlan, command: &str) -> FenceVerdict {
     }
     // 两条路都试一遍：自检说机制有效却装不上 = 我们写错了，如实归到 Broken。
     let fs = install_rules(spec, command);
-    let net = if spec.net.on() { Ok(()) } else { install_net() };
+    // `Local` 的网络边界由命名空间提供：这一档不装 seccomp 的 socket 过滤器（装了连宿主侧的 dial 也会被挡）。
+    let net = if spec.net.on() || spec.net.is_local() {
+        Ok(())
+    } else {
+        install_net()
+    };
     match (fs, net) {
         (Ok(()), Ok(())) => FenceVerdict::Enforced,
         (Err(e), _) => FenceVerdict::Broken(
@@ -532,8 +614,12 @@ fn install_filesystem(spec: &FencePlan, command: &str) -> Result<(), String> {
     install_rules(spec, command)
 }
 
-/// 装规则（自检由调用方先做）：走到这里才失败 = 规则/安装步骤写错，一律带稳定标记。
-fn install_rules(spec: &FencePlan, command: &str) -> Result<(), String> {
+/// 目的：按装好的计划造出 Landlock ruleset（含全部规则），把 fd 交给调用方——**不 restrict 自己**。
+/// 约束：回环中继档要用它：规则在本进程构造（本模块是唯一懂 Landlock 的地方），应用发生在容器内的子进程里，
+///   因为子进程要先写 id 映射、再进围栏（顺序反过来会被自己的围栏挡住 `/proc`）。
+/// 返回：ruleset fd（调用方负责关）。
+/// 错误：自检由调用方先做；走到这里还失败 = 规则/安装步骤写错，一律带稳定标记。
+fn build_ruleset(spec: &FencePlan, command: &str) -> Result<i32, String> {
     let abi = abi_version().map_err(rules_rejected)?;
     let attr = RulesetAttr {
         handled_access_fs: mask_for(abi, RW_ALL | RO_ALL),
@@ -582,6 +668,12 @@ fn install_rules(spec: &FencePlan, command: &str) -> Result<(), String> {
     for (path, access) in &wanted {
         add_rule(fd, path, *access).map_err(rules_rejected)?;
     }
+    Ok(fd)
+}
+
+/// 目的：把造好的 ruleset 应用到**当前进程**，随后关掉 fd。
+/// 错误：Landlock 要求先设「不许再提权」；任一步失败都带稳定标记（自检过了还失败 = 我们写错了）。
+fn apply_ruleset(fd: i32) -> Result<(), String> {
     // Landlock 的前置条件：不许再提权。
     if unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } != 0 {
         return Err(rules_rejected(format!(
@@ -599,6 +691,19 @@ fn install_rules(spec: &FencePlan, command: &str) -> Result<(), String> {
         libc::close(fd);
     }
     Ok(())
+}
+
+/// 目的：普通档的「造好并立刻应用」——守门进程自己进围栏，命令原样继承。
+fn install_rules(spec: &FencePlan, command: &str) -> Result<(), String> {
+    apply_ruleset(build_ruleset(spec, command)?)
+}
+
+/// 目的：给中继进程本身补一条**单文件只读**授权——中继就是本产品的可执行文件，而它进了围栏之后才 `execve` 自己。
+/// 约束：不给这一条，容器内的中继会在 `execve` 上吃 `EACCES`；与 Windows 侧 `FencePart::Relay` 是同一条要求。
+fn grant_relay_exec(fd: i32) -> Result<(), String> {
+    let exe = env::current_exe()
+        .map_err(|e| rules_rejected(format!("取本产品可执行文件路径失败：{}", e)))?;
+    add_rule(fd, &exe, RO_ALL).map_err(rules_rejected)
 }
 
 fn add_rule(ruleset_fd: i32, path: &Path, access: u64) -> Result<(), String> {
@@ -657,9 +762,9 @@ impl super::Confine for Backend {
     fn effective_paths(&self, fs: bool, net: bool, write_allowed: bool) -> (bool, bool) {
         effective_paths(fs, net, write_allowed)
     }
-    /// 目的：本平台没有回环中继：`Local` 由守门进程拒绝，不降级成回环全通。
+    /// 目的：本平台能落端口级中继（netns 只留回环 + 宿主侧按清单转发）——按本机事实判，不按平台写死。
     fn local_relay(&self) -> bool {
-        false
+        local_relay()
     }
 
     fn run(

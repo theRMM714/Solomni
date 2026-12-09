@@ -108,8 +108,8 @@ pub fn launcher(exe: &Path, job: &FenceJob, command: &str) -> Command {
 /// 约束：拿不到通道（接不上）就只剩退出码，父进程按「未知」处理——不在这里编造结论。
 pub fn run_fenced(job: &FenceJob, command: &str) -> i32 {
     let report = Sink::attach(job.report.as_deref(), job.channel.as_deref());
-    // 回环中继是平台能力：不支持的平台**拒绝执行**，不降级成回环全通——
-    // 这些平台的 net=off 本来就放行本地回环，按 off 落下去会把宿主回环上的一切（含产品端口）一起送出去。
+    // 回环中继是**本机**能力（Windows 看容器，Linux 看建不建得出 netns）：落不下去就拒绝执行，
+    // 不降级成「按 off 跑」——那会把宿主回环上的一切（含产品端口）一起送出去。
     if job.plan.net.is_local() && !backend().local_relay() {
         report.refused(Piece::Net, Cause::NoRelay);
         return FENCE_FAILED;

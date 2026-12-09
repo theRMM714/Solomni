@@ -110,7 +110,7 @@
 | `src/kernel/detail/confine/prep/windows.rs` | `prep` 的 Windows 后端：围栏授权准备、按次回收与机器级预授的转交 |
 | `src/kernel/detail/confine/prep/other.rs` | `prep` 的非 Windows 后端：没有机器级预授时如实返回未支持，退役为空操作 |
 | `src/kernel/detail/confine/tests.rs` | 围栏机制的单元测试：环境注入、安装目录上溯、Windows 程序名改写、作业 JSON、解释器解析、node realpath 与租约归属 |
-| `src/kernel/detail/confine/linux.rs` | Linux 围栏后端：Landlock 按计划的授予强制可达范围（`Write` 可写、`Read` 只读、其余拒绝），seccomp 在 `net` 关时拒绝非本地 socket；机制不可用时如实降级 |
+| `src/kernel/detail/confine/linux.rs` | Linux 围栏后端：Landlock 按计划的授予强制可达范围（`Write` 可写、`Read` 只读、其余拒绝），seccomp 在 `net` 关时拒绝非本地 socket；机制不可用时如实降级。`net=Local` 走另一条路：规则在本进程构造、由容器内的中继应用（顺序颠倒会让中继写不动 `/proc/self/uid_map`），并给中继自己一条单文件只读授权（同 Windows 的 `FencePart::Relay`），网络边界由 netns 给出、**不装** seccomp 的 socket 过滤器；`local_relay()` 按本机事实答（建不出 netns 就拒绝执行，不降级成回环全通） |
 | `src/kernel/detail/confine/macos.rs` | macOS 围栏后端：生成 seatbelt profile（默认拒绝，再按计划的授予逐条放行运行基线与可写根；按 `net` 放行 `network-outbound` / 拒绝）交 `sandbox_init` 装上，装不上如实降级 |
 | `src/kernel/detail/confine/other.rs` | 其他平台后端：如实降级——只保证超时与整棵进程树终止，绝不作有文件系统围栏的假装 |
 | `src/kernel/detail/confine/windows.rs` | Windows 围栏后端入口：按 agent 派生 AppContainer SID 并编排授权（逐条写 ACL 在 `acl`、容器内启动在 `container`、写台账在 `ledger`），产出 `FencePrep` 与围栏执行 |
@@ -119,8 +119,9 @@
 | `src/kernel/detail/confine/windows/tests/container.rs` | 容器内真机往返用例族：叶子读得到写得到、父目录内容列不到、模块只读、绝对路径程序、按次临时目录与并发隔离 |
 | `src/kernel/detail/confine/windows/tests/grant.rs` | 围栏授权用例族：落点清单与 STAT 祖先、权限位覆盖、写后核对、台账归属与撤销、失败回滚、完整性标签挡写 |
 | `src/kernel/detail/confine/windows/tests/workspace.rs` | 视图盘用例：容器 cwd 落在映射盘符 |
-| `src/kernel/detail/container.rs` | 容器身份与容器内启动的门面：内部协议旗 `RELAY_FLAG` 只有这一处字面量；容器启动只有 Windows 有实现（`src/kernel/detail/container/windows.rs`），其余平台走 `src/kernel/detail/container/other.rs` 的如实拒绝；中继里不分平台的那部分在 `src/kernel/detail/container/relay.rs` |
-| `src/kernel/detail/container/other.rs` | 容器能力的非 Windows 后端：回环中继入口如实拒绝（`FENCE_FAILED`），不假装有容器 |
+| `src/kernel/detail/container.rs` | 容器身份与容器内启动的门面：内部协议旗 `RELAY_FLAG` 只有这一处字面量；Windows 落 AppContainer（`src/kernel/detail/container/windows.rs`）、Linux 落 netns（`src/kernel/detail/container/linux.rs`），没这套机制的平台走 `src/kernel/detail/container/other.rs` 的如实拒绝；中继里不分平台的那部分在 `src/kernel/detail/container/relay.rs` |
+| `src/kernel/detail/container/linux.rs` | Linux 的容器面：进 netns（先试裸 `CLONE_NEWNET`，无特权再叠 `CLONE_NEWUSER` 并写**一次** id 映射——映射文本必须在 `unshare` 之前算，之后 `geteuid()` 回的是溢出号）、用原生 `ioctl` 拉起回环、绑完端口再 `capset` 丢能力；中继进程绑 `127.0.0.2:<端口>`、起命令、按帧双向转发；宿主事实走 `/proc`（`net/tcp` 的 LISTEN inode → `/*/fd` 找 pid、`/*/stat` 取父、`/*/exe` 取镜像）；`relay_available()` 在 fork 出的子进程里自检「本机建不建得出 netns」 |
+| `src/kernel/detail/container/other.rs` | 没有容器面的平台的占位（macOS 与其余）：回环中继入口如实拒绝（`FENCE_FAILED`），不假装有容器 |
 | `src/kernel/detail/container/relay.rs` | 回环中继的平台无关部分：帧协议（`OPEN` / `DATA` / `CLOSE` / `REFUSE`、帧头与单帧上限）、宿主侧按帧转发与真正 dial 前的两道校验（端口清单 + 非产品端口）、端口归属判据（监听者 pid 落在本产品进程树里，或它跑的就是本产品这个可执行文件——不靠端口表）；平台只经 `HostFacts` 补「谁在听 / 进程父子 / 进程镜像」三样事实，中继命令行与端口串的写法也只这一处 |
 | `src/kernel/detail/container/windows/relay.rs` | Windows 回环中继的两端：宿主侧建可继承的匿名管道、在容器身份下拉起中继并把两端交给共享转发；容器侧绑 `127.0.0.2:<端口>`、起真正的命令、按帧回传。帧协议与端口归属判据取 `src/kernel/detail/container/relay.rs`，本文件只补 Windows 的宿主事实（TCP 表按地址筛、Toolhelp32 父子、进程镜像）与句柄继承 |
 | `src/kernel/detail/container/windows.rs` | Windows 容器围栏的启动面：AppContainer 档案与 SID、本产品能力 SID（`solomni.fence.baseline` → `S-1-15-3-*`，profile 与令牌两处都声明）、`net` 对应的 internetClient 能力、UTF-16 转换、system shell 与 kill-on-close 作业对象、容器内启动（`container_command` / `spawn_in_container` / `wait_and_reap` 三个零件，回环中继也复用） |

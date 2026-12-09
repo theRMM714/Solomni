@@ -38,7 +38,7 @@
 - 模块可以只收窄网络：声明 `permissions.net: off` 的模块，它那次调用的 `FencePlan.net` 被收到 `Off`——会话放行网络时也照样断网。
 - 档位名不描述「能读哪里」——没有那样的档位，也没有逐工具决定。
 - `FencePlan.net` 还有第三态 `Local { ports }`：它**不是档位**，而是一次调用的显式例外——`shell` 的 `local_ports` 让容器里的 `127.0.0.2:<端口>` 经中继到达宿主的 `127.0.0.1:<端口>`，清单外连不上，产品自己监听的端口一律拒（判据是「监听者落在本产品进程树里，或它跑的就是本产品这个可执行文件」（用户另起的实例也算），不靠端口表：`src/kernel/detail/container/relay.rs`）。
-- 只有 Windows 后端把 `Local` 落得下去（`Confine::local_relay` → `true`）；其它平台给了 `local_ports` 就在守门进程里拒绝执行，**不**降级成回环全通（那等于把宿主回环上的产品端口一起送出去，`src/kernel/detail/confine/job.rs`）。
+- Windows 与 Linux 后端把 `Local` 落得下去；`Confine::local_relay` 给的是**本机**答案（Linux 上等于「这台机器建不建得出网络命名空间」），答不出 `true` 就在守门进程里拒绝执行，**不**降级成回环全通（那等于把宿主回环上的产品端口一起送出去，`src/kernel/detail/confine/job.rs`）。
 
 ## 二、固定授予（不经权限判定）
 

@@ -24,6 +24,8 @@ const RULES = [
     allow: {
       "src/kernel/detail/container/windows/relay.rs":
         "容器内回环中继绑 127.0.0.2（同一条回环上的另一个地址），不是产品端口",
+      "src/kernel/detail/container/linux.rs":
+        "容器内回环中继在 netns 里绑 127.0.0.2（工具侧口径与 Windows 一致），不是产品端口",
     },
   },
   {

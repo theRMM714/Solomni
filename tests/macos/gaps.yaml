@@ -62,12 +62,15 @@
   scope: macos
   level: T4
   why: |
-    同 Linux：shell 的 local_ports 需容器内回环中继（127.0.0.2:<端口> → 宿主 127.0.0.1:<端口>，清单外与产品端口拒）。
-    Windows 已落地；macOS 侧未实现。seatbelt 没有端口维度（不能像 netns 那样精确到端口），需另设用户态中继。
+    shell 的 local_ports 要容器内回环中继（127.0.0.2:<端口> → 宿主 127.0.0.1:<端口>，清单外与产品端口拒）。
+    Windows 与 Linux 都已落地（帧协议与端口归属判据已抽成共用件，Linux 用只留回环的 netns 做隔离）；
+    macOS 侧未实现——seatbelt 没有端口维度，挡不住直连宿主回环，需要另一种隔离手段配合用户态中继。
   how: |
-    参照 Windows 的用户态中继：容器内 bind 127.0.0.2:<端口>，宿主按清单 dial 127.0.0.1:<端口>，继承管道传帧
-    （帧协议见 src/kernel/detail/container/windows/relay.rs）；端口清单宿主侧校验、产品端口按监听者 pid 判。
-    seatbelt 下回环地址的可达与隔离方式需 macOS 真机钉定。
+    1) 隔离手段先在 macOS 真机钉定：seatbelt 的 network* 只能整档放行/拒绝，没有 per-port，也不区分回环与公网；
+       候选是「拒绝 network-outbound + 中继用继承的管道搬字节」，需实测工具连 127.0.0.1:<端口> 是否被挡住；
+    2) 中继两端接进已抽出的共用件：实现 HostFacts 的三样宿主事实（macOS 没有 /proc，要用 proc_listpids +
+       proc_pidfdinfo 查监听者与进程父子、sysctl 或 proc_pidpath 查镜像），管道传帧与端口判据直接复用；
+    3) 中继进程要进沙箱，参照 Windows 的 FencePart::Relay 补一条单文件只读授权。
   accept: |
     macOS 真机探针：容器内自起服务自连经中继通；清单外端口连不上；产品端口在容器内不可达。
-  blocked_by: 缺少 macOS 侧实现（seatbelt 无端口维度，需用户态中继）；需要一台 macOS 真机
+  blocked_by: 缺少 macOS 侧实现（隔离手段未钉定）；需要一台 macOS 真机

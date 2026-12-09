@@ -78,8 +78,11 @@ impl SandboxPolicy for HostPolicy {
             PolicyCapability::ProcessTree,
             PolicyCapability::EnvWhitelist,
         ];
-        if crate::kernel::api::platform::IS_WINDOWS {
+        // 端口级回环中继是**本机**能力（Linux 要看这台机器建不建得出 netns），不是按平台写死的常量。
+        if crate::kernel::api::fence::local_relay_available() {
             capabilities.push(PolicyCapability::NetLocalPorts);
+        }
+        if crate::kernel::api::platform::IS_WINDOWS {
             // 容器围栏靠给目标目录写访问控制项成立：只授本产品拥有的目录，外部目录不能当共享区。
             capabilities.push(PolicyCapability::TargetAcls);
         }
