@@ -181,6 +181,7 @@ pub(crate) fn work(name: &str, kind: &str, modules: &[&str]) -> WorkSpec {
         }]
     };
     WorkSpec {
+        context_docs: None,
         freshness: None,
         bench: None,
         name: name.to_string(),

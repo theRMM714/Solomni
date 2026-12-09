@@ -312,14 +312,17 @@ impl AppSettings {
 /// 约束：条目是**工作根下的相对路径**（斜杠分隔，与读事实 / `scan_under` 同一口径）——
 ///   不许绝对路径、盘符、`\`、`.` / `..` 组件、首尾空白与重复条目；条数上限 16。
 pub fn validate_context_docs(app: &AppSettings) -> Result<(), String> {
-    if app.context_docs.len() > 16 {
-        return Err(format!(
-            "context_docs 最多 16 条（现在是 {}）",
-            app.context_docs.len()
-        ));
+    validate_context_list(&app.context_docs)
+}
+
+/// 目的：校验一份约定文档名单本身（登记处默认与建会话时用户选的名单共用这一把尺子）。
+/// 约束：写法见 `validate_context_docs`；调用方给什么就判什么，不掺默认值。
+pub fn validate_context_list(docs: &[String]) -> Result<(), String> {
+    if docs.len() > 16 {
+        return Err(format!("context_docs 最多 16 条（现在是 {}）", docs.len()));
     }
     let mut seen: std::collections::BTreeSet<&str> = Default::default();
-    for doc in &app.context_docs {
+    for doc in docs {
         if doc.trim() != doc.as_str() {
             return Err(format!("context_docs 条目不能带首尾空白：{doc}"));
         }

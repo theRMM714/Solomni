@@ -296,6 +296,7 @@ fn single_mode_merges_multiple_agents_into_one_transient() {
     let (opened, _) = faces
         .work
         .create_work(WorkSpec {
+            context_docs: None,
             freshness: None,
             bench: None,
             name: "组合".to_string(),
@@ -1226,6 +1227,7 @@ fn create_work_takes_the_context_freshness_chosen_in_the_wizard() {
     let opened = faces
         .work
         .create_work(WorkSpec {
+            context_docs: None,
             freshness: Some((true, 60)),
             ..single_work("w-fresh-wizard", &["a"])
         })
@@ -1337,5 +1339,71 @@ fn explain_tools_reports_the_face_the_session_would_hand_out() {
         v["orphans"].as_array().map(Vec::len),
         Some(0),
         "没有孤儿 id"
+    );
+}
+
+/// 目的：约定文档名单在**建会话时**落成一份具体名单——未选取登记处默认，选了用这一份，改登记处不回溯。
+/// 约束：写法不合法的名单要拒绝创建且什么都不留（注入是发生过的事实，落盘必须是定稿的那一份）。
+#[test]
+fn context_docs_resolve_into_root_meta_at_creation() {
+    let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
+    // 登记处默认只认 CLAUDE.md：走生产那条设置动作（部分更新）。
+    let set = |docs: serde_json::Value| {
+        faces
+            .actions
+            .act(ActionCall {
+                id: "set_settings".to_string(),
+                args: serde_json::json!({ "context_docs": docs }),
+                caller: Caller::User,
+                out: Output::Final,
+            })
+            .expect("改设置")
+    };
+    set(serde_json::json!(["CLAUDE.md"]));
+    assert_eq!(
+        faces.registry.settings().expect("读设置").context_docs,
+        vec!["CLAUDE.md".to_string()],
+        "设置动作要落进登记处"
+    );
+
+    // 创建时没选：名单取登记处默认，落进工作根 meta。
+    let (opened, _) = faces
+        .work
+        .create_work(single_work("w-default", &["a"]))
+        .expect("建会话");
+    let (meta, _) = faces.history.open(&opened.sid).expect("读 meta");
+    assert_eq!(
+        meta.context_docs,
+        vec!["CLAUDE.md".to_string()],
+        "创建时没选就用登记处默认"
+    );
+
+    // 创建时选了：落用户这一份具体名单。
+    let mut picked = single_work("w-picked", &["a"]);
+    picked.context_docs = Some(vec!["AGENTS.md".to_string(), "notes/x.md".to_string()]);
+    let (opened, _) = faces.work.create_work(picked).expect("建会话");
+    let (meta, _) = faces.history.open(&opened.sid).expect("读 meta");
+    assert_eq!(
+        meta.context_docs,
+        vec!["AGENTS.md".to_string(), "notes/x.md".to_string()],
+        "用户选的名单要原样落盘"
+    );
+
+    // 之后改登记处不回溯已建会话：落的是定稿的那一份，不是对登记处的引用。
+    set(serde_json::json!(["OTHER.md"]));
+    let (after, _) = faces.history.open(&opened.sid).expect("读 meta");
+    assert_eq!(
+        after.context_docs, meta.context_docs,
+        "改登记处不影响已建会话（名单是定稿事实）"
+    );
+
+    // 写法不合法的名单：创建被拒，且什么都不留。
+    let mut bad = single_work("w-bad", &["a"]);
+    bad.context_docs = Some(vec!["/etc/passwd".to_string()]);
+    let err = faces.work.create_work(bad).unwrap_err();
+    assert!(err.contains("context_docs"), "绝对路径要拒绝创建：{}", err);
+    assert!(
+        !faces.work.exists("w-bad").expect("查占用"),
+        "创建失败什么都不留"
     );
 }

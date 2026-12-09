@@ -50,6 +50,7 @@ fn provider() -> Provider {
 
 fn meta(name: &str) -> SessionMeta {
     SessionMeta {
+        context_docs: Vec::new(),
         usage_totals: Default::default(),
         context_freshness: false,
         freshness_keep_percent: 80,

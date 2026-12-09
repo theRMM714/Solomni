@@ -26,6 +26,7 @@ use std::path::PathBuf;
 /// 一条最小会话 meta：权限段与工作台声明由调用方按需覆盖。
 fn meta(name: &str, parent: Option<&str>, tier: Side, kind: &str) -> SessionMeta {
     SessionMeta {
+        context_docs: Vec::new(),
         usage_totals: Default::default(),
         context_freshness: false,
         freshness_keep_percent: 80,

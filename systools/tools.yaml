@@ -308,10 +308,15 @@ tools:
       freshness_keep_percent:
         type: integer
         desc: 仅人经呈现层可用：过期内容保底百分比 0–90（前这么多内容原样保留，只替换其后的过期读）；省略 = 80，只有 context_freshness 为真时才生效
+      context_docs:
+        type: array
+        desc: |-
+          仅人经呈现层可用：这条会话注入哪些约定文档（工作根下的相对路径数组，如 ["CLAUDE.md","AGENTS.md"]）；
+          省略 = 用设置里的 context_docs 默认；空数组 = 不注入任何约定文档
       request_id:
         type: string
         desc: 幂等标识（核心代理必填）：同一个 request_id 重放不会重复创建
-    human: [sandbox, workspace, root, permission, context_freshness, freshness_keep_percent]
+    human: [sandbox, workspace, root, permission, context_freshness, freshness_keep_percent, context_docs]
   create_workspace:
     desc: |
       先建一个工作区（会话的父实体：共享区、版本库与它下面的全部会话树都在这里），再往里建会话。
@@ -912,6 +917,7 @@ tools:
       compact_at_percent: { type: integer, min: 0, max: 100, desc: 上下文用到百分之多少就压缩 }
       compact_keep_percent: { type: integer, min: 0, max: 100, desc: 压缩时至少保留最近百分之多少的模型窗口（0 = 只留摘要） }
       compact_model: { type: string, desc: 压缩用模型 id；空 = 会话同模型 }
+      context_docs: { type: array, desc: "约定文档名单（字符串数组，工作根下的相对路径，最多 16 条）：只作**新建会话**的缺省，改它不影响已开会话；空数组 = 默认不注入" }
       discuss_remind_cap: { type: integer, min: 0, desc: 一轮内最多提醒几次 }
       prompt_history: { type: integer, min: 0, max: 50, desc: 保留最近多少次实际发给供应商的请求（0 = 关闭并清空） }
       max_guests: { type: integer, min: 0, desc: 虚拟机档同时最多几台 guest（0 = 不限制） }

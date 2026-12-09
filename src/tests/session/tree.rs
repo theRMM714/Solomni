@@ -20,6 +20,7 @@ pub(crate) fn child_edit_writes_back_to_the_agent_roster() {
         Default::default(),
     );
     let child = SessionMeta {
+        context_docs: Vec::new(),
         usage_totals: Default::default(),
         context_freshness: false,
         freshness_keep_percent: 80,
@@ -95,6 +96,7 @@ pub(crate) fn tree_wide_module_overlap_is_allowed_on_child_edit() {
         Default::default(),
     );
     let child = SessionMeta {
+        context_docs: Vec::new(),
         usage_totals: Default::default(),
         context_freshness: false,
         freshness_keep_percent: 80,
@@ -646,6 +648,7 @@ pub(crate) fn guest_lease_follows_the_tier_and_the_proxy_root() {
         };
         let (sandbox, facts) = crate::tests::builders::sandbox_of(&spec);
         SessionMeta {
+            context_docs: Vec::new(),
             usage_totals: Default::default(),
             context_freshness: false,
             freshness_keep_percent: 80,

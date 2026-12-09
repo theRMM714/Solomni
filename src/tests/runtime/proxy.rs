@@ -540,6 +540,7 @@ pub(crate) fn a_finished_child_notifies_the_proxy_without_dumping_its_transcript
     let child = handle
         .call(|core| {
             let spec = d::NewSession {
+                context_docs: None,
                 freshness: None,
                 kind: SINGLE.to_string(),
                 agents: vec![AgentMeta {
@@ -664,6 +665,7 @@ pub(crate) fn the_proxy_identity_is_the_role_prompt() {
 pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
     let (handle, faces) = super::super::ops_with(vec![], vec![]);
     let spec = crate::units::business::work::api::WorkSpec {
+        context_docs: None,
         freshness: None,
         bench: None,
         name: "w-user-proxy".to_string(),
@@ -823,6 +825,7 @@ pub(crate) fn vm_proxy_root_shell_runs_in_the_shared_guest() {
     let faces = Faces::from_handle(&handle);
     let guest = crate::tests::test_guest("proxy-vm-shell");
     let spec = WorkSpec {
+        context_docs: None,
         freshness: None,
         bench: None,
         name: "w-proxy-vm-shell".to_string(),
@@ -883,6 +886,7 @@ pub(crate) fn proxy_session_exposes_context_usage() {
             .expect("起核心线程");
     let faces = Faces::from_handle(&handle);
     let spec = crate::units::business::work::api::WorkSpec {
+        context_docs: None,
         freshness: None,
         bench: None,
         name: "w-proxy-ctx".to_string(),
@@ -930,6 +934,7 @@ pub(crate) fn ai_created_child_inherits_the_proxy_environment() {
             let proxy = proxy.clone();
             move |core| {
                 let spec = d::NewSession {
+                    context_docs: None,
                     freshness: None,
                     kind: SINGLE.to_string(),
                     agents: vec![AgentMeta {
@@ -1015,6 +1020,7 @@ pub(crate) fn proxy_creation_rejects_explicit_online_when_the_policy_cannot_reac
     let (_handle, faces) = super::super::ops_with(vec![], vec![]);
     // 无沙箱 + 不版本控制：策略没有出站能力，但因为选了联网档而要拒绝。
     let spec = crate::units::business::work::api::WorkSpec {
+        context_docs: None,
         freshness: None,
         bench: Some(crate::units::business::workbench::api::PLAIN_POLICY.to_string()),
         name: "w-online".to_string(),
