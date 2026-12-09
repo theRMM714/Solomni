@@ -28,6 +28,7 @@ fn validate_app(
         .map_err(|e| format!("settings.yaml 配置非法：{}", e))?;
     providers::validate_limit_settings(app)
         .map_err(|e| format!("settings.yaml 配置非法：{}", e))?;
+    providers::validate_context_docs(app).map_err(|e| format!("settings.yaml 配置非法：{}", e))?;
     // 思考目录：新目录必须自洽，且不能删掉仍被模型引用的档位（否则旧映射悬空）。
     validate_thinking_catalog(&app.thinking)
         .map_err(|e| format!("settings.yaml 配置非法：{}", e))?;
@@ -101,6 +102,8 @@ impl RegistryService {
         providers::validate_storage_settings(&settings.app)
             .map_err(|e| format!("settings.yaml 配置非法：{}", e))?;
         providers::validate_limit_settings(&settings.app)
+            .map_err(|e| format!("settings.yaml 配置非法：{}", e))?;
+        providers::validate_context_docs(&settings.app)
             .map_err(|e| format!("settings.yaml 配置非法：{}", e))?;
         providers::validate_thinking(&settings.models, &settings.app.thinking)
             .map_err(|e| format!("登记处配置非法：{}", e))?;

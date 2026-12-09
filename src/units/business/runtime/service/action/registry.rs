@@ -185,6 +185,11 @@ impl Handle {
                 .and_then(|v| v.as_str())
                 .map(|s| s.trim().to_string())
                 .unwrap_or_else(|| current.compact_model.clone()),
+            context_docs: match args.get("context_docs") {
+                Some(v) => serde_json::from_value::<Vec<String>>(v.clone())
+                    .map_err(|e| format!("settings.context_docs 配置非法：{}", e))?,
+                None => current.context_docs.clone(),
+            },
             prompt_history: match num("prompt_history") {
                 Some(v) => u8::try_from(v).map_err(|_| {
                     format!(

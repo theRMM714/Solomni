@@ -483,3 +483,62 @@ pub(crate) fn limit_settings_reject_impossible_budgets_and_map_to_admission() {
     let err = core.registry_mut().set_app_settings(bad).unwrap_err();
     assert!(err.contains("0..=256"), "回环越界要拒：{}", err);
 }
+
+/// 目的：约定文档名单的默认值与条目校验（名单只是新建会话的缺省，写法要落得下、也读得回）。
+/// 约束：条目是工作根下的斜杠相对路径——绝对路径 / 盘符 / 反斜杠 / `..` / 首尾空白 / 重复 / 超条数都要拒。
+#[test]
+pub(crate) fn context_docs_default_to_two_conventions_and_reject_bad_entries() {
+    use crate::units::business::catalog::registry::api::AppSettings;
+
+    let app = AppSettings::default();
+    assert_eq!(
+        app.context_docs,
+        vec!["CLAUDE.md".to_string(), "AGENTS.md".to_string()],
+        "默认名单要覆盖两家主流命名，且 CLAUDE.md 在前"
+    );
+
+    let mut core = core_with(vec![module_of("a")], gw(BTreeMap::new(), vec!["[]".into()]));
+    core.registry_mut()
+        .set_app_settings(app.clone())
+        .expect("默认名单要存得下");
+
+    // 自定义条目（含子目录）合法；空名单也合法 = 这个工作区不注入任何约定文档。
+    for ok in [
+        vec!["AGENTS.md".to_string()],
+        vec!["AGENTS.md".to_string(), "docs/conventions.md".to_string()],
+        Vec::new(),
+    ] {
+        let mut good = app.clone();
+        good.context_docs = ok.clone();
+        core.registry_mut().set_app_settings(good).unwrap();
+        assert_eq!(
+            core.registry().app_settings().context_docs,
+            ok,
+            "要读得回同一份名单"
+        );
+    }
+
+    for (docs, why) in [
+        (vec!["/etc/passwd".to_string()], "绝对路径"),
+        (vec!["C:/repo/AGENTS.md".to_string()], "盘符"),
+        (vec!["..\\secrets.md".to_string()], "反斜杠"),
+        (vec!["notes/../x".to_string()], "dotdot 组件"),
+        (vec![" AGENTS.md".to_string()], "首尾空白"),
+        (
+            vec!["AGENTS.md".to_string(), "AGENTS.md".to_string()],
+            "重复条目",
+        ),
+        (vec!["".to_string()], "空条目"),
+    ] {
+        let mut bad = app.clone();
+        bad.context_docs = docs;
+        let err = core.registry_mut().set_app_settings(bad).unwrap_err();
+        assert!(err.contains("context_docs"), "{why} 要拒并点名键：{}", err);
+    }
+
+    // 条数上限 16。
+    let mut too_many = app.clone();
+    too_many.context_docs = (0..17).map(|i| format!("d{i}.md")).collect();
+    let err = core.registry_mut().set_app_settings(too_many).unwrap_err();
+    assert!(err.contains("16 条"), "超条数要拒：{}", err);
+}
