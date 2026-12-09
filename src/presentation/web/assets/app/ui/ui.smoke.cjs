@@ -1,4 +1,4 @@
-/* 组件库冒烟：图标 / 按钮 / 表单 / 折叠 / toast / 菜单 / 弹层关闭判据 / 小卡片 / 统一悬停。
+/* 组件库冒烟：图标 / 按钮 / 表单 / 名单 chips / 折叠 / toast / 菜单 / 弹层关闭判据 / 小卡片 / 统一悬停。
  * 用法：node src/presentation/web/assets/app/ui/ui.smoke.cjs   （输出 UI-SMOKE-OK / FAIL）
  * 为什么需要：组件不经构建直接进浏览器，结构错了只有真机才看得出来；这里用最小桩 DOM 钉住形状。
  */
@@ -236,6 +236,31 @@ fire("focusin", { target: tipTarget });
 check("聚焦也开小卡片", menuRoot.children.length === tipBase + 1);
 fire("focusout", { target: tipTarget });
 check("失焦收起", menuRoot.children.length === tipBase);
+
+/* ---- 名单 chips（约定文档那类自由条目）：增删去重与空态 ---- */
+const seen = [];
+const chips = ui.chipList({ values: ["CLAUDE.md"], onChange: (v) => seen.push(v.slice()) });
+const findBy = (cls) => {
+  const out = [];
+  (function walk(n) { for (const c of (n.children || [])) { if (c.className === cls) out.push(c); walk(c); } })(chips.node);
+  return out;
+};
+check("名单：已选画成 chips", findBy("chip").length === 1 && findBy("chip")[0].children[0].textContent === "CLAUDE.md", findBy("chip").length);
+check("名单：带输入框与添加钮", findBy("chip-add-input").length === 1 && findBy("chip-add").length === 1);
+const chipInput = findBy("chip-add-input")[0];
+const chipAdd = findBy("chip-add")[0];
+chipInput.value = "  docs/STYLE.md  ";
+chipAdd.onclick();
+check("名单：去首尾空白后整份回调", JSON.stringify(seen.pop()) === JSON.stringify(["CLAUDE.md", "docs/STYLE.md"]), chips.get().join(","));
+chipInput.value = "CLAUDE.md";
+const beforeAdds = seen.length;
+chipAdd.onclick();
+check("名单：重复条目既不追加也不回调", seen.length === beforeAdds && chips.get().length === 2, chips.get().join(","));
+findBy("chip-x")[0].onclick();
+check("名单：移除后回调剩下的那一份", JSON.stringify(seen.pop()) === JSON.stringify(["docs/STYLE.md"]));
+chips.set([]);
+check("名单：空名单出空态而不是空壳", findBy("chip").length === 0
+  && chips.node.children.some((c) => c.className === "chip-list-empty"));
 
 if (failures.length) {
   console.log(failures.join("\n"));

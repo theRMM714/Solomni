@@ -17,7 +17,7 @@ export function createUi(g) {
     el: dom.el,
     ...icons,
     ...createButtons(dom, icons),
-    ...createForms(dom, overlays),
+    ...createForms(dom, overlays, icons),
     ...overlays,
   };
 }

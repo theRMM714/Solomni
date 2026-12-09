@@ -1407,3 +1407,73 @@ fn context_docs_resolve_into_root_meta_at_creation() {
         "创建失败什么都不留"
     );
 }
+
+/// 目的：建好之后改约定文档名单走 `set_context_docs`：**整份替换**、写在工作根，视图与配置页读同一份。
+/// 约束：非法条目与缺参数都拒绝且不改落盘事实；空数组是合法名单（一份都不跟踪），不等于"没改"。
+#[test]
+fn set_context_docs_action_replaces_the_list_wholesale() {
+    let handle = spawn(vec![module_of("a")], Vec::new());
+    let faces = Faces::from_handle(&handle);
+    let (opened, _) = faces
+        .work
+        .create_work(single_work("w-docs", &["a"]))
+        .expect("建会话");
+    let sid = opened.sid;
+    let act = |docs: serde_json::Value| {
+        faces.actions.act(ActionCall {
+            id: "set_context_docs".to_string(),
+            args: serde_json::json!({ "session_id": sid, "docs": docs }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+    };
+    let stored = || faces.history.open(&sid).expect("读 meta").0.context_docs;
+    let listed = || {
+        faces
+            .work
+            .session_views(&faces.history.list().expect("列历史"))
+            .expect("会话视图")
+            .into_iter()
+            .find(|v| v.sid == sid)
+            .expect("找到会话")
+            .context_docs
+    };
+    let configured = || faces.work.config(&sid).expect("配置页").context_docs;
+    assert_eq!(listed(), stored(), "列表视图与落盘名单同源");
+    assert_eq!(configured(), stored(), "配置页读的是同一份工作根名单");
+
+    act(serde_json::json!(["AGENTS.md", "notes/STYLE.md"])).expect("改名单");
+    assert_eq!(
+        stored(),
+        vec!["AGENTS.md".to_string(), "notes/STYLE.md".to_string()],
+        "整份替换：新名单原样落盘，顺序即注入顺序"
+    );
+    // 改名单会把子树会话从内存里丢掉（与思考档、过期替换同一口径），而列表视图只装内存里的会话：
+    // 所以先查读 meta 的配置页，再按 `activate` 打开一次查视图。
+    assert_eq!(configured(), stored(), "改完配置页读到新名单");
+    assert_eq!(
+        faces.runtime.activate(&sid).expect("打开会话").context_docs,
+        stored(),
+        "重新打开后列表视图跟着新名单"
+    );
+
+    act(serde_json::json!([])).expect("清空名单");
+    assert!(stored().is_empty(), "空数组 = 不跟踪任何约定文档");
+
+    let err = act(serde_json::json!(["../escape"])).expect_err("越出工作根的路径要拒绝");
+    assert!(
+        err.contains("context_docs"),
+        "错误要说清是哪一把尺子：{err}"
+    );
+    assert!(stored().is_empty(), "拒绝后落盘事实保持现值");
+
+    faces
+        .actions
+        .act(ActionCall {
+            id: "set_context_docs".to_string(),
+            args: serde_json::json!({ "session_id": sid }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect_err("缺 docs 要拒绝，不能当成空名单");
+}

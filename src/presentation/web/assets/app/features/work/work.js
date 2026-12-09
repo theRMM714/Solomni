@@ -207,6 +207,9 @@ function openContextCard(s, anchor) {
   }
   box.appendChild(popoverRow('过期占位符', on ? '开 · 保底 ' + keepPct + '%' : '关'));
   if (on) box.appendChild(popoverNote(freshnessNote(s.freshness_stats)));
+  // 跟踪中的约定文档（工作根名单）：只读呈现，编辑在会话配置的「上下文」区。
+  const docs = Array.isArray(s.context_docs) ? s.context_docs : [];
+  box.appendChild(popoverRow('约定文档', docs.length ? docs.join(' · ') : '不跟踪'));
   // 压缩的三项是**全局设置**：收成一条可点的小字，点进设置中心，不再占三行。
   const keep = Number((state.settings && state.settings.compact_keep_percent) || 0);
   const link = doc.createElement('div');

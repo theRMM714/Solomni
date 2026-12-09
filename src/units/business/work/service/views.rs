@@ -233,14 +233,21 @@ impl Work {
                     };
                 let shell = turn.shell_view(&sid);
                 // 过期内容替换是**工作根**的会话级事实：子会话与工作根共享同一个开关与保底。
-                let (context_freshness, freshness_keep_percent) =
+                // 约定文档名单也在这份根 meta 里（子会话沿根共享同一份名单）：一次读齐三格。
+                let (context_freshness, freshness_keep_percent, context_docs) =
                     match work_root(self.history.as_ref(), &sid) {
                         Ok(root) => self
                             .history
                             .meta(&root)
-                            .map(|m| (m.context_freshness, m.freshness_keep_percent))
-                            .unwrap_or((false, 80)),
-                        Err(_) => (false, 80),
+                            .map(|m| {
+                                (
+                                    m.context_freshness,
+                                    m.freshness_keep_percent,
+                                    m.context_docs,
+                                )
+                            })
+                            .unwrap_or((false, 80, Vec::new())),
+                        Err(_) => (false, 80, Vec::new()),
                     };
                 // 最近一次发送视图的替换统计只活在活会话里：重建后为 None，面板就不显示这一行。
                 let freshness_stats = match turn.session(&sid) {
@@ -312,6 +319,7 @@ impl Work {
                     thinking,
                     context_freshness,
                     freshness_keep_percent,
+                    context_docs,
                     freshness_stats,
                     permission_narrowed,
                     permission_parent,

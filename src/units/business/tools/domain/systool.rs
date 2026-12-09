@@ -73,6 +73,7 @@ pub const HUMAN_ACTIONS: &[&str] = &[
     "set_permission_profile",
     "set_thinking",
     "set_context_freshness",
+    "set_context_docs",
     "edit_session",
     "upload",
     "restore_work_commit",

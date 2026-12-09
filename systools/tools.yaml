@@ -883,6 +883,15 @@ tools:
       session_id: { type: string, required: true, non_empty: true, desc: 会话 id（子会话也可以，作用在工作根上） }
       on: { type: boolean, desc: 开 / 关（省略 = 关） }
       keep_percent: { type: integer, desc: 保底百分比 0–90（0 = 不保底）；只接受 0–90，100 等于永不替换；省略 = 沿用现值 }
+  set_context_docs:
+    desc: 改这条工作（会话级）的约定文档名单（工作根下的相对路径数组，顺序即注入顺序）。写在工作根会话的 meta 上，子会话共享；生成中拒绝。名单是**意图**：新加进来的文档在它之后的第一个回合边界注入（盘上没有就这回合什么都不做，之后写出来会自动补上）；去掉的只是**停止跟踪**——已经注入过的正文仍是转录事实，要连正文一起撤掉得回档。
+    params:
+      session_id: { type: string, required: true, non_empty: true, desc: 会话 id（子会话也可以，作用在工作根上） }
+      docs:
+        type: array
+        required: true
+        desc: |-
+          约定文档相对路径数组（工作根下，如 CLAUDE.md、AGENTS.md），顺序即注入顺序；空数组 = 不再跟踪任何约定文档
   probe_model_tools:
     desc: 实测一条通道支不支持原生工具调用（两条最小请求）；结论写回登记处，三态如实报。
     params:

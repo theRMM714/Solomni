@@ -1,10 +1,11 @@
-//! 目的：会话的**约定文档**上下文——注入行、变化回执与它们的账本。
-//! 管：`DocSeen`（账本条目：整份指纹 + 可用于行差异的正文）、`note_context_doc`（建会话时的头部注入行）、
-//!   `note_context_doc_change`（回合边界追加的变化 / 删除回执）、账本的读与整体回填。
+//! 目的：会话的**约定文档**上下文——注入行、变化回执、名单与账本这两份事实，以及它们的收敛判据。
+//! 管：`DocSeen`（账本条目：整份指纹 + 可用于行差异的正文）、`DocAction`（名单与账本差集定出的每回合动作）、
+//!   `note_context_doc`（头部注入行）、`note_context_doc_change`（回合边界追加的变化 / 删除回执）、
+//!   名单的装入、账本的读与整体回填、`untrack_context_doc`（离开名单后停止跟踪）。
 //! 不管：文件怎么读（`workspace::api::Workspace::read_work` 与 `workbench` 的 `BenchDriver::doc_state`）、
-//!   什么时候判（`engine/driver.rs` 的 `sync_context_docs`）、名单从哪来（`session_model` 的 meta）。
+//!   什么时候判与判完做什么（`engine/driver.rs` 的 `sync_context_docs`）、名单从哪来（`session_model` 的 meta）。
 //! 联动：行仍是 `session.rs` 的 `inject_line` 落的（自成一条回复的口径只有一处）；
-//!   重建时由 `turn` 的 `replay_docs` 从转录回填，见 docs/session/session-model.md 二。
+//!   重建时由 `turn` 的 `replay_docs` 从转录回填、并按同一份名单过滤，见 docs/session/session-model.md 二。
 
 use crate::units::business::agentloop::domain::session::AgentSession;
 use crate::units::business::llm::api::Msg;
@@ -25,8 +26,68 @@ pub struct DocSeen {
     pub line: u64,
 }
 
+/// 目的：一回合开始时，某条约定文档该做的事——由**名单（意图）**与**账本（现状）**的差集定出，纯判据不碰盘。
+/// 约束：三条分支互斥且覆盖全部；执行方（`engine/driver.rs` 的 `sync_context_docs`）只照它问盘与落行，
+///   不再自己判"该不该管这一份"。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DocAction {
+    /// 目的：名单里有、账本里没有 → 读当前内容**注入**（会话中途才写出的文档、被回档截掉注入行的文档走这里）。
+    /// 约束：盘上没有或读不出正文时什么都不做，也不记账——下一回合照旧再试，所以"之后才写出的文档"能补上。
+    Inject,
+    /// 目的：名单与账本都有 → 按记录的整份指纹判变了没，变了才追加回执。
+    /// 参数：`sha256` 是上次记录的整份指纹；`body` 是上次注入的完整正文（被截断过 = None，两份长度不齐的 diff 会骗人）。
+    Check {
+        sha256: String,
+        body: Option<String>,
+    },
+    /// 目的：账本里有、名单里没有了 → **停止跟踪**（从账本去掉，不出任何转录行）。
+    /// 约束：已注入的正文仍是转录事实，不会因为离开名单而从上下文里消失；要连正文一起撤掉只能回档。
+    Untrack,
+}
+
 impl AgentSession {
-    /// 目的：把一份**约定文档**注入会话历史头部（建会话时按名单逐份调它）：
+    /// 目的：装入这条会话要跟踪的**约定文档名单**（工作根 meta 的副本；装配与重建时各设一次）。
+    /// 约束：顺序即注入顺序；名单是落盘事实的只读副本，不在会话内改（改名单走 `work` 的改配，丢掉内存会话重建）。
+    pub fn set_context_docs(&mut self, docs: Vec<String>) {
+        self.context_docs = docs;
+    }
+
+    /// 目的：本会话的约定文档名单。
+    pub fn context_docs(&self) -> &[String] {
+        &self.context_docs
+    }
+
+    /// 目的：定出这一回合对每条约定文档要做的事（名单优先按名单顺序，其后是"已不在名单里"的收尾）。
+    /// 约束：纯函数——只读名单与账本，不碰盘、不出行，所以实时与重建的判据必然同一条。
+    pub fn plan_context_docs(&self) -> Vec<(String, DocAction)> {
+        let mut out: Vec<(String, DocAction)> = Vec::new();
+        for path in &self.context_docs {
+            match self.docs.get(path.as_str()) {
+                None => out.push((path.clone(), DocAction::Inject)),
+                Some(d) => out.push((
+                    path.clone(),
+                    DocAction::Check {
+                        sha256: d.sha256.clone(),
+                        body: d.body.clone(),
+                    },
+                )),
+            }
+        }
+        for path in &self.docs.keys().cloned().collect::<Vec<String>>() {
+            if !self.context_docs.iter().any(|p| p == path) {
+                out.push((path.clone(), DocAction::Untrack));
+            }
+        }
+        out
+    }
+
+    /// 目的：停止跟踪一条约定文档（名单里去掉它之后记账本；不产生任何转录行）。
+    pub fn untrack_context_doc(&mut self, path: &str) {
+        self.docs.remove(path);
+    }
+
+    /// 目的：注入一份**约定文档**（建会话时按名单逐份调它；名单里之后才出现 / 被回档截掉的，
+    ///   由回合边界的 `DocAction::Inject` 走同一条路补上）：
     ///   上下文里是 user 角色（这些指令要够重，且请求至少要有一条 user），转录里是系统行（界面按系统行渲染）。
     /// 参数：`path` 是工作区里的斜杠相对路径；`body` 是注入的正文（可能只是开头一段）；
     ///   `sha256` 是**整份文件**的指纹；`size` 是完整字节数；`truncated` = 正文只是开头。

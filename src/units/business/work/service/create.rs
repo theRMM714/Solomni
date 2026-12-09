@@ -213,6 +213,7 @@ impl Work {
                     // 代理不特殊：用的仍是这次解析出来的执行环境（创建必选，没有缺省项）。
                     profile: spec.permission,
                     freshness: spec.freshness,
+                    docs: spec.context_docs.as_deref(),
                 },
             )?;
             if let Some(r) = rollback.take() {
@@ -636,6 +637,8 @@ impl Work {
                 // 过期清理是**落盘事实**：装配时按 meta 装回开关与保底，默认关。
                 s.set_context_freshness(meta.context_freshness);
                 s.set_freshness_keep_percent(meta.freshness_keep_percent);
+                // 名单也装进会话运行态：回合边界的收敛按它判（新建时没写出的文档之后能补上）。
+                s.set_context_docs(meta.context_docs.clone());
                 // 约定文档按名单顺序注入**历史头部**：建会话这一刻读盘定稿，落成转录里的系统行——
                 //   之后盘上怎么改都不动这一条（变化由后续回合的回执追加），重建只还原它。
                 opened.extend(inject_context_docs(
@@ -816,6 +819,7 @@ impl Work {
             sandbox,
             profile,
             freshness,
+            docs,
         } = seed;
         validate_work_name(name)?;
         if turn.holds(name) || self.history.load(name).is_ok() {
@@ -842,12 +846,20 @@ impl Work {
                 kind
             )
         })?;
+        // 名单与形态无关：用户在向导里选了代理形制也照样算数（与普通会话同一把尺子、同样落成具体名单）。
+        let doc_list = match docs {
+            Some(list) => {
+                crate::units::business::catalog::registry::api::validate_context_list(list)
+                    .map_err(|e| format!("创建被拒：{}", e))?;
+                list.to_vec()
+            }
+            None => registry.app_settings().context_docs,
+        };
         let mut meta = SessionMeta {
             usage_totals: Default::default(),
             context_freshness: freshness_on,
             freshness_keep_percent: freshness_keep,
-            // 代理会话没有创建向导那一屏选择：名单直接取登记处当前默认（同样落成具体名单）。
-            context_docs: registry.app_settings().context_docs,
+            context_docs: doc_list,
             name: name.to_string(),
             spec,
             delegate: false,

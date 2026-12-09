@@ -257,7 +257,8 @@ impl VersionService {
     /// 返回：与 `queries` 同序的判决；版本变了但读过的内容还在 = Shifted，内容变了 = Changed。
     /// 约束：判定失败一律按 Changed 处理（宁可供模型重读，也不供奉可能错的旧内容）。
     /// 目的：判一份约定文档（共享区主副本）相对上次记录变没变，变了给可进上下文的改动摘要。
-    /// 约束：判据是**整份内容指纹**；文件不在 = `Gone`；只有"上次正文完整未截断 + 这次也读到完整正文"
+    /// 约束：判据是**整份内容指纹**；文件不在 = `Gone`；`known` 传空串（这条还没注入过）时必然不是
+    ///   `Same`，返回的就是"当前内容"，调用方据此注入开头；只有"上次正文完整未截断 + 这次也读到完整正文"
     ///   才渲染 diff——两份长度不齐的 diff 会把没读到的尾巴报成删除。摘要超过 `DOC_DIFF_MAX_CHARS` 不给，
     ///   调用方退回"只报路径"。
     pub(super) fn doc_state(
@@ -276,8 +277,9 @@ impl VersionService {
         if now.hash == known {
             return Ok(DocState::Same);
         }
-        let complete = now.size <= cap;
-        // 扫描器已判过 UTF-8：`text` 就是解好的预览（None = 二进制或太大没读正文）。
+        // 扫描器已按 cap 取预览并判过**整份** UTF-8：`truncated` = 文件比 cap 长，正文只到开头
+        // （切在字符边界上）；`text` 为 None = 含 NUL 或不是 UTF-8，既不注入也不做 diff。
+        let complete = !now.truncated;
         let new = now.text.as_deref();
         let diff = match (old.filter(|_| complete), new.filter(|_| complete)) {
             (Some(o), Some(n)) => {
@@ -306,7 +308,8 @@ impl VersionService {
         Ok(DocState::Changed {
             sha256: now.hash,
             size: now.size,
-            body: new.filter(|_| complete).map(|s| s.to_string()),
+            text: now.text,
+            complete,
             diff,
         })
     }

@@ -328,6 +328,7 @@ impl WorkOps for FakeFaces {
         Ok(SessionConfig {
             context_freshness: false,
             freshness_keep_percent: 80,
+            context_docs: Vec::new(),
             sid: "w1".to_string(),
             kind: SINGLE.to_string(),
             started: true,
@@ -487,6 +488,7 @@ impl WorkOps for FakeFaces {
             .iter()
             .map(|h| SessionView {
                 freshness_keep_percent: 80,
+                context_docs: Vec::new(),
                 freshness_stats: None,
                 usage_totals: Default::default(),
                 sid: h.name.clone(),
@@ -635,6 +637,7 @@ impl RuntimeOps for FakeFaces {
         self.guard()?;
         Ok(SessionView {
             freshness_keep_percent: 80,
+            context_docs: Vec::new(),
             freshness_stats: None,
             usage_totals: Default::default(),
             sid: "w1".to_string(),

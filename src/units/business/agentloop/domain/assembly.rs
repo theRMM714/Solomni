@@ -129,8 +129,10 @@ pub struct RebuildSpec<'a> {
     pub reads: Vec<(u64, String, ReadFact)>,
     /// 目的：观察账本（写门禁的授权证据），重建后与实时一致。
     pub observations: Vec<ObservationFact>,
+    /// 目的：约定文档名单（工作根 meta 的副本）：重建后回合边界仍按它收敛，与实时同一条判据。
+    pub context_docs: Vec<String>,
     /// 目的：约定文档账本（路径 → 整份指纹与可用正文），重建后与实时一致。
-    /// 约束：由转录里的注入行 / 回执行派生（`replay_docs`），不另存一份落盘事实。
+    /// 约束：由转录里的注入行 / 回执行派生（`replay_docs`，按上面那份名单过滤），不另存一份落盘事实。
     pub docs: BTreeMap<String, crate::units::business::agentloop::api::DocSeen>,
     /// 目的：最近一次调用的用量（状态栏与压缩判定读它）。
     pub usage: Option<ContextUsage>,
@@ -152,6 +154,8 @@ pub struct ProxySpec<'a> {
     pub freshness: bool,
     /// 目的：过期内容保底百分比（0 = 不保底；与开关一样从工作根 meta 取）。
     pub freshness_keep_percent: u8,
+    /// 目的：约定文档名单（与开关一样从工作根 meta 取；顺序即注入顺序）。
+    pub context_docs: Vec<String>,
 }
 
 /// 目的：按这一会话的执行环境声明开一个执行面（本机 / 虚拟机都由策略给）；开不出来时给一个"什么都不跑"的句柄。
@@ -332,6 +336,7 @@ pub fn rebuild_single(ports: &SessionPorts, spec: RebuildSpec<'_>) -> AgentSessi
         &ports.compact,
         Some((spec.freshness, spec.freshness_keep_percent)),
     );
+    s.set_context_docs(spec.context_docs);
     s.set_docs(spec.docs);
     for (reply, body, fact) in spec.reads {
         s.note_read_at(body, reply, fact);
@@ -359,6 +364,8 @@ pub fn proxy_session(ports: &SessionPorts, spec: ProxySpec<'_>) -> AgentSession 
         &ports.compact,
         Some((spec.freshness, spec.freshness_keep_percent)),
     );
+    // 名单在建场与重建时装一次：之后盘上怎么改都由回合边界按它收敛（见 docs/session/session-model.md 二）。
+    s.set_context_docs(spec.context_docs);
     s
 }
 

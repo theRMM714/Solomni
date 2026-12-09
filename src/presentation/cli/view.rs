@@ -557,7 +557,7 @@ fn doc_line(l: &crate::units::business::transcript::api::LineView) -> Option<Str
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
     Some(format!(
-        "约定文档 {} · 全文 {} 字节{}（正文只进模型上下文）",
+        "约定文档 {} · 全文 {} 字节{}（正文只进模型，不在这里刷屏）",
         name,
         bytes,
         if cut { "，已截断" } else { "" }

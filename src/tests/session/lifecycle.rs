@@ -933,3 +933,245 @@ pub(crate) fn oversized_context_doc_keeps_whole_file_fingerprint() {
         doc.line.len()
     );
 }
+
+/// 目的：名单是**候选 + 意图**：建会话时盘上没有的那份，在它出现后的那个回合边界补注入，且只注入一次。
+/// 约束：没注入过 ≠ 一条事实——盘上没有时什么都不做也不记账（不谎报"已删除"），所以下一回合照样再试。
+#[test]
+pub(crate) fn context_doc_written_after_creation_gets_injected_later() {
+    let shared = std::path::PathBuf::from(s(&["default", "work"]));
+    let ws = Arc::new(InMemoryWorkspace::new());
+    let store = Arc::new(InMemoryWorkStore::new());
+    // 登记处默认名单是 CLAUDE.md + AGENTS.md：建会话时只有前者在盘上。
+    ws.seed_text("default", "CLAUDE.md", "规矩一\n");
+    store.seed(&shared, "CLAUDE.md", "规矩一\n");
+    let mut core = core_with_workspace_store(
+        vec![module_of("a")],
+        gw(
+            BTreeMap::new(),
+            vec![
+                "{\"type\":\"say\",\"text\":\"收到\"}".to_string(),
+                "{\"type\":\"say\",\"text\":\"再收到\"}".to_string(),
+            ],
+        ),
+        Arc::clone(&ws),
+        Arc::clone(&store),
+    );
+    let sid = core
+        .create_work(work("default", SINGLE, &["a"]))
+        .expect("建会话")
+        .sid;
+    let doc_lines = |core: &mut Core| -> Vec<String> {
+        core.history_read(&sid)
+            .expect("读历史")
+            .1
+            .lines()
+            .filter(|l| {
+                l.payload
+                    .as_ref()
+                    .and_then(|p| p.get("doc"))
+                    .and_then(|v| v.as_str())
+                    == Some("AGENTS.md")
+            })
+            .map(|l| l.line.clone())
+            .collect()
+    };
+    let say = |core: &mut Core, text: &str| {
+        with_turn_io(|io, cancel, emit| {
+            core.turn.single_say(
+                &sid,
+                text,
+                io,
+                cancel,
+                emit,
+                core.registry.as_ref(),
+                core.probe.as_ref(),
+            )
+        })
+    };
+
+    // 第一回合：AGENTS.md 还不在盘上 → 不占行、不记账（名单里的缺项是常态，不是事实）。
+    say(&mut core, "第一句").expect("跑一回合");
+    assert!(doc_lines(&mut core).is_empty(), "盘上没有就不该注入");
+    assert!(
+        !core
+            .single_docs(&sid)
+            .expect("在内存里")
+            .contains_key("AGENTS.md"),
+        "没注入过就不进账本，否则下一回合不再试了"
+    );
+
+    // 这时把它写出来 → 下一回合补注入，落成与首次注入同一种行（带 doc/sha256，不带 changed）。
+    store.seed(&shared, "AGENTS.md", "第二条规矩\n");
+    say(&mut core, "第二句").expect("再跑一回合");
+    let lines = doc_lines(&mut core);
+    assert_eq!(lines.len(), 1, "补注入一条就够：{:?}", lines);
+    assert!(
+        lines[0].contains("[约定文档 · AGENTS.md]"),
+        "行首要报路径：{}",
+        lines[0]
+    );
+    let held = core.single_docs(&sid).expect("在内存里");
+    let seen = held.get("AGENTS.md").expect("补注入要记账");
+    assert_eq!(
+        seen.sha256,
+        crate::kernel::api::hash::content_hash("第二条规矩\n".as_bytes())
+    );
+    assert_eq!(
+        seen.body.as_deref(),
+        Some("第二条规矩\n"),
+        "完整注入过才留正文"
+    );
+    let dialogue = core.single_history(&sid).expect("会话在内存里");
+    assert!(
+        dialogue.iter().any(|m| m.content.contains("第二条规矩")),
+        "补注入的内容要真的进上下文"
+    );
+}
+
+/// 目的：回档把注入行截掉之后，名单还在 → 下一个回合**补回**这一份（回档是"退回去重来"，不是"忘掉这条约定"）。
+/// 约束：补回走与首次注入完全同一条路（同一种行、同样记账），所以重启前后判据一致。
+#[test]
+pub(crate) fn rewind_past_the_injection_reinjects_the_doc() {
+    let shared = std::path::PathBuf::from(s(&["default", "work"]));
+    let ws = Arc::new(InMemoryWorkspace::new());
+    let store = Arc::new(InMemoryWorkStore::new());
+    ws.seed_text("default", "CLAUDE.md", "规矩一\n");
+    store.seed(&shared, "CLAUDE.md", "规矩一\n");
+    let mut core = core_with_workspace_store(
+        vec![module_of("a")],
+        gw(
+            BTreeMap::new(),
+            vec!["{\"type\":\"say\",\"text\":\"收到\"}".to_string()],
+        ),
+        Arc::clone(&ws),
+        Arc::clone(&store),
+    );
+    let sid = core
+        .create_work(work("default", SINGLE, &["a"]))
+        .expect("建会话")
+        .sid;
+    let kept = |core: &mut Core| -> usize {
+        core.history_read(&sid)
+            .expect("读历史")
+            .1
+            .lines()
+            .filter(|l| {
+                l.payload
+                    .as_ref()
+                    .and_then(|p| p.get("doc"))
+                    .and_then(|v| v.as_str())
+                    == Some("CLAUDE.md")
+            })
+            .count()
+    };
+    assert_eq!(kept(&mut core), 1, "建会话时注入了这一份");
+
+    crate::tests::lifecycle::rewind(
+        &mut core,
+        &sid,
+        crate::units::business::lifecycle::api::RewindTarget::Delete(0),
+    )
+    .expect("回档到注入行之前");
+    assert_eq!(kept(&mut core), 0, "注入行按回复原子随回档截掉");
+    assert!(
+        core.single_docs(&sid).is_none_or(|d| d.is_empty()),
+        "就地回退要把被截掉的注入行从账本一起去掉"
+    );
+
+    with_turn_io(|io, cancel, emit| {
+        core.turn.single_say(
+            &sid,
+            "回档之后问一句",
+            io,
+            cancel,
+            emit,
+            core.registry.as_ref(),
+            core.probe.as_ref(),
+        )
+    })
+    .expect("跑一回合");
+    assert_eq!(kept(&mut core), 1, "名单还在 → 下一回合把它补回上下文");
+}
+
+/// 目的：把一份文档移出名单 = **停止跟踪**：不再报它的变化，重建后也不复活；已注入的正文仍是转录事实。
+/// 约束：改名单会丢掉内存会话按新名单重建（名单是落盘事实），所以断言都看落盘行与重建后的账本。
+#[test]
+pub(crate) fn dropping_a_doc_from_the_list_stops_tracking_it() {
+    let shared = std::path::PathBuf::from(s(&["default", "work"]));
+    let ws = Arc::new(InMemoryWorkspace::new());
+    let store = Arc::new(InMemoryWorkStore::new());
+    ws.seed_text("default", "CLAUDE.md", "规矩一\n");
+    store.seed(&shared, "CLAUDE.md", "规矩一\n");
+    let mut core = core_with_workspace_store(
+        vec![module_of("a")],
+        gw(
+            BTreeMap::new(),
+            vec![
+                "{\"type\":\"say\",\"text\":\"收到\"}".to_string(),
+                "{\"type\":\"say\",\"text\":\"再收到\"}".to_string(),
+            ],
+        ),
+        Arc::clone(&ws),
+        Arc::clone(&store),
+    );
+    let sid = core
+        .create_work(work("default", SINGLE, &["a"]))
+        .expect("建会话")
+        .sid;
+    assert!(
+        core.single_docs(&sid)
+            .expect("在内存里")
+            .contains_key("CLAUDE.md"),
+        "创建时按默认名单跟踪着"
+    );
+
+    core.set_context_docs(&sid, Vec::new()).expect("清空名单");
+
+    // 盘上改了：名单里已经没有它 → 一条回执都不追加，也不再注入。
+    store.seed(&shared, "CLAUDE.md", "规矩一\n规矩二\n");
+    with_turn_io(|io, cancel, emit| {
+        core.turn.single_say(
+            &sid,
+            "改过之后问一句",
+            io,
+            cancel,
+            emit,
+            core.registry.as_ref(),
+            core.probe.as_ref(),
+        )
+    })
+    .expect("跑一回合");
+    let (_, raw) = core.history_read(&sid).expect("读历史");
+    let tracked = raw
+        .lines()
+        .filter(|l| l.payload.as_ref().is_some_and(|p| p.get("doc").is_some()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        tracked.len(),
+        1,
+        "只剩建会话时那一条注入行：{:?}",
+        tracked.len()
+    );
+    assert!(
+        !tracked[0]
+            .payload
+            .as_ref()
+            .and_then(|p| p.get("changed"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
+        "不该追加变更回执"
+    );
+    assert!(
+        tracked[0].line.contains("规矩一"),
+        "停止跟踪不改已发出的行：已注入的正文仍是转录事实"
+    );
+
+    // 重建：账本按新名单过滤，被移出名单的文档不复活（复活就会重新报变化）。
+    core.turn
+        .ensure_session(&sid, core.registry.as_ref(), core.probe.as_ref())
+        .expect("重建");
+    assert!(
+        core.single_docs(&sid).expect("重建后的会话").is_empty(),
+        "名单外的事项不从转录复活"
+    );
+}

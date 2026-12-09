@@ -800,6 +800,34 @@ body {
 .mod-add:hover { border-color: var(--color-accent); }
 .mod-add:disabled { opacity: .5; cursor: not-allowed; }
 
+/* ---- 字符串名单（约定文档等）：已选 chips + 行内新增 ---- */
+.chip-list {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  border: 1px solid var(--color-border); border-radius: 8px; padding: 8px;
+  background: var(--color-surface-2);
+}
+.chip-list-empty { font-size: var(--fs-s); color: var(--color-text-dim); }
+.chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 4px 2px 8px; border: 1px solid var(--color-border); border-radius: 999px;
+  background: var(--color-surface); font-size: var(--fs-s);
+}
+.chip-x {
+  border: none; background: none; color: var(--color-text-dim);
+  cursor: pointer; font-size: var(--fs-base); line-height: var(--lh-none); padding: 0 2px;
+}
+.chip-x:hover { color: var(--color-err); }
+.chip-add-input {
+  flex: 1 1 120px; min-width: 120px; border: 1px solid var(--color-border); border-radius: 6px;
+  background: var(--color-surface); color: inherit; font: inherit; font-size: var(--fs-s); padding: 3px 8px;
+}
+.chip-add {
+  border: 1px dashed var(--color-border); background: none; color: var(--color-accent);
+  border-radius: 999px; padding: 3px 10px; font: inherit; font-size: var(--fs-s);
+  cursor: pointer; white-space: nowrap;
+}
+.chip-add:hover { border-color: var(--color-accent); }
+
 /* ---- 思考等级标签 + 模型档位映射行 ---- */
 .tag-editor { display: flex; flex-direction: column; gap: 6px; }
 .tag-editor .wf-inline { flex: 1 1 220px; min-width: 180px; align-items: center; }
