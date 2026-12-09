@@ -616,7 +616,7 @@ impl Work {
                     .workspace
                     .policy(&meta.workspace.id)
                     .unwrap_or_default();
-                let (mut s, opened) = turn.build_single(
+                let (mut s, mut opened) = turn.build_single(
                     registry,
                     a,
                     &chosen,
@@ -636,6 +636,14 @@ impl Work {
                 // 过期清理是**落盘事实**：装配时按 meta 装回开关与保底，默认关。
                 s.set_context_freshness(meta.context_freshness);
                 s.set_freshness_keep_percent(meta.freshness_keep_percent);
+                // 约定文档按名单顺序注入**历史头部**：建会话这一刻读盘定稿，落成转录里的系统行——
+                //   之后盘上怎么改都不动这一条（变化由后续回合的回执追加），重建只还原它。
+                opened.extend(inject_context_docs(
+                    self.workspace.as_ref(),
+                    self.log.as_ref(),
+                    &mut s,
+                    &meta,
+                ));
                 (Session::Single(s), opened)
             }
         } else {
@@ -889,6 +897,13 @@ impl Work {
         let done = (|| -> Result<(Session, Vec<SessionEvent>), String> {
             let mut session = turn.build_proxy(&meta, registry, probe)?;
             let mut events = Vec::new();
+            // 约定文档先落历史头部，再记授予——注入行要排在会话最前面。
+            events.extend(inject_context_docs(
+                self.workspace.as_ref(),
+                self.log.as_ref(),
+                &mut session,
+                &meta,
+            ));
             // 授予事实既是 meta 的 `delegation`（可重建），也留一条**可回放记录**：
             // 打开这条会话的人应当看得见"决定权是整块交出去的"，而不是只能去读 meta。
             events.extend(
@@ -927,4 +942,54 @@ impl Work {
         self.record_events(name, &mut events);
         Ok((name.to_string(), events))
     }
+}
+
+/// 目的：按 `meta.context_docs` 把约定文档读出来注入会话历史头部，返回要落盘与外送的行事件。
+/// 约束：文件不在就跳过（用户删了就是没有，不该因此让建会话失败）；解不出 UTF-8 的按二进制跳过；
+///   两者都记一行给人看的 `notice` 并打日志——不静默。超上限只注入开头并标 `truncated`，
+///   但指纹覆盖整份文件，后续回合据此照样判得出变没变（见 `AgentSession::note_context_doc`）。
+fn inject_context_docs(
+    workspace: &(dyn Workspace + Send + Sync),
+    log: &(dyn Log + Send + Sync),
+    s: &mut crate::units::business::agentloop::api::AgentSession,
+    meta: &crate::units::business::session_model::api::SessionMeta,
+) -> Vec<SessionEvent> {
+    let mut out: Vec<SessionEvent> = Vec::new();
+    for rel in &meta.context_docs {
+        let snip = match workspace.read_work(
+            &meta.workspace.id,
+            rel,
+            crate::units::business::session_model::api::CONTEXT_DOC_MAX_BYTES,
+        ) {
+            Ok(Some(v)) => v,
+            // 名单是**候选**：仓库里没有这一份是常态，直接跳过（不占行、也不打扰人），只留日志。
+            Ok(None) => {
+                log.info(
+                    "work::context-docs",
+                    &format!("约定文档不在，跳过注入：{}", rel),
+                );
+                continue;
+            }
+            Err(why) => {
+                log.warn(
+                    "work::context-docs",
+                    &format!("约定文档 {} 读不了：{}", rel, why),
+                );
+                out.extend(
+                    s.note_notice(&format!("约定文档 {} 读不了，这次没有注入：{}", rel, why)),
+                );
+                continue;
+            }
+        };
+        let Ok(body) = std::str::from_utf8(&snip.bytes) else {
+            log.warn(
+                "work::context-docs",
+                &format!("约定文档 {} 不是 UTF-8 文本，跳过注入", rel),
+            );
+            out.extend(s.note_notice(&format!("约定文档 {} 不是文本文件，没有注入", rel)));
+            continue;
+        };
+        out.extend(s.note_context_doc(rel, body, &snip.sha256, snip.size, snip.truncated));
+    }
+    out
 }

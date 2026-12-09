@@ -1,5 +1,5 @@
 //! 目的：工作区落盘——`data/workspaces/<工作区>/` 下的记录、共享区、版本库与会话树。
-//! 管：`workspace.yaml` 的读写与清点、目录骨架、每棵树的沙箱目录、文件清单与用量。
+//! 管：`workspace.yaml` 的读写与清点、目录骨架、每棵树的沙箱目录、共享区文件的读取、文件清单与用量。
 //! 不管：版本库提交语义（在 versions 单元）与会话 meta 的读写（在 session）；策略语义（在 workbench）。
 //! 联动：由 workspace 的 service.rs 持有（R12）；布局见 docs/session/session-model.md；写盘一律经内核的文件事务。
 
@@ -8,7 +8,7 @@ use crate::kernel::api::layout;
 use crate::units::business::workbench::api::{
     AreaUsage, WORKIGNORE, WORKIGNORE_SEED, WorkFiles, WorkRoots, WorkUsage,
 };
-use crate::units::business::workspace::domain::entity::WorkspaceTop;
+use crate::units::business::workspace::domain::entity::{WorkSnip, WorkspaceTop};
 use crate::units::business::workspace::domain::topology;
 use crate::units::business::workspace::ports::WorkspaceStore;
 use std::collections::{BTreeMap, HashMap};
@@ -311,6 +311,57 @@ impl WorkspaceStore for FsWorkspace {
         self.shared_root(top)
             .map(|shared| shared.join(name).exists())
             .unwrap_or(false)
+    }
+
+    fn read_work(
+        &self,
+        top: &WorkspaceTop,
+        rel: &str,
+        cap: u64,
+    ) -> Result<Option<WorkSnip>, String> {
+        let shared = self.shared_root(top)?;
+        // 斜杠相对写法按**组件**拼（不把 `/` 写进字符串再拼），空组件 / `.` / `..` 一律拒。
+        let mut path = shared.clone();
+        for c in rel.split('/') {
+            if c.is_empty() || c == "." || c == ".." {
+                return Err(format!("共享区路径写法不合法：{rel}"));
+            }
+            path = path.join(c);
+        }
+        // 只认普通文件：符号链接与目录都当"没有"——不把越界的口子留在跟随链接上。
+        let meta = match std::fs::symlink_metadata(&path) {
+            Ok(m) if m.is_file() => m,
+            Ok(_) => return Ok(None),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(format!("读共享区文件失败（{}）：{}", path.display(), e)),
+        };
+        // 流式读：整份喂给 SHA-256，正文只留前 `cap` 字节——大文件不整个进内存，指纹又覆盖全文。
+        let mut file = match std::fs::File::open(&path) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(format!("读共享区文件失败（{}）：{}", path.display(), e)),
+        };
+        use std::io::Read;
+        let mut digest = crate::kernel::api::hash::Sha256::new();
+        let mut bytes: Vec<u8> = Vec::new();
+        let mut chunk = [0u8; 64 * 1024];
+        loop {
+            let n = match file.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(format!("读共享区文件失败（{}）：{}", path.display(), e)),
+            };
+            digest.update(&chunk[..n]);
+            let room = (cap as usize).saturating_sub(bytes.len());
+            bytes.extend_from_slice(&chunk[..room.min(n)]);
+        }
+        Ok(Some(WorkSnip {
+            truncated: (bytes.len() as u64) < meta.len(),
+            size: meta.len(),
+            sha256: digest.finish_hex(),
+            bytes,
+        }))
     }
 
     fn shared_lock_path(&self, top: &WorkspaceTop) -> Result<Option<PathBuf>, String> {

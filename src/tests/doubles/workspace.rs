@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::units::business::workbench::api::{AreaUsage, WorkFiles, WorkRoots, WorkUsage};
-use crate::units::business::workspace::api::WorkspaceTop;
+use crate::units::business::workspace::api::{WorkSnip, WorkspaceTop};
 use crate::units::business::workspace::ports::WorkspaceStore;
 
 impl InMemoryWorkspace {
@@ -27,6 +27,14 @@ impl InMemoryWorkspace {
             .lock()
             .expect("锁")
             .insert(seed_key(name, area, rel), Vec::new());
+    }
+
+    /// 目的：在共享区放一份**有正文**的文件（约定文档注入要断言正文与整份指纹）。
+    pub(crate) fn seed_text(&self, name: &str, rel: &str, text: &str) {
+        self.files
+            .lock()
+            .expect("锁")
+            .insert(format!("{}/work/{}", name, rel), text.as_bytes().to_vec());
     }
 
     /// 目的：放一个**指定大小**的文件（用量断言用）：键与真实布局同构。
@@ -262,6 +270,36 @@ impl WorkspaceStore for InMemoryWorkspace {
             .lock()
             .expect("锁")
             .contains_key(&format!("{}/work/{}", top.id, name))
+    }
+
+    fn read_work(
+        &self,
+        top: &WorkspaceTop,
+        rel: &str,
+        cap: u64,
+    ) -> Result<Option<WorkSnip>, String> {
+        // 键与 write_work 同一套；路径写法的判据与真实实现一致，替身不能比真的宽松。
+        for c in rel.split('/') {
+            if c.is_empty() || c == "." || c == ".." {
+                return Err(format!("共享区路径写法不合法：{rel}"));
+            }
+        }
+        let all = match self
+            .files
+            .lock()
+            .expect("锁")
+            .get(&format!("{}/work/{}", top.id, rel))
+        {
+            Some(v) => v.clone(),
+            None => return Ok(None),
+        };
+        let take = (cap as usize).min(all.len());
+        Ok(Some(WorkSnip {
+            truncated: take < all.len(),
+            size: all.len() as u64,
+            sha256: crate::kernel::api::hash::content_hash(&all),
+            bytes: all[..take].to_vec(),
+        }))
     }
 
     fn shared_lock_path(&self, _top: &WorkspaceTop) -> Result<Option<std::path::PathBuf>, String> {

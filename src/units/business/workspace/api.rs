@@ -7,7 +7,7 @@
 
 /// 目的：工作区实体（`workspace.yaml` 的形状）——会话按 `id` 引用工作区，呈现层按它渲染。
 #[allow(unused_imports)] // 入站面：记录给调用方与测试取用
-pub use crate::units::business::workspace::domain::entity::WorkspaceTop;
+pub use crate::units::business::workspace::domain::entity::{WorkSnip, WorkspaceTop};
 
 /// 目的：工作区目录内的布局常量与路径函数（共享区落点、版本库、会话树）——落盘断言与探针只经这里拼。
 #[allow(unused_imports)] // 入站面：布局常量给测试与呈现层取用
@@ -158,6 +158,10 @@ pub trait Workspace: Send + Sync {
     fn write_work(&self, workspace: &str, name: &str, bytes: &[u8]) -> Result<(), String>;
     /// 目的：共享区下是否已有同名文件（上传同名冲突判定）。
     fn work_has(&self, workspace: &str, name: &str) -> bool;
+    /// 目的：读共享区（主副本）里一个斜杠相对路径的正文，最多取 `cap` 字节（约定文档注入用它）。
+    /// 约束：路径按组件拼，不许空组件 / `.` / `..`，不合法 = `Err`；文件不在或不是普通文件 = `Ok(None)`；
+    ///   读不动（权限、IO）如实 `Err`，不静默当成没有。
+    fn read_work(&self, workspace: &str, rel: &str, cap: u64) -> Result<Option<WorkSnip>, String>;
     /// 目的：工作区下已有的会话树名（`trees/` 下的目录名）。
     /// 约束：它是"这个工作区上还有没有会话"的唯一判据——删工作区只在这一列为空时允许；
     ///   「加入已有工作区」与侧栏分组也按它说明"这里挂着几棵树"。

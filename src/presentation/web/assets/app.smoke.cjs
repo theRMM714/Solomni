@@ -285,6 +285,31 @@ setTimeout(async () => {
       identityKept = String(p.who).indexOf("资料手 · agree") >= 0 && strict.children.indexOf(who) >= 0;
     } catch (e) { loadErrors.push("身份标题检查失败：" + e.message); }
   }
+  // 约定文档注入行：给人看的是一行摘要，全文默认折叠；普通系统行不受影响（照旧整段显示）。
+  if (!loadErrors.length) {
+    try {
+      const parts = vm.runInNewContext(
+        "lineParts({ kind: 'system', system: true, line: '[约定文档 · AGENTS.md]\\n规矩一\\n规矩二', reply: 0, payload: { doc: 'AGENTS.md', bytes: 40, truncated: true } })",
+        sandbox
+      );
+      const p = parts[0];
+      if (!p || String(p.cls).indexOf("doc") < 0) throw new Error("没走摘要样式：" + JSON.stringify(p));
+      if (String(p.text).indexOf("AGENTS.md") < 0 || String(p.text).indexOf("40") < 0) {
+        throw new Error("摘要没报出文件名与大小：" + p.text);
+      }
+      if (String(p.text).indexOf("只注入了开头") < 0) throw new Error("截断要写在摘要里：" + p.text);
+      if (p.docBody !== "规矩一\n规矩二") throw new Error("全文要剥掉行首的标记头：" + JSON.stringify(p.docBody));
+      const sess = { fold: {}, scroll: {} };
+      const block = vm.runInNewContext("lineBlock", sandbox)(p, sess, "7", false);
+      const hasFold = JSON.stringify(block.node, (k, v) => (k === "children" ? v.map((c) => c.tag || c.className) : v)).indexOf("details") >= 0;
+      if (!hasFold) throw new Error("全文没挂进默认折叠的块");
+      const plain = vm.runInNewContext(
+        "lineParts({ kind: 'system', system: true, line: '提醒正文', reply: 3 })[0]",
+        sandbox
+      );
+      if (plain.docBody) throw new Error("普通系统行不该有折叠正文");
+    } catch (e) { loadErrors.push("约定文档行折叠检查失败：" + e.message); }
+  }
   // **轮询取到事件后状态点必须是"已连接"**：这条钉住一个真实缺陷——轮询的状态刷新分支调了
   // 一个作用域外的函数（agent 登记弹窗内部的 renderList），每轮都抛 ReferenceError，
   // 被同一个 catch 当成"断线"，状态点因此一直红着，而服务其实好好的。

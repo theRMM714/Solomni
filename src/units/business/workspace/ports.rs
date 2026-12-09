@@ -5,7 +5,7 @@
 //! 联动：本端口只由 `service.rs` 持有（R12）；实现见 `detail/fs_workspace.rs`。
 
 use crate::units::business::workbench::api::{WorkFiles, WorkRoots, WorkUsage};
-use crate::units::business::workspace::domain::entity::WorkspaceTop;
+use crate::units::business::workspace::domain::entity::{WorkSnip, WorkspaceTop};
 use std::path::PathBuf;
 
 /// 目的：工作区**台账与目录**端口——一个工作区的记录、共享区、版本库与挂在它下面的会话树。
@@ -61,6 +61,14 @@ pub trait WorkspaceStore {
     fn write_work(&self, top: &WorkspaceTop, name: &str, bytes: &[u8]) -> Result<(), String>;
     /// 目的：共享区下是否已有同名文件（上传同名冲突判定）。
     fn work_has(&self, top: &WorkspaceTop, name: &str) -> bool;
+    /// 目的：读共享区（主副本）里一个斜杠相对路径的正文，最多 `cap` 字节（约定文档注入用它）。
+    /// 约束：只读普通文件；不在或不是普通文件 = `Ok(None)`；路径写法不合法或读不动 = `Err`。
+    fn read_work(
+        &self,
+        top: &WorkspaceTop,
+        rel: &str,
+        cap: u64,
+    ) -> Result<Option<WorkSnip>, String>;
     /// 目的：拿住该工作区共享区的**跨会话写闸**；`None` = 产品内共享区（已有按工作区 / 版本库的锁）。
     /// 约束：同一工作区的多棵树共用同一把锁；guard 要活到这次操作结束。
     fn shared_lock_path(&self, top: &WorkspaceTop) -> Result<Option<PathBuf>, String>;

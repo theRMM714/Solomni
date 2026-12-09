@@ -218,6 +218,8 @@ function lineBlock(p, s, key, live) {
     appendBody(el, p.text);
     txt = el.children[el.children.length - 1] || null;
   }
+  // 约定文档行：摘要之下挂一个默认折叠的全文块（点开才占版面，折叠状态走同一个 store）。
+  if (p.docBody) el.appendChild(toolDetail('看全文', p.docBody, s, key + ':doc', true));
   return { node: el, txt: txt, cot: cot };
 }
 

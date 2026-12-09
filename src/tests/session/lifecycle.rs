@@ -524,3 +524,111 @@ pub(crate) fn create_work_validates_user_choices() {
             .contains("不能包含")
     );
 }
+
+/// 目的：建会话时按名单把约定文档注入**历史头部**：上下文是 user 角色的第一条，转录是自成一组
+///   的系统行，`payload` 带路径与整份指纹；名单里不存在的文档跳过、不占行也不报错。
+/// 约束：正文必须活在行里——重建按它还原消息，所以 `payload` 只放不参与还原的元数据。
+#[test]
+pub(crate) fn context_docs_inject_at_dialogue_head() {
+    let body = "只做测试，不写机器路径。\n";
+    let ws = Arc::new(InMemoryWorkspace::new());
+    ws.seed_text("default", "CLAUDE.md", body);
+    let mut core = core_with_workspace(
+        vec![module_of("a")],
+        gw(BTreeMap::new(), vec!["[]".into()]),
+        Arc::clone(&ws),
+    );
+    let sid = core
+        .create_work(work("default", SINGLE, &["a"]))
+        .expect("建会话")
+        .sid;
+
+    let (_, raw) = core.history_read(&sid).expect("读历史");
+    let lines: Vec<_> = raw.lines().collect();
+    // 登记处默认两条（CLAUDE.md + AGENTS.md）：AGENTS.md 不在 → 只有这一条注入行，没有别的行。
+    assert_eq!(
+        lines.len(),
+        1,
+        "不在的文档要静默跳过，不占行：{:?}",
+        lines.iter().map(|l| l.render()).collect::<Vec<_>>()
+    );
+    let doc = &lines[0];
+    assert_eq!(doc.id, 0, "注入行是会话的第一行");
+    assert_eq!(doc.kind, "system");
+    assert!(doc.system, "界面按系统行渲染，不长得像用户发的");
+    assert_eq!(doc.reply, doc.id, "注入行自成一条回复");
+    let payload = doc.payload.clone().expect("注入行要带结构化元数据");
+    assert_eq!(payload["doc"], "CLAUDE.md");
+    assert_eq!(payload["bytes"], body.len());
+    assert_eq!(payload["truncated"], false);
+    assert_eq!(
+        payload["sha256"],
+        crate::kernel::api::hash::content_hash(body.as_bytes())
+    );
+    assert!(
+        doc.line.contains(body),
+        "正文要在行里，重建才还原得出同一条消息：{}",
+        doc.line
+    );
+
+    let history = core.single_history(&sid).expect("会话在内存里");
+    assert_eq!(history.len(), 1, "注入行进了对话：{:?}", history.len());
+    assert_eq!(
+        history[0].role,
+        crate::units::business::llm::api::Role::User,
+        "上下文里是 user 角色（全 system 的请求被供应商拒收）"
+    );
+    assert_eq!(history[0].content, doc.line, "对话正文与转录行逐字相同");
+    // 注入不是"读工具读到的"：不进观察账本，否则等于允许不经 read 整份覆盖这份文档。
+    assert!(
+        core.single_reads(&sid).is_none_or(|r| r.is_empty()),
+        "注入内容不进读台账 / 观察账本"
+    );
+}
+
+/// 目的：超过注入上限的约定文档只注入开头并标 `truncated`，但**指纹覆盖整份文件**——
+///   截断不能削弱后续回合的"盘上还是不是这一份"判定。
+#[test]
+pub(crate) fn oversized_context_doc_keeps_whole_file_fingerprint() {
+    use crate::units::business::session_model::api::CONTEXT_DOC_MAX_BYTES;
+
+    let big = "x".repeat(40 * 1024);
+    let ws = Arc::new(InMemoryWorkspace::new());
+    ws.seed_text("default", "AGENTS.md", &big);
+    let mut core = core_with_workspace(
+        vec![module_of("a")],
+        gw(BTreeMap::new(), vec!["[]".into()]),
+        Arc::clone(&ws),
+    );
+    let sid = core
+        .create_work(work("default", SINGLE, &["a"]))
+        .expect("建会话")
+        .sid;
+
+    let (_, raw) = core.history_read(&sid).expect("读历史");
+    let doc = raw.lines().next().expect("AGENTS.md 要注入");
+    let payload = doc.payload.clone().expect("注入行要带元数据");
+    assert_eq!(payload["bytes"], big.len() as u64, "大小报的是整份文件");
+    assert_eq!(payload["truncated"], true);
+    assert_eq!(
+        payload["sha256"],
+        crate::kernel::api::hash::content_hash(big.as_bytes()),
+        "注入被截断，指纹仍要覆盖全文"
+    );
+    assert!(
+        doc.line.contains("已截断"),
+        "要告诉模型只注入了开头：{}",
+        &doc.line[..80.min(doc.line.len())]
+    );
+    assert!(
+        doc.line.len() < big.len() + 512,
+        "正文按上限截，别把整份塞进历史：{} vs {}",
+        doc.line.len(),
+        big.len()
+    );
+    assert!(
+        doc.line.len() <= CONTEXT_DOC_MAX_BYTES as usize + 512,
+        "注入量要受单份上限约束：{}",
+        doc.line.len()
+    );
+}
