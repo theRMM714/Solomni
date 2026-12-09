@@ -586,6 +586,38 @@ pub(crate) fn context_docs_inject_at_dialogue_head() {
     );
 }
 
+/// 目的：约定文档账本（路径 → 整份指纹与可做行差异的正文）在**重建后与实时逐条一致**。
+/// 约束：账本不落盘，重建时由转录里的注入行派生（`replay_docs`）——指纹与正文都必须是同一份，
+///   否则"变了没"的判据在重启后会失真（要么漏报、要么每回合都误报）。
+#[test]
+pub(crate) fn context_doc_ledger_survives_a_rebuild() {
+    let ws = Arc::new(InMemoryWorkspace::new());
+    ws.seed_text("default", "CLAUDE.md", "规矩一\n");
+    let mut core = core_with_workspace(
+        vec![module_of("a")],
+        gw(BTreeMap::new(), vec!["[]".into()]),
+        Arc::clone(&ws),
+    );
+    let sid = core
+        .create_work(work("default", SINGLE, &["a"]))
+        .expect("建会话")
+        .sid;
+    let live = core.single_docs(&sid).expect("在内存里");
+    assert_eq!(live.len(), 1, "默认名单里只有 CLAUDE.md 存在：{:?}", live);
+    let seen = live.get("CLAUDE.md").expect("账本按路径记");
+    assert_eq!(
+        seen.sha256,
+        crate::kernel::api::hash::content_hash("规矩一\n".as_bytes())
+    );
+    assert_eq!(seen.body.as_deref(), Some("规矩一\n"), "完整注入过才留正文");
+
+    core.turn
+        .ensure_session(&sid, core.registry.as_ref(), core.probe.as_ref())
+        .expect("重建");
+    let rebuilt = core.single_docs(&sid).expect("重建后的会话");
+    assert_eq!(rebuilt, live, "回放的约定文档账本必须与实时逐条一致");
+}
+
 /// 目的：超过注入上限的约定文档只注入开头并标 `truncated`，但**指纹覆盖整份文件**——
 ///   截断不能削弱后续回合的"盘上还是不是这一份"判定。
 #[test]

@@ -70,6 +70,16 @@ impl Versions for VersionService {
     ) -> Result<Vec<ReadVerdict>, String> {
         VersionService::judge_reads(self, work, agent, queries)
     }
+    fn doc_state(
+        &self,
+        work: &str,
+        rel: &str,
+        known: &str,
+        old: Option<&str>,
+        cap: u64,
+    ) -> Result<crate::units::business::workbench::api::DocState, String> {
+        VersionService::doc_state(self, work, rel, known, old, cap)
+    }
     fn work_gate_info(
         &self,
         work: &str,

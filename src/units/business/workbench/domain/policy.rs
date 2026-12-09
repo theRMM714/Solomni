@@ -136,6 +136,38 @@ pub trait BenchDriver: Send + Sync {
     fn stale_reads(&self, _work: &str, _agent: &str, _queries: &[ReadQuery]) -> Option<Vec<bool>> {
         None
     }
+    /// 目的：判一份**约定文档**（共享区主副本）相对上次记录变没变，变了顺带给出可进上下文的改动摘要。
+    /// 参数：`rel` 是主副本下的斜杠相对路径；`known` 是上次注入 / 回执记录的整份指纹；
+    ///   `old` 是上次注入的正文（被截断过就传 `None`——两份长度不齐的 diff 会骗人）；`cap` 是单份上限。
+    /// 约束：默认 `None` = 这一席没有可对照的盘（与 `stale_reads` 同一退路，宁可不知道也不瞎报）。
+    fn doc_state(
+        &self,
+        _work: &str,
+        _rel: &str,
+        _known: &str,
+        _old: Option<&str>,
+        _cap: u64,
+    ) -> Option<DocState> {
+        None
+    }
+}
+
+/// 目的：一次约定文档判定的结论（端口载荷；判据与 diff 渲染在实现方，形状在这里）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DocState {
+    /// 目的：整份指纹与记录的一致——什么都没变。
+    Same,
+    /// 目的：变了：当前整份指纹与大小；`diff` 是能直接进上下文的改动摘要
+    ///   （解不出 UTF-8、超上限或改动太大时不给，回执退回"只报路径"）；
+    ///   `body` 是上限内的**完整**正文，供下一次变化做行差异。
+    Changed {
+        sha256: String,
+        size: u64,
+        body: Option<String>,
+        diff: Option<String>,
+    },
+    /// 目的：盘上已经没有了（被删或移走）。
+    Gone,
 }
 
 /// 目的：铺局的形状——由策略给出，工作区只管照做（布局不自己猜这一局要不要版本库）。

@@ -334,6 +334,18 @@ pub trait Versions: Send + Sync {
         agent: &str,
         queries: &[ReadQuery],
     ) -> Result<Vec<ReadVerdict>, String>;
+    /// 目的：判一份约定文档（共享区**主副本**）相对上次记录变没变，变了给可进上下文的改动摘要。
+    /// 参数：`rel` 主副本下的斜杠相对路径；`known` 上次记录的整份指纹；`old` 上次注入的正文
+    ///   （被截断过传 `None`——长度不齐的两份做 diff 会给出假删除）；`cap` 单份字节上限。
+    /// 约束：判据是**内容指纹**不是时间；文件不在 = `Gone`；改动摘要只在"两份都是上限内的完整正文"时给。
+    fn doc_state(
+        &self,
+        work: &str,
+        rel: &str,
+        known: &str,
+        old: Option<&str>,
+        cap: u64,
+    ) -> Result<crate::units::business::workbench::api::DocState, String>;
     /// 目的：把主副本物化回某个提交点（只改共享区，不动各会话）。
     /// 约束：非破坏性——目标之后的提交仍保留，可再次回滚。
     fn work_restore(&self, work: &str, commit: u64) -> Result<(), String>;
