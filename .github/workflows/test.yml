@@ -306,6 +306,23 @@ jobs:
           node setup-dev.js --yes
           echo "SOLOMNI_CI_PREINSTALL_MS=$(( $(node -e 'console.log(Date.now())') - start ))" >> "$GITHUB_ENV"
 
+      # Linux 的端口级回环中继要新建网络命名空间；非特权路径得叠 user namespace，而 Ubuntu 23.10+ 默认用
+      # AppArmor 挡住未受约束进程建 user namespace（kernel.apparmor_restrict_unprivileged_userns=1），
+      # 实测 ubuntu-latest 就是这样：中继探针只能 env-skip，而 --fence-live 不容忍安全类跳过。
+      # 这一步只改**测试环境**、让探针在 CI 上真跑；产品侧行为不变——建不出命名空间时仍按 no-relay 拒绝执行
+      # （tests/linux/probes/relay.rs 的 fail-closed 用例钉住），不降级成回环全通。
+      # 生产侧受这类限制的机器怎么办，另记缺口（tests/linux/gaps.yaml 的 container.loopback-relay-restricted-userns）。
+      - name: 放开 runner 的非特权 user namespace（仅 Linux，测试环境前置条件）
+        if: ${{ matrix.oskey == 'linux' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if sysctl -n kernel.apparmor_restrict_unprivileged_userns >/dev/null 2>&1; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          else
+            echo "本机没有这个开关（内核或发行版不带该限制），不改"
+          fi
+
       # 结构审查已由 structure job 跑过；这里只跑平台相关门禁与测试（--skip-audit）。
       - name: 质量门禁 + 单元 + 平台探针（跳过 L4 与结构审查）
         # --strict-env：必装工具（rustfmt / clippy / cargo-audit / cargo-deny）缺失或取不到数据时，不许记 env-skip 冒充通过。
