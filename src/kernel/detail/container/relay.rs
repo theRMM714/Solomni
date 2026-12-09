@@ -79,7 +79,7 @@ pub(crate) fn same_executable<H: HostFacts>(pid: u32) -> bool {
 }
 
 /// 目的：`pid` 是不是 `owner` 自己或它的后代（沿父进程链走，最多 64 层防环）。
-pub(crate) fn in_process_tree<H: HostFacts>(pid: u32, owner: u32) -> bool {
+fn in_process_tree<H: HostFacts>(pid: u32, owner: u32) -> bool {
     let parents = H::parent_map();
     let mut cur = pid;
     for _ in 0..64 {
