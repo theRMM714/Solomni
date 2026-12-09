@@ -23,6 +23,8 @@ const STRICT = process.argv.includes("--strict");
 const YES = process.argv.includes("--yes");
 const OFFLINE = process.argv.includes("--offline");
 const TOOLS_ROOT = path.join(ROOT, ".tools");
+// 宿主 key 取 env.js 那一处推导：交叉 target 该不该装由它判（见下面的 hosts 过滤）。
+const OS_KEY = env.osKey;
 
 const log = (m) => console.log("[setup-dev] " + m);
 const bad = (m) => console.error("[setup-dev] " + m);
@@ -87,7 +89,14 @@ function probeRunnable(name, e) {
   for (const c of DEV.components) {
     if (!componentPresent(comps, c.name, c.listed)) missing.push({ kind: "component", id: c.name, why: c.why, required: c.required !== false });
   }
+  // 按宿主过滤：清单的 hosts 声明「该在哪种宿主上装」，本机不在名单里的目标装了也只能永远 env-skip
+  // （Apple 目标在非 macOS 宿主、Linux 目标在 Linux 宿主就是宿主三元组自带）。
+  // 与 run-tests.js 的 CROSS_TARGETS 同一份过滤口径——同一规则只许在两处按同一清单算，不许各写一遍判据。
   for (const t of DEV.targets) {
+    if (!t.hosts.includes(OS_KEY)) {
+      log("跳过 target " + t.triple + "（本宿主是 " + OS_KEY + "，清单的 hosts 不含它：装上也验不了）");
+      continue;
+    }
     if (!targets.has(t.triple)) missing.push({ kind: "target", id: t.triple, why: t.why, required: t.required !== false });
   }
   // 交叉 C 编译器（dev-tools.js 的 zig 段）：建议项——不在场时交叉静态检查只做 cargo check，缺 C 工具链的目标按 env-skip 记账。
@@ -100,6 +109,16 @@ function probeRunnable(name, e) {
   }
   for (const c of DEV.crates) {
     if (!fs.existsSync(crateBin(c.name))) missing.push({ kind: "crate", id: c.name, why: c.why, required: c.required !== false });
+  }
+  // 前端 node 依赖：一次 npm ci 覆盖整组，缺哪个列哪个（npm ci 会清 node_modules 重装，不逐包装）。
+  const npmMissing = DEV.npm.filter((pkg) => !fs.existsSync(path.join(ROOT, "node_modules", pkg.name)));
+  if (npmMissing.length) {
+    missing.push({
+      kind: "npm",
+      id: npmMissing.map((pkg) => pkg.name).join("、"),
+      why: npmMissing.map((pkg) => pkg.why).join("；"),
+      required: npmMissing.some((pkg) => pkg.required !== false),
+    });
   }
   for (const p of DEV.probe) {
     const found = probeRunnable(p.name, e);
@@ -138,6 +157,18 @@ function probeRunnable(name, e) {
       if (!(await env.ensureDevZig(YES))) {
         if (STRICT) die("交叉 C 编译器没有装好（重跑会续用已校验的归档）：交叉静态检查会退回 cargo check。");
         bad("交叉 C 编译器没有装好：交叉静态检查会退回 cargo check（重跑 setup-dev 可重试）。");
+      }
+      continue;
+    }
+    if (m.kind === "npm") {
+      const npm = probeRunnable("npm", e);
+      if (!npm) {
+        bad("没有 npm（随 node 一起装）：前端依赖装不上，T0 前端类型检查会 env-skip。");
+        continue;
+      }
+      log("装前端依赖（一次 npm ci，版本由 package-lock.json 钉）...");
+      if (!run(npm, ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], e)) {
+        die("npm ci 失败：前端门禁没有结论（node_modules 缺哪些就列哪些）。");
       }
       continue;
     }

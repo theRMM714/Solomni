@@ -278,10 +278,12 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 - 入口与门禁共用同一份环境解析（[env.js](../../env.js)）：借用系统 `cargo` 可以，但 `CARGO_HOME` 与临时目录仍钉在项目内。
 - 借用的门槛是**能构建**：借用前编译并链接一个空程序，链接不了就当没有可用工具链（Windows 上 msvc host 缺 `link.exe` 是常见原因），如实报出 host 与编译器原文，再走项目内安装。
 
-- **开发环境同步**：换机器 / 换人开发时跑 `node setup-dev.js`（`--check` 只读校验）。它统一用**项目内**工具链（`platform/<os>/rustup`、`platform/<os>/cargo`），组件、交叉 target 与项目内工具都装那里——**不写系统 `~/.rustup`、`~/.cargo`**；运行前提工具链（Python / Node）经 `env.js` 统一引导一并装进项目内（与 Rust 同等待遇），node/python 探测走注入后的 PATH；条目清单见 [dev-tools.js](../../dev-tools.js)。
-- 交叉 target 按宿主登记（`dev-tools.js` 的 `targets[].hosts`）：只装本机能验证的目标——Windows 宿主装 Linux 目标、Linux / macOS 宿主装 Windows 目标、只有 macOS 宿主装两个 Apple 目标；注定 `env-skip` 的目标不排队。
+- **开发环境同步**：换机器 / 换人开发时跑 `node setup-dev.js`（`--check` 只读校验）。它统一用**项目内**工具链（`platform/<os>/rustup`、`platform/<os>/cargo`），组件、交叉 target、项目内工具与前端 node 依赖（`npm ci` 装 `node_modules`）都装那里——**不写系统 `~/.rustup`、`~/.cargo`**；运行前提工具链（Python / Node）经 `env.js` 统一引导一并装进项目内（与 Rust 同等待遇），node/python 探测走注入后的 PATH；条目清单见 [dev-tools.js](../../dev-tools.js)。
+- 交叉 target 按宿主登记（`dev-tools.js` 的 `targets[].hosts`）：只装本机能验证的目标——Windows 宿主装 Linux 目标、Linux / macOS 宿主装 Windows 目标、只有 macOS 宿主装两个 Apple 目标；注定 `env-skip` 的目标不排队。装机侧（`setup-dev.js`）与门禁侧（`run-tests.js` 的 `CROSS_TARGETS`）按同一份 `hosts` 过滤，宿主 key 只在 `env.js` 的 `osKey` 推导一次。
 - 交叉 C 编译器是 `targets[].zig` 指名、`dev-tools.js` 的 `zig` 段给版本（与产品运行期的 cc 同源，下载源与校验值在 `links.yaml`）的那份 Zig，装到 `.tools/zig/<版本>`：`env.js` 的 `crossCC()` 把它包成 cc-rs 认得的 `CC_<target>` / `CXX_<target>` / `AR_<target>`（命令是「项目内 node + 包装器」，Windows 没有 POSIX sh 也同一个形态）。没有它时交叉静态检查只做类型检查，不起 C 依赖。它落 `.tools/zig`（进 CI 工具链缓存）；解包在 Windows 上用 System32 的 `bsdtar` 全路径（Git Bash 的 GNU tar 读不了 zip，还把 `-C D:\…` 的盘符当远程主机）；装不上只记建议项缺失、不中断环境准备。
-- 清单分**必装**（rustfmt / clippy / cargo-audit / cargo-deny：T0 判据本身）与**可选**（交叉 target、交叉 C 编译器、llvm-tools-preview / cargo-llvm-cov）：`--check` 只对必装项非零，`--strict` 才要求全齐；缺可选项目不阻断开发，但报告里会如实记 `env-skip`。
+- 清单分**必装**（rustfmt / clippy / cargo-audit / cargo-deny / typescript：T0 判据本身）与**可选**（交叉 target、交叉 C 编译器、llvm-tools-preview / cargo-llvm-cov、playwright）：`--check` 只对必装项非零，`--strict` 才要求全齐；缺可选项目不阻断开发，但报告里会如实记 `env-skip`。
+- 前端依赖的版本只写在 `package.json` 与 `package-lock.json`，`dev-tools.js` 的 `npm` 组只登记「门禁要用哪个包、为什么」——装机方式是一次 `npm ci --ignore-scripts --no-audit --no-fund`（在 `setup-dev.js` 一处），清单不重复登记版本，免得锁文件一改就漂。CI 的 quality / e2e 各自仍跑 `npm ci`（与本入口幂等，重复执行无害）。
+- 系统前置（`git` / `curl` / `tar`）只探测、不代装：项目不伸手系统包管理，缺了如实提示（`curl` / `tar` 缺时 `env.js` 的下载本来就会 die 指路；`git` 缺时影响面反查与覆盖率按全量降级）。
 - **前端类型检查依赖**：根 `package.json` / `package-lock.json` 固定 TypeScript 5.9.3（7.0.2 native 的 `include` 通配在 Windows 上会报 TS18003，升级前先验证）；首次或换机后跑 `npm ci --ignore-scripts`（项目内 `node_modules`，不入库）。`frontend-typecheck` 步骤以 `tsconfig.json` 为工程文件运行项目内 TypeScript；缺 `node_modules` 时记 `env-skip`，CI 的 `--strict-env` 下算失败。
 
 - 突变测试的测试命令固定「只跑 `--bin solomni`」并按串行跑（逐条变异单独复现，与门禁的默认并行无关）。`cargo-mutants` 按「工具获取」策略在 CI 预编译装（见 [quality-isolation.md](quality-isolation.md)；一次性临时环境，不改本机）。已知**等价变异体**在仓库根的 `.cargo/mutants.toml` 的 `exclude_re` 里排除（每条都要写明为什么等价，当前 1 条）。

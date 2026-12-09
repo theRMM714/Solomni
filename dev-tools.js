@@ -1,6 +1,6 @@
 /**
  * 开发环境清单：**唯一真相**——setup-dev.js 按它装，run-tests.js 按它查 / 跳过。
- * 管：开发与门禁需要的 Rust 组件、交叉 target、项目内工具（crates）与只探测的运行时。
+ * 管：开发与门禁需要的 Rust 组件、交叉 target、项目内工具（crates）、前端 node 依赖（npm）与只探测的运行时 / 系统前置。
  * 不管：运行环境（那是产品 provision 与 env.js 的事）；安装方式（在 setup-dev.js 一处）。
  * 约束：条目只写「名字 + 为什么 + 是否必装」。required=false 的缺项不阻断 `--check`（`--strict` 才要求全齐）；
  *      必装 = T0 判据本身（缺了这一步没有结论），可选项 = 提前发现 / 手动模式，CI 另有覆盖。
@@ -51,9 +51,21 @@ module.exports = {
     { name: "cargo-llvm-cov", why: "覆盖率发现模式（--coverage）", required: false },
   ],
 
-  // 只探测、不代装：安装由 env.js 统一引导（node env.js setup --yes，与 Rust 同等待遇）；缺了相关测试会如实 env-skip（探针行可见）。
+  // 前端 node 依赖：装法是一次 npm ci（方式归 setup-dev.js），版本由 package.json 与 package-lock.json 钉——
+  // 这里只登记「门禁要用哪个包、为什么」，不重复登记版本（否则就是第二个真相源，锁文件一改就漂）。
+  // required=false 的缺项不阻断 --check：浏览器腿只在 L4 车道要，缺了那条自己会说清楚。
+  npm: [
+    { name: "typescript", why: "T0 前端类型检查（node_modules/typescript/bin/tsc -p tsconfig.json）", required: true },
+    { name: "playwright", why: "L4 端到端的浏览器腿（tests/cross-platform/e2e/browser.cjs）", required: false },
+  ],
+
+  // 只探测、不代装：node / python 由 env.js 统一引导装进项目内；git / curl / tar 属系统前置，
+  // 项目不伸手系统包管理——缺了就如实说出来（下载装不成 / 影响面反查降级），不静默。
   probe: [
     { name: "node", why: "前端冒烟与 node 模块工具" },
     { name: "python", why: "python 模块工具与真实 MCP 端到端" },
+    { name: "git", why: "影响面反查（--changed）、卫生工具与覆盖率取差异；缺了按全量降级" },
+    { name: "curl", why: "env.js 下载工具链（非 Windows 没有它装不成）" },
+    { name: "tar", why: "解包下载的归档（Windows 由系统 tar / PowerShell 兜底）" },
   ],
 };
