@@ -119,9 +119,10 @@
 | `src/kernel/detail/confine/windows/tests/container.rs` | 容器内真机往返用例族：叶子读得到写得到、父目录内容列不到、模块只读、绝对路径程序、按次临时目录与并发隔离 |
 | `src/kernel/detail/confine/windows/tests/grant.rs` | 围栏授权用例族：落点清单与 STAT 祖先、权限位覆盖、写后核对、台账归属与撤销、失败回滚、完整性标签挡写 |
 | `src/kernel/detail/confine/windows/tests/workspace.rs` | 视图盘用例：容器 cwd 落在映射盘符 |
-| `src/kernel/detail/container.rs` | 容器身份与容器内启动的门面：只有 Windows 有实现（`src/kernel/detail/container/windows.rs`）；其余平台走 `src/kernel/detail/container/other.rs` 的如实拒绝 |
+| `src/kernel/detail/container.rs` | 容器身份与容器内启动的门面：内部协议旗 `RELAY_FLAG` 只有这一处字面量；容器启动只有 Windows 有实现（`src/kernel/detail/container/windows.rs`），其余平台走 `src/kernel/detail/container/other.rs` 的如实拒绝；中继里不分平台的那部分在 `src/kernel/detail/container/relay.rs` |
 | `src/kernel/detail/container/other.rs` | 容器能力的非 Windows 后端：回环中继入口如实拒绝（`FENCE_FAILED`），不假装有容器 |
-| `src/kernel/detail/container/windows/relay.rs` | Windows 回环中继：容器内 bind `127.0.0.2:<端口>`、宿主按端口清单 dial `127.0.0.1:<端口>`，两侧用继承的匿名管道传帧；端口白名单与「产品自己的端口」都在宿主侧判（后者按「监听者 pid 落在本产品进程树，或它跑的就是本产品这个可执行文件」判，不靠端口表） |
+| `src/kernel/detail/container/relay.rs` | 回环中继的平台无关部分：帧协议（`OPEN` / `DATA` / `CLOSE` / `REFUSE`、帧头与单帧上限）、宿主侧按帧转发与真正 dial 前的两道校验（端口清单 + 非产品端口）、端口归属判据（监听者 pid 落在本产品进程树里，或它跑的就是本产品这个可执行文件——不靠端口表）；平台只经 `HostFacts` 补「谁在听 / 进程父子 / 进程镜像」三样事实，中继命令行与端口串的写法也只这一处 |
+| `src/kernel/detail/container/windows/relay.rs` | Windows 回环中继的两端：宿主侧建可继承的匿名管道、在容器身份下拉起中继并把两端交给共享转发；容器侧绑 `127.0.0.2:<端口>`、起真正的命令、按帧回传。帧协议与端口归属判据取 `src/kernel/detail/container/relay.rs`，本文件只补 Windows 的宿主事实（TCP 表按地址筛、Toolhelp32 父子、进程镜像）与句柄继承 |
 | `src/kernel/detail/container/windows.rs` | Windows 容器围栏的启动面：AppContainer 档案与 SID、本产品能力 SID（`solomni.fence.baseline` → `S-1-15-3-*`，profile 与令牌两处都声明）、`net` 对应的 internetClient 能力、UTF-16 转换、system shell 与 kill-on-close 作业对象、容器内启动（`container_command` / `spawn_in_container` / `wait_and_reap` 三个零件，回环中继也复用） |
 | `src/kernel/detail/launch.rs` | 命令启动形状（门面）：PATH / PATHEXT 解析、安装目录上溯、`shell_command` 与 `fence_env`；平台分支在 `src/kernel/detail/launch/windows.rs` / `src/kernel/detail/launch/unix.rs` |
 | `src/kernel/detail/launch/windows.rs` | `launch` 的 Windows 后端：真身解析、重解析点判定、node 开关、程序名改写与 `cmd` shell |

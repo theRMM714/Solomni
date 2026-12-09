@@ -33,7 +33,7 @@ use windows_sys::Win32::System::Threading::{
 };
 
 mod relay;
-pub(crate) use relay::{RELAY_FLAG, relay_entry};
+pub(crate) use relay::relay_entry;
 
 /// 目的：本程序建的容器 profile 前缀（`container_name` 生成的就是它；`--fence-clean` 按它扫整族）。
 pub(crate) const PROFILE_PREFIX: &str = "Solomni.Agent.";
