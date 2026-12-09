@@ -296,11 +296,14 @@ fn replay_docs(
                 (true, Some(i)) => Some(text[i + 1..].to_string()),
                 _ => None,
             };
+            let id = l.get("id").and_then(|v| v.as_u64()).unwrap_or(0);
             out.insert(
                 doc.to_string(),
                 crate::units::business::agentloop::api::DocSeen {
                     sha256: sha256.to_string(),
                     body,
+                    size: p.get("bytes").and_then(|v| v.as_u64()).unwrap_or(0),
+                    line: id,
                 },
             );
         }

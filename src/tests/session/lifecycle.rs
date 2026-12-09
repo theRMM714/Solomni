@@ -618,6 +618,275 @@ pub(crate) fn context_doc_ledger_survives_a_rebuild() {
     assert_eq!(rebuilt, live, "回放的约定文档账本必须与实时逐条一致");
 }
 
+/// 目的：压缩把注入行带进摘要后，**重新注入**约定文档：新行排在压缩记录行之后、内容与指纹与账本一致。
+/// 约束：重注入用的是账本里已知的最新正文（不额外读盘），并与压缩记录行同批落盘——转录与上下文不能分叉。
+#[test]
+pub(crate) fn compaction_reinjects_context_docs() {
+    let ws = Arc::new(InMemoryWorkspace::new());
+    let store = Arc::new(InMemoryWorkStore::new());
+    let doc = "规矩一\n只留这条就够；压缩后必须还能看见它。\n";
+    ws.seed_text("default", "CLAUDE.md", doc);
+    store.seed(
+        &std::path::PathBuf::from(s(&["default", "work"])),
+        "CLAUDE.md",
+        doc,
+    );
+    let long = "长".repeat(4000);
+    let mut core = core_with_workspace_store(
+        vec![module_of("a")],
+        gw(
+            BTreeMap::from([(
+                "a".to_string(),
+                vec![
+                    long.clone(),
+                    "{\"type\":\"tool\",\"name\":\"compact\",\"args\":{\"summary\":\"自动摘要\"}}"
+                        .to_string(),
+                    "{\"type\":\"say\",\"text\":\"收到\"}".to_string(),
+                ],
+            )]),
+            vec![],
+        ),
+        Arc::clone(&ws),
+        Arc::clone(&store),
+    );
+    // 阈值压到 1%、尾部保留 0：这一回合就会自动压缩，把注入行一起带进摘要。
+    let mut st = core.registry().app_settings();
+    st.compact_at_percent = 1;
+    st.compact_keep_percent = 0;
+    st.sandbox.machine.windows.write_acl = true;
+    core.registry_mut().set_app_settings(st).expect("写设置");
+
+    // 预算在建会话时按登记处算，所以设置要先落再建。
+    let sid = core
+        .create_work(work("default", SINGLE, &["a"]))
+        .expect("建会话")
+        .sid;
+    with_turn_io(|io, cancel, emit| {
+        core.turn.single_say(
+            &sid,
+            "先做一件事",
+            io,
+            cancel,
+            emit,
+            core.registry.as_ref(),
+            core.probe.as_ref(),
+        )
+    })
+    .expect("跑一回合");
+    // 自动压缩发生在**回合开始**、按上一轮的用量判：所以要有第二句才会真的压。
+    with_turn_io(|io, cancel, emit| {
+        core.turn.single_say(
+            &sid,
+            "再做一件事",
+            io,
+            cancel,
+            emit,
+            core.registry.as_ref(),
+            core.probe.as_ref(),
+        )
+    })
+    .expect("跑第二回合");
+
+    let (_, raw) = core.history_read(&sid).expect("读历史");
+    let lines: Vec<_> = raw.lines().collect();
+    let compacted = lines
+        .iter()
+        .find(|l| l.kind == "compacted")
+        .expect("这一回合应当压过");
+    let re = lines
+        .iter()
+        .filter(|l| {
+            l.payload
+                .as_ref()
+                .and_then(|p| p.get("doc"))
+                .and_then(|v| v.as_str())
+                == Some("CLAUDE.md")
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        re.len(),
+        2,
+        "注入行 + 压缩后的重注入行：{:?}",
+        re.iter().map(|l| l.id).collect::<Vec<_>>()
+    );
+    let first = re[0];
+    let again = re[1];
+    assert!(first.id < compacted.id, "原注入行在压缩之前");
+    assert!(again.id > compacted.id, "重注入行必须在压缩记录行之后");
+    assert_eq!(again.reply, again.id, "重注入行同样自成一条回复");
+    assert!(
+        again.line.contains("只留这条就够"),
+        "重注入要带回正文，不是只报个名字：{}",
+        again.line
+    );
+    assert_eq!(
+        again.payload.as_ref().unwrap()["sha256"],
+        crate::kernel::api::hash::content_hash(doc.as_bytes()),
+        "指纹与原注入一致"
+    );
+    // 上下文里也得有它（转录落了，对话也必须带——两侧同源）。
+    let history = core.single_history(&sid).expect("会话在内存里");
+    assert!(
+        history.iter().any(|m| m.content.contains("只留这条就够")),
+        "压缩后模型仍要在上下文里看到约定文档"
+    );
+    // 账本改指到新行：下一回合再压缩时不该重复注入。
+    let held = core.single_docs(&sid).expect("账本");
+    assert_eq!(
+        held["CLAUDE.md"].line, again.id,
+        "账本要跟着挪到重注入的那一行"
+    );
+}
+
+/// 目的：盘上的约定文档被改后，**下一次问模型之前**追加一条回执；没改就一条都不追加。
+/// 约束：回执是追加、不改已发出的行（已缓存前缀因此不动）；账本跟着换到新指纹，一条变化只报一次。
+#[test]
+pub(crate) fn changed_context_doc_gets_one_receipt_on_the_next_turn() {
+    let ws = Arc::new(InMemoryWorkspace::new());
+    let store = Arc::new(InMemoryWorkStore::new());
+    let old = "规矩一\n规矩三\n";
+    let now = "规矩一\n规矩二\n规矩三\n";
+    ws.seed_text("default", "CLAUDE.md", old);
+    let shared = std::path::PathBuf::from(s(&["default", "work"]));
+    store.seed(&shared, "CLAUDE.md", old);
+    let mut core = core_with_workspace_store(
+        vec![module_of("a")],
+        gw(
+            BTreeMap::new(),
+            vec![
+                "{\"type\":\"say\",\"text\":\"收到\"}".to_string(),
+                "{\"type\":\"say\",\"text\":\"再收到\"}".to_string(),
+            ],
+        ),
+        Arc::clone(&ws),
+        Arc::clone(&store),
+    );
+    let sid = core
+        .create_work(work("default", SINGLE, &["a"]))
+        .expect("建会话")
+        .sid;
+    let changed_lines = |core: &mut Core| -> Vec<String> {
+        core.history_read(&sid)
+            .expect("读历史")
+            .1
+            .lines()
+            .filter(|l| {
+                l.payload
+                    .as_ref()
+                    .and_then(|p| p.get("changed"))
+                    .and_then(|v| v.as_bool())
+                    == Some(true)
+            })
+            .map(|l| l.line.clone())
+            .collect()
+    };
+
+    // 第一回合：盘上没动 → 一条回执都不该有（不重复通知，也不每回合重发）。
+    with_turn_io(|io, cancel, emit| {
+        core.turn.single_say(
+            &sid,
+            "第一句",
+            io,
+            cancel,
+            emit,
+            core.registry.as_ref(),
+            core.probe.as_ref(),
+        )
+    })
+    .expect("跑一回合");
+    assert!(
+        changed_lines(&mut core).is_empty(),
+        "没变就不该追加回执：{:?}",
+        changed_lines(&mut core)
+    );
+
+    // 盘上改了 → 第二回合问模型之前追加一条。
+    store.seed(&shared, "CLAUDE.md", now);
+    with_turn_io(|io, cancel, emit| {
+        core.turn.single_say(
+            &sid,
+            "第二句",
+            io,
+            cancel,
+            emit,
+            core.registry.as_ref(),
+            core.probe.as_ref(),
+        )
+    })
+    .expect("再跑一回合");
+
+    let receipts = changed_lines(&mut core);
+    assert_eq!(receipts.len(), 1, "一条变化只回执一次：{:?}", receipts);
+    let held = core.single_docs(&sid).expect("在内存里");
+    assert_eq!(
+        held["CLAUDE.md"].sha256,
+        crate::kernel::api::hash::content_hash(now.as_bytes()),
+        "账本要换到新指纹，否则下一回合又报一次"
+    );
+    // 第三回合：已经报过 → 不再重复。
+    with_turn_io(|io, cancel, emit| {
+        core.turn.single_say(
+            &sid,
+            "第三句",
+            io,
+            cancel,
+            emit,
+            core.registry.as_ref(),
+            core.probe.as_ref(),
+        )
+    })
+    .expect("跑第三回合");
+    assert_eq!(
+        changed_lines(&mut core).len(),
+        1,
+        "同一处变化不能每回合重发"
+    );
+
+    let (_, raw) = core.history_read(&sid).expect("读历史");
+    let lines: Vec<_> = raw.lines().collect();
+    let receipt = lines
+        .iter()
+        .find(|l| {
+            l.payload
+                .as_ref()
+                .and_then(|p| p.get("changed"))
+                .and_then(|v| v.as_bool())
+                == Some(true)
+        })
+        .expect("有回执行");
+    assert_eq!(receipt.kind, "system");
+    assert!(receipt.system, "界面按系统行渲染");
+    assert_eq!(receipt.reply, receipt.id, "回执自成一条回复");
+    let payload = receipt.payload.clone().expect("回执要带元数据");
+    assert_eq!(payload["doc"], "CLAUDE.md");
+    assert_eq!(
+        payload["sha256"],
+        crate::kernel::api::hash::content_hash(now.as_bytes())
+    );
+    assert!(
+        receipt.line.contains("约定文档已更新"),
+        "回执要点名是哪份文档：{}",
+        receipt.line
+    );
+    // 小改动走 diff 那一档：新插的那一行要出现在摘要里。
+    assert!(
+        receipt.line.contains("规矩二"),
+        "小改动要带 unified 摘要：{}",
+        receipt.line
+    );
+    // 顺序：回执紧跟本轮的用户行、在该回合的模型发言之前（它在 run(...) 之前落）。
+    let user = lines
+        .iter()
+        .find(|l| l.kind == "user" && l.line.contains("第二句"))
+        .expect("本轮用户行");
+    let reply = lines
+        .iter()
+        .find(|l| l.kind == "msg" && l.id > receipt.id)
+        .expect("回执之后要有本轮的模型发言");
+    assert_eq!(receipt.id, user.id + 1, "回执紧跟本轮输入");
+    assert!(receipt.id < reply.id, "回执必须在问模型之前");
+}
+
 /// 目的：超过注入上限的约定文档只注入开头并标 `truncated`，但**指纹覆盖整份文件**——
 ///   截断不能削弱后续回合的"盘上还是不是这一份"判定。
 #[test]

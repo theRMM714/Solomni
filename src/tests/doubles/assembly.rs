@@ -400,13 +400,24 @@ pub(crate) fn core_with_workspace(
     gateway: ScriptGateway,
     ws: Arc<InMemoryWorkspace>,
 ) -> Core {
+    core_with_workspace_store(modules, gateway, ws, Arc::new(InMemoryWorkStore::new()))
+}
+
+/// 目的：注入指定内存工作区**与指定内存版本库**的装配（约定文档用例要在一回合之间改盘上正文）。
+/// 约束：替身句柄都由调用方持有，版本库根与工作区寻址根同一套键（`<工作区>/work`）。
+pub(crate) fn core_with_workspace_store(
+    modules: Vec<Module>,
+    gateway: ScriptGateway,
+    ws: Arc<InMemoryWorkspace>,
+    store: Arc<InMemoryWorkStore>,
+) -> Core {
     let gateway: Arc<dyn crate::units::business::llm::ports::ChatGateway + Send + Sync> =
         Arc::new(gateway);
     let llm = test_llm(
         Arc::clone(&gateway),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
     );
-    let work = test_workspace(ws);
+    let work = test_workspace_store(ws, store);
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
         test_tools_svc_with(
             Arc::new(SilentRunner),

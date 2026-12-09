@@ -19,6 +19,10 @@ pub struct DocSeen {
     pub sha256: String,
     /// 目的：上次注入的完整正文（截断过 = None）。
     pub body: Option<String>,
+    /// 目的：整份文件的字节数（回执要报这个数）。
+    pub size: u64,
+    /// 目的：记下这条事实的转录行 id——压缩把该行带进摘要后，据此知道"该重新注入了"。
+    pub line: u64,
 }
 
 impl AgentSession {
@@ -51,6 +55,7 @@ impl AgentSession {
             "bytes": size,
             "truncated": truncated,
         });
+        let at = self.next_line;
         let events = self.inject_line(&text, Msg::user(text.clone()), false, Some(payload));
         // 同时记进账本：正文只有"完整注入过"才留着，供下次变化时做行差异。
         self.docs.insert(
@@ -58,6 +63,8 @@ impl AgentSession {
             DocSeen {
                 sha256: sha256.to_string(),
                 body: (!truncated).then(|| body.to_string()),
+                size,
+                line: at,
             },
         );
         events
@@ -94,6 +101,7 @@ impl AgentSession {
             "changed": sha256.is_some(),
             "deleted": sha256.is_none(),
         });
+        let at = self.next_line;
         let events = self.inject_line(&text, Msg::user(text.clone()), false, Some(payload));
         match sha256 {
             Some(sha) => {
@@ -102,6 +110,8 @@ impl AgentSession {
                     DocSeen {
                         sha256: sha.to_string(),
                         body: body.map(|b| b.to_string()),
+                        size: size.unwrap_or(0),
+                        line: at,
                     },
                 );
             }
@@ -120,5 +130,34 @@ impl AgentSession {
     /// 目的：整体替换约定文档账本（重建时由转录回填；注入行本身也走 `note_context_doc`）。
     pub fn set_docs(&mut self, docs: std::collections::BTreeMap<String, DocSeen>) {
         self.docs = docs;
+    }
+
+    /// 目的：压缩把注入行带进摘要之后，**重新注入**已知的约定文档（拿不出完整正文的改为提示重读）。
+    /// 约束：只处理记录行早于本次压缩点 `compacted_upto` 的——还在上下文里的不动；正文取自账本
+    ///   （阶段 4 的回执已把盘上最新内容记进去），**不再读盘**，所以判定入口只有回合边界一处；
+    ///   从没留过完整正文（当初就被截断、之后又没变过）的文档只提示重读，不拿半份正文冒充全文。
+    /// 返回：要落盘与外送的行事件（调用方与压缩记录行一起持久化）。
+    pub fn reinject_context_docs(&mut self) -> Vec<SessionEvent> {
+        let up_to = self.compacted_upto;
+        if up_to == 0 {
+            return Vec::new();
+        }
+        let stale: Vec<(String, String, Option<String>, u64)> = self
+            .docs
+            .iter()
+            .filter(|(_, d)| d.line < up_to)
+            .map(|(p, d)| (p.clone(), d.sha256.clone(), d.body.clone(), d.size))
+            .collect();
+        let mut out: Vec<SessionEvent> = Vec::new();
+        for (path, sha256, body, size) in stale {
+            match body {
+                Some(text) => out.extend(self.note_context_doc(&path, &text, &sha256, size, false)),
+                None => out.extend(self.note_system(&format!(
+                    "[约定文档 {} 已随压缩移出上下文，且此前只存过开头；需要时用 read 读 {}]",
+                    path, path
+                ))),
+            }
+        }
+        out
     }
 }

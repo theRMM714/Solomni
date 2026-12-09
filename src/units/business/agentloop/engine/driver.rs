@@ -129,6 +129,9 @@ fn maybe_compact(
                 usage: c.usage,
                 line: c.line.id,
             });
+            for ev in c.extra {
+                sink(ev);
+            }
         }
         Ok(None) => {}
         Err(err) => {
@@ -275,7 +278,9 @@ impl AgentSession {
         };
         let usage = self.estimate_usage();
         self.set_last_usage(Some(usage));
-        Ok(Some(CompactedTurn { line, usage }))
+        // 注入行被这次压缩带进摘要了 → 重注入（或提示重读），与压缩记录行一起交回调用方落盘。
+        let extra = self.reinject_context_docs();
+        Ok(Some(CompactedTurn { line, usage, extra }))
     }
 }
 
