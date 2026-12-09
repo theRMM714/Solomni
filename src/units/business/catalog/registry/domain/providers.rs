@@ -209,6 +209,11 @@ pub struct AppSettings {
     /// 约束：只在压缩触发时解析，不参与每个回合。
     #[serde(default)]
     pub compact_model: String,
+    /// 目的：**约定文档名单**：仓库根文档里哪些要注入会话上下文（工作根下的相对路径，斜杠分隔）。
+    /// 约束：它只是新建会话时的缺省值——建会话时把名单 copy 进工作根 meta（与 agent 快照同一惯例），
+    ///   之后改这里不影响已开会话；条目写法由 `validate_context_docs` 判。
+    #[serde(default = "default_context_docs")]
+    pub context_docs: Vec<String>,
     /// 目的：保留最近多少次**实际发给供应商**的请求（0 = 关闭并清空）。
     /// 约束：0..=50；只影响留存与展示，不改变发送内容。
     #[serde(default = "default_prompt_history")]
@@ -274,11 +279,20 @@ impl Default for AppSettings {
             compact_at_percent: 70,
             compact_keep_percent: 15,
             compact_model: String::new(),
+            context_docs: default_context_docs(),
             prompt_history: default_prompt_history(),
             discuss_remind_cap: 3,
             lang: default_lang(),
         }
     }
+}
+
+/// 目的：约定文档名单的默认值：`CLAUDE.md` 在前、`AGENTS.md` 在后（两份都在时按此顺序注入）。
+fn default_context_docs() -> Vec<String> {
+    ["CLAUDE.md", "AGENTS.md"]
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect()
 }
 
 impl AppSettings {
@@ -292,6 +306,43 @@ impl AppSettings {
             loopback: self.limits.loopback,
         }
     }
+}
+
+/// 目的：约定文档名单的条目校验；保存与加载共用同一把尺子。
+/// 约束：条目是**工作根下的相对路径**（斜杠分隔，与读事实 / `scan_under` 同一口径）——
+///   不许绝对路径、盘符、`\`、`.` / `..` 组件、首尾空白与重复条目；条数上限 16。
+pub fn validate_context_docs(app: &AppSettings) -> Result<(), String> {
+    if app.context_docs.len() > 16 {
+        return Err(format!(
+            "context_docs 最多 16 条（现在是 {}）",
+            app.context_docs.len()
+        ));
+    }
+    let mut seen: std::collections::BTreeSet<&str> = Default::default();
+    for doc in &app.context_docs {
+        if doc.trim() != doc.as_str() {
+            return Err(format!("context_docs 条目不能带首尾空白：{doc}"));
+        }
+        if doc.is_empty() {
+            return Err("context_docs 含空条目".to_string());
+        }
+        if doc.contains('\\') {
+            return Err(format!("context_docs 条目要用斜杠分隔：{doc}"));
+        }
+        if doc.starts_with('/') || doc.contains(":/") || doc.contains("://") {
+            return Err(format!("context_docs 条目必须是工作根下的相对路径：{doc}"));
+        }
+        if doc
+            .split('/')
+            .any(|c| c.is_empty() || c == "." || c == "..")
+        {
+            return Err(format!("context_docs 条目不许有空白 / . / .. 组件：{doc}"));
+        }
+        if !seen.insert(doc.as_str()) {
+            return Err(format!("context_docs 条目重复：{doc}"));
+        }
+    }
+    Ok(())
 }
 
 /// 目的：limits 段的范围与组合校验；保存与加载共用同一把尺子。

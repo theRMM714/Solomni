@@ -105,6 +105,7 @@ data/.home/
 | `compact_at_percent` | 整数 | 否 | `70` | 上下文用到模型窗口的百分之多少就自动压一次（0 = 关） |
 | `compact_keep_percent` | 整数 | 否 | `15` | 压缩时至少保留最近多少内容（占模型窗口 %；0 = 只留摘要） |
 | `compact_model` | 字符串 | 否 | 空 | 压缩用模型 id；空 = 会话同模型 |
+| `context_docs` | 字符串数组 | 否 | `CLAUDE.md`、`AGENTS.md` | 约定文档名单：新建会话时默认注入哪些仓库文档（工作根下的相对路径，斜杠分隔） |
 | `discuss_remind_cap` | 整数 | 否 | `3` | 讨论里一轮内对同一个成员最多提醒几次 |
 | `lang` | 字符串 | 否 | `zh-CN` | 界面语言（回执说明渲染给**人**看用哪种语言）；必须是 `locales/` 里登记过的标签，模型通道固定源语言 |
 - 三个 `*_path` 的位置解析只有一处：设置登记 > 项目内补齐 > PATH；清空 = 恢复自动发现，不重启即生效。
@@ -116,6 +117,7 @@ data/.home/
 - `periodic_gc=false` 只关闭全局周期回收，构建前 headroom 始终保留；`gc_interval_minutes` 控制全局周期回收，默认且最小 15 分钟，改设置最多 30 秒生效、不重启。
 - `compact_at_percent` / `compact_keep_percent` 都按模型窗口算：前者是自动压缩阈值（0 = 关），后者是压缩时至少保留的最近内容（0 = 只留摘要）；压缩只改"发给模型什么"，转录完整保留；压缩记录本身是一条带 `kind = compacted` 的转录行，删除 / 留档 / 恢复走普通行操作；本轮新注入的用户消息 / 派发任务不会被压进摘要（见 `docs/session/session-model.md`）。
 - `compact_model` 是全局压缩用模型：空 = 与会话同模型；非空要在 `models.yaml` 里已登记；它只在压缩触发时解析（不按回合、不刷新会话）；被它引用的模型不能直接删除。
+- `context_docs` 只是**新建会话时的缺省名单**：建会话时把它 copy 进工作根 `meta.yaml` 的 `context_docs`（与 agent 快照同一惯例），之后改这里不影响已开会话。条目写法保存与加载都校验：必须是工作根下的相对路径，不得为绝对路径、带盘符、含反斜杠、含 `.` / `..` 组件、带首尾空白或重复，最多 16 条；空名单 = 这个工作区不注入约定文档（注入与变更回执的行为见 `docs/session/session-model.md`）。
 - 执行环境（沙箱策略）是**会话级事实**，不是全局设置：创建会话时必选 `host` / `none` / `vm` 之一，声明与解析结果落在 `meta.yaml` 的 `sandbox` / `facts` / `access`；子会话继承父会话，不能自选。
 - 本机只保留机器级授权：`sandbox.machine.windows.write_acl` 决定 Windows 能否写目录 ACL；没有全局网络开关、强制等级、降级询问、主机只读根或全局黑白名单。每条会话要什么由所选策略声明的能力与 `AccessPlan` 决定。
 - `settings.yaml` 用 `deny_unknown_fields`：旧键（`default_sandbox`、`sandbox.policy.network`、`sandbox.defaults`、`sandbox.scope` 等）会让加载报 `settings.yaml 配置非法`；项目不保留迁移层。
