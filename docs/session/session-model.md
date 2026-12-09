@@ -42,7 +42,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 
 - **目录保留名**（`work` / `children` / `.proxy` / `.work`）的名单在 `systools/names.yaml`：布局一改就改表，代码里不硬编码。
 - **缺省名由后端派生**：没显式给名字时，会话名 = 预设 id + 本机到分钟的时间戳（如 `single-20261124-2053`）；没有预设 id 就退到 `work`；子会话是 `<父名>--<角色名>`，不另起时间戳。显式给了名字才用它，重名一律带 `-2` / `-3` 尾号（`src/units/business/runtime/service/action.rs` 的 `derived_session_name` + `unique_work_name`，时间戳来自 `src/kernel/detail/clock.rs` 的 `local_stamp`）。
-- `meta.yaml` 的 `agents` 是名单的唯一真相（代拟路径在用户确认那一刻写回）；`sandbox` 段是执行环境的唯一真相（策略 id / 定版 `pins` / 不透明 `params`，缺段按默认读回），`facts` 段是它解出来的事实快照（哪一侧、客机名与系统架构；改声明时同一次重算）。会话级权限层在 `permission.ceiling`（根）/ `permission.narrowing`（子）。
+- `meta.yaml` 的 `agents` 是名单的唯一真相（代拟路径在用户确认那一刻写回）；`sandbox` 段是执行环境的唯一真相（策略 id / 定版 `pins` / 不透明 `params`，缺段按默认读回），`facts` 段是它解出来的事实快照（哪一侧、客机名与系统架构；改声明时同一次重算）。会话级权限层在 `permission.ceiling`（根）/ `permission.narrowing`（子）。约定文档名单在 `context_docs`（工作根持有、子会话沿根继承）：建会话时从创建入参或登记处默认解析出**一份具体名单**落盘，之后改登记处不回溯这条会话，空 = 不注入任何约定文档。
 - agent 会话**在第一个讨论回合按需建**（名单确认时不预建），命名 `<工作>--<agent>`。
 - agent 会话是**普通会话**：独立上下文、独立转录、独立围栏，复用同一套会话机制；**不新增会话类型**。
 - **讨论与执行不分家**：同一个 agent 会话先用于讨论、后用于它的节点，上下文连贯。

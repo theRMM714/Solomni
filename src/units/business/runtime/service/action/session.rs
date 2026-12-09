@@ -284,6 +284,16 @@ impl Handle {
                 ),
             },
             freshness: parse_freshness(args)?,
+            // 约定文档名单只有人经呈现层能选（模型不认识这个字段）：没给 = 用登记处默认。
+            //   条目写法不在这里判——创建侧与登记处共用 `validate_context_list` 这一把尺子。
+            context_docs: match args.get("context_docs") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(v) => Some(
+                    serde_json::from_value::<Vec<String>>(v.clone()).map_err(|e| {
+                        format!("context_docs 要是字符串数组（工作根下的相对路径）：{}", e)
+                    })?,
+                ),
+            },
         })
     }
 }

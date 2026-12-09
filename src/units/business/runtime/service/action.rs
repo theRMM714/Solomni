@@ -655,6 +655,7 @@ impl Core {
             root: spec.root.clone(),
             bench: spec.bench.clone(),
             freshness: spec.freshness,
+            context_docs: spec.context_docs.clone(),
         };
         // 有父 = 子工作（`create_work_inner` 直接给 parent）；没有父 = 顶层会话，走同一个入口包装。
         let prepared = match parent.as_deref() {

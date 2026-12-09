@@ -510,6 +510,7 @@ pub(crate) fn session_meta_exec_section_roundtrips_and_defaults_to_host() {
         pins: BTreeMap::from([("python".to_string(), "3.12.4".to_string())]),
     });
     let meta = SessionMeta {
+        context_docs: vec!["AGENTS.md".to_string()],
         usage_totals: Default::default(),
         context_freshness: false,
         freshness_keep_percent: 80,
@@ -540,8 +541,14 @@ pub(crate) fn session_meta_exec_section_roundtrips_and_defaults_to_host() {
         Some("3.12.4")
     );
     assert_eq!(back.run, RunState::Active, "缺省运行态 = 正常运行");
+    assert_eq!(
+        back.context_docs,
+        vec!["AGENTS.md".to_string()],
+        "约定文档名单是落盘事实：写进去要原样读回来"
+    );
     // 运行态是**持久事实**：停止 / 关闭写进 meta 后重启照样成立。
     let stopped = SessionMeta {
+        context_docs: Vec::new(),
         usage_totals: Default::default(),
         context_freshness: false,
         freshness_keep_percent: 80,
@@ -550,9 +557,16 @@ pub(crate) fn session_meta_exec_section_roundtrips_and_defaults_to_host() {
         workspace: versioned_workspace(),
         ..meta.clone()
     };
-    let back: SessionMeta =
-        yaml_serde::from_str(&yaml_serde::to_string(&stopped).expect("序列化")).expect("反序列化");
+    let stopped_text = yaml_serde::to_string(&stopped).expect("序列化");
+    let back: SessionMeta = yaml_serde::from_str(&stopped_text).expect("反序列化");
     assert_eq!(back.run, RunState::Stopped);
+    // 空名单不落盘（省略）；读回来仍是空 = 这条会话不注入任何约定文档。
+    assert!(
+        !stopped_text.contains("context_docs"),
+        "空名单不写进 meta：{}",
+        stopped_text
+    );
+    assert!(back.context_docs.is_empty(), "省略 = 不注入");
     // 执行环境是创建时的必选项：缺 sandbox 的 meta 必须拒绝，不能静默落成某个默认档。
     let why = yaml_serde::from_str::<SessionMeta>(
         "name: w\nspec:\n  kind: single\nmodules: [a]\nts: 1\n",

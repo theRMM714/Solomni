@@ -174,6 +174,7 @@ pub(crate) fn single_work(
     modules: &[&str],
 ) -> crate::units::business::work::api::WorkSpec {
     crate::units::business::work::api::WorkSpec {
+        context_docs: None,
         freshness: None,
         bench: None,
         name: name.to_string(),

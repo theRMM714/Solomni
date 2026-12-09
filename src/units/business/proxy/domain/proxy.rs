@@ -382,6 +382,9 @@ pub struct NewSession {
     pub bench: Option<String>,
     /// 目的：创建时就打开过期内容替换（None = 关）：`(开, 保底百分比)`，只对顶层生效。
     pub freshness: Option<(bool, u8)>,
+    /// 目的：创建时选定的约定文档名单（工作根下的相对路径）；None = 用登记处的默认名单，只对顶层生效。
+    /// 约束：**模型不认识这个字段**（`create_session` 不暴露它）——只有人经呈现层建会话时能选。
+    pub context_docs: Option<Vec<String>>,
 }
 
 /// 目的：一条要转达的消息（元信息 + 正文）——正文由工具层从参数取，宿主据此真正投递。
@@ -571,6 +574,7 @@ pub fn resolve_new_session(args: &CreateArgs, catalog: &Catalog) -> Result<NewSe
         ));
     }
     Ok(NewSession {
+        context_docs: None,
         kind,
         agents: resolved,
         task,

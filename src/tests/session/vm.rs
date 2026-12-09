@@ -69,6 +69,7 @@ pub(crate) fn child_sessions_share_the_main_guest_and_follow_its_tier() {
         vm_spec(),
     );
     let child = SessionMeta {
+        context_docs: Vec::new(),
         usage_totals: Default::default(),
         context_freshness: false,
         freshness_keep_percent: 80,
@@ -146,6 +147,7 @@ pub(crate) fn proxy_children_share_the_proxy_tree_guest() {
     let hist = Arc::new(InMemoryHistory::new());
     seed_session(&hist, "p", PROXY, Vec::new(), vm_spec());
     let child = SessionMeta {
+        context_docs: Vec::new(),
         usage_totals: Default::default(),
         context_freshness: false,
         freshness_keep_percent: 80,

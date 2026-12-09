@@ -392,6 +392,7 @@ impl Turn {
             return Ok(child);
         }
         let meta = SessionMeta {
+            context_docs: Vec::new(),
             usage_totals: Default::default(),
             // 子会话的开关与保底沿**工作根**继承：重建时取自根 meta，这两格只是占位。
             context_freshness: false,

@@ -75,6 +75,12 @@ pub struct SessionMeta {
     /// 约束：只写在工作根上（子会话沿根继承）；值域 0..=90，0 = 不保底。
     #[serde(default = "default_freshness_keep_percent")]
     pub freshness_keep_percent: u8,
+    /// 目的：这条会话注入哪些**约定文档**（工作根下的相对路径，顺序即注入顺序）。
+    /// 约束：只写在工作根上（子会话沿根继承）；建会话时从创建入参或登记处默认解析出**一份具体名单**落盘，
+    ///   之后改登记处不影响这条会话——注入是发生过的事实，回放与实时必须产出同一条请求。
+    ///   空 = 不注入（省略不落盘）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub context_docs: Vec<String>,
     /// 目的：这条会话**累计**的模型花费（跨回合、跨压缩；回档不动它——花出去的钱退不回来）。
     /// 约束：只累计供应商**精确**报回的调用（字符估算不进）；由核心线程在会话交回时累加。
     #[serde(default, skip_serializing_if = "UsageTotals::is_empty")]
