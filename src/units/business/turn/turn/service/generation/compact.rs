@@ -73,13 +73,15 @@ pub(crate) fn compact<H: TurnHost>(host: &H, sid: &str) -> Result<Advance, Strin
         return Ok(Advance { head });
     };
     let line_id = c.line.id;
-    let events = vec![
+    let mut events = vec![
         SessionEvent::Transcript(vec![c.line]),
         SessionEvent::Usage {
             usage: c.usage,
             line: line_id,
         },
     ];
+    // 压缩后补写的约定文档行必须同批落盘，否则转录与上下文分叉。
+    events.extend(c.extra);
     host.core({
         let sid = sid.to_string();
         let events = events.clone();

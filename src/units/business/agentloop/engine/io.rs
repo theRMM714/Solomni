@@ -5,6 +5,7 @@
 
 use crate::kernel::ports::AskUser;
 use crate::units::business::llm::api::{LlmOpts, Verb};
+use crate::units::business::transcript::api::SessionEvent;
 use crate::units::business::transcript::api::{ContextUsage, LineView};
 use std::sync::Arc;
 
@@ -62,4 +63,7 @@ pub struct CompactedTurn {
     pub line: LineView,
     /// 目的：压完后的发送视图估算用量。
     pub usage: ContextUsage,
+    /// 目的：压缩之后补写的行（约定文档重注入 / 只能提示重读的说明）。
+    /// 约束：必须与压缩记录行**一起**落盘与外送——只进对话不落盘会让转录与上下文分叉。
+    pub extra: Vec<SessionEvent>,
 }

@@ -40,7 +40,7 @@ flowchart RL
 | --- | --- | --- | --- |
 | 环 2 · 状态与机制 | `agentloop` | `llm` | 43 |
 | 环 2 · 状态与机制 | `agentloop` | `tools` | 36 |
-| 环 2 · 状态与机制 | `agentloop` | `transcript` | 32 |
+| 环 2 · 状态与机制 | `agentloop` | `transcript` | 33 |
 | 环 2 · 状态与机制 | `agentloop` | `workbench` | 26 |
 | 环 2 · 状态与机制 | `agentloop` | `prompt` | 21 |
 | 环 2 · 状态与机制 | `tools` | `workbench` | 20 |
