@@ -1632,6 +1632,6 @@ async function main() {
 
 // 只导出入口层（dev.js / setup-dev.js / start.js / 门禁的 tests/lib/proc.js）真正用到的这些；
 // 路径常量、下载与安装细节是这个文件自己的实现。readToolchainDep / installIdentity 供自检钉住跨语言身份口径。
-module.exports = { resolve, ensure, ensureProject, pinTemp, findProjectCargo, probeBuild, readToolchainDep, installIdentity, projectNodeBin, reexecProjectNode, holdConsoleWhile, devZigDep, devZigReady, ensureDevZig, crossCC };
+module.exports = { resolve, ensure, ensureProject, pinTemp, findProjectCargo, osKey: OS_KEY, probeBuild, readToolchainDep, installIdentity, projectNodeBin, reexecProjectNode, holdConsoleWhile, devZigDep, devZigReady, ensureDevZig, crossCC };
 
 if (require.main === module) main();
