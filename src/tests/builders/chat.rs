@@ -189,8 +189,8 @@ pub(crate) enum NativeStep {
     Text(String),
 }
 
-/// 目的：每次请求声明的工具（名字 + 参数 Schema）。
-pub(crate) type DeclLog = Arc<Mutex<Vec<Vec<(String, serde_json::Value)>>>>;
+/// 目的：每次请求声明的工具（名字 + 说明 + 参数 Schema）——够拼出线上那一条声明，字节级断言才成立。
+pub(crate) type DeclLog = Arc<Mutex<Vec<Vec<(String, String, serde_json::Value)>>>>;
 
 /// 目的：每次请求看到的消息。
 pub(crate) type SeenLog = Arc<Mutex<Vec<Vec<Msg>>>>;
@@ -209,11 +209,11 @@ impl Chat for NativeChat {
         _on: &mut dyn FnMut(Chunk) -> bool,
     ) -> Completion {
         self.seen.lock().expect("锁").push(messages.to_vec());
-        let decls: Vec<(String, serde_json::Value)> = opts
+        let decls: Vec<(String, String, serde_json::Value)> = opts
             .tools
             .map(|ts| {
                 ts.iter()
-                    .map(|d| (d.name.clone(), d.parameters.clone()))
+                    .map(|d| (d.name.clone(), d.description.clone(), d.parameters.clone()))
                     .collect()
             })
             .unwrap_or_default();
