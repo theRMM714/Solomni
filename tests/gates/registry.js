@@ -82,6 +82,7 @@ const GATES = [
   { id: "structure/selftest/parsers", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/lib/**/*.js"], run: (root) => S.selftest.parsers(root) },
   { id: "structure/selftest/outside", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/lib/**/*.js"], run: (root) => S.selftest.outside(root) },
   { id: "structure/selftest/root-paths", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/**/*.js", "*.js"], run: (root) => S.selftest.rootPaths(root) },
+  { id: "structure/selftest/gap-paths", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/structure/ledgers.js", "tests/gates/structure/selftest.js"], run: () => S.selftest.gapPaths() },
   { id: "structure/selftest/list", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/registry.js"], run: (root) => selfTest(root) },
   { id: "structure/selftest/steps", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/steps.js"], run: () => require("./steps.js").selfTest() },
   { id: "structure/ignore-ban", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs", "tests/**/*.rs"], run: (root) => S.platform.ignoreBan(root) },
