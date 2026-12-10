@@ -1,5 +1,5 @@
 //! 目的：钉本回合工具面、原生通道与并发（含写入屏障）的契约。
-//! 管：模式变更无需重建会话、仅本回合工具、工具说明块与原生声明不外溢、原生多结构化调用、拒绝手写信封、并行读保序、写调用屏障、模块工具声明式并发、租约排他与并行读。
+//! 管：模式变更无需重建会话、声明面跨席逐字节恒定、放行面收窄与跨席拒绝、工具说明块与原生声明按声明面成形、原生多结构化调用、拒绝手写信封、并行读保序、写调用屏障、模块工具声明式并发、租约排他与并行读。
 //! 不管：内置工具参数契约（run_loop.rs）。
 //! 联动：src/units/business/tools/、llm 信封。
 
@@ -83,9 +83,10 @@ pub(crate) fn tool_mode_change_needs_no_session_rebuild() {
 }
 
 /// 目的：**总表不进提示词**：模型只看到"这一回合能用的工具"那一块；没拿到的不出现——
-///   提示词块与原生声明槽用的是**同一份 allowed**（两处一起收口，不然就是列了必然被拒的）。
+///   提示词块与原生声明槽读**声明面**，执行校验读放行面：这一席调不动的照样声明，
+///   由授权层拒并在回执里说明（收窄声明会作废整段历史的前缀，见 PR #198 的实测）。
 #[test]
-pub(crate) fn only_this_turns_tools_are_advertised() {
+pub(crate) fn the_declaration_face_survives_a_narrower_seat() {
     let io = Arc::new(InMemorySysIo::new());
     let declared = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::new(Mutex::new(Vec::new()));
@@ -112,16 +113,28 @@ pub(crate) fn only_this_turns_tools_are_advertised() {
             systems
         );
     }
-    // 声明槽与 allowed 同一份判据：只拿到 read 时声明也只有 read。
+    // 每条声明渲染成线上那一份内容（名字 + 说明 + 参数 Schema）再整串比对：
+    // 名字序列相同但说明或 Schema 变了、或换了顺序，前缀同样从那个位置起不命中。
+    let wire = |log: &DeclLog, i: usize| {
+        let held = log.lock().expect("锁");
+        held[i]
+            .iter()
+            .map(|(n, d, p)| format!("{n}|{d}|{p}"))
+            .collect::<Vec<String>>()
+            .join("\n")
+    };
+    let first = wire(&declared, 0);
     m.tools.as_mut().expect("工具环境").face.allowed = vec!["read".to_string()];
     let _ = run_execution(std::slice::from_mut(&mut m), "任务", &prompts);
-    let decls = declared.lock().expect("锁");
-    let names: Vec<&str> = decls[1].iter().map(|(n, _)| n.as_str()).collect();
+    let second = wire(&declared, 1);
     assert_eq!(
-        names,
-        vec!["read"],
-        "声明槽与 allowed 同一份判据：{:?}",
-        names
+        second, first,
+        "放行面收窄到 [read] 之后，请求体的工具声明必须逐字节不变"
+    );
+    assert!(
+        first.contains("write|") && first.matches('|').count() >= 6,
+        "声明面里带着这一席调不动的工具（这才证明读的不是放行面）：{}",
+        first
     );
 }
 
@@ -230,15 +243,15 @@ pub(crate) fn native_mode_declares_tools_and_runs_multiple_structured_calls() {
     // ① 声明真的发出去了：内置五个工具一个不少；patch 的参数契约是 body（不是信封里的 args）
     let decls = declared.lock().expect("锁");
     let first = &decls[0];
-    let names: Vec<&str> = first.iter().map(|(n, _)| n.as_str()).collect();
+    let names: Vec<&str> = first.iter().map(|(n, _, _)| n.as_str()).collect();
     for want in ["read", "write", "edit", "patch", "grep"] {
         assert!(names.contains(&want), "没声明 {}：{:?}", want, names);
     }
     let patch = first
         .iter()
-        .find(|(n, _)| n == "patch")
+        .find(|(n, _, _)| n == "patch")
         .expect("patch 的声明")
-        .1
+        .2
         .clone();
     assert_eq!(
         patch["required"],
@@ -249,9 +262,9 @@ pub(crate) fn native_mode_declares_tools_and_runs_multiple_structured_calls() {
     // read 的声明来自 prompts/ 的声明（含 path 必填）
     let read = first
         .iter()
-        .find(|(n, _)| n == "read")
+        .find(|(n, _, _)| n == "read")
         .expect("read 的声明")
-        .1
+        .2
         .clone();
     assert_eq!(read["required"], serde_json::json!(["path"]));
 
@@ -882,6 +895,8 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
             face_mut.loop_id = seat.loop_id.to_string();
             face_mut.role = seat.role.to_string();
             face_mut.allowed = face.allowed.clone();
+            // 两面都要给：在场性读声明面，这一席准不准读放行面（夹具手工装配，不留默认值）。
+            face_mut.declared = face.declared.clone();
             face_mut.modules = face.modules.clone();
             face_mut.with_modules = face.with_modules;
             face_mut.notes = face.notes.clone();
@@ -891,7 +906,7 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
             let out_of_face = |text: &str| -> Vec<String> {
                 book.keys()
                     .filter(|id| mentions_id(text, id))
-                    .filter(|id| !face.allowed.contains(*id))
+                    .filter(|id| !face.declared.contains(*id))
                     .cloned()
                     .collect()
             };
@@ -921,7 +936,7 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
                 );
                 // 不漏发：面里的每个 id 都该有一条同名声明（这两席都没挂模块，不存在模块限定名）。
                 let names: BTreeSet<&str> = decls.list.iter().map(|d| d.name.as_str()).collect();
-                for id in &face.allowed {
+                for id in &face.declared {
                     assert!(
                         names.contains(id.as_str()),
                         "{} / {} 通道少声明了面里的 {}：{:?}",
@@ -932,7 +947,7 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
                     );
                 }
             } else {
-                let block = tools.turn_block(&tools.face.allowed, tools.face.with_modules);
+                let block = tools.turn_block(&tools.face.declared, tools.face.with_modules);
                 assert!(
                     !block.is_empty(),
                     "{} / {} 通道的说明块不能为空",
@@ -965,9 +980,9 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
                 let mut listed: Vec<&str> = block
                     .lines()
                     .map(str::trim)
-                    .filter(|line| face.allowed.iter().any(|id| id == line))
+                    .filter(|line| face.declared.iter().any(|id| id == line))
                     .collect();
-                let mut wanted: Vec<&str> = face.allowed.iter().map(String::as_str).collect();
+                let mut wanted: Vec<&str> = face.declared.iter().map(String::as_str).collect();
                 listed.sort_unstable();
                 wanted.sort_unstable();
                 assert_eq!(
@@ -1180,7 +1195,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                             &seat.role,
                         );
                         p.shared_writable = sb.shared_writable;
-                        p.tools_this_turn = face.allowed.clone();
+                        p.tools_this_turn = face.declared.clone();
                         if vm {
                             p.guest = Some(GuestOs::Linux);
                         }
@@ -1214,7 +1229,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                             known
                                 .iter()
                                 .filter(|id| mentions_id(text, id))
-                                .filter(|id| !only_outside || !face.allowed.contains(id))
+                                .filter(|id| !only_outside || !face.declared.contains(id))
                                 .cloned()
                                 .collect()
                         };
@@ -1243,6 +1258,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                             f.loop_id = seat.loop_id.clone();
                             f.role = seat.role.clone();
                             f.allowed = face.allowed.clone();
+                            f.declared = face.declared.clone();
                             f.modules = tool_table(&modules);
                             f.with_modules = face.with_modules;
                             f.notes = test_notes(&sb, &modules);
@@ -1258,7 +1274,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                         }
                         // 两条通道的 L1 都要真的渲染：原生通道过去的矩阵只渲声明槽，
                         // patch 传输说明与模块参数从未进过任何断言（调用写法与通道不匹配也测不出来）。
-                        let block = tools.turn_block(&tools.face.allowed, tools.face.with_modules);
+                        let block = tools.turn_block(&tools.face.declared, tools.face.with_modules);
                         let text = if mode == ToolMode::Native {
                             let decls = tool_decls(&tools.face);
                             assert!(!decls.list.is_empty(), "{}：原生声明不能为空", cell);
@@ -1270,7 +1286,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                                 .join("\n");
                             let has_patch = tools
                                 .face
-                                .allowed
+                                .declared
                                 .iter()
                                 .any(|id| id == crate::units::pure::tool_names::api::PATCH);
                             if !block.is_empty() {
@@ -1298,7 +1314,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                             assert!(!block.is_empty(), "{}：信封通道的说明块不能为空", cell);
                             if tools
                                 .face
-                                .allowed
+                                .declared
                                 .iter()
                                 .any(|id| id == crate::units::pure::tool_names::api::PATCH)
                             {

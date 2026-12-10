@@ -325,9 +325,10 @@ impl MemberTools {
     /// 目的：把这一回合的活工具面**换成另一段里的另一个角色**（换身份的唯一入口）：发放名单、模块工具表、
     ///   说明块与共享区工具执行者都交给会话的装配机现拼，调用方不得自己改 `face.allowed`。
     /// 约束：身份没变就原样返回；未知段或角色由装配机退化成空面（装配期已由 `loop_check::problems` 拦下）。
-    /// 目的：这一回合可调面的 id（身份块按它判 `has_tool` 条件；与执行校验同一份）。
-    pub(crate) fn allowed(&self) -> &[String] {
-        &self.face.allowed
+    /// 目的：本会话的**声明面** id（工具声明槽、提示词里的工具清单与身份块的 `has_tool` 条件读它）。
+    /// 约束：跨席不变——凡是要进请求体前缀的东西都从这里取，不许从 `allowed` 取。
+    pub(crate) fn declared(&self) -> &[String] {
+        &self.face.declared
     }
 
     pub(crate) fn enter_identity(&mut self, loop_id: &str, role: &str) {

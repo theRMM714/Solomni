@@ -796,10 +796,10 @@ fn first_chars(s: &str, max: usize) -> String {
 pub(crate) fn tool_decls(face: &ToolFace) -> ToolDecls {
     let mut decls = ToolDecls::default();
     let mut taken: Vec<String> = Vec::new();
-    // **只声明这个参与者位拿到的工具**（判据与执行时校验同一份 allowed）：声明了却调不动没有意义，
-    // 模型会照着声明去调，被拒一次就白烧一轮（见 docs/tools/tools-and-roles.md 二）。
+    // **声明按声明面**：整场会话恒定的一份，换席不改一个字节——声明处在请求体最前面，动一下就作废整段
+    // 历史的前缀。「这一席调不动」由授权层拒并在回执里说明（`domain::policy::verdict_of`）。
     for (name, schema) in &face.builtin_tools {
-        if !face.allowed.iter().any(|t| t == name) {
+        if !face.declared.iter().any(|t| t == name) {
             continue;
         }
         // patch 是自由格式：它的声明单独写（参数是 body 字符串，不是 JSON 信封的 args）
@@ -811,7 +811,7 @@ pub(crate) fn tool_decls(face: &ToolFace) -> ToolDecls {
         decls.wire.insert(name.clone(), (None, name.clone()));
     }
     if face
-        .allowed
+        .declared
         .iter()
         .any(|t| t == crate::units::pure::tool_names::api::PATCH)
     {
@@ -827,7 +827,7 @@ pub(crate) fn tool_decls(face: &ToolFace) -> ToolDecls {
     for (id, mt) in &face.modules {
         for tool in mt.commands.keys() {
             if !face
-                .allowed
+                .declared
                 .iter()
                 .any(|t| t == &format!("{}.{}", id, tool))
             {
@@ -857,7 +857,7 @@ pub(crate) fn tool_decls(face: &ToolFace) -> ToolDecls {
         // 已启动常驻服务的操作：与外部工具同一条声明路径（线上名里的点换成下划线，供应商函数名不收点）。
         for tool in mt.services.keys() {
             if !face
-                .allowed
+                .declared
                 .iter()
                 .any(|t| t == &format!("{}.{}", id, tool))
             {

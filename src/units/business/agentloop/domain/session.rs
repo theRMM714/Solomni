@@ -296,9 +296,9 @@ impl AgentSession {
         self.set_identity(loop_id, role);
         if let Some(tools) = self.tools.as_mut() {
             tools.enter_identity(loop_id, role);
-            // 身份块的环境条件按**这一回合的面**判：换席换了面，这里跟着换。
-            let ids = tools.allowed().to_vec();
-            self.params.tools_this_turn = ids;
+            // 身份块的环境条件（`when.has_tool`）按**声明面**判：这一份跨席不变，
+            // 于是身份块 L0 在整场会话里是同一个字节序列——它也在请求体前缀里，动一下就重付整段对话。
+            self.params.tools_this_turn = tools.declared().to_vec();
         }
     }
 
@@ -350,11 +350,11 @@ impl AgentSession {
             docs: Default::default(),
         };
         s.set_next_line(0);
-        // 出生时的面也是这一回合的面：环境条件与执行校验读同一份（装配之后不再各拼）。
+        // 身份块的环境条件读声明面（整场会话恒定）；执行校验读放行面，两份各有各的读者。
         s.params.tools_this_turn = s
             .tools
             .as_ref()
-            .map(|t| t.allowed().to_vec())
+            .map(|t| t.declared().to_vec())
             .unwrap_or_default();
         s
     }
