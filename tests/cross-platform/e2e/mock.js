@@ -225,7 +225,12 @@ http.createServer((req, res) => {
     } else if (allUser.includes('虚拟机档外部工作区')) {
       // 虚拟机档 + 外部工作区（**真机会话**，默认不跑）：按本轮已收到的工具结果数推进。
       // workRoot / sandboxRoot 都是**系统提示词里给的 guest 写法**（与挂载点走同一座路径桥）——
-      // 外部根在 guest 的挂载树里，所以读它只能用 workRoot 拼出来的路径。
+      // 外部根在 guest 的挂载树里，所以路径只能用 workRoot 拼出来的那个。
+      // 四步各钉一条判据（挂载根与按次允许集的关系见 docs/vm/README.md 的「稳定挂载根」）：
+      //   ① shell 读外部根**必须被拒**——共享主副本不进 shell 的按次允许集，与本机档同形；
+      //   ② wsprobe 读外部根**必须成功**——它声明了 fs.read: workspace，读到 marker 才证明外部根真挂进 guest；
+      //   ③ wsprobe 写外部根**必须被拒**——共享区对围栏进程只读；
+      //   ④ shell 写私沙**必须成功**——写回落回宿主的会话树。
       let boundary = -1;
       for (let i = 0; i < msgs.length; i++) if (msgs[i].role === 'user') boundary = i;
       const n = msgs.slice(boundary + 1).filter((m) => m.role === 'tool').length;
@@ -234,19 +239,16 @@ http.createServer((req, res) => {
       if (!w) {
         content = JSON.stringify({ type: 'say', text: '没从系统提示词里取到共享区根（guest 写法）' });
       } else if (n === 0) {
-        // 工具在 guest 里读**外部工作区**的文件：宿主侧的外部根按只读挂进 guest，
-        // 挂载计划不对这里会 fail-closed（私沙不在挂载树时连 helper 都起不来），或读不到 marker。
-        calls = call('call_ext_read', 'shell', {
+        calls = call('call_ext_denied', 'shell', {
           command: "cat '" + w + "/marker.txt'",
           timeout_secs: 30,
         });
       } else if (n === 1) {
-        // 共享区对 agent 只读：往外部根写必须被拒（Landlock），且宿主外部目录不能出现这个文件。
-        calls = call('call_ext_deny', 'shell', {
-          command: "printf 'DENIED\\n' > '" + w + "/deny.txt' && printf 'DENIED\\n'",
-          timeout_secs: 30,
-        });
+        // 原生通道上的模块工具名 = {模块}_{工具}（见 native-tools 段）；参数经 stdin JSON 进工具进程。
+        calls = call('call_ext_read', 'wsprobe_probe', { path: w + '/marker.txt' });
       } else if (n === 2) {
+        calls = call('call_ext_deny', 'wsprobe_probe', { path: w + '/deny.txt', content: 'DENIED\n' });
+      } else if (n === 3) {
         // 私沙（会话树）可写：写回宿主要落在 session/<名>/<agent>/ 下。
         calls = call('call_ext_priv', 'shell', {
           command: "printf 'VM-EXT-PRIV-OK\\n' > ext-priv.txt && printf 'VM-EXT-PRIV-OK\\n'",

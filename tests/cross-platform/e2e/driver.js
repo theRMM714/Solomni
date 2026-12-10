@@ -1192,7 +1192,8 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
 
   await journey('vm', async () => {
   // 虚拟机档真机会话（opt-in）：工具真在 guest 里跑，删会话后 guest 销毁。
-  // 本段另含「外部工作区 + 虚拟机档」：会话树与外部根各挂一条稳定根（guest 内读外部根、写外部根被拒、写私沙落回宿主）。
+  // 本段另含「外部工作区 + 虚拟机档」：会话树与外部根各挂一条稳定根（shell 读外部根被拒、声明
+  //   fs.read: workspace 的工具读得到、写外部根被拒、写私沙落回宿主）。
   const vmLive = process.env.SOLOMNI_VM_LIVE === '1' || process.env.SOLOMNI_VM_QEMU;
   // 虚拟根名不写死：取产品的值域（vm 策略 guest 参数的 values 就是 provision 清单里装齐的那些）。
   // 写死过一次名的代价：清单改名后这段在任何新机器上都起不来，而失败症状是"就绪检测不放行"。
@@ -1239,7 +1240,8 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
 
     // 共享后端的**实际形状**：两变体各跑一次要靠这条分辨，而不是靠"设了哪个环境变量"。
     // fstype 是 guest 内核记的事实（`mount -t virtiofs` / `mount -t 9p`），宿主配了什么不算——
-    // 登记了 virtiofsd 就必须真挂上 virtiofs，没登记就必须真走 9p，静默回退不再算通过。
+    // 登记了 virtiofsd 就必须真挂上 virtiofs；要跑 9p 就得让本机**真拿不到** virtiofsd：
+    // 登记为空不算没有，产品会兜底用项目内补齐的那份 `data/.vm/virtiofsd/virtiofsd`。静默回退不算通过。
     const wantShare = process.env.SOLOMNI_VM_VIRTIOFSD ? 'virtiofs' : '9p';
     const diag = await diagnose(nameVm);
     const gotFs = (diag.mounts || []).map((m) => String(m.fstype || ''));
@@ -1299,7 +1301,8 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
       const vfAlive = (vfp.stdout || '').split('\n').filter((l) => l.includes('--socket-path') && l.includes('solomni-virtiofs-'));
       assert(vfAlive.length === 0, '删除会话后 virtiofsd 进程销毁', vfAlive.join(' | ').slice(0, 240));
     }
-    // 虚拟机档 + 外部工作区（opt-in 真机）：会话树与外部根各挂一条稳定根，guest 内读写都要成立。
+    // 虚拟机档 + 外部工作区（opt-in 真机）：会话树与外部根各挂一条稳定根；guest 内的可见面按**当次允许集**判——
+    // 共享主副本不进 shell 的围栏，只有声明 fs.read: workspace 的工具调用读得到它（写一律被拒）。
     // 外部目录放 target/（仓库内、产品根 e2e/root 之外）：既是"产品根之外"，也不写系统临时目录。
     // 设了 SOLOMNI_UNC_ROOT 就跑第二遍，同一组断言换成 UNC 外部根（虚拟机档的 UNC 支持）；
     // UNC 根要是共享下的目录（共享根会被绑定层按真实原因拒）。
@@ -1320,7 +1323,8 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
         assert(cw.status === 200, '建外部工作区（共享区绑外部目录）', cw.text.slice(0, 240));
         const ce = await api('POST', '/api/actions/create_session', {
           name: nameExt, kind: 'single', workspace: wsExt,
-          agents: [{ name: '探针兵', transient: true, modules: ['toolbox'], model: 'm1' }],
+          // wsprobe 声明了 permissions.fs.read: [workspace]——它是 guest 内唯一能读到共享主副本的工具进程。
+          agents: [{ name: '探针兵', transient: true, modules: ['wsprobe'], model: 'm1' }],
           sandbox: { policy: 'vm', params: { guest: vmGuest }, pins: {} },
           // 这条旅程不联网，档位用默认的离线即可。
           permission: 'offline',
@@ -1338,17 +1342,34 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
           assert(saidExt.status === 200, '虚拟机档外部工作区发言', saidExt.text.slice(0, 200));
           const le = (await lines(nameExt)).filter((x) => x.tool).map((x) => x.tool);
           const shellExt = le.filter((t) => t.name === 'shell');
-          assert(shellExt.length >= 3, '三趟 guest shell 都落了工具行', JSON.stringify(le.map((t) => t.name)));
-          // 失败现场要能分辨"读不到"与"没挂上"：receipt 的 output 是唯一的证人，别只给截断的 JSON 头部。
-          const extEvidence = (t) => 'output=' + String((t || {}).output || '').replace(/\s+/g, ' ').slice(0, 400) + ' :: ' + JSON.stringify(t || {}).slice(0, 400);
+          const probeExt = le.filter((t) => t.module === 'wsprobe' && t.name === 'probe');
           assert(
-            shellExt[0] && shellExt[0].ok === true && String(shellExt[0].output || '').includes('VM-EXT-MARKER'),
-            'guest 里读到外部工作区的 marker（外部根已挂进 guest）',
+            shellExt.length >= 2 && probeExt.length >= 2,
+            '两趟 guest shell 与两趟 wsprobe 调用都落了工具行',
+            JSON.stringify(le.map((t) => (t.module ? t.module + '.' : '') + t.name)),
+          );
+          // 失败现场要能分辨"不给读"与"没挂上"：receipt 的 output 是唯一的证人（带 errno 才分得开 EACCES 与 ENOENT）。
+          const extEvidence = (t) => 'output=' + String((t || {}).output || '').replace(/\s+/g, ' ').slice(0, 400) + ' :: ' + JSON.stringify(t || {}).slice(0, 400);
+          // ① 共享主副本不进 shell 的按次允许集：判据在 src/units/business/tools/domain/fence.rs 的 for_call
+          //    与 src/tests/permission.rs 的 workspace_read_grant_follows_the_module_declaration，
+          //    guest 内由 helper 的 Landlock 如实落实（docs/vm/README.md 的「稳定挂载根」）。
+          assert(
+            shellExt[0] && shellExt[0].ok === false,
+            'shell 读外部工作区被拒：共享主副本不进 shell 的按次允许集',
             extEvidence(shellExt[0]),
           );
-          assert(shellExt[1] && shellExt[1].ok === false, '共享区在 guest 内只读：往外部根写被拒', extEvidence(shellExt[1]));
+          // ② 外部根真挂进 guest 的正面证据：声明 fs.read: workspace 的那一次调用拿到只读授予，
+          //    读得到宿主写下的 marker；没挂上会是 ENOENT，挂载或路径桥不对这里必红。
+          assert(
+            probeExt[0] && probeExt[0].ok === true && String(probeExt[0].output || '').includes('VM-EXT-MARKER'),
+            'guest 里读到外部工作区的 marker（外部根已挂进 guest，且当次只读授予生效）',
+            extEvidence(probeExt[0]),
+          );
+          // ③ 只读位：同一次调用给了读也没给写，宿主外部目录不能出现这个文件。
+          assert(probeExt[1] && probeExt[1].ok === false, '共享区在 guest 内只读：往外部根写被拒', extEvidence(probeExt[1]));
           assert(!fs.existsSync(path.join(extDir, 'deny.txt')), '被拒的写没有落到宿主外部目录');
-          assert(shellExt[2] && shellExt[2].ok === true, 'guest shell 写私沙成功', JSON.stringify(shellExt[2] || {}).slice(0, 300));
+          // ④ 私沙（会话树）可写：写回落回宿主。
+          assert(shellExt[1] && shellExt[1].ok === true, 'guest shell 写私沙成功', JSON.stringify(shellExt[1] || {}).slice(0, 300));
           const privFile = path.join(treeDir(wsExt, nameExt), '探针兵', 'ext-priv.txt');
           assert(
             fs.existsSync(privFile) && fs.readFileSync(privFile, 'utf8').includes('VM-EXT-PRIV-OK'),

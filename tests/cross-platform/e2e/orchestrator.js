@@ -114,6 +114,44 @@ function writeToolbox(py) {
 }
 
 
+/** 夹具模块 wsprobe：**唯一声明 `permissions.fs.read: [workspace]` 的夹具**，工具按参数读或写一个路径。
+ * 虚拟机档旅程用它把两件事分开：外部共享区有没有挂进 guest（挂载表之外只有它能给正面证据），
+ * 与「共享主副本不进按次允许集」在 guest 内成立（shell 读它必须被拒）。
+ * 判据：`src/units/business/tools/domain/fence.rs` 的 `for_call`、`src/tests/permission.rs` 的
+ * `workspace_read_grant_follows_the_module_declaration`、docs/vm/README.md 的「稳定挂载根」。 */
+function writeWsProbe(py) {
+  const dir = path.join(FIXTURE, "modules", "wsprobe");
+  fs.mkdirSync(path.join(dir, "tools"), { recursive: true });
+  const text = [
+    "id: wsprobe",
+    "version: 0.1.0",
+    "brief: >-",
+    "  e2e 夹具：声明读共享区（`permissions.fs.read` 含 `workspace`）的工具，",
+    "  用来验共享主副本对围栏进程的可见面。",
+    "system: >-",
+    "  你按路径读或写一个文件。工具用法（参数以 JSON 对象经信封 args 传入）：",
+    "  - probe：参数 {\"path\":\"…\"}（绝对路径，用提示词里给的根目录拼）；可选 {\"content\":\"…\"} 表示写。",
+    "  回执原文就是文件内容；失败会带上系统原因（errno），照实转述。",
+    "permissions:",
+    "  fs:",
+    "    read: [workspace]",
+    "tools:",
+    "  probe:",
+    "    command: " + py + " tools/probe.py",
+    "    desc: 读一个文件；给了 content 就尝试写（共享区对围栏进程只读，写会被拒）",
+    "    params:",
+    "      path:",
+    "        type: string",
+    "        required: true",
+    "        desc: 要读或写的文件路径（绝对路径）",
+    "      content:",
+    "        type: string",
+    "        desc: 给了就往 path 写这段内容（只读落点上会如实失败）",
+    "",
+  ].join("\n");
+  fs.writeFileSync(path.join(dir, "module.yaml"), text);
+}
+
 /** MCP 夹具模块：声明一个 MCP 常驻服务，命令用本机探到的解释器名；服务本体就是仓库里那个 server.py。
  * 为什么重写清单而不是直接复制真模块：真模块的命令写死 `python`，Linux / macOS 上通常只有 `python3`。
  * 夹具副本的 server.py 开头多几行：把服务进程的 pid 记进模块私有区（数据根下的 data/modules/<id>/userdata，
@@ -180,7 +218,7 @@ function copyRealModules() {
 }
 
 /** 夹具模块登记安装信任：build.rs 只把仓库 `modules/*` 认作随包模块，
- * 夹具里另有 research / reviewer / summarizer / toolbox / pkgprobe 这类第三方模块，默认进待信任区。
+ * 夹具里另有 research / reviewer / summarizer / toolbox / wsprobe / pkgprobe 这类第三方模块，默认进待信任区。
  * 这里按清单里的真实版本逐个登记，e2e 才能像用户点过「信任」一样调用它们；不写死版本，避免清单变化后漂移。 */
 function seedModuleTrust() {
   const modules = path.join(FIXTURE, "modules");
@@ -387,6 +425,12 @@ function oneShotJsonIsPipeable() {
     console.error("[e2e] --json modules 没给出模块清单");
     return false;
   }
+  // 夹具模块必须逐个扫得到：清单写坏（YAML 不合法、权限声明越词表）只会让旅程在别处红，
+  // 这里如实挡住并点名——旅程用的就是这一份扫描结果。
+  if (Array.isArray(got.rejected) && got.rejected.length) {
+    console.error("[e2e] 夹具模块被扫描拒收：" + got.rejected.join("；"));
+    return false;
+  }
   const err = r.stderr || "";
   for (const mark of ["已写权限", "[常驻服务] 已拉起"]) {
     if (err.includes(mark)) {
@@ -521,6 +565,7 @@ async function main() {
   // 工具命令行按平台生成：Linux / macOS 上解释器通常叫 python3，Windows 上叫 python（写死一个必然在另一个平台挂）。
   const py = interpreter();
   writeToolbox(py);
+  writeWsProbe(py);
   writeMcpModule(py);
   // 数据根整块是运行期状态（会话、日志、登记处、台账、运行包）：每次从零重建，夹具的源不混进真跑出来的盘面。
   // 先摘掉 data/.vm 的链接（链接只删链本身），否则整块删会顺着 junction 删到仓库那份缓存。
