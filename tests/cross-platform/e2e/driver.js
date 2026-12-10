@@ -146,6 +146,26 @@ function sameSandboxCwd(shown, hostPrivate) {
   return view.endsWith(suffix);
 }
 /** 假供应商那一侧看到的最后一条请求（它记下了消息形状）：原生通道的协议形状只能在这里验。 */
+/** 读假供应商那一侧的回环命中账（按标记计数）。 */
+async function relayHits() {
+  try {
+    const r = await fetch(MOCK_BASE + '/__relay');
+    const j = await r.json();
+    return (j && j.hits) || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+/** 本机能不能把 NetPolicy::Local 落成端口级回环中继：看能力面的**实际声明**，不按平台写死
+ *  （判据在 src/units/business/tools/domain/host_exec.rs 按 local_relay_available() 决定）。 */
+async function localRelayCapable() {
+  const tiers = await api('GET', '/api/tiers');
+  const policies = (tiers.json && tiers.json.tiers && tiers.json.tiers.policies) || [];
+  const host = policies.find((p) => p.decl && p.decl.id === 'host');
+  return ((host && host.decl.capabilities) || []).includes('net_local_ports');
+}
+
 async function mockSeen() {
   try {
     const r = await fetch(MOCK_BASE + '/__seen');
@@ -549,6 +569,59 @@ if (process.env.E2E_FENCE_LIVE !== '1') {
     'shell 在 cwd 里写的文件，宿主能在真实私有沙箱读到（视图写法翻译正确）',
     shellFile + ' / ' + JSON.stringify(shells[0] || {}).slice(0, 1200)
   );
+
+  /* 本机回环中继的端到端判据（缺口 container.loopback-relay-product-ports）：
+     产品在听的端口报进 local_ports 必须被宿主侧拒绝，同一次调用的对照端口必须真通。
+     判据在 src/kernel/detail/container/relay.rs 的 open_conn（拒绝点在 dial 之前），
+     单元侧已钉 served_by_product / same_executable，这里补的是「真产品实例 + 真会话」那一层。 */
+  const productPort = Number(new URL(BASE).port);
+  const controlPort = Number(new URL(MOCK_BASE).port);
+  const nonce = 'relay-' + Date.now();
+  const relayCap = await localRelayCapable();
+  console.log('[中继] 本机能力面 net_local_ports = ' + relayCap + '（产品端口 ' + productPort + '）');
+  const saidRelay = await act(nameShell, 'send_message', {
+    text: '回环中继对照 产品=' + productPort + ' 中继=' + controlPort + ' 标记=' + nonce,
+  });
+  assert(saidRelay.status === 200, '回环中继场景发言', saidRelay.text.slice(0, 200));
+  const relayRow = ((await lines(nameShell)).map((x) => x.tool).filter((t) => t && t.name === 'shell').pop()) || {};
+  // ① 参数自证：两个端口确实报进了这次调用——否则"连不上"可能只是清单没生效（假绿）。
+  const listedRaw = (relayRow.args || '').match(/"local_ports":\[([^\]]*)\]/);
+  const listed = String((listedRaw && listedRaw[1]) || '')
+    .split(',').map((s) => Number(s.trim())).filter((n) => n > 0);
+  assert(
+    listed.includes(productPort) && listed.includes(controlPort),
+    '这次 shell 调用的 local_ports 带着产品端口与对照端口',
+    JSON.stringify(listed) + ' vs ' + productPort + '/' + controlPort + ' :: ' + String(relayRow.args || '').slice(0, 300),
+  );
+  // 回执里两个端口各打一个单词结论：MARK / DATA / CLOSED / ERR（形状见 mock.js 的 relayProbe）。
+  const outRelay = String(relayRow.output || '');
+  const arm = (which) => (outRelay.match(new RegExp(which + '=(\\w+)')) || [])[1] || '';
+  const productArm = arm('product');
+  const controlArm = arm('control');
+  // 把实际形状打进日志：MARK / DATA / CLOSED / ERR 各自含义见 mock.js 的 relayProbe（只看 PASS 分不出"没挂上"与"不给连"）。
+  console.log('[中继] 本次签名 product=' + productArm + ' control=' + controlArm + ' ok=' + relayRow.ok);
+  if (relayCap) {
+    // ② 对照端口经中继真打到假供应商：证明中继活着、清单在放行该放行的——
+    //    没有这一条，"产品端口连不上"可能只是中继根本没起来。
+    assert(controlArm === 'MARK', '对照端口经容器内的 127.0.0.2 拿到应答（中继活着）', outRelay.slice(0, 400));
+    const hits = await relayHits();
+    assert(hits[nonce] === 1, '假供应商侧这次连接只被 accept 过一次', JSON.stringify(hits));
+    // ③ 产品端口是宿主侧拒绝的签名：连上就被关（CLOSED）或连不上（ERR），绝不是应答。
+    //    MARK / DATA 都等于产品端口被中继拨通了——控制面漏进容器，判失败。
+    assert(
+      relayRow.ok === true && (productArm === 'CLOSED' || productArm === 'ERR'),
+      '产品在听的转录中心端口在容器内不可达（宿主侧 dial 之前就被拒）',
+      'product=' + productArm + ' control=' + controlArm + ' :: ' + outRelay.slice(0, 400),
+    );
+  } else {
+    // 本机落不出端口级中继（macOS 没有容器面，Linux 建不出 netns）：这次调用必须被**如实拒绝执行**，
+    // 不降级成"回环全通"。判据在 src/kernel/detail/confine/job.rs 按 local_relay() 决定拒绝还是执行。
+    assert(
+      relayRow.ok === false,
+      '能力面未声明 net_local_ports 时，带 local_ports 的调用拒绝执行（fail-closed）',
+      JSON.stringify(relayRow).slice(0, 400),
+    );
+  }
 }
 
 });

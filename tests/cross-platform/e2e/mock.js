@@ -1,4 +1,4 @@
-// 一次性 e2e 假供应商：按提示词内容决定回哪种信封（内置工具 / 外部工具 / 讨论 / 回报 / 推荐 / 代拟 / 验收）。
+// 一次性 e2e 假供应商：按提示词内容决定回哪种信封（内置工具 / 外部工具 / 讨论 / 回报 / 推荐 / 代拟 / 验收 / 回环中继对照）。
 // 路径模型：核心会把"真实根目录"渲染进系统提示词，所以这里**从提示词里解析出根**再用（不在夹具里写死机器路径）。
 // 支持流式（j.stream）与非流式。
 const http = require('http');
@@ -12,7 +12,59 @@ const reworkSeen = new Set();
 let planSeq = 0;
 // 端口可指定：本机可能残留上一次跑的假供应商占着固定端口，新进程起不来而驱动仍打到旧的。
 const PORT = Number(process.env.E2E_MOCK_PORT || 8397);
+/** 回环中继对照组的命中账：按驱动给的标记计数，陈旧标记不算本次命中（驱动读 /__relay 对账）。 */
+const relayHits = new Map();
+
+/** 容器内的回环探测脚本：分别连「产品在听的端口」与「假供应商的端口」，各打一个单词结论。
+ *  四种形状各有含义：`MARK` = 拿到了带标记的应答；`DATA` = 连上了也答了，但应答不是标记；
+ *  `CLOSED` = 连上就被关（**宿主侧 REFUSE 的签名**：容器侧先按清单 bind，宿主校验不过才关连接）；
+ *  `ERR` = 连不上（端口没进清单时的签名，容器内根本没人 bind 它）。
+ *  为什么不靠退出码：拒绝发生在宿主拨号之前，命令行本身照样正常结束（与 tests/linux/probes/relay.rs 同一口径）。
+ *  参数：`product` / `control` 是两个端口号，`nonce` 是驱动这次的标记，`win` 按宿主分平台语法。 */
+function relayProbe(product, control, nonce, win) {
+  const hit = '/__relay-hit?n=' + nonce;
+  if (win) {
+    // Windows 容器里的 shell 是 PowerShell：原生 socket 手发一次 HTTP 请求，别依赖外部命令在场。
+    return (
+      'function P($p){ try { $c=New-Object System.Net.Sockets.TcpClient("127.0.0.2",$p);' +
+      ' $s=$c.GetStream(); $q=[Text.Encoding]::ASCII.GetBytes("GET ' + hit + ' HTTP/1.1`r`nHost: relay`r`n`r`n");' +
+      ' $s.Write($q,0,$q.Length); $b=New-Object byte[] 256; $r=$s.Read($b,0,256);' +
+      ' if($r -le 0){"CLOSED"} elseif([Text.Encoding]::ASCII.GetString($b,0,$r).Contains("RELAY-CONTROL-MARK")){"MARK"} else{"DATA"} }' +
+      ' catch {"ERR"} }; "RELAY product=" + (P ' + product + ') + " control=" + (P ' + control + ')'
+    );
+  }
+  // 容器里有系统解释器（只读基线 + 工具链授予），与 Linux 中继探针一样走 python3 -I 之外的 -c 内联。
+  const py = [
+    'import socket',
+    'def probe(port):',
+    '    try:',
+    '        s = socket.create_connection(("127.0.0.2", port), 6)',
+    '        s.sendall(b"GET ' + hit + ' HTTP/1.1\\r\\nHost: relay\\r\\n\\r\\n")',
+    '        d = s.recv(256)',
+    '        if not d:',
+    '            return "CLOSED"',
+    '        return "MARK" if b"RELAY-CONTROL-MARK" in d else "DATA"',
+    '    except OSError:',
+    '        return "ERR"',
+    'print("RELAY product=" + probe(' + product + ') + " control=" + probe(' + control + '))',
+  ].join('\n');
+  return "python3 -I -c '" + py + "'";
+}
+
 http.createServer((req, res) => {
+  if (req.url.includes('/__relay-hit')) {
+    // 这一条只由**容器里那次探测**打到（假供应商不对核心暴露这个路径），计数就是中继的 accept。
+    const nonce = (req.url.match(/n=([\w-]+)/) || [])[1] || '';
+    relayHits.set(nonce, (relayHits.get(nonce) || 0) + 1);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.end('RELAY-CONTROL-MARK ' + nonce + '\n');
+    return;
+  }
+  if (req.url.includes('/__relay')) {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ hits: Object.fromEntries(relayHits) }));
+    return;
+  }
   if (req.url.includes('/__seen')) {
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify(lastSeen || {}));
@@ -283,6 +335,30 @@ http.createServer((req, res) => {
         }];
       } else {
         content = JSON.stringify({ type: 'say', text: bg ? '后台进程起好了。' : '命令被停止了。' });
+      }
+    } else if (allUser.includes('回环中继对照')) {
+      // 本机回环中继的端到端判据（`container.loopback-relay-product-ports` 的载体）：
+      // 端口与标记都由驱动写在用户消息里给，夹具不写死机器值（与 workRoot / sandboxRoot 同一口径）。
+      const pProduct = Number((allUser.match(/产品=(\d+)/) || [])[1]);
+      const pControl = Number((allUser.match(/中继=(\d+)/) || [])[1]);
+      const nonce = (allUser.match(/标记=([\w-]+)/) || [])[1] || '';
+      // 排在「跑 shell 的第二轮」之前：同一会话里第二次发言也带着第一次的用户消息，
+      // 让本分支自己收口，不靠别的分支替它结束回合。
+      if (!sawToolResult && pProduct > 0 && pControl > 0 && nonce) {
+        content = JSON.stringify({
+          type: 'tool',
+          calls: [{
+            name: 'shell',
+            args: {
+              command: relayProbe(pProduct, pControl, nonce, sys.includes('Windows 宿主')),
+              timeout_secs: 30,
+              local_ports: [pProduct, pControl],
+            },
+          }],
+        });
+      } else {
+        // 第二轮收尾（端口没解析出来时也走这里，由驱动的参数自证断言判红，不在夹具里静默少发一次调用）。
+        content = JSON.stringify({ type: 'say', text: '回环中继验完了' });
       }
     } else if (sawToolResult && allUser.includes('跑 shell')) {
       // shell 的第二轮：两次调用都拿到结果后收尾（第一条成功、第二条非零退出）。
