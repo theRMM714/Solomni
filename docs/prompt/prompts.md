@@ -20,7 +20,7 @@
 | | `tool_calling_envelope` / `tool_calling_native` | 工具调用约定**两套，互斥**：一个通道只用一套，由通道形态决定注入哪套 |
 | `shared/texts.yaml` | `module_tool_params_header` | 模块工具参数段的小标题（静态模块工具或已就绪服务操作声明了 `params` 时出现；两类参数合并成一段，标题只出现一次） |
 | | `path_rules` / `module_rules` / `tools_this_turn` / `compact_prompt` / `discuss_reminder` | **指令段**（进入模型上下文，但属于"模型被要求做什么"）：路径写法、模块共用的路径/发布/userdata 规矩（身份块含模块时只注入一次）、本回合工具说明块标题（信封通道列全部工具；原生通道只保留 patch 语法与传输说明）、压缩回合指令、讨论轮次里"上一轮没表态"的提醒 |
-| `shared/agent.yaml` | `agent.system` / `agent.chara` | agent 身份骨架（人设块 + 模块 `brief` 能力行 + `system` 工具用法 + 工作环境 + 调用约定；**机制说明与工具清单都不在这里**，随回合注入）。`system` 的变量：agent / chara_block / modules / env / tool_calling；`chara` 是独立人设段（变量 chara，空人设不插入空标题） |
+| `shared/agent.yaml` | `agent.system` / `agent.chara` | agent 身份骨架（人设块 + 模块 `brief` 能力行 + `system` 工具用法 + 工作环境 + 调用约定；**机制说明与工具清单都不在这里**：工具清单在恒定的 L1 块、机制说明在历史之后的回合事实块，见「四、三块注入」）。`system` 的变量：agent / chara_block / modules / env / tool_calling；`chara` 是独立人设段（变量 chara，空人设不插入空标题） |
 | `roles/discussant.yaml` | `discuss.opener` / `discuss.step` / `discuss.autonomy_note` | 讨论首轮、轮转、小组自裁说明 |
 | `roles/executor.yaml` | `execute.user` | 执行任务 |
 | `roles/proxy.yaml` | `proxy.system` | 代理会话的身份提示词（在用户授予的任务级授权范围内代用户决定与转达；工具面由会话类型的 `system_tools` 按回合注入）。代理会话**不是 agent**：它的身份块渲染这一段（`{{env}}` / `{{tool_calling}}` 与 agent 身份同一份口径，见参与者位身份块 `agentloop::domain::session::prompt::seat_system`），不是模块能力包；机制说明（`mechanisms.proxy`）同样在尾部的回合事实块里，工具清单在恒定工具块（见「四、三块注入」） |
