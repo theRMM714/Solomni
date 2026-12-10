@@ -4,8 +4,8 @@
 //! 联动：只由 service.rs 与 detail 持有（R12）；实现见 detail/http_chat.rs、detail/protocol/、detail/model_catalog.rs、detail/repair.rs。
 
 use crate::units::business::llm::api::{
-    BoxedChat, Channel, Chunk, Completion, Malformed, Msg, ProbeOutcome, RepairOutcome,
-    ReplayReport, ShapeCheck, ToolDecl,
+    BoxedChat, Channel, Chunk, Completion, Malformed, Msg, ProbeOutcome, RepairOutcome, ShapeCheck,
+    ShapeReport, ToolDecl,
 };
 use crate::units::business::llm::domain::stream::StreamAcc;
 
@@ -29,7 +29,7 @@ pub trait ChatGateway {
     /// 实测发给供应商的**形状**（回放历史 / 工具声明 / 不配对历史三组判据）：逐项报供应商收了没有，
     /// 并按该形状的判据组报第二判据成立没有。
     /// 只报事实、不改登记处。默认实现如实说"测不了"——只有真正出网的网关才 override。
-    fn probe_replay(&self, _channel: &Channel) -> Result<ReplayReport, String> {
+    fn probe_shapes(&self, _channel: &Channel) -> Result<ShapeReport, String> {
         Err("这条通道没有真实供应商，测不了发送形状".to_string())
     }
 }

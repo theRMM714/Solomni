@@ -413,9 +413,17 @@ impl Handle {
             }
             // 文件域 / 协作动词 / 核心操作这些动作由成员工具循环执行，不经分发器。
             // 登记处动作（供应商 / 密钥 / 模型 / agent / 设置）：产品级资源，只给人用。
-            "upsert_provider" | "remove_provider" | "discover_models" | "upsert_model"
-            | "remove_model" | "set_core_model" | "probe_model_tools" | "probe_replay_shape"
-            | "upsert_agent" | "remove_agent" | "set_settings" => self.execute_registry(id, args),
+            "upsert_provider"
+            | "remove_provider"
+            | "discover_models"
+            | "upsert_model"
+            | "remove_model"
+            | "set_core_model"
+            | "probe_model_tools"
+            | "probe_request_shape"
+            | "upsert_agent"
+            | "remove_agent"
+            | "set_settings" => self.execute_registry(id, args),
             other => Err(format!("这个动作不由分发器执行：{}", other)),
         }
     }

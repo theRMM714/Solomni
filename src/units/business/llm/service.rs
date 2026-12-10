@@ -5,7 +5,7 @@
 
 use crate::units::business::llm::api::{
     BoxedChat, Channel, Chat, Chunk, CompleteOpts, Completion, Llm, Malformed, Msg, ProbeOutcome,
-    PromptHistoryList, PromptRecord, RepairOutcome, ReplayReport, TokenUsage, ToolDecl,
+    PromptHistoryList, PromptRecord, RepairOutcome, ShapeReport, TokenUsage, ToolDecl,
 };
 use crate::units::business::llm::ports::{ChatGateway, EnvelopeRepair, ModelCatalog};
 use crate::units::business::llm::prompt_log::PromptLog;
@@ -113,8 +113,8 @@ impl Llm for LlmService {
         self.gateway.probe_tools(channel)
     }
 
-    fn probe_replay(&self, channel: &Channel) -> Result<ReplayReport, String> {
-        self.gateway.probe_replay(channel)
+    fn probe_shapes(&self, channel: &Channel) -> Result<ShapeReport, String> {
+        self.gateway.probe_shapes(channel)
     }
 
     fn list_models(&self, base_url: &str, api_key: &str) -> Result<Vec<String>, String> {

@@ -896,7 +896,7 @@ tools:
     desc: 实测一条通道支不支持原生工具调用（两条最小请求）；结论写回登记处，三态如实报。
     params:
       id: { type: string, required: true, non_empty: true, desc: 模型 id }
-  probe_replay_shape:
+  probe_request_shape:
     desc: 实测这个模型的发送形状结论（回放历史 / 工具声明 / 不配对历史三组判据；只报事实，不改登记处）。
     params:
       id: { type: string, required: true, non_empty: true, desc: 模型 id }

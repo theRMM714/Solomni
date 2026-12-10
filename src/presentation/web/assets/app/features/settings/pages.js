@@ -444,7 +444,7 @@ function modelsPage(c, coreBody) {
           probeReplay.disabled = true;
           c.setMsg('正在实测 ' + m.id + ' 的发送形状（历史 / 声明 / 配对三组判据，各发一次）…');
           try {
-            const r = await api('POST', app.actionUrl('probe_replay_shape'), { id: m.id });
+            const r = await api('POST', app.actionUrl('probe_request_shape'), { id: m.id });
             // 第二判据的含义随判据组变：history=读没读懂、callable=调不调得动、pairing=没有第二判据。
             const lines = (r.shapes || []).map((s) => {
               let verdict;

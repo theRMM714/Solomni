@@ -264,11 +264,11 @@ impl HttpGateway {
 
 impl ChatGateway for HttpGateway {
     /// 发送形状探测（要真实网络）：转给适配层的实现，结论是"关于这条通道的事实"。
-    fn probe_replay(
+    fn probe_shapes(
         &self,
         channel: &Channel,
-    ) -> Result<crate::units::business::llm::api::ReplayReport, String> {
-        crate::units::business::llm::detail::http_probe::probe_replay(channel, &self.log)
+    ) -> Result<crate::units::business::llm::api::ShapeReport, String> {
+        crate::units::business::llm::detail::http_probe::probe_shapes(channel, &self.log)
     }
 
     fn probe_tools(&self, channel: &Channel) -> Result<ProbeOutcome, String> {

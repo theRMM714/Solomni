@@ -84,7 +84,7 @@ pub const HUMAN_ACTIONS: &[&str] = &[
     "remove_model",
     "set_core_model",
     "probe_model_tools",
-    "probe_replay_shape",
+    "probe_request_shape",
     "upsert_agent",
     "remove_agent",
     "set_settings",

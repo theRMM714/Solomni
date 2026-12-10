@@ -493,12 +493,12 @@ impl RegistryOps for Handle {
         self.call(move |core| core.registry_mut().probe_model_tools(&id))
     }
 
-    fn probe_replay_shape(
+    fn probe_request_shape(
         &self,
         id: &str,
-    ) -> Result<crate::units::business::llm::api::ReplayReport, String> {
+    ) -> Result<crate::units::business::llm::api::ShapeReport, String> {
         let id = id.to_string();
-        self.call(move |core| core.registry().probe_replay_shape(&id))
+        self.call(move |core| core.registry().probe_request_shape(&id))
     }
 }
 

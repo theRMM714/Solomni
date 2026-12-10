@@ -119,7 +119,7 @@ const OPAQUE: &[&str] = &[
     "--fence-prepare",
     "--print-routes",
     "--probe-tools",
-    "--probe-replay",
+    "--probe-shape",
 ];
 
 /// 目的：解析结果：启动形态、根目录与端口，以及无法归类的剩余参数。
@@ -304,7 +304,7 @@ pub(crate) fn flag_rows(all: bool) -> Vec<String> {
                 "列出模型可见的工具面（要真实网络）",
             ),
             (
-                "--probe-replay <model>",
+                "--probe-shape <model>",
                 "逐形状实测这条通道：回放历史 / 工具声明 / 不配对历史，各发一条最小请求",
             ),
         ] {

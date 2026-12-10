@@ -34,7 +34,7 @@ const INTERNAL: &[&str] = &[
     "--print-routes",
     "--fence-clean",
     "--probe-tools",
-    "--probe-replay",
+    "--probe-shape",
 ];
 
 /// 跨命令修饰旗语（不是某条命令自己的旗语，故不写进命令表）。

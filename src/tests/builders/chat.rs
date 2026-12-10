@@ -346,12 +346,12 @@ impl ChatGateway for NativeGateway {
     }
 
     /// 目的：保存闸门看的是**回放历史**那一组判据：这个替身固定报「协议形状的历史被接受、且读懂」。
-    fn probe_replay(
+    fn probe_shapes(
         &self,
         _c: &Channel,
-    ) -> Result<crate::units::business::llm::api::ReplayReport, String> {
-        Ok(crate::units::business::llm::api::ReplayReport {
-            shapes: vec![crate::units::business::llm::api::ReplayShape {
+    ) -> Result<crate::units::business::llm::api::ShapeReport, String> {
+        Ok(crate::units::business::llm::api::ShapeReport {
+            shapes: vec![crate::units::business::llm::api::ShapeResult {
                 name: "content-empty".to_string(),
                 check: crate::units::business::llm::api::ShapeCheck::History,
                 accepted: true,
