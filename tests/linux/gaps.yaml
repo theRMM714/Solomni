@@ -20,23 +20,3 @@
     受限环境（Ubuntu 24.04 默认配置或同等 CI runner）上有可重跑证据：要么中继能用，要么明确如实告知不可用
     并给出用户可执行的路径；两者都要有探针钉住，且不许把 env-skip 当通过。
   blocked_by: 需要一台受限环境的真机（或 runner）才能量化与钉定方案
-
-- id: container.loopback-relay-product-ports
-  scope: linux
-  level: T4
-  why: |
-    「产品自己监听的端口（转录中心 / QGA / SMB 助手）在容器内不可达」这条判据目前只有单元证据：
-    src/kernel/detail/container/linux.rs 的用例在真实 /proc 上验 served_by_product 与 same_executable
-    （自己进程在听的算产品的、没人听的算不是、127.0.0.2 上的监听不算）。缺的是**端到端**一条：
-    拿一个真的产品端口报进 local_ports，断言容器侧连不上且宿主侧 accepted = 0。
-    T4 起不来这样的监听——中继档里守门进程的所有后代都在 netns 内，宿主 TCP 表看不到它们，
-    所以能命中判据的只有「跑的就是本产品可执行文件」这一轴，而它要求真的把产品实例跑起来（--web 要一个已装配的产品根）。
-  how: |
-    1) 优先挂在已有的真产品实例上：L4 旅程段里产品本来就在跑（转录中心已监听），
-       在该段加一次 shell 调用带 local_ports = [转录中心端口]，断言容器侧 ERR 且宿主侧没被连过；
-    2) 或在 T4 造夹具：用 e2e 那份产品根起 --web，读到端口后再跑一次 Local 档守门进程；
-       两条路都别用「探针进程自己 listen」顶替——那命中不了任何一轴，等于没验。
-  accept: |
-    一条真机用例：把产品在听的那个端口报进 local_ports，容器侧连不上、宿主侧 accepted = 0，
-    且该用例在 --fence-live 或 e2e 车道里实际被派发（不是 env-skip）。
-  blocked_by: 缺少载体（T4 起不出真的产品监听；要挂到 e2e 或造 --web 夹具）

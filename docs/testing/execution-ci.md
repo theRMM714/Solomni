@@ -115,6 +115,11 @@ node run-tests.js
 > L4 的旅程依赖「带围栏 + 版本控制」，因此这一步在 Windows 安全模式下如实记一条 `[探针]` 跳过、不判失败；
 > Linux / macOS 的宿主围栏不写 ACL，照常跑完整旅程。真机围栏（`--fence-live` / CI 的 `e2e` job）才跑完整 L4。
 > 不要用「无沙箱 + 无版本控制」冒充：那会改掉工作台的私有根语义，等于换了一条旅程。
+> 真机围栏下的 `shell` 段除零模块 shell 外，还钉**本机回环中继的端到端判据**：把转录中心真在听的端口报进
+> `local_ports`，容器内必须拿不到应答——宿主侧在拨号之前按进程归属拒（`src/kernel/detail/container/relay.rs`），
+> 签名是「连上就被关、收不到任何字节」（`ECONNREFUSED` 是端口没进清单的签名，两者都由同一次调用的
+> **对照端口**分辨：对照端口必须真通，否则等于中继没起来也算通过）。能力按这台机器落不落得出中继声明
+> （`src/units/business/tools/domain/host_exec.rs` 的 `net_local_ports`），未声明时这次调用必须被拒绝执行。
 > 仓库有项目内工具链（`.tools/toolchains/active.json`）时，编排器把 `.tools/` 链进夹具根：产品按**产品根**找工具链，
 > 夹具根没有就会回落宿主 PATH；宿主解释器装在用户目录（scoop / nvm）时容器围栏里跑不到。CI 与本机同样经 `env.js setup` 装齐项目内工具链；只有真没有（如本地未装置备）才保持宿主回退。
 

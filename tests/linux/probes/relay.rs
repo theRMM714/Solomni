@@ -2,7 +2,8 @@
 //! 管：清单内端口经中继拿到宿主应答、清单外端口立刻连不上、容器内自起服务与中继同端口并存、
 //!   netns 里宿主回环与公网都不可达、注入「本机不允许」时 fail-closed（拒绝执行且不写 exec）。
 //! 不管：端口归属判据本身（单元用例在 `src/kernel/detail/container/linux.rs` 与 `src/kernel/detail/container/relay.rs`，走真实 `/proc`）、
-//!   产品端口在真机会话里不可达（要起转录中心，账在 `tests/linux/gaps.yaml`）。
+//!   产品端口在真会话里不可达（要一个真在听的产品实例，端到端那条挂在 L4 的 `shell` 段：
+//!   `tests/cross-platform/e2e/driver.js` 把转录中心的端口报进 `local_ports` 判拒绝形状）。
 //! 联动：守门进程 `--fence-run`；`tests/helpers/probe.rs` 的 `job_json_local` / `run_launcher_events` / `scratch`。
 
 use crate::probe::{SELFCHECK_FAIL_FLAG, job_json_local, run_launcher_events, scratch};
