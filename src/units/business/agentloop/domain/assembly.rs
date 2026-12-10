@@ -215,6 +215,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
             runtime_roots: spec.env.runtime_roots.clone(),
             // 这一席的系统工具面**由装配机按参与者位合成**（越权校验的唯一判据）：给什么写什么，代码里不留第二份名单。
             allowed: seat.allowed,
+            declared: seat.declared,
             loop_id: spec.loop_id.to_string(),
             role: seat.role,
             source_ids: spec.source_ids.to_vec(),

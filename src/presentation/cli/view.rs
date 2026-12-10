@@ -104,6 +104,18 @@ pub(super) fn explain_lines(v: &serde_json::Value) -> Vec<String> {
         out.push(format!("    {:<5} {} ← {}", verdict, tool, joined(&from)));
         out.push(format!("          {}", why));
     }
+    // 声明面 − 放行面：这些 id 会出现在模型眼前（工具声明槽里），但这一席调会被供应商-side 的授权拒。
+    let granted = strings("face");
+    let declared_only: Vec<String> = strings("declared")
+        .into_iter()
+        .filter(|id| !granted.contains(id))
+        .collect();
+    if !declared_only.is_empty() {
+        out.push(format!(
+            "  声明了但这一席调不动（由授权层拦）{}",
+            joined(&declared_only)
+        ));
+    }
     let orphans = strings("orphans");
     if !orphans.is_empty() {
         out.push(format!("  孤儿（面里有、总表没有）{}", joined(&orphans)));

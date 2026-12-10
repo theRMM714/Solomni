@@ -209,7 +209,14 @@ pub struct ToolFace {
     pub runtime_roots: Vec<PathBuf>,
     /// 目的：这一回合**可以调的系统工具 id**（由会话装配机的 `assemble` 按来源合成）。
     ///   存在的理由：把"谁能用哪些工具"变成**校验**，而不是提示词里的一句话。
+    /// 约束：这是**放行面**（随席变）；进请求体工具声明槽与提示词清单的是 `declared`。
     pub allowed: Vec<String>,
+    /// 目的：**声明面**——本会话恒定的那份工具 id（工具声明槽、提示词里的工具清单与 `has_tool` 判据读它）。
+    /// 约束：恒为 `allowed` 的超集，装配按「全体参与者位的机制动作 + 不做段抑制」成形，换席**只增不减**：
+    ///   整体替换会让会话中途就绪的服务出现在放行面却不在声明面（信封通道等于没告诉模型它有这件工具），
+    ///   而撤下服务时删项同样要让前缀重付一次——留着它至多是一次调不起来，由放行面与执行层如实拒。
+    ///   要收窄这一席能调什么只能动 `allowed` 或授权层，不许动这里：声明一变，请求体最前面那段就整段重付。
+    pub declared: Vec<String>,
     /// 目的：这一回合在哪个流程段（loop 来源按 (段, 角色) 查参与者位的机制动作）。
     pub loop_id: String,
     /// 目的：这一回合的参与者 id（流程段声明的参与者位）——工具调用的审计记录用它当调用者身份。
@@ -345,6 +352,13 @@ impl MemberTools {
             workspace_params: &self.workspace_params,
         });
         self.face.allowed = next.allowed;
+        // 换席换的是**放行面**：声明面只并进来、不删（取舍见 `ToolFace::declared` 的约束）。
+        // 同一份内容重算出来时这一段什么都不做，请求体的工具声明数组因此逐字节不变。
+        for id in next.declared {
+            if !self.face.declared.contains(&id) {
+                self.face.declared.push(id);
+            }
+        }
         self.face.modules = next.modules;
         self.face.with_modules = next.with_modules;
         self.face.notes = next.notes;

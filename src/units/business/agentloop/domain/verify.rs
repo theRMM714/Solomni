@@ -91,6 +91,7 @@ pub fn verify_tools(spec: &VerifySpec<'_>) -> Option<Box<dyn CoreVerify>> {
             module_env: Default::default(),
             runtime_roots: Vec::new(),
             allowed: seat.allowed,
+            declared: seat.declared,
             source_ids: vec![SOURCE_AGENT.to_string()],
             system_tools: Vec::new(),
             abilities: vec![FS_READ.to_string()],

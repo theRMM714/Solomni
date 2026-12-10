@@ -9,7 +9,7 @@ use std::sync::Arc;
 use serde::Serialize;
 
 use crate::units::business::agentloop::domain::assemble::{
-    merge_offers, offers_of, service_ops_of, serviced_tools, suppress,
+    face_of, merge_offers, offers_of, service_ops_of, serviced_tools, suppress,
 };
 use crate::units::business::agentloop::domain::member_tools::{
     ModuleTools, service_ops_for_modules, tool_table,
@@ -110,8 +110,11 @@ pub struct ExplainReport {
     pub ask: Vec<String>,
     /// 目的：每个来源交了什么（只列交了东西的来源）。
     pub sources: Vec<SourceOffer>,
-    /// 目的：可调面（来源并集去重后，再按段抑制的能力组减掉）。
+    /// 目的：可调面（来源并集去重后，再按段抑制的能力组减掉）——**放行面**，这一席真能调的。
     pub face: Vec<String>,
+    /// 目的：**声明面**（进请求体工具声明槽与提示词清单的那份）：恒为 `face` 的超集，
+    ///    含别席的机制动作与被本段抑制的 id——它们照样声明，由授权层判这一刻准不准调。
+    pub declared: Vec<String>,
     /// 目的：被段抑制的能力组减掉的 id（它们在来源交出的面里，但这一席调不动）。
     pub suppressed: Vec<String>,
     /// 目的：逐 id 的判定与来源。
@@ -172,6 +175,16 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
     };
     // 与装配同一个减法：解释视图里的面必须和这一席真正能调的面逐字一致。
     let (face, suppressed) = suppress(face, &deny);
+    // 声明面走同一条取数、只换两处口径（段来源交全体参与者位的动作、不做段抑制）：
+    // 与 `assemble` 同源，报告才不会说出一套与线上不同的声明。
+    let declared_sources = build_sources(
+        input.source_ids,
+        &table,
+        input.system_tools,
+        &input.loops.mechanism_ids(),
+        &shared,
+    );
+    let (declared, _) = face_of(&ctx, &declared_sources);
     let mut notes: Vec<String> = Vec::new();
     if input.loops.of(input.loop_id).is_none() {
         notes.push(format!(
@@ -278,6 +291,7 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
             .map(|(source, tools)| SourceOffer { source, tools })
             .collect(),
         face,
+        declared,
         suppressed,
         tools,
         orphans,
