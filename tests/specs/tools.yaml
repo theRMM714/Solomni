@@ -48,7 +48,7 @@ cases:
     note: shell 工具
   - id: e2e/shell
     tier: T5
-    note: 零模块 shell：成功与退出码都落成工具行（真机围栏档）
+    note: 零模块 shell：成功与退出码都落成工具行 + 回环中继拒产品端口（真机围栏档）
   - id: e2e/modules
     tier: T5
     note: 多模块 cwd + 漏写 module 如实报错
