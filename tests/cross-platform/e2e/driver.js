@@ -1240,7 +1240,8 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
 
     // 共享后端的**实际形状**：两变体各跑一次要靠这条分辨，而不是靠"设了哪个环境变量"。
     // fstype 是 guest 内核记的事实（`mount -t virtiofs` / `mount -t 9p`），宿主配了什么不算——
-    // 登记了 virtiofsd 就必须真挂上 virtiofs，没登记就必须真走 9p，静默回退不再算通过。
+    // 登记了 virtiofsd 就必须真挂上 virtiofs；要跑 9p 就得让本机**真拿不到** virtiofsd：
+    // 登记为空不算没有，产品会兜底用项目内补齐的那份 `data/.vm/virtiofsd/virtiofsd`。静默回退不算通过。
     const wantShare = process.env.SOLOMNI_VM_VIRTIOFSD ? 'virtiofs' : '9p';
     const diag = await diagnose(nameVm);
     const gotFs = (diag.mounts || []).map((m) => String(m.fstype || ''));
