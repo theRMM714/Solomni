@@ -223,7 +223,8 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
     }
     let mut tools: Vec<ToolLine> = Vec::new();
     let mut orphans: Vec<String> = Vec::new();
-    for id in &face {
+    // 逐 id 判定按**声明面**走：声明里的每一件事都要能给结论，报告才说得出「这件被声明了、这一刻为什么调不动」。
+    for id in &declared {
         let from: Vec<String> = offers
             .iter()
             .filter(|(_, ids)| ids.iter().any(|t| t == id))
@@ -232,6 +233,7 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
         let req = ToolRequest {
             tool: id,
             sources: &from,
+            allowed: &face,
             loop_id: input.loop_id,
             role: input.role,
         };
@@ -482,9 +484,16 @@ mod tests {
         );
         assert!(report.suppressed.contains(&"write".to_string()));
         assert!(report.suppressed.contains(&"delete".to_string()));
-        assert!(
-            !report.tools.iter().any(|t| t.tool == "write"),
-            "逐 id 解释只列可调面里的 id"
+        // 逐 id 判定按**声明面**列：声明恒定后，「被声明了但这一席调不动」正是最该被问出来的一类。
+        let write = report
+            .tools
+            .iter()
+            .find(|t| t.tool == "write")
+            .expect("声明面里的每一件都要有判定");
+        assert_eq!(
+            write.verdict, "deny",
+            "被段抑制的写面要报成 deny，而不是从报告里消失：{:?}",
+            write
         );
         assert!(report.face.contains(&"read".to_string()), "只读面留着");
     }

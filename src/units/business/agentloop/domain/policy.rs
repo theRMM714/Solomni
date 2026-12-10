@@ -9,11 +9,15 @@ use crate::units::business::session_model::api::{EXEC, FS_READ, FS_WRITE, Loops,
 
 /// 目的：一次调用的授权请求：调哪个工具、由哪些来源交出、在哪个流程段的哪个角色下。
 pub struct ToolRequest<'a> {
-    /// 目的：要调的工具 id（本回合工具面里的一个）。
+    /// 目的：要调的工具 id（**声明面**里的一个；不在声明面里的走「没有这个工具」那条回执，到不了这里）。
     pub tool: &'a str,
     /// 目的：这一刻把该 id 交出来的来源 id（`agent` / `module` / `loop` / `workspace` / `profile`）。
     /// 约束：默认策略只按段判；卡片把它原样写进载荷，事后能看出是谁交出了这个工具。
     pub sources: &'a [String],
+    /// 目的：这一席的**放行面**（`ToolFace::allowed`）：这一刻真能调的那一份 id。
+    /// 约束：在不在场由声明面回答，「这一席准不准调」只在本端口判——别席的机制动作与本段抑制的能力组
+    ///   都在这里被拒。不再靠「从面里减掉」拦：减的是工具声明，就动到请求体最前面那段，换一次席重付整段历史。
+    pub allowed: &'a [String],
     /// 目的：这一回合在哪个流程段（静止段的会话是它的静止段 id）。
     pub loop_id: &'a str,
     /// 目的：这一回合的参与者 id。
@@ -21,6 +25,7 @@ pub struct ToolRequest<'a> {
 }
 
 /// 目的：授权结论。
+#[derive(Debug)]
 pub enum Verdict {
     /// 目的：准。
     Allow,
@@ -81,17 +86,33 @@ impl Policy for LoopPolicy {
     }
 }
 
-/// 目的：按段声明判一次调用：先看抑制（能力组），再看要不要问（工具 id），都没有就是准。
-/// 约束：抑制先于问——一段里已经被抑制的动作不会再去问用户（问了也不能放行）。
+/// 目的：按段声明判一次调用：先看抑制（能力组），再看这一席的放行面，再看要不要问（工具 id），都没有就是准。
+/// 约束：抑制先于问——一段里已经被抑制的动作不会再去问用户（问了也不能放行）；
+///   放行面判在问之前——别席的机制动作不会因为被声明就拿到点头的机会。
 /// 参数：`id` = 段 id（只用于文案）；`deny` = 抑制的能力组；`ask` = 要点头的工具 id；`req` = 这一次调用。
 pub fn verdict_of(id: &str, deny: &[String], ask: &[String], req: &ToolRequest<'_>) -> Verdict {
     for ability in deny {
         if ids_of(ability).contains(&req.tool) {
             return Verdict::Deny(format!(
-                "这一段（{}）不发给 {} 的 {} 能力：{} 这一回合不能用",
-                id, req.role, ability, req.tool
+                "这一段（{}）不发给 {} 的 {} 能力：{} 这一回合不能用。{}",
+                id,
+                req.role,
+                ability,
+                req.tool,
+                granted_note(req.allowed)
             ));
         }
+    }
+    // 放行面之外一律拒：声明面恒定（工具整场会话都在请求体里），"这一刻这一席能不能调"只在这里判。
+    // 位置在抑制之后、问之前：被段抑制的动作不会变成一次弹窗（问了也放行不了）。
+    if !req.allowed.iter().any(|t| t == req.tool) {
+        return Verdict::Deny(format!(
+            "这一席（段 {}｜{}）不调 {}：它不在这一回合的放行面里。{}",
+            id,
+            req.role,
+            req.tool,
+            granted_note(req.allowed)
+        ));
     }
     if ask.iter().any(|t| t == req.tool) {
         return Verdict::Ask {
@@ -102,6 +123,16 @@ pub fn verdict_of(id: &str, deny: &[String], ask: &[String], req: &ToolRequest<'
         };
     }
     Verdict::Allow
+}
+
+/// 目的：拒绝回执里对**放行面**的说明：只被拒而看不到这一刻能调什么，模型只能反复试同一个名字。
+/// 约束：列的是这一回合真能调的那一份（不是声明面）——别席的工具被声明着但调不动，列出来只会误导。
+fn granted_note(allowed: &[String]) -> String {
+    if allowed.is_empty() {
+        "这一回合没有任何可调的工具。".to_string()
+    } else {
+        format!("这一回合能调：{}。", allowed.join("、"))
+    }
 }
 
 /// 目的：这一问的两个选项 id——**行为契约**（回答按 id 分派，改文案不改行为）。
@@ -156,10 +187,12 @@ pub fn ids_of(ability: &str) -> &'static [&'static str] {
 mod tests {
     use super::*;
 
-    fn req<'a>(tool: &'a str, sources: &'a [String]) -> ToolRequest<'a> {
+    /// 目的：造一条待判请求；`allowed` 就是这一席的放行面（判放行面的用例自己给内容）。
+    fn req<'a>(tool: &'a str, sources: &'a [String], allowed: &'a [String]) -> ToolRequest<'a> {
         ToolRequest {
             tool,
             sources,
+            allowed,
             loop_id: "asking",
             role: "solo",
         }
@@ -171,12 +204,21 @@ mod tests {
         let sources: Vec<String> =
             vec![crate::units::business::session_model::api::SOURCE_AGENT.to_string()];
         let ask = [crate::units::pure::tool_names::api::WRITE.to_string()];
+        // 两个动作都在这一席的放行面里：这条用例判的是「问不问」，不是「让不让调」。
+        let granted: Vec<String> = vec![
+            crate::units::pure::tool_names::api::WRITE.to_string(),
+            crate::units::pure::tool_names::api::READ.to_string(),
+        ];
         assert!(matches!(
             verdict_of(
                 "asking",
                 &[],
                 &ask,
-                &req(crate::units::pure::tool_names::api::WRITE, &sources)
+                &req(
+                    crate::units::pure::tool_names::api::WRITE,
+                    &sources,
+                    &granted
+                )
             ),
             Verdict::Ask { .. }
         ));
@@ -185,7 +227,11 @@ mod tests {
                 "asking",
                 &[],
                 &ask,
-                &req(crate::units::pure::tool_names::api::READ, &sources)
+                &req(
+                    crate::units::pure::tool_names::api::READ,
+                    &sources,
+                    &granted
+                )
             ),
             Verdict::Allow
         ));
@@ -203,7 +249,11 @@ mod tests {
                 "both",
                 &deny,
                 &ask,
-                &req(crate::units::pure::tool_names::api::WRITE, &sources)
+                &req(
+                    crate::units::pure::tool_names::api::WRITE,
+                    &sources,
+                    &[crate::units::pure::tool_names::api::WRITE.to_string()],
+                )
             ),
             Verdict::Deny(_)
         ));
@@ -216,7 +266,7 @@ mod tests {
             vec![crate::units::business::session_model::api::SOURCE_AGENT.to_string()];
         let card = ask_card(
             "甲",
-            &req(crate::units::pure::tool_names::api::WRITE, &sources),
+            &req(crate::units::pure::tool_names::api::WRITE, &sources, &[]),
             "要你点头",
         );
         assert_eq!(card.role, "tools");
@@ -240,11 +290,22 @@ mod tests {
             deny: vec![FS_WRITE.to_string(), SHARED_WRITE.to_string()],
             ask: Vec::new(),
         };
+        // 放行面故意给满：这条用例要判的是「段抑制」这一层，不被放行面那一层顶掉。
+        let granted: Vec<String> = [
+            crate::units::pure::tool_names::api::READ,
+            crate::units::pure::tool_names::api::SHELL,
+            crate::units::pure::tool_names::api::WRITE,
+            crate::units::business::workbench::api::SHARED_TOOLS[1],
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
         let deny = |tool: &str| {
             matches!(
                 p.decide(&ToolRequest {
                     tool,
                     sources: &sources,
+                    allowed: &granted,
                     loop_id: "discuss",
                     role: "discussant"
                 }),
@@ -262,10 +323,51 @@ mod tests {
             open.decide(&ToolRequest {
                 tool: crate::units::pure::tool_names::api::WRITE,
                 sources: &sources,
+                allowed: &granted,
                 loop_id: "execute",
                 role: "executor"
             }),
             Verdict::Deny(_)
         ));
+    }
+
+    /// 目的：工具恒被声明之后，「这一席能不能调」只由放行面判——别席的机制动作一律拒，
+    ///   并且**不会**因为段里把它列进了 `ask` 就变成一次点头（声明恒定 ≠ 放开跨席调用）。
+    #[test]
+    fn a_declared_tool_outside_this_seat_is_denied_and_never_asks() {
+        let sources = vec![crate::units::business::session_model::api::SOURCE_LOOP.to_string()];
+        // 放行面：这一席（讨论席）只有 `say`；`submit_report` 在声明面里，但不在这里。
+        let granted: Vec<String> = ["say".to_string()].to_vec();
+        let seat = |tool: &str, ask: Vec<String>| {
+            LoopPolicy {
+                id: "discuss".to_string(),
+                deny: Vec::new(),
+                ask,
+            }
+            .decide(&ToolRequest {
+                tool,
+                sources: &sources,
+                allowed: &granted,
+                loop_id: "discuss",
+                role: "discussant",
+            })
+        };
+        assert!(
+            matches!(seat("say", Vec::new()), Verdict::Allow),
+            "本席的动作照旧放行"
+        );
+        let out = seat("submit_report", Vec::new());
+        assert!(
+            matches!(&out, Verdict::Deny(why) if why.contains("submit_report") && why.contains("discussant")),
+            "跨席动作要拒，且理由点名这一段这一席：{:?}",
+            out
+        );
+        assert!(
+            !matches!(
+                seat("submit_report", vec!["submit_report".to_string()]),
+                Verdict::Ask { .. }
+            ),
+            "放行面之外的动作不给点头的机会——问了也调不动，只是多一张无意义的卡"
+        );
     }
 }
