@@ -1,22 +1,6 @@
 # Linux 平台的缺口账（当前状态：条目存在 = 这条测试还没有；补上就删条目）。
 #
-# 非特权 user namespace 被 AppArmor 挡住的机器上，端口级回环中继落不下去，产品该怎么应对还没定。
-
-- id: container.loopback-relay-restricted-userns
-  scope: linux
-  level: T4
-  why: |
-    端口级回环中继要新建网络命名空间；没有 CAP_SYS_ADMIN 的进程得叠 CLONE_NEWUSER，而 Ubuntu 23.10+ 默认开
-    kernel.apparmor_restrict_unprivileged_userns=1，未受 AppArmor 约束的进程建不出 user namespace。
-    此时机制自检如实答不可用：能力面不声明 net_local_ports、守门进程拒绝执行（fail-closed 已在 tests/linux/probes/relay.rs 钉住），
-    但「让这些机器也能用上」这件事还没有结论——受影响面也没量化（含 CI 的 ubuntu-latest）。
-  how: |
-    1) 量化受影响面：在 CI runner 与一台 Ubuntu 24.04 默认配置的桌面机上取 relay_available() 的结论，
-       并把「拒绝执行」的回执与能力面表现记成事实；
-    2) 备选方案各评一次：随发行版带一份只授 userns 的 AppArmor profile（绑定本产品可执行文件路径）、
-       在回执与能力面给出用户可执行的路径说明、或维持现状只如实告知；
-    3) 选定后补 T4 探针，在受限环境上把「拒绝执行 + 能力面不声明」这条钉住（不能只在本机可建 netns 的环境上验）。
-  accept: |
-    受限环境（Ubuntu 24.04 默认配置或同等 CI runner）上有可重跑证据：要么中继能用，要么明确如实告知不可用
-    并给出用户可执行的路径；两者都要有探针钉住，且不许把 env-skip 当通过。
-  blocked_by: 需要一台受限环境的真机（或 runner）才能量化与钉定方案
+# 「内核挡住非特权命名空间」的机器上端口级回环中继怎么办已定：按 `no-relay` 拒绝执行、不降级成回环全通，
+# 并把原因与两条出路交给用户（口径见 docs/permission/README.md）；正向与受限两侧都有探针
+# （tests/linux/probes/relay.rs 与 tests/linux/probes/relay_restricted.rs）。
+# 不依赖命名空间的替代中继手段与 macOS 侧的同一件事合并考虑（tests/macos/gaps.yaml 的 container.loopback-relay）。

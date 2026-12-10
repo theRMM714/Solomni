@@ -1,7 +1,7 @@
 # 执行入口、报告与 CI
 
 > 定位：测试执行入口、报告状态、成功标记与 CI 流程的唯一权威。
-> 效力：规范｜核对：2026-12-09｜依据：`run-tests.js`
+> 效力：规范｜核对：2026-12-10｜依据：`run-tests.js`
 
 ## 适用与判据
 - 跑入口、读报告、认成功标记、发布 CI 报告时以本文为准（`docs/testing/execution-ci.md`）。
@@ -310,7 +310,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 - PR 验收 PR head 提交（`SOURCE_SHA`），报告的 `sha` 因此等于 PR 头；手动派发验收 `github.sha`。
 - 矩阵 `windows-latest / ubuntu-latest / macos-latest`（`fail-fast: false`，一个平台失败不影响另外两个出结论）。
 - 来自 fork 的 PR 照跑测试，但不发布 `ci-report`（token 只读）。
-- **Linux 分片的前置条件**：`quality` 在跑门禁前把 `kernel.apparmor_restrict_unprivileged_userns` 置 0（内核/发行版没这个开关就不动）。Ubuntu 23.10+ 默认用 AppArmor 挡住未受约束进程建 user namespace，而 Linux 的端口级回环中继要新建网络命名空间（非特权路径需叠 user namespace），实测 `ubuntu-latest` 建不出来。**这只改测试环境、不改判据**：产品在建不出命名空间的机器上仍按 `no-relay` 拒绝执行（`tests/linux/probes/relay.rs` 的 fail-closed 用例钉住），生产侧受这类限制的机器怎么办记在 `tests/linux/gaps.yaml` 的 `container.loopback-relay-restricted-userns`。
+- **Linux 分片的前置条件**：`quality` 在跑门禁前先记录 runner 的**原生状态**——`kernel.apparmor_restrict_unprivileged_userns` 的改前值与非特权 `unshare -Ur` 建不建得出（当前 `ubuntu-latest` 实测：开关 = 1、建不出），并就地核实「只给单个可执行文件授 `userns` 的 AppArmor profile」这条出路（在开关仍为 1 时装载后确实建得出，记为 notice；装载失败或不成立记为 warning，不判 job 成败），然后才把开关置 0（内核/发行版没这个开关或本来就是 0 就不动）。受影响面与出路因此每次运行都留机器凭证，不靠散文断言；步骤在 `.github/workflows/test.yml`。**这只改测试环境、不改判据**：产品在建不出命名空间的机器上仍按 `no-relay` 拒绝执行，并把原因与用户可执行的出路一并交出（`src/kernel/detail/process.rs` 与 `src/entry/startup.rs`，文本在 `locales/zh-CN.ftl`）。两侧都有探针：正向 `tests/linux/probes/relay.rs`，受限现场 `tests/linux/probes/relay_restricted.rs`——后者在测试侧用只拦 `unshare(2)` 的 seccomp 过滤器造现场（同一个 syscall、同一个 `EPERM`），不需要 root、不改本机状态，所以不归 `--fence-live` 管。
 
 - 平台相关的 job 是 `quality`、`e2e` 与 `cache-seed`（后者只在 `push` 到 `main` 时跑）；`coverage` 固定在 Linux 单平台且不进验收闸门；`changes` / `docs` / `structure` / `workflow` / `gate` / `publish-report` 是平台无关的 job：
 
