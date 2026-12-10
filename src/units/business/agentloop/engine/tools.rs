@@ -95,13 +95,13 @@ pub(crate) fn run_branch(
     // 这一趟若是一次 shell：执行层当场算好的结构化事实（耗时 / 围栏准备 / 退出码 / 状态 / 截断）。
     let mut shell: Option<ShellFacts> = None;
     let (label, outcome) = if !face_has(ctx, module, name) {
-        // **按这一回合的工具面校验**：不在面里的调用一律如实拒绝（不静默执行、也不当表态）。
+        // **按声明面校验在场性**：不在面里的调用一律如实拒绝（不静默执行、也不当表态）。
         (
             String::new(),
             crate::units::pure::tool_names::api::refuse(name),
         )
-    } else if let Some(outcome) = authorized(ctx, name, *ask) {
-        // 在面内、但这一段不给用（或问了没点头）：回执说清原因；拒绝路径不产生任何副作用。
+    } else if let Some(outcome) = authorized(ctx, &face_id(ctx, module, name), *ask) {
+        // 在场、但这一席不给用（或问了没点头）：回执说清原因；拒绝路径不产生任何副作用。
         (String::new(), outcome)
     } else if crate::units::pure::tool_names::api::is_builtin(name) {
         // 门禁看的是"这一批调用发出时模型还能看到的观察"：批前快照，同批 read 不授权后面的 write。
@@ -206,6 +206,7 @@ fn authorized(
     let req = ToolRequest {
         tool: name,
         sources: &ctx.face.source_ids,
+        allowed: &ctx.face.allowed,
         loop_id: &ctx.face.loop_id,
         role: &ctx.face.role,
     };
@@ -300,32 +301,55 @@ fn adopt_batch(
     }
 }
 
-/// 目的：这次调用在**本回合的工具面**里吗：内置与核心自有工具按 id 清单；模块工具按限定 id `<模块>.<工具>`
-///   （判据只有这一处——执行侧与"如实说一句越权"都读它）。
+/// 目的：这次调用在**声明面**里吗（这件工具整场会话是否被声明）：内置与核心自有工具按 id 清单；
+///   模块工具按限定 id `<模块>.<工具>`。判据只有这一处——执行侧与"如实说一句没有这件工具"都读它。
+/// 约束：这里**不判这一席能不能调**——那由放行面在授权层判（`domain::policy::verdict_of`）。
+///   两面分开是因为工具声明必须跨席恒定：把「不能调」做成「不在场」，每换一次席就要重发一份
+///   不同的声明，请求体最前面那段前缀就整段作废。
 pub(crate) fn face_has(ctx: &MemberTools, module: Option<&str>, name: &str) -> bool {
+    face_hit(ctx, module, name).is_some()
+}
+
+/// 目的：这次调用在**声明面**里的那一个 id——模块工具是限定 id `<模块>.<工具>`，其余就是名字。
+///   在场性与这个 id 只有这一处判据：授权层要按同一个身份判放行面，两边各写一份就会飘。
+/// 返回：`Some(面里的 id)` = 在场；`None` = 声明面没有这件事（回执走「没有这个工具」）。
+pub(crate) fn face_hit<'a>(
+    ctx: &'a MemberTools,
+    module: Option<&str>,
+    name: &str,
+) -> Option<&'a str> {
     // 系统工具册里的名字（含 `compact` 这类只由系统发起的工具）也按工具面校验：
     // 不能因为“没写 module”就落进模块工具的兜底分支。
+    let in_face = |id: &str| {
+        ctx.face
+            .declared
+            .iter()
+            .map(String::as_str)
+            .find(|t| *t == id)
+    };
     if crate::units::pure::tool_names::api::is_builtin(name)
         || crate::units::pure::tool_names::api::is_exec(name)
         || ctx.face.builtin_tools.contains_key(name)
     {
-        ctx.face.allowed.iter().any(|t| t == name)
+        in_face(name)
     } else if handler_for(ctx, name).is_some() {
-        // 核心自有工具与内置**同口径**：名字在这一回合的工具面里，就是放行。
-        ctx.face.allowed.iter().any(|t| t == name)
+        // 核心自有工具与内置**同口径**：名字在声明面里就算在场（能不能调由授权层判）。
+        in_face(name)
     } else {
-        // 模块工具按限定 id 判：面里有 `<模块>.<工具>` 才是放行。
+        // 模块工具按限定 id 判：声明面里有 `<模块>.<工具>` 才算在场。
         // 没写 module 不算越权：那是"派发时消歧"的事，由 dispatch_external 如实说清（多模块下不猜）。
-        let hit = |m: &str| {
-            ctx.face
-                .allowed
-                .iter()
-                .any(|t| t == &format!("{}.{}", m, name))
-        };
+        let hit = |m: &str| in_face(&format!("{}.{}", m, name));
         module
-            .map(hit)
-            .unwrap_or_else(|| ctx.face.modules.keys().any(|m| hit(m)))
+            .and_then(hit)
+            .or_else(|| ctx.face.modules.keys().find_map(|m| hit(m)))
     }
+}
+
+/// 目的：授权层该按哪个 id 判放行面——与 `face_hit` **同一个身份**（模块工具是限定 id，其余是名字）。
+///   两边各算一份就会飘：给它裸名，模块工具在放行面里永远对不上，等于每个模块调用都被误拒。
+/// 约束：调用方已先判过在场性；不在面里时退回裸名只为了让签名不必到处带 Option。
+pub(crate) fn face_id(ctx: &MemberTools, module: Option<&str>, name: &str) -> String {
+    face_hit(ctx, module, name).unwrap_or(name).to_string()
 }
 
 /// 这一回合有没有哪个执行者认领这个名字（核心自有工具）。
@@ -1174,6 +1198,7 @@ mod tests {
         let req = ToolRequest {
             tool: crate::units::pure::tool_names::api::WRITE,
             sources: &sources,
+            allowed: &[],
             loop_id: "asking",
             role: "solo",
         };
@@ -1193,6 +1218,7 @@ mod tests {
         let req = ToolRequest {
             tool: crate::units::pure::tool_names::api::WRITE,
             sources: &sources,
+            allowed: &[],
             loop_id: "asking",
             role: "solo",
         };
@@ -1213,6 +1239,7 @@ mod tests {
         let req = ToolRequest {
             tool: crate::units::pure::tool_names::api::WRITE,
             sources: &sources,
+            allowed: &[],
             loop_id: "asking",
             role: "solo",
         };
@@ -1233,6 +1260,7 @@ mod tests {
         let req = ToolRequest {
             tool: crate::units::pure::tool_names::api::WRITE,
             sources: &sources,
+            allowed: &[],
             loop_id: "asking",
             role: "solo",
         };
@@ -1252,6 +1280,7 @@ mod tests {
         let req = ToolRequest {
             tool: crate::units::pure::tool_names::api::WRITE,
             sources: &sources,
+            allowed: &[],
             loop_id: "discuss",
             role: "discussant",
         };

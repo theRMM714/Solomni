@@ -847,7 +847,9 @@ pub(crate) fn work_commit_refuses_unobserved_tracked_changes() {
             &sb,
             &["work_commit".to_string()],
         );
+        // 手工补一件工具时要同时进两面：声明面管在场性，放行面管这一刻准不准（见 ToolFace::declared）。
         t.face.allowed.push("work_commit".to_string());
+        t.face.declared.push("work_commit".to_string());
         t.driver = Some(crate::units::business::versions::api::versioned_driver(
             Arc::clone(&ws.versions),
         ));

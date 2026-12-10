@@ -203,10 +203,19 @@ pub(crate) fn discussion_member_cannot_call_a_builtin_outside_its_seat_face() {
         .unwrap()
         .sid;
     let events = answer_card(&mut core, &sid, OPT_BEGIN, "").unwrap();
+    // 声明面恒定后，别席的机制动作是「在场、但这一席调不动」：拒绝落在工具行里，
+    // 理由点名是哪一段哪一席拒的（不再是「没有这个工具」——那句话在声明里能查到，会自相矛盾）。
     assert!(
-        events.iter().any(|e| matches!(e, SessionEvent::Notice(n)
-            if n.contains("[越权]") && n.contains("submit_report"))),
-        "这一回合工具面里没有的工具该被如实拒绝：{:?}",
+        events.iter().any(|e| matches!(e, SessionEvent::ToolCall(t)
+            if !t.ok && t.name == "submit_report"
+                && t.output.contains("这一席") && t.output.contains("discuss"))),
+        "跨席的机制动作该被授权层如实拒绝：{:?}",
+        events
+    );
+    assert!(
+        !events.iter().any(|e| matches!(e, SessionEvent::ToolCall(t)
+            if t.ok && t.name == "submit_report")),
+        "被拒的回报不能真的执行：{:?}",
         events
     );
 }
@@ -250,18 +259,18 @@ pub(crate) fn discussion_member_cannot_write_even_though_its_agent_has_the_abili
         .unwrap()
         .sid;
     let events = answer_card(&mut core, &sid, OPT_BEGIN, "").unwrap();
-    // 抑制在**装配期**就删面：讨论位的面里没有写工具，所以 write 是"面里没有"，
-    // 而不是"面里有、授权端口拒"——回执要如实说明它没被发给这一席。
+    // 段抑制在授权层判（声明面恒定，不在里面减项）：回执要说清是「这一段不发这个能力组」，
+    // 而不是「没有这个工具」——后者与请求体里的声明互相打脸。
     assert!(
         events.iter().any(|e| matches!(e, SessionEvent::ToolCall(t)
-            if !t.ok && t.name == "write" && t.output.contains("没有工具 write"))),
+            if !t.ok && t.name == "write" && t.output.contains("fs-write"))),
         "讨论位没有写面，write 该被如实拒绝：{:?}",
         events
     );
     assert!(
-        events.iter().any(|e| matches!(e, SessionEvent::Notice(n)
-            if n.contains("write") && n.contains("这一回合的面有 read、list、grep、shell、work_clone、say、agree、leave"))),
-        "越权回执要列出这一回合实际可调的面：{:?}",
+        events.iter().any(|e| matches!(e, SessionEvent::ToolCall(t)
+            if t.output.contains("这一回合能调：read、list、grep、shell、work_clone、say、agree、leave"))),
+        "拒绝回执要列出这一席实际能调的面：{:?}",
         events
     );
     assert!(
