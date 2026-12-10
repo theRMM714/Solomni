@@ -5,21 +5,6 @@
 # 在 windows-latest 上真跑（写了真 ACE、撤权后 ACE 消失）。环境性跳过以 [探针] 进报告的 envSkips，
 # 不可能伪装成验过。下面列出的是**还没有**的那几条。
 
-- id: vm.read-only-share-boundary-unverified
-  scope: windows
-  level: T4
-  why: |
-    只读共享的「guest 写不进去、宿主不出现新文件」目前没有自动化断言：原来钉它的
-    `src/tests/vm/share_boundary.rs` 是实现测试，已按 TESTING.md 的口径移除。
-    平台差异仍在：Windows 宿主的生产共享档是 SMB（外部 smbd.exe helper），9p 只在 Linux / macOS 宿主提供。
-  how: |
-    1) Linux / macOS：用 QEMU 9p 起 guest，在 `src/tests/vm/live.rs` 加一条只读挂载的写入拒绝探针
-    （设 SOLOMNI_VM_LIVE=1、SOLOMNI_VM_QEMU），与既有的外部工作区往返探针同档。
-    2) Windows：起 smbd.exe 的只读共享档，在 E2E 虚拟机场景里断言 guest 写入失败、宿主目录不出现新文件。
-  accept: |
-    只读挂载在 guest 里写入失败且宿主目录不出现新文件；可写挂载的写入实时落回宿主。
-  blocked_by: 需要真机共享后端（QEMU 9p 或 smbd.exe）与 SOLOMNI_VM_LIVE 探针档
-
 - id: vm.external-workspace-journey-unrechecked
   scope: windows
   level: T5
@@ -27,12 +12,17 @@
     `vm` 旅程的外部工作区子场景按**当次允许集**判四条：shell 读外部根被拒（共享主副本不进 shell 的围栏）、
     声明 `permissions.fs.read: [workspace]` 的夹具模块 `wsprobe` 读得到 marker（这条才是「外部根真挂进 guest」
     的正面证据）、写外部根被拒且宿主目录不出现该文件、写私沙落回宿主。
-    Linux 宿主的 9p / virtiofs 两趟已拿到证据；Windows 宿主（WHPX + SMB）还没有按这一组判据跑过——
-    此前记的「外部工作区往返已验」是移除工作区只读 ACL 之前的行为，两平台的结论不互相顶替。
+    共享边界的只读与可写验收就在这四条里：guest 起起来时工作区根**不再挂只读**（`stable_roots` 只交出可写
+    挂载，见 `src/units/business/work/service/guest_job.rs`），只读位由当次允许集给，所以「只读写不进且
+    宿主不出现新文件」与「可写挂载实时落回宿主」都按同一组断言判，不再另立只读挂载档的探针。
+    平台差异仍在：Windows 宿主的生产共享档是 SMB（外部 smbd.exe helper），Linux 是 9p / virtiofs，
+    macOS 的客机档未接线（记在 `tests/macos/gaps.yaml`，不在本条范围内）。
+    Linux 宿主两趟已按这一组判据拿到证据；Windows 宿主（WHPX + SMB）还没有——此前记的「外部工作区往返
+    已验」是移除工作区只读 ACL 之前的行为，两平台的结论不互相顶替。
   how: |
-    Windows 真机装齐虚拟根与 smbd（`solomni --provision --ensure --yes`），设 SOLOMNI_VM_LIVE=1、
-    SOLOMNI_VM_QEMU 后跑 `node run-tests.js --journey=vm`；再设 SOLOMNI_UNC_ROOT 指向一个共享下的目录
-    （共享根本身会被绑定层拒），让同一组断言在 UNC 外部根上再走一遍。
+    Windows 真机装齐虚拟根与 smbd（`solomni --provision --ensure --yes`；smbd 没有环境变量入口，走清单
+    补齐或登记的 `smbd_path`），设 SOLOMNI_VM_LIVE=1、SOLOMNI_VM_QEMU 后跑 `node run-tests.js --journey=vm`；
+    再设 SOLOMNI_UNC_ROOT 指向一个共享下的目录（共享根本身会被绑定层拒），让同一组断言在 UNC 外部根上再走一遍。
   accept: |
     Windows + SMB 趟上 `vm` 旅程全绿，含外部工作区子场景的四条判据；UNC 根那一遍同样绿。
     失败回执要带 errno，能分辨「不给读」（EACCES）与「没挂上」（ENOENT）；env-skip 不算通过。

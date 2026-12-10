@@ -115,7 +115,7 @@
 - 一格目录里的 `guest.yaml` 声明画像（`id` / `arch` / `os` / `agent` / `clients` / `runtimes`）：`runtimes` 是 guest 里确实可用的运行能力名，如 python / node，选型诊断据此不必再要 `data/runtimes/` 包；缺省按目录名与 Debian 默认（os 缺省 linux），不认识的值如实拒收。
 - 清单（`dependencies.yaml`）给每条 guest 条目一个 `guest:` 名，多条条目可以共同装一个虚拟根；名字按 guest 的「发行版-大版本」取（`debian-13`），不按宿主平台取——两个宿主装的是同一个 Debian 13；界面读 provision 的虚拟根清单，不自己看盘。
 - 真机验收的门槛：总闸 `SOLOMNI_VM_LIVE=1`（旅程段与平台探针都读它，缺省打 `[探针]` 跳过，不算通过）；`SOLOMNI_VM_QEMU` / `SOLOMNI_VM_VIRTIOFSD` 是夹具登记进 `settings.yaml` 的**工具路径**，登记与否决定这一趟算哪一共享档——Linux 要跑两趟：装了 virtiofsd 并登记它跑 virtiofs，本机确实没有 virtiofsd 时跑 9p；`SOLOMNI_VM_GUEST` 点名虚拟根，不设就取清单里装齐的那个（名字不写死在测试里）；`SOLOMNI_UNC_ROOT` 给第二个外部根。Windows 的 smbd 没有环境变量入口，走清单补齐或登记的 `smbd_path`。完整约定见 [docs/testing/execution-ci.md](../testing/execution-ci.md) 的「虚拟机档与真机行为（本地 opt-in）」。
-- 共享边界的只读验收当前没有自动化断言（原来钉它的用例属具体实现，已按 `TESTING.md` 的口径移除），缺口记在 `tests/cross-platform/gaps.yaml` 的 `vm.read-only-share-boundary-unverified`：判据是只读挂载在 guest 里写不进去、宿主目录不出现新文件，可写挂载的写入实时落回宿主。
+- 共享边界的读写验收按**当次允许集**判，不另设只读挂载档的探针（判据见本文「稳定挂载根」）：`vm` 旅程段的外部工作区子场景钉四条——只读授予写不进且宿主目录不出现新文件、可写挂载的写入实时落回宿主，另两条分辨「不给读」与「没挂上」。Linux 的 9p / virtiofs 两趟已拿到证据；Windows + SMB（含 UNC 外部根）的复验记在 `tests/windows/gaps.yaml` 的 `vm.external-workspace-journey-unrechecked`。
 - 取消的真机证据在 `vm` 旅程段里：一条长命令跑着时按「停止」，回执要 `[shell] 用户停止`、guest 内不留残留 `sleep`、会话不再在跑——判决以无孤儿 + 快速返回为准（不依赖共享后端，`NoneShare` 也能成立）。`timeout_secs` 到点的超时回执与「两台 guest 共用一份基础镜像而互不写坏」的并发可写层当前没有等价用例，记在 `tests/gaps.yaml` 的 `vm.live-overlay-and-timeout`。
 - 直调通道只到状态行，cwd·耗时尾行由工具层在端到端 shell 回执里追加（见 [tools-and-roles.md](../tools/tools-and-roles.md) 的「执行类系统工具：shell」）。
 - macOS 保持检测 + 指路（缺口见 `tests/macos/gaps.yaml`）；产品侧构造链当前只有 Debian 配方，其它 Linux 发行版可用预构造镜像 + `guest.yaml`。
