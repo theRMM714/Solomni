@@ -734,3 +734,33 @@ fn shared_scope_serde_and_merge_edges() {
     assert_eq!(out.read_roots_listing(), "（无）");
     assert_eq!(out.with_hard_deny(&paths(&["secret"])).deny.len(), 2);
 }
+
+/// 目的：能力词汇的稳定 id 就是它上线的名字——机器可读入口（`--print-host-capabilities`）与界面不能各说一套。
+#[test]
+fn policy_capability_ids_match_their_serialized_names() {
+    use crate::units::business::sandbox::api::PolicyCapability;
+    for capability in [
+        PolicyCapability::Fenced,
+        PolicyCapability::FsScope,
+        PolicyCapability::FsDeny,
+        PolicyCapability::NetOff,
+        PolicyCapability::NetPublic,
+        PolicyCapability::NetLocalPorts,
+        PolicyCapability::NetDomainAllowlist,
+        PolicyCapability::ProcessTree,
+        PolicyCapability::EnvWhitelist,
+        PolicyCapability::VmGuest,
+        PolicyCapability::TargetAcls,
+    ] {
+        let name = serde_json::to_value(capability)
+            .expect("能力可序列化")
+            .as_str()
+            .expect("序列化成字符串")
+            .to_string();
+        assert_eq!(
+            name,
+            capability.id(),
+            "能力 id 与上线名字分叉：界面与机器可读入口会报出两个名字"
+        );
+    }
+}

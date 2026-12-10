@@ -420,6 +420,131 @@ pub fn run_launcher_events_plain(spec: &str, command: &str) -> (Option<i32>, Fen
     (code, events)
 }
 
+/// 目的：给一个子进程装上「内核拒绝建命名空间」的现场——exec 之前装一条只拦 `unshare(2)` 的
+///   seccomp 过滤器，命中就返回 `EPERM`。
+/// 为什么这样造现场：Ubuntu 23.10+ 默认用 AppArmor 挡住未受约束进程建 user namespace
+///   （`kernel.apparmor_restrict_unprivileged_userns=1`），被测代码在那种机器上看到的就是 `unshare`
+///   返回 `EPERM`。这里造的是**同一个 syscall 上的同一个 errno**，不是把产品的自检谎报成不可用
+///   （那条路另有 `SELFCHECK_FAIL_FLAG`），也不需要 root、不改本机状态。
+/// 约束：`pre_exec` 里只许系统调用（fork 之后可能还有别的线程在跑），所以过滤器数组提前备好；
+///   装不上 = 造不出受限现场，让 `spawn` 直接失败并响亮报错，绝不降级成跳过。
+/// 形状参照：`src/kernel/detail/confine/linux.rs` 的 `network_filter`（同一套 BPF 编码）。
+#[cfg(target_os = "linux")]
+fn deny_namespaces(cmd: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    // BPF 编码：0x20 = BPF_LD|BPF_W|BPF_ABS，0x15 = BPF_JMP|BPF_JEQ|BPF_K，0x06 = BPF_RET|BPF_K。
+    const BPF_LOAD_NR: u16 = 0x20;
+    const BPF_JEQ: u16 = 0x15;
+    const BPF_RET: u16 = 0x06;
+    const RET_ERRNO_EPERM: u32 = 0x0005_0000 | 1;
+    const RET_ALLOW: u32 = 0x7fff_0000;
+    let filter = Box::leak(
+        vec![
+            // seccomp_data.nr 在偏移 0：先取 syscall 号。
+            libc::sock_filter {
+                code: BPF_LOAD_NR,
+                jt: 0,
+                jf: 0,
+                k: 0,
+            },
+            libc::sock_filter {
+                code: BPF_JEQ,
+                jt: 0,
+                jf: 1,
+                k: libc::SYS_unshare as u32,
+            },
+            libc::sock_filter {
+                code: BPF_RET,
+                jt: 0,
+                jf: 0,
+                k: RET_ERRNO_EPERM,
+            },
+            libc::sock_filter {
+                code: BPF_RET,
+                jt: 0,
+                jf: 0,
+                k: RET_ALLOW,
+            },
+        ]
+        .into_boxed_slice(),
+    );
+    let len = filter.len() as libc::c_ushort;
+    // 裸指针不是 Sync，`pre_exec` 的闭包要求 Send + Sync：地址按 usize 带走，进闭包再还原。
+    let addr = filter.as_mut_ptr() as usize;
+    unsafe {
+        cmd.pre_exec(move || {
+            let prog = libc::sock_fprog {
+                len,
+                filter: addr as *mut libc::sock_filter,
+            };
+            if libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            if libc::prctl(
+                libc::PR_SET_SECCOMP,
+                libc::SECCOMP_MODE_FILTER as libc::c_ulong,
+                &prog,
+            ) != 0
+            {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+}
+
+/// 目的：受限现场（见 `deny_namespaces`）下跑一次守门进程，并读回它的结构化回报。
+#[cfg(target_os = "linux")]
+pub fn run_launcher_events_namespaces_denied(
+    spec: &str,
+    command: &str,
+    extra: &[(&str, &str)],
+) -> (Option<i32>, String, String, FenceEvents) {
+    let path = report_path("run-denied");
+    let spec = with_report(spec, &path);
+    let mut cmd = fenced_command(&spec, command, extra);
+    deny_namespaces(&mut cmd);
+    let out = cmd.output().expect("在受限现场跑守门进程");
+    let events = FenceEvents::read(&path);
+    let _ = std::fs::remove_file(&path);
+    (
+        out.status.code(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+        events,
+    )
+}
+
+/// 目的：受限现场下问一次产品的只读入口（`--print-host-capabilities` / `--fence-verify` 这一类）。
+/// 约束：这两条只读本机事实、不装围栏也不执行命令，环境沿用调用方的（与不受限那一趟同条件才有可比性）。
+#[cfg(target_os = "linux")]
+pub fn run_namespaces_denied(args: &[&str]) -> (Option<i32>, String, String) {
+    let mut cmd = Command::new(bin());
+    cmd.args(args);
+    deny_namespaces(&mut cmd);
+    let out = cmd.output().expect("在受限现场跑产品入口");
+    (
+        out.status.code(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+/// 目的：非 Linux 平台没有「非特权命名空间」这一档，这两个入口只用来让别的主机仍能编译这份探针。
+#[cfg(not(target_os = "linux"))]
+pub fn run_launcher_events_namespaces_denied(
+    _spec: &str,
+    _command: &str,
+    _extra: &[(&str, &str)],
+) -> (Option<i32>, String, String, FenceEvents) {
+    panic!("受限现场只在 Linux 上造：非 Linux 主机这条用例应被 ignore 掉，不该跑到这里");
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn run_namespaces_denied(_args: &[&str]) -> (Option<i32>, String, String) {
+    panic!("受限现场只在 Linux 上造：非 Linux 主机这条用例应被 ignore 掉，不该跑到这里");
+}
+
 /// 目的：预写围栏授权（`--fence-prepare`）：只把授权写进本机，不执行命令。
 ///   为什么探针需要它：容器里要跑**本产品自己的**中继进程，而它那条单文件只读授权只能由授权这一步写下；
 ///   真实会话里这是外层工具进程做的事，探针没有那层，所以直接调同一个入口。

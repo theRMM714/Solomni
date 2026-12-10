@@ -1,7 +1,7 @@
 # 单元地图 · sandbox
 
 > 定位：sandbox（执行环境策略）逐文件职责的唯一权威；由 T0 结构审查与磁盘双向比对。
-> 效力：契约｜核对：2026-11-28｜依据：`src/units/business/sandbox/api.rs`
+> 效力：契约｜核对：2026-12-10｜依据：`src/units/business/sandbox/api.rs`
 
 > 本文是 **sandbox** 逐文件职责的唯一权威；由 `node run-tests.js` 的 T0 结构审查与磁盘**双向比对**
 > （表里每个路径必须存在；`src/` 下每个 `.rs` 都必须出现在某一张单元地图里）。
@@ -21,4 +21,4 @@
 | `src/units/business/sandbox/domain/guest.rs` | 客机词汇 `GuestArch`（`Amd64` / `Arm64`）与 `GuestOs`（`Linux` / `Macos` / `Windows`，带路径方言与 `parse`）；本体从 `vm` 搬来，两侧共用这一份 |
 | `src/units/business/sandbox/service.rs` | 注册表 `SandboxPolicies`：按 id 取策略、`check` / `facts` / `access` / `open` 统一出口，以及 `machine` / `readiness` / `provided` / `refusal` / `machine_refusal` / `fenced` 的统一入口（调用方不按策略 id 分支）、未登记如实报错 |
 | `src/units/business/sandbox/domain/access.rs` | 会话级权限语义：`Isolation`（无 / 本机围栏 / 客机）、`AccessRequirements`（文件系统 / 网络 / 进程树 / 环境白名单）与 `AccessPlan`（隔离方式、是否无围栏、本次要求、网络策略 `NetPolicy`、能否降级）；`none` / `host` / `vm` 三个构造函数是策略实现编译声明时的唯一入口 |
-| `src/units/business/sandbox/domain/capability.rs` | 策略能力词汇 `PolicyCapability`（`fenced` / `fs_scope` / `fs_deny` / `net_off` / `net_public` / `net_local_ports` / `net_domain_allowlist` / `process_tree` / `env_whitelist` / `vm_guest`）与 `has`；能力清单由策略在 `decl` 里自述，界面与创建校验只认它 |
+| `src/units/business/sandbox/domain/capability.rs` | 策略能力词汇 `PolicyCapability`（`fenced` / `fs_scope` / `fs_deny` / `net_off` / `net_public` / `net_local_ports` / `net_domain_allowlist` / `process_tree` / `env_whitelist` / `vm_guest`）、稳定 id（`id()`，与序列化同名，由 `src/tests/permission.rs` 钉住）与 `has`；能力清单由策略在 `decl` 里自述，界面与创建校验只认它 |

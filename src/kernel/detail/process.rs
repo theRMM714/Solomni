@@ -480,6 +480,7 @@ pub(crate) fn kill_tree(child: &mut std::process::Child) {
 fn fence_notes(trace: FenceTrace<'_>, failed: bool) -> Vec<Note> {
     let events = trace.events;
     let mut notes = Vec::new();
+    let mut relay_reason = false;
     for event in events {
         if let confine::Event::Refused { piece, cause } = event {
             notes.push(
@@ -487,6 +488,16 @@ fn fence_notes(trace: FenceTrace<'_>, failed: bool) -> Vec<Note> {
                     .arg("piece", piece.id())
                     .arg("cause", cause.id()),
             );
+            // 回环中继落不下去是**本机环境**的结论，不是这次调用写错了：补一条机制原因，让用户看得见
+            //   为什么拒绝与怎么办（原因与出路都在 locales 的 `enum-reason-*`，代码里不编第二份句子）。
+            if *cause == confine::Cause::NoRelay && !relay_reason {
+                relay_reason = true;
+                notes.push(
+                    Note::error(codes::FENCE_MECH_UNAVAILABLE)
+                        .arg("reason", confine::local_relay_reason())
+                        .arg("detail", ""),
+                );
+            }
         }
     }
     for event in events {

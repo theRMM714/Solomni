@@ -1,7 +1,7 @@
 # 单元地图 · kernel
 
 > 定位：kernel（地基库）逐文件职责的唯一权威；由 T0 结构审查与磁盘双向比对。
-> 效力：契约｜核对：2026-12-09｜依据：`src/kernel/api.rs`、`src/kernel/detail/io/admit.rs`、`docs/kernel/mechanisms.yaml`
+> 效力：契约｜核对：2026-12-10｜依据：`src/kernel/api.rs`、`src/kernel/detail/io/admit.rs`、`docs/kernel/mechanisms.yaml`
 
 > 本文是 **kernel** 逐文件职责的唯一权威；由 `node run-tests.js` 的 T0 结构审查与磁盘**双向比对**
 > （表里每个路径必须存在；`src/` 下每个 `.rs` 都必须出现在某一张单元地图里）。
@@ -79,13 +79,13 @@
 | `src/kernel/detail/unpack.rs` | 归档解包机制（门面）：tar / tar.gz / tar.zst / tar.xz / zip 解到目录，支持 strip 与宽容链接；权限位与软链在 `src/kernel/detail/unpack/{windows,unix}.rs` |
 | `src/kernel/detail/unpack/windows.rs` | `unpack` 的 Windows 后端：不设 Unix 权限位；软链按目录 / 文件分开建 |
 | `src/kernel/detail/unpack/unix.rs` | `unpack` 的非 Windows 后端：还原归档权限位与 Unix 软链 |
-| `src/kernel/detail/process.rs` | 外部进程执行机制（门面）：守门进程、stdin 送参、隐秘字段 env 注入、超时/取消杀树与一次性 shell；另含宿主程序跑到底的 `run_to_end`（`Run` / `Done`：超时、杀整棵树、字节输出、可选 stdin），单元里跑外部程序只经它；平台实现在 `src/kernel/detail/process/{windows,unix}.rs` |
+| `src/kernel/detail/process.rs` | 外部进程执行机制（门面）：守门进程、stdin 送参、隐秘字段 env 注入、超时/取消杀树与一次性 shell；把守门回报翻成回执说明（`fence_notes`：拒绝执行之外，原因是落不出回环中继时再补一条机制原因与出路）；另含宿主程序跑到底的 `run_to_end`（`Run` / `Done`：超时、杀整棵树、字节输出、可选 stdin），单元里跑外部程序只经它；平台实现在 `src/kernel/detail/process/{windows,unix}.rs` |
 | `src/kernel/detail/process/windows.rs` | `process` 的 Windows 后端：容器围栏准备、Job Object 收树与 PowerShell shell |
 | `src/kernel/detail/process/windows/tests.rs` | Windows 解释器解析的纯用例：真 pwsh / 应用执行别名 / 缺失三态，以及显式覆盖优先（`#[cfg(test)] mod tests;` 指向） |
 | `src/kernel/detail/process/unix.rs` | `process` 的非 Windows 后端：进程组收树与 `sh -c` shell |
 | `src/kernel/detail/process/tests.rs` | 进程适配器的真实契约用例：真起进程、真收输出、真判退出码与平台分支（`#[cfg(test)] mod tests;` 指向） |
 | `src/kernel/detail/reveal.rs` | 拉起宿主文件管理器定位到目录（fire-and-forget）：前置判存在且是目录、命令参数拼装（程序名取平台事实 `FOLDER_OPENER`）、拉起不看退出码；收尸语义取 `CHILD_REAP_NEEDED`（Unix 线程收尸）；对外经 `api::reveal` |
-| `src/kernel/detail/i18n.rs` | 回执说明的渲染与词表：语言协商（设置 → `SOLOMNI_LANG` → 源语言）、`locales/zh-CN.ftl` 的 Fluent 渲染、把整份词表导出给界面（键仍是稳定码） |
+| `src/kernel/detail/i18n.rs` | 回执说明的渲染与词表：语言协商（设置 → `SOLOMNI_LANG` → 源语言）、`locales/zh-CN.ftl` 的 Fluent 渲染、把整份词表导出给界面（键仍是稳定码）、`enum_word` 只取一个枚举词（给自带主语的说明用，如启动报告的回环中继一行） |
 | `src/kernel/detail/procs/tests.rs` | 进程账与回收的契约用例：登记/注销、存活探测、父死子亡的分平台接线（`#[cfg(test)] mod tests;` 指向） |
 | `src/kernel/detail/procs.rs` | 长驻子进程的账（`data/state/processes.json`）与回收（门面）：登记、对账与回收流程，以及施工面的底层零件（`guard` / `spawn_raw` / `attach`，只给同目录的 `spawn.rs` 用）；平台实现在 `src/kernel/detail/procs/windows.rs` / `src/kernel/detail/procs/unix.rs` |
 | `src/kernel/detail/procs/spawn.rs` | 长驻子进程的唯一施工面：`Spawn`（命令行 / 三路流 / 账上身份 / stderr 去处）与 `spawn`——一次办完进程组长、父死子亡、长命线程、stderr 常驻抽干与入账，交出 `Daemon`；一行 stderr 的 UTF-8 宽容解码也在这里 |
@@ -101,7 +101,7 @@
 | `src/kernel/detail/view_drive_lifecycle.rs` | 视图盘生命周期门面：开关（`enabled`）、字母预留（`reserve_letter` 与 `ViewLetterChange`）、分配、清扫、释放与路径编解码；按平台选中 `src/kernel/detail/view_drive_lifecycle/{windows,unix}.rs` |
 | `src/kernel/detail/view_drive_lifecycle/windows.rs` | 视图盘生命周期的 Windows 后端：逃生口、真分配与释放、控制台终止（Ctrl+C / 关窗 / 注销 / 关机）时的退出清理 |
 | `src/kernel/detail/view_drive_lifecycle/unix.rs` | 视图盘生命周期的非 Windows 后端：开关恒关、没有字母可预留（`Err`）、不分配、编解码恒 `None` |
-| `src/kernel/detail/confine.rs` | 围栏**实现**门面：`trait Confine`（`capability` / `verify` / `effective_paths` / `local_relay` / `run`）与平台后端选择（Windows 另有自己的 `prepare_fence` 授权入口，不属于跨平台契约）——上层只认计划，平台差异全在四个实现里；另含 `FenceHost` 释放适配（台账动作在 `src/kernel/detail/ledger.rs`） |
+| `src/kernel/detail/confine.rs` | 围栏**实现**门面：`trait Confine`（`capability` / `verify` / `effective_paths` / `local_relay` / `local_relay_reason` / `run`）与平台后端选择（Windows 另有自己的 `prepare_fence` 授权入口，不属于跨平台契约）——上层只认计划，平台差异全在四个实现里；`local_relay_reason` 只出稳定 id，句子在 `locales/zh-CN.ftl` 的 `enum-reason-*`；另含 `FenceHost` 释放适配（台账动作在 `src/kernel/detail/ledger.rs`） |
 | `src/kernel/detail/confine/job.rs` | 守门进程的围栏作业：`FenceJob` 的 JSON 形态、启动命令（`launcher`）与执行转交（`run_fenced`）；策略由调用方传入；`NetPolicy::Local` 在 `local_relay()` 为假的平台上在这里拒绝执行 |
 | `src/kernel/detail/confine/report.rs` | 守门进程 → 父进程的结构化回报协议：一条事件一行 JSON（`v` 版本 + `e` 事件名），`degraded` / `refused` 带 piece（fs / net / tree）与闭集 cause，`exec` 是「命令真的跑过」的唯一凭据；读侧忽略未知成员与事件、版本不符即跳过；两侧端点 `Sink`（守门进程写）与 `Channel`（父进程读写）的载体按平台在 `src/kernel/detail/confine/report/{unix,windows}.rs` |
 | `src/kernel/detail/confine/report/unix.rs` | 回报通道的 Unix 载体：父进程建 socketpair，写端在 spawn 时复制成固定 fd 3，并由 `channel_field()` 以 `fd:3` 点名给守门进程（守门进程接手后加 close-on-exec，工具进程继承不到）；**只接被点名的号，不探测 fd**——接手别人的 fd 会在 drop 时二次关闭触发 IO-safety abort；没点名时按 `report` 的回报文件落笔（探针与跨平台测试没有父进程接 fd） |

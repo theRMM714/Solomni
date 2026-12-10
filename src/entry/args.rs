@@ -43,6 +43,12 @@ pub(crate) fn before_root(args: &[String]) -> Option<i32> {
     if let Some(i) = args.iter().position(|a| a == "--unpack") {
         return Some(super::probes::unpack_cli(args, i));
     }
+    // 能力清单（机器可读）：「本机围栏」策略此刻声明的能力，一行一个稳定 id——探针据此核对
+    // 「按本机判的能力落不下去就不声明」，界面读的也是同一份（`units::business::tools::api::host_capabilities`）。
+    if args.iter().any(|a| a == "--print-host-capabilities") {
+        super::probes::print_host_capabilities();
+        return Some(0);
+    }
     // 环境白名单（机器可读）：把运行期交给工具进程的环境逐行交出来——探针据此在**同一个环境**里驱动
     // 守门进程，不另抄一份（抄一份会漂移，也会漏掉只有真实环境才暴露的问题）。
     if let Some(i) = args.iter().position(|a| a == "--print-fence-env") {

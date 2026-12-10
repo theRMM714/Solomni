@@ -162,7 +162,7 @@ fn receipt_markers_are_structured_codes() {
     assert!(!whole.output.contains("[截断]"), "装配层不许自己加截断标记");
 }
 
-/// 守门进程交回的事件决定说明：降级按块出码、拒绝单独出码、工具自己退 111 不冒充"没进入围栏"。
+/// 守门进程交回的事件决定说明：降级按块出码、拒绝出「拒绝执行」+ 机制原因两条、工具自己退 111 不冒充"没进入围栏"。
 #[test]
 fn fence_events_decide_the_receipt() {
     use confine::{Cause, Event, Piece};
@@ -215,8 +215,33 @@ fn fence_events_decide_the_receipt() {
         }],
     );
     assert!(!refused.ok);
-    assert_eq!(codes_of(&refused), vec![codes::FENCE_REFUSED]);
+    assert_eq!(
+        codes_of(&refused),
+        vec![codes::FENCE_REFUSED, codes::FENCE_MECH_UNAVAILABLE],
+        "回环中继落不下去是本机环境结论：除了「拒绝执行」还要把原因与出路交出去"
+    );
     assert_eq!(refused.severity, Severity::Error);
+    let reason = refused.notes[1]
+        .args
+        .get("reason")
+        .map(String::as_str)
+        .unwrap_or_default();
+    assert!(
+        matches!(reason, "linux-netns" | "platform-no-relay" | "selfcheck"),
+        "原因必须是码表里那条稳定的 id，不是 OS 原话：{reason:?}"
+    );
+    let rendered = crate::kernel::detail::i18n::render(
+        crate::kernel::detail::i18n::Lang::source(),
+        &refused.notes[1],
+    );
+    assert!(
+        !rendered.contains(reason),
+        "回执渲染后不许把稳定 id 漏给用户：{rendered}"
+    );
+    assert!(
+        rendered.contains("围栏"),
+        "原因那条要走围栏说明的句式：{rendered}"
+    );
 
     // 工具自己退出 111：它真的跑过（有 exec），不能再报"命令未执行"。
     let own_111 = tools.assemble_plain(

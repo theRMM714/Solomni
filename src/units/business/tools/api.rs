@@ -9,7 +9,7 @@ pub use crate::units::business::tools::domain::budget::{
 pub use crate::units::business::tools::domain::commands::{CommandBook, Phase, Runtime};
 pub use crate::units::business::tools::domain::env::{MemberEnvFacts, member_env};
 pub use crate::units::business::tools::domain::host_exec::{
-    host_policy, host_sandbox, none_policy,
+    host_capabilities, host_policy, host_sandbox, none_policy,
 };
 pub use crate::units::business::tools::domain::op::{
     Executor, Op, OpBook, complete as complete_op, parse as parse_op, usage as op_usage,

@@ -28,6 +28,7 @@ const INTERNAL: &[&str] = &[
     "--https-check",
     "--unpack",
     "--print-fence-env",
+    "--print-host-capabilities",
     "--fence-verify",
     "--fence-prepare",
     "--print-routes",

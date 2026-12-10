@@ -29,6 +29,24 @@ pub(crate) fn print_fence_report(report: &FenceReport) {
         usable(report.cap.tree),
         report.cap.note
     );
+    // 端口级回环中继是按本机判的能力（Linux 要看这台机器建不建得出网络命名空间）：落不下去时 `Local` 档
+    //   会拒绝执行，这里先把原因与出路说清楚，不等用户撞上一次失败才问（原因词与回执共用 locales 的 enum-reason-*）。
+    let relay = crate::kernel::api::fence::local_relay_available();
+    eprintln!(
+        "[围栏] 端口级回环中继={}",
+        if relay {
+            "可用：Local 档按端口清单放行，容器内的 127.0.0.2 经中继到宿主的 127.0.0.1".to_string()
+        } else {
+            format!(
+                "不可用：{}",
+                crate::kernel::api::i18n::enum_word(
+                    crate::kernel::api::i18n::Lang::source(),
+                    "reason",
+                    crate::kernel::api::fence::local_relay_reason(),
+                )
+            )
+        }
+    );
     eprintln!(
         "[围栏] 容器授权={}（{}）",
         fence_auth_label(report.write_allowed),
