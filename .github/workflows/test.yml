@@ -307,20 +307,43 @@ jobs:
           echo "SOLOMNI_CI_PREINSTALL_MS=$(( $(node -e 'console.log(Date.now())') - start ))" >> "$GITHUB_ENV"
 
       # Linux 的端口级回环中继要新建网络命名空间；非特权路径得叠 user namespace，而 Ubuntu 23.10+ 默认用
-      # AppArmor 挡住未受约束进程建 user namespace（kernel.apparmor_restrict_unprivileged_userns=1），
-      # 实测 ubuntu-latest 就是这样：中继探针只能 env-skip，而 --fence-live 不容忍安全类跳过。
-      # 这一步只改**测试环境**、让探针在 CI 上真跑；产品侧行为不变——建不出命名空间时仍按 no-relay 拒绝执行
-      # （tests/linux/probes/relay.rs 的 fail-closed 用例钉住），不降级成回环全通。
-      # 生产侧受这类限制的机器怎么办，另记缺口（tests/linux/gaps.yaml 的 container.loopback-relay-restricted-userns）。
+      # AppArmor 挡住未受约束进程建 user namespace（kernel.apparmor_restrict_unprivileged_userns=1）——受影响的
+      # 机器上中继探针只能 env-skip，而 --fence-live 不容忍安全类跳过。
+      # 这一步先**如实记录 runner 的原生状态**（开关值 + 非特权 user namespace 建不建得出），并核实「只给单个
+      # 可执行文件授 userns 的 AppArmor profile」这条出路在不在本机成立（记事实，不判成败——给用户的答案不能是没验过的形状），
+      # 再把测试环境放开，让正向用例在 CI 上真跑。产品侧行为不变：建不出命名空间时仍按 no-relay 拒绝执行并如实告知出路。
       - name: 放开 runner 的非特权 user namespace（仅 Linux，测试环境前置条件）
         if: ${{ matrix.oskey == 'linux' }}
         shell: bash
         run: |
           set -euo pipefail
-          if sysctl -n kernel.apparmor_restrict_unprivileged_userns >/dev/null 2>&1; then
+          # 改前的原生状态：这是「受影响面」的机器凭证，不是散文断言（口径见 docs/testing/execution-ci.md）。
+          knob=$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo "无此开关")
+          if unshare -Ur true 2>/dev/null; then native="非特权 user namespace 可建"; else native="非特权 user namespace 建不出"; fi
+          echo "::notice title=runner 原生受限状态（改前）kernel.apparmor_restrict_unprivileged_userns=${knob}：${native}"
+          # 出路核实：受限机器上「只给这一个可执行文件授 userns」是否真能建出非特权 user namespace。
+          if [ "${knob}" = "1" ] && command -v apparmor_parser >/dev/null 2>&1; then
+            aa_dir=$(mktemp -d)
+            cp "$(command -v unshare)" "${aa_dir}/aa-userns-probe"
+            printf 'abi <abi/4.0>,\ninclude if exists <tunables/global>\n\nprofile aa-userns-probe "%s/aa-userns-probe" flags=(unconfined) {\n  userns,\n}\n' "${aa_dir}" | sudo tee /etc/apparmor.d/aa-userns-probe >/dev/null
+            if sudo apparmor_parser -r /etc/apparmor.d/aa-userns-probe; then
+              if "${aa_dir}/aa-userns-probe" -Ur true 2>/dev/null; then
+                echo "::notice title=出路核实：开关=1 时装一份只含 userns 的 profile 后可建非特权 user namespace"
+              else
+                echo "::warning title=出路核实：装了只含 userns 的 profile 仍建不出——给用户的那条 profile 出路在本 runner 不成立"
+              fi
+            else
+              echo "::warning title=出路核实：本 runner 装载 AppArmor profile 失败，这条出路需真机复核"
+            fi
+            sudo apparmor_parser -R /etc/apparmor.d/aa-userns-probe || true
+            sudo rm -f /etc/apparmor.d/aa-userns-probe
+            rm -rf "${aa_dir}"
+          fi
+          if [ "${knob}" != "0" ] && [ "${knob}" != "无此开关" ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            if unshare -Ur true 2>/dev/null; then echo "改后可建：中继探针按真跑处理"; else echo "::warning::改后仍建不出：这一步没把测试环境放开，探针的 env-skip 会被 --fence-live 判红"; fi
           else
-            echo "本机没有这个开关（内核或发行版不带该限制），不改"
+            echo "本机没有这个限制（内核或发行版不带该开关，或已是 0），不改"
           fi
 
       # 结构审查已由 structure job 跑过；这里只跑平台相关门禁与测试（--skip-audit）。
