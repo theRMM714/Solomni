@@ -136,6 +136,38 @@ pub(crate) fn the_declaration_face_survives_a_narrower_seat() {
         "声明面里带着这一席调不动的工具（这才证明读的不是放行面）：{}",
         first
     );
+
+    // 请求体**头部的系统段**（L0 身份块 + 恒定工具块）同样跨席逐字节不变；随席变的只有尾部那块席的事实。
+    let head = |i: usize| -> Vec<String> {
+        let log = seen.lock().expect("锁");
+        log[i]
+            .iter()
+            .take_while(|m| {
+                m.role == crate::units::business::llm::api::Role::System
+                    && !m.content.starts_with("== 这一席（段")
+            })
+            .map(|m| m.content.clone())
+            .collect()
+    };
+    assert_eq!(
+        head(1),
+        head(0),
+        "头部系统段随席变化了——那一格在整段对话之前，变一次就让已发出的对话全部重付"
+    );
+    let tail = {
+        let log = seen.lock().expect("锁");
+        log[1].clone()
+    };
+    let at = tail
+        .iter()
+        .rposition(|m| m.content.starts_with("== 这一席（段"))
+        .expect("席的事实没进请求体");
+    assert!(
+        at + 2 >= tail.len(),
+        "席的事实要落在历史尾部，不占头部：位置 {} · 共 {} 条",
+        at,
+        tail.len()
+    );
 }
 
 /// 目的：**拒绝回执里的「可用」只列这一回合的面**：审计现场拿到的是
@@ -314,6 +346,25 @@ pub(crate) fn native_mode_declares_tools_and_runs_multiple_structured_calls() {
         "每条调用一条 role=tool 的结果：{:?}",
         second
     );
+    // 「调用 → 结果」必须**紧邻且逐 id 配对**，中间不许插任何消息（含系统行）：严格端点一律 400，
+    // 宽松的那台（dsv4.11017）虽然照收，但模型会看到一段自相矛盾的历史。席的事实走尾部正是为了这条。
+    let msgs: Vec<&Msg> = second.iter().collect();
+    for (i, m) in msgs.iter().enumerate() {
+        if m.calls.is_empty() {
+            continue;
+        }
+        for (k, call) in m.calls.iter().enumerate() {
+            let next = msgs
+                .get(i + 1 + k)
+                .unwrap_or_else(|| panic!("调用 {} 的结果没紧跟在后面", call.id));
+            assert_eq!(
+                next.role, "tool",
+                "{} 与它的结果之间插进了别的消息",
+                call.id
+            );
+            assert_eq!(next.answering, call.id, "结果要对得上它回应的那次调用");
+        }
+    }
     assert_eq!(
         results[0].answering, "c1",
         "结果靠 tool_call_id 回应它的调用"
@@ -954,17 +1005,37 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
                     seat.label,
                     channel
                 );
-                // 机制说明也是回合事实：它与清单同处这一块，L0 身份块里不含它。
+                // 机制说明是**席的事实**，落在历史之后的回合事实块里；`messages[1]` 只剩恒定内容——
+                // 那一格在整段对话之前，随席变一次就让已发出的对话全部重付（见 `MemberTools::seat_note`）。
                 let mechanism = tools.prompt.mechanism(seat.role);
+                let note = tools.seat_note();
                 if !mechanism.trim().is_empty() {
                     assert!(
-                        block.contains(mechanism.trim()),
-                        "{} / {} 通道的说明块没带这一席的机制说明：\n{}",
+                        note.contains(mechanism.trim()),
+                        "{}：回合事实块没带这一席的机制说明：\n{}",
+                        seat.label,
+                        note
+                    );
+                    assert!(
+                        !block.contains(mechanism.trim()),
+                        "{} / {} 通道的恒定块里混进了随席变的机制说明：\n{}",
                         seat.label,
                         channel,
                         block
                     );
                 }
+                assert!(
+                    note.contains("这一回合能调：") && note.contains(seat.role),
+                    "{}：回合事实块要点名这一席与实际能调的面：\n{}",
+                    seat.label,
+                    note
+                );
+                assert!(
+                    !face.allowed.iter().any(|id| !note.contains(id.as_str())),
+                    "{}：回合事实块漏列了这一席能调的工具：{:?}",
+                    seat.label,
+                    face.allowed
+                );
                 let leaks = out_of_face(&block);
                 assert!(
                     leaks.is_empty(),

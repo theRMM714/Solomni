@@ -375,15 +375,12 @@ impl MemberTools {
         self.reply_seq
     }
 
-    /// 目的：**本回合的回合事实块**（L1）：这一席的机制说明 + 这一回合真能调的工具。
-    ///   为什么不是系统提示里的整本总表：模型会照着给的清单去调工具，列出必然被拒的等于请它去撞墙；
-    ///   总表只该留在核心手里当校验判据（见 docs/tools/tools-and-roles.md 二、三之二）。
-    ///   为什么随回合：同一个 agent 会话会换参与者位干活（说话 / 干活），机制说明与能用的工具都随位变；
-    ///   身份块只写整场会话不变的事实，凡是"这一回合才成立"的都归这里。
-    ///   空串 = 这一回合既没有机制说明也没有可用工具（调用方不注入空块）。
+    /// 目的：**恒定的工具块**（L1，`messages[1]`）：整场会话声明的那份工具的写法说明。
+    ///   这里只放**跨席不变**的东西：信封通道的工具清单（按声明面渲）与 patch 的语法 / 传输写法。
+    /// 约束：机制说明与「这一席能调什么」**不在这里**——它们随席变，放在这个位置会让 `messages[1]`
+    ///   之后的整段对话前缀作废（实测：这一格一变命中率归零）。那些事实走 `seat_note` 追加到历史尾部。
+    ///   空串 = 这一格没有要说的话（调用方不注入空块）。
     pub(crate) fn turn_block(&self, ids: &[String], with_modules: bool) -> String {
-        // 机制说明按参与者位从册子里取（对应关系是数据，这里只做匹配）；它与工具清单同属"这一回合才成立"的事实。
-        let mechanism = self.prompt.mechanism(&self.face.role);
         // 原生通道的工具面由**声明槽**下发（名字 / 说明 / JSON Schema），这里不再重复文字清单：
         // 只保留声明表达不了的内容（patch 的自由格式写法）。信封通道仍由这段文字承载全部工具说明。
         let native = self.face.mode == crate::units::pure::registry_model::api::ToolMode::Native;
@@ -413,19 +410,38 @@ impl MemberTools {
             parts.push(self.face.notes.module_tools.clone());
             parts.push(self.face.notes.module_tool_params.clone());
         }
-        let tools = if parts.is_empty() {
+        if parts.is_empty() {
             String::new()
         } else {
             self.face
                 .tools_this_turn
                 .replace("{{tools}}", &parts.join("\n"))
-        };
-        let mechanism = mechanism.trim();
-        match (mechanism.is_empty(), tools.is_empty()) {
-            (true, _) => tools,
-            (false, true) => mechanism.to_string(),
-            (false, false) => format!("{}\n\n{}", mechanism, tools),
         }
+    }
+
+    /// 目的：**这一席的回合事实**——排在历史之后的系统块：这一席在流程里怎么运转 + 这一刻真能调哪些工具。
+    ///   为什么在尾部而不是 `messages[1]`：那一格在整段对话之前，变一个字节就让已发出的对话全部重付
+    ///   （实测换 `messages[1]` 文本后命中率从 99.6% 掉到 0）；放尾部只多几十字符，前缀照旧命中。
+    /// 约束：文本由代码按面渲染，**不写进提示词册子**——册子的机制段受「不得点名工具」的门禁判
+    ///   （`src/tests/detail/prompt.rs` 的 `shared_segments_never_name_a_tool`），这里点名的正是面里的 id。
+    pub(crate) fn seat_note(&self) -> String {
+        let mechanism = self.prompt.mechanism(&self.face.role).trim().to_string();
+        let granted = if self.face.allowed.is_empty() {
+            "这一回合没有可调的工具。".to_string()
+        } else {
+            format!("这一回合能调：{}。", self.face.allowed.join("、"))
+        };
+        let mut out = format!(
+            "== 这一席（段 {}｜{}）==",
+            self.face.loop_id, self.face.role
+        );
+        if !mechanism.is_empty() {
+            out.push('\n');
+            out.push_str(&mechanism);
+        }
+        out.push('\n');
+        out.push_str(&granted);
+        out
     }
 }
 
