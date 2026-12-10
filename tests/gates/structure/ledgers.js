@@ -1,5 +1,5 @@
 /**
- * 结构审查·账本：缺口账格式、外部连接台账（links.yaml）、依赖清单校验值格式。
+ * 结构审查·账本：缺口账格式与现状路径、外部连接台账（links.yaml）、依赖清单校验值格式。
  * 目的：这些是"某份清单守护另一处事实"的段落，人一定会忘记同步，所以只能机器比对。
  */
 "use strict";
@@ -11,12 +11,14 @@ const { linkValueProblem } = require("../../lib/parsers.js");
 const IS_WIN = process.platform === "win32";
 const OS_KEY = IS_WIN ? "windows" : process.platform === "darwin" ? "macos" : "linux";
 
-/** 缺口账文件清单：唯一的四处账本（平台层 + 跨平台层 + 全局）。 */
+/** 缺口账文件清单：唯一的四处账本（平台层 + 跨平台层 + 全局）；本平台那本排首位。
+ * 约束：去重——OS_KEY 与写死的平台名本是同一本，不去重会让同一本账的违例被报两遍。 */
 function gapFiles(root) {
+  const platforms = [...new Set([OS_KEY, "windows", "linux", "macos"])];
   return [
     path.join(root, "tests", "gaps.yaml"),
     path.join(root, "tests", "cross-platform", "gaps.yaml"),
-    ...(IS_WIN ? ["windows", OS_KEY, "linux", "macos"] : [OS_KEY, "windows", "linux", "macos"]).map((p) => path.join(root, "tests", p, "gaps.yaml")),
+    ...platforms.map((p) => path.join(root, "tests", p, "gaps.yaml")),
   ];
 }
 
@@ -29,6 +31,28 @@ function gapFormat(root) {
     blocks.forEach((b, i) => {
       for (const key of ["scope", "level", "why", "how", "accept", "blocked_by"]) {
         if (!new RegExp("^\\s+" + key + ":", "m").test(b)) problems.push(rel(root, f) + " 第 " + (i + 1) + " 条缺口缺 " + key);
+      }
+    });
+  }
+  return problems;
+}
+
+/** 缺口 `why` 点名的仓库路径必须存在：`why` 写的是现状与证据所在，路径一指向已删文件，
+ *  后来者就照着不存在的载体读事实（`how` / `accept` 允许点名**要新建**的文件，不在本检查内）。
+ * 目的：条目与代码同批演进时，人记不住哪份载体已经被删——这类残留只能机器挡。
+ * 约束：只认源码侧目录；`data/` 一类是运行期落点、不在仓库里，指它不存在不等于写错。 */
+function gapPaths(root) {
+  const problems = [];
+  const PATH_RE = /(?<![\w./-])((?:src|tests|docs|modules|systools|prompts|platform|locales|demo|\.github)\/[\w./-]*[\w])/g;
+  for (const f of gapFiles(root)) {
+    if (!fs.existsSync(f)) continue;
+    // 条目头之前的文件注释不判（它写的是账本口径，不是某条缺口的现状）。
+    fs.readFileSync(f, "utf8").split(/^ {0,2}-\s*id:/m).slice(1).forEach((block) => {
+      const why = block.split(/^\s{2}(?:how|accept|blocked_by):/m)[0];
+      for (const m of why.matchAll(PATH_RE)) {
+        if (!fs.existsSync(path.join(root, m[1]))) {
+          problems.push(rel(root, f) + " 的 why 指向不存在的路径：" + m[1]);
+        }
       }
     });
   }
@@ -117,4 +141,4 @@ function depsSha256(root) {
   return problems;
 }
 
-module.exports = { gapFiles, gapFormat, links, depsSha256 };
+module.exports = { gapFiles, gapFormat, gapPaths, links, depsSha256 };
