@@ -67,4 +67,62 @@ function rootPaths(root) {
   return problems;
 }
 
-module.exports = { parsers, outside, rootPaths };
+/** 缺口账路径判据（ledgers.gapPaths）的自测：它是一条**否定式**检查——判据一漏，残留就静默通过，
+ *  比缺门禁更危险，所以每个边界各钉一次：现状字段判 / 计划字段不判 / 内联与块标量都判 /
+ *  字段顺序无关 / 判据目录随仓库派生 / 排除项真的被排除。
+ * 约束：「不判」的用例带防真空检查——先确认夹具里那个目录存在、那个文件不存在，
+ *  否则排除项没生效也会因为路径本来就对不上而"通过"。 */
+function gapPaths() {
+  const problems = [];
+  const ledgers = require("./ledgers.js");
+  const base = fs.mkdtempSync(path.join(require("os").tmpdir(), "solomni-gap-selftest-"));
+  const TAIL = "  accept: 全绿\n  blocked_by: 无\n";
+  // [用例名, why/how/accept 正文, 期望命中的路径, 防真空断言]
+  const cases = [
+    ["block-why", "  why: |\n    判据在 `src/gone.rs` 里。\n" + TAIL, ["src/gone.rs"]],
+    ["inline-why", "  why: 判据在 `src/gone.rs`。\n" + TAIL, ["src/gone.rs"]],
+    ["inline-two-lines", "  why: 首行 `src/gone-a.rs`，\n    次行 `src/gone-b.rs`。\n" + TAIL, ["src/gone-a.rs", "src/gone-b.rs"]],
+    ["folded-why", "  why: >-\n    载体在 `src/gone-fold.rs`。\n" + TAIL, ["src/gone-fold.rs"]],
+    ["how-blocks-new-file", "  why: 判据在 `src/there.rs`。\n  how: |\n    1) 新建 `src/newprobe.rs`。\n" + TAIL, []],
+    ["how-inline-new-file", "  why: 判据在 `src/there.rs`。\n  how: 新建 `src/newprobe.rs`\n" + TAIL, []],
+    ["accept-not-judged", "  why: 判据在 `src/there.rs`。\n  accept: 见 `tests/nope.rs`\n  blocked_by: 无\n", []],
+    ["derived-dir-judged", "  why: 载体在 `tooling/gone.rs`。\n" + TAIL, ["tooling/gone.rs"]],
+    ["runtime-root-skipped", "  why: 兜底用 `data/.vm/virtiofsd/virtiofsd`。\n" + TAIL, [], (d) => fs.existsSync(path.join(d, "data")) && !fs.existsSync(path.join(d, "data", ".vm"))],
+    ["product-anchor-skipped", "  why: 登记处落在 `.home/providers.yaml`。\n" + TAIL, [], (d) => fs.existsSync(path.join(d, ".home")) && !fs.existsSync(path.join(d, ".home", "providers.yaml"))],
+    ["bare-name-skipped", "  why: 清单写成 module.yaml 的形态。\n" + TAIL, []],
+    ["placeholder-skipped", "  why: 记在 tests/<平台>/gaps.yaml 与 tests/*/x.rs。\n" + TAIL, []],
+    ["why-is-last-key", "  why: |\n    判据在 `src/last-gone.rs`。\n", ["src/last-gone.rs"]],
+  ];
+  try {
+    for (const [name, fields, expect, guard] of cases) {
+      const dir = path.join(base, name);
+      for (const d of ["src", "tests", "tooling", "data", ".home"]) {
+        fs.mkdirSync(path.join(dir, d), { recursive: true });
+        fs.writeFileSync(path.join(dir, d, "there.rs"), "");
+      }
+      fs.writeFileSync(path.join(dir, "tests", "gaps.yaml"), "- id: demo." + name + "\n  scope: linux\n  level: T1\n" + fields);
+      const got = ledgers.gapPaths(dir);
+      const matched = got.length === expect.length && expect.every((p) => got.filter((g) => g.includes("：" + p)).length === 1);
+      if (!matched) problems.push("gap-paths 自测不符（" + name + "）：期望 " + JSON.stringify(expect) + "，实得 " + JSON.stringify(got));
+      if (guard && !guard(dir)) problems.push("gap-paths 自测的夹具真空（" + name + "）：排除项没生效也会假通过");
+    }
+    // 条目头之前的文件注释写的是账本口径，不是某条缺口的现状
+    const head = path.join(base, "head");
+    fs.mkdirSync(path.join(head, "src"), { recursive: true });
+    fs.mkdirSync(path.join(head, "tests"), { recursive: true });
+    fs.writeFileSync(path.join(head, "src", "there.rs"), "");
+    fs.writeFileSync(
+      path.join(head, "tests", "gaps.yaml"),
+      "# 平台层的缺口记在 tests/gone-head.rs 与 src/gone-head.rs。\n- id: demo.head\n  scope: linux\n  level: T1\n  why: 判据在 `src/there.rs`。\n  accept: 全绿\n  blocked_by: 无\n",
+    );
+    const headGot = ledgers.gapPaths(head);
+    if (headGot.length) problems.push("gap-paths 自测不符（head-note）：条目头之前的注释不该判，实得 " + JSON.stringify(headGot));
+  } catch (e) {
+    problems.push("gap-paths 自测跑不起来（不等于通过）：" + e.message);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+  return problems;
+}
+
+module.exports = { parsers, outside, rootPaths, gapPaths };
