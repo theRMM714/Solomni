@@ -307,6 +307,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 ### CI（GitHub Actions）：跨平台与真机的参考事实来源
 
 - 跨平台验收工作流是 `.github/workflows/test.yml`，**三种触发：PR（目标 `main`，且已 Ready for review）、手动 `workflow_dispatch`，以及 `push` 到 `main`**。`push` 只跑 `cache-seed`（把工具链缓存播种到 `main`），其余 job 都用 `github.event_name != 'push'` 守卫跳过——合并不会重跑门禁，也不会碰 `ci-report`。Draft PR 的 `opened` / `synchronize` 仍会创建 run，但所有 job 跳过（不耗 runner，也不发布 `ci-report`）；标 Ready（`ready_for_review`）才跑验收，之后的推送同样重跑。
+- **同一 sha 已全绿时不重跑（仅 PR 事件）**：`acceptance-reuse` job 先查同一 `head_sha` 上本工作流的历史运行，要求那次 `验收闸门` 与本次分类要求的每条 lane 都 success；命中就只跑 `changes` / `acceptance-reuse` / `gate` 三条轻量 job，其余 lane 与 `coverage` / `publish-report` 全跳过，`gate` 的结论里带来源运行号。判据与 fail-closed 在 `tests/ci-reuse.mjs`（`--self-test` 13 例，与 `tests/ci-gate.mjs` 的自测同在 `acceptance-reuse` job 里先跑）；取不到数据、结论不是 success、sha 不符、事件是 `push`、或本次要求的 lane 那次没跑绿——一律照常全跑。`workflow_dispatch` 自身永不复用：它就是去拿他平台真机结论的入口。
 - PR 验收 PR head 提交（`SOURCE_SHA`），报告的 `sha` 因此等于 PR 头；手动派发验收 `github.sha`。
 - 矩阵 `windows-latest / ubuntu-latest / macos-latest`（`fail-fast: false`，一个平台失败不影响另外两个出结论）。
 - 来自 fork 的 PR 照跑测试，但不发布 `ci-report`（token 只读）。
@@ -321,9 +322,10 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 | `coverage` | 覆盖率报告（Linux，含测试进程与 L4 子进程；只报不拦：不进 `gate` 判定，`continue-on-error` 让它红了也不改 workflow 结论） | `node tests/coverage.mjs --collect` |
 | `cache-seed` | 仅 `push` 到 `main`：三平台各自用 `lookup-only` 查工具链缓存，未命中才装工具链并保存（只播工具链含 `cargo/bin` 的 rustup 代理，不播 cargo 依赖与 `target`） | `node env.js setup --yes` + `node setup-dev.js --yes` |
 | `changes` | 判定 `code_changed` / `docs_changed`；从 base 取分类器副本，自测 + `include_str!/include_bytes!` 文档消费自检 | `node tests/ci-changes.mjs`（副本） |
+| `acceptance-reuse` | 仅 PR 事件：取同 sha 的历史运行与 job 结论，判本次能否复用（命中则其余 lane job 全跳过） | `node tests/ci-reuse.mjs`（含 `node tests/ci-gate.mjs --self-test` 自检） |
 | `docs` | 有文档变更：文档审查（门户 / 链接 / 根文档路由） | `node run-tests.js --audit=docs` |
 | `structure` | 始终跑：结构审查（代码↔文档结构；文档与真相源比对 + 纯文本检查） | `node run-tests.js --audit=structure` |
-| `workflow` | 始终跑：工作流静态检查（闸门判定自测 + actionlint 阻断 + zizmor 固定 1.32.0 阻断，findings 即失败；9 个只读 checkout 关凭据，2 个发布 job 有行内豁免） | `node tests/ci-gate.mjs --self-test`；`actionlint -no-color`（阻断）；`zizmor@1.32.0 --persona=regular --format=plain .github/workflows`（findings 即失败） |
+| `workflow` | 始终跑：工作流静态检查（闸门 / 复用判定自测 + actionlint 阻断 + zizmor 固定 1.32.0 阻断，findings 即失败；只读 checkout 全部关凭据，发布 job 有行内豁免） | `node tests/ci-gate.mjs --self-test` + `node tests/ci-reuse.mjs --self-test`；`actionlint -no-color`（阻断）；`zizmor@1.32.0 --persona=regular --format=plain .github/workflows`（findings 即失败） |
 | `gate` | 汇总五个 lane 的结果（`changes` 的分类 + `docs` / `structure` / `workflow` / `quality` / `e2e`；`coverage` 不在其中），规则集里唯一代表代码/文档验收的必填检查；不产报告 | `node tests/ci-gate.mjs` |
 | `publish-report` | 汇总三条 lane 的报告并发布 `ci-report` | `tests/ci-merge.mjs` + `tests/ci-publish.mjs` |
 
@@ -337,17 +339,18 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 | 纯文档 | 跑 | 跑 | 跑（恒跑） | 跳过（闸门判为合法） | 跳过（闸门判为合法） | 跑 |
 | 纯代码 | 跳过（闸门判为合法） | 跑 | 跑（恒跑） | 跑 | 跑 | 跑 |
 | 混合 | 跑 | 跑 | 跑（恒跑） | 跑 | 跑 | 跑 |
+| 同 sha 已有全绿运行（Ready 复跑） | 跳过 | 跳过 | 跳过 | 跳过 | 跳过 | 跑（按复用证据判 skipped 合法，并标来源运行） |
 
 - **结构审查始终跑**：代码变更会破坏代码↔文档结构（新增 `src/**/*.rs` 没进 unit-map），文档变更同样会（删 unit-map 一行、删提示词键表一个键、从 `SYSTOOL.md` 删表名）。所以它不是“纯文档检查”，而是两边都要对得上的门禁。
 - 它平台无关，只跑一次，不放进三平台的 `quality`。
 
-- `quality` / `e2e` / `coverage` / `docs` 用 **job 级 `if` 跳过**；`docs` 名字固定，跳过就上报一条同名的 skipped。`structure` / `workflow` 恒跑（除 Draft 与取消外不跳过），所以它们必须 success（`tests/ci-gate.mjs` 的 `allowSkip` 对两者恒为 false）。
+- `quality` / `e2e` / `coverage` / `docs` 用 **job 级 `if` 跳过**；`docs` 名字固定，跳过就上报一条同名的 skipped。`structure` / `workflow` 恒跑（除 Draft、取消与同 sha 复用外不跳过）：它们的 `skipped` 只允许来自复用证据——`tests/ci-gate.mjs` 对这两路的 `allowSkip` 只在 `REUSED_RUN` 与 lane 清单命中时为真，没有复用记录时仍是恒为 false。
 - `quality` / `e2e` 是矩阵 job，而 `jobs.<job_id>.if` 在**矩阵展开之前**求值（[GitHub 文档](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idif)），被跳过时不会展开成 `（windows-latest）` 等名字，只报一条名字带字面量 `${{ matrix.os }}` 的 skipped。按平台名配置的required context 因此永远停在 pending——纯文档 PR 会卡在「检查全绿/跳过，但不能合并」。所以平台 job 不进规则集。
 - **规则集只要求固定名字的 `gate` 一项**，`docs` / `structure` / `workflow` 也不是 required context，它们的结论经 `gate` 进入合并判定。
 - **不要改成 workflow 级 `paths-ignore`**：workflow 不启动时 required context 根本不会上报，会永远停在 pending。
 
-- `gate`（检查名 `验收闸门`）在非 Draft 的 run 里始终运行，汇总五个 lane（`docs` / `structure` / `workflow` / `quality` / `e2e`）的 `needs.*.result`，按 `changes` 的分类结果判「跳过是否合法」（判定逻辑在 `tests/ci-gate.mjs`，自测 9 个样例，含「coverage 失败不参与判定」；`changes` 只提供分类输入，失败只告警、不单独判失败）：
-- `code_changed=false` 时 `quality` / `e2e` 可以 skipped（`coverage` 同样会跳过，但它不在判定内），`docs_changed=false` 时 `docs` 可以 skipped，`structure` 与 `workflow` 必须 success（`.github/workflows/test.yml`、`tests/ci-gate.mjs`）；其余任何 skipped / failure / cancelled 都判失败。`changes` 自身不参与判定（它只是路由；失败时下游已按全量兜底），所以分类器故障不会单独阻塞合并，但真跑挂了的 job 一定会被闸门拦下。`gate` 不写 `ci-report`，结论只在 PR 检查项里。
+- `gate`（检查名 `验收闸门`）在非 Draft 的 run 里始终运行，汇总五个 lane（`docs` / `structure` / `workflow` / `quality` / `e2e`）的 `needs.*.result`，按 `changes` 的分类结果与 `acceptance-reuse` 的复用证据判「跳过是否合法」（判定逻辑在 `tests/ci-gate.mjs`，自测 13 个样例，含「coverage 失败不参与判定」与「复用清单缺一条时那路 skipped 仍判失败」；`changes` 只提供分类输入，失败只告警、不单独判失败）：
+- `code_changed=false` 时 `quality` / `e2e` 可以 skipped（`coverage` 同样会跳过，但它不在判定内），`docs_changed=false` 时 `docs` 可以 skipped；命中复用时 `REUSED_LANES` 里列出的 lane 才可 skipped，未列出的仍按恒跑判（`.github/workflows/test.yml`、`tests/ci-gate.mjs`、`tests/ci-reuse.mjs`）。其余任何 skipped / failure / cancelled 都判失败。`changes` 自身不参与判定（它只是路由；失败时下游已按全量兜底），所以分类器故障不会单独阻塞合并，但真跑挂了的 job 一定会被闸门拦下。`gate` 不写 `ci-report`，结论只在 PR 检查项里。
 
 - `changes` 先跑分类器自测；全量入口的「变更分流自检」步骤也会跑同一个 `--self-test`。分类器**从 base 取副本**（`git show base:tests/ci-changes.mjs`）再执行——PR 改自己的分类脚本不能把自己判成全文档；base 还没有该文件时两路都跑。取不到 diff、空 diff 或未知路径时同样落回全量。
 - 新分类器写 `code_changed` / `docs_changed`；分类字段缺失（例如 base 的分类器还没有该键）时，下游条件按 `!= 'false'` 兜底为全量跑，不会出现启动期全跳过。
@@ -386,7 +389,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 | 发布前验收 | 本地通过 ≠ 三平台通过 | 三平台报告 + 三平台 `TEST-REPORT-ACCEPTED` |
 
 - 文档审查与结构审查本身是本地可复现的确定性检查；CI 里跑它们是为了让 `gate` 能给出合并判定（它们不是 required context），不是补平台结论。工作流静态检查同理：闸门判定自测本地可跑（`node tests/ci-gate.mjs --self-test`），`actionlint` / `zizmor` 只在 CI 装。
-- zizmor 是**阻断项**：版本固定 `1.32.0`，发现任何 finding（退出码 11–14）即 workflow job 失败、`gate` 红；9 个只读 job 的 checkout 已设 `persist-credentials: false`，2 个需要 `git push` 的发布 job 保留凭据并用行内 `zizmor: ignore[artipacked]` + 理由豁免。阻断依据：6 次非 Draft run 的 workflow job 全绿，zizmor 摘要 `No findings to report. Good job! (2 ignored, 4 suppressed)` 无漂移（其中两次整跑失败是 `quality` / `structure` 失败，与 zizmor 无关）。
+- zizmor 是**阻断项**：版本固定 `1.32.0`，发现任何 finding（退出码 11–14）即 workflow job 失败、`gate` 红；`test.yml` 的只读 job 的 checkout 已全设 `persist-credentials: false`，2 个需要 `git push` 的发布 job 保留凭据并用行内 `zizmor: ignore[artipacked]` + 理由豁免。阻断依据：非 Draft run 的 workflow job 全绿，zizmor 摘要 `No findings to report. Good job! (2 ignored, 4 suppressed)` 无漂移（其中两次整跑失败是 `quality` / `structure` 失败，与 zizmor 无关）。
 
 - **什么时候手动派发**：Draft 阶段不自动跑 CI，需要他平台结论时手动派发；PR 标 Ready 后自动跑，不必再派发。
 - 手动派发还用于「没有 PR 的分支」与「干净机器复验」。
