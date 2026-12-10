@@ -406,7 +406,7 @@ impl RegistryOps for Handle {
         &self,
         draft: crate::units::pure::registry_model::api::ModelDraft,
     ) -> Result<(), String> {
-        // 保存前实测（原生工具与回放形状）与落盘判据都在 registry：本层只把它交到核心线程上跑。
+        // 保存前实测（原生工具与发送形状）与落盘判据都在 registry：本层只把它交到核心线程上跑。
         self.call(move |core| {
             core.registry_write(|r| {
                 crate::units::business::catalog::registry::api::save_model(r, draft)

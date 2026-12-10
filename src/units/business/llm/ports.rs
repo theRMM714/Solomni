@@ -1,11 +1,11 @@
 //! 目的：llm 单元的出站端口——本单元要请人做的事，以及「供应商协议」这个可变机制的形状。
-//! 管：ChatGateway / ModelCatalog / EnvelopeRepair / Protocol 四个 trait 与协议端口要用的值类型。
+//! 管：ChatGateway / ModelCatalog / EnvelopeRepair / Protocol 四个 trait 与协议端口要用的值类型（Request / ShapeCandidate / EventStep）。
 //! 不管：协议词汇与入站用例（在 api / service）；各协议的具体字段名（在 detail/protocol/*——**只在那里**）。
 //! 联动：只由 service.rs 与 detail 持有（R12）；实现见 detail/http_chat.rs、detail/protocol/、detail/model_catalog.rs、detail/repair.rs。
 
 use crate::units::business::llm::api::{
     BoxedChat, Channel, Chunk, Completion, Malformed, Msg, ProbeOutcome, RepairOutcome,
-    ReplayReport, ToolDecl,
+    ReplayReport, ShapeCheck, ToolDecl,
 };
 use crate::units::business::llm::domain::stream::StreamAcc;
 
@@ -26,10 +26,11 @@ pub trait ChatGateway {
     /// 实测这条通道支不支持原生工具调用（发两条最小请求对比：不带 tools / 带 tools）。
     /// 脚本替身没有真实供应商可测——如实返回 Err，不假装测过。
     fn probe_tools(&self, channel: &Channel) -> Result<ProbeOutcome, String>;
-    /// 实测"工具调用历史怎么发回供应商才收"（回放形状）：逐项报供应商收了没有、模型真的读懂没有。
+    /// 实测发给供应商的**形状**（回放历史 / 工具声明 / 不配对历史三组判据）：逐项报供应商收了没有，
+    /// 并按该形状的判据组报第二判据成立没有。
     /// 只报事实、不改登记处。默认实现如实说"测不了"——只有真正出网的网关才 override。
     fn probe_replay(&self, _channel: &Channel) -> Result<ReplayReport, String> {
-        Err("这条通道没有真实供应商，测不了回放形状".to_string())
+        Err("这条通道没有真实供应商，测不了发送形状".to_string())
     }
 }
 
@@ -76,7 +77,7 @@ pub trait Protocol: Send + Sync {
     /// 目的：拼一次补全的请求体（**正式会话与探针共用**：探针发出去的必须就是线上真会发的东西）。
     fn request(&self, req: &Request<'_>) -> serde_json::Value;
 
-    /// 目的：拼一个「消息数组已经成型」的请求体（探针回放用：那些历史由 replay_histories 给出）。
+    /// 目的：拼一个「消息数组已经成型」的请求体（探针用：那些形状由 probe_candidates 给出）。
     fn request_raw(
         &self,
         model: &str,
@@ -98,7 +99,24 @@ pub trait Protocol: Send + Sync {
     /// 目的：把「流式要 usage」的参数从请求体里摘掉；返回摘掉了没有（没有 = 这个协议没这个参数，不用重试）。
     fn drop_stream_usage(&self, body: &mut serde_json::Value) -> bool;
 
-    /// 目的：把「上一轮调用过工具」的历史表达成本协议的几种可判定写法（回放形状探测用）。
-    ///    第一项必须是**现在线上真在用的基线**；后续项是同一件事的其它写法。
-    fn replay_histories(&self, nonce: &str) -> Vec<(&'static str, serde_json::Value)>;
+    /// 目的：把「工具调用历史」与「工具声明」表达成本协议的几种**可判定**写法（形状探测用）。
+    ///    第一项必须是**现在线上真在用的基线**（它不通就说明通道本身不通，后面的结论都不作数）；
+    ///    每个候选自带要发的工具声明与判据组——探测发的必须就是线上真会发的东西，判据也得按形状给。
+    fn probe_candidates(&self, nonce: &str) -> Vec<ShapeCandidate>;
+}
+
+/// 目的：一种探测候选：报告里点名的名字 + 这一形状要发的 messages 数组 + 要带的工具声明 + 判据组。
+/// 约束：`tools` 是形状的一部分（声明类候选要能表达「不在 tools 里、只在正文写 schema」），
+///    不由探针统一补；`target` 只对 [`ShapeCheck::Callable`] 有意义。
+pub struct ShapeCandidate {
+    /// 目的：报告里点名的形状 id（稳定串，CLI / Web 与缺口账都按它引用）。
+    pub name: &'static str,
+    /// 目的：这一形状的判据组（决定第二判据怎么算、报告怎么说）。
+    pub check: ShapeCheck,
+    /// 目的：`Callable` 要等的工具名；其它判据组留空。
+    pub target: &'static str,
+    /// 目的：要发的 messages 数组（已按本协议成型）。
+    pub messages: serde_json::Value,
+    /// 目的：这一形状要带的工具声明（空 = 不带 `tools` 字段）。
+    pub tools: Vec<ToolDecl>,
 }

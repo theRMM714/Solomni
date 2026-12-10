@@ -58,7 +58,7 @@ fn native_model_save_is_gated_by_measurement_but_envelope_is_not() {
         "实测没结论时模型不得落盘"
     );
 
-    // 通过替身：工具调用 + 回放形状都明确通过 → 原生模型落盘。
+    // 通过替身：工具调用 + 发送形状都明确通过 → 原生模型落盘。
     let core = crate::tests::builders::native_core(
         crate::tests::builders::NativeGateway {
             scripts: std::sync::Mutex::new(Vec::new()),

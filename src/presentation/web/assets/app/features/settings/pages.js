@@ -356,7 +356,7 @@ function modelsPage(c, coreBody) {
     const noteIn = textInput('note（能力说明）');
     // 上下文窗口：0 / 留空 = 用户不填；自动压缩按 128K 兜底（见后端 DEFAULT_CONTEXT_TOKENS）。
     const ctxIn = numberInput('上下文窗口（tokens，0 或留空 = 不填；自动压缩按 128K 兜底）', 0, 0, 2000000);
-    // 工具调用形态：原生 = 保存前实测（通道基线 + tools + 回放形状）；手写信封 = 用户显式选择，不测试。
+    // 工具调用形态：原生 = 保存前实测（通道基线 + tools + 发送形状）；手写信封 = 用户显式选择，不测试。
     const toolsSel = selectInput([
       { value: 'native', label: '原生工具调用（保存前实测）' },
       { value: 'envelope', label: '手写信封（不测试）' },
@@ -439,17 +439,22 @@ function modelsPage(c, coreBody) {
           } catch (e) { c.setMsg(e.message, true); }
         };
         // 实测「工具调用历史怎么发回去」的几种写法（要真实网络；只报事实、不改登记处）。
-        const probeReplay = btn('测回放形状', 'link-btn');
+        const probeReplay = btn('测发送形状', 'link-btn');
         probeReplay.onclick = async () => {
           probeReplay.disabled = true;
-          c.setMsg('正在实测 ' + m.id + ' 的回放形状（几种写法各发一次）…');
+          c.setMsg('正在实测 ' + m.id + ' 的发送形状（历史 / 声明 / 配对三组判据，各发一次）…');
           try {
             const r = await api('POST', app.actionUrl('probe_replay_shape'), { id: m.id });
+            // 第二判据的含义随判据组变：history=读没读懂、callable=调不调得动、pairing=没有第二判据。
             const lines = (r.shapes || []).map((s) => {
-              const verdict = !s.accepted ? '被拒' : (s.understood ? '收+读懂' : '收未懂');
+              let verdict;
+              if (!s.accepted) verdict = s.check === 'pairing' ? '拒(配对)' : (s.check === 'callable' ? '拒(声明)' : '被拒');
+              else if (s.second === null || s.second === undefined) verdict = s.check === 'pairing' ? '收（只判收）' : '收';
+              else if (s.second) verdict = s.check === 'history' ? '收+读懂' : (s.check === 'callable' ? '收+调得动' : '收+成立');
+              else verdict = s.check === 'history' ? '收未懂' : (s.check === 'callable' ? '收+调不动' : '收+不成立');
               return verdict + '  ' + s.name + '  ' + (s.detail || '');
             });
-            c.setMsg('回放形状（' + m.id + '）：\n' + lines.join('\n'));
+            c.setMsg('发送形状（' + m.id + '）：\n' + lines.join('\n'));
           } catch (e) { c.setMsg(e.message, true); }
         };
         acts.appendChild(probeReplay); acts.appendChild(probe); acts.appendChild(edit); acts.appendChild(del);
@@ -504,7 +509,7 @@ function modelsPage(c, coreBody) {
       }
       try {
         if (body.tools === 'native') {
-          c.setMsg('正在保存：先实测原生工具调用与回放形状（几条最小请求，可能要几秒）…');
+          c.setMsg('正在保存：先实测原生工具调用与发送形状（几条最小请求，可能要几秒）…');
         }
         await c.mutate('upsert_model', body);
         c.setMsg('已保存：' + body.id +

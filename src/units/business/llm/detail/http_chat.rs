@@ -49,7 +49,7 @@ pub(crate) fn attempt_with_tools(
     )
 }
 
-/// 目的：发一段**合成好的 messages**（探针专用）：回放形状探测要发的不是普通消息，
+/// 目的：发一段**合成好的 messages**（探针专用）：发送形状探测要发的不是普通消息，
 ///    而是含 tool_calls 与 role=tool 的历史。端点候选、脱敏与重试规则与真实请求完全一致。
 pub(crate) fn attempt_raw(
     proto: &dyn Protocol,
@@ -263,7 +263,7 @@ impl HttpGateway {
 }
 
 impl ChatGateway for HttpGateway {
-    /// 回放形状探测（要真实网络）：转给适配层的实现，结论是"关于这条通道的事实"。
+    /// 发送形状探测（要真实网络）：转给适配层的实现，结论是"关于这条通道的事实"。
     fn probe_replay(
         &self,
         channel: &Channel,

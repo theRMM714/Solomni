@@ -27,17 +27,22 @@
 - 带了声明但这次没发起调用 → 判无法判定，只报事实、不改登记处（由用户决定填哪个）。
 - 只有确凿的结论才会写回 `models.yaml`；无法判定时绝不替用户拍板。
 
-## 二、回放形状探测（`--probe-replay`）
-- 探"工具调用历史怎么发回供应商才收"：命令行跑 `solomni --probe-replay <模型 id>`。
-- 适配层把同一件事的几种写法各发一次：基线是现在线上真在用的文本回放，其余是 `assistant` 带 `tool_calls` + `role=tool` 结果的几种可判定变体（正文空串 / null / 有正文 / 结果消息带 name）。
-- 逐项报两件事：供应商收了没有（HTTP 层），以及模型真的读到了没有（回答里带回工具结果里那个编号才算读懂；收了不等于看懂了）。
+## 二、发送形状探测（`--probe-replay`，动作 `probe_replay_shape`）
+
+- 探"发给供应商的请求形状，这家收不收、模型用不用得上"：命令行跑 `solomni --probe-replay <模型 id>`。
+- 适配层把每种形状各发一次，**形状自带要带的 `tools` 声明**，判据分三组（`llm::api::ShapeCheck`）：
+  - **回放历史**：基线是现在线上真在用的文本回放，其余是 `assistant` 带 `tool_calls` + `role=tool` 结果的可判定变体（正文空串 / null / 有正文 / 结果消息带 name）。第二判据 = 回答带回工具结果里的本次编号才算读懂（收了不等于看懂了）。
+  - **声明可调用**：`declared-unused`（声明在 `tools` 里、这段历史从没调用过它）、`text-schema-decl`（**只在正文写 schema、不在 `tools` 里**）、`text-schema-decl-with-tool`（两者都给）。第二判据 = 响应里出现指向目标工具的**结构化** `tool_calls`；正文提到工具名不算。
+  - **配对容忍**：`orphan-tool-msg`（`role=tool` 没有前置调用）、`assistant-toolcalls-unanswered`（带 `tool_calls` 却没有结果）。没有第二判据，只报端点收不收。
+- 形状表与自检在 `src/units/business/llm/detail/protocol/openai.rs` 的 `probe_shapes`；判据实现与报告在 `src/units/business/llm/detail/http_probe.rs`。
+- **结论按通道记名，不写成全局事实**（判据 `src/tests/detail/http.rs` 的 `shape_probe_scores_each_group_by_its_own_criterion`；取证命令 `solomni --probe-replay <模型 id>`）：配对类容忍度各家不同——已登记的 `dsv4.11017` 对不配对的历史照收不改，而 OpenAI / Anthropic / DeepSeek / Ollama 一侧的记录都是直接拒。
 - 它不改登记处：只报事实，采不采用由人定。
-- 界面上：模型登记里那两行按钮（测工具调用 / 测回放形状）走的就是这两个探测（动作 `probe_model_tools` / `probe_replay_shape`），结论逐项显示。
+- 界面上：模型登记里那两行按钮（测工具调用 / 测发送形状）走的就是这两个探测（动作 `probe_model_tools` / `probe_replay_shape`），结论逐项显示。
 
 ## 三、保存闸门（原生形态）
 
-- 原生形态的模型在**保存前**实测三件事：通道基线（不带 tools）、带 tools 的最小调用、实际要用的回放形状。
-- 只有「明确支持 + 回放形状被接受」才落盘；明确不支持 / 无法判定 = **不保存**，只如实报原因，不静默降级成手写信封，也不引导用户改信封。
+- 原生形态的模型在**保存前**实测三件事：通道基线（不带 tools）、带 tools 的最小调用、**回放历史**那一组形状。
+- 只有「明确支持 + 至少一种回放历史形状被接受」才落盘；明确不支持 / 无法判定 = **不保存**，只如实报原因，不静默降级成手写信封，也不引导用户改信封。声明类与配对类候选是取证用的，**顶替不了这道闸**——一条对悬挂调用照收的通道，未必收得下线上真会发的那份历史。
 - 手写信封是用户显式选择：**不测试，直接保存**（通道是否可用由使用者自己负责）。
 - 所有写入口（Web 模型表单、CLI、`upsert_model` 动作）都走同一道闸（`RegistryOps::upsert_model`），不各写一份。
 

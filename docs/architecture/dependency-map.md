@@ -52,8 +52,8 @@ flowchart RL
 | 环 2 · 状态与机制 | `provision` | `vm` | 9 |
 | 环 2 · 状态与机制 | `turn_state` | `session_model` | 9 |
 | 环 2 · 状态与机制 | `agentloop` | `catalog` | 7 |
+| 环 2 · 状态与机制 | `catalog` | `llm` | 7 |
 | 环 2 · 状态与机制 | `agentloop` | `residents` | 6 |
-| 环 2 · 状态与机制 | `catalog` | `llm` | 6 |
 | 环 2 · 状态与机制 | `session_model` | `sandbox` | 6 |
 | 环 2 · 状态与机制 | `turn_state` | `transcript` | 6 |
 | 环 2 · 状态与机制 | `turn_state` | `agentloop` | 6 |

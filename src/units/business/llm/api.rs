@@ -1,5 +1,5 @@
 //! 目的：llm 单元的入站面——其它单元与呈现层只准用这里（不许碰 domain / ports）。
-//! 管：重导出信封与回执类型，定义协议词汇（Chat / BoxedChat / Msg / Completion / Chunk / ToolCall / ToolDecl / Channel / LlmOpts / CompleteOpts / ProbeOutcome）与 Llm 用例面。
+//! 管：重导出信封与回执类型，定义协议词汇（Chat / BoxedChat / Msg / Completion / Chunk / ToolCall / ToolDecl / Channel / LlmOpts / CompleteOpts / ProbeOutcome / ShapeCheck / ShapeCandidate / ReplayShape / ReplayReport）与 Llm 用例面。
 //! 不管：信封解析与回执装配（在 domain）；出站端口的定义（在 ports）；适配器装配（在组合根）。
 //! 联动：runtime、其它单元与呈现层都经这里会话；实现见 service.rs；出站端口只由 service 持有（R12）。
 
@@ -15,17 +15,36 @@ pub use crate::units::business::llm::prompt_log::{
 
 use crate::kernel::api::types::DEFAULT_LLM_TIMEOUT_SECS;
 
-/// 目的：一种"回放形状"的探测结论：**收了没有**（HTTP 层）+ **看懂了没有**（回答里带回了工具结果里的编号）
-///    + 供应商原话或回答片段。事实，不是猜测。
+/// 目的：一种探测形状的**判据组**——决定「第二判据」是什么。
+/// 约束：一类判据只配一种「怎么算成立」，不得复用别组的判据（否则报告会把「端点收下了」
+///    说成「模型调得动」）。形状与判据的对应由协议实现给出（见 `detail/protocol`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShapeCheck {
+    /// 目的：回放历史类——回答带回工具结果里的本次编号 = 真把这段历史读进去了。
+    History,
+    /// 目的：声明可调用类——响应里出现指向目标工具的**结构化** `tool_calls` = 这一形状真调得动。
+    /// 约束：正文里提到工具名不算——那正是「只在正文声明」的失败形态（它会去调别的已声明工具）。
+    Callable,
+    /// 目的：配对容忍类——只报端点收不收，没有第二判据（悬挂调用 / 孤儿结果这类协议形状）。
+    Pairing,
+}
+
+/// 目的：一种"探测形状"的结论：**收了没有**（HTTP 层）+ **第二判据成立没有**（含义由 `check` 定）
+///    + 供应商原话或响应片段。事实，不是猜测。
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ReplayShape {
     pub name: String,
+    /// 目的：这一形状的判据组；呈现层据此决定这条结论怎么说。
+    pub check: ShapeCheck,
     pub accepted: bool,
-    pub understood: bool,
+    /// 目的：第二判据是否成立；`None` = 这一判据组没有第二判据（`Pairing`）。
+    /// 约束：`accepted = false` 时一律 `None`——没收下就谈不上第二判据，不许写成「成立」。
+    pub second: Option<bool>,
     pub detail: String,
 }
 
-/// 目的：回放形状探测报告：形状按探测顺序排列，第一项是基线（现在线上真在用的形状）。
+/// 目的：发送形状探测报告：形状按探测顺序排列，第一项是基线（现在线上真在用的形状）。
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ReplayReport {
     pub shapes: Vec<ReplayShape>,
