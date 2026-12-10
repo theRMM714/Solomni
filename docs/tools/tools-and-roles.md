@@ -205,7 +205,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 
 | 占位符 | 运行时替换为 | 可达范围 |
 | --- | --- | --- |
-| `{{work_root}}` | 本次工作的共享区根：工作区默认的 `data/workspaces/<工作区>/work/`，工作区绑了外部根时是该目录的绝对路径（版本化工作区是**主副本**，plain 是唯一工作树）；虚拟机档由路径桥渲染成 guest 内写法（内部布局落在工作区挂载点下，外部根落在外部工作区挂载点下） | 版本化工作区：本工作内 agent 的内置文件工具**只读**（写会被拒绝，写入走 `work_commit` + `work_push`），容器里的进程（shell / 模块工具）读不到主副本，要就地处理先 `work_pull`（编辑发布）或 `work_clone`（跑测试的忠实快照）；plain 工作区：共享区就是可写工作树（与 `{{sandbox_root}}` 同一棵），内置文件工具直写（过写归属），容器里的进程靠围栏 confine 在其中读写 |
+| `{{work_root}}` | 本次工作的共享区根：工作区默认的 `data/workspaces/<工作区>/work/`，工作区绑了外部根时是该目录的绝对路径（版本化工作区是**主副本**，plain 是唯一工作树）；虚拟机档由路径桥渲染成 guest 内写法（内部布局落在工作区挂载点下，外部根落在外部工作区挂载点下） | 版本化工作区：本工作内 agent 的内置文件工具**只读**（写会被拒绝，写入走 `work_commit` + `work_push`），容器里的进程读不到主副本（`shell` 永远不授，只有声明 `permissions.fs.read: workspace` 的那个模块、它那一次调用拿只读授予），要就地处理先 `work_pull`（编辑发布）或 `work_clone`（跑测试的忠实快照）；plain 工作区：共享区就是可写工作树（与 `{{sandbox_root}}` 同一棵），内置文件工具直写（过写归属），容器里的进程靠围栏 confine 在其中读写 |
 | `{{sandbox_root}}` | 该 agent 私有沙箱 `data/workspaces/<工作区>/trees/<树>/<agent实例名>/` 的绝对路径 | 只有它自己（**永远全权**） |
 | `{{module_roots}}` | 该 agent 使用的模块目录的绝对路径（只读表头 + 一行一个；无模块时给「成员模块目录：无」） | 只有使用该模块的 agent（**对 agent 的内置文件工具永久只读**：agent 只有使用权；模块工具 / 服务进程可写自己的私有区（`data/modules/<id>/userdata`）） |
 

@@ -11,6 +11,7 @@ root/data/
 # 夹具模块的清单与工具脚本由编排器按平台生成；驱动读的样本文件也在运行期写进去。
 root/modules/toolbox/module.yaml
 root/modules/toolbox/e2e.txt
+root/modules/wsprobe/module.yaml
 # 真模块（harvest / render / indexer）由编排器**每次从仓库源码重新复制**进夹具：
 # 它们是生成的副本，不是第二个真相；入库反而会与真模块漂移。构建产物同理。
 root/modules/harvest/
