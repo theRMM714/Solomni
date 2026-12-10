@@ -806,15 +806,33 @@ impl RegistryOps for FakeFaces {
             shapes: vec![
                 crate::units::business::llm::api::ReplayShape {
                     name: "baseline-text".to_string(),
+                    check: crate::units::business::llm::api::ShapeCheck::History,
                     accepted: true,
-                    understood: true,
+                    second: Some(true),
                     detail: "finish_reason=stop".to_string(),
                 },
                 crate::units::business::llm::api::ReplayShape {
                     name: "content-empty".to_string(),
+                    check: crate::units::business::llm::api::ShapeCheck::History,
                     accepted: false,
-                    understood: false,
+                    second: None,
                     detail: "供应商原话：content is required".to_string(),
+                },
+                // 声明类：收了，但模型没调目标工具（第二判据不成立）。
+                crate::units::business::llm::api::ReplayShape {
+                    name: "text-schema-decl".to_string(),
+                    check: crate::units::business::llm::api::ShapeCheck::Callable,
+                    accepted: true,
+                    second: Some(false),
+                    detail: "拿到的结构化调用=[]".to_string(),
+                },
+                // 配对类：只报收不收，没有第二判据。
+                crate::units::business::llm::api::ReplayShape {
+                    name: "orphan-tool-msg".to_string(),
+                    check: crate::units::business::llm::api::ShapeCheck::Pairing,
+                    accepted: true,
+                    second: None,
+                    detail: "finish_reason=stop".to_string(),
                 },
             ],
         })

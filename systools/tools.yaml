@@ -854,7 +854,7 @@ tools:
     params:
       id: { type: string, required: true, non_empty: true, desc: 供应商 id }
   upsert_model:
-    desc: 登记（或更新）一个模型：展示名 / 实际模型串 / 所属供应商 / 能力说明 / 工具调用方式 / 上下文窗口。原生形态保存前实测（工具调用 + 回放形状），明确通过才落盘；手写信封不测试。
+    desc: 登记（或更新）一个模型：展示名 / 实际模型串 / 所属供应商 / 能力说明 / 工具调用方式 / 上下文窗口。原生形态保存前实测（工具调用 + 发送形状），明确通过才落盘；手写信封不测试。
     params:
       id: { type: string, required: true, non_empty: true, desc: 模型 id }
       name: { type: string, required: true, non_empty: true, desc: 展示名 }
@@ -897,7 +897,7 @@ tools:
     params:
       id: { type: string, required: true, non_empty: true, desc: 模型 id }
   probe_replay_shape:
-    desc: 实测这个模型在回放形状上的结论（只报事实，不改登记处：采不采用由人定）。
+    desc: 实测这个模型的发送形状结论（回放历史 / 工具声明 / 不配对历史三组判据；只报事实，不改登记处）。
     params:
       id: { type: string, required: true, non_empty: true, desc: 模型 id }
   upsert_agent:

@@ -64,7 +64,7 @@ pub struct RegistryService {
     /// **状态**：登记处的内存形态。私有——别的单元只经 `Registry` 读。
     settings: Settings,
     store: Arc<dyn SettingsStore + Send + Sync>,
-    /// 通道探测（原生工具调用 / 回放形状）与模型发现：**调 llm 的用例面**，不持它的端口（R12）。
+    /// 通道探测（原生工具调用 / 发送形状）与模型发现：**调 llm 的用例面**，不持它的端口（R12）。
     llm: Arc<dyn Llm + Send + Sync>,
     log: Arc<dyn Log + Send + Sync>,
 }
@@ -125,10 +125,10 @@ impl RegistryService {
     }
 }
 
-/// 目的：保存模型草稿：原生工具模式先实测通道（支持原生工具调用 + 至少一种回放形状被接受）。
+/// 目的：保存模型草稿：原生工具模式先实测通道（支持原生工具调用 + 至少一种**回放历史**形状被接受）。
 /// 参数：`r` 登记处入站面；`draft` 待保存的模型草稿。
 /// 返回：写入并落盘成功返回 `()`；信封形态是用户显式选择，不实测、直接保存。
-/// 错误：通道不支持原生工具调用 / 无法判定 / 不接受任何回放形状——错误文案点明「模型未保存」。
+/// 错误：通道不支持原生工具调用 / 无法判定 / 不接受任何回放历史形状——错误文案点明「模型未保存」。
 /// 约束：所有写入口共用这一处判据（不只是 Web 表单）。
 pub fn save_model(r: &mut dyn Registry, draft: ModelDraft) -> Result<(), String> {
     if draft.tools == ToolMode::Native {
@@ -149,8 +149,15 @@ pub fn save_model(r: &mut dyn Registry, draft: ModelDraft) -> Result<(), String>
             }
         }
         let report = r.probe_channel_replay(&provider, &api_model)?;
-        if !report.shapes.iter().any(|s| s.accepted) {
-            return Err("该通道不接受任何工具调用回放形状；模型未保存。".to_string());
+        // 闸门只看**回放历史**那一组：声明类与配对类候选是取证用的，顶替不了这道判据。
+        // 一条对悬挂调用照收不改的通道，未必收得下线上真会发的那份历史。
+        let history = crate::units::business::llm::api::ShapeCheck::History;
+        if !report
+            .shapes
+            .iter()
+            .any(|s| s.accepted && s.check == history)
+        {
+            return Err("该通道不接受任何工具调用回放历史；模型未保存。".to_string());
         }
     }
     r.model_upsert(draft)

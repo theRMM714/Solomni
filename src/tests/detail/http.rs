@@ -684,6 +684,110 @@ fn tool_probe_tells_supported_unsupported_and_unknown_apart() {
     assert!(err.contains("通道本身就没打通"), "{}", err);
 }
 
+/// 目的：发送形状探测的报告口径——第二判据**按形状的判据组**给，绝不把「端点收下了」说成
+///   「模型调得动」。被测的正是这条设计的根据：只在正文写 schema 时，端点收了，模型却去调
+///   **另一件已声明**的工具（不是沉默，是调错），所以「按需声明」不能只靠正文。
+#[test]
+fn shape_probe_scores_each_group_by_its_own_criterion() {
+    use crate::units::business::llm::api::ShapeCheck as Check;
+    use crate::units::business::llm::detail::http_probe::probe_replay_with;
+    use crate::units::business::llm::detail::protocol::default_protocol;
+    use crate::units::business::llm::ports::ShapeCandidate;
+
+    let log: Arc<dyn Log + Send + Sync> = Arc::new(NoopLog);
+    let nonce = "solomni-abc";
+    let candidates = default_protocol().probe_candidates(nonce);
+    assert_eq!(
+        candidates.len(),
+        10,
+        "形状表是三组判据的合集，改动它要同步本用例与 docs/registry/README.md"
+    );
+    // 按形状表顺序预备应答：每组判据各给一条「成立」与一条「不成立」的响应。
+    let script = |c: &ShapeCandidate| {
+        match c.check {
+        Check::History if c.name == "baseline-text" => {
+            (200, "application/json", completion_body("solomni-abc"))
+        }
+        Check::History => (200, "application/json", completion_body("没有编号可言")),
+        Check::Callable if c.name == "declared-unused" => {
+            (200, "application/json", tool_call_body(c.target, "{}"))
+        }
+        Check::Callable => (200, "application/json", tool_call_body("solomni_ping", "{}")),
+        Check::Pairing if c.name == "orphan-tool-msg" => (
+            400,
+            "application/json",
+            serde_json::json!({"error": {"message":
+                "messages with role 'tool' must be a response to a preceeding message with 'tool_calls'"}})
+                .to_string(),
+        ),
+        Check::Pairing => (200, "application/json", completion_body("收到")),
+    }
+    };
+    let mock = Mock::start(candidates.iter().map(script).collect());
+    let report = probe_replay_with(&mock.channel("k"), &log, nonce).expect("基线通了就该出报告");
+    let got = |name: &str| -> (bool, Option<bool>) {
+        let s = report
+            .shapes
+            .iter()
+            .find(|s| s.name == name)
+            .unwrap_or_else(|| panic!("报告里缺形状 {}", name));
+        (s.accepted, s.second)
+    };
+    assert_eq!(
+        got("baseline-text"),
+        (true, Some(true)),
+        "历史类：回答带回本次编号才算读懂"
+    );
+    assert_eq!(
+        got("content-empty"),
+        (true, Some(false)),
+        "历史类：收了但没读懂要如实分开"
+    );
+    assert_eq!(
+        got("declared-unused"),
+        (true, Some(true)),
+        "声明在 tools 里就该拿得到结构化调用——哪怕这段历史从没调用过它（并集常驻的形态）"
+    );
+    assert_eq!(
+        got("text-schema-decl"),
+        (true, Some(false)),
+        "只在正文写 schema：收了但拿不到指向目标的调用 = 调不动，不许报成成立"
+    );
+    assert_eq!(
+        got("orphan-tool-msg"),
+        (false, None),
+        "没收下就不许带第二判据"
+    );
+    assert_eq!(
+        got("assistant-toolcalls-unanswered"),
+        (true, None),
+        "配对类只报收不收，没有第二判据"
+    );
+    assert!(
+        report
+            .shapes
+            .iter()
+            .all(|s| s.accepted || s.second.is_none()),
+        "被拒的形状一律不带第二判据"
+    );
+
+    // 基线不通 = 通道本身的问题：整份探测如实报 Err，不把其余形状当成「被拒」。
+    let bad = Mock::start(
+        candidates
+            .iter()
+            .map(|_| {
+                (
+                    400u16,
+                    "application/json",
+                    "{\"error\":{\"message\":\"nope\"}}".to_string(),
+                )
+            })
+            .collect(),
+    );
+    let err = probe_replay_with(&bad.channel("k"), &log, nonce).expect_err("基线不通就是 Err");
+    assert!(err.contains("通道本身就没打通"), "{}", err);
+}
+
 #[test]
 fn http_errors_come_back_honestly_and_never_carry_the_api_key() {
     let secret = "sk-super-secret-xyz";

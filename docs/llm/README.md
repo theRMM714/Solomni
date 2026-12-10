@@ -6,7 +6,7 @@
 
 ## 管什么 / 不管什么
 
-- 管：通道与协议词汇（`Chat` / `Msg` / `Role` / `Completion` / `Chunk` / `ToolCall` / `ToolDecl` / `Channel`；`ToolMode` 是登记事实，在 `registry_model`）、按已解析通道建会话、把登记处解析好的思考片段并入请求体、实测一条通道支不支持原生工具调用、实测回放形状、模型发现、信封解析与不合法的补救、出站 HTTP 代理与端点记忆。
+- 管：通道与协议词汇（`Chat` / `Msg` / `Role` / `Completion` / `Chunk` / `ToolCall` / `ToolDecl` / `Channel`；`ToolMode` 是登记事实，在 `registry_model`）、按已解析通道建会话、把登记处解析好的思考片段并入请求体、实测一条通道支不支持原生工具调用、实测发送形状、模型发现、信封解析与不合法的补救、出站 HTTP 代理与端点记忆。
 - 管：**供应商协议**（`Protocol` 端口）：请求体怎么拼、回执怎么读、流式分块怎么解析、用量怎么归一、回放历史长什么样；实现只在 `src/units/business/llm/detail/protocol/`。
 - 不管：**不选择用哪个模型**（「用哪个」是登记处解析链里的策略）。
 - 不管：不落盘、不管会话。

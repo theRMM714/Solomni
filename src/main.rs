@@ -768,8 +768,8 @@ fn main() {
         }
     }
 
-    // 隐藏模式：探测"回放形状"——把上一轮的工具调用发回供应商时，哪种写法被接受。
-    // 它**不改任何登记处**（只有 --probe-tools 带写回策略）：探测结论是事实，采不采用由人定。
+    // 隐藏模式：探测发给供应商的**形状**——工具调用历史哪几种写法被接受、工具声明给法不同还调不调得动、
+    // 不配对的历史收不收。它**不改任何登记处**（只有 --probe-tools 带写回策略）：结论是事实，采不采用由人定。
     if let Some(i) = args.iter().position(|a| a == "--probe-replay") {
         let Some(id) = args.get(i + 1) else {
             eprintln!("用法：solomni --probe-replay <模型 id>");
@@ -777,16 +777,24 @@ fn main() {
         };
         match core.registry().probe_replay_shape(id) {
             Ok(report) => {
-                println!("[回放形状] 模型 {}（只报事实，不改登记处）：", id);
+                use units::business::llm::api::ShapeCheck as Check;
+                println!("[形状探测] 模型 {}（只报事实，不改登记处）：", id);
                 for s in &report.shapes {
-                    let verdict = if !s.accepted {
-                        "被拒  "
-                    } else if s.understood {
-                        "收+读懂"
-                    } else {
-                        "收未懂 "
+                    // 第二判据的含义随判据组变，行话必须跟着变——把「收下了」说成「调得动」就是误导。
+                    let verdict = match (s.accepted, s.second) {
+                        (false, _) if s.check == Check::Pairing => "拒(配对)  ",
+                        (false, _) if s.check == Check::Callable => "拒(声明)  ",
+                        (false, _) => "被拒      ",
+                        (true, None) if s.check == Check::Pairing => "收(只判收)",
+                        (true, None) => "收        ",
+                        (true, Some(true)) if s.check == Check::History => "收+读懂    ",
+                        (true, Some(true)) if s.check == Check::Callable => "收+调得动  ",
+                        (true, Some(true)) => "收+成立    ",
+                        (true, Some(false)) if s.check == Check::History => "收未懂    ",
+                        (true, Some(false)) if s.check == Check::Callable => "收+调不动  ",
+                        (true, Some(false)) => "收+不成立  ",
                     };
-                    println!("  {}  {:<16} {}", verdict, s.name, s.detail);
+                    println!("  {} {:<32} {}", verdict, s.name, s.detail);
                 }
                 let names = |want: fn(&units::business::llm::api::ReplayShape) -> bool| -> String {
                     let got: Vec<&str> = report
@@ -801,15 +809,27 @@ fn main() {
                         got.join(" / ")
                     }
                 };
-                println!("[回放形状] 被接受的写法：{}", names(|s| s.accepted));
+                println!("[形状探测] 端点收下的写法：{}", names(|s| s.accepted));
                 println!(
-                    "[回放形状] 模型真的读到了历史（回答里带回本次编号）的写法：{}",
-                    names(|s| s.understood)
+                    "[形状探测] 历史类·真读进去了（回答带回本次编号）：{}",
+                    names(|s| s.check == Check::History && s.second == Some(true))
+                );
+                println!(
+                    "[形状探测] 声明类·拿得到结构化调用：{}",
+                    names(|s| s.check == Check::Callable && s.second == Some(true))
+                );
+                println!(
+                    "[形状探测] 声明类·调不动（端点收了，但没有指向目标工具的调用）：{}",
+                    names(|s| s.check == Check::Callable && s.second == Some(false))
+                );
+                println!(
+                    "[形状探测] 配对类·收下的（悬挂调用 / 孤儿结果）：{}",
+                    names(|s| s.check == Check::Pairing && s.accepted)
                 );
                 std::process::exit(0);
             }
             Err(e) => {
-                eprintln!("[回放形状] 失败：{}", e);
+                eprintln!("[形状探测] 失败：{}", e);
                 std::process::exit(1);
             }
         }

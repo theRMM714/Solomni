@@ -1,12 +1,12 @@
 //! 目的：原生工具调用支持探测——两条最小请求把「支不支持」变成事实。
-//! 管：带 / 不带 tools 的对比请求；三种结论（支持 / 明确不支持 / 无法判定）的归类与回放形状实测。
+//! 管：带 / 不带 tools 的对比请求；三种结论（支持 / 明确不支持 / 无法判定）的归类；形状实测（回放历史 / 声明可调用 / 配对容忍三组判据）。
 //! 不管：通道会话本身（在 http_chat）；wire 形状与回放候选（在 protocol）；探测结果与设置的持久化（在 registry）。
 //! 联动：经 api::Channel 与 detail/endpoint.rs 的候选发请求；形状由协议实现给；结论由 registry/service.rs 的发现用例记账。
 
 use crate::kernel::ports::Log;
 use crate::units::business::llm::api::Channel;
 use crate::units::business::llm::api::{
-    Completion, ProbeOutcome, ReplayReport, ReplayShape, ToolDecl,
+    Completion, ProbeOutcome, ReplayReport, ReplayShape, ShapeCheck, ToolDecl,
 };
 use crate::units::business::llm::detail::endpoint::{Attempt, chat_candidates, resolve_candidates};
 use crate::units::business::llm::ports::Protocol;
@@ -80,14 +80,14 @@ pub(crate) fn probe_replay_with(
 ) -> Result<ReplayReport, String> {
     let key = channel.api_key.clone();
     let candidates = chat_candidates(&channel.base_url);
-    let decl = ping_decl();
-    let tools = Some(std::slice::from_ref(&decl));
     let proto = super::protocol::default_protocol();
     // 判据取编号里最独特的那一段（前缀 '-' 之后）：实测模型会直接把前缀省掉，
     // 只回后半段——那不是"没读懂"，所以判据不能死抠整串。
     let needle = nonce.rsplit('-').next().unwrap_or(nonce).to_lowercase();
     let mut shapes: Vec<ReplayShape> = Vec::new();
-    for (name, messages) in proto.replay_histories(nonce) {
+    for cand in proto.probe_candidates(nonce) {
+        // 工具声明是形状的一部分：声明类候选要能表达「这件不在 tools 里」，所以由候选自己给。
+        let tools = (!cand.tools.is_empty()).then_some(cand.tools.as_slice());
         let got = resolve_candidates(
             &candidates,
             |url| {
@@ -96,7 +96,7 @@ pub(crate) fn probe_replay_with(
                     url,
                     &key,
                     &channel.model,
-                    messages.clone(),
+                    cand.messages.clone(),
                     tools,
                 )
             },
@@ -108,20 +108,45 @@ pub(crate) fn probe_replay_with(
             },
         );
         shapes.push(match got {
-            Ok((_, done)) => ReplayShape {
-                name: name.to_string(),
-                accepted: true,
-                understood: done.raw.to_lowercase().contains(&needle),
-                detail: format!(
-                    "finish_reason={}，回答前 30 字：{}",
-                    done.finish,
-                    done.raw.chars().take(30).collect::<String>()
-                ),
-            },
+            Ok((_, done)) => {
+                let head: String = done.raw.chars().take(30).collect();
+                // 第二判据按形状给：历史类看编号、声明类看结构化调用、配对类没有第二判据。
+                let second = match cand.check {
+                    ShapeCheck::History => Some(done.raw.to_lowercase().contains(&needle)),
+                    ShapeCheck::Callable => Some(
+                        done.calls
+                            .iter()
+                            .any(|c| !cand.target.is_empty() && c.name == cand.target),
+                    ),
+                    ShapeCheck::Pairing => None,
+                };
+                let detail = match cand.check {
+                    ShapeCheck::Callable => format!(
+                        "finish_reason={}，拿到的结构化调用=[{}]，等的是 {}，正文前 30 字：{}",
+                        done.finish,
+                        done.calls
+                            .iter()
+                            .map(|c| c.name.as_str())
+                            .collect::<Vec<_>>()
+                            .join(","),
+                        cand.target,
+                        head
+                    ),
+                    _ => format!("finish_reason={}，回答前 30 字：{}", done.finish, head),
+                };
+                ReplayShape {
+                    name: cand.name.to_string(),
+                    check: cand.check,
+                    accepted: true,
+                    second,
+                    detail,
+                }
+            }
             Err(e) => ReplayShape {
-                name: name.to_string(),
+                name: cand.name.to_string(),
+                check: cand.check,
                 accepted: false,
-                understood: false,
+                second: None,
                 detail: e,
             },
         });
@@ -131,7 +156,7 @@ pub(crate) fn probe_replay_with(
         && !first.accepted
     {
         return Err(format!(
-            "通道本身就没打通（连现在线上在用的文本回放形状都失败）：{}",
+            "通道本身就没打通（连现在线上在用的回放历史形状都失败）：{}",
             first.detail
         ));
     }

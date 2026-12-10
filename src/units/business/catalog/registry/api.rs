@@ -52,7 +52,8 @@ pub trait RegistryOps: Send + Sync {
     /// 实测一条通道支不支持原生工具调用（要真实网络；三种结论都如实回报，
     /// 只把**确定**的结论写回登记处 —— 这条规则在单元里，不在呈现层）。
     fn probe_model_tools(&self, id: &str) -> Result<ProbeOutcome, String>;
-    /// 实测这种"回放形状"供应商收不收、模型有没有真的读懂（要真实网络；**不改登记处**）。
+    /// 实测这条通道的发送形状（要真实网络；**不改登记处**）：逐项报供应商收了没有，第二判据按形状的判据组给
+    /// （回放历史类看有没有读懂、声明类看拿不拿得到结构化调用、配对类只报收不收）。
     fn probe_replay_shape(&self, id: &str) -> Result<ReplayReport, String>;
 }
 
@@ -108,7 +109,7 @@ pub trait Registry: Send + Sync {
     /// 目的：按 draft 的供应商 + api_model 实测原生工具调用（要真实网络；不落盘）。
     /// 约束：保存闸门在 runtime 的模型保存用例里用它——原生态只有明确支持才允许落盘。
     fn probe_channel_tools(&self, provider: &str, api_model: &str) -> Result<ProbeOutcome, String>;
-    /// 目的：按 draft 的供应商 + api_model 实测回放形状（要真实网络；不落盘）。
+    /// 目的：按 draft 的供应商 + api_model 实测发送形状（要真实网络；不落盘）。
     fn probe_channel_replay(&self, provider: &str, api_model: &str)
     -> Result<ReplayReport, String>;
     /// 登记处**快照**：协作会话自持一份（与今日 `settings.clone()` 同义，语义不变）。
@@ -140,7 +141,7 @@ pub trait Registry: Send + Sync {
     fn set_app_settings(&mut self, app: AppSettings) -> Result<(), String>;
     /// 实测一条通道支不支持原生工具调用，并把**确定**的结论写回登记处。
     fn probe_model_tools(&mut self, id: &str) -> Result<ProbeOutcome, String>;
-    /// 实测一条通道的**回放形状**；只报事实、**不写登记处**。
+    /// 实测一条通道的**发送形状**；只报事实、**不写登记处**。
     fn probe_replay_shape(&self, id: &str) -> Result<ReplayReport, String>;
     /// 用已存的供应商去拉取它的可用模型名（发现机制在适配层）。
     fn discover_models(&self, provider_id: &str) -> Result<Vec<String>, String>;

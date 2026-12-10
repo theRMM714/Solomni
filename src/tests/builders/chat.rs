@@ -343,7 +343,7 @@ impl ChatGateway for NativeGateway {
         })
     }
 
-    /// 目的：保存闸门要同时看回放形状：这个替身固定报「协议形状被接受」。
+    /// 目的：保存闸门看的是**回放历史**那一组判据：这个替身固定报「协议形状的历史被接受、且读懂」。
     fn probe_replay(
         &self,
         _c: &Channel,
@@ -351,8 +351,9 @@ impl ChatGateway for NativeGateway {
         Ok(crate::units::business::llm::api::ReplayReport {
             shapes: vec![crate::units::business::llm::api::ReplayShape {
                 name: "content-empty".to_string(),
+                check: crate::units::business::llm::api::ShapeCheck::History,
                 accepted: true,
-                understood: true,
+                second: Some(true),
                 detail: "替身".to_string(),
             }],
         })

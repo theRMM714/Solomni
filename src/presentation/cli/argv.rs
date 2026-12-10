@@ -305,7 +305,7 @@ pub(crate) fn flag_rows(all: bool) -> Vec<String> {
             ),
             (
                 "--probe-replay <model>",
-                "重放一次探测请求，看供应商接受哪种回放形状",
+                "逐形状实测这条通道：回放历史 / 工具声明 / 不配对历史，各发一条最小请求",
             ),
         ] {
             rows.push(row(spec, desc));

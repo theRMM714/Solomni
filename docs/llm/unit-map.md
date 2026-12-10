@@ -17,12 +17,12 @@
 | `src/units/business/llm/detail/tls_error.rs` | ureq TLS 错误家族的平台门面：把平台专属变体翻译成通用性质结论 |
 | `src/units/business/llm/detail/tls_error/windows.rs` | `tls_error` 的 Windows 后端：识别 native-tls 的 `NativeTls` 变体 |
 | `src/units/business/llm/detail/tls_error/other.rs` | `tls_error` 的非 Windows 后端：没有平台专属变体 |
-| `src/units/business/llm/detail/http_probe.rs` | 原生工具调用与回放形状的实测探针：发两条最小请求判定支持，并逐项报「收了没有 / 看懂了没有」；请求体与回放历史由 `Protocol` 给 |
+| `src/units/business/llm/detail/http_probe.rs` | 原生工具调用与发送形状的实测探针：发两条最小请求判定支持，并按形状的判据组逐项报「收了没有 / 第二判据成立没有」；请求体与形状表由 `Protocol` 给 |
 | `src/units/business/llm/detail/repair.rs` | 默认的信封修复器：只做无歧义修补（转义裸控制字符、补扫描器算出的收尾括号），断在字符串中间一律不修 |
 | `src/units/business/llm/detail/http_agent.rs` | llm 侧出站 HTTP 包装：为探测/模型清单构建 ureq 代理（TLS 与出站代理走 kernel 的 `io::net`）、统一判状态、脱敏与出站错误性质分类；平台 TLS 错误家族在 `tls_error` |
 | `src/units/business/llm/detail/endpoint.rs` | 端点候选、重试判定与尝试归类（纯逻辑，无 IO），外加进程内共享的端点记忆 |
 | `src/units/business/llm/detail/protocol.rs` | 协议实现的选择点：按通道取一个 `Protocol`（当前恒为 OpenAI 兼容），并提供探针用的默认证；新增协议只改这里 |
-| `src/units/business/llm/detail/protocol/openai.rs` | OpenAI 兼容协议的**唯一**实现：请求体、非流式回执、流式分块、用量归一、保留键、回放形状；字段名只在这里出现 |
+| `src/units/business/llm/detail/protocol/openai.rs` | OpenAI 兼容协议的**唯一**实现：请求体、非流式回执、流式分块、用量归一、保留键、发送形状；字段名只在这里出现 |
 | `src/units/business/llm/detail/model_catalog.rs` | `ModelCatalog` 的适配器：OpenAI 兼容 `GET {base_url}/models`，按候选补全与回落，错误先脱敏 |
 | `src/units/business/llm/detail/fake_chat.rs` | 测试专用通道：脚本假模型（无网络、无密钥），兼作 `Chat` 与 `ChatGateway`，只给单元测试与测试替身回放 |
 | `src/units/business/llm/domain/stream.rs` | 流式累积状态（`StreamAcc`）：正文与思维链的增量/累积快照合并、工具调用按下标累积、用量 widen 与收尾判定（纯逻辑，不含 wire 字段名） |
