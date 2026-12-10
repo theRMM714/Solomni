@@ -37,19 +37,39 @@ function gapFormat(root) {
   return problems;
 }
 
+/** 不参与路径比对的顶层目录，两类：
+ *  - 运行期落点与工具产物（`data/` 是产品盘面，`target/` `.tools/` 与缓存类目录是构建 / 工具产物）：
+ *    它们在仓库里本就不存在，账本指它们不算写错；
+ *  - 产品根锚的登记处（`.home/`：`AGENTS.md` 的路径硬约束把它列为例外，可随产品根整体迁移）：
+ *    排掉它同时保证判据不随「这台机器装配过产品根没有」而变——否则同一本账在两台机器上一红一绿。 */
+const NON_REPO_DIRS = new Set(["data", "target", "node_modules", ".git", ".tmp", ".tools", ".home"]);
+
 /** 缺口 `why` 点名的仓库路径必须存在：`why` 写的是现状与证据所在，路径一指向已删文件，
  *  后来者就照着不存在的载体读事实（`how` / `accept` 允许点名**要新建**的文件，不在本检查内）。
  * 目的：条目与代码同批演进时，人记不住哪份载体已经被删——这类残留只能机器挡。
- * 约束：只认源码侧目录；`data/` 一类是运行期落点、不在仓库里，指它不存在不等于写错。 */
+ * 约束：判据目录从仓库顶层**派生**（写死一份前缀表 = 给新目录留漏判），只排掉 `NON_REPO_DIRS`；
+ *   不带目录的裸文件名（`module.yaml` 这类通用形）不判——它可能只是泛指而不是引用。 */
 function gapPaths(root) {
   const problems = [];
-  const PATH_RE = /(?<![\w./-])((?:src|tests|docs|modules|systools|prompts|platform|locales|demo|\.github)\/[\w./-]*[\w])/g;
+  let dirs;
+  try {
+    dirs = fs
+      .readdirSync(root, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && !NON_REPO_DIRS.has(e.name))
+      .map((e) => e.name.replace(/\./g, "\\."));
+  } catch (e) {
+    return [rel(root, root) + " 读不到仓库顶层目录，缺口账的路径比对没跑：" + e.message];
+  }
+  if (!dirs.length) return [rel(root, root) + " 顶层没派出任何目录，缺口账的路径比对没跑"];
+  const pathRe = new RegExp("(?<![\\w./-])((?:" + dirs.join("|") + ")/[\\w./-]*[\\w])", "g");
   for (const f of gapFiles(root)) {
     if (!fs.existsSync(f)) continue;
     // 条目头之前的文件注释不判（它写的是账本口径，不是某条缺口的现状）。
     fs.readFileSync(f, "utf8").split(/^ {0,2}-\s*id:/m).slice(1).forEach((block) => {
-      const why = block.split(/^\s{2}(?:how|accept|blocked_by):/m)[0];
-      for (const m of why.matchAll(PATH_RE)) {
+      // 取整段 why：既含 `why: |` 的块内行，也含 `why: 判据在 src/...` 这种内联首行
+      // （首行漏判等于整条现状都不判）；到下一个两空格缩进的键为止，不依赖字段书写顺序。
+      const why = (block.match(/\n\s{2}why:([\s\S]*?)(?=\n\s{2}\w+:|$)/) || [])[1] || "";
+      for (const m of why.matchAll(pathRe)) {
         if (!fs.existsSync(path.join(root, m[1]))) {
           problems.push(rel(root, f) + " 的 why 指向不存在的路径：" + m[1]);
         }
