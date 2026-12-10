@@ -73,7 +73,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 - **写面不看参与者**：能力组只属于 agent，同一个 agent 换到哪一段，交出的文件面都相同。要压住某一段的写面与发布面，就把能力组写进该段的 `deny`——装配期直接从面里删掉（`suppress`），不靠调用时才拒。
 - 越权防线分两段：**来源合成的面**决定这一刻有哪些工具（在不在场），**流程段的 `deny`** 在装配期把整组能力从面里删掉（`suppress`，见 §三）。删完的面是唯一口径：提示词、原生声明与执行校验共用它，面里没有的调用一律被 `face_has` 拒绝（`src/units/business/agentloop/engine/tools.rs` 的 `run_branch`，先于任何执行）；运行期 `Policy::verdict_of` 仍按段判，作为同一份判据的兜底。
 
-- **注入口径（唯一）**：**总表不进提示词**，**身份块（L0）也不写机制与工具名**——两块系统消息分工见 [prompts.md](../prompt/prompts.md) 的「两层注入」：L0 是整场会话不变的身份 / 环境 / 调用约定，L1 是这一回合的机制说明 + 工具清单。每回合由核心查"这一回合的身份能用的工具"：信封通道把说明与参数作为一条系统消息注入；原生通道由**声明槽**下发（名字 / 说明 / JSON Schema），不再重复文字清单，只保留 patch 这类声明表达不了的写法。
+- **注入口径（唯一）**：**总表不进提示词**，**身份块（L0）也不写机制与工具名**——三块分工见 [prompts.md](../prompt/prompts.md) 的「三块注入」：L0 是整场会话不变的身份 / 环境 / 调用约定；L1 是**恒定工具块**，按**声明面**（`SeatFace.declared`，整场会话不变）渲：信封通道把说明与参数逐条列进这一条系统消息，原生通道由**声明槽**下发（名字 / 说明 / JSON Schema）不重复文字清单、只留 patch 这类声明表达不了的写法；**这一席怎么运转 + 这一刻真能调哪些**（放行面 id）由代码按面渲成回合事实块，**放在历史之后**、本回合提示之前。为什么这么摆：L0 / L1 / 声明槽都在整段对话之前，任一处变一个字节，已发出的对话全部重付（实测见 PR #198），随席变的事实只能走尾部。
 - **回执预算（唯一）**：所有工具回执（read / grep / list / shell / 模块工具 / 核心操作的只读核实）送回模型前受**两级预算**。第一级是单条静态上限 16k 字符（开头约 1/4、结尾约 3/4），超出时把正文换成「开头 + 结尾」。第二级按**本批**剩余上下文收紧：`ResultBudget` 取 `min(16k, (窗口 - 已用 - reserve) × 4 × 50% / 本批调用数)`，`reserve = min(2000 token, 窗口 / 10)`；算出的每条上限低于 1000 字符即视为上下文枯竭，**整批预检失败、任何工具都不执行**（避免 shell 已产生副作用却看不到回执）。只要没枯竭，生产者在生成回执时就按本批上限截断：read 只显示能放下的行，并只把实际显示的行记成观察事实；shell / 模块工具与核心操作的只读核实同受此限；会话层再用同一预算兜底，已按更大上限截过的回执允许二次收缩。截断加 `result.truncated`（原始字符数、实际保留数、本批上限）与 `result.truncated.context`（提示先压缩会话或分页读取）两条 `Note`；文件类续读给 read 的 offset/limit，执行类给「缩小命令输出 / 写到文件再 read」。实现唯一在 `src/kernel/domain/budget.rs`，本机与虚拟机档都经过它；read 的续读 offset、shell 的状态行 / 末行都在尾部，因此保留。
 
 | 回合 | 参与者 | 这一份是什么 |
@@ -112,7 +112,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 
 - 授权判定的约束：
 
-- **在不在场与准不准是两个端口**：来源只交 id（`ToolSource::offer`），准不准问 `Policy::decide`（`src/units/business/agentloop/domain/policy.rs`），请求带工具 id、交它的来源、当前段与参与者。默认实现 `LoopPolicy` 只按段判：段声明抑制哪几组能力（`Loop.deny`，可选 `fs-read` / `fs-write` / `exec` / `shared-write`），结论有三种：`Allow`（放行）、`Ask`（先问用户，见下一条）、`Deny`（拒绝）。**抑制在装配期就生效**：`assemble` 用同一份 `policy::ids_of` 把那几组 id 从面里删掉（`suppress`），回来的是 `(允许的面, 被抑制的 id)`；删完的面同时用于提示词、原生声明与执行校验，所以被抑制的工具既不出现在提示词里，也不会在调用时才被拒。`explain_tools` 的报告单列 `suppressed`。
+- **在不在场与准不准是两个端口**：来源只交 id（`ToolSource::offer`），准不准问 `Policy::decide`（`src/units/business/agentloop/domain/policy.rs`），请求带工具 id、交它的来源、当前段与参与者。默认实现 `LoopPolicy` 只按段判：段声明抑制哪几组能力（`Loop.deny`，可选 `fs-read` / `fs-write` / `exec` / `shared-write`），结论有三种：`Allow`（放行）、`Ask`（先问用户，见下一条）、`Deny`（拒绝）。**抑制只作用于放行面**：`assemble` 用同一份 `policy::ids_of` 把那几组 id 从**放行面**里删掉（`suppress`），回来的是 `(放行面, 被抑制的 id)`；**声明面不删**——它必须整场会话逐字节不变，被抑制的工具照样声明，调用时由本端口按放行面拒（回执点名段 / 参与者位并列出这一刻能调的 id）。判定顺序固定：**段抑制 → 放行面 → `ask`**，所以被抑制的动作不会变成一次弹窗，跨席的机制动作也拿不到点头的机会。`explain_tools` 的报告单列 `suppressed`，并分列 `declared` 与 `face` 两面。
 - **抑制写在段上，不写工具名**：`deny` 写能力组，能力组到 id 的映射只有一份（`policy::ids_of`，与来源发放共用），所以加一个写工具不需要动任何抑制声明。
 - **要点头的动作也写在段上，按工具 id 写**：`Loop.ask` 列的是这一段里要用户点头才执行的动作 id——不是能力组（能力组里混着只读动作，按组问会把一次查询变成弹窗）。引擎把它翻成一张 `kind = policy` 的卡（`policy::ask_card`，选项固定 `allow` / `deny`），走会话的裁决通道；**只有答了 `allow` 才执行**，`deny` / 没人答 / 被停止 / 构不出选项 / 这一趟没有可回答的前端，一律当没放行（回执写明这一次没有执行，`src/units/business/agentloop/engine/tools.rs` 的 `gate`）。生产声明现在四个段都是空的。
 - **引擎每次调用都过一遍授权**：`src/units/business/agentloop/engine/tools.rs` 的 `run_branch` 先按面判在场，再问 `Policy`，然后才进内置 / shell / 模块 / 核心自有工具四条执行路（授权拒绝不产生副作用、不当表态）；要问的动作在这一步停下来等答复，答了才继续。
@@ -297,7 +297,7 @@ prompts/
 - 用户可在 Web 会话状态栏或 CLI `work` 命令看提交历史、提交详情与文本预览，并把共享区非破坏性回滚到任一提交点；agent 侧仍只拿 `work_*` 工具，不给回滚入口。
 
 - 执行类系统工具 `shell` 属读面、对所有参与者发放：授予固定（私有沙箱 rw、模块目录与基础 / 项目工具链 ro，网络按会话档位）；Windows 上按"会话租约 + agent"派生容器身份（与模块工具同一口径），可达范围由 ACE 与模块数据能力表达。
-- 工具面**按回合按段与参与者注入**（总表不进提示词）；越权调用如实拒绝并落工具行；悬空引用由装配期 `loop_check::problems()` 挡下。
+- 工具面**一份声明、两面判**：声明面按会话恒定（进请求体的声明槽与恒定工具块），放行面按段与参与者随席变（执行校验与回执读它）；越权与跨席调用都如实拒绝并落工具行，回执写明当前段 / 参与者位与这一刻能调的 id；悬空引用由装配期 `loop_check::problems()` 挡下。
 - 核心操作与执行席回报都从**工具参数**取载荷。
 - 代理会话复用**通用成员循环**（没有「代理专用」分支）；工具动作经队列桥回核心线程执行。
 - 呈现面：Web 建工作向导含代理形态，会话状态栏显示上下文用量与共享区提交；上下文卡片的累计行读 meta 的 `usage_totals`；「过期内容换成占位符」与保底在创建向导与会话配置里设（动作 `set_context_freshness`），约定文档名单同在两处（创建走 `create_session` 的 `context_docs`、改走 `set_context_docs`，都是 human-only）；CLI 有 `resident` / `secret` / `work` 入口。链的流程见 [task-chain.md](../collab/task-chain.md)。

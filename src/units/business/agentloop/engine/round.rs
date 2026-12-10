@@ -34,7 +34,10 @@ pub fn assemble(
     dialogue: &[Msg],
     turn: &[Msg],
 ) -> Vec<Msg> {
-    let mut out: Vec<Msg> = Vec::with_capacity(dialogue.len() + turn.len() + 2);
+    // 席的事实（这一席怎么运转 + 这一刻能调什么）：派生内容，放在**历史之后**。
+    // 放在 `messages[1]` 那一格会让整段已发出的对话重新计费（实测命中率归零），放尾部只多几十字符。
+    let seat = tools.map(|ctx| ctx.seat_note()).unwrap_or_default();
+    let mut out: Vec<Msg> = Vec::with_capacity(dialogue.len() + turn.len() + 3);
     out.push(Msg::system(identity));
     if let Some(ctx) = tools {
         let block = ctx.turn_block(ids, with_modules);
@@ -43,6 +46,9 @@ pub fn assemble(
         }
     }
     out.extend(dialogue.iter().cloned());
+    if !seat.is_empty() {
+        out.push(Msg::system(seat));
+    }
     out.extend(turn.iter().cloned());
     out
 }
