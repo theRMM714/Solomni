@@ -21,6 +21,10 @@
 # gate 汇总五个 lane 的结果，是规则集里唯一代表代码/文档验收的必填检查：quality / e2e 是矩阵 job，被 job 级 if 跳过时
 # 矩阵不展开，只报一条名字带字面量 ${{ matrix.os }} 的 skipped，永远对不上按平台名配置的 required context。
 # gate 的判定逻辑在 tests/ci-gate.mjs（--self-test 覆盖跳过合法性），本文件只把 needs.*.result 传进去。
+# acceptance-reuse（仅 PR 事件）：同一 head sha 上已有一次「闸门 + 本次要求的 lane 全绿」的运行时，本次只跑
+# changes / acceptance-reuse / gate 三条轻量 job，其余 lane 与 coverage / publish-report 全跳过——Ready 触发会
+# 为必填检查新建一条 check run，同一 commit 不必再占三平台 runner。判据与 fail-closed 在 tests/ci-reuse.mjs
+# （含 --self-test）；workflow_dispatch 永不复用，它始终是去拿真机结论的入口。
 # 报告统一到 ci-report：runs/structure、runs/docs、runs/<os>；gate 只做闸门，不产报告。
 # changes 只是路由，不要设为 required（卡住不应阻塞合并）；也不要用 workflow 级 paths-ignore（required check 会永远 pending）。
 # 第三方 action 一律 SHA pin（行尾注释保留可读版本）；升级时同一个 diff 改 SHA 与注释，不跑无人审的浮动 tag。
@@ -112,12 +116,82 @@ jobs:
             } >> "${GITHUB_OUTPUT}"
           fi
 
+  acceptance-reuse:
+    name: 复用判定（同 sha 已全绿则不再重跑）
+    # Ready / 重新打开会在同一个 head sha 上再建一条 run；同一 commit 的代码与工作流文件都相同，
+    # 所以只要该 sha 上已有一次「验收闸门 + 本次要求的 lane 全绿」的运行，本次就没必要再占三平台 runner。
+    # 判据与 fail-closed 全在 tests/ci-reuse.mjs（含 --self-test）：事件、sha、结论、闸门与每条 lane 逐条核，
+    # 任一条不成立就照常全跑；workflow_dispatch 自身永不复用——它就是去拿他平台真机结论的入口。
+    # 只取数据与判定，失败也不阻塞：这一步取不到证据时后面各 job 条件为空 = 照常全跑。
+    needs: changes
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # 只读历史运行与 job 结论；写权限仍只给 publish-report。
+    outputs:
+      reused: ${{ steps.decide.outputs.reused }}
+      run: ${{ steps.decide.outputs.run }}
+      lanes: ${{ steps.decide.outputs.lanes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 只读 job：判定不写仓库，关闭令牌持久化（zizmor artipacked）。
+          persist-credentials: false
+          # 复用判定的脚本取自可信来源，与 gate 同一口径：同仓 PR 用 head，fork PR 用 base。
+          ref: ${{ github.event.pull_request.head.repo.full_name == github.repository && format('refs/pull/{0}/head', github.event.pull_request.number) || github.event.pull_request.base.sha || github.sha }}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      # 闸门与复用判据都是纯函数：合进去之前先在这一步把全部样例跑过（缺证据必须判「不复用」）。
+      - name: 闸门 / 复用判定自检
+        run: node tests/ci-gate.mjs --self-test && node tests/ci-reuse.mjs --self-test
+
+      - name: 取同 sha 的历史运行与 job 结论
+        # 取数据出任何岔子都按「没有可复用的证据」处理（各 job 条件为空 → 照常全跑），不把 run 判红。
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ env.SOURCE_SHA }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p target
+          : > target/reuse-candidates.jsonl
+          # 只用 gh 自带的 --jq（runner 不保证有 jq 二进制）；组装走 printf，判定全在 tests/ci-reuse.mjs。
+          gh api "repos/${REPO}/actions/workflows/test.yml/runs?head_sha=${HEAD_SHA}&per_page=10" \
+            --jq '.workflow_runs[] | [.id, .event, .status, .conclusion, .head_sha] | @tsv' \
+            | while IFS="$(printf '\t')" read -r id event status conclusion sha; do
+                [ "${id}" = "${RUN_ID}" ] && continue
+                [ "${status}" = "completed" ] && [ "${conclusion}" = "success" ] || continue
+                case "${event}" in pull_request | workflow_dispatch) ;; *) continue ;; esac
+                [ "${sha}" = "${HEAD_SHA}" ] || continue
+                jobs=$(gh api "repos/${REPO}/actions/runs/${id}/jobs?per_page=100" --jq '[.jobs[] | {name, conclusion}]')
+                printf '{"id":%s,"event":"%s","head_sha":"%s","status":"completed","conclusion":"success","jobs":%s}\n' \
+                  "${id}" "${event}" "${sha}" "${jobs}" >> target/reuse-candidates.jsonl
+              done
+          echo "候选运行 $(wc -l < target/reuse-candidates.jsonl | tr -d ' ') 条（同 sha ${HEAD_SHA}，排除本次 ${RUN_ID}）"
+
+      - name: 判定是否复用
+        id: decide
+        env:
+          CANDIDATES_FILE: target/reuse-candidates.jsonl
+          HEAD_SHA: ${{ env.SOURCE_SHA }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+          CODE_CHANGED: ${{ needs.changes.outputs.code_changed }}
+          DOCS_CHANGED: ${{ needs.changes.outputs.docs_changed }}
+        run: node tests/ci-reuse.mjs
+
   docs:
     name: 文档审查
-    needs: changes
+    needs: [changes, acceptance-reuse]
     # 有文档变更才跑；纯代码 PR 跳过（代码不会碰门户、链接、根文档路由）。
     # 只有显式 false 才跳过：分类器缺失/分类失败一律按全量跑。
-    if: ${{ github.event_name != 'push' && always() && !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (needs.changes.result != 'success' || needs.changes.outputs.docs_changed != 'false') }}
+    if: ${{ github.event_name != 'push' && always() && !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (needs.changes.result != 'success' || needs.changes.outputs.docs_changed != 'false') && needs.acceptance-reuse.outputs.reused != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -145,9 +219,10 @@ jobs:
 
   structure:
     name: 结构审查
+    needs: acceptance-reuse
     # 始终跑：代码↔文档结构两边都能破坏（新增 src 文件没进 unit-map；删 unit-map 一行 / 提示词键表一个键）。
-    # 平台无关，只跑一次；不放进三平台 quality，避免每个平台各跑一遍。
-    if: ${{ github.event_name != 'push' && !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    # 平台无关，只跑一次；不放进三平台 quality，避免每个平台各跑一遍。同一 sha 已全绿时由复用判定跳过。
+    if: ${{ github.event_name != 'push' && !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.acceptance-reuse.outputs.reused != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -175,9 +250,11 @@ jobs:
 
   workflow:
     name: 工作流静态检查
+    needs: acceptance-reuse
     # 恒跑（与 structure 同理）：workflow 文件本身坏了，必填检查可能根本不上报，所以不按变更类型跳过。
     # actionlint 阻断（YAML / 表达式 / 内联 bash 的 shellcheck）；zizmor 阻断（安全审查，findings 即整个 job 失败）。
-    if: ${{ github.event_name != 'push' && !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    # 同一 sha 已有一次全绿运行时由复用判定跳过：那次跑的就是同一份 workflow 文件。
+    if: ${{ github.event_name != 'push' && !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.acceptance-reuse.outputs.reused != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -191,9 +268,10 @@ jobs:
         with:
           node-version: "24"
 
-      # 闸门判定脚本自身的自测：要合并进去的 gate 逻辑必须在这一步就验过（9 个样例，含「覆盖率不参与判定」）。
+      # 闸门判定与复用判定的纯函数自测：要合并进去的 gate 逻辑必须在这一步就验过（各 13 例，含「覆盖率不参与判定」
+      # 与「复用证据不完整就不赦免 skipped」）。复用命中时 workflow job 被跳过，同样的自测在 acceptance-reuse 里已跑过。
       - name: 闸门判定自测
-        run: node tests/ci-gate.mjs --self-test
+        run: node tests/ci-gate.mjs --self-test && node tests/ci-reuse.mjs --self-test
 
       # go install 用固定版本 tag（runner 自带 go）；不用浮动下载脚本，避免"今天能跑明天不能跑"。
       - name: 工作流静态检查（actionlint）
@@ -218,9 +296,9 @@ jobs:
 
   quality:
     name: 质量与单元（${{ matrix.os }}）
-    needs: changes
-    # 有代码变更才跑；结构审查由独立 structure job 承担，这里用 --skip-audit。
-    if: ${{ github.event_name != 'push' && always() && !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (needs.changes.result != 'success' || needs.changes.outputs.code_changed != 'false') }}
+    needs: [changes, acceptance-reuse]
+    # 有代码变更才跑；结构审查由独立 structure job 承担，这里用 --skip-audit。同一 sha 已全绿时由复用判定跳过。
+    if: ${{ github.event_name != 'push' && always() && !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (needs.changes.result != 'success' || needs.changes.outputs.code_changed != 'false') && needs.acceptance-reuse.outputs.reused != 'true' }}
     runs-on: ${{ matrix.os }}
     # 比 e2e 宽：要额外装 Rust 组件与供应链工具（setup-dev；供应链门禁见 docs/testing/levels.md 的 T0）。
     # 冷机要全量引导工具链（Rust / MinGW / python / node / 组件 / 供应链工具），给足墙钟；缓存命中后远快于此。
@@ -412,9 +490,9 @@ jobs:
 
   e2e:
     name: 端到端（${{ matrix.os }}）
-    needs: changes
-    # 有代码变更才跑；文档-only 时跳过。
-    if: ${{ github.event_name != 'push' && always() && !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (needs.changes.result != 'success' || needs.changes.outputs.code_changed != 'false') }}
+    needs: [changes, acceptance-reuse]
+    # 有代码变更才跑；文档-only 时跳过。同一 sha 已全绿时由复用判定跳过。
+    if: ${{ github.event_name != 'push' && always() && !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (needs.changes.result != 'success' || needs.changes.outputs.code_changed != 'false') && needs.acceptance-reuse.outputs.reused != 'true' }}
     runs-on: ${{ matrix.os }}
     # HTTP 旅程 + 浏览器旅程各起一次编排器；浏览器缺失时要下载 Chromium，冷机还要全量引导工具链，留足墙钟。
     timeout-minutes: 60
@@ -547,9 +625,9 @@ jobs:
     # 只报不拦：不达标按 policy.reportOnly 退出 0；坏跑（测试/e2e 挂）仍非零，但只是这份报告红，
     # 既不进 gate 的判定，也不把 workflow 判成失败（job 级 continue-on-error）。
     continue-on-error: true
-    needs: changes
-    # 有代码变更才跑；覆盖率要跑单元/平台测试 + 插桩构建 + L4，成本高于 quality，不放进矩阵。
-    if: ${{ github.event_name != 'push' && always() && !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (needs.changes.result != 'success' || needs.changes.outputs.code_changed != 'false') }}
+    needs: [changes, acceptance-reuse]
+    # 有代码变更才跑；覆盖率要跑单元/平台测试 + 插桩构建 + L4，成本高于 quality，不放进矩阵。同一 sha 已全绿时由复用判定跳过。
+    if: ${{ github.event_name != 'push' && always() && !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (needs.changes.result != 'success' || needs.changes.outputs.code_changed != 'false') && needs.acceptance-reuse.outputs.reused != 'true' }}
     runs-on: ubuntu-latest
     # 冷机要编译两遍（普通 + 插桩）再跑 L4；给足时间，超时按失败处理。
     timeout-minutes: 60
@@ -641,8 +719,10 @@ jobs:
     # 只报一条名字带字面量 ${{ matrix.os }} 的 skipped，按平台名配置的 required context 永远不会上报。
     # 这里用固定名字汇总：跳过是否合法按变更分类判，不按「有没有跑」猜；判定逻辑在 tests/ci-gate.mjs（可自测）。
     # always()：依赖失败或被跳过也要给出结论；取消的 job 结果不是 success，同样判失败，不让 skipped 冒充通过。
+    # 复用（acceptance-reuse 判定同 sha 已全绿）时各 lane 被跳过：只有列进 REUSED_LANES 的 lane 才算合法跳过，
+    # 结论里带上来源运行号，让人一眼看出这次绿是从哪次 run 来的。
     # coverage 不在 needs 里：覆盖率报告不是验收闸门，等它只会让合并多一个无关的等待。
-    needs: [changes, docs, structure, workflow, quality, e2e]
+    needs: [changes, acceptance-reuse, docs, structure, workflow, quality, e2e]
     if: ${{ github.event_name != 'push' && always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -669,15 +749,18 @@ jobs:
           WORKFLOW: ${{ needs.workflow.result }}
           QUALITY: ${{ needs.quality.result }}
           E2E: ${{ needs.e2e.result }}
+          REUSED_RUN: ${{ needs.acceptance-reuse.outputs.run }}
+          REUSED_LANES: ${{ needs.acceptance-reuse.outputs.lanes }}
         run: node tests/ci-gate.mjs
 
   publish-report:
     name: 汇总并发布 ci-report
-    needs: [changes, structure, docs, quality, e2e]
+    needs: [changes, acceptance-reuse, structure, docs, quality, e2e]
     # fork PR 的 token 只读，发布必然失败；测试照跑，只跳过发布。
     # Draft 的 run 里依赖 job 都跳过：这里也跳过，免得发布出空报告。
     # 分类失败时 structure / quality / e2e 已按全量兜底，这里照常发布。
-    if: ${{ github.event_name != 'push' && always() && !cancelled() && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)) }}
+    # 复用同一 sha 的既有结论时不发布：那次运行已经把同一份报告写进 ci-report，重写只会多一次无谓抖动。
+    if: ${{ github.event_name != 'push' && always() && !cancelled() && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)) && needs.acceptance-reuse.outputs.reused != 'true' }}
     permissions:
       contents: write
     runs-on: ubuntu-latest
