@@ -6,7 +6,7 @@
 use crate::kernel::ports::Log;
 use crate::units::business::llm::api::Channel;
 use crate::units::business::llm::api::{
-    Completion, ProbeOutcome, ReplayReport, ReplayShape, ShapeCheck, ToolDecl,
+    Completion, ProbeOutcome, ShapeCheck, ShapeReport, ShapeResult, ToolDecl,
 };
 use crate::units::business::llm::detail::endpoint::{Attempt, chat_candidates, resolve_candidates};
 use crate::units::business::llm::ports::Protocol;
@@ -65,26 +65,26 @@ fn probe_nonce() -> String {
 ///    这是"回放与实时一致"的载体；但各家兼容实现对这种历史的宽容度不同，
 ///    所以这里把几种可判定的写法都试一遍，如实回报哪种被接受——不猜，也不替用户拍板。
 ///    形状本身由协议实现给（detail/protocol）：探测发的必须与线上真发的一致。
-pub fn probe_replay(
+pub fn probe_shapes(
     channel: &Channel,
     log: &std::sync::Arc<dyn Log + Send + Sync>,
-) -> Result<ReplayReport, String> {
-    probe_replay_with(channel, log, &probe_nonce())
+) -> Result<ShapeReport, String> {
+    probe_shapes_with(channel, log, &probe_nonce())
 }
 
 /// 目的：同上，但本次编号由调用方给定（契约测试要断言"模型真的把编号带回来了"）。
-pub(crate) fn probe_replay_with(
+pub(crate) fn probe_shapes_with(
     channel: &Channel,
     log: &std::sync::Arc<dyn Log + Send + Sync>,
     nonce: &str,
-) -> Result<ReplayReport, String> {
+) -> Result<ShapeReport, String> {
     let key = channel.api_key.clone();
     let candidates = chat_candidates(&channel.base_url);
     let proto = super::protocol::default_protocol();
     // 判据取编号里最独特的那一段（前缀 '-' 之后）：实测模型会直接把前缀省掉，
     // 只回后半段——那不是"没读懂"，所以判据不能死抠整串。
     let needle = nonce.rsplit('-').next().unwrap_or(nonce).to_lowercase();
-    let mut shapes: Vec<ReplayShape> = Vec::new();
+    let mut shapes: Vec<ShapeResult> = Vec::new();
     for cand in proto.probe_candidates(nonce) {
         // 工具声明是形状的一部分：声明类候选要能表达「这件不在 tools 里」，所以由候选自己给。
         let tools = (!cand.tools.is_empty()).then_some(cand.tools.as_slice());
@@ -134,7 +134,7 @@ pub(crate) fn probe_replay_with(
                     ),
                     _ => format!("finish_reason={}，回答前 30 字：{}", done.finish, head),
                 };
-                ReplayShape {
+                ShapeResult {
                     name: cand.name.to_string(),
                     check: cand.check,
                     accepted: true,
@@ -142,7 +142,7 @@ pub(crate) fn probe_replay_with(
                     detail,
                 }
             }
-            Err(e) => ReplayShape {
+            Err(e) => ShapeResult {
                 name: cand.name.to_string(),
                 check: cand.check,
                 accepted: false,
@@ -160,7 +160,7 @@ pub(crate) fn probe_replay_with(
             first.detail
         ));
     }
-    Ok(ReplayReport { shapes })
+    Ok(ShapeReport { shapes })
 }
 
 /// 目的：探测一条通道（机制；策略在 runtime）。

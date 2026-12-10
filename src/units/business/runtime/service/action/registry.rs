@@ -87,8 +87,8 @@ impl Handle {
                 let outcome = self.probe_model_tools(&s("id"))?;
                 Ok(Acted::Done(self.probe_json(&s("id"), &outcome)))
             }
-            "probe_replay_shape" => {
-                let report = self.probe_replay_shape(&s("id"))?;
+            "probe_request_shape" => {
+                let report = self.probe_request_shape(&s("id"))?;
                 Ok(Acted::Done(
                     serde_json::json!({ "ok": true, "shapes": report.shapes }),
                 ))

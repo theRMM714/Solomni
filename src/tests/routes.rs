@@ -797,21 +797,21 @@ impl RegistryOps for FakeFaces {
         self.guard()?;
         Ok(vec!["m1".to_string(), "m2".to_string()])
     }
-    fn probe_replay_shape(
+    fn probe_request_shape(
         &self,
         _id: &str,
-    ) -> Result<crate::units::business::llm::api::ReplayReport, String> {
+    ) -> Result<crate::units::business::llm::api::ShapeReport, String> {
         self.guard()?;
-        Ok(crate::units::business::llm::api::ReplayReport {
+        Ok(crate::units::business::llm::api::ShapeReport {
             shapes: vec![
-                crate::units::business::llm::api::ReplayShape {
+                crate::units::business::llm::api::ShapeResult {
                     name: "baseline-text".to_string(),
                     check: crate::units::business::llm::api::ShapeCheck::History,
                     accepted: true,
                     second: Some(true),
                     detail: "finish_reason=stop".to_string(),
                 },
-                crate::units::business::llm::api::ReplayShape {
+                crate::units::business::llm::api::ShapeResult {
                     name: "content-empty".to_string(),
                     check: crate::units::business::llm::api::ShapeCheck::History,
                     accepted: false,
@@ -819,7 +819,7 @@ impl RegistryOps for FakeFaces {
                     detail: "供应商原话：content is required".to_string(),
                 },
                 // 声明类：收了，但模型没调目标工具（第二判据不成立）。
-                crate::units::business::llm::api::ReplayShape {
+                crate::units::business::llm::api::ShapeResult {
                     name: "text-schema-decl".to_string(),
                     check: crate::units::business::llm::api::ShapeCheck::Callable,
                     accepted: true,
@@ -827,7 +827,7 @@ impl RegistryOps for FakeFaces {
                     detail: "拿到的结构化调用=[]".to_string(),
                 },
                 // 配对类：只报收不收，没有第二判据。
-                crate::units::business::llm::api::ReplayShape {
+                crate::units::business::llm::api::ShapeResult {
                     name: "orphan-tool-msg".to_string(),
                     check: crate::units::business::llm::api::ShapeCheck::Pairing,
                     accepted: true,

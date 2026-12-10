@@ -17,7 +17,7 @@ pub use crate::units::pure::registry_model::api::{
 pub use crate::units::business::catalog::registry::service::{save_agent, save_model};
 
 use crate::units::business::catalog::modules::api::Roster;
-use crate::units::business::llm::api::{Channel, ProbeOutcome, ReplayReport};
+use crate::units::business::llm::api::{Channel, ProbeOutcome, ShapeReport};
 
 /// 目的：登记处的**队列面**：呈现层经 `Handle`（核心自己的线程 + 命令队列）调它。
 ///    与 `Registry`（入站面）的分工是**有意的不对称**，不是重复：
@@ -54,7 +54,7 @@ pub trait RegistryOps: Send + Sync {
     fn probe_model_tools(&self, id: &str) -> Result<ProbeOutcome, String>;
     /// 实测这条通道的发送形状（要真实网络；**不改登记处**）：逐项报供应商收了没有，第二判据按形状的判据组给
     /// （回放历史类看有没有读懂、声明类看拿不拿得到结构化调用、配对类只报收不收）。
-    fn probe_replay_shape(&self, id: &str) -> Result<ReplayReport, String>;
+    fn probe_request_shape(&self, id: &str) -> Result<ShapeReport, String>;
 }
 
 /// 目的：登记处入站面：供应商 / 模型 / agent / 基本设置，以及通道上的模型发现与探测。
@@ -110,8 +110,7 @@ pub trait Registry: Send + Sync {
     /// 约束：保存闸门在 runtime 的模型保存用例里用它——原生态只有明确支持才允许落盘。
     fn probe_channel_tools(&self, provider: &str, api_model: &str) -> Result<ProbeOutcome, String>;
     /// 目的：按 draft 的供应商 + api_model 实测发送形状（要真实网络；不落盘）。
-    fn probe_channel_replay(&self, provider: &str, api_model: &str)
-    -> Result<ReplayReport, String>;
+    fn probe_channel_shapes(&self, provider: &str, api_model: &str) -> Result<ShapeReport, String>;
     /// 登记处**快照**：协作会话自持一份（与今日 `settings.clone()` 同义，语义不变）。
     fn snapshot(&self) -> Settings;
     // ---- 写：只有这里改登记处，改完就落盘 ----
@@ -142,7 +141,7 @@ pub trait Registry: Send + Sync {
     /// 实测一条通道支不支持原生工具调用，并把**确定**的结论写回登记处。
     fn probe_model_tools(&mut self, id: &str) -> Result<ProbeOutcome, String>;
     /// 实测一条通道的**发送形状**；只报事实、**不写登记处**。
-    fn probe_replay_shape(&self, id: &str) -> Result<ReplayReport, String>;
+    fn probe_request_shape(&self, id: &str) -> Result<ShapeReport, String>;
     /// 用已存的供应商去拉取它的可用模型名（发现机制在适配层）。
     fn discover_models(&self, provider_id: &str) -> Result<Vec<String>, String>;
 }

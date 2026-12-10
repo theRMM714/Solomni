@@ -1,5 +1,5 @@
 //! 目的：llm 单元的入站面——其它单元与呈现层只准用这里（不许碰 domain / ports）。
-//! 管：重导出信封与回执类型，定义协议词汇（Chat / BoxedChat / Msg / Completion / Chunk / ToolCall / ToolDecl / Channel / LlmOpts / CompleteOpts / ProbeOutcome / ShapeCheck / ShapeCandidate / ReplayShape / ReplayReport）与 Llm 用例面。
+//! 管：重导出信封与回执类型，定义协议词汇（Chat / BoxedChat / Msg / Completion / Chunk / ToolCall / ToolDecl / Channel / LlmOpts / CompleteOpts / ProbeOutcome / ShapeCheck / ShapeCandidate / ShapeResult / ShapeReport）与 Llm 用例面。
 //! 不管：信封解析与回执装配（在 domain）；出站端口的定义（在 ports）；适配器装配（在组合根）。
 //! 联动：runtime、其它单元与呈现层都经这里会话；实现见 service.rs；出站端口只由 service 持有（R12）。
 
@@ -33,7 +33,7 @@ pub enum ShapeCheck {
 /// 目的：一种"探测形状"的结论：**收了没有**（HTTP 层）+ **第二判据成立没有**（含义由 `check` 定）
 ///    + 供应商原话或响应片段。事实，不是猜测。
 #[derive(Debug, Clone, serde::Serialize)]
-pub struct ReplayShape {
+pub struct ShapeResult {
     pub name: String,
     /// 目的：这一形状的判据组；呈现层据此决定这条结论怎么说。
     pub check: ShapeCheck,
@@ -46,8 +46,8 @@ pub struct ReplayShape {
 
 /// 目的：发送形状探测报告：形状按探测顺序排列，第一项是基线（现在线上真在用的形状）。
 #[derive(Debug, Clone, serde::Serialize)]
-pub struct ReplayReport {
-    pub shapes: Vec<ReplayShape>,
+pub struct ShapeReport {
+    pub shapes: Vec<ShapeResult>,
 }
 
 /// 目的：成品通道：登记处**解析后的结果**（端点 + 密钥 + 实际模型串），交给通道层建会话；
@@ -456,7 +456,7 @@ pub trait Llm: Send + Sync {
     fn probe_tools(&self, channel: &Channel) -> Result<ProbeOutcome, String>;
 
     /// 实测"工具调用历史怎么发回供应商才收"（只报事实，不改登记处）。
-    fn probe_replay(&self, channel: &Channel) -> Result<ReplayReport, String>;
+    fn probe_shapes(&self, channel: &Channel) -> Result<ShapeReport, String>;
 
     /// 按端点与密钥列出一条通道当前可用的模型名（发现机制在适配层）。
     fn list_models(&self, base_url: &str, api_key: &str) -> Result<Vec<String>, String>;

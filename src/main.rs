@@ -770,12 +770,12 @@ fn main() {
 
     // 隐藏模式：探测发给供应商的**形状**——工具调用历史哪几种写法被接受、工具声明给法不同还调不调得动、
     // 不配对的历史收不收。它**不改任何登记处**（只有 --probe-tools 带写回策略）：结论是事实，采不采用由人定。
-    if let Some(i) = args.iter().position(|a| a == "--probe-replay") {
+    if let Some(i) = args.iter().position(|a| a == "--probe-shape") {
         let Some(id) = args.get(i + 1) else {
-            eprintln!("用法：solomni --probe-replay <模型 id>");
+            eprintln!("用法：solomni --probe-shape <模型 id>");
             std::process::exit(2);
         };
-        match core.registry().probe_replay_shape(id) {
+        match core.registry().probe_request_shape(id) {
             Ok(report) => {
                 use units::business::llm::api::ShapeCheck as Check;
                 println!("[形状探测] 模型 {}（只报事实，不改登记处）：", id);
@@ -796,7 +796,7 @@ fn main() {
                     };
                     println!("  {} {:<32} {}", verdict, s.name, s.detail);
                 }
-                let names = |want: fn(&units::business::llm::api::ReplayShape) -> bool| -> String {
+                let names = |want: fn(&units::business::llm::api::ShapeResult) -> bool| -> String {
                     let got: Vec<&str> = report
                         .shapes
                         .iter()

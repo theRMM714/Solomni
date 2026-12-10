@@ -690,7 +690,7 @@ fn tool_probe_tells_supported_unsupported_and_unknown_apart() {
 #[test]
 fn shape_probe_scores_each_group_by_its_own_criterion() {
     use crate::units::business::llm::api::ShapeCheck as Check;
-    use crate::units::business::llm::detail::http_probe::probe_replay_with;
+    use crate::units::business::llm::detail::http_probe::probe_shapes_with;
     use crate::units::business::llm::detail::protocol::default_protocol;
     use crate::units::business::llm::ports::ShapeCandidate;
 
@@ -724,7 +724,7 @@ fn shape_probe_scores_each_group_by_its_own_criterion() {
     }
     };
     let mock = Mock::start(candidates.iter().map(script).collect());
-    let report = probe_replay_with(&mock.channel("k"), &log, nonce).expect("基线通了就该出报告");
+    let report = probe_shapes_with(&mock.channel("k"), &log, nonce).expect("基线通了就该出报告");
     let got = |name: &str| -> (bool, Option<bool>) {
         let s = report
             .shapes
@@ -784,7 +784,7 @@ fn shape_probe_scores_each_group_by_its_own_criterion() {
             })
             .collect(),
     );
-    let err = probe_replay_with(&bad.channel("k"), &log, nonce).expect_err("基线不通就是 Err");
+    let err = probe_shapes_with(&bad.channel("k"), &log, nonce).expect_err("基线不通就是 Err");
     assert!(err.contains("通道本身就没打通"), "{}", err);
 }
 

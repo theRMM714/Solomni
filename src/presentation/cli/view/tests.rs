@@ -19,7 +19,7 @@ use crate::units::business::catalog::modules::api::{ModulesOps, Roster};
 use crate::units::business::catalog::packages::api::Problem;
 use crate::units::business::catalog::registry::api::{AppSettings, RegistryOps};
 use crate::units::business::collab::api::{CheckView, CollabEvent};
-use crate::units::business::llm::api::{ProbeOutcome, ReplayReport};
+use crate::units::business::llm::api::{ProbeOutcome, ShapeReport};
 use crate::units::business::transcript::api::{ContextUsage, LineView, ToolCallView};
 use crate::units::business::transcript::api::{DecisionAnswer, DecisionEnvelope, DecisionMessage};
 use crate::units::pure::registry_model::api::Agent;
@@ -398,7 +398,7 @@ impl RegistryOps for BrokenRegistry {
         remove_model(&str) => bool, set_core_model(&str) => bool, pick_agents(&[String]) => Vec<AgentView>,
         upsert_agent(&str, &[String], &str, &str, &str) => (), remove_agent(&str) => bool,
         set_settings(AppSettings) => (), discover_models(&str) => Vec<String>,
-        probe_model_tools(&str) => ProbeOutcome, probe_replay_shape(&str) => ReplayReport
+        probe_model_tools(&str) => ProbeOutcome, probe_request_shape(&str) => ShapeReport
     }
 }
 fn agent(modules: &[&str], model: Option<&str>) -> Agent {

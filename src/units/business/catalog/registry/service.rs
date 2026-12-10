@@ -8,7 +8,7 @@ use crate::units::business::catalog::modules::api::Roster;
 use crate::units::business::catalog::registry::api::Registry;
 use crate::units::business::catalog::registry::domain::providers::{self, AppSettings, Settings};
 use crate::units::business::catalog::registry::ports::SettingsStore;
-use crate::units::business::llm::api::{Channel, Llm, ProbeOutcome, ReplayReport};
+use crate::units::business::llm::api::{Channel, Llm, ProbeOutcome, ShapeReport};
 use crate::units::pure::registry_model::api as agents;
 use crate::units::pure::registry_model::api::AgentView;
 use crate::units::pure::registry_model::api::{
@@ -148,7 +148,7 @@ pub fn save_model(r: &mut dyn Registry, draft: ModelDraft) -> Result<(), String>
                 ));
             }
         }
-        let report = r.probe_channel_replay(&provider, &api_model)?;
+        let report = r.probe_channel_shapes(&provider, &api_model)?;
         // 闸门只看**回放历史**那一组：声明类与配对类候选是取证用的，顶替不了这道判据。
         // 一条对悬挂调用照收不改的通道，未必收得下线上真会发的那份历史。
         let history = crate::units::business::llm::api::ShapeCheck::History;
@@ -444,9 +444,9 @@ impl Registry for RegistryService {
         Ok(outcome)
     }
 
-    fn probe_replay_shape(&self, id: &str) -> Result<ReplayReport, String> {
+    fn probe_request_shape(&self, id: &str) -> Result<ShapeReport, String> {
         let channel = self.settings.resolve(id)?;
-        self.llm.probe_replay(&channel)
+        self.llm.probe_shapes(&channel)
     }
 
     fn probe_channel_tools(&self, provider: &str, api_model: &str) -> Result<ProbeOutcome, String> {
@@ -454,13 +454,9 @@ impl Registry for RegistryService {
         self.llm.probe_tools(&channel)
     }
 
-    fn probe_channel_replay(
-        &self,
-        provider: &str,
-        api_model: &str,
-    ) -> Result<ReplayReport, String> {
+    fn probe_channel_shapes(&self, provider: &str, api_model: &str) -> Result<ShapeReport, String> {
         let channel = self.draft_channel(provider, api_model)?;
-        self.llm.probe_replay(&channel)
+        self.llm.probe_shapes(&channel)
     }
 
     fn discover_models(&self, provider_id: &str) -> Result<Vec<String>, String> {

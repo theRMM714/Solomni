@@ -43,7 +43,7 @@
 - **执行环境是会话级事实**：没有全局策略、全局网络开关、全局权限默认值或降级开关；`sandbox.machine.windows.write_acl` 是唯一保留的机器授权。
 - **常驻服务**按有效启停拉起（`ResidentOps::start_enabled`，进程级租约，不属于任何会话）。
 - **核心**搬到自己的执行线程（`Handle::spawn`）；呈现层只拿 `Faces`。
-- `--probe-tools` / `--probe-replay` 在核心装配后执行：前者把**确定**结论写回 `models.yaml`，后者只报事实、不改登记处。
+- `--probe-tools` / `--probe-shape` 在核心装配后执行：前者把**确定**结论写回 `models.yaml`，后者只报事实、不改登记处。
 
 ## 二、内部协议与探针
 
@@ -57,7 +57,7 @@
 | `--print-fence-env <FenceJob JSON> -- <命令>` | 逐行输出运行期给工具进程的环境白名单 | `KEY=VALUE`；0，围栏参数非法 111 |
 | `--fence-verify <FenceJob JSON> -- <命令>` | 只做机制验证，不装围栏、不写权限项 | `enforced` / `env-unavailable …` / `broken …`；0，参数非法 111 |
 | `--probe-tools <模型 id>` | 实测一条通道是否支持原生工具调用，把**确定**结论写回 `models.yaml` | 三态文本；0 / 1 失败 / 2 用法错 |
-| `--probe-replay <模型 id>` | 只报发送形状的事实，不改登记处 | 逐形状文本；0 / 1 失败 / 2 用法错 |
+| `--probe-shape <模型 id>` | 只报发送形状的事实，不改登记处 | 逐形状文本；0 / 1 失败 / 2 用法错 |
 
 - 围栏台账（隐藏模式，用户经文档知道）：
 
