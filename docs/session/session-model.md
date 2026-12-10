@@ -304,7 +304,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - 会话的旁路配置记录（`{"type":"config"}`）只在编辑提交时追加：供呈现与审计，**不进模型上下文**，回放与状态派生跳过它。
 - 执行计划本身**从不落盘**（含真实路径，只在运行时派生）；围栏与网络要求由会话的 `AccessPlan` 落在会话元数据里，执行计划每次按它重新派生。
 
-## 五、工具面按回合给
+## 五、工具面：声明按会话恒定，放行按回合给
 
 - 同一个 agent 会话，**按回合**给不同的工具面：
 
@@ -314,8 +314,9 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 | 执行回合 | 全工具面（文件域 + 该 agent 的模块工具） | 干活发生在执行回合，产物可追溯到节点、可验收 |
 
 - **模块工具只在执行回合给**：讨论回合的会话类型（`collab` 的子会话）不挂 `module` 来源，所以拿不到"干活"的手段——不是"被拒绝"，是**没有**。
-- **这一份工具面是随回合注入的**：核心查"这一回合的身份能用的工具"。信封通道把那一份（说明 + 参数）作为一条系统消息放进该回合的上下文；原生通道由**声明槽**下发名字 / 说明 / JSON Schema，不再重复文字清单（只保留 patch 这类声明表达不了的写法）。**整本工具总表不进提示词**——列了必然被拒的工具等于请模型去撞墙（细则见 [tools-and-roles.md](../tools/tools-and-roles.md) 二）。
-- 工具来源（src/units/business/session_model/domain/tools.rs 的 `ToolSource`）**各自交 id**：agent 按能力组交文件面与执行面、module 交限定 id、loop 交当前这一回合（段 + 参与者）的机制动作、workspace 交 `work_*`、profile 交会话类型声明的系统工具；装配期再按流程段的 `deny` 把抑制的整组能力从面里删掉（`assemble` 的 `suppress`），删完的面同时进提示词、原生声明与调用校验；这一面由**唯一装配机**现拼（src/units/business/agentloop/domain/assemble.rs 的 `assemble` → `FaceInput` / `SeatFace`，实现见 `sources.rs`）：发放（提示词块与原生声明槽）与越权校验同出一份清单，代码里不另写名单。回合只携带**段与角色**（`TurnRun.loop_id` / `TurnRun.role`）：每回合驱动换身份时由会话现拼这一身份的面并还原（AgentSession::enter_identity → MemberTools::enter_identity）；节点 / 单 agent 回合在准备段就把身份装进会话，不沿用会话出生时的面（见 [tools-and-roles.md](../tools/tools-and-roles.md) 三）。
+- **面分两份，各有各的读者**：**声明面**（`SeatFace.declared`）整场会话逐字节不变，进请求体的工具声明槽与恒定工具块；**放行面**（`SeatFace.allowed`）随回合给，是执行校验与拒绝回执的唯一判据。为什么必须这样分：声明槽与 `messages[1]` 都在整段对话之前，属**位置绑定的前缀缓存**——改一个字节就让已发出的对话全部重付（实测：改 `messages[1]` 或往 `tools` 尾部加一件，15.3k token 的命中率从 99.6% 掉到 0%–7.5%；在尾部追加两条消息仍 99.6%，判据用例 `src/tests/tools/face.rs` 的 `the_declaration_face_survives_a_narrower_seat`）。
+- 所以每回合的注入是三块：**L0 身份块**（会话级）、**L1 恒定工具块**（按声明面渲：信封通道列工具与参数，原生通道只留 patch 这类声明写不出的东西）、以及排在**历史之后**的**回合事实块**（这一席怎么运转 + 这一刻真能调哪些 id）。**整本工具总表不进提示词**，声明里也不出现总表——声明的是这一会话装配得到的那一份（细则见 [tools-and-roles.md](../tools/tools-and-roles.md) 二、三与 [prompts.md](../prompt/prompts.md) 四）。
+- 工具来源（src/units/business/session_model/domain/tools.rs 的 `ToolSource`）**各自交 id**：agent 按能力组交文件面与执行面、module 交限定 id、loop 交当前这一回合（段 + 参与者）的机制动作、workspace 交 `work_*`、profile 交会话类型声明的系统工具；装配期再按流程段的 `deny` 把抑制的整组能力从**放行面**里删掉（`assemble` 的 `suppress`），**声明面不删**——被抑制的照样声明、调用时由授权层拒；两面由**同一台装配机**一次交出（src/units/business/agentloop/domain/assemble.rs 的 `assemble` → `FaceInput` / `SeatFace`，实现见 `sources.rs`）：发放（提示词块与原生声明槽）与越权校验同出一份清单，代码里不另写名单。回合只携带**段与角色**（`TurnRun.loop_id` / `TurnRun.role`）：每回合驱动换身份时由会话现拼这一身份的面并还原（AgentSession::enter_identity → MemberTools::enter_identity）；节点 / 单 agent 回合在准备段就把身份装进会话，不沿用会话出生时的面（见 [tools-and-roles.md](../tools/tools-and-roles.md) 三）。
 - **派发三类来源同一条路径**：这一回合的工具面里，系统工具走 `ToolExec::run_builtin`，模块工具走 `dispatch_external`，**核心自有工具**（代理工具等）问注入的 `ToolHandler` 谁认领它——三类同一条路径（`src/kernel/ports.rs` 的 `ToolHandler`，见 [architecture/README.md](../architecture/README.md) §二）。加一类工具只注册一个 handler，不改循环。
 
 ### 四之一、会话参数与对话分开
