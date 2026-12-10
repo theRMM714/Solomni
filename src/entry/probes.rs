@@ -3,11 +3,13 @@
 //! 不管：产品命令（在 systools/commands.yaml + system 单元）、能力机制与装配（在各单元 detail 与 entry::assembly）。
 //! 联动：由 `src/main.rs` 经 `entry::args` 在取根前/取根后调用；入站面装配统一在 `entry::assembly`。
 
+pub mod capabilities;
 pub mod fence;
 pub mod https;
 pub mod routes;
 pub mod unpack;
 
+pub use capabilities::print_host_capabilities;
 pub use fence::{fence_prepare, fence_verify, print_fence_env};
 pub use https::https_check;
 pub use routes::print_routes;

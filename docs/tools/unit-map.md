@@ -1,7 +1,7 @@
 # 单元地图 · tools
 
 > 定位：tools（工具与围栏）逐文件职责的唯一权威；由 T0 结构审查与磁盘双向比对。
-> 效力：契约｜核对：2026-12-05｜依据：`src/units/business/tools/api.rs`
+> 效力：契约｜核对：2026-12-10｜依据：`src/units/business/tools/api.rs`
 
 > 本文是 **tools** 逐文件职责的唯一权威；由 `node run-tests.js` 的 T0 结构审查与磁盘**双向比对**
 > （表里每个路径必须存在；`src/` 下每个 `.rs` 都必须出现在某一张单元地图里）。
@@ -16,7 +16,7 @@
 | `src/units/business/tools/service/grep.rs` | 内置 `grep` 的匹配与输出编排：模式编译（正则 / 字面、忽略大小写）、glob 过滤、目录遍历后的目标收敛（含逐项读权限）、逐文件流式扫描与上下文拼行、命中 / 文件 / 二进制 / 无读权限计数、回执与截断说明 |
 | `src/units/business/tools/service/systool.rs` | 内置工具的执行编排：解析入参 → 按声明校验 → 沙箱寻址 → 先读后改门禁（patch 按整批一次快照）→ 经 `SysIo::mutate` / `transact` 落盘（锁内版本 CAS、原子替换、跨文件回滚）→ 产出观察事实（规则在 `src/units/business/tools/domain/systool.rs` 与 `src/units/business/tools/domain/patch.rs`）；`GREP` 分发到 `src/units/business/tools/service/grep.rs` |
 | `src/units/business/tools/service/clone.rs` | 内置 `work_clone` 的执行：把共享工作树忠实快照进私有沙箱 `.clone/<label>`（含未跟踪依赖、不应用过滤规则）、paths 子集与逐项读权限收口、克隆后至少留 15% 磁盘余量的守卫、写时复制优先回退全量、clean 永久删除（不登记回收、不可找回）；纯文件系统快照，不产生提交 / 基线 / refs |
-| `src/units/business/tools/domain/host_exec.rs` | 本机执行策略与执行句柄：`host_policy(tools)` 交出 `HostPolicy`（`decl` 无参数、`check` 禁 `params` / `pins`、`facts` 恒本机、`open` 给 `HostSandbox`），`host_sandbox(tools)` 直接给句柄；`HostSandbox` 按 `ExecKind` 分派 `ToolExec::run_shell` / `run_module`，`fence_prep` 从 `kernel::api::process::take_fence_prep` 取（执行端口契约在 `sandbox`，实现留在本单元） |
+| `src/units/business/tools/domain/host_exec.rs` | 本机执行策略与执行句柄：`host_policy(tools)` 交出 `HostPolicy`（`decl` 无参数、`check` 禁 `params` / `pins`、`facts` 恒本机、`open` 给 `HostSandbox`），`host_capabilities()` 是本机围栏策略声明的能力清单（`decl` 与 `--print-host-capabilities` 共用这一份；`net_local_ports` 按本机判，落不下去就不声明），`host_sandbox(tools)` 直接给句柄；`HostSandbox` 按 `ExecKind` 分派 `ToolExec::run_shell` / `run_module`，`fence_prep` 从 `kernel::api::process::take_fence_prep` 取（执行端口契约在 `sandbox`，实现留在本单元） |
 | `src/units/business/tools/domain/budget.rs` | 只剩重导出与一处派生：`ResultBudget` / `Continuation` / `cap_result_with` 本体在 `src/kernel/domain/budget.rs`（模型可见的截断只有那一份口径）；本文件的 `continuation_for(module, tool)` 判续读提示用哪一类（执行类判定取 `pure::tool_names::is_exec`；模块与执行类给命令式、文件类给 read 的 offset/limit） |
 | `src/units/business/tools/domain/systool.rs` | 内置文件工具与回报的纯规则：参数校验、观察账本（`Observations`）、回执文案与 `ToolOutcome`、参数错误文本（`arg_fault_text`）、预算上限（`MAX_*`）、补丁声明（`patch_decl`）与工具说明（`tool_notes`）；**人的命令面** `HUMAN_ACTIONS` 与 `is_human_action`（只服务呈现层，不是授权）。保留名常量与内置 / 执行 / 自由格式判定在 `pure::tool_names`，本文件经其 api 取所需常量 |
 | `src/units/business/tools/domain/patch.rs` | 补丁通道（patch 工具）的纯逻辑：解析自由格式的改动文本并在文件内容上按整行应用 |

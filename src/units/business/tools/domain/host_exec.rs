@@ -47,6 +47,29 @@ pub fn none_policy(tools: Arc<dyn ToolExec + Send + Sync>) -> Arc<dyn SandboxPol
     })
 }
 
+/// 目的：「本机围栏」策略声明的能力清单——`HostPolicy::decl` 与机器可读入口 `--print-host-capabilities` 共用这一份。
+/// 约束：`net_local_ports` 是按**本机**判的能力（Linux 要看这台机器建不建得出网络命名空间），不是按平台写死的常量；
+///   落不下去时守门进程按 `no-relay` 拒绝执行（同一处判据：`kernel::api::fence::local_relay_available`）。
+pub fn host_capabilities() -> Vec<PolicyCapability> {
+    let mut capabilities = vec![
+        PolicyCapability::Fenced,
+        PolicyCapability::FsScope,
+        PolicyCapability::FsDeny,
+        PolicyCapability::NetOff,
+        PolicyCapability::NetPublic,
+        PolicyCapability::ProcessTree,
+        PolicyCapability::EnvWhitelist,
+    ];
+    if crate::kernel::api::fence::local_relay_available() {
+        capabilities.push(PolicyCapability::NetLocalPorts);
+    }
+    if crate::kernel::api::platform::IS_WINDOWS {
+        // 容器围栏靠给目标目录写访问控制项成立：只授本产品拥有的目录，外部目录不能当共享区。
+        capabilities.push(PolicyCapability::TargetAcls);
+    }
+    capabilities
+}
+
 /// 目的：本机执行环境策略（没有客机，也没有参数）；`unfenced` 区分「本机围栏」与「无沙箱」。
 pub struct HostPolicy {
     tools: Arc<dyn ToolExec + Send + Sync>,
@@ -69,23 +92,7 @@ impl SandboxPolicy for HostPolicy {
                 choices: BTreeMap::new(),
             };
         }
-        let mut capabilities = vec![
-            PolicyCapability::Fenced,
-            PolicyCapability::FsScope,
-            PolicyCapability::FsDeny,
-            PolicyCapability::NetOff,
-            PolicyCapability::NetPublic,
-            PolicyCapability::ProcessTree,
-            PolicyCapability::EnvWhitelist,
-        ];
-        // 端口级回环中继是**本机**能力（Linux 要看这台机器建不建得出 netns），不是按平台写死的常量。
-        if crate::kernel::api::fence::local_relay_available() {
-            capabilities.push(PolicyCapability::NetLocalPorts);
-        }
-        if crate::kernel::api::platform::IS_WINDOWS {
-            // 容器围栏靠给目标目录写访问控制项成立：只授本产品拥有的目录，外部目录不能当共享区。
-            capabilities.push(PolicyCapability::TargetAcls);
-        }
+        let capabilities = host_capabilities();
         PolicyDecl {
             id: HOST_POLICY.to_string(),
             name: "本机围栏".to_string(),

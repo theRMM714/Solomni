@@ -48,6 +48,8 @@ enum-reason-no-fs = 本平台没有接入文件系统围栏（只有超时与整
 enum-reason-macos-abi = 本机 sandbox_init 不产生实际约束（该私有 ABI 在新版 macOS 上已失效）
 enum-reason-linux-landlock = 本机 Landlock 不产生实际约束（内核不支持，或规则被内核拒绝）
 enum-reason-linux-seccomp = 本机 seccomp 不产生实际约束（内核不支持或环境不允许）
+enum-reason-linux-netns = 建不出非特权网络命名空间（Ubuntu 23.10+ 默认用 AppArmor 挡住未受约束进程：kernel.apparmor_restrict_unprivileged_userns=1）。要在这台机器上用端口级回环：给本产品的可执行文件装一份只授 userns 的 AppArmor profile（做法见 docs/permission/README.md），或由管理员执行 sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0；两者都没做时带 local_ports 的调用会被拒绝执行，不降级成回环全通
+enum-reason-platform-no-relay = 本平台没有端口级回环中继（这是平台事实，不是本机设置问题）：这一侧不能只放行清单内的本机端口
 enum-reason-selfcheck = 测试注入：按本机不允许处理
 enum-reason-install = 机制安装失败
 enum-status-ok = 成功

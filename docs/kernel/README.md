@@ -1,7 +1,7 @@
 # kernel（地基库）
 
 > 定位：没有领域语义的机制库；不是层，是依赖图最底层的地基。
-> 效力：规范｜核对：2026-12-09｜依据：`src/kernel/api.rs`、`src/kernel/detail/io/admit.rs`、`docs/kernel/mechanisms.yaml`
+> 效力：规范｜核对：2026-12-10｜依据：`src/kernel/api.rs`、`src/kernel/detail/io/admit.rs`、`docs/kernel/mechanisms.yaml`
 > 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；机制与机制之间的层号在 `docs/kernel/mechanisms.yaml`（门禁 `tests/gates/structure/kernel-mechanisms.js`），分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
 
 ## 管什么 / 不管什么
@@ -116,7 +116,7 @@
 
 - 三平台同一口径：Linux 只读运行基线 + PATH 解析、Windows 按落点授权、macOS seatbelt；模块作者向结论见 [docs/tools/tools-and-roles.md](../tools/tools-and-roles.md) 的「工具进程边界」与「路径模型」。
 
-- **网络边界**：没有全局开关；会话 `AccessPlan.net`（由执行环境策略与权限档在创建时编译）决定这一趟。平台落点：Windows 授 `internetClient`（只放公网出站；不授 private network / loopback，也不做 loopback 豁免）；macOS `net=true` 放行 `network-outbound`（入站与绑定仍由 `deny default` 拒绝，回环出站可用），`net=false` 拒绝 `network*`；Linux `net=true` 不装网络过滤器（不限制入站 / 绑定，这是与 Windows / macOS 的平台差异），`net=false` 用 seccomp 拒绝非 AF_UNIX / AF_NETLINK socket，`net=Local` 走 netns + 端口级中继（见上「本机回环的一次性放行」）。Windows 未授权 `write_acl` 时容器不装，本机围栏策略不可选；Linux 建不出 netns 时 `net_local_ports` 不声明、`Local` 档拒绝执行。
+- **网络边界**：没有全局开关；会话 `AccessPlan.net`（由执行环境策略与权限档在创建时编译）决定这一趟。平台落点：Windows 授 `internetClient`（只放公网出站；不授 private network / loopback，也不做 loopback 豁免）；macOS `net=true` 放行 `network-outbound`（入站与绑定仍由 `deny default` 拒绝，回环出站可用），`net=false` 拒绝 `network*`；Linux `net=true` 不装网络过滤器（不限制入站 / 绑定，这是与 Windows / macOS 的平台差异），`net=false` 用 seccomp 拒绝非 AF_UNIX / AF_NETLINK socket，`net=Local` 走 netns + 端口级中继（见上「本机回环的一次性放行」）。Windows 未授权 `write_acl` 时容器不装，本机围栏策略不可选；Linux 建不出 netns 时 `net_local_ports` 不声明（清单在 `src/units/business/tools/domain/host_exec.rs` 的 `host_capabilities`，与 `--print-host-capabilities` 同源）、`Local` 档拒绝执行，并把原因与用户可执行的出路一并交出：回执补一条 `fence.mech.unavailable`（`src/kernel/detail/process.rs`）、启动报告单列一行（`src/entry/startup.rs`），出路两条见 [permission 门户](../permission/README.md)。
 - 进程树：Unix 起进程时开独立进程组，超时 / 退出时对负 pid 发 `SIGKILL`；Windows 把工具进程放进守门进程的作业对象（`KILL_ON_JOB_CLOSE`），守门进程一死整棵树随之消亡。
 - **启动报告只报本机能力**（见 `src/main.rs`）：`sandbox.machine.windows.write_acl` 只决定 Windows 是否写目录 ACL，Linux / macOS 的围栏在守门进程里自足。没有「本次实际」的全局要求可报——每次执行的强制项由会话策略给出。
 - **按次要求与降级**：`FenceJob.policy`（`FenceRunPolicy`）携带 `require_fs` / `require_net` / `require_tree` / `require_env` / `allow_degraded` / `unfenced`，由 `AccessPlan` 编译；机制装不上时，`allow_degraded=false` 一律以 `FENCE_FAILED` 拒绝（所有平台一致，`src/kernel/detail/process.rs`），策略允许降级才继续。是否允许降级是会话级事实，不落全局设置。降级与拒绝各产一条结构化事件（`fence.degraded.*` 是 Warning，`fence.refused` 是 Error），`allow_degraded` 只决定跑不跑、不改结论。

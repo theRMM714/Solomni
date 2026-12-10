@@ -767,6 +767,11 @@ impl super::Confine for Backend {
         local_relay()
     }
 
+    /// 目的：落不出去的原因是「这台机器建不出网络命名空间」——与 `verify()` 里同一条原因 id。
+    fn local_relay_reason(&self) -> &'static str {
+        "linux-netns"
+    }
+
     fn run(
         &self,
         plan: &FencePlan,

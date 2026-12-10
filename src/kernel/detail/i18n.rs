@@ -182,6 +182,12 @@ fn resolve_arg(lang: Lang, key: &str, value: &str) -> String {
     value.to_string()
 }
 
+/// 目的：只取一个枚举词的公开口子（`enum-<参数名>-<值>`）：给「自己带主语、只要原因词」的说明用（启动报告）。
+/// 约束：不要拿它替代渲染整条说明——有模板可走时走 `render`，否则同一条事实会出现两种句式。
+pub fn enum_word(lang: Lang, key: &str, value: &str) -> String {
+    resolve_arg(lang, key, value)
+}
+
 /// 目的：导出整份目录——界面拿它给回执说明上文案，不必自己复制一份词表。
 /// 约束：键是稳定码，值是**源语言**模板；界面语言变时换的是目录，不是码。
 pub fn messages(lang: Lang) -> Vec<(&'static str, &'static str)> {

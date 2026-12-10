@@ -541,3 +541,30 @@ pub(crate) fn host_policy_machine_tracks_the_live_machine_authority() {
     assert!(requirement("fs").met, "授权就绪后文件系统围栏必须变为可用");
     assert!(requirement("net").met, "授权就绪后网络围栏必须变为可用");
 }
+
+/// 目的：「本机围栏」策略声明的端口级回环能力跟本机事实同答案——落不下去就不声明（守门进程用同一处判据）。
+#[test]
+pub(crate) fn host_capabilities_track_the_live_relay_answer() {
+    use crate::kernel::api::fence::local_relay_available;
+    use crate::units::business::sandbox::api::{PolicyCapability, has};
+    let capabilities = crate::units::business::tools::api::host_capabilities();
+    for must in [
+        PolicyCapability::Fenced,
+        PolicyCapability::FsScope,
+        PolicyCapability::FsDeny,
+        PolicyCapability::NetOff,
+        PolicyCapability::NetPublic,
+        PolicyCapability::ProcessTree,
+        PolicyCapability::EnvWhitelist,
+    ] {
+        assert!(
+            has(&capabilities, must),
+            "本机围栏恒有的能力不能漏：{must:?}"
+        );
+    }
+    assert_eq!(
+        has(&capabilities, PolicyCapability::NetLocalPorts),
+        local_relay_available(),
+        "能力面声明 net_local_ports 必须与守门进程「能不能落中继」同答案"
+    );
+}

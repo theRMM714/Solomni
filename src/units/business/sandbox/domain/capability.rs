@@ -35,6 +35,27 @@ pub enum PolicyCapability {
     TargetAcls,
 }
 
+impl PolicyCapability {
+    /// 目的：能力的稳定 id（`--print-host-capabilities` 与日志按它说话）。
+    /// 约束：必须与序列化用的名字一致（`serde(rename_all = "snake_case")`）——由 `src/tests` 的断言钉住，
+    ///   两处一旦分叉，界面与机器可读入口就会报出不同的能力名。
+    pub fn id(self) -> &'static str {
+        match self {
+            PolicyCapability::Fenced => "fenced",
+            PolicyCapability::FsScope => "fs_scope",
+            PolicyCapability::FsDeny => "fs_deny",
+            PolicyCapability::NetOff => "net_off",
+            PolicyCapability::NetPublic => "net_public",
+            PolicyCapability::NetLocalPorts => "net_local_ports",
+            PolicyCapability::NetDomainAllowlist => "net_domain_allowlist",
+            PolicyCapability::ProcessTree => "process_tree",
+            PolicyCapability::EnvWhitelist => "env_whitelist",
+            PolicyCapability::VmGuest => "vm_guest",
+            PolicyCapability::TargetAcls => "target_acls",
+        }
+    }
+}
+
 /// 目的：能力表里有没有这一项（`Vec` 上直接读，避免每处写 `iter().any`）。
 pub fn has(capabilities: &[PolicyCapability], want: PolicyCapability) -> bool {
     capabilities.contains(&want)

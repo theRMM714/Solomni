@@ -86,6 +86,13 @@ pub(crate) trait Confine: Sync {
     ///   不能的平台在守门进程里**拒绝执行**，不降级成回环全通（那会把产品端口一起送出去）。
     fn local_relay(&self) -> bool;
 
+    /// 目的：本平台落不出回环中继时的原因 id（词表在 `locales/zh-CN.ftl` 的 `enum-reason-*`，这里只出稳定 id）。
+    /// 约束：缺省答「本平台没有这套机制」——那是 macOS / 其它平台的**平台事实**；Windows 恒可落中继，取不到这个答案。
+    ///   Linux 覆写成按本机判的那条（`linux-netns`）：只有这台机器的内核或发行版挡住命名空间时才落不出。
+    fn local_relay_reason(&self) -> &'static str {
+        "platform-no-relay"
+    }
+
     /// 目的：装围栏 → 跑命令 → 返回退出码；过程中把结构化事实写进回报通道（不是往 stderr 打散文）。
     fn run(
         &self,
@@ -115,6 +122,17 @@ pub(crate) fn backend() -> &'static dyn Confine {
 ///   答案与守门进程拒绝执行用的是同一处判据（`job.rs`），不会一处说行、另一处拒。
 pub fn local_relay_available() -> bool {
     backend().local_relay()
+}
+
+/// 目的：回环中继落不下去时的原因 id（回执与启动报告据此取 `enum-reason-*` 的词）。
+/// 约束：与 `local_relay_available()` 共用同一处判据——测试专用的注入开关优先，其余问平台后端；
+///   这里只出稳定 id，句子在 locales，不在代码里编第二份。
+pub fn local_relay_reason() -> &'static str {
+    if selfcheck_forced_unavailable() {
+        "selfcheck"
+    } else {
+        backend().local_relay_reason()
+    }
 }
 
 /// 目的：本机能不能强制住这次执行的围栏（机制层自检，**不写本机任何权限项**）。
