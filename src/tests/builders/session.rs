@@ -114,6 +114,8 @@ pub(crate) fn member_with_tools(
                 module_env: Default::default(),
                 runtime_roots: Vec::new(),
                 // 测试替身按"执行席"发放全部内置工具与模块的限定 id（机制下的越权校验另有专门用例）。
+                // 替身手工造的面：声明面与放行面同一份（生产路径由装配机分两面）。
+                declared: allowed.clone(),
                 allowed,
                 source_ids: vec!["agent".to_string(), "module".to_string()],
                 system_tools: Vec::new(),

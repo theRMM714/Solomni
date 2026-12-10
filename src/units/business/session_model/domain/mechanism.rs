@@ -105,6 +105,23 @@ impl Loops {
             .and_then(|l| l.cast.iter().find(|c| c.role == role))
     }
 
+    /// 目的：全部参与者位交过的机制动作**并集**（按段序、位序、位内顺序去重）——声明面用它。
+    /// 约束：工具声明不随参与者位变化才守得住请求体的稳定前缀；这一席调不调得动由放行面与
+    ///    授权层判（`agentloop::domain::policy`），不由在不在场判。
+    pub fn mechanism_ids(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for seg in &self.loops {
+            for cast in &seg.cast {
+                for id in &cast.tools {
+                    if !out.iter().any(|have| have == id) {
+                        out.push(id.clone());
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// 目的：一段里第一个参与者位（派节点时子会话按它取身份；静止段就是它唯一的身份）。
     pub fn member_role(&self, loop_id: &str) -> Option<&str> {
         self.of(loop_id)

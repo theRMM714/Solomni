@@ -284,6 +284,8 @@ pub(crate) fn member_with_service_tools(
             access: crate::units::business::sandbox::api::AccessPlan::host(false),
             module_env: Default::default(),
             runtime_roots: Vec::new(),
+            // 替身手工造的面：声明面与放行面同一份（生产路径由装配机分两面）。
+            declared: allowed.clone(),
             allowed,
             loop_id: "standard".to_string(),
             role: "solo".to_string(),

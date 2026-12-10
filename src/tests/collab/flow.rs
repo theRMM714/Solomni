@@ -93,6 +93,26 @@ pub(crate) fn core_collab_demo_runs_full_five_stages() {
         face.allowed
     );
     assert!(face.with_modules, "执行席该能用自己的模块工具");
+    // 两面分家的判据：这一席坐在执行席，声明面里却仍带着讨论席的机制动作——
+    // 请求体的工具声明数组读声明面，随席变就会让整段历史的前缀重付（见 PR #198 的实测）。
+    assert!(
+        face.declared.iter().any(|t| t == "say"),
+        "声明面要含别席（讨论席）的机制动作：{:?}",
+        face.declared
+    );
+    assert!(
+        !face.allowed.iter().any(|t| t == "say"),
+        "执行席的放行面不该有讨论动词：{:?}",
+        face.allowed
+    );
+    assert!(
+        face.allowed
+            .iter()
+            .all(|t| face.declared.iter().any(|d| d == t)),
+        "放行面必须恒为声明面的子集：allowed={:?} declared={:?}",
+        face.allowed,
+        face.declared
+    );
     // 终结会话已被中心回收（再查询挂起状态应报无此会话）。
     assert!(core.turn.collab_pending(&sid).is_err());
 }
@@ -432,6 +452,8 @@ pub(crate) fn core_operation_runs_readonly_verification_before_the_op() {
             module_env: Default::default(),
             runtime_roots: Vec::new(),
             allowed: vec!["read".to_string(), "plan".to_string()],
+            // 手工面的声明与放行同一份（这条路径是核心核实环境，不过装配机）。
+            declared: vec!["read".to_string(), "plan".to_string()],
             source_ids: vec!["agent".to_string(), "module".to_string()],
             system_tools: Vec::new(),
             abilities: crate::units::pure::registry_model::api::DEFAULT_ABILITIES

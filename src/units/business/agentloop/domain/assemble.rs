@@ -111,7 +111,12 @@ pub struct FaceInput<'a> {
 /// 约束：`modules` 与 `with_modules` 必须同一次装配产出——模块表发了、说明块却说没有，模型会瞎试。
 pub struct SeatFace {
     pub role: String,
+    /// 目的：这一席**真能调**的 id（参与者位的动作 + 段 deny 删面之后的结果）：执行校验与回执读它。
     pub allowed: Vec<String>,
+    /// 目的：**声明面**——这一会话恒定的一份 id（进请求体的工具声明槽与提示词清单）。
+    /// 约束：它恒为 `allowed` 的超集：别席的机制动作与被本段抑制的能力组照样声明，
+    ///    由授权层判「这一刻不准调」，不从在场性里减掉——声明一变，前缀就整段重付。
+    pub declared: Vec<String>,
     pub modules: BTreeMap<String, ModuleTools>,
     pub with_modules: bool,
     /// 目的：这次装配挂了哪些来源（诊断用：`tools explain` 与日志据此说清 id 从哪来）。
@@ -151,6 +156,11 @@ pub fn assemble(input: FaceInput<'_>) -> SeatFace {
         .and_then(|loops| loops.cast_of(input.loop_id, input.role))
         .map(|cast| cast.tools.clone())
         .unwrap_or_default();
+    // 声明面要的另一个口径：loop 来源交**全体参与者位**的机制动作并集，不看这一席（见 Loops::mechanism_ids）。
+    let loop_declared = input
+        .loops
+        .map(|loops| loops.mechanism_ids())
+        .unwrap_or_default();
     // 工作台策略开这一席：共享区动作名单、它们的执行者、回合边界钩子——会话不认识版本库。
     let plan = match (input.workspace_name.is_some(), input.policy.as_ref()) {
         (true, Some(policy)) => policy
@@ -177,6 +187,16 @@ pub fn assemble(input: FaceInput<'_>) -> SeatFace {
         .map(|seg| seg.deny.clone())
         .unwrap_or_default();
     let (allowed, _suppressed) = suppress(allowed, &deny);
+    // 声明面：同一批来源与同一份模块/服务快照，只换两处口径——loop 来源交全体机制动作、不做段 deny
+    // 删面。它必须跨席逐字节一致：工具声明处在请求体最前，任何一位变化都让整段历史重付。
+    let declared_sources = build_sources(
+        input.source_ids,
+        &table,
+        input.system_tools,
+        &loop_declared,
+        &plan.tools,
+    );
+    let (declared, _declared_sources_used) = face_of(&ctx, &declared_sources);
     let handlers = plan.handlers;
     let driver = plan.driver;
     let mut notes = tool_notes(
@@ -191,6 +211,7 @@ pub fn assemble(input: FaceInput<'_>) -> SeatFace {
     SeatFace {
         role: input.role.to_string(),
         allowed,
+        declared,
         modules: table,
         with_modules,
         sources: used,
