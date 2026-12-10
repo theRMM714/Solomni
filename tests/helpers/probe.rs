@@ -428,6 +428,7 @@ pub fn run_launcher_events_plain(spec: &str, command: &str) -> (Option<i32>, Fen
 ///   （那条路另有 `SELFCHECK_FAIL_FLAG`），也不需要 root、不改本机状态。
 /// 约束：`pre_exec` 里只许系统调用（fork 之后可能还有别的线程在跑），所以过滤器数组提前备好；
 ///   装不上 = 造不出受限现场，让 `spawn` 直接失败并响亮报错，绝不降级成跳过。
+///   为拿到跨 fork 的稳定指针这里 `Box::leak` 了几条指令（几十字节），测试进程退出即回收。
 /// 形状参照：`src/kernel/detail/confine/linux.rs` 的 `network_filter`（同一套 BPF 编码）。
 #[cfg(target_os = "linux")]
 fn deny_namespaces(cmd: &mut Command) {
