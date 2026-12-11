@@ -586,7 +586,7 @@ pub(crate) fn module_lease_serializes_exclusive_calls_but_allows_parallel_reader
             Arc::new(NoFenceHost),
         );
         let fence = FencePlan {
-            agent: "a".to_string(),
+            tag: "a".to_string(),
             lease: "w".to_string(),
             cwd: PathBuf::new(),
             net: false.into(),

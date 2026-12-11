@@ -168,7 +168,7 @@ impl ResidentOps for ResidentsService {
             crate::kernel::api::fence::FencePlan::standalone(&m.root, m.private.as_deref(), None);
         fence.net = crate::kernel::api::fence::NetPolicy::Off;
         fence.lease = lease.to_string();
-        fence.agent = format!("resident/{}/{}", module, name);
+        fence.tag = format!("resident/{}/{}", module, name);
         // 本机档的运行包：与模块工具同一把尺子（HostProbe 提供事实，packages 给计划）。
         let (path, roots) = if let Some((packages, probe)) = &self.host {
             let current_path = probe.path();

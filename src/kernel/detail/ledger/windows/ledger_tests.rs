@@ -46,7 +46,7 @@ fn journal_records_snapshot_and_grant_before_touching_acl() {
         "动 ACL 之前台账里就要有原始安全描述符"
     );
     let spec = FencePlan {
-        agent: "probe-journal".to_string(),
+        tag: "probe-journal".to_string(),
         lease: String::new(),
         cwd: target.clone(),
         net: false.into(),
@@ -92,7 +92,7 @@ fn write_then_restore_keeps_the_original_ace_set() {
     let before = acl_entries(&target).expect("读写入前 ACE 集合");
     let bytes = sd_bytes(&target).expect("存原始安全描述符");
     let spec = FencePlan {
-        agent: "probe-multiset".to_string(),
+        tag: "probe-multiset".to_string(),
         lease: String::new(),
         cwd: target.clone(),
         net: false.into(),
@@ -140,7 +140,7 @@ fn missing_grant_target_is_skipped_and_not_journaled() {
     }
     let absent = base.join("missing");
     let spec = FencePlan {
-        agent: "probe-skip".to_string(),
+        tag: "probe-skip".to_string(),
         lease: String::new(),
         cwd: target.clone(),
         net: false.into(),
@@ -219,7 +219,7 @@ fn journal_failure_blocks_the_acl_write() {
     let home = base.join("home-as-file");
     std::fs::write(&home, b"not a dir").expect("写占位文件");
     let spec = FencePlan {
-        agent: "probe-journal-gate".to_string(),
+        tag: "probe-journal-gate".to_string(),
         lease: String::new(),
         cwd: target.clone(),
         net: false.into(),
@@ -273,7 +273,7 @@ fn ledger_catalog_and_per_item_disposal_keep_the_rest_untouched() {
     }
     let home = base.clone();
     let spec = FencePlan {
-        agent: "probe-grant".to_string(),
+        tag: "probe-grant".to_string(),
         lease: String::new(),
         cwd: inside.clone(),
         net: false.into(),
@@ -483,7 +483,7 @@ fn reconcile_reclaims_dead_owners_and_keeps_live_ones() {
     }
     let home = base.clone();
     let spec_live = FencePlan {
-        agent: "probe-reconcile-live".to_string(),
+        tag: "probe-reconcile-live".to_string(),
         lease: String::new(),
         cwd: live.clone(),
         net: false.into(),
@@ -495,7 +495,7 @@ fn reconcile_reclaims_dead_owners_and_keeps_live_ones() {
         ),
     };
     let spec_stale = FencePlan {
-        agent: "probe-reconcile-stale".to_string(),
+        tag: "probe-reconcile-stale".to_string(),
         lease: String::new(),
         cwd: stale.clone(),
         net: false.into(),
@@ -580,7 +580,7 @@ fn reconcile_reports_ledger_less_profiles_without_deleting_them() {
     let home = base.clone();
     std::fs::create_dir_all(crate::kernel::domain::layout::state(&home)).expect("建台账目录");
     let spec = FencePlan {
-        agent: "probe-reconcile-orphan".to_string(),
+        tag: "probe-reconcile-orphan".to_string(),
         lease: "call-orphan".to_string(),
         cwd: PathBuf::new(),
         net: false.into(),
@@ -625,7 +625,7 @@ fn reconcile_skips_entries_without_ownership() {
     }
     let home = base.clone();
     let spec = FencePlan {
-        agent: "probe-reconcile-skip".to_string(),
+        tag: "probe-reconcile-skip".to_string(),
         lease: String::new(),
         cwd: target.clone(),
         net: false.into(),

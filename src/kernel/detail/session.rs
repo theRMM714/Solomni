@@ -154,8 +154,8 @@ impl SessionHost for ProcessSessions {
             // 围栏自己的说明（如降级提示）直接进父进程 stderr，与一次执行的落脚一致。
             .stderr(procs::spawn::Stream::Inherit)
             .purpose("resident")
-            .owner(spec.fence.agent.as_str())
-            .marker(resident_marker(&spec.fence.agent))
+            .owner(spec.fence.tag.as_str())
+            .marker(resident_marker(&spec.fence.tag))
             .book(Some(std::sync::Arc::clone(&self.book)));
         for (k, v) in crate::kernel::detail::confine::fence_env(&spec.fence, &spec.command) {
             spawn = spawn.env(k, v);

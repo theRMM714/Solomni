@@ -107,7 +107,7 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
                 blocked,
                 strict: ctx.strict,
                 unfenced_possible: !fence.cwd.as_os_str().is_empty() && fence.cwd.is_dir(),
-                agent: &fence.agent,
+                tag: &fence.tag,
                 ask: ctx.ask,
             };
             match gate.decide(&case) {

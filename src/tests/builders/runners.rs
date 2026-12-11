@@ -295,7 +295,7 @@ impl ProcessRunner for AskingRunner {
         };
         let request = crate::kernel::api::types::Ask {
             role: "tools".to_string(),
-            name: fence.agent.clone(),
+            name: fence.tag.clone(),
             title: "围栏的这一环装不上，这次调用怎么跑？".to_string(),
             body: "按规则不许悄悄按无围栏执行。".to_string(),
             detail: "模块目录（C:/mods/a）授不上：写 DACL 失败（错误码 5）".to_string(),

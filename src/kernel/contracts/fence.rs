@@ -1,4 +1,4 @@
-//! 目的：围栏的**意图**——谁（agent + 租约）要在哪些路径上得到什么访问、网络要不要；平台无关的纯数据。
+//! 目的：围栏的**意图**——谁（不透明标签 + 租约）要在哪些路径上得到什么访问、网络要不要；平台无关的纯数据。
 //! 管：`FencePlan` / `Grant` / `Access` / `Reach` / `NetPolicy`、执行宽严 `FenceRunPolicy`、
 //!   落点授不上的中性事实 `FenceBlocked`、守门进程的失败退出码 `FENCE_FAILED`。
 //! 不管：意图怎么从沙箱与模块事实派生（`units/business/tools/domain/fence.rs`）；
@@ -257,13 +257,13 @@ pub fn grants_of(
 ///   其余授予互不推导（不收窄、不合并），由平台各自如实落实。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FencePlan {
-    /// 目的：该 agent 的实例名（日志与审计用）。
-    pub agent: String,
+    /// 目的：调用方给的不透明标签（日志与容器身份派生用；内核不解释它是什么）。
+    pub tag: String,
     /// 目的：本席所属会话的租约（会话 id；空 = 无会话，如独立模块工具）。
-    ///   同名 agent 的多个并发会话共用同一容器 SID 与同一批授权，释放时靠它区分"还有哪个会话在用"。
+    ///   同一标签的多个并发会话共用同一容器 SID 与同一批授权，释放时靠它区分"还有哪个会话在用"。
     #[serde(default)]
     pub lease: String,
-    /// 目的：该 agent 私有沙箱——工具进程 HOME / TEMP 的落点（空 = 退回 cwd），隐含可读写。
+    /// 目的：该标签的私有沙箱——工具进程 HOME / TEMP 的落点（空 = 退回 cwd），隐含可读写。
     #[serde(default)]
     pub home: PathBuf,
     /// 目的：工具进程的工作目录（它所属模块的根目录）。
@@ -284,7 +284,7 @@ impl FencePlan {
         out
     }
 
-    /// 目的：该 agent 的私有沙箱（没有就退回工作目录）——环境里的 HOME / TEMP 落点。
+    /// 目的：该标签的私有沙箱（没有就退回工作目录）——环境里的 HOME / TEMP 落点。
     pub fn home_or_cwd(&self) -> PathBuf {
         if self.home.as_os_str().is_empty() {
             self.cwd.clone()
