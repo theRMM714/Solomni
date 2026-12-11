@@ -68,13 +68,14 @@ fn reconcile_reclaims_a_leftover_child_it_can_identify() {
         .spawn()
         .expect("起一个长命令");
     let pid = child.id();
-    // fork 到 exec 之间 /proc/<pid>/cmdline 还是测试进程自己的：必须等它真 exec 完再对账，
-    // 否则并行跑用例时会把活着的自己的进程当认不出的死条目丢掉；等不到就当场红并说清卡在哪一步。
+    // fork 到 exec 之间 /proc/<pid>/cmdline 还不是目标的 argv：必须等它**真 exec 完**再对账，
+    // 否则 execve 换 argv 的瞬间会读到空串，对账把活的进程当成对不上身份的死条目丢掉。
+    // 判据取 exec 后的精确形状 `sleep 30`——`sh -c sleep 30` 也含标记，按包含等会提前放行；
+    // Linux 的 dash 与 macOS 的 sh 都直接 exec 末命令，等不到就当场红并说清卡在哪一步。
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     loop {
         let line = super::unix::cmdline(pid).unwrap_or_default();
-        // exec 之后 argv 是 `sleep 30`（有的 sh 会先 fork 再 exec：那时是 `sh -c sleep 30`）。
-        if line.ends_with("sleep 30") {
+        if line == "sleep 30" {
             break;
         }
         if std::time::Instant::now() >= deadline {
