@@ -20,6 +20,7 @@ pub(crate) use entry::startup::{FenceReport, ask_yes_no, authorize, write_acl_se
 
 use crate::kernel::api::layout;
 use crate::presentation::faces::Faces;
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use units::business::catalog::registry::api::Registry as _;
@@ -194,6 +195,18 @@ fn main() {
     let ui = !web && flags.positionals.is_empty();
     let interactive = ui && presentation::cli::start_ui(flags.plain, !flags.no_anim);
     let boot = presentation::cli::Boot::new(interactive);
+    // 启动相提问的出口：交互时进终端（问题进转录区、回答用固定输入框），非交互保持 stdin / stderr。
+    let queue = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+    let mut prompt_in = if interactive {
+        PromptIn::Term(TerminalIn::new(std::rc::Rc::clone(&queue)))
+    } else {
+        PromptIn::Stdin(std::io::stdin().lock())
+    };
+    let mut prompt_out = if interactive {
+        PromptOut::Term(TerminalOut::new(std::rc::Rc::clone(&queue)))
+    } else {
+        PromptOut::Stderr(std::io::stderr())
+    };
     for line in units::business::system::api::toolchain_lines(&base) {
         boot.line(&format!("[工具链] {}", line));
     }
@@ -328,8 +341,6 @@ fn main() {
     let mut just_authorized = false;
     // 提问用完就把 stdin 锁放掉：后面的 CLI 还要从同一个 stdin 读命令。
     if runtime_needed {
-        let mut stdin = std::io::stdin().lock();
-        let mut stderr = std::io::stderr();
         // 首次启动：没有 settings.yaml 时先给一次授权机会（只 Windows、只 TTY、无环境变量覆盖）。
         match entry::startup::maybe_onboard_windows(
             home.join("settings.yaml").exists(),
@@ -337,8 +348,8 @@ fn main() {
             fence_write_env.as_deref(),
             &fence_cap,
             &mut registry,
-            &mut stdin,
-            &mut stderr,
+            &mut prompt_in,
+            &mut prompt_out,
         ) {
             Ok(true) => {
                 // 首次授权不再整体重启：授权事实立刻生效，机器级预授在后台补齐。
@@ -848,19 +859,18 @@ fn main() {
     let letter_ready = !runtime_needed || {
         let tty = kernel::api::tty::is_tty(kernel::api::tty::Stream::Stdin);
         let letter_env = std::env::var("SOLOMNI_VIEW_LETTER").ok();
-        let stdin = std::io::stdin();
-        let mut reader = stdin.lock();
-        let mut writer = std::io::stderr();
         entry::startup::resolve_view_letter(
             &root,
             tty,
             letter_env.as_deref(),
-            &mut reader,
-            &mut writer,
+            &mut prompt_in,
+            &mut prompt_out,
         ) == entry::startup::ViewLetterOutcome::Continue
     };
     // 视图盘唯一的分配点：维护旗、探针与启动期早退都已返回；`std::process::exit` 不走 Drop，早分配必然泄漏盘符。
     // 一次性命令（`runtime: none`）不分配（跑完就退）；细节与逃生口见 `view_drive_begin`。
+    drop(prompt_in);
+    drop(prompt_out);
     let view_drive = runtime_needed && letter_ready && view_drive_begin(&root);
     let mut lease = ViewDriveLease {
         root: root.clone(),
@@ -967,6 +977,124 @@ fn main() {
     }
     // 正常退出与 panic 展开都由 `lease` 的 Drop 注销本 pid 的登记；Ctrl+C / 关窗 / 注销 / 关机
     // 由分配时装上的控制台钩子先撤（见 `view_drive_begin`）；只有强杀来不及跑，残留交给下次启动清扫。
+}
+
+/// 目的：启动相提问的读侧——交互时问终端要一行，非交互仍读 stdin。
+enum PromptIn<'a> {
+    Term(TerminalIn),
+    Stdin(std::io::StdinLock<'a>),
+}
+
+impl std::io::Read for PromptIn<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            PromptIn::Term(t) => t.read(buf),
+            PromptIn::Stdin(s) => s.read(buf),
+        }
+    }
+}
+
+impl BufRead for PromptIn<'_> {
+    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+        match self {
+            PromptIn::Term(t) => t.fill_buf(),
+            PromptIn::Stdin(s) => s.fill_buf(),
+        }
+    }
+    fn consume(&mut self, amt: usize) {
+        match self {
+            PromptIn::Term(t) => t.consume(amt),
+            PromptIn::Stdin(s) => s.consume(amt),
+        }
+    }
+}
+
+/// 目的：启动相提问的写侧——交互时把问题攒给读侧（由它打进转录区），非交互写 stderr。
+enum PromptOut {
+    Term(TerminalOut),
+    Stderr(std::io::Stderr),
+}
+
+impl Write for PromptOut {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            PromptOut::Term(t) => t.write(buf),
+            PromptOut::Stderr(s) => s.write(buf),
+        }
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            PromptOut::Term(t) => t.flush(),
+            PromptOut::Stderr(s) => s.flush(),
+        }
+    }
+}
+
+/// 目的：终端提问的出站：把问题原样攒起来，等读侧发起时一次打进转录区。
+struct TerminalOut {
+    pending: std::rc::Rc<std::cell::RefCell<String>>,
+}
+
+impl TerminalOut {
+    /// 目的：与读侧共用同一个问题队列。
+    fn new(pending: std::rc::Rc<std::cell::RefCell<String>>) -> TerminalOut {
+        TerminalOut { pending }
+    }
+}
+
+impl Write for TerminalOut {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.pending
+            .borrow_mut()
+            .push_str(&String::from_utf8_lossy(buf));
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// 目的：终端提问的读侧：一次问题换一行回答，供启动相既有的 BufRead 契约直接消费。
+struct TerminalIn {
+    line: Vec<u8>,
+    at: usize,
+    pending: std::rc::Rc<std::cell::RefCell<String>>,
+}
+
+impl TerminalIn {
+    /// 目的：与写侧共用同一个问题队列。
+    fn new(pending: std::rc::Rc<std::cell::RefCell<String>>) -> TerminalIn {
+        TerminalIn {
+            line: Vec::new(),
+            at: 0,
+            pending,
+        }
+    }
+}
+
+impl std::io::Read for TerminalIn {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let available = self.fill_buf()?;
+        let n = available.len().min(buf.len());
+        buf[..n].copy_from_slice(&available[..n]);
+        self.consume(n);
+        Ok(n)
+    }
+}
+
+impl BufRead for TerminalIn {
+    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+        if self.at >= self.line.len() {
+            let question = std::mem::take(&mut *self.pending.borrow_mut());
+            let answer = presentation::cli::boot_prompt(&question).unwrap_or_default();
+            self.line = format!("{}\n", answer).into_bytes();
+            self.at = 0;
+        }
+        Ok(&self.line[self.at..])
+    }
+    fn consume(&mut self, amt: usize) {
+        self.at = (self.at + amt).min(self.line.len());
+    }
 }
 
 #[cfg(test)]
