@@ -196,7 +196,7 @@ pub(crate) fn do_path(
     }
     let fresh = current.is_none();
     let question = format!(
-        "把 {bin} 的 PATH 块写进 {}{}？只动 >>> solomni <<< 标记块，改前备份，--setup=undo 可还原",
+        "把 {bin} 的 PATH 块写进 {}{}？只动 >>> solomni <<< 标记块，改前备份，--setup=undo 可还原 [y/N]",
         target.path.display(),
         if fresh {
             "（文件不存在，会新建）"
