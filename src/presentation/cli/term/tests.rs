@@ -474,10 +474,11 @@ fn screen_lifecycle_keeps_state_across_leave_and_resume() {
         assert!(!screen.active, "让出后标记为不占屏");
         assert_eq!(screen.lines.len(), 1, "转录不随让出而丢");
     }
-    resume();
+    assert!(resume(), "让出后 resume 重新占屏");
     {
         let guard = SCREEN.lock().expect("锁");
         assert!(guard.as_ref().expect("状态还在").active, "resume 重新占屏");
     }
+    assert!(!resume(), "已经占屏时 resume 不重复进入");
     restore();
 }
