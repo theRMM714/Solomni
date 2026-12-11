@@ -257,3 +257,18 @@
     声明 `permissions.run: fenced` 的常驻服务能在真机围栏里起、能收发、能写自己的 userdata，
     但读不到模块外数据；会话结束后按会话收尾把授权撤净；`node run-tests.js` 全绿。
   blocked_by: 缺少实现
+
+- id: cli.paste-multiline
+  scope: global
+  level: T2
+  why: |
+    输入框的粘贴走逐字符的按键事件：进程从未 `EnableBracketedPaste`，终端的括号粘贴协议没开，
+    `term.rs` 的 `Event::Paste` 分支收不到事件。粘一段多行文本时换行被当成 Enter，第一行就提交出去；
+    单行粘贴正常。WSL 与 Windows Terminal 同样受影响。
+  how: |
+    1) 进 raw mode 时同时打开括号粘贴，退出与 panic 恢复时关掉（与 raw mode 同进同出）；
+    2) 粘贴内容一次灌进 `Editor`，多行按编辑语义摊平，不触发提交；
+    3) 用例：粘贴多行不提交、内容完整进输入框、非 TTY 不受影响；真机证据用 pty 捕获括号粘贴序列。
+  accept: |
+    WSL 与 Windows Terminal 里粘贴多行文本不提交且内容完整；`node run-tests.js` 全绿。
+  blocked_by: 缺少实现
