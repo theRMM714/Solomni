@@ -7,3 +7,4 @@ pub mod fence;
 pub mod note;
 pub mod run;
 pub mod types;
+pub mod view;

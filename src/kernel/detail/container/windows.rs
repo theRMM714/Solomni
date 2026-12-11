@@ -350,7 +350,7 @@ pub(crate) fn relay_run(
 /// 约束：视图盘只给 cwd == 私有沙箱的调用（shell）用：映射根一级即可，根外祖先链不必再授 ACE，程序名也译视图写法。
 ///   模块工具 cwd 是模块根，沿用宿主 cwd 与宿主程序名——译成视图写法会把相对程序名算成跨卷绝对路径。
 pub(crate) fn container_command(spec: &FencePlan, command: &str) -> (PathBuf, String, PathBuf) {
-    let view = crate::kernel::detail::view_drive::active_shell_view(spec);
+    let view = crate::kernel::contracts::view::active_for_shell(&spec.home, &spec.cwd);
     let cwd = view
         .as_ref()
         .and_then(|v| v.view_of(&spec.cwd))

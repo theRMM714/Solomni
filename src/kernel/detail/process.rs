@@ -292,6 +292,7 @@ impl ProcTools {
             prepared,
             product_home: root,
             ledger_dir,
+            view: crate::kernel::contracts::view::active(),
             policy: *policy,
             report: channel.job_field(),
             channel: channel.channel_field(),

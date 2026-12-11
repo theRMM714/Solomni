@@ -307,7 +307,8 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
     }
     // 视图盘只对 shell 这类 cwd == 私有沙箱的调用生效：祖先链只补到产品根（含）一级，根外一级都不写（那 193 秒）。
     // 模块工具的 cwd 是模块根，不走视图盘；它本来就不算深叶（deep 只对 cwd == private 成立），只补一条直接父目录 STAT。
-    let shell_view = crate::kernel::detail::view_drive::active_shell_view(spec).is_some();
+    let shell_view =
+        crate::kernel::contracts::view::active_for_shell(&spec.home, &spec.cwd).is_some();
     let plan_root = shell_view.then_some(product.as_path());
     let todo = grant_targets(spec, plan_root);
     for target in todo {
@@ -568,11 +569,13 @@ pub fn verify(spec: &FencePlan, _command: &str) -> FenceVerdict {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn run_fenced(
     spec: &FencePlan,
     prepared: bool,
     root: Option<&Path>,
     ledger_dir: Option<&Path>,
+    view: Option<&crate::kernel::contracts::view::ViewSpec>,
     command: &str,
     policy: &crate::kernel::contracts::fence::FenceRunPolicy,
     report: &Sink,
@@ -621,10 +624,9 @@ pub fn run_fenced(
         degrade(Cause::Unavailable);
         return run_unfenced(spec, command, report);
     }
-    // 守门进程：挂现成视图盘（读记录 + 校验映射；不分配、不登记 pid），容器 cwd 才会写成盘符路径。
-    // 已在本进程生效时是幂等的：只是重设同一个 active 视图。
-    if let Some(h) = root {
-        let _ = crate::kernel::detail::view_drive::attach_view_drive(h);
+    // 视图由外层随作业交过来：守门进程只安装这一份值。
+    if let Some(view) = view {
+        crate::kernel::contracts::view::install(Some(view.clone()));
     }
     let name = container_name(spec);
     // 容器身份先立起来（profile 是容器能读到系统目录的前提）。
@@ -722,6 +724,7 @@ impl super::Confine for Backend {
             prepared.prepared,
             prepared.root,
             prepared.ledger_dir,
+            prepared.view,
             command,
             policy,
             report,

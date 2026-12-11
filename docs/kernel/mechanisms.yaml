@@ -13,6 +13,7 @@
 # 第 0 层
 contracts/fence: 0
 contracts/note: 0
+contracts/view: 0
 detail/clock: 0
 detail/cow: 0
 detail/fs_meta: 0
@@ -29,25 +30,29 @@ domain/platform: 0
 
 # 第 1 层
 contracts/run: 1
-detail/tty: 1
 detail/i18n: 1
+detail/launch: 1
 detail/locus: 1
 detail/procs: 1
 detail/reveal: 1
+detail/tty: 1
 domain/fence: 1
 domain/receipt: 1
 
 # 第 2 层
 contracts/types: 2
+detail/container: 2
 detail/fs: 2
 
 # 第 3 层
+detail/acl: 3
 domain/jobs: 3
 ports: 3
 
 # 第 4 层
 detail/file_log: 4
 detail/host_probe: 4
+detail/ledger: 4
 detail/shell_rc: 4
 detail/user_path: 4
 detail/view_drive: 4
@@ -56,22 +61,10 @@ domain/actor: 4
 domain/path_bridge: 4
 
 # 第 5 层
-detail/launch: 5
+detail/confine: 5
 
 # 第 6 层
-detail/container: 6
+detail/process: 6
 
 # 第 7 层
-detail/acl: 7
-
-# 第 8 层
-detail/ledger: 8
-
-# 第 9 层
-detail/confine: 9
-
-# 第 10 层
-detail/process: 10
-
-# 第 11 层
-detail/session: 11
+detail/session: 7
