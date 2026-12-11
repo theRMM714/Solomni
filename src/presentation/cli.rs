@@ -221,7 +221,10 @@ pub fn run(
         };
         match outcome {
             shell::Outcome::Done(_) => continue,
-            shell::Outcome::Web(port) => return CliExit::Web(port),
+            shell::Outcome::Web(port) => {
+                term::restore();
+                return CliExit::Web(port);
+            }
             shell::Outcome::Exit => break,
         }
     }

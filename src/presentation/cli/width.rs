@@ -43,11 +43,121 @@ pub(super) fn width(c: char) -> usize {
     1
 }
 
-/// 目的：整个字符串占几格。
+/// 目的：整个字符串占几格（ANSI 转义序列不占格）。
 pub(crate) fn cols(s: &str) -> usize {
-    s.chars().map(width).sum()
+    visible_chars(s).map(width).sum()
 }
 
+/// 目的：跳过 ANSI CSI 转义序列后的字符流。
+fn visible_chars(s: &str) -> impl Iterator<Item = char> + '_ {
+    let mut it = s.chars().peekable();
+    std::iter::from_fn(move || {
+        loop {
+            let c = it.next()?;
+            if c == '\x1b' {
+                if it.peek() == Some(&'[') {
+                    it.next();
+                    // CSI：参数字节与中间字节，直到一个终止字节（0x40..=0x7e）。
+                    for n in it.by_ref() {
+                        if ('@'..='~').contains(&n) {
+                            break;
+                        }
+                    }
+                    continue;
+                }
+                if it.peek().is_some() {
+                    it.next();
+                }
+                continue;
+            }
+            return Some(c);
+        }
+    })
+}
+
+/// 目的：按列截断**带 ANSI 样式**的字符串：样式序列原样保留，可见宽度不超过上限，截断处补复位。
+pub(crate) fn clip(s: &str, max: usize) -> String {
+    if cols(s) <= max {
+        return s.to_string();
+    }
+    let mut out = String::new();
+    let mut used = 0usize;
+    let mut it = s.chars().peekable();
+    while let Some(c) = it.next() {
+        if c == '\x1b' {
+            out.push(c);
+            if it.peek() == Some(&'[') {
+                out.push(it.next().unwrap_or('['));
+                for n in it.by_ref() {
+                    out.push(n);
+                    if ('@'..='~').contains(&n) {
+                        break;
+                    }
+                }
+            } else if let Some(next) = it.next() {
+                out.push(next);
+            }
+            continue;
+        }
+        let cw = width(c);
+        if used + cw > max.saturating_sub(1) {
+            break;
+        }
+        out.push(c);
+        used += cw;
+    }
+    out.push('…');
+    out.push_str("\x1b[0m");
+    out
+}
+
+/// 目的：按列折行**带 ANSI 样式**的字符串：保留样式、不劈开宽字符；续行沿用上一行的样式。
+pub(crate) fn wrap_ansi(text: &str, max: usize) -> Vec<String> {
+    let max = max.max(1);
+    let mut out: Vec<String> = Vec::new();
+    let mut row = String::new();
+    let mut used = 0usize;
+    let mut style = String::new();
+    let mut it = text.chars().peekable();
+    while let Some(c) = it.next() {
+        if c == '\x1b' {
+            row.push(c);
+            if it.peek() == Some(&'[') {
+                row.push(it.next().unwrap_or('['));
+                let mut seq = String::from("\x1b[");
+                for n in it.by_ref() {
+                    row.push(n);
+                    seq.push(n);
+                    if ('@'..='~').contains(&n) {
+                        break;
+                    }
+                }
+                if seq.ends_with('m') {
+                    style.push_str(&seq);
+                }
+            } else if let Some(next) = it.next() {
+                row.push(next);
+            }
+            continue;
+        }
+        let cw = width(c);
+        if used + cw > max && !row.is_empty() {
+            row.push_str("\x1b[0m");
+            out.push(std::mem::take(&mut row));
+            row.push_str(&style);
+            used = 0;
+        }
+        row.push(c);
+        used += cw;
+    }
+    if !row.is_empty() {
+        out.push(row);
+    }
+    if out.is_empty() {
+        out.push(String::new());
+    }
+    out
+}
 /// 目的：按列截断（不切断宽字符）；超出上限时补省略号。
 pub(crate) fn cut(s: &str, max: usize) -> String {
     if cols(s) <= max {
@@ -162,6 +272,22 @@ mod tests {
         assert_eq!(cut("中文", 3), "中…", "不留半格");
         assert_eq!(cut("", 0), "");
         assert_eq!(cut("abc", 0), "…", "上限为零也给省略号");
+    }
+
+    /// ANSI 转义不占格：可见宽度与截断都按真实字形算，样式序列保留。
+    #[test]
+    fn ansi_aware_width_and_clip() {
+        let styled = "\x1b[1;36m中文abc\x1b[0m";
+        assert_eq!(cols(styled), 7, "转义序列不计入列宽");
+        assert_eq!(
+            clip(styled, 5),
+            "\x1b[1;36m中文…\x1b[0m",
+            "截断保留样式并补复位"
+        );
+        let wrapped = wrap_ansi("\x1b[1mabcdef\x1b[0m", 3);
+        assert_eq!(wrapped.len(), 2, "按列折行");
+        assert!(wrapped[1].starts_with("\x1b[1m"), "续行沿用上一行样式");
+        assert_eq!(cols(&wrapped[0]), 3, "折出来的行不超宽");
     }
 
     /// 折行：按列折且不劈开宽字符；上限为零按一列算。

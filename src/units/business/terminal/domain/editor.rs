@@ -18,6 +18,8 @@ pub enum Key {
     End,
     Up,
     Down,
+    PageUp,
+    PageDown,
     Enter,
     Tab,
     Escape,
@@ -183,6 +185,7 @@ impl Editor {
                 }
                 Step::Edit
             }
+            Key::PageUp | Key::PageDown => Step::Edit,
             Key::Enter => Step::Submit,
             Key::Tab => Step::Edit,
             Key::Escape => Step::Cancel,
