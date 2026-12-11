@@ -2,11 +2,11 @@
  * 结构审查·kernel 机制分层门禁：一个机制管一件事，只能依赖严格更低层的机制。
  * 登记表在 docs/kernel/mechanisms.yaml（唯一权威）：一行一条「机制: 层号」，机制名写成分区/名字
  * （contracts/note、domain/path、detail/procs），共享端口面单列成 ports。
- * 判据：① src/kernel 下的每个机制必须在表里归层，表里的机制也必须在盘上——登记不许留静默空洞；
+ * 判据：① crates/kernel/src/kernel 下的每个机制必须在表里归层，表里的机制也必须在盘上——登记不许留静默空洞；
  *       ② 依赖边的目标层必须严格小于来源层（同层与向上都失败）——「同层禁止互相依赖」在这里落地；
  *       ③ 声明层号必须等于按现有依赖重算的层号——表是事实的缓存，不是可以写宽的意图；
  *       ④ 机制之间不许成环——重算前先找环并报出环路径（成环时不再谈层号）；
- *       ⑤ 内核内部只走机制路径——src/kernel 下（除 api/ 面自身）不许出现 `crate::kernel::api`，
+ *       ⑤ 内核内部只走机制路径——crates/kernel/src/kernel 下（除 api/ 面自身）不许出现 `crate::kernel::api`，
  *          对外面只留给单元与装配层；内核绕道面会让面与实现互相牵制。
  * ③ 的含义：动了一条边就重算全表（node tests/gates/structure/kernel-mechanisms.js --write 重算写回），
  * 让「这个机制为什么抬高」留在 diff 里；不想抬层就只能消掉那条边。
@@ -48,7 +48,7 @@ function mechanismOf(file) {
 /** 磁盘上的机制 → 它的文件列表。 */
 function mechanismsOf(root) {
   const out = new Map();
-  const base = path.join(root, "src", "kernel");
+  const base = path.join(root, "crates", "kernel", "src", "kernel");
   for (const area of AREAS) {
     const dir = path.join(base, area);
     if (!fs.existsSync(dir)) continue;
@@ -114,7 +114,7 @@ function edgesOf(root, mechs) {
   return edges;
 }
 
-/** 内核内部绕道对外面的地方：src/kernel 下（除 api/ 面自身）出现 kernel::api。
+/** 内核内部绕道对外面的地方：crates/kernel/src/kernel 下（除 api/ 面自身）出现 kernel::api。
  *  对外面是给单元与装配层用的；内核内部直取所属机制，面才不会被实现反向绑住。 */
 function apiFaceRefs(root, mechs) {
   const hits = [];
@@ -199,8 +199,8 @@ function kernelMechanisms(root) {
   const { tiers, problems: tableProblems } = parseMechanisms(root);
   const mechs = mechanismsOf(root);
   const problems = tableProblems.slice();
-  for (const mech of [...mechs.keys()].sort()) if (!tiers.has(mech)) problems.push("机制分层：src/kernel 的机制 " + mech + " 没有在 " + TABLE + " 里归层");
-  for (const mech of [...tiers.keys()].sort()) if (!mechs.has(mech)) problems.push("机制分层：" + TABLE + " 里的 " + mech + " 在 src/kernel 下没有对应文件");
+  for (const mech of [...mechs.keys()].sort()) if (!tiers.has(mech)) problems.push("机制分层：crates/kernel/src/kernel 的机制 " + mech + " 没有在 " + TABLE + " 里归层");
+  for (const mech of [...tiers.keys()].sort()) if (!mechs.has(mech)) problems.push("机制分层：" + TABLE + " 里的 " + mech + " 在 crates/kernel/src/kernel 下没有对应文件");
   if (problems.length) return { problems, notes: [] };
 
   for (const hit of apiFaceRefs(root, mechs)) {

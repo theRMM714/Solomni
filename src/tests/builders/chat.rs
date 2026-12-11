@@ -284,7 +284,7 @@ pub(crate) fn native_member(
                     .to_string(),
                 builtin_tools: test_systools().tools,
                 unavailable: BTreeMap::new(),
-                fence: crate::kernel::api::fence::FencePlan::for_session(
+                fence: crate::units::business::tools::api::plan_for_session(
                     &sb,
                     crate::kernel::api::fence::NetPolicy::from_flag(false),
                 ),

@@ -2,7 +2,7 @@
  * 进程面门禁：跑外部程序只有一处实现。
  * 判据：`src/` 下全部 .rs 的生产代码（剔除 `#[cfg(test)] mod` 与注释 / 字面量）里出现 `std::process::Command::new`
  *   （或本地 `use std::process::Command` 之后的 `Command::new`），且文件不在白名单，即失败。零豁免、没有基线文件可销账。
- * 白名单：`src/kernel/`（机制本体：围栏执行 `detail/process.rs` 与宿主程序 `run_to_end`、长驻子进程 `detail/procs`、守门进程）。
+ * 白名单：`crates/kernel/src/kernel/`（机制本体：围栏执行 `detail/process.rs` 与宿主程序 `run_to_end`、长驻子进程 `detail/procs`、守门进程）。
  * 不管：`std::process::id()` / `exit()` / `Stdio` 这类不拉进程的原语。
  * 反的是"各处自己拉进程、自己判超时、自己拼杀树"，不是禁用这些名字——跑什么、给什么参数留在调用方。
  */
@@ -14,7 +14,7 @@ const { stripTestModules } = require("./dependency.js");
 const { mask } = require("../../lib/rust-mask.js");
 
 /** 允许自己拉进程的面：内核机制本体。 */
-const ALLOWED_PREFIXES = ["src/kernel/"];
+const ALLOWED_PREFIXES = ["crates/kernel/src/kernel/"];
 
 /** 测试专用文件（`#[cfg(test)]` 挂着的外置测试模块）不进判据：它们的进程是夹具。 */
 const TEST_FILE = /(^|\/)(tests(\/|\.rs$)|test\.rs$)|_tests\.rs$/;
@@ -74,7 +74,7 @@ function processSurface(root) {
   return {
     problems,
     notes: [
-      "进程面：扫了 " + scanned + " 个生产源文件（已剔除测试模块与注释），自己拉进程的面只有 src/kernel/",
+      "进程面：扫了 " + scanned + " 个生产源文件（已剔除测试模块与注释），自己拉进程的面只有 crates/kernel/src/kernel/",
     ],
   };
 }

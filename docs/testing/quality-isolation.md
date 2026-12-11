@@ -15,7 +15,7 @@
 - 网络：只绑定本地环回，测试后关闭监听；
 - 进程：记录子进程，超时和失败路径也要杀整棵树；
 - 权限：默认不写真实 ACL、profile 或系统策略；真机探针只能在显式 `--fence-live` 下执行（`run-tests.js`）；
-- 写了就必须撤回：真机测试收尾要按台账撤掉自己写下的 ACE、还原根内路径的原始安全描述符、删掉自己建过的容器 profile（`src/kernel/detail/confine/`）（端到端收尾调 `--fence-clean`，它走全量的 `confine::clean_all`；单测 / 探针的夹具调 `--fence-clean-local`，它只按**这个产品根**的台账收尾、不扫全机 profile；`confine` 的 ACL 契约测试调 `confine::clean`）。**单测 teardown 不得调 `--fence-clean`**：它按 `Solomni.Agent.` 前缀删全机 profile，会误伤并行探针；作用域由 `tests/windows/probes/container.rs` 的 `local_cleanup_only_releases_its_own_fixture` 钉住。并把回收结果如实打印——不许留下没人管的痕迹。例外只有机器级（`scope=machine`）授权：它是跨会话复用的产品级只读状态，`clean` 默认保留、测试之间复用，避免每次重写祖先 ACE（真机实测约 138 秒/次）；需要连它一起收干净时用 `--fence-clean` / `clean_all`。Windows 的视图盘同属本条：核心在 e2e 收尾总被硬杀，`--fence-clean` 虽也清扫视图盘登记与孤儿映射，编排收尾仍先按「映射目标 == 夹具根」自行撤盘符映射并清登记（`tests/cross-platform/e2e/orchestrator.js` 的 `reclaimFixtureViewDrive`），收不干净同样改判失败。
+- 写了就必须撤回：真机测试收尾要按台账撤掉自己写下的 ACE、还原根内路径的原始安全描述符、删掉自己建过的容器 profile（`crates/kernel/src/kernel/detail/confine/`）（端到端收尾调 `--fence-clean`，它走全量的 `confine::clean_all`；单测 / 探针的夹具调 `--fence-clean-local`，它只按**这个产品根**的台账收尾、不扫全机 profile；`confine` 的 ACL 契约测试调 `confine::clean`）。**单测 teardown 不得调 `--fence-clean`**：它按 `Solomni.Agent.` 前缀删全机 profile，会误伤并行探针；作用域由 `tests/windows/probes/container.rs` 的 `local_cleanup_only_releases_its_own_fixture` 钉住。并把回收结果如实打印——不许留下没人管的痕迹。例外只有机器级（`scope=machine`）授权：它是跨会话复用的产品级只读状态，`clean` 默认保留、测试之间复用，避免每次重写祖先 ACE（真机实测约 138 秒/次）；需要连它一起收干净时用 `--fence-clean` / `clean_all`。Windows 的视图盘同属本条：核心在 e2e 收尾总被硬杀，`--fence-clean` 虽也清扫视图盘登记与孤儿映射，编排收尾仍先按「映射目标 == 夹具根」自行撤盘符映射并清登记（`tests/cross-platform/e2e/orchestrator.js` 的 `reclaimFixtureViewDrive`），收不干净同样改判失败。
 - 写 ACL 前先把记录落盘，写后核对（我们的 ACE 在不在、原有 ACE 集合有没有变少），失败就回滚；**不许用 `let _ =` 吞掉清理失败**，清不掉就返回错误；
 - 临时目录：ACL 测试与探针不在共享临时根上授父目录 ACE——在自有 base 下再套一层 `target/`，父目录就是自有 base，home 也落在 base 内，收尾删整个 base；
 - 配置：不得读取真实 `data/.home/`，不得覆盖用户设置；
@@ -63,7 +63,7 @@
 | `too_many_arguments` | `src/units/business/agentloop/engine/core_op.rs` 的 `core_operation`、`src/units/business/agentloop/engine/round.rs` 的 `converse_with`、`src/units/business/collab/service/discussion.rs` 的 `turn_with`、`src/units/business/collab/service/synthesis.rs` 的 `Execution::review`、`src/units/business/agentloop/engine/driver.rs` 的 `discussion_turn`、`src/units/business/collab/service/collab.rs` 的 `judge_clear` / `review_nodes` | 同一组参数（身份 / 工具面 / 通道 / 消息 / 出口 / 对照表 / 重填说明）：它们必须一路透传，收口成参数对象只是把参数挪个地方（`turn_with` 只服务内存测试通道） |
 | `dead_code` | `src/units/business/runtime/api.rs` 的 `WorkOps::create_work` / `exists` 与 `TurnOps::is_running` 与 `LogOps::warn` | **入站契约是发布给前端的接口面**：二进制 crate 里暂时没有生产调用点的接口方法会被 `dead_code` 误报（`is_running` 是运行态的**权威查询**——`SessionView.running` 只是事件台对账副本，最终一致；`warn` 供呈现层降级提示） |
 | `dead_code` | `src/units/business/transcript/domain/events.rs` 的 `enum SessionEvent` | 事件词汇里的字段**不全在 bin 的生产路径被读**（例如 `Push` 的 `kind` / `payload`、`Usage` 的用量与 `Rewound` 的行只被呈现层与状态派生读）；词汇就是线格式，字段随契约保留，删掉会让呈现侧拿不到事实 |
-| `dead_code` | `src/kernel/ports.rs` 的 `FenceCase` / `FenceVerdict` / `FenceGate::decide`，`src/units/business/tools/service/fence.rs` 的 `ToolFenceGate::decide` / `strict_refusal` / `unfenced_note` | 围栏裁决只在 Windows 生效；非 Windows 保留同一执行端口形状（`ProcessRunner::run` 的 `gate` 参数），调用方才不用处处按平台分叉。这些项在 Windows 生产路径使用，只在非 Windows 的 bin 目标没有调用点，`dead_code` 是误报 |
+| `dead_code` | `crates/kernel/src/kernel/ports.rs` 的 `FenceCase` / `FenceVerdict` / `FenceGate::decide`，`src/units/business/tools/service/fence.rs` 的 `ToolFenceGate::decide` / `strict_refusal` / `unfenced_note` | 围栏裁决只在 Windows 生效；非 Windows 保留同一执行端口形状（`ProcessRunner::run` 的 `gate` 参数），调用方才不用处处按平台分叉。这些项在 Windows 生产路径使用，只在非 Windows 的 bin 目标没有调用点，`dead_code` 是误报 |
 | `too_many_arguments` | `src/presentation/cli.rs` 的 `run`、`src/units/business/work/service/create.rs` 的 `guest_boot` | 转录中心入口与 guest 起停打包：会话 / 默认 / 计划 / 沙箱 / 网络是同一段语义的一组输入，收口成参数对象只是把参数挪个位置，反而让入口与线程交接更难读 |
 | `too_many_arguments` | `src/units/business/turn_state/domain/turn.rs` 的 `Turn::new`、`src/units/business/turn/turn/service/facts.rs` 的 `build_single` | 会话装配把"这一角色位的工具面 / 这一场单 agent 会话"一次说全（模块 / 沙箱 / 缺包 / 网络 / 形态 / 角色 / 档位）：`Turn::new` 是组合根注入的构造函数，`facts.rs` 取完事实后转交 `agentloop` 的装配机；收口成参数对象只是把参数挪个地方 |
 | `too_many_arguments` | `src/units/business/turn/turn/service/turn.rs` 的 `single_say` | **测试用同步入口**（`#[cfg(test)]`）：会话 / 文本 / 回合 IO / 取消 / 短暂事件出口 / 登记处 / 探针是同一段语义的同一批输入，收口成参数对象只是把它们挪个位置（同 `continue_flow` 的取舍） |
@@ -83,15 +83,15 @@
 | --- | --- | --- |
 | `src/units/business/collab/service/{collab,pump,turn_io}.rs`、`src/units/business/agentloop/engine/round.rs` | 12 | 协作状态机的 `disc` / 任务链 / 工具上下文：进入这段之前刚判过存在，`expect("disc 已确认存在")` 与其后的 `expect("上臂已判存在")` 是同一判断的延续 |
 | `src/units/business/prompt/{domain/prompt.rs,domain/refs.rs,service.rs}` | 4 | 模板变量缺失 = **装配错误**（`prompts/` 或调用方写错），不在用户输入路径上；启动即炸好过渲染出半截文案 |
-| `src/kernel/detail/process.rs` | 3 | `Command` 已声明 `Stdio::piped()`，`child.stdin` / `stdout` / `stderr` 的 `take()` 必为 `Some` |
-| `src/kernel/detail/confine/macos.rs` | 2 | `CString::new` 的两个入参是不含 NUL 的字面量与临时路径 |
+| `crates/kernel/src/kernel/detail/process.rs` | 3 | `Command` 已声明 `Stdio::piped()`，`child.stdin` / `stdout` / `stderr` 的 `take()` 必为 `Some` |
+| `crates/kernel/src/kernel/detail/confine/macos.rs` | 2 | `CString::new` 的两个入参是不含 NUL 的字面量与临时路径 |
 | `src/units/business/tools/service/systool.rs` | 1 | `pending.get(path)` 的键由上一行同一函数算出 |
 | `src/units/business/agentloop/engine/tools.rs` | 2 | 每个工具调用在上一行都被配对写入了执行结果 |
 | `src/units/business/residents/service.rs` | 1 | `running.get_mut(&k)` 的键在同一函数内刚查过存在 |
 | `src/units/business/provision/service.rs` | 3 | 三个待写路径都由同一函数 `join` 出来，必带父目录 |
 | `src/units/business/turn_state/domain/decisions.rs` | 1 | `queue.pop_front()` 前刚取过队首 |
 | `src/units/business/vm/detail/share_virtiofs.rs` | 1 | `children.last_mut()` 前刚 `push` 过 |
-| `src/kernel/detail/procs.rs` | 1 | 起进程启动线程失败即无法继续（进程级不可恢复错误） |
+| `crates/kernel/src/kernel/detail/procs.rs` | 1 | 起进程启动线程失败即无法继续（进程级不可恢复错误） |
 
 - 新增 panic 面必须同时更新本表；说不清「判据在哪一行」的，应返回 `Result`（`run-tests.js`）。
 

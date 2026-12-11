@@ -35,28 +35,28 @@ units/business/maintenance/
 
 ## 三、unsafe 与平台分叉
 
-- unsafe 只允许出现在围栏与平台后端，并在同处写明安全前提（`src/kernel/detail/confine.rs`）。
+- unsafe 只允许出现在围栏与平台后端，并在同处写明安全前提（`crates/kernel/src/kernel/detail/confine.rs`）。
 - 平台差异只允许出现在四种地方（判据：`tests/gates/structure/cfg-boundaries.js`）：
-  - **平台后端**：文件名或目录名是 `windows` / `linux` / `macos` / `unix` / `other`（如 `src/kernel/detail/process/windows.rs`、`src/kernel/detail/confine/windows/`）；
-  - **后端选择**：紧邻 `mod` / `use` / `pub use` 的 `#[cfg(...)]`（`src/kernel/detail/confine.rs` 的后端别名、`src/kernel/detail.rs` 的平台重导出）；
-  - **平台事实**：`src/kernel/domain/platform.rs`（常量与纯判断，如 `.exe` 后缀、PATH 分隔符、宿主路径大小写、`IS_WINDOWS` / `HOST_ARCH`）；
+  - **平台后端**：文件名或目录名是 `windows` / `linux` / `macos` / `unix` / `other`（如 `crates/kernel/src/kernel/detail/process/windows.rs`、`crates/kernel/src/kernel/detail/confine/windows/`）；
+  - **后端选择**：紧邻 `mod` / `use` / `pub use` 的 `#[cfg(...)]`（`crates/kernel/src/kernel/detail/confine.rs` 的后端别名、`crates/kernel/src/kernel/detail.rs` 的平台重导出）；
+  - **平台事实**：`crates/kernel/src/kernel/domain/platform.rs`（常量与纯判断，如 `.exe` 后缀、PATH 分隔符、宿主路径大小写、`IS_WINDOWS` / `HOST_ARCH`）；
   - **平台测试**：`src/tests/**`、与实现同目录的 `tests.rs`、测试项上的 `#[cfg(...)]`。
-- 公共路径（`api` / `service` / `domain` / 普通 `detail` / 呈现层 / 根）不得出现平台 `#[cfg]` 分支或 `cfg!` 表达式：差异下沉到机制后端的稳定契约，调用方只认门面函数（`src/kernel/detail/process.rs`）。
+- 公共路径（`api` / `service` / `domain` / 普通 `detail` / 呈现层 / 根）不得出现平台 `#[cfg]` 分支或 `cfg!` 表达式：差异下沉到机制后端的稳定契约，调用方只认门面函数（`crates/kernel/src/kernel/detail/process.rs`）。
 - 运行期能力差异用探针（`HostProbe` / `FenceVerdict`）表达，不用 cfg：cfg 管「这个平台有没有实现」，探针管「本机能不能用」。
 - 违反由 `structure/cfg-boundaries` 零豁免判定（`tests/gates/structure/cfg-boundaries.js`）。
 
 ## 四、跨平台机制
 
-- 路径一律用 `PathBuf` / `Path` 组件拼接：**不得把 `/` 或 `\` 写进字符串再拼**（`src/kernel/domain/path.rs`）。
-- **对外**（提示词、工具参数、回执、API）一律用 `/` 书写形式（Windows 反斜杠在 JSON 字符串里是非法转义），由 `src/kernel/domain/path.rs` 的 `slash` 统一给出。
+- 路径一律用 `PathBuf` / `Path` 组件拼接：**不得把 `/` 或 `\` 写进字符串再拼**（`crates/kernel/src/kernel/domain/path.rs`）。
+- **对外**（提示词、工具参数、回执、API）一律用 `/` 书写形式（Windows 反斜杠在 JSON 字符串里是非法转义），由 `crates/kernel/src/kernel/domain/path.rs` 的 `slash` 统一给出。
 - 编码：读严格 UTF-8、非法字节如实标注（**不猜编码**）；写一律 UTF-8；为工具子进程强制 UTF-8 环境（`src/units/business/tools/detail/sys_io.rs`）。
 - 不假设平台：不写死盘符；模块工具的命令由模块作者声明，系统 `shell` 按平台选 sh / PowerShell。
-- 平台差异按机制分后端：门面 `<机制>.rs` 零平台分支，实现落在 `<机制>/{windows,linux,macos,unix,other}.rs` 或平台目录（`src/kernel/detail/process.rs`、`src/kernel/detail/confine/`）；共享常量与纯事实只在 `src/kernel/domain/platform.rs`。cfg 的位置由 `structure/cfg-boundaries` 零豁免判定（本文第三节）。
+- 平台差异按机制分后端：门面 `<机制>.rs` 零平台分支，实现落在 `<机制>/{windows,linux,macos,unix,other}.rs` 或平台目录（`crates/kernel/src/kernel/detail/process.rs`、`crates/kernel/src/kernel/detail/confine/`）；共享常量与纯事实只在 `crates/kernel/src/kernel/domain/platform.rs`。cfg 的位置由 `structure/cfg-boundaries` 零豁免判定（本文第三节）。
 - 某平台没有接入的部分**就是没有**——文档与界面照实说。
 
 ## 五、错误与日志
 
-- 可恢复失败返回错误并带上上下文，不用 `panic` / `expect` 走正常路径（`src/kernel/api.rs` 的错误类型）。
+- 可恢复失败返回错误并带上上下文，不用 `panic` / `expect` 走正常路径（`crates/kernel/src/kernel/api.rs` 的错误类型）。
 - 用户可见提示与日志遵循日志契约（[state.md](state.md) 的「运行日志」）。
 
 ## 六、依赖与供应链

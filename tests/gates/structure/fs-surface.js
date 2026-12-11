@@ -2,7 +2,7 @@
  * 文件面门禁：写盘只有一处实现。
  * 判据：`src/` 下全部 .rs 的生产代码（剔除 `#[cfg(test)] mod` 与注释 / 字面量）里出现 `std::fs` 的变更原语
  *   或自己开写句柄（`File::create` / `OpenOptions::new`），且文件不在白名单，即失败。零豁免、没有基线文件可销账。
- * 白名单：`src/kernel/`（机制本体：`detail/fs.rs` 的写与事务、`detail/unpack.rs` 的流式解包、`detail/fs_meta.rs` 的属性位）。
+ * 白名单：`crates/kernel/src/kernel/`（机制本体：`detail/fs.rs` 的写与事务、`detail/unpack.rs` 的流式解包、`detail/fs_meta.rs` 的属性位）。
  * 不管：`std::fs::read*` / `metadata` / `read_dir` / `symlink_metadata` 这类**读**原语（读不产生版本、不需要锁），
  *   以及 `kernel::api::fs` 面里的 `write` / `transact` / `stream_into` / `remove_tree` / `move_file` / `copy_file` / `ensure_dir`。
  * 反的是"各处自己拼原子写、自己拼锁、自己判越界"，不是禁用这些名字——写什么、准不准写留在调用方与策略。
@@ -19,7 +19,7 @@ const FS_PRIM =
   "(write|rename|remove_file|remove_dir|remove_dir_all|create_dir|create_dir_all|copy|hard_link|set_permissions|soft_link|symlink)";
 
 /** 允许自己写盘的面：内核机制本体。 */
-const ALLOWED_PREFIXES = ["src/kernel/"];
+const ALLOWED_PREFIXES = ["crates/kernel/src/kernel/"];
 
 /** 测试专用文件（`#[cfg(test)]` 挂着的外置测试模块）不进判据：它们的 `std::fs` 是夹具。 */
 const TEST_FILE = /(^|\/)(tests(\/|\.rs$)|test\.rs$)|_tests\.rs$/;
@@ -81,7 +81,7 @@ function fsSurface(root) {
   return {
     problems,
     notes: [
-      "文件面：扫了 " + scanned + " 个生产源文件（已剔除测试模块与注释），自己写盘的面只有 src/kernel/",
+      "文件面：扫了 " + scanned + " 个生产源文件（已剔除测试模块与注释），自己写盘的面只有 crates/kernel/src/kernel/",
     ],
   };
 }

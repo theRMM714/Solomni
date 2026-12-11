@@ -36,7 +36,7 @@
 ## 改动本单元时必须同步
 
 - 新增 / 删除码 → `kernel::contracts::note` 的 `codes` 与 `catalog_covers_every_code` 用例。
-- 改渲染入口 → 内核的 `render` 槽（`src/kernel/domain/render.rs`）与两处安装点（`main` / `guard`）。
+- 改渲染入口 → 内核的 `render` 槽（`crates/kernel/src/kernel/domain/render.rs`）与两处安装点（`main` / `guard`）。
 - 改语言协商 → `REGISTRY_SPEC.md` 的 `lang` 字段与设置页。
 
 ## 本目录

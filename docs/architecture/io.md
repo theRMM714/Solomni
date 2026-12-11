@@ -1,7 +1,7 @@
 <!-- docs-template: spec -->
 # IO：原语清单与唯一实现
 > 定位：IO 面的唯一权威：哪些东西算 IO、各自只有哪一份实现、谁可以取。
-> 效力：规范｜核对：2026-11-30｜依据：`src/kernel/api.rs`、`src/kernel/detail/io/`、`src/kernel/detail/io/admit.rs`、`tests/gates/structure/io-owners.js`
+> 效力：规范｜核对：2026-11-30｜依据：`crates/kernel/src/kernel/api.rs`、`crates/kernel/src/kernel/detail/io/`、`crates/kernel/src/kernel/detail/io/admit.rs`、`tests/gates/structure/io-owners.js`
 
 ## 适用与判据
 - 新增副作用、新增网络或进程代码前读本文；违反由 `structure/io-owners`、`structure/env-surface`、`structure/fs-surface`、`structure/process-surface`、`structure/capability-internal`、`structure/disk-owners` 判。
@@ -15,19 +15,19 @@
 ## 二、原语清单
 | 类别 | 唯一实现 | 取用面 | 直接调用的例外 |
 | --- | --- | --- | --- |
-| 出站网络（TLS 策略、代理预算） | `src/kernel/detail/io/net/backend.rs`（平台分叉在 `src/kernel/detail/io/net/backend/unix.rs` 与 `src/kernel/detail/io/net/backend/windows.rs`）、`src/kernel/detail/io/net/outbound.rs` | `kernel::api::net`：`agent` / `configure_reqwest` / `tls_backend` | `src/units/business/llm/detail/http_stream.rs` 自建 `reqwest::Client`（流式必须 async），TLS 仍经 `configure_reqwest` |
-| IO 并发准入 | `src/kernel/detail/io/admit.rs` | `kernel::api::admit`：出站取名额 `acquire_outbound`、装配 `install` 与快照 `snapshot`；进程与回环的名额由内核机制在调用点内部取 | 无：出站通道、工具进程、宿主程序与回环都在调用点取名额 |
-| 入站回环 HTTP | `src/kernel/detail/io/net/loopback.rs` | `kernel::api::net`：`serve` → `Loopback`（`port` / `url` / `stop`），handler 收 `Call` 回 `Answer`；`serve` 要一个 `purpose`（端口登记与准入 owner） | 无：屏与单元都走这个面 |
-| 回环 TCP | `src/kernel/detail/io/net/tcp.rs` | `kernel::api::net`：`reserve_port` / `await_loopback` | 内核中继 `src/kernel/detail/container/windows/relay.rs` 绑 `127.0.0.2`（同一条回环上的另一个地址），`dial` 不外露 |
-| 进程环境 | `src/kernel/detail/io/env.rs` | `kernel::api::env`：`var` / `temp_dir` / `current_exe`（其余访问器只在核心里用） | `src/main.rs`、`src/entry/`、`src/presentation/`：启动参数与终端能力探测是原始输入，不收 |
-| 本机时间 | `src/kernel/detail/clock.rs` | `kernel::api::clock`：`now_secs` / `now_nanos` / `local_stamp` | 无：`domain` 自己取时即门禁失败 |
-| 字符设备（终端事实） | `src/kernel/detail/tty.rs` | `kernel::api::tty`：`is_tty` / `size` / `is_dumb` | 无：入口与呈现层不再自己 `IsTerminal` / 读 `TERM` |
-| 长驻子进程 | `src/kernel/detail/procs/spawn.rs` 与 `src/kernel/detail/procs/daemon.rs` | `kernel::api::process`：`spawn`（`Spawn` → `Daemon`） | 一次性工具进程走 `ProcessRunner` 端口（围栏 + trace + 截断），不走 `spawn` |
-| 文件写入（锁、旧版本比对、暂存与发布） | `src/kernel/detail/fs.rs`（锁在 `src/kernel/detail/lock.rs`） | `kernel::api::fs`：`write` / `write_private` / `append` / `stream_into` / `transact_with` / `ensure_dir` / `remove_tree` / `copy_file` / `move_file` / `within`，锁目录经 `install_lock_space` 装一次 | 无：单元写盘一律经这个面（`structure/fs-surface`） |
-| 一次性宿主程序 | `src/kernel/detail/process.rs` 的 `run_to_end` | `kernel::api::process`：`run_to_end`（`Run` → `Done`） | 会话内的执行走 `sandbox` 的执行端口，不走这里（`structure/process-surface`） |
+| 出站网络（TLS 策略、代理预算） | `crates/kernel/src/kernel/detail/io/net/backend.rs`（平台分叉在 `crates/kernel/src/kernel/detail/io/net/backend/unix.rs` 与 `crates/kernel/src/kernel/detail/io/net/backend/windows.rs`）、`crates/kernel/src/kernel/detail/io/net/outbound.rs` | `kernel::api::net`：`agent` / `configure_reqwest` / `tls_backend` | `src/units/business/llm/detail/http_stream.rs` 自建 `reqwest::Client`（流式必须 async），TLS 仍经 `configure_reqwest` |
+| IO 并发准入 | `crates/kernel/src/kernel/detail/io/admit.rs` | `kernel::api::admit`：出站取名额 `acquire_outbound`、装配 `install` 与快照 `snapshot`；进程与回环的名额由内核机制在调用点内部取 | 无：出站通道、工具进程、宿主程序与回环都在调用点取名额 |
+| 入站回环 HTTP | `crates/kernel/src/kernel/detail/io/net/loopback.rs` | `kernel::api::net`：`serve` → `Loopback`（`port` / `url` / `stop`），handler 收 `Call` 回 `Answer`；`serve` 要一个 `purpose`（端口登记与准入 owner） | 无：屏与单元都走这个面 |
+| 回环 TCP | `crates/kernel/src/kernel/detail/io/net/tcp.rs` | `kernel::api::net`：`reserve_port` / `await_loopback` | 内核中继 `crates/kernel/src/kernel/detail/container/windows/relay.rs` 绑 `127.0.0.2`（同一条回环上的另一个地址），`dial` 不外露 |
+| 进程环境 | `crates/kernel/src/kernel/detail/io/env.rs` | `kernel::api::env`：`var` / `temp_dir` / `current_exe`（其余访问器只在核心里用） | `src/main.rs`、`src/entry/`、`src/presentation/`：启动参数与终端能力探测是原始输入，不收 |
+| 本机时间 | `crates/kernel/src/kernel/detail/clock.rs` | `kernel::api::clock`：`now_secs` / `now_nanos` / `local_stamp` | 无：`domain` 自己取时即门禁失败 |
+| 字符设备（终端事实） | `crates/kernel/src/kernel/detail/tty.rs` | `kernel::api::tty`：`is_tty` / `size` / `is_dumb` | 无：入口与呈现层不再自己 `IsTerminal` / 读 `TERM` |
+| 长驻子进程 | `crates/kernel/src/kernel/detail/procs/spawn.rs` 与 `crates/kernel/src/kernel/detail/procs/daemon.rs` | `kernel::api::process`：`spawn`（`Spawn` → `Daemon`） | 一次性工具进程走 `ProcessRunner` 端口（围栏 + trace + 截断），不走 `spawn` |
+| 文件写入（锁、旧版本比对、暂存与发布） | `crates/kernel/src/kernel/detail/fs.rs`（锁在 `crates/kernel/src/kernel/detail/lock.rs`） | `kernel::api::fs`：`write` / `write_private` / `append` / `stream_into` / `transact_with` / `ensure_dir` / `remove_tree` / `copy_file` / `move_file` / `within`，锁目录经 `install_lock_space` 装一次 | 无：单元写盘一律经这个面（`structure/fs-surface`） |
+| 一次性宿主程序 | `crates/kernel/src/kernel/detail/process.rs` 的 `run_to_end` | `kernel::api::process`：`run_to_end`（`Run` → `Done`） | 会话内的执行走 `sandbox` 的执行端口，不走这里（`structure/process-surface`） |
 | 盘 | `src/units/pure/layout/domain.rs` 的访问器 + 主人单元 | `kernel::api::layout` 与主人单元的 `api` / 端口 | 主人表在 `tests/gates/structure/disk-owners.js`，一块盘一个主 |
 
-- **TLS 只有一份决策**：ureq 与 reqwest 两条通道共用 `src/kernel/detail/io/net/backend.rs` 的平台判断；不合并传输——流式必须 async，统一的是策略与事实，不是传输栈。
+- **TLS 只有一份决策**：ureq 与 reqwest 两条通道共用 `crates/kernel/src/kernel/detail/io/net/backend.rs` 的平台判断；不合并传输——流式必须 async，统一的是策略与事实，不是传输栈。
 - **长驻进程的界面**：`Spawn` 带 program / args / cwd / env / 三路流 / 尾行 / 回声 / purpose / owner / marker / 账本，`spawn` 一次办完进程组长、父死子亡、长命线程、stderr 常驻抽干与入账；`Daemon` 给 `try_wait` / `wait_exit` / `stderr_tail` / `take_stdin` / `take_stdout` / `stop`，丢掉即收掉。
 - **入站服务只绑回环**：`serve` 固定 `127.0.0.1`，请求体有界，坏 body 由机制直接回 400；每请求一条线程，长轮询不挡别的请求。
 - **时间分两种**：时刻（`kernel::api::clock`）与耗时（`Instant`，由调用方传进来）。
@@ -43,7 +43,7 @@
 - 认单元名一律走 `tests/gates/structure/unitpath.js`（`unitOfPath` / `unitOfModule` / `unitDir` / `unitPrefix`），禁止按路径位次假设。
 
 ## 四、并发准入
-- 出站请求先取名额再发：`kernel::api::admit::acquire_outbound(lane, owner, &wait)` 交一个 RAII `Permit`，丢掉即还；机制在 `src/kernel/detail/io/admit.rs`。模型流式 / 非流式与模型目录走交互车道（owner `llm:<host>`），补齐、下载与自检走后台车道（owner `provision` / `probe`）。
+- 出站请求先取名额再发：`kernel::api::admit::acquire_outbound(lane, owner, &wait)` 交一个 RAII `Permit`，丢掉即还；机制在 `crates/kernel/src/kernel/detail/io/admit.rs`。模型流式 / 非流式与模型目录走交互车道（owner `llm:<host>`），补齐、下载与自检走后台车道（owner `provision` / `probe`）。
 - 两条车道：交互可用满上限；后台最多占后台份额；有交互在排队时，新后台请求不拿名额，已在跑的不抢占。
 - 一次性工具进程（`ProcTools` 的 `run` / `run_shell`）在准备围栏前取交互名额，owner 取租约（空则 agent）：拒绝时连围栏准备都不做；等待者可被本次执行的停止位打断。长驻 daemon 不占这份配额（它们由 `max_guests` 与结构上限约束）。
 - 宿主程序经 `run_to_end` 走后台名额（后台份额取 `limits.processes` 的一半，至少 1），owner 由调用点给（`provision` / `guest-image` / `vm` / `storage`）。
@@ -59,7 +59,7 @@
 
 ## 检查
 - 唯一实现与调用点 → `structure/io-owners`（类别表在本门禁里，命中即失败）。
-- 环境读取面 → `structure/env-surface`；文件写入与宿主程序 → `structure/fs-surface` / `structure/process-surface`（都只许落 `src/kernel/`，单元经 `kernel::api::fs` 与 `kernel::api::process`）；单元内 IO 与 domain 取时 → `structure/capability-internal`。
+- 环境读取面 → `structure/env-surface`；文件写入与宿主程序 → `structure/fs-surface` / `structure/process-surface`（都只许落 `crates/kernel/src/kernel/`，单元经 `kernel::api::fs` 与 `kernel::api::process`）；单元内 IO 与 domain 取时 → `structure/capability-internal`。
 - 盘面归属 → `structure/disk-owners`；内核不出现产品名 → `structure/kernel-products`。
 - 依赖边与环 → `structure/layers` 与 `structure/dependency`，可读的地图见 [dependency-map.md](dependency-map.md)。
 

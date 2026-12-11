@@ -41,7 +41,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 ```
 
 - **目录保留名**（`work` / `children` / `.proxy` / `.work`）的名单在 `systools/names.yaml`：布局一改就改表，代码里不硬编码。
-- **缺省名由后端派生**：没显式给名字时，会话名 = 预设 id + 本机到分钟的时间戳（如 `single-20261124-2053`）；没有预设 id 就退到 `work`；子会话是 `<父名>--<角色名>`，不另起时间戳。显式给了名字才用它，重名一律带 `-2` / `-3` 尾号（`src/units/business/runtime/service/action.rs` 的 `derived_session_name` + `unique_work_name`，时间戳来自 `src/kernel/detail/clock.rs` 的 `local_stamp`）。
+- **缺省名由后端派生**：没显式给名字时，会话名 = 预设 id + 本机到分钟的时间戳（如 `single-20261124-2053`）；没有预设 id 就退到 `work`；子会话是 `<父名>--<角色名>`，不另起时间戳。显式给了名字才用它，重名一律带 `-2` / `-3` 尾号（`src/units/business/runtime/service/action.rs` 的 `derived_session_name` + `unique_work_name`，时间戳来自 `crates/kernel/src/kernel/detail/clock.rs` 的 `local_stamp`）。
 - `meta.yaml` 的 `agents` 是名单的唯一真相（代拟路径在用户确认那一刻写回）；`sandbox` 段是执行环境的唯一真相（策略 id / 定版 `pins` / 不透明 `params`，缺段按默认读回），`facts` 段是它解出来的事实快照（哪一侧、客机名与系统架构；改声明时同一次重算）。会话级权限层在 `permission.ceiling`（根）/ `permission.narrowing`（子）。约定文档名单在 `context_docs`（工作根持有、子会话沿根继承）：建会话时从创建入参或登记处默认解析出**一份具体名单**落盘，之后改登记处不回溯这条会话，空 = 不注入任何约定文档。
 - agent 会话**在第一个讨论回合按需建**（名单确认时不预建），命名 `<工作>--<agent>`。
 - agent 会话是**普通会话**：独立上下文、独立转录、独立围栏，复用同一套会话机制；**不新增会话类型**。
@@ -192,7 +192,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 ### 请用户裁决：一个形状，一条队，两种时序
 
 - **任何需要用户裁决的 yes/no 都走同一条通道**：核心请用户定的事（名单确认 / 开始讨论 / 请教 / 方案待审 / 节点没过）与工具层自己发起的一类（例如围栏这一环装不上）。
-- 形状只有一种：`kernel::Ask`（`src/kernel/contracts/types.rs`）——`role` / `name`（谁在问）、`title` / `body` / `detail`（问什么）、`options`（有序的 `{id, label}`）、`kind` 与 `payload`（哪一类关、机制自己解释的材料）、`notes`（稳定码 + 类型化参数）。发起方填形状，通道不解释内容。
+- 形状只有一种：`kernel::Ask`（`crates/kernel/src/kernel/contracts/types.rs`）——`role` / `name`（谁在问）、`title` / `body` / `detail`（问什么）、`options`（有序的 `{id, label}`）、`kind` 与 `payload`（哪一类关、机制自己解释的材料）、`notes`（稳定码 + 类型化参数）。发起方填形状，通道不解释内容。
 - 后端只有一份队列实现（`Gates`，`src/units/business/turn_state/domain/decisions.rs`），前端只有一种渲染。
 
 > **接入范围**：核心的每一关与工具层的提问（`kernel::ports::AskUser`）都走同一条队：卡、回答与作废都落盘，重启按转录整队重建；
@@ -317,7 +317,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - **面分两份，各有各的读者**：**声明面**（`SeatFace.declared`）整场会话逐字节不变，进请求体的工具声明槽与恒定工具块；**放行面**（`SeatFace.allowed`）随回合给，是执行校验与拒绝回执的唯一判据。为什么必须这样分：声明槽与 `messages[1]` 都在整段对话之前，属**位置绑定的前缀缓存**——改一个字节就让已发出的对话全部重付（实测：改 `messages[1]` 或往 `tools` 尾部加一件，15.3k token 的命中率从 99.6% 掉到 0%–7.5%；在尾部追加两条消息仍 99.6%，判据用例 `src/tests/tools/face.rs` 的 `the_declaration_face_survives_a_narrower_seat`）。
 - 所以每回合的注入是三块：**L0 身份块**（会话级）、**L1 恒定工具块**（按声明面渲：信封通道列工具与参数，原生通道只留 patch 这类声明写不出的东西）、以及排在**历史之后**的**回合事实块**（这一席怎么运转 + 这一刻真能调哪些 id）。**整本工具总表不进提示词**，声明里也不出现总表——声明的是这一会话装配得到的那一份（细则见 [tools-and-roles.md](../tools/tools-and-roles.md) 二、三与 [prompts.md](../prompt/prompts.md) 四）。
 - 工具来源（src/units/business/session_model/domain/tools.rs 的 `ToolSource`）**各自交 id**：agent 按能力组交文件面与执行面、module 交限定 id、loop 交当前这一回合（段 + 参与者）的机制动作、workspace 交 `work_*`、profile 交会话类型声明的系统工具；装配期再按流程段的 `deny` 把抑制的整组能力从**放行面**里删掉（`assemble` 的 `suppress`），**声明面不删**——被抑制的照样声明、调用时由授权层拒；两面由**同一台装配机**一次交出（src/units/business/agentloop/domain/assemble.rs 的 `assemble` → `FaceInput` / `SeatFace`，实现见 `sources.rs`）：发放（提示词块与原生声明槽）与越权校验同出一份清单，代码里不另写名单。回合只携带**段与角色**（`TurnRun.loop_id` / `TurnRun.role`）：每回合驱动换身份时由会话现拼这一身份的面并还原（AgentSession::enter_identity → MemberTools::enter_identity）；节点 / 单 agent 回合在准备段就把身份装进会话，不沿用会话出生时的面（见 [tools-and-roles.md](../tools/tools-and-roles.md) 三）。
-- **派发三类来源同一条路径**：这一回合的工具面里，系统工具走 `ToolExec::run_builtin`，模块工具走 `dispatch_external`，**核心自有工具**（代理工具等）问注入的 `ToolHandler` 谁认领它——三类同一条路径（`src/kernel/ports.rs` 的 `ToolHandler`，见 [architecture/README.md](../architecture/README.md) §二）。加一类工具只注册一个 handler，不改循环。
+- **派发三类来源同一条路径**：这一回合的工具面里，系统工具走 `ToolExec::run_builtin`，模块工具走 `dispatch_external`，**核心自有工具**（代理工具等）问注入的 `ToolHandler` 谁认领它——三类同一条路径（`crates/kernel/src/kernel/ports.rs` 的 `ToolHandler`，见 [architecture/README.md](../architecture/README.md) §二）。加一类工具只注册一个 handler，不改循环。
 
 ### 四之一、会话参数与对话分开
 

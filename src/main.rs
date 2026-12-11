@@ -5,7 +5,7 @@
 
 mod entry;
 mod guard;
-mod kernel;
+pub use solomni_kernel::kernel;
 mod presentation;
 mod units;
 

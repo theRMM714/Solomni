@@ -1,6 +1,6 @@
 # Windows 平台的缺口账（当前状态：条目存在 = 这条测试还没有；补上就删条目）。
 #
-# 授权与撤权的真效果已在真机验收——src/kernel/detail/confine/windows/tests.rs 的
+# 授权与撤权的真效果已在真机验收——crates/kernel/src/kernel/detail/confine/windows/tests.rs 的
 # grants_are_written_when_the_environment_allows_it 与 revoke_removes_the_container_ace_from_the_given_roots
 # 在 windows-latest 上真跑（写了真 ACE、撤权后 ACE 消失）。环境性跳过以 [探针] 进报告的 envSkips，
 # 不可能伪装成验过。下面列出的是**还没有**的那几条。

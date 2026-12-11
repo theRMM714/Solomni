@@ -28,7 +28,7 @@ function isBackendFile(r) {
 function isAllowedFile(r) {
   if (r === "src/tests.rs" || r.startsWith("src/tests/")) return true;
   if (r.endsWith("/tests.rs")) return true;
-  if (r === "src/kernel/domain/platform.rs") return true;
+  if (r === "crates/kernel/src/kernel/domain/platform.rs") return true;
   return isBackendFile(r);
 }
 

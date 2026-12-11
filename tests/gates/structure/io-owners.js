@@ -13,7 +13,7 @@ const { rel } = require("../../lib/fsutil.js");
 const { stripTestModules } = require("./dependency.js");
 const { maskComments } = require("../../lib/rust-mask.js");
 
-const NET = "src/kernel/detail/io/net";
+const NET = "crates/kernel/src/kernel/detail/io/net";
 
 /** 类别表：特征 → 唯一实现 → 逐条写明的例外。 */
 const RULES = [
@@ -22,9 +22,9 @@ const RULES = [
     pattern: /TcpListener::bind|tiny_http::Server/g,
     impl: [NET + "/loopback.rs", NET + "/tcp.rs"],
     allow: {
-      "src/kernel/detail/container/windows/relay.rs":
+      "crates/kernel/src/kernel/detail/container/windows/relay.rs":
         "容器内回环中继绑 127.0.0.2（同一条回环上的另一个地址），不是产品端口",
-      "src/kernel/detail/container/linux.rs":
+      "crates/kernel/src/kernel/detail/container/linux.rs":
         "容器内回环中继在 netns 里绑 127.0.0.2（工具侧口径与 Windows 一致），不是产品端口",
     },
   },

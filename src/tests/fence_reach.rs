@@ -53,7 +53,7 @@ fn fence_reach_for_external_harness() {
     .expect("写读取脚本");
 
     let runner = ProcTools::new(exe, root.join("home"), AclStep::NotApplicable);
-    let fence = FencePlan::standalone(&module, None, None);
+    let fence = crate::units::business::tools::api::plan_standalone(&module, None, None);
     let policy = FenceRunPolicy {
         require_fs: true,
         allow_degraded: false,

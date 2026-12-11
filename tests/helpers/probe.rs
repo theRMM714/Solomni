@@ -1,14 +1,14 @@
 //! 目的：供跨平台与平台探针共用、不依赖 crate 内部类型的命令行协议驱动工具。
 //! 管：bin/scratch/job_json/runtime_env/fenced_command/spawn_fenced/run_launcher/verify_fence/verdict/python 等辅助。
 //! 不管：crate 内部类型；只用命令行协议驱动被测二进制。
-//! 联动：tests/cross-platform/、tests/linux/、tests/macos/、tests/windows/、src/kernel/detail/confine/。
+//! 联动：tests/cross-platform/、tests/linux/、tests/macos/、tests/windows/、crates/kernel/src/kernel/detail/confine/。
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-/// 目的：围栏装不上时的退出码（与 src/kernel/detail/confine.rs 的 FENCE_FAILED 一致）。
+/// 目的：围栏装不上时的退出码（与 crates/kernel/src/kernel/detail/confine.rs 的 FENCE_FAILED 一致）。
 pub const FENCE_FAILED: i32 = 111;
 
 /// 目的：被测二进制（cargo 保证它在跑集成测试前已构建）。
@@ -429,7 +429,7 @@ pub fn run_launcher_events_plain(spec: &str, command: &str) -> (Option<i32>, Fen
 /// 约束：`pre_exec` 里只许系统调用（fork 之后可能还有别的线程在跑），所以过滤器数组提前备好；
 ///   装不上 = 造不出受限现场，让 `spawn` 直接失败并响亮报错，绝不降级成跳过。
 ///   为拿到跨 fork 的稳定指针这里 `Box::leak` 了几条指令（几十字节），测试进程退出即回收。
-/// 形状参照：`src/kernel/detail/confine/linux.rs` 的 `network_filter`（同一套 BPF 编码）。
+/// 形状参照：`crates/kernel/src/kernel/detail/confine/linux.rs` 的 `network_filter`（同一套 BPF 编码）。
 #[cfg(target_os = "linux")]
 fn deny_namespaces(cmd: &mut Command) {
     use std::os::unix::process::CommandExt;
@@ -687,7 +687,7 @@ pub fn unenforced(events: &FenceEvents, piece: &str) -> bool {
     }
 }
 
-/// 目的：测试专用的自检注入开关（与 src/kernel/detail/confine.rs 的 SELFCHECK_FAIL_FLAG 一致）。
+/// 目的：测试专用的自检注入开关（与 crates/kernel/src/kernel/detail/confine.rs 的 SELFCHECK_FAIL_FLAG 一致）。
 ///   打开它 = 让机制验证确定性地报「本机不允许」，用来覆盖那条正常 runner 上碰不到的分支。
 pub const SELFCHECK_FAIL_FLAG: &str = "SOLOMNI_FENCE_SELFCHECK_FAIL";
 

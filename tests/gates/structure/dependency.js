@@ -50,7 +50,7 @@ function direction(root) {
     if (r === "src/presentation.rs" || r.startsWith("src/presentation/")) return "presentation";
     // 程序入口层：组合根 + 机器可读探针 + 围栏守门进程 + 入口层共用机制。它依赖所有人，任何人都不许依赖它。
     if (r === "src/main.rs" || r === "src/entry.rs" || r === "src/guard.rs" || r.startsWith("src/entry/") || r.startsWith("src/guard/")) return "entry";
-    if (r === "src/kernel.rs" || r.startsWith("src/kernel/")) return "kernel";
+    if (r === "crates/kernel/src/kernel.rs" || r.startsWith("crates/kernel/src/kernel/")) return "kernel";
     if (r === "src/units.rs" || r.startsWith("src/units/")) return "units";
     if (r === "src/tests.rs" || r.startsWith("src/tests/")) return "tests";
     if (r === "src/main.rs") return "main";

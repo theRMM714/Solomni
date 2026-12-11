@@ -162,15 +162,17 @@ fn linux_baseline_covers_dns_and_ca_paths() {
 /// 目的：围栏按固定规则推——私有区 + 模块私有区可写，模块源码目录只读，共享区永不进围栏。
 #[test]
 fn fence_spec_grants_fixed_surfaces() {
-    use crate::kernel::api::fence::{Access, FencePlan, Reach};
+    use crate::kernel::api::fence::{Access, Reach};
     let mut sb = test_sandbox("a1", &[]);
     let module = abs(&["mods", "data"]);
     sb.modules.insert("data".to_string(), module.clone());
     sb.module_data
         .insert("data".to_string(), module.join("userdata"));
 
-    let session =
-        FencePlan::for_session(&sb, crate::kernel::api::fence::NetPolicy::from_flag(false));
+    let session = crate::units::business::tools::api::plan_for_session(
+        &sb,
+        crate::kernel::api::fence::NetPolicy::from_flag(false),
+    );
     assert!(
         session.paths(Access::Read, Reach::Tree).contains(&module),
         "模块目录对 agent 只读"
@@ -192,25 +194,31 @@ fn fence_spec_grants_fixed_surfaces() {
     assert!(!session.net.on(), "离线档不给网络");
 
     // 一次调用：模块工具带上该模块的 userdata；不带模块就不给。
-    let call = FencePlan::for_call(&sb, Some("data"), &session);
+    let call = crate::units::business::tools::api::plan_for_call(&sb, Some("data"), &session);
     assert!(call.write_roots().contains(&module.join("userdata")));
     assert!(call.write_roots().contains(&sb.private));
     assert!(!call.write_roots().contains(&module));
     assert!(!call.paths(Access::Read, Reach::Tree).contains(&sb.shared));
-    let call = FencePlan::for_call(&sb, None, &session);
+    let call = crate::units::business::tools::api::plan_for_call(&sb, None, &session);
     assert!(!call.write_roots().contains(&module.join("userdata")));
     assert!(call.paths(Access::Read, Reach::Tree).contains(&module));
 
     // 网络只由创建时解析的 AccessPlan 决定：围栏自己不再读权限档或全局开关。
     assert!(
-        FencePlan::for_session(&sb, crate::kernel::api::fence::NetPolicy::from_flag(true))
-            .net
-            .on()
+        crate::units::business::tools::api::plan_for_session(
+            &sb,
+            crate::kernel::api::fence::NetPolicy::from_flag(true)
+        )
+        .net
+        .on()
     );
     assert!(
-        !FencePlan::for_session(&sb, crate::kernel::api::fence::NetPolicy::from_flag(false))
-            .net
-            .on()
+        !crate::units::business::tools::api::plan_for_session(
+            &sb,
+            crate::kernel::api::fence::NetPolicy::from_flag(false)
+        )
+        .net
+        .on()
     );
 }
 
@@ -218,7 +226,7 @@ fn fence_spec_grants_fixed_surfaces() {
 /// 约束：基线与 shell 调用永远不给（共享区默认对围栏进程不可达）；只读意味着写面一点都不变。
 #[test]
 fn workspace_read_grant_follows_the_module_declaration() {
-    use crate::kernel::api::fence::{Access, FencePlan, Reach};
+    use crate::kernel::api::fence::{Access, Reach};
     use crate::units::business::workbench::api::ModuleAccess;
     let mut sb = test_sandbox("a1", &["data", "other"]);
     sb.module_data
@@ -226,14 +234,14 @@ fn workspace_read_grant_follows_the_module_declaration() {
     let net = crate::kernel::api::fence::NetPolicy::from_flag(false);
 
     // 未声明：会话并集与按次围栏都没有共享区。
-    let session = FencePlan::for_session(&sb, net.clone());
+    let session = crate::units::business::tools::api::plan_for_session(&sb, net.clone());
     assert!(
         !session
             .paths(Access::Read, Reach::Tree)
             .contains(&sb.shared),
         "没有模块声明读共享区：会话并集不该出现它"
     );
-    let call = FencePlan::for_call(&sb, Some("data"), &session);
+    let call = crate::units::business::tools::api::plan_for_call(&sb, Some("data"), &session);
     assert!(
         !call.paths(Access::Read, Reach::Tree).contains(&sb.shared),
         "未声明就不授共享区：{:?}",
@@ -249,14 +257,14 @@ fn workspace_read_grant_follows_the_module_declaration() {
             net_off: true,
         },
     );
-    let session = FencePlan::for_session(&sb, net);
+    let session = crate::units::business::tools::api::plan_for_session(&sb, net);
     assert!(
         session
             .paths(Access::Read, Reach::Tree)
             .contains(&sb.shared),
         "会话并集要覆盖可能签发过的只读授予"
     );
-    let call = FencePlan::for_call(&sb, Some("data"), &session);
+    let call = crate::units::business::tools::api::plan_for_call(&sb, Some("data"), &session);
     assert!(
         call.paths(Access::Read, Reach::Tree).contains(&sb.shared),
         "声明了才授共享区只读：{:?}",
@@ -266,21 +274,24 @@ fn workspace_read_grant_follows_the_module_declaration() {
         !call.write_roots().contains(&sb.shared),
         "只读：写面不变（写共享区走 work_commit）"
     );
-    let other = FencePlan::for_call(&sb, Some("other"), &session);
+    let other = crate::units::business::tools::api::plan_for_call(&sb, Some("other"), &session);
     assert!(
         !other.paths(Access::Read, Reach::Tree).contains(&sb.shared),
         "别的模块的调用不带这条授予"
     );
-    let shell = FencePlan::for_call(&sb, None, &session);
+    let shell = crate::units::business::tools::api::plan_for_call(&sb, None, &session);
     assert!(
         !shell.paths(Access::Read, Reach::Tree).contains(&sb.shared),
         "shell 调用永远不授共享区"
     );
 
     // 声明断网：那一场调用的网络档收到 Off —— 会话更宽也收窄，别处照会话。
-    let wide = FencePlan::for_session(&sb, crate::kernel::api::fence::NetPolicy::from_flag(true));
+    let wide = crate::units::business::tools::api::plan_for_session(
+        &sb,
+        crate::kernel::api::fence::NetPolicy::from_flag(true),
+    );
     assert!(wide.net.on(), "前提：会话放行网络");
-    let call = FencePlan::for_call(&sb, Some("data"), &wide);
+    let call = crate::units::business::tools::api::plan_for_call(&sb, Some("data"), &wide);
     assert!(
         !call.net.on(),
         "声明 net: off 的模块，它那次调用必须断网（只能收窄）"
@@ -293,9 +304,9 @@ fn workspace_read_grant_follows_the_module_declaration() {
             net_off: false,
         },
     );
-    let other = FencePlan::for_call(&sb, Some("other"), &wide);
+    let other = crate::units::business::tools::api::plan_for_call(&sb, Some("other"), &wide);
     assert!(other.net.on(), "没声明断网的模块照会话");
-    let shell = FencePlan::for_call(&sb, None, &wide);
+    let shell = crate::units::business::tools::api::plan_for_call(&sb, None, &wide);
     assert!(shell.net.on(), "shell 调用不受模块声明约束");
 }
 
@@ -305,7 +316,7 @@ fn workspace_read_grant_follows_the_module_declaration() {
 ///   这是 plain×vm / plain×host 成立的围栏层证据；真机收窄由三平台探针给。
 #[test]
 fn plain_bench_fences_the_shared_tree_as_a_writable_home() {
-    use crate::kernel::api::fence::{Access, FencePlan, NetPolicy, Reach};
+    use crate::kernel::api::fence::{Access, NetPolicy, Reach};
     use crate::units::business::workbench::api::ModuleAccess;
     let mut sb = test_sandbox("a1", &["data"]);
     // plain：私有根折叠进共享树（seats.rs 单树直写）。
@@ -323,7 +334,7 @@ fn plain_bench_fences_the_shared_tree_as_a_writable_home() {
     );
     let net = NetPolicy::from_flag(false);
 
-    let session = FencePlan::for_session(&sb, net.clone());
+    let session = crate::units::business::tools::api::plan_for_session(&sb, net.clone());
     assert_eq!(session.home, sb.shared, "plain：HOME/TEMP 落在共享树");
     assert!(
         session.write_roots().contains(&sb.shared),
@@ -336,7 +347,7 @@ fn plain_bench_fences_the_shared_tree_as_a_writable_home() {
         "只读授予被可写 home 覆盖收掉，不与 home 冲突"
     );
 
-    let call = FencePlan::for_call(&sb, Some("data"), &session);
+    let call = crate::units::business::tools::api::plan_for_call(&sb, Some("data"), &session);
     assert_eq!(call.home, sb.shared);
     assert!(
         call.write_roots().contains(&sb.shared),
@@ -387,17 +398,19 @@ fn declared_full_switches_the_access_plan_only_on_the_host() {
 /// 约束：外部磁盘的改动由 work_sync 采纳；work_adopt_sandbox 对它返回空是预期，不是门禁例外。
 #[test]
 fn external_shared_root_is_not_a_shell_write_surface() {
-    use crate::kernel::api::fence::{Access, FencePlan, Reach};
+    use crate::kernel::api::fence::{Access, Reach};
     let external = abs(&["external", "proj"]);
     let mut sb = test_sandbox("a1", &[]);
     sb.shared = external.clone();
-    let session =
-        FencePlan::for_session(&sb, crate::kernel::api::fence::NetPolicy::from_flag(false));
+    let session = crate::units::business::tools::api::plan_for_session(
+        &sb,
+        crate::kernel::api::fence::NetPolicy::from_flag(false),
+    );
     assert!(
         !session.write_roots().contains(&external),
         "共享根永不被直接写"
     );
-    let call = FencePlan::for_call(&sb, None, &session);
+    let call = crate::units::business::tools::api::plan_for_call(&sb, None, &session);
     assert!(
         !call.write_roots().contains(&external)
             && !call.paths(Access::Read, Reach::Tree).contains(&external),

@@ -3,7 +3,6 @@
 //! 不管：进程与围栏机制（在 kernel 的 SessionHost 实现里）；真实服务的端到端另有用例。
 //! 联动：适配器见 src/units/business/residents/detail/mcp.rs；替身见 src/tests/doubles/。
 
-use crate::kernel::api::fence::FencePlan;
 use crate::kernel::ports::SessionHost;
 use crate::tests::doubles::{RecordingLog, ScriptedHost};
 use crate::units::business::residents::detail::McpAdapter;
@@ -21,7 +20,11 @@ fn launch() -> LaunchSpec {
         options: Default::default(),
         env: vec![("TOKEN".to_string(), "s3cr3t".to_string())],
         path: None,
-        fence: FencePlan::standalone(std::path::Path::new("."), None, None),
+        fence: crate::units::business::tools::api::plan_standalone(
+            std::path::Path::new("."),
+            None,
+            None,
+        ),
         policy: crate::kernel::api::fence::FenceRunPolicy::default(),
     }
 }
@@ -114,7 +117,7 @@ fn mcp_adapter_talks_to_a_real_stdio_server() {
     );
     let mut spec = launch();
     spec.command = format!("{} tests/fixtures/mcp_echo.py", py);
-    spec.fence = FencePlan::standalone(&root, None, None);
+    spec.fence = crate::units::business::tools::api::plan_standalone(&root, None, None);
 
     let (mut instance, faces) = adapter.start(&spec).expect("真实服务要握手成功");
     assert!(

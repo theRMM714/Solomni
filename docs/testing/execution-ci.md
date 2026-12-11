@@ -116,7 +116,7 @@ node run-tests.js
 > Linux / macOS 的宿主围栏不写 ACL，照常跑完整旅程。真机围栏（`--fence-live` / CI 的 `e2e` job）才跑完整 L4。
 > 不要用「无沙箱 + 无版本控制」冒充：那会改掉工作台的私有根语义，等于换了一条旅程。
 > 真机围栏下的 `shell` 段除零模块 shell 外，还钉**本机回环中继的端到端判据**：把转录中心真在听的端口报进
-> `local_ports`，容器内必须拿不到应答——宿主侧在拨号之前按进程归属拒（`src/kernel/detail/container/relay.rs`），
+> `local_ports`，容器内必须拿不到应答——宿主侧在拨号之前按进程归属拒（`crates/kernel/src/kernel/detail/container/relay.rs`），
 > 签名是「连上就被关、收不到任何字节」（`ECONNREFUSED` 是端口没进清单的签名，两者都由同一次调用的
 > **对照端口**分辨：对照端口必须真通，否则等于中继没起来也算通过）。能力按这台机器落不落得出中继声明
 > （`src/units/business/tools/domain/host_exec.rs` 的 `net_local_ports`），未声明时这次调用必须被拒绝执行。
@@ -182,7 +182,7 @@ node run-tests.js --fence-live
 - 读用户目录下的解释器被拒：doctor 报「没有 python」、L4 真工具场景报 python 不可达；
 - 拉子进程 / 抓管道受会话沙箱限制（Node 管道 stdio 被 EPERM、`status` 为 null）：把 stdout 重定向到文件再读（`stdio: ["ignore", fd, "ignore"]`），不要用管道。这一条与完整性标签是两件事。
 
-- **路径二：显式 Medium 及以上 + `NO_WRITE_UP` 落在容器的授写叶子上 → 容器写不进。** AppContainer 令牌恒为 Low，写 Medium 对象被完整性检查挡掉，Win32 给 `1314`（`0x80070522`，`A required privilege is not held by the client` / 「客户端没有所需的特权」）。**宿主进程是 Medium，所以内置文件工具照常能写**——「工具能写、shell 写不进」的不对称就是这条，不是 DACL 授权坏了。产品侧由 `prepare_fence` 授权后读标签如实报「落点的完整性标签」这一环（`FencePart::IntegrityLabel`，`src/kernel/detail/acl/windows/label.rs`），不再报成功。
+- **路径二：显式 Medium 及以上 + `NO_WRITE_UP` 落在容器的授写叶子上 → 容器写不进。** AppContainer 令牌恒为 Low，写 Medium 对象被完整性检查挡掉，Win32 给 `1314`（`0x80070522`，`A required privilege is not held by the client` / 「客户端没有所需的特权」）。**宿主进程是 Medium，所以内置文件工具照常能写**——「工具能写、shell 写不进」的不对称就是这条，不是 DACL 授权坏了。产品侧由 `prepare_fence` 授权后读标签如实报「落点的完整性标签」这一环（`FencePart::IntegrityLabel`，`crates/kernel/src/kernel/detail/acl/windows/label.rs`），不再报成功。
 
 - **判据（两条都要查）**：
 
@@ -240,11 +240,11 @@ node run-tests.js --coverage
 | --- | --- | --- |
 | `catalog` | `src/units/business/catalog/registry/detail/yaml_settings.rs` | weekly |
 | `conversation` | `src/units/business/conversation/slate/service.rs` | weekly |
-| `kernel` | `src/kernel/detail/launch.rs` | weekly |
-| `kernel` | `src/kernel/detail/ledger.rs` | weekly |
-| `kernel` | `src/kernel/detail/reveal.rs` | weekly |
-| `kernel` | `src/kernel/detail/unpack.rs` | weekly |
-| `kernel` | `src/kernel/domain/path.rs` | weekly |
+| `kernel` | `crates/kernel/src/kernel/detail/launch.rs` | weekly |
+| `kernel` | `crates/kernel/src/kernel/detail/ledger.rs` | weekly |
+| `kernel` | `crates/kernel/src/kernel/detail/reveal.rs` | weekly |
+| `kernel` | `crates/kernel/src/kernel/detail/unpack.rs` | weekly |
+| `kernel` | `crates/kernel/src/kernel/domain/path.rs` | weekly |
 | `lifecycle` | `src/units/business/lifecycle/service/rewind.rs` | none |
 | `llm` | `src/units/business/llm/detail/repair.rs` | weekly |
 | `permission` | `src/units/pure/permission/domain/permission.rs` | weekly |
@@ -263,7 +263,7 @@ node run-tests.js --coverage
 > 8 个单元、周检 19 个文件；本表由 `tests/specs/*.yaml` 的 `mutation` 块生成（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:mutation-scope -->
 
-- 安全纯逻辑必须在 `weekly` 里（`src/units/pure/permission/domain/permission.rs`、`src/kernel/detail/launch.rs`）；安全面的突变存活率目标 **≥90%**，在阶段出口人工审计，不接 CI 门禁。
+- 安全纯逻辑必须在 `weekly` 里（`src/units/pure/permission/domain/permission.rs`、`crates/kernel/src/kernel/detail/launch.rs`）；安全面的突变存活率目标 **≥90%**，在阶段出口人工审计，不接 CI 门禁。
 - 定时：`.github/workflows/mutants.yml` 的 `schedule: cron "0 4 * * 1"`（UTC 04:00 = 北京时间周一 12:00）。GitHub 只在**默认分支最新提交**上跑定时；同一提交若已有 `weekly` 结论（`all-caught` 或 `missed`），preflight 读 ci-mutation 分支上一次 weekly 的 meta.json 后跳过；`404`、坏 JSON、`timeout`、`baseline-failed`、`error` 都照常重跑。手动派发永远执行。
 - 分片并行：`plan` job 先跑 `node tests/mutation-plan.mjs`（`cargo mutants --list --json` 数变异体，约 135 个/片、实测单个约 67s（构建 39.7s + 测试 27.4s）→ 每片约 2.5h；weekly 现约 535 个 → 4 片），把 n 现算后喂给 `mutation` 的矩阵（`matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}`），每片 `timeout-minutes: 300`（平台 job 上限 6h，留约 49% 余量）、`fail-fast: false` 各自给结论。手动与定时共用 `ci-mutation-run` 并发组，不取消正在跑的那次。
 - 矩阵形状是**对象**：plan 落盘的 `matrix` 必须是 `{"include":[{"shard":"0/4"},…]}`（`tests/lib/mutation.js` 的 `matrixOf` 统一出对象）。喂裸数组时 GitHub 在求值阶段就报 `A sequence was not expected`，分片 job 根本不创建——工作流里两处（产出 / 消费）由 `tests/mutation-workflow.mjs` 钉住。分片号 **0 起**：`0/n…(n-1)/n`，cargo-mutants 的 `--shard` 要求 `k<n`（`n/n` 会被拒，是 run 46444428688 末片失败的根因）。
@@ -311,7 +311,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 - PR 验收 PR head 提交（`SOURCE_SHA`），报告的 `sha` 因此等于 PR 头；手动派发验收 `github.sha`。
 - 矩阵 `windows-latest / ubuntu-latest / macos-latest`（`fail-fast: false`，一个平台失败不影响另外两个出结论）。
 - 来自 fork 的 PR 照跑测试，但不发布 `ci-report`（token 只读）。
-- **Linux 分片的前置条件**：`quality` 在跑门禁前先记录 runner 的**原生状态**——`kernel.apparmor_restrict_unprivileged_userns` 的改前值与非特权 `unshare -Ur` 建不建得出（当前 `ubuntu-latest` 实测：开关 = 1、建不出），并就地核实「只给单个可执行文件授 `userns` 的 AppArmor profile」这条出路（在开关仍为 1 时装载后确实建得出，记为 notice；装载失败或不成立记为 warning，不判 job 成败），然后才把开关置 0（内核/发行版没这个开关或本来就是 0 就不动）。受影响面与出路因此每次运行都留机器凭证，不靠散文断言；步骤在 `.github/workflows/test.yml`。**这只改测试环境、不改判据**：产品在建不出命名空间的机器上仍按 `no-relay` 拒绝执行，并把原因与用户可执行的出路一并交出（`src/kernel/detail/process.rs` 与 `src/entry/startup.rs`，文本在 `locales/zh-CN.ftl`）。两侧都有探针：正向 `tests/linux/probes/relay.rs`，受限现场 `tests/linux/probes/relay_restricted.rs`——后者在测试侧用只拦 `unshare(2)` 的 seccomp 过滤器造现场（同一个 syscall、同一个 `EPERM`），不需要 root、不改本机状态，所以不归 `--fence-live` 管。
+- **Linux 分片的前置条件**：`quality` 在跑门禁前先记录 runner 的**原生状态**——`kernel.apparmor_restrict_unprivileged_userns` 的改前值与非特权 `unshare -Ur` 建不建得出（当前 `ubuntu-latest` 实测：开关 = 1、建不出），并就地核实「只给单个可执行文件授 `userns` 的 AppArmor profile」这条出路（在开关仍为 1 时装载后确实建得出，记为 notice；装载失败或不成立记为 warning，不判 job 成败），然后才把开关置 0（内核/发行版没这个开关或本来就是 0 就不动）。受影响面与出路因此每次运行都留机器凭证，不靠散文断言；步骤在 `.github/workflows/test.yml`。**这只改测试环境、不改判据**：产品在建不出命名空间的机器上仍按 `no-relay` 拒绝执行，并把原因与用户可执行的出路一并交出（`crates/kernel/src/kernel/detail/process.rs` 与 `src/entry/startup.rs`，文本在 `locales/zh-CN.ftl`）。两侧都有探针：正向 `tests/linux/probes/relay.rs`，受限现场 `tests/linux/probes/relay_restricted.rs`——后者在测试侧用只拦 `unshare(2)` 的 seccomp 过滤器造现场（同一个 syscall、同一个 `EPERM`），不需要 root、不改本机状态，所以不归 `--fence-live` 管。
 
 - 平台相关的 job 是 `quality`、`e2e` 与 `cache-seed`（后者只在 `push` 到 `main` 时跑）；`coverage` 固定在 Linux 单平台且不进验收闸门；`changes` / `docs` / `structure` / `workflow` / `gate` / `publish-report` 是平台无关的 job：
 

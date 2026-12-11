@@ -22,7 +22,7 @@
 ## 二、状态归谁
 
 - 有参与方拥有它的不变式 → 归**那个参与方**（它的 `service.rs` 写，别人只经 `api` 读改）；
-- 没有参与方拥有、且 ≥2 个参与方共同依赖 → 归**依赖图上最高的那个使用方**（`turn_state` 的会话在世表、运行态、创建占位与裁决队，`runtime` 的作业登记）：由它持有、只经自己的 `api` 暴露，不许为这块状态另造一个横跨所有层的单元；命令队列本身是机制，在 `src/kernel/domain/actor.rs`；
+- 没有参与方拥有、且 ≥2 个参与方共同依赖 → 归**依赖图上最高的那个使用方**（`turn_state` 的会话在世表、运行态、创建占位与裁决队，`runtime` 的作业登记）：由它持有、只经自己的 `api` 暴露，不许为这块状态另造一个横跨所有层的单元；命令队列本身是机制，在 `crates/kernel/src/kernel/domain/actor.rs`；
 - 只被一个参与方用、自己又没有不变式 → 它是**派生值**，留在 owner 的 `domain/`，现算。
 
 - **持状态的单元只能写自己的状态**；别人的状态只经 `api` 拿（R4）（`src/units/business/runtime/service/core.rs` 只持有 `turn_state` / `session_model` / `work` / `lifecycle` 等单元的入站对象并薄转发，不代写它们的状态）。
@@ -72,8 +72,8 @@
 - **R2**：依赖图**无环**，由 T0 结构审查机器判定
 - **R3**：DIP **只画在 IO 或可替换点上**；纯逻辑刻意不抽象
 - **R4**：**状态所有权排他**：一块状态只有一个单元写，别人只经 `api` 读改
-- **R5**：**并发模型不变式**：单线程命令队列（`src/kernel/domain/actor.rs` 的 `Actor`）+ 单元间同步调用，**核心状态不加锁**
-- **R6**：**跨层共享的形状有唯一家**：`kernel` 只托管端口载荷（`ToolOutcome` / `Ask` 这类跨层搬运的事实；`SessionId` 归 `session_model`）；不含端口的产品词汇归环 1（如 `exec_model` 的 `Side` / `TargetSpec` / `JobState`）。禁止各业务复制 DTO（R15）；`kernel` 不解释这些形状的业务语义，也不构造业务决策与面向用户的文案（`src/kernel/`、`src/units/pure/exec_model/`）
+- **R5**：**并发模型不变式**：单线程命令队列（`crates/kernel/src/kernel/domain/actor.rs` 的 `Actor`）+ 单元间同步调用，**核心状态不加锁**
+- **R6**：**跨层共享的形状有唯一家**：`kernel` 只托管端口载荷（`ToolOutcome` / `Ask` 这类跨层搬运的事实；`SessionId` 归 `session_model`）；不含端口的产品词汇归环 1（如 `exec_model` 的 `Side` / `TargetSpec` / `JobState`）。禁止各业务复制 DTO（R15）；`kernel` 不解释这些形状的业务语义，也不构造业务决策与面向用户的文案（`crates/kernel/src/kernel/`、`src/units/pure/exec_model/`）
 - **R7**：**不留兼容层**：项目是 GREEN FIELD，**只维护当前唯一实现**——旧实现直接删，不留转发壳或历史说明 <!-- hygiene-ignore -->
 - **R8**：**文档同步**：改结构必须同一次改 `docs/architecture/` 对应细则 / `docs/<单元>/unit-map.md` / 相关细则 / `AGENTS.md` 路由表
 - **R9**：**跨平台与路径**：一律 `PathBuf` 组件拼接；对外用 `/`；不假设平台
@@ -101,14 +101,14 @@
 - **internal**（单元内部）：`service` 不引本单元 `detail` 或 `kernel::detail`；`service` 不直接做 IO（`std::fs` / `Command` / 网络 / `canonicalize`）、不读环境变量（`std::env::var` 族）、不自己探测路径（`Path::is_dir` / `is_file` / `exists` / `read_dir`，经端口调用的不算）；同能力的方法族之间不成环；`domain` 不自己取时（`SystemTime::now` / `Instant::now` / `UNIX_EPOCH`）——记时刻经 `kernel::api::clock`，耗时要调用方传进来；覆盖 `api`（含 `api.rs` 与 `api/` 子目录）/ `service` / `domain` / `detail` 四个分区；
 - **resourceNames**（介质名）：`.home` / `.vm` / `data` / `logs` / `session` / `runtimes` / `prompts` / `systools` 只在 `src/units/pure/layout/domain.rs` 拼；业务代码写 `.join("<介质名>")` 即报错，改走 `kernel::api::layout` 的对应函数（`tests/gates/structure/resource-names.js`）；
 - **rootEntries**（根目录条目）：仓库根只许受版本管理的骨架条目；产品介质一律写 `data/`，旧位置（`.home` / `.vm` / `logs` / `session` / `runtimes`）出现即报错；`modules/<id>/userdata` 也算越界（源码树不长数据）（`tests/gates/structure/root-entries.js`）；
-- **kernelProducts**（内核无产品名）：`src/kernel` 下任何 `.rs`（含注释与测试）不得出现 `qemu` / `smbd` / `virtiofsd`——内核只提供通用机制，产品名与它的 argv、配置文件名留在单元里；命中即失败、零豁免（`tests/gates/structure/kernel-products.js`）；
+- **kernelProducts**（内核无产品名）：`crates/kernel/src/kernel` 下任何 `.rs`（含注释与测试）不得出现 `qemu` / `smbd` / `virtiofsd`——内核只提供通用机制，产品名与它的 argv、配置文件名留在单元里；命中即失败、零豁免（`tests/gates/structure/kernel-products.js`）；
 - **terms**（术语）：口径表里标为剔除的写法不得出现在源码、提示词册、声明表、模块与文档里——判定表在 `tests/gates/structure/terms.js` 的 `BANNED`，口径见 [conventions](../conventions.md)；口径表自身除外（它要能列出被拒的写法），命中即失败、零豁免；
-- **envSurface**（环境面）：`std::env::` 只许在 `src/kernel/detail/io/env.rs`、`src/main.rs`、`src/entry/`、`src/presentation/` 出现（呈现面是终端能力探测）；其余一律经 `kernel::api::env`，`std::env::consts` 与 `split_paths` 不在判据内（`tests/gates/structure/env-surface.js`）；
-- **fsSurface**（文件面）：写盘只经 `kernel::api::fs`——除 `src/kernel/` 与测试文件外，`std::fs` 的变更原语（写 / 删除 / 改名 / 建目录 / 复制 / 链接 / 改权限）与 `File::create` / `OpenOptions::new` 出现即报错（锁、旧版本比对、暂存与一次发布都在内核事务里）（`tests/gates/structure/fs-surface.js`）；
-- **processSurface**（进程面）：跑外部程序只经 `kernel::api::process`——除 `src/kernel/` 与测试文件外，`std::process::Command::new` 出现即报错（等待、超时与杀树只有一处实现）（`tests/gates/structure/process-surface.js`）；
+- **envSurface**（环境面）：`std::env::` 只许在 `crates/kernel/src/kernel/detail/io/env.rs`、`src/main.rs`、`src/entry/`、`src/presentation/` 出现（呈现面是终端能力探测）；其余一律经 `kernel::api::env`，`std::env::consts` 与 `split_paths` 不在判据内（`tests/gates/structure/env-surface.js`）；
+- **fsSurface**（文件面）：写盘只经 `kernel::api::fs`——除 `crates/kernel/src/kernel/` 与测试文件外，`std::fs` 的变更原语（写 / 删除 / 改名 / 建目录 / 复制 / 链接 / 改权限）与 `File::create` / `OpenOptions::new` 出现即报错（锁、旧版本比对、暂存与一次发布都在内核事务里）（`tests/gates/structure/fs-surface.js`）；
+- **processSurface**（进程面）：跑外部程序只经 `kernel::api::process`——除 `crates/kernel/src/kernel/` 与测试文件外，`std::process::Command::new` 出现即报错（等待、超时与杀树只有一处实现）（`tests/gates/structure/process-surface.js`）；
 - **diskOwners**（盘主）：一块盘一个主——`layout::<介质>()` 只许主人单元、组合根与内核调用，别的单元走主人单元 api / 端口；主人表与 `layout.rs` 双向比对，改了名不登记即报错（`tests/gates/structure/disk-owners.js`）；
 - **unitBuckets**（单元桶）：`src/units/` 下只许 `pure` / `resource` / `business` 三个桶，每个单元恰好住一个桶，桶的模块根声明与桶内目录双向一致，并与 `layers.yaml` 的单元清单双向比对；在顶层新加一个平铺单元即失败（`tests/gates/structure/unit-buckets.js`）；
-- **ioOwners**（IO 面）：入站监听、回环客户端、出站装配各只有一份实现（`src/kernel/detail/io/net/`）；命中点只能落在实现文件或表里逐条登记过的例外（容器内回环中继绑 `127.0.0.2`、流式栈自建 `reqwest` client），其余一律经 `kernel::api::net`（`tests/gates/structure/io-owners.js`，口径见 [io.md](io.md)）；
+- **ioOwners**（IO 面）：入站监听、回环客户端、出站装配各只有一份实现（`crates/kernel/src/kernel/detail/io/net/`）；命中点只能落在实现文件或表里逐条登记过的例外（容器内回环中继绑 `127.0.0.2`、流式栈自建 `reqwest` client），其余一律经 `kernel::api::net`（`tests/gates/structure/io-owners.js`，口径见 [io.md](io.md)）；
 - **toolPaths**（外部工具位置）：设置里的 `qemu_path` / `virtiofsd_path` / `smbd_path` 只在定义（catalog）、解析（provision）、写入（runtime）、装配（work、entry）读；别处要工具位置问 `provision::api::vm_tools` / `vm_tools_report`（`tests/gates/structure/tool-paths.js`）；
 - **fileSize**（文件粒度）：按角色分档判行数（实现 / 测试用例 / 测试支撑）与内联测试块，软线只回执、硬线失败，无 `EXEMPT`（`tests/gates/structure/size.js`）；
 - **reverse** / **presentation**：单元不反向依赖根或呈现层；呈现层只认入站面——各单元的 `::api`，加上内核的 `kernel::api`（回环端口、环境这类原语只有内核一份实现，屏里不许再写一套），具体哪屏能取哪几个由 [presentation/inbound.yaml](../presentation/inbound.yaml) 定；

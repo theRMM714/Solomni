@@ -161,7 +161,7 @@ function borrowedProblems(root, file) {
 
 /**
  * ④ 契约唯一家与镜像禁令（H4）：一个名字只属于一个契约面。
- *   契约面 = `src/kernel/contracts/*.rs` 与 `src/units/<unit>/api{.rs,/}`；
+ *   契约面 = `crates/kernel/src/kernel/contracts/*.rs` 与 `src/units/<unit>/api{.rs,/}`；
  *   同一个名字在两个契约面上各出现一次，或呈现层/入口再造一份同名的 pub 类型，都是复制契约。
  *   防腐层（同义模型 + 翻译）只准在 `units/<unit>/detail`、呈现层的屏幕装配、入口适配处，且不得同名镜像。
  */

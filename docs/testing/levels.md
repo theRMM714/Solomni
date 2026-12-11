@@ -80,7 +80,7 @@ cargo deny check
 
 - **只测入站面与内核**：T1 的被测对象是入站面对象（`units/<单元>/<子业务>/api.rs`）、端口契约与内核真实实例。`service` / `domain` / `detail` 的自由函数、内部结构与状态机不单独写用例——实现会频繁搬迁，钉住它的用例最先腐烂；这些行为经入站面用例或 T5 旅程覆盖（判据见 [../../TESTING.md](../../TESTING.md) 的「测试只钉可观察行为」与「不做内部实现测试」）。机器判据：`src/tests/**` 出现 `::service` / `::domain` / `::detail` 即失败（门禁 `structure/tests-api`，豁免只有替身与装配层）。
 
-- 内联测试的准入（判据 `tests/gates/structure/size.js`）：只钉**纯函数与状态转换**，只做**全内存断言**，不碰真实进程 / 文件系统 / 网络；单块 ≤ 200 行（软）/ 400 行（硬）。例外：`src/kernel/**` 的内核测试用**真实实例**（临时目录、真实进程、真文件系统），且不得引用 `crate::tests` 的业务替身（门禁 `structure/kernel-tests`）——内核稳定，替身会把"替身的行为"当成内核的事实。碰真实边界的用例一律写进 `src/tests/`，否则实现文件会长成第二个测试文件、而门禁数不到它。实现文件的实现按生产行计数，正是为了让"测试搬出去"成为首选解法。
+- 内联测试的准入（判据 `tests/gates/structure/size.js`）：只钉**纯函数与状态转换**，只做**全内存断言**，不碰真实进程 / 文件系统 / 网络；单块 ≤ 200 行（软）/ 400 行（硬）。例外：`crates/kernel/src/kernel/**` 的内核测试用**真实实例**（临时目录、真实进程、真文件系统），且不得引用 `crate::tests` 的业务替身（门禁 `structure/kernel-tests`）——内核稳定，替身会把"替身的行为"当成内核的事实。碰真实边界的用例一律写进 `src/tests/`，否则实现文件会长成第二个测试文件、而门禁数不到它。实现文件的实现按生产行计数，正是为了让"测试搬出去"成为首选解法。
 
 - 内联测试块超 400 行时不要机械挪动：改成 `#[cfg(test)] mod tests;` 指向同目录的 `tests.rs`（模块体直接写进该文件，不包 `mod tests { }`），用例名与数量保持不变。
 
@@ -167,8 +167,8 @@ cargo deny check
 - **HTTPS/TLS**：走产品自己的出站链路打一次公网端点（`--https-check`），验这条构建的 TLS 后端（Windows = native-tls、unix = rustls）真能连外网；连不上外网 = env-skip（附命令行原话），**本进程取不到系统 TLS 凭证**（稳定错误码 `0x8009030E` / `-2146893042`，例如沙箱挡住工作区外的用户凭证存储）= env-skip 并附原话；其余 TLS/HTTP 坏了 = 失败——绝不把"我们链路坏了"说成"环境不允许"。
 - 判据只认错误码、不认文案（错误消息是本地化的），且 TLS 家族的两个变体（`Tls` 与 Windows 的 `NativeTls`）走同一份判据；其余一切照旧算失败。
 
-- 探针**必须在与运行期同一个入参下**驱动守门进程：围栏 JSON 走 `job_json`（`prepared` 说明外层有没有做完（`src/kernel/detail/confine/`）本机授权：验容器机制传 `true`，验协议与降级路径传 `false`），环境问产品自己要（`--print-fence-env <job> -- <命令>`：
-- 白名单随命令而变——`node <文件>` 的命令会多带解释器基线，探针必须按同一条命令问）（`src/kernel/detail/confine/`）。
+- 探针**必须在与运行期同一个入参下**驱动守门进程：围栏 JSON 走 `job_json`（`prepared` 说明外层有没有做完（`crates/kernel/src/kernel/detail/confine/`）本机授权：验容器机制传 `true`，验协议与降级路径传 `false`），环境问产品自己要（`--print-fence-env <job> -- <命令>`：
+- 白名单随命令而变——`node <文件>` 的命令会多带解释器基线，探针必须按同一条命令问）（`crates/kernel/src/kernel/detail/confine/`）。
 - 探针的环境与运行期不一致就会漏掉只有真实环境才暴露的问题。
 
 - **环境不允许那一路要确定性地覆盖，不靠真机偶然**：`EnvUnavailable`（内核不支持 / 私有 ABI 失效 / 环境拒绝建容器）在正常 runner 上碰不到，只靠真机偶然就是没验收。所以 `--fence-verify` 认一个**测试专用注入开关** `SOLOMNI_FENCE_SELFCHECK_FAIL`（`confine::SELFCHECK_FAIL_FLAG`）：打开它 =自检按"本机不允许"处理。三平台各有一条探针用它断言两件事——结论是 `env-unavailable`（不是 `broken`），且守门进程**照常执行命令**（如实降级，不是拒绝执行）。开关只在探针里给守门进程带，运行期永不设置它。

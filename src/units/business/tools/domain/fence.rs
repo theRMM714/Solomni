@@ -8,105 +8,103 @@ use crate::kernel::api::types::Ask;
 use crate::units::business::workbench::api::Bench;
 use std::path::{Path, PathBuf};
 
-impl FencePlan {
-    /// 目的：为**一次调用**派生围栏；base 是同一会话的 for_session 结果（提供网络意图与单层只读授予）。
-    /// 约束：授予是固定的——私有沙箱恒可写（`home` 隐含）、模块目录恒递归只读、
-    ///   共享区默认不进授予（提交走 work_commit）；随调用变的只有两处："这次调的是哪个模块"
-    ///   （该模块自己的 userdata 加进可写；它声明了 `fs.read: workspace` 才把共享区按只读授一次）
-    ///   与这次调用自己放宽的本地端口。声明 `net: off` 的模块还会把这次的网络档收到 `Off`。
-    pub fn for_call(sb: &Bench, module: Option<&str>, base: &FencePlan) -> FencePlan {
-        let mut plan = FencePlan {
-            tag: sb.agent.clone(),
-            lease: sb.session.clone(),
-            home: sb.private.clone(),
-            cwd: PathBuf::new(),
-            net: base.net.clone(),
-            grants: base
-                .paths(Access::Read, Reach::Dir)
-                .into_iter()
-                .map(Grant::trusted_read)
-                .collect(),
-        };
-        plan.grants
-            .extend(sb.modules.values().map(Grant::trusted_read_tree));
-        if let Some(id) = module {
-            // 模块声明"要读共享区"才授这一条（只读、递归）：基线里共享区对围栏进程不可达。
-            if sb
-                .module_access
-                .get(id)
-                .map(|a| a.read_workspace)
-                .unwrap_or(false)
-            {
-                // 共享区是**工作区的**：授予算工作区（跨会话复用一份 ACE），不随这次执行写、也不随它回收。
-                plan.grants.push(Grant::shared_read_tree(sb.shared.clone()));
-            }
-            // 声明断网的模块：这一次调用的网络档收到 Off（只能收窄，会话更宽也不放行）。
-            if sb.module_access.get(id).map(|a| a.net_off).unwrap_or(false) {
-                plan.net = NetPolicy::Off;
-            }
-            if let Some(private) = sb.module_data.get(id) {
-                plan.grants.push(Grant::write_tree(private).with_module(id));
-            }
-        }
-        plan.normalize();
-        plan
-    }
-
-    /// 目的：为一个会话派生**并集围栏**——覆盖它可能签发过的全部落点，用于撤销持久授权与生命周期。
-    pub fn for_session(sb: &Bench, net: NetPolicy) -> FencePlan {
-        let mut plan = FencePlan {
-            tag: sb.agent.clone(),
-            lease: sb.session.clone(),
-            home: sb.private.clone(),
-            cwd: PathBuf::new(),
-            net,
-            grants: Vec::new(),
-        };
-        plan.grants
-            .extend(sb.modules.values().map(Grant::read_tree));
-        plan.grants.extend(
-            sb.module_data
-                .iter()
-                .map(|(id, p)| Grant::write_tree(p).with_module(id)),
-        );
-        // 有成员模块声明读共享区时，这一场会话可能签发过那条只读授予：并集里必须有它，撤销才收得干净。
-        if sb.module_access.values().any(|a| a.read_workspace) {
+/// 目的：为**一次调用**派生围栏；base 是同一会话的 for_session 结果（提供网络意图与单层只读授予）。
+/// 约束：授予是固定的——私有沙箱恒可写（`home` 隐含）、模块目录恒递归只读、
+///   共享区默认不进授予（提交走 work_commit）；随调用变的只有两处："这次调的是哪个模块"
+///   （该模块自己的 userdata 加进可写；它声明了 `fs.read: workspace` 才把共享区按只读授一次）
+///   与这次调用自己放宽的本地端口。声明 `net: off` 的模块还会把这次的网络档收到 `Off`。
+pub fn plan_for_call(sb: &Bench, module: Option<&str>, base: &FencePlan) -> FencePlan {
+    let mut plan = FencePlan {
+        tag: sb.agent.clone(),
+        lease: sb.session.clone(),
+        home: sb.private.clone(),
+        cwd: PathBuf::new(),
+        net: base.net.clone(),
+        grants: base
+            .paths(Access::Read, Reach::Dir)
+            .into_iter()
+            .map(Grant::trusted_read)
+            .collect(),
+    };
+    plan.grants
+        .extend(sb.modules.values().map(Grant::trusted_read_tree));
+    if let Some(id) = module {
+        // 模块声明"要读共享区"才授这一条（只读、递归）：基线里共享区对围栏进程不可达。
+        if sb
+            .module_access
+            .get(id)
+            .map(|a| a.read_workspace)
+            .unwrap_or(false)
+        {
+            // 共享区是**工作区的**：授予算工作区（跨会话复用一份 ACE），不随这次执行写、也不随它回收。
             plan.grants.push(Grant::shared_read_tree(sb.shared.clone()));
         }
-        plan.normalize();
-        plan
-    }
-
-    /// 目的：**无会话**（人直接跑一个模块工具 / 常驻服务）的围栏——模块源码递归只读 + 它的私有区可写。
-    /// 参数：`module_root` = 模块源码根（`modules/<id>`）；`private` = 私有区根
-    ///   （`data/modules/<id>/userdata`，由 `content` 单元给）；`work_root` = 替代 HOME 的工作根。
-    /// 约束：这是模块自身进程的口径；agent 的内置文件工具对模块目录（含私有区）只读。
-    pub fn standalone(
-        module_root: &Path,
-        private: Option<&Path>,
-        work_root: Option<&Path>,
-    ) -> FencePlan {
-        let home = match work_root {
-            Some(p) => p.to_path_buf(),
-            None => private.map(|p| p.to_path_buf()).unwrap_or_default(),
-        };
-        let mut plan = FencePlan {
-            tag: "user".to_string(),
-            lease: String::new(),
-            home,
-            cwd: module_root.to_path_buf(),
-            net: NetPolicy::Off,
-            grants: vec![Grant::trusted_read_tree(module_root)],
-        };
-        // 有私有区且它没被 `home` 覆盖时，单独授一份写（模块自己的数据目录）。
-        if let Some(private) = private
-            && plan.home != private
-        {
-            plan.grants.push(Grant::write_tree(private));
+        // 声明断网的模块：这一次调用的网络档收到 Off（只能收窄，会话更宽也不放行）。
+        if sb.module_access.get(id).map(|a| a.net_off).unwrap_or(false) {
+            plan.net = NetPolicy::Off;
         }
-        plan.normalize();
-        plan
+        if let Some(private) = sb.module_data.get(id) {
+            plan.grants.push(Grant::write_tree(private).with_module(id));
+        }
     }
+    plan.normalize();
+    plan
+}
+
+/// 目的：为一个会话派生**并集围栏**——覆盖它可能签发过的全部落点，用于撤销持久授权与生命周期。
+pub fn plan_for_session(sb: &Bench, net: NetPolicy) -> FencePlan {
+    let mut plan = FencePlan {
+        tag: sb.agent.clone(),
+        lease: sb.session.clone(),
+        home: sb.private.clone(),
+        cwd: PathBuf::new(),
+        net,
+        grants: Vec::new(),
+    };
+    plan.grants
+        .extend(sb.modules.values().map(Grant::read_tree));
+    plan.grants.extend(
+        sb.module_data
+            .iter()
+            .map(|(id, p)| Grant::write_tree(p).with_module(id)),
+    );
+    // 有成员模块声明读共享区时，这一场会话可能签发过那条只读授予：并集里必须有它，撤销才收得干净。
+    if sb.module_access.values().any(|a| a.read_workspace) {
+        plan.grants.push(Grant::shared_read_tree(sb.shared.clone()));
+    }
+    plan.normalize();
+    plan
+}
+
+/// 目的：**无会话**（人直接跑一个模块工具 / 常驻服务）的围栏——模块源码递归只读 + 它的私有区可写。
+/// 参数：`module_root` = 模块源码根（`modules/<id>`）；`private` = 私有区根
+///   （`data/modules/<id>/userdata`，由 `content` 单元给）；`work_root` = 替代 HOME 的工作根。
+/// 约束：这是模块自身进程的口径；agent 的内置文件工具对模块目录（含私有区）只读。
+pub fn plan_standalone(
+    module_root: &Path,
+    private: Option<&Path>,
+    work_root: Option<&Path>,
+) -> FencePlan {
+    let home = match work_root {
+        Some(p) => p.to_path_buf(),
+        None => private.map(|p| p.to_path_buf()).unwrap_or_default(),
+    };
+    let mut plan = FencePlan {
+        tag: "user".to_string(),
+        lease: String::new(),
+        home,
+        cwd: module_root.to_path_buf(),
+        net: NetPolicy::Off,
+        grants: vec![Grant::trusted_read_tree(module_root)],
+    };
+    // 有私有区且它没被 `home` 覆盖时，单独授一份写（模块自己的数据目录）。
+    if let Some(private) = private
+        && plan.home != private
+    {
+        plan.grants.push(Grant::write_tree(private));
+    }
+    plan.normalize();
+    plan
 }
 
 /// 目的：必要落点授不上时给用户的选项 id——**本轮无围栏跑一次**（这一次调用按无围栏执行）。

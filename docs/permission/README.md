@@ -37,9 +37,9 @@
 - 独立模块工具、常驻服务与构建没有会话策略可依：它们按显式 `FenceRunPolicy` 跑，不读任何全局网络开关；常驻服务固定无沙箱（系统任务），清单必须用 `permissions.run: full` 如实声明（`src/units/business/catalog/modules/domain/module.rs` 的 `check_permissions`）。常驻服务这一侧的执行期围栏还没做，记在 `tests/gaps.yaml` 的 `residents.service-fence`。
 - 模块可以只收窄网络：声明 `permissions.net: off` 的模块，它那次调用的 `FencePlan.net` 被收到 `Off`——会话放行网络时也照样断网。
 - 档位名不描述「能读哪里」——没有那样的档位，也没有逐工具决定。
-- `FencePlan.net` 还有第三态 `Local { ports }`：它**不是档位**，而是一次调用的显式例外——`shell` 的 `local_ports` 让容器里的 `127.0.0.2:<端口>` 经中继到达宿主的 `127.0.0.1:<端口>`，清单外连不上，产品自己监听的端口一律拒（判据是「监听者落在本产品进程树里，或它跑的就是本产品这个可执行文件」（用户另起的实例也算），不靠端口表：`src/kernel/detail/container/relay.rs`）。
-- Windows 与 Linux 后端把 `Local` 落得下去；`Confine::local_relay` 给的是**本机**答案（Linux 上等于「这台机器建不建得出网络命名空间」），答不出 `true` 就在守门进程里拒绝执行，**不**降级成回环全通（那等于把宿主回环上的产品端口一起送出去，`src/kernel/detail/confine/job.rs`）。
-- 建不出非特权命名空间的机器因此拿不到「仅回环」这一档——Ubuntu 23.10+ 默认用 AppArmor 挡住未受约束进程（`kernel.apparmor_restrict_unprivileged_userns=1`）。产品不降级也不静默：启动报告与回执都会给出原因与出路（原因词在 `locales/zh-CN.ftl` 的 `enum-reason-linux-netns`，出口在 `src/kernel/detail/process.rs` 与 `src/entry/startup.rs`）。两条出路都要 root，由用户自己执行，产品不代改系统：
+- `FencePlan.net` 还有第三态 `Local { ports }`：它**不是档位**，而是一次调用的显式例外——`shell` 的 `local_ports` 让容器里的 `127.0.0.2:<端口>` 经中继到达宿主的 `127.0.0.1:<端口>`，清单外连不上，产品自己监听的端口一律拒（判据是「监听者落在本产品进程树里，或它跑的就是本产品这个可执行文件」（用户另起的实例也算），不靠端口表：`crates/kernel/src/kernel/detail/container/relay.rs`）。
+- Windows 与 Linux 后端把 `Local` 落得下去；`Confine::local_relay` 给的是**本机**答案（Linux 上等于「这台机器建不建得出网络命名空间」），答不出 `true` 就在守门进程里拒绝执行，**不**降级成回环全通（那等于把宿主回环上的产品端口一起送出去，`crates/kernel/src/kernel/detail/confine/job.rs`）。
+- 建不出非特权命名空间的机器因此拿不到「仅回环」这一档——Ubuntu 23.10+ 默认用 AppArmor 挡住未受约束进程（`kernel.apparmor_restrict_unprivileged_userns=1`）。产品不降级也不静默：启动报告与回执都会给出原因与出路（原因词在 `locales/zh-CN.ftl` 的 `enum-reason-linux-netns`，出口在 `crates/kernel/src/kernel/detail/process.rs` 与 `src/entry/startup.rs`）。两条出路都要 root，由用户自己执行，产品不代改系统：
   1. 只给本产品的可执行文件授权（影响面最小）：把一份只含 `userns` 规则的 profile 存进 `/etc/apparmor.d/`，再 `sudo apparmor_parser -r <该文件>` 装载；形状如下，装载前后「非特权 user namespace 建不建得出」由 CI 的 Linux 分片如实记录（步骤见 `docs/testing/execution-ci.md`）：
      ```text
      abi <abi/4.0>,
@@ -80,7 +80,7 @@
 - `FencePlan::for_call(sandbox, module, base)`：`home` = 私有沙箱（隐含一条写授予）；`grants` = 全部模块目录（只读子树）+ 该模块私有区（`sb.module_data` 里的写子树，私有区建不出来时不授）；`net` 沿用 base 的 `AccessPlan.net`。不再有按 reach 的分支。
 - `FencePlan::for_session(sandbox, net)`：同一套固定并集，`net` 是 `AccessPlan.net`（`NetPolicy`）；只作会话 base，撤销走会话租约（`release_by_lease`）。
 - VM guest 的 per-call 断网由 guest helper 按策略里的 net 做 `unshare(CLONE_NEWNET)`；失败 fail-closed。
-- guest 与本机 Linux 共用 `src/kernel/contracts/fence.rs` 的 `LINUX_READ_ONLY_BASELINE`：除运行库与解释器目录外，含 DNS 配置（`/etc/resolv.conf`、`/etc/hosts`、`/etc/nsswitch.conf`，以及 `resolv.conf` 符号链接常指向的 `/run/systemd/resolve`、`/run/resolvconf`）与 Debian / RHEL 两系的 CA 路径；缺路径由消费者跳过。基线漏掉 DNS 会让 guest 内解析直接失败，漏掉 CA 会让不带 `-k` 的 HTTPS 校验失败。
+- guest 与本机 Linux 共用 `crates/kernel/src/kernel/contracts/fence.rs` 的 `LINUX_READ_ONLY_BASELINE`：除运行库与解释器目录外，含 DNS 配置（`/etc/resolv.conf`、`/etc/hosts`、`/etc/nsswitch.conf`，以及 `resolv.conf` 符号链接常指向的 `/run/systemd/resolve`、`/run/resolvconf`）与 Debian / RHEL 两系的 CA 路径；缺路径由消费者跳过。基线漏掉 DNS 会让 guest 内解析直接失败，漏掉 CA 会让不带 `-k` 的 HTTPS 校验失败。
 - Windows 的容器身份 = `会话租约 + agent`：`home`、`cwd`、每条授予与网络档位都不进身份。同一会话换模块、换 `cwd`、切网络档复用同一 SID，可达范围由按次 ACE 与令牌能力表达，不重写 DACL。模块代码是产品级可信基座（机器级只读一次授）；模块私有区按每模块数据能力 `solomni.module.<id>.data` 收口（首次调用授一条机器级 ACE，之后零写）。
 - 机器级授权（`sandbox.machine.windows.write_acl`）是运行期事实，不是启动快照：`FenceAuthority` 一份事实同时供工具执行器、`SandboxMode` 与 `/api/state` 读。运行中打开立即生效、机器级预授在后台补齐（失败只记 `phase=failed` 与原因，逐次执行仍按实际准备结果裁决）；运行中关闭立即停止写权限项，并丢掉在世会话（下次调用按新档重取令牌），**不撤已授 ACL**、不重写 DACL。有会话在生成时拒绝切换；`SOLOMNI_FENCE_WRITE` 生效时授权被锁定，只认这个环境变量，运行中不能改。
 - 首次启动的授权写盘后不再整体重启：本次进程继续启动，机器级预授走同一个后台端口。
@@ -107,13 +107,13 @@
 - 代理不默认联网；显式联网但策略不支持出站时同样被拒（`proxy_creation_follows_the_default_profile`、`proxy_creation_rejects_explicit_online_when_policy_cannot_reach_network`，`src/tests/runtime/proxy.rs`）。
 - CI 的 `--fence-live` 门禁把安全探针的环境跳过记 `quality-fail`，不许当成通过（`tests/gates/steps.js` 的 `securitySkipsIn`）；`--strict-env` 没带 `--fence-live` 同样失败。
 - 运行中开关机器级授权即时生效：开→授权为真且就绪，关→授权为假并丢掉在世会话；生成中拒绝切换，关授权不撤已授 ACL（`toggling_machine_authorization_takes_effect_without_restart`，`src/tests/session/edit.rs`）。
-- 围栏路径的根内判定在规范化失败时拒绝含上级段的路径（`inside_root_rejects_parent_escape_even_when_canonicalize_fails`，`src/kernel/detail/confine/windows/tests.rs`）。
+- 围栏路径的根内判定在规范化失败时拒绝含上级段的路径（`inside_root_rejects_parent_escape_even_when_canonicalize_fails`，`crates/kernel/src/kernel/detail/confine/windows/tests.rs`）。
 
 ## 改动本单元时必须同步
 
 - 改语义 → 本页 + `REGISTRY_SPEC.md`（settings 的 sandbox 段）+ `docs/session/session-model.md`（meta 的 `permission` 段与 `workspace.params`）。
 - 改共享区归属 → `docs/workspace/README.md`、`docs/tools/tools-and-roles.md` 的路径模型。
-- 改 `FencePlan` / `Grant` / `NetPolicy` 字段 → 三平台后端（`trait Confine` 的四个实现）与跨平台字面量门禁（`src/kernel/contracts/fence.rs`）。
+- 改 `FencePlan` / `Grant` / `NetPolicy` 字段 → 三平台后端（`trait Confine` 的四个实现）与跨平台字面量门禁（`crates/kernel/src/kernel/contracts/fence.rs`）。
 - 改档位 → `systools/tools.yaml`、`docs/tools/tools-and-roles.md`、Web 配置页与冒烟。
 
 ## 本目录

@@ -1,6 +1,6 @@
 # kernel 机制分层表——kernel 内部机制分层的唯一权威。
 #
-# 粒度：一个机制 = src/kernel/<分区>/<名字>（分区为 contracts / domain / detail），
+# 粒度：一个机制 = crates/kernel/src/kernel/<分区>/<名字>（分区为 contracts / domain / detail），
 # 共享端口面单列成 ports（R12 的跨层例外面）。这不是单元表：单元在 layers.yaml，
 # 判据是「自己的用例 + ≥2 调用方」；机制没有调用方判据，只答「谁可以依赖谁」。
 #

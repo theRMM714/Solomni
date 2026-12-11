@@ -958,7 +958,7 @@ pub(crate) fn run_shell(
         );
     }
     let mut fence =
-        crate::kernel::api::fence::FencePlan::for_call(&ctx.face.bench, None, &ctx.face.fence)
+        crate::units::business::tools::api::plan_for_call(&ctx.face.bench, None, &ctx.face.fence)
             .at(&ctx.face.bench.private);
     fence.extend_read_tree(ctx.face.runtime_roots.iter().cloned());
     // 要连宿主回环时才换网络档：容器侧起中继、按端口放行（宿主侧还会拒产品自己的端口）。
@@ -1101,7 +1101,7 @@ pub(crate) fn dispatch_external(
                 .unwrap_or(&[]);
             // 每次调用按固定授予派生围栏：sh 与模块工具同一把尺子（模块目录恒只读，该模块 userdata 可写）。
             // 容器身份 = 租约 + agent（见 container_name）：换模块/换 cwd 不换身份，可达范围由按次 ACE 与模块数据能力表达。
-            let fence = crate::kernel::api::fence::FencePlan::for_call(
+            let fence = crate::units::business::tools::api::plan_for_call(
                 &ctx.face.bench,
                 Some(&module),
                 &ctx.face.fence,

@@ -45,7 +45,8 @@ pub struct MemberEnv {
 /// 参数：`facts` = 调用方已取好的事实（沙箱、网络意图、档位、基础根、包根、模块机密）。
 /// 返回：围栏（只读树并进包根、去重保序）、PATH 入口、工具链根、模块注入项。
 pub fn member_env(facts: &MemberEnvFacts<'_>) -> MemberEnv {
-    let mut fence = FencePlan::for_session(facts.bench, facts.net.clone());
+    let mut fence =
+        crate::units::business::tools::api::plan_for_session(facts.bench, facts.net.clone());
     fence.extend_read_tree(facts.package_roots.iter().cloned());
     let mut runtime_roots = if facts.side == Side::Host {
         facts.base_roots.to_vec()

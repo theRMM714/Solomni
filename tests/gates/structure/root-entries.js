@@ -15,6 +15,7 @@ const path = require("path");
 /** 入库的目录：源码、文档、随包只读内容、产品数据根。 */
 const TRACKED_DIRS = [
   "src",
+  "crates",
   "tests",
   "docs",
   "modules",

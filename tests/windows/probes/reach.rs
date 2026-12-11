@@ -3,8 +3,8 @@
 //!   模块外数据读不到（`READ-DENIED`）；解释器用夹具自备的那一份（PATH 上共享的 node 目录会被同一批
 //!   真机用例并发授权与还原，不能当成稳定输入）。
 //! 不管：容器机制本身（`probes/container.rs`）、能力 SID 的可授权性（`probes/capability.rs`）、
-//!   授权策略与台账（`src/kernel/detail/confine/`）；本机写不了授权或容器跑不起来时如实打 `[探针]` 跳过。
-//! 联动：`src/kernel/detail/confine/windows.rs` 的 `prepare_fence`（解释器目录按命令的首个程序 token 授）、
+//!   授权策略与台账（`crates/kernel/src/kernel/detail/confine/`）；本机写不了授权或容器跑不起来时如实打 `[探针]` 跳过。
+//! 联动：`crates/kernel/src/kernel/detail/confine/windows.rs` 的 `prepare_fence`（解释器目录按命令的首个程序 token 授）、
 //!   `src/units/business/tools/domain/fence.rs` 的 `standalone`（模块只读 + 私有区可写）；
 //!   node run-tests.js --fence-live。
 

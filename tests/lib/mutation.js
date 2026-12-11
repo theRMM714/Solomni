@@ -14,7 +14,7 @@ const GLOB = /[*?[\]]/;
 
 /** 单元的全部合法子树：单元住在三个角色桶之一（pure / resource / business），前缀按桶各认一份。 */
 function unitPrefixes(unit) {
-  if (unit === "kernel") return ["src/kernel/"];
+  if (unit === "kernel") return ["crates/kernel/src/kernel/"];
   return ["src/units/pure/" + unit + "/", "src/units/resource/" + unit + "/", "src/units/business/" + unit + "/"];
 }
 

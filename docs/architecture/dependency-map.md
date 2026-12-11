@@ -19,16 +19,16 @@ flowchart RL
   R3["环 3 · 用例<br/>9 个单元"]
   R2 -->|"135 处 / 34 对"| R1
   R3 -->|"139 处 / 20 对"| R1
-  R3 -->|"653 处 / 88 对"| R2
+  R3 -->|"654 处 / 88 对"| R2
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
 | 环 2 · 状态与机制 | 环 1 · 纯 | 34 | 135 |
 | 环 3 · 用例 | 环 1 · 纯 | 20 | 139 |
-| 环 3 · 用例 | 环 2 · 状态与机制 | 88 | 653 |
+| 环 3 · 用例 | 环 2 · 状态与机制 | 88 | 654 |
 
-> 3 种跨环边、142 对单元、927 处引用；本段由 `tests/gates/structure/layers.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨环边、142 对单元、928 处引用；本段由 `tests/gates/structure/layers.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-rings -->
 
 ## 二、同环：没有层，只有先后
@@ -39,7 +39,7 @@ flowchart RL
 | 环 | 从 | 到 | 引用处 |
 | --- | --- | --- | --- |
 | 环 2 · 状态与机制 | `agentloop` | `llm` | 43 |
-| 环 2 · 状态与机制 | `agentloop` | `tools` | 34 |
+| 环 2 · 状态与机制 | `agentloop` | `tools` | 37 |
 | 环 2 · 状态与机制 | `agentloop` | `transcript` | 33 |
 | 环 2 · 状态与机制 | `agentloop` | `workbench` | 26 |
 | 环 2 · 状态与机制 | `agentloop` | `prompt` | 21 |
@@ -79,6 +79,7 @@ flowchart RL
 | 环 2 · 状态与机制 | `catalog` | `sandbox` | 1 |
 | 环 2 · 状态与机制 | `catalog` | `i18n` | 1 |
 | 环 2 · 状态与机制 | `prompt` | `assets` | 1 |
+| 环 2 · 状态与机制 | `residents` | `tools` | 1 |
 | 环 2 · 状态与机制 | `sandbox` | `vmstore` | 1 |
 | 环 2 · 状态与机制 | `sandbox` | `viewdrive` | 1 |
 | 环 2 · 状态与机制 | `session_model` | `assets` | 1 |
@@ -109,7 +110,7 @@ flowchart RL
 | 环 3 · 用例 | `runtime` | `collab` | 1 |
 | 环 3 · 用例 | `work` | `turn` | 1 |
 
-> 70 对同环边；同环没有层，只有先后（rank 由这些边现算），所以这张表就是 rank 的原料。
+> 71 对同环边；同环没有层，只有先后（rank 由这些边现算），所以这张表就是 rank 的原料。
 <!-- END:dependency-same -->
 
 ## 三、跨环：每条边都要向内
@@ -178,13 +179,13 @@ flowchart RL
 | `collab` | `tools` | 环 3 · 用例 → 环 2 · 状态与机制 | 11 |
 | `system` | `layout` | 环 3 · 用例 → 环 1 · 纯 | 11 |
 | `work` | `session_model` | 环 3 · 用例 → 环 2 · 状态与机制 | 10 |
+| `runtime` | `tools` | 环 3 · 用例 → 环 2 · 状态与机制 | 9 |
 | `turn` | `llm` | 环 3 · 用例 → 环 2 · 状态与机制 | 9 |
 | `work` | `vm` | 环 3 · 用例 → 环 2 · 状态与机制 | 9 |
 | `work` | `exec_model` | 环 3 · 用例 → 环 1 · 纯 | 9 |
 | `work` | `turn_state` | 环 3 · 用例 → 环 2 · 状态与机制 | 9 |
 | `conversation` | `registry_model` | 环 3 · 用例 → 环 1 · 纯 | 8 |
 | `maintenance` | `vmstore` | 环 3 · 用例 → 环 2 · 状态与机制 | 8 |
-| `runtime` | `tools` | 环 3 · 用例 → 环 2 · 状态与机制 | 8 |
 | `runtime` | `llm` | 环 3 · 用例 → 环 2 · 状态与机制 | 8 |
 | `runtime` | `versions` | 环 3 · 用例 → 环 2 · 状态与机制 | 8 |
 | `work` | `versions` | 环 3 · 用例 → 环 2 · 状态与机制 | 8 |

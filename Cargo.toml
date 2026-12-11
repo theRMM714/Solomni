@@ -1,6 +1,9 @@
 # Solomni 核心编排者：产品里唯一的程序。
 # 依赖刻意保持最小：serde 解析三种文本锚点，yaml_serde 读写 yaml（serde_yaml 的官方续作，上游已归档）。
 # 例外：LLM 出站流需要可取消的 HTTP 读与分层超时，故引入 tokio/reqwest；async 只存在于出站适配器。
+[workspace]
+members = ["crates/kernel"]
+
 [package]
 name = "solomni"
 version = "0.1.0"
@@ -11,6 +14,7 @@ rust-version = "1.98"
 license = "Apache-2.0"
 
 [dependencies]
+solomni-kernel = { path = "crates/kernel" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tiny_http = "0.12"

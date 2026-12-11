@@ -1,6 +1,6 @@
 //! 目的：能力 SID 的 OS 事实探针——自定义包能力 SID 声明进 AppContainer 令牌后，能不能满足只授给该能力的 ACE。
 //! 管：DeriveCapabilitySidsFromName 派生、profile 与 SECURITY_CAPABILITIES 两处声明、带能力与不带能力的正反对照。
-//! 不管：产品的授权策略、台账与撤销（在 src/kernel/detail/confine/）。
+//! 不管：产品的授权策略、台账与撤销（在 crates/kernel/src/kernel/detail/confine/）。
 //! 联动：tests/windows/probes.rs；node run-tests.js --fence-live。
 
 use crate::probe::skip_unless_live;
@@ -302,7 +302,7 @@ fn run(sid: PSID, caps: &[PSID], cwd: &Path, command: &str) -> Result<u32, Strin
     let app = wide_path(&shell_exe);
     let dir = wide_path(cwd);
     // 环境块显式给：LOCALAPPDATA 缺了 CreateProcessW 直接报 os error 203
-    //（与 src/kernel/detail/launch.rs 的 fence_env 同一条约束）。
+    //（与 crates/kernel/src/kernel/detail/launch.rs 的 fence_env 同一条约束）。
     let mut block: Vec<u16> = Vec::new();
     let mut push = |k: &str, v: &str| {
         block.extend(std::ffi::OsStr::new(k).encode_wide());

@@ -572,7 +572,7 @@ if (process.env.E2E_FENCE_LIVE !== '1') {
 
   /* 本机回环中继的端到端判据（缺口 container.loopback-relay-product-ports）：
      产品在听的端口报进 local_ports 必须被宿主侧拒绝，同一次调用的对照端口必须真通。
-     判据在 src/kernel/detail/container/relay.rs 的 open_conn（拒绝点在 dial 之前），
+     判据在 crates/kernel/src/kernel/detail/container/relay.rs 的 open_conn（拒绝点在 dial 之前），
      单元侧已钉 served_by_product / same_executable，这里补的是「真产品实例 + 真会话」那一层。 */
   const productPort = Number(new URL(BASE).port);
   const controlPort = Number(new URL(MOCK_BASE).port);
@@ -615,7 +615,7 @@ if (process.env.E2E_FENCE_LIVE !== '1') {
     );
   } else {
     // 本机落不出端口级中继（macOS 没有容器面，Linux 建不出 netns）：这次调用必须被**如实拒绝执行**，
-    // 不降级成"回环全通"。判据在 src/kernel/detail/confine/job.rs 按 local_relay() 决定拒绝还是执行。
+    // 不降级成"回环全通"。判据在 crates/kernel/src/kernel/detail/confine/job.rs 按 local_relay() 决定拒绝还是执行。
     assert(
       relayRow.ok === false,
       '能力面未声明 net_local_ports 时，带 local_ports 的调用拒绝执行（fail-closed）',

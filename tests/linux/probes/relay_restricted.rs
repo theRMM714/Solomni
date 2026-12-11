@@ -3,11 +3,11 @@
 //!   钉「拒绝执行 + 无 exec 事实 + 无正向声明 + 退出码失败 + 产物不出现」、「`--print-host-capabilities` 只少
 //!   `net_local_ports` 这一条」与「机制自检答的是人话不是稳定 id」，同一次运行带**未被挡的对照**。
 //! 不管：中继的正向数据面（清单内端口真通、清单外立刻连不上——`relay.rs`）、端口归属判据
-//!   （`src/kernel/detail/container/relay.rs`）、注入式自检谎报（`relay.rs` 的最后一条）。
+//!   （`crates/kernel/src/kernel/detail/container/relay.rs`）、注入式自检谎报（`relay.rs` 的最后一条）。
 //!   本机原生就建不出命名空间时不判失败，只打一行 `[探针]` 说明缺的是哪一半对照（`--fence-live`
 //!   车道把含「容器」的这类行判红：发布机必须真验）；受限那一半在两种机器上都真验。
 //! 联动：`tests/helpers/probe.rs` 的 `run_launcher_events_namespaces_denied` / `run_namespaces_denied` /
-//!   `job_json_local` / `verify_fence`；判据在 `src/kernel/detail/confine/job.rs` 与 `confine/linux.rs`。
+//!   `job_json_local` / `verify_fence`；判据在 `crates/kernel/src/kernel/detail/confine/job.rs` 与 `confine/linux.rs`。
 
 use crate::probe::{
     FENCE_FAILED, bin, job_json_local, run_launcher_events, run_launcher_events_namespaces_denied,
