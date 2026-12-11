@@ -25,6 +25,7 @@
 | `catalog`：`secrets`（隐秘字段） | [README.md](secrets/README.md)、[unit-map.md](secrets/unit-map.md) |
 | `tools`（工具与围栏） | [README.md](tools/README.md)、[unit-map.md](tools/unit-map.md)、[tools-and-roles.md](tools/tools-and-roles.md) |
 | `permission`（权限） | [README.md](permission/README.md)、[unit-map.md](permission/unit-map.md) |
+| `receipt`（产品回执码表） | [README.md](receipt/README.md)、[unit-map.md](receipt/unit-map.md) |
 | `layout`（产品盘面） | [README.md](layout/README.md)、[unit-map.md](layout/unit-map.md) |
 | `exec_model`（执行与作业模型） | [README.md](exec-model/README.md)、[unit-map.md](exec-model/unit-map.md) |
 | `registry_model`（登记处读模型） | [README.md](registry-model/README.md)、[unit-map.md](registry-model/unit-map.md) |

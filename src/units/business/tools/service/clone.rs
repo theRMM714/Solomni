@@ -3,12 +3,13 @@
 //! 不管：复制机制（在 `SysIo` 适配层与内核）；围栏与按会话 ACL（work_clone 是宿主侧批量 IO，与 read/write 同信任边界，不进容器）；版本提交 / 基线 / refs（纯文件系统快照，不产生任何版本对象）。
 //! 联动：由 `service/systool.rs` 的 `execute_with_budget` 按 `WORK_CLONE` 路由进来；寻址与读权限用 `workbench` 的 `Bench` / `SharedScope`；路径原语取 `kernel::api`，卷余量经 `SysIo::volume`。
 
-use crate::kernel::api::note::{Note, codes};
+use crate::kernel::api::note::Note;
 use crate::kernel::api::path::{clean_rel, join_rel};
 use crate::units::business::i18n::api::{Lang, render};
 use crate::units::business::tools::domain::systool::{ToolOutcome, fail};
 use crate::units::business::tools::ports::{CopyMethod, SysIo, WalkOpts};
 use crate::units::business::workbench::api::Bench;
+use crate::units::pure::receipt::api as codes;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;

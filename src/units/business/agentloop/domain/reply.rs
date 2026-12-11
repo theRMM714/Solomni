@@ -17,8 +17,10 @@ pub fn tool_result_body(c: &ToolCallView) -> String {
     );
     let header = crate::units::business::i18n::api::render(
         crate::units::business::i18n::api::Lang::source(),
-        &crate::kernel::api::note::Note::info(crate::kernel::api::note::codes::TOOLS_RESULT_HEADER)
-            .arg("label", c.label()),
+        &crate::kernel::api::note::Note::info(
+            crate::units::pure::receipt::api::TOOLS_RESULT_HEADER,
+        )
+        .arg("label", c.label()),
     );
     format!("{}\n{}", header, body)
 }
