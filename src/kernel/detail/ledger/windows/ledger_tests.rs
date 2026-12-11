@@ -26,12 +26,18 @@ fn journal_records_snapshot_and_grant_before_touching_acl() {
     }
     let home = base.clone();
     let bytes = sd_bytes(&target).expect("读原始安全描述符");
-    let mut rec = load_record(&home);
+    let mut rec = load_record(&crate::kernel::domain::layout::state(&home));
     assert!(
-        journal_add_snapshot(&home, &mut rec, &target, bytes.clone()).expect("台账先落盘"),
+        journal_add_snapshot(
+            &crate::kernel::domain::layout::state(&home),
+            &mut rec,
+            &target,
+            bytes.clone()
+        )
+        .expect("台账先落盘"),
         "第一次写该路径的快照应当新增"
     );
-    let reread = load_record(&home);
+    let reread = load_record(&crate::kernel::domain::layout::state(&home));
     assert!(
         reread
             .snapshots
@@ -51,13 +57,21 @@ fn journal_records_snapshot_and_grant_before_touching_acl() {
             Vec::new(),
         ),
     };
-    expect_granted(&prepare_fence(&spec, "cmd", &home), "授权应当成功");
-    let rec = load_record(&home);
+    expect_granted(
+        &prepare_fence(
+            &spec,
+            "cmd",
+            &home,
+            &crate::kernel::domain::layout::state(&home),
+        ),
+        "授权应当成功",
+    );
+    let rec = load_record(&crate::kernel::domain::layout::state(&home));
     assert!(
         rec.snapshots.iter().any(|s| Path::new(&s.path) == target),
         "收尾还原要用的快照必须在场"
     );
-    clean(&home).expect("回收应当成功");
+    clean(&crate::kernel::domain::layout::state(&home)).expect("回收应当成功");
     discard(&base);
 }
 
@@ -138,9 +152,14 @@ fn missing_grant_target_is_skipped_and_not_journaled() {
         ),
     };
     let home = base.clone();
-    let outcome = prepare_fence(&spec, "cmd", &home);
+    let outcome = prepare_fence(
+        &spec,
+        "cmd",
+        &home,
+        &crate::kernel::domain::layout::state(&home),
+    );
     expect_granted(&outcome, "不存在的落点应跳过、不判整次失败");
-    let rec = load_record(&home);
+    let rec = load_record(&crate::kernel::domain::layout::state(&home));
     assert!(
         !rec.snapshots.iter().any(|s| Path::new(&s.path) == absent),
         "跳过的落点不得留快照"
@@ -153,7 +172,7 @@ fn missing_grant_target_is_skipped_and_not_journaled() {
         rec.snapshots.iter().any(|s| Path::new(&s.path) == target),
         "存在的落点要照常授权"
     );
-    clean(&home).expect("回收应当成功");
+    clean(&crate::kernel::domain::layout::state(&home)).expect("回收应当成功");
     discard(&base);
 }
 
@@ -211,7 +230,12 @@ fn journal_failure_blocks_the_acl_write() {
             Vec::new(),
         ),
     };
-    let outcome = prepare_fence(&spec, "cmd", &home);
+    let outcome = prepare_fence(
+        &spec,
+        "cmd",
+        &home,
+        &crate::kernel::domain::layout::state(&home),
+    );
     // 台账落不了盘 = **必要**的一环走不动：如实进结论（调用方据此问用户或拒绝，不许降级）。
     assert_eq!(
         outcome.blocked.as_ref().map(|b| b.what),
@@ -272,7 +296,7 @@ fn ledger_catalog_and_per_item_disposal_keep_the_rest_untouched() {
         part: FencePart::DataBoundary,
     };
     grant_one_journaled(
-        &home,
+        &crate::kernel::domain::layout::state(&home),
         sid,
         &sid_text,
         &inside_target,
@@ -289,7 +313,7 @@ fn ledger_catalog_and_per_item_disposal_keep_the_rest_untouched() {
         part: FencePart::Interpreter,
     };
     grant_one_journaled(
-        &home,
+        &crate::kernel::domain::layout::state(&home),
         sid,
         &sid_text,
         &outside_target,
@@ -300,7 +324,7 @@ fn ledger_catalog_and_per_item_disposal_keep_the_rest_untouched() {
     .expect("根外授权应当成功");
     free_sid(sid);
     // 清单：两条都看得见，都如实标成“现在还在”，且与盘上的 ACE 对得上。
-    let view = catalog(&home);
+    let view = catalog(&crate::kernel::domain::layout::state(&home));
     assert_eq!(
         view.entries.len(),
         3,
@@ -328,7 +352,8 @@ fn ledger_catalog_and_per_item_disposal_keep_the_rest_untouched() {
     );
     // 按路径只还原根内那一条：它自己的容器 ACE 消失，根外那条与它的整份 DACL 不受影响。
     let before = acl_entries(&outside).expect("读根外 ACE 集合");
-    let said = restore_one(&home, &inside).expect("按路径还原应当成功");
+    let said = restore_one(&crate::kernel::domain::layout::state(&home), &inside)
+        .expect("按路径还原应当成功");
     assert!(
         said.contains(&inside.to_string_lossy().into_owned()),
         "{}",
@@ -346,9 +371,20 @@ fn ledger_catalog_and_per_item_disposal_keep_the_rest_untouched() {
         before,
         "还原一条不得改动其余条目的 DACL"
     );
-    assert_eq!(catalog(&home).entries.len(), 1, "还原过的那条已从台账销掉");
+    assert_eq!(
+        catalog(&crate::kernel::domain::layout::state(&home))
+            .entries
+            .len(),
+        1,
+        "还原过的那条已从台账销掉"
+    );
     // 按 SID + 路径撤根外那一条，只动它。
-    let said = revoke_grant(&home, &sid_text, &outside).expect("按条撤销应当成功");
+    let said = revoke_grant(
+        &crate::kernel::domain::layout::state(&home),
+        &sid_text,
+        &outside,
+    )
+    .expect("按条撤销应当成功");
     assert!(said.contains("按台账"), "{}", said);
     let sid = container_sid(&container_name(&spec)).expect("再派生容器 SID");
     assert!(
@@ -356,12 +392,20 @@ fn ledger_catalog_and_per_item_disposal_keep_the_rest_untouched() {
         "撤过的落点不该再有该 SID 的 ACE"
     );
     free_sid(sid);
-    assert!(load_record(&home).is_empty(), "两条都处置完，台账应当清空");
+    assert!(
+        load_record(&crate::kernel::domain::layout::state(&home)).is_empty(),
+        "两条都处置完，台账应当清空"
+    );
     // 台账外残留：直接写一条 ACE、不经台账，再按 SID + 路径撤掉——如实标注它不在台账里。
     let orphan = container_sid("Solomni.Agent.GrantOrphanProbe").expect("派生孤儿容器 SID");
     let orphan_text = sid_to_string(orphan);
     grant_verified(orphan, &outside, RIGHTS_RO, false, false).expect("写下台账外 ACE");
-    let said = revoke_grant(&home, &orphan_text, &outside).expect("台账外残留也要撤得掉");
+    let said = revoke_grant(
+        &crate::kernel::domain::layout::state(&home),
+        &orphan_text,
+        &outside,
+    )
+    .expect("台账外残留也要撤得掉");
     assert!(
         said.contains("不在台账里"),
         "要如实标注它不在台账里：{}",
@@ -371,7 +415,7 @@ fn ledger_catalog_and_per_item_disposal_keep_the_rest_untouched() {
     free_sid(orphan);
     // 台账里没有的快照：按条还原如实拒绝（当次调用什么都没做）。
     assert!(
-        restore_one(&home, &inside).is_err(),
+        restore_one(&crate::kernel::domain::layout::state(&home), &inside).is_err(),
         "台账里没有这条快照就如实拒绝"
     );
     discard(&base);
@@ -461,9 +505,22 @@ fn reconcile_reclaims_dead_owners_and_keeps_live_ones() {
             Vec::new(),
         ),
     };
-    expect_granted(&prepare_fence(&spec_live, "cmd", &home), "活授权应当成功");
     expect_granted(
-        &prepare_fence(&spec_stale, "cmd", &home),
+        &prepare_fence(
+            &spec_live,
+            "cmd",
+            &home,
+            &crate::kernel::domain::layout::state(&home),
+        ),
+        "活授权应当成功",
+    );
+    expect_granted(
+        &prepare_fence(
+            &spec_stale,
+            "cmd",
+            &home,
+            &crate::kernel::domain::layout::state(&home),
+        ),
         "陈旧授权应当成功",
     );
     let stale_sid = container_sid(&container_name(&spec_stale)).expect("派生陈旧 SID");
@@ -476,15 +533,15 @@ fn reconcile_reclaims_dead_owners_and_keeps_live_ones() {
         lease: "dead-session".to_string(),
     };
     {
-        let mut rec = load_record(&home);
+        let mut rec = load_record(&crate::kernel::domain::layout::state(&home));
         for g in rec.grants.iter_mut() {
             if g.sid == stale_text {
                 g.owners = vec![dead.clone()];
             }
         }
-        save_record(&home, &rec).expect("写回台账");
+        save_record(&crate::kernel::domain::layout::state(&home), &rec).expect("写回台账");
     }
-    let rep = reconcile(&home);
+    let rep = reconcile(&crate::kernel::domain::layout::state(&home));
     assert!(rep.errors.is_empty(), "对账不该报错：{:?}", rep.errors);
     assert!(
         rep.reclaimed_grants >= 1 || rep.restored_snapshots >= 1,
@@ -500,7 +557,7 @@ fn reconcile_reclaims_dead_owners_and_keeps_live_ones() {
     let sid = container_sid(&container_name(&spec_live)).expect("再派生活 SID");
     assert!(has_any_ace_for(sid, &live), "活归属的授权不许被回收");
     free_sid(sid);
-    clean(&home).expect("收尾回收应当成功");
+    clean(&crate::kernel::domain::layout::state(&home)).expect("收尾回收应当成功");
     discard(&base);
 }
 
@@ -532,7 +589,7 @@ fn reconcile_reports_ledger_less_profiles_without_deleting_them() {
     let name = container_name(&spec);
     // 只建 profile、不记台账（模拟台账被删 / 非台账路径留下的残留）。
     assert!(ensure_profile(&name).is_ok(), "建探针 profile");
-    let rep = reconcile(&home);
+    let rep = reconcile(&crate::kernel::domain::layout::state(&home));
     assert!(
         rep.orphan_profiles
             .iter()
@@ -578,19 +635,27 @@ fn reconcile_skips_entries_without_ownership() {
             Vec::new(),
         ),
     };
-    expect_granted(&prepare_fence(&spec, "cmd", &home), "授权应当成功");
+    expect_granted(
+        &prepare_fence(
+            &spec,
+            "cmd",
+            &home,
+            &crate::kernel::domain::layout::state(&home),
+        ),
+        "授权应当成功",
+    );
     // 清空全部归属（模拟归属读不出来 / 台账丢失）：对账必须报告并跳过，不许回收。
     {
-        let mut rec = load_record(&home);
+        let mut rec = load_record(&crate::kernel::domain::layout::state(&home));
         for g in rec.grants.iter_mut() {
             g.owners.clear();
         }
         for p in rec.profiles.iter_mut() {
             p.owners.clear();
         }
-        save_record(&home, &rec).expect("写回台账");
+        save_record(&crate::kernel::domain::layout::state(&home), &rec).expect("写回台账");
     }
-    let rep = reconcile(&home);
+    let rep = reconcile(&crate::kernel::domain::layout::state(&home));
     assert!(rep.errors.is_empty(), "对账不该报错：{:?}", rep.errors);
     assert_eq!(rep.reclaimed_grants, 0, "缺归属不得回收");
     assert_eq!(rep.restored_snapshots, 0, "缺归属不得还原快照");
@@ -602,7 +667,7 @@ fn reconcile_skips_entries_without_ownership() {
     let sid = container_sid(&container_name(&spec)).expect("派生容器 SID");
     assert!(has_any_ace_for(sid, &target), "无法判定时不许动 ACE");
     free_sid(sid);
-    clean(&home).expect("收尾回收应当成功");
+    clean(&crate::kernel::domain::layout::state(&home)).expect("收尾回收应当成功");
     discard(&base);
 }
 
@@ -679,11 +744,18 @@ fn machine_grant_has_no_owners_and_survives_reconcile() {
         inherit: false,
         part: FencePart::Parent,
     };
-    grant_machine_journaled(&home, base_sid, &base_text, &grant, &base, None)
-        .expect("机器级授权应当先落台账、再写并核对");
+    grant_machine_journaled(
+        &crate::kernel::domain::layout::state(&home),
+        base_sid,
+        &base_text,
+        &grant,
+        &base,
+        None,
+    )
+    .expect("机器级授权应当先落台账、再写并核对");
     let key = target.to_string_lossy().into_owned();
     {
-        let rec = load_record(&home);
+        let rec = load_record(&crate::kernel::domain::layout::state(&home));
         let entry = rec
             .grants
             .iter()
@@ -695,7 +767,7 @@ fn machine_grant_has_no_owners_and_survives_reconcile() {
     }
     // 模拟旧数据/误记归属：即便归属被塞过且那些进程已死，也按口径保留（不靠"空归属"的副作用）。
     {
-        let mut rec = load_record(&home);
+        let mut rec = load_record(&crate::kernel::domain::layout::state(&home));
         for g in rec.grants.iter_mut() {
             if g.scope == GrantScope::Machine {
                 g.owners = vec![Owner {
@@ -705,9 +777,9 @@ fn machine_grant_has_no_owners_and_survives_reconcile() {
                 }];
             }
         }
-        save_record(&home, &rec).expect("写回台账");
+        save_record(&crate::kernel::domain::layout::state(&home), &rec).expect("写回台账");
     }
-    let rep = reconcile(&home);
+    let rep = reconcile(&crate::kernel::domain::layout::state(&home));
     assert!(rep.errors.is_empty(), "对账不该报错：{:?}", rep.errors);
     assert_eq!(rep.reclaimed_grants, 0, "机器级授权不得回收");
     assert_eq!(rep.restored_snapshots, 0, "机器级授权的快照不得还原");
@@ -716,7 +788,7 @@ fn machine_grant_has_no_owners_and_survives_reconcile() {
         "机器级按口径判 Keep，不能落进缺归属/判不了"
     );
     assert!(rep.kept >= 1, "机器级授权要计入保留：{:?}", rep);
-    let rec = load_record(&home);
+    let rec = load_record(&crate::kernel::domain::layout::state(&home));
     assert!(
         rec.grants
             .iter()
@@ -727,8 +799,8 @@ fn machine_grant_has_no_owners_and_survives_reconcile() {
         has_ace_for(base_sid, &target, RIGHTS_STAT),
         "对账不得撤机器级 ACE"
     );
-    clean_all(&home).expect("全量收尾回收应当成功");
-    let rec = load_record(&home);
+    clean_all(&crate::kernel::domain::layout::state(&home)).expect("全量收尾回收应当成功");
+    let rec = load_record(&crate::kernel::domain::layout::state(&home));
     assert!(rec.grants.is_empty(), "全量收尾后机器级条目也要销账");
     assert!(rec.snapshots.is_empty(), "全量收尾后快照也要销账");
     free_sid(base_sid);
@@ -773,8 +845,15 @@ fn machine_grant_rechecks_the_witness_before_skipping() {
         part: FencePart::Interpreter,
     };
     assert!(
-        grant_machine_journaled(&home, base_sid, &base_text, &dir_only, &base, None)
-            .expect("第一次机器级授权应当先落台账、再写并核对"),
+        grant_machine_journaled(
+            &crate::kernel::domain::layout::state(&home),
+            base_sid,
+            &base_text,
+            &dir_only,
+            &base,
+            None
+        )
+        .expect("第一次机器级授权应当先落台账、再写并核对"),
         "第一次要真的写下去"
     );
     assert!(
@@ -824,7 +903,7 @@ fn machine_grant_rechecks_the_witness_before_skipping() {
         .expect("复查应当成功"),
         "目录与见证对象都覆盖了才允许跳过"
     );
-    clean_all(&home).expect("全量收尾回收应当成功");
+    clean_all(&crate::kernel::domain::layout::state(&home)).expect("全量收尾回收应当成功");
     free_sid(base_sid);
     discard(&base);
 }
@@ -851,8 +930,12 @@ fn ledger_without_scope_field_loads_as_per_call() {
   ],
   "snapshots": []
 }"#;
-    std::fs::write(record_path(&home), legacy).expect("写旧台账");
-    let rec = load_record(&home);
+    std::fs::write(
+        record_path(&crate::kernel::domain::layout::state(&home)),
+        legacy,
+    )
+    .expect("写旧台账");
+    let rec = load_record(&crate::kernel::domain::layout::state(&home));
     assert_eq!(rec.grants.len(), 1, "旧台账要能加载");
     assert_eq!(
         rec.grants[0].scope,

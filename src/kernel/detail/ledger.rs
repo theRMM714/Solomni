@@ -20,8 +20,8 @@ pub(crate) use windows::*;
 
 /// 目的：启动期对账——按台账回收"归属明确已死"的陈旧授权；无法判定的报告后跳过（启动与 `--fence-reconcile` 共用）。
 /// 约束：只有 Windows 写本机权限项；其它平台没有台账，如实返回空报告。
-pub fn reconcile(home: &std::path::Path) -> ReconcileReport {
-    admin::reconcile(home)
+pub fn reconcile(dir: &std::path::Path) -> ReconcileReport {
+    admin::reconcile(dir)
 }
 
 /// 目的：孤儿授权清扫：按容器 SID 族在产品根内撤掉台账之外的残留 ACE（--fence-clean 用）。
@@ -211,43 +211,43 @@ pub struct Ledger {
 
 /// 目的：台账现值（清单 + "当前实际 ACE 与台账对不对得上"的差异）。
 /// 约束：只有 Windows 写本机权限项，所以台账只在 Windows 上有内容；其它平台如实说"本平台不留权限项"。
-pub fn ledger(home: &std::path::Path) -> Ledger {
-    admin::ledger(home)
+pub fn ledger(dir: &std::path::Path) -> Ledger {
+    admin::ledger(dir)
 }
 
 /// 目的：按路径**只还原一条**快照（其余条目与整份 DACL 不受影响）。
 /// 错误：台账里没有该路径、路径不在了、写回被拒都如实返回；失败时台账不改（供重试）。
-pub fn restore_one(home: &std::path::Path, path: &std::path::Path) -> Result<String, String> {
-    admin::restore_one(home, path)
+pub fn restore_one(dir: &std::path::Path, path: &std::path::Path) -> Result<String, String> {
+    admin::restore_one(dir, path)
 }
 
 /// 目的：按 **SID + 路径**只撤一条授权（其余条目不受影响）；**不在台账里也照撤**（台账外残留走这条）。
 /// 错误：路径不在了、SID 不合法、写撤权后的 DACL 被拒都如实返回；失败时台账不改动。
 pub fn revoke_grant(
-    home: &std::path::Path,
+    dir: &std::path::Path,
     sid: &str,
     path: &std::path::Path,
 ) -> Result<String, String> {
-    admin::revoke_grant(home, sid, path)
+    admin::revoke_grant(dir, sid, path)
 }
 
 /// 目的：按名**只删一个**容器 profile（连该容器的存储一起删）。
 /// 错误：删除被拒时如实返回；失败时台账不改动。
-pub fn remove_profile_one(home: &std::path::Path, name: &str) -> Result<String, String> {
-    admin::remove_profile_one(home, name)
+pub fn remove_profile_one(dir: &std::path::Path, name: &str) -> Result<String, String> {
+    admin::remove_profile_one(dir, name)
 }
 
 /// 目的：按会话租约撤 ACE、删 profile（会话改配 / 删除时由围栏适配器调用）。
-pub fn release_by_lease(home: &std::path::Path, lease: &str) -> Result<(), String> {
-    admin::release_by_lease(home, lease)
+pub fn release_by_lease(dir: &std::path::Path, lease: &str) -> Result<(), String> {
+    admin::release_by_lease(dir, lease)
 }
 
 /// 目的：一次**一次性调用**的收尾——撤它自己的 ACE、删它的按次 profile、删 `private/Packages/<名字>` 空壳。
 pub fn release_call(
     spec: &crate::kernel::contracts::fence::FencePlan,
-    home: &std::path::Path,
+    dir: &std::path::Path,
 ) -> Result<(), String> {
-    admin::release_call(spec, home)
+    admin::release_call(spec, dir)
 }
 
 /// 目的：扫掉本程序建过的整族容器 profile：台账只记"我们知道写过什么"，而 profile 可能来自没有台账的路径
@@ -258,11 +258,11 @@ pub fn sweep_profiles() -> Result<usize, String> {
 
 /// 目的：按本根台账收尾：撤按次 / 会话授权、还原根内快照、删本根记过的 profile。
 /// 约束：不扫全机 profile，不动机器级授权；夹具与单测收尾用 `--fence-clean-local`。
-pub fn clean(home: &std::path::Path) -> Result<String, String> {
-    admin::clean(home)
+pub fn clean(dir: &std::path::Path) -> Result<String, String> {
+    admin::clean(dir)
 }
 
 /// 目的：全量回收：连机器级授权一起撤（`--fence-clean` 用）。
-pub fn clean_all(home: &std::path::Path) -> Result<String, String> {
-    admin::clean_all(home)
+pub fn clean_all(dir: &std::path::Path) -> Result<String, String> {
+    admin::clean_all(dir)
 }

@@ -110,6 +110,8 @@ pub(crate) struct Prepared<'a> {
     pub prepared: bool,
     /// 目的：产品安装根（台账目录由 layout 从它派生）；探针等没有台账的调用方给 None。
     pub root: Option<&'a Path>,
+    /// 目的：授权台账目录（产品盘面的落点由调用方给，内核机制不派生）。
+    pub ledger_dir: Option<&'a Path>,
 }
 
 /// 目的：本平台后端（静态单例：后端无状态，机制状态都在系统里）。
@@ -150,27 +152,30 @@ pub fn verify(spec: &FencePlan, command: &str) -> FenceVerdict {
 
 /// 目的：围栏授权释放的适配器（实现 kernel 共享的 FenceHost 端口）：runtime 只说「这个会话的围栏撤掉」。
 pub struct FenceHostAdapter {
-    /// 产品安装根：台账目录（`data/state/`）与根内快照的分界都从它派生（收尾还原要读台账）。
+    /// 产品安装根：只用于日志与归属说明，收尾走台账目录。
+    #[allow(dead_code)]
     root: PathBuf,
+    /// 授权台账目录（组合根注入；内核不派生产品盘面）。
+    dir: PathBuf,
 }
 
 impl FenceHostAdapter {
     /// 目的：组合根注入产品安装根；释放时据此按台账还原或精确撤权。
-    pub fn new(root: PathBuf) -> Self {
-        Self { root }
+    pub fn new(root: PathBuf, dir: PathBuf) -> Self {
+        Self { root, dir }
     }
 }
 
 impl crate::kernel::ports::FenceHost for FenceHostAdapter {
     /// 目的：按会话租约撤销本进程为该会话写下的全部授权与 profile（会话改配 / 删除时调用）。
     fn release_by_lease(&self, lease: &str) -> Result<(), String> {
-        crate::kernel::detail::ledger::release_by_lease(&self.root, lease)
+        crate::kernel::detail::ledger::release_by_lease(&self.dir, lease)
     }
 
     /// 目的：一次**一次性调用**的收尾——撤它自己的 ACE、删它的按次 profile、删 `private/Packages/<名字>` 空壳。
     /// 约束：三步各自记错、合并返回；profile 删不掉时临时目录仍要尽力清（它只是宿主侧的空壳）。
     fn release_call(&self, spec: &FencePlan) -> Result<(), String> {
-        crate::kernel::detail::ledger::release_call(spec, &self.root)
+        crate::kernel::detail::ledger::release_call(spec, &self.dir)
     }
 }
 

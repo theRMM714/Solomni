@@ -16,7 +16,12 @@ pub fn prepare_entry(job: &crate::kernel::detail::confine::FenceJob, command: &s
         );
         return failed;
     };
-    let prep = backend::prepare_fence(&job.plan, command, root);
+    let prep = backend::prepare_fence(
+        &job.plan,
+        command,
+        root,
+        job.ledger_dir.as_deref().unwrap_or(root),
+    );
     for note in &prep.notes {
         eprintln!("[围栏] {}", note);
     }

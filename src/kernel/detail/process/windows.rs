@@ -25,6 +25,7 @@ fn fence_not_entered() -> RunOutcome {
 /// 目的：Windows 侧需要随工具执行器一起持有的状态。
 pub(super) struct State {
     root: PathBuf,
+    dir: PathBuf,
     /// 目的：本执行器参不参与授权写 ACL——不参与时既不写 ACL，也不提示未授权。
     acl: AclStep,
     disclosed: Arc<AtomicBool>,
@@ -33,9 +34,10 @@ pub(super) struct State {
 
 impl State {
     /// 目的：保存组合根注入的产品安装根与授权步骤。
-    pub(super) fn new(root: PathBuf, acl: AclStep) -> State {
+    pub(super) fn new(root: PathBuf, dir: PathBuf, acl: AclStep) -> State {
         State {
             root,
+            dir,
             acl,
             disclosed: Arc::new(AtomicBool::new(false)),
             shell_ps: None,
@@ -55,6 +57,7 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
                 .unfenced
                 .then(|| render(Lang::source(), &Note::info(codes::FENCE_MECH_UNFENCED))),
             root: Some(ctx.tools.platform.root.clone()),
+            ledger_dir: Some(ctx.tools.platform.dir.clone()),
         };
     }
     let tools = ctx.tools;
@@ -64,7 +67,12 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
     if tools.platform.acl.authorized() == Some(true) {
         // 围栏准备单独计时：首调用逐条写 ACL 常常占掉整次耗时的绝大部分，回执要能分辨它。
         let fence_started = Instant::now();
-        let prep = confine::windows::prepare_fence(fence, ctx.command, &tools.platform.root);
+        let prep = confine::windows::prepare_fence(
+            fence,
+            ctx.command,
+            &tools.platform.root,
+            &tools.platform.dir,
+        );
         let steps = prep.steps.clone();
         super::FENCE_PREP.with(|slot| {
             slot.set(Some(FenceTiming {
@@ -92,6 +100,7 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
                     prepared: false,
                     unfenced_note: None,
                     root: None,
+                    ledger_dir: None,
                 };
             };
             let case = FenceCase {
@@ -109,6 +118,7 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
                         prepared: false,
                         unfenced_note: None,
                         root: None,
+                        ledger_dir: None,
                     };
                 }
             }
@@ -131,6 +141,7 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
             prepared: false,
             unfenced_note: None,
             root: None,
+            ledger_dir: None,
         };
     }
     Prepared {
@@ -138,6 +149,7 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
         prepared,
         unfenced_note: note,
         root: Some(tools.platform.root.clone()),
+        ledger_dir: Some(tools.platform.dir.clone()),
     }
 }
 

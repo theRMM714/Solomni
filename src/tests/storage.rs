@@ -137,8 +137,11 @@ fn clean_logs_deletes_all_but_the_active_file() {
     std::fs::write(logs.join("old.log"), b"old").unwrap();
     std::fs::write(logs.join("mid.log"), b"mid").unwrap();
     let log = std::sync::Arc::new(
-        crate::kernel::detail::file_log::FileLog::new(&root, "storage-logs-clean")
-            .expect("建运行日志"),
+        crate::kernel::detail::file_log::FileLog::new(
+            &crate::kernel::domain::layout::logs(&root),
+            "storage-logs-clean",
+        )
+        .expect("建运行日志"),
     );
     let active = log.path().to_path_buf();
     let svc = crate::entry::assembly::storage(

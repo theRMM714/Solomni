@@ -104,12 +104,12 @@ impl ProcTools {
     /// 目的：组合根注入：当前可执行文件（守门进程就是它自己）、产品安装根与授权步骤。
     /// 约束：安装根不是台账目录——台账（`data/state`）由内核机制自己从它派生；
     ///   不写 ACL 的执行器给 `AclStep::NotApplicable`，别用「未授权的开关」冒充。
-    pub fn new(exe: PathBuf, root: PathBuf, acl: AclStep) -> ProcTools {
+    pub fn new(exe: PathBuf, root: PathBuf, dir: PathBuf, acl: AclStep) -> ProcTools {
         ProcTools {
             exe,
             timeout: Duration::from_secs(30),
             mode: std::sync::Arc::new(crate::kernel::domain::fence::SandboxMode::permissive()),
-            platform: platform::State::new(root, acl),
+            platform: platform::State::new(root, dir, acl),
             admission: None,
         }
     }
@@ -193,6 +193,7 @@ struct Prepared {
     prepared: bool,
     unfenced_note: Option<String>,
     root: Option<std::path::PathBuf>,
+    ledger_dir: Option<std::path::PathBuf>,
 }
 
 /// 目的：一次 shell 执行交回的原始事实——回执拼装只读这一包，参数表不随事实增多而变长。
@@ -258,6 +259,7 @@ impl ProcTools {
             prepared,
             unfenced_note,
             root,
+            ledger_dir,
         } = platform::prepare(PrepareCtx {
             tools: self,
             fence,
@@ -289,6 +291,7 @@ impl ProcTools {
             plan: fence.clone(),
             prepared,
             product_home: root,
+            ledger_dir,
             policy: *policy,
             report: channel.job_field(),
             channel: channel.channel_field(),

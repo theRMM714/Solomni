@@ -120,6 +120,7 @@ fn receipt_markers_are_structured_codes() {
     let tools = ProcTools::new(
         PathBuf::from("solomni"),
         PathBuf::from("target").join("test-scratch"),
+        crate::kernel::domain::layout::state(&PathBuf::from("target").join("test-scratch")),
         acl_off(),
     );
 
@@ -169,6 +170,7 @@ fn fence_events_decide_the_receipt() {
     let tools = ProcTools::new(
         PathBuf::from("solomni"),
         PathBuf::from("target").join("test-scratch"),
+        crate::kernel::domain::layout::state(&PathBuf::from("target").join("test-scratch")),
         acl_off(),
     );
 
@@ -280,6 +282,7 @@ fn fence_scope_is_declared_only_when_the_fence_held() {
     let tools = ProcTools::new(
         PathBuf::from("solomni"),
         PathBuf::from("target").join("test-scratch"),
+        crate::kernel::domain::layout::state(&PathBuf::from("target").join("test-scratch")),
         acl_off(),
     );
     let home = PathBuf::from("demo").join(".agent").join("probe");
@@ -574,7 +577,12 @@ fn unauthorized_notice_fires_once_for_the_machine_step() {
 
 /// 造一个按「cwd = 隔离根」跑真工具的 runner（命令用裸文件名，避免命令行里出现引号）。
 fn real_runner(exe: PathBuf, home: &std::path::Path, timeout_secs: u64) -> ProcTools {
-    let mut t = ProcTools::new(exe, home.to_path_buf(), acl_off());
+    let mut t = ProcTools::new(
+        exe,
+        home.to_path_buf(),
+        crate::kernel::domain::layout::state(home),
+        acl_off(),
+    );
     t.timeout = Duration::from_secs(timeout_secs);
     t
 }
@@ -857,7 +865,12 @@ fn real_tool_process_is_killed_on_timeout_and_reported() {
 /// 授权是把本机目录 ACL 写给容器身份（真机探针才用，所以它在 `--fence-live` 之外没人调）。
 #[cfg(windows)]
 fn real_runner_with_write(exe: PathBuf, home: &std::path::Path) -> ProcTools {
-    let mut t = ProcTools::new(exe, home.to_path_buf(), acl_on());
+    let mut t = ProcTools::new(
+        exe,
+        home.to_path_buf(),
+        crate::kernel::domain::layout::state(home),
+        acl_on(),
+    );
     t.timeout = Duration::from_secs(60);
     t
 }
@@ -950,12 +963,17 @@ fn unwritable_interpreter_dir_never_silently_runs_unfenced() {
     let spec = spec_for(&dir);
     let command = format!("{} probe.js", node);
     // 先问机制：这一态在本机构造得出来吗（真授不上才继续，能授权就如实跳过）。
-    let prep = confine::windows::prepare_fence(&spec, &command, &home);
+    let prep = confine::windows::prepare_fence(
+        &spec,
+        &command,
+        &home,
+        &crate::kernel::domain::layout::state(&home),
+    );
     let Some(blocked) = prep.blocked.as_ref() else {
         eprintln!(
             "[探针] 本机解释器目录授得进（构造不出\"授不上\"这一态）：真机探针跳过（不静默当作通过）"
         );
-        let _ = confine::clean(&home);
+        let _ = confine::clean(&crate::kernel::domain::layout::state(&home));
         let _ = std::fs::remove_dir_all(&dir);
         return;
     };
@@ -1055,7 +1073,7 @@ fn unwritable_interpreter_dir_never_silently_runs_unfenced() {
     if let Err(e) = confine::release_fence(&spec, &home) {
         eprintln!("[诊断] 撤权未完成（{}）：要收尾请跑 --fence-clean", e);
     }
-    confine::clean(&home).ok();
+    confine::clean(&crate::kernel::domain::layout::state(&home)).ok();
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1296,7 +1314,12 @@ fn real_shell_fence_denies_outside_paths_without_claiming_a_reason() {
 #[test]
 fn generated_shell_script_fails_on_unhandled_powershell_errors() {
     let dir = crate::tests::scratch("proc-shell-script-stop");
-    let tools = ProcTools::new(PathBuf::from("not-used"), dir.clone(), acl_off());
+    let tools = ProcTools::new(
+        PathBuf::from("not-used"),
+        dir.clone(),
+        crate::kernel::domain::layout::state(&dir),
+        acl_off(),
+    );
     let program = tools.powershell_program();
     if crate::kernel::detail::host_probe::find_exe(program).is_none() {
         eprintln!("[探针] 本机没有 {}：跳过 PowerShell 脚本契约", program);
@@ -1484,7 +1507,7 @@ fn real_shell_uses_powershell_utf8_exit_code_and_cleans_its_script() {
             .count();
         assert_eq!(leftovers, 0, "临时 .ps1 要清掉");
         let _ = confine::release_fence(&spec, &home);
-        confine::clean(&home).ok();
+        confine::clean(&crate::kernel::domain::layout::state(&home)).ok();
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -1540,7 +1563,7 @@ fn real_windows_shell_writes_relative_files_in_its_private_cwd() {
         out.output
     );
     let _ = confine::release_fence(&spec, &home);
-    confine::clean(&home).ok();
+    confine::clean(&crate::kernel::domain::layout::state(&home)).ok();
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1619,8 +1642,13 @@ fn tool_process_refuses_over_owner_budget_and_names_the_owner() {
     let _held = admission
         .acquire_process(admit::Lane::Interactive, "proc", &wait)
         .expect("首个名额");
-    let tools = ProcTools::new(PathBuf::from("solomni"), dir.clone(), acl_off())
-        .with_admission(std::sync::Arc::clone(&admission));
+    let tools = ProcTools::new(
+        PathBuf::from("solomni"),
+        dir.clone(),
+        crate::kernel::domain::layout::state(&dir),
+        acl_off(),
+    )
+    .with_admission(std::sync::Arc::clone(&admission));
     let out = tools.run(
         &spec_for(&dir),
         &crate::kernel::contracts::fence::FenceRunPolicy::default(),

@@ -13,15 +13,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// 目的：Windows 侧需要随会话宿主一起持有的状态。
 pub(super) struct State {
     root: PathBuf,
+    dir: PathBuf,
     write_allowed: Arc<AtomicBool>,
     disclosed: Arc<AtomicBool>,
 }
 
 impl State {
     /// 目的：保存组合根注入的产品私有区与写权限开关。
-    pub(super) fn new(root: PathBuf, write_allowed: Arc<AtomicBool>) -> State {
+    pub(super) fn new(root: PathBuf, dir: PathBuf, write_allowed: Arc<AtomicBool>) -> State {
         State {
             root,
+            dir,
             write_allowed,
             disclosed: Arc::new(AtomicBool::new(false)),
         }
@@ -45,6 +47,7 @@ pub(super) fn prepare(
             &spec.fence,
             &spec.command,
             &state.root,
+            &state.dir,
         );
         // 可选落点授不上只记事实（不牵动这次拉起）。
         for n in &prep.notes {
@@ -107,7 +110,11 @@ mod tests {
         ));
         let _ = std::fs::remove_file(&base);
         std::fs::write(&base, b"not a directory").expect("写测试夹具");
-        let state = State::new(base.clone(), Arc::new(AtomicBool::new(true)));
+        let state = State::new(
+            base.clone(),
+            crate::kernel::domain::layout::state(&base),
+            Arc::new(AtomicBool::new(true)),
+        );
         let spec = SessionSpec {
             fence: FencePlan::standalone(&base, None, None),
             policy: FenceRunPolicy {

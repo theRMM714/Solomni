@@ -181,7 +181,7 @@ fn main() {
     // 记下本次运行的日志文件：存储清理要把它排除，不能删掉正在写的这一份。
     let mut active_log: Option<std::path::PathBuf> = None;
     let log: std::sync::Arc<dyn kernel::ports::Log + Send + Sync> =
-        match kernel::detail::FileLog::new(&root, "Solomni 运行日志") {
+        match kernel::detail::FileLog::new(&layout::logs(&root), "Solomni 运行日志") {
             Ok(l) => {
                 active_log = Some(l.path().to_path_buf());
                 std::sync::Arc::new(l)
@@ -237,7 +237,7 @@ fn main() {
     // 启动对账（装配期，会话尚未开工）：按台账回收上一次运行被杀/崩溃留下的陈旧授权。
     // 只回收归属明确已死的条目；无法判定的报告后跳过；失败如实报、台账保留供重试（--fence-reconcile / --fence-clean）。
     {
-        let rep = kernel::detail::ledger::reconcile(&root);
+        let rep = kernel::detail::ledger::reconcile(&layout::state(&root));
         if rep.has_activity() {
             boot.line(&format!("[围栏] 启动对账：{}", rep.summary()));
         }
@@ -442,6 +442,7 @@ fn main() {
     let tools = kernel::detail::process::ProcTools::new(
         std::env::current_exe().unwrap_or_default(),
         root.clone(),
+        layout::state(&root),
         kernel::detail::process::AclStep::Machine(authority.flag()),
     )
     .with_mode(std::sync::Arc::clone(&sandbox_mode));
@@ -451,8 +452,9 @@ fn main() {
     let io = units::business::tools::detail::FsSysIo::with_lock_dir(layout::locks(&root));
     // **工具单元**：三张表由加载器读进来，三个出站端口（外部执行 / 内置读写 / 围栏释放）
     // 只由它的 service 持有（R12）。装配期就挡下"悬空引用 / 缺能力"。
-    let fence_host: Arc<dyn kernel::ports::FenceHost + Send + Sync> =
-        Arc::new(kernel::detail::confine::FenceHostAdapter::new(root.clone()));
+    let fence_host: Arc<dyn kernel::ports::FenceHost + Send + Sync> = Arc::new(
+        kernel::detail::confine::FenceHostAdapter::new(root.clone(), layout::state(&root)),
+    );
     let tools_svc = match units::business::tools::service::ToolsService::new(
         &systools_source,
         Arc::new(tools),
@@ -605,6 +607,7 @@ fn main() {
                         kernel::detail::ProcessSessions::new(
                             std::env::current_exe().unwrap_or_default(),
                             root.clone(),
+                            layout::state(&root),
                             authority.flag(),
                             std::sync::Arc::clone(&book),
                         )

@@ -20,6 +20,8 @@ pub struct FenceJob {
     ///   守门进程是唯一真正建 profile 的地方，外层只知道"该建"、不知道"建成了"。
     ///   没有台账的调用方（探针）给 `None`：那类 profile 由 `--fence-clean` 的前缀清扫兜底。
     pub product_home: Option<PathBuf>,
+    /// 目的：授权台账目录（`data/state/`）——内核对产品盘面无知，落点由外层给。
+    pub ledger_dir: Option<PathBuf>,
     /// 目的：这一趟的围栏要求与降级许可——机制装不上时据此拒绝或降级。
     pub policy: crate::kernel::contracts::fence::FenceRunPolicy,
     /// 目的：结构化回报的落点文件——父进程建好的回报文件路径（Windows 的主路径；Unix 的探针与跨平台测试也可用它）。
@@ -47,6 +49,10 @@ impl FenceJob {
             serde_json::to_value(&self.product_home).unwrap_or(serde_json::Value::Null),
         );
         fields.insert(
+            "ledger_dir".to_string(),
+            serde_json::to_value(&self.ledger_dir).unwrap_or(serde_json::Value::Null),
+        );
+        fields.insert(
             "policy".to_string(),
             serde_json::to_value(self.policy).unwrap_or(serde_json::Value::Null),
         );
@@ -71,6 +77,8 @@ impl FenceJob {
             /// 缺省 = 没有台账可落（探针、别的调用方）；这不是"忘记传"，所以允许缺省。
             #[serde(default)]
             product_home: Option<PathBuf>,
+            #[serde(default)]
+            ledger_dir: Option<PathBuf>,
             /// 缺省 = 旧探针/旧调用方：按“允许降级”处理（不改变既有降级路径的语义）。
             #[serde(default)]
             policy: crate::kernel::contracts::fence::FenceRunPolicy,
@@ -86,6 +94,7 @@ impl FenceJob {
                 plan: raw.plan,
                 prepared: raw.prepared,
                 product_home: raw.product_home,
+                ledger_dir: raw.ledger_dir,
                 policy: raw.policy,
                 report: raw.report,
                 channel: raw.channel,
@@ -119,6 +128,7 @@ pub fn run_fenced(job: &FenceJob, command: &str) -> i32 {
         Prepared {
             prepared: job.prepared,
             root: job.product_home.as_deref(),
+            ledger_dir: job.ledger_dir.as_deref(),
         },
         command,
         &job.policy,

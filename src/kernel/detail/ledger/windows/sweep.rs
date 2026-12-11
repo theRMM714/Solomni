@@ -15,8 +15,8 @@ use windows_sys::Win32::Security::PSID;
 
 /// 目的：记下我们建过这个容器 profile（与 prepare_fence 共用同一份台账），供收尾精确回收。
 /// 约束：owner 带会话租约——会话结束时按租约回收，进程崩溃时按进程回收。
-pub(crate) fn record_profile(root: &Path, name: &str, lease: &str) {
-    let _lock = match lock_ledger(root) {
+pub(crate) fn record_profile(dir: &Path, name: &str, lease: &str) {
+    let _lock = match lock_ledger(dir) {
         Ok(l) => l,
         Err(e) => {
             eprintln!(
@@ -29,7 +29,7 @@ pub(crate) fn record_profile(root: &Path, name: &str, lease: &str) {
             return;
         }
     };
-    let mut rec = load_record(root);
+    let mut rec = load_record(dir);
     if rec.profiles.iter().any(|p| p.name == name) {
         return;
     }
@@ -40,7 +40,7 @@ pub(crate) fn record_profile(root: &Path, name: &str, lease: &str) {
         at: now_secs(),
         owners: vec![owner],
     });
-    if let Err(e) = save_record(root, &rec) {
+    if let Err(e) = save_record(dir, &rec) {
         eprintln!(
             "{}",
             render(

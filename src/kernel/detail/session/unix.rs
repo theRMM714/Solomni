@@ -13,7 +13,7 @@ pub(super) struct State;
 
 impl State {
     /// 目的：非 Windows 不保存私有区 / 写权限开关。
-    pub(super) fn new(_home: PathBuf, _write_allowed: Arc<AtomicBool>) -> State {
+    pub(super) fn new(_home: PathBuf, _dir: PathBuf, _write_allowed: Arc<AtomicBool>) -> State {
         State
     }
 }

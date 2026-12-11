@@ -12,7 +12,7 @@ pub(super) struct State;
 
 impl State {
     /// 目的：非 Windows 不保存产品安装根与授权步骤（没有容器围栏可装）。
-    pub(super) fn new(_root: PathBuf, _acl: AclStep) -> State {
+    pub(super) fn new(_root: PathBuf, _dir: PathBuf, _acl: AclStep) -> State {
         State
     }
 }
@@ -35,6 +35,7 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
         prepared: false,
         unfenced_note: None,
         root: None,
+        ledger_dir: None,
     }
 }
 
