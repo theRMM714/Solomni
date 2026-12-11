@@ -59,6 +59,8 @@ fn reconcile_drops_entries_whose_process_is_gone() {
 }
 
 /// 目的：Unix 上确认命令行标记后收掉上次留下的孤儿（Windows 靠作业对象，这里只验 Unix 的确认 + 终止）。
+/// 约束：等待判据取 exec 完成后的精确 argv——包含式判据会被 exec 前的 `sh -c sleep 30` 提前放行，
+///   对账撞上 execve 换 argv 的空窗就把活进程当成对不上身份的条目丢掉；Linux dash 与 macOS sh 都直接 exec 末命令。
 #[cfg(unix)]
 #[test]
 fn reconcile_reclaims_a_leftover_child_it_can_identify() {
@@ -68,10 +70,8 @@ fn reconcile_reclaims_a_leftover_child_it_can_identify() {
         .spawn()
         .expect("起一个长命令");
     let pid = child.id();
-    // fork 到 exec 之间 /proc/<pid>/cmdline 还不是目标的 argv：必须等它**真 exec 完**再对账，
-    // 否则 execve 换 argv 的瞬间会读到空串，对账把活的进程当成对不上身份的死条目丢掉。
-    // 判据取 exec 后的精确形状 `sleep 30`——`sh -c sleep 30` 也含标记，按包含等会提前放行；
-    // Linux 的 dash 与 macOS 的 sh 都直接 exec 末命令，等不到就当场红并说清卡在哪一步。
+    // 必须等它真 exec 完再对账：execve 换 argv 的瞬间 /proc/<pid>/cmdline 会读到空串（见用例头上的约束行）。
+    // 等不到就当场红并说清卡在哪一步。
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     loop {
         let line = super::unix::cmdline(pid).unwrap_or_default();
