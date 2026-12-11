@@ -6,7 +6,7 @@
 use super::super::*;
 use super::super::{Ledger, LedgerEntry};
 use crate::kernel::contracts::note::{Note, codes};
-use crate::kernel::detail::i18n::{Lang, render};
+use crate::kernel::domain::render::render;
 use std::path::{Path, PathBuf};
 
 /// 读一个落点现在的样子：显式包 SID 允许 ACE + 如实记下的读不到 / 认不出。
@@ -17,7 +17,6 @@ fn acl_facts(path: &Path) -> (Vec<String>, Vec<String>) {
             let mut notes = Vec::new();
             if scan.unparsed > 0 {
                 notes.push(render(
-                    Lang::source(),
                     &Note::info(codes::FENCE_LEDGER_UNPARSED_ACES).arg("count", scan.unparsed),
                 ));
             }
@@ -38,10 +37,7 @@ pub fn catalog(dir: &Path) -> Ledger {
             Ok(l) => Some(l),
             Err(e) => {
                 return Ledger {
-                    note: render(
-                        Lang::source(),
-                        &Note::error(codes::FENCE_LEDGER_LOCK_FAILED).arg("detail", e),
-                    ),
+                    note: render(&Note::error(codes::FENCE_LEDGER_LOCK_FAILED).arg("detail", e)),
                     entries: Vec::new(),
                 };
             }
@@ -52,7 +48,7 @@ pub fn catalog(dir: &Path) -> Ledger {
     let rec = load_record(dir);
     if rec.is_empty() {
         return Ledger {
-            note: render(Lang::source(), &Note::info(codes::FENCE_LEDGER_NO_RECORD)),
+            note: render(&Note::info(codes::FENCE_LEDGER_NO_RECORD)),
             entries: Vec::new(),
         };
     }
@@ -65,10 +61,7 @@ pub fn catalog(dir: &Path) -> Ledger {
         } else {
             (
                 Vec::new(),
-                vec![render(
-                    Lang::source(),
-                    &Note::info(codes::FENCE_LEDGER_PATH_ABSENT),
-                )],
+                vec![render(&Note::info(codes::FENCE_LEDGER_PATH_ABSENT))],
             )
         };
         entries.push(LedgerEntry {
@@ -91,10 +84,7 @@ pub fn catalog(dir: &Path) -> Ledger {
         } else {
             (
                 Vec::new(),
-                vec![render(
-                    Lang::source(),
-                    &Note::info(codes::FENCE_LEDGER_PATH_ABSENT),
-                )],
+                vec![render(&Note::info(codes::FENCE_LEDGER_PATH_ABSENT))],
             )
         };
         // 差异：台账说授过这个 SID，盘上现在还挂着它的 ACE 吗（看**在不在场**，不看权限位够不够）。
@@ -108,18 +98,12 @@ pub fn catalog(dir: &Path) -> Ledger {
                 Err(e) => notes.push(e),
             }
             if !present {
-                notes.push(render(
-                    Lang::source(),
-                    &Note::info(codes::FENCE_LEDGER_ACE_GONE),
-                ));
+                notes.push(render(&Note::info(codes::FENCE_LEDGER_ACE_GONE)));
             }
         }
         // 机器级授权的口径要说清：它跨会话复用、启动对账不回收，撤它得显式清或按条撤。
         if grant.scope == GrantScope::Machine {
-            notes.push(render(
-                Lang::source(),
-                &Note::info(codes::FENCE_LEDGER_MACHINE_SCOPE),
-            ));
+            notes.push(render(&Note::info(codes::FENCE_LEDGER_MACHINE_SCOPE)));
         }
         entries.push(LedgerEntry {
             kind: "grant",
@@ -138,10 +122,7 @@ pub fn catalog(dir: &Path) -> Ledger {
         let notes = if present {
             Vec::new()
         } else {
-            vec![render(
-                Lang::source(),
-                &Note::info(codes::FENCE_LEDGER_PROFILE_ABSENT),
-            )]
+            vec![render(&Note::info(codes::FENCE_LEDGER_PROFILE_ABSENT))]
         };
         entries.push(LedgerEntry {
             kind: "profile",
@@ -170,19 +151,16 @@ pub fn restore_one(dir: &Path, path: &Path) -> Result<String, String> {
     let key = path.to_string_lossy().into_owned();
     let Some(idx) = rec.snapshots.iter().position(|s| s.path == key) else {
         return Err(render(
-            Lang::source(),
             &Note::error(codes::FENCE_LEDGER_RESTORE_NO_SNAPSHOT).arg("path", &key),
         ));
     };
     if std::fs::symlink_metadata(path).is_err() {
         return Err(render(
-            Lang::source(),
             &Note::error(codes::FENCE_LEDGER_PATH_GONE).arg("path", &key),
         ));
     }
     restore_sd(path, &rec.snapshots[idx].bytes).map_err(|e| {
         render(
-            Lang::source(),
             &Note::error(codes::FENCE_LEDGER_RESTORE_FAILED)
                 .arg("path", &key)
                 .arg("detail", e),
@@ -193,13 +171,11 @@ pub fn restore_one(dir: &Path, path: &Path) -> Result<String, String> {
     rec.grants.retain(|g| g.path != key);
     if let Err(e) = save_record(dir, &rec) {
         return Err(render(
-            Lang::source(),
             &Note::error(codes::FENCE_LEDGER_RESTORED_UPDATE_FAILED).arg("detail", e),
         ));
     }
     rec.drop_if_empty(dir);
     Ok(render(
-        Lang::source(),
         &Note::info(codes::FENCE_LEDGER_RESTORED).arg("path", &key),
     ))
 }
@@ -212,7 +188,6 @@ pub fn revoke_grant(dir: &Path, sid_text: &str, path: &Path) -> Result<String, S
     let key = path.to_string_lossy().into_owned();
     if std::fs::symlink_metadata(path).is_err() {
         return Err(render(
-            Lang::source(),
             &Note::error(codes::FENCE_LEDGER_PATH_GONE).arg("path", &key),
         ));
     }
@@ -226,7 +201,6 @@ pub fn revoke_grant(dir: &Path, sid_text: &str, path: &Path) -> Result<String, S
     free_sid(sid);
     outcome.map_err(|e| {
         render(
-            Lang::source(),
             &Note::error(codes::FENCE_LEDGER_REVOKE_FAILED)
                 .arg("sid", sid_text)
                 .arg("path", &key)
@@ -247,7 +221,6 @@ pub fn revoke_grant(dir: &Path, sid_text: &str, path: &Path) -> Result<String, S
         }
         if let Err(e) = save_record(dir, &rec) {
             return Err(render(
-                Lang::source(),
                 &Note::error(codes::FENCE_LEDGER_REVOKED_UPDATE_FAILED).arg("detail", e),
             ));
         }
@@ -255,25 +228,21 @@ pub fn revoke_grant(dir: &Path, sid_text: &str, path: &Path) -> Result<String, S
     }
     Ok(match (present, had) {
         (true, true) => render(
-            Lang::source(),
             &Note::info(codes::FENCE_LEDGER_REVOKED)
                 .arg("sid", sid_text)
                 .arg("path", &key),
         ),
         (true, false) => render(
-            Lang::source(),
             &Note::info(codes::FENCE_LEDGER_REVOKED_ORPHAN)
                 .arg("sid", sid_text)
                 .arg("path", &key),
         ),
         (false, true) => render(
-            Lang::source(),
             &Note::info(codes::FENCE_LEDGER_REVOKE_ACE_GONE)
                 .arg("sid", sid_text)
                 .arg("path", &key),
         ),
         (false, false) => render(
-            Lang::source(),
             &Note::info(codes::FENCE_LEDGER_REVOKE_NOTHING)
                 .arg("sid", sid_text)
                 .arg("path", &key),
@@ -289,7 +258,6 @@ pub fn remove_profile_one(dir: &Path, name: &str) -> Result<String, String> {
     let existed = profile_exists(name);
     if existed && !delete_profile(name) {
         return Err(render(
-            Lang::source(),
             &Note::error(codes::FENCE_LEDGER_PROFILE_UNDELETABLE).arg("name", name),
         ));
     }
@@ -299,28 +267,19 @@ pub fn remove_profile_one(dir: &Path, name: &str) -> Result<String, String> {
         rec.profiles.retain(|p| p.name != name);
         if let Err(e) = save_record(dir, &rec) {
             return Err(render(
-                Lang::source(),
                 &Note::error(codes::FENCE_LEDGER_PROFILE_DELETED_UPDATE_FAILED).arg("detail", e),
             ));
         }
         rec.drop_if_empty(dir);
     }
     Ok(match (existed, had) {
-        (true, true) => render(
-            Lang::source(),
-            &Note::info(codes::FENCE_LEDGER_PROFILE_DELETED).arg("name", name),
-        ),
-        (true, false) => render(
-            Lang::source(),
-            &Note::info(codes::FENCE_LEDGER_PROFILE_DELETED_ORPHAN).arg("name", name),
-        ),
-        (false, true) => render(
-            Lang::source(),
-            &Note::info(codes::FENCE_LEDGER_PROFILE_GONE).arg("name", name),
-        ),
-        (false, false) => render(
-            Lang::source(),
-            &Note::info(codes::FENCE_LEDGER_PROFILE_NOTHING).arg("name", name),
-        ),
+        (true, true) => render(&Note::info(codes::FENCE_LEDGER_PROFILE_DELETED).arg("name", name)),
+        (true, false) => {
+            render(&Note::info(codes::FENCE_LEDGER_PROFILE_DELETED_ORPHAN).arg("name", name))
+        }
+        (false, true) => render(&Note::info(codes::FENCE_LEDGER_PROFILE_GONE).arg("name", name)),
+        (false, false) => {
+            render(&Note::info(codes::FENCE_LEDGER_PROFILE_NOTHING).arg("name", name))
+        }
     })
 }

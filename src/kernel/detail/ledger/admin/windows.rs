@@ -7,7 +7,7 @@ use super::super::windows;
 use super::super::{Ledger, ReconcileReport};
 use crate::kernel::contracts::fence::FencePlan;
 use crate::kernel::contracts::note::{Note, codes};
-use crate::kernel::detail::i18n::{Lang, render};
+use crate::kernel::domain::render::render;
 use std::path::Path;
 
 /// 目的：按会话租约撤 ACE、删 profile。
@@ -30,7 +30,6 @@ pub(super) fn release_call(spec: &FencePlan, dir: &Path) -> Result<(), String> {
         && let Err(e) = std::fs::remove_dir_all(&dir)
     {
         errors.push(render(
-            Lang::source(),
             &Note::error(codes::FENCE_LEDGER_CALL_DIR_DELETE_FAILED)
                 .arg("path", dir.display())
                 .arg("detail", e),

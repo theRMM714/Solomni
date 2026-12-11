@@ -3,8 +3,8 @@
 //! 不管：界面自己的文案（Web 的 `copy.js`，另见 tests/gaps.yaml 的 P1 缺口）；业务层文案；语言设置的落盘。
 //! 联动：`kernel::contracts::note`（码与轻重）；会话的消息构造、CLI 与 Web 的展示都从这里取文本。
 
+use crate::kernel::api::env;
 use crate::kernel::contracts::note::{Note, Severity, codes};
-use crate::kernel::detail::io::env;
 use fluent_bundle::{FluentArgs, FluentBundle, FluentResource};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -17,7 +17,7 @@ pub const SOURCE_LANG: &str = "zh-CN";
 pub const ENV_LANG: &str = "SOLOMNI_LANG";
 
 /// 目的：源语言目录——构建期嵌入，发行包不依赖外部文件。
-const CATALOG: &str = include_str!("../../../locales/zh-CN.ftl");
+const CATALOG: &str = include_str!("../../../../locales/zh-CN.ftl");
 
 /// 目的：可用的界面语言（今天只有 zh-CN；加语言 = 加一条 `locales/<tag>.ftl` 并登记在这里）。
 const AVAILABLE: &[&str] = &[SOURCE_LANG];
@@ -256,7 +256,6 @@ pub fn label(lang: Lang, severity: Severity) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel::domain::receipt::{ShellEnd, shell_receipt};
 
     fn zh() -> Lang {
         Lang::source()
@@ -275,24 +274,25 @@ mod tests {
     /// 目的：shell 收尾说明渲染出的文本与改造前的回执逐字一致（模型侧的读法不变）。
     #[test]
     fn shell_end_notes_render_like_the_old_receipt() {
-        let done = shell_receipt("hello\n", "warn\n", ShellEnd::Exit(Some(3)));
+        let payload = "hello\n\n[stderr]\nwarn\n";
+        let done = [Note::warning(codes::SHELL_EXIT).arg("code", 3)];
         assert_eq!(
-            render_receipt(zh(), &done.payload, &done.notes),
+            render_receipt(zh(), payload, &done),
             "hello\n\n[stderr]\nwarn\n\n[shell] 退出码 3"
         );
-        let timed = shell_receipt("", "", ShellEnd::TimedOut { secs: 2 });
+        let timed = [Note::error(codes::SHELL_TIMEOUT).arg("secs", 2)];
         assert_eq!(
-            render_receipt(zh(), &timed.payload, &timed.notes),
+            render_receipt(zh(), "", &timed),
             "[shell] 超时（2 秒）：工具进程与它拉起的整棵进程树已被终止"
         );
-        let stopped = shell_receipt("", "", ShellEnd::Cancelled);
+        let stopped = [Note::warning(codes::SHELL_CANCELLED)];
         assert_eq!(
-            render_receipt(zh(), &stopped.payload, &stopped.notes),
+            render_receipt(zh(), "", &stopped),
             "[shell] 用户停止：工具进程与它拉起的整棵进程树已被终止"
         );
-        let signal = shell_receipt("", "", ShellEnd::Exit(None));
+        let signal = [Note::error(codes::SHELL_SIGNAL)];
         assert_eq!(
-            render_receipt(zh(), &signal.payload, &signal.notes),
+            render_receipt(zh(), "", &signal),
             "[shell] 退出码未知（被信号结束）"
         );
     }

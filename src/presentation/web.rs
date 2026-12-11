@@ -702,7 +702,7 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         .map(|v| serde_json::to_value(&v).unwrap_or_else(|_| json!({})))
         .collect();
     let settings = faces.registry.settings()?;
-    let lang = crate::units::business::runtime::api::i18n::pick(&settings.lang);
+    let lang = crate::units::business::i18n::api::pick(&settings.lang);
     Ok(json!({
         "modules": roster.modules.iter().map(|m| json!({
             "id": m.manifest.id,
@@ -767,8 +767,8 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         // 回执说明的界面词表：语言按设置协商，模板源文本由后端给（前端只做参数替换）。
         "i18n": {
             "lang": lang.tag(),
-            "available": crate::units::business::runtime::api::i18n::available(),
-            "messages": crate::units::business::runtime::api::i18n::messages(lang)
+            "available": crate::units::business::i18n::api::available(),
+            "messages": crate::units::business::i18n::api::messages(lang)
                 .into_iter()
                 .collect::<std::collections::BTreeMap<_, _>>(),
         },

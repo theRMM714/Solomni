@@ -5,8 +5,8 @@
 
 use super::super::*;
 use crate::kernel::contracts::note::{Note, codes};
-use crate::kernel::detail::i18n::{Lang, render};
 use crate::kernel::detail::io::env;
+use crate::kernel::domain::render::render;
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::MetadataExt;
 use std::path::Path;
@@ -21,10 +21,7 @@ pub(crate) fn record_profile(dir: &Path, name: &str, lease: &str) {
         Err(e) => {
             eprintln!(
                 "{}",
-                render(
-                    Lang::source(),
-                    &Note::warning(codes::FENCE_LEDGER_PROFILE_LOCK_FAILED).arg("detail", e)
-                )
+                render(&Note::warning(codes::FENCE_LEDGER_PROFILE_LOCK_FAILED).arg("detail", e))
             );
             return;
         }
@@ -43,10 +40,7 @@ pub(crate) fn record_profile(dir: &Path, name: &str, lease: &str) {
     if let Err(e) = save_record(dir, &rec) {
         eprintln!(
             "{}",
-            render(
-                Lang::source(),
-                &Note::warning(codes::FENCE_LEDGER_PROFILE_SAVE_FAILED).arg("detail", e)
-            )
+            render(&Note::warning(codes::FENCE_LEDGER_PROFILE_SAVE_FAILED).arg("detail", e))
         );
     }
 }
@@ -55,10 +49,7 @@ pub(crate) fn record_profile(dir: &Path, name: &str, lease: &str) {
 /// 约束：profile 可能来自没有台账的路径（探针、夹具的台账被删、进程被杀），所以按名字前缀扫。
 pub(crate) fn our_profile_names() -> Result<Vec<String>, String> {
     let Some(root) = env::local_app_data() else {
-        return Err(render(
-            Lang::source(),
-            &Note::error(codes::FENCE_LEDGER_NO_LOCALAPPDATA),
-        ));
+        return Err(render(&Note::error(codes::FENCE_LEDGER_NO_LOCALAPPDATA)));
     };
     let root = root.join("Packages");
     let entries = match std::fs::read_dir(&root) {
@@ -117,10 +108,7 @@ pub fn sweep_orphan_aces(root: &Path) -> Result<usize, String> {
             Ok(s) => sids.push(s),
             Err(e) => eprintln!(
                 "{}",
-                render(
-                    Lang::source(),
-                    &Note::warning(codes::FENCE_LEDGER_ORPHAN_SCAN_SKIP).arg("detail", e)
-                )
+                render(&Note::warning(codes::FENCE_LEDGER_ORPHAN_SCAN_SKIP).arg("detail", e))
             ),
         }
     }
@@ -153,7 +141,6 @@ fn sweep_dir_down(dir: &Path, sids: &[PSID], swept: &mut usize, errors: &mut Vec
         for s in sids {
             if let Err(e) = revoke_one(*s, dir, true) {
                 errors.push(render(
-                    Lang::source(),
                     &Note::error(codes::FENCE_LEDGER_ORPHAN_REVOKE_FAILED)
                         .arg("path", dir.display())
                         .arg("detail", e),
@@ -165,7 +152,6 @@ fn sweep_dir_down(dir: &Path, sids: &[PSID], swept: &mut usize, errors: &mut Vec
                 Ok(sid) => {
                     if let Err(e) = revoke_one(sid, dir, true) {
                         errors.push(render(
-                            Lang::source(),
                             &Note::error(codes::FENCE_LEDGER_ORPHAN_REVOKE_SID_FAILED)
                                 .arg("path", dir.display())
                                 .arg("sid", &text)

@@ -349,7 +349,8 @@ fn grants_are_written_when_the_environment_allows_it() {
     );
     // 收尾必须把自己写下的权限项按台账撤掉或还原：测试不在本机留痕。
     let report = clean(&crate::kernel::domain::layout::state(&home)).expect("回收应当成功");
-    assert!(report.contains("撤销"), "回收要如实报数量：{}", report);
+    // 文案归 i18n 单元；内核只保证摘要点名稳定码。
+    assert!(report.contains("fence."), "回收要如实报数量：{}", report);
     discard(&base);
 }
 
@@ -1277,7 +1278,7 @@ fn legacy_aapp_machine_grants_retire_only_after_capability_is_in_place() {
     );
     let summary = lines.last().expect("要有汇总行");
     assert!(
-        summary.contains("退役 2 条") && summary.contains("保留 1 条"),
+        summary.contains("fence.") && summary.contains("retired=2") && summary.contains("kept=1"),
         "汇总要如实报撤了几条、留了几条：{}",
         summary
     );
@@ -1336,7 +1337,7 @@ fn clean_keeps_machine_scope_unless_full_cleanup_is_requested() {
     let machine_expected = if inherited { 0 } else { 1 };
     let msg = clean(&crate::kernel::domain::layout::state(&home)).expect("默认回收应当成功");
     assert!(
-        msg.contains(&format!("保留 {machine_expected} 条机器级授权")),
+        msg.contains(&format!("kept={machine_expected}")),
         "默认收尾要如实报保留数：{}",
         msg
     );

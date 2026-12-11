@@ -385,7 +385,8 @@ fn ledger_catalog_and_per_item_disposal_keep_the_rest_untouched() {
         &outside,
     )
     .expect("按条撤销应当成功");
-    assert!(said.contains("按台账"), "{}", said);
+    // 文案归 i18n 单元；内核只保证回执点名稳定码。
+    assert!(said.contains("fence."), "{}", said);
     let sid = container_sid(&container_name(&spec)).expect("再派生容器 SID");
     assert!(
         !has_any_ace_for(sid, &outside),
@@ -407,7 +408,7 @@ fn ledger_catalog_and_per_item_disposal_keep_the_rest_untouched() {
     )
     .expect("台账外残留也要撤得掉");
     assert!(
-        said.contains("不在台账里"),
+        said.contains("fence.ledger.revoked-orphan"),
         "要如实标注它不在台账里：{}",
         said
     );
@@ -598,7 +599,7 @@ fn reconcile_reports_ledger_less_profiles_without_deleting_them() {
         rep.orphan_profiles
     );
     assert!(
-        rep.summary().contains("台账外还有"),
+        rep.summary().contains("fence.ledger.orphan-profiles"),
         "摘要要说明现象与处置入口：{}",
         rep.summary()
     );

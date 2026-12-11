@@ -6,7 +6,7 @@
 use super::super::{Ledger, ReconcileReport};
 use crate::kernel::contracts::fence::FencePlan;
 use crate::kernel::contracts::note::{Note, codes};
-use crate::kernel::detail::i18n::{Lang, render};
+use crate::kernel::domain::render::render;
 use std::path::Path;
 
 /// 目的：非 Windows 没有持久授权，释放为空操作。
@@ -22,10 +22,7 @@ pub(super) fn release_call(_spec: &FencePlan, _home: &Path) -> Result<(), String
 /// 目的：非 Windows 围栏不留权限项，如实返回空报告。
 pub(super) fn reconcile(_home: &Path) -> ReconcileReport {
     ReconcileReport {
-        note: render(
-            Lang::source(),
-            &Note::info(codes::FENCE_LEDGER_OTHER_NO_RECONCILE),
-        ),
+        note: render(&Note::info(codes::FENCE_LEDGER_OTHER_NO_RECONCILE)),
         ..Default::default()
     }
 }
@@ -38,36 +35,24 @@ pub(super) fn sweep_orphan_aces(_root: &Path) -> Result<usize, String> {
 /// 目的：非 Windows 没有台账。
 pub(super) fn ledger(_home: &Path) -> Ledger {
     Ledger {
-        note: render(
-            Lang::source(),
-            &Note::info(codes::FENCE_LEDGER_OTHER_NO_RECORD),
-        ),
+        note: render(&Note::info(codes::FENCE_LEDGER_OTHER_NO_RECORD)),
         entries: Vec::new(),
     }
 }
 
 /// 目的：非 Windows 没有可还原的快照。
 pub(super) fn restore_one(_home: &Path, _path: &Path) -> Result<String, String> {
-    Err(render(
-        Lang::source(),
-        &Note::error(codes::FENCE_LEDGER_OTHER_NO_RESTORE),
-    ))
+    Err(render(&Note::error(codes::FENCE_LEDGER_OTHER_NO_RESTORE)))
 }
 
 /// 目的：非 Windows 没有可撤销的授权。
 pub(super) fn revoke_grant(_home: &Path, _sid: &str, _path: &Path) -> Result<String, String> {
-    Err(render(
-        Lang::source(),
-        &Note::error(codes::FENCE_LEDGER_OTHER_NO_REVOKE),
-    ))
+    Err(render(&Note::error(codes::FENCE_LEDGER_OTHER_NO_REVOKE)))
 }
 
 /// 目的：非 Windows 没有容器 profile。
 pub(super) fn remove_profile_one(_home: &Path, _name: &str) -> Result<String, String> {
-    Err(render(
-        Lang::source(),
-        &Note::error(codes::FENCE_LEDGER_OTHER_NO_PROFILE),
-    ))
+    Err(render(&Note::error(codes::FENCE_LEDGER_OTHER_NO_PROFILE)))
 }
 
 /// 目的：非 Windows 没有容器 profile 可扫。
@@ -77,16 +62,10 @@ pub(super) fn sweep_profiles() -> Result<usize, String> {
 
 /// 目的：非 Windows 围栏不留权限项，无需清理。
 pub(super) fn clean(_home: &Path) -> Result<String, String> {
-    Ok(render(
-        Lang::source(),
-        &Note::info(codes::FENCE_LEDGER_OTHER_NO_CLEAN),
-    ))
+    Ok(render(&Note::info(codes::FENCE_LEDGER_OTHER_NO_CLEAN)))
 }
 
 /// 目的：非 Windows 围栏不留权限项，无需清理。
 pub(super) fn clean_all(_home: &Path) -> Result<String, String> {
-    Ok(render(
-        Lang::source(),
-        &Note::info(codes::FENCE_LEDGER_OTHER_NO_CLEAN),
-    ))
+    Ok(render(&Note::info(codes::FENCE_LEDGER_OTHER_NO_CLEAN)))
 }

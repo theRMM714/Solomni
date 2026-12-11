@@ -232,17 +232,17 @@ fn fence_events_decide_the_receipt() {
         matches!(reason, "linux-netns" | "platform-no-relay" | "selfcheck"),
         "原因必须是码表里那条稳定的 id，不是 OS 原话：{reason:?}"
     );
-    let rendered = crate::kernel::detail::i18n::render(
-        crate::kernel::detail::i18n::Lang::source(),
-        &refused.notes[1],
+    // 文案归 i18n 单元；内核这一层只保证说明是稳定码 + 类型化参数。
+    let note = &refused.notes[1];
+    assert_eq!(
+        note.code,
+        crate::kernel::contracts::note::codes::FENCE_MECH_UNAVAILABLE,
+        "原因那条要用围栏机制的稳定码"
     );
-    assert!(
-        !rendered.contains(reason),
-        "回执渲染后不许把稳定 id 漏给用户：{rendered}"
-    );
-    assert!(
-        rendered.contains("围栏"),
-        "原因那条要走围栏说明的句式：{rendered}"
+    assert_eq!(
+        note.args.get("reason").map(String::as_str),
+        Some(reason),
+        "稳定 id 进参数，不进文案"
     );
 
     // 工具自己退出 111：它真的跑过（有 exec），不能再报"命令未执行"。
@@ -1130,11 +1130,7 @@ fn real_shell_reports_chinese_and_exit_code() {
         "说明要带退出码：{}",
         out.output
     );
-    let body = crate::kernel::detail::i18n::render_receipt(
-        crate::kernel::detail::i18n::Lang::source(),
-        &out.output,
-        &out.notes,
-    );
+    let body = crate::kernel::domain::render::render_receipt(&out.output, &out.notes);
     assert!(
         body.contains("[shell] 退出码 3"),
         "模型通道要看到状态：{body}"

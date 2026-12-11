@@ -14,3 +14,4 @@ pub mod path;
 pub mod path_bridge;
 pub mod platform;
 pub mod receipt;
+pub mod render;

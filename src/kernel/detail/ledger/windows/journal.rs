@@ -9,7 +9,7 @@ use super::super::Owner;
 use super::super::*;
 use super::PathGate;
 use crate::kernel::contracts::note::{Note, codes};
-use crate::kernel::detail::i18n::{Lang, render};
+use crate::kernel::domain::render::render;
 use std::path::Path;
 use windows_sys::Win32::Security::PSID;
 
@@ -31,7 +31,6 @@ pub(crate) fn journal_add_profile(
                 p.owners.retain(|o| *o != owner);
             }
             return Err(render(
-                Lang::source(),
                 &Note::error(codes::FENCE_LEDGER_SAVE_FAILED).arg("detail", e),
             ));
         }
@@ -45,7 +44,6 @@ pub(crate) fn journal_add_profile(
     if let Err(e) = save_record(dir, rec) {
         rec.profiles.retain(|p| p.name != name);
         return Err(render(
-            Lang::source(),
             &Note::error(codes::FENCE_LEDGER_SAVE_FAILED).arg("detail", e),
         ));
     }
@@ -83,7 +81,6 @@ pub(crate) fn journal_claim_grant(
                 g.owners.retain(|o| *o != owner);
             }
             return Err(render(
-                Lang::source(),
                 &Note::error(codes::FENCE_LEDGER_SAVE_FAILED).arg("detail", e),
             ));
         }
@@ -101,7 +98,6 @@ pub(crate) fn journal_claim_grant(
     if let Err(e) = save_record(dir, rec) {
         rec.grants.retain(|g| !(g.sid == sid && g.path == key));
         return Err(render(
-            Lang::source(),
             &Note::error(codes::FENCE_LEDGER_SAVE_FAILED).arg("detail", e),
         ));
     }
@@ -135,7 +131,6 @@ pub(crate) fn journal_release_grant(
     }
     if let Err(e) = save_record(dir, rec) {
         return Err(render(
-            Lang::source(),
             &Note::error(codes::FENCE_LEDGER_SAVE_FAILED).arg("detail", e),
         ));
     }
@@ -162,7 +157,6 @@ pub(crate) fn journal_add_snapshot(
     if let Err(e) = save_record(dir, rec) {
         rec.snapshots.retain(|s| s.path != key);
         return Err(render(
-            Lang::source(),
             &Note::error(codes::FENCE_LEDGER_SAVE_FAILED).arg("detail", e),
         ));
     }
@@ -200,10 +194,7 @@ pub(crate) fn claim_one(
     with_ledger(dir, |rec| {
         let snap_created = if inside_root(&target.path, product) {
             let bytes = sd_bytes(&target.path).map_err(|e| {
-                render(
-                    Lang::source(),
-                    &Note::error(codes::FENCE_LEDGER_READ_SD_FAILED).arg("detail", e),
-                )
+                render(&Note::error(codes::FENCE_LEDGER_READ_SD_FAILED).arg("detail", e))
             })?;
             journal_add_snapshot(dir, rec, &target.path, bytes)?
         } else {
@@ -341,7 +332,6 @@ pub(crate) fn journal_claim_machine(
                 *g = before;
             }
             return Err(render(
-                Lang::source(),
                 &Note::error(codes::FENCE_LEDGER_SAVE_FAILED).arg("detail", e),
             ));
         }
@@ -359,7 +349,6 @@ pub(crate) fn journal_claim_machine(
     if let Err(e) = save_record(dir, rec) {
         rec.grants.retain(|g| !(g.sid == sid && g.path == key));
         return Err(render(
-            Lang::source(),
             &Note::error(codes::FENCE_LEDGER_SAVE_FAILED).arg("detail", e),
         ));
     }
@@ -383,12 +372,8 @@ pub(crate) fn journal_drop_machine(
         return Ok(());
     }
     rec.grants.retain(|g| !(g.sid == sid && g.path == key));
-    save_record(dir, rec).map_err(|e| {
-        render(
-            Lang::source(),
-            &Note::error(codes::FENCE_LEDGER_SAVE_FAILED).arg("detail", e),
-        )
-    })
+    save_record(dir, rec)
+        .map_err(|e| render(&Note::error(codes::FENCE_LEDGER_SAVE_FAILED).arg("detail", e)))
 }
 
 /// 目的：机器级授权的「先落台账」阶段：快照 + 机器级条目，一次锁内的台账事务（毫秒级）。
@@ -402,10 +387,7 @@ pub(crate) fn claim_machine(
     with_ledger(dir, |rec| {
         let snap_created = if inside_root(&target.path, product) {
             let bytes = sd_bytes(&target.path).map_err(|e| {
-                render(
-                    Lang::source(),
-                    &Note::error(codes::FENCE_LEDGER_READ_SD_FAILED).arg("detail", e),
-                )
+                render(&Note::error(codes::FENCE_LEDGER_READ_SD_FAILED).arg("detail", e))
             })?;
             journal_add_snapshot(dir, rec, &target.path, bytes)?
         } else {
@@ -513,7 +495,6 @@ fn combine(primary: String, journal: Option<String>) -> String {
     let mut out = primary;
     if let Some(j) = journal {
         out.push_str(&render(
-            Lang::source(),
             &Note::error(codes::FENCE_LEDGER_UPDATE_FAILED_SUFFIX).arg("detail", j),
         ));
     }

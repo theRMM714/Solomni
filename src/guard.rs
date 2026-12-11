@@ -5,7 +5,7 @@
 
 use crate::kernel::api::layout;
 use crate::kernel::contracts::note::{Note, codes};
-use crate::kernel::detail::i18n::{Lang, render};
+use crate::units::business::i18n::api::{Lang, render};
 
 /// 目的：`--fence-revoke` 的用法（SID + 路径）；返回 2 让调用方直接收场。
 fn revoke_usage() -> i32 {

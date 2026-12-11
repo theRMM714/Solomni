@@ -7,11 +7,12 @@
 /// 目的：核心手柄（`service::handle::Handle`）：呈现层只经 `entry/faces.rs` 的 `Faces` 拆面用它发命令。
 pub(crate) use crate::units::business::runtime::service::Handle;
 
-/// 目的：文案目录与语言协商：呈现层按设置里的语言取词表，按稳定码取文本（不在界面复制词表）。
-pub use crate::kernel::api::i18n;
 /// 目的：回执说明的稳定码、类型化参数与轻重：呈现层按它上色与渲染，不解析回执正文。
 pub use crate::kernel::api::note::Note;
 pub use crate::kernel::api::note::Severity;
+/// 目的：文案目录与语言协商：呈现层按设置里的语言取词表，按稳定码取文本（不在界面复制词表）。
+#[allow(unused_imports)] // 契约面：呈现层按需取文案目录
+pub use crate::units::business::i18n::api;
 use crate::units::business::lifecycle::api::RewindTarget;
 use crate::units::business::turn::turn::api::{Advance, Output};
 use crate::units::business::work::api::SessionView;

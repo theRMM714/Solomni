@@ -4,7 +4,7 @@
 //! 联动：由 `src/kernel/detail/process.rs` 按平台选中；围栏机制在 `confine`。
 
 use super::*;
-use crate::kernel::detail::i18n::{Lang, render};
+use crate::kernel::domain::render::render;
 use crate::kernel::ports::{FenceCase, FenceVerdict, ShellRun};
 use std::os::windows::fs::MetadataExt;
 use std::path::PathBuf;
@@ -55,7 +55,7 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
             unfenced_note: ctx
                 .policy
                 .unfenced
-                .then(|| render(Lang::source(), &Note::info(codes::FENCE_MECH_UNFENCED))),
+                .then(|| render(&Note::info(codes::FENCE_MECH_UNFENCED))),
             root: Some(ctx.tools.platform.root.clone()),
             ledger_dir: Some(ctx.tools.platform.dir.clone()),
         };
@@ -84,10 +84,7 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
         for n in &prep.notes {
             eprintln!(
                 "{}",
-                render(
-                    Lang::source(),
-                    &Note::info(codes::FENCE_MECH_OPTIONAL_NOTE).arg("note", n)
-                )
+                render(&Note::info(codes::FENCE_MECH_OPTIONAL_NOTE).arg("note", n))
             );
         }
         // 必要落点授不上：机制只把事实交给裁决端口；没有端口就按 fail-closed 拒绝。
@@ -124,13 +121,7 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
             }
         }
     } else if unauthorized_notice_once(&tools.platform.acl, &tools.platform.disclosed) {
-        eprintln!(
-            "{}",
-            render(
-                Lang::source(),
-                &Note::warning(codes::FENCE_MECH_UNAUTHORIZED)
-            )
-        );
+        eprintln!("{}", render(&Note::warning(codes::FENCE_MECH_UNAUTHORIZED)));
     }
     if !prepared
         && note.is_none()
@@ -329,10 +320,7 @@ fn write_shell_script(run: &ShellRun<'_>) -> Result<(String, PathBuf), String> {
         run.fence.home.clone()
     };
     if dir.as_os_str().is_empty() {
-        return Err(render(
-            Lang::source(),
-            &Note::error(codes::SHELL_NO_SANDBOX),
-        ));
+        return Err(render(&Note::error(codes::SHELL_NO_SANDBOX)));
     }
     let pid = std::process::id();
     for n in 0..100u32 {
@@ -348,7 +336,6 @@ fn write_shell_script(run: &ShellRun<'_>) -> Result<(String, PathBuf), String> {
                 // 未处理错误由包装器收成 exit 1：不依赖宿主进程对"未捕获终止错误"的收场路径。
                 // 当前定位失败报告行按回执码渲染；渲染出的 {0}/{1} 嵌进脚本由 PowerShell 的 -f 填。
                 let locate_failed = render(
-                    Lang::source(),
                     &Note::info(codes::SHELL_PS_LOCATE_FAILED)
                         .arg("p0", "{0}")
                         .arg("p1", "{1}"),
@@ -366,7 +353,6 @@ fn write_shell_script(run: &ShellRun<'_>) -> Result<(String, PathBuf), String> {
                 if let Err(e) = f.write_all(&bytes) {
                     let _ = std::fs::remove_file(&path);
                     return Err(render(
-                        Lang::source(),
                         &Note::error(codes::SHELL_WRITE_SCRIPT_FAILED).arg("detail", e),
                     ));
                 }
@@ -375,16 +361,12 @@ fn write_shell_script(run: &ShellRun<'_>) -> Result<(String, PathBuf), String> {
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(e) => {
                 return Err(render(
-                    Lang::source(),
                     &Note::error(codes::SHELL_CREATE_SCRIPT_FAILED).arg("detail", e),
                 ));
             }
         }
     }
-    Err(render(
-        Lang::source(),
-        &Note::error(codes::SHELL_CREATE_SCRIPT_EXHAUSTED),
-    ))
+    Err(render(&Note::error(codes::SHELL_CREATE_SCRIPT_EXHAUSTED)))
 }
 
 #[cfg(test)]

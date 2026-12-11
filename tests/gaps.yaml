@@ -132,7 +132,7 @@
   scope: global
   level: T2
   why: |
-    回执说明已按稳定码走 `locales/<lang>.ftl`（`src/kernel/detail/i18n.rs`），Web 只按 `/api/state` 的
+    回执说明已按稳定码走 `locales/<lang>.ftl`（`src/units/business/i18n/domain.rs`），Web 只按 `/api/state` 的
     `i18n.messages` 做参数替换。但界面文案仍写死在各自的 `copy.js` 与组件里
     （`src/presentation/web/assets/app/features/*/copy.js`），CLI 的提示句也仍是中文——换语言时只有工具卡的说明会变。
   how: |
@@ -150,7 +150,7 @@
   scope: global
   level: T2
   why: |
-    协商形状已就位（`settings.lang` → `SOLOMNI_LANG` → `zh-CN`，`src/kernel/detail/i18n.rs` 的 `pick`），
+    协商形状已就位（`settings.lang` → `SOLOMNI_LANG` → `zh-CN`，`src/units/business/i18n/domain.rs` 的 `pick`），
     但可用语言只有一项（`AVAILABLE = ["zh-CN"]`，`locales/` 只有 `zh-CN.ftl`）。
     没有第二种语言的目录，"可切换"这条契约就没有真实验证过：前缀协商、缺键回退、界面词表导出都只有一条路径可走。
   how: |

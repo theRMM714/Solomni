@@ -3,8 +3,8 @@
 //! 不管：纯规则（参数校验、回执文案、观察账本、`ToolOutcome`）在 `domain/systool.rs`。
 //! 联动：引 `ports` 的 `SysIo` 做 IO；`domain/` 不引 `ports`（见 docs/architecture/boundaries.md 的「三分法」）。
 
-use crate::kernel::api::i18n::{Lang, render};
 use crate::kernel::api::note::{Note, codes};
+use crate::units::business::i18n::api::{Lang, render};
 use crate::units::business::tools::api::{Coverage, LineRange, ObservationFact, ObservationSource};
 use crate::units::business::tools::domain::systool::*;
 use crate::units::business::tools::ports::{Expect, Mutation, SysIo, WriteFault, WriteOp};

@@ -3,9 +3,9 @@
 //! 不管：进程拉起、围栏安装、guest 执行与输出截断（在 kernel 的 ProcessRunner / vm 的 guest）；围栏派生在 domain/fence.rs。
 //! 联动：由 collab 的成员循环在派发 `shell` 前调用；声明在 systools/tools.yaml，经 tools::api 导出。
 
-use crate::kernel::api::i18n::{Lang, render};
 use crate::kernel::api::note::Note;
 use crate::kernel::api::note::codes;
+use crate::units::business::i18n::api::{Lang, render};
 use crate::units::business::tools::domain::schema::ToolSchema;
 use crate::units::business::tools::domain::systool::arg_fault_text;
 use crate::units::pure::tool_names::api::SHELL;

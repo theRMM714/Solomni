@@ -4,7 +4,7 @@
 //! 联动：启动对账由 `src/main.rs` 与 `src/guard.rs` 调用；`confine` 的 prepare_fence 写账、release_by_lease 按账收尾。
 
 use crate::kernel::contracts::note::{Note, codes};
-use crate::kernel::detail::i18n::{Lang, render};
+use crate::kernel::domain::render::render;
 
 mod admin;
 #[cfg(windows)]
@@ -87,7 +87,6 @@ impl ReconcileReport {
             String::new()
         } else {
             render(
-                Lang::source(),
                 &Note::info(codes::FENCE_LEDGER_ORPHAN_PROFILES)
                     .arg("count", self.orphan_profiles.len()),
             )
@@ -99,7 +98,6 @@ impl ReconcileReport {
         if !self.errors.is_empty() {
             let skipped = if self.skipped_unjudgeable > 0 {
                 render(
-                    Lang::source(),
                     &Note::info(codes::FENCE_LEDGER_SKIPPED_SUFFIX)
                         .arg("count", self.skipped_unjudgeable),
                 )
@@ -107,7 +105,6 @@ impl ReconcileReport {
                 String::new()
             };
             return render(
-                Lang::source(),
                 &Note::error(codes::FENCE_LEDGER_RECONCILE_FAILED)
                     .arg("errors", self.errors.join("；"))
                     .arg("restored", self.restored_snapshots)
@@ -119,7 +116,6 @@ impl ReconcileReport {
         }
         if !self.note.is_empty() {
             return render(
-                Lang::source(),
                 &Note::info(codes::FENCE_LEDGER_RECONCILE_NOTE)
                     .arg("note", &self.note)
                     .arg("orphan", self.orphan_note()),
@@ -129,25 +125,19 @@ impl ReconcileReport {
         {
             let base = if self.skipped_unjudgeable > 0 {
                 render(
-                    Lang::source(),
                     &Note::info(codes::FENCE_LEDGER_RECONCILE_UNJUDGEABLE)
                         .arg("count", self.skipped_unjudgeable),
                 )
             } else {
-                render(
-                    Lang::source(),
-                    &Note::info(codes::FENCE_LEDGER_RECONCILE_NOTHING),
-                )
+                render(&Note::info(codes::FENCE_LEDGER_RECONCILE_NOTHING))
             };
             return render(
-                Lang::source(),
                 &Note::info(codes::FENCE_LEDGER_RECONCILE_NOTE)
                     .arg("note", base)
                     .arg("orphan", self.orphan_note()),
             );
         }
         render(
-            Lang::source(),
             &Note::info(codes::FENCE_LEDGER_RECONCILE_DONE)
                 .arg("restored", self.restored_snapshots)
                 .arg("reclaimed", self.reclaimed_grants)
@@ -157,7 +147,6 @@ impl ReconcileReport {
                     "suffix",
                     if self.skipped_unjudgeable > 0 {
                         render(
-                            Lang::source(),
                             &Note::info(codes::FENCE_LEDGER_SKIPPED_PAREN)
                                 .arg("count", self.skipped_unjudgeable),
                         )

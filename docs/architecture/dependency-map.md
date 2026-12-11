@@ -15,20 +15,20 @@
 flowchart RL
   R0["环 0 · kernel"]
   R1["环 1 · 纯<br/>5 个单元"]
-  R2["环 2 · 状态与机制<br/>21 个单元"]
+  R2["环 2 · 状态与机制<br/>22 个单元"]
   R3["环 3 · 用例<br/>9 个单元"]
   R2 -->|"116 处 / 26 对"| R1
   R3 -->|"125 处 / 18 对"| R1
-  R3 -->|"647 处 / 86 对"| R2
+  R3 -->|"651 处 / 88 对"| R2
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
 | 环 2 · 状态与机制 | 环 1 · 纯 | 26 | 116 |
 | 环 3 · 用例 | 环 1 · 纯 | 18 | 125 |
-| 环 3 · 用例 | 环 2 · 状态与机制 | 86 | 647 |
+| 环 3 · 用例 | 环 2 · 状态与机制 | 88 | 651 |
 
-> 3 种跨环边、130 对单元、888 处引用；本段由 `tests/gates/structure/layers.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨环边、132 对单元、892 处引用；本段由 `tests/gates/structure/layers.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-rings -->
 
 ## 二、同环：没有层，只有先后
@@ -54,6 +54,7 @@ flowchart RL
 | 环 2 · 状态与机制 | `agentloop` | `catalog` | 7 |
 | 环 2 · 状态与机制 | `catalog` | `llm` | 7 |
 | 环 2 · 状态与机制 | `agentloop` | `residents` | 6 |
+| 环 2 · 状态与机制 | `agentloop` | `i18n` | 6 |
 | 环 2 · 状态与机制 | `session_model` | `sandbox` | 6 |
 | 环 2 · 状态与机制 | `turn_state` | `transcript` | 6 |
 | 环 2 · 状态与机制 | `turn_state` | `agentloop` | 6 |
@@ -61,6 +62,7 @@ flowchart RL
 | 环 2 · 状态与机制 | `tools` | `sandbox` | 5 |
 | 环 2 · 状态与机制 | `catalog` | `home` | 4 |
 | 环 2 · 状态与机制 | `tools` | `llm` | 4 |
+| 环 2 · 状态与机制 | `tools` | `i18n` | 4 |
 | 环 2 · 状态与机制 | `turn_state` | `workbench` | 4 |
 | 环 2 · 状态与机制 | `turn_state` | `catalog` | 4 |
 | 环 2 · 状态与机制 | `provision` | `sandbox` | 3 |
@@ -75,6 +77,7 @@ flowchart RL
 | 环 2 · 状态与机制 | `workspace` | `prompt` | 2 |
 | 环 2 · 状态与机制 | `catalog` | `content` | 1 |
 | 环 2 · 状态与机制 | `catalog` | `sandbox` | 1 |
+| 环 2 · 状态与机制 | `catalog` | `i18n` | 1 |
 | 环 2 · 状态与机制 | `prompt` | `assets` | 1 |
 | 环 2 · 状态与机制 | `sandbox` | `vmstore` | 1 |
 | 环 2 · 状态与机制 | `sandbox` | `viewdrive` | 1 |
@@ -87,6 +90,7 @@ flowchart RL
 | 环 2 · 状态与机制 | `turn_state` | `tools` | 1 |
 | 环 2 · 状态与机制 | `turn_state` | `workspace` | 1 |
 | 环 2 · 状态与机制 | `versions` | `workspace` | 1 |
+| 环 2 · 状态与机制 | `vm` | `i18n` | 1 |
 | 环 2 · 状态与机制 | `vm` | `vmstore` | 1 |
 | 环 3 · 用例 | `runtime` | `turn` | 21 |
 | 环 3 · 用例 | `runtime` | `work` | 18 |
@@ -105,7 +109,7 @@ flowchart RL
 | 环 3 · 用例 | `runtime` | `collab` | 1 |
 | 环 3 · 用例 | `work` | `turn` | 1 |
 
-> 66 对同环边；同环没有层，只有先后（rank 由这些边现算），所以这张表就是 rank 的原料。
+> 70 对同环边；同环没有层，只有先后（rank 由这些边现算），所以这张表就是 rank 的原料。
 <!-- END:dependency-same -->
 
 ## 三、跨环：每条边都要向内
@@ -207,6 +211,7 @@ flowchart RL
 | `maintenance` | `sandbox` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
 | `maintenance` | `vm` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
 | `maintenance` | `exec_model` | 环 3 · 用例 → 环 1 · 纯 | 3 |
+| `runtime` | `i18n` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
 | `runtime` | `workspace` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
 | `system` | `versions` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
 | `turn` | `workbench` | 环 3 · 用例 → 环 2 · 状态与机制 | 3 |
@@ -225,6 +230,7 @@ flowchart RL
 | `turn` | `exec_model` | 环 3 · 用例 → 环 1 · 纯 | 2 |
 | `turn` | `prompt` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |
 | `work` | `llm` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |
+| `collab` | `i18n` | 环 3 · 用例 → 环 2 · 状态与机制 | 1 |
 | `lifecycle` | `catalog` | 环 3 · 用例 → 环 2 · 状态与机制 | 1 |
 | `lifecycle` | `transcript` | 环 3 · 用例 → 环 2 · 状态与机制 | 1 |
 | `lifecycle` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 1 |
@@ -246,7 +252,7 @@ flowchart RL
 | `work` | `prompt` | 环 3 · 用例 → 环 2 · 状态与机制 | 1 |
 | `work` | `tools` | 环 3 · 用例 → 环 2 · 状态与机制 | 1 |
 
-> 130 对跨环边；方向一律向内（外层 → 内层），向上与同环逆序由 `tests/gates/structure/layers.js` 判红，本表只记现状。
+> 132 对跨环边；方向一律向内（外层 → 内层），向上与同环逆序由 `tests/gates/structure/layers.js` 判红，本表只记现状。
 <!-- END:dependency-cross -->
 
 ## 检查

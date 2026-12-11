@@ -112,6 +112,8 @@ impl Drop for ViewDriveLease {
 }
 
 fn main() {
+    // 内核只产生结构化说明：启动时把源语言渲染器装进去，诊断与回执才有可读文案。
+    units::business::i18n::api::install_kernel_renderer();
     let args: Vec<String> = std::env::args().collect();
     // 参数表与分派在 entry::args：入口只决定"继续启动"还是"就此退出"。
     if let Some(code) = entry::args::before_root(&args) {
