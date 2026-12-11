@@ -3,6 +3,9 @@
 //! 不管：会话对象与回合（在会话单元）；段与工具总表的自洽断言（在会话单元的 `loop_check`，仍经会话单元导出）；声明装载（在 `detail`）。
 //! 联动：会话单元、work、turn、runtime、presentation 与测试都经这里取会话身份的形状。
 
+/// 目的：会话标识 = 工作名（用户的命名，也是落盘目录名）。
+pub type SessionId = String;
+
 #[allow(unused_imports)]
 pub use crate::units::business::session_model::domain::access::permissions;
 #[allow(unused_imports)]

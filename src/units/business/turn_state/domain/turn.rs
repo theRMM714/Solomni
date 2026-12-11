@@ -6,7 +6,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::kernel::api::types::SessionId;
 use crate::kernel::ports::Log;
 use crate::units::business::agentloop::api::SessionPorts;
 use crate::units::business::agentloop::api::{CompactChatFactory, ShellLive, ShellSlot};
@@ -18,6 +17,7 @@ use crate::units::business::prompt::api::Prompt;
 use crate::units::business::residents::api::ResidentOps;
 use crate::units::business::sandbox::api::SandboxPolicies;
 use crate::units::business::session_model::api::SessionDecls;
+use crate::units::business::session_model::api::SessionId;
 use crate::units::business::tools::api::{ToolExec, Tools};
 use crate::units::business::turn_state::api::{Flows, History};
 use crate::units::business::turn_state::domain::decisions::Gates;

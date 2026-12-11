@@ -287,11 +287,7 @@ pub trait CoreVerify {
     /// 目的：这个名字是不是本席可用的只读核实工具（读面那三个内置工具之一）。
     fn is_readonly(&self, name: &str) -> bool;
     /// 目的：跑一次只读核实工具，回执行回执（读到的东西进本席观察账本）。
-    fn run_readonly(
-        &mut self,
-        name: &str,
-        args: &str,
-    ) -> crate::units::business::tools::api::ToolOutcome;
+    fn run_readonly(&mut self, name: &str, args: &str) -> crate::kernel::api::types::ToolOutcome;
 }
 
 impl CoreVerify for MemberTools {
@@ -302,11 +298,7 @@ impl CoreVerify for MemberTools {
             && self.face.allowed.iter().any(|n| n == name)
     }
 
-    fn run_readonly(
-        &mut self,
-        name: &str,
-        args: &str,
-    ) -> crate::units::business::tools::api::ToolOutcome {
+    fn run_readonly(&mut self, name: &str, args: &str) -> crate::kernel::api::types::ToolOutcome {
         let done = self.tools.run_builtin(
             &self.face.bench,
             &self.face.builtin_tools,

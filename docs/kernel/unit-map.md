@@ -17,7 +17,7 @@
 | `src/kernel/api/admit.rs` | 并发准入的对外面：重导出单元要用到的 `Limits` / `Lane` / `Wait` / `Permit` 与 `install` / `acquire_outbound` / `snapshot`；进程与回环的名额不从这里取（内核机制在调用点内部取） |
 | `src/kernel/ports.rs` | 全项目共享的机制端口：`Log` / `PathCodec` / `AskUser` / `ToolHandler` / `HostProbe` / `ProcessRunner` / `SessionHost` / `FenceHost` / `FenceGate` / `UserPath` 的 trait 定义与它们的纯数据形态（含 `ShellRun` 的 `gate`、用户 PATH 的 `PathValue`） |
 | `src/kernel/contracts.rs` | 跨层共享形状的入口：`fence` / `note` / `run` / `types` 四个子模块声明 |
-| `src/kernel/contracts/types.rs` | 跨层共享的端口载荷（纯数据）：`SessionId` / `ToolOutcome` / `Ask` / `AskOutcome` 与默认预算、能力名文法（执行档位与作业进度归 `exec_model`，不在 kernel） |
+| `src/kernel/contracts/types.rs` | 跨层共享的端口载荷（纯数据）：`ToolOutcome` / `Ask` / `AskOutcome` 与默认预算、能力名文法（执行档位与作业进度归 `exec_model`，不在 kernel） |
 | `src/kernel/contracts/note.rs` | 回执说明的契约：`Note`（稳定 ASCII 码 + 类型化参数）、`Severity`（`info` / `warning` / `error` 与 `Ord` 优先级）与码表 `codes`（含导出给界面遍历的 `ALL`） |
 | `src/kernel/contracts/view.rs` | 进程级路径视图的契约：`ViewSpec`（盘符 + 真实根）的 `view_of` / `host_of` / `is_view` 纯换算，当前生效值（`install` / `active` / `clear_if_letter`）与「这次调用该不该用视图写法」（`active_for_shell`）；盘符分配与记录仍在视图盘机制 |
 | `src/kernel/contracts/run.rs` | 宿主执行端口的中性回执 `RunOutcome`（跑没跑、轻重、输出、说明；不含业务语义与文案） |

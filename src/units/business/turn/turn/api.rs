@@ -6,11 +6,11 @@
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use crate::kernel::api::types::SessionId;
 use crate::kernel::ports::{AskUser, HostProbe};
 use crate::units::business::agentloop::api::AgentSession;
 use crate::units::business::catalog::registry::api::Registry;
 use crate::units::business::conversation::session::api::Persister;
+use crate::units::business::session_model::api::SessionId;
 use crate::units::business::session_model::api::SessionMeta;
 use crate::units::business::transcript::api::{DecisionQueue, SessionEvent};
 /// 目的：生成入口（单 agent / 节点 / 协作 / 成员 / 压缩）与脱离调用方的点火器。

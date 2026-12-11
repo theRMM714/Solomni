@@ -3,7 +3,6 @@
 //! 不管：命令队列与核心状态（正因如此它才能立刻生效）；谁算一个作业（调用方定）。
 //! 联动：由核心持有并驱动（`src/units/business/runtime/api/handle.rs`）；它与会话的裁决队各管一半——这里管取消生成，那里管等用户。
 
-use crate::kernel::contracts::types::SessionId;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -14,7 +13,7 @@ use std::sync::{Arc, Mutex};
 ///   而两轮各自的 unregister 只能摘掉自己那面（按 Arc 身份比对）。
 #[derive(Default)]
 pub struct JobRegistry {
-    running: Mutex<HashMap<SessionId, Vec<Arc<AtomicBool>>>>,
+    running: Mutex<HashMap<String, Vec<Arc<AtomicBool>>>>,
 }
 
 impl JobRegistry {
