@@ -59,30 +59,51 @@ fn reconcile_drops_entries_whose_process_is_gone() {
 }
 
 /// 目的：Unix 上确认命令行标记后收掉上次留下的孤儿（Windows 靠作业对象，这里只验 Unix 的确认 + 终止）。
-/// 约束：等待判据取 exec 完成后的精确 argv——包含式判据会被 exec 前的 `sh -c sleep 30` 提前放行，
-///   对账撞上 execve 换 argv 的空窗就把活进程当成对不上身份的条目丢掉；Linux dash 与 macOS sh 都直接 exec 末命令。
+/// 约束：直接起 `sleep 30`（不经 shell）——posix_spawn 返回时 argv 已就位，没有 execve 换 argv 的空窗；
+///   同套件的兄弟用例按 pid 发信号，pid 回收窗口里可能把刚起的孩子打成僵尸，遇到就换一个重起；
+///   连起四个都不在位才红，并带上每次读到的实况。
 #[cfg(unix)]
 #[test]
 fn reconcile_reclaims_a_leftover_child_it_can_identify() {
     let dir = crate::tests::scratch("procs-reconcile-alive");
-    let mut child = Command::new("sh")
-        .args(["-c", "sleep 30"])
-        .spawn()
-        .expect("起一个长命令");
-    let pid = child.id();
-    // 必须等它真 exec 完再对账：execve 换 argv 的瞬间 /proc/<pid>/cmdline 会读到空串（见用例头上的约束行）。
-    // 等不到就当场红并说清卡在哪一步。
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    loop {
-        let line = super::unix::cmdline(pid).unwrap_or_default();
-        if line == "sleep 30" {
+    let mut child = None;
+    let mut log: Vec<String> = Vec::new();
+    for attempt in 1..=4 {
+        let mut fresh = Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .expect("起一个长命令");
+        let pid = fresh.id();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let ready = loop {
+            let line = super::unix::cmdline(pid).unwrap_or_default();
+            if line == "sleep 30" {
+                break true;
+            }
+            // 空串 + 已退出：这个孩子在就位前后被打回僵尸；交给外层重起下一个。
+            if line.is_empty() && fresh.try_wait().ok().flatten().is_some() {
+                break false;
+            }
+            if std::time::Instant::now() >= deadline {
+                break false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        };
+        if ready {
+            child = Some(fresh);
             break;
         }
-        if std::time::Instant::now() >= deadline {
-            panic!("子进程 30 秒内没 exec 成 sleep 30（现在读到：{:?}）", line);
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
+        log.push(format!(
+            "第 {} 次 pid={} 未就位（末读到 {:?}）",
+            attempt,
+            pid,
+            super::unix::cmdline(pid)
+        ));
+        let _ = fresh.wait();
     }
+    let mut child =
+        child.unwrap_or_else(|| panic!("4 次都没起住一个 sleep 30：{}", log.join("；")));
+    let pid = child.id();
     // 谁起的谁收尸：被 TERM 掉的进程在收尸前是僵尸，kill -0 仍算活着，terminate 会判成收不掉；
     // 生产里起进程的那一处也持着 Child 收尸，所以这里照同一条路走。
     let waiter = std::thread::spawn(move || child.wait());
