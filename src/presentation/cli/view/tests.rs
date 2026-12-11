@@ -35,7 +35,7 @@ fn ui(tty: bool) {
     } else {
         theme::Level::None
     };
-    term::test_ui(tty, 80, false, true, level);
+    term::test_ui(tty, 80, 24, false, true, level);
 }
 fn said(f: impl FnOnce()) -> Vec<String> {
     term::capture(f).1
