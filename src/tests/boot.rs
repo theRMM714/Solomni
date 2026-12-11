@@ -160,6 +160,7 @@ impl System for Fake {
         &self,
         mode: crate::units::business::system::api::SetupMode,
         on_line: &mut dyn FnMut(&str),
+        _confirm: &mut dyn FnMut(&str) -> bool,
     ) -> Result<Value, Fault> {
         if self.fault == Some("setup") {
             return Err(Fault::failed("便携维护失败"));
@@ -756,4 +757,24 @@ fn setup_report_lines_read_every_field() {
     let lines = boot::setup_lines(&missing);
     assert!(lines[1].contains("目录在：否") && lines[1].contains("shim：没写"));
     assert!(lines[2].contains("未就绪") && lines[2].contains("缺 2 处"));
+
+    // unix 的 shell rc 目标逐条成行；探测失败时打原因，不是空行。
+    let with_rc = json!({
+        "platform": "linux",
+        "root": "/opt/solomni",
+        "path": {
+            "bin": "/opt/solomni/bin", "has_bin": true,
+            "shim_present": true, "shim_current": true,
+            "targets": [
+                { "file": "/home/u/.bashrc", "dialect": "posix", "hasBlock": true, "current": false },
+                { "error": "取不到可用的 HOME" },
+            ],
+        },
+        "fence": { "supported": false, "ready": true, "missing": [] },
+    });
+    let lines = boot::setup_lines(&with_rc);
+    assert_eq!(lines.len(), 5);
+    assert!(lines[3].contains("/home/u/.bashrc") && lines[3].contains("posix"));
+    assert!(lines[3].contains("块：在") && lines[3].contains("最新：否"));
+    assert!(lines[4].contains("探测失败") && lines[4].contains("HOME"));
 }

@@ -1,15 +1,19 @@
 //! 目的：便携维护（--setup）的单元测试：PATH 分段纯函数、端口替身驱动的 path/unset/undo、shim 与状态 JSON。
-//! 管：分段去重与幂等、备份与还原、端口错误透传、shim 渲染、状态字段。
-//! 不管：注册表与广播的真实行为（归 kernel 的 UserPath 适配器）；真实用户 PATH 与用户目录不被触碰。
-//! 联动：被测面 src/units/business/system/detail/setup/ 下的 mod.rs、path.rs、shim.rs、fence.rs；端口契约见 src/kernel/ports.rs 的 UserPath。
+//! 管：分段去重与幂等、备份与还原、端口错误透传、shim 渲染、状态字段；unix 的 rc 块、确认问答与多目标还原。
+//! 不管：注册表与广播的真实行为（归 kernel 的 UserPath 适配器）、rc 的探测读写机制（kernel 的 ShellRc 适配器）；
+//!   真实用户 PATH、真实 shell rc 与用户目录不被写入。
+//! 联动：被测面 src/units/business/system/detail/setup/ 下的 mod.rs、path.rs、shim.rs、fence.rs；
+//!   端口契约见 src/kernel/ports.rs 的 UserPath 与 ShellRc。
 
 use crate::kernel::ports::{PathValue, UserPath};
+#[cfg(unix)]
+use crate::kernel::ports::{RcDialect, RcTarget, ShellRc};
 use crate::units::business::system::api::{FencePolicy, SetupMode, SetupOps};
 use crate::units::business::system::detail::setup::SetupHost;
 #[cfg(not(windows))]
 use crate::units::business::system::detail::setup::fence;
 use crate::units::business::system::detail::setup::path as p;
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 use crate::units::business::system::detail::setup::shim;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -221,7 +225,7 @@ fn unknown_mode_is_refused_and_omitted_mode_means_status() {
     assert!(SetupMode::parse("bogus").is_none());
     assert_eq!(SetupMode::parse(""), Some(SetupMode::Status));
     let value = SetupHost::new(&root)
-        .apply(SetupMode::Status, &mut |_| {})
+        .apply(SetupMode::Status, &mut |_| {}, &mut |_| false)
         .expect("状态要读得到");
     assert_eq!(value["platform"], std::env::consts::OS);
 }
@@ -231,7 +235,7 @@ fn unknown_mode_is_refused_and_omitted_mode_means_status() {
 fn status_reports_platform_root_and_fence() {
     let root = crate::tests::scratch("setup-status");
     let v = SetupHost::new(&root)
-        .apply(SetupMode::Status, &mut |_| {})
+        .apply(SetupMode::Status, &mut |_| {}, &mut |_| false)
         .expect("状态要读得到");
     assert_eq!(v["platform"], std::env::consts::OS);
     assert_eq!(v["root"], root.display().to_string());
@@ -278,17 +282,27 @@ fn unset_and_undo_are_driven_by_the_port() {
     assert!(!p::backup_path(&home).exists(), "还原后备份删除");
 }
 
-/// 目的：POSIX 上维护命令只打印指引、退出码 0，不碰真实用户状态；机器级预授如实报未支持。
+/// 目的：非 Windows 上没确认就只写项目内 shim、不碰用户 rc，退出码 0；undo 无备份如实失败；机器级预授如实报未支持。
 #[cfg(not(windows))]
 #[test]
-fn posix_modes_print_guidance_and_report_fence_unsupported() {
+fn posix_modes_stay_honest_and_report_fence_unsupported() {
     let root = crate::tests::scratch("setup-posix");
     let host = SetupHost::new(&root);
-    for mode in ["path", "unset", "undo", "fence", "all"] {
+    // 没确认的 path / all 只写项目内 shim，不动用户 rc，回执如实说明；fence 只报未支持——都算成功。
+    for mode in ["path", "fence", "all"] {
         let mode = SetupMode::parse(mode).expect("表里的模式");
-        host.apply(mode, &mut |_| {})
-            .unwrap_or_else(|e| panic!("POSIX 的 {:?} 只打印指引：{}", mode, e.message));
+        host.apply(mode, &mut |_| {}, &mut |_| false)
+            .unwrap_or_else(|e| panic!("POSIX 的 {:?} 不该失败：{}", mode, e.message));
     }
+    // scratch 根下没有备份：undo 如实失败并指路 unset，不猜原串。
+    let err = host
+        .apply(SetupMode::Undo, &mut |_| {}, &mut |_| false)
+        .expect_err("没有备份要失败");
+    assert!(
+        err.message.contains("setup-path.json") || err.message.contains("unset"),
+        "{:?}",
+        err.message
+    );
     assert!(
         crate::entry::portable::fence_hint(&root),
         "非 Windows 无缺项"
@@ -301,6 +315,252 @@ fn posix_modes_print_guidance_and_report_fence_unsupported() {
     let err =
         crate::kernel::detail::confine::machine_missing(&root).expect_err("非 Windows 无预授");
     assert!(err.contains("本平台"), "{err}");
+}
+
+/// 目的：unix 的 rc 块是纯文本规则：起始/结束标记成对摘除，重复生成逐字节稳定，未闭合到尾一并摘。
+#[cfg(unix)]
+#[test]
+fn unix_block_ops_are_stable_and_pairwise() {
+    use p::unix as u;
+    let block = u::wanted_block(RcDialect::Posix, "/opt/sol/bin");
+    assert!(block.starts_with("# >>> solomni >>>\n"), "{block}");
+    assert!(block.ends_with("# <<< solomni <<<"), "{block}");
+    assert!(
+        block.contains(r#"export PATH="$PATH":'/opt/sol/bin'"#),
+        "{block}"
+    );
+    let fish = u::wanted_block(RcDialect::Fish, r#"C:\we"ird"#);
+    assert!(fish.contains("fish_add_path -g"), "{fish}");
+
+    assert!(!u::has_block("export A=1\n"));
+    assert!(u::has_block(&block));
+    let (rest, n) = u::strip_blocks(&format!("a\n{block}\nb\n"));
+    assert_eq!((rest.as_str(), n), ("a\nb", 1));
+    // 未闭合的块从起始标记摘到文件尾：我们的标记就是我们的片段。
+    let (rest, n) = u::strip_blocks("a\n# >>> solomni >>>\nexport X=1\nuser\n");
+    assert_eq!((rest.as_str(), n), ("a", 1), "残块也摘净");
+
+    // compose 幂等：对已含块的文本再生成一次，逐字节不变。
+    let once = u::compose(Some("a\n\n\n"), &block);
+    assert_eq!(once, format!("a\n\n{block}\n"), "{once}");
+    assert_eq!(u::compose(Some(&once), &block), once, "重复生成不漂移");
+    assert_eq!(
+        u::compose(None, &block),
+        format!("{block}\n"),
+        "新文件只有块"
+    );
+}
+
+/// 目的：unix 的 path → unset → undo 完整往返（端口替身，不碰真实 HOME）：确认才写、幂等、备份逐字节还原。
+#[cfg(unix)]
+#[test]
+fn unix_path_unset_undo_roundtrip_through_fake_port() {
+    use p::unix as u;
+    let root = crate::tests::scratch("setup-unix-path");
+    let home = root.join(".home");
+    let rc = root.join(".bashrc");
+    std::fs::create_dir_all(&root).expect("建根");
+    std::fs::write(&rc, "# 用户自己的话\nalias x=y\n").expect("建 rc");
+    let port = FakeShellRc::new(&[(rc.clone(), RcDialect::Posix)]);
+    let bin = p::bin_text(&root);
+    let mut no = |_: &str| false;
+    let mut yes = |_: &str| true;
+
+    // 没确认：shim（项目内）写好，rc 一个字节都不动，回执点名"未写"。
+    let line = u::do_path(&port, &home, &root, &mut no).expect("回执");
+    assert!(line.contains("未写 rc"), "{line}");
+    assert_eq!(port.write_count(), 0, "没确认不写");
+    assert!(shim::shim_path(&root).exists(), "shim 照样落盘");
+    assert!(!p::backup_path(&home).exists(), "没写就不备份");
+
+    // 确认：备份在前，块与用户内容共存，用户原话逐字保留。
+    let line = u::do_path(&port, &home, &root, &mut yes).expect("写入");
+    assert!(line.contains("已把 PATH 块写进"), "{line}");
+    let text = port.text(&rc);
+    assert!(
+        text.starts_with("# 用户自己的话\nalias x=y\n\n# >>> solomni >>>"),
+        "{text}"
+    );
+    assert!(text.contains(&bin), "{text}");
+    let backup: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(p::backup_path(&home)).expect("备份是 JSON"))
+            .expect("备份可解析");
+    assert_eq!(
+        backup["entries"][0]["created"],
+        serde_json::json!(false),
+        "{backup}"
+    );
+    assert!(
+        backup["entries"][0]["original"]
+            .as_str()
+            .is_some_and(|o| o.contains("用户自己的话")),
+        "{backup}"
+    );
+
+    // 再跑一次：已是目标形状，零写入。
+    let line = u::do_path(&port, &home, &root, &mut yes).expect("幂等");
+    assert!(line.contains("无需改动"), "{line}");
+    assert_eq!(port.write_count(), 1);
+
+    // unset：只摘我们的块，用户内容原样；重复摘幂等；备份保留给 undo。
+    let line = u::do_unset(&port, &home, &root).expect("摘除");
+    assert!(line.contains("摘掉"), "{line}");
+    assert_eq!(port.text(&rc), "# 用户自己的话\nalias x=y\n");
+    assert!(
+        u::do_unset(&port, &home, &root)
+            .expect("再摘")
+            .contains("无需改动")
+    );
+    assert_eq!(port.write_count(), 2, "第二次没写");
+
+    // 重新写上，再 undo：逐字节回到第一次改之前，备份删除。
+    u::do_path(&port, &home, &root, &mut yes).expect("重写");
+    let line = u::do_undo(&port, &home).expect("还原");
+    assert!(line.contains("还原"), "{line}");
+    assert_eq!(port.text(&rc), "# 用户自己的话\nalias x=y\n");
+    assert!(!p::backup_path(&home).exists(), "还原后备份删除");
+}
+
+/// 目的：由我们新建的 rc：unset / undo 连文件一起撤；换过 SHELL 也按备份清单摘干净（探测目标 ∪ 备份条目）。
+#[cfg(unix)]
+#[test]
+fn unix_files_we_created_are_removed_and_backup_union_is_swept() {
+    use p::unix as u;
+    let root = crate::tests::scratch("setup-unix-created");
+    let home = root.join(".home");
+    let rc = root.join(".zshrc");
+    let port = FakeShellRc::new(&[(rc.clone(), RcDialect::Posix)]);
+    let mut yes = |_: &str| true;
+    u::do_path(&port, &home, &root, &mut yes).expect("新建 rc");
+    let backup: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(p::backup_path(&home)).expect("备份是 JSON"))
+            .expect("备份可解析");
+    assert_eq!(
+        backup["entries"][0]["created"],
+        serde_json::json!(true),
+        "{backup}"
+    );
+    assert!(
+        backup["entries"][0]["original"].is_null(),
+        "新建的文件没有原文可存"
+    );
+
+    // 探测改口到别的文件（换过 $SHELL）：unset 仍按备份并集把原文件撤净并删文件。
+    let ghost = FakeShellRc::new(&[(root.join(".profile"), RcDialect::Posix)]);
+    let line = u::do_unset(&ghost, &home, &root).expect("跨探测摘除");
+    assert!(line.contains("摘掉"), "{line}");
+    assert_eq!(ghost.removes(), 1, "由我们创建的连文件删");
+    assert!(!rc.exists(), "创建的文件已不在");
+
+    // unset 不动备份（与 Windows 同口径，留给 undo）：再 undo 对已删文件幂等，还原后删备份。
+    let line = u::do_undo(&ghost, &home).expect("还原");
+    assert!(line.contains("还原"), "{line}");
+    assert!(!p::backup_path(&home).exists(), "还原后备份删除");
+}
+
+/// 目的：探测失败（没有 HOME）不算执行失败：shim 照写，回执点名原因并给手动写法。
+#[cfg(unix)]
+#[test]
+fn unix_probe_failure_reports_honestly_without_failing() {
+    use p::unix as u;
+    let root = crate::tests::scratch("setup-unix-probe");
+    let mut port = FakeShellRc::new(&[]);
+    port.probe_err = Some("取不到可用的 HOME".to_string());
+    let mut yes = |_: &str| true;
+    let line = u::do_path(&port, &root.join(".home"), &root, &mut yes).expect("仍要成功");
+    assert!(
+        line.contains("取不到可用的 HOME") && line.contains("手动"),
+        "{line}"
+    );
+    assert_eq!(port.write_count(), 0);
+}
+
+/// 目的：ShellRc 端口替身：真实读写只发生在 scratch 根下的文件（隔离 HOME），targets 可注入、写删记账。
+#[cfg(unix)]
+struct FakeShellRc {
+    targets: Vec<RcTarget>,
+    probe_err: Option<String>,
+    ops: Mutex<Vec<String>>,
+}
+
+#[cfg(unix)]
+impl FakeShellRc {
+    fn new(targets: &[(std::path::PathBuf, RcDialect)]) -> FakeShellRc {
+        FakeShellRc {
+            targets: targets
+                .iter()
+                .map(|(path, dialect)| RcTarget {
+                    path: path.clone(),
+                    dialect: *dialect,
+                })
+                .collect(),
+            probe_err: None,
+            ops: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn text(&self, path: &std::path::Path) -> String {
+        std::fs::read_to_string(path).expect("读过这份 rc")
+    }
+
+    fn write_count(&self) -> usize {
+        self.ops
+            .lock()
+            .expect("锁")
+            .iter()
+            .filter(|o| o.starts_with('w'))
+            .count()
+    }
+
+    fn removes(&self) -> usize {
+        self.ops
+            .lock()
+            .expect("锁")
+            .iter()
+            .filter(|o| o.starts_with('r'))
+            .count()
+    }
+}
+
+#[cfg(unix)]
+impl ShellRc for FakeShellRc {
+    fn targets(&self) -> Result<Vec<RcTarget>, String> {
+        match &self.probe_err {
+            Some(e) => Err(e.clone()),
+            None => Ok(self.targets.clone()),
+        }
+    }
+
+    fn read(&self, target: &RcTarget) -> Result<Option<String>, String> {
+        match std::fs::read_to_string(&target.path) {
+            Ok(t) => Ok(Some(t)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("替身读失败：{e}")),
+        }
+    }
+
+    fn write(&self, target: &RcTarget, text: &str) -> Result<(), String> {
+        self.ops
+            .lock()
+            .expect("锁")
+            .push(format!("w:{}", target.path.display()));
+        if let Some(dir) = target.path.parent() {
+            std::fs::create_dir_all(dir).expect("建替身目录");
+        }
+        std::fs::write(&target.path, text).map_err(|e| e.to_string())
+    }
+
+    fn remove(&self, target: &RcTarget) -> Result<(), String> {
+        self.ops
+            .lock()
+            .expect("锁")
+            .push(format!("r:{}", target.path.display()));
+        match std::fs::remove_file(&target.path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e.to_string()),
+        }
+    }
 }
 
 /// 目的：模式词的两种写法成对——命令面与 JSON 回执里的 id 再 parse 回来还是同一个模式。
@@ -346,6 +606,7 @@ fn portable_fence_report_covers_every_branch() {
             &self,
             _mode: SetupMode,
             _on_line: &mut dyn FnMut(&str),
+            _confirm: &mut dyn FnMut(&str) -> bool,
         ) -> Result<serde_json::Value, Fault> {
             Err(Fault::failed("用例不写"))
         }
@@ -498,12 +759,15 @@ fn fence_records_the_authorization_after_a_successful_grant() {
     let policy = Arc::new(FakePolicy::new(None));
     let host = SetupHost::new(&root).with_policy(policy.clone(), true);
 
-    host.apply(SetupMode::Status, &mut |_| {})
+    host.apply(SetupMode::Status, &mut |_| {}, &mut |_| false)
         .expect("状态要读得到");
-    host.apply(SetupMode::Path, &mut |_| {}).expect("PATH 一行");
+    host.apply(SetupMode::Path, &mut |_| {}, &mut |_| false)
+        .expect("PATH 一行");
     assert_eq!(policy.calls(), 0, "只读模式不写授权");
 
-    let value = host.apply(SetupMode::Fence, &mut |_| {}).expect("预授");
+    let value = host
+        .apply(SetupMode::Fence, &mut |_| {}, &mut |_| false)
+        .expect("预授");
     assert_eq!(policy.calls(), 1);
     let lines: Vec<&str> = value["lines"]
         .as_array()
@@ -518,14 +782,15 @@ fn fence_records_the_authorization_after_a_successful_grant() {
         "{lines:?}"
     );
 
-    host.apply(SetupMode::All, &mut |_| {}).expect("全量");
+    host.apply(SetupMode::All, &mut |_| {}, &mut |_| false)
+        .expect("全量");
     assert_eq!(policy.calls(), 2, "写入类模式各记一次");
 
     // 用例注入"平台没有 ACL 一步"：模式照走，settings.yaml 一笔都不写。
     let quiet = Arc::new(FakePolicy::new(None));
     SetupHost::new(&root)
         .with_policy(quiet.clone(), false)
-        .apply(SetupMode::Fence, &mut |_| {})
+        .apply(SetupMode::Fence, &mut |_| {}, &mut |_| false)
         .expect("没有 ACL 一步也要能跑完");
     assert_eq!(quiet.calls(), 0, "没有 ACL 一步时不记授权");
 
@@ -539,7 +804,7 @@ fn failed_authorization_write_only_degrades_to_a_progress_line() {
     let policy = Arc::new(FakePolicy::new(Some("没有管理员权限")));
     let value = SetupHost::new(&root)
         .with_policy(policy.clone(), true)
-        .apply(SetupMode::Fence, &mut |_| {})
+        .apply(SetupMode::Fence, &mut |_| {}, &mut |_| false)
         .expect("预授本身已成功，不因记授权失败而报错");
     let lines: Vec<&str> = value["lines"]
         .as_array()

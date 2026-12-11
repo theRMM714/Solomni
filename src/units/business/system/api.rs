@@ -87,11 +87,11 @@ pub struct BuildRequest {
 /// 目的：便携维护（`--setup`）的模式——PATH shim 的写/摘/还原、只读状态、围栏机器级预授。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SetupMode {
-    /// 把 `<root>/bin` 追加进用户 PATH（并写好 shim）。
+    /// 写好 shim，并把 `<root>/bin` 追加进用户 PATH（Windows 改注册表，unix 经确认写 shell rc）。
     Path,
-    /// 把 `<root>/bin` 从用户 PATH 里摘掉。
+    /// 把 `<root>/bin` 从用户 PATH 里摘掉（unix 只摘我们写的标记块）。
     Unset,
-    /// 按备份还原用户 PATH（原串与原类型）。
+    /// 按备份还原用户 PATH（Windows 还原原串与原类型，unix 逐字节还原 rc）。
     Undo,
     /// 只读状态（缺省模式）。
     Status,
@@ -138,7 +138,14 @@ impl SetupMode {
 /// 约束：进度行经 `on_line` 交出，由呈现层决定前缀与排版；返回的 JSON 是机器回执。
 pub trait SetupOps: Send + Sync {
     /// 目的：执行一个模式：`Status` 只读，其余按语义写用户 PATH / 写机器级 ACL。
-    fn apply(&self, mode: SetupMode, on_line: &mut dyn FnMut(&str)) -> Result<Value, Fault>;
+    /// 参数：`confirm` 是「要不要动用户文件」的问答（问题 → 答案）：只有要写用户 shell rc 的路径会问，
+    ///   呈现层负责 TTY / 开关判定；回答 false 时如实回执、不改用户文件、不算失败。
+    fn apply(
+        &self,
+        mode: SetupMode,
+        on_line: &mut dyn FnMut(&str),
+        confirm: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<Value, Fault>;
     /// 目的：还缺哪些机器级落点（只读；空 = 已就绪）。
     fn fence_missing(&self) -> Result<Vec<String>, String>;
     /// 目的：把机器级落点一次授好（首次授权后那一趟与 `Fence` 模式共用）。
@@ -204,7 +211,13 @@ pub trait System: Send + Sync {
     /// 目的：清理作业的状态快照（回收起了后台作业时，CLI 靠它等结束）。
     fn job(&self) -> JobState;
     /// 目的：便携维护（`--setup`）：PATH 与围栏机器级预授；`Status` 返回状态 JSON。
-    fn setup(&self, mode: SetupMode, on_line: &mut dyn FnMut(&str)) -> Result<Value, Fault>;
+    /// 参数：`confirm` 见 `SetupOps::apply`——动用户 shell rc 前问一次，呈现层给实现。
+    fn setup(
+        &self,
+        mode: SetupMode,
+        on_line: &mut dyn FnMut(&str),
+        confirm: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<Value, Fault>;
 }
 
 /// 目的：启动报告的工具链事实（项目内 / 缺失 / 宿主回退是否可用）。

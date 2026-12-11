@@ -302,3 +302,37 @@ pub trait UserPath: Send + Sync {
     /// 目的：尽量让已在跑的资源管理器/终端重新读环境（失败不致命：新进程本来就会读新值）。
     fn broadcast(&self) -> Result<(), String>;
 }
+
+/// 目的：一份 shell rc 的写法方言：POSIX 系（`export PATH=`）或 fish（`fish_add_path`）。
+#[cfg_attr(not(unix), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RcDialect {
+    Posix,
+    Fish,
+}
+
+/// 目的：一个用户级 shell rc 目标：文件落点与方言。
+#[cfg_attr(not(unix), allow(dead_code))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RcTarget {
+    pub path: PathBuf,
+    pub dialect: RcDialect,
+}
+
+/// 目的：**用户级 shell rc** 的读写端口（非 Windows 的便携 PATH 存储面；测试用替身，不碰真实 HOME 下的 rc）。
+/// 约束：业务只经本端口读写整份文本与删除；标记块的格式、幂等与备份策略都在调用方。
+// Windows 没有 rc 形态的用户 PATH（注册表走 UserPath），非 unix 构建上如实放行死代码。
+#[cfg_attr(not(unix), allow(dead_code))]
+pub trait ShellRc: Send + Sync {
+    /// 目的：探测本机可写的 rc 目标（按 `$SHELL` 与 `$HOME`；同址目标去重）。
+    /// 返回：空 = 探测不到用户目录或没有可用落点；错误带原因，调用方如实转述，不猜 shell。
+    fn targets(&self) -> Result<Vec<RcTarget>, String>;
+    /// 目的：读一份 rc 的当前全文。
+    /// 返回：文件不存在按 None（不是错误）。
+    fn read(&self, target: &RcTarget) -> Result<Option<String>, String>;
+    /// 目的：整份写回 rc 文本（父目录与文件按需创建）。
+    fn write(&self, target: &RcTarget, text: &str) -> Result<(), String>;
+    /// 目的：删掉一份 rc 文件（只用于撤除「由我们创建」的目标）。
+    /// 约束：不存在按成功；实现不删目录，只删这个文件。
+    fn remove(&self, target: &RcTarget) -> Result<(), String>;
+}

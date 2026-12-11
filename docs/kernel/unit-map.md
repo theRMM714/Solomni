@@ -76,6 +76,8 @@
 | `src/kernel/detail/io/env.rs` | 进程环境的唯一读取面：`var` / `os` 两个原语 + 具名宿主事实（PATH、PATHEXT、SystemRoot、LOCALAPPDATA、可执行文件、临时目录） |
 | `src/kernel/detail/user_path.rs` | `UserPath` 端口的门面：Windows 实现在 `src/kernel/detail/user_path/windows.rs`，其余平台为空模块 |
 | `src/kernel/detail/user_path/windows.rs` | `UserPath` 的 Windows 实现：读写 `HKCU\Environment` 的 `Path`，保留 `REG_SZ` / `REG_EXPAND_SZ` 类型并广播 `WM_SETTINGCHANGE` |
+| `src/kernel/detail/shell_rc.rs` | `ShellRc` 端口的门面：unix 实现在 `src/kernel/detail/shell_rc/unix.rs`，其余平台为空模块 |
+| `src/kernel/detail/shell_rc/unix.rs` | `ShellRc` 的 unix 实现：按 `$HOME` 与 `$SHELL` 探测 rc 目标（bash / zsh / fish / POSIX 回退），整读整写与删除 rc 文件 |
 | `src/kernel/detail/unpack.rs` | 归档解包机制（门面）：tar / tar.gz / tar.zst / tar.xz / zip 解到目录，支持 strip 与宽容链接；权限位与软链在 `src/kernel/detail/unpack/{windows,unix}.rs` |
 | `src/kernel/detail/unpack/windows.rs` | `unpack` 的 Windows 后端：不设 Unix 权限位；软链按目录 / 文件分开建 |
 | `src/kernel/detail/unpack/unix.rs` | `unpack` 的非 Windows 后端：还原归档权限位与 Unix 软链 |

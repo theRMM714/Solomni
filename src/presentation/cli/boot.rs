@@ -67,15 +67,15 @@ pub(crate) fn run_asked(
             // 有会话在跑：写操作会让它的工作目录跟着变，只给预览。
             eprintln!("[提示] 有会话正在跑：{} 这次只给预览，等它跑完再来", op.id);
             set_yes(&mut args, false);
-            return run_once(op, system, &args, json);
+            return run_once(op, system, &args, json, ask);
         }
         if !yes(&args) {
             if !ask.anyone() {
                 // 命令行：没人可问，照旧跑一遍不带确认的版本（只预览 / 只报门槛）。
-                return run_once(op, system, &args, json);
+                return run_once(op, system, &args, json, ask);
             }
             // 先跑一遍不带确认的版本：预览 / dry-run / 门槛提示就是这一遍的输出。
-            let _ = run_once(op, system, &args, json);
+            let _ = run_once(op, system, &args, json, &mut *ask);
             if !ask.confirm(&question(op, &args)) {
                 eprintln!("[提示] 已取消，没有执行（命令行里用 --yes 直接确认）");
                 return 0;
@@ -83,7 +83,7 @@ pub(crate) fn run_asked(
             set_yes(&mut args, true);
         }
     }
-    run_once(op, system, &args, json)
+    run_once(op, system, &args, json, ask)
 }
 
 /// 目的：一个参数的值（字符串形）：没给、或声明里没这个参数，都算没有。
@@ -137,7 +137,8 @@ fn question(op: &Op, args: &Value) -> String {
 }
 
 /// 目的：按命令名分派到各命令的执行（已解析好操作数，确认与否已定）。
-fn run_once(op: &Op, system: &dyn System, args: &Value, json: bool) -> i32 {
+/// 参数：`ask` 只有 `setup` 用——写用户 shell rc 前的一问（其余确认门槛在 `run_asked` 里已经处理完）。
+fn run_once(op: &Op, system: &dyn System, args: &Value, json: bool, ask: &mut dyn Ask) -> i32 {
     match op.id.as_str() {
         "doctor" => {
             println!("{}", pretty(&system.doctor()));
@@ -154,7 +155,7 @@ fn run_once(op: &Op, system: &dyn System, args: &Value, json: bool) -> i32 {
         "gc" => gc(system, args, json),
         "work-gc" => work_gc(system, args, json),
         "build" => build(system, args, json),
-        "setup" => setup(system, args, json),
+        "setup" => setup(system, args, json, ask),
         other => {
             eprintln!("这个启动命令还没有执行入口：{}", other);
             1
@@ -373,9 +374,12 @@ fn work_gc(system: &dyn System, args: &Value, json: bool) -> i32 {
     }
 }
 
-/// 目的：`setup`：便携维护（PATH shim 与围栏机器级预授）——省略模式就只报状态。
-/// 约束：状态是只读回执，人读与 `--json` 打同一份 JSON；写入类模式的进度行带 `[便携]` 前缀；`fence` / `all` 预授成功后把 `sandbox.machine.windows.write_acl` 记进设置。
-fn setup(system: &dyn System, args: &Value, json: bool) -> i32 {
+/// 目的：`setup`：便携维护（PATH shim、用户 shell rc 与围栏机器级预授）——省略模式就只报状态。
+/// 约束：状态是只读回执，人读与 `--json` 打同一份 JSON；写入类模式的进度行带 `[便携]` 前缀；
+///   `fence` / `all` 预授成功后把 `sandbox.machine.windows.write_acl` 记进设置。
+/// 参数：写用户 shell rc 前经 `confirm` 问答——`SOLOMNI_SETUP_YES=1/0` 显式定档（同 `SOLOMNI_FENCE_WRITE` 口径），
+///   否则由转录中心的就地一问说了算（命令行直跑没人可问，按没确认走回执指引）；Windows 后端不消费它。
+fn setup(system: &dyn System, args: &Value, json: bool, ask: &mut dyn Ask) -> i32 {
     let raw = text(args, "mode").unwrap_or_default();
     let Some(mode) = SetupMode::parse(&raw) else {
         return fail(
@@ -393,7 +397,15 @@ fn setup(system: &dyn System, args: &Value, json: bool) -> i32 {
             println!("[便携] {}", line);
         }
     };
-    match system.setup(mode, &mut on_line) {
+    let mut confirm = |question: &str| -> bool {
+        // 呈现层可读宿主环境（同一环境的 `TERM` 判定也在这里），不为一个开关绕道 kernel 入站面。
+        match std::env::var("SOLOMNI_SETUP_YES").as_deref() {
+            Ok("1") => true,
+            Ok("0") => false,
+            _ => ask.confirm(question),
+        }
+    };
+    match system.setup(mode, &mut on_line, &mut confirm) {
         Ok(v) => {
             if json {
                 println!("{}", pretty(&v));
@@ -413,7 +425,7 @@ fn print_setup(v: &Value) {
     }
 }
 
-/// 目的：`setup status` 的三行回执（人读）：只从回执里取，缺字段按「没有」显示。
+/// 目的：`setup status` 的人读行（人读）：只从回执里取，缺字段按「没有」显示；unix 的 shell rc 目标逐条追加。
 pub(crate) fn setup_lines(v: &Value) -> Vec<String> {
     let text = |a: &str, b: &str| -> String {
         v.get(a)
@@ -440,7 +452,7 @@ pub(crate) fn setup_lines(v: &Value) -> Vec<String> {
         .and_then(|f| f.get("missing"))
         .and_then(|m| m.as_array())
         .map_or(0, |a| a.len());
-    vec![
+    let mut lines = vec![
         format!(
             "[便携] 平台：{}  根：{}",
             v.get("platform")
@@ -460,7 +472,41 @@ pub(crate) fn setup_lines(v: &Value) -> Vec<String> {
             ord(flag("fence", "ready"), "已就绪", "未就绪"),
             missing
         ),
-    ]
+    ];
+    if let Some(targets) = v
+        .get("path")
+        .and_then(|p| p.get("targets"))
+        .and_then(Value::as_array)
+    {
+        for t in targets {
+            let field = |k: &str| {
+                t.get(k)
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string()
+            };
+            if let Some(e) = t.get("error").and_then(Value::as_str) {
+                lines.push(format!("[便携] shell rc：探测失败：{e}"));
+                continue;
+            }
+            lines.push(format!(
+                "[便携] shell rc：{}（{} 方言；块：{}；最新：{}）",
+                field("file"),
+                field("dialect"),
+                ord(
+                    t.get("hasBlock").and_then(Value::as_bool).unwrap_or(false),
+                    "在",
+                    "没写"
+                ),
+                ord(
+                    t.get("current").and_then(Value::as_bool).unwrap_or(false),
+                    "是",
+                    "否"
+                )
+            ));
+        }
+    }
+    lines
 }
 
 /// 目的：`--build`：在宿主或某个虚拟根里跑模块声明的构建。
