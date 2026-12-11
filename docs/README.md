@@ -37,6 +37,7 @@
 | `workbench`（工作台契约） | [README.md](workbench/README.md)、[unit-map.md](workbench/unit-map.md) |
 | `workspace`（工作区） | [README.md](workspace/README.md)、[unit-map.md](workspace/unit-map.md) |
 | `versions`（版本化工作区） | [README.md](versions/README.md)、[unit-map.md](versions/unit-map.md) |
+| `viewdrive`（视图盘） | [README.md](viewdrive/README.md)、[unit-map.md](viewdrive/unit-map.md) |
 | `provision`（依赖补齐） | [README.md](provision/README.md)、[unit-map.md](provision/unit-map.md) |
 | `system`（系统维护与自检） | [README.md](system/README.md)、[unit-map.md](system/unit-map.md) |
 | `prompt`（提示词册） | [README.md](prompt/README.md)、[unit-map.md](prompt/unit-map.md)、[prompts.md](prompt/prompts.md) |

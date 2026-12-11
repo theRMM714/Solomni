@@ -6,8 +6,8 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::kernel::contracts::types::ViewLetterChange;
 use crate::kernel::ports::PathCodec;
+use crate::units::business::viewdrive::domain::ViewLetterChange;
 
 #[cfg(windows)]
 mod windows;

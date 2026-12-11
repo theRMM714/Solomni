@@ -203,7 +203,7 @@ impl SessionParams {
                     Some(g.dialect()),
                 ),
             )),
-            None => crate::kernel::api::view_drive::view_codec().or_else(|| {
+            None => crate::units::business::viewdrive::api::view_codec().or_else(|| {
                 Some(
                     std::sync::Arc::new(crate::kernel::api::path_bridge::PathBridge::for_session(
                         std::env::consts::OS,
@@ -257,7 +257,7 @@ pub fn env_block(
     // 路径按**这场会话的环境**渲染：本机档 = 视图盘打开时的视图写法（宿主路径由路径码翻译），否则宿主拼法；
     // 虚拟机档 = guest 拼法（与挂载、命令装配同一座桥）。
     let view = if p.guest.is_none() {
-        crate::kernel::api::view_drive::view_codec()
+        crate::units::business::viewdrive::api::view_codec()
     } else {
         None
     };

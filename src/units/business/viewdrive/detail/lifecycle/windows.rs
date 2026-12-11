@@ -4,8 +4,8 @@
 //! 联动：由 `src/kernel/detail/view_drive_lifecycle.rs` 按平台选中。
 
 use super::super::view_drive;
-use crate::kernel::contracts::types::ViewLetterChange;
-use crate::kernel::detail::io::env;
+use crate::kernel::api::env;
+use crate::units::business::viewdrive::domain::ViewLetterChange;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
@@ -122,11 +122,11 @@ mod tests {
                 "root": root.to_string_lossy(),
                 "users": [{
                     "pid": pid,
-                    "created": crate::kernel::detail::procs::created(pid).unwrap_or(0),
+                    "created": crate::kernel::api::procs::created(pid).unwrap_or(0),
                 }],
             }],
         });
-        let record_dir = crate::kernel::domain::layout::state(&home);
+        let record_dir = crate::kernel::api::layout::state(&home);
         std::fs::create_dir_all(&record_dir).expect("建记录目录");
         let record_file = record_dir.join("view-drive.json");
         std::fs::write(&record_file, record.to_string()).expect("写记录");

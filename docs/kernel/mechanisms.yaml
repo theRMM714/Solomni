@@ -55,8 +55,6 @@ detail/host_probe: 4
 detail/ledger: 4
 detail/shell_rc: 4
 detail/user_path: 4
-detail/view_drive: 4
-detail/view_drive_lifecycle: 4
 domain/actor: 4
 domain/path_bridge: 4
 

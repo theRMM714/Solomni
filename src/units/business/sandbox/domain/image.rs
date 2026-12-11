@@ -308,7 +308,7 @@ pub fn path_codec_of(
     spec: &TargetSpec,
 ) -> Option<Arc<dyn PathCodec>> {
     let Some(guest) = guest_os_of(root, probe, spec) else {
-        return crate::kernel::api::view_drive::view_codec();
+        return crate::units::business::viewdrive::api::view_codec();
     };
     Some(Arc::new(PathBridge::for_session(
         std::env::consts::OS,

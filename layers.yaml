@@ -35,6 +35,7 @@ vm: 2
 workbench: 2
 workspace: 2
 versions: 2
+viewdrive: 2
 
 # 环 3 用例
 collab: 3

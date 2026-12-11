@@ -21,12 +21,12 @@ const LAYOUT = "src/kernel/domain/layout.rs";
 const OWNERS = {
   data: { owner: "layout", allow: ["kernel", "entry", "main"] },
   home: { owner: "home", allow: ["kernel", "entry", "main"] },
-  state: { owner: "kernel", allow: ["kernel", "entry", "main", "system", "provision", "maintenance", "workspace"] },
+  state: { owner: "kernel", allow: ["kernel", "entry", "main", "system", "provision", "maintenance", "workspace", "viewdrive"] },
   locks: { owner: "kernel", allow: ["kernel", "entry", "main", "workspace"] },
   logs: { owner: "kernel", allow: ["kernel", "entry", "main", "maintenance"] },
-  session: { owner: "sessions", allow: ["kernel", "entry", "main", "maintenance"] },
+  session: { owner: "sessions", allow: ["kernel", "entry", "main", "maintenance", "viewdrive"] },
   // 工作区是共享区 / 版本库 / 会话树的父目录：主人是 workspace；组合根拿它给落盘实现与回收。
-  workspaces: { owner: "workspace", allow: ["kernel", "entry", "main"] },
+  workspaces: { owner: "workspace", allow: ["kernel", "entry", "main", "viewdrive"] },
   vm: { owner: "vmstore", allow: ["kernel", "entry", "main"] },
   modules_data: { owner: "content", allow: ["kernel", "entry", "main"] },
   runtimes: { owner: "content", allow: ["kernel", "entry", "main"] },
