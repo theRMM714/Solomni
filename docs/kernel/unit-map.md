@@ -144,7 +144,6 @@
 | `src/kernel/detail/acl/windows/ace.rs` | ACE 布局与身份：类型常量、`AceParts` / `AceView` / `DaclScan` / `AceEntry`、`ace_parts` 偏移算法、GUID 文本、`expand_generics` / `rights_covered` |
 | `src/kernel/detail/acl/windows/grant.rs` | 授权写入与撤销：`grant_one` / `grant_one_object_ace` / `write_ace` / `revoke_one` |
 | `src/kernel/detail/acl/windows/label.rs` | 强制完整性标签：`integrity_label` 读数（`LABEL_SECURITY_INFORMATION`，免提权）、`parse_label_sacl` 纯解析、`blocking_integrity_rid` 挡写判据与 `integrity_name` 级别名 |
-| `src/kernel/detail/acl/windows/part.rs` | 落点环节：`FencePart`（必要 / 可选判据的唯一处）、环节名与补法，以及环节 → `FenceBlocked` 的翻译 |
 | `src/kernel/detail/acl/windows/target.rs` | 授权落点清单：`GrantTarget` / `write_part` / `grant_targets`、可信执行基座与系统基线 SID（解释器目录由调用方经 `launch` 解析后传入） |
 | `src/kernel/detail/acl/windows/scan.rs` | 读 DACL 与还原：`acl_scan` / `acl_entries` / `permission_entries` / `lost_entries` / `sd_bytes` / `restore_sd` / `orphan_package_aces` |
 | `src/kernel/detail/acl/windows/verify.rs` | 写后核对与在场判断：`grant_verified` / `restore_after_failed_write` / `has_*_ace_for` / `inheritable_flags_ok` |

@@ -129,10 +129,13 @@ pub fn fence_ask(block: &FenceBlocked, name: &str, unfenced_possible: bool) -> O
     Some(Ask {
         role: "tools".to_string(),
         name: name.to_string(),
-        title: format!("围栏的{}装不上，这次调用怎么跑？", block.what),
+        title: format!(
+            "围栏的{}装不上，这次调用怎么跑？",
+            crate::units::business::i18n::api::fence_part_label(block.part)
+        ),
         body: "按规则不许悄悄按无围栏执行。要么这一轮破例跑一次（这次就没有容器那层强制），要么放弃这次调用。"
             .to_string(),
-        detail: block.line(),
+        detail: crate::units::business::i18n::api::fence_blocked_line(block),
         options: vec![
             (
                 OPT_FENCE_UNFENCED.to_string(),
@@ -142,7 +145,10 @@ pub fn fence_ask(block: &FenceBlocked, name: &str, unfenced_possible: bool) -> O
         ],
         // 没人答就是没放行：发起方按 fail-closed 收场（不执行这次调用）。
         kind: "fence".to_string(),
-        payload: serde_json::json!({ "fence": block.what, "line": block.line() }),
+        payload: serde_json::json!({
+            "fence": crate::units::business::i18n::api::fence_part_label(block.part),
+            "line": crate::units::business::i18n::api::fence_blocked_line(block),
+        }),
         notes: Vec::new(),
     })
 }

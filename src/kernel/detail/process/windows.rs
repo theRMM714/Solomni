@@ -84,7 +84,10 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
         for n in &prep.notes {
             eprintln!(
                 "{}",
-                render(&Note::info(codes::FENCE_MECH_OPTIONAL_NOTE).arg("note", n))
+                render(
+                    &Note::info(codes::FENCE_MECH_OPTIONAL_NOTE)
+                        .arg("note", crate::kernel::domain::render::blocked(n)),
+                )
             );
         }
         // 必要落点授不上：机制只把事实交给裁决端口；没有端口就按 fail-closed 拒绝。

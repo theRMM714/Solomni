@@ -49,6 +49,7 @@ flowchart RL
 | 环 2 · 状态与机制 | `vm` | `sandbox` | 18 |
 | 环 2 · 状态与机制 | `versions` | `workbench` | 14 |
 | 环 2 · 状态与机制 | `agentloop` | `session_model` | 13 |
+| 环 2 · 状态与机制 | `tools` | `i18n` | 13 |
 | 环 2 · 状态与机制 | `turn_state` | `session_model` | 11 |
 | 环 2 · 状态与机制 | `catalog` | `llm` | 9 |
 | 环 2 · 状态与机制 | `provision` | `vm` | 9 |
@@ -62,7 +63,6 @@ flowchart RL
 | 环 2 · 状态与机制 | `tools` | `sandbox` | 5 |
 | 环 2 · 状态与机制 | `catalog` | `home` | 4 |
 | 环 2 · 状态与机制 | `tools` | `llm` | 4 |
-| 环 2 · 状态与机制 | `tools` | `i18n` | 4 |
 | 环 2 · 状态与机制 | `turn_state` | `workbench` | 4 |
 | 环 2 · 状态与机制 | `turn_state` | `catalog` | 4 |
 | 环 2 · 状态与机制 | `provision` | `sandbox` | 3 |

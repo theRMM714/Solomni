@@ -238,8 +238,8 @@ fn journal_failure_blocks_the_acl_write() {
     );
     // 台账落不了盘 = **必要**的一环走不动：如实进结论（调用方据此问用户或拒绝，不许降级）。
     assert_eq!(
-        outcome.blocked.as_ref().map(|b| b.what),
-        Some(FencePart::Ledger.label()),
+        outcome.blocked.as_ref().map(|b| b.part),
+        Some(FencePart::Ledger),
         "台账落不了盘必须如实报成必要落点授不上：{:?}",
         outcome.blocked
     );

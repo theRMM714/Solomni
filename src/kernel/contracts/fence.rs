@@ -359,32 +359,63 @@ impl FencePlan {
     }
 }
 
-/// 目的：一个落点授不上的如实结论——**哪一环** + 哪个目录 + 缺什么前提 + 怎么补。
+/// 目的：一次围栏执行的**落点环节**——授权装不上的时候，用户与模型都要知道缺的是哪一环。
+/// 约束：必要 / 可选的判据只在这里（`necessary`）；环节的**文案与补法**在用户态的 i18n 单元，内核只给枚举。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum FencePart {
+    /// 解释器安装目录（基线只读，授给本产品能力 SID）。
+    Interpreter,
+    /// 模块目录（只读子树）：工具脚本与它的依赖都在这里。
+    Module,
+    /// 私有沙箱：工具进程 `HOME` / `TEMP` 的落点。
+    Sandbox,
+    /// 其余**数据边界**：这次执行要用到的读写根。
+    DataBoundary,
+    /// 计划里的只读根。
+    AuthorizedRead,
+    /// 共享区：整棵共享根公用的只读落点。
+    Shared,
+    /// 数据边界的父目录（只授读属性）。
+    Parent,
+    /// 容器身份（派生 AppContainer SID）。
+    ContainerIdentity,
+    /// 授权台账（写 ACL 之前先落盘的那一份）。
+    Ledger,
+    /// 落点的强制完整性标签。
+    IntegrityLabel,
+    /// 本产品可执行文件（回环中继进程）。
+    Relay,
+}
+
+impl FencePart {
+    /// 目的：把这一环与落点/原因组成对外事实（文案在用户态渲染）。
+    pub fn blocked(&self, path: PathBuf, why: String) -> FenceBlocked {
+        FenceBlocked {
+            part: *self,
+            path,
+            why,
+        }
+    }
+
+    /// 目的：这一环**必要**吗——缺了这次命令在容器里起不来，或这次执行根本做不了该做的事。
+    /// 约束：判据只有这一处；可选落点授不上只记事实，不牵动这次执行。
+    pub fn necessary(&self) -> bool {
+        !matches!(
+            self,
+            FencePart::AuthorizedRead | FencePart::Parent | FencePart::Shared
+        )
+    }
+}
+
+/// 目的：一个落点授不上的如实结论——**哪一环** + 哪个目录 + 缺什么前提（**怎么补**在用户态的文案单元）。
 /// 约束：它是"必要落点授不上"这条路的唯一材料——裁决卡、回执与停会话警告都从它派生；
 ///   措辞由发现它的平台给（"解释器安装目录""祖先链"这类是机制词汇，不属于意图层）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FenceBlocked {
-    /// 目的：哪一环授不上（给用户看的名字）。
-    pub what: &'static str,
+    /// 目的：哪一环授不上。
+    pub part: FencePart,
     /// 目的：授不上的那个目录；没有具体目录的一环（容器身份 / 台账）= 空。
     pub path: PathBuf,
     /// 目的：缺什么前提（机制给的原话，例如写权限项的失败原因）。
     pub why: String,
-    /// 目的：怎么补（一句可操作的话）。
-    pub fix: &'static str,
-}
-
-impl FenceBlocked {
-    /// 目的：这一环的一句话（哪一环、哪个目录、缺什么前提、怎么补）——给用户看的原话。
-    pub fn line(&self) -> String {
-        let where_ = if self.path.as_os_str().is_empty() {
-            String::new()
-        } else {
-            format!("（{}）", self.path.display())
-        };
-        format!(
-            "{}{} 授不上：{}；怎么补：{}",
-            self.what, where_, self.why, self.fix
-        )
-    }
 }

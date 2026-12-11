@@ -40,7 +40,7 @@ pub struct FencePrep {
     /// 目的：必要落点授不上时的如实结论（`None` = 围栏成立，可以按围栏执行）。
     pub blocked: Option<FenceBlocked>,
     /// 目的：其余授不上落点的事实（可选落点只在这里记一条）。
-    pub notes: Vec<String>,
+    pub notes: Vec<FenceBlocked>,
     /// 目的：这次真写 ACL 的分步耗时（纯命中 / 没写时为空，回执与 stderr 只用它判断"钱花在哪"）。
     pub steps: Vec<FenceStep>,
 }
@@ -62,6 +62,6 @@ impl FencePrep {
             self.blocked = Some(blocked);
             return;
         }
-        self.notes.push(blocked.line());
+        self.notes.push(blocked);
     }
 }

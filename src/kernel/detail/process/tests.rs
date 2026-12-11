@@ -977,10 +977,10 @@ fn unwritable_interpreter_dir_never_silently_runs_unfenced() {
         let _ = std::fs::remove_dir_all(&dir);
         return;
     };
-    if blocked.what != FencePart::Interpreter.label() {
+    if blocked.part != FencePart::Interpreter {
         eprintln!(
             "[诊断] 本机授不上的不是解释器目录，而是 {}：这条探针仍按同一条规矩断言",
-            blocked.line()
+            crate::kernel::domain::render::blocked(blocked)
         );
     }
     let tools = real_runner_with_write(exe, &home);
@@ -1043,7 +1043,7 @@ fn unwritable_interpreter_dir_never_silently_runs_unfenced() {
         "放弃之后命令绝不许跑：{}",
         out.output
     );
-    for want in [blocked.what, "没有执行", "怎么补"] {
+    for want in ["没有执行", "怎么补"] {
         assert!(
             out.output.contains(want),
             "回执要写清 {}：{}",
