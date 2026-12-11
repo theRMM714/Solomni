@@ -55,7 +55,7 @@
 
 - **H1（硬判）**：跨单元边只能指向严格更低的环；同环只允许指向 rank 更低的单元（rank 由同环边现算，只回执）。向上依赖与同环逆序都判红（`tests/gates/structure/layers.js`）。
 - **H2（硬判）**：环 1 的单元不得出现 `std::fs/net/process/env/thread`、`tokio`、`reqwest`、`sqlx`，不得有 `ports/` 目录，不得有可变全局（`static mut`、`Mutex`、`RwLock`、`OnceLock`、`lazy_static`）。对 `kernel` 只准依赖**纯契约值**（`crate::kernel::contracts` 与 `crate::kernel::api::{types,note}`），禁 `kernel::ports`、`kernel::detail` 与函数式访问器：内核是环 0 的共享内核，`Note`/`Severity` 这类出站词汇若不许环 1 用，就会被各切片复制一份（违反 R15）；反过来 kernel 也不能依赖环 1。判据 `tests/gates/structure/layers.js` 的 `pureProblems`。
-- **H4（硬判）**：一个名字只属于一个契约面。`src/kernel/contracts/*.rs` 与 `src/units/[桶/]<单元>/api*.rs` 里定义的 pub struct/enum/type，不得在两个契约面上各出现一次；呈现层与入口也不得再造同名类型（那是复制 DTO，不是防腐）。同义模型与翻译只准出现在三处：`src/units/<单元>/detail`、呈现层的屏幕装配、`src/entry`。判据 `tests/gates/structure/values.js` 的 `contractProblems`。
+- **H4（硬判）**：一个名字只属于一个契约面。`crates/kernel/src/kernel/contracts/*.rs` 与 `src/units/[桶/]<单元>/api*.rs` 里定义的 pub struct/enum/type，不得在两个契约面上各出现一次；呈现层与入口也不得再造同名类型（那是复制 DTO，不是防腐）。同义模型与翻译只准出现在三处：`src/units/<单元>/detail`、呈现层的屏幕装配、`src/entry`。判据 `tests/gates/structure/values.js` 的 `contractProblems`。
 - **形状（硬判）**：`kernel` 固定环 0；环 1–3 都不许空；盘上每个单元都要归环，表里的单元都要有目录。
 - **改环 = 改架构地位**：写进 PR 说明理由即可，没有 `--write`，也不存在「声明不等于重算就失败」——环是人拍的架构决定，不按依赖深度自动推导。
 - 只回执不判红的三类：同环 rank 序、纯转发边（只 `pub use` 再导出，不算真依赖）、扇出（不设预算，数字说明这个单元在替多少个单元装配）。
@@ -70,7 +70,7 @@
 ## 五、kernel 内部的机制分层（第二张表）
 - 地基库内部也是依赖图，不是一坨平的文件：内部按**机制**切，一个机制管一种机制——`contracts/<名>`（共享形状）、`domain/<名>`（纯逻辑）、`detail/<名>`（实现）、`ports`（全项目共享的出站面）。机制对机制**只许严格向下**，同层互依赖一律判红（`docs/kernel/mechanisms.yaml`、`tests/gates/structure/kernel-mechanisms.js`）。
 - 两张表粒度不同，别混：`layers.yaml` 一行一个**单元**（判据是有自己的业务用例 + ≥2 调用方）；`mechanisms.yaml` 一行一个**机制**（没有业务词、没有用户可见后果）。机制不因调用方多就升格成单元（判据见 [boundaries.md](boundaries.md)）。
-- 判据五条与单元环同口径，但环要显式报出：① 盘上每个机制都要在表里归层，表里的机制也要在盘上；② 依赖边只许从高层指向低层；③ 声明层号 == 按现有依赖重算的层号；④ 机制之间不许成环——成环时只报环路径，不拿层号糊过去；⑤ 内核内部只走机制路径，`src/kernel` 下（除 `api/` 面自身）出现 `kernel::api` 判红（面是给外面的，绕道面会让机制边隐形）。
+- 判据五条与单元环同口径，但环要显式报出：① 盘上每个机制都要在表里归层，表里的机制也要在盘上；② 依赖边只许从高层指向低层；③ 声明层号 == 按现有依赖重算的层号；④ 机制之间不许成环——成环时只报环路径，不拿层号糊过去；⑤ 内核内部只走机制路径，`crates/kernel/src/kernel` 下（除 `api/` 面自身）出现 `kernel::api` 判红（面是给外面的，绕道面会让机制边隐形）。
 - 机制表与单元环的一处刻意差别：机制层号是**事实缓存**，动过一条边就 `node tests/gates/structure/kernel-mechanisms.js --write` 重算全表；单元环号是**架构决定**，只许人改。
 - 跨机制的常设例外只有 `ports`（R12）：全项目共享的出站端口面，由各机制实现，不参与「谁依赖谁」的业务推导；它自己只依赖共享形状。
 - 机制表只说机制与层号，不替代逐文件职责：[unit-map.md](../kernel/unit-map.md) 仍由 `tests/gates/structure/map.js` 双向比对。

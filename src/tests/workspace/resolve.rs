@@ -546,7 +546,6 @@ pub(crate) fn work_gc_keeps_index_and_commit_objects_and_removes_the_rest() {
 /// 目的：只读共享区：读得到、写不进；写自己的沙箱照旧；围栏也不含主副本。这是"agent 绕不过 pull/commit 直接写共享区"的工具层证据，围栏层的证据由三平台探针给。
 #[test]
 pub(crate) fn read_only_shared_refuses_builtin_writes_and_leaves_the_fence() {
-    use crate::kernel::api::fence::FencePlan;
     let sb = test_sandbox_readonly("a", &[]);
     let io = InMemorySysIo::new();
     io.seed(&["demo", "work", "note.txt"], "内容");
@@ -593,13 +592,16 @@ pub(crate) fn read_only_shared_refuses_builtin_writes_and_leaves_the_fence() {
     assert!(ok.ok, "{}", ok.output);
 
     // 围栏：主副本永远不进可写面（写共享只能走 work_commit）；私有沙箱可写。
-    let spec = FencePlan::for_session(&sb, crate::kernel::api::fence::NetPolicy::from_flag(false));
+    let spec = crate::units::business::tools::api::plan_for_session(
+        &sb,
+        crate::kernel::api::fence::NetPolicy::from_flag(false),
+    );
     assert!(!spec.write_roots().contains(&sb.shared), "主副本不该可写");
     assert!(spec.write_roots().contains(&sb.private));
     // 会话租约从沙箱带出：同名 agent 的多个并发会话靠它区分围栏归属。
     assert_eq!(spec.lease, sb.session, "围栏租约 = 沙箱的会话 id");
     let writable = test_sandbox("a", &[]);
-    let spec2 = FencePlan::for_session(
+    let spec2 = crate::units::business::tools::api::plan_for_session(
         &writable,
         crate::kernel::api::fence::NetPolicy::from_flag(false),
     );

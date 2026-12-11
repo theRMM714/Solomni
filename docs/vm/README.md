@@ -86,13 +86,13 @@
 - 还原到初始状态：设置 → 存储空间 / `solomni --provision --reset=<虚拟根> --yes` 会删掉 `data/.vm/guest/<名>` 再按清单重装（不备份、不可撤销）；成功后同时清该虚拟根的构建缓存；它不是删除虚拟根：基础镜像仍会重建出来；有活跃 guest 或构建锁时拒绝。
 - guest 内 per-agent 围栏：宿主把该 agent 的围栏翻成 guest 路径与允许集，经 guest 内 Linux helper（Landlock + no_new_privs）执行；helper 缺失或装不上时 fail-closed，不回退到无围栏执行。
 - per-agent 围栏只支持 Linux guest；Windows / macOS guest 未适配，按不支持处理；同 guest 内仍是同一 UID/root，per-agent 进程信号、`/proc` 与 `system` 包的全局可见性不在承诺内。
-- 本次隔离覆盖文件系统可达范围，并对齐本机 Linux 的只读基线（与本机共用 `src/kernel/contracts/fence.rs` 的 `LINUX_READ_ONLY_BASELINE`，含 DNS 配置与 Debian / RHEL 的 CA 路径）、解释器目录、`cwd`、env 白名单、按 `GuestRun.timeout_secs` 超时杀整棵进程树与输出体积护栏（传输/内存用，1M 字符；模型可见的 16k 由宿主预算统一收口）。只读基线里的 `/dev/null` 例外给写权（标准重定向要能丢弃输出，`2>/dev/null` 不能 EACCES）。guest 通道产出与本机同形的正文与状态行（`[shell]` 收尾四态；cwd·耗时尾行由工具层追加）：超时 / 信号由 `src/units/business/vm/detail/guest_helper.rs` 的机器标记（`solomni-guest-fence: timeout` / `solomni-guest-fence: signal`）表达、用户停止按宿主取消旗判定，通道翻译成状态行、不写人读句（装配见 `src/kernel/domain/receipt.rs`）。
+- 本次隔离覆盖文件系统可达范围，并对齐本机 Linux 的只读基线（与本机共用 `crates/kernel/src/kernel/contracts/fence.rs` 的 `LINUX_READ_ONLY_BASELINE`，含 DNS 配置与 Debian / RHEL 的 CA 路径）、解释器目录、`cwd`、env 白名单、按 `GuestRun.timeout_secs` 超时杀整棵进程树与输出体积护栏（传输/内存用，1M 字符；模型可见的 16k 由宿主预算统一收口）。只读基线里的 `/dev/null` 例外给写权（标准重定向要能丢弃输出，`2>/dev/null` 不能 EACCES）。guest 通道产出与本机同形的正文与状态行（`[shell]` 收尾四态；cwd·耗时尾行由工具层追加）：超时 / 信号由 `src/units/business/vm/detail/guest_helper.rs` 的机器标记（`solomni-guest-fence: timeout` / `solomni-guest-fence: signal`）表达、用户停止按宿主取消旗判定，通道翻译成状态行、不写人读句（装配见 `crates/kernel/src/kernel/domain/receipt.rs`）。
 - 网络按 per-call `GuestAccess.net`：false 时 helper 在子进程前 `unshare(CLONE_NEWNET)`，失败 fail-closed；guest 网卡随会话 `AccessPlan.net`，没有 VM 级全局开关。
 - 用户在生成中按停止：host 置取消旗后经 QGA 给 guest helper 发 SIGTERM，helper 杀掉子进程组并退出；`timeout_secs` 仍照常收口。
 - 稳定挂载根：共享 guest 只挂三个稳定根——会话树根（各 agent 私沙与 `.work` 的父目录，rw）、外部工作区根（仅根会话绑定外部工作区时，rw）、模块树根（rw）；内部布局下共享区在会话树内、不重复挂，外部绑定时会话树根与外部根互不包含、各挂一条。新 agent 沙箱按会话树根出现、新模块目录按模块树根出现，不逐项枚举挂载；具体某个 agent 能看什么由当次围栏决定。外部工作区根挂 rw：`src/units/business/vm/service.rs` 会把只读挂载无条件并入每次调用的允许集，只读会让它绕过按次授权；**版本化工作区的共享主副本默认不进按次允许集**——`shell` 调用永远拿不到它（判据在 `src/tests/permission.rs` 的 `workspace_read_grant_follows_the_module_declaration`），只有声明 `permissions.fs.read: workspace` 的那个模块、它那一次调用拿到只读授予（`src/units/business/tools/domain/fence.rs` 的 `for_call`）；容器里的进程要读没声明的共享文件先 `work_pull`，写一律走宿主侧 `work_commit` + `work_push`；plain 工作区没有分离的主副本，共享树就是可写 `home`、整棵进允许集。挂载只是可见范围的管道：读不到共享区里的文件是围栏在拒（EACCES），不是没挂上（ENOENT）——两条判据都在 T5 旅程 `vm` 段的外部工作区子场景里各钉一次。
 - 运行包集合仍是启动期装配：新子会话只加模块、不加新包时直接加入运行中的 guest；包集合变化按新计划重建共享 guest（要求树空闲）；`system` 包仍按 guest 全局叠写，per-agent 只保证文件可达范围，不承诺系统包隔离。
 - 宿主侧一次性程序（`qemu-img`、镜像初始化、构建与复制）受 `settings.yaml` 的 `limits.processes` / `limits.processes_per_owner` 约束（后台车道，满则排队）；长驻 QEMU 与共享守护不占这份配额，它们由 `max_guests` 与进程账约束。
-- 每个 QEMU 与共享进程起时记账（`data/state/` 的 `processes.json`，`src/kernel/detail/procs.rs`：用途 + 归属 + 标记），销毁时注销。
+- 每个 QEMU 与共享进程起时记账（`data/state/` 的 `processes.json`，`crates/kernel/src/kernel/detail/procs.rs`：用途 + 归属 + 标记），销毁时注销。
 - 共享守护进程（`virtiofsd` / SMB helper）由对应共享后端按租约起停：起时进同一份进程账并绑父死子亡，释放时清理（`virtiofsd` 按进程组）。
 - 父死子亡：核心被强杀也不留孤儿攥着镜像；三平台机制见 `docs/kernel/README.md` 的「长驻子进程的账与回收」。
 - 起停本身不在核心线程上跑（两段式见 `docs/runtime/README.md` 的「长步骤的边界」）。
@@ -128,7 +128,7 @@
 - 模块构建也能落 guest（创建会话前自动补编；手动入口是 `solomni --build=<模块 id> --guest=<虚拟根>`），细节见 `docs/builds/README.md`。
 - 包库在 `packages` 单元：契约、扫描与选包都在那里；`vm` 只消费 `PackagePlan` 做挂载 / 软链 / 叠写，不再持有 `PackageSource`。
 - 就绪检测按组合逐项报"现状 + 怎么补"；"验过没有"是数据表（`VERIFIED_HOSTS`），不是平台 `cfg`。
-- 路径桥（`src/kernel/domain/path_bridge.rs`，宿主与 `sandbox` 共用同一份）：宿主路径 ↔ guest 路径只有一座桥；同方言时恒等（宿主路径原样在 guest 里成立）；跨方言时编进镜像根（宿主 `D:\a\b` → POSIX guest `/solomni-host/d/a/b`；POSIX 宿主 → Windows guest `C:\solomni-host\…`，非法字符转义）；UNC 根编成保留段（宿主 `\\server\share\a` → `/solomni-host/unc/server/share/a`，盘符段只可能是单字母，两种段不会撞）；宿主文件系统自己的错误（例如 Windows 对 `<>` 这类非法文件名的错误码）会原样出现在 guest 的回执里——这是共享盘语义，不是 guest 内核的判定。
+- 路径桥（`crates/kernel/src/kernel/domain/path_bridge.rs`，宿主与 `sandbox` 共用同一份）：宿主路径 ↔ guest 路径只有一座桥；同方言时恒等（宿主路径原样在 guest 里成立）；跨方言时编进镜像根（宿主 `D:\a\b` → POSIX guest `/solomni-host/d/a/b`；POSIX 宿主 → Windows guest `C:\solomni-host\…`，非法字符转义）；UNC 根编成保留段（宿主 `\\server\share\a` → `/solomni-host/unc/server/share/a`，盘符段只可能是单字母，两种段不会撞）；宿主文件系统自己的错误（例如 Windows 对 `<>` 这类非法文件名的错误码）会原样出现在 guest 的回执里——这是共享盘语义，不是 guest 内核的判定。
 - 挂载表优先：宿主路径落在某个已挂稳定根 / 包根内时用该挂载的 guest 点，表外才退镜像根；外部工作区根同样由桥给挂载点（内部布局下共享区在会话树内，不额外挂）。
 - 挂载点与命令装配（`cwd` / 路径型 `env`）都走路径桥；反向也走它：系统工具跑在宿主侧，靠它把模型给的 guest 写法译回宿主路径（`PathCodec`，见 `docs/tools/tools-and-roles.md` 的「路径模型」）。起 guest 前校验每个稳定根都能经桥往返（`check_stable_roots`）；UNC 经保留段编码后往返成立（虚拟机档因此支持 UNC 外部根），卷 GUID 与非 UTF-8 如实拒绝。
 - 工作环境提示词按**事实**分发（`prompts/shared/tools.yaml` 的 `envs` / `env_shared` 的 `when`）：`sandbox`（host / vm）与 `os` 选中平台块——虚拟机档给出的路径就是 guest 内路径；`shared`（direct / versioned）单独选中共享区说明。系统工具与模块工具同一套写法（路径规矩只在提示词册的 `path_rules` 里说一次，核心在寻址前翻译）。

@@ -1,7 +1,7 @@
 <!-- docs-template: spec -->
 # 状态、落盘与运行时契约
 > 定位：状态归谁、什么落盘、日志与提示词册的契约；改布局与改状态前先读本文。
-> 效力：规范｜核对：2026-12-05｜依据：`src/units/business/session_model/domain/history.rs`、`src/kernel/detail/file_log.rs`
+> 效力：规范｜核对：2026-12-05｜依据：`src/units/business/session_model/domain/history.rs`、`crates/kernel/src/kernel/detail/file_log.rs`
 
 ## 适用与判据
 - 动状态归属、落盘布局、日志埋点或提示词册前读本文；违反由 T0 结构审查（状态归属）与文档审查判定。
@@ -19,11 +19,11 @@
 - **两个根**：安装根 = 随包分发的只读内容（`modules/` 源码、`bin/`、`prompts/`、`systools/`、`locales/`、`guest.yaml`）；数据根 `data/` = 产品全部可变状态（`data/.home` 登记处、`data/state` 台账、`data/logs`、`data/session`、`data/workspaces`、`data/.vm`、`data/modules`、`data/runtimes`）。`data/.home` 这块盘**只有一个主人**：`home` 单元的 `Home` 入站面（清单 / 读 / 原子写 / 私密权限）；内容形态与解码仍在各业务单元。[home/README.md](../home/README.md) `data/session` 同样只有一个主人：`sessions` 单元（会话根 + 存在性），内部布局仍在 `conversation`；共享区、版本库与会话树是**另一块盘** `data/workspaces`，主人是 `workspace` 单元（工作区记录 + 建 / 加入 / 清点 / 删 + 树布局）。[sessions/README.md](../sessions/README.md) [workspace/README.md](../workspace/README.md) `data/.vm` 的**落点拼法**归 `vmstore` 单元（卷 / 锁 / 下载缓存 / 可写层 / 构建状态 / 虚拟根 / 引擎 / 台账 / 回收状态），读写与判据仍在各用盘单元的 detail。[vmstore/README.md](../vmstore/README.md)`data/modules` 与 `data/runtimes` 归 `content` 单元：模块私有区（`data/modules/<id>/userdata`）的确保存在与运行包根的落点都在它这里，源码树 `modules/<id>` 里不再长数据。[content/README.md](../content/README.md) 安装根里的随包只读内容（`prompts/`、`systools/`、`locales/`）归 `assets` 单元：落点、固定文档清单与读法都在它这里，业务单元不再自己拼目录。[assets/README.md](../assets/README.md) `data/` 整块由 `.gitignore` 忽略，只留 `data/.gitkeep` 保住投放口；介质名不散写、一块盘一个主、根目录不留旧位置，分别由 `tests/gates/structure/resource-names.js` / `disk-owners.js` / `root-entries.js` 判。
 - 含机器路径的内容不进仓库（R9）；对外书写用 `/`，见 [rust-dev.md](rust-dev.md) 的跨平台机制。
 - **改布局同次改三处**：`docs/<单元>/unit-map.md`、本文对应节与 [../../AGENTS.md](../../AGENTS.md) 的「文档路由」（R8）。
-- **权限与围栏**：策略在 `src/units/business/tools/domain/fence.rs`，机制与落点在 `src/kernel/detail/confine/`；规则见 [../permission/README.md](../permission/README.md)，平台差异见 [../kernel/README.md](../kernel/README.md) 的「围栏落点：必要与可选」。
+- **权限与围栏**：策略在 `src/units/business/tools/domain/fence.rs`，机制与落点在 `crates/kernel/src/kernel/detail/confine/`；规则见 [../permission/README.md](../permission/README.md)，平台差异见 [../kernel/README.md](../kernel/README.md) 的「围栏落点：必要与可选」。
 
 ## 三、运行日志（`Log` 端口）
-- 业务只调用 `Log`（`info` / `warn` / `error`），机制与落盘在 `src/kernel/detail/file_log.rs`；组合根注入唯一实例。
-- **关键节点必须埋点**：通道降级、HTTP 失败、会话动作失败、装配失败、工具执行异常——出问题时**看日志定因**，不靠推理猜（`src/kernel/detail/file_log.rs`）。
+- 业务只调用 `Log`（`info` / `warn` / `error`），机制与落盘在 `crates/kernel/src/kernel/detail/file_log.rs`；组合根注入唯一实例。
+- **关键节点必须埋点**：通道降级、HTTP 失败、会话动作失败、装配失败、工具执行异常——出问题时**看日志定因**，不靠推理猜（`crates/kernel/src/kernel/detail/file_log.rs`）。
 - 按运行分文件、目录与不入库规则见 [../kernel/README.md](../kernel/README.md) 的「运行日志」。
 
 ## 四、提示词册（`prompts/`）

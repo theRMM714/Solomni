@@ -7,7 +7,7 @@
   level: T4
   why: |
     「在文件夹显示」的成功路径（真拉起宿主文件管理器并定位到共享根）目前只有契约级断言：
-    平台命令映射与前置拒绝（src/kernel/detail/reveal.rs 内联用例）。真拉起 explorer.exe / open /
+    平台命令映射与前置拒绝（crates/kernel/src/kernel/detail/reveal.rs 内联用例）。真拉起 explorer.exe / open /
     xdg-open 会开宿主窗口，CI 不宜断言窗口内容；三平台都还没有真机 opt-in 探针钉它。
   how: |
     1) 三平台真机档各加一条 opt-in 探针（照 SOLOMNI_VM_LIVE 探针档口径）：对存在目录调

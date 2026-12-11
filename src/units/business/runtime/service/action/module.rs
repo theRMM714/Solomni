@@ -111,7 +111,7 @@ impl Handle {
             return Err(arg_fault_text(&full, &schema, &fault));
         }
         let work = work.map(std::path::PathBuf::from);
-        let mut fence = crate::kernel::api::fence::FencePlan::standalone(
+        let mut fence = crate::units::business::tools::api::plan_standalone(
             &module.root,
             module.private.as_deref(),
             work.as_deref(),

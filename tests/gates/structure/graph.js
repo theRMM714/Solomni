@@ -844,7 +844,7 @@ function page(data) {
     " out.push('</svg>');return out.join('');}",
     "function drawNode(){var view=cur.v,name=cur.n;stage.scrollTop=0;stage.scrollLeft=0;",
     " var n=nodeOf(view,name);if(!n)return;",
-    " var prefix=view==='caps'?n.dir:view==='mech'?'src/kernel/'+name:view==='entry'?'src/entry/':view==='pres'?'src/presentation/':'';",
+    " var prefix=view==='caps'?n.dir:view==='mech'?'crates/kernel/src/kernel/'+name:view==='entry'?'src/entry/':view==='pres'?'src/presentation/':'';",
     " var fe=(view==='caps'?D.fe[name]:view==='mech'?D.mech.fe[name]:view==='entry'?D.entry.fe[name]:null)||[];",
     " crumb([['全景',''],[TAB[view],'view:'+view],[view==='pres'?n.name:n.name,view==='pres'?'v:'+view+':'+n.file:'v:'+view+':'+name]]);",
     " stage.innerHTML=fileGraph(n.files,fe,prefix);",

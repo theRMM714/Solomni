@@ -250,7 +250,7 @@
   how: |
     1) 定常驻服务的围栏形态：进程寿命是会话级而不是一次调用，所以按会话建立容器与可达范围、会话结束统一撤，
        不套用按次授权（`FencePlan::for_call`）。
-    2) 启动改走围栏通道（`src/kernel/detail/process.rs`）而不是当前的 `unfenced` 分支；
+    2) 启动改走围栏通道（`crates/kernel/src/kernel/detail/process.rs`）而不是当前的 `unfenced` 分支；
        模块 `permissions.fs` 对服务进程同样生效，`run: full` 只剩显式声明的例外。
     3) 用例：真机档证明服务进程读不到模块外数据、写不进模块外路径，会话结束撤净；缺环境如实 env-skip。
   accept: |

@@ -24,7 +24,7 @@
 
 ## 一、为什么是独立单元
 
-- 三个形状原先挂在 `src/kernel/contracts/types.rs`：它们不含端口载荷，kernel 内部也没有使用点（`kernel::ports` 用的是 `Ask` / `AskOutcome` / `ToolOutcome`）。留在 kernel 等于让「产品词汇」占着地基库，且共享形状没有唯一的业务归属。
+- 三个形状原先挂在 `crates/kernel/src/kernel/contracts/types.rs`：它们不含端口载荷，kernel 内部也没有使用点（`kernel::ports` 用的是 `Ask` / `AskOutcome` / `ToolOutcome`）。留在 kernel 等于让「产品词汇」占着地基库，且共享形状没有唯一的业务归属。
 - 拆出来以后：kernel 只托管端口载荷（R6 的新口径），这三个形状归环 1，任何单元都只经 `units::pure::exec_model::api` 取，不许再复制副本（R15）；「哪一侧」只有这一份，执行环境策略不另立。
 
 ## 改动本单元时必须同步

@@ -1517,6 +1517,7 @@ dependencies = [
  "ruzstd",
  "serde",
  "serde_json",
+ "solomni-kernel",
  "tar",
  "tiny_http",
  "tokio",
@@ -1524,6 +1525,24 @@ dependencies = [
  "ureq",
  "windows-sys 0.61.2",
  "yaml_serde",
+ "zip",
+]
+
+[[package]]
+name = "solomni-kernel"
+version = "0.1.0"
+dependencies = [
+ "crossterm",
+ "flate2",
+ "lzma-rust2",
+ "reqwest",
+ "ruzstd",
+ "serde",
+ "serde_json",
+ "tar",
+ "tiny_http",
+ "ureq",
+ "windows-sys 0.61.2",
  "zip",
 ]
 

@@ -8,6 +8,9 @@ pub use crate::units::business::tools::domain::budget::{
 };
 pub use crate::units::business::tools::domain::commands::{CommandBook, Phase, Runtime};
 pub use crate::units::business::tools::domain::env::{MemberEnvFacts, member_env};
+pub use crate::units::business::tools::domain::fence::{
+    plan_for_call, plan_for_session, plan_standalone,
+};
 pub use crate::units::business::tools::domain::host_exec::{
     host_capabilities, host_policy, host_sandbox, none_policy,
 };

@@ -43,7 +43,7 @@
 
 - 改记录形状或归属口径 → 同步 `guard` 的 `--fence-clean` 收尾与 `tests/windows/probes/` 的视图盘探针。
 - 改换字母的产物改名规则 → 同步 `docs/kernel/README.md` 的围栏说明与 `docs/permission/README.md` 的路径模型。
-- 改 `ViewSpec` 的换算 → 同步 `src/kernel/contracts/view.rs` 与围栏的 `container_command` 用例。
+- 改 `ViewSpec` 的换算 → 同步 `crates/kernel/src/kernel/contracts/view.rs` 与围栏的 `container_command` 用例。
 
 ## 本目录
 

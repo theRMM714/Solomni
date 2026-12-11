@@ -164,8 +164,11 @@ impl ResidentOps for ResidentsService {
         // 该模块已配置的隐秘字段：只经环境变量注入该服务进程（值不进命令行）。
         let env = self.secrets.resolve(module)?;
         // 服务围栏：与"人直接跑模块工具"同一条口径（模块根递归只读 + userdata 可写），并挂上会话租约。
-        let mut fence =
-            crate::kernel::api::fence::FencePlan::standalone(&m.root, m.private.as_deref(), None);
+        let mut fence = crate::units::business::tools::api::plan_standalone(
+            &m.root,
+            m.private.as_deref(),
+            None,
+        );
         fence.net = crate::kernel::api::fence::NetPolicy::Off;
         fence.lease = lease.to_string();
         fence.tag = format!("resident/{}/{}", module, name);

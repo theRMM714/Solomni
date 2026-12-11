@@ -2,7 +2,7 @@
  * 环境面门禁：进程环境只有一处读取面。
  * 判据：`src/` 下全部 .rs 的生产代码（剔除 `#[cfg(test)] mod` 与注释 / 字面量）里出现 `std::env::` 的读写原语，
  *   且文件不在白名单，即失败。零豁免、没有基线文件可销账。
- * 白名单：`src/kernel/detail/io/env.rs`（机制本体）、`src/main.rs`（启动序列）、`src/entry/`（入口装配）、
+ * 白名单：`crates/kernel/src/kernel/detail/io/env.rs`（机制本体）、`src/main.rs`（启动序列）、`src/entry/`（入口装配）、
  *   `src/presentation/`（终端能力探测与回退：NO_COLOR / TERM 一类是呈现面事实，不是业务事实）。
  * 不管：`std::env::consts`（编译期常量，不是 IO）与 `split_paths` / `join_paths`（纯字符串解析）。
  * 反的是"各处自己摸进程环境"，不是禁用这些名字——值怎么解释留在调用方。
@@ -19,7 +19,7 @@ const ENV_CALL =
   /std::env::(var|var_os|temp_dir|current_dir|current_exe|set_var|remove_var|args|home_dir)\b/g;
 
 /** 允许直接摸进程环境的面。 */
-const ALLOWED = ["src/kernel/detail/io/env.rs", "src/main.rs"];
+const ALLOWED = ["crates/kernel/src/kernel/detail/io/env.rs", "src/main.rs"];
 const ALLOWED_PREFIXES = ["src/entry/", "src/presentation/"];
 
 /** 测试专用文件（`#[cfg(test)]` 挂着的外置测试模块）不进判据：它们的 `std::env` 是夹具。 */

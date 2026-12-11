@@ -50,7 +50,7 @@
 
 ## 三、待办（本阶段没做，别当成已完成）
 
-- 两套锁（`builds` 的 `<虚拟根>.lock` 与 `storage` 的 `storage.lock`）**没有合一**，但已共用同一个原语：`src/kernel/detail/lock.rs` 的操作系统文件锁（进程退出即释放，锁文件不删）。它们仍是两个实例，因为用途不同（同一虚拟根的构建互斥 vs 全局回收互斥）。
+- 两套锁（`builds` 的 `<虚拟根>.lock` 与 `storage` 的 `storage.lock`）**没有合一**，但已共用同一个原语：`crates/kernel/src/kernel/detail/lock.rs` 的操作系统文件锁（进程退出即释放，锁文件不删）。它们仍是两个实例，因为用途不同（同一虚拟根的构建互斥 vs 全局回收互斥）。
 
 ## 改动本单元时必须同步
 

@@ -337,19 +337,26 @@ const STEPS = [
   },
   {
     id: "unit",
-    name: "L1 单元（--bin solomni）",
+    name: "L1 单元（主程序 + kernel crate）",
     deps: [],
-    inputs: ["src/**/*.rs", "tests/**/*.rs", "Cargo.toml", "Cargo.lock"],
+    inputs: ["src/**/*.rs", "crates/kernel/**/*.rs", "tests/**/*.rs", "Cargo.toml", "Cargo.lock"],
     run(ctx) {
-      ctx.step.announce("L1 单元（--bin solomni）");
+      ctx.step.announce("L1 单元（主程序 + kernel crate）");
       const unitArgs = ["test", "--color", "never", "--bin", "solomni", "--", "--nocapture"].concat(ctx.opts.serial ? ["--test-threads=1"] : []);
       // 已构建的产品可执行文件路径交给测试：探针不猜 target 布局（cargo check/clippy 可能移走 uplift 的副本）。
       const unit = ctx.proc.sh("cargo", unitArgs, undefined, { SOLOMNI_TEST_BIN: ctx.bin });
+      // 内核独立 crate 的用例与主程序分开跑：内核不依赖业务替身，必须能单独验收。
+      const kernelArgs = ["test", "--color", "never", "-p", "solomni-kernel", "--", "--nocapture"].concat(ctx.opts.serial ? ["--test-threads=1"] : []);
+      const kernel = ctx.proc.sh("cargo", kernelArgs);
       const uc = parsers.cargoCounts(unit.out);
-      const skips = parsers.skipsIn(unit.out);
+      const kc = parsers.cargoCounts(kernel.out);
+      uc.passed += kc.passed;
+      uc.failed += kc.failed;
+      uc.ignored += kc.ignored;
+      const skips = parsers.skipsIn(unit.out).concat(parsers.skipsIn(kernel.out));
       const securitySkips = ctx.opts.fenceLive ? securitySkipsIn(skips) : [];
       let status = "pass";
-      if (unit.code !== 0 || uc.ignored > 0) status = "fail";
+      if (unit.code !== 0 || kernel.code !== 0 || uc.ignored > 0) status = "fail";
       else if (securitySkips.length) status = "quality-fail";
       else if (ctx.opts.strictEnv && !ctx.opts.fenceLive) status = "quality-fail";
       const unitDetail =
@@ -359,7 +366,7 @@ const STEPS = [
         (ctx.opts.strictEnv && !ctx.opts.fenceLive ? " / strict-env 必须同时 --fence-live" : "") +
         (ctx.opts.serial ? "；--serial" : "");
       ctx.step.announceDone(status === "pass" ? "完成" : "失败", unitDetail);
-      finish(ctx, { step: "L1 单元（--bin solomni）", status, detail: unitDetail, skips, raw: status === "pass" ? null : unit.out.slice(-1200) });
+      finish(ctx, { step: "L1 单元（主程序 + kernel crate）", status, detail: unitDetail, skips, raw: status === "pass" ? null : (unit.out + "\n" + kernel.out).slice(-1600) });
     },
   },
   ...["cross-platform", "windows", "linux", "macos"].map((t) => ({

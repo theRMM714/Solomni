@@ -102,10 +102,10 @@
       "type": "backend",
       "label": "环 0 内核",
       "sublabel": "38 个机制 · 25 个 api 面",
-      "tag": "src/kernel",
+      "tag": "crates/kernel/src/kernel",
       "sources": [
         {
-          "path": "src/kernel/"
+          "path": "crates/kernel/src/kernel/"
         },
         {
           "path": "layers.yaml"

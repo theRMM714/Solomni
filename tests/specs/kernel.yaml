@@ -8,11 +8,11 @@ title: 内核（地基，不是业务单元）
 mutation:
   schedule: weekly
   files:
-    - src/kernel/detail/launch.rs
-    - src/kernel/detail/ledger.rs
-    - src/kernel/detail/reveal.rs
-    - src/kernel/detail/unpack.rs
-    - src/kernel/domain/path.rs
+    - crates/kernel/src/kernel/detail/launch.rs
+    - crates/kernel/src/kernel/detail/ledger.rs
+    - crates/kernel/src/kernel/detail/reveal.rs
+    - crates/kernel/src/kernel/detail/unpack.rs
+    - crates/kernel/src/kernel/domain/path.rs
 cases:
   - id: cargo/tests::detail::clock
     tier: T1
