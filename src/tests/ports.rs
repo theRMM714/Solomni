@@ -20,7 +20,7 @@ use crate::units::business::conversation::session::ports::HistoryStore;
 use crate::units::business::llm::api::{Channel, Chat, CompleteOpts, Msg};
 use crate::units::business::llm::ports::{ChatGateway, ModelCatalog};
 use crate::units::business::prompt::ports::PromptSource;
-use crate::units::business::session_model::api::{MEETING, SINGLE, SessionMeta, SessionSpec};
+use crate::units::business::session_model::api::{MEETING, SINGLE, ServiceSpec, SessionMeta};
 use crate::units::business::tools::ports::SysIo;
 use crate::units::business::transcript::api::Content;
 use crate::units::business::workspace::ports::WorkspaceStore;
@@ -55,7 +55,7 @@ fn meta(name: &str) -> SessionMeta {
         context_freshness: false,
         freshness_keep_percent: 80,
         name: name.to_string(),
-        spec: SessionSpec::plain(SINGLE, "单机", "solo"),
+        spec: ServiceSpec::plain(SINGLE, "单机", "solo"),
         delegate: false,
         modules: vec!["a".to_string()],
         task: None,
@@ -660,7 +660,7 @@ fn history_store_double_roundtrips_lists_deletes_and_propagates_failure() {
     assert_eq!(listed.len(), 1);
     assert!(listed[0].done, "ended 之后 done = true");
     let mut renamed = meta("w1");
-    renamed.spec = SessionSpec::plain(MEETING, "会议", "discussant");
+    renamed.spec = ServiceSpec::plain(MEETING, "会议", "discussant");
     h.save_meta(&renamed).expect("写回元信息");
     assert_eq!(
         h.load("w1").expect("读回").0.spec.kind,

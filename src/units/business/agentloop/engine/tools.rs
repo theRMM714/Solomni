@@ -160,7 +160,7 @@ pub(crate) fn run_branch(
         if let Some(outcome) = refusal {
             (String::new(), outcome)
         } else {
-            let tctx = crate::kernel::ports::ToolCtx {
+            let tctx = crate::units::pure::exec_model::api::ToolCtx {
                 session: &ctx.face.bench.session,
                 agent: &ctx.face.bench.agent,
                 line: ctx.line.load(std::sync::atomic::Ordering::Relaxed),
@@ -357,7 +357,7 @@ pub(crate) fn face_id(ctx: &MemberTools, module: Option<&str>, name: &str) -> St
 fn handler_for<'a>(
     ctx: &'a MemberTools,
     name: &str,
-) -> Option<&'a std::sync::Arc<dyn crate::kernel::ports::ToolHandler>> {
+) -> Option<&'a std::sync::Arc<dyn crate::units::pure::exec_model::api::ToolHandler>> {
     ctx.handlers.iter().find(|h| h.owns(name))
 }
 

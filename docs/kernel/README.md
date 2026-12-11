@@ -153,7 +153,7 @@
   - 终止：Unix 按进程组先 TERM 再 KILL（不是组长的就发单 pid）；Windows 用 `taskkill /PID <pid> /T /F`。
 - 接线点：
   - QEMU 引擎、SMB helper、virtiofsd 在起进程处只调一次 `spawn(Spawn{…})`（各单元自己的 argv、就绪判据与停机语义仍在原地）；销毁时 `Daemon::stop`，或直接丢掉句柄。
-  - 常驻服务的守门进程（`crates/kernel/src/kernel/detail/session.rs` 的 `ProcessSessions::open`）走同一处施工面（`purpose = resident`），登记进同一份账本：会话收掉时注销，核心被强杀留下的孤儿由启动对账按身份收掉。
+  - 常驻服务的守门进程（`crates/kernel/src/kernel/detail/service.rs` 的 `ProcessSessions::open`）走同一处施工面（`purpose = resident`），登记进同一份账本：会话收掉时注销，核心被强杀留下的孤儿由启动对账按身份收掉。
   - 观测：`--doctor` 的 `processes` 与 `GET /api/processes` 读同一份账本，每条带 `orphanRisk` / `guardNote`；覆盖 QEMU、共享 helper 与常驻服务守门进程。
 
 ## 四、运行日志（`Log` 端口）

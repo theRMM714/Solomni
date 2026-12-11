@@ -5,7 +5,7 @@
 
 use super::super::builders::*;
 use super::super::prelude::*;
-use crate::units::business::session_model::api::{MEETING, SINGLE, SessionSpec};
+use crate::units::business::session_model::api::{MEETING, SINGLE, ServiceSpec};
 use crate::units::business::transcript::api::Content;
 
 #[test]
@@ -515,7 +515,7 @@ pub(crate) fn session_meta_exec_section_roundtrips_and_defaults_to_host() {
         context_freshness: false,
         freshness_keep_percent: 80,
         name: "w".to_string(),
-        spec: SessionSpec::plain(SINGLE, "单机", "solo"),
+        spec: ServiceSpec::plain(SINGLE, "单机", "solo"),
         delegate: false,
         modules: vec!["a".to_string()],
         task: None,

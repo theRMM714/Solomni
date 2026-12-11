@@ -374,7 +374,7 @@ fn main() {
         fence_write_env.is_some(),
     ));
     let sandbox_mode = Arc::new(
-        kernel::api::fence::SandboxMode::new(fence_cap.fs, fence_cap.net, fence_cap.tree, true)
+        kernel::api::fence::FenceMode::new(fence_cap.fs, fence_cap.net, fence_cap.tree, true)
             .with_authority(Arc::clone(&authority)),
     );
     // 先报事实：本机能力 + 容器授权；缺什么由创建会话时的策略选择如实呈现。
@@ -606,7 +606,7 @@ fn main() {
             vec![
                 Arc::new(units::business::residents::detail::McpAdapter::new(
                     Arc::new(
-                        kernel::detail::ProcessSessions::new(
+                        kernel::detail::ServiceProcesses::new(
                             std::env::current_exe().unwrap_or_default(),
                             root.clone(),
                             layout::state(&root),

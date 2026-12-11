@@ -63,4 +63,4 @@ detail/confine: 5
 detail/process: 6
 
 # 第 7 层
-detail/session: 7
+detail/service: 7

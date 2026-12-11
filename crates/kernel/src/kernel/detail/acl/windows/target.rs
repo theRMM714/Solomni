@@ -21,7 +21,7 @@ pub(crate) struct GrantTarget {
     /// 目的：这一环是什么（必要 / 可选的判据只在 `FencePart::necessary`）。
     pub(crate) part: FencePart,
     /// 目的：这条授予属于哪个模块数据区（调用方声明）。
-    pub(crate) module: Option<String>,
+    pub(crate) data_scope: Option<String>,
     /// 目的：这条是可信执行基座（机器级一次授权）。
     pub(crate) trusted: bool,
 }
@@ -31,7 +31,7 @@ pub(crate) struct GrantTarget {
 ///   区别只在给用户看时说不说得清缺的是哪一环。
 fn write_part(plan: &FencePlan, path: &Path) -> FencePart {
     if !plan.home.as_os_str().is_empty() && path == plan.home {
-        return FencePart::Sandbox;
+        return FencePart::PrivateHome;
     }
     let under =
         |root: &Path| !root.as_os_str().is_empty() && (path == root || path.starts_with(root));
@@ -41,7 +41,7 @@ fn write_part(plan: &FencePlan, path: &Path) -> FencePart {
             .iter()
             .any(|g| g.access == Access::Read && g.reach == Reach::Tree && under(&g.path))
     {
-        return FencePart::Module;
+        return FencePart::DataScope;
     }
     FencePart::DataBoundary
 }
@@ -65,12 +65,12 @@ pub(crate) fn grant_targets(plan: &FencePlan, root: Option<&Path>) -> Vec<GrantT
         recursive,
         inherit: true,
         part,
-        module: None,
+        data_scope: None,
         trusted: false,
     };
     // 私有沙箱：整棵子树可读写（工具进程的 HOME / TEMP 在这里）。
     if !plan.home.as_os_str().is_empty() {
-        leaves.push(leaf(&plan.home, RIGHTS_RW, true, FencePart::Sandbox));
+        leaves.push(leaf(&plan.home, RIGHTS_RW, true, FencePart::PrivateHome));
     }
     // 其余授予照意图逐条落实：写授予 → RIGHTS_RW，读授予 → RIGHTS_RO；
     // 落点形状 Dir 只这一层（不递归不继承），Tree 整棵子树（递归并继承）。
@@ -88,10 +88,10 @@ pub(crate) fn grant_targets(plan: &FencePlan, root: Option<&Path>) -> Vec<GrantT
             // **授给该 agent 自己的容器 SID**——不能授给共享组（那等于向任意容器程序开放用户数据）。
             Access::Read if !recursive => (RIGHTS_RO, FencePart::AuthorizedRead),
             // 只读子树（模块目录对 agent 只读）：必须递归可读（工具脚本在目录里）。
-            Access::Read => (RIGHTS_RO, FencePart::Module),
+            Access::Read => (RIGHTS_RO, FencePart::DataScope),
         };
         let mut one = leaf(&grant.path, rights, recursive, part);
-        one.module = grant.module.clone();
+        one.data_scope = grant.data_scope.clone();
         one.trusted = grant.trusted;
         leaves.push(one);
     }
@@ -106,7 +106,7 @@ pub(crate) fn grant_targets(plan: &FencePlan, root: Option<&Path>) -> Vec<GrantT
             recursive: false,
             inherit: false,
             part: FencePart::Relay,
-            module: None,
+            data_scope: None,
             trusted: false,
         });
     }
@@ -136,7 +136,7 @@ pub(crate) fn grant_targets(plan: &FencePlan, root: Option<&Path>) -> Vec<GrantT
                     recursive: false,
                     inherit: false,
                     part: FencePart::Parent,
-                    module: None,
+                    data_scope: None,
                     trusted: false,
                 });
             }

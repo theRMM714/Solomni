@@ -5,5 +5,6 @@
 
 pub mod budget;
 pub mod exec_selection;
+pub mod handler;
 pub mod job;
 pub mod need;

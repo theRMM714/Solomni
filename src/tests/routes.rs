@@ -9,7 +9,7 @@ use crate::units::business::runtime::api::{
     Acted, ActionCall, ActionOps, ActionView, Caller, RuntimeOps,
 };
 use crate::units::business::session_model::api::{
-    HistoryView, MEETING, SINGLE, SessionMeta, SessionSpec,
+    HistoryView, MEETING, SINGLE, ServiceSpec, SessionMeta,
 };
 use crate::units::business::transcript::api::DecisionQueue;
 use crate::units::business::turn::turn::api::{Advance, Output};
@@ -268,7 +268,7 @@ fn meta(name: &str) -> SessionMeta {
         usage_totals: Default::default(),
         context_freshness: false,
         name: name.to_string(),
-        spec: SessionSpec::plain(SINGLE, "单机", "solo"),
+        spec: ServiceSpec::plain(SINGLE, "单机", "solo"),
         delegate: false,
         modules: vec!["m".to_string()],
         task: None,

@@ -20,7 +20,7 @@ pub mod locus;
 pub mod process;
 pub mod procs;
 pub mod reveal;
-pub mod session;
+pub mod service;
 pub mod shell_rc;
 pub mod space;
 pub mod tty;
@@ -29,7 +29,7 @@ pub mod user_path;
 
 pub use file_log::FileLog;
 pub use host_probe::HostProbeAdapter;
-pub use session::ProcessSessions;
+pub use service::ServiceProcesses;
 #[cfg(unix)]
 pub use shell_rc::UnixShellRc;
 #[cfg(windows)]

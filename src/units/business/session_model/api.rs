@@ -26,7 +26,7 @@ pub use crate::units::business::session_model::domain::persist::{
     PersistPolicy, SYSTEM_SID_SUGGEST, is_system_session, persist_policy_for,
 };
 #[allow(unused_imports)]
-pub use crate::units::business::session_model::domain::profile::{Profiles, SessionSpec};
+pub use crate::units::business::session_model::domain::profile::{Profiles, ServiceSpec};
 #[allow(unused_imports)]
 pub use crate::units::business::session_model::domain::tools::{
     EXEC, FS_READ, FS_WRITE, SHARED_WRITE, SOURCE_AGENT, SOURCE_LOOP, SOURCE_MODULE,

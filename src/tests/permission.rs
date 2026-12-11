@@ -423,8 +423,8 @@ fn external_shared_root_is_not_a_shell_write_surface() {
 /// 目的：work_status 的路径清单按读归属过滤，显式越界路径直接拒绝。
 #[test]
 fn work_status_filters_paths_outside_read_scope() {
-    use crate::kernel::ports::{ToolCtx, ToolHandler};
     use crate::units::business::versions::api::{CommitRequest, PushRequest, WorkHandler};
+    use crate::units::pure::exec_model::api::{ToolCtx, ToolHandler};
 
     let dirs = std::sync::Arc::new(InMemoryWorkspace::new());
     let store = std::sync::Arc::new(InMemoryWorkStore::new());
@@ -505,8 +505,8 @@ fn work_status_filters_paths_outside_read_scope() {
 /// 目的：work_lost 的清单与恢复也按读归属收口，不能拿备份绕过范围。
 #[test]
 fn work_lost_is_scoped_by_read_permission() {
-    use crate::kernel::ports::{ToolCtx, ToolHandler};
     use crate::units::business::versions::api::WorkHandler;
+    use crate::units::pure::exec_model::api::{ToolCtx, ToolHandler};
 
     let dirs = std::sync::Arc::new(InMemoryWorkspace::new());
     let store = std::sync::Arc::new(InMemoryWorkStore::new());
@@ -557,8 +557,8 @@ fn work_lost_is_scoped_by_read_permission() {
 /// 目的：work_versions / work_resolve 也按读归属收口，不能拿它们绕过范围。
 #[test]
 fn work_versions_and_resolve_are_scoped_by_read_permission() {
-    use crate::kernel::ports::{ToolCtx, ToolHandler};
     use crate::units::business::versions::api::WorkHandler;
+    use crate::units::pure::exec_model::api::{ToolCtx, ToolHandler};
     let ws = test_workspace(std::sync::Arc::new(InMemoryWorkspace::new()));
     let scope = SharedScope {
         read: ScopeMode::Paths(paths(&["docs"])),
@@ -592,8 +592,8 @@ fn work_versions_and_resolve_are_scoped_by_read_permission() {
 /// 目的：没有提交范围时，work_commit / work_push 直接拒绝——范围是准入门槛，不是提示。
 #[test]
 fn no_write_scope_refuses_commit_and_push() {
-    use crate::kernel::ports::{ToolCtx, ToolHandler};
     use crate::units::business::versions::api::WorkHandler;
+    use crate::units::pure::exec_model::api::{ToolCtx, ToolHandler};
     let ws = test_workspace(std::sync::Arc::new(InMemoryWorkspace::new()));
     let scope = SharedScope {
         write: ScopeMode::None,

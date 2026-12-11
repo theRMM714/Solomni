@@ -4,7 +4,7 @@
 //! 联动：组合根装载它、装配期调 `validate`；`work` / `collab` / `turn` 经 `Flows::decls()` 读它。
 
 use super::mechanism::Loops;
-use super::profile::{Profiles, SessionSpec};
+use super::profile::{Profiles, ServiceSpec};
 
 /// 目的：一份会话形状声明的全量：段与角色（`loops.yaml`）+ 会话类型（`profiles.yaml`）。
 /// 约束：跨表的引用（类型的 flows / loop 指向段）只在 `validate` 里判；单表规则留在各自的类型上。
@@ -49,7 +49,7 @@ impl SessionDecls {
     }
 
     /// 目的：把一个会话类型解析成落盘声明；没有这个类型返回 `None`。
-    pub fn spec_of(&self, kind: &str) -> Option<SessionSpec> {
+    pub fn spec_of(&self, kind: &str) -> Option<ServiceSpec> {
         self.profiles.spec_of(kind, &self.loops)
     }
 

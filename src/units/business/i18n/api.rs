@@ -25,8 +25,8 @@ pub fn fence_part_label(part: crate::kernel::contracts::fence::FencePart) -> &'s
     use crate::kernel::contracts::fence::FencePart as P;
     match part {
         P::Interpreter => "解释器安装目录",
-        P::Module => "模块目录",
-        P::Sandbox => "该 agent 的私有沙箱",
+        P::DataScope => "数据区",
+        P::PrivateHome => "私有家目录",
         P::DataBoundary => "数据边界（这次执行要读写的根）",
         P::AuthorizedRead => "用户授权的只读根",
         P::Shared => "共享区",
@@ -45,8 +45,8 @@ pub fn fence_part_fix(part: crate::kernel::contracts::fence::FencePart) -> &'sta
         P::Interpreter => {
             "把解释器装在你自己拥有的目录里（属主不是你就改不动它的权限项），或请管理员放行那个安装目录"
         }
-        P::Module => "把模块目录放进你自己拥有的位置",
-        P::Sandbox => "让这次工作的会话目录落在你自己拥有的位置（默认就在工作区里）",
+        P::DataScope => "把数据目录放进你自己拥有的位置",
+        P::PrivateHome => "让这次工作的目录落在你自己拥有的位置（默认就在工作区里）",
         P::DataBoundary => "让这次工作的目录落在你自己拥有的位置（默认就在工作区里）",
         P::ContainerIdentity => "确认本机能建 AppContainer profile（受限会话里建不起来）",
         P::Ledger => "确认台账目录 data/state/ 可写（授权台账要落在那里）",

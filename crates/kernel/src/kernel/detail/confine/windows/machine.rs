@@ -126,7 +126,7 @@ pub(crate) fn machine_ensure(
             recursive: step.recursive,
             inherit: step.inherit,
             part: FencePart::Parent,
-            module: None,
+            data_scope: None,
             trusted: false,
         };
         match grant_machine_journaled(home, base, &base_text, &target, root, None) {

@@ -1,7 +1,7 @@
 //! 目的：内存文件系统与脚本会话替身——内置文件工具的读写落在内存里。
 //! 管：读写与越界拒绝、删除、脚本化的会话宿主。
 //! 不管：工作区（`workspace.rs`）、路径夹具（`fixtures.rs`）。
-//! 联动：`src/units/business/tools/ports.rs` 的 `SysIo` 与 `src/kernel/ports.rs` 的 `SessionHost`。
+//! 联动：`src/units/business/tools/ports.rs` 的 `SysIo` 与 `src/kernel/ports.rs` 的 `ServiceHost`。
 
 use super::*;
 
@@ -523,7 +523,7 @@ struct ScriptedSession {
     replies: Mutex<std::collections::VecDeque<String>>,
 }
 
-impl crate::kernel::ports::Session for ScriptedSession {
+impl crate::kernel::ports::Service for ScriptedSession {
     fn send(&mut self, line: &str) -> Result<(), String> {
         self.sent.lock().expect("锁").push(line.to_string());
         Ok(())
@@ -540,11 +540,11 @@ impl crate::kernel::ports::Session for ScriptedSession {
     }
 }
 
-impl crate::kernel::ports::SessionHost for ScriptedHost {
+impl crate::kernel::ports::ServiceHost for ScriptedHost {
     fn open(
         &self,
-        _spec: &crate::kernel::ports::SessionSpec,
-    ) -> Result<Box<dyn crate::kernel::ports::Session>, String> {
+        _spec: &crate::kernel::ports::ServiceSpec,
+    ) -> Result<Box<dyn crate::kernel::ports::Service>, String> {
         let replies: std::collections::VecDeque<String> =
             self.replies.lock().expect("锁").clone().into();
         Ok(Box::new(ScriptedSession {

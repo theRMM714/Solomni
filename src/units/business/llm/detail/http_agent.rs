@@ -5,7 +5,7 @@
 
 /// 目的：构建带连接/总超时的代理；TLS 后端按平台装配（实现在 kernel 的 `io/net`）。
 pub fn agent(connect_secs: u64, total_secs: u64) -> ureq::Agent {
-    crate::kernel::api::net::agent(connect_secs, total_secs)
+    crate::kernel::api::net::client(connect_secs, total_secs)
 }
 
 /// 目的：这条构建实际用的 TLS 后端（编译期事实）：探针与自检据此如实报出来，不靠人猜。

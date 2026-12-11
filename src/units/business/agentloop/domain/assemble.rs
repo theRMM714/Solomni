@@ -6,7 +6,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::kernel::ports::ToolHandler;
 use crate::units::business::agentloop::domain::member_tools::{
     ModuleTools, ServiceOp, service_ops_for_modules, tool_table,
 };
@@ -17,6 +16,7 @@ use crate::units::business::residents::api::{ResidentOps, ServiceState, ServiceV
 use crate::units::business::session_model::api::{Loops, SOURCE_MODULE, ToolSource, TurnCtx};
 use crate::units::business::tools::api::{ToolNotes, tool_notes};
 use crate::units::business::workbench::api::Bench;
+use crate::units::pure::exec_model::api::ToolHandler;
 
 /// 目的：**已就绪**常驻服务的操作，按模块分组（模块 → 该模块的服务操作）。
 /// 约束：只收已就绪的服务——没启动的没有操作可发现，不该出现在模型工具面里。

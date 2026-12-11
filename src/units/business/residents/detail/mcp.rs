@@ -2,10 +2,10 @@
 //! 管：initialize 握手（采用服务回选的协议版本，记进运行日志）、notifications/initialized、tools/list
 //!   （含游标翻页与 `inputSchema` 原样收下）、tools/call（`content` 各项如实、非文本项标注、`isError`）；
 //!   应答按 id 配对，通知与别的消息如实跳过。
-//! 不管：进程与围栏机制（走注入的 `SessionHost`）；生命周期与租约（在 service）；参数校验（服务是权威）。
+//! 不管：进程与围栏机制（走注入的 `ServiceHost`）；生命周期与租约（在 service）；参数校验（服务是权威）。
 //! 联动：实现 ports::ServiceAdapter；经 `detail.rs` 暴露给组合根。
 
-use crate::kernel::ports::{Session, SessionHost, SessionSpec};
+use crate::kernel::ports::{Service, ServiceHost, ServiceSpec};
 use crate::units::business::residents::api::Operation;
 use crate::units::business::residents::ports::{LaunchSpec, ServiceAdapter, ServiceInstance};
 use serde_json::{Value, json};
@@ -19,15 +19,15 @@ const PROTOCOL_VERSION: &str = "2024-11-05";
 
 /// 目的：MCP stdio 适配器——按声明拉起服务、握手、发现工具、转发调用。
 pub struct McpAdapter {
-    host: Arc<dyn SessionHost + Send + Sync>,
+    host: Arc<dyn ServiceHost + Send + Sync>,
     /// 运行日志：协议版本这类"服务回选的事实"记在这里——入站面保持协议中立，不带协议字段。
     log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
 }
 
 impl McpAdapter {
-    /// 目的：组合根注入长驻进程端口与运行日志（机制在 kernel 的 `SessionHost` 实现里）。
+    /// 目的：组合根注入长驻进程端口与运行日志（机制在 kernel 的 `ServiceHost` 实现里）。
     pub fn new(
-        host: Arc<dyn SessionHost + Send + Sync>,
+        host: Arc<dyn ServiceHost + Send + Sync>,
         log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
     ) -> McpAdapter {
         McpAdapter { host, log }
@@ -43,7 +43,7 @@ impl ServiceAdapter for McpAdapter {
         &self,
         spec: &LaunchSpec,
     ) -> Result<(Box<dyn ServiceInstance>, Vec<Operation>), String> {
-        let mut session = self.host.open(&SessionSpec {
+        let mut session = self.host.open(&ServiceSpec {
             fence: spec.fence.clone(),
             policy: spec.policy,
             command: spec.command.clone(),
@@ -101,7 +101,7 @@ impl ServiceAdapter for McpAdapter {
 
 /// 一个跑着的 MCP 会话。
 struct McpInstance {
-    session: Box<dyn Session>,
+    session: Box<dyn Service>,
     next_id: u64,
     /// 收到过 `notifications/tools/list_changed`：操作清单可能在下次调用前刷新一次。
     list_changed: bool,
@@ -161,7 +161,7 @@ impl ServiceInstance for McpInstance {
 /// 目的：发一条请求并按 id 等它的应答；等服务期间的通知 / 别的消息如实跳过。
 /// 返回：应答的 `result`；服务回 `error` 时如实报错。
 fn request(
-    session: &mut dyn Session,
+    session: &mut dyn Service,
     next_id: &mut u64,
     method: &str,
     params: Value,
@@ -198,7 +198,7 @@ fn request(
 /// 目的：`tools/list`（按游标翻页）→ 常驻服务的操作清单。
 /// 说明：`inputSchema` **原样**收进 `Operation.parameters`——它就是 JSON Schema：原生通道直接发，信封通道渲染摘要；核心不拿它做校验。
 fn list_tools(
-    session: &mut dyn Session,
+    session: &mut dyn Service,
     next_id: &mut u64,
     list_changed: &mut bool,
 ) -> Result<Vec<Operation>, String> {

@@ -44,7 +44,8 @@ pub fn plan_for_call(sb: &Bench, module: Option<&str>, base: &FencePlan) -> Fenc
             plan.net = NetPolicy::Off;
         }
         if let Some(private) = sb.module_data.get(id) {
-            plan.grants.push(Grant::write_tree(private).with_module(id));
+            plan.grants
+                .push(Grant::write_tree(private).with_data_scope(id));
         }
     }
     plan.normalize();
@@ -66,7 +67,7 @@ pub fn plan_for_session(sb: &Bench, net: NetPolicy) -> FencePlan {
     plan.grants.extend(
         sb.module_data
             .iter()
-            .map(|(id, p)| Grant::write_tree(p).with_module(id)),
+            .map(|(id, p)| Grant::write_tree(p).with_data_scope(id)),
     );
     // 有成员模块声明读共享区时，这一场会话可能签发过那条只读授予：并集里必须有它，撤销才收得干净。
     if sb.module_access.values().any(|a| a.read_workspace) {

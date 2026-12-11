@@ -93,7 +93,7 @@ pub struct ProcTools {
     /// 目的：单次工具执行的超时（到时连根杀掉整棵树，ok = false）。
     pub timeout: Duration,
     /// 目的：本机围栏能力；这一趟要不要真强制由 `FenceRunPolicy` 给。
-    pub mode: std::sync::Arc<crate::kernel::domain::fence::SandboxMode>,
+    pub mode: std::sync::Arc<crate::kernel::domain::fence::FenceMode>,
     /// 目的：平台侧状态——Windows 持有产品安装根、授权步骤与 PowerShell 覆盖；其余平台为空。
     platform: platform::State,
     /// 目的：测试注入的本地准入实例；`None` = 全局那一份（组合根按设置装配）。
@@ -108,7 +108,7 @@ impl ProcTools {
         ProcTools {
             exe,
             timeout: Duration::from_secs(30),
-            mode: std::sync::Arc::new(crate::kernel::domain::fence::SandboxMode::permissive()),
+            mode: std::sync::Arc::new(crate::kernel::domain::fence::FenceMode::permissive()),
             platform: platform::State::new(root, dir, acl),
             admission: None,
         }
@@ -124,7 +124,7 @@ impl ProcTools {
     /// 目的：组合根注入本机围栏能力；缺省是“无要求”的测试替身。
     pub fn with_mode(
         mut self,
-        mode: std::sync::Arc<crate::kernel::domain::fence::SandboxMode>,
+        mode: std::sync::Arc<crate::kernel::domain::fence::FenceMode>,
     ) -> ProcTools {
         self.mode = mode;
         self

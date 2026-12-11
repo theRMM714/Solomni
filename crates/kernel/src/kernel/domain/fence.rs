@@ -1,5 +1,5 @@
 //! 目的：kernel 自己的纯机制——按次租约与本机沙箱能力；不含围栏描述符，也不含裁决与文案。
-//! 管：`call_lease`、`SandboxMode`。
+//! 管：`call_lease`、`FenceMode`。
 //! 不管：围栏描述符（在 `kernel/contracts/fence.rs`）；从 `Sandbox` / 模块权限**派生**围栏
 //!   （在 `units/business/tools/domain/fence.rs`）；平台机制（Landlock / seatbelt / AppContainer）在 `detail/confine`。
 //! 联动：由 `src/kernel/api.rs` 重导出；启动期能力探测与工具执行层消费它。
@@ -11,11 +11,11 @@ use std::sync::{Arc, Mutex};
 
 /// 目的：给**一次性调用**（构建 / 独立模块工具）生成唯一围栏租约；会话内的调用直接用会话 id 当租约。
 /// 约束：同一进程内单调递增 + pid；会话名只作可读前缀，不参与唯一性。
-pub fn call_lease(session: &str) -> String {
+pub fn call_lease(tag: &str) -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    format!("{}#call-{}-{}", session, std::process::id(), n)
+    format!("{}#call-{}-{}", tag, std::process::id(), n)
 }
 
 /// 目的：机器级围栏授权在**运行中**的唯一一份事实——工具进程、常驻服务、启动报告与设置页都读它。
@@ -121,7 +121,7 @@ impl FenceAuthority {
 /// 目的：本机四种围栏机制现在能不能用（启动期探测一次；要求随每条会话的 `AccessPlan` 进来）。
 /// 约束：这里只记能力事实，不含策略、不含降级开关——降级由策略的 `allow_degraded` 逐条表达。
 #[derive(Debug)]
-pub struct SandboxMode {
+pub struct FenceMode {
     pub filesystem_ok: bool,
     pub network_ok: bool,
     pub tree_ok: bool,
@@ -130,10 +130,10 @@ pub struct SandboxMode {
     authority: Option<Arc<FenceAuthority>>,
 }
 
-impl SandboxMode {
+impl FenceMode {
     /// 目的：按本机能力构造。
-    pub fn new(filesystem_ok: bool, network_ok: bool, tree_ok: bool, env_ok: bool) -> SandboxMode {
-        SandboxMode {
+    pub fn new(filesystem_ok: bool, network_ok: bool, tree_ok: bool, env_ok: bool) -> FenceMode {
+        FenceMode {
             filesystem_ok,
             network_ok,
             tree_ok,
@@ -143,14 +143,14 @@ impl SandboxMode {
     }
 
     /// 目的：把运行中的机器级授权接进来；接上后路径围栏的可用性随授权实时变化。
-    pub fn with_authority(mut self, authority: Arc<FenceAuthority>) -> SandboxMode {
+    pub fn with_authority(mut self, authority: Arc<FenceAuthority>) -> FenceMode {
         self.authority = Some(authority);
         self
     }
 
     /// 目的：测试替身/无策略场景——机制视为全部可用。
-    pub fn permissive() -> SandboxMode {
-        SandboxMode::new(true, true, true, true)
+    pub fn permissive() -> FenceMode {
+        FenceMode::new(true, true, true, true)
     }
 
     /// 目的：本机文件系统围栏此刻是否真的可用（Windows 上取决于机器级授权）。

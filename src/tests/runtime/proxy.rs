@@ -787,7 +787,7 @@ pub(crate) fn vm_proxy_root_shell_runs_in_the_shared_guest() {
     let policies = SandboxPolicies::new(vec![
         host_policy(
             toolexec.clone(),
-            Arc::new(crate::kernel::api::fence::SandboxMode::permissive()),
+            Arc::new(crate::kernel::api::fence::FenceMode::permissive()),
         ),
         none_policy(toolexec.clone()),
         vm_policy(

@@ -29,7 +29,7 @@ impl Log for NoopLog {
 
 use crate::kernel::contracts::fence::{FenceBlocked, FencePlan, FenceRunPolicy};
 use crate::kernel::contracts::run::RunOutcome;
-use crate::kernel::contracts::types::{Ask, AskOutcome, ToolOutcome};
+use crate::kernel::contracts::types::{Ask, AskOutcome};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
@@ -74,26 +74,6 @@ pub fn ask_user(port: Option<&dyn AskUser>, ask: &Ask) -> AskOutcome {
         Some(p) => p.ask(ask),
         None => AskOutcome::NoAnswer,
     }
-}
-
-/// 目的：一类工具的执行者——**按名字认领**，不靠“内置 / 模块”的两分法。
-/// 约束：成员循环只问“这一回合的工具面里有没有它、谁认领它”，三类工具走同一条派发路径；它是 R12 的例外（全项目共享）。
-pub trait ToolHandler: Send + Sync {
-    /// 这个名字归不归我（只看名字；模块归属另由模块工具那条路判）。
-    fn owns(&self, name: &str) -> bool;
-    /// 跑一次调用；上下文见 `ToolCtx`。
-    fn run(&self, ctx: &ToolCtx, name: &str, args_json: &str) -> ToolOutcome;
-}
-
-/// 目的：核心自有工具的执行上下文——这一席是谁（会话与 agent）、**提交锚在哪一行**。
-/// 约束：行锚让共享区提交能按转录行精确定位，回档才能把共享区物化回那一刻。
-pub struct ToolCtx<'a> {
-    /// 目的：这一席所属会话的 id（同名 agent 的多个会话靠它区分提交归属）。
-    pub session: &'a str,
-    /// 目的：这一席的 agent 实例名。
-    pub agent: &'a str,
-    /// 目的：下一条转录行的 id。
-    pub line: u64,
 }
 
 /// 目的：本机路径的元数据事实——端口只回答"在不在、是不是目录"；读不到是 IO 错误，由调用方决定文案。
@@ -231,9 +211,9 @@ pub trait ProcessRunner: Send + Sync {
 }
 
 /// 目的：一个**长驻**外部进程会话的规格（起常驻服务用）：围栏 + 命令 + 注入项。
-/// 约束：只描述事实；管道、守门进程与杀树机制在 `SessionHost` 的实现里。
+/// 约束：只描述事实；管道、守门进程与杀树机制在 `ServiceHost` 的实现里。
 /// 目的：这一趟常驻进程的围栏执行方式（无沙箱档在这里标明不做 OS 围栏）。
-pub struct SessionSpec {
+pub struct ServiceSpec {
     pub fence: FencePlan,
     pub policy: FenceRunPolicy,
     pub command: String,
@@ -244,7 +224,7 @@ pub struct SessionSpec {
 
 /// 目的：一个已拉起的**长驻**进程会话——按行收发与关闭（MCP / ACP 这类按行的协议用它）。
 /// 约束：`recv` 阻塞读一行；进程结束（EOF）如实返回错误，不假装拿到空行。
-pub trait Session: Send {
+pub trait Service: Send {
     /// 目的：写一行（自动补换行并 flush）。
     fn send(&mut self, line: &str) -> Result<(), String>;
     /// 目的：读一行（不含行尾）；进程已结束 = 错误。
@@ -258,8 +238,8 @@ pub trait Session: Send {
 }
 
 /// 目的：**长驻进程**执行端口——起一个守门进程并保住它，供按行协议长跑（与一次性的 `ProcessRunner` 并列）。
-pub trait SessionHost: Send + Sync {
-    fn open(&self, spec: &SessionSpec) -> Result<Box<dyn Session>, String>;
+pub trait ServiceHost: Send + Sync {
+    fn open(&self, spec: &ServiceSpec) -> Result<Box<dyn Service>, String>;
 }
 
 /// 目的：围栏授权的**按次**释放端口——一次调用结束，撤它自己写下的 ACE、删它的按次容器 profile 与临时目录。

@@ -32,6 +32,7 @@ const S = {
   resourceNames: require("./structure/resource-names.js"),
   terms: require("./structure/terms.js"),
   kernelProducts: require("./structure/kernel-products.js"),
+  kernelVocabulary: require("./structure/kernel-vocabulary.js"),
   envSurface: require("./structure/env-surface.js"),
   fsSurface: require("./structure/fs-surface.js"),
   processSurface: require("./structure/process-surface.js"),
@@ -366,6 +367,7 @@ const GATES = [
       return [];
     },
   },
+  { id: "structure/kernel-vocabulary", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["crates/kernel/src/kernel/**/*.rs"], run: (root) => S.kernelVocabulary.kernelVocabulary(root) },
   { id: "structure/kernel-tests", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["crates/kernel/src/kernel/**/*.rs"], run: (root) => S.kernelTests.kernelTests(root) },
   { id: "structure/tests-api", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/tests/**/*.rs"], run: (root) => S.testsApi.testsApiOnly(root) },
   { id: "structure/specs", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["tests/specs/**/*.yaml", "tests/journeys/**/*.js", "tests/cross-platform/e2e/driver.js", "src/tests/**/*.rs"], run: (root) => S.specs.specsGate(root) },

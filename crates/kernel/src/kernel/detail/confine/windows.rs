@@ -249,7 +249,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
             recursive: true,
             inherit: true,
             part: FencePart::Interpreter,
-            module: None,
+            data_scope: None,
             trusted: false,
         };
         let started = Instant::now();
@@ -385,10 +385,10 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
         }
         // 模块私有区是**每模块数据能力**的落点：换模块只换令牌能力，不换容器身份，也不按会话反复写 ACL。
         // 机器级条目（scope=machine）不随会话释放；模块第一次被调用时写一条，之后零写。
-        let module_id = (rights == RIGHTS_RW)
-            .then(|| target.module.clone())
+        let data_scope = (rights == RIGHTS_RW)
+            .then(|| target.data_scope.clone())
             .flatten();
-        if let Some(id) = module_id {
+        if let Some(id) = data_scope {
             let owned = match module_capability_sid(&id) {
                 Ok(sid) => sid,
                 Err(e) => {

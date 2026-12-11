@@ -280,14 +280,14 @@ impl ProxyHandler {
     }
 }
 
-impl crate::kernel::ports::ToolHandler for ProxyHandler {
+impl crate::units::pure::exec_model::api::ToolHandler for ProxyHandler {
     fn owns(&self, name: &str) -> bool {
         d::is_proxy_tool(name)
     }
 
     fn run(
         &self,
-        _ctx: &crate::kernel::ports::ToolCtx,
+        _ctx: &crate::units::pure::exec_model::api::ToolCtx,
         name: &str,
         args_json: &str,
     ) -> ToolOutcome {
