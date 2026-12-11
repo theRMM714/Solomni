@@ -20,19 +20,20 @@ pub(crate) fn authorize(env: Option<&str>, setting: bool) -> bool {
 }
 
 /// 目的：启动报告先说清这台机器能装什么、以及 Windows 容器授权有没有打开。
-pub(crate) fn print_fence_report(report: &FenceReport) {
+/// 返回：准备好的一行行事实——由入口按终端能力决定写转录区还是 stderr。
+pub(crate) fn fence_report_lines(report: &FenceReport) -> Vec<String> {
     let usable = |ok: bool| if ok { "可用" } else { "不可用" };
-    eprintln!(
+    let mut lines = vec![format!(
         "[围栏] 本机能力：文件系统={} 断网={} 进程树={}（{}）",
         usable(report.cap.fs),
         usable(report.cap.net),
         usable(report.cap.tree),
         report.cap.note
-    );
+    )];
     // 端口级回环中继是按本机判的能力（Linux 要看这台机器建不建得出网络命名空间）：落不下去时 `Local` 档
     //   会拒绝执行，这里先把原因与出路说清楚，不等用户撞上一次失败才问（原因词与回执共用 locales 的 enum-reason-*）。
     let relay = crate::kernel::api::fence::local_relay_available();
-    eprintln!(
+    lines.push(format!(
         "[围栏] 端口级回环中继={}",
         if relay {
             "可用：Local 档按端口清单放行，容器内的 127.0.0.2 经中继到宿主的 127.0.0.1".to_string()
@@ -46,12 +47,13 @@ pub(crate) fn print_fence_report(report: &FenceReport) {
                 )
             )
         }
-    );
-    eprintln!(
+    ));
+    lines.push(format!(
         "[围栏] 容器授权={}（{}）",
         fence_auth_label(report.write_allowed),
         fence_auth_note(report.write_allowed)
-    );
+    ));
+    lines
 }
 
 /// 目的：可注入读写的 y/n 提问——启动引导与测试用同一套默认值（空行 = 默认项）。

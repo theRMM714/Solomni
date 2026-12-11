@@ -24,6 +24,7 @@ pub mod reveal;
 pub mod session;
 pub mod shell_rc;
 pub mod space;
+pub mod tty;
 pub mod unpack;
 pub mod user_path;
 pub mod view_drive;

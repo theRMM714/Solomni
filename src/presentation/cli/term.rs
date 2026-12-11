@@ -7,13 +7,14 @@ use super::MenuRow;
 use super::input::{Editor, Key, Step};
 use super::theme::{self, Ink, Level, Paint};
 use super::width;
+use crate::kernel::api::tty::{self, Stream};
 use crossterm::cursor::{MoveDown, MoveToColumn, MoveUp, Show};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm::execute;
 use crossterm::style::ResetColor;
-use crossterm::terminal::{self, Clear, ClearType, disable_raw_mode, enable_raw_mode};
+use crossterm::terminal::{Clear, ClearType, disable_raw_mode, enable_raw_mode};
 use std::cell::RefCell;
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, Write};
 
 const WORDMARK: [&str; 7] = [
     " ███   ███  █      ███  █   █ █   █ █████",
@@ -81,9 +82,9 @@ struct Ui {
 /// 目的：初始化终端会话；返回是否交互（否 = 老式逐行输入，输出保持机器可解析）。
 /// 参数：`plain` 强制纯文本；`anim` 为假时生成态只画静态帧。
 pub(super) fn init(plain: bool, anim: bool) -> bool {
-    let tty = !plain && io::stdout().is_terminal() && io::stdin().is_terminal();
+    let tty = !plain && tty::is_tty(Stream::Stdout) && tty::is_tty(Stream::Stdin);
     let paint = Paint::new(Level::detect(plain || !tty));
-    let ascii = std::env::var("TERM").map(|t| t == "dumb").unwrap_or(false);
+    let ascii = tty::is_dumb();
     let (cols, rows) = term_size();
     UI.with(|cell| {
         *cell.borrow_mut() = Some(Ui {
@@ -102,9 +103,14 @@ pub(super) fn init(plain: bool, anim: bool) -> bool {
     tty
 }
 
+/// 目的：终端能力是否已经初始化过——启动相可能先起来，主循环就不再重复 init。
+pub(super) fn started() -> bool {
+    UI.with(|cell| cell.borrow().is_some())
+}
+
 /// 目的：终端几何（列 × 行）；读不到的按 80×24，读到病态值按最小可用尺寸抬起。
 fn term_size() -> (usize, usize) {
-    let (cols, rows) = terminal::size().unwrap_or((80, 24));
+    let (cols, rows) = tty::size().unwrap_or((80, 24));
     fit(cols as usize, rows as usize)
 }
 
@@ -115,7 +121,7 @@ fn fit(cols: usize, rows: usize) -> (usize, usize) {
 
 /// 目的：画提示符之前对一次真实尺寸：上一轮工作期间的 resize 不该让第一帧按旧宽度画出来再折行。
 fn refresh_geometry() {
-    if let Ok((cols, rows)) = terminal::size() {
+    if let Some((cols, rows)) = tty::size() {
         resize(cols as usize, rows as usize);
     }
 }
