@@ -6,7 +6,7 @@
 use std::path::{Component, Path, PathBuf};
 
 /// 目的：取产品根（产品安装根）：授权落在产品根内还是根外，决定收尾用快照还原还是精确撤权。
-/// 约束：台账目录是 `layout::state(root)`，与产品根是两件事——调用方一律传产品安装根，不传台账目录。
+/// 约束：台账目录由调用方给（通常是盘面单元的 state 目录），与产品根是两件事——调用方一律传产品安装根，不传台账目录。
 pub(crate) fn product_root(root: &Path) -> PathBuf {
     root.to_path_buf()
 }
