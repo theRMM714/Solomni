@@ -64,6 +64,46 @@ pub(crate) fn startup_workspace(faces: &Faces, off: bool) -> Startup {
     }
 }
 
+/// 目的：启动相先把终端立起来：能力判定、启动页与 Ctrl+C 处理器都在主循环之前就位。
+/// 返回：这次是不是交互终端（非交互时启动相事实仍走 stderr，stdout 留给命令结果）。
+/// 约束：主循环看到终端已初始化就不再重复 init——一个进程只有一份终端能力事实。
+pub fn start_ui(plain: bool, anim: bool) -> bool {
+    let interactive = term::init(plain, anim);
+    if interactive && let Err(e) = crate::presentation::signal::install() {
+        term::line(&term::ink(
+            theme::Ink::Dim,
+            &format!(
+                "[提示] 装不上 Ctrl+C 处理器（{}）：Ctrl+C 会直接结束进程",
+                e
+            ),
+        ));
+    }
+    interactive
+}
+
+/// 目的：启动相的一行事实：交互终端写进转录区，非交互写 stderr（stdout 只留给命令结果）。
+pub struct Boot {
+    interactive: bool,
+}
+
+impl Boot {
+    /// 目的：按终端能力造一个启动相出口。
+    /// 参数：`interactive` 来自 [`start_ui`] 的返回值。
+    pub fn new(interactive: bool) -> Boot {
+        Boot { interactive }
+    }
+
+    /// 目的：打一行启动事实。
+    /// 参数：`text` 是已经拼好的一行（含前缀），这里不再加工。
+    pub fn line(&self, text: &str) {
+        if self.interactive {
+            term::line(text);
+        } else {
+            eprintln!("{}", text);
+        }
+    }
+}
+
 /// 目的：离开转录中心时的去向：退出，或转入 Web 转录中心（端口）。
 pub enum CliExit {
     Exit,
@@ -85,9 +125,18 @@ pub fn run(
     sandbox: Option<String>,
     system: &dyn System,
 ) -> CliExit {
-    let interactive = term::init(plain, anim);
+    // 启动相可能已经把终端立起来了：一个进程只有一份能力事实，主循环不再重复 init。
+    let fresh = !term::started();
+    let interactive = if fresh {
+        term::init(plain, anim)
+    } else {
+        term::tty()
+    };
     // 干活时没人读键盘，Ctrl+C 得由进程级处理器接住：第一次停这一轮，没人取走再按一次才放行默认终止。
-    if interactive && let Err(e) = crate::presentation::signal::install() {
+    if interactive
+        && fresh
+        && let Err(e) = crate::presentation::signal::install()
+    {
         term::line(&term::ink(
             theme::Ink::Dim,
             &format!(

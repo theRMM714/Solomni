@@ -29,6 +29,7 @@ domain/platform: 0
 
 # 第 1 层
 contracts/run: 1
+detail/tty: 1
 detail/i18n: 1
 detail/locus: 1
 detail/procs: 1

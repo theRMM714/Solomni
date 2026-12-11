@@ -20,7 +20,6 @@ pub(crate) use entry::startup::{FenceReport, ask_yes_no, authorize, write_acl_se
 
 use crate::kernel::api::layout;
 use crate::presentation::faces::Faces;
-use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use units::business::catalog::registry::api::Registry as _;
@@ -143,12 +142,6 @@ fn main() {
     // 启动期的人读事实（工具链 / 围栏 / 进程 / 便携 / 沙箱授权）一律走 stderr；stdout 只留给命令结果（--json 可整段进管道）。
     // 基础 profile 缺失时**每次启动**都报：项目内 / 宿主回退 / 宿主也没有，并给补全命令。
     let base = entry::toolchains::base_facts(&root);
-    for line in units::business::system::api::toolchain_lines(&base) {
-        eprintln!("[工具链] {}", line);
-    }
-    for w in &toolchains.warnings {
-        eprintln!("[工具链] {}", w);
-    }
 
     // 启动相命令（--doctor / --gc / --provision …）：命令表说有哪些、system 单元执行，拿到码就退。
     if let Some(command) = flags.command.as_deref() {
@@ -197,8 +190,18 @@ fn main() {
                 std::sync::Arc::new(kernel::ports::NoopLog)
             }
         };
+    // 终端先进来：启动相的事实与提问都发生在终端里，而不是先写 stderr 再进 TUI。
+    let ui = !web && flags.positionals.is_empty();
+    let interactive = ui && presentation::cli::start_ui(flags.plain, !flags.no_anim);
+    let boot = presentation::cli::Boot::new(interactive);
+    for line in units::business::system::api::toolchain_lines(&base) {
+        boot.line(&format!("[工具链] {}", line));
+    }
+    for w in &toolchains.warnings {
+        boot.line(&format!("[工具链] {}", w));
+    }
     if let Some(note) = &root_note {
-        eprintln!("[根目录] {}", note);
+        boot.line(&format!("[根目录] {}", note));
         log.warn("main::root", note);
     }
     if !toolchains.active.is_empty() {
@@ -223,7 +226,7 @@ fn main() {
     {
         let rep = kernel::detail::ledger::reconcile(&root);
         if rep.has_activity() {
-            eprintln!("[围栏] 启动对账：{}", rep.summary());
+            boot.line(&format!("[围栏] 启动对账：{}", rep.summary()));
         }
         if !rep.errors.is_empty() {
             log.warn("main::fence_reconcile", &rep.summary());
@@ -234,12 +237,12 @@ fn main() {
     {
         let rep = book.reconcile();
         if rep.touched() {
-            eprintln!(
+            boot.line(&format!(
                 "[进程] 启动对账：清掉 {} 条已不在的登记，收掉 {} 个孤儿，仍有 {} 个在跑",
                 rep.dropped,
                 rep.killed,
                 rep.alive.len()
-            );
+            ));
         }
     }
     // 围栏能力如实告知（不强于实际：机制缺什么就说缺什么）。
@@ -251,7 +254,7 @@ fn main() {
             fence_cap.fs, fence_cap.net, fence_cap.tree, fence_cap.note
         ),
     );
-    eprintln!("[围栏] {}", fence_cap.note);
+    boot.line(&format!("[围栏] {}", fence_cap.note));
     let store = entry::assembly::settings_store(&root);
     let sessions = entry::assembly::sessions(&root);
     let history =
@@ -321,7 +324,7 @@ fn main() {
         presentation::cli::shell::needs_runtime(&words, flags.help, flags.version)
     };
 
-    let tty = std::io::stdin().is_terminal();
+    let tty = kernel::api::tty::is_tty(kernel::api::tty::Stream::Stdin);
     let mut just_authorized = false;
     // 提问用完就把 stdin 锁放掉：后面的 CLI 还要从同一个 stdin 读命令。
     if runtime_needed {
@@ -363,7 +366,9 @@ fn main() {
     );
     // 先报事实：本机能力 + 容器授权；缺什么由创建会话时的策略选择如实呈现。
     let fence_report = entry::startup::FenceReport::new(fence_cap.clone(), authorized);
-    entry::startup::print_fence_report(&fence_report);
+    for line in entry::startup::fence_report_lines(&fence_report) {
+        boot.line(&line);
+    }
 
     if just_authorized {
         // 首次授权：后台补齐机器级预授，本次进程继续服务（不再整体重启）。
@@ -841,7 +846,7 @@ fn main() {
     // 字母先定、产物后生：容器里生成的 venv / node_modules 会把 cwd 的盘符写进自己的文件，所以要早于任何产物定死；
     // 被别的程序占着时要人换一个；没有终端可问或用户放弃时本次按真实路径继续。
     let letter_ready = !runtime_needed || {
-        let tty = std::io::stdin().is_terminal();
+        let tty = kernel::api::tty::is_tty(kernel::api::tty::Stream::Stdin);
         let letter_env = std::env::var("SOLOMNI_VIEW_LETTER").ok();
         let stdin = std::io::stdin();
         let mut reader = stdin.lock();

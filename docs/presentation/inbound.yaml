@@ -19,3 +19,4 @@ src/presentation/cli/flows.rs: registry_model sandbox system workbench
 src/presentation/cli/gate.rs: provision registry_model sandbox workbench
 src/presentation/cli/shell.rs: catalog/modules runtime system tools turn/turn
 src/presentation/cli/view.rs: catalog/packages collab sandbox transcript work
+src/presentation/cli/term.rs: kernel

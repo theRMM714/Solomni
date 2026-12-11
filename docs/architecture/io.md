@@ -5,7 +5,7 @@
 
 ## 适用与判据
 - 新增副作用、新增网络或进程代码前读本文；违反由 `structure/io-owners`、`structure/env-surface`、`structure/fs-surface`、`structure/process-surface`、`structure/capability-internal`、`structure/disk-owners` 判。
-- 算 IO 的是**进程之外的系统面**：网络（出站与入站）、回环 TCP、进程环境、本机时间、长驻子进程、盘。判完还要再分一件事：**有 IO 的单元** ≠ **IO 单元**。
+- 算 IO 的是**进程之外的系统面**：网络（出站与入站）、回环 TCP、进程环境、本机时间、长驻子进程、盘、字符设备（终端事实）。判完还要再分一件事：**有 IO 的单元** ≠ **IO 单元**。
 
 ## 一、有 IO 的单元不是 IO 单元
 - 业务单元的 IO 是**副作用**：副作用只能经 `kernel::api` 的原语发出去，业务单元只留自己的语义（argv、就绪判据、重试、错误文案）。
@@ -21,6 +21,7 @@
 | 回环 TCP | `src/kernel/detail/io/net/tcp.rs` | `kernel::api::net`：`reserve_port` / `await_loopback` | 内核中继 `src/kernel/detail/container/windows/relay.rs` 绑 `127.0.0.2`（同一条回环上的另一个地址），`dial` 不外露 |
 | 进程环境 | `src/kernel/detail/io/env.rs` | `kernel::api::env`：`var` / `temp_dir` / `current_exe`（其余访问器只在核心里用） | `src/main.rs`、`src/entry/`、`src/presentation/`：启动参数与终端能力探测是原始输入，不收 |
 | 本机时间 | `src/kernel/detail/clock.rs` | `kernel::api::clock`：`now_secs` / `now_nanos` / `local_stamp` | 无：`domain` 自己取时即门禁失败 |
+| 字符设备（终端事实） | `src/kernel/detail/tty.rs` | `kernel::api::tty`：`is_tty` / `size` / `is_dumb` | 无：入口与呈现层不再自己 `IsTerminal` / 读 `TERM` |
 | 长驻子进程 | `src/kernel/detail/procs/spawn.rs` 与 `src/kernel/detail/procs/daemon.rs` | `kernel::api::process`：`spawn`（`Spawn` → `Daemon`） | 一次性工具进程走 `ProcessRunner` 端口（围栏 + trace + 截断），不走 `spawn` |
 | 文件写入（锁、旧版本比对、暂存与发布） | `src/kernel/detail/fs.rs`（锁在 `src/kernel/detail/lock.rs`） | `kernel::api::fs`：`write` / `write_private` / `append` / `stream_into` / `transact_with` / `ensure_dir` / `remove_tree` / `copy_file` / `move_file` / `within`，锁目录经 `install_lock_space` 装一次 | 无：单元写盘一律经这个面（`structure/fs-surface`） |
 | 一次性宿主程序 | `src/kernel/detail/process.rs` 的 `run_to_end` | `kernel::api::process`：`run_to_end`（`Run` → `Done`） | 会话内的执行走 `sandbox` 的执行端口，不走这里（`structure/process-surface`） |
@@ -53,7 +54,7 @@
 
 ## 五、明确不做
 - 不合并 ureq / reqwest 两套传输；不实现带宽整形、按域名限速与令牌桶。
-- 不收控制台输出（多为围栏诊断），不做随机数与 ID 端口，不把 qemu / smbd / virtiofsd 迁进内核（迁的是起停机制，不是 daemon 本体）。
+- 不收控制台**绘制**（`tty` 只回答设备事实；帧、屏幕模型与降级在呈现层），不做随机数与 ID 端口，不把 qemu / smbd / virtiofsd 迁进内核（迁的是起停机制，不是 daemon 本体）。
 - 不在没有重复实现的地方造抽象：代理环境变量由传输栈自己读，TLS 错误归类是 provider 侧词汇，两者都留在原地。
 
 ## 检查
