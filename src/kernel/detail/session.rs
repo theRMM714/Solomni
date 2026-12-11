@@ -139,6 +139,7 @@ impl SessionHost for ProcessSessions {
             prepared,
             product_home: root,
             ledger_dir: Some(self.dir.clone()),
+            view: crate::kernel::contracts::view::active(),
             policy: spec.policy,
             // 常驻服务没有「守门进程退出即读」的时机：这一层不建回报通道，围栏结论由会话自身的成败呈现。
             // 两个字段都得留空：没点名的通道守门侧什么都不接，否则它会接手本进程里 fd 3 真正的主人。

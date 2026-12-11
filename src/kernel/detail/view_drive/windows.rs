@@ -39,7 +39,16 @@ impl ViewDrive {
         &self.letter
     }
 
+    /// 目的：这个视图的纯值（守门进程与契约面用）。
+    pub fn spec(&self) -> crate::kernel::contracts::view::ViewSpec {
+        crate::kernel::contracts::view::ViewSpec {
+            letter: self.letter.clone(),
+            root: self.root.clone(),
+        }
+    }
+
     /// 目的：视图盘指向的真实产品根。
+    #[allow(dead_code, reason = "契约方法：诊断与测试按需取，生产路径不直接读它")]
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -109,12 +118,13 @@ impl ViewDrive {
     }
 }
 
-/// 目的：进程级生效的视图盘（ensure_view_drive / attach_view_drive 设置，释放时清）。
-static ACTIVE: Mutex<Option<ViewDrive>> = Mutex::new(None);
-
 /// 目的：当前进程可用的视图盘；没有就是 None（调用方据此回退到真实路径）。
+/// 约束：当前值由内核契约 `contracts::view` 持有——视图盘的「值」是共享的，盘符分配仍是本机制的事。
 pub fn active_view() -> Option<ViewDrive> {
-    ACTIVE.lock().ok().and_then(|g| g.clone())
+    crate::kernel::contracts::view::active().map(|v| ViewDrive {
+        letter: v.letter,
+        root: v.root,
+    })
 }
 
 /// 目的：这次围栏调用该不该用视图写法——只有 cwd 落在私有沙箱（shell 这类）才算。
@@ -123,6 +133,10 @@ pub fn active_view() -> Option<ViewDrive> {
 ///   cwd == private 的深叶路径写）。
 /// 参数：spec —— 本次围栏的意图。
 /// 返回：视图盘生效且 spec.cwd 就是 spec.home 时给盘；否则 None（调用方回退真实路径）。
+#[allow(
+    dead_code,
+    reason = "视图盘单元迁出前的语义存档：围栏已改走 contracts::view，本函数留给单元自己的测试"
+)]
 pub(crate) fn active_shell_view(spec: &FencePlan) -> Option<ViewDrive> {
     if spec.home.as_os_str().is_empty() || spec.cwd != spec.home {
         return None;
@@ -131,18 +145,11 @@ pub(crate) fn active_shell_view(spec: &FencePlan) -> Option<ViewDrive> {
 }
 
 fn set_active(view: &ViewDrive) {
-    if let Ok(mut g) = ACTIVE.lock() {
-        *g = Some(view.clone());
-    }
+    crate::kernel::contracts::view::install(Some(view.spec()));
 }
 
 fn clear_active(letter: &str) {
-    if let Ok(mut g) = ACTIVE.lock()
-        && g.as_ref()
-            .is_some_and(|v| v.letter.eq_ignore_ascii_case(letter))
-    {
-        *g = None;
-    }
+    crate::kernel::contracts::view::clear_if_letter(letter);
 }
 
 /// 目的：按当前视图盘把宿主路径译成视图写法；没视图盘或是相对路径就给 None。
@@ -847,6 +854,10 @@ pub fn ensure_view_drive(root: &Path) -> Result<ViewDrive, String> {
 }
 
 /// 目的：守门进程挂现成视图盘（读记录 + 校验映射），不分配、不登记 pid。
+#[allow(
+    dead_code,
+    reason = "契约方法：守门进程改由 FenceJob 携带视图值，浅层入口留给单元与探针"
+)]
 pub fn attach_view_drive(root: &Path) -> Option<ViewDrive> {
     imp::attach(root)
 }

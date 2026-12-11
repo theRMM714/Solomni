@@ -8,8 +8,6 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::kernel::detail::view_drive::ViewDrive;
-
 /// 目的：Windows 没有执行位，文件存在即算（PATH 解析已按 PATHEXT 试过扩展名）。
 pub(super) fn is_executable(_path: &Path) -> bool {
     true
@@ -142,7 +140,10 @@ pub(crate) fn container_program_command(command: &str, cwd: &Path) -> String {
 }
 
 /// 目的：命令的程序名若在产品根内，改写成视图盘写法——容器用视图 cwd，程序路径也必须落在视图域内。
-pub(crate) fn view_program_command(command: &str, view: &ViewDrive) -> String {
+pub(crate) fn view_program_command(
+    command: &str,
+    view: &crate::kernel::contracts::view::ViewSpec,
+) -> String {
     let (head, rest) = split_program(command);
     let bare = head.trim_matches('"');
     if bare.is_empty() || !Path::new(bare).is_absolute() {

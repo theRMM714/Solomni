@@ -112,6 +112,8 @@ pub(crate) struct Prepared<'a> {
     pub root: Option<&'a Path>,
     /// 目的：授权台账目录（产品盘面的落点由调用方给，内核机制不派生）。
     pub ledger_dir: Option<&'a Path>,
+    /// 目的：外层进程的路径视图（守门进程安装它，不重读视图盘记录）。
+    pub view: Option<&'a crate::kernel::contracts::view::ViewSpec>,
 }
 
 /// 目的：本平台后端（静态单例：后端无状态，机制状态都在系统里）。

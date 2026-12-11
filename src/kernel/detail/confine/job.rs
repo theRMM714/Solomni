@@ -22,6 +22,8 @@ pub struct FenceJob {
     pub product_home: Option<PathBuf>,
     /// 目的：授权台账目录（`data/state/`）——内核对产品盘面无知，落点由外层给。
     pub ledger_dir: Option<PathBuf>,
+    /// 目的：外层进程当前生效的路径视图（视图盘）；守门进程直接安装它，不重读记录。
+    pub view: Option<crate::kernel::contracts::view::ViewSpec>,
     /// 目的：这一趟的围栏要求与降级许可——机制装不上时据此拒绝或降级。
     pub policy: crate::kernel::contracts::fence::FenceRunPolicy,
     /// 目的：结构化回报的落点文件——父进程建好的回报文件路径（Windows 的主路径；Unix 的探针与跨平台测试也可用它）。
@@ -53,6 +55,10 @@ impl FenceJob {
             serde_json::to_value(&self.ledger_dir).unwrap_or(serde_json::Value::Null),
         );
         fields.insert(
+            "view".to_string(),
+            serde_json::to_value(&self.view).unwrap_or(serde_json::Value::Null),
+        );
+        fields.insert(
             "policy".to_string(),
             serde_json::to_value(self.policy).unwrap_or(serde_json::Value::Null),
         );
@@ -79,6 +85,8 @@ impl FenceJob {
             product_home: Option<PathBuf>,
             #[serde(default)]
             ledger_dir: Option<PathBuf>,
+            #[serde(default)]
+            view: Option<crate::kernel::contracts::view::ViewSpec>,
             /// 缺省 = 旧探针/旧调用方：按“允许降级”处理（不改变既有降级路径的语义）。
             #[serde(default)]
             policy: crate::kernel::contracts::fence::FenceRunPolicy,
@@ -95,6 +103,7 @@ impl FenceJob {
                 prepared: raw.prepared,
                 product_home: raw.product_home,
                 ledger_dir: raw.ledger_dir,
+                view: raw.view,
                 policy: raw.policy,
                 report: raw.report,
                 channel: raw.channel,
@@ -129,6 +138,7 @@ pub fn run_fenced(job: &FenceJob, command: &str) -> i32 {
             prepared: job.prepared,
             root: job.product_home.as_deref(),
             ledger_dir: job.ledger_dir.as_deref(),
+            view: job.view.as_ref(),
         },
         command,
         &job.policy,

@@ -248,21 +248,24 @@ fn view_program_command_translates_programs_inside_the_root() {
     let view = ViewDrive::for_test("Z:", &root);
     let prog = root.join(".tools").join("python").join("python.exe");
     assert_eq!(
-        view_program_command(&format!("{} -V", prog.display()), &view),
+        view_program_command(&format!("{} -V", prog.display()), &view.spec()),
         r"Z:\.tools\python\python.exe -V"
     );
     // 带空格的程序名保留引号。
     let spaced = root.join("Program Files").join("x.exe");
     assert_eq!(
-        view_program_command(&format!("\"{}\" /c", spaced.display()), &view),
+        view_program_command(&format!("\"{}\" /c", spaced.display()), &view.spec()),
         r#""Z:\Program Files\x.exe" /c"#
     );
     // 根外、裸名、相对路径原样。
     let outside = PathBuf::from(r"C:\Windows\System32\cmd.exe");
     let cmd = format!("{} /C echo", outside.display());
-    assert_eq!(view_program_command(&cmd, &view), cmd);
-    assert_eq!(view_program_command("pwsh -NoLogo", &view), "pwsh -NoLogo");
-    assert_eq!(view_program_command("./x.exe", &view), "./x.exe");
+    assert_eq!(view_program_command(&cmd, &view.spec()), cmd);
+    assert_eq!(
+        view_program_command("pwsh -NoLogo", &view.spec()),
+        "pwsh -NoLogo"
+    );
+    assert_eq!(view_program_command("./x.exe", &view.spec()), "./x.exe");
 }
 
 /// 守门进程的入参是**扁平** JSON：FencePlan 的字段同层再加一个 prepared；
@@ -286,6 +289,7 @@ fn fence_job_round_trips_and_rejects_incomplete_json() {
         prepared: true,
         product_home: Some(PathBuf::from("home")),
         ledger_dir: None,
+        view: None,
         policy: Default::default(),
         report: None,
         // 点名通道才交接得住：回读要能原样带回这个形态标签。
@@ -313,6 +317,7 @@ fn fence_job_round_trips_and_rejects_incomplete_json() {
         prepared: false,
         product_home: None,
         ledger_dir: None,
+        view: None,
         policy: Default::default(),
         report: None,
         channel: None,
