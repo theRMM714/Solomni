@@ -4,10 +4,10 @@
 //! 联动：`cli.rs` 取用；`cli/view.rs` 提供启动页文案；`docs/presentation/cli/README.md`
 
 use super::MenuRow;
-use super::input::{Editor, Key, Step};
 use super::theme::{self, Ink, Level, Paint};
 use super::width;
 use crate::kernel::api::tty::{self, Stream};
+use crate::units::business::terminal::api::{Editor, Key, Step};
 use crossterm::cursor::{MoveDown, MoveToColumn, MoveUp, Show};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm::execute;

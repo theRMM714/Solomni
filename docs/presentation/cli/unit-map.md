@@ -20,7 +20,6 @@
 | `src/presentation/cli/flows.rs` | 会话流：单 agent / 代理 / 协作 / 供应商 / 模型 / 核心设置；建会话前 `prepare_session` 先按启动根查复用（`workspace_at`）、未命中问工作台策略再按围栏需求匹配选执行环境（预选第一个可用档），问卷零副作用、取消整份丢弃，提交一次 `create_session`；并提示复用 / 新建 / 落默认工作区 |
 | `src/presentation/cli/term.rs` | 终端 I/O：终端事实取 `kernel::api::tty`（`is_tty` / `size` / `is_dumb`）、raw mode 开关、启动页字标、终端几何（列 × 行）与 resize 记账、固定输入框的绘制与擦除（每行回列首、帧高不超过窗口）、事件到按键的翻译、非交互回退、`TERM=dumb` 的 ASCII 回退与 `--no-anim` 静态帧 |
 | `src/presentation/cli/term/tests.rs` | 终端呈现的用例：帧的换行落点、帧高与窗口、菜单开窗、resize 记账、按键翻译与降级（`#[cfg(test)] mod tests;` 指向） |
-| `src/presentation/cli/input.rs` | 输入框的行编辑：缓冲区、光标、历史；按键语义到编辑动作的映射 |
 | `src/presentation/cli/theme.rs` | 档位判定（真彩 / 256 / 16 / 无色）与冰青语义 token 上色 |
 | `src/presentation/cli/width.rs` | 显示宽度：东亚宽字符 2 格、按列截断不劈开宽字符 |
 | `src/presentation/cli/view/tests.rs` | 终端渲染的用例与替身：startup/roster/menu/富与纯转录/工具行的逐行断言（`#[cfg(test)] mod tests;` 指向） |
