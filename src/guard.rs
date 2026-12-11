@@ -3,6 +3,7 @@
 //! 不管：围栏与进程账的机制本身（在 `src/kernel/detail/confine` 与 `src/kernel/detail/procs.rs`）；启动形态。
 //! 联动：由工具进程按 `--fence-run` 拉起、由 `procs::watch` 按 `--proc-watchdog` 拉起；`src/main.rs` 负责分发。
 
+use crate::kernel::api::layout;
 use crate::kernel::contracts::note::{Note, codes};
 use crate::kernel::detail::i18n::{Lang, render};
 
@@ -67,7 +68,7 @@ pub fn fence_grant(args: &[String], root: &std::path::Path) -> Option<i32> {
     };
     // 启动对账的手动入口（与启动期同一份实现）：按台账回收归属明确已死的陈旧授权。
     if args.iter().any(|a| a == "--fence-reconcile") {
-        let rep = crate::kernel::detail::ledger::reconcile(root);
+        let rep = crate::kernel::detail::ledger::reconcile(&layout::state(root));
         if rep.errors.is_empty() {
             println!(
                 "{}",
@@ -107,7 +108,7 @@ pub fn fence_grant(args: &[String], root: &std::path::Path) -> Option<i32> {
             (Some(_), None) => return Some(revoke_usage()),
             (Some(sid), Some(path)) => {
                 return Some(report(crate::kernel::detail::ledger::revoke_grant(
-                    root,
+                    &layout::state(root),
                     &sid,
                     &std::path::PathBuf::from(path),
                 )));
@@ -117,7 +118,7 @@ pub fn fence_grant(args: &[String], root: &std::path::Path) -> Option<i32> {
     }
     // 列清单：机器可读优先（默认 JSON）；--human 给一行一句的可读版。恒退出 0，判定归调用方。
     if args.iter().any(|a| a == "--fence-ledger") {
-        let view = crate::kernel::detail::ledger::ledger(root);
+        let view = crate::kernel::detail::ledger::ledger(&layout::state(root));
         if args.iter().any(|a| a == "--human") {
             for line in ledger_lines(&view) {
                 println!(
@@ -155,7 +156,7 @@ pub fn fence_grant(args: &[String], root: &std::path::Path) -> Option<i32> {
             return Some(2);
         };
         return Some(report(crate::kernel::detail::ledger::restore_one(
-            root,
+            &layout::state(root),
             &std::path::PathBuf::from(path),
         )));
     }
@@ -299,7 +300,7 @@ fn report(done: Result<String, String>) -> i32 {
 /// 目的：--fence-clean-local 的按根收尾——只收这个产品根台账里的按次 / 会话授权、快照与 profile。
 /// 约束：不扫全机 profile、不动机器级授权；夹具根必须独占，单测 teardown 用这条。
 pub fn fence_clean_local(root: &std::path::Path) -> i32 {
-    report(crate::kernel::detail::ledger::clean(root))
+    report(crate::kernel::detail::ledger::clean(&layout::state(root)))
 }
 
 /// 目的：--fence-clean 的整体收尾——按台账回收陈旧授权（隐藏模式，用户经文档知道它）。
@@ -307,7 +308,7 @@ pub fn fence_clean_local(root: &std::path::Path) -> i32 {
 pub fn fence_clean(root: &std::path::Path) -> i32 {
     let mut lines: Vec<String> = Vec::new();
     let mut failed = false;
-    match crate::kernel::detail::ledger::clean_all(root) {
+    match crate::kernel::detail::ledger::clean_all(&layout::state(root)) {
         Ok(msg) => lines.push(msg),
         Err(e) => {
             lines.push(render(

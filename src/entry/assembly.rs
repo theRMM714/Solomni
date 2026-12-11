@@ -210,6 +210,7 @@ pub(crate) fn build_runner(
     Ok(crate::kernel::detail::process::ProcTools::new(
         std::env::current_exe().unwrap_or_default(),
         root.to_path_buf(),
+        layout::state(root),
         crate::kernel::detail::process::AclStep::NotApplicable,
     ))
 }
@@ -260,6 +261,7 @@ pub(crate) fn build_service(root: &Path) -> Result<BuildsService, String> {
         Arc::new(crate::units::business::tools::service::fence::ToolFenceGate),
         Arc::new(crate::kernel::detail::confine::FenceHostAdapter::new(
             root.to_path_buf(),
+            layout::state(root),
         )),
         Arc::new(crate::kernel::detail::host_probe::HostProbeAdapter),
         Arc::new(crate::kernel::ports::NoopLog),

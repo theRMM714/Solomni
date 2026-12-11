@@ -66,7 +66,15 @@ fn container_roundtrip_sees_leaf_but_not_parent_content() {
         panic!("建容器 profile：{}", e);
     }
     let home = base.join("ledger");
-    expect_granted(&prepare_fence(&spec, "cmd", &home), "授权应当成功");
+    expect_granted(
+        &prepare_fence(
+            &spec,
+            "cmd",
+            &home,
+            &crate::kernel::domain::layout::state(&home),
+        ),
+        "授权应当成功",
+    );
     let sid = container_sid(&container).expect("派生容器 SID");
 
     // 1) 数据边界里写得到、读得回（cwd 相对路径，与真实工具的形态一致）：写不进授权落点等于授权没生效，
@@ -136,7 +144,7 @@ fn container_roundtrip_sees_leaf_but_not_parent_content() {
 
     free_sid(sid);
     release_fence(&spec, &home).expect("撤权应当成功");
-    clean(&home).expect("台账回收应当成功");
+    clean(&crate::kernel::domain::layout::state(&home)).expect("台账回收应当成功");
     // 探针建的容器 profile 也要带走：测试不在本机留痕。
     assert!(delete_profile(&container), "探针的容器 profile 应当删得掉");
     discard(&base);
@@ -204,7 +212,15 @@ fn container_roundtrip_keeps_module_read_only_and_peer_unreachable() {
         panic!("建容器 profile：{}", e);
     }
     let home = base.clone();
-    expect_granted(&prepare_fence(&spec, "cmd", &home), "授权应当成功");
+    expect_granted(
+        &prepare_fence(
+            &spec,
+            "cmd",
+            &home,
+            &crate::kernel::domain::layout::state(&home),
+        ),
+        "授权应当成功",
+    );
     let sid = container_sid(&container).expect("派生容器 SID");
     // 私有区必须落在**模块能力**上，不是会话 SID：否则换模块/换会话都会重写 ACL，P2 的零写目标不成立。
     let module_cap = module_capability_sid("m0").expect("派生模块能力 SID");
@@ -264,7 +280,7 @@ fn container_roundtrip_keeps_module_read_only_and_peer_unreachable() {
 
     free_sid(sid);
     release_fence(&spec, &home).expect("撤权应当成功");
-    clean(&home).expect("台账回收应当成功");
+    clean(&crate::kernel::domain::layout::state(&home)).expect("台账回收应当成功");
     assert!(delete_profile(&container), "探针的容器 profile 应当删得掉");
     discard(&base);
 }
@@ -349,7 +365,12 @@ fn container_runs_a_node_module_tool_with_realpath_skipped() {
     let home = base.clone();
     let report = userdata.join("report.txt");
     let command = format!("node tools/report.js \"{}\"", report.display());
-    let prep = prepare_fence(&spec, &command, &home);
+    let prep = prepare_fence(
+        &spec,
+        &command,
+        &home,
+        &crate::kernel::domain::layout::state(&home),
+    );
     if let Some(blocked) = &prep.blocked {
         // 解释器目录（PATH 里那个 node 的安装处）授不上权限时，容器里读不到解释器，这条链路本机做不了：
         // 环境结论，如实跳过。授权代码真坏了会被同族的往返探针响亮抓住（它们用的是系统里的 cmd）。
@@ -360,7 +381,7 @@ fn container_runs_a_node_module_tool_with_realpath_skipped() {
         if let Err(e) = release_fence(&spec, &home) {
             eprintln!("[诊断] 撤权未完成（{}）：要收尾请跑 --fence-clean", e);
         }
-        clean(&home).ok();
+        clean(&crate::kernel::domain::layout::state(&home)).ok();
         delete_profile(&container);
         discard(&base);
         return;
@@ -416,7 +437,7 @@ fn container_runs_a_node_module_tool_with_realpath_skipped() {
 
     free_sid(sid);
     release_fence(&spec, &home).expect("撤权应当成功");
-    clean(&home).expect("台账回收应当成功");
+    clean(&crate::kernel::domain::layout::state(&home)).expect("台账回收应当成功");
     assert!(delete_profile(&container), "探针的容器 profile 应当删得掉");
     discard(&base);
 }
@@ -480,7 +501,15 @@ fn container_runs_a_program_given_by_absolute_path() {
         panic!("建容器 profile：{}", e);
     }
     let home = base.join("ledger");
-    expect_granted(&prepare_fence(&spec, "cmd", &home), "授权应当成功");
+    expect_granted(
+        &prepare_fence(
+            &spec,
+            "cmd",
+            &home,
+            &crate::kernel::domain::layout::state(&home),
+        ),
+        "授权应当成功",
+    );
     let sid = container_sid(&container).expect("派生 SID");
     // 相对名（基线对照）与绝对路径（相邻目录，必须被改写成相对路径才跑得起来）。
     let rel = run_in_container(sid, &spec, "cmd2.exe /c echo REL > rel.txt").expect("起容器");
@@ -505,7 +534,7 @@ fn container_runs_a_program_given_by_absolute_path() {
     );
     free_sid(sid);
     release_fence(&spec, &home).expect("撤权应当成功");
-    clean(&home).expect("台账回收应当成功");
+    clean(&crate::kernel::domain::layout::state(&home)).expect("台账回收应当成功");
     assert!(delete_profile(&container), "探针的容器 profile 应当删得掉");
     discard(&base);
 }
@@ -607,13 +636,18 @@ tryHost(() => trySelf(() => process.exit(0)));
         panic!("建容器 profile：{}", e);
     }
     let home = base.join("ledger");
-    let prep = prepare_fence(&spec, "node", &home);
+    let prep = prepare_fence(
+        &spec,
+        "node",
+        &home,
+        &crate::kernel::domain::layout::state(&home),
+    );
     if let Some(blocked) = &prep.blocked {
         eprintln!(
             "[探针] 本机给授权落点写不了权限（{}）：回环探针跳过（不静默当作通过）",
             blocked.line()
         );
-        clean(&home).ok();
+        clean(&crate::kernel::domain::layout::state(&home)).ok();
         delete_profile(&container);
         discard(&base);
         return;
@@ -637,7 +671,7 @@ tryHost(() => trySelf(() => process.exit(0)));
     );
     free_sid(sid);
     release_fence(&spec, &home).expect("撤权应当成功");
-    clean(&home).expect("收尾应当成功");
+    clean(&crate::kernel::domain::layout::state(&home)).expect("收尾应当成功");
     assert!(delete_profile(&container), "探针的容器 profile 应当删得掉");
     discard(&base);
 }
@@ -724,13 +758,18 @@ setTimeout(() => { fs.writeFileSync('client.txt', 'TIMEOUT'); process.exit(0); }
         panic!("建容器 profile：{}", e);
     }
     let home = base.join("ledger");
-    let prep = prepare_fence(&spec, "node", &home);
+    let prep = prepare_fence(
+        &spec,
+        "node",
+        &home,
+        &crate::kernel::domain::layout::state(&home),
+    );
     if let Some(blocked) = &prep.blocked {
         eprintln!(
             "[探针] 本机给授权落点写不了权限（{}）：两进程回环探针跳过（不静默当作通过）",
             blocked.line()
         );
-        clean(&home).ok();
+        clean(&crate::kernel::domain::layout::state(&home)).ok();
         delete_profile(&container);
         discard(&base);
         return;
@@ -766,7 +805,7 @@ setTimeout(() => { fs.writeFileSync('client.txt', 'TIMEOUT'); process.exit(0); }
     );
     free_sid(sid);
     release_fence(&spec, &home).expect("撤权应当成功");
-    clean(&home).expect("收尾应当成功");
+    clean(&crate::kernel::domain::layout::state(&home)).expect("收尾应当成功");
     assert!(delete_profile(&container), "探针的容器 profile 应当删得掉");
     discard(&base);
 }
@@ -859,7 +898,15 @@ fn container_has_a_writable_temp_dir() {
         panic!("建容器 profile：{}", e);
     }
     let home = base.join("ledger");
-    expect_granted(&prepare_fence(&spec, "cmd", &home), "授权应当成功");
+    expect_granted(
+        &prepare_fence(
+            &spec,
+            "cmd",
+            &home,
+            &crate::kernel::domain::layout::state(&home),
+        ),
+        "授权应当成功",
+    );
     let temp = container_temp_dir(&spec).expect("私有沙箱在场");
     assert!(
         temp.is_dir(),
@@ -896,7 +943,7 @@ fn container_has_a_writable_temp_dir() {
 
     free_sid(sid);
     release_fence(&spec, &home).expect("撤权应当成功");
-    clean(&home).expect("台账回收应当成功");
+    clean(&crate::kernel::domain::layout::state(&home)).expect("台账回收应当成功");
     assert!(delete_profile(&container), "探针的容器 profile 应当删得掉");
     discard(&base);
 }
@@ -959,7 +1006,15 @@ fn calls_of_one_lease_share_identity_and_release_together() {
     std::fs::create_dir_all(&other_root).expect("建另一会话的根");
     let other_spec = spec_of("session-y", &other_root, &base.join("private-other"));
     for spec in [&wide_spec, &narrow_spec, &other_spec] {
-        expect_granted(&prepare_fence(spec, "cmd", &home), "授权应当成功");
+        expect_granted(
+            &prepare_fence(
+                spec,
+                "cmd",
+                &home,
+                &crate::kernel::domain::layout::state(&home),
+            ),
+            "授权应当成功",
+        );
         assert!(
             ensure_profile(&container_name(spec)).is_ok(),
             "建容器 profile"
@@ -986,7 +1041,10 @@ fn calls_of_one_lease_share_identity_and_release_together() {
     );
 
     // 租约级撤销：session-x 的两条 reach 一起撤掉，另一个租约不受影响。
-    let host = crate::kernel::detail::confine::FenceHostAdapter::new(home.clone());
+    let host = crate::kernel::detail::confine::FenceHostAdapter::new(
+        home.clone(),
+        crate::kernel::domain::layout::state(&home),
+    );
     host.release_by_lease("session-x")
         .expect("按会话释放应当成功");
     assert!(
@@ -1022,7 +1080,7 @@ fn calls_of_one_lease_share_identity_and_release_together() {
     free_sid(wide_sid);
     free_sid(narrow_sid);
     free_sid(other_sid);
-    let _ = clean(&home);
+    let _ = clean(&crate::kernel::domain::layout::state(&home));
     discard(&base);
 }
 
@@ -1059,8 +1117,24 @@ fn one_shot_release_only_removes_its_own_grant_and_profile() {
     let s1 = spec_of("call-1");
     let s2 = spec_of("call-2");
     // 同一 agent 的两次调用：各自授权、各自 profile。
-    expect_granted(&prepare_fence(&s1, "cmd", &home), "调用 1 授权应当成功");
-    expect_granted(&prepare_fence(&s2, "cmd", &home), "调用 2 授权应当成功");
+    expect_granted(
+        &prepare_fence(
+            &s1,
+            "cmd",
+            &home,
+            &crate::kernel::domain::layout::state(&home),
+        ),
+        "调用 1 授权应当成功",
+    );
+    expect_granted(
+        &prepare_fence(
+            &s2,
+            "cmd",
+            &home,
+            &crate::kernel::domain::layout::state(&home),
+        ),
+        "调用 2 授权应当成功",
+    );
     assert!(
         ensure_profile(&container_name(&s1)).is_ok()
             && ensure_profile(&container_name(&s2)).is_ok(),
@@ -1077,7 +1151,10 @@ fn one_shot_release_only_removes_its_own_grant_and_profile() {
         has_ace_for(sid1, &target, RIGHTS_RW) && has_ace_for(sid2, &target, RIGHTS_RW),
         "两次调用各自的 ACE 都要在"
     );
-    let host = crate::kernel::detail::confine::FenceHostAdapter::new(home.clone());
+    let host = crate::kernel::detail::confine::FenceHostAdapter::new(
+        home.clone(),
+        crate::kernel::domain::layout::state(&home),
+    );
     // 释放调用 1：只带走它自己的 ACE / profile / 临时目录。
     host.release_call(&s1).expect("调用 1 的按次释放应当成功");
     assert!(!has_any_ace_for(sid1, &target), "调用 1 的 ACE 要撤掉");
@@ -1113,6 +1190,6 @@ fn one_shot_release_only_removes_its_own_grant_and_profile() {
     );
     free_sid(sid1);
     free_sid(sid2);
-    let _ = clean(&home);
+    let _ = clean(&crate::kernel::domain::layout::state(&home));
     discard(&base);
 }

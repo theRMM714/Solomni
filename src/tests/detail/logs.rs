@@ -9,7 +9,8 @@ use super::*;
 fn file_log_writes_every_level_into_a_timestamped_file_under_logs() {
     let root = scratch("file-log");
     {
-        let log = FileLog::new(&root, "契约测试").expect("建日志文件成功");
+        let log = FileLog::new(&crate::kernel::domain::layout::logs(&root), "契约测试")
+            .expect("建日志文件成功");
         log.info("模块", "正常信息");
         log.warn("模块", "警示信息");
         log.error("模块", "错误信息");

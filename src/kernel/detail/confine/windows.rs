@@ -160,7 +160,7 @@ fn print_slow_summary(prep: &FencePrep) {
 ///   is_machine_target / is_trusted_base 与 record 的 GrantScope）。
 ///   台账锁只罩「读—改—写」（record/store.rs 的 with_ledger）：慢的 ACL 写在锁外，并发调用不互相排队；
 ///   同一落点的「复查 + 写」由 ledger 的路径互斥体串行（gate.rs），跨进程也串。
-pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep {
+pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &Path) -> FencePrep {
     // 这一轮真正写下去的授权（用于如实打印足迹）。
     let mut written: Vec<(String, PathBuf, u32)> = Vec::new();
     let mut prep = FencePrep::default();
@@ -168,7 +168,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
     let product = product_root(root);
     // 台账事务只罩「读—改—写」：先确认台账拿得到（拿不到就整次如实收尾），之后每条授权各自加锁，
     // 慢的 ACL 写不占锁——同进程并发调用不会因某一条 193 秒的整树重算互相排队。
-    if let Err(e) = with_ledger(root, |_| Ok::<(), String>(())) {
+    if let Err(e) = with_ledger(ledger_dir, |_| Ok::<(), String>(())) {
         eprintln!("[围栏] 授权台账落盘失败：{}", e);
         record(&mut prep, FencePart::Ledger, PathBuf::new(), e);
         return prep;
@@ -178,8 +178,8 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
     container_owner.lease = spec.lease.clone();
     let container = container_name(spec);
     // profile 名先有主：这条落不下就不能动本机权限项。
-    if let Err(e) = with_ledger(root, |rec| {
-        journal_add_profile(root, rec, &container, container_owner.clone())
+    if let Err(e) = with_ledger(ledger_dir, |rec| {
+        journal_add_profile(ledger_dir, rec, &container, container_owner.clone())
     }) {
         eprintln!("[围栏] 授权台账落盘失败：{}", e);
         record(&mut prep, FencePart::Ledger, PathBuf::new(), e);
@@ -254,7 +254,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
         };
         let started = Instant::now();
         match grant_machine_journaled(
-            root,
+            ledger_dir,
             base,
             &base_text,
             &target,
@@ -325,7 +325,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
             }
             prompt_first_write(&PROMPT_ANCESTOR, STEP_ANCESTOR);
             let started = Instant::now();
-            match grant_machine_journaled(root, base, &base_text, &target, &product, None) {
+            match grant_machine_journaled(ledger_dir, base, &base_text, &target, &product, None) {
                 Ok(true) => {
                     machine_written += 1;
                     push_step(&mut prep, STEP_ANCESTOR, started);
@@ -368,7 +368,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
             }
             prompt_first_write(&PROMPT_BASE, STEP_BASE);
             let started = Instant::now();
-            match grant_machine_journaled(root, cap, &cap_text, &target, &product, None) {
+            match grant_machine_journaled(ledger_dir, cap, &cap_text, &target, &product, None) {
                 Ok(true) => {
                     machine_written += 1;
                     push_step(&mut prep, STEP_BASE, started);
@@ -403,7 +403,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
                 prompt_first_write(&PROMPT_BASE, STEP_BASE);
             }
             let started = Instant::now();
-            match grant_machine_journaled(root, cap, &cap_text, &target, &product, None) {
+            match grant_machine_journaled(ledger_dir, cap, &cap_text, &target, &product, None) {
                 Ok(true) => {
                     machine_written += 1;
                     push_step(&mut prep, STEP_BASE, started);
@@ -425,7 +425,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
                 prompt_first_write(&PROMPT_BASE, STEP_BASE);
             }
             let started = Instant::now();
-            match grant_machine_journaled(root, base, &base_text, &target, &product, None) {
+            match grant_machine_journaled(ledger_dir, base, &base_text, &target, &product, None) {
                 Ok(true) => {
                     machine_written += 1;
                     push_step(&mut prep, STEP_BASE, started);
@@ -446,7 +446,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path) -> FencePrep 
         }
         let started = Instant::now();
         match grant_one_journaled(
-            root,
+            ledger_dir,
             sid,
             &sid_text,
             &target,
@@ -572,6 +572,7 @@ pub fn run_fenced(
     spec: &FencePlan,
     prepared: bool,
     root: Option<&Path>,
+    ledger_dir: Option<&Path>,
     command: &str,
     policy: &crate::kernel::contracts::fence::FenceRunPolicy,
     report: &Sink,
@@ -635,8 +636,8 @@ pub fn run_fenced(
         return run_unfenced(spec, command, report);
     }
     // 建过就记进台账：守门进程是唯一真正建 profile 的地方，外层只知道"该建"、不知道"建成了"。
-    if let Some(h) = root {
-        record_profile(h, &name, &spec.lease);
+    if let Some(dir) = ledger_dir {
+        record_profile(dir, &name, &spec.lease);
     }
     let sid = match container_sid(&name) {
         Ok(s) => s,
@@ -720,6 +721,7 @@ impl super::Confine for Backend {
             plan,
             prepared.prepared,
             prepared.root,
+            prepared.ledger_dir,
             command,
             policy,
             report,

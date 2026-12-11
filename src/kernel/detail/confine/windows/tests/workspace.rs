@@ -79,7 +79,12 @@ fn view_drive_puts_the_container_cwd_on_the_mapped_letter() {
         panic!("建容器 profile：{}", e);
     }
     let command = "cd > cwd.txt && echo view-ok > out.txt";
-    let prep = prepare_fence(&spec, command, &root);
+    let prep = prepare_fence(
+        &spec,
+        command,
+        &root,
+        &crate::kernel::domain::layout::state(&root),
+    );
     if let Some(blocked) = &prep.blocked {
         eprintln!(
             "[探针] 本机给授权落点写不了权限（{}）：视图盘往返探针跳过（不静默当作通过）",
@@ -88,7 +93,7 @@ fn view_drive_puts_the_container_cwd_on_the_mapped_letter() {
         if let Err(e) = release_fence(&spec, &root) {
             eprintln!("[诊断] 撤权未完成（{}）：要收尾请跑 --fence-clean", e);
         }
-        clean(&root).ok();
+        clean(&crate::kernel::domain::layout::state(&root)).ok();
         delete_profile(&container);
         discard(&base);
         return;
@@ -100,7 +105,7 @@ fn view_drive_puts_the_container_cwd_on_the_mapped_letter() {
 
     free_sid(sid);
     release_fence(&spec, &root).expect("撤权应当成功");
-    clean(&root).expect("台账回收应当成功");
+    clean(&crate::kernel::domain::layout::state(&root)).expect("台账回收应当成功");
     // 先撤视图盘再删临时树：release 要读记录文件，树先删就再也撤不掉盘符映射（会留下可见的空盘）。
     crate::kernel::detail::view_drive::release_view_drive(&root);
     assert!(delete_profile(&container), "探针的容器 profile 应当删得掉");

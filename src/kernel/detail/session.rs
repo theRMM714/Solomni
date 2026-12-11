@@ -25,6 +25,8 @@ pub struct ProcessSessions {
     book: std::sync::Arc<procs::ProcessBook>,
     /// 目的：平台侧状态——Windows 持有产品安装根与写权限开关；其余平台为空。
     platform: platform::State,
+    /// 目的：授权台账目录（组合根注入；内核不派生产品盘面）。
+    dir: PathBuf,
     /// 目的：本机围栏能力；这一趟的要求由 `SessionSpec.policy` 给。
     mode: std::sync::Arc<crate::kernel::domain::fence::SandboxMode>,
 }
@@ -37,14 +39,16 @@ impl ProcessSessions {
     pub fn new(
         exe: PathBuf,
         root: PathBuf,
+        dir: PathBuf,
         write_allowed: std::sync::Arc<std::sync::atomic::AtomicBool>,
         book: std::sync::Arc<procs::ProcessBook>,
     ) -> ProcessSessions {
         ProcessSessions {
             exe,
             book,
-            platform: platform::State::new(root, write_allowed),
+            platform: platform::State::new(root, dir.clone(), write_allowed),
             mode: std::sync::Arc::new(crate::kernel::domain::fence::SandboxMode::permissive()),
+            dir,
         }
     }
 
@@ -134,6 +138,7 @@ impl SessionHost for ProcessSessions {
             plan: spec.fence.clone(),
             prepared,
             product_home: root,
+            ledger_dir: Some(self.dir.clone()),
             policy: spec.policy,
             // 常驻服务没有「守门进程退出即读」的时机：这一层不建回报通道，围栏结论由会话自身的成败呈现。
             // 两个字段都得留空：没点名的通道守门侧什么都不接，否则它会接手本进程里 fd 3 真正的主人。
