@@ -3,6 +3,8 @@
 //! 不管：读模型之外的任何用例（在 catalog）。
 //! 联动：由本单元的 `api` 重导出。
 
+pub mod capability;
+
 pub mod agents;
 pub mod models;
 pub mod params;
