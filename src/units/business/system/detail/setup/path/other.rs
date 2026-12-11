@@ -20,10 +20,10 @@ pub(crate) fn info(root: &Path) -> PathInfo {
     }
 }
 
-/// 目的：非 Windows 的统一指引：把 <root>/bin 加进 shell 的 PATH（不是失败，如实说缺口）。
+/// 目的：该平台的统一指引：把 <root>/bin 加进 shell 的 PATH（不是失败，如实说明没有自动机制）。
 fn guidance(root: &Path) -> String {
     format!(
-        "本平台暂不自动改 PATH（已登记缺口）：请把 {} 加进 shell 的 PATH 即可",
+        "本平台不自动改 PATH：请把 {} 加进 shell 的 PATH 即可",
         layout::bin(root).display()
     )
 }
