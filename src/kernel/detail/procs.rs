@@ -77,7 +77,7 @@ pub struct ProcessBook {
 
 impl ProcessBook {
     /// 目的：打开账本（读不懂就当空账：账坏了不该挡住启动，但会如实少一份记录）。
-    /// 参数：`dir` 台账目录（`layout::state`）；账本就是它下面的 `processes.json`。
+    /// 参数：`dir` 台账目录（调用方算好，通常是盘面单元的 state）；账本就是它下面的 `processes.json`。
     pub fn open(dir: &Path) -> Arc<ProcessBook> {
         let path = dir.join("processes.json");
         let entries = std::fs::read_to_string(&path)

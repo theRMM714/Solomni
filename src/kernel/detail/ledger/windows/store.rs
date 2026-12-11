@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
-/// 目的：台账文件所在的目录名（`layout::state` 下的 `fence-grants.json`）。
+/// 目的：台账文件名（落在调用方给的台账目录下）。
 pub(crate) const RECORD_FILE: &str = "fence-grants.json";
 
 /// 目的：台账里一条快照（路径 + 记录时刻 + 原始安全描述符）。
