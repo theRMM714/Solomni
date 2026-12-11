@@ -44,7 +44,7 @@ pub(crate) fn attempt_with_tools(
         url,
         key,
         &body,
-        crate::kernel::api::types::DEFAULT_LLM_TIMEOUT_SECS,
+        crate::units::business::llm::api::DEFAULT_LLM_TIMEOUT_SECS,
         None,
     )
 }
@@ -66,7 +66,7 @@ pub(crate) fn attempt_raw(
         url,
         key,
         &body,
-        crate::kernel::api::types::DEFAULT_LLM_TIMEOUT_SECS,
+        crate::units::business::llm::api::DEFAULT_LLM_TIMEOUT_SECS,
         None,
     )
 }

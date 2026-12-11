@@ -255,7 +255,7 @@ fn default_prompt_history() -> u8 {
 }
 
 fn default_llm_timeout_secs() -> u64 {
-    crate::kernel::api::types::DEFAULT_LLM_TIMEOUT_SECS
+    crate::units::business::llm::api::DEFAULT_LLM_TIMEOUT_SECS
 }
 
 fn default_true() -> bool {
@@ -275,7 +275,7 @@ impl Default for AppSettings {
             max_guests: 2,
             limits: LimitSettings::default(),
             storage: StorageSettings::default(),
-            llm_timeout_secs: crate::kernel::api::types::DEFAULT_LLM_TIMEOUT_SECS,
+            llm_timeout_secs: crate::units::business::llm::api::DEFAULT_LLM_TIMEOUT_SECS,
             compact_at_percent: 70,
             compact_keep_percent: 15,
             compact_model: String::new(),

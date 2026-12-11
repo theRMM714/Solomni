@@ -3,6 +3,9 @@
 //! 不管：信封解析与回执装配（在 domain）；出站端口的定义（在 ports）；适配器装配（在组合根）。
 //! 联动：runtime、其它单元与呈现层都经这里会话；实现见 service.rs；出站端口只由 service 持有（R12）。
 
+/// 目的：单次模型调用的默认总预算（秒）——登记处的设置项与出站调用共用这一份。
+pub const DEFAULT_LLM_TIMEOUT_SECS: u64 = 300;
+
 pub use crate::units::business::llm::domain::cancel::{cancel_flag, cancel_flag_ref};
 pub use crate::units::business::llm::domain::envelope::{
     Malformed, Reply, Tail, ToolInvoke, Verb, parse,
@@ -12,8 +15,6 @@ pub use crate::units::business::llm::prompt_log::{
     DEFAULT_LIMIT as DEFAULT_PROMPT_HISTORY, MAX_LIMIT as MAX_PROMPT_HISTORY, PromptHistoryList,
     PromptRecord,
 };
-
-use crate::kernel::api::types::DEFAULT_LLM_TIMEOUT_SECS;
 
 /// 目的：一种探测形状的**判据组**——决定「第二判据」是什么。
 /// 约束：一类判据只配一种「怎么算成立」，不得复用别组的判据（否则报告会把「端点收下了」

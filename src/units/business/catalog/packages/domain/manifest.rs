@@ -276,7 +276,7 @@ impl Library {
 
 /// 目的：清单校验（纯逻辑；由 Library::build 调用）：非法 = 拒收并说明原因，不纠正。
 pub fn check_manifest(m: &PackageManifest) -> Result<(), String> {
-    if !crate::kernel::api::types::valid_capability(&m.id) {
+    if !crate::units::pure::registry_model::api::valid_capability(&m.id) {
         return Err(
             "id 不合法（只允许小写字母、数字、- _ .，且以字母或数字开头，长度 1..=64）".to_string(),
         );
@@ -323,7 +323,7 @@ pub fn check_manifest(m: &PackageManifest) -> Result<(), String> {
         }
     }
     for r in &m.requires {
-        if !crate::kernel::api::types::valid_capability(r) {
+        if !crate::units::pure::registry_model::api::valid_capability(r) {
             return Err(format!("requires 里的能力名不合法：{}", r));
         }
         if r == &m.id {

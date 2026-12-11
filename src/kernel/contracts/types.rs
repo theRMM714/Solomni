@@ -5,25 +5,6 @@
 
 use crate::kernel::contracts::note::{Note, Severity};
 
-/// 目的：单次模型调用的默认总预算（秒）。
-/// 约束：登记处（设置项）与 `llm` 的出站调用参数共享它；设置项见 `AppSettings::llm_timeout_secs`。
-pub const DEFAULT_LLM_TIMEOUT_SECS: u64 = 300;
-
-/// 目的：**能力名**的合法写法（模块 `runtimes` 与运行包 `id` 两侧共享同一份文法）。
-/// 约束：小写字母或数字开头，其余小写字母、数字、`-` `_` `.`；长度 1..=64。
-pub fn valid_capability(name: &str) -> bool {
-    let mut it = name.chars();
-    match it.next() {
-        Some(c) if c.is_ascii_lowercase() || c.is_ascii_digit() => {}
-        _ => return false,
-    }
-    if name.len() > 64 {
-        return false;
-    }
-    name.chars()
-        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_' | '.'))
-}
-
 /// 目的：一次工具调用的事实结果——`ok` = 成功；`severity` 分轻重；`output` 是原始输出；
 ///   `notes` 是结构化说明（稳定码 + 参数，不带文案）。
 /// 约束：内置工具、模块工具与核心自有工具共用这同一个形状，谁都不该复制第二份（R6）；
