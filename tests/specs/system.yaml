@@ -16,4 +16,4 @@ cases:
     note: 诊断报告
   - id: cargo/tests::detail::setup
     tier: T2
-    note: 系统工具装配
+    note: 便携维护：PATH 分段与 rc 标记块、端口替身往返、shim 与状态视图
