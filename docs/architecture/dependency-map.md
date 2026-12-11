@@ -17,18 +17,18 @@ flowchart RL
   R1["环 1 · 纯<br/>5 个单元"]
   R2["环 2 · 状态与机制<br/>20 个单元"]
   R3["环 3 · 用例<br/>9 个单元"]
-  R2 -->|"112 处 / 26 对"| R1
+  R2 -->|"116 处 / 26 对"| R1
   R3 -->|"125 处 / 18 对"| R1
   R3 -->|"647 处 / 86 对"| R2
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
-| 环 2 · 状态与机制 | 环 1 · 纯 | 26 | 112 |
+| 环 2 · 状态与机制 | 环 1 · 纯 | 26 | 116 |
 | 环 3 · 用例 | 环 1 · 纯 | 18 | 125 |
 | 环 3 · 用例 | 环 2 · 状态与机制 | 86 | 647 |
 
-> 3 种跨环边、130 对单元、884 处引用；本段由 `tests/gates/structure/layers.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨环边、130 对单元、888 处引用；本段由 `tests/gates/structure/layers.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-rings -->
 
 ## 二、同环：没有层，只有先后
@@ -116,8 +116,9 @@ flowchart RL
 | `agentloop` | `registry_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 25 |
 | `agentloop` | `tool_names` | 环 2 · 状态与机制 → 环 1 · 纯 | 25 |
 | `catalog` | `registry_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 13 |
-| `sandbox` | `exec_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 6 |
+| `sandbox` | `exec_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 7 |
 | `catalog` | `exec_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 5 |
+| `tools` | `exec_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 5 |
 | `provision` | `exec_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 4 |
 | `tools` | `tool_names` | 环 2 · 状态与机制 → 环 1 · 纯 | 4 |
 | `tools` | `registry_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 3 |
@@ -125,7 +126,6 @@ flowchart RL
 | `vm` | `exec_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 3 |
 | `sandbox` | `permission` | 环 2 · 状态与机制 → 环 1 · 纯 | 2 |
 | `session_model` | `permission` | 环 2 · 状态与机制 → 环 1 · 纯 | 2 |
-| `tools` | `exec_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 2 |
 | `workspace` | `exec_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 2 |
 | `workspace` | `permission` | 环 2 · 状态与机制 → 环 1 · 纯 | 2 |
 | `llm` | `registry_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 1 |
