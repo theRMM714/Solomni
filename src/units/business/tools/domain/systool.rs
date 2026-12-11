@@ -16,7 +16,7 @@ pub use crate::kernel::api::types::ToolOutcome;
 /// 目的：单次读取回传的字符上限（超出如实截断，并在回执里给出接着读的 offset）。
 /// 约束：必须低于 budget::MAX_RESULT_CHARS，给文件头与“接着读”提示留余量——否则发送前还会被
 ///   cap_result 从中间截断，模型看到的就不是我们记成“全文”的那份内容了。
-pub const MAX_READ_CHARS: usize = crate::kernel::api::budget::MAX_RESULT_CHARS - 2_000;
+pub const MAX_READ_CHARS: usize = crate::units::pure::exec_model::api::MAX_RESULT_CHARS - 2_000;
 /// 目的：回执里单行的字符上限（长行截断，避免一行吃掉整个上下文）。
 pub const MAX_READ_LINE_CHARS: usize = 2_000;
 /// 目的：单次 read 最多返回的行数；也是 `limit` 的缺省值与上限（与 systools/tools.yaml 一致）。
@@ -35,7 +35,7 @@ pub const MAX_GREP_CONTEXT: usize = 10;
 /// 目的：一次目录递归最多扫多少个文件（再多就如实提示缩小范围）。
 pub const MAX_GREP_FILES: usize = 5_000;
 /// 目的：grep 回执正文的字符上限（`max` 条 × 单行上限之后仍要落在结果预算内）。
-pub const MAX_GREP_CHARS: usize = crate::kernel::api::budget::MAX_RESULT_CHARS - 2_000;
+pub const MAX_GREP_CHARS: usize = crate::units::pure::exec_model::api::MAX_RESULT_CHARS - 2_000;
 
 /// 目的：**人的命令面**——呈现层（CLI / Web 动作目录）对外暴露的那些动作 id。
 /// 约束：只回答「这条动作有没有人的入口」，不是授权：会话里的工具面由来源各自交出（见 session_model

@@ -4,7 +4,6 @@
 //! 联动：由 `src/kernel/api.rs` 重导出给各单元。
 
 pub mod actor;
-pub mod budget;
 pub mod fence;
 pub mod fs;
 pub mod hash;

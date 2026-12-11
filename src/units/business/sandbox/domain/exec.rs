@@ -8,10 +8,10 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use super::access::AccessPlan;
-use crate::kernel::api::budget::ResultBudget;
 use crate::kernel::api::fence::FencePlan;
 use crate::kernel::api::types::ToolOutcome;
 use crate::kernel::ports::AskUser;
+use crate::units::pure::exec_model::api::ResultBudget;
 
 /// 目的：这次要跑的是什么——一条 shell，或一个模块工具（模块自己声明的那条命令）。
 /// 约束：不认识的种类加变体即可，引擎只按端口调用、不按种类分支。
