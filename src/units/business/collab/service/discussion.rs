@@ -2,7 +2,7 @@
 //! 管：Discussion 的推进步骤与回合处置（Adv / TurnOut / AfterTurn）；成员工具面与并发调度策略；讨论转录行外送。
 //! 不管：模型调用与工具执行机制（在 llm / tools 的端口后）；整理与验收（synthesis.rs）；会话状态机与关卡（collab.rs）；泵的装配（pump.rs）。
 //! 联动：工具循环联动 envelope::Verb::Tool 与 kernel::ports::ProcessRunner；文案经 units/business/prompt 渲染自提示词册；约定见 docs/session/session-model.md。
-use crate::kernel::api::note::{Note, codes};
+use crate::kernel::api::note::Note;
 use crate::units::business::agentloop::api::{LineSink, MemberTurn, verb_tag};
 #[cfg(test)]
 use crate::units::business::agentloop::api::{Round, build_round_lines, converse_with};
@@ -17,6 +17,7 @@ use crate::units::business::prompt::api::{Prompt, Segment};
 #[cfg(test)]
 use crate::units::business::transcript::api::ToolCallView;
 use crate::units::business::transcript::api::{LineView, SessionEvent};
+use crate::units::pure::receipt::api as codes;
 use std::sync::Arc;
 
 pub const MAX_ROUNDS: usize = 6;

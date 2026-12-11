@@ -5,7 +5,7 @@
 
 use super::decls::ToolDecls;
 use super::tools::*;
-use crate::kernel::api::note::{Note, codes};
+use crate::kernel::api::note::Note;
 use crate::kernel::api::types::ToolOutcome;
 use crate::units::business::agentloop::api::reply_msgs;
 use crate::units::business::agentloop::domain::member_tools::MemberTools;
@@ -14,6 +14,7 @@ use crate::units::business::llm::api::{self as envelope, Verb};
 use crate::units::business::llm::api::{Chat, Chunk, CompleteOpts, Msg};
 use crate::units::business::tools::api::{ResultBudget, cap_result_with, continuation_for};
 use crate::units::business::transcript::api::{LineView, SessionEvent, ToolCallView};
+use crate::units::pure::receipt::api as codes;
 
 /// 目的：一次工具调用的产出：调用视图 + 它压进历史的消息。
 pub struct ToolRun {

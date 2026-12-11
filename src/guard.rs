@@ -3,9 +3,10 @@
 //! 不管：围栏与进程账的机制本身（在 `src/kernel/detail/confine` 与 `src/kernel/detail/procs.rs`）；启动形态。
 //! 联动：由工具进程按 `--fence-run` 拉起、由 `procs::watch` 按 `--proc-watchdog` 拉起；`src/main.rs` 负责分发。
 
-use crate::kernel::contracts::note::{Note, codes};
+use crate::kernel::contracts::note::Note;
 use crate::units::business::i18n::api::{Lang, render};
 use crate::units::pure::layout::api as layout;
+use crate::units::pure::receipt::api as codes;
 
 /// 目的：`--fence-revoke` 的用法（SID + 路径）；返回 2 让调用方直接收场。
 fn revoke_usage() -> i32 {

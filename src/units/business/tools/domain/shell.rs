@@ -4,10 +4,11 @@
 //! 联动：由 collab 的成员循环在派发 `shell` 前调用；声明在 systools/tools.yaml，经 tools::api 导出。
 
 use crate::kernel::api::note::Note;
-use crate::kernel::api::note::codes;
+use crate::kernel::api::note::codes as kcodes;
 use crate::units::business::i18n::api::{Lang, render};
 use crate::units::business::tools::domain::schema::ToolSchema;
 use crate::units::business::tools::domain::systool::arg_fault_text;
+use crate::units::pure::receipt::api as codes;
 use crate::units::pure::tool_names::api::SHELL;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -136,10 +137,10 @@ impl ShellStatus {
 /// 目的：从回执说明里认状态——壳执行真的收场了才会有 `shell.exit` / `shell.signal` / `shell.timeout` / `shell.cancelled`。
 pub fn status(notes: &[Note]) -> Option<ShellStatus> {
     notes.iter().find_map(|note| match note.code.as_str() {
-        codes::SHELL_EXIT => Some(ShellStatus::Exit),
-        codes::SHELL_SIGNAL => Some(ShellStatus::Signal),
-        codes::SHELL_TIMEOUT => Some(ShellStatus::Timeout),
-        codes::SHELL_CANCELLED => Some(ShellStatus::Stopped),
+        kcodes::SHELL_EXIT => Some(ShellStatus::Exit),
+        kcodes::SHELL_SIGNAL => Some(ShellStatus::Signal),
+        kcodes::SHELL_TIMEOUT => Some(ShellStatus::Timeout),
+        kcodes::SHELL_CANCELLED => Some(ShellStatus::Stopped),
         _ => None,
     })
 }
@@ -147,7 +148,7 @@ pub fn status(notes: &[Note]) -> Option<ShellStatus> {
 /// 目的：从回执说明里取退出码；超时 / 停止 / 拿不到时为 None。
 pub fn exit_code(notes: &[Note]) -> Option<i32> {
     notes.iter().find_map(|note| {
-        if note.code != codes::SHELL_EXIT {
+        if note.code != kcodes::SHELL_EXIT {
             return None;
         }
         note.args.get("code").and_then(|code| code.parse().ok())
@@ -164,7 +165,7 @@ pub fn did_run(notes: &[Note]) -> bool {
 /// 约束：围栏准备（逐条写 ACL）到一秒才单独交代，不足一秒不追加——它是「耗时」里的一段。
 pub fn place_notes(cwd: &str, secs: u64, fence_prep_secs: Option<u64>) -> Vec<Note> {
     let mut notes = vec![
-        Note::info(codes::SHELL_PLACE)
+        Note::info(kcodes::SHELL_PLACE)
             .arg("cwd", cwd)
             .arg("secs", secs),
     ];
@@ -254,7 +255,7 @@ pub fn facts(
 pub fn truncated(notes: &[Note]) -> bool {
     notes
         .iter()
-        .any(|note| note.code == codes::RESULT_TRUNCATED)
+        .any(|note| note.code == kcodes::RESULT_TRUNCATED)
 }
 
 #[cfg(test)]
@@ -329,7 +330,7 @@ params:
     fn place_notes_carry_the_location_and_only_name_fence_prep_from_one_second() {
         let notes = place_notes("C:\\work\\a b", 12, None);
         assert_eq!(notes.len(), 1);
-        assert_eq!(notes[0].code, codes::SHELL_PLACE);
+        assert_eq!(notes[0].code, kcodes::SHELL_PLACE);
         assert_eq!(
             notes[0].args.get("cwd").map(String::as_str),
             Some("C:\\work\\a b")
@@ -345,18 +346,22 @@ params:
 
     #[test]
     fn did_run_only_when_the_execution_layer_wrote_a_closing_note() {
-        assert!(did_run(&[Note::info(codes::SHELL_EXIT).arg("code", 0)]));
-        assert!(did_run(&[Note::error(codes::SHELL_TIMEOUT).arg("secs", 5)]));
-        assert!(!did_run(&[Note::error(codes::FENCE_FAILED)]));
-        assert!(!did_run(&[Note::error(codes::RUN_SPAWN_FAILED)]));
-        assert!(!did_run(&[Note::info(codes::SHELL_PLACE).arg("cwd", "/w")]));
+        assert!(did_run(&[Note::info(kcodes::SHELL_EXIT).arg("code", 0)]));
+        assert!(did_run(
+            &[Note::error(kcodes::SHELL_TIMEOUT).arg("secs", 5)]
+        ));
+        assert!(!did_run(&[Note::error(kcodes::FENCE_FAILED)]));
+        assert!(!did_run(&[Note::error(kcodes::RUN_SPAWN_FAILED)]));
+        assert!(!did_run(
+            &[Note::info(kcodes::SHELL_PLACE).arg("cwd", "/w")]
+        ));
     }
 
     #[test]
     fn facts_carries_the_measured_timing_and_the_closing_notes() {
         let notes = vec![
-            Note::info(codes::SHELL_EXIT).arg("code", 0),
-            Note::info(codes::SHELL_PLACE)
+            Note::info(kcodes::SHELL_EXIT).arg("code", 0),
+            Note::info(kcodes::SHELL_PLACE)
                 .arg("cwd", "C:\\work")
                 .arg("secs", 331),
             Note::info(codes::SHELL_PLACE_PREP).arg("prep", 327),
@@ -390,9 +395,9 @@ params:
 
     #[test]
     fn truncated_reads_the_budget_note() {
-        assert!(truncated(&[Note::warning(codes::RESULT_TRUNCATED)]));
-        assert!(!truncated(&[Note::info(codes::SHELL_EXIT).arg("code", 0)]));
-        assert!(!truncated(&[Note::info(codes::RESULT_TRUNCATED_READ)]));
+        assert!(truncated(&[Note::warning(kcodes::RESULT_TRUNCATED)]));
+        assert!(!truncated(&[Note::info(kcodes::SHELL_EXIT).arg("code", 0)]));
+        assert!(!truncated(&[Note::info(kcodes::RESULT_TRUNCATED_READ)]));
     }
 
     #[test]
@@ -401,7 +406,7 @@ params:
             "/w/a",
             Duration::from_millis(7_900),
             None,
-            &[Note::info(codes::SHELL_EXIT).arg("code", 0)],
+            &[Note::info(kcodes::SHELL_EXIT).arg("code", 0)],
         );
         let json = serde_json::to_value(&f).expect("可序列化");
         assert_eq!(
@@ -418,25 +423,25 @@ params:
     #[test]
     fn status_and_exit_code_read_the_closing_notes() {
         assert_eq!(
-            status(&[Note::info(codes::SHELL_EXIT).arg("code", 7)]),
+            status(&[Note::info(kcodes::SHELL_EXIT).arg("code", 7)]),
             Some(ShellStatus::Exit)
         );
         assert_eq!(
-            status(&[Note::error(codes::SHELL_SIGNAL)]),
+            status(&[Note::error(kcodes::SHELL_SIGNAL)]),
             Some(ShellStatus::Signal)
         );
         assert_eq!(
-            status(&[Note::error(codes::SHELL_TIMEOUT).arg("secs", 2)]),
+            status(&[Note::error(kcodes::SHELL_TIMEOUT).arg("secs", 2)]),
             Some(ShellStatus::Timeout)
         );
         assert_eq!(
-            status(&[Note::warning(codes::SHELL_CANCELLED)]),
+            status(&[Note::warning(kcodes::SHELL_CANCELLED)]),
             Some(ShellStatus::Stopped)
         );
         assert_eq!(status(&[]), None);
-        assert_eq!(status(&[Note::error(codes::FENCE_FAILED)]), None);
+        assert_eq!(status(&[Note::error(kcodes::FENCE_FAILED)]), None);
         assert_eq!(
-            exit_code(&[Note::info(codes::SHELL_PLACE).arg("cwd", "C:\\a")]),
+            exit_code(&[Note::info(kcodes::SHELL_PLACE).arg("cwd", "C:\\a")]),
             None,
             "只有落点说明不算状态"
         );

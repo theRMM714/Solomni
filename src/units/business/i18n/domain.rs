@@ -4,7 +4,8 @@
 //! 联动：`kernel::contracts::note`（码与轻重）；会话的消息构造、CLI 与 Web 的展示都从这里取文本。
 
 use crate::kernel::api::env;
-use crate::kernel::contracts::note::{Note, Severity, codes};
+use crate::kernel::contracts::note::{Note, Severity, codes as kcodes};
+use crate::units::pure::receipt::api as codes;
 use fluent_bundle::{FluentArgs, FluentBundle, FluentResource};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -188,16 +189,20 @@ pub fn enum_word(lang: Lang, key: &str, value: &str) -> String {
     resolve_arg(lang, key, value)
 }
 
+/// 目的：两张码表的并集——内核机制码 + 产品回执码；目录覆盖与界面遍历都按它判。
+fn all_codes() -> impl Iterator<Item = &'static str> {
+    kcodes::ALL.iter().chain(codes::ALL.iter()).copied()
+}
+
 /// 目的：导出整份目录——界面拿它给回执说明上文案，不必自己复制一份词表。
 /// 约束：键是稳定码，值是**源语言**模板；界面语言变时换的是目录，不是码。
 pub fn messages(lang: Lang) -> Vec<(&'static str, &'static str)> {
     let catalog = catalog_for(lang);
-    codes::ALL
-        .iter()
+    all_codes()
         .filter_map(|code| {
             catalog
                 .get(fluent_id(code).as_str())
-                .map(|text| (*code, *text))
+                .map(|text| (code, *text))
         })
         .collect()
 }
@@ -265,7 +270,7 @@ mod tests {
     #[test]
     fn catalog_covers_every_code() {
         let listed = messages(zh());
-        assert_eq!(listed.len(), codes::ALL.len(), "目录必须覆盖整张码表");
+        assert_eq!(listed.len(), all_codes().count(), "目录必须覆盖整张码表");
         for (code, text) in listed {
             assert!(!text.is_empty(), "目录条目不能为空：{}", code);
         }
@@ -275,22 +280,22 @@ mod tests {
     #[test]
     fn shell_end_notes_render_like_the_old_receipt() {
         let payload = "hello\n\n[stderr]\nwarn\n";
-        let done = [Note::warning(codes::SHELL_EXIT).arg("code", 3)];
+        let done = [Note::warning(kcodes::SHELL_EXIT).arg("code", 3)];
         assert_eq!(
             render_receipt(zh(), payload, &done),
             "hello\n\n[stderr]\nwarn\n\n[shell] 退出码 3"
         );
-        let timed = [Note::error(codes::SHELL_TIMEOUT).arg("secs", 2)];
+        let timed = [Note::error(kcodes::SHELL_TIMEOUT).arg("secs", 2)];
         assert_eq!(
             render_receipt(zh(), "", &timed),
             "[shell] 超时（2 秒）：工具进程与它拉起的整棵进程树已被终止"
         );
-        let stopped = [Note::warning(codes::SHELL_CANCELLED)];
+        let stopped = [Note::warning(kcodes::SHELL_CANCELLED)];
         assert_eq!(
             render_receipt(zh(), "", &stopped),
             "[shell] 用户停止：工具进程与它拉起的整棵进程树已被终止"
         );
-        let signal = [Note::error(codes::SHELL_SIGNAL)];
+        let signal = [Note::error(kcodes::SHELL_SIGNAL)];
         assert_eq!(
             render_receipt(zh(), "", &signal),
             "[shell] 退出码未知（被信号结束）"
@@ -301,7 +306,7 @@ mod tests {
     #[test]
     fn rendering_skips_empty_parts() {
         assert_eq!(
-            render_receipt(zh(), "", &[Note::error(codes::FENCE_FAILED)]),
+            render_receipt(zh(), "", &[Note::error(kcodes::FENCE_FAILED)]),
             "[围栏] 工具进程没有进入围栏：命令未执行（当前能力等级见启动报告）"
         );
         assert_eq!(render_receipt(zh(), "plain", &[]), "plain");
@@ -315,7 +320,7 @@ mod tests {
             render(zh(), &note),
             "[shell] 共享区不承载执行位：./run.sh 不能直接执行，用解释器跑（例如 bash ./run.sh 或 sh ./run.sh）"
         );
-        let place = Note::info(codes::SHELL_PLACE)
+        let place = Note::info(kcodes::SHELL_PLACE)
             .arg("cwd", "/work")
             .arg("secs", 3);
         assert_eq!(render(zh(), &place), "[shell] cwd /work · 耗时 3 秒");
@@ -333,7 +338,7 @@ mod tests {
     #[test]
     fn enum_args_render_as_words_while_data_args_pass_through() {
         for (id, word) in [("off", "关"), ("public", "公网"), ("local", "仅回环")] {
-            let note = Note::info(codes::FENCE_SCOPE)
+            let note = Note::info(kcodes::FENCE_SCOPE)
                 .arg("write", "/work;/tmp")
                 .arg("read", 3)
                 .arg("net", id);
@@ -342,7 +347,7 @@ mod tests {
             assert!(text.contains("可写 /work;/tmp"), "路径清单原样：{text}");
             assert!(text.contains("只读根 3 个"), "数字原样：{text}");
         }
-        let raw = Note::info(codes::SHELL_PLACE)
+        let raw = Note::info(kcodes::SHELL_PLACE)
             .arg("cwd", "/a;/b")
             .arg("secs", 1);
         assert!(render(zh(), &raw).contains("cwd /a;/b"));
@@ -353,11 +358,14 @@ mod tests {
     fn fence_unmet_renders_missing_ids_as_words() {
         let text = render(
             zh(),
-            &Note::error(codes::FENCE_UNMET).arg("missing", "fs;net"),
+            &Note::error(kcodes::FENCE_UNMET).arg("missing", "fs;net"),
         );
         assert!(text.contains("文件系统围栏、网络围栏"), "{text}");
         assert!(!text.contains("fs;net"), "稳定 id 不进正文：{text}");
-        let one = render(zh(), &Note::error(codes::FENCE_UNMET).arg("missing", "env"));
+        let one = render(
+            zh(),
+            &Note::error(kcodes::FENCE_UNMET).arg("missing", "env"),
+        );
         assert!(one.contains("环境白名单"), "{one}");
     }
 
@@ -366,7 +374,7 @@ mod tests {
     fn fence_mech_renders_reason_as_word() {
         let text = render(
             zh(),
-            &Note::error(codes::FENCE_MECH_UNAVAILABLE)
+            &Note::error(kcodes::FENCE_MECH_UNAVAILABLE)
                 .arg("reason", "win-profile")
                 .arg("detail", "：拒绝访问"),
         );
@@ -375,14 +383,14 @@ mod tests {
         assert!(!text.contains("win-profile"), "稳定 id 不进正文：{text}");
         let nofs = render(
             zh(),
-            &Note::error(codes::FENCE_MECH_UNAVAILABLE)
+            &Note::error(kcodes::FENCE_MECH_UNAVAILABLE)
                 .arg("reason", "no-fs")
                 .arg("detail", ""),
         );
         assert!(nofs.contains("本平台没有接入文件系统围栏"), "{nofs}");
         let broken = render(
             zh(),
-            &Note::error(codes::FENCE_MECH_BROKEN)
+            &Note::error(kcodes::FENCE_MECH_BROKEN)
                 .arg("reason", "install")
                 .arg("detail", "：e"),
         );

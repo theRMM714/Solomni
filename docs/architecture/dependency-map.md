@@ -14,21 +14,21 @@
 ```mermaid
 flowchart RL
   R0["环 0 · kernel"]
-  R1["环 1 · 纯<br/>6 个单元"]
+  R1["环 1 · 纯<br/>7 个单元"]
   R2["环 2 · 状态与机制<br/>22 个单元"]
   R3["环 3 · 用例<br/>9 个单元"]
-  R2 -->|"135 处 / 34 对"| R1
-  R3 -->|"139 处 / 20 对"| R1
+  R2 -->|"144 处 / 38 对"| R1
+  R3 -->|"140 处 / 21 对"| R1
   R3 -->|"654 处 / 88 对"| R2
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
-| 环 2 · 状态与机制 | 环 1 · 纯 | 34 | 135 |
-| 环 3 · 用例 | 环 1 · 纯 | 20 | 139 |
+| 环 2 · 状态与机制 | 环 1 · 纯 | 38 | 144 |
+| 环 3 · 用例 | 环 1 · 纯 | 21 | 140 |
 | 环 3 · 用例 | 环 2 · 状态与机制 | 88 | 654 |
 
-> 3 种跨环边、142 对单元、928 处引用；本段由 `tests/gates/structure/layers.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨环边、147 对单元、938 处引用；本段由 `tests/gates/structure/layers.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-rings -->
 
 ## 二、同环：没有层，只有先后
@@ -130,6 +130,8 @@ flowchart RL
 | `provision` | `exec_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 4 |
 | `provision` | `layout` | 环 2 · 状态与机制 → 环 1 · 纯 | 4 |
 | `tools` | `tool_names` | 环 2 · 状态与机制 → 环 1 · 纯 | 4 |
+| `tools` | `receipt` | 环 2 · 状态与机制 → 环 1 · 纯 | 4 |
+| `agentloop` | `receipt` | 环 2 · 状态与机制 → 环 1 · 纯 | 3 |
 | `tools` | `registry_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 3 |
 | `turn_state` | `registry_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 3 |
 | `vm` | `exec_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 3 |
@@ -140,6 +142,7 @@ flowchart RL
 | `assets` | `layout` | 环 2 · 状态与机制 → 环 1 · 纯 | 1 |
 | `catalog` | `layout` | 环 2 · 状态与机制 → 环 1 · 纯 | 1 |
 | `content` | `layout` | 环 2 · 状态与机制 → 环 1 · 纯 | 1 |
+| `i18n` | `receipt` | 环 2 · 状态与机制 → 环 1 · 纯 | 1 |
 | `llm` | `registry_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 1 |
 | `residents` | `exec_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 1 |
 | `sandbox` | `registry_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 1 |
@@ -149,6 +152,7 @@ flowchart RL
 | `tools` | `permission` | 环 2 · 状态与机制 → 环 1 · 纯 | 1 |
 | `versions` | `tool_names` | 环 2 · 状态与机制 → 环 1 · 纯 | 1 |
 | `versions` | `permission` | 环 2 · 状态与机制 → 环 1 · 纯 | 1 |
+| `vm` | `receipt` | 环 2 · 状态与机制 → 环 1 · 纯 | 1 |
 | `vm` | `registry_model` | 环 2 · 状态与机制 → 环 1 · 纯 | 1 |
 | `vm` | `permission` | 环 2 · 状态与机制 → 环 1 · 纯 | 1 |
 | `vmstore` | `layout` | 环 2 · 状态与机制 → 环 1 · 纯 | 1 |
@@ -242,6 +246,7 @@ flowchart RL
 | `turn` | `prompt` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |
 | `work` | `llm` | 环 3 · 用例 → 环 2 · 状态与机制 | 2 |
 | `collab` | `i18n` | 环 3 · 用例 → 环 2 · 状态与机制 | 1 |
+| `collab` | `receipt` | 环 3 · 用例 → 环 1 · 纯 | 1 |
 | `lifecycle` | `catalog` | 环 3 · 用例 → 环 2 · 状态与机制 | 1 |
 | `lifecycle` | `transcript` | 环 3 · 用例 → 环 2 · 状态与机制 | 1 |
 | `lifecycle` | `agentloop` | 环 3 · 用例 → 环 2 · 状态与机制 | 1 |
@@ -263,7 +268,7 @@ flowchart RL
 | `work` | `prompt` | 环 3 · 用例 → 环 2 · 状态与机制 | 1 |
 | `work` | `tools` | 环 3 · 用例 → 环 2 · 状态与机制 | 1 |
 
-> 142 对跨环边；方向一律向内（外层 → 内层），向上与同环逆序由 `tests/gates/structure/layers.js` 判红，本表只记现状。
+> 147 对跨环边；方向一律向内（外层 → 内层），向上与同环逆序由 `tests/gates/structure/layers.js` 判红，本表只记现状。
 <!-- END:dependency-cross -->
 
 ## 检查

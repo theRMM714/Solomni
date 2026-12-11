@@ -3,12 +3,13 @@
 //! 不管：遍历与剪枝机制（`ignore` 与 `Rules` 在 `src/units/business/tools/detail/sys_io.rs` 的 `SysIo::walk`）、结果预算规则（`src/units/business/tools/domain/budget.rs`）、工具面发放（`systools/tools.yaml`）。
 //! 联动：`src/units/business/tools/service/systool.rs` 验参后调 `run`；过滤规则来自 `src/units/business/workbench/domain/filter.rs`，IO 走 `SysIo` 端口。
 
-use crate::kernel::api::note::{Note, codes};
+use crate::kernel::api::note::Note;
 use crate::units::business::i18n::api::{Lang, render};
 use crate::units::business::tools::api::ResultBudget;
 use crate::units::business::tools::domain::systool::*;
 use crate::units::business::tools::ports::{SysIo, WalkOpts};
 use crate::units::business::workbench::api::{Area, Bench, WORKIGNORE_SEED};
+use crate::units::pure::receipt::api as codes;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
