@@ -4,7 +4,7 @@
 //!   会话级的围栏要求（那由会话创建时选的执行环境策略决定）。
 //! 联动：`src/main.rs` 在装配后调用；`entry/web.rs` 读 `FenceReport`；`docs/` 的围栏说明。
 
-use crate::kernel::api::view_drive::{
+use crate::units::business::viewdrive::api::{
     ViewLetterChange, view_drive_enabled, view_drive_reserve_letter,
 };
 use std::io::{BufRead, Write};

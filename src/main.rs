@@ -76,17 +76,17 @@ fn early_exit(flags: &presentation::cli::argv::Flags) -> Option<i32> {
 
 /// 目的：分配本实例的视图盘。返回「真的分配了」——真才在退出时释放。
 fn view_drive_begin(root: &Path) -> bool {
-    kernel::api::view_drive::view_drive_begin(root)
+    units::business::viewdrive::api::view_drive_begin(root)
 }
 
 /// 目的：只清扫视图盘的崩溃残留（不分配盘符）：每次启动都跑一遍，别让死登记与残留映射越积越多。
 fn view_drive_sweep(root: &Path) {
-    let _ = kernel::api::view_drive::view_drive_sweep(root);
+    let _ = units::business::viewdrive::api::view_drive_sweep(root);
 }
 
 /// 目的：退出时注销本进程的视图盘登记（最后一个使用者才真撤映射）。
 fn view_drive_release(root: &Path) {
-    kernel::api::view_drive::view_drive_release(root);
+    units::business::viewdrive::api::view_drive_release(root);
 }
 
 /// 目的：本进程的视图盘租约——正常退出与 panic 展开离开作用域时都撤掉盘符，不留可见残留。
@@ -1161,7 +1161,7 @@ mod prelude_tests {
         view_drive_sweep(&root);
         view_drive_release(&root);
         assert!(
-            kernel::api::view_drive::view_codec().is_none(),
+            units::business::viewdrive::api::view_codec().is_none(),
             "没有视图盘就没有编码器"
         );
     }

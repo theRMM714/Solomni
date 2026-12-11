@@ -28,4 +28,3 @@ pub mod reveal;
 pub mod run;
 pub mod tty;
 pub mod types;
-pub mod view_drive;

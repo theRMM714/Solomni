@@ -6,8 +6,8 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::kernel::contracts::types::ViewLetterChange;
 use crate::kernel::ports::PathCodec;
+use crate::units::business::viewdrive::domain::ViewLetterChange;
 
 /// 目的：非 Windows 没有视图盘：不分配。
 pub(super) fn begin(_root: &Path) -> bool {

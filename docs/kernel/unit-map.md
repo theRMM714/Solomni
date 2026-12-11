@@ -98,12 +98,6 @@
 | `src/kernel/detail/session.rs` | 长驻外部进程机制（门面）：守门进程长跑、按行收发、关闭杀树、进程账登记与注销；平台围栏准备在 `src/kernel/detail/session/{windows,unix}.rs`，实现 `SessionHost` |
 | `src/kernel/detail/session/windows.rs` | `session` 的 Windows 后端：常驻服务拉起前的容器围栏准备 |
 | `src/kernel/detail/session/unix.rs` | `session` 的非 Windows 后端：没有容器围栏准备 |
-| `src/kernel/detail/view_drive.rs` | 视图盘模块门面：只有 Windows 有实现（`src/kernel/detail/view_drive/windows.rs`），其余平台为空模块 |
-| `src/kernel/detail/view_drive/windows.rs` | 视图盘的 Windows 实现：产品根映射成实例独占盘符、宿主与视图路径互译、按「pid + 进程创建时刻」登记归属与退出释放；预留字母（`reserved`）首次分配即落盘、之后每次启动复用——容器内生成的 `venv` / `node_modules` 把盘符写进了自己的文件，字母必须先于产物定死；换字母只由 `reserve_view_letter` 显式发起（目标字母被占就报错，不静默换），换过把工作区里（agent 私沙与产品内共享区）的 `.venv` / `venv` / `node_modules` 改名成 `<原名>.stale-<旧字母>` 待重建（版本库 `.work` 不碰）；归属已死（pid 被复用 / 创建时刻对不上 / 记录缺归属证据）与失效登记（映射已不在 / 目标不匹配 / 无人使用）在启动清扫与 `--fence-clean` 里摘掉，条目清空但 `reserved` 还在就保留记录文件 |
-| `src/kernel/detail/view_drive/windows/tests.rs` | 视图盘用例：盘符与路径互译、记录台账的清扫与归属判死、盘符写法归一、换字母时把工作区里容器生成的环境改名待重建（版本库不碰、会话盘不在扫描范围）（`#[cfg(test)] mod tests;` 指向） |
-| `src/kernel/detail/view_drive_lifecycle.rs` | 视图盘生命周期门面：开关（`enabled`）、字母预留（`reserve_letter` 与 `ViewLetterChange`）、分配、清扫、释放与路径编解码；按平台选中 `src/kernel/detail/view_drive_lifecycle/{windows,unix}.rs` |
-| `src/kernel/detail/view_drive_lifecycle/windows.rs` | 视图盘生命周期的 Windows 后端：逃生口、真分配与释放、控制台终止（Ctrl+C / 关窗 / 注销 / 关机）时的退出清理 |
-| `src/kernel/detail/view_drive_lifecycle/unix.rs` | 视图盘生命周期的非 Windows 后端：开关恒关、没有字母可预留（`Err`）、不分配、编解码恒 `None` |
 | `src/kernel/detail/confine.rs` | 围栏**实现**门面：`trait Confine`（`capability` / `verify` / `effective_paths` / `local_relay` / `local_relay_reason` / `run`）与平台后端选择（Windows 另有自己的 `prepare_fence` 授权入口，不属于跨平台契约）——上层只认计划，平台差异全在四个实现里；`local_relay_reason` 只出稳定 id，句子在 `locales/zh-CN.ftl` 的 `enum-reason-*`；另含 `FenceHost` 释放适配（台账动作在 `src/kernel/detail/ledger.rs`） |
 | `src/kernel/detail/confine/job.rs` | 守门进程的围栏作业：`FenceJob` 的 JSON 形态、启动命令（`launcher`）与执行转交（`run_fenced`）；策略由调用方传入；`NetPolicy::Local` 在 `local_relay()` 为假的平台上在这里拒绝执行 |
 | `src/kernel/detail/confine/report.rs` | 守门进程 → 父进程的结构化回报协议：一条事件一行 JSON（`v` 版本 + `e` 事件名），`degraded` / `refused` 带 piece（fs / net / tree）与闭集 cause，`exec` 是「命令真的跑过」的唯一凭据；读侧忽略未知成员与事件、版本不符即跳过；两侧端点 `Sink`（守门进程写）与 `Channel`（父进程读写）的载体按平台在 `src/kernel/detail/confine/report/{unix,windows}.rs` |
@@ -121,7 +115,6 @@
 | `src/kernel/detail/confine/windows/tests.rs` | Windows 围栏真机探针的父模块：共享夹具（`expect_granted` / `dump_aces` / `acl_round_trip` / `discard` / `container_diag` / `node_runs`）与 `container` / `grant` / `workspace` 三个用例族子模块声明 |
 | `src/kernel/detail/confine/windows/tests/container.rs` | 容器内真机往返用例族：叶子读得到写得到、父目录内容列不到、模块只读、绝对路径程序、按次临时目录与并发隔离 |
 | `src/kernel/detail/confine/windows/tests/grant.rs` | 围栏授权用例族：落点清单与 STAT 祖先、权限位覆盖、写后核对、台账归属与撤销、失败回滚、完整性标签挡写 |
-| `src/kernel/detail/confine/windows/tests/workspace.rs` | 视图盘用例：容器 cwd 落在映射盘符 |
 | `src/kernel/detail/container.rs` | 容器身份与容器内启动的门面：内部协议旗 `RELAY_FLAG` 只有这一处字面量；Windows 落 AppContainer（`src/kernel/detail/container/windows.rs`）、Linux 落 netns（`src/kernel/detail/container/linux.rs`），没这套机制的平台走 `src/kernel/detail/container/other.rs` 的如实拒绝；中继里不分平台的那部分在 `src/kernel/detail/container/relay.rs` |
 | `src/kernel/detail/container/linux.rs` | Linux 的容器面：进 netns（先试裸 `CLONE_NEWNET`，无特权再叠 `CLONE_NEWUSER` 并写**一次** id 映射——映射文本必须在 `unshare` 之前算，之后 `geteuid()` 回的是溢出号）、用原生 `ioctl` 拉起回环、绑完端口再 `capset` 丢能力；中继进程绑 `127.0.0.2:<端口>`、起命令、按帧双向转发；宿主事实走 `/proc`（`net/tcp` 的 LISTEN inode → `/*/fd` 找 pid、`/*/stat` 取父、`/*/exe` 取镜像）；`relay_available()` 在 fork 出的子进程里自检「本机建不建得出 netns」 |
 | `src/kernel/detail/container/other.rs` | 没有容器面的平台的占位（macOS 与其余）：回环中继入口如实拒绝（`FENCE_FAILED`），不假装有容器 |

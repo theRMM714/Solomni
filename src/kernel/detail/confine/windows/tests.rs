@@ -14,9 +14,6 @@ pub(crate) fn expect_granted(prep: &FencePrep, what: &str) {
 mod container;
 #[cfg(test)]
 mod grant;
-#[cfg(test)]
-mod workspace;
-
 /// 目的：本产品能力 SID 的**可释放**形式——用例沿用 free_sid 收尾，不必各自持有派生出的字节缓冲。
 pub(crate) fn product_sid() -> Result<PSID, String> {
     let owned = product_capability_sid()?;

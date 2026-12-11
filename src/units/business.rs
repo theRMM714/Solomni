@@ -22,6 +22,7 @@ pub mod transcript;
 pub mod turn;
 pub mod turn_state;
 pub mod versions;
+pub mod viewdrive;
 pub mod vm;
 pub mod work;
 pub mod workbench;

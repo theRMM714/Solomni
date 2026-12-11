@@ -15,7 +15,7 @@
 flowchart RL
   R0["环 0 · kernel"]
   R1["环 1 · 纯<br/>5 个单元"]
-  R2["环 2 · 状态与机制<br/>20 个单元"]
+  R2["环 2 · 状态与机制<br/>21 个单元"]
   R3["环 3 · 用例<br/>9 个单元"]
   R2 -->|"116 处 / 26 对"| R1
   R3 -->|"125 处 / 18 对"| R1
@@ -67,6 +67,7 @@ flowchart RL
 | 环 2 · 状态与机制 | `residents` | `catalog` | 3 |
 | 环 2 · 状态与机制 | `turn_state` | `llm` | 3 |
 | 环 2 · 状态与机制 | `vm` | `catalog` | 3 |
+| 环 2 · 状态与机制 | `agentloop` | `viewdrive` | 2 |
 | 环 2 · 状态与机制 | `session_model` | `transcript` | 2 |
 | 环 2 · 状态与机制 | `tools` | `catalog` | 2 |
 | 环 2 · 状态与机制 | `tools` | `prompt` | 2 |
@@ -76,6 +77,7 @@ flowchart RL
 | 环 2 · 状态与机制 | `catalog` | `sandbox` | 1 |
 | 环 2 · 状态与机制 | `prompt` | `assets` | 1 |
 | 环 2 · 状态与机制 | `sandbox` | `vmstore` | 1 |
+| 环 2 · 状态与机制 | `sandbox` | `viewdrive` | 1 |
 | 环 2 · 状态与机制 | `session_model` | `assets` | 1 |
 | 环 2 · 状态与机制 | `tools` | `assets` | 1 |
 | 环 2 · 状态与机制 | `transcript` | `llm` | 1 |
@@ -103,7 +105,7 @@ flowchart RL
 | 环 3 · 用例 | `runtime` | `collab` | 1 |
 | 环 3 · 用例 | `work` | `turn` | 1 |
 
-> 64 对同环边；同环没有层，只有先后（rank 由这些边现算），所以这张表就是 rank 的原料。
+> 66 对同环边；同环没有层，只有先后（rank 由这些边现算），所以这张表就是 rank 的原料。
 <!-- END:dependency-same -->
 
 ## 三、跨环：每条边都要向内

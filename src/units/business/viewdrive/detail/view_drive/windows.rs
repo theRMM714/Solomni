@@ -17,8 +17,8 @@
 //!   （同用户的所有进程都看得见），因此守门进程只调 attach_view_drive 读记录、校验映射，不重复登记。
 
 use crate::kernel::contracts::fence::FencePlan;
-use crate::kernel::contracts::types::ViewLetterChange;
 use crate::kernel::ports::PathCodec;
+use crate::units::business::viewdrive::domain::ViewLetterChange;
 use serde::{Deserialize, Serialize};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -99,6 +99,7 @@ impl ViewDrive {
 
     /// 目的：测试用构造：只造一个读写路径的视图对象，不碰盘符映射。
     #[cfg(test)]
+    #[allow(dead_code, reason = "测试夹具：只在 Windows 视图盘用例里按需取")]
     pub(crate) fn for_test(letter: &str, root: &Path) -> ViewDrive {
         ViewDrive {
             letter: letter.to_string(),
@@ -245,7 +246,7 @@ fn normalize_letter(raw: &str) -> Result<String, String> {
 
 /// 目的：视图盘记录目录（`data/state`）——kernel 机制一律持产品安装根，介质子路径只在 layout 拼。
 fn state_dir(root: &Path) -> PathBuf {
-    crate::kernel::domain::layout::state(root)
+    crate::kernel::api::layout::state(root)
 }
 
 fn record_path(root: &Path) -> PathBuf {
@@ -276,9 +277,10 @@ fn lock_view_within(root: &Path, wait: std::time::Duration) -> Result<ViewGuard,
     let proc = VIEW_MUTEX
         .lock()
         .map_err(|_| "视图盘记录进程内锁已被毒化".to_string())?;
-    std::fs::create_dir_all(state_dir(root)).map_err(|e| format!("建记录目录失败：{}", e))?;
+    crate::kernel::api::fs::ensure_dir(&state_dir(root))
+        .map_err(|e| format!("建记录目录失败：{}", e))?;
     // 跨进程那半是内核的文件锁契约；等多久是本模块自己的策略。
-    let file = crate::kernel::detail::lock::lock_within(&lock_path(root), wait, "视图盘记录")?;
+    let file = crate::kernel::api::lock::lock_within(&lock_path(root), wait, "视图盘记录")?;
     Ok(ViewGuard {
         _proc: proc,
         _file: file,
@@ -296,15 +298,20 @@ fn load_record(root: &Path) -> Record {
 /// 约束：调用方必须已持有 lock_view；文件本来就不存在时删除不算错。
 fn save_record(root: &Path, record: &Record) -> Result<(), String> {
     if record.reserved.is_none() && record.entries.is_empty() {
-        return match std::fs::remove_file(record_path(root)) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(format!("删视图盘记录失败：{}", e)),
-        };
+        return crate::kernel::api::fs::remove_tree(&record_path(root))
+            .map_err(|e| format!("删视图盘记录失败：{}", e));
     }
-    std::fs::create_dir_all(state_dir(root)).map_err(|e| format!("建记录目录失败：{}", e))?;
+    crate::kernel::api::fs::ensure_dir(&state_dir(root))
+        .map_err(|e| format!("建记录目录失败：{}", e))?;
     let text = serde_json::to_string_pretty(record).map_err(|e| e.to_string())?;
-    std::fs::write(record_path(root), text).map_err(|e| e.to_string())
+    crate::kernel::api::fs::write(
+        None,
+        &record_path(root),
+        text.as_bytes(),
+        crate::kernel::api::fs::Expect::Any,
+    )
+    .map(|_| ())
+    .map_err(|e| e.to_string())
 }
 
 /// 目的：清扫后留下的条目，以及要撤掉的盘符映射（盘符 + 记录的根，撤映射时用它做精确匹配）。
@@ -534,11 +541,11 @@ mod imp {
         if user.pid == 0 || user.created == 0 {
             return false;
         }
-        match crate::kernel::detail::procs::created(user.pid) {
+        match crate::kernel::api::procs::created(user.pid) {
             Some(created) => created == user.created,
             None => !matches!(
-                crate::kernel::detail::procs::presence(user.pid),
-                crate::kernel::detail::procs::Presence::Dead
+                crate::kernel::api::procs::presence(user.pid),
+                crate::kernel::api::procs::Presence::Dead
             ),
         }
     }
@@ -547,7 +554,7 @@ mod imp {
     /// 约束：读不到自己的创建时刻说明查询链路坏了；此时登记只会写一条清扫时判不出的记录，直接报错。
     pub(super) fn self_owner() -> Result<User, String> {
         let pid = std::process::id();
-        match crate::kernel::detail::procs::created(pid) {
+        match crate::kernel::api::procs::created(pid) {
             Some(created) if created != 0 => Ok(User { pid, created }),
             _ => Err("读不到本进程创建时刻，无法登记视图盘归属（映射不做无主登记）".to_string()),
         }
@@ -896,7 +903,7 @@ const VERSION_STORE: &str = ".work";
 fn retire_generated_envs(root: &Path, old: &str) -> Vec<String> {
     /// 覆盖 `workspaces/<工作区>/trees/<树>/<agent>/<项目>/.venv` 这类深度，多留一层余量。
     const ENV_SCAN_DEPTH: usize = 7;
-    let workspaces = crate::kernel::domain::layout::workspaces(root);
+    let workspaces = crate::kernel::api::layout::workspaces(root);
     let tag = old.trim_end_matches(':').to_ascii_lowercase();
     let mut out = Vec::new();
     let mut stack = vec![(workspaces.clone(), 1usize)];
@@ -920,7 +927,7 @@ fn retire_generated_envs(root: &Path, old: &str) -> Vec<String> {
                 .any(|known| known.eq_ignore_ascii_case(&name))
             {
                 let target = stale_name(&dir, &name, &tag);
-                match std::fs::rename(entry.path(), &target) {
+                match crate::kernel::api::fs::move_file(&entry.path(), &target) {
                     Ok(()) => out.push(
                         target
                             .strip_prefix(&workspaces)

@@ -27,8 +27,6 @@ pub mod space;
 pub mod tty;
 pub mod unpack;
 pub mod user_path;
-pub mod view_drive;
-pub mod view_drive_lifecycle;
 
 pub use file_log::FileLog;
 pub use host_probe::HostProbeAdapter;

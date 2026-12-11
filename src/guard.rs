@@ -356,7 +356,7 @@ pub fn fence_clean(root: &std::path::Path) -> i32 {
     // 视图盘是 Windows 独有的盘符映射：崩溃残留的映射与登记也在这次清扫里回收，
     // 不必等下一个实例启动时才被顺手清掉（否则 --fence-clean 之后盘符还挂着）。
     if crate::kernel::api::platform::IS_WINDOWS {
-        let reclaimed = crate::kernel::api::view_drive::view_drive_sweep(root);
+        let reclaimed = crate::units::business::viewdrive::api::view_drive_sweep(root);
         lines.push(match reclaimed {
             0 => render(
                 Lang::source(),
