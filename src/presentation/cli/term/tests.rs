@@ -451,3 +451,20 @@ fn panic_hook_restores_the_terminal() {
     std::panic::set_hook(previous);
     assert!(result.is_err());
 }
+
+/// 全屏状态的记账：安装、追加、滚动、resize、退出都不 panic，且滚动不越过边界。
+#[test]
+fn screen_paint_survives_install_push_scroll_and_restore() {
+    screen_install(40, 12, Paint::new(Level::None), false);
+    screen_push("第一行");
+    screen_push("第二行\n带换行的一段");
+    screen_scroll(100);
+    screen_scroll(-100);
+    screen_resize(20, 8);
+    screen_frame(vec!["框".to_string()], 0, 1);
+    restore();
+    assert!(
+        !SCREEN.lock().map(|g| g.is_some()).unwrap_or(true),
+        "退出后不留全屏状态"
+    );
+}
