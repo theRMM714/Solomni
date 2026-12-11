@@ -13,7 +13,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `src/kernel.rs` | 地基库的入口与公开面：`contracts` / `api` / `ports` / `domain` / `detail` 五个子模块的形状声明 |
-| `src/kernel/api.rs` | 地基库对外面的入口：只声明 `api/` 下的面模块。面按**对外概念**切（`fence` / `note` / `run` / `types` / `clock` / `fs` / `host_probe` / `i18n` / `locus` / `process` / `procs` / `reveal` / `lock` / `view_drive` / `actor` / `jobs` / `layout` / `name` / `net` / `path` / `platform` / `hash` / `budget` / `path_bridge` / `tty`），每个面只做重导出、不定义条目；能力与装配层经 `api::<面>` 取用，内核内部直取所属机制（见 [README](README.md) 的「六、对外面」） |
+| `src/kernel/api.rs` | 地基库对外面的入口：只声明 `api/` 下的面模块。面按**对外概念**切（`fence` / `note` / `run` / `types` / `clock` / `fs` / `host_probe` / `i18n` / `locus` / `process` / `procs` / `reveal` / `lock` / `view_drive` / `actor` / `jobs` / `layout` / `name` / `net` / `path` / `platform` / `hash` / `path_bridge` / `tty`），每个面只做重导出、不定义条目；能力与装配层经 `api::<面>` 取用，内核内部直取所属机制（见 [README](README.md) 的「六、对外面」） |
 | `src/kernel/api/admit.rs` | 并发准入的对外面：重导出单元要用到的 `Limits` / `Lane` / `Wait` / `Permit` 与 `install` / `acquire_outbound` / `snapshot`；进程与回环的名额不从这里取（内核机制在调用点内部取） |
 | `src/kernel/ports.rs` | 全项目共享的机制端口：`Log` / `PathCodec` / `AskUser` / `ToolHandler` / `HostProbe` / `ProcessRunner` / `SessionHost` / `FenceHost` / `FenceGate` / `UserPath` 的 trait 定义与它们的纯数据形态（含 `ShellRun` 的 `gate`、用户 PATH 的 `PathValue`） |
 | `src/kernel/contracts.rs` | 跨层共享形状的入口：`fence` / `note` / `run` / `types` 四个子模块声明 |
@@ -24,7 +24,6 @@
 | `src/kernel/domain/actor.rs` | 命令队列（`Actor<S>`）：把一份核心状态搬到它自己的线程上，命令按到达顺序逐条执行，一条命令 panic 不带走整个核心；线程退出与 panic 都落日志。不含命令的业务语义 |
 | `src/kernel/domain/hash.rs` | 内容指纹 SHA-256：增量实现（`Sha256` / `content_hash` / `is_content_hash`），共享区内容寻址与运行包/素材指纹的唯一键（纯逻辑，对外经 `api::hash`） |
 | `src/kernel/domain/fs.rs` | 文件事务的纯形状：`Expect`（`Any` / `Absent` / `Version`）、`Fault`（稳定码 `FS_*` + 中文原因）与失败码常量；事务本身在 `src/kernel/detail/fs.rs`（对外经 `api::fs`） |
-| `src/kernel/domain/budget.rs` | 工具回执预算：`ResultBudget`（`full` / `for_batch` / `pressure` / `exhausted`）、`Continuation`（`Command` / `Read`）、`cap_result_with` 与 `MAX_RESULT_CHARS` / `MIN_RESULT_CHARS` 等常量；按行边界截断、留一行预算说明（纯逻辑，对外经 `api::budget`） |
 | `src/kernel/domain/path_bridge.rs` | 路径方言桥：`PathDialect`（`Posix` / `Windows`）与 `PathBridge`（`for_session` / `to_guest` / `round_trips`），把宿主路径与客机路径互译（POSIX 镜像 `/solomni-host`、Windows 镜像 `C:\solomni-host` 与 UNC 段）；虚拟机的路径书写与宿主的视图路径共用这一份（纯逻辑，对外经 `api::path_bridge`） |
 | `src/kernel/domain/fence.rs` | 沙箱策略对机制的要求与本次模式（`SandboxRequirements` / `SandboxMode`）、按次租约生成：纯机制 |
 | `src/kernel/domain/path.rs` | 路径的对外书写形式（门面）：把路径统一写成 `/` 分隔的字符串；拆出 UNC 的 server / share，并给出落点身份 `Locus` 的键；平台实现在 `src/kernel/domain/path/windows.rs` / `src/kernel/domain/path/unix.rs` |

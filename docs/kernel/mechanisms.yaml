@@ -42,7 +42,6 @@ contracts/types: 2
 detail/fs: 2
 
 # 第 3 层
-domain/budget: 3
 domain/jobs: 3
 ports: 3
 

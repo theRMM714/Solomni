@@ -9,8 +9,9 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/units/pure/exec_model/api.rs` | 入站面：重导出 `Side` / `TargetSpec` / `JobState` / `FixKind` / `Fix` / `FixStep` / `Fixer` / `Requirement` / `Readiness` / `Machine`（其它单元与呈现层只准用这里） |
-| `src/units/pure/exec_model/domain.rs` | 纯定义的入口：声明 `exec_selection` / `job` / `need` 三个概念子模块 |
+| `src/units/pure/exec_model/api.rs` | 入站面：重导出 `Side` / `TargetSpec` / `JobState` / `FixKind` / `Fix` / `FixStep` / `Fixer` / `Requirement` / `Readiness` / `Machine`，以及回执预算 `ResultBudget` / `Continuation` / `cap_result` / `cap_result_with` / `MAX_RESULT_CHARS` / `MIN_RESULT_CHARS`（其它单元与呈现层只准用这里） |
+| `src/units/pure/exec_model/domain/budget.rs` | 送回模型前的回执预算：`ResultBudget`（`full` / `for_batch` / `pressure` / `exhausted`）、`Continuation`（`Command` / `Read`）、`cap_result_with`（head+tail 截断并留说明）与 16k / 1k 上下限；纯逻辑，不做 IO |
+| `src/units/pure/exec_model/domain.rs` | 纯定义的入口：声明 `budget` / `exec_selection` / `job` / `need` 四个概念子模块 |
 | `src/units/pure/exec_model/domain/exec_selection.rs` | `Side`（`host` / `guest` 哪一侧）与 `TargetSpec`（侧 + 客机名 + 能力定版；由执行环境事实派生，不落盘） |
 | `src/units/pure/exec_model/domain/job.rs` | `JobState`：长任务进度快照（`running` / `seq` / `lines` / `error`） |
 | `src/units/pure/exec_model/domain/need.rs` | 前置条件与补齐的统一形状：`Requirement`（`id` / `label` / `met` / `detail` / `fix`）、`Fix`（`kind` = download / choose / host_setting / none；`summary` / `deps` / `consent`）、`Readiness`、`Machine`（含未登记策略的 `absent`）、`FixStep`（补齐清单一步）与 `Fixer`（`plan` / `start`） |

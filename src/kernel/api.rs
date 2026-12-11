@@ -5,7 +5,6 @@
 
 pub mod actor;
 pub mod admit;
-pub mod budget;
 pub mod clock;
 pub mod env;
 pub mod fence;
