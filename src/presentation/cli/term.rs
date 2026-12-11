@@ -8,13 +8,18 @@ use super::theme::{self, Ink, Level, Paint};
 use super::width;
 use crate::kernel::api::tty::{self, Stream};
 use crate::units::business::terminal::api::{Editor, Key, Step};
-use crossterm::cursor::{MoveDown, MoveToColumn, MoveUp, Show};
+#[cfg(test)]
+use crossterm::cursor::{MoveDown, MoveToColumn, MoveUp};
+use crossterm::cursor::{MoveTo, Show};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm::execute;
 use crossterm::style::ResetColor;
-use crossterm::terminal::{Clear, ClearType, disable_raw_mode, enable_raw_mode};
+use crossterm::terminal::{
+    Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
+};
 use std::cell::RefCell;
 use std::io::{self, Write};
+use std::sync::Mutex;
 
 const WORDMARK: [&str; 7] = [
     " ███   ███  █      ███  █   █ █   █ █████",
@@ -79,6 +84,213 @@ struct Ui {
     anim: bool,
 }
 
+/// 目的：全屏渲染的唯一状态：转录的物理行、滚动位置、底部输入框与活状态行。
+/// 约束：跨线程共享（输出可能来自后台线程）；锁只罩一次绘制，锁内不做 IO 以外的等待。
+struct Screen {
+    cols: usize,
+    rows: usize,
+    /// 转录的逻辑行（已上色）：resize 时按新宽度重新折行。
+    lines: Vec<String>,
+    /// 逻辑行按当前宽度折出来的物理行。
+    physical: Vec<String>,
+    /// 从末尾往回滚了多少物理行；0 = 跟随最新输出。
+    scroll: usize,
+    /// 底部输入框这一块的行（已上色、已补齐）。
+    frame: Vec<String>,
+    /// 输入行在 frame 里的下标。
+    input_row: usize,
+    /// 光标在屏幕上的列。
+    cursor_col: usize,
+    /// 生成中的活状态行（画在输入框上方）。
+    live: String,
+    paint: Paint,
+    ascii: bool,
+}
+
+static SCREEN: Mutex<Option<Screen>> = Mutex::new(None);
+
+/// 目的：全屏渲染一次：转录区按滚动位置取窗口，底部画输入框与状态行，最后把光标放回输入行。
+fn repaint() {
+    let mut guard = match SCREEN.lock() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    let Some(screen) = guard.as_mut() else {
+        return;
+    };
+    let mut out = io::stdout();
+    let live_rows = usize::from(!screen.live.is_empty());
+    let body = screen
+        .rows
+        .saturating_sub(screen.frame.len() + live_rows)
+        .max(1);
+    let end = screen
+        .physical
+        .len()
+        .saturating_sub(screen.scroll.min(screen.physical.len()));
+    let start = end.saturating_sub(body);
+    for row in 0..body {
+        let idx = start + row;
+        let text = if idx < end {
+            screen.physical[idx].clone()
+        } else {
+            String::new()
+        };
+        let text = if screen.ascii { fold(&text) } else { text };
+        let _ = execute!(out, MoveTo(0, row as u16), Clear(ClearType::CurrentLine));
+        let _ = write!(out, "{}", width::clip(&text, screen.cols));
+    }
+    let mut row = body;
+    if live_rows == 1 {
+        let text = screen.paint.paint(
+            Ink::Dim,
+            &width::cut(&screen.live, screen.cols.saturating_sub(1)),
+        );
+        let _ = execute!(out, MoveTo(0, row as u16), Clear(ClearType::CurrentLine));
+        let _ = write!(out, "{}", width::clip(&text, screen.cols));
+        row += 1;
+    }
+    for line in &screen.frame {
+        let text = if screen.ascii {
+            fold(line)
+        } else {
+            line.clone()
+        };
+        let _ = execute!(out, MoveTo(0, row as u16), Clear(ClearType::CurrentLine));
+        let _ = write!(out, "{}", width::clip(&text, screen.cols));
+        row += 1;
+    }
+    let cursor_row = body + live_rows + screen.input_row;
+    let cursor_col = screen.cursor_col.min(screen.cols.saturating_sub(1));
+    let _ = execute!(out, MoveTo(cursor_col as u16, cursor_row as u16), Show);
+    let _ = out.flush();
+}
+
+/// 目的：往转录区追加一行（逻辑行），按当前宽度折行后跟随到末尾并重绘。
+fn screen_push(text: &str) -> bool {
+    {
+        let mut guard = match SCREEN.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let Some(screen) = guard.as_mut() else {
+            return false;
+        };
+        let wrapped = width::wrap_ansi(text, screen.cols);
+        screen.lines.push(text.to_string());
+        screen.physical.extend(wrapped);
+        screen.scroll = 0;
+    }
+    repaint();
+    true
+}
+
+/// 目的：这次 resize 后按新宽度重排转录区（逻辑行还在，物理行重建）。
+fn screen_resize(cols: usize, rows: usize) {
+    {
+        let mut guard = match SCREEN.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let Some(screen) = guard.as_mut() else {
+            return;
+        };
+        screen.cols = cols;
+        screen.rows = rows;
+        screen.physical = screen
+            .lines
+            .iter()
+            .flat_map(|line| width::wrap_ansi(line, cols))
+            .collect();
+        screen.scroll = screen.scroll.min(screen.physical.len());
+    }
+    repaint();
+}
+
+/// 目的：进入全屏：切到备用屏并建好空状态（由 init 调用）。
+fn screen_install(cols: usize, rows: usize, paint_level: Paint, ascii: bool) {
+    let mut out = io::stdout();
+    let _ = execute!(out, EnterAlternateScreen, Show);
+    let _ = out.flush();
+    let mut guard = match SCREEN.lock() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    *guard = Some(Screen {
+        cols,
+        rows,
+        lines: Vec::new(),
+        physical: Vec::new(),
+        scroll: 0,
+        frame: Vec::new(),
+        input_row: 1,
+        cursor_col: 0,
+        live: String::new(),
+        paint: paint_level,
+        ascii,
+    });
+}
+
+/// 目的：panic 收尾：不等锁（可能正持有）就把屏幕恢复，避免把用户丢在备用屏。
+fn restore_panic() {
+    if let Ok(mut guard) = SCREEN.try_lock() {
+        *guard = None;
+    }
+    let mut out = io::stdout();
+    let _ = execute!(out, LeaveAlternateScreen, Show, ResetColor);
+    let _ = out.flush();
+}
+
+/// 目的：离开全屏：恢复原屏与颜色；可重复调用（没有全屏时无害）。
+pub(super) fn restore() {
+    {
+        let mut guard = match SCREEN.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if guard.is_none() {
+            return;
+        }
+        *guard = None;
+    }
+    let mut out = io::stdout();
+    let _ = execute!(out, LeaveAlternateScreen, Show, ResetColor);
+    let _ = out.flush();
+}
+
+/// 目的：把输入框这一块同步进全屏状态（内容由 Frame::view 生成）并重绘。
+fn screen_frame(rows: Vec<String>, input_row: usize, cursor_col: usize) {
+    {
+        let mut guard = match SCREEN.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let Some(screen) = guard.as_mut() else {
+            return;
+        };
+        screen.frame = rows;
+        screen.input_row = input_row;
+        screen.cursor_col = cursor_col;
+    }
+    repaint();
+}
+
+/// 目的：滚动转录区：正数往回滚，负数往最新处滚；到边界就不动。
+fn screen_scroll(delta: isize) {
+    {
+        let mut guard = match SCREEN.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let Some(screen) = guard.as_mut() else {
+            return;
+        };
+        let max = screen.physical.len();
+        let next = (screen.scroll as isize + delta).clamp(0, max as isize);
+        screen.scroll = next as usize;
+    }
+    repaint();
+}
 /// 目的：初始化终端会话；返回是否交互（否 = 老式逐行输入，输出保持机器可解析）。
 /// 参数：`plain` 强制纯文本；`anim` 为假时生成态只画静态帧。
 pub(super) fn init(plain: bool, anim: bool) -> bool {
@@ -99,6 +311,7 @@ pub(super) fn init(plain: bool, anim: bool) -> bool {
     });
     if tty {
         install_panic_restore();
+        screen_install(cols, rows, paint, ascii);
     }
     tty
 }
@@ -129,6 +342,7 @@ fn refresh_geometry() {
 /// 目的：尺寸变了就地记账：进行中的帧、下一次提示符与对话框都按新几何排版。
 fn resize(cols: usize, rows: usize) {
     let (cols, rows) = fit(cols, rows);
+    screen_resize(cols, rows);
     UI.with(|cell| {
         if let Some(ui) = cell.borrow_mut().as_mut() {
             ui.cols = cols;
@@ -267,6 +481,9 @@ pub(super) fn say(text: &str) {
         });
         return;
     }
+    if screen_push(text) {
+        return;
+    }
     println!("{}", text);
 }
 
@@ -349,10 +566,20 @@ pub(super) fn live(text: &str) {
     } else {
         text.to_string()
     };
-    let body = paint.paint(Ink::Dim, &width::cut(&text, cols.saturating_sub(1)));
-    let mut out = io::stdout();
-    let _ = write!(out, "\r\x1b[2K{}", body);
-    let _ = out.flush();
+    let _ = paint;
+    {
+        let mut guard = match SCREEN.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if let Some(screen) = guard.as_mut() {
+            screen.live = text;
+        } else {
+            return;
+        }
+    }
+    repaint();
+    let _ = cols;
 }
 
 /// 目的：清掉活状态行（事件要落到转录区之前调用；没有活状态行时无害）。
@@ -361,9 +588,16 @@ pub(super) fn live_clear() {
     if !tty {
         return;
     }
-    let mut out = io::stdout();
-    let _ = write!(out, "\r\x1b[2K");
-    let _ = out.flush();
+    {
+        let mut guard = match SCREEN.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if let Some(screen) = guard.as_mut() {
+            screen.live.clear();
+        }
+    }
+    repaint();
 }
 
 fn install_panic_restore() {
@@ -373,6 +607,7 @@ fn install_panic_restore() {
         let prev = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
             let _ = disable_raw_mode();
+            restore_panic();
             let _ = execute!(io::stdout(), Show, ResetColor);
             prev(info);
         }));
@@ -459,6 +694,12 @@ fn plain_ask(label: &str) -> Answer {
     }
 }
 
+/// 目的：把输入框的最新内容同步到全屏并重绘（输入、菜单、提示行、状态行都在这一份内容里）。
+fn show_frame(frame: &Frame<'_>, editor: &Editor, menu: &[MenuRow], sel: usize) {
+    let (rows, input_row, cursor) = frame.view(editor, menu, sel);
+    screen_frame(rows, input_row, cursor);
+}
+
 fn tty_ask(
     paint: &Paint,
     cols: usize,
@@ -481,7 +722,7 @@ fn tty_ask(
     let mut armed = false;
     // 上一帧菜单是按哪一行文字算出来的：只有文字变了才重算，否则 ↑↓ 的选择会被打回第一行。
     let mut asked = String::new();
-    frame.show(&mut out, &editor, &menu, sel);
+    show_frame(&frame, &editor, &menu, sel);
     let answer = loop {
         let ev = match event::read() {
             Ok(e) => e,
@@ -498,12 +739,20 @@ fn tty_ask(
                     }
                     // 第一下：只把提示行换成「再按一次」，输入框照旧能用。
                     frame.pressing = true;
-                    frame.show(&mut out, &editor, &menu, sel);
+                    show_frame(&frame, &editor, &menu, sel);
                     continue;
                 }
                 if armed {
                     armed = false;
                     frame.pressing = false;
+                }
+                if key == Key::PageUp {
+                    screen_scroll(10);
+                    continue;
+                }
+                if key == Key::PageDown {
+                    screen_scroll(-10);
+                    continue;
                 }
                 if menu.is_empty() {
                     match key {
@@ -561,20 +810,19 @@ fn tty_ask(
                         sel = 0;
                     }
                 }
-                frame.show(&mut out, &editor, &menu, sel);
+                show_frame(&frame, &editor, &menu, sel);
             }
             Step::Cancel => {
                 editor.clear();
                 menu.clear();
                 sel = 0;
                 asked.clear();
-                frame.show(&mut out, &editor, &menu, sel);
+                show_frame(&frame, &editor, &menu, sel);
             }
             Step::Submit => break Answer::Line(editor.commit()),
             Step::Interrupt => break Answer::Interrupt,
         }
     };
-    frame.erase(&mut out);
     let _ = disable_raw_mode();
     let _ = execute!(io::stdout(), Show, ResetColor);
     if let Answer::Line(text) = &answer {
@@ -624,6 +872,8 @@ fn translate(key: KeyEvent) -> Option<Key> {
         KeyCode::End => Some(Key::End),
         KeyCode::Up => Some(Key::Up),
         KeyCode::Down => Some(Key::Down),
+        KeyCode::PageUp => Some(Key::PageUp),
+        KeyCode::PageDown => Some(Key::PageDown),
         KeyCode::Enter => Some(Key::Enter),
         KeyCode::Tab => Some(Key::Tab),
         KeyCode::Esc => Some(Key::Escape),
@@ -641,7 +891,9 @@ struct Frame<'a> {
     kind: Quit,
     /// 会话里已经按过一下、正在等第二下：提示行换成确认语。
     pressing: bool,
+    #[cfg_attr(not(test), allow(dead_code))]
     ascii: bool,
+    #[cfg_attr(not(test), allow(dead_code))]
     drawn: bool,
 }
 
@@ -672,27 +924,9 @@ impl<'a> Frame<'a> {
         self.rows.saturating_sub(FIXED_ROWS + 1)
     }
 
-    fn write_line(&self, out: &mut impl Write, line: String) {
-        let line = if self.ascii { fold(&line) } else { line };
-        // 每行先回列首：raw mode 下 Unix 的 LF 不回车（cfmakeraw 关 OPOST），Windows 控制台才会补 CRLF。
-        let _ = write!(out, "\r{}\n", line);
-    }
-
-    fn erase(&mut self, out: &mut impl Write) {
-        if !self.drawn {
-            return;
-        }
-        let _ = execute!(
-            out,
-            MoveUp(1),
-            MoveToColumn(0),
-            Clear(ClearType::FromCursorDown)
-        );
-        self.drawn = false;
-    }
-
-    fn show(&mut self, out: &mut impl Write, editor: &Editor, menu: &[MenuRow], sel: usize) {
-        self.erase(out);
+    /// 目的：输入框这一块要画的全部行（已上色、已补齐到同一宽度）；全屏渲染与测试共用同一份内容。
+    /// 返回：行内容、输入行在其中的下标、光标在输入行里的列。
+    fn view(&self, editor: &Editor, menu: &[MenuRow], sel: usize) -> (Vec<String>, usize, usize) {
         let paint = self.paint;
         let total = self.cols.saturating_sub(1).max(24);
         let inner = total.saturating_sub(2);
@@ -707,29 +941,23 @@ impl<'a> Frame<'a> {
         let area = total.saturating_sub(6);
         let text = width::cut(&editor.line(), area);
         let padn = area.saturating_sub(width::cols(&text));
-        self.write_line(out, top);
-        self.write_line(
-            out,
-            format!(
-                "{} {}{}{}{}",
-                paint.paint(Ink::Line, "│"),
-                paint.paint(Ink::Ice, "› "),
-                paint.paint(Ink::Fg, &text),
-                " ".repeat(padn),
-                paint.paint(Ink::Line, " │")
-            ),
+        let input = format!(
+            "{} {}{}{}{}",
+            paint.paint(Ink::Line, "│"),
+            paint.paint(Ink::Ice, "› "),
+            paint.paint(Ink::Fg, &text),
+            " ".repeat(padn),
+            paint.paint(Ink::Line, " │")
         );
-        self.write_line(
-            out,
-            format!(
-                "{}{}",
-                paint.paint(Ink::Line, "╰"),
-                paint.paint(
-                    Ink::Line,
-                    &format!("{}╯", "─".repeat(total.saturating_sub(2)))
-                )
-            ),
+        let bottom = format!(
+            "{}{}",
+            paint.paint(Ink::Line, "╰"),
+            paint.paint(
+                Ink::Line,
+                &format!("{}╯", "─".repeat(total.saturating_sub(2)))
+            )
         );
+        let mut rows = vec![top, input, bottom];
         // 菜单就在输入框下沿：选中行冰青加粗，其余暗色；超过一屏就围绕选中项开窗并报剩余条数。
         let (start, end, hidden) = menu_window(menu.len(), sel, self.menu_room());
         let picked = sel.min(menu.len().saturating_sub(1));
@@ -740,28 +968,41 @@ impl<'a> Frame<'a> {
             let body = format!("{} {}{}{}", mark, name, gap, row.brief);
             let line = format!("  {}", width::cut(&body, total.saturating_sub(3)));
             if i == picked {
-                self.write_line(out, paint.bold(Ink::Ice, &line));
+                rows.push(paint.bold(Ink::Ice, &line));
             } else {
-                self.write_line(out, paint.paint(Ink::Dim, &line));
+                rows.push(paint.paint(Ink::Dim, &line));
             }
         }
         // 帧高不能超过窗口：留不出这一行时宁可不报「还有多少条」，也不把输入行顶出屏幕。
-        let mut height = FIXED_ROWS + (end - start);
+        let height = FIXED_ROWS + (end - start);
         if hidden > 0 && height < self.rows {
             let note = format!("  … 还有 {} 条，继续输入缩小范围", hidden);
-            self.write_line(out, paint.paint(Ink::Dim, &width::cut(&note, total)));
-            height += 1;
+            rows.push(paint.paint(Ink::Dim, &width::cut(&note, total)));
         }
         let hint = hint_line(self.kind, !menu.is_empty(), self.pressing);
-        self.write_line(out, paint.paint(Ink::Dim, &width::cut(&hint, total)));
-        let status = paint.paint(Ink::Dim, &width::cut(self.status, total));
-        let status = if self.ascii { fold(&status) } else { status };
-        let _ = write!(out, "\r{}", status);
+        rows.push(paint.paint(Ink::Dim, &width::cut(&hint, total)));
+        rows.push(paint.paint(Ink::Dim, &width::cut(self.status, total)));
+        let head = width::cols(&editor.head()).min(area);
+        (rows, 1, (4 + head).min(self.cols.saturating_sub(1)))
+    }
+
+    /// 目的：仅测试与旧内联路径：按行写进缓冲（每行先回列首），并定位光标。
+    #[cfg(test)]
+    fn show(&mut self, out: &mut impl Write, editor: &Editor, menu: &[MenuRow], sel: usize) {
+        self.erase(out);
+        let (rows, _input_row, col) = self.view(editor, menu, sel);
+        let last = rows.len().saturating_sub(1);
+        for (i, row) in rows.iter().enumerate() {
+            let row = if self.ascii { fold(row) } else { row.clone() };
+            if i == last {
+                let _ = write!(out, "\r{}", row);
+            } else {
+                let _ = write!(out, "\r{}\n", row);
+            }
+        }
         let _ = out.flush();
         self.drawn = true;
-        let head = width::cols(&editor.head()).min(area);
-        let up = height.saturating_sub(1).min(self.rows.saturating_sub(1));
-        let col = (4 + head).min(self.cols.saturating_sub(1));
+        let up = last.min(self.rows.saturating_sub(1));
         let _ = execute!(
             out,
             MoveUp(up as u16),
@@ -771,8 +1012,21 @@ impl<'a> Frame<'a> {
         );
         let _ = out.flush();
     }
-}
 
+    #[cfg(test)]
+    fn erase(&mut self, out: &mut impl Write) {
+        if !self.drawn {
+            return;
+        }
+        let _ = execute!(
+            out,
+            MoveUp(1),
+            MoveToColumn(0),
+            Clear(ClearType::FromCursorDown)
+        );
+        self.drawn = false;
+    }
+}
 /// 目的：提示行的完整文案：打字快捷键 + 这条提示符上 Ctrl+C 的含义。
 /// 约束：`pressing` 为真时只留确认语——此时用户已经按过一下，最该看见的是「再按一次会怎样」。
 fn hint_line(kind: Quit, menu: bool, pressing: bool) -> String {
