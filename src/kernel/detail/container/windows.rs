@@ -422,7 +422,7 @@ pub(crate) fn spawn_in_container(
     for grant in spec
         .grants
         .iter()
-        .filter(|g| g.owner == crate::kernel::contracts::fence::GrantOwner::Workspace)
+        .filter(|g| g.owner == crate::kernel::contracts::fence::GrantOwner::Shared)
     {
         if workspace_paths.iter().any(|p| p == &grant.path) {
             continue;

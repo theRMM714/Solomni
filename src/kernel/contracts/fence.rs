@@ -115,15 +115,15 @@ pub enum Reach {
 
 /// 目的：这条授予**算谁的**——决定授权落在谁的账上、跟谁一起回收。
 /// 约束：`Call` 是默认，一次执行一次写、随这次执行回收；`Workspace` 只出现在工作区共享区的只读授予上：
-///   共享区属于工作区（多个会话共用一棵），所以 ACE 授给工作区级能力身份、机器级归属，
+///   共享根由多个执行共用，所以 ACE 授给共享级能力身份、机器级归属，
 ///   不随任何一次执行或任何一个会话写第二遍、也不随它们回收。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum GrantOwner {
     /// 这一次执行（私有沙箱、模块目录、数据边界这些按调用派生的落点）。
     #[default]
     Call,
-    /// 会话所在的工作区（跨会话、跨执行复用同一份授权）。
-    Workspace,
+    /// 同一共享根的多次执行复用这一份授权（归属由调用方决定）。
+    Shared,
 }
 
 /// 目的：一条"某个路径上给到什么访问、给到多深"的意图；平台按自己的机制落实它。
@@ -166,7 +166,7 @@ impl Grant {
             path: path.into(),
             access: Access::Read,
             reach: Reach::Tree,
-            owner: GrantOwner::Workspace,
+            owner: GrantOwner::Shared,
         }
     }
 
