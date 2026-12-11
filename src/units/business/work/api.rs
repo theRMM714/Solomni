@@ -5,10 +5,10 @@
 //! 不管：怎么建、怎么改、怎么报（在 service 里）；呈现层的 JSON 封装。
 //! 联动：runtime 与呈现层都从这里取类型；guest 任务的 `run()` 在调用方线程上跑。
 
-use crate::kernel::api::types::SessionId;
 use crate::kernel::ports::{HostProbe, Log};
 use crate::units::business::catalog::packages::api::ExecPlan;
 use crate::units::business::session_model::api::HistoryView;
+use crate::units::business::session_model::api::SessionId;
 use crate::units::business::transcript::api::{OptionView, SessionEvent};
 use crate::units::business::vm::api::{GuestStop, Vm};
 use crate::units::business::workbench::api::Benches;

@@ -23,6 +23,7 @@ detail/space: 0
 detail/unpack: 0
 domain/fs: 0
 domain/hash: 0
+domain/jobs: 0
 domain/layout: 0
 domain/name: 0
 domain/path: 0
@@ -46,7 +47,6 @@ detail/fs: 2
 
 # 第 3 层
 detail/acl: 3
-domain/jobs: 3
 ports: 3
 
 # 第 4 层

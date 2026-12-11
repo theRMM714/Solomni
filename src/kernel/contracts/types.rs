@@ -24,9 +24,6 @@ pub fn valid_capability(name: &str) -> bool {
         .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_' | '.'))
 }
 
-/// 目的：前端唯一的会话标识 = 工作名（用户的命名，也是落盘目录名）。
-pub type SessionId = String;
-
 /// 目的：一次工具调用的事实结果——`ok` = 成功；`severity` 分轻重；`output` 是原始输出；
 ///   `notes` 是结构化说明（稳定码 + 参数，不带文案）。
 /// 约束：内置工具、模块工具与核心自有工具共用这同一个形状，谁都不该复制第二份（R6）；

@@ -3,9 +3,9 @@
 //! 不管：各工具自己的分页与分页文案（在 tools 的 systool）；上下文压缩（在 session）。
 //! 联动：tools 的执行面与 agentloop 的工具回合都经本面收结果；`continuation_for` 按工具种类挑续读办法，留在 tools。
 
+use crate::kernel::api::types::ToolOutcome;
 use crate::kernel::contracts::note::Note;
 use crate::kernel::contracts::note::codes;
-use crate::kernel::contracts::types::ToolOutcome;
 
 /// 目的：单条工具结果回执的字符上限（约 4k tokens）。
 /// 约束：整批预算只能把它往下压，不能抬高；超出按 head+tail 截断（开头约 1/4、结尾约 3/4）。

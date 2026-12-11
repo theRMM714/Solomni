@@ -7,8 +7,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
-use crate::kernel::api::types::SessionId;
 use crate::units::business::agentloop::api::{AgentSession, ShellSlot};
+use crate::units::business::session_model::api::SessionId;
 use crate::units::business::turn_state::domain::decisions::{Decisions, Gates, decisions};
 use crate::units::business::turn_state::domain::flow::Flow;
 
