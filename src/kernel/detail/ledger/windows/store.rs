@@ -6,7 +6,7 @@
 
 use super::super::Owner;
 use crate::kernel::contracts::note::{Note, codes};
-use crate::kernel::detail::i18n::{Lang, render};
+use crate::kernel::domain::render::render;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
@@ -138,18 +138,11 @@ pub(crate) struct LedgerGuard {
 /// 目的：拿住台账事务锁，覆盖一次完整的“读—改—写”（调用方拿到后自己 load/save）。
 /// 约束：有界等待（不无限阻塞）；拿不到就如实返回原因，调用方按“台账这一环走不动”处置。
 pub(crate) fn lock_ledger(dir: &Path) -> Result<LedgerGuard, String> {
-    let proc = LEDGER_MUTEX.lock().map_err(|_| {
-        render(
-            Lang::source(),
-            &Note::error(codes::FENCE_LEDGER_LOCK_POISONED),
-        )
-    })?;
-    std::fs::create_dir_all(dir).map_err(|e| {
-        render(
-            Lang::source(),
-            &Note::error(codes::FENCE_LEDGER_MKDIR_FAILED).arg("detail", e),
-        )
-    })?;
+    let proc = LEDGER_MUTEX
+        .lock()
+        .map_err(|_| render(&Note::error(codes::FENCE_LEDGER_LOCK_POISONED)))?;
+    std::fs::create_dir_all(dir)
+        .map_err(|e| render(&Note::error(codes::FENCE_LEDGER_MKDIR_FAILED).arg("detail", e)))?;
     // 跨进程那半是内核的文件锁契约；等多久是台账自己的策略。
     let file =
         crate::kernel::detail::lock::lock_within(&lock_path(dir), Duration::from_secs(60), "台账")?;
@@ -178,12 +171,8 @@ pub(crate) fn load_record(dir: &Path) -> GrantRecord {
 }
 
 pub(crate) fn save_record(dir: &Path, rec: &GrantRecord) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|e| {
-        render(
-            Lang::source(),
-            &Note::error(codes::FENCE_LEDGER_MKDIR_FAILED).arg("detail", e),
-        )
-    })?;
+    std::fs::create_dir_all(dir)
+        .map_err(|e| render(&Note::error(codes::FENCE_LEDGER_MKDIR_FAILED).arg("detail", e)))?;
     let text = serde_json::to_string_pretty(rec).map_err(|e| e.to_string())?;
     std::fs::write(record_path(dir), text).map_err(|e| e.to_string())
 }
@@ -196,18 +185,11 @@ pub(crate) fn backup_record(dir: &Path) -> Result<Option<PathBuf>, String> {
     }
     let backups = dir.join("fence-backups");
     std::fs::create_dir_all(&backups).map_err(|e| {
-        render(
-            Lang::source(),
-            &Note::error(codes::FENCE_LEDGER_BACKUP_MKDIR_FAILED).arg("detail", e),
-        )
+        render(&Note::error(codes::FENCE_LEDGER_BACKUP_MKDIR_FAILED).arg("detail", e))
     })?;
     let dst = backups.join(format!("fence-grants.{}.json", now_secs()));
-    std::fs::copy(&src, &dst).map_err(|e| {
-        render(
-            Lang::source(),
-            &Note::error(codes::FENCE_LEDGER_BACKUP_FAILED).arg("detail", e),
-        )
-    })?;
+    std::fs::copy(&src, &dst)
+        .map_err(|e| render(&Note::error(codes::FENCE_LEDGER_BACKUP_FAILED).arg("detail", e)))?;
     prune_backups(&backups, 10);
     Ok(Some(dst))
 }
@@ -235,7 +217,6 @@ fn prune_backups(dir: &Path, keep: usize) {
                 eprintln!(
                     "{}",
                     render(
-                        Lang::source(),
                         &Note::warning(codes::FENCE_LEDGER_BACKUP_PRUNE_FAILED)
                             .arg("name", n)
                             .arg("detail", e)

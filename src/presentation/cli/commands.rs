@@ -388,8 +388,8 @@ pub(super) fn resident_list(faces: &Faces, json: bool) -> i32 {
 /// 约束：正文由工具进程写出、原样打印；说明按稳定码从目录渲染，不在这里拼句子。
 pub(super) fn print_receipt(faces: &Faces, v: &Value) {
     let lang = match faces.registry.settings() {
-        Ok(s) => crate::units::business::runtime::api::i18n::pick(&s.lang),
-        Err(_) => crate::units::business::runtime::api::i18n::Lang::source(),
+        Ok(s) => crate::units::business::i18n::api::pick(&s.lang),
+        Err(_) => crate::units::business::i18n::api::Lang::source(),
     };
     let body = v.get("output").and_then(|s| s.as_str()).unwrap_or("");
     let notes: Vec<crate::units::business::runtime::api::Note> = v
@@ -406,13 +406,13 @@ pub(super) fn print_receipt(faces: &Faces, v: &Value) {
         } else {
             crate::units::business::runtime::api::Severity::Error
         });
-    let text = crate::units::business::runtime::api::i18n::render_receipt(lang, body, &notes);
+    let text = crate::units::business::i18n::api::render_receipt(lang, body, &notes);
     if !text.trim().is_empty() {
         println!("{}", text);
     }
     println!(
         "[{}]",
-        crate::units::business::runtime::api::i18n::label(lang, severity)
+        crate::units::business::i18n::api::label(lang, severity)
     );
 }
 

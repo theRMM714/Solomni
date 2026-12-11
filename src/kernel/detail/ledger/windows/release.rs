@@ -6,7 +6,7 @@
 use super::super::*;
 use crate::kernel::contracts::fence::FencePlan;
 use crate::kernel::contracts::note::{Note, codes};
-use crate::kernel::detail::i18n::{Lang, render};
+use crate::kernel::domain::render::render;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use windows_sys::Win32::Security::Isolation::DeleteAppContainerProfile;
@@ -39,10 +39,7 @@ fn clean_impl(dir: &Path, include_machine: bool) -> Result<String, String> {
         load_record(dir)
     };
     if rec.is_empty() {
-        return Ok(render(
-            Lang::source(),
-            &Note::info(codes::FENCE_LEDGER_NO_RECORD),
-        ));
+        return Ok(render(&Note::info(codes::FENCE_LEDGER_NO_RECORD)));
     }
     // 保留机器级条目时，带机器级授权的路径不能按快照整体还原（那会把机器级 ACE 一起抹掉）；
     // 这些路径上的按次 / 会话 ACE 改走逐条精确撤销，快照留给机器级条目显式撤除时用。
@@ -122,7 +119,6 @@ fn clean_impl(dir: &Path, include_machine: bool) -> Result<String, String> {
     if !errors.is_empty() {
         // 还有没清掉的：台账保留，供下次重试（删了就等于把待办也删了）。
         return Err(render(
-            Lang::source(),
             &Note::error(codes::FENCE_LEDGER_CLEAN_FAILED)
                 .arg("errors", errors.join("；"))
                 .arg("restored", restored)
@@ -163,7 +159,6 @@ fn clean_impl(dir: &Path, include_machine: bool) -> Result<String, String> {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
                 Err(e) => {
                     return Err(render(
-                        Lang::source(),
                         &Note::error(codes::FENCE_LEDGER_CLEAN_DROP_FAILED).arg("detail", e),
                     ));
                 }
@@ -171,10 +166,7 @@ fn clean_impl(dir: &Path, include_machine: bool) -> Result<String, String> {
             0
         } else {
             save_record(dir, &rec).map_err(|e| {
-                render(
-                    Lang::source(),
-                    &Note::error(codes::FENCE_LEDGER_UPDATE_FAILED).arg("detail", e),
-                )
+                render(&Note::error(codes::FENCE_LEDGER_UPDATE_FAILED).arg("detail", e))
             })?;
             rec.grants
                 .iter()
@@ -184,7 +176,6 @@ fn clean_impl(dir: &Path, include_machine: bool) -> Result<String, String> {
     };
     if include_machine {
         Ok(render(
-            Lang::source(),
             &Note::info(codes::FENCE_LEDGER_CLEANED_ALL)
                 .arg("restored", restored)
                 .arg("removed", removed)
@@ -192,7 +183,6 @@ fn clean_impl(dir: &Path, include_machine: bool) -> Result<String, String> {
         ))
     } else {
         Ok(render(
-            Lang::source(),
             &Note::info(codes::FENCE_LEDGER_CLEANED)
                 .arg("restored", restored)
                 .arg("removed", removed)
@@ -324,10 +314,7 @@ fn commit_release(
         rec.drop_if_empty(dir);
     } else if had_record {
         save_record(dir, &rec).map_err(|e| {
-            render(
-                Lang::source(),
-                &Note::error(codes::FENCE_LEDGER_UPDATE_FAILED).arg("detail", e),
-            )
+            render(&Note::error(codes::FENCE_LEDGER_UPDATE_FAILED).arg("detail", e))
         })?;
     }
     Ok(())
@@ -351,10 +338,7 @@ pub fn release_fence(spec: &FencePlan, dir: &Path) -> Result<(), String> {
         let plans = plan_release(&mut rec, &owner, Some(&sid_text));
         if had_record {
             save_record(dir, &rec).map_err(|e| {
-                render(
-                    Lang::source(),
-                    &Note::error(codes::FENCE_LEDGER_UPDATE_FAILED).arg("detail", e),
-                )
+                render(&Note::error(codes::FENCE_LEDGER_UPDATE_FAILED).arg("detail", e))
             })?;
         }
         plans
@@ -376,10 +360,7 @@ pub fn release_fence(spec: &FencePlan, dir: &Path) -> Result<(), String> {
 ///   两阶段：锁内摘归属 / 收集变空的 profile，锁外做 ACL / 删 profile，再锁内复检销账。
 pub fn release_by_lease(dir: &Path, lease: &str) -> Result<(), String> {
     if lease.trim().is_empty() {
-        return Err(render(
-            Lang::source(),
-            &Note::error(codes::FENCE_LEDGER_LEASE_REQUIRED),
-        ));
+        return Err(render(&Note::error(codes::FENCE_LEDGER_LEASE_REQUIRED)));
     }
     let me = current_owner();
     let owner = super::super::Owner {
@@ -407,10 +388,7 @@ pub fn release_by_lease(dir: &Path, lease: &str) -> Result<(), String> {
         names.dedup();
         if had_record {
             save_record(dir, &rec).map_err(|e| {
-                render(
-                    Lang::source(),
-                    &Note::error(codes::FENCE_LEDGER_UPDATE_FAILED).arg("detail", e),
-                )
+                render(&Note::error(codes::FENCE_LEDGER_UPDATE_FAILED).arg("detail", e))
             })?;
         }
         (plans, names)
@@ -424,7 +402,6 @@ pub fn release_by_lease(dir: &Path, lease: &str) -> Result<(), String> {
             let done = delete_profile(&name);
             if !done {
                 errors.push(render(
-                    Lang::source(),
                     &Note::error(codes::FENCE_LEDGER_PROFILE_DELETE_FAILED).arg("name", &name),
                 ));
             }

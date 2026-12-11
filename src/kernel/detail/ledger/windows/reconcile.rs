@@ -6,7 +6,7 @@
 use super::super::ReconcileReport;
 use super::super::*;
 use crate::kernel::contracts::note::{Note, codes};
-use crate::kernel::detail::i18n::{Lang, render};
+use crate::kernel::domain::render::render;
 use std::path::{Path, PathBuf};
 
 /// 目的：启动期对账——按台账回收"归属明确已死"的陈旧授权；无法判定的报告后跳过。
@@ -37,12 +37,11 @@ pub fn reconcile(dir: &Path) -> ReconcileReport {
                 .collect();
         }
         Err(e) => rep.errors.push(render(
-            Lang::source(),
             &Note::error(codes::FENCE_LEDGER_LIST_PROFILES_FAILED).arg("detail", e),
         )),
     }
     if rec.is_empty() {
-        rep.note = render(Lang::source(), &Note::info(codes::FENCE_LEDGER_NO_RECORD));
+        rep.note = render(&Note::info(codes::FENCE_LEDGER_NO_RECORD));
         return rep;
     }
     // 归属分类：机器级授权一律 Keep（不撤 ACE、不还原其快照，计入 kept）；按次条目按归属集合判。
@@ -90,7 +89,6 @@ pub fn reconcile(dir: &Path) -> ReconcileReport {
     match backup_record(dir) {
         Ok(p) => rep.backup = p.map(|x| x.to_string_lossy().into_owned()),
         Err(e) => rep.errors.push(render(
-            Lang::source(),
             &Note::error(codes::FENCE_LEDGER_BACKUP_FAILED_CONTINUE).arg("detail", e),
         )),
     }
@@ -148,7 +146,6 @@ pub fn reconcile(dir: &Path) -> ReconcileReport {
             rep.deleted_profiles += 1;
         } else {
             errors.push(render(
-                Lang::source(),
                 &Note::error(codes::FENCE_LEDGER_RECONCILE_PROFILE_FAILED).arg("name", &p.name),
             ));
         }
@@ -178,7 +175,6 @@ pub fn reconcile(dir: &Path) -> ReconcileReport {
             .collect();
         if let Err(e) = save_record(dir, &rec) {
             errors.push(render(
-                Lang::source(),
                 &Note::error(codes::FENCE_LEDGER_RECORD_UPDATE_FAILED).arg("detail", e),
             ));
         } else {

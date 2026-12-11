@@ -705,7 +705,12 @@ fn owner_lease_tells_sessions_apart() {
 fn reconcile_summary_reports_every_outcome_without_silent_success() {
     let empty = ReconcileReport::default();
     assert!(!empty.has_activity(), "全零且无错误时保持安静");
-    assert_eq!(empty.summary(), "没有陈旧授权，无需回收");
+    // 内核不再持有文案：未装渲染器时摘要回退成稳定码，文案由 i18n 单元自己的用例钉住。
+    assert!(
+        empty.summary().contains("fence.ledger.reconcile-nothing"),
+        "安静态也要点名稳定码：{}",
+        empty.summary()
+    );
 
     let skipped = ReconcileReport {
         skipped_unjudgeable: 2,
@@ -713,7 +718,10 @@ fn reconcile_summary_reports_every_outcome_without_silent_success() {
     };
     assert!(skipped.has_activity());
     assert!(
-        skipped.summary().contains("2 条无法判定已跳过"),
+        skipped
+            .summary()
+            .contains("fence.ledger.reconcile-unjudgeable")
+            && skipped.summary().contains("count=2"),
         "{}",
         skipped.summary()
     );
@@ -724,7 +732,8 @@ fn reconcile_summary_reports_every_outcome_without_silent_success() {
     };
     assert!(orphan.has_activity());
     assert!(
-        orphan.summary().contains("台账外还有 2 个容器 profile"),
+        orphan.summary().contains("fence.ledger.orphan-profiles")
+            && orphan.summary().contains("count=2"),
         "{}",
         orphan.summary()
     );
@@ -734,8 +743,9 @@ fn reconcile_summary_reports_every_outcome_without_silent_success() {
         orphan_profiles: vec!["p1".to_string()],
         ..Default::default()
     };
-    assert!(note.summary().starts_with("本平台没有台账"));
-    assert!(note.summary().contains("台账外还有 1 个容器 profile"));
+    assert!(note.summary().contains("fence.ledger.reconcile-note"));
+    assert!(note.summary().contains("本平台没有台账"));
+    assert!(note.summary().contains("count=1"));
 
     let reclaimed = ReconcileReport {
         reclaimed_grants: 3,
@@ -746,10 +756,11 @@ fn reconcile_summary_reports_every_outcome_without_silent_success() {
     };
     assert!(reclaimed.has_activity());
     let text = reclaimed.summary();
-    assert!(text.contains("还原快照 2 处"), "{}", text);
-    assert!(text.contains("撤销授权 3 条"), "{}", text);
-    assert!(text.contains("删除 profile 1 个"), "{}", text);
-    assert!(text.contains("保留 4 条"), "{}", text);
+    assert!(text.contains("fence.ledger.reconcile-done"), "{}", text);
+    assert!(text.contains("restored=2"), "{}", text);
+    assert!(text.contains("reclaimed=3"), "{}", text);
+    assert!(text.contains("deleted=1"), "{}", text);
+    assert!(text.contains("kept=4"), "{}", text);
 
     let reclaimed_skipped = ReconcileReport {
         reclaimed_grants: 1,
@@ -759,16 +770,23 @@ fn reconcile_summary_reports_every_outcome_without_silent_success() {
     assert!(
         reclaimed_skipped
             .summary()
-            .contains("另有 5 条无法判定已跳过")
+            .contains("fence.ledger.skipped-paren")
+            && reclaimed_skipped.summary().contains("count=5")
     );
 
     let failed_only = ReconcileReport {
         errors: vec!["写回被拒".to_string()],
         ..Default::default()
     };
-    assert!(failed_only.summary().contains("台账保留供重试"));
     assert!(
-        !failed_only.summary().contains("另有"),
+        failed_only
+            .summary()
+            .contains("fence.ledger.reconcile-failed"),
+        "{}",
+        failed_only.summary()
+    );
+    assert!(
+        !failed_only.summary().contains("fence.ledger.skipped-paren"),
         "没有跳过就不编跳过"
     );
 
@@ -783,15 +801,24 @@ fn reconcile_summary_reports_every_outcome_without_silent_success() {
     };
     let text = failed.summary();
     assert!(
-        text.starts_with("对账未完成：写回被拒；路径不在了"),
+        text.starts_with("fence.ledger.reconcile-failed"),
         "{}",
         text
     );
-    assert!(text.contains("已还原 1 处"), "{}", text);
-    assert!(text.contains("撤销 2 条"), "{}", text);
-    assert!(text.contains("删 3 个 profile"), "{}", text);
-    assert!(text.contains("另有 4 条无法判定已跳过"), "{}", text);
-    assert!(text.contains("台账外还有 1 个容器 profile"), "{}", text);
+    assert!(text.contains("errors=写回被拒；路径不在了"), "{}", text);
+    assert!(text.contains("restored=1"), "{}", text);
+    assert!(text.contains("reclaimed=2"), "{}", text);
+    assert!(text.contains("deleted=3"), "{}", text);
+    assert!(
+        text.contains("fence.ledger.skipped-suffix(count=4)"),
+        "{}",
+        text
+    );
+    assert!(
+        text.contains("orphan=fence.ledger.orphan-profiles(count=1)"),
+        "{}",
+        text
+    );
     assert!(failed.has_activity());
 
     #[cfg(not(windows))]

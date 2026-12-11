@@ -230,7 +230,7 @@ pub struct AppSettings {
 
 /// 目的：界面语言的缺省值（源语言）。
 fn default_lang() -> String {
-    crate::kernel::api::i18n::SOURCE_LANG.to_string()
+    crate::units::business::i18n::api::SOURCE_LANG.to_string()
 }
 
 fn default_discuss_remind_cap() -> u32 {

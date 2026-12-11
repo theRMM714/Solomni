@@ -6,6 +6,7 @@ pub mod agentloop;
 pub mod catalog;
 pub mod collab;
 pub mod conversation;
+pub mod i18n;
 pub mod lifecycle;
 pub mod llm;
 pub mod maintenance;

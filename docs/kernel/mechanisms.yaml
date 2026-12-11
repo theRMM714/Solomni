@@ -30,7 +30,6 @@ domain/platform: 0
 
 # 第 1 层
 contracts/run: 1
-detail/i18n: 1
 detail/launch: 1
 detail/locus: 1
 detail/procs: 1
@@ -38,6 +37,7 @@ detail/reveal: 1
 detail/tty: 1
 domain/fence: 1
 domain/receipt: 1
+domain/render: 1
 
 # 第 2 层
 contracts/types: 2

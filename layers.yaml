@@ -20,6 +20,7 @@ assets: 2
 catalog: 2
 content: 2
 home: 2
+i18n: 2
 sessions: 2
 vmstore: 2
 llm: 2

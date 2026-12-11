@@ -209,10 +209,10 @@ impl Handle {
                     .and_then(|v| v.as_str())
                     .map(|s| s.trim().to_string())
                     .unwrap_or_else(|| current.lang.clone());
-                if !crate::kernel::api::i18n::is_available(&lang) {
+                if !crate::units::business::i18n::api::is_available(&lang) {
                     return Err(format!(
                         "settings.lang 必须是可用语言之一（{}），收到 {}",
-                        crate::kernel::api::i18n::available().join(" / "),
+                        crate::units::business::i18n::api::available().join(" / "),
                         lang
                     ));
                 }

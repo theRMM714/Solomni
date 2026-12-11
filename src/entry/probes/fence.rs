@@ -65,8 +65,8 @@ pub fn fence_verify(args: &[String], flag: usize) -> i32 {
         crate::kernel::detail::confine::FenceVerdict::EnvUnavailable(note) => {
             println!(
                 "env-unavailable {}",
-                crate::kernel::detail::i18n::render(
-                    crate::kernel::detail::i18n::Lang::source(),
+                crate::units::business::i18n::api::render(
+                    crate::units::business::i18n::api::Lang::source(),
                     &note
                 )
             );
@@ -75,8 +75,8 @@ pub fn fence_verify(args: &[String], flag: usize) -> i32 {
         crate::kernel::detail::confine::FenceVerdict::Broken(note) => {
             println!(
                 "broken {}",
-                crate::kernel::detail::i18n::render(
-                    crate::kernel::detail::i18n::Lang::source(),
+                crate::units::business::i18n::api::render(
+                    crate::units::business::i18n::api::Lang::source(),
                     &note
                 )
             );

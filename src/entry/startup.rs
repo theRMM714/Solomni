@@ -40,8 +40,8 @@ pub(crate) fn fence_report_lines(report: &FenceReport) -> Vec<String> {
         } else {
             format!(
                 "不可用：{}",
-                crate::kernel::api::i18n::enum_word(
-                    crate::kernel::api::i18n::Lang::source(),
+                crate::units::business::i18n::api::enum_word(
+                    crate::units::business::i18n::api::Lang::source(),
                     "reason",
                     crate::kernel::api::fence::local_relay_reason(),
                 )

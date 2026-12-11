@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use crate::kernel::contracts::note::{Note, codes};
-use crate::kernel::detail::i18n::{Lang, render};
+use crate::kernel::domain::render::render;
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject};
 
@@ -30,7 +30,6 @@ impl PathGate {
         let handle = unsafe { CreateMutexW(std::ptr::null(), 0, wide.as_ptr()) };
         if handle.is_null() {
             return Err(render(
-                Lang::source(),
                 &Note::error(codes::FENCE_GATE_MUTEX_FAILED)
                     .arg("name", name)
                     .arg("detail", std::io::Error::last_os_error()),
@@ -41,7 +40,6 @@ impl PathGate {
             other => {
                 unsafe { CloseHandle(handle) };
                 Err(render(
-                    Lang::source(),
                     &Note::error(codes::FENCE_GATE_WAIT_TIMEOUT)
                         .arg("name", name)
                         .arg("wait", format!("{:#x}", other)),

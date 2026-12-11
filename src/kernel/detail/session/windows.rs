@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::kernel::contracts::note::{Note, codes};
-use crate::kernel::detail::i18n::{Lang, render};
+use crate::kernel::domain::render::render;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -53,27 +53,20 @@ pub(super) fn prepare(
         for n in &prep.notes {
             eprintln!(
                 "{}",
-                render(
-                    Lang::source(),
-                    &Note::info(codes::FENCE_MECH_OPTIONAL_NOTE).arg("note", n)
-                )
+                render(&Note::info(codes::FENCE_MECH_OPTIONAL_NOTE).arg("note", n))
             );
         }
         if prep.ok() {
             prepared = true;
         } else if let Some(blocked) = &prep.blocked {
             return Err(render(
-                Lang::source(),
                 &Note::error(codes::FENCE_MECH_SERVICE_BLOCKED).arg("detail", blocked.line()),
             ));
         }
     } else if !state.disclosed.swap(true, Ordering::Relaxed) {
         eprintln!(
             "{}",
-            render(
-                Lang::source(),
-                &Note::warning(codes::FENCE_MECH_UNAUTHORIZED_SERVICE)
-            )
+            render(&Note::warning(codes::FENCE_MECH_UNAUTHORIZED_SERVICE))
         );
     }
     if !prepared
@@ -82,8 +75,7 @@ pub(super) fn prepare(
         )
     {
         // 启动失败只留一句话：说明在目录里，源语言渲染（界面语言迁移见 tests/gaps.yaml 的 P1 缺口）。
-        return Err(crate::kernel::detail::i18n::render_receipt(
-            crate::kernel::detail::i18n::Lang::source(),
+        return Err(crate::kernel::domain::render::render_receipt(
             &outcome.output,
             &outcome.notes,
         ));
