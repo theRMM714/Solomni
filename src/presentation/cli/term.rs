@@ -288,7 +288,7 @@ pub(super) fn restore() {
 }
 
 /// 目的：回到 CLI 时重新占回备用屏（Web 期间让出过）；没有全屏状态时什么都不做（首次由 init 建）。
-pub(super) fn resume() {
+pub(super) fn resume() -> bool {
     let mut enter = false;
     {
         let mut guard = match SCREEN.lock() {
@@ -308,6 +308,7 @@ pub(super) fn resume() {
         let _ = out.flush();
         repaint();
     }
+    enter
 }
 
 /// 目的：把输入框这一块同步进全屏状态（内容由 Frame::view 生成）并重绘。

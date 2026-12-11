@@ -139,15 +139,13 @@ pub fn run(
 ) -> CliExit {
     // 启动相可能已经把终端立起来了：一个进程只有一份能力事实，主循环不再重复 init。
     let fresh = !term::started();
-    let interactive = if fresh {
-        term::init(plain, anim)
+    let (interactive, resumed) = if fresh {
+        (term::init(plain, anim), false)
     } else {
         let tty = term::tty();
-        if tty {
-            // 从 Web 回到 CLI：把备用屏与上一轮转录接回来，输入框才不会"消失"。
-            term::resume();
-        }
-        tty
+        // 从 Web 回到 CLI：把备用屏与上一轮转录接回来，输入框才不会"消失"。
+        let resumed = tty && term::resume();
+        (tty, resumed)
     };
     // 干活时没人读键盘，Ctrl+C 得由进程级处理器接住：第一次停这一轮，没人取走再按一次才放行默认终止。
     if interactive
@@ -164,19 +162,21 @@ pub fn run(
     }
     term::set_completer(catalog::complete);
     term::set_menu(catalog::menu);
-    if interactive {
+    if interactive && !resumed {
         term::banner(&startup_tagline(), &startup_facts(&faces));
-    } else {
+    } else if !interactive {
         println!("Solomni 核心编排者（转录中心）");
     }
     if !interactive {
         print_roster(&faces);
     }
-    if interactive {
+    if interactive && !resumed {
         term::line(&term::ink(
             theme::Ink::Dim,
             "输入 help 看命令手册与旗语规范 · web 转 Web 界面 · exit 退出",
         ));
+    } else if resumed {
+        term::line(&term::ink(theme::Ink::Dim, "已回到转录中心（Web 已停止）"));
     }
     term::status(&startup_status(&faces));
 
