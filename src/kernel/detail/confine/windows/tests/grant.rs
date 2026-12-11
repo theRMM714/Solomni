@@ -27,7 +27,7 @@ fn internet_client_capability_is_only_built_when_net_is_true() {
 fn container_profile_follows_only_the_lease_and_agent() {
     let _fence = crate::tests::fence_acl_guard();
     let a = FencePlan {
-        agent: "甲".to_string(),
+        tag: "甲".to_string(),
         lease: "w".to_string(),
         cwd: PathBuf::from("modules").join("m0"),
         net: false.into(),
@@ -64,7 +64,7 @@ fn container_profile_follows_only_the_lease_and_agent() {
     );
     // 换 agent：自然不共用。
     let mut d = a.clone();
-    d.agent = "乙".to_string();
+    d.tag = "乙".to_string();
     assert_ne!(container_name(&a), container_name(&d), "不同 agent 不共用");
     // net 不进指纹：同一 reach 开/断网共用一个身份（可见范围不变，能力在令牌里按次给）。
     let mut e = a.clone();
@@ -134,7 +134,7 @@ fn grant_targets_include_parents_with_stat_only() {
         .join("modules")
         .join("m0");
     let spec = FencePlan {
-        agent: "probe".to_string(),
+        tag: "probe".to_string(),
         lease: String::new(),
         cwd: module_root.clone(),
         net: false.into(),
@@ -211,7 +211,7 @@ fn shell_cwd_gets_every_ancestor_stat_only() {
         .join("b")
         .join("work");
     let spec = FencePlan {
-        agent: "probe".to_string(),
+        tag: "probe".to_string(),
         lease: String::new(),
         cwd: private.clone(),
         net: false.into(),
@@ -266,7 +266,7 @@ fn grant_targets_keep_module_read_only_and_cwd_read_only() {
     let module = base.join("modules").join("m0");
     let userdata = module.join("userdata");
     let spec = FencePlan {
-        agent: "probe".to_string(),
+        tag: "probe".to_string(),
         lease: String::new(),
         cwd: module.clone(),
         net: false.into(),
@@ -316,7 +316,7 @@ fn grants_are_written_when_the_environment_allows_it() {
         return;
     }
     let spec = FencePlan {
-        agent: "probe".to_string(),
+        tag: "probe".to_string(),
         lease: String::new(),
         cwd: target.clone(),
         net: false.into(),
@@ -401,7 +401,7 @@ fn prepare_reports_a_blocking_integrity_label() {
         return;
     }
     let spec = FencePlan {
-        agent: "probe-label".to_string(),
+        tag: "probe-label".to_string(),
         lease: String::new(),
         cwd: target.clone(),
         net: false.into(),
@@ -453,7 +453,7 @@ fn fence_steps_only_cover_real_acl_writes() {
         return;
     }
     let spec = FencePlan {
-        agent: "probe-steps".to_string(),
+        tag: "probe-steps".to_string(),
         lease: String::new(),
         cwd: target.clone(),
         net: false.into(),
@@ -528,7 +528,7 @@ fn trusted_base_grants_are_machine_scope() {
         return;
     }
     let spec = FencePlan {
-        agent: "probe-base".to_string(),
+        tag: "probe-base".to_string(),
         lease: String::new(),
         cwd: private.clone(),
         net: false.into(),
@@ -592,7 +592,7 @@ fn revoke_removes_the_container_ace_from_the_given_roots() {
         return;
     }
     let spec = FencePlan {
-        agent: "probe".to_string(),
+        tag: "probe".to_string(),
         lease: String::new(),
         cwd: target.clone(),
         net: false.into(),
@@ -668,7 +668,7 @@ fn interpreter_baseline_is_machine_scoped_and_survives_a_session_release() {
         return;
     }
     let spec = FencePlan {
-        agent: "probe-interp".to_string(),
+        tag: "probe-interp".to_string(),
         lease: "w".to_string(),
         cwd: base.clone(),
         net: false.into(),
@@ -728,7 +728,7 @@ fn read_only_grants_write_ro_aces_and_revoke_removes_them() {
         return;
     }
     let spec = FencePlan {
-        agent: "probe-ro".to_string(),
+        tag: "probe-ro".to_string(),
         lease: String::new(),
         cwd: target.clone(),
         net: false.into(),
@@ -786,7 +786,7 @@ fn revoke_leaves_no_container_ace_on_leaf_parents() {
     std::fs::create_dir_all(&leaf).expect("建探针目录");
     std::fs::write(leaf.join("data.txt"), "x").expect("写探针文件");
     let spec = FencePlan {
-        agent: "probe-leftover".to_string(),
+        tag: "probe-leftover".to_string(),
         lease: String::new(),
         cwd: leaf.clone(),
         net: false.into(),
@@ -904,7 +904,7 @@ fn object_ace_is_covered_by_the_write_then_equal_check() {
     let file = base.join("data.txt");
     std::fs::write(&file, b"x").expect("写探针文件");
     let spec = FencePlan {
-        agent: "probe-object-ace".to_string(),
+        tag: "probe-object-ace".to_string(),
         lease: String::new(),
         cwd: base.clone(),
         net: false.into(),
@@ -990,7 +990,7 @@ fn acl_write_flavours_are_probed_for_scope_and_readability() {
     let pre = base.join("preflight");
     std::fs::create_dir_all(&pre).expect("建预检目录");
     let pre_spec = FencePlan {
-        agent: "acl-probe-preflight".to_string(),
+        tag: "acl-probe-preflight".to_string(),
         lease: String::new(),
         cwd: pre.clone(),
         net: false.into(),
@@ -1022,7 +1022,7 @@ fn acl_write_flavours_are_probed_for_scope_and_readability() {
         std::fs::write(tree.join("a.txt"), b"a").expect("写根文件");
         std::fs::write(tree.join("sub").join("b.txt"), b"b").expect("写子文件");
         let spec = FencePlan {
-            agent: format!("acl-probe-{tag}"),
+            tag: format!("acl-probe-{tag}"),
             lease: String::new(),
             cwd: tree.clone(),
             net: false.into(),
@@ -1306,7 +1306,7 @@ fn clean_keeps_machine_scope_unless_full_cleanup_is_requested() {
         return;
     }
     let spec = FencePlan {
-        agent: "probe-clean".to_string(),
+        tag: "probe-clean".to_string(),
         lease: String::new(),
         cwd: target.clone(),
         net: false.into(),
@@ -1381,7 +1381,7 @@ fn shared_read_tree_is_a_workspace_target() {
     let base = std::env::temp_dir().join("solomni-grant-targets");
     let shared = base.join("workspaces").join("w1").join("work");
     let spec = FencePlan {
-        agent: "probe".to_string(),
+        tag: "probe".to_string(),
         lease: "s1".to_string(),
         cwd: base.join("modules").join("m0"),
         net: false.into(),
@@ -1434,7 +1434,7 @@ fn shared_work_root_is_granted_once_for_the_workspace() {
         return;
     }
     let plan = |lease: &str, private: &Path| FencePlan {
-        agent: "probe-shared".to_string(),
+        tag: "probe-shared".to_string(),
         lease: lease.to_string(),
         cwd: private.to_path_buf(),
         net: false.into(),

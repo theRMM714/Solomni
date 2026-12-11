@@ -243,8 +243,8 @@ impl ProcTools {
         let wait = admit::Wait::new(admit::WAIT_BUDGET).cancel_with(&stop);
         let owner = if !fence.lease.is_empty() {
             fence.lease.as_str()
-        } else if !fence.agent.is_empty() {
-            fence.agent.as_str()
+        } else if !fence.tag.is_empty() {
+            fence.tag.as_str()
         } else {
             "process"
         };

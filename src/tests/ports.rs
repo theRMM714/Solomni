@@ -32,7 +32,7 @@ use std::sync::{Arc, Mutex};
 
 fn spec() -> FencePlan {
     FencePlan {
-        agent: "a".to_string(),
+        tag: "a".to_string(),
         lease: String::new(),
         home: PathBuf::new(),
         cwd: PathBuf::from("mods").join("m0"),

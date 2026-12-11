@@ -29,7 +29,7 @@ impl FenceGate for ToolFenceGate {
         }
         let why = crate::units::business::i18n::api::fence_blocked_line(blocked);
         eprintln!("[围栏] 必要落点授不上（{}）：本次不许按无围栏跑", why);
-        let Some(request) = fence_ask(blocked, case.agent, case.unfenced_possible) else {
+        let Some(request) = fence_ask(blocked, case.tag, case.unfenced_possible) else {
             match case.ask {
                 Some(ask) => ask.halt(&why),
                 None => eprintln!("[围栏] 这一趟没有可回答的前端：不停会话，只如实拒绝这次调用"),
@@ -152,7 +152,7 @@ mod tests {
             blocked: &blocked,
             strict: false,
             unfenced_possible: true,
-            agent: "甲",
+            tag: "甲",
             ask: Some(&Silent),
         };
         match ToolFenceGate.decide(&case) {

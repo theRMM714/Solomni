@@ -19,7 +19,7 @@ fn env_whitelist_drops_foreign_vars_and_moves_home_into_the_sandbox() {
     }
     let private = PathBuf::from("demo").join("agent-a");
     let spec = FencePlan {
-        agent: "a".to_string(),
+        tag: "a".to_string(),
         lease: String::new(),
         cwd: PathBuf::from("mods").join("m0"),
         net: false.into(),
@@ -76,7 +76,7 @@ fn env_whitelist_drops_foreign_vars_and_moves_home_into_the_sandbox() {
 /// 目的：测试里普遍不关心可达范围——补一份最小计划（空的可写根、0 个只读根、断网）。
 fn plain_plan() -> FencePlan {
     FencePlan {
-        agent: "probe".to_string(),
+        tag: "probe".to_string(),
         lease: String::new(),
         cwd: PathBuf::from("demo").join("mods").join("m0"),
         net: false.into(),
@@ -358,7 +358,7 @@ fn fence_run_policy_refuses_missing_requirements_until_degraded() {
     use crate::kernel::contracts::fence::NetPolicy;
     use crate::kernel::domain::fence::SandboxMode;
     let spec = FencePlan {
-        agent: "a".to_string(),
+        tag: "a".to_string(),
         lease: String::new(),
         cwd: PathBuf::new(),
         net: NetPolicy::Off,
@@ -418,7 +418,7 @@ fn machine_authority_flips_the_path_fence_without_rebuilding_the_mode() {
     use crate::kernel::contracts::fence::{FenceRunPolicy, NetPolicy};
     use crate::kernel::domain::fence::{FenceAuthority, SandboxMode};
     let spec = FencePlan {
-        agent: "a".to_string(),
+        tag: "a".to_string(),
         lease: String::new(),
         cwd: PathBuf::new(),
         net: NetPolicy::Off,
@@ -589,7 +589,7 @@ fn real_runner(exe: PathBuf, home: &std::path::Path, timeout_secs: u64) -> ProcT
 
 fn spec_for(dir: &Path) -> FencePlan {
     FencePlan {
-        agent: "proc".to_string(),
+        tag: "proc".to_string(),
         lease: String::new(),
         home: PathBuf::new(),
         cwd: dir.to_path_buf(),

@@ -234,7 +234,7 @@ impl BuildsService {
         // 构建也是一次调用：按次 lease → Windows 上独立容器身份，跑完自己的 profile/ACE 自己收。
         let agent = format!("build:{}", module.manifest.id);
         let fence = FencePlan {
-            agent: agent.clone(),
+            tag: agent.clone(),
             lease: crate::kernel::api::fence::call_lease(&agent),
             cwd: module.root.clone(),
             net: net.into(),
@@ -383,7 +383,7 @@ impl BuildsService {
         rw.sort();
         rw.dedup();
         let fence = FencePlan {
-            agent: "build".to_string(),
+            tag: "build".to_string(),
             lease: lease.clone(),
             cwd: PathBuf::new(),
             net: net.into(),

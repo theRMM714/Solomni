@@ -104,7 +104,7 @@ impl GuestBoot {
             rw.dedup();
         }
         let fence = FencePlan {
-            agent: String::new(),
+            tag: String::new(),
             lease: lease.clone(),
             cwd: PathBuf::new(),
             net: net.into(),

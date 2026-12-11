@@ -45,7 +45,7 @@ pub(crate) const PROFILE_PREFIX: &str = "Solomni.Agent.";
 pub(crate) fn container_name(spec: &FencePlan) -> String {
     // FNV-1a：只为把名字收敛成定长标识（不是安全用途），避免容器名里出现中文与路径。
     // 字段值逐段喂入并补分隔符，避免 ("ab","c") 与 ("a","bc") 撞成同一个身份。
-    let parts: Vec<String> = vec![spec.lease.clone(), spec.agent.clone(), "\u{1}".to_string()];
+    let parts: Vec<String> = vec![spec.lease.clone(), spec.tag.clone(), "\u{1}".to_string()];
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for part in &parts {
         for b in part.as_bytes() {

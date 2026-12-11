@@ -16,7 +16,7 @@ impl FencePlan {
     ///   与这次调用自己放宽的本地端口。声明 `net: off` 的模块还会把这次的网络档收到 `Off`。
     pub fn for_call(sb: &Bench, module: Option<&str>, base: &FencePlan) -> FencePlan {
         let mut plan = FencePlan {
-            agent: sb.agent.clone(),
+            tag: sb.agent.clone(),
             lease: sb.session.clone(),
             home: sb.private.clone(),
             cwd: PathBuf::new(),
@@ -55,7 +55,7 @@ impl FencePlan {
     /// 目的：为一个会话派生**并集围栏**——覆盖它可能签发过的全部落点，用于撤销持久授权与生命周期。
     pub fn for_session(sb: &Bench, net: NetPolicy) -> FencePlan {
         let mut plan = FencePlan {
-            agent: sb.agent.clone(),
+            tag: sb.agent.clone(),
             lease: sb.session.clone(),
             home: sb.private.clone(),
             cwd: PathBuf::new(),
@@ -88,7 +88,7 @@ impl FencePlan {
             None => private.map(|p| p.to_path_buf()).unwrap_or_default(),
         };
         let mut plan = FencePlan {
-            agent: "user".to_string(),
+            tag: "user".to_string(),
             lease: String::new(),
             home,
             cwd: module_root.to_path_buf(),

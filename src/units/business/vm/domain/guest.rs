@@ -89,7 +89,7 @@ impl GuestAccess {
         rw.sort();
         rw.dedup();
         GuestAccess {
-            agent: fence.agent.clone(),
+            agent: fence.tag.clone(),
             rw: map(&rw),
             ro: map(&fence.paths(Access::Read, Reach::Dir)),
             ro_tree: map(&fence.paths(Access::Read, Reach::Tree)),

@@ -84,7 +84,7 @@ pub(crate) fn acl_round_trip(base: &Path, tag: &str) -> bool {
         Err(_) => return false,
     };
     let spec = FencePlan {
-        agent: format!("acl-preflight-{tag}"),
+        tag: format!("acl-preflight-{tag}"),
         lease: String::new(),
         cwd: target.clone(),
         net: false.into(),

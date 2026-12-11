@@ -146,8 +146,8 @@ pub struct FenceCase<'a> {
     pub strict: bool,
     /// 目的：无围栏跑这一次**真能不能跑起来**（由调用方读盘后喂进来）。
     pub unfenced_possible: bool,
-    /// 目的：谁撞上的（agent 实例名，写进裁决信封）。
-    pub agent: &'a str,
+    /// 目的：调用方给的不透明标签（写进裁决信封）。
+    pub tag: &'a str,
     /// 目的：这一趟的提问端口；`None` = 没有可回答的前端。
     pub ask: Option<&'a dyn AskUser>,
 }

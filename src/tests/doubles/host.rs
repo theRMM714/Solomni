@@ -49,7 +49,7 @@ impl crate::kernel::ports::FenceHost for RecordingFence {
         if let Some(m) = &self.fail {
             return Err(m.clone());
         }
-        self.released.lock().expect("锁").push(spec.agent.clone());
+        self.released.lock().expect("锁").push(spec.tag.clone());
         self.leases.lock().expect("锁").push(spec.lease.clone());
         Ok(())
     }

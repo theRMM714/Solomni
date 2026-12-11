@@ -41,7 +41,7 @@ fn container_roundtrip_sees_leaf_but_not_parent_content() {
     // 父目录里另放一个条目：容器应当**读不到**它（只读属性只够按名穿过，不够读内容）。
     std::fs::write(base.join("parent-secret.txt"), "PARENT-SECRET").expect("写父目录条目");
     let spec = FencePlan {
-        agent: "probe-roundtrip".to_string(),
+        tag: "probe-roundtrip".to_string(),
         lease: String::new(),
         cwd: leaf.clone(),
         net: false.into(),
@@ -188,7 +188,7 @@ fn container_roundtrip_keeps_module_read_only_and_peer_unreachable() {
     std::fs::write(module.join("script.py"), "print(1)\n").expect("写模块脚本");
     std::fs::write(peer.join("secret.txt"), "PEER-SECRET").expect("写另一席的明文");
     let spec = FencePlan {
-        agent: "probe-module".to_string(),
+        tag: "probe-module".to_string(),
         lease: String::new(),
         cwd: module.clone(),
         net: false.into(),
@@ -339,7 +339,7 @@ fn container_runs_a_node_module_tool_with_realpath_skipped() {
     )
     .expect("写主脚本");
     let spec = FencePlan {
-        agent: "probe-node".to_string(),
+        tag: "probe-node".to_string(),
         lease: String::new(),
         cwd: module.clone(),
         net: false.into(),
@@ -477,7 +477,7 @@ fn container_runs_a_program_given_by_absolute_path() {
     std::fs::copy(&cmd_exe, c_leaf.join("cmd2.exe")).expect("拷到 cwd");
     std::fs::copy(&cmd_exe, d_leaf.join("cmd2.exe")).expect("拷到相邻目录");
     let spec = FencePlan {
-        agent: "probe-exec".to_string(),
+        tag: "probe-exec".to_string(),
         lease: String::new(),
         cwd: c_leaf.clone(),
         net: false.into(),
@@ -612,7 +612,7 @@ tryHost(() => trySelf(() => process.exit(0)));
         }
     });
     let spec = FencePlan {
-        agent: "probe-loopback".to_string(),
+        tag: "probe-loopback".to_string(),
         lease: String::new(),
         cwd: leaf.clone(),
         net: false.into(),
@@ -734,7 +734,7 @@ setTimeout(() => { fs.writeFileSync('client.txt', 'TIMEOUT'); process.exit(0); }
     let port = probe.local_addr().expect("取端口").port();
     drop(probe);
     let spec = FencePlan {
-        agent: "probe-two-proc".to_string(),
+        tag: "probe-two-proc".to_string(),
         lease: String::new(),
         cwd: leaf.clone(),
         net: false.into(),
@@ -816,7 +816,7 @@ setTimeout(() => { fs.writeFileSync('client.txt', 'TIMEOUT'); process.exit(0); }
 fn container_temp_dir_follows_gettemp2_layout() {
     let _fence = crate::tests::fence_acl_guard();
     let mut spec = FencePlan {
-        agent: "probe-temp".to_string(),
+        tag: "probe-temp".to_string(),
         lease: String::new(),
         cwd: PathBuf::from("module"),
         net: false.into(),
@@ -874,7 +874,7 @@ fn container_has_a_writable_temp_dir() {
     std::fs::create_dir_all(&sandbox).expect("建私有沙箱");
     std::fs::create_dir_all(&leaf).expect("建工作目录");
     let spec = FencePlan {
-        agent: "probe-temp".to_string(),
+        tag: "probe-temp".to_string(),
         lease: String::new(),
         cwd: leaf.clone(),
         net: false.into(),
@@ -988,7 +988,7 @@ fn calls_of_one_lease_share_identity_and_release_together() {
     }
     let home = base.join(".home");
     let spec_of = |lease: &str, root: &Path, home: &Path| FencePlan {
-        agent: "probe-overlap".to_string(),
+        tag: "probe-overlap".to_string(),
         lease: lease.to_string(),
         home: home.to_path_buf(),
         cwd: root.to_path_buf(),
@@ -1103,7 +1103,7 @@ fn one_shot_release_only_removes_its_own_grant_and_profile() {
     }
     let home = base.join(".home");
     let spec_of = |lease: &str| FencePlan {
-        agent: "probe-per-call".to_string(),
+        tag: "probe-per-call".to_string(),
         lease: lease.to_string(),
         home: private.clone(),
         cwd: target.clone(),

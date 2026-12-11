@@ -92,7 +92,7 @@ fn admin_actions_degrade_without_acl_support() {
 #[test]
 fn selfcheck_injection_switch_reports_env_unavailable() {
     let spec = FencePlan {
-        agent: "a".to_string(),
+        tag: "a".to_string(),
         lease: String::new(),
         cwd: PathBuf::from("mods").join("m0"),
         net: false.into(),
@@ -272,7 +272,7 @@ fn view_program_command_translates_programs_inside_the_root() {
 #[test]
 fn fence_job_round_trips_and_rejects_incomplete_json() {
     let spec = FencePlan {
-        agent: "a".to_string(),
+        tag: "a".to_string(),
         lease: String::new(),
         cwd: PathBuf::from("mods").join("m0"),
         net: false.into(),
@@ -300,7 +300,7 @@ fn fence_job_round_trips_and_rejects_incomplete_json() {
     assert_eq!(FenceJob::from_json(&text).expect("回读守门进程入参"), job);
     // 没有台账可落是合法形态（探针），所以 product_home 允许缺省；prepared 缺了才报错。
     let bare = FencePlan {
-        agent: "b".to_string(),
+        tag: "b".to_string(),
         lease: String::new(),
         cwd: PathBuf::from("mods").join("m1"),
         net: true.into(),
@@ -630,7 +630,7 @@ fn node_commands_get_the_realpath_skip_and_nothing_else_does() {
 #[test]
 fn non_node_commands_carry_no_interpreter_switch() {
     let spec = FencePlan {
-        agent: "a".to_string(),
+        tag: "a".to_string(),
         lease: String::new(),
         cwd: PathBuf::from("mods").join("m0"),
         net: false.into(),
