@@ -93,13 +93,16 @@ fn reconcile_reclaims_a_leftover_child_it_can_identify() {
             child = Some(fresh);
             break;
         }
+        // 先杀掉再收尸：超时分支里孩子可能还在睡满 30 秒，直接 wait 会把用例拖挂。
+        let _ = fresh.kill();
+        let status = fresh.wait().ok();
         log.push(format!(
-            "第 {} 次 pid={} 未就位（末读到 {:?}）",
+            "第 {} 次 pid={} 未就位（末读到 {:?}，退出状态 {:?}）",
             attempt,
             pid,
-            super::unix::cmdline(pid)
+            super::unix::cmdline(pid),
+            status
         ));
-        let _ = fresh.wait();
     }
     let mut child =
         child.unwrap_or_else(|| panic!("4 次都没起住一个 sleep 30：{}", log.join("；")));
