@@ -218,7 +218,12 @@ impl System for SystemService {
         self.deps.storage.job()
     }
 
-    fn setup(&self, mode: SetupMode, on_line: &mut dyn FnMut(&str)) -> Result<Value, Fault> {
-        self.setup.apply(mode, on_line)
+    fn setup(
+        &self,
+        mode: SetupMode,
+        on_line: &mut dyn FnMut(&str),
+        confirm: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<Value, Fault> {
+        self.setup.apply(mode, on_line, confirm)
     }
 }

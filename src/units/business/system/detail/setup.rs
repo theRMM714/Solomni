@@ -61,7 +61,12 @@ impl SetupHost {
 }
 
 impl SetupOps for SetupHost {
-    fn apply(&self, mode: SetupMode, on_line: &mut dyn FnMut(&str)) -> Result<Value, Fault> {
+    fn apply(
+        &self,
+        mode: SetupMode,
+        on_line: &mut dyn FnMut(&str),
+        confirm: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<Value, Fault> {
         let mut lines: Vec<String> = Vec::new();
         {
             // 进度既进回执又当场交出：预授一条一条写 ACL 时人要看得见进度。
@@ -72,7 +77,9 @@ impl SetupOps for SetupHost {
             match mode {
                 // 状态是只读的：回执是状态视图本身（键值），排版在呈现层，这里不出进度行。
                 SetupMode::Status => return status_value(&self.root).map_err(Fault::failed),
-                SetupMode::Path => sink(&path::path_line(&self.root).map_err(Fault::failed)?),
+                SetupMode::Path => {
+                    sink(&path::path_line(&self.root, confirm).map_err(Fault::failed)?)
+                }
                 SetupMode::Unset => sink(&path::unset_line(&self.root).map_err(Fault::failed)?),
                 SetupMode::Undo => sink(&path::undo_line(&self.root).map_err(Fault::failed)?),
                 SetupMode::Fence => {
@@ -80,7 +87,7 @@ impl SetupOps for SetupHost {
                     self.record_authorization(&mut sink);
                 }
                 SetupMode::All => {
-                    sink(&path::path_line(&self.root).map_err(Fault::failed)?);
+                    sink(&path::path_line(&self.root, confirm).map_err(Fault::failed)?);
                     fence::grant(&self.root, &mut sink).map_err(Fault::failed)?;
                     self.record_authorization(&mut sink);
                 }

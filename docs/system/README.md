@@ -10,14 +10,14 @@
 - 管：存储报告的对外形状与回收命令的语义分派（有类别按类别、无类别整体回收）。
 - 管：依赖补齐的状态查询、补齐执行与虚拟根还原的确认门槛。
 - 管：工作区回收与模块构建在维护视角下的前置校验（名字合法、工作存在、模块存在、目标与出网开关）。
-- 管：便携维护（`--setup`）——用户 PATH 的 shim 追加 / 摘除 / 还原、只读状态视图、围栏机器级预授（预授成功顺手把授权记进设置）；写入结果按一句话回执交呈现层排版。
+- 管：便携维护（`--setup`）——shim 落盘与用户 PATH 的追加 / 摘除 / 还原（Windows 写注册表；unix 把 PATH 标记块写进用户 shell rc，写前经呈现层的确认问答）、只读状态视图、围栏机器级预授（预授成功顺手把授权记进设置）；写入结果按一句话回执交呈现层排版。
 - 不管：回收与补齐的实现（缓存回收归 `storage`、工作区对象回收归 `versions`、补齐归 `provision`）、构建编排（归 `builds`）、工作区对象图（归 `workspace`）、模块清单（归 `modules`）、工具链条目解析（归 `src/entry/toolchains.rs`）。
 - 不管：命令名、别名、分组与手册排版（归 `systools/commands.yaml` 与 `src/presentation/cli/catalog.rs`）；也不解析 argv（归 `src/presentation/cli/boot.rs`）。
 
 ## 入站契约与状态归属
 
 - 入站面：`api::System` 的十个方法（自检 / 存储 / 回收 / 补齐状态 / 补齐 / 还原 / 工作区回收 / 构建 / 作业进度 / 便携维护）与 `api::Fault`——`code` 是退出码，`message` 是给人看的一句话，呈现层只打印它、按 `code` 退出。
-- 便携维护另有 `api::SetupOps` 端口（`apply` / `fence_missing` / `fence_ensure`）与 `api::SetupMode` 的模式表：写入实现（注册表、shim、ACL）在 `src/units/business/system/detail/setup.rs`，`service` 只持端口；`api::FencePolicy` 是「预授成功后把授权记进设置」这一个动作的端口（`fence`/`all` 成功后才调，失败只降级成一行回执、不改退出码）；启动期对账（`src/entry/portable.rs`）也只经这些端口取缺项与预授。
+- 便携维护另有 `api::SetupOps` 端口（`apply` / `fence_missing` / `fence_ensure`）与 `api::SetupMode` 的模式表：`apply` 带一个确认回调——只有 unix 写用户 shell rc 前会问，呈现层按 `SOLOMNI_SETUP_YES`（只认 1/0）与入口有没有人可问给答案，答案 false 只回执不写；写入实现（注册表、shim、shell rc、ACL）在 `src/units/business/system/detail/setup.rs`，存储机制走 kernel 端口 `UserPath`（HKCU）与 `ShellRc`（rc 探测读写），`service` 只持端口；`api::FencePolicy` 是「预授成功后把授权记进设置」这一个动作的端口（`fence`/`all` 成功后才调，失败只降级成一行回执、不改退出码）；启动期对账（`src/entry/portable.rs`）也只经这些端口取缺项与预授。
 - 出站端口：`storage` / `provision` / `builds` / `workspace` / `modules` / `sessions` 的 `::api`，加上装配期注入的基础工具链事实与出网开关，全部经 `SystemDeps` 注入。
 - 状态归属：本单元不持有状态；自检是只读快照，回收 / 补齐 / 构建的状态归各自的 owner（`storage` 的作业与上次回收摘要、`provision` 的补齐进度、`builds` 的构建状态）。
 
@@ -31,7 +31,7 @@
 - 命令名、参数与确认门槛的唯一声明是 `systools/commands.yaml`；操作数由 `src/units/business/tools/domain/op.rs` 的 `parse` 按声明转成 JSON，`src/presentation/cli/boot.rs` 只按字段名取值、翻成 `api::System` 的一次调用并排版回执。
 - 确认门槛由实现单元判，不靠命令行拦：`ensure` / `reset` 缺 `confirm` 报 `Fault::usage`；`gc` 无类别时缺省 dry-run（返回 0 并给预览），带类别时缺 `--yes` 由呈现层按预览退出 2——与迁移前的旗语行为逐条一致。
 - 退出码口径：0 成功 / 1 执行失败 / 2 用法或确认门槛不对，由 `Fault` 的两个构造器区分。
-- 状态视图：`setup status` 的回执是平台 / 根 / PATH 入口 / 围栏缺项的键值块，呈现层不带 `--json` 时排成三行（`[便携]` 前缀），带 `--json` 时原样打这份 JSON。
+- 状态视图：`setup status` 的回执是平台 / 根 / PATH 入口 / 围栏缺项的键值块，unix 的 `path.targets` 逐条列出 shell rc 目标（file / dialect / hasBlock / current，探测失败给 error），呈现层不带 `--json` 时排成基础三行加 rc 行（`[便携]` 前缀），带 `--json` 时原样打这份 JSON。
 - 机器回执：呈现层加 `--json` 时只输出一段 JSON，字段逐命令写在 `systools/commands.yaml` 的 `json`（本单元给的是值，排版与“加法”在 `boot.rs`）；失败时 stderr 一行 `{"error","code","domain"}`，退出码与人工模式一致。
 
 ## 二、自检报告

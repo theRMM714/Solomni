@@ -92,11 +92,16 @@ pub(crate) fn info(root: &Path) -> PathInfo {
         shim_present,
         shim_current,
         backup_present: backup_path(&layout::state(root)).exists(),
+        targets: Vec::new(),
     }
 }
 
 /// 目的：path 模式的一句话结果（失败带上下文，交给呈现层排版）。
-pub(crate) fn path_line(root: &Path) -> Result<String, String> {
+/// 约束：Windows 写注册表不需要确认——`--setup=path` 本身就是用户点的头；`confirm` 只被 unix 后端消费。
+pub(crate) fn path_line(
+    root: &Path,
+    _confirm: &mut dyn FnMut(&str) -> bool,
+) -> Result<String, String> {
     let port = crate::kernel::detail::WindowsUserPath::new();
     do_path(&port, &layout::state(root), root).map_err(|e| format!("改用户 PATH 失败：{}", e))
 }

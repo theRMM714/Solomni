@@ -48,6 +48,7 @@ ports: 3
 # 第 4 层
 detail/file_log: 4
 detail/host_probe: 4
+detail/shell_rc: 4
 detail/user_path: 4
 detail/view_drive: 4
 detail/view_drive_lifecycle: 4

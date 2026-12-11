@@ -1,12 +1,12 @@
-//! 目的：`path` 的非 Windows 后端——不自动改 PATH，只打印指引。
+//! 目的：`path` 的其它平台后端（既非 Windows 也非 unix）——不自动改 PATH，只打印指引。
 //! 管：状态段如实标 unsupported；三个命令入口打印同一份指引。
-//! 不管：注册表、shim 与 PATH 改写（Windows 后端）。
-//! 联动：由 `setup/path.rs` 在非 Windows 目标选中。
+//! 不管：注册表（Windows 后端）、shell rc（unix 后端）。
+//! 联动：由 `setup/path.rs` 在既非 Windows 也非 unix 的目标选中。
 
 use super::*;
 use crate::kernel::api::layout;
 
-/// 目的：状态段（只读；非 Windows 如实标 unsupported）。
+/// 目的：状态段（只读；该平台如实标 unsupported）。
 pub(crate) fn info(root: &Path) -> PathInfo {
     PathInfo {
         supported: false,
@@ -16,6 +16,7 @@ pub(crate) fn info(root: &Path) -> PathInfo {
         shim_present: false,
         shim_current: false,
         backup_present: backup_path(&layout::state(root)).exists(),
+        targets: Vec::new(),
     }
 }
 
@@ -27,8 +28,11 @@ fn guidance(root: &Path) -> String {
     )
 }
 
-/// 目的：path 模式的一句话结果。
-pub(crate) fn path_line(root: &Path) -> Result<String, String> {
+/// 目的：path 模式的一句话结果（没有可写机制，`confirm` 用不上）。
+pub(crate) fn path_line(
+    root: &Path,
+    _confirm: &mut dyn FnMut(&str) -> bool,
+) -> Result<String, String> {
     Ok(guidance(root))
 }
 

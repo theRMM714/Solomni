@@ -22,6 +22,7 @@ pub mod process;
 pub mod procs;
 pub mod reveal;
 pub mod session;
+pub mod shell_rc;
 pub mod space;
 pub mod unpack;
 pub mod user_path;
@@ -31,5 +32,7 @@ pub mod view_drive_lifecycle;
 pub use file_log::FileLog;
 pub use host_probe::HostProbeAdapter;
 pub use session::ProcessSessions;
+#[cfg(unix)]
+pub use shell_rc::UnixShellRc;
 #[cfg(windows)]
 pub use user_path::WindowsUserPath;
