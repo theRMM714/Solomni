@@ -105,6 +105,8 @@ struct Screen {
     live: String,
     paint: Paint,
     ascii: bool,
+    /// 当前是否占着备用屏；Web 期间为假，回到 CLI 时恢复。
+    active: bool,
 }
 
 static SCREEN: Mutex<Option<Screen>> = Mutex::new(None);
@@ -118,6 +120,9 @@ fn repaint() {
     let Some(screen) = guard.as_mut() else {
         return;
     };
+    if !screen.active {
+        return;
+    }
     let mut out = io::stdout();
     let live_rows = usize::from(!screen.live.is_empty());
     let body = screen
@@ -176,6 +181,9 @@ fn screen_push(text: &str) -> bool {
         let Some(screen) = guard.as_mut() else {
             return false;
         };
+        if !screen.active {
+            return false;
+        }
         let wrapped = width::wrap_ansi(text, screen.cols);
         screen.lines.push(text.to_string());
         screen.physical.extend(wrapped);
@@ -216,6 +224,21 @@ fn screen_install(cols: usize, rows: usize, paint_level: Paint, ascii: bool) {
         Ok(g) => g,
         Err(poisoned) => poisoned.into_inner(),
     };
+    if let Some(screen) = guard.as_mut() {
+        screen.cols = cols;
+        screen.rows = rows;
+        screen.paint = paint_level;
+        screen.ascii = ascii;
+        screen.active = true;
+        screen.physical = screen
+            .lines
+            .iter()
+            .flat_map(|line| width::wrap_ansi(line, cols))
+            .collect();
+        drop(guard);
+        repaint();
+        return;
+    }
     *guard = Some(Screen {
         cols,
         rows,
@@ -228,13 +251,16 @@ fn screen_install(cols: usize, rows: usize, paint_level: Paint, ascii: bool) {
         live: String::new(),
         paint: paint_level,
         ascii,
+        active: true,
     });
 }
 
 /// 目的：panic 收尾：不等锁（可能正持有）就把屏幕恢复，避免把用户丢在备用屏。
 fn restore_panic() {
-    if let Ok(mut guard) = SCREEN.try_lock() {
-        *guard = None;
+    if let Ok(mut guard) = SCREEN.try_lock()
+        && let Some(screen) = guard.as_mut()
+    {
+        screen.active = false;
     }
     let mut out = io::stdout();
     let _ = execute!(out, LeaveAlternateScreen, Show, ResetColor);
@@ -248,14 +274,40 @@ pub(super) fn restore() {
             Ok(g) => g,
             Err(poisoned) => poisoned.into_inner(),
         };
-        if guard.is_none() {
+        let Some(screen) = guard.as_mut() else {
+            return;
+        };
+        if !screen.active {
             return;
         }
-        *guard = None;
+        screen.active = false;
     }
     let mut out = io::stdout();
     let _ = execute!(out, LeaveAlternateScreen, Show, ResetColor);
     let _ = out.flush();
+}
+
+/// 目的：回到 CLI 时重新占回备用屏（Web 期间让出过）；没有全屏状态时什么都不做（首次由 init 建）。
+pub(super) fn resume() {
+    let mut enter = false;
+    {
+        let mut guard = match SCREEN.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if let Some(screen) = guard.as_mut()
+            && !screen.active
+        {
+            screen.active = true;
+            enter = true;
+        }
+    }
+    if enter {
+        let mut out = io::stdout();
+        let _ = execute!(out, EnterAlternateScreen, Show);
+        let _ = out.flush();
+        repaint();
+    }
 }
 
 /// 目的：把输入框这一块同步进全屏状态（内容由 Frame::view 生成）并重绘。
@@ -708,6 +760,7 @@ fn tty_ask(
     status: &str,
     kind: Quit,
 ) -> Answer {
+    resume();
     if enable_raw_mode().is_err() {
         return plain_ask(label);
     }

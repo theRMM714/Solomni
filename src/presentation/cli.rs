@@ -142,7 +142,12 @@ pub fn run(
     let interactive = if fresh {
         term::init(plain, anim)
     } else {
-        term::tty()
+        let tty = term::tty();
+        if tty {
+            // 从 Web 回到 CLI：把备用屏与上一轮转录接回来，输入框才不会"消失"。
+            term::resume();
+        }
+        tty
     };
     // 干活时没人读键盘，Ctrl+C 得由进程级处理器接住：第一次停这一轮，没人取走再按一次才放行默认终止。
     if interactive
