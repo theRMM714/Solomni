@@ -10,7 +10,7 @@ use crate::units::business::catalog::registry::api::Registry;
 use crate::units::business::agentloop::api::TurnIo;
 use crate::units::business::conversation::session::api::{flat_modules, work_root};
 use crate::units::business::prompt::api::Segment;
-use crate::units::business::session_model::api::{RunState, SessionMeta, SessionSpec, UsageTotals};
+use crate::units::business::session_model::api::{RunState, ServiceSpec, SessionMeta, UsageTotals};
 use crate::units::business::transcript::api::{DecisionQueue, SessionEvent};
 use crate::units::business::turn::turn::api::{Prepared, RestoreRequest};
 use crate::units::business::turn_state::api::Session;
@@ -400,7 +400,7 @@ impl Turn {
             name: child.clone(),
             // 子会话是"一个 agent 在自己的沙箱里干活"：没有流程，身份是流程给的那一段与角色
             //（驱动不认识具体流程的身份，所以由调用方把段与角色传进来）。
-            spec: SessionSpec::plain("", "", &who.role).in_loop(&who.loop_id),
+            spec: ServiceSpec::plain("", "", &who.role).in_loop(&who.loop_id),
             delegate: false,
             modules: a.modules.clone(),
             // 会话跨整场工作，所以记**工作的需求**（节点目标由链记着，随回合下发）。

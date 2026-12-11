@@ -14,3 +14,6 @@ pub use crate::units::pure::exec_model::domain::job::JobState;
 pub use crate::units::pure::exec_model::domain::need::{
     Fix, FixKind, FixStep, Fixer, Machine, Readiness, Requirement,
 };
+
+#[allow(unused_imports)] // 入站面：tools 与 agentloop 经这里取认领契约
+pub use crate::units::pure::exec_model::domain::handler::{ToolCtx, ToolHandler};

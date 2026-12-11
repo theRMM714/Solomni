@@ -21,7 +21,7 @@ use std::sync::Arc;
 #[derive(Debug, Clone)]
 pub struct WorkSpec {
     pub name: String,
-    /// 目的：会话类型名（表里的预设，如 单机 / 会议 / 代理；创建时解析成 `SessionSpec` 落盘）。
+    /// 目的：会话类型名（表里的预设，如 单机 / 会议 / 代理；创建时解析成 `ServiceSpec` 落盘）。
     pub kind: String,
     pub agents: Vec<AgentMeta>,
     /// 目的：协作：本次需求（必填）。

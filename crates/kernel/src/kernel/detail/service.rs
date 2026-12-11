@@ -1,10 +1,10 @@
 //! 目的：**长驻外部进程**的机制实现——拉起守门进程并保住它，按行收发，关闭时连根杀树。
-//! 管：`ProcessSessions`（实现 `SessionHost`）：守门进程协议、管道、进程组与父死子亡、进程账的登记与注销、环境白名单与隐私字段注入。
+//! 管：`ServiceProcesses`（实现 `ServiceHost`）：守门进程协议、管道、进程组与父死子亡、进程账的登记与注销、环境白名单与隐私字段注入。
 //! 不管：端口定义（在 `ports`）；按行协议的语义（MCP / ACP 在各自适配器里）。
 //! 联动：由入口层的组合根构造并注入适配器；一次性执行仍走 `process.rs` 的 `ProcTools`；父死子亡与进程组走 `procs.rs`。
 
 use crate::kernel::detail::procs;
-use crate::kernel::ports::{Session, SessionHost, SessionSpec};
+use crate::kernel::ports::{Service, ServiceHost, ServiceSpec};
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{ChildStdin, ChildStdout};
@@ -19,7 +19,7 @@ mod unix;
 use unix as platform;
 
 /// 目的：拉起长驻守门进程的实现（守门进程就是本程序自己的 --fence-run 模式）。
-pub struct ProcessSessions {
+pub struct ServiceProcesses {
     exe: PathBuf,
     /// 目的：长驻子进程的账——守门进程起时登记、收时注销，核心被强杀留下的孤儿由启动对账按它回收。
     book: std::sync::Arc<procs::ProcessBook>,
@@ -27,11 +27,11 @@ pub struct ProcessSessions {
     platform: platform::State,
     /// 目的：授权台账目录（组合根注入；内核不派生产品盘面）。
     dir: PathBuf,
-    /// 目的：本机围栏能力；这一趟的要求由 `SessionSpec.policy` 给。
-    mode: std::sync::Arc<crate::kernel::domain::fence::SandboxMode>,
+    /// 目的：本机围栏能力；这一趟的要求由 `ServiceSpec.policy` 给。
+    mode: std::sync::Arc<crate::kernel::domain::fence::FenceMode>,
 }
 
-impl ProcessSessions {
+impl ServiceProcesses {
     /// 目的：组合根注入：当前可执行文件（守门进程就是它自己）、产品安装根、写权限开关与进程账。
     /// 约束：与一次执行（`ProcTools::new`）同一份装配事实；安装根不是台账目录（台账由内核机制自己派生）；
     ///   非 Windows 平台忽略安装根 / 写权限（显式忽略以免被误读成漏用）；
@@ -42,12 +42,12 @@ impl ProcessSessions {
         dir: PathBuf,
         write_allowed: std::sync::Arc<std::sync::atomic::AtomicBool>,
         book: std::sync::Arc<procs::ProcessBook>,
-    ) -> ProcessSessions {
-        ProcessSessions {
+    ) -> ServiceProcesses {
+        ServiceProcesses {
             exe,
             book,
             platform: platform::State::new(root, dir.clone(), write_allowed),
-            mode: std::sync::Arc::new(crate::kernel::domain::fence::SandboxMode::permissive()),
+            mode: std::sync::Arc::new(crate::kernel::domain::fence::FenceMode::permissive()),
             dir,
         }
     }
@@ -55,7 +55,7 @@ impl ProcessSessions {
     /// 目的：组合根注入本机围栏能力；缺省是“无要求”的测试替身。
     pub fn with_mode(
         mut self,
-        mode: std::sync::Arc<crate::kernel::domain::fence::SandboxMode>,
+        mode: std::sync::Arc<crate::kernel::domain::fence::FenceMode>,
     ) -> Self {
         self.mode = mode;
         self
@@ -74,15 +74,15 @@ struct FencedSession {
 
 /// 目的：守门进程在账上的标记——对账时在命令行里找这一段来确认"还是我们那一个"。
 /// 约束：agent 名出现在 FenceJob 的 JSON 里；没有 agent（不经过常驻服务的调用方）就退回它一定是的那一段。
-fn resident_marker(agent: &str) -> String {
-    if agent.is_empty() {
+fn resident_marker(tag: &str) -> String {
+    if tag.is_empty() {
         "--fence-run".to_string()
     } else {
-        agent.to_string()
+        tag.to_string()
     }
 }
 
-impl Session for FencedSession {
+impl Service for FencedSession {
     fn send(&mut self, line: &str) -> Result<(), String> {
         self.stdin
             .write_all(line.as_bytes())
@@ -117,8 +117,8 @@ impl Session for FencedSession {
     }
 }
 
-impl SessionHost for ProcessSessions {
-    fn open(&self, spec: &SessionSpec) -> Result<Box<dyn Session>, String> {
+impl ServiceHost for ServiceProcesses {
+    fn open(&self, spec: &ServiceSpec) -> Result<Box<dyn Service>, String> {
         // 平台后端决定要不要先准备围栏：Windows 的容器围栏要先把可达范围授权给容器 SID；
         // 其余平台没有这一步，直接返回「未准备、无家目录」。
         let (prepared, root) = platform::prepare(&self.platform, spec)?;

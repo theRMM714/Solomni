@@ -21,7 +21,7 @@ impl State {
 /// 目的：非 Windows 没有容器围栏准备，直接放行。
 pub(super) fn prepare(
     _state: &State,
-    _spec: &SessionSpec,
+    _spec: &ServiceSpec,
 ) -> Result<(bool, Option<PathBuf>), String> {
     Ok((false, None))
 }

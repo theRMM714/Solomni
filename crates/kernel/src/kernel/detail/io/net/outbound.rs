@@ -9,7 +9,7 @@ use super::backend;
 
 /// 目的：构建带连接 / 总超时的通用代理。
 /// 约束：4xx/5xx 当**数据**不当错误（`http_status_as_error(false)`），状态由调用方判——错误文案里才留得住对方原话。
-pub fn agent(connect_secs: u64, total_secs: u64) -> ureq::Agent {
+pub fn client(connect_secs: u64, total_secs: u64) -> ureq::Agent {
     let mut builder = ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(connect_secs)))
         .timeout_global(Some(Duration::from_secs(total_secs)))

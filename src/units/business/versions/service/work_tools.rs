@@ -5,12 +5,12 @@
 //!   串行化（它持版本库端口）。
 
 use crate::kernel::api::types::ToolOutcome;
-use crate::kernel::ports::ToolHandler;
 use crate::units::business::versions::api as dw;
 use crate::units::business::versions::api::{
     CommitRequest, DiffRequest, ResetRequest, ResolveRequest, ResolveTake,
 };
 use crate::units::business::workbench::api::Bench;
+use crate::units::pure::exec_model::api::ToolHandler;
 use crate::units::pure::permission::api::SharedScope;
 use std::sync::Arc;
 
@@ -431,7 +431,12 @@ impl ToolHandler for WorkHandler {
         dw::is_work_tool(name)
     }
 
-    fn run(&self, ctx: &crate::kernel::ports::ToolCtx, name: &str, args_json: &str) -> ToolOutcome {
+    fn run(
+        &self,
+        ctx: &crate::units::pure::exec_model::api::ToolCtx,
+        name: &str,
+        args_json: &str,
+    ) -> ToolOutcome {
         let args: serde_json::Value = match serde_json::from_str(args_json) {
             Ok(v) => v,
             Err(e) => return outcome(false, format!("参数不是合法 JSON：{}", e)),

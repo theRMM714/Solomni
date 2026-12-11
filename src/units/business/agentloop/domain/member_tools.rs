@@ -269,7 +269,7 @@ pub(crate) struct MemberTools {
     /// 目的：**核心自有工具**的执行者（按名字认领）：内置与模块之外的第三类不再是特例——
     ///   循环只问“这一回合的工具面里有没有它、谁认领它”（见 `kernel::ports::ToolHandler`）。
     ///   空 = 这一席没有这类工具（讨论席与普通执行席都是空）。
-    pub handlers: Vec<Arc<dyn crate::kernel::ports::ToolHandler>>,
+    pub handlers: Vec<Arc<dyn crate::units::pure::exec_model::api::ToolHandler>>,
     /// 目的：这个成员的模块：换席时现拼工具面要用，与参与者位无关（参与者位只决定发不发模块工具）。
     pub modules: Vec<crate::units::business::catalog::modules::api::Module>,
     /// 目的：提示词面（换席时现拼说明块的素材）：**不持它的端口**（R12）。

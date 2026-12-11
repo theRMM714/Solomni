@@ -1,9 +1,9 @@
 //! 目的：MCP stdio 适配器的契约用例——握手、翻页发现、调用、错误与通知处理。
 //! 管：initialize → notifications/initialized → tools/list（翻页）→ tools/call；应答按 id 配对；isError 与 error 如实报错。
-//! 不管：进程与围栏机制（在 kernel 的 SessionHost 实现里）；真实服务的端到端另有用例。
+//! 不管：进程与围栏机制（在 kernel 的 ServiceHost 实现里）；真实服务的端到端另有用例。
 //! 联动：适配器见 src/units/business/residents/detail/mcp.rs；替身见 src/tests/doubles/。
 
-use crate::kernel::ports::SessionHost;
+use crate::kernel::ports::ServiceHost;
 use crate::tests::doubles::{RecordingLog, ScriptedHost};
 use crate::units::business::residents::detail::McpAdapter;
 use crate::units::business::residents::ports::{LaunchSpec, ServiceAdapter};
@@ -41,7 +41,7 @@ fn mcp_handshake_lists_tools_calls_and_reports_errors() {
         r#"{"jsonrpc":"2.0","id":5,"result":{"content":[{"type":"text","text":"坏了"}],"isError":true}}"#,
     ]));
     let adapter = McpAdapter::new(
-        host.clone() as Arc<dyn SessionHost + Send + Sync>,
+        host.clone() as Arc<dyn ServiceHost + Send + Sync>,
         Arc::new(crate::kernel::ports::NoopLog),
     );
     let (mut instance, faces) = adapter.start(&launch()).expect("握手并发现工具");
@@ -91,13 +91,13 @@ fn mcp_handshake_lists_tools_calls_and_reports_errors() {
     );
 }
 
-/// 真实端到端：`ProcessSessions`（守门进程 + 长驻 stdio）拉起一个真的 MCP 服务，握手、发现、调用。
+/// 真实端到端：`ServiceProcesses`（守门进程 + 长驻 stdio）拉起一个真的 MCP 服务，握手、发现、调用。
 /// 约束：需要已构建的产品可执行文件与 python；缺一即如实跳过。Windows 的容器预授权已接入长驻会话，
 ///   但 Windows 的长驻围栏由 `tests/windows/` 的真机用例验证，本用例只在 unix 上跑。
 #[cfg(unix)]
 #[test]
 fn mcp_adapter_talks_to_a_real_stdio_server() {
-    use crate::kernel::detail::ProcessSessions;
+    use crate::kernel::detail::ServiceProcesses;
     use crate::tests::doubles::{built_exe, python};
 
     let (Some(exe), Some(py)) = (built_exe(), python()) else {
@@ -107,12 +107,12 @@ fn mcp_adapter_talks_to_a_real_stdio_server() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let book = crate::kernel::detail::procs::ProcessBook::open(&crate::tests::scratch("mcp-book"));
     let adapter = McpAdapter::new(
-        Arc::new(ProcessSessions::new(
+        Arc::new(ServiceProcesses::new(
             exe,
             std::path::PathBuf::new(),
             Arc::new(std::sync::atomic::AtomicBool::new(false)),
             Arc::clone(&book),
-        )) as Arc<dyn SessionHost + Send + Sync>,
+        )) as Arc<dyn ServiceHost + Send + Sync>,
         Arc::new(crate::kernel::ports::NoopLog),
     );
     let mut spec = launch();
@@ -157,7 +157,7 @@ fn mcp_refreshes_operations_on_list_changed() {
         r#"{"jsonrpc":"2.0","id":4,"result":{"tools":[{"name":"echo"},{"name":"add"}]}}"#,
     ]));
     let adapter = McpAdapter::new(
-        host.clone() as Arc<dyn SessionHost + Send + Sync>,
+        host.clone() as Arc<dyn ServiceHost + Send + Sync>,
         Arc::new(crate::kernel::ports::NoopLog),
     );
     let (mut instance, faces) = adapter.start(&launch()).expect("握手");
@@ -185,7 +185,7 @@ fn mcp_adopts_the_server_protocol_version() {
     ]));
     let log = Arc::new(RecordingLog::new());
     let adapter = McpAdapter::new(
-        host.clone() as Arc<dyn SessionHost + Send + Sync>,
+        host.clone() as Arc<dyn ServiceHost + Send + Sync>,
         log.clone(),
     );
     let (mut instance, faces) = adapter.start(&launch()).expect("版本不同也要继续");
@@ -203,7 +203,7 @@ fn mcp_reports_non_text_content_honestly() {
         r#"{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"image","mimeType":"image/png","data":"AAAA"},{"type":"text","text":"说明"}],"structuredContent":{"ok":true}}}"#,
     ]));
     let adapter = McpAdapter::new(
-        host.clone() as Arc<dyn SessionHost + Send + Sync>,
+        host.clone() as Arc<dyn ServiceHost + Send + Sync>,
         Arc::new(crate::kernel::ports::NoopLog),
     );
     let (mut instance, _) = adapter.start(&launch()).expect("握手");
@@ -221,7 +221,7 @@ fn mcp_error_response_is_reported() {
         r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"没有这个方法"}}"#,
     ]));
     let adapter = McpAdapter::new(
-        host.clone() as Arc<dyn SessionHost + Send + Sync>,
+        host.clone() as Arc<dyn ServiceHost + Send + Sync>,
         Arc::new(crate::kernel::ports::NoopLog),
     );
     let err = match adapter.start(&launch()) {

@@ -4,7 +4,7 @@
 //! 不管：落盘机制（在 `detail/fs_history.rs` 的 `HistoryStore` 实现）；会话状态派生（在 `session.rs`）。
 //! 联动：由 `service.rs` 与 `ports.rs` 使用，`api.rs` 对外重导出。
 
-use crate::units::business::session_model::domain::profile::SessionSpec;
+use crate::units::business::session_model::domain::profile::ServiceSpec;
 use crate::units::pure::registry_model::api::AgentMeta;
 use serde::{Deserialize, Serialize};
 
@@ -18,7 +18,7 @@ pub struct SessionMeta {
     /// 目的：这条会话的**解析后声明**（类型名 / 静止参与者位 / 按顺序跑的流程）。
     ///   它是落盘事实（**不在内存里留影子状态**）：拿不到它就无法判断怎么重建这条会话。
     ///   约束：落的是解析结果而不是对表的引用——改那张表不影响已建会话的重建。
-    pub spec: SessionSpec,
+    pub spec: ServiceSpec,
     /// 目的：代拟（协作）时为 true：创建时没有名单，确认名单后才写回 agents。
     #[serde(default)]
     pub delegate: bool,

@@ -517,10 +517,10 @@ pub(crate) fn module_tools_go_into_the_guest_on_vm_tier() {
 #[cfg(windows)]
 #[test]
 pub(crate) fn host_policy_machine_tracks_the_live_machine_authority() {
-    use crate::kernel::api::fence::{FenceAuthority, SandboxMode};
+    use crate::kernel::api::fence::{FenceAuthority, FenceMode};
     let authority = Arc::new(FenceAuthority::new(false, false));
     let mode =
-        Arc::new(SandboxMode::new(true, true, true, true).with_authority(Arc::clone(&authority)));
+        Arc::new(FenceMode::new(true, true, true, true).with_authority(Arc::clone(&authority)));
     let tools: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
         test_tools_svc();
     let policy = crate::units::business::tools::api::host_policy(tools, mode);

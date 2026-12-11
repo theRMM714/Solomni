@@ -5,7 +5,7 @@
 
 use super::super::builders::*;
 use super::super::prelude::*;
-use crate::units::business::session_model::api::{MEETING, PROXY, SINGLE, SessionSpec};
+use crate::units::business::session_model::api::{MEETING, PROXY, SINGLE, ServiceSpec};
 
 /// 目的：核心重启后启用一条 VM 历史会话——必须真的准备并拉起共享 guest，且不跑模型。
 #[test]
@@ -74,7 +74,7 @@ pub(crate) fn child_sessions_share_the_main_guest_and_follow_its_tier() {
         context_freshness: false,
         freshness_keep_percent: 80,
         name: "w--a".to_string(),
-        spec: SessionSpec::plain(SINGLE, "单机", "solo"),
+        spec: ServiceSpec::plain(SINGLE, "单机", "solo"),
         delegate: false,
         modules: vec!["a".to_string()],
         task: None,
@@ -152,7 +152,7 @@ pub(crate) fn proxy_children_share_the_proxy_tree_guest() {
         context_freshness: false,
         freshness_keep_percent: 80,
         name: "p--a".to_string(),
-        spec: SessionSpec::plain(SINGLE, "单机", "solo"),
+        spec: ServiceSpec::plain(SINGLE, "单机", "solo"),
         delegate: false,
         modules: vec!["a".to_string()],
         task: None,

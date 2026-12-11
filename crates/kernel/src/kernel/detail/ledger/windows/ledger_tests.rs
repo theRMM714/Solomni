@@ -294,7 +294,7 @@ fn ledger_catalog_and_per_item_disposal_keep_the_rest_untouched() {
         recursive: false,
         inherit: false,
         part: FencePart::DataBoundary,
-        module: None,
+        data_scope: None,
         trusted: false,
     };
     grant_one_journaled(
@@ -313,7 +313,7 @@ fn ledger_catalog_and_per_item_disposal_keep_the_rest_untouched() {
         recursive: false,
         inherit: false,
         part: FencePart::Interpreter,
-        module: None,
+        data_scope: None,
         trusted: false,
     };
     grant_one_journaled(
@@ -686,7 +686,7 @@ fn machine_target_is_only_the_ancestor_chain_shape() {
         recursive: false,
         inherit: false,
         part: FencePart::Parent,
-        module: None,
+        data_scope: None,
         trusted: false,
     };
     assert!(is_machine_target(&machine), "祖先链只读属性是机器级");
@@ -713,7 +713,7 @@ fn machine_target_is_only_the_ancestor_chain_shape() {
     );
     assert!(
         !is_machine_target(&GrantTarget {
-            part: FencePart::Sandbox,
+            part: FencePart::PrivateHome,
             ..machine
         }),
         "非 Parent 落点不是机器级"
@@ -750,7 +750,7 @@ fn machine_grant_has_no_owners_and_survives_reconcile() {
         recursive: false,
         inherit: false,
         part: FencePart::Parent,
-        module: None,
+        data_scope: None,
         trusted: false,
     };
     grant_machine_journaled(
@@ -852,7 +852,7 @@ fn machine_grant_rechecks_the_witness_before_skipping() {
         recursive: false,
         inherit: true,
         part: FencePart::Interpreter,
-        module: None,
+        data_scope: None,
         trusted: false,
     };
     assert!(

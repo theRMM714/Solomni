@@ -4,7 +4,7 @@
 //! 联动：`src/units/business/runtime/api.rs` 与 `src/units/modules/api.rs`。
 
 use super::*;
-use crate::units::business::session_model::api::SessionSpec;
+use crate::units::business::session_model::api::ServiceSpec;
 
 pub(crate) fn chain_node(id: &str, deps: &[&str]) -> crate::units::pure::taskchain::api::TaskNode {
     crate::units::pure::taskchain::api::TaskNode {
@@ -172,10 +172,10 @@ pub(crate) fn agent_meta(name: &str, modules: &[&str], model: Option<&str>) -> A
 
 /// 目的：按会话类型表造一份落盘声明（夹具与产品同一条路：会议类型自带流程、代理类型坐核心席）。
 /// 参数：`kind` = 会话类型 id；表里没有就退回一个没有流程的单 agent 声明。
-pub(crate) fn seeded_spec(kind: &str) -> SessionSpec {
+pub(crate) fn seeded_spec(kind: &str) -> ServiceSpec {
     crate::tests::doubles::test_decls()
         .spec_of(kind)
-        .unwrap_or_else(|| SessionSpec::plain(kind, kind, "solo"))
+        .unwrap_or_else(|| ServiceSpec::plain(kind, kind, "solo"))
 }
 
 /// 目的：直接把一份 meta 放进内存历史（模拟"重启后从盘上读回该会话"）。

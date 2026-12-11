@@ -288,7 +288,7 @@ impl Turn {
         host_plan: &PackagePlan,
         access: &crate::units::business::sandbox::api::AccessPlan,
         // 会话形状（会话类型展开后的声明）：工具来源与 system 工具都按它发。
-        shape: &crate::units::business::session_model::api::SessionSpec,
+        shape: &crate::units::business::session_model::api::ServiceSpec,
         // 这一会话所在工作区的策略 id 与不透明参数：共享区动作与回合钩子按它开。
         policy: &str,
         workspace: &crate::units::business::session_model::api::WorkspaceDecl,

@@ -8,7 +8,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::kernel::api::fence::SandboxMode;
+use crate::kernel::api::fence::FenceMode;
 use crate::kernel::api::types::ToolOutcome;
 use crate::kernel::ports::ShellRun;
 use crate::units::business::sandbox::api::{
@@ -29,7 +29,7 @@ pub fn host_sandbox(tools: Arc<dyn ToolExec + Send + Sync>) -> Arc<dyn Sandbox> 
 /// 参数：`mode` = 本机四种围栏机制的能力事实，决定这一项可不可选（不可用时界面禁选并说明）。
 pub fn host_policy(
     tools: Arc<dyn ToolExec + Send + Sync>,
-    mode: Arc<SandboxMode>,
+    mode: Arc<FenceMode>,
 ) -> Arc<dyn SandboxPolicy> {
     Arc::new(HostPolicy {
         tools,
@@ -43,7 +43,7 @@ pub fn none_policy(tools: Arc<dyn ToolExec + Send + Sync>) -> Arc<dyn SandboxPol
     Arc::new(HostPolicy {
         tools,
         unfenced: true,
-        mode: Arc::new(SandboxMode::permissive()),
+        mode: Arc::new(FenceMode::permissive()),
     })
 }
 
@@ -75,7 +75,7 @@ pub struct HostPolicy {
     tools: Arc<dyn ToolExec + Send + Sync>,
     unfenced: bool,
     /// 目的：本机围栏机制的能力事实（无沙箱档不用）。
-    mode: Arc<SandboxMode>,
+    mode: Arc<FenceMode>,
 }
 
 impl SandboxPolicy for HostPolicy {

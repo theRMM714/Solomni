@@ -34,7 +34,7 @@ impl State {
 /// 约束：无沙箱（系统任务）直接放行，不写 ACL、不建 profile，也不做机制自检。
 pub(super) fn prepare(
     state: &State,
-    spec: &SessionSpec,
+    spec: &ServiceSpec,
 ) -> Result<(bool, Option<PathBuf>), String> {
     // 常驻服务是系统任务，固定「无沙箱」：与 process 后端对齐，不碰本机权限。
     // 否则每次启动都会对模块目录与 userdata 重写 ACL，还会多跑一次机制自检。
@@ -91,7 +91,7 @@ pub(super) fn prepare(
 mod tests {
     use super::{State, prepare};
     use crate::kernel::contracts::fence::{FencePlan, FenceRunPolicy};
-    use crate::kernel::ports::SessionSpec;
+    use crate::kernel::ports::ServiceSpec;
     use std::sync::Arc;
     use std::sync::atomic::AtomicBool;
 
@@ -111,7 +111,7 @@ mod tests {
             crate::kernel::layout_fixture::state(&base),
             Arc::new(AtomicBool::new(true)),
         );
-        let spec = SessionSpec {
+        let spec = ServiceSpec {
             fence: FencePlan {
                 tag: "test".to_string(),
                 lease: String::new(),

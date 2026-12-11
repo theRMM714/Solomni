@@ -132,9 +132,9 @@ pub struct Grant {
     pub path: PathBuf,
     pub access: Access,
     pub reach: Reach,
-    /// 目的：这条授予属于哪个模块的数据区（调用方声明；内核不猜路径）。
+    /// 目的：这条授予属于哪个数据区（调用方声明的不透明标识；内核不猜路径）。
     #[serde(default)]
-    pub module: Option<String>,
+    pub data_scope: Option<String>,
     /// 目的：这条是**可信执行基座**（工具链 / 运行包 / 模块代码）：只读二进制、不带 scope，机器级一次授权即可。
     #[serde(default)]
     pub trusted: bool,
@@ -151,7 +151,7 @@ impl Grant {
             access: Access::Read,
             reach: Reach::Dir,
             owner: GrantOwner::Call,
-            module: None,
+            data_scope: None,
             trusted: false,
         }
     }
@@ -163,7 +163,7 @@ impl Grant {
             access: Access::Read,
             reach: Reach::Tree,
             owner: GrantOwner::Call,
-            module: None,
+            data_scope: None,
             trusted: false,
         }
     }
@@ -177,7 +177,7 @@ impl Grant {
             access: Access::Read,
             reach: Reach::Tree,
             owner: GrantOwner::Shared,
-            module: None,
+            data_scope: None,
             trusted: false,
         }
     }
@@ -189,7 +189,7 @@ impl Grant {
             access: Access::Read,
             reach: Reach::Dir,
             owner: GrantOwner::Call,
-            module: None,
+            data_scope: None,
             trusted: true,
         }
     }
@@ -201,14 +201,14 @@ impl Grant {
             access: Access::Read,
             reach: Reach::Tree,
             owner: GrantOwner::Call,
-            module: None,
+            data_scope: None,
             trusted: true,
         }
     }
 
     /// 目的：给这条授予标上「属于某个模块的数据区」（容器令牌按它带模块数据能力）。
-    pub fn with_module(mut self, module: impl Into<String>) -> Grant {
-        self.module = Some(module.into());
+    pub fn with_data_scope(mut self, scope: impl Into<String>) -> Grant {
+        self.data_scope = Some(scope.into());
         self
     }
 
@@ -219,7 +219,7 @@ impl Grant {
             access: Access::Write,
             reach: Reach::Tree,
             owner: GrantOwner::Call,
-            module: None,
+            data_scope: None,
             trusted: false,
         }
     }
@@ -409,10 +409,10 @@ impl FencePlan {
 pub enum FencePart {
     /// 解释器安装目录（基线只读，授给本产品能力 SID）。
     Interpreter,
-    /// 模块目录（只读子树）：工具脚本与它的依赖都在这里。
-    Module,
-    /// 私有沙箱：工具进程 `HOME` / `TEMP` 的落点。
-    Sandbox,
+    /// 数据区（只读子树）：工具脚本与它的依赖都在这里。
+    DataScope,
+    /// 私有家目录：工具进程 `HOME` / `TEMP` 的落点。
+    PrivateHome,
     /// 其余**数据边界**：这次执行要用到的读写根。
     DataBoundary,
     /// 计划里的只读根。

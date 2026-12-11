@@ -20,7 +20,7 @@ mod tests {
         };
         assert_eq!(super::backend::name(), expected);
 
-        let _agent = super::outbound::agent(5, 30);
+        let _client = super::outbound::client(5, 30);
 
         super::backend::reqwest_builder(reqwest::Client::builder())
             .expect("平台 TLS 配置")

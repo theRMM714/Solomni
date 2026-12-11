@@ -6,5 +6,5 @@
 pub use crate::kernel::detail::io::net::backend::name as tls_backend;
 pub use crate::kernel::detail::io::net::backend::reqwest_builder as configure_reqwest;
 pub use crate::kernel::detail::io::net::loopback::{Answer, Call, Loopback, serve};
-pub use crate::kernel::detail::io::net::outbound::agent;
+pub use crate::kernel::detail::io::net::outbound::client;
 pub use crate::kernel::detail::io::net::tcp::{await_loopback, reserve_port};

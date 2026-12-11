@@ -1122,7 +1122,7 @@ fn failed_write_keeps_preexisting_ace_and_never_says_rollback() {
         recursive: false,
         inherit: false,
         part: FencePart::Interpreter,
-        module: None,
+        data_scope: None,
         trusted: false,
     };
     let err = grant_one_journaled(
@@ -1220,7 +1220,7 @@ fn legacy_aapp_machine_grants_retire_only_after_capability_is_in_place() {
         recursive: false,
         inherit: true,
         part: FencePart::Parent,
-        module: None,
+        data_scope: None,
         trusted: false,
     };
     // 造旧状态用「落台账 + 真写」两半，不走 grant_machine_journaled：夹具的 TMP 在仓库内时，

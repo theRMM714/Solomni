@@ -144,7 +144,7 @@ mod tests {
     #[test]
     fn a_question_nobody_answers_never_means_unfenced() {
         let blocked = FenceBlocked {
-            part: crate::kernel::contracts::fence::FencePart::Module,
+            part: crate::kernel::contracts::fence::FencePart::DataScope,
             path: std::path::PathBuf::from("C:/mods/a"),
             why: "写 DACL 失败（错误码 5）".to_string(),
         };

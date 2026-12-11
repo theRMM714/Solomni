@@ -5,7 +5,7 @@
 
 use super::super::builders::*;
 use super::super::prelude::*;
-use crate::units::business::session_model::api::{MEETING, PROXY, SINGLE, SessionSpec};
+use crate::units::business::session_model::api::{MEETING, PROXY, SINGLE, ServiceSpec};
 use crate::units::business::transcript::api::Content;
 
 /// 目的：共享 guest 的子会话也能改配置；写回该 agent 的唯一名单，而不是留一份会漂的副本。
@@ -25,7 +25,7 @@ pub(crate) fn child_edit_writes_back_to_the_agent_roster() {
         context_freshness: false,
         freshness_keep_percent: 80,
         name: "w--a".to_string(),
-        spec: SessionSpec::plain(SINGLE, "单机", "solo"),
+        spec: ServiceSpec::plain(SINGLE, "单机", "solo"),
         delegate: false,
         modules: vec!["a".to_string()],
         task: None,
@@ -101,7 +101,7 @@ pub(crate) fn tree_wide_module_overlap_is_allowed_on_child_edit() {
         context_freshness: false,
         freshness_keep_percent: 80,
         name: "w--a".to_string(),
-        spec: SessionSpec::plain(SINGLE, "单机", "solo"),
+        spec: ServiceSpec::plain(SINGLE, "单机", "solo"),
         delegate: false,
         modules: vec!["a".to_string()],
         task: None,

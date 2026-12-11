@@ -29,7 +29,7 @@ impl Turn {
     pub(crate) fn dispatch_target(
         &self,
         sid: &str,
-    ) -> Result<crate::units::business::session_model::api::SessionSpec, String> {
+    ) -> Result<crate::units::business::session_model::api::ServiceSpec, String> {
         let meta = self.history.meta(sid)?;
         match meta.dispatch_refusal() {
             Some(e) => Err(e),

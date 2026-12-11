@@ -326,7 +326,7 @@ impl Turn {
     pub(crate) fn session_spec(
         &self,
         sid: &str,
-    ) -> Option<crate::units::business::session_model::api::SessionSpec> {
+    ) -> Option<crate::units::business::session_model::api::ServiceSpec> {
         self.history.load(sid).ok().map(|(m, _)| m.spec)
     }
 

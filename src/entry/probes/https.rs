@@ -26,7 +26,7 @@ pub fn https_check(args: &[String], i: usize) -> i32 {
             return 0;
         }
     };
-    let agent = crate::kernel::api::net::agent(10, 20);
+    let agent = crate::kernel::api::net::client(10, 20);
     match agent.get(&url).call() {
         Ok(resp) => {
             println!("[HTTPS] ok {} {} {}", resp.status().as_u16(), backend, url);

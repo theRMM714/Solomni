@@ -1,6 +1,6 @@
 //! 目的：会话类型表——一个会话类型就是一串要跑的流程段（或一个静止段）；装配期的规则校验在这里。
-//! 管：`Profiles` / `Profile` / `SessionSpec` 的形状与校验（段已注册、静止段在册、人数够、agent 能建哪些）；
-//!   会话创建时把选中的类型**解析成** `SessionSpec` 落进 meta，装配只看那份声明。
+//! 管：`Profiles` / `Profile` / `ServiceSpec` 的形状与校验（段已注册、静止段在册、人数够、agent 能建哪些）；
+//!   会话创建时把选中的类型**解析成** `ServiceSpec` 落进 meta，装配只看那份声明。
 //! 不管：yaml 解析（在 `detail/yaml_decls.rs`）；段与角色的声明（在 `domain/mechanism.rs`）；跨表聚合（在 `domain/decls.rs`）；会话装配（在 `turn` 的重建里）。
 //! 联动：组合根装载并在装配期调用 `validate`；创建期按 `min_agents` 校验名单。
 
@@ -29,7 +29,7 @@ pub const PROXY_LOOP: &str = "proxy";
 /// 约束：装配只看这份声明（不按类型名分岔）；`flows` 空 = 没有调度者，直接轮循环。
 ///   有流程的会话自己不带段与角色（`loop_id` / `role` 为空）——身份由流程按回合给。
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SessionSpec {
+pub struct ServiceSpec {
     /// 目的：会话类型 id（命令与落盘用；表里的预设 id，如 single / collab / proxy）。
     pub kind: String,
     /// 目的：会话类型的显示名（界面渲染用，如 单机 / 会议 / 代理）。
@@ -59,10 +59,10 @@ pub struct SessionSpec {
     pub system_tools: Vec<String>,
 }
 
-impl SessionSpec {
+impl ServiceSpec {
     /// 目的：造一条没有流程的声明（单 agent 会话；子会话 node 也用它，形状靠默认来源）。
-    pub fn plain(kind: &str, name: &str, role_id: &str) -> SessionSpec {
-        SessionSpec {
+    pub fn plain(kind: &str, name: &str, role_id: &str) -> ServiceSpec {
+        ServiceSpec {
             kind: kind.to_string(),
             name: name.to_string(),
             loop_id: String::new(),
@@ -80,7 +80,7 @@ impl SessionSpec {
     }
 
     /// 目的：把这条声明挂到某一段流程上（成员会话按段取机制动作）。
-    pub fn in_loop(mut self, loop_id: &str) -> SessionSpec {
+    pub fn in_loop(mut self, loop_id: &str) -> ServiceSpec {
         self.loop_id = loop_id.to_string();
         self
     }
@@ -143,11 +143,11 @@ pub struct Profiles {
 impl Profiles {
     /// 目的：把一个类型解析成落盘声明；没有这个类型返回 `None`。
     /// 约束：有流程的会话 `loop_id` / `role` 取空串（流程按回合给）；没有流程时取类型声明的静止段与它的第一个参与者位。
-    pub fn spec_of(&self, kind: &str, loops: &Loops) -> Option<SessionSpec> {
+    pub fn spec_of(&self, kind: &str, loops: &Loops) -> Option<ServiceSpec> {
         self.profiles
             .iter()
             .find(|p| p.id == kind)
-            .map(|p| SessionSpec {
+            .map(|p| ServiceSpec {
                 kind: p.id.clone(),
                 name: self.label_of(&p.id),
                 loop_id: if p.flows.is_empty() {

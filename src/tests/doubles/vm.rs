@@ -492,7 +492,7 @@ pub(crate) fn test_policies_at_with_tools(
     crate::units::business::sandbox::api::SandboxPolicies::new(vec![
         crate::units::business::tools::api::host_policy(
             toolexec.clone(),
-            std::sync::Arc::new(crate::kernel::api::fence::SandboxMode::permissive()),
+            std::sync::Arc::new(crate::kernel::api::fence::FenceMode::permissive()),
         ),
         crate::units::business::tools::api::none_policy(toolexec),
         crate::units::business::vm::api::vm_policy(

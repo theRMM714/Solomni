@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use crate::kernel::api::types::ToolOutcome;
 use crate::kernel::ports::Log;
-use crate::kernel::ports::ToolHandler;
+use crate::units::pure::exec_model::api::ToolHandler;
 
 use crate::units::business::workbench::domain::bench::Bench;
 use crate::units::business::workbench::domain::gate::WriteGate;

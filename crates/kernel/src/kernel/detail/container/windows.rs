@@ -247,8 +247,8 @@ pub(crate) fn workspace_capability_sid(path: &Path) -> Result<Vec<u8>, String> {
 
 /// 目的：路径在某个根下时，取它下面第一级目录名（模块 id）。
 /// 目的：本次调用的模块数据能力来自哪条授予——由调用方在授予上声明，内核不猜盘面。
-pub(crate) fn module_data_capability(spec: &FencePlan) -> Option<String> {
-    spec.grants.iter().find_map(|g| g.module.clone())
+pub(crate) fn data_scope_capability(spec: &FencePlan) -> Option<String> {
+    spec.grants.iter().find_map(|g| g.data_scope.clone())
 }
 
 /// 目的：按名字派生自定义包能力 SID；产品基线与每模块数据能力共用这一条。
@@ -388,7 +388,7 @@ pub(crate) fn spawn_in_container(
     let product = product_capability_sid()?;
     let network_sid = internet_client_sid(spec.net.on())?;
     // 模块私有区只授给该模块的数据能力：令牌按本次写根带能力，换模块就换能力，不换容器身份。
-    let module_sid = match module_data_capability(spec) {
+    let module_sid = match data_scope_capability(spec) {
         Some(id) => Some(module_capability_sid(&id)?),
         None => None,
     };

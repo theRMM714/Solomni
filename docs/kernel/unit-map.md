@@ -94,9 +94,9 @@
 | `crates/kernel/src/kernel/detail/procs/windows.rs` | `procs` 的 Windows 后端：作业对象、创建时间身份、存活探测与 `taskkill` |
 | `crates/kernel/src/kernel/detail/procs/unix.rs` | `procs` 的非 Windows 后端：进程组、PDEATHSIG、macOS 守门进程、命令行身份与信号终止 |
 | `crates/kernel/src/kernel/detail/tty.rs` | 字符设备事实的唯一读取面：`Stream`（stdin / stdout）、`is_tty`、`size`（跨平台尺寸）、`is_dumb`（`TERM=dumb`）；只回答事实，不做 raw mode、按键解码与绘制 |
-| `crates/kernel/src/kernel/detail/session.rs` | 长驻外部进程机制（门面）：守门进程长跑、按行收发、关闭杀树、进程账登记与注销；平台围栏准备在 `crates/kernel/src/kernel/detail/session/{windows,unix}.rs`，实现 `SessionHost` |
-| `crates/kernel/src/kernel/detail/session/windows.rs` | `session` 的 Windows 后端：常驻服务拉起前的容器围栏准备 |
-| `crates/kernel/src/kernel/detail/session/unix.rs` | `session` 的非 Windows 后端：没有容器围栏准备 |
+| `crates/kernel/src/kernel/detail/service.rs` | 长驻外部进程机制（门面）：守门进程长跑、按行收发、关闭杀树、进程账登记与注销；平台围栏准备在 `crates/kernel/src/kernel/detail/service/{windows,unix}.rs`，实现 `SessionHost` |
+| `crates/kernel/src/kernel/detail/service/windows.rs` | `session` 的 Windows 后端：常驻服务拉起前的容器围栏准备 |
+| `crates/kernel/src/kernel/detail/service/unix.rs` | `session` 的非 Windows 后端：没有容器围栏准备 |
 | `crates/kernel/src/kernel/detail/confine.rs` | 围栏**实现**门面：`trait Confine`（`capability` / `verify` / `effective_paths` / `local_relay` / `local_relay_reason` / `run`）与平台后端选择（Windows 另有自己的 `prepare_fence` 授权入口，不属于跨平台契约）——上层只认计划，平台差异全在四个实现里；`local_relay_reason` 只出稳定 id，句子在 `locales/zh-CN.ftl` 的 `enum-reason-*`；另含 `FenceHost` 释放适配（台账动作在 `crates/kernel/src/kernel/detail/ledger.rs`） |
 | `crates/kernel/src/kernel/detail/confine/job.rs` | 守门进程的围栏作业：`FenceJob` 的 JSON 形态、启动命令（`launcher`）与执行转交（`run_fenced`）；策略由调用方传入；`NetPolicy::Local` 在 `local_relay()` 为假的平台上在这里拒绝执行 |
 | `crates/kernel/src/kernel/detail/confine/report.rs` | 守门进程 → 父进程的结构化回报协议：一条事件一行 JSON（`v` 版本 + `e` 事件名），`degraded` / `refused` 带 piece（fs / net / tree）与闭集 cause，`exec` 是「命令真的跑过」的唯一凭据；读侧忽略未知成员与事件、版本不符即跳过；两侧端点 `Sink`（守门进程写）与 `Channel`（父进程读写）的载体按平台在 `crates/kernel/src/kernel/detail/confine/report/{unix,windows}.rs` |

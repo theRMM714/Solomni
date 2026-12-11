@@ -356,7 +356,7 @@ fn fence_scope_is_declared_only_when_the_fence_held() {
 fn fence_run_policy_refuses_missing_requirements_until_degraded() {
     use crate::kernel::contracts::fence::FenceRunPolicy;
     use crate::kernel::contracts::fence::NetPolicy;
-    use crate::kernel::domain::fence::SandboxMode;
+    use crate::kernel::domain::fence::FenceMode;
     let spec = FencePlan {
         tag: "a".to_string(),
         lease: String::new(),
@@ -367,7 +367,7 @@ fn fence_run_policy_refuses_missing_requirements_until_degraded() {
     };
     // 本机什么都没装：四项要求都缺。permissive() 会把四种机制都标成可用：
     // Windows 靠 prepared=false 仍能拒，Unix 没有外层 ACL 步骤，断言会假通过成 Ok。
-    let mode = SandboxMode::new(false, false, false, false);
+    let mode = FenceMode::new(false, false, false, false);
     let strict = FenceRunPolicy {
         require_fs: true,
         require_net: true,
@@ -411,12 +411,12 @@ fn fence_run_policy_refuses_missing_requirements_until_degraded() {
     );
 }
 
-/// 机器级授权是运行期事实：同一份 `SandboxMode` 不重建，开关授权要立刻改变路径围栏的裁决。
+/// 机器级授权是运行期事实：同一份 `FenceMode` 不重建，开关授权要立刻改变路径围栏的裁决。
 #[cfg(windows)]
 #[test]
 fn machine_authority_flips_the_path_fence_without_rebuilding_the_mode() {
     use crate::kernel::contracts::fence::{FenceRunPolicy, NetPolicy};
-    use crate::kernel::domain::fence::{FenceAuthority, SandboxMode};
+    use crate::kernel::domain::fence::{FenceAuthority, FenceMode};
     let spec = FencePlan {
         tag: "a".to_string(),
         lease: String::new(),
@@ -432,7 +432,7 @@ fn machine_authority_flips_the_path_fence_without_rebuilding_the_mode() {
     };
     let authority = std::sync::Arc::new(FenceAuthority::new(false, false));
     let mode =
-        SandboxMode::new(true, true, true, true).with_authority(std::sync::Arc::clone(&authority));
+        FenceMode::new(true, true, true, true).with_authority(std::sync::Arc::clone(&authority));
     assert!(
         mode.check_run(&strict, &spec, true).is_err(),
         "未授权时路径围栏必须判为不可用"
