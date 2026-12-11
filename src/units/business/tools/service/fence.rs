@@ -27,7 +27,7 @@ impl FenceGate for ToolFenceGate {
                 output: strict_refusal(blocked),
             };
         }
-        let why = blocked.line();
+        let why = crate::units::business::i18n::api::fence_blocked_line(blocked);
         eprintln!("[围栏] 必要落点授不上（{}）：本次不许按无围栏跑", why);
         let Some(request) = fence_ask(blocked, case.agent, case.unfenced_possible) else {
             match case.ask {
@@ -62,17 +62,17 @@ fn where_text(blocked: &FenceBlocked) -> String {
 fn refused_text(blocked: &FenceBlocked) -> String {
     format!(
         "[围栏] 这次调用**没有执行**：{}（{}）授不上——{}。怎么补：{}",
-        blocked.what,
+        crate::units::business::i18n::api::fence_part_label(blocked.part),
         where_text(blocked),
         blocked.why,
-        blocked.fix
+        crate::units::business::i18n::api::fence_part_fix(blocked.part)
     )
 }
 
 /// 目的：不执行时的回执——哪一环、哪个目录、缺什么前提、怎么补；用户拒绝与"没人答"分别追加一句。
 fn refusal(blocked: &FenceBlocked, outcome: &AskOutcome) -> String {
     let path = where_text(blocked);
-    let part = blocked.what;
+    let part = crate::units::business::i18n::api::fence_part_label(blocked.part);
     let mut output = refused_text(blocked);
     let extra = match outcome {
         AskOutcome::Chosen(_) => Some(
@@ -118,7 +118,7 @@ fn strict_refusal(blocked: &FenceBlocked) -> String {
 fn unfenced_note(blocked: &FenceBlocked) -> String {
     format!(
         "[围栏] 这次调用按你的裁决**无围栏**执行（没有容器那层强制）：{}（{}）授不上——{}",
-        blocked.what,
+        crate::units::business::i18n::api::fence_part_label(blocked.part),
         where_text(blocked),
         blocked.why
     )
@@ -144,10 +144,9 @@ mod tests {
     #[test]
     fn a_question_nobody_answers_never_means_unfenced() {
         let blocked = FenceBlocked {
-            what: "模块目录",
+            part: crate::kernel::contracts::fence::FencePart::Module,
             path: std::path::PathBuf::from("C:/mods/a"),
             why: "写 DACL 失败（错误码 5）".to_string(),
-            fix: "以管理员身份跑一次 setup",
         };
         let case = FenceCase {
             blocked: &blocked,

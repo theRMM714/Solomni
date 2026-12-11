@@ -53,14 +53,18 @@ pub(super) fn prepare(
         for n in &prep.notes {
             eprintln!(
                 "{}",
-                render(&Note::info(codes::FENCE_MECH_OPTIONAL_NOTE).arg("note", n))
+                render(
+                    &Note::info(codes::FENCE_MECH_OPTIONAL_NOTE)
+                        .arg("note", crate::kernel::domain::render::blocked(n))
+                )
             );
         }
         if prep.ok() {
             prepared = true;
         } else if let Some(blocked) = &prep.blocked {
             return Err(render(
-                &Note::error(codes::FENCE_MECH_SERVICE_BLOCKED).arg("detail", blocked.line()),
+                &Note::error(codes::FENCE_MECH_SERVICE_BLOCKED)
+                    .arg("detail", crate::kernel::domain::render::blocked(blocked)),
             ));
         }
     } else if !state.disclosed.swap(true, Ordering::Relaxed) {

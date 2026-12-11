@@ -422,7 +422,7 @@ fn prepare_reports_a_blocking_integrity_label() {
     let blocked = outcome
         .blocked
         .expect("标签挡写要如实报 blocked，不能报成功");
-    assert_eq!(blocked.what, FencePart::IntegrityLabel.label());
+    assert_eq!(blocked.part, FencePart::IntegrityLabel);
     assert_eq!(blocked.path, target, "要指明是哪个落点");
     assert!(
         blocked.why.contains("Medium"),
@@ -430,9 +430,9 @@ fn prepare_reports_a_blocking_integrity_label() {
         blocked.why
     );
     assert!(
-        blocked.line().contains(&target.display().to_string()),
+        crate::kernel::domain::render::blocked(&blocked).contains(&target.display().to_string()),
         "给用户的一句话要带路径：{}",
-        blocked.line()
+        crate::kernel::domain::render::blocked(&blocked)
     );
     clean(&crate::kernel::domain::layout::state(&home)).ok();
     discard(&base);

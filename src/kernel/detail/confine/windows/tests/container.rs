@@ -376,7 +376,7 @@ fn container_runs_a_node_module_tool_with_realpath_skipped() {
         // 环境结论，如实跳过。授权代码真坏了会被同族的往返探针响亮抓住（它们用的是系统里的 cmd）。
         eprintln!(
             "[探针] 本机给授权落点写不了权限（{}）：node 形态往返探针跳过（不静默当作通过）",
-            blocked.line()
+            crate::kernel::domain::render::blocked(blocked)
         );
         if let Err(e) = release_fence(&spec, &home) {
             eprintln!("[诊断] 撤权未完成（{}）：要收尾请跑 --fence-clean", e);
@@ -645,7 +645,7 @@ tryHost(() => trySelf(() => process.exit(0)));
     if let Some(blocked) = &prep.blocked {
         eprintln!(
             "[探针] 本机给授权落点写不了权限（{}）：回环探针跳过（不静默当作通过）",
-            blocked.line()
+            crate::kernel::domain::render::blocked(blocked)
         );
         clean(&crate::kernel::domain::layout::state(&home)).ok();
         delete_profile(&container);
@@ -767,7 +767,7 @@ setTimeout(() => { fs.writeFileSync('client.txt', 'TIMEOUT'); process.exit(0); }
     if let Some(blocked) = &prep.blocked {
         eprintln!(
             "[探针] 本机给授权落点写不了权限（{}）：两进程回环探针跳过（不静默当作通过）",
-            blocked.line()
+            crate::kernel::domain::render::blocked(blocked)
         );
         clean(&crate::kernel::domain::layout::state(&home)).ok();
         delete_profile(&container);

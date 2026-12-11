@@ -23,7 +23,7 @@ pub fn prepare_entry(job: &crate::kernel::detail::confine::FenceJob, command: &s
         job.ledger_dir.as_deref().unwrap_or(root),
     );
     for note in &prep.notes {
-        eprintln!("[围栏] {}", note);
+        eprintln!("[围栏] {}", crate::kernel::domain::render::blocked(note));
     }
     match &prep.blocked {
         None => {
@@ -31,7 +31,7 @@ pub fn prepare_entry(job: &crate::kernel::detail::confine::FenceJob, command: &s
             0
         }
         Some(blocked) => {
-            eprintln!("[围栏] {}", blocked.line());
+            eprintln!("[围栏] {}", crate::kernel::domain::render::blocked(blocked));
             failed
         }
     }
