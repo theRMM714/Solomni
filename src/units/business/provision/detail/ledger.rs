@@ -4,7 +4,7 @@
 //! 联动：组合根构造 `FileLedger` 注入 service；本文件只经 domain 的纯规则算身份。
 
 use crate::kernel::api::fs as kfs;
-use crate::kernel::api::layout;
+use crate::units::pure::layout::api as layout;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};

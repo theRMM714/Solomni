@@ -8,7 +8,7 @@
 
 - 管：`.vm` 下每个子目录与文件名的拼法，以及路径段的安全化——同一个虚拟根在卷、锁、元数据上必须落到**同一个 stem**（`src/units/resource/vmstore/domain/paths.rs` 的 `safe_segment`）。
 - 不管：这些落点上发生的事——构建在 `builds`、依赖补齐在 `provision`、空间盘点在 `storage`、引擎与会话可写层在 `vm`。
-- 不管：介质名 `.vm` 本身（唯一权威是 `src/kernel/domain/layout.rs`）；台账目录 `data/state` 的其它文件（归台账机制）。
+- 不管：介质名 `.vm` 本身（唯一权威是 `src/units/pure/layout/domain.rs`）；台账目录 `data/state` 的其它文件（归台账机制）。
 
 ## 入站契约与状态归属
 

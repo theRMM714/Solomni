@@ -108,7 +108,7 @@ mod tests {
         std::fs::write(&base, b"not a directory").expect("写测试夹具");
         let state = State::new(
             base.clone(),
-            crate::kernel::domain::layout::state(&base),
+            crate::kernel::layout_fixture::state(&base),
             Arc::new(AtomicBool::new(true)),
         );
         let spec = SessionSpec {

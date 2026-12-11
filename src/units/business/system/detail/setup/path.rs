@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::kernel::api::layout;
+use crate::units::pure::layout::api as layout;
 
 #[cfg(windows)]
 mod windows;

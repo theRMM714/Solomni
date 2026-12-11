@@ -5,8 +5,8 @@
 
 use super::{PathInfo, backup_path, bin_text};
 use crate::kernel::api::fs;
-use crate::kernel::api::layout;
 use crate::kernel::ports::{RcDialect, RcTarget, ShellRc};
+use crate::units::pure::layout::api as layout;
 use std::path::{Path, PathBuf};
 
 /// 目的：标记块的两端（注释形态，POSIX 与 fish 同形）。

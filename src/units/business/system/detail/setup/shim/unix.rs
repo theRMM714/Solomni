@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 /// 目的：shim 的落点：产品根的 bin 目录里的 `solomni`（与 Windows 的 `solomni.cmd` 同目录不同名）。
 pub(crate) fn shim_path(root: &Path) -> PathBuf {
-    crate::kernel::api::layout::bin(root).join("solomni")
+    crate::units::pure::layout::api::bin(root).join("solomni")
 }
 
 /// 目的：路径 → POSIX 单引号串（路径可能含空格与引号）。

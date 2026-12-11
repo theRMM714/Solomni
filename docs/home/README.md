@@ -47,7 +47,7 @@
 
 - 新增 / 改动 `Doc` → 消费方解码（`catalog` 各子业务）与 [registry/README.md](../registry/README.md)、[secrets/README.md](../secrets/README.md)、[modules/README.md](../modules/README.md) 的落盘路径描述。
 - 改动端口形状 → [docs/testing/doubles.md](../testing/doubles.md) 的端口矩阵。
-- 盘面布局改动的唯一权威是 `src/kernel/domain/layout.rs` 与 [state.md](../architecture/state.md)；本页不重复常量。
+- 盘面布局改动的唯一权威是 `src/units/pure/layout/domain.rs` 与 [state.md](../architecture/state.md)；本页不重复常量。
 
 ## 本目录
 

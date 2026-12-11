@@ -3,7 +3,7 @@
 //! 不管：这些目录里有什么（`systools/` 的文档在 `doc`）；读盘（在 `detail`）。
 //! 联动：消费方只经 `Assets` 拿文本，不拿绝对路径；契约见 docs/assets/README.md。
 
-use crate::kernel::domain::layout;
+use crate::units::pure::layout::api as layout;
 use std::path::{Path, PathBuf};
 
 /// 目的：随包只读内容的落点（产品安装根下的子目录）。

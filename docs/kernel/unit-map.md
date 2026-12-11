@@ -16,6 +16,7 @@
 | `src/kernel/api.rs` | 地基库对外面的入口：只声明 `api/` 下的面模块。面按**对外概念**切（`fence` / `note` / `run` / `types` / `clock` / `fs` / `host_probe` / `locus` / `process` / `procs` / `reveal` / `lock` / `view_drive` / `actor` / `jobs` / `layout` / `name` / `net` / `path` / `platform` / `hash` / `path_bridge` / `tty`），每个面只做重导出、不定义条目；能力与装配层经 `api::<面>` 取用，内核内部直取所属机制（见 [README](README.md) 的「六、对外面」） |
 | `src/kernel/api/admit.rs` | 并发准入的对外面：重导出单元要用到的 `Limits` / `Lane` / `Wait` / `Permit` 与 `install` / `acquire_outbound` / `snapshot`；进程与回环的名额不从这里取（内核机制在调用点内部取） |
 | `src/kernel/ports.rs` | 全项目共享的机制端口：`Log` / `PathCodec` / `AskUser` / `ToolHandler` / `HostProbe` / `ProcessRunner` / `SessionHost` / `FenceHost` / `FenceGate` / `UserPath` 的 trait 定义与它们的纯数据形态（含 `ShellRun` 的 `gate`、用户 PATH 的 `PathValue`） |
+| `src/kernel/layout_fixture_tests.rs` | 测试夹具：按产品布局造一个台账目录（`<install>/data/state`），只在 `#[cfg(test)]` 下编译；内核生产代码不认识任何产品路径 |
 | `src/kernel/contracts.rs` | 跨层共享形状的入口：`fence` / `note` / `run` / `types` 四个子模块声明 |
 | `src/kernel/contracts/types.rs` | 跨层共享的端口载荷（纯数据）：`ToolOutcome` / `Ask` / `AskOutcome`（执行档位与作业进度归 `exec_model`；能力名文法归 `registry_model`；默认预算归 `llm`，都不在 kernel） |
 | `src/kernel/contracts/note.rs` | 回执说明的契约：`Note`（稳定 ASCII 码 + 类型化参数）、`Severity`（`info` / `warning` / `error` 与 `Ord` 优先级）与码表 `codes`（含导出给界面遍历的 `ALL`） |
@@ -32,7 +33,6 @@
 | `src/kernel/domain/path/unix.rs` | `path` 的非 Windows 后端：没有扩展前缀，原样返回 |
 | `src/kernel/domain/platform.rs` | 平台事实：可执行文件后缀、PATH 列表分隔符、宿主路径大小写语义、Windows 授权事实、宿主 OS / 架构与卷键 / UNC 纯判断、文件管理器程序名（`FOLDER_OPENER`）与一次性子进程收尸语义（`CHILD_REAP_NEEDED`） |
 | `src/kernel/domain/name.rs` | 名字的三条纯规则：`validate_dir_name`（非空、无首尾空白、不含 Windows 非法字符与控制字符、不是设备保留名，主语只进报错）、`validate_label`（只给人看的显示名：非空、无首尾空白、无控制字符、限长 64 字符，允许重名）与 `dedup_suffix`（占用时依次试 `-2` / `-3`） |
-| `src/kernel/domain/layout.rs` | 产品根的布局名字（`.home` / `.vm` / `runtimes` / `guest.yaml`）与由根派生的四处路径：`home` / `vm` / `runtimes` / `guest_spec`，调用点不再各自拼字面量 |
 | `src/kernel/domain/render.rs` | 说明渲染器的槽：`install` / `render` / `render_receipt`；未安装时回退成「稳定码 + 参数」，内核机制只产生 `Note` |
 | `src/kernel/domain/receipt.rs` | host/guest 共用的 shell 回执装配：`ShellReceipt { payload, notes }`——stdout 与 `[stderr]` 区进正文、结束状态（退出码 / 信号 / 超时 / 用户停止）成说明；只装配不截断，预算在 `src/units/pure/exec_model/domain/budget.rs` |
 | `src/kernel/detail/clock.rs` | 时间机制（门面）：`Local`（本机时区的年月日时分秒毫秒）与此刻的 `local_now`、到分钟流水戳 `local_stamp`（`YYYYMMDD-HHMM`）、记时刻用的 `now_secs` / `now_ms`（自 Unix 纪元）；按平台选中 `src/kernel/detail/clock/{windows,unix}.rs` |

@@ -60,7 +60,7 @@
 - 新增 / 改动落点或文档 → 本页 §一 的表格与 [state.md](../architecture/state.md) 的盘面契约。
 - 改动端口形状（`AssetFiles`）→ [docs/testing/doubles.md](../testing/doubles.md) 的端口矩阵。
 - 改动装配输入 → [docs/tools/README.md](../tools/README.md)（工具总表与保留名）、[docs/session/README.md](../session/README.md)（会话类型表）、[docs/prompt/README.md](../prompt/README.md)（提示词册）。
-- 盘面布局改动的唯一权威是 `src/kernel/domain/layout.rs`；本页不重复常量。
+- 盘面布局改动的唯一权威是 `src/units/pure/layout/domain.rs`；本页不重复常量。
 
 ## 本目录
 

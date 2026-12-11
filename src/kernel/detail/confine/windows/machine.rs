@@ -7,13 +7,12 @@
 //! 联动：system 能力的便携维护（detail/setup/fence.rs）与启动首次授权共用 machine_ensure；状态查询与 --setup=status 共用 machine_missing。
 
 use super::*;
-use crate::kernel::domain::layout;
 use std::time::Instant;
 
 /// 目的：一个机器级落点：路径 + 权限位 + 递归/继承 + 给用户看的这一环叫什么。
 /// 约束：形状与 GrantTarget 对齐；RIGHTS_STAT 只授读属性（容器判存在性），RIGHTS_RO 递归只读（工具链与运行包）。
 pub(crate) struct MachineStep {
-    pub(crate) label: &'static str,
+    pub(crate) label: String,
     pub(crate) path: PathBuf,
     pub(crate) rights: u32,
     pub(crate) recursive: bool,
@@ -26,20 +25,16 @@ pub(crate) struct MachineStep {
 ///   可信基座（.tools / runtimes）：递归只读，授给本产品能力 SID；新装进这些目录的文件也继承。
 /// 约束：产品根之外的祖先链一级都不写（视图盘把产品根映射成盘符，容器只认映射根这一级）；
 ///   盘根更不写（写盘根 = 整盘继承重算，真机灾难）。
-pub(crate) fn machine_plan(root: &Path) -> Vec<MachineStep> {
+pub(crate) fn machine_plan(root: &Path, trusted: &[(String, PathBuf)]) -> Vec<MachineStep> {
     let mut out = Vec::new();
     out.push(MachineStep {
-        label: "产品根读属性（继承）",
+        label: "产品根读属性（继承）".to_string(),
         path: root.to_path_buf(),
         rights: RIGHTS_STAT,
         recursive: false,
         inherit: true,
     });
-    for (label, dir) in [
-        ("工具链只读（递归）", root.join(".tools")),
-        ("运行包只读（递归）", layout::runtimes(root)),
-        ("模块代码只读（递归）", layout::modules_src(root)),
-    ] {
+    for (label, dir) in trusted.iter().cloned() {
         // 目录不存在就跳过：装好之后下一次 ensure 会补上（重复执行只写缺的那几条）。
         if dir.is_dir() {
             out.push(MachineStep {
@@ -67,11 +62,14 @@ fn step_ready(base: PSID, step: &MachineStep) -> bool {
 
 /// 目的：还有哪些机器级落点没授上（空 = 已就绪）。只读：每条一次 DACL 读，O(深度 + 2)。
 /// 返回：缺失落点的人话描述（给 --setup=status 与启动对账用）。
-pub(crate) fn machine_missing(root: &Path) -> Result<Vec<String>, String> {
+pub(crate) fn machine_missing(
+    root: &Path,
+    trusted: &[(String, PathBuf)],
+) -> Result<Vec<String>, String> {
     let owned = product_capability_sid()?;
     let base = owned.as_ptr() as PSID;
     let mut missing = Vec::new();
-    for step in machine_plan(root) {
+    for step in machine_plan(root, trusted) {
         if !step.path.exists() {
             continue;
         }
@@ -88,6 +86,7 @@ pub(crate) fn machine_missing(root: &Path) -> Result<Vec<String>, String> {
 pub(crate) fn machine_ensure(
     root: &Path,
     home: &Path,
+    trusted: &[(String, PathBuf)],
     out: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
     if root.parent().is_none() {
@@ -100,9 +99,9 @@ pub(crate) fn machine_ensure(
     let base_text = sid_to_string(base);
     let mut errors: Vec<String> = Vec::new();
     let mut written = 0usize;
-    let plan = machine_plan(root);
+    let plan = machine_plan(root, trusted);
     for step in &plan {
-        let label = step.label;
+        let label = step.label.clone();
         let shown = step.path.display().to_string();
         if !step.path.exists() {
             out(&format!(
@@ -127,6 +126,8 @@ pub(crate) fn machine_ensure(
             recursive: step.recursive,
             inherit: step.inherit,
             part: FencePart::Parent,
+            module: None,
+            trusted: false,
         };
         match grant_machine_journaled(home, base, &base_text, &target, root, None) {
             Ok(true) => {
@@ -342,7 +343,7 @@ mod tests {
     fn plan_covers_root_and_trusted_bases_only() {
         let base = std::env::temp_dir().join("solomni-machine-plan");
         let root = base.join("product");
-        let plan = machine_plan(&root);
+        let plan = machine_plan(&root, &[]);
         let root_step = plan.iter().find(|s| s.path == root).expect("有产品根落点");
         assert_eq!(root_step.rights, RIGHTS_STAT);
         assert!(root_step.inherit && !root_step.recursive);

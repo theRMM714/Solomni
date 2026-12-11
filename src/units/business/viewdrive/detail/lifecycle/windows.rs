@@ -126,7 +126,7 @@ mod tests {
                 }],
             }],
         });
-        let record_dir = crate::kernel::api::layout::state(&home);
+        let record_dir = crate::units::pure::layout::api::state(&home);
         std::fs::create_dir_all(&record_dir).expect("建记录目录");
         let record_file = record_dir.join("view-drive.json");
         std::fs::write(&record_file, record.to_string()).expect("写记录");

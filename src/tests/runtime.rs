@@ -631,7 +631,7 @@ pub(crate) fn failed_guest_boot_cleans_external_workspace_store() {
 pub(crate) fn vm_tool_paths_follow_provisioned_packages_without_restart() {
     let probe = "data/.vm/qemu/bin/qemu-system-x86_64";
     let root = crate::tests::scratch("vm-tool-fallback");
-    let exe = crate::kernel::domain::layout::vm(&root)
+    let exe = crate::units::pure::layout::api::vm(&root)
         .join("qemu")
         .join("bin")
         .join("qemu-system-x86_64");

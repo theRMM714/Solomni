@@ -8,9 +8,7 @@ use super::{
 };
 use crate::kernel::contracts::fence::FencePlan;
 use crate::kernel::contracts::note::{Note, codes};
-use crate::kernel::detail::container::{
-    first_component_under, module_capability_sid, workspace_capability_sid,
-};
+use crate::kernel::detail::container::{module_capability_sid, workspace_capability_sid};
 use crate::kernel::detail::io::env;
 use std::sync::OnceLock;
 use std::time::Instant;
@@ -251,6 +249,8 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
             recursive: true,
             inherit: true,
             part: FencePart::Interpreter,
+            module: None,
+            trusted: false,
         };
         let started = Instant::now();
         match grant_machine_journaled(
@@ -386,9 +386,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
         // 模块私有区是**每模块数据能力**的落点：换模块只换令牌能力，不换容器身份，也不按会话反复写 ACL。
         // 机器级条目（scope=machine）不随会话释放；模块第一次被调用时写一条，之后零写。
         let module_id = (rights == RIGHTS_RW)
-            .then(|| {
-                first_component_under(path, &crate::kernel::domain::layout::modules_data(&product))
-            })
+            .then(|| target.module.clone())
             .flatten();
         if let Some(id) = module_id {
             let owned = match module_capability_sid(&id) {
@@ -420,7 +418,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
         }
         // 工具链 / 运行包是**可信执行基座**：只读、无 scope 信息，与祖先链同属机器级授权
         // （授给本产品能力 SID、台账 scope=machine），跨会话复用、启动对账不回收。
-        let to_base = rights == RIGHTS_RO && is_trusted_base(path, &product);
+        let to_base = rights == RIGHTS_RO && target.trusted;
         if to_base {
             if !has_ace_for(base, path, rights) {
                 prompt_first_write(&PROMPT_BASE, STEP_BASE);

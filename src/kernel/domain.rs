@@ -7,7 +7,6 @@ pub mod actor;
 pub mod fence;
 pub mod fs;
 pub mod hash;
-pub mod layout;
 pub mod name;
 pub mod path;
 pub mod path_bridge;

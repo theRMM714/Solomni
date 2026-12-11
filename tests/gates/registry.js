@@ -109,7 +109,7 @@ const GATES = [
     lane: "structure",
     step: "T0 结构审查",
     kind: "text",
-    inputs: ["src/kernel/domain/layout.rs", "src/**/*.rs"],
+    inputs: ["src/units/pure/layout/domain.rs", "src/**/*.rs"],
     run: (root, ctx) => {
       const r = S.resourceNames.resourceNames(root);
       ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
@@ -239,7 +239,7 @@ const GATES = [
     lane: "structure",
     step: "T0 结构审查",
     kind: "text",
-    inputs: [".gitignore", "modules/**", "src/kernel/domain/layout.rs"],
+    inputs: [".gitignore", "modules/**", "src/units/pure/layout/domain.rs"],
     run: (root, ctx) => {
       const r = S.rootEntries.rootEntries(root);
       ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
@@ -251,7 +251,7 @@ const GATES = [
     lane: "structure",
     step: "T0 结构审查",
     kind: "text",
-    inputs: ["src/kernel/domain/layout.rs", "src/**/*.rs"],
+    inputs: ["src/units/pure/layout/domain.rs", "src/**/*.rs"],
     run: (root, ctx) => {
       const r = S.diskOwners.diskOwners(root);
       ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);

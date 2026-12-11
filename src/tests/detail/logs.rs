@@ -9,13 +9,13 @@ use super::*;
 fn file_log_writes_every_level_into_a_timestamped_file_under_logs() {
     let root = scratch("file-log");
     {
-        let log = FileLog::new(&crate::kernel::domain::layout::logs(&root), "契约测试")
+        let log = FileLog::new(&crate::units::pure::layout::api::logs(&root), "契约测试")
             .expect("建日志文件成功");
         log.info("模块", "正常信息");
         log.warn("模块", "警示信息");
         log.error("模块", "错误信息");
     }
-    let dir = crate::kernel::domain::layout::logs(&root);
+    let dir = crate::units::pure::layout::api::logs(&root);
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .expect("日志目录要建出来")
         .flatten()

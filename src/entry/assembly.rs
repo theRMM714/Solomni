@@ -3,7 +3,7 @@
 //! 不管：业务用例、参数解析、回执打印（在 main / presentation/cli/boot.rs）；任何业务语义。
 //! 联动：消费者是 `src/main.rs`、`src/presentation/cli/boot.rs` 与测试；契约见 ARCHITECTURE.md 的「根」。
 
-use crate::kernel::api::layout;
+use crate::units::pure::layout::api as layout;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -332,7 +332,7 @@ pub(crate) fn system(root: &Path, base: &BaseFacts) -> Result<SystemService, Str
         Arc::new(
             crate::units::business::workspace::service::WorkspaceService::new(Arc::new(
                 crate::units::business::workspace::detail::fs_workspace::FsWorkspace::new(
-                    crate::kernel::api::layout::workspaces(root),
+                    crate::units::pure::layout::api::workspaces(root),
                 ),
             )),
         );

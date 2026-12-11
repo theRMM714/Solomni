@@ -7,4 +7,7 @@ pub mod api;
 pub mod contracts;
 pub mod detail;
 pub mod domain;
+#[cfg(test)]
+#[path = "kernel/layout_fixture_tests.rs"]
+pub(crate) mod layout_fixture;
 pub mod ports;

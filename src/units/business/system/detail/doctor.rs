@@ -3,7 +3,7 @@
 //! 不管：围栏机制（kernel）、进程身份（kernel::detail::procs）、各单元内部规则。
 //! 联动：由 SystemService::doctor 调用；字段口径见 docs/system/README.md。
 
-use crate::kernel::api::layout;
+use crate::units::pure::layout::api as layout;
 use std::path::Path;
 
 use serde_json::Value;

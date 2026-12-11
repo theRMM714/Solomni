@@ -3,7 +3,7 @@
 //! 不管：落点怎么选（kernel 的 confine/windows/machine.rs）、ACE 怎么写（acl.rs）。
 //! 联动：setup 的模式分派；entry 的启动对账调 missing / ensure。
 
-use crate::kernel::api::layout;
+use crate::units::pure::layout::api as layout;
 use std::path::Path;
 
 /// 目的：一次性预授：没能力就如实说缺口（不算失败），有能力就逐条写并退役旧授权。
@@ -26,10 +26,25 @@ pub(crate) fn ensure(
     state: &Path,
     on_line: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
-    crate::kernel::detail::confine::machine_ensure(root, state, on_line)
+    crate::kernel::detail::confine::machine_ensure(root, state, &trusted_roots(root), on_line)
+}
+
+/// 目的：机器级预授的可信基座清单——由**用户态**按产品盘面算出，内核只按清单授权。
+fn trusted_roots(root: &Path) -> Vec<(String, std::path::PathBuf)> {
+    vec![
+        ("工具链只读（递归）".to_string(), root.join(".tools")),
+        (
+            "运行包只读（递归）".to_string(),
+            crate::units::pure::layout::api::runtimes(root),
+        ),
+        (
+            "模块代码只读（递归）".to_string(),
+            crate::units::pure::layout::api::modules_src(root),
+        ),
+    ]
 }
 
 /// 目的：还缺哪些机器级落点（只读；空 = 已就绪）。
 pub(crate) fn missing(root: &Path) -> Result<Vec<String>, String> {
-    crate::kernel::detail::confine::machine_missing(root)
+    crate::kernel::detail::confine::machine_missing(root, &trusted_roots(root))
 }

@@ -3,7 +3,7 @@
 //! 不管：这些落点上发生的事（模块清单在 `catalog`、构建产物在 `builds`、回收在 `storage`）。
 //! 联动：`content::api::paths` 交给组合根与各 detail 适配器；见 docs/content/README.md。
 
-use crate::kernel::domain::layout;
+use crate::units::pure::layout::api as layout;
 use std::path::{Path, PathBuf};
 
 /// 目的：内容盘的落点派生器——只持产品安装根，派生结果每次重算（不缓存、不落盘）。

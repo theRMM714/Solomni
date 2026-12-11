@@ -5,7 +5,6 @@
 
 use super::*;
 use crate::kernel::detail::io::env;
-use crate::kernel::domain::layout;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use windows_sys::Win32::Security::Authorization::ConvertStringSidToSidW;
@@ -21,6 +20,10 @@ pub(crate) struct GrantTarget {
     pub(crate) inherit: bool,
     /// 目的：这一环是什么（必要 / 可选的判据只在 `FencePart::necessary`）。
     pub(crate) part: FencePart,
+    /// 目的：这条授予属于哪个模块数据区（调用方声明）。
+    pub(crate) module: Option<String>,
+    /// 目的：这条是可信执行基座（机器级一次授权）。
+    pub(crate) trusted: bool,
 }
 
 /// 目的：一个**写叶子**是哪一环：私有沙箱 / 模块目录与 cwd 之下 / 其余数据边界。
@@ -62,6 +65,8 @@ pub(crate) fn grant_targets(plan: &FencePlan, root: Option<&Path>) -> Vec<GrantT
         recursive,
         inherit: true,
         part,
+        module: None,
+        trusted: false,
     };
     // 私有沙箱：整棵子树可读写（工具进程的 HOME / TEMP 在这里）。
     if !plan.home.as_os_str().is_empty() {
@@ -85,7 +90,10 @@ pub(crate) fn grant_targets(plan: &FencePlan, root: Option<&Path>) -> Vec<GrantT
             // 只读子树（模块目录对 agent 只读）：必须递归可读（工具脚本在目录里）。
             Access::Read => (RIGHTS_RO, FencePart::Module),
         };
-        leaves.push(leaf(&grant.path, rights, recursive, part));
+        let mut one = leaf(&grant.path, rights, recursive, part);
+        one.module = grant.module.clone();
+        one.trusted = grant.trusted;
+        leaves.push(one);
     }
     // 回环中继档：中继进程就是本产品自己的可执行文件，要在容器里跑起来 → 单文件只读（不递归、不继承）。
     // 只给这一个文件，不给它所处的目录树：能执行不等于能替换自己。父目录的读属性由下面的父目录补全顺带拿到。
@@ -98,6 +106,8 @@ pub(crate) fn grant_targets(plan: &FencePlan, root: Option<&Path>) -> Vec<GrantT
             recursive: false,
             inherit: false,
             part: FencePart::Relay,
+            module: None,
+            trusted: false,
         });
     }
     // 父目录：只读属性、不递归、不继承（带 (OI)(CI) 的 ACE 会传播，撤权断链就污染整棵子树）；shell 的 cwd = home 时
@@ -126,6 +136,8 @@ pub(crate) fn grant_targets(plan: &FencePlan, root: Option<&Path>) -> Vec<GrantT
                     recursive: false,
                     inherit: false,
                     part: FencePart::Parent,
+                    module: None,
+                    trusted: false,
                 });
             }
             if !deep_leaf {
@@ -140,15 +152,6 @@ pub(crate) fn grant_targets(plan: &FencePlan, root: Option<&Path>) -> Vec<GrantT
     }
     todo.extend(leaves);
     todo
-}
-
-/// 目的：路径是不是**可信执行基座**（产品内工具链 / 运行包 / 模块代码）：只读二进制，不携带任何 scope 信息，
-///   授给 baseline 一次即可，不参与容器身份与按次授权；模块私有的 userdata 不在其中（按模块能力收口）。
-pub(crate) fn is_trusted_base(path: &Path, product_root: &Path) -> bool {
-    let under = |base: &Path| path == base || path.starts_with(base);
-    under(&product_root.join(".tools"))
-        || under(&layout::runtimes(product_root))
-        || under(&layout::modules_src(product_root))
 }
 
 /// 目的：**系统自带**只读基线的主体：ALL APPLICATION PACKAGES（S-1-15-2-1）。

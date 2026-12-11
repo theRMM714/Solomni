@@ -10,7 +10,7 @@
 - 管：会话根（`data/session`，由组合根经 `layout::session` 注入）、会话目录的存在性查询（`exists`）。
 - 不管：会话目录内部布局与文件格式——那一整份只归 `conversation` 的 `FsHistory`（`<根>/<会话>/meta.yaml` + `transcript.jsonl` + `children/`）。共享区、版本库与各 agent 沙箱不属于这块盘：它们按**工作区**落在 `data/workspaces/<工作区>/`（`workspace` 的 `FsWorkspace`）。
 - 不管：会话名合不合法（`workspace::api::safe_file_name` 与 `runtime` 的调度）。
-- 不管：介质名与路径常量（唯一权威是 `src/kernel/domain/layout.rs`）。
+- 不管：介质名与路径常量（唯一权威是 `src/units/pure/layout/domain.rs`）。
 
 ## 入站契约与状态归属
 

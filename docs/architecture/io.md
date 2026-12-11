@@ -25,7 +25,7 @@
 | 长驻子进程 | `src/kernel/detail/procs/spawn.rs` 与 `src/kernel/detail/procs/daemon.rs` | `kernel::api::process`：`spawn`（`Spawn` → `Daemon`） | 一次性工具进程走 `ProcessRunner` 端口（围栏 + trace + 截断），不走 `spawn` |
 | 文件写入（锁、旧版本比对、暂存与发布） | `src/kernel/detail/fs.rs`（锁在 `src/kernel/detail/lock.rs`） | `kernel::api::fs`：`write` / `write_private` / `append` / `stream_into` / `transact_with` / `ensure_dir` / `remove_tree` / `copy_file` / `move_file` / `within`，锁目录经 `install_lock_space` 装一次 | 无：单元写盘一律经这个面（`structure/fs-surface`） |
 | 一次性宿主程序 | `src/kernel/detail/process.rs` 的 `run_to_end` | `kernel::api::process`：`run_to_end`（`Run` → `Done`） | 会话内的执行走 `sandbox` 的执行端口，不走这里（`structure/process-surface`） |
-| 盘 | `src/kernel/domain/layout.rs` 的访问器 + 主人单元 | `kernel::api::layout` 与主人单元的 `api` / 端口 | 主人表在 `tests/gates/structure/disk-owners.js`，一块盘一个主 |
+| 盘 | `src/units/pure/layout/domain.rs` 的访问器 + 主人单元 | `kernel::api::layout` 与主人单元的 `api` / 端口 | 主人表在 `tests/gates/structure/disk-owners.js`，一块盘一个主 |
 
 - **TLS 只有一份决策**：ureq 与 reqwest 两条通道共用 `src/kernel/detail/io/net/backend.rs` 的平台判断；不合并传输——流式必须 async，统一的是策略与事实，不是传输栈。
 - **长驻进程的界面**：`Spawn` 带 program / args / cwd / env / 三路流 / 尾行 / 回声 / purpose / owner / marker / 账本，`spawn` 一次办完进程组长、父死子亡、长命线程、stderr 常驻抽干与入账；`Daemon` 给 `try_wait` / `wait_exit` / `stderr_tail` / `take_stdin` / `take_stdout` / `stop`，丢掉即收掉。

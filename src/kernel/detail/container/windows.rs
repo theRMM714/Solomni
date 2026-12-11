@@ -246,32 +246,9 @@ pub(crate) fn workspace_capability_sid(path: &Path) -> Result<Vec<u8>, String> {
 }
 
 /// 目的：路径在某个根下时，取它下面第一级目录名（模块 id）。
-/// 约束：逐分量、大小写不敏感；只用于识别模块私有区，不做安全判定。
-pub(crate) fn first_component_under(path: &Path, base: &Path) -> Option<String> {
-    let mut left = path.components();
-    for want in base.components() {
-        let got = left.next()?;
-        if !got
-            .as_os_str()
-            .to_string_lossy()
-            .eq_ignore_ascii_case(&want.as_os_str().to_string_lossy())
-        {
-            return None;
-        }
-    }
-    left.next()
-        .map(|c| c.as_os_str().to_string_lossy().into_owned())
-        .filter(|s| !s.is_empty())
-}
-
-/// 目的：本次调用要写的模块私有区属于哪个模块——决定令牌带哪个模块数据能力。
-/// 参数：root 是产品安装根（私有区在 data/modules/<id> 下）。
-/// 返回：写根里第一个落在模块私有区的模块 id；没有模块私有区写根时 None。
-pub(crate) fn module_data_capability(spec: &FencePlan, root: &Path) -> Option<String> {
-    let data = crate::kernel::domain::layout::modules_data(root);
-    spec.write_roots()
-        .into_iter()
-        .find_map(|p| first_component_under(&p, &data))
+/// 目的：本次调用的模块数据能力来自哪条授予——由调用方在授予上声明，内核不猜盘面。
+pub(crate) fn module_data_capability(spec: &FencePlan) -> Option<String> {
+    spec.grants.iter().find_map(|g| g.module.clone())
 }
 
 /// 目的：按名字派生自定义包能力 SID；产品基线与每模块数据能力共用这一条。
@@ -387,7 +364,7 @@ pub(crate) struct ContainerLaunch<'a> {
 pub(crate) fn spawn_in_container(
     sid: PSID,
     spec: &FencePlan,
-    root: Option<&Path>,
+    _root: Option<&Path>,
     launch: &ContainerLaunch<'_>,
 ) -> Result<PROCESS_INFORMATION, String> {
     // 环境块显式给（见 fence_env）：子进程拿到的就是白名单本身，不靠"守门进程恰好继承了什么"。
@@ -411,7 +388,7 @@ pub(crate) fn spawn_in_container(
     let product = product_capability_sid()?;
     let network_sid = internet_client_sid(spec.net.on())?;
     // 模块私有区只授给该模块的数据能力：令牌按本次写根带能力，换模块就换能力，不换容器身份。
-    let module_sid = match root.and_then(|r| module_data_capability(spec, r)) {
+    let module_sid = match module_data_capability(spec) {
         Some(id) => Some(module_capability_sid(&id)?),
         None => None,
     };
