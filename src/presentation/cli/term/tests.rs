@@ -452,19 +452,32 @@ fn panic_hook_restores_the_terminal() {
     assert!(result.is_err());
 }
 
-/// 全屏状态的记账：安装、追加、滚动、resize、退出都不 panic，且滚动不越过边界。
+/// 全屏状态生命周期：安装、追加、滚动、resize、让出（Web）、resume 重占——状态与转录都不丢。
 #[test]
-fn screen_paint_survives_install_push_scroll_and_restore() {
+fn screen_lifecycle_keeps_state_across_leave_and_resume() {
     screen_install(40, 12, Paint::new(Level::None), false);
     screen_push("第一行");
-    screen_push("第二行\n带换行的一段");
     screen_scroll(100);
     screen_scroll(-100);
     screen_resize(20, 8);
     screen_frame(vec!["框".to_string()], 0, 1);
+    {
+        let guard = SCREEN.lock().expect("锁");
+        let screen = guard.as_ref().expect("已安装");
+        assert!(screen.active, "安装后占屏");
+        assert_eq!(screen.lines.len(), 1, "转录记下来了");
+    }
     restore();
-    assert!(
-        !SCREEN.lock().map(|g| g.is_some()).unwrap_or(true),
-        "退出后不留全屏状态"
-    );
+    {
+        let guard = SCREEN.lock().expect("锁");
+        let screen = guard.as_ref().expect("让出屏幕时保留状态");
+        assert!(!screen.active, "让出后标记为不占屏");
+        assert_eq!(screen.lines.len(), 1, "转录不随让出而丢");
+    }
+    resume();
+    {
+        let guard = SCREEN.lock().expect("锁");
+        assert!(guard.as_ref().expect("状态还在").active, "resume 重新占屏");
+    }
+    restore();
 }
