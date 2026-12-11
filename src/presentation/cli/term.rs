@@ -113,6 +113,13 @@ fn fit(cols: usize, rows: usize) -> (usize, usize) {
     (cols.max(24), rows.max(FIXED_ROWS))
 }
 
+/// 目的：画提示符之前对一次真实尺寸：上一轮工作期间的 resize 不该让第一帧按旧宽度画出来再折行。
+fn refresh_geometry() {
+    if let Ok((cols, rows)) = terminal::size() {
+        resize(cols as usize, rows as usize);
+    }
+}
+
 /// 目的：尺寸变了就地记账：进行中的帧、下一次提示符与对话框都按新几何排版。
 fn resize(cols: usize, rows: usize) {
     let (cols, rows) = fit(cols, rows);
@@ -427,10 +434,12 @@ fn read_line(label: &str, kind: Quit) -> Answer {
     if let Some(answer) = feed_next() {
         return answer;
     }
-    let (paint, tty, cols, rows) = current();
+    let (paint, tty, _, _) = current();
     if !tty {
         return plain_ask(label);
     }
+    refresh_geometry();
+    let (_, _, cols, rows) = current();
     tty_ask(&paint, cols, rows, label, &status_text(), kind)
 }
 
