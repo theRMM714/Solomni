@@ -564,7 +564,7 @@ mod tests {
     /// 目的：非 TTY 逐行原样：标题 / 正文 / 详情 / 选项各一行，空段不占行。
     #[test]
     fn card_without_tty_prints_four_plain_sections() {
-        term::test_ui(false, 80, false, false, theme::Level::None);
+        term::test_ui(false, 80, 24, false, false, theme::Level::None);
         let (_, lines) = term::capture(|| {
             print_card(&card(
                 "是否继续？",
@@ -591,7 +591,7 @@ mod tests {
     /// 目的：TTY 富渲染：画框 / 正文折行 / 选项行齐全，超长标题补省略号、超长选项 id 不截。
     #[test]
     fn card_with_tty_draws_frame_and_wraps() {
-        term::test_ui(true, 80, false, true, theme::Level::True);
+        term::test_ui(true, 80, 24, false, true, theme::Level::True);
         let long_title = "很长".repeat(60);
         let long_body = "正文".repeat(50);
         let long_id = "x".repeat(70);
@@ -629,7 +629,7 @@ mod tests {
     #[test]
     fn card_with_tty_clamps_columns() {
         for (given, want) in [(10usize, 40usize), (200, 96)] {
-            term::test_ui(true, given, false, false, theme::Level::None);
+            term::test_ui(true, given, 24, false, false, theme::Level::None);
             let long_id = "y".repeat(80);
             let (_, lines) = term::capture(|| {
                 print_card(&card(
@@ -656,7 +656,7 @@ mod tests {
     /// 目的：排队的那几张逐行打印（先一条头，再一张一行）。
     #[test]
     fn print_waiting_prints_one_line_per_waiter() {
-        term::test_ui(false, 80, false, false, theme::Level::None);
+        term::test_ui(false, 80, 24, false, false, theme::Level::None);
         let ask = Pending::Ask {
             member: "甲".to_string(),
             question: "选哪个？".to_string(),
@@ -676,7 +676,7 @@ mod tests {
     #[test]
     fn wait_quiet_returns_after_three_quiet_ticks() {
         let (_handle, faces) = crate::tests::ops_with(vec![], vec![]);
-        term::test_ui(true, 80, false, false, theme::Level::None);
+        term::test_ui(true, 80, 24, false, false, theme::Level::None);
         let started = std::time::Instant::now();
         let mut cursor = 0;
         wait_quiet(&faces, "没有这个会话", &mut cursor);
@@ -692,7 +692,7 @@ mod tests {
     #[test]
     fn act_interactive_returns_worker_result() {
         let (_handle, faces) = crate::tests::ops_with(vec![], vec![]);
-        term::test_ui(true, 80, false, false, theme::Level::None);
+        term::test_ui(true, 80, 24, false, false, theme::Level::None);
         let mut cursor = 0;
         let started = std::time::Instant::now();
         let r = act_interactive(
@@ -740,7 +740,7 @@ mod tests {
             spins += 1;
         }
         assert!(!door.is_empty(), "卡片要先进队");
-        term::test_ui(false, 80, false, false, theme::Level::None);
+        term::test_ui(false, 80, 24, false, false, theme::Level::None);
         let mut cursor = 0;
         // 第一下 Ctrl+C：撤回答——卡还在，等待方还在等。
         term::feed_answers(vec![term::Answer::Interrupt]);
@@ -767,7 +767,7 @@ mod tests {
     #[test]
     fn answer_gates_reports_unopenable_queue() {
         let (_handle, faces) = crate::tests::ops_with(vec![], vec![]);
-        term::test_ui(false, 80, false, false, theme::Level::None);
+        term::test_ui(false, 80, 24, false, false, theme::Level::None);
         let mut cursor = 0;
         let (_, lines) = term::capture(|| answer_gates(&faces, "没有这个会话", &mut cursor));
         term::reset_ui();
@@ -792,7 +792,7 @@ mod tests {
             missing: Vec::new(),
             install: String::new(),
         };
-        term::test_ui(false, 80, false, false, theme::Level::None);
+        term::test_ui(false, 80, 24, false, false, theme::Level::None);
         let (picked, lines) = term::capture(|| {
             pick_guest(&[guest("甲", true), guest("乙", false), guest("丙", true)])
         });

@@ -34,6 +34,9 @@ const HINT_MENU: &str = "Enter 发送 · Tab 补全选中 · ↑↓ 选择 · Es
 /// 菜单最多画几行；再多就按选中项开窗，并提示还剩多少条。
 const MENU_ROWS: usize = 8;
 
+/// 帧里除菜单之外固定占的五行：上边框、输入行、下边框、提示行、状态行。
+const FIXED_ROWS: usize = 5;
+
 /// 目的：一次读行的结果：读到一行、输入到尽头（EOF），或用户按了 Ctrl+C。
 /// 约束：`Interrupt` 与 `Eof` 必须分开——前者是「这一问我不答了」，后者可能是「没人再答了」（两边的收场完全不同）。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,6 +72,7 @@ struct Ui {
     paint: Paint,
     tty: bool,
     cols: usize,
+    rows: usize,
     status: String,
     ascii: bool,
     anim: bool,
@@ -80,11 +84,13 @@ pub(super) fn init(plain: bool, anim: bool) -> bool {
     let tty = !plain && io::stdout().is_terminal() && io::stdin().is_terminal();
     let paint = Paint::new(Level::detect(plain || !tty));
     let ascii = std::env::var("TERM").map(|t| t == "dumb").unwrap_or(false);
+    let (cols, rows) = term_size();
     UI.with(|cell| {
         *cell.borrow_mut() = Some(Ui {
             paint,
             tty,
-            cols: term_cols(),
+            cols,
+            rows,
             status: String::new(),
             ascii,
             anim,
@@ -96,14 +102,32 @@ pub(super) fn init(plain: bool, anim: bool) -> bool {
     tty
 }
 
-fn term_cols() -> usize {
-    terminal::size().map(|(c, _)| c as usize).unwrap_or(80)
+/// 目的：终端几何（列 × 行）；读不到的按 80×24，读到病态值按最小可用尺寸抬起。
+fn term_size() -> (usize, usize) {
+    let (cols, rows) = terminal::size().unwrap_or((80, 24));
+    fit(cols as usize, rows as usize)
 }
 
-fn current() -> (Paint, bool, usize) {
+/// 目的：把终端尺寸夹到最小可用：帧的固定五行放得下，宽度至少够画一条边框。
+fn fit(cols: usize, rows: usize) -> (usize, usize) {
+    (cols.max(24), rows.max(FIXED_ROWS))
+}
+
+/// 目的：尺寸变了就地记账：进行中的帧、下一次提示符与对话框都按新几何排版。
+fn resize(cols: usize, rows: usize) {
+    let (cols, rows) = fit(cols, rows);
+    UI.with(|cell| {
+        if let Some(ui) = cell.borrow_mut().as_mut() {
+            ui.cols = cols;
+            ui.rows = rows;
+        }
+    });
+}
+
+fn current() -> (Paint, bool, usize, usize) {
     UI.with(|cell| match cell.borrow().as_ref() {
-        Some(ui) => (ui.paint, ui.tty, ui.cols),
-        None => (Paint::new(Level::None), false, 80),
+        Some(ui) => (ui.paint, ui.tty, ui.cols, ui.rows),
+        None => (Paint::new(Level::None), false, 80, 24),
     })
 }
 
@@ -275,12 +299,13 @@ fn feed_next() -> Option<Answer> {
 
 /// 目的：仅测试：装一套确定的终端能力，免得断言随运行环境漂移。
 #[cfg(test)]
-pub(super) fn test_ui(tty: bool, cols: usize, ascii: bool, anim: bool, level: Level) {
+pub(super) fn test_ui(tty: bool, cols: usize, rows: usize, ascii: bool, anim: bool, level: Level) {
     UI.with(|cell| {
         *cell.borrow_mut() = Some(Ui {
             paint: Paint::new(level),
             tty,
             cols,
+            rows,
             status: String::new(),
             ascii,
             anim,
@@ -302,7 +327,7 @@ pub(super) fn status_snapshot() -> String {
 
 /// 目的：一行原地位刷新的活状态（生成中的 spinner 与耗时）：不占转录区，事件落地前由调用方清掉。
 pub(super) fn live(text: &str) {
-    let (paint, tty, cols) = current();
+    let (paint, tty, cols, _) = current();
     if !tty {
         return;
     }
@@ -319,7 +344,7 @@ pub(super) fn live(text: &str) {
 
 /// 目的：清掉活状态行（事件要落到转录区之前调用；没有活状态行时无害）。
 pub(super) fn live_clear() {
-    let (_, tty, _) = current();
+    let (_, tty, _, _) = current();
     if !tty {
         return;
     }
@@ -343,7 +368,7 @@ fn install_panic_restore() {
 
 /// 目的：启动页：冰青字标 + 副行 + 事实行，一次性打进转录区（之后不再重绘）。
 pub(super) fn banner(tagline: &str, facts: &[String]) {
-    let (paint, tty, cols) = current();
+    let (paint, tty, cols, _) = current();
     let dumb = ascii();
     say("");
     if tty && dumb {
@@ -402,11 +427,11 @@ fn read_line(label: &str, kind: Quit) -> Answer {
     if let Some(answer) = feed_next() {
         return answer;
     }
-    let (paint, tty, cols) = current();
+    let (paint, tty, cols, rows) = current();
     if !tty {
         return plain_ask(label);
     }
-    tty_ask(&paint, cols, label, &status_text(), kind)
+    tty_ask(&paint, cols, rows, label, &status_text(), kind)
 }
 
 fn plain_ask(label: &str) -> Answer {
@@ -419,14 +444,21 @@ fn plain_ask(label: &str) -> Answer {
     }
 }
 
-fn tty_ask(paint: &Paint, cols: usize, label: &str, status: &str, kind: Quit) -> Answer {
+fn tty_ask(
+    paint: &Paint,
+    cols: usize,
+    rows: usize,
+    label: &str,
+    status: &str,
+    kind: Quit,
+) -> Answer {
     if enable_raw_mode().is_err() {
         return plain_ask(label);
     }
     let with_menu = kind == Quit::Repl;
     let mut out = io::stdout();
     let _ = execute!(out, Show);
-    let mut frame = Frame::new(paint, cols, label, status, kind);
+    let mut frame = Frame::new(paint, cols, rows, label, status, kind);
     let mut editor = Editor::new();
     let mut menu: Vec<MenuRow> = Vec::new();
     let mut sel = 0usize;
@@ -492,8 +524,11 @@ fn tty_ask(paint: &Paint, cols: usize, label: &str, status: &str, kind: Quit) ->
                 }
             }
             Event::Paste(text) => editor.key(Key::Paste(text)),
-            Event::Resize(w, _) => {
-                frame.cols = (w as usize).max(24);
+            Event::Resize(w, h) => {
+                resize(w as usize, h as usize);
+                let (_, _, cols, rows) = current();
+                frame.cols = cols;
+                frame.rows = rows;
                 Step::Edit
             }
             _ => continue,
@@ -584,6 +619,7 @@ fn translate(key: KeyEvent) -> Option<Key> {
 struct Frame<'a> {
     paint: &'a Paint,
     cols: usize,
+    rows: usize,
     label: &'a str,
     status: &'a str,
     /// 这条提示符上 Ctrl+C 的含义：决定提示行怎么说、要不要提示「再按一次」。
@@ -598,6 +634,7 @@ impl<'a> Frame<'a> {
     fn new(
         paint: &'a Paint,
         cols: usize,
+        rows: usize,
         label: &'a str,
         status: &'a str,
         kind: Quit,
@@ -605,6 +642,7 @@ impl<'a> Frame<'a> {
         Frame {
             paint,
             cols,
+            rows,
             label,
             status,
             kind,
@@ -614,9 +652,15 @@ impl<'a> Frame<'a> {
         }
     }
 
+    /// 目的：菜单能占几行：终端行数减去固定五行，再留一行给「还有 N 条」。
+    fn menu_room(&self) -> usize {
+        self.rows.saturating_sub(FIXED_ROWS + 1)
+    }
+
     fn write_line(&self, out: &mut impl Write, line: String) {
         let line = if self.ascii { fold(&line) } else { line };
-        let _ = writeln!(out, "{}", line);
+        // 每行先回列首：raw mode 下 Unix 的 LF 不回车（cfmakeraw 关 OPOST），Windows 控制台才会补 CRLF。
+        let _ = write!(out, "\r{}\n", line);
     }
 
     fn erase(&mut self, out: &mut impl Write) {
@@ -672,7 +716,7 @@ impl<'a> Frame<'a> {
             ),
         );
         // 菜单就在输入框下沿：选中行冰青加粗，其余暗色；超过一屏就围绕选中项开窗并报剩余条数。
-        let (start, end, hidden) = menu_window(menu.len(), sel);
+        let (start, end, hidden) = menu_window(menu.len(), sel, self.menu_room());
         let picked = sel.min(menu.len().saturating_sub(1));
         for (i, row) in menu.iter().enumerate().skip(start).take(end - start) {
             let mark = if i == picked { "›" } else { " " };
@@ -686,24 +730,28 @@ impl<'a> Frame<'a> {
                 self.write_line(out, paint.paint(Ink::Dim, &line));
             }
         }
-        if hidden > 0 {
+        // 帧高不能超过窗口：留不出这一行时宁可不报「还有多少条」，也不把输入行顶出屏幕。
+        let mut height = FIXED_ROWS + (end - start);
+        if hidden > 0 && height < self.rows {
             let note = format!("  … 还有 {} 条，继续输入缩小范围", hidden);
             self.write_line(out, paint.paint(Ink::Dim, &width::cut(&note, total)));
+            height += 1;
         }
         let hint = hint_line(self.kind, !menu.is_empty(), self.pressing);
         self.write_line(out, paint.paint(Ink::Dim, &width::cut(&hint, total)));
         let status = paint.paint(Ink::Dim, &width::cut(self.status, total));
         let status = if self.ascii { fold(&status) } else { status };
-        let _ = write!(out, "{}", status);
+        let _ = write!(out, "\r{}", status);
         let _ = out.flush();
         self.drawn = true;
         let head = width::cols(&editor.head()).min(area);
-        let height = 5 + (end - start) + usize::from(hidden > 0);
+        let up = height.saturating_sub(1).min(self.rows.saturating_sub(1));
+        let col = (4 + head).min(self.cols.saturating_sub(1));
         let _ = execute!(
             out,
-            MoveUp(height as u16 - 1),
+            MoveUp(up as u16),
             MoveToColumn(0),
-            MoveToColumn((4 + head) as u16),
+            MoveToColumn(col as u16),
             MoveDown(1)
         );
         let _ = out.flush();
@@ -742,26 +790,113 @@ fn press_once(kind: Quit, armed: &mut bool) -> bool {
 }
 
 /// 目的：菜单的可见窗口：一屏放得下就全画，放不下就以选中项为末行往上取一屏。
+/// 参数：`room` 是终端留给菜单的行数（0 表示一行也放不下）。
 /// 返回：可见区间与窗口之外的条数。
-fn menu_window(len: usize, sel: usize) -> (usize, usize, usize) {
-    if len <= MENU_ROWS {
+fn menu_window(len: usize, sel: usize, room: usize) -> (usize, usize, usize) {
+    let visible = MENU_ROWS.min(room);
+    if len <= visible {
         return (0, len, 0);
     }
+    if visible == 0 {
+        return (0, 0, len);
+    }
     let sel = sel.min(len - 1);
-    let start = (sel + 1).saturating_sub(MENU_ROWS);
-    let end = start + MENU_ROWS;
-    (start, end, len - MENU_ROWS)
+    let start = (sel + 1).saturating_sub(visible);
+    (start, start + visible, len - visible)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// 目的：把帧的输出按行切开并去掉行首回车——每行都先回列首是本模块的硬约束，缺一个就断言失败。
+    fn frame_lines(text: &str) -> Vec<String> {
+        text.split('\n')
+            .map(|seg| {
+                seg.strip_prefix('\r')
+                    .unwrap_or_else(|| panic!("帧的每一行都必须先回列首：{seg:?}"))
+                    .to_string()
+            })
+            .collect()
+    }
+
+    /// 帧的每一行都先回列首再写正文：POSIX 终端的 LF 只下移，靠它会让每行右移一格（Windows 控制台补 CRLF 掩盖了这件事）。
+    #[test]
+    fn every_frame_line_returns_to_column_zero() {
+        let paint = Paint::new(Level::None);
+        let mut frame = Frame::new(&paint, 60, 24, "转录中心", "● 就绪", Quit::Ask);
+        let editor = Editor::new();
+        let menu = vec![MenuRow {
+            name: "/web".to_string(),
+            brief: "转入 Web 转录中心".to_string(),
+        }];
+        let mut buf: Vec<u8> = Vec::new();
+        frame.show(&mut buf, &editor, &menu, 0);
+        let text = String::from_utf8(buf).expect("utf8");
+        let lines: Vec<&str> = text.split('\n').collect();
+        assert_eq!(lines.len(), 6, "六行帧（含菜单）加不换行的状态行");
+        for (i, line) in lines.iter().enumerate() {
+            assert!(line.starts_with('\r'), "第 {i} 行没有先回列首：{line:?}");
+        }
+    }
+
+    /// 帧不能高过窗口：放不下时先砍菜单，输入行必须留在屏上（否则用户看不见自己在打什么）。
+    #[test]
+    fn frame_never_grows_taller_than_the_window() {
+        let paint = Paint::new(Level::None);
+        let mut frame = Frame::new(&paint, 80, 10, "转录中心", "● 就绪", Quit::Ask);
+        let editor = Editor::new();
+        let menu: Vec<MenuRow> = (0..12)
+            .map(|i| MenuRow {
+                name: format!("/c{}", i),
+                brief: "说明".to_string(),
+            })
+            .collect();
+        let mut buf: Vec<u8> = Vec::new();
+        frame.show(&mut buf, &editor, &menu, 0);
+        let text = String::from_utf8(buf).expect("utf8");
+        let lines = frame_lines(&text);
+        assert!(
+            lines.len() <= 10,
+            "十行窗口里帧不能超过十行：{}",
+            lines.len()
+        );
+        assert!(lines[0].contains("转录中心"), "上边框仍在第一行");
+        assert!(lines[1].contains("› "), "输入行还在上边框下面");
+        assert!(lines.iter().any(|l| l.contains("Enter 发送")), "提示行仍在");
+    }
+
+    /// 终端越矮，菜单开窗越少：一行都留不出时连菜单带提示都让位给输入框。
+    #[test]
+    fn menu_window_shrinks_with_the_room_left() {
+        assert_eq!(menu_window(0, 0, 8), (0, 0, 0));
+        assert_eq!(menu_window(3, 0, 8), (0, 3, 0), "放得下就全画");
+        assert_eq!(
+            menu_window(12, 11, 3),
+            (9, 12, 9),
+            "只剩三行就画选中项往上三行"
+        );
+        assert_eq!(menu_window(12, 11, 0), (0, 0, 12), "一行不留就全收起来");
+    }
+
+    /// 尺寸变了就地记账：下一次提示符与对话框都按新几何排版，不再用启动时的宽度。
+    #[test]
+    fn resize_records_the_new_terminal_geometry() {
+        test_ui(true, 100, 30, false, true, Level::True);
+        resize(60, 20);
+        assert_eq!(current().2, 60, "列数跟着 resize 走");
+        assert_eq!(current().3, 20, "行数跟着 resize 走");
+        resize(10, 2);
+        assert_eq!(current().2, 24, "宽度有下限");
+        assert_eq!(current().3, FIXED_ROWS, "行数有下限");
+        reset_ui();
+    }
+
     #[test]
     fn frame_keeps_one_width_for_every_line() {
         let paint = Paint::new(Level::None);
         let status = "● 就绪 · 模型 deepseek-flash · 档位 host";
-        let mut frame = Frame::new(&paint, 80, "转录中心", status, Quit::Ask);
+        let mut frame = Frame::new(&paint, 80, 24, "转录中心", status, Quit::Ask);
         let mut editor = Editor::new();
         for c in "把 CLI 前端重做一下".chars() {
             editor.key(Key::Char(c));
@@ -769,18 +904,18 @@ mod tests {
         let mut buf: Vec<u8> = Vec::new();
         frame.show(&mut buf, &editor, &[], 0);
         let text = String::from_utf8(buf).expect("utf8");
-        let lines: Vec<&str> = text.split('\n').take(5).collect();
+        let lines = frame_lines(&text);
         assert_eq!(lines.len(), 5);
         let total = 80usize.saturating_sub(1);
-        assert_eq!(width::cols(lines[0]), total, "上边框与正文同宽");
-        assert_eq!(width::cols(lines[2]), total, "下边框与正文同宽");
+        assert_eq!(width::cols(&lines[0]), total, "上边框与正文同宽");
+        assert_eq!(width::cols(&lines[2]), total, "下边框与正文同宽");
         assert!(
             lines[1].contains("把 CLI 前端重做一下"),
             "输入框里是正在编辑的这一行"
         );
-        assert!(width::cols(lines[1]) >= total - 6, "输入行按宽度补齐");
+        assert!(width::cols(&lines[1]) >= total - 6, "输入行按宽度补齐");
         assert!(lines[3].contains("Enter 发送"), "快捷键提示行");
-        assert!(width::cols(lines[3]) <= total);
+        assert!(width::cols(&lines[3]) <= total);
         assert!(lines[4].contains("就绪"), "状态行跟着输入框走");
     }
 
@@ -797,6 +932,7 @@ mod tests {
         let mut frame = Frame {
             paint: &paint,
             cols: 40,
+            rows: 24,
             label: "转录中心",
             status: "● 就绪 · 模型 deepseek-flash",
             kind: Quit::Ask,
@@ -811,7 +947,7 @@ mod tests {
         for glyph in ["╭", "─", "│", "›", "●", "·", "↑", "↓"] {
             assert!(!text.contains(glyph), "TERM=dumb 下不出现画框字形：{glyph}");
         }
-        let lines: Vec<&str> = text.split('\n').take(5).collect();
+        let lines = frame_lines(&text);
         assert_eq!(lines.len(), 5);
         assert!(lines[0].starts_with("+-"), "上边框退回 +-");
         assert!(lines[1].contains("> "), "输入提示退回 >");
@@ -823,6 +959,7 @@ mod tests {
         let mut frame = Frame::new(
             &paint,
             40,
+            24,
             "选哪一项（序号 / 选项 id；回车 = 先不答）",
             "",
             Quit::Ask,
@@ -831,15 +968,15 @@ mod tests {
         let mut buf: Vec<u8> = Vec::new();
         frame.show(&mut buf, &editor, &[], 0);
         let text = String::from_utf8(buf).expect("utf8");
-        let top = text.split('\n').next().expect("上边框");
-        assert_eq!(width::cols(top), 39, "窄终端里标签被截断，框不换行");
+        let lines = frame_lines(&text);
+        assert_eq!(width::cols(&lines[0]), 39, "窄终端里标签被截断，框不换行");
     }
 
     /// 菜单画在输入框下沿：每行写法 + 说明，选中行带 `›`；帧高随菜单行数长，光标仍然回到输入行。
     #[test]
     fn frame_draws_the_command_menu_under_the_box() {
         let paint = Paint::new(Level::None);
-        let mut frame = Frame::new(&paint, 80, "转录中心", "● 就绪", Quit::Ask);
+        let mut frame = Frame::new(&paint, 80, 24, "转录中心", "● 就绪", Quit::Ask);
         let editor = Editor::new();
         let menu = vec![
             MenuRow {
@@ -854,7 +991,7 @@ mod tests {
         let mut buf: Vec<u8> = Vec::new();
         frame.show(&mut buf, &editor, &menu, 1);
         let text = String::from_utf8(buf).expect("utf8");
-        let lines: Vec<&str> = text.lines().collect();
+        let lines = frame_lines(&text);
         assert!(lines[3].contains("/web"), "菜单紧跟下边框");
         assert!(lines[3].contains("转入 Web"), "行内带一句说明");
         assert!(lines[4].contains("› /help"), "选中行带游标");
@@ -866,7 +1003,7 @@ mod tests {
     #[test]
     fn menu_window_keeps_the_selected_row_visible() {
         let paint = Paint::new(Level::None);
-        let mut frame = Frame::new(&paint, 80, "转录中心", "", Quit::Ask);
+        let mut frame = Frame::new(&paint, 80, 24, "转录中心", "", Quit::Ask);
         let editor = Editor::new();
         let menu: Vec<MenuRow> = (0..12)
             .map(|i| MenuRow {
@@ -895,7 +1032,7 @@ mod tests {
 
     #[test]
     fn status_ink_and_line_use_current_ui() {
-        test_ui(true, 80, false, true, Level::True);
+        test_ui(true, 80, 24, false, true, Level::True);
         status("● 就绪 · 模型 m");
         assert!(status_snapshot().contains("就绪"));
         assert!(ink(Ink::Ice, "冰青").contains("冰青"));
@@ -924,7 +1061,7 @@ mod tests {
     #[test]
     fn banner_draws_wordmark_only_on_wide_color_terminals() {
         let facts = vec!["工具链 cargo".to_string(), "模型 m".to_string()];
-        test_ui(true, 80, false, true, Level::True);
+        test_ui(true, 80, 24, false, true, Level::True);
         let (_, lines) = capture(|| banner("转录中心 v0.1.0", &facts));
         assert_eq!(
             lines.iter().filter(|l| l.contains('█')).count(),
@@ -938,7 +1075,7 @@ mod tests {
             "真彩档不提示降级"
         );
 
-        test_ui(true, 80, true, false, Level::None);
+        test_ui(true, 80, 24, true, false, Level::None);
         let (_, lines) = capture(|| banner("副行", &[]));
         assert!(lines.iter().any(|l| l.contains("SOLOMNI")));
         assert!(lines.iter().any(|l| l.contains("配色：ASCII 档")));
@@ -947,20 +1084,20 @@ mod tests {
             "事实为空时不写分隔"
         );
 
-        test_ui(true, 40, false, true, Level::Ansi256);
+        test_ui(true, 40, 24, false, true, Level::Ansi256);
         let (_, lines) = capture(|| banner("副行", &[]));
         assert!(lines.iter().any(|l| l.contains("SOLOMNI")));
         assert!(lines.iter().any(|l| l.contains("配色：256 色档")));
 
-        test_ui(true, 40, false, true, Level::Ansi16);
+        test_ui(true, 40, 24, false, true, Level::Ansi16);
         let (_, lines) = capture(|| banner("副行", &[]));
         assert!(lines.iter().any(|l| l.contains("配色：16 色档")));
 
-        test_ui(true, 40, false, true, Level::None);
+        test_ui(true, 40, 24, false, true, Level::None);
         let (_, lines) = capture(|| banner("副行", &[]));
         assert!(lines.iter().any(|l| l.contains("配色：无色档")));
 
-        test_ui(false, 80, false, true, Level::None);
+        test_ui(false, 80, 24, false, true, Level::None);
         let (_, lines) = capture(|| banner("副行", &[]));
         assert!(!lines.iter().any(|l| l.contains('█')), "非 TTY 不画字标");
         assert!(!lines.iter().any(|l| l.contains("配色：")));
@@ -971,10 +1108,10 @@ mod tests {
     fn live_lines_are_skipped_off_terminal_and_folded_on_ascii() {
         live("没有终端时什么也不写");
         live_clear();
-        test_ui(true, 24, true, false, Level::None);
+        test_ui(true, 24, 24, true, false, Level::None);
         live("生成中 · 12s");
         live_clear();
-        test_ui(true, 24, false, true, Level::True);
+        test_ui(true, 24, 24, false, true, Level::True);
         live("生成中 · 12s");
         live_clear();
         assert_eq!(fold("⠹ ●"), "| *", "ASCII 档下 spinner 与状态点也能读");
@@ -1042,7 +1179,7 @@ mod tests {
     #[test]
     fn repeated_show_erases_the_previous_frame() {
         let paint = Paint::new(Level::None);
-        let mut frame = Frame::new(&paint, 60, "转录中心", "● 就绪", Quit::Ask);
+        let mut frame = Frame::new(&paint, 60, 24, "转录中心", "● 就绪", Quit::Ask);
         let editor = Editor::new();
         let mut buf: Vec<u8> = Vec::new();
         frame.show(&mut buf, &editor, &[], 0);
