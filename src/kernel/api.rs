@@ -11,7 +11,6 @@ pub mod fence;
 pub mod fs;
 pub mod hash;
 pub mod host_probe;
-pub mod jobs;
 pub mod layout;
 pub mod lock;
 pub mod locus;
