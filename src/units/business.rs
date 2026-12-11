@@ -18,6 +18,7 @@ pub mod runtime;
 pub mod sandbox;
 pub mod session_model;
 pub mod system;
+pub mod terminal;
 pub mod tools;
 pub mod transcript;
 pub mod turn;

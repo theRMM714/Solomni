@@ -311,7 +311,6 @@ pub(crate) mod catalog;
 mod commands;
 mod flows;
 mod gate;
-mod input;
 pub(crate) mod shell;
 mod term;
 mod theme;
@@ -343,14 +342,16 @@ pub(crate) fn distance(a: &str, b: &str) -> usize {
 
 // 测试直接点名的助手：只在测试构建里外露，源码内部按子模块取。
 #[cfg(test)]
+pub(crate) use crate::units::business::terminal::api::clear_history;
+#[cfg(test)]
+pub(crate) use crate::units::business::terminal::api::{Editor, Key, Step};
+#[cfg(test)]
 pub(crate) use flows::eof_stop;
 #[cfg(test)]
 pub(crate) use gate::{
     NO_AGENTS, SessionAsk, create_session_action, pick_agents, pick_option, spin_frames,
     split_names, waiting_lines,
 };
-#[cfg(test)]
-pub(crate) use input::{Editor, Key, Step, clear_history};
 #[cfg(test)]
 pub(crate) use width::{cols, cut, wrap};
 
