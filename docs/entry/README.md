@@ -33,7 +33,7 @@
 - 根解析后立即应用**基础工具链**：读 `.tools/toolchains/active.json`（由 provision 的 `kind: toolchain` 写入），把项目内 `bin` 前置到 PATH；目标不符 / 路径不安全 / bin 不在场只报告，不阻断启动。**每次启动**都打印基础 profile 的项目内 / 宿主回退（Windows 探围栏能否授权）/ 缺失与补全指令；之后 `--doctor`、`--build`、会话工具与常驻服务都看这份生效 PATH。
 - 产品维护命令不由入口分派：工具链就位后，`flags.command` 交给启动相（`src/presentation/cli/boot.rs`，经 `system` 单元执行）。围栏台账系列（`--fence-reconcile` / `--fence-ledger` / `--fence-restore` / `--fence-revoke <SID> <路径>` / `--fence-profile-rm` / `--fence-clean-local` / `--fence-clean`）仍留在入口：只需要产品根，不装配核心；撤授权按 SID + 路径两个参数，其它 arity 打用法退 2。
 - 装配期失败一律打印 `[装配失败]` 并以 1 退出（`src/main.rs`）：登记处四份 yaml 读不了、提示词册缺文件 / 缺键、工具总表与机制面不自洽、模块清单装配失败、隐秘字段加载失败、核心执行线程起不来；日志文件起不来只降级到 stderr（进程继续）。
-- **终端先立**：启动相在跑对账与首次授权问答之前先 `presentation::cli::start_ui`（终端能力只判一次；交互时事实进转录区，非交互仍走 stderr，stdout 只留给命令结果），之后才装配核心、进主循环。
+- **终端先立**：启动相在跑对账与首次授权问答之前先 `presentation::cli::start_ui`（终端能力只判一次）。交互时事实进转录区、首次授权与视图盘换字母两问也走同一个固定输入框（问题进转录区，回答按 `BufRead` 契约交回启动相）；非交互仍走 stdin / stderr，stdout 只留给命令结果。之后才装配核心、进主循环。
 - **启动对账**在会话开工前跑两份：围栏授权台账（`kernel::detail::ledger::reconcile`）与长驻子进程账（`ProcessBook::reconcile`，`data/state/processes.json`）。
   - 围栏台账只回收归属明确已死的授权。
   - 进程账清掉已不在的登记，并按**能证明的身份**收掉上次留下的孤儿：Unix 看命令行标记，Windows 看进程创建时间；认不出身份的只报不动手（不误杀别人的进程）。机制见 [kernel 的「长驻子进程的账与回收」](../kernel/README.md)。

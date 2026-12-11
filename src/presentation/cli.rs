@@ -104,6 +104,18 @@ impl Boot {
     }
 }
 
+/// 目的：启动相的一次提问：先把整段问题打进转录区，再用固定输入框收一行回答。
+/// 返回：读到的一行（`None` = EOF / 用户中断）——y/n 与换字母两种启动问答共用这一处。
+pub fn boot_prompt(text: &str) -> Option<String> {
+    if !text.is_empty() {
+        term::line(text.trim_end());
+    }
+    match term::ask_command("> ") {
+        term::Answer::Line(line) => Some(line),
+        term::Answer::Eof | term::Answer::Interrupt => None,
+    }
+}
+
 /// 目的：离开转录中心时的去向：退出，或转入 Web 转录中心（端口）。
 pub enum CliExit {
     Exit,
