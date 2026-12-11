@@ -18,8 +18,8 @@ pub(crate) use entry::startup::maybe_onboard_windows;
 #[cfg(test)]
 pub(crate) use entry::startup::{FenceReport, ask_yes_no, authorize, write_acl_setting};
 
-use crate::kernel::api::layout;
 use crate::presentation::faces::Faces;
+use crate::units::pure::layout::api as layout;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -276,7 +276,7 @@ fn main() {
         units::business::conversation::session::detail::fs_history::FsHistory::new(sessions.root());
     // 工作区台账在**自己的**目录下（data/workspaces），与会话记录（data/session）平级。
     let workspace = units::business::workspace::detail::FsWorkspace::new(
-        kernel::api::layout::workspaces(&root),
+        units::pure::layout::api::workspaces(&root),
     );
     let workstore = units::business::versions::detail::FsWorkStore::new();
     // 运行包能力：依赖文件夹 runtimes/（一个包 = 一个文件夹 + package.yaml）。

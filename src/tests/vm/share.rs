@@ -17,7 +17,7 @@ pub(crate) fn a_guest_without_supported_clients_is_rejected_before_boot() {
         "amd64"
     };
     let write_guest = |name: &str, clients: &str| {
-        let dir = crate::kernel::domain::layout::vm(&root)
+        let dir = crate::units::pure::layout::api::vm(&root)
             .join("guest")
             .join(name);
         std::fs::create_dir_all(&dir).expect("建 guest 目录");

@@ -120,7 +120,7 @@ fn receipt_markers_are_structured_codes() {
     let tools = ProcTools::new(
         PathBuf::from("solomni"),
         PathBuf::from("target").join("test-scratch"),
-        crate::kernel::domain::layout::state(&PathBuf::from("target").join("test-scratch")),
+        crate::kernel::layout_fixture::state(&PathBuf::from("target").join("test-scratch")),
         acl_off(),
     );
 
@@ -170,7 +170,7 @@ fn fence_events_decide_the_receipt() {
     let tools = ProcTools::new(
         PathBuf::from("solomni"),
         PathBuf::from("target").join("test-scratch"),
-        crate::kernel::domain::layout::state(&PathBuf::from("target").join("test-scratch")),
+        crate::kernel::layout_fixture::state(&PathBuf::from("target").join("test-scratch")),
         acl_off(),
     );
 
@@ -282,7 +282,7 @@ fn fence_scope_is_declared_only_when_the_fence_held() {
     let tools = ProcTools::new(
         PathBuf::from("solomni"),
         PathBuf::from("target").join("test-scratch"),
-        crate::kernel::domain::layout::state(&PathBuf::from("target").join("test-scratch")),
+        crate::kernel::layout_fixture::state(&PathBuf::from("target").join("test-scratch")),
         acl_off(),
     );
     let home = PathBuf::from("demo").join(".agent").join("probe");
@@ -580,7 +580,7 @@ fn real_runner(exe: PathBuf, home: &std::path::Path, timeout_secs: u64) -> ProcT
     let mut t = ProcTools::new(
         exe,
         home.to_path_buf(),
-        crate::kernel::domain::layout::state(home),
+        crate::kernel::layout_fixture::state(home),
         acl_off(),
     );
     t.timeout = Duration::from_secs(timeout_secs);
@@ -868,7 +868,7 @@ fn real_runner_with_write(exe: PathBuf, home: &std::path::Path) -> ProcTools {
     let mut t = ProcTools::new(
         exe,
         home.to_path_buf(),
-        crate::kernel::domain::layout::state(home),
+        crate::kernel::layout_fixture::state(home),
         acl_on(),
     );
     t.timeout = Duration::from_secs(60);
@@ -967,13 +967,13 @@ fn unwritable_interpreter_dir_never_silently_runs_unfenced() {
         &spec,
         &command,
         &home,
-        &crate::kernel::domain::layout::state(&home),
+        &crate::kernel::layout_fixture::state(&home),
     );
     let Some(blocked) = prep.blocked.as_ref() else {
         eprintln!(
             "[探针] 本机解释器目录授得进（构造不出\"授不上\"这一态）：真机探针跳过（不静默当作通过）"
         );
-        let _ = confine::clean(&crate::kernel::domain::layout::state(&home));
+        let _ = confine::clean(&crate::kernel::layout_fixture::state(&home));
         let _ = std::fs::remove_dir_all(&dir);
         return;
     };
@@ -1073,7 +1073,7 @@ fn unwritable_interpreter_dir_never_silently_runs_unfenced() {
     if let Err(e) = confine::release_fence(&spec, &home) {
         eprintln!("[诊断] 撤权未完成（{}）：要收尾请跑 --fence-clean", e);
     }
-    confine::clean(&crate::kernel::domain::layout::state(&home)).ok();
+    confine::clean(&crate::kernel::layout_fixture::state(&home)).ok();
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1313,7 +1313,7 @@ fn generated_shell_script_fails_on_unhandled_powershell_errors() {
     let tools = ProcTools::new(
         PathBuf::from("not-used"),
         dir.clone(),
-        crate::kernel::domain::layout::state(&dir),
+        crate::kernel::layout_fixture::state(&dir),
         acl_off(),
     );
     let program = tools.powershell_program();
@@ -1503,7 +1503,7 @@ fn real_shell_uses_powershell_utf8_exit_code_and_cleans_its_script() {
             .count();
         assert_eq!(leftovers, 0, "临时 .ps1 要清掉");
         let _ = confine::release_fence(&spec, &home);
-        confine::clean(&crate::kernel::domain::layout::state(&home)).ok();
+        confine::clean(&crate::kernel::layout_fixture::state(&home)).ok();
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -1559,7 +1559,7 @@ fn real_windows_shell_writes_relative_files_in_its_private_cwd() {
         out.output
     );
     let _ = confine::release_fence(&spec, &home);
-    confine::clean(&crate::kernel::domain::layout::state(&home)).ok();
+    confine::clean(&crate::kernel::layout_fixture::state(&home)).ok();
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1641,7 +1641,7 @@ fn tool_process_refuses_over_owner_budget_and_names_the_owner() {
     let tools = ProcTools::new(
         PathBuf::from("solomni"),
         dir.clone(),
-        crate::kernel::domain::layout::state(&dir),
+        crate::kernel::layout_fixture::state(&dir),
         acl_off(),
     )
     .with_admission(std::sync::Arc::clone(&admission));

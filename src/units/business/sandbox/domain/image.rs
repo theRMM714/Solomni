@@ -4,12 +4,12 @@
 //! 不管：镜像怎么造出来（`provision`）、客机怎么跑（`vm`）、虚拟根名到目录的解析（`vmstore` 的 `resolve_guest`）。
 //! 联动：`vm` 起客机前读它的事实；`provision` 装完按它写画像；`maintenance::builds` 按平台名选运行包。
 
-use crate::kernel::api::layout;
 use crate::kernel::api::path_bridge::PathBridge;
 use crate::kernel::ports::HostProbe;
 use crate::kernel::ports::PathCodec;
 use crate::units::business::sandbox::domain::guest::{GuestArch, GuestOs};
 use crate::units::pure::exec_model::api::{Side, TargetSpec};
+use crate::units::pure::layout::api as layout;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

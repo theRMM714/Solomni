@@ -333,10 +333,10 @@ fn grants_are_written_when_the_environment_allows_it() {
         &spec,
         "cmd",
         &home,
-        &crate::kernel::domain::layout::state(&home),
+        &crate::kernel::layout_fixture::state(&home),
     );
     expect_granted(&outcome, "授权应当成功");
-    let rec = load_record(&crate::kernel::domain::layout::state(&home));
+    let rec = load_record(&crate::kernel::layout_fixture::state(&home));
     assert!(
         rec.snapshots.iter().any(|s| Path::new(&s.path) == target),
         "根内路径要先落原始安全描述符快照"
@@ -348,7 +348,7 @@ fn grants_are_written_when_the_environment_allows_it() {
         "根内路径也要记授权条目并带上归属（收尾按快照整体还原）"
     );
     // 收尾必须把自己写下的权限项按台账撤掉或还原：测试不在本机留痕。
-    let report = clean(&crate::kernel::domain::layout::state(&home)).expect("回收应当成功");
+    let report = clean(&crate::kernel::layout_fixture::state(&home)).expect("回收应当成功");
     // 文案归 i18n 单元；内核只保证摘要点名稳定码。
     assert!(report.contains("fence."), "回收要如实报数量：{}", report);
     discard(&base);
@@ -417,7 +417,7 @@ fn prepare_reports_a_blocking_integrity_label() {
         &spec,
         "cmd",
         &home,
-        &crate::kernel::domain::layout::state(&home),
+        &crate::kernel::layout_fixture::state(&home),
     );
     let blocked = outcome
         .blocked
@@ -434,7 +434,7 @@ fn prepare_reports_a_blocking_integrity_label() {
         "给用户的一句话要带路径：{}",
         crate::kernel::domain::render::blocked(&blocked)
     );
-    clean(&crate::kernel::domain::layout::state(&home)).ok();
+    clean(&crate::kernel::layout_fixture::state(&home)).ok();
     discard(&base);
 }
 
@@ -469,7 +469,7 @@ fn fence_steps_only_cover_real_acl_writes() {
         &spec,
         "cmd",
         &home,
-        &crate::kernel::domain::layout::state(&home),
+        &crate::kernel::layout_fixture::state(&home),
     );
     expect_granted(&first, "授权应当成功");
     assert!(
@@ -499,7 +499,7 @@ fn fence_steps_only_cover_real_acl_writes() {
         &spec,
         "cmd",
         &home,
-        &crate::kernel::domain::layout::state(&home),
+        &crate::kernel::layout_fixture::state(&home),
     );
     expect_granted(&second, "第二次准备应当成功");
     assert!(
@@ -507,7 +507,7 @@ fn fence_steps_only_cover_real_acl_writes() {
         "纯命中不应产生步骤：{:?}",
         second.steps
     );
-    clean(&crate::kernel::domain::layout::state(&home)).expect("回收应当成功");
+    clean(&crate::kernel::layout_fixture::state(&home)).expect("回收应当成功");
     discard(&base);
 }
 
@@ -533,22 +533,22 @@ fn trusted_base_grants_are_machine_scope() {
         cwd: private.clone(),
         net: false.into(),
         home: private.clone(),
-        grants: crate::kernel::contracts::fence::grants_of(
-            vec![private.clone()],
-            Vec::new(),
-            vec![tool.clone()],
-        ),
+        grants: vec![
+            crate::kernel::contracts::fence::Grant::write_tree(private.clone()),
+            // 可信基座由调用方声明（不再按产品根猜路径）。
+            crate::kernel::contracts::fence::Grant::trusted_read_tree(tool.clone()),
+        ],
     };
     let home = base.clone();
     let first = prepare_fence(
         &spec,
         "cmd",
         &home,
-        &crate::kernel::domain::layout::state(&home),
+        &crate::kernel::layout_fixture::state(&home),
     );
     expect_granted(&first, "授权应当成功");
     {
-        let rec = load_record(&crate::kernel::domain::layout::state(&home));
+        let rec = load_record(&crate::kernel::layout_fixture::state(&home));
         let entry = rec
             .grants
             .iter()
@@ -566,7 +566,7 @@ fn trusted_base_grants_are_machine_scope() {
         &spec,
         "cmd",
         &home,
-        &crate::kernel::domain::layout::state(&home),
+        &crate::kernel::layout_fixture::state(&home),
     );
     expect_granted(&second, "第二次准备应当成功");
     assert!(
@@ -574,7 +574,7 @@ fn trusted_base_grants_are_machine_scope() {
         "第二次纯命中不该再写可信基座：{:?}",
         second.steps
     );
-    clean(&crate::kernel::domain::layout::state(&home)).expect("回收应当成功");
+    clean(&crate::kernel::layout_fixture::state(&home)).expect("回收应当成功");
     discard(&base);
 }
 
@@ -609,7 +609,7 @@ fn revoke_removes_the_container_ace_from_the_given_roots() {
             &spec,
             "cmd",
             &home,
-            &crate::kernel::domain::layout::state(&home),
+            &crate::kernel::layout_fixture::state(&home),
         ),
         "授权应当成功",
     );
@@ -619,13 +619,13 @@ fn revoke_removes_the_container_ace_from_the_given_roots() {
         "授权后根上应当有容器 SID 的 ACE"
     );
     free_sid(sid);
-    release_fence(&spec, &crate::kernel::domain::layout::state(&home)).expect("撤权应当成功");
+    release_fence(&spec, &crate::kernel::layout_fixture::state(&home)).expect("撤权应当成功");
     let sid = container_sid(&container_name(&spec)).expect("派生容器 SID");
     let still = has_ace_for(sid, &target, RIGHTS_RW);
     free_sid(sid);
     assert!(!still, "撤权后根上不该再有该容器 SID 的 ACE");
     // 基线授权（解释器目录只读）也记在同一份台账里，一并按台账撤干净。
-    clean(&crate::kernel::domain::layout::state(&home)).expect("基线回收应当成功");
+    clean(&crate::kernel::layout_fixture::state(&home)).expect("基线回收应当成功");
     discard(&base);
 }
 
@@ -685,12 +685,12 @@ fn interpreter_baseline_is_machine_scoped_and_survives_a_session_release() {
             &spec,
             "node",
             &home,
-            &crate::kernel::domain::layout::state(&home),
+            &crate::kernel::layout_fixture::state(&home),
         ),
         "授权应当成功",
     );
     let key = dir.to_string_lossy().into_owned();
-    let entry = load_record(&crate::kernel::domain::layout::state(&home))
+    let entry = load_record(&crate::kernel::layout_fixture::state(&home))
         .grants
         .into_iter()
         .find(|g| g.path == key)
@@ -698,7 +698,7 @@ fn interpreter_baseline_is_machine_scoped_and_survives_a_session_release() {
     assert_eq!(entry.scope, GrantScope::Machine, "解释器基线是机器级授权");
     assert!(entry.owners.is_empty(), "机器级条目不记任何进程归属");
     assert_eq!(entry_state(&entry), OwnersState::Keep, "机器级条目一律保留");
-    release_fence(&spec, &crate::kernel::domain::layout::state(&home)).expect("按会话撤权应当成功");
+    release_fence(&spec, &crate::kernel::layout_fixture::state(&home)).expect("按会话撤权应当成功");
     let baseline = product_sid().expect("派生本产品能力 SID");
     let kept = has_ace_for(baseline, &program, RIGHTS_RO);
     free_sid(baseline);
@@ -706,7 +706,7 @@ fn interpreter_baseline_is_machine_scoped_and_survives_a_session_release() {
         kept,
         "程序文件上的解释器基线不该被会话撤权撤掉——它是所有会话共用的"
     );
-    clean_all(&crate::kernel::domain::layout::state(&home)).expect("整份台账回收应当成功");
+    clean_all(&crate::kernel::layout_fixture::state(&home)).expect("整份台账回收应当成功");
     discard(&base);
 }
 
@@ -745,7 +745,7 @@ fn read_only_grants_write_ro_aces_and_revoke_removes_them() {
             &spec,
             "cmd",
             &home,
-            &crate::kernel::domain::layout::state(&home),
+            &crate::kernel::layout_fixture::state(&home),
         ),
         "授权应当成功",
     );
@@ -756,12 +756,12 @@ fn read_only_grants_write_ro_aces_and_revoke_removes_them() {
         "只读根上不该有读写 ACE——那正是只读档的意义"
     );
     free_sid(sid);
-    release_fence(&spec, &crate::kernel::domain::layout::state(&home)).expect("撤权应当成功");
+    release_fence(&spec, &crate::kernel::layout_fixture::state(&home)).expect("撤权应当成功");
     let sid = container_sid(&container_name(&spec)).expect("派生容器 SID");
     let still = has_ace_for(sid, &ro, RIGHTS_RO);
     free_sid(sid);
     assert!(!still, "撤权后只读根上不该再有该容器 SID 的 ACE");
-    clean(&crate::kernel::domain::layout::state(&home)).expect("台账回收应当成功");
+    clean(&crate::kernel::layout_fixture::state(&home)).expect("台账回收应当成功");
     discard(&base);
 }
 
@@ -806,7 +806,7 @@ fn revoke_leaves_no_container_ace_on_leaf_parents() {
             &spec,
             "cmd",
             &home,
-            &crate::kernel::domain::layout::state(&home),
+            &crate::kernel::layout_fixture::state(&home),
         ),
         "授权应当成功",
     );
@@ -821,7 +821,7 @@ fn revoke_leaves_no_container_ace_on_leaf_parents() {
             "祖先已覆盖时不该再写一条自己的只读属性 ACE"
         );
         assert!(
-            !load_record(&crate::kernel::domain::layout::state(&home))
+            !load_record(&crate::kernel::layout_fixture::state(&home))
                 .grants
                 .iter()
                 .any(|g| g.scope == GrantScope::Machine && Path::new(&g.path) == base.as_path()),
@@ -842,7 +842,7 @@ fn revoke_leaves_no_container_ace_on_leaf_parents() {
         has_ace_for(sid, &leaf, RIGHTS_RW),
         "授权后叶子上应有读写 ACE"
     );
-    release_fence(&spec, &crate::kernel::domain::layout::state(&home)).expect("撤权应当成功");
+    release_fence(&spec, &crate::kernel::layout_fixture::state(&home)).expect("撤权应当成功");
     eprintln!("[诊断] 撤权后父目录 {}", dump_aces(&base));
     eprintln!("[诊断] 撤权后叶子 {}", dump_aces(&leaf));
     let on_parent = has_any_ace_for(sid, &base);
@@ -861,7 +861,7 @@ fn revoke_leaves_no_container_ace_on_leaf_parents() {
         machine_kept,
         "撤权不该动祖先链的机器级只读属性 ACE（它跨会话复用，只由整份台账回收）"
     );
-    clean_all(&crate::kernel::domain::layout::state(&home)).expect("全量台账回收应当成功");
+    clean_all(&crate::kernel::layout_fixture::state(&home)).expect("全量台账回收应当成功");
     let baseline = product_sid().expect("派生本产品能力 SID");
     let machine_after_clean = has_explicit_ace_for(baseline, &base, RIGHTS_STAT);
     free_sid(baseline);
@@ -1100,7 +1100,7 @@ fn failed_write_keeps_preexisting_ace_and_never_says_rollback() {
     let dir = base.join("mod");
     let home = base.clone();
     std::fs::create_dir_all(&dir).expect("建目录");
-    std::fs::create_dir_all(crate::kernel::domain::layout::state(&home)).expect("建台账目录");
+    std::fs::create_dir_all(crate::kernel::layout_fixture::state(&home)).expect("建台账目录");
     let sid = product_sid().expect("派生本产品能力 SID");
     // 预存一条**不够用**的 ACE（真机上就是链接上那条只有 SYNCHRONIZE 的项）。
     const SYNCHRONIZE: u32 = 0x0010_0000;
@@ -1122,6 +1122,8 @@ fn failed_write_keeps_preexisting_ace_and_never_says_rollback() {
         recursive: false,
         inherit: false,
         part: FencePart::Interpreter,
+        module: None,
+        trusted: false,
     };
     let err = grant_one_journaled(
         &home,
@@ -1218,6 +1220,8 @@ fn legacy_aapp_machine_grants_retire_only_after_capability_is_in_place() {
         recursive: false,
         inherit: true,
         part: FencePart::Parent,
+        module: None,
+        trusted: false,
     };
     // 造旧状态用「落台账 + 真写」两半，不走 grant_machine_journaled：夹具的 TMP 在仓库内时，
     // 探针目录会从真实产品根继承到一条同主体的 ACE，那条路的「已够用就跳过」会让这里根本没有自己的 ACE 可断言。
@@ -1260,7 +1264,7 @@ fn legacy_aapp_machine_grants_retire_only_after_capability_is_in_place() {
         has_explicit_ace_for(aapp, &ro_only, RIGHTS_RO),
         "没有接替者的那条必须保留（解释器目录与根外祖先正是这种情形）"
     );
-    let rec = load_record(&crate::kernel::domain::layout::state(&home));
+    let rec = load_record(&crate::kernel::layout_fixture::state(&home));
     let recorded = |sid: &str, path: &Path| {
         rec.grants
             .iter()
@@ -1286,7 +1290,7 @@ fn legacy_aapp_machine_grants_retire_only_after_capability_is_in_place() {
     revoke_one(aapp, &ro_only, false).expect("清掉只读落点的探针 ACE");
     free_sid(aapp);
     free_sid(cap);
-    clean(&crate::kernel::domain::layout::state(&home)).expect("台账回收应当成功");
+    clean(&crate::kernel::layout_fixture::state(&home)).expect("台账回收应当成功");
     discard(&base);
 }
 
@@ -1325,7 +1329,7 @@ fn clean_keeps_machine_scope_unless_full_cleanup_is_requested() {
             &spec,
             "cmd",
             &home,
-            &crate::kernel::domain::layout::state(&home),
+            &crate::kernel::layout_fixture::state(&home),
         ),
         "授权应当成功",
     );
@@ -1335,7 +1339,7 @@ fn clean_keeps_machine_scope_unless_full_cleanup_is_requested() {
         "前置：祖先目录上有一条机器级只读属性 ACE"
     );
     let machine_expected = if inherited { 0 } else { 1 };
-    let msg = clean(&crate::kernel::domain::layout::state(&home)).expect("默认回收应当成功");
+    let msg = clean(&crate::kernel::layout_fixture::state(&home)).expect("默认回收应当成功");
     assert!(
         msg.contains(&format!("kept={machine_expected}")),
         "默认收尾要如实报保留数：{}",
@@ -1345,7 +1349,7 @@ fn clean_keeps_machine_scope_unless_full_cleanup_is_requested() {
         has_ace_for(cap, &base, RIGHTS_STAT),
         "默认收尾不得撤机器级 ACE"
     );
-    let rec = load_record(&crate::kernel::domain::layout::state(&home));
+    let rec = load_record(&crate::kernel::layout_fixture::state(&home));
     let machine_recorded = rec
         .grants
         .iter()
@@ -1360,13 +1364,13 @@ fn clean_keeps_machine_scope_unless_full_cleanup_is_requested() {
             .any(|g| g.scope != GrantScope::Machine && Path::new(&g.path) == target),
         "按次 / 会话条目要销账"
     );
-    clean_all(&crate::kernel::domain::layout::state(&home)).expect("全量回收应当成功");
+    clean_all(&crate::kernel::layout_fixture::state(&home)).expect("全量回收应当成功");
     assert!(
         !has_explicit_ace_for(cap, &base, RIGHTS_STAT),
         "全量收尾要撤掉自己写的机器级 ACE（祖先继承来的那条是别人的授权，不动）"
     );
     assert!(
-        load_record(&crate::kernel::domain::layout::state(&home)).is_empty(),
+        load_record(&crate::kernel::layout_fixture::state(&home)).is_empty(),
         "全量收尾后台账应当清空"
     );
     free_sid(cap);
@@ -1448,7 +1452,7 @@ fn shared_work_root_is_granted_once_for_the_workspace() {
         &plan("s1", &one),
         "cmd",
         &home,
-        &crate::kernel::domain::layout::state(&home),
+        &crate::kernel::layout_fixture::state(&home),
     );
     expect_granted(&first, "第一个会话授权应当成功");
     let owned = workspace_capability_sid(&work).expect("派生工作区能力 SID");
@@ -1463,7 +1467,7 @@ fn shared_work_root_is_granted_once_for_the_workspace() {
         first.steps
     );
     {
-        let rec = load_record(&crate::kernel::domain::layout::state(&home));
+        let rec = load_record(&crate::kernel::layout_fixture::state(&home));
         let entries: Vec<_> = rec
             .grants
             .iter()
@@ -1483,7 +1487,7 @@ fn shared_work_root_is_granted_once_for_the_workspace() {
         &plan("s2", &two),
         "cmd",
         &home,
-        &crate::kernel::domain::layout::state(&home),
+        &crate::kernel::layout_fixture::state(&home),
     );
     expect_granted(&second, "第二个会话授权应当成功");
     assert!(
@@ -1491,7 +1495,7 @@ fn shared_work_root_is_granted_once_for_the_workspace() {
         "共享区已有 ACE，第二个会话不该再写：{:?}",
         second.steps
     );
-    clean_all(&crate::kernel::domain::layout::state(&home)).expect("全量回收应当成功");
+    clean_all(&crate::kernel::layout_fixture::state(&home)).expect("全量回收应当成功");
     assert!(
         !has_ace_for(cap, &work, RIGHTS_RO),
         "全量回收要撤掉工作区能力在共享区上的 ACE"

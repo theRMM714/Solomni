@@ -1,5 +1,5 @@
 /**
- * 资源名门禁：一块盘一个主——介质名只在 `src/kernel/domain/layout.rs` 拼，别处只经它取路径。
+ * 资源名门禁：一块盘一个主——介质名只在 `src/units/pure/layout/domain.rs` 拼，别处只经它取路径。
  * 判据：除布局模块与测试之外，`src` 里不得出现 `.join("<介质名>")` 这种直接拼接；介质名清单从
  *   layout.rs 的 `pub const` 读，不在本文件另抄一份（第二权威一出现，加介质就会漏判）。
  * 歧义名不判：`bin` / `modules` / `state` 也是 guest 镜像（`usr/bin`、`lib/modules`）与运行包内的目录名，
@@ -15,7 +15,7 @@ const { stripTestModules } = require("./dependency.js");
 const { maskComments } = require("../../lib/rust-mask.js");
 
 /** 布局模块：唯一允许写介质名的地方。 */
-const LAYOUT = "src/kernel/domain/layout.rs";
+const LAYOUT = "src/units/pure/layout/domain.rs";
 /** 不判的常量名：它们的值在别人的目录树里也是常见名（见文件头）。 */
 const AMBIGUOUS = ["BIN", "MODULES", "STATE", "GUEST_SPEC"];
 /** 测试自己的夹具树，不按产品盘面判：`src/tests/`、名为 tests 的目录、`tests.rs` / `*_tests.rs`。 */

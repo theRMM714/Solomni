@@ -225,9 +225,9 @@ fn view_letter_prompt_treats_an_empty_answer_as_giving_up() {
 fn legacy_global_sandbox_keys_are_rejected() {
     let dir = crate::tests::scratch("settings-legacy-sandbox");
     let store = crate::entry::assembly::settings_store(&dir);
-    std::fs::create_dir_all(crate::kernel::domain::layout::home(&dir)).expect("建 .home");
+    std::fs::create_dir_all(crate::units::pure::layout::api::home(&dir)).expect("建 .home");
     std::fs::write(
-        crate::kernel::domain::layout::home(&dir).join("settings.yaml"),
+        crate::units::pure::layout::api::home(&dir).join("settings.yaml"),
         "sandbox:\n  policy:\n    enforce:\n      filesystem: require\n",
     )
     .expect("写 settings.yaml");
@@ -242,9 +242,9 @@ fn legacy_global_sandbox_keys_are_rejected() {
 fn unknown_settings_key_names_the_file_and_the_way_out() {
     let dir = crate::tests::scratch("settings-unknown-key");
     let store = crate::entry::assembly::settings_store(&dir);
-    std::fs::create_dir_all(crate::kernel::domain::layout::home(&dir)).expect("建 .home");
+    std::fs::create_dir_all(crate::units::pure::layout::api::home(&dir)).expect("建 .home");
     std::fs::write(
-        crate::kernel::domain::layout::home(&dir).join("settings.yaml"),
+        crate::units::pure::layout::api::home(&dir).join("settings.yaml"),
         "tier: host\n",
     )
     .expect("写 settings.yaml");
@@ -269,7 +269,7 @@ fn grant_write_acl_records_the_authorization_on_disk() {
 
     // 已有文件里是未授权：只改授权一项，其余键原样保留。
     std::fs::write(
-        crate::kernel::domain::layout::home(&dir).join("settings.yaml"),
+        crate::units::pure::layout::api::home(&dir).join("settings.yaml"),
         "sandbox:\n  machine:\n    windows:\n      write_acl: false\n",
     )
     .expect("写 settings.yaml");

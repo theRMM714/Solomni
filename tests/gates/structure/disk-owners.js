@@ -1,7 +1,7 @@
 /**
  * 盘主门禁：一块盘一个主。`layout::<介质>()` 只许主人单元、组合根（entry / main）与内核机制调用；
  *   别的单元想要这块盘，走主人单元的 api 或端口，别自己拼路径。
- * 判据一：每个访问器都在主人表里（`src/kernel/domain/layout.rs` 新增访问器而不登记 → 红，防止门禁静默失效）。
+ * 判据一：每个访问器都在主人表里（`src/units/pure/layout/domain.rs` 新增访问器而不登记 → 红，防止门禁静默失效）。
  * 判据二：调用点所属单元 ∈ 该介质的允许集合（主人 / 组合根 / 内核；少数横向只读消费者逐个写明用途）。
  * 判据三：主人表里的访问器必须真的还在 `layout.rs`（改名后旧表会让门禁空转）。
  * 不判测试：`src/tests/` 的替身与夹具按 R10 直接造盘，不参与产品盘面归属。
@@ -15,7 +15,7 @@ const { stripTestModules } = require("./dependency.js");
 const { unitOfPath } = require("./unitpath.js");
 const { maskComments } = require("../../lib/rust-mask.js");
 
-const LAYOUT = "src/kernel/domain/layout.rs";
+const LAYOUT = "src/units/pure/layout/domain.rs";
 
 /** 主人表：访问器 → 主人单元 + 允许的其它调用单元（组合根 entry / main、内核机制、横向只读消费者）。 */
 const OWNERS = {

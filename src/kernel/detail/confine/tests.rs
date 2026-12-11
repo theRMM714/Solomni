@@ -30,29 +30,29 @@ fn effective_paths_follows_platform_acl_step() {
 #[test]
 fn admin_actions_degrade_without_acl_support() {
     let root = crate::tests::scratch("confine-admin-nonwindows");
-    let state = crate::kernel::domain::layout::state(&root);
+    let state = crate::kernel::layout_fixture::state(&root);
     let _ = std::fs::create_dir_all(&state);
 
     assert!(
-        crate::kernel::detail::ledger::reconcile(&crate::kernel::domain::layout::state(&root))
+        crate::kernel::detail::ledger::reconcile(&crate::kernel::layout_fixture::state(&root))
             .note
             .contains("不留权限项")
     );
     assert!(
-        crate::kernel::detail::ledger::ledger(&crate::kernel::domain::layout::state(&root))
+        crate::kernel::detail::ledger::ledger(&crate::kernel::layout_fixture::state(&root))
             .entries
             .is_empty()
     );
     assert!(
         crate::kernel::detail::ledger::restore_one(
-            &crate::kernel::domain::layout::state(&root),
+            &crate::kernel::layout_fixture::state(&root),
             &root
         )
         .is_err()
     );
     assert!(
         crate::kernel::detail::ledger::revoke_grant(
-            &crate::kernel::domain::layout::state(&root),
+            &crate::kernel::layout_fixture::state(&root),
             "S-1-0-0",
             &root
         )
@@ -60,7 +60,7 @@ fn admin_actions_degrade_without_acl_support() {
     );
     assert!(
         crate::kernel::detail::ledger::remove_profile_one(
-            &crate::kernel::domain::layout::state(&root),
+            &crate::kernel::layout_fixture::state(&root),
             "x"
         )
         .is_err()
@@ -73,7 +73,7 @@ fn admin_actions_degrade_without_acl_support() {
     assert!(super::machine_ensure(&root, &state, &mut |_| {}).is_err());
     super::retire_legacy_machine_grants(&state, &mut |_| {}).unwrap();
     assert_eq!(
-        crate::kernel::detail::ledger::clean_all(&crate::kernel::domain::layout::state(&root))
+        crate::kernel::detail::ledger::clean_all(&crate::kernel::layout_fixture::state(&root))
             .unwrap(),
         "本平台的围栏不留权限项，无需清理"
     );
@@ -825,25 +825,25 @@ fn reconcile_summary_reports_every_outcome_without_silent_success() {
     {
         let home = std::path::Path::new("unused");
         assert!(
-            crate::kernel::detail::ledger::reconcile(&crate::kernel::domain::layout::state(home))
+            crate::kernel::detail::ledger::reconcile(&crate::kernel::layout_fixture::state(home))
                 .summary()
                 .contains("本平台")
         );
         assert!(
-            crate::kernel::detail::ledger::ledger(&crate::kernel::domain::layout::state(home))
+            crate::kernel::detail::ledger::ledger(&crate::kernel::layout_fixture::state(home))
                 .note
                 .contains("本平台")
         );
         assert!(
             crate::kernel::detail::ledger::restore_one(
-                &crate::kernel::domain::layout::state(home),
+                &crate::kernel::layout_fixture::state(home),
                 std::path::Path::new("a")
             )
             .is_err()
         );
         assert!(
             crate::kernel::detail::ledger::revoke_grant(
-                &crate::kernel::domain::layout::state(home),
+                &crate::kernel::layout_fixture::state(home),
                 "S-1",
                 std::path::Path::new("a")
             )
@@ -851,7 +851,7 @@ fn reconcile_summary_reports_every_outcome_without_silent_success() {
         );
         assert!(
             crate::kernel::detail::ledger::remove_profile_one(
-                &crate::kernel::domain::layout::state(home),
+                &crate::kernel::layout_fixture::state(home),
                 "p"
             )
             .is_err()

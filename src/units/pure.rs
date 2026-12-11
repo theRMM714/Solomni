@@ -4,6 +4,7 @@
 //! 联动：门禁按 src/units/pure/ 双向对账环 1（tests/gates/structure/layers.js 的 shapeProblems 与 pureProblems）。
 
 pub mod exec_model;
+pub mod layout;
 pub mod permission;
 pub mod registry_model;
 pub mod taskchain;

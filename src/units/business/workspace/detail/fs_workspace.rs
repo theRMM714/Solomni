@@ -4,13 +4,13 @@
 //! 联动：由 workspace 的 service.rs 持有（R12）；布局见 docs/session/session-model.md；写盘一律经内核的文件事务。
 
 use crate::kernel::api::fs::{self, Expect};
-use crate::kernel::api::layout;
 use crate::units::business::workbench::api::{
     AreaUsage, WORKIGNORE, WORKIGNORE_SEED, WorkFiles, WorkRoots, WorkUsage,
 };
 use crate::units::business::workspace::domain::entity::{WorkSnip, WorkspaceTop};
 use crate::units::business::workspace::domain::topology;
 use crate::units::business::workspace::ports::WorkspaceStore;
+use crate::units::pure::layout::api as layout;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;

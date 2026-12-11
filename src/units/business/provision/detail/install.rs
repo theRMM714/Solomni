@@ -4,7 +4,7 @@
 //! 联动：service 按清单的 kind 选一个方法调用；本文件直接碰宿主文件系统与外部工具。
 
 use crate::kernel::api::fs as kfs;
-use crate::kernel::api::layout;
+use crate::units::pure::layout::api as layout;
 use std::fs;
 use std::path::{Path, PathBuf};
 

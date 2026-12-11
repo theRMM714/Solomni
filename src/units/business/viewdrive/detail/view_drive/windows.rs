@@ -246,7 +246,7 @@ fn normalize_letter(raw: &str) -> Result<String, String> {
 
 /// 目的：视图盘记录目录（`data/state`）——kernel 机制一律持产品安装根，介质子路径只在 layout 拼。
 fn state_dir(root: &Path) -> PathBuf {
-    crate::kernel::api::layout::state(root)
+    crate::units::pure::layout::api::state(root)
 }
 
 fn record_path(root: &Path) -> PathBuf {
@@ -903,7 +903,7 @@ const VERSION_STORE: &str = ".work";
 fn retire_generated_envs(root: &Path, old: &str) -> Vec<String> {
     /// 覆盖 `workspaces/<工作区>/trees/<树>/<agent>/<项目>/.venv` 这类深度，多留一层余量。
     const ENV_SCAN_DEPTH: usize = 7;
-    let workspaces = crate::kernel::api::layout::workspaces(root);
+    let workspaces = crate::units::pure::layout::api::workspaces(root);
     let tag = old.trim_end_matches(':').to_ascii_lowercase();
     let mut out = Vec::new();
     let mut stack = vec![(workspaces.clone(), 1usize)];

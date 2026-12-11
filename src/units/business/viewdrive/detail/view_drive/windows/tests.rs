@@ -24,7 +24,7 @@ fn view_paths_round_trip_and_respect_the_root() {
         letter: "Z:".to_string(),
         root: root.clone(),
     };
-    let host = crate::kernel::api::layout::session(&root)
+    let host = crate::units::pure::layout::api::session(&root)
         .join("test")
         .join("test");
     let view = drive.view_of(&host).expect("根下路径要能译成视图写法");
@@ -195,7 +195,7 @@ fn reserve_keeps_the_letter_and_only_changes_it_on_request() {
 #[test]
 fn retiring_generated_envs_renames_known_envs_and_keeps_their_content() {
     let home = temp_home("retire");
-    let workspaces = crate::kernel::api::layout::workspaces(&home);
+    let workspaces = crate::units::pure::layout::api::workspaces(&home);
     let ws = workspaces.join("demo");
     let sandbox = ws.join("trees").join("main").join("coder");
     let envs = [
@@ -215,7 +215,7 @@ fn retiring_generated_envs_renames_known_envs_and_keeps_their_content() {
     let store_env = ws.join(".work").join("objects").join(".venv");
     std::fs::create_dir_all(&store_env).expect("建版本库内同名目录");
     // 会话盘已没有沙箱：旧布局下的环境不在扫描范围。
-    let legacy = crate::kernel::api::layout::session(&home)
+    let legacy = crate::units::pure::layout::api::session(&home)
         .join("work")
         .join("agent")
         .join(".venv");

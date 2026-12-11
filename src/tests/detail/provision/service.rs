@@ -331,7 +331,7 @@ fn debian_major_reads_the_rootfs_version() {
 fn archive_probe_gets_an_executable_bit() {
     use std::os::unix::fs::PermissionsExt;
     let root = crate::tests::scratch("provision-archive-exec");
-    let cache = crate::kernel::domain::layout::vm(&root).join("cache");
+    let cache = crate::units::pure::layout::api::vm(&root).join("cache");
     fs::create_dir_all(&cache).expect("建缓存");
     let src = root.join("src");
     fs::create_dir_all(&src).expect("建源目录");
@@ -375,7 +375,7 @@ fn archive_probe_gets_an_executable_bit() {
     )
     .expect("补齐");
     let mode = fs::metadata(
-        crate::kernel::domain::layout::vm(&root)
+        crate::units::pure::layout::api::vm(&root)
             .join("tool")
             .join("tool"),
     )
@@ -394,7 +394,7 @@ fn archive_probe_gets_an_executable_bit() {
 #[test]
 fn install_file_uses_probe_name() {
     let root = crate::tests::scratch("provision-file");
-    let cache = crate::kernel::domain::layout::vm(&root).join("cache");
+    let cache = crate::units::pure::layout::api::vm(&root).join("cache");
     fs::create_dir_all(&cache).expect("建缓存");
     fs::write(cache.join("a.bin"), b"qcow2").expect("写缓存");
     let dep = Dep {
@@ -429,7 +429,7 @@ fn install_file_uses_probe_name() {
     )
     .expect("单文件安装");
     assert!(
-        crate::kernel::domain::layout::vm(&root)
+        crate::units::pure::layout::api::vm(&root)
             .join("guest")
             .join("debian")
             .join("rootfs.qcow2")
@@ -442,7 +442,7 @@ fn install_file_uses_probe_name() {
 #[test]
 fn guest_disk_install_writes_guest_yaml() {
     let root = crate::tests::scratch("provision-disk");
-    let cache = crate::kernel::domain::layout::vm(&root).join("cache");
+    let cache = crate::units::pure::layout::api::vm(&root).join("cache");
     fs::create_dir_all(&cache).expect("建缓存");
     fs::write(cache.join("d.qcow2"), b"qcow2").expect("写缓存");
     let dep = Dep {
@@ -476,7 +476,7 @@ fn guest_disk_install_writes_guest_yaml() {
         None,
     )
     .expect("guest-disk 安装");
-    let base = crate::kernel::domain::layout::vm(&root)
+    let base = crate::units::pure::layout::api::vm(&root)
         .join("guest")
         .join("debian");
     assert!(base.join("rootfs.qcow2").is_file());
@@ -489,7 +489,7 @@ fn guest_disk_install_writes_guest_yaml() {
 #[test]
 fn guest_bases_merge_manifest_entries_by_guest() {
     let root = crate::tests::scratch("provision-guests");
-    let base = crate::kernel::domain::layout::vm(&root)
+    let base = crate::units::pure::layout::api::vm(&root)
         .join("guest")
         .join("debian");
     fs::create_dir_all(&base).expect("建虚拟根");
@@ -549,7 +549,7 @@ fn guest_bases_merge_manifest_entries_by_guest() {
 #[test]
 fn guest_runtime_failure_is_soft_for_the_whole_set_but_hard_when_named() {
     let root = crate::tests::scratch("provision-soft-runtime");
-    let cache = crate::kernel::domain::layout::vm(&root).join("cache");
+    let cache = crate::units::pure::layout::api::vm(&root).join("cache");
     fs::create_dir_all(&cache).expect("建缓存");
     fs::write(cache.join("a.bin"), b"x").expect("写缓存");
     let mk = |id: &str, kind: &str, install: &str, probe: &str, source: &str| Dep {
@@ -606,7 +606,7 @@ fn guest_runtime_failure_is_soft_for_the_whole_set_but_hard_when_named() {
         lines
     );
     assert!(
-        crate::kernel::domain::layout::vm(&root)
+        crate::units::pure::layout::api::vm(&root)
             .join("x")
             .join("a.bin")
             .is_file(),
@@ -660,7 +660,7 @@ fn status_reads_real_filesystem() {
 #[test]
 fn install_core_uses_cache_and_checks_probe() {
     let root = crate::tests::scratch("provision-install");
-    let cache = crate::kernel::domain::layout::vm(&root).join("cache");
+    let cache = crate::units::pure::layout::api::vm(&root).join("cache");
     fs::create_dir_all(&cache).expect("建缓存");
     let tar_path = cache.join("a.tar");
     {
@@ -707,7 +707,7 @@ fn install_core_uses_cache_and_checks_probe() {
     )
     .expect("从缓存装");
     assert!(
-        crate::kernel::domain::layout::vm(&root)
+        crate::units::pure::layout::api::vm(&root)
             .join("x")
             .join("f.txt")
             .is_file(),
@@ -723,7 +723,7 @@ fn install_core_uses_cache_and_checks_probe() {
 #[test]
 fn a_moved_placement_relocates_without_downloading() {
     let root = crate::tests::scratch("provision-relocate");
-    let cache = crate::kernel::domain::layout::vm(&root).join("cache");
+    let cache = crate::units::pure::layout::api::vm(&root).join("cache");
     fs::create_dir_all(&cache).expect("建缓存");
     let tar_path = cache.join("a.tar");
     {

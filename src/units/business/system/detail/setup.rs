@@ -7,7 +7,7 @@ pub(crate) mod fence;
 pub(crate) mod path;
 pub(crate) mod shim;
 
-use crate::kernel::api::layout;
+use crate::units::pure::layout::api as layout;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};

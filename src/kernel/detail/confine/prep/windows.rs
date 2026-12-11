@@ -43,17 +43,21 @@ pub fn clean(home: &std::path::Path) -> Result<String, String> {
     backend::clean(home)
 }
 /// 目的：一次性的**机器级**预授还缺哪些落点（空 = 已就绪）。只读、O(深度 + 2)，启动对账用。
-pub fn machine_missing(root: &std::path::Path) -> Result<Vec<String>, String> {
-    backend::machine_missing(root)
+pub fn machine_missing(
+    root: &std::path::Path,
+    trusted: &[(String, std::path::PathBuf)],
+) -> Result<Vec<String>, String> {
+    backend::machine_missing(root, trusted)
 }
 
 /// 目的：把机器级落点一次性授好（幂等；每条进度交给 `out`）。`--setup=fence` 与首次启动授权共用。
 pub fn machine_ensure(
     root: &std::path::Path,
     home: &std::path::Path,
+    trusted: &[(String, std::path::PathBuf)],
     out: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
-    backend::machine_ensure(root, home, out)
+    backend::machine_ensure(root, home, trusted, out)
 }
 
 /// 目的：退役台账里旧的全应用包**机器级**授权（`--setup=fence` 顺带做的一次性外部状态清理）。

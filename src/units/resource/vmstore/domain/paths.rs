@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::kernel::domain::layout;
+use crate::units::pure::layout::api as layout;
 
 /// 目的：`.vm` 下的落点集合——只持产品根，派生纯路径。
 pub struct Paths {

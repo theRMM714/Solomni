@@ -4,7 +4,7 @@
 //! 联动：由 `setup/path.rs` 在既非 Windows 也非 unix 的目标选中。
 
 use super::*;
-use crate::kernel::api::layout;
+use crate::units::pure::layout::api as layout;
 
 /// 目的：状态段（只读；该平台如实标 unsupported）。
 pub(crate) fn info(root: &Path) -> PathInfo {

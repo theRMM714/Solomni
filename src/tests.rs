@@ -56,7 +56,7 @@ pub(crate) fn root_dir() -> std::path::PathBuf {
 /// 目的：造一个测试用的**虚拟根**（`data/.vm/guest/<名>` + 过布局判定的占位磁盘镜像与内核），返回它的名字。
 /// 约束：只碰这一格，收尾删掉它（不清父目录——本机可能真装了别的虚拟根）。
 pub(crate) fn test_guest(name: &str) -> String {
-    let dir = crate::kernel::domain::layout::vm(&root_dir())
+    let dir = crate::units::pure::layout::api::vm(&root_dir())
         .join("guest")
         .join(name);
     std::fs::create_dir_all(&dir).expect("建虚拟根目录");

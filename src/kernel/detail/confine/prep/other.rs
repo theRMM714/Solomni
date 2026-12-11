@@ -10,7 +10,10 @@ pub fn prepare_entry(_job: &crate::kernel::detail::confine::FenceJob, _command: 
 }
 
 /// 目的：非 Windows 没有机器级 ACL 预授，如实返回未支持而不是假称就绪。
-pub fn machine_missing(_root: &std::path::Path) -> Result<Vec<String>, String> {
+pub fn machine_missing(
+    _root: &std::path::Path,
+    _trusted: &[(String, std::path::PathBuf)],
+) -> Result<Vec<String>, String> {
     Err("本平台没有机器级 ACL 预授（已登记缺口）".to_string())
 }
 
@@ -18,6 +21,7 @@ pub fn machine_missing(_root: &std::path::Path) -> Result<Vec<String>, String> {
 pub fn machine_ensure(
     _root: &std::path::Path,
     _home: &std::path::Path,
+    _trusted: &[(String, std::path::PathBuf)],
     _out: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
     Err("本平台没有机器级 ACL 预授（已登记缺口）".to_string())

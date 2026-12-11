@@ -12,7 +12,7 @@ pub(crate) use image::*;
 pub(crate) use initrd::*;
 
 use crate::kernel::api::fs as kfs;
-use crate::kernel::api::layout;
+use crate::units::pure::layout::api as layout;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

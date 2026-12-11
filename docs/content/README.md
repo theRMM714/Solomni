@@ -59,7 +59,7 @@
 - 改动端口形状（`ContentFs`）→ [docs/testing/doubles.md](../testing/doubles.md) 的端口矩阵。
 - 改动私有区契约 → [MODULE_SPEC.md](../../MODULE_SPEC.md) 的模块目录说明与 [docs/modules/README.md](../modules/README.md)。
 - 安装/卸载缺口实现后 → 删掉本页 §三 的第一条与 `tests/gaps.yaml` 的两条缺口。
-- 盘面布局改动的唯一权威是 `src/kernel/domain/layout.rs`；本页不重复常量。
+- 盘面布局改动的唯一权威是 `src/units/pure/layout/domain.rs`；本页不重复常量。
 
 ## 本目录
 

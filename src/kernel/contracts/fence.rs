@@ -132,6 +132,12 @@ pub struct Grant {
     pub path: PathBuf,
     pub access: Access,
     pub reach: Reach,
+    /// 目的：这条授予属于哪个模块的数据区（调用方声明；内核不猜路径）。
+    #[serde(default)]
+    pub module: Option<String>,
+    /// 目的：这条是**可信执行基座**（工具链 / 运行包 / 模块代码）：只读二进制、不带 scope，机器级一次授权即可。
+    #[serde(default)]
+    pub trusted: bool,
     /// 目的：这条授予算谁的（默认这一次执行）。
     #[serde(default)]
     pub owner: GrantOwner,
@@ -145,6 +151,8 @@ impl Grant {
             access: Access::Read,
             reach: Reach::Dir,
             owner: GrantOwner::Call,
+            module: None,
+            trusted: false,
         }
     }
 
@@ -155,6 +163,8 @@ impl Grant {
             access: Access::Read,
             reach: Reach::Tree,
             owner: GrantOwner::Call,
+            module: None,
+            trusted: false,
         }
     }
 
@@ -167,7 +177,39 @@ impl Grant {
             access: Access::Read,
             reach: Reach::Tree,
             owner: GrantOwner::Shared,
+            module: None,
+            trusted: false,
         }
+    }
+
+    /// 目的：只这一层可读，且属于可信执行基座（工具链 bin 这类）。
+    pub fn trusted_read(path: impl Into<PathBuf>) -> Grant {
+        Grant {
+            path: path.into(),
+            access: Access::Read,
+            reach: Reach::Dir,
+            owner: GrantOwner::Call,
+            module: None,
+            trusted: true,
+        }
+    }
+
+    /// 目的：整棵子树只读，且属于可信执行基座（机器级授权，不按会话重复写）。
+    pub fn trusted_read_tree(path: impl Into<PathBuf>) -> Grant {
+        Grant {
+            path: path.into(),
+            access: Access::Read,
+            reach: Reach::Tree,
+            owner: GrantOwner::Call,
+            module: None,
+            trusted: true,
+        }
+    }
+
+    /// 目的：给这条授予标上「属于某个模块的数据区」（容器令牌按它带模块数据能力）。
+    pub fn with_module(mut self, module: impl Into<String>) -> Grant {
+        self.module = Some(module.into());
+        self
     }
 
     /// 目的：整棵子树可读写（私有沙箱、模块自己的 `userdata/`）。
@@ -177,6 +219,8 @@ impl Grant {
             access: Access::Write,
             reach: Reach::Tree,
             owner: GrantOwner::Call,
+            module: None,
+            trusted: false,
         }
     }
 }

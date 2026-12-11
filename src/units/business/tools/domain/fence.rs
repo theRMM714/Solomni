@@ -24,11 +24,11 @@ impl FencePlan {
             grants: base
                 .paths(Access::Read, Reach::Dir)
                 .into_iter()
-                .map(Grant::read)
+                .map(Grant::trusted_read)
                 .collect(),
         };
         plan.grants
-            .extend(sb.modules.values().map(Grant::read_tree));
+            .extend(sb.modules.values().map(Grant::trusted_read_tree));
         if let Some(id) = module {
             // 模块声明"要读共享区"才授这一条（只读、递归）：基线里共享区对围栏进程不可达。
             if sb
@@ -45,7 +45,7 @@ impl FencePlan {
                 plan.net = NetPolicy::Off;
             }
             if let Some(private) = sb.module_data.get(id) {
-                plan.grants.push(Grant::write_tree(private));
+                plan.grants.push(Grant::write_tree(private).with_module(id));
             }
         }
         plan.normalize();
@@ -64,8 +64,11 @@ impl FencePlan {
         };
         plan.grants
             .extend(sb.modules.values().map(Grant::read_tree));
-        plan.grants
-            .extend(sb.module_data.values().map(Grant::write_tree));
+        plan.grants.extend(
+            sb.module_data
+                .iter()
+                .map(|(id, p)| Grant::write_tree(p).with_module(id)),
+        );
         // 有成员模块声明读共享区时，这一场会话可能签发过那条只读授予：并集里必须有它，撤销才收得干净。
         if sb.module_access.values().any(|a| a.read_workspace) {
             plan.grants.push(Grant::shared_read_tree(sb.shared.clone()));
@@ -93,7 +96,7 @@ impl FencePlan {
             home,
             cwd: module_root.to_path_buf(),
             net: NetPolicy::Off,
-            grants: vec![Grant::read_tree(module_root)],
+            grants: vec![Grant::trusted_read_tree(module_root)],
         };
         // 有私有区且它没被 `home` 覆盖时，单独授一份写（模块自己的数据目录）。
         if let Some(private) = private

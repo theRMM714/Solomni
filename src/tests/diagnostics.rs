@@ -8,7 +8,7 @@
 #[test]
 pub(crate) fn doctor_reports_the_recorded_processes() {
     let root = crate::tests::scratch("doctor-procs");
-    let state = crate::kernel::domain::layout::state(&root);
+    let state = crate::units::pure::layout::api::state(&root);
     std::fs::create_dir_all(&state).expect("建台账目录");
     let book = crate::kernel::detail::procs::ProcessBook::open(&state);
     book.record(crate::kernel::detail::procs::Entry {
