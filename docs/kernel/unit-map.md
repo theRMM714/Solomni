@@ -31,7 +31,6 @@
 | `src/kernel/domain/path/windows.rs` | `path` 的 Windows 后端：把 `\\?\` / `\\?\UNC\` 扩展前缀还原成普通写法 |
 | `src/kernel/domain/path/unix.rs` | `path` 的非 Windows 后端：没有扩展前缀，原样返回 |
 | `src/kernel/domain/platform.rs` | 平台事实：可执行文件后缀、PATH 列表分隔符、宿主路径大小写语义、Windows 授权事实、宿主 OS / 架构与卷键 / UNC 纯判断、文件管理器程序名（`FOLDER_OPENER`）与一次性子进程收尸语义（`CHILD_REAP_NEEDED`） |
-| `src/kernel/domain/jobs.rs` | 生成中作业的取消表（`JobRegistry`）：同一会话每次生成各持一面旗，停止置位全部、摘旗按身份 |
 | `src/kernel/domain/name.rs` | 名字的三条纯规则：`validate_dir_name`（非空、无首尾空白、不含 Windows 非法字符与控制字符、不是设备保留名，主语只进报错）、`validate_label`（只给人看的显示名：非空、无首尾空白、无控制字符、限长 64 字符，允许重名）与 `dedup_suffix`（占用时依次试 `-2` / `-3`） |
 | `src/kernel/domain/layout.rs` | 产品根的布局名字（`.home` / `.vm` / `runtimes` / `guest.yaml`）与由根派生的四处路径：`home` / `vm` / `runtimes` / `guest_spec`，调用点不再各自拼字面量 |
 | `src/kernel/domain/render.rs` | 说明渲染器的槽：`install` / `render` / `render_receipt`；未安装时回退成「稳定码 + 参数」，内核机制只产生 `Note` |

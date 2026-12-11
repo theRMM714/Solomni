@@ -3,6 +3,7 @@
 //! 不管：长步骤编排（在 activation / rewind）、动作分发（在 action）、代理入站桥（在 bridge）。
 //! 联动：kernel::api::actor::Actor 是机制壳；回合引擎在下层 turn，它要的宿主能力由本文件实现。
 
+use super::jobs::JobRegistry;
 use super::*;
 
 /// 目的：核心手柄：呈现层用它发命令。克隆廉价（内部只是通道 + 两个共享句柄）。
