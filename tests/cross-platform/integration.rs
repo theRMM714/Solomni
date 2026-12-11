@@ -5,3 +5,5 @@
 
 mod fence_launcher;
 mod host_packages;
+#[cfg(unix)]
+mod portable_setup;
