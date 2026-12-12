@@ -1,0 +1,200 @@
+2026-12-12 03:38:51.659 E  kernel[0:5f91] [com.apple.sandbox.reporting:violation] Sandbox: AuthenticationServicesAgent(10470) deny(1) mach-lookup com.apple.AuthenticationServices.AutoFill
+2026-12-12 03:38:51.659 Df launchd[1:5f91] [gui/501 [100002]:] denied lookup: name = com.apple.AuthenticationServices.AutoFill, requestor = AuthenticationS[10470], error = 159: Sandbox restriction
+2026-12-12 03:38:51.686 E  kernel[0:244] [com.apple.sandbox.reporting:violation] Sandbox: AuthenticationServicesAgent(10470) deny(1) mach-lookup com.apple.pasteboard.1
+2026-12-12 03:38:51.686 Df launchd[1:244] [gui/501 [100002]:] denied lookup: name = com.apple.pasteboard.1, requestor = AuthenticationS[10470], error = 159: Sandbox restriction
+2026-12-12 03:38:51.687 E  AuthenticationServicesAgent[10470:81cd] [com.apple.CFPasteboard:general] Connection to 'pboard' server had an error: <dictionary: 0x1f439df70> { count = 1, transaction: 0, voucher = 0x0, contents =
+	"XPCErrorDescription" => <string: 0x1f439e0b0> { string cache = 0x0, length = 18, contents = "Connection invalid" }
+}
+Invalidation reason: Connection init failed at lookup with error 159 - Sandbox restriction
+2026-12-12 03:38:51.688 E  AuthenticationServicesAgent[10470:80b4] [com.apple.CFPasteboard:general] Failed to set up CFPasteboardRef 'Apple CFPasteboard general'. Error: <dictionary: 0x1f439df70> { count = 1, transaction: 0, voucher = 0x0, contents =
+	"XPCErrorDescription" => <string: 0x1f439e0b0> { string cache = 0x0, length = 18, contents = "Connection invalid" }
+}
+Invalidation reason: Connection init failed at lookup with error 159 - Sandbox restriction
+2026-12-12 03:38:51.690 E  AuthenticationServicesAgent[10470:80b4] [com.apple.CFPasteboard:general] Failed to set up CFPasteboardRef 'Apple CFPasteboard general'. Error: <dictionary: 0x1f439df70> { count = 1, transaction: 0, voucher = 0x0, contents =
+	"XPCErrorDescription" => <string: 0x1f439e0b0> { string cache = 0x0, length = 18, contents = "Connection invalid" }
+}
+Invalidation reason: Connection init failed at lookup with error 159 - Sandbox restriction
+2026-12-12 03:38:51.817 E  kernel[0:244] [com.apple.sandbox.reporting:violation] Sandbox: AuthenticationServicesAgent(10470) deny(1) mach-lookup com.apple.tccd.system
+2026-12-12 03:38:51.817 Df launchd[1:244] [system:] denied lookup: name = com.apple.tccd.system, flags = 0x8, requestor = AuthenticationS[10470], error = 159: Sandbox restriction
+2026-12-12 03:38:51.825 E  kernel[0:244] [com.apple.sandbox.reporting:violation] 1 duplicate report for Sandbox: AuthenticationServicesAgent(10470) deny(1) mach-lookup com.apple.tccd.system
+2026-12-12 03:38:51.825 E  kernel[0:244] [com.apple.sandbox.reporting:violation] Sandbox: AuthenticationServicesAgent(10470) deny(1) mach-lookup com.apple.windowserver.active
+2026-12-12 03:38:51.825 Df launchd[1:244] [gui/501 [100002]:] denied lookup: name = com.apple.windowserver.active, flags = 0x9, requestor = AuthenticationS[10470], error = 159: Sandbox restriction
+2026-12-12 03:38:51.843 E  kernel[0:244] [com.apple.sandbox.reporting:violation] 1 duplicate report for Sandbox: AuthenticationServicesAgent(10470) deny(1) mach-lookup com.apple.windowserver.active
+2026-12-12 03:38:51.843 E  kernel[0:244] [com.apple.sandbox.reporting:violation] Sandbox: AuthenticationServicesAgent(10470) deny(1) mach-lookup com.apple.DiskArbitration.diskarbitrationd
+2026-12-12 03:38:51.843 Df launchd[1:244] [gui/501 [100002]:] denied lookup: name = com.apple.DiskArbitration.diskarbitrationd, flags = 0x9, requestor = AuthenticationS[10470], error = 159: Sandbox restriction
+2026-12-12 03:38:52.280 E  kernel[0:80b4] [com.apple.sandbox.reporting:violation] Sandbox: AuthenticationServicesAgent(10470) deny(1) iokit-open-user-client AppleNVMeEANUC
+2026-12-12 03:38:52.281 E  kernel[0:80f7] [com.apple.sandbox.reporting:violation] Sandbox: AuthenticationServicesAgent(10470) deny(1) user-preference-read com.apple.universalaccess
+2026-12-12 03:38:52.302 E  kernel[0:7afd] [com.apple.sandbox.reporting:violation] 6 duplicate reports for Sandbox: AuthenticationServicesAgent(10470) deny(1) user-preference-read com.apple.universalaccess
+2026-12-12 03:38:52.302 E  kernel[0:7afd] [com.apple.sandbox.reporting:violation] Sandbox: AuthenticationServicesAgent(10470) deny(1) mach-lookup com.apple.dock.server
+2026-12-12 03:38:52.302 Df launchd[1:7afd] [gui/501 [100002]:] denied lookup: name = com.apple.dock.server, flags = 0x1, requestor = AuthenticationS[10470], error = 159: Sandbox restriction
+2026-12-12 03:38:53.085 E  kernel[0:7afd] [com.apple.sandbox.reporting:violation] Sandbox: AuthenticationServicesAgent(10470) deny(1) mach-lookup com.apple.windowserver.active
+2026-12-12 03:38:53.085 Df launchd[1:7afd] [gui/501 [100002]:] denied lookup: name = com.apple.windowserver.active, flags = 0x9, requestor = AuthenticationS[10470], error = 159: Sandbox restriction
+2026-12-12 03:38:53.104 E  AuthenticationServicesAgent[10470:80b4] [com.apple.CFPasteboard:general] Failed to set up CFPasteboardRef 'DefaultAsciiKeyboardLayoutPasteboard'. Error: <dictionary: 0x1f439df70> { count = 1, transaction: 0, voucher = 0x0, contents =
+	"XPCErrorDescription" => <string: 0x1f439e0b0> { string cache = 0x0, length = 18, contents = "Connection invalid" }
+}
+Invalidation reason: Connection init failed at lookup with error 159 - Sandbox restriction
+2026-12-12 03:38:53.104 E  kernel[0:80b4] [com.apple.sandbox.reporting:violation] 2 duplicate reports for Sandbox: AuthenticationServicesAgent(10470) deny(1) mach-lookup com.apple.windowserver.active
+2026-12-12 03:38:53.104 E  kernel[0:80b4] [com.apple.sandbox.reporting:violation] Sandbox: AuthenticationServicesAgent(10470) deny(1) user-preference-read com.apple.hitoolbox
+2026-12-12 03:38:53.230 E  AuthenticationServicesAgent[10470:80b4] [com.apple.CFPasteboard:general] Failed to set up CFPasteboardRef 'DefaultAsciiKeyboardLayoutPasteboard'. Error: <dictionary: 0x1f439df70> { count = 1, transaction: 0, voucher = 0x0, contents =
+	"XPCErrorDescription" => <string: 0x1f439e0b0> { string cache = 0x0, length = 18, contents = "Connection invalid" }
+}
+Invalidation reason: Connection init failed at lookup with error 159 - Sandbox restriction
+2026-12-12 03:38:53.236 E  AuthenticationServicesAgent[10470:80b4] [com.apple.CFPasteboard:general] Failed to set up CFPasteboardRef 'AppleIntlFileCacheModificationDatePasteboard'. Error: <dictionary: 0x1f439df70> { count = 1, transaction: 0, voucher = 0x0, contents =
+	"XPCErrorDescription" => <string: 0x1f439e0b0> { string cache = 0x0, length = 18, contents = "Connection invalid" }
+}
+Invalidation reason: Connection init failed at lookup with error 159 - Sandbox restriction
+2026-12-12 03:38:53.238 E  kernel[0:5f91] [com.apple.sandbox.reporting:violation] 1 duplicate report for Sandbox: AuthenticationServicesAgent(10470) deny(1) user-preference-read com.apple.hitoolbox
+2026-12-12 03:38:53.238 E  kernel[0:5f91] [com.apple.sandbox.reporting:violation] Sandbox: AuthenticationServicesAgent(10470) deny(1) mach-lookup com.apple.DiskArbitration.diskarbitrationd
+2026-12-12 03:38:53.238 Df launchd[1:5f91] [gui/501 [100002]:] denied lookup: name = com.apple.DiskArbitration.diskarbitrationd, flags = 0x9, requestor = AuthenticationS[10470], error = 159: Sandbox restriction
+2026-12-12 03:38:53.875 E  AuthenticationServicesAgent[10470:80b4] [com.apple.CFPasteboard:general] Failed to set up CFPasteboardRef 'AppleIntlFileCacheModificationDatePasteboard'. Error: <dictionary: 0x1f439df70> { count = 1, transaction: 0, voucher = 0x0, contents =
+	"XPCErrorDescription" => <string: 0x1f439e0b0> { string cache = 0x0, length = 18, contents = "Connection invalid" }
+}
+Invalidation reason: Connection init failed at lookup with error 159 - Sandbox restriction
+2026-12-12 03:38:53.881 E  AuthenticationServicesAgent[10470:80b4] [com.apple.CFPasteboard:general] Failed to set up CFPasteboardRef 'AppleIntlFileCacheModificationDatePasteboard'. Error: <dictionary: 0x1f439df70> { count = 1, transaction: 0, voucher = 0x0, contents =
+	"XPCErrorDescription" => <string: 0x1f439e0b0> { string cache = 0x0, length = 18, contents = "Connection invalid" }
+}
+Invalidation reason: Connection init failed at lookup with error 159 - Sandbox restriction
+2026-12-12 03:38:53.882 E  kernel[0:80b4] [com.apple.sandbox.reporting:violation] Sandbox: AuthenticationServicesAgent(10470) deny(1) file-read-data /Library/Keyboard Layouts
+2026-12-12 03:38:53.888 E  AuthenticationServicesAgent[10470:80b4] [com.apple.CFPasteboard:general] Failed to set up CFPasteboardRef 'AppleIntlFileCacheModificationDatePasteboard'. Error: <dictionary: 0x1f439df70> { count = 1, transaction: 0, voucher = 0x0, contents =
+	"XPCErrorDescription" => <string: 0x1f439e0b0> { string cache = 0x0, length = 18, contents = "Connection invalid" }
+}
+Invalidation reason: Connection init failed at lookup with error 159 - Sandbox restriction
+2026-12-12 03:38:53.893 E  AuthenticationServicesAgent[10470:80b4] [com.apple.CFPasteboard:general] Failed to set up CFPasteboardRef 'AppleIntlFileCacheModificationDatePasteboard'. Error: <dictionary: 0x1f439df70> { count = 1, transaction: 0, voucher = 0x0, contents =
+	"XPCErrorDescription" => <string: 0x1f439e0b0> { string cache = 0x0, length = 18, contents = "Connection invalid" }
+}
+Invalidation reason: Connection init failed at lookup with error 159 - Sandbox restriction
+2026-12-12 03:38:53.896 E  AuthenticationServicesAgent[10470:80b4] [com.apple.CFPasteboard:general] Failed to set up CFPasteboardRef 'AppleIntlFileCacheModificationDatePasteboard'. Error: <dictionary: 0x1f439df70> { count = 1, transaction: 0, voucher = 0x0, contents =
+	"XPCErrorDescription" => <string: 0x1f439e0b0> { string cache = 0x0, length = 18, contents = "Connection invalid" }
+}
+Invalidation reason: Connection init failed at lookup with error 159 - Sandbox restriction
+2026-12-12 03:38:53.899 E  AuthenticationServicesAgent[10470:80b4] [com.apple.CFPasteboard:general] Failed to set up CFPasteboardRef 'AppleIntlFileCacheModificationDatePasteboard'. Error: <dictionary: 0x1f439df70> { count = 1, transaction: 0, voucher = 0x0, contents =
+	"XPCErrorDescription" => <string: 0x1f439e0b0> { string cache = 0x0, length = 18, contents = "Connection invalid" }
+}
+Invalidation reason: Connection init failed at lookup with error 159 - Sandbox restriction
+2026-12-12 03:38:53.900 E  kernel[0:80b4] [com.apple.sandbox.reporting:violation] 1 duplicate report for Sandbox: AuthenticationServicesAgent(10470) deny(1) file-read-data /Library/Keyboard Layouts
+2026-12-12 03:38:53.900 E  kernel[0:80b4] [com.apple.sandbox.reporting:violation] Sandbox: AuthenticationServicesAgent(10470) deny(1) file-read-data /Users/runner/Library/Keyboard Layouts
+2026-12-12 03:38:53.903 E  AuthenticationServicesAgent[10470:80b4] [com.apple.CFPasteboard:general] Failed to set up CFPasteboardRef 'AppleIntlFileCacheModificationDatePasteboard'. Error: <dictionary: 0x1f439df70> { count = 1, transaction: 0, voucher = 0x0, contents =
+	"XPCErrorDescription" => <string: 0x1f439e0b0> { string cache = 0x0, length = 18, contents = "Connection invalid" }
+}
+Invalidation reason: Connection init failed at lookup with error 159 - Sandbox restriction
+2026-12-12 03:38:53.906 E  AuthenticationServicesAgent[10470:80b4] [com.apple.CFPasteboard:general] Failed to set up CFPasteboardRef 'AppleIntlFileCacheModificationDatePasteboard'. Error: <dictionary: 0x1f439df70> { count = 1, transaction: 0, voucher = 0x0, contents =
+	"XPCErrorDescription" => <string: 0x1f439e0b0> { string cache = 0x0, length = 18, contents = "Connection invalid" }
+}
+Invalidation reason: Connection init failed at lookup with error 159 - Sandbox restriction
+2026-12-12 03:38:53.906 E  kernel[0:80b4] [com.apple.sandbox.reporting:violation] 2 duplicate reports for Sandbox: AuthenticationServicesAgent(10470) deny(1) file-read-data /Users/runner/Library/Keyboard Layouts
+2026-12-12 03:38:53.906 E  kernel[0:80b4] [com.apple.sandbox.reporting:violation] Sandbox: AuthenticationServicesAgent(10470) deny(1) file-read-data /Library/Input Methods
+2026-12-12 03:38:53.906 E  AuthenticationServicesAgent[10470:80b4] [com.apple.CFPasteboard:general] Failed to set up CFPasteboardRef 'AppleIntlFileCacheModificationDatePasteboard'. Error: <dictionary: 0x1f439df70> { count = 1, transaction: 0, voucher = 0x0, contents =
+	"XPCErrorDescription" => <string: 0x1f439e0b0> { string cache = 0x0, length = 18, contents = "Connection invalid" }
+}
+Invalidation reason: Connection init failed at lookup with error 159 - Sandbox restriction
+2026-12-12 03:38:53.907 E  AuthenticationServicesAgent[10470:80b4] [com.apple.CFPasteboard:general] Failed to set up CFPasteboardRef 'AppleIntlFileCacheModificationDatePasteboard'. Error: <dictionary: 0x1f439df70> { count = 1, transaction: 0, voucher = 0x0, contents =
+	"XPCErrorDescription" => <string: 0x1f439e0b0> { string cache = 0x0, length = 18, contents = "Connection invalid" }
+}
+Invalidation reason: Connection init failed at lookup with error 159 - Sandbox restriction
+2026-12-12 03:38:53.907 E  kernel[0:80b4] [com.apple.sandbox.reporting:violation] 1 duplicate report for Sandbox: AuthenticationServicesAgent(10470) deny(1) file-read-data /Library/Input Methods
+2026-12-12 03:38:53.907 E  kernel[0:80b4] [com.apple.sandbox.reporting:violation] Sandbox: AuthenticationServicesAgent(10470) deny(1) file-read-data /Users/runner/Library/Input Methods
+2026-12-12 03:38:53.907 E  AuthenticationServicesAgent[10470:80b4] [com.apple.CFPasteboard:general] Failed to set up CFPasteboardRef 'AppleIntlFileCacheModificationDatePasteboard'. Error: <dictionary: 0x1f439df70> { count = 1, transaction: 0, voucher = 0x0, contents =
+	"XPCErrorDescription" => <string: 0x1f439e0b0> { string cache = 0x0, length = 18, contents = "Connection invalid" }
+}
+Invalidation reason: Connection init failed at lookup with error 159 - Sandbox restriction
+2026-12-12 03:38:54.353 E  kernel[0:8223] [com.apple.sandbox.reporting:violation] 2 duplicate reports for Sandbox: AuthenticationServicesAgent(10470) deny(1) file-read-data /Users/runner/Library/Input Methods
+2026-12-12 03:38:54.353 E  kernel[0:8223] [com.apple.sandbox.reporting:violation] Sandbox: symptomsd-diag(10649) deny(1) iokit-get-properties iokit-class:AppleVirtualPlatformARMPE property:UDID
+2026-12-12 03:38:54.488 E  kernel[0:5f91] [com.apple.sandbox.reporting:violation] Sandbox: symptomsd-diag(10649) deny(1) mach-lookup com.apple.metadata.mds
+2026-12-12 03:38:54.488 Df launchd[1:5f91] [system:] denied lookup: name = com.apple.metadata.mds, flags = 0x8, requestor = symptomsd-diag[10649], error = 159: Sandbox restriction
+2026-12-12 03:39:01.734 E  kernel[0:84e9] [com.apple.sandbox.reporting:violation] 1 duplicate report for Sandbox: symptomsd-diag(10649) deny(1) mach-lookup com.apple.metadata.mds
+2026-12-12 03:39:01.734 E  kernel[0:84e9] [com.apple.sandbox.reporting:violation] Sandbox: solomni(10953) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/fence-inside/solomni-seatbelt-selfcheck-10951
+2026-12-12 03:39:01.734 E  kernel[0:84ea] [com.apple.sandbox.reporting:violation] Sandbox: solomni(10952) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/fence-enforced/solomni-seatbelt-selfcheck-10950
+2026-12-12 03:39:01.771 E  kernel[0:8519] [com.apple.sandbox.reporting:violation] Sandbox: sh(11000) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:01.772 E  kernel[0:851b] [com.apple.sandbox.reporting:violation] Sandbox: sh(11002) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:01.776 E  kernel[0:851c] [com.apple.sandbox.reporting:violation] Sandbox: bash(11000) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:01.776 E  kernel[0:851d] [com.apple.sandbox.reporting:violation] Sandbox: bash(11002) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:01.776 E  kernel[0:851c] [com.apple.sandbox.reporting:violation] Sandbox: bash(11000) deny(1) file-read-data /dev/tty
+2026-12-12 03:39:01.776 E  kernel[0:851d] [com.apple.sandbox.reporting:violation] Sandbox: bash(11002) deny(1) file-read-data /dev/tty
+2026-12-12 03:39:01.810 E  kernel[0:853c] [com.apple.sandbox.reporting:violation] Sandbox: solomni(11032) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/fence-inside/solomni-seatbelt-selfcheck-11014
+2026-12-12 03:39:01.810 E  kernel[0:853d] [com.apple.sandbox.reporting:violation] Sandbox: solomni(11033) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/fence-module/solomni-seatbelt-selfcheck-11015
+2026-12-12 03:39:01.834 E  kernel[0:8571] [com.apple.sandbox.reporting:violation] Sandbox: sh(11081) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:01.837 E  kernel[0:8579] [com.apple.sandbox.reporting:violation] Sandbox: bash(11081) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:01.838 E  kernel[0:8579] [com.apple.sandbox.reporting:violation] Sandbox: bash(11081) deny(1) file-read-data /dev/tty
+2026-12-12 03:39:01.840 E  kernel[0:858b] [com.apple.sandbox.reporting:violation] Sandbox: sh(11105) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:01.844 E  kernel[0:858c] [com.apple.sandbox.reporting:violation] Sandbox: bash(11105) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:01.845 E  kernel[0:858c] [com.apple.sandbox.reporting:violation] Sandbox: bash(11105) deny(1) file-read-data /dev/tty
+2026-12-12 03:39:01.888 E  kernel[0:8595] [com.apple.sandbox.reporting:violation] Sandbox: solomni(11111) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/fence-module/solomni-seatbelt-selfcheck-11108
+2026-12-12 03:39:01.891 E  kernel[0:8596] [com.apple.sandbox.reporting:violation] Sandbox: solomni(11112) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/fence-inside/solomni-seatbelt-selfcheck-11109
+2026-12-12 03:39:01.918 E  kernel[0:8598] [com.apple.sandbox.reporting:violation] Sandbox: solomni(11114) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/fence-net/solomni-seatbelt-selfcheck-11113
+2026-12-12 03:39:01.920 E  kernel[0:85c7] [com.apple.sandbox.reporting:violation] Sandbox: sh(11161) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:01.920 E  kernel[0:85c8] [com.apple.sandbox.reporting:violation] Sandbox: sh(11162) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:01.926 E  kernel[0:85c9] [com.apple.sandbox.reporting:violation] Sandbox: bash(11161) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:01.926 E  kernel[0:85ca] [com.apple.sandbox.reporting:violation] Sandbox: bash(11162) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:01.928 E  kernel[0:85c9] [com.apple.sandbox.reporting:violation] Sandbox: bash(11161) deny(1) file-read-data /dev/tty
+2026-12-12 03:39:01.929 E  kernel[0:85ca] [com.apple.sandbox.reporting:violation] Sandbox: bash(11162) deny(1) file-read-data /dev/tty
+2026-12-12 03:39:01.930 E  kernel[0:85c9] [com.apple.sandbox.reporting:violation] Sandbox: bash(11161) deny(1) file-write-data /Users/runner/work/Solomni/Solomni/target/test-scratch/fence-module/script.py
+2026-12-12 03:39:01.936 E  kernel[0:85cb] [com.apple.sandbox.reporting:violation] Sandbox: cat(11162) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:01.940 E  kernel[0:85cb] [com.apple.sandbox.reporting:violation] Sandbox: cat(11162) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/fence-outside/secret.txt
+2026-12-12 03:39:01.945 E  kernel[0:85e5] [com.apple.sandbox.reporting:violation] Sandbox: sh(11187) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:01.949 E  kernel[0:85e7] [com.apple.sandbox.reporting:violation] Sandbox: bash(11187) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:01.951 E  kernel[0:85e7] [com.apple.sandbox.reporting:violation] Sandbox: bash(11187) deny(1) file-read-data /dev/tty
+2026-12-12 03:39:01.955 E  kernel[0:85ea] [com.apple.sandbox.reporting:violation] Sandbox: curl(11187) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:01.965 E  kernel[0:7ef6] [com.apple.sandbox.reporting:violation] Sandbox: curl(11187) deny(1) user-preference-read kcfpreferencesanyapplication
+2026-12-12 03:39:01.971 E  kernel[0:85ea] [com.apple.sandbox.reporting:violation] 4 duplicate reports for Sandbox: curl(11187) deny(1) user-preference-read kcfpreferencesanyapplication
+2026-12-12 03:39:01.971 E  kernel[0:85ea] [com.apple.sandbox.reporting:violation] Sandbox: curl(11187) deny(1) network-outbound remote:*:49327
+2026-12-12 03:39:01.974 E  kernel[0:85eb] [com.apple.sandbox.reporting:violation] Sandbox: solomni(11191) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/fence-module/solomni-seatbelt-selfcheck-11189
+2026-12-12 03:39:01.979 E  kernel[0:85ec] [com.apple.sandbox.reporting:violation] Sandbox: solomni(11192) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/plain-shared-home/solomni-seatbelt-selfcheck-11190
+2026-12-12 03:39:02.000 E  kernel[0:8612] [com.apple.sandbox.reporting:violation] Sandbox: sh(11226) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.004 E  kernel[0:861e] [com.apple.sandbox.reporting:violation] Sandbox: bash(11226) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.005 E  kernel[0:861e] [com.apple.sandbox.reporting:violation] Sandbox: bash(11226) deny(1) file-read-data /dev/tty
+2026-12-12 03:39:02.007 E  kernel[0:8625] [com.apple.sandbox.reporting:violation] Sandbox: sh(11243) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.009 E  kernel[0:8626] [com.apple.sandbox.reporting:violation] Sandbox: cat(11226) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.011 E  kernel[0:861f] [com.apple.sandbox.reporting:violation] Sandbox: solomni(11237) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/fence-net/solomni-seatbelt-selfcheck-11195
+2026-12-12 03:39:02.012 E  kernel[0:8627] [com.apple.sandbox.reporting:violation] Sandbox: bash(11243) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.013 E  kernel[0:8627] [com.apple.sandbox.reporting:violation] Sandbox: bash(11243) deny(1) file-read-data /dev/tty
+2026-12-12 03:39:02.046 E  kernel[0:8643] [com.apple.sandbox.reporting:violation] Sandbox: sh(11271) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.050 E  kernel[0:8644] [com.apple.sandbox.reporting:violation] Sandbox: bash(11271) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.054 E  kernel[0:8644] [com.apple.sandbox.reporting:violation] Sandbox: bash(11271) deny(1) file-read-data /dev/tty
+2026-12-12 03:39:02.064 E  kernel[0:8645] [com.apple.sandbox.reporting:violation] Sandbox: solomni(11272) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/fence-module/solomni-seatbelt-selfcheck-11246
+2026-12-12 03:39:02.064 E  kernel[0:8646] [com.apple.sandbox.reporting:violation] Sandbox: solomni(11273) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/plain-shared-home/solomni-seatbelt-selfcheck-11247
+2026-12-12 03:39:02.064 E  kernel[0:8647] [com.apple.sandbox.reporting:violation] Sandbox: curl(11271) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.078 E  kernel[0:5fcf] [com.apple.sandbox.reporting:violation] Sandbox: curl(11271) deny(1) user-preference-read kcfpreferencesanyapplication
+2026-12-12 03:39:02.089 E  kernel[0:867a] [com.apple.sandbox.reporting:violation] 4 duplicate reports for Sandbox: curl(11271) deny(1) user-preference-read kcfpreferencesanyapplication
+2026-12-12 03:39:02.089 E  kernel[0:867a] [com.apple.sandbox.reporting:violation] Sandbox: sh(11319) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.090 E  kernel[0:867d] [com.apple.sandbox.reporting:violation] Sandbox: sh(11322) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.092 E  kernel[0:867e] [com.apple.sandbox.reporting:violation] Sandbox: bash(11319) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.094 E  kernel[0:867e] [com.apple.sandbox.reporting:violation] Sandbox: bash(11319) deny(1) file-read-data /dev/tty
+2026-12-12 03:39:02.094 E  kernel[0:867f] [com.apple.sandbox.reporting:violation] Sandbox: bash(11322) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.095 E  kernel[0:867f] [com.apple.sandbox.reporting:violation] Sandbox: bash(11322) deny(1) file-read-data /dev/tty
+2026-12-12 03:39:02.099 E  kernel[0:8681] [com.apple.sandbox.reporting:violation] Sandbox: cat(11322) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.118 E  kernel[0:8685] [com.apple.sandbox.reporting:violation] Sandbox: solomni(11326) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/fence-ro-inside/solomni-seatbelt-selfcheck-11323
+2026-12-12 03:39:02.140 E  kernel[0:8688] [com.apple.sandbox.reporting:violation] Sandbox: solomni(11329) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/shared-area-sandbox/solomni-seatbelt-selfcheck-11327
+2026-12-12 03:39:02.142 E  kernel[0:86a1] [com.apple.sandbox.reporting:violation] Sandbox: sh(11354) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.143 E  kernel[0:8689] [com.apple.sandbox.reporting:violation] Sandbox: solomni(11330) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/plain-shared-home/solomni-seatbelt-selfcheck-11328
+2026-12-12 03:39:02.145 E  kernel[0:86a2] [com.apple.sandbox.reporting:violation] Sandbox: bash(11354) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.146 E  kernel[0:86a2] [com.apple.sandbox.reporting:violation] Sandbox: bash(11354) deny(1) file-read-data /dev/tty
+2026-12-12 03:39:02.157 E  kernel[0:86a3] [com.apple.sandbox.reporting:violation] Sandbox: cat(11354) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.165 E  kernel[0:86bd] [com.apple.sandbox.reporting:violation] Sandbox: sh(11379) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.168 E  kernel[0:86be] [com.apple.sandbox.reporting:violation] Sandbox: bash(11379) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.169 E  kernel[0:86be] [com.apple.sandbox.reporting:violation] Sandbox: bash(11379) deny(1) file-read-data /dev/tty
+2026-12-12 03:39:02.170 E  kernel[0:86d7] [com.apple.sandbox.reporting:violation] Sandbox: sh(11404) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.173 E  kernel[0:86d8] [com.apple.sandbox.reporting:violation] Sandbox: bash(11404) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.178 E  kernel[0:86d8] [com.apple.sandbox.reporting:violation] Sandbox: bash(11404) deny(1) file-read-data /dev/tty
+2026-12-12 03:39:02.181 E  kernel[0:86d8] [com.apple.sandbox.reporting:violation] Sandbox: bash(11404) deny(1) file-write-create /Users/runner/work/Solomni/Solomni/target/test-scratch/plain-shared-outside/pwn.txt
+2026-12-12 03:39:02.192 E  kernel[0:86dc] [com.apple.sandbox.reporting:violation] Sandbox: solomni(11407) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/fence-ro-inside/solomni-seatbelt-selfcheck-11398
+2026-12-12 03:39:02.206 E  kernel[0:86e0] [com.apple.sandbox.reporting:violation] Sandbox: solomni(11410) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/shared-area-sandbox/solomni-seatbelt-selfcheck-11408
+2026-12-12 03:39:02.208 E  kernel[0:86e1] [com.apple.sandbox.reporting:violation] Sandbox: solomni(11411) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/fence-verify/solomni-seatbelt-selfcheck-11409
+2026-12-12 03:39:02.210 E  kernel[0:86f9] [com.apple.sandbox.reporting:violation] Sandbox: sh(11435) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.213 E  kernel[0:86fa] [com.apple.sandbox.reporting:violation] Sandbox: bash(11435) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.214 E  kernel[0:86fa] [com.apple.sandbox.reporting:violation] Sandbox: bash(11435) deny(1) file-read-data /dev/tty
+2026-12-12 03:39:02.216 E  kernel[0:86fa] [com.apple.sandbox.reporting:violation] Sandbox: bash(11435) deny(1) file-write-create /Users/runner/work/Solomni/Solomni/target/test-scratch/fence-ro-shared/should-not-exist.txt
+2026-12-12 03:39:02.223 E  kernel[0:8715] [com.apple.sandbox.reporting:violation] Sandbox: sh(11461) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.228 E  kernel[0:8716] [com.apple.sandbox.reporting:violation] Sandbox: bash(11461) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.230 E  kernel[0:8716] [com.apple.sandbox.reporting:violation] Sandbox: bash(11461) deny(1) file-read-data /dev/tty
+2026-12-12 03:39:02.232 E  kernel[0:8716] [com.apple.sandbox.reporting:violation] Sandbox: bash(11461) deny(1) file-write-create /Users/runner/work/Solomni/Solomni/target/test-scratch/shared-area-work/pwn.txt
+2026-12-12 03:39:02.249 E  kernel[0:871a] [com.apple.sandbox.reporting:violation] Sandbox: solomni(11464) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/fence-ro-inside/solomni-seatbelt-selfcheck-11462
+2026-12-12 03:39:02.264 E  kernel[0:871c] [com.apple.sandbox.reporting:violation] Sandbox: solomni(11466) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/shared-area-sandbox/solomni-seatbelt-selfcheck-11465
+2026-12-12 03:39:02.268 E  kernel[0:8734] [com.apple.sandbox.reporting:violation] Sandbox: sh(11490) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.273 E  kernel[0:8735] [com.apple.sandbox.reporting:violation] Sandbox: bash(11490) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.275 E  kernel[0:8735] [com.apple.sandbox.reporting:violation] Sandbox: bash(11490) deny(1) file-read-data /dev/tty
+2026-12-12 03:39:02.284 E  kernel[0:8766] [com.apple.sandbox.reporting:violation] Sandbox: sh(11538) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.288 E  kernel[0:8799] [com.apple.sandbox.reporting:violation] Sandbox: bash(11538) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.289 E  kernel[0:8799] [com.apple.sandbox.reporting:violation] Sandbox: bash(11538) deny(1) file-read-data /dev/tty
+2026-12-12 03:39:02.298 E  kernel[0:87a2] [com.apple.sandbox.reporting:violation] Sandbox: cat(11538) deny(1) file-read-data /dev/dtracehelper
+2026-12-12 03:39:02.303 E  kernel[0:87a2] [com.apple.sandbox.reporting:violation] Sandbox: cat(11538) deny(1) file-read-data /Users/runner/work/Solomni/Solomni/target/test-scratch/shared-area-work/planted.txt
+2026-12-12 03:39:11.712 Df log[12361:8ddc] [com.apple.log:] log run noninteractively, parent: 12359 (sudo), args: 'log' 'show' '--last' '10m' '--style' 'compact' '--predicate' 'eventMessage CONTAINS "Sandbox"'
