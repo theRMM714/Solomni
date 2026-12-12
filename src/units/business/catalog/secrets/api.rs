@@ -10,6 +10,8 @@ pub struct SecretView {
     pub name: String,
     /// 目的：注入该模块工具/服务进程的环境变量名。
     pub env: String,
+    /// 目的：给人看的短标签（配置表单里的一份；缺省退成字段名）。
+    pub label: String,
     pub desc: String,
     /// 目的：用户配置了没有（值本身永不进视图）。
     pub configured: bool,

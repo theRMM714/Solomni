@@ -4,7 +4,7 @@
 //! 联动：src/units/business/residents/api.rs；装配见 src/entry/assembly.rs。
 
 use super::prelude::*;
-use crate::units::business::catalog::modules::api::{SecretDecl, ServiceDecl};
+use crate::units::business::catalog::modules::api::ServiceDecl;
 use crate::units::business::residents::api::{ResidentOps, ServiceState, ServiceView};
 
 /// 目的：一个带两个常驻服务（回显 / 一调就死）与一个未知适配器服务、一个停用服务的模块。
@@ -29,13 +29,7 @@ fn demo_modules() -> Vec<Module> {
     m.manifest
         .services
         .insert("off".to_string(), svc("fake", "tools/off", false));
-    m.manifest.secrets.insert(
-        "token".to_string(),
-        SecretDecl {
-            env: "DEMO_TOKEN".to_string(),
-            desc: "演示令牌".to_string(),
-        },
-    );
+    m.manifest.config = Some(secret_config("token", "DEMO_TOKEN", "演示令牌"));
     vec![m]
 }
 

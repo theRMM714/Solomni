@@ -4,19 +4,14 @@
 //! 联动：src/units/business/catalog/secrets/api.rs；装配见 src/entry/assembly.rs。
 
 use super::prelude::*;
-use crate::units::business::catalog::modules::api::SecretDecl;
+use crate::units::business::catalog::modules::api::ConfigType;
 
 /// 目的：一个声明了 `token` 字段的模块（只声明标识与 env 名，值永不进清单）。
 fn demo_modules() -> Vec<Module> {
-    let mut m = module_of("demo");
-    m.manifest.secrets.insert(
-        "token".to_string(),
-        SecretDecl {
-            env: "DEMO_TOKEN".to_string(),
-            desc: "演示令牌".to_string(),
-        },
-    );
-    vec![m]
+    vec![with_config(
+        module_of("demo"),
+        secret_config("token", "DEMO_TOKEN", "演示令牌"),
+    )]
 }
 
 /// 目的：装好的入站面 + 可观察的存储替身。
@@ -92,7 +87,34 @@ pub(crate) fn unknown_module_and_undeclared_field_are_refused() {
     let e = ops
         .set("demo", "nope", "v")
         .expect_err("未声明的字段必须被拒");
-    assert!(e.contains("没有声明隐秘字段 nope"), "{}", e);
+    assert!(e.contains("没有声明秘密字段 nope"), "{}", e);
     let e = ops.resolve("nope").expect_err("未知模块解析必须被拒");
     assert!(e.contains("清单里没有模块 nope"), "{}", e);
+}
+
+/// 目的：多 key 秘密（list）编码成一个 JSON 数组；脱敏要按元素掩，不能只掩整串。
+#[test]
+pub(crate) fn redact_masks_each_key_in_a_json_array() {
+    let mut m = module_of("demo");
+    let mut cfg = secret_config("keys", "DEMO_KEYS", "多 key");
+    let field = &mut cfg.groups[0].fields[0];
+    field.ty = ConfigType::List;
+    field.items = Some(ConfigType::String);
+    field.max_items = Some(3);
+    m.manifest.config = Some(cfg);
+    let modules = test_modules(Arc::new(VecSource(vec![m])));
+    let store = Arc::new(InMemorySecretStore::new());
+    let port: Arc<dyn crate::units::business::catalog::secrets::ports::SecretStore + Send + Sync> =
+        store;
+    let ops = crate::entry::assembly::secrets_with(modules, port).expect("装隐秘字段入站面");
+    ops.set("demo", "keys", r#"["k1","k2"]"#).expect("置值");
+    assert_eq!(
+        ops.resolve("demo").expect("注入项"),
+        vec![("DEMO_KEYS".to_string(), r#"["k1","k2"]"#.to_string())]
+    );
+    let out = ops
+        .redact("demo", r#"回执出现 k1、k2 与整串 ["k1","k2"]"#)
+        .expect("脱敏");
+    assert!(!out.contains("k1") && !out.contains("k2"), "{}", out);
+    assert!(out.contains("***"), "{}", out);
 }

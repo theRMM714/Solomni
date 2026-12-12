@@ -24,6 +24,7 @@ use crate::units::business::work::api::{
 use crate::presentation::web::routes::{self, ROUTES};
 use crate::presentation::web::{self, FenceInfo};
 use crate::tests::builders::versioned_workspace;
+use crate::tests::doubles::{module_of, secret_config, with_config};
 use crate::units::business::catalog::modules::api::{ModulesOps, Roster};
 use crate::units::business::catalog::registry::api::AppSettings;
 use crate::units::business::catalog::registry::api::RegistryOps;
@@ -880,8 +881,12 @@ impl HistoryOps for FakeFaces {
 impl ModulesOps for FakeFaces {
     fn roster(&self) -> Result<Roster, String> {
         self.guard()?;
+        // 一个声明了配置的模块：路由契约测试要有一条成功用例能落到配置视图上。
         Ok(Roster {
-            modules: Vec::new(),
+            modules: vec![with_config(
+                module_of("demo"),
+                secret_config("token", "DEMO_TOKEN", "演示令牌"),
+            )],
             pending: Vec::new(),
             rejected: Vec::new(),
         })
@@ -893,6 +898,16 @@ impl ModulesOps for FakeFaces {
     fn service_enabled(&self, _module: &str, _service: &str) -> Result<bool, String> {
         self.guard()?;
         Ok(false)
+    }
+    fn config_values(
+        &self,
+        id: &str,
+    ) -> Result<std::collections::BTreeMap<String, serde_json::Value>, String> {
+        self.guard()?;
+        if id != "demo" {
+            return Err(format!("清单里没有模块 {}", id));
+        }
+        Ok(std::collections::BTreeMap::new())
     }
 }
 
@@ -1427,6 +1442,7 @@ fn success_shapes_are_pinned_per_route() {
         ("GET", "/api/events?sid=&since=0", "", 200, "\"head\""),
         ("GET", "/api/dirs?path=.", "", 200, "\"path\""),
         ("GET", "/api/state", "", 200, "\"modules\""),
+        ("GET", "/api/modules/demo/config", "", 200, "\"groups\""),
         (
             "POST",
             "/api/actions/create_session",

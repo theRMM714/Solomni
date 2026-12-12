@@ -41,7 +41,7 @@ modules/<模块 id>/
 | `runtimes` | 字符串数组 | 否 | `[]` | 工具需要的运行能力名；只写能力名，版本由用户定 |
 | `tools` | 映射 | 否 | 空 | 模块工具表：工具名 → 声明 |
 | `services` | 映射 | 否 | 空 | 常驻服务表：服务名 → 声明 |
-| `secrets` | 映射 | 否 | 空 | 隐秘字段表：字段名 → 声明 |
+| `config` | 映射 | 否 | 无 | 配置表单：分组 / 字段 / 类型 / 默认值 / 秘密字段标识（见「六、配置」） |
 | `build` | 映射 | 否 | 无 | 构建方法；有它时 `command` 必填 |
 | `permissions` | 映射 | 否 | 无 | 执行期要求；缺省 = 围栏档 + 网络随会话 + 基线可达范围（见「五、权限」） |
 - `id` 与文件夹名一致且全局唯一；不一致 = 非法，核心拒收并说明原因。
@@ -128,15 +128,43 @@ modules/<模块 id>/
 - `net: off` 只作用于声明它的那个模块的调用：会话放行网络时，它的那次调用照样断网。
 - 校验在扫描期：词表外的值、重复项、互斥冲突、写 `workspace`、有服务却写 `fenced` 都拒收并说明原因。
 
-## 六、隐秘字段（`secrets`）
+## 六、配置（`config`）
+模块可以声明一份**由用户经设置填写、由核心保存**的配置；Web / CLI 按声明渲染表单，值按字段分两条存储。
+
 | 字段 | 类型 | 必填 | 默认 | 说明 |
 | --- | --- | --- | --- | --- |
-| `<字段名>` | 映射 | 否 | 空 | 字段名 → 声明 |
-| `env` | 字符串 | 是 | - | 注入该模块工具 / 服务进程的环境变量名 |
-| `desc` | 字符串 | 否 | 空 | 说明 |
-- 只声明标识与注入的环境变量名，不声明值；缺 `env` = 拒收。
-- 值由用户经设置配置、只存 `data/.home/` 的隐秘登记处，由核心按模块作用域注入该模块自己的工具 / 服务进程。
-- 值不进提示词、转录、日志、模块工作区与命令行；密钥永不落在模块。
+| `version` | 整数 | 否 | `1` | 声明版本；只认 1，对不上拒收（不做迁移） |
+| `groups` | 数组 | 是 | - | 分组（保序）；每组要有 `label` 与非空 `fields` |
+| `groups[].key` | 字符串 | 否 | 空 | 分组稳定标识；同一模块内唯一 |
+| `groups[].label` | 字符串 | 是 | - | 给人看的分组标题 |
+| `groups[].desc` | 字符串 | 否 | 空 | 分组说明 |
+| `groups[].fields[]` | 数组 | 是 | - | 字段（保序），形状见下表 |
+
+| 字段 | 类型 | 必填 | 默认 | 说明 |
+| --- | --- | --- | --- | --- |
+| `key` | 字符串 | 是 | - | 稳定字段名（`config.json` 的键）；小写字母开头，只含小写字母、数字与下划线；同一模块内唯一 |
+| `label` | 字符串 | 是 | - | 给人看的短标签（不是 key） |
+| `desc` | 字符串 | 否 | 空 | 字段说明 |
+| `type` | 字符串 | 是 | - | `string` / `integer` / `number` / `boolean` / `enum` / `list` |
+| `required` | 布尔 | 否 | `false` | 必填：保存不拦，模块调用时据此报缺 |
+| `default` | 任意 | 否 | 无 | 缺省值，必须符合类型；秘密字段禁止 |
+| `secret` | 布尔 | 否 | `false` | 秘密字段：值落 `.home` 的 `secrets.yaml`，按 `env` 注入；不进 `config.json`、永不回显 |
+| `env` | 字符串 | secret 时是 | - | 注入的环境变量名；同一模块内唯一 |
+| `min` / `max` | 数字 | 否 | 无 | 数值上下界（integer / number） |
+| `max_items` | 整数 | 否 | 无 | 数组上限（list / 多选 enum），>= 1 |
+| `validate` | 字符串 | 否 | 无 | 值校验器；v1 只认 `url`（string） |
+| `values` | 字符串数组 | enum 时是 | - | 枚举候选；非空、去重 |
+| `multiple` | 布尔 | 否 | `false` | 枚举多选（enum 专用）；值存字符串数组 |
+| `items` | 字符串 | list 时是 | - | 数组元素类型；v1 只认 `string` |
+| `show_if` | 映射 | 否 | 无 | `{field, equals}`：引用的单选枚举 / 布尔 / 字符串字段等于该值时才显示；只影响呈现，值照样保存 |
+
+- **存储分流**：非秘密字段写 `data/modules/<id>/userdata/config.json`（`{version, values}`，只存与缺省值不同的项，临时文件 + rename 原子写）；秘密字段写 `data/.home/` 的 `secrets.yaml`，由核心按模块注入 `env`。
+- 秘密字段只支持 `string` / `list`；不能有 `default` / `values` / `multiple`。多 key 用 `list`，注入时编码成 JSON 数组（一个 env 承载），脱敏按元素逐个掩。
+- 值不进提示词、转录、日志、模块工作区与命令行；回执只给“已配置”，不回显。
+- `config.json` 是**用户所有、核心写、模块只读**；模块自己的可变状态另放（如 `state.json`），不要回写 `config.json`。
+- 模块工具按进程 `HOME` 下的 `config.json` 读（`HOME` = 私有区）；每次调用现读，不缓存。agent 的文件工具对私有区只读：**非秘密字段对 agent 可见**，秘密字段不要放进去。
+- 保存只校验类型 / 枚举 / 范围 / URL；必填不拦保存（允许先存半张，调用时再报缺）。
+- `show_if` 只认单层条件；不提供表达式、map / 判别联合与嵌套 object。
 - 通道密钥永不接触模块：只存在于登记处与核心的出站调用里，模块只持 id 引用。
 
 ## 七、构建段（`build`）
@@ -163,7 +191,7 @@ system: >-
   扫描目录，把文本资料抽成语料清单：递归、跳过隐藏目录与读不了的文件，回执只给统计与产物路径。
   路径按【工作环境】给出的写法；产物写沙箱，收尾怎么发布进共享区见本回合工具里的工作台工具。
 ```
-- 带工具、参数、服务、隐秘字段与构建的清单：
+- 带工具、参数、服务、配置与构建的清单：
 ```yaml
 id: research
 version: 0.1.0
@@ -202,10 +230,24 @@ services:
     command: npx -y @modelcontextprotocol/server-filesystem
     desc: 访问本地文件系统
     enabled: false
-secrets:
-  github_token:
-    env: GITHUB_TOKEN
-    desc: 访问 GitHub 的细粒度只读令牌
+config:
+  version: 1
+  groups:
+    - key: auth
+      label: 认证
+      fields:
+        - key: github_token
+          label: GitHub 令牌
+          type: string
+          secret: true
+          env: GITHUB_TOKEN
+    - key: scan
+      label: 扫描
+      fields:
+        - key: follow_links
+          label: 跟随符号链接
+          type: boolean
+          default: false
 ```
 
 ## 校验与拒收

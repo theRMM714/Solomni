@@ -226,6 +226,7 @@ $ start.bat                 # Windows（或 node start.js）；macOS/Linux 用 .
 - 每次启动、每次建组都重新扫描 `modules/`；
 - 文件夹缺失或损坏的模块不进清单：缺能力 = 菜单少一项，不是崩溃；
 - `module.yaml` 非法的模块拒收并说明原因——校验，而不是挑选。
+- 模块可声明配置表单（分组、枚举 / 多选、数组、条件显示、秘密字段）：用户在模块页填写并保存，核心把非秘密值写进模块私有区的 `config.json`，秘密值只落 `.home/`、按 `env` 注入、永不回显；agent 对私有区只读。
 
 ## 检查
 - 产品行为与契约 → 呈现层路由测试（`src/tests/routes.rs`）与 L4 端到端（`node run-tests.js`）。

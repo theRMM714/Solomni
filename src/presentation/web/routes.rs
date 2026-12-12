@@ -62,6 +62,16 @@ pub const ROUTES: &[Route] = &[
         note: "概览状态；一律不含密钥（`modules[].runtimes` 给创建向导预判虚拟根够不够；`i18n` 是回执说明的词表）",
     },
     Route {
+        id: "module.config",
+        method: "GET",
+        pattern: "/api/modules/{id}/config",
+        capability: "ModulesOps::config_values + SecretOps::declared",
+        request: "—",
+        response: "{module,version,groups,values,secrets}",
+        statuses: &[200, 400],
+        note: "模块配置表单：声明（分组/字段/类型/条件显示）+ 非秘密有效值 + 秘密字段是否已配置；秘密值永不回显",
+    },
+    Route {
         id: "actions",
         method: "GET",
         pattern: "/api/actions",

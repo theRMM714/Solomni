@@ -14,7 +14,7 @@ src/presentation/web.rs: agentloop i18n kernel maintenance/storage runtime trans
 src/presentation/cli/argv.rs: tools
 src/presentation/cli/boot.rs: maintenance/storage system tools
 src/presentation/cli/catalog.rs: registry_model tools
-src/presentation/cli/commands.rs: i18n runtime versions
+src/presentation/cli/commands.rs: catalog/modules i18n runtime versions
 src/presentation/cli/flows.rs: registry_model sandbox system workbench
 src/presentation/cli/gate.rs: provision registry_model sandbox workbench
 src/presentation/cli/shell.rs: catalog/modules runtime system tools turn/turn

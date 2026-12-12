@@ -7,12 +7,17 @@ pub use crate::units::business::catalog::modules::domain::entry::{
     EntryProblem, MissingEntry, missing_entries_for, runs_on_target,
 };
 #[allow(unused_imports)]
+pub use crate::units::business::catalog::modules::domain::config::{
+    ConfigDecl, ConfigField, ConfigGroup, ConfigType, ShowIf, check_value, merge_values,
+    strip_defaults,
+};
+#[allow(unused_imports)]
 // 目的：入口候选只有用例在核（bin 本体只经 missing_entries_for 用它）。
 pub use crate::units::business::catalog::modules::domain::module::{
     BuildDecl, FS_READ_DOMAINS, FS_WRITE_DOMAINS, FsPerms, Module, ModuleManifest, NET_MODES,
-    Permissions, RUN_MODES, Roster, SecretDecl, ServiceDecl, ToolDecl, check_build,
-    check_module_id, check_permissions, check_runtimes, check_secrets, check_services, check_tools,
-    check_version, entry_candidates, listing, local_entry,
+    Permissions, RUN_MODES, Roster, ServiceDecl, ToolDecl, check_build, check_config,
+    check_module_id, check_permissions, check_runtimes, check_services, check_tools, check_version,
+    entry_candidates, listing, local_entry,
 };
 
 /// 目的：模块公地的只读面（呈现层与消费方）——清单事实与启停有效值。
@@ -23,6 +28,8 @@ pub trait ModulesOps: Send + Sync {
     fn module_enabled(&self, id: &str) -> Result<bool, String>;
     /// 目的：服务的**有效**启用（模块停用 ⇒ false）。
     fn service_enabled(&self, module: &str, service: &str) -> Result<bool, String>;
+    /// 目的：模块配置的有效值（缺省值 + 用户覆盖；不含秘密字段）。没有声明配置 = 报错。
+    fn config_values(&self, id: &str) -> Result<std::collections::BTreeMap<String, serde_json::Value>, String>;
 }
 
 /// 目的：模块子业务的用例面（`service.rs` 实现）——别的单元要清单事实或启停写面，走这里。
@@ -37,6 +44,16 @@ pub trait Modules: Send + Sync {
     fn set_module_enabled(&self, id: &str, on: bool) -> Result<(), String>;
     /// 目的：写入服务启用覆盖（落盘）；模块或服务不存在 = 报错。
     fn set_service_enabled(&self, module: &str, service: &str, on: bool) -> Result<(), String>;
+    /// 目的：模块配置的有效值（缺省值 + 用户覆盖；不含秘密字段）。没有声明配置 = 报错。
+    fn config_values(&self, id: &str) -> Result<std::collections::BTreeMap<String, serde_json::Value>, String>;
+    /// 目的：保存非秘密配置覆盖（只写与缺省值不同的项）；模块不存在或值不合法 = 报错。
+    fn save_config(
+        &self,
+        id: &str,
+        values: &std::collections::BTreeMap<String, serde_json::Value>,
+    ) -> Result<(), String>;
+    /// 目的：清掉非秘密配置覆盖（回到全缺省）；秘密值由调用方另行清理。
+    fn reset_config(&self, id: &str) -> Result<(), String>;
     /// 目的：把**当前这一版**的第三方模块记为已信任（落盘）；随包模块本来可信，调用是幂等成功。
     fn trust_module(&self, id: &str) -> Result<(), String>;
     /// 目的：撤销第三方模块的信任（落盘）；随包模块不能撤销。

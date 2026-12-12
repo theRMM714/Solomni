@@ -297,6 +297,7 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
             Arc::new(source),
             Arc::new(module_state),
             Arc::new(module_trust),
+            Arc::new(crate::units::business::catalog::modules::detail::FsConfigStore),
         ) {
             Ok(m) => Arc::new(m),
             Err(e) => {

@@ -4,11 +4,17 @@
 //! 联动：装配（new 出适配器）在组合根；端口只在这里（R12）。
 
 use crate::units::business::catalog::modules::api::{Modules, Roster};
+use crate::units::business::catalog::modules::domain::config::{
+    ConfigDecl, declared_values, merge_values, strip_defaults,
+};
 use crate::units::business::catalog::modules::domain::state::EnabledState;
 use crate::units::business::catalog::modules::domain::trust::ModuleTrust;
 use crate::units::business::catalog::modules::ports::{
-    ModuleSource, ModuleStateStore, ModuleTrustStore,
+    ConfigStore, ModuleSource, ModuleStateStore, ModuleTrustStore,
 };
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 /// 目的：模块子业务——持清单来源、启停落盘与信任落盘三个端口，按用例答话。
@@ -16,6 +22,7 @@ pub struct ModulesService {
     source: Arc<dyn ModuleSource + Send + Sync>,
     store: Arc<dyn ModuleStateStore + Send + Sync>,
     trust_store: Arc<dyn ModuleTrustStore + Send + Sync>,
+    config_store: Arc<dyn ConfigStore + Send + Sync>,
     /// 启停覆盖（用户决定）：写只在核心线程（用户动作），读在各处；与 residents 的运行态同口径（内部锁）。
     state: Mutex<EnabledState>,
     /// 第三方模块的安装信任：与启停分开落盘，读多写少；内部锁保证同一时刻只有一份事实。
@@ -28,6 +35,7 @@ impl ModulesService {
         source: Arc<dyn ModuleSource + Send + Sync>,
         store: Arc<dyn ModuleStateStore + Send + Sync>,
         trust_store: Arc<dyn ModuleTrustStore + Send + Sync>,
+        config_store: Arc<dyn ConfigStore + Send + Sync>,
     ) -> Result<ModulesService, String> {
         let state = store.load()?;
         let trust = trust_store.load()?;
@@ -35,6 +43,7 @@ impl ModulesService {
             source,
             store,
             trust_store,
+            config_store,
             state: Mutex::new(state),
             trust: Mutex::new(trust),
         })
@@ -94,6 +103,35 @@ impl ModulesService {
     }
 }
 
+impl ModulesService {
+    /// 目的：定位模块的配置声明与私有区；没有声明/私有区不可用都如实报错。
+    fn config_target(&self, id: &str) -> Result<(ConfigDecl, PathBuf), String> {
+        let m = self
+            .find(id)
+            .ok_or_else(|| format!("清单里没有模块 {}", id))?;
+        let decl = m
+            .manifest
+            .config
+            .clone()
+            .ok_or_else(|| format!("模块 {} 没有声明配置", id))?;
+        let dir = m.private.ok_or_else(|| {
+            format!(
+                "模块 {} 的私有区不可用（data/modules/{}/userdata）",
+                id, id
+            )
+        })?;
+        Ok((decl, dir))
+    }
+
+    /// 目的：有效配置值 = 缺省值 + 用户覆盖；文件里的未知字段与秘密字段一律不进结果。
+    fn config_values_of(&self, id: &str) -> Result<BTreeMap<String, Value>, String> {
+        let (decl, dir) = self.config_target(id)?;
+        let raw = self.config_store.load(&dir)?.unwrap_or_default();
+        let overrides = declared_values(&decl, &raw);
+        merge_values(&decl, &overrides)
+    }
+}
+
 impl Modules for ModulesService {
     fn roster(&self) -> Roster {
         self.partition(self.source.scan())
@@ -105,6 +143,31 @@ impl Modules for ModulesService {
 
     fn service_enabled(&self, module: &str, service: &str) -> bool {
         self.effective_service(module, service)
+    }
+
+    fn config_values(&self, id: &str) -> Result<BTreeMap<String, Value>, String> {
+        self.config_values_of(id)
+    }
+
+    fn save_config(
+        &self,
+        id: &str,
+        values: &BTreeMap<String, Value>,
+    ) -> Result<(), String> {
+        let (decl, dir) = self.config_target(id)?;
+        let current = self.config_store.load(&dir)?.unwrap_or_default();
+        let mut patch = declared_values(&decl, &current);
+        for (key, value) in values {
+            patch.insert(key.clone(), value.clone());
+        }
+        let full = merge_values(&decl, &patch)?;
+        let stored = strip_defaults(&decl, &full);
+        self.config_store.save(&dir, &stored)
+    }
+
+    fn reset_config(&self, id: &str) -> Result<(), String> {
+        let (_, dir) = self.config_target(id)?;
+        self.config_store.remove(&dir)
     }
 
     fn set_module_enabled(&self, id: &str, on: bool) -> Result<(), String> {

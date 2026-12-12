@@ -11,6 +11,7 @@ mod builds;
 mod cli;
 mod collab;
 mod commands;
+mod config;
 mod detail;
 mod diagnostics;
 pub(crate) mod doubles;

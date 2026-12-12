@@ -6,6 +6,8 @@
 use crate::units::pure::registry_model::api::Param;
 use serde::Deserialize;
 
+use super::config::{ConfigDecl, ConfigField};
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -39,9 +41,10 @@ pub struct ModuleManifest {
     ///   适配器名只在组合根注册表里匹配；核心不解释它的含义（见 check_services）。
     #[serde(default)]
     pub services: BTreeMap<String, ServiceDecl>,
-    /// 目的：隐秘字段表：字段名 → 它注入该模块进程的环境变量名。**只声明标识，永不声明值**（见 check_secrets）。
+    /// 目的：配置表单声明（可选）：分组、字段、类型、默认值与秘密字段标识。**只声明形状，永不声明值**
+    ///   （见 check_config 与 MODULE_SPEC 的「配置」）。
     #[serde(default)]
-    pub secrets: BTreeMap<String, SecretDecl>,
+    pub config: Option<ConfigDecl>,
     /// 目的：模块**要求**的权限面（可选）：它要在什么执行档里跑、要读哪些路径域、网络要不要断。
     ///   缺省 = 围栏档、只读自己的模块目录与私有沙箱、网络随会话；声明只会**如实说明要求**，
     ///   不会收窄基线（见 check_permissions 与 MODULE_SPEC 的「权限」）。
@@ -67,18 +70,6 @@ pub struct ServiceDecl {
     /// 目的：只给该适配器读的私有配置（核心不解释、不校验；键值都是字符串）。
     #[serde(default)]
     pub options: BTreeMap<String, String>,
-}
-
-/// 目的：一个隐秘字段：模块声明「我需要哪个隐秘字段、注入成哪个环境变量」——**只声明标识，不声明值**。
-///   值由用户经设置配置、只存 `.home/`，由 `units/secrets` 按模块作用域注入。
-#[derive(Debug, Clone, Deserialize)]
-#[allow(dead_code)] // 字段由 secrets / 呈现层读取；本单元只做声明形态与语法校验
-pub struct SecretDecl {
-    /// 目的：注入该模块工具/服务进程的环境变量名（必填、非空）。
-    pub env: String,
-    /// 目的：给人/模型看的一句话说明（可选）。
-    #[serde(default)]
-    pub desc: String,
 }
 
 /// 目的：一个模块工具：模块作者声明「怎么启动它」以及「它吃什么参数」。
@@ -396,20 +387,24 @@ fn check_domains(
     Ok(())
 }
 
-/// 目的：隐秘字段表的校验（纯逻辑；扫描模块时由适配层调用）：字段名与注入的 env 名都不得为空。
-pub fn check_secrets(m: &ModuleManifest) -> Result<(), String> {
-    for (name, decl) in &m.secrets {
-        if name.trim().is_empty() {
-            return Err("secrets 里的字段名为空".to_string());
-        }
-        if decl.env.trim().is_empty() {
-            return Err(format!(
-                "secrets 里的 {} 没写 env（注入的环境变量名）",
-                name
-            ));
-        }
+/// 目的：配置声明的校验（纯逻辑；扫描模块时由适配层调用）：没有 config 段就是没有配置。
+pub fn check_config(m: &ModuleManifest) -> Result<(), String> {
+    match &m.config {
+        Some(decl) => super::config::check_config(decl),
+        None => Ok(()),
     }
-    Ok(())
+}
+
+impl ModuleManifest {
+    /// 目的：按声明顺序遍历配置字段（没有 config 段 = 空）。
+    pub fn config_fields(&self) -> impl Iterator<Item = &ConfigField> {
+        self.config.iter().flat_map(|c| c.fields())
+    }
+
+    /// 目的：按声明顺序遍历秘密字段（值由 `secrets` 单元按模块注入）。
+    pub fn secret_fields(&self) -> impl Iterator<Item = &ConfigField> {
+        self.config.iter().flat_map(|c| c.secret_fields())
+    }
 }
 
 /// 目的：一个已发现的模块 = 源码文件夹 + 清单 + 私有区。

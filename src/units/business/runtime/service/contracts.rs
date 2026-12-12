@@ -536,6 +536,14 @@ impl crate::units::business::catalog::modules::api::ModulesOps for Handle {
         let service = service.to_string();
         self.call(move |core| Ok(core.service_enabled(&module, &service)))
     }
+
+    fn config_values(
+        &self,
+        id: &str,
+    ) -> Result<std::collections::BTreeMap<String, serde_json::Value>, String> {
+        let id = id.to_string();
+        self.call(move |core| core.modules_handle().config_values(&id))
+    }
 }
 
 impl LogOps for Handle {

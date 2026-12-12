@@ -377,6 +377,12 @@ impl ModulesOps for BrokenModules {
     fn service_enabled(&self, _: &str, _: &str) -> Result<bool, String> {
         Ok(false)
     }
+    fn config_values(
+        &self,
+        _: &str,
+    ) -> Result<std::collections::BTreeMap<String, serde_json::Value>, String> {
+        Err("模块坏了".into())
+    }
 }
 /// 目的：登记处替身：读面全部失败（覆盖设置与 agent 读取的错误出口）。
 struct BrokenRegistry;

@@ -274,6 +274,7 @@ fn dispatch(faces: &Faces, system: &dyn System, op: &Op, args: &Value, opts: &Op
         "work" => work_cmd(faces, args, json),
         "resident" => resident_cmd(faces, args, json),
         "secret" => secret_cmd(faces, args, json),
+        "config" => config_cmd(faces, args, json),
         "diagnose" => diagnose_cmd(faces, args, json),
         "explain" => explain_cmd(faces, args, json),
         "prompts" => prompts_cmd(faces, args, json),

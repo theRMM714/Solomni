@@ -250,6 +250,10 @@ pub(crate) fn route(
 
         // ---- 动作目录与动作分发（唯一路径：声明在 systools/tools.yaml） ----
         // 目录：这个调用者此刻能做什么（含可用性）。前端据此渲染，不写第二份动作清单。
+        "module.config" => match module_config_json(faces, &id) {
+            Ok(v) => ok_json(v),
+            Err(e) => complaint(400, e),
+        },
         "actions" => {
             let sid = url
                 .split('?')
@@ -718,6 +722,7 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
             // 来源：随包模块本来可信；第三方模块是用户按版本确认后才出现在这里。
             "bundled": m.bundled,
             "enabled": faces.modules.module_enabled(&m.manifest.id).unwrap_or(false),
+            "has_config": m.manifest.config.is_some(),
             "services": m.manifest.services.keys().map(|n| json!({
                 "name": n,
                 "enabled": faces.modules.service_enabled(&m.manifest.id, n).unwrap_or(false),
@@ -780,6 +785,39 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         "workspaces": faces.work.workspaces()?,
         "sessions": sessions,
         "history": history,
+    }))
+}
+
+/// 模块配置表单的一次性视图：声明 + 非秘密有效值 + 秘密字段是否已配置（值永不回显）。
+fn module_config_json(
+    faces: &Faces,
+    id: &str,
+) -> Result<serde_json::Value, String> {
+    let roster = faces.modules.roster()?;
+    let m = roster
+        .modules
+        .iter()
+        .find(|m| m.manifest.id == id)
+        .ok_or_else(|| format!("清单里没有模块 {}", id))?;
+    let decl = m
+        .manifest
+        .config
+        .as_ref()
+        .ok_or_else(|| format!("模块 {} 没有声明配置", id))?;
+    let values = faces.modules.config_values(id)?;
+    let secrets: serde_json::Map<String, serde_json::Value> = faces
+        .secrets
+        .declared()?
+        .into_iter()
+        .filter(|s| s.module == id)
+        .map(|s| (s.name, json!({ "configured": s.configured, "label": s.label })))
+        .collect();
+    Ok(json!({
+        "module": id,
+        "version": decl.version,
+        "groups": decl.groups,
+        "values": values,
+        "secrets": secrets,
     }))
 }
 
