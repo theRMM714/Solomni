@@ -1,0 +1,31 @@
+   Compiling solomni v0.1.0 (/Users/runner/work/Solomni/Solomni)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.12s
+     Running tests/linux/main.rs (target/debug/build/solomni/871f32d3abe24c63/out/linux-871f32d3abe24c63)
+
+running 22 tests
+test probes::fence::doctor_reports_network_fence_available ... ignored, 非 Linux 主机：本探针只在 Linux 真机上跑
+test probes::fence::enforced_run_reports_that_the_fence_held ... ignored, 非 Linux 主机：本探针只在 Linux 真机上跑
+test probes::fence::env_unavailable_degrades_and_still_runs_the_command ... ignored, 非 Linux 主机：本探针只在 Linux 真机上跑
+test probes::fence::fence_allows_node_to_start_by_reading_the_openssl_config ... ignored, 非 Linux 主机：本探针只在 Linux 真机上跑
+test probes::fence::fence_denies_outside_paths_and_allows_the_given_roots ... ignored, 非 Linux 主机：本探针只在 Linux 真机上跑
+test probes::fence::module_dir_is_read_only_but_userdata_is_writable ... ignored, 非 Linux 主机：本探针只在 Linux 真机上跑
+test probes::fence::network_deny_blocks_udp_but_keeps_unix_sockets ... ignored, 非 Linux 主机：本探针只在 Linux 真机上跑
+test probes::fence::network_deny_refuses_when_the_mechanism_is_unavailable ... ignored, 非 Linux 主机：本探针只在 Linux 真机上跑
+test probes::fence::network_follows_the_net_flag ... ignored, 非 Linux 主机：本探针只在 Linux 真机上跑
+test probes::fence::plain_shared_tree_is_the_writable_home ... ignored, 非 Linux 主机：本探针只在 Linux 真机上跑
+test probes::fence::read_only_roots_are_readable_but_not_writable ... ignored, 非 Linux 主机：本探针只在 Linux 真机上跑
+test probes::fence::shared_area_is_outside_the_agent_fence ... ignored, 非 Linux 主机：本探针只在 Linux 真机上跑
+test probes::fence::verify_separates_env_unavailable_from_broken_rules ... ignored, 非 Linux 主机：本探针只在 Linux 真机上跑
+test probes::guest_image::guest_root_image_is_4k_blocked_and_keeps_privileged_attrs ... ignored, 非 Linux 宿主：Windows 落的是 rootfs.qcow2，看不到 ext4 镜像
+test probes::relay::container_cannot_reach_host_loopback_or_the_internet ... ignored, 非 Linux 主机：本探针只在 Linux 真机上跑
+test probes::relay::container_keeps_its_own_loopback_service_alongside_the_relay ... ignored, 非 Linux 主机：本探针只在 Linux 真机上跑
+test probes::relay::container_reaches_listed_host_ports_through_the_relay ... ignored, 非 Linux 主机：本探针只在 Linux 真机上跑
+test probes::relay::relay_refuses_to_run_when_the_host_says_the_mechanism_is_unavailable ... ignored, 非 Linux 主机：本探针只在 Linux 真机上跑
+test probes::relay_restricted::the_capability_surface_drops_local_ports_when_the_kernel_will_not_give_a_namespace ... ignored, 非 Linux 主机：受限现场由 Linux 的命名空间机制构造
+test probes::relay_restricted::the_relay_refuses_to_run_when_the_kernel_will_not_give_a_namespace ... ignored, 非 Linux 主机：受限现场由 Linux 的命名空间机制构造
+test probes::relay_restricted::the_selfcheck_names_the_machine_fact_in_words_not_in_stable_ids ... ignored, 非 Linux 主机：受限现场由 Linux 的命名空间机制构造
+[HTTPS] ok 200 rustls https://example.com/
+test probes::https::https_reaches_a_public_endpoint_through_the_product_chain ... ok
+
+test result: ok. 1 passed; 0 failed; 21 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
