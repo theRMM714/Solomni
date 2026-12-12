@@ -171,7 +171,8 @@ pub fn fence_grant(args: &[String], root: &std::path::Path) -> Option<i32> {
             return Some(2);
         };
         return Some(report(crate::kernel::detail::ledger::remove_profile_one(
-            root, &name,
+            &layout::state(root),
+            &name,
         )));
     }
     None
