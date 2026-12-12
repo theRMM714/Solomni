@@ -337,27 +337,13 @@ fn main() {
         boot.line(&line);
     }
 
-    if just_authorized {
-        // 首次授权：后台补齐机器级预授，本次进程继续服务（不再整体重启）。
-        authority.begin_prepare();
-        let authority = Arc::clone(&authority);
-        let ensure_root = root.clone();
-        std::thread::spawn(
-            move || match entry::portable::ensure_machine(&ensure_root) {
-                Ok(()) => authority.mark_ready(),
-                Err(e) => {
-                    eprintln!(
-                        "[沙箱] 机器级预授未完成：{}（可稍后用 solomni --setup=fence 重跑）",
-                        e
-                    );
-                    authority.mark_failed(e);
-                }
-            },
-        );
-    } else if authorized && runtime_needed {
-        // 启动只读对账：机器级预授缺项时只提示（不静默慢写、不阻断）。
-        entry::portable::fence_hint(&root);
-    }
+    entry::assembly::after_authorize(
+        &root,
+        &authority,
+        just_authorized,
+        authorized,
+        runtime_needed,
+    );
     // **会话形状的声明**（systools/loops.yaml + systools/profiles.yaml）：段与角色、会话类型各一张表，
     // 两张表合起来是会话形状的唯一声明处（提示词册子与工具面都以它为口径）；装配期就校验。
     let assets: std::sync::Arc<dyn units::resource::assets::api::Assets> =
