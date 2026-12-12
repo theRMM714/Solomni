@@ -516,3 +516,32 @@ impl Drop for ViewDriveLease {
         self.release_now();
     }
 }
+
+/// 目的：授权之后的两条收尾：首次授权在后台补齐机器级预授；已授权且有运行期时只做只读对账提示。
+pub(crate) fn after_authorize(
+    root: &std::path::Path,
+    authority: &std::sync::Arc<crate::kernel::api::fence::FenceAuthority>,
+    just_authorized: bool,
+    authorized: bool,
+    runtime_needed: bool,
+) {
+    if just_authorized {
+        authority.begin_prepare();
+        let authority = std::sync::Arc::clone(authority);
+        let ensure_root = root.to_path_buf();
+        std::thread::spawn(
+            move || match crate::entry::portable::ensure_machine(&ensure_root) {
+                Ok(()) => authority.mark_ready(),
+                Err(e) => {
+                    eprintln!(
+                        "[沙箱] 机器级预授未完成：{}（可稍后用 solomni --setup=fence 重跑）",
+                        e
+                    );
+                    authority.mark_failed(e);
+                }
+            },
+        );
+    } else if authorized && runtime_needed {
+        crate::entry::portable::fence_hint(root);
+    }
+}
