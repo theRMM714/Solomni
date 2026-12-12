@@ -545,3 +545,60 @@ pub(crate) fn after_authorize(
         crate::entry::portable::fence_hint(root);
     }
 }
+
+/// 目的：首次启动的授权问答（只 Windows、只 TTY、无环境变量覆盖）：没有 settings.yaml 时给一次授权机会。
+/// 返回：这一次是不是刚授权（授权事实立刻生效，机器级预授在后台补齐，不整体重启）。
+pub(crate) struct AuthorizeFacts<'a> {
+    /// 目的：产品根（settings.yaml 在它的 .home 下）。
+    pub home: &'a std::path::Path,
+    /// 目的：stdin 是不是交互终端（首次启动问答只对 TTY 开）。
+    pub tty: bool,
+    /// 目的：显式覆盖授权档的环境变量值。
+    pub env: Option<&'a str>,
+    /// 目的：本机围栏能力。
+    pub cap: &'a crate::kernel::detail::confine::Capability,
+    /// 目的：这一次调用要不要常驻运行时。
+    pub runtime_needed: bool,
+}
+
+pub(crate) fn authorize_fence<R: std::io::BufRead, W: std::io::Write>(
+    facts: AuthorizeFacts<'_>,
+    registry: &mut crate::units::business::catalog::registry::service::RegistryService,
+    authorized: &mut bool,
+    prompt_in: &mut R,
+    prompt_out: &mut W,
+) -> bool {
+    let AuthorizeFacts {
+        home,
+        tty,
+        env,
+        cap,
+        runtime_needed,
+    } = facts;
+    let mut just = false;
+    if runtime_needed {
+        match crate::entry::startup::maybe_onboard_windows(
+            home.join("settings.yaml").exists(),
+            tty,
+            env,
+            cap,
+            registry,
+            prompt_in,
+            prompt_out,
+        ) {
+            Ok(true) => {
+                *authorized = true;
+                just = true;
+                eprintln!(
+                    "[沙箱] 已写入 data/.home/settings.yaml；机器级预授在后台进行（不用重启）。"
+                );
+            }
+            Ok(false) => {}
+            Err(e) => {
+                eprintln!("[沙箱] 写入授权失败：{}", e);
+                std::process::exit(1);
+            }
+        }
+    }
+    just
+}

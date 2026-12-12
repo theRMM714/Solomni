@@ -294,34 +294,20 @@ fn main() {
     };
 
     let tty = kernel::api::tty::is_tty(kernel::api::tty::Stream::Stdin);
-    let mut just_authorized = false;
-    // 提问用完就把 stdin 锁放掉：后面的 CLI 还要从同一个 stdin 读命令。
-    if runtime_needed {
-        // 首次启动：没有 settings.yaml 时先给一次授权机会（只 Windows、只 TTY、无环境变量覆盖）。
-        match entry::startup::maybe_onboard_windows(
-            home.join("settings.yaml").exists(),
+    // 首次启动的授权问答在装配层收口；提问用完就把 stdin 锁放掉，后面 CLI 还要从同一个 stdin 读命令。
+    let just_authorized = entry::assembly::authorize_fence(
+        entry::assembly::AuthorizeFacts {
+            home: &home,
             tty,
-            fence_write_env.as_deref(),
-            &fence_cap,
-            &mut registry,
-            &mut prompt_in,
-            &mut prompt_out,
-        ) {
-            Ok(true) => {
-                // 首次授权不再整体重启：授权事实立刻生效，机器级预授在后台补齐。
-                authorized = true;
-                just_authorized = true;
-                eprintln!(
-                    "[沙箱] 已写入 data/.home/settings.yaml；机器级预授在后台进行（不用重启）。"
-                );
-            }
-            Ok(false) => {}
-            Err(e) => {
-                eprintln!("[沙箱] 写入授权失败：{}", e);
-                std::process::exit(1);
-            }
-        }
-    }
+            env: fence_write_env.as_deref(),
+            cap: &fence_cap,
+            runtime_needed,
+        },
+        &mut registry,
+        &mut authorized,
+        &mut prompt_in,
+        &mut prompt_out,
+    );
     // 授权事实只构造一次：工具执行器、Web 状态页与设置联动读同一份，运行中开关都改它。
     let authority = Arc::new(kernel::api::fence::FenceAuthority::new(
         authorized,
