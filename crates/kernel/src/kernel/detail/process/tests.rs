@@ -1459,8 +1459,16 @@ fn real_shell_uses_powershell_utf8_exit_code_and_cleans_its_script() {
         return;
     };
     for program in ["pwsh", "powershell"] {
-        if crate::kernel::detail::host_probe::find_exe(program).is_none() {
+        let Some(found) = crate::kernel::detail::host_probe::find_exe(program) else {
             eprintln!("[探针] 本机没有 {}：跳过它的 PowerShell 契约", program);
+            continue;
+        };
+        // WindowsApps 的别名在受限令牌下 CreateProcess 会直接失败（本机与 CI 都见过）：如实跳过。
+        if found.to_string_lossy().contains("WindowsApps") {
+            eprintln!(
+                "[探针] {} 是 WindowsApps 别名，受限令牌下起不来：跳过",
+                program
+            );
             continue;
         }
         let dir = crate::testkit::scratch(&format!("proc-shell-{}", program));

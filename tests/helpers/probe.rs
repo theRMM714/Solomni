@@ -107,9 +107,10 @@ pub fn job_json_home(
         false,
         grants,
         &format!(
-            ",\"lease\":\"{}\",\"product_home\":\"{}\",\"prepared\":{}",
+            ",\"lease\":\"{}\",\"product_home\":\"{}\",\"ledger_dir\":\"{}\",\"prepared\":{}",
             lease,
             esc(product_home),
+            esc(&product_home.join("data").join("state")),
             prepared
         ),
     )

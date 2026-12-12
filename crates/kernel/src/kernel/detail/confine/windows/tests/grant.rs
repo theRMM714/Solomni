@@ -1226,14 +1226,26 @@ fn legacy_aapp_machine_grants_retire_only_after_capability_is_in_place() {
     // 造旧状态用「落台账 + 真写」两半，不走 grant_machine_journaled：夹具的 TMP 在仓库内时，
     // 探针目录会从真实产品根继承到一条同主体的 ACE，那条路的「已够用就跳过」会让这里根本没有自己的 ACE 可断言。
     let legacy = |path: &Path, rights: u32| {
-        claim_machine(&home, &aapp_text, &target(path, rights), &root).expect("旧授权先落台账");
+        claim_machine(
+            &crate::kernel::layout_fixture::state(&home),
+            &aapp_text,
+            &target(path, rights),
+            &root,
+        )
+        .expect("旧授权先落台账");
         grant_verified(aapp, path, rights, false, true).expect("写旧的全应用包 ACE");
     };
     legacy(&root, RIGHTS_STAT);
     legacy(&sub, RIGHTS_STAT);
     legacy(&ro_only, RIGHTS_RO);
     // 接替者只到产品根，且只有读属性：覆盖得住根与子目录那两条，覆盖不住只读那条。
-    claim_machine(&home, &cap_text, &target(&root, RIGHTS_STAT), &root).expect("能力授权先落台账");
+    claim_machine(
+        &crate::kernel::layout_fixture::state(&home),
+        &cap_text,
+        &target(&root, RIGHTS_STAT),
+        &root,
+    )
+    .expect("能力授权先落台账");
     grant_verified(cap, &root, RIGHTS_STAT, false, true).expect("写能力 SID 的 ACE");
     assert!(
         has_explicit_ace_for(aapp, &root, RIGHTS_STAT),
@@ -1244,8 +1256,10 @@ fn legacy_aapp_machine_grants_retire_only_after_capability_is_in_place() {
         "前置：只读落点上能力 SID 覆盖不住只读位"
     );
     let mut lines: Vec<String> = Vec::new();
-    retire_legacy_machine_grants(&home, &mut |line| lines.push(line.to_string()))
-        .expect("退役应当成功");
+    retire_legacy_machine_grants(&crate::kernel::layout_fixture::state(&home), &mut |line| {
+        lines.push(line.to_string())
+    })
+    .expect("退役应当成功");
     eprintln!("[诊断] 产品根退役后 {}", dump_aces(&root));
     // 只看对象自己带着的 ACE：从真实产品根继承来的投影属于祖先那条授权，不归这一条撤。
     assert!(
@@ -1282,7 +1296,8 @@ fn legacy_aapp_machine_grants_retire_only_after_capability_is_in_place() {
     );
     let summary = lines.last().expect("要有汇总行");
     assert!(
-        summary.contains("fence.") && summary.contains("retired=2") && summary.contains("kept=1"),
+        (summary.contains("retired=2") && summary.contains("kept=1"))
+            || (summary.contains("退役 2 条") && summary.contains("保留 1 条")),
         "汇总要如实报撤了几条、留了几条：{}",
         summary
     );

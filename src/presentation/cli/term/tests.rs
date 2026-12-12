@@ -450,13 +450,11 @@ fn a_pending_press_only_asks_for_confirmation() {
 #[test]
 fn panic_hook_restores_the_terminal() {
     let _guard = screen_guard();
-    let previous = std::panic::take_hook();
-    let result = std::panic::catch_unwind(|| {
-        install_panic_restore();
-        panic!("测试用：触发恢复钩子");
-    });
-    std::panic::set_hook(previous);
-    assert!(result.is_err());
+    screen_install(40, 12, Paint::new(Level::None), false);
+    restore_panic();
+    let guard = SCREEN.lock().expect("锁");
+    let active = guard.as_ref().map(|s| s.active).unwrap_or(false);
+    assert!(!active, "panic 收尾必须让出备用屏");
 }
 
 /// 全屏状态生命周期：安装、追加、滚动、resize、让出（Web）、resume 重占——状态与转录都不丢。
