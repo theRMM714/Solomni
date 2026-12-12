@@ -1,0 +1,326 @@
+{
+  "mode": "full",
+  "platform": "win32",
+  "arch": "x64",
+  "osKey": "windows",
+  "profile": "debug",
+  "fenceLive": true,
+  "doctor": {
+    "arch": "x86_64",
+    "externals": {
+      "curl": "C:\\Windows\\system32\\curl.exe",
+      "node": "D:\\a\\Solomni\\Solomni\\.tools/toolchains/windows-x86_64/node/24.11.0/node-v24.11.0-win-x64\\node.exe",
+      "python": "D:\\a\\Solomni\\Solomni\\.tools/toolchains/windows-x86_64/python/3.14.9/python\\python.exe"
+    },
+    "fence": {
+      "fs": true,
+      "net": true,
+      "note": "Windows：AppContainer（文件系统可达范围；net 决定是否授 internetClient）与 Job Object（进程树）都由内核强制",
+      "tree": true
+    },
+    "platform": "windows",
+    "processes": [],
+    "storage": {
+      "cap_bytes": 21474836480,
+      "categories": [
+        {
+          "auto": true,
+          "bytes": 0,
+          "id": "build-cache",
+          "items": 0
+        },
+        {
+          "auto": true,
+          "bytes": 0,
+          "id": "download-cache",
+          "items": 0
+        },
+        {
+          "auto": true,
+          "bytes": 0,
+          "id": "overlays",
+          "items": 0
+        },
+        {
+          "auto": true,
+          "bytes": 0,
+          "id": "logs",
+          "items": 0
+        },
+        {
+          "auto": false,
+          "bytes": 0,
+          "id": "guest-bases",
+          "items": 0
+        },
+        {
+          "auto": false,
+          "bytes": 0,
+          "id": "sessions",
+          "items": 0
+        },
+        {
+          "auto": false,
+          "bytes": 0,
+          "id": "module-outputs",
+          "items": 0
+        }
+      ],
+      "free_bytes": 151952527360,
+      "last_gc": null,
+      "managed_bytes": 0,
+      "over_cap": false
+    },
+    "toolchains": {
+      "active": [
+        {
+          "id": "python",
+          "version": "3.14.9"
+        },
+        {
+          "id": "node",
+          "version": "24.11.0"
+        },
+        {
+          "id": "cc",
+          "version": "16.2.0"
+        }
+      ],
+      "fallback": {},
+      "lines": [
+        "项目内：python 3.14.9、node 24.11.0、cc 16.2.0"
+      ],
+      "missing": [],
+      "profile": [
+        "python",
+        "node",
+        "cc"
+      ]
+    },
+    "vm_tier": {
+      "available": false,
+      "requirements": [
+        {
+          "deps": [],
+          "detail": "本机虚拟机监视器可用（Windows 虚拟机平台）；虚拟机档只走硬件加速，不退回软件模拟",
+          "fix": "",
+          "fixKind": "none",
+          "id": "hypervisor",
+          "label": "虚拟机监视器",
+          "met": true
+        },
+        {
+          "deps": [],
+          "detail": "guest 后端已就位，本平台已通过真机验收；用户共享档当前不可用",
+          "fix": "",
+          "fixKind": "none",
+          "id": "guest",
+          "label": "guest 后端验收",
+          "met": true
+        },
+        {
+          "deps": [
+            "vm.smbd.windows"
+          ],
+          "detail": "共享档 smb 不可用（PATH 上没有，项目内也没有补齐）：虚拟机档不可用",
+          "fix": "点「补齐虚拟机依赖」把 smbd 装进项目内（只写项目内，需用户同意），或自行安装 smbd 并放进 PATH / 在设置里登记完整路径；集成环境可用 solomni --provision --ensure --yes。",
+          "fixKind": "download",
+          "id": "share",
+          "label": "共享档",
+          "met": false
+        },
+        {
+          "deps": [
+            "vm.qemu.windows"
+          ],
+          "detail": "没有找到 qemu-system-x86_64（PATH 上没有，项目内也没有补齐）",
+          "fix": "在创建向导或配置界面点「补齐虚拟机依赖」把它下载进项目内（只写项目内，需用户同意）；也可自行安装 QEMU 并放进 PATH，或在设置里登记它的完整路径（登记值失效时清空即可恢复自动发现）。集成环境里没有界面时可用 solomni --provision --ensure --yes",
+          "fixKind": "download",
+          "id": "qemu",
+          "label": "QEMU",
+          "met": false
+        }
+      ]
+    }
+  },
+  "toolchain": {
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "git": "git version 2.56.1.windows.2"
+  },
+  "steps": [
+    {
+      "step": "CI 前置：开发工具链安装",
+      "status": "pass",
+      "detail": "在 run-tests 之前完成（CI 墙钟）",
+      "ms": 11383
+    },
+    {
+      "step": "cargo build",
+      "status": "pass",
+      "detail": "",
+      "ms": 122937
+    },
+    {
+      "step": "T0 编译（--all-targets）",
+      "status": "pass",
+      "detail": "",
+      "ms": 57987
+    },
+    {
+      "step": "T0 格式（fmt --check）",
+      "status": "pass",
+      "detail": "",
+      "ms": 2512
+    },
+    {
+      "step": "T0 静态检查（clippy）",
+      "status": "pass",
+      "detail": "",
+      "ms": 30343
+    },
+    {
+      "step": "T0 编译告警",
+      "status": "pass",
+      "detail": "",
+      "ms": 0
+    },
+    {
+      "step": "T0 交叉静态检查",
+      "status": "skip-platform",
+      "detail": "CI：三平台矩阵各自原生 cargo clippy --all-targets 已覆盖本平台；交叉检查是开发机补齐它平台的手段，这里不跑",
+      "ms": 1
+    },
+    {
+      "step": "T0 依赖重复（cargo tree）",
+      "status": "pass",
+      "detail": "本平台未出现（跨平台条目）：getrandom",
+      "ms": 284
+    },
+    {
+      "step": "T0 供应链（audit/deny）",
+      "status": "pass",
+      "detail": "通过：audit、deny",
+      "ms": 7635
+    },
+    {
+      "step": "L1 单元（主程序 + kernel crate）",
+      "status": "pass",
+      "detail": "1304 passed / 0 failed",
+      "ms": 144828
+    },
+    {
+      "step": "目标 cross-platform",
+      "status": "pass",
+      "detail": "6 passed / 0 failed",
+      "ms": 52713
+    },
+    {
+      "step": "目标 windows",
+      "status": "pass",
+      "detail": "18 passed / 0 failed",
+      "ms": 6577
+    },
+    {
+      "step": "目标 linux",
+      "status": "pass",
+      "detail": "1 passed / 0 failed / 21 条按平台门控跳过",
+      "ms": 1768
+    },
+    {
+      "step": "目标 macos",
+      "status": "pass",
+      "detail": "1 passed / 0 failed / 12 条按平台门控跳过",
+      "ms": 1262
+    },
+    {
+      "step": "前端冒烟",
+      "status": "pass",
+      "detail": "前端冒烟：12 个全部通过（app.smoke.cjs、app\\core\\core.smoke.cjs、app\\features\\sidebar\\sidebar.smoke.cjs、app\\features\\transcript\\transcript.smoke.cjs、app\\stores\\stores.smoke.cjs、app\\ui\\ui.smoke.cjs、config.smoke.cjs、copy.smoke.cjs、dev\\gallery.smoke.cjs、md.smoke.cjs、modals.smoke.cjs、tokens.smoke.cjs） / FRONTEND-SMOKE-OK",
+      "ms": 3828
+    },
+    {
+      "step": "前端类型检查（tsc）",
+      "status": "pass",
+      "detail": "",
+      "ms": 2513
+    },
+    {
+      "step": "开发回路自检",
+      "status": "pass",
+      "detail": "DEV-LOOP-OK",
+      "ms": 747
+    },
+    {
+      "step": "依赖哈希工具自检",
+      "status": "pass",
+      "detail": "PINS-TOOL-OK",
+      "ms": 132
+    },
+    {
+      "step": "变更分流自检",
+      "status": "pass",
+      "detail": "[变更分流] 自检通过：分类样例 21 条，include 文档 1 个",
+      "ms": 179
+    },
+    {
+      "step": "环境引导自检",
+      "status": "pass",
+      "detail": "ENV-BOOTSTRAP-OK",
+      "ms": 6420
+    },
+    {
+      "step": "突变工作流自检",
+      "status": "pass",
+      "detail": "MUTATION-WORKFLOW-OK",
+      "ms": 5500
+    },
+    {
+      "step": "T0 项目外写",
+      "status": "pass",
+      "detail": "",
+      "ms": 2
+    },
+    {
+      "step": "L4 端到端",
+      "status": "pass",
+      "detail": "[e2e] 视图盘回收：撤掉 Z:，登记已清 / [e2e] 围栏回收（退出码 0）：[围栏] 清理完成：已还原 33 处原始权限、撤销 12 条授权、删除 5 个容器 profile | [围栏] 清理完成：产品根内没有台账外的孤儿授权 | [围栏] 清理完成：扫掉 0 个本程序建过的容器 profile | [围栏] 清理完成：没有残留的视图盘盘符映射（构建 113.4s）",
+      "ms": 155511
+    },
+    {
+      "step": "L4 浏览器端到端",
+      "status": "pass",
+      "detail": "[e2e] 视图盘回收：撤掉 Z:，登记已清 / [e2e] 围栏回收（退出码 0）：[围栏] 清理完成：没有台账：本程序没在本机写过权限项 | [围栏] 清理完成：产品根内没有台账外的孤儿授权 | [围栏] 清理完成：扫掉 0 个本程序建过的容器 profile | [围栏] 清理完成：没有残留的视图盘盘符映射（构建 113.4s）",
+      "ms": 12531
+    }
+  ],
+  "envSkips": [
+    "[探针] 本机解释器目录授得进（构造不出\"授不上\"这一态）：真机探针跳过（不静默当作通过）",
+    "[探针] 未开启虚拟机档会话验收：设 SOLOMNI_VM_LIVE=1、SOLOMNI_VM_QEMU 后重跑"
+  ],
+  "quality": {
+    "failed": 0,
+    "steps": []
+  },
+  "globalGaps": [
+    "module.acp-adapter",
+    "work.large-asset-transfer",
+    "vm.windows-macos-guest",
+    "vm.guest-root-image-shared-artifact",
+    "release.binary-distribution",
+    "vm.live-overlay-and-timeout",
+    "ui.text-catalog",
+    "i18n.second-language",
+    "content-install",
+    "content-remove",
+    "flow.graph-combinator",
+    "sandbox.access-axis-unproven",
+    "residents.service-fence",
+    "cli.paste-multiline"
+  ],
+  "gaps": [
+    "workspace.reveal-host-launch-unverified",
+    "vm.external-workspace-journey-unrechecked"
+  ],
+  "failed": 0
+}
