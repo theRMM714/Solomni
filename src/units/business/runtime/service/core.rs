@@ -7,7 +7,7 @@ use super::*;
 
 /// 目的：**应用服务**：持有注入的端口、入站面与会话中心；入口与呈现层拿不到它（只拿 `presentation::faces::Faces`）。
 ///  组合根在 `Handle::spawn` 里把它**移进核心自己的执行线程**——此后状态只被那一个线程碰，
-///  所以这里不加任何锁（并发不变式见 docs/architecture/layers.md）。
+///  所以这里不加任何锁（并发不变式见 docs/architecture/direction.md）。
 pub struct Core {
     /// 目的：登记处能力（**四份 yaml 的状态在它里面**）——runtime 只按 `Registry` 调用，看不见它的字段。
     pub(crate) registry: Box<dyn Registry>,
@@ -46,10 +46,10 @@ pub struct Core {
     /// 目的：回合状态本体（`turn_state`）——在世会话表、运行态与创建占位、裁决队、每会话的 shell 活进程槽。
     ///   一席的装配不在这里（在 `agentloop` 的 `domain/assembly.rs`）。
     pub(crate) turn: crate::units::business::turn_state::api::Turn,
-    /// 目的：工作与会话配置的用例面（环 3）——建工作 / 改配 / 视图 / 报告 / guest 起停都经它。
+    /// 目的：工作与会话配置的用例面（`usecase`）——建工作 / 改配 / 视图 / 报告 / guest 起停都经它。
     ///   本单元只做命令队列、协作链推进与代理工具族；work 用例的方法原样转发。
     pub(crate) work: Work,
-    /// 目的：会话历史生命周期（环 3）——历史列出 / 只读打开 / 删除收尾 / 回档三模式都经它。
+    /// 目的：会话历史生命周期（`usecase`）——历史列出 / 只读打开 / 删除收尾 / 回档三模式都经它。
     ///   回合状态本体按形参交过去（`&mut turn`），它不持第二份。
     pub(crate) lifecycle: crate::units::business::lifecycle::api::Lifecycle,
     /// 目的：会话形状声明（类型表与段表）——解释工具面时按它重算，不另存一份。
@@ -110,7 +110,7 @@ impl Core {
                     Arc::clone(&log),
                 ),
             ));
-        // 回合状态收在 turn_state：它只认入站面与压缩工厂，不认 runtime 的端口（环 2 不得依赖环 3）。
+        // 回合状态收在 turn_state：它只认入站面与压缩工厂，不认 runtime 的端口（`mechanism` 不得依赖 `usecase`）。
         let turn = crate::units::business::turn_state::api::Turn::new(
             Arc::clone(&workspace),
             Arc::clone(&bench_policies),

@@ -2,7 +2,7 @@
 
 > 定位：最顶层只做编排——命令队列与门面、长步骤的两段式、动作分发、代理工具的宿主桥；用例的身体一律留在内环单元。
 > 效力：规范｜核对：2026-11-28｜依据：`src/units/business/runtime/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
 
 ## 管什么 / 不管什么
 
@@ -39,8 +39,8 @@
 
 ## 二、三条护栏
 
-- 护栏一·只向下依赖：本单元的依赖边只指向更内环的单元，环号在 `layers.yaml`，由 `tests/gates/structure/layers.js` 判红。
-- 护栏二·谁都不许反向引用：任何单元不得 `use crate::units::business::runtime`（含全路径 `crate::units::business::runtime::…`）；反向边由 `tests/gates/structure/layers.js` 判红，本单元自己内部的 `crate::units::business::runtime::` 边被跳过。
+- 护栏一·只向内依赖：本单元是 `usecase`，依赖闭包只含 `mechanism` 与 `pure`，种类在 `units.yaml`，由 `tests/gates/structure/units.js` 判红。
+- 护栏二·谁都不许反向引用：任何单元不得 `use crate::units::business::runtime`（含全路径 `crate::units::business::runtime::…`）；反向边由 `tests/gates/structure/dependency.js` 判红，本单元自己内部的 `crate::units::business::runtime::` 边被跳过。
 - 护栏三·只编排不搬身体：本单元的方法体只允许一行 `self.call(...)` 或一行转发，出现 `if` / 循环 / 校验就是把用例放错了层——用例身体在 `work` / `turn` / `lifecycle` / `proxy`（`src/units/business/runtime/service/contracts.rs`）。
 
 ## 三、呈现层的取面方式

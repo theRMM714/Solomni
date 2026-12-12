@@ -5,7 +5,7 @@
 
 > 本文是 **agentloop** 逐文件职责的唯一权威；由 `node run-tests.js` 的 T0 结构审查与磁盘**双向比对**
 > （表里每个路径必须存在；`src/` 下每个 `.rs` 都必须出现在某一张单元地图里）。
-> 分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，单元划分与文档路由见 [AGENTS.md](../../AGENTS.md)。
+> 分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，单元划分与文档路由见 [AGENTS.md](../../AGENTS.md)。
 
 | 文件 | 职责 |
 | --- | --- |
@@ -22,7 +22,7 @@
 | `src/units/business/agentloop/domain/policy.rs` | 授权端口：`Policy::decide`（准不准，结论 `Allow` / `Ask` / `Deny`）与实现 `LoopPolicy`（装配期从段表拷下 `deny` / `ask`，运行期不查表；先按 `deny` 拒、再按 `ask` 抬起提问；`LoopPolicy::none()` 是不抑制的默认）、能力组到工具 id 的映射 `ids_of`（与发放共用）、`ask_card` 造那一张 `kind = policy` 的卡；职责与「在不在场」分开 |
 | `src/units/business/agentloop/domain/assembly.rs` | 一席的整场装配：参数对象 `MemberEnvParts` / `MemberSpec` / `SingleSpec` / `RebuildSpec` / `ProxySpec`，`member_tools` 造工具面活对象（**只在本单元内构造与持有**）、`open_exec` 按声明与事实从 `SandboxPolicies` 开执行句柄，以及 `single_session` / `rebuild_single` / `proxy_session` 三个在世形态入口 |
 | `src/units/business/agentloop/domain/verify.rs` | 核实用例环境：按 `VerifySpec` 装配一个只读核实用例 `CoreVerify`（工具面、放行名单、围栏）；调用方给沙箱，本文件不取事实 |
-| `src/units/business/agentloop/domain/ports.rs` | 装配一席的端口参数对象 `SessionPorts`（llm / 日志 / 提示词册 / 工具总表 / 工具执行 / 虚拟机 / 常驻服务 / 工作区 / 压缩通道 / 会话形状声明 `SessionDecls`）；与装配机同单元，否则环 2 内成环 |
+| `src/units/business/agentloop/domain/ports.rs` | 装配一席的端口参数对象 `SessionPorts`（llm / 日志 / 提示词册 / 工具总表 / 工具执行 / 虚拟机 / 常驻服务 / 工作区 / 压缩通道 / 会话形状声明 `SessionDecls`）；与装配机同单元，否则 `mechanism` 内成环 |
 | `src/units/business/agentloop/domain/reply.rs` | 消息回灌：一次模型回复与工具结果 → 发给模型的消息序列（实时与重建的唯一来源） |
 | `src/units/business/agentloop/engine.rs` | 引擎门面：声明 `core_op` / `decls` / `driver` / `io` / `round` / `tools` 六个子模块 |
 | `src/units/business/agentloop/engine/driver.rs` | 单回合驱动：在一条 `AgentSession` 上跑发言 / 派发 / 讨论席回合 / 继续 / 压缩（五个 `&mut self` 方法，取消与短暂事件出口按形参传） |

@@ -2,7 +2,7 @@
 
 > 定位：模块的发现、`module.yaml` 契约与启停状态——**所有需要模块的人的上游**。
 > 效力：规范｜核对：2026-11-28｜依据：`src/units/business/catalog/modules/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
 
 ## 管什么 / 不管什么
 
@@ -19,7 +19,7 @@
 - 状态归属：模块清单、启停状态与安装信任由本单元持有；启停的用户覆盖在 `data/.home/` 的 `modules.yaml`，安装信任在 `data/.home/` 的 `modules-trust.yaml`，作者默认在 `module.yaml`。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
-- 所属单元：`catalog`（环 2）；本页的子业务同单元的 `packages` / `registry` / `secrets` 子业务直接调用，不经 `api`。
+- 所属单元：`catalog`（`mechanism`）；本页的子业务同单元的 `packages` / `registry` / `secrets` 子业务直接调用，不经 `api`。
 - 本子业务经 `::api` 用到：`kernel`（名字文法）
 - 谁在用本子业务：`agentloop`、`catalog`（`packages` / `registry` / `secrets`）、`collab`、`conversation`（`slate`）、`entry`、`maintenance`（`builds`）、`presentation`、`residents`、`runtime`、`system`、`tools`、`turn`（`env` / `turn`）、`turn_state`、`vm`、`work`
 

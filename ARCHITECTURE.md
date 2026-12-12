@@ -7,12 +7,12 @@
 
 | 要找什么 | 读哪一份 |
 | --- | --- |
-| 四环与适配器、层表、开放架构五条、单元与子业务的分工 | [docs/architecture/layers.md](docs/architecture/layers.md) |
+| 单元种类与依赖方向、开放架构五条、单元与子业务的分工 | [docs/architecture/direction.md](docs/architecture/direction.md) |
 | 什么该是端口、有哪些端口、谁持有它 | [docs/architecture/ports.md](docs/architecture/ports.md) |
 | 状态归谁、落盘契约、运行日志、提示词册 | [docs/architecture/state.md](docs/architecture/state.md) |
 | 业务边界判据、状态归属、三分法、粒度上限、硬要求 R1–R20、T0 判据 | [docs/architecture/boundaries.md](docs/architecture/boundaries.md) |
 | 什么算 IO、各类 IO 的唯一实现在哪、谁可以取 | [docs/architecture/io.md](docs/architecture/io.md) |
-| 单元之间实际有哪些依赖边、跨环与同环各多少处 | [docs/architecture/dependency-map.md](docs/architecture/dependency-map.md) |
+| 单元之间实际有哪些依赖边、跨种类与同种类各多少处 | [docs/architecture/dependency-map.md](docs/architecture/dependency-map.md) |
 | 注释契约：文件头四槽、条目槽、行内限量、零豁免 | [docs/architecture/comments.md](docs/architecture/comments.md) |
 | Rust 模块布局、格式与静态检查、unsafe 与平台分叉、跨平台机制、依赖 | [docs/architecture/rust-dev.md](docs/architecture/rust-dev.md) |
 | 架构细则的目录索引与「按改动找入口」 | [docs/architecture/README.md](docs/architecture/README.md) |
@@ -38,5 +38,5 @@
 ## 改动时必须同步
 
 - 改分层、端口、状态、边界或注释契约 → `docs/architecture/` 对应细则与本页路由表同次改
-- 新增或删除单元 → `layers.yaml` 归环、`docs/README.md` 的单元表与 `AGENTS.md` 的文档路由同次改（环由人决定，改环在 PR 说明理由）
+- 新增或删除单元 → `units.yaml` 登记种类、`docs/README.md` 的单元表与 `AGENTS.md` 的文档路由同次改（种类由人决定，改种类在 PR 说明理由）
 - 本页增删入口 → `AGENTS.md` 的文档路由表与 `docs/README.md` 同次改

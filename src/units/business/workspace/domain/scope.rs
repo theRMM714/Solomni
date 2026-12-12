@@ -1,6 +1,6 @@
 //! 目的：把会话落盘的策略参数解释成生效的共享区归属（缺省范围 → 根覆盖 → 每层收窄 → 额外硬黑名单）。
 //! 管：`edit_of` / `edit_params` / `scope_from` 三个纯函数——本单元是 `workspace` 策略参数形状的唯一解释处。
-//! 不管：归属规则本身与值类型（环 1 `permission` 的 `ScopeMode` / `SharedScope` / `SharedEdit`）；IO 与落盘。
+//! 不管：归属规则本身与值类型（`pure` 单元 `permission` 的 `ScopeMode` / `SharedScope` / `SharedEdit`）；IO 与落盘。
 //! 联动：`domain/seats.rs` 用 `scope_from` 算一席的生效态；`session_model` 只搬参数，不解释里面的字段。
 
 use crate::units::pure::permission::api::{SharedEdit, SharedScope};

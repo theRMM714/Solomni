@@ -1,6 +1,6 @@
 //! 目的：名单与模型的落地——把核心拟的名单校验成 agent 实例，并给拟名单提供可用模型清单。
 //! 管：resolve_picks（存在性 / 模型 / 模块校验与拒收理由）、unique_instance_name（重名尾号）、model_listing（可用模型清单）。
-//! 不管：被校验与取名的形状（在环 1 的 registry_model）；能力注册表（在 catalog 的 modules 子业务）；登记处的写用例（在 service.rs）。
+//! 不管：被校验与取名的形状（在 `pure` 的 registry_model）；能力注册表（在 catalog 的 modules 子业务）；登记处的写用例（在 service.rs）。
 //! 联动：service.rs 的 agent 写入消费 resolve_picks；registry/api.rs 对外重导出这三个函数。
 
 use crate::units::business::catalog::modules::api::Roster;

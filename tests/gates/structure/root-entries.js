@@ -39,7 +39,7 @@ const TRACKED_FILES = [
   "package.json",
   "package-lock.json",
   "tsconfig.json",
-  "layers.yaml",
+  "units.yaml",
   "links.yaml",
   "dependencies.yaml",
   "systool_gaps.yaml",

@@ -1,5 +1,5 @@
 # registry（登记处）
-> 定位：供应商 / 模型 / agent / 设置四份 yaml 的内存形态、解析链、写面与探测行为（值形态——agent、供应商、模型与思考档位——在环 1 的 [`registry_model`](../registry-model/README.md)）。
+> 定位：供应商 / 模型 / agent / 设置四份 yaml 的内存形态、解析链、写面与探测行为（值形态——agent、供应商、模型与思考档位——在 `pure` 的 [`registry_model`](../registry-model/README.md)）。
 > 效力：规范｜核对：2026-11-28｜依据：`src/units/business/catalog/registry/api.rs`
 
 ## 管什么 / 不管什么
@@ -14,7 +14,7 @@
 - 落盘形态归本单元：`data/.home/` 下四份 yaml，读写与解析在 `src/units/business/catalog/registry/detail/yaml_settings.rs`。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
-- 所属单元：`catalog`（环 2）；本页的子业务同单元的 `modules` / `packages` / `secrets` 子业务直接调用，不经 `api`。
+- 所属单元：`catalog`（`mechanism`）；本页的子业务同单元的 `modules` / `packages` / `secrets` 子业务直接调用，不经 `api`。
 - 本子业务经 `::api` 用到：`catalog`（`modules`）、`exec_model`、`kernel`、`llm`、`permission`、`registry_model`、`workspace`
 - 谁在用本子业务：`collab`、`conversation`（`slate`）、`entry`、`lifecycle`、`presentation`（`Faces.registry` 的 `RegistryOps`）、`runtime`、`turn`（`env` / `turn`）、`turn_state`、`work`
 
@@ -55,7 +55,7 @@
 
 ## 五、四份 yaml 的读写
 - `data/.home/` 下四份文件分开读写：`load` 逐份读，缺哪份就用哪份的默认；`save` 会同时写四份。
-- 设置状态与通道解析在 `src/units/business/catalog/registry/domain/providers.rs`（`AppSettings` / `SandboxSettings` / `Settings` 与 `resolve`）；沙箱设置只剩 `sandbox.machine.windows.write_acl` 的机器授权，执行环境与权限默认值都不在登记处。agent 与模型的值形态在环 1 的 `src/units/pure/registry_model/domain/agents.rs` 与 `src/units/pure/registry_model/domain/models.rs`，名单落地在 `src/units/business/catalog/registry/domain/picks.rs`；解析与写盘在 `src/units/business/catalog/registry/detail/yaml_settings.rs`。
+- 设置状态与通道解析在 `src/units/business/catalog/registry/domain/providers.rs`（`AppSettings` / `SandboxSettings` / `Settings` 与 `resolve`）；沙箱设置只剩 `sandbox.machine.windows.write_acl` 的机器授权，执行环境与权限默认值都不在登记处。agent 与模型的值形态在 `pure` 的 `src/units/pure/registry_model/domain/agents.rs` 与 `src/units/pure/registry_model/domain/models.rs`，名单落地在 `src/units/business/catalog/registry/domain/picks.rs`；解析与写盘在 `src/units/business/catalog/registry/detail/yaml_settings.rs`。
 - yaml 非法（解析失败）= 装配失败并指出是哪一份。
 - 字段、默认值与拒收规则见 `REGISTRY_SPEC.md`。
 

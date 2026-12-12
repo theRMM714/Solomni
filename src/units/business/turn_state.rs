@@ -4,6 +4,6 @@
 //! 不管：回合驱动与生成（在 `turn`）、流程实现（在 `collab`）、落盘实现（在 `conversation::session`）、呈现。
 //! 联动：`runtime` 经 `Turn` 放取会话；`turn` 的驱动与生成线程按 `Flow` 推进任何流程；`collab` 实现 `Flow`；
 //!   呈现层经 `runtime` 的队列代理实现 `HistoryOps`。
-//!   只持状态与契约、不认识任何具体流程与用户可见动作，故归环 2。
+//!   只持状态与契约、不认识任何具体流程与用户可见动作，故归 `mechanism`。
 pub mod api;
 pub mod domain;

@@ -2,7 +2,7 @@
 
 > 定位：工具、会话、虚拟机与呈现层共用的**稳定码**的唯一家——内核不认识这些产品词汇。
 > 效力：规范｜核对：2026-12-12｜依据：`src/units/pure/receipt/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)；分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)。
 
 ## 管什么 / 不管什么
 
@@ -18,7 +18,7 @@
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
-- 经 `::api` 用到：无（环 1）。
+- 经 `::api` 用到：无（`pure`）。
 - 谁在用我：`tools` / `agentloop` / `collab` / `vm` / `guard` / `i18n`。
 
 ## 一、为什么独立成单元
@@ -29,7 +29,7 @@
 ## 二、关键约束
 
 - 码是契约、可改文案不改码；新增码要同时补 `locales/zh-CN.ftl` 并让 i18n 的 `catalog_covers_every_code` 通过。
-- 环 1 单元（如 `exec_model` 的预算）用到的那几个 `RESULT_*` 码留在内核：环 1 之间不允许互相依赖。
+- `pure` 单元（如 `exec_model` 的预算）用到的那几个 `RESULT_*` 码留在内核：它们是内核机制自己产生的码，纯单元直接读契约值即可，不必为几个常量再连一条单元边。
 
 ## 改动本单元时必须同步
 

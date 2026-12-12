@@ -1,7 +1,7 @@
 /**
- * 单元路径的唯一口径：单元 = `src/units/<桶>/<单元>/`；三个桶各收一类角色——环 1 的纯单元在 `pure/`，
- * 盘主在 `resource/`，其余业务单元在 `business/`。桶是「角色」不是环号：环是派生属性，写进路径后换环就是全量改名，
- * 还会与 layers.yaml 形成双权威，所以桶只按角色分，且每个单元恰好住一个桶（判据：tests/gates/structure/unit-buckets.js）。
+ * 单元路径的唯一口径：单元 = `src/units/<桶>/<单元>/`；三个桶各收一类角色——`pure` 的纯单元在 `pure/`，
+ * 盘主在 `resource/`，其余业务单元在 `business/`。桶是「角色」不是种类：种类写进 units.yaml，换种类只改一行表，
+ * 还会与 units.yaml 形成双权威，所以桶只按角色分，且每个单元恰好住一个桶（判据：tests/gates/structure/unit-buckets.js）。
  * 所有门禁认单元名都必须经这里，禁止再写 split("/")[2] 这类位次假设（桶多一层会让判据静默认错）。
  */
 "use strict";

@@ -78,7 +78,7 @@
 - 跨边界只传值 → `tests/gates/structure/values.js`。
 
 ## 路由
-- 分层与依赖方向：[layers.md](layers.md)
+- 分层与依赖方向：[direction.md](direction.md)
 - 业务边界判据与硬要求：[boundaries.md](boundaries.md)
 - 判定与围栏策略：[../permission/README.md](../permission/README.md)
 - 机制端口的落点：[../kernel/README.md](../kernel/README.md)

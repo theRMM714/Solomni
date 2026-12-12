@@ -5,7 +5,7 @@
 //! 联动：别的单元经 `turn_state::api::History` 造会话、追流水、读元信息、删会话；`turn` 从 `turn_state` 取流程面、
 //!   从 `agentloop::api` 取整场装配（它构造工具面活对象，装配机必须与工具面同单元）；呈现层经 runtime 的队列代理调 `HistoryOps`。
 
-// 流程段与角色声明在 `session_model`；这里只留自洽断言（它要同时读工具总表与工具面，读不了环 2 的纯值单元）。
+// 流程段与角色声明在 `session_model`；这里只留自洽断言（它要同时读工具总表与工具面，读不了 `mechanism` 的纯值单元）。
 #[allow(unused_imports)]
 pub use crate::units::business::conversation::session::domain::loop_check::problems as loop_problems;
 // 落盘手柄：工作线程按"一次模型调用"的粒度增量落盘。

@@ -180,7 +180,7 @@ impl Turn {
 
     /// 目的：一席的工具环境事实：模块注入项 + 宿主可读根 / 网络 / 档位 / 包计划，交给 `env` 派生后**逐字段拷成值结构**。
     /// 参数：`host_plan` = 本席的包计划；`access` = 本会话的访问计划（含网络意图）。
-    /// 约束：`env` 的调用留在这里——装配机在环 2 的 `agentloop`，拿不到 `env`；它只收 `MemberEnvParts` 这个值。
+    /// 约束：`env` 的调用留在这里——装配机在 `mechanism` 的 `agentloop`，拿不到 `env`；它只收 `MemberEnvParts` 这个值。
     pub(crate) fn member_env(
         &self,
         modules: &[Module],

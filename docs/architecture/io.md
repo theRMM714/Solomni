@@ -10,7 +10,7 @@
 ## 一、有 IO 的单元不是 IO 单元
 - 业务单元的 IO 是**副作用**：副作用只能经 `kernel::api` 的原语发出去，业务单元只留自己的语义（argv、就绪判据、重试、错误文案）。
 - 把「碰了 IO 的单元」收进一个 `src/units/io/` 会吞掉大半个仓库，变成 [boundaries.md](boundaries.md) 明令禁止的 DTO 中转站：上层每加一种用法都要在中转站加一个形状。
-- 角色桶只收**同角色**的单元：`src/units/pure/`（环 1）、`src/units/resource/`（盘主）与 `src/units/business/`（其余业务单元），见第三节。
+- 角色桶只收**同角色**的单元：`src/units/pure/`（`pure`）、`src/units/resource/`（盘主）与 `src/units/business/`（其余业务单元），见第三节。
 
 ## 二、原语清单
 | 类别 | 唯一实现 | 取用面 | 直接调用的例外 |
@@ -35,11 +35,11 @@
 ## 三、角色桶
 | 桶 | 收哪些单元 | 判据 |
 | --- | --- | --- |
-| `src/units/pure/` | 环 1 的纯单元 | 环 1 与目录双向一致（`tests/gates/structure/layers.js` 的 `shapeProblems`） |
+| `src/units/pure/` | `pure` 的纯单元 | 表里的 `pure` 与目录双向一致（`tests/gates/structure/units.js` 的 `shapeProblems`） |
 | `src/units/resource/` | 盘主单元：`home` / `assets` / `content` / `sessions` / `vmstore` | 盘面主人表与 `layout.rs` 双向比对（`tests/gates/structure/disk-owners.js`） |
-| `src/units/business/` | 其余业务单元：有副作用、有状态或编排用例（环 2 与环 3 都住这里） | 每个单元恰好住一个桶、顶层只许三个桶（`tests/gates/structure/unit-buckets.js`） |
+| `src/units/business/` | 其余业务单元：有副作用、有状态或编排用例（`mechanism` 与 `usecase` 都住这里） | 每个单元恰好住一个桶、顶层只许三个桶（`tests/gates/structure/unit-buckets.js`） |
 
-- 桶编码**角色**，不编码环号：环只由 `layers.yaml` 决定，换环只改一行表，不引发全量改名。
+- 桶编码**角色**，不编码种类：种类只由 `units.yaml` 决定，换种类只改一行表，不引发全量改名。
 - 认单元名一律走 `tests/gates/structure/unitpath.js`（`unitOfPath` / `unitOfModule` / `unitDir` / `unitPrefix`），禁止按路径位次假设。
 
 ## 四、并发准入
@@ -61,11 +61,11 @@
 - 唯一实现与调用点 → `structure/io-owners`（类别表在本门禁里，命中即失败）。
 - 环境读取面 → `structure/env-surface`；文件写入与宿主程序 → `structure/fs-surface` / `structure/process-surface`（都只许落 `crates/kernel/src/kernel/`，单元经 `kernel::api::fs` 与 `kernel::api::process`）；单元内 IO 与 domain 取时 → `structure/capability-internal`。
 - 盘面归属 → `structure/disk-owners`；内核不出现产品名 → `structure/kernel-products`。
-- 依赖边与环 → `structure/layers` 与 `structure/dependency`，可读的地图见 [dependency-map.md](dependency-map.md)。
+- 依赖边与种类 → `structure/units` 与 `structure/dependency`，可读的地图见 [dependency-map.md](dependency-map.md)。
 
 ## 路由
 - 端口与「IO 原语不画端口」：[ports.md](ports.md)
-- 分层与角色桶口径：[layers.md](layers.md)
+- 分层与角色桶口径：[direction.md](direction.md)
 - 业务边界判据与硬要求：[boundaries.md](boundaries.md)
 - 内核机制落点：[../kernel/README.md](../kernel/README.md)
 - 单元之间的引用边：[dependency-map.md](dependency-map.md)

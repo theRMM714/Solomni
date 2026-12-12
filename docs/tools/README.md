@@ -2,7 +2,7 @@
 
 > 定位：系统工具总表与一次工具执行的围栏。
 > 效力：规范｜核对：2026-12-05｜依据：`src/units/business/tools/api.rs`
-> 系统侧的门户是 [SYSTOOL.md](../../SYSTOOL.md)（入口与真相源表）；本目录是它的细则。本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 系统侧的门户是 [SYSTOOL.md](../../SYSTOOL.md)（入口与真相源表）；本目录是它的细则。本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
 
 ## 管什么 / 不管什么
 
@@ -14,7 +14,7 @@
 - 不管：不放领域语义（角色是会话的身份，不是业务概念）；不选模型；不碰会话流水。
 - 不管：不额外授予会话读取外部目录；要读外部目录先 `work_pull` 或把它当工作区绑定。
 - 不管：沙箱怎么来（在 `workspace`，`api::seat_benches` 是唯一构造点）；包事实以「包根 + PATH 入口」两个值进来，本单元不认识包计划类型。
-- 不管：保留名常量与内置 / 执行 / 自由格式判定（在 `pure::tool_names`，环 1）；本单元域内纯规则与执行编排直接经其 api 向下取用，api 不再转发词汇。
+- 不管：保留名常量与内置 / 执行 / 自由格式判定（在 `pure::tool_names`）；本单元域内纯规则与执行编排直接经其 api 向下取用，api 不再转发词汇。
 
 ## 入站契约与状态归属
 

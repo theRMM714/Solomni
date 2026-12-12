@@ -5,7 +5,7 @@
 
 > 本文是 **turn** 逐文件职责的唯一权威；由 `node run-tests.js` 的 T0 结构审查与磁盘**双向比对**
 > （表里每个路径必须存在；`src/` 下每个 `.rs` 都必须出现在某一张单元地图里）。
-> 分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)；单元划分与文档路由见 [AGENTS.md](../../AGENTS.md)。
+> 分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)；单元划分与文档路由见 [AGENTS.md](../../AGENTS.md)。
 
 > 它是**回合驱动的唯一实现**：会话准入与派发闸、按需重建、一席事实的取用、回合与协作的推进规则、
 > 五条生成链与七条点火器、事件台与逐轮落盘手柄。会话在世表与运行态、创建占位、裁决队与流程契约都在

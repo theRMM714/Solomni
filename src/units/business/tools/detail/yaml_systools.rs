@@ -1,7 +1,7 @@
 //! 目的：系统工具与布局保留名的装配输入——`systools/tools.yaml`（工具是什么）+ `systools/names.yaml`（布局保留名）。
 //! 管：经 `Assets` 读两份文档并反序列化成 `ToolBook` / 保留名；缺文件 / 非法如实报错，不静默造默认。
 //! 不管：表本体与校验规则（在 `domain`）；目录与读盘（在 `assets`）；装配（在入口层组合根）。
-//! 联动：实现 `ports::SystoolsSource`；它属于工具单元（放提示词单元会让 `prompt → tools` 成环，见 docs/architecture/layers.md）。
+//! 联动：实现 `ports::SystoolsSource`；它属于工具单元（放提示词单元会让 `prompt → tools` 成环，见 docs/architecture/direction.md）。
 
 use crate::units::business::tools::api::{SystemTools, ToolBook};
 use crate::units::business::tools::ports::SystoolsSource;

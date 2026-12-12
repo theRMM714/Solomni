@@ -1,8 +1,8 @@
 # agentloop（单会话运行时）
 
-> 定位：一条 agent 会话的运行时——会话状态与簿记、成员工具面与面装配、回合引擎、核心操作回路（环 2）。
+> 定位：一条 agent 会话的运行时——会话状态与簿记、成员工具面与面装配、回合引擎、核心操作回路（`mechanism`）。
 > 效力：规范｜核对：2026-11-28｜依据：`src/units/business/agentloop/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
 
 ## 管什么 / 不管什么
 
@@ -29,7 +29,7 @@
 
 - 会话单元原有 9.2k 行，其中会话运行时（会话对象 1.1k、工具面 561、面装配 209、回合引擎约 2.6k、核心操作回路 330）与**用例层**（历史落盘、会话树、裁决队、流程面、回档编排）混在一起：读一条元信息、跑一个回合、写一次历史，全都指向同一个单元，扇出 17。
 - 拆出来以后：**运行时**只向下依赖机制单元（模型、工具、工作区、参与者位声明），**用例**留在会话单元向下调用运行时；`turn` / `work` / `runtime` 不再为了驱动一个回合而拖进历史落盘与裁决队。
-- 为什么是环 2 而不是环 1：它按端口驱动 IO（`Chat` / `Tools` / `Vm` / `Workspace`），持有跨回合会话状态，不满足 H2 的「无 IO、无状态」。
+- 为什么是 `mechanism` 而不是 `pure`：它按端口驱动 IO（`Chat` / `Tools` / `Vm` / `Workspace`），持有跨回合会话状态，不满足纯单元的「无 IO、无状态、无端口」。
 - 为什么不把裁决队与流程面一起搬：`flow` / `sequence` 依赖 `GateTicket` / `MemberTurn`，搬进运行时会让运行时的依赖面横跨「流程编排」，而流程编排正是用例层的职责。
 
 ## 改动本单元时必须同步

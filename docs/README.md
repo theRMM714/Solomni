@@ -5,7 +5,7 @@
 
 ## 单元
 
-业务层两级：**单元**（归层与门禁的单位，见 [architecture/layers.md](architecture/layers.md) 的分层表）与单元内的**子业务**（细则目录与测试文件按子业务走）。第一列写成「单元：子业务」。
+业务层两级：**单元**（登记种类与门禁的单位，见 [architecture/direction.md](architecture/direction.md) 的单元表）与单元内的**子业务**（细则目录与测试文件按子业务走）。第一列写成「单元：子业务」。
 
 | 要找什么 | 读哪一份 |
 | --- | --- |
@@ -54,7 +54,7 @@
 | `home`（登记处资源，`data/.home`） | [README.md](home/README.md)、[unit-map.md](home/unit-map.md) |
 | `content`（内容盘资源，`data/modules` 与 `data/runtimes`） | [README.md](content/README.md)、[unit-map.md](content/unit-map.md) |
 | `assets`（随包只读内容，`prompts/` 与 `systools/`） | [README.md](assets/README.md)、[unit-map.md](assets/unit-map.md) |
-| `kernel`（地基库，环 0） | [README.md](kernel/README.md)、[unit-map.md](kernel/unit-map.md) |
+| `kernel`（地基库 crate） | [README.md](kernel/README.md)、[unit-map.md](kernel/unit-map.md) |
 | 根（启动 / 组合根 / 探针 / 守门进程） | [README.md](entry/README.md)、[unit-map.md](entry/unit-map.md) |
 | 前端 / 交付机制（`cli` 与 `web`） | [README.md](presentation/README.md)、[contracts.md](presentation/contracts.md)、[cli/README.md](presentation/cli/README.md)、[web/README.md](presentation/web/README.md) |
 ## 横向：测试与质量

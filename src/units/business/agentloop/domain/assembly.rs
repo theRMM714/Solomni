@@ -28,7 +28,7 @@ use crate::units::pure::registry_model::api::ToolMode;
 
 /// 目的：一席的工具环境事实（围栏 / 模块注入项 / 运行路径 / 工具链根）——由 `env` 能力从
 ///   （沙箱、权限、运行包计划、模块隐私）派生后**逐字段拷进来**的值结构。
-/// 约束：本单元是环 2，不引 `env`；派生留在 turn 侧，这里只收结果，装配时不再重算。
+/// 约束：本单元是 `mechanism`，不引 `env`；派生留在 turn 侧，这里只收结果，装配时不再重算。
 #[derive(Debug, Clone)]
 pub struct MemberEnvParts {
     /// 目的：本成员工具进程的围栏（可达范围 + 断网）。

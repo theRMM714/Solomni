@@ -2,9 +2,9 @@
  * 结构审查·单元桶门禁：`src/units/` 下只许三个角色桶，每个单元恰好住一个桶。
  * 判据：① 顶层只许 `pure` / `resource` / `business` 三个目录，且各自有同名 `.rs`（`src/units/<桶>.rs`）；
  *       ② 桶内只许单元目录，每个单元目录有同名 `.rs`，且桶的 `.rs` 正好声明这些单元的 `pub mod`；
- *       ③ 每个单元恰好出现在一个桶里，且与 `layers.yaml` 的单元清单双向一致（表里有、盘上没／盘上有、表里没都失败）；
+ *       ③ 每个单元恰好出现在一个桶里，且与 `units.yaml` 的单元清单双向一致（表里有、盘上没／盘上有、表里没都失败）；
  *       ④ `src/units.rs` 只声明三个桶。
- * 为什么：桶是「角色」不是环号——环是派生属性写在 `layers.yaml`，路径换环就会全量改名并与表形成两个权威。
+ * 为什么：桶是「角色」不是种类——种类写在 `units.yaml`，换种类只改一行表，不引发全量改名。
  *   反向防的是「悄悄在顶层新加一个平铺单元」或「同一个单元copy到两个桶」，否则风格与唯一性只靠人盯。
  * 零豁免：不读基线文件。
  */
@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 const { rel } = require("../../lib/fsutil.js");
 const { BUCKETS } = require("./unitpath.js");
-const { parseLayers } = require("./layers.js");
+const { parseUnits } = require("./units.js");
 
 const DECL = /^\s*pub mod ([a-z_][a-z0-9_]*);/;
 
@@ -89,14 +89,13 @@ function unitBuckets(root) {
     if (list.length > 1) problems.push("单元桶：" + unit + " 同时住进了 " + list.join(" / ") + "——每个单元恰好住一个桶");
   }
 
-  const parsed = parseLayers(root);
+  const parsed = parseUnits(root);
   problems.push(...parsed.problems);
-  for (const unit of parsed.tiers.keys()) {
-    if (unit === "kernel") continue;
-    if (!homes.has(unit)) problems.push("单元桶：layers.yaml 里的 " + unit + " 没有住在任何桶里");
+  for (const unit of parsed.kinds.keys()) {
+    if (!homes.has(unit)) problems.push("单元桶：units.yaml 里的 " + unit + " 没有住在任何桶里");
   }
   for (const unit of homes.keys()) {
-    if (!parsed.tiers.has(unit)) problems.push("单元桶：src/units/ 下的 " + unit + " 没有在 layers.yaml 登记");
+    if (!parsed.kinds.has(unit)) problems.push("单元桶：src/units/ 下的 " + unit + " 没有在 units.yaml 登记");
   }
 
   const rootMods = declared(path.join(root, "src", "units.rs")).sort();
@@ -106,7 +105,7 @@ function unitBuckets(root) {
 
   return {
     problems,
-    notes: ["单元桶：" + bucketDirs.length + " 个桶、盘上 " + homes.size + " 个单元、layers.yaml " + parsed.tiers.size + " 条"],
+    notes: ["单元桶：" + bucketDirs.length + " 个桶、盘上 " + homes.size + " 个单元、units.yaml " + parsed.kinds.size + " 条"],
   };
 }
 

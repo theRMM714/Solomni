@@ -74,7 +74,7 @@ pub(crate) fn ensure_online_allowed(
 
 /// 目的：**工作与会话配置的用例面**：建工作 / 改配 / 视图 / 报告 / guest 起停都经它。
 ///  与 `Core` 分开：这里只管"一场工作怎么被建立、改配、看、报"，
-///  不看命令队列、不看协作链推进、不看回档——那些留在 runtime（环 3）。
+///  不看命令队列、不看协作链推进、不看回档——那些留在 runtime（`usecase`）。
 ///  组合根在 `Core::new` 里造一份，与 runtime 共享同一批入站面。
 pub struct Work {
     /// 产品根：虚拟根这类"装在项目内"的东西按它解析成绝对路径（`vmstore::api::resolve_guest`）。

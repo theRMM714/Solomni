@@ -2,7 +2,7 @@
 
 > 定位：可回收缓存的盘点、预算、自动 / 手动回收与显式清理；虚拟根还原入口。
 > 效力：规范｜核对：2026-11-28｜依据：`src/units/business/maintenance/storage/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)；设置字段见 [REGISTRY_SPEC.md](../../REGISTRY_SPEC.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)；设置字段见 [REGISTRY_SPEC.md](../../REGISTRY_SPEC.md)。
 
 ## 管什么 / 不管什么
 
@@ -16,7 +16,7 @@
 - 状态归属：策略与作业状态由 `StorageService` 持有（`policy` / `job` 两个 `Mutex`）；策略由呈现层保存设置后推入，不落盘。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
-- 所属单元：`maintenance`（环 3）；本页的子业务同单元的 `builds` 子业务直接调用，不经 `api`。
+- 所属单元：`maintenance`（`usecase`）；本页的子业务同单元的 `builds` 子业务直接调用，不经 `api`。
 - 本子业务经 `::api` 用到：`exec_model`、`kernel`、`provision`、`registry_model`
 - 谁在用本子业务：`entry`、`maintenance`（`builds` 的 `ensure_headroom`）、`presentation`、`system`（`--storage` / `--gc`）
 

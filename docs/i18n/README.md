@@ -2,7 +2,7 @@
 
 > 定位：稳定码到人读文本的唯一词表处——内核只产生 `Note`（码 + 轻重 + 参数），文案与语言协商都在这里。
 > 效力：规范｜核对：2026-12-12｜依据：`src/units/business/i18n/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)；分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)。
 
 ## 管什么 / 不管什么
 
