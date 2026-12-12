@@ -107,6 +107,10 @@ pub(crate) fn redact_masks_each_key_in_a_json_array() {
     let port: Arc<dyn crate::units::business::catalog::secrets::ports::SecretStore + Send + Sync> =
         store;
     let ops = crate::entry::assembly::secrets_with(modules, port).expect("装隐秘字段入站面");
+    assert!(
+        ops.set("demo", "keys", "not-json").is_err(),
+        "多 key 秘密必须是 JSON 字符串数组"
+    );
     ops.set("demo", "keys", r#"["k1","k2"]"#).expect("置值");
     assert_eq!(
         ops.resolve("demo").expect("注入项"),

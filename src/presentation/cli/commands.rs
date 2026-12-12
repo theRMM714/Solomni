@@ -228,6 +228,7 @@ fn secret_list(faces: &Faces, json: bool) -> i32 {
                     "module": s.module,
                     "name": s.name,
                     "env": s.env,
+                    "label": s.label,
                     "configured": s.configured,
                     "desc": s.desc,
                 })

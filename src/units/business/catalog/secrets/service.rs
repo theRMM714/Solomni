@@ -2,7 +2,7 @@
 //! 管：值缓存与落盘、按模块解析注入项、按已知值脱敏；只认 SecretStore 端口与 Workspace 的清单事实。
 //! 不管：实际注入（消费方按 resolve 取）；通道密钥（registry）；字段声明解析（modules 的 config 段）。
 //! 联动：api 见 \`api.rs\`，端口见 \`ports.rs\`；由 \`main.rs\` 装配。
-use crate::units::business::catalog::modules::api::{ConfigField, Modules, Roster};
+use crate::units::business::catalog::modules::api::{ConfigField, ConfigType, Modules, Roster};
 use crate::units::business::catalog::secrets::api::{SecretOps, SecretView};
 use crate::units::business::catalog::secrets::ports::SecretStore;
 use std::collections::BTreeMap;
@@ -109,7 +109,9 @@ impl SecretOps for SecretsService {
                     env: field.env.clone(),
                     label: field.label.clone(),
                     desc: field.desc.clone(),
-                    configured: values.contains_key(&key(&m.manifest.id, &field.key)),
+                    configured: values
+                        .get(&key(&m.manifest.id, &field.key))
+                        .is_some_and(|v| !v.is_empty()),
                 });
             }
         }
@@ -118,7 +120,23 @@ impl SecretOps for SecretsService {
 
     fn set(&self, module: &str, name: &str, value: &str) -> Result<(), String> {
         let roster = self.modules.roster();
-        Self::locate(&roster, module, name)?;
+        let field = Self::locate(&roster, module, name)?;
+        // 多 key 秘密按 JSON 数组存（一个 env 承载）：低层 set 也要守住形状，免得 secret set 写坏配置。
+        if field.ty == ConfigType::List && !value.is_empty() {
+            let items: Vec<String> = serde_json::from_str(value).map_err(|_| {
+                format!("秘密字段 {} 需要一个 JSON 字符串数组（如 [\"k1\",\"k2\"]）", name)
+            })?;
+            if let Some(max) = field.max_items
+                && items.len() > max
+            {
+                return Err(format!("秘密字段 {} 最多 {} 项，收到 {}", name, max, items.len()));
+            }
+            for item in &items {
+                if item.trim().is_empty() {
+                    return Err(format!("秘密字段 {} 的数组含空项", name));
+                }
+            }
+        }
         self.values
             .lock()
             .expect("锁")
