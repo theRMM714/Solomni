@@ -3,13 +3,13 @@
 //! 不管：参数声明的形状（在 `registry_model`）、清单来源机制与端口（在 `ports.rs` / `detail/`）、消费方怎么使用这些事实。
 //! 联动：实现见 `service.rs`；其它单元与呈现层只经这里引用模块事实（R1）；启停语义见 docs/modules/README.md。
 
-pub use crate::units::business::catalog::modules::domain::entry::{
-    EntryProblem, MissingEntry, missing_entries_for, runs_on_target,
-};
 #[allow(unused_imports)]
 pub use crate::units::business::catalog::modules::domain::config::{
     ConfigDecl, ConfigField, ConfigGroup, ConfigType, ShowIf, check_value, merge_values,
     strip_defaults,
+};
+pub use crate::units::business::catalog::modules::domain::entry::{
+    EntryProblem, MissingEntry, missing_entries_for, runs_on_target,
 };
 #[allow(unused_imports)]
 // 目的：入口候选只有用例在核（bin 本体只经 missing_entries_for 用它）。
@@ -29,7 +29,10 @@ pub trait ModulesOps: Send + Sync {
     /// 目的：服务的**有效**启用（模块停用 ⇒ false）。
     fn service_enabled(&self, module: &str, service: &str) -> Result<bool, String>;
     /// 目的：模块配置的有效值（缺省值 + 用户覆盖；不含秘密字段）。没有声明配置 = 报错。
-    fn config_values(&self, id: &str) -> Result<std::collections::BTreeMap<String, serde_json::Value>, String>;
+    fn config_values(
+        &self,
+        id: &str,
+    ) -> Result<std::collections::BTreeMap<String, serde_json::Value>, String>;
 }
 
 /// 目的：模块子业务的用例面（`service.rs` 实现）——别的单元要清单事实或启停写面，走这里。
@@ -45,7 +48,10 @@ pub trait Modules: Send + Sync {
     /// 目的：写入服务启用覆盖（落盘）；模块或服务不存在 = 报错。
     fn set_service_enabled(&self, module: &str, service: &str, on: bool) -> Result<(), String>;
     /// 目的：模块配置的有效值（缺省值 + 用户覆盖；不含秘密字段）。没有声明配置 = 报错。
-    fn config_values(&self, id: &str) -> Result<std::collections::BTreeMap<String, serde_json::Value>, String>;
+    fn config_values(
+        &self,
+        id: &str,
+    ) -> Result<std::collections::BTreeMap<String, serde_json::Value>, String>;
     /// 目的：保存非秘密配置覆盖（只写与缺省值不同的项）；模块不存在或值不合法 = 报错。
     fn save_config(
         &self,

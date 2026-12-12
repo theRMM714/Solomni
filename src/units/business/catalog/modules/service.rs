@@ -114,12 +114,9 @@ impl ModulesService {
             .config
             .clone()
             .ok_or_else(|| format!("模块 {} 没有声明配置", id))?;
-        let dir = m.private.ok_or_else(|| {
-            format!(
-                "模块 {} 的私有区不可用（data/modules/{}/userdata）",
-                id, id
-            )
-        })?;
+        let dir = m
+            .private
+            .ok_or_else(|| format!("模块 {} 的私有区不可用（data/modules/{}/userdata）", id, id))?;
         Ok((decl, dir))
     }
 
@@ -149,11 +146,7 @@ impl Modules for ModulesService {
         self.config_values_of(id)
     }
 
-    fn save_config(
-        &self,
-        id: &str,
-        values: &BTreeMap<String, Value>,
-    ) -> Result<(), String> {
+    fn save_config(&self, id: &str, values: &BTreeMap<String, Value>) -> Result<(), String> {
         let (decl, dir) = self.config_target(id)?;
         let current = self.config_store.load(&dir)?.unwrap_or_default();
         let mut patch = declared_values(&decl, &current);

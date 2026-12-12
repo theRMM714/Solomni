@@ -62,7 +62,9 @@ fn demo_config() -> ConfigDecl {
 }
 
 /// 装一个私有区在临时目录、带 demo 配置的模块。
-fn demo(tag: &str) -> (
+fn demo(
+    tag: &str,
+) -> (
     Arc<dyn crate::units::business::catalog::modules::api::Modules + Send + Sync>,
     PathBuf,
 ) {
@@ -111,19 +113,35 @@ fn rejects_unknown_secret_and_invalid_values() {
     let (mods, _dir) = demo("rejects");
     let mut unknown = BTreeMap::new();
     unknown.insert("nope".to_string(), json!("x"));
-    assert!(mods.save_config("demo", &unknown).unwrap_err().contains("没有声明字段"));
+    assert!(
+        mods.save_config("demo", &unknown)
+            .unwrap_err()
+            .contains("没有声明字段")
+    );
 
     let mut secret = BTreeMap::new();
     secret.insert("token".to_string(), json!("s3cret"));
-    assert!(mods.save_config("demo", &secret).unwrap_err().contains("秘密字段"));
+    assert!(
+        mods.save_config("demo", &secret)
+            .unwrap_err()
+            .contains("秘密字段")
+    );
 
     let mut bad_enum = BTreeMap::new();
     bad_enum.insert("provider".to_string(), json!("google"));
-    assert!(mods.save_config("demo", &bad_enum).unwrap_err().contains("枚举"));
+    assert!(
+        mods.save_config("demo", &bad_enum)
+            .unwrap_err()
+            .contains("枚举")
+    );
 
     let mut bad_range = BTreeMap::new();
     bad_range.insert("retries".to_string(), json!(9));
-    assert!(mods.save_config("demo", &bad_range).unwrap_err().contains("上界"));
+    assert!(
+        mods.save_config("demo", &bad_range)
+            .unwrap_err()
+            .contains("上界")
+    );
 
     let mut bad_url = BTreeMap::new();
     bad_url.insert("base_url".to_string(), json!("ftp://x"));
@@ -173,5 +191,9 @@ fn module_without_config_is_an_error() {
     let mut m = module_of("plain");
     m.private = Some(scratch("module-config-plain"));
     let mods = test_modules(Arc::new(VecSource(vec![m])));
-    assert!(mods.config_values("plain").unwrap_err().contains("没有声明配置"));
+    assert!(
+        mods.config_values("plain")
+            .unwrap_err()
+            .contains("没有声明配置")
+    );
 }

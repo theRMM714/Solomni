@@ -359,11 +359,18 @@ fn check_field(field: &ConfigField, seen: &[&str]) -> Result<(), String> {
                     return Err(format!("config 枚举字段 {} 的 values 含空串", field.key));
                 }
                 if seen_values.contains(&v.as_str()) {
-                    return Err(format!("config 枚举字段 {} 的 values 重复：{}", field.key, v));
+                    return Err(format!(
+                        "config 枚举字段 {} 的 values 重复：{}",
+                        field.key, v
+                    ));
                 }
                 seen_values.push(v);
             }
-            if field.items.is_some() || field.validate.is_some() || field.min.is_some() || field.max.is_some() {
+            if field.items.is_some()
+                || field.validate.is_some()
+                || field.min.is_some()
+                || field.max.is_some()
+            {
                 return Err(format!(
                     "config 枚举字段 {} 不能声明 items / validate / min / max",
                     field.key
@@ -382,7 +389,10 @@ fn check_field(field: &ConfigField, seen: &[&str]) -> Result<(), String> {
                     };
                     for item in arr {
                         let Some(s) = item.as_str() else {
-                            return Err(format!("config 枚举字段 {} 的 default 含非字符串", field.key));
+                            return Err(format!(
+                                "config 枚举字段 {} 的 default 含非字符串",
+                                field.key
+                            ));
                         };
                         if !values.iter().any(|v| v == s) {
                             return Err(format!(
@@ -393,7 +403,10 @@ fn check_field(field: &ConfigField, seen: &[&str]) -> Result<(), String> {
                     }
                 } else {
                     let Some(s) = d.as_str() else {
-                        return Err(format!("config 枚举字段 {} 的 default 不是字符串", field.key));
+                        return Err(format!(
+                            "config 枚举字段 {} 的 default 不是字符串",
+                            field.key
+                        ));
                     };
                     if !values.iter().any(|v| v == s) {
                         return Err(format!(
@@ -411,7 +424,12 @@ fn check_field(field: &ConfigField, seen: &[&str]) -> Result<(), String> {
                     field.key
                 ));
             }
-            if field.values.is_some() || field.multiple || field.validate.is_some() || field.min.is_some() || field.max.is_some() {
+            if field.values.is_some()
+                || field.multiple
+                || field.validate.is_some()
+                || field.min.is_some()
+                || field.max.is_some()
+            {
                 return Err(format!(
                     "config 数组字段 {} 不能声明 values / multiple / validate / min / max",
                     field.key
@@ -423,7 +441,10 @@ fn check_field(field: &ConfigField, seen: &[&str]) -> Result<(), String> {
                 };
                 for item in arr {
                     if !item.is_string() {
-                        return Err(format!("config 数组字段 {} 的 default 含非字符串", field.key));
+                        return Err(format!(
+                            "config 数组字段 {} 的 default 含非字符串",
+                            field.key
+                        ));
                     }
                 }
                 if let Some(max) = field.max_items
@@ -578,7 +599,9 @@ pub fn check_value(field: &ConfigField, value: &Value) -> Result<(), String> {
                 {
                     return Err(format!(
                         "config 枚举字段 {} 最多 {} 项，收到 {}",
-                        field.key, max, arr.len()
+                        field.key,
+                        max,
+                        arr.len()
                     ));
                 }
                 for item in arr {
@@ -586,10 +609,7 @@ pub fn check_value(field: &ConfigField, value: &Value) -> Result<(), String> {
                         return Err(format!("config 枚举字段 {} 的数组含非字符串", field.key));
                     };
                     if !values.iter().any(|v| v == s) {
-                        return Err(format!(
-                            "config 枚举字段 {} 含未声明值：{}",
-                            field.key, s
-                        ));
+                        return Err(format!("config 枚举字段 {} 含未声明值：{}", field.key, s));
                     }
                 }
             } else {
@@ -613,7 +633,9 @@ pub fn check_value(field: &ConfigField, value: &Value) -> Result<(), String> {
             {
                 return Err(format!(
                     "config 数组字段 {} 最多 {} 项，收到 {}",
-                    field.key, max, arr.len()
+                    field.key,
+                    max,
+                    arr.len()
                 ));
             }
             for item in arr {
@@ -699,7 +721,10 @@ pub fn merge_values(
 }
 
 /// 目的：只保留与缺省值不同的项——配置升级后缺省值能继续生效。
-pub fn strip_defaults(decl: &ConfigDecl, values: &BTreeMap<String, Value>) -> BTreeMap<String, Value> {
+pub fn strip_defaults(
+    decl: &ConfigDecl,
+    values: &BTreeMap<String, Value>,
+) -> BTreeMap<String, Value> {
     let defaults = decl.default_values();
     values
         .iter()
@@ -799,9 +824,15 @@ mod tests {
     #[test]
     fn config_rejects_show_if_cycle() {
         let mut a = field("a", ConfigType::String);
-        a.show_if = Some(ShowIf { field: "b".to_string(), equals: json!("x") });
+        a.show_if = Some(ShowIf {
+            field: "b".to_string(),
+            equals: json!("x"),
+        });
         let mut b = field("b", ConfigType::String);
-        b.show_if = Some(ShowIf { field: "a".to_string(), equals: json!("y") });
+        b.show_if = Some(ShowIf {
+            field: "a".to_string(),
+            equals: json!("y"),
+        });
         let err = check_config(&decl(vec![a, b])).unwrap_err();
         assert!(err.contains("成环"), "{}", err);
     }
