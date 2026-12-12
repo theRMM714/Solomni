@@ -347,7 +347,7 @@ const STEPS = [
       const unit = ctx.proc.sh("cargo", unitArgs, undefined, { SOLOMNI_TEST_BIN: ctx.bin });
       // 内核独立 crate 的用例与主程序分开跑：内核不依赖业务替身，必须能单独验收。
       const kernelArgs = ["test", "--color", "never", "-p", "solomni-kernel", "--", "--nocapture"].concat(ctx.opts.serial ? ["--test-threads=1"] : []);
-      const kernel = ctx.proc.sh("cargo", kernelArgs);
+      const kernel = ctx.proc.sh("cargo", kernelArgs, undefined, { SOLOMNI_TEST_BIN: ctx.bin });
       const uc = parsers.cargoCounts(unit.out);
       const kc = parsers.cargoCounts(kernel.out);
       uc.passed += kc.passed;
