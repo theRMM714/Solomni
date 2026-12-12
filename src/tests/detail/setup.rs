@@ -313,7 +313,7 @@ fn posix_modes_stay_honest_and_report_fence_unsupported() {
     let err = fence::ensure(&root, &home, &mut |_| {}).expect_err("非 Windows 无机器级预授");
     assert!(err.contains("本平台"), "{err}");
     let err =
-        crate::kernel::detail::confine::machine_missing(&root).expect_err("非 Windows 无预授");
+        crate::kernel::detail::confine::machine_missing(&root, &[]).expect_err("非 Windows 无预授");
     assert!(err.contains("本平台"), "{err}");
 }
 
