@@ -6,7 +6,6 @@
 use crate::kernel::api::fence::FenceAuthority;
 use crate::presentation::cli::argv::Flags;
 use crate::presentation::faces::Faces;
-use crate::units::business::system::api::System;
 use std::sync::Arc;
 
 /// 目的：启动相交出来的装配结果——尾部只消费它，不再自己拼装。
@@ -14,7 +13,7 @@ pub(crate) struct Booted<'a> {
     /// 目的：入站面（CLI / Web / 命令行三处共用一份）。
     pub faces: Faces,
     /// 目的：系统维护面（命令行命令与转录相共用）。
-    pub system: &'a dyn System,
+    pub system: crate::units::business::system::service::SystemService,
     /// 目的：运行核心的句柄（允许工具级裁决卡）。
     pub handle: crate::units::business::runtime::api::Handle,
     /// 目的：围栏授权事实（Web 状态页读它）。
@@ -71,7 +70,8 @@ pub(crate) fn run(b: Booted<'_>) -> i32 {
             sandbox: b.flags.sandbox.clone(),
         };
         let words: Vec<&str> = b.flags.positionals.iter().map(String::as_str).collect();
-        return match crate::presentation::cli::shell::run_words(&b.faces, b.system, &words, &opts) {
+        return match crate::presentation::cli::shell::run_words(&b.faces, &b.system, &words, &opts)
+        {
             crate::presentation::cli::shell::Outcome::Done(code) => code,
             crate::presentation::cli::shell::Outcome::Web(port) => {
                 crate::entry::web::serve_web(
@@ -107,7 +107,7 @@ pub(crate) fn run(b: Booted<'_>) -> i32 {
             startup.clone(),
             b.flags.no_version_control,
             b.flags.sandbox.clone(),
-            b.system,
+            &b.system,
         ) {
             crate::presentation::cli::CliExit::Exit => break,
             crate::presentation::cli::CliExit::Web(port) => {
