@@ -1,0 +1,440 @@
+   Compiling syn v3.0.6
+   Compiling tokio v1.54.1
+   Compiling futures-task v0.3.34
+   Compiling slab v0.4.12
+   Compiling futures-util v0.3.34
+   Compiling serde_core v1.0.230
+   Compiling serde v1.0.230
+   Compiling synstructure v0.14.0
+   Compiling crossterm v0.29.0
+   Compiling serde_json v1.0.157
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling zerofrom v0.1.8
+   Compiling zerovec-derive v0.11.7
+   Compiling displaydoc v0.2.7
+   Compiling yoke v0.8.4
+   Compiling hyper v1.12.0
+   Compiling tokio-util v0.7.20
+   Compiling zerotrie v0.2.5
+   Compiling hyper-util v0.1.21
+   Compiling zerovec v0.11.9
+   Compiling tower v0.5.3
+   Compiling tokio-native-tls v0.3.1
+   Compiling tinystr v0.8.5
+   Compiling potential_utf v0.1.6
+   Compiling async-compression v0.4.51
+   Compiling icu_locale_core v2.4.0
+   Compiling icu_collections v2.4.0
+   Compiling hyper-tls v0.6.0
+   Compiling serde_derive v1.0.230
+   Compiling icu_provider v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling icu_normalizer v2.4.0
+   Compiling idna_adapter v1.2.2
+   Compiling idna v1.1.0
+   Compiling url v2.5.9
+   Compiling tower-http v0.6.11
+   Compiling reqwest v0.13.5
+   Compiling solomni-kernel v0.1.0 (D:\a\Solomni\Solomni\crates\kernel)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 34.09s
+     Running unittests src\lib.rs (target\debug\build\solomni-kernel/a162865340e9cec1\out\solomni_kernel-a162865340e9cec1.exe)
+
+running 194 tests
+test kernel::contracts::note::tests::severity_order_is_the_priority ... ok
+test kernel::contracts::note::tests::codes_are_stable_ascii_identifiers ... ok
+test kernel::contracts::view::tests::shell_view_needs_cwd_equal_home ... ok
+test kernel::contracts::note::tests::args_carry_data_not_text ... ok
+test kernel::contracts::view::tests::view_and_host_round_trip ... ok
+test kernel::detail::acl::windows::tests::callback_ace_keeps_the_offset_because_its_extra_data_follows_the_sid ... ok
+test kernel::detail::acl::windows::tests::higher_labels_with_no_write_up_block_the_container ... ok
+test kernel::detail::acl::windows::tests::inheritable_flags_require_both_directions ... ok
+test kernel::detail::acl::windows::tests::integrity_names_cover_the_known_levels ... ok
+test kernel::detail::acl::windows::tests::label_ace_is_found_after_other_sacl_entries ... ok
+test kernel::detail::acl::windows::tests::label_without_no_write_up_does_not_block_writes ... ok
+test kernel::detail::acl::windows::tests::low_label_does_not_block_the_container ... ok
+test kernel::detail::acl::windows::tests::malformed_sacl_is_reported_not_guessed_as_unlabeled ... ok
+test kernel::detail::acl::windows::tests::object_ace_identity_carries_the_guids ... ok
+test kernel::detail::acl::windows::tests::object_ace_skips_the_guids_it_declares ... ok
+test kernel::detail::acl::windows::tests::permission_kinds_are_allow_and_deny_only ... ok
+test kernel::detail::acl::windows::tests::standard_ace_puts_the_sid_right_after_the_mask ... ok
+test kernel::detail::acl::windows::tests::unknown_or_truncated_ace_is_refused_instead_of_guessed ... ok
+test kernel::detail::acl::windows::tests::unlabeled_object_is_the_writable_baseline ... ok
+test kernel::detail::confine::report::tests::a_channel_naming_an_unusable_target_is_no_channel ... ok
+test kernel::detail::confine::report::tests::an_unnamed_channel_is_never_adopted ... ok
+test kernel::detail::confine::report::tests::sink_without_channel_says_nothing ... ok
+test kernel::detail::confine::report::tests::reader_ignores_what_it_does_not_understand ... ok
+test kernel::detail::confine::report::tests::events_round_trip_through_one_line_each ... ok
+test kernel::detail::confine::tests::canonical_path_var_keeps_the_original_when_path_cannot_be_joined ... ok
+test kernel::detail::confine::tests::effective_paths_follows_platform_acl_step ... ok
+test kernel::detail::confine::tests::container_program_command_rewrites_only_path_shaped_programs ... ok
+test kernel::detail::confine::tests::install_dir_never_climbs_to_the_filesystem_root ... ok
+test kernel::detail::confine::tests::fence_job_round_trips_and_rejects_incomplete_json ... ok
+test kernel::detail::confine::tests::interpreter_roots_keep_both_sides_for_a_file_symlink ... ok
+test kernel::detail::confine::tests::canonical_path_var_resolves_junctions_to_real_dirs ... ok
+test kernel::detail::confine::tests::interpreter_roots_skip_a_dangling_reparse_parent ... ok
+test kernel::detail::confine::tests::interpreter_sites_resolves_without_pathext_and_with_quoted_path_entries ... ok
+test kernel::detail::confine::tests::node_commands_get_the_realpath_skip_and_nothing_else_does ... ok
+test kernel::detail::confine::tests::owner_lease_tells_sessions_apart ... ok
+test kernel::detail::confine::tests::platform_shell_is_not_string_spliced ... ok
+test kernel::detail::confine::tests::reconcile_summary_reports_every_outcome_without_silent_success ... ok
+test kernel::detail::confine::tests::selfcheck_injection_switch_reports_env_unavailable ... ok
+test kernel::detail::confine::tests::view_program_command_translates_programs_inside_the_root ... ok
+test kernel::detail::confine::tests::windows_program_separators_rewrites_only_the_program_name ... ok
+test kernel::detail::confine::windows::machine::tests::plan_covers_root_and_trusted_bases_only ... ok
+test kernel::detail::confine::windows::machine::tests::retire_candidates_take_only_machine_scope_aapp_shallow_first ... ok
+test kernel::detail::confine::tests::interpreter_roots_follow_a_reparse_point_to_the_real_root ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 首次为祖先链补权限（可能要几十秒）…
+[围栏] 首次为受保护根补权限（可能要几十秒）…
+[围栏] 已写权限 3 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-overlap-5764；S-1-15-2-1980833292-1396174816-1407923711-1510867621-2541881354-2735704622-2114069499 → D:\a\Solomni\Solomni\target\tmp\solomni-overlap-5764\private-wide；S-1-15-2-1980833292-1396174816-1407923711-1510867621-2541881354-2735704622-2114069499 → D:\a\Solomni\Solomni\target\tmp\solomni-overlap-5764\wide
+[围栏] 其中机器级授权 1 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+test kernel::detail::confine::tests::non_node_commands_carry_no_interpreter_switch ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+test kernel::detail::confine::tests::interpreter_sites_resolves_programs_but_not_data_files ... ok
+[围栏] 已写权限 2 处：S-1-15-2-1980833292-1396174816-1407923711-1510867621-2541881354-2735704622-2114069499 → D:\a\Solomni\Solomni\target\tmp\solomni-overlap-5764\private-narrow；S-1-15-2-1980833292-1396174816-1407923711-1510867621-2541881354-2735704622-2114069499 → D:\a\Solomni\Solomni\target\tmp\solomni-overlap-5764\narrow
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 已写权限 2 处：S-1-15-2-2722993080-744701803-3163156386-4038066901-2810572372-279295813-1864758019 → D:\a\Solomni\Solomni\target\tmp\solomni-overlap-5764\private-other；S-1-15-2-2722993080-744701803-3163156386-4038066901-2810572372-279295813-1864758019 → D:\a\Solomni\Solomni\target\tmp\solomni-overlap-5764\other
+test kernel::detail::confine::windows::tests::container::calls_of_one_lease_share_identity_and_release_together ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 已写权限 3 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\crates\kernel\target\temp-probe-5764；S-1-15-2-1070702367-2856383356-945574451-3111948884-247135230-275468901-1539186747 → D:\a\Solomni\Solomni\crates\kernel\target\temp-probe-5764\sandbox；S-1-15-2-1070702367-2856383356-945574451-3111948884-247135230-275468901-1539186747 → D:\a\Solomni\Solomni\crates\kernel\target\temp-probe-5764\leaf
+[围栏] 其中机器级授权 1 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+test kernel::detail::confine::windows::tests::container::container_has_a_writable_temp_dir ... ok
+[围栏] 首次为解释器目录补权限（可能要几十秒）…
+[围栏] 已写权限 8 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\.tools\toolchains\windows-x86_64\node\24.11.0\node-v24.11.0-win-x64；S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-loopback-probe-5764；S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp；S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target；S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni；S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni；S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a；S-1-15-2-3800717130-399253528-2519484750-4234025401-463354609-134287840-3567215400 → D:\a\Solomni\Solomni\target\tmp\solomni-loopback-probe-5764\leaf
+[围栏] 其中机器级授权 7 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+[围栏] 写权限完成：祖先链 19 秒
+[实测] 回环（exit=0）：host=ERR ETIMEDOUT
+self=CONNECTED
+test kernel::detail::confine::windows::tests::container::container_loopback_probe_host_and_self ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 首次为可信基座补权限（可能要几十秒）…
+[围栏] 已写权限 4 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-module-probe-5764\data\modules\m0；S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-module-probe-5764\modules；S-1-15-3-1024-1067514784-1527333260-39333148-3933323197-3470823400-543092768-4143665110-2585974070 → D:\a\Solomni\Solomni\target\tmp\solomni-module-probe-5764\data\modules\m0\userdata；S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-module-probe-5764\modules\m0
+[围栏] 其中机器级授权 4 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+Access is denied.
+test kernel::detail::confine::windows::tests::container::container_roundtrip_keeps_module_read_only_and_peer_unreachable ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 已写权限 2 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-roundtrip-probe-5764；S-1-15-2-2162420636-1531599109-1708962327-2875501243-178107621-3925392442-846353025 → D:\a\Solomni\Solomni\target\tmp\solomni-roundtrip-probe-5764\leaf
+[围栏] 其中机器级授权 1 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+[诊断] 同一叶子上的 cmd dir：exit=1 输出="Access is denied."
+test kernel::detail::confine::windows::tests::container::container_roundtrip_sees_leaf_but_not_parent_content ... ok
+[诊断] 解释器目录与程序文件都已有基线授权（能力 SID），核对台账（D:\a\Solomni\Solomni\.tools\toolchains\windows-x86_64\node\24.11.0\node-v24.11.0-win-x64）
+[围栏] 已写权限 4 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-node-probe-5764\data\modules\m0；S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-node-probe-5764\modules；S-1-15-2-1010168326-1836039922-4174333423-2433407757-2360668315-675431789-1213445078 → D:\a\Solomni\Solomni\target\tmp\solomni-node-probe-5764\data\modules\m0\userdata；S-1-15-2-1010168326-1836039922-4174333423-2433407757-2360668315-675431789-1213445078 → D:\a\Solomni\Solomni\target\tmp\solomni-node-probe-5764\modules\m0
+[围栏] 其中机器级授权 2 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+test kernel::detail::confine::windows::tests::container::container_runs_a_node_module_tool_with_realpath_skipped ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 已写权限 6 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\crates\kernel\target\probe-exec；S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\crates\kernel\target；S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\crates\kernel；S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\crates；S-1-15-2-2166281419-3698373971-1115972509-920573969-3584940348-4024586213-2279587545 → D:\a\Solomni\Solomni\crates\kernel\target\probe-exec\c-leaf；S-1-15-2-2166281419-3698373971-1115972509-920573969-3584940348-4024586213-2279587545 → D:\a\Solomni\Solomni\crates\kernel\target\probe-exec\d-leaf
+[围栏] 其中机器级授权 4 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+test kernel::detail::confine::windows::tests::container::container_runs_a_program_given_by_absolute_path ... ok
+test kernel::detail::confine::windows::tests::container::container_temp_dir_follows_gettemp2_layout ... ok
+[诊断] 解释器目录与程序文件都已有基线授权（能力 SID），核对台账（D:\a\Solomni\Solomni\.tools\toolchains\windows-x86_64\node\24.11.0\node-v24.11.0-win-x64）
+[围栏] 已写权限 2 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-two-proc-5764；S-1-15-2-3517974568-1968326089-1019983323-329751251-2499894673-3727273834-3923292526 → D:\a\Solomni\Solomni\target\tmp\solomni-two-proc-5764\leaf
+[围栏] 其中机器级授权 1 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+[实测] 同容器两进程回环（client exit=0）：CONNECTED
+test kernel::detail::confine::windows::tests::container::container_two_processes_in_one_container_share_loopback ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 已写权限 3 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-release-owner-5764；S-1-15-2-2589882248-1245667695-1945605733-1294063610-1454127303-3508517793-3923430757 → D:\a\Solomni\Solomni\target\tmp\solomni-release-owner-5764\private；S-1-15-2-2589882248-1245667695-1945605733-1294063610-1454127303-3508517793-3923430757 → D:\a\Solomni\Solomni\target\tmp\solomni-release-owner-5764\target
+[围栏] 其中机器级授权 1 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 已写权限 2 处：S-1-15-2-1903550727-2766287918-3198600220-1208625405-1813529673-2956587252-3473273544 → D:\a\Solomni\Solomni\target\tmp\solomni-release-owner-5764\private；S-1-15-2-1903550727-2766287918-3198600220-1208625405-1813529673-2956587252-3473273544 → D:\a\Solomni\Solomni\target\tmp\solomni-release-owner-5764\target
+test kernel::detail::confine::windows::tests::container::one_shot_release_only_removes_its_own_grant_and_profile ... ok
+[诊断] set-rec0-inh0：grant_ok=true 根ACE=true 子目录ACE=false 子文件ACE=false revoke_ok=true
+[诊断] tree-rec1-inh0：grant_ok=true 根ACE=true 子目录ACE=false 子文件ACE=false revoke_ok=true
+[诊断] tree-rec1-inh1：grant_ok=true 根ACE=true 子目录ACE=true 子文件ACE=true revoke_ok=true
+test kernel::detail::confine::windows::tests::grant::acl_write_flavours_are_probed_for_scope_and_readability ... ok
+test kernel::detail::confine::windows::tests::grant::can_write_dacl_accepts_a_directory_we_own ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 已写权限 2 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-clean-scope-5764；S-1-15-2-2995735065-1961299405-526938213-671394077-2101334045-3416416022-2598244556 → D:\a\Solomni\Solomni\target\tmp\solomni-clean-scope-5764\target
+[围栏] 其中机器级授权 1 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+test kernel::detail::confine::windows::tests::grant::clean_keeps_machine_scope_unless_full_cleanup_is_requested ... ok
+test kernel::detail::confine::windows::tests::grant::container_profile_follows_only_the_lease_and_agent ... ok
+test kernel::detail::confine::windows::tests::grant::existing_ace_must_cover_the_rights_we_need ... ok
+test kernel::detail::confine::windows::tests::grant::failed_write_keeps_preexisting_ace_and_never_says_rollback ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 已写权限 2 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-steps-5764；S-1-15-2-3325261686-3975918431-1438813496-1762797288-3026665273-1342510077-670476453 → D:\a\Solomni\Solomni\target\tmp\solomni-steps-5764\target
+[围栏] 其中机器级授权 1 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+test kernel::detail::confine::windows::tests::grant::fence_steps_only_cover_real_acl_writes ... ok
+test kernel::detail::confine::windows::tests::grant::grant_targets_include_parents_with_stat_only ... ok
+test kernel::detail::confine::windows::tests::grant::grant_targets_keep_module_read_only_and_cwd_read_only ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 已写权限 2 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-grant-probe-5764；S-1-15-2-264935393-1866552441-1908200265-3064294335-1453596893-3973534725-1334586528 → D:\a\Solomni\Solomni\target\tmp\solomni-grant-probe-5764\target
+[围栏] 其中机器级授权 1 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+test kernel::detail::confine::windows::tests::grant::grants_are_written_when_the_environment_allows_it ... ok
+test kernel::detail::confine::windows::tests::grant::inside_root_rejects_parent_escape_even_when_canonicalize_fails ... ok
+test kernel::detail::confine::windows::tests::grant::internet_client_capability_is_only_built_when_net_is_true ... ok
+[诊断] 解释器目录与程序文件都已有基线授权（能力 SID），核对台账（D:\a\Solomni\Solomni\.tools\toolchains\windows-x86_64\node\24.11.0\node-v24.11.0-win-x64）
+[围栏] 已写权限 1 处：S-1-15-2-2654891044-319459830-2676432192-2877293328-3461647413-2444736190-1153568312 → D:\a\Solomni\Solomni\target\tmp\solomni-interp-scope-5764
+test kernel::detail::confine::windows::tests::grant::interpreter_baseline_is_machine_scoped_and_survives_a_session_release ... ok
+[诊断] 产品根退役后 D:\a\Solomni\Solomni\target\test-scratch\kernel\retire-aapp\product：
+  type=0 flags=0x03 mask=0x00000080 inherited=false sid=S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892
+  type=0 flags=0x13 mask=0x001F01FF inherited=true sid=S-1-5-32-544
+  type=0 flags=0x13 mask=0x001F01FF inherited=true sid=S-1-5-18
+  type=0 flags=0x1B mask=0x10000000 inherited=true sid=S-1-3-0
+  type=0 flags=0x13 mask=0x001200A9 inherited=true sid=S-1-5-32-545
+  type=0 flags=0x12 mask=0x00000004 inherited=true sid=S-1-5-32-545
+  type=0 flags=0x12 mask=0x00000002 inherited=true sid=S-1-5-32-545
+
+test kernel::detail::confine::windows::tests::grant::legacy_aapp_machine_grants_retire_only_after_capability_is_in_place ... ok
+[诊断] 含对象 ACE 的文件 DACL D:\a\Solomni\Solomni\target\tmp\solomni-object-ace-probe-5764\data.txt：
+  type=5 flags=0x00 mask=0x001200A9 inherited=false sid=S-1-15-2-2267570621-3840055756-2320951677-1758702325-3609882083-4239594984-1739219733
+    object=112233445566778899AABBCCDDEEFF01 inherited_object=
+  type=0 flags=0x10 mask=0x001F01FF inherited=true sid=S-1-5-32-544
+  type=0 flags=0x10 mask=0x001F01FF inherited=true sid=S-1-5-18
+  type=0 flags=0x10 mask=0x001200A9 inherited=true sid=S-1-5-32-545
+
+[诊断] 对象 ACE 的身份：(5, "S-1-15-2-2267570621-3840055756-2320951677-1758702325-3609882083-4239594984-1739219733", 1179817, "112233445566778899AABBCCDDEEFF01", "")
+[诊断] 注入丢失后核对报出：[(5, "S-1-15-2-2267570621-3840055756-2320951677-1758702325-3609882083-4239594984-1739219733", 1179817, "112233445566778899AABBCCDDEEFF01", "")]
+test kernel::detail::confine::windows::tests::grant::object_ace_is_covered_by_the_write_then_equal_check ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 完整性标签挡写（D:\a\Solomni\Solomni\target\tmp\solomni-label-probe-5764\target）：这个目录带 Medium 完整性标签且不许向上写，容器令牌是 Low，DACL 授权再对也写不进
+[围栏] 已写权限 2 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-label-probe-5764；S-1-15-2-1110331072-1328044763-4140290166-3013830534-94703495-2893123549-3244985229 → D:\a\Solomni\Solomni\target\tmp\solomni-label-probe-5764\target
+[围栏] 其中机器级授权 1 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+test kernel::detail::confine::windows::tests::grant::prepare_reports_a_blocking_integrity_label ... ok
+test kernel::detail::confine::windows::tests::grant::profile_sweep_only_matches_our_prefix ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 已写权限 3 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-ro-probe-5764；S-1-15-2-1855200360-723289066-2549959691-1451699836-1030704272-729236993-1363120022 → D:\a\Solomni\Solomni\target\tmp\solomni-ro-probe-5764\target；S-1-15-2-1855200360-723289066-2549959691-1451699836-1030704272-729236993-1363120022 → D:\a\Solomni\Solomni\target\tmp\solomni-ro-probe-5764\ro-target
+[围栏] 其中机器级授权 1 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+test kernel::detail::confine::windows::tests::grant::read_only_grants_write_ro_aces_and_revoke_removes_them ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 已写权限 2 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-leftover-probe-5764；S-1-15-2-674554842-1666883045-2756466778-475075638-2429498607-3339640313-2561108994 → D:\a\Solomni\Solomni\target\tmp\solomni-leftover-probe-5764\leaf
+[围栏] 其中机器级授权 1 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+[诊断] 授权后父目录 D:\a\Solomni\Solomni\target\tmp\solomni-leftover-probe-5764：
+  type=0 flags=0x00 mask=0x00000080 inherited=false sid=S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892
+  type=0 flags=0x13 mask=0x001F01FF inherited=true sid=S-1-5-32-544
+  type=0 flags=0x13 mask=0x001F01FF inherited=true sid=S-1-5-18
+  type=0 flags=0x1B mask=0x10000000 inherited=true sid=S-1-3-0
+  type=0 flags=0x13 mask=0x001200A9 inherited=true sid=S-1-5-32-545
+  type=0 flags=0x12 mask=0x00000004 inherited=true sid=S-1-5-32-545
+  type=0 flags=0x12 mask=0x00000002 inherited=true sid=S-1-5-32-545
+
+[诊断] 授权后叶子 D:\a\Solomni\Solomni\target\tmp\solomni-leftover-probe-5764\leaf：
+  type=0 flags=0x03 mask=0x001701FF inherited=false sid=S-1-15-2-674554842-1666883045-2756466778-475075638-2429498607-3339640313-2561108994
+  type=0 flags=0x13 mask=0x001F01FF inherited=true sid=S-1-5-32-544
+  type=0 flags=0x13 mask=0x001F01FF inherited=true sid=S-1-5-18
+  type=0 flags=0x1B mask=0x10000000 inherited=true sid=S-1-3-0
+  type=0 flags=0x13 mask=0x001200A9 inherited=true sid=S-1-5-32-545
+  type=0 flags=0x12 mask=0x00000004 inherited=true sid=S-1-5-32-545
+  type=0 flags=0x12 mask=0x00000002 inherited=true sid=S-1-5-32-545
+
+[诊断] 撤权后父目录 D:\a\Solomni\Solomni\target\tmp\solomni-leftover-probe-5764：
+  type=0 flags=0x00 mask=0x00000080 inherited=false sid=S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892
+  type=0 flags=0x13 mask=0x001F01FF inherited=true sid=S-1-5-32-544
+  type=0 flags=0x13 mask=0x001F01FF inherited=true sid=S-1-5-18
+  type=0 flags=0x1B mask=0x10000000 inherited=true sid=S-1-3-0
+  type=0 flags=0x13 mask=0x001200A9 inherited=true sid=S-1-5-32-545
+  type=0 flags=0x12 mask=0x00000004 inherited=true sid=S-1-5-32-545
+  type=0 flags=0x12 mask=0x00000002 inherited=true sid=S-1-5-32-545
+
+[诊断] 撤权后叶子 D:\a\Solomni\Solomni\target\tmp\solomni-leftover-probe-5764\leaf：
+  type=0 flags=0x13 mask=0x001F01FF inherited=true sid=S-1-5-32-544
+  type=0 flags=0x13 mask=0x001F01FF inherited=true sid=S-1-5-18
+  type=0 flags=0x1B mask=0x10000000 inherited=true sid=S-1-3-0
+  type=0 flags=0x13 mask=0x001200A9 inherited=true sid=S-1-5-32-545
+  type=0 flags=0x12 mask=0x00000004 inherited=true sid=S-1-5-32-545
+  type=0 flags=0x12 mask=0x00000002 inherited=true sid=S-1-5-32-545
+
+test kernel::detail::confine::windows::tests::grant::revoke_leaves_no_container_ace_on_leaf_parents ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 已写权限 2 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-revoke-probe-5764；S-1-15-2-264935393-1866552441-1908200265-3064294335-1453596893-3973534725-1334586528 → D:\a\Solomni\Solomni\target\tmp\solomni-revoke-probe-5764\target
+[围栏] 其中机器级授权 1 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+test kernel::detail::confine::windows::tests::grant::revoke_removes_the_container_ace_from_the_given_roots ... ok
+test kernel::detail::confine::windows::tests::grant::shared_read_tree_is_a_workspace_target ... ok
+test kernel::detail::container::relay::tests::a_cyclic_or_broken_parent_chain_is_not_the_product_tree ... ok
+test kernel::detail::container::relay::tests::an_open_frame_carries_exactly_one_real_port ... ok
+test kernel::detail::container::relay::tests::an_unknown_listener_is_not_a_product_port ... ok
+test kernel::detail::container::relay::tests::frames_round_trip_in_write_order ... ok
+test kernel::detail::container::relay::tests::path_equality_follows_the_host_fact ... ok
+test kernel::detail::container::relay::tests::the_port_list_survives_the_command_line_round_trip ... ok
+test kernel::detail::container::relay::tests::the_port_list_takes_legal_ports_only ... ok
+test kernel::detail::container::relay::tests::this_process_always_runs_the_product_executable ... ok
+test kernel::detail::container::windows::relay::tests::a_port_listened_by_this_process_belongs_to_the_product ... ok
+test kernel::detail::container::windows::relay::tests::a_relay_listener_on_the_other_loopback_address_is_not_a_product_port ... ok
+test kernel::detail::container::windows::relay::tests::the_product_executable_counts_as_the_product_wherever_it_runs ... ok
+test kernel::detail::container::windows::tests::workspace_capability_name_is_stable_and_path_specific ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+test kernel::detail::cow::tests::clone_is_byte_faithful_or_leaves_nothing ... ok
+test kernel::detail::cow::tests::clone_of_a_missing_source_is_false ... ok
+test kernel::detail::fs::tests::a_batch_that_fails_partway_leaves_every_path_as_it_was ... ok
+test kernel::detail::fs::tests::a_dangling_link_is_not_inside_the_root ... ok
+test kernel::detail::fs::tests::a_root_that_does_not_exist_yet_is_still_a_boundary ... ok
+[围栏] 已写权限 7 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-shared-scope-5764\workspaces\w1\trees\w1；S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-shared-scope-5764\workspaces\w1\trees；S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-shared-scope-5764\workspaces\w1；S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-shared-scope-5764\workspaces；S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-shared-scope-5764；S-1-15-2-942865286-2824974494-774702529-3487975224-1319796137-2628964277-3917132882 → D:\a\Solomni\Solomni\target\tmp\solomni-shared-scope-5764\workspaces\w1\trees\w1\a；S-1-15-3-1024-1215153236-1851343557-2704206314-1914103752-335952112-277621892-524424877-3062130554 → D:\a\Solomni\Solomni\target\tmp\solomni-shared-scope-5764\workspaces\w1\work
+[围栏] 其中机器级授权 6 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 已写权限 1 处：S-1-15-2-1448572247-2931663246-1097860440-3729851116-2401327231-2466465297-790448310 → D:\a\Solomni\Solomni\target\tmp\solomni-shared-scope-5764\workspaces\w1\trees\w1\b
+test kernel::detail::confine::windows::tests::grant::shared_work_root_is_granted_once_for_the_workspace ... ok
+test kernel::detail::confine::windows::tests::grant::shell_cwd_gets_every_ancestor_stat_only ... ok
+test kernel::detail::fs::tests::one_batch_names_a_path_once ... ok
+test kernel::detail::host_probe::tests::file_stamp_reads_size_and_time_and_rejects_missing_paths ... ok
+test kernel::detail::fs::tests::a_stale_expect_never_lands ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 已写权限 4 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-base-scope-5764；S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-base-scope-5764\.tools；S-1-15-2-1594665043-855648471-3241458973-2127060101-600330289-1504887600-1118940341 → D:\a\Solomni\Solomni\target\tmp\solomni-base-scope-5764\private；S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-base-scope-5764\.tools\toolchain
+[围栏] 其中机器级授权 3 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+test kernel::detail::confine::windows::tests::grant::trusted_base_grants_are_machine_scope ... ok
+test kernel::detail::fs::tests::a_second_writer_on_the_same_path_waits_then_gives_up ... ok
+test kernel::detail::io::admit::tests::a_timeout_is_recorded_in_the_recent_events ... ok
+test kernel::detail::io::admit::tests::dropping_a_permit_returns_the_slot ... ok
+test kernel::detail::io::admit::tests::loopback_refuses_at_the_limit_and_releases_on_drop ... ok
+test kernel::detail::io::admit::tests::owner_budget_refuses_and_names_the_owner ... ok
+test kernel::detail::io::admit::tests::a_third_request_waits_for_a_free_slot ... ok
+test kernel::detail::io::env::tests::a_set_variable_round_trips_and_an_unset_one_is_none ... ok
+test kernel::detail::io::env::tests::the_temp_dir_exists ... ok
+test kernel::detail::io::net::loopback::tests::a_loopback_request_is_refused_with_503_at_the_limit ... ok
+test kernel::detail::io::net::loopback::tests::a_loopback_serves_with_its_own_port_and_stops ... ok
+test kernel::detail::io::net::loopback::tests::a_port_in_use_names_the_owner_purpose ... ok
+test kernel::detail::io::net::loopback::tests::an_oversized_body_is_refused_before_the_handler ... ok
+test kernel::detail::io::admit::tests::raising_the_limit_wakes_a_waiter ... ok
+test kernel::detail::io::net::tcp::tests::a_reserved_port_is_free_again_after_release ... ok
+test kernel::detail::io::admit::tests::a_cancelled_wait_returns_promptly ... ok
+test kernel::detail::io::net::tests::two_channels_share_one_tls_decision ... ok
+test kernel::detail::io::admit::tests::background_yields_to_a_queued_interactive_request ... ok
+test kernel::detail::ledger::windows::gate::tests::the_same_landing_gets_one_name ... ok
+[围栏] 授权台账落盘失败：fence.ledger.mkdir-failed(detail=Cannot create a file when that file already exists. (os error 183))
+test kernel::detail::ledger::windows::ledger_tests::journal_failure_blocks_the_acl_write ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 已写权限 2 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-journal-probe-5764；S-1-15-2-1305939566-2795906140-3486278646-240675135-70457279-2625151414-2164980557 → D:\a\Solomni\Solomni\target\tmp\solomni-journal-probe-5764\target
+[围栏] 其中机器级授权 1 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+test kernel::detail::ledger::windows::ledger_tests::journal_records_snapshot_and_grant_before_touching_acl ... ok
+test kernel::detail::ledger::windows::ledger_tests::ledger_catalog_and_per_item_disposal_keep_the_rest_untouched ... ok
+test kernel::detail::ledger::windows::ledger_tests::ledger_without_scope_field_loads_as_per_call ... ok
+test kernel::detail::ledger::windows::ledger_tests::machine_grant_has_no_owners_and_survives_reconcile ... ok
+test kernel::detail::ledger::windows::ledger_tests::machine_grant_rechecks_the_witness_before_skipping ... ok
+test kernel::detail::ledger::windows::ledger_tests::machine_target_is_only_the_ancestor_chain_shape ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[诊断] 授权落点不存在，跳过（D:\a\Solomni\Solomni\target\tmp\solomni-skip-probe-5764\missing）
+[围栏] 已写权限 2 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-skip-probe-5764；S-1-15-2-959678574-1263553220-28260690-3056301849-519866734-1056946667-3547169975 → D:\a\Solomni\Solomni\target\tmp\solomni-skip-probe-5764\target
+[围栏] 其中机器级授权 1 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+test kernel::detail::ledger::windows::ledger_tests::missing_grant_target_is_skipped_and_not_journaled ... ok
+test kernel::detail::ledger::windows::ledger_tests::owner_state_distinguishes_live_dead_and_unjudgeable ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 已写权限 2 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-reconcile-5764；S-1-15-2-2462522994-1593888198-1098224015-1859670797-595750780-3629657121-828679007 → D:\a\Solomni\Solomni\target\tmp\solomni-reconcile-5764\live
+[围栏] 其中机器级授权 1 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+test kernel::detail::ledger::windows::gate::tests::a_second_gate_waits_for_the_first ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 已写权限 1 处：S-1-15-2-2053483953-2196003603-2397360526-1747725544-2090524882-950985174-1612377575 → D:\a\Solomni\Solomni\target\tmp\solomni-reconcile-5764\stale
+test kernel::detail::ledger::windows::ledger_tests::reconcile_reclaims_dead_owners_and_keeps_live_ones ... ok
+test kernel::detail::ledger::windows::ledger_tests::reconcile_reports_ledger_less_profiles_without_deleting_them ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\system32）
+[围栏] 已写权限 2 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\tmp\solomni-reconcile-skip-5764；S-1-15-2-327722591-929688726-539429817-1209261150-719208570-65308890-1019556930 → D:\a\Solomni\Solomni\target\tmp\solomni-reconcile-skip-5764\target
+[围栏] 其中机器级授权 1 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+test kernel::detail::ledger::windows::ledger_tests::reconcile_skips_entries_without_ownership ... ok
+test kernel::detail::ledger::windows::ledger_tests::sweep_reclaims_orphan_package_ace_without_a_ledger ... ok
+test kernel::detail::ledger::windows::ledger_tests::write_then_restore_keeps_the_original_ace_set ... ok
+test kernel::detail::lock::tests::taking_a_lock_creates_its_missing_directory ... ok
+test kernel::detail::lock::tests::try_lock_answers_at_once_and_held_leaves_no_trace ... ok
+[fence.mech.broken] reason=install detail=：profile 写错
+test kernel::detail::process::tests::broken_mechanism_refuses_execution_instead_of_degrading ... ok
+test kernel::detail::process::tests::env_whitelist_drops_foreign_vars_and_moves_home_into_the_sandbox ... ok
+test kernel::detail::process::tests::fence_events_decide_the_receipt ... ok
+test kernel::detail::process::tests::fence_prep_handoff_is_read_once_and_reset_each_run ... ok
+test kernel::detail::process::tests::fence_run_policy_refuses_missing_requirements_until_degraded ... ok
+test kernel::detail::process::tests::fence_scope_is_declared_only_when_the_fence_held ... ok
+test kernel::detail::lock::tests::a_held_lock_times_out_and_is_free_after_release ... ok
+test kernel::detail::process::tests::machine_authority_flips_the_path_fence_without_rebuilding_the_mode ... ok
+fence.mech.unauthorized
+test kernel::detail::process::tests::missing_launcher_binary_is_reported_honestly ... ok
+fence.mech.unauthorized
+test kernel::detail::process::tests::real_node_tool_process_carries_the_realpath_skip ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Program Files\PowerShell\7）
+[围栏] 已写权限 3 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\test-scratch\kernel；S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\target\test-scratch；S-1-15-2-3653734433-3762239000-4244764251-534343231-554318529-2881837342-2446160727 → D:\a\Solomni\Solomni\target\test-scratch\kernel\proc-shell-pwsh
+[围栏] 其中机器级授权 2 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Program Files\PowerShell\7）
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32\WindowsPowerShell\v1.0）
+[围栏] 已写权限 1 处：S-1-15-2-3653734433-3762239000-4244764251-534343231-554318529-2881837342-2446160727 → D:\a\Solomni\Solomni\target\test-scratch\kernel\proc-shell-powershell
+test kernel::detail::process::tests::generated_shell_script_fails_on_unhandled_powershell_errors ... ok
+fence.mech.unauthorized
+test kernel::detail::process::tests::real_tool_process_does_not_inherit_foreign_env ... ok
+fence.mech.unauthorized
+test kernel::detail::io::net::tcp::tests::a_dead_peer_is_reported_before_the_budget_runs_out ... ok
+fence.mech.unauthorized
+test kernel::detail::io::net::tcp::tests::awaiting_a_port_that_nobody_serves_times_out_with_the_caller_word ... ok
+fence.mech.unauthorized
+test kernel::detail::process::tests::real_tool_process_runs_a_relative_program_path ... ok
+test kernel::detail::process::tests::real_tool_process_receives_stdin_json_and_reports_success ... ok
+test kernel::detail::process::tests::receipt_markers_are_structured_codes ... ok
+test kernel::detail::process::tests::run_to_end_refuses_over_owner_budget_and_names_the_owner ... ok
+test kernel::detail::process::tests::run_to_end_waits_for_a_free_process_slot ... ok
+test kernel::detail::process::tests::tool_process_refuses_over_owner_budget_and_names_the_owner ... ok
+test kernel::detail::process::tests::unauthorized_notice_fires_once_for_the_machine_step ... ok
+test kernel::detail::process::tests::unauthorized_notice_skips_a_runner_without_the_acl_step ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Windows\System32\WindowsPowerShell\v1.0）
+test kernel::detail::process::tests::real_shell_uses_powershell_utf8_exit_code_and_cleans_its_script ... ok
+test kernel::detail::process::windows::tests::app_exec_alias_needs_a_reparse_point_without_a_target_and_no_length ... ok
+test kernel::detail::process::windows::tests::explicit_override_wins_over_the_fact ... ok
+test kernel::detail::process::windows::tests::only_a_real_pwsh_is_chosen_and_alias_or_missing_falls_back ... ok
+[诊断] 解释器目录与程序文件都由系统基线覆盖（全应用包），跳过（C:\Program Files\PowerShell\7）
+[围栏] 已写权限 1 处：S-1-15-2-3653734433-3762239000-4244764251-534343231-554318529-2881837342-2446160727 → D:\a\Solomni\Solomni\target\test-scratch\kernel\proc-shell-cwd
+test kernel::detail::process::tests::real_tool_process_is_killed_on_timeout_and_reported ... ok
+test kernel::detail::procs::spawn::tests::a_stderr_line_decodes_as_utf8 ... ok
+test kernel::detail::procs::tests::assign_rejects_a_handle_without_the_rights ... ok
+test kernel::detail::procs::spawn::tests::a_started_daemon_is_recorded_drained_and_forgotten ... ok
+test kernel::detail::procs::tests::reconcile_drops_entries_whose_process_is_gone ... ok
+test kernel::detail::procs::tests::attach_reports_the_deadman_state_and_the_identity ... ok
+test kernel::detail::procs::tests::reconcile_never_kills_a_pid_whose_creation_time_differs ... ok
+test kernel::detail::procs::tests::reconcile_only_reports_an_entry_without_identity ... ok
+test kernel::detail::procs::tests::the_book_round_trips_through_disk ... ok
+[进程] 守门进程只在 macOS 上存在：Windows 走作业对象
+test kernel::detail::procs::tests::watchdog_serve_reports_unsupported_off_macos ... ok
+test kernel::detail::reveal::tests::command_maps_to_platform_file_manager_with_the_directory_as_argument ... ok
+test kernel::detail::reveal::tests::missing_path_and_plain_file_are_rejected_before_spawn ... ok
+test kernel::detail::service::tests::a_resident_marker_is_findable_in_its_command_line ... ok
+test kernel::detail::service::tests::a_resident_marker_without_an_agent_still_exists ... ok
+test kernel::detail::service::windows::tests::an_unfenced_service_does_not_prepare_the_fence ... ok
+test kernel::detail::procs::tests::reconcile_reclaims_a_leftover_it_identifies_by_creation_time ... ok
+test kernel::detail::unpack::tests::extracts_plain_tar_and_tar_gz ... ok
+test kernel::detail::unpack::tests::extracts_zip_and_strips_leading_dir ... ok
+test kernel::detail::unpack::tests::extracts_tar_xz ... ok
+test kernel::detail::unpack::tests::unknown_suffix_is_refused ... ok
+test kernel::domain::hash::tests::chunked_updates_match_one_shot ... ok
+test kernel::detail::unpack::tests::symlink_entries_are_materialized ... ok
+test kernel::domain::name::tests::label_allows_dir_illegal_names_but_rejects_empty_and_control ... ok
+test kernel::domain::name::tests::suffix_probe_skips_every_taken_name ... ok
+test kernel::domain::name::tests::validation_rejects_bad_dir_names_and_names_the_subject ... ok
+test kernel::domain::platform::tests::executable_suffix_matches_platform ... ok
+test kernel::domain::platform::tests::host_path_compare_follows_platform_case_rules ... ok
+test kernel::domain::receipt::tests::empty_streams_do_not_leave_blank_lines ... ok
+test kernel::domain::receipt::tests::end_notes_map_to_the_severity_table ... ok
+test kernel::domain::receipt::tests::long_output_is_handed_over_whole ... ok
+test kernel::domain::receipt::tests::payload_carries_only_process_output_and_the_stderr_section ... ok
+test kernel::domain::hash::tests::sha256_matches_standard_vectors ... ok
+test kernel::detail::process::tests::real_windows_shell_writes_relative_files_in_its_private_cwd ... ok
+[围栏] 已写权限 2 处：S-1-15-3-1024-2951083820-3801417277-1959969226-3077295246-350581633-2893898559-3475184837-4612892 → D:\a\Solomni\Solomni\.tools\toolchains\windows-x86_64\node\24.11.0\node-v24.11.0-win-x64；S-1-15-2-3653734433-3762239000-4244764251-534343231-554318529-2881837342-2446160727 → D:\a\Solomni\Solomni\target\test-scratch\kernel\proc-tools-fence-blocked
+[围栏] 其中机器级授权 1 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）
+[探针] 本机解释器目录授得进（构造不出"授不上"这一态）：真机探针跳过（不静默当作通过）
+test kernel::detail::process::tests::unwritable_interpreter_dir_never_silently_runs_unfenced ... ok
+
+test result: ok. 194 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 28.60s
+
+   Doc-tests solomni_kernel
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
