@@ -14,5 +14,3 @@ pub(crate) use windows::*;
 mod other;
 #[cfg(not(windows))]
 pub use other::interpreter_dir_usable;
-#[cfg(not(windows))]
-pub(crate) use other::*;
