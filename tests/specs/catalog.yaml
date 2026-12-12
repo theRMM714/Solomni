@@ -37,6 +37,9 @@ cases:
   - id: cargo/tests::config
     tier: T1
     note: 模块配置：缺省合并、只存差异、秘密字段拒收、重置与手工文件
+  - id: cargo/tests::web_search
+    tier: T1
+    note: 联网检索工具：本地 mock 服务下的成功 / 401 / 缺参数 / 响应缺 results
   - id: cargo/tests::secrets
     tier: T1
     note: 隐秘字段：声明视图、置值、注入项与回执脱敏
