@@ -1170,10 +1170,7 @@ fn real_shell_reports_chinese_and_exit_code() {
         out.output
     );
     let body = crate::kernel::domain::render::render_receipt(&out.output, &out.notes);
-    assert!(
-        body.contains("[shell] 退出码 3"),
-        "模型通道要看到状态：{body}"
-    );
+    assert!(body.contains("shell.exit"), "模型通道要看到稳定码：{body}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
