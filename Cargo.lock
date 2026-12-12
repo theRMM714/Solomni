@@ -1534,8 +1534,11 @@ version = "0.1.0"
 dependencies = [
  "crossterm",
  "flate2",
+ "libc",
  "lzma-rust2",
  "reqwest",
+ "rustls",
+ "rustls-platform-verifier",
  "ruzstd",
  "serde",
  "serde_json",
