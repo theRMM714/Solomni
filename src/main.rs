@@ -914,75 +914,19 @@ fn main() {
         log.warn("main::residents", &residents_step.problems());
     }
 
-    // 工具级确认要有地方被作答：网页有裁决卡，CLI 在生成中就地按选项答——两边都接上了。
-    handle.allow_tool_cards();
-    // 启动目录当外部工作区：整趟只判一次，命令行的会话与转录中心里开的会话都用它。
-    let startup = presentation::cli::startup_workspace(&faces, flags.no_workspace);
-    // 命令行上点名了一条转录相命令或模块工具：与转录中心走同一处分派，跑完就退。
-    if !flags.positionals.is_empty() {
-        let opts = presentation::cli::shell::Opts {
-            json: flags.json,
-            help: flags.help,
-            version: flags.version,
-            interactive: false,
-            web_port: flags.port.unwrap_or(presentation::web::DEFAULT_PORT),
-            workspace: startup.workspace,
-            workspace_skip: startup.skip,
-            no_version_control: flags.no_version_control,
-            sandbox: flags.sandbox.clone(),
-        };
-        let words: Vec<&str> = flags.positionals.iter().map(String::as_str).collect();
-        let code = match presentation::cli::shell::run_words(&faces, &system, &words, &opts) {
-            presentation::cli::shell::Outcome::Done(code) => code,
-            presentation::cli::shell::Outcome::Web(port) => {
-                entry::web::serve_web(
-                    faces.clone(),
-                    port,
-                    &fence_report,
-                    Some(Arc::clone(&authority)),
-                );
-                0
-            }
-            presentation::cli::shell::Outcome::Exit => 0,
-        };
-        lease.release_now();
+    // 之后的命令行 / Web / CLI 三段由 entry::boot_tail 消费这一份装配结果。
+    let code = entry::boot_tail::run(entry::boot_tail::Booted {
+        faces,
+        system: &system,
+        handle,
+        authority,
+        fence_report,
+        flags: &flags,
+    });
+    lease.release_now();
+    if code != 0 {
         std::process::exit(code);
     }
-    if web {
-        entry::web::serve_web(
-            faces,
-            flags.port.unwrap_or(presentation::web::DEFAULT_PORT),
-            &fence_report,
-            Some(Arc::clone(&authority)),
-        );
-    } else {
-        // CLI 里输入 web 可直接转入 Web，无需重启进程（入站面可克隆，两份呈现共用同一个核心）。
-        // 在 Web 里按 Ctrl+C = **回到 CLI**（web::serve 收到中断就正常返回）；在 CLI 提示符下再按 = 退出。
-        loop {
-            match presentation::cli::run(
-                faces.clone(),
-                presentation::web::DEFAULT_PORT,
-                flags.plain,
-                !flags.no_anim,
-                startup.clone(),
-                flags.no_version_control,
-                flags.sandbox.clone(),
-                &system,
-            ) {
-                presentation::cli::CliExit::Exit => break,
-                presentation::cli::CliExit::Web(port) => {
-                    entry::web::serve_web(
-                        faces.clone(),
-                        port,
-                        &fence_report,
-                        Some(Arc::clone(&authority)),
-                    );
-                }
-            }
-        }
-    }
-    // 正常退出与 panic 展开都由 `lease` 的 Drop 注销本 pid 的登记；Ctrl+C / 关窗 / 注销 / 关机
-    // 由分配时装上的控制台钩子先撤（见 `view_drive_begin`）；只有强杀来不及跑，残留交给下次启动清扫。
 }
 
 /// 目的：启动相提问的读侧——交互时问终端要一行，非交互仍读 stdin。
