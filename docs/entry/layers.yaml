@@ -21,4 +21,7 @@ assembly: 2
 web: 2
 
 # 第 3 段 编排层：只串流程，不判定也不装配
-main: 3
+boot_tail: 3
+
+# 第 4 段 组合根：装配之后只调用 boot_tail，不再自己做流程
+main: 4
