@@ -20,7 +20,7 @@
 
 - 经 `::api` 用到：`runtime`（`RuntimeOps` / `ActionOps` / `LogOps`）、`work`（`WorkOps`）、`turn`（`TurnOps`）、`modules` / `registry` / `vm_tools`（经 `Faces` 字段）。
 - 谁在用我：（无——流程终点，没有下游业务依赖本层）
-- 分层依据：见 [layers.md](../architecture/layers.md)（`cli/` + `web/` 一行）。
+- 分层依据：见 [direction.md](../architecture/direction.md)（`cli/` + `web/` 一行）。
 
 ## 一、它不是业务单元
 
@@ -29,7 +29,7 @@
 
 ## 二、每屏入站面清单（inbound.yaml）
 
-- **唯一权威**：[inbound.yaml](inbound.yaml)。每一屏（一个 `.rs`）登记它能取哪几个单元（`work`、`catalog/registry` 这种粒度，与 [layers.yaml](../architecture/layers.yaml) 的顶层单元对齐）；**没有登记的屏 = 这一屏不直接取能力**，只吃 `Faces` 的字段。
+- **唯一权威**：[inbound.yaml](inbound.yaml)。每一屏（一个 `.rs`）登记它能取哪几个单元（`work`、`catalog/registry` 这种粒度，与 [units.yaml](../architecture/units.yaml) 的顶层单元对齐）；**没有登记的屏 = 这一屏不直接取能力**，只吃 `Faces` 的字段。
 - **双向比对**：`tests/gates/structure/presentation-inbound.js`（T0 结构审查）把清单与源码对两遍——源码取了清单外的单元报「入站面外溢」，清单登记了源码没取报「清单过期」。要放行新依赖，改清单，不改门禁。
 - **同层不许互相依赖**：呈现层内部只能向上取根（`src/presentation.rs`、`faces.rs`、`signal.rs`、`cli.rs`、`web.rs`）；兄弟文件之间互相 `use` 一律失败（同层有边就是将来成环的入口）。现状是干净星形：两个渠道入口 + 面袋 + 两渠道共用的进程级 Ctrl+C（`signal.rs`），其它屏都只取根。
 - **不替代**依赖方向门禁：[dependency.js](../../tests/gates/structure/dependency.js) 管「只能经 `::api`」，这张表管「能经**哪几个** `::api`」——两层判据各管一件事。

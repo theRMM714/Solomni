@@ -2,13 +2,13 @@
 
 > 定位：产品盘面的唯一书写处——安装根与数据根的分界、介质名与介质内子路径都在这里拼。
 > 效力：规范｜核对：2026-12-12｜依据：`src/units/pure/layout/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)；分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)。
 
 ## 管什么 / 不管什么
 
 - 管：介质名常量（`DATA` / `HOME` / `STATE` / `LOGS` / `SESSION` / `WORKSPACES` / `VM` / `MODULES` / `RUNTIMES` / `BIN` / `PROMPTS` / `SYSTOOLS` / `LOCALES` / `GUEST_SPEC`）与由安装根派生的访问器（`data` / `home` / `state` / `locks` / `logs` / `session` / `workspaces` / `vm` / `modules_data` / `runtimes` / `modules_src` / `bin` / `prompts` / `systools` / `locales` / `guest_spec`）。
 - 不管：介质里装什么、谁在什么时机建它们（归属方在各自的资源单元）；内核不认识任何产品路径。
-- 不管：IO。纯路径拼接，环 1 判据见 [layers.md](../architecture/layers.md) 的 H2。
+- 不管：IO。纯路径拼接，纯单元判据见 [direction.md](../architecture/direction.md) 的「`pure` 的内容判据」。
 
 ## 入站契约与状态归属
 
@@ -18,7 +18,7 @@
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
-- 经 `::api` 用到：无（环 1，只依赖标准库）。
+- 经 `::api` 用到：无（`pure`，只依赖标准库）。
 - 谁在用我：`main` / `entry` / `guard`、`assets` / `content` / `home` / `sessions` / `vmstore`、`catalog` / `maintenance` / `provision` / `sandbox` / `system` / `viewdrive` / `workspace`。
 
 ## 一、为什么从 kernel 搬出来

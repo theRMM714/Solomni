@@ -2,7 +2,7 @@
 
 > 定位：纯领域——系统工具保留名常量与内置 / 执行 / 自由格式判定。
 > 效力：规范｜核对：2026-12-05｜依据：`src/units/pure/tool_names/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
 
 ## 管什么 / 不管什么
 
@@ -22,7 +22,7 @@
 
 ## 改动本单元时必须同步
 
-- 保留名增删或谓词改动 → `src/units/pure/tool_names/domain/names.rs` 的内联穷举测试；各消费方经 `::api` 的引用；`layers.yaml` 的环归属。
+- 保留名增删或谓词改动 → `src/units/pure/tool_names/domain/names.rs` 的内联穷举测试；各消费方经 `::api` 的引用；`units.yaml` 的环归属。
 - 保留名是模块工具不得占用的名单 → `src/tests/modules.rs` 的 `module_tools_may_not_take_builtin_names`。
 
 ## 本目录

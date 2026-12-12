@@ -125,4 +125,45 @@ function gapPaths() {
   return problems;
 }
 
-module.exports = { parsers, outside, rootPaths, gapPaths };
+/** 单元方向判据（闭包 B/C）的自测：它是一条**否定式**检查——闭包一漏就越界静默通过，
+ *  所以每条规则各钉一次：B 直接命中 / B 传递命中 / C 直接命中 / C 传递命中 /
+ *  合法图零命中 / 同种类成环不判（成环归 dependency.js，这里只保证不死循环）。 */
+function unitDirection() {
+  const problems = [];
+  const { directionProblems } = require("./units.js");
+  const edges = (pairs) => {
+    const out = new Map();
+    for (const [from, to] of pairs) out.set(from + ">" + to, { file: "（自测夹具）", refs: 1, forward: false });
+    return out;
+  };
+  const kinds = (obj) => new Map(Object.entries(obj));
+  const cases = [
+    ["B 直接命中", { a: "pure", b: "mechanism" }, [["a", "b"]], true],
+    ["B 传递命中", { a: "pure", b: "pure", c: "mechanism" }, [["a", "b"], ["b", "c"]], true],
+    ["C 直接命中", { a: "mechanism", b: "usecase" }, [["a", "b"]], true],
+    ["C 传递命中", { a: "mechanism", b: "mechanism", c: "usecase" }, [["a", "b"], ["b", "c"]], true],
+    ["合法图零命中", { a: "usecase", b: "mechanism", c: "pure" }, [["a", "b"], ["a", "c"], ["b", "c"]], false],
+  ];
+  for (const [name, k, pairs, want] of cases) {
+    let got;
+    try {
+      got = directionProblems(kinds(k), edges(pairs));
+    } catch (e) {
+      problems.push("单元方向自测跑不起来（" + name + "）：" + e.message);
+      continue;
+    }
+    if ((got.length > 0) !== want) problems.push("单元方向自测不符（" + name + "）：期望" + (want ? "判红" : "判绿") + "，实得 " + JSON.stringify(got));
+  }
+  // 成环不在这里报（那是 structure/dependency 的强连通分量），但也不许把门禁卡死。
+  let cyclic;
+  try {
+    cyclic = directionProblems(kinds({ a: "mechanism", b: "mechanism" }), edges([["a", "b"], ["b", "a"]]));
+  } catch (e) {
+    problems.push("单元方向自测跑不起来（同种类成环）：" + e.message);
+    cyclic = null;
+  }
+  if (cyclic && cyclic.length) problems.push("单元方向自测不符（同种类成环）：成环不归这里判，实得 " + JSON.stringify(cyclic));
+  return problems;
+}
+
+module.exports = { parsers, outside, rootPaths, gapPaths, unitDirection };

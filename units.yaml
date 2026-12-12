@@ -1,0 +1,61 @@
+# 单元表：架构地位的唯一权威。一行一个单元，只写它的种类，不写层号。
+#
+# 种类回答「这个单元能依赖谁」，它是单元的事实，不是按依赖深度算出来的名次：
+# - pure      无 IO、无状态、无端口、可穷举测试；必须住在 src/units/pure/，与目录双向一致；
+# - mechanism 有状态或与外界打交道的单元，被用例编排；
+# - usecase   一条流程就是一个用例，位于单元图的顶层。
+#
+# 方向判据（tests/gates/structure/units.js，零豁免）：
+# - 闭包 B：pure 单元的依赖闭包只含 pure 单元；
+# - 闭包 C：mechanism 单元的依赖闭包不含 usecase 单元；
+# - 内容：pure 单元不得出现 IO、ports/、可变全局，只准依赖 kernel 的纯契约值；
+# - 成环由 tests/gates/structure/dependency.js 的强连通分量判（本表不重复报环）。
+#
+# kernel 是 crate 不是单元：它不入本表，方向由 Cargo 强制（crates/kernel 不依赖 solomni）。
+# 新增单元先在这里登记种类；改种类必须在 PR 说明理由，门禁不接受「声明 == 按依赖重算」。
+
+# pure 纯
+boot: pure
+exec_model: pure
+layout: pure
+permission: pure
+receipt: pure
+registry_model: pure
+taskchain: pure
+tool_names: pure
+
+# mechanism 状态与机制
+agentloop: mechanism
+assets: mechanism
+catalog: mechanism
+content: mechanism
+home: mechanism
+i18n: mechanism
+llm: mechanism
+prompt: mechanism
+provision: mechanism
+residents: mechanism
+sandbox: mechanism
+session_model: mechanism
+sessions: mechanism
+terminal: mechanism
+tools: mechanism
+transcript: mechanism
+turn_state: mechanism
+versions: mechanism
+viewdrive: mechanism
+vm: mechanism
+vmstore: mechanism
+workbench: mechanism
+workspace: mechanism
+
+# usecase 用例
+collab: usecase
+conversation: usecase
+lifecycle: usecase
+maintenance: usecase
+proxy: usecase
+runtime: usecase
+system: usecase
+turn: usecase
+work: usecase

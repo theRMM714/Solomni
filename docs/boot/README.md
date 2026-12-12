@@ -2,7 +2,7 @@
 
 > 定位：启动相**顺序的唯一声明处**——哪些阶段、先后怎么排、单步失败怎么收。
 > 效力：规范｜核对：2026-12-12｜依据：`src/units/pure/boot/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)；分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)。
 
 ## 管什么 / 不管什么
 
@@ -18,7 +18,7 @@
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
-- 经 `::api` 用到：无（环 1，只依赖标准库）。
+- 经 `::api` 用到：无（`pure`，只依赖标准库）。
 - 谁在用我：`src/main.rs`。
 
 ## 一、为什么单独成单元

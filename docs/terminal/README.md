@@ -2,7 +2,7 @@
 
 > 定位：宿主程序与用户之间的**行编辑语义**——按键、光标、补全与历史；终端设备事实在内核的 tty 原语。
 > 效力：规范｜核对：2026-12-12｜依据：`src/units/business/terminal/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)；分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)。
 
 ## 管什么 / 不管什么
 
@@ -19,7 +19,7 @@
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
-- 经 `::api` 用到：无（环 2，只依赖标准库）。
+- 经 `::api` 用到：无（`mechanism`，只依赖标准库）。
 - 谁在用我：`presentation/cli`（输入框）。
 
 ## 一、为什么独立成单元

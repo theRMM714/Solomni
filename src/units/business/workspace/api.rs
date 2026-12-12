@@ -2,7 +2,7 @@
 //! 管：`Workspace` 用例 trait（记录、共享区寻址、会话树布局，以及建 / 加入 / 清点 / 删工作区）、
 //!   席的工作面组装（`seat_benches` 与它的参数对象）、共享区归属规则（`edit_of` / `edit_params` / `scope_from`）、
 //!   @ 改写用的引用根（`ref_roots`）、外部根策略（`roots`）。
-//! 不管：工作面本身的形状与寻址语义（环 2 契约单元 `workbench`）；版本化用例（`versions`）；落盘机制（`detail/`）。
+//! 不管：工作面本身的形状与寻址语义（`mechanism` 契约单元 `workbench`）；版本化用例（`versions`）；落盘机制（`detail/`）。
 //! 联动：实现见 `service.rs`；`tools` / `agentloop` 只认 `workbench` 的形状，`turn` 用本面组装每席的工作面。
 
 /// 目的：工作区实体（`workspace.yaml` 的形状）——会话按 `id` 引用工作区，呈现层按它渲染。

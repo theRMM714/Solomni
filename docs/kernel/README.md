@@ -2,7 +2,7 @@
 
 > 定位：没有领域语义的机制库；不是层，是依赖图最底层的地基。
 > 效力：规范｜核对：2026-12-10｜依据：`crates/kernel/src/kernel/api.rs`、`crates/kernel/src/kernel/detail/io/admit.rs`、`docs/kernel/mechanisms.yaml`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；机制与机制之间的层号在 `docs/kernel/mechanisms.yaml`（门禁 `tests/gates/structure/kernel-mechanisms.js`），分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；机制与机制之间的层号在 `docs/kernel/mechanisms.yaml`（门禁 `tests/gates/structure/kernel-mechanisms.js`），分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
 
 ## 管什么 / 不管什么
 
@@ -11,7 +11,7 @@
 - 管：**内容指纹**（`hash`：SHA-256 增量实现，`content_hash` / `Sha256` / `is_content_hash`）——版本化、工具读写、运行包与素材指纹共用同一份。
 - 管：**路径桥**（`path_bridge`：`PathBridge` / `PathDialect`）——宿主路径与客机路径互译，虚拟机的路径书写与宿主的视图路径共用同一份。
 - 管：**字符设备事实**（`tty`：`is_tty` / `size` / `is_dumb`）——本进程的 stdio 是不是终端、多大、是否 `TERM=dumb`；只回答事实，raw mode 与绘制留在呈现层。
-- 管：**端口载荷形状**（`contracts`：`ToolOutcome` / `Ask`）与路径的对外书写形式；其余跨层共享形状归环 1 单元（`Side` / `TargetSpec` / `JobState` 在 `exec_model`）。
+- 管：**端口载荷形状**（`contracts`：`ToolOutcome` / `Ask`）与路径的对外书写形式；其余跨层共享形状归 `pure` 单元（`Side` / `TargetSpec` / `JobState` 在 `exec_model`）。
 - 管：**外部进程执行**——一次性的 `ProcessRunner` 与长驻的 `SessionHost`；围栏裁决经 `FenceGate` 原样转交，机制不解释裁决的业务变体。
 - 管：**长驻子进程的账与回收**（`procs`）。
 - 管：**围栏机制**（`confine`）——可达范围、出站网络、进程树、平台实现与 Windows 授权台账。
@@ -172,7 +172,7 @@
 - 当前 38 个机制、12 层，读到顶的顺序是 `detail/launch`（5）→ `detail/container`（6）→ `detail/acl`（7）→ `detail/ledger`（8）→ `detail/confine`（9）→ `detail/process`（10）→ `detail/session`（11）：越往上越是装配别人的机制。
 - 围栏这一族按职责切成五个机制，每个只依赖下一层：`launch`（命令怎么起：PATH 解析、环境白名单、程序名改写）、`container`（容器身份与容器内拉起）、`acl`（逐路径改 DACL、读完整性标签）、`ledger`（授权台账与按条回收）、`confine`（编排：授权→执行→收尾，平台后端的策略判据）。
 - 动过一条边就 `node tests/gates/structure/kernel-mechanisms.js --write` 重算全表；不想抬层就消掉那条边。层级理由写在 diff 里，不在散文里。
-- 粒度区别：单元（`layers.yaml`）按业务用例切、可以互相调用对方的 `api`；机制（本表）没有业务语义、只许单向。机制不因调用方多就升格成单元。
+- 粒度区别：单元（`units.yaml`）按业务用例切、可以互相调用对方的 `api`；机制（本表）没有业务语义、只许单向。机制不因调用方多就升格成单元。
 - 第五条判据：内核内部只走机制路径，不经 `api` 面（见「六、对外面」）。
 
 ## 六、对外面（`api/`）

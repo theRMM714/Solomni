@@ -1,8 +1,8 @@
 # turn_state（回合状态与裁决机制）
 
-> 定位：回合状态与裁决机制——在世表与运行态、裁决队、流程插件契约与工厂、提问桥、落盘与队列两个端口面（环 2）。
+> 定位：回合状态与裁决机制——在世表与运行态、裁决队、流程插件契约与工厂、提问桥、落盘与队列两个端口面（`mechanism`）。
 > 效力：规范｜核对：2026-11-28｜依据：`src/units/business/turn_state/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
 
 ## 管什么 / 不管什么
 
@@ -29,9 +29,9 @@
 ## 一、为什么是独立单元
 
 - 回合状态与流程契约原本摊在 `turn`（4.4k 行）与 `conversation/session` 两处：`runtime`、`lifecycle`、`work` 三方都要读在世表与运行态，于是三个用例单元互相依赖、并反向依赖 `turn`。
-- 拆出来以后：**状态与契约**在环 2，所有用例（`turn` / `runtime` / `lifecycle` / `work`）都只向下；「一个单元依赖多个单元」变成「大家都依赖同一份状态与契约」。
-- 为什么是环 2 而不是环 1：持跨回合状态、等用户回答（`Condvar` + 队列）、按端口驱动（落盘与裁决），不满足 H2 的「无 IO、无状态、无端口」。
-- 为什么不把驱动一起搬：驱动要认识生成线程、命令队列与事件台（`turn` / `runtime` 的用例），搬进来会让环 2 反向依赖环 3。
+- 拆出来以后：**状态与契约**在 `mechanism`，所有用例（`turn` / `runtime` / `lifecycle` / `work`）都只向下；「一个单元依赖多个单元」变成「大家都依赖同一份状态与契约」。
+- 为什么是 `mechanism` 而不是 `pure`：持跨回合状态、等用户回答（`Condvar` + 队列）、按端口驱动（落盘与裁决），不满足纯单元判据的「无 IO、无状态、无端口」。
+- 为什么不把驱动一起搬：驱动要认识生成线程、命令队列与事件台（`turn` / `runtime` 的用例），搬进来会让 `mechanism` 反向依赖 `usecase`。
 
 ## 改动本单元时必须同步
 

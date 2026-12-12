@@ -2,8 +2,8 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "Solomni 单元分层",
-    "subtitle": "会话驱动的单一二进制：入口装配 → 屏面 → 环 3 用例 → 环 2 状态与机制 → 环 1 纯 → 环 0 内核",
+    "title": "Solomni 单元种类",
+    "subtitle": "会话驱动的单一二进制：入口装配 → 屏面 → 用例 → 状态与机制 → 纯 → kernel",
     "output": "docs/architecture/overview.html",
     "quality_profile": "showcase",
     "locale": "zh-CN",
@@ -36,7 +36,7 @@
           "path": "src/entry/"
         },
         {
-          "path": "layers.yaml"
+          "path": "units.yaml"
         }
       ]
     },
@@ -53,29 +53,29 @@
       ]
     },
     {
-      "id": "ring3",
+      "id": "usecase",
       "type": "backend",
-      "label": "环 3 用例",
+      "label": "usecase · 用例",
       "sublabel": "9 个单元",
       "tag": "collab · turn · work · runtime · system",
       "sources": [
         {
-          "path": "layers.yaml"
+          "path": "units.yaml"
         },
         {
-          "path": "docs/architecture/layers.md"
+          "path": "docs/architecture/direction.md"
         }
       ]
     },
     {
-      "id": "ring2",
+      "id": "mechanism",
       "type": "backend",
-      "label": "环 2 状态与机制",
-      "sublabel": "20 个单元",
+      "label": "mechanism · 状态与机制",
+      "sublabel": "23 个单元",
       "tag": "agentloop · tools · llm · workspace · vm",
       "sources": [
         {
-          "path": "layers.yaml"
+          "path": "units.yaml"
         },
         {
           "path": "src/units/business/"
@@ -83,24 +83,24 @@
       ]
     },
     {
-      "id": "ring1",
+      "id": "pure",
       "type": "backend",
-      "label": "环 1 纯",
-      "sublabel": "5 个单元 · 无 IO",
+      "label": "pure · 纯",
+      "sublabel": "8 个单元 · 无 IO",
       "tag": "exec_model · permission · registry_model · taskchain · tool_names",
       "sources": [
         {
           "path": "src/units/pure/"
         },
         {
-          "path": "layers.yaml"
+          "path": "units.yaml"
         }
       ]
     },
     {
       "id": "kernel",
       "type": "backend",
-      "label": "环 0 内核",
+      "label": "kernel（crate）",
       "sublabel": "38 个机制 · 25 个 api 面",
       "tag": "crates/kernel/src/kernel",
       "sources": [
@@ -108,7 +108,7 @@
           "path": "crates/kernel/src/kernel/"
         },
         {
-          "path": "layers.yaml"
+          "path": "Cargo.toml"
         }
       ]
     }
@@ -120,9 +120,9 @@
       "wraps": [
         "entry",
         "pres",
-        "ring3",
-        "ring2",
-        "ring1",
+        "usecase",
+        "mechanism",
+        "pure",
         "kernel"
       ]
     }
@@ -142,28 +142,35 @@
       "label": "装配 4 段"
     },
     {
-      "id": "pres-ring3",
+      "id": "pres-usecase",
       "from": "pres",
-      "to": "ring3",
-      "label": "屏 → 用例 19 处"
+      "to": "usecase",
+      "label": "屏 → 用例"
     },
     {
-      "id": "ring3-ring2",
-      "from": "ring3",
-      "to": "ring2",
-      "label": "86 对 / 633 处",
+      "id": "usecase-mechanism",
+      "from": "usecase",
+      "to": "mechanism",
+      "label": "88 对 / 654 处",
       "variant": "emphasis"
     },
     {
-      "id": "ring2-ring1",
-      "from": "ring2",
-      "to": "ring1",
-      "label": "111 处直接引用",
+      "id": "usecase-pure",
+      "from": "usecase",
+      "to": "pure",
+      "label": "22 对 / 142 处",
       "variant": "dashed"
     },
     {
-      "id": "ring2-kernel",
-      "from": "ring2",
+      "id": "mechanism-pure",
+      "from": "mechanism",
+      "to": "pure",
+      "label": "41 对 / 151 处",
+      "variant": "dashed"
+    },
+    {
+      "id": "mechanism-kernel",
+      "from": "mechanism",
       "to": "kernel",
       "label": "25 个 api 面",
       "variant": "default"
@@ -172,29 +179,29 @@
   "cards": [
     {
       "dot": "cyan",
-      "title": "分层怎么走",
+      "title": "方向怎么定",
       "items": [
-        "跨环只向内：环 3 → 2 → 1 → 0",
-        "同环只用 rank 更靠前的单元",
-        "向上或同环逆序由 structure 门禁拦下"
+        "跨种类只向内：usecase → mechanism → pure",
+        "同种类之间只受「不成环」约束",
+        "闭包越界与成环由 structure 门禁拦下"
       ]
     },
     {
       "dot": "emerald",
       "title": "规模",
       "items": [
-        "34 个单元 · 9 个用例单元",
-        "193 条单元依赖边 · 87 条机制边",
+        "40 个单元 · 9 个用例单元",
+        "222 对单元依赖边 · 1456 处引用",
         "38 个内核机制 · 25 个 api 面"
       ]
     },
     {
       "dot": "amber",
-      "title": "层间接口",
+      "title": "种类与事实",
       "items": [
-        "单元之间只经 api 面协作",
-        "内核对外只暴露 25 个 api 面",
-        "依赖地图与环表随门禁同一次重算"
+        "pure 由路径定，kernel 由 Cargo 定",
+        "只剩机制 / 用例这一个二值由人写",
+        "依赖地图与单元表随门禁同一次重算"
       ]
     }
   ]

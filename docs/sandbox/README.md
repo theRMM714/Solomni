@@ -2,7 +2,7 @@
 
 > 定位：会话只写「用哪个执行环境策略 + 不透明参数」，解释权在实现方——本单元是这条契约的家。
 > 效力：规范｜核对：2026-12-10｜依据：`src/units/business/sandbox/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
 
 ## 管什么 / 不管什么
 
@@ -23,7 +23,7 @@
 - 入站面：`api`——`SandboxDecl` / `SandboxFacts` / `PolicyDecl` / `SandboxPolicy` / `SandboxPolicies` / `PolicyCapability` / `AccessPlan` / `AccessRequirements` / `Isolation` / `Requirement` / `Readiness` / `Machine` / `HOST_POLICY` / `NONE_POLICY` / `VM_POLICY`，执行端口 `ExecKind` / `ExecRequest` / `ExecOutcome` / `Sandbox` / `refused`，客机词汇 `GuestArch` / `GuestOs`，镜像契约与派生 `GuestImage` / `GuestClients` / `GuestAgent` / `classify_base` / `guest_platform` / `write_image` / `guest_image_of` / `guest_platform_of` / `guest_os_of` / `guest_runtimes_of` / `path_codec_of`。
 - 登记三个策略：`host`（本机围栏）与 `none`（无沙箱）在 `tools`（`src/units/business/tools/domain/host_exec.rs`，经 `tools::api::host_policy` / `none_policy` 取实例），`vm` 在 `vm`（`src/units/business/vm/domain/policy.rs`，经 `vm::api::vm_policy` 取实例）；组合根按 host / none / vm 顺序登记进 `SandboxPolicies`，**没有缺省项**，创建会话必须显式选一个。实现留在各自单元：本单元只持契约与注册表，所以不依赖 `tools` / `vm`。
 - 状态归属：会话的**声明与事实**落在 `meta.yaml`（`SessionMeta.sandbox` / `SessionMeta.facts` / `SessionMeta.access`，由 `work` 在新建与改配时同一次重算）；本单元自身无状态（注册表是装配期构造的只读表）。
-- **`side` 复用环 1 的那一份**：`Side`（`host` / `guest`）与派生选型 `TargetSpec` 在 `exec_model`，本单元不另立副本（R15）；`SandboxDecl::target(&facts)` 是声明到选型的唯一换算。
+- **`side` 复用 `pure` 的那一份**：`Side`（`host` / `guest`）与派生选型 `TargetSpec` 在 `exec_model`，本单元不另立副本（R15）；`SandboxDecl::target(&facts)` 是声明到选型的唯一换算。
 - **参数不透明**：`params` 是策略自己的对象，本单元只校验「是不是给这个策略的」，字段含义在各策略实现里（虚拟机策略只认 `guest`，本机策略没有参数——`null` 与空对象同义，向导与会话配置发的是空对象）。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）

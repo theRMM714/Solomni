@@ -16,7 +16,7 @@
 - 状态归属：本单元不落盘；包库事实来自 `data/runtimes/`，选包计划交给调用方。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
-- 所属单元：`catalog`（环 2）；本页的子业务同单元的 `modules` / `registry` / `secrets` 子业务直接调用，不经 `api`。
+- 所属单元：`catalog`（`mechanism`）；本页的子业务同单元的 `modules` / `registry` / `secrets` 子业务直接调用，不经 `api`。
 - 本子业务经 `::api` 用到：`catalog`（`modules`）、`exec_model`、`kernel`
 - 谁在用本子业务：`entry`、`maintenance`（`builds`）、`presentation`、`residents`、`runtime`、`system`、`turn`（`env` / `turn`）、`turn_state`、`vm`、`work`
 

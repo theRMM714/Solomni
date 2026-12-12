@@ -2,7 +2,7 @@
 
 > 定位：一个会话「在哪儿干活」的契约——工作面形状与寻址、过滤名单、版本身份与写入门禁都在本单元，实现分别由策略给出。
 > 效力：规范｜核对：2026-11-27｜依据：`src/units/business/workbench/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
 
 ## 管什么 / 不管什么
 
@@ -20,11 +20,11 @@
 
 - 入站面：`api`——`Area` / `Bench` / `Benches` / `WorkRoots` / `WorkFiles` / `AreaUsage` / `WorkUsage` / `safe_file_name` / `WORKIGNORE` / `Rules` / `VersionRef` / `Need` / `GateFault` / `GateItem` / `WriteGate` / `ReadFact` / `ReadQuery` / `Coverage` / `LineRange` / `ObservationFact` / `ObservationSource` / `OBSERVATION_FORMAT` / `BenchPolicy` / `FenceRequirement` / `SharedAccess` / `BenchPolicies` / `Policies` / `BenchLayout` / `BenchChoice` / `BenchChoices` / `BenchPlan` / `BenchDriver` / `PlanRequest` / `GateRequest` / `CallRequest` / `WriteDone` / `BatchDone` / `DocState` / `SHARED_TOOLS` / `VERSIONS_CAP` / `VERSIONED_POLICY` / `PLAIN_POLICY`。
 - 本单元**无状态、无 IO**：只有形状与 trait；策略与实现都在别的单元（`src/units/business/workbench/domain/gate.rs`）。
-- 为什么单独成一个单元：`tools` 执行内置工具要认工作面与门禁，而 `workspace` / `versions` 要实现它们；放进任何一方都会让 `tools` 与那一方成环。放在环 2 的独立契约单元后，两边都只指向它。
+- 为什么单独成一个单元：`tools` 执行内置工具要认工作面与门禁，而 `workspace` / `versions` 要实现它们；放进任何一方都会让 `tools` 与那一方成环。放在 `mechanism` 的独立契约单元后，两边都只指向它。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
-- 经 `::api` 用到：（无——只依赖 `kernel` 与环 1）。
+- 经 `::api` 用到：（无——只依赖 `kernel` 与 `pure`）。
 - 谁在用我：`tools`（内置工具的寻址与读写判定）、`agentloop`（装配期持 `Bench`、按策略 `plan` 拿工具与回合钩子）、`versions`（`PathGate` 的版本字段、读取事实、过滤规则、`SessionWriteGate` 与 versioned 策略）、`workspace`（组装 `Benches`、plain 策略）、`turn` / `turn_state` / `collab` / `work`（流程里带 `Benches`、视图读能力位）。
 
 ## 改动本单元时必须同步

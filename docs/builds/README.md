@@ -13,7 +13,7 @@
 - 构建是系统动作，不申请容器身份；围栏、guest 与进程由 `vm` / `kernel` 提供，本单元只给规格。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
-- 所属单元：`maintenance`（环 3）；本页的子业务同单元的 `storage` 子业务直接调用，不经 `api`。
+- 所属单元：`maintenance`（`usecase`）；本页的子业务同单元的 `storage` 子业务直接调用，不经 `api`。
 - 本子业务经 `::api` 用到：`catalog`（`modules` / `packages`）、`exec_model`、`kernel`、`maintenance`（`storage`）、`provision`、`vm`、`workspace`
 - 谁在用本子业务：`entry`、`runtime`（建 / 启用会话前补编）、`system`（`--build` 与体检）
 

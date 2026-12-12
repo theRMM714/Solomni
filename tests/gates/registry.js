@@ -22,7 +22,7 @@ const S = {
   selftest: require("./structure/selftest.js"),
   docsTruth: require("./structure/docsTruth.js"),
   dependency: require("./structure/dependency.js"),
-  layers: require("./structure/layers.js"),
+  units: require("./structure/units.js"),
   kernelMechanisms: require("./structure/kernel-mechanisms.js"),
   presentationInbound: require("./structure/presentation-inbound.js"),
   entryTiers: require("./structure/entry-tiers.js"),
@@ -84,6 +84,7 @@ const GATES = [
   { id: "structure/selftest/outside", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/lib/**/*.js"], run: (root) => S.selftest.outside(root) },
   { id: "structure/selftest/root-paths", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/**/*.js", "*.js"], run: (root) => S.selftest.rootPaths(root) },
   { id: "structure/selftest/gap-paths", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/structure/ledgers.js", "tests/gates/structure/selftest.js"], run: () => S.selftest.gapPaths() },
+  { id: "structure/selftest/unit-direction", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/structure/units.js", "tests/gates/structure/selftest.js"], run: () => S.selftest.unitDirection() },
   { id: "structure/selftest/list", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/registry.js"], run: (root) => selfTest(root) },
   { id: "structure/selftest/steps", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/steps.js"], run: () => require("./steps.js").selfTest() },
   { id: "structure/ignore-ban", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs", "tests/**/*.rs"], run: (root) => S.platform.ignoreBan(root) },
@@ -94,13 +95,13 @@ const GATES = [
   { id: "structure/deps-sha256", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["dependencies.yaml"], run: (root) => S.ledgers.depsSha256(root) },
   { id: "structure/dependency", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs"], run: (root) => S.dependency.direction(root) },
   {
-    id: "structure/layers",
+    id: "structure/units",
     lane: "structure",
     step: "T0 结构审查",
     kind: "text",
-    inputs: ["layers.yaml", "src/units/**/*.rs"],
+    inputs: ["units.yaml", "src/units/**/*.rs"],
     run: (root, ctx) => {
-      const r = S.layers.layers(root);
+      const r = S.units.units(root);
       ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
       return r.problems;
     },
@@ -191,7 +192,7 @@ const GATES = [
     lane: "structure",
     step: "T0 结构审查",
     kind: "text",
-    inputs: ["layers.yaml", "src/units/**/*.rs"],
+    inputs: ["units.yaml", "src/units/**/*.rs"],
     run: (root, ctx) => {
       const r = S.graph.graph(root);
       ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
@@ -264,7 +265,7 @@ const GATES = [
     lane: "structure",
     step: "T0 结构审查",
     kind: "text",
-    inputs: ["src/units/**", "layers.yaml"],
+    inputs: ["src/units/**", "units.yaml"],
     run: (root, ctx) => {
       const r = S.unitBuckets.unitBuckets(root);
       ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);

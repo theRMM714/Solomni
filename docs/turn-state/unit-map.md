@@ -4,7 +4,7 @@
 > 效力：契约｜核对：2026-11-28｜依据：`src/units/business/turn_state/api.rs`
 
 > 表里每个路径必须存在；`src/` 下每个 `.rs` 都必须出现在某一张单元地图里。
-> 分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)。
+> 分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)。
 > 单元根 `src/units/business/turn_state.rs` 与 `domain.rs` 是骨架，不入本表。
 
 | 文件 | 职责 |

@@ -1,4 +1,4 @@
-//! 目的：运行时（环 3 用例）的入站契约：呈现层与核心之间的唯一通道（见 docs/presentation/contracts.md）。
+//! 目的：运行时（`usecase`）的入站契约：呈现层与核心之间的唯一通道（见 docs/presentation/contracts.md）。
 //! 管：`RuntimeOps`（启用 / 改需求 / 回档 / 停止）、动作词汇与 `ActionOps`、`LogOps`，以及呈现层要用的内核词汇（`i18n` / `Note` / `Severity`）。
 //!   别处单元的形状一律不在这里转出：呈现层直接 import 定义它的那个 `api`。
 //! 不管：建工作与视图（`work::api::WorkOps`）、回合推进（`turn::api::TurnOps`）、HTTP / JSON / 路由（呈现层的传输事）。
@@ -38,7 +38,7 @@ pub trait RuntimeOps: Send + Sync {
 }
 
 /// 目的：日志面：呈现层与 CLI 的埋点入口（**只转发，不做任何判定**）。
-///   呈现层因此拿不到端口对象、也不依赖 kernel（见 docs/architecture/layers.md）。
+///   呈现层因此拿不到端口对象、也不依赖 kernel（见 docs/architecture/direction.md）。
 pub trait LogOps: Send + Sync {
     fn info(&self, at: &str, msg: &str);
     // 入口契约发布给前端的三个级别；warn 暂无调用点（呈现层的降级提示走它），先留着这一格。

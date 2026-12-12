@@ -2,7 +2,7 @@
 
 > 定位：工作是什么样——建工作的两段、改配、档案与视图、模型视图、运行报告、guest 生命周期、建议与激活。
 > 效力：规范｜核对：2026-11-28｜依据：`src/units/business/work/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
 
 ## 管什么 / 不管什么
 
@@ -28,7 +28,7 @@
 
 - 经 `::api` 用到：`agentloop`、`catalog`、`conversation`、`exec_model`、`kernel`、`llm`、`permission`、`prompt`、`provision`、`registry_model`、`sandbox`、`session_model`、`tools`、`transcript`、`turn_state`、`versions`、`vm`、`vmstore`、`workbench`、`workspace`
 - 谁在用我：`presentation`、`runtime`
-- **不引用 `runtime`**：依赖只向下，`work` 在 `runtime` 之下（`layers.yaml`）。
+- **不引用 `runtime`**：两者同为 `usecase`，`runtime` 已向下指向 `work`，反向引用会成环（`units.yaml`）。
 
 ## 一、两段式：准备与提交
 

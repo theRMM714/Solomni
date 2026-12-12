@@ -3,16 +3,16 @@
  * 目的：把「分层 / 依赖方向 / 出口 / 文件头四槽」变成一眼可见的东西——节点与边的颜色只表示门禁会拦什么，不自己判好坏。
  * 管：一张全景 + 四个视图。全景只画四层与层间聚合数（entry 装配 → presentation 屏 → units 单元 → kernel 机制）；
  *     问题清单按 `tests/gates/registry.js` 的 gate id 取（调清单登记的 run，见 VIEW_GATES）；
- *     层表与边调 layers.js / kernel-mechanisms.js / entry-tiers.js / presentation-inbound.js 的解析函数，按各自的登记表分层排布；
+ *     表与边调 units.js / kernel-mechanisms.js / entry-tiers.js / presentation-inbound.js 的解析函数，按各自的登记表排布；
  *     点节点下钻到文件级依赖，点文件看四槽与命中问题；产物每次覆盖，不进库（.gitignore 已忽略）。
  * 不管：不新增判据、不判红（永远 pass）、不改任何源码；除 Structure.html 之外不写文件。
- * 联动：layers.js、kernel-mechanisms.js、entry-tiers.js、presentation-inbound.js 的边与层表（四个视图各用各的权威，
+ * 联动：units.js、kernel-mechanisms.js、entry-tiers.js、presentation-inbound.js 的边与表（四个视图各用各的权威，
  *       图里不重算判据）、run-hygiene.js 的 headerOf（四槽唯一解析器）、tests/gates/registry.js 的 gate 登记（问题清单唯一来源）。
  */
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const L = require("./layers.js");
+const L = require("./units.js");
 const U = require("./unitpath.js");
 const K = require("./kernel-mechanisms.js");
 const E = require("./entry-tiers.js");
@@ -32,7 +32,7 @@ const NODE_H = 44;
 /** 视图顺序；tab 文案与 JS 里的切换逻辑共用这一份。 */
 const VIEWS = [
   { key: "overview", tab: "全景" },
-  { key: "caps", tab: "单元环" },
+  { key: "caps", tab: "单元种类" },
   { key: "mech", tab: "kernel 机制" },
   { key: "entry", tab: "入口" },
   { key: "pres", tab: "屏面" },
@@ -43,7 +43,7 @@ const HINTS = {
   overview:
     "<h2>怎么看 · 全景</h2><p class=hint>四层从上到下：entry 装配 → presentation 屏 → units 单元 → kernel 机制。带内数字是聚合事实，细边在各自的视图里。点任一带进入该视图；红边是门禁会拦的向上/同层依赖。</p>",
   caps:
-    "<h2>怎么看 · 单元依赖</h2><p class=hint>矩阵的行是引用方、列是被引用方，格内数字是引用处数，颜色越深越多；红框是门禁会拦的向上依赖或同环逆序（当前为 0）。行按环分块，越靠上环号越大；右侧「出」是该单元对其它单元的总引用处数。悬停一格只看它的一行一列；点格或点名字进单元详情，再点文件看目的 / 管 / 不管 / 联动。下方按引用处数列出强边，供直接读「谁最依赖谁」。</p>",
+    "<h2>怎么看 · 单元依赖</h2><p class=hint>矩阵的行是引用方、列是被引用方，格内数字是引用处数，颜色越深越多；红框是门禁会拦的边：某个单元的依赖闭包里出现了比它更外的种类（当前为 0）。行按种类分块，越靠上是越外层的种类；右侧「出」是该单元对其它单元的总引用处数。悬停一格只看它的一行一列；点格或点名字进单元详情，再点文件看目的 / 管 / 不管 / 联动。下方按引用处数列出强边，供直接读「谁最依赖谁」。</p>",
   mech:
     "<h2>怎么看 · kernel 机制</h2><p class=hint>一个机制管一种机制，边是机制之间的引用；严格向下，同层与向上都是红色。层号以 docs/kernel/mechanisms.yaml 为准（它是按依赖重算的事实缓存）。虚线框是扇出前三。</p>",
   entry:
@@ -82,7 +82,7 @@ function dedupe(list) {
  * 判据怎么跑只有 `tests/gates/registry.js` 一处说；id 写错当场抛错，不会安静画出一张旧图。
  */
 const VIEW_GATES = {
-  cap: ["structure/layers", "structure/dependency", "structure/capability-internal", "structure/values", "structure/file-size", "structure/comment-contract", "structure/unit-map"],
+  cap: ["structure/units", "structure/dependency", "structure/capability-internal", "structure/values", "structure/file-size", "structure/comment-contract", "structure/unit-map"],
   mech: ["structure/kernel-mechanisms"],
   entry: ["structure/entry-tiers"],
   pres: ["structure/presentation-inbound"],
@@ -217,9 +217,9 @@ function edgesWithin(root, files, prefixes) {
   return [...out.values()].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : 1));
 }
 
-/** 单元环：环号、rank 与边取 layers.js，问题挂到单元与文件上。 */
+/** 单元种类：种类、高度与边取 units.js，问题挂到单元与文件上。 */
 function capView(root, rows, problems) {
-  const { tiers } = L.parseLayers(root);
+  const { kinds } = L.parseUnits(root);
   const dirs = L.dirsOf(root);
   const capEdges = L.edgesOf(root, dirs);
   const fileHit = attachByFiles(problems);
@@ -232,17 +232,24 @@ function capView(root, rows, problems) {
     byCap.get(cap).push(p.text);
   }
   const nodes = dirs.map((name) => {
-    const layer = tiers.has(name) ? tiers.get(name) : 0;
+    const layer = L.levelOf(kinds.get(name));
     const rels = L.rsFilesOf(L.unitDir(root, name)).map((f) => rel(root, f)).sort();
     const dir = rel(root, L.unitDir(root, name));
     return { name: name, layer: layer, dir: dir, out: 0, inn: 0, files: fileRows(rows, rels, fileHit), issues: byCap.get(name) || [] };
   });
   const byName = new Map(nodes.map((c) => [c.name, c]));
-  const ranks = L.ranksOf(tiers, capEdges);
+  const closure = L.closureOf(capEdges);
+  const outward = (unit, start) => {
+    let worst = start;
+    for (const [next] of closure.get(unit) || []) worst = Math.max(worst, L.levelOf(kinds.get(next)));
+    return worst;
+  };
   const edges = [];
   for (const [key, info] of [...capEdges].sort()) {
     const [from, to] = key.split(">");
-    edges.push({ from: from, to: to, refs: info.refs, file: rel(root, info.file), violation: !!L.edgeProblem(tiers, ranks.rank, from, to) });
+    // 红框 = 这条边所在的闭包里出现了比 from 更外的种类（与 structure/units 的闭包判据同一件事）。
+    const violation = outward(to, L.levelOf(kinds.get(to))) > L.levelOf(kinds.get(from));
+    edges.push({ from: from, to: to, refs: info.refs, file: rel(root, info.file), violation: violation });
     if (byName.has(from)) byName.get(from).out++;
     if (byName.has(to)) byName.get(to).inn++;
   }
@@ -571,7 +578,7 @@ function presSvg(pres, wide) {
 
 /** 单元依赖矩阵：行=引用方，列=被引用方，格内数字=引用处数（颜色按它加深），红框=门禁会拦的边。
  * 33 个单元、130 多条边的曲线图看不出谁依赖谁；矩阵把「谁 → 谁、几处」摊成可数的格子。
- * 只留有跨单元出边/入边的单元作图，其余列成一笔；下方再按引用处数排强边清单。只读 layers.js 的事实。 */
+ * 只留有跨单元出边/入边的单元作图，其余列成一笔；下方再按引用处数排强边清单。只读 units.js 的事实。 */
 function capsSvg(nodes, edges, wide) {
   const CW = 26;
   const RH = 26;
@@ -604,8 +611,9 @@ function capsSvg(nodes, edges, wide) {
   }
   const H = y + 30;
   const xOf = (i) => LAB + i * CW;
-  const ringName = (l) => (l === 0 ? "环 0" : "环 " + l);
-  const ringFull = (l) => (l === 0 ? "环 0 地基" : l === 1 ? "环 1 纯（无 IO）" : l === 2 ? "环 2 状态与机制" : "环 3 用例");
+  const kindOfLevel = ["pure", "mechanism", "usecase"];
+  const ringName = (l) => kindOfLevel[l] || "?";
+  const ringFull = (l) => (l === 0 ? "pure · 纯（无 IO）" : l === 1 ? "mechanism · 状态与机制" : "usecase · 用例");
   const out = [];
   out.push('<div class="caps">');
   const rowBands = [];
@@ -614,23 +622,25 @@ function capsSvg(nodes, edges, wide) {
     if (last && last.layer === rows[i].layer) last.to = i;
     else rowBands.push({ layer: rows[i].layer, from: i, to: i });
   }
-  const sums = { "3>2": [0, 0], "3>1": [0, 0], "2>1": [0, 0] };
+  const sums = new Map();
+  const sameCount = [0, 0];
   for (const e of edges) {
     const a = byName.get(e.from);
     const b = byName.get(e.to);
     if (!a || !b) continue;
+    if (a.layer === b.layer) { sameCount[0]++; sameCount[1] += e.refs; continue; }
     const k = a.layer + ">" + b.layer;
-    if (sums[k]) {
-      sums[k][0]++;
-      sums[k][1] += e.refs;
-    }
+    const got = sums.get(k) || [0, 0];
+    got[0]++;
+    got[1] += e.refs;
+    sums.set(k, got);
   }
   out.push('<svg class="matrix" viewBox="0 0 ' + W + " " + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="单元依赖矩阵">');
   for (const b of rowBands) {
-    out.push('<rect x="' + LAB + '" y="' + (yOf[b.from] - 5) + '" width="' + nc * CW + '" height="' + ((b.to - b.from + 1) * RH + 10) + '" fill="' + (b.layer === 3 ? "#f8fafc" : b.layer === 2 ? "#ffffff" : "#f1f5f9") + '"/>');
+    out.push('<rect x="' + LAB + '" y="' + (yOf[b.from] - 5) + '" width="' + nc * CW + '" height="' + ((b.to - b.from + 1) * RH + 10) + '" fill="' + (b.layer === 2 ? "#f8fafc" : b.layer === 1 ? "#ffffff" : "#f1f5f9") + '"/>');
     out.push('<text x="6" y="' + (yOf[b.from] + 15) + '" class="band rband"><title>' + esc(ringFull(b.layer)) + " · " + (b.to - b.from + 1) + ' 个有出边的单元</title>' + esc(ringName(b.layer)) + "</text>");
   }
-  // 列按环分组：组间一条细竖线，读列头时能看出它在哪一层。
+  // 列按种类分组：组间一条细竖线，读列头时能看出它在哪个种类。
   for (let j = 1; j < nc; j++) {
     if (cols[j].layer === cols[j - 1].layer) continue;
     out.push('<line x1="' + xOf(j) + '" y1="' + (TOP - 4) + '" x2="' + xOf(j) + '" y2="' + (y - 4) + '" stroke="#cbd5e1" stroke-dasharray="2 3"/>');
@@ -671,7 +681,9 @@ function capsSvg(nodes, edges, wide) {
   const noIn = nodes.filter((c) => !(inRefs.get(c.name) > 0)).map((c) => c.name);
   const rank = edges.slice().sort((a, b) => b.refs - a.refs || a.from.localeCompare(b.from)).slice(0, 20);
   out.push('<div class="capnote"><span class="band">行 = 引用方，列 = 被引用方；格内是引用处数，颜色越深越多，红框是门禁会拦的边；右侧「出」是该单元对其它单元的总引用处数。</span>');
-  out.push('<span class="band">环间边：环 3→2 ' + (sums["3>2"][0] || 0) + " 条 / " + (sums["3>2"][1] || 0) + " 处 · 环 3→1 " + (sums["3>1"][0] || 0) + " 条 / " + (sums["3>1"][1] || 0) + " 处 · 环 2→1 " + (sums["2>1"][0] || 0) + " 条 / " + (sums["2>1"][1] || 0) + " 处 · 同环 0 条</span>");
+  const crossLine = [...sums.entries()].sort((a, b) => b[0].split(">")[0] - a[0].split(">")[0] || a[0].localeCompare(b[0]))
+    .map(([k, v]) => { const p = k.split(">"); return ringName(Number(p[0])) + "→" + ringName(Number(p[1])) + " " + v[0] + " 条 / " + v[1] + " 处"; });
+  out.push('<span class="band">跨种类边：' + crossLine.join(" · ") + " · 同种类 " + sameCount[0] + " 条 / " + sameCount[1] + " 处</span>");
   out.push('<span class="band">只画有出边/入边的单元：无跨单元出边 ' + noOut.length + " 个（" + esc(noOut.join("、")) + "）；无入边 " + noIn.length + " 个（" + esc(noIn.join("、")) + "）。</span></div>");
   out.push('<ol class="rank"><li class="rh">引用处数前 ' + rank.length + " 的强边（点单元名看详情）</li>");
   for (const e of rank) {
@@ -697,7 +709,7 @@ function overviewSvg(meta, entry) {
   const entryLines = [...groups.keys()].sort((a, b) => b - a).map((k) => segNames[k] + "：" + groups.get(k).sort().join(" · "));
   const bands = [
     { view: "pres", y: 20, h: 100, title: "presentation · " + meta.screens + " 屏 / " + meta.screenFiles + " 个文件", lines: ["每屏只取清单里的单元：" + meta.unitCount + " 个单元、" + meta.cross.screenEdges + " 处屏→单元引用（docs/presentation/inbound.yaml）"], tag: "点这里看屏面入站面" },
-    { view: "caps", y: 164, h: 110, title: "units · " + meta.caps + " 单元 / " + meta.files + " 个文件", lines: ["单元之间 " + meta.edges + " 条依赖边，环间只向内（layers.yaml）", "对外只经 kernel 的 " + meta.cross.faces + " 个 api 面（" + meta.cross.capKernel + " 处取用）"], tag: "点这里看单元环" },
+    { view: "caps", y: 164, h: 110, title: "units · " + meta.caps + " 单元 / " + meta.files + " 个文件", lines: ["单元之间 " + meta.edges + " 条依赖边，跨种类只向内（units.yaml）", "对外只经 kernel 的 " + meta.cross.faces + " 个 api 面（" + meta.cross.capKernel + " 处取用）"], tag: "点这里看单元种类" },
     { view: "mech", y: 318, h: 110, title: "kernel · " + meta.mech + " 机制 / " + meta.mechLayers + " 层", lines: ["机制之间 " + meta.mechEdges + " 条边，严格下行、无环（docs/kernel/mechanisms.yaml）", "对外面按概念切成 " + meta.cross.faces + " 个，内核内部不绕道面"], tag: "点这里看机制分层" },
   ];
   const out = [];
@@ -806,7 +818,7 @@ function page(data) {
   ].join("");
   const java = [
     "var D=JSON.parse(document.getElementById('graph-data').textContent),HINTS=D.hints;",
-    "var TAB={overview:'全景',caps:'单元环',mech:'kernel 机制',entry:'入口',pres:'屏面'};",
+    "var TAB={overview:'全景',caps:'单元种类',mech:'kernel 机制',entry:'入口',pres:'屏面'};",
     "var stage=document.getElementById('stage'),panel=document.getElementById('panel'),crumbs=document.getElementById('crumbs');",
     "var home=stage.innerHTML,cur={t:'home',v:'overview'},hist=[];",
     "var backBtn=document.getElementById('back');",
@@ -848,7 +860,7 @@ function page(data) {
     " var fe=(view==='caps'?D.fe[name]:view==='mech'?D.mech.fe[name]:view==='entry'?D.entry.fe[name]:null)||[];",
     " crumb([['全景',''],[TAB[view],'view:'+view],[view==='pres'?n.name:n.name,view==='pres'?'v:'+view+':'+n.file:'v:'+view+':'+name]]);",
     " stage.innerHTML=fileGraph(n.files,fe,prefix);",
-    " var tags=view==='entry'?'<span class=tag>第 '+n.layer+' 段</span>':view==='pres'?'<span class=tag>取 '+n.units.length+' 个单元</span>':'<span class=tag>环 '+n.layer+'</span>';",
+    " var tags=view==='entry'?'<span class=tag>第 '+n.layer+' 段</span>':view==='pres'?'<span class=tag>取 '+n.units.length+' 个单元</span>':'<span class=tag>'+(['pure','mechanism','usecase'][n.layer]||'?')+'</span>';",
     " panel.innerHTML='<h2>'+esc(view==='pres'?n.name:n.name)+'</h2>'+tags+'<span class=tag>'+n.files.length+' 个文件</span>'",
     "  +(view==='pres'?'<div class=path style=\"margin-top:8px\">'+esc(n.file)+'</div><h3>入站面单元</h3><p class=hint>'+esc(n.units.join(' · '))+'</p>':'')",
     "  +'<h3>命中问题</h3>'+issues(n.issues)+'<h3>提示</h3><p class=hint>点文件看四槽；悬停文件高亮它的依赖。</p>';",

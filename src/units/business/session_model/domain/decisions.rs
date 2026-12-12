@@ -1,7 +1,7 @@
 //! 目的：**裁决通道的发起面**——流程段与工具层都经它提问；排队、校验与回答口在通道实现里（回合状态单元）。
 //! 管：`AskDesk`（挂起一张卡 + 问"是不是有人在等"）这一条契约。
 //! 不管：队列本体、卡号发放、回答的校验、卡片怎么画（在通道实现与转录里）。
-//! 联动：流程段在 `src/units/business/collab/service/` 里只用这一面挂卡；阻塞那一面是环 0 的 `crate::kernel::ports::AskUser`
+//! 联动：流程段在 `src/units/business/collab/service/` 里只用这一面挂卡；阻塞那一面是 `kernel` 的 `crate::kernel::ports::AskUser`
 //!   （工具在会话下面，看不见会话事件），两者的实现是同一个；契约见 docs/session/session-model.md 的「请用户裁决」。
 
 use crate::kernel::api::types::Ask;

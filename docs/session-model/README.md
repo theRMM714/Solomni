@@ -1,8 +1,8 @@
 # session_model（会话身份与声明）
 
-> 定位：会话的身份与声明——元信息、类型声明、流程段与角色、工具来源端口、留档策略的唯一家（环 2）。
+> 定位：会话的身份与声明——元信息、类型声明、流程段与角色、工具来源端口、留档策略的唯一家（`mechanism`）。
 > 效力：规范｜核对：2026-11-28｜依据：`src/units/business/session_model/api.rs`
-> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [layers.md](../architecture/layers.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
+> 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
 
 ## 管什么 / 不管什么
 
@@ -31,7 +31,7 @@
 
 - 会话单元 9.6k 行里，`SessionMeta`（128 处引用）、`SessionSpec`（53 处）、`role` 与 `loop_id`、`RunState`（62 处）是全仓读得最多的形状；它们原先与回合引擎、裁决队列、工具面挤在同一个单元，导致 `turn` / `work` / `runtime` 为了读一条元信息而依赖整个会话实现。
 - 拆出来以后：会话身份与声明有唯一家，读事实的单元只依赖这份声明，不再顺着会话对象向下拖。
-- 为什么是环 2 而不是环 1（H2）：`PersistPolicy` 认 `transcript::api::SessionEvent`（环 2）；工作台声明与共享区覆盖的参数都是不透明 JSON，本单元不再引用 `workspace` 的类型。等 transcript 的载荷下沉（H3）后，本单元可搬进 `src/units/pure/` 并改环 1。
+- 为什么是 `mechanism` 而不是 `pure`（纯单元判据）：`PersistPolicy` 认 `transcript::api::SessionEvent`（`mechanism`）；工作台声明与共享区覆盖的参数都是不透明 JSON，本单元不再引用 `workspace` 的类型。等 transcript 的载荷下沉（H3）后，本单元可搬进 `src/units/pure/` 并改 `pure`。
 - 为什么不连 `flow` / `flows` / `sequence` 一起搬：它们依赖裁决队（`GateTicket`、`Gates`）与回合 IO（`MemberTurn`、`TurnIo`），搬走会让本单元反向依赖会话单元，环内成环。
 
 ## 改动本单元时必须同步
