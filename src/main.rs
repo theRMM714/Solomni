@@ -21,7 +21,7 @@ pub(crate) use entry::startup::{FenceReport, ask_yes_no, authorize, write_acl_se
 use crate::presentation::faces::Faces;
 use crate::units::pure::layout::api as layout;
 use std::io::{BufRead, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use units::business::catalog::registry::api::Registry as _;
 
@@ -74,43 +74,6 @@ fn early_exit(flags: &presentation::cli::argv::Flags) -> Option<i32> {
     None
 }
 
-/// 目的：分配本实例的视图盘。返回「真的分配了」——真才在退出时释放。
-fn view_drive_begin(root: &Path) -> bool {
-    units::business::viewdrive::api::view_drive_begin(root)
-}
-
-/// 目的：只清扫视图盘的崩溃残留（不分配盘符）：每次启动都跑一遍，别让死登记与残留映射越积越多。
-fn view_drive_sweep(root: &Path) {
-    let _ = units::business::viewdrive::api::view_drive_sweep(root);
-}
-
-/// 目的：退出时注销本进程的视图盘登记（最后一个使用者才真撤映射）。
-fn view_drive_release(root: &Path) {
-    units::business::viewdrive::api::view_drive_release(root);
-}
-
-/// 目的：本进程的视图盘租约——正常退出与 panic 展开离开作用域时都撤掉盘符，不留可见残留。
-/// 约束：`std::process::exit` 不展开栈，走它的路径必须先 `release_now()`；没分配视图盘时什么都不做。
-struct ViewDriveLease {
-    root: std::path::PathBuf,
-    active: bool,
-}
-
-impl ViewDriveLease {
-    /// 目的：立刻注销登记（重复调用只生效一次）。
-    fn release_now(&mut self) {
-        if std::mem::take(&mut self.active) {
-            view_drive_release(&self.root);
-        }
-    }
-}
-
-impl Drop for ViewDriveLease {
-    fn drop(&mut self) {
-        self.release_now();
-    }
-}
-
 fn main() {
     // 内核只产生结构化说明：启动时把源语言渲染器装进去，诊断与回执才有可读文案。
     units::business::i18n::api::install_kernel_renderer();
@@ -159,7 +122,7 @@ fn main() {
             std::process::exit(2);
         };
         // 维护命令不跑会话，也就不需要视图盘：只清扫上一次崩溃/强杀留下的盘符映射，不分配新的。
-        view_drive_sweep(&root);
+        entry::assembly::view_drive_sweep(&root);
         let system = match entry::assembly::system(&root, &base) {
             Ok(s) => s,
             Err(e) => {
@@ -849,7 +812,7 @@ fn main() {
 
     // 视图盘记录：先清上一次崩溃 / 强杀留下的死登记——盘符映射是登录会话级的，进程死了也还在，
     // 所以死登记常见「映射还在、记录还在」；放在分配之前、不受开关影响，`SOLOMNI_VIEW_DRIVE=0` 时也要清。
-    view_drive_sweep(&root);
+    entry::assembly::view_drive_sweep(&root);
     // 字母先定、产物后生：容器里生成的 venv / node_modules 会把 cwd 的盘符写进自己的文件，所以要早于任何产物定死；
     // 被别的程序占着时要人换一个；没有终端可问或用户放弃时本次按真实路径继续。
     let letter_ready = !runtime_needed || {
@@ -867,8 +830,8 @@ fn main() {
     // 一次性命令（`runtime: none`）不分配（跑完就退）；细节与逃生口见 `view_drive_begin`。
     drop(prompt_in);
     drop(prompt_out);
-    let view_drive = runtime_needed && letter_ready && view_drive_begin(&root);
-    let mut lease = ViewDriveLease {
+    let view_drive = runtime_needed && letter_ready && entry::assembly::view_drive_begin(&root);
+    let mut lease = entry::assembly::ViewDriveLease {
         root: root.clone(),
         active: view_drive,
     };
@@ -878,7 +841,7 @@ fn main() {
         Err(e) => {
             eprintln!("[装配失败] {}", e);
             if view_drive {
-                view_drive_release(&root);
+                entry::assembly::view_drive_release(&root);
             }
             std::process::exit(1);
         }
@@ -1074,7 +1037,7 @@ mod prelude_tests {
             }],
         });
         std::fs::write(&record, entry.to_string()).expect("写记录");
-        drop(ViewDriveLease {
+        drop(entry::assembly::ViewDriveLease {
             root: home.clone(),
             active: true,
         });
@@ -1088,9 +1051,12 @@ mod prelude_tests {
     #[test]
     fn view_drive_hooks_are_noops_off_windows() {
         let root = std::env::temp_dir().join("solomni-view-drive-noop");
-        assert!(!view_drive_begin(&root), "非 Windows 不分配盘符");
-        view_drive_sweep(&root);
-        view_drive_release(&root);
+        assert!(
+            !entry::assembly::view_drive_begin(&root),
+            "非 Windows 不分配盘符"
+        );
+        entry::assembly::view_drive_sweep(&root);
+        entry::assembly::view_drive_release(&root);
         assert!(
             units::business::viewdrive::api::view_codec().is_none(),
             "没有视图盘就没有编码器"

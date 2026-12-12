@@ -479,3 +479,40 @@ pub(crate) fn system_with(
         setup,
     ))
 }
+
+/// 目的：分配本实例的视图盘。返回「真的分配了」——真才在退出时释放。
+pub(crate) fn view_drive_begin(root: &Path) -> bool {
+    crate::units::business::viewdrive::api::view_drive_begin(root)
+}
+
+/// 目的：只清扫视图盘的崩溃残留（不分配盘符）：每次启动都跑一遍，别让死登记与残留映射越积越多。
+pub(crate) fn view_drive_sweep(root: &Path) {
+    let _ = crate::units::business::viewdrive::api::view_drive_sweep(root);
+}
+
+/// 目的：退出时注销本进程的视图盘登记（最后一个使用者才真撤映射）。
+pub(crate) fn view_drive_release(root: &Path) {
+    crate::units::business::viewdrive::api::view_drive_release(root);
+}
+
+/// 目的：本进程的视图盘租约——正常退出与 panic 展开离开作用域时都撤掉盘符，不留可见残留。
+/// 约束：`std::process::exit` 不展开栈，走它的路径必须先 `release_now()`；没分配视图盘时什么都不做。
+pub(crate) struct ViewDriveLease {
+    pub(crate) root: std::path::PathBuf,
+    pub(crate) active: bool,
+}
+
+impl ViewDriveLease {
+    /// 目的：立刻注销登记（重复调用只生效一次）。
+    pub(crate) fn release_now(&mut self) {
+        if std::mem::take(&mut self.active) {
+            view_drive_release(&self.root);
+        }
+    }
+}
+
+impl Drop for ViewDriveLease {
+    fn drop(&mut self) {
+        self.release_now();
+    }
+}
