@@ -69,7 +69,12 @@ pub(crate) fn grant_targets(plan: &FencePlan, root: Option<&Path>) -> Vec<GrantT
         trusted: false,
     };
     // 私有沙箱：整棵子树可读写（工具进程的 HOME / TEMP 在这里）。
-    if !plan.home.as_os_str().is_empty() {
+    // 同一路径若已声明为模块数据区（data_scope），只走模块能力那条路，不再给会话 SID 授一份。
+    let home_is_data_scope = plan
+        .grants
+        .iter()
+        .any(|g| g.data_scope.is_some() && g.path == plan.home);
+    if !plan.home.as_os_str().is_empty() && !home_is_data_scope {
         leaves.push(leaf(&plan.home, RIGHTS_RW, true, FencePart::PrivateHome));
     }
     // 其余授予照意图逐条落实：写授予 → RIGHTS_RW，读授予 → RIGHTS_RO；
