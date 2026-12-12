@@ -130,6 +130,47 @@ pub fn run<'a>(steps: Vec<Step<'a>>) -> Summary {
     summary
 }
 
+/// 目的：带产物的启动步骤——装配这一步要把 `Booted` 与租约交给后面的步骤，不能只回一个结论。
+pub struct StepWith<'a, C> {
+    /// 目的：这一步属于哪个阶段。
+    pub phase: Phase,
+    /// 目的：稳定标识。
+    pub id: &'static str,
+    /// 目的：这一步要做的事（可以读写共享的启动上下文）。
+    pub run: Box<dyn FnOnce(&mut C) -> Status + 'a>,
+}
+
+impl<'a, C> StepWith<'a, C> {
+    /// 目的：造一个带上下文的步骤。
+    pub fn new(phase: Phase, id: &'static str, run: impl FnOnce(&mut C) -> Status + 'a) -> Self {
+        StepWith {
+            phase,
+            id,
+            run: Box::new(run),
+        }
+    }
+}
+
+/// 目的：按阶段表执行带上下文的步骤；顺序与 `run` 同一判据，单步失败不打断。
+pub fn run_with<'a, C>(ctx: &mut C, steps: Vec<StepWith<'a, C>>) -> Summary {
+    let mut summary = Summary::default();
+    let mut last = 0usize;
+    for step in steps {
+        let Some(at) = PHASES.iter().position(|p| *p == step.phase) else {
+            summary.order_error = Some(format!("{:?} 不在阶段表里", step.phase));
+            break;
+        };
+        if at < last {
+            summary.order_error = Some(format!("{:?} 排在了 {:?} 之后", step.phase, PHASES[last]));
+            break;
+        }
+        last = at;
+        let status = (step.run)(ctx);
+        summary.results.push((step.id, status));
+    }
+    summary
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
