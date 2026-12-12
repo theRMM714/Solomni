@@ -896,25 +896,6 @@ fn main() {
     // 外部工具现状：与自检同一份解析（设置登记 + 项目内补齐），配置页只读这一份。
     faces.vm_tools = entry::assembly::vm_tools_report_reader(&root, Arc::clone(&provision));
 
-    // 启动拉起：把所有**已启用**的常驻服务拉起来（进程级租约），作为启动相的一步走步骤表；
-    // 一次性命令不拉（它们不提供常驻服务），单步失败只记结论、不打断启动。
-    let residents_step = units::pure::boot::api::run(vec![units::pure::boot::api::Step::new(
-        units::pure::boot::api::Phase::Residents,
-        "residents",
-        || {
-            if runtime_needed {
-                for line in residents_boot.start_enabled() {
-                    log.info("main::residents", &line);
-                }
-            }
-            units::pure::boot::api::Status::Done
-        },
-    )]);
-    if residents_step.has_problems() {
-        log.warn("main::residents", &residents_step.problems());
-    }
-
-    // 之后的命令行 / Web / CLI 三段由 entry::boot_tail 消费这一份装配结果。
     let code = entry::boot_tail::run(entry::boot_tail::Booted {
         faces,
         system: &system,
@@ -922,6 +903,9 @@ fn main() {
         authority,
         fence_report,
         flags: &flags,
+        log,
+        residents: residents_boot,
+        runtime_needed,
     });
     lease.release_now();
     if code != 0 {

@@ -23,11 +23,34 @@ pub(crate) struct Booted<'a> {
     pub fence_report: crate::entry::startup::FenceReport,
     /// 目的：本次运行的旗语（只读）。
     pub flags: &'a Flags,
+    /// 目的：进程日志（常驻服务的拉起结论写这里）。
+    pub log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
+    /// 目的：常驻服务面（进程级租约，不属于任何会话）。
+    pub residents: Arc<dyn crate::units::business::residents::api::ResidentOps + Send + Sync>,
+    /// 目的：这次运行要不要拉起常驻服务（一次性命令不拉）。
+    pub runtime_needed: bool,
 }
 
 /// 目的：跑完启动相的最后一段，返回进程退出码。
 /// 约束：不在此处释放视图盘租约——入口拿到退出码后先 `release_now()` 再退出。
 pub(crate) fn run(b: Booted<'_>) -> i32 {
+    // 常驻服务启动：作为启动相的一步走步骤表（失败只记结论，不打断启动）。
+    let residents_step =
+        crate::units::pure::boot::api::run(vec![crate::units::pure::boot::api::Step::new(
+            crate::units::pure::boot::api::Phase::Residents,
+            "residents",
+            || {
+                if b.runtime_needed {
+                    for line in b.residents.start_enabled() {
+                        b.log.info("main::residents", &line);
+                    }
+                }
+                crate::units::pure::boot::api::Status::Done
+            },
+        )]);
+    if residents_step.has_problems() {
+        b.log.warn("main::residents", &residents_step.problems());
+    }
     b.handle.allow_tool_cards();
     // 启动目录当外部工作区：整趟只判一次，命令行的会话与转录中心里开的会话都用它。
     let startup = crate::presentation::cli::startup_workspace(&b.faces, b.flags.no_workspace);
