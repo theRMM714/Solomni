@@ -125,8 +125,14 @@ pub(crate) fn module_of(id: &str) -> Module {
 }
 
 /// 目的：一个只声明一个秘密字段的配置（测试用）。
-pub(crate) fn secret_config(key: &str, env: &str, desc: &str) -> crate::units::business::catalog::modules::api::ConfigDecl {
-    use crate::units::business::catalog::modules::api::{ConfigDecl, ConfigField, ConfigGroup, ConfigType};
+pub(crate) fn secret_config(
+    key: &str,
+    env: &str,
+    desc: &str,
+) -> crate::units::business::catalog::modules::api::ConfigDecl {
+    use crate::units::business::catalog::modules::api::{
+        ConfigDecl, ConfigField, ConfigGroup, ConfigType,
+    };
     ConfigDecl {
         version: 1,
         groups: vec![ConfigGroup {
@@ -156,7 +162,10 @@ pub(crate) fn secret_config(key: &str, env: &str, desc: &str) -> crate::units::b
 }
 
 /// 目的：给模块挂一份配置（测试用）。
-pub(crate) fn with_config(mut m: Module, config: crate::units::business::catalog::modules::api::ConfigDecl) -> Module {
+pub(crate) fn with_config(
+    mut m: Module,
+    config: crate::units::business::catalog::modules::api::ConfigDecl,
+) -> Module {
     m.manifest.config = Some(config);
     m
 }

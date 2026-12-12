@@ -35,11 +35,7 @@ impl SecretsService {
     }
 
     /// 目的：字段必须已被某个模块声明为秘密字段；缺失时如实报错。
-    fn locate<'a>(
-        roster: &'a Roster,
-        module: &str,
-        name: &str,
-    ) -> Result<&'a ConfigField, String> {
+    fn locate<'a>(roster: &'a Roster, module: &str, name: &str) -> Result<&'a ConfigField, String> {
         let m = roster
             .modules
             .iter()
@@ -124,12 +120,20 @@ impl SecretOps for SecretsService {
         // 多 key 秘密按 JSON 数组存（一个 env 承载）：低层 set 也要守住形状，免得 secret set 写坏配置。
         if field.ty == ConfigType::List && !value.is_empty() {
             let items: Vec<String> = serde_json::from_str(value).map_err(|_| {
-                format!("秘密字段 {} 需要一个 JSON 字符串数组（如 [\"k1\",\"k2\"]）", name)
+                format!(
+                    "秘密字段 {} 需要一个 JSON 字符串数组（如 [\"k1\",\"k2\"]）",
+                    name
+                )
             })?;
             if let Some(max) = field.max_items
                 && items.len() > max
             {
-                return Err(format!("秘密字段 {} 最多 {} 项，收到 {}", name, max, items.len()));
+                return Err(format!(
+                    "秘密字段 {} 最多 {} 项，收到 {}",
+                    name,
+                    max,
+                    items.len()
+                ));
             }
             for item in &items {
                 if item.trim().is_empty() {

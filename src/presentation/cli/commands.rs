@@ -712,9 +712,11 @@ pub(super) fn config_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
     match text(args, "action").as_deref() {
         None | Some("show") => config_show(faces, text(args, "module"), json),
         Some("set") => {
-            let (Some(module), Some(field), Some(raw)) =
-                (text(args, "module"), text(args, "field"), text(args, "value"))
-            else {
+            let (Some(module), Some(field), Some(raw)) = (
+                text(args, "module"),
+                text(args, "field"),
+                text(args, "value"),
+            ) else {
                 println!("[用法] config set <模块> <字段> <值>（--value 给值）");
                 return 2;
             };
@@ -849,7 +851,12 @@ fn config_show(faces: &Faces, module: Option<String>, json: bool) -> i32 {
         let secret_map: serde_json::Map<String, Value> = secrets
             .into_iter()
             .filter(|s| s.module == module)
-            .map(|s| (s.name, json!({ "configured": s.configured, "label": s.label })))
+            .map(|s| {
+                (
+                    s.name,
+                    json!({ "configured": s.configured, "label": s.label }),
+                )
+            })
             .collect();
         println!(
             "{}",
@@ -876,18 +883,27 @@ fn config_show(faces: &Faces, module: Option<String>, json: bool) -> i32 {
                 let configured = secrets
                     .iter()
                     .any(|s| s.module == module && s.name == f.key && s.configured);
-                if configured { "已配置（值不回显）" } else { "未配置" }.to_string()
+                if configured {
+                    "已配置（值不回显）"
+                } else {
+                    "未配置"
+                }
+                .to_string()
             } else {
                 match values.get(&f.key) {
                     Some(v) => match v.as_str() {
-                        Some(s) if s.is_empty() => "（空）".to_string(),
+                        Some("") => "（空）".to_string(),
                         Some(s) => s.to_string(),
                         None => v.to_string(),
                     },
                     None => "（未设置）".to_string(),
                 }
             };
-            let cond = if f.show_if.is_some() { "（条件显示）" } else { "" };
+            let cond = if f.show_if.is_some() {
+                "（条件显示）"
+            } else {
+                ""
+            };
             println!("  {:<16} {:<24} {}{}", f.key, f.label, shown, cond);
         }
     }

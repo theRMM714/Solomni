@@ -789,10 +789,7 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
 }
 
 /// 模块配置表单的一次性视图：声明 + 非秘密有效值 + 秘密字段是否已配置（值永不回显）。
-fn module_config_json(
-    faces: &Faces,
-    id: &str,
-) -> Result<serde_json::Value, String> {
+fn module_config_json(faces: &Faces, id: &str) -> Result<serde_json::Value, String> {
     let roster = faces.modules.roster()?;
     let m = roster
         .modules
@@ -810,7 +807,12 @@ fn module_config_json(
         .declared()?
         .into_iter()
         .filter(|s| s.module == id)
-        .map(|s| (s.name, json!({ "configured": s.configured, "label": s.label })))
+        .map(|s| {
+            (
+                s.name,
+                json!({ "configured": s.configured, "label": s.label }),
+            )
+        })
         .collect();
     Ok(json!({
         "module": id,
