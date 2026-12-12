@@ -4,4 +4,6 @@
 //! 联动：`src/main.rs` 的启动相。
 
 #[allow(unused_imports)] // 阶段表与结论类型是入站面的一部分，入口暂未逐项引用
-pub use crate::units::pure::boot::domain::{PHASES, Phase, Status, Step, Summary, run};
+pub use crate::units::pure::boot::domain::{
+    PHASES, Phase, Status, Step, StepWith, Summary, run, run_with,
+};

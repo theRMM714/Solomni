@@ -46,6 +46,14 @@ fn early_exit(flags: &presentation::cli::argv::Flags) -> Option<i32> {
     None
 }
 
+/// 目的：装配阶段的产物槽——步骤表把 `Booted` 与视图盘租约交给入口。
+struct BootOut<'a> {
+    /// 目的：装配结果。
+    booted: Option<entry::boot_tail::Booted<'a>>,
+    /// 目的：视图盘租约（退出时释放）。
+    lease: Option<entry::assembly::ViewDriveLease>,
+}
+
 fn main() {
     // 内核只产生结构化说明：启动时把源语言渲染器装进去，诊断与回执才有可读文案。
     units::business::i18n::api::install_kernel_renderer();
@@ -196,24 +204,45 @@ fn main() {
     if boot_summary.has_problems() {
         log.warn("main::boot", &boot_summary.problems());
     }
-    let (booted, lease) = entry::assembly_boot::boot(
-        root,
-        &base,
-        &flags,
-        log,
-        fence_cap,
-        book,
-        active_log,
-        &home,
-        &mut prompt_in,
-        &mut prompt_out,
-        &args,
-        &|text| boot.line(text),
+    let log_problems = std::sync::Arc::clone(&log);
+    let mut out = BootOut {
+        booted: None,
+        lease: None,
+    };
+    let assembly = units::pure::boot::api::run_with(
+        &mut out,
+        vec![units::pure::boot::api::StepWith::new(
+            units::pure::boot::api::Phase::Assembly,
+            "assembly",
+            |out: &mut BootOut<'_>| {
+                let (booted, lease) = entry::assembly_boot::boot(
+                    root,
+                    &base,
+                    &flags,
+                    log,
+                    fence_cap,
+                    book,
+                    active_log,
+                    &home,
+                    &mut prompt_in,
+                    &mut prompt_out,
+                    &args,
+                    &|text| boot.line(text),
+                );
+                out.booted = Some(booted);
+                out.lease = Some(lease);
+                units::pure::boot::api::Status::Done
+            },
+        )],
     );
+    if assembly.has_problems() {
+        log_problems.warn("main::assembly", &assembly.problems());
+    }
     // 提问用完就把 stdin 锁放掉：后面的 CLI / Web 还要从同一个 stdin 读命令。
     drop(prompt_in);
     drop(prompt_out);
-    let mut lease = lease;
+    let mut lease = out.lease.take().expect("装配步骤必须给出视图盘租约");
+    let booted = out.booted.take().expect("装配步骤必须给出 Booted");
     let code = entry::boot_tail::run(booted);
     lease.release_now();
     if code != 0 {
