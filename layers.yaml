@@ -8,6 +8,7 @@
 kernel: 0
 
 # 环 1 纯
+boot: 1
 exec_model: 1
 layout: 1
 receipt: 1

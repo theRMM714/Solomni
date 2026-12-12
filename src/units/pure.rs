@@ -3,6 +3,7 @@
 //! 不管：环号本身——环由 layers.yaml 认定，换环不搬家；盘主归 src/units/resource/，其余角色平铺。
 //! 联动：门禁按 src/units/pure/ 双向对账环 1（tests/gates/structure/layers.js 的 shapeProblems 与 pureProblems）。
 
+pub mod boot;
 pub mod exec_model;
 pub mod layout;
 pub mod permission;
