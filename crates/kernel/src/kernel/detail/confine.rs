@@ -111,8 +111,10 @@ pub(crate) struct Prepared<'a> {
     /// 目的：产品安装根（台账目录由 layout 从它派生）；探针等没有台账的调用方给 None。
     pub root: Option<&'a Path>,
     /// 目的：授权台账目录（产品盘面的落点由调用方给，内核机制不派生）。
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub ledger_dir: Option<&'a Path>,
     /// 目的：外层进程的路径视图（守门进程安装它，不重读视图盘记录）。
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub view: Option<&'a crate::kernel::contracts::view::ViewSpec>,
 }
 

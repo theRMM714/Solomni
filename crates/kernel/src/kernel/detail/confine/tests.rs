@@ -69,8 +69,8 @@ fn admin_actions_degrade_without_acl_support() {
         crate::kernel::detail::ledger::sweep_orphan_aces(&root).unwrap(),
         0
     );
-    assert!(super::machine_missing(&root).is_err());
-    assert!(super::machine_ensure(&root, &state, &mut |_| {}).is_err());
+    assert!(super::machine_missing(&root, &[]).is_err());
+    assert!(super::machine_ensure(&root, &state, &[], &mut |_| {}).is_err());
     super::retire_legacy_machine_grants(&state, &mut |_| {}).unwrap();
     assert_eq!(
         crate::kernel::detail::ledger::clean_all(&crate::kernel::layout_fixture::state(&root))
