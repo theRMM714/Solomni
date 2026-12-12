@@ -1,0 +1,32 @@
+   Compiling solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.69s
+     Running tests/linux/main.rs (target/debug/build/solomni/ef8216602e516d62/out/linux-ef8216602e516d62)
+
+running 22 tests
+test probes::fence::enforced_run_reports_that_the_fence_held ... ok
+test probes::fence::env_unavailable_degrades_and_still_runs_the_command ... ok
+test probes::fence::doctor_reports_network_fence_available ... ok
+test probes::fence::fence_denies_outside_paths_and_allows_the_given_roots ... ok
+test probes::fence::network_deny_refuses_when_the_mechanism_is_unavailable ... ok
+test probes::fence::fence_allows_node_to_start_by_reading_the_openssl_config ... ok
+test probes::fence::module_dir_is_read_only_but_userdata_is_writable ... ok
+test probes::fence::plain_shared_tree_is_the_writable_home ... ok
+test probes::fence::read_only_roots_are_readable_but_not_writable ... ok
+test probes::fence::network_follows_the_net_flag ... ok
+[探针] 未开启虚拟机档真机验收：guest_root_image_is_4k_blocked_and_keeps_privileged_attrs 会还原并重建虚拟根（几十分钟、要联网），已跳过；要真跑设 SOLOMNI_VM_LIVE=1
+test probes::guest_image::guest_root_image_is_4k_blocked_and_keeps_privileged_attrs ... ok
+test probes::fence::verify_separates_env_unavailable_from_broken_rules ... ok
+test probes::fence::shared_area_is_outside_the_agent_fence ... ok
+test probes::fence::network_deny_blocks_udp_but_keeps_unix_sockets ... ok
+[HTTPS] ok 200 rustls https://example.com/
+test probes::https::https_reaches_a_public_endpoint_through_the_product_chain ... ok
+test probes::relay::relay_refuses_to_run_when_the_host_says_the_mechanism_is_unavailable ... ok
+test probes::relay_restricted::the_capability_surface_drops_local_ports_when_the_kernel_will_not_give_a_namespace ... ok
+test probes::relay_restricted::the_relay_refuses_to_run_when_the_kernel_will_not_give_a_namespace ... ok
+test probes::relay_restricted::the_selfcheck_names_the_machine_fact_in_words_not_in_stable_ids ... ok
+test probes::relay::container_cannot_reach_host_loopback_or_the_internet ... ok
+test probes::relay::container_keeps_its_own_loopback_service_alongside_the_relay ... ok
+test probes::relay::container_reaches_listed_host_ports_through_the_relay ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+
