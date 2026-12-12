@@ -1,0 +1,106 @@
+id: web_search
+version: 0.1.0
+brief: >-
+  联网检索：把一次查询发给用户自己的检索 API（DeepSeek / Firecrawl / Brave / Tavily / Exa / 自定义），
+  返回结构化结果，可选带回正文。只调官方检索 API，不抓搜索引擎。
+system: >-
+  联网检索一次一个查询：参数给查询词与条数，结果按标题 / 地址 / 摘要 /（可选）正文返回；
+  要正文就把正文开关打开，完整内容可另写文件。
+  服务商、接口地址、条数与正文缺省值在模块配置里；key 由用户在设置里填，工具进程只从环境变量读，不回显。
+  配置里选的服务商没有 key、额度用完、频率受限或会话没开联网时，回执会如实说明是哪一种；照原话转述，不要自行换服务商或编造结果。
+runtimes: [node]
+config:
+  version: 1
+  groups:
+    - key: search
+      label: 检索
+      fields:
+        - key: provider
+          label: 服务商
+          type: enum
+          values: [deepseek, firecrawl, brave, tavily, exa, custom]
+          default: deepseek
+          required: true
+        - key: base_url
+          label: 接口地址
+          type: string
+          desc: 留空用服务商默认；自定义服务商必填完整 URL（测试/镜像也可用它覆盖）
+          validate: url
+        - key: limit
+          label: 默认条数
+          type: integer
+          default: 5
+          min: 1
+          max: 10
+        - key: content
+          label: 默认带回正文
+          type: boolean
+          default: false
+          desc: 服务商不一定返回正文；Brave 不返回正文
+    - key: keys
+      label: 凭据
+      desc: 只填当前服务商的 key；工具进程只从环境变量读，不回显
+      fields:
+        - key: deepseek_key
+          label: DeepSeek API Key
+          type: string
+          secret: true
+          env: DEEPSEEK_API_KEY
+          required: true
+          show_if: { field: provider, equals: deepseek }
+        - key: firecrawl_key
+          label: Firecrawl API Key
+          type: string
+          secret: true
+          env: FIRECRAWL_API_KEY
+          desc: 可留空：匿名额度按 IP 限流
+          show_if: { field: provider, equals: firecrawl }
+        - key: brave_key
+          label: Brave Search API Key
+          type: string
+          secret: true
+          env: BRAVE_API_KEY
+          required: true
+          show_if: { field: provider, equals: brave }
+        - key: tavily_key
+          label: Tavily API Key
+          type: string
+          secret: true
+          env: TAVILY_API_KEY
+          required: true
+          show_if: { field: provider, equals: tavily }
+        - key: exa_key
+          label: Exa API Key
+          type: string
+          secret: true
+          env: EXA_API_KEY
+          required: true
+          show_if: { field: provider, equals: exa }
+        - key: custom_key
+          label: 自定义 API Key
+          type: string
+          secret: true
+          env: WEB_SEARCH_API_KEY
+          required: true
+          show_if: { field: provider, equals: custom }
+tools:
+  search:
+    command: node tools/search.mjs
+    desc: 联网检索一次查询，返回标题 / 地址 / 摘要，可选带回正文
+    params:
+      query:
+        type: string
+        required: true
+        non_empty: true
+        desc: 查询词
+      limit:
+        type: integer
+        min: 1
+        max: 10
+        desc: 返回条数；省略 = 模块配置里的默认条数
+      content:
+        type: boolean
+        desc: 是否带回正文；省略 = 模块配置里的默认值
+      out:
+        type: string
+        desc: 可选；把完整结果（含正文）写到这个文件

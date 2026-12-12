@@ -45,6 +45,7 @@ mod taskchain;
 mod toolchains;
 mod tools;
 mod vm;
+mod web_search;
 mod workspace;
 
 use builders::decl_of;
