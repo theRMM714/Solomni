@@ -807,7 +807,7 @@ fn reconcile_summary_reports_every_outcome_without_silent_success() {
         assert!(
             crate::kernel::detail::ledger::ledger(&crate::kernel::layout_fixture::state(home))
                 .note
-                .contains("本平台")
+                .contains("fence.ledger.")
         );
         assert!(
             crate::kernel::detail::ledger::restore_one(
