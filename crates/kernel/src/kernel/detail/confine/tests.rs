@@ -36,7 +36,7 @@ fn admin_actions_degrade_without_acl_support() {
     assert!(
         crate::kernel::detail::ledger::reconcile(&crate::kernel::layout_fixture::state(&root))
             .note
-            .contains("不留权限项")
+            .contains("fence.ledger.other-no-reconcile")
     );
     assert!(
         crate::kernel::detail::ledger::ledger(&crate::kernel::layout_fixture::state(&root))

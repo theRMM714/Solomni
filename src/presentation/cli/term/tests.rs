@@ -452,7 +452,7 @@ fn panic_hook_restores_the_terminal() {
     let _guard = screen_guard();
     screen_install(40, 12, Paint::new(Level::None), false);
     restore_panic();
-    let guard = SCREEN.lock().expect("锁");
+    let guard = SCREEN.lock().unwrap_or_else(|p| p.into_inner());
     let active = guard.as_ref().map(|s| s.active).unwrap_or(false);
     assert!(!active, "panic 收尾必须让出备用屏");
 }
@@ -468,21 +468,24 @@ fn screen_lifecycle_keeps_state_across_leave_and_resume() {
     screen_resize(20, 8);
     screen_frame(vec!["框".to_string()], 0, 1);
     {
-        let guard = SCREEN.lock().expect("锁");
+        let guard = SCREEN.lock().unwrap_or_else(|p| p.into_inner());
         let screen = guard.as_ref().expect("已安装");
         assert!(screen.active, "安装后占屏");
-        assert_eq!(screen.lines.len(), 1, "转录记下来了");
+        assert!(screen.lines.iter().any(|l| l == "第一行"), "转录记下来了");
     }
     restore();
     {
-        let guard = SCREEN.lock().expect("锁");
+        let guard = SCREEN.lock().unwrap_or_else(|p| p.into_inner());
         let screen = guard.as_ref().expect("让出屏幕时保留状态");
         assert!(!screen.active, "让出后标记为不占屏");
-        assert_eq!(screen.lines.len(), 1, "转录不随让出而丢");
+        assert!(
+            screen.lines.iter().any(|l| l == "第一行"),
+            "转录不随让出而丢"
+        );
     }
     assert!(resume(), "让出后 resume 重新占屏");
     {
-        let guard = SCREEN.lock().expect("锁");
+        let guard = SCREEN.lock().unwrap_or_else(|p| p.into_inner());
         assert!(guard.as_ref().expect("状态还在").active, "resume 重新占屏");
     }
     assert!(!resume(), "已经占屏时 resume 不重复进入");

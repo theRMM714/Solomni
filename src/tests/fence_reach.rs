@@ -6,7 +6,7 @@
 #[cfg(unix)]
 #[test]
 fn fence_reach_for_external_harness() {
-    use crate::kernel::api::fence::{FencePlan, FenceRunPolicy};
+    use crate::kernel::api::fence::FenceRunPolicy;
     use crate::kernel::detail::confine;
     use crate::kernel::detail::process::{AclStep, ProcTools};
     use crate::kernel::ports::ProcessRunner;

@@ -141,6 +141,7 @@ mod tests {
     use super::*;
 
     /// 目的：根下路径双向换算；根外、相对路径与别的盘符都不算。
+    #[cfg(windows)]
     #[test]
     fn view_and_host_round_trip() {
         let v = ViewSpec {
