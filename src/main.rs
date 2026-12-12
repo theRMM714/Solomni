@@ -209,67 +209,58 @@ fn main() {
     } else {
         PromptOut::Stderr(std::io::stderr())
     };
-    for line in units::business::system::api::toolchain_lines(&base) {
-        boot.line(&format!("[工具链] {}", line));
-    }
-    for w in &toolchains.warnings {
-        boot.line(&format!("[工具链] {}", w));
-    }
-    if let Some(note) = &root_note {
-        boot.line(&format!("[根目录] {}", note));
-        log.warn("main::root", note);
-    }
-    if !toolchains.active.is_empty() {
-        log.info(
-            "main::toolchains",
-            &format!(
-                "项目内工具链：{}",
-                toolchains
-                    .active
-                    .iter()
-                    .map(|(id, version)| format!("{} {}", id, version))
-                    .collect::<Vec<_>>()
-                    .join("、")
-            ),
-        );
-    }
-    for w in &toolchains.warnings {
-        log.warn("main::toolchains", w);
-    }
-    // 启动对账（装配期，会话尚未开工）：按台账回收上一次运行被杀/崩溃留下的陈旧授权。
-    // 只回收归属明确已死的条目；无法判定的报告后跳过；失败如实报、台账保留供重试（--fence-reconcile / --fence-clean）。
-    {
-        let rep = kernel::detail::ledger::reconcile(&layout::state(&root));
-        if rep.has_activity() {
-            boot.line(&format!("[围栏] 启动对账：{}", rep.summary()));
-        }
-        if !rep.errors.is_empty() {
-            log.warn("main::fence_reconcile", &rep.summary());
-        }
-    }
-    // 长驻子进程的账：按它回收上一次留下的孤儿（Unix 确认命令行标记才动手；Windows 有作业对象兜底）。
-    let book = kernel::detail::procs::ProcessBook::open(&layout::state(&root));
-    {
-        let rep = book.reconcile();
-        if rep.touched() {
-            boot.line(&format!(
-                "[进程] 启动对账：清掉 {} 条已不在的登记，收掉 {} 个孤儿，仍有 {} 个在跑",
-                rep.dropped,
-                rep.killed,
-                rep.alive.len()
-            ));
-        }
-    }
-    // 围栏能力如实告知（不强于实际：机制缺什么就说缺什么）。
+    // 启动相的事实与对账走声明式步骤表：顺序由 `units::pure::boot` 的阶段表钉住，单步失败不打断启动。
     let fence_cap = kernel::detail::confine::capability();
-    log.info(
-        "main::fence",
-        &format!(
-            "围栏能力：文件系统={} 断网={} 进程树={}；{}",
-            fence_cap.fs, fence_cap.net, fence_cap.tree, fence_cap.note
+    let book = kernel::detail::procs::ProcessBook::open(&layout::state(&root));
+    let emit = |text: &str| boot.line(text);
+    let boot_summary = units::pure::boot::api::run(vec![
+        units::pure::boot::api::Step::new(
+            units::pure::boot::api::Phase::Toolchains,
+            "toolchains",
+            || {
+                entry::startup::report_toolchains(&emit, &base, &toolchains);
+                units::pure::boot::api::Status::Done
+            },
         ),
-    );
-    boot.line(&format!("[围栏] {}", fence_cap.note));
+        units::pure::boot::api::Step::new(units::pure::boot::api::Phase::Root, "root", || {
+            match root_note.as_deref() {
+                Some(note) => {
+                    entry::startup::report_root(&emit, log.as_ref(), note);
+                    units::pure::boot::api::Status::Done
+                }
+                None => units::pure::boot::api::Status::Skipped("没有根目录结论".to_string()),
+            }
+        }),
+        units::pure::boot::api::Step::new(
+            units::pure::boot::api::Phase::ToolchainLogs,
+            "toolchain-logs",
+            || {
+                entry::startup::log_toolchains(log.as_ref(), &toolchains);
+                units::pure::boot::api::Status::Done
+            },
+        ),
+        units::pure::boot::api::Step::new(
+            units::pure::boot::api::Phase::FenceLedger,
+            "fence-ledger",
+            || entry::startup::reconcile_ledger(&emit, log.as_ref(), &root),
+        ),
+        units::pure::boot::api::Step::new(
+            units::pure::boot::api::Phase::Processes,
+            "processes",
+            || entry::startup::reconcile_processes(&emit, &book),
+        ),
+        units::pure::boot::api::Step::new(
+            units::pure::boot::api::Phase::FenceCapability,
+            "fence-capability",
+            || {
+                entry::startup::report_fence_capability(&emit, log.as_ref(), &fence_cap);
+                units::pure::boot::api::Status::Done
+            },
+        ),
+    ]);
+    if boot_summary.has_problems() {
+        log.warn("main::boot", &boot_summary.problems());
+    }
     let store = entry::assembly::settings_store(&root);
     let sessions = entry::assembly::sessions(&root);
     let history =

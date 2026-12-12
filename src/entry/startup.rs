@@ -248,3 +248,101 @@ pub(crate) fn fence_auth_note(write_allowed: bool) -> &'static str {
         "不写本机任何权限项，带围栏的执行环境会显示为不可用；要启用：设置里打开，或 .home/settings.yaml 写 sandbox.machine.windows.write_acl: true"
     }
 }
+
+/// 目的：启动相事实：项目内工具链的逐行结论（事实 + 缺口）。
+pub(crate) fn report_toolchains(
+    line: &dyn Fn(&str),
+    base: &crate::units::business::catalog::packages::api::BaseFacts,
+    applied: &crate::entry::toolchains::Applied,
+) {
+    for l in crate::units::business::system::api::toolchain_lines(base) {
+        line(&format!("[工具链] {l}"));
+    }
+    for w in &applied.warnings {
+        line(&format!("[工具链] {w}"));
+    }
+}
+
+/// 目的：根目录结论：给用户看一行，日志照抄一份。
+pub(crate) fn report_root(line: &dyn Fn(&str), log: &dyn crate::kernel::ports::Log, note: &str) {
+    line(&format!("[根目录] {note}"));
+    log.warn("main::root", note);
+}
+
+/// 目的：工具链的生效情况与警告落日志。
+pub(crate) fn log_toolchains(
+    log: &dyn crate::kernel::ports::Log,
+    applied: &crate::entry::toolchains::Applied,
+) {
+    if !applied.active.is_empty() {
+        log.info(
+            "main::toolchains",
+            &format!(
+                "项目内工具链：{}",
+                applied
+                    .active
+                    .iter()
+                    .map(|(id, version)| format!("{} {}", id, version))
+                    .collect::<Vec<_>>()
+                    .join("、")
+            ),
+        );
+    }
+    for w in &applied.warnings {
+        log.warn("main::toolchains", w);
+    }
+}
+
+/// 目的：围栏台账的启动对账（装配期，会话尚未开工）。
+pub(crate) fn reconcile_ledger(
+    line: &dyn Fn(&str),
+    log: &dyn crate::kernel::ports::Log,
+    root: &Path,
+) -> crate::units::pure::boot::api::Status {
+    use crate::units::pure::boot::api::Status;
+    let rep =
+        crate::kernel::detail::ledger::reconcile(&crate::units::pure::layout::api::state(root));
+    if rep.has_activity() {
+        line(&format!("[围栏] 启动对账：{}", rep.summary()));
+    }
+    if rep.errors.is_empty() {
+        Status::Done
+    } else {
+        log.warn("main::fence_reconcile", &rep.summary());
+        Status::Failed(rep.summary())
+    }
+}
+
+/// 目的：长驻子进程账的启动对账（Unix 确认命令行标记才动手）。
+pub(crate) fn reconcile_processes(
+    line: &dyn Fn(&str),
+    book: &crate::kernel::detail::procs::ProcessBook,
+) -> crate::units::pure::boot::api::Status {
+    use crate::units::pure::boot::api::Status;
+    let rep = book.reconcile();
+    if rep.touched() {
+        line(&format!(
+            "[进程] 启动对账：清掉 {} 条已不在的登记，收掉 {} 个孤儿，仍有 {} 个在跑",
+            rep.dropped,
+            rep.killed,
+            rep.alive.len()
+        ));
+    }
+    Status::Done
+}
+
+/// 目的：围栏能力如实告知（不强于实际：机制缺什么就说缺什么）。
+pub(crate) fn report_fence_capability(
+    line: &dyn Fn(&str),
+    log: &dyn crate::kernel::ports::Log,
+    cap: &crate::kernel::detail::confine::Capability,
+) {
+    log.info(
+        "main::fence",
+        &format!(
+            "围栏能力：文件系统={} 断网={} 进程树={}；{}",
+            cap.fs, cap.net, cap.tree, cap.note
+        ),
+    );
+    line(&format!("[围栏] {}", cap.note));
+}

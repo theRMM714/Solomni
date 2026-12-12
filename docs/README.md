@@ -27,6 +27,7 @@
 | `permission`（权限） | [README.md](permission/README.md)、[unit-map.md](permission/unit-map.md) |
 | `receipt`（产品回执码表） | [README.md](receipt/README.md)、[unit-map.md](receipt/unit-map.md) |
 | `layout`（产品盘面） | [README.md](layout/README.md)、[unit-map.md](layout/unit-map.md) |
+| `boot`（启动步骤表） | [README.md](boot/README.md)、[unit-map.md](boot/unit-map.md) |
 | `exec_model`（执行与作业模型） | [README.md](exec-model/README.md)、[unit-map.md](exec-model/unit-map.md) |
 | `registry_model`（登记处读模型） | [README.md](registry-model/README.md)、[unit-map.md](registry-model/unit-map.md) |
 | `agentloop`（单会话运行时） | [README.md](agentloop/README.md)、[unit-map.md](agentloop/unit-map.md) |
