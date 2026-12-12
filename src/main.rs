@@ -332,10 +332,8 @@ fn main() {
             .with_authority(Arc::clone(&authority)),
     );
     // 先报事实：本机能力 + 容器授权；缺什么由创建会话时的策略选择如实呈现。
-    let fence_report = entry::startup::FenceReport::new(fence_cap.clone(), authorized);
-    for line in entry::startup::fence_report_lines(&fence_report) {
-        boot.line(&line);
-    }
+    let fence_report =
+        entry::startup::report_fence(&|text| boot.line(text), &fence_cap, authorized);
 
     entry::assembly::after_authorize(
         &root,

@@ -346,3 +346,16 @@ pub(crate) fn report_fence_capability(
     );
     line(&format!("[围栏] {}", cap.note));
 }
+
+/// 目的：围栏事实报告：造一份 `FenceReport` 并把它的几行事实写出去（返回给状态页复用）。
+pub(crate) fn report_fence(
+    line: &dyn Fn(&str),
+    cap: &crate::kernel::detail::confine::Capability,
+    authorized: bool,
+) -> FenceReport {
+    let report = FenceReport::new(cap.clone(), authorized);
+    for l in fence_report_lines(&report) {
+        line(&l);
+    }
+    report
+}
