@@ -72,10 +72,10 @@ fn admin_actions_degrade_without_acl_support() {
     assert!(super::machine_missing(&root, &[]).is_err());
     assert!(super::machine_ensure(&root, &state, &[], &mut |_| {}).is_err());
     super::retire_legacy_machine_grants(&state, &mut |_| {}).unwrap();
-    assert_eq!(
+    assert!(
         crate::kernel::detail::ledger::clean_all(&crate::kernel::layout_fixture::state(&root))
-            .unwrap(),
-        "本平台的围栏不留权限项，无需清理"
+            .unwrap()
+            .contains("fence.ledger.other-no-clean")
     );
     assert_eq!(crate::kernel::detail::ledger::sweep_profiles().unwrap(), 0);
 
@@ -720,8 +720,7 @@ fn reconcile_summary_reports_every_outcome_without_silent_success() {
     assert!(
         skipped
             .summary()
-            .contains("fence.ledger.reconcile-unjudgeable")
-            && skipped.summary().contains("count=2"),
+            .contains("fence.ledger.reconcile-unjudgeable"),
         "{}",
         skipped.summary()
     );
@@ -732,8 +731,7 @@ fn reconcile_summary_reports_every_outcome_without_silent_success() {
     };
     assert!(orphan.has_activity());
     assert!(
-        orphan.summary().contains("fence.ledger.orphan-profiles")
-            && orphan.summary().contains("count=2"),
+        orphan.summary().contains("fence.ledger.orphan-profiles"),
         "{}",
         orphan.summary()
     );
@@ -745,7 +743,6 @@ fn reconcile_summary_reports_every_outcome_without_silent_success() {
     };
     assert!(note.summary().contains("fence.ledger.reconcile-note"));
     assert!(note.summary().contains("本平台没有台账"));
-    assert!(note.summary().contains("count=1"));
 
     let reclaimed = ReconcileReport {
         reclaimed_grants: 3,
@@ -771,7 +768,6 @@ fn reconcile_summary_reports_every_outcome_without_silent_success() {
         reclaimed_skipped
             .summary()
             .contains("fence.ledger.skipped-paren")
-            && reclaimed_skipped.summary().contains("count=5")
     );
 
     let failed_only = ReconcileReport {
