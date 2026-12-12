@@ -312,7 +312,10 @@ pub(crate) fn test_modules_store_with_trust(
 ) -> Arc<dyn crate::units::business::catalog::modules::api::Modules + Send + Sync> {
     Arc::new(
         crate::units::business::catalog::modules::service::ModulesService::new(
-            source, store, trust,
+            source,
+            store,
+            trust,
+            Arc::new(crate::units::business::catalog::modules::detail::FsConfigStore),
         )
         .expect("装模块"),
     )

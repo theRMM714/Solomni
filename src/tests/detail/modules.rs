@@ -94,9 +94,9 @@ fn fs_modules_accepts_valid_folders_and_rejects_each_illegal_form_with_a_reason(
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// `services:` / `secrets:` 的语法校验：合法进清单；缺 adapter / 缺 env 各自拒收并说明。
+/// `services:` / `config:` 的语法校验：合法进清单；缺 adapter / 缺 env 各自拒收并说明。
 #[test]
-fn fs_modules_validates_service_and_secret_declarations() {
+fn fs_modules_validates_service_and_config_declarations() {
     let root = scratch("fs-modules-services");
     let dir = root.join("modules");
     let put = |folder: &str, yaml: &str| {
@@ -106,7 +106,7 @@ fn fs_modules_validates_service_and_secret_declarations() {
     };
     put(
         "ok",
-        "id: ok\nversion: 0.1.0\nbrief: b\nsystem: s\npermissions:\n  run: full\nservices:\n  fs:\n    adapter: mcp\n    command: npx -y server\nsecrets:\n  token:\n    env: TOKEN\n",
+        "id: ok\nversion: 0.1.0\nbrief: b\nsystem: s\npermissions:\n  run: full\nservices:\n  fs:\n    adapter: mcp\n    command: npx -y server\nconfig:\n  version: 1\n  groups:\n    - key: auth\n      label: 认证\n      fields:\n        - key: token\n          label: 令牌\n          type: string\n          secret: true\n          env: TOKEN\n",
     );
     put(
         "noadapter",
@@ -114,7 +114,7 @@ fn fs_modules_validates_service_and_secret_declarations() {
     );
     put(
         "noenv",
-        "id: noenv\nversion: 0.1.0\nbrief: b\nsystem: s\nsecrets:\n  token:\n    desc: 缺 env\n",
+        "id: noenv\nversion: 0.1.0\nbrief: b\nsystem: s\nconfig:\n  version: 1\n  groups:\n    - label: 认证\n      fields:\n        - key: token\n          label: 令牌\n          type: string\n          secret: true\n",
     );
 
     let roster = FsModules::new(

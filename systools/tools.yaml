@@ -753,6 +753,17 @@ tools:
     params:
       module: { type: string, required: true, non_empty: true, desc: 模块 id }
       name: { type: string, required: true, non_empty: true, desc: 字段名 }
+  set_module_config:
+    desc: 保存模块声明的配置表单：非秘密字段落模块私有区 config.json；秘密字段落 .home/secrets.yaml，只经环境变量注入该模块的工具 / 服务进程，永不回显。
+    params:
+      module: { type: string, required: true, non_empty: true, desc: 模块 id }
+      values: { type: object, desc: 非秘密字段的值（字段名 → 值；可只给要改的字段） }
+      secrets: { type: object, desc: 秘密字段的值（字段名 → 字符串或字符串数组；只写不读） }
+      clear: { type: array, desc: 要清掉的秘密字段名列表 }
+  reset_module_config:
+    desc: 清掉模块配置：非秘密覆盖回到缺省，秘密字段的值一并清除。
+    params:
+      module: { type: string, required: true, non_empty: true, desc: 模块 id }
   control_resident:
     desc: 控制一个常驻服务的生命周期：start（拉起并发现操作）/ stop / enable（落盘启用并立即拉起）/ disable（立即停掉并落盘停用）。服务清单是独立只读视图。
     params:

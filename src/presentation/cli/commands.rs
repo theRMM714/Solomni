@@ -704,3 +704,238 @@ pub(super) fn rewind_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
         }
     }
 }
+
+/// 目的：模块配置命令：看声明与值（show）、改一个字段（set）、清回缺省（reset）。
+///   秘密字段只写不回显；set 与 reset 都走统一动作面，校验与分流只有一处。
+pub(super) fn config_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
+    match text(args, "action").as_deref() {
+        None | Some("show") => config_show(faces, text(args, "module"), json),
+        Some("set") => {
+            let (Some(module), Some(field), Some(raw)) =
+                (text(args, "module"), text(args, "field"), text(args, "value"))
+            else {
+                println!("[用法] config set <模块> <字段> <值>（--value 给值）");
+                return 2;
+            };
+            let roster = match faces.modules.roster() {
+                Ok(r) => r,
+                Err(e) => {
+                    println!("[错误] {}", e);
+                    return 1;
+                }
+            };
+            let Some(m) = roster.modules.iter().find(|m| m.manifest.id == module) else {
+                println!("[错误] 清单里没有模块 {}", module);
+                return 1;
+            };
+            let Some(decl) = m.manifest.config.as_ref() else {
+                println!("[错误] 模块 {} 没有声明配置", module);
+                return 1;
+            };
+            let Some(f) = decl.field(&field) else {
+                println!("[错误] 配置里没有声明字段 {}", field);
+                return 1;
+            };
+            let value = match config_value(f, &raw) {
+                Ok(v) => v,
+                Err(e) => {
+                    println!("[错误] {}", e);
+                    return 1;
+                }
+            };
+            let payload = if f.secret {
+                json!({ "module": module, "secrets": { field: value } })
+            } else {
+                json!({ "module": module, "values": { field: value } })
+            };
+            act_and_print(
+                faces,
+                ActionCall {
+                    id: "set_module_config".to_string(),
+                    args: payload,
+                    caller: Caller::User,
+                    out: Output::Final,
+                },
+                json,
+            )
+        }
+        Some("reset") => {
+            let Some(module) = text(args, "module") else {
+                println!("[用法] config reset <模块>");
+                return 2;
+            };
+            act_and_print(
+                faces,
+                ActionCall {
+                    id: "reset_module_config".to_string(),
+                    args: json!({ "module": module }),
+                    caller: Caller::User,
+                    out: Output::Final,
+                },
+                json,
+            )
+        }
+        Some(other) => {
+            println!(
+                "[用法] config 的动作只有 show / set / reset（收到 {}）",
+                other
+            );
+            2
+        }
+    }
+}
+
+/// 目的：看模块配置：省略模块 = 列出所有声明了配置的模块；给模块 = 声明 + 有效值 + 秘密字段状态。
+fn config_show(faces: &Faces, module: Option<String>, json: bool) -> i32 {
+    let roster = match faces.modules.roster() {
+        Ok(r) => r,
+        Err(e) => {
+            println!("[错误] {}", e);
+            return 1;
+        }
+    };
+    let Some(module) = module else {
+        let rows: Vec<Value> = roster
+            .modules
+            .iter()
+            .filter(|m| m.manifest.config.is_some())
+            .map(|m| {
+                let count = m.manifest.config_fields().count();
+                json!({ "module": m.manifest.id, "fields": count })
+            })
+            .collect();
+        if json {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&json!({ "modules": rows })).unwrap_or_default()
+            );
+        } else if rows.is_empty() {
+            println!("（没有模块声明配置）");
+        } else {
+            for row in &rows {
+                println!(
+                    "  {:<24} {} 个字段",
+                    row["module"].as_str().unwrap_or("?"),
+                    row["fields"]
+                );
+            }
+        }
+        return 0;
+    };
+    let Some(m) = roster.modules.iter().find(|m| m.manifest.id == module) else {
+        println!("[错误] 清单里没有模块 {}", module);
+        return 1;
+    };
+    let Some(decl) = m.manifest.config.as_ref() else {
+        println!("[错误] 模块 {} 没有声明配置", module);
+        return 1;
+    };
+    let values = match faces.modules.config_values(&module) {
+        Ok(v) => v,
+        Err(e) => {
+            println!("[错误] {}", e);
+            return 1;
+        }
+    };
+    let secrets = match faces.secrets.declared() {
+        Ok(list) => list,
+        Err(e) => {
+            println!("[错误] {}", e);
+            return 1;
+        }
+    };
+    if json {
+        let secret_map: serde_json::Map<String, Value> = secrets
+            .into_iter()
+            .filter(|s| s.module == module)
+            .map(|s| (s.name, json!({ "configured": s.configured, "label": s.label })))
+            .collect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json!({
+                "module": module,
+                "version": decl.version,
+                "groups": decl.groups,
+                "values": values,
+                "secrets": secret_map,
+            }))
+            .unwrap_or_default()
+        );
+        return 0;
+    }
+    println!("模块 {} 的配置（v{}）", module, decl.version);
+    for group in &decl.groups {
+        if !group.desc.is_empty() {
+            println!("[{}] {}", group.label, group.desc);
+        } else {
+            println!("[{}]", group.label);
+        }
+        for f in &group.fields {
+            let shown = if f.secret {
+                let configured = secrets
+                    .iter()
+                    .any(|s| s.module == module && s.name == f.key && s.configured);
+                if configured { "已配置（值不回显）" } else { "未配置" }.to_string()
+            } else {
+                match values.get(&f.key) {
+                    Some(v) => match v.as_str() {
+                        Some(s) if s.is_empty() => "（空）".to_string(),
+                        Some(s) => s.to_string(),
+                        None => v.to_string(),
+                    },
+                    None => "（未设置）".to_string(),
+                }
+            };
+            let cond = if f.show_if.is_some() { "（条件显示）" } else { "" };
+            println!("  {:<16} {:<24} {}{}", f.key, f.label, shown, cond);
+        }
+    }
+    0
+}
+
+/// 目的：把命令行文本按字段类型转成 JSON；数组接受 JSON 数组或逗号分隔。
+fn config_value(
+    field: &crate::units::business::catalog::modules::api::ConfigField,
+    raw: &str,
+) -> Result<Value, String> {
+    use crate::units::business::catalog::modules::api::ConfigType;
+    match field.ty {
+        ConfigType::String => Ok(json!(raw)),
+        ConfigType::Integer => raw
+            .trim()
+            .parse::<i64>()
+            .map(|n| json!(n))
+            .map_err(|_| format!("字段 {} 需要一个整数，收到：{}", field.key, raw)),
+        ConfigType::Number => raw
+            .trim()
+            .parse::<f64>()
+            .map(|n| json!(n))
+            .map_err(|_| format!("字段 {} 需要一个数字，收到：{}", field.key, raw)),
+        ConfigType::Boolean => match raw.trim() {
+            "true" => Ok(json!(true)),
+            "false" => Ok(json!(false)),
+            _ => Err(format!(
+                "字段 {} 需要一个布尔（true / false），收到：{}",
+                field.key, raw
+            )),
+        },
+        ConfigType::Enum if field.multiple => Ok(json!(config_list(raw)?)),
+        ConfigType::Enum => Ok(json!(raw)),
+        ConfigType::List => Ok(json!(config_list(raw)?)),
+    }
+}
+
+/// 目的：数组输入：以 [ 开头按 JSON 数组解析，否则按逗号分隔（去空白、去空项）。
+fn config_list(raw: &str) -> Result<Vec<String>, String> {
+    let raw = raw.trim();
+    if raw.starts_with('[') {
+        return serde_json::from_str::<Vec<String>>(raw)
+            .map_err(|e| format!("数组不是 JSON 字符串数组：{}", e));
+    }
+    Ok(raw
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect())
+}

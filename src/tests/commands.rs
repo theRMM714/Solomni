@@ -101,8 +101,8 @@ fn table_is_self_consistent() {
     );
     assert_eq!(
         phase(Phase::Core).len(),
-        19,
-        "转录相十九条（module 命令已删：模块工具走 <模块> 词；modules 是清单）"
+        20,
+        "转录相二十条（module 命令已删：模块工具走 <模块> 词；modules 是清单；config 是模块配置）"
     );
     assert_eq!(groups(Phase::Boot), vec!["维护"]);
     let core = groups(Phase::Core);

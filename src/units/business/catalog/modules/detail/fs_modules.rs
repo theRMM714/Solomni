@@ -126,7 +126,7 @@ fn scan_dir(
                     rejected.push(format!("{}: {}", dir_name, why));
                     continue;
                 }
-                if let Err(why) = crate::units::business::catalog::modules::api::check_secrets(&m) {
+                if let Err(why) = crate::units::business::catalog::modules::api::check_config(&m) {
                     rejected.push(format!("{}: {}", dir_name, why));
                     continue;
                 }

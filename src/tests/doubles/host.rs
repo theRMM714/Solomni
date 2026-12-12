@@ -115,13 +115,50 @@ pub(crate) fn module_of(id: &str) -> Module {
             runtimes: Vec::new(),
             tools: BTreeMap::new(),
             services: Default::default(),
-            secrets: Default::default(),
+            config: None,
             permissions: None,
         },
         root: abs(&[id]),
         private: None,
         bundled: true,
     }
+}
+
+/// 目的：一个只声明一个秘密字段的配置（测试用）。
+pub(crate) fn secret_config(key: &str, env: &str, desc: &str) -> crate::units::business::catalog::modules::api::ConfigDecl {
+    use crate::units::business::catalog::modules::api::{ConfigDecl, ConfigField, ConfigGroup, ConfigType};
+    ConfigDecl {
+        version: 1,
+        groups: vec![ConfigGroup {
+            key: "auth".to_string(),
+            label: "认证".to_string(),
+            desc: String::new(),
+            fields: vec![ConfigField {
+                key: key.to_string(),
+                label: key.to_string(),
+                desc: desc.to_string(),
+                ty: ConfigType::String,
+                required: false,
+                default: None,
+                secret: true,
+                env: env.to_string(),
+                min: None,
+                max: None,
+                max_items: None,
+                validate: None,
+                values: None,
+                multiple: false,
+                items: None,
+                show_if: None,
+            }],
+        }],
+    }
+}
+
+/// 目的：给模块挂一份配置（测试用）。
+pub(crate) fn with_config(mut m: Module, config: crate::units::business::catalog::modules::api::ConfigDecl) -> Module {
+    m.manifest.config = Some(config);
+    m
 }
 
 /// 目的：声明了运行能力的模块（工具的可用性按它判定）。

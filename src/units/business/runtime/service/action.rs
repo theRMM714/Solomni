@@ -398,6 +398,95 @@ impl Handle {
                 self.secrets.clear(&s("module"), &s("name"))?;
                 Ok(Acted::Done(serde_json::json!({ "ok": true })))
             }
+            // 模块配置表单：非秘密值落私有区 config.json；秘密值走隐秘字段通道（只写、不回显）。
+            "set_module_config" => {
+                let module = s("module");
+                let roster = self.modules.roster();
+                let m = roster
+                    .modules
+                    .iter()
+                    .find(|m| m.manifest.id == module)
+                    .ok_or_else(|| format!("清单里没有模块 {}", module))?;
+                let decl = m
+                    .manifest
+                    .config
+                    .as_ref()
+                    .ok_or_else(|| format!("模块 {} 没有声明配置", module))?;
+                let mut writes: Vec<(String, String)> = Vec::new();
+                if let Some(raw) = args.get("secrets") {
+                    let Some(obj) = raw.as_object() else {
+                        return Err("set_module_config 的 secrets 必须是对象".to_string());
+                    };
+                    for (name, value) in obj {
+                        let field = config_secret_field(decl, name)?;
+                        writes.push((name.clone(), secret_text(field, value)?));
+                    }
+                }
+                let mut clears: Vec<String> = Vec::new();
+                if let Some(raw) = args.get("clear") {
+                    let Some(arr) = raw.as_array() else {
+                        return Err("set_module_config 的 clear 必须是数组".to_string());
+                    };
+                    for value in arr {
+                        let Some(name) = value.as_str() else {
+                            return Err("set_module_config 的 clear 只能含字符串".to_string());
+                        };
+                        config_secret_field(decl, name)?;
+                        clears.push(name.to_string());
+                    }
+                }
+                let mut values: std::collections::BTreeMap<String, serde_json::Value> =
+                    std::collections::BTreeMap::new();
+                if let Some(raw) = args.get("values") {
+                    let Some(obj) = raw.as_object() else {
+                        return Err("set_module_config 的 values 必须是对象".to_string());
+                    };
+                    for (name, value) in obj {
+                        match decl.field(name) {
+                            Some(field) if field.secret => {
+                                return Err(format!(
+                                    "字段 {} 是秘密字段：请放在 secrets 里，不要写进 values",
+                                    name
+                                ));
+                            }
+                            Some(_) => {
+                                values.insert(name.clone(), value.clone());
+                            }
+                            None => return Err(format!("配置里没有声明字段 {}", name)),
+                        }
+                    }
+                }
+                self.modules.save_config(&module, &values)?;
+                for name in clears {
+                    self.secrets.clear(&module, &name)?;
+                }
+                for (name, value) in writes {
+                    if value.is_empty() {
+                        self.secrets.clear(&module, &name)?;
+                    } else {
+                        self.secrets.set(&module, &name, &value)?;
+                    }
+                }
+                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+            }
+            "reset_module_config" => {
+                let module = s("module");
+                let roster = self.modules.roster();
+                let m = roster
+                    .modules
+                    .iter()
+                    .find(|m| m.manifest.id == module)
+                    .ok_or_else(|| format!("清单里没有模块 {}", module))?;
+                let Some(decl) = m.manifest.config.as_ref() else {
+                    return Err(format!("模块 {} 没有声明配置", module));
+                };
+                let names: Vec<String> = decl.secret_fields().map(|f| f.key.clone()).collect();
+                self.modules.reset_config(&module)?;
+                for name in names {
+                    self.secrets.clear(&module, &name)?;
+                }
+                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+            }
             // 请求记录：只读、只给人看；不按会话过滤（记录本身就是全局的）。
             "prompt_history" => {
                 let seq = args.get("seq").and_then(|v| v.as_u64());
@@ -727,5 +816,66 @@ impl Core {
             return Err(e);
         }
         self.commit_session(prepared)
+    }
+}
+
+/// 目的：配置动作里的秘密字段定位：必须是本模块声明的秘密字段。
+fn config_secret_field<'a>(
+    decl: &'a crate::units::business::catalog::modules::api::ConfigDecl,
+    name: &str,
+) -> Result<&'a crate::units::business::catalog::modules::api::ConfigField, String> {
+    let Some(field) = decl.field(name) else {
+        return Err(format!("配置里没有声明字段 {}", name));
+    };
+    if !field.secret {
+        return Err(format!("字段 {} 不是秘密字段：请放在 values 里", name));
+    }
+    Ok(field)
+}
+
+/// 目的：把一个秘密字段的输入压成注入值：字符串原样；字符串数组编码成 JSON 数组（一个 env 承载多 key）。
+///   空串 / 空数组 = 清掉该字段（调用方按空值清）。
+fn secret_text(
+    field: &crate::units::business::catalog::modules::api::ConfigField,
+    value: &serde_json::Value,
+) -> Result<String, String> {
+    use crate::units::business::catalog::modules::api::ConfigType;
+    match field.ty {
+        ConfigType::String => value
+            .as_str()
+            .map(|s| s.to_string())
+            .ok_or_else(|| format!("秘密字段 {} 需要一个字符串", field.key)),
+        ConfigType::List => {
+            let Some(arr) = value.as_array() else {
+                return Err(format!("秘密字段 {} 需要一个字符串数组", field.key));
+            };
+            if let Some(max) = field.max_items
+                && arr.len() > max
+            {
+                return Err(format!(
+                    "秘密字段 {} 最多 {} 项，收到 {}",
+                    field.key,
+                    max,
+                    arr.len()
+                ));
+            }
+            for item in arr {
+                let Some(s) = item.as_str() else {
+                    return Err(format!("秘密字段 {} 的数组含非字符串", field.key));
+                };
+                if s.trim().is_empty() {
+                    return Err(format!("秘密字段 {} 的数组含空项", field.key));
+                }
+            }
+            if arr.is_empty() {
+                return Ok(String::new());
+            }
+            serde_json::to_string(arr)
+                .map_err(|e| format!("秘密字段 {} 编码失败：{}", field.key, e))
+        }
+        _ => Err(format!(
+            "秘密字段 {} 只支持 string / list，收到 {:?}",
+            field.key, field.ty
+        )),
     }
 }

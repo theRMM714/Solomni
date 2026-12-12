@@ -247,6 +247,29 @@ commands:
         type: string
         desc: 值（set；具名旗 --value，会留在 shell 历史里）
 
+  - name: config
+    group: 模块
+    phase: core
+    executor: core
+    brief: 模块配置：看声明与值、改字段、重置（秘密字段只写不回显）
+    params:
+      action:
+        type: string
+        positional: 1
+        values: [show, set, reset]
+        desc: 省略 = show
+      module:
+        type: string
+        positional: 2
+        desc: 模块 id
+      field:
+        type: string
+        positional: 3
+        desc: 字段名（set）
+      value:
+        type: string
+        desc: 值（set；字符串 / 整数 / 布尔 / 枚举，数组用 JSON 或逗号分隔；秘密字段只写）
+
   - name: modules
     group: 模块
     phase: core

@@ -1,9 +1,8 @@
 //! 目的：隐秘字段的存储与解析——统一管理 API 的实现。
 //! 管：值缓存与落盘、按模块解析注入项、按已知值脱敏；只认 SecretStore 端口与 Workspace 的清单事实。
-//! 不管：实际注入（消费方按 resolve 取）；通道密钥（registry）；字段声明解析（workspace）。
-//! 联动：api 见 `api.rs`，端口见 `ports.rs`；由 `main.rs` 装配。
-
-use crate::units::business::catalog::modules::api::{Modules, Roster, SecretDecl};
+//! 不管：实际注入（消费方按 resolve 取）；通道密钥（registry）；字段声明解析（modules 的 config 段）。
+//! 联动：api 见 \`api.rs\`，端口见 \`ports.rs\`；由 \`main.rs\` 装配。
+use crate::units::business::catalog::modules::api::{ConfigField, Modules, Roster};
 use crate::units::business::catalog::secrets::api::{SecretOps, SecretView};
 use crate::units::business::catalog::secrets::ports::SecretStore;
 use std::collections::BTreeMap;
@@ -35,17 +34,21 @@ impl SecretsService {
         })
     }
 
-    /// 目的：字段必须已被某个模块声明；缺失时如实报错。
-    fn locate<'a>(roster: &'a Roster, module: &str, name: &str) -> Result<&'a SecretDecl, String> {
+    /// 目的：字段必须已被某个模块声明为秘密字段；缺失时如实报错。
+    fn locate<'a>(
+        roster: &'a Roster,
+        module: &str,
+        name: &str,
+    ) -> Result<&'a ConfigField, String> {
         let m = roster
             .modules
             .iter()
             .find(|m| m.manifest.id == module)
             .ok_or_else(|| format!("清单里没有模块 {}", module))?;
         m.manifest
-            .secrets
-            .get(name)
-            .ok_or_else(|| format!("模块 {} 没有声明隐秘字段 {}", module, name))
+            .secret_fields()
+            .find(|f| f.key == name)
+            .ok_or_else(|| format!("模块 {} 没有声明秘密字段 {}", module, name))
     }
 
     /// 目的：把缓存里该模块的已配置值取一份快照（脱敏与解析共用）。
@@ -53,11 +56,11 @@ impl SecretsService {
         let values = self.values.lock().expect("锁");
         let mut out = Vec::new();
         if let Some(m) = roster.modules.iter().find(|m| m.manifest.id == module) {
-            for (name, decl) in &m.manifest.secrets {
-                if let Some(v) = values.get(&key(module, name))
+            for field in m.manifest.secret_fields() {
+                if let Some(v) = values.get(&key(module, &field.key))
                     && !v.is_empty()
                 {
-                    out.push((decl.env.clone(), v.clone()));
+                    out.push((field.env.clone(), v.clone()));
                 }
             }
         }
@@ -71,19 +74,42 @@ impl SecretsService {
     }
 }
 
+/// 目的：把一段文本里的已知秘密值替换成掩码。字符串数组（多 key）按元素逐条替换：
+///   整体替换对 JSON 数组串不成立，日志里单个 key 仍会漏。
+fn redact_known(text: &str, values: &[(String, String)]) -> String {
+    let mut out = text.to_string();
+    for (_env, value) in values {
+        if let Ok(items) = serde_json::from_str::<Vec<String>>(value) {
+            for item in items {
+                if !item.is_empty() {
+                    out = out.replace(&item, "***");
+                }
+            }
+            // 数组串本身也掩掉（例如整段 JSON 被原样回显）。
+            if !value.is_empty() {
+                out = out.replace(value, "***");
+            }
+        } else if !value.is_empty() {
+            out = out.replace(value, "***");
+        }
+    }
+    out
+}
+
 impl SecretOps for SecretsService {
     fn declared(&self) -> Result<Vec<SecretView>, String> {
         let roster = self.modules.roster();
         let values = self.values.lock().expect("锁");
         let mut out = Vec::new();
         for m in &roster.modules {
-            for (name, decl) in &m.manifest.secrets {
+            for field in m.manifest.secret_fields() {
                 out.push(SecretView {
                     module: m.manifest.id.clone(),
-                    name: name.clone(),
-                    env: decl.env.clone(),
-                    desc: decl.desc.clone(),
-                    configured: values.contains_key(&key(&m.manifest.id, name)),
+                    name: field.key.clone(),
+                    env: field.env.clone(),
+                    label: field.label.clone(),
+                    desc: field.desc.clone(),
+                    configured: values.contains_key(&key(&m.manifest.id, &field.key)),
                 });
             }
         }
@@ -117,10 +143,7 @@ impl SecretOps for SecretsService {
 
     fn redact(&self, module: &str, text: &str) -> Result<String, String> {
         let roster = self.modules.roster();
-        let mut out = text.to_string();
-        for (_env, value) in self.module_values(module, &roster) {
-            out = out.replace(&value, "***");
-        }
-        Ok(out)
+        let values = self.module_values(module, &roster);
+        Ok(redact_known(text, &values))
     }
 }

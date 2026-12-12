@@ -34,6 +34,9 @@ cases:
   - id: e2e/suggest
     tier: T5
     note: 推荐：复用登记处的 agent，不代拟模型
+  - id: cargo/tests::config
+    tier: T1
+    note: 模块配置：缺省合并、只存差异、秘密字段拒收、重置与手工文件
   - id: cargo/tests::secrets
     tier: T1
     note: 隐秘字段：声明视图、置值、注入项与回执脱敏

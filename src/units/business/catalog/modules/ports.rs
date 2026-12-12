@@ -4,6 +4,9 @@
 //! 联动：都只由 `service.rs` 持有（R12）；实现见 `detail/`。
 use crate::units::business::catalog::modules::domain::module::Roster;
 use crate::units::business::catalog::modules::domain::trust::ModuleTrust;
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::path::Path;
 
 /// 目的：模块清单来源端口。**只有 `service.rs` 持有它**（R12）。
 pub trait ModuleSource {
@@ -30,4 +33,15 @@ pub trait ModuleTrustStore: Send + Sync {
     fn load(&self) -> Result<ModuleTrust, String>;
     /// 目的：写一份信任记录。
     fn save(&self, state: &ModuleTrust) -> Result<(), String>;
+}
+
+/// 目的：模块配置（非秘密值）的落盘端口——`<userdata>/config.json`。**只有 `service.rs` 持有它**（R12）。
+///   约束：只存用户显式设过的、与缺省值不同的非秘密字段；秘密值永不经过这里。
+pub trait ConfigStore: Send + Sync {
+    /// 目的：读一份覆盖值；文件不存在 = `None`。
+    fn load(&self, dir: &Path) -> Result<Option<BTreeMap<String, Value>>, String>;
+    /// 目的：原子写一份覆盖值（临时文件 + rename）。
+    fn save(&self, dir: &Path, values: &BTreeMap<String, Value>) -> Result<(), String>;
+    /// 目的：删除覆盖值（回到全缺省）。
+    fn remove(&self, dir: &Path) -> Result<(), String>;
 }
