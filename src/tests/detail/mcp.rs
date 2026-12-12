@@ -105,11 +105,13 @@ fn mcp_adapter_talks_to_a_real_stdio_server() {
         return;
     };
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let book = crate::kernel::detail::procs::ProcessBook::open(&crate::tests::scratch("mcp-book"));
+    let dir = crate::tests::scratch("mcp-book");
+    let book = crate::kernel::detail::procs::ProcessBook::open(&dir);
     let adapter = McpAdapter::new(
         Arc::new(ServiceProcesses::new(
             exe,
             std::path::PathBuf::new(),
+            dir,
             Arc::new(std::sync::atomic::AtomicBool::new(false)),
             Arc::clone(&book),
         )) as Arc<dyn ServiceHost + Send + Sync>,

@@ -5,6 +5,12 @@
 
 use super::*;
 
+/// 目的：碰全屏全局状态的用例串行跑，免得互相清屏。
+fn screen_guard() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|p| p.into_inner())
+}
+
 /// 目的：把帧的输出按行切开并去掉行首回车——每行都先回列首是本模块的硬约束，缺一个就断言失败。
 fn frame_lines(text: &str) -> Vec<String> {
     text.split('\n')
@@ -443,6 +449,7 @@ fn a_pending_press_only_asks_for_confirmation() {
 
 #[test]
 fn panic_hook_restores_the_terminal() {
+    let _guard = screen_guard();
     let previous = std::panic::take_hook();
     let result = std::panic::catch_unwind(|| {
         install_panic_restore();
@@ -455,6 +462,7 @@ fn panic_hook_restores_the_terminal() {
 /// 全屏状态生命周期：安装、追加、滚动、resize、让出（Web）、resume 重占——状态与转录都不丢。
 #[test]
 fn screen_lifecycle_keeps_state_across_leave_and_resume() {
+    let _guard = screen_guard();
     screen_install(40, 12, Paint::new(Level::None), false);
     screen_push("第一行");
     screen_scroll(100);

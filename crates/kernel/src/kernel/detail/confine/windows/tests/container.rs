@@ -193,11 +193,11 @@ fn container_roundtrip_keeps_module_read_only_and_peer_unreachable() {
         cwd: module.clone(),
         net: false.into(),
         home: userdata.clone(),
-        grants: crate::kernel::contracts::fence::grants_of(
-            vec![userdata.clone()],
-            Vec::new(),
-            vec![module.clone()],
-        ),
+        grants: vec![
+            crate::kernel::contracts::fence::Grant::write_tree(userdata.clone())
+                .with_data_scope("m0"),
+            crate::kernel::contracts::fence::Grant::trusted_read_tree(module.clone()),
+        ],
     };
     let container = container_name(&spec);
     if let Err(e) = ensure_profile(&container) {
