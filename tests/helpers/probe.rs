@@ -77,7 +77,7 @@ fn grant_json(path: &Path, access: &str, reach: &str) -> String {
 fn plan_json(cwd: &Path, net: bool, grants: Vec<String>, tail: &str) -> String {
     let net = if net { "Public" } else { "Off" };
     format!(
-        "{{\"agent\":\"probe\",\"cwd\":\"{}\",\"grants\":[{}],\"net\":\"{}\"{}}}",
+        "{{\"tag\":\"probe\",\"cwd\":\"{}\",\"grants\":[{}],\"net\":\"{}\"{}}}",
         esc(cwd),
         grants.join(","),
         net,
@@ -135,7 +135,7 @@ pub fn job_json_local(
         None => String::new(),
     };
     format!(
-        "{{\"agent\":\"probe\",\"cwd\":\"{}\",\"grants\":[{}],\"net\":{{\"Local\":{{\"ports\":[{}]}}}}{},\"prepared\":{}}}",
+        "{{\"tag\":\"probe\",\"cwd\":\"{}\",\"grants\":[{}],\"net\":{{\"Local\":{{\"ports\":[{}]}}}}{},\"prepared\":{}}}",
         esc(cwd),
         grants.join(","),
         ports,
