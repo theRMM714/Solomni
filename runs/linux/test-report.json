@@ -1,0 +1,332 @@
+{
+  "mode": "full",
+  "platform": "linux",
+  "arch": "x64",
+  "osKey": "linux",
+  "profile": "debug",
+  "fenceLive": true,
+  "doctor": {
+    "arch": "x86_64",
+    "externals": {
+      "curl": "/usr/bin/curl",
+      "node": "/home/runner/work/Solomni/Solomni/.tools/toolchains/linux-x86_64/node/24.11.0/node-v24.11.0-linux-x64/bin/node",
+      "python": "/home/runner/work/Solomni/Solomni/.tools/toolchains/linux-x86_64/python/3.14.9/python/bin/python"
+    },
+    "fence": {
+      "fs": true,
+      "net": true,
+      "note": "Linux：Landlock（ABI 8）强制文件系统可达范围；seccomp 强制断网（net=false 时拒绝非本地 socket）",
+      "tree": true
+    },
+    "platform": "linux",
+    "processes": [],
+    "storage": {
+      "cap_bytes": 21474836480,
+      "categories": [
+        {
+          "auto": true,
+          "bytes": 0,
+          "id": "build-cache",
+          "items": 0
+        },
+        {
+          "auto": true,
+          "bytes": 0,
+          "id": "download-cache",
+          "items": 0
+        },
+        {
+          "auto": true,
+          "bytes": 0,
+          "id": "overlays",
+          "items": 0
+        },
+        {
+          "auto": true,
+          "bytes": 0,
+          "id": "logs",
+          "items": 0
+        },
+        {
+          "auto": false,
+          "bytes": 0,
+          "id": "guest-bases",
+          "items": 0
+        },
+        {
+          "auto": false,
+          "bytes": 0,
+          "id": "sessions",
+          "items": 0
+        },
+        {
+          "auto": false,
+          "bytes": 0,
+          "id": "module-outputs",
+          "items": 0
+        }
+      ],
+      "free_bytes": 88973123584,
+      "last_gc": null,
+      "managed_bytes": 0,
+      "over_cap": false
+    },
+    "toolchains": {
+      "active": [
+        {
+          "id": "python",
+          "version": "3.14.9"
+        },
+        {
+          "id": "node",
+          "version": "24.11.0"
+        }
+      ],
+      "fallback": {
+        "cc": {
+          "fenced": true,
+          "path": "/usr/bin/gcc",
+          "why": ""
+        }
+      },
+      "lines": [
+        "项目内：python 3.14.9、node 24.11.0",
+        "项目内未安装：cc；补全：solomni --provision --ensure=toolchain --yes",
+        "宿主回退 cc → /usr/bin/gcc（围栏可用）"
+      ],
+      "missing": [
+        "cc"
+      ],
+      "profile": [
+        "python",
+        "node",
+        "cc"
+      ]
+    },
+    "vm_tier": {
+      "available": false,
+      "requirements": [
+        {
+          "deps": [],
+          "detail": "本机虚拟机监视器可用（Linux KVM（/dev/kvm））；虚拟机档只走硬件加速，不退回软件模拟",
+          "fix": "",
+          "fixKind": "none",
+          "id": "hypervisor",
+          "label": "虚拟机监视器",
+          "met": true
+        },
+        {
+          "deps": [],
+          "detail": "guest 后端已就位，本平台默认组合 qemu/9p 已通过真机验收",
+          "fix": "",
+          "fixKind": "none",
+          "id": "guest",
+          "label": "guest 后端验收",
+          "met": true
+        },
+        {
+          "deps": [],
+          "detail": "共享档 virtiofs 不可用（PATH 上没有，项目内也没有补齐）：使用 9p",
+          "fix": "",
+          "fixKind": "none",
+          "id": "share",
+          "label": "共享档",
+          "met": true
+        },
+        {
+          "deps": [
+            "vm.qemu.linux"
+          ],
+          "detail": "没有找到 qemu-system-x86_64（PATH 上没有，项目内也没有补齐）",
+          "fix": "在创建向导或配置界面点「补齐虚拟机依赖」把它下载进项目内（只写项目内，需用户同意）；也可自行安装 QEMU 并放进 PATH，或在设置里登记它的完整路径（登记值失效时清空即可恢复自动发现）。集成环境里没有界面时可用 solomni --provision --ensure --yes",
+          "fixKind": "download",
+          "id": "qemu",
+          "label": "QEMU",
+          "met": false
+        }
+      ]
+    }
+  },
+  "toolchain": {
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "git": "git version 2.56.1"
+  },
+  "steps": [
+    {
+      "step": "CI 前置：开发工具链安装",
+      "status": "pass",
+      "detail": "在 run-tests 之前完成（CI 墙钟）",
+      "ms": 447
+    },
+    {
+      "step": "cargo build",
+      "status": "pass",
+      "detail": "",
+      "ms": 61180
+    },
+    {
+      "step": "T0 编译（--all-targets）",
+      "status": "pass",
+      "detail": "",
+      "ms": 29217
+    },
+    {
+      "step": "T0 格式（fmt --check）",
+      "status": "pass",
+      "detail": "",
+      "ms": 1740
+    },
+    {
+      "step": "T0 静态检查（clippy）",
+      "status": "pass",
+      "detail": "",
+      "ms": 16618
+    },
+    {
+      "step": "T0 编译告警",
+      "status": "pass",
+      "detail": "",
+      "ms": 0
+    },
+    {
+      "step": "T0 交叉静态检查",
+      "status": "skip-platform",
+      "detail": "CI：三平台矩阵各自原生 cargo clippy --all-targets 已覆盖本平台；交叉检查是开发机补齐它平台的手段，这里不跑",
+      "ms": 0
+    },
+    {
+      "step": "T0 依赖重复（cargo tree）",
+      "status": "pass",
+      "detail": "允许的重复（理由见 tests/dependency-policy.json）：getrandom",
+      "ms": 143
+    },
+    {
+      "step": "T0 供应链（audit/deny）",
+      "status": "pass",
+      "detail": "通过：audit、deny",
+      "ms": 3575
+    },
+    {
+      "step": "L1 单元（主程序 + kernel crate）",
+      "status": "pass",
+      "detail": "1218 passed / 0 failed",
+      "ms": 67970
+    },
+    {
+      "step": "目标 cross-platform",
+      "status": "pass",
+      "detail": "11 passed / 0 failed；env-skip 3 条",
+      "ms": 31876
+    },
+    {
+      "step": "目标 windows",
+      "status": "skip-platform",
+      "detail": "0 passed / 0 failed（本平台不适用）",
+      "ms": 206
+    },
+    {
+      "step": "目标 linux",
+      "status": "pass",
+      "detail": "22 passed / 0 failed；env-skip 1 条",
+      "ms": 986
+    },
+    {
+      "step": "目标 macos",
+      "status": "pass",
+      "detail": "1 passed / 0 failed / 12 条按平台门控跳过",
+      "ms": 525
+    },
+    {
+      "step": "前端冒烟",
+      "status": "pass",
+      "detail": "前端冒烟：12 个全部通过（app.smoke.cjs、app/core/core.smoke.cjs、app/features/sidebar/sidebar.smoke.cjs、app/features/transcript/transcript.smoke.cjs、app/stores/stores.smoke.cjs、app/ui/ui.smoke.cjs、config.smoke.cjs、copy.smoke.cjs、dev/gallery.smoke.cjs、md.smoke.cjs、modals.smoke.cjs、tokens.smoke.cjs） / FRONTEND-SMOKE-OK",
+      "ms": 3268
+    },
+    {
+      "step": "前端类型检查（tsc）",
+      "status": "pass",
+      "detail": "",
+      "ms": 1410
+    },
+    {
+      "step": "开发回路自检",
+      "status": "pass",
+      "detail": "DEV-LOOP-OK",
+      "ms": 330
+    },
+    {
+      "step": "依赖哈希工具自检",
+      "status": "pass",
+      "detail": "PINS-TOOL-OK",
+      "ms": 61
+    },
+    {
+      "step": "变更分流自检",
+      "status": "pass",
+      "detail": "[变更分流] 自检通过：分类样例 21 条，include 文档 1 个",
+      "ms": 68
+    },
+    {
+      "step": "环境引导自检",
+      "status": "pass",
+      "detail": "ENV-BOOTSTRAP-OK",
+      "ms": 1368
+    },
+    {
+      "step": "突变工作流自检",
+      "status": "pass",
+      "detail": "MUTATION-WORKFLOW-OK",
+      "ms": 233
+    },
+    {
+      "step": "T0 项目外写",
+      "status": "pass",
+      "detail": "",
+      "ms": 1
+    },
+    {
+      "step": "L4 端到端",
+      "status": "pass",
+      "detail": "E2E-OK / [e2e] 围栏回收（退出码 0）：[围栏] 清理完成：本平台的围栏不留权限项，无需清理 | [围栏] 清理完成：扫掉 0 个本程序建过的容器 profile（构建 46.4s）",
+      "ms": 118260
+    },
+    {
+      "step": "L4 浏览器端到端",
+      "status": "pass",
+      "detail": "E2E-OK / [e2e] 围栏回收（退出码 0）：[围栏] 清理完成：本平台的围栏不留权限项，无需清理 | [围栏] 清理完成：扫掉 0 个本程序建过的容器 profile（构建 46.4s）",
+      "ms": 28256
+    }
+  ],
+  "envSkips": [
+    "[探针] env-skip：/bin/zsh 不在场（/bin/zsh 档不判）",
+    "[探针] env-skip：/usr/bin/fish 不在场（/usr/bin/fish 档不判）",
+    "[探针] env-skip 计数：2 个可选 shell 未判（bash 档已在上一用例全判）",
+    "[探针] 未开启虚拟机档真机验收：guest_root_image_is_4k_blocked_and_keeps_privileged_attrs 会还原并重建虚拟根（几十分钟、要联网），已跳过；要真跑设 SOLOMNI_VM_LIVE=1",
+    "[探针] 未开启虚拟机档会话验收：设 SOLOMNI_VM_LIVE=1、SOLOMNI_VM_QEMU 后重跑"
+  ],
+  "quality": {
+    "failed": 0,
+    "steps": []
+  },
+  "globalGaps": [
+    "module.acp-adapter",
+    "work.large-asset-transfer",
+    "vm.windows-macos-guest",
+    "vm.guest-root-image-shared-artifact",
+    "release.binary-distribution",
+    "vm.live-overlay-and-timeout",
+    "ui.text-catalog",
+    "i18n.second-language",
+    "content-install",
+    "content-remove",
+    "flow.graph-combinator",
+    "sandbox.access-axis-unproven",
+    "residents.service-fence",
+    "cli.paste-multiline"
+  ],
+  "gaps": [
+    "workspace.reveal-host-launch-unverified"
+  ],
+  "failed": 0
+}
