@@ -228,12 +228,12 @@ commands:
     group: 后台
     phase: core
     executor: core
-    brief: 密钥声明：列清单、置值、清除（值不回显）
+    brief: 密钥声明：列清单、置值、清除、查看/解锁 vault（值不回显）
     params:
       action:
         type: string
         positional: 1
-        values: [list, set, clear]
+        values: [list, set, clear, status, unlock, recovery, clear-recovery]
         desc: 省略 = list
       module:
         type: string
@@ -246,6 +246,9 @@ commands:
       value:
         type: string
         desc: 值（set；具名旗 --value，会留在 shell 历史里）
+      passphrase:
+        type: string
+        desc: 恢复口令（unlock / recovery；具名旗 --passphrase，会留在 shell 历史里）
 
   - name: config
     group: 模块

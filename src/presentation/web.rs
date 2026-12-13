@@ -5,6 +5,7 @@
 
 use crate::kernel::api::net::{self, Answer, Call};
 use crate::presentation::faces::Faces;
+use crate::units::business::catalog::secrets::api::SecretOwner;
 use crate::units::business::runtime::api::{Acted, ActionCall, Caller};
 use crate::units::business::transcript::api::SessionEvent;
 use crate::units::business::turn::turn::api::Output;
@@ -767,6 +768,7 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         "core": faces.registry.core_model()?,
         "agents": faces.registry.agents()?,
         "settings": settings,
+        "vault": faces.secrets.status(),
         // 本机 IO 并发准入的只读快照：计数、峰值与最近拒绝（设置页与诊断读它）。
         "admission": crate::kernel::api::admit::snapshot(),
         // 回执说明的界面词表：语言按设置协商，模板源文本由后端给（前端只做参数替换）。
@@ -806,7 +808,7 @@ fn module_config_json(faces: &Faces, id: &str) -> Result<serde_json::Value, Stri
         .secrets
         .declared()?
         .into_iter()
-        .filter(|s| s.module == id)
+        .filter(|s| matches!(&s.owner, SecretOwner::Module(module) if module == id))
         .map(|s| {
             (
                 s.name,
@@ -820,6 +822,7 @@ fn module_config_json(faces: &Faces, id: &str) -> Result<serde_json::Value, Stri
         "groups": decl.groups,
         "values": values,
         "secrets": secrets,
+        "vault": faces.secrets.status(),
     }))
 }
 

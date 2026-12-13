@@ -54,6 +54,9 @@ export function moduleConfig(m, deps) {
     saveBar.className = 'svc-row';
     const status = doc.createElement('span');
     status.className = 'cfg-hint';
+    if (data.vault === 'locked') {
+      box.appendChild(ui.hint('密钥 vault 已锁定：涉密字段保存会失败；请先用 secret unlock 解锁，或用恢复口令解锁', 'warn'));
+    }
 
     for (const group of groups) {
       const groupTitle = ui.div('cfg-sec-title', group.label);

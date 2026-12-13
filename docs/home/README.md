@@ -16,7 +16,7 @@
 - 入站面：`api`（`Home` + `Doc`）。
 - 出站端口：`HomeFiles` **只由 `service.rs` 持有**（R12）；真实实现 `detail::FsHome` 只由组合根构造。
 - 状态归属：**无内存状态**——每次读写都直达盘；并发读写由文件系统与 rename 原子性保证，本单元不加锁（登记处的串行由调用方与单实例门共同保证）。
-- 契约方向：`catalog` 的持久化适配器（`registry::detail::YamlSettingsStore`、`secrets::detail::YamlSecrets`、`modules::detail::YamlModuleState`、`modules::detail::YamlModuleTrust`）依赖 `Home`，本单元**不依赖任何业务 DTO**——资源单元不反向依赖业务，这是本单元只搬运文本的原因。
+- 契约方向：`catalog` 的持久化适配器（`registry::detail::YamlSettingsStore`、`secrets::detail::VaultStore`、`modules::detail::YamlModuleState`、`modules::detail::YamlModuleTrust`）依赖 `Home`，本单元**不依赖任何业务 DTO**——资源单元不反向依赖业务，这是本单元只搬运文本的原因。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
@@ -31,7 +31,7 @@
 | `Doc::Models` | `models.yaml` | 是 | `catalog::registry` |
 | `Doc::Settings` | `settings.yaml` | 是 | `catalog::registry` |
 | `Doc::Agents` | `agents.yaml` | 是 | `catalog::registry` |
-| `Doc::Secrets` | `secrets.yaml` | 是 | `catalog::secrets` |
+| `Doc::Secrets` | `secrets.vault` | 是 | `catalog::secrets` |
 | `Doc::Modules` | `modules.yaml` | 否 | `catalog::modules` |
 | `Doc::ModuleTrust` | `modules-trust.yaml` | 否 | `catalog::modules` |
 
