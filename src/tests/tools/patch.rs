@@ -548,6 +548,19 @@ pub(crate) fn builtin_delete_only_sandbox_files_and_honours_recursive() {
     assert!(out.output.contains("work_commit"), "{}", out.output);
     assert!(io.get(&["demo", "work", "shared.txt"]).is_some());
 
+    // plain 工作区：共享区可写，delete 与 read/write 同一授权面。
+    let mut plain = test_sandbox("a1", &[]);
+    plain.shared_writable = true;
+    io.seed(&["demo", "work", "plain.txt"], "x");
+    let out = run_builtin(
+        &plain,
+        &io,
+        "delete",
+        &serde_json::json!({ "paths": [abs(&["demo", "work", "plain.txt"])] }).to_string(),
+    );
+    assert!(out.ok, "{}", out.output);
+    assert_eq!(io.get(&["demo", "work", "plain.txt"]), None);
+
     let sb2 = test_sandbox("a1", &["data"]);
     let out = run_builtin(
         &sb2,
