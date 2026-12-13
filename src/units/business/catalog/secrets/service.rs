@@ -1,37 +1,80 @@
-//! 目的：隐秘字段的存储与解析——统一管理 API 的实现。
-//! 管：值缓存与落盘、按模块解析注入项、按已知值脱敏；只认 SecretStore 端口与 Workspace 的清单事实。
-//! 不管：实际注入（消费方按 resolve 取）；通道密钥（registry）；字段声明解析（modules 的 config 段）。
-//! 联动：api 见 \`api.rs\`，端口见 \`ports.rs\`；由 \`main.rs\` 装配。
-use crate::units::business::catalog::modules::api::{ConfigField, ConfigType, Modules, Roster};
-use crate::units::business::catalog::secrets::api::{SecretOps, SecretView};
-use crate::units::business::catalog::secrets::ports::SecretStore;
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+//! 目的：隐秘字段与供应商密钥的统一存储与解析——`SecretOps` 的实现。
+//! 管：vault 状态、值缓存与落盘、模块 env 解析、供应商 key、按模块脱敏；只认 `SecretStore` 端口与模块清单事实。
+//! 不管：加密/文件/keyring（detail）、供应商登记（registry）、字段声明解析（modules 的 config 段）。
+//! 联动：api 见 `api.rs`，端口见 `ports.rs`；由 `main.rs` 装配，registry 经 `provider_key` 取通道密钥。
 
-/// 目的：定位键——模块 id 与字段名的组合。
-fn key(module: &str, name: &str) -> String {
-    format!("{}/{}", module, name)
+use crate::units::business::catalog::modules::api::{ConfigField, ConfigType, Modules, Roster};
+use crate::units::business::catalog::secrets::api::{
+    SecretKey, SecretOps, SecretOwner, SecretStatus, SecretView, VaultEntries, VaultError,
+};
+use crate::units::business::catalog::secrets::ports::SecretStore;
+use std::sync::{Arc, Mutex};
+use zeroize::Zeroizing;
+
+/// 目的：vault 的运行态：状态、条目与锁定原因（原因只给诊断，不含值）。
+struct State {
+    status: SecretStatus,
+    values: VaultEntries,
+    reason: Option<String>,
 }
 
-/// 目的：隐秘字段能力——持值缓存与存储端口，按统一 API 答话。
+/// 目的：隐秘字段能力——持状态与存储端口，按统一 API 答话。
 pub struct SecretsService {
     modules: Arc<dyn Modules + Send + Sync>,
     store: Arc<dyn SecretStore + Send + Sync>,
-    values: Mutex<BTreeMap<String, String>>,
+    state: Mutex<State>,
 }
 
 impl SecretsService {
-    /// 目的：组合根专用——注入工作区清单来源与存储端口；加载失败 = 装配失败（不静默空表）。
+    /// 目的：组合根专用——注入模块清单与存储端口；解不开时进入 Locked，不让装配失败阻断用户修复。
     pub fn new(
         modules: Arc<dyn Modules + Send + Sync>,
         store: Arc<dyn SecretStore + Send + Sync>,
     ) -> Result<SecretsService, String> {
-        let values = store.load()?;
+        let state = match store.load() {
+            Ok(values) => State {
+                status: SecretStatus::Unlocked,
+                values,
+                reason: None,
+            },
+            Err(error) => State {
+                status: SecretStatus::Locked,
+                values: VaultEntries::new(),
+                reason: Some(Self::error_text(&error)),
+            },
+        };
         Ok(SecretsService {
             modules,
             store,
-            values: Mutex::new(values),
+            state: Mutex::new(state),
         })
+    }
+
+    /// 目的：把存储错误翻成可操作的一句话；不包含任何密钥值。
+    fn error_text(error: &VaultError) -> String {
+        match error {
+            VaultError::Unavailable => {
+                "平台密钥库不可用：当前会话无法解锁密钥 vault；请在桌面密钥库可用时启动，或用恢复口令解锁".to_string()
+            }
+            VaultError::Locked => "密钥 vault 已锁定：请输入恢复口令解锁".to_string(),
+            VaultError::LegacyPlaintext => {
+                "发现旧明文密钥文件：本版本不迁移，请删除旧 secrets.yaml / providers.yaml 里的 api_key 后重新填写".to_string()
+            }
+            VaultError::Corrupt => "密钥 vault 损坏或认证失败：请从备份恢复，或重置后重新填写".to_string(),
+            VaultError::Io(detail) => format!("读写密钥 vault 失败：{}", detail),
+            VaultError::Crypto => "密钥 vault 的加密/解密失败".to_string(),
+        }
+    }
+
+    /// 目的：当前状态下的涉密操作守卫；Locked 时带原因拒绝。
+    fn require_unlocked<'a>(&self, state: &'a State) -> Result<&'a VaultEntries, String> {
+        if state.status != SecretStatus::Unlocked {
+            return Err(state
+                .reason
+                .clone()
+                .unwrap_or_else(|| "密钥 vault 已锁定".to_string()));
+        }
+        Ok(&state.values)
     }
 
     /// 目的：字段必须已被某个模块声明为秘密字段；缺失时如实报错。
@@ -47,77 +90,8 @@ impl SecretsService {
             .ok_or_else(|| format!("模块 {} 没有声明秘密字段 {}", module, name))
     }
 
-    /// 目的：把缓存里该模块的已配置值取一份快照（脱敏与解析共用）。
-    fn module_values(&self, module: &str, roster: &Roster) -> Vec<(String, String)> {
-        let values = self.values.lock().expect("锁");
-        let mut out = Vec::new();
-        if let Some(m) = roster.modules.iter().find(|m| m.manifest.id == module) {
-            for field in m.manifest.secret_fields() {
-                if let Some(v) = values.get(&key(module, &field.key))
-                    && !v.is_empty()
-                {
-                    out.push((field.env.clone(), v.clone()));
-                }
-            }
-        }
-        out
-    }
-
-    /// 目的：写回整表（先改缓存再落盘；落盘失败如实报错）。
-    fn persist(&self) -> Result<(), String> {
-        let snapshot = self.values.lock().expect("锁").clone();
-        self.store.save(&snapshot)
-    }
-}
-
-/// 目的：把一段文本里的已知秘密值替换成掩码。字符串数组（多 key）按元素逐条替换：
-///   整体替换对 JSON 数组串不成立，日志里单个 key 仍会漏。
-fn redact_known(text: &str, values: &[(String, String)]) -> String {
-    let mut out = text.to_string();
-    for (_env, value) in values {
-        if let Ok(items) = serde_json::from_str::<Vec<String>>(value) {
-            for item in items {
-                if !item.is_empty() {
-                    out = out.replace(&item, "***");
-                }
-            }
-            // 数组串本身也掩掉（例如整段 JSON 被原样回显）。
-            if !value.is_empty() {
-                out = out.replace(value, "***");
-            }
-        } else if !value.is_empty() {
-            out = out.replace(value, "***");
-        }
-    }
-    out
-}
-
-impl SecretOps for SecretsService {
-    fn declared(&self) -> Result<Vec<SecretView>, String> {
-        let roster = self.modules.roster();
-        let values = self.values.lock().expect("锁");
-        let mut out = Vec::new();
-        for m in &roster.modules {
-            for field in m.manifest.secret_fields() {
-                out.push(SecretView {
-                    module: m.manifest.id.clone(),
-                    name: field.key.clone(),
-                    env: field.env.clone(),
-                    label: field.label.clone(),
-                    desc: field.desc.clone(),
-                    configured: values
-                        .get(&key(&m.manifest.id, &field.key))
-                        .is_some_and(|v| !v.is_empty()),
-                });
-            }
-        }
-        Ok(out)
-    }
-
-    fn set(&self, module: &str, name: &str, value: &str) -> Result<(), String> {
-        let roster = self.modules.roster();
-        let field = Self::locate(&roster, module, name)?;
-        // 多 key 秘密按 JSON 数组存（一个 env 承载）：低层 set 也要守住形状，免得 secret set 写坏配置。
+    /// 目的：校验秘密字段的值形状（多 key 按 JSON 字符串数组存）。
+    fn check_value(field: &ConfigField, name: &str, value: &str) -> Result<(), String> {
         if field.ty == ConfigType::List && !value.is_empty() {
             let items: Vec<String> = serde_json::from_str(value).map_err(|_| {
                 format!(
@@ -141,18 +115,162 @@ impl SecretOps for SecretsService {
                 }
             }
         }
-        self.values
-            .lock()
-            .expect("锁")
-            .insert(key(module, name), value.to_string());
-        self.persist()
+        Ok(())
     }
 
-    fn clear(&self, module: &str, name: &str) -> Result<(), String> {
+    /// 目的：按 owner 校验字段并返回要写入的键；provider 只接受 `api_key`。
+    fn locate_owner(
+        &self,
+        owner: &SecretOwner,
+        name: &str,
+    ) -> Result<(SecretKey, Option<ConfigField>), String> {
+        match owner {
+            SecretOwner::Module(module) => {
+                let roster = self.modules.roster();
+                let field = Self::locate(&roster, module, name)?.clone();
+                Ok((
+                    SecretKey {
+                        owner: owner.clone(),
+                        name: name.to_string(),
+                    },
+                    Some(field),
+                ))
+            }
+            SecretOwner::Provider(_) => {
+                if name != "api_key" {
+                    return Err("供应商的隐秘字段只有 api_key".to_string());
+                }
+                Ok((
+                    SecretKey {
+                        owner: owner.clone(),
+                        name: name.to_string(),
+                    },
+                    None,
+                ))
+            }
+        }
+    }
+
+    /// 目的：写回整表（先落盘成功再更新缓存；失败保持原状态）。
+    fn persist(&self, state: &mut State, values: VaultEntries) -> Result<(), String> {
+        self.store
+            .save(&values)
+            .map_err(|error| Self::error_text(&error))?;
+        state.values = values;
+        Ok(())
+    }
+}
+
+/// 目的：把一段文本里的已知秘密值替换成掩码。字符串数组（多 key）按元素逐条替换：
+///   整体替换对 JSON 数组串不成立，日志里单个 key 仍会漏。
+fn redact_known(text: &str, values: &[(String, String)]) -> String {
+    let mut out = text.to_string();
+    for (_env, value) in values {
+        if let Ok(items) = serde_json::from_str::<Vec<String>>(value) {
+            for item in items {
+                if !item.is_empty() {
+                    out = out.replace(&item, "***");
+                }
+            }
+            if !value.is_empty() {
+                out = out.replace(value, "***");
+            }
+        } else if !value.is_empty() {
+            out = out.replace(value, "***");
+        }
+    }
+    out
+}
+
+impl SecretOps for SecretsService {
+    fn status(&self) -> SecretStatus {
+        self.state.lock().expect("锁").status
+    }
+
+    fn unlock(&self, passphrase: &str) -> Result<(), String> {
+        let values = self
+            .store
+            .unlock(passphrase)
+            .map_err(|error| Self::error_text(&error))?;
+        let mut state = self.state.lock().expect("锁");
+        state.status = SecretStatus::Unlocked;
+        state.values = values;
+        state.reason = None;
+        Ok(())
+    }
+
+    fn set_recovery(&self, passphrase: &str) -> Result<(), String> {
+        if passphrase.trim().is_empty() {
+            return Err("恢复口令不能为空".to_string());
+        }
+        let state = self.state.lock().expect("锁");
+        if state.status != SecretStatus::Unlocked {
+            return Err(Self::error_text(&VaultError::Locked));
+        }
+        drop(state);
+        self.store
+            .set_recovery(passphrase)
+            .map_err(|error| Self::error_text(&error))
+    }
+
+    fn clear_recovery(&self) -> Result<(), String> {
+        let state = self.state.lock().expect("锁");
+        if state.status != SecretStatus::Unlocked {
+            return Err(Self::error_text(&VaultError::Locked));
+        }
+        drop(state);
+        self.store
+            .clear_recovery()
+            .map_err(|error| Self::error_text(&error))
+    }
+
+    fn declared(&self) -> Result<Vec<SecretView>, String> {
         let roster = self.modules.roster();
-        Self::locate(&roster, module, name)?;
-        self.values.lock().expect("锁").remove(&key(module, name));
-        self.persist()
+        let state = self.state.lock().expect("锁");
+        let mut out = Vec::new();
+        for m in &roster.modules {
+            for field in m.manifest.secret_fields() {
+                let configured = state
+                    .values
+                    .get(&SecretKey {
+                        owner: SecretOwner::Module(m.manifest.id.clone()),
+                        name: field.key.clone(),
+                    })
+                    .is_some_and(|v| !v.is_empty());
+                out.push(SecretView {
+                    owner: SecretOwner::Module(m.manifest.id.clone()),
+                    name: field.key.clone(),
+                    env: Some(field.env.clone()),
+                    label: field.label.clone(),
+                    desc: field.desc.clone(),
+                    configured,
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    fn set(&self, owner: &SecretOwner, name: &str, value: &str) -> Result<(), String> {
+        let (key, field) = self.locate_owner(owner, name)?;
+        if let Some(field) = &field {
+            Self::check_value(field, name, value)?;
+        }
+        let mut state = self.state.lock().expect("锁");
+        let mut values = self.require_unlocked(&state)?.clone();
+        if value.is_empty() {
+            values.remove(&key);
+        } else {
+            values.insert(key, Zeroizing::new(value.to_string()));
+        }
+        self.persist(&mut state, values)
+    }
+
+    fn clear(&self, owner: &SecretOwner, name: &str) -> Result<(), String> {
+        let (key, _) = self.locate_owner(owner, name)?;
+        let mut state = self.state.lock().expect("锁");
+        let mut values = self.require_unlocked(&state)?.clone();
+        values.remove(&key);
+        self.persist(&mut state, values)
     }
 
     fn resolve(&self, module: &str) -> Result<Vec<(String, String)>, String> {
@@ -160,12 +278,61 @@ impl SecretOps for SecretsService {
         if !roster.modules.iter().any(|m| m.manifest.id == module) {
             return Err(format!("清单里没有模块 {}", module));
         }
-        Ok(self.module_values(module, &roster))
+        let state = self.state.lock().expect("锁");
+        let values = self.require_unlocked(&state)?;
+        let mut out = Vec::new();
+        if let Some(m) = roster.modules.iter().find(|m| m.manifest.id == module) {
+            for field in m.manifest.secret_fields() {
+                if let Some(value) = values.get(&SecretKey {
+                    owner: SecretOwner::Module(module.to_string()),
+                    name: field.key.clone(),
+                }) && !value.is_empty()
+                {
+                    out.push((field.env.clone(), value.as_str().to_string()));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    fn provider_key(&self, provider: &str) -> Result<Option<String>, String> {
+        let state = self.state.lock().expect("锁");
+        let values = self.require_unlocked(&state)?;
+        Ok(values
+            .get(&SecretKey {
+                owner: SecretOwner::Provider(provider.to_string()),
+                name: "api_key".to_string(),
+            })
+            .map(|value| value.as_str().to_string()))
+    }
+
+    fn provider_configured(&self, provider: &str) -> bool {
+        let state = self.state.lock().expect("锁");
+        state.status == SecretStatus::Unlocked
+            && state
+                .values
+                .get(&SecretKey {
+                    owner: SecretOwner::Provider(provider.to_string()),
+                    name: "api_key".to_string(),
+                })
+                .is_some_and(|value| !value.is_empty())
     }
 
     fn redact(&self, module: &str, text: &str) -> Result<String, String> {
         let roster = self.modules.roster();
-        let values = self.module_values(module, &roster);
+        let state = self.state.lock().expect("锁");
+        let mut values = Vec::new();
+        if let Some(m) = roster.modules.iter().find(|m| m.manifest.id == module) {
+            for field in m.manifest.secret_fields() {
+                if let Some(value) = state.values.get(&SecretKey {
+                    owner: SecretOwner::Module(module.to_string()),
+                    name: field.key.clone(),
+                }) && !value.is_empty()
+                {
+                    values.push((field.env.clone(), value.as_str().to_string()));
+                }
+            }
+        }
         Ok(redact_known(text, &values))
     }
 }

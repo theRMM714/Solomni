@@ -4,6 +4,7 @@
 //! 联动：`src/units/business/residents/ports.rs` 与 `src/units/secrets/ports.rs`。
 
 use super::*;
+use crate::units::business::catalog::secrets::api::{VaultEntries, VaultError};
 
 impl FakeServiceAdapter {
     pub(crate) fn new() -> FakeServiceAdapter {
@@ -175,20 +176,14 @@ impl crate::kernel::ports::Log for RecordingLog {
 // ---------- 隐秘字段（secrets）的内存存储替身 ----------
 /// 目的：SecretStore 的内存替身——可观察写入次数与内容。
 pub(crate) struct InMemorySecretStore {
-    pub(crate) values: Mutex<BTreeMap<String, String>>,
+    pub(crate) values: Mutex<VaultEntries>,
     pub(crate) saves: Mutex<usize>,
 }
 
 impl InMemorySecretStore {
     pub(crate) fn new() -> InMemorySecretStore {
         InMemorySecretStore {
-            values: Mutex::new(BTreeMap::new()),
-            saves: Mutex::new(0),
-        }
-    }
-    pub(crate) fn with(values: BTreeMap<String, String>) -> InMemorySecretStore {
-        InMemorySecretStore {
-            values: Mutex::new(values),
+            values: Mutex::new(VaultEntries::new()),
             saves: Mutex::new(0),
         }
     }
@@ -198,12 +193,21 @@ impl InMemorySecretStore {
 }
 
 impl crate::units::business::catalog::secrets::ports::SecretStore for InMemorySecretStore {
-    fn load(&self) -> Result<BTreeMap<String, String>, String> {
+    fn load(&self) -> Result<VaultEntries, VaultError> {
         Ok(self.values.lock().expect("锁").clone())
     }
-    fn save(&self, values: &BTreeMap<String, String>) -> Result<(), String> {
+    fn save(&self, values: &VaultEntries) -> Result<(), VaultError> {
         *self.values.lock().expect("锁") = values.clone();
         *self.saves.lock().expect("锁") += 1;
+        Ok(())
+    }
+    fn unlock(&self, _passphrase: &str) -> Result<VaultEntries, VaultError> {
+        Ok(self.values.lock().expect("锁").clone())
+    }
+    fn set_recovery(&self, _passphrase: &str) -> Result<(), VaultError> {
+        Ok(())
+    }
+    fn clear_recovery(&self) -> Result<(), VaultError> {
         Ok(())
     }
 }

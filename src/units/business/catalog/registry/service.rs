@@ -8,6 +8,7 @@ use crate::units::business::catalog::modules::api::Roster;
 use crate::units::business::catalog::registry::api::Registry;
 use crate::units::business::catalog::registry::domain::providers::{self, AppSettings, Settings};
 use crate::units::business::catalog::registry::ports::SettingsStore;
+use crate::units::business::catalog::secrets::api::{SecretOps, SecretOwner};
 use crate::units::business::llm::api::{Channel, Llm, ProbeOutcome, ShapeReport};
 use crate::units::pure::registry_model::api as agents;
 use crate::units::pure::registry_model::api::AgentView;
@@ -67,6 +68,8 @@ pub struct RegistryService {
     /// 通道探测（原生工具调用 / 发送形状）与模型发现：**调 llm 的用例面**，不持它的端口（R12）。
     llm: Arc<dyn Llm + Send + Sync>,
     log: Arc<dyn Log + Send + Sync>,
+    /// 供应商通道密钥面；组合根在 secrets 装配后注入（两段式只影响启动顺序，不改依赖方向）。
+    secrets: Option<Arc<dyn SecretOps + Send + Sync>>,
 }
 
 impl RegistryService {
@@ -83,7 +86,7 @@ impl RegistryService {
         }
         Ok(Channel {
             base_url: p.base_url.clone(),
-            api_key: p.api_key.clone(),
+            api_key: self.provider_key(provider)?,
             model: api_model.to_string(),
         })
     }
@@ -112,7 +115,37 @@ impl RegistryService {
             store,
             llm,
             log,
+            secrets: None,
         })
+    }
+
+    /// 目的：组合根在 secrets 装配后把同一份入站面挂上；此后通道与模型发现都从 vault 取 key。
+    pub fn attach_secrets(&mut self, secrets: Arc<dyn SecretOps + Send + Sync>) {
+        self.secrets = Some(secrets);
+    }
+
+    /// 目的：取供应商通道密钥；vault 未挂、锁定或未配置都如实报错，不回落空 key。
+    fn provider_key(&self, provider: &str) -> Result<String, String> {
+        if let Some(secrets) = &self.secrets {
+            return secrets.provider_key(provider)?.ok_or_else(|| {
+                format!(
+                    "供应商 {} 没有 API key：在设置里填，或先解锁密钥 vault",
+                    provider
+                )
+            });
+        }
+        // 未挂 secrets 的组合（测试替身 / 局部装配）沿用登记值；生产装配总会 attach。
+        self.settings
+            .providers
+            .get(provider)
+            .map(|p| p.api_key.clone())
+            .filter(|key| !key.is_empty())
+            .ok_or_else(|| {
+                format!(
+                    "供应商 {} 没有 API key：在设置里填，或先解锁密钥 vault",
+                    provider
+                )
+            })
     }
 
     /// 落盘并把失败如实记进日志（写方法共用这一句）。
@@ -217,15 +250,24 @@ impl Registry for RegistryService {
 
     // ---- 只读事实 ----
     fn resolve(&self, model: &str) -> Result<Channel, String> {
-        self.settings.resolve(model)
+        let mut channel = self.settings.resolve(model)?;
+        let provider = self.settings.provider_of(Some(model))?;
+        channel.api_key = self.provider_key(&provider)?;
+        Ok(channel)
     }
 
     fn core_channel(&self) -> Result<Channel, String> {
-        self.settings.core_channel()
+        let mut channel = self.settings.core_channel()?;
+        let provider = self.settings.provider_of(None)?;
+        channel.api_key = self.provider_key(&provider)?;
+        Ok(channel)
     }
 
     fn channel(&self, model: Option<&str>) -> Result<Channel, String> {
-        self.settings.effective_channel(model)
+        let mut channel = self.settings.effective_channel(model)?;
+        let provider = self.settings.provider_of(model)?;
+        channel.api_key = self.provider_key(&provider)?;
+        Ok(channel)
     }
 
     fn has_model(&self, id: &str) -> bool {
@@ -269,15 +311,28 @@ impl Registry for RegistryService {
         if id.is_empty() || base_url.is_empty() {
             return Err("id / base_url 不能为空".to_string());
         }
-        let key = if api_key.is_empty() {
-            self.settings
+        let existed = self.settings.providers.contains_key(id);
+        let configured = match &self.secrets {
+            Some(secrets) => secrets.provider_configured(id),
+            None => self
+                .settings
                 .providers
                 .get(id)
-                .map(|p| p.api_key.clone())
-                .ok_or_else(|| "api_key 不能为空".to_string())?
+                .is_some_and(|provider| !provider.api_key.is_empty()),
+        };
+        if api_key.is_empty() && (!existed || !configured) {
+            return Err("api_key 不能为空".to_string());
+        }
+        let key = if api_key.is_empty() {
+            self.provider_key(id).unwrap_or_default()
         } else {
             api_key.to_string()
         };
+        if !api_key.is_empty()
+            && let Some(secrets) = &self.secrets
+        {
+            secrets.set(&SecretOwner::Provider(id.to_string()), "api_key", api_key)?;
+        }
         self.settings.providers.insert(
             id.to_string(),
             Provider {
@@ -306,6 +361,9 @@ impl Registry for RegistryService {
         let removed = self.settings.providers.remove(id).is_some();
         if removed {
             self.save("registry::provider_remove")?;
+            if let Some(secrets) = &self.secrets {
+                secrets.clear(&SecretOwner::Provider(id.to_string()), "api_key")?;
+            }
         }
         Ok(removed)
     }
@@ -427,7 +485,7 @@ impl Registry for RegistryService {
     }
 
     fn probe_model_tools(&mut self, id: &str) -> Result<ProbeOutcome, String> {
-        let channel = self.settings.resolve(id)?;
+        let channel = self.resolve(id)?;
         let outcome = self.llm.probe_tools(&channel)?;
         let want = match &outcome {
             ProbeOutcome::Supported { .. } => Some(ToolMode::Native),
@@ -445,7 +503,7 @@ impl Registry for RegistryService {
     }
 
     fn probe_request_shape(&self, id: &str) -> Result<ShapeReport, String> {
-        let channel = self.settings.resolve(id)?;
+        let channel = self.resolve(id)?;
         self.llm.probe_shapes(&channel)
     }
 
@@ -465,7 +523,8 @@ impl Registry for RegistryService {
             .providers
             .get(provider_id)
             .ok_or_else(|| format!("无此供应商：{}", provider_id))?;
-        let outcome = self.llm.list_models(&provider.base_url, &provider.api_key);
+        let key = self.provider_key(provider_id)?;
+        let outcome = self.llm.list_models(&provider.base_url, &key);
         match &outcome {
             Ok(models) => self.log.info(
                 "registry::discover_models",

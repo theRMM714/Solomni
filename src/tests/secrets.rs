@@ -5,6 +5,7 @@
 
 use super::prelude::*;
 use crate::units::business::catalog::modules::api::ConfigType;
+use crate::units::business::catalog::secrets::api::{SecretOwner, SecretStatus};
 
 /// 目的：一个声明了 `token` 字段的模块（只声明标识与 env 名，值永不进清单）。
 fn demo_modules() -> Vec<Module> {
@@ -27,16 +28,20 @@ fn demo() -> (
     (ops, store)
 }
 
+fn module_owner() -> SecretOwner {
+    SecretOwner::Module("demo".to_string())
+}
+
 #[test]
 pub(crate) fn declared_lists_fields_with_configured_flag_but_never_values() {
     let (ops, _store) = demo();
     let list = ops.declared().expect("声明清单");
     assert_eq!(list.len(), 1);
-    assert_eq!(list[0].module, "demo");
+    assert!(matches!(&list[0].owner, SecretOwner::Module(id) if id == "demo"));
     assert_eq!(list[0].name, "token");
-    assert_eq!(list[0].env, "DEMO_TOKEN");
+    assert_eq!(list[0].env.as_deref(), Some("DEMO_TOKEN"));
     assert!(!list[0].configured, "没置值就是未配置");
-    ops.set("demo", "token", "s3cret").expect("置值");
+    ops.set(&module_owner(), "token", "s3cret").expect("置值");
     assert!(
         ops.declared().expect("声明清单")[0].configured,
         "置值后可见已配置"
@@ -46,7 +51,7 @@ pub(crate) fn declared_lists_fields_with_configured_flag_but_never_values() {
 #[test]
 pub(crate) fn set_persists_and_resolve_gives_the_injection_pair() {
     let (ops, store) = demo();
-    ops.set("demo", "token", "s3cret").expect("置值");
+    ops.set(&module_owner(), "token", "s3cret").expect("置值");
     assert_eq!(store.saves(), 1, "置值立即落盘一次");
     assert_eq!(
         ops.resolve("demo").expect("注入项"),
@@ -57,7 +62,7 @@ pub(crate) fn set_persists_and_resolve_gives_the_injection_pair() {
 #[test]
 pub(crate) fn redact_masks_known_values_in_receipts() {
     let (ops, _store) = demo();
-    ops.set("demo", "token", "s3cret").expect("置值");
+    ops.set(&module_owner(), "token", "s3cret").expect("置值");
     let out = ops
         .redact("demo", "回执里出现了 s3cret 这个值")
         .expect("脱敏");
@@ -67,8 +72,8 @@ pub(crate) fn redact_masks_known_values_in_receipts() {
 #[test]
 pub(crate) fn clear_drops_the_value_but_keeps_the_declaration() {
     let (ops, store) = demo();
-    ops.set("demo", "token", "s3cret").expect("置值");
-    ops.clear("demo", "token").expect("清值");
+    ops.set(&module_owner(), "token", "s3cret").expect("置值");
+    ops.clear(&module_owner(), "token").expect("清值");
     assert!(
         ops.resolve("demo").expect("注入项").is_empty(),
         "清值后不再注入"
@@ -76,16 +81,19 @@ pub(crate) fn clear_drops_the_value_but_keeps_the_declaration() {
     let list = ops.declared().expect("声明清单");
     assert_eq!(list.len(), 1, "声明还在");
     assert!(!list[0].configured);
+    assert!(matches!(ops.status(), SecretStatus::Unlocked));
     assert_eq!(store.saves(), 2, "置值与清值各落盘一次");
 }
 
 #[test]
 pub(crate) fn unknown_module_and_undeclared_field_are_refused() {
     let (ops, _store) = demo();
-    let e = ops.set("nope", "token", "v").expect_err("未知模块必须被拒");
+    let e = ops
+        .set(&SecretOwner::Module("nope".to_string()), "token", "v")
+        .expect_err("未知模块必须被拒");
     assert!(e.contains("清单里没有模块 nope"), "{}", e);
     let e = ops
-        .set("demo", "nope", "v")
+        .set(&module_owner(), "nope", "v")
         .expect_err("未声明的字段必须被拒");
     assert!(e.contains("没有声明秘密字段 nope"), "{}", e);
     let e = ops.resolve("nope").expect_err("未知模块解析必须被拒");
@@ -108,10 +116,11 @@ pub(crate) fn redact_masks_each_key_in_a_json_array() {
         store;
     let ops = crate::entry::assembly::secrets_with(modules, port).expect("装隐秘字段入站面");
     assert!(
-        ops.set("demo", "keys", "not-json").is_err(),
+        ops.set(&module_owner(), "keys", "not-json").is_err(),
         "多 key 秘密必须是 JSON 字符串数组"
     );
-    ops.set("demo", "keys", r#"["k1","k2"]"#).expect("置值");
+    ops.set(&module_owner(), "keys", r#"["k1","k2"]"#)
+        .expect("置值");
     assert_eq!(
         ops.resolve("demo").expect("注入项"),
         vec![("DEMO_KEYS".to_string(), r#"["k1","k2"]"#.to_string())]
@@ -121,4 +130,72 @@ pub(crate) fn redact_masks_each_key_in_a_json_array() {
         .expect("脱敏");
     assert!(!out.contains("k1") && !out.contains("k2"), "{}", out);
     assert!(out.contains("***"), "{}", out);
+}
+
+#[test]
+pub(crate) fn provider_key_round_trips_through_the_same_vault() {
+    let (ops, _store) = demo();
+    let provider = SecretOwner::Provider("p".to_string());
+    assert!(!ops.provider_configured("p"));
+    ops.set(&provider, "api_key", "provider-secret")
+        .expect("置供应商 key");
+    assert!(ops.provider_configured("p"));
+    assert_eq!(
+        ops.provider_key("p").expect("取供应商 key").as_deref(),
+        Some("provider-secret")
+    );
+    ops.clear(&provider, "api_key").expect("清供应商 key");
+    assert!(!ops.provider_configured("p"));
+    assert_eq!(ops.provider_key("p").expect("取供应商 key"), None);
+}
+
+struct LockedStore;
+
+impl crate::units::business::catalog::secrets::ports::SecretStore for LockedStore {
+    fn load(
+        &self,
+    ) -> Result<
+        crate::units::business::catalog::secrets::api::VaultEntries,
+        crate::units::business::catalog::secrets::api::VaultError,
+    > {
+        Err(crate::units::business::catalog::secrets::api::VaultError::Locked)
+    }
+    fn save(
+        &self,
+        _entries: &crate::units::business::catalog::secrets::api::VaultEntries,
+    ) -> Result<(), crate::units::business::catalog::secrets::api::VaultError> {
+        Err(crate::units::business::catalog::secrets::api::VaultError::Locked)
+    }
+    fn unlock(
+        &self,
+        _passphrase: &str,
+    ) -> Result<
+        crate::units::business::catalog::secrets::api::VaultEntries,
+        crate::units::business::catalog::secrets::api::VaultError,
+    > {
+        Err(crate::units::business::catalog::secrets::api::VaultError::Locked)
+    }
+    fn set_recovery(
+        &self,
+        _passphrase: &str,
+    ) -> Result<(), crate::units::business::catalog::secrets::api::VaultError> {
+        Err(crate::units::business::catalog::secrets::api::VaultError::Locked)
+    }
+    fn clear_recovery(
+        &self,
+    ) -> Result<(), crate::units::business::catalog::secrets::api::VaultError> {
+        Err(crate::units::business::catalog::secrets::api::VaultError::Locked)
+    }
+}
+
+#[test]
+pub(crate) fn locked_vault_refuses_every_secret_operation_but_still_lists_declarations() {
+    let modules = test_modules(Arc::new(VecSource(demo_modules())));
+    let ops = crate::entry::assembly::secrets_with(modules, Arc::new(LockedStore)).expect("装");
+    assert!(matches!(ops.status(), SecretStatus::Locked));
+    assert_eq!(ops.declared().expect("声明仍可读").len(), 1);
+    assert!(ops.set(&module_owner(), "token", "v").is_err());
+    assert!(ops.resolve("demo").is_err());
+    assert!(ops.provider_key("p").is_err());
+    assert!(ops.unlock("pw").is_err());
 }

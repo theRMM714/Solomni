@@ -6,6 +6,7 @@
 mod clock;
 mod fs;
 mod http;
+mod keyring;
 mod logs;
 mod mcp;
 mod modules;
@@ -13,6 +14,7 @@ mod profiles;
 mod prompt;
 mod provision;
 mod setup;
+mod vault;
 mod yaml;
 
 use super::scratch;

@@ -119,7 +119,13 @@ pub(crate) fn start_exposes_operations_and_marks_ready() {
 #[test]
 pub(crate) fn call_injects_declared_secrets_and_redacts_the_receipt() {
     let h = harness();
-    h.secrets.set("demo", "token", "s3cret").expect("置值");
+    h.secrets
+        .set(
+            &crate::units::business::catalog::secrets::api::SecretOwner::Module("demo".to_string()),
+            "token",
+            "s3cret",
+        )
+        .expect("置值");
     h.residents.start("demo", "echo", "L1").expect("启动");
     let receipt = h
         .residents

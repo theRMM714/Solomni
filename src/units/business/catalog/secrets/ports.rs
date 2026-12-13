@@ -1,14 +1,20 @@
-//! 目的：隐秘字段的出站端口（只有 service.rs 持有，R12）：值存储。
-//! 管：SecretStore 的形状——一份 (模块/字段 → 值) 的读写。
-//! 不管：权限与路径（在 detail 实现）；字段声明（在 workspace）。
-//! 联动：实现见 detail/yaml_secrets.rs；由 service.rs 消费。
+//! 目的：隐秘字段的出站端口（只有 service.rs 持有，R12）：加密 vault 的读、写与口令解锁。
+//! 管：`SecretStore` 的形状——读出条目、整表写回、用恢复口令解出条目。
+//! 不管：加密算法与 keyring（kernel）、vault 格式（detail 实现）、字段声明（modules）。
+//! 联动：实现见 `detail/vault.rs`；由 `service.rs` 消费。
 
-use std::collections::BTreeMap;
+use crate::units::business::catalog::secrets::api::{VaultEntries, VaultError};
 
-/// 目的：隐秘字段的持久化端口（键 = 模块/字段）。
+/// 目的：加密 vault 的持久化端口（键 = owner + 字段名）。
 pub trait SecretStore: Send + Sync {
-    /// 目的：读出全部值；文件不存在 = 空表。
-    fn load(&self) -> Result<BTreeMap<String, String>, String>;
-    /// 目的：整表写回（值只落在这里）。
-    fn save(&self, values: &BTreeMap<String, String>) -> Result<(), String>;
+    /// 目的：读出全部条目；文件不存在 = 空表并完成初始化；解不开 = 稳定错误。
+    fn load(&self) -> Result<VaultEntries, VaultError>;
+    /// 目的：整表加密写回；Locked / 未解锁时拒绝。
+    fn save(&self, entries: &VaultEntries) -> Result<(), VaultError>;
+    /// 目的：用恢复口令解出条目；成功后可继续 `save`。
+    fn unlock(&self, passphrase: &str) -> Result<VaultEntries, VaultError>;
+    /// 目的：给当前 DEK 加一份恢复口令包裹（需要 vault 已解锁）。
+    fn set_recovery(&self, passphrase: &str) -> Result<(), VaultError>;
+    /// 目的：删除恢复口令包裹；keychain 主路径保留。
+    fn clear_recovery(&self) -> Result<(), VaultError>;
 }

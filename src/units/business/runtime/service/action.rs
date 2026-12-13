@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::kernel::api::clock;
+use crate::units::business::catalog::secrets::api::SecretOwner;
 use crate::units::pure::registry_model::api::AgentMeta;
 
 // 三个子模块各管一类动作：建会话 / 模块工具 / 登记处。
@@ -391,11 +392,28 @@ impl Handle {
             }
             // 隐秘字段：值只进去、永不回显；不放模块工具面（agent 不需要写值）。
             "set_secret" => {
-                self.secrets.set(&s("module"), &s("name"), &s("value"))?;
+                let owner = SecretOwner::Module(s("module"));
+                self.secrets.set(&owner, &s("name"), &s("value"))?;
                 Ok(Acted::Done(serde_json::json!({ "ok": true })))
             }
             "clear_secret" => {
-                self.secrets.clear(&s("module"), &s("name"))?;
+                let owner = SecretOwner::Module(s("module"));
+                self.secrets.clear(&owner, &s("name"))?;
+                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+            }
+            "secrets_status" => Ok(Acted::Done(
+                serde_json::json!({ "status": self.secrets.status() }),
+            )),
+            "unlock_secrets" => {
+                self.secrets.unlock(&s("passphrase"))?;
+                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+            }
+            "set_secret_recovery" => {
+                self.secrets.set_recovery(&s("passphrase"))?;
+                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+            }
+            "clear_secret_recovery" => {
+                self.secrets.clear_recovery()?;
                 Ok(Acted::Done(serde_json::json!({ "ok": true })))
             }
             // 模块配置表单：非秘密值落私有区 config.json；秘密值走隐秘字段通道（只写、不回显）。
@@ -457,14 +475,15 @@ impl Handle {
                     }
                 }
                 self.modules.save_config(&module, &values)?;
+                let owner = SecretOwner::Module(module.clone());
                 for name in clears {
-                    self.secrets.clear(&module, &name)?;
+                    self.secrets.clear(&owner, &name)?;
                 }
                 for (name, value) in writes {
                     if value.is_empty() {
-                        self.secrets.clear(&module, &name)?;
+                        self.secrets.clear(&owner, &name)?;
                     } else {
-                        self.secrets.set(&module, &name, &value)?;
+                        self.secrets.set(&owner, &name, &value)?;
                     }
                 }
                 Ok(Acted::Done(serde_json::json!({ "ok": true })))
@@ -482,8 +501,9 @@ impl Handle {
                 };
                 let names: Vec<String> = decl.secret_fields().map(|f| f.key.clone()).collect();
                 self.modules.reset_config(&module)?;
+                let owner = SecretOwner::Module(module.clone());
                 for name in names {
-                    self.secrets.clear(&module, &name)?;
+                    self.secrets.clear(&owner, &name)?;
                 }
                 Ok(Acted::Done(serde_json::json!({ "ok": true })))
             }

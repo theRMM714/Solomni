@@ -30,7 +30,7 @@ impl Doc {
             Doc::Models => "models.yaml",
             Doc::Settings => "settings.yaml",
             Doc::Agents => "agents.yaml",
-            Doc::Secrets => "secrets.yaml",
+            Doc::Secrets => "secrets.vault",
             Doc::Modules => "modules.yaml",
             Doc::ModuleTrust => "modules-trust.yaml",
         }

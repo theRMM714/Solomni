@@ -280,16 +280,25 @@ pub(crate) fn secrets_with(
     ))
 }
 
-/// 目的：隐秘字段入站面（值落 `.home/secrets.yaml`）——主程序用它，路径选型只在这里定一次。
+/// 目的：隐秘字段入站面（加密 vault 落 `.home/secrets.vault`）——主程序用它，路径与 keychain 身份只在这里定一次。
 pub(crate) fn secrets(
     root: &Path,
     modules: Arc<dyn crate::units::business::catalog::modules::api::Modules + Send + Sync>,
 ) -> Result<Arc<dyn crate::units::business::catalog::secrets::api::SecretOps + Send + Sync>, String>
 {
+    // keychain 账号按产品根派生：同一安装取同一把 KEK；换安装路径时走恢复口令，不静默换 key。
+    let fingerprint = crate::kernel::api::hash::content_hash(root.to_string_lossy().as_bytes());
+    let account = format!("vault-{}", &fingerprint[..16]);
+    let source = Arc::new(
+        crate::units::business::catalog::secrets::detail::OsKeyring::new("solomni.vault", account),
+    );
     secrets_with(
         modules,
         Arc::new(
-            crate::units::business::catalog::secrets::detail::YamlSecrets::new(home_docs(root)),
+            crate::units::business::catalog::secrets::detail::VaultStore::new(
+                home_docs(root),
+                source,
+            ),
         ),
     )
 }
