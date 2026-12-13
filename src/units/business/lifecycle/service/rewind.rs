@@ -58,12 +58,10 @@ impl Lifecycle {
         let (meta, raw) = self.history.load(sid)?;
         // 约束：回档三模式都要动共享区的版本库；没有版本能力的策略（plain）只往前加，三种模式一律不收。
         let policy_id = turn.workspace_policy(&meta);
-        let caps = self
-            .bench_policies
-            .get(&policy_id)
-            .map(|p| p.capabilities())
-            .unwrap_or_default();
-        if !caps.contains(&crate::units::business::workbench::api::VERSIONS_CAP) {
+        if !crate::units::business::workbench::api::supports_versions(
+            self.bench_policies.as_ref(),
+            &policy_id,
+        ) {
             return Err(format!(
                 "这个会话没有版本库（工作台策略 {}）：留档 / 删除 / 恢复都不成立；转录只往前加",
                 policy_id

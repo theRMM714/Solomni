@@ -948,6 +948,59 @@ fn delete_workspace_takes_its_trees_and_sessions_with_it() {
     assert!(err.contains("没有这个工作区"), "{err}");
 }
 
+/// 目的：plain（不版本化）工作区的 work 系列一律拒绝：提交历史、回滚都不成立，且不接受"空历史"这种假回执。
+#[test]
+fn plain_workspace_has_no_work_history() {
+    use crate::units::business::workbench::api::PLAIN_POLICY;
+    let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
+    faces
+        .actions
+        .act(ActionCall {
+            id: "create_workspace".to_string(),
+            args: serde_json::json!({ "name": "ws-plain", "policy": PLAIN_POLICY }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect("建 plain 工作区");
+    faces
+        .actions
+        .act(ActionCall {
+            id: "create_session".to_string(),
+            args: serde_json::json!({
+                "name": "p-one",
+                "kind": "single",
+                "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
+                "sandbox": {"policy": "none", "acknowledge": true},
+                "workspace": "ws-plain"
+            }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect("在 plain 工作区里开会话");
+
+    let err = faces
+        .work
+        .work_log("p-one", 10, None)
+        .expect_err("plain 没有提交历史");
+    assert!(err.contains("没有版本库"), "{err}");
+    assert!(err.contains(PLAIN_POLICY), "{err}");
+
+    let err = faces
+        .actions
+        .act(ActionCall {
+            id: "restore_work_commit".to_string(),
+            args: serde_json::json!({
+                "session_id": "p-one",
+                "commit": 1,
+                "expect_head": 0
+            }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect_err("plain 不能回滚共享区");
+    assert!(err.contains("没有版本库"), "{err}");
+}
+
 #[test]
 fn host_session_uses_package_bin_path() {
     use std::sync::Arc;
