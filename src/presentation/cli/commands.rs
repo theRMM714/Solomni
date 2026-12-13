@@ -21,9 +21,9 @@ pub(super) fn num(args: &Value, name: &str) -> Option<u64> {
 }
 
 /// 目的：只读诊断一条虚拟机档会话的 guest：输出结构化 JSON（进程 / CPU / 内存 / 负载 / 挂载）。
-pub(super) fn diagnose_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
+pub(super) fn diagnose_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> i32 {
     let Some(sid) = text(args, "session") else {
-        println!("[用法] diagnose <会话>");
+        println!("[用法] {}", usage);
         return 2;
     };
     match faces.actions.act(ActionCall {
@@ -57,9 +57,9 @@ pub(super) fn diagnose_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
 /// 目的：解释一条会话的工具面：每个 id 从哪个来源来、授权判定与理由、面里的孤儿 id。
 /// 参数：`faces` = 入站面；`args` = 已校验的命令参数（`session` 必填，`agent` / `loop` / `role` 可选）；`json` = 打原始 JSON。
 /// 返回：进程退出码（0 成功，1 出错，2 用法不对）。
-pub(super) fn explain_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
+pub(super) fn explain_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> i32 {
     let Some(sid) = text(args, "session") else {
-        println!("[用法] explain <会话> [--agent <名>] [--loop <段>] [--role <角色>]");
+        println!("[用法] {}", usage);
         return 2;
     };
     let mut payload = json!({ "session_id": sid });
@@ -170,12 +170,12 @@ pub(super) fn prompts_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
 }
 
 /// 目的：列模块声明的隐秘字段；置值与清除都走统一动作面（值不回显）。
-pub(super) fn secret_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
+pub(super) fn secret_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> i32 {
     match text(args, "action").as_deref() {
         None | Some("list") => secret_list(faces, json),
         Some(action @ ("set" | "clear")) => {
             let (Some(module), Some(name)) = (text(args, "module"), text(args, "name")) else {
-                println!("[用法] secret {action} <模块> <名字>");
+                println!("[用法] {}", usage);
                 return 2;
             };
             let mut payload = json!({ "module": module, "name": name });
@@ -246,10 +246,7 @@ pub(super) fn secret_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
             json,
         ),
         Some(other) => {
-            println!(
-                "[用法] secret 的动作只有 list / set / clear / status / init / unlock / recovery / clear-recovery（收到 {}）",
-                other
-            );
+            println!("[用法] {}（收到 {}）", usage, other);
             2
         }
     }
@@ -305,13 +302,13 @@ fn secret_list(faces: &Faces, json: bool) -> i32 {
 }
 
 /// 目的：常驻服务面板——列服务与状态，启停 / 开关，调用已启动服务的操作（都走统一动作面）。
-pub(super) fn resident_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
+pub(super) fn resident_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> i32 {
     match text(args, "action").as_deref() {
         None | Some("list") => resident_list(faces, json),
         Some(action @ ("start" | "stop" | "enable" | "disable")) => {
             let (Some(module), Some(service)) = (text(args, "module"), text(args, "service"))
             else {
-                println!("[用法] resident start|stop|enable|disable <模块id> <服务名>");
+                println!("[用法] {}", usage);
                 return 2;
             };
             let code = act_and_print(
@@ -341,7 +338,7 @@ pub(super) fn resident_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
                 text(args, "service"),
                 text(args, "op"),
             ) else {
-                println!("[用法] resident call <模块id> <服务名> <操作名> [json 参数]");
+                println!("[用法] {}", usage);
                 return 2;
             };
             let raw = text(args, "payload").unwrap_or_default();
@@ -368,10 +365,7 @@ pub(super) fn resident_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
             )
         }
         Some(other) => {
-            println!(
-                "[提示] 未知子命令 {}（list | start | stop | enable | disable | call）",
-                other
-            );
+            println!("[用法] {}（收到 {}）", usage, other);
             2
         }
     }
@@ -510,9 +504,9 @@ pub(super) fn act_and_print(faces: &Faces, call: ActionCall, json: bool) -> i32 
 
 /// 目的：共享区提交历史：`work <会话> [log [条数] | show <提交号> | restore <提交号> --yes]`。
 ///   回滚是非破坏性的：目标之后的提交仍保留，可再次回滚；只改共享区主副本，不动 agent 沙箱。
-pub(super) fn work_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
+pub(super) fn work_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> i32 {
     let Some(sid) = text(args, "session") else {
-        println!("[用法] work <会话> [log [条数] | show <提交号> | restore <提交号> --yes]");
+        println!("[用法] {}", usage);
         return 2;
     };
     let action = text(args, "action").unwrap_or_else(|| "log".to_string());
@@ -557,7 +551,7 @@ pub(super) fn work_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
         return 0;
     }
     let Some(id) = rev else {
-        println!("[用法] work <会话> show|restore <提交号>");
+        println!("[用法] {}", usage);
         return 2;
     };
     match action.as_str() {
@@ -673,7 +667,7 @@ pub(super) fn work_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
             }
         }
         other => {
-            println!("[用法] work <会话> log|show|restore（不认 {}）", other);
+            println!("[用法] {}（收到 {}）", usage, other);
             2
         }
     }
@@ -696,11 +690,11 @@ pub(super) fn time_label(ts: i64) -> String {
 }
 
 /// 目的：回档：`rewind <会话> archive|delete|restore <id>`——同一份动作声明，CLI 只把参数装好。
-pub(super) fn rewind_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
+pub(super) fn rewind_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> i32 {
     let (Some(sid), Some(mode), Some(id)) =
         (text(args, "session"), text(args, "mode"), num(args, "id"))
     else {
-        println!("[用法] rewind <会话> <archive|delete|restore> <id>");
+        println!("[用法] {}", usage);
         return 2;
     };
     match faces.actions.act(ActionCall {
@@ -757,7 +751,7 @@ pub(super) fn rewind_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
 
 /// 目的：模块配置命令：看声明与值（show）、改一个字段（set）、清回缺省（reset）。
 ///   秘密字段只写不回显；set 与 reset 都走统一动作面，校验与分流只有一处。
-pub(super) fn config_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
+pub(super) fn config_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> i32 {
     match text(args, "action").as_deref() {
         None | Some("show") => config_show(faces, text(args, "module"), json),
         Some("set") => {
@@ -766,7 +760,7 @@ pub(super) fn config_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
                 text(args, "field"),
                 text(args, "value"),
             ) else {
-                println!("[用法] config set <模块> <字段> <值>（--value 给值）");
+                println!("[用法] {}", usage);
                 return 2;
             };
             let roster = match faces.modules.roster() {
@@ -813,7 +807,7 @@ pub(super) fn config_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
         }
         Some("reset") => {
             let Some(module) = text(args, "module") else {
-                println!("[用法] config reset <模块>");
+                println!("[用法] {}", usage);
                 return 2;
             };
             act_and_print(
@@ -828,10 +822,7 @@ pub(super) fn config_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
             )
         }
         Some(other) => {
-            println!(
-                "[用法] config 的动作只有 show / set / reset（收到 {}）",
-                other
-            );
+            println!("[用法] {}（收到 {}）", usage, other);
             2
         }
     }

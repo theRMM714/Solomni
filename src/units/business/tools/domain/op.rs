@@ -438,6 +438,9 @@ pub fn parse(op: &Op, words: &[&str]) -> Result<Value, ArgFault> {
         return Err(ArgFault::ExtraOperand(word.to_string()));
     }
     if let (Some((pname, p)), false) = (rest_param(params), rest_words.is_empty()) {
+        if out.contains_key(pname) {
+            return Err(ArgFault::Duplicate(pname.clone()));
+        }
         out.insert(
             pname.clone(),
             match p.ty {

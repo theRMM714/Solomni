@@ -6,7 +6,7 @@
 use super::shell::{Outcome, tool_args, tool_op};
 use crate::presentation::faces::Faces;
 use crate::units::business::runtime::api::{ActionCall, ActionParamView, Caller};
-use crate::units::business::tools::api::{Executor, Op, Phase, Runtime};
+use crate::units::business::tools::api::{Executor, Op, Phase, Runtime, op_usage};
 use serde_json::{Value, json};
 
 pub(crate) fn cmd(faces: &Faces, tail: &[&str], json: bool, help: bool) -> Outcome {
@@ -223,8 +223,14 @@ fn schema(faces: &Faces, id: &str, json: bool) -> Outcome {
 }
 
 fn print_help() {
-    println!("用法：solomni tool <id> [--参数 值] [--args-json <json>] [--json]");
-    println!("      solomni tools [--json]");
+    // 写法从命令表派生：工具门也是命令面的两条命令（tool / tools），不再手写一份。
+    let book = super::catalog::ops();
+    if let Some(op) = book.find("tool") {
+        println!("用法：solomni {}", op_usage(op));
+    }
+    if let Some(op) = book.find("tools") {
+        println!("      solomni {} [--json]", op_usage(op));
+    }
     println!("      solomni tool <id> --schema");
 }
 

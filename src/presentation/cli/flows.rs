@@ -325,7 +325,7 @@ pub(super) fn collab_flow(faces: &Faces, args: &Value, opts: &shell::Opts) {
 }
 
 /// 目的：供应商登记：列清单、登记（含只换密钥）、移除、按端点发现可用模型——写操作一律落动作面。
-pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool) -> i32 {
+pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool, usage: &str) -> i32 {
     match text(args, "action").as_deref() {
         None | Some("list") => {
             let views = match faces.registry.providers() {
@@ -344,7 +344,7 @@ pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool) -> i32 {
                 return 0;
             }
             if views.is_empty() {
-                println!("（无供应商）用 provider add <id> <base_url> --api_key <key> 添加");
+                println!("（无供应商）用 provider add 添加（help provider 看写法）");
             }
             for p in &views {
                 println!("  {}", provider_line(p));
@@ -353,10 +353,7 @@ pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool) -> i32 {
         }
         Some(action @ ("add" | "key")) => {
             let Some(id) = text(args, "id") else {
-                println!(
-                    "[用法] provider {} <id> [--base_url <地址>] [--api_key <密钥>]",
-                    action
-                );
+                println!("[用法] {}（{} 需要 id）", usage, action);
                 return 2;
             };
             // key = 只换密钥：端点沿用登记处里已有的那一条。
@@ -371,8 +368,8 @@ pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool) -> i32 {
                     Some(p) => p.base_url,
                     None => {
                         println!(
-                            "[错误] 无此供应商：{}（先 provider add {} <地址> --api_key <密钥>）",
-                            id, id
+                            "[错误] 无此供应商：{}（先 provider add 添加，help provider 看写法）",
+                            id
                         );
                         return 1;
                     }
@@ -395,7 +392,7 @@ pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool) -> i32 {
         }
         Some("rm") => {
             let Some(id) = text(args, "id") else {
-                println!("[用法] provider rm <id>");
+                println!("[用法] {}（rm 需要 id）", usage);
                 return 2;
             };
             act_and_print(
@@ -411,7 +408,7 @@ pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool) -> i32 {
         }
         Some("discover") => {
             let Some(id) = text(args, "id") else {
-                println!("[用法] provider discover <id>");
+                println!("[用法] {}（discover 需要 id）", usage);
                 return 2;
             };
             act_and_print(
@@ -426,17 +423,14 @@ pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool) -> i32 {
             )
         }
         Some(other) => {
-            println!(
-                "[提示] 未知子命令 {}（list | add | key | rm | discover）",
-                other
-            );
+            println!("[用法] {}（收到 {}）", usage, other);
             2
         }
     }
 }
 
 /// 目的：模型登记：列清单（标出核心默认）、登记、移除——写操作一律落动作面。
-pub(super) fn model_flow(faces: &Faces, args: &Value, json: bool) -> i32 {
+pub(super) fn model_flow(faces: &Faces, args: &Value, json: bool, usage: &str) -> i32 {
     match text(args, "action").as_deref() {
         None | Some("list") => {
             let views = match faces.registry.models() {
@@ -459,9 +453,7 @@ pub(super) fn model_flow(faces: &Faces, args: &Value, json: bool) -> i32 {
                 return 0;
             }
             if views.is_empty() {
-                println!(
-                    "（无模型）用 model add <id> <展示名> <实际模型串> <供应商id> [备注] 添加"
-                );
+                println!("（无模型）用 model add 添加（help model 看写法）");
             }
             for m in &views {
                 println!("  {}", model_line(m, core.as_deref()));
@@ -475,7 +467,7 @@ pub(super) fn model_flow(faces: &Faces, args: &Value, json: bool) -> i32 {
                 text(args, "api_model"),
                 text(args, "provider"),
             ) else {
-                println!("[用法] model add <id> <展示名> <实际模型串> <供应商id> [备注]");
+                println!("[用法] {}", usage);
                 return 2;
             };
             let mut payload = json!({
@@ -500,7 +492,7 @@ pub(super) fn model_flow(faces: &Faces, args: &Value, json: bool) -> i32 {
         }
         Some("rm") => {
             let Some(id) = text(args, "id") else {
-                println!("[用法] model rm <id>");
+                println!("[用法] {}（rm 需要 id）", usage);
                 return 2;
             };
             act_and_print(
@@ -515,7 +507,7 @@ pub(super) fn model_flow(faces: &Faces, args: &Value, json: bool) -> i32 {
             )
         }
         Some(other) => {
-            println!("[提示] 未知子命令 {}（list | add | rm）", other);
+            println!("[用法] {}（收到 {}）", usage, other);
             2
         }
     }

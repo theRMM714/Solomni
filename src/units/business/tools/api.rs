@@ -6,7 +6,9 @@
 pub use crate::units::business::tools::domain::budget::{
     ResultBudget, cap_result_with, continuation_for,
 };
-pub use crate::units::business::tools::domain::commands::{CommandBook, Phase, Runtime};
+pub use crate::units::business::tools::domain::commands::{
+    CommandBook, InternalFlag, Phase, Runtime,
+};
 pub use crate::units::business::tools::domain::env::{MemberEnvFacts, member_env};
 pub use crate::units::business::tools::domain::fence::{
     plan_for_call, plan_for_session, plan_standalone,

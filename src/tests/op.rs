@@ -66,7 +66,7 @@ fn usage_is_derived_from_the_declaration() {
     );
     assert_eq!(op_usage(&op("single")), "single [agents…]");
     assert_eq!(op_usage(&op("proxy")), "proxy");
-    assert_eq!(op_usage(&op("help")), "help [topic] [--all]");
+    assert_eq!(op_usage(&op("help")), "help [topic…] [--all]");
     assert_eq!(
         op_usage(&op("gc")),
         "gc [--category <string>] [--guest <string>] [--module <string>]"
