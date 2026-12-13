@@ -67,6 +67,8 @@ pub enum VaultError {
     LegacyPlaintext,
     /// 目的：vault 文件损坏、版本不认识或认证失败。
     Corrupt,
+    /// 目的：vault 已经存在，不能再初始化覆盖。
+    AlreadyInitialized,
     /// 目的：文件读写失败；消息只给诊断，不含值。
     Io(String),
     /// 目的：加密原语失败。

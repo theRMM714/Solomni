@@ -755,6 +755,10 @@ tools:
       name: { type: string, required: true, non_empty: true, desc: 字段名 }
   secrets_status:
     desc: 查看密钥 vault 的状态（unlocked / locked）；不解锁、不回显任何值。
+  init_secrets:
+    desc: 首次用恢复口令创建密钥 vault（没有平台密钥库时的显式初始化）；已有 vault 时拒绝。
+    params:
+      passphrase: { type: string, required: true, non_empty: true, desc: 恢复口令（永不回显） }
   unlock_secrets:
     desc: 用恢复口令解锁密钥 vault；成功后本次进程内的 provider 通道与模块密钥恢复可用。
     params:

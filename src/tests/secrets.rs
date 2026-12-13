@@ -175,6 +175,15 @@ impl crate::units::business::catalog::secrets::ports::SecretStore for LockedStor
     > {
         Err(crate::units::business::catalog::secrets::api::VaultError::Locked)
     }
+    fn init_with_passphrase(
+        &self,
+        _passphrase: &str,
+    ) -> Result<
+        crate::units::business::catalog::secrets::api::VaultEntries,
+        crate::units::business::catalog::secrets::api::VaultError,
+    > {
+        Err(crate::units::business::catalog::secrets::api::VaultError::Locked)
+    }
     fn set_recovery(
         &self,
         _passphrase: &str,

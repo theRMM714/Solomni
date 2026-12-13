@@ -404,6 +404,10 @@ impl Handle {
             "secrets_status" => Ok(Acted::Done(
                 serde_json::json!({ "status": self.secrets.status() }),
             )),
+            "init_secrets" => {
+                self.secrets.init_with_passphrase(&s("passphrase"))?;
+                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+            }
             "unlock_secrets" => {
                 self.secrets.unlock(&s("passphrase"))?;
                 Ok(Acted::Done(serde_json::json!({ "ok": true })))

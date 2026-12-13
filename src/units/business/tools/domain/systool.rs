@@ -61,6 +61,7 @@ pub const HUMAN_ACTIONS: &[&str] = &[
     "set_secret",
     "clear_secret",
     "secrets_status",
+    "init_secrets",
     "unlock_secrets",
     "set_secret_recovery",
     "clear_secret_recovery",

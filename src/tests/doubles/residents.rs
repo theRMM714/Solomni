@@ -204,6 +204,9 @@ impl crate::units::business::catalog::secrets::ports::SecretStore for InMemorySe
     fn unlock(&self, _passphrase: &str) -> Result<VaultEntries, VaultError> {
         Ok(self.values.lock().expect("锁").clone())
     }
+    fn init_with_passphrase(&self, _passphrase: &str) -> Result<VaultEntries, VaultError> {
+        Ok(self.values.lock().expect("锁").clone())
+    }
     fn set_recovery(&self, _passphrase: &str) -> Result<(), VaultError> {
         Ok(())
     }

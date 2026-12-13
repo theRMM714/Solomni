@@ -212,17 +212,17 @@ pub(super) fn secret_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
             },
             json,
         ),
-        Some(action @ ("unlock" | "recovery")) => {
+        Some(action @ ("init" | "unlock" | "recovery")) => {
             let Some(passphrase) = text(args, "passphrase") else {
                 println!(
                     "[提示] 恢复口令要在具名旗上给：--passphrase <口令>（shell 历史里会留痕）"
                 );
                 return 2;
             };
-            let id = if action == "unlock" {
-                "unlock_secrets"
-            } else {
-                "set_secret_recovery"
+            let id = match action {
+                "init" => "init_secrets",
+                "unlock" => "unlock_secrets",
+                _ => "set_secret_recovery",
             };
             act_and_print(
                 faces,
@@ -247,7 +247,7 @@ pub(super) fn secret_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
         ),
         Some(other) => {
             println!(
-                "[用法] secret 的动作只有 list / set / clear / status / unlock / recovery / clear-recovery（收到 {}）",
+                "[用法] secret 的动作只有 list / set / clear / status / init / unlock / recovery / clear-recovery（收到 {}）",
                 other
             );
             2
