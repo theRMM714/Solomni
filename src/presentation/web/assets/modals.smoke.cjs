@@ -92,7 +92,7 @@ const sandbox = {
         json: async () => ({
           modules: [{ id: "render", brief: "出报告" }],
           providers: [{ id: "p1", base_url: "http://x" }],
-          models: [{ id: "m1", name: "M", api_model: "m", provider: "p1", note: "", tools: "native", context: 32000, is_core: true }],
+          models: [{ id: "m1", name: "M", api_model: "m", provider: "p1", note: "", tools: "standard", context: 32000, is_core: true }],
           agents: [],
           settings: { streaming: true, show_reasoning: true, llm_timeout_secs: 300, discuss_remind_cap: 3, compact_at_percent: 70, compact_keep_percent: 15, compact_model: '', max_guests: 2, sandbox: { machine: { windows: { write_acl: false } } } },
           history: [],
@@ -145,7 +145,7 @@ const optionValues = (page) => walk(page, []).filter((n) => n.tagName === "OPTIO
 function seedRegistry() {
   vm.runInNewContext(`
     state.providers = [{ id: "p1", base_url: "http://x" }];
-    state.models = [{ id: "m1", name: "M", api_model: "m", provider: "p1", note: "", tools: "native", context: 0, is_core: true }];
+    state.models = [{ id: "m1", name: "M", api_model: "m", provider: "p1", note: "", tools: "standard", context: 0, is_core: true }];
     state.core = "m1";
     state.agents = [];
     registry.notify();
@@ -173,15 +173,16 @@ if (!loadErrors.length) {
       text.indexOf("思考档位映射") >= 0 && text.indexOf("+ 添加映射") >= 0;
   });
   // ①之一 工具调用选择：默认原生；信封是显式选项。
-  check("模型表单：工具调用默认原生且保留信封选项", () => {
+  check("模型表单：三模式默认 standard 且保留 shell-only / envelope", () => {
     vm.runInNewContext("openSettingsHub('models')", sandbox);
     const body = roots.get("#modal-root").children[0].children[0].children[1];
     const picks = walk(body, []).filter((n) => n.tagName === "SELECT");
     const toolSel = picks.find(
-      (s) => (s.children || []).some((o) => o.value === "native") &&
+      (s) => (s.children || []).some((o) => o.value === "standard") &&
+        (s.children || []).some((o) => o.value === "shell-only") &&
         (s.children || []).some((o) => o.value === "envelope")
     );
-    return !!toolSel && toolSel.value === "native";
+    return !!toolSel && toolSel.value === "standard";
   });
   // ①之二 思考映射：逐行配对；已映射档位在其它行不可再选；默认档只列已映射的档。
   check("模型页：思考映射行去重、可增删、默认档只列已映射", () => {
@@ -216,7 +217,7 @@ if (!loadErrors.length) {
   check("模型页：编辑回填思考映射与默认档", () => {
     vm.runInNewContext(`
       state.providers = [{ id: "p1", base_url: "http://x" }];
-      state.models = [{ id: "m1", name: "M", api_model: "m", provider: "p1", note: "", tools: "native", context: 0, is_core: true, thinking: { default: "high", levels: { off: { thinking: { type: "disabled" } }, high: "high" } } }];
+      state.models = [{ id: "m1", name: "M", api_model: "m", provider: "p1", note: "", tools: "standard", context: 0, is_core: true, thinking: { default: "high", levels: { off: { thinking: { type: "disabled" } }, high: "high" } } }];
       state.core = "m1"; state.agents = []; registry.notify();
     `, sandbox);
     vm.runInNewContext("openSettingsHub('generate')", sandbox);

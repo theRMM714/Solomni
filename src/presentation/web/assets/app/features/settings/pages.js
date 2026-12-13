@@ -370,11 +370,12 @@ function modelsPage(c, coreBody) {
     const noteIn = textInput('note（能力说明）');
     // 上下文窗口：0 / 留空 = 用户不填；自动压缩按 128K 兜底（见后端 DEFAULT_CONTEXT_TOKENS）。
     const ctxIn = numberInput('上下文窗口（tokens，0 或留空 = 不填；自动压缩按 128K 兜底）', 0, 0, 2000000);
-    // 工具调用形态：原生 = 保存前实测（通道基线 + tools + 发送形状）；手写信封 = 用户显式选择，不测试。
+    // 工具调用形态：标准 / 仅 shell 都保存前实测；手写信封显式选择，不测试。
     const toolsSel = selectInput([
-      { value: 'native', label: '原生工具调用（保存前实测）' },
-      { value: 'envelope', label: '手写信封（不测试）' },
-    ], 'native');
+      { value: 'standard', label: '标准：原生工具调用（保存前实测）' },
+      { value: 'shell-only', label: '仅 shell：其余工具走 CLI（保存前实测）' },
+      { value: 'envelope', label: '手写信封：JSON 工具调用（不测试）' },
+    ], 'standard');
     // 思考强度：一行 = 左选档位、右填映射值；默认档只能从已映射的档里选。
     const thinkEditor = thinkingMapEditor();
     const save = btn('登记 / 更新', 'btn btn-primary btn-block');
