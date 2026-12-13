@@ -299,8 +299,8 @@ fn list(io: &dyn SysIo, spec: &str, path: &Path) -> ToolOutcome {
     ToolOutcome::new(true, format!("{}\n{}", header, rows))
 }
 
-/// delete：只删**该 agent 自己的沙箱**。默认只删文件；目录必须显式 recursive=true。
-/// 共享区走 work_commit 的 deletes，模块目录（含 userdata）由模块自己的工具维护。
+/// delete：只删**该 agent 自己的沙箱**；共享区可写（plain）时也可删共享区文件。默认只删文件；目录必须显式 recursive=true。
+/// 版本化共享区走 work_commit 的 deletes，模块目录（含 userdata）由模块自己的工具维护。
 /// 删除链接只删链接本身，绝不顺着链接去删目标。
 fn delete(
     sb: &Bench,
@@ -344,20 +344,28 @@ fn delete(
             Err(e) => return fail(e),
         };
         if !matches!(&place, Area::Private) {
-            let why = match &place {
-                Area::Shared => render(
+            // plain 工作区把共享区当可写工作树：delete 与 read/write 同一授权面；
+            // 版本化共享区的 shared_writable=false，任何删除都必须经 work_commit 的 deletes，不能在这里直删。
+            if matches!(&place, Area::Shared) && sb.shared_writable {
+                // 允许落到下面的 root / within_parent / 递归校验。
+            } else {
+                let why = match &place {
+                    Area::Shared => render(
+                        Lang::source(),
+                        &Note::info(codes::TOOLS_DELETE_SHARED_REDIRECT),
+                    ),
+                    Area::Module(_) => {
+                        render(Lang::source(), &Note::info(codes::TOOLS_DELETE_MODULE))
+                    }
+                    Area::Private => unreachable!(),
+                };
+                return fail(render(
                     Lang::source(),
-                    &Note::info(codes::TOOLS_DELETE_SHARED_REDIRECT),
-                ),
-                Area::Module(_) => render(Lang::source(), &Note::info(codes::TOOLS_DELETE_MODULE)),
-                Area::Private => unreachable!(),
-            };
-            return fail(render(
-                Lang::source(),
-                &Note::info(codes::TOOLS_DELETE_REFUSED)
-                    .arg("spec", spec)
-                    .arg("why", why),
-            ));
+                    &Note::info(codes::TOOLS_DELETE_REFUSED)
+                        .arg("spec", spec)
+                        .arg("why", why),
+                ));
+            }
         }
         if !seen.insert(path.clone()) {
             continue;
