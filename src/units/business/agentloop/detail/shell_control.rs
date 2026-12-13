@@ -109,12 +109,14 @@ fn answer(
 ) -> serde_json::Value {
     let tool = req.get("tool").and_then(|v| v.as_str()).unwrap_or("");
     if tool == "__tools__" {
-        let mut ids: Vec<String> = worker.face.builtin_tools.keys().cloned().collect();
-        for (id, mt) in &worker.face.modules {
-            for name in mt.commands.keys().chain(mt.services.keys()) {
-                ids.push(format!("{}.{}", id, name));
-            }
-        }
+        // 只列这一席**真能调**的 id；不能拿总表（那会把 work_*、人类动作和未启动服务都列出来）。
+        let mut ids: Vec<String> = worker
+            .face
+            .full_allowed
+            .iter()
+            .filter(|id| !crate::units::pure::tool_names::api::is_exec(id))
+            .cloned()
+            .collect();
         ids.sort();
         ids.dedup();
         return serde_json::json!({ "ok": true, "output": ids.join("\n"), "exit": 0 });
@@ -146,12 +148,25 @@ fn answer(
             }
         }
     }
-    let args_json = serde_json::to_string(&args).unwrap_or_else(|_| "{}".to_string());
-    let module = tool.split_once('.').map(|(m, _)| m.to_string());
-    let name = tool
-        .rsplit_once('.')
-        .map(|(_, n)| n.to_string())
-        .unwrap_or_else(|| tool.to_string());
+    let (module, name) = tool
+        .split_once('.')
+        .map(|(m, n)| (Some(m.to_string()), n.to_string()))
+        .unwrap_or((None, tool.to_string()));
+    // 自由格式工具（patch）要的是**正文**，不是 JSON 外壳；CLI 用 {"body":"..."} 传。
+    let args_json = if crate::units::pure::tool_names::api::is_freeform(&name) {
+        match args.get("body").and_then(|v| v.as_str()) {
+            Some(body) => body.to_string(),
+            None => {
+                return serde_json::json!({
+                    "ok": false,
+                    "output": "patch 需要 args.body（补丁正文）",
+                    "exit": 2
+                });
+            }
+        }
+    } else {
+        serde_json::to_string(&args).unwrap_or_else(|_| "{}".to_string())
+    };
     let ctl = crate::units::business::agentloop::engine::tools::CallCtl {
         ask: None,
         cancel,

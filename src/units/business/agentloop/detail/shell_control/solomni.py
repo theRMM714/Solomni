@@ -12,6 +12,9 @@ else:
     while i < len(rest):
         w = rest[i]
         if w == '--args-json': args = json.loads(rest[i + 1]); i += 2; continue
+        if w == '--args-file':
+            with open(rest[i + 1], encoding='utf-8-sig') as f: args = json.load(f)
+            i += 2; continue
         if w == '--stdin': args = json.load(sys.stdin); i += 1; continue
         if w == '--json': want_json = True; i += 1; continue
         if w.startswith('--'):

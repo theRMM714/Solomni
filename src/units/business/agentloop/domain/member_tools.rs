@@ -429,16 +429,11 @@ impl MemberTools {
             if self.face.mode == crate::units::pure::registry_model::api::ToolMode::ShellOnly {
                 let mut ids: Vec<String> = self
                     .face
-                    .builtin_tools
-                    .keys()
+                    .full_allowed
+                    .iter()
                     .filter(|id| !crate::units::pure::tool_names::api::is_exec(id))
                     .cloned()
                     .collect();
-                for module in &self.modules {
-                    for name in module.manifest.tools.keys() {
-                        ids.push(format!("{}.{}", module.manifest.id, name));
-                    }
-                }
                 ids.sort();
                 ids.dedup();
                 format!(

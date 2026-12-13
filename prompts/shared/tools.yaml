@@ -136,4 +136,5 @@ tool_calling_shell_only: |-
   solomni tool <tool-id> --args-json '<json>' --json
   <tool-id> 用这一席工具目录里的 id；stdout 是结果，stderr 是诊断，退出码非零即失败。
   要组合多个调用时写 Python / Node / Shell 脚本：交互式 shell 用 solomni，子进程里用 python .solomni/solomni.py（shell 函数不跨进程继承）；先 `tools --json` 发现目录，再逐步调用。
-  复杂参数一律走 --args-json 或 stdin；不要用自然语言拼命令。
+  复杂参数一律走 --args-json / --args-file / stdin；PowerShell 引号会二次解析时优先 --args-file。不要用自然语言拼命令。
+  自由格式工具（补丁）把正文放进 args.body；用 --args-file 传含换行的 JSON 最稳。
