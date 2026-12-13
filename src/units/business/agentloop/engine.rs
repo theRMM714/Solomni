@@ -6,6 +6,7 @@
 pub mod core_op;
 pub mod decls;
 pub mod driver;
+pub mod feedback;
 pub mod io;
 pub mod round;
 pub mod tools;

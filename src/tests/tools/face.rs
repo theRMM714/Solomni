@@ -26,7 +26,7 @@ pub(crate) fn tool_mode_change_needs_no_session_rebuild() {
     let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
     let before = core.single_identity(&sid).expect("身份块");
     assert!(
-        before.contains("只输出一个 JSON 信封"),
+        before.contains("只输出一个 JSON 工具调用"),
         "建会话时是信封形态：{}",
         before
     );
@@ -837,7 +837,7 @@ pub(crate) fn work_versioning_tools_are_granted_to_the_working_roles_only() {
 #[test]
 pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
     use crate::units::business::agentloop::api::{FaceInput, assemble};
-    use crate::units::business::agentloop::engine::tools::tool_decls;
+    use crate::units::business::agentloop::engine::decls::tool_decls;
     use crate::units::business::residents::api::NoResidents;
     use crate::units::business::session_model::api::{
         SOURCE_AGENT, SOURCE_LOOP, SOURCE_MODULE, SOURCE_WORKSPACE,
@@ -1076,7 +1076,7 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
 #[test]
 pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
     use crate::units::business::agentloop::api::{FaceInput, SessionParams, assemble, tool_table};
-    use crate::units::business::agentloop::engine::tools::tool_decls;
+    use crate::units::business::agentloop::engine::decls::tool_decls;
     use crate::units::business::catalog::modules::api::ModuleManifest;
     use crate::units::business::residents::api::NoResidents;
     use crate::units::business::sandbox::api::GuestOs;

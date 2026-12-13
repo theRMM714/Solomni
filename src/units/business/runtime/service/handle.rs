@@ -254,8 +254,12 @@ impl crate::units::business::turn::turn::api::TurnHost for Handle {
 }
 
 impl crate::units::business::runtime::api::HostToolOps for Handle {
-    fn run_builtin(&self, id: &str, args_json: &str) -> Result<serde_json::Value, String> {
-        let cwd = std::env::current_dir().map_err(|e| format!("取当前目录失败：{}", e))?;
+    fn run_builtin(
+        &self,
+        id: &str,
+        args_json: &str,
+        cwd: &std::path::Path,
+    ) -> Result<serde_json::Value, String> {
         let mut args: serde_json::Value =
             serde_json::from_str(args_json).map_err(|e| format!("参数不是 JSON 对象：{}", e))?;
         // 人直接跑时路径可以相对 cwd；Bench 只收绝对路径，先在这里归一。
@@ -273,8 +277,8 @@ impl crate::units::business::runtime::api::HostToolOps for Handle {
             work_name: "host".to_string(),
             session: "host".to_string(),
             agent: "host".to_string(),
-            shared: cwd.clone(),
-            private: cwd.clone(),
+            shared: cwd.to_path_buf(),
+            private: cwd.to_path_buf(),
             modules: Default::default(),
             module_data: Default::default(),
             scope: Default::default(),
