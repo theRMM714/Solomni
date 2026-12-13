@@ -6,11 +6,13 @@
 pub mod actor;
 pub mod admit;
 pub mod clock;
+pub mod crypto;
 pub mod env;
 pub mod fence;
 pub mod fs;
 pub mod hash;
 pub mod host_probe;
+pub mod keyring;
 pub mod lock;
 pub mod locus;
 pub mod name;
