@@ -212,8 +212,10 @@ pub struct ToolFace {
     /// 约束：这是**放行面**（随席变）；进请求体工具声明槽与提示词清单的是 `declared`。
     pub allowed: Vec<String>,
     /// 目的：**完整放行面**（CLI 工具门用；shell-only 下与原生 `allowed` 不同）。
+    #[allow(dead_code)] // 会话客户端落地前先留完整面；原生面只读 allowed/declared
     pub full_allowed: Vec<String>,
     /// 目的：**完整声明面**（CLI 工具门与目录用）。
+    #[allow(dead_code)] // 同上
     pub full_declared: Vec<String>,
     /// 目的：**声明面**——本会话恒定的那份工具 id（工具声明槽、提示词里的工具清单与 `has_tool` 判据读它）。
     /// 约束：恒为 `allowed` 的超集，装配按「全体参与者位的机制动作 + 不做段抑制」成形，换席**只增不减**：
