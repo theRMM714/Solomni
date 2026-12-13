@@ -118,7 +118,7 @@ pub(crate) fn cmd(faces: &Faces, tail: &[&str], json: bool, help: bool) -> Outco
         }
     };
     let Some(view) = catalog.into_iter().find(|v| v.id == id) else {
-        errln!("未知工具：{}（solomni tools 看目录）", id);
+        errln!("未知工具：{}（/tools 看目录）", id);
         return Outcome::Done(2);
     };
     let parsed = match args {

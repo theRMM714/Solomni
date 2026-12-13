@@ -438,6 +438,10 @@ fn hint_names_what_ctrl_c_does_at_this_prompt() {
         hint_line(Quit::Repl, true, false).contains("Esc 收菜单"),
         "菜单开着换一套"
     );
+    assert!(
+        hint_line(Quit::Repl, false, false).contains("回看"),
+        "回看键要可发现"
+    );
 }
 
 #[test]
@@ -489,5 +493,64 @@ fn screen_lifecycle_keeps_state_across_leave_and_resume() {
         assert!(guard.as_ref().expect("状态还在").active, "resume 重新占屏");
     }
     assert!(!resume(), "已经占屏时 resume 不重复进入");
+    restore();
+}
+
+/// 目的：滚动语义——PgUp/PgDn 按可视区翻页、Ctrl+Home/End 回顶/回底；回看期间新输出不抢位置并提示。
+#[test]
+fn scrolling_pages_by_view_and_keeps_position_when_new_output_arrives() {
+    let _guard = screen_guard();
+    screen_install(40, 12, Paint::new(Level::None), false);
+    for i in 0..30 {
+        screen_push(&format!("行{i}"));
+    }
+    screen_scroll_top();
+    let (top, len) = {
+        let guard = SCREEN.lock().unwrap_or_else(|p| p.into_inner());
+        let screen = guard.as_ref().expect("已安装");
+        (screen.scroll, screen.physical.len())
+    };
+    assert_eq!(
+        top,
+        len - screen_body_rows(),
+        "回顶停在第一屏，而不是滚成空白"
+    );
+
+    screen_scroll_bottom();
+    {
+        let guard = SCREEN.lock().unwrap_or_else(|p| p.into_inner());
+        let screen = guard.as_ref().expect("已安装");
+        assert_eq!(screen.scroll, 0, "Ctrl+End 回到底部");
+        assert!(!screen.fresh);
+    }
+
+    screen_page(1);
+    let page = screen_body_rows();
+    {
+        let guard = SCREEN.lock().unwrap_or_else(|p| p.into_inner());
+        let screen = guard.as_ref().expect("已安装");
+        assert_eq!(screen.scroll, page, "PgUp 翻一屏可视区");
+    }
+    let before = {
+        let guard = SCREEN.lock().unwrap_or_else(|p| p.into_inner());
+        guard.as_ref().expect("已安装").scroll
+    };
+    screen_push("回看期间的新输出");
+    {
+        let guard = SCREEN.lock().unwrap_or_else(|p| p.into_inner());
+        let screen = guard.as_ref().expect("已安装");
+        assert_eq!(
+            screen.scroll,
+            before + 1,
+            "回看期间新输出把偏移补上，视口不跳"
+        );
+        assert!(screen.fresh, "状态行要知道有新输出");
+    }
+    let status = scroll_status().expect("回看时状态行换滚动信息");
+    assert!(status.contains("回看"), "{status}");
+    assert!(status.contains("有新输出"), "{status}");
+
+    screen_scroll_bottom();
+    assert!(scroll_status().is_none(), "回到底部恢复常规状态");
     restore();
 }
