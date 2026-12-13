@@ -524,6 +524,22 @@ impl Settings {
         }
     }
 
+    /// 目的：该模型（缺省用核心默认）引用的供应商 id；解析失败带具体原因。
+    pub fn provider_of(&self, model: Option<&str>) -> Result<String, String> {
+        let id = match model {
+            Some(id) => id.to_string(),
+            None => self
+                .core
+                .clone()
+                .ok_or_else(|| "核心 AI 未设定默认模型".to_string())?,
+        };
+        let m = self
+            .models
+            .get(&id)
+            .ok_or_else(|| format!("无此模型：{}", id))?;
+        Ok(m.provider.clone())
+    }
+
     /// 目的：本次调用要用的通道；给了模型就用它，否则用核心默认，失败带具体原因。
     pub fn effective_channel(&self, model: Option<&str>) -> Result<Channel, String> {
         match model {

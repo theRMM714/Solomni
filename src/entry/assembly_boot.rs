@@ -374,6 +374,8 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
             std::process::exit(1);
         }
     };
+    // 登记处与 secrets 是同一 catalog 子业务：secrets 装配后把同一份面挂上，provider 通道现取 key。
+    registry.attach_secrets(Arc::clone(&secrets));
 
     // **常驻服务单元**：真实协议适配器（MCP stdio 走守门进程的长驻会话）+ 模块入站面 + 隐秘字段面。
     let residents: Arc<dyn crate::units::business::residents::api::ResidentOps + Send + Sync> =

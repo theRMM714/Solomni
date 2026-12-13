@@ -29,10 +29,13 @@ pub const RESERVED_REQUEST_KEYS: [&str; 6] = [
     "tools",
     "tool_choice",
 ];
-/// 目的：一条供应商通道（端点 + 密钥）。
+/// 目的：一条供应商通道的登记形态（端点）；密钥在加密 vault，不落 providers.yaml。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Provider {
     pub base_url: String,
+    /// 目的：运行时缓存；不序列化、不从 providers.yaml 读。服务层每次从 vault 取。
+    #[serde(skip)]
     pub api_key: String,
 }
 

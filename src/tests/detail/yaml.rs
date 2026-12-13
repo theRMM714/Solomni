@@ -31,3 +31,26 @@ fn yaml_settings_store_propagates_non_not_found_read_errors() {
         let _ = std::fs::remove_dir_all(&root);
     }
 }
+
+#[test]
+fn legacy_provider_api_key_is_rejected_instead_of_loaded() {
+    let root = scratch("yaml-provider-legacy-key");
+    let home = root.join(".home");
+    std::fs::create_dir_all(&home).expect("建 home");
+    std::fs::write(
+        home.join("providers.yaml"),
+        "providers:\n  p:\n    base_url: https://example.com\n    api_key: sk-legacy\n",
+    )
+    .expect("写 legacy provider");
+    let store = YamlSettingsStore::new(Arc::new(
+        crate::units::resource::home::service::HomeService::new(Box::new(
+            crate::units::resource::home::detail::FsHome::new(home.clone()),
+        )),
+    ));
+    let err = store.load().unwrap_err();
+    assert!(
+        err.contains("api_key") || err.contains("unknown field"),
+        "{}",
+        err
+    );
+}
