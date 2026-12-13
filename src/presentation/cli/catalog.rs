@@ -28,6 +28,11 @@ pub(crate) fn boot(name: &str) -> Option<&'static Op> {
     ops().find(name).filter(|op| op.phase == Phase::Boot)
 }
 
+/// 目的：内部协议旗语（`--help --all` 的披露来源）：用法与说明都来自命令表的 `internal` 段。
+pub(crate) fn internal() -> &'static [crate::units::business::tools::api::InternalFlag] {
+    book().internal()
+}
+
 /// 目的：非交互模式每轮重印的一行菜单（只有转录相命令；启动相命令在 `help` 里，完整参数看 `help <命令>`）。
 pub(crate) fn menu_text() -> String {
     let groups: Vec<String> = groups(Phase::Core)
@@ -60,6 +65,9 @@ pub(crate) fn help_text(all: bool) -> String {
     push_groups(&mut out, Phase::Boot);
     out.push_str("\n转录中心里的命令（别名可当简写）\n");
     push_groups(&mut out, Phase::Core);
+    out.push_str("\n其它调用面（装配后才有数据；--help 不读模块清单）\n");
+    out.push_str("  模块：solomni modules 看清单；solomni <模块> 看手册；solomni <模块> <工具> --help 看参数\n");
+    out.push_str("  工具门：solomni tools 看 id 目录；solomni tool <id> --schema 看参数\n");
     out.push_str("\n语法规则\n");
     out.push_str("  1 旗语只出现在 solomni 主程序层；命令内部只用子命令与位置参数。\n");
     out.push_str("  2 短旗只留 -h、-v；其余一律长旗，且 --x v 与 --x=v 等价。\n");

@@ -3,6 +3,7 @@
 //! 不管：手册排版（`src/tests/cli.rs`）与命令行为（各业务测试）。
 //! 联动：`systools/commands.yaml`、`src/units/business/tools/domain/op.rs`、`src/presentation/cli/boot.rs`、`src/presentation/cli.rs`。
 
+use crate::presentation::cli::argv;
 use crate::presentation::cli::catalog;
 use crate::units::business::tools::api::{CommandBook, Op, OpBook, Phase, Runtime};
 use std::sync::OnceLock;
@@ -21,32 +22,54 @@ const CLI: &str = concat!(
     include_str!("../presentation/cli/shell.rs")
 );
 
-/// 目的：内部协议旗语（不进命令表）：只给测试、探针与守门子进程用。
-const INTERNAL: &[&str] = &[
-    "--proc-watchdog",
-    "--fence-run",
-    "--https-check",
-    "--unpack",
-    "--print-fence-env",
-    "--print-host-capabilities",
-    "--fence-verify",
-    "--fence-prepare",
-    "--print-routes",
-    "--fence-clean",
-    "--probe-tools",
-    "--probe-shape",
-];
-
 /// 跨命令修饰旗语（不是某条命令自己的旗语，故不写进命令表）。
-const MODIFIERS: &[&str] = &["--json"];
+const MODIFIERS: &[&str] = &["--json", "--all"];
+
+/// 命令手册之外的入口源码：分派词与内部协议旗语的反向门禁扫它们。
+const SHELL: &str = include_str!("../presentation/cli/shell.rs");
+const ARGV: &str = include_str!("../presentation/cli/argv.rs");
+const GUARD: &str = include_str!("../guard.rs");
+
+/// 目的：编译进来的命令表（命令段与 internal 段同一份文件）。
+fn book() -> &'static CommandBook {
+    CommandBook::builtin().expect("命令表可解析")
+}
+
+/// 目的：内部协议旗语的命令行写法（--名字）：手册披露与入口对账共用这份清单。
+fn internal_names() -> Vec<String> {
+    book()
+        .internal()
+        .iter()
+        .map(|flag| format!("--{}", flag.name))
+        .collect()
+}
+
+/// 目的：源码里测试模块之前的部分（测试里的假旗语不参与反向门禁）。
+fn non_test(source: &str) -> &str {
+    source.split("#[cfg(test)]").next().unwrap_or(source)
+}
+
+/// 目的：从源码里抠出 head == "词" 的分派词（转录相命令与工具门）。
+fn head_literals(source: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let lead = "head == \"";
+    let mut rest = source;
+    while let Some(at) = rest.find(lead) {
+        let after = &rest[at + lead.len()..];
+        let Some(end) = after.find('"') else { break };
+        let word = after[..end].to_string();
+        if !out.contains(&word) {
+            out.push(word);
+        }
+        rest = &after[end..];
+    }
+    out
+}
 
 /// 目的：命令表投影成的 op 书——门禁从它取证，不再自己维护一份清单。
 fn ops() -> &'static OpBook {
     static OPS: OnceLock<OpBook> = OnceLock::new();
-    OPS.get_or_init(|| {
-        let book = CommandBook::builtin().expect("命令表可解析");
-        OpBook::from_commands(book)
-    })
+    OPS.get_or_init(|| OpBook::from_commands(book()))
 }
 
 /// 目的：某一相的命令（声明顺序）。
@@ -101,8 +124,8 @@ fn table_is_self_consistent() {
     );
     assert_eq!(
         phase(Phase::Core).len(),
-        20,
-        "转录相二十条（module 命令已删：模块工具走 <模块> 词；modules 是清单；config 是模块配置）"
+        22,
+        "转录相二十二条（tool / tools 是工具门的命令面；模块工具仍走 <模块> 词）"
     );
     assert_eq!(groups(Phase::Boot), vec!["维护"]);
     let core = groups(Phase::Core);
@@ -123,7 +146,8 @@ fn only_runtime_commands_ask_for_services() {
     assert_eq!(
         services,
         vec![
-            "collab", "diagnose", "explain", "prompts", "proxy", "resident", "single", "web"
+            "collab", "diagnose", "explain", "prompts", "proxy", "resident", "single", "tool",
+            "web"
         ],
         "services 只给进会话/生成、Web、常驻服务与模块工具调用"
     );
@@ -189,6 +213,7 @@ fn help_declares_each_flag_once_and_root_is_the_product_root() {
 /// 对齐：表里的启动命令启动相认得；启动相也不许再手写命令旗语（词法归声明与 `op::parse`）。
 #[test]
 fn boot_commands_match_boot_dispatch() {
+    let internal = internal_names();
     for op in phase(Phase::Boot) {
         let literal = format!("\"{}\"", op.id);
         assert!(
@@ -199,7 +224,7 @@ fn boot_commands_match_boot_dispatch() {
     }
     for flag in flags_in(BOOT) {
         assert!(
-            INTERNAL.contains(&flag.as_str()) || MODIFIERS.contains(&flag.as_str()),
+            internal.contains(&flag) || MODIFIERS.contains(&flag.as_str()),
             "启动相里还留着命令旗语 {}（旗语由命令声明的参数派生，不该手写）",
             flag
         );
@@ -209,10 +234,34 @@ fn boot_commands_match_boot_dispatch() {
 /// 入口只剩内部协议：产品命令与产品旗语都不许再出现在 src/entry/args.rs。
 #[test]
 fn entry_keeps_only_internal_protocol() {
-    for flag in flags_in(ENTRY_ARGS) {
+    let internal = internal_names();
+    for flag in flags_in(ENTRY_ARGS).into_iter().chain(flags_in(GUARD)) {
         assert!(
-            INTERNAL.contains(&flag.as_str()) || flag.starts_with("--fence-"),
-            "src/entry/args.rs 里还留着产品旗语 {}（产品命令归启动相）",
+            internal.contains(&flag),
+            "入口 / 守门里还留着内部协议表没声明的旗语 {}（commands.yaml 的 internal 段是唯一声明）",
+            flag
+        );
+    }
+}
+
+/// 反向覆盖：分派里出现的命令词、argv 接受或吞下的旗语，都必须在命令表 / 内部协议表里有声明。
+#[test]
+fn dispatch_words_and_argv_flags_are_declared() {
+    let declared = ops().ids();
+    for word in head_literals(non_test(SHELL)) {
+        assert!(
+            declared.contains(&word),
+            "分派里的命令词 {} 没在 systools/commands.yaml 声明",
+            word
+        );
+    }
+    let mut allowed: Vec<String> = argv::FLAGS.iter().map(|f| f.long.to_string()).collect();
+    allowed.extend(internal_names());
+    allowed.extend(MODIFIERS.iter().map(|s| s.to_string()));
+    for flag in flags_in(non_test(ARGV)) {
+        assert!(
+            allowed.contains(&flag),
+            "argv 接受或吞下的旗语 {} 没在旗语表 / internal 段里声明",
             flag
         );
     }

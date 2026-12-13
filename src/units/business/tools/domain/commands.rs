@@ -65,6 +65,17 @@ pub struct Command {
 #[derive(Debug, Clone, Default)]
 pub struct CommandBook {
     commands: Vec<Command>,
+    internal: Vec<InternalFlag>,
+}
+
+/// 目的：一条**内部协议旗语**的声明：只给测试、探针与守门子进程用，不进命令面、不进菜单与补全。
+/// 约束：`usage` 必须以 `--<name>` 开头；手册 `--help --all` 与入口分派都读它做双向对账。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InternalFlag {
+    pub name: String,
+    pub usage: String,
+    pub brief: String,
 }
 
 /// 文件形状：只有一张 `commands` 清单。
@@ -72,6 +83,8 @@ pub struct CommandBook {
 #[serde(deny_unknown_fields)]
 struct File {
     commands: Vec<Command>,
+    #[serde(default)]
+    internal: Vec<InternalFlag>,
 }
 
 impl CommandBook {
@@ -81,6 +94,7 @@ impl CommandBook {
             .map_err(|e| format!("命令表非法（systools/commands.yaml）：{}", e))?;
         let book = CommandBook {
             commands: file.commands,
+            internal: file.internal,
         };
         let problems = book.problems();
         if problems.is_empty() {
@@ -107,6 +121,11 @@ impl CommandBook {
         &self.commands
     }
 
+    /// 目的：内部协议旗语（`--help --all` 的披露来源；入口分派与 argv 名单对账也读它）。
+    pub fn internal(&self) -> &[InternalFlag] {
+        &self.internal
+    }
+
     /// 目的：表自身的矛盾（空 = 一切正常）：装配期自检与覆盖门禁读它。
     pub fn problems(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
@@ -128,6 +147,24 @@ impl CommandBook {
                 } else {
                     seen.push(name.clone());
                 }
+            }
+        }
+        let mut internal_seen: Vec<String> = Vec::new();
+        for flag in &self.internal {
+            if flag.name.trim().is_empty() || flag.brief.trim().is_empty() {
+                out.push("内部协议旗语要有名字与一句话说明".to_string());
+                continue;
+            }
+            if !flag.usage.starts_with(&format!("--{}", flag.name)) {
+                out.push(format!(
+                    "内部协议旗语 {} 的写法没以 --{} 开头",
+                    flag.usage, flag.name
+                ));
+            }
+            if internal_seen.contains(&flag.name) {
+                out.push(format!("内部协议旗语 {} 重复声明", flag.name));
+            } else {
+                internal_seen.push(flag.name.clone());
             }
         }
         out

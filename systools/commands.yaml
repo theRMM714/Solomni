@@ -1,5 +1,6 @@
 # 目的：命令面——产品对外暴露的每一条命令的**唯一声明**（转录相 core 与启动相 boot 共用一张表）。
-# 管：命令名、别名、分组、一句话说明、确认门槛、参数契约（params）、执行者（executor）、运行需求（runtime）。
+# 管：命令名、别名、分组、一句话说明、确认门槛、参数契约（params）、执行者（executor）、运行需求（runtime），
+#   以及内部协议旗语段（internal：不进命令面，只由 --help --all 披露）。
 # 不管：命令怎么执行（各执行者自己的入口）、手册怎么排版（presentation/cli 的目录渲染）。
 # 约束：名字与别名全局唯一；phase=boot 的命令用长旗语形式调用（--name），phase=core 的命令在转录中心里输入；
 #   清单顺序即手册顺序（分组按首次出现排序）。
@@ -299,6 +300,36 @@ commands:
         max: 65535
         desc: 监听端口（省略 = 缺省端口）
 
+  - name: tool
+    group: 工具
+    phase: core
+    executor: core
+    runtime: services
+    brief: 按 canonical id 调一个工具：内置 / 模块工具 / 人的动作（目录见 tools）
+    params:
+      id:
+        type: string
+        positional: 1
+        desc: 工具 id（省略 = 打印用法；模块工具是 <模块>.<工具>）
+      schema:
+        type: boolean
+        desc: 只打印这条工具的参数声明（不执行）
+      args_json:
+        type: string
+        desc: 整段 JSON 参数（与具名旗二选一）
+      args_file:
+        type: string
+        desc: 从文件读整段 JSON 参数
+      stdin:
+        type: boolean
+        desc: 从 stdin 读整段 JSON 参数
+
+  - name: tools
+    group: 工具
+    phase: core
+    executor: core
+    brief: 工具目录：内置工具、模块工具与人的动作的 canonical id
+
   - name: prompts
     group: 系统
     phase: core
@@ -321,8 +352,8 @@ commands:
     params:
       topic:
         type: string
-        positional: 1
-        desc: 要看的那条命令（省略 = 全部）
+        rest: true
+        desc: 要看的那条命令 / 模块 / 工具（省略 = 全部；help <模块> <工具> 看工具参数）
       all:
         type: boolean
         desc: 连内部协议旗语一起列出（启动命令本来就在手册里）
@@ -432,3 +463,67 @@ commands:
         positional: 1
         values: [path, unset, undo, status, fence, all]
         desc: 省略 = status
+
+# 内部协议旗语：不进命令面（不解析、不进菜单 / 补全 / 建议），只在 `--help --all` 披露；
+# 入口分派（entry/args.rs、guard.rs）与 argv 的透传 / 吞下名单都从这里对账。
+internal:
+  - name: proc-watchdog
+    usage: "--proc-watchdog <核心 pid> <子 pid>"
+    brief: 长驻子进程守门：核心一死就收掉子进程组（仅内部）
+  - name: fence-run
+    usage: "--fence-run <FenceJob JSON> -- <命令>"
+    brief: 在围栏里跑一条命令，退出码即工具退出码（仅内部）
+  - name: fence-relay
+    usage: "--fence-relay"
+    brief: 容器内回环中继：把本机端口沿继承管道交给宿主（仅内部）
+  - name: https-check
+    usage: "--https-check <url>"
+    brief: 用产品自己的出站链路打一次最小 HTTPS 请求（仅内部）
+  - name: unpack
+    usage: "--unpack <归档> <目标目录>"
+    brief: 纯 Rust 解归档，不依赖用户装了什么解压工具（仅内部）
+  - name: print-host-capabilities
+    usage: "--print-host-capabilities"
+    brief: 本机围栏策略此刻声明的能力清单，一行一个 id（仅内部）
+  - name: print-fence-env
+    usage: "--print-fence-env <job> -- <命令>"
+    brief: 打印交给守门子进程的环境白名单（仅内部）
+  - name: fence-verify
+    usage: "--fence-verify <job> -- <命令>"
+    brief: 不装围栏、不写权限项，只报告这次能不能强制住（仅内部）
+  - name: fence-prepare
+    usage: "--fence-prepare <job>"
+    brief: 只把围栏授权写进本机，不执行命令（仅内部）
+  - name: print-routes
+    usage: "--print-routes"
+    brief: 打印 HTTP 路由目录的 JSON（仅内部）
+  - name: fence-reconcile
+    usage: "--fence-reconcile"
+    brief: 按台账对账围栏授权（仅内部维护）
+  - name: fence-ledger
+    usage: "--fence-ledger [--human]"
+    brief: 列围栏台账（默认 JSON；--human 一行一句）（仅内部维护）
+  - name: fence-restore
+    usage: "--fence-restore <路径>"
+    brief: 还原一条台账记录写过的 ACL（仅内部维护）
+  - name: fence-revoke
+    usage: "--fence-revoke <SID> <路径>"
+    brief: 按条撤销一条围栏授权（仅内部维护）
+  - name: fence-profile-rm
+    usage: "--fence-profile-rm <名字>"
+    brief: 删一个容器 profile（仅内部维护）
+  - name: fence-clean-local
+    usage: "--fence-clean-local"
+    brief: 按本产品根台账收尾：按次 / 会话授权与 profile（仅内部维护）
+  - name: fence-clean
+    usage: "--fence-clean"
+    brief: 整体收尾：台账、孤儿 ACE、容器 profile 与视图盘登记（仅内部维护）
+  - name: human
+    usage: "--human"
+    brief: 台账清单的可读版修饰，只配 --fence-ledger（仅内部维护）
+  - name: probe-tools
+    usage: "--probe-tools <模型 id>"
+    brief: 实测一条通道的工具面，确定结论写回登记处（仅内部）
+  - name: probe-shape
+    usage: "--probe-shape <模型 id>"
+    brief: 逐形状实测通道：回放历史 / 工具声明 / 不配对历史（仅内部）

@@ -272,17 +272,19 @@ fn dispatch(faces: &Faces, system: &dyn System, op: &Op, args: &Value, opts: &Op
         _ => {}
     }
     let json = opts.json;
+    // 用法串由这条命令的声明派生：缺参 / 未知子命令时打的是同一份写法，不再各函数手写。
+    let usage = usage_named(op, &op.id);
     let code = match op.id.as_str() {
-        "provider" => provider_flow(faces, args, json),
-        "model" => model_flow(faces, args, json),
+        "provider" => provider_flow(faces, args, json, &usage),
+        "model" => model_flow(faces, args, json, &usage),
         "core" => core_flow(faces, args, json),
-        "rewind" => rewind_cmd(faces, args, json),
-        "work" => work_cmd(faces, args, json),
-        "resident" => resident_cmd(faces, args, json),
-        "secret" => secret_cmd(faces, args, json),
-        "config" => config_cmd(faces, args, json),
-        "diagnose" => diagnose_cmd(faces, args, json),
-        "explain" => explain_cmd(faces, args, json),
+        "rewind" => rewind_cmd(faces, args, json, &usage),
+        "work" => work_cmd(faces, args, json, &usage),
+        "resident" => resident_cmd(faces, args, json, &usage),
+        "secret" => secret_cmd(faces, args, json, &usage),
+        "config" => config_cmd(faces, args, json, &usage),
+        "diagnose" => diagnose_cmd(faces, args, json, &usage),
+        "explain" => explain_cmd(faces, args, json, &usage),
         "prompts" => prompts_cmd(faces, args, json),
         other => {
             println!("[提示] {} 还没有接上执行者（装配时漏了）", other);
@@ -298,15 +300,7 @@ fn dispatch_ui(faces: &Faces, op: &Op, args: &Value, opts: &Opts) -> Outcome {
         "help" => {
             let all = args.get("all").and_then(Value::as_bool).unwrap_or(false);
             match text(args, "topic") {
-                Some(topic) => match catalog::detail(&topic) {
-                    Some(text) => print!("{}", text),
-                    None => match catalog::suggest(&topic) {
-                        Some(near) => {
-                            println!("[提示] 没有命令 {}；你是不是想查 {}？", topic, near)
-                        }
-                        None => println!("[提示] 没有命令 {}；help 看全部命令", topic),
-                    },
-                },
+                Some(topic) => return help_topic(faces, &topic),
                 None => print!("{}", catalog::help_text(all)),
             }
             Outcome::Done(0)
@@ -339,6 +333,45 @@ fn dispatch_ui(faces: &Faces, op: &Op, args: &Value, opts: &Opts) -> Outcome {
             println!("[提示] {} 还没有接上呈现动作（装配时漏了）", other);
             Outcome::Done(2)
         }
+    }
+}
+
+/// 目的：`help <topic>` 的统一入口：命令 / 模块 / 模块工具 / 工具门共用一本手册。
+/// 约束：命令仍只从命令表来；模块与工具门是装配后才有的面，这里按名单接到同一入口。
+fn help_topic(faces: &Faces, raw: &str) -> Outcome {
+    let words: Vec<&str> = raw.split_whitespace().collect();
+    let head = words.first().copied().unwrap_or_default();
+    if head == "tool" && words.len() > 1 {
+        return crate::presentation::cli::tooling_cmd(faces, &words[1..], false, true);
+    }
+    if let Some(module) = modules(faces).into_iter().find(|m| m.manifest.id == head) {
+        return run_module(faces, &module, &words[1..], false, true, false);
+    }
+    if words.len() > 1 {
+        println!(
+            "[提示] 没有命令或模块 {}（help 看全部命令；modules 看全部模块；tools 看工具目录）",
+            raw
+        );
+        return Outcome::Done(2);
+    }
+    match catalog::detail(head) {
+        Some(text) => {
+            print!("{}", text);
+            Outcome::Done(0)
+        }
+        None => match catalog::suggest(head) {
+            Some(near) => {
+                println!("[提示] 没有命令 {}；你是不是想查 {}？", head, near);
+                Outcome::Done(2)
+            }
+            None => {
+                println!(
+                    "[提示] 没有命令 {}；help 看全部命令，modules 看模块清单，tools 看工具目录",
+                    head
+                );
+                Outcome::Done(2)
+            }
+        },
     }
 }
 

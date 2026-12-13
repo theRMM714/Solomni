@@ -13,7 +13,6 @@ agents:
   - .work
 
 modules:
-  # 工具门命令与动作 id 前缀：模块不能叫这些词，否则 shell 里与工具门撞车。
+  # 动作 id 前缀：模块不能叫这个词，否则动作 id 与工具门撞车。
+  # 工具门命令词（tool / tools）已由命令表在装配期并入保留名，这里不再抄第二份。
   - module
-  - tool
-  - tools

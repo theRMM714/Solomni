@@ -298,17 +298,8 @@ pub(crate) fn flag_rows(all: bool) -> Vec<String> {
     if all {
         rows.push(String::new());
         rows.push("  内部协议（测试、探针与守门子进程用；正常使用不要传）".to_string());
-        for (spec, desc) in [
-            (
-                "--probe-tools <model>",
-                "列出模型可见的工具面（要真实网络）",
-            ),
-            (
-                "--probe-shape <model>",
-                "逐形状实测这条通道：回放历史 / 工具声明 / 不配对历史，各发一条最小请求",
-            ),
-        ] {
-            rows.push(row(spec, desc));
+        for flag in super::catalog::internal() {
+            rows.push(row(&flag.usage, &flag.brief));
         }
     }
     rows
