@@ -437,7 +437,7 @@ pub(crate) fn core_operation_runs_readonly_verification_before_the_op() {
             mode: crate::units::pure::registry_model::api::ToolMode::Envelope,
             full_allowed: Vec::new(),
             full_declared: Vec::new(),
-loop_id: "execute".to_string(),
+            loop_id: "execute".to_string(),
             role: "orchestrator".to_string(),
             modules: BTreeMap::new(),
             bench: sb.clone(),

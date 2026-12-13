@@ -99,7 +99,7 @@ pub(crate) fn member_with_tools(
                 mode: crate::units::pure::registry_model::api::ToolMode::Envelope,
                 full_allowed: Vec::new(),
                 full_declared: Vec::new(),
-loop_id: "standard".to_string(),
+                loop_id: "standard".to_string(),
                 role: "solo".to_string(),
                 modules,
                 bench: test_sandbox("m0", &[]),
