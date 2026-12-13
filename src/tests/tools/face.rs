@@ -103,7 +103,7 @@ pub(crate) fn the_declaration_face_survives_a_narrower_seat() {
         assert!(
             systems
                 .iter()
-                .all(|s| !s.contains("【本回合可用的工具】") || !s.contains("- path（string")),
+                .all(|s| !s.contains("【工具说明】") || !s.contains("- path（string")),
             "原生模式不再把工具参数重复成文字块：{:?}",
             systems
         );
