@@ -293,10 +293,14 @@ fn fence_job_round_trips_and_rejects_incomplete_json() {
         report: None,
         // 点名通道才交接得住：回读要能原样带回这个形态标签。
         channel: Some("fd:3".to_string()),
+        // 只有名字进作业 JSON；值留在守门进程环境里。
+        env_keys: vec!["DEMO_KEY".to_string()],
     };
     let text = job.to_json();
     assert!(text.contains("\"prepared\":true"), "{}", text);
     assert!(text.contains("\"channel\":\"fd:3\""), "{}", text);
+    assert!(text.contains("\"env_keys\":[\"DEMO_KEY\"]"), "{}", text);
+    assert!(!text.contains("secret-value"), "值不进作业 JSON：{}", text);
     assert_eq!(FenceJob::from_json(&text).expect("回读守门进程入参"), job);
     // 没有台账可落是合法形态（探针），所以 product_home 允许缺省；prepared 缺了才报错。
     let bare = FencePlan {
@@ -320,6 +324,7 @@ fn fence_job_round_trips_and_rejects_incomplete_json() {
         policy: Default::default(),
         report: None,
         channel: None,
+        env_keys: Vec::new(),
     };
     assert_eq!(
         FenceJob::from_json(&no_home.to_json()).expect("回读"),

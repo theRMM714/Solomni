@@ -33,6 +33,10 @@ pub struct FenceJob {
     /// 约束：**缺省就是没有通道**，守门侧绝不因为某个 fd 号恰好可用来接手——那会抢走别人拥有的 fd，
     ///   drop 时二次关闭触发 IO-safety abort（`report/unix.rs` 的 `adopt`）。谁建通道谁写这一项。
     pub channel: Option<String>,
+    /// 目的：本次要从守门进程环境带进容器环境的变量名（只有名字，值在守门进程的环境里）。
+    ///   模块隐秘字段走这条：值不进 argv / 作业 JSON，容器侧按名字从自己的环境里取。
+    #[allow(dead_code)]
+    pub env_keys: Vec<String>,
 }
 
 impl FenceJob {
@@ -70,6 +74,10 @@ impl FenceJob {
             "channel".to_string(),
             serde_json::to_value(&self.channel).unwrap_or(serde_json::Value::Null),
         );
+        fields.insert(
+            "env_keys".to_string(),
+            serde_json::to_value(&self.env_keys).unwrap_or(serde_json::Value::Null),
+        );
         serde_json::Value::Object(fields).to_string()
     }
 
@@ -96,6 +104,9 @@ impl FenceJob {
             /// 缺省 = 本次没有回报通道（旧调用方与探针本来就没有）。绝不拿「fd 恰好可用」当有通道。
             #[serde(default)]
             channel: Option<String>,
+            /// 缺省 = 本次没有要带进容器的注入项（旧调用方与探针）。只有名字，没有值。
+            #[serde(default)]
+            env_keys: Vec<String>,
         }
         serde_json::from_str::<Raw>(text)
             .map(|raw| FenceJob {
@@ -107,6 +118,7 @@ impl FenceJob {
                 policy: raw.policy,
                 report: raw.report,
                 channel: raw.channel,
+                env_keys: raw.env_keys,
             })
             .map_err(|e| format!("围栏参数非法：{}", e))
     }
@@ -139,6 +151,7 @@ pub fn run_fenced(job: &FenceJob, command: &str) -> i32 {
             root: job.product_home.as_deref(),
             ledger_dir: job.ledger_dir.as_deref(),
             view: job.view.as_ref(),
+            env_keys: &job.env_keys,
         },
         command,
         &job.policy,

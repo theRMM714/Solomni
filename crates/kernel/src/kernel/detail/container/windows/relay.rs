@@ -153,6 +153,7 @@ pub(crate) fn run(
     command: &str,
     ports: &[u16],
     root: Option<&Path>,
+    env_keys: &[String],
 ) -> Result<i32, String> {
     let exe = env::current_exe().map_err(|e| format!("取本产品可执行文件路径失败：{e}"))?;
     let (in_read, in_write) = pipe()?;
@@ -202,6 +203,7 @@ pub(crate) fn run(
             cwd: &cwd,
             extra_env: &extra,
         },
+        env_keys,
     );
     // 子进程那两端在宿主侧立刻放掉：留着会让自己永远等不到 EOF。
     unsafe {
