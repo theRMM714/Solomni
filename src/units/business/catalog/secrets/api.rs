@@ -31,6 +31,8 @@ pub trait SecretOps: Send + Sync {
     fn status(&self) -> SecretStatus;
     /// 目的：用恢复口令解锁；没有恢复包裹或口令错误时如实报错。
     fn unlock(&self, passphrase: &str) -> Result<(), String>;
+    /// 目的：首次用恢复口令创建 vault（没有 keychain 时的显式初始化）；已有 vault = 拒绝。
+    fn init_with_passphrase(&self, passphrase: &str) -> Result<(), String>;
     /// 目的：给当前 vault 加一份恢复口令包裹（需要已解锁）。
     fn set_recovery(&self, passphrase: &str) -> Result<(), String>;
     /// 目的：删除恢复口令包裹（keychain 主路径保留）。
@@ -61,6 +63,9 @@ impl SecretOps for NoSecrets {
     }
     fn unlock(&self, _passphrase: &str) -> Result<(), String> {
         Ok(())
+    }
+    fn init_with_passphrase(&self, _passphrase: &str) -> Result<(), String> {
+        Err("没有配置隐秘字段的存储".to_string())
     }
     fn set_recovery(&self, _passphrase: &str) -> Result<(), String> {
         Err("没有配置隐秘字段的存储".to_string())

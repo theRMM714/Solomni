@@ -423,6 +423,11 @@ if (!FENCED) {
 
 await journey('registry', async () => {
 // 登记处：一个供应商 + 两个模型
+const st = await api('GET', '/api/state');
+if (st.json && st.json.vault === 'locked') {
+  const init = await reg('init_secrets', { passphrase: 'e2e-vault-passphrase' });
+  assert(init.status === 200, '初始化测试 vault（无平台密钥库时的显式口令）', init.text.slice(0, 200));
+}
 assert((await reg('upsert_provider', { id: 'mock', base_url: MOCK_BASE + '/v1', api_key: 'k' })).status === 200, '登记供应商');
 // 假供应商按**手写信封**回话（见 mock.js）：这里显式选信封，别用缺省 native。
 assert((await reg('upsert_model', { id: 'm1', name: 'M1', api_model: 'm1', provider: 'mock', note: '', tools: 'envelope' })).status === 200, '登记模型 m1');

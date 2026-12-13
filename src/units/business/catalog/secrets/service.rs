@@ -61,6 +61,7 @@ impl SecretsService {
                 "发现旧明文密钥文件：本版本不迁移，请删除旧 secrets.yaml / providers.yaml 里的 api_key 后重新填写".to_string()
             }
             VaultError::Corrupt => "密钥 vault 损坏或认证失败：请从备份恢复，或重置后重新填写".to_string(),
+            VaultError::AlreadyInitialized => "密钥 vault 已经存在：不能覆盖初始化".to_string(),
             VaultError::Io(detail) => format!("读写密钥 vault 失败：{}", detail),
             VaultError::Crypto => "密钥 vault 的加密/解密失败".to_string(),
         }
@@ -191,6 +192,21 @@ impl SecretOps for SecretsService {
         let values = self
             .store
             .unlock(passphrase)
+            .map_err(|error| Self::error_text(&error))?;
+        let mut state = self.state.lock().expect("锁");
+        state.status = SecretStatus::Unlocked;
+        state.values = values;
+        state.reason = None;
+        Ok(())
+    }
+
+    fn init_with_passphrase(&self, passphrase: &str) -> Result<(), String> {
+        if passphrase.trim().is_empty() {
+            return Err("恢复口令不能为空".to_string());
+        }
+        let values = self
+            .store
+            .init_with_passphrase(passphrase)
             .map_err(|error| Self::error_text(&error))?;
         let mut state = self.state.lock().expect("锁");
         state.status = SecretStatus::Unlocked;

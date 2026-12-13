@@ -57,6 +57,11 @@ async function findSession(name) {
 }
 
 async function registerFixture() {
+  const st = await api("GET", "/api/state");
+  if (st.json && st.json.vault === "locked") {
+    const init = await reg("init_secrets", { passphrase: "e2e-vault-passphrase" });
+    assert(init.status === 200, "初始化测试 vault（无平台密钥库时的显式口令）", init.text.slice(0, 200));
+  }
   assert((await reg("upsert_provider", { id: "mock", base_url: MOCK_BASE + "/v1", api_key: "k" })).status === 200, "登记假供应商");
   assert((await reg("upsert_model", { id: "m1", name: "M1", api_model: "m1", provider: "mock", note: "", tools: "envelope" })).status === 200, "登记模型 m1");
   assert((await reg("upsert_model", { id: "m2", name: "M2", api_model: "m2", provider: "mock", note: "", tools: "envelope" })).status === 200, "登记模型 m2");

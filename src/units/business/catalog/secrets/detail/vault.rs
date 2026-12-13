@@ -237,6 +237,53 @@ impl SecretStore for VaultStore {
         Ok(entries)
     }
 
+    fn init_with_passphrase(&self, passphrase: &str) -> Result<VaultEntries, VaultError> {
+        if self
+            .home
+            .read(Doc::Secrets)
+            .map_err(VaultError::Io)?
+            .is_some()
+        {
+            return Err(VaultError::AlreadyInitialized);
+        }
+        if self
+            .home
+            .read(Doc::SecretsLegacy)
+            .map_err(VaultError::Io)?
+            .is_some()
+        {
+            return Err(VaultError::LegacyPlaintext);
+        }
+        let params = Argon2Params::default();
+        let nonce = crate::kernel::api::crypto::random_nonce().map_err(|_| VaultError::Crypto)?;
+        let salt: [u8; SALT_LEN] = nonce[..SALT_LEN]
+            .try_into()
+            .map_err(|_| VaultError::Crypto)?;
+        let kek =
+            argon2id(passphrase.as_bytes(), &salt, &params).map_err(|_| VaultError::Crypto)?;
+        let dek = random_key().map_err(|_| VaultError::Crypto)?;
+        let wrap = wrap_key(&kek, AAD_PASSPHRASE, &dek)?;
+        let envelope = Envelope {
+            version: VERSION,
+            key_id: KEY_ID.to_string(),
+            keyring: None,
+            passphrase: Some(PassWrap {
+                m_kib: params.m_kib,
+                t: params.t,
+                p: params.p,
+                salt: B64.encode(salt),
+                nonce: wrap.nonce,
+                ciphertext: wrap.ciphertext,
+            }),
+            payload: seal_payload(&dek, &VaultEntries::new())?,
+        };
+        self.write_envelope(&envelope)?;
+        let mut state = self.state.lock().expect("锁");
+        state.key = Some(dek);
+        state.envelope = Some(envelope);
+        Ok(VaultEntries::new())
+    }
+
     fn set_recovery(&self, passphrase: &str) -> Result<(), VaultError> {
         let mut state = self.state.lock().expect("锁");
         let key = state.key.as_ref().ok_or(VaultError::Locked)?;

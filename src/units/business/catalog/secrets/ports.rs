@@ -13,6 +13,8 @@ pub trait SecretStore: Send + Sync {
     fn save(&self, entries: &VaultEntries) -> Result<(), VaultError>;
     /// 目的：用恢复口令解出条目；成功后可继续 `save`。
     fn unlock(&self, passphrase: &str) -> Result<VaultEntries, VaultError>;
+    /// 目的：首次用恢复口令创建 vault（没有 keychain 时的显式初始化）；已有文件 = 拒绝。
+    fn init_with_passphrase(&self, passphrase: &str) -> Result<VaultEntries, VaultError>;
     /// 目的：给当前 DEK 加一份恢复口令包裹（需要 vault 已解锁）。
     fn set_recovery(&self, passphrase: &str) -> Result<(), VaultError>;
     /// 目的：删除恢复口令包裹；keychain 主路径保留。

@@ -233,7 +233,7 @@ commands:
       action:
         type: string
         positional: 1
-        values: [list, set, clear, status, unlock, recovery, clear-recovery]
+        values: [list, set, clear, status, init, unlock, recovery, clear-recovery]
         desc: 省略 = list
       module:
         type: string

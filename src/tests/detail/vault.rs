@@ -103,3 +103,24 @@ fn tampered_vault_and_legacy_plaintext_fail_closed() {
     let old = VaultStore::new(plain_home, FixedKey::empty());
     assert!(matches!(old.load(), Err(VaultError::LegacyPlaintext)));
 }
+
+#[test]
+fn passphrase_init_creates_a_vault_that_unlocks_without_keychain() {
+    let root = crate::tests::scratch("vault-passphrase-init");
+    let home = home_docs(&root);
+    let store = VaultStore::new(Arc::clone(&home), FixedKey::empty());
+    store.init_with_passphrase("init-pass").expect("口令初始化");
+    let mut entries = VaultEntries::new();
+    let (key, value) = entry("demo", "token", "s3cret");
+    entries.insert(key, value);
+    store.save(&entries).expect("写入");
+
+    let reopened = VaultStore::new(Arc::clone(&home), FixedKey::empty());
+    assert!(matches!(reopened.load(), Err(VaultError::Locked)));
+    let recovered = reopened.unlock("init-pass").expect("口令解锁");
+    assert_eq!(recovered.len(), 1);
+    assert!(matches!(
+        reopened.init_with_passphrase("again"),
+        Err(VaultError::AlreadyInitialized)
+    ));
+}

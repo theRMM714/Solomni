@@ -6,6 +6,21 @@
       "crate": "getrandom",
       "reason": "zip 9.1 起把 getrandom 0.4 变成无条件依赖；非 Windows 分支的 rustls 0.23 只支持 ring 0.17，其 getrandom 仍是 0.2，ring 升级前无法统一。重复只在 Linux / macOS 目标出现，Windows 目标没有。",
       "revisit": "ring 0.18 / rustls 0.24 发布，或 zip 收回 getrandom 为可选依赖时删除本条"
+    },
+    {
+      "crate": "serde",
+      "reason": "Linux 的 secret-service 6 / zbus 6 在 host 侧（zbus_macros）与目标侧各构建一次同版本 serde 1.0.230；版本相同，升级不能消除。只影响 Linux / macOS 目标，Windows 目标没有。",
+      "revisit": "zbus 6 调整 proc-macro 依赖，或 secret-service 不再依赖 serde 时删除"
+    },
+    {
+      "crate": "serde_core",
+      "reason": "与 serde 同一条 zbus 6 主机/目标图造成的同版本重复；serde 依赖 serde_core 1.0.230，版本相同，无法通过统一版本消除。只影响 Linux / macOS。",
+      "revisit": "zbus 6 调整 proc-macro 依赖，或 secret-service 不再依赖 serde 时删除"
+    },
+    {
+      "crate": "zbus_utils",
+      "reason": "zbus 6 的 proc-macro（zbus_macros）与目标侧各构建一次同版本 zbus_utils 6.2.0；是 zbus 6 自身图形状，版本相同。只影响 Linux / macOS。",
+      "revisit": "zbus 6 合并 proc-macro 依赖或发布不再重复的版本时删除"
     }
   ]
 }
