@@ -344,7 +344,7 @@ pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool) -> i32 {
                 return 0;
             }
             if views.is_empty() {
-                println!("（无供应商）用 provider add <id> <base_url> --api-key <key> 添加");
+                println!("（无供应商）用 provider add <id> <base_url> --api_key <key> 添加");
             }
             for p in &views {
                 println!("  {}", provider_line(p));
@@ -354,7 +354,7 @@ pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool) -> i32 {
         Some(action @ ("add" | "key")) => {
             let Some(id) = text(args, "id") else {
                 println!(
-                    "[用法] provider {} <id> [--base-url <地址>] [--api-key <密钥>]",
+                    "[用法] provider {} <id> [--base_url <地址>] [--api_key <密钥>]",
                     action
                 );
                 return 2;
@@ -371,7 +371,7 @@ pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool) -> i32 {
                     Some(p) => p.base_url,
                     None => {
                         println!(
-                            "[错误] 无此供应商：{}（先 provider add {} <地址> --api-key <密钥>）",
+                            "[错误] 无此供应商：{}（先 provider add {} <地址> --api_key <密钥>）",
                             id, id
                         );
                         return 1;
