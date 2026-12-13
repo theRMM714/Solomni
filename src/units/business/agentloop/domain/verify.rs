@@ -93,6 +93,8 @@ pub fn verify_tools(spec: &VerifySpec<'_>) -> Option<Box<dyn CoreVerify>> {
             // 核心核实用的是只读内置工具，没有模块工具进程，也就没有注入项。
             module_env: Default::default(),
             runtime_roots: Vec::new(),
+            full_allowed: seat.allowed.clone(),
+            full_declared: seat.declared.clone(),
             allowed: seat.allowed,
             declared: seat.declared,
             source_ids: vec![SOURCE_AGENT.to_string()],

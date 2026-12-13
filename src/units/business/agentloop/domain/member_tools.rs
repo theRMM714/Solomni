@@ -211,6 +211,10 @@ pub struct ToolFace {
     ///   存在的理由：把"谁能用哪些工具"变成**校验**，而不是提示词里的一句话。
     /// 约束：这是**放行面**（随席变）；进请求体工具声明槽与提示词清单的是 `declared`。
     pub allowed: Vec<String>,
+    /// 目的：**完整放行面**（CLI 工具门用；shell-only 下与原生 `allowed` 不同）。
+    pub full_allowed: Vec<String>,
+    /// 目的：**完整声明面**（CLI 工具门与目录用）。
+    pub full_declared: Vec<String>,
     /// 目的：**声明面**——本会话恒定的那份工具 id（工具声明槽、提示词里的工具清单与 `has_tool` 判据读它）。
     /// 约束：恒为 `allowed` 的超集，装配按「全体参与者位的机制动作 + 不做段抑制」成形，换席**只增不减**：
     ///   整体替换会让会话中途就绪的服务出现在放行面却不在声明面（信封通道等于没告诉模型它有这件工具），
@@ -236,6 +240,7 @@ pub struct ToolFace {
 }
 
 /// 目的：成员的工具执行环境：工具面（值）+ 注入的执行端口 + 本成员的活状态。
+#[derive(Clone)]
 pub(crate) struct MemberTools {
     /// 目的：工具面（值部分）：这一回合的工具面与身份（见 `ToolFace`）。
     pub face: ToolFace,
