@@ -1,4 +1,4 @@
-//! 目的：登记处文档的清单——`data/.home` 下允许出现的七份文件。
+//! 目的：登记处文档的清单——`data/.home` 下允许出现的八份文件（含只用于检测旧明文的 `secrets.yaml`）。
 //! 管：文档名的枚举、文件名、私密标记。
 //! 不管：内容形态与字段（在各业务单元自己的 domain）。
 //! 联动：`api::Home` 的入参；文件名只在这里写一次。
@@ -14,8 +14,10 @@ pub enum Doc {
     Settings,
     /// 目的：agent 登记。
     Agents,
-    /// 目的：模块声明的隐秘字段值。
+    /// 目的：模块声明的隐秘字段值（加密信封）。
     Secrets,
+    /// 目的：旧版明文隐秘字段文件；只用于检测并拒绝，不再写入。
+    SecretsLegacy,
     /// 目的：模块启停覆盖。
     Modules,
     /// 目的：第三方模块的安装信任（id → 已确认版本）。
@@ -31,6 +33,7 @@ impl Doc {
             Doc::Settings => "settings.yaml",
             Doc::Agents => "agents.yaml",
             Doc::Secrets => "secrets.vault",
+            Doc::SecretsLegacy => "secrets.yaml",
             Doc::Modules => "modules.yaml",
             Doc::ModuleTrust => "modules-trust.yaml",
         }

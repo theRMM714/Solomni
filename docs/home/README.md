@@ -32,6 +32,7 @@
 | `Doc::Settings` | `settings.yaml` | 是 | `catalog::registry` |
 | `Doc::Agents` | `agents.yaml` | 是 | `catalog::registry` |
 | `Doc::Secrets` | `secrets.vault` | 是 | `catalog::secrets` |
+| `Doc::SecretsLegacy` | `secrets.yaml` | 是 | `catalog::secrets`（只检测旧明文，拒绝后不再写） |
 | `Doc::Modules` | `modules.yaml` | 否 | `catalog::modules` |
 | `Doc::ModuleTrust` | `modules-trust.yaml` | 否 | `catalog::modules` |
 

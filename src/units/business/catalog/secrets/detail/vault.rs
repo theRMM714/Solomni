@@ -136,6 +136,15 @@ impl VaultStore {
 
     /// 目的：读信封；没有文件时初始化 DEK + keyring 包裹并写空 vault。
     fn load_envelope(&self) -> Result<(Envelope, Key, VaultEntries), VaultError> {
+        // 旧明文文件还在 = 拒绝；不能因为新文件名不同就静默忽略旧密钥。
+        if self
+            .home
+            .read(Doc::SecretsLegacy)
+            .map_err(VaultError::Io)?
+            .is_some()
+        {
+            return Err(VaultError::LegacyPlaintext);
+        }
         match self.home.read(Doc::Secrets).map_err(VaultError::Io)? {
             None => self.initialize(),
             Some(text) => {
