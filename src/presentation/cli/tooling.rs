@@ -42,11 +42,21 @@ pub(crate) fn cmd(faces: &Faces, tail: &[&str], json: bool, help: bool) -> Outco
             Some(v) => v,
             None => return Outcome::Done(2),
         };
-        let text = match serde_json::to_string(&args) {
-            Ok(t) => t,
-            Err(e) => {
-                eprintln!("参数序列化失败：{}", e);
-                return Outcome::Done(2);
+        let text = if crate::units::pure::tool_names::api::is_freeform(id) {
+            match args.get("body").and_then(|v| v.as_str()) {
+                Some(body) => body.to_string(),
+                None => {
+                    eprintln!("patch 需要 args 里的 body（补丁正文）");
+                    return Outcome::Done(2);
+                }
+            }
+        } else {
+            match serde_json::to_string(&args) {
+                Ok(t) => t,
+                Err(e) => {
+                    eprintln!("参数序列化失败：{}", e);
+                    return Outcome::Done(2);
+                }
             }
         };
         let cwd = match std::env::current_dir() {
@@ -229,6 +239,18 @@ fn bind_common<'a>(words: &'a [&'a str]) -> Option<(Option<Value>, Vec<&'a str>)
             let v: Value = serde_json::from_str(raw).ok()?;
             if !v.is_object() {
                 eprintln!("--args-json 必须是 JSON 对象");
+                return None;
+            }
+            args = Some(v);
+            i += 2;
+            continue;
+        }
+        if w == "--args-file" {
+            let raw = words.get(i + 1)?;
+            let text = std::fs::read_to_string(raw).ok()?;
+            let v: Value = serde_json::from_str(&text).ok()?;
+            if !v.is_object() {
+                eprintln!("--args-file 必须是 JSON 对象");
                 return None;
             }
             args = Some(v);
