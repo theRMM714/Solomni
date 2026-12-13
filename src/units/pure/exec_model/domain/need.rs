@@ -148,7 +148,7 @@ impl Readiness {
 
     /// 目的：缺什么 + 怎么补（每项"现状（补法）"）：拒绝理由要能直接告诉用户下一步。
     pub fn missing_with_fix(&self) -> Vec<String> {
-        self.unmet().iter().map(|r| missing_line(r)).collect()
+        self.unmet().into_iter().map(missing_line).collect()
     }
 }
 
@@ -188,7 +188,7 @@ impl Machine {
         self.requirements
             .iter()
             .filter(|r| !r.met)
-            .map(|r| missing_line(r))
+            .map(missing_line)
             .collect()
     }
 }
