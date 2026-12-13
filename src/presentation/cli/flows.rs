@@ -53,7 +53,7 @@ fn talk(
             if cmd.is_empty() {
                 term::line(&term::ink(
                     theme::Ink::Dim,
-                    "[提示] / 后面写命令（help 看全部命令）",
+                    "[提示] / 后面写命令（/help 看全部命令）",
                 ));
                 continue;
             }

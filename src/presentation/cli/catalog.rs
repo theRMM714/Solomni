@@ -43,7 +43,7 @@ pub(crate) fn menu_text() -> String {
         })
         .collect();
     format!(
-        "命令：{}（help 看用法与旗语；help <命令> 看单条；Tab 补全）",
+        "命令：{}（/help 看用法与旗语；/help <命令> 看单条；Tab 补全）",
         groups.join(" · ")
     )
 }
@@ -55,7 +55,9 @@ pub(crate) fn help_text(all: bool) -> String {
     out.push_str("Solomni —— 终端转录中心\n\n");
     out.push_str("用法：solomni [全局旗语] [启动命令]\n");
     out.push_str("      带启动命令：直接执行完退出（单条参数用 solomni <命令> --help 看）\n");
-    out.push_str("      不带：进转录中心，在提示符里输入下表的命令（启动相的写法带 -- 前缀）\n\n");
+    out.push_str(
+        "      不带：进转录中心，命令前加 /（下表省略前导 /；启动相的写法带 -- 前缀）\n\n",
+    );
     out.push_str("全局旗语\n");
     for row in super::argv::flag_rows(all) {
         out.push_str(&row);
@@ -63,7 +65,7 @@ pub(crate) fn help_text(all: bool) -> String {
     }
     out.push_str("\n启动命令（命令行直接执行；转录中心里也能跑，跑完回提示符）\n");
     push_groups(&mut out, Phase::Boot);
-    out.push_str("\n转录中心里的命令（别名可当简写）\n");
+    out.push_str("\n转录中心里的命令（输入时加 /；别名可当简写）\n");
     push_groups(&mut out, Phase::Core);
     out.push_str("\n其它调用面（装配后才有数据；--help 不读模块清单）\n");
     out.push_str("  模块：solomni modules 看清单；solomni <模块> 看手册；solomni <模块> <工具> --help 看参数\n");

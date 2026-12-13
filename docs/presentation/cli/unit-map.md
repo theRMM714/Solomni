@@ -19,7 +19,8 @@
 | `src/presentation/cli/argv.rs` | 全局旗语的唯一解析器（含 `--no-anim` / `--no-workspace` / `--no-version-control` / `--sandbox` / `--no-sandbox`）：`--x v` 与 `--x=v` 等价、内部协议旗语原样透传、未知旗语给编辑距离建议 |
 | `src/presentation/cli/gate.rs` | 交互回合：跟读事件流、裁决卡问答、等安静与动作回显；建会话动作的入参收成 `SessionAsk`（名字 / 会话类型 / 角色 / 任务 / 执行环境策略 / 复用的工作区 id / 新建的外部根 / 新建的工作台策略），绑定与校验都在后端 |
 | `src/presentation/cli/flows.rs` | 会话流：单 agent / 代理 / 协作 / 供应商 / 模型 / 核心设置；建会话前 `prepare_session` 先按启动根查复用（`workspace_at`）、未命中问工作台策略再按围栏需求匹配选执行环境（预选第一个可用档），问卷零副作用、取消整份丢弃，提交一次 `create_session`；并提示复用 / 新建 / 落默认工作区 |
-| `src/presentation/cli/term.rs` | 终端呈现：TTY 与档位判定、raw mode、启动页、全屏转录区与底部输入框、滚动与 resize、事件到按键的翻译、非交互回退 |
+| `src/presentation/cli/term.rs` | 终端呈现：TTY 与档位判定、raw mode、启动页、全屏转录区与底部输入框、滚动状态与 resize、事件到按键的翻译（含鼠标滚轮与 Ctrl+Home/End）、非交互回退；帧渲染拆到 `src/presentation/cli/term/frame.rs` |
+| `src/presentation/cli/term/frame.rs` | 全屏输入框的帧渲染：输入框 / 菜单开窗 / 提示行 / 状态行（回看时显示滚动位置与「有新输出」）与测试用的字节级渲染 |
 | `src/presentation/cli/term/tests.rs` | 终端呈现的用例：帧的换行落点、帧高与窗口、菜单开窗、resize 记账、按键翻译与降级（`#[cfg(test)] mod tests;` 指向） |
 | `src/presentation/cli/theme.rs` | 档位判定（真彩 / 256 / 16 / 无色）与冰青语义 token 上色 |
 | `src/presentation/cli/width.rs` | 显示宽度：东亚宽字符 2 格、按列截断不劈开宽字符 |

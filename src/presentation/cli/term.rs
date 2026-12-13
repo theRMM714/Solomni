@@ -8,10 +8,11 @@ use super::theme::{self, Ink, Level, Paint};
 use super::width;
 use crate::kernel::api::tty::{self, Stream};
 use crate::units::business::terminal::api::{Editor, Key, Step};
-#[cfg(test)]
-use crossterm::cursor::{MoveDown, MoveToColumn, MoveUp};
 use crossterm::cursor::{MoveTo, Show};
-use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use crossterm::event::{
+    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind,
+    KeyModifiers, MouseEventKind,
+};
 use crossterm::execute;
 use crossterm::style::ResetColor;
 use crossterm::terminal::{
@@ -32,10 +33,10 @@ const WORDMARK: [&str; 7] = [
 ];
 
 /// 输入框下方提示行的打字部分；Ctrl+C 的含义随提示符不同，由 `hint_line` 接在后面。
-const HINT: &str = "Enter 发送 · Tab 补全 · Esc 清空 · Ctrl+U 清行 · ↑↓ 历史";
+const HINT: &str = "Enter 发送 · Tab 补全 · Esc 清空 · ↑↓ 历史 · PgUp/PgDn 回看 · 滚轮";
 
 /// 命令菜单打开时，↑↓ 与 Esc 的含义变了，提示行跟着换。
-const HINT_MENU: &str = "Enter 发送 · Tab 补全选中 · ↑↓ 选择 · Esc 收菜单";
+const HINT_MENU: &str = "Enter 发送 · Tab 补全选中 · ↑↓ 选择 · Esc 收菜单 · PgUp/PgDn 回看";
 
 /// 菜单最多画几行；再多就按选中项开窗，并提示还剩多少条。
 const MENU_ROWS: usize = 8;
@@ -95,6 +96,8 @@ struct Screen {
     physical: Vec<String>,
     /// 从末尾往回滚了多少物理行；0 = 跟随最新输出。
     scroll: usize,
+    /// 目的：回看期间又来了新输出（状态行提示「有新输出」，回底后清掉）。
+    fresh: bool,
     /// 底部输入框这一块的行（已上色、已补齐）。
     frame: Vec<String>,
     /// 输入行在 frame 里的下标。
@@ -185,9 +188,13 @@ fn screen_push(text: &str) -> bool {
             return false;
         }
         let wrapped = width::wrap_ansi(text, screen.cols);
+        // 回看期间新输出不抢位置：把新行数补进偏移，视口停在原处，只记一条「有新输出」。
+        if screen.scroll > 0 {
+            screen.scroll += wrapped.len();
+            screen.fresh = true;
+        }
         screen.lines.push(text.to_string());
         screen.physical.extend(wrapped);
-        screen.scroll = 0;
     }
     repaint();
     true
@@ -218,7 +225,7 @@ fn screen_resize(cols: usize, rows: usize) {
 /// 目的：进入全屏：切到备用屏并建好空状态（由 init 调用）。
 fn screen_install(cols: usize, rows: usize, paint_level: Paint, ascii: bool) {
     let mut out = io::stdout();
-    let _ = execute!(out, EnterAlternateScreen, Show);
+    let _ = execute!(out, EnterAlternateScreen, Show, EnableMouseCapture);
     let _ = out.flush();
     let mut guard = match SCREEN.lock() {
         Ok(g) => g,
@@ -245,6 +252,7 @@ fn screen_install(cols: usize, rows: usize, paint_level: Paint, ascii: bool) {
         lines: Vec::new(),
         physical: Vec::new(),
         scroll: 0,
+        fresh: false,
         frame: Vec::new(),
         input_row: 1,
         cursor_col: 0,
@@ -263,7 +271,13 @@ fn restore_panic() {
         screen.active = false;
     }
     let mut out = io::stdout();
-    let _ = execute!(out, LeaveAlternateScreen, Show, ResetColor);
+    let _ = execute!(
+        out,
+        DisableMouseCapture,
+        LeaveAlternateScreen,
+        Show,
+        ResetColor
+    );
     let _ = out.flush();
 }
 
@@ -283,7 +297,13 @@ pub(super) fn restore() {
         screen.active = false;
     }
     let mut out = io::stdout();
-    let _ = execute!(out, LeaveAlternateScreen, Show, ResetColor);
+    let _ = execute!(
+        out,
+        DisableMouseCapture,
+        LeaveAlternateScreen,
+        Show,
+        ResetColor
+    );
     let _ = out.flush();
 }
 
@@ -304,7 +324,7 @@ pub(super) fn resume() -> bool {
     }
     if enter {
         let mut out = io::stdout();
-        let _ = execute!(out, EnterAlternateScreen, Show);
+        let _ = execute!(out, EnterAlternateScreen, Show, EnableMouseCapture);
         let _ = out.flush();
         repaint();
     }
@@ -330,6 +350,22 @@ fn screen_frame(rows: Vec<String>, input_row: usize, cursor_col: usize) {
 
 /// 目的：滚动转录区：正数往回滚，负数往最新处滚；到边界就不动。
 fn screen_scroll(delta: isize) {
+    let current = {
+        let guard = match SCREEN.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard
+            .as_ref()
+            .map(|screen| screen.scroll as isize)
+            .unwrap_or(0)
+    };
+    let target = (current + delta).max(0) as usize;
+    screen_scroll_to(target);
+}
+
+/// 目的：滚到指定偏移（物理行，从末尾往回数）；0 = 回到最新输出。
+fn screen_scroll_to(target: usize) {
     {
         let mut guard = match SCREEN.lock() {
             Ok(g) => g,
@@ -338,11 +374,74 @@ fn screen_scroll(delta: isize) {
         let Some(screen) = guard.as_mut() else {
             return;
         };
-        let max = screen.physical.len();
-        let next = (screen.scroll as isize + delta).clamp(0, max as isize);
-        screen.scroll = next as usize;
+        let max = screen.physical.len().saturating_sub(body_rows(screen));
+        screen.scroll = target.min(max);
+        if screen.scroll == 0 {
+            screen.fresh = false;
+        }
     }
     repaint();
+}
+
+/// 目的：回看时转录区的可视行数（与 repaint 取同一份窗口公式）。
+fn screen_body_rows() -> usize {
+    let guard = match SCREEN.lock() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    let Some(screen) = guard.as_ref() else {
+        return 1;
+    };
+    body_rows(screen)
+}
+
+/// 目的：一台屏幕的转录区可视行数（repaint 与滚动上限共用同一份公式）。
+fn body_rows(screen: &Screen) -> usize {
+    let live_rows = usize::from(!screen.live.is_empty());
+    screen
+        .rows
+        .saturating_sub(screen.frame.len() + live_rows)
+        .max(1)
+}
+
+/// 目的：翻一屏（正数往回看，负数往最新处）；PgUp / PgDn 用。
+fn screen_page(delta: isize) {
+    let page = screen_body_rows() as isize;
+    screen_scroll(delta * page);
+}
+
+/// 目的：跳到最早一行（Ctrl+Home）。
+fn screen_scroll_top() {
+    let max = {
+        let guard = match SCREEN.lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.as_ref().map(|s| s.physical.len()).unwrap_or(0)
+    };
+    screen_scroll_to(max);
+}
+
+/// 目的：回到底部、恢复跟随最新输出（Ctrl+End）。
+fn screen_scroll_bottom() {
+    screen_scroll_to(0);
+}
+
+/// 目的：滚动状态行：回看时替掉常规状态，显示偏移与「有新输出」；在底部时返回 None。
+fn scroll_status() -> Option<String> {
+    let guard = match SCREEN.lock() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    let screen = guard.as_ref()?;
+    if !screen.active || screen.scroll == 0 {
+        return None;
+    }
+    let mut text = format!("↑ 回看 {} 行（Ctrl+End 回底）", screen.scroll);
+    if screen.fresh {
+        text.push_str(" · 有新输出 ↓");
+    }
+    Some(text)
 }
 /// 目的：初始化终端会话；返回是否交互（否 = 老式逐行输入，输出保持机器可解析）。
 /// 参数：`plain` 强制纯文本；`anim` 为假时生成态只画静态帧。
@@ -784,6 +883,22 @@ fn tty_ask(
         };
         let step = match ev {
             Event::Key(key) if key.kind != KeyEventKind::Release => {
+                // 回看快捷键先认：Ctrl/Alt + Home/End 回顶 / 回底（编辑用的 Home/End 不带修饰）。
+                if key.modifiers.contains(KeyModifiers::CONTROL)
+                    || key.modifiers.contains(KeyModifiers::ALT)
+                {
+                    match key.code {
+                        KeyCode::Home => {
+                            screen_scroll_top();
+                            continue;
+                        }
+                        KeyCode::End => {
+                            screen_scroll_bottom();
+                            continue;
+                        }
+                        _ => {}
+                    }
+                }
                 let Some(key) = translate(key) else {
                     continue;
                 };
@@ -801,11 +916,11 @@ fn tty_ask(
                     frame.pressing = false;
                 }
                 if key == Key::PageUp {
-                    screen_scroll(10);
+                    screen_page(1);
                     continue;
                 }
                 if key == Key::PageDown {
-                    screen_scroll(-10);
+                    screen_page(-1);
                     continue;
                 }
                 if menu.is_empty() {
@@ -840,6 +955,15 @@ fn tty_ask(
                         other => editor.key(other),
                     }
                 }
+            }
+            Event::Mouse(mouse) => {
+                // 滚轮一次三行；鼠标捕获只在交互 TTY 上开（--plain / 非 TTY 不碰终端选择）。
+                match mouse.kind {
+                    MouseEventKind::ScrollUp => screen_scroll(3),
+                    MouseEventKind::ScrollDown => screen_scroll(-3),
+                    _ => {}
+                }
+                continue;
             }
             Event::Paste(text) => editor.key(Key::Paste(text)),
             Event::Resize(w, h) => {
@@ -935,198 +1059,12 @@ fn translate(key: KeyEvent) -> Option<Key> {
     }
 }
 
-struct Frame<'a> {
-    paint: &'a Paint,
-    cols: usize,
-    rows: usize,
-    label: &'a str,
-    status: &'a str,
-    /// 这条提示符上 Ctrl+C 的含义：决定提示行怎么说、要不要提示「再按一次」。
-    kind: Quit,
-    /// 会话里已经按过一下、正在等第二下：提示行换成确认语。
-    pressing: bool,
-    #[cfg_attr(not(test), allow(dead_code))]
-    ascii: bool,
-    #[cfg_attr(not(test), allow(dead_code))]
-    drawn: bool,
-}
+mod frame;
 
-impl<'a> Frame<'a> {
-    fn new(
-        paint: &'a Paint,
-        cols: usize,
-        rows: usize,
-        label: &'a str,
-        status: &'a str,
-        kind: Quit,
-    ) -> Frame<'a> {
-        Frame {
-            paint,
-            cols,
-            rows,
-            label,
-            status,
-            kind,
-            pressing: false,
-            ascii: ascii(),
-            drawn: false,
-        }
-    }
-
-    /// 目的：菜单能占几行：终端行数减去固定五行，再留一行给「还有 N 条」。
-    fn menu_room(&self) -> usize {
-        self.rows.saturating_sub(FIXED_ROWS + 1)
-    }
-
-    /// 目的：输入框这一块要画的全部行（已上色、已补齐到同一宽度）；全屏渲染与测试共用同一份内容。
-    /// 返回：行内容、输入行在其中的下标、光标在输入行里的列。
-    fn view(&self, editor: &Editor, menu: &[MenuRow], sel: usize) -> (Vec<String>, usize, usize) {
-        let paint = self.paint;
-        let total = self.cols.saturating_sub(1).max(24);
-        let inner = total.saturating_sub(2);
-        let label = width::cut(self.label, inner.saturating_sub(4));
-        let dash = total.saturating_sub(5 + width::cols(&label));
-        let top = format!(
-            "{} {}{}",
-            paint.paint(Ink::Line, "╭─"),
-            paint.paint(Ink::Ice2, &label),
-            paint.paint(Ink::Line, &format!(" {}╮", "─".repeat(dash)))
-        );
-        let area = total.saturating_sub(6);
-        let text = width::cut(&editor.line(), area);
-        let padn = area.saturating_sub(width::cols(&text));
-        let input = format!(
-            "{} {}{}{}{}",
-            paint.paint(Ink::Line, "│"),
-            paint.paint(Ink::Ice, "› "),
-            paint.paint(Ink::Fg, &text),
-            " ".repeat(padn),
-            paint.paint(Ink::Line, " │")
-        );
-        let bottom = format!(
-            "{}{}",
-            paint.paint(Ink::Line, "╰"),
-            paint.paint(
-                Ink::Line,
-                &format!("{}╯", "─".repeat(total.saturating_sub(2)))
-            )
-        );
-        let mut rows = vec![top, input, bottom];
-        // 菜单就在输入框下沿：选中行冰青加粗，其余暗色；超过一屏就围绕选中项开窗并报剩余条数。
-        let (start, end, hidden) = menu_window(menu.len(), sel, self.menu_room());
-        let picked = sel.min(menu.len().saturating_sub(1));
-        for (i, row) in menu.iter().enumerate().skip(start).take(end - start) {
-            let mark = if i == picked { "›" } else { " " };
-            let name = width::cut(&row.name, 18);
-            let gap = " ".repeat(19usize.saturating_sub(width::cols(&name)));
-            let body = format!("{} {}{}{}", mark, name, gap, row.brief);
-            let line = format!("  {}", width::cut(&body, total.saturating_sub(3)));
-            if i == picked {
-                rows.push(paint.bold(Ink::Ice, &line));
-            } else {
-                rows.push(paint.paint(Ink::Dim, &line));
-            }
-        }
-        // 帧高不能超过窗口：留不出这一行时宁可不报「还有多少条」，也不把输入行顶出屏幕。
-        let height = FIXED_ROWS + (end - start);
-        if hidden > 0 && height < self.rows {
-            let note = format!("  … 还有 {} 条，继续输入缩小范围", hidden);
-            rows.push(paint.paint(Ink::Dim, &width::cut(&note, total)));
-        }
-        let hint = hint_line(self.kind, !menu.is_empty(), self.pressing);
-        rows.push(paint.paint(Ink::Dim, &width::cut(&hint, total)));
-        rows.push(paint.paint(Ink::Dim, &width::cut(self.status, total)));
-        let head = width::cols(&editor.head()).min(area);
-        (rows, 1, (4 + head).min(self.cols.saturating_sub(1)))
-    }
-
-    /// 目的：仅测试与旧内联路径：按行写进缓冲（每行先回列首），并定位光标。
-    #[cfg(test)]
-    fn show(&mut self, out: &mut impl Write, editor: &Editor, menu: &[MenuRow], sel: usize) {
-        self.erase(out);
-        let (rows, _input_row, col) = self.view(editor, menu, sel);
-        let last = rows.len().saturating_sub(1);
-        for (i, row) in rows.iter().enumerate() {
-            let row = if self.ascii { fold(row) } else { row.clone() };
-            if i == last {
-                let _ = write!(out, "\r{}", row);
-            } else {
-                let _ = write!(out, "\r{}\n", row);
-            }
-        }
-        let _ = out.flush();
-        self.drawn = true;
-        let up = last.min(self.rows.saturating_sub(1));
-        let _ = execute!(
-            out,
-            MoveUp(up as u16),
-            MoveToColumn(0),
-            MoveToColumn(col as u16),
-            MoveDown(1)
-        );
-        let _ = out.flush();
-    }
-
-    #[cfg(test)]
-    fn erase(&mut self, out: &mut impl Write) {
-        if !self.drawn {
-            return;
-        }
-        let _ = execute!(
-            out,
-            MoveUp(1),
-            MoveToColumn(0),
-            Clear(ClearType::FromCursorDown)
-        );
-        self.drawn = false;
-    }
-}
-/// 目的：提示行的完整文案：打字快捷键 + 这条提示符上 Ctrl+C 的含义。
-/// 约束：`pressing` 为真时只留确认语——此时用户已经按过一下，最该看见的是「再按一次会怎样」。
-fn hint_line(kind: Quit, menu: bool, pressing: bool) -> String {
-    if pressing {
-        return match kind {
-            Quit::Session => "再按一次 Ctrl+C 离开会话（其它键继续）".to_string(),
-            _ => "再按一次 Ctrl+C 退出".to_string(),
-        };
-    }
-    let keys = if menu { HINT_MENU } else { HINT };
-    let quit = match kind {
-        Quit::Ask => "Ctrl+C 取消",
-        Quit::Repl => "Ctrl+C 退出",
-        Quit::Session => "Ctrl+C 两次离开会话",
-    };
-    format!("{} · {}", keys, quit)
-}
-
-/// 目的：这一次 Ctrl+C 算不算真的离开。
-/// 返回：`Session` 要连按两下才认；`armed` 由调用方在别的键上复位（打字就是「我还在」）。
-fn press_once(kind: Quit, armed: &mut bool) -> bool {
-    if kind != Quit::Session {
-        return true;
-    }
-    if *armed {
-        return true;
-    }
-    *armed = true;
-    false
-}
-
-/// 目的：菜单的可见窗口：一屏放得下就全画，放不下就以选中项为末行往上取一屏。
-/// 参数：`room` 是终端留给菜单的行数（0 表示一行也放不下）。
-/// 返回：可见区间与窗口之外的条数。
-fn menu_window(len: usize, sel: usize, room: usize) -> (usize, usize, usize) {
-    let visible = MENU_ROWS.min(room);
-    if len <= visible {
-        return (0, len, 0);
-    }
-    if visible == 0 {
-        return (0, 0, len);
-    }
-    let sel = sel.min(len - 1);
-    let start = (sel + 1).saturating_sub(visible);
-    (start, start + visible, len - visible)
-}
+// 输入框那一块从本文件拆出：帧渲染、提示行与菜单窗口在 `term/frame.rs`（滚动状态仍由这里提供）。
+pub(crate) use frame::{Frame, press_once};
+#[cfg(test)]
+pub(super) use frame::{hint_line, menu_window};
 
 #[cfg(test)]
 mod tests;

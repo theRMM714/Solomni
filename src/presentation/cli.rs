@@ -222,7 +222,7 @@ pub fn run(
     if interactive && !resumed {
         term::line(&term::ink(
             theme::Ink::Dim,
-            "输入 help 看命令手册与旗语规范 · web 转 Web 界面 · exit 退出",
+            "输入 /help 看命令手册与旗语规范 · /web 转 Web 界面 · /exit 退出",
         ));
     } else if resumed {
         term::line(&term::ink(theme::Ink::Dim, "已回到转录中心（Web 已停止）"));
@@ -327,7 +327,7 @@ pub(crate) fn run_boot(faces: &Faces, system: &dyn System, op: &Op, tail: &[&str
 /// 目的：退出码的一句话解释（转录中心里没有人会去看退出码表）。
 fn exit_hint(code: i32) -> &'static str {
     match code {
-        2 => "用法不对或还差一次确认（help <命令> 看写法）",
+        2 => "用法不对或还差一次确认（/help <命令> 看写法）",
         _ => "执行失败（上面是原因）",
     }
 }

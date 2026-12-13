@@ -200,12 +200,12 @@ pub(crate) fn run_words(
     }
     match catalog::suggest(head) {
         Some(near) => outln!(
-            "[提示] 未知命令或模块 {}；你是不是想用 {}？（help 看全部命令，modules 看全部模块）",
+            "[提示] 未知命令或模块 {}；你是不是想用 {}？（/help 看全部命令，/modules 看全部模块）",
             head,
             near
         ),
         None => outln!(
-            "[提示] 未知命令或模块 {}（help 看全部命令；modules 看全部模块）",
+            "[提示] 未知命令或模块 {}（/help 看全部命令；/modules 看全部模块）",
             head
         ),
     }
@@ -320,7 +320,7 @@ fn dispatch_ui(faces: &Faces, op: &Op, args: &Value, opts: &Opts) -> Outcome {
             Some(port) => Outcome::Web(port as u16),
             None if opts.interactive => Outcome::Web(opts.web_port),
             None => {
-                outln!("[提示] 命令行上用 --web 起界面（会话里才用 web 转过去）");
+                outln!("[提示] 命令行上用 --web 起界面（会话里用 /web 转过去）");
                 Outcome::Done(0)
             }
         },
@@ -351,7 +351,7 @@ fn help_topic(faces: &Faces, raw: &str) -> Outcome {
     }
     if words.len() > 1 {
         outln!(
-            "[提示] 没有命令或模块 {}（help 看全部命令；modules 看全部模块；tools 看工具目录）",
+            "[提示] 没有命令或模块 {}（/help 看全部命令；/modules 看全部模块；/tools 看工具目录）",
             raw
         );
         return Outcome::Done(2);
@@ -368,7 +368,7 @@ fn help_topic(faces: &Faces, raw: &str) -> Outcome {
             }
             None => {
                 outln!(
-                    "[提示] 没有命令 {}；help 看全部命令，modules 看模块清单，tools 看工具目录",
+                    "[提示] 没有命令 {}；/help 看全部命令，/modules 看模块清单，/tools 看工具目录",
                     head
                 );
                 Outcome::Done(2)
@@ -609,7 +609,7 @@ pub(crate) fn manual_text(module: &Module, enabled: bool) -> String {
         if enabled {
             "已启用"
         } else {
-            "已停用（solomni modules 看全部）"
+            "已停用（/modules 看全部）"
         }
     ));
     if !m.system.trim().is_empty() {
