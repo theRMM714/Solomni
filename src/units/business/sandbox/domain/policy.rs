@@ -88,7 +88,7 @@ pub trait SandboxPolicy: Send + Sync {
         }
         Some(format!(
             "这侧执行环境现在不可用（{}）：请换另一侧，或先把缺的补上",
-            readiness.missing().join("；")
+            readiness.missing_with_fix().join("；")
         ))
     }
 
@@ -100,7 +100,7 @@ pub trait SandboxPolicy: Send + Sync {
         }
         Some(format!(
             "这侧执行环境现在不可用（{}）：请换另一侧，或先把缺的补上",
-            machine.missing().join("；")
+            machine.missing_with_fix().join("；")
         ))
     }
 
