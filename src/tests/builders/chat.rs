@@ -252,7 +252,7 @@ pub(crate) fn native_member(
     let m = Member::new(
         id,
         crate::tests::doubles::test_params(id),
-        crate::units::pure::registry_model::api::ToolMode::Native,
+        crate::units::pure::registry_model::api::ToolMode::Standard,
         chat,
     );
     let mut modules = BTreeMap::new();
@@ -274,7 +274,7 @@ pub(crate) fn native_member(
         member: m,
         tools: Some(MemberTools {
             face: crate::units::business::agentloop::api::ToolFace {
-                mode: crate::units::pure::registry_model::api::ToolMode::Native,
+                mode: crate::units::pure::registry_model::api::ToolMode::Standard,
                 loop_id: "standard".to_string(),
                 role: "solo".to_string(),
                 modules,

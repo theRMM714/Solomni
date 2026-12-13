@@ -44,7 +44,7 @@ fn native_model_save_is_gated_by_measurement_but_envelope_is_not() {
         .registry
         .upsert_model(draft(
             "native-model",
-            crate::units::pure::registry_model::api::ToolMode::Native,
+            crate::units::pure::registry_model::api::ToolMode::Standard,
         ))
         .unwrap_err();
     assert!(!err.is_empty(), "实测没结论要如实报错");
@@ -73,7 +73,7 @@ fn native_model_save_is_gated_by_measurement_but_envelope_is_not() {
         .registry
         .upsert_model(draft(
             "native-ok",
-            crate::units::pure::registry_model::api::ToolMode::Native,
+            crate::units::pure::registry_model::api::ToolMode::Standard,
         ))
         .expect("实测明确通过应允许保存");
     assert_eq!(
@@ -84,7 +84,7 @@ fn native_model_save_is_gated_by_measurement_but_envelope_is_not() {
             .iter()
             .find(|m| m.id == "native-ok")
             .map(|m| m.tools),
-        Some(crate::units::pure::registry_model::api::ToolMode::Native),
+        Some(crate::units::pure::registry_model::api::ToolMode::Standard),
         "保存的就是实测通过的原生形态"
     );
 }

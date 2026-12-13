@@ -31,7 +31,6 @@ import { mount as mountComposer } from './features/composer/composer.js';
 import { mount as mountFlow } from './features/flow/flow.js';
 import { mount as mountTranscript } from './features/transcript/transcript.js';
 import { mount as mountActions } from './features/actions/actions.js';
-import { mount as mountActionsPage } from './features/actions/page.js';
 import { mount as mountWork } from './features/work/work.js';
 import { mount as mountCommits } from './features/work/commits.js';
 import { mount as mountPromptHistory } from './features/prompt-history/prompt-history.js';
@@ -50,7 +49,7 @@ const MOUNTS = [
   mountSettingsPages, mountSettingsRuntime, mountSettingsStorage, mountSettingsHub,
   mountAgents, mountFiles, mountSetup, mountModules,
   mountSidebar, mountWizard, mountSessionConfig, mountTabs, mountStatusBar, mountComposer,
-  mountFlow, mountTranscript, mountActions, mountActionsPage, mountWork, mountCommits,
+  mountFlow, mountTranscript, mountActions, mountWork, mountCommits,
   mountPromptHistory, mountShell,
 ];
 

@@ -150,3 +150,19 @@ pub enum Acted {
     Replayed(Vec<serde_json::Value>),
     Done(serde_json::Value),
 }
+
+/// 目的：宿主工具门（人直接跑内置工具）：与 agent 的内置执行面共用 `ToolExec`，只是没有会话与围栏。
+pub trait HostToolOps: Send + Sync {
+    /// 目的：按内置工具 id 与 JSON 参数执行一次；工作目录是调用方进程的 cwd。
+    fn run_builtin(&self, id: &str, args_json: &str) -> Result<serde_json::Value, String>;
+}
+
+/// 目的：没有接宿主工具门时的空实现（测试装配与只读路由）。
+#[allow(dead_code)] // 测试装配与只读路由用；生产组合根总注入真实实现
+pub struct NoHostTools;
+
+impl HostToolOps for NoHostTools {
+    fn run_builtin(&self, _id: &str, _args_json: &str) -> Result<serde_json::Value, String> {
+        Err("没有接宿主工具门".to_string())
+    }
+}

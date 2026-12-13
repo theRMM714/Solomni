@@ -183,7 +183,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
     let sb = spec.bench;
     // 工作台策略按**工作区**取：没有这个策略时这一席没有共享区动作（组合根装配期已校验）。
     let bench_policy = ports.bench_policies.get(spec.policy);
-    let seat = assemble_face(FaceInput {
+    let mut seat = assemble_face(FaceInput {
         loop_id: spec.loop_id,
         role: spec.role,
         agent: &sb.agent,
@@ -200,6 +200,15 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
         policy: bench_policy.clone(),
         workspace_params: &spec.workspace.params,
     });
+    // shell-only：原生面只留 shell；模块、内置文件面、核心自有工具与常驻服务全部走 CLI 门。
+    if spec.mode == ToolMode::ShellOnly {
+        let only_shell = |id: &String| crate::units::pure::tool_names::api::is_exec(id);
+        seat.allowed.retain(only_shell);
+        seat.declared.retain(only_shell);
+        seat.modules.clear();
+        seat.with_modules = false;
+        seat.handlers.clear();
+    }
     MemberTools {
         face: ToolFace {
             mode: spec.mode,

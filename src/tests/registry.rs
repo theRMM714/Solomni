@@ -24,7 +24,7 @@ pub(crate) fn settings_resolves_model_to_channel() {
             api_model: "real-model".into(),
             provider: "p".into(),
             note: String::new(),
-            tools: crate::units::pure::registry_model::api::ToolMode::Native,
+            tools: crate::units::pure::registry_model::api::ToolMode::Standard,
             context: 32_000,
             thinking: Default::default(),
         },
@@ -55,7 +55,7 @@ pub(crate) fn settings_resolves_model_to_channel() {
             .iter()
             .find(|v| v.id == "d")
             .map(|v| v.tools),
-        Some(crate::units::pure::registry_model::api::ToolMode::Native),
+        Some(crate::units::pure::registry_model::api::ToolMode::Standard),
         "不填 tools 的模型缺省走原生"
     );
     assert_eq!(
@@ -63,7 +63,7 @@ pub(crate) fn settings_resolves_model_to_channel() {
             .iter()
             .find(|v| v.id == "m")
             .map(|v| v.tools),
-        Some(crate::units::pure::registry_model::api::ToolMode::Native),
+        Some(crate::units::pure::registry_model::api::ToolMode::Standard),
         "模型视图要带上形态（前端显示与探测结果都靠它）"
     );
     assert!(s.resolve("ghost").is_err(), "未知模型必须报错");
@@ -327,9 +327,13 @@ pub(crate) fn a_probe_writes_back_only_conclusive_results() {
         core.registry_mut().probe_model_tools("m"),
         Ok(ProbeOutcome::Supported { .. })
     ));
-    assert_eq!(mode_of(&core), Some(ToolMode::Native), "支持就写回 native");
+    assert_eq!(
+        mode_of(&core),
+        Some(ToolMode::Standard),
+        "支持就把信封升级为标准"
+    );
 
-    // 明确不支持 → 写回 envelope
+    // 明确不支持 → 保持信封（不偷偷降级用户选择的 standard / shell-only）
     let mut core = fresh(ProbeOutcome::Unsupported {
         detail: "供应商说 tools 不认识".to_string(),
     });
@@ -340,7 +344,7 @@ pub(crate) fn a_probe_writes_back_only_conclusive_results() {
     assert_eq!(
         mode_of(&core),
         Some(ToolMode::Envelope),
-        "不支持就老实回到信封"
+        "不支持时信封仍是信封"
     );
 
     // 无法判定 → 不改（不替用户拍板），但事实照样报回去

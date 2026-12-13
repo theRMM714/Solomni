@@ -84,6 +84,7 @@ pub enum Segment {
     AgentChara,
     ToolCallingEnvelope,
     ToolCallingNative,
+    ToolCallingShellOnly,
     PatchGuide,
     /// 目的：原生通道里补丁正文怎么传（写进 patch 的 body 参数）。与信封传输段互斥。
     PatchTransportNative,
@@ -195,8 +196,10 @@ pub struct CoreTexts {
     pub agent: AgentPrompts,
     /// 目的：工具调用约定：手写信封（envelope 形态）。
     pub tool_calling_envelope: String,
-    /// 目的：工具调用约定：原生工具调用（native 形态）；与上一条**互斥**，一个通道只用一套。
+    /// 目的：工具调用约定：原生工具调用（standard 形态）；与信封互斥。
     pub tool_calling_native: String,
+    /// 目的：工具调用约定：只给命令行执行工具（shell-only 形态）；其余走 CLI。
+    pub tool_calling_shell_only: String,
     /// 目的：**工作环境册**：平台事实（每条按 `when` 的 sandbox × os 命中，见 `env_for`）；变量 work_name / agent / work_root / sandbox_root / module_roots。
     pub envs: Vec<EnvBlock>,
     /// 目的：**共享区模式片段**：按 `when.shared` 命中后接在平台块之后（单树直写 / 主副本只读各一条事实）。
@@ -464,6 +467,7 @@ impl CoreTexts {
             Segment::AgentChara => &self.agent.chara,
             Segment::ToolCallingEnvelope => &self.tool_calling_envelope,
             Segment::ToolCallingNative => &self.tool_calling_native,
+            Segment::ToolCallingShellOnly => &self.tool_calling_shell_only,
             Segment::PatchGuide => &self.patch_guide,
             Segment::PatchTransportNative => &self.patch_transport_native,
             Segment::PatchTransportEnvelope => &self.patch_transport_envelope,

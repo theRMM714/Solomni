@@ -164,7 +164,7 @@ impl RegistryService {
 /// 错误：通道不支持原生工具调用 / 无法判定 / 不接受任何回放历史形状——错误文案点明「模型未保存」。
 /// 约束：所有写入口共用这一处判据（不只是 Web 表单）。
 pub fn save_model(r: &mut dyn Registry, draft: ModelDraft) -> Result<(), String> {
-    if draft.tools == ToolMode::Native {
+    if draft.tools.native_surface() {
         let (provider, api_model) = (draft.provider.clone(), draft.api_model.clone());
         match r.probe_channel_tools(&provider, &api_model)? {
             ProbeOutcome::Supported { .. } => {}
@@ -495,16 +495,12 @@ impl Registry for RegistryService {
     fn probe_model_tools(&mut self, id: &str) -> Result<ProbeOutcome, String> {
         let channel = self.resolve(id)?;
         let outcome = self.llm.probe_tools(&channel)?;
-        let want = match &outcome {
-            ProbeOutcome::Supported { .. } => Some(ToolMode::Native),
-            ProbeOutcome::Unsupported { .. } => Some(ToolMode::Envelope),
-            ProbeOutcome::Unknown { .. } => None,
-        };
-        if let Some(mode) = want
+        // 只把「显式选了信封、实测又能原生」这一格升级为标准；standard / shell-only 不被探测改回。
+        if matches!(outcome, ProbeOutcome::Supported { .. })
             && let Some(m) = self.settings.models.get_mut(id)
-            && m.tools != mode
+            && m.tools == ToolMode::Envelope
         {
-            m.tools = mode;
+            m.tools = ToolMode::Standard;
             self.save("registry::probe_model_tools")?;
         }
         Ok(outcome)

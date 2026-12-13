@@ -33,9 +33,8 @@ pub fn tool_result_body(c: &ToolCallView) -> String {
 ///   - 这条回复的调用都带合法原生 id 且当前走原生通道 → assistant(正文 + tool_calls) + 每条调用一条 role=tool；
 ///   - 其余（手写信封、原生通道里写坏的调用、切换形态后的旧消息）→ assistant(正文) + 结果当用户消息。
 pub fn reply_msgs(mode: ToolMode, raw: &str, calls: &[ToolCallView]) -> Vec<Msg> {
-    let protocol = mode == ToolMode::Native
-        && !calls.is_empty()
-        && calls.iter().all(|c| !c.call_id.is_empty());
+    let protocol =
+        mode.native_surface() && !calls.is_empty() && calls.iter().all(|c| !c.call_id.is_empty());
     let mut out: Vec<Msg> = Vec::with_capacity(calls.len() + 1);
     if protocol {
         out.push(Msg::assistant_calls(

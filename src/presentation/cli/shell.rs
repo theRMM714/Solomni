@@ -186,6 +186,12 @@ pub(crate) fn run_words(
         return Outcome::Done(0);
     };
     let tail = &cut.rest[1..];
+    if head == "tool" {
+        return crate::presentation::cli::tooling::cmd(faces, tail, json, help);
+    }
+    if head == "tools" {
+        return crate::presentation::cli::tooling::cmd(faces, &[], json, help);
+    }
     if let Some(op) = catalog::ops().find(head) {
         return run_op(faces, system, op, tail, opts);
     }

@@ -252,10 +252,7 @@ fn compaction_keeps_the_recent_tail_and_the_new_user_line() {
 #[test]
 fn manual_compaction_reports_when_there_is_nothing_to_compact() {
     let mut member = std::collections::BTreeMap::new();
-    member.insert(
-        "a".to_string(),
-        vec!["{\"type\":\"say\",\"text\":\"收到\"}".to_string()],
-    );
+    member.insert("a".to_string(), vec!["收到".to_string()]);
     let handle = crate::units::business::runtime::api::Handle::spawn(
         super::super::doubles::core_with_gateway(
             vec![module_of("a")],

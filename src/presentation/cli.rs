@@ -322,6 +322,7 @@ mod gate;
 pub(crate) mod shell;
 mod term;
 mod theme;
+mod tooling;
 mod view;
 mod width;
 

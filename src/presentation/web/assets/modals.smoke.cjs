@@ -531,8 +531,8 @@ if (!loadErrors.length) {
     return got.lines === 0 && got.status === "done" && got.sid === "w--a" &&
       got.rework === 2 && String(got.report).indexOf("语料抽好了") === 0;
   });
-  // ⑦ 模块与服务面板只管启停与服务；调用在动作页（参数按声明现渲染）。
-  check("模块页不含调用入口，动作页按声明渲染参数表单", () => {
+  // ⑦ 动作与工具测试页已删除；模块页本身不提供调用入口。
+  check("模块页不含调用入口", () => {
     const mods = vm.runInNewContext(`
       (() => {
         const ctx = openModal('测试', () => {});
@@ -551,42 +551,10 @@ if (!loadErrors.length) {
           version: texts.some((t) => t.indexOf('research 0.1.0') >= 0),
           service: texts.some((t) => t.indexOf('fs · mcp · 未启动') >= 0),
           noInvoke: labels.indexOf('运行') < 0 && labels.indexOf('使用') < 0,
-          hint: texts.some((t) => t.indexOf('动作与工具') >= 0),
-          // 权限声明只出现在声明了的模块上：话术来自核心，条数如实（不让页面自己编）。
-          perm: texts.filter((t) => t.indexOf('权限声明：') >= 0).length === 1 &&
-            texts.some((t) => t.indexOf('权限声明：宿主权限（run: full，不经围栏）') >= 0),
         };
       })()
     `, sandbox);
-    const form = vm.runInNewContext(`
-      (() => {
-        const ctx = openModal('动作', () => {});
-        ctx.body.appendChild(actionRunner({
-          id: 'module.research.grep', desc: '搜索', available: true,
-          params: [
-            { name: 'q', ty: 'string', required: true, desc: '关键词', positional: 1 },
-            { name: 'limit', ty: 'integer', required: false, default: 20, min: 1, max: 100 },
-            { name: 'mode', ty: 'string', required: false, values: ['fast', 'deep'] },
-            { name: 'case', ty: 'boolean', required: false },
-          ],
-        }));
-        const walk = (n, out) => { out.push(n); for (const c of (n.children || [])) walk(c, out); return out; };
-        const nodes = walk($('#modal-root'), []);
-        const texts = nodes.map((n) => n.textContent || '');
-        const sel = nodes.find((n) => n.tagName === 'SELECT');
-        const nums = nodes.filter((n) => n.tagName === 'INPUT' && n.type === 'number');
-        return {
-          required: texts.some((t) => t.indexOf('q（必填）') >= 0),
-          positional: texts.some((t) => t.indexOf('位置 1') >= 0),
-          select: !!sel && sel.children.length === 2,
-          bounds: nums.length === 1 && nums[0].value === '20' && nums[0].min === '1' && nums[0].max === '100',
-          bool: nodes.filter((n) => n.tagName === 'INPUT' && n.type === 'checkbox').length === 1,
-          run: nodes.some((n) => n.tagName === 'BUTTON' && n.textContent === '运行'),
-        };
-      })()
-    `, sandbox);
-    return mods.version && mods.service && mods.noInvoke && mods.hint && mods.perm &&
-      form.required && form.positional && form.select && form.bounds && form.bool && form.run;
+    return mods.version && mods.service && mods.noInvoke;
   });
   // ⑧ 核心默认块：设置模型页顶部有下拉与保存，容器须给二者留间距（保存按钮紧贴下拉的回归）。
   check("核心默认块：下拉与保存按钮在设置模型页且有间距", () => {

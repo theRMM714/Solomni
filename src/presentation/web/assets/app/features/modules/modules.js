@@ -1,6 +1,6 @@
 /* 目的：模块与服务页：模块清单、安装信任、启停、服务进程、配置（工具调用不在这里）。
  * 管：该页的清单渲染、待信任确认与启停动作（经 /api/actions/{id}）、配置表单挂载。
- * 不管：设置中心分页框架（settings/hub.js）、弹层栈（ui/modal.js）、工具调用（features/actions/page.js）。
+ * 不管：设置中心分页框架（settings/hub.js）、弹层栈（ui/modal.js）、工具调用（CLI 工具门）。
  * 联动：settings/hub.js 调用 modulesPage；config.js 渲染配置表单；本文件经 app 调用 actionUrl。
  */
 import { moduleConfig } from './config.js';
