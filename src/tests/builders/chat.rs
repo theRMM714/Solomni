@@ -277,7 +277,7 @@ pub(crate) fn native_member(
                 mode: crate::units::pure::registry_model::api::ToolMode::Standard,
                 full_allowed: Vec::new(),
                 full_declared: Vec::new(),
-loop_id: "standard".to_string(),
+                loop_id: "standard".to_string(),
                 role: "solo".to_string(),
                 modules,
                 bench: sb.clone(),

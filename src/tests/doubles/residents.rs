@@ -279,7 +279,7 @@ pub(crate) fn member_with_service_tools(
             mode: crate::units::pure::registry_model::api::ToolMode::Envelope,
             full_allowed: Vec::new(),
             full_declared: Vec::new(),
-modules,
+            modules,
             bench: sb.clone(),
             tools_this_turn: test_prompts()
                 .text(crate::units::business::prompt::api::Segment::ToolsThisTurn)
