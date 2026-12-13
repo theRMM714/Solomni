@@ -6,16 +6,25 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// 目的：该通道的工具调用形态（登记处里的事实；**缺省 native** = 现代供应商普遍支持）。
-/// 约束：手写信封只给模型表单里**显式选择**的通道（保存前不实测）。
+/// 目的：该模型的工具调用形态（登记处里的事实；**缺省 standard** = 现代供应商普遍支持）。
+/// 约束：standard / shell-only 都在保存前实测原生能力；envelope 只给显式选择、不做原生探测。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum ToolMode {
-    /// 手写信封：模型在正文里写 {"type":"tool",…}，核心解析。
-    Envelope,
-    /// 原生工具调用：参数走供应商的结构化槽位（保存前实测通过才允许落盘）。
+    /// 标准：原生工具调用，完整工具面（含 shell），不注入 CLI shim。
     #[default]
-    Native,
+    Standard,
+    /// 只给 shell：原生只声明 shell，其余工具全部经 CLI 工具门。
+    ShellOnly,
+    /// 手写 JSON 信封：模型在正文里写 JSON 工具调用，核心解析。
+    Envelope,
+}
+
+impl ToolMode {
+    /// 目的：这一形态是否走供应商的结构化工具槽位（standard / shell-only）。
+    pub fn native_surface(self) -> bool {
+        matches!(self, ToolMode::Standard | ToolMode::ShellOnly)
+    }
 }
 
 /// 目的：思考参数片段**不得覆盖**的请求字段：这几串在主流协议里都承载请求结构本身（模型、消息、流开关、工具声明），

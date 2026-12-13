@@ -405,7 +405,7 @@ function modelsPage(c, coreBody) {
           ? ('默认 ' + ((m.thinking && m.thinking.default) || '随供应商默认') + '（' + tLevels.join(' / ') + '）')
           : '未登记（不发思考参数）';
         sub.textContent = m.name + ' · ' + m.api_model + ' · 供应商 ' + m.provider +
-          ' · 工具调用 ' + (m.tools === 'native' ? '原生' : '手写信封') +
+          ' · 工具调用 ' + (m.tools === 'standard' ? '标准' : m.tools === 'shell-only' ? '仅 shell' : '手写信封') +
           ' · 窗口 ' + (m.context ? m.context + ' tokens' : '未填（压缩按 128K 兜底）') +
           ' · 思考 ' + tDesc;
         const note = doc.createElement('div'); note.className = 'reg-note'; note.textContent = m.note || '';
@@ -427,7 +427,7 @@ function modelsPage(c, coreBody) {
           idIn.value = m.id; nameIn.value = m.name; apiIn.value = m.api_model;
           providerSel.value = m.provider; noteIn.value = m.note || '';
           ctxIn.input.value = m.context || 0;
-          toolsSel.value = m.tools || 'native';
+          toolsSel.value = m.tools || 'standard';
           thinkEditor.setSpec(m.thinking || { default: null, levels: {} });
           c.setMsg('编辑 ' + m.id);
         };
@@ -449,7 +449,7 @@ function modelsPage(c, coreBody) {
               : r.outcome === 'unsupported' ? '**不支持**原生工具调用（供应商拒了带 tools 的请求）'
               : '无法判定（供应商接受了 tools，但这次没有发起调用）';
             c.setMsg(what + '｜' + (r.detail || '') + '｜登记处现在是「' +
-              (r.mode === 'native' ? '原生' : '手写信封') + '」，下一次生成起生效');
+              (r.mode === 'standard' ? '标准' : r.mode === 'shell-only' ? '仅 shell' : '手写信封') + '」，下一次生成起生效');
           } catch (e) { c.setMsg(e.message, true); }
         };
         // 实测「工具调用历史怎么发回去」的几种写法（要真实网络；只报事实、不改登记处）。
@@ -522,7 +522,7 @@ function modelsPage(c, coreBody) {
         c.setMsg('id / 名字 / api_model / 供应商 均不能为空', true); return;
       }
       try {
-        if (body.tools === 'native') {
+        if (body.tools === 'standard' || body.tools === 'shell-only') {
           c.setMsg('正在保存：先实测原生工具调用与发送形状（几条最小请求，可能要几秒）…');
         }
         await c.mutate('upsert_model', body);
@@ -705,7 +705,6 @@ const SETTINGS_PAGES = [
   { id: 'models', group: '登记', label: '模型与核心默认', icon: 'dot' },
   { id: 'agents', group: '登记', label: 'agent 管理', icon: 'users' },
   { id: 'modules', group: '登记', label: '模块与服务', icon: 'folder' },
-  { id: 'actions', group: '登记', label: '动作与工具', icon: 'gear' },
 ];
 
 /* ---------- 通用：多选一弹层（顶替原生 confirm 的三选） ---------- */

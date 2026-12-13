@@ -236,7 +236,7 @@ pub(crate) fn external_tool_without_module_is_refused_when_agent_has_many_module
         .find(|m| m.role == "user" && m.content.contains("[工具结果] read_txt"))
         .map(|m| m.content.clone())
         .unwrap_or_default();
-    assert!(feedback.contains("没有指明所属模块"), "{}", feedback);
+    assert!(feedback.contains("在多个模块里同名"), "{}", feedback);
     // 失败也要落一条 tool 行（用户看得到这次调用没成）。
     let lines = tool_line_texts(&events);
     assert!(

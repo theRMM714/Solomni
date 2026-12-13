@@ -465,9 +465,14 @@ pub(super) fn print_receipt(faces: &Faces, v: &Value) {
 pub(super) fn act_and_print(faces: &Faces, call: ActionCall, json: bool) -> i32 {
     match faces.actions.act(call) {
         Ok(Acted::Done(v)) => {
+            let ok = v.get("ok").and_then(|x| x.as_bool()).unwrap_or(true);
             if json {
                 println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
-                return 0;
+                return if ok { 0 } else { 3 };
+            }
+            if !ok {
+                print_receipt(faces, &v);
+                return 3;
             }
             if let Some(list) = v.get("operations").and_then(|o| o.as_array()) {
                 let names: Vec<&str> = list.iter().filter_map(|x| x.as_str()).collect();

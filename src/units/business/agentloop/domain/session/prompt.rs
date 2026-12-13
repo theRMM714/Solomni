@@ -86,8 +86,11 @@ fn render_system(
             (
                 "tool_calling",
                 match mode {
-                    crate::units::pure::registry_model::api::ToolMode::Native => {
+                    crate::units::pure::registry_model::api::ToolMode::Standard => {
                         prompt.text(Segment::ToolCallingNative).to_string()
+                    }
+                    crate::units::pure::registry_model::api::ToolMode::ShellOnly => {
+                        prompt.text(Segment::ToolCallingShellOnly).to_string()
                     }
                     crate::units::pure::registry_model::api::ToolMode::Envelope => {
                         prompt.text(Segment::ToolCallingEnvelope).to_string()
@@ -295,7 +298,8 @@ pub fn env_block(
             "versioned"
         },
         channel: match mode {
-            ToolMode::Native => "native",
+            ToolMode::Standard => "native",
+            ToolMode::ShellOnly => "shell-only",
             ToolMode::Envelope => "envelope",
         },
         tools: &p.tools_this_turn,

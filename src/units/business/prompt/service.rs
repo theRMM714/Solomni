@@ -40,6 +40,10 @@ impl Prompt for Prompts {
                 "tool_calling.native".to_string(),
                 core.tool_calling_native.clone(),
             ),
+            (
+                "tool_calling.shell_only".to_string(),
+                core.tool_calling_shell_only.clone(),
+            ),
         ];
         let mechanism = core.mechanisms_for(role);
         if !mechanism.trim().is_empty() {

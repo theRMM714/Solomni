@@ -218,6 +218,8 @@ fn fake_ops_on(fail: Option<&str>, bus: Arc<dyn Events>) -> Faces {
         history: f.clone(),
         modules: f.clone(),
         actions: f.clone(),
+        book: Default::default(),
+        host_tools: Arc::new(crate::units::business::runtime::api::NoHostTools),
         events: bus,
         log: Arc::new(super::doubles::NoopLogOps),
         residents: Arc::new(crate::units::business::residents::api::NoResidents),

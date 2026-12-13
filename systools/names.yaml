@@ -13,5 +13,7 @@ agents:
   - .work
 
 modules:
-  # 动作 id 的前缀词本身：模块叫 module 会让 `module.module.<工具>` 难以分辨。
+  # 工具门命令与动作 id 前缀：模块不能叫这些词，否则 shell 里与工具门撞车。
   - module
+  - tool
+  - tools

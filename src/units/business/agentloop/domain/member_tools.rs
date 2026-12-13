@@ -375,7 +375,7 @@ impl MemberTools {
     pub(crate) fn turn_block(&self, ids: &[String], with_modules: bool) -> String {
         // 原生通道的工具面由**声明槽**下发（名字 / 说明 / JSON Schema），这里不再重复文字清单：
         // 只保留声明表达不了的内容（patch 的自由格式写法）。信封通道仍由这段文字承载全部工具说明。
-        let native = self.face.mode == crate::units::pure::registry_model::api::ToolMode::Native;
+        let native = self.face.mode.native_surface();
         let mut parts: Vec<String> = Vec::new();
         if !native {
             for id in ids {
@@ -418,11 +418,31 @@ impl MemberTools {
     ///   （`src/tests/detail/prompt.rs` 的 `shared_segments_never_name_a_tool`），这里点名的正是面里的 id。
     pub(crate) fn seat_note(&self) -> String {
         let mechanism = self.prompt.mechanism(&self.face.role).trim().to_string();
-        let granted = if self.face.allowed.is_empty() {
-            "这一回合没有可调的工具。".to_string()
-        } else {
-            format!("这一回合能调：{}。", self.face.allowed.join("、"))
-        };
+        let granted =
+            if self.face.mode == crate::units::pure::registry_model::api::ToolMode::ShellOnly {
+                let mut ids: Vec<String> = self
+                    .face
+                    .builtin_tools
+                    .keys()
+                    .filter(|id| !crate::units::pure::tool_names::api::is_exec(id))
+                    .cloned()
+                    .collect();
+                for module in &self.modules {
+                    for name in module.manifest.tools.keys() {
+                        ids.push(format!("{}.{}", module.manifest.id, name));
+                    }
+                }
+                ids.sort();
+                ids.dedup();
+                format!(
+                    "CLI 工具门可用：{}。用 solomni tool <id> 调用。",
+                    ids.join("、")
+                )
+            } else if self.face.allowed.is_empty() {
+                "这一回合没有可调的工具。".to_string()
+            } else {
+                format!("这一回合能调：{}。", self.face.allowed.join("、"))
+            };
         let mut out = format!(
             "== 这一席（段 {}｜{}）==",
             self.face.loop_id, self.face.role

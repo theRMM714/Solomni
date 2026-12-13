@@ -931,7 +931,7 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
             );
         }
         // 两条通道共用同一份面，只有模式不同：面由装配机产出，通道只决定它怎么被说给模型。
-        for (mode, channel) in [(ToolMode::Native, "原生"), (ToolMode::Envelope, "信封")] {
+        for (mode, channel) in [(ToolMode::Standard, "原生"), (ToolMode::Envelope, "信封")] {
             let mut tools = native_member(
                 agent,
                 Arc::new(InMemorySysIo::new()),
@@ -961,7 +961,7 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
                     .cloned()
                     .collect()
             };
-            if mode == ToolMode::Native {
+            if mode == ToolMode::Standard {
                 let decls = tool_decls(&tools.face);
                 assert!(
                     !decls.list.is_empty(),
@@ -1168,7 +1168,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                     } else {
                         modules_none.clone()
                     };
-                    for mode in [ToolMode::Native, ToolMode::Envelope] {
+                    for mode in [ToolMode::Standard, ToolMode::Envelope] {
                         cells += 1;
                         let agent = "甲";
                         let dirs: Vec<&str> = if with_module {
@@ -1218,7 +1218,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                             } else {
                                 "无模块"
                             },
-                            if mode == ToolMode::Native {
+                            if mode == ToolMode::Standard {
                                 "原生"
                             } else {
                                 "信封"
@@ -1346,7 +1346,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                         // 两条通道的 L1 都要真的渲染：原生通道过去的矩阵只渲声明槽，
                         // patch 传输说明与模块参数从未进过任何断言（调用写法与通道不匹配也测不出来）。
                         let block = tools.turn_block(&tools.face.declared, tools.face.with_modules);
-                        let text = if mode == ToolMode::Native {
+                        let text = if mode == ToolMode::Standard {
                             let decls = tool_decls(&tools.face);
                             assert!(!decls.list.is_empty(), "{}：原生声明不能为空", cell);
                             let mut text = decls

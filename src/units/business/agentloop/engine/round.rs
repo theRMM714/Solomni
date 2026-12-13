@@ -283,9 +283,7 @@ pub fn converse_with(
         };
         // 形态与工具声明面：由本成员的通道形态决定（envelope = 不声明，走手写信封；native = 声明本成员的工具）
         let (mode, decls) = match tools.as_deref_mut() {
-            Some(ctx)
-                if ctx.face.mode == crate::units::pure::registry_model::api::ToolMode::Native =>
-            {
+            Some(ctx) if ctx.face.mode.native_surface() => {
                 let mode = ctx.face.mode;
                 (mode, tool_decls(&ctx.face))
             }
@@ -450,15 +448,14 @@ pub fn converse_with(
                     Some((r.verb, r.text.clone(), false))
                 }
             };
-            let said: Option<(Verb, String, bool)> =
-                if mode == crate::units::pure::registry_model::api::ToolMode::Native {
-                    calls
-                        .iter()
-                        .find_map(|c| verb_of(&c.name).map(|v| (v, arg_text(&c.args_json), false)))
-                        .or_else(|| from_envelope(&reply))
-                } else {
-                    from_envelope(&reply)
-                };
+            let said: Option<(Verb, String, bool)> = if mode.native_surface() {
+                calls
+                    .iter()
+                    .find_map(|c| verb_of(&c.name).map(|v| (v, arg_text(&c.args_json), false)))
+                    .or_else(|| from_envelope(&reply))
+            } else {
+                from_envelope(&reply)
+            };
             if let Some((verb, text, degraded)) = said {
                 let has_line = !text.trim().is_empty() || !reasoning.trim().is_empty();
                 let text_msgs = if has_line {
@@ -553,7 +550,7 @@ pub fn converse_with(
         }
 
         // ── 原生通道：工具调用来自供应商的结构化槽位（不解析信封）──
-        if mode == crate::units::pure::registry_model::api::ToolMode::Native
+        if mode.native_surface()
             && let Some(ctx) = tools.as_deref_mut()
         {
             // ① 有原生调用：逐个执行，各成一条工具行；助手消息如实记下"它调了什么"（回放与下一轮都看得到）

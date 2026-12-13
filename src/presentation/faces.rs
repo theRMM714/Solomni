@@ -30,6 +30,10 @@ pub struct Faces {
     pub events: Arc<dyn EventFeed>,
     /// 目的：动作面：目录 + 分发（CLI 与 Web 共用同一份声明与同一处授权）。
     pub actions: Arc<dyn ActionOps + Send + Sync>,
+    /// 目的：内置工具声明表（宿主 `solomni tool` 的目录/参数与执行共用）。
+    pub book: crate::units::business::tools::api::ToolBook,
+    /// 目的：宿主工具门：人直接跑内置工具；与 agent 的内置执行面共用实现。
+    pub host_tools: Arc<dyn crate::units::business::runtime::api::HostToolOps + Send + Sync>,
     /// 目的：日志面：呈现层只经它埋点（**不持有端口对象**）。
     pub log: Arc<dyn LogOps + Send + Sync>,
     /// 目的：常驻服务的统一管理面（组合根注入的同一份，经核心手柄转发）。
@@ -58,6 +62,8 @@ impl Faces {
             modules: Arc::new(h.clone()),
             events: h.events(),
             actions: Arc::new(h.clone()),
+            book: h.book(),
+            host_tools: Arc::new(h.clone()),
             log: Arc::new(h.clone()),
             residents: Arc::clone(&h.residents),
             secrets: Arc::clone(&h.secrets),

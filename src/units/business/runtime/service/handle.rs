@@ -84,6 +84,11 @@ impl Handle {
         self.actor.call(f)
     }
 
+    /// 目的：内置工具声明表（只给呈现层的宿主工具门与目录用）。
+    pub(crate) fn book(&self) -> crate::units::business::tools::api::ToolBook {
+        self.book.clone()
+    }
+
     /// 目的：接上工具级确认：有交互前端（Web）在服务时才调，纯终端不调（生成线程不能空等一个没人回答的问题）。
     pub fn allow_tool_cards(&self) {
         self.interactive
@@ -245,5 +250,51 @@ impl crate::units::business::turn::turn::api::TurnHost for Handle {
         note: &str,
     ) -> Result<crate::units::business::turn::turn::api::Advance, String> {
         TurnOps::answer_card(self, sid, card, option, note)
+    }
+}
+
+impl crate::units::business::runtime::api::HostToolOps for Handle {
+    fn run_builtin(&self, id: &str, args_json: &str) -> Result<serde_json::Value, String> {
+        let cwd = std::env::current_dir().map_err(|e| format!("取当前目录失败：{}", e))?;
+        let mut args: serde_json::Value =
+            serde_json::from_str(args_json).map_err(|e| format!("参数不是 JSON 对象：{}", e))?;
+        // 人直接跑时路径可以相对 cwd；Bench 只收绝对路径，先在这里归一。
+        if let Some(obj) = args.as_object_mut() {
+            for key in ["path", "workspace"] {
+                if let Some(serde_json::Value::String(raw)) = obj.get_mut(key) {
+                    let p = std::path::PathBuf::from(&*raw);
+                    if !p.is_absolute() {
+                        *raw = cwd.join(p).to_string_lossy().to_string();
+                    }
+                }
+            }
+        }
+        let bench = crate::units::business::workbench::api::Bench {
+            work_name: "host".to_string(),
+            session: "host".to_string(),
+            agent: "host".to_string(),
+            shared: cwd.clone(),
+            private: cwd.clone(),
+            modules: Default::default(),
+            module_data: Default::default(),
+            scope: Default::default(),
+            path_codec: None,
+            filter_rules: cwd.join(".workignore"),
+            shared_writable: true,
+            module_access: Default::default(),
+        };
+        let recorded = self.tools.run_builtin(
+            &bench,
+            &self.book,
+            Default::default(),
+            None,
+            crate::units::business::tools::api::ResultBudget::full(),
+            id,
+            &serde_json::to_string(&args).map_err(|e| e.to_string())?,
+        );
+        Ok(serde_json::json!({
+            "ok": recorded.outcome.ok,
+            "output": recorded.outcome.output,
+        }))
     }
 }

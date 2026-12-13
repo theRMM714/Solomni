@@ -126,12 +126,11 @@ pub fn core_operation(
         .collect();
     let face_ids: Vec<String> = face_rows.iter().map(|(id, _)| id.to_string()).collect();
     // 声明面先备好：它被 opts 借走，**必须先于 opts 声明**（否则借用活得比它长）。
-    let decls: Vec<crate::units::business::llm::api::ToolDecl> =
-        if mode == crate::units::pure::registry_model::api::ToolMode::Native {
-            face_rows.iter().map(|(id, s)| s.decl(id)).collect()
-        } else {
-            Vec::new()
-        };
+    let decls: Vec<crate::units::business::llm::api::ToolDecl> = if mode.native_surface() {
+        face_rows.iter().map(|(id, s)| s.decl(id)).collect()
+    } else {
+        Vec::new()
+    };
     let mut opts = opts;
     if let Some(c) = cancel {
         opts.cancel = Some(crate::units::business::llm::api::cancel_flag(
@@ -265,21 +264,19 @@ pub fn core_operation(
             return Ok(payload);
         }
         // 没有目标调用：看它请求的是不是**该参与者位拿得到的只读核实工具**（read / grep）。
-        let calls: Vec<(String, String, String)> = if mode
-            == crate::units::pure::registry_model::api::ToolMode::Native
-            && !done.calls.is_empty()
-        {
-            done.calls
-                .iter()
-                .map(|c| (c.id.clone(), c.name.clone(), c.args_json.clone()))
-                .collect()
-        } else {
-            parsed
-                .tools
-                .iter()
-                .map(|t| (String::new(), t.name.clone(), t.args_json.clone()))
-                .collect()
-        };
+        let calls: Vec<(String, String, String)> =
+            if mode.native_surface() && !done.calls.is_empty() {
+                done.calls
+                    .iter()
+                    .map(|c| (c.id.clone(), c.name.clone(), c.args_json.clone()))
+                    .collect()
+            } else {
+                parsed
+                    .tools
+                    .iter()
+                    .map(|t| (String::new(), t.name.clone(), t.args_json.clone()))
+                    .collect()
+            };
         let ctx = match verify.as_deref_mut() {
             Some(c) => c,
             None => {

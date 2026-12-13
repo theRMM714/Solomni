@@ -579,7 +579,7 @@ pub(crate) fn core_operation_takes_a_native_structured_call() {
     let out = crate::units::business::agentloop::api::core_operation(
         &*test_tools_svc(),
         "plan",
-        crate::units::pure::registry_model::api::ToolMode::Native,
+        crate::units::pure::registry_model::api::ToolMode::Standard,
         &mut chat,
         &[crate::units::business::llm::api::Msg::user("出方案")],
         crate::units::business::llm::api::CompleteOpts::plain(false),

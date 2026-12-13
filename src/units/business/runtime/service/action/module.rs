@@ -116,9 +116,13 @@ impl Handle {
             module.private.as_deref(),
             work.as_deref(),
         );
-        // 独立模块调用没有会话可依：网络按关闭处理，围栏要照常装。
-        let net = false;
-        fence.net = crate::kernel::api::fence::NetPolicy::Off;
+        // 人直接调用：用户在场，网络按本机放行；agent 的独立调用（无会话）仍断网。
+        let net = matches!(caller, crate::units::business::runtime::api::Caller::User);
+        fence.net = if net {
+            crate::kernel::api::fence::NetPolicy::Public
+        } else {
+            crate::kernel::api::fence::NetPolicy::Off
+        };
         // 独立调用没有会话：给唯一 lease，跑完按它收尾（Windows 上才有独立的容器身份）。
         fence.lease = crate::kernel::api::fence::call_lease(&fence.tag);
         fence.extend_read_tree(host_plan.roots.iter().cloned());
@@ -131,7 +135,7 @@ impl Handle {
             &fence,
             &crate::kernel::api::fence::FenceRunPolicy {
                 require_fs: true,
-                require_net: !net,
+                require_net: net,
                 allow_degraded: false,
                 unfenced: false,
                 require_tree: false,

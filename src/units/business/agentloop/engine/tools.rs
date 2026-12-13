@@ -843,6 +843,10 @@ pub(crate) fn tool_decls(face: &ToolFace) -> ToolDecls {
             decls
                 .wire
                 .insert(wire_name.clone(), (Some(id.clone()), tool.clone()));
+            // canonical id 也认：native 的线上名只是传输编码；模型偶尔写点号也能落回同一工具。
+            decls
+                .wire
+                .insert(format!("{}.{}", id, tool), (Some(id.clone()), tool.clone()));
             let decl = match mt.books.get(tool) {
                 Some(schema) => schema.decl(&wire_name),
                 // 没声明参数：如实说明参数由工具自己解释（不编 schema）
@@ -874,6 +878,9 @@ pub(crate) fn tool_decls(face: &ToolFace) -> ToolDecls {
             decls
                 .wire
                 .insert(wire_name.clone(), (Some(id.clone()), tool.clone()));
+            decls
+                .wire
+                .insert(format!("{}.{}", id, tool), (Some(id.clone()), tool.clone()));
             let op = &mt.services[tool];
             decls.list.push(crate::units::business::llm::api::ToolDecl {
                 name: wire_name.clone(),
@@ -900,13 +907,25 @@ pub(crate) fn available_tools(face: &ToolFace) -> String {
     let mut list: Vec<String> = Vec::new();
     for (id, mt) in &face.modules {
         for name in mt.commands.keys().chain(mt.services.keys()) {
-            let q = format!("{}.{}", id, name);
-            if face.allowed.contains(&q) {
-                list.push(q);
+            let canonical = format!("{}.{}", id, name);
+            if face.allowed.contains(&canonical) {
+                // 原生线上名不收点：错误回执列**模型真正能发的名字**；信封列 canonical id。
+                let label = if face.mode.native_surface() {
+                    format!("{}_{}", id, name)
+                } else {
+                    canonical
+                };
+                if !list.contains(&label) {
+                    list.push(label);
+                }
             }
         }
     }
-    list.extend(face.allowed.iter().cloned());
+    for id in face.allowed.iter().filter(|id| !id.contains('.')) {
+        if !list.contains(id) {
+            list.push(id.clone());
+        }
+    }
     list.join("、")
 }
 
@@ -1037,11 +1056,40 @@ pub(crate) fn dispatch_external(
             ctx.face.modules.keys().next().cloned().unwrap_or_default()
         }
         None => {
-            let why = format!(
-                "工具 {} 没有指明所属模块（本 agent 有多个模块，核心不替你猜），请在信封里写 module",
-                inv.name
-            );
-            return (String::new(), deny(&ctx.face, why));
+            // canonical id（module.tool）先拆一次；裸名只在**恰好一个**模块声明它时采用。
+            let split = inv.name.split_once('.').filter(|(m, t)| {
+                ctx.face
+                    .modules
+                    .get(*m)
+                    .is_some_and(|mt| mt.commands.contains_key(*t) || mt.services.contains_key(*t))
+            });
+            if let Some((m, _)) = split {
+                m.to_string()
+            } else {
+                let hits: Vec<&String> = ctx
+                    .face
+                    .modules
+                    .iter()
+                    .filter(|(_, mt)| {
+                        mt.commands.contains_key(&inv.name) || mt.services.contains_key(&inv.name)
+                    })
+                    .map(|(id, _)| id)
+                    .collect();
+                match hits.as_slice() {
+                    [one] => (*one).clone(),
+                    [] => {
+                        let why = format!("没有工具 {}（本回合工具面里没有它）", inv.name);
+                        return (String::new(), deny(&ctx.face, why));
+                    }
+                    _ => {
+                        let why = format!(
+                            "工具 {} 在多个模块里同名，核心不替你猜：请用 <module>.<tool> 指定",
+                            inv.name
+                        );
+                        return (String::new(), deny(&ctx.face, why));
+                    }
+                }
+            }
         }
     };
     let Some(mt) = ctx.face.modules.get(&module) else {
