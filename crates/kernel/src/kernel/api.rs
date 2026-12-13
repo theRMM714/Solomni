@@ -6,6 +6,7 @@
 pub mod actor;
 pub mod admit;
 pub mod clock;
+pub mod control;
 pub mod crypto;
 pub mod env;
 pub mod fence;

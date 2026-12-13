@@ -16,18 +16,18 @@ flowchart RL
   K_usecase["usecase · 用例<br/>9 个单元"]
   K_mechanism["mechanism · 状态与机制<br/>23 个单元"]
   K_pure["pure · 纯<br/>8 个单元"]
-  K_mechanism -->|"149 处 / 41 对"| K_pure
+  K_mechanism -->|"152 处 / 41 对"| K_pure
   K_usecase -->|"144 处 / 22 对"| K_pure
   K_usecase -->|"662 处 / 88 对"| K_mechanism
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
-| mechanism · 状态与机制 | pure · 纯 | 41 | 149 |
+| mechanism · 状态与机制 | pure · 纯 | 41 | 152 |
 | usecase · 用例 | pure · 纯 | 22 | 144 |
 | usecase · 用例 | mechanism · 状态与机制 | 88 | 662 |
 
-> 3 种跨种类边、151 对单元、955 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨种类边、151 对单元、958 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-kinds -->
 
 ## 二、同种类：没有先后，只有不成环
@@ -38,13 +38,13 @@ flowchart RL
 | 种类 | 从 | 到 | 引用处 |
 | --- | --- | --- | --- |
 | mechanism · 状态与机制 | `agentloop` | `llm` | 43 |
-| mechanism · 状态与机制 | `agentloop` | `tools` | 37 |
+| mechanism · 状态与机制 | `agentloop` | `tools` | 38 |
 | mechanism · 状态与机制 | `agentloop` | `transcript` | 33 |
 | mechanism · 状态与机制 | `agentloop` | `workbench` | 26 |
 | mechanism · 状态与机制 | `agentloop` | `prompt` | 21 |
 | mechanism · 状态与机制 | `tools` | `workbench` | 20 |
 | mechanism · 状态与机制 | `workspace` | `workbench` | 20 |
-| mechanism · 状态与机制 | `agentloop` | `sandbox` | 18 |
+| mechanism · 状态与机制 | `agentloop` | `sandbox` | 19 |
 | mechanism · 状态与机制 | `vm` | `sandbox` | 18 |
 | mechanism · 状态与机制 | `versions` | `workbench` | 14 |
 | mechanism · 状态与机制 | `agentloop` | `session_model` | 13 |
@@ -229,8 +229,8 @@ flowchart RL
 | `work` | `content` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `work` | `prompt` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `work` | `tools` | usecase · 用例 → mechanism · 状态与机制 | 1 |
-| `agentloop` | `tool_names` | mechanism · 状态与机制 → pure · 纯 | 27 |
-| `agentloop` | `registry_model` | mechanism · 状态与机制 → pure · 纯 | 21 |
+| `agentloop` | `tool_names` | mechanism · 状态与机制 → pure · 纯 | 28 |
+| `agentloop` | `registry_model` | mechanism · 状态与机制 → pure · 纯 | 23 |
 | `catalog` | `registry_model` | mechanism · 状态与机制 → pure · 纯 | 17 |
 | `sandbox` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 7 |
 | `catalog` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 5 |

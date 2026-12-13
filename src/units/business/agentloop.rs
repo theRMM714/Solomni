@@ -4,5 +4,6 @@
 //! 联动：会话单元装配并驱动它；turn / work / collab / runtime 经 `api.rs` 取运行时事实；契约见 docs/agentloop/README.md。
 
 pub mod api;
+pub(crate) mod detail;
 pub mod domain;
 pub mod engine;
