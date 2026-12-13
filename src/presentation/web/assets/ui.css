@@ -29,12 +29,12 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
 /* ---- 按钮 ---- */
 .btn {
   display: inline-flex; align-items: center; justify-content: center;
-  gap: var(--sp-2); min-height: 36px;
+  gap: var(--sp-2); min-height: var(--h-control);
   border: 1px solid var(--color-border);
   background: var(--color-surface-2);
   color: var(--color-text);
   border-radius: var(--r-2);
-  padding: var(--sp-2) var(--sp-4);
+  padding: var(--sp-1) var(--sp-3);
   cursor: pointer;
   font: inherit;
   line-height: var(--lh-snug);
@@ -99,18 +99,20 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
 /* ---- 表单控件 ---- */
 .field-input {
   width: 100%;
+  min-height: var(--h-control);
   background: var(--color-surface-2);
   border: 1px solid var(--color-border);
   border-radius: var(--r-1);
   color: var(--color-text);
-  padding: var(--sp-2) var(--sp-3);
+  padding: var(--sp-1) var(--sp-2);
   font: inherit; font-size: var(--fs-base);
+  line-height: var(--lh-snug);
   transition: border-color var(--dur-fast) var(--ease-out);
 }
 .field-input:focus { border-color: var(--color-accent); }
-textarea.field-input { resize: vertical; min-height: 64px; }
+textarea.field-input { resize: vertical; min-height: 72px; padding: var(--sp-2); }
 select.field-input { cursor: pointer; }
-.chk { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-base); cursor: pointer; }
+.chk { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-s); line-height: var(--lh-snug); cursor: pointer; }
 .chk input { box-sizing: border-box; width: 16px; height: 16px; flex: none; margin: 0.25em 0 0; accent-color: var(--color-accent); }
 .chk-text { display: flex; flex-direction: column; gap: 2px; line-height: var(--lh-snug); }
 .chk-note { color: var(--color-text-dim); font-size: var(--fs-s); line-height: var(--lh-base); }
@@ -284,7 +286,8 @@ select.field-input { cursor: pointer; }
     border-color var(--dur-fast) var(--ease-out);
 }
 .help-btn:hover { color: var(--color-accent); border-color: var(--color-accent); }
-.help-btn .ui-icon { width: 0.68em; height: 0.68em; }
+/* 圆框与按钮尺寸不变，只把里面的感叹号放大到看得清。 */
+.help-btn .ui-icon { width: 0.9em; height: 0.9em; }
 .help-body { display: flex; flex-direction: column; gap: var(--sp-2); max-width: 44ch; }
 .help-text { margin: 0; color: var(--color-text); font-size: var(--fs-s); line-height: var(--lh-base); }
 .detail { display: flex; flex-direction: column; gap: var(--sp-1); }

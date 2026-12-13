@@ -6,11 +6,11 @@
 import { settingsCopy } from './copy.js';
 
 let doc, state, api, ui, app;
-let icon, btn, busyButton, textInput, field, numberInput, areaInput, selectInput, syncSelect, checkbox, emptyHint;
+let icon, btn, busyButton, textInput, field, numberInput, areaInput, selectInput, syncSelect, checkbox, checkRow, emptyHint;
 /** 挂载：把本功能的入口登记到 app；跨功能调用一律经 app 晚绑定。 */
 export function mount(root, deps) {
   ({ doc, state, api, ui, app } = deps);
-  ({ icon, btn, busyButton, textInput, field, numberInput, areaInput, selectInput, syncSelect, checkbox, emptyHint } = ui);
+  ({ icon, btn, busyButton, textInput, field, numberInput, areaInput, selectInput, syncSelect, checkbox, checkRow, emptyHint } = ui);
   Object.assign(root, { providersPage, thinkingTagsEditor, thinkingMapEditor, modelsPage, coreModelBlock, settingsForm, parseSettingLines, collectSettings, saveSettings, SETTINGS_PAGES, choiceModal });
 }
 /* ---------- 设置①：供应商登记（录入 / 修改 / 删除） ---------- */
@@ -194,14 +194,11 @@ function thinkingMapEditor() {
   addRow.className = 'wf-inline';
   const add = btn('+ 添加映射', 'mod-add');
   addRow.appendChild(add);
-  const hint = ui.detail(settingsCopy.thinkingMapping);
   const defSel = selectInput([{ value: '', label: '（不指定：随供应商默认）' }], '');
-  const defaultField = field('思考默认档（只能选已映射的档）', defSel);
-  const defHint = ui.hint('不指定 = 随供应商默认；会话没选档时用它。');
+  const defaultField = field('思考默认档', defSel, settingsCopy.thinkingDefault);
   mapping.appendChild(rowsBox);
   mapping.appendChild(empty);
   mapping.appendChild(addRow);
-  mapping.appendChild(hint);
 
   const rows = [];
   const catalog = () => app.thinkingLevels();
@@ -355,7 +352,7 @@ function thinkingMapEditor() {
   }
 
   setSpec({ default: null, levels: {} });
-  return { mapping, defaultField, defaultHint: defHint, setSpec, refresh, read };
+  return { mapping, defaultField, setSpec, refresh, read };
 }
 
 /* ---------- 设置②：模型登记（录入 / 修改 / 删除 + 供应商模型发现） ---------- */
@@ -365,16 +362,17 @@ function modelsPage(c, coreBody) {
     const coreWrap = coreBody || doc.createElement('div');
     const idIn = textInput('id');
     const nameIn = textInput('展示名');
-    const apiIn = textInput('api_model（真正发给供应商的串）');
+    const apiIn = textInput('真正发给供应商的模型串');
     const providerSel = selectInput(state.providers.map((p) => ({ value: p.id, label: p.id })), null);
-    const noteIn = textInput('note（能力说明）');
+    const noteIn = textInput('能力说明');
     // 上下文窗口：0 / 留空 = 用户不填；自动压缩按 128K 兜底（见后端 DEFAULT_CONTEXT_TOKENS）。
-    const ctxIn = numberInput('上下文窗口（tokens，0 或留空 = 不填；自动压缩按 128K 兜底）', 0, 0, 2000000);
+    const ctxIn = numberInput('上下文窗口', 0, 0, 2000000,
+      { unit: 'tokens', help: settingsCopy.modelContext });
     // 工具调用形态：标准 / 仅 shell 都保存前实测；手写信封显式选择，不测试。
     const toolsSel = selectInput([
-      { value: 'standard', label: '标准：原生工具调用（保存前实测）' },
-      { value: 'shell-only', label: '仅 shell：其余工具走 CLI（保存前实测）' },
-      { value: 'envelope', label: '手写信封：JSON 工具调用（不测试）' },
+      { value: 'standard', label: '标准' },
+      { value: 'shell-only', label: '仅 shell' },
+      { value: 'envelope', label: '手写信封' },
     ], 'standard');
     // 思考强度：一行 = 左选档位、右填映射值；默认档只能从已映射的档里选。
     const thinkEditor = thinkingMapEditor();
@@ -546,19 +544,18 @@ function modelsPage(c, coreBody) {
     const form = doc.createElement('div'); form.className = 'form-col';
     form.appendChild(field('id', idIn));
     form.appendChild(field('展示名', nameIn));
-    form.appendChild(field('api_model', apiIn));
+    form.appendChild(field('api_model', apiIn, settingsCopy.modelApi));
     form.appendChild(field('供应商', providerSel));
-    form.appendChild(field('note', noteIn));
+    form.appendChild(field('note', noteIn, settingsCopy.modelNote));
     // numberInput 返回 { input, wrap }，而 wrap **已经带标签**——直接把 wrap 挂上去
     //（传对象给 field 会让 appendChild 抛异常，整个表单就建不起来）。
     form.appendChild(ctxIn.wrap);
-    form.appendChild(field('工具调用', toolsSel));
-    form.appendChild(field('思考档位映射（可选）', thinkEditor.mapping));
+    form.appendChild(field('工具调用', toolsSel, settingsCopy.modelTools));
+    form.appendChild(field('思考档位映射', thinkEditor.mapping, settingsCopy.thinkingMapping));
     form.appendChild(thinkEditor.defaultField);
-    form.appendChild(thinkEditor.defaultHint);
     form.appendChild(save);
     c.body.appendChild(form);
-    const discTitle = doc.createElement('div'); discTitle.className = 'wf-label'; discTitle.textContent = '从供应商获取模型（点选填入 api_model）';
+    const discTitle = doc.createElement('div'); discTitle.className = 'form-sec-title'; discTitle.textContent = '从供应商获取模型';
     c.body.appendChild(discTitle);
     c.body.appendChild(discWrap);
 }
@@ -578,19 +575,23 @@ function coreModelBlock(c, subscribe) {
       } catch (e) { c.setMsg(e.message, true); }
     };
     if (!state.models.length) c.body.appendChild(emptyHint('（未登记模型，先到「模型登记」添加）'));
-    c.body.appendChild(field('核心 AI 使用的模型', sel));
+    c.body.appendChild(field('核心 AI 默认模型', sel));
     c.body.appendChild(save);
 }
 
 /* ---------- 设置④：基本设置 ---------- */
 /// 设置 1–4 页共用的控件：一次建全，切页只切显示——保存是全量写，不能因为没建过某页丢改动。
 function settingsForm() {
-  const stream = checkbox('流式传输', state.settings.streaming, '供应商逐片返回，边收边显示');
-  const cot = checkbox('思维链显示', state.settings.show_reasoning, '每条回答下的思维链，默认折叠、点击展开');
-  const to = numberInput('等待首个响应的超时（秒）', state.settings.llm_timeout_secs, 10, 3600);
-  const remind = numberInput('一轮内最多提醒几次', state.settings.discuss_remind_cap, 0, 20);
-  const pct = numberInput('上下文用到百分之多少就压缩', state.settings.compact_at_percent, 0, 100);
-  const keep = numberInput('压缩时至少保留最近内容（占模型窗口 %）', state.settings.compact_keep_percent, 0, 100);
+  const stream = checkRow('流式传输', state.settings.streaming, settingsCopy.streaming);
+  const cot = checkRow('思维链显示', state.settings.show_reasoning, settingsCopy.reasoning);
+  const to = numberInput('首响应超时', state.settings.llm_timeout_secs, 10, 3600,
+    { unit: '秒', help: settingsCopy.firstResponseTimeout });
+  const remind = numberInput('提醒次数上限', state.settings.discuss_remind_cap, 0, 20,
+    { unit: '次', help: settingsCopy.remindCap });
+  const pct = numberInput('自动压缩阈值', state.settings.compact_at_percent, 0, 100,
+    { unit: '%', help: settingsCopy.compactAt });
+  const keep = numberInput('压缩保留比例', state.settings.compact_keep_percent, 0, 100,
+    { unit: '%', help: settingsCopy.compactKeep });
   const compactModels = [{ value: '', label: '默认（会话同模型）' }].concat(
     (state.models || []).map((m) => ({
       value: m.id,
@@ -601,37 +602,50 @@ function settingsForm() {
     compactModels.push({ value: state.settings.compact_model, label: state.settings.compact_model + '（登记处已无此模型）' });
   }
   const compactModel = selectInput(compactModels, state.settings.compact_model || '');
-  const promptHistory = numberInput('保留最近几次请求记录（0 = 关闭并清空）', state.settings.prompt_history == null ? 5 : state.settings.prompt_history, 0, 50);
-  const guests = numberInput('虚拟机档同时最多几台', state.settings.max_guests, 0, 64);
+  const promptHistory = numberInput('请求记录保留条数', state.settings.prompt_history == null ? 5 : state.settings.prompt_history, 0, 50,
+    { unit: '条', help: settingsCopy.promptHistory });
+  const guests = numberInput('虚拟机并发上限', state.settings.max_guests, 0, 64,
+    { unit: '台', help: settingsCopy.guestLimits });
   const lim = state.settings.limits || {};
-  const outbound = numberInput('出站请求并发上限（0 = 不限制）', lim.outbound == null ? 8 : lim.outbound, 0, 64);
-  const outboundBg = numberInput('其中后台最多占几个（0 = 不限制）', lim.outbound_background == null ? 2 : lim.outbound_background, 0, 64);
-  const processes = numberInput('一次性进程并发上限（0 = 不限制）', lim.processes == null ? 8 : lim.processes, 0, 64);
-  const perOwner = numberInput('单个 owner 最多占几个进程（0 = 不限制）', lim.processes_per_owner == null ? 4 : lim.processes_per_owner, 0, 64);
-  const loopback = numberInput('回环同时在飞请求上限（0 = 不限制）', lim.loopback == null ? 16 : lim.loopback, 0, 256);
+  const outbound = numberInput('出站请求并发上限', lim.outbound == null ? 8 : lim.outbound, 0, 64,
+    { help: settingsCopy.ioOutbound });
+  const outboundBg = numberInput('后台进程数量限制', lim.outbound_background == null ? 2 : lim.outbound_background, 0, 64,
+    { help: settingsCopy.ioBackground });
+  const processes = numberInput('进程并发上限', lim.processes == null ? 8 : lim.processes, 0, 64,
+    { help: settingsCopy.ioProcesses });
+  const perOwner = numberInput('单个 owner 进程占用数', lim.processes_per_owner == null ? 4 : lim.processes_per_owner, 0, 64,
+    { help: settingsCopy.ioOwner });
+  const loopback = numberInput('回环请求并发上限', lim.loopback == null ? 16 : lim.loopback, 0, 256,
+    { help: settingsCopy.ioLoopback });
   // 外部工具：登记值可写、留空 = 按项目内补齐的那份自动发现（与自检同一份解析，界面不另算）。
   const toolPath = (label, value) => {
-    const input = textInput('留空 = 用项目内补齐的那份（自动发现）');
+    const input = textInput('留空 = 自动发现项目内补齐的那份');
     input.value = value || '';
     return { input, wrap: field(label, input, settingsCopy.externalTools) };
   };
-  const qemuPath = toolPath('QEMU 可执行文件（绝对路径，或相对安装根）', state.settings.qemu_path);
-  const virtiofsdPath = toolPath('共享档 helper：virtiofsd（Linux / macOS）', state.settings.virtiofsd_path);
-  const smbdPath = toolPath('共享档 helper：smbd（Windows）', state.settings.smbd_path);
+  const qemuPath = toolPath('QEMU 可执行文件', state.settings.qemu_path);
+  const virtiofsdPath = toolPath('共享档 helper：virtiofsd', state.settings.virtiofsd_path);
+  const smbdPath = toolPath('共享档 helper：smbd', state.settings.smbd_path);
   const sb = state.settings.sandbox || {};
   const machine = sb.machine || {};
   // 思考等级目录：标签即档位，顺序即界面顺序。模型登记只能引用这里的标签。
   const thinkLevels = thinkingTagsEditor(app.thinkingLevels());
   // 沙箱策略按会话选；这里只剩「这台机器允许写目录 ACL」这一项机器授权。
-  const writeAcl = checkbox('允许 Windows 写本机目录 ACL', !!(machine.windows && machine.windows.write_acl), '只影响 Windows 的容器围栏；保存后立即生效，机器级预授在后台补齐');
+  const writeAcl = checkRow('允许 Windows 写本机目录 ACL', !!(machine.windows && machine.windows.write_acl), settingsCopy.aclScope);
   const st = state.settings.storage || {};
-  const stPeriodic = checkbox('启用全局周期回收', st.periodic_gc !== false, '关掉只停周期；构建前 headroom 始终启用');
-  const stInterval = numberInput('全局自动回收间隔（分钟，至少 15）', st.gc_interval_minutes == null ? 15 : st.gc_interval_minutes, 15, 10080);
-  const stCap = numberInput('可回收缓存总预算（GiB；0 = 按磁盘 10%）', st.cache_cap_gib == null ? 20 : st.cache_cap_gib, 0, 4096);
-  const stKeep = numberInput('超过多少天未使用可回收（0 = 不按龄）', st.cache_keep_days == null ? 30 : st.cache_keep_days, 0, 3650);
-  const stVolume = numberInput('新构建缓存卷大小（GiB）', st.build_volume_gib == null ? 16 : st.build_volume_gib, 1, 1024);
-  const stFree = numberInput('宿主最低剩余空间（GiB）', st.min_free_gib == null ? 2 : st.min_free_gib, 0, 1024);
-  const stLog = numberInput('日志保留天数（0 = 不按龄）', st.log_keep_days == null ? 14 : st.log_keep_days, 0, 3650);
+  const stPeriodic = checkRow('启用全局周期回收', st.periodic_gc !== false, settingsCopy.storagePeriodic);
+  const stInterval = numberInput('全局自动回收间隔', st.gc_interval_minutes == null ? 15 : st.gc_interval_minutes, 15, 10080,
+    { unit: '分钟', help: settingsCopy.storageGcInterval });
+  const stCap = numberInput('可回收缓存总预算', st.cache_cap_gib == null ? 20 : st.cache_cap_gib, 0, 4096,
+    { unit: 'GiB', help: settingsCopy.storageBudget });
+  const stKeep = numberInput('缓存保留天数', st.cache_keep_days == null ? 30 : st.cache_keep_days, 0, 3650,
+    { unit: '天', help: settingsCopy.storageKeepDays });
+  const stVolume = numberInput('构建缓存卷大小', st.build_volume_gib == null ? 16 : st.build_volume_gib, 1, 1024,
+    { unit: 'GiB', help: settingsCopy.storageVolume });
+  const stFree = numberInput('宿主最低剩余空间', st.min_free_gib == null ? 2 : st.min_free_gib, 0, 1024,
+    { unit: 'GiB', help: settingsCopy.storageMinFree });
+  const stLog = numberInput('日志保留天数', st.log_keep_days == null ? 14 : st.log_keep_days, 0, 3650,
+    { unit: '天', help: settingsCopy.storageLogDays });
   return { stream, cot, to, remind, pct, keep, compactModel, promptHistory, guests, outbound, outboundBg, processes, perOwner, loopback, qemuPath, virtiofsdPath, smbdPath, thinkLevels, writeAcl, stPeriodic, stInterval, stCap, stKeep, stVolume, stFree, stLog };
 }
 

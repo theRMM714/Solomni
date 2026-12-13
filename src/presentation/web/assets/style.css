@@ -98,19 +98,19 @@ body {
 }
 
 /* ---- 转录流 ---- */
-.stream { flex: 1; overflow-y: auto; padding: var(--sp-5) var(--sp-4) var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-5); }
+.stream { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-5) var(--sp-4) var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-5); }
 /* 定稿容器与流式容器：display:contents 让它们不参与布局，
  * 子节点仍是 .stream 这个 flex 容器的直接项目（对齐与间距保持原样）。 */
 .stream-done, .stream-live { display: contents; }
 /* ---- 回合：一次触发到收尾（用户发言 / 派发行 / 轮次行开启，到下一行触发为止） ---- */
-/* 回合是折叠与滚动的单位：头行常显，内容是自己的滚动区——阅读时滚动条在这一回合内部，
- * 而不是把整页转录挤成一条页面级滚动条。展开的回合按 flex 均分剩余高度、各自内滚，
- * 折叠的回合只占头行（外加它自己最后一条助手正文）的高度。 */
+/* 回合是折叠的单位，不是滚动的单位：#stream 是转录唯一的滚动容器。
+ * 折叠只留头行 + 该回合最后一条助手正文；展开就按内容自然高度铺开，整条转录共用一条滚动条。
+ * 这样「折叠回合的末条正文很长」不会再挤掉后面展开回合的高度（旧版每个回合各自内滚，
+ * 展开回合会被压成 0 高、只剩头行）。 */
 .loop {
-  display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0;
+  display: flex; flex-direction: column; flex: none;
   width: 100%; max-width: var(--w-read); margin: 0 auto;
 }
-.loop.collapsed { flex: 0 0 auto; }
 /* 回合之间的分界：一条细线，一眼能看出「到上一轮了」。
  * 只画在下一个回合头顶，不额外占高度，折叠 / 展开混排时边界也不会糊。 */
 .loop + .loop { border-top: 1px solid var(--color-border); padding-top: var(--sp-3); }
@@ -128,10 +128,9 @@ body {
 .loop.collapsed .loop-toggle .ui-icon { transform: rotate(-90deg); }
 .loop-body {
   display: flex; flex-direction: column; gap: var(--sp-5);
-  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  flex: none;
   padding: 2px 0 var(--sp-2);
 }
-.loop.collapsed .loop-body { flex: 0 0 auto; overflow: visible; }
 /* 折叠回合露在外面的"末条"只该是一句话：那一轮的头行（身份 / 折叠箭头）与它自己的思维链 / 工具组都省掉
  * ——回合头已经交代了是谁、几次回复、几个工具，再露一遍是把同一件事说两次。 */
 .loop.collapsed .loop-body .turn > .turn-head { display: none; }
@@ -217,7 +216,7 @@ body {
 /* ---- 回到底部浮标（跟随锁存解除时钉在流式区右下角） ---- */
 .jump-bottom {
   position: sticky; bottom: var(--sp-4); z-index: 2;
-  align-self: flex-end; display: inline-flex; align-items: center; gap: var(--sp-1);
+  flex: none; align-self: flex-end; display: inline-flex; align-items: center; gap: var(--sp-1);
   height: 32px; padding: 0 var(--sp-3); margin-top: calc(var(--sp-4) * -1);
   border: 1px solid var(--color-border-strong); border-radius: var(--r-pill);
   background: var(--color-surface-3); color: var(--color-text);
@@ -460,27 +459,45 @@ body {
 }
 
 .wf-field, .form-col { display: flex; flex-direction: column; gap: var(--sp-2); }
-/* 设置 / 向导表单：左标签列 + 右控件列。说明文字挂在标题列下方，控件始终与标题同一行起点。 */
+/* 设置 / 向导表单：左标签列 + 右控件列。标签列宽、行距、控件宽度上限全站同一口径（走令牌）。 */
 .wf-field:has(> .wf-label) {
-  display: grid; grid-template-columns: 240px minmax(0, 1fr);
-  column-gap: var(--sp-5); row-gap: var(--sp-1); align-items: center;
+  display: grid; grid-template-columns: var(--w-label) minmax(0, 1fr);
+  column-gap: var(--sp-4); row-gap: var(--sp-1); align-items: center;
 }
-/* 多行输入不参与行内居中：标签顶对齐，视线才不会被拉到大段空白中间。 */
-.wf-field:has(> .wf-label):has(textarea) { align-items: start; }
+/* 多行 / 复合编辑件不参与行内居中：标签顶对齐，视线才不会被拉到大段空白中间。 */
+.wf-field:has(> .wf-label):has(textarea),
+.wf-field:has(> .wf-label):has(.chip-list),
+.wf-field:has(> .wf-label):has(.tag-editor),
+.wf-field:has(> .wf-label):has(.think-editor),
+.wf-field:has(> .wf-label):has(.cfg-log),
+.wf-field:has(> .wf-label):has(.storage-report) { align-items: start; }
 .wf-field:has(> .wf-label) > .wf-label {
   grid-column: 1; grid-row: 1;
   display: flex; align-items: center; gap: var(--sp-2);
-  font-size: var(--fs-base); color: var(--color-text); line-height: var(--lh-snug);
+  font-size: var(--fs-s); color: var(--color-text); line-height: var(--lh-snug);
 }
+.wf-label-text { min-width: 0; }
 .wf-field:has(> .wf-label) > .wf-lead {
   grid-column: 2; grid-row: 2; margin: 0;
   color: var(--color-text-dim); font-size: var(--fs-s); line-height: var(--lh-base);
 }
 .wf-field:has(> .wf-label) > :not(.wf-label):not(.wf-lead) { grid-column: 2; }
 .wf-field:has(> .wf-label) > .detail-safety { grid-column: 1 / -1; }
-.wf-field > input.field-input[type="number"] { max-width: 160px; }
-.wf-field > select.field-input { max-width: 360px; }
+/* 控件按类型收敛尺寸：数字窄、下拉定宽、文本铺满控件列；不再同一个表单里高矮胖瘦各一套。 */
+.wf-field > input.field-input[type="number"],
+.wf-field > .wf-unit > input.field-input[type="number"] { max-width: var(--w-num); }
+.wf-field > select.field-input { max-width: var(--w-select); }
+/* 数字 + 单位：单位贴在输入框后，一起占控件列，不写进标签括号。 */
+.wf-unit { display: inline-flex; align-items: center; gap: var(--sp-2); width: fit-content; max-width: 100%; }
+.wf-unit > .field-input { width: var(--w-num); max-width: var(--w-num); }
+.wf-unit-suffix { flex: none; color: var(--color-text-dim); font-size: var(--fs-s); white-space: nowrap; }
 .wf-label, .wf-hint { font-size: var(--fs-s); color: var(--color-text-dim); }
+/* 勾选 / 单选的文字行与多选组：帮助图标在文字前，整组按行换行。 */
+.chk-line { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.wf-checks { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
+/* 开关行：左标签 + 右勾选（与其它字段同一两列几何，标签文字只出现一次）。 */
+.chk-only { min-height: var(--h-control); align-items: center; }
+.chk-only .field-check { width: 18px; height: 18px; margin: 0; }
 /* 标签比控件小一档、加粗：与说明同色时靠字重分主次，扫读才不糊成一块。 */
 .wf-field > .wf-label { font-size: var(--fs-s); font-weight: 600; color: var(--color-text); }
 .wf-inline { display: flex; gap: var(--sp-2); align-items: center; }
@@ -503,8 +520,14 @@ body {
   font-size: var(--fs-s); font-weight: 600; color: var(--color-text);
 }
 .settings-page > .form-sec-title:first-child { border-top: none; padding-top: 0; margin-top: 0; }
+/* 没有标签列的输出块（旁注 / 状态日志 / 存储报告）与控件列左缘对齐，各页不再一会儿贴左一会儿缩进。 */
 @media (min-width: 721px) {
-  .modal-body > .wf-hint { margin-left: calc(240px + var(--sp-5)); }
+  .modal-body > .wf-hint,
+  .settings-page > .cfg-hint,
+  .settings-page > .cfg-log,
+  .settings-page > .storage-report,
+  .settings-page > .wf-hint,
+  .settings-page > .chk { margin-left: calc(var(--w-label) + var(--sp-4)); }
 }
 @media (max-width: 720px) {
   .wf-field:has(> .wf-label), .wf-field:has(> .wf-label):has(textarea) {
@@ -571,15 +594,55 @@ body {
   font-size: var(--fs-s); color: var(--color-text-dim); text-align: center;
   white-space: pre-wrap; line-height: var(--lh-base);
 }
-.svc-sec { display: flex; flex-direction: column; gap: 8px; }
-.svc-title { font-weight: 600; font-size: var(--fs-s); }
-.svc-run { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 6px; }
-.svc-name { font-size: var(--fs-s); color: var(--color-text-dim); word-break: break-all; }
-.svc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.svc-state { font-size: var(--fs-s); color: var(--color-text-dim); }
-.svc-out { margin: 0; font-size: var(--fs-s); white-space: pre-wrap; word-break: break-all; color: var(--color-text-dim); }
-.svc-out:empty { display: none; }
 
+/* ---- 模块与服务卡片：设置中心「模块与服务」页 ---- */
+/* 一个模块一张卡：头行（名字 + 一句话 + 开关 / 配置）、弱化说明、服务子行；待信任卡片同形 + 警示描边。 */
+.mod-card {
+  display: flex; flex-direction: column; gap: var(--sp-2);
+  background: var(--color-surface-2); border: 1px solid var(--color-border);
+  border-radius: var(--r-2); padding: var(--sp-3) var(--sp-4);
+}
+.mod-card.is-warn { border-color: var(--color-warn-line); background: var(--color-warn-weak); }
+.mod-card-head { display: flex; align-items: flex-start; gap: var(--sp-3); }
+.mod-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mod-card-title { font-weight: 600; font-size: var(--fs-base); word-break: break-all; }
+.mod-card-brief { font-size: var(--fs-s); color: var(--color-text-dim); }
+.mod-card-acts { display: flex; align-items: center; gap: var(--sp-2); flex: none; }
+.mod-card-meta { display: flex; flex-direction: column; gap: 2px; }
+.mod-card-note { font-size: var(--fs-s); color: var(--color-text-dim); word-break: break-word; }
+.mod-card-note .link-btn { margin-left: var(--sp-2); }
+.mod-card-sub, .mod-svc-empty { font-size: var(--fs-s); color: var(--color-text-dim); }
+.mod-svc-list { display: flex; flex-direction: column; gap: var(--sp-1); padding-left: var(--sp-3); border-left: 2px solid var(--color-border); }
+.mod-svc-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.mod-svc-name { font-size: var(--fs-s); color: var(--color-text-dim); word-break: break-all; }
+/* 左右滑动开关：真按钮（role=switch），轨道 36x20 + 圆钮 16；开 = accent，关 = surface-3。 */
+.mod-switch {
+  display: inline-flex; align-items: center; gap: var(--sp-1); flex: none;
+  padding: 0; background: none; border: none; cursor: pointer;
+  color: var(--color-text-dim); font: inherit; font-size: var(--fs-xs);
+}
+.mod-switch-track {
+  position: relative; flex: none; width: 36px; height: 20px;
+  background: var(--color-surface-3); border: 1px solid var(--color-border); border-radius: var(--r-pill);
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.mod-switch-knob {
+  position: absolute; top: 1px; left: 1px; width: 16px; height: 16px;
+  background: var(--color-text-dim); border-radius: 50%;
+  transition: transform var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+.mod-switch.is-on .mod-switch-track { background: var(--color-accent); border-color: var(--color-accent); }
+.mod-switch.is-on .mod-switch-knob { background: var(--color-accent-contrast); transform: translateX(16px); }
+.mod-switch:hover .mod-switch-track { border-color: var(--color-border-strong); }
+.mod-switch.is-sm .mod-switch-track { width: 30px; height: 18px; }
+.mod-switch.is-sm .mod-switch-knob { width: 14px; height: 14px; }
+.mod-switch.is-sm.is-on .mod-switch-knob { transform: translateX(12px); }
+.mod-cfg { display: flex; flex-direction: column; gap: var(--sp-3); }
+.mod-cfg-status { margin-right: auto; }
+@media (max-width: 700px) {
+  .mod-card-head { flex-wrap: wrap; }
+  .mod-card-acts { width: 100%; justify-content: flex-end; }
+}
 .reg-core { color: var(--color-ok); font-size: var(--fs-s); border: 1px solid var(--color-ok); border-radius: 4px; padding: 0 4px; margin-left: 6px; }
 .link-btn { background: none; border: none; color: var(--color-text-dim); cursor: pointer; font-size: var(--fs-s); padding: 0; }
 .link-btn:hover { color: var(--color-accent); }
@@ -608,7 +671,7 @@ body {
 
 /* 只读落点块（会话向导里的工作区 / 工作台）：像输入框但不可改——落点由工作区决定。 */
 .wf-static {
-  display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 6px 10px;
+  display: flex; align-items: center; gap: 8px; min-height: var(--h-control); padding: var(--sp-1) var(--sp-2);
   background: var(--color-surface-2); border: 1px solid var(--color-border); border-radius: var(--r-1);
   font-size: var(--fs-s); min-width: 0; overflow-wrap: anywhere;
 }

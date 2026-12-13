@@ -1,8 +1,8 @@
 /* 目的：定稿的「一轮」气泡（正文 / 思维链 / 工具组）、包住它们的「回合」容器，与只追加的增量渲染。
  * 管：buildTurn / appendFinalRow / placePart / renderDone，回合的建、挂、折叠（openLoop / applyLoop / syncLoops / syncLoopHead），
  *   以及 DOM 归属（boxes.owner 等）。
- * 不管：不吸收事件、不做整帧策略、不处理裁决卡、不管滚动锁存（见 ./events.js、./cards.js、./stream.js）。
- * 联动：行部件来自 ./parts.js，纯映射来自 ./model.js；回合体的滚动事件转手给 stream.js（boxes.onLoopScroll）。 */
+ * 不管：不吸收事件、不做整帧策略、不处理裁决卡、不管滚动锁存与浮标（见 ./events.js、./cards.js、./stream.js）。
+ * 联动：行部件来自 ./parts.js，纯映射来自 ./model.js；滚动只有 #stream 一条（见 ./stream.js）。 */
 
 import { boxes } from './dom.js';
 import { turnWorthy, turnKey, turnText, turnReasoning, loopStarts, bodyPart, loopsOf } from './model.js';
@@ -17,7 +17,7 @@ let g, doc, state, ui, app;
 /* 定稿渲染分两层：
  *   回合（section.loop）= 一次触发到收尾（用户发言 / 派发行 / 讨论轮次行开启，直到下一行触发）；
  *   轮（article.turn）= 一次模型回复（同 reply 的正文 / 思维链 / 工具行）。
- * 回合是折叠与滚动的单位：折叠只留回合头 + 该回合最后一条助手正文，展开时内容在自己的滚动区里滚。
+ * 回合是折叠的单位（滚动整块交给 #stream）：折叠只留回合头 + 该回合最后一条助手正文。
  * 增量：只处理 s.lines 里还没渲染过的尾部；同一 reply 的后续行只重建这一轮（折叠状态按 key 恢复）。
  * 整帧重建只发生在：切会话、重置/回档、思维链开关、会话说明变化、渲染计数倒退。 */
 
@@ -126,7 +126,7 @@ function buildTurn(group, s) {
 /* ---------- 回合：一次触发到收尾 ----------
  * 结构：section.loop
  *          div.loop-head（chevron + 谁 + 次数 + 折叠时的末条预览）
- *          div.loop-body（这一回合的全部行与气泡，也是真正的滚动容器）
+ *          div.loop-body（这一回合的全部行与气泡，按内容自然高度排布；滚动只有 #stream）
  * 折叠只把**子节点**挂 .hidden，回合头永远在；未写过折叠状态的回合里，
  *   最新那个展开、其余折叠（打开历史会话就只剩各回合的头与末条）。 */
 
@@ -161,16 +161,9 @@ function openLoop(head, s) {
 
   const lp = {
     key, node: el, head: headEl, toggle, who, meta, preview, body,
-    parts: [], replies: new Set(), tools: 0, tail: null, jump: null, open: true,
+    parts: [], replies: new Set(), tools: 0, tail: null, open: true,
   };
-  // 浮标归回合：滚动条在回合体里，浮标也得在同一个滚动容器里才贴得住底。
-  lp.jump = boxes.makeJump ? boxes.makeJump(lp) : null;
-  if (lp.jump) body.appendChild(lp.jump);
   toggle.onclick = () => setLoopOpen(lp, s);
-  // 回合体是滚动容器，锁存只由它自己的 scroll 事件推进（scroll 不冒泡，故按节点挂）。
-  if (body.addEventListener) {
-    body.addEventListener('scroll', () => { if (boxes.onLoopScroll) boxes.onLoopScroll(lp); }, { passive: true });
-  }
   boxes.loops.push(lp);
   boxes.done.appendChild(el);
   boxes.doneState.loop = lp;
@@ -191,7 +184,7 @@ function tailNodeOf(lp) {
 }
 
 /// 折叠时真正要显隐的节点：流式容器是 display:contents，得逐个看它里面的块；
-/// 打字指示与浮标不参与（各自的显隐另有规矩）。
+/// 打字指示不参与（它的显隐另有规矩）。
 function contentNodes(lp) {
   const out = [];
   for (const c of lp.body.children) {
@@ -200,7 +193,6 @@ function contentNodes(lp) {
       continue;
     }
     if (boxes.typing && c === boxes.typing) continue;
-    if (c === lp.jump) continue;
     out.push(c);
   }
   return out;
@@ -227,7 +219,6 @@ function applyLoop(lp, s, isNewest) {
     const show = open || (keep !== null && n === keep);
     n.classList[show ? 'remove' : 'add']('hidden');
   }
-  if (!open && lp.jump) lp.jump.classList.add('hidden');
 }
 
 /// 折叠状态下给头行补一句**这一回合从哪儿开始**（触发行的正文），展开时由 CSS 收起。
@@ -246,10 +237,10 @@ function syncLoopHead(lp) {
   lp.preview.textContent = text.replace(/\s+/g, ' ').slice(0, 64);
 }
 
-/// 定稿内容进回合体：必须排在流式块 / 打字指示 / 浮标之前——它们才是这一回合的尾巴。
+/// 定稿内容进回合体：必须排在流式块 / 打字指示之前——它们才是这一回合的尾巴。
 function insertInLoop(lp, node) {
   let tail = null;
-  for (const n of [boxes.live, boxes.typing, lp.jump]) {
+  for (const n of [boxes.live, boxes.typing]) {
     if (n && n.parentNode === lp.body) { tail = n; break; }
   }
   if (tail && lp.body.insertBefore) lp.body.insertBefore(node, tail);
@@ -259,12 +250,9 @@ function insertInLoop(lp, node) {
 /// 流式块与打字指示跟着"当前回合"走：新回合开始时把它们搬进新回合体。
 function adoptTail(lp) {
   if (!lp) return;
-  for (const n of [boxes.live, boxes.typing]) {
-    if (!n || n.parentNode === lp.body) continue;
-    // 浮标永远压在回合体最底下（sticky 靠它自己的流内位置），流式块与打字指示排在它前面。
-    if (lp.jump && lp.jump.parentNode === lp.body && lp.body.insertBefore) lp.body.insertBefore(n, lp.jump);
-    else lp.body.appendChild(n);
-  }
+  // 打字指示永远排在流式块之后：先搬流式块，再搬打字指示。
+  if (boxes.live && boxes.live.parentNode !== lp.body) lp.body.appendChild(boxes.live);
+  if (boxes.typing && boxes.typing.parentNode !== lp.body) lp.body.appendChild(boxes.typing);
 }
 
 function appendFinalRow(l, s, lp) {
@@ -321,20 +309,22 @@ function placePart(l, s) {
   lp.tail = bodyPart(l) ? turn.node : null;
 }
 
+/// 画定稿行。返回 true 表示这一步把定稿容器整帧重建了（调用方据此恢复 #stream 的滚动位置）。
 function renderDone(s, full) {
-  if (!boxes.done) return;
+  if (!boxes.done) return false;
   const note = sessionNote(s);
   const noteText = note ? note.textContent : '';
   const show = !!state.settings.show_reasoning;
   const bad = full || !!s.forceFull || boxes.doneState.owner !== s.sid || boxes.doneState.count > s.lines.length
     || boxes.doneState.show !== show || boxes.doneState.note !== noteText;
+  let rebuilt = false;
   if (bad) {
     s.forceFull = false;
     boxes.done.innerHTML = '';
     boxes.loops = [];
     boxes.doneState = { owner: s.sid, count: 0, show, note: noteText, last: null, loop: null };
     if (note) boxes.done.appendChild(note);
-    // 整帧：按回合一次画完（键取自触发行的 id，折叠状态与滚动位置按它恢复）。
+    // 整帧：按回合一次画完（键取自触发行的 id，折叠状态按它恢复；#stream 的滚动位置由调用方恢复）。
     for (const lp of loopsOf(s.lines)) {
       const handle = openLoop(lp, s);
       // placePart 逐行落位时已经把"末条助手正文"记在回合上（末行不是正文就是 null），这里不再重算。
@@ -342,12 +332,14 @@ function renderDone(s, full) {
       syncLoopHead(handle);
     }
     boxes.doneState.count = s.lines.length;
+    rebuilt = true;
   } else if (boxes.doneState.count < s.lines.length) {
     for (const l of s.lines.slice(boxes.doneState.count)) placePart(l, s);
     boxes.doneState.count = s.lines.length;
   }
   adoptTail(boxes.doneState.loop);
   flushScroll(s);
+  return rebuilt;
 }
 
 /// 每帧收尾：最新回合之外一律按"没写过就折叠"，最新回合按"没写过就展开"。

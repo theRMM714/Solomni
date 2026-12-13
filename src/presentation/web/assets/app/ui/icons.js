@@ -21,7 +21,9 @@ export const ICONS = {
   check: '<path d="m5 13 4 4L19 7"/>',
   alert: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',
   // 说明图标的字形：只有感叹号，圆框由 .help-btn 的边框画（与 info 的双圆不重复）。
-  bang: '<path d="M12 7v6M12 17h.01"/>',
+  // 笔画占满 24 视框的纵向中线，缩小到 0.82em 后仍然清楚（帮助按钮的整体尺寸不变）。
+  bang: '<rect x="10.5" y="4" width="3" height="9.5" rx="1.5" fill="currentColor" stroke="none"/>' +
+    '<circle cx="12" cy="17.6" r="1.8" fill="currentColor" stroke="none"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
   'folder-plus': '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 11v6M9 14h6"/>',

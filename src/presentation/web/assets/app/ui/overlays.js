@@ -62,10 +62,10 @@ export function createOverlays(dom, icons) {
     const opts = o || {};
     const wrap = el('div', 'detail');
     const line = el('div', 'detail-line');
-    if (opts.lead) line.appendChild(el('p', 'detail-lead', opts.lead));
     if (opts.detail) {
       line.appendChild(help({ lead: opts.lead, detail: opts.detail, label: opts.helpLabel || '说明' }));
     }
+    if (opts.lead) line.appendChild(el('p', 'detail-lead', opts.lead));
     if (line.children.length) wrap.appendChild(line);
     if (opts.safety) {
       wrap.appendChild(el('p', 'detail-safety' + (opts.safetyKind ? ' ' + opts.safetyKind : ''), opts.safety));

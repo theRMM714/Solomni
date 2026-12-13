@@ -13,11 +13,14 @@ export function mount(root, deps) {
   ({ field } = ui);
   Object.assign(root, { buildGeneratePage, buildSandboxPage, buildResourcesPage });
 }
-/// 分区标题：把一页的字段分成可扫的几组，组间画一条细线。
-function secTitle(text) {
+/// 分区标题：把一页的字段分成可扫的几组，组间画一条细线；说明挂在标题前的帮助图标里。
+function secTitle(text, helpCopy) {
   const h = doc.createElement('div');
   h.className = 'form-sec-title';
-  h.textContent = text;
+  if (helpCopy && helpCopy.detail) h.appendChild(ui.help(helpCopy));
+  const label = doc.createElement('span');
+  label.textContent = text;
+  h.appendChild(label);
   return h;
 }
 
@@ -28,18 +31,17 @@ function buildGeneratePage(c, f) {
   c.body.appendChild(f.cot.wrap);
   c.body.appendChild(field('思考等级', f.thinkLevels.node, settingsCopy.thinkingLevels));
   c.body.appendChild(secTitle('上下文与压缩'));
-  c.body.appendChild(ui.attachHelp(f.to.wrap, settingsCopy.firstResponseTimeout));
-  c.body.appendChild(ui.attachHelp(f.remind.wrap, settingsCopy.remindCap));
-  c.body.appendChild(ui.attachHelp(f.pct.wrap, settingsCopy.compactAt));
-  c.body.appendChild(ui.attachHelp(f.keep.wrap, settingsCopy.compactKeep));
+  c.body.appendChild(f.to.wrap);
+  c.body.appendChild(f.remind.wrap);
+  c.body.appendChild(f.pct.wrap);
+  c.body.appendChild(f.keep.wrap);
   c.body.appendChild(field('压缩用模型', f.compactModel, settingsCopy.compactModel));
-  c.body.appendChild(ui.attachHelp(f.promptHistory.wrap, settingsCopy.promptHistory));
+  c.body.appendChild(f.promptHistory.wrap);
 }
 
 /// 2 页：沙箱围栏。策略在创建会话时选（本机围栏 / 无沙箱 / 客机），这里只剩机器级授权。
 function buildSandboxPage(c, f) {
-  c.body.appendChild(ui.detail(settingsCopy.sandboxHard));
-  c.body.appendChild(secTitle('Windows 容器'));
+  c.body.appendChild(secTitle('Windows 容器', settingsCopy.sandboxHard));
   c.body.appendChild(f.writeAcl.wrap);
   c.body.appendChild(ui.detail(settingsCopy.windowsAcl));
 }
@@ -84,29 +86,24 @@ function admissionStatus() {
 /// 4 页：资源与进程。
 function buildResourcesPage(c, f) {
   c.body.appendChild(secTitle('虚拟机'));
-  c.body.appendChild(ui.attachHelp(f.guests.wrap, settingsCopy.guestLimits));
-  c.body.appendChild(secTitle('并发准入'));
-  c.body.appendChild(ui.detail(settingsCopy.ioLimits));
+  c.body.appendChild(f.guests.wrap);
+  c.body.appendChild(secTitle('并发准入', settingsCopy.ioLimits));
   c.body.appendChild(f.outbound.wrap);
   c.body.appendChild(f.outboundBg.wrap);
   c.body.appendChild(f.processes.wrap);
   c.body.appendChild(f.perOwner.wrap);
   c.body.appendChild(f.loopback.wrap);
-  c.body.appendChild(admissionStatus());
-  c.body.appendChild(secTitle('外部工具'));
+  c.body.appendChild(field('准入状态', admissionStatus()));
+  c.body.appendChild(secTitle('外部工具', settingsCopy.externalTools));
   c.body.appendChild(f.qemuPath.wrap);
   c.body.appendChild(f.virtiofsdPath.wrap);
   c.body.appendChild(f.smbdPath.wrap);
-  c.body.appendChild(toolStatusBox());
+  c.body.appendChild(field('实际路径', toolStatusBox()));
   c.body.appendChild(secTitle('进程'));
-  const title = doc.createElement('div');
-  title.className = 'wf-label';
-  title.textContent = '现在在跑什么';
   const box = doc.createElement('div');
   box.className = 'cfg-log';
   box.textContent = '读取中…';
-  c.body.appendChild(title);
-  c.body.appendChild(box);
+  c.body.appendChild(field('在跑进程', box));
   api('GET', '/api/processes').then((r) => {
     const list = (r && r.procs) || [];
     box.textContent = list.length ? list.map((p) =>

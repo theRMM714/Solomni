@@ -13,8 +13,9 @@ const dom = createDom(window);
 const { el } = dom;
 const icons = createIcons(dom);
 const { btn, busyButton, iconButton, statusChip } = createButtons(dom, icons);
-const { field, textInput, selectInput, checkbox, radio, hint, emptyHint } = createForms(dom);
-const { fold, menu, toast, popover, detail } = createOverlays(dom, icons);
+const overlays = createOverlays(dom, icons);
+const { fold, menu, toast, popover, detail } = overlays;
+const { field, textInput, numberInput, selectInput, checkbox, radio, hint, emptyHint } = createForms(dom, overlays, icons);
 
 const root = document.querySelector('#gallery');
 
@@ -82,8 +83,13 @@ const colors = [
   const s = section('表单', '标签在上，说明在下；焦点只换边框色。');
   s.appendChild(field('工作名称', textInput('必填，会话落盘目录名')));
   s.appendChild(field('执行档位', selectInput([{ value: 'host', label: '本机档' }, { value: 'vm', label: '虚拟机档' }], 'host')));
+  // 帮助图标在标签文字之前；单位跟在输入框后面，不写进标签括号。
+  s.appendChild(numberInput('首响应超时', 300, 10, 3600, { unit: '秒', help: { detail: '等第一个响应的预算，不是整次流的总时长。' } }).wrap);
+  s.appendChild(numberInput('可回收缓存总预算', 20, 0, 4096, { unit: 'GiB', help: { detail: '只约束可回收缓存，不约束会话与虚拟根。' } }).wrap);
+  s.appendChild(field('压缩保留比例', textInput('15'), { lead: '首层说明只留做决定需要的一句话。', detail: '原理、影响范围与边界条件收进这里；帮助图标在标签前面。' }));
   const row = el('div', 'gal-row');
   row.appendChild(checkbox('流式传输', true));
+  row.appendChild(checkbox('启用全局周期回收', true, '', { detail: '关掉只停周期；构建前 headroom 始终启用。' }).wrap);
   const r = radio('本机档（脚本在宿主上跑）', true, 'gal-tier');
   row.appendChild(r.wrap);
   s.appendChild(row);

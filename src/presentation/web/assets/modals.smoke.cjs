@@ -257,7 +257,7 @@ if (!loadErrors.length) {
     const page = openPage("generate");
     const nums = inputsIn(page).filter((i) => i.type === "number");
     const text = walk(page, []).map((n) => String(n.textContent || "")).join(" ");
-    return nums.length >= 4 && text.indexOf("压缩用模型") >= 0 && text.indexOf("至少保留") >= 0;
+    return nums.length >= 4 && text.indexOf("压缩用模型") >= 0 && text.indexOf("压缩保留比例") >= 0;
   });
   // ②之二 思考等级目录在生成页：默认四档是标签（后端 settings.thinking 是权威）。
   check("设置中心：生成页含思考等级标签", () => {
@@ -331,8 +331,9 @@ if (!loadErrors.length) {
     const page = openPage("resources");
     const nums = inputsIn(page).filter((i) => i.type === "number");
     const nodes = walk(page, []);
-    const title = nodes.find((n) => n.className === "wf-label" && n.textContent === "现在在跑什么");
-    const admit = nodes.find((n) => n.className === "form-sec-title" && n.textContent === "并发准入");
+    const title = nodes.find((n) => n.className === "wf-label-text" && n.textContent === "在跑进程");
+    const admit = nodes.find((n) => n.className === "form-sec-title" &&
+      (n.children || []).some((c) => String(c.textContent) === "并发准入"));
     const logs = nodes.filter((n) => n.className === "cfg-log");
     return nums.length >= 6 && !!title && !!admit && logs.length >= 1;
   });
@@ -413,9 +414,13 @@ if (!loadErrors.length) {
   check("设置中心：沙箱页只剩机器授权（策略在创建会话时选）", () => {
     vm.runInNewContext("openSettingsHub('generate')", sandbox);
     const page = openPage("sandbox");
-    const text = walk(page, []).map((n) => String(n.textContent || "")).join(" ");
+    const nodes = walk(page, []);
+    const text = nodes.map((n) => String(n.textContent || "")).join(" ");
     const ids = vm.runInNewContext("SETTINGS_PAGES.map((p) => p.id)", sandbox);
-    const hit = text.indexOf("创建会话时必选") >= 0 && text.indexOf("允许 Windows 写本机目录 ACL") >= 0
+    // 策略说明收进标题前的帮助图标；页面上只剩机器授权这一项。
+    const helpOnTitle = nodes.some((n) => n.className === "form-sec-title" &&
+      (n.children || []).some((c) => String(c.className) === "help-btn"));
+    const hit = helpOnTitle && text.indexOf("允许 Windows 写本机目录 ACL") >= 0
       && text.indexOf("网络围栏") < 0 && ids.indexOf("permissions") < 0;
     return hit;
   });
@@ -478,11 +483,13 @@ if (!loadErrors.length) {
     );
     return optionValues(roots.get("#modal-root")).indexOf("m3") >= 0;
   });
-  check("模型表单说明 0 = 不填且自动压缩按 128K 兜底", () => {
+  check("模型表单：上下文窗口用 tokens 后缀、说明进帮助图标", () => {
     vm.runInNewContext("openSettingsHub('models')", sandbox);
     const body = roots.get("#modal-root").children[0].children[0].children[1];
-    const text = walk(body, []).map((n) => String(n.textContent || "")).join(" ");
-    return text.indexOf("0 或留空 = 不填") >= 0 && text.indexOf("128K") >= 0;
+    const nodes = walk(body, []);
+    const label = nodes.find((n) => n.className === "wf-label-text" && n.textContent === "上下文窗口");
+    const unit = nodes.find((n) => n.className === "wf-unit-suffix" && n.textContent === "tokens");
+    return !!label && !!unit && nodes.some((n) => n.className === "help-btn");
   });
   // ③ 回合分隔行要可见：解析成系统分隔行，而不是 who=标签、text 为空的空行。
   check("回合分隔行解析成系统行", () => {
@@ -564,7 +571,7 @@ if (!loadErrors.length) {
     const page = openPage("models");
     const core = walk(page, []).find((n) => String(n.className) === "settings-core");
     const save = core && walk(core, []).find((n) => n.tagName === "BUTTON" && n.textContent === "保存");
-    const label = core && walk(core, []).find((n) => n.className === "wf-label" && n.textContent === "核心 AI 使用的模型");
+    const label = core && walk(core, []).find((n) => n.className === "wf-label-text" && n.textContent === "核心 AI 默认模型");
     const css = fs.readFileSync(path.join(__dirname, "style.css"), "utf8");
     const rule = (css.match(/\.settings-core\s*\{[^}]*\}/) || [""])[0];
     const spaced = /display:\s*flex/.test(rule) && /flex-direction:\s*column/.test(rule) &&

@@ -78,9 +78,9 @@ check("折叠体在 .fold-body", (fold.children[1] || {}).className === "fold-bo
 const det = ui.detail({ lead: "第一层", detail: "第二层", safety: "不可逆" });
 check("分层说明：首层 + 安全文案", det.children.length === 2, String(det.children.length));
 const detLine = det.children[0] || { children: [] };
-check("分层说明：首层文字", (detLine.children[0] || {}).textContent === "第一层");
-const helpBtn = detLine.children[1] || {};
+const helpBtn = detLine.children[0] || {};
 check("说明按钮是圆框感叹号", helpBtn.className === "help-btn" && helpBtn.ariaLabel === "说明", helpBtn.className);
+check("分层说明：说明按钮在最前、首层文字在后", (detLine.children[1] || {}).textContent === "第一层");
 helpBtn._h.click[0]({ preventDefault() {}, stopPropagation() {} });
 const helpPop = menuRoot.children[0] || { children: [] };
 check("点说明开小卡片", String(helpPop.className).indexOf("popover") === 0);
@@ -194,9 +194,16 @@ check("忙态复位", b.disabled === false && !b.classes.has("busy") && b.textCo
 const ti = ui.textInput("名字", "password");
 check("文本输入", ti.tagName === "INPUT" && ti.className === "field-input" && ti.placeholder === "名字" && ti.type === "password" && ti.autocomplete === "off");
 const fd = ui.field("名字", ti);
-check("字段 = 标签 + 输入", fd.className === "wf-field" && fd.children[0].className === "wf-label" && fd.children[0].textContent === "名字" && fd.children[1] === ti);
+const fdLabelText = (fd.children[0] || { children: [] }).children[0] || {};
+check("字段 = 标签 + 输入", fd.className === "wf-field" && fd.children[0].className === "wf-label" && fdLabelText.className === "wf-label-text" && fdLabelText.textContent === "名字" && fd.children[1] === ti);
+const fdHelp = ui.field("超时", ti, { detail: "说明文字" });
+const fdLabel = fdHelp.children[0] || { children: [] };
+check("帮助图标在标签文字之前", (fdLabel.children[0] || {}).className === "help-btn" && (fdLabel.children[1] || {}).textContent === "超时");
 const num = ui.numberInput("超时（秒）", 300, 10, 3600);
 check("数字输入返回 {input, wrap}", num.input.type === "number" && num.input.min === "10" && num.input.max === "3600" && num.input.value === "300" && num.wrap.className === "wf-field");
+const numUnit = ui.numberInput("预算", 20, 0, 99, { unit: "GiB" });
+const unitBox = numUnit.wrap.children[1] || { children: [] };
+check("数字输入带单位后缀", unitBox.className === "wf-unit" && unitBox.children[0] === numUnit.input && (unitBox.children[1] || {}).textContent === "GiB");
 check("数字输入空值", ui.numberInput("x", null, 0, 1).input.value === "");
 const ta = ui.areaInput("需求");
 check("多行输入", ta.tagName === "TEXTAREA" && ta.rows === 3 && ta.placeholder === "需求");
@@ -206,7 +213,16 @@ check("下拉换选项保留选中", ui.syncSelect(sel, [{ value: "c", label: "�
 check("下拉选中值消失退回第一个", ui.syncSelect(sel, [{ value: "d", label: "丁" }], "zz") === "d");
 check("下拉空选项", ui.syncSelect(sel, [], "x") === "");
 const cb = ui.checkbox("流式", true);
-check("勾选框", cb.wrap.tagName === "LABEL" && cb.wrap.className === "chk" && cb.box.type === "checkbox" && cb.box.checked === true && cb.wrap.children[1].textContent === "流式");
+const cbLine = ((cb.wrap.children[1] || { children: [] }).children[0] || { children: [] });
+const cbLabel = (cbLine.children || []).find((c) => c.className === "chk-label") || {};
+check("勾选框", cb.wrap.tagName === "LABEL" && cb.wrap.className === "chk" && cb.box.type === "checkbox" && cb.box.checked === true && cbLabel.textContent === "流式");
+const cbHelp = ui.checkbox("流式", true, "", { detail: "勾选说明" });
+const cbHelpLine = ((cbHelp.wrap.children[1] || { children: [] }).children[0] || { children: [] });
+check("勾选帮助图标在文字之前", (cbHelpLine.children[0] || {}).className === "help-btn");
+const cr = ui.checkRow("流式", true, { detail: "开关说明" });
+check("开关行：左标签 + 右勾选", cr.wrap.className === "wf-field" && cr.box.type === "checkbox" &&
+  (cr.wrap.children[1] || {}).className === "chk chk-only" &&
+  ((cr.wrap.children[0] || { children: [] }).children[0] || {}).className === "help-btn");
 const rd = ui.radio("虚拟机档", false, "tier", true);
 check("单选", rd.box.type === "radio" && rd.box.name === "tier" && rd.box.checked === false && rd.box.disabled === true);
 const eh = ui.emptyHint("还没有模型");

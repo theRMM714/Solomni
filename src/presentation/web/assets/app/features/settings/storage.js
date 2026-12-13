@@ -6,18 +6,18 @@
 import { settingsCopy } from './copy.js';
 
 let g, doc, api, ui, app;
-let btn;
+let btn, field;
 /** 挂载：把本功能的入口登记到 app；跨功能调用一律经 app 晚绑定。 */
 export function mount(root, deps) {
   ({ g, doc, api, ui, app } = deps);
-  ({ btn } = ui);
+  ({ btn, field } = ui);
   Object.assign(root, { buildStoragePage, renderStorage, cleanStorage, resetGuest });
 }
 /// 5 页：存储空间（盘点 + 回收 + 显式清理 + 策略）。
 function buildStoragePage(c, f) {
   c.body.appendChild(f.stPeriodic.wrap);
   c.body.appendChild(f.stInterval.wrap);
-  c.body.appendChild(ui.attachHelp(f.stCap.wrap, settingsCopy.storageBudget));
+  c.body.appendChild(f.stCap.wrap);
   c.body.appendChild(f.stKeep.wrap);
   c.body.appendChild(f.stVolume.wrap);
   c.body.appendChild(f.stFree.wrap);
@@ -26,7 +26,7 @@ function buildStoragePage(c, f) {
   const box = doc.createElement('div');
   box.className = 'storage-report';
   box.textContent = '读取中…';
-  c.body.appendChild(box);
+  c.body.appendChild(field('存储现状', box));
   const refresh = async () => {
     try {
       const r = await api('GET', '/api/storage');
