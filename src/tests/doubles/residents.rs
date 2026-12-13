@@ -277,7 +277,9 @@ pub(crate) fn member_with_service_tools(
     crate::units::business::agentloop::domain::member_tools::MemberTools {
         face: crate::units::business::agentloop::api::ToolFace {
             mode: crate::units::pure::registry_model::api::ToolMode::Envelope,
-            modules,
+            full_allowed: Vec::new(),
+            full_declared: Vec::new(),
+modules,
             bench: sb.clone(),
             tools_this_turn: test_prompts()
                 .text(crate::units::business::prompt::api::Segment::ToolsThisTurn)

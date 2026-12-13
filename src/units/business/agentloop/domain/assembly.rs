@@ -200,18 +200,19 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
         policy: bench_policy.clone(),
         workspace_params: &spec.workspace.params,
     });
-    // shell-only：原生面只留 shell；模块、内置文件面、核心自有工具与常驻服务全部走 CLI 门。
+    // shell-only：原生声明/放行只留 shell；模块表与核心 handler 保留给 CLI 门（full_* 记完整面）。
+    let full_allowed = seat.allowed.clone();
+    let full_declared = seat.declared.clone();
     if spec.mode == ToolMode::ShellOnly {
         let only_shell = |id: &String| crate::units::pure::tool_names::api::is_exec(id);
         seat.allowed.retain(only_shell);
         seat.declared.retain(only_shell);
-        seat.modules.clear();
-        seat.with_modules = false;
-        seat.handlers.clear();
     }
     MemberTools {
         face: ToolFace {
             mode: spec.mode,
+            full_allowed,
+            full_declared,
             modules: seat.modules,
             bench: sb.clone(),
             tools_this_turn: ports.prompt.text(Segment::ToolsThisTurn).to_string(),

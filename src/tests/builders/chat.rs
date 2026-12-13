@@ -275,7 +275,9 @@ pub(crate) fn native_member(
         tools: Some(MemberTools {
             face: crate::units::business::agentloop::api::ToolFace {
                 mode: crate::units::pure::registry_model::api::ToolMode::Standard,
-                loop_id: "standard".to_string(),
+                full_allowed: Vec::new(),
+                full_declared: Vec::new(),
+loop_id: "standard".to_string(),
                 role: "solo".to_string(),
                 modules,
                 bench: sb.clone(),
