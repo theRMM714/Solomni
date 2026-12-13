@@ -42,6 +42,8 @@ fn demo_config() -> ConfigDecl {
     let mut base = field("base_url", ConfigType::String);
     base.validate = Some("url".to_string());
     base.default = Some(json!("https://api.deepseek.com"));
+    let mut endpoint = field("endpoint", ConfigType::String);
+    endpoint.validate = Some("url".to_string());
     let mut token = field("token", ConfigType::String);
     token.secret = true;
     token.env = "DEMO_TOKEN".to_string();
@@ -56,7 +58,7 @@ fn demo_config() -> ConfigDecl {
             key: "general".to_string(),
             label: "常规".to_string(),
             desc: String::new(),
-            fields: vec![provider, retries, base, token, keys],
+            fields: vec![provider, retries, base, endpoint, token, keys],
         }],
     }
 }
@@ -195,5 +197,52 @@ fn module_without_config_is_an_error() {
         mods.config_values("plain")
             .unwrap_err()
             .contains("没有声明配置")
+    );
+}
+
+#[test]
+fn empty_optional_values_clear_overrides_and_fall_back() {
+    let (mods, dir) = demo("empty");
+    let mut set = BTreeMap::new();
+    set.insert("endpoint".to_string(), json!("https://search.example/v1"));
+    mods.save_config("demo", &set).expect("先写入覆盖");
+    let file: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("config.json")).expect("落盘"))
+            .expect("JSON");
+    assert_eq!(
+        file["values"]["endpoint"],
+        json!("https://search.example/v1")
+    );
+
+    // 空串 = 清除覆盖；没有缺省就回到未设置。
+    let mut clear = BTreeMap::new();
+    clear.insert("endpoint".to_string(), json!("  "));
+    mods.save_config("demo", &clear).expect("空值可保存");
+    assert_eq!(
+        mods.config_values("demo").expect("合并").get("endpoint"),
+        None
+    );
+    let text = std::fs::read_to_string(dir.join("config.json")).expect("落盘");
+    assert!(!text.contains("endpoint"), "空值不该落盘：{}", text);
+
+    // 有缺省：清掉覆盖后回落缺省，而不是存一个空串。
+    let mut set_base = BTreeMap::new();
+    set_base.insert("base_url".to_string(), json!("https://mirror.example"));
+    mods.save_config("demo", &set_base).expect("写入地址覆盖");
+    let mut clear_base = BTreeMap::new();
+    clear_base.insert("base_url".to_string(), json!(""));
+    mods.save_config("demo", &clear_base).expect("空地址可保存");
+    assert_eq!(
+        mods.config_values("demo").expect("合并").get("base_url"),
+        Some(&json!("https://api.deepseek.com"))
+    );
+
+    // 未知字段不能因为“值为空”被静默吞掉。
+    let mut unknown = BTreeMap::new();
+    unknown.insert("nope".to_string(), json!(""));
+    assert!(
+        mods.save_config("demo", &unknown)
+            .unwrap_err()
+            .contains("没有声明字段")
     );
 }

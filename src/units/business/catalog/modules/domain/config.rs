@@ -566,6 +566,10 @@ pub fn check_value(field: &ConfigField, value: &Value) -> Result<(), String> {
             let Some(s) = value.as_str() else {
                 return Err(format!("config 字段 {} 需要一个字符串", field.key));
             };
+            // 空串 = 未设置：保存路径会清掉覆盖，读取路径由 merge_values 跳过；这里不再拿它去撞 URL 校验。
+            if s.trim().is_empty() {
+                return Ok(());
+            }
             if field.validate.as_deref() == Some("url") {
                 check_url(&field.key, s)?;
             }
@@ -651,6 +655,20 @@ pub fn check_value(field: &ConfigField, value: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// 目的：可选字段的“空”形态——全空白 string、空 list、空多选 enum。
+/// 约束：空值 = 未设置；保存时清掉覆盖，读取时回落缺省。秘密字段由隐秘通道处理，不走这里。
+pub(crate) fn is_unset(field: &ConfigField, value: &Value) -> bool {
+    if field.secret {
+        return false;
+    }
+    match field.ty {
+        ConfigType::String => value.as_str().is_some_and(|s| s.trim().is_empty()),
+        ConfigType::List => value.as_array().is_some_and(|a| a.is_empty()),
+        ConfigType::Enum if field.multiple => value.as_array().is_some_and(|a| a.is_empty()),
+        _ => false,
+    }
+}
+
 fn check_bounds(field: &ConfigField, n: f64) -> Result<(), String> {
     if let Some(lo) = field.min
         && n < lo
@@ -707,6 +725,9 @@ pub fn merge_values(
                 "config 字段 {} 是秘密字段：不能写进 config.json",
                 key
             ));
+        }
+        if is_unset(field, value) {
+            continue;
         }
         check_value(field, value)?;
         values.insert(key.clone(), value.clone());

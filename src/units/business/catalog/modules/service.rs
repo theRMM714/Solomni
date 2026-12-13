@@ -5,7 +5,7 @@
 
 use crate::units::business::catalog::modules::api::{Modules, Roster};
 use crate::units::business::catalog::modules::domain::config::{
-    ConfigDecl, declared_values, merge_values, strip_defaults,
+    ConfigDecl, declared_values, is_unset, merge_values, strip_defaults,
 };
 use crate::units::business::catalog::modules::domain::state::EnabledState;
 use crate::units::business::catalog::modules::domain::trust::ModuleTrust;
@@ -151,7 +151,16 @@ impl Modules for ModulesService {
         let current = self.config_store.load(&dir)?.unwrap_or_default();
         let mut patch = declared_values(&decl, &current);
         for (key, value) in values {
-            patch.insert(key.clone(), value.clone());
+            // 空值 = 清除这一项覆盖（不是把 "" 写进文件）：随后 merge 回落缺省 / 变成未设置。
+            // 未知字段照旧留给 merge_values 报错，不能因为值为空就被静默吞掉。
+            match decl.field(key) {
+                Some(field) if is_unset(field, value) => {
+                    patch.remove(key);
+                }
+                _ => {
+                    patch.insert(key.clone(), value.clone());
+                }
+            }
         }
         let full = merge_values(&decl, &patch)?;
         let stored = strip_defaults(&decl, &full);
