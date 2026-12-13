@@ -44,8 +44,9 @@ export function createOverlays(dom, icons) {
       if (e.stopPropagation) e.stopPropagation();
       if (openPopover && openPopover.anchor === b) { closePopover(); return; }
       const body = el('div', 'help-body');
-      if (opts.lead) body.appendChild(el('p', 'help-text', opts.lead));
-      if (opts.detail) body.appendChild(el('p', 'help-text', opts.detail));
+      // lead 是常显的第一层文案（字段下方 / 段落旁），弹层里只放 detail，避免同一句话说两遍。
+      const text = opts.detail || opts.lead;
+      if (text) body.appendChild(el('p', 'help-text', text));
       if (opts.safety) {
         body.appendChild(el('p', 'detail-safety' + (opts.safetyKind ? ' ' + opts.safetyKind : ''), opts.safety));
       }

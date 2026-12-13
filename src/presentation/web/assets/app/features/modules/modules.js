@@ -59,18 +59,20 @@ function moduleCard(ctx, m, services, reload) {
   // 模块开关：停用会连带停掉它的常驻服务（核心侧级联）。
   acts.appendChild(switchButton({
     on: !!m.enabled,
-    onText: '启用',
-    offText: '停用',
     aria: (m.enabled ? '停用模块 ' : '启用模块 ') + m.id,
     onToggle: () => fire(ctx, 'set_module_enabled', { module: m.id, enabled: !m.enabled }, reload),
   }));
   if (m.has_config) {
-    acts.appendChild(ui.iconButton({
-      icon: 'gear',
-      label: '配置',
-      tip: '配置',
-      onClick: () => openModuleConfig(m, { doc, api, ui, app }),
-    }));
+    // 有配置声明才出现；带文字的按钮比一个齿轮更容易发现。
+    const cfg = doc.createElement('button');
+    cfg.type = 'button'; cfg.className = 'btn mod-cfg-btn';
+    cfg.setAttribute('aria-label', '配置 ' + m.id);
+    if (cfg.dataset) cfg.dataset.tip = '配置 ' + m.id;
+    cfg.appendChild(ui.icon('gear'));
+    const cfgText = doc.createElement('span'); cfgText.textContent = '配置';
+    cfg.appendChild(cfgText);
+    cfg.onclick = () => openModuleConfig(m, { doc, api, ui, app });
+    acts.appendChild(cfg);
   }
   card.appendChild(head);
 
@@ -92,12 +94,9 @@ function moduleCard(ctx, m, services, reload) {
   if (m.permissions_text) meta.appendChild(noteLine('权限声明：' + m.permissions_text));
   if (meta.children.length) card.appendChild(meta);
 
-  // 服务：模块声明的常驻服务（声明在 modules[].services，运行态在 services）；没有就一行弱化说明。
+  // 服务：模块声明的常驻服务（声明在 modules[].services，运行态在 services）；没有就整段不出现。
   const declared = m.services || [];
-  if (!declared.length) {
-    card.appendChild(ui.div('mod-svc-empty', '（没有声明常驻服务）'));
-    return card;
-  }
+  if (!declared.length) return card;
   card.appendChild(ui.div('mod-card-sub', '服务'));
   const list = doc.createElement('div');
   list.className = 'mod-svc-list';
@@ -191,12 +190,6 @@ function switchButton(o) {
   knob.className = 'mod-switch-knob';
   track.appendChild(knob);
   b.appendChild(track);
-  if (!o.small) {
-    const text = doc.createElement('span');
-    text.className = 'mod-switch-text';
-    text.textContent = o.on ? o.onText : o.offText;
-    b.appendChild(text);
-  }
   b.onclick = o.onToggle;
   return b;
 }

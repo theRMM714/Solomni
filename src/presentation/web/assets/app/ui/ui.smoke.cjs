@@ -86,6 +86,7 @@ const helpPop = menuRoot.children[0] || { children: [] };
 check("点说明开小卡片", String(helpPop.className).indexOf("popover") === 0);
 const helpBody = helpPop.children[0] || { children: [] };
 check("小卡片装完整说明", helpBody.children.some((c) => c.textContent === "第二层"));
+check("帮助弹层不重复常显的首层文案", !helpBody.children.some((c) => c.textContent === "第一层"));
 check("分层说明：安全文案不折叠", det.children[1].className === "detail-safety" && det.children[1].textContent === "不可逆");
 ui.closePopover();
 
@@ -199,6 +200,10 @@ check("字段 = 标签 + 输入", fd.className === "wf-field" && fd.children[0].
 const fdHelp = ui.field("超时", ti, { detail: "说明文字" });
 const fdLabel = fdHelp.children[0] || { children: [] };
 check("帮助图标在标签文字之前", (fdLabel.children[0] || {}).className === "help-btn" && (fdLabel.children[1] || {}).textContent === "超时");
+const st = ui.sectionTitle("并发准入", { detail: "分组说明" });
+check("分组标题：居中容器 + 帮助在前 + 文字", st.className === "form-sec-title" &&
+  (st.children[0] || {}).className === "help-btn" &&
+  (st.children[1] || {}).className === "form-sec-title-text" && (st.children[1] || {}).textContent === "并发准入");
 const num = ui.numberInput("超时（秒）", 300, 10, 3600);
 check("数字输入返回 {input, wrap}", num.input.type === "number" && num.input.min === "10" && num.input.max === "3600" && num.input.value === "300" && num.wrap.className === "wf-field");
 const numUnit = ui.numberInput("预算", 20, 0, 99, { unit: "GiB" });

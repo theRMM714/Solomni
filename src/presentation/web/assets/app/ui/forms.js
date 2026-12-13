@@ -53,6 +53,19 @@ export function createForms(dom, overlays, icons) {
   }
 
   /**
+   * 分组标题：整行居中、字号比字段标签大一档；帮助图标仍在文字之前。
+   * 设置页的分组标题统一走这里，页面只给文字与可选的帮助文案。
+   */
+  function sectionTitle(text, helpCopy) {
+    const h = doc.createElement('div'); h.className = 'form-sec-title';
+    const help = helpNode(helpCopy);
+    if (help) h.appendChild(help);
+    const label = doc.createElement('span'); label.className = 'form-sec-title-text'; label.textContent = text;
+    h.appendChild(label);
+    return h;
+  }
+
+  /**
    * 把说明挂到已有字段上：still 用字段已有的标签行，把帮助图标放到标签文字之前。
    * 控件工厂（numberInput 等）先建好节点，调用方拿到 copy 再挂；detail 走帮助图标，
    * lead / safety 仍按 attachNotes 常显。
@@ -257,5 +270,5 @@ export function createForms(dom, overlays, icons) {
     };
   }
 
-  return { div, hint, textInput, field, attachHelp, unitInput, numberInput, areaInput, selectInput, syncSelect, checkbox, checkRow, radio, emptyHint, chipList };
+  return { div, hint, textInput, field, sectionTitle, attachHelp, unitInput, numberInput, areaInput, selectInput, syncSelect, checkbox, checkRow, radio, emptyHint, chipList };
 }

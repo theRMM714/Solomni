@@ -6,11 +6,11 @@
 import { settingsCopy } from './copy.js';
 
 let doc, state, api, ui, app;
-let icon, btn, busyButton, textInput, field, numberInput, areaInput, selectInput, syncSelect, checkbox, checkRow, emptyHint;
+let icon, btn, busyButton, textInput, field, sectionTitle, numberInput, areaInput, selectInput, syncSelect, checkbox, checkRow, emptyHint;
 /** 挂载：把本功能的入口登记到 app；跨功能调用一律经 app 晚绑定。 */
 export function mount(root, deps) {
   ({ doc, state, api, ui, app } = deps);
-  ({ icon, btn, busyButton, textInput, field, numberInput, areaInput, selectInput, syncSelect, checkbox, checkRow, emptyHint } = ui);
+  ({ icon, btn, busyButton, textInput, field, sectionTitle, numberInput, areaInput, selectInput, syncSelect, checkbox, checkRow, emptyHint } = ui);
   Object.assign(root, { providersPage, thinkingTagsEditor, thinkingMapEditor, modelsPage, coreModelBlock, settingsForm, parseSettingLines, collectSettings, saveSettings, SETTINGS_PAGES, choiceModal });
 }
 /* ---------- 设置①：供应商登记（录入 / 修改 / 删除） ---------- */
@@ -78,12 +78,14 @@ function providersPage(c) {
     // 供应商变了：模型页的供应商下拉 / 发现区靠这条通知同步（它们可能已经建好并缓存）。
     c.onRegistryChange(rebuild);
     rebuild();
+    c.body.appendChild(sectionTitle('已登记供应商'));
     c.body.appendChild(listWrap);
     const form = doc.createElement('div'); form.className = 'form-col';
     form.appendChild(field('id', idIn));
     form.appendChild(field('base_url', urlIn));
     form.appendChild(field('api_key', keyIn));
     form.appendChild(save);
+    c.body.appendChild(sectionTitle('登记 / 更新供应商'));
     c.body.appendChild(form);
 }
 
@@ -540,6 +542,7 @@ function modelsPage(c, coreBody) {
     });
     rebuild(); rebuildDiscover(); syncProviderSelect(); refreshCore();
     if (!coreBody) c.body.appendChild(coreWrap);
+    c.body.appendChild(sectionTitle('已登记模型'));
     c.body.appendChild(listWrap);
     const form = doc.createElement('div'); form.className = 'form-col';
     form.appendChild(field('id', idIn));
@@ -554,9 +557,9 @@ function modelsPage(c, coreBody) {
     form.appendChild(field('思考档位映射', thinkEditor.mapping, settingsCopy.thinkingMapping));
     form.appendChild(thinkEditor.defaultField);
     form.appendChild(save);
+    c.body.appendChild(sectionTitle('登记 / 更新模型'));
     c.body.appendChild(form);
-    const discTitle = doc.createElement('div'); discTitle.className = 'form-sec-title'; discTitle.textContent = '从供应商获取模型';
-    c.body.appendChild(discTitle);
+    c.body.appendChild(sectionTitle('从供应商获取模型'));
     c.body.appendChild(discWrap);
 }
 

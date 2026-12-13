@@ -331,7 +331,8 @@ if (!loadErrors.length) {
     const page = openPage("resources");
     const nums = inputsIn(page).filter((i) => i.type === "number");
     const nodes = walk(page, []);
-    const title = nodes.find((n) => n.className === "wf-label-text" && n.textContent === "在跑进程");
+    const title = nodes.find((n) => n.className === "form-sec-title" &&
+      (n.children || []).some((c) => String(c.textContent) === "进程运行中"));
     const admit = nodes.find((n) => n.className === "form-sec-title" &&
       (n.children || []).some((c) => String(c.textContent) === "并发准入"));
     const logs = nodes.filter((n) => n.className === "cfg-log");

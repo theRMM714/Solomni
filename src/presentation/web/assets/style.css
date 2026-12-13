@@ -473,8 +473,13 @@ body {
 .wf-field:has(> .wf-label):has(.storage-report) { align-items: start; }
 .wf-field:has(> .wf-label) > .wf-label {
   grid-column: 1; grid-row: 1;
-  display: flex; align-items: center; gap: var(--sp-2);
+  display: flex; align-items: center; gap: var(--sp-2); position: relative;
+  /* 帮助图标占一个固定槽位：有没有帮助的字段，标签文字都从同一条线开始。 */
+  padding-left: calc(16px + var(--sp-2));
   font-size: var(--fs-s); color: var(--color-text); line-height: var(--lh-snug);
+}
+.wf-field:has(> .wf-label) > .wf-label > .help-btn {
+  position: absolute; left: 0; top: 50%; transform: translateY(-50%);
 }
 .wf-label-text { min-width: 0; }
 .wf-field:has(> .wf-label) > .wf-lead {
@@ -514,20 +519,17 @@ body {
 .form-actions .btn-lead { margin-right: auto; }
 /* 分区标题：上边线分组，第一个不画线。 */
 .form-sec-title {
-  display: flex; align-items: center; gap: var(--sp-2);
-  margin: var(--sp-2) 0 0; padding-top: var(--sp-4);
+  display: flex; align-items: center; justify-content: center; gap: var(--sp-2);
+  margin: var(--sp-2) 0 0; padding: var(--sp-4) 0 var(--sp-1);
   border-top: 1px solid var(--color-border);
-  font-size: var(--fs-s); font-weight: 600; color: var(--color-text);
+  font-size: var(--fs-base); font-weight: 600; color: var(--color-text); text-align: center;
 }
 .settings-page > .form-sec-title:first-child { border-top: none; padding-top: 0; margin-top: 0; }
 /* 没有标签列的输出块（旁注 / 状态日志 / 存储报告）与控件列左缘对齐，各页不再一会儿贴左一会儿缩进。 */
 @media (min-width: 721px) {
   .modal-body > .wf-hint,
   .settings-page > .cfg-hint,
-  .settings-page > .cfg-log,
-  .settings-page > .storage-report,
-  .settings-page > .wf-hint,
-  .settings-page > .chk { margin-left: calc(var(--w-label) + var(--sp-4)); }
+  .settings-page > .wf-hint { margin-left: calc(var(--w-label) + var(--sp-4)); }
 }
 @media (max-width: 720px) {
   .wf-field:has(> .wf-label), .wf-field:has(> .wf-label):has(textarea) {
@@ -608,6 +610,8 @@ body {
 .mod-card-title { font-weight: 600; font-size: var(--fs-base); word-break: break-all; }
 .mod-card-brief { font-size: var(--fs-s); color: var(--color-text-dim); }
 .mod-card-acts { display: flex; align-items: center; gap: var(--sp-2); flex: none; }
+.mod-cfg-btn { min-height: var(--h-control); padding: var(--sp-1) var(--sp-2); font-size: var(--fs-s); }
+.mod-cfg-btn .ui-icon { width: 14px; height: 14px; }
 .mod-card-meta { display: flex; flex-direction: column; gap: 2px; }
 .mod-card-note { font-size: var(--fs-s); color: var(--color-text-dim); word-break: break-word; }
 .mod-card-note .link-btn { margin-left: var(--sp-2); }
@@ -974,7 +978,11 @@ body {
 .cfg-hint.err { color: var(--color-err); }
 .cfg-hint.ok { color: var(--color-ok); }
 /* 存储空间：普通设置排版；不要复用补齐作业的等宽滚动日志块 */
-.storage-report { display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-s); }
+ .storage-report {
+  display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-s);
+  padding: var(--sp-3); background: var(--color-surface);
+  border: 1px solid var(--color-border); border-radius: var(--r-2);
+ }
 .storage-summary { color: var(--color-text); }
 .storage-summary.err { color: var(--color-err); }
 .storage-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
