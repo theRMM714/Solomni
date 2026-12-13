@@ -13,6 +13,53 @@ use crate::units::pure::registry_model::api::AgentMeta;
 use crate::units::pure::registry_model::api::ModelView;
 use crate::units::pure::registry_model::api::ProviderView;
 
+/// 目的：命令的人读输出：交互 TUI 进转录区（否则会被下一帧擦掉），非交互保持 stdout。
+pub(crate) fn write_out(args: std::fmt::Arguments<'_>, newline: bool) {
+    let text = args.to_string();
+    if term::tty() {
+        for line in text.lines() {
+            term::line(line);
+        }
+        if text.is_empty() && newline {
+            term::line("");
+        }
+        return;
+    }
+    if newline {
+        println!("{}", text);
+    } else {
+        print!("{}", text);
+    }
+}
+
+/// 目的：错误与提示：交互 TUI 进转录区，非交互仍走 stderr（脚本与管道口径不变）。
+pub(crate) fn write_err(args: std::fmt::Arguments<'_>) {
+    let text = args.to_string();
+    if term::tty() {
+        for line in text.lines() {
+            term::line(line);
+        }
+        return;
+    }
+    eprintln!("{}", text);
+}
+
+macro_rules! outln {
+    ($($arg:tt)*) => {
+        $crate::presentation::cli::write_out(format_args!($($arg)*), true)
+    };
+}
+macro_rules! out {
+    ($($arg:tt)*) => {
+        $crate::presentation::cli::write_out(format_args!($($arg)*), false)
+    };
+}
+macro_rules! errln {
+    ($($arg:tt)*) => {
+        $crate::presentation::cli::write_err(format_args!($($arg)*))
+    };
+}
+
 /// 目的：输入框下方命令列表的一行：补全用的写法（含前导 `/`）与一句说明。
 /// 约束：行类型放在这一层——`catalog` 只投影命令表，`term` 只管画，两边都不认识对方。
 pub(crate) struct MenuRow {
@@ -84,13 +131,15 @@ pub fn start_ui(plain: bool, anim: bool) -> bool {
 /// 目的：启动相的一行事实：交互终端写进转录区，非交互写 stderr（stdout 只留给命令结果）。
 pub struct Boot {
     interactive: bool,
+    /// 目的：一次性命令（命令行点名了命令）不打印启动期诊断：它们会被当成命令回执的噪音。
+    quiet: bool,
 }
 
 impl Boot {
     /// 目的：按终端能力造一个启动相出口。
-    /// 参数：`interactive` 来自 [`start_ui`] 的返回值。
-    pub fn new(interactive: bool) -> Boot {
-        Boot { interactive }
+    /// 参数：`interactive` 来自 [`start_ui`] 的返回值；`quiet` 为真时不打印启动期诊断（一次性命令）。
+    pub fn new(interactive: bool, quiet: bool) -> Boot {
+        Boot { interactive, quiet }
     }
 
     /// 目的：打一行启动事实。
@@ -98,7 +147,7 @@ impl Boot {
     pub fn line(&self, text: &str) {
         if self.interactive {
             term::line(text);
-        } else {
+        } else if !self.quiet {
             eprintln!("{}", text);
         }
     }
@@ -917,6 +966,43 @@ mod tests {
         let (code, lines) = run(&["workspace", "delete", "w-one", "--force"]);
         assert_eq!(code, 0, "{lines:?}");
         assert!(faces.work.workspaces().expect("列工作区").is_empty());
+        drop(handle);
+    }
+
+    /// 目的：交互 TUI 里命令输出进转录区（而不是被下一帧擦掉的裸 stdout）：/help 真的看得到手册。
+    #[test]
+    fn help_renders_into_the_transcript_in_tui_mode() {
+        term::test_ui(true, 120, 40, false, true, theme::Level::True);
+        let (handle, faces) = crate::tests::ops_with(vec![], vec![]);
+        let system = crate::tests::boot::Fake::default();
+        let opts = shell::Opts {
+            json: false,
+            help: false,
+            version: false,
+            interactive: true,
+            web_port: 49181,
+            workspace: None,
+            workspace_skip: None,
+            no_version_control: false,
+            sandbox: None,
+        };
+        let (code, lines) =
+            term::capture(
+                || match shell::run_words(&faces, &system, &["help"], &opts) {
+                    shell::Outcome::Done(code) => code,
+                    _ => -1,
+                },
+            );
+        assert_eq!(code, 0);
+        assert!(
+            lines.iter().any(|l| l.contains("转录中心里的命令")),
+            "{lines:?}"
+        );
+        assert!(
+            lines.iter().any(|l| l.contains("help [topic…]")),
+            "{lines:?}"
+        );
+        term::reset_ui();
         drop(handle);
     }
 

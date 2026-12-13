@@ -23,7 +23,7 @@ pub(super) fn num(args: &Value, name: &str) -> Option<u64> {
 /// 目的：只读诊断一条虚拟机档会话的 guest：输出结构化 JSON（进程 / CPU / 内存 / 负载 / 挂载）。
 pub(super) fn diagnose_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> i32 {
     let Some(sid) = text(args, "session") else {
-        println!("[用法] {}", usage);
+        outln!("[用法] {}", usage);
         return 2;
     };
     match faces.actions.act(ActionCall {
@@ -34,21 +34,21 @@ pub(super) fn diagnose_cmd(faces: &Faces, args: &Value, json: bool, usage: &str)
     }) {
         Ok(Acted::Done(v)) => {
             if json {
-                println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+                outln!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
             } else {
                 match serde_json::to_string_pretty(&v) {
-                    Ok(text) => println!("{}", text),
-                    Err(e) => println!("[错误] 诊断结果序列化失败：{}", e),
+                    Ok(text) => outln!("{}", text),
+                    Err(e) => outln!("[错误] 诊断结果序列化失败：{}", e),
                 }
             }
             0
         }
         Ok(_) => {
-            println!("[完成]");
+            outln!("[完成]");
             0
         }
         Err(e) => {
-            println!("[错误] {}", e);
+            outln!("[错误] {}", e);
             1
         }
     }
@@ -59,7 +59,7 @@ pub(super) fn diagnose_cmd(faces: &Faces, args: &Value, json: bool, usage: &str)
 /// 返回：进程退出码（0 成功，1 出错，2 用法不对）。
 pub(super) fn explain_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> i32 {
     let Some(sid) = text(args, "session") else {
-        println!("[用法] {}", usage);
+        outln!("[用法] {}", usage);
         return 2;
     };
     let mut payload = json!({ "session_id": sid });
@@ -76,7 +76,7 @@ pub(super) fn explain_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) 
     }) {
         Ok(Acted::Done(v)) => {
             if json {
-                println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+                outln!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
             } else {
                 for line in view::explain_lines(&v) {
                     term::line(&line);
@@ -85,11 +85,11 @@ pub(super) fn explain_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) 
             0
         }
         Ok(_) => {
-            println!("[完成]");
+            outln!("[完成]");
             0
         }
         Err(e) => {
-            println!("[错误] {}", e);
+            outln!("[错误] {}", e);
             1
         }
     }
@@ -111,12 +111,12 @@ pub(super) fn prompts_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
     }) {
         Ok(Acted::Done(v)) => {
             if json || seq.is_some() {
-                println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+                outln!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
                 return 0;
             }
             let limit = v.get("limit").and_then(Value::as_u64).unwrap_or(0) as usize;
             if limit == 0 {
-                println!("请求记录已关闭（设置 prompt_history 可打开）");
+                outln!("请求记录已关闭（设置 prompt_history 可打开）");
                 return 0;
             }
             let reqs = v
@@ -124,7 +124,7 @@ pub(super) fn prompts_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
                 .and_then(Value::as_array)
                 .cloned()
                 .unwrap_or_default();
-            println!(
+            outln!(
                 "保留最近 {} 条实际发给供应商的请求（现有 {} 条）",
                 limit,
                 reqs.len()
@@ -146,7 +146,7 @@ pub(super) fn prompts_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
                     "member" => format!("成员会话 · {}", module),
                     other => other.to_string(),
                 };
-                println!(
+                outln!(
                     "  #{:<4} {:<12} {:<20} {}{}",
                     seq,
                     time_label(at),
@@ -155,15 +155,15 @@ pub(super) fn prompts_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
                     if truncated { "  [已截断]" } else { "" }
                 );
             }
-            println!("（用 prompts <序号> 看完整结构）");
+            outln!("（用 prompts <序号> 看完整结构）");
             0
         }
         Ok(_) => {
-            println!("[完成]");
+            outln!("[完成]");
             0
         }
         Err(e) => {
-            println!("[错误] {}", e);
+            outln!("[错误] {}", e);
             1
         }
     }
@@ -175,13 +175,13 @@ pub(super) fn secret_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -
         None | Some("list") => secret_list(faces, json),
         Some(action @ ("set" | "clear")) => {
             let (Some(module), Some(name)) = (text(args, "module"), text(args, "name")) else {
-                println!("[用法] {}", usage);
+                outln!("[用法] {}", usage);
                 return 2;
             };
             let mut payload = json!({ "module": module, "name": name });
             if action == "set" {
                 let Some(value) = text(args, "value") else {
-                    println!("[提示] 值要在具名旗上给：--value <值>（shell 历史里会留痕）");
+                    outln!("[提示] 值要在具名旗上给：--value <值>（shell 历史里会留痕）");
                     return 2;
                 };
                 payload["value"] = Value::String(value);
@@ -214,9 +214,7 @@ pub(super) fn secret_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -
         ),
         Some(action @ ("init" | "unlock" | "recovery")) => {
             let Some(passphrase) = text(args, "passphrase") else {
-                println!(
-                    "[提示] 恢复口令要在具名旗上给：--passphrase <口令>（shell 历史里会留痕）"
-                );
+                outln!("[提示] 恢复口令要在具名旗上给：--passphrase <口令>（shell 历史里会留痕）");
                 return 2;
             };
             let id = match action {
@@ -246,7 +244,7 @@ pub(super) fn secret_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -
             json,
         ),
         Some(other) => {
-            println!("[用法] {}（收到 {}）", usage, other);
+            outln!("[用法] {}（收到 {}）", usage, other);
             2
         }
     }
@@ -257,7 +255,7 @@ fn secret_list(faces: &Faces, json: bool) -> i32 {
     let list = match faces.secrets.declared() {
         Ok(list) => list,
         Err(e) => {
-            println!("[错误] {}", e);
+            outln!("[错误] {}", e);
             return 1;
         }
     };
@@ -275,18 +273,18 @@ fn secret_list(faces: &Faces, json: bool) -> i32 {
                 })
             })
             .collect();
-        println!(
+        outln!(
             "{}",
             serde_json::to_string_pretty(&json!({ "secrets": rows })).unwrap_or_default()
         );
         return 0;
     }
     if list.is_empty() {
-        println!("（没有声明任何隐秘字段）");
+        outln!("（没有声明任何隐秘字段）");
         return 0;
     }
     for s in &list {
-        println!(
+        outln!(
             "  {:<24} {:<16} {:<8} {}",
             format!("{}.{}", s.owner.id(), s.name),
             s.env.as_deref().unwrap_or("-"),
@@ -308,7 +306,7 @@ pub(super) fn resident_cmd(faces: &Faces, args: &Value, json: bool, usage: &str)
         Some(action @ ("start" | "stop" | "enable" | "disable")) => {
             let (Some(module), Some(service)) = (text(args, "module"), text(args, "service"))
             else {
-                println!("[用法] {}", usage);
+                outln!("[用法] {}", usage);
                 return 2;
             };
             let code = act_and_print(
@@ -338,7 +336,7 @@ pub(super) fn resident_cmd(faces: &Faces, args: &Value, json: bool, usage: &str)
                 text(args, "service"),
                 text(args, "op"),
             ) else {
-                println!("[用法] {}", usage);
+                outln!("[用法] {}", usage);
                 return 2;
             };
             let raw = text(args, "payload").unwrap_or_default();
@@ -348,7 +346,7 @@ pub(super) fn resident_cmd(faces: &Faces, args: &Value, json: bool, usage: &str)
                 match serde_json::from_str(&raw) {
                     Ok(v) => v,
                     Err(e) => {
-                        println!("[错误] 参数不是合法 JSON：{}", e);
+                        outln!("[错误] 参数不是合法 JSON：{}", e);
                         return 2;
                     }
                 }
@@ -365,7 +363,7 @@ pub(super) fn resident_cmd(faces: &Faces, args: &Value, json: bool, usage: &str)
             )
         }
         Some(other) => {
-            println!("[用法] {}（收到 {}）", usage, other);
+            outln!("[用法] {}（收到 {}）", usage, other);
             2
         }
     }
@@ -376,7 +374,7 @@ pub(super) fn resident_list(faces: &Faces, json: bool) -> i32 {
     let list = match faces.residents.services() {
         Ok(list) => list,
         Err(e) => {
-            println!("[错误] {}", e);
+            outln!("[错误] {}", e);
             return 1;
         }
     };
@@ -395,14 +393,14 @@ pub(super) fn resident_list(faces: &Faces, json: bool) -> i32 {
                 })
             })
             .collect();
-        println!(
+        outln!(
             "{}",
             serde_json::to_string_pretty(&json!({ "services": rows })).unwrap_or_default()
         );
         return 0;
     }
     if list.is_empty() {
-        println!("（没有声明任何常驻服务）");
+        outln!("（没有声明任何常驻服务）");
         return 0;
     }
     for s in &list {
@@ -412,7 +410,7 @@ pub(super) fn resident_list(faces: &Faces, json: bool) -> i32 {
             format!("（{}）", s.reason)
         };
         let tail = format!("{} · 无沙箱（系统任务）", note);
-        println!(
+        outln!(
             "  {:<24} {:<12} {}{}",
             format!("{}.{}", s.module, s.name),
             s.adapter,
@@ -447,9 +445,9 @@ pub(super) fn print_receipt(faces: &Faces, v: &Value) {
         });
     let text = crate::units::business::i18n::api::render_receipt(lang, body, &notes);
     if !text.trim().is_empty() {
-        println!("{}", text);
+        outln!("{}", text);
     }
-    println!(
+    outln!(
         "[{}]",
         crate::units::business::i18n::api::label(lang, severity)
     );
@@ -461,7 +459,7 @@ pub(super) fn act_and_print(faces: &Faces, call: ActionCall, json: bool) -> i32 
         Ok(Acted::Done(v)) => {
             let ok = v.get("ok").and_then(|x| x.as_bool()).unwrap_or(true);
             if json {
-                println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+                outln!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
                 return if ok { 0 } else { 3 };
             }
             if !ok {
@@ -470,33 +468,33 @@ pub(super) fn act_and_print(faces: &Faces, call: ActionCall, json: bool) -> i32 
             }
             if let Some(list) = v.get("operations").and_then(|o| o.as_array()) {
                 let names: Vec<&str> = list.iter().filter_map(|x| x.as_str()).collect();
-                println!("[完成] 发现操作：{}", names.join("、"));
+                outln!("[完成] 发现操作：{}", names.join("、"));
                 return 0;
             }
             if v.get("output").is_some() || v.get("notes").is_some() {
                 print_receipt(faces, &v);
                 return 0;
             }
-            println!("[完成]");
+            outln!("[完成]");
             0
         }
         Ok(Acted::Replayed(events)) => {
             if json {
-                println!(
+                outln!(
                     "{}",
                     serde_json::to_string_pretty(&Value::Array(events)).unwrap_or_default()
                 );
                 return 0;
             }
-            println!("[完成]");
+            outln!("[完成]");
             0
         }
         Ok(Acted::Advanced(_)) => {
-            println!("[提示] 这条动作需要一条会话才能跑：在 TUI / Web 里用，或让 agent 调");
+            outln!("[提示] 这条动作需要一条会话才能跑：在 TUI / Web 里用，或让 agent 调");
             2
         }
         Err(e) => {
-            println!("[错误] {}", e);
+            outln!("[错误] {}", e);
             1
         }
     }
@@ -506,7 +504,7 @@ pub(super) fn act_and_print(faces: &Faces, call: ActionCall, json: bool) -> i32 
 ///   回滚是非破坏性的：目标之后的提交仍保留，可再次回滚；只改共享区主副本，不动 agent 沙箱。
 pub(super) fn work_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> i32 {
     let Some(sid) = text(args, "session") else {
-        println!("[用法] {}", usage);
+        outln!("[用法] {}", usage);
         return 2;
     };
     let action = text(args, "action").unwrap_or_else(|| "log".to_string());
@@ -516,26 +514,26 @@ pub(super) fn work_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> 
         let log = match faces.work.work_log(&sid, limit, None) {
             Ok(l) => l,
             Err(e) => {
-                println!("[错误] {}", e);
+                outln!("[错误] {}", e);
                 return 1;
             }
         };
         if json {
-            println!("{}", serde_json::to_string_pretty(&log).unwrap_or_default());
+            outln!("{}", serde_json::to_string_pretty(&log).unwrap_or_default());
             return 0;
         }
         match &log.head {
-            Some(h) => println!(
+            Some(h) => outln!(
                 "共享区 head #{}（{}，{}）· {} 个提交",
                 h.id,
                 h.author,
                 time_label(h.time),
                 log.total
             ),
-            None => println!("共享区还没有提交"),
+            None => outln!("共享区还没有提交"),
         }
         for c in &log.commits {
-            println!(
+            outln!(
                 "  {} #{:<4} {:<10} {:<10} {} 处改动  {}",
                 if c.on_head { "*" } else { " " },
                 c.id,
@@ -546,22 +544,22 @@ pub(super) fn work_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> 
             );
         }
         if log.truncated {
-            println!("  （还有更早的提交：work {} log <更多条数>）", sid);
+            outln!("  （还有更早的提交：work {} log <更多条数>）", sid);
         }
         return 0;
     }
     let Some(id) = rev else {
-        println!("[用法] {}", usage);
+        outln!("[用法] {}", usage);
         return 2;
     };
     match action.as_str() {
         "show" => match faces.work.work_commit_view(&sid, id) {
             Ok(c) => {
                 if json {
-                    println!("{}", serde_json::to_string_pretty(&c).unwrap_or_default());
+                    outln!("{}", serde_json::to_string_pretty(&c).unwrap_or_default());
                     return 0;
                 }
-                println!(
+                outln!(
                     "提交 #{}（{}，{}）：{}",
                     c.id,
                     c.author,
@@ -569,7 +567,7 @@ pub(super) fn work_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> 
                     c.message
                 );
                 for ch in &c.changes {
-                    println!(
+                    outln!(
                         "  {:<7} {:<10} {}",
                         match ch.kind {
                             crate::units::business::versions::api::ChangeKind::Add => "新增",
@@ -581,12 +579,12 @@ pub(super) fn work_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> 
                     );
                 }
                 if c.changes_truncated {
-                    println!("  （改动太多，列表已截断）");
+                    outln!("  （改动太多，列表已截断）");
                 }
                 0
             }
             Err(e) => {
-                println!("[错误] {}", e);
+                outln!("[错误] {}", e);
                 1
             }
         },
@@ -594,7 +592,7 @@ pub(super) fn work_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> 
             let log = match faces.work.work_log(&sid, 1, None) {
                 Ok(l) => l,
                 Err(e) => {
-                    println!("[错误] {}", e);
+                    outln!("[错误] {}", e);
                     return 1;
                 }
             };
@@ -602,13 +600,13 @@ pub(super) fn work_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> 
             let target = match faces.work.work_commit_view(&sid, id) {
                 Ok(c) => c,
                 Err(e) => {
-                    println!("[错误] {}", e);
+                    outln!("[错误] {}", e);
                     return 1;
                 }
             };
             let yes = args.get("yes").and_then(Value::as_bool).unwrap_or(false);
             if json && !yes {
-                println!(
+                outln!(
                     "{}",
                     serde_json::to_string_pretty(&json!({
                         "head": head,
@@ -621,7 +619,7 @@ pub(super) fn work_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> 
                 return 2;
             }
             if !json {
-                println!(
+                outln!(
                     "把共享区从 head #{} 回滚到提交 #{}（{}）。目标之后的提交仍保留，可再次回滚；各 agent 沙箱未改动。",
                     head,
                     target.id,
@@ -630,7 +628,7 @@ pub(super) fn work_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> 
             }
             let confirmed = yes || (!json && prompt("确认回滚？输入 yes：") == "yes");
             if !confirmed {
-                println!("[取消] 没有回滚");
+                outln!("[取消] 没有回滚");
                 return 0;
             }
             match faces.actions.act(ActionCall {
@@ -646,28 +644,28 @@ pub(super) fn work_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> 
                 Ok(Acted::Done(v)) => {
                     let now = v.get("head").and_then(|h| h.as_u64()).unwrap_or(0);
                     if json {
-                        println!(
+                        outln!(
                             "{}",
                             serde_json::to_string_pretty(&json!({ "head": now }))
                                 .unwrap_or_default()
                         );
                     } else {
-                        println!("[回滚] 共享区现在 head #{}", now);
+                        outln!("[回滚] 共享区现在 head #{}", now);
                     }
                     0
                 }
                 Ok(_) => {
-                    println!("[回滚] 完成");
+                    outln!("[回滚] 完成");
                     0
                 }
                 Err(e) => {
-                    println!("[错误] {}", e);
+                    outln!("[错误] {}", e);
                     1
                 }
             }
         }
         other => {
-            println!("[用法] {}（收到 {}）", usage, other);
+            outln!("[用法] {}（收到 {}）", usage, other);
             2
         }
     }
@@ -694,7 +692,7 @@ pub(super) fn rewind_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -
     let (Some(sid), Some(mode), Some(id)) =
         (text(args, "session"), text(args, "mode"), num(args, "id"))
     else {
-        println!("[用法] {}", usage);
+        outln!("[用法] {}", usage);
         return 2;
     };
     match faces.actions.act(ActionCall {
@@ -705,7 +703,7 @@ pub(super) fn rewind_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -
     }) {
         Ok(Acted::Replayed(events)) => {
             if json {
-                println!(
+                outln!(
                     "{}",
                     serde_json::to_string_pretty(&Value::Array(events)).unwrap_or_default()
                 );
@@ -724,26 +722,26 @@ pub(super) fn rewind_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -
                     )
                 })
                 .collect();
-            println!("[回档] 现在 {} 行（尾部）：", rows.len());
+            outln!("[回档] 现在 {} 行（尾部）：", rows.len());
             for r in rows.iter().rev().take(10).rev() {
-                println!("  {}", r);
+                outln!("  {}", r);
             }
             0
         }
         Ok(Acted::Done(v)) => {
             if json {
-                println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+                outln!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
             } else {
-                println!("[回档] 完成");
+                outln!("[回档] 完成");
             }
             0
         }
         Ok(Acted::Advanced(_)) => {
-            println!("[提示] 回档需要一条会话才能跑");
+            outln!("[提示] 回档需要一条会话才能跑");
             2
         }
         Err(e) => {
-            println!("[错误] {}", e);
+            outln!("[错误] {}", e);
             1
         }
     }
@@ -760,32 +758,32 @@ pub(super) fn config_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -
                 text(args, "field"),
                 text(args, "value"),
             ) else {
-                println!("[用法] {}", usage);
+                outln!("[用法] {}", usage);
                 return 2;
             };
             let roster = match faces.modules.roster() {
                 Ok(r) => r,
                 Err(e) => {
-                    println!("[错误] {}", e);
+                    outln!("[错误] {}", e);
                     return 1;
                 }
             };
             let Some(m) = roster.modules.iter().find(|m| m.manifest.id == module) else {
-                println!("[错误] 清单里没有模块 {}", module);
+                outln!("[错误] 清单里没有模块 {}", module);
                 return 1;
             };
             let Some(decl) = m.manifest.config.as_ref() else {
-                println!("[错误] 模块 {} 没有声明配置", module);
+                outln!("[错误] 模块 {} 没有声明配置", module);
                 return 1;
             };
             let Some(f) = decl.field(&field) else {
-                println!("[错误] 配置里没有声明字段 {}", field);
+                outln!("[错误] 配置里没有声明字段 {}", field);
                 return 1;
             };
             let value = match config_value(f, &raw) {
                 Ok(v) => v,
                 Err(e) => {
-                    println!("[错误] {}", e);
+                    outln!("[错误] {}", e);
                     return 1;
                 }
             };
@@ -807,7 +805,7 @@ pub(super) fn config_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -
         }
         Some("reset") => {
             let Some(module) = text(args, "module") else {
-                println!("[用法] {}", usage);
+                outln!("[用法] {}", usage);
                 return 2;
             };
             act_and_print(
@@ -822,7 +820,7 @@ pub(super) fn config_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -
             )
         }
         Some(other) => {
-            println!("[用法] {}（收到 {}）", usage, other);
+            outln!("[用法] {}（收到 {}）", usage, other);
             2
         }
     }
@@ -833,7 +831,7 @@ fn config_show(faces: &Faces, module: Option<String>, json: bool) -> i32 {
     let roster = match faces.modules.roster() {
         Ok(r) => r,
         Err(e) => {
-            println!("[错误] {}", e);
+            outln!("[错误] {}", e);
             return 1;
         }
     };
@@ -848,15 +846,15 @@ fn config_show(faces: &Faces, module: Option<String>, json: bool) -> i32 {
             })
             .collect();
         if json {
-            println!(
+            outln!(
                 "{}",
                 serde_json::to_string_pretty(&json!({ "modules": rows })).unwrap_or_default()
             );
         } else if rows.is_empty() {
-            println!("（没有模块声明配置）");
+            outln!("（没有模块声明配置）");
         } else {
             for row in &rows {
-                println!(
+                outln!(
                     "  {:<24} {} 个字段",
                     row["module"].as_str().unwrap_or("?"),
                     row["fields"]
@@ -866,24 +864,24 @@ fn config_show(faces: &Faces, module: Option<String>, json: bool) -> i32 {
         return 0;
     };
     let Some(m) = roster.modules.iter().find(|m| m.manifest.id == module) else {
-        println!("[错误] 清单里没有模块 {}", module);
+        outln!("[错误] 清单里没有模块 {}", module);
         return 1;
     };
     let Some(decl) = m.manifest.config.as_ref() else {
-        println!("[错误] 模块 {} 没有声明配置", module);
+        outln!("[错误] 模块 {} 没有声明配置", module);
         return 1;
     };
     let values = match faces.modules.config_values(&module) {
         Ok(v) => v,
         Err(e) => {
-            println!("[错误] {}", e);
+            outln!("[错误] {}", e);
             return 1;
         }
     };
     let secrets = match faces.secrets.declared() {
         Ok(list) => list,
         Err(e) => {
-            println!("[错误] {}", e);
+            outln!("[错误] {}", e);
             return 1;
         }
     };
@@ -898,7 +896,7 @@ fn config_show(faces: &Faces, module: Option<String>, json: bool) -> i32 {
                 )
             })
             .collect();
-        println!(
+        outln!(
             "{}",
             serde_json::to_string_pretty(&json!({
                 "module": module,
@@ -911,12 +909,12 @@ fn config_show(faces: &Faces, module: Option<String>, json: bool) -> i32 {
         );
         return 0;
     }
-    println!("模块 {} 的配置（v{}）", module, decl.version);
+    outln!("模块 {} 的配置（v{}）", module, decl.version);
     for group in &decl.groups {
         if !group.desc.is_empty() {
-            println!("[{}] {}", group.label, group.desc);
+            outln!("[{}] {}", group.label, group.desc);
         } else {
-            println!("[{}]", group.label);
+            outln!("[{}]", group.label);
         }
         for f in &group.fields {
             let shown = if f.secret {
@@ -946,7 +944,7 @@ fn config_show(faces: &Faces, module: Option<String>, json: bool) -> i32 {
             } else {
                 ""
             };
-            println!("  {:<16} {:<24} {}{}", f.key, f.label, shown, cond);
+            outln!("  {:<16} {:<24} {}{}", f.key, f.label, shown, cond);
         }
     }
     0
@@ -965,13 +963,13 @@ pub(super) fn workspace_cmd(
         None | Some("list") => workspace_list(faces, json),
         Some("create") => {
             let Some(policy) = text(args, "policy") else {
-                println!("[用法] {}（create 要 --policy）", usage);
+                outln!("[用法] {}（create 要 --policy）", usage);
                 return 2;
             };
             let root = text(args, "root").map(std::path::PathBuf::from);
             let name = text(args, "name");
             if root.is_none() && name.is_none() {
-                println!("[提示] 产品内工作区要 --name（绑外部根时省略 = 目录名）");
+                outln!("[提示] 产品内工作区要 --name（绑外部根时省略 = 目录名）");
                 return 2;
             }
             let mut payload = json!({ "policy": policy });
@@ -996,13 +994,13 @@ pub(super) fn workspace_cmd(
         }
         Some("delete") => {
             let Some(id) = text(args, "id") else {
-                println!("[用法] {}（delete 要工作区 id）", usage);
+                outln!("[用法] {}（delete 要工作区 id）", usage);
                 return 2;
             };
             let force = args.get("force").and_then(Value::as_bool).unwrap_or(false);
             if !force {
                 if !interactive {
-                    println!("[提示] 非交互删除工作区要 --force（会连同它下面所有会话一起删）");
+                    outln!("[提示] 非交互删除工作区要 --force（会连同它下面所有会话一起删）");
                     return 2;
                 }
                 let yes = prompt(&format!(
@@ -1010,7 +1008,7 @@ pub(super) fn workspace_cmd(
                     id
                 ));
                 if yes != "yes" {
-                    println!("[取消] 没有删除工作区");
+                    outln!("[取消] 没有删除工作区");
                     return 0;
                 }
             }
@@ -1026,7 +1024,7 @@ pub(super) fn workspace_cmd(
             )
         }
         Some(other) => {
-            println!("[用法] {}（收到 {}）", usage, other);
+            outln!("[用法] {}（收到 {}）", usage, other);
             2
         }
     }
@@ -1037,23 +1035,23 @@ fn workspace_list(faces: &Faces, json: bool) -> i32 {
     let list = match faces.work.workspaces() {
         Ok(v) => v,
         Err(e) => {
-            println!("[错误] {}", e);
+            outln!("[错误] {}", e);
             return 1;
         }
     };
     if json {
-        println!(
+        outln!(
             "{}",
             serde_json::to_string_pretty(&json!({ "workspaces": list })).unwrap_or_default()
         );
         return 0;
     }
     if list.is_empty() {
-        println!("（没有工作区）");
+        outln!("（没有工作区）");
         return 0;
     }
     for w in &list {
-        println!(
+        outln!(
             "  {:<24} {:<16} {:<10} {:<6} {}",
             w.id,
             w.name,

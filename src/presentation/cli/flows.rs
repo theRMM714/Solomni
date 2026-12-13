@@ -97,7 +97,7 @@ fn say(faces: &Faces, sid: &str, cursor: &mut u64, text: &str) {
     let say = text.to_string();
     match act_interactive(faces, sid, CliAction::Say(say), cursor, Output::Final) {
         Ok(acted) => follow(faces, sid, cursor, acted),
-        Err(e) => println!("[错误] {}", e),
+        Err(e) => outln!("[错误] {}", e),
     }
 }
 
@@ -111,12 +111,12 @@ pub(super) fn single_flow(
     let views = match faces.registry.agents() {
         Ok(v) => v,
         Err(e) => {
-            println!("[错误] {}", e);
+            outln!("[错误] {}", e);
             return Outcome::Done(1);
         }
     };
     if views.is_empty() {
-        println!("[错误] {}（CLI 不再直接点模块）", NO_AGENTS);
+        outln!("[错误] {}（CLI 不再直接点模块）", NO_AGENTS);
         return Outcome::Done(1);
     }
     // 点名 1 个 = 直接用该 agent（模块数不限）；点名多个 / 无参 = 全部。
@@ -131,7 +131,7 @@ pub(super) fn single_flow(
         match pick_agents(faces, &split_names(&names)) {
             Ok(l) => l,
             Err(e) => {
-                println!("[错误] {}", e);
+                outln!("[错误] {}", e);
                 return Outcome::Done(1);
             }
         }
@@ -171,13 +171,13 @@ pub(super) fn single_flow(
     ) {
         Ok(sid) => sid,
         Err(e) => {
-            println!("[错误] {}", e);
+            outln!("[错误] {}", e);
             return Outcome::Done(1);
         }
     };
     cursor = drain(faces, &sid, cursor);
     workspace_note(opts);
-    println!("{}", opened_line("单 agent", &sid, opts));
+    outln!("{}", opened_line("单 agent", &sid, opts));
     talk(faces, system, &sid, &mut cursor, opts)
 }
 
@@ -236,13 +236,13 @@ pub(super) fn proxy_flow(
     ) {
         Ok(sid) => sid,
         Err(e) => {
-            println!("[错误] {}", e);
+            outln!("[错误] {}", e);
             return Outcome::Done(1);
         }
     };
     cursor = drain(faces, &sid, cursor);
     workspace_note(opts);
-    println!("{}", opened_line("核心代理", &sid, opts));
+    outln!("{}", opened_line("核心代理", &sid, opts));
     if let Some(seed) = seed {
         say(faces, &sid, &mut cursor, &seed);
     }
@@ -271,7 +271,7 @@ pub(super) fn collab_flow(faces: &Faces, args: &Value, opts: &shell::Opts) {
         match pick_agents(faces, &split_names(trimmed)) {
             Ok(l) => l,
             Err(e) => {
-                println!("[错误] {}", e);
+                outln!("[错误] {}", e);
                 return;
             }
         }
@@ -311,11 +311,11 @@ pub(super) fn collab_flow(faces: &Faces, args: &Value, opts: &shell::Opts) {
         Ok(sid) => {
             cursor = drain(faces, &sid, cursor);
             workspace_note(opts);
-            println!("{}", opened_line("协作会话", &sid, opts));
+            outln!("{}", opened_line("协作会话", &sid, opts));
             sid
         }
         Err(e) => {
-            println!("[错误] {}", e);
+            outln!("[错误] {}", e);
             return;
         }
     };
@@ -331,12 +331,12 @@ pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool, usage: &str
             let views = match faces.registry.providers() {
                 Ok(v) => v,
                 Err(e) => {
-                    println!("[错误] {}", e);
+                    outln!("[错误] {}", e);
                     return 1;
                 }
             };
             if json {
-                println!(
+                outln!(
                     "{}",
                     serde_json::to_string_pretty(&json!({ "providers": views }))
                         .unwrap_or_default()
@@ -344,16 +344,16 @@ pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool, usage: &str
                 return 0;
             }
             if views.is_empty() {
-                println!("（无供应商）用 provider add 添加（help provider 看写法）");
+                outln!("（无供应商）用 provider add 添加（help provider 看写法）");
             }
             for p in &views {
-                println!("  {}", provider_line(p));
+                outln!("  {}", provider_line(p));
             }
             0
         }
         Some(action @ ("add" | "key")) => {
             let Some(id) = text(args, "id") else {
-                println!("[用法] {}（{} 需要 id）", usage, action);
+                outln!("[用法] {}（{} 需要 id）", usage, action);
                 return 2;
             };
             // key = 只换密钥：端点沿用登记处里已有的那一条。
@@ -367,7 +367,7 @@ pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool, usage: &str
                 {
                     Some(p) => p.base_url,
                     None => {
-                        println!(
+                        outln!(
                             "[错误] 无此供应商：{}（先 provider add 添加，help provider 看写法）",
                             id
                         );
@@ -392,7 +392,7 @@ pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool, usage: &str
         }
         Some("rm") => {
             let Some(id) = text(args, "id") else {
-                println!("[用法] {}（rm 需要 id）", usage);
+                outln!("[用法] {}（rm 需要 id）", usage);
                 return 2;
             };
             act_and_print(
@@ -408,7 +408,7 @@ pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool, usage: &str
         }
         Some("discover") => {
             let Some(id) = text(args, "id") else {
-                println!("[用法] {}（discover 需要 id）", usage);
+                outln!("[用法] {}（discover 需要 id）", usage);
                 return 2;
             };
             act_and_print(
@@ -423,7 +423,7 @@ pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool, usage: &str
             )
         }
         Some(other) => {
-            println!("[用法] {}（收到 {}）", usage, other);
+            outln!("[用法] {}（收到 {}）", usage, other);
             2
         }
     }
@@ -436,13 +436,13 @@ pub(super) fn model_flow(faces: &Faces, args: &Value, json: bool, usage: &str) -
             let views = match faces.registry.models() {
                 Ok(v) => v,
                 Err(e) => {
-                    println!("[错误] {}", e);
+                    outln!("[错误] {}", e);
                     return 1;
                 }
             };
             let core = faces.registry.core_model().ok().flatten();
             if json {
-                println!(
+                outln!(
                     "{}",
                     serde_json::to_string_pretty(&json!({
                         "models": views,
@@ -453,10 +453,10 @@ pub(super) fn model_flow(faces: &Faces, args: &Value, json: bool, usage: &str) -
                 return 0;
             }
             if views.is_empty() {
-                println!("（无模型）用 model add 添加（help model 看写法）");
+                outln!("（无模型）用 model add 添加（help model 看写法）");
             }
             for m in &views {
-                println!("  {}", model_line(m, core.as_deref()));
+                outln!("  {}", model_line(m, core.as_deref()));
             }
             0
         }
@@ -467,7 +467,7 @@ pub(super) fn model_flow(faces: &Faces, args: &Value, json: bool, usage: &str) -
                 text(args, "api_model"),
                 text(args, "provider"),
             ) else {
-                println!("[用法] {}", usage);
+                outln!("[用法] {}", usage);
                 return 2;
             };
             let mut payload = json!({
@@ -492,7 +492,7 @@ pub(super) fn model_flow(faces: &Faces, args: &Value, json: bool, usage: &str) -
         }
         Some("rm") => {
             let Some(id) = text(args, "id") else {
-                println!("[用法] {}（rm 需要 id）", usage);
+                outln!("[用法] {}（rm 需要 id）", usage);
                 return 2;
             };
             act_and_print(
@@ -507,7 +507,7 @@ pub(super) fn model_flow(faces: &Faces, args: &Value, json: bool, usage: &str) -
             )
         }
         Some(other) => {
-            println!("[用法] {}（收到 {}）", usage, other);
+            outln!("[用法] {}（收到 {}）", usage, other);
             2
         }
     }
@@ -518,12 +518,12 @@ pub(super) fn core_flow(faces: &Faces, args: &Value, json: bool) -> i32 {
     let Some(model) = text(args, "model") else {
         let cur = faces.registry.core_model().ok().flatten();
         if json {
-            println!(
+            outln!(
                 "{}",
                 serde_json::to_string_pretty(&json!({ "core": cur })).unwrap_or_default()
             );
         } else {
-            println!(
+            outln!(
                 "核心默认模型：{}",
                 cur.unwrap_or_else(|| "（未设定）".to_string())
             );
@@ -546,7 +546,7 @@ pub(super) fn core_flow(faces: &Faces, args: &Value, json: bool) -> i32 {
 /// 返回：真的停下了这条（整棵）会话。
 /// 约束：停止 = 拒绝（整队作废）；没人答就是失败（没有默认项）——把它当放行等于替用户做决定。
 pub(crate) fn eof_stop(faces: &Faces, sid: &str) -> bool {
-    println!("[提示] 输入已到尽头：挂着的裁决按「停止 = 拒绝」收场，这一趟不继续。");
+    outln!("[提示] 输入已到尽头：挂着的裁决按「停止 = 拒绝」收场，这一趟不继续。");
     !faces.runtime.stop(sid).is_empty()
 }
 

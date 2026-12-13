@@ -58,14 +58,14 @@ pub(crate) fn run_asked(
     let mut args = match parse_op(op, &words) {
         Ok(v) => v,
         Err(fault) => {
-            eprintln!("[用法] {}", fault_text(op, &fault));
+            errln!("[用法] {}", fault_text(op, &fault));
             return 2;
         }
     };
     if needs_confirm(op, &args) {
         if !writes {
             // 有会话在跑：写操作会让它的工作目录跟着变，只给预览。
-            eprintln!("[提示] 有会话正在跑：{} 这次只给预览，等它跑完再来", op.id);
+            errln!("[提示] 有会话正在跑：{} 这次只给预览，等它跑完再来", op.id);
             set_yes(&mut args, false);
             return run_once(op, system, &args, json, ask);
         }
@@ -77,7 +77,7 @@ pub(crate) fn run_asked(
             // 先跑一遍不带确认的版本：预览 / dry-run / 门槛提示就是这一遍的输出。
             let _ = run_once(op, system, &args, json, &mut *ask);
             if !ask.confirm(&question(op, &args)) {
-                eprintln!("[提示] 已取消，没有执行（命令行里用 --yes 直接确认）");
+                errln!("[提示] 已取消，没有执行（命令行里用 --yes 直接确认）");
                 return 0;
             }
             set_yes(&mut args, true);
@@ -141,12 +141,12 @@ fn question(op: &Op, args: &Value) -> String {
 fn run_once(op: &Op, system: &dyn System, args: &Value, json: bool, ask: &mut dyn Ask) -> i32 {
     match op.id.as_str() {
         "doctor" => {
-            println!("{}", pretty(&system.doctor()));
+            outln!("{}", pretty(&system.doctor()));
             0
         }
         "storage" => match system.storage() {
             Ok(v) => {
-                println!("{}", pretty(&v));
+                outln!("{}", pretty(&v));
                 0
             }
             Err(f) => fail("[存储]", f, json),
@@ -157,7 +157,7 @@ fn run_once(op: &Op, system: &dyn System, args: &Value, json: bool, ask: &mut dy
         "build" => build(system, args, json),
         "setup" => setup(system, args, json, ask),
         other => {
-            eprintln!("这个启动命令还没有执行入口：{}", other);
+            errln!("这个启动命令还没有执行入口：{}", other);
             1
         }
     }
@@ -174,13 +174,13 @@ fn provision(system: &dyn System, args: &Value, json: bool) -> i32 {
         let mut on_line = |line: &str| {
             lines.push(line.to_string());
             if !json {
-                eprintln!("[依赖补齐] {}", line);
+                errln!("[依赖补齐] {}", line);
             }
         };
         return match system.reset(req, &mut on_line) {
             Ok(report) => {
                 if json {
-                    println!("{}", pretty(&json!({ "guest": guest, "report": report })));
+                    outln!("{}", pretty(&json!({ "guest": guest, "report": report })));
                 } else {
                     print_gc(&report);
                 }
@@ -198,15 +198,15 @@ fn provision(system: &dyn System, args: &Value, json: bool) -> i32 {
         let mut on_line = |line: &str| {
             lines.push(line.to_string());
             if !json {
-                println!("[依赖补齐] {}", line);
+                outln!("[依赖补齐] {}", line);
             }
         };
         return match system.ensure(req, &mut on_line) {
             Ok(()) => {
                 if json {
-                    println!("{}", pretty(&json!({ "ensured": true, "lines": lines })));
+                    outln!("{}", pretty(&json!({ "ensured": true, "lines": lines })));
                 } else {
-                    println!("[依赖补齐] 完成");
+                    outln!("[依赖补齐] 完成");
                 }
                 0
             }
@@ -215,7 +215,7 @@ fn provision(system: &dyn System, args: &Value, json: bool) -> i32 {
     }
     match system.provision() {
         Ok(v) => {
-            println!("{}", pretty(&v));
+            outln!("{}", pretty(&v));
             0
         }
         Err(f) => fail("[依赖检查]", f, json),
@@ -236,7 +236,7 @@ fn gc(system: &dyn System, args: &Value, json: bool) -> i32 {
     match system.gc(req) {
         Ok(CleanOutcome::Report(report)) => {
             if json {
-                println!(
+                outln!(
                     "{}",
                     pretty(&serde_json::to_value(&report).unwrap_or_default())
                 );
@@ -269,12 +269,12 @@ fn gc_preview(system: &dyn System, category: &str, json: bool) -> i32 {
             "category": category,
             "report": hit.cloned().unwrap_or(serde_json::Value::Null),
         });
-        println!("{}", pretty(&body));
+        outln!("{}", pretty(&body));
         return 2;
     }
-    println!("[存储] 预览模式：确认后加 --yes 才会清理 {}", category);
+    outln!("[存储] 预览模式：确认后加 --yes 才会清理 {}", category);
     if let Some(c) = hit {
-        println!(
+        outln!(
             "[存储] {}：{} 字节 / {} 项",
             c.get("label").and_then(|v| v.as_str()).unwrap_or(category),
             c.get("bytes").and_then(|v| v.as_u64()).unwrap_or(0),
@@ -293,7 +293,7 @@ fn wait_job(system: &dyn System, mut state: JobState, json: bool) -> i32 {
     loop {
         if !json {
             for line in state.lines.iter().skip(shown) {
-                println!("[存储] {}", line);
+                outln!("[存储] {}", line);
             }
         }
         shown = shown.max(state.lines.len());
@@ -307,7 +307,7 @@ fn wait_job(system: &dyn System, mut state: JobState, json: bool) -> i32 {
         state = system.job();
     }
     if json {
-        println!(
+        outln!(
             "{}",
             pretty(
                 &json!({ "job": { "running": state.running, "lines": state.lines, "error": state.error } })
@@ -316,7 +316,7 @@ fn wait_job(system: &dyn System, mut state: JobState, json: bool) -> i32 {
     }
     match state.error {
         Some(e) => {
-            eprintln!("[存储] {}", e);
+            errln!("[存储] {}", e);
             1
         }
         None => 0,
@@ -347,9 +347,9 @@ fn work_gc(system: &dyn System, args: &Value, json: bool) -> i32 {
                     "removedBytes": r.removed_bytes,
                     "removedIgnored": r.removed_ignored,
                 });
-                println!("{}", pretty(&body));
+                outln!("{}", pretty(&body));
             } else {
-                println!(
+                outln!(
                     "[回收] 对象 {} 个 / {} 字节；可达 {} / {}；不可达 {} / {}；杂项 {} 个",
                     r.objects,
                     r.bytes,
@@ -360,12 +360,14 @@ fn work_gc(system: &dyn System, args: &Value, json: bool) -> i32 {
                     r.ignored_files
                 );
                 if r.applied {
-                    println!(
+                    outln!(
                         "[回收] 已删除 {} 个 / {} 字节；清理杂项 {} 个",
-                        r.removed_objects, r.removed_bytes, r.removed_ignored
+                        r.removed_objects,
+                        r.removed_bytes,
+                        r.removed_ignored
                     );
                 } else {
-                    println!("[回收] 未删除（dry-run）；确认后加 --yes");
+                    outln!("[回收] 未删除（dry-run）；确认后加 --yes");
                 }
             }
             0
@@ -394,7 +396,7 @@ fn setup(system: &dyn System, args: &Value, json: bool, ask: &mut dyn Ask) -> i3
     };
     let mut on_line = |line: &str| {
         if !json {
-            println!("[便携] {}", line);
+            outln!("[便携] {}", line);
         }
     };
     let mut confirm = |question: &str| -> bool {
@@ -408,7 +410,7 @@ fn setup(system: &dyn System, args: &Value, json: bool, ask: &mut dyn Ask) -> i3
     match system.setup(mode, &mut on_line, &mut confirm) {
         Ok(v) => {
             if json {
-                println!("{}", pretty(&v));
+                outln!("{}", pretty(&v));
             } else if mode == SetupMode::Status {
                 print_setup(&v);
             }
@@ -421,7 +423,7 @@ fn setup(system: &dyn System, args: &Value, json: bool, ask: &mut dyn Ask) -> i3
 /// 目的：`setup status` 的人读排版——平台与根、PATH 入口、围栏预授缺项，只从回执里取。
 fn print_setup(v: &Value) {
     for line in setup_lines(v) {
-        println!("{}", line);
+        outln!("{}", line);
     }
 }
 
@@ -515,7 +517,7 @@ fn build(system: &dyn System, args: &Value, json: bool) -> i32 {
     let module = text(args, "module").unwrap_or_default();
     let guest = text(args, "guest");
     if guest.as_deref().is_some_and(|g| g.trim().is_empty()) {
-        eprintln!("[构建] --guest 要给虚拟根名（`.vm/guest/<名>`）");
+        errln!("[构建] --guest 要给虚拟根名（`.vm/guest/<名>`）");
         return 2;
     }
     let req = BuildRequest {
@@ -524,7 +526,7 @@ fn build(system: &dyn System, args: &Value, json: bool) -> i32 {
     };
     match system.build(req) {
         Ok(b) if json => {
-            println!(
+            outln!(
                 "{}",
                 pretty(&json!({
                     "module": b.module,
@@ -536,12 +538,12 @@ fn build(system: &dyn System, args: &Value, json: bool) -> i32 {
             0
         }
         Ok(b) if b.skipped => {
-            println!("[构建] {} 在目标 {} 上已是最新，跳过", module, b.target);
+            outln!("[构建] {} 在目标 {} 上已是最新，跳过", module, b.target);
             0
         }
         Ok(b) => {
-            print!("{}", b.output);
-            println!("[构建] {} 构建完成（目标 {}）", module, b.target);
+            out!("{}", b.output);
+            outln!("[构建] {} 构建完成（目标 {}）", module, b.target);
             0
         }
         Err(f) => fail("[构建]", f, json),
@@ -551,13 +553,13 @@ fn build(system: &dyn System, args: &Value, json: bool) -> i32 {
 /// 目的：一次失败的收尾——打一行带域前缀的话，按失败自己的码退出；`--json` 时改成一行 JSON。
 fn fail(prefix: &str, fault: Fault, json: bool) -> i32 {
     if json {
-        eprintln!(
+        errln!(
             "{}",
             pretty(&json!({ "error": fault.message, "code": fault.code, "domain": prefix }))
         );
         return fault.code;
     }
-    eprintln!("{} {}", prefix, fault.message);
+    errln!("{} {}", prefix, fault.message);
     fault.code
 }
 
@@ -569,7 +571,7 @@ fn pretty(value: &serde_json::Value) -> String {
 /// 目的：打印一次回收报告（人类可读；不打印机器路径）。
 pub(crate) fn print_gc(r: &GcReport) {
     if r.actions.is_empty() {
-        println!(
+        outln!(
             "[存储] {}；当前 {} 字节",
             if r.applied {
                 "没有可回收项"
@@ -581,7 +583,7 @@ pub(crate) fn print_gc(r: &GcReport) {
         return;
     }
     for a in &r.actions {
-        println!(
+        outln!(
             "[存储] {} {}：{}（{}）{}",
             if a.applied { "回收" } else { "可回收" },
             a.category,
@@ -590,5 +592,5 @@ pub(crate) fn print_gc(r: &GcReport) {
             a.error.clone().unwrap_or_else(|| a.reason.clone())
         );
     }
-    println!("[存储] 释放 {} 字节；仍超限={}", r.freed_bytes, r.over_cap);
+    outln!("[存储] 释放 {} 字节；仍超限={}", r.freed_bytes, r.over_cap);
 }

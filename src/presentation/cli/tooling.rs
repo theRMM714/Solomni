@@ -31,7 +31,7 @@ pub(crate) fn cmd(faces: &Faces, tail: &[&str], json: bool, help: bool) -> Outco
             || crate::units::pure::tool_names::api::is_exec(id))
     {
         if crate::units::pure::tool_names::api::is_exec(id) {
-            eprintln!("shell 请直接由终端执行；solomni tool shell 不另开一层执行面");
+            errln!("shell 请直接由终端执行；solomni tool shell 不另开一层执行面");
             return Outcome::Done(2);
         }
         let schema = faces.book.get(id).cloned();
@@ -46,7 +46,7 @@ pub(crate) fn cmd(faces: &Faces, tail: &[&str], json: bool, help: bool) -> Outco
             match args.get("body").and_then(|v| v.as_str()) {
                 Some(body) => body.to_string(),
                 None => {
-                    eprintln!("patch 需要 args 里的 body（补丁正文）");
+                    errln!("patch 需要 args 里的 body（补丁正文）");
                     return Outcome::Done(2);
                 }
             }
@@ -54,7 +54,7 @@ pub(crate) fn cmd(faces: &Faces, tail: &[&str], json: bool, help: bool) -> Outco
             match serde_json::to_string(&args) {
                 Ok(t) => t,
                 Err(e) => {
-                    eprintln!("参数序列化失败：{}", e);
+                    errln!("参数序列化失败：{}", e);
                     return Outcome::Done(2);
                 }
             }
@@ -62,16 +62,16 @@ pub(crate) fn cmd(faces: &Faces, tail: &[&str], json: bool, help: bool) -> Outco
         let cwd = match std::env::current_dir() {
             Ok(p) => p,
             Err(e) => {
-                eprintln!("取当前目录失败：{}", e);
+                errln!("取当前目录失败：{}", e);
                 return Outcome::Done(5);
             }
         };
         match faces.host_tools.run_builtin(id, &text, &cwd) {
             Ok(v) => {
                 if json {
-                    println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+                    outln!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
                 } else {
-                    println!("{}", v.get("output").and_then(|x| x.as_str()).unwrap_or(""));
+                    outln!("{}", v.get("output").and_then(|x| x.as_str()).unwrap_or(""));
                 }
                 return Outcome::Done(if v.get("ok").and_then(|x| x.as_bool()).unwrap_or(false) {
                     0
@@ -80,7 +80,7 @@ pub(crate) fn cmd(faces: &Faces, tail: &[&str], json: bool, help: bool) -> Outco
                 });
             }
             Err(e) => {
-                eprintln!("[错误] {}", e);
+                errln!("[错误] {}", e);
                 return Outcome::Done(3);
             }
         }
@@ -93,7 +93,7 @@ pub(crate) fn cmd(faces: &Faces, tail: &[&str], json: bool, help: bool) -> Outco
             .and_then(|r| r.modules.into_iter().find(|m| m.manifest.id == module))
     {
         let Some(decl) = m.manifest.tools.get(tool) else {
-            eprintln!("模块 {} 没有工具 {}", module, tool);
+            errln!("模块 {} 没有工具 {}", module, tool);
             return Outcome::Done(2);
         };
         let op = tool_op(&m, tool, decl);
@@ -102,7 +102,7 @@ pub(crate) fn cmd(faces: &Faces, tail: &[&str], json: bool, help: bool) -> Outco
             None => match tool_args(decl, &op, id, &words) {
                 Ok(v) => v,
                 Err(e) => {
-                    eprintln!("{}", e);
+                    errln!("{}", e);
                     return Outcome::Done(2);
                 }
             },
@@ -113,12 +113,12 @@ pub(crate) fn cmd(faces: &Faces, tail: &[&str], json: bool, help: bool) -> Outco
     let catalog = match faces.actions.catalog(&Caller::User, None) {
         Ok(v) => v,
         Err(e) => {
-            eprintln!("[错误] {}", e);
+            errln!("[错误] {}", e);
             return Outcome::Done(2);
         }
     };
     let Some(view) = catalog.into_iter().find(|v| v.id == id) else {
-        eprintln!("未知工具：{}（solomni tools 看目录）", id);
+        errln!("未知工具：{}（solomni tools 看目录）", id);
         return Outcome::Done(2);
     };
     let parsed = match args {
@@ -126,7 +126,7 @@ pub(crate) fn cmd(faces: &Faces, tail: &[&str], json: bool, help: bool) -> Outco
         None => match bind_action(&view.params, &words) {
             Ok(v) => v,
             Err(e) => {
-                eprintln!("[用法] {}", e);
+                errln!("[用法] {}", e);
                 return Outcome::Done(2);
             }
         },
@@ -179,13 +179,13 @@ fn list(faces: &Faces, json: bool) -> Outcome {
     rows.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
     rows.dedup_by(|a, b| a["id"] == b["id"]);
     if json {
-        println!(
+        outln!(
             "{}",
             serde_json::to_string_pretty(&rows).unwrap_or_default()
         );
     } else {
         for row in rows {
-            println!("{}", row["id"].as_str().unwrap_or(""));
+            outln!("{}", row["id"].as_str().unwrap_or(""));
         }
     }
     Outcome::Done(0)
@@ -212,10 +212,10 @@ fn schema(faces: &Faces, id: &str, json: bool) -> Outcome {
         row = Some(json!({ "id": id, "kind": "action", "desc": v.desc, "params": v.params }));
     }
     let Some(row) = row else {
-        eprintln!("未知工具：{}", id);
+        errln!("未知工具：{}", id);
         return Outcome::Done(2);
     };
-    println!("{}", serde_json::to_string_pretty(&row).unwrap_or_default());
+    outln!("{}", serde_json::to_string_pretty(&row).unwrap_or_default());
     if !json {
         // 人看的同一份事实：上面就是 JSON，和 tool 的机器形状一致。
     }
@@ -226,12 +226,12 @@ fn print_help() {
     // 写法从命令表派生：工具门也是命令面的两条命令（tool / tools），不再手写一份。
     let book = super::catalog::ops();
     if let Some(op) = book.find("tool") {
-        println!("用法：solomni {}", op_usage(op));
+        outln!("用法：solomni {}", op_usage(op));
     }
     if let Some(op) = book.find("tools") {
-        println!("      solomni {} [--json]", op_usage(op));
+        outln!("      solomni {} [--json]", op_usage(op));
     }
-    println!("      solomni tool <id> --schema");
+    outln!("      solomni tool <id> --schema");
 }
 
 fn bind_common<'a>(words: &'a [&'a str]) -> Option<(Option<Value>, Vec<&'a str>)> {
@@ -244,7 +244,7 @@ fn bind_common<'a>(words: &'a [&'a str]) -> Option<(Option<Value>, Vec<&'a str>)
             let raw = words.get(i + 1)?;
             let v: Value = serde_json::from_str(raw).ok()?;
             if !v.is_object() {
-                eprintln!("--args-json 必须是 JSON 对象");
+                errln!("--args-json 必须是 JSON 对象");
                 return None;
             }
             args = Some(v);
@@ -256,7 +256,7 @@ fn bind_common<'a>(words: &'a [&'a str]) -> Option<(Option<Value>, Vec<&'a str>)
             let text = std::fs::read_to_string(raw).ok()?;
             let v: Value = serde_json::from_str(&text).ok()?;
             if !v.is_object() {
-                eprintln!("--args-file 必须是 JSON 对象");
+                errln!("--args-file 必须是 JSON 对象");
                 return None;
             }
             args = Some(v);
@@ -268,7 +268,7 @@ fn bind_common<'a>(words: &'a [&'a str]) -> Option<(Option<Value>, Vec<&'a str>)
             std::io::Read::read_to_string(&mut std::io::stdin(), &mut buf).ok()?;
             let v: Value = serde_json::from_str(&buf).ok()?;
             if !v.is_object() {
-                eprintln!("stdin 必须是 JSON 对象");
+                errln!("stdin 必须是 JSON 对象");
                 return None;
             }
             args = Some(v);
@@ -300,7 +300,7 @@ fn bind_builtin(
     match crate::units::business::tools::api::parse_op(&op, words) {
         Ok(v) => Some(v),
         Err(f) => {
-            eprintln!(
+            errln!(
                 "[用法] {}",
                 crate::units::business::tools::api::arg_fault_text("", schema, &f)
             );
