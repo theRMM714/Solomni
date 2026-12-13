@@ -145,6 +145,11 @@ impl Readiness {
     pub fn missing(&self) -> Vec<&str> {
         self.unmet().iter().map(|r| r.detail.as_str()).collect()
     }
+
+    /// 目的：缺什么 + 怎么补（每项"现状（补法）"）：拒绝理由要能直接告诉用户下一步。
+    pub fn missing_with_fix(&self) -> Vec<String> {
+        self.unmet().iter().map(|r| missing_line(r)).collect()
+    }
 }
 
 /// 目的：一个策略的机器能力（与某条会话无关）：界面据此决定这一侧能不能选、缺的怎么补。
@@ -178,13 +183,23 @@ impl Machine {
         self.requirements.iter().all(|r| r.met)
     }
 
-    /// 目的：缺什么（每项一句"现状"）。
-    pub fn missing(&self) -> Vec<&str> {
+    /// 目的：缺什么 + 怎么补（每项"现状（补法）"）：拒绝理由要能直接告诉用户下一步。
+    pub fn missing_with_fix(&self) -> Vec<String> {
         self.requirements
             .iter()
             .filter(|r| !r.met)
-            .map(|r| r.detail.as_str())
+            .map(|r| missing_line(r))
             .collect()
+    }
+}
+
+/// 目的：一项不满足的前置写成一行"现状（怎么补）"；没有补法时只写现状。
+fn missing_line(r: &Requirement) -> String {
+    let fix = r.fix.summary.trim();
+    if fix.is_empty() {
+        r.detail.clone()
+    } else {
+        format!("{}（{}）", r.detail, fix)
     }
 }
 
