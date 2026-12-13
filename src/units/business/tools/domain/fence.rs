@@ -9,15 +9,19 @@ use crate::units::business::workbench::api::Bench;
 use std::path::{Path, PathBuf};
 
 /// 目的：为**一次调用**派生围栏；base 是同一会话的 for_session 结果（提供网络意图与单层只读授予）。
-/// 约束：授予是固定的——私有沙箱恒可写（`home` 隐含）、模块目录恒递归只读、
-///   共享区默认不进授予（提交走 work_commit）；随调用变的只有两处："这次调的是哪个模块"
-///   （该模块自己的 userdata 加进可写；它声明了 `fs.read: workspace` 才把共享区按只读授一次）
-///   与这次调用自己放宽的本地端口。声明 `net: off` 的模块还会把这次的网络档收到 `Off`。
+/// 约束：授予是固定的——shell 调用的 `home` 是 agent 私有沙箱；模块调用的 `home` 是该模块
+///   userdata，agent 私有沙箱另给写授予；模块目录恒递归只读、共享区默认不进授予（提交走 work_commit）。
+///   随调用变的是"这次调的是哪个模块"（该模块自己的 userdata 加进可写；它声明了
+///   `fs.read: workspace` 才把共享区按只读授一次）、这次调用自己放宽的本地端口，以及模块调用
+///   的 `home`。声明 `net: off` 的模块还会把这次的网络档收到 `Off`。
 pub fn plan_for_call(sb: &Bench, module: Option<&str>, base: &FencePlan) -> FencePlan {
+    // 模块工具进程的 HOME = 该模块私有区（模块读 HOME 下的 config.json）；
+    // shell 仍用 agent 私有沙箱。模块工具的 cwd 仍是模块根，写面另加模块 userdata 与 agent 沙箱。
+    let module_home = module.and_then(|id| sb.module_data.get(id)).cloned();
     let mut plan = FencePlan {
         tag: sb.agent.clone(),
         lease: sb.session.clone(),
-        home: sb.private.clone(),
+        home: module_home.clone().unwrap_or_else(|| sb.private.clone()),
         cwd: PathBuf::new(),
         net: base.net.clone(),
         grants: base
@@ -46,6 +50,10 @@ pub fn plan_for_call(sb: &Bench, module: Option<&str>, base: &FencePlan) -> Fenc
         if let Some(private) = sb.module_data.get(id) {
             plan.grants
                 .push(Grant::write_tree(private).with_data_scope(id));
+        }
+        // HOME 是模块 userdata：模块工具仍要能写 agent 沙箱（例如 `out` 参数指向工作副本）。
+        if module_home.is_some() {
+            plan.grants.push(Grant::write_tree(sb.private.clone()));
         }
     }
     plan.normalize();

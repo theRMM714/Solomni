@@ -1,6 +1,6 @@
 /* 目的：模块配置表单——按 GET /api/modules/{id}/config 的声明渲染分组与字段，保存走 set_module_config。
  * 管：分组、字段类型（string / integer / number / boolean / enum 单选 / enum 多选 / list）、
- *     秘密字段掩码与清除、show_if 条件显示、保存与重置。
+ *     秘密字段掩码与清除、show_if 条件显示、说明收进帮助图标、保存与重置。
  * 不管：声明与校验（核心）、秘密值（只写不回显）、模块启停与信任（modules.js）。
  * 联动：modules.js 在模块卡片里挂载；动作入口 /api/actions/{id}；样式沿用 cfg-* / wf-* / chk。 */
 
@@ -56,7 +56,9 @@ export function moduleConfig(m, deps) {
     status.className = 'cfg-hint';
 
     for (const group of groups) {
-      box.appendChild(ui.div('cfg-sec-title', group.label + (group.desc ? ' · ' + group.desc : '')));
+      const groupTitle = ui.div('cfg-sec-title', group.label);
+      if (group.desc) groupTitle.appendChild(ui.help({ detail: group.desc }));
+      box.appendChild(groupTitle);
       for (const f of group.fields || []) {
         const c = control(f, values[f.key], secrets[f.key]);
         controls.push(c);
@@ -164,8 +166,8 @@ export function moduleConfig(m, deps) {
         const lab = doc.createElement('div');
         lab.className = 'wf-label';
         lab.textContent = label + (f.required ? '（必填）' : '');
+        if (note) lab.appendChild(ui.help({ detail: note }));
         wrap.appendChild(lab);
-        if (note) wrap.appendChild(ui.hint(note));
         wrap.appendChild(chips.node);
         wrap.appendChild(clear.wrap);
         return {
@@ -181,7 +183,7 @@ export function moduleConfig(m, deps) {
       }
       const input = ui.textInput(configured ? '已配置（留空保持不变）' : '未配置', 'password');
       const wrap = doc.createElement('div');
-      wrap.appendChild(ui.field(label + (f.required ? '（必填）' : ''), input, note ? { lead: note } : undefined));
+      wrap.appendChild(ui.field(label + (f.required ? '（必填）' : ''), input, note ? { detail: note } : undefined));
       wrap.appendChild(clear.wrap);
       return {
         node: wrap,
@@ -200,8 +202,8 @@ export function moduleConfig(m, deps) {
       const lab = doc.createElement('div');
       lab.className = 'wf-label';
       lab.textContent = label + (f.required ? '（必填）' : '');
+      if (note) lab.appendChild(ui.help({ detail: note }));
       box.appendChild(lab);
-      if (note) box.appendChild(ui.hint(note));
       const checks = [];
       const picked = new Set(Array.isArray(current) ? current : []);
       for (const v of f.values || []) {
@@ -221,10 +223,11 @@ export function moduleConfig(m, deps) {
       const values = f.values || [];
       const cur = typeof current === 'string' ? current : (f.default != null ? String(f.default) : '');
       const sel = ui.selectInput(values.map((v) => ({ value: v, label: v })), cur);
-      return wrapControl(ui.field(label + (f.required ? '（必填）' : ''), sel, note ? { lead: note } : undefined), f, () => sel.value, sel);
+      return wrapControl(ui.field(label + (f.required ? '（必填）' : ''), sel, note ? { detail: note } : undefined), f, () => sel.value, sel);
     }
     if (f.type === 'boolean') {
-      const c = ui.checkbox(label, current === true, note || undefined);
+      const c = ui.checkbox(label, current === true);
+      if (note) c.wrap.appendChild(ui.help({ detail: note }));
       return wrapControl(c.wrap, f, () => c.box.checked, c.box);
     }
     if (f.type === 'integer' || f.type === 'number') {
@@ -242,8 +245,8 @@ export function moduleConfig(m, deps) {
       const lab = doc.createElement('div');
       lab.className = 'wf-label';
       lab.textContent = label + (f.required ? '（必填）' : '');
+      if (note) lab.appendChild(ui.help({ detail: note }));
       wrap.appendChild(lab);
-      if (note) wrap.appendChild(ui.hint(note));
       wrap.appendChild(chips.node);
       return {
         node: wrap,
@@ -255,7 +258,7 @@ export function moduleConfig(m, deps) {
     }
     const input = ui.textInput('');
     if (current != null) input.value = String(current);
-    return wrapControl(ui.field(label + (f.required ? '（必填）' : ''), input, note ? { lead: note } : undefined), f, () => input.value, input, true);
+    return wrapControl(ui.field(label + (f.required ? '（必填）' : ''), input, note ? { detail: note } : undefined), f, () => input.value, input, true);
   }
 
   function wrapControl(node, f, read, el, stringFallback) {

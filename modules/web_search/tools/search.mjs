@@ -18,49 +18,65 @@ const FILE_SUMMARY_CHARS = 2000;
 const PROVIDERS = {
   deepseek: {
     label: "DeepSeek",
-    url: "https://api.deepseek.com/v1/tools/search",
+    origin: "https://api.deepseek.com",
+    path: "/v1/tools/search",
     key_env: "DEEPSEEK_API_KEY",
     key_required: true,
     content: true,
   },
   firecrawl: {
     label: "Firecrawl",
-    url: "https://api.firecrawl.dev/v2/search",
+    origin: "https://api.firecrawl.dev",
+    path: "/v2/search",
     key_env: "FIRECRAWL_API_KEY",
     key_required: false,
     content: true,
   },
   brave: {
     label: "Brave",
-    url: "https://api.search.brave.com/res/v1/web/search",
+    origin: "https://api.search.brave.com",
+    path: "/res/v1/web/search",
     key_env: "BRAVE_API_KEY",
     key_required: true,
     content: false,
   },
   tavily: {
     label: "Tavily",
-    url: "https://api.tavily.com/search",
+    origin: "https://api.tavily.com",
+    path: "/search",
     key_env: "TAVILY_API_KEY",
     key_required: true,
     content: true,
   },
   exa: {
     label: "Exa",
-    url: "https://api.exa.ai/search",
+    origin: "https://api.exa.ai",
+    path: "/search",
     key_env: "EXA_API_KEY",
     key_required: true,
     content: true,
   },
   custom: {
     label: "自定义",
-    url: "",
+    origin: "",
+    path: "",
     key_env: "WEB_SEARCH_API_KEY",
     key_required: true,
     content: true,
   },
 };
 
-const DEFAULTS = { provider: "deepseek", base_url: "", limit: DEFAULT_LIMIT, content: false };
+const DEFAULTS = {
+  provider: "deepseek",
+  base_url: "",
+  endpoint: "",
+  limit: DEFAULT_LIMIT,
+  content: false,
+};
+
+function join_url(origin, path) {
+  return origin.replace(/\/+$/, "") + "/" + path.replace(/^\/+/, "");
+}
 
 function fail(message, code = 1) {
   process.stderr.write("web_search: " + message + "\n");
@@ -126,13 +142,28 @@ function provider_config(cfg) {
     fail("配置里的服务商不认识：" + provider + "（可选：" + Object.keys(PROVIDERS).join(" / ") + "）");
   }
   const base_url = text(cfg.base_url).trim();
-  const url = base_url || meta.url;
-  if (!url) fail("自定义服务商需要在模块配置里填接口地址（完整 URL）");
+  const endpoint = text(cfg.endpoint).trim();
+  let url;
+  if (provider === "custom") {
+    if (!endpoint) {
+      fail("自定义服务商需要在模块配置里填完整请求 URL（endpoint）");
+    }
+    url = endpoint;
+  } else {
+    const origin = base_url || meta.origin;
+    if (base_url && (base_url.includes("?") || base_url.includes("#"))) {
+      fail("base_url 只填服务商根地址，不要带查询或片段");
+    }
+    if (base_url.replace(/\/+$/, "").endsWith(meta.path)) {
+      fail("base_url 是根地址，不要填到具体接口；完整端点请用自定义服务商 + endpoint");
+    }
+    url = join_url(origin, meta.path);
+  }
   const key = text(process.env[meta.key_env]).trim();
   if (meta.key_required && !key) {
     fail(meta.label + " 需要 " + meta.key_env + "：在模块配置的凭据里填，或换一个服务商");
   }
-  return { provider, meta, url, key, base_url };
+  return { provider, meta, url, key, base_url, endpoint };
 }
 
 async function call_json(label, url, init, secret) {

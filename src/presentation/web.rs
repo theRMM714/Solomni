@@ -810,7 +810,7 @@ fn module_config_json(faces: &Faces, id: &str) -> Result<serde_json::Value, Stri
         .map(|s| {
             (
                 s.name,
-                json!({ "configured": s.configured, "label": s.label }),
+                json!({ "configured": s.configured, "label": s.label, "desc": s.desc }),
             )
         })
         .collect();
