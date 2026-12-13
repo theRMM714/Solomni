@@ -17,10 +17,17 @@ flate2 = "1"
 zip = { version = "~9.3.0", default-features = false, features = ["deflate"] }
 lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "xz"] }
 crossterm = { version = "0.29", default-features = false, features = ["windows"] }
+# 通用加密原语：AEAD、口令派生、随机与内存清零。平台密钥库另按 target 接。
+chacha20poly1305 = "0.11"
+argon2 = "0.6"
+getrandom = "0.4"
+zeroize = "1"
+keyring-core = "1"
 
 [target.'cfg(windows)'.dependencies]
 ureq = { version = "3", default-features = false, features = ["native-tls", "gzip"] }
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "gzip"] }
+windows-native-keyring-store = { version = "1", default-features = false }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Security",
@@ -41,6 +48,12 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_IO",
     "Win32_System_Ioctl",
 ] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+secret-service = { version = "6", features = ["crypto-rust"] }
 
 [target.'cfg(not(windows))'.dependencies]
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }

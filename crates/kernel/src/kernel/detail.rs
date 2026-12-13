@@ -13,6 +13,7 @@ pub mod fs;
 pub mod fs_meta;
 pub mod host_probe;
 pub mod io;
+pub mod keyring;
 pub mod launch;
 pub mod ledger;
 pub mod lock;
