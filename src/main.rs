@@ -139,7 +139,8 @@ fn main() {
     // 终端先进来：启动相的事实与提问都发生在终端里，而不是先写 stderr 再进 TUI。
     let ui = !web && flags.positionals.is_empty();
     let interactive = ui && presentation::cli::start_ui(flags.plain, !flags.no_anim);
-    let boot = presentation::cli::Boot::new(interactive);
+    // 一次性命令（命令行点名了命令）不打印启动期诊断：那是脚本与列表命令的噪音。
+    let boot = presentation::cli::Boot::new(interactive, !flags.positionals.is_empty());
     // 启动相提问的出口：交互时进终端（问题进转录区、回答用固定输入框），非交互保持 stdin / stderr。
     let queue = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
     let mut prompt_in = if interactive {

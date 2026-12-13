@@ -169,7 +169,7 @@ pub(crate) fn run_words(
     let cut = match split_words(words, opts.json, opts.help, opts.version) {
         Ok(cut) => cut,
         Err(word) => {
-            println!(
+            outln!(
                 "[用法] 没有旗语 {}（短旗只认 -h / -v）；要旗语请用一个短横，如 --help",
                 word
             );
@@ -181,7 +181,7 @@ pub(crate) fn run_words(
     let version = cut.version;
     let Some(head) = cut.rest.first().copied() else {
         if help {
-            print!("{}", catalog::help_text(false));
+            out!("{}", catalog::help_text(false));
         }
         return Outcome::Done(0);
     };
@@ -199,11 +199,12 @@ pub(crate) fn run_words(
         return run_module(faces, &module, tail, json, help, version);
     }
     match catalog::suggest(head) {
-        Some(near) => println!(
+        Some(near) => outln!(
             "[提示] 未知命令或模块 {}；你是不是想用 {}？（help 看全部命令，modules 看全部模块）",
-            head, near
+            head,
+            near
         ),
-        None => println!(
+        None => outln!(
             "[提示] 未知命令或模块 {}（help 看全部命令；modules 看全部模块）",
             head
         ),
@@ -223,13 +224,13 @@ fn short_flag(word: &str) -> bool {
 fn run_op(faces: &Faces, system: &dyn System, op: &Op, tail: &[&str], opts: &Opts) -> Outcome {
     if opts.help {
         match catalog::detail(&op.id) {
-            Some(text) => print!("{}", text),
-            None => println!("[提示] 没有命令 {}", op.id),
+            Some(text) => out!("{}", text),
+            None => outln!("[提示] 没有命令 {}", op.id),
         }
         return Outcome::Done(0);
     }
     if opts.version {
-        println!(
+        outln!(
             "[提示] 版本只有两层：solomni --version（产品）与 <模块> --version（模块）；{} 没有自己的版本",
             op.id
         );
@@ -239,7 +240,7 @@ fn run_op(faces: &Faces, system: &dyn System, op: &Op, tail: &[&str], opts: &Opt
         Ok(v) => v,
         Err(fault) => {
             // 参数不符的回执自带签名与写法（与动作面同一套措辞）。
-            println!("[用法] {}", arg_fault_text(&op.id, &op.schema, &fault));
+            outln!("[用法] {}", arg_fault_text(&op.id, &op.schema, &fault));
             return Outcome::Done(2);
         }
     };
@@ -288,7 +289,7 @@ fn dispatch(faces: &Faces, system: &dyn System, op: &Op, args: &Value, opts: &Op
         "explain" => explain_cmd(faces, args, json, &usage),
         "prompts" => prompts_cmd(faces, args, json),
         other => {
-            println!("[提示] {} 还没有接上执行者（装配时漏了）", other);
+            outln!("[提示] {} 还没有接上执行者（装配时漏了）", other);
             2
         }
     };
@@ -302,12 +303,12 @@ fn dispatch_ui(faces: &Faces, op: &Op, args: &Value, opts: &Opts) -> Outcome {
             let all = args.get("all").and_then(Value::as_bool).unwrap_or(false);
             match text(args, "topic") {
                 Some(topic) => return help_topic(faces, &topic),
-                None => print!("{}", catalog::help_text(all)),
+                None => out!("{}", catalog::help_text(all)),
             }
             Outcome::Done(0)
         }
         "version" => {
-            println!("{}", catalog::version_text());
+            outln!("{}", catalog::version_text());
             Outcome::Done(0)
         }
         "modules" => Outcome::Done(modules_cmd(faces, opts.json)),
@@ -319,7 +320,7 @@ fn dispatch_ui(faces: &Faces, op: &Op, args: &Value, opts: &Opts) -> Outcome {
             Some(port) => Outcome::Web(port as u16),
             None if opts.interactive => Outcome::Web(opts.web_port),
             None => {
-                println!("[提示] 命令行上用 --web 起界面（会话里才用 web 转过去）");
+                outln!("[提示] 命令行上用 --web 起界面（会话里才用 web 转过去）");
                 Outcome::Done(0)
             }
         },
@@ -331,7 +332,7 @@ fn dispatch_ui(faces: &Faces, op: &Op, args: &Value, opts: &Opts) -> Outcome {
             }
         }
         other => {
-            println!("[提示] {} 还没有接上呈现动作（装配时漏了）", other);
+            outln!("[提示] {} 还没有接上呈现动作（装配时漏了）", other);
             Outcome::Done(2)
         }
     }
@@ -349,7 +350,7 @@ fn help_topic(faces: &Faces, raw: &str) -> Outcome {
         return run_module(faces, &module, &words[1..], false, true, false);
     }
     if words.len() > 1 {
-        println!(
+        outln!(
             "[提示] 没有命令或模块 {}（help 看全部命令；modules 看全部模块；tools 看工具目录）",
             raw
         );
@@ -357,16 +358,16 @@ fn help_topic(faces: &Faces, raw: &str) -> Outcome {
     }
     match catalog::detail(head) {
         Some(text) => {
-            print!("{}", text);
+            out!("{}", text);
             Outcome::Done(0)
         }
         None => match catalog::suggest(head) {
             Some(near) => {
-                println!("[提示] 没有命令 {}；你是不是想查 {}？", head, near);
+                outln!("[提示] 没有命令 {}；你是不是想查 {}？", head, near);
                 Outcome::Done(2)
             }
             None => {
-                println!(
+                outln!(
                     "[提示] 没有命令 {}；help 看全部命令，modules 看模块清单，tools 看工具目录",
                     head
                 );
@@ -381,19 +382,19 @@ fn modules_cmd(faces: &Faces, json: bool) -> i32 {
     let roster = match faces.modules.roster() {
         Ok(r) => r,
         Err(e) => {
-            println!("[错误] {}", e);
+            outln!("[错误] {}", e);
             return 1;
         }
     };
     let enabled = |id: &str| faces.modules.module_enabled(id).unwrap_or(false);
     if json {
-        println!(
+        outln!(
             "{}",
             serde_json::to_string_pretty(&listing_json(&roster, &enabled)).unwrap_or_default()
         );
         return 0;
     }
-    print!("{}", listing_text(&roster, &enabled));
+    out!("{}", listing_text(&roster, &enabled));
     0
 }
 
@@ -472,7 +473,7 @@ fn modules(faces: &Faces) -> Vec<Module> {
     match faces.modules.roster() {
         Ok(r) => r.modules,
         Err(e) => {
-            println!("[错误] {}", e);
+            outln!("[错误] {}", e);
             Vec::new()
         }
     }
@@ -491,12 +492,12 @@ fn run_module(
     if tail.is_empty() {
         if version {
             if json {
-                println!(
+                outln!(
                     "{}",
                     json!({ "id": id, "version": module.manifest.version })
                 );
             } else {
-                println!("{} {}", id, module.manifest.version);
+                outln!("{} {}", id, module.manifest.version);
             }
             return Outcome::Done(0);
         }
@@ -505,21 +506,25 @@ fn run_module(
     let tool = tail[0];
     let Some(decl) = module.manifest.tools.get(tool) else {
         if help {
-            println!(
+            outln!(
                 "[提示] 模块 {} 没有工具 {}（solomni {} 看手册）",
-                id, tool, id
+                id,
+                tool,
+                id
             );
             return Outcome::Done(2);
         }
-        println!(
+        outln!(
             "[提示] 模块 {} 没有工具 {}；看手册：solomni {}",
-            id, tool, id
+            id,
+            tool,
+            id
         );
         return Outcome::Done(2);
     };
     if version {
         // 版本只有两层：工具没有自己的版本，别让「render report -v」看起来像模块版本。
-        println!("[提示] 工具的版本就是模块版本：solomni {} --version", id);
+        outln!("[提示] 工具的版本就是模块版本：solomni {} --version", id);
         return Outcome::Done(2);
     }
     if help {
@@ -532,7 +537,7 @@ fn run_module(
     let mut args = match tool_args(decl, &op, &head, &words) {
         Ok(v) => v,
         Err(msg) => {
-            println!("{}", msg);
+            outln!("{}", msg);
             return Outcome::Done(2);
         }
     };
@@ -560,12 +565,12 @@ fn module_manual(faces: &Faces, module: &Module, json: bool) -> i32 {
         .module_enabled(&module.manifest.id)
         .unwrap_or(false);
     if json {
-        println!(
+        outln!(
             "{}",
             serde_json::to_string_pretty(&manual_json(module, enabled)).unwrap_or_default()
         );
     } else {
-        print!("{}", manual_text(module, enabled));
+        out!("{}", manual_text(module, enabled));
     }
     0
 }
@@ -634,12 +639,12 @@ pub(crate) fn manual_text(module: &Module, enabled: bool) -> String {
 /// 目的：单个工具的手册：用法串与参数表都由声明派生（不再手写）。
 fn tool_manual(module: &Module, name: &str, decl: &ToolDecl, json: bool) -> i32 {
     if json {
-        println!(
+        outln!(
             "{}",
             serde_json::to_string_pretty(&tool_json(module, name, decl)).unwrap_or_default()
         );
     } else {
-        print!("{}", tool_text(module, name, decl));
+        out!("{}", tool_text(module, name, decl));
     }
     0
 }
