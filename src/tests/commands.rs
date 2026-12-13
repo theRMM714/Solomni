@@ -175,6 +175,17 @@ fn help_lists_every_boot_command() {
     );
 }
 
+/// 手册不重复声明同一旗语：`--setup` 只在启动命令段出现；`--root` 说明的是产品根（不是共享区外部根）。
+#[test]
+fn help_declares_each_flag_once_and_root_is_the_product_root() {
+    let help = catalog::help_text(false);
+    assert_eq!(help.matches("--setup").count(), 1, "{help}");
+    assert!(
+        help.contains("产品根"),
+        "--root 是产品根，不是共享区外部根：{help}"
+    );
+}
+
 /// 对齐：表里的启动命令启动相认得；启动相也不许再手写命令旗语（词法归声明与 `op::parse`）。
 #[test]
 fn boot_commands_match_boot_dispatch() {

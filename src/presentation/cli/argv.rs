@@ -3,6 +3,8 @@
 //! 不管：根目录怎么规范化、各模式怎么执行（entry 与 main）、命令怎么分发（cli.rs）。
 //! 联动：`src/main.rs` 取根之前解析一次；手册文案取这里的旗语表（`catalog::help_text`）。
 
+use crate::units::business::tools::api::Phase;
+
 /// 目的：一个用户可见旗语的规格：手册与解析共用同一份定义。
 pub(crate) struct Flag {
     pub(crate) long: &'static str,
@@ -18,7 +20,7 @@ pub(crate) const FLAGS: &[Flag] = &[
         long: "--root",
         short: None,
         value: Some("dir"),
-        desc: "共享区绑的外部根目录，默认当前目录（这次新建的工作区用它）",
+        desc: "产品根（数据、日志与工作区都在它下面），默认当前目录；不是工作区的外部根",
         hidden: false,
     },
     Flag {
@@ -82,13 +84,6 @@ pub(crate) const FLAGS: &[Flag] = &[
         short: None,
         value: None,
         desc: "机器可读回执：启动命令的输出改成 JSON（字段见 solomni <命令> --help）",
-        hidden: false,
-    },
-    Flag {
-        long: "--setup",
-        short: None,
-        value: Some("mode"),
-        desc: "便携维护：PATH 或围栏预授（path/unset/undo/status/fence/all，省略=status）",
         hidden: false,
     },
     Flag {
@@ -250,10 +245,15 @@ pub(crate) fn parse(args: &[String]) -> Result<Flags, String> {
                     None => flags.help = true,
                 }
             }
-            // `--all` 只修饰 `--help`：展开隐藏旗语，单独出现时无副作用。
+            // `--all` 只修饰 `--help`：展开内部协议旗语，单独出现时无副作用。
+            // 已经出现命令词时它归那条命令（`help --all` / 启动命令的 `--all`），不再当全局修饰。
             "--all" => {
                 no_value(&inline, name)?;
-                flags.all = true;
+                match (&boot, flags.positionals.is_empty()) {
+                    (None, true) => flags.all = true,
+                    (Some(_), _) => flags.operands.push(arg.clone()),
+                    (None, false) => flags.positionals.push(arg.clone()),
+                }
             }
             "--version" | "-v" => {
                 no_value(&inline, name)?;
@@ -343,17 +343,30 @@ fn unknown(name: &str) -> String {
     }
 }
 
-fn nearest(name: &str) -> Option<&'static str> {
-    let mut best: Option<(&'static str, usize)> = None;
+/// 目的：最近的一条旗语建议；启动命令也按命令行写法（`--名字`）参与比较——它们不在 FLAGS 里，但确实是旗语。
+fn nearest(name: &str) -> Option<String> {
+    let mut best: Option<(String, usize)> = None;
     for flag in FLAGS {
         for candidate in std::iter::once(flag.long).chain(flag.short) {
-            let d = super::distance(name, candidate);
-            if d <= 2 && best.is_none_or(|(_, bd)| d < bd) {
-                best = Some((candidate, d));
-            }
+            consider(name, candidate, &mut best);
         }
     }
+    for op in super::catalog::ops()
+        .ops()
+        .iter()
+        .filter(|op| op.phase == Phase::Boot)
+    {
+        consider(name, &format!("--{}", op.id), &mut best);
+    }
     best.map(|(name, _)| name)
+}
+
+/// 目的：比一条候选：编辑距离 ≤2 且比当前最近更近才替换。
+fn consider(word: &str, candidate: &str, best: &mut Option<(String, usize)>) {
+    let d = super::distance(word, candidate);
+    if d <= 2 && best.as_ref().is_none_or(|(_, bd)| d < *bd) {
+        *best = Some((candidate.to_string(), d));
+    }
 }
 
 fn take(
@@ -432,6 +445,23 @@ mod tests {
         assert!(!run(&["--all"]).expect("单独出现无副作用").help);
     }
 
+    /// `help --all` 在命令行上归 help 命令自己：前面的词不是空时，`--all` 不再是全局修饰。
+    #[test]
+    fn help_gets_its_own_all_flag_on_the_command_line() {
+        let flags = run(&["help", "--all"]).expect("合法");
+        assert!(!flags.all, "全局 all 只在它前面还没有词时成立");
+        assert_eq!(flags.positionals, vec!["help", "--all"]);
+        let flags = run(&["--help", "--all"]).expect("合法");
+        assert!(flags.all, "--help --all 仍是全局修饰");
+        let flags = run(&["--gc", "--all"]).expect("合法");
+        assert!(!flags.all);
+        assert_eq!(
+            flags.operands,
+            vec!["--all"],
+            "启动命令后的 --all 归命令自己"
+        );
+    }
+
     /// 缺值：后面没有值、或紧跟另一个旗语，都报错，不把旗语当值。
     #[test]
     fn value_flags_report_missing_values() {
@@ -456,6 +486,8 @@ mod tests {
         assert!(err.contains("你是不是想用 --port"), "{err}");
         let err = run(&["--h"]).expect_err("短旗也算候选");
         assert!(err.contains("你是不是想用 -h"), "{err}");
+        let err = run(&["--setu"]).expect_err("启动命令的拼写也在建议里");
+        assert!(err.contains("你是不是想用 --setup"), "{err}");
         let err = run(&["--zzzzzz"]).expect_err("差太远");
         assert!(
             err.contains("未知旗语 --zzzzzz") && !err.contains("你是不是想用"),
@@ -579,7 +611,6 @@ mod tests {
         assert!(visible.iter().any(|r| r.starts_with("  --root <dir>")));
         assert!(visible.iter().any(|r| r.starts_with("  --web ")));
         assert!(visible.iter().any(|r| r.starts_with("  -h, --help ")));
-        assert!(visible.iter().any(|r| r.starts_with("  --setup <mode>")));
         assert!(!visible.iter().any(|r| r.contains("--probe-tools")));
         let all = flag_rows(true);
         assert!(all.iter().any(|r| r.contains("--probe-tools")));
