@@ -21,7 +21,18 @@ function providersPage(c) {
     const keyIn = textInput('api_key（保存后不回显）', 'password');
     const save = btn('登记 / 更新', 'btn btn-primary btn-block');
     if (state.vault === 'locked') {
-      c.body.appendChild(ui.hint('密钥 vault 已锁定：供应商 key 不能保存；请先用 secret unlock 解锁', 'warn'));
+      c.body.appendChild(ui.hint('密钥 vault 已锁定：供应商 key 不能保存；请输入恢复口令解锁', 'warn'));
+      const unlock = btn('用恢复口令解锁', 'btn');
+      unlock.onclick = async () => {
+        const passphrase = await ui.promptBox('解锁密钥 vault', '恢复口令（不会回显）', '', '解锁');
+        if (!passphrase) return;
+        try {
+          await c.mutate('unlock_secrets', { passphrase });
+          c.setMsg('密钥 vault 已解锁');
+          rebuild();
+        } catch (e) { c.setMsg('解锁失败：' + e.message, true); }
+      };
+      c.body.appendChild(unlock);
     }
 
     function rebuild() {
