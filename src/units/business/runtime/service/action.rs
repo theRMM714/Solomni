@@ -39,6 +39,24 @@ fn base64_decode(s: &str) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// 目的：绑定外部根是用户的信任决定：动作面要求显式 confirm=true（TUI 的信任门 / Web 选目录对话框负责问）。
+fn root_trust(args: &serde_json::Value) -> Result<(), String> {
+    let root = args
+        .get("root")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .unwrap_or("");
+    if root.is_empty()
+        || args
+            .get("confirm")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+    {
+        return Ok(());
+    }
+    Err("绑定外部目录要显式确认：args.confirm=true（把这个目录登记为工作区）".to_string())
+}
+
 impl Handle {
     /// 目的：授权——动作面是**人的呈现层**，只有 `Caller::User` 能走分发器。
     ///   角色不进这里：核心操作走 `create_session_call` / `control_session_call` 这类具名入口。
@@ -95,6 +113,7 @@ impl Handle {
         };
         match id {
             "create_session" => {
+                root_trust(args)?;
                 let spec = self.build_new_session(args)?;
                 let created = self.create_session_call(caller, &spec)?;
                 Ok(Acted::Done(
@@ -116,6 +135,7 @@ impl Handle {
                     .map(str::trim)
                     .filter(|r| !r.is_empty())
                     .map(std::path::PathBuf::from);
+                root_trust(args)?;
                 let spec = crate::units::business::workspace::api::WorkspaceSpec {
                     name,
                     policy: s("policy"),

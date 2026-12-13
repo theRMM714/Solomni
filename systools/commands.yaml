@@ -330,6 +330,34 @@ commands:
     executor: core
     brief: 工具目录：内置工具、模块工具与人的动作的 canonical id
 
+  - name: workspace
+    group: 工作区
+    phase: core
+    executor: core
+    brief: 工作区：列清单、显式创建（可绑外部根）、显式删除
+    params:
+      action:
+        type: string
+        positional: 1
+        values: [list, create, delete]
+        desc: 省略 = list
+      id:
+        type: string
+        positional: 2
+        desc: 工作区 id（delete）
+      root:
+        type: string
+        desc: 外部共享区目录（create；绑外部根是用户的显式信任决定，这条命令本身就是显式操作）
+      policy:
+        type: string
+        desc: 工作台策略 id（create 必填：versioned / plain）
+      name:
+        type: string
+        desc: 显示名（create；绑外部根时省略 = 目录名，产品内必填）
+      force:
+        type: boolean
+        desc: 删除时跳过交互确认（非交互脚本用）
+
   - name: prompts
     group: 系统
     phase: core

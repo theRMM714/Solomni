@@ -283,6 +283,7 @@ fn dispatch(faces: &Faces, system: &dyn System, op: &Op, args: &Value, opts: &Op
         "resident" => resident_cmd(faces, args, json, &usage),
         "secret" => secret_cmd(faces, args, json, &usage),
         "config" => config_cmd(faces, args, json, &usage),
+        "workspace" => workspace_cmd(faces, args, json, opts.interactive, &usage),
         "diagnose" => diagnose_cmd(faces, args, json, &usage),
         "explain" => explain_cmd(faces, args, json, &usage),
         "prompts" => prompts_cmd(faces, args, json),

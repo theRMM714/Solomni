@@ -952,6 +952,119 @@ fn config_show(faces: &Faces, module: Option<String>, json: bool) -> i32 {
     0
 }
 
+/// 目的：工作区命令：列清单 / 显式创建（可绑外部根）/ 显式删除。
+/// 约束：工作区的删除只有显式入口——这条命令与动作 `delete_workspace`；删会话不回收工作区。
+pub(super) fn workspace_cmd(
+    faces: &Faces,
+    args: &Value,
+    json: bool,
+    interactive: bool,
+    usage: &str,
+) -> i32 {
+    match text(args, "action").as_deref() {
+        None | Some("list") => workspace_list(faces, json),
+        Some("create") => {
+            let Some(policy) = text(args, "policy") else {
+                println!("[用法] {}（create 要 --policy）", usage);
+                return 2;
+            };
+            let root = text(args, "root").map(std::path::PathBuf::from);
+            let name = text(args, "name");
+            if root.is_none() && name.is_none() {
+                println!("[提示] 产品内工作区要 --name（绑外部根时省略 = 目录名）");
+                return 2;
+            }
+            let mut payload = json!({ "policy": policy });
+            if let Some(n) = name {
+                payload["name"] = json!(n);
+            }
+            if let Some(r) = &root {
+                payload["root"] = json!(r.display().to_string());
+                // 这条命令本身就是用户的显式操作：把信任随动作交给后端。
+                payload["confirm"] = json!(true);
+            }
+            act_and_print(
+                faces,
+                ActionCall {
+                    id: "create_workspace".to_string(),
+                    args: payload,
+                    caller: Caller::User,
+                    out: Output::Final,
+                },
+                json,
+            )
+        }
+        Some("delete") => {
+            let Some(id) = text(args, "id") else {
+                println!("[用法] {}（delete 要工作区 id）", usage);
+                return 2;
+            };
+            let force = args.get("force").and_then(Value::as_bool).unwrap_or(false);
+            if !force {
+                if !interactive {
+                    println!("[提示] 非交互删除工作区要 --force（会连同它下面所有会话一起删）");
+                    return 2;
+                }
+                let yes = prompt(&format!(
+                    "删除工作区「{}」连同它下面所有会话？输入 yes：",
+                    id
+                ));
+                if yes != "yes" {
+                    println!("[取消] 没有删除工作区");
+                    return 0;
+                }
+            }
+            act_and_print(
+                faces,
+                ActionCall {
+                    id: "delete_workspace".to_string(),
+                    args: json!({ "workspace": id }),
+                    caller: Caller::User,
+                    out: Output::Final,
+                },
+                json,
+            )
+        }
+        Some(other) => {
+            println!("[用法] {}（收到 {}）", usage, other);
+            2
+        }
+    }
+}
+
+/// 目的：工作区清单的人读排版（id / 名字 / 策略 / 树数 / 共享区落点）；--json 打原样视图。
+fn workspace_list(faces: &Faces, json: bool) -> i32 {
+    let list = match faces.work.workspaces() {
+        Ok(v) => v,
+        Err(e) => {
+            println!("[错误] {}", e);
+            return 1;
+        }
+    };
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json!({ "workspaces": list })).unwrap_or_default()
+        );
+        return 0;
+    }
+    if list.is_empty() {
+        println!("（没有工作区）");
+        return 0;
+    }
+    for w in &list {
+        println!(
+            "  {:<24} {:<16} {:<10} {:<6} {}",
+            w.id,
+            w.name,
+            w.policy,
+            w.trees.len(),
+            w.root.as_deref().unwrap_or("产品内")
+        );
+    }
+    0
+}
+
 /// 目的：把命令行文本按字段类型转成 JSON；数组接受 JSON 数组或逗号分隔。
 fn config_value(
     field: &crate::units::business::catalog::modules::api::ConfigField,

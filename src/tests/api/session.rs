@@ -741,7 +741,8 @@ fn quick_start_with_root_names_workspace_after_directory_and_reuses_it() {
                     "kind": "single",
                     "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
                     "sandbox": {"policy": "none", "acknowledge": true},
-                    "root": root
+                    "root": root,
+                    "confirm": true
                 }),
                 caller: Caller::User,
                 out: Output::Final,
@@ -800,7 +801,8 @@ fn rename_and_rebind_workspace_actions_keep_session_bindings() {
             "kind": "single",
             "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
             "sandbox": {"policy": "none", "acknowledge": true},
-            "root": old.to_string_lossy()
+            "root": old.to_string_lossy(),
+            "confirm": true
         }),
     )
     .expect("快速开始建会话");
@@ -999,6 +1001,49 @@ fn deleting_the_last_session_keeps_the_workspace() {
         faces.work.workspaces().expect("列工作区").is_empty(),
         "显式删除才回收"
     );
+}
+
+/// 目的：绑定外部根必须先拿到用户的显式信任确认（confirm=true）：没有确认一律拒绝，带确认才落工作区。
+#[test]
+fn binding_an_external_root_needs_a_trust_confirmation() {
+    use crate::units::business::workbench::api::VERSIONED_POLICY;
+    let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
+    // 判据发生在解析根之前：不存在的根也会先被信任门拒绝，这里只验"没确认就不许绑"。
+    let root = "unregistered-external-root";
+
+    let err = faces
+        .actions
+        .act(ActionCall {
+            id: "create_workspace".to_string(),
+            args: serde_json::json!({
+                "name": "ws-trust",
+                "policy": VERSIONED_POLICY,
+                "root": root
+            }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .unwrap_err();
+    assert!(err.contains("显式确认"), "{err}");
+
+    let err = faces
+        .actions
+        .act(ActionCall {
+            id: "create_session".to_string(),
+            args: serde_json::json!({
+                "name": "s-trust",
+                "kind": "single",
+                "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
+                "sandbox": {"policy": "none", "acknowledge": true},
+                "root": root
+            }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .unwrap_err();
+    assert!(err.contains("显式确认"), "{err}");
+
+    // 带确认的正面路径由 quick_start_with_root_names_workspace_after_directory_and_reuses_it 覆盖。
 }
 
 /// 目的：plain（不版本化）工作区的 work 系列一律拒绝：提交历史、回滚都不成立，且不接受"空历史"这种假回执。

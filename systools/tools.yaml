@@ -292,6 +292,9 @@ tools:
       root:
         type: string
         desc: 仅人经呈现层可用：新建工作区时共享区绑的**外部根**（已存在的绝对目录）；省略 = 产品内 work/。只对新建生效——加进已有工作区（workspace）时根由那个工作区定；子会话继承父会话，不接受自选
+      confirm:
+        type: boolean
+        desc: 绑定外部根时必须为 true——把该目录登记为工作区是用户的显式信任决定（CLI 在信任门后自动带上，Web 在选择目录的对话框里确认）
       bench:
         type: object
         desc: |-
@@ -335,6 +338,9 @@ tools:
       root:
         type: string
         desc: 外部共享区目录（绝对路径，必须是已存在的可写目录）；省略 = 工作区落在产品内 data/workspaces/ 下
+      confirm:
+        type: boolean
+        desc: 绑定外部根时必须为 true——把该目录登记为工作区是用户的显式信任决定（CLI 命令与 Web 向导显式带上）
     human: [name, policy, root]
   delete_workspace:
     desc: |

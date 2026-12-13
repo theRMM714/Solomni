@@ -512,6 +512,8 @@ pub(crate) fn create_session_action(faces: &Faces, ask: SessionAsk<'_>) -> Resul
     } else {
         if let Some(r) = root {
             args["root"] = serde_json::json!(r.to_string_lossy());
+            // 用户在信任门里已经点头：把这次信任随动作交给后端（后端对绑外部根要求 confirm）。
+            args["confirm"] = serde_json::json!(true);
         }
         // 工作台声明：用户显式关掉版本控制，或选了无沙箱（无沙箱只能不版本控制）才给。
         if let Some(b) =
