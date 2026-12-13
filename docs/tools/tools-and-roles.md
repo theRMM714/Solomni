@@ -151,8 +151,9 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
   - 核心**不预校验**服务参数——服务是权威，错了由它如实回绝。
   - 调用经 `ResidentOps::call` 转给常驻服务；**未启动的服务不出现**（操作是跑起来才发现的）。
   - 就绪服务的操作同样进**动作目录**（`GET /api/actions` 对 user 可见），Web / CLI 的动作面板因此不必另建一份清单。
-- **模块配置的设置只给 user**：`set_module_config` / `reset_module_config`（`module` + `values` / `secrets` / `clear`）按字段分流：非秘密值落模块私有区 `config.json`，秘密字段值落 `data/.home/` 的 `secrets.yaml`；秘密值不进转录 / 日志 / 命令行，永不回显。审计只记动作 id 与成败，不记值。
-- **隐秘字段也可以单独设置**：`set_secret` / `clear_secret`（`module` + `name`，值 `value`）——同样只落 `secrets.yaml`、只注入该模块进程。
+- **模块配置的设置只给 user**：`set_module_config` / `reset_module_config`（`module` + `values` / `secrets` / `clear`）按字段分流：非秘密值落模块私有区 `config.json`，秘密字段值落 `data/.home/` 的 `secrets.vault`；秘密值不进转录 / 日志 / 命令行，永不回显。审计只记动作 id 与成败，不记值。
+- **隐秘字段也可以单独设置**：`set_secret` / `clear_secret`（`module` + `name`，值 `value`）——同样只落加密 `secrets.vault`、只注入该模块进程。
+- **vault 状态与解锁只给 user**：`secrets_status`、`unlock_secrets`、`set_secret_recovery` / `clear_secret_recovery`；Locked 时所有涉密动作先失败并如实报原因，不回落明文。
 - **模块工具也是动作**（动态动作，来自清单）：id = `module.<模块id>.<工具名>`。人可直接跑（无会话，围栏按模块目录 + 可选工作目录派生）；会话里由成员循环执行（同一份 `module.yaml` 声明、同一个 `ToolExec::run_module`）。两条路径的审计记录同一处格式化（`action_audit`），只是各自进自己的账本：呈现层进运行日志，模型侧进**转录工具行**（可回放）。**缺运行包 = 不执行**：两条路径读同一把尺子（`runtime_report.missing`），目录里如实标不可用，不静默降级。
 
 ## 五、执行类系统工具：shell

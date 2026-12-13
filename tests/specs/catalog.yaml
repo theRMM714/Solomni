@@ -42,4 +42,10 @@ cases:
     note: 联网检索工具：本地 mock 服务下的成功 / 401 / 缺参数 / 响应缺 results
   - id: cargo/tests::secrets
     tier: T1
-    note: 隐秘字段：声明视图、置值、注入项与回执脱敏
+    note: 隐秘字段：声明视图、置值、注入项、供应商 key 与锁定拒绝
+  - id: cargo/tests::detail::vault
+    tier: T1
+    note: 加密 vault：初始化、往返、恢复口令、篡改与旧明文
+  - id: cargo/tests::detail::keyring
+    tier: T1
+    note: 平台密钥库：可用时写读删测试凭据，不可用时跳过

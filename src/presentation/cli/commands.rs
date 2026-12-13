@@ -4,6 +4,7 @@
 //! 联动：`cli/shell.rs` 的分派、`view` 的打印原语
 
 use super::*;
+use crate::units::business::catalog::secrets::api::SecretOwner;
 use serde_json::{Value, json};
 
 /// 目的：从已校验的参数里取一个字符串（缺省 = None）。
@@ -201,9 +202,52 @@ pub(super) fn secret_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
                 json,
             )
         }
+        Some("status") => act_and_print(
+            faces,
+            ActionCall {
+                id: "secrets_status".to_string(),
+                args: json!({}),
+                caller: Caller::User,
+                out: Output::Final,
+            },
+            json,
+        ),
+        Some(action @ ("unlock" | "recovery")) => {
+            let Some(passphrase) = text(args, "passphrase") else {
+                println!(
+                    "[提示] 恢复口令要在具名旗上给：--passphrase <口令>（shell 历史里会留痕）"
+                );
+                return 2;
+            };
+            let id = if action == "unlock" {
+                "unlock_secrets"
+            } else {
+                "set_secret_recovery"
+            };
+            act_and_print(
+                faces,
+                ActionCall {
+                    id: id.to_string(),
+                    args: json!({ "passphrase": passphrase }),
+                    caller: Caller::User,
+                    out: Output::Final,
+                },
+                json,
+            )
+        }
+        Some("clear-recovery") => act_and_print(
+            faces,
+            ActionCall {
+                id: "clear_secret_recovery".to_string(),
+                args: json!({}),
+                caller: Caller::User,
+                out: Output::Final,
+            },
+            json,
+        ),
         Some(other) => {
             println!(
-                "[用法] secret 的动作只有 list / set / clear（收到 {}）",
+                "[用法] secret 的动作只有 list / set / clear / status / unlock / recovery / clear-recovery（收到 {}）",
                 other
             );
             2
@@ -225,7 +269,7 @@ fn secret_list(faces: &Faces, json: bool) -> i32 {
             .iter()
             .map(|s| {
                 json!({
-                    "module": s.module,
+                    "owner": { "kind": s.owner.kind(), "id": s.owner.id() },
                     "name": s.name,
                     "env": s.env,
                     "label": s.label,
@@ -247,8 +291,8 @@ fn secret_list(faces: &Faces, json: bool) -> i32 {
     for s in &list {
         println!(
             "  {:<24} {:<16} {:<8} {}",
-            format!("{}.{}", s.module, s.name),
-            s.env,
+            format!("{}.{}", s.owner.id(), s.name),
+            s.env.as_deref().unwrap_or("-"),
             if s.configured {
                 "已配置"
             } else {
@@ -850,7 +894,7 @@ fn config_show(faces: &Faces, module: Option<String>, json: bool) -> i32 {
     if json {
         let secret_map: serde_json::Map<String, Value> = secrets
             .into_iter()
-            .filter(|s| s.module == module)
+            .filter(|s| matches!(&s.owner, SecretOwner::Module(id) if id == &module))
             .map(|s| {
                 (
                     s.name,
@@ -880,9 +924,11 @@ fn config_show(faces: &Faces, module: Option<String>, json: bool) -> i32 {
         }
         for f in &group.fields {
             let shown = if f.secret {
-                let configured = secrets
-                    .iter()
-                    .any(|s| s.module == module && s.name == f.key && s.configured);
+                let configured = secrets.iter().any(|s| {
+                    matches!(&s.owner, SecretOwner::Module(id) if id == &module)
+                        && s.name == f.key
+                        && s.configured
+                });
                 if configured {
                     "已配置（值不回显）"
                 } else {

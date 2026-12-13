@@ -20,6 +20,9 @@ function providersPage(c) {
     const urlIn = textInput('base_url');
     const keyIn = textInput('api_key（保存后不回显）', 'password');
     const save = btn('登记 / 更新', 'btn btn-primary btn-block');
+    if (state.vault === 'locked') {
+      c.body.appendChild(ui.hint('密钥 vault 已锁定：供应商 key 不能保存；请先用 secret unlock 解锁', 'warn'));
+    }
 
     function rebuild() {
       listWrap.innerHTML = '';

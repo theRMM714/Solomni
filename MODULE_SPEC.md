@@ -148,7 +148,7 @@ modules/<模块 id>/
 | `type` | 字符串 | 是 | - | `string` / `integer` / `number` / `boolean` / `enum` / `list` |
 | `required` | 布尔 | 否 | `false` | 必填：保存不拦，模块调用时据此报缺 |
 | `default` | 任意 | 否 | 无 | 缺省值，必须符合类型；秘密字段禁止 |
-| `secret` | 布尔 | 否 | `false` | 秘密字段：值落 `.home` 的 `secrets.yaml`，按 `env` 注入；不进 `config.json`、永不回显 |
+| `secret` | 布尔 | 否 | `false` | 秘密字段：值落 `.home` 的 `secrets.vault`，按 `env` 注入；不进 `config.json`、永不回显 |
 | `env` | 字符串 | secret 时是 | - | 注入的环境变量名；同一模块内唯一 |
 | `min` / `max` | 数字 | 否 | 无 | 数值上下界（integer / number） |
 | `max_items` | 整数 | 否 | 无 | 数组上限（list / 多选 enum），>= 1 |
@@ -158,7 +158,7 @@ modules/<模块 id>/
 | `items` | 字符串 | list 时是 | - | 数组元素类型；v1 只认 `string` |
 | `show_if` | 映射 | 否 | 无 | `{field, equals}`：引用的单选枚举 / 布尔 / 字符串字段等于该值时才显示；只影响呈现，值照样保存 |
 
-- **存储分流**：非秘密字段写 `data/modules/<id>/userdata/config.json`（`{version, values}`，只存与缺省值不同的项，临时文件 + rename 原子写）；秘密字段写 `data/.home/` 的 `secrets.yaml`，由核心按模块注入 `env`。
+- **存储分流**：非秘密字段写 `data/modules/<id>/userdata/config.json`（`{version, values}`，只存与缺省值不同的项，临时文件 + rename 原子写）；秘密字段写 `data/.home/` 的加密 `secrets.vault`（keychain 主 key / 恢复口令；Locked 时拒绝涉密操作），由核心按模块注入 `env`。
 - 秘密字段只支持 `string` / `list`；不能有 `default` / `values` / `multiple`。多 key 用 `list`，注入时编码成 JSON 数组（一个 env 承载），脱敏按元素逐个掩。
 - 值不进提示词、转录、日志、模块工作区与命令行；回执只给“已配置”，不回显。
 - `config.json` 是**用户所有、核心写、模块只读**；模块自己的可变状态另放（如 `state.json`），不要回写 `config.json`。
