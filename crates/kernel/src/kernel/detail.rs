@@ -7,6 +7,7 @@ pub mod acl;
 pub mod clock;
 pub mod confine;
 pub mod container;
+pub mod control;
 pub mod cow;
 pub mod file_log;
 pub mod fs;

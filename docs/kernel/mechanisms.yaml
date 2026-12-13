@@ -15,6 +15,7 @@ contracts/fence: 0
 contracts/note: 0
 contracts/view: 0
 detail/clock: 0
+detail/control: 0
 detail/cow: 0
 detail/fs_meta: 0
 detail/io: 0

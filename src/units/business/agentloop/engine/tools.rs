@@ -804,7 +804,7 @@ pub(crate) fn run_shell(
     let Some(schema) = ctx.face.builtin_tools.get(name) else {
         return (crate::units::pure::tool_names::api::refuse(name), None);
     };
-    let call = match api::parse_shell(schema, args_json) {
+    let mut call = match api::parse_shell(schema, args_json) {
         Ok(c) => c,
         Err(e) => {
             return (ToolOutcome::new(false, e), None);
@@ -836,6 +836,15 @@ pub(crate) fn run_shell(
         Some(codec) => codec.to_view(&ctx.face.bench.private),
         None => ctx.face.bench.private.display().to_string(),
     };
+    if ctx.face.mode == crate::units::pure::registry_model::api::ToolMode::ShellOnly
+        && let Err(e) = crate::units::business::agentloop::detail::shell_control::prepare(
+            &ctx.face.bench.private,
+            &cwd_view,
+            &mut call.script,
+        )
+    {
+        return (refuse(e), None);
+    }
     let slot = ctx.shell_live.clone();
     if let Some(slot) = &slot {
         slot.start(&call.script, &cwd_view);
@@ -856,7 +865,11 @@ pub(crate) fn run_shell(
     if let Some(why) = ctx.exec.precheck(&exec) {
         return (refuse(why), None);
     }
-    let got = ctx.exec.run(&exec);
+    let got = if ctx.face.mode == crate::units::pure::registry_model::api::ToolMode::ShellOnly {
+        crate::units::business::agentloop::detail::shell_control::run(ctx, &exec, cancel)
+    } else {
+        ctx.exec.run(&exec)
+    };
     let fence_prep = got.fence_prep;
     let mut outcome = got.outcome;
     // 共享区不承载执行位：相对路径脚本被直接执行（EACCES）时，补一条"用解释器跑"的说明。

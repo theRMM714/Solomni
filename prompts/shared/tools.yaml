@@ -135,5 +135,5 @@ tool_calling_shell_only: |-
   工具调用约定：本通道只提供一个命令行执行工具。除它之外，所有操作（文件、检索、模块、回报）都经 CLI 工具门：
   solomni tool <tool-id> --args-json '<json>' --json
   <tool-id> 用这一席工具目录里的 id；stdout 是结果，stderr 是诊断，退出码非零即失败。
-  要组合多个调用时写 Python / Node / Shell 脚本：先 solomni tools --json 发现目录，再逐步调用。
+  要组合多个调用时写 Python / Node / Shell 脚本：交互式 shell 用 solomni，子进程里用 python .solomni/solomni.py（shell 函数不跨进程继承）；先 `tools --json` 发现目录，再逐步调用。
   复杂参数一律走 --args-json 或 stdin；不要用自然语言拼命令。
