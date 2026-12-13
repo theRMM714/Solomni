@@ -185,7 +185,7 @@ async function rebindWorkspace(ws) {
   ui.toast('ok', '已更改根目录：' + ws.name);
 }
 
-/// 删除工作区：先让它下面的每棵树走会话删除链（子会话 + 树目录 + 空工作区回收），
+/// 删除工作区：先让它下面的每棵树走会话删除链（子会话 + 树目录），
 /// 最后撤工作区自己的授权/目录/台账；外部根目录只卸载，里面的文件不动。
 async function deleteWorkspace(ws) {
   const trees = (ws.trees || []).length;
@@ -604,7 +604,7 @@ async function deleteHistory(name) {
     const text = '会话「' + name + '」的记录将被永久删除，它的工作区里还有 ' + usage.files +
       ' 个文件（共 ' + usage.bytes + ' 字节）：\n' + areas.join('\n') +
       '\n这些文件也会一起删掉（子会话一并删除）。' +
-      (wsName ? '\n工作区「' + wsName + '」上如果没有别的会话树，工作区也会一并回收。' : '');
+      (wsName ? '\n工作区「' + wsName + '」会保留（空工作区可以继续开会话）；删除工作区请用侧栏的「删除工作区」。' : '');
     if (!(await ui.confirmBox('删除会话与工作区文件', text, '一起删除'))) return;
   } else if (!(await ui.confirmBox('删除会话', '删除会话「' + name + '」？该会话的记录将被永久删除。', '删除'))) {
     return;
