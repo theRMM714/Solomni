@@ -324,6 +324,11 @@ mod term;
 mod theme;
 mod tooling;
 mod view;
+
+/// 目的：呈现层内部只许取根：`shell` 经这里进工具门，不直接引用兄弟模块。
+pub(crate) fn tooling_cmd(faces: &Faces, tail: &[&str], json: bool, help: bool) -> shell::Outcome {
+    tooling::cmd(faces, tail, json, help)
+}
 mod width;
 
 use commands::*;

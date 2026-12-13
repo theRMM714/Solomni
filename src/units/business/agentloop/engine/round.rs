@@ -3,7 +3,7 @@
 //! 不管：状态机（discussion.rs）；工具执行机制（在 tools 的端口后）。
 //! 联动：被 driver / discussion / collab 消费；状态机在 discussion.rs。
 
-use super::decls::ToolDecls;
+use super::decls::{ToolDecls, tool_decls};
 use super::tools::*;
 use crate::kernel::api::note::Note;
 use crate::kernel::api::types::ToolOutcome;
@@ -442,10 +442,16 @@ pub fn converse_with(
         // 两条通道各认各的：native 从结构化槽位认动词，信封从信封自己的动词字段认（散文不算表态）。
         if verbs && !user_stopped {
             let from_envelope = |r: &envelope::Reply| -> Option<(Verb, String, bool)> {
-                if r.degraded || r.verb == Verb::Tool {
+                if r.degraded {
                     None
-                } else {
+                } else if r.verb != Verb::Tool {
+                    // 旧控制信封仍能读（测试与既有脚本）；新提示词只教工具形态。
                     Some((r.verb, r.text.clone(), false))
+                } else {
+                    // 工具形态：say / agree / leave / ask 也是普通工具调用。
+                    r.tools
+                        .iter()
+                        .find_map(|c| verb_of(&c.name).map(|v| (v, arg_text(&c.args_json), false)))
                 }
             };
             let said: Option<(Verb, String, bool)> = if mode.native_surface() {

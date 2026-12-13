@@ -187,10 +187,10 @@ pub(crate) fn run_words(
     };
     let tail = &cut.rest[1..];
     if head == "tool" {
-        return crate::presentation::cli::tooling::cmd(faces, tail, json, help);
+        return crate::presentation::cli::tooling_cmd(faces, tail, json, help);
     }
     if head == "tools" {
-        return crate::presentation::cli::tooling::cmd(faces, &[], json, help);
+        return crate::presentation::cli::tooling_cmd(faces, &[], json, help);
     }
     if let Some(op) = catalog::ops().find(head) {
         return run_op(faces, system, op, tail, opts);

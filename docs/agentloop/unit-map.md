@@ -27,7 +27,8 @@
 | `src/units/business/agentloop/engine.rs` | 引擎门面：声明 `core_op` / `decls` / `driver` / `io` / `round` / `tools` 六个子模块 |
 | `src/units/business/agentloop/engine/driver.rs` | 单回合驱动：在一条 `AgentSession` 上跑发言 / 派发 / 讨论席回合 / 继续 / 压缩（五个 `&mut self` 方法，取消与短暂事件出口按形参传） |
 | `src/units/business/agentloop/engine/core_op.rs` | 核心操作回路：在工具面上跑一次核心操作（面 = 本条动作 + 读面，不再跨段合并；取载荷、走只读核实、把事实推给调用方），取消与分片的包装只在这里 |
-| `src/units/business/agentloop/engine/decls.rs` | 工具声明面的值类型：`WireTools` / `Decls` / `ToolDecls`（`round` 与 `tools` 共用一份） |
+| `src/units/business/agentloop/engine/decls.rs` | 工具声明面的值类型与 `tool_decls` 装配（`round` 与 `tools` 共用一份） |
+| `src/units/business/agentloop/engine/feedback.rs` | 工具拒绝回执与可用清单（`available_tools` / `refuse` / `deny`） |
 | `src/units/business/agentloop/engine/io.rs` | 回合 IO 与结论：`TurnIo`（调用参数 / 裁决队 / 提问端口）与 `MemberTurn` / `CompactedTurn` |
 | `src/units/business/agentloop/engine/round.rs` | 轮循环与行构造：请求装配 `assemble`、`converse_with`、`build_round_lines`（唯一构造函数）、轮 / 回复词汇 |
 | `src/units/business/agentloop/engine/tools.rs` | 成员回合的工具循环：声明面 → 放行（在场看面、准不准问 `Policy`）→ 并发调度 → 执行 → 回填；shell 与模块命令都经 `Sandbox::precheck` / `run`，引擎不按执行环境分叉；版本化动作全部经工作台策略给的 `BenchDriver`（门禁 / 写前拦 / 写后存档 / 批末采纳 / 过期读取），引擎不认识版本库 |

@@ -17,7 +17,7 @@
 | `shared/protocol.yaml` | `chat_protocol` | 讨论约定（讨论席与执行席一起注入，可自由演化） |
 | `shared/tools.yaml` | `envs[]` / `env_shared[]`（每条自带判定与文本） | **工作环境按事实分发**：每条用 `when` 闭集判定（键间全部命中、同键多值任一命中）——`sandbox`（host / vm）、`os`（linux / windows / macos）、`shared`（direct / versioned）、`channel`（native / envelope）、`has_tool`（这一回合的面里全部有它）、`modules`（none / some）。`envs` 是平台块（装载时校验本机三平台 + 三种 guest os 全覆盖），`env_shared` 是共享区模式片段（同一平台下会变的事实单列，直写档不会被说成只读）。文本变量：work_name / agent / work_root / sandbox_root / module_roots / path_rules——虚拟机档给的是 **guest 内路径**；路径规矩只有一处（`texts.yaml` 的 `path_rules`，`env_block` 用它渲染后插进每个环境块） |
 | | `patch_guide` / `patch_transport_native` / `patch_transport_envelope` | 自由格式补丁的**语法**（每块以 `*** End File` 收尾、SEARCH 要整行一致、一次可多块、整体原子）与**两种互斥的传输说明**：原生写进 `body` 参数，信封通道把补丁正文跟在信封之后；注入时只取与本回合通道一致的那一段 |
-| | `tool_calling_envelope` / `tool_calling_native` | 工具调用约定**两套，互斥**：一个通道只用一套，由通道形态决定注入哪套 |
+| | `tool_calling_envelope` / `tool_calling_native` / `tool_calling_shell_only` | 工具调用约定**三套，互斥**：标准原生、shell-only、手写信封；由模型形态决定注入哪套 |
 | `shared/texts.yaml` | `module_tool_params_header` | 模块工具参数段的小标题（静态模块工具或已就绪服务操作声明了 `params` 时出现；两类参数合并成一段，标题只出现一次） |
 | | `path_rules` / `module_rules` / `tools_this_turn` / `compact_prompt` / `discuss_reminder` | **指令段**（进入模型上下文，但属于"模型被要求做什么"）：路径写法、模块共用的路径/发布/userdata 规矩（身份块含模块时只注入一次）、本回合工具说明块标题（信封通道列全部工具；原生通道只保留 patch 语法与传输说明）、压缩回合指令、讨论轮次里"上一轮没表态"的提醒 |
 | `shared/agent.yaml` | `agent.system` / `agent.chara` | agent 身份骨架（人设块 + 模块 `brief` 能力行 + `system` 工具用法 + 工作环境 + 调用约定；**机制说明与工具清单都不在这里**：工具清单在恒定的 L1 块、机制说明在历史之后的回合事实块，见「四、三块注入」）。`system` 的变量：agent / chara_block / modules / env / tool_calling；`chara` 是独立人设段（变量 chara，空人设不插入空标题） |

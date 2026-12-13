@@ -6,8 +6,7 @@
 use super::shell::{Outcome, tool_args, tool_op};
 use crate::presentation::faces::Faces;
 use crate::units::business::runtime::api::{ActionCall, ActionParamView, Caller};
-use crate::units::business::tools::api::{Executor, Op, Phase};
-use crate::units::business::tools::domain::commands::Runtime;
+use crate::units::business::tools::api::{Executor, Op, Phase, Runtime};
 use serde_json::{Value, json};
 
 pub(crate) fn cmd(faces: &Faces, tail: &[&str], json: bool, help: bool) -> Outcome {
@@ -50,7 +49,14 @@ pub(crate) fn cmd(faces: &Faces, tail: &[&str], json: bool, help: bool) -> Outco
                 return Outcome::Done(2);
             }
         };
-        match faces.host_tools.run_builtin(id, &text) {
+        let cwd = match std::env::current_dir() {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("取当前目录失败：{}", e);
+                return Outcome::Done(5);
+            }
+        };
+        match faces.host_tools.run_builtin(id, &text, &cwd) {
             Ok(v) => {
                 if json {
                     println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
