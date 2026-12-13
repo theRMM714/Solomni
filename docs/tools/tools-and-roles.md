@@ -323,7 +323,7 @@ prompts/
 - **与工具表同族**：两张表都是"声明在文本层的契约"，读表在 `src/units/business/tools/domain/commands.rs`（`CommandBook`），文本→JSON 的解析与校验只在 `src/units/business/tools/domain/op.rs` 一处（`parse` / `usage` / `complete`）；命令面**不拥有行为**——执行者三分：`system` 交 `src/presentation/cli/boot.rs`（启动相，装配核心之前）、`core` 与 `ui` 交 `src/presentation/cli/shell.rs`（装配之后，命令行一次性调用与转录中心提示符共用同一条）。
 - **编译进二进制**：表用 `include_str!` 编进来，`solomni --help` 在任何目录下都可用，不依赖产品根上的 yaml 是否就位；这与运行时读盘的 `tools.yaml` 有意不同（命令是产品语法，不是用户策略）。
 - **声明自洽在装配期硬失败**：相位与执行者必须配对（启动相只能 `system`，转录相不得 `system`）、位置序号唯一、`rest` 不再写序号、可选值只给字符串——任一条不成立，`src/entry/assembly_boot.rs` 的 `command_ops()` 逐条报错并退出 1，不靠测试阶段的字面量比对兜底。
-- **调用面不止命令**：模块工具与命令共用同一套词法与回执——`solomni <模块 id>` 是模块手册（版本、状态、`system` 原文、工具表），`solomni tool <模块 id>.<工具名> --schema` 看参数，`solomni modules` 是清单（含版本、启停与拒收原因）；`solomni <模块 id> --version` 是模块版本，工具没有自己的版本。模块工具的调用与 agent 侧同一个 `ActionCall`（id = `module.<模块 id>.<工具名>`）。
+- **调用面不止命令**：模块工具与命令共用同一套词法与回执——`solomni <模块 id>` 是模块手册（版本、状态、`system` 原文、工具表），`solomni tool <模块 id>.<工具名> --schema` 看参数，`solomni modules` 是清单（含版本、启停与拒收原因）；`solomni <模块 id> --version` 是模块版本，工具没有自己的版本。模块工具的调用与 agent 侧同一个 `ActionCall`（id = `module.<模块 id>.<工具名>`）。工作区的显式管理命令是 `workspace list|create|delete`，分别复用 `create_workspace` / `delete_workspace` 动作；绑外部根要带 `confirm: true`。
 - 内部协议旗语（守门子进程、探针、路由目录、围栏台账）**不进**命令面：它们在 `systools/commands.yaml` 的 `internal` 段声明，由 `--help --all` 披露；`src/presentation/cli/argv.rs` 的透传 / 吞下名单与 `src/entry/args.rs`、`src/guard.rs` 的分派由 `src/tests/commands.rs` 的反向门禁与声明对账。
 
 ## 检查

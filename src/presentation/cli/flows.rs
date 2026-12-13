@@ -801,7 +801,22 @@ struct Draft {
 /// 返回：Some(草稿) = 问卷答完，可提交；None = 用户取消（什么都没建，调用方保留已输入的文本）。
 /// 约束：问卷阶段零副作用——不建工作区、不建会话；提交是一次 create_session，失败由后端整体回滚。
 fn prepare_session(faces: &Faces, opts: &shell::Opts) -> Result<Option<Draft>, String> {
-    let existing = faces.work.workspace_at(opts.workspace.as_deref())?;
+    // 先查启动目录是否已登记为工作区；未登记先问一次信任，才允许以它为外部根建工作区。
+    // 答否 / 非交互：回退产品内默认工作区（不建记录、不绑定外部目录）。
+    let mut root = opts.workspace.clone();
+    let mut existing = faces.work.workspace_at(root.as_deref())?;
+    if existing.is_none()
+        && let Some(dir) = root.as_deref()
+    {
+        match trust_workspace(dir)? {
+            Some(true) => {}
+            Some(false) => {
+                root = None;
+                existing = faces.work.workspace_at(None)?;
+            }
+            None => return Ok(None),
+        }
+    }
     let (ws_id, bench_id) = match existing {
         Some(view) => {
             term::line(&term::ink(
@@ -826,8 +841,41 @@ fn prepare_session(faces: &Faces, opts: &shell::Opts) -> Result<Option<Draft>, S
     let reuse = ws_id.is_some();
     Ok(Some(Draft {
         workspace: ws_id,
-        root: if reuse { None } else { opts.workspace.clone() },
+        root: if reuse { None } else { root },
         bench: if reuse { None } else { Some(bench_id) },
         sandbox,
     }))
+}
+
+/// 目的：把启动目录登记为工作区前的信任问：共享区会变成这个目录，agent 的改动会落在这里。
+/// 返回：Some(true) = 创建；Some(false) = 不创建并回退产品内默认工作区；None = 用户取消整份问卷。
+/// 约束：非交互（不能提问）一律不自动绑定；用户只回 y/yes/是 才算信任，默认（回车）是否决。
+pub(super) fn trust_workspace(dir: &std::path::Path) -> Result<Option<bool>, String> {
+    term::line(&term::ink(
+        theme::Ink::Dim,
+        &format!("[提示] 当前目录还不是工作区：{}", dir.display()),
+    ));
+    term::line(&term::ink(
+        theme::Ink::Dim,
+        "把它创建为工作区后，共享区就是这个目录（agent 的改动会落在这里；版本库与私沙仍在产品内）",
+    ));
+    if !term::can_prompt() {
+        term::line(&term::ink(
+            theme::Ink::Dim,
+            "[提示] 非交互模式不自动把启动目录建成工作区：这次落产品内默认工作区（要绑定请显式创建工作区）",
+        ));
+        return Ok(Some(false));
+    }
+    loop {
+        match term::ask("信任并创建为工作区？[y/N]") {
+            term::Answer::Line(raw) => match raw.trim().to_ascii_lowercase().as_str() {
+                "y" | "yes" | "是" => return Ok(Some(true)),
+                "" | "n" | "no" | "否" => return Ok(Some(false)),
+                _ => term::line(&term::ink(theme::Ink::Dim, "[提示] 回答 y 或 n")),
+            },
+            // Ctrl+C / 输入到尽头：都不创建（也不吞掉已经输入的那句话）。
+            term::Answer::Interrupt => return Ok(None),
+            term::Answer::Eof => return Ok(Some(false)),
+        }
+    }
 }

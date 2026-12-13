@@ -138,7 +138,7 @@ function openWorkspaceWizard() {
         const name = (derived() || nameIn.value).trim();
         const root = rootIn.value.trim();
         const view = await api('POST', actionUrl('create_workspace'),
-          { name, policy: w.policy, root: root || undefined });
+          { name, policy: w.policy, root: root || undefined, confirm: !!root });
         await refreshState();
         ui.closeModal();
         ui.toast('ok', '已建工作区：' + ((view && view.name) || name));

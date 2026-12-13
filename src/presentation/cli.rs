@@ -849,4 +849,90 @@ mod tests {
         let mut ask = TerminalAsk;
         assert!(!boot::Ask::confirm(&mut ask, "确认？[y/N]"));
     }
+
+    /// 目的：快速聊天的信任门——回车默认否决、y/yes/是 才创建、Ctrl+C 取消整份问卷。
+    #[test]
+    fn workspace_trust_gate_defaults_to_no_and_stops_when_cancelled() {
+        let dir = std::path::Path::new("C:/tmp/not-a-workspace");
+        for (answer, expect) in [
+            ("y", Some(true)),
+            ("yes", Some(true)),
+            ("是", Some(true)),
+            ("", Some(false)),
+            ("n", Some(false)),
+        ] {
+            term::feed(&[answer]);
+            let (got, _) = term::capture(|| flows::trust_workspace(dir));
+            assert_eq!(got.expect("可回答"), expect, "回答 {answer:?}");
+        }
+        term::feed_answers(vec![term::Answer::Interrupt]);
+        let (got, _) = term::capture(|| flows::trust_workspace(dir));
+        assert_eq!(got.expect("可回答"), None, "Ctrl+C 取消整份问卷");
+    }
+
+    /// 目的：工作区命令是显式的管理入口：list / create / delete 都走动作表，删除有显式确认门槛。
+    #[test]
+    fn workspace_command_lists_creates_and_deletes_explicitly() {
+        let (handle, faces) = crate::tests::ops_with(vec![], vec![]);
+        let system = crate::tests::boot::Fake::default();
+        let opts = shell::Opts {
+            json: false,
+            help: false,
+            version: false,
+            interactive: true,
+            web_port: 49181,
+            workspace: None,
+            workspace_skip: None,
+            no_version_control: false,
+            sandbox: None,
+        };
+        let run = |words: &[&str]| {
+            term::capture(|| match shell::run_words(&faces, &system, words, &opts) {
+                shell::Outcome::Done(code) => code,
+                _ => -1,
+            })
+        };
+        let (code, _) = run(&["workspace", "list"]);
+        assert_eq!(code, 0);
+        assert!(faces.work.workspaces().expect("列工作区").is_empty());
+
+        let (code, lines) = run(&[
+            "workspace",
+            "create",
+            "--name",
+            "w-one",
+            "--policy",
+            "versioned",
+        ]);
+        assert_eq!(code, 0, "{lines:?}");
+        let ws = faces.work.workspaces().expect("列工作区");
+        assert_eq!(ws.len(), 1);
+        assert_eq!(ws[0].name, "w-one");
+
+        // 交互删除没确认（读到 EOF = 没点头）：只取消，不删。
+        let (code, _) = run(&["workspace", "delete", "w-one"]);
+        assert_eq!(code, 0);
+        assert_eq!(faces.work.workspaces().expect("列工作区").len(), 1);
+
+        let (code, lines) = run(&["workspace", "delete", "w-one", "--force"]);
+        assert_eq!(code, 0, "{lines:?}");
+        assert!(faces.work.workspaces().expect("列工作区").is_empty());
+        drop(handle);
+    }
+
+    /// 目的：不能提问（非交互）时不自动把启动目录建成工作区：回退默认工作区并说明原因。
+    #[test]
+    fn workspace_trust_gate_never_binds_without_a_prompt() {
+        let dir = std::path::Path::new("C:/tmp/not-a-workspace");
+        let (got, lines) = term::capture(|| flows::trust_workspace(dir));
+        assert_eq!(got.expect("非交互也应有结论"), Some(false));
+        assert!(
+            lines.iter().any(|l| l.contains("非交互模式不自动")),
+            "{lines:?}"
+        );
+        assert!(
+            lines.iter().any(|l| l.contains("还不是工作区")),
+            "{lines:?}"
+        );
+    }
 }
