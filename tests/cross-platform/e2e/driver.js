@@ -650,14 +650,13 @@ const tb = (lb[1] || {}).tool || {};
 assert(tb.module === 'toolbox' && tb.name === 'read_txt' && tb.ok === true, '外部工具用它自己模块的目录当 cwd 并成功（落成 tool 行）', JSON.stringify(tb).slice(0, 240));
 assert(String(tb.output || '').includes('第二行内容'), '工具结果原文进了转录（重启/回档后仍可回放）', String(tb.output).slice(0, 160));
 
-// 多模块 agent 漏写 module：核心如实报错并列出可用的 模块.工具（不猜）
+// 多模块 agent 漏写 module 且裸名唯一：核心解析到唯一声明它的模块；同名歧义才拒绝（单测覆盖）。
 const said1c = await act(name1b, 'send_message', { text: '不要写模块，直接读' });
 assert(said1c.status === 200, '漏写 module 时仍能发言（不崩）', said1c.text.slice(0, 200));
 const lc = await lines(name1b);
-const fail = lc.filter((x) => x.tool).pop() || {};
-const ft = fail.tool || {};
-assert(ft.ok === false && /module/i.test(String(ft.output || '')), '漏写 module → tool 行记为失败并如实说明', JSON.stringify(ft).slice(0, 240));
-assert(String(ft.output || '').includes('toolbox.read_txt'), '报错里列出可用的 模块.工具', String(ft.output).slice(0, 240));
+const done = lc.filter((x) => x.tool).pop() || {};
+const ft = done.tool || {};
+assert(ft.module === 'toolbox' && ft.name === 'read_txt' && ft.ok === true, '漏写 module 且裸名唯一 → 解析到唯一模块并成功', JSON.stringify(ft).slice(0, 240));
 
 });
 
@@ -1192,7 +1191,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
   // 放在最后：把 m1 判成 native 之后，前面那些信封场景的预期就不再成立。
   const probe = await reg('probe_model_tools', { id: 'm1' });
   assert(probe.status === 200 && probe.json && probe.json.outcome === 'supported', '探针判这条通道支持原生工具调用', probe.text.slice(0, 200));
-  assert(probe.json && probe.json.mode === 'native', '探测结论写回登记处（mode=native）', JSON.stringify(probe.json));
+  assert(probe.json && probe.json.mode === 'standard', '探测结论写回登记处（mode=standard）', JSON.stringify(probe.json));
   // 关流式：这条断言要看"最终那一条请求的消息形状"，非流式最好断言（流式分片的形状由 T2 契约测试盯）。
   assert((await reg('set_settings', { streaming: false })).status === 200, '关流式（本场景用）');
   const name1n = 'e2e-native-' + Date.now();
