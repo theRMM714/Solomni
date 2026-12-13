@@ -142,7 +142,7 @@ function openWorkspaceWizard() {
         await refreshState();
         ui.closeModal();
         ui.toast('ok', '已建工作区：' + ((view && view.name) || name));
-        // 空工作区没有用：建完直接往它里面开会话（同一个入口，不再问一次工作区）。
+        // 建完直接往它里面开会话（同一个入口，不再问一次工作区；空工作区本身是合法状态）。
         openWizard(view);
       } catch (e) {
         c.setMsg('创建失败：' + e.message, true);

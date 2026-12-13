@@ -1457,7 +1457,11 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
           assert(delExt.status === 200, '删除外部工作区的虚拟机档会话', delExt.text.slice(0, 200));
           await new Promise((res) => setTimeout(res, 1500));
           assert(!fs.existsSync(treeDir(wsExt, nameExt)), '删除会话后会话树目录清掉', nameExt);
-          assert(!fs.existsSync(wsDir(wsExt)), '最后一棵树没了，空工作区一并回收', wsExt);
+          // 工作区是独立实体：删最后一个会话只撤树，空工作区留在清单里；删除工作区只走显式动作。
+          assert(fs.existsSync(wsDir(wsExt)), '删最后一个会话不回收工作区（空工作区是合法状态）', wsExt);
+          const dw = await reg('delete_workspace', { workspace: wsExt });
+          assert(dw.status === 200, '显式删除工作区', dw.text.slice(0, 240));
+          assert(!fs.existsSync(wsDir(wsExt)), '显式删工作区才回收目录', wsExt);
           assert(
             fs.existsSync(path.join(extDir, 'marker.txt')) && fs.readFileSync(path.join(extDir, 'marker.txt'), 'utf8').includes('VM-EXT-MARKER'),
             '删除会话不删外部目录',

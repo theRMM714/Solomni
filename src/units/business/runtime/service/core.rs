@@ -788,7 +788,7 @@ impl Core {
 
     /// 目的：删掉一个工作区连同它下面的全部会话（动作面 `delete_workspace` 的落点）。
     pub fn delete_workspace(&mut self, id: &str) -> Result<serde_json::Value, String> {
-        // 先逐个删树根会话：子会话、树目录与空工作区回收都在生命周期那条链上。
+        // 先逐个删树根会话：子会话与树目录在生命周期那条链上；工作区随后显式删。
         let top = self.turn.workspace.top(id)?;
         let roots: Vec<String> = self
             .lifecycle
@@ -804,7 +804,7 @@ impl Core {
                 .run()?;
             removed += 1;
         }
-        // 最后一棵树删完时工作区就已经被回收了；这里只为空工作区与残留台账兜一次。
+        // 删会话只撤树，不回收工作区：这里显式删掉工作区记录与目录（空工作区是合法状态）。
         if self.turn.workspace.top(id).is_ok() {
             self.turn.workspace.remove(id)?;
         }

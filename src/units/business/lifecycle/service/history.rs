@@ -65,7 +65,9 @@ impl FenceRelease {
 /// 目的：删除会话的收尾——**先停 guest，再删会话目录，最后把撤权甩到后台**。
 /// 约束：在调用方线程上执行；Windows 上 guest / 共享进程可能还占着会话目录里的文件，顺序反过来会 sharing violation。
 ///   先删目录让产品根内的授权自动走「路径不在 → 只销账」快分支；外部根的递归撤权不占用户等待路径。
-/// 目的：会话树随会话消失时的落点清理——撤这棵树的目录；工作区上没有树了就把工作区一起回收。
+/// 目的：会话树随会话消失时的落点清理——只撤这棵树的目录。
+/// 约束：工作区是独立实体：空工作区留在清单里（Web 侧栏给空工作区留「+ 开会话」入口），
+///   删除工作区只走显式动作 `delete_workspace` / CLI `workspace delete`。
 /// 约束：只删产品自己建的目录（外部共享区与外部根从不碰）；失败只记日志，不影响会话已删除的事实。
 struct TreeLayout {
     workspace: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync>,
@@ -76,7 +78,7 @@ struct TreeLayout {
 }
 
 impl TreeLayout {
-    /// 目的：删树 → 空工作区回收（撤授权、删目录、销台账都在 Workspace::remove 里）。
+    /// 目的：只删树：撤这棵树的目录与各 agent 沙箱，不碰工作区记录与版本库。
     fn run(&self) {
         if let Err(e) = self
             .workspace
@@ -85,14 +87,6 @@ impl TreeLayout {
             self.log.warn(
                 "lifecycle::delete_tree",
                 &format!("撤会话树目录未完成（{}）：{}", self.tree, e),
-            );
-        }
-        // 清点失败就不猜：留着工作区比误删用户的目录安全。
-        let empty = matches!(self.workspace.trees(&self.id), Ok(t) if t.is_empty());
-        if empty && let Err(e) = self.workspace.remove(&self.id) {
-            self.log.warn(
-                "lifecycle::delete_tree",
-                &format!("回收空工作区未完成（{}）：{}", self.id, e),
             );
         }
     }

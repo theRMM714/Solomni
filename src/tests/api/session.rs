@@ -948,6 +948,59 @@ fn delete_workspace_takes_its_trees_and_sessions_with_it() {
     assert!(err.contains("没有这个工作区"), "{err}");
 }
 
+/// 目的：删掉最后一棵会话树不回收工作区——空工作区留在清单里；删除工作区只走显式动作。
+#[test]
+fn deleting_the_last_session_keeps_the_workspace() {
+    use crate::units::business::workbench::api::VERSIONED_POLICY;
+    let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
+    faces
+        .actions
+        .act(ActionCall {
+            id: "create_workspace".to_string(),
+            args: serde_json::json!({ "name": "ws-keep", "policy": VERSIONED_POLICY }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect("建工作区");
+    faces
+        .actions
+        .act(ActionCall {
+            id: "create_session".to_string(),
+            args: serde_json::json!({
+                "name": "only-one",
+                "kind": "single",
+                "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
+                "sandbox": {"policy": "host"},
+                "workspace": "ws-keep"
+            }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect("在工作区里开会话");
+
+    assert!(faces.history.delete("only-one").expect("删会话"));
+    let ws = faces.work.workspaces().expect("列工作区");
+    assert_eq!(ws.len(), 1, "工作区不随最后一棵树消失");
+    assert_eq!(ws[0].id, "ws-keep");
+    assert!(ws[0].trees.is_empty(), "树已经删掉");
+    assert!(faces.history.list().expect("历史").is_empty());
+
+    // 只有显式删工作区才回收记录与目录。
+    faces
+        .actions
+        .act(ActionCall {
+            id: "delete_workspace".to_string(),
+            args: serde_json::json!({ "workspace": "ws-keep" }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect("显式删工作区");
+    assert!(
+        faces.work.workspaces().expect("列工作区").is_empty(),
+        "显式删除才回收"
+    );
+}
+
 /// 目的：plain（不版本化）工作区的 work 系列一律拒绝：提交历史、回滚都不成立，且不接受"空历史"这种假回执。
 #[test]
 fn plain_workspace_has_no_work_history() {
