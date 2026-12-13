@@ -344,6 +344,14 @@ impl Registry for RegistryService {
     }
 
     fn provider_remove(&mut self, id: &str) -> Result<bool, String> {
+        if let Some(secrets) = &self.secrets
+            && secrets.status()
+                != crate::units::business::catalog::secrets::api::SecretStatus::Unlocked
+        {
+            return Err(
+                "密钥 vault 已锁定：先解锁再删除供应商（避免留下无法清理的 key）".to_string(),
+            );
+        }
         let referenced: Vec<String> = self
             .settings
             .models

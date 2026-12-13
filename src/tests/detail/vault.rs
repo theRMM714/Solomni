@@ -98,7 +98,7 @@ fn tampered_vault_and_legacy_plaintext_fail_closed() {
     let plain = crate::tests::scratch("vault-legacy");
     let plain_home = home_docs(&plain);
     plain_home
-        .write(Doc::Secrets, "values:\n  demo/token: s3cret\n")
+        .write(Doc::SecretsLegacy, "values:\n  demo/token: s3cret\n")
         .expect("旧明文");
     let old = VaultStore::new(plain_home, FixedKey::empty());
     assert!(matches!(old.load(), Err(VaultError::LegacyPlaintext)));
