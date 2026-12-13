@@ -482,6 +482,16 @@ fn real_assembly_serves_every_boot_command() {
     )
     .expect("写设置");
 
+    // plain 工作区的现场：一条会话树 + 工作区记录（策略 plain），用来验 --work-gc 的拒绝路径。
+    let ws = root.join("data").join("workspaces").join("wsplain");
+    std::fs::create_dir_all(ws.join("trees").join("t-plain")).expect("建会话树");
+    std::fs::write(
+        ws.join("workspace.yaml"),
+        "id: wsplain\nname: wsplain\npolicy: plain\nroot: null\nroot_locus: null\ncreated_at: 0\n",
+    )
+    .expect("写工作区记录");
+    std::fs::create_dir_all(root.join("data").join("session").join("t-plain")).expect("建会话目录");
+
     let service =
         crate::entry::assembly::system(&root, &BaseFacts::default()).expect("装配系统单元");
     // 直接走用例面：自检、盘点、状态、回收（预览 + 各分类）、工作区回收、构建。
@@ -515,6 +525,21 @@ fn real_assembly_serves_every_boot_command() {
         work: "nope".to_string(),
         confirm: false,
     });
+    // plain 工作区没有版本库：工作区回收必须明确拒绝，且不去创建 .work。
+    let plain = service
+        .work_gc(WorkGcRequest {
+            work: "t-plain".to_string(),
+            confirm: false,
+        })
+        .expect_err("plain 工作区没有版本库");
+    assert_eq!(plain.code, 1, "{plain:?}");
+    assert!(plain.message.contains("没有版本库"), "{}", plain.message);
+    assert!(!ws.join(".work").exists(), "拒绝路径不建版本库目录");
+    assert_eq!(
+        boot::run(op("work-gc"), &faces(&["t-plain"]), &service, false),
+        1,
+        "plain 工作区的 --work-gc 退执行失败"
+    );
     let _ = service.build(BuildRequest {
         module: "nope".to_string(),
         guest: None,

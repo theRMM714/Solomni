@@ -355,6 +355,14 @@ impl BenchPolicies for Policies {
     }
 }
 
+/// 目的：这条工作台策略有没有版本库（versions 能力位）——work 系列、回档与工作区回收共用这一处判据。
+/// 约束：策略没登记时按没有版本库拒绝（不猜一个默认）；判据是能力位，不按策略 id 字符串比。
+pub fn supports_versions(bench: &dyn BenchPolicies, policy_id: &str) -> bool {
+    bench
+        .get(policy_id)
+        .is_some_and(|p| p.capabilities().contains(&VERSIONS_CAP))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

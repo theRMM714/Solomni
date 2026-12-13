@@ -73,7 +73,7 @@ commands:
     group: 转录
     phase: core
     executor: core
-    brief: 共享区提交历史：看 head、看详情、非破坏性回滚
+    brief: 共享区提交历史：看 head、看详情、非破坏性回滚（仅版本化工作区）
     confirm: true
     params:
       session:
@@ -398,7 +398,7 @@ commands:
     group: 维护
     phase: boot
     executor: system
-    brief: 显式回收一个不再可达的内容对象（默认 dry-run）
+    brief: 显式回收一个不再可达的内容对象（默认 dry-run；仅版本化工作区）
     json: '{"objects","bytes","reachableObjects","unreachableObjects","applied"}'
     confirm: true
     params:

@@ -40,6 +40,7 @@ pub use crate::units::business::workbench::domain::policy::{
     BatchDone, BenchChoice, BenchChoices, BenchDriver, BenchLayout, BenchPlan, BenchPolicies,
     BenchPolicy, CallRequest, DocState, FenceRequirement, GateRequest, PLAIN_POLICY, PlanRequest,
     Policies, SHARED_TOOLS, SharedAccess, VERSIONED_POLICY, VERSIONS_CAP, WriteDone,
+    supports_versions,
 };
 
 #[allow(unused_imports)]

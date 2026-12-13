@@ -434,6 +434,22 @@ impl Work {
         })
     }
 
+    /// 目的：work 系列的共享前提——这条会话所在工作区要有版本库；plain 一律拒绝（不读也不写版本库）。
+    fn versioned_work_root(&self, sid: &str) -> Result<String, String> {
+        let meta = self.history.meta(sid)?;
+        let policy = self.workspace.policy(&meta.workspace.id)?;
+        if !crate::units::business::workbench::api::supports_versions(
+            self.bench_policies.as_ref(),
+            &policy,
+        ) {
+            return Err(format!(
+                "这个工作区没有版本库（工作台策略 {}）：提交历史与回滚都不成立；共享区直接改文件即可",
+                policy
+            ));
+        }
+        work_root(self.history.as_ref(), sid)
+    }
+
     /// 目的：提交历史（只读）：工作根从会话的 meta 上溯；列表与当前 head 一起给。
     pub fn work_log(
         &self,
@@ -441,7 +457,7 @@ impl Work {
         limit: usize,
         before: Option<u64>,
     ) -> Result<crate::units::business::versions::api::WorkLog, String> {
-        let work = work_root(self.history.as_ref(), sid)?;
+        let work = self.versioned_work_root(sid)?;
         self.versions.work_log(&work, limit, before)
     }
 
@@ -451,7 +467,7 @@ impl Work {
         sid: &str,
         commit: u64,
     ) -> Result<crate::units::business::versions::api::CommitDetail, String> {
-        let work = work_root(self.history.as_ref(), sid)?;
+        let work = self.versioned_work_root(sid)?;
         self.versions.work_commit_view(&work, commit)
     }
 
@@ -462,7 +478,7 @@ impl Work {
         commit: u64,
         path: &str,
     ) -> Result<crate::units::business::versions::api::CommitFileView, String> {
-        let work = work_root(self.history.as_ref(), sid)?;
+        let work = self.versioned_work_root(sid)?;
         self.versions.work_commit_file(&work, commit, path)
     }
 
@@ -477,7 +493,7 @@ impl Work {
         expect_head: u64,
         force: bool,
     ) -> Result<(Option<u64>, Vec<SessionEvent>), String> {
-        let work = work_root(self.history.as_ref(), sid)?;
+        let work = self.versioned_work_root(sid)?;
         let tree = subtree_of(self.history.as_ref(), &work);
         if let Some(running) = turn.running_iter().find(|s| tree.iter().any(|x| x == *s)) {
             return Err(Turn::running_refusal(running));

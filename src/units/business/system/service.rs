@@ -35,6 +35,10 @@ pub struct SystemDeps {
     pub builds: Arc<dyn Builds>,
     /// 目的：版本库用例面——工作区的垃圾回收（删不被引用的对象）经它。
     pub versions: Arc<dyn crate::units::business::versions::api::Versions>,
+    /// 目的：工作区台账面——回收前要先判这个工作区有没有版本库（plain 没有可回收的对象）。
+    pub workspace: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync>,
+    /// 目的：工作台策略表（值不是端口）：versions 能力位是 work 系列的唯一判据。
+    pub bench_policies: Arc<dyn crate::units::business::workbench::api::BenchPolicies>,
     pub modules: Arc<dyn Modules>,
     /// 目的：基础工具链事实（组合根在装配期算好；自检与启动报告共用）。
     pub toolchains: BaseFacts,
@@ -175,6 +179,16 @@ impl System for SystemService {
         let work = safe_file_name(&req.work).map_err(Fault::usage)?;
         if !self.deps.sessions.exists(&work) {
             return Err(Fault::usage(format!("没有这个工作：{}", work)));
+        }
+        let top = self.deps.workspace.tree_top(&work).map_err(Fault::usage)?;
+        if !crate::units::business::workbench::api::supports_versions(
+            self.deps.bench_policies.as_ref(),
+            &top.policy,
+        ) {
+            return Err(Fault::failed(format!(
+                "这个工作区没有版本库（工作台策略 {}）：工作区垃圾回收不成立",
+                top.policy
+            )));
         }
         self.deps
             .versions
