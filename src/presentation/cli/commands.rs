@@ -854,7 +854,7 @@ fn config_show(faces: &Faces, module: Option<String>, json: bool) -> i32 {
             .map(|s| {
                 (
                     s.name,
-                    json!({ "configured": s.configured, "label": s.label }),
+                    json!({ "configured": s.configured, "label": s.label, "desc": s.desc }),
                 )
             })
             .collect();

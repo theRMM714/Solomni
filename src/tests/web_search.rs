@@ -90,6 +90,15 @@ fn run(dir: &std::path::Path, stdin: &str) -> std::process::Output {
 }
 
 fn run_with_key(dir: &std::path::Path, stdin: &str, key: Option<&str>) -> std::process::Output {
+    run_with_env(dir, stdin, "DEEPSEEK_API_KEY", key)
+}
+
+fn run_with_env(
+    dir: &std::path::Path,
+    stdin: &str,
+    env: &str,
+    key: Option<&str>,
+) -> std::process::Output {
     let mut cmd = Command::new("node");
     cmd.arg(tool())
         .current_dir(module_dir())
@@ -100,10 +109,10 @@ fn run_with_key(dir: &std::path::Path, stdin: &str, key: Option<&str>) -> std::p
         .stderr(Stdio::piped());
     match key {
         Some(key) => {
-            cmd.env("DEEPSEEK_API_KEY", key);
+            cmd.env(env, key);
         }
         None => {
-            cmd.env_remove("DEEPSEEK_API_KEY");
+            cmd.env_remove(env);
         }
     }
     let mut child = cmd.spawn().expect("起 node（测试需要项目内工具链）");
@@ -128,12 +137,7 @@ fn deepseek_adapter_maps_results_and_sends_expected_body() {
     ]}"#;
     let (port, rx) = mock(200, body);
     let dir = scratch("web-search-ok");
-    write_config(
-        &dir,
-        "deepseek",
-        &format!("http://127.0.0.1:{}/search", port),
-        2,
-    );
+    write_config(&dir, "deepseek", &format!("http://127.0.0.1:{}", port), 2);
     let out = run(&dir, r#"{"query":"solomni","limit":2,"content":true}"#);
     assert!(
         out.status.success(),
@@ -148,6 +152,7 @@ fn deepseek_adapter_maps_results_and_sends_expected_body() {
     let request = rx
         .recv_timeout(Duration::from_secs(5))
         .expect("mock 收到请求");
+    assert!(request.starts_with("POST /v1/tools/search "), "{}", request);
     assert!(request.contains("\"query\":\"solomni\""), "{}", request);
     assert!(request.contains("\"count\":2"), "{}", request);
     assert!(request.contains("\"need_content\":true"), "{}", request);
@@ -165,12 +170,7 @@ fn deepseek_adapter_maps_results_and_sends_expected_body() {
 fn http_error_is_reported_without_leaking_the_key() {
     let (port, rx) = mock(401, r#"{"error":"bad key"}"#);
     let dir = scratch("web-search-401");
-    write_config(
-        &dir,
-        "deepseek",
-        &format!("http://127.0.0.1:{}/search", port),
-        2,
-    );
+    write_config(&dir, "deepseek", &format!("http://127.0.0.1:{}", port), 2);
     let out = run(&dir, r#"{"query":"solomni"}"#);
     assert_eq!(out.status.code(), Some(1));
     let err = String::from_utf8_lossy(&out.stderr);
@@ -183,7 +183,7 @@ fn http_error_is_reported_without_leaking_the_key() {
 #[test]
 fn missing_query_is_a_usage_error() {
     let dir = scratch("web-search-usage");
-    write_config(&dir, "deepseek", "http://127.0.0.1:9/search", 2);
+    write_config(&dir, "deepseek", "http://127.0.0.1:9", 2);
     let out = run(&dir, "{}");
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("缺少参数 query"));
@@ -193,16 +193,65 @@ fn missing_query_is_a_usage_error() {
 fn response_without_results_is_an_error_not_an_empty_success() {
     let (port, rx) = mock(200, r#"{"ok":true}"#);
     let dir = scratch("web-search-shape");
-    write_config(
-        &dir,
-        "deepseek",
-        &format!("http://127.0.0.1:{}/search", port),
-        2,
-    );
+    write_config(&dir, "deepseek", &format!("http://127.0.0.1:{}", port), 2);
     let out = run(&dir, r#"{"query":"solomni"}"#);
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stderr).contains("缺 results"));
     let _ = rx.recv_timeout(Duration::from_secs(5));
+}
+
+fn write_custom_config(dir: &std::path::Path, endpoint: &str, limit: u32) {
+    let text = json!({
+        "version": 1,
+        "values": { "provider": "custom", "endpoint": endpoint, "limit": limit }
+    });
+    std::fs::write(dir.join("config.json"), text.to_string()).expect("写配置");
+}
+
+#[test]
+fn custom_provider_uses_the_full_endpoint() {
+    let body = r#"{"results":[{"title":"甲","url":"https://example.com/a","snippet":"摘要甲"}]}"#;
+    let (port, rx) = mock(200, body);
+    let dir = scratch("web-search-custom");
+    let endpoint = format!("http://127.0.0.1:{}/custom/search", port);
+    write_custom_config(&dir, &endpoint, 2);
+    let out = run_with_env(
+        &dir,
+        r#"{"query":"solomni"}"#,
+        "WEB_SEARCH_API_KEY",
+        Some("test-key"),
+    );
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let request = rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("mock 收到请求");
+    assert!(request.starts_with("POST /custom/search "), "{}", request);
+    assert!(
+        request
+            .to_ascii_lowercase()
+            .contains("authorization: bearer test-key"),
+        "{}",
+        request
+    );
+}
+
+#[test]
+fn full_endpoint_in_base_url_is_rejected_with_a_hint() {
+    let dir = scratch("web-search-full-url");
+    write_config(
+        &dir,
+        "deepseek",
+        "https://api.deepseek.com/v1/tools/search",
+        2,
+    );
+    let out = run(&dir, r#"{"query":"solomni"}"#);
+    assert_eq!(out.status.code(), Some(1));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("base_url 是根地址"), "{}", err);
 }
 
 #[test]

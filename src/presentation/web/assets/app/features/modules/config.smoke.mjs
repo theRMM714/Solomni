@@ -41,12 +41,27 @@ function byText(n, text) { return find(n, (x) => x.textContent === text); }
 
 function stubUi() {
   const div = (cls, text) => { const d = new N("div"); d.className = cls; if (text != null) d.textContent = text; return d; };
-  const field = (label, input, help) => { const w = div("wf-field"); const l = div("wf-label", label); w.appendChild(l); w.appendChild(input); if (help && help.lead) w.appendChild(div("cfg-hint", help.lead)); return w; };
+  const help = (o) => {
+    helpCalls.push(o || {});
+    const b = new N("button");
+    b.className = "help-btn";
+    return b;
+  };
+  const field = (label, input, copy) => {
+    const w = div("wf-field");
+    const l = div("wf-label", label);
+    if (copy && copy.detail) l.appendChild(help(copy));
+    w.appendChild(l);
+    w.appendChild(input);
+    if (copy && copy.lead) w.appendChild(div("cfg-hint", copy.lead));
+    return w;
+  };
   const textInput = (ph, type) => { const i = new N("input"); i.placeholder = ph || ""; i.type = type || "text"; return i; };
   return {
     btn: (label) => { const b = new N("button"); b.textContent = label; return b; },
     div,
     field,
+    help,
     hint: (t, k) => div("cfg-hint" + (k ? " " + k : ""), t),
     emptyHint: (t) => div("reg-empty", t),
     textInput,
@@ -58,14 +73,16 @@ function stubUi() {
 }
 
 const calls = [];
+const helpCalls = [];
 const data = {
   module: "demo",
   version: 1,
   groups: [{
-    key: "g", label: "常规", fields: [
-      { key: "provider", label: "服务商", type: "enum", values: ["deepseek", "brave"], default: "deepseek" },
-      { key: "base_url", label: "地址", type: "string", show_if: { field: "provider", equals: "brave" } },
-      { key: "token", label: "令牌", type: "string", secret: true, env: "TOKEN" },
+    key: "g", label: "常规", desc: "分组说明", fields: [
+      { key: "provider", label: "服务商", type: "enum", values: ["deepseek", "brave"], default: "deepseek", desc: "服务商说明" },
+      { key: "base_url", label: "地址", type: "string", desc: "地址说明", show_if: { field: "provider", equals: "brave" } },
+      { key: "content", label: "正文", type: "boolean", default: false, desc: "正文说明" },
+      { key: "token", label: "令牌", type: "string", secret: true, env: "TOKEN", desc: "令牌说明" },
     ],
   }],
   values: { provider: "deepseek" },
@@ -88,6 +105,11 @@ check(calls.some((c) => c.method === "GET" && c.url === "/api/modules/demo/confi
 
 const text = walk(section).map((x) => String(x.textContent || "")).join("\n");
 check(text.includes("常规") && text.includes("服务商") && text.includes("令牌"), "渲染分组与字段");
+check(!text.includes("分组说明") && !text.includes("服务商说明"), "desc 不常显");
+check(helpCalls.some((h) => h.detail === "分组说明"), "分组 desc 进帮助图标");
+check(helpCalls.some((h) => h.detail === "服务商说明"), "字段 desc 进帮助图标");
+check(helpCalls.some((h) => h.detail === "正文说明"), "布尔 desc 进帮助图标");
+check(!text.includes("正文说明"), "布尔 desc 不常显");
 
 const baseField = find(section, (x) => String(x.className).split(" ").includes("wf-field") && walk(x).some((y) => y.textContent === "地址"));
 check(!!baseField && baseField.classList.contains("hidden"), "show_if 初始隐藏");

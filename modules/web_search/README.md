@@ -29,21 +29,24 @@ stdout 是一个 JSON 对象：
 | 字段 | 说明 |
 | --- | --- |
 | `provider` | `deepseek` / `firecrawl` / `brave` / `tavily` / `exa` / `custom` |
-| `base_url` | 可选：完整请求 URL；留空用服务商默认（测试 / 镜像也用它覆盖） |
+| `base_url` | 可选：服务商根地址（可含路径前缀）；留空用官方地址（测试 / 镜像用它覆盖） |
+| `endpoint` | 仅 `custom`：完整请求 URL（含路径） |
 | `limit` | 默认条数，1..10 |
 | `content` | 默认是否带回正文 |
 | `<服务商>_key` | 当前服务商的 key；只填选中的那个 |
 
-| 服务商 | 默认端点 | 鉴权 | 正文 |
-| --- | --- | --- | --- |
-| DeepSeek | `https://api.deepseek.com/v1/tools/search` | `DEEPSEEK_API_KEY` | 支持 |
-| Firecrawl | `https://api.firecrawl.dev/v2/search` | `FIRECRAWL_API_KEY`（可空，匿名按 IP 限流） | 支持 |
-| Brave | `https://api.search.brave.com/res/v1/web/search` | `BRAVE_API_KEY` | 无 |
-| Tavily | `https://api.tavily.com/search` | `TAVILY_API_KEY` | 支持 |
-| Exa | `https://api.exa.ai/search` | `EXA_API_KEY` | 支持 |
-| 自定义 | 配置里的 `base_url` | `WEB_SEARCH_API_KEY` | 按响应 |
+| 服务商 | 默认根地址 | search 路径 | 鉴权 | 正文 |
+| --- | --- | --- | --- | --- |
+| DeepSeek | `https://api.deepseek.com` | `/v1/tools/search` | `DEEPSEEK_API_KEY` | 支持 |
+| Firecrawl | `https://api.firecrawl.dev` | `/v2/search` | `FIRECRAWL_API_KEY`（可空，匿名按 IP 限流） | 支持 |
+| Brave | `https://api.search.brave.com` | `/res/v1/web/search` | `BRAVE_API_KEY` | 无 |
+| Tavily | `https://api.tavily.com` | `/search` | `TAVILY_API_KEY` | 支持 |
+| Exa | `https://api.exa.ai` | `/search` | `EXA_API_KEY` | 支持 |
+| 自定义 | 配置里的 `endpoint` | — | `WEB_SEARCH_API_KEY` | 按响应 |
 
-自定义服务商按 **DeepSeek 兼容**的请求 / 响应形状：`POST {base_url}`，body `{query, count, need_content}`，响应 `{results:[…]}`。
+自定义服务商按 **DeepSeek 兼容**的请求 / 响应形状：`POST {endpoint}`，body `{query, count, need_content}`，响应 `{results:[…]}`。
+
+本模块只实现 Search。DeepSeek 的 Fetch（`POST /v1/tools/fetch`）是另一个 operation（输入 URL、返回标题与 Markdown 正文），没有接进来；需要正文时用 Search 的 `need_content`。
 
 ## 规则
 
@@ -64,4 +67,4 @@ printf '%s' '{"query":"solomni agent runtime","limit":2}' | node tools/search.mj
 
 （Windows PowerShell 用 `'{"query":"…"}' | node tools/search.mjs`。）
 
-要指向本地 / 镜像端点，在模块配置里把 `base_url` 设成完整 URL；测试就是这么做的。
+要指向本地 / 镜像端点，在模块配置里把 `base_url` 设成根地址（可含路径前缀），适配器会补 search 路径；没有约定路径的端点用 `provider: custom` + `endpoint` 填完整 URL。

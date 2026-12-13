@@ -21,17 +21,26 @@ config:
           values: [deepseek, firecrawl, brave, tavily, exa, custom]
           default: deepseek
           required: true
+          desc: 选择检索服务商；key 只对当前服务商生效
         - key: base_url
-          label: 接口地址
+          label: 服务商根地址
           type: string
-          desc: 留空用服务商默认；自定义服务商必填完整 URL（测试/镜像也可用它覆盖）
+          desc: 留空用官方地址；可填镜像根地址（可含路径前缀）。不要填到具体接口；自定义服务商请填 endpoint
           validate: url
+        - key: endpoint
+          label: 自定义完整 URL
+          type: string
+          desc: 仅自定义服务商：完整请求 URL（含路径），例如 https://my-proxy.example.com/search
+          validate: url
+          required: true
+          show_if: { field: provider, equals: custom }
         - key: limit
           label: 默认条数
           type: integer
           default: 5
           min: 1
           max: 10
+          desc: 1..10；工具参数省略时用这里的值
         - key: content
           label: 默认带回正文
           type: boolean
@@ -47,6 +56,7 @@ config:
           secret: true
           env: DEEPSEEK_API_KEY
           required: true
+          desc: DeepSeek 官方 API key；只对 DeepSeek 服务商生效
           show_if: { field: provider, equals: deepseek }
         - key: firecrawl_key
           label: Firecrawl API Key
@@ -61,6 +71,7 @@ config:
           secret: true
           env: BRAVE_API_KEY
           required: true
+          desc: Brave Search API key；只对 Brave 服务商生效
           show_if: { field: provider, equals: brave }
         - key: tavily_key
           label: Tavily API Key
@@ -68,6 +79,7 @@ config:
           secret: true
           env: TAVILY_API_KEY
           required: true
+          desc: Tavily API key；只对 Tavily 服务商生效
           show_if: { field: provider, equals: tavily }
         - key: exa_key
           label: Exa API Key
@@ -75,6 +87,7 @@ config:
           secret: true
           env: EXA_API_KEY
           required: true
+          desc: Exa API key；只对 Exa 服务商生效
           show_if: { field: provider, equals: exa }
         - key: custom_key
           label: 自定义 API Key
@@ -82,6 +95,7 @@ config:
           secret: true
           env: WEB_SEARCH_API_KEY
           required: true
+          desc: 自定义端点的 API key；只对自定义服务商生效
           show_if: { field: provider, equals: custom }
 tools:
   search:

@@ -195,6 +195,11 @@ fn fence_spec_grants_fixed_surfaces() {
 
     // 一次调用：模块工具带上该模块的 userdata；不带模块就不给。
     let call = crate::units::business::tools::api::plan_for_call(&sb, Some("data"), &session);
+    assert_eq!(
+        call.home,
+        module.join("userdata"),
+        "模块工具 HOME/TEMP 落在自己的 userdata"
+    );
     assert!(call.write_roots().contains(&module.join("userdata")));
     assert!(call.write_roots().contains(&sb.private));
     assert!(!call.write_roots().contains(&module));
@@ -348,7 +353,10 @@ fn plain_bench_fences_the_shared_tree_as_a_writable_home() {
     );
 
     let call = crate::units::business::tools::api::plan_for_call(&sb, Some("data"), &session);
-    assert_eq!(call.home, sb.shared);
+    assert_eq!(
+        call.home, userdata,
+        "plain 下模块工具 HOME 仍是模块 userdata"
+    );
     assert!(
         call.write_roots().contains(&sb.shared),
         "plain×fence：模块调用也能写共享树"
