@@ -51,7 +51,7 @@ cases:
     note: 零模块 shell：成功与退出码都落成工具行 + 回环中继拒产品端口（真机围栏档）
   - id: e2e/modules
     tier: T5
-    note: 多模块 cwd + 漏写 module 如实报错
+    note: 多模块 cwd + 漏写 module 时唯一裸名回收
   - id: e2e/bad-envelope
     tier: T5
     note: 非法工具信封：失败工具行且 JSON 不上屏

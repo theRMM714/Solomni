@@ -17,7 +17,7 @@ const JOURNEYS = [
   { id: "single-write", unit: "conversation", title: "单 agent：内置 write 落私沙箱 + 转录结构 + 删除回档", deps: ["registry"] },
   { id: "rewind-archive", unit: "conversation", title: "留档回档：标记可恢复，转录与沙箱一起展回", deps: ["registry"] },
   { id: "shell", unit: "tools", title: "零模块 shell：成功与退出码都落成工具行 + 回环中继拒产品端口（真机围栏档）", deps: ["registry"], requires: ["E2E_FENCE_LIVE"] },
-  { id: "modules", unit: "tools", title: "多模块 cwd + 漏写 module 如实报错", deps: ["registry"] },
+  { id: "modules", unit: "tools", title: "多模块 cwd + 漏写 module 时唯一裸名回收", deps: ["registry"] },
   { id: "files", unit: "conversation", title: "上传不覆盖 + 文件清单 + @ 引用改写（含空格与句读）", deps: ["single-write"] },
   { id: "bad-envelope", unit: "tools", title: "非法工具信封：失败工具行且 JSON 不上屏", deps: ["registry"] },
   { id: "unclosed-envelope", unit: "tools", title: "未闭合信封：正文保留、坏 JSON 不上屏", deps: ["registry"] },
