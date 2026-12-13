@@ -13,25 +13,26 @@ export function createForms(dom, overlays, icons) {
     return i;
   }
 
-  function field(labelText, input, helpCopy) {
-    const wrap = doc.createElement('div'); wrap.className = 'wf-field';
-    const lab = doc.createElement('div'); lab.className = 'wf-label'; lab.textContent = labelText;
-    wrap.appendChild(lab); wrap.appendChild(input);
-    return helpCopy ? attachHelp(wrap, helpCopy) : wrap;
+  /// 帮助图标：说明（detail）只进感叹号按钮；没有 detail 的 copy 不画按钮。
+  function helpNode(copy) {
+    return copy && copy.detail && overlays ? overlays.help(copy) : null;
   }
 
-  /**
-   * 把说明挂到已有字段上：感叹号按钮进入标题行，lead 挂在标题下方（CSS 定位，不改节点顺序），
-   * safety 常显在控件下方。控件工厂（numberInput 等）先建好节点，调用方拿到 copy 再挂。
-   */
-  function attachHelp(wrap, copy) {
-    if (!wrap || !copy) return wrap;
-    let lab = null;
-    for (const n of wrap.children || wrap.childNodes || []) {
-      if (n.className === 'wf-label') { lab = n; break; }
-    }
-    if (lab && overlays && copy.detail) lab.appendChild(overlays.help(copy));
-    if (lab && copy.lead) {
+  /// 标签行：帮助图标在前、标签文字在后（全站统一，扫读时先看到「这里有说明」）。
+  function labelNode(labelText, copy) {
+    const lab = doc.createElement('div'); lab.className = 'wf-label';
+    const h = helpNode(copy);
+    if (h) { lab.appendChild(h); lab.dataset.help = '1'; }
+    const text = doc.createElement('span');
+    text.className = 'wf-label-text'; text.textContent = labelText;
+    lab.appendChild(text);
+    return lab;
+  }
+
+  /// 常显说明：lead 挂在控件下方（控制列第 2 行），safety 常显、不折叠、不截断。
+  function attachNotes(wrap, copy) {
+    if (!copy) return wrap;
+    if (copy.lead) {
       const lead = doc.createElement('p'); lead.className = 'wf-lead'; lead.textContent = copy.lead;
       wrap.appendChild(lead);
     }
@@ -44,12 +45,74 @@ export function createForms(dom, overlays, icons) {
     return wrap;
   }
 
-  /** 数字输入 + 标签 + 边界：返回 `{input, wrap}`（`wrap` 才是要挂进表单的节点）。 */
-  function numberInput(labelText, value, min, max) {
+  function field(labelText, input, helpCopy) {
+    const wrap = doc.createElement('div'); wrap.className = 'wf-field';
+    wrap.appendChild(labelNode(labelText, helpCopy));
+    wrap.appendChild(input);
+    return attachNotes(wrap, helpCopy);
+  }
+
+  /**
+   * 分组标题：整行居中、字号比字段标签大一档；帮助图标仍在文字之前。
+   * 设置页的分组标题统一走这里，页面只给文字与可选的帮助文案。
+   */
+  function sectionTitle(text, helpCopy) {
+    const h = doc.createElement('div'); h.className = 'form-sec-title';
+    const help = helpNode(helpCopy);
+    if (help) h.appendChild(help);
+    const label = doc.createElement('span'); label.className = 'form-sec-title-text'; label.textContent = text;
+    h.appendChild(label);
+    return h;
+  }
+
+  /**
+   * 把说明挂到已有字段上：still 用字段已有的标签行，把帮助图标放到标签文字之前。
+   * 控件工厂（numberInput 等）先建好节点，调用方拿到 copy 再挂；detail 走帮助图标，
+   * lead / safety 仍按 attachNotes 常显。
+   */
+  function attachHelp(wrap, copy) {
+    if (!wrap || !copy) return wrap;
+    let lab = null;
+    for (const n of wrap.children || wrap.childNodes || []) {
+      if (n.className === 'wf-label') { lab = n; break; }
+    }
+    if (lab && copy.detail && !(lab.dataset && lab.dataset.help)) {
+      let textEl = null;
+      for (const n of lab.children || []) {
+        if (n.className === 'wf-label-text') { textEl = n; break; }
+      }
+      if (!textEl) {
+        textEl = doc.createElement('span');
+        textEl.className = 'wf-label-text'; textEl.textContent = lab.textContent;
+      }
+      lab.innerHTML = '';
+      lab.appendChild(helpNode(copy));
+      lab.appendChild(textEl);
+      if (lab.dataset) lab.dataset.help = '1';
+    }
+    return attachNotes(wrap, copy);
+  }
+
+  /// 输入框后缀单位：单位跟在控件后面说，不写进标签括号（如「可回收缓存总预算 [GiB]」）。
+  function unitInput(input, unit) {
+    const wrap = doc.createElement('span'); wrap.className = 'wf-unit';
+    wrap.appendChild(input);
+    const suffix = doc.createElement('span');
+    suffix.className = 'wf-unit-suffix'; suffix.textContent = unit;
+    wrap.appendChild(suffix);
+    return wrap;
+  }
+
+  /**
+   * 数字输入 + 标签 + 边界：返回 `{input, wrap}`（`wrap` 才是要挂进表单的节点）。
+   * opts.unit = 控件后的单位；opts.help = 帮助图标里的说明（同 field 的第三参数）。
+   */
+  function numberInput(labelText, value, min, max, opts) {
+    const o = opts || {};
     const input = textInput('', 'number');
     input.min = String(min); input.max = String(max);
     input.value = String(value === undefined || value === null ? '' : value);
-    return { input, wrap: field(labelText, input) };
+    return { input, wrap: field(labelText, o.unit ? unitInput(input, o.unit) : input, o.help) };
   }
 
   function areaInput(placeholder) {
@@ -83,11 +146,21 @@ export function createForms(dom, overlays, icons) {
     return sel.value;
   }
 
-  function choice(type, labelText, checked, note) {
+  /// 勾选 / 单选的文字行：帮助图标在最前（与字段标签同一口径），文字在后。
+  function choiceLine(labelText, helpCopy) {
+    const line = doc.createElement('span'); line.className = 'chk-line';
+    const h = helpNode(helpCopy);
+    if (h) line.appendChild(h);
+    const text = doc.createElement('span'); text.className = 'chk-label'; text.textContent = labelText;
+    line.appendChild(text);
+    return line;
+  }
+
+  function choice(type, labelText, checked, note, helpCopy) {
     const wrap = doc.createElement('label'); wrap.className = 'chk';
     const box = doc.createElement('input'); box.type = type; box.checked = !!checked;
     const text = doc.createElement('span'); text.className = 'chk-text';
-    text.textContent = labelText;
+    text.appendChild(choiceLine(labelText, helpCopy));
     if (note) {
       const small = doc.createElement('span'); small.className = 'chk-note'; small.textContent = note;
       text.appendChild(small);
@@ -96,11 +169,25 @@ export function createForms(dom, overlays, icons) {
     return { wrap, box };
   }
 
-  function checkbox(labelText, checked, note) { return choice('checkbox', labelText, checked, note); }
+  /** 勾选：note 是常显的补充一句话；helpCopy 进帮助图标（detail 只在那里）。 */
+  function checkbox(labelText, checked, note, helpCopy) { return choice('checkbox', labelText, checked, note, helpCopy); }
+
+  /**
+   * 设置项里的开关行：左标签（帮助图标在前）+ 右勾选，与其它字段同一两列几何。
+   * 标签仍进 aria-label，读屏读到的是同一句话；不重复画两遍文字。
+   */
+  function checkRow(labelText, checked, helpCopy) {
+    const box = doc.createElement('input'); box.type = 'checkbox'; box.checked = !!checked;
+    box.className = 'field-check';
+    if (box.setAttribute) box.setAttribute('aria-label', labelText);
+    const control = doc.createElement('label'); control.className = 'chk chk-only';
+    control.appendChild(box);
+    return { wrap: field(labelText, control, helpCopy), box };
+  }
 
   /** 单选：同 `group` 即互斥；`disabled` = 这一项此刻不可选。 */
-  function radio(labelText, checked, group, disabled, note) {
-    const r = choice('radio', labelText, checked, note);
+  function radio(labelText, checked, group, disabled, note, helpCopy) {
+    const r = choice('radio', labelText, checked, note, helpCopy);
     r.box.name = group; r.box.disabled = !!disabled;
     return r;
   }
@@ -183,5 +270,5 @@ export function createForms(dom, overlays, icons) {
     };
   }
 
-  return { div, hint, textInput, field, attachHelp, numberInput, areaInput, selectInput, syncSelect, checkbox, radio, emptyHint, chipList };
+  return { div, hint, textInput, field, sectionTitle, attachHelp, unitInput, numberInput, areaInput, selectInput, syncSelect, checkbox, checkRow, radio, emptyHint, chipList };
 }

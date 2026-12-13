@@ -41,7 +41,7 @@ resident enable mcp-toolbox toolbox
 resident start  mcp-toolbox toolbox
 ```
 
-网页：在「模块与服务」面板里对 `mcp-toolbox.toolbox` 点启用、启动。服务清单与状态也由 `resident list` 查看。
+网页：在「模块与服务」的 `mcp-toolbox` 卡片上打开开关，服务子行也各有开关。服务清单与状态也由 `resident list` 查看。
 
 **顺序很重要**：单 agent 会话的工具面在**建工作时**装配一次，所以要先启动服务、再建工作；
 反过来建的会话看不到新启动的服务操作（重建该会话才会补上）。

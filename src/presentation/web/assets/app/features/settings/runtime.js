@@ -13,33 +13,25 @@ export function mount(root, deps) {
   ({ field } = ui);
   Object.assign(root, { buildGeneratePage, buildSandboxPage, buildResourcesPage });
 }
-/// 分区标题：把一页的字段分成可扫的几组，组间画一条细线。
-function secTitle(text) {
-  const h = doc.createElement('div');
-  h.className = 'form-sec-title';
-  h.textContent = text;
-  return h;
-}
 
 /// 1 页：生成与上下文。
 function buildGeneratePage(c, f) {
-  c.body.appendChild(secTitle('输出'));
+  c.body.appendChild(ui.sectionTitle('输出'));
   c.body.appendChild(f.stream.wrap);
   c.body.appendChild(f.cot.wrap);
   c.body.appendChild(field('思考等级', f.thinkLevels.node, settingsCopy.thinkingLevels));
-  c.body.appendChild(secTitle('上下文与压缩'));
-  c.body.appendChild(ui.attachHelp(f.to.wrap, settingsCopy.firstResponseTimeout));
-  c.body.appendChild(ui.attachHelp(f.remind.wrap, settingsCopy.remindCap));
-  c.body.appendChild(ui.attachHelp(f.pct.wrap, settingsCopy.compactAt));
-  c.body.appendChild(ui.attachHelp(f.keep.wrap, settingsCopy.compactKeep));
+  c.body.appendChild(ui.sectionTitle('上下文与压缩'));
+  c.body.appendChild(f.to.wrap);
+  c.body.appendChild(f.remind.wrap);
+  c.body.appendChild(f.pct.wrap);
+  c.body.appendChild(f.keep.wrap);
   c.body.appendChild(field('压缩用模型', f.compactModel, settingsCopy.compactModel));
-  c.body.appendChild(ui.attachHelp(f.promptHistory.wrap, settingsCopy.promptHistory));
+  c.body.appendChild(f.promptHistory.wrap);
 }
 
 /// 2 页：沙箱围栏。策略在创建会话时选（本机围栏 / 无沙箱 / 客机），这里只剩机器级授权。
 function buildSandboxPage(c, f) {
-  c.body.appendChild(ui.detail(settingsCopy.sandboxHard));
-  c.body.appendChild(secTitle('Windows 容器'));
+  c.body.appendChild(ui.sectionTitle('Windows 容器', settingsCopy.sandboxHard));
   c.body.appendChild(f.writeAcl.wrap);
   c.body.appendChild(ui.detail(settingsCopy.windowsAcl));
 }
@@ -69,7 +61,7 @@ function admissionStatus() {
   box.className = 'cfg-log';
   const a = state.admission;
   if (!a) { box.textContent = '读不到准入状态（后端未给出）。'; return box; }
-  const line = (g) => g.resource + '：在跑 ' + g.active +
+  const line = (g) => g.resource + '：进行中 ' + g.active +
     (g.queued ? '（排队 ' + g.queued + '）' : '') +
     ' · 峰值 ' + g.peak + ' · 拒绝 ' + g.refused;
   const why = { 'queue-full': '队满', timeout: '超时', 'owner-budget': 'owner 预算', cancelled: '取消', 'loopback-full': '回环满' };
@@ -83,34 +75,31 @@ function admissionStatus() {
 
 /// 4 页：资源与进程。
 function buildResourcesPage(c, f) {
-  c.body.appendChild(secTitle('虚拟机'));
-  c.body.appendChild(ui.attachHelp(f.guests.wrap, settingsCopy.guestLimits));
-  c.body.appendChild(secTitle('并发准入'));
-  c.body.appendChild(ui.detail(settingsCopy.ioLimits));
+  c.body.appendChild(ui.sectionTitle('虚拟机'));
+  c.body.appendChild(f.guests.wrap);
+  c.body.appendChild(ui.sectionTitle('并发准入', settingsCopy.ioLimits));
   c.body.appendChild(f.outbound.wrap);
   c.body.appendChild(f.outboundBg.wrap);
   c.body.appendChild(f.processes.wrap);
   c.body.appendChild(f.perOwner.wrap);
   c.body.appendChild(f.loopback.wrap);
+  c.body.appendChild(ui.sectionTitle('准入状态'));
   c.body.appendChild(admissionStatus());
-  c.body.appendChild(secTitle('外部工具'));
+  c.body.appendChild(ui.sectionTitle('外部工具', settingsCopy.externalTools));
   c.body.appendChild(f.qemuPath.wrap);
   c.body.appendChild(f.virtiofsdPath.wrap);
   c.body.appendChild(f.smbdPath.wrap);
+  c.body.appendChild(ui.sectionTitle('实际路径'));
   c.body.appendChild(toolStatusBox());
-  c.body.appendChild(secTitle('进程'));
-  const title = doc.createElement('div');
-  title.className = 'wf-label';
-  title.textContent = '现在在跑什么';
+  c.body.appendChild(ui.sectionTitle('进程运行中'));
   const box = doc.createElement('div');
   box.className = 'cfg-log';
   box.textContent = '读取中…';
-  c.body.appendChild(title);
   c.body.appendChild(box);
   api('GET', '/api/processes').then((r) => {
     const list = (r && r.procs) || [];
     box.textContent = list.length ? list.map((p) =>
-      (p.alive ? '在跑' : '已退出（等对账清）') + ' · ' + p.purpose + ' · ' + p.owner + ' · pid ' + p.pid +
+      (p.alive ? '在线' : '已退出（等对账清）') + ' · ' + p.purpose + ' · ' + p.owner + ' · pid ' + p.pid +
       (p.orphanRisk ? ' · 父死子亡未挂上（核心被强杀会留下）：' + (p.guardNote || '') : '')
     ).join('\n') : '没有产品起的长驻进程。';
   }).catch((e) => { box.textContent = '读不到：' + e.message; });

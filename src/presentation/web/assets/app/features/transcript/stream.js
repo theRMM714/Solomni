@@ -1,10 +1,10 @@
-/* 目的：流式区（打字指示、实时块、增量重画）、整帧重建入口 renderStream，以及每个回合自己的滚动锁存与浮标。
+/* 目的：流式区（打字指示、实时块、增量重画）、整帧重建入口 renderStream，以及转录唯一的滚动跟随锁存与浮标。
  * 管：buildStreamBoxes / updateLiveGroup / renderLive / renderStream / 合并渲染节拍（scheduleLiveTick）/
- *   回合体的跟随锁存（boxes.follows）与「回到底部」浮标。
+ *   #stream 的跟随锁存（boxes.follow）与全局唯一的「回到底部」浮标（boxes.jump）。
  * 不管：不定义行的长相（./parts.js）、不定义气泡与回合（./turn.js）、不决定整帧时机（./page.js）、
  *   跟随判定的边界（./scroll.js 的纯函数）。
  * 联动：裁决门要整帧重画时经 app.renderGate 晚绑定，避免与本模块互相 import；
- *   回合的浮标由本模块按回合造（boxes.makeJump），否则整帧重建会把它清掉。 */
+ *   滚动条只有 #stream 一条，浮标挂在容器末尾，整帧重建时随容器一起重建。 */
 
 import { mdNode, toolCard, reasoningBlock, shortPath, flushScroll } from './parts.js';
 import { renderDone, syncLoops } from './turn.js';
@@ -27,41 +27,52 @@ function syncTyping(s) {
   boxes.typing.className = busy && !hasLive ? 'typing' : 'typing hidden';
 }
 
-/* 跟随锁存按**回合**各存一份：滚动条在每个回合体内部，谁滚离底部谁停跟随，
- * 别的回合与新回合不受影响（切会话清空 → 从最新处看起）。
- * 锁存只由该回合体的 scroll 事件推进；渲染路径只认锁存，不能每帧再按"距底多近"重判——
+/* 跟随锁存只有一把：#stream 是转录唯一的滚动容器（回合不再各自内滚）。
+ * 锁存只由 #stream 的 scroll 事件与「回到底部」动作推进；渲染路径只认锁存，不能每帧再按"距底多近"重判——
  * 容差以内的轻微上滚会被下一帧立刻吃掉，用户就永远逃不出底部（边界算法见 ./scroll.js）。 */
-function isFollow(lp) { return boxes.follows.get(lp.key) !== false; }
-function setFollow(lp, v) { boxes.follows.set(lp.key, v); }
+function isFollow() { return boxes.follow !== false; }
+function setFollow(v) { boxes.follow = !!v; }
 
-/// 浮标显隐：这一回合不跟随时才出现；显式 fresh 才点亮「新消息」（跟随时清掉）。
-function syncJump(lp, fresh) {
-  const btn = lp && lp.jump;
+/// #stream 的内容高度；桩 DOM 没有布局时按 0 算——只用来判断"这一帧有没有新内容"。
+function streamHeight() {
+  const box = $('#stream');
+  return box && typeof box.scrollHeight === 'number' ? box.scrollHeight : 0;
+}
+
+/// 贴底：跟随态下的增量与整帧重建都只经这里写滚动位置。
+function scrollToBottom() {
+  const box = $('#stream');
+  if (!box) return;
+  box.scrollTop = typeof box.scrollHeight === 'number' ? box.scrollHeight : 0;
+}
+
+/// 浮标显隐：不跟随才出现；只有不跟随期间真来了新内容才点亮「新消息」，回到底部即清。
+function syncJump(fresh) {
+  const btn = boxes.jump;
   if (!btn) return;
-  const show = !isFollow(lp) && lp.open;
-  if (show) btn.classList.remove('hidden');
-  else btn.classList.add('hidden');
-  if (!show) btn.classList.remove('fresh');
-  else if (fresh) btn.classList.add('fresh');
+  if (isFollow()) { btn.classList.add('hidden'); btn.classList.remove('fresh'); return; }
+  btn.classList.remove('hidden');
+  if (fresh) btn.classList.add('fresh');
 }
 
-/// 滚回这一回合的底部：同一把锁存，所以之后的流式增量会继续跟随。
-function jumpToBottom(lp) {
-  if (!lp) return;
-  setFollow(lp, true);
-  lp.body.scrollTop = lp.body.scrollHeight;
-  syncJump(lp, false);
+/// 回到底部：同一把锁存，所以之后的流式增量会继续跟随。
+function jumpToBottom() {
+  setFollow(true);
+  scrollToBottom();
+  syncJump(false);
 }
 
-/// 回合体的滚动事件是锁存的唯一来源；程序写入 scrollTop 也会触发，回到底部时自然恢复跟随。
-function onLoopScroll(lp) {
-  const was = isFollow(lp);
-  setFollow(lp, followAfterScroll(lp.body));
-  if (was !== isFollow(lp)) syncJump(lp, false);
+/// #stream 的滚动事件是锁存的唯一来源；程序写入 scrollTop 也会触发，回到底部时自然恢复跟随。
+function onStreamScroll() {
+  const box = $('#stream');
+  if (!box) return;
+  const was = isFollow();
+  setFollow(followAfterScroll(box));
+  if (was !== isFollow()) syncJump(false);
 }
 
-/// 回合的浮标：建一次、随回合挂在它自己的回合体里（回合体重建时由 turn.js 重新取用）。
-function makeJump(lp) {
+/// 全局唯一的浮标：挂在 #stream 末尾，sticky 贴视口底；整帧重建时随容器一起重建。
+function makeJump() {
   const btn = doc.createElement('button');
   btn.type = 'button';
   btn.className = 'jump-bottom hidden';
@@ -72,18 +83,24 @@ function makeJump(lp) {
   fresh.className = 'jump-fresh';
   fresh.textContent = transcriptCopy.jumpFresh;
   btn.appendChild(fresh);
-  btn.addEventListener('click', () => jumpToBottom(lp));
+  btn.addEventListener('click', jumpToBottom);
   return btn;
 }
 
-/// 建立两个容器 + 打字指示器（整帧重建时调用）。浮标不在这里——它随回合走。
+/// 建立两个容器 + 打字指示器 + 浮标（整帧重建时调用）。浮标是全局唯一的那一个。
 function buildStreamBoxes(sid) {
   const box = $('#stream');
   box.innerHTML = '';
   boxes.done = doc.createElement('div'); boxes.done.className = 'stream-done';
   boxes.live = doc.createElement('div'); boxes.live.className = 'stream-live';
   boxes.typing = doc.createElement('div'); boxes.typing.className = 'typing hidden'; boxes.typing.textContent = 'agent 工作中';
-  box.appendChild(boxes.done); box.appendChild(boxes.live); box.appendChild(boxes.typing);
+  boxes.jump = makeJump();
+  box.appendChild(boxes.done); box.appendChild(boxes.live); box.appendChild(boxes.typing); box.appendChild(boxes.jump);
+  // 滚动容器本身不随整帧重建，scroll 监听只挂一次；锁存只由它推进。
+  if (!boxes.scrollBound && box.addEventListener) {
+    box.addEventListener('scroll', onStreamScroll, { passive: true });
+    boxes.scrollBound = true;
+  }
   boxes.owner = sid;
   boxes.loops = [];
   boxes.doneState.loop = null;
@@ -202,29 +219,23 @@ function renderLive(s, full) {
   flushScroll(s);
 }
 
-/// 整帧重建前记下各回合体的滚动位置：重画（切思维链开关、重置、回档）不该把回看的人弹走。
-function scanTops() {
-  const tops = new Map();
-  for (const lp of boxes.loops) tops.set(lp.key, lp.body ? lp.body.scrollTop || 0 : 0);
-  return tops;
+/// 整帧重建前记下 #stream 的滚动位置：同会话重画（切思维链开关、重置、回档）不该把回看的人弹走。
+function scanTop() {
+  const box = $('#stream');
+  return box && typeof box.scrollTop === 'number' ? box.scrollTop : 0;
 }
-function restoreTops(tops) {
-  for (const lp of boxes.loops) {
-    const t = tops.get(lp.key);
-    if (typeof t === 'number' && lp.body) lp.body.scrollTop = t;
-  }
+function restoreTop(top) {
+  const box = $('#stream');
+  if (!box || typeof top !== 'number') return;
+  // 先读一次 scrollHeight 逼出布局：容器刚被清空又重填，直接写 scrollTop 会被按空内容夹到 0。
+  void box.scrollHeight;
+  box.scrollTop = top;
 }
 
-/// 收尾：把"跟随"落到这一回合体上（跟随就贴底，不跟随就按是否新内容点亮浮标）。
+/// 收尾：跟随就贴底，不跟随就保持视口、有新内容才点亮浮标。
 function settleScroll(fresh) {
-  const lp = boxes.doneState.loop;
-  if (!lp || !lp.body) return;
-  if (isFollow(lp) && lp.open) {
-    lp.body.scrollTop = lp.body.scrollHeight;
-    syncJump(lp, false);
-  } else {
-    syncJump(lp, fresh);
-  }
+  if (isFollow()) { scrollToBottom(); syncJump(false); }
+  else syncJump(fresh);
 }
 
 /// 整帧重建：容器与全部行都重建（折叠 / <pre> 滚动由 store 恢复）。
@@ -232,8 +243,9 @@ function renderStream(force) {
   const box = $('#stream');
   const s = app.activeSession();
   if (!s) {
-    boxes.done = null; boxes.live = null; boxes.typing = null; boxes.owner = null; boxes.loops = [];
-    boxes.follows.clear();
+    boxes.done = null; boxes.live = null; boxes.typing = null; boxes.jump = null;
+    boxes.owner = null; boxes.loops = [];
+    boxes.follow = true;
     boxes.doneState = { owner: null, count: 0, show: null, note: '', last: null, loop: null };
     box.innerHTML = '<div class="empty">' +
       '<svg class="empty-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">' +
@@ -246,11 +258,15 @@ function renderStream(force) {
     if (empty) empty.appendChild(cta);
     return;
   }
-  if (boxes.owner !== s.sid) boxes.follows.clear(); // 切会话：从最新处看起
-  const full = force === true || boxes.owner !== s.sid || !boxes.done || !boxes.live;
-  const tops = full ? scanTops() : null;
+  // 切会话从最新处看起；同会话整帧重建保留回看位置（不能把正在回看的人弹走）。
+  const switching = boxes.owner !== s.sid;
+  const full = force === true || switching || !boxes.done || !boxes.live;
+  const prevTop = scanTop();
   const prevCount = boxes.doneState.count;
+  const prevH = streamHeight();
+  let rebuilt = false;
   if (full) {
+    if (switching) setFollow(true);
     // 切会话 / 重置 / 开关变化：容器与全部行重建（折叠与 <pre> 滚动由 store 恢复）。
     boxes.done = null; boxes.live = null; boxes.typing = null; boxes.owner = null;
     box.innerHTML = '';
@@ -258,10 +274,10 @@ function renderStream(force) {
     boxes.doneState.owner = null;
     renderDone(s, true);
     renderLive(s, true);
-    restoreTops(tops);
   } else {
     // 追加路径：只处理新到的定稿行；流式块只在"这一轮已经收尾"时撤下。
-    renderDone(s, false);
+    // 定稿容器也可能在这一步内部整帧重建（forceFull / 计数倒退），滚动位置同样要按整帧规矩恢复。
+    rebuilt = renderDone(s, false);
     if (!s.live || !s.live.length) {
       if (boxes.live) boxes.live.innerHTML = '';
       for (const b of (s.live || [])) { b._node = null; b._cot = null; b._txt = null; }
@@ -271,7 +287,14 @@ function renderStream(force) {
   }
   syncTyping(s);
   syncLoops(s);
-  settleScroll(boxes.doneState.count !== prevCount);
+  const frame = full || rebuilt;
+  // 重建把容器清空了，滚动位置回到 0：等折叠状态与打字指示都落定后，跟随就贴底，否则写回重建前的位置。
+  if (frame) {
+    if (isFollow()) scrollToBottom();
+    else restoreTop(prevTop);
+  }
+  // 整帧重建本身不算「新消息」；只有增量追加出了真内容才点亮浮标。
+  settleScroll(!frame && (boxes.doneState.count !== prevCount || streamHeight() > prevH));
   app.syncSendButton(s);
 }
 
@@ -292,13 +315,11 @@ function scheduleLiveTick() {
 function renderLiveTick(s) {
   if (!s) return;
   if (!boxes.live || boxes.owner !== s.sid) { renderStream(true); return; }
-  const lp = boxes.doneState.loop;
-  const prevHeight = lp && lp.body ? lp.body.scrollHeight : 0;
+  const prevH = streamHeight();
   renderLive(s, false);
   syncTyping(s);
   syncLoops(s);
-  const grew = !!(lp && lp.body && lp.body.scrollHeight !== prevHeight);
-  settleScroll(grew);
+  settleScroll(streamHeight() > prevH);
   app.syncSendButton(s);
   app.syncStatusbar(s);
   if (s.workDirty) { s.workDirty = false; app.loadWork(s.sid, true); }
@@ -306,10 +327,8 @@ function renderLiveTick(s) {
 
 export { renderStream, syncTyping, scheduleLiveTick, renderLiveTick, buildStreamBoxes };
 
-/// 挂载：装配依赖，把回合浮标的工厂交给 turn.js（回合是它建的），并交出本模块的入口。
+/// 挂载：装配依赖，并交出本模块的入口。
 export function mount(root, deps) {
   ({ g, doc, state, ui, app } = deps);
-  boxes.makeJump = makeJump;
-  boxes.onLoopScroll = onLoopScroll;
   Object.assign(root, { renderStream, syncTyping, scheduleLiveTick, renderLiveTick, buildStreamBoxes });
 }

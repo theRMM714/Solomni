@@ -609,6 +609,37 @@ setTimeout(async () => {
       if (!loopFoldDom) loadErrors.push('回合折叠检查：' + JSON.stringify(r));
     } catch (e) { loadErrors.push('回合折叠检查失败：' + e.message); }
   }
+  // **转录只有一条滚动**：全局唯一浮标挂在 #stream 末尾；回合体不再各自挂 scroll（旧版每回合内滚，
+  // 折叠回合末条很长时展开回合会被压成 0 高——这是真机复现过的 bug）。
+  let singleScroll = false;
+  if (!loadErrors.length) {
+    try {
+      const r = vm.runInNewContext(
+        "(function () {" +
+          " const s = { sid: 'sc', lines: [], live: [], fold: {}, scroll: {} };" +
+          " state.sessions.set('sc', s); state.activeSid = 'sc';" +
+          " const box = document.querySelector('#stream'); box.children.length = 0;" +
+          " absorb(s, { type: 'transcript', lines: [" +
+          "   { id: 1, kind: 'user', speaker: '用户', line: '开始' }," +
+          "   { id: 2, reply: 2, kind: 'msg', speaker: '甲', verb: 'say', line: '回答' }" +
+          " ]});" +
+          " renderStream(true);" +
+          " const cls = (n) => String(n.className || '').split(' ');" +
+          " const all = []; (function walk(n) { for (const c of (n.children || [])) { all.push(c); walk(c); } })(box);" +
+          " const jumps = all.filter((n) => cls(n).indexOf('jump-bottom') >= 0);" +
+          " const bodies = all.filter((n) => cls(n).indexOf('loop-body') >= 0);" +
+          " return {" +
+          "   jumps: jumps.length," +
+          "   lastIsJump: box.children[box.children.length - 1] === jumps[0]," +
+          "   loopScrollHandlers: bodies.filter((b) => b._h && b._h.scroll).length," +
+          " };" +
+          "})()",
+        sandbox
+      );
+      singleScroll = r.jumps === 1 && r.lastIsJump && r.loopScrollHandlers === 0;
+      if (!singleScroll) loadErrors.push('单一滚动检查：' + JSON.stringify(r));
+    } catch (e) { loadErrors.push('单一滚动检查失败：' + e.message); }
+  }
   // **乐观回显被权威行替换**：待定行没有 id，替换时必须整帧重建，不能留下旧节点。
   let pendingReplaced = false;
   if (!loadErrors.length) {

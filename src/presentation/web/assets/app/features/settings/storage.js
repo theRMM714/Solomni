@@ -15,18 +15,20 @@ export function mount(root, deps) {
 }
 /// 5 页：存储空间（盘点 + 回收 + 显式清理 + 策略）。
 function buildStoragePage(c, f) {
+  c.body.appendChild(ui.sectionTitle('回收策略'));
   c.body.appendChild(f.stPeriodic.wrap);
   c.body.appendChild(f.stInterval.wrap);
-  c.body.appendChild(ui.attachHelp(f.stCap.wrap, settingsCopy.storageBudget));
+  c.body.appendChild(f.stCap.wrap);
   c.body.appendChild(f.stKeep.wrap);
   c.body.appendChild(f.stVolume.wrap);
   c.body.appendChild(f.stFree.wrap);
   c.body.appendChild(f.stLog.wrap);
-  c.body.appendChild(ui.detail(settingsCopy.storageRestore));
+  c.body.appendChild(ui.sectionTitle('存储现状', settingsCopy.storageGc));
   const box = doc.createElement('div');
   box.className = 'storage-report';
   box.textContent = '读取中…';
   c.body.appendChild(box);
+  c.body.appendChild(ui.detail(settingsCopy.storageRestore));
   const refresh = async () => {
     try {
       const r = await api('GET', '/api/storage');
@@ -46,10 +48,6 @@ function renderStorage(box, report, refresh) {
   head.textContent = '缓存占用 ' + app.fmtBytes(report.managedBytes) + ' / 上限 ' + app.fmtBytes(report.capBytes) +
     '；宿主剩余 ' + app.fmtBytes(report.freeBytes) + (report.overCap ? '（已超限）' : '');
   box.appendChild(head);
-  const note = doc.createElement('div');
-  note.className = 'cfg-hint';
-  note.textContent = settingsCopy.storageGc.detail;
-  box.appendChild(note);
   const bar = doc.createElement('div');
   bar.className = 'storage-actions';
   const gc = btn('按策略回收', 'btn btn-primary');

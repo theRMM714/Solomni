@@ -1,8 +1,9 @@
-/* 模块配置表单冒烟：桩 DOM + 桩 ui + 桩 api，直接 import config.js。
- * 覆盖：声明渲染（分组/枚举/秘密字段）、show_if 显隐、保存体分流（values / secrets）、重置二次确认。
+/* 模块配置弹层冒烟：桩 DOM + 桩 ui + 桩 api，直接 import config.js。
+ * 覆盖：打开弹层才拉配置、声明渲染（分组/枚举/秘密字段）、show_if 显隐、
+ *       保存体分流（values / secrets）后重拉、重置二次确认、取消不发请求。
  * 用法：node src/presentation/web/assets/app/features/modules/config.smoke.mjs
  */
-import { moduleConfig } from "./config.js";
+import { openModuleConfig } from "./config.js";
 
 const checks = [];
 function check(cond, label, detail) {
@@ -18,6 +19,7 @@ class N {
     this.placeholder = ""; this.type = "";
   }
   appendChild(c) { if (c) c.parentNode = this; this.children.push(c); return c; }
+  setAttribute() {}
   addEventListener(t, f) { (this._h[t] = this._h[t] || []).push(f); }
   fire(t) { for (const f of this._h[t] || []) f({ preventDefault() {} }); }
   set innerHTML(v) { this.children = []; }
@@ -39,7 +41,8 @@ function walk(n, out = []) { out.push(n); for (const c of n.children || []) walk
 function find(n, pred) { return walk(n).find(pred); }
 function byText(n, text) { return find(n, (x) => x.textContent === text); }
 
-function stubUi() {
+const helpCalls = [];
+function stubUi(modal) {
   const div = (cls, text) => { const d = new N("div"); d.className = cls; if (text != null) d.textContent = text; return d; };
   const help = (o) => {
     helpCalls.push(o || {});
@@ -67,13 +70,35 @@ function stubUi() {
     textInput,
     numberInput: (label, value, min, max) => { const input = textInput("", "number"); input.value = String(value); return { input, wrap: field(label, input) }; },
     selectInput: (opts, value) => { const s = new N("select"); s.options = opts; s.value = value; return s; },
-    checkbox: (label, checked) => { const box = new N("input"); box.type = "checkbox"; box.checked = !!checked; const wrap = new N("label"); wrap.appendChild(box); wrap.appendChild(new N("span")); return { wrap, box }; },
+    checkbox: (label, checked, note, helpCopy) => {
+      const box = new N("input"); box.type = "checkbox"; box.checked = !!checked;
+      const wrap = new N("label");
+      if (helpCopy && helpCopy.detail) wrap.appendChild(help(helpCopy));
+      wrap.appendChild(box); wrap.appendChild(new N("span"));
+      return { wrap, box };
+    },
+    checkRow: (label, checked, helpCopy) => {
+      const box = new N("input"); box.type = "checkbox"; box.checked = !!checked;
+      return { wrap: field(label, box, helpCopy), box };
+    },
     chipList: (opts) => { const node = new N("div"); let values = (opts.values || []).slice(); return { node, get: () => values.slice(), set: (v) => { values = v.slice(); } }; },
+    openModalLayer: (title, build) => {
+      modal.title = title;
+      const ctx = {
+        body: new N("div"),
+        foot: new N("div"),
+        closed: false,
+        setMsg: (t) => { modal.msg = t; },
+        close: () => { ctx.closed = true; modal.closed = true; },
+      };
+      modal.ctx = ctx;
+      build(ctx);
+      return ctx;
+    },
   };
 }
 
 const calls = [];
-const helpCalls = [];
 const data = {
   module: "demo",
   version: 1,
@@ -95,47 +120,64 @@ const api = async (method, url, body) => {
   return { ok: true };
 };
 const app = { actionUrl: (id) => "/api/actions/" + id };
-const section = moduleConfig({ id: "demo" }, { doc, api, ui: stubUi(), app });
+const modal = {};
+const ui = stubUi(modal);
+const tick = () => new Promise((r) => setTimeout(r, 0));
 
-const open = byText(section, "展开");
-check(!!open, "有展开按钮");
-open.onclick();
-await new Promise((r) => setTimeout(r, 0));
-check(calls.some((c) => c.method === "GET" && c.url === "/api/modules/demo/config"), "GET 配置视图");
-
-const text = walk(section).map((x) => String(x.textContent || "")).join("\n");
+check(calls.length === 0, "打开弹层前不发请求");
+openModuleConfig({ id: "demo" }, { doc, api, ui, app });
+check(modal.title === "配置 · demo", "弹层标题带模块 id", modal.title);
+check(calls.some((c) => c.method === "GET" && c.url === "/api/modules/demo/config"), "打开弹层才 GET 配置视图");
+await tick();
+const body = modal.ctx.body;
+const text = walk(body).map((x) => String(x.textContent || "")).join("\n");
 check(text.includes("常规") && text.includes("服务商") && text.includes("令牌"), "渲染分组与字段");
 check(!text.includes("分组说明") && !text.includes("服务商说明"), "desc 不常显");
 check(helpCalls.some((h) => h.detail === "分组说明"), "分组 desc 进帮助图标");
 check(helpCalls.some((h) => h.detail === "服务商说明"), "字段 desc 进帮助图标");
 check(helpCalls.some((h) => h.detail === "正文说明"), "布尔 desc 进帮助图标");
 check(!text.includes("正文说明"), "布尔 desc 不常显");
+const tokenInput = find(body, (x) => x.tag === "input" && x.type === "password");
+check(!!tokenInput && tokenInput.placeholder.includes("已配置"), "秘密字段按已配置渲染掩码输入", tokenInput && tokenInput.placeholder);
 
-const baseField = find(section, (x) => String(x.className).split(" ").includes("wf-field") && walk(x).some((y) => y.textContent === "地址"));
+const baseField = find(body, (x) => String(x.className).split(" ").includes("wf-field") && walk(x).some((y) => y.textContent === "地址"));
 check(!!baseField && baseField.classList.contains("hidden"), "show_if 初始隐藏");
-const select = find(section, (x) => x.tag === "select");
+const select = find(body, (x) => x.tag === "select");
 select.value = "brave";
 select.fire("change");
 check(!!baseField && !baseField.classList.contains("hidden"), "选 brave 后显示地址");
 
-const tokenInput = find(section, (x) => x.tag === "input" && x.type === "password");
+const foot = modal.ctx.foot;
+const save = byText(foot, "保存");
+const reset = byText(foot, "重置");
+const cancel = byText(foot, "取消");
+check(!!save && !!reset && !!cancel, "保存 / 重置 / 取消在弹层操作区");
+
 tokenInput.value = "new-token";
-const save = byText(section, "保存");
+const getsBefore = calls.filter((c) => c.method === "GET").length;
 save.onclick();
-await new Promise((r) => setTimeout(r, 0));
+await tick();
 const saved = calls.find((c) => c.method === "POST" && c.url === "/api/actions/set_module_config");
 check(!!saved, "保存走 set_module_config");
 check(saved && saved.body.values.provider === "brave", "非秘密值进 values", JSON.stringify(saved && saved.body));
 check(saved && saved.body.secrets.token === "new-token", "秘密值进 secrets");
 check(saved && saved.body.values.token === undefined, "秘密值不进 values");
+const getsAfter = calls.filter((c) => c.method === "GET").length;
+check(getsAfter === getsBefore + 1, "保存成功后重拉配置", getsBefore + " → " + getsAfter);
+check(byText(foot, "已保存") !== undefined, "保存成功在弹层内提示");
 
-const reset = byText(section, "重置");
-check(!!reset, "有重置按钮");
 reset.onclick();
 check(reset.textContent.includes("确认重置"), "重置第一次只要求确认");
+check(!calls.some((c) => c.method === "POST" && c.url === "/api/actions/reset_module_config"), "重置第一次不发请求");
 reset.onclick();
-await new Promise((r) => setTimeout(r, 0));
+await tick();
 check(calls.some((c) => c.method === "POST" && c.url === "/api/actions/reset_module_config"), "重置二次点击才发请求");
+check(byText(foot, "已重置") !== undefined, "重置成功在弹层内提示");
+
+const callsBeforeClose = calls.length;
+cancel.onclick();
+check(modal.ctx.closed === true, "取消关闭弹层");
+check(calls.length === callsBeforeClose, "取消不发请求");
 
 const failed = checks.filter((c) => !c.cond).length;
 console.log(failed ? "MODULE-CONFIG-SMOKE-FAIL" : "MODULE-CONFIG-SMOKE-OK");

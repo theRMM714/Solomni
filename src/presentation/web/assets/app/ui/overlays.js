@@ -44,8 +44,9 @@ export function createOverlays(dom, icons) {
       if (e.stopPropagation) e.stopPropagation();
       if (openPopover && openPopover.anchor === b) { closePopover(); return; }
       const body = el('div', 'help-body');
-      if (opts.lead) body.appendChild(el('p', 'help-text', opts.lead));
-      if (opts.detail) body.appendChild(el('p', 'help-text', opts.detail));
+      // lead 是常显的第一层文案（字段下方 / 段落旁），弹层里只放 detail，避免同一句话说两遍。
+      const text = opts.detail || opts.lead;
+      if (text) body.appendChild(el('p', 'help-text', text));
       if (opts.safety) {
         body.appendChild(el('p', 'detail-safety' + (opts.safetyKind ? ' ' + opts.safetyKind : ''), opts.safety));
       }
@@ -62,10 +63,10 @@ export function createOverlays(dom, icons) {
     const opts = o || {};
     const wrap = el('div', 'detail');
     const line = el('div', 'detail-line');
-    if (opts.lead) line.appendChild(el('p', 'detail-lead', opts.lead));
     if (opts.detail) {
       line.appendChild(help({ lead: opts.lead, detail: opts.detail, label: opts.helpLabel || '说明' }));
     }
+    if (opts.lead) line.appendChild(el('p', 'detail-lead', opts.lead));
     if (line.children.length) wrap.appendChild(line);
     if (opts.safety) {
       wrap.appendChild(el('p', 'detail-safety' + (opts.safetyKind ? ' ' + opts.safetyKind : ''), opts.safety));
