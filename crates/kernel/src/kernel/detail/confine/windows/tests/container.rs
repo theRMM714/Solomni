@@ -240,6 +240,7 @@ fn container_roundtrip_keeps_module_read_only_and_peer_unreachable() {
         &spec,
         &format!("type script.py > \"{}\" 2>&1", read_path.display()),
         Some(&base),
+        &[],
     )
     .expect("容器进程应当能启动");
     let read = std::fs::read_to_string(userdata.join("read.txt")).unwrap_or_default();
@@ -248,8 +249,14 @@ fn container_roundtrip_keeps_module_read_only_and_peer_unreachable() {
 
     // ② 模块目录对 agent 只读：模块根里写不进新文件（写权只来自 rw）。
     let forbidden = module.join("should-not-exist.txt");
-    let code = run_in_container_at(sid, &spec, "echo x > should-not-exist.txt", Some(&base))
-        .expect("容器进程应当能启动");
+    let code = run_in_container_at(
+        sid,
+        &spec,
+        "echo x > should-not-exist.txt",
+        Some(&base),
+        &[],
+    )
+    .expect("容器进程应当能启动");
     assert!(
         !forbidden.exists() && code != 0,
         "模块目录对 agent 只读：模块根里不该写得进新文件（exit={}）：{:?}",
@@ -268,6 +275,7 @@ fn container_roundtrip_keeps_module_read_only_and_peer_unreachable() {
             userdata.join("peer.txt").display()
         ),
         Some(&base),
+        &[],
     )
     .expect("容器进程应当能启动");
     let got = std::fs::read_to_string(userdata.join("peer.txt")).unwrap_or_default();
@@ -402,7 +410,8 @@ fn container_runs_a_node_module_tool_with_realpath_skipped() {
     );
 
     // ② 容器里跑得通：产物落在 userdata（rw 里），内容来自 require 进来的依赖。
-    let code = run_in_container_at(sid, &spec, &command, Some(&base)).expect("容器进程应当能启动");
+    let code =
+        run_in_container_at(sid, &spec, &command, Some(&base), &[]).expect("容器进程应当能启动");
     let got = std::fs::read_to_string(userdata.join("report.txt")).unwrap_or_default();
     assert!(
         code == 0 && got.contains("node-tool-ok"),
@@ -419,7 +428,8 @@ fn container_runs_a_node_module_tool_with_realpath_skipped() {
         off_out.display(),
         off_err_path.display()
     );
-    let off_code = run_in_container_at(sid, &spec, &off, Some(&base)).expect("容器进程应当能启动");
+    let off_code =
+        run_in_container_at(sid, &spec, &off, Some(&base), &[]).expect("容器进程应当能启动");
     let off_err = std::fs::read_to_string(userdata.join("off-err.txt")).unwrap_or_default();
     if off_code == 0 {
         eprintln!(

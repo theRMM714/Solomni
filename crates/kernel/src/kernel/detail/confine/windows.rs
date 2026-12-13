@@ -574,6 +574,7 @@ pub fn run_fenced(
     root: Option<&Path>,
     ledger_dir: Option<&Path>,
     view: Option<&crate::kernel::contracts::view::ViewSpec>,
+    env_keys: &[String],
     command: &str,
     policy: &crate::kernel::contracts::fence::FenceRunPolicy,
     report: &Sink,
@@ -650,8 +651,8 @@ pub fn run_fenced(
         }
     };
     let outcome = match &local_ports {
-        Some(ports) => relay_run(sid, spec, command, ports, root),
-        None => run_in_container_at(sid, spec, command, root),
+        Some(ports) => relay_run(sid, spec, command, ports, root, env_keys),
+        None => run_in_container_at(sid, spec, command, root, env_keys),
     };
     free_sid(sid);
     match outcome {
@@ -723,6 +724,7 @@ impl super::Confine for Backend {
             prepared.root,
             prepared.ledger_dir,
             prepared.view,
+            prepared.env_keys,
             command,
             policy,
             report,

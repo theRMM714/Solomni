@@ -116,6 +116,9 @@ pub(crate) struct Prepared<'a> {
     /// 目的：外层进程的路径视图（守门进程安装它，不重读视图盘记录）。
     #[cfg_attr(not(windows), allow(dead_code))]
     pub view: Option<&'a crate::kernel::contracts::view::ViewSpec>,
+    /// 目的：从守门进程环境带进容器环境的变量名（只有名字；值在守门进程环境里，不进 argv）。
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub env_keys: &'a [String],
 }
 
 /// 目的：本平台后端（静态单例：后端无状态，机制状态都在系统里）。

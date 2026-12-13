@@ -142,6 +142,7 @@ impl ServiceHost for ServiceProcesses {
             // 两个字段都得留空：没点名的通道守门侧什么都不接，否则它会接手本进程里 fd 3 真正的主人。
             report: None,
             channel: None,
+            env_keys: spec.env.iter().map(|(k, _)| k.clone()).collect(),
         };
         let launcher = crate::kernel::detail::confine::launcher(&self.exe, &job, &spec.command);
         // 环境从零开始拼：继承来的变量（含凭据）不跟着守门进程走，只给围栏与调用方点名的那几个。

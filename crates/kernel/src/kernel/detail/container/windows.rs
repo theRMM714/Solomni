@@ -319,8 +319,9 @@ pub(crate) fn relay_run(
     command: &str,
     ports: &[u16],
     root: Option<&Path>,
+    env_keys: &[String],
 ) -> Result<i32, String> {
-    relay::run(sid, spec, command, ports, root)
+    relay::run(sid, spec, command, ports, root, env_keys)
 }
 
 /// 目的：把工具命令包成容器里要跑的整条命令行：交系统 shell 解释，并配上容器里该用的程序（shell 自身）与 cwd。
@@ -361,14 +362,38 @@ pub(crate) struct ContainerLaunch<'a> {
     pub(crate) extra_env: &'a [(String, String)],
 }
 
+/// 目的：把守门进程环境里的注入项按名字补进容器环境块。
+/// 约束：只认调用方点名的名字；同名（大小写不敏感）已有就不覆盖；取不到值就跳过，由工具自己报缺。
+fn add_injected_env(
+    mut env: Vec<(std::ffi::OsString, std::ffi::OsString)>,
+    keys: &[String],
+    lookup: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+    for key in keys {
+        if env
+            .iter()
+            .any(|(k, _)| k.to_string_lossy().eq_ignore_ascii_case(key))
+        {
+            continue;
+        }
+        if let Some(value) = lookup(key) {
+            env.push((std::ffi::OsString::from(key), value));
+        }
+    }
+    env
+}
+
 pub(crate) fn spawn_in_container(
     sid: PSID,
     spec: &FencePlan,
     _root: Option<&Path>,
     launch: &ContainerLaunch<'_>,
+    env_keys: &[String],
 ) -> Result<PROCESS_INFORMATION, String> {
     // 环境块显式给（见 fence_env）：子进程拿到的就是白名单本身，不靠"守门进程恰好继承了什么"。
+    // 本次注入项只有变量名：值从守门进程环境取，避免进 argv / 作业 JSON。
     let mut env = crate::kernel::detail::launch::fence_env(spec, launch.command);
+    env = add_injected_env(env, env_keys, crate::kernel::detail::io::env::os);
     env.extend(
         launch
             .extra_env
@@ -523,6 +548,7 @@ pub(crate) fn run_in_container_at(
     spec: &FencePlan,
     command: &str,
     root: Option<&Path>,
+    env_keys: &[String],
 ) -> Result<i32, String> {
     let (app, cmdline, cwd) = container_command(spec, command);
     let pi = spawn_in_container(
@@ -536,6 +562,7 @@ pub(crate) fn run_in_container_at(
             cwd: &cwd,
             extra_env: &[],
         },
+        env_keys,
     )?;
     wait_and_reap(pi)
 }
@@ -543,12 +570,13 @@ pub(crate) fn run_in_container_at(
 /// 目的：不给产品安装根时的容器执行（只给测试用：生产一律走 run_in_container_at，按写根带模块能力）。
 #[cfg(test)]
 pub(crate) fn run_in_container(sid: PSID, spec: &FencePlan, command: &str) -> Result<i32, String> {
-    run_in_container_at(sid, spec, command, None)
+    run_in_container_at(sid, spec, command, None, &[])
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{workspace_capability_name, workspace_capability_sid};
+    use super::{add_injected_env, workspace_capability_name, workspace_capability_sid};
+    use std::ffi::OsString;
     use std::path::Path;
 
     /// 目的：工作区能力名由共享区路径派生——同一路径恒同名（授权那一步与起容器那一步各算一次），
@@ -577,6 +605,39 @@ mod tests {
         assert!(
             workspace_capability_sid(one).is_ok(),
             "能力 SID 要派得出来（派生规则与产品基线、模块数据能力同一条）"
+        );
+    }
+
+    /// 目的：注入项只按点名从守门进程环境取；同名（大小写不敏感）不覆盖，取不到就跳过。
+    #[test]
+    fn injected_env_takes_only_named_values_from_ambient() {
+        let ambient = |k: &str| match k {
+            "DEMO_KEY" => Some(OsString::from("v")),
+            _ => None,
+        };
+        let env = add_injected_env(
+            vec![(OsString::from("PATH"), OsString::from("x"))],
+            &[
+                "DEMO_KEY".to_string(),
+                "path".to_string(),
+                "MISSING".to_string(),
+            ],
+            ambient,
+        );
+        assert!(
+            env.iter().any(|(k, v)| k == "DEMO_KEY" && v == "v"),
+            "点名变量要带进来"
+        );
+        assert_eq!(
+            env.iter()
+                .filter(|(k, _)| k.to_string_lossy().eq_ignore_ascii_case("PATH"))
+                .count(),
+            1,
+            "同名（大小写不敏感）不重复"
+        );
+        assert!(
+            !env.iter().any(|(k, _)| k == "MISSING"),
+            "取不到的变量不编造"
         );
     }
 }
