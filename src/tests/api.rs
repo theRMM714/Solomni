@@ -10,4 +10,5 @@ mod events;
 mod guest;
 mod session;
 mod support;
+mod terminal;
 mod tools;

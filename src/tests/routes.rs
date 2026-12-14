@@ -224,6 +224,7 @@ fn fake_ops_on(fail: Option<&str>, bus: Arc<dyn Events>) -> Faces {
         log: Arc::new(super::doubles::NoopLogOps),
         residents: Arc::new(crate::units::business::residents::api::NoResidents),
         secrets: Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
+        terminal: Arc::new(crate::units::business::terminal::api::NoTerminals),
         provision: Arc::new(FakeProvision::new(fail)),
         storage: Arc::new(FakeStorage::new(fail)),
         toolchains: serde_json::Value::Null,

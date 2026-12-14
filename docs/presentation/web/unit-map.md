@@ -9,7 +9,8 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/presentation/web.rs` | 本地 HTTP 服务（tiny_http，只绑 `127.0.0.1`）与长轮询；按 `ROUTES` 匹配与分发 |
+| `src/presentation/web.rs` | 本地 HTTP 服务（tiny_http，只绑 `127.0.0.1`）与通知化长轮询；按 `ROUTES` 匹配与分发；起内核 WS 服务并经 `/api/state` 广播 `ws_url` |
+| `src/presentation/web/ws.rs` | WebSocket 呈现 handler：一条连接多路复用事件推送与托管终端 I/O（split 全双工，阻塞等待走 `spawn_blocking`） |
 | `src/presentation/web/host_fs.rs` | 目录选择器的宿主事实门面：隐藏项过滤与卷根清单 |
 | `src/presentation/web/host_fs/windows.rs` | `host_fs` 的 Windows 后端：隐藏 / 系统属性与 A:–Z: 盘符根 |
 | `src/presentation/web/host_fs/unix.rs` | `host_fs` 的非 Windows 后端：不过滤隐藏项，根只有 `/` |

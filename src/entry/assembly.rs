@@ -313,6 +313,13 @@ pub(crate) fn residents(
     crate::units::business::residents::service::ResidentsService::new(adapters, modules, secrets)
 }
 
+/// 目的：托管终端入站面的装配：进程台账 + PTY 会话管理；生命周期在该单元内。
+pub(crate) fn terminal(
+    book: Arc<crate::kernel::detail::procs::ProcessBook>,
+) -> Arc<dyn crate::units::business::terminal::api::TerminalOps + Send + Sync> {
+    Arc::new(crate::units::business::terminal::service::TerminalService::new(book))
+}
+
 /// 目的：系统维护入站面的端口：组合根里已经装好的同一份实例，启动相命令直接复用。
 /// 约束：一处进程只要一套存储 / 补齐 / 构建——另装一套会让后台作业与日志互相看不见。
 pub(crate) struct SystemPorts {
