@@ -180,21 +180,6 @@ fn act_dispatches_to_the_two_result_shapes() {
         Acted::Advanced(adv) => assert!(adv.head > 0, "生成类只回事件台头部序号"),
         _ => panic!("说一句不该给重放或结构化结果"),
     }
-    match faces
-        .actions
-        .act(ActionCall {
-            id: "rewind".to_string(),
-            args: serde_json::json!({ "session_id": sid, "mode": "archive", "id": 0 }),
-            caller: Caller::User,
-            out: Output::Final,
-        })
-        .expect("回档")
-    {
-        Acted::Replayed(events) => {
-            assert!(events.iter().all(|e| e.is_object()), "重放是线格式事件数组")
-        }
-        _ => panic!("回档不该给事件批或结构化结果"),
-    }
     assert!(
         faces
             .actions

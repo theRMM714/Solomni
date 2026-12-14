@@ -684,7 +684,7 @@ setTimeout(async () => {
           "})()",
         sandbox
       );
-      pendingReplaced = r.rows === 1 && r.act;
+      pendingReplaced = r.rows === 1;
       if (!pendingReplaced) loadErrors.push('乐观回显替换检查：' + JSON.stringify(r));
     } catch (e) { loadErrors.push('乐观回显替换检查失败：' + e.message); }
   }
@@ -731,90 +731,6 @@ setTimeout(async () => {
       modalDismiss = r.bound && r.kept && r.closed;
       if (!modalDismiss) loadErrors.push('弹层关闭判据：' + JSON.stringify(r));
     } catch (e) { loadErrors.push('弹层关闭判据失败：' + e.message); }
-  }
-  // **回档是图标按钮**：有能力位（versions）才渲染 aria-label / SVG 与 line-act 的 hover 显隐；
-  // 没有能力位（不版本化的会话）根本不出按钮——不是灰着。
-  let rewindIcon = false;
-  if (!loadErrors.length) {
-    try {
-      const r = vm.runInNewContext(
-        "(function () { const on = rewindButton(4, { capabilities: ['versions'] }); const off = rewindButton(4, { capabilities: [] }); return { cls: on.className, label: on.attrs && on.attrs['aria-label'], svg: on.children[0] && on.children[0].innerHTML, hidden: off === null }; })()",
-        sandbox
-      );
-      rewindIcon = String(r.cls).indexOf('icon-btn') >= 0 && String(r.cls).indexOf('line-act') >= 0
-        && r.label === '回档到此处' && String(r.svg).indexOf('<svg') === 0 && r.hidden === true;
-      if (!rewindIcon) loadErrors.push('回档图标检查：' + JSON.stringify(r));
-    } catch (e) { loadErrors.push('回档图标检查失败：' + e.message); }
-  }
-  // **能力位从快照走到按钮**：/api/state 的会话视图 → 状态投影 → 行内「回档到此处」。
-  // 版本化必须出按钮，不版本化必须不出；两条都走真实的 refreshState（先新建、再对齐已开条目）。
-  let capsVersioned = false;
-  let capsPlain = false;
-  if (!loadErrors.length) {
-    const keepStub = stateStub.sessions;
-    try {
-      const probe = (caps) => {
-        stateStub.sessions = [{ sid: 'cap-v', running: true, capabilities: caps }];
-        return vm.runInNewContext(
-          "(async function () {" +
-            " if (!globalThis.__capsKeep) {" +
-            "   globalThis.__capsKeep = { sessions: new Map(state.sessions), views: state.views, running: state.running," +
-            "     history: state.history, active: state.activeSid };" +
-            " }" +
-            " await refreshState();" +
-            " const s = state.sessions.get('cap-v');" +
-            " if (s && !s.lines.some(function (l) { return l.id === 5; })) {" +
-            "   s.lines.push({ id: 5, kind: 'user', cls: 'user', who: '用户', verb: 'say', text: '留档这句' });" +
-            " }" +
-            " state.activeSid = 'cap-v';" +
-            " const box = document.querySelector('#stream'); box.children.length = 0;" +
-            " renderStream(true);" +
-            " const found = [];" +
-            " (function walk(n) { if (!n) return;" +
-            "   if (n.attrs && n.attrs['aria-label'] === '回档到此处') found.push(n);" +
-            "   for (const c of (n.children || [])) walk(c); })(box);" +
-            " return { caps: s && s.capabilities, ro: !!(s && s.readonly)," +
-            "   btn: !!(s && rewindButton(5, s)), rendered: found.length };" +
-            "})()",
-          sandbox
-        );
-      };
-      const on = await probe(['versions']);
-      capsVersioned = Array.isArray(on.caps) && on.caps.indexOf('versions') >= 0
-        && on.ro === false && on.btn === true && on.rendered > 0;
-      if (!capsVersioned) loadErrors.push('版本化能力位检查：' + JSON.stringify(on));
-      const off = await probe([]);
-      capsPlain = Array.isArray(off.caps) && off.caps.length === 0 && off.btn === false && off.rendered === 0;
-      if (!capsPlain) loadErrors.push('无版本能力位检查：' + JSON.stringify(off));
-      vm.runInNewContext(
-        "const k = globalThis.__capsKeep; if (k) { state.sessions = k.sessions; state.views = k.views;" +
-          " state.running = k.running; state.history = k.history; state.activeSid = k.active; delete globalThis.__capsKeep; }",
-        sandbox
-      );
-    } catch (e) { loadErrors.push('能力位端到端检查失败：' + e.message); }
-    finally { stateStub.sessions = keepStub; }
-  }
-  // **历史回放也按能力位画动作**：刷新后从侧栏点开的会话走另一条建条目路径（openHistory），
-  // 它同样从 /api/state 的视图取 capabilities——漏了这条，只有刷新前已有的会话才出按钮。
-  let capsHistory = false;
-  if (!loadErrors.length) {
-    try {
-      const r = await vm.runInNewContext(
-        "(async function () {" +
-          " const keep = { views: state.views, history: state.history, sid: state.activeSid };" +
-          " state.views = new Map([['hist', { sid: 'hist', capabilities: ['versions'] }]]);" +
-          " state.history = [{ name: 'hist', kind: 'single', run: 'active' }];" +
-          " await openHistory('hist');" +
-          " const s = state.sessions.get('hist');" +
-          " const out = { ro: !!(s && s.readonly), caps: s && s.capabilities, btn: !!(s && rewindButton(1, s)) };" +
-          " state.sessions.delete('hist'); state.views = keep.views; state.history = keep.history; state.activeSid = keep.sid;" +
-          " return out;" +
-          "})()",
-        sandbox
-      );
-      capsHistory = r.ro === true && Array.isArray(r.caps) && r.caps.indexOf('versions') >= 0 && r.btn === true;
-      if (!capsHistory) loadErrors.push('历史回放能力位检查：' + JSON.stringify(r));
-    } catch (e) { loadErrors.push('历史回放能力位检查失败：' + e.message); }
   }
   // **改需求按钮**：没有能力位就根本不渲染（不是灰着）；会话工作时不可点。
   let taskButtonRule = false;
@@ -1507,15 +1423,14 @@ setTimeout(async () => {
   const ok = alerts.length === 0 && loadErrors.length === 0 && rendered && tierWarned && identityKept
     && pollConn === "已连接" && pollApplied && hydratedHistory && liveReplaced && liveClearedOnIdle && toolReasoningRendered
     && rewoundApplies && readonlyRule && continueBarRules
-    && taskButtonRule && decisionCardRule && onlyLastStreams && liveMarkdown && lineRule && toolOnlyReasoning && incrementalAppend && loopFoldDom && pendingReplaced && noticeRow && modalDismiss && rewindIcon && capsVersioned && capsPlain && capsHistory && runningRules && atMenuRefetches && slashMenu
+    && taskButtonRule && decisionCardRule && onlyLastStreams && liveMarkdown && lineRule && toolOnlyReasoning && incrementalAppend && loopFoldDom && pendingReplaced && noticeRow && modalDismiss && runningRules && atMenuRefetches && slashMenu
     && wizardProxy && wizardBlocked && sessionNoteRule && historyRunTag && fenceBanner && flowView && flowSwitch && tabLadder
     && statusBarRules && thinkingMenuRules && shellCardRules && consoleErrors.length === 0;
   if (!ok) {
     console.log("alerts（原生弹窗被调用的次数，应为 0）:", JSON.stringify(alerts));
     console.log("notice 渲染:", rendered, "| 虚拟机档不可用提示:", tierWarned, "| 身份标题保留:", identityKept);
     console.log("轮询状态点:", JSON.stringify(pollConn), "| 事件已应用:", pollApplied, "| 盘上转录已补:", hydratedHistory, "| 流式被替换:", liveReplaced, "| 空闲清理:", liveClearedOnIdle, "| 思维链:", toolReasoningRendered);
-    console.log("回档重置:", rewoundApplies, "| 只读会话:", readonlyRule, "| 只读条恢复入口:", continueBarRules, "| notice 行:", noticeRow, "| 弹层判据:", modalDismiss, "| 回档图标:", rewindIcon, "| tool-only 思维链:", toolOnlyReasoning, "| 增量追加:", incrementalAppend, "| 回合折叠:", loopFoldDom, "| 乐观替换:", pendingReplaced);
-    console.log("能力位版本化:", capsVersioned, "| 无能力位不出按钮:", capsPlain, "| 历史回放能力位:", capsHistory);
+    console.log("回档重置:", rewoundApplies, "| 只读会话:", readonlyRule, "| 只读条恢复入口:", continueBarRules, "| notice 行:", noticeRow, "| 弹层判据:", modalDismiss, "| tool-only 思维链:", toolOnlyReasoning, "| 增量追加:", incrementalAppend, "| 回合折叠:", loopFoldDom, "| 乐观替换:", pendingReplaced);
     console.log("流式 Markdown:", liveMarkdown, "| 运行态归一（事件为准 / 快照只对账）:", runningRules, "| @ 菜单每次重拉:", atMenuRefetches, "| / 命令菜单:", slashMenu);
     console.log("向导代理形态:", wizardProxy, "| 会话级说明:", sessionNoteRule, "| 侧栏运行态:", historyRunTag, "| 围栏横幅:", fenceBanner, "| 流程视图:", flowView, "| 流程随会话切换:", flowSwitch, "| 标签梯级:", tabLadder, "| 状态栏:", statusBarRules);
     console.log("应用侧 console.error:", JSON.stringify(consoleErrors.slice(0, 3)));

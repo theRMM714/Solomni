@@ -196,9 +196,6 @@ impl Versions for VersionService {
     fn work_restore(&self, work: &str, commit: u64) -> Result<(), String> {
         VersionService::work_restore(self, work, commit)
     }
-    fn work_restore_force(&self, work: &str, commit: u64) -> Result<(), String> {
-        VersionService::work_restore_force(self, work, commit)
-    }
     fn work_head(&self, work: &str) -> Result<Option<u64>, String> {
         VersionService::work_head(self, work)
     }

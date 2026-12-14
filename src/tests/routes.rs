@@ -242,7 +242,7 @@ impl ActionOps for FakeFaces {
         self.guard()?;
         Ok(match call.id.as_str() {
             "create_session" => Acted::Done(json!({ "sid": "w1", "agents": ["a"] })),
-            "rewind" | "update_task" => Acted::Replayed(Vec::new()),
+            "update_task" => Acted::Replayed(Vec::new()),
             "send_message" | "set_task" | "answer_card" | "withdraw" | "compact" => {
                 Acted::Advanced(Advance { head: 1 })
             }
@@ -1449,13 +1449,6 @@ fn success_shapes_are_pinned_per_route() {
             r#"{"session_id":"w1","text":"你好"}"#,
             200,
             "\"head\"",
-        ),
-        (
-            "POST",
-            "/api/actions/rewind",
-            r#"{"session_id":"w1","mode":"archive","id":0}"#,
-            200,
-            "\"events\"",
         ),
         (
             "POST",

@@ -888,16 +888,4 @@ impl Core {
     ) -> Result<crate::units::business::versions::api::CommitFileView, String> {
         self.work.work_commit_file(sid, commit, path)
     }
-
-    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
-    pub(crate) fn restore_work_commit(
-        &mut self,
-        sid: &str,
-        commit: u64,
-        expect_head: u64,
-        force: bool,
-    ) -> Result<(Option<u64>, Vec<SessionEvent>), String> {
-        self.work
-            .restore_work_commit(&mut self.turn, sid, commit, expect_head, force)
-    }
 }

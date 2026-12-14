@@ -145,14 +145,12 @@ impl VersionService {
         self.recover_locked(work, &shared, &store)
     }
 
+    #[allow(dead_code)]
     pub(super) fn work_restore(&self, work: &str, commit: u64) -> Result<(), String> {
         self.restore_impl(work, commit, false)
     }
 
-    pub(super) fn work_restore_force(&self, work: &str, commit: u64) -> Result<(), String> {
-        self.restore_impl(work, commit, true)
-    }
-
+    #[allow(dead_code)]
     pub(super) fn work_head(&self, work: &str) -> Result<Option<u64>, String> {
         let gate = self.gate(work);
         let _g = gate.lock().unwrap_or_else(|e| e.into_inner());

@@ -1,6 +1,6 @@
 /* 目的：转录的行级渲染部件——Markdown 容器、折叠 store、工具卡片、长路径胶囊、单行/说明行。
  * 管：mdNode / appendBody / fold* / flushScroll / toolDetail / toolCard / buildRootList / shortPath /
- *   reasoningBlock / rewindButton / lineBlock / sessionNote。
+ *   reasoningBlock / lineBlock / sessionNote。
  * 不管：不决定渲染哪些行、不管整帧与增量策略（见 ./stream.js 与 ./page.js）。
  * 联动：折叠与滚动位置存在会话上（fold / scroll）；长路径根来自 state.pathRoots（由向导写入）；
  *   回执说明按码从 `../../core/i18n.js` 取文本。 */
@@ -173,26 +173,6 @@ function reasoningBlock(text, sess, key) {
   return d;
 }
 
-/// 能力位判据：这条会话的工作台支持什么由服务端给（capabilities），前端不按有没有存档推断。
-function canRewind(s) {
-  return !!(s && Array.isArray(s.capabilities) && s.capabilities.includes('versions'));
-}
-
-/// 回档按钮：回到这一行（留档或删除，点开后再选）。图标 + 原生 title（长说明不会被滚动裁掉）。
-/// 没有 versions 能力位就返回 null（不渲染，不是灰着）。
-function rewindButton(id, s) {
-  if (!canRewind(s)) return null;
-  const b = ui.iconButton({
-    icon: 'undo',
-    label: '回档到此处',
-    tip: '',
-    cls: 'line-act',
-    onClick: () => app.rewindTo(id),
-  });
-  b.dataset.tip = '回到这一行：留档（可恢复）或删除（不可恢复）';
-  return b;
-}
-
 /// **唯一的建块函数**：一行（渲染部件）→ 一个节点。身份在上、思维链次之、正文按 kind；工具行走卡片。
 /// 定稿行与实时块都从这里出——"两处各建一次"正是身份时有时无、空块漏出来的来源。
 function lineBlock(p, s, key, live) {
@@ -242,10 +222,10 @@ function sessionNote(s) {
   return d;
 }
 
-export { mdNode, appendBody, foldOpen, foldBind, scrollKey, flushScroll, toolDetail, toolCard, buildRootList, shortPath, reasoningBlock, canRewind, rewindButton, lineBlock, sessionNote, pendingScroll };
+export { mdNode, appendBody, foldOpen, foldBind, scrollKey, flushScroll, toolDetail, toolCard, buildRootList, shortPath, reasoningBlock, lineBlock, sessionNote, pendingScroll };
 
 /// 挂载：装配依赖并把本模块的入口交给组装点。
 export function mount(root, deps) {
   ({ g, doc, state, ui, app } = deps);
-  Object.assign(root, { mdNode, appendBody, foldOpen, foldBind, scrollKey, flushScroll, toolDetail, toolCard, buildRootList, shortPath, reasoningBlock, canRewind, rewindButton, lineBlock, sessionNote, pendingScroll });
+  Object.assign(root, { mdNode, appendBody, foldOpen, foldBind, scrollKey, flushScroll, toolDetail, toolCard, buildRootList, shortPath, reasoningBlock, lineBlock, sessionNote, pendingScroll });
 }

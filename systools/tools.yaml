@@ -702,12 +702,6 @@ tools:
     params:
       session_id: { type: string, required: true, non_empty: true, desc: 会话 id }
       agent: { type: string, required: true, non_empty: true, desc: 要撤回的 agent 实例名 }
-  rewind:
-    desc: 回档：archive（留档，可恢复）/ delete（真截断）/ restore（删掉该留档标记及其后）；返回重放后的完整事件流。
-    params:
-      session_id: { type: string, required: true, non_empty: true, desc: 会话 id }
-      mode: { type: string, non_empty: true, desc: archive / delete / restore；省略 = archive（留档） }
-      id: { type: integer, required: true, min: 0, desc: 行 id（archive / delete）或留档标记 id（restore） }
   update_task:
     desc: 改需求：给会话换一份本次需求；返回重放后的完整事件流。
     params:
@@ -733,13 +727,6 @@ tools:
       name: { type: string, required: true, non_empty: true, desc: 落进共享区的文件名 }
       data_base64: { type: string, required: true, desc: 文件内容的 base64 }
       overwrite: { type: boolean, desc: 同名时是否覆盖（缺省 false） }
-  restore_work_commit:
-    desc: 把共享区回滚到某个提交点（非破坏性：目标之后的提交仍保留，可再次回滚）；只改共享区与 head，不动各 agent 沙箱。同一工作子树里有会话在生成时拒绝。
-    params:
-      session_id: { type: string, required: true, non_empty: true, desc: 会话 id }
-      commit: { type: integer, required: true, min: 1, desc: 要回滚到的提交号 }
-      expect_head: { type: integer, required: true, min: 0, desc: 你看到提交历史时的 head 提交号；空共享区传 0（与当前不符会被拒绝） }
-
   # —— 登记处动作：产品级资源（供应商 / 密钥 / 模型 / agent / 设置）——
   # callers **只给 user**：这些是产品级资源，默认不开放给任何会话身份（密钥与全局配置只由人操作）。
   upsert_provider:

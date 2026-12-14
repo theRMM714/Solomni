@@ -255,6 +255,7 @@ impl VersionService {
     }
 
     /// 目的：回滚到某个提交点的唯一实现；`force` = 用户已做危险确认，允许覆盖外部改动。
+    #[allow(dead_code)]
     fn restore_impl(&self, work: &str, commit: u64, force: bool) -> Result<(), String> {
         let gate = self.gate(work);
         let _g = gate.lock().unwrap_or_else(|e| e.into_inner());

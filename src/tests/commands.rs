@@ -124,8 +124,8 @@ fn table_is_self_consistent() {
     );
     assert_eq!(
         phase(Phase::Core).len(),
-        23,
-        "转录相二十三条（tool / tools 是工具门；workspace 是工作区的显式管理入口；模块工具仍走 <模块> 词）"
+        22,
+        "转录相二十二条（tool / tools 是工具门；workspace 是工作区的显式管理入口；模块工具仍走 <模块> 词）"
     );
     assert_eq!(groups(Phase::Boot), vec!["维护"]);
     let core = groups(Phase::Core);

@@ -56,14 +56,7 @@ fn every_command_projects_into_one_book() {
 /// 写法：位置参数在前（必填 `<>`、可选 `[]`、枚举 `a|b`），具名旗语在后。
 #[test]
 fn usage_is_derived_from_the_declaration() {
-    assert_eq!(
-        op_usage(&op("work")),
-        "work <session> [log|show|restore] [rev]"
-    );
-    assert_eq!(
-        op_usage(&op("rewind")),
-        "rewind <session> <archive|delete|restore> <id>"
-    );
+    assert_eq!(op_usage(&op("work")), "work <session> [log|show] [rev]");
     assert_eq!(op_usage(&op("single")), "single [agents…]");
     assert_eq!(op_usage(&op("proxy")), "proxy");
     assert_eq!(op_usage(&op("help")), "help [topic…] [--all]");
@@ -98,14 +91,6 @@ fn flags_are_equivalent_in_all_three_spellings() {
 /// R2/R3 顺序：位置参数按声明序号取，具名参数可穿插；具名值不会被吃掉。
 #[test]
 fn positionals_follow_declaration_order() {
-    assert_eq!(
-        parsed("rewind", &["s1", "archive", "7"]),
-        json!({"session": "s1", "mode": "archive", "id": 7})
-    );
-    assert_eq!(
-        parsed("rewind", &["--mode", "delete", "s1", "9"]),
-        json!({"session": "s1", "mode": "delete", "id": 9})
-    );
     // rest 参数吃光剩下的词（`single a b` 是两个 agent 名）。
     assert_eq!(parsed("single", &["a", "b"]), json!({"agents": "a b"}));
 }
@@ -143,23 +128,6 @@ fn faults_share_the_action_face_vocabulary() {
     assert!(matches!(
         parse_op(&op("proxy"), &["extra"]),
         Err(ArgFault::ExtraOperand(w)) if w == "extra"
-    ));
-    assert!(matches!(
-        parse_op(&op("rewind"), &["s1", "archive", "oops"]),
-        Err(ArgFault::WrongType { name, .. }) if name == "id"
-    ));
-    // 负数要写在 `--` 之后：单破折号多字符一律当未知旗语（R8）。
-    assert!(matches!(
-        parse_op(&op("rewind"), &["s1", "archive", "-1"]),
-        Err(ArgFault::UnknownFlag(f)) if f == "-1"
-    ));
-    assert!(matches!(
-        parse_op(&op("rewind"), &["s1", "archive", "--", "-1"]),
-        Err(ArgFault::TooSmall { .. })
-    ));
-    assert!(matches!(
-        parse_op(&op("rewind"), &["s1", "drop", "3"]),
-        Err(ArgFault::NotInValues { name, .. }) if name == "mode"
     ));
     assert!(matches!(
         parse_op(&op("work"), &[]),

@@ -44,65 +44,6 @@ async function act(action, text) {
   }
 }
 
-/* 回档：留档（默认，可恢复）或删除（真的截断）；服务端回重放后的完整事件流，前端整体重建。 */
-function rewindTo(id) {
-  const s = app.activeSession();
-  if (!s || app.isBusy(s)) return;
-  app.choiceModal('回档到此处', actionsCopy.rewind, [
-    ['留档', 'btn', () => applyRewind(s, { id, mode: 'archive' })],
-    ['删除', 'btn btn-danger', () => applyRewind(s, { id, mode: 'delete' })],
-    ['取消', 'btn btn-ghost', () => {}],
-  ]);
-}
-
-/* 恢复某次留档：删掉该标记及其后的内容（含留档期间的新工作）。 */
-function restoreMark(mark) {
-  const s = app.activeSession();
-  if (!s || app.isBusy(s)) return;
-  app.choiceModal('恢复这次留档', actionsCopy.restore, [
-    ['恢复', 'btn btn-danger', () => applyRewind(s, { id: mark, mode: 'restore' })],
-    ['取消', 'btn btn-ghost', () => {}],
-  ]);
-}
-
-/* 回档请求的统一收尾：服务端回重放事件，前端整体重建。 */
-async function applyRewind(s, body) {
-  try {
-    const r = await api('POST', actionUrl('rewind'), Object.assign({ session_id: s.sid }, body));
-    if (typeof r.head === 'number') s.floor = r.head;
-    // 行整体重建，折叠状态一并重来（避免旧键被新行复用）；与事件台上的 `rewound` 同一套逻辑。
-    app.applySnapshot(s, (r.events || []).concat(r.live || []));
-    s.workDirty = true;
-    app.renderAll();
-    ui.toast('ok', '已回档');
-  } catch (err) {
-    if (/被外部改动/.test(err.message) &&
-        await ui.confirmBox('覆盖工作区外部改动', err.message + '\n\n' + actionsCopy.forceExternal, '仍要回档')) {
-      try {
-        const r = await api('POST', actionUrl('rewind'), Object.assign({ session_id: s.sid, force: true }, body));
-        if (typeof r.head === 'number') s.floor = r.head;
-        app.applySnapshot(s, (r.events || []).concat(r.live || []));
-        s.workDirty = true;
-        app.renderAll();
-        ui.toast('ok', '已确认覆盖并回档');
-      } catch (e2) { ui.notice('操作失败', e2.message, 'err'); }
-      return;
-    }
-    if (/个留档/.test(err.message) &&
-        await ui.confirmBox('删除会作废留档', err.message + '\n\n' + actionsCopy.dropArchive, '仍要删除')) {
-      try {
-        const r = await api('POST', actionUrl('rewind'), Object.assign({ session_id: s.sid, force: true }, body));
-        if (typeof r.head === 'number') s.floor = r.head;
-        app.applySnapshot(s, (r.events || []).concat(r.live || []));
-        s.workDirty = true;
-        app.renderAll();
-        ui.toast('ok', '已确认删除');
-      } catch (e2) { ui.notice('操作失败', e2.message, 'err'); }
-      return;
-    }
-    ui.notice('操作失败', err.message, 'err');
-  }
-}
 
 /* 撤回某 agent 的同意（转录追加撤回行，协作才有意义）；值 = agent 实例名。 */
 function withdrawAgree(agent) {
@@ -218,5 +159,5 @@ async function restoreArchive(sid) {
 
 export function mount(root, deps) {
   ({ api, ui, app, state } = deps);
-  Object.assign(root, { ACT_IDS, actionUrl, act, rewindTo, restoreMark, applyRewind, withdrawAgree, activateFlow, applyActivation, continueContext, archiveSession, restoreArchive });
+  Object.assign(root, { ACT_IDS, actionUrl, act, withdrawAgree, activateFlow, applyActivation, continueContext, archiveSession, restoreArchive });
 }

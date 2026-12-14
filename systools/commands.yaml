@@ -44,36 +44,11 @@ commands:
     runtime: services
     brief: 决定权整块交给核心（不看单席约束）
 
-  - name: rewind
-    group: 转录
-    phase: core
-    executor: core
-    brief: 回档：留档、删除或恢复到某条标记
-    params:
-      session:
-        type: string
-        required: true
-        non_empty: true
-        positional: 1
-        desc: 会话 id
-      mode:
-        type: string
-        required: true
-        positional: 2
-        values: [archive, delete, restore]
-        desc: archive 留档 / delete 真截断 / restore 回到某条留档
-      id:
-        type: integer
-        required: true
-        min: 0
-        positional: 3
-        desc: 行 id（archive / delete）或留档标记 id（restore）
-
   - name: work
     group: 转录
     phase: core
     executor: core
-    brief: 共享区提交历史：看 head、看详情、非破坏性回滚（仅版本化工作区）
+    brief: 共享区提交历史：看 head、看详情（仅版本化工作区）
     confirm: true
     params:
       session:
@@ -86,12 +61,12 @@ commands:
         type: string
         positional: 2
         default: log
-        values: [log, show, restore]
+        values: [log, show]
         desc: 省略 = log（看 head）
       rev:
         type: integer
         positional: 3
-        desc: 提交号（log 时是条数，show / restore 时是要看的那次）
+        desc: 提交号（log 时是条数，show 时是要看的那次）
 
   - name: diagnose
     group: 转录

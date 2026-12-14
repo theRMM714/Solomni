@@ -298,20 +298,6 @@ impl Handle {
             "withdraw" => self
                 .withdraw_agree(&s("session_id"), &s("agent"))
                 .map(Acted::Advanced),
-            "rewind" => {
-                let n = args.get("id").and_then(|v| v.as_u64()).unwrap_or(u64::MAX);
-                let target = match s("mode").as_str() {
-                    "delete" => RewindTarget::Delete(n),
-                    "restore" => RewindTarget::Restore(n),
-                    _ => RewindTarget::Archive(n),
-                };
-                let sid = s("session_id");
-                let force = args.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
-                // 回档成功后：主/子会话各推一条 rewound（重置快照）并推进事件台水印。
-                // 主视图仍随动作回包给调用方；推送让刷新与其它已打开标签页看到同一份重置。
-                let outcome = self.rewind_with_reset(&sid, target, force)?;
-                Ok(Acted::Replayed(outcome.main))
-            }
             "update_task" => self
                 .update_task(&s("session_id"), &s("text"))
                 .map(Acted::Replayed),
@@ -380,30 +366,6 @@ impl Handle {
                 let uploaded = self.upload(&s("session_id"), &s("name"), &bytes, overwrite)?;
                 Ok(Acted::Done(
                     serde_json::json!({ "ok": true, "uploaded": uploaded }),
-                ))
-            }
-            // 工作区回滚：只给 user；非破坏性，expect_head 防"看完详情后别人又提交了"。
-            "restore_work_commit" => {
-                let sid = s("session_id");
-                let commit = args
-                    .get("commit")
-                    .and_then(|v| v.as_u64())
-                    .ok_or_else(|| "restore_work_commit 需要 commit（提交号）".to_string())?;
-                let expect_head = args
-                    .get("expect_head")
-                    .and_then(|v| v.as_u64())
-                    .ok_or_else(|| {
-                        "restore_work_commit 需要 expect_head（看到详情时的 head；空共享区传 0）"
-                            .to_string()
-                    })?;
-                let force = args.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
-                let target = sid.clone();
-                let (after, events) = self.call(move |core| {
-                    core.restore_work_commit(&target, commit, expect_head, force)
-                })?;
-                self.bus.push(&sid, &events);
-                Ok(Acted::Done(
-                    serde_json::json!({ "ok": true, "head": after }),
                 ))
             }
             // 隐秘字段：值只进去、永不回显；不放模块工具面（agent 不需要写值）。

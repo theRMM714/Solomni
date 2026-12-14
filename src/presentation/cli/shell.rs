@@ -279,7 +279,6 @@ fn dispatch(faces: &Faces, system: &dyn System, op: &Op, args: &Value, opts: &Op
         "provider" => provider_flow(faces, args, json, &usage),
         "model" => model_flow(faces, args, json, &usage),
         "core" => core_flow(faces, args, json),
-        "rewind" => rewind_cmd(faces, args, json, &usage),
         "work" => work_cmd(faces, args, json, &usage),
         "resident" => resident_cmd(faces, args, json, &usage),
         "secret" => secret_cmd(faces, args, json, &usage),

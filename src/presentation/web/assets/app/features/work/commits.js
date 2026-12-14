@@ -1,5 +1,5 @@
 /* 目的：共享区提交历史的查看与回滚：列表、提交详情、文件预览、非破坏性回滚。
- * 管：`openWorkHistory` 的弹层与分页、`previewCommitFile`、`restoreCommit`（含冲突后的覆盖确认）。
+ * 管：`openWorkHistory` 的弹层与分页、`previewCommitFile`。
  * 不管：工作卡本身与上下文/工具浮层（见 work.js）；取数与状态落库由 work.js 的 `loadWork` 负责。
  * 联动：由 app/main.js 装配；`work.js` 经 app.openWorkHistory 晚绑定打开，弹层与提示走 ui/ 与 dialog。 */
 
@@ -89,15 +89,6 @@ function openWorkHistory(s, selected) {
         changes.appendChild(row);
       }
       detail.appendChild(changes);
-      const foot = doc.createElement('div');
-      foot.className = 'popover-foot';
-      const restore = btn('回滚到此处', 'btn btn-primary');
-      const blocked = s.readonly ? '历史回放只读：先启用会话' : (app.isBusy(s) ? '会话正在生成：先停止再回滚' : '');
-      // 禁用态保留原生 title（指针事件被浏览器抑制）。
-      if (blocked) { restore.disabled = true; restore.title = blocked; }
-      restore.onclick = () => restoreCommit(c, s, d);
-      foot.appendChild(restore);
-      detail.appendChild(foot);
     };
 
     const paintList = (append) => {
@@ -176,48 +167,8 @@ async function previewCommitFile(holder, s, commit, path) {
   }
 }
 
-async function restoreCommit(modal, s, d) {
-  if (s.readonly) { ui.notice('历史回放只读', '先启用会话，再回滚共享区。', 'info'); return; }
-  if (app.isBusy(s)) { ui.notice('会话正在生成', '先停止再回滚，避免与正在提交的 agent 交错。', 'info'); return; }
-  let head = s.work && s.work.head ? s.work.head.id : 0;
-  const text = '共享区将从 head #' + head + ' 回滚到提交 #' + d.id + '（' + d.author + '：' + d.message + '）。\n\n' +
-    workCopy.rollbackBody;
-  if (!(await ui.confirmBox('回滚共享区', text, '回滚'))) return;
-  try {
-    await api('POST', actionUrl('restore_work_commit'), {
-      session_id: s.sid, commit: d.id, expect_head: head,
-    });
-    s.workAt = 0; s.workDirty = false;
-    await loadWork(s.sid, true);
-    ui.toast('ok', '已回滚到提交 #' + d.id);
-    if (modal && modal.close) modal.close();
-  } catch (e) {
-    if (/被外部改动/.test(e.message) &&
-        await ui.confirmBox('覆盖工作区外部改动', e.message + '\n\n' + workCopy.overwrite, '仍要覆盖')) {
-      try {
-        await api('POST', actionUrl('restore_work_commit'), {
-          session_id: s.sid, commit: d.id, expect_head: head, force: true,
-        });
-        s.workAt = 0; s.workDirty = false;
-        await loadWork(s.sid, true);
-        ui.toast('ok', '已确认覆盖并回滚到提交 #' + d.id);
-        if (modal && modal.close) modal.close();
-      } catch (e2) {
-        if (modal && modal.setMsg) modal.setMsg('回滚失败：' + e2.message, true);
-        else ui.notice('回滚失败', e2.message, 'err');
-      }
-      return;
-    }
-    if (modal && modal.setMsg) modal.setMsg('回滚失败：' + e.message, true);
-    else ui.notice('回滚失败', e.message, 'err');
-    s.workAt = 0;
-    loadWork(s.sid, true);
-  }
-}
-
-
 export function mount(root, deps) {
   ({ doc, api, ui, app } = deps);
   btn = ui.btn;
-  Object.assign(root, { openWorkHistory, previewCommitFile, restoreCommit });
+  Object.assign(root, { openWorkHistory, previewCommitFile });
 }

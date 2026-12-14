@@ -8,6 +8,7 @@ use crate::units::business::catalog::registry::api::Registry;
 
 /// 目的：回档目标：留档 / 删除按**行 id**，恢复按**留档标记 id**。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 pub enum RewindTarget {
     /// 目的：留档到某一行之前：标记 + 折叠，可恢复。
     Archive(u64),
