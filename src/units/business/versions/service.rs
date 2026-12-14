@@ -9,8 +9,8 @@ use crate::units::business::versions::api::{
 };
 use crate::units::business::versions::domain::workstore::{
     Commit, CommitAnchor, CommitLine, Conflict, ConflictAt, Index, LocalTakeVerdict, Pending,
-    PendingIndex, PullVerdict, Ref, RefKind, Source, StatusState, Tree, Unchanged, backup_rel,
-    clean_rel, expand_paths, local_take_verdict, needs_backup, plan_commit, plan_merge,
+    PendingIndex, PullVerdict, Ref, RefKind, Source, Stage, StatusState, Tree, Unchanged,
+    backup_rel, clean_rel, expand_paths, local_take_verdict, needs_backup, plan_commit, plan_merge,
     pull_verdict, split_backup, status_of, validate_paths,
 };
 use crate::units::business::versions::ports::WorkStore;

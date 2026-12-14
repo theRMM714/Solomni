@@ -8,6 +8,29 @@ use crate::units::business::versions::api::{AddReport, CommitReport, CommitReque
 use crate::units::business::versions::domain::workstore::Stage;
 
 impl VersionService {
+    /// 目的：会话还没有自己的分支时，以当前 main 为起点建工作线；空沙箱顺手检出 main 的树。
+    /// 约束：只在工作线为空时做；已有本地提交或已有文件的沙箱不被覆盖。
+    fn ensure_branch_checked_out(
+        &self,
+        store: &Path,
+        sandbox: &Path,
+        agent: &str,
+    ) -> Result<(), String> {
+        let (Some(main_id), main_tree) = self.head_tree(store)? else {
+            return Ok(());
+        };
+        let (head, _) = self.work_tree(store, agent)?;
+        if head.is_some() {
+            return Ok(());
+        }
+        if self.store.list(sandbox)?.is_empty() {
+            for (rel, hash) in &main_tree {
+                self.store.copy_object_to_under(store, hash, sandbox, rel)?;
+            }
+        }
+        self.fast_forward_work(store, agent, Some(main_id))
+    }
+
     pub(super) fn work_add(
         &self,
         work: &str,
@@ -24,12 +47,14 @@ impl VersionService {
         let (shared, store, sandbox) = self.agent_roots(work, agent)?;
         let _lock = self.store.lock(&store)?;
         self.recover_locked(work, &shared, &store)?;
+        self.ensure_branch_checked_out(&store, &sandbox, agent)?;
         let (head, base) = self.work_tree(&store, agent)?;
         let mut stage = match self.store.read_stage(&store, agent)? {
             Some(s) if s.base == head => s,
             _ => Stage {
                 base: head,
                 tree: base.clone(),
+                resolved: BTreeSet::new(),
             },
         };
         let visible: BTreeSet<String> = self.sandbox_files(&store, &sandbox)?.into_iter().collect();
@@ -89,6 +114,7 @@ impl VersionService {
             if remove.is_empty() {
                 let in_base = base.keys().any(|p| p == &rel || p.starts_with(&prefix));
                 if in_base {
+                    stage.resolved.insert(rel.clone());
                     unchanged += 1;
                     continue;
                 }
@@ -96,6 +122,7 @@ impl VersionService {
             }
             for p in remove {
                 stage.tree.remove(&p);
+                stage.resolved.insert(p.clone());
                 deleted.insert(p);
             }
         }
@@ -132,6 +159,7 @@ impl VersionService {
             .ok_or_else(|| format!("沙箱里没有这个路径：{}", rel))?;
         self.store
             .ingest_under(store, sandbox, rel, &scanned.hash, self.max_asset_bytes)?;
+        stage.resolved.insert(rel.to_string());
         match stage.tree.insert(rel.to_string(), scanned.hash.clone()) {
             Some(old) if old == scanned.hash => *unchanged += 1,
             _ => {
@@ -234,6 +262,7 @@ impl VersionService {
             &Stage {
                 base: new_head,
                 tree: new_tree,
+                resolved: BTreeSet::new(),
             },
         )?;
         Ok(CommitReport { id, changes })

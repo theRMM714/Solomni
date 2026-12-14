@@ -5,6 +5,7 @@
 
 use super::*;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 /// 目的：一条路径在 agent 眼里的状态。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -171,6 +172,9 @@ pub struct Stage {
     pub base: Option<u64>,
     #[serde(default)]
     pub tree: Tree,
+    /// 目的：本次显式 `work_add` 点过的路径（含内容未变与暂存删除），供推送冲突按手动解决结果覆盖。
+    #[serde(default)]
+    pub resolved: BTreeSet<String>,
 }
 
 /// 目的：一次暂存的回执：新加入 / 内容更新的路径与暂存删除的路径。

@@ -610,6 +610,17 @@ impl VersionService {
     /// 目的：算出「现在推送会变成什么」——净改动、冲突、领先提交条数，一次判定给 `work_push` 与 `work_status` 共用。
     /// 约束：调用方已持 gate、shared 与 store 锁；「有没有待推送的东西」只有这一处口径。
     pub(super) fn plan_push(&self, store: &Path, agent: &str) -> Result<PushPlan, String> {
+        self.plan_push_with_stage(store, agent, None)
+    }
+
+    /// 目的：推送判定；带暂存区时允许用已显式 `work_add` 的冲突路径按手动解决结果覆盖合并。
+    /// 约束：非冲突路径若有未提交的暂存改动，整次推送拒绝（暂存必须先 work_commit 或撤回）。
+    pub(super) fn plan_push_with_stage(
+        &self,
+        store: &Path,
+        agent: &str,
+        stage: Option<&Stage>,
+    ) -> Result<PushPlan, String> {
         let (head, theirs) = self.head_tree(store)?;
         let (work_id, mine) = self.work_tree(store, agent)?;
         // 基线 = 分叉点（不是 index）：index 在每次推送后会被写成整棵合并树，拿它当 base 会把
@@ -621,18 +632,33 @@ impl VersionService {
             .into_iter()
             .filter(|id| !main_ancestors.contains(id))
             .count();
-        Ok(match plan_merge(&base, &mine, &theirs) {
-            Ok(plan) => PushPlan {
-                pending: plan.changes.len(),
-                conflicts: Vec::new(),
-                plan: Some(plan),
-                unpushed,
-                work_id,
-                mine,
-                head,
-                theirs,
-            },
-            Err(conflicts) => PushPlan {
+        let stage = stage.filter(|s| s.base == work_id);
+        let conflicts = match plan_merge(&base, &mine, &theirs) {
+            Ok(plan) => {
+                if let Some(stage) = stage
+                    && Self::staged_outside(stage, &mine, &BTreeSet::new())
+                {
+                    return Err(
+                        "推送被拒：有未提交的暂存改动；先 work_commit，或只暂存冲突路径用于手解。"
+                            .to_string(),
+                    );
+                }
+                return Ok(PushPlan {
+                    pending: plan.changes.len(),
+                    conflicts: Vec::new(),
+                    plan: Some(plan),
+                    unpushed,
+                    work_id,
+                    mine,
+                    head,
+                    theirs,
+                });
+            }
+            Err(conflicts) => conflicts,
+        };
+        let conflict_paths: BTreeSet<String> = conflicts.iter().map(|c| c.path.clone()).collect();
+        let Some(stage) = stage else {
+            return Ok(PushPlan {
                 pending: 0,
                 conflicts,
                 plan: None,
@@ -641,8 +667,70 @@ impl VersionService {
                 mine,
                 head,
                 theirs,
-            },
-        })
+            });
+        };
+        if Self::staged_outside(stage, &mine, &conflict_paths) {
+            return Err(
+                "推送被拒：非冲突路径有未提交的暂存改动；先 work_commit 或撤回，再处理冲突。"
+                    .to_string(),
+            );
+        }
+        let mut base = base;
+        let mut mine_resolved = mine.clone();
+        for conflict in &conflicts {
+            if !stage.resolved.contains(&conflict.path) {
+                continue;
+            }
+            // 手动解决结果以暂存区为准：把 base 对齐到主线，让这条路径只剩「我方要的结果」。
+            match theirs.get(&conflict.path) {
+                Some(hash) => {
+                    base.insert(conflict.path.clone(), hash.clone());
+                }
+                None => {
+                    base.remove(&conflict.path);
+                }
+            }
+            match stage.tree.get(&conflict.path) {
+                Some(hash) => {
+                    mine_resolved.insert(conflict.path.clone(), hash.clone());
+                }
+                None => {
+                    mine_resolved.remove(&conflict.path);
+                }
+            }
+        }
+        match plan_merge(&base, &mine_resolved, &theirs) {
+            Ok(plan) => Ok(PushPlan {
+                pending: plan.changes.len(),
+                conflicts: Vec::new(),
+                plan: Some(plan),
+                unpushed,
+                work_id,
+                mine,
+                head,
+                theirs,
+            }),
+            Err(conflicts) => Ok(PushPlan {
+                pending: 0,
+                conflicts,
+                plan: None,
+                unpushed,
+                work_id,
+                mine,
+                head,
+                theirs,
+            }),
+        }
+    }
+
+    /// 目的：暂存区里是否有冲突路径之外的内容改动（含删除）。
+    fn staged_outside(stage: &Stage, mine: &Tree, allowed: &BTreeSet<String>) -> bool {
+        let mut paths: BTreeSet<&String> = BTreeSet::new();
+        paths.extend(stage.tree.keys());
+        paths.extend(mine.keys());
+        paths
+            .iter()
+            .any(|path| !allowed.contains(*path) && stage.tree.get(*path) != mine.get(*path))
     }
 
     /// 目的：把工作线上已提交的改动推送进主线：三方合并 → 一条 squash 提交 → 物化共享区 → 两条线快进。
@@ -664,6 +752,7 @@ impl VersionService {
         let (shared, store, sandbox) = self.agent_roots(work, agent)?;
         let _lock = self.store.lock(&store)?;
         self.recover_locked(work, &shared, &store)?;
+        let stage = self.store.read_stage(&store, agent)?;
         let PushPlan {
             head,
             theirs,
@@ -673,11 +762,22 @@ impl VersionService {
             conflicts,
             unpushed,
             ..
-        } = self.plan_push(&store, agent)?;
+        } = self.plan_push_with_stage(&store, agent, stage.as_ref())?;
         let Some(plan) = plan else {
-            return Err(render_push_conflicts(&conflicts));
+            let mut msg = render_push_conflicts(&conflicts);
+            msg.push_str("\n手动合并这些路径后先 work_add 暂存，再重新 work_push。");
+            return Err(msg);
         };
         if plan.changes.is_empty() {
+            self.store.write_stage(
+                &store,
+                agent,
+                &Stage {
+                    base: work_id,
+                    tree: mine.clone(),
+                    resolved: BTreeSet::new(),
+                },
+            )?;
             return Ok(PushReport {
                 commit: None,
                 changes: Vec::new(),
@@ -753,6 +853,15 @@ impl VersionService {
         );
         self.settle(work, &shared, &store, result)?;
         self.fast_forward_sandbox(&store, &sandbox, &mine, &plan.tree)?;
+        self.store.write_stage(
+            &store,
+            agent,
+            &Stage {
+                base: Some(id),
+                tree: plan.tree.clone(),
+                resolved: BTreeSet::new(),
+            },
+        )?;
         Ok(PushReport {
             commit: Some(id),
             changes: plan.changes,
