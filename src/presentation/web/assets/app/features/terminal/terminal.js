@@ -1,0 +1,113 @@
+/* 目的：底部终端面板——xterm.js 渲染 + WS 终端 I/O（开/写/resize/关），从底部顶出。
+ * 管：面板 DOM 与开合、xterm 实例与 fit、WS 终端订阅与输入输出、主题取令牌色。
+ * 不管：WS 传输（core/ws.js）、PTY 业务（后端 terminal 单元）、拖拽尺寸（ui/splitter）。
+ * 联动：工具菜单入口（work.js）调 app.openTerminal；WS 经 app.eventStream；装配在 main.js。 */
+
+import { terminalCopy } from './copy.js';
+import { encodeInput, decodeOutput } from '../../core/ws.js';
+
+let doc, state, ui, app, g;
+/** @type {{el: any, container: any, id: string|null, term: any, fit: any, cursor: number, ro: any}|null} */
+let panel = null;
+
+function token(name, fallback) {
+  try { return (getComputedStyle(doc.documentElement).getPropertyValue(name) || '').trim() || fallback; }
+  catch (e) { return fallback; }
+}
+
+function ensurePanel() {
+  let el = doc.getElementById('terminal-panel');
+  if (!el) {
+    el = doc.createElement('div');
+    el.id = 'terminal-panel';
+    el.className = 'terminal-panel hidden';
+    const main = doc.querySelector('.main');
+    if (main) main.appendChild(el);
+  }
+  return el;
+}
+
+function buildHead(el, cwd) {
+  el.innerHTML = '';
+  const head = doc.createElement('div');
+  head.className = 'terminal-head';
+  const title = doc.createElement('span');
+  title.className = 'terminal-title';
+  title.textContent = terminalCopy.title + ' · ' + cwd;
+  const close = doc.createElement('button');
+  close.type = 'button';
+  close.className = 'icon-btn terminal-close';
+  close.setAttribute('aria-label', terminalCopy.close);
+  close.appendChild(ui.icon('close'));
+  close.onclick = () => app.closeTerminal();
+  head.appendChild(title); head.appendChild(close);
+  el.appendChild(head);
+  const container = doc.createElement('div');
+  container.className = 'terminal-container';
+  el.appendChild(container);
+  return container;
+}
+
+async function openTerminal() {
+  if (panel) { panel.el.classList.remove('hidden'); if (panel.term) panel.term.focus(); return; }
+  const s = app.activeSession();
+  const cwd = (s && s.workspace_root) || '.';
+  const owner = s ? s.sid : '';
+  const el = ensurePanel();
+  const container = buildHead(el, cwd);
+  el.classList.remove('hidden');
+  if (typeof g.Terminal !== 'function' || typeof g.FitAddon !== 'function') {
+    container.textContent = terminalCopy.failed + '：xterm.js 未加载';
+    return;
+  }
+  const term = new g.Terminal({
+    cursorBlink: true,
+    fontFamily: token('--font-mono', 'monospace'),
+    fontSize: 14,
+    theme: {
+      background: token('--color-bg', '#121110'),
+      foreground: token('--color-text', '#ece8e1'),
+      cursor: token('--color-accent', '#8fc7d1'),
+      selectionBackground: token('--color-accent-weak', '#223234'),
+    },
+  });
+  const fit = new g.FitAddon();
+  term.loadAddon(fit);
+  term.open(container);
+  fit.fit();
+  panel = { el, container, id: null, term, fit, cursor: 0, ro: null };
+  try {
+    const id = await app.eventStream.termOpen(cwd, term.cols, term.rows, owner);
+    if (!panel) { return; }
+    panel.id = id;
+    app.eventStream.termSubscribe(id, 0, (m) => {
+      if (!panel || panel.id !== id) return;
+      if (m.oldest > panel.cursor) panel.term.reset();
+      if (m.data) panel.term.write(decodeOutput(m.data));
+      panel.cursor = m.head;
+    });
+    term.onData((data) => { if (panel && panel.id) app.eventStream.termInput(panel.id, encodeInput(data)); });
+    term.onResize(() => { if (panel && panel.id) app.eventStream.termResize(panel.id, term.cols, term.rows); });
+    if (typeof g.ResizeObserver === 'function') {
+      panel.ro = new g.ResizeObserver(() => { try { fit.fit(); } catch (e) { /* 容器尚未布局 */ } });
+      panel.ro.observe(container);
+    }
+    term.focus();
+  } catch (e) {
+    ui.notice(terminalCopy.failed, String((e && e.message) || e), 'err');
+  }
+}
+
+function closeTerminal() {
+  if (!panel) return;
+  if (panel.id) app.eventStream.termClose(panel.id);
+  if (panel.ro) panel.ro.disconnect();
+  if (panel.term) panel.term.dispose();
+  panel.el.classList.add('hidden');
+  panel = null;
+}
+
+export function mount(root, deps) {
+  ({ doc, state, ui, app, g } = deps);
+  Object.assign(root, { openTerminal, closeTerminal });
+}

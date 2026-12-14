@@ -266,6 +266,11 @@ function openToolsMenu(chip, s) {
       icon: 'box',
       onClick: () => app.openPromptHistory(),
     },
+    {
+      label: '终端',
+      icon: 'terminal',
+      onClick: () => app.openTerminal(),
+    },
   ]);
 }
 

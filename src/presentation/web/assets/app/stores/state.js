@@ -181,6 +181,7 @@ export function projectSnapshot(state, s) {
   state.admission = s.admission || null;
   state.fence = s.fence || null;
   state.toolchains = s.toolchains || null;
+  state.wsUrl = s.ws_url || null;
   // 外部工具现状（登记值 / 项目内那份 / 这次用哪份）：设置页直接渲染，不在前端重算。
   state.vm_tools = Array.isArray(s.vm_tools) ? s.vm_tools : [];
   // 回执说明的词表随快照下来：工具卡片按码取文本，不自己复制一份中文表。

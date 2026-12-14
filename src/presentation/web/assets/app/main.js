@@ -6,6 +6,7 @@
 
 import { createApi } from './core/http.js';
 import { createEventStream } from './core/events.js';
+import { createWsStream } from './core/ws.js';
 import { createUi } from './ui/index.js';
 import * as stateStore from './stores/state.js';
 import * as format from './core/format.js';
@@ -34,6 +35,7 @@ import { mount as mountActions } from './features/actions/actions.js';
 import { mount as mountWork } from './features/work/work.js';
 import { mount as mountCommits } from './features/work/commits.js';
 import { mount as mountPromptHistory } from './features/prompt-history/prompt-history.js';
+import { mount as mountTerminal } from './features/terminal/terminal.js';
 import { mount as mountShell, start } from './features/shell/shell.js';
 
 /* 装配顺序：先是读法（stores）与通用组件（ui/dialog、ui/modal、状态栏派生），再是各功能区，
@@ -50,7 +52,7 @@ const MOUNTS = [
   mountAgents, mountFiles, mountSetup, mountModules,
   mountSidebar, mountWizard, mountSessionConfig, mountTabs, mountStatusBar, mountComposer,
   mountFlow, mountTranscript, mountActions, mountWork, mountCommits,
-  mountPromptHistory, mountShell,
+  mountPromptHistory, mountTerminal, mountShell,
 ];
 
 /** 本次装配的共享对象；冒烟用它取 state / api / ui。 */
@@ -74,6 +76,12 @@ export function boot(g) {
     createEventStream: (hooks) => createEventStream({
       fetch: fetchImpl,
       setTimeout: (fn, ms) => g.setTimeout(fn, ms),
+      ...hooks,
+    }),
+    createWsStream: (hooks) => createWsStream({
+      wsUrl: () => state.wsUrl || null,
+      setTimeout: (fn, ms) => g.setTimeout(fn, ms),
+      WebSocket: (url) => new g.WebSocket(url),
       ...hooks,
     }),
   };

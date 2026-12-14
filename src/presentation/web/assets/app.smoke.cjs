@@ -108,6 +108,7 @@ const sandbox = {
           workspaces: [{ id: 'ws-v', name: 'ws-v', policy: 'versioned', policy_label: '版本控制', root: null, created_at: 1, trees: [] }],
           fence: stateStub.fence,
           sessions: stateStub.sessions,
+          ws_url: 'ws://127.0.0.1:9/ws',
         }),
       };
     }
@@ -204,6 +205,28 @@ const sandbox = {
     throw new Error("poll-not-stubbed");
   },
 };
+// WS 替身：连上即投与长轮询同形的事件批（水位重放 seq1/2 + 实时 seq3），验事件应用与连接状态。
+class FakeWebSocket {
+  constructor(url) {
+    this.url = url; this.readyState = 0;
+    this.onopen = this.onmessage = this.onclose = this.onerror = null;
+    setTimeout(() => { this.readyState = 1; if (this.onopen) this.onopen(); }, 0);
+  }
+  send(data) {
+    const m = JSON.parse(data);
+    if (m.type !== 'subscribe') return;
+    const emit = (lines, head) => { if (this.onmessage) this.onmessage({ data: JSON.stringify({ type: 'events', lines, head, oldest: 1 }) }); };
+    setTimeout(() => emit([
+      { seq: 1, sid: 'smoke-w', events: [{ type: 'transcript', lines: [{ id: 0, kind: 'user', speaker: '用户', line: '刷新前的一句' }] }] },
+      { seq: 2, sid: 'smoke-w', events: [{ type: 'notice', text: '[建组] 甲' }] },
+    ], 2), 5);
+    setTimeout(() => emit([
+      { seq: 3, sid: 'smoke-w', events: [{ type: 'transcript', lines: [{ id: 1, kind: 'msg', speaker: '甲', verb: 'say', line: '完整一句' }] }] },
+    ], 3), 10);
+  }
+  close() { this.readyState = 3; if (this.onclose) this.onclose(); }
+}
+sandbox.WebSocket = FakeWebSocket;
 sandbox.window = sandbox;
 sandbox.globalThis = sandbox;
 try {
