@@ -37,4 +37,4 @@
 | 文件 | 内容 |
 | --- | --- |
 | [`unit-map.md`](unit-map.md) | 逐文件职责（T0 与磁盘双向比对） |
-| [`session-model.md`](session-model.md) | 主 / 子会话、回合、发言标记、回档同步、上下文压缩 |
+| [`session-model.md`](session-model.md) | 主 / 子会话、回合、发言标记、fork、上下文压缩 |

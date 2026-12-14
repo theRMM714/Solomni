@@ -138,8 +138,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 - **读取与视图不进动作表**：会话列表 / 配置 / 文件清单 / 历史是读接口，事实仍只有**事件台**一条来路。
 - **人经呈现层调用**（`caller = user`）与**模型经工具调用**（`caller = 角色 id`）用同一份参数声明；人的入口只认 `HUMAN_ACTIONS`；审计各自入账（呈现侧进运行日志，模型侧进可回放的转录工具行）。适配器不各自校验。
 - **登记处动作只在人的命令面**：供应商 / 密钥 / 模型 / agent / 设置的写面（`upsert_provider` / `remove_provider` / `discover_models` / `upsert_model` / `remove_model` / `set_core_model` / `probe_model_tools` / `probe_request_shape` / `upsert_agent` / `remove_agent` / `set_settings`）都在 `HUMAN_ACTIONS` 里、不被任何来源交出——产品级资源默认不开放给会话；`api_key` 只进登记处，不进动作目录、不进审计。读（`GET /api/settings`、`/api/state`）仍是独立读接口。
-- **工作区回滚动作也只给 user**：`restore_work_commit`（`session_id` / `commit` / `expect_head`）——非破坏性物化共享区，目标之后的提交仍保留；同一工作子树里有会话在生成时拒绝；成功后由核心落一条可回放的 `notice` 行。
-- 提交历史 / 详情 / 文件预览是**只读视图**（`WorkOps::work_log` / `work_commit_view` / `work_commit_file`），不进动作表；共享工作树会话没有独立工作树的版本入口，这些视图与回滚都如实拒绝。
+- 提交历史 / 详情 / 文件预览是**只读视图**（`WorkOps::work_log` / `work_commit_view` / `work_commit_file`），不进动作表；共享工作树会话没有独立工作树的版本入口，这些视图如实拒绝。
 - **guest 只读诊断动作也只给 user**：`guest_diagnose`（`session_id` 必填非空）——诊断虚拟机档会话的 guest：进程表（pid / ppid / 状态 / CPU / 内存 / 运行时长 / 命令与参数）、CPU 汇总、内存、负载、挂载与内核 / 核数；只读、不写 guest 文件（沿用既有 fenced 执行的临时策略文件，helper 读取后即删）、不改会话状态，不是 agent 工具、不进任何工具面（`systools/tools.yaml`）。它在 guest 内走 helper 的只读诊断模式（不套 per-agent 围栏），宿主侧只用已持有的 QGA 通道、不新增外部端口（`src/units/business/vm/service.rs` 的 `guest_diagnose`）。
 - **请求记录动作也只给 user**：`prompt_history`（可选 `seq`，省略 = 列表）——读最近真实发给供应商的请求结构（装配结果；对话历史折成 `{{session_history}}`，不保存正文）；只读、不改会话状态、不进任何工具面。设置项 `prompt_history` 控制保留条数（0 = 关闭并清空）。
 - **工具面解释动作也只给 user**：`explain_tools`（`session_id` 必填非空，`agent` / `loop` / `role` 可选）——按会话 meta 重算这一席的工具面并回结构化报告（来源归属 / 声明面与放行面 / 授权判定与理由 / 孤儿 id）；只读、不改会话状态、不进任何工具面、不替模型决定该用什么工具。
@@ -171,14 +170,14 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
   - 超时与用户停止没有命令退出码（`src/units/business/tools/domain/shell.rs` 的 `exit_code` 从说明里取，取不到就是 None），只用状态行表达，不伪造 124 / 143。
   - cwd 用本环境写法：本机档 = 视图盘打开时的视图写法（**视图写法目前只用于 shell（cwd == 私有沙箱）的容器 cwd 与程序名；模块工具沿用宿主 cwd，不参与视图盘收敛**）（如 `S:\data\workspaces\<工作区>\trees\<树>\<agent>`，盘符首次启动选定后记进台账、之后固定，别假设恒为 Z:；宿主路径由路径码翻译；`SOLOMNI_VIEW_DRIVE=0` 或视图盘不可用时回退宿主路径）；虚拟机档 = guest 内路径（路径桥，宿主 `D:\a\b` → `/solomni-host/d/a/b`，见 `crates/kernel/src/kernel/domain/path_bridge.rs`；UNC 外部根在 guest 里是 `/solomni-host/unc/<server>/<share>/…`，模型照此写法给路径即可）。
 - 回放只读结构化事实：`src/units/business/agentloop/domain/member_tools.rs` 的 `last_shell` 从内容日志 `Content` 取最后一条带命令的 shell 工具行的 `shell` 事实（cwd / 耗时毫秒 / 围栏准备 / 退出码 / 状态 / 是否截断），不解析回执正文；没有结构化事实的行跳过。派生快照标 `historical`。
-- **授予固定，调用参数里没有范围旋钮**：每次调用的围栏都一样——私有沙箱 rw、模块目录 / 基础与项目工具链 ro、net 按会话档位（`offline` 恒 false）；版本化工作区的主副本永不进容器（读 / 改先 `work_pull`；要在沙箱里跑测试用 `work_clone` 拷一份含未跟踪依赖的忠实快照），要够到沙箱外的东西只有「先拉进沙箱」这一条路；plain 工作区私有沙箱就是共享工作树、整棵可写，没有分离的主副本。唯一的显式例外是 `local_ports`：它不扩大文件系统范围，只把清单里的本机回环端口经中继露给容器（第三态 `NetPolicy::Local`，见 [permission/README.md](../permission/README.md)）。
+- **授予固定，调用参数里没有范围旋钮**：每次调用的围栏都一样——私有沙箱 rw、模块目录 / 基础与项目工具链 ro、net 按会话档位（`offline` 恒 false）；版本化工作区的主副本永不进容器（读 / 改先由工作树工具检出到当前沙箱；要在沙箱里跑测试用 `work_clone` 拷一份含未跟踪依赖的忠实快照），要够到沙箱外的东西只有「先拉进沙箱」这一条路；plain 工作区私有沙箱就是共享工作树、整棵可写，没有分离的主副本。唯一的显式例外是 `local_ports`：它不扩大文件系统范围，只把清单里的本机回环端口经中继露给容器（第三态 `NetPolicy::Local`，见 [permission/README.md](../permission/README.md)）。
 - profile：只有 offline / online 两档，差别只在出站；`online` 要求所选执行环境声明 `net_public`，否则创建 / 切档 / 编辑被拒。带围栏的执行环境要求围栏真强制（`allow_degraded=false`），装不上就拒绝；只有创建时显式选 `none` 并确认风险的会话不做 OS 围栏。
 - 围栏：shell 的 `for_call` 另加 `runtime_roots`（项目内基础工具链 + 本 agent 模块运行包根）；`home` 按调用面分：shell 是 agent 私有沙箱（隐含一条写授予），模块工具是该模块 userdata（agent 私有沙箱另以写授予给出），全部模块目录是只读子树，没有按 reach 的分支。`runtime_roots` 这类**可信执行基座**在 Windows 上一次性授给**本产品的能力 SID**（`S-1-15-3-*`，见 [kernel/README.md](../kernel/README.md) 的「授权主体分两个」）、按机器级归属记台账（`scope=machine`、无归属，启动对账不回收）、不参与按次授权。shell 的容器 cwd 走视图盘（产品根映射成实例独占的盘符；模块工具仍用宿主 cwd），PowerShell 逐级解析只经过产品根内的层级，产品根之外的祖先不授；产品根上的一条 `(OI)(CI)` 读属性是机器级授权——授给同一个能力 SID、跨会话复用（对账时不回收），不再每次会话重写。容器身份按 `会话租约 + agent` 派生（`home`、`cwd` 与授予集合都不参与），授权按会话持有（调用结束不释放，会话改配/删除时回收）；模块代码与工具链 / 运行包同属机器级可信基座，模块私有区按每模块能力 `solomni.module.<id>.data` 一次性授权；一次性调用（构建/独立模块工具）各自唯一租约、跑完即撤。首次真写 ACL 前 stderr 提示一次（解释器目录 / 祖先链 / 受保护根 / 可信基座），完成后一条汇总；回执行文不变（仍只报总秒数）。
 - 平台：Linux / macOS 用 sh；Windows 用 PowerShell（pwsh 7 优先、5.1 回退；`pwsh` 是 Microsoft Store 的应用执行别名——0 字节重解析点——时不选它，那种文件在围栏里起不来，判据在 `crates/kernel/src/kernel/detail/process/windows.rs` 的 `exe_fact`；`-File` 临时 .ps1，UTF-8 BOM；脚本先设 `$ErrorActionPreference = 'Stop'`，未处理的 cmdlet 错误中止并以非 0 结束，要容错就在脚本里显式 `-ErrorAction SilentlyContinue` 或 try/catch）；VM Linux guest 用 /bin/sh，helper 按 `timeout_secs` 杀树；host 停止经 QGA 给 helper 发 SIGTERM，立即杀整棵进程树。guest 通道产出与本机同形的正文与说明：超时 / 信号由 `src/units/business/vm/detail/guest_helper.rs` 的机器标记（`solomni-guest-fence: timeout` / `solomni-guest-fence: signal`）表达、用户停止按宿主取消旗判定，由通道翻译成 `shell.timeout` / `shell.signal` 说明；cwd·耗时由工具层在通道返回后统一补（`src/units/business/agentloop/engine/tools.rs`）。围栏拒绝（helper 的 `solomni-guest-fence:` 诊断）没有结束说明——命令没有执行。
 - 围栏基线：本机 Linux / macOS 的只读运行基线**只对 `/dev/null` 例外给写权**（标准重定向要能丢弃输出，`>/dev/null` / `2>/dev/null` 不能用 EACCES 把脚本带偏）；guest helper 同一口径。其余 `/dev` 节点不放行（`crates/kernel/src/kernel/detail/confine/linux.rs` 的 `WRITABLE_BASELINE`、`crates/kernel/src/kernel/detail/confine/macos.rs` 的 profile、`src/units/business/vm/detail/guest_helper.rs` 的基线）。
 - 状态：最近一次 shell 在会话状态栏出 chip（运行中；结束后按 `ShellLive.status` 分退出码 / 超时 / 停止 / 信号 + 耗时），点开看命令、cwd、状态、退出码、耗时与回执预览；数据来自 `SessionView.shell`，不替代转录里的工具行。重建 / 回放的会话按转录派生（`historical`）：cwd 与耗时只读工具行的结构化事实，起止时间不伪造。
 - 参与者：读面恒发，所有参与者都有 `shell`（`discussant` / `proxy` 只读核实，`solo` / `executor` 干活）。讨论段 `deny` 了 `fs-write` 与 `shared-write`，讨论位的面里因此没有写工具与工作台工具——装配期就删掉（§三）。代理会话挂 `agent` + `workspace` + `profile` 三个来源：有 `shell` 与读面（`read` / `list` / `grep`，只做验收性核对）、`work_clone`，没有写面、模块工具与 四个 `work_*`。
-- 路径：shell 不接受模型给的 path 参数，**不适用** §七 的路径寻址表；边界是围栏。版本化工作区的共享区内容先 work_pull 进沙箱（要跑测试用 work_clone 拷忠实快照），主副本不进容器；plain 工作区私有沙箱就是共享工作树、shell 直接在其中读写；模块目录恒以只读进围栏，联网按会话档位。
+- 路径：shell 不接受模型给的 path 参数，**不适用** §七 的路径寻址表；边界是围栏。版本化工作区的共享区内容先由工作树工具检出到当前沙箱（要跑测试用 work_clone 拷忠实快照），主副本不进容器；plain 工作区私有沙箱就是共享工作树、shell 直接在其中读写；模块目录恒以只读进围栏，联网按会话档位。
 - 隐私：shell 不注入模块 secrets；模块私有区不在它的 rw 里（只有模块工具进程能写）。
 
 ## 六、核心操作必须走工具调用
@@ -203,11 +202,11 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
   - 规矩只在提示词册的 `path_rules` 里说一次（见 [prompts.md](../prompt/prompts.md)）。
   - 虚拟机档的 guest 写法由核心在**寻址前**译回宿主路径（`kernel::ports::PathCodec`），再过下面的允许根校验。
   - **翻译不改变安全边界**：越界、`..`、相对路径照样拒；拒绝时按本环境写法列出允许的根。
-  - 两档同一口径：版本化工作区的共享主副本对 agent 只读，发布到共享区走 `work_commit`（记进会话分支）+ `work_push`；plain 工作区共享区就是可写工作树、内置文件工具直写（过写归属）；虚拟机档只是把同一个范围翻成 guest 写法再交给 guest helper。
+  - 两档同一口径：版本化工作区的共享主副本对 agent 只读，发布到共享区走 `work_add` 暂存 + `work_commit`（记进会话分支）+ `work_push`；plain 工作区共享区就是可写工作树、内置文件工具直写（过写归属）；虚拟机档只是把同一个范围翻成 guest 写法再交给 guest helper。
 
 | 占位符 | 运行时替换为 | 可达范围 |
 | --- | --- | --- |
-| `{{work_root}}` | 本次工作的共享区根：工作区默认的 `data/workspaces/<工作区>/work/`，工作区绑了外部根时是该目录的绝对路径（版本化工作区是**主副本**，plain 是唯一工作树）；虚拟机档由路径桥渲染成 guest 内写法（内部布局落在工作区挂载点下，外部根落在外部工作区挂载点下） | 版本化工作区：本工作内 agent 的内置文件工具**只读**（写会被拒绝，写入走 `work_commit` + `work_push`），容器里的进程读不到主副本（`shell` 永远不授，只有声明 `permissions.fs.read: workspace` 的那个模块、它那一次调用拿只读授予），要就地处理先 `work_pull`（编辑发布）或 `work_clone`（跑测试的忠实快照）；plain 工作区：共享区就是可写工作树（与 `{{sandbox_root}}` 同一棵），内置文件工具直写（过写归属），容器里的进程靠围栏 confine 在其中读写 |
+| `{{work_root}}` | 本次工作的共享区根：工作区默认的 `data/workspaces/<工作区>/work/`，工作区绑了外部根时是该目录的绝对路径（版本化工作区是**主副本**，plain 是唯一工作树）；虚拟机档由路径桥渲染成 guest 内写法（内部布局落在工作区挂载点下，外部根落在外部工作区挂载点下） | 版本化工作区：本工作内 agent 的内置文件工具**只读**（写会被拒绝，写入走 `work_commit` + `work_push`），容器里的进程读不到主副本（`shell` 永远不授，只有声明 `permissions.fs.read: workspace` 的那个模块、它那一次调用拿只读授予），要就地处理先 `work_add` 检出（编辑发布）或 `work_clone`（跑测试的忠实快照）；plain 工作区：共享区就是可写工作树（与 `{{sandbox_root}}` 同一棵），内置文件工具直写（过写归属），容器里的进程靠围栏 confine 在其中读写 |
 | `{{sandbox_root}}` | 该 agent 私有沙箱 `data/workspaces/<工作区>/trees/<树>/<agent实例名>/` 的绝对路径 | 只有它自己（**永远全权**） |
 | `{{module_roots}}` | 该 agent 使用的模块目录的绝对路径（只读表头 + 一行一个；无模块时给「成员模块目录：无」） | 只有使用该模块的 agent（**对 agent 的内置文件工具永久只读**：agent 只有使用权；模块工具 / 服务进程可写自己的私有区（`data/modules/<id>/userdata`）） |
 
@@ -219,12 +218,11 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 - **Windows 下路径仍统一写 `/`**：守门进程只把**程序名**里的 `/` 换成 `\` 再交 `cmd` 解释；参数里的路径不动。
 - **会话权限叠加在落点之上**：
   - 共享区读写受**该会话**的网络档位与共享区范围约束（范围三态 all / none / 路径数组；黑名单只做减法；全局黑名单是硬底线）。
-  - `work_add` / `work_commit` / `work_push` 只接受允许范围内的相对路径（越界**整条拒绝**）；旧 API 的同步 / 比较 / 解决工具仍按同一把范围尺子检查。
+  - `work_add` / `work_commit` / `work_push` 只接受允许范围内的相对路径（越界**整条拒绝**）。
   - 私有沙箱不受共享区路径范围限制；模块目录对内置文件工具永久只读。
-  - 旧 API 的 `work_versions` / `work_diff` / `work_resolve` / `work_lost` 走读作用域（它们不写共享主副本，发布仍由 `work_push` 收口）；旧 `work_sync` 走写作用域（它推进共享区 head，但不改工作区内容）。
-  - 语义见 [docs/permission/README.md](../permission/README.md)。
+    - 语义见 [docs/permission/README.md](../permission/README.md)。
 - **编码**：内置 `read` / `write` 读严格 UTF-8（非法字节按替换字符呈现并如实标注——**本程序不猜编码**），写一律 UTF-8（`src/units/business/tools/detail/sys_io.rs`）；
-- 所有 `work_*` 工具（当前发放的 `work_add` / `work_commit` / `work_push` / `work_ignore` 与旧 API 处理器）按**字节**处理，图片、视频与其它二进制不走 UTF-8 假设。
+- 所有 `work_*` 工具（`work_add` / `work_commit` / `work_push` / `work_ignore`）按**字节**处理，图片、视频与其它二进制不走 UTF-8 假设。
 - 内容按块流式读写、不整份进上下文；单文件有上限（`MAX_ASSET_BYTES`，见 [workspace](../workspace/README.md)），超限提交 / 上传整次拒绝。
 - **二进制内容由模块工具或用户投喂产出**，内置 `write` 不是二进制通道；产出后先用 `work_add` 暂存、再用 `work_commit` 记进会话分支并 `work_push` 发布。
 - **用户也能引用**：
@@ -245,7 +243,7 @@ prompts/
 - 每份文件里**具体有哪些键、每个键干什么**：[prompts.md](../prompt/prompts.md)。
 
 - **参与者位 = 一个参与者在这一段的机制动作**（`loops.yaml` 的 `cast`，类型是 `src/units/business/session_model/domain/mechanism.rs` 的 `Cast`；参与者本身只是 id，身份段按顶层键从册子里取）：信封模式下这一回合能用的信封清单**要渲染进该回合的上下文**（原生通道则由声明槽给出）。文件面 / 模块面 / 系统工具不随参与者位声明，它们各自有来源，分开声明不会漂——来源只答"在不在场"。
-- **身份必须可派生**：提示词与工具面决定了上下文与转录，重启 / 回档后必须重建出**同样的身份与上下文**（回放与实时产出同样的消息），所以身份**不能**是运行时内存里的临时状态；每回合由 `TurnRun.loop_id` / `TurnRun.role` 现给（`src/units/business/prompt/domain/prompt.rs`）。
+- **身份必须可派生**：提示词与工具面决定了上下文与转录，重启后必须重建出**同样的身份与上下文**（回放与实时产出同样的消息），所以身份**不能**是运行时内存里的临时状态；每回合由 `TurnRun.loop_id` / `TurnRun.role` 现给（`src/units/business/prompt/domain/prompt.rs`）。
 - **核心操作各有自己的段**（上下文不同、工具面不同、指令互斥），只共享**背景知识**（链的语义、节点状态定义、信封协议）——共享的是背景，不是指令；调用点传哪一段、哪个工具，面就是那一个工具加只读核实面。
 - **executor 是全新上下文**：讨论内容只经任务提示词带入，不继承讨论转录。
 - **solo 与 executor 只差回报工具**：`submit_report` 的消费者只有协作的节点；用户建的单 agent 会话没有消费者——发了它只会多一次工具往返、把最终答复塞进工具参数。
@@ -269,19 +267,18 @@ prompts/
 
 ## 十、边界
 
-- 边界处置按表约定：代理工具、建会话、回档与系统工具均按此收口。
+- 边界处置按表约定：代理工具、建会话、fork 与系统工具均按此收口。
 
 | 场景 | 约定 |
 | --- | --- |
-| 代理工具 | 当前：六个工具 + `shell` + 读面（`read` / `list` / `grep`）+ `work_clone` + `proxy` 参与者 + 队列桥宿主（真实会话）。代理档位由用户建会话时显式选择并落盘（预设全可达，不再硬编码 full），代理有真实私有沙箱 `.proxy`；权限语义见 [docs/permission/README.md](../permission/README.md)。代理的 `shell` 与读面只做验收性核对（跑测试 / 看产物），不替执行席产出：要跑集成测试先 `work_clone` 把共享工作树（含未跟踪依赖）拷进 `.proxy/.clone/<label>` 再 `shell` 进去跑，共享区零改动；版本化工作区共享区只读，仍没有 `work_pull` / `work_commit` / `work_push` / `work_diff` / `work_reset` / 模块工具；`net` 取自身会话的 `AccessPlan`（未选档位时离线）。授不上必要落点的调用经统一裁决通道让用户选 `fence_unfenced_once` / `fence_abort`；没有可回答前端一律拒绝。孩子不把转录推给代理：门的通知、意外停止通知 + `read_session_messages` 主动倒查 |
+| 代理工具 | 当前：六个工具 + `shell` + 读面（`read` / `list` / `grep`）+ `work_clone` + `proxy` 参与者 + 队列桥宿主（真实会话）。代理档位由用户建会话时显式选择并落盘（预设全可达，不再硬编码 full），代理有真实私有沙箱 `.proxy`；权限语义见 [docs/permission/README.md](../permission/README.md)。代理的 `shell` 与读面只做验收性核对（跑测试 / 看产物），不替执行席产出：要跑集成测试先 `work_clone` 把共享工作树（含未跟踪依赖）拷进 `.proxy/.clone/<label>` 再 `shell` 进去跑，共享区零改动；版本化工作区共享区只读，仍没有 `work_add` / `work_commit` / `work_push` / 模块工具；`net` 取自身会话的 `AccessPlan`（未选档位时离线）。授不上必要落点的调用经统一裁决通道让用户选 `fence_unfenced_once` / `fence_abort`；没有可回答前端一律拒绝。孩子不把转录推给代理：门的通知、意外停止通知 + `read_session_messages` 主动倒查 |
 | 建会话 = 建 + 写开头 + 开工 | `create_session` 一份声明两处调用：**人经呈现层**给 `name` / `kind`（会话类型表里的一个 id）/ `agents`（`sandbox` = 整份执行环境声明 `{policy, params, pins, acknowledge}`，创建时必选；参数名与取值域由策略自己声明，虚拟机策略的 `params.guest` 是虚拟根名）先建出会话，后续用 `send_message` 发言推进；**核心代理**给 `kind`（只能是 `catalog_agents` 的 `scope=types` 列出的那些，即标了 `agent_visible` 的类型）+ `agents`（只写身份：`ref` 或 `name`+`modules`+`model`+`chara`；`chara` 可选，复用项取登记处自己的）+ `task`，**建好就开工**（有流程的类型以 task 当本次需求，没有流程的以它当第一句；有流程的类型按流程的角色要求凑够人数，不够就拒）。`sandbox` / `permission` / `workspace` / `root` / `worktree` / `context_freshness` 在声明里标成**只给人用**（`human`）：模型面的提示词与 JSON Schema 看不到它们，模型给了会被明确拒绝——代理建的子会话永远继承父会话的执行环境、权限与工作树。`worktree` 是这条会话是否使用独立工作树（省略 = 独立工作树）；独立工作树要求带文件围栏的执行环境，共享工作树允许无沙箱与带围栏，规则由 `fence_requirement`（`shared_writable` 派生）与执行环境能力位匹配；子会话沿父会话继承。后续补充 / 返工 / 代答门仍走 `send_session_message`（**代答要显式给 `reply` = 那张卡上的选项 id**；给不出就不作代答，不替用户猜） |
 | 历史态的启用 / 继续 / 恢复归档 | 历史态（只读历史与 `stopped`）只给这一状态下有用的那一个动作：`archived` 给「恢复归档」（翻回 `active`，不唤醒）、`stopped` 与其余给「启用会话」（`activate_session` 从盘上重建、确保 guest、解冻整棵子树，**不跑模型**）。停着不给「继续」——派发会被闸拒。启用后 `SessionView.continue` 说有断点时才显示上下文动作（单 agent「继续」/ 协作「恢复协作」），走 `control_session` 的 `continue`；它**不替用户发言**（末条已是用户发言就直接问模型）；代理不显示。 |
 | 代理工具的生命周期 | `interrupt` = 取消整棵子树在跑的生成、作废等裁决的队，**不动运行态**（会话照常可派发，界面上的「中断」就是这一下）；`stop` = 先整棵子树落成 `stopped`（拦住派发与唤醒）再中断，顺序不能反；`continue` = 解冻（`stopped` → `active`）并按形态重开一轮；`archive` = 整棵子树标成 `archived`、从列表收起，**不是终态**；`restore` = 翻回 `active`，不唤醒、不产生模型调用。中断 / 继续、停止 / 继续、归档 / 恢复各是一对逆操作，没有单独的暂停；都不改写历史 |
 | 代理模式下的子会话审查关卡 | 不问用户：作为**门**交给核心判断，核心用 `send_session_message(kind=user_reply, reply=<选项 id>)` 回答 |
 | 代理模式下子会话的转录 | **不转发给核心**：核心只拿门的通知与意外停止通知，正文经 `read_session_messages`（0 = 最新）主动倒查 |
 | 改任务目标 | 等于**改任务提示词**；改完**不作废**，让它跑完再由核心验收；链有问题则与用户在**主会话**讨论改链 |
-| 回档 | **整棵子树按同一回合 id 同步收窗**；留档折叠（可再恢复），删除 / 恢复真的截断（见 [session-model.md](../session/session-model.md) 的「回档：三种模式 + 工作级标记」） |
-| 共享区提交历史 / 回滚 | 只读视图 + user-only 动作 `restore_work_commit`：非破坏性、`expect_head` 防陈旧、运行中拒绝；目标之后的提交仍在历史里（细则见 [workspace](../workspace/README.md)） |
+| fork | 只新建目标会话并复制消息前缀与会话配置；有工作树时创建新分支、检出快照并复制暂存区；原会话与 `main` 不动，子会话不自动 fork |
 | 系统工具调用 | 与模块工具同路径：工具行 + `[工具结果]`，可审计、可回放 |
 
 ## 十一、当前状态
@@ -290,14 +287,13 @@ prompts/
 
 - 主副本 `work/` 对 agent 只读，agent 只写自己的沙箱（工作副本）。
 - 消息类动作 `fork_session`（`session_id` + `line`）从某条消息的消息锚点 fork 新会话：复制消息前缀与会话配置；有独立工作树时建新分支、检出快照并复制暂存区，无工作树时只复制前缀与状态；只支持顶层单 agent 会话。
-- 会话工具面当前发放四个核心自有工具：`work_add`（暂存）、`work_commit`（提交会话分支）、`work_push`（把会话分支逐提交 rebase 到主线）、`work_ignore`（维护过滤名单）。旧同步 / 三方比较 / 本地回退 / 备份恢复工具的处理器与 API 仍在本单元，但不再由会话工具面发放。
+- 会话工具面当前发放四个核心自有工具：`work_add`（暂存）、`work_commit`（提交会话分支）、`work_push`（把会话分支逐提交 rebase 到主线）、`work_ignore`（维护过滤名单）。旧同步 / 状态 / 差异 / 解决 / 回退 / 备份恢复工具与 API 已移除。
 - **`work_clone` 不是版本化工具**：它是内置快照工具（与 `read` / `write` 同一信任边界，宿主侧批量 IO），把共享工作树**忠实拷贝**（含 `node_modules` / `target` / `.venv` 等未跟踪依赖，读源不应用 `.workignore`）进私有沙箱 `.clone/<label>`，供 `shell` 就地跑测试——**不产生提交 / 基线 / refs**，共享区零改动。任何版本化席恒发（不需 `shared-write`，代理也有）；`plain` 档不发（无沙箱，shell 直接见共享区）。
-- 克隆前按源树大小预检磁盘：克隆后须至少保留 **15%** 余量，不足整次拒绝并提示用 `paths` 收窄；同卷支持写时复制（Linux `FICLONE` / macOS `clonefile` / Windows ReFS `FSCTL_DUPLICATE_EXTENTS_TO_FILE`）时走 CoW 快路径，否则回退全量拷贝（`crates/kernel/src/kernel/detail/cow.rs`）。`action=clean` 永久删除指定副本（**不进 GC、不可找回**）。`.clone` 已进 `.workignore` 种子，不污染 `work_status` / `work_commit`（细则见 [workspace](../workspace/README.md)）。
-- 冲突按文件级三方比较判定，**整次暂停并逐条点名**，不做自动合并；`work_push` 逐提交重放时冲突：main 与会话分支都不动，工作副本切到当前冲突提交的合并态，把最终结果写进工作副本、只对冲突路径用 `work_add` 暂存，再重新 `work_push` 继续重放；解决期间 main 再前进则当前暂存失效并提示重新推送。旧 API 的 `take=local` / `take=upstream` 选边语义仍保留给命令行解决工具（细则见 [workspace](../workspace/README.md) 与 [PRODUCT.md](../../PRODUCT.md)）。
-- `take=local` 在本地与基线一致时拒绝、主副本提交变化时拒绝；它只推进基线、不写沙箱——本地缺失时主线没改过该路径可 `work_commit` 的 `deletes` 发布删除，主线改过就只能 `take=upstream` 或 `work_reset`；`take=upstream` 覆盖/删除前备份到 `lost/<agent>/@<来源>/<原路径>`（`work_resolve` / `work_reset` / 回档 / 删除 / 留档各有来源），`work_lost` 按当前 hash 恢复：清单报原路径与备份位置，`path` 两种写法都收，同一路径多份备份必须点名一份，恢复一律写回原路径。
-- 文本、图片、视频与其它二进制都按字节处理；`work_versions` 给 hash、大小与扩展名媒体类型提示，文本预览最多 16 KiB；单文件超过 64 MiB 时提交 / 上传明确拒绝。
+- 克隆前按源树大小预检磁盘：克隆后须至少保留 **15%** 余量，不足整次拒绝并提示用 `paths` 收窄；同卷支持写时复制（Linux `FICLONE` / macOS `clonefile` / Windows ReFS `FSCTL_DUPLICATE_EXTENTS_TO_FILE`）时走 CoW 快路径，否则回退全量拷贝（`crates/kernel/src/kernel/detail/cow.rs`）。`action=clean` 永久删除指定副本（**不进 GC、不可找回**）。`.clone` 已进 `.workignore` 种子，不污染 `work_add` / `work_commit`（细则见 [workspace](../workspace/README.md)）。
+- 冲突按文件级三方比较判定，**整次暂停并逐条点名**，不做自动合并；`work_push` 逐提交重放时冲突：main 与会话分支都不动，工作副本切到当前冲突提交的合并态，把最终结果写进工作副本、只对冲突路径用 `work_add` 暂存，再重新 `work_push` 继续重放；解决期间 main 再前进则当前暂存失效并提示重新推送。
+- 文本、图片、视频与其它二进制都按字节处理；提交详情与文件预览给 hash、大小与扩展名媒体类型提示，文本预览最多 16 KiB；单文件超过 64 MiB 时提交 / 上传明确拒绝。
 - 用户投喂是同一条提交路径里的**权威提交**（作者 = user）。
-- 用户可在 Web 会话状态栏或 CLI `work` 命令看提交历史、提交详情与文本预览，并把共享区非破坏性回滚到任一提交点；只对独立工作树会话成立（共享工作树会话的 work 系列明确拒绝）；agent 侧仍只拿 `work_*` 工具，不给回滚入口。
+- 用户可在 Web 会话状态栏或 CLI `work` 命令看提交历史、提交详情与文本预览；旧的共享区回滚入口已移除，历史回退由消息 fork 取代；agent 侧仍只拿 `work_*` 工具。
 
 - 执行类系统工具 `shell` 属读面、对所有参与者发放：授予固定（私有沙箱 rw、模块目录与基础 / 项目工具链 ro，网络按会话档位）；Windows 上按"会话租约 + agent"派生容器身份（与模块工具同一口径），可达范围由 ACE 与模块数据能力表达。
 - 工具面**一份声明、两面判**：声明面按会话恒定（进请求体的声明槽与恒定工具块），放行面按段与参与者随席变（执行校验与回执读它）；越权与跨席调用都如实拒绝并落工具行，回执写明当前段 / 参与者位与这一刻能调的 id；悬空引用由装配期 `loop_check::problems()` 挡下。

@@ -39,7 +39,7 @@
 - 文档与布局同步 → `node run-tests.js --audit=docs`、`node tests/docs-sync.mjs`。
 
 ## 路由
-- 会话目录布局、转录与行结构、回档与压缩：[../session/session-model.md](../session/session-model.md)
+- 会话目录布局、转录与行结构、fork 与压缩：[../session/session-model.md](../session/session-model.md)
 - 共享区与版本化工作区：[../workspace/README.md](../workspace/README.md)
 - 落盘机制、进程台账与回收、围栏落点、运行日志细则：[../kernel/README.md](../kernel/README.md)
 - 登记处四份 yaml：[../../REGISTRY_SPEC.md](../../REGISTRY_SPEC.md)

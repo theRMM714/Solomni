@@ -37,7 +37,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
  workspace.yaml              # 工作区记录：id / 名字 / 外部根 / 创建时刻（唯一真相）
  work/                       # 共享区**主副本**：用户投喂与成品（默认位置；绑了外部根时不存在）
  .work/                      # 共享区版本库（工作区恒有）：内容寻址对象、提交记录、各 agent 的拉取基线、待恢复事务、提交号计数器、跨进程锁（保留名）
- trees/<树>/<agent 实例名>/   # 会话树：一棵树一个根会话，树名就是根会话名；<agent> 是该 agent 的私有沙箱与**工作副本**（work_pull 落在这里）
+ trees/<树>/<agent 实例名>/   # 会话树：一棵树一个根会话，树名就是根会话名；<agent> 是该 agent 的私有沙箱与**工作副本**（work_add 检出 / 暂存都在这里）
 ```
 
 - **目录保留名**（`work` / `children` / `.proxy` / `.work`）的名单在 `systools/names.yaml`：布局一改就改表，代码里不硬编码。
@@ -51,11 +51,11 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - **整棵树只有一个共享区根**：不论嵌套多少层，共享区与版本库始终是**工作区**那一份（工作根 = 沿 `meta.parent` 走到顶，顶层会话的 `meta.workspace.id` 决定是哪个工作区；共享区默认是 `work/`，工作区绑了外部根时是那个目录），各 agent 私沙建在工作区的 `trees/<树>/` 下；实例名因此在**整棵子树**里唯一（重名自动带尾号，见 registry 的命名策略）。
 - **工作区是一等实体，外部根是它的属性**：先定工作区（建会话时按外部根复用已有工作区、无根落产品内**默认工作区**，也可以显式加入已有工作区），共享区与版本库都归它；外部根写进 `workspace.yaml` 的 `root`，会话 meta 只记工作区 id，**创建后不可改**（换根等于换 / 改工作区）。一个工作区可以挂多棵会话树；删会话只撤自己那棵树，工作区保留（空工作区也留在清单里，Web 侧栏给空工作区留「+ 开会话」入口）；删除工作区只走显式动作 `delete_workspace` / CLI `workspace delete`。CLI 启动时把**启动目录**当工作区根候选（`ambient` 与 `resolve` 共用一条阶梯但不探可写），建会话先按这个根查已有工作区（`workspace_at`）：命中就复用并明示；未命中先在交互终端里问一次是否信任并创建（默认 N，非交互回退默认工作区），答 y 才以它为外部根新建；启动目录是产品根 / 不可达 / 不是目录、或 `--no-workspace` 关闭自动绑定时根为空，会话落产品内**默认工作区**（固定 id `default`、内部根，所有无根会话共享同一个，已存在就复用，不进 `by_root` 索引）并打印原因。`.work/` 与各 agent 私沙永远留在产品内的工作区目录里，外部目录里不出现本产品的状态。**Windows 的本机围栏靠给目标目录写访问控制项成立，只能授本产品拥有的目录**：外部根与这种围栏不相容——选执行环境时该档被标不可选并给原因（`sandbox_choices(root, worktree)` 按机器就绪 × 外部根 `TargetAcls` × 工作树围栏需求匹配判定，与 `resolve_place` 同源），强行创建时如实报错并提示改虚拟机档或无沙箱；启动目录探测只走工作区阶梯、不判档位（外部目录照常成为工作区根，档位相容性留到选档 / 建会话时判）；Windows 之外的本机围栏不碰目标目录权限，不受这条限制。
 - **是否独立工作树是会话属性**（`SessionMeta.worktree`）：创建时确定，子会话沿父会话继承，创建后不可改。`true` = 独立工作树（共享区只读、需要带文件围栏的执行环境、有 `work_*` 工具与版本驱动）；`false` = 共享工作树（共享区可写、可用无沙箱或带围栏、不给 `work_*` 工具；工具写入/批次结束后自动提交 main）。工作区不保存策略，同一工作区可以混合两类会话；围栏要求×能力在创建落点匹配（`fence_requirement` 由共享区可写性派生，见 [workspace/README.md](../workspace/README.md)）。配置面只读展示「独立工作树 / 共享工作树」。
-- **虚拟机档的挂载布局**：起 guest 时把**工作区根**（`data/workspaces/<工作区>`，共享区、版本库与全部会话树的父目录）与**外部工作区根**（仅工作区绑了外部根时）各挂一条稳定挂载，另加模块树根——三根互不包含，guest 内的路径写法由同一座路径桥给出；稳定根按工作区取、不按会话树取，所以同一工作区换一棵树、换掉根会话，挂载点都不移动；外部根是 UNC / 网络路径时只有虚拟机档支持（guest 内写成 `/solomni-host/unc/<server>/<share>/…`；本机档因容器围栏拒绝网络工作区）；挂载只表达可见范围；版本化工作区的主副本默认不进按次允许集（`shell` 永远拿不到它，只有声明 `permissions.fs.read: workspace` 的那个模块、它那一次调用拿只读授予，其余容器里的进程要读先 `work_pull`），plain 工作区没有分离的主副本、共享树就是可写工作树。
+- **虚拟机档的挂载布局**：起 guest 时把**工作区根**（`data/workspaces/<工作区>`，共享区、版本库与全部会话树的父目录）与**外部工作区根**（仅工作区绑了外部根时）各挂一条稳定挂载，另加模块树根——三根互不包含，guest 内的路径写法由同一座路径桥给出；稳定根按工作区取、不按会话树取，所以同一工作区换一棵树、换掉根会话，挂载点都不移动；外部根是 UNC / 网络路径时只有虚拟机档支持（guest 内写成 `/solomni-host/unc/<server>/<share>/…`；本机档因容器围栏拒绝网络工作区）；挂载只表达可见范围；版本化工作区的主副本默认不进按次允许集（`shell` 永远拿不到它，只有声明 `permissions.fs.read: workspace` 的那个模块、它那一次调用拿只读授予，其余容器里的进程要读先由工作树工具检出到当前沙箱），plain 工作区没有分离的主副本、共享树就是可写工作树。
 - **环境属于顶层工作**：`sandbox`（策略 id / 定版 / 参数 / 风险确认）由人建主会话时**必选**，创建时解析成本次 `AccessPlan`（隔离方式、是否无围栏、文件 / 网络 / 进程 / 环境要求、`NetPolicy`）写进 `meta.yaml` 的 `access`，整棵子树只读继承；核心代理建子会话时不能自选环境。**同一 agent 全树只有一份名单**：子会话编辑模块 / 模型时写回这份名单，guest 装配按整棵树重新聚合；只改模型 / 权限不重建 guest，改模块 / 环境才重建。
 - 会话权限是**根 ceiling + 子会话逐层 narrowing**：根写 permission.ceiling，子写 permission.narrowing；子只能换更低档、只能收窄，父编辑只改 ceiling 并与子 narrowing 求交，不覆盖子收窄（`src/units/pure/permission/domain/permission.rs`）。共享区归属单独一层：根写 `workspace.params`、子只能更窄（`src/units/business/workspace/domain/scope.rs`）。
 - **共享区是版本化工作区**：共享区根（默认 `work/`，或外部工作区）与版本库 `.work/` 都锚在顶层工作上；独立工作树会话只写自己的沙箱，不再自动存档。首次 `work_add` 会从 `main` 建会话分支 `refs/heads/<session>` 并在空沙箱检出；要发布时先用 `work_add` 把工作副本路径放进暂存区，再用 `work_commit` 把暂存差异记进**会话分支**（`refs/heads/<session>`，本地提交、不判别人的基线），再用 `work_push` 把会话分支逐提交 rebase 到主线（干净则主线快进到分支头并物化共享区；冲突时 main 与会话分支都不动，工作副本切到合并态，手动把结果写进工作副本并 `work_add` 冲突路径后重推继续）。共享工作树会话直接写共享区，工具写入/批次后由 `SharedDriver` 自动提交 main。
-- 文本、图片、视频与其它二进制都按字节处理（内容流式读写、不整份进上下文；单文件有上限）；`work_versions` 给 hash、大小与扩展名媒体类型提示；文本可人工合并后用 `take=local`，图片 / 视频 / 二进制只能选边，不做自动合并（`src/units/business/versions/service.rs`）。
+- 文本、图片、视频与其它二进制都按字节处理（内容流式读写、不整份进上下文；单文件有上限）；提交详情与文件预览给 hash、大小与扩展名媒体类型提示；文本按行差异呈现，图片 / 视频 / 二进制只给元信息（`src/units/business/versions/service.rs`）。
 - **会话权限层**只有网络两档：meta.yaml 的 permission.ceiling（根）与 permission.narrowing（子）只写 profile（offline / online），缺省是离线（`PermissionDefaults::default()`，全局没有默认权限）；共享区归属是三态（all / none / 路径数组）+ 黑名单，写在 meta.yaml 的 `workspace.params`（会话只说声明，参数由工作台单元解释），没有全局默认范围与全局硬黑名单，会话只能收窄。语义见 [docs/permission/README.md](../permission/README.md) 与 [docs/workspace/README.md](../workspace/README.md)。
 - **出站网络按会话定**：执行环境策略在创建时把权限档编译进 `AccessPlan.net`（`NetPolicy`），会话工具与 VM guest 网卡都读它；`online` 要求策略声明 `net_public`（`none` 没有），否则创建 / 切档 / 编辑被拒。本机档 Windows 授 `internetClient`、macOS 放行 `network-outbound`、Linux `net=false` 用 seccomp 拒绝非本地 socket（`net=true` 不装网络过滤器）。独立模块工具、常驻服务与构建没有会话，按显式 `FenceRunPolicy` 跑，不读全局开关。
 - Windows 只放行公网出站，不授 private network / loopback（回环默认全禁；要容器内连宿主端口只能走中继，见 [docs/kernel/README.md](../kernel/README.md)）；Windows 未用 `sandbox.machine.windows.write_acl` 授权时容器不装，本机围栏档在创建时即被判为不可用。
@@ -139,7 +139,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - **历史与实时合流，前端不合并两个来源**：`GET /api/history/{name}` 一次给全盘上转录 + 事件台上它之外的尾巴，并给出合流时的头部序号当**水位**；此后 `seq ≤ 水位` 的批次丢掉、之上的按序 append（见 [contracts.md](../presentation/contracts.md)）。
 - 判据是结构化相等而不是行 id——`node_started`/`report` 与瞬时提示没有行 id（内容类系统提示已经是 `transcript` 里的 `notice` 行，有 id）。
 - **节点进度不落转录行**：`plan_review` / `node_started` / `report` / `review` / `delivery` 只是事件台里的进程事实，界面把它们画成状态栏上方的流程视图（展开后列出整条链，按状态着色），转录里没有「节点」这一种行；刷新与回放靠同一批事件重建（`src/presentation/web/assets/app/features/flow/flow.js`）。
-- **重置快照会推进重置水印**：水印之前的批次已被盘上转录取代，`live` 只取水印之后；前端收到 `rewound` 时清空重建。
+- **重置快照会推进重置水印**：水印之前的批次已被盘上转录取代，`live` 只取水印之后；前端收到 `snapshot` 时清空重建。
 
 - **行身份是结构化字段**：一行带 `speaker`（谁说的）/ `verb`（动词：say / agree / 需求 / 开始…）/ `kind`（`msg` 模型发言 / `user` 用户说的 / `system` 系统注入或核心自己的行 / `notice` 内容类系统提示 / `tool` 工具行 / `round` 轮次分隔行），**正文里不带 `[谁:动词]` 标签**。`LineView::render()` 是"字段 → 文本"的**唯一**拼法：提示词里的转录（`{{transcript}}`）与回放比较都读它；呈现层按 `kind` 换样式、按 `speaker`/`verb` 显示身份，不解析文本（见 [contracts.md](../presentation/contracts.md) 的推的事实）。
 
@@ -405,7 +405,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - **保底 = 只替换前缀之后**：先按字符数（≈4 字符 / token）估出发送视图总量，前 `freshness_keep_percent`% 的消息原样保留、只替换其后的过期读——KV 缓存是位置绑定的前缀缓存，保住前缀才保得住命中。这个估算只用来切前缀，不参与用量与计费口径。
 - **省得不够就不换**：一次替换省下的正文不到 8000 字符（≈2K tokens）时整次回退、原样发送——换一次要付一次缓存失效，不值。判定失败、没有工作区、开关关、省得不够，都原样发送——不静默丢内容。
 - **两边都判，对照物各是各的**：读事实里的 `worktree` 为空 = 读的是主副本，由 `context` 对照共享工作树根；非空且等于本席私沙标识 = 对照该会话的私有工作树根。所以别的 agent 推送主线只让主副本的读过期，不影响谁的沙箱读。
-- **shell / 模块工具改的也算**：它们写的是自己的沙箱、不自动进观察账本，所以沙箱里的读会被它们改过期；主副本要等 `work_push` / `work_sync` 才变。
+- **shell / 模块工具改的也算**：它们写的是自己的沙箱、不自动进观察账本，所以沙箱里的读会被它们改过期；主副本要等 `work_push` 才变。
 - **代价**：替换点之后的 KV 缓存全部失效，所以它是用户选的成本项、不是默认行为；保底与「省得不够不换」都是为了让这一次替换值回这次缓存写。
 - **入口**：会话配置的「上下文」区与创建向导的同两项都走 `set_context_freshness`，参数 `{session_id, on, keep_percent}`（省略 `keep_percent` = 沿用现值；超过 90 直接拒绝）；作用在工作根、生成中拒绝切换，在建会话时给定则随创建一起落 meta。`SessionView.freshness_keep_percent` / `freshness_stats`（最近一次替换的 `judged` / `replaced` / `saved_tokens` / `skipped`）是同一份事实的快照，面板的「过期占位符」行读它。
 
