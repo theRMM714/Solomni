@@ -20,6 +20,7 @@ mod unix;
 use unix as platform;
 
 pub mod daemon;
+pub mod pty;
 pub mod spawn;
 
 /// 目的：对账时对一条登记的身份结论——是我们就收，认不出就只报，其余销账。

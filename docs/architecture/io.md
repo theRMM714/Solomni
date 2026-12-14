@@ -24,6 +24,7 @@
 | 本机时间 | `crates/kernel/src/kernel/detail/clock.rs` | `kernel::api::clock`：`now_secs` / `now_nanos` / `local_stamp` | 无：`domain` 自己取时即门禁失败 |
 | 字符设备（终端事实） | `crates/kernel/src/kernel/detail/tty.rs` | `kernel::api::tty`：`is_tty` / `size` / `is_dumb` | 无：入口与呈现层不再自己 `IsTerminal` / 读 `TERM` |
 | 长驻子进程 | `crates/kernel/src/kernel/detail/procs/spawn.rs` 与 `crates/kernel/src/kernel/detail/procs/daemon.rs` | `kernel::api::process`：`spawn`（`Spawn` → `Daemon`） | 一次性工具进程走 `ProcessRunner` 端口（围栏 + trace + 截断），不走 `spawn` |
+| PTY 交互子进程 | `crates/kernel/src/kernel/detail/procs/pty.rs` | `kernel::api::process`：`open_pty` → `Pty`（`take_reader` / `write` / `resize` / `try_wait` / `kill`，`PtySize`） | 无：portable-pty（ConPTY/openpty）；父死子亡由 PTY master 关闭语义兜，入账同长驻进程 |
 | 文件写入（锁、旧版本比对、暂存与发布） | `crates/kernel/src/kernel/detail/fs.rs`（锁在 `crates/kernel/src/kernel/detail/lock.rs`） | `kernel::api::fs`：`write` / `write_private` / `append` / `stream_into` / `transact_with` / `ensure_dir` / `remove_tree` / `copy_file` / `move_file` / `within`，锁目录经 `install_lock_space` 装一次 | 无：单元写盘一律经这个面（`structure/fs-surface`） |
 | 一次性宿主程序 | `crates/kernel/src/kernel/detail/process.rs` 的 `run_to_end` | `kernel::api::process`：`run_to_end`（`Run` → `Done`） | 会话内的执行走 `sandbox` 的执行端口，不走这里（`structure/process-surface`） |
 | 盘 | `src/units/pure/layout/domain.rs` 的访问器 + 主人单元 | `kernel::api::layout` 与主人单元的 `api` / 端口 | 主人表在 `tests/gates/structure/disk-owners.js`，一块盘一个主 |
