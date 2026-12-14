@@ -83,13 +83,13 @@ impl Work {
         let Some(agent) = meta.agents.first().map(|a| a.name.clone()) else {
             return Ok(());
         };
-        let next = raw.next_id();
-        if next == 0 {
+        let lines: Vec<u64> = raw.lines().map(|line| line.id).collect();
+        if lines.is_empty() {
             return Ok(());
         }
         let work = work_root(self.history.as_ref(), sid)?;
         self.versions
-            .work_anchor(&work, &agent, sid, next - 1)
+            .work_anchor_lines(&work, &agent, sid, &lines)
             .map(|_| ())
     }
 }

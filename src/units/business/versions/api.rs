@@ -129,10 +129,14 @@ pub trait Versions: Send + Sync {
         session: &str,
         req: &CommitRequest,
     ) -> Result<CommitReport, String>;
-    /// **消息锚点**：把当前工作副本与暂存区拍成不可变快照（不移动分支），记录在该会话的第 `line` 行下。
-    /// 约束：只服务于 fork；失败不改变分支与共享区。
-    fn work_anchor(&self, work: &str, agent: &str, session: &str, line: u64)
-    -> Result<u64, String>;
+    /// 目的：给一批消息行共用一次工作状态快照；已有锚点的行不覆盖。
+    fn work_anchor_lines(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        lines: &[u64],
+    ) -> Result<Option<u64>, String>;
     /// 目的：查某行消息的锚点提交号；没有该行锚点 = None。
     #[allow(dead_code)]
     fn work_anchor_at(&self, work: &str, session: &str, line: u64) -> Result<Option<u64>, String>;

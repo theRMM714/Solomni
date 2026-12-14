@@ -19,14 +19,14 @@ impl Versions for VersionService {
     ) -> Result<crate::units::business::versions::api::AddReport, String> {
         VersionService::work_add(self, work, agent, session, paths)
     }
-    fn work_anchor(
+    fn work_anchor_lines(
         &self,
         work: &str,
         agent: &str,
         session: &str,
-        line: u64,
-    ) -> Result<u64, String> {
-        VersionService::work_anchor(self, work, agent, session, line)
+        lines: &[u64],
+    ) -> Result<Option<u64>, String> {
+        VersionService::work_anchor_lines(self, work, agent, session, lines)
     }
     fn work_anchor_at(&self, work: &str, session: &str, line: u64) -> Result<Option<u64>, String> {
         VersionService::work_anchor_at(self, work, session, line)

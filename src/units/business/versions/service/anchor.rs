@@ -7,15 +7,25 @@ use super::*;
 use crate::units::business::versions::domain::workstore::Anchor;
 
 impl VersionService {
-    /// 目的：为一条消息建立不可变工作状态快照：提交当前可见工作副本，并保存当时的暂存区。
-    /// 约束：不移动会话分支、不动共享区；同一行重复写覆盖该行锚点，旧提交仍保留。
-    pub(super) fn work_anchor(
+    /// 目的：给一批消息行共用同一次工作状态快照；已有锚点的行不覆盖。
+    pub(super) fn work_anchor_lines(
         &self,
         work: &str,
         agent: &str,
         session: &str,
-        line: u64,
-    ) -> Result<u64, String> {
+        lines: &[u64],
+    ) -> Result<Option<u64>, String> {
+        self.anchor_snapshot(work, agent, session, lines, true)
+    }
+
+    fn anchor_snapshot(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        lines: &[u64],
+        skip_existing: bool,
+    ) -> Result<Option<u64>, String> {
         let gate = self.gate(work);
         let _g = gate.lock().unwrap_or_else(|e| e.into_inner());
         let _shared = self.shared_guard(work)?;
@@ -23,6 +33,19 @@ impl VersionService {
         let _lock = self.store.lock(&store)?;
         self.recover_locked(work, &shared, &store)?;
         self.ensure_branch_checked_out(&store, &sandbox, session)?;
+        let mut anchors = self.store.read_anchors(&store, session)?;
+        let targets: Vec<u64> = if skip_existing {
+            lines
+                .iter()
+                .copied()
+                .filter(|line| !anchors.contains_key(line))
+                .collect()
+        } else {
+            lines.to_vec()
+        };
+        if targets.is_empty() {
+            return Ok(None);
+        }
         let (head, base) = self.branch_tree(&store, session)?;
         let mut tree = Tree::new();
         for rel in self.sandbox_files(&store, &sandbox)? {
@@ -63,10 +86,17 @@ impl VersionService {
             stage.rebase = None;
             stage
         });
-        let mut anchors = self.store.read_anchors(&store, session)?;
-        anchors.insert(line, Anchor { commit: id, stage });
+        for line in targets {
+            anchors.insert(
+                line,
+                Anchor {
+                    commit: id,
+                    stage: stage.clone(),
+                },
+            );
+        }
         self.store.write_anchors(&store, session, &anchors)?;
-        Ok(id)
+        Ok(Some(id))
     }
 
     /// 目的：用源会话某行锚点的新分支/检出/暂存放进新会话，原会话与 main 不动。

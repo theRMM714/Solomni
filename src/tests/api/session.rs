@@ -1437,9 +1437,25 @@ fn generation_completion_records_a_message_anchor() {
         .0
         .sid;
     faces.turn.say(&sid, "做一下", Output::Final).expect("一轮");
-    let anchor = (0..=8u64)
-        .find_map(|line| faces.work.work_anchor_at(&sid, line).expect("查锚点"))
+    let ids: Vec<u64> = {
+        let (_, events) = faces.history.open(&sid).expect("源转录");
+        crate::units::business::transcript::api::Content::of_events(&events)
+            .lines()
+            .map(|line| line.id)
+            .collect()
+    };
+    assert!(!ids.is_empty());
+    let anchor = ids
+        .iter()
+        .find_map(|line| faces.work.work_anchor_at(&sid, *line).expect("查锚点"))
         .expect("生成完成后应有消息锚点");
+    for line in &ids {
+        assert_eq!(
+            faces.work.work_anchor_at(&sid, *line).expect("查锚点"),
+            Some(anchor),
+            "本轮每条消息行都应有锚点"
+        );
+    }
     let detail = faces.work.work_commit_view(&sid, anchor).expect("锚点提交");
     assert_eq!(detail.message, "消息锚点");
     assert_eq!(faces.work.work_anchor_at(&sid, 99).expect("查空锚点"), None);

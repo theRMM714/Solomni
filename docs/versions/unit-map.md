@@ -21,7 +21,7 @@
 | `src/units/business/versions/service/ignore.rs` | 过滤名单族：`work_ignore` 的 list / add / remove、逐条越界校验、行数与字节上限、整份规则的可编译校验与原子写回（只动版本库目录里的 `.workignore`） |
 | `src/units/business/versions/service/driver.rs` | 共享工作树回合边界：`SharedDriver` 在工具写入/批次后自动提交 main；独立工作树没有自动存档，提交由 agent 显式 `work_commit`；写门禁见 `context` |
 | `src/units/business/versions/service/policies.rs` | 两种工作树的工具面实现（`BenchPolicy`）：`versioned`（能力位 `VERSIONS_CAP`、共享区只读、围栏需求 `required=true`、带 `shared-write` 时发四个 `work_*`，没有自动存档驱动）与 `plain`（能力位为空、共享区可写、不发 `work_*`、给出 `SharedDriver`） |
-| `src/units/business/versions/service/anchor.rs` | 消息锚点与 fork 检出：`work_anchor` 把当前可见工作副本拍成不可变提交并保存会话暂存区（不移动分支），`work_anchor_at` 按消息行查提交号，`work_fork` 用锚点提交建新会话分支、检出沙箱并复制暂存区 |
+| `src/units/business/versions/service/anchor.rs` | 消息锚点与 fork 检出：`work_anchor_lines` 给本轮每条新消息行共用一次不可变工作副本提交并保存会话暂存区（不移动分支），`work_anchor_at` 按消息行查提交号，`work_fork` 用锚点提交建新会话分支、检出沙箱并复制暂存区 |
 | `src/units/business/versions/service/stage.rs` | 显式暂存族：`work_add`（首次从 main 建会话分支并检出空沙箱、按路径暂存 / 暂存删除）与 `work_commit_staged`（以暂存树为准写 `refs/heads/<session>` 分支提交，没有暂存改动拒绝） |
 | `src/units/business/versions/service/work_tools.rs` | 成员侧工作工具执行者：`WorkHandler` 只认领 `work_add` / `work_commit` / `work_push` / `work_ignore`，参数解析与路径权限在这里收口；`work_handlers` 按工具面发放的 `allowed` 现取执行者 |
 | `src/units/business/versions/domain.rs` | 纯逻辑模块根：`asset` / `work_tools` / `workstore` 三个子模块与跨会话写闸持有物 `SharedGuard` |

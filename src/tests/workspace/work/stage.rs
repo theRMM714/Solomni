@@ -260,7 +260,7 @@ pub(crate) fn work_anchor_snapshots_worktree_without_moving_heads() {
     store.write_under(&sb, "base.txt", b"changed").unwrap();
     ws.work_add("w", "a", "s", &["base.txt".to_string()])
         .unwrap();
-    let id = ws.work_anchor("w", "a", "s", 7).unwrap();
+    let id = ws.work_anchor_lines("w", "a", "s", &[7]).unwrap().unwrap();
     assert_eq!(ws.work_anchor_at("w", "s", 7).unwrap(), Some(id));
     assert_eq!(ws.work_anchor_at("w", "s", 6).unwrap(), None);
     let detail = ws.work_commit_view("w", id).unwrap();
@@ -286,7 +286,7 @@ pub(crate) fn work_fork_checks_out_anchor_snapshot_into_new_session() {
     store.write_under(&sb_a, "base.txt", b"forked").unwrap();
     ws.work_add("w", "a", "s", &["base.txt".to_string()])
         .unwrap();
-    ws.work_anchor("w", "a", "s", 7).unwrap();
+    ws.work_anchor_lines("w", "a", "s", &[7]).unwrap().unwrap();
     let anchor = ws.work_fork("w", "b", "new-session", "s", 7).unwrap();
     assert_eq!(
         store.read_under(&sb_b, "base.txt").unwrap().as_deref(),
@@ -299,6 +299,68 @@ pub(crate) fn work_fork_checks_out_anchor_snapshot_into_new_session() {
         "源沙箱不变"
     );
     assert_eq!(ws.work_head("w").unwrap(), Some(base), "main 不变");
+    let detail = ws.work_commit_view("w", anchor).unwrap();
+    assert_eq!(detail.message, "消息锚点");
+}
+
+/// 目的：同一轮的多条消息行共用一次锚点快照；已有锚点的行不被覆盖。
+#[test]
+pub(crate) fn work_anchor_lines_covers_messages_and_does_not_overwrite_existing() {
+    let (ws, _dirs, _store) = work_ws();
+    ws.ensure_layout("w", &["a".to_string()]).unwrap();
+    let base = ws.work_commit_user("w", "base.txt", b"base", 1, 0).unwrap();
+    ws.work_add("w", "a", "s", &["base.txt".to_string()])
+        .unwrap();
+    let first = ws
+        .work_anchor_lines("w", "a", "s", &[3, 4])
+        .unwrap()
+        .unwrap();
+    assert_eq!(ws.work_anchor_at("w", "s", 3).unwrap(), Some(first));
+    assert_eq!(ws.work_anchor_at("w", "s", 4).unwrap(), Some(first));
+    let second = ws
+        .work_anchor_lines("w", "a", "s", &[4, 5])
+        .unwrap()
+        .unwrap();
+    assert_ne!(first, second, "新行应生成新快照");
+    assert_eq!(ws.work_anchor_at("w", "s", 4).unwrap(), Some(first));
+    assert_eq!(ws.work_anchor_at("w", "s", 5).unwrap(), Some(second));
+    assert_eq!(ws.work_head("w").unwrap(), Some(base), "锚点不移动 main");
+}
+
+/// 目的：推送会话分支后，旧消息锚点仍指向原快照提交，不随 rebase 改写。
+#[test]
+pub(crate) fn work_push_branch_keeps_old_message_anchor() {
+    let (ws, _dirs, store) = work_ws();
+    ws.ensure_layout("w", &["a".to_string()]).unwrap();
+    let base = ws.work_commit_user("w", "base.txt", b"base", 1, 0).unwrap();
+    let sb = sandbox_of(&ws, "w", "a");
+    ws.work_add("w", "a", "s", &["base.txt".to_string()])
+        .unwrap();
+    store.write_under(&sb, "base.txt", b"one").unwrap();
+    ws.work_add("w", "a", "s", &["base.txt".to_string()])
+        .unwrap();
+    let anchor = ws.work_anchor_lines("w", "a", "s", &[7]).unwrap().unwrap();
+    ws.work_commit_staged("w", "a", "s", &commit_req(&[], &[], "一", 2))
+        .unwrap();
+    let pushed = ws
+        .work_push_branch(
+            "w",
+            "a",
+            "s",
+            &crate::units::business::versions::api::PushRequest {
+                message: "推".to_string(),
+                time: 3,
+                line: 8,
+            },
+        )
+        .unwrap();
+    assert!(pushed.commit.is_some(), "会话分支应快进 main");
+    assert_ne!(ws.work_head("w").unwrap(), Some(base));
+    assert_eq!(
+        ws.work_anchor_at("w", "s", 7).unwrap(),
+        Some(anchor),
+        "旧锚点保持原提交号"
+    );
     let detail = ws.work_commit_view("w", anchor).unwrap();
     assert_eq!(detail.message, "消息锚点");
 }
