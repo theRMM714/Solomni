@@ -4,7 +4,8 @@
 //! 联动：组合根造一份，写面交 `runtime`，读面交呈现层（`turn::api::EventFeed`）。
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Instant;
 
 use crate::units::business::transcript::api::SessionEvent;
 use crate::units::business::turn::turn::api::{EventFeed, EventLine, Events};
@@ -17,6 +18,8 @@ const BUS_KEEP: usize = 5_000;
 ///   任何数量的消费者按 `since` 增量取——多端并用、断线重连都不用额外机制。
 pub(crate) struct EventBus {
     inner: Mutex<BusInner>,
+    /// 目的：新事实入箱即唤醒所有等待者（长轮询与 WS 推送共用），取代节拍轮询。
+    wake: Condvar,
 }
 
 #[derive(Default)]
@@ -34,6 +37,7 @@ impl EventBus {
     pub(crate) fn shared() -> Arc<dyn Events> {
         Arc::new(EventBus {
             inner: Mutex::new(BusInner::default()),
+            wake: Condvar::new(),
         })
     }
 
@@ -69,6 +73,18 @@ impl EventBus {
     }
 }
 
+/// 目的：同一把锁内取 `since` 之后的批 + 头部 + 最老序号（snapshot 与 wait_snapshot 共用一份判据）。
+fn snapshot_locked(g: &BusInner, sid: Option<&str>, since: u64) -> (Vec<EventLine>, u64, u64) {
+    let lines = g
+        .lines
+        .iter()
+        .filter(|l| l.seq > since && sid.is_none_or(|x| l.sid == x))
+        .cloned()
+        .collect();
+    let oldest = g.lines.first().map(|l| l.seq).unwrap_or(g.seq + 1);
+    (lines, g.seq, oldest)
+}
+
 impl EventFeed for EventBus {
     fn head(&self) -> u64 {
         let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
@@ -77,14 +93,20 @@ impl EventFeed for EventBus {
 
     fn snapshot(&self, sid: Option<&str>, since: u64) -> (Vec<EventLine>, u64, u64) {
         let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        let lines = g
-            .lines
-            .iter()
-            .filter(|l| l.seq > since && sid.is_none_or(|x| l.sid == x))
-            .cloned()
-            .collect();
-        let oldest = g.lines.first().map(|l| l.seq).unwrap_or(g.seq + 1);
-        (lines, g.seq, oldest)
+        snapshot_locked(&g, sid, since)
+    }
+
+    fn wait_snapshot(&self, sid: Option<&str>, since: u64, deadline: Instant) -> (Vec<EventLine>, u64, u64) {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            let snap = snapshot_locked(&g, sid, since);
+            if !snap.0.is_empty() || Instant::now() >= deadline {
+                return snap;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            let (guard, _) = self.wake.wait_timeout(g, left).unwrap_or_else(|e| e.into_inner());
+            g = guard;
+        }
     }
 
     fn tail_excluding(
@@ -131,7 +153,9 @@ impl EventFeed for EventBus {
 impl Events for EventBus {
     fn push(&self, sid: &str, events: &[SessionEvent]) -> u64 {
         let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        Self::append_locked(&mut g, sid, events)
+        let seq = Self::append_locked(&mut g, sid, events);
+        self.wake.notify_all();
+        seq
     }
 
     fn push_rewound(&self, sid: &str, events: Vec<serde_json::Value>) -> u64 {
@@ -139,6 +163,7 @@ impl Events for EventBus {
         let ev = SessionEvent::Rewound { events };
         let seq = Self::append_locked(&mut g, sid, std::slice::from_ref(&ev));
         g.rewound.insert(sid.to_string(), seq);
+        self.wake.notify_all();
         seq
     }
 

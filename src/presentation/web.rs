@@ -186,6 +186,7 @@ fn str_field(v: &serde_json::Value, key: &str) -> String {
 
 /// 长轮询最长等待：有新事件立刻回，否则到点回空（客户端随即再问一次）。
 const POLL_WAIT: Duration = Duration::from_secs(20);
+/// 补齐作业长轮询的节拍（作业进度无事件台通知，仍按节拍查；事件台已通知化，不用它）。
 const POLL_TICK: Duration = Duration::from_millis(300);
 
 /// 目的：分发一次请求。**契约测试直接调它**（不经过 socket），逐条路由验成功/错误/空/边界。
@@ -227,21 +228,14 @@ pub(crate) fn route(
                 }
             }
             let deadline = Instant::now() + POLL_WAIT;
-            loop {
-                // 同一把锁里取「批 + 头部」：客户端据头部推进游标不会漏事件。
-                let (lines, head, oldest) = faces.events.snapshot(sid.as_deref(), since);
-                if !lines.is_empty() || Instant::now() >= deadline {
-                    let snap: Vec<serde_json::Value> = lines
-                        .iter()
-                        .map(
-                            |l| json!({ "seq": l.seq, "sid": l.sid, "events": ev_json(&l.events) }),
-                        )
-                        .collect();
-                    // oldest = 事件台里还留着的最老序号：客户端发现"since 之后那段已裁掉"时据此重新对齐。
-                    return ok_json(json!({ "lines": snap, "head": head, "oldest": oldest }));
-                }
-                std::thread::sleep(POLL_TICK);
-            }
+            // 通知化长轮询：有新事件由事件台 Condvar 立即唤醒回包，否则到点回空（客户端随即再问）。
+            let (lines, head, oldest) = faces.events.wait_snapshot(sid.as_deref(), since, deadline);
+            let snap: Vec<serde_json::Value> = lines
+                .iter()
+                .map(|l| json!({ "seq": l.seq, "sid": l.sid, "events": ev_json(&l.events) }))
+                .collect();
+            // oldest = 事件台里还留着的最老序号：客户端发现"since 之后那段已裁掉"时据此重新对齐。
+            ok_json(json!({ "lines": snap, "head": head, "oldest": oldest }))
         }
 
         "state" => match state_json(faces, fence) {
