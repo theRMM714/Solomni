@@ -49,9 +49,9 @@ flowchart RL
 | mechanism · 状态与机制 | `tools` | `i18n` | 13 |
 | mechanism · 状态与机制 | `turn_state` | `session_model` | 11 |
 | mechanism · 状态与机制 | `versions` | `workbench` | 10 |
-| mechanism · 状态与机制 | `workspace` | `workbench` | 10 |
 | mechanism · 状态与机制 | `catalog` | `llm` | 9 |
 | mechanism · 状态与机制 | `provision` | `vm` | 9 |
+| mechanism · 状态与机制 | `workspace` | `workbench` | 9 |
 | mechanism · 状态与机制 | `agentloop` | `catalog` | 7 |
 | mechanism · 状态与机制 | `agentloop` | `residents` | 6 |
 | mechanism · 状态与机制 | `agentloop` | `context` | 6 |

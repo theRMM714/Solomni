@@ -1147,7 +1147,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
     let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
     let versioned =
         crate::units::business::versions::api::versioned_policy(Arc::clone(&work.versions));
-    let plain = crate::units::business::workspace::api::plain_policy();
+    let plain = crate::units::business::versions::api::shared_policy(Arc::clone(&work.versions));
     let abilities: Vec<String> = DEFAULT_ABILITIES.iter().map(|s| s.to_string()).collect();
     let params = serde_json::Value::Null;
     let mut cells = 0usize;

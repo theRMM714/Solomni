@@ -90,6 +90,15 @@ impl Versions for VersionService {
     ) -> Result<SyncReport, String> {
         VersionService::work_sync_tracked(self, work, time, anchor)
     }
+    fn work_auto_commit(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        req: &CommitRequest,
+    ) -> Result<SyncReport, String> {
+        VersionService::work_auto_commit(self, work, agent, session, req)
+    }
     fn work_status(
         &self,
         work: &str,

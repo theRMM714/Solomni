@@ -7,5 +7,6 @@ mod commit;
 mod gate;
 mod push;
 mod reset;
+mod shared;
 mod status;
 mod sync;

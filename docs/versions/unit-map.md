@@ -9,20 +9,20 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/units/business/versions/api.rs` | 入站面：`Versions`（版本化工作区的全部用例：拉取 / 提交 / 推送 / 同步 / 状态 / 过滤名单 / 版本视图 / 差异 / 冲突解决 / 回退 / 备份恢复 / 回档 / 回收 / 留档 / 删除）与共享 DTO；另导出 `WorkHandler` / `work_handlers`、`versioned_policy` / `versioned_driver`、资产契约（`FileVersion` / `MAX_ASSET_BYTES` / `VERSION_TEXT_LIMIT` / `media_hint`）；写门禁、过期读取与约定文档不在本单元（见 `context`） |
+| `src/units/business/versions/api.rs` | 入站面：`Versions`（版本化工作区的全部用例：拉取 / 提交 / 推送 / 同步 / 自动提交 / 状态 / 过滤名单 / 版本视图 / 差异 / 冲突解决 / 回退 / 备份恢复 / 回档 / 回收 / 留档 / 删除）与共享 DTO；另导出 `WorkHandler` / `work_handlers`、`versioned_policy` / `shared_policy`、`versioned_driver`、资产契约（`FileVersion` / `MAX_ASSET_BYTES` / `VERSION_TEXT_LIMIT` / `media_hint`）；写门禁、过期读取与约定文档不在本单元（见 `context`） |
 | `src/units/business/versions/ports.rs` | 出站端口：`WorkStore`（流式资产原语 + 按 `.workignore` 剪枝的清单 `list_visible` + 版本库小文本读 `read_text` / 写 `write_text` + 跨根复制 + 内容寻址对象 + 提交记录 + 拉取基线 + 待恢复事务 + 提交号 + 跨进程锁 + 对象枚举 / 删除） |
 | `src/units/business/versions/service.rs` | 门面与底座：`WorkStore` 只在这里（R12）；`VersionService` 的构造、实例级 gate、树回溯、恢复事务、提交号预留、待恢复事务、外部工作区冲突核校，以及跨会话写闸 `shared_guard`（锁文件路径问 `Workspace`） |
 | `src/units/business/versions/service/facade.rs` | `Versions` 的唯一 trait 实现：逐条转发到同级子模块（Rust 不允许 trait impl 分块） |
 | `src/units/business/versions/service/commit.rs` | 提交族：`commit_locked` 的两条线分派与对象落盘、`refs/agents/<agent>`（发布线）与 `refs/agents/<agent>/saves`（存档线）的读写、归档点、树铺设、归档清理、存档提交与用户提交 |
 | `src/units/business/versions/service/diff.rs` | 差异族：`work_diff` 取两侧树（工作线头 / 指定提交 / 沙箱扫描）、按对象与沙箱文件取文本、组装 `DiffReport` |
-| `src/units/business/versions/service/sync.rs` | 同步族：pull、沙箱采纳、双向同步、导入根、跟踪同步 |
+| `src/units/business/versions/service/sync.rs` | 同步族：pull、沙箱采纳、双向同步、共享工作树自动提交（`work_auto_commit`）、导入根、跟踪同步 |
 | `src/units/business/versions/service/history.rs` | 历史族：状态盘点、日志、单次提交视图、单文件差异、版本列表 |
 | `src/units/business/versions/service/resolve.rs` | 冲突解决族：`ResolvePlan`、拒绝对话渲染、`work_resolve` 的选边、备份与未合并守卫 |
 | `src/units/business/versions/service/reset.rs` | 回退族：`work_reset` 的祖先链校验、`paths` 形态按基线铺回 / 删除、`to` 形态移线与重铺工作线跟踪的路径、覆盖前备份进 `lost/` |
 | `src/units/business/versions/service/lifecycle.rs` | 生命周期族：丢失文件、恢复、回收、回滚、归档、删除、归档恢复、还原点、提交后丢弃 |
 | `src/units/business/versions/service/ignore.rs` | 过滤名单族：`work_ignore` 的 list / add / remove、逐条越界校验、行数与字节上限、整份规则的可编译校验与原子写回（只动版本库目录里的 `.workignore`） |
-| `src/units/business/versions/service/driver.rs` | 回合边界的版本动作：`VersionedDriver`（`BenchDriver` 的实现：写后自动存档、批末采纳与回执）；写门禁与上下文判定见 `context` |
-| `src/units/business/versions/service/policies.rs` | 独立工作树的工具面实现（`BenchPolicy`）：能力位 `VERSIONS_CAP`、共享区只读、围栏需求 `required=true`（缺省 `fence_requirement` 由 `shared_writable=false` 派生）；带 `shared-write` 能力组时按 `SHARED_TOOLS` 整组发 11 个 `work_*` 并给出执行者与 `VersionedDriver` |
+| `src/units/business/versions/service/driver.rs` | 回合边界的版本动作：`VersionedDriver`（写后自动存档、批末采纳与回执）与 `SharedDriver`（共享工作树工具写入/批次后自动提交 main）；写门禁与上下文判定见 `context` |
+| `src/units/business/versions/service/policies.rs` | 两种工作树的工具面实现（`BenchPolicy`）：`versioned`（能力位 `VERSIONS_CAP`、共享区只读、围栏需求 `required=true`、带 `shared-write` 时发 11 个 `work_*` 并给出 `VersionedDriver`）与 `plain`（能力位为空、共享区可写、不发 `work_*`、给出 `SharedDriver`） |
 | `src/units/business/versions/service/work_tools.rs` | 成员侧工作工具执行者：`WorkHandler` 认领 `work_pull` / `work_commit` / `work_push` / `work_sync` / `work_status` / `work_ignore` / `work_versions` / `work_diff` / `work_resolve` / `work_reset` / `work_lost`，参数解析与路径权限在这里收口；`work_handlers` 按工具面发放的 `allowed` 现取执行者 |
 | `src/units/business/versions/domain.rs` | 纯逻辑模块根：`asset` / `work_tools` / `workstore` 三个子模块与跨会话写闸持有物 `SharedGuard` |
 | `src/units/business/versions/domain/asset.rs` | 通用资产纯逻辑：分块扫描（指纹 / 大小 / NUL 与 UTF-8 判定 / 受限预览）、`FileVersion`、扩展名媒体类型提示与单文件上限 |

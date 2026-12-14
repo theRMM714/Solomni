@@ -29,7 +29,7 @@ tools:
 - **动作表只说"这个工具长什么样"**：没有 `capability` / `publish` / `callers` / `effect` / `reach` / `scope`。一张表同时回答"谁能调"在来源变多以后必然漂（同一动作既给人、又给会话内若干来源），所以谁能拿到归**来源**，授权归**权限端口**。
 - **没有工具卡**：权限侧不产生裁决卡，也没有逐次「允许 / 拒绝 / 本轮放行」的确认链路；需要人定夺的是核心各关卡（建会话、验收、定版）与工具层的围栏裁决（授不上必要落点时问一次，见本文件「授权面」）。
 - **人的命令面单独声明**：`src/units/business/tools/domain/systool.rs` 的 `HUMAN_ACTIONS` 列出人经呈现层能用的动作（`is_human_action`），它是呈现层的口径、不是授权；不在其中的动作被人调用会如实拒绝（「这个动作只在会话里用」）。
-- **共享区写权不再是逐工具标记**：谁能发布 `work_*` 由工作台策略的 `plan` 决定——`versioned` 策略恒发 `work_clone`（任何有工作区的版本化席都给，不需 `shared-write`——它只往私有沙箱拷快照、不发布），并在 agent 的能力组含 `shared-write` 时整组追加那 11 个 `work_*`（`workbench::api::SHARED_TOOLS`）；`plain` 策略一个都不发（无沙箱，shell 直接见共享区，不需要副本）。来源只转交这份名单，运行期不判能力组。
+- **共享区写权不再是逐工具标记**：谁能发布 `work_*` 由工作台策略的 `plan` 决定——`versioned` 策略恒发 `work_clone`（任何有工作区的独立工作树席都给，不需 `shared-write`——它只往私有沙箱拷快照、不发布），并在 agent 的能力组含 `shared-write` 时整组追加那 11 个 `work_*`（`workbench::api::SHARED_TOOLS`）；`plain` 策略一个都不发（共享工作树直接写共享区，不需要副本），由 `SharedDriver` 在工具写入/批次后自动提交 main。来源只转交这份名单，运行期不判能力组。
 - **列目录是"核实"的前提**：`read` 只读文件、`grep` 按模式找行，**没有 `list` 就确认不了"资料齐不齐"**；`read` 遇到目录会如实引导到 `list`。
 - **`grep` 的默认过滤是检索面口径**：目录递归时按 `.gitignore` + 版本库目录里的 `.workignore`、点号开头的隐藏文件、二进制（前 8 KiB 含 NUL）剪枝，不跟符号链接；`hidden` / `no_ignore` 是逃生口，显式给单个文件路径时不过滤。过滤名单只有一份，与「哪些文件算工作区内容」共用，维护入口是 `work_ignore`（见 [workspace](../workspace/README.md)）。
 - 参数不合法 → **如实拒绝并落工具行**。

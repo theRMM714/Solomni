@@ -1,5 +1,5 @@
 //! 目的：工作区的拉取与同步用例——把已提交内容取回沙箱、接管沙箱、把外部目录导入共享区。
-//! 管：work_pull、work_adopt_sandbox、work_sync、work_import_root、work_sync_tracked。
+//! 管：work_pull、work_adopt_sandbox、work_sync、work_auto_commit、work_import_root、work_sync_tracked。
 //! 不管：提交怎么落盘（commit.rs）、历史与备份怎么查（history.rs / lifecycle.rs）。
 //! 联动：service.rs 的底座与 domain::workstore 的 pull_verdict / status_of。
 
@@ -7,6 +7,16 @@ use super::*;
 use crate::units::business::versions::api::{
     AdoptReport, Change, ChangeKind, CommitRequest, HeldChange, PullReport, SyncReport,
 };
+
+/// 目的：主线共享提交的来源与署名（外部同步与共享工作树自动提交共用一条写入路径）。
+struct SharedMeta<'a> {
+    time: i64,
+    anchor: CommitAnchor,
+    author: &'a str,
+    session: &'a str,
+    label: &'a str,
+    source: Source,
+}
 
 /// 目的：判断沙箱相对路径是不是本工具 Windows AppContainer 的私有存量（容器的包目录：shell 的缓存与临时文件）。
 /// 参数：`rel` 是 `WorkStore::list` 返回的相对路径（`/` 分隔）。
@@ -262,6 +272,63 @@ impl VersionService {
             return Err("work_sync 要给出要同步的路径（文件或文件夹）".to_string());
         }
         validate_paths(paths)?;
+        self.shared_commit(
+            work,
+            Some(paths),
+            SharedMeta {
+                time,
+                anchor,
+                author: "external",
+                session: "",
+                label: "外部工作区同步",
+                source: Source::External,
+            },
+        )
+    }
+
+    /// 目的：共享工作树会话的自动提交——把工具写入/删除的路径或整棵共享树的一次改动记成主线提交。
+    /// 约束：一次调用一条提交；`paths=None` 表示扫描共享树全部可见文件与当前主线树的差异。
+    pub(super) fn work_auto_commit(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        req: &CommitRequest,
+    ) -> Result<SyncReport, String> {
+        let mut paths = Vec::new();
+        paths.extend(req.paths.iter().cloned());
+        paths.extend(req.deletes.iter().cloned());
+        let explicit = !paths.is_empty();
+        if explicit {
+            validate_paths(&paths)?;
+        }
+        let anchor = CommitAnchor {
+            agent: agent.to_string(),
+            session: session.to_string(),
+            line: req.line,
+        };
+        self.shared_commit(
+            work,
+            if explicit { Some(&paths) } else { None },
+            SharedMeta {
+                time: req.time,
+                anchor,
+                author: agent,
+                session,
+                label: &req.message,
+                source: Source::Tool,
+            },
+        )
+    }
+
+    /// 目的：把共享区磁盘与主线 head 的差异记为一条主线提交的共同实现。
+    /// 约束：调用方已校验显式路径；整树模式由本方法从可见文件与 head 取全集。
+    fn shared_commit(
+        &self,
+        work: &str,
+        paths: Option<&[String]>,
+        meta: SharedMeta<'_>,
+    ) -> Result<SyncReport, String> {
         let gate = self.gate(work);
         let _g = gate.lock().unwrap_or_else(|e| e.into_inner());
         let _shared = self.shared_guard(work)?;
@@ -277,9 +344,11 @@ impl VersionService {
             .list_visible(&shared, Some(&rules))?
             .into_iter()
             .collect();
-        for p in paths {
-            if self.store.stat_under(&shared, p)?.is_some() {
-                disk_files.insert(p.clone());
+        if let Some(list) = paths {
+            for p in list {
+                if self.store.stat_under(&shared, p)?.is_some() {
+                    disk_files.insert(p.clone());
+                }
             }
         }
         let available: BTreeSet<String> = tree
@@ -287,7 +356,10 @@ impl VersionService {
             .cloned()
             .chain(disk_files.iter().cloned())
             .collect();
-        let (want, missing) = expand_paths(paths, &available);
+        let (want, missing) = match paths {
+            Some(list) => expand_paths(list, &available),
+            None => (available.iter().cloned().collect(), Vec::new()),
+        };
         let mut changes: Vec<Change> = Vec::new();
         let mut unchanged: Vec<String> = Vec::new();
         for rel in want {
@@ -344,17 +416,17 @@ impl VersionService {
             id,
             parent: head_id,
             base: head_id.unwrap_or(0),
-            author: "external".to_string(),
-            session: String::new(),
-            time,
-            message: format!("外部工作区同步：{} 条", changes.len()),
+            author: meta.author.to_string(),
+            session: meta.session.to_string(),
+            time: meta.time,
+            message: format!("{}：{} 条", meta.label, changes.len()),
             changes: changes.clone(),
             tree: deltas_tree(&tree, &changes, depth),
             depth,
-            source: Source::External,
+            source: meta.source,
             line: CommitLine::Main,
             sources: Vec::new(),
-            anchor: Some(anchor),
+            anchor: Some(meta.anchor),
         };
         let pending = Pending::Commit {
             commit: Box::new(commit.clone()),

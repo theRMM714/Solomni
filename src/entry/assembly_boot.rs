@@ -472,7 +472,7 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
     let bench_policies: Arc<dyn crate::units::business::workbench::api::BenchPolicies> =
         Arc::new(crate::units::business::workbench::api::Policies::new(vec![
             crate::units::business::versions::api::versioned_policy(Arc::clone(&versions)),
-            crate::units::business::workspace::api::plain_policy(),
+            crate::units::business::versions::api::shared_policy(Arc::clone(&versions)),
         ]));
     // **系统维护面**：启动相命令（`--doctor` / `--gc` / `--provision` …）在转录中心里也跑同一条执行路径——
     // 复用这里已经装好的端口：存储的后台作业状态在实例里，另装一套会让两边互相看不见。

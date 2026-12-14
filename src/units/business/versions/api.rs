@@ -35,9 +35,9 @@ pub use crate::units::business::versions::service::work_tools::{WorkHandler, wor
 #[allow(unused_imports)]
 pub use crate::units::business::versions::service::driver::versioned_driver;
 
-/// 目的：版本化的工作区策略——组合根接策略表时与 `workspace` 的 plain 一起接。
+/// 目的：独立工作树与共享工作树的策略——组合根接策略表时成对接。
 #[allow(unused_imports)]
-pub use crate::units::business::versions::service::policies::versioned_policy;
+pub use crate::units::business::versions::service::policies::{shared_policy, versioned_policy};
 
 /// 目的：一次写入门禁查询的结果：路径是否受管、当前内容与基线版本各是什么。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -215,6 +215,15 @@ pub trait Versions: Send + Sync {
         work: &str,
         time: i64,
         anchor: CommitAnchor,
+    ) -> Result<SyncReport, String>;
+    /// **自动提交**：共享工作树会话的改动直接记成主线提交。
+    /// 约束：`paths` 与 `deletes` 非空时只提交这些路径；都空时扫描整棵共享树。一次调用一条提交。
+    fn work_auto_commit(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        req: &CommitRequest,
     ) -> Result<SyncReport, String>;
     /// 目的：首次绑定外部工作区时把工作区现有文件导入成初始提交（有上限、忽略 VCS / 依赖目录）。
     /// 约束：已有 head 时无操作；单文件超限 / 总上限截断时只导入可导入的部分。

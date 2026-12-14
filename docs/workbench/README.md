@@ -25,7 +25,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：（无——只依赖 `kernel` 与 `pure`）。
-- 谁在用我：`tools`（内置工具的寻址与读写判定）、`agentloop`（装配期持 `Bench`、按策略 `plan` 拿工具与回合钩子）、`context`（门禁与读取事实的形状）、`versions`（版本差异复用行级算法、过滤规则与 versioned 策略）、`workspace`（组装 `Benches`、plain 策略）、`turn` / `turn_state` / `collab` / `work`（流程里带 `Benches`、按会话工作树取能力位）。
+- 谁在用我：`tools`（内置工具的寻址与读写判定）、`agentloop`（装配期持 `Bench`、按策略 `plan` 拿工具与回合钩子）、`context`（门禁与读取事实的形状）、`versions`（版本差异复用行级算法、过滤规则与两种工作树策略）、`workspace`（组装 `Benches`）、`turn` / `turn_state` / `collab` / `work`（流程里带 `Benches`、按会话工作树取能力位）。
 
 ## 改动本单元时必须同步
 
