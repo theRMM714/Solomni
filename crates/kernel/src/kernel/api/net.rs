@@ -8,3 +8,5 @@ pub use crate::kernel::detail::io::net::backend::reqwest_builder as configure_re
 pub use crate::kernel::detail::io::net::loopback::{Answer, Call, Loopback, serve};
 pub use crate::kernel::detail::io::net::outbound::client;
 pub use crate::kernel::detail::io::net::tcp::{await_loopback, reserve_port};
+pub use crate::kernel::detail::io::net::ws::{WsLoopback, WsStream, serve as serve_ws};
+pub use tokio_tungstenite::tungstenite::Message as WsMessage;
