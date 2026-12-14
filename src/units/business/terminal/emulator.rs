@@ -9,12 +9,21 @@ use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::term::Config;
 
 /// 目的：栅格尺寸（行列），实现 alacritty 的 Dimensions。
-struct Size { lines: usize, columns: usize }
+struct Size {
+    lines: usize,
+    columns: usize,
+}
 
 impl Dimensions for Size {
-    fn total_lines(&self) -> usize { self.lines }
-    fn screen_lines(&self) -> usize { self.lines }
-    fn columns(&self) -> usize { self.columns }
+    fn total_lines(&self) -> usize {
+        self.lines
+    }
+    fn screen_lines(&self) -> usize {
+        self.lines
+    }
+    fn columns(&self) -> usize {
+        self.columns
+    }
 }
 
 /// 目的：无头事件代理——托管终端不需要窗口事件，吞掉（标题/ bell 等暂不上抛）。
@@ -45,9 +54,20 @@ pub struct Emulator {
 impl Emulator {
     /// 目的：按初始行列造一个空屏幕模型。
     pub fn new(rows: u16, cols: u16) -> Self {
-        let size = Size { lines: rows as usize, columns: cols as usize };
-        let config = Config { scrolling_history: 1000, ..Config::default() };
-        Self { term: Term::new(config, &size, Proxy), parser: alacritty_terminal::vte::ansi::Processor::new(), lines: rows as usize, columns: cols as usize }
+        let size = Size {
+            lines: rows as usize,
+            columns: cols as usize,
+        };
+        let config = Config {
+            scrolling_history: 1000,
+            ..Config::default()
+        };
+        Self {
+            term: Term::new(config, &size, Proxy),
+            parser: alacritty_terminal::vte::ansi::Processor::new(),
+            lines: rows as usize,
+            columns: cols as usize,
+        }
     }
     /// 目的：喂一段 PTY 输出字节（vte 解析进栅格）。
     pub fn feed(&mut self, bytes: &[u8]) {
@@ -57,7 +77,10 @@ impl Emulator {
     pub fn resize(&mut self, rows: u16, cols: u16) {
         self.lines = rows as usize;
         self.columns = cols as usize;
-        self.term.resize(Size { lines: self.lines, columns: self.columns });
+        self.term.resize(Size {
+            lines: self.lines,
+            columns: self.columns,
+        });
     }
     /// 目的：取当前可见屏的文本快照与光标。
     pub fn snapshot(&self) -> Screen {
@@ -72,7 +95,10 @@ impl Emulator {
         }
         let cur = grid.cursor.point;
         Screen {
-            lines: rows.iter().map(|r| r.iter().collect::<String>().trim_end().to_string()).collect(),
+            lines: rows
+                .iter()
+                .map(|r| r.iter().collect::<String>().trim_end().to_string())
+                .collect(),
             cursor: (cur.column.0 as u16, cur.line.0 as u16),
             cols: self.columns as u16,
             rows: self.lines as u16,

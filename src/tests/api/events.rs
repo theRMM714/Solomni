@@ -59,13 +59,15 @@ fn wait_snapshot_wakes_on_push_instead_of_waiting_out_the_deadline() {
     let bus = crate::units::business::turn::turn::api::event_bus();
     // 无事件：到点回空，不干等满 deadline。
     let t0 = Instant::now();
-    let (lines, _h, _o) = bus.wait_snapshot(Some("w"), 0, Instant::now() + Duration::from_millis(120));
+    let (lines, _h, _o) =
+        bus.wait_snapshot(Some("w"), 0, Instant::now() + Duration::from_millis(120));
     assert!(lines.is_empty(), "没事件应回空");
     assert!(t0.elapsed() < Duration::from_secs(2), "到点即回");
 
     // 已有事件：立即回（不必等）。
     let seq = bus.seed_for_test("w");
-    let (lines, head, _o) = bus.wait_snapshot(Some("w"), 0, Instant::now() + Duration::from_secs(5));
+    let (lines, head, _o) =
+        bus.wait_snapshot(Some("w"), 0, Instant::now() + Duration::from_secs(5));
     assert!(!lines.is_empty() && head >= seq, "已有事件立即回");
 
     // 通知唤醒：另一线程稍后 push，wait_snapshot 远早于 10s deadline 返回（不是干等到点）。
@@ -75,7 +77,8 @@ fn wait_snapshot_wakes_on_push_instead_of_waiting_out_the_deadline() {
         bus2.seed_for_test("w")
     });
     let start = Instant::now();
-    let (lines, _h, _o) = bus.wait_snapshot(Some("w"), seq, Instant::now() + Duration::from_secs(10));
+    let (lines, _h, _o) =
+        bus.wait_snapshot(Some("w"), seq, Instant::now() + Duration::from_secs(10));
     let elapsed = start.elapsed();
     worker.join().expect("push 线程");
     assert!(!lines.is_empty(), "新 push 要被等到");

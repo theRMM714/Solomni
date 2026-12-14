@@ -14,8 +14,13 @@ fn terminal_opens_writes_reads_resizes_and_closes() {
     std::fs::create_dir_all(&dir).expect("临时目录");
     let book = ProcessBook::open(&dir);
     let svc = crate::entry::assembly::terminal(Arc::clone(&book));
-    let id = svc.open(&dir, PtySize { rows: 24, cols: 80 }, "test").expect("开终端");
-    assert!(svc.list().iter().any(|t| t.id == id && t.alive), "列里有它且活");
+    let id = svc
+        .open(&dir, PtySize { rows: 24, cols: 80 }, "test")
+        .expect("开终端");
+    assert!(
+        svc.list().iter().any(|t| t.id == id && t.alive),
+        "列里有它且活"
+    );
     svc.write(&id, b"echo TERM_OK\r\n").expect("写输入");
 
     let deadline = Instant::now() + Duration::from_secs(20);
@@ -23,7 +28,9 @@ fn terminal_opens_writes_reads_resizes_and_closes() {
     let mut acc: Vec<u8> = Vec::new();
     let mut responded = false;
     let seen = loop {
-        let chunk = svc.wait_output(&id, cursor, Instant::now() + Duration::from_millis(200)).expect("取输出");
+        let chunk = svc
+            .wait_output(&id, cursor, Instant::now() + Duration::from_millis(200))
+            .expect("取输出");
         acc.extend_from_slice(&chunk.bytes);
         cursor = chunk.head;
         let text = String::from_utf8_lossy(&acc).to_string();
@@ -32,15 +39,39 @@ fn terminal_opens_writes_reads_resizes_and_closes() {
             let _ = svc.write(&id, b"\x1b[1;1R");
             responded = true;
         }
-        if text.contains("TERM_OK") { break true; }
-        if Instant::now() >= deadline { break false; }
+        if text.contains("TERM_OK") {
+            break true;
+        }
+        if Instant::now() >= deadline {
+            break false;
+        }
     };
-    assert!(seen, "终端应回声 TERM_OK：{}", String::from_utf8_lossy(&acc));
+    assert!(
+        seen,
+        "终端应回声 TERM_OK：{}",
+        String::from_utf8_lossy(&acc)
+    );
 
-    svc.resize(&id, PtySize { rows: 30, cols: 100 }).expect("resize");
-    assert!(svc.list().iter().any(|t| t.id == id && t.cols == 100 && t.rows == 30), "resize 反映到视图");
+    svc.resize(
+        &id,
+        PtySize {
+            rows: 30,
+            cols: 100,
+        },
+    )
+    .expect("resize");
+    assert!(
+        svc.list()
+            .iter()
+            .any(|t| t.id == id && t.cols == 100 && t.rows == 30),
+        "resize 反映到视图"
+    );
     let scr = svc.screen(&id).expect("屏幕快照");
-    assert!(scr.lines.iter().any(|l| l.contains("TERM_OK")), "VT 屏幕模型应含 TERM_OK：{:?}", scr.lines);
+    assert!(
+        scr.lines.iter().any(|l| l.contains("TERM_OK")),
+        "VT 屏幕模型应含 TERM_OK：{:?}",
+        scr.lines
+    );
     svc.close(&id).expect("关");
     assert!(!svc.list().iter().any(|t| t.id == id), "关后出列");
     svc.close_all();
@@ -53,7 +84,10 @@ fn unknown_terminal_is_reported_not_panicked() {
     std::fs::create_dir_all(&dir).expect("临时目录");
     let svc = crate::entry::assembly::terminal(ProcessBook::open(&dir));
     assert!(svc.write("nope", b"x").is_err(), "未知终端如实报错");
-    assert!(svc.wait_output("nope", 0, Instant::now() + Duration::from_millis(50)).is_err());
+    assert!(
+        svc.wait_output("nope", 0, Instant::now() + Duration::from_millis(50))
+            .is_err()
+    );
     assert!(svc.close("nope").is_ok(), "关未知终端幂等");
     assert!(svc.list().is_empty());
     let _ = std::fs::remove_dir_all(&dir);

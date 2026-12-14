@@ -41,12 +41,20 @@ pub fn open(
 ) -> Result<Pty, String> {
     let system = native_pty_system();
     let pair = system
-        .openpty(PtySize { rows: size.rows, cols: size.cols, pixel_width: 0, pixel_height: 0 })
+        .openpty(PtySize {
+            rows: size.rows,
+            cols: size.cols,
+            pixel_width: 0,
+            pixel_height: 0,
+        })
         .map_err(|e| format!("开 PTY 失败：{e}"))?;
     let mut cmd = CommandBuilder::new(program);
     cmd.args(args);
     cmd.cwd(cwd);
-    let child = pair.slave.spawn_command(cmd).map_err(|e| format!("起 PTY 子进程失败：{e}"))?;
+    let child = pair
+        .slave
+        .spawn_command(cmd)
+        .map_err(|e| format!("起 PTY 子进程失败：{e}"))?;
     // slave 端交给子进程后即丢：本端只留 master，子进程退出时 master 才读得到 EOF。
     drop(pair.slave);
     let pid = child.process_id().unwrap_or(0);
@@ -60,12 +68,20 @@ pub fn open(
         created: None,
         guard_note: Some("PTY master 关闭即终止子进程（父死子亡由 PTY 语义兜）".to_string()),
     });
-    Ok(Pty { child, master: pair.master, writer, pid, book })
+    Ok(Pty {
+        child,
+        master: pair.master,
+        writer,
+        pid,
+        book,
+    })
 }
 
 impl Pty {
     /// 目的：子进程 pid（台账与呈现用）。
-    pub fn pid(&self) -> u32 { self.pid }
+    pub fn pid(&self) -> u32 {
+        self.pid
+    }
     /// 目的：克隆一个 master 读端（交读线程抽输出）；可多次克隆。
     pub fn take_reader(&self) -> Result<Box<dyn Read + Send>, String> {
         self.master.try_clone_reader().map_err(|e| e.to_string())
@@ -78,7 +94,12 @@ impl Pty {
     /// 目的：按新行列 resize（前端 fit 后通知）。
     pub fn resize(&self, size: Size) -> Result<(), String> {
         self.master
-            .resize(PtySize { rows: size.rows, cols: size.cols, pixel_width: 0, pixel_height: 0 })
+            .resize(PtySize {
+                rows: size.rows,
+                cols: size.cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
             .map_err(|e| e.to_string())
     }
     /// 目的：非阻塞探活——退了给退出码，还在给 None。
@@ -112,12 +133,25 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("临时目录");
         let book = ProcessBook::open(&dir);
         let (program, args): (PathBuf, Vec<OsString>) = if std::env::consts::OS == "windows" {
-            (PathBuf::from("cmd.exe"), vec![OsString::from("/C"), OsString::from("echo PTY_OK")])
+            (
+                PathBuf::from("cmd.exe"),
+                vec![OsString::from("/C"), OsString::from("echo PTY_OK")],
+            )
         } else {
-            (PathBuf::from("/bin/sh"), vec![OsString::from("-c"), OsString::from("echo PTY_OK")])
+            (
+                PathBuf::from("/bin/sh"),
+                vec![OsString::from("-c"), OsString::from("echo PTY_OK")],
+            )
         };
-        let mut pty = open(&program, &args, &dir, Size { rows: 24, cols: 80 }, Arc::clone(&book), "test")
-            .expect("开 PTY");
+        let mut pty = open(
+            &program,
+            &args,
+            &dir,
+            Size { rows: 24, cols: 80 },
+            Arc::clone(&book),
+            "test",
+        )
+        .expect("开 PTY");
         assert!(pty.pid() > 0, "要有 pid");
         assert!(book.list().iter().any(|e| e.purpose == "terminal"), "入账");
         let mut reader = pty.take_reader().expect("读端");
@@ -128,25 +162,41 @@ mod tests {
             loop {
                 match reader.read(&mut chunk) {
                     Ok(0) | Err(_) => break,
-                    Ok(n) => out2.lock().unwrap_or_else(|e| e.into_inner()).extend_from_slice(&chunk[..n]),
+                    Ok(n) => out2
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .extend_from_slice(&chunk[..n]),
                 }
             }
         });
         let deadline = Instant::now() + Duration::from_secs(15);
         let mut responded = false;
         let seen = loop {
-            let text = String::from_utf8_lossy(&out.lock().unwrap_or_else(|e| e.into_inner())).to_string();
+            let text =
+                String::from_utf8_lossy(&out.lock().unwrap_or_else(|e| e.into_inner())).to_string();
             // ConPTY 启动问光标位置（ESC[6n）；真终端（xterm.js/alacritty）自动答，测试模拟答 ESC[1;1R 才继续吐输出。
             if !responded && text.contains("\u{1b}[6n") {
                 let _ = pty.write(b"\x1b[1;1R");
                 responded = true;
             }
-            if text.contains("PTY_OK") { break true; }
-            if Instant::now() >= deadline { break false; }
+            if text.contains("PTY_OK") {
+                break true;
+            }
+            if Instant::now() >= deadline {
+                break false;
+            }
             std::thread::sleep(Duration::from_millis(50));
         };
-        assert!(seen, "PTY 应回声 PTY_OK：{}", String::from_utf8_lossy(&out.lock().unwrap_or_else(|e| e.into_inner())));
-        pty.resize(Size { rows: 30, cols: 100 }).expect("resize");
+        assert!(
+            seen,
+            "PTY 应回声 PTY_OK：{}",
+            String::from_utf8_lossy(&out.lock().unwrap_or_else(|e| e.into_inner()))
+        );
+        pty.resize(Size {
+            rows: 30,
+            cols: 100,
+        })
+        .expect("resize");
         pty.kill().expect("kill");
         drop(pty);
         let _ = reader_thread.join();

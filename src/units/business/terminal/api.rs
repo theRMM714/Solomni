@@ -45,7 +45,12 @@ pub trait TerminalOps: Send + Sync {
     /// 目的：当前托管的终端清单。
     fn list(&self) -> Vec<TerminalInfo>;
     /// 目的：阻塞等待 since 之后的新输出，最多到 deadline；有新字节由通知立即唤醒。
-    fn wait_output(&self, id: &str, since: u64, deadline: std::time::Instant) -> Result<OutputChunk, String>;
+    fn wait_output(
+        &self,
+        id: &str,
+        since: u64,
+        deadline: std::time::Instant,
+    ) -> Result<OutputChunk, String>;
     /// 目的：取服务端 VT 屏幕快照（TUI 窗格 / 桌面 / 回放用；Web 用 xterm.js 自模拟）。
     fn screen(&self, id: &str) -> Result<Screen, String>;
     /// 目的：停服时收掉所有终端（杀树）。
@@ -59,13 +64,28 @@ impl TerminalOps for NoTerminals {
     fn open(&self, _cwd: &std::path::Path, _size: PtySize, _owner: &str) -> Result<String, String> {
         Err("终端未接入".to_string())
     }
-    fn write(&self, _id: &str, _bytes: &[u8]) -> Result<(), String> { Err("终端未接入".to_string()) }
-    fn resize(&self, _id: &str, _size: PtySize) -> Result<(), String> { Err("终端未接入".to_string()) }
-    fn close(&self, _id: &str) -> Result<(), String> { Ok(()) }
-    fn list(&self) -> Vec<TerminalInfo> { Vec::new() }
-    fn wait_output(&self, _id: &str, _since: u64, _deadline: std::time::Instant) -> Result<OutputChunk, String> {
+    fn write(&self, _id: &str, _bytes: &[u8]) -> Result<(), String> {
         Err("终端未接入".to_string())
     }
-    fn screen(&self, _id: &str) -> Result<Screen, String> { Err("终端未接入".to_string()) }
+    fn resize(&self, _id: &str, _size: PtySize) -> Result<(), String> {
+        Err("终端未接入".to_string())
+    }
+    fn close(&self, _id: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn list(&self) -> Vec<TerminalInfo> {
+        Vec::new()
+    }
+    fn wait_output(
+        &self,
+        _id: &str,
+        _since: u64,
+        _deadline: std::time::Instant,
+    ) -> Result<OutputChunk, String> {
+        Err("终端未接入".to_string())
+    }
+    fn screen(&self, _id: &str) -> Result<Screen, String> {
+        Err("终端未接入".to_string())
+    }
     fn close_all(&self) {}
 }

@@ -4,7 +4,7 @@
 //! 联动：单元侧与守门进程经本面取；内核内部直接取 `detail` 下的机制。
 
 pub use crate::kernel::detail::process::{Done, Run, run_to_end, take_fence_prep};
-pub use crate::kernel::detail::procs::daemon::Daemon;
 pub use crate::kernel::detail::procs::ProcessBook;
+pub use crate::kernel::detail::procs::daemon::Daemon;
 pub use crate::kernel::detail::procs::pty::{Pty, Size as PtySize, open as open_pty};
 pub use crate::kernel::detail::procs::spawn::{Spawn, Stream, spawn};

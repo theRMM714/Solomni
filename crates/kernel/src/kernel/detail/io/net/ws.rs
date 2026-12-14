@@ -31,7 +31,9 @@ where
 {
     let std_listener = std::net::TcpListener::bind(("127.0.0.1", port))
         .map_err(|e| format!("绑不了 127.0.0.1:{port}（{purpose}）：{e}"))?;
-    std_listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+    std_listener
+        .set_nonblocking(true)
+        .map_err(|e| e.to_string())?;
     let port = std_listener.local_addr().map_err(|e| e.to_string())?.port();
     let stop = Arc::new(Notify::new());
     let closed = Arc::new(AtomicBool::new(false));
@@ -39,19 +41,37 @@ where
     let stop2 = Arc::clone(&stop);
     let closed2 = Arc::clone(&closed);
     let thread = std::thread::spawn(move || {
-        let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
+        let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        else {
+            return;
+        };
         rt.block_on(async move {
-            let listener = match TcpListener::from_std(std_listener) { Ok(l) => l, Err(_) => return };
+            let listener = match TcpListener::from_std(std_listener) {
+                Ok(l) => l,
+                Err(_) => return,
+            };
             loop {
-                if closed2.load(Ordering::Relaxed) { break; }
+                if closed2.load(Ordering::Relaxed) {
+                    break;
+                }
                 let accepted = tokio::select! {
                     r = listener.accept() => r,
                     _ = stop2.notified() => break,
                 };
-                let (stream, _peer) = match accepted { Ok(x) => x, Err(_) => continue };
+                let (stream, _peer) = match accepted {
+                    Ok(x) => x,
+                    Err(_) => continue,
+                };
                 let handler = Arc::clone(&handler);
                 let _ = std::thread::spawn(move || {
-                    let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
+                    let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                    else {
+                        return;
+                    };
                     rt.block_on(async move {
                         if let Ok(ws) = tokio_tungstenite::accept_async(stream).await {
                             handler(ws).await;
@@ -61,24 +81,37 @@ where
             }
         });
     });
-    Ok(WsLoopback { port, stop, closed, thread: Some(thread) })
+    Ok(WsLoopback {
+        port,
+        stop,
+        closed,
+        thread: Some(thread),
+    })
 }
 
 impl WsLoopback {
     /// 目的：实际监听端口（port = 0 时只有这里知道真值）。
-    pub fn port(&self) -> u16 { self.port }
+    pub fn port(&self) -> u16 {
+        self.port
+    }
     /// 目的：本机访问用的 ws 根地址（不带尾斜杠）。
-    pub fn url(&self) -> String { format!("ws://127.0.0.1:{}", self.port) }
+    pub fn url(&self) -> String {
+        format!("ws://127.0.0.1:{}", self.port)
+    }
     /// 目的：停 accept 循环并等工作线程退出（幂等）；已建连接的 handler 由呈现层自行收尾。
     pub fn stop(&mut self) {
         self.closed.store(true, Ordering::Relaxed);
         self.stop.notify_waiters();
-        if let Some(t) = self.thread.take() { let _ = t.join(); }
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
     }
 }
 
 impl Drop for WsLoopback {
-    fn drop(&mut self) { self.stop(); }
+    fn drop(&mut self) {
+        self.stop();
+    }
 }
 
 #[cfg(test)]
@@ -93,16 +126,21 @@ mod tests {
         let mut server = serve(0, "test", |ws| async move {
             let (mut writer, mut reader) = ws.split();
             while let Some(Ok(msg)) = reader.next().await {
-                if msg.is_close() { break; }
-                if (msg.is_text() || msg.is_binary()) && writer.send(msg).await.is_err() { break; }
+                if msg.is_close() {
+                    break;
+                }
+                if (msg.is_text() || msg.is_binary()) && writer.send(msg).await.is_err() {
+                    break;
+                }
             }
-        }).expect("起 WS 服务");
+        })
+        .expect("起 WS 服务");
         let port = server.port();
         assert!(port > 0, "0 端口要换成真端口");
         let stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("连上回环");
-        let (mut client, _resp) = tokio_tungstenite::tungstenite::client(
-            format!("ws://127.0.0.1:{port}/"), stream,
-        ).expect("客户端握手");
+        let (mut client, _resp) =
+            tokio_tungstenite::tungstenite::client(format!("ws://127.0.0.1:{port}/"), stream)
+                .expect("客户端握手");
         client.send(Message::text("你好")).expect("发文本");
         let echo = client.read().expect("读回声");
         assert_eq!(echo.into_text().expect("文本"), "你好", "全双工回声");

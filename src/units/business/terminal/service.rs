@@ -9,8 +9,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Instant;
 
-use crate::kernel::api::process::{Pty, PtySize, open_pty};
 use crate::kernel::api::process::ProcessBook;
+use crate::kernel::api::process::{Pty, PtySize, open_pty};
 use crate::units::business::terminal::api::{OutputChunk, TerminalInfo, TerminalOps};
 use crate::units::business::terminal::domain::shell;
 use crate::units::business::terminal::emulator::{Emulator, Screen};
@@ -18,14 +18,30 @@ use crate::units::business::terminal::emulator::{Emulator, Screen};
 /// 目的：输出缓冲上限（字节）——本机交互足够，防无界增长；裁掉的最老序号给调用方重对齐。
 const OUT_MAX: usize = 1 << 20;
 
-struct Buf { bytes: Vec<u8>, base: u64, head: u64, eof: bool }
+struct Buf {
+    bytes: Vec<u8>,
+    base: u64,
+    head: u64,
+    eof: bool,
+}
 
 /// 目的：一个终端的输出环形缓冲 + 通知（字节序号 = 累计偏移，与事件台同一套裁剪/重对齐语义）。
-struct OutputBuffer { inner: Mutex<Buf>, wake: Condvar }
+struct OutputBuffer {
+    inner: Mutex<Buf>,
+    wake: Condvar,
+}
 
 impl OutputBuffer {
     fn new() -> Self {
-        Self { inner: Mutex::new(Buf { bytes: Vec::new(), base: 0, head: 0, eof: false }), wake: Condvar::new() }
+        Self {
+            inner: Mutex::new(Buf {
+                bytes: Vec::new(),
+                base: 0,
+                head: 0,
+                eof: false,
+            }),
+            wake: Condvar::new(),
+        }
     }
     fn append(&self, chunk: &[u8]) {
         let mut b = self.inner.lock().unwrap_or_else(|e| e.into_inner());
@@ -43,8 +59,17 @@ impl OutputBuffer {
         self.wake.notify_all();
     }
     fn snapshot(b: &Buf, since: u64) -> OutputChunk {
-        let bytes = if since < b.base { Vec::new() } else { b.bytes[(since - b.base) as usize..].to_vec() };
-        OutputChunk { bytes, head: b.head, oldest: b.base, eof: b.eof }
+        let bytes = if since < b.base {
+            Vec::new()
+        } else {
+            b.bytes[(since - b.base) as usize..].to_vec()
+        };
+        OutputChunk {
+            bytes,
+            head: b.head,
+            oldest: b.base,
+            eof: b.eof,
+        }
     }
     fn wait(&self, since: u64, deadline: Instant) -> OutputChunk {
         let mut b = self.inner.lock().unwrap_or_else(|e| e.into_inner());
@@ -53,7 +78,10 @@ impl OutputBuffer {
                 return Self::snapshot(&b, since);
             }
             let left = deadline.saturating_duration_since(Instant::now());
-            let (g, _) = self.wake.wait_timeout(b, left).unwrap_or_else(|e| e.into_inner());
+            let (g, _) = self
+                .wake
+                .wait_timeout(b, left)
+                .unwrap_or_else(|e| e.into_inner());
             b = g;
         }
     }
@@ -80,10 +108,18 @@ pub struct TerminalService {
 impl TerminalService {
     /// 目的：造一个空管理器（台账用于 PTY 入账）。
     pub fn new(book: Arc<ProcessBook>) -> Self {
-        Self { book, inner: Mutex::new(HashMap::new()), next_id: AtomicU64::new(1) }
+        Self {
+            book,
+            inner: Mutex::new(HashMap::new()),
+            next_id: AtomicU64::new(1),
+        }
     }
     fn get(&self, id: &str) -> Result<Arc<Terminal>, String> {
-        self.inner.lock().unwrap_or_else(|e| e.into_inner()).get(id).cloned()
+        self.inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(id)
+            .cloned()
             .ok_or_else(|| format!("没有这个终端：{id}"))
     }
 }
@@ -109,26 +145,53 @@ impl TerminalOps for TerminalService {
             let mut chunk = [0u8; 8192];
             loop {
                 match reader.read(&mut chunk) {
-                    Ok(0) | Err(_) => { t.alive.store(false, Ordering::Relaxed); t.out.mark_eof(); break; }
-                    Ok(n) => { t.out.append(&chunk[..n]); t.emu.lock().unwrap_or_else(|e| e.into_inner()).feed(&chunk[..n]); }
+                    Ok(0) | Err(_) => {
+                        t.alive.store(false, Ordering::Relaxed);
+                        t.out.mark_eof();
+                        break;
+                    }
+                    Ok(n) => {
+                        t.out.append(&chunk[..n]);
+                        t.emu
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .feed(&chunk[..n]);
+                    }
                 }
             }
         });
-        self.inner.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone(), term);
+        self.inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id.clone(), term);
         Ok(id)
     }
     fn write(&self, id: &str, bytes: &[u8]) -> Result<(), String> {
-        self.get(id)?.pty.lock().unwrap_or_else(|e| e.into_inner()).write(bytes)
+        self.get(id)?
+            .pty
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .write(bytes)
     }
     fn resize(&self, id: &str, size: PtySize) -> Result<(), String> {
         let t = self.get(id)?;
-        t.pty.lock().unwrap_or_else(|e| e.into_inner()).resize(size)?;
-        t.emu.lock().unwrap_or_else(|e| e.into_inner()).resize(size.rows, size.cols);
+        t.pty
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .resize(size)?;
+        t.emu
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .resize(size.rows, size.cols);
         *t.size.lock().unwrap_or_else(|e| e.into_inner()) = size;
         Ok(())
     }
     fn close(&self, id: &str) -> Result<(), String> {
-        let t = self.inner.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+        let t = self
+            .inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(id);
         if let Some(t) = t {
             t.alive.store(false, Ordering::Relaxed);
             let _ = t.pty.lock().unwrap_or_else(|e| e.into_inner()).kill();
@@ -138,14 +201,21 @@ impl TerminalOps for TerminalService {
     }
     fn list(&self) -> Vec<TerminalInfo> {
         let map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        let mut v: Vec<TerminalInfo> = map.iter().map(|(id, t)| {
-            let size = *t.size.lock().unwrap_or_else(|e| e.into_inner());
-            TerminalInfo {
-                id: id.clone(), cwd: t.cwd.clone(), owner: t.owner.clone(),
-                pid: t.pty.lock().unwrap_or_else(|e| e.into_inner()).pid(),
-                alive: t.alive.load(Ordering::Relaxed), cols: size.cols, rows: size.rows,
-            }
-        }).collect();
+        let mut v: Vec<TerminalInfo> = map
+            .iter()
+            .map(|(id, t)| {
+                let size = *t.size.lock().unwrap_or_else(|e| e.into_inner());
+                TerminalInfo {
+                    id: id.clone(),
+                    cwd: t.cwd.clone(),
+                    owner: t.owner.clone(),
+                    pid: t.pty.lock().unwrap_or_else(|e| e.into_inner()).pid(),
+                    alive: t.alive.load(Ordering::Relaxed),
+                    cols: size.cols,
+                    rows: size.rows,
+                }
+            })
+            .collect();
         v.sort_by(|a, b| a.id.cmp(&b.id));
         v
     }
@@ -153,7 +223,12 @@ impl TerminalOps for TerminalService {
         Ok(self.get(id)?.out.wait(since, deadline))
     }
     fn screen(&self, id: &str) -> Result<Screen, String> {
-        Ok(self.get(id)?.emu.lock().unwrap_or_else(|e| e.into_inner()).snapshot())
+        Ok(self
+            .get(id)?
+            .emu
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .snapshot())
     }
     fn close_all(&self) {
         let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
