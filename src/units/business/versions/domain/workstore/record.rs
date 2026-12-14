@@ -188,6 +188,11 @@ pub enum Pending {
         /// 目的：目标提交号。
         target: Option<u64>,
     },
+    /// 目的：只快进主线到一条已存在的会话分支提交（不新造主线提交，也不丢分支提交）。
+    FastForward {
+        /// 目的：主线要快进到的分支提交。
+        commit: Box<Commit>,
+    },
     /// 目的：丢弃 keep 之外的提交，并让主副本与列出的沙箱一起落到 keep。
     Discard {
         /// 目的：要保留的提交点。

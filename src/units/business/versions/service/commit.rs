@@ -800,6 +800,7 @@ impl VersionService {
                     base: work_id,
                     tree: mine.clone(),
                     resolved: BTreeSet::new(),
+                    rebase: None,
                 },
             )?;
             return Ok(PushReport {
@@ -884,6 +885,7 @@ impl VersionService {
                 base: Some(id),
                 tree: plan.tree.clone(),
                 resolved: BTreeSet::new(),
+                rebase: None,
             },
         )?;
         Ok(PushReport {

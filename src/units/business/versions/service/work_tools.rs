@@ -167,8 +167,9 @@ impl WorkHandler {
         if !self.scope.may_commit() {
             return outcome(false, "推送被拒：当前会话没有共享区提交权限".to_string());
         }
+        let _ = args;
         let req = dw::PushRequest {
-            message: dw::str_arg(args, "message").unwrap_or_default(),
+            message: String::new(),
             time: crate::kernel::api::procs::unix_seconds(),
             line,
         };

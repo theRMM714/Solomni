@@ -13,7 +13,7 @@
 | `src/units/business/versions/ports.rs` | 出站端口：`WorkStore`（流式资产原语 + 按 `.workignore` 剪枝的清单 `list_visible` + 版本库小文本读 `read_text` / 写 `write_text` + 跨根复制 + 内容寻址对象 + 提交记录 + 拉取基线 + 暂存区 + 待恢复事务 + 提交号 + 跨进程锁；提交与对象只增不删） |
 | `src/units/business/versions/service.rs` | 门面与底座：`WorkStore` 只在这里（R12）；`VersionService` 的构造、实例级 gate、树回溯、恢复事务、提交号预留、待恢复事务、外部工作区冲突核校，以及跨会话写闸 `shared_guard`（锁文件路径问 `Workspace`） |
 | `src/units/business/versions/service/facade.rs` | `Versions` 的唯一 trait 实现：逐条转发到同级子模块（Rust 不允许 trait impl 分块） |
-| `src/units/business/versions/service/branch_push.rs` | 会话分支推送族：`plan_merge_resolved` 按暂存区显式点过的冲突路径覆盖手动解决结果；`work_push_branch` 把 `heads/<session>` 的净改动按分叉点合并进 `main`、落主线提交、快进会话分支并把暂存区重置到新主线提交 |
+| `src/units/business/versions/service/branch_push.rs` | 会话分支推送族：`work_push_branch` 把 `heads/<session>` 的提交逐条 rebase 到 `main`，冲突时写 `Stage.rebase` 并把工作副本切到合并态，`work_add` 冲突路径后继续；完成后用 `Pending::FastForward` 快进 main 与分支并重置暂存 |
 | `src/units/business/versions/service/commit.rs` | 提交族：`commit_locked` 的旧线分派与对象落盘、`refs/heads/<session>`（会话分支）与旧 `refs/agents/<agent>` / `saves` 的读写、归档点、树铺设、归档清理、存档提交与用户提交；旧 `work_push` / `plan_push` 仍保留给旧 API 测试 |
 | `src/units/business/versions/service/diff.rs` | 差异族：`work_diff` 取两侧树（工作线头 / 指定提交 / 沙箱扫描）、按对象与沙箱文件取文本、组装 `DiffReport` |
 | `src/units/business/versions/service/sync.rs` | 同步族：pull、沙箱采纳、双向同步、共享工作树自动提交（`work_auto_commit`）、导入根、跟踪同步 |
@@ -30,11 +30,11 @@
 | `src/units/business/versions/domain/asset.rs` | 通用资产纯逻辑：分块扫描（指纹 / 大小 / NUL 与 UTF-8 判定 / 受限预览）、`FileVersion`、扩展名媒体类型提示与单文件上限 |
 | `src/units/business/versions/domain/work_tools.rs` | 成员侧工作工具的回执渲染纯逻辑：工具名清单（`is_work_tool`）、拉取 / 提交 / 推送 / 同步 / 状态 / 过滤名单 / 三方视图 / 差异 / 解决 / 回退 / 备份恢复的回执文本 |
 | `src/units/business/versions/domain/workstore.rs` | 版本化工作区纯逻辑的入口：`record` / `path` / `merge` / `resolve` / `status` / `diff` / `reset` 七个职责子模块与内联单测 `tests` 的声明，并向 `api.rs` / `service` 重导出同一个调用面 |
-| `src/units/business/versions/domain/workstore/record.rs` | 版本库记录形态：`Index` / `Tree` / `Change` / `Commit` / `Ref` 与待提交 |
+| `src/units/business/versions/domain/workstore/record.rs` | 版本库记录形态：`Index` / `Tree` / `Change` / `Commit` / `Ref` 与待提交（含 `Pending::FastForward`） |
 | `src/units/business/versions/domain/workstore/path.rs` | 路径纯逻辑：相对路径清理、批量校验、拼接、展开与丢失条目判定 |
-| `src/units/business/versions/domain/workstore/merge.rs` | 三方比较与冲突：`Conflict` / `PullVerdict` / `Unchanged` / `CommitPlan`、`plan_commit` / `pull_verdict` |
+| `src/units/business/versions/domain/workstore/merge.rs` | 三方比较与冲突：`Conflict` / `PullVerdict` / `Unchanged` / `CommitPlan`、`plan_commit` / `pull_verdict` / `plan_merge` / `merge_attempt` |
 | `src/units/business/versions/domain/workstore/resolve.rs` | 版本预览与解决判定：`VersionView` 族、`local_take_verdict`、备份与丢失报告 |
-| `src/units/business/versions/domain/workstore/status.rs` | 状态与回执：`StatusState` / `status_of`、拉取 / 提交 / 同步 / 状态报告 |
+| `src/units/business/versions/domain/workstore/status.rs` | 状态与回执：`StatusState` / `status_of`、暂存 `Stage` 与 rebase 暂停态 `RebaseState`、拉取 / 提交 / 同步 / 状态报告 |
 | `src/units/business/versions/domain/workstore/diff.rs` | 文本差异的形状与内容来源：单文件上限与 `DiffRequest` / `DiffReport` 形态；Myers 行级算法与 hunk 归并在 `workbench` 共用 |
 | `src/units/business/versions/domain/workstore/reset.rs` | 回退请求与报告形态：`ResetRequest` / `ResetReport` |
 | `src/units/business/versions/domain/workstore/tests.rs` | workstore 纯逻辑单测：路径清理、提交规则、拉取不覆盖本地、解决判定、丢失与备份 |

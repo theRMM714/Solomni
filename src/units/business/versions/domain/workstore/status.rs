@@ -175,6 +175,30 @@ pub struct Stage {
     /// 目的：本次显式 `work_add` 点过的路径（含内容未变与暂存删除），供推送冲突按手动解决结果覆盖。
     #[serde(default)]
     pub resolved: BTreeSet<String>,
+    /// 目的：本会话正在进行的逐提交 rebase 冲突状态；None = 没有暂停中的 rebase。
+    #[serde(default)]
+    pub rebase: Option<RebaseState>,
+}
+
+/// 目的：逐提交 rebase 的暂停状态——已重放的会话分支前缀与还要重放的原始提交。
+/// 约束：`remaining` 按从旧到新排列，第一个是当前产生冲突、待手动解决的提交。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RebaseState {
+    /// 目的：已经重放成功的分支前缀（当前提交的新父）。
+    #[serde(default)]
+    pub new_head: Option<u64>,
+    /// 目的：暂停前的会话分支头；分支引用在完成前保持指向它。
+    #[serde(default)]
+    pub original_head: Option<u64>,
+    /// 目的：暂停时 main 的头；期间 main 前进则该状态失效。
+    #[serde(default)]
+    pub main: Option<u64>,
+    /// 目的：还要重放的原始提交（从旧到新，包含当前冲突提交）。
+    #[serde(default)]
+    pub remaining: Vec<u64>,
+    /// 目的：当前提交的冲突路径集合；rebase 期间 `work_add` 只接受这些路径。
+    #[serde(default)]
+    pub conflicts: BTreeSet<String>,
 }
 
 /// 目的：一次暂存的回执：新加入 / 内容更新的路径与暂存删除的路径。

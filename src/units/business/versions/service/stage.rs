@@ -56,13 +56,32 @@ impl VersionService {
         self.ensure_branch_checked_out(&store, &sandbox, session)?;
         let (head, base) = self.branch_tree(&store, session)?;
         let mut stage = match self.store.read_stage(&store, session)? {
+            Some(s) if s.rebase.is_some() => s,
             Some(s) if s.base == head => s,
             _ => Stage {
                 base: head,
                 tree: base.clone(),
                 resolved: BTreeSet::new(),
+                rebase: None,
             },
         };
+        if let Some(rebase) = &stage.rebase {
+            for raw in paths {
+                let rel = clean_rel(raw)?;
+                if !rebase.conflicts.contains(&rel) {
+                    return Err(format!(
+                        "rebase 冲突解决中，只能暂存冲突路径：{}（当前冲突：{}）",
+                        rel,
+                        rebase
+                            .conflicts
+                            .iter()
+                            .cloned()
+                            .collect::<Vec<_>>()
+                            .join("、")
+                    ));
+                }
+            }
+        }
         let visible: BTreeSet<String> = self.sandbox_files(&store, &sandbox)?.into_iter().collect();
         let all: BTreeSet<String> = self.store.list(&sandbox)?.into_iter().collect();
         let mut staged = BTreeSet::new();
@@ -196,6 +215,11 @@ impl VersionService {
         let Some(stage) = self.store.read_stage(&store, session)? else {
             return Err("没有暂存的改动：先用 work_add 暂存文件".to_string());
         };
+        if stage.rebase.is_some() {
+            return Err(
+                "rebase 冲突解决中：先用 work_add 暂存冲突路径，再 work_push 继续".to_string(),
+            );
+        }
         if stage.base != head {
             return Err("暂存区基于旧提交：请重新 work_add 后再提交".to_string());
         }
@@ -269,6 +293,7 @@ impl VersionService {
                 base: new_head,
                 tree: new_tree,
                 resolved: BTreeSet::new(),
+                rebase: None,
             },
         )?;
         Ok(CommitReport { id, changes })

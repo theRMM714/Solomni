@@ -118,10 +118,16 @@ pub(crate) fn work_push_conflict_stays_clean_until_agent_stages_the_resolution()
         .unwrap();
     ws.work_commit_staged("w", "a", "w", &commit_req(&[], &[], "mine", 2))
         .unwrap();
+    // 冲突提交之后还有一条提交：解决后应继续重放它。
+    store.write_under(&sb, "later.txt", b"later").unwrap();
+    ws.work_add("w", "a", "w", &["later.txt".to_string()])
+        .unwrap();
+    ws.work_commit_staged("w", "a", "w", &commit_req(&[], &[], "后一条", 3))
+        .unwrap();
 
     // main 在分叉点之后继续前进，同一路径变成冲突。
     let main = ws
-        .work_commit_user("w", "note.md", b"theirs", 3, 0)
+        .work_commit_user("w", "note.md", b"theirs", 4, 0)
         .unwrap();
     assert!(main > base);
     let err = ws
@@ -131,8 +137,8 @@ pub(crate) fn work_push_conflict_stays_clean_until_agent_stages_the_resolution()
             "w",
             &crate::units::business::versions::api::PushRequest {
                 message: "推送".to_string(),
-                time: 4,
-                line: 4,
+                time: 5,
+                line: 5,
             },
         )
         .unwrap_err();
@@ -152,8 +158,8 @@ pub(crate) fn work_push_conflict_stays_clean_until_agent_stages_the_resolution()
             "w",
             &crate::units::business::versions::api::PushRequest {
                 message: "解决冲突并推送".to_string(),
-                time: 5,
-                line: 5,
+                time: 6,
+                line: 6,
             },
         )
         .unwrap();
@@ -163,4 +169,82 @@ pub(crate) fn work_push_conflict_stays_clean_until_agent_stages_the_resolution()
         store.read_under(&shared, "note.md").unwrap().as_deref(),
         Some(&b"resolved"[..])
     );
+    let final_detail = ws.work_commit_view("w", commit).unwrap();
+    assert_eq!(final_detail.message, "后一条", "冲突解决后继续重放后续提交");
+    let first = ws
+        .work_commit_view("w", final_detail.parent.expect("应有重放后的冲突提交"))
+        .unwrap();
+    assert_eq!(first.message, "mine");
+    assert_eq!(
+        store.read_under(&shared, "later.txt").unwrap().as_deref(),
+        Some(&b"later"[..]),
+        "后续提交的内容应进入主线"
+    );
+}
+/// 目的：会话分支落后 main 时逐提交 rebase 到 main，成功后主线快进到分支头且旧提交仍可取。
+#[test]
+pub(crate) fn work_push_rebases_each_branch_commit_onto_main_and_keeps_old_commits() {
+    let (ws, _dirs, store) = work_ws();
+    ws.ensure_layout("w", &["a".to_string()]).unwrap();
+    let base = ws.work_commit_user("w", "base.txt", b"base", 1, 0).unwrap();
+    let sb = sandbox_of(&ws, "w", "a");
+    let shared = shared_of(&ws, "w");
+    ws.work_add("w", "a", "s", &["base.txt".to_string()])
+        .unwrap();
+    assert_eq!(
+        store.read_under(&sb, "base.txt").unwrap().as_deref(),
+        Some(&b"base"[..])
+    );
+    store.write_under(&sb, "base.txt", b"one").unwrap();
+    ws.work_add("w", "a", "s", &["base.txt".to_string()])
+        .unwrap();
+    let c1 = ws
+        .work_commit_staged("w", "a", "s", &commit_req(&[], &[], "一", 2))
+        .unwrap()
+        .id;
+    store.write_under(&sb, "two.txt", b"two").unwrap();
+    ws.work_add("w", "a", "s", &["two.txt".to_string()])
+        .unwrap();
+    let c2 = ws
+        .work_commit_staged("w", "a", "s", &commit_req(&[], &[], "二", 3))
+        .unwrap()
+        .id;
+    let main = ws.work_commit_user("w", "main.txt", b"main", 4, 0).unwrap();
+    let pushed = ws
+        .work_push_branch(
+            "w",
+            "a",
+            "s",
+            &crate::units::business::versions::api::PushRequest {
+                message: "推送".to_string(),
+                time: 5,
+                line: 5,
+            },
+        )
+        .unwrap();
+    let final_id = pushed.commit.expect("应快进主线到分支头");
+    assert_ne!(final_id, c2, "rebase 后提交号应新建");
+    let final_detail = ws.work_commit_view("w", final_id).unwrap();
+    assert_eq!(final_detail.message, "二");
+    let first_id = final_detail.parent.expect("第二条提交应有父提交");
+    assert_ne!(first_id, c2, "父提交应是 rebase 后的第一条，不是原分支头");
+    let first_detail = ws.work_commit_view("w", first_id).unwrap();
+    assert_eq!(first_detail.message, "一");
+    assert_eq!(
+        first_detail.parent,
+        Some(main),
+        "rebase 后的第一条提交应接在 main 上"
+    );
+    assert_eq!(ws.work_head("w").unwrap(), Some(final_id));
+    assert!(ws.work_commit_view("w", c1).is_ok(), "旧分支提交仍保留");
+    assert!(ws.work_commit_view("w", c2).is_ok(), "旧分支提交仍保留");
+    assert_eq!(
+        store.read_under(&shared, "base.txt").unwrap().as_deref(),
+        Some(&b"one"[..])
+    );
+    assert_eq!(
+        store.read_under(&shared, "two.txt").unwrap().as_deref(),
+        Some(&b"two"[..])
+    );
+    assert!(base < main);
 }

@@ -397,6 +397,24 @@ impl VersionService {
 
     /// 目的：把一条待恢复提交幂等地应用到它该去的地方——主线写共享区并推进 head，存档线只写提交与存档线头。
     /// 约束：调用方已持有工作锁与跨进程锁；不删除 pending（由恢复方或收尾方删）。
+    /// 目的：把主线快进到一条会话分支提交：写提交、物化共享区、主线与分支引用一起前进。
+    /// 约束：由 pending 重放；重复调用幂等。
+    fn apply_fast_forward(
+        &self,
+        shared: &Path,
+        store: &Path,
+        commit: &Commit,
+    ) -> Result<(), String> {
+        self.store.write_commit(store, commit)?;
+        VersionService::materialize(self.store.as_ref(), shared, store, Some(commit.id))?;
+        self.set_line_head(
+            store,
+            &Self::branch_ref(&commit.session),
+            RefKind::Branch,
+            Some(commit.id),
+        )
+    }
+
     ///   存档线是沙箱快照，**绝不碰共享区、`refs/main` 与「从主副本拉过什么」的基线**。
     fn apply_commit_pending(
         &self,
@@ -489,6 +507,9 @@ impl VersionService {
                 index.as_ref(),
                 *line,
             )?,
+            Pending::FastForward { commit } => {
+                self.apply_fast_forward(shared, store, commit.as_ref())?;
+            }
             Pending::Restore { target } => {
                 VersionService::materialize(self.store.as_ref(), shared, store, *target)?
             }

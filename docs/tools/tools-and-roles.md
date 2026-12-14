@@ -203,7 +203,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
   - 规矩只在提示词册的 `path_rules` 里说一次（见 [prompts.md](../prompt/prompts.md)）。
   - 虚拟机档的 guest 写法由核心在**寻址前**译回宿主路径（`kernel::ports::PathCodec`），再过下面的允许根校验。
   - **翻译不改变安全边界**：越界、`..`、相对路径照样拒；拒绝时按本环境写法列出允许的根。
-  - 两档同一口径：版本化工作区的共享主副本对 agent 只读，发布到共享区走 `work_commit`（记进工作线）+ `work_push`；plain 工作区共享区就是可写工作树、内置文件工具直写（过写归属）；虚拟机档只是把同一个范围翻成 guest 写法再交给 guest helper。
+  - 两档同一口径：版本化工作区的共享主副本对 agent 只读，发布到共享区走 `work_commit`（记进会话分支）+ `work_push`；plain 工作区共享区就是可写工作树、内置文件工具直写（过写归属）；虚拟机档只是把同一个范围翻成 guest 写法再交给 guest helper。
 
 | 占位符 | 运行时替换为 | 可达范围 |
 | --- | --- | --- |
@@ -226,7 +226,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 - **编码**：内置 `read` / `write` 读严格 UTF-8（非法字节按替换字符呈现并如实标注——**本程序不猜编码**），写一律 UTF-8（`src/units/business/tools/detail/sys_io.rs`）；
 - 所有 `work_*` 工具（当前发放的 `work_add` / `work_commit` / `work_push` / `work_ignore` 与旧 API 处理器）按**字节**处理，图片、视频与其它二进制不走 UTF-8 假设。
 - 内容按块流式读写、不整份进上下文；单文件有上限（`MAX_ASSET_BYTES`，见 [workspace](../workspace/README.md)），超限提交 / 上传整次拒绝。
-- **二进制内容由模块工具或用户投喂产出**，内置 `write` 不是二进制通道；产出后先用 `work_add` 暂存、再用 `work_commit` 记进工作线并 `work_push` 发布。
+- **二进制内容由模块工具或用户投喂产出**，内置 `write` 不是二进制通道；产出后先用 `work_add` 暂存、再用 `work_commit` 记进会话分支并 `work_push` 发布。
 - **用户也能引用**：
   - 输入框里用 `@` 挑文件：`@work:相对路径` / `@sandbox:<agent>/相对路径`（**给人用**）。
   - 核心按**本环境的写法**渲染成绝对路径之后才进转录与上下文：本机档 = 宿主真实路径；虚拟机档 = guest 写法（同一座路径桥，模块工具在 guest 里直接能用）。
@@ -289,10 +289,10 @@ prompts/
 - **共享区是版本化工作区**：
 
 - 主副本 `work/` 对 agent 只读，agent 只写自己的沙箱（工作副本）。
-- 会话工具面当前发放四个核心自有工具：`work_add`（暂存）、`work_commit`（提交会话分支）、`work_push`（把分支合并进主线）、`work_ignore`（维护过滤名单）。旧同步 / 三方比较 / 本地回退 / 备份恢复工具的处理器与 API 仍在本单元，但不再由会话工具面发放。
+- 会话工具面当前发放四个核心自有工具：`work_add`（暂存）、`work_commit`（提交会话分支）、`work_push`（把会话分支逐提交 rebase 到主线）、`work_ignore`（维护过滤名单）。旧同步 / 三方比较 / 本地回退 / 备份恢复工具的处理器与 API 仍在本单元，但不再由会话工具面发放。
 - **`work_clone` 不是版本化工具**：它是内置快照工具（与 `read` / `write` 同一信任边界，宿主侧批量 IO），把共享工作树**忠实拷贝**（含 `node_modules` / `target` / `.venv` 等未跟踪依赖，读源不应用 `.workignore`）进私有沙箱 `.clone/<label>`，供 `shell` 就地跑测试——**不产生提交 / 基线 / refs**，共享区零改动。任何版本化席恒发（不需 `shared-write`，代理也有）；`plain` 档不发（无沙箱，shell 直接见共享区）。
 - 克隆前按源树大小预检磁盘：克隆后须至少保留 **15%** 余量，不足整次拒绝并提示用 `paths` 收窄；同卷支持写时复制（Linux `FICLONE` / macOS `clonefile` / Windows ReFS `FSCTL_DUPLICATE_EXTENTS_TO_FILE`）时走 CoW 快路径，否则回退全量拷贝（`crates/kernel/src/kernel/detail/cow.rs`）。`action=clean` 永久删除指定副本（**不进 GC、不可找回**）。`.clone` 已进 `.workignore` 种子，不污染 `work_status` / `work_commit`（细则见 [workspace](../workspace/README.md)）。
-- 冲突按文件级三方比较判定，**整体拒绝并逐条点名**，不做自动合并；`work_push` 冲突时 main 与会话分支都不动：把最终结果写进工作副本、用 `work_add` 暂存冲突路径，再重新 `work_push`，这些路径按暂存的手动解决结果覆盖；旧的 `take=local` / `take=upstream` 选边语义仍保留给命令行解决工具。删除型冲突（一边删、另一边改）同一口径，`work_pull` 不写这类文件（细则见 [workspace](../workspace/README.md) 与 [PRODUCT.md](../../PRODUCT.md)）。
+- 冲突按文件级三方比较判定，**整次暂停并逐条点名**，不做自动合并；`work_push` 逐提交重放时冲突：main 与会话分支都不动，工作副本切到当前冲突提交的合并态，把最终结果写进工作副本、只对冲突路径用 `work_add` 暂存，再重新 `work_push` 继续重放；解决期间 main 再前进则当前暂存失效并提示重新推送。旧 API 的 `take=local` / `take=upstream` 选边语义仍保留给命令行解决工具（细则见 [workspace](../workspace/README.md) 与 [PRODUCT.md](../../PRODUCT.md)）。
 - `take=local` 在本地与基线一致时拒绝、主副本提交变化时拒绝；它只推进基线、不写沙箱——本地缺失时主线没改过该路径可 `work_commit` 的 `deletes` 发布删除，主线改过就只能 `take=upstream` 或 `work_reset`；`take=upstream` 覆盖/删除前备份到 `lost/<agent>/@<来源>/<原路径>`（`work_resolve` / `work_reset` / 回档 / 删除 / 留档各有来源），`work_lost` 按当前 hash 恢复：清单报原路径与备份位置，`path` 两种写法都收，同一路径多份备份必须点名一份，恢复一律写回原路径。
 - 文本、图片、视频与其它二进制都按字节处理；`work_versions` 给 hash、大小与扩展名媒体类型提示，文本预览最多 16 KiB；单文件超过 64 MiB 时提交 / 上传明确拒绝。
 - 用户投喂是同一条提交路径里的**权威提交**（作者 = user）。

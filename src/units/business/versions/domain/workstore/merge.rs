@@ -234,6 +234,23 @@ pub struct MergePlan {
 ///   逐路径按 git 的规则判：有一边没动就直接取另一边，两边都动且结果不同 = 冲突。
 /// 返回：Ok(合并计划)；Err = 冲突清单（整次推送拒绝，逐条点名）。
 pub fn plan_merge(base: &Tree, mine: &Tree, theirs: &Tree) -> Result<MergePlan, Vec<ConflictAt>> {
+    let (tree, changes, conflicts) = merge_inner(base, mine, theirs);
+    if conflicts.is_empty() {
+        Ok(MergePlan { tree, changes })
+    } else {
+        Err(conflicts)
+    }
+}
+
+/// 目的：做出合并结果与冲突清单，供 rebase 冲突暂停时把工作副本铺成「我方冲突内容 + 干净合并路径」。
+/// 约束：冲突路径取 `mine`，不回写提交；是否接受结果由调用方按冲突清单决定。
+pub fn merge_attempt(base: &Tree, mine: &Tree, theirs: &Tree) -> (Tree, Vec<ConflictAt>) {
+    let (tree, _, conflicts) = merge_inner(base, mine, theirs);
+    (tree, conflicts)
+}
+
+/// 目的：三方合并的内部实现：整棵树、相对主线的改动与冲突清单一次算完。
+fn merge_inner(base: &Tree, mine: &Tree, theirs: &Tree) -> (Tree, Vec<Change>, Vec<ConflictAt>) {
     let mut paths: std::collections::BTreeSet<&String> = std::collections::BTreeSet::new();
     paths.extend(base.keys());
     paths.extend(mine.keys());
@@ -262,6 +279,14 @@ pub fn plan_merge(base: &Tree, mine: &Tree, theirs: &Tree) -> Result<MergePlan, 
                     _ => Conflict::BothModified,
                 },
             });
+            match m {
+                Some(hash) => {
+                    tree.insert(path.clone(), hash.to_string());
+                }
+                None => {
+                    tree.remove(path);
+                }
+            }
             continue;
         };
         match merged {
@@ -291,9 +316,5 @@ pub fn plan_merge(base: &Tree, mine: &Tree, theirs: &Tree) -> Result<MergePlan, 
             }
         }
     }
-    if conflicts.is_empty() {
-        Ok(MergePlan { tree, changes })
-    } else {
-        Err(conflicts)
-    }
+    (tree, changes, conflicts)
 }
