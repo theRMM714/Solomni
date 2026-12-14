@@ -129,7 +129,6 @@ impl VersionService {
                 depth: 0,
                 source: original.source,
                 line: CommitLine::Branch,
-                sources: original.sources.clone(),
             };
             self.store.write_commit(store, &commit)?;
             new_head = Some(id);

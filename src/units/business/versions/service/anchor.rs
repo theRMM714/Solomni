@@ -79,7 +79,6 @@ impl VersionService {
             depth: 0,
             source: Source::Tool,
             line: CommitLine::Branch,
-            sources: Vec::new(),
         };
         self.store.write_commit(&store, &commit)?;
         let stage = self.store.read_stage(&store, session)?.map(|mut stage| {

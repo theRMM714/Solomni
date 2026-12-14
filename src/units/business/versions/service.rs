@@ -4,12 +4,10 @@
 //! 联动：`api::Versions` 的唯一实现在 facade.rs，逐条转发到同级子模块；组合根注入工作台（问"在哪儿"）与落盘适配器。
 
 use crate::kernel::api::hash::content_hash;
-use crate::units::business::versions::api::{
-    Change, ChangeKind, FileVersion, MAX_ASSET_BYTES, VERSION_TEXT_LIMIT, media_hint,
-};
+use crate::units::business::versions::api::{Change, ChangeKind, MAX_ASSET_BYTES};
 use crate::units::business::versions::domain::workstore::{
     Commit, CommitLine, Conflict, ConflictAt, Pending, PendingIndex, Ref, RefKind, Source, Stage,
-    Tree, Unchanged, clean_rel, expand_paths, plan_merge, validate_paths,
+    Tree, clean_rel, expand_paths, plan_merge, validate_paths,
 };
 use crate::units::business::versions::ports::WorkStore;
 use crate::units::business::workbench::api::filter;
@@ -57,15 +55,6 @@ fn deltas_tree(base: &Tree, changes: &[Change], depth: u32) -> Option<Tree> {
     Some(tree)
 }
 
-/// 一次 status 里主副本路径清单的上限（超出如实标注截断，不假装列全）。
-#[allow(dead_code)]
-const MAX_STATUS_TREE: usize = 200;
-/// status 里附带的最近提交条数。
-#[allow(dead_code)]
-const RECENT_COMMITS: usize = 5;
-/// work_lost 一次最多列出的备份数（超出如实标注截断）。
-#[allow(dead_code)]
-const MAX_LOST: usize = 50;
 /// 提交历史一页的上限（界面分页；不让一次读把整段历史塞进内存）。
 const MAX_LOG_LIMIT: usize = 200;
 /// 一条提交详情里最多列出的改动条数（超出如实标注截断）。
@@ -147,33 +136,6 @@ impl VersionService {
     fn sandbox_files(&self, store: &Path, sandbox: &Path) -> Result<Vec<String>, String> {
         let rules = self.work_rules(store)?;
         self.store.list_visible(sandbox, Some(&rules))
-    }
-
-    /// 目的：把这次要落的路径展开成文件集合：可见清单说了算，但**显式点名的单个文件**照样算。
-    /// 约束：规则只管发现——被 `.workignore` 盖住的文件，点名了仍然生效（同 git add -f）；
-    ///   点名一个被盖住的文件夹不展开（与 git add 目录一致，文件夹属于发现）。
-    #[allow(dead_code)]
-    fn expand_forced(
-        &self,
-        sandbox: &Path,
-        visible: &BTreeSet<String>,
-        paths: &[String],
-    ) -> Result<(Vec<String>, Vec<String>), String> {
-        let mut files = visible.clone();
-        let named_but_hidden = paths.iter().any(|raw| {
-            let rel = raw.trim_matches('/');
-            !files.contains(rel) && !files.iter().any(|p| p.starts_with(&format!("{}/", rel)))
-        });
-        if named_but_hidden {
-            let all = self.store.list(sandbox)?;
-            for raw in paths {
-                let rel = raw.trim_matches('/');
-                if !files.contains(rel) && all.iter().any(|p| p == rel) {
-                    files.insert(rel.to_string());
-                }
-            }
-        }
-        Ok(expand_paths(paths, &files))
     }
 
     /// 目的：工作区磁盘上一条相对路径的实际内容指纹（不存在 = None）。
@@ -484,70 +446,6 @@ impl VersionService {
         }
         Ok(set)
     }
-
-    /// 目的：把一条对象的版本视图收成 `FileVersion`；已知媒体类型或超限时不读内容。
-    #[allow(dead_code)]
-    fn version_of_object(
-        &self,
-        store: &Path,
-        hash: &str,
-        rel: &str,
-    ) -> Result<FileVersion, String> {
-        let size = self.store.stat_object(store, hash)?;
-        let too_large = size > self.max_asset_bytes;
-        let binary_hint = media_hint(rel).map(|h| h.binary).unwrap_or(false);
-        if too_large || binary_hint {
-            return Ok(FileVersion {
-                hash: hash.to_string(),
-                size,
-                text: None,
-                truncated: false,
-                too_large,
-            });
-        }
-        let mut version = self
-            .store
-            .scan_object(store, hash, Some(VERSION_TEXT_LIMIT))?;
-        if version.hash != hash {
-            return Err(format!("对象内容与指纹不符：{}", hash));
-        }
-        version.too_large = false;
-        Ok(version)
-    }
-
-    /// 目的：把沙箱本地文件收成 `FileVersion`；不存在 = None。
-    #[allow(dead_code)]
-    fn version_of_local(&self, sandbox: &Path, rel: &str) -> Result<Option<FileVersion>, String> {
-        let Some(size) = self.store.stat_under(sandbox, rel)? else {
-            return Ok(None);
-        };
-        let too_large = size > self.max_asset_bytes;
-        let binary_hint = media_hint(rel).map(|h| h.binary).unwrap_or(false);
-        let mut version = if too_large || binary_hint {
-            self.store
-                .scan_under(sandbox, rel, None)?
-                .ok_or_else(|| format!("沙箱里没有：{}", rel))?
-        } else {
-            self.store
-                .scan_under(sandbox, rel, Some(VERSION_TEXT_LIMIT))?
-                .ok_or_else(|| format!("沙箱里没有：{}", rel))?
-        };
-        version.too_large = too_large;
-        Ok(Some(version))
-    }
-}
-
-/// 冲突清单渲染成模型侧回执（核心自有工具的文案，与代理工具同一口径）。
-#[allow(dead_code)]
-fn render_conflicts(conflicts: &[ConflictAt]) -> String {
-    let mut out = String::from("提交被拒：以下路径有冲突（不做自动合并）：");
-    for c in conflicts {
-        out.push_str(&format!("\n- {}（{}）", c.path, c.kind.reason()));
-    }
-    out.push_str(
-        "\n先用 work_versions 看基线 / 主副本 / 沙箱三方：文本可人工合并后用 work_resolve（take=local）声明已解决，要放弃本地改动用 take=upstream；\n图片 / 视频 / 二进制不能合并，只能选边（take=upstream 取主副本，take=local 保留本地），不做自动合并。",
-    );
-    out
 }
 
 /// 推送冲突渲染成模型侧回执：冲突是「我提交之后主线也动过」，不同类型的补救路径不同——
@@ -603,35 +501,6 @@ fn push_conflict_paths(conflicts: &[&ConflictAt]) -> String {
     joined
 }
 
-/// 空提交的原因渲染成模型侧回执：逐条说清是“一致”“上游已更新”还是“上游已删除”，
-/// 并给下一步（不再笼统说“与主副本一致”）。
-#[allow(dead_code)]
-fn render_unchanged(items: &[(String, Unchanged)]) -> String {
-    let mut out = String::from("没有可提交的改动：");
-    for (path, why) in items.iter().take(50) {
-        out.push_str(&format!("\n- {}：{}", path, why.as_str()));
-    }
-    if items.len() > 50 {
-        out.push_str(&format!("\n…（共 {} 条）", items.len()));
-    }
-    if items
-        .iter()
-        .any(|(_, why)| matches!(why, Unchanged::UpstreamDeleted))
-    {
-        out.push_str(
-            "\n上游已删除的路径：要保留本地内容为新增，先 work_resolve take=local（带当前 head），再 work_commit；要放弃，用 take=upstream。",
-        );
-    }
-    if items
-        .iter()
-        .any(|(_, why)| matches!(why, Unchanged::UpstreamMoved))
-    {
-        out.push_str("\n上游已更新的路径：先 work_pull 把新版拉进沙箱，再提交。");
-    }
-    out.push_str("\n先用 work_status / work_versions 看逐条状态，再决定下一步。");
-    out
-}
-
 /// 把超限清单渲染成模型侧回执（点名路径、大小与上限，并给替代路径）。
 fn render_oversize(items: &[(String, u64)], limit: u64) -> String {
     let mut out = format!(
@@ -644,25 +513,4 @@ fn render_oversize(items: &[(String, u64)], limit: u64) -> String {
     }
     out.push_str("\n共享区不做分块存储；请压缩或拆分后重试。");
     out
-}
-
-/// 目的：该 agent 的备份根 `<版本库>/lost/<agent>`。
-/// 约束：agent 必须是单个、干净的路径组件；不允许用它把备份根挪到别处。
-#[allow(dead_code)]
-fn lost_root(store: &Path, agent: &str) -> Result<PathBuf, String> {
-    if agent.is_empty()
-        || agent == "."
-        || agent == ".."
-        || agent.contains('/')
-        || agent.contains('\\')
-    {
-        return Err(format!("agent 名不能用作备份目录：{}", agent));
-    }
-    Ok(store.join("lost").join(agent))
-}
-
-/// 目的：备份目录里的临时文件（复制中断留下的）不算一份备份。
-#[allow(dead_code)]
-fn is_lost_temp(rel: &str) -> bool {
-    rel.split('/').any(|s| s.starts_with(".tmp-"))
 }

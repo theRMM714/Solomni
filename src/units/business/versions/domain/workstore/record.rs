@@ -47,17 +47,9 @@ pub enum CommitLine {
 pub enum Source {
     /// 目的：工具写完后的自动提交。
     Tool,
-    /// 目的：从主副本拉进沙箱（不改提交线）。
-    Pull,
-    /// 目的：采纳磁盘上的外部改动。
-    External,
     /// 目的：用户投喂或界面写入。
     #[default]
     User,
-    /// 目的：留档检查点。
-    Archive,
-    /// 目的：切换到非祖先提交。
-    Checkout,
 }
 
 /// 目的：一个提交点（提交记录 + 该点的整棵树）。
@@ -90,9 +82,6 @@ pub struct Commit {
     /// 目的：这条提交属于哪条线——只有主线提交进共享区与共享区历史。
     #[serde(default)]
     pub line: CommitLine,
-    /// 目的：这条主线提交 squash 了工作线的哪些提交；work_log 据此判定「已推送」。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub sources: Vec<u64>,
 }
 
 /// 目的：引用的种类——主线、会话分支、其它具名线。

@@ -171,7 +171,6 @@ impl VersionService {
             depth,
             source: Source::User,
             line: CommitLine::Main,
-            sources: Vec::new(),
         };
         let pending = Pending::Commit {
             commit: Box::new(commit.clone()),

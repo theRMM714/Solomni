@@ -4,7 +4,7 @@
 //! 联动：实现见 `service.rs`；`tools` / `turn` / `work` 经本面取版本化。
 
 pub use crate::units::business::versions::domain::asset::{
-    FileVersion, MAX_ASSET_BYTES, VERSION_TEXT_LIMIT, media_hint,
+    MAX_ASSET_BYTES, VERSION_TEXT_LIMIT, media_hint,
 };
 
 pub use crate::units::business::workbench::api::VersionRef;
