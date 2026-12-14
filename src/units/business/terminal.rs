@@ -5,4 +5,5 @@
 
 pub mod api;
 pub mod domain;
+pub mod emulator;
 pub mod service;

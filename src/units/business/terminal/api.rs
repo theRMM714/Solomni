@@ -5,6 +5,7 @@
 
 pub use crate::kernel::api::process::PtySize;
 pub use crate::units::business::terminal::domain::editor::{Editor, Key, Step};
+pub use crate::units::business::terminal::emulator::Screen;
 
 #[cfg(test)]
 pub use crate::units::business::terminal::domain::editor::clear_history;
@@ -45,6 +46,8 @@ pub trait TerminalOps: Send + Sync {
     fn list(&self) -> Vec<TerminalInfo>;
     /// 目的：阻塞等待 since 之后的新输出，最多到 deadline；有新字节由通知立即唤醒。
     fn wait_output(&self, id: &str, since: u64, deadline: std::time::Instant) -> Result<OutputChunk, String>;
+    /// 目的：取服务端 VT 屏幕快照（TUI 窗格 / 桌面 / 回放用；Web 用 xterm.js 自模拟）。
+    fn screen(&self, id: &str) -> Result<Screen, String>;
     /// 目的：停服时收掉所有终端（杀树）。
     fn close_all(&self);
 }
@@ -63,5 +66,6 @@ impl TerminalOps for NoTerminals {
     fn wait_output(&self, _id: &str, _since: u64, _deadline: std::time::Instant) -> Result<OutputChunk, String> {
         Err("终端未接入".to_string())
     }
+    fn screen(&self, _id: &str) -> Result<Screen, String> { Err("终端未接入".to_string()) }
     fn close_all(&self) {}
 }

@@ -13,6 +13,7 @@ use crate::kernel::api::process::{Pty, PtySize, open_pty};
 use crate::kernel::api::process::ProcessBook;
 use crate::units::business::terminal::api::{OutputChunk, TerminalInfo, TerminalOps};
 use crate::units::business::terminal::domain::shell;
+use crate::units::business::terminal::emulator::{Emulator, Screen};
 
 /// 目的：输出缓冲上限（字节）——本机交互足够，防无界增长；裁掉的最老序号给调用方重对齐。
 const OUT_MAX: usize = 1 << 20;
@@ -66,6 +67,7 @@ struct Terminal {
     owner: String,
     size: Mutex<PtySize>,
     alive: AtomicBool,
+    emu: Mutex<Emulator>,
 }
 
 /// 目的：托管终端管理器——组合根造一份（持进程台账），呈现层经 TerminalOps 用。
@@ -99,6 +101,7 @@ impl TerminalOps for TerminalService {
             owner: owner.to_string(),
             size: Mutex::new(size),
             alive: AtomicBool::new(true),
+            emu: Mutex::new(Emulator::new(size.rows, size.cols)),
         });
         // 读线程：常驻抽干 master 输出进缓冲并通知；EOF/错即标死。
         let t = Arc::clone(&term);
@@ -107,7 +110,7 @@ impl TerminalOps for TerminalService {
             loop {
                 match reader.read(&mut chunk) {
                     Ok(0) | Err(_) => { t.alive.store(false, Ordering::Relaxed); t.out.mark_eof(); break; }
-                    Ok(n) => t.out.append(&chunk[..n]),
+                    Ok(n) => { t.out.append(&chunk[..n]); t.emu.lock().unwrap_or_else(|e| e.into_inner()).feed(&chunk[..n]); }
                 }
             }
         });
@@ -120,6 +123,7 @@ impl TerminalOps for TerminalService {
     fn resize(&self, id: &str, size: PtySize) -> Result<(), String> {
         let t = self.get(id)?;
         t.pty.lock().unwrap_or_else(|e| e.into_inner()).resize(size)?;
+        t.emu.lock().unwrap_or_else(|e| e.into_inner()).resize(size.rows, size.cols);
         *t.size.lock().unwrap_or_else(|e| e.into_inner()) = size;
         Ok(())
     }
@@ -147,6 +151,9 @@ impl TerminalOps for TerminalService {
     }
     fn wait_output(&self, id: &str, since: u64, deadline: Instant) -> Result<OutputChunk, String> {
         Ok(self.get(id)?.out.wait(since, deadline))
+    }
+    fn screen(&self, id: &str) -> Result<Screen, String> {
+        Ok(self.get(id)?.emu.lock().unwrap_or_else(|e| e.into_inner()).snapshot())
     }
     fn close_all(&self) {
         let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
