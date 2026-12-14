@@ -119,7 +119,7 @@ pub async fn handle(ws: WsStream, faces: Faces) {
                 match faces.terminal.open(&cwd, size, &owner) {
                     Ok(new_id) => {
                         opened.push(new_id.clone());
-                        let _ = tx.send(text(json!({ "type": "term_opened", "id": new_id, "cwd": crate::kernel::domain::path::slash(&cwd) })));
+                        let _ = tx.send(text(json!({ "type": "term_opened", "id": new_id, "cwd": crate::kernel::api::path::slash(&cwd) })));
                     }
                     Err(e) => {
                         let _ = tx.send(err(e));

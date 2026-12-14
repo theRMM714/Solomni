@@ -56,6 +56,21 @@
       "crate": "windows-sys",
       "reason": "alacritty_terminal 0.26 钉 windows-sys 0.59、polling 3 钉 0.101，本项目钉 0.61；上游各钉不同版，无法统一。仅 Windows 目标。",
       "revisit": "alacritty_terminal 与 polling 升级到与本项目一致的 windows-sys 时删除本条"
+    },
+    {
+      "crate": "signal-hook",
+      "reason": "alacritty_terminal 0.26 钉 signal-hook 0.4（Unix 信号处理），crossterm 0.29 经 signal-hook-mio 0.2 钉 signal-hook 0.3；主版本不同，上游升级前无法统一。重复只在 Linux / macOS 目标出现，Windows 目标没有。",
+      "revisit": "alacritty_terminal 与 crossterm 统一到同一 signal-hook 主版本时删除本条"
+    },
+    {
+      "crate": "nix",
+      "reason": "portable-pty 0.9 钉 nix 0.28（PTY / termios），zip 9.3 在 macOS 钉 nix 0.31；主版本不同，上游升级前无法统一。重复只在 macOS 目标出现（Linux 上 zip 不启用 nix，Windows 目标没有）。",
+      "revisit": "portable-pty 与 zip 统一到同一 nix 主版本时删除本条"
+    },
+    {
+      "crate": "cfg_aliases",
+      "reason": "nix 重复的连带：nix 0.28 的 build-dep 钉 cfg_aliases 0.1，nix 0.31 钉 0.2；版本随 nix 分裂，仅编译期。重复只在 macOS 目标出现，Windows / Linux 目标没有。",
+      "revisit": "随 nix 条目一并删除（portable-pty 与 zip 统一 nix 时）"
     }
   ]
 }
