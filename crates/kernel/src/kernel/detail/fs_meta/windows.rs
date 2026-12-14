@@ -1,7 +1,7 @@
 //! 目的：`fs_meta` 的 Windows 后端——可执行性按扩展名，软链不可建，权限位不适用。
 //! 管：可执行判定、执行位空操作、私密权限空操作、占用按逻辑长度、重解析点判定。
 //! 不管：Unix 模式位与软链语义；调用方的错误文案。
-//! 联动：由 `src/kernel/detail/fs_meta.rs` 按平台选中。
+//! 联动：由 `crates/kernel/src/kernel/detail/fs_meta.rs` 按平台选中。
 
 use std::fs;
 use std::io;

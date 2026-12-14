@@ -2,12 +2,12 @@
 //! 管：帧的编解码与边界（`HEAD_LEN` / `MAX_FRAME`）；宿主侧按帧分发与真正 dial 前的两道校验（端口清单 + 非产品端口）；
 //!   端口归属判据——「监听者的 pid 落在本产品进程树里，或它跑的就是本产品这个可执行文件」，不维护端口表；
 //!   中继进程要读的三份事实的变量名（命令行 / cwd / 系统 shell）、端口清单的解析与拼装。
-//! 不管：容器身份与在容器里拉起进程（Windows 在 `src/kernel/detail/container/windows.rs`）、
-//!   句柄或 fd 怎么跨进程传（各平台后端自己实现）、围栏本身（在 `src/kernel/detail/confine/`）、
+//! 不管：容器身份与在容器里拉起进程（Windows 在 `crates/kernel/src/kernel/detail/container/windows.rs`）、
+//!   句柄或 fd 怎么跨进程传（各平台后端自己实现）、围栏本身（在 `crates/kernel/src/kernel/detail/confine/`）、
 //!   端口清单从哪来（在 tools 的 `shell.local_ports`）、宿主回环上有哪些产品端口（现查进程归属，不列清单）。
-//! 联动：被 `src/kernel/detail/container/windows/relay.rs` 消费，`RELAY_FLAG` 取本机制门面；
+//! 联动：被 `crates/kernel/src/kernel/detail/container/windows/relay.rs` 消费，`RELAY_FLAG` 取本机制门面；
 //!   平台事实只经 `HostFacts` 这一个口子进来；
-//!   宿主侧拨号复用 `src/kernel/detail/io/net/tcp.rs` 的 `dial`，本模块不建第二套回环客户端。
+//!   宿主侧拨号复用 `crates/kernel/src/kernel/detail/io/net/tcp.rs` 的 `dial`，本模块不建第二套回环客户端。
 
 use crate::kernel::detail::io::env;
 use crate::kernel::domain::platform::host_path_eq;

@@ -1,7 +1,7 @@
 //! 目的：宿主文件元数据的平台原语——可执行位、软链、私密文件权限、占用估算与链接判定。
 //! 管：按平台读 / 写文件模式与链接；调用方只认这里的函数名。
 //! 不管：业务语义与错误文案（调用方决定）；目录创建与路径翻译。
-//! 联动：由 `src/kernel/api.rs` 重导出；provision / registry / secrets / workspace 的 detail 使用。
+//! 联动：由 `crates/kernel/src/kernel/api.rs` 重导出；provision / registry / secrets / workspace 的 detail 使用。
 
 use std::fs;
 use std::io;

@@ -1,7 +1,7 @@
 //! 目的：`path` 的 Windows 后端——还原 `\\?\` 扩展前缀。
 //! 管：verbatim UNC / verbatim 盘符前缀的普通形态还原；卷 GUID 与设备路径保持原样。
 //! 不管：UNC 判定与拆分（在门面，两平台共用）；对外 `/` 书写。
-//! 联动：由 `src/kernel/domain/path.rs` 按平台选中。
+//! 联动：由 `crates/kernel/src/kernel/domain/path.rs` 按平台选中。
 
 use std::ffi::OsString;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};

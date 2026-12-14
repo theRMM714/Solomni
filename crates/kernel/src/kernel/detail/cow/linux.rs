@@ -1,7 +1,7 @@
 //! 目的：`cow` 的 Linux 后端——`ioctl(FICLONE)` 整文件 reflink（btrfs / xfs 等支持，ext4 不支持）。
 //! 管：把源整文件克隆进新建的目标；不支持或失败清理目标给 false。
 //! 不管：全量拷贝回退、余量守卫与文案。
-//! 联动：由 `src/kernel/detail/cow.rs` 按平台选中。
+//! 联动：由 `crates/kernel/src/kernel/detail/cow.rs` 按平台选中。
 
 use std::os::unix::io::AsRawFd;
 use std::path::Path;

@@ -1,7 +1,7 @@
 //! 目的：`view_drive` 的 Windows 后端的测试：盘符分配、记录台账、预留字母与换字母后的环境改名。
 //! 管：只覆盖本模块的公开契约与纯逻辑；真实盘符相关的用例在真机 CI 上跑。
 //! 不管：路径编解码的上层装配（在 `src/tests/`）、调用时机（组合根）。
-//! 联动：与 `src/kernel/detail/view_drive/windows.rs` 同模块，`#[cfg(test)] mod tests;` 指到这里。
+//! 联动：与 `src/units/business/viewdrive/detail/view_drive/windows.rs` 同模块，`#[cfg(test)] mod tests;` 指到这里。
 use super::*;
 
 fn user(pid: u32, created: u64) -> User {

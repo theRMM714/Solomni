@@ -2,7 +2,7 @@
 //! 管：可执行文件后缀、PATH 列表分隔符、宿主路径的大小写语义、Windows 特有的路径与授权事实、
 //!   宿主文件管理器程序名与一次性子进程收尸语义。
 //! 不管：任何 IO；任何平台机制实现（各机制的 `<os>.rs` 后端负责）；业务策略。
-//! 联动：由 `src/kernel/api.rs` 重导出；机制后端与各单元的 detail 按需引用。
+//! 联动：由 `crates/kernel/src/kernel/api.rs` 重导出；机制后端与各单元的 detail 按需引用。
 
 use std::path::Path;
 

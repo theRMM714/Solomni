@@ -714,7 +714,7 @@ mod tests {
     //! 目的：文件事务的契约——同键互斥、旧版本比对、全落或全不落、越界判定（内核用真实实例）。
     //! 管：只覆盖本模块的公开契约与报错文案；夹具在本文件内。
     //! 不管：准不准写、写什么内容（策略在 workbench）。
-    //! 联动：与 `src/kernel/detail/fs.rs` 同模块。
+    //! 联动：与 `crates/kernel/src/kernel/detail/fs.rs` 同模块。
 
     use super::*;
     use std::time::Duration;

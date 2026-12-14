@@ -1,6 +1,6 @@
 //! 目的：首启种子的小 HTTP 服务（cloud-init NoCloud net）——只在这次 boot 期间活着，随 guest 一起收掉。
 //! 管：经内核的入站回环服务开户、只认 /user-data 与 /meta-data、给 guest 的访问地址。
-//! 不管：绑定与停机（`src/kernel/detail/io/net/loopback.rs`）、QEMU 参数与磁盘（qemu.rs）、QGA 通道（qga.rs）。
+//! 不管：绑定与停机（`crates/kernel/src/kernel/detail/io/net/loopback.rs`）、QEMU 参数与磁盘（qemu.rs）、QGA 通道（qga.rs）。
 //! 联动：vm/domain/guest.rs 的 SeedDocs；由 qemu.rs 的启动路径构造。
 
 use crate::kernel::api::net::{self, Answer, Loopback};

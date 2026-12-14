@@ -1,7 +1,7 @@
-//! 目的：`view_drive_lifecycle` 的非 Windows 后端——没有视图盘，全部如实降级。
+//! 目的：`lifecycle` 的非 Windows 后端——没有视图盘，全部如实降级。
 //! 管：不分配、不清扫、不释放；路径编解码恒 `None`。
 //! 不管：Windows 的盘符分配与登记。
-//! 联动：由 `src/kernel/detail/view_drive_lifecycle.rs` 在非 Windows 目标选中。
+//! 联动：由 `src/units/business/viewdrive/detail/lifecycle.rs` 在非 Windows 目标选中。
 
 use std::path::Path;
 use std::sync::Arc;

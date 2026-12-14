@@ -1,8 +1,8 @@
 //! 目的：Linux 的容器面——给一次执行新建 netns（里面只有回环），把清单内的宿主回环端口沿继承来的 socket 交给宿主中继。
 //! 管：进命名空间（先试裸 `CLONE_NEWNET`，没特权再叠 `CLONE_NEWUSER` 并写一次 id 映射）、拉起回环、能力清零、
 //!   中继进程（绑 `127.0.0.2:<端口>`、起真正的命令、按帧双向转发）、Linux 的宿主事实（`/proc/net/tcp`、`/proc/*/fd`、`/proc/*/stat`、`/proc/*/exe`）。
-//! 不管：帧协议与端口归属判据（在 `src/kernel/detail/container/relay.rs`）、Landlock 规则的构造（在
-//!   `src/kernel/detail/confine/linux.rs`——本模块只在子进程里应用宿主交下来的 ruleset fd）、`net=Off` 用的 seccomp 断网、
+//! 不管：帧协议与端口归属判据（在 `crates/kernel/src/kernel/detail/container/relay.rs`）、Landlock 规则的构造（在
+//!   `crates/kernel/src/kernel/detail/confine/linux.rs`——本模块只在子进程里应用宿主交下来的 ruleset fd）、`net=Off` 用的 seccomp 断网、
 //!   端口清单从哪来（tools 的 `shell.local_ports`）。
 //! 联动：`confine::linux` 在 `net` 是 `Local` 时调 `run_relay`；`local_relay()` 的答案经 `confine::job` 决定拒绝还是执行；
 //!   `src/entry/args.rs` 把 `--fence-relay` 分派到 `relay_entry`。

@@ -1,7 +1,7 @@
 //! 目的：`cow` 的 Windows 后端——ReFS 块克隆 `FSCTL_DUPLICATE_EXTENTS_TO_FILE`（同卷；NTFS 不支持）。
 //! 管：源只读打开、目标新建并置同长，再克隆 extent；任一步失败清理目标给 false。
 //! 不管：全量拷贝回退、余量守卫与文案。
-//! 联动：由 `src/kernel/detail/cow.rs` 按平台选中。
+//! 联动：由 `crates/kernel/src/kernel/detail/cow.rs` 按平台选中。
 
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;

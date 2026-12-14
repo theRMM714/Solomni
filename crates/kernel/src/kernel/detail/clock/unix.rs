@@ -1,7 +1,7 @@
 //! 目的：`clock` 的 Unix 后端——系统本地时间（`localtime_r`），时区坏掉时退到 UTC。
 //! 管：`now`（秒经 `localtime_r` 转本地民用时间，毫秒取同一瞬间的余数）。
 //! 不管：时区数据库从哪来（系统提供）；夏令时的规则。
-//! 联动：机制门面在 `src/kernel/detail/clock.rs`。
+//! 联动：机制门面在 `crates/kernel/src/kernel/detail/clock.rs`。
 
 use std::time::{SystemTime, UNIX_EPOCH};
 

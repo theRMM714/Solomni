@@ -1,7 +1,7 @@
 //! 目的：`admin` 的 Windows 后端——台账与授权释放的真实实现。
 //! 管：把管理动作转交给 `ledger/windows/` 与 `container` 的实现。
 //! 不管：跨平台降级文案（在 `admin/other.rs`）、机器级预授（在 `confine`）；一次围栏准备的步骤。
-//! 联动：由 `src/kernel/detail/ledger/admin.rs` 按平台选中。
+//! 联动：由 `crates/kernel/src/kernel/detail/ledger/admin.rs` 按平台选中。
 
 use super::super::windows;
 use super::super::{Ledger, ReconcileReport};

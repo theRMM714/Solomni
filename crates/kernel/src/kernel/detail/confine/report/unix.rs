@@ -1,7 +1,7 @@
 //! 目的：结构化回报通道的 Unix 载体——父进程与守门进程之间一条 socketpair，写端在 spawn 时复制成固定 fd 3。
 //! 管：建通道（`Channel::open`）、把写端接到守门进程上（`Channel::attach`）、守门进程侧接上写端（`open_writer`）、执行完读回事件（`Channel::events`）。
-//! 不管：事件的形状与宽容读法（在 `src/kernel/detail/confine/report.rs`）；回执说明怎么翻（在 `src/kernel/detail/process.rs`）。
-//! 联动：`src/kernel/detail/confine/report.rs` 按后端选择暴露这里的 `Channel` 与 `open_writer`；`src/kernel/detail/process.rs` 是父进程侧唯一调用方。
+//! 不管：事件的形状与宽容读法（在 `crates/kernel/src/kernel/detail/confine/report.rs`）；回执说明怎么翻（在 `crates/kernel/src/kernel/detail/process.rs`）。
+//! 联动：`crates/kernel/src/kernel/detail/confine/report.rs` 按后端选择暴露这里的 `Channel` 与 `open_writer`；`crates/kernel/src/kernel/detail/process.rs` 是父进程侧唯一调用方。
 
 use std::io::Write;
 use std::os::unix::io::{AsRawFd, FromRawFd};

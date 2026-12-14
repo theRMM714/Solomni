@@ -1,7 +1,7 @@
 //! 目的：`process` 的 Windows 后端——容器围栏准备、幂等收尾与 PowerShell shell。
 //! 管：先授权可达范围再拉起守门进程；Job Object 收树；PowerShell 临时脚本与程序选择。
 //! 不管：一次执行的公共轮询与回执（在门面）；围栏策略与文案。
-//! 联动：由 `src/kernel/detail/process.rs` 按平台选中；围栏机制在 `confine`。
+//! 联动：由 `crates/kernel/src/kernel/detail/process.rs` 按平台选中；围栏机制在 `confine`。
 
 use super::*;
 use crate::kernel::domain::render::render;

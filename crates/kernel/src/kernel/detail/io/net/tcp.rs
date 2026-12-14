@@ -1,7 +1,7 @@
 //! 目的：回环 TCP 的三个原语——预订一个空闲端口、拨回环、等对端把端口交出来。
 //! 管：127.0.0.1 上的 bind / connect / 带预算的重试等待；超时与「对端已死」的措辞由调用方给（`what` / `gone`）；只碰回环，别在这里开第二套地址策略。
 //! 不管：端口后面是谁、连上之后说什么话（通道的 JSON、中继的帧都是业务）；出站去别的机器归 `outbound` 的传输栈。
-//! 联动：虚拟机的通道等待与端口预订、内核中继的拨号都经 `src/kernel/api/net.rs` 取用。
+//! 联动：虚拟机的通道等待与端口预订、内核中继的拨号都经 `crates/kernel/src/kernel/api/net.rs` 取用。
 
 use std::io;
 use std::net::{Ipv4Addr, TcpListener, TcpStream};

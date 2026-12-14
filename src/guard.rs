@@ -1,6 +1,6 @@
 //! 目的：入口层的第二个程序入口——围栏守门（`--fence-run`）与长驻子进程守门（`--proc-watchdog`）。
 //! 管：argv → 机制的分发：装好围栏跑模块作者的命令、按条处置围栏台账、盯核心收子进程组（macOS）。
-//! 不管：围栏与进程账的机制本身（在 `src/kernel/detail/confine` 与 `src/kernel/detail/procs.rs`）；启动形态。
+//! 不管：围栏与进程账的机制本身（在 `crates/kernel/src/kernel/detail/confine` 与 `crates/kernel/src/kernel/detail/procs.rs`）；启动形态。
 //! 联动：由工具进程按 `--fence-run` 拉起、由 `procs::watch` 按 `--proc-watchdog` 拉起；`src/main.rs` 负责分发。
 
 use crate::kernel::contracts::note::Note;

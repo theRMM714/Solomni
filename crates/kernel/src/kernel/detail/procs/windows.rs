@@ -1,7 +1,7 @@
 //! 目的：`procs` 的 Windows 后端——作业对象、进程创建时间与 `taskkill`。
 //! 管：父死子亡的绑定、身份判据、存活探测与连树终止、对账的身份结论。
 //! 不管：账本读写与对账流程（在门面）；命令行标记（Unix 的判据）。
-//! 联动：由 `src/kernel/detail/procs.rs` 按平台选中。
+//! 联动：由 `crates/kernel/src/kernel/detail/procs.rs` 按平台选中。
 
 use super::*;
 use std::process::Command;

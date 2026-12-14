@@ -1,7 +1,7 @@
-//! 目的：`view_drive_lifecycle` 的 Windows 后端——真分配盘符、清扫、释放与退出清理。
+//! 目的：`lifecycle` 的 Windows 后端——真分配盘符、清扫、释放与退出清理。
 //! 管：逃生口开关、分配失败如实提示、调用视图盘模块、控制台终止时撤掉本实例的盘符。
 //! 不管：盘符分配与登记（在 `view_drive/windows.rs`）。
-//! 联动：由 `src/kernel/detail/view_drive_lifecycle.rs` 按平台选中。
+//! 联动：由 `src/units/business/viewdrive/detail/lifecycle.rs` 按平台选中。
 
 use super::super::view_drive;
 use crate::kernel::api::env;

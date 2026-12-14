@@ -1,7 +1,7 @@
 //! 目的：钉本地时间机制的形状契约——缺省命名的流水戳与日志排版都靠它。
 //! 管：`local_stamp` 的形状（到分钟、年-月-日与时-分两段）、`local_now` 各字段落在合法范围。
 //! 不管：与系统时钟是否一致（那是平台的活，用例只认形状）；时区换算的正确性（交给平台）。
-//! 联动：`src/kernel/detail/clock.rs`；会话缺省名在 `runtime` 建会话处消费它。
+//! 联动：`crates/kernel/src/kernel/detail/clock.rs`；会话缺省名在 `runtime` 建会话处消费它。
 
 use crate::kernel::detail::clock;
 

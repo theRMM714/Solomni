@@ -1,7 +1,7 @@
-//! 目的：`session` 的非 Windows 后端——没有容器围栏准备。
+//! 目的：`service` 的非 Windows 后端——没有容器围栏准备。
 //! 管：保存构造参数并如实返回「未准备、无家目录」。
 //! 不管：管道、按行收发与进程账（在门面）；围栏策略。
-//! 联动：由 `src/kernel/detail/session.rs` 在非 Windows 目标选中。
+//! 联动：由 `crates/kernel/src/kernel/detail/service.rs` 在非 Windows 目标选中。
 
 use super::*;
 use std::path::PathBuf;

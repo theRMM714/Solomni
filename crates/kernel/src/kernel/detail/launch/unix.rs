@@ -1,7 +1,7 @@
-//! 目的：`paths` 的非 Windows 后端——执行位、链接与真身、`sh -c`。
+//! 目的：`launch` 的非 Windows 后端——执行位、链接与真身、`sh -c`。
 //! 管：解释器安装根、目录可用性、执行位判定与 shell 选择。
 //! 不管：围栏授权与台账；环境白名单的公共部分（在门面）。
-//! 联动：由 `src/kernel/detail/confine/paths.rs` 在非 Windows 目标选中。
+//! 联动：由 `crates/kernel/src/kernel/detail/launch.rs` 在非 Windows 目标选中。
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

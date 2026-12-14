@@ -2,7 +2,7 @@
 //! 管：`var` / `os` 两个原语，以及具名的宿主事实（PATH、PATHEXT、SystemRoot、LOCALAPPDATA、临时目录、可执行文件）；
 //!   `std::env::` 只许在这里、启动面（`src/main.rs` / `src/entry/`）与呈现面（`src/presentation/`，终端能力探测）出现。
 //! 不管：值的含义与真假判断（`enabled(...)` 之类留在调用方）；写环境（启动面自己做，见 `src/entry/`）。
-//! 联动：单元经 `src/kernel/api/env.rs` 取，内核各机制（launch / host_probe / confine / relay / ledger / i18n）直接取本机制；门禁 `structure/env-surface` 判上面那条白名单。
+//! 联动：单元经 `crates/kernel/src/kernel/api/env.rs` 取，内核各机制（launch / host_probe / confine / relay / ledger / i18n）直接取本机制；门禁 `structure/env-surface` 判上面那条白名单。
 
 use std::ffi::OsString;
 use std::path::PathBuf;

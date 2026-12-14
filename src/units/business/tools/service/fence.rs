@@ -1,6 +1,6 @@
 //! 目的：工具层的围栏裁决——必要落点授不上时怎么处置（问用户、无围栏跑一次、拒绝）。
 //! 管：`ToolFenceGate`；裁决卡、回执文案与停会话。
-//! 不管：围栏描述符与落点判据（在 `src/kernel/contracts/fence.rs`）、卡片形状（在 `src/units/business/tools/domain/fence.rs`）。
+//! 不管：围栏描述符与落点判据（在 `crates/kernel/src/kernel/contracts/fence.rs`）、卡片形状（在 `src/units/business/tools/domain/fence.rs`）。
 //! 联动：`ToolsService` 持它并作为 `FenceGate` 传给 `ProcessRunner`；kernel 只原样转交裁决结果。
 
 use crate::kernel::api::fence::FenceBlocked;

@@ -1,7 +1,7 @@
 //! 目的：`fs_meta` 的 Unix 后端——模式位、软链与块占用。
 //! 管：可执行判定与补齐、软链、私密权限（0600）、块占用、链接判定、可执行脚本（0755）。
 //! 不管：Windows 的重解析点与 ACL；调用方的错误文案。
-//! 联动：由 `src/kernel/detail/fs_meta.rs` 按平台选中。
+//! 联动：由 `crates/kernel/src/kernel/detail/fs_meta.rs` 按平台选中。
 
 use std::fs;
 use std::io;

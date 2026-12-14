@@ -1,7 +1,7 @@
 //! 目的：`unpack` 的非 Windows 后端——还原 Unix 权限位与软链。
 //! 管：归档权限位读取与写回、软链尝试。
 //! 不管：归档遍历、路径安全与复制兜底（在门面）。
-//! 联动：由 `src/kernel/detail/unpack.rs` 在非 Windows 目标选中。
+//! 联动：由 `crates/kernel/src/kernel/detail/unpack.rs` 在非 Windows 目标选中。
 
 use std::path::Path;
 

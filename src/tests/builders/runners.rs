@@ -1,7 +1,7 @@
 //! 目的：进程 runner 替身——记录命令与参数，按脚本回输出或失败。
 //! 管：静默、记录、环境记录、shell、并发与提问型 runner。
 //! 不管：通道（`chat.rs`）、执行入口（`exec.rs`）。
-//! 联动：`src/kernel/ports.rs` 的 `ProcessRunner`。
+//! 联动：`crates/kernel/src/kernel/ports.rs` 的 `ProcessRunner`。
 
 use super::*;
 

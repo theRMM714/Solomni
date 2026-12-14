@@ -1,7 +1,7 @@
 //! 目的：视图盘生命周期的跨平台门面——分配、清扫、释放、字母预留与路径编解码入口。
 //! 管：按平台把这些动作交给后端；非 Windows 恒为不可用（字母预留也随之不产生）。
 //! 不管：盘符分配与登记细节（在 `view_drive/windows.rs`）；调用时机（组合根）。
-//! 联动：`src/kernel/api.rs` 重导出；`src/main.rs` 的启动 / 退出钩子与沙箱路径编解码使用。
+//! 联动：`src/units/business/viewdrive/api.rs` 重导出；`src/main.rs` 的启动 / 退出钩子与沙箱路径编解码使用。
 
 use std::path::Path;
 use std::sync::Arc;

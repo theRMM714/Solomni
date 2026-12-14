@@ -1,7 +1,7 @@
 //! 目的：`paths` 的 Windows 后端——真身解析、重解析点判定、node 开关与 cmd 命令行。
 //! 管：解释器安装根、目录可用性探测、PATH 真身化、程序名改写与 shell 选择。
 //! 不管：围栏授权与台账；环境白名单的公共部分（在门面）。
-//! 联动：由 `src/kernel/detail/confine/paths.rs` 按平台选中。
+//! 联动：由 `crates/kernel/src/kernel/detail/launch.rs` 按平台选中。
 
 use crate::kernel::detail::io::env;
 use std::ffi::{OsStr, OsString};

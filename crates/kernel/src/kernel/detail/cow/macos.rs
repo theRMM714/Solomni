@@ -1,7 +1,7 @@
 //! 目的：`cow` 的 macOS 后端——`clonefile(2)` 在 APFS 上克隆整文件。
 //! 管：把源克隆成目标（目标须不存在）；不支持或失败给 false。
 //! 不管：全量拷贝回退、余量守卫与文案。
-//! 联动：由 `src/kernel/detail/cow.rs` 按平台选中。
+//! 联动：由 `crates/kernel/src/kernel/detail/cow.rs` 按平台选中。
 
 use std::ffi::CString;
 use std::os::unix::ffi::OsStrExt;

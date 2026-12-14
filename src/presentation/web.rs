@@ -1,4 +1,4 @@
-//! 目的：Web 转录中心：回环 HTTP 服务（`src/kernel/detail/io/net/loopback.rs`）+ 长轮询增量事件推送。
+//! 目的：Web 转录中心：回环 HTTP 服务（`crates/kernel/src/kernel/detail/io/net/loopback.rs`）+ 长轮询增量事件推送。
 //! 管：HTTP 协议适配（请求分发、静态资源、长轮询与**入站面**之间的转译）、服务器生命周期；只绑 127.0.0.1，密钥永不进任何响应（入站面只给 id）。
 //! 不管：渲染（在浏览器 `src/presentation/web/assets/app/main.js` 起的分层模块）；路由目录与匹配（`src/presentation/web/routes.rs`）。
 //! 联动：核心状态在核心自己的线程上——这里拿不到它、也拿不到任何核心锁，「停止」直接说给核心听；请求经 `Faces`（`src/units/*/api.rs`）进入。

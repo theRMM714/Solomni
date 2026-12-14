@@ -1,7 +1,7 @@
 //! 目的：Windows 进程后端的测试：解释器解析的三态（真身 / 应用执行别名 / 缺失）与别名判据。
-//! 管：只覆盖本后端的纯决策与判据；起真进程的契约在 `src/kernel/detail/process/tests.rs`。
+//! 管：只覆盖本后端的纯决策与判据；起真进程的契约在 `crates/kernel/src/kernel/detail/process/tests.rs`。
 //! 不管：其它平台后端、上层装配。
-//! 联动：与 `src/kernel/detail/process/windows.rs` 同模块，`#[cfg(test)] mod tests;` 指到这里。
+//! 联动：与 `crates/kernel/src/kernel/detail/process/windows.rs` 同模块，`#[cfg(test)] mod tests;` 指到这里。
 
 use super::{ExeFact, looks_like_app_exec_alias, pick_powershell};
 

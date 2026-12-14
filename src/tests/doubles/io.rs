@@ -1,7 +1,7 @@
 //! 目的：内存文件系统与脚本会话替身——内置文件工具的读写落在内存里。
 //! 管：读写与越界拒绝、删除、脚本化的会话宿主。
 //! 不管：工作区（`workspace.rs`）、路径夹具（`fixtures.rs`）。
-//! 联动：`src/units/business/tools/ports.rs` 的 `SysIo` 与 `src/kernel/ports.rs` 的 `ServiceHost`。
+//! 联动：`src/units/business/tools/ports.rs` 的 `SysIo` 与 `crates/kernel/src/kernel/ports.rs` 的 `ServiceHost`。
 
 use super::*;
 

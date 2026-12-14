@@ -9,7 +9,7 @@ use super::*;
 /// 目的：核心手柄：呈现层用它发命令。克隆廉价（内部只是通道 + 两个共享句柄）。
 #[derive(Clone)]
 pub struct Handle {
-    /// 目的：命令队列：核心状态只在它自己那条线程上被执行（机制壳在 `src/kernel/domain/actor.rs`）。
+    /// 目的：命令队列：核心状态只在它自己那条线程上被执行（机制壳在 `crates/kernel/src/kernel/domain/actor.rs`）。
     pub(super) actor: crate::kernel::api::actor::Actor<Core>,
     pub(super) jobs: Arc<JobRegistry>,
     /// 目的：有没有"能作答"的交互前端（Web 在服务时打开）：打开才把工具级确认接进裁决队。

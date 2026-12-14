@@ -1,7 +1,7 @@
 //! 目的：Windows 的回环中继端——容器身份下起中继进程，把容器里 `127.0.0.2:<端口>` 的字节沿继承来的匿名管道交给宿主。
 //! 管：宿主侧（建管道、拉起中继进程、把两端交给共享转发）；容器侧（中继进程：绑 `127.0.0.2`、accept、起真正的命令、再转发）；
 //!   Windows 的宿主事实（谁在听这个端口、进程父子关系、进程镜像）与 Windows 的句柄继承。
-//! 不管：帧协议、转发骨架与端口归属的判据（在 `src/kernel/detail/container/relay.rs`）、围栏本身（在 `confine::windows`）、
+//! 不管：帧协议、转发骨架与端口归属的判据（在 `crates/kernel/src/kernel/detail/container/relay.rs`）、围栏本身（在 `confine::windows`）、
 //!   端口清单从哪来（在 tools 的 `shell.local_ports`）。
 //! 联动：`confine::windows::run_fenced` 在 `net.is_local()` 时调 `run`；`src/entry/args.rs` 把 `--fence-relay` 分派到 `relay_entry`。
 
