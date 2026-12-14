@@ -435,6 +435,55 @@ impl SysIo for InMemorySysIo {
     }
 }
 
+/// 目的：测试用上下文读取器：读同一份 `InMemorySysIo` 的文件，供过期/文档判定走内存盘。
+struct InMemoryContentReader {
+    io: Arc<InMemorySysIo>,
+}
+
+impl crate::units::business::context::ports::ContentReader for InMemoryContentReader {
+    fn read(
+        &self,
+        root: &std::path::Path,
+        rel: &str,
+        cap: u64,
+    ) -> Result<Option<crate::units::business::context::ports::FileContent>, String> {
+        let path = crate::kernel::api::path::join_rel(root, rel)?;
+        let key = path.to_string_lossy().into_owned();
+        let Some(text) = self.io.files.lock().expect("锁").get(&key).cloned() else {
+            return Ok(None);
+        };
+        let want = usize::try_from(cap).unwrap_or(usize::MAX);
+        let truncated = text.len() > want;
+        let body = if truncated {
+            let mut end = want;
+            while end > 0 && !text.is_char_boundary(end) {
+                end -= 1;
+            }
+            text[..end].to_string()
+        } else {
+            text.clone()
+        };
+        Ok(Some(crate::units::business::context::ports::FileContent {
+            hash: crate::kernel::api::hash::content_hash(text.as_bytes()),
+            size: text.len() as u64,
+            text: (!body.contains('\0')).then_some(body),
+            truncated,
+        }))
+    }
+}
+
+/// 目的：测试用上下文服务：按给定内存盘造，和同一批工具共享文件内容。
+pub(crate) fn test_context_for_io(
+    io: Arc<InMemorySysIo>,
+) -> Arc<dyn crate::units::business::context::api::Context> {
+    Arc::new(
+        crate::units::business::context::service::ContextService::new(
+            Arc::new(InMemoryContentReader { io }),
+            Arc::new(crate::kernel::ports::NoopLog),
+        ),
+    )
+}
+
 /// 目的：内存替身的 CAS 校验（与 `FsSysIo` 同一语义）。
 fn check_memory_expect(
     path: &std::path::Path,

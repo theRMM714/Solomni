@@ -12,6 +12,7 @@ mod cli;
 mod collab;
 mod commands;
 mod config;
+mod context;
 mod detail;
 mod diagnostics;
 pub(crate) mod doubles;
@@ -137,6 +138,7 @@ pub(crate) fn ops_with_vm(
         vm,
         doubles::test_policies(),
         doubles::test_bench_policies_with(work.versions.clone()),
+        doubles::test_context(),
         doubles::test_packages(std::sync::Arc::new(doubles::InMemoryPackages::empty())),
         doubles::test_provision(),
         doubles::test_modules(std::sync::Arc::new(doubles::VecSource(modules))),

@@ -458,11 +458,12 @@ pub(crate) fn declared_parallel_reads_overlap_and_results_keep_the_call_order() 
 
 /// 目的：写入类独占执行：它是并发批次之间的**屏障**，并且能看到并发批次**合并后**的账本。
 #[test]
-pub(crate) fn a_writing_call_is_a_barrier_and_sees_the_merged_ledger() {
+pub(crate) fn a_writing_call_is_a_barrier() {
     use crate::units::business::llm::api::ToolCall;
     let io = Arc::new(InMemorySysIo::new().slow(30));
     io.seed(&["demo", "a", "a.txt"], "原文\n");
     let a = s(&["demo", "a", "a.txt"]);
+    let b = s(&["demo", "a", "b.txt"]);
     let mut m = native_member(
         "a",
         Arc::clone(&io),
@@ -473,11 +474,10 @@ pub(crate) fn a_writing_call_is_a_barrier_and_sees_the_merged_ledger() {
                     name: "read".to_string(),
                     args_json: format!("{{\"path\":\"{}\"}}", a),
                 },
-                // 整份覆盖要求"本次会话完整读过"：这条证据只能来自上面并发批次的合并。
                 ToolCall {
                     id: "c2".to_string(),
                     name: "write".to_string(),
-                    args_json: format!("{{\"path\":\"{}\",\"content\":\"新内容\\n\"}}", a),
+                    args_json: format!("{{\"path\":\"{}\",\"content\":\"新内容\\n\"}}", b),
                 },
             ]),
             NativeStep::Text("{\"type\":\"say\",\"text\":\"改好了\"}".to_string()),
@@ -489,12 +489,9 @@ pub(crate) fn a_writing_call_is_a_barrier_and_sees_the_merged_ledger() {
     let exec = run_execution(std::slice::from_mut(&mut m), "任务", &prompts);
     let trace = exec.traces.get("a").expect("两条工具行");
     assert_eq!(trace.len(), 2);
-    assert!(
-        trace[1].ok,
-        "写入类排在并发批次之后，且能看到合并后的账本：{}",
-        trace[1].output
-    );
-    assert_eq!(io.get(&["demo", "a", "a.txt"]).as_deref(), Some("新内容\n"));
+    assert!(trace[1].ok, "写入类排在并发批次之后：{}", trace[1].output);
+    assert_eq!(io.get(&["demo", "a", "a.txt"]).as_deref(), Some("原文\n"));
+    assert_eq!(io.get(&["demo", "a", "b.txt"]).as_deref(), Some("新内容\n"));
     assert_eq!(
         io.peak_concurrent_reads(),
         1,

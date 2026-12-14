@@ -81,6 +81,7 @@ impl Core {
         vm: Arc<dyn Vm + Send + Sync>,
         policies: crate::units::business::sandbox::api::SandboxPolicies,
         bench_policies: Arc<dyn crate::units::business::workbench::api::BenchPolicies>,
+        context: Arc<dyn crate::units::business::context::api::Context>,
         packages: Arc<dyn Packages + Send + Sync>,
         provision: Arc<dyn Provision + Send + Sync>,
         modules: Arc<dyn Modules + Send + Sync>,
@@ -108,12 +109,14 @@ impl Core {
                     Arc::clone(&systools),
                     Arc::clone(&tools),
                     Arc::clone(&log),
+                    Arc::clone(&context),
                 ),
             ));
         // 回合状态收在 turn_state：它只认入站面与压缩工厂，不认 runtime 的端口（`mechanism` 不得依赖 `usecase`）。
         let turn = crate::units::business::turn_state::api::Turn::new(
             Arc::clone(&workspace),
             Arc::clone(&bench_policies),
+            Arc::clone(&context),
             Arc::new(policies.clone()),
             Arc::clone(&residents),
             Arc::clone(&secrets),

@@ -147,6 +147,8 @@ pub struct CollabSession {
     pub(crate) tools: Arc<dyn ToolExec + Send + Sync>,
     /// 目的：运行日志（工具循环里"输出被长度截断"这类事实落盘）。
     pub(crate) log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
+    /// 目的：上下文判定面：核心核实用它按共享工作树造视图。
+    pub(crate) context: Arc<dyn crate::units::business::context::api::Context>,
     /// 目的：本工作的沙箱清单（按 agent 实例名取）。
     pub(crate) sandboxes: Benches,
     pub(crate) done: bool,
@@ -177,6 +179,7 @@ impl CollabSession {
         systools: Arc<dyn crate::units::business::tools::api::Tools>,
         tools: Arc<dyn ToolExec + Send + Sync>,
         log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
+        context: Arc<dyn crate::units::business::context::api::Context>,
         roster: Vec<AgentMeta>,
         delegated: bool,
         sandboxes: Benches,
@@ -218,6 +221,7 @@ impl CollabSession {
             modules,
             tools,
             log,
+            context,
             sandboxes,
             done: false,
             cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),

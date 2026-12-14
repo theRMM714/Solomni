@@ -807,6 +807,7 @@ pub(crate) fn vm_proxy_root_shell_runs_in_the_shared_guest() {
         vm.clone(),
         policies,
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(vec![]))),

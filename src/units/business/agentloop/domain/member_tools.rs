@@ -256,9 +256,11 @@ pub(crate) struct MemberTools {
     pub exec: Arc<dyn crate::units::business::sandbox::api::Sandbox + Send + Sync>,
     /// 目的：常驻服务的统一管理面——模块的 `services` 操作经它调用（**不持它的端口**，R12）。
     pub residents: Arc<dyn crate::units::business::residents::api::ResidentOps + Send + Sync>,
-    /// 目的：这一席的回合边界钩子（版本化工作台才有）：写入门禁、准入、存档线、读过期判定都按它调。
+    /// 目的：这一席的回合边界钩子（版本化工作台才有）：写后自动存档、批末采纳按它调。
     /// 约束：None = 这一席没有工作台策略（核心核实用途、不版本化的策略）；引擎不认识版本库。
     pub driver: Option<Arc<dyn crate::units::business::workbench::api::BenchDriver>>,
+    /// 目的：上下文判定面（始终有）：写入门禁、过期读取、约定文档。
+    pub context: Arc<dyn crate::units::business::context::api::ContextHooks>,
     /// 目的：这一席的工作台策略（换席时重开共享区动作名单要用，与 `modules` 同一个理由）。
     pub bench_policy: Option<Arc<dyn crate::units::business::workbench::api::BenchPolicy>>,
     /// 目的：工作台策略参数（会话声明里那一段不透明 JSON）：换席重开计划时原样回传。

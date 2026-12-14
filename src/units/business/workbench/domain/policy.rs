@@ -9,14 +9,10 @@ use std::sync::Arc;
 
 use serde::Serialize;
 
-use crate::kernel::api::types::ToolOutcome;
-use crate::kernel::ports::Log;
 use crate::units::pure::exec_model::api::ToolHandler;
 
 use crate::units::business::workbench::domain::bench::Bench;
-use crate::units::business::workbench::domain::gate::WriteGate;
 use crate::units::business::workbench::domain::observed::ObservationFact;
-use crate::units::business::workbench::domain::readfact::ReadQuery;
 
 /// 目的：两个内置策略的 id（会话声明里存的就是它们）。
 pub const VERSIONED_POLICY: &str = "versioned";
@@ -66,32 +62,6 @@ pub struct BenchPlan {
     pub driver: Option<Arc<dyn BenchDriver>>,
 }
 
-/// 目的：造门禁要的现场：哪条工作线、哪棵树、当时的观察事实、拒绝时往哪记审计。
-pub struct GateRequest<'a> {
-    /// 目的：工作名（定位工作线）。
-    pub work: &'a str,
-    /// 目的：agent 名（定位它的工作线）。
-    pub agent: &'a str,
-    /// 目的：这些事实属于哪棵工作树（空 = 主副本）。
-    pub worktree: &'a str,
-    /// 目的：批前的观察快照。
-    pub facts: &'a [ObservationFact],
-    /// 目的：拒绝时记审计日志（只记路径与版本，不记内容）。
-    pub log: Option<Arc<dyn Log>>,
-}
-
-/// 目的：一次工具调用之前的现场（版本化策略据此拦未读的已追踪路径）。
-pub struct CallRequest<'a> {
-    /// 目的：这一席的工作面。
-    pub bench: &'a Bench,
-    /// 目的：工具名。
-    pub name: &'a str,
-    /// 目的：调用参数原文。
-    pub args_json: &'a str,
-    /// 目的：批前的观察快照。
-    pub facts: &'a [ObservationFact],
-}
-
 /// 目的：一次写工具落地之后的事实（版本化策略据此把改动记进存档线）。
 pub struct WriteDone<'a> {
     /// 目的：这一席的工作面。
@@ -117,14 +87,6 @@ pub struct BatchDone<'a> {
 /// 目的：版本化工作台在回合边界要做的事——引擎只按这个契约调，不认识版本库。
 /// 约束：默认全部不做（不版本化的策略不实现任何一条）；实现方不得改观察账本。
 pub trait BenchDriver: Send + Sync {
-    /// 目的：造这一次调用用的写入门禁；None = 这一席不拦写。
-    fn gate(&self, _req: &GateRequest<'_>) -> Option<Arc<dyn WriteGate>> {
-        None
-    }
-    /// 目的：调用之前的准入（`work_commit` 不能提交未读的已追踪路径）；Some = 拒绝回执。
-    fn before(&self, _req: &CallRequest<'_>) -> Option<ToolOutcome> {
-        None
-    }
     /// 目的：写工具落地后记进存档线；Some = 挂到回执后的说明。
     fn after_write(&self, _req: &WriteDone<'_>) -> Option<String> {
         None
@@ -133,46 +95,6 @@ pub trait BenchDriver: Send + Sync {
     fn after_batch(&self, _req: &BatchDone<'_>) -> Option<String> {
         None
     }
-    /// 目的：判定一组读取是否已过期（上下文保真用）；None = 这一席不做过期判定。
-    fn stale_reads(&self, _work: &str, _agent: &str, _queries: &[ReadQuery]) -> Option<Vec<bool>> {
-        None
-    }
-    /// 目的：判一份**约定文档**（共享区主副本）相对上次记录变没变：没记录过（`known` 传空串）时它就是
-    ///   「取当前内容好注入」，记录过就是「变了没、变了给摘要」。回合边界只问这一处，首次注入与补注入共用。
-    /// 参数：`rel` 是主副本下的斜杠相对路径；`known` 是上次注入 / 回执记录的整份指纹（没注入过传空串）；
-    ///   `old` 是上次注入的正文（被截断过就传 `None`——两份长度不齐的 diff 会骗人）；`cap` 是单份上限。
-    /// 约束：默认 `None` = 这一席没有可对照的盘（与 `stale_reads` 同一退路，宁可不知道也不瞎报）。
-    fn doc_state(
-        &self,
-        _work: &str,
-        _rel: &str,
-        _known: &str,
-        _old: Option<&str>,
-        _cap: u64,
-    ) -> Option<DocState> {
-        None
-    }
-}
-
-/// 目的：一次约定文档判定的结论（端口载荷；判据与 diff 渲染在实现方，形状在这里）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DocState {
-    /// 目的：整份指纹与记录的一致——什么都没变。
-    Same,
-    /// 目的：与上次记录不同（含"从没记录过"）：给出当前整份指纹与大小、可进上下文的正文与改动摘要。
-    /// 参数：`text` 是上限内读到的正文——`complete` 为真时就是整份，为假时只是开头
-    ///   （解不出 UTF-8 = `None`，此时既不能注入也不能做 diff）；`complete` 说明 `text` 是不是整份；
-    ///   `diff` 是能直接进上下文的改动摘要（超上限、改动太大、上次被截断或这次读不出正文时不给，
-    ///   回执退回"只报路径"）。
-    Changed {
-        sha256: String,
-        size: u64,
-        text: Option<String>,
-        complete: bool,
-        diff: Option<String>,
-    },
-    /// 目的：盘上已经没有了（被删或移走）。
-    Gone,
 }
 
 /// 目的：铺局的形状——由策略给出，工作区只管照做（布局不自己猜这一局要不要版本库）。

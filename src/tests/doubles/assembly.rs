@@ -5,6 +5,72 @@
 
 use super::*;
 
+/// 目的：测试用上下文单元：真实文件读取器；需要文件内容的用例另造替身读者。
+pub(crate) fn test_context() -> Arc<dyn crate::units::business::context::api::Context> {
+    Arc::new(
+        crate::units::business::context::service::ContextService::new(
+            Arc::new(crate::units::business::context::detail::content::FsContentReader),
+            Arc::new(crate::kernel::ports::NoopLog),
+        ),
+    )
+}
+
+/// 目的：按一席工作面的根造上下文视图（测试手工工具面用）。
+pub(crate) fn test_context_view(
+    sb: &crate::units::business::workbench::api::Bench,
+) -> Arc<dyn crate::units::business::context::api::ContextHooks> {
+    test_context().view(crate::units::business::context::api::ContextRoots {
+        shared: sb.shared.clone(),
+        private: sb.private.clone(),
+        private_id: sb.agent.clone(),
+    })
+}
+
+/// 目的：按给定内容读取端口造上下文服务（测试通过 `context::api` 使用，不直接引 service）。
+pub(crate) fn test_context_with_reader(
+    reader: Arc<dyn crate::units::business::context::ports::ContentReader>,
+) -> Arc<dyn crate::units::business::context::api::Context> {
+    Arc::new(
+        crate::units::business::context::service::ContextService::new(
+            reader,
+            Arc::new(crate::kernel::ports::NoopLog),
+        ),
+    )
+}
+
+/// 目的：造一份只按观察事实判定的写入门禁（测试替身不走版本库）。
+pub(crate) fn test_gate(
+    facts: &[crate::units::business::workbench::api::ObservationFact],
+) -> Arc<dyn crate::units::business::workbench::api::WriteGate> {
+    test_context()
+        .view(crate::units::business::context::api::ContextRoots {
+            shared: PathBuf::from("shared"),
+            private: PathBuf::from("private"),
+            private_id: "a".to_string(),
+        })
+        .gate(facts)
+}
+
+/// 目的：造一份带指定日志的写入门禁，供审计断言用例用。
+pub(crate) fn test_gate_with_log(
+    facts: &[crate::units::business::workbench::api::ObservationFact],
+    log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
+) -> Arc<dyn crate::units::business::workbench::api::WriteGate> {
+    use crate::units::business::context::api::Context;
+    Arc::new(
+        crate::units::business::context::service::ContextService::new(
+            Arc::new(crate::units::business::context::detail::content::FsContentReader),
+            log,
+        ),
+    )
+    .view(crate::units::business::context::api::ContextRoots {
+        shared: PathBuf::from("shared"),
+        private: PathBuf::from("private"),
+        private_id: "a".to_string(),
+    })
+    .gate(facts)
+}
+
 /// 目的：登记处子业务的测试装配：内存登记处 + 指定模型目录 + 指定通道 + 空日志。生产里这些端口由组合根注入，测试这里用替身顶。
 pub(crate) fn registry_service(
     store: InMemorySettings,
@@ -377,6 +443,7 @@ pub(crate) fn core_with_services(
         test_vm(),
         test_policies_with(Arc::clone(&toolexec)),
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(modules))),
@@ -420,6 +487,7 @@ pub(crate) fn core_with_workspace_store(
         Arc::clone(&gateway),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
     );
+    let context = test_context_workspace(Arc::clone(&ws));
     let work = test_workspace_store(ws, store);
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
         test_tools_svc_with(
@@ -436,6 +504,7 @@ pub(crate) fn core_with_workspace_store(
         test_vm(),
         test_policies_with(Arc::clone(&toolexec)),
         test_bench_policies_with(work.versions.clone()),
+        context,
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(modules))),
@@ -489,6 +558,7 @@ pub(crate) fn core_with_workdirs(
         test_vm(),
         test_policies_with(Arc::clone(&toolexec)),
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(modules))),
@@ -561,6 +631,7 @@ pub(crate) fn core_with_workdirs_vm(
         test_vm_with_engine(engine),
         policies,
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(modules))),
@@ -620,6 +691,7 @@ pub(crate) fn core_with_builds(
         test_vm(),
         test_policies_with(Arc::clone(&toolexec)),
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(modules))),
@@ -782,6 +854,7 @@ fn core_with_pkgs_probe_settings(
         test_vm(),
         test_policies_with(Arc::clone(&toolexec)),
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages_with_base(packages, base),
         test_provision(),
         test_modules(Arc::new(VecSource(modules))),
@@ -851,6 +924,7 @@ pub(crate) fn core_with_settings_modules(store: InMemorySettings, modules: Vec<M
         test_vm(),
         test_policies_with(Arc::clone(&toolexec)),
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(modules))),
@@ -899,6 +973,7 @@ pub(crate) fn core_with_io_gateway(
         test_vm(),
         test_policies_with(Arc::clone(&toolexec)),
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(modules))),
@@ -951,6 +1026,7 @@ pub(crate) fn core_with_gateway_probe(
         test_vm(),
         test_policies_with(Arc::clone(&toolexec)),
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(modules))),

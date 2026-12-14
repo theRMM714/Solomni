@@ -52,6 +52,7 @@ fn runtime_rooted(
             vm_tools,
         ),
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         provision,
         test_modules(Arc::new(VecSource(vec![module_of("a")]))),
@@ -95,6 +96,7 @@ fn runtime_for_vm(
         crate::tests::doubles::test_vm_with_engine(engine),
         crate::tests::doubles::test_policies(),
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(modules))),
@@ -1359,7 +1361,11 @@ pub(crate) fn stale_read_turns_into_a_placeholder_in_the_next_send_view() {
     .unwrap();
     assert_eq!(core.single_reads(&sid).expect("单 agent 会话").len(), 1);
 
-    // 读过之后文件在别处被改：沙箱存档里对不上这份内容（判过期），下一次发送视图必须带占位符。
+    // 读过之后文件被改：当前工作树内容与读过的行窗口对不上，下一次发送视图必须带占位符。
+    io.seed(
+        &["default", "trees", "w", "a", "big.txt"],
+        &big.replace("第001行", "第001行已改"),
+    );
     with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
             &sid,
@@ -1484,6 +1490,12 @@ pub(crate) fn stale_read_of_a_large_file_is_replaced_segment_by_segment() {
         "两段读各记一条读事实"
     );
 
+    // 读过的两段各自被改：当前工作树里两段原文都不再出现，每段都要换成占位符。
+    io.seed(
+        &["default", "trees", "w", "a", "big.txt"],
+        &big.replace("第001行", "第001行已改")
+            .replace("第151行", "第151行已改"),
+    );
     with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
             &sid,

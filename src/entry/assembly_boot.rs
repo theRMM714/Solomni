@@ -516,6 +516,12 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
     ]);
     // 启动时要按有效启停拉起常驻服务：留一份手柄（进程级租约，不属于任何会话）。
     let residents_boot = Arc::clone(&residents);
+    let context: Arc<dyn crate::units::business::context::api::Context> = Arc::new(
+        crate::units::business::context::service::ContextService::new(
+            Arc::new(crate::units::business::context::detail::content::FsContentReader),
+            Arc::clone(&log),
+        ),
+    );
     let mut core = crate::units::business::runtime::service::Core::new(
         root.clone(),
         Box::new(registry),
@@ -529,6 +535,7 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
         Arc::clone(&vm),
         policies,
         bench_policies,
+        context,
         Arc::clone(&packages),
         Arc::clone(&provision),
         Arc::clone(&modules),

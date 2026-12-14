@@ -462,29 +462,19 @@ fn freshness_now(
     if !s.context_freshness() || s.reads().is_empty() {
         return None;
     }
-    let tools = s.tools.as_ref()?;
-    let driver = tools.driver.as_ref()?;
+    let context = s.tools.as_ref()?.context.clone();
     let reads: Vec<&crate::units::business::agentloop::api::ReadAt> = s.reads().iter().collect();
-    let queries: Vec<crate::units::business::workbench::api::ReadQuery> = reads
-        .iter()
-        .map(|r| crate::units::business::workbench::api::ReadQuery {
-            path: r.fact.path.clone(),
-            blob: r.fact.blob.clone(),
-            from: r.fact.from,
-            to: r.fact.to,
-            // worktree 记的是读发生在哪个沙箱（空 = 主副本）。
-            sandbox: !r.fact.worktree.is_empty(),
-        })
-        .collect();
-    if queries.is_empty() {
+    let facts: Vec<crate::units::business::workbench::api::ReadFact> =
+        reads.iter().map(|r| r.fact.clone()).collect();
+    if facts.is_empty() {
         return None;
     }
     // 占位符策略：只有内容真变了（Changed）才换；版本变了但那段内容还在（Shifted）照旧供着。
-    let stale: Vec<bool> = driver.stale_reads(
-        &tools.face.bench.work_name,
-        &tools.face.bench.agent,
-        &queries,
-    )?;
+    let stale: Vec<bool> = context
+        .stale_reads(&facts)
+        .into_iter()
+        .map(|v| v.is_stale())
+        .collect();
     let judged: Vec<(&crate::units::business::agentloop::api::ReadAt, bool)> =
         reads.into_iter().zip(stale).collect();
     // 保底按**字符**算（与压缩估算同一口径：4 字符 ≈ 1 token）。
@@ -507,17 +497,15 @@ fn freshness_now(
 ///   约定文档会在它出现后的那一回合补上；离开名单只停止跟踪，已注入的正文仍是转录事实。
 fn sync_context_docs(s: &mut AgentSession, sink: &mut dyn FnMut(SessionEvent)) {
     use crate::units::business::agentloop::domain::session::DocAction;
-    use crate::units::business::workbench::api::DocState;
+    use crate::units::business::context::api::DocState;
 
     if s.context_docs().is_empty() && s.docs().is_empty() {
         return;
     }
-    // 先把判定入口与工作面名字取出来，避免拿着 `s.tools` 的借图去改 `s`。
-    let (driver, work) = match s.tools.as_ref() {
-        Some(t) => (t.driver.clone(), t.face.bench.work_name.clone()),
-        None => return,
+    // 先把判定入口取出来，避免拿着 `s.tools` 的借图去改 `s`。
+    let Some(context) = s.tools.as_ref().map(|t| t.context.clone()) else {
+        return;
     };
-    let Some(driver) = driver else { return };
     let cap = crate::units::business::session_model::api::CONTEXT_DOC_MAX_BYTES;
     for (path, action) in s.plan_context_docs() {
         match action {
@@ -530,7 +518,7 @@ fn sync_context_docs(s: &mut AgentSession, sink: &mut dyn FnMut(SessionEvent)) {
                     text,
                     complete,
                     ..
-                }) = driver.doc_state(&work, &path, "", None, cap)
+                }) = context.doc_state(&path, "", None, cap)
                     && let Some(body) = text.as_deref()
                 {
                     for ev in s.note_context_doc(&path, body, &sha256, size, !complete) {
@@ -539,7 +527,7 @@ fn sync_context_docs(s: &mut AgentSession, sink: &mut dyn FnMut(SessionEvent)) {
                 }
             }
             DocAction::Check { sha256, body } => {
-                match driver.doc_state(&work, &path, &sha256, body.as_deref(), cap) {
+                match context.doc_state(&path, &sha256, body.as_deref(), cap) {
                     Some(DocState::Changed {
                         sha256,
                         size,

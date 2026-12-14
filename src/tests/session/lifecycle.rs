@@ -799,7 +799,7 @@ pub(crate) fn changed_context_doc_gets_one_receipt_on_the_next_turn() {
     );
 
     // 盘上改了 → 第二回合问模型之前追加一条。
-    store.seed(&shared, "CLAUDE.md", now);
+    ws.seed_text("default", "CLAUDE.md", now);
     with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
             &sid,
@@ -999,7 +999,7 @@ pub(crate) fn context_doc_written_after_creation_gets_injected_later() {
     );
 
     // 这时把它写出来 → 下一回合补注入，落成与首次注入同一种行（带 doc/sha256，不带 changed）。
-    store.seed(&shared, "AGENTS.md", "第二条规矩\n");
+    ws.seed_text("default", "AGENTS.md", "第二条规矩\n");
     say(&mut core, "第二句").expect("再跑一回合");
     let lines = doc_lines(&mut core);
     assert_eq!(lines.len(), 1, "补注入一条就够：{:?}", lines);

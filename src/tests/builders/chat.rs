@@ -314,6 +314,7 @@ pub(crate) fn native_member(
             residents: Arc::new(crate::units::business::residents::api::NoResidents),
             // 这些用例只跑工具面：写工具落地后不自动提交（没有工作区）。
             driver: None,
+            context: test_context_view(&sb),
             bench_policy: None,
             workspace_params: serde_json::Value::Null,
             observations: crate::units::business::tools::api::Observations::default(),
@@ -387,6 +388,7 @@ pub(crate) fn native_core(
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
     );
     let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
+    let context = test_context_for_io(Arc::clone(&io));
     Core::new(
         crate::tests::root_dir(),
         registry_service(InMemorySettings::new(), Arc::clone(&llm)),
@@ -396,6 +398,7 @@ pub(crate) fn native_core(
         test_vm(),
         test_policies(),
         test_bench_policies_with(work.versions.clone()),
+        context,
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(vec![module_of("a")]))),

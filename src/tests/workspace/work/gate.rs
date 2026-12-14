@@ -1,8 +1,9 @@
-//! 目的：读门禁与判定——门禁快照、会话授权、compaction 后失效、差异判定。
-//! 管：tracked 基线/当前版本区分、未观察路径拒绝、授权随 compaction 失效、移位与改动的区分。
-//! 不管：提交与历史（`work/commit.rs`）、推送与差异（`work/push.rs`）。
-//! 联动：`docs/storage/README.md`。
+//! 目的：上下文门禁的会话侧判定——只认当前版本的观察；compaction 后失效；新文件不拦。
+//! 管：未观察/过期拒绝、全文覆盖并集、压缩后失效。
+//! 不管：提交与历史（`work/commit.rs`）、推送与差异（`work/push.rs`）；内容过期判定在 `context` 域。
+//! 联动：`docs/session/session-model.md`。
 
+use crate::tests::prelude::*;
 use crate::tests::workspace::support::*;
 use crate::units::business::workbench::api::BenchLayout;
 
@@ -69,21 +70,15 @@ pub(crate) fn work_gate_info_distinguishes_tracked_base_and_current() {
     );
 }
 
-/// 目的：会话门禁只认"当前版本的观察"，且 untracked 一律放行。
+/// 目的：会话门禁只认当前版本的观察；新文件不拦，旧版本的观察按过期拒。
 #[test]
-pub(crate) fn session_gate_rejects_unobserved_and_stale_tracked_paths() {
+pub(crate) fn session_gate_rejects_unobserved_and_stale_current_versions() {
     use crate::kernel::api::hash::content_hash;
     use crate::units::business::tools::api::{
         Coverage, LineRange, ObservationFact, ObservationSource,
     };
-    use crate::units::business::versions::api::SessionWriteGate;
-    use crate::units::business::workbench::api::{GateFault, Need, VersionRef, WriteGate};
+    use crate::units::business::workbench::api::{GateFault, Need, VersionRef};
 
-    let (ws, _dirs, _store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
-        .unwrap();
-    ws.work_commit_user("w", "base.md", b"one\ntwo\n", 1, 0)
-        .unwrap();
     let version = content_hash(b"one\ntwo\n");
     let fact = |version: String, coverage: Coverage| ObservationFact {
         schema: crate::units::business::tools::api::OBSERVATION_FORMAT,
@@ -94,43 +89,57 @@ pub(crate) fn session_gate_rejects_unobserved_and_stale_tracked_paths() {
         coverage,
         total_lines: 2,
         source: ObservationSource::Read,
+        read_window: None,
     };
-    let check = |facts: &[ObservationFact], path: &str, need: Need| {
-        let gate = SessionWriteGate::new(&ws.versions, "w", "a", "a", facts, None);
-        gate.check(path, need, None)
+    let current = VersionRef {
+        hash: version.clone(),
+        size: None,
     };
+    let check =
+        |facts: &[ObservationFact], path: &str, need: Need, current: Option<&VersionRef>| {
+            let gate = test_gate(facts);
+            gate.check(path, "a", need, current)
+        };
 
     assert_eq!(
-        check(&[], "base.md", Need::Observed),
+        check(&[], "base.md", Need::Observed, None),
+        Ok(()),
+        "文件不存在：新建不受门禁限制"
+    );
+    assert_eq!(
+        check(&[], "base.md", Need::Observed, Some(&current)),
         Err(GateFault::NotObserved)
     );
     let full = [fact(version.clone(), Coverage::Full)];
-    assert_eq!(check(&full, "base.md", Need::Full), Ok(()));
+    assert_eq!(check(&full, "base.md", Need::Full, Some(&current)), Ok(()));
     let partial = [fact(
         version.clone(),
         Coverage::Ranges(vec![LineRange::new(1, 1)]),
     )];
     assert_eq!(
-        check(&partial, "base.md", Need::Full),
+        check(&partial, "base.md", Need::Full, Some(&current)),
         Err(GateFault::NotFull { total: 2 })
     );
-    assert_eq!(check(&partial, "base.md", Need::Observed), Ok(()));
+    assert_eq!(
+        check(&partial, "base.md", Need::Observed, Some(&current)),
+        Ok(())
+    );
     let stale = [fact(content_hash(b"older\n"), Coverage::Full)];
     assert!(matches!(
-        check(&stale, "base.md", Need::Observed),
+        check(&stale, "base.md", Need::Observed, Some(&current)),
         Err(GateFault::Stale { .. })
     ));
     let mut legacy = fact(version.clone(), Coverage::Full);
     legacy.schema = 0;
     assert_eq!(
-        check(&[legacy], "base.md", Need::Observed),
+        check(&[legacy], "base.md", Need::Observed, Some(&current)),
         Err(GateFault::NotObserved),
         "格式版本不认的事实要降级为没有观察"
     );
     assert_eq!(
-        check(&[], "scratch.md", Need::Full),
+        check(&[], "scratch.md", Need::Full, None),
         Ok(()),
-        "untracked 不受门禁限制"
+        "新建文件不受门禁限制"
     );
 
     // 同一版本多次分段读：并集覆盖全文就等价于完整读。
@@ -144,7 +153,7 @@ pub(crate) fn session_gate_rejects_unobserved_and_stale_tracked_paths() {
             Coverage::Ranges(vec![LineRange::new(2, 2)]),
         ),
     ];
-    assert_eq!(check(&split, "base.md", Need::Full), Ok(()));
+    assert_eq!(check(&split, "base.md", Need::Full, Some(&current)), Ok(()));
     let gap = [
         fact(
             version.clone(),
@@ -156,7 +165,7 @@ pub(crate) fn session_gate_rejects_unobserved_and_stale_tracked_paths() {
         ),
     ];
     assert_eq!(
-        check(&gap, "base.md", Need::Full),
+        check(&gap, "base.md", Need::Full, Some(&current)),
         Err(GateFault::NotFull { total: 2 }),
         "重复读同一段补不上缺口"
     );
@@ -174,14 +183,14 @@ pub(crate) fn session_gate_rejects_unobserved_and_stale_tracked_paths() {
         hash: edited_version,
         size: None,
     };
-    let gate = SessionWriteGate::new(&ws.versions, "w", "a", "a", &after_edit, None);
+    let gate = test_gate(&after_edit);
     assert_eq!(
-        gate.check("base.md", Need::Full, Some(&edited)),
+        gate.check("base.md", "a", Need::Full, Some(&edited)),
         Err(GateFault::NotFull { total: 2 }),
         "edit 记的是改动行，不是全文"
     );
     assert_eq!(
-        gate.check("base.md", Need::Observed, Some(&edited)),
+        gate.check("base.md", "a", Need::Observed, Some(&edited)),
         Ok(()),
         "后续 edit / patch Update 只需观察过新版本"
     );
@@ -194,202 +203,33 @@ pub(crate) fn compaction_drops_read_authorization() {
     use crate::units::business::tools::api::{
         Coverage, ObservationFact, ObservationSource, Observations,
     };
-    use crate::units::business::versions::api::SessionWriteGate;
-    use crate::units::business::workbench::api::{GateFault, Need, WriteGate};
+    use crate::units::business::workbench::api::{GateFault, Need, VersionRef};
 
-    let (ws, _dirs, _store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
-        .unwrap();
-    ws.work_commit_user("w", "base.md", b"one\ntwo\n", 1, 0)
-        .unwrap();
+    let version = content_hash(b"one\ntwo\n");
     let fact = ObservationFact {
         schema: crate::units::business::tools::api::OBSERVATION_FORMAT,
         reply: 10,
         path: "base.md".to_string(),
         worktree: "a".to_string(),
-        version: content_hash(b"one\ntwo\n"),
+        version: version.clone(),
         coverage: Coverage::Full,
         total_lines: 2,
         source: ObservationSource::Read,
+        read_window: None,
     };
     let mut obs = Observations::default();
     obs.set_reply(10);
     obs.note_fact(fact);
     obs.retain_from(11);
     assert!(obs.facts().is_empty(), "压缩点之前的读要一并丢掉");
-    let gate = SessionWriteGate::new(&ws.versions, "w", "a", "a", obs.facts(), None);
+    let gate = test_gate(obs.facts());
+    let current = VersionRef {
+        hash: version,
+        size: None,
+    };
     assert_eq!(
-        gate.check("base.md", Need::Full, None),
+        gate.check("base.md", "a", Need::Full, Some(&current)),
         Err(GateFault::NotObserved),
         "上下文里已经没有那段读了，不能凭历史授权覆盖"
-    );
-}
-
-/// 目的：判决按内容——指纹相同 = SameVersion，行号移位但内容还在 = Shifted，改到读过的行 = Changed。
-#[test]
-pub(crate) fn judge_reads_separates_shifted_from_changed() {
-    use crate::kernel::api::hash::content_hash;
-    use crate::units::business::versions::api::{ReadQuery, ReadVerdict};
-    let (ws, _dirs, _store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
-        .unwrap();
-    let v1 = b"a\nb\nc\n";
-    ws.work_commit_user("w", "note.md", v1, 1, 0).unwrap();
-    let q = |from: u64, to: u64, blob: String| ReadQuery {
-        path: "note.md".to_string(),
-        blob,
-        from,
-        to,
-        sandbox: false,
-    };
-    let old = content_hash(v1);
-
-    // 内容与读的时候完全一样：SameVersion。
-    assert_eq!(
-        ws.judge_reads("w", "a", &[q(1, 3, old.clone())]).unwrap(),
-        vec![ReadVerdict::SameVersion]
-    );
-
-    // 只改第 3 行：读 1-2 内容还在但版本变了 = Shifted，读 3-3 = Changed。
-    ws.work_commit_user("w", "note.md", b"a\nb\nC\n", 2, 0)
-        .unwrap();
-    assert_eq!(
-        ws.judge_reads(
-            "w",
-            "a",
-            &[
-                q(1, 2, old.clone()),
-                q(3, 3, old.clone()),
-                q(9, 9, old.clone())
-            ]
-        )
-        .unwrap(),
-        vec![
-            ReadVerdict::Shifted,
-            ReadVerdict::Changed,
-            ReadVerdict::Shifted
-        ],
-        "区间不与改动相交 = 那次读仍然可信（只是行号可能移位）"
-    );
-
-    // 文件头插一行：行号全移了，但读过的那几行一个字没变 → Shifted，不是过期。
-    ws.work_commit_user("w", "note.md", b"zero\na\nb\nC\n", 3, 0)
-        .unwrap();
-    assert_eq!(
-        ws.judge_reads("w", "a", &[q(1, 2, old.clone())]).unwrap(),
-        vec![ReadVerdict::Shifted]
-    );
-
-    // 文件被删：读过的东西不在了（这里先提交、还没推送，所以内容仍在 = SameVersion）。
-    ws.work_commit_user("w", "gone.md", b"x\n", 4, 0).unwrap();
-    assert_eq!(
-        ws.judge_reads(
-            "w",
-            "a",
-            &[ReadQuery {
-                path: "gone.md".to_string(),
-                blob: content_hash(b"x\n"),
-                from: 1,
-                to: 1,
-                sandbox: false,
-            }]
-        )
-        .unwrap(),
-        vec![ReadVerdict::SameVersion]
-    );
-    ws.work_pull("w", "a", &["gone.md".to_string()]).unwrap();
-    let sb = sandbox_of(&ws, "w", "a");
-    _store.write_under(&sb, "draft.md", b"d").unwrap();
-    // 存档只记沙箱快照：共享区里这个文件还在，所以读过它的内容还不算过期。
-    ws.work_commit_auto("w", "a", "s", &commit_req(&["draft.md"], &[], "草稿", 5))
-        .unwrap()
-        .expect("应当记一次存档");
-    assert_eq!(
-        ws.judge_reads(
-            "w",
-            "a",
-            &[ReadQuery {
-                path: "gone.md".to_string(),
-                blob: content_hash(b"x\n"),
-                from: 1,
-                to: 1,
-                sandbox: false,
-            }]
-        )
-        .unwrap(),
-        vec![ReadVerdict::SameVersion]
-    );
-    // 发布之后共享区才真的没有这个文件——读过它内容的上下文立刻过期。
-    crate::units::business::versions::ports::WorkStore::remove_under(&*_store, &sb, "gone.md")
-        .unwrap();
-    ws.work_commit("w", "a", "s", &commit_req(&[], &["gone.md"], "删", 6))
-        .unwrap();
-    // 工作线提交只是本地提交：共享区要到推送后才真的没有这个文件。
-    push(&ws, "w", "a", "删", 6, 6).unwrap();
-    assert_eq!(
-        ws.judge_reads(
-            "w",
-            "a",
-            &[ReadQuery {
-                path: "gone.md".to_string(),
-                blob: content_hash(b"x\n"),
-                from: 1,
-                to: 1,
-                sandbox: false,
-            }]
-        )
-        .unwrap(),
-        vec![ReadVerdict::Changed]
-    );
-}
-
-/// 目的：沙箱里的读按沙箱当前内容判——主副本改了不影响它，沙箱自己改了才过期。
-#[test]
-pub(crate) fn judge_reads_follow_the_sandbox_copy() {
-    use crate::kernel::api::hash::content_hash;
-    use crate::units::business::versions::api::{ReadQuery, ReadVerdict};
-    use crate::units::business::versions::ports::WorkStore;
-    let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
-        .unwrap();
-    let sb = sandbox_of(&ws, "w", "a");
-    let v1 = b"one\ntwo\nthree\n";
-    store.write_under(&sb, "draft.md", v1).unwrap();
-    // 先记一次存档：正文进对象库，行区间才有得比（读工具读到的就是这类已入库内容）。
-    ws.work_commit_auto("w", "a", "s", &commit_req(&["draft.md"], &[], "草稿", 1))
-        .unwrap()
-        .expect("应当记一次存档");
-    let q = |from: u64, to: u64| ReadQuery {
-        path: "draft.md".to_string(),
-        blob: content_hash(v1),
-        from,
-        to,
-        sandbox: true,
-    };
-    assert_eq!(
-        ws.judge_reads("w", "a", &[q(1, 3)]).unwrap(),
-        vec![ReadVerdict::SameVersion]
-    );
-    // 主副本里另有一份同名文件、内容不同：沙箱的读不该被它影响。
-    ws.work_commit_user("w", "draft.md", b"main\n", 1, 0)
-        .unwrap();
-    assert_eq!(
-        ws.judge_reads("w", "a", &[q(1, 3)]).unwrap(),
-        vec![ReadVerdict::SameVersion],
-        "主副本变了不代表沙箱里的读过期"
-    );
-    // 沙箱里只改第 2 行：读 1-1 内容还在 = Shifted，读 2-2 = Changed。
-    store
-        .write_under(&sb, "draft.md", b"one\nTWO\nthree\n")
-        .unwrap();
-    assert_eq!(
-        ws.judge_reads("w", "a", &[q(1, 1), q(2, 2)]).unwrap(),
-        vec![ReadVerdict::Shifted, ReadVerdict::Changed]
-    );
-    // 沙箱里删掉：读过的东西不在了。
-    store.remove_under(&sb, "draft.md").unwrap();
-    assert_eq!(
-        ws.judge_reads("w", "a", &[q(1, 3)]).unwrap(),
-        vec![ReadVerdict::Changed]
     );
 }

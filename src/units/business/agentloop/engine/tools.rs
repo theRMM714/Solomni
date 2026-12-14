@@ -106,24 +106,13 @@ pub(crate) fn run_branch(
     } else if crate::units::pure::tool_names::api::is_builtin(name) {
         // 门禁看的是"这一批调用发出时模型还能看到的观察"：批前快照，同批 read 不授权后面的 write。
         let facts = gate_facts.to_vec();
-        // 审计口要交给门禁长期持有，类型收窄成不带 auto trait 的那一种（同一个对象）。
-        let audit: std::sync::Arc<dyn crate::kernel::ports::Log> =
-            std::sync::Arc::clone(&ctx.log) as std::sync::Arc<dyn crate::kernel::ports::Log>;
-        let audit = Some(audit);
-        let gate = ctx.driver.as_ref().and_then(|d| {
-            d.gate(&crate::units::business::workbench::api::GateRequest {
-                work: &ctx.face.bench.work_name,
-                agent: &ctx.face.bench.agent,
-                worktree: &ctx.face.bench.agent,
-                facts: &facts,
-                log: audit,
-            })
-        });
+        // 上下文判定始终有：与版本驱动无关。
+        let gate = ctx.context.gate(&facts);
         let done = ctx.tools.run_builtin(
             &ctx.face.bench,
             &ctx.face.builtin_tools,
             branch,
-            gate.as_deref(),
+            Some(gate.as_ref()),
             *budget,
             name,
             args_json,
@@ -149,24 +138,12 @@ pub(crate) fn run_branch(
         (String::new(), outcome)
     } else if let Some(h) = handler_for(ctx, name) {
         // 核心自有工具：与内置、模块走**同一条派发路径**，不是循环里的特例。
-        let refusal = ctx.driver.as_ref().and_then(|d| {
-            d.before(&crate::units::business::workbench::api::CallRequest {
-                bench: &ctx.face.bench,
-                name,
-                args_json,
-                facts: gate_facts,
-            })
-        });
-        if let Some(outcome) = refusal {
-            (String::new(), outcome)
-        } else {
-            let tctx = crate::units::pure::exec_model::api::ToolCtx {
-                session: &ctx.face.bench.session,
-                agent: &ctx.face.bench.agent,
-                line: ctx.line.load(std::sync::atomic::Ordering::Relaxed),
-            };
-            (String::new(), h.run(&tctx, name, args_json))
-        }
+        let tctx = crate::units::pure::exec_model::api::ToolCtx {
+            session: &ctx.face.bench.session,
+            agent: &ctx.face.bench.agent,
+            line: ctx.line.load(std::sync::atomic::Ordering::Relaxed),
+        };
+        (String::new(), h.run(&tctx, name, args_json))
     } else {
         let inv = ToolInvoke {
             malformed: None,

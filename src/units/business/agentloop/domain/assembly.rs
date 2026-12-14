@@ -208,6 +208,13 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
         seat.allowed.retain(only_shell);
         seat.declared.retain(only_shell);
     }
+    let context = ports
+        .context
+        .view(crate::units::business::context::api::ContextRoots {
+            shared: sb.shared.clone(),
+            private: sb.private.clone(),
+            private_id: sb.agent.clone(),
+        });
     MemberTools {
         face: ToolFace {
             mode: spec.mode,
@@ -243,6 +250,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
         exec: open_exec(ports, spec), // 常驻服务的统一管理面：模块的 services 操作经它调用。
         residents: Arc::clone(&ports.residents),
         driver: seat.driver,
+        context,
         bench_policy: bench_policy.clone(),
         workspace_params: spec.workspace.params.clone(),
         observations: Observations::default(),

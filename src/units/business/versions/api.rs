@@ -7,9 +7,7 @@ pub use crate::units::business::versions::domain::asset::{
     FileVersion, MAX_ASSET_BYTES, VERSION_TEXT_LIMIT, media_hint,
 };
 
-pub use crate::units::business::versions::domain::freshness::ReadVerdict;
-
-pub use crate::units::business::workbench::api::{ReadQuery, VersionRef};
+pub use crate::units::business::workbench::api::VersionRef;
 
 /// 目的：`work_*` 工具的名字、取参与回执拼装——`tools` 与 `turn` 只从这里取，不碰 domain。
 #[allow(unused_imports)]
@@ -36,10 +34,6 @@ pub use crate::units::business::versions::service::work_tools::{WorkHandler, wor
 /// 目的：版本化工作台的回合钩子——`workspace` 的 versioned 策略在 `plan` 里取它。
 #[allow(unused_imports)]
 pub use crate::units::business::versions::service::driver::versioned_driver;
-
-/// 目的：一次工具调用用的只读门禁——引擎从驱动取它，工具按它判「先读后改」。
-#[allow(unused_imports)]
-pub use crate::units::business::versions::service::driver::SessionWriteGate;
 
 /// 目的：版本化的工作区策略——组合根接策略表时与 `workspace` 的 plain 一起接。
 #[allow(unused_imports)]
@@ -313,39 +307,13 @@ pub trait Versions: Send + Sync {
         time: i64,
         line: u64,
     ) -> Result<AdoptReport, String>;
-    /// **写入门禁**：一批路径的受管状态、当前版本与基线版本；只读，不返回正文。
-    /// 约束：只做快照；P0 不在同一次锁内完成"检查 + 写入"（P2 由 `SysIo::mutate` 收口）。
+    /// **沙箱采纳**之外的只读版本快照查询。
     fn work_gate_info(
         &self,
         work: &str,
         agent: &str,
         paths: &[String],
     ) -> Result<Vec<PathGateInfo>, String>;
-
-    /// **读取相对当前版本的判决**：一批读取事实（工作树、路径、行区间、当时的指纹）逐个判定。
-    /// 返回：与 `queries` 同序的 `ReadVerdict`——SameVersion = 指纹相同；Shifted = 版本变了但那段
-    ///   内容还在；Changed = 那段内容被改过或删掉了。
-    /// 约束：判据是**内容**不是时间——路径没了算 Changed；指纹相同算 SameVersion；指纹不同才比行区间。
-    ///   旧版本从内容寻址对象库里取；对象缺失时按 Changed 处理（宁可供模型重读，不供奉可能错的旧内容）。
-    ///   消费者策略不同：占位符用 `is_stale()`（只换 Changed），写门禁只认 SameVersion。
-    fn judge_reads(
-        &self,
-        work: &str,
-        agent: &str,
-        queries: &[ReadQuery],
-    ) -> Result<Vec<ReadVerdict>, String>;
-    /// 目的：判一份约定文档（共享区**主副本**）相对上次记录变没变，变了给可进上下文的改动摘要。
-    /// 参数：`rel` 主副本下的斜杠相对路径；`known` 上次记录的整份指纹；`old` 上次注入的正文
-    ///   （被截断过传 `None`——长度不齐的两份做 diff 会给出假删除）；`cap` 单份字节上限。
-    /// 约束：判据是**内容指纹**不是时间；文件不在 = `Gone`；改动摘要只在"两份都是上限内的完整正文"时给。
-    fn doc_state(
-        &self,
-        work: &str,
-        rel: &str,
-        known: &str,
-        old: Option<&str>,
-        cap: u64,
-    ) -> Result<crate::units::business::workbench::api::DocState, String>;
     /// 目的：把主副本物化回某个提交点（只改共享区，不动各会话）。
     /// 约束：非破坏性——目标之后的提交仍保留，可再次回滚。
     fn work_restore(&self, work: &str, commit: u64) -> Result<(), String>;

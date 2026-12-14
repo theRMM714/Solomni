@@ -46,6 +46,66 @@ impl InMemoryWorkspace {
     }
 }
 
+/// 目的：测试用上下文读取器：直接读 `InMemoryWorkspace` 的共享区文件（约定文档用例的盘面替身）。
+struct WorkspaceContentReader {
+    ws: Arc<InMemoryWorkspace>,
+}
+
+impl crate::units::business::context::ports::ContentReader for WorkspaceContentReader {
+    fn read(
+        &self,
+        root: &std::path::Path,
+        rel: &str,
+        cap: u64,
+    ) -> Result<Option<crate::units::business::context::ports::FileContent>, String> {
+        let base = crate::kernel::api::path::slash(root);
+        let mut keys = vec![format!("{base}/{rel}")];
+        // 测试工作区的文件键是相对 `<工作区>/work/<rel>`；装配给到上下文的是绝对根时折回同一键。
+        if root.file_name().and_then(|n| n.to_str()) == Some("work")
+            && let Some(id) = root
+                .parent()
+                .and_then(|p| p.file_name())
+                .and_then(|n| n.to_str())
+        {
+            keys.push(format!("{id}/work/{rel}"));
+        }
+        let files = self.ws.files.lock().expect("锁");
+        let Some(bytes) = keys.iter().find_map(|k| files.get(k).cloned()) else {
+            return Ok(None);
+        };
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let want = usize::try_from(cap).unwrap_or(usize::MAX);
+        let truncated = text.len() > want;
+        let body = if truncated {
+            let mut end = want;
+            while end > 0 && !text.is_char_boundary(end) {
+                end -= 1;
+            }
+            text[..end].to_string()
+        } else {
+            text
+        };
+        Ok(Some(crate::units::business::context::ports::FileContent {
+            hash: crate::kernel::api::hash::content_hash(&bytes),
+            size: bytes.len() as u64,
+            text: (!body.contains('\0')).then_some(body),
+            truncated,
+        }))
+    }
+}
+
+/// 目的：测试用上下文服务：按给定内存工作区造，读共享区正文。
+pub(crate) fn test_context_workspace(
+    ws: Arc<InMemoryWorkspace>,
+) -> Arc<dyn crate::units::business::context::api::Context> {
+    Arc::new(
+        crate::units::business::context::service::ContextService::new(
+            Arc::new(WorkspaceContentReader { ws }),
+            Arc::new(crate::kernel::ports::NoopLog),
+        ),
+    )
+}
+
 /// 目的：种子文件的键——与 `tree_files` / `tree_usage` 扫的前缀一致（共享区 `work` 是工作区的，其余是私有沙箱）。
 fn seed_key(name: &str, area: &str, rel: &str) -> String {
     if area == "work" {

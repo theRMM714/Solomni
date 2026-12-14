@@ -970,6 +970,7 @@ mod tests {
             from,
             to,
             blob: "abc".to_string(),
+            window_digest: String::new(),
         }
     }
 

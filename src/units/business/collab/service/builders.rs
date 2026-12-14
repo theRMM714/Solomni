@@ -30,6 +30,7 @@ struct Shares {
     systools: Arc<dyn Tools>,
     tools: Arc<dyn ToolExec + Send + Sync>,
     log: Arc<dyn Log + Send + Sync>,
+    context: Arc<dyn crate::units::business::context::api::Context>,
 }
 
 /// 目的：协作段的注册项：一个实现名对应同一条 `CollabSession` 的某一个阶段。
@@ -67,6 +68,7 @@ impl FlowBuilder for PhaseBuilder {
                 Arc::clone(&self.shares.systools),
                 Arc::clone(&self.shares.tools),
                 Arc::clone(&self.shares.log),
+                Arc::clone(&self.shares.context),
                 meta,
                 events,
                 setup.sandboxes.clone(),
@@ -89,6 +91,7 @@ impl FlowBuilder for PhaseBuilder {
                     Arc::clone(&self.shares.systools),
                     Arc::clone(&self.shares.tools),
                     Arc::clone(&self.shares.log),
+                    Arc::clone(&self.shares.context),
                     setup.roster.clone(),
                     setup.delegated,
                     setup.sandboxes.clone(),
@@ -114,6 +117,7 @@ pub fn flow_builders(
     systools: Arc<dyn Tools>,
     tools: Arc<dyn ToolExec + Send + Sync>,
     log: Arc<dyn Log + Send + Sync>,
+    context: Arc<dyn crate::units::business::context::api::Context>,
 ) -> Vec<Arc<dyn FlowBuilder>> {
     let shares = Shares {
         llm,
@@ -122,6 +126,7 @@ pub fn flow_builders(
         systools,
         tools,
         log,
+        context,
     };
     let list: Vec<Arc<dyn FlowBuilder>> = vec![
         Arc::new(PhaseBuilder::new(

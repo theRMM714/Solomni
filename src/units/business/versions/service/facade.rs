@@ -7,8 +7,8 @@ use super::*;
 use crate::units::business::versions::api::{
     AdoptReport, ArchiveReport, CommitDetail, CommitFileView, CommitReport, CommitRequest,
     DeleteReport, DiffReport, DiffRequest, IgnoreReport, LostReport, PullReport, PushReport,
-    PushRequest, ReadQuery, ReadVerdict, ResetReport, ResetRequest, ResolveReport, ResolveRequest,
-    RestoreLostReport, StatusReport, SyncReport, VersionView, Versions, WorkGcReport, WorkLog,
+    PushRequest, ResetReport, ResetRequest, ResolveReport, ResolveRequest, RestoreLostReport,
+    StatusReport, SyncReport, VersionView, Versions, WorkGcReport, WorkLog,
 };
 
 impl Versions for VersionService {
@@ -61,24 +61,6 @@ impl Versions for VersionService {
         line: u64,
     ) -> Result<AdoptReport, String> {
         VersionService::work_adopt_sandbox(self, work, agent, session, time, line)
-    }
-    fn judge_reads(
-        &self,
-        work: &str,
-        agent: &str,
-        queries: &[ReadQuery],
-    ) -> Result<Vec<ReadVerdict>, String> {
-        VersionService::judge_reads(self, work, agent, queries)
-    }
-    fn doc_state(
-        &self,
-        work: &str,
-        rel: &str,
-        known: &str,
-        old: Option<&str>,
-        cap: u64,
-    ) -> Result<crate::units::business::workbench::api::DocState, String> {
-        VersionService::doc_state(self, work, rel, known, old, cap)
     }
     fn work_gate_info(
         &self,

@@ -35,6 +35,8 @@ pub struct Turn {
     pub(crate) workspace: Arc<dyn Workspace + Send + Sync>,
     /// 目的：工作台策略表：一席的共享区动作、执行者与回合钩子按会话声明里的策略 id 从它开。
     pub(crate) bench_policies: Arc<dyn BenchPolicies>,
+    /// 目的：上下文判定面：装配一席时按会话工作树造视图。
+    pub(crate) context: Arc<dyn crate::units::business::context::api::Context>,
     /// 目的：执行环境策略表：一席的执行面按这一会话的声明从它开来。
     pub(crate) policies: Arc<SandboxPolicies>,
     /// 目的：常驻服务管理面：已就绪服务的操作并入一席的工具面。
@@ -78,6 +80,7 @@ impl Turn {
     pub fn new(
         workspace: Arc<dyn Workspace + Send + Sync>,
         bench_policies: Arc<dyn BenchPolicies>,
+        context: Arc<dyn crate::units::business::context::api::Context>,
         policies: Arc<SandboxPolicies>,
         residents: Arc<dyn ResidentOps + Send + Sync>,
         secrets: Arc<dyn SecretOps + Send + Sync>,
@@ -99,6 +102,7 @@ impl Turn {
             state: TurnState::new(),
             workspace,
             bench_policies,
+            context,
             policies,
             residents,
             secrets,
@@ -134,6 +138,7 @@ impl Turn {
             policies: Arc::clone(&self.policies),
             residents: Arc::clone(&self.residents),
             bench_policies: Arc::clone(&self.bench_policies),
+            context: Arc::clone(&self.context),
             compact: Arc::clone(&self.compact),
             decls: Arc::clone(&self.decls),
         }

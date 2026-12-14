@@ -473,6 +473,7 @@ pub(crate) fn core_operation_runs_readonly_verification_before_the_op() {
         residents: Arc::new(crate::units::business::residents::api::NoResidents),
         // 核实工具面只读：没有共享区提交这回事。
         driver: None,
+        context: test_context_view(&sb),
         bench_policy: None,
         workspace_params: serde_json::Value::Null,
         observations: crate::units::business::tools::api::Observations::default(),

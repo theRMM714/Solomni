@@ -7,7 +7,6 @@ use crate::kernel::api::hash::{content_hash, is_content_hash};
 use crate::units::business::versions::api::{
     Change, ChangeKind, FileVersion, MAX_ASSET_BYTES, VERSION_TEXT_LIMIT, media_hint,
 };
-use crate::units::business::versions::domain::freshness::lines_changed;
 use crate::units::business::versions::domain::workstore::{
     Commit, CommitAnchor, CommitLine, Conflict, ConflictAt, Index, LocalTakeVerdict, Pending,
     PendingIndex, PullVerdict, Ref, RefKind, Source, StatusState, Tree, Unchanged, backup_rel,

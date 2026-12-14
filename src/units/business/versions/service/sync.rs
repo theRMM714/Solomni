@@ -1,17 +1,12 @@
 //! 目的：工作区的拉取与同步用例——把已提交内容取回沙箱、接管沙箱、把外部目录导入共享区。
-//! 管：work_pull、work_adopt_sandbox、work_sync、work_import_root、work_sync_tracked 与过时读判断。
+//! 管：work_pull、work_adopt_sandbox、work_sync、work_import_root、work_sync_tracked。
 //! 不管：提交怎么落盘（commit.rs）、历史与备份怎么查（history.rs / lifecycle.rs）。
 //! 联动：service.rs 的底座与 domain::workstore 的 pull_verdict / status_of。
 
 use super::*;
 use crate::units::business::versions::api::{
-    AdoptReport, Change, ChangeKind, CommitRequest, HeldChange, PullReport, ReadQuery, ReadVerdict,
-    SyncReport,
+    AdoptReport, Change, ChangeKind, CommitRequest, HeldChange, PullReport, SyncReport,
 };
-
-/// 目的：约定文档改动摘要的字符预算：超过就不给 diff，回执退回"只报路径 + 需要时重读"。
-/// 约束：一次改动给几万字符的行差异，值不回它破掉的那段缓存（与过期占位符同一把尺子）。
-const DOC_DIFF_MAX_CHARS: usize = 4096;
 
 /// 目的：判断沙箱相对路径是不是本工具 Windows AppContainer 的私有存量（容器的包目录：shell 的缓存与临时文件）。
 /// 参数：`rel` 是 `WorkStore::list` 返回的相对路径（`/` 分隔）。
@@ -251,155 +246,6 @@ impl VersionService {
             changed: report.changes.iter().map(|c| c.path.clone()).collect(),
             held,
         })
-    }
-
-    /// 目的：逐条判定「读过的行现在还在不在」——主副本的读对照 head 树，沙箱的读对照沙箱当前内容。
-    /// 返回：与 `queries` 同序的判决；版本变了但读过的内容还在 = Shifted，内容变了 = Changed。
-    /// 约束：判定失败一律按 Changed 处理（宁可供模型重读，也不供奉可能错的旧内容）。
-    /// 目的：判一份约定文档（共享区主副本）相对上次记录变没变，变了给可进上下文的改动摘要。
-    /// 约束：判据是**整份内容指纹**；文件不在 = `Gone`；`known` 传空串（这条还没注入过）时必然不是
-    ///   `Same`，返回的就是"当前内容"，调用方据此注入开头；只有"上次正文完整未截断 + 这次也读到完整正文"
-    ///   才渲染 diff——两份长度不齐的 diff 会把没读到的尾巴报成删除。摘要超过 `DOC_DIFF_MAX_CHARS` 不给，
-    ///   调用方退回"只报路径"。
-    pub(super) fn doc_state(
-        &self,
-        work: &str,
-        rel: &str,
-        known: &str,
-        old: Option<&str>,
-        cap: u64,
-    ) -> Result<crate::units::business::workbench::api::DocState, String> {
-        use crate::units::business::workbench::api::DocState;
-        let (shared, _store) = self.work_roots(work)?;
-        let Some(now) = self.store.scan_under(&shared, rel, Some(cap as usize))? else {
-            return Ok(DocState::Gone);
-        };
-        if now.hash == known {
-            return Ok(DocState::Same);
-        }
-        // 扫描器已按 cap 取预览并判过**整份** UTF-8：`truncated` = 文件比 cap 长，正文只到开头
-        // （切在字符边界上）；`text` 为 None = 含 NUL 或不是 UTF-8，既不注入也不做 diff。
-        let complete = !now.truncated;
-        let new = now.text.as_deref();
-        let diff = match (old.filter(|_| complete), new.filter(|_| complete)) {
-            (Some(o), Some(n)) => {
-                let report = crate::units::business::versions::domain::workstore::DiffReport {
-                    from: "上次注入".to_string(),
-                    to: "当前盘上".to_string(),
-                    truncated: false,
-                    entries: vec![
-                        crate::units::business::versions::domain::workstore::DiffEntry {
-                            path: rel.to_string(),
-                            kind: ChangeKind::Modify,
-                            binary: false,
-                            too_large: false,
-                            hunks: crate::units::business::versions::domain::workstore::diff_text(
-                                o, n,
-                            ),
-                        },
-                    ],
-                };
-                let text =
-                    crate::units::business::versions::domain::work_tools::render_diff(&report);
-                (text.chars().count() <= DOC_DIFF_MAX_CHARS).then_some(text)
-            }
-            _ => None,
-        };
-        Ok(DocState::Changed {
-            sha256: now.hash,
-            size: now.size,
-            text: now.text,
-            complete,
-            diff,
-        })
-    }
-
-    pub(super) fn judge_reads(
-        &self,
-        work: &str,
-        agent: &str,
-        queries: &[ReadQuery],
-    ) -> Result<Vec<ReadVerdict>, String> {
-        if queries.is_empty() {
-            return Ok(Vec::new());
-        }
-        let gate = self.gate(work);
-        let _g = gate.lock().unwrap_or_else(|e| e.into_inner());
-        let (shared, store) = self.work_roots(work)?;
-        let _ = shared;
-        let _lock = self.store.lock(&store)?;
-        let (_head, tree) = self.head_tree(&store)?;
-        // 沙箱根只在真有沙箱读时才取（没有沙箱的会话不该因为这条判定失败）。
-        let mut sandbox: Option<PathBuf> = None;
-        let mut out = Vec::with_capacity(queries.len());
-        for q in queries {
-            if q.sandbox {
-                let root = match &sandbox {
-                    Some(p) => p.clone(),
-                    None => {
-                        let p = self.agent_roots(work, agent)?.2;
-                        sandbox = Some(p.clone());
-                        p
-                    }
-                };
-                let Some(now) =
-                    self.store
-                        .scan_under(&root, &q.path, Some(self.max_asset_bytes as usize))?
-                else {
-                    out.push(ReadVerdict::Changed);
-                    continue;
-                };
-                if now.hash == q.blob {
-                    out.push(ReadVerdict::SameVersion);
-                    continue;
-                }
-                let old = self.store.read_object(&store, &q.blob).ok();
-                match (old, now.text) {
-                    (Some(old), Some(new)) => match String::from_utf8(old) {
-                        Ok(old) => out.push(Self::verdict(&old, &new, q)),
-                        // 读的时候是文本、现在读不出正文（二进制 / 太大）：按过期处理。
-                        Err(_) => out.push(ReadVerdict::Changed),
-                    },
-                    // 旧对象缺失或现在不是文本：没法按行比，按过期处理。
-                    _ => out.push(ReadVerdict::Changed),
-                }
-                continue;
-            }
-            // 路径在主副本里没了 = 读过的东西已经不在了。
-            let Some(now) = tree.get(&q.path) else {
-                out.push(ReadVerdict::Changed);
-                continue;
-            };
-            // 指纹相同 = 读的就是现在的版本（文件头插一行不会走到这里，插入会改指纹，
-            // 但下面的行区间比较会把"读过的行没变"判成 Shifted）。
-            if *now == q.blob {
-                out.push(ReadVerdict::SameVersion);
-                continue;
-            }
-            let old = self.store.read_object(&store, &q.blob).ok();
-            let new = self.store.read_object(&store, now).ok();
-            match (old, new) {
-                (Some(old), Some(new)) => match (String::from_utf8(old), String::from_utf8(new)) {
-                    (Ok(old), Ok(new)) => {
-                        out.push(Self::verdict(&old, &new, q));
-                    }
-                    // 非 UTF-8（二进制 / 编码坏掉）：没法按行比，按过期处理。
-                    _ => out.push(ReadVerdict::Changed),
-                },
-                // 旧对象缺失（被 GC 或从未入库）：宁可供模型重读，不供奉可能错的旧内容。
-                _ => out.push(ReadVerdict::Changed),
-            }
-        }
-        Ok(out)
-    }
-
-    /// 目的：两版正文之间，读过的那段还在不在——还在但版本变了 = Shifted，变了 = Changed。
-    fn verdict(old: &str, new: &str, q: &ReadQuery) -> ReadVerdict {
-        if lines_changed(old, new, q.from, q.to) {
-            ReadVerdict::Changed
-        } else {
-            ReadVerdict::Shifted
-        }
     }
 
     /// 目的：把工作区磁盘与 head 的差异采纳成一条 `author=external` 的主线提交。

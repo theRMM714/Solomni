@@ -40,6 +40,8 @@ pub struct VerifySpec<'a> {
     pub tools: Arc<dyn ToolExec + Send + Sync>,
     /// 目的：执行面（本机 / 虚拟机都由策略给）：核实只用只读内置工具，它在这里只为把形状凑齐。
     pub exec: Arc<dyn crate::units::business::sandbox::api::Sandbox + Send + Sync>,
+    /// 目的：上下文判定面（核实是只读的，不写盘；门禁与过期判定仍持同一份）。
+    pub context: Arc<dyn crate::units::business::context::api::Context>,
 }
 
 /// 目的：装配核心核实环境：沙箱改成"核心"（共享区当私有区、没有模块），工具面只发只读核实工具。
@@ -74,6 +76,13 @@ pub fn verify_tools(spec: &VerifySpec<'_>) -> Option<Box<dyn CoreVerify>> {
         policy: None,
         workspace_params: &serde_json::Value::Null,
     });
+    let context = spec
+        .context
+        .view(crate::units::business::context::api::ContextRoots {
+            shared: sb.shared.clone(),
+            private: sb.shared.clone(),
+            private_id: sb.agent.clone(),
+        });
     Some(Box::new(MemberTools {
         face: ToolFace {
             mode: spec.mode,
@@ -111,6 +120,7 @@ pub fn verify_tools(spec: &VerifySpec<'_>) -> Option<Box<dyn CoreVerify>> {
         residents: Arc::new(crate::units::business::residents::api::NoResidents),
         // 核心核实的工具面只读：没有共享区提交这回事，也没有回合钩子与策略。
         driver: None,
+        context,
         bench_policy: None,
         workspace_params: serde_json::Value::Null,
         observations: Observations::default(),

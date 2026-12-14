@@ -707,7 +707,8 @@ mod tests {
                         "version": "v",
                         "coverage": "Full",
                         "total_lines": 1,
-                        "source": "Read"
+                        "source": "Read",
+                        "read_window": { "from": 1, "to": 1, "digest": "d" }
                     }]
                 }
             }]

@@ -93,7 +93,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - **注入行不属于任何模型回复**：`AgentSession::note_system` / `note_task` 用它自己的行 id 当 `reply`，`replay_dialogue` 还原 system 行时是同一条规则——所以回档到注入行只截它自己，不会连带上一条模型回复一起消失。两侧同口径由 `src/tests/session/rewind.rs` 的 `injected_system_line_is_its_own_reply` 钉住。
 
 - **约定文档注入**（`AgentSession::note_context_doc`）是系统行的一种：建会话时按 `meta.context_docs` 的顺序，从共享区**主副本**读出每份文档，注入成会话最前面的几行；这份名单同时经装配装进会话运行态（`AgentSession::set_context_docs`，与 `context_freshness` 同一条路），因为回合边界要按它收敛（见下条）。上下文里是 **user 角色**（这些指令要够重，且请求至少要有一条 user，全 system 会被供应商拒收），界面按系统行渲染、默认折叠。`payload` 放不参与还原的元数据：`doc`（斜杠相对路径）/ `sha256`（**整份文件**的指纹，不受截断影响）/ `bytes`（完整大小）/ `truncated`（正文是否只是开头，上限 `CONTEXT_DOC_MAX_BYTES`）；正文只活在 `line` 里，重建据此还原出逐字相同的消息。注入内容**不进观察账本**——记了就等于允许不经 `read` 整份覆盖这份文档。名单里的文档不存在就跳过（没有这一份是常态，不占行、不打扰人），读不动或不是 UTF-8 文本才留一行给人看的 `notice` 并打日志。
-- **回合边界把上下文向名单收敛一次，只追加、不改已发出的行**：每个回合开始、问模型之前（`src/units/business/agentloop/engine/driver.rs` 的 `sync_context_docs`，四个回合入口都经过这里），先由 `AgentSession::plan_context_docs` 按**名单（意图）× 账本（现状）**定出每条文档这一回合做什么，再逐个问 `BenchDriver::doc_state`：
+- **回合边界把上下文向名单收敛一次，只追加、不改已发出的行**：每个回合开始、问模型之前（`src/units/business/agentloop/engine/driver.rs` 的 `sync_context_docs`，四个回合入口都经过这里），先由 `AgentSession::plan_context_docs` 按**名单（意图）× 账本（现状）**定出每条文档这一回合做什么，再逐个问 `context` 的 `ContextHooks::doc_state`：
   - **注入**（名单里有、账本里没有）——建会话时盘上没有的那份之后被写出来、或注入行被回档截掉，都在这一档补上；超上限只注入开头并标 `truncated`。盘上仍没有 / 读不出正文时什么都不做也不记账，下一回合照样再试（名单是**候选**，"还没有"不是一种事实）——`src/tests/session/lifecycle.rs` 的 `context_doc_written_after_creation_gets_injected_later`。
   - **判变化**（两边都有）——变了才追加一条系统行（上下文里同样是 user 角色）：改动小时给 unified 摘要，改动大 / 读不出正文 / 上次被截断时只报路径与规模并提示重读；文件被删则报"已删除"并从账本去掉（`changed_context_doc_gets_one_receipt_on_the_next_turn`）。
   - **停止跟踪**（账本里有、名单里没有了）——从账本去掉，不出任何转录行：已注入的正文仍是转录事实，照旧进上下文，要连正文一起撤掉只能回档（`src/tests/session/lifecycle.rs` 的 `dropping_a_doc_from_the_list_stops_tracking_it`）。
@@ -296,11 +296,11 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - **工具调用形态**（`ToolMode`：`envelope` 手写信封 / `native` 原生调用）是**登记处的事实**（`models.yaml` 的 `tools`），**不钉在会话里**：每次生成前重新解析，变了就就地刷新系统提示并给用户一句通知；**两套形态互斥**。
 - 一次回复在上下文里是「一条助手消息 + N 条结果」，两种形状由唯一的构造函数 `session::api::reply_msgs` 按当前形态产出——"重建与实时逐条一致"因此是结构保证。
 - **工具声明里的 `parallel` 决定并发**（缺省 false = 独占）：一次回复里**连续**的可并发调用合成一批并发跑，其余各自独占；工具行、结果消息与账本合并**一律按原始调用顺序**——并发只影响执行，不影响上下文里的顺序（`src/units/business/agentloop/domain/session.rs`）。
-- **观察账本**（`systool::Observations`）是**进程内状态，不落盘**：记"本次会话读过 / 由核心写过哪些文件、当时的内容指纹与覆盖行区间"，并随工具行进 `ToolCallView.observations`；每条事实带格式版本（`OBSERVATION_FORMAT`）与来源，格式不符或损坏的事实降级为"没有观察"。它是**先读后改门禁**的依据：受管文件（主线或该 agent 工作线里的路径）整份覆盖要求当前上下文里有这一版的全文覆盖，单处 `edit` 要求有这一版，`replace_all` 要求全文，`patch` 的 Add 覆盖同 `write`、Update 只要这一版。
+- **观察账本**（`systool::Observations`）是**进程内状态，不落盘**：记"本次会话读过 / 由核心写过哪些文件、当时的内容指纹与覆盖行区间"，并随工具行进 `ToolCallView.observations`；每条事实带格式版本（`OBSERVATION_FORMAT`）与来源，格式不符或损坏的事实降级为"没有观察"。它是**先读后改门禁**的依据（判定在 `context` 的 `SessionWriteGate`）：已存在的文件整份覆盖要求当前上下文里有这一版的全文覆盖，单处 `edit` 要求有这一版，`replace_all` 要求全文，`patch` 的 Add 覆盖同 `write`、Update 只要这一版；当前不存在的文件（新建）不要求先读。门禁按事实携带的工作树标识比较，不要求版本库 tracked。
 - **只认产生调用之前已发出的行**：同批并行调用互不授权；压缩按 `up_to` 丢弃事实；回档清空；按落盘重建的会话从转录里压缩点之后的观察事实重建账本。读台账（过期占位符的输入）与观察账本**同水位**：同一个 `reply` 过滤、同样随压缩丢弃、随回档清空，由同一次转录扫描一起重建。
 - **覆盖面按行记**：完整读 = `Full`；`offset` / `limit` 截过的读 = 看到的那段行区间（机制层按行窗口流式扫完整份，超过 1MB 也能直接读后半段，行区间按绝对行号记）；单行被显示上限截断、`lossy`、越界空读都不记；成功 `write` / `patch Add` 记 `Full`，成功 `edit` / `patch Update` 只记改动行（相邻/重叠区间合并成一段）。同一版本的多次分段读按并集授权：合起来覆盖 `1..=total` 就等价于完整读。版本是整份内容的 SHA-256（不是截断前缀），当前版本变了就是过期，必须重读（`src/units/business/tools/api.rs` 的 `ObservationFact`；判定见 `src/tests/tools/gate.rs` 与 `src/tests/workspace/work.rs`）。
-- **检查与落盘在同一把锁里**：门禁只决定"需要哪种证据"，真正写盘时 `SysIo::mutate` 在按路径的跨进程文件锁里重读当前内容、再比一次版本（`Expect::Version` / `Expect::Absent`），对不上就整份拒绝并返回 `FS_STALE_VERSION` / `FS_ALREADY_EXISTS`，不会把检查之后的别人改动覆盖回去；锁目录由组合根注入（`home/locks`），测试替身可用进程内锁。拒绝时按路径记一条 `warn` 审计（错误码、需求、观察/当前版本，不含文件正文）；一批补丁只取一次工作区快照。写盘走同目录临时文件 + 原子替换；`patch` 的多文件改动走 `transact`，先全部校验/暂存再发布，任一文件失败就回滚已发布的文件（`src/units/business/tools/detail/sys_io.rs`）。
-- **受管边界**：只有 tracked 路径受门禁（主线 head 树 ∪ 该 agent 工作线 head 树）；新建与未受管文件不要求先读。不透明写者（shell / 模块工具）写后只进存档线、批末采纳，账本不自动更新，它们改过的受管路径因此会过期；未读改动在 `work_commit` 发布口被硬拒。
+- **检查与落盘在同一把锁里**：门禁只决定"需要哪种证据"，真正写盘时 `SysIo::mutate` 在按路径的跨进程文件锁里重读当前内容、再比一次版本（`Expect::Version` / `Expect::Absent`），对不上就整份拒绝并返回 `FS_STALE_VERSION` / `FS_ALREADY_EXISTS`，不会把检查之后的别人改动覆盖回去；锁目录由组合根注入（`home/locks`），测试替身可用进程内锁。一批补丁只取一次工作区快照。写盘走同目录临时文件 + 原子替换；`patch` 的多文件改动走 `transact`，先全部校验/暂存再发布，任一文件失败就回滚已发布的文件（`src/units/business/tools/detail/sys_io.rs`）。门禁拒绝按路径与错误码记一条 `warn` 审计（不含文件正文）。
+- **证据边界**：当前工作树里已存在的文件要求当前版本的观察（不按版本库 tracked 区分）；新文件不要求先读。不透明写者（shell / 模块工具）写后只进存档线、批末采纳，账本不自动更新，它们改过的路径因此会过期。
 - 会话的旁路配置记录（`{"type":"config"}`）只在编辑提交时追加：供呈现与审计，**不进模型上下文**，回放与状态派生跳过它。
 - 执行计划本身**从不落盘**（含真实路径，只在运行时派生）；围栏与网络要求由会话的 `AccessPlan` 落在会话元数据里，执行计划每次按它重新派生。
 
@@ -417,14 +417,14 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 
 > **读过的内容被改了，就别再拿旧内容当事实。** 与压缩同属"改发送视图、不动转录"。
 
-- **读事实随工具行落盘**：成功的非截断 `read` 在工具行的观察事实里记"覆盖区间 + 读来源"（工作树 / 路径 / 当时的整份指纹 / 行数）；发送视图用的读事实由它派生，不再单独落一份。整份读派生一条 `1..=total_lines`，`offset` / `limit` 截过的分段读**每段派生一条**——大文件只能分段读，但读过的那几段照样会被占位符照看。空文件、越界段、`lossy` 与单行截断都不产生读事实（派生规则见 `src/units/business/tools/api.rs` 的 `ObservationFact::read_facts`，用例 `src/tests/tools/gate.rs`）。
+- **读事实随工具行落盘**：成功的非截断 `read` 在工具行的观察事实里记"覆盖区间 + 读来源"（工作树 / 路径 / 当时的整份指纹 / 行数）与读到的那段行窗口摘要（`read_window`）；发送视图用的读事实由 `ObservationFact::read_facts` 派生一条，不再单独落一份。空文件、越界段、`lossy` 与单行截断都不产生读事实（用例 `src/tests/tools/gate.rs` 与 `src/tests/context.rs`）。
 - **开关与保底都是落盘事实**：`meta.context_freshness`（默认关）与 `meta.freshness_keep_percent`（默认 80，范围 0–90；0 = 不保底，100 等于永不替换所以不允许）。关 = 只记事实、发送视图原样；开 = 发送前判一次过期。两个值都写在**工作根** meta 上、子会话沿根继承；落盘是为了回放与实时产出同一条请求。
-- **判定按内容，结论分三态**：指纹相同 = `SameVersion`；路径已不在对照物里 = `Changed`；否则取新旧两份正文，把"读过的那几行"当成连续行窗口在新内容里找——找到 = `Shifted`（版本变了但那段内容还在，头部插行导致的移位也算），找不到 = `Changed`（`Workspace::judge_reads`）。
-- **两个消费者对 `Shifted` 刻意取不同答案**：占位符只换 `Changed`——模型看到的旧内容仍然可信，只是行号可能移位，没必要付一次缓存失效；写门禁只认 `SameVersion`——整份覆盖授权不能抹掉没看见的改动（版本变了就必须重读）。同一份读在两个地方可能得到不同结论，这是设计而不是不一致（两个策略分别落在 `src/units/business/agentloop/engine/driver.rs` 的 `freshness_now` 与 `src/units/business/versions/service/driver.rs` 的 `SessionWriteGate`）。
+- **判定按内容，结论分三态**：整份指纹相同 = `SameVersion`；路径在当前工作树里已不在 = `Changed`；否则按读事实里的行窗口摘要，在当前正文里找同样内容的连续行窗口——找到 = `Shifted`（版本变了但那段内容还在，头部插行导致的移位也算），找不到 = `Changed`（`src/units/business/context/domain/freshness.rs` 与 `src/units/business/context/service.rs`）。判定只读当前工作树，不读版本库旧对象。
+- **两个消费者对 `Shifted` 刻意取不同答案**：占位符只换 `Changed`——模型看到的旧内容仍然可信，只是行号可能移位，没必要付一次缓存失效；写门禁只认 `SameVersion`——整份覆盖授权不能抹掉没看见的改动（版本变了就必须重读）。这仍由 `context` 统一提供事实与判决，调用方各自取不同结论；不再由版本驱动实现（`src/units/business/context/service.rs`，用例 `tests::workspace::work::gate::session_gate_rejects_unobserved_and_stale_current_versions`）。
 - **过期只换那一条工具结果**：整条换成 `[已过期：<path> 第a-b、c-d行，读取后文件已修改；需要时重新 read]`；同一条工具结果里的多段读按消息归并成一个占位符（相邻/重叠区间合并，隔开的用顿号分开）。按**正文**定位消息（压缩会移走旧消息、下标会漂），正文找不到就跳过。
 - **保底 = 只替换前缀之后**：先按字符数（≈4 字符 / token）估出发送视图总量，前 `freshness_keep_percent`% 的消息原样保留、只替换其后的过期读——KV 缓存是位置绑定的前缀缓存，保住前缀才保得住命中。这个估算只用来切前缀，不参与用量与计费口径。
 - **省得不够就不换**：一次替换省下的正文不到 8000 字符（≈2K tokens）时整次回退、原样发送——换一次要付一次缓存失效，不值。判定失败、没有工作区、开关关、省得不够，都原样发送——不静默丢内容。
-- **两边都判，对照物各是各的**：读事实里的 `worktree` 为空 = 读的是主副本，对照主线树（`judge_reads` 的主副本分支）；非空 = 读的是那个 agent 的私有沙箱，对照沙箱当前内容（`ReadQuery.sandbox`）。所以别的 agent 推送主线只让主副本的读过期，不影响谁的沙箱读。
+- **两边都判，对照物各是各的**：读事实里的 `worktree` 为空 = 读的是主副本，由 `context` 对照共享工作树根；非空且等于本席私沙标识 = 对照该会话的私有工作树根。所以别的 agent 推送主线只让主副本的读过期，不影响谁的沙箱读。
 - **shell / 模块工具改的也算**：它们写的是自己的沙箱、批次末只进存档线（见「共享区」），所以沙箱里的读会被它们改过期；主副本要等 `work_push` / `work_sync` 才变。
 - **代价**：替换点之后的 KV 缓存全部失效，所以它是用户选的成本项、不是默认行为；保底与「省得不够不换」都是为了让这一次替换值回这次缓存写。
 - **入口**：会话配置的「上下文」区与创建向导的同两项都走 `set_context_freshness`，参数 `{session_id, on, keep_percent}`（省略 `keep_percent` = 沿用现值；超过 90 直接拒绝）；作用在工作根、生成中拒绝切换，在建会话时给定则随创建一起落 meta。`SessionView.freshness_keep_percent` / `freshness_stats`（最近一次替换的 `judged` / `replaced` / `saved_tokens` / `skipped`）是同一份事实的快照，面板的「过期占位符」行读它。
