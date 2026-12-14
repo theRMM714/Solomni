@@ -1,5 +1,5 @@
 //! 目的：版本库的记录形态——提交、引用、改动、待恢复事务、内容对象与回收报告。
-//! 管：`Commit` / `Ref` / `Change` / `Index` / `Tree` / `Pending` / `ObjectInfo` / `WorkGcReport` / `CommitSummary` 这些落盘与回执共用的数据结构。
+//! 管：`Commit` / `Ref` / `Change` / `Index` / `Tree` / `Pending` / `CommitSummary` 这些落盘与回执共用的数据结构。
 //! 不管：三方比较与判定（`merge.rs` / `resolve.rs`）、路径校验（`path.rs`）、状态展示（`status.rs`）。
 //! 联动：落盘由 `workspace::detail::fs_workstore` 消费，入站面经 `workspace::api` 重导出（docs/workspace/README.md）。
 
@@ -113,7 +113,7 @@ pub struct Commit {
     pub anchor: Option<CommitAnchor>,
 }
 
-/// 目的：引用的种类——主线、agent 分支、留档检查点、活动线钉子。
+/// 目的：引用的种类——主线、agent 分支、留档检查点。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RefKind {
@@ -124,14 +124,12 @@ pub enum RefKind {
     Agent,
     /// 目的：留档检查点（连续留档各占一个 ref，不互相覆盖）。
     Archive,
-    /// 目的：活动线钉子——回档 / 切枝前把当前线钉住。
-    Live,
     /// 目的：其它具名线。
     Other,
 }
 
 /// 目的：一条命名引用——`refs/main`（主线）、`refs/agents/<agent>`（该 agent 的发布线）、
-///   `refs/agents/<agent>/saves`（该 agent 的存档线）、`refs/archive/<id>`、`refs/live/<id>`。
+///   `refs/agents/<agent>/saves`（该 agent 的存档线）、`refs/archive/<id>`。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ref {
     #[serde(default)]
@@ -197,44 +195,6 @@ pub enum Pending {
         #[serde(default)]
         saves: BTreeMap<String, Option<u64>>,
     },
-}
-
-/// 目的：一个内容寻址对象的事实（对象回收用）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ObjectInfo {
-    /// 目的：内容指纹（文件名）。
-    pub hash: String,
-    /// 目的：对象字节数。
-    pub size: u64,
-}
-
-/// 目的：一次对象回收的报告；apply=false 时只统计不删除。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct WorkGcReport {
-    /// 目的：是否真的执行了删除。
-    pub applied: bool,
-    /// 目的：对象总数。
-    pub objects: usize,
-    /// 目的：对象总字节。
-    pub bytes: u64,
-    /// 目的：可达对象数。
-    pub reachable_objects: usize,
-    /// 目的：可达对象字节。
-    pub reachable_bytes: u64,
-    /// 目的：不可达对象数。
-    pub unreachable_objects: usize,
-    /// 目的：不可达对象字节。
-    pub unreachable_bytes: u64,
-    /// 目的：本次实际删除的对象数。
-    pub removed_objects: usize,
-    /// 目的：本次实际删除的字节。
-    pub removed_bytes: u64,
-    /// 目的：对象目录里不是内容指纹的杂项文件数（临时文件等）。
-    pub ignored_files: usize,
-    /// 目的：本次实际清掉的杂项文件数。
-    pub removed_ignored: usize,
-    /// 目的：本次实际删除的提交记录数。
-    pub removed_commits: usize,
 }
 
 /// 目的：提交点摘要（work_status 用）。

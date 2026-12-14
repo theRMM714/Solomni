@@ -4,9 +4,7 @@
 //! 联动：本端口只由 `service.rs` 持有（R12）；实现见 `detail/fs_workstore.rs`。
 
 use crate::units::business::versions::domain::asset::FileVersion;
-use crate::units::business::versions::domain::workstore::{
-    Commit, Index, ObjectInfo, Pending, Ref,
-};
+use crate::units::business::versions::domain::workstore::{Commit, Index, Pending, Ref};
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::Path;
@@ -89,8 +87,6 @@ pub trait WorkStore: Send + Sync {
     fn write_commit(&self, store: &Path, commit: &Commit) -> Result<(), String>;
     /// 列出全部提交号（升序）。
     fn list_commits(&self, store: &Path) -> Result<Vec<u64>, String>;
-    /// 删除一个提交记录（删除 / 恢复时丢弃不再可达的提交）。
-    fn remove_commit(&self, store: &Path, id: u64) -> Result<(), String>;
     /// 读某个 agent 的拉取基线；没有 = 空（不是错误）。
     fn read_index(&self, store: &Path, agent: &str) -> Result<Index, String>;
     fn write_index(&self, store: &Path, agent: &str, index: &Index) -> Result<(), String>;
@@ -110,13 +106,7 @@ pub trait WorkStore: Send + Sync {
     fn read_next_id(&self, store: &Path) -> Result<Option<u64>, String>;
     /// 目的：写下一个提交号计数器（同目录临时文件 + rename）。
     fn write_next_id(&self, store: &Path, id: u64) -> Result<(), String>;
-    /// 目的：读出全部 agent 基线；没有 index 目录 = 空。
-    fn list_indexes(&self, store: &Path) -> Result<BTreeMap<String, Index>, String>;
-    /// 目的：列出对象目录里的文件（含非指纹杂项；回收方自己过滤）。
-    fn list_objects(&self, store: &Path) -> Result<Vec<ObjectInfo>, String>;
-    /// 目的：删一个对象目录里的文件；不存在 = 幂等成功。
-    fn remove_object(&self, store: &Path, hash: &str) -> Result<(), String>;
-    /// 目的：读一条命名引用（`main` / `agents/<agent>` / `archive/<id>` / `live/<id>`）；没有 = None。
+    /// 目的：读一条命名引用（`main` / `agents/<agent>` / `archive/<id>`）；没有 = None。
     fn read_ref(&self, store: &Path, name: &str) -> Result<Option<Ref>, String>;
     /// 目的：写一条命名引用（同目录临时文件 + rename）。
     fn write_ref(&self, store: &Path, name: &str, r: &Ref) -> Result<(), String>;

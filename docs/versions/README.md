@@ -6,7 +6,7 @@
 
 ## 管什么 / 不管什么
 
-- 管：**共享区版本化**——内容寻址的提交记录、三条线（存档线自动快照 + 各 agent 的工作线 + 主线）、推送时的文件级三方合并、三方视图与显式冲突解决、按提交点还原、留档 / 删除 / 回收、过滤名单的维护。
+- 管：**共享区版本化**——内容寻址的提交记录、三条线（存档线自动快照 + 各 agent 的工作线 + 主线）、推送时的文件级三方合并、三方视图与显式冲突解决、按提交点还原、留档 / 删除、过滤名单的维护；提交记录与内容对象只增不删。
 - 管：**成员侧十一个工作工具**的处理器与回执：`work_pull` / `work_commit` / `work_push` / `work_sync` / `work_status` / `work_ignore` / `work_versions` / `work_diff` / `work_resolve` / `work_reset` / `work_lost` 由 `src/units/business/versions/service/work_tools.rs` 的 `WorkHandler` 认领，回执文本由 `src/units/business/versions/domain/work_tools.rs` 渲染；`work_handlers` 按工具面发放的名单现取执行者。
 - 管：**回合边界的版本动作**——`VersionedDriver`（写后自动存档、批末采纳并给出回执）与 `SharedDriver`（共享工作树：工具写入与工具批次后调 `work_auto_commit` 直接记入主线），在 `src/units/business/versions/service/driver.rs`；引擎只按驱动给的形状调，不认识版本库。写门禁、过期读取与约定文档判定不在本单元，见 [`context`](../context/README.md)。
 - 管：**独立工作树的工具面 `versioned`**（`src/units/business/versions/service/policies.rs`）：能力位 `versions`、共享区只读、围栏需求 `required=true`（只能配带围栏的执行环境）；恒发 `work_clone`（内置快照工具，处理器在 `tools` 单元、不属本单元的 11 个 `work_*`，不需 `shared-write`），带 `shared-write` 能力组时整组追加 11 个 `work_*` 并给出执行者与驱动。会话按 `SessionMeta.worktree` 取它，工作区不保存策略。
@@ -18,8 +18,8 @@
 ## 入站契约与状态归属
 
 - 入站面：`api::Versions`（版本化用例全集）、`api::WorkHandler` / `api::work_handlers(&Arc<dyn Versions>, &Sandbox, &[String])`（`turn` 装一席工具面时按 `allowed` 现取），以及共享 DTO（`FileVersion` / `ReadFact` / `Change` / `CommitDetail` / `ChangeView` / `GateFile` 等）。
-- 出站端口：`api` 之外的 `ports::WorkStore`（版本库落盘的流式原语、内容寻址对象、提交记录、拉取基线、待恢复事务、提交号、跨进程锁、对象回收）**只由 `service.rs` 持有**（R12）；布局侧经 `workspace::api::Workspace`。
-- 状态归属：提交记录、拉取基线、待恢复事务、提交号与跨进程锁由本单元持有；「目录在哪」与「外部根是谁」由 `workspace` 持有；会话与沙箱清单由调用方传入。
+- 出站端口：`api` 之外的 `ports::WorkStore`（版本库落盘的流式原语、内容寻址对象、提交记录、拉取基线、待恢复事务、提交号、跨进程锁）**只由 `service.rs` 持有**（R12）；布局侧经 `workspace::api::Workspace`。
+- 状态归属：提交记录、拉取基线、待恢复事务、提交号与跨进程锁由本单元持有；提交记录与内容对象只增不删（没有 GC，旧提交可被消息锚点继续引用）；「目录在哪」与「外部根是谁」由 `workspace` 持有；会话与沙箱清单由调用方传入。
 - **三条线**：独立工作树写工具之后的自动提交只进 `refs/agents/<agent>/saves`（存档线，整棵沙箱快照），不动共享区也不动主线；`work_commit` 只把显式路径落进该 agent 的工作线 `refs/agents/<agent>`（父链在自己的线上，本地提交不做别人基线的准入）；`work_push` 才把工作线与主线做三方合并（base = 两条线的**分叉点**提交树，工作线头落后于已拉取路径时用拉取基线补录这些路径；mine = 工作线头、theirs = 主线头），干净就 squash 成**主线一条提交**（`refs/main`）、物化共享区、把工作线快进到它，冲突整次拒绝并点名路径；净改动为零时如实回执空推送、不推进工作线（`src/units/business/versions/service/commit.rs` 的 `plan_push`，`work_status` 与它同源）。所以独立工作树的「共享区当前内容」只由 `work_push` 与 `work_sync`（用户在产品之外改了工作区磁盘文件时把它记成 `author=external` 的主线提交）决定，自动快照只服务于回档 / 删除 / 留档 / 恢复。共享工作树没有工作线：`work_auto_commit` 在工具写入/批次后直接把共享区差异记成主线提交。
 - **状态相对工作线看**：`work_status` 给主线当前提交、你的工作线头与**待推送的净改动项数**（另报领先的空提交条数与会不会冲突），逐条状态只落在五态——已提交（与主线一致）/ 已提交（未推送）/ 提交后又改了 / 未提交新增 / 未提交删除——另加「主线有、还没拉取」与「与主线一致（没改）」两个提示态；对照物是**工作线**而不是主线，所以「已提交」不代表共享区已变（`src/units/business/versions/domain/workstore/status.rs` 的 `work_state_of`）。
 - **通用资产契约**：共享区里的一切都是**字节资产**，文本 / 图片 / 视频 / 二进制没有存储语义上的区别：每份资产以全文 SHA-256 为 `hash`、全文字节数为 `size`，文本 / 二进制只是**呈现判定**；`work_versions` 的 `VersionView` 带 `head_commit` 与 `media_type`，`FileVersion` 带 `text` / `truncated` / `too_large`；文本预览最多 `VERSION_TEXT_LIMIT`（16 KiB），已知媒体扩展名不读内容、不给文本；任一方 `truncated` 或 `too_large` 时回执要明确警告「预览不完整、不能据此合并」并指引用 `read` 读全文；单文件进共享区上限 `MAX_ASSET_BYTES`（64 MiB），超限**整次拒绝**并点名路径、大小、上限，而 `work_pull` 对既有超限对象仍流式复制（`src/units/business/versions/api.rs`、`src/units/business/versions/domain/asset.rs`）。

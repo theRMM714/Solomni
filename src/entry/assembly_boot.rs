@@ -467,8 +467,8 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
                 base_roots.clone(),
             ),
         );
-    // **工作台策略表**：版本化（主副本只读、共享区动作走 work_*）与不版本化（单树直写）两个策略；
-    // 会话 meta 只写策略 id，谁有什么能力由策略自己说；放在系统维护面之前，让 `--work-gc` 按同一份能力位判版本库。
+    // **工作台策略表**：独立工作树（主副本只读、共享区动作走 work_*）与共享工作树（自动提交 main）两个策略；
+    // 会话按自己的 `worktree` 开关取对应策略，工作区不保存策略。
     let bench_policies: Arc<dyn crate::units::business::workbench::api::BenchPolicies> =
         Arc::new(crate::units::business::workbench::api::Policies::new(vec![
             crate::units::business::versions::api::versioned_policy(Arc::clone(&versions)),
@@ -483,7 +483,6 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
             storage: Arc::clone(&storage),
             provision: Arc::clone(&provision),
             builds: Arc::clone(&builds),
-            versions: Arc::clone(&versions),
             modules: Arc::clone(&modules),
         },
     ) {

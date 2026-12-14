@@ -139,9 +139,9 @@ pub(crate) fn work_log_and_commit_preview_keep_off_line_commits_visible() {
     assert!(page.truncated, "后面还有 id1");
 }
 
-/// 目的：按行锚精确物化共享区：agent 第 1 行提交 v1、第 3 行提交 v3；回档到第 1 行 → 共享区回到 v1；再丢弃非祖先提交 → 第 3 行的提交记录真的没了。
+/// 目的：按行锚精确物化共享区：agent 第 1 行提交 v1、第 3 行提交 v3；回档到第 1 行 → 共享区回到 v1；旧提交记录仍保留。
 #[test]
-pub(crate) fn work_rewind_to_materializes_by_line_anchor_and_discards_later_commits() {
+pub(crate) fn work_rewind_to_materializes_by_line_anchor_and_keeps_later_commits() {
     use crate::units::business::versions::ports::WorkStore;
     let (ws, _dirs, store) = work_ws();
     ws.ensure_layout("w", &["a".to_string()]).unwrap();
@@ -181,9 +181,9 @@ pub(crate) fn work_rewind_to_materializes_by_line_anchor_and_discards_later_comm
     );
     assert_eq!(ws.work_head("w").unwrap(), Some(id1));
 
-    // 丢弃第 1 行之后的提交：第 3 行的提交记录真的没了。
+    // 丢弃只移动 head：第 3 行的提交记录仍保留。
     ws.work_discard_after("w", Some(id1)).unwrap();
-    assert_eq!(store.list_commits(&root).unwrap(), vec![id1]);
+    assert!(store.list_commits(&root).unwrap().contains(&id3));
 
     // 恢复到空共享区。
     ws.work_restore_point("w", None).unwrap();

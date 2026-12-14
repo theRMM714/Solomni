@@ -870,18 +870,6 @@ impl WorkStore for InMemoryWorkStore {
         Ok(ids)
     }
 
-    fn remove_commit(&self, store: &std::path::Path, id: u64) -> Result<(), String> {
-        if let Some(m) = &self.fail {
-            return Err(m.clone());
-        }
-        self.enter("remove_commit")?;
-        self.commits
-            .lock()
-            .expect("锁")
-            .remove(&ws_key(store, &id.to_string()));
-        Ok(())
-    }
-
     fn read_index(
         &self,
         store: &std::path::Path,
@@ -1016,60 +1004,6 @@ impl WorkStore for InMemoryWorkStore {
             .lock()
             .expect("锁")
             .insert(store.to_string_lossy().to_string(), id);
-        Ok(())
-    }
-
-    fn list_indexes(
-        &self,
-        store: &std::path::Path,
-    ) -> Result<BTreeMap<String, crate::units::business::versions::domain::workstore::Index>, String>
-    {
-        if let Some(m) = &self.fail {
-            return Err(m.clone());
-        }
-        let prefix = format!("{}|", store.to_string_lossy());
-        let index = self.index.lock().expect("锁");
-        let mut out = BTreeMap::new();
-        for (k, v) in index.iter() {
-            if let Some(agent) = k.strip_prefix(&prefix) {
-                out.insert(agent.to_string(), v.clone());
-            }
-        }
-        Ok(out)
-    }
-
-    fn list_objects(
-        &self,
-        store: &std::path::Path,
-    ) -> Result<Vec<crate::units::business::versions::domain::workstore::ObjectInfo>, String> {
-        if let Some(m) = &self.fail {
-            return Err(m.clone());
-        }
-        let prefix = format!("{}|", store.to_string_lossy());
-        let objects = self.objects.lock().expect("锁");
-        let mut out = Vec::new();
-        for (k, v) in objects.iter() {
-            if let Some(hash) = k.strip_prefix(&prefix) {
-                out.push(
-                    crate::units::business::versions::domain::workstore::ObjectInfo {
-                        hash: hash.to_string(),
-                        size: v.len() as u64,
-                    },
-                );
-            }
-        }
-        out.sort_by(|a, b| a.hash.cmp(&b.hash));
-        Ok(out)
-    }
-
-    fn remove_object(&self, store: &std::path::Path, hash: &str) -> Result<(), String> {
-        if let Some(m) = &self.fail {
-            return Err(m.clone());
-        }
-        self.objects
-            .lock()
-            .expect("锁")
-            .remove(&ws_key(store, hash));
         Ok(())
     }
 }

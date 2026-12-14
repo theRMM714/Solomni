@@ -1,6 +1,6 @@
 //! 目的：共享区**版本库**的落盘实现（实现 workspace 自己的 `WorkStore` 端口）。
 //! 管：资产原语（主副本 `work/` 与各 agent 沙箱的流式扫描 / 写入 / 复制，落点必须真实落在给定根之内）
-//!   与仓库原语（内容寻址对象、提交记录 `commits/<id>.json`、head 指针、每 agent 拉取基线 `index/<agent>.json`）。
+//!   与仓库原语（内容寻址对象、提交记录 `commits/<id>.json`、head 指针、每 agent 拉取基线 `index/<agent>.json`）；提交与对象只增不删。
 //! 不管：三方比较、路径校验等纯逻辑（在 `domain::workstore`）；写盘的暂存、加锁、原子发布与回滚都在内核（`crates/kernel/src/kernel/detail/fs.rs`）。
 //! 联动：由 workspace 的 `service.rs` 经 `WorkStore` 端口持有（R12）；装配在 `main.rs`。
 
@@ -10,7 +10,7 @@ use crate::units::business::versions::domain::asset::{
     ASSET_CHUNK_BYTES, AssetScanner, FileVersion,
 };
 use crate::units::business::versions::domain::workstore::{
-    Commit, Index, ObjectInfo, Pending, Ref, RefKind, join_rel,
+    Commit, Index, Pending, Ref, RefKind, join_rel,
 };
 use crate::units::business::versions::ports::WorkStore;
 use crate::units::business::workbench::api::filter::Rules;
@@ -387,11 +387,6 @@ impl WorkStore for FsWorkStore {
         Ok(ids)
     }
 
-    fn remove_commit(&self, store: &Path, id: u64) -> Result<(), String> {
-        let path = store.join("commits").join(format!("{}.json", id));
-        fs::remove_tree(&path).map_err(|fault| fault.message)
-    }
-
     fn read_index(&self, store: &Path, agent: &str) -> Result<Index, String> {
         let path = store.join("index").join(format!("{}.json", agent));
         match std::fs::read_to_string(&path) {
@@ -456,52 +451,5 @@ impl WorkStore for FsWorkStore {
 
     fn write_next_id(&self, store: &Path, id: u64) -> Result<(), String> {
         write_atomic(&store.join("next-id"), id.to_string().as_bytes())
-    }
-
-    fn list_indexes(&self, store: &Path) -> Result<BTreeMap<String, Index>, String> {
-        let dir = store.join("index");
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            return Ok(BTreeMap::new());
-        };
-        let mut out = BTreeMap::new();
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("json") {
-                continue;
-            }
-            let Some(agent) = path.file_stem().and_then(|s| s.to_str()) else {
-                continue;
-            };
-            if let Some(index) = read_json::<Index>(&path, "拉取基线")? {
-                out.insert(agent.to_string(), index);
-            }
-        }
-        Ok(out)
-    }
-
-    fn list_objects(&self, store: &Path) -> Result<Vec<ObjectInfo>, String> {
-        let dir = store.join("objects");
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            return Ok(Vec::new());
-        };
-        let mut out = Vec::new();
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let Some(hash) = path.file_name().and_then(|s| s.to_str()) else {
-                continue;
-            };
-            let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-            out.push(ObjectInfo {
-                hash: hash.to_string(),
-                size,
-            });
-        }
-        out.sort_by(|a, b| a.hash.cmp(&b.hash));
-        Ok(out)
-    }
-
-    fn remove_object(&self, store: &Path, hash: &str) -> Result<(), String> {
-        let path = store.join("objects").join(hash);
-        fs::remove_tree(&path).map_err(|fault| fault.message)
     }
 }

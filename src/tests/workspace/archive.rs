@@ -82,9 +82,9 @@ pub(crate) fn work_archive_moves_every_sandbox_to_one_point_and_keeps_uncommitte
     );
 }
 
-/// 目的：恢复档案让主副本与所有沙箱一起回到留档点，并把留档之后长出来的分叉整条丢弃。
+/// 目的：恢复档案让主副本与所有沙箱一起回到留档点；留档之后的旧提交仍保留。
 #[test]
-pub(crate) fn work_restore_archive_rewinds_every_sandbox_and_drops_the_fork() {
+pub(crate) fn work_restore_archive_rewinds_every_sandbox_and_keeps_old_commits() {
     use crate::units::business::versions::ports::WorkStore;
     let (ws, _dirs, store) = work_ws();
     let agents = ["a".to_string(), "b".to_string()];
@@ -135,22 +135,19 @@ pub(crate) fn work_restore_archive_rewinds_every_sandbox_and_drops_the_fork() {
         "恢复前的沙箱内容要进 lost"
     );
 
-    // 恢复 = 回到留档操作前：留档之后的推送被丢弃，那条线不再可达，也回滚不回去。
+    // 恢复只移动 head 与物化工作区：旧提交不删除，也不再写 live 钉子。
     assert!(
-        store.read_commit(&root, id2).unwrap().is_none(),
-        "留档之后的推送要被丢弃"
+        store.read_commit(&root, id2).unwrap().is_some(),
+        "留档之后的提交仍保留"
     );
     assert!(
         store
             .read_ref(&root, &format!("live/{}", id2))
             .unwrap()
             .is_none(),
-        "丢弃的分叉不留下悬空的 live 引用"
+        "不再写 live 引用"
     );
-    assert!(
-        ws.work_restore("w", id2).is_err(),
-        "被丢弃的分叉不能回滚过去"
-    );
+    assert!(ws.work_restore("w", id2).is_ok(), "旧提交仍可回滚");
     assert!(store.read_ref(&root, "archive/1").unwrap().is_none());
     assert!(
         ws.work_restore_archive("w", 1).is_err(),

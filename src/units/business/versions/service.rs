@@ -1,9 +1,9 @@
 //! 目的：版本库单元的 service 门面——`VersionService` 的字段与构造、端口持有、以及各用例族共用的底座原语。
-//! 管：`WorkStore` 端口只在这里（R12）；gate、tree_of、pin_head、restore_impl、materialize、settle、提交号预留与待恢复事务，以及 `work_*` 工具执行者的装配。
+//! 管：`WorkStore` 端口只在这里（R12）；gate、tree_of、restore_impl、materialize、settle、提交号预留与待恢复事务，以及 `work_*` 工具执行者的装配。
 //! 不管：具体用例（commit / sync / history / resolve / lifecycle 各子模块）、`Versions` 的 trait 转发（facade）、落盘实现（detail）。
 //! 联动：`api::Versions` 的唯一实现在 facade.rs，逐条转发到同级子模块；组合根注入工作台（问"在哪儿"）与落盘适配器。
 
-use crate::kernel::api::hash::{content_hash, is_content_hash};
+use crate::kernel::api::hash::content_hash;
 use crate::units::business::versions::api::{
     Change, ChangeKind, FileVersion, MAX_ASSET_BYTES, VERSION_TEXT_LIMIT, media_hint,
 };
@@ -252,29 +252,6 @@ impl VersionService {
         }
     }
 
-    /// 目的：把当前 head 钉成 `refs/live/<id>`——回档 / 切枝之后旧线仍可达，GC 不回收。
-    /// 约束：只在移动 head 之前调用；已钉过 = 无操作。
-    fn pin_head(&self, store: &Path) -> Result<(), String> {
-        let Some(id) = self.store.head(store)? else {
-            return Ok(());
-        };
-        let name = format!("live/{}", id);
-        if self.store.read_ref(store, &name)?.is_some() {
-            return Ok(());
-        }
-        self.store.write_ref(
-            store,
-            &name,
-            &Ref {
-                kind: RefKind::Live,
-                target: Some(id),
-                heads: BTreeMap::new(),
-                saves: BTreeMap::new(),
-                since: 0,
-            },
-        )
-    }
-
     /// 目的：回滚到某个提交点的唯一实现；`force` = 用户已做危险确认，允许覆盖外部改动。
     fn restore_impl(&self, work: &str, commit: u64, force: bool) -> Result<(), String> {
         let gate = self.gate(work);
@@ -293,7 +270,6 @@ impl VersionService {
                 conflicts.join("、")
             ));
         }
-        self.pin_head(&store)?;
         let pending = Pending::Restore {
             target: Some(commit),
         };
@@ -483,71 +459,6 @@ impl VersionService {
         Ok(())
     }
 
-    /// 目的：删除主线 keep 祖先链与各 agent 存档点祖先链之外的提交记录（都为空时全部删）。
-    /// 约束：调用方已先物化到 keep，head 不再指向被删的提交；存档点是沙箱快照，必须一起留住。
-    fn discard_commits_locked(
-        &self,
-        store: &Path,
-        keep: Option<u64>,
-        saves: &BTreeMap<String, Option<u64>>,
-    ) -> Result<(), String> {
-        let mut keep_set: BTreeSet<u64> = BTreeSet::new();
-        let mut roots: Vec<Option<u64>> = vec![keep];
-        roots.extend(saves.values().copied());
-        for root in roots {
-            let mut cur = root;
-            while let Some(id) = cur {
-                if !keep_set.insert(id) {
-                    break;
-                }
-                cur = self.store.read_commit(store, id)?.and_then(|c| c.parent);
-            }
-        }
-        for id in self.store.list_commits(store)? {
-            if !keep_set.contains(&id) {
-                self.store.remove_commit(store, id)?;
-            }
-        }
-        // 指向已删提交的引用一并清掉，免得引用的活集合里留下悬空目标。
-        for (name, r) in self.store.list_refs(store)? {
-            if let Some(t) = r.target
-                && self.store.read_commit(store, t)?.is_none()
-            {
-                self.store.remove_ref(store, &name)?;
-            }
-        }
-        Ok(())
-    }
-
-    /// 目的：丢掉 since 及之后产生的全部提交（恢复留档时用：留档之后长出的那条分叉一并作废）。
-    /// 约束：调用方已物化到留档目标并写回 head/工作线头；指向被删提交的引用（含更晚的档案）一起清掉。
-    fn discard_since_locked(&self, store: &Path, since: u64) -> Result<(), String> {
-        for id in self.store.list_commits(store)? {
-            if id >= since {
-                self.store.remove_commit(store, id)?;
-            }
-        }
-        for (name, r) in self.store.list_refs(store)? {
-            if self.ref_mentions_missing(store, &r)? {
-                self.store.remove_ref(store, &name)?;
-            }
-        }
-        Ok(())
-    }
-
-    /// 目的：这条引用的目标（含各 agent 的工作线头与存档点）是否指向已不存在的提交。
-    fn ref_mentions_missing(&self, store: &Path, r: &Ref) -> Result<bool, String> {
-        let mut ids: Vec<Option<u64>> = vec![r.target];
-        ids.extend(r.heads.values().copied());
-        ids.extend(r.saves.values().copied());
-        for id in ids.into_iter().flatten() {
-            if self.store.read_commit(store, id)?.is_none() {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
-
     /// 目的：重放该工作尚未完成的版本库事务；没有 = 无操作。
     /// 约束：调用方已持有工作锁与跨进程锁。
     fn recover_locked(&self, work: &str, shared: &Path, store: &Path) -> Result<(), String> {
@@ -593,7 +504,6 @@ impl VersionService {
                     }
                 }
                 VersionService::materialize(self.store.as_ref(), shared, store, *keep)?;
-                self.discard_commits_locked(store, *keep, saves)?;
             }
         }
         self.store.clear_pending(store)

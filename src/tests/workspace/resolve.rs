@@ -1,5 +1,5 @@
 //! 目的：冲突解决与恢复——显式选边、备份、pending 补完、对象回收。
-//! 管：take=local/upstream、lost 备份、pending、discard、GC。
+//! 管：take=local/upstream、lost 备份、pending、discard 与旧提交保留。
 //! 不管：自动提交（`auto.rs`）。
 //! 联动：`docs/storage/README.md`。
 
@@ -436,9 +436,9 @@ pub(crate) fn abandoned_restore_pending_is_recovered_by_next_head_read() {
     );
 }
 
-/// 目的：discard 先物化再删提交；崩溃后不会留下 dangling head，下一次操作补完删除。
+/// 目的：丢弃只移动 head 与物化工作区；旧提交记录保留，下一次操作可继续回溯。
 #[test]
-pub(crate) fn abandoned_discard_pending_keeps_head_valid_and_is_recovered() {
+pub(crate) fn discard_keeps_head_valid_and_keeps_old_commits() {
     use crate::units::business::versions::ports::WorkStore;
     let (ws, _dirs, store) = work_ws();
     ws.ensure_layout("w", &["a".to_string()]).unwrap();
@@ -446,71 +446,12 @@ pub(crate) fn abandoned_discard_pending_keeps_head_valid_and_is_recovered() {
     let id2 = ws.work_commit_user("w", "b.txt", b"2", 2, 0).unwrap();
     let id3 = ws.work_commit_user("w", "c.txt", b"3", 3, 0).unwrap();
 
-    store.fail_times("remove_commit", 2);
-    assert!(ws.work_discard_after("w", Some(id1)).is_err());
-
-    // 恢复前 head 已经先物化到 id1，不能指向待删的 id2/id3。
+    ws.work_discard_after("w", Some(id1)).unwrap();
     assert_eq!(ws.work_head("w").unwrap(), Some(id1));
     let _ = ws.work_status("w", "a", &[]).unwrap();
     let root = ws.roots("w", &[]).unwrap().store;
-    assert_eq!(store.list_commits(&root).unwrap(), vec![id1]);
+    assert_eq!(store.list_commits(&root).unwrap(), vec![id1, id2, id3]);
     assert!(id2 > id1 && id3 > id2);
-}
-
-/// 目的：对象回收只删不可达对象；只被 agent 基线引用的对象、以及可达提交树的对象都要保留。
-#[test]
-pub(crate) fn work_gc_keeps_index_and_commit_objects_and_removes_the_rest() {
-    use crate::units::business::versions::ports::WorkStore;
-    let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string()]).unwrap();
-    let root = ws.roots("w", &[]).unwrap().store;
-    let id1 = ws.work_commit_user("w", "keep.txt", b"k1", 1, 0).unwrap();
-    let id2 = ws.work_commit_user("w", "gone.txt", b"g1", 2, 0).unwrap();
-    let id3 = ws.work_commit_user("w", "gone.txt", b"g2", 3, 0).unwrap();
-    assert_eq!((id1, id2, id3), (1, 2, 3));
-    // a 的基线引用 gone 的 g2；这个对象在丢弃提交后仍必须保留。
-    ws.work_pull("w", "a", &["keep.txt".to_string(), "gone.txt".to_string()])
-        .unwrap();
-    // 一个非指纹杂项文件（模拟原子写崩溃留下的临时文件）。
-    store.write_object(&root, ".tmp-stale", b"x").unwrap();
-    ws.work_discard_after("w", Some(id1)).unwrap();
-
-    let dry = ws.work_gc("w", false).unwrap();
-    assert!(!dry.applied);
-    assert_eq!(dry.objects, 3, "k1/g1/g2");
-    assert_eq!(dry.reachable_objects, 2, "k1 + 基线引用的 g2");
-    assert_eq!(dry.unreachable_objects, 1, "g1 只属于被丢弃的提交");
-    assert_eq!(dry.removed_objects, 0);
-    assert_eq!(dry.ignored_files, 1);
-    assert!(
-        store
-            .read_object(&root, &crate::kernel::api::hash::content_hash(b"g1"))
-            .is_ok()
-    );
-
-    let applied = ws.work_gc("w", true).unwrap();
-    assert!(applied.applied);
-    assert_eq!(applied.removed_objects, 1);
-    assert_eq!(applied.removed_ignored, 1);
-    assert!(
-        store
-            .read_object(&root, &crate::kernel::api::hash::content_hash(b"g1"))
-            .is_err(),
-        "g1 应被回收"
-    );
-    assert!(
-        store
-            .read_object(&root, &crate::kernel::api::hash::content_hash(b"g2"))
-            .is_ok(),
-        "基线引用的 g2 必须保留"
-    );
-    // 基线仍能看三方；保留提交仍能物化。
-    let v = ws.work_versions("w", "a", "gone.txt").unwrap();
-    assert!(
-        v.base.is_some(),
-        "index-only 对象被删会让 work_versions 失效"
-    );
-    ws.work_restore("w", id1).unwrap();
 }
 
 /// 目的：只读共享区：读得到、写不进；写自己的沙箱照旧；围栏也不含主副本。这是"agent 绕不过 pull/commit 直接写共享区"的工具层证据，围栏层的证据由三平台探针给。
@@ -597,29 +538,4 @@ pub(crate) fn agent_sandboxes_from_a_work_are_read_only_for_the_shared_area() {
         !sb.can_write(&place, &path),
         "生产里 agent 沙箱不能直接写共享区"
     );
-}
-
-/// 目的：GC 只从引用出发算活集合：有 live 钉子时旧提交保住，引用全删才真正回收。
-/// 约束：留档/回档不删提交，删引用才省空间。
-#[test]
-pub(crate) fn work_gc_reclaims_commits_only_after_refs_drop() {
-    use crate::units::business::versions::ports::WorkStore;
-    let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string()]).unwrap();
-    ws.work_commit_user("w", "a.md", b"1", 1, 0).unwrap();
-    ws.work_commit_user("w", "b.md", b"2", 2, 0).unwrap();
-    let sd = ws.roots("w", &[]).unwrap().store;
-
-    // 回档前把当前线钉成 live/2：旧提交仍可达。
-    ws.work_restore("w", 1).unwrap();
-    assert!(store.read_ref(&sd, "live/2").unwrap().is_some());
-    assert_eq!(ws.work_gc("w", true).unwrap().removed_commits, 0);
-    assert_eq!(store.list_commits(&sd).unwrap(), vec![1, 2]);
-
-    // 删掉 live 与 main 两条引用后，两条提交都不可达，GC 才回收。
-    store.remove_ref(&sd, "live/2").unwrap();
-    store.remove_ref(&sd, "main").unwrap();
-    let rep = ws.work_gc("w", true).unwrap();
-    assert_eq!(rep.removed_commits, 2);
-    assert!(store.list_commits(&sd).unwrap().is_empty());
 }

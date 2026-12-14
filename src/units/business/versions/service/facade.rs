@@ -8,7 +8,7 @@ use crate::units::business::versions::api::{
     AdoptReport, ArchiveReport, CommitDetail, CommitFileView, CommitReport, CommitRequest,
     DeleteReport, DiffReport, DiffRequest, IgnoreReport, LostReport, PullReport, PushReport,
     PushRequest, ResetReport, ResetRequest, ResolveReport, ResolveRequest, RestoreLostReport,
-    StatusReport, SyncReport, VersionView, Versions, WorkGcReport, WorkLog,
+    StatusReport, SyncReport, VersionView, Versions, WorkLog,
 };
 
 impl Versions for VersionService {
@@ -165,9 +165,6 @@ impl Versions for VersionService {
     }
     fn work_recover(&self, work: &str) -> Result<(), String> {
         VersionService::work_recover(self, work)
-    }
-    fn work_gc(&self, work: &str, apply: bool) -> Result<WorkGcReport, String> {
-        VersionService::work_gc(self, work, apply)
     }
     fn work_restore(&self, work: &str, commit: u64) -> Result<(), String> {
         VersionService::work_restore(self, work, commit)

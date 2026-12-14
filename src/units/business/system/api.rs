@@ -9,7 +9,6 @@ use serde_json::Value;
 use crate::units::business::catalog::packages::api::BaseFacts;
 use crate::units::business::maintenance::builds::api::Built;
 use crate::units::business::maintenance::storage::api::{CleanOutcome, GcReport, Storage};
-use crate::units::business::versions::api::WorkGcReport;
 pub use crate::units::pure::exec_model::api::JobState;
 
 /// 目的：基础工具链 profile——与清单 toolchain 条目同一组（自检与启动报告共用）。
@@ -65,14 +64,6 @@ pub struct EnsureRequest {
 #[derive(Debug, Clone)]
 pub struct ResetRequest {
     pub guest: String,
-    pub confirm: bool,
-}
-
-/// 目的：一次工作区回收请求（`--work-gc`）。
-#[derive(Debug, Clone)]
-pub struct WorkGcRequest {
-    pub work: String,
-    /// 目的：真的删；缺省只预览。
     pub confirm: bool,
 }
 
@@ -204,8 +195,6 @@ pub trait System: Send + Sync {
     fn ensure(&self, req: EnsureRequest, on_line: &mut dyn FnMut(&str)) -> Result<(), Fault>;
     /// 目的：还原一个由清单构造的虚拟根，并清掉它的构建缓存（写操作）。
     fn reset(&self, req: ResetRequest, on_line: &mut dyn FnMut(&str)) -> Result<GcReport, Fault>;
-    /// 目的：回收一个工作区里不再可达的对象。
-    fn work_gc(&self, req: WorkGcRequest) -> Result<WorkGcReport, Fault>;
     /// 目的：在目标环境里构建一个模块声明的产物。
     fn build(&self, req: BuildRequest) -> Result<Built, Fault>;
     /// 目的：清理作业的状态快照（回收起了后台作业时，CLI 靠它等结束）。

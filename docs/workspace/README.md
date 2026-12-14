@@ -10,7 +10,7 @@
 - 管：**工作面清单的唯一构造点**（`src/units/business/workspace/domain/seats.rs` 的 `seat_benches`）：调用方只交「每席要什么」（agent 名、模块目录、生效权限面、工作台声明链），本单元算出每席的私有根、模块目录、模块私有区与共享区归属，产出 `workbench::api::Benches`；缺私有根就地报「工作区没有给出 agent <名> 的工作面路径」。代理会话与普通会话走同一条路。
 - 管：**共享区可写性对工作面的事实**：共享工作树会话沿用同一片共享区（`shared_writable`，私有根就是共享根）；工具面策略与自动提交由 `versions` 单元提供，本单元只按会话的 `worktree` 开关算出工作面的 `shared_writable`。**工作区不保存策略**；是否独立工作树在会话创建时一次选定，同一工作区可以混合两类会话。**围栏需求×能力匹配**：`fence_requirement()`（`src/units/business/workbench/domain/policy.rs`，由 `shared_writable` 派生）与执行环境能力位（`Fenced` / `FsScope` / `TargetAcls`）在 `resolve_place` 匹配：独立工作树共享区只读、要求围栏；共享工作树共享区可写、无沙箱与带围栏都能配。
 - 管：**共享区归属的求值**（`src/units/business/workspace/domain/scope.rs` 的 `scope_from`）：缺省范围 → 根覆盖 → 逐层收窄 → 额外硬黑名单，顺序错了就会放宽本该收紧的面；会话只在 `SessionMeta.workspace.params` 里存自己那层声明（`edit_of` / `edit_params` 是读写它的唯一入口）。
-- 不管：**版本化**——提交记录、三条线、推送合并、差异与解决、回档 / 留档 / 回收、`work_*` 十一个工具的处理器与 `versioned` 工具面，全部在 [`docs/versions`](../versions/README.md)；本单元只回答「在哪儿」，不持版本库状态。
+- 不管：**版本化**——提交记录、三条线、推送合并、差异与解决、回档 / 留档、`work_*` 十一个工具的处理器与 `versioned` 工具面，全部在 [`docs/versions`](../versions/README.md)；本单元只回答「在哪儿」，不持版本库状态。
 - 不管：**建工作**——工作名、通道、guest 与两段事务都在 `work`（`prepare_work` / `commit_work` / `abort_work`），本单元只按已有会话把目录铺出来，不产生会话也不决定工作名；不管模块清单与 `module.yaml`（在 `modules`，本单元只消费它给的模块事实）、不执行工具（`tools`）、不写会话流水（`session`）、不决定谁能用哪些工具（`tools` 的总表与会话能力的流程段与角色）。
 
 ## 入站契约与状态归属

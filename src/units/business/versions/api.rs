@@ -24,7 +24,7 @@ pub use crate::units::business::versions::domain::workstore::{
     DiffRequest, DiffSign, LostEntry, LostReport, PullReport, PushReport, PushRequest, ResetReport,
     ResetRequest, ResolveAction, ResolveEntry, ResolveReport, ResolveRequest, ResolveTake,
     ResolveWarning, ResolveWarningKind, RestoreLostReport, StatusEntry, StatusReport, SyncReport,
-    VersionView, WorkGcReport, WorkLineEntry, WorkState,
+    VersionView, WorkLineEntry, WorkState,
 };
 
 /// 目的：`work_*` 工具执行者——`turn` 装配工具面时按席的面发放的工具 id 现取。
@@ -239,8 +239,6 @@ pub trait Versions: Send + Sync {
     ) -> Result<IgnoreReport, String>;
     /// 目的：把该工作未完成的版本库事务重放到一致状态；没有待恢复事务 = 无操作。
     fn work_recover(&self, work: &str) -> Result<(), String>;
-    /// 目的：回收该工作中不再可达的内容对象；apply=false 只统计不删除。
-    fn work_gc(&self, work: &str, apply: bool) -> Result<WorkGcReport, String>;
     /// **用户投喂**：一次权威提交（作者 = user），不做冲突拦截；返回提交号。
     fn work_commit_user(
         &self,

@@ -419,21 +419,6 @@ commands:
         optional_value: true
         desc: 按需补齐的工具链规格（光写 --ensure = 清单全量；写操作，需 --yes）
 
-  - name: work-gc
-    group: 维护
-    phase: boot
-    executor: system
-    brief: 显式回收一个不再可达的内容对象（默认 dry-run；仅版本化工作区）
-    json: '{"objects","bytes","reachableObjects","unreachableObjects","applied"}'
-    confirm: true
-    params:
-      work:
-        type: string
-        required: true
-        non_empty: true
-        positional: 1
-        desc: 工作名
-
   - name: storage
     group: 维护
     phase: boot

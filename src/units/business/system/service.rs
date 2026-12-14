@@ -17,24 +17,18 @@ use crate::units::business::maintenance::storage::api::{
 use crate::units::business::provision::api::Provision;
 use crate::units::business::system::api::{
     BuildRequest, EnsureRequest, Facts, Fault, FenceFacts, GcRequest, ResetRequest, SetupMode,
-    SetupOps, System, WorkGcRequest,
+    SetupOps, System,
 };
-use crate::units::business::versions::api::WorkGcReport;
-use crate::units::business::workbench::api::safe_file_name;
 use crate::units::pure::exec_model::api::JobState;
-use crate::units::resource::sessions::api::Sessions;
 
 /// 目的：系统维护单元的依赖面——全部由组合根注入（能力自己不构造别的单元的适配器）。
 pub struct SystemDeps {
     /// 目的：产品根（自检要读 `data/.home` 与 `.tools` 的现场事实）。
     pub root: PathBuf,
-    /// 目的：会话盘面（"有没有这个工作"要问会话盘的主人，不在业务层碰文件系统）。
-    pub sessions: Arc<dyn Sessions>,
+    /// 目的：存储盘面（盘点与清理经它）。
     pub storage: Arc<dyn Storage>,
     pub provision: Arc<dyn Provision>,
     pub builds: Arc<dyn Builds>,
-    /// 目的：版本库用例面——工作区的垃圾回收（删不被引用的对象）经它。
-    pub versions: Arc<dyn crate::units::business::versions::api::Versions>,
     pub modules: Arc<dyn Modules>,
     /// 目的：基础工具链事实（组合根在装配期算好；自检与启动报告共用）。
     pub toolchains: BaseFacts,
@@ -169,17 +163,6 @@ impl System for SystemService {
             Ok(CleanOutcome::Report(r)) => Ok(r),
             Ok(CleanOutcome::Started(_)) | Err(_) => Ok(GcReport::default()),
         }
-    }
-
-    fn work_gc(&self, req: WorkGcRequest) -> Result<WorkGcReport, Fault> {
-        let work = safe_file_name(&req.work).map_err(Fault::usage)?;
-        if !self.deps.sessions.exists(&work) {
-            return Err(Fault::usage(format!("没有这个工作：{}", work)));
-        }
-        self.deps
-            .versions
-            .work_gc(&work, req.confirm)
-            .map_err(Fault::from)
     }
 
     fn build(&self, req: BuildRequest) -> Result<Built, Fault> {

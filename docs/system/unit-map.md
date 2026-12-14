@@ -7,7 +7,7 @@
 | --- | --- |
 | `src/units/business/system.rs` | 单元入口：装配声明与文件头 |
 | `src/units/business/system/api.rs` | 入站契约：System trait、Fault（退出码 + 一句话）、各命令的请求形态、便携维护的 SetupMode / SetupOps 端口、工具链事实的投影与提示文案、TOOLCHAIN_PROFILE |
-| `src/units/business/system/service.rs` | 用例实现：自检、存储报告、回收分派、补齐与还原的确认门槛、工作区回收与构建的前置校验、便携维护转发 |
+| `src/units/business/system/service.rs` | 用例实现：自检、存储报告、回收分派、补齐与还原的确认门槛、模块构建的前置校验、便携维护转发 |
 | `src/units/business/system/detail.rs` | 机制入口：围栏能力事实、便携维护模块 |
 | `src/units/business/system/detail/doctor.rs` | 自检报告的组装：平台 / 外部可执行 / 工具链 / 进程账 / 虚拟机档 / 存储概览 |
 | `src/units/business/system/detail/setup.rs` | 便携维护的实现（`--setup`）：模式分派、只读状态视图（platform / root / path / fence）、写入类模式的进度行；`SetupHost` 实现 `SetupOps` 端口 |

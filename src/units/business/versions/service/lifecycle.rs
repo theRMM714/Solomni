@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::units::business::versions::api::{
-    ArchiveReport, DeleteReport, LostEntry, LostReport, RestoreLostReport, WorkGcReport,
+    ArchiveReport, DeleteReport, LostEntry, LostReport, RestoreLostReport,
 };
 
 impl VersionService {
@@ -145,92 +145,6 @@ impl VersionService {
         self.recover_locked(work, &shared, &store)
     }
 
-    pub(super) fn work_gc(&self, work: &str, apply: bool) -> Result<WorkGcReport, String> {
-        let gate = self.gate(work);
-        let _g = gate.lock().unwrap_or_else(|e| e.into_inner());
-        let (shared, store) = self.work_roots(work)?;
-        let _lock = self.store.lock(&store)?;
-        self.recover_locked(work, &shared, &store)?;
-
-        // 先让旧布局的 head 升级成 refs/main，再只从引用出发算活集合：
-        // 引用指向的提交 + 祖先链；不在这条集合里的提交与对象都可回收。
-        let _ = self.store.head(&store)?;
-        let refs = self.store.list_refs(&store)?;
-        let mut stack: Vec<u64> = Vec::new();
-        for r in refs.values() {
-            stack.extend(r.target);
-            stack.extend(r.heads.values().flatten().copied());
-        }
-        let mut live: BTreeSet<u64> = BTreeSet::new();
-        let mut reachable: BTreeSet<String> = BTreeSet::new();
-        while let Some(id) = stack.pop() {
-            if !live.insert(id) {
-                continue;
-            }
-            let Some(commit) = self.store.read_commit(&store, id)? else {
-                continue;
-            };
-            for ch in &commit.changes {
-                if !ch.hash.is_empty() {
-                    reachable.insert(ch.hash.clone());
-                }
-            }
-            if let Some(tree) = &commit.tree {
-                reachable.extend(tree.values().cloned());
-            }
-            if let Some(parent) = commit.parent {
-                stack.push(parent);
-            }
-        }
-        // 只被基线引用的对象也必须保留。
-        for (_, index) in self.store.list_indexes(&store)? {
-            reachable.extend(index.values().cloned());
-        }
-
-        let mut report = WorkGcReport {
-            applied: apply,
-            ..WorkGcReport::default()
-        };
-        for object in self.store.list_objects(&store)? {
-            if !is_content_hash(&object.hash) {
-                report.ignored_files += 1;
-                if apply {
-                    self.store
-                        .remove_object(&store, &object.hash)
-                        .map_err(|e| format!("清临时文件 {} 失败：{}", object.hash, e))?;
-                    report.removed_ignored += 1;
-                }
-                continue;
-            }
-            report.objects += 1;
-            report.bytes += object.size;
-            if reachable.contains(&object.hash) {
-                report.reachable_objects += 1;
-                report.reachable_bytes += object.size;
-            } else {
-                report.unreachable_objects += 1;
-                report.unreachable_bytes += object.size;
-                if apply {
-                    self.store
-                        .remove_object(&store, &object.hash)
-                        .map_err(|e| format!("回收对象 {} 失败：{}", object.hash, e))?;
-                    report.removed_objects += 1;
-                    report.removed_bytes += object.size;
-                }
-            }
-        }
-        if apply {
-            let ids = self.store.list_commits(&store)?;
-            for id in ids {
-                if !live.contains(&id) {
-                    self.store.remove_commit(&store, id)?;
-                    report.removed_commits += 1;
-                }
-            }
-        }
-        Ok(report)
-    }
-
     pub(super) fn work_restore(&self, work: &str, commit: u64) -> Result<(), String> {
         self.restore_impl(work, commit, false)
     }
@@ -271,7 +185,6 @@ impl VersionService {
                 conflicts.join("、")
             ));
         }
-        self.pin_head(&store)?;
         // 沙箱跟着各自的存档线回到这条转录行之前的快照：主线树不描述沙箱草稿，不能拿它铺。
         let prefix = format!("rewind-{}", Self::delete_prefix(target));
         let base = match target {
@@ -471,7 +384,7 @@ impl VersionService {
                 backed_up.insert(agent.clone(), n);
             }
             VersionService::materialize(self.store.as_ref(), &shared, &store, target)?;
-            self.discard_commits_locked(&store, target, &saves)
+            Ok(())
         })();
         self.settle(work, &shared, &store, result)?;
         // 提交已丢：不在保留转录里的留档引用一并作废（它们的标记已随转录被截掉）。
@@ -562,8 +475,6 @@ impl VersionService {
         self.store.write_pending(&store, &pending)?;
         let result = VersionService::materialize(self.store.as_ref(), &shared, &store, target);
         self.settle(work, &shared, &store, result)?;
-        // 恢复 = 回到留档操作前：留档之后长出来的提交整条作废（含更晚的档案指向的提交）。
-        self.discard_since_locked(&store, reference.since)?;
         self.store.remove_ref(&store, &name)?;
         Ok(target)
     }
@@ -588,7 +499,6 @@ impl VersionService {
                 conflicts.join("、")
             ));
         }
-        self.pin_head(&store)?;
         let pending = Pending::Restore { target: commit };
         self.store.write_pending(&store, &pending)?;
         let result = VersionService::materialize(self.store.as_ref(), &shared, &store, commit);
@@ -624,7 +534,7 @@ impl VersionService {
         self.store.write_pending(&store, &pending)?;
         let result = (|| {
             VersionService::materialize(self.store.as_ref(), &shared, &store, keep)?;
-            self.discard_commits_locked(&store, keep, &BTreeMap::new())
+            Ok(())
         })();
         self.settle(work, &shared, &store, result)
     }
