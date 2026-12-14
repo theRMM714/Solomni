@@ -13,6 +13,7 @@ use crate::units::business::versions::api::MAX_ASSET_BYTES;
 pub(crate) mod assets;
 mod host_fs;
 pub mod routes;
+mod ws;
 use serde_json::json;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -101,21 +102,36 @@ pub(crate) fn serve_until(
     // 日志经**入站面**（faces.log）取——呈现层不持有端口对象。
     let log = Arc::clone(&faces.log);
     let fence = Arc::new(fence.clone());
+    // WS 服务（隔离 async 适配器）：独占回环端口，地址经 /api/state 广播给前端。
+    let ws_faces = faces.clone();
+    let mut ws_server = net::serve_ws(0, "web-ws", move |ws| {
+        let f = ws_faces.clone();
+        async move { ws::handle(ws, f).await }
+    })?;
+    let ws_url = ws_server.url();
     let handler = {
         let faces = faces.clone();
         let fence = Arc::clone(&fence);
         let log = Arc::clone(&log);
+        let ws_url = ws_url.clone();
         move |call: Call| {
             log.info("web::request", &format!("{} {}", call.method, call.path));
             let (code, headers, text) =
                 route(&faces, &fence, &log, &call.method, &call.path, &call.body);
+            // 状态响应附带 WS 地址（传输事实，由传输层附加，不进 route 契约表）。
+            let body = if code == 200 && call.path.split('?').next() == Some("/api/state") {
+                match serde_json::from_str::<serde_json::Value>(&text) {
+                    Ok(mut v) => { v["ws_url"] = serde_json::json!(ws_url); v.to_string() }
+                    Err(_) => text,
+                }
+            } else { text };
             Answer {
                 code,
                 headers: headers
                     .into_iter()
                     .map(|(k, v)| (k.to_string(), v))
                     .collect(),
-                body: text,
+                body,
             }
         }
     };
@@ -129,6 +145,8 @@ pub(crate) fn serve_until(
         std::thread::sleep(Duration::from_millis(100));
     }
     server.stop();
+    ws_server.stop();
+    faces.terminal.close_all();
     println!("[提示] 已离开转录中心，回到终端。");
     Ok(())
 }
@@ -820,7 +838,7 @@ fn module_config_json(faces: &Faces, id: &str) -> Result<serde_json::Value, Stri
     }))
 }
 
-/// 事件 → JSON（线格式唯一定义在 session 的 SessionEvent::to_json）。
-fn ev_json(events: &[SessionEvent]) -> serde_json::Value {
+/// 目的：事件 → JSON（线格式唯一定义在 session 的 SessionEvent::to_json）。
+pub(crate) fn ev_json(events: &[SessionEvent]) -> serde_json::Value {
     serde_json::Value::Array(events.iter().map(|e| e.to_json()).collect())
 }

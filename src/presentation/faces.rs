@@ -40,6 +40,8 @@ pub struct Faces {
     pub residents: Arc<dyn crate::units::business::residents::api::ResidentOps + Send + Sync>,
     /// 目的：隐秘字段的统一管理面（组合根注入的同一份，经核心手柄转发）。
     pub secrets: Arc<dyn crate::units::business::catalog::secrets::api::SecretOps + Send + Sync>,
+    /// 目的：托管终端的统一管理面（组合根注入；PTY 会话 + 输出缓冲，web/CLI/桌面共用）。
+    pub terminal: Arc<dyn crate::units::business::terminal::api::TerminalOps + Send + Sync>,
     /// 目的：依赖补齐的统一面（组合根注入；默认未接入，如实失败不假装可用）。
     pub provision: Arc<dyn crate::units::business::provision::api::Provision + Send + Sync>,
     /// 目的：存储空间的统一面（组合根注入；默认空实现，测试可替换）。
@@ -67,6 +69,7 @@ impl Faces {
             log: Arc::new(h.clone()),
             residents: Arc::clone(&h.residents),
             secrets: Arc::clone(&h.secrets),
+            terminal: Arc::new(crate::units::business::terminal::api::NoTerminals),
             provision: Arc::new(crate::units::business::provision::api::NoProvision),
             storage: Arc::new(crate::units::business::maintenance::storage::api::NoStorage),
             toolchains: serde_json::Value::Null,

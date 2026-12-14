@@ -690,6 +690,8 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
     // 依赖补齐面：组合根注入（入站面默认未接入，这里换成真实现）。
     faces.provision = Arc::clone(&provision);
     faces.storage = Arc::clone(&storage);
+    // 托管终端：组合根注入（PTY 会话 + 输出缓冲，持同一份进程台账）；Web/CLI/桌面经 TerminalOps 用。
+    faces.terminal = crate::entry::assembly::terminal(Arc::clone(&book));
     // 存储自动任务只服务会话与 Web：一次性命令跑完就退，没有要回收的东西。
     if runtime_needed {
         storage_service.start_auto();

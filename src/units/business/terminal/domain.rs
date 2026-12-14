@@ -4,3 +4,4 @@
 //! 联动：api 重导出 editor 的类型。
 
 pub mod editor;
+pub mod shell;

@@ -1,0 +1,10 @@
+# 终端（托管 PTY 与行编辑） 的用例声明（一个单元一份；文件名 = 单元名）。
+# 文件级条目：一个 Rust 测试模块 = 一条；搬实现只改适配层，这里仍指向行为。
+# 格式：- id: cargo/tests::<模块路径> | e2e/<旅程 id>，紧跟 tier 与一句 note。
+
+unit: terminal
+title: 终端（托管 PTY 与行编辑）
+cases:
+  - id: cargo/tests::api::terminal
+    tier: T3
+    note: 托管终端入站面：开/写/取输出/resize/关/列（真实 PTY）

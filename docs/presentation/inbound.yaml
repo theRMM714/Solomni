@@ -6,9 +6,10 @@
 # 兄弟文件之间不得互相引用。详细判据见 docs/presentation/README.md。
 
 # 根级：面袋与两个渠道入口
-src/presentation/faces.rs: catalog/modules catalog/registry catalog/secrets maintenance/storage provision residents runtime tools turn/turn turn_state vm work
+src/presentation/faces.rs: catalog/modules catalog/registry catalog/secrets maintenance/storage provision residents runtime terminal tools turn/turn turn_state vm work
 src/presentation/cli.rs: registry_model runtime system terminal tools transcript turn/turn
 src/presentation/web.rs: agentloop catalog/secrets i18n kernel maintenance/storage runtime transcript turn/turn versions
+src/presentation/web/ws.rs: kernel
 
 # 终端渠道：解析、启动相、命令手册、会话流、裁决、渲染
 src/presentation/cli/argv.rs: tools
