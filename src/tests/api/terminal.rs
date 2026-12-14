@@ -39,6 +39,8 @@ fn terminal_opens_writes_reads_resizes_and_closes() {
 
     svc.resize(&id, PtySize { rows: 30, cols: 100 }).expect("resize");
     assert!(svc.list().iter().any(|t| t.id == id && t.cols == 100 && t.rows == 30), "resize 反映到视图");
+    let scr = svc.screen(&id).expect("屏幕快照");
+    assert!(scr.lines.iter().any(|l| l.contains("TERM_OK")), "VT 屏幕模型应含 TERM_OK：{:?}", scr.lines);
     svc.close(&id).expect("关");
     assert!(!svc.list().iter().any(|t| t.id == id), "关后出列");
     svc.close_all();

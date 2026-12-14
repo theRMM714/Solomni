@@ -94,6 +94,12 @@ pub async fn handle(ws: WsStream, faces: Faces) {
                 if let Err(e) = faces.terminal.resize(&id, size) { let _ = tx.send(err(e)); }
             }
             "term_close" => { let _ = faces.terminal.close(&id); }
+            "term_screen" => {
+                match faces.terminal.screen(&id) {
+                    Ok(s) => { let _ = tx.send(text(json!({ "type": "term_screen", "id": id, "lines": s.lines, "cursor": [s.cursor.0, s.cursor.1], "cols": s.cols, "rows": s.rows }))); }
+                    Err(e) => { let _ = tx.send(err(e)); }
+                }
+            }
             "term_list" => {
                 let arr: Vec<Value> = faces.terminal.list().iter().map(|t| json!({
                     "id": t.id, "cwd": t.cwd, "owner": t.owner, "pid": t.pid,
