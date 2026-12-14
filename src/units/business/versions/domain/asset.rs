@@ -155,7 +155,7 @@ impl AssetScanner {
     }
 }
 
-/// 目的：一条路径某一方的版本视图（work_versions 用）。
+/// 目的：一条路径某一方的版本视图（写入门禁与文件预览共用）。
 /// 约束：文本只给有上限的预览；二进制/非 UTF-8 只给指纹与大小，不冒充文本。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileVersion {

@@ -1,5 +1,5 @@
 //! 目的：工作区的生命周期用例——丢失文件、回收、还原、归档与删除。
-//! 管：work_lost / restore_lost / recover / gc / restore(_force) / head / rewind_to / archive / delete / archives / restore_archive / restore_point / discard_after。
+//! 管：事务恢复与主线 head。
 //! 不管：常规提交（commit.rs）、拉取同步（sync.rs）。
 //! 联动：service.rs 的锁与树物化、commit.rs 的归档标记与锚点。
 

@@ -1,6 +1,6 @@
 //! 目的：入站契约的实现：把每个窄契约的每个方法落到一次 call 或一次转发上。
 //! 管：WorkOps / TurnOps / RuntimeOps / RegistryOps / HistoryOps / ModulesOps / LogOps 七个实现。
-//! 不管：方法体里的业务判定（在下层单元）；长步骤编排（activation / rewind / action）。
+//! 不管：方法体里的业务判定（在下层单元）；长步骤编排（activation / action）。
 //! 联动：呈现层经 entry/faces.rs 拿到这里实现的窄契约；每个方法都进核心线程执行。
 
 use super::*;

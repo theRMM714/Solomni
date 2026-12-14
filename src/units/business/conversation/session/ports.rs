@@ -6,7 +6,7 @@ use crate::units::business::session_model::api::{HistoryView, SessionMeta};
 use crate::units::business::transcript::api::Content;
 
 /// 目的：会话历史端口：一个会话一个目录（meta + 内容日志）。
-///   日志只追加（留档只在日志里追加一条 rewind 事实）；只有版本控制的删除 / 恢复会整体重写。
+///   日志只追加；fork 只复制前缀，不改写原流水。
 ///   线格式（一行一条事件 JSON）由适配层自己认，端口只交 `Content`。
 pub trait HistoryStore {
     fn create(&self, meta: &SessionMeta) -> Result<(), String>;

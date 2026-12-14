@@ -60,7 +60,7 @@ impl EventBus {
     /// 目的：历史合流窗口：只取该会话**最近一次回档之后**的事件批 + 当前头部（同一把锁内）。
     /// 回档水印之前的批次已被盘上转录取代，不能再拼回历史视图；客户端的长轮询仍用
     /// `snapshot`（它需要看到重置事件本身来清空视图）。
-    fn snapshot_after_rewind(&self, sid: &str) -> (Vec<EventLine>, u64) {
+    fn snapshot_since_reset(&self, sid: &str) -> (Vec<EventLine>, u64) {
         let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let cut = g.reset_at.get(sid).copied().unwrap_or(0);
         let lines = g
@@ -128,7 +128,7 @@ impl EventFeed for EventBus {
                 *left.entry(k).or_insert(0) += 1;
             }
         }
-        let (lines, head) = self.snapshot_after_rewind(sid);
+        let (lines, head) = self.snapshot_since_reset(sid);
         let mut on_bus: Vec<serde_json::Value> = lines
             .into_iter()
             .flat_map(|l| l.events.into_iter().map(|e| e.to_json()))

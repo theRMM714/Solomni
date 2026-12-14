@@ -138,7 +138,7 @@ pub enum Pending {
     },
 }
 
-/// 目的：提交点摘要（work_status 用）。
+/// 目的：提交点摘要。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CommitSummary {
     pub id: u64,

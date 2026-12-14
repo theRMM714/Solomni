@@ -1,6 +1,6 @@
 //! 目的：运行时的核心手柄（Handle）——命令队列这一侧的唯一入口：呈现层经 entry/faces 拿它拆面。
 //! 管：起线程（spawn）、投递命令（call）、事件台发布与提示、交互前端开关，以及回合宿主端口 TurnHost 的实现。
-//! 不管：长步骤编排（在 activation / rewind）、动作分发（在 action）、代理入站桥（在 bridge）。
+//! 不管：长步骤编排（在 activation）、动作分发（在 action）、代理入站桥（在 bridge）。
 //! 联动：kernel::api::actor::Actor 是机制壳；回合引擎在下层 turn，它要的宿主能力由本文件实现。
 
 use super::jobs::JobRegistry;

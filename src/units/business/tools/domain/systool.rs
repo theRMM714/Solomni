@@ -173,7 +173,7 @@ pub fn tool_notes(
 
 /// 目的：观察账本：**本次会话里核心见过哪些文件的什么内容**。
 ///    它存在的唯一理由：整份覆盖（write）会丢掉没读到的内容，所以要求"先完整读过、且读后没被改过"。
-///    语义边界：账本随会话（AgentSession）保存；回档（rewind）清空——转录里那段读取证据被截掉了，证据随之作废；
+///    语义边界：账本随会话（AgentSession）保存；压缩点之前的读取事实随压缩丢弃；
 ///    重启后按落盘重建的会话不带账本（从零开始，模型重新读一遍即可）。edit 不需要账本：old_string 本身就是要改的那段原文。
 #[derive(Debug, Clone, Default)]
 pub struct Observations {

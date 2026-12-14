@@ -1,5 +1,5 @@
 //! 目的：工作区的拉取与同步用例——把已提交内容取回沙箱、接管沙箱、把外部目录导入共享区。
-//! 管：work_pull、work_sync、work_auto_commit、work_import_root。
+//! 管：work_auto_commit、work_import_root。
 //! 不管：提交怎么落盘（commit.rs）、历史与备份怎么查（history.rs / lifecycle.rs）。
 //! 联动：service.rs 的底座与 domain::workstore 的 pull_verdict / status_of。
 

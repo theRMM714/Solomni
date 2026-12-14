@@ -1,5 +1,5 @@
 //! 目的：工作区的读取用例——状态、日志、提交详情与文件版本。
-//! 管：work_status、work_log、work_commit_view、work_commit_file、work_versions。
+//! 管：work_log、work_commit_view、work_commit_file。
 //! 不管：写操作（commit / sync / lifecycle）；回执文案由 api 定义。
 //! 联动：service.rs 的底座与 domain::workstore 的 status_of 与树回溯。
 

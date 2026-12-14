@@ -68,11 +68,11 @@ pub fn render_push(r: &PushReport) -> String {
     let Some(id) = r.commit else {
         if r.unpushed > 0 {
             return format!(
-                "没有需要推送的改动：工作线内容已与主线一致（领先 {} 条净改动为零的提交）。\n不必再提交；要清掉这些空提交，用 work_reset to=<它们之前的那条提交>。",
+                "没有需要推送的改动：会话分支内容已与主线一致（领先 {} 条净改动为零的提交）。\n不必再提交。",
                 r.unpushed
             );
         }
-        return "没有可推送的内容：你的工作线与主线一致。\n沙箱里的改动要先 work_commit 记进工作线，再 work_push 发布。"
+        return "没有可推送的内容：你的会话分支与主线一致。\n沙箱里的改动要先 work_add 暂存、work_commit 记进会话分支，再 work_push 发布。"
             .to_string();
     };
     let mut adds = Vec::new();
@@ -118,7 +118,7 @@ pub fn render_commit(r: &CommitReport) -> String {
         }
     }
     let mut out = format!(
-        "提交 {} 已记进你的工作线（共享区还没变）：新增 {}，修改 {}，删除 {}。",
+        "提交 {} 已记进你的会话分支（共享区还没变）：新增 {}，修改 {}，删除 {}。",
         r.id,
         adds.len(),
         mods.len(),
