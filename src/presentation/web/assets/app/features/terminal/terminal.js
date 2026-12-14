@@ -5,6 +5,8 @@
 
 import { terminalCopy } from './copy.js';
 import { encodeInput, decodeOutput } from '../../core/ws.js';
+import { attachSplitter } from '../../ui/splitter.js';
+import { getLayout, setLayout } from '../../core/layout.js';
 
 let doc, state, ui, app, g;
 /** @type {{el: any, container: any, id: string|null, term: any, fit: any, cursor: number, ro: any}|null} */
@@ -29,6 +31,10 @@ function ensurePanel() {
 
 function buildHead(el, cwd) {
   el.innerHTML = '';
+  const handle = doc.createElement('div');
+  handle.className = 'splitter splitter-h terminal-splitter';
+  handle.setAttribute('aria-label', '调整终端高度');
+  el.appendChild(handle);
   const head = doc.createElement('div');
   head.className = 'terminal-head';
   const title = doc.createElement('span');
@@ -76,6 +82,18 @@ async function openTerminal() {
   term.open(container);
   fit.fit();
   panel = { el, container, id: null, term, fit, cursor: 0, ro: null };
+  const h = el.querySelector('.terminal-splitter');
+  if (h) {
+    el.style.height = (getLayout(g, 'terminalH') || 300) + 'px';
+    const refit = () => { if (panel && panel.fit) { try { panel.fit.fit(); } catch (e) { /* 尚未布局 */ } } };
+    attachSplitter({
+      handle: h, orientation: 'horizontal',
+      get: () => getLayout(g, 'terminalH') || 300,
+      set: (px) => { el.style.height = px + 'px'; setLayout(g, 'terminalH', px); refit(); },
+      min: 120, max: 800,
+      reset: () => { el.style.height = '300px'; setLayout(g, 'terminalH', 300); refit(); },
+    });
+  }
   try {
     const id = await app.eventStream.termOpen(cwd, term.cols, term.rows, owner);
     if (!panel) { return; }
