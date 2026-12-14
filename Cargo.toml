@@ -49,10 +49,9 @@ globset = "0.4"
 # secrets vault：base64 信封字段与内存清零。
 base64 = "0.23"
 zeroize = "1"
-# Web 终端与实时传输（terminal 单元 / 内核 WS）：PTY 用 portable-pty（ConPTY/openpty 跨平台、纯 Rust，
-# 关默认特性避开 ssh 的 C 依赖）；WebSocket 用隔离的 async 适配器 tokio-tungstenite（与出站适配器同例，
+# Web 终端与实时传输（terminal 单元 / 内核 WS）：WebSocket 用隔离的 async 适配器 tokio-tungstenite（与出站适配器同例，
 # 回环明文 ws、只开 handshake 关 TLS、独占回环端口，split 全双工）；终端模拟核用 alacritty_terminal 的 Term/Grid（关 serde）。
-portable-pty = { version = "0.9", default-features = false }
+# PTY 原语在内核（kernel::api::process::pty，portable-pty）。
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 alacritty_terminal = { version = "0.26", default-features = false }
 
