@@ -1415,3 +1415,32 @@ fn set_context_docs_action_replaces_the_list_wholesale() {
         })
         .expect_err("缺 docs 要拒绝，不能当成空名单");
 }
+
+/// 目的：一轮单 agent 生成完成后，runtime 自动为顶层独立工作树会话记下消息锚点。
+#[test]
+fn generation_completion_records_a_message_anchor() {
+    let mut member = std::collections::BTreeMap::new();
+    member.insert(
+        "a".to_string(),
+        vec!["{\"type\":\"say\",\"text\":\"完成\"}".to_string()],
+    );
+    let gateway = super::super::doubles::ScriptGateway::new(member, vec![]);
+    let handle = crate::units::business::runtime::api::Handle::spawn(
+        super::super::doubles::core_with_gateway(vec![module_of("a")], gateway),
+    )
+    .expect("起核心线程");
+    let faces = Faces::from_handle(&handle);
+    let sid = faces
+        .work
+        .create_work(single_work("w-anchor", &["a"]))
+        .expect("建会话")
+        .0
+        .sid;
+    faces.turn.say(&sid, "做一下", Output::Final).expect("一轮");
+    let anchor = (0..=8u64)
+        .find_map(|line| faces.work.work_anchor_at(&sid, line).expect("查锚点"))
+        .expect("生成完成后应有消息锚点");
+    let detail = faces.work.work_commit_view(&sid, anchor).expect("锚点提交");
+    assert_eq!(detail.message, "消息锚点");
+    assert_eq!(faces.work.work_anchor_at(&sid, 99).expect("查空锚点"), None);
+}

@@ -394,6 +394,12 @@ pub(crate) struct InMemoryWorkStore {
         Mutex<BTreeMap<String, crate::units::business::versions::domain::workstore::Index>>,
     pub(crate) stages:
         Mutex<BTreeMap<String, crate::units::business::versions::domain::workstore::Stage>>,
+    pub(crate) anchors: Mutex<
+        BTreeMap<
+            String,
+            BTreeMap<u64, crate::units::business::versions::domain::workstore::Anchor>,
+        >,
+    >,
     pub(crate) pending:
         Mutex<BTreeMap<String, crate::units::business::versions::domain::workstore::Pending>>,
     pub(crate) next_ids: Mutex<BTreeMap<String, u64>>,
@@ -936,6 +942,41 @@ impl WorkStore for InMemoryWorkStore {
             .lock()
             .expect("锁")
             .insert(ws_key(store, key), stage.clone());
+        Ok(())
+    }
+
+    fn read_anchors(
+        &self,
+        store: &std::path::Path,
+        session: &str,
+    ) -> Result<BTreeMap<u64, crate::units::business::versions::domain::workstore::Anchor>, String>
+    {
+        if let Some(m) = &self.fail {
+            return Err(m.clone());
+        }
+        Ok(self
+            .anchors
+            .lock()
+            .expect("锁")
+            .get(&ws_key(store, session))
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    fn write_anchors(
+        &self,
+        store: &std::path::Path,
+        session: &str,
+        anchors: &BTreeMap<u64, crate::units::business::versions::domain::workstore::Anchor>,
+    ) -> Result<(), String> {
+        if let Some(m) = &self.fail {
+            return Err(m.clone());
+        }
+        self.enter("write_anchors")?;
+        self.anchors
+            .lock()
+            .expect("锁")
+            .insert(ws_key(store, session), anchors.clone());
         Ok(())
     }
 

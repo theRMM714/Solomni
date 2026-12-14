@@ -10,7 +10,7 @@ use crate::units::business::versions::domain::workstore::Stage;
 impl VersionService {
     /// 目的：会话还没有自己的分支时，以当前 main 为起点建工作线；空沙箱顺手检出 main 的树。
     /// 约束：只在工作线为空时做；已有本地提交或已有文件的沙箱不被覆盖。
-    fn ensure_branch_checked_out(
+    pub(super) fn ensure_branch_checked_out(
         &self,
         store: &Path,
         sandbox: &Path,

@@ -174,6 +174,7 @@ pub(crate) fn run_prepared<H: TurnHost>(
         let sid = sid.to_string();
         move |turn| Ok(turn.put_single(&sid, session))
     })?;
+    host.after_generation(sid);
     // 这是**子会话**完成：叫醒父会话推进任务链（脱离本次调用，不等它跑完）。
     if let Some(parent) = parent {
         // 代理父：叫醒它去判断下一步（不替它决定）；别的父（有流程的会话）：推进流程。

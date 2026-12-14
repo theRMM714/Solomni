@@ -225,6 +225,9 @@ pub trait TurnHost: Send + Sync + Clone + 'static {
     /// 目的：撤销一条登记的生成（无论成功、失败还是崩溃都要走到）。
     fn unregister_job(&self, sid: &str, flag: &Arc<AtomicBool>);
 
+    /// 目的：一次生成收尾后的宿主回调（默认无事发生）；宿主用它保存消息锚点。
+    fn after_generation(&self, _sid: &str) {}
+
     /// 目的：回答一张裁决卡（**宿主的命令入口**）：先把回答落定，放行类再接着推进；长流程由宿主点火。
     /// 参数：`sid` = 会话；`card` = 卡号；`option` = 选项 id；`note` = 附言。
     /// 返回：推进回执（只带事件台头部序号）。

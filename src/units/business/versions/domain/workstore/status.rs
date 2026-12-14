@@ -201,6 +201,16 @@ pub struct RebaseState {
     pub conflicts: BTreeSet<String>,
 }
 
+/// 目的：消息锚点——不可变的会话工作状态快照：一个工作树提交 + 当时暂存区。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Anchor {
+    /// 目的：工作树快照提交（不移动分支；fork 以它为起点）。
+    pub commit: u64,
+    /// 目的：锚点时刻的暂存区；fork 时复制到新会话分支。
+    #[serde(default)]
+    pub stage: Option<Stage>,
+}
+
 /// 目的：一次暂存的回执：新加入 / 内容更新的路径与暂存删除的路径。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct AddReport {

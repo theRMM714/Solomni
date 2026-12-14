@@ -293,6 +293,9 @@ fn meta(name: &str) -> SessionMeta {
 }
 
 impl WorkOps for FakeFaces {
+    fn work_anchor_at(&self, _sid: &str, _line: u64) -> Result<Option<u64>, String> {
+        Ok(None)
+    }
     fn workspaces(&self) -> Result<Vec<WorkspaceView>, String> {
         Ok(Vec::new())
     }

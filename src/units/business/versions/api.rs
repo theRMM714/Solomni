@@ -210,6 +210,13 @@ pub trait Versions: Send + Sync {
         session: &str,
         req: &PushRequest,
     ) -> Result<PushReport, String>;
+    /// **消息锚点**：把当前工作副本与暂存区拍成不可变快照（不移动分支），记录在该会话的第 `line` 行下。
+    /// 约束：只服务于 fork；失败不改变分支与共享区。
+    fn work_anchor(&self, work: &str, agent: &str, session: &str, line: u64)
+    -> Result<u64, String>;
+    /// 目的：查某行消息的锚点提交号；没有该行锚点 = None。
+    #[allow(dead_code)]
+    fn work_anchor_at(&self, work: &str, session: &str, line: u64) -> Result<Option<u64>, String>;
     /// **会话分支推送**：把会话分支 `refs/heads/<session>` 的净改动 rebase 到 main 后快进；冲突时 main 与分支不动。
     /// 约束：冲突路径可由暂存区按 `work_add` 手动解决结果覆盖；非冲突路径有未提交暂存则拒绝。
     fn work_push_branch(

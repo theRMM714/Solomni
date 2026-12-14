@@ -274,6 +274,9 @@ fn vocabulary() -> Vec<SessionEvent> {
 /// 目的：工作面替身：运行报告由用例指定（覆盖报告各分区与报告失败），其余用例一律如实报没装。
 struct FakeCore(Result<RuntimeReport, String>);
 impl WorkOps for FakeCore {
+    fn work_anchor_at(&self, _sid: &str, _line: u64) -> Result<Option<u64>, String> {
+        Ok(None)
+    }
     fn runtime_report(
         &self,
         _: &crate::units::business::sandbox::api::SandboxDecl,

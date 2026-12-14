@@ -4,7 +4,7 @@
 //! 联动：本端口只由 `service.rs` 持有（R12）；实现见 `detail/fs_workstore.rs`。
 
 use crate::units::business::versions::domain::asset::FileVersion;
-use crate::units::business::versions::domain::workstore::{Commit, Index, Pending, Ref};
+use crate::units::business::versions::domain::workstore::{Anchor, Commit, Index, Pending, Ref};
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::Path;
@@ -102,6 +102,15 @@ pub trait WorkStore: Send + Sync {
         store: &Path,
         key: &str,
         stage: &crate::units::business::versions::domain::workstore::Stage,
+    ) -> Result<(), String>;
+    /// 目的：读一个会话的全部消息锚点（行 id → 锚点）；没有 = 空表。
+    fn read_anchors(&self, store: &Path, session: &str) -> Result<BTreeMap<u64, Anchor>, String>;
+    /// 目的：写一个会话的全部消息锚点。
+    fn write_anchors(
+        &self,
+        store: &Path,
+        session: &str,
+        anchors: &BTreeMap<u64, Anchor>,
     ) -> Result<(), String>;
     /// 内容寻址对象：同指纹只写一次。
     fn write_object(&self, store: &Path, hash: &str, bytes: &[u8]) -> Result<(), String>;

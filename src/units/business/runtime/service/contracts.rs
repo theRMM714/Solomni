@@ -37,6 +37,10 @@ impl WorkOps for Handle {
         Ok((opened, head))
     }
 
+    fn work_anchor_at(&self, sid: &str, line: u64) -> Result<Option<u64>, String> {
+        let sid = sid.to_string();
+        self.call(move |core| core.work.anchor_at(&sid, line))
+    }
     fn config(&self, sid: &str) -> Result<SessionConfig, String> {
         let sid = sid.to_string();
         self.call(move |core| core.session_config(&sid))

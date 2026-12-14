@@ -168,6 +168,23 @@ impl Handle {
 }
 
 impl crate::units::business::turn::turn::api::TurnHost for Handle {
+    fn after_generation(&self, sid: &str) {
+        let sid = sid.to_string();
+        if let Err(e) = self.call({
+            let sid = sid.clone();
+            move |core| {
+                core.work.anchor_session(&sid);
+                Ok(())
+            }
+        }) {
+            // 锚点失败不影响已完成的生成；下一次操作仍可继续。
+            self.record_notice(
+                &sid,
+                SessionEvent::Notice(format!("[警告] 消息锚点保存失败：{}", e)),
+            );
+        }
+    }
+
     fn core<T>(
         &self,
         f: impl FnOnce(&mut crate::units::business::turn_state::api::Turn) -> Result<T, String>

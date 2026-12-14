@@ -516,6 +516,9 @@ pub trait WorkOps: Send + Sync {
         limit: usize,
         before: Option<u64>,
     ) -> Result<crate::units::business::versions::api::WorkLog, String>;
+    /// 目的：查某行消息的锚点提交号（fork 用）；没有 = None。
+    #[allow(dead_code)]
+    fn work_anchor_at(&self, sid: &str, line: u64) -> Result<Option<u64>, String>;
     /// 目的：一条提交的详情（只读）。
     fn work_commit_view(
         &self,

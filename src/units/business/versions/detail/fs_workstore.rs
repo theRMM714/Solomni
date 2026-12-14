@@ -425,6 +425,41 @@ impl WorkStore for FsWorkStore {
         )
     }
 
+    fn read_anchors(
+        &self,
+        store: &Path,
+        session: &str,
+    ) -> Result<
+        std::collections::BTreeMap<
+            u64,
+            crate::units::business::versions::domain::workstore::Anchor,
+        >,
+        String,
+    > {
+        Ok(read_json(
+            &store.join("anchors").join(format!("{}.json", session)),
+            "消息锚点",
+        )?
+        .unwrap_or_default())
+    }
+
+    fn write_anchors(
+        &self,
+        store: &Path,
+        session: &str,
+        anchors: &std::collections::BTreeMap<
+            u64,
+            crate::units::business::versions::domain::workstore::Anchor,
+        >,
+    ) -> Result<(), String> {
+        let text = serde_json::to_string_pretty(anchors)
+            .map_err(|e| format!("消息锚点序列化失败：{}", e))?;
+        write_atomic(
+            &store.join("anchors").join(format!("{}.json", session)),
+            text.as_bytes(),
+        )
+    }
+
     fn write_object(&self, store: &Path, hash: &str, bytes: &[u8]) -> Result<(), String> {
         let path = store.join("objects").join(hash);
         if let Ok(meta) = std::fs::metadata(&path)

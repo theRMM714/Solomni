@@ -248,3 +248,26 @@ pub(crate) fn work_push_rebases_each_branch_commit_onto_main_and_keeps_old_commi
     );
     assert!(base < main);
 }
+/// 目的：消息锚点把工作副本与暂存区拍成提交，不移动 main 或会话分支，可按消息行查回提交号。
+#[test]
+pub(crate) fn work_anchor_snapshots_worktree_without_moving_heads() {
+    let (ws, _dirs, store) = work_ws();
+    ws.ensure_layout("w", &["a".to_string()]).unwrap();
+    let base = ws.work_commit_user("w", "base.txt", b"base", 1, 0).unwrap();
+    let sb = sandbox_of(&ws, "w", "a");
+    ws.work_add("w", "a", "s", &["base.txt".to_string()])
+        .unwrap();
+    store.write_under(&sb, "base.txt", b"changed").unwrap();
+    ws.work_add("w", "a", "s", &["base.txt".to_string()])
+        .unwrap();
+    let id = ws.work_anchor("w", "a", "s", 7).unwrap();
+    assert_eq!(ws.work_anchor_at("w", "s", 7).unwrap(), Some(id));
+    assert_eq!(ws.work_anchor_at("w", "s", 6).unwrap(), None);
+    let detail = ws.work_commit_view("w", id).unwrap();
+    assert_eq!(detail.message, "消息锚点");
+    assert!(
+        detail.changes.iter().any(|c| c.path == "base.txt"),
+        "锚点提交应记录当前工作副本的变化"
+    );
+    assert_eq!(ws.work_head("w").unwrap(), Some(base), "锚点不移动 main");
+}
