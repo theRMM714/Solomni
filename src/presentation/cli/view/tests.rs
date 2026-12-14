@@ -317,6 +317,9 @@ impl WorkOps for FakeCore {
     fn ambient_workspace(&self, _: &std::path::Path) -> Result<std::path::PathBuf, String> {
         Err("没装启动目录".into())
     }
+    fn workspace_shared_root(&self, _: &str) -> Result<std::path::PathBuf, String> {
+        Err("没装共享区".into())
+    }
     fn create_work(&self, _: WorkSpec) -> Result<(WorkOpened, u64), String> {
         Err("没装建工作".into())
     }

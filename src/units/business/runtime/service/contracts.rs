@@ -178,6 +178,11 @@ impl WorkOps for Handle {
         let raw = raw.to_path_buf();
         self.call(move |core| core.ambient_workspace(&raw))
     }
+
+    fn workspace_shared_root(&self, workspace: &str) -> Result<std::path::PathBuf, String> {
+        let workspace = workspace.to_string();
+        self.call(move |core| core.workspace_shared_root(&workspace))
+    }
 }
 
 impl TurnOps for Handle {

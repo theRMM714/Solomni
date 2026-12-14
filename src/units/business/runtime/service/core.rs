@@ -821,6 +821,11 @@ impl Core {
         self.work.ambient_workspace(self.probe.as_ref(), raw)
     }
 
+    /// 目的：薄转发到 `work` 的共享区落点（终端默认目录用）。
+    pub fn workspace_shared_root(&self, workspace: &str) -> Result<std::path::PathBuf, String> {
+        self.work.shared_root(workspace)
+    }
+
     /// 目的：声明解析成事实（在哪一侧、哪个客机）——补编与建会话前的判定读它。
     /// 错误：策略没登记或参数不成立时如实拒绝。
     pub fn sandbox_facts(

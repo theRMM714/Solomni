@@ -28,7 +28,7 @@ export function createWsStream(deps) {
       since = m.head;
       lineQueue = lineQueue.then(() => deps.onLines(m.lines)).catch((e) => deps.onError(e));
     } else if (m.type === 'term_opened') {
-      const r = openWaiters.shift(); if (r) r(m.id);
+      const r = openWaiters.shift(); if (r) r({ id: m.id, cwd: m.cwd });
     } else if (m.type === 'term_output') {
       const cb = outputCbs.get(m.id); if (cb) cb(m);
     } else if (m.type === 'error') {
@@ -59,8 +59,8 @@ export function createWsStream(deps) {
     }
   }
 
-  function termOpen(cwd, cols, rows, owner) {
-    return new Promise((resolve) => { openWaiters.push(resolve); send({ type: 'term_open', cwd, cols, rows, owner }); });
+  function termOpen(workspace, cols, rows, owner) {
+    return new Promise((resolve) => { openWaiters.push(resolve); send({ type: 'term_open', workspace, cols, rows, owner }); });
   }
   function termSubscribe(id, since0, cb) { outputCbs.set(id, cb); send({ type: 'term_subscribe', id, since: since0 }); }
   function termInput(id, base64) { send({ type: 'term_input', id, data: base64 }); }

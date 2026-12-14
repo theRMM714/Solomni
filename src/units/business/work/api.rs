@@ -583,6 +583,8 @@ pub trait WorkOps: Send + Sync {
     ///   （档位兼容性留到建会话 / 选执行环境时判）。Err 是「为什么不能当工作区」的整句文案，
     ///   调用方据此回退到产品内 work/ 并说明。
     fn ambient_workspace(&self, raw: &std::path::Path) -> Result<PathBuf, String>;
+    /// 目的：工作区共享区的本机落点路径（终端默认目录用）：外部根或产品内 work/，由 workspace 单元解析。
+    fn workspace_shared_root(&self, workspace: &str) -> Result<PathBuf, String>;
 }
 
 /// 目的：一个会话类型在界面上的样子（新建向导的逐个选项）。

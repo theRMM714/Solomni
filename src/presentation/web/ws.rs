@@ -97,8 +97,8 @@ pub async fn handle(ws: WsStream, faces: Faces) {
                 );
             }
             "term_open" => {
-                let cwd = v
-                    .get("cwd")
+                let workspace = v
+                    .get("workspace")
                     .and_then(|c| c.as_str())
                     .unwrap_or("")
                     .to_string();
@@ -111,13 +111,15 @@ pub async fn handle(ws: WsStream, faces: Faces) {
                     cols: v.get("cols").and_then(|c| c.as_u64()).unwrap_or(80) as u16,
                     rows: v.get("rows").and_then(|r| r.as_u64()).unwrap_or(24) as u16,
                 };
-                match faces
-                    .terminal
-                    .open(std::path::Path::new(&cwd), size, &owner)
-                {
+                // 默认目录由后端按工作区解析（外部根或产品内 work/），不信任前端传路径。
+                let cwd = faces
+                    .work
+                    .workspace_shared_root(&workspace)
+                    .unwrap_or_else(|_| std::path::PathBuf::from("."));
+                match faces.terminal.open(&cwd, size, &owner) {
                     Ok(new_id) => {
                         opened.push(new_id.clone());
-                        let _ = tx.send(text(json!({ "type": "term_opened", "id": new_id })));
+                        let _ = tx.send(text(json!({ "type": "term_opened", "id": new_id, "cwd": crate::kernel::domain::path::slash(&cwd) })));
                     }
                     Err(e) => {
                         let _ = tx.send(err(e));
