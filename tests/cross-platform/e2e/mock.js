@@ -291,8 +291,20 @@ http.createServer((req, res) => {
       if (!w) {
         content = JSON.stringify({ type: 'say', text: '没从系统提示词里取到共享区根（guest 写法）' });
       } else if (n === 0) {
+        // shell 读外部根被拒：命令自己把 errno 打出来（EACCES=13），与没挂上的 ENOENT 分得开；
+        // 仍经 shell 工具执行，所以验的是 shell 围栏里的按次允许集。
+        const py = [
+          'import errno,sys',
+          'p=sys.argv[1]',
+          'try:',
+          '    open(p).read()',
+          'except OSError as e:',
+          '    sys.stderr.write("%s: %s (errno=%s %s)\\n" % (p, e.strerror, e.errno, errno.errorcode.get(e.errno, "?")))',
+          '    sys.exit(1)',
+        ].join('\n');
+        const target = "'" + (w + '/marker.txt').replace(/'/g, "'\\''") + "'";
         calls = call('call_ext_denied', 'shell', {
-          command: "cat '" + w + "/marker.txt'",
+          command: "python3 -c '" + py + "' " + target,
           timeout_secs: 30,
         });
       } else if (n === 1) {

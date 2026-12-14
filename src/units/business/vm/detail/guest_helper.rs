@@ -306,11 +306,12 @@ def shrink_report(report):
             row["args"] = row["args"][:24]
             row["comm"] = row["comm"][:16]
         report["truncated"] = True
-    while len(encode_report(report)) > limit and len(report["mounts"]) > 8:
-        report["mounts"].pop()
-        report["truncated"] = True
+    # 先收进程表，再收挂载表：挂载事实是共享档判据，不能先被进程表挤掉。
     while len(encode_report(report)) > limit and report["processes"]:
         report["processes"].pop()
+        report["truncated"] = True
+    while len(encode_report(report)) > limit and len(report["mounts"]) > 8:
+        report["mounts"].pop()
         report["truncated"] = True
     if len(encode_report(report)) > limit:
         report["mounts"] = []
