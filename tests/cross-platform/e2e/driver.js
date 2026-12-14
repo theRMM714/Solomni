@@ -127,6 +127,18 @@ const dir = (name) => treeDir(DEFAULT_WS, name);
 const samePath = (a, b) =>
   path.resolve(String(a || '')).toLowerCase().replace(/\\/g, '/') ===
   path.resolve(String(b || '')).toLowerCase().replace(/\\/g, '/');
+/** 读夹具记录里的一行 YAML 标量（只服务测试自己的 `key: value` 形状）：处理单/双引号与行尾注释。 */
+function yamlScalar(text, key) {
+  const m = String(text || '').match(new RegExp('^' + key + ':\\s*(.*)$', 'm'));
+  if (!m) return '';
+  const raw = m[1].trim();
+  if (!raw) return '';
+  if (raw.startsWith("'") && raw.endsWith("'")) return raw.slice(1, -1).replace(/''/g, "'");
+  if (raw.startsWith('"') && raw.endsWith('"')) {
+    try { return JSON.parse(raw); } catch {}
+  }
+  return raw.replace(/\s+#.*$/, '').trim();
+}
 /** 回执里 shell 自己打的落脚点那一行（视图写法与真实路径都可能是它）。 */
 function pwdLine(text) {
   const m = String(text || '').match(/^PWD=(.+?)[ \t]*$/m);
@@ -311,6 +323,21 @@ async function lines(sid) {
     if (ev.type === 'transcript') for (const l of ev.lines || []) out.push(l);
   }
   return out;
+}
+/** 产品进程簿里当前还活着的长驻子进程（`/api/processes` 的观察面；跨平台，不依赖 pgrep/tasklist）。 */
+async function liveProcs() {
+  const r = await api('GET', '/api/processes');
+  return (((r.json && r.json.procs) || []).filter((p) => p && p.alive));
+}
+/** 等某类长驻子进程在进程簿里不再有存活条目（到点返回 false）。 */
+async function waitNoLiveProc(pred, ms) {
+  const until = Date.now() + (ms || 60000);
+  for (;;) {
+    const hit = (await liveProcs()).filter(pred);
+    if (hit.length === 0) return true;
+    if (Date.now() > until) return false;
+    await new Promise((res) => setTimeout(res, 200));
+  }
 }
 
 /** 段间共用：走完审查关卡（协作的必经一步：整理完停在待审，用户明确开工才推进）。 */
@@ -1272,6 +1299,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
   // 本段另含「外部工作区 + 虚拟机档」：会话树与外部根各挂一条稳定根（shell 读外部根被拒、声明
   //   fs.read: workspace 的工具读得到、写外部根被拒、写私沙落回宿主）。
   const vmLive = process.env.SOLOMNI_VM_LIVE === '1' || process.env.SOLOMNI_VM_QEMU;
+  const hostWindows = process.platform === 'win32';
   // 虚拟根名不写死：取产品的值域（vm 策略 guest 参数的 values 就是 provision 清单里装齐的那些）。
   // 写死过一次名的代价：清单改名后这段在任何新机器上都起不来，而失败症状是"就绪检测不放行"。
   const vmGuest = process.env.SOLOMNI_VM_GUEST || (await vmGuestNames())[0] || '';
@@ -1315,17 +1343,17 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
       vmShellFile
     );
 
-    // 共享后端的**实际形状**：两变体各跑一次要靠这条分辨，而不是靠"设了哪个环境变量"。
-    // fstype 是 guest 内核记的事实（`mount -t virtiofs` / `mount -t 9p`），宿主配了什么不算——
-    // 登记了 virtiofsd 就必须真挂上 virtiofs；要跑 9p 就得让本机**真拿不到** virtiofsd：
+    // 共享后端的**实际形状**：各平台/变体跑一次要靠这条分辨，而不是靠"设了哪个环境变量"。
+    // fstype 是 guest 内核记的事实：Windows 是 SMB 经 guestfwd 挂成 cifs；Linux 是 `mount -t virtiofs` / `mount -t 9p`。
+    // 宿主配了什么不算——登记了 virtiofsd 就必须真挂上 virtiofs；要跑 9p 就得让本机**真拿不到** virtiofsd：
     // 登记为空不算没有，产品会兜底用项目内补齐的那份 `data/.vm/virtiofsd/virtiofsd`。静默回退不算通过。
-    const wantShare = process.env.SOLOMNI_VM_VIRTIOFSD ? 'virtiofs' : '9p';
+    const wantShare = hostWindows ? 'cifs' : (process.env.SOLOMNI_VM_VIRTIOFSD ? 'virtiofs' : '9p');
     const diag = await diagnose(nameVm);
     const gotFs = (diag.mounts || []).map((m) => String(m.fstype || ''));
     console.log('    [虚拟机档] 本次共享档 = ' + wantShare + '（guest 挂载表：' + (gotFs.join(', ') || '(空)') + '）');
     assert(
       gotFs.includes(wantShare),
-      'guest 实际挂上的是 ' + wantShare + ' 档（不是静默回退）：9p 那趟要真的没有 virtiofsd（不在清单、不在 PATH），virtiofs 那趟要登记 SOLOMNI_VM_VIRTIOFSD',
+      'guest 实际挂上的是 ' + wantShare + ' 档（不是静默回退）：Windows 固定 SMB/cifs；Linux 9p 那趟要真的没有 virtiofsd（不在清单、不在 PATH），virtiofs 那趟要登记 SOLOMNI_VM_VIRTIOFSD',
       '挂载=' + gotFs.join(',') + ' 截断=' + (diag.truncated === true ? '是' : '否') + ' :: 诊断=' + lastDiag
     );
 
@@ -1362,16 +1390,36 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
     }
 
     // 删除会话：核心销毁该租约的 guest。
+    const liveBeforeDelete = await liveProcs();
+    assert(
+      liveBeforeDelete.some((p) => p.purpose === 'guest'),
+      '会话期 guest 进程在进程簿中存活',
+      JSON.stringify(liveBeforeDelete).slice(0, 300),
+    );
+    if (hostWindows) {
+      assert(
+        liveBeforeDelete.some((p) => p.purpose === 'share:smb'),
+        '会话期 SMB 共享守护进程在进程簿中存活',
+        JSON.stringify(liveBeforeDelete).slice(0, 300),
+      );
+    }
     const del = await api('POST', '/api/history/' + encodeURIComponent(nameVm) + '/delete', {});
     assert(del.status === 200, '删除会话', del.text.slice(0, 200));
     await new Promise((res) => setTimeout(res, 1500));
     assert(!fs.existsSync(dir(nameVm)), '删除会话后目录清掉', nameVm);
-    const pg = require('child_process').spawnSync('pgrep', ['-af', 'qemu-system'], { encoding: 'utf8' });
-    if (pg.error) {
-      console.log('    [探针] 本平台没有 pgrep，跳过"guest 进程已销毁"的进程级断言');
-    } else {
-      const alive = (pg.stdout || '').split('\n').filter((l) => l.includes(vmGuest));
-      assert(alive.length === 0, '删除会话后 guest 进程销毁', alive.join(' | ').slice(0, 240));
+    const guestGone = await waitNoLiveProc((p) => p.purpose === 'guest', 60000);
+    assert(
+      guestGone,
+      '删除会话后 guest 进程销毁（进程簿无存活条目）',
+      JSON.stringify(await liveProcs()).slice(0, 300),
+    );
+    if (hostWindows) {
+      const smbGone = await waitNoLiveProc((p) => p.purpose === 'share:smb', 60000);
+      assert(
+        smbGone,
+        '删除会话后 SMB 共享守护进程销毁',
+        JSON.stringify(await liveProcs()).slice(0, 300),
+      );
     }
     if (process.env.SOLOMNI_VM_VIRTIOFSD) {
       const vfp = require('child_process').spawnSync('pgrep', ['-af', 'virtiofsd'], { encoding: 'utf8' });
@@ -1385,8 +1433,17 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
     // UNC 根要是共享下的目录（共享根会被绑定层按真实原因拒）。
     // 每个外部根一个**不同**目录名：工作区 id 就是目录名，两个根同名会被当成同一个工作区。
     const extDirs = [path.resolve(__dirname, '..', '..', '..', 'target', 'e2e-ext-ws-' + process.pid + '-a')];
-    if (process.env.SOLOMNI_UNC_ROOT) {
-      extDirs.push(path.join(process.env.SOLOMNI_UNC_ROOT, 'e2e-ext-ws-' + process.pid + '-b'));
+    const uncRoot = String(process.env.SOLOMNI_UNC_ROOT || '').trim();
+    if (hostWindows && uncRoot) {
+      const parts = uncRoot.replace(/^[\\/]{2}/, '').split(/[\\/]+/).filter(Boolean);
+      assert(/^[\\/]{2}[^\\/]/.test(uncRoot), 'SOLOMNI_UNC_ROOT 必须是 UNC 路径（\\\\server\\share\\dir）', uncRoot);
+      assert(parts.length >= 3, 'SOLOMNI_UNC_ROOT 必须指向共享下的具体目录（共享根会被绑定层拒绝）', uncRoot);
+    }
+    if (hostWindows && !uncRoot) {
+      console.log('    [探针] 未设 SOLOMNI_UNC_ROOT：Windows UNC 外部根这一遍没有跑（收口验收要求设置并跑通）');
+    }
+    if (uncRoot) {
+      extDirs.push(path.join(uncRoot, 'e2e-ext-ws-' + process.pid + '-b'));
     }
     for (const extDir of extDirs) {
       fs.rmSync(extDir, { recursive: true, force: true });
@@ -1396,7 +1453,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
       // 工作区是一等实体：先把外部根绑成一个工作区（id 就是目录名），再把会话开在它里面。
       const wsExt = path.basename(extDir);
       try {
-        const cw = await api('POST', '/api/actions/create_workspace', { name: wsExt, policy: 'versioned', root: extDir });
+        const cw = await api('POST', '/api/actions/create_workspace', { name: wsExt, policy: 'versioned', root: extDir, confirm: true });
         assert(cw.status === 200, '建外部工作区（共享区绑外部目录）', cw.text.slice(0, 240));
         const ce = await api('POST', '/api/actions/create_session', {
           name: nameExt, kind: 'single', workspace: wsExt,
@@ -1412,7 +1469,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
           // （判据见 `WorkspaceTop.root` 的约束）；所以这里读记录本身。
           const meta = path.join(wsDir(wsExt), 'workspace.yaml');
           assert(fs.existsSync(meta), '外部绑定写了工作区记录', meta);
-          const bound = fs.existsSync(meta) ? String((fs.readFileSync(meta, 'utf8').match(/^root:\s*(.+)$/m) || [])[1] || '').trim() : '';
+          const bound = fs.existsSync(meta) ? yamlScalar(fs.readFileSync(meta, 'utf8'), 'root') : '';
           assert(bound && samePath(bound, extDir), '工作区记录的外部根指向那个目录', bound + ' vs ' + extDir);
           assert(!fs.existsSync(path.join(wsDir(wsExt), 'work')), '外部绑定不建工作区内 work/');
           const saidExt = await act(nameExt, 'send_message', { text: '虚拟机档外部工作区' });
@@ -1430,9 +1487,13 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
           // ① 共享主副本不进 shell 的按次允许集：判据在 src/units/business/tools/domain/fence.rs 的 for_call
           //    与 src/tests/permission.rs 的 workspace_read_grant_follows_the_module_declaration，
           //    guest 内由 helper 的 Landlock 如实落实（docs/vm/README.md 的「稳定挂载根」）。
+          const deniedWithEacces = (t) => {
+            const out = String((t || {}).output || '');
+            return /(?:^|\W)errno=13(?:\W|$)/.test(out) && /EACCES\b/.test(out);
+          };
           assert(
-            shellExt[0] && shellExt[0].ok === false,
-            'shell 读外部工作区被拒：共享主副本不进 shell 的按次允许集',
+            shellExt[0] && shellExt[0].ok === false && deniedWithEacces(shellExt[0]),
+            'shell 读外部工作区被拒且回执带 EACCES（errno=13，不是没挂上的 ENOENT）：共享主副本不进 shell 的按次允许集',
             extEvidence(shellExt[0]),
           );
           // ② 外部根真挂进 guest 的正面证据：声明 fs.read: workspace 的那一次调用拿到只读授予，
@@ -1443,7 +1504,11 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
             extEvidence(probeExt[0]),
           );
           // ③ 只读位：同一次调用给了读也没给写，宿主外部目录不能出现这个文件。
-          assert(probeExt[1] && probeExt[1].ok === false, '共享区在 guest 内只读：往外部根写被拒', extEvidence(probeExt[1]));
+          assert(
+            probeExt[1] && probeExt[1].ok === false && deniedWithEacces(probeExt[1]),
+            '共享区在 guest 内只读：往外部根写被拒且回执带 EACCES（errno=13，只读位来自当次允许集，不是挂载只读或没挂上）',
+            extEvidence(probeExt[1]),
+          );
           assert(!fs.existsSync(path.join(extDir, 'deny.txt')), '被拒的写没有落到宿主外部目录');
           // ④ 私沙（会话树）可写：写回落回宿主。
           assert(shellExt[1] && shellExt[1].ok === true, 'guest shell 写私沙成功', JSON.stringify(shellExt[1] || {}).slice(0, 300));
@@ -1457,6 +1522,12 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
           assert(delExt.status === 200, '删除外部工作区的虚拟机档会话', delExt.text.slice(0, 200));
           await new Promise((res) => setTimeout(res, 1500));
           assert(!fs.existsSync(treeDir(wsExt, nameExt)), '删除会话后会话树目录清掉', nameExt);
+          const extGone = await waitNoLiveProc((p) => p.purpose === 'guest' || p.purpose === 'share:smb', 60000);
+          assert(
+            extGone,
+            '删除外部工作区会话后 guest 与共享守护进程销毁',
+            JSON.stringify(await liveProcs()).slice(0, 300),
+          );
           // 工作区是独立实体：删最后一个会话只撤树，空工作区留在清单里；删除工作区只走显式动作。
           assert(fs.existsSync(wsDir(wsExt)), '删最后一个会话不回收工作区（空工作区是合法状态）', wsExt);
           const dw = await reg('delete_workspace', { workspace: wsExt });
