@@ -12,6 +12,11 @@ let doc, state, ui, app, g;
 /** @type {{el: any, container: any, id: string|null, term: any, fit: any, cursor: number, ro: any}|null} */
 let panel = null;
 
+/* addon-fit 的 UMD 导出模块命名空间 {FitAddon: class}，xterm.js 直接铺 Terminal 类；两种形态都解析出构造器。 */
+export function fitCtor(g) {
+  return typeof g.FitAddon === 'function' ? g.FitAddon : (g.FitAddon && g.FitAddon.FitAddon);
+}
+
 function token(name, fallback) {
   try { return (getComputedStyle(doc.documentElement).getPropertyValue(name) || '').trim() || fallback; }
   catch (e) { return fallback; }
@@ -62,7 +67,8 @@ async function openTerminal() {
   const el = ensurePanel();
   const container = buildHead(el, cwd);
   el.classList.remove('hidden');
-  if (typeof g.Terminal !== 'function' || typeof g.FitAddon !== 'function') {
+  const FitCtor = fitCtor(g);
+  if (typeof g.Terminal !== 'function' || typeof FitCtor !== 'function') {
     container.textContent = terminalCopy.failed + '：xterm.js 未加载';
     return;
   }
@@ -77,7 +83,7 @@ async function openTerminal() {
       selectionBackground: token('--color-accent-weak', '#223234'),
     },
   });
-  const fit = new g.FitAddon();
+  const fit = new FitCtor();
   term.loadAddon(fit);
   term.open(container);
   fit.fit();
