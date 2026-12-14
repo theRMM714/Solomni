@@ -352,7 +352,7 @@ impl RuntimeOps for Handle {
                 )
             }
         })?;
-        self.bus.push_rewound(&sid, active.clone());
+        self.bus.push_snapshot(&sid, active.clone());
         Ok(active)
     }
 

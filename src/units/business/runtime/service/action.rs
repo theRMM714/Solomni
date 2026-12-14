@@ -163,7 +163,7 @@ impl Handle {
                     let sid = sid.clone();
                     move |core| core.work.finish_fork(&new_sid, &sid, line)
                 })?;
-                self.bus.push_rewound(&new_sid, events);
+                self.bus.push_snapshot(&new_sid, events);
                 Ok(Acted::Done(
                     serde_json::json!({ "sid": new_sid, "agents": created.agents }),
                 ))

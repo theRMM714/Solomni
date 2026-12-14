@@ -8,9 +8,8 @@ use crate::units::business::versions::api::{
     Change, ChangeKind, FileVersion, MAX_ASSET_BYTES, VERSION_TEXT_LIMIT, media_hint,
 };
 use crate::units::business::versions::domain::workstore::{
-    Commit, CommitAnchor, CommitLine, Conflict, ConflictAt, Index, Pending, PendingIndex, Ref,
-    RefKind, Source, Stage, Tree, Unchanged, clean_rel, expand_paths, plan_commit, plan_merge,
-    validate_paths,
+    Commit, CommitLine, Conflict, ConflictAt, Pending, PendingIndex, Ref, RefKind, Source, Stage,
+    Tree, Unchanged, clean_rel, expand_paths, plan_merge, validate_paths,
 };
 use crate::units::business::versions::ports::WorkStore;
 use crate::units::business::workbench::api::filter;

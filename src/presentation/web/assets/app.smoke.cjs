@@ -101,7 +101,7 @@ const sandbox = {
           bench_policies: {
             default: 'versioned',
             policies: [
-              { id: 'versioned', name: '版本控制', hint: '建版本库，可提交 / 回档 / 留档', needs_fence: true },
+              { id: 'versioned', name: '版本控制', hint: '建版本库，可提交 / fork / 分支', needs_fence: true },
               { id: 'plain', name: '无版本控制', hint: '不建版本库，直接写目录', needs_fence: false },
             ],
           },
@@ -401,24 +401,24 @@ setTimeout(async () => {
       toolReasoningRendered = r.reasoning === '过程说明' && r.show === true;
     } catch (e) { loadErrors.push("定稿思维链检查失败：" + e.message); }
   }
-  // **回档重置事件**：清空旧视图，按服务端给的活动视图整体重建（刷新/多端同一条路径）。
-  let rewoundApplies = false;
+  // **重置快照重置事件**：清空旧视图，按服务端给的活动视图整体重建（刷新/多端同一条路径）。
+  let snapshotApplies = false;
   if (!loadErrors.length) {
     try {
       const r = vm.runInNewContext(
         "(function () { const s = { sid: 'x', lines: [{ cls: 'user', who: '用户', text: '旧' }], live: [{ kind: 'msg' }]," +
           "  fold: { k: true }, scroll: { k: 1 }, pending: { id: 'old' }, done: true, readonly: true };" +
-          "absorb(s, { type: 'rewound', events: [{ type: 'transcript', lines: [{ id: 0, kind: 'user', speaker: '用户', line: '新' }] }] });" +
+          "absorb(s, { type: 'snapshot', events: [{ type: 'transcript', lines: [{ id: 0, kind: 'user', speaker: '用户', line: '新' }] }] });" +
           "return { n: s.lines.length, text: (s.lines[0] || {}).text, live: s.live.length," +
           "  fold: Object.keys(s.fold).length, scroll: Object.keys(s.scroll).length," +
           "  pending: s.pending, done: s.done, readonly: s.readonly }; })()",
         sandbox
       );
-      rewoundApplies = r.n === 1 && r.text === '新' && r.live === 0
+      snapshotApplies = r.n === 1 && r.text === '新' && r.live === 0
         && r.fold === 0 && r.scroll === 0 && r.pending === null
         && r.done === false && r.readonly === false;
-      if (!rewoundApplies) loadErrors.push("回档重置检查：" + JSON.stringify(r));
-    } catch (e) { loadErrors.push("回档重置检查失败：" + e.message); }
+      if (!snapshotApplies) loadErrors.push("重置快照重置检查：" + JSON.stringify(r));
+    } catch (e) { loadErrors.push("重置快照重置检查失败：" + e.message); }
   }
   // **只读历史会话**：不渲染输入区，只留「启用会话」；只读这句话只出现一次（底部条）。
   let readonlyRule = false;
@@ -688,7 +688,7 @@ setTimeout(async () => {
       if (!pendingReplaced) loadErrors.push('乐观回显替换检查：' + JSON.stringify(r));
     } catch (e) { loadErrors.push('乐观回显替换检查失败：' + e.message); }
   }
-  // **内容类系统提示是一等行**：kind=notice 的转录行有 id（回档靠它），界面按系统行画。
+  // **内容类系统提示是一等行**：kind=notice 的转录行有 id（重置快照靠它），界面按系统行画。
   let noticeRow = false;
   if (!loadErrors.length) {
     try {
@@ -1422,7 +1422,7 @@ setTimeout(async () => {
   }
   const ok = alerts.length === 0 && loadErrors.length === 0 && rendered && tierWarned && identityKept
     && pollConn === "已连接" && pollApplied && hydratedHistory && liveReplaced && liveClearedOnIdle && toolReasoningRendered
-    && rewoundApplies && readonlyRule && continueBarRules
+    && snapshotApplies && readonlyRule && continueBarRules
     && taskButtonRule && decisionCardRule && onlyLastStreams && liveMarkdown && lineRule && toolOnlyReasoning && incrementalAppend && loopFoldDom && pendingReplaced && noticeRow && modalDismiss && runningRules && atMenuRefetches && slashMenu
     && wizardProxy && wizardBlocked && sessionNoteRule && historyRunTag && fenceBanner && flowView && flowSwitch && tabLadder
     && statusBarRules && thinkingMenuRules && shellCardRules && consoleErrors.length === 0;
@@ -1430,7 +1430,7 @@ setTimeout(async () => {
     console.log("alerts（原生弹窗被调用的次数，应为 0）:", JSON.stringify(alerts));
     console.log("notice 渲染:", rendered, "| 虚拟机档不可用提示:", tierWarned, "| 身份标题保留:", identityKept);
     console.log("轮询状态点:", JSON.stringify(pollConn), "| 事件已应用:", pollApplied, "| 盘上转录已补:", hydratedHistory, "| 流式被替换:", liveReplaced, "| 空闲清理:", liveClearedOnIdle, "| 思维链:", toolReasoningRendered);
-    console.log("回档重置:", rewoundApplies, "| 只读会话:", readonlyRule, "| 只读条恢复入口:", continueBarRules, "| notice 行:", noticeRow, "| 弹层判据:", modalDismiss, "| tool-only 思维链:", toolOnlyReasoning, "| 增量追加:", incrementalAppend, "| 回合折叠:", loopFoldDom, "| 乐观替换:", pendingReplaced);
+    console.log("重置快照重置:", snapshotApplies, "| 只读会话:", readonlyRule, "| 只读条恢复入口:", continueBarRules, "| notice 行:", noticeRow, "| 弹层判据:", modalDismiss, "| tool-only 思维链:", toolOnlyReasoning, "| 增量追加:", incrementalAppend, "| 回合折叠:", loopFoldDom, "| 乐观替换:", pendingReplaced);
     console.log("流式 Markdown:", liveMarkdown, "| 运行态归一（事件为准 / 快照只对账）:", runningRules, "| @ 菜单每次重拉:", atMenuRefetches, "| / 命令菜单:", slashMenu);
     console.log("向导代理形态:", wizardProxy, "| 会话级说明:", sessionNoteRule, "| 侧栏运行态:", historyRunTag, "| 围栏横幅:", fenceBanner, "| 流程视图:", flowView, "| 流程随会话切换:", flowSwitch, "| 标签梯级:", tabLadder, "| 状态栏:", statusBarRules);
     console.log("应用侧 console.error:", JSON.stringify(consoleErrors.slice(0, 3)));

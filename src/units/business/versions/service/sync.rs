@@ -9,7 +9,6 @@ use crate::units::business::versions::api::{Change, ChangeKind, CommitRequest, S
 /// 目的：主线共享提交的来源与署名（外部同步与共享工作树自动提交共用一条写入路径）。
 struct SharedMeta<'a> {
     time: i64,
-    anchor: CommitAnchor,
     author: &'a str,
     session: &'a str,
     label: &'a str,
@@ -63,17 +62,11 @@ impl VersionService {
         if explicit {
             validate_paths(&paths)?;
         }
-        let anchor = CommitAnchor {
-            agent: agent.to_string(),
-            session: session.to_string(),
-            line: req.line,
-        };
         self.shared_commit(
             work,
             if explicit { Some(&paths) } else { None },
             SharedMeta {
                 time: req.time,
-                anchor,
                 author: agent,
                 session,
                 label: &req.message,
@@ -187,7 +180,6 @@ impl VersionService {
             source: meta.source,
             line: CommitLine::Main,
             sources: Vec::new(),
-            anchor: Some(meta.anchor),
         };
         let pending = Pending::Commit {
             commit: Box::new(commit.clone()),

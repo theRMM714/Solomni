@@ -5,7 +5,7 @@
 
 #[allow(unused_imports)] // 入站面：别的单元与呈现层都经这里取形状
 pub use crate::units::business::transcript::domain::content::{
-    ArchiveMark, Content, Entry, keep_whole_replies, line_reply_of,
+    Content, Entry, keep_whole_replies, line_reply_of,
 };
 #[allow(unused_imports)] // 入站面：别的单元与呈现层都经这里取形状
 pub use crate::units::business::transcript::domain::events::{

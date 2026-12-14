@@ -88,9 +88,9 @@ pub trait Events: EventFeed {
     /// 目的：入箱一批事实，返回它的全局序号。
     fn push(&self, sid: &str, events: &[SessionEvent]) -> u64;
 
-    /// 目的：回档成功后入箱一条 `rewound`（携带活动视图），并把该会话的重置水印推进到它的序号。
+    /// 目的：重置快照（fork / 改需求）成功后入箱一条 `snapshot`（携带活动视图），并把该会话的重置水印推进到它的序号。
     /// 约束：盘上转录已经被回档改写，事件台本身不能回退；没有这条事实，刷新/多端无法知道旧事件已作废。
-    fn push_rewound(&self, sid: &str, events: Vec<serde_json::Value>) -> u64;
+    fn push_snapshot(&self, sid: &str, events: Vec<serde_json::Value>) -> u64;
 
     /// 目的：测试专用：往事件台放一条空事件批，让长轮询立刻返回（不真等 20 秒）。
     #[cfg(test)]

@@ -26,7 +26,7 @@ impl VersionService {
         mut new_head: Option<u64>,
         commits: &[Commit],
         first_stage: Option<&Stage>,
-        agent: &str,
+        _agent: &str,
         req: &PushRequest,
     ) -> Result<RebaseDone, String> {
         let checkout_base = first_stage
@@ -130,13 +130,6 @@ impl VersionService {
                 source: original.source,
                 line: CommitLine::Branch,
                 sources: original.sources.clone(),
-                anchor: original.anchor.clone().or_else(|| {
-                    Some(CommitAnchor {
-                        agent: agent.to_string(),
-                        session: session.to_string(),
-                        line: req.line,
-                    })
-                }),
             };
             self.store.write_commit(store, &commit)?;
             new_head = Some(id);

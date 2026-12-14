@@ -18,8 +18,8 @@ pub use crate::units::business::versions::domain::work_tools::{
 
 #[allow(unused_imports)]
 pub use crate::units::business::versions::domain::workstore::{
-    AddReport, Change, ChangeKind, CommitAnchor, CommitReport, CommitRequest, CommitSummary,
-    PushReport, PushRequest, SyncReport,
+    AddReport, Change, ChangeKind, CommitReport, CommitRequest, CommitSummary, PushReport,
+    PushRequest, SyncReport,
 };
 
 /// 目的：`work_*` 工具执行者——`turn` 装配工具面时按席的面发放的工具 id 现取。

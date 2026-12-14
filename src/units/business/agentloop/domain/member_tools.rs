@@ -545,28 +545,6 @@ mod tests {
     }
 
     #[test]
-    fn last_shell_skips_folded_rows_and_other_tools() {
-        let events = vec![
-            transcript(json!([
-                {"id": 0, "speaker": "a", "tool": {"name": "read", "speaker": "a", "module": "", "ok": true, "args": "{}", "output": "x"}},
-                {"id": 1, "speaker": "a", "tool": {"name": "shell", "speaker": "a", "module": "", "ok": true,
-                 "args": r#"{"command":"gone"}"#, "output": "",
-                 "shell": {"cwd": "/w", "elapsed_ms": 1_000, "exit_code": 0, "status": "exit"}}}
-            ])),
-            json!({"type": "rewind", "mark": 1, "mode": "archive", "before": 0, "from": 2}),
-            transcript(json!([
-                {"id": 2, "speaker": "a", "tool": {"name": "shell", "speaker": "a", "module": "m", "ok": true,
-                 "args": r#"{"command":"module"}"#, "output": "",
-                 "shell": {"cwd": "/w", "elapsed_ms": 1_000, "exit_code": 0, "status": "exit"}}}
-            ])),
-        ];
-        assert!(
-            last_shell(&Content::of_events(&events)).is_none(),
-            "被折叠的 shell 与模块工具都不算"
-        );
-    }
-
-    #[test]
     fn last_shell_keeps_a_refused_attempt_as_an_attempt() {
         let events = vec![transcript(json!([
             {"id": 0, "speaker": "a", "tool": {"name": "shell", "speaker": "a", "module": "", "ok": false,

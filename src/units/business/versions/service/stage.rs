@@ -270,11 +270,6 @@ impl VersionService {
             source: Source::Tool,
             line: CommitLine::Branch,
             sources: Vec::new(),
-            anchor: Some(CommitAnchor {
-                agent: agent.to_string(),
-                session: session.to_string(),
-                line: req.line,
-            }),
         };
         let pending = Pending::Commit {
             commit: Box::new(commit.clone()),

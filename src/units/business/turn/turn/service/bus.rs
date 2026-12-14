@@ -28,8 +28,8 @@ struct BusInner {
     lines: Vec<EventLine>,
     /// 目的：每个会话最近一次回档的重置点（事件台序号）：该序号及之前的事实已被盘上转录取代，
     /// 历史合流不得再把它当实时尾巴；客户端自己的 since 游标不受影响（它们仍需看到
-    /// 重置事件本身来清空视图，见 push_rewound）。
-    rewound: BTreeMap<String, u64>,
+    /// 重置事件本身来清空视图，见 push_snapshot）。
+    reset_at: BTreeMap<String, u64>,
 }
 
 impl EventBus {
@@ -62,7 +62,7 @@ impl EventBus {
     /// `snapshot`（它需要看到重置事件本身来清空视图）。
     fn snapshot_after_rewind(&self, sid: &str) -> (Vec<EventLine>, u64) {
         let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        let cut = g.rewound.get(sid).copied().unwrap_or(0);
+        let cut = g.reset_at.get(sid).copied().unwrap_or(0);
         let lines = g
             .lines
             .iter()
@@ -166,11 +166,11 @@ impl Events for EventBus {
         seq
     }
 
-    fn push_rewound(&self, sid: &str, events: Vec<serde_json::Value>) -> u64 {
+    fn push_snapshot(&self, sid: &str, events: Vec<serde_json::Value>) -> u64 {
         let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let ev = SessionEvent::Rewound { events };
         let seq = Self::append_locked(&mut g, sid, std::slice::from_ref(&ev));
-        g.rewound.insert(sid.to_string(), seq);
+        g.reset_at.insert(sid.to_string(), seq);
         self.wake.notify_all();
         seq
     }

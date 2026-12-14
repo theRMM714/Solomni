@@ -449,7 +449,7 @@ impl SessionEvent {
                 serde_json::json!({ "type": "delta", "speaker": speaker, "kind": kind, "text": text })
             }
             SessionEvent::Rewound { events } => {
-                serde_json::json!({ "type": "rewound", "events": events })
+                serde_json::json!({ "type": "snapshot", "events": events })
             }
             SessionEvent::Working { agent } => {
                 serde_json::json!({ "type": "working", "agent": agent })

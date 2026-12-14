@@ -30,19 +30,6 @@ pub struct Change {
     pub hash: String,
 }
 
-/// 目的：提交锚：这个提交点是**哪个会话（agent 实例名）的哪一行**触发的。
-///    **空 agent = 主会话/用户投喂**。回档按它把共享区物化回某一行那一刻。
-/// 约束：会话名必须一起记——同名 agent 在不同会话里的行号各自从 1 数，只按 agent 比会把两条转录串起来。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CommitAnchor {
-    #[serde(default)]
-    pub agent: String,
-    #[serde(default)]
-    pub session: String,
-    #[serde(default)]
-    pub line: u64,
-}
-
 /// 目的：这条提交落在哪条线上——主线只收发布，存档线只收沙箱快照（不进共享区）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -106,9 +93,6 @@ pub struct Commit {
     /// 目的：这条主线提交 squash 了工作线的哪些提交；work_log 据此判定「已推送」。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<u64>,
-    /// 目的：转录行锚（没有锚 = None，按"总在回档点之前"保守处理）。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub anchor: Option<CommitAnchor>,
 }
 
 /// 目的：引用的种类——主线、会话分支、其它具名线。

@@ -13,7 +13,7 @@
 - 状态归谁的三条判据（有不变式的参与方 / 依赖图上最高的使用方 / owner 的派生值）见 [boundaries.md](boundaries.md)。
 
 ## 二、落盘契约
-- **转录即状态**：会话内容 = 按 `rewind` 标记回放出的活动窗口；内存与落盘不一致时**以流水为准**。
+- **转录即状态**：会话内容是只追加的流水；内存与落盘不一致时**以流水为准**。
 - **能重建的不落盘**：视图、索引、账本缓存与执行计划是派生物，重启后由真相重建；写盘只写派生不出来的事实。
 - **落盘路径相对根派生**：一律用 `PathBuf` 组件拼接、不写机器绝对路径（R9）；布局名字集中在 `src/units/pure/layout/domain.rs`，不散写字符串。
 - **两个根**：安装根 = 随包分发的只读内容（`modules/` 源码、`bin/`、`prompts/`、`systools/`、`locales/`、`guest.yaml`）；数据根 `data/` = 产品全部可变状态（`data/.home` 登记处、`data/state` 台账、`data/logs`、`data/session`、`data/workspaces`、`data/.vm`、`data/modules`、`data/runtimes`）。`data/.home` 这块盘**只有一个主人**：`home` 单元的 `Home` 入站面（清单 / 读 / 原子写 / 私密权限）；内容形态与解码仍在各业务单元。[home/README.md](../home/README.md) `data/session` 同样只有一个主人：`sessions` 单元（会话根 + 存在性），内部布局仍在 `conversation`；共享区、版本库与会话树是**另一块盘** `data/workspaces`，主人是 `workspace` 单元（工作区记录 + 建 / 加入 / 清点 / 删 + 树布局）。[sessions/README.md](../sessions/README.md) [workspace/README.md](../workspace/README.md) `data/.vm` 的**落点拼法**归 `vmstore` 单元（卷 / 锁 / 下载缓存 / 可写层 / 构建状态 / 虚拟根 / 引擎 / 台账 / 回收状态），读写与判据仍在各用盘单元的 detail。[vmstore/README.md](../vmstore/README.md)`data/modules` 与 `data/runtimes` 归 `content` 单元：模块私有区（`data/modules/<id>/userdata`）的确保存在与运行包根的落点都在它这里，源码树 `modules/<id>` 里不再长数据。[content/README.md](../content/README.md) 安装根里的随包只读内容（`prompts/`、`systools/`、`locales/`）归 `assets` 单元：落点、固定文档清单与读法都在它这里，业务单元不再自己拼目录。[assets/README.md](../assets/README.md) `data/` 整块由 `.gitignore` 忽略，只留 `data/.gitkeep` 保住投放口；介质名不散写、一块盘一个主、根目录不留旧位置，分别由 `tests/gates/structure/resource-names.js` / `disk-owners.js` / `root-entries.js` 判。
