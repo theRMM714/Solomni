@@ -30,6 +30,7 @@ mod lifecycle;
 pub(crate) mod policies;
 mod reset;
 mod resolve;
+mod stage;
 mod sync;
 pub(crate) mod work_tools;
 

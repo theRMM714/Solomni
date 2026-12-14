@@ -43,6 +43,7 @@ pub const SHARED_TOOLS: &[&str] = &[
     "work_lost",
     "work_sync",
     "work_ignore",
+    "work_add",
 ];
 
 /// 目的：开一席工作面要的事实：这一席的工作面、它的能力组与策略参数。

@@ -4,6 +4,7 @@
 //! 联动：`work_status` / `work_pull` / `work_commit` / `work_sync` 的入参与回执（docs/workspace/README.md）。
 
 use super::*;
+use serde::{Deserialize, Serialize};
 
 /// 目的：一条路径在 agent 眼里的状态。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -160,6 +161,24 @@ pub struct PullReport {
     pub missing: Vec<String>,
     /// 目的：工作区磁盘内容与 head 不一致（外部改动或删除）；这些路径未拉取，先 `work_sync`。
     pub external: Vec<String>,
+}
+
+/// 目的：一个会话工作副本的暂存区：基于哪条工作线头、整棵暂存树（路径 → 内容指纹）。
+/// 约束：基准头变了（推送 / 回退）旧暂存就不再生效，下一次 `work_add` 按当前头重新开始。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Stage {
+    #[serde(default)]
+    pub base: Option<u64>,
+    #[serde(default)]
+    pub tree: Tree,
+}
+
+/// 目的：一次暂存的回执：新加入 / 内容更新的路径与暂存删除的路径。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct AddReport {
+    pub staged: Vec<String>,
+    pub deleted: Vec<String>,
+    pub unchanged: usize,
 }
 
 /// 目的：一次提交的请求（收口成对象：路径 + 显式删除 + 说明 + 时间）。

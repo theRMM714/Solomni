@@ -1,4 +1,4 @@
-//! 目的：共享区版本化工作区的核心自有工具（`work_pull` / `work_commit` / `work_push` / `work_status` /
+//! 目的：共享区版本化工作区的核心自有工具（`work_pull` / `work_add` / `work_commit` / `work_push` / `work_status` /
 //!   `work_versions` / `work_diff` / `work_reset` / `work_resolve` / `work_lost` / `work_sync` /
 //!   `work_ignore`）的纯逻辑——工具名、入参解析与回执拼装。
 //! 管：工具名常量与 `is_work_tool`、取参（`str_list` / `str_arg`）、各工具回执的拼装。
@@ -7,14 +7,16 @@
 //! 联动：由本单元的 `service/` 调用；工具名与 `systools/tools.yaml` 同一份名单。
 
 use crate::units::business::versions::api::{
-    ChangeKind, CommitReport, DiffReport, DiffSign, LostReport, PullReport, PushReport,
+    AddReport, ChangeKind, CommitReport, DiffReport, DiffSign, LostReport, PullReport, PushReport,
     ResetReport, ResolveAction, ResolveEntry, ResolveReport, RestoreLostReport, StatusReport,
     SyncReport, VERSION_TEXT_LIMIT, VersionView,
 };
 
 /// 目的：把主副本的更新拉进沙箱（`work_pull`）。
 pub const PULL: &str = "work_pull";
-/// 目的：把沙箱里的改动记进自己的工作线（`work_commit`，同 git commit）。
+/// 目的：把工作副本的路径放进会话暂存区（`work_add`，同 git add）。
+pub const ADD: &str = "work_add";
+/// 目的：把暂存区记进自己的工作线（`work_commit`，同 git commit）。
 pub const COMMIT: &str = "work_commit";
 /// 目的：把工作线上已提交的改动推送进主线（`work_push`，同 git push）。
 pub const PUSH: &str = "work_push";
@@ -40,8 +42,33 @@ pub const IGNORE: &str = "work_ignore";
 pub fn is_work_tool(name: &str) -> bool {
     matches!(
         name,
-        PULL | COMMIT | PUSH | STATUS | VERSIONS | DIFF | RESET | RESOLVE | LOST | SYNC | IGNORE
+        PULL | ADD
+            | COMMIT
+            | PUSH
+            | STATUS
+            | VERSIONS
+            | DIFF
+            | RESET
+            | RESOLVE
+            | LOST
+            | SYNC
+            | IGNORE
     )
+}
+
+/// 目的：一次 `work_add` 的回执：新暂存 / 暂存删除的路径与未变条数。
+pub fn render_add(r: &AddReport) -> String {
+    let mut out = format!("已暂存 {} 条", r.staged.len() + r.deleted.len());
+    if !r.staged.is_empty() {
+        out.push_str(&format!("\n加入 / 更新：{}", paths(&r.staged)));
+    }
+    if !r.deleted.is_empty() {
+        out.push_str(&format!("\n暂存删除：{}", paths(&r.deleted)));
+    }
+    if r.unchanged > 0 {
+        out.push_str(&format!("\n未变：{} 条", r.unchanged));
+    }
+    out
 }
 
 /// 目的：一次 `.workignore` 读写的回执内容：改后的规则全文按行（注释与空行原样保留）。

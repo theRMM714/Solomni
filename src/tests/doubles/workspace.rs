@@ -392,6 +392,8 @@ pub(crate) struct InMemoryWorkStore {
         Mutex<BTreeMap<String, crate::units::business::versions::domain::workstore::Ref>>,
     pub(crate) index:
         Mutex<BTreeMap<String, crate::units::business::versions::domain::workstore::Index>>,
+    pub(crate) stages:
+        Mutex<BTreeMap<String, crate::units::business::versions::domain::workstore::Stage>>,
     pub(crate) pending:
         Mutex<BTreeMap<String, crate::units::business::versions::domain::workstore::Pending>>,
     pub(crate) next_ids: Mutex<BTreeMap<String, u64>>,
@@ -901,6 +903,39 @@ impl WorkStore for InMemoryWorkStore {
             .lock()
             .expect("锁")
             .insert(ws_key(store, agent), index.clone());
+        Ok(())
+    }
+
+    fn read_stage(
+        &self,
+        store: &std::path::Path,
+        key: &str,
+    ) -> Result<Option<crate::units::business::versions::domain::workstore::Stage>, String> {
+        if let Some(m) = &self.fail {
+            return Err(m.clone());
+        }
+        Ok(self
+            .stages
+            .lock()
+            .expect("锁")
+            .get(&ws_key(store, key))
+            .cloned())
+    }
+
+    fn write_stage(
+        &self,
+        store: &std::path::Path,
+        key: &str,
+        stage: &crate::units::business::versions::domain::workstore::Stage,
+    ) -> Result<(), String> {
+        if let Some(m) = &self.fail {
+            return Err(m.clone());
+        }
+        self.enter("write_stage")?;
+        self.stages
+            .lock()
+            .expect("锁")
+            .insert(ws_key(store, key), stage.clone());
         Ok(())
     }
 

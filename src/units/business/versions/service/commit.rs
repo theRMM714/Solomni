@@ -517,6 +517,8 @@ impl VersionService {
 }
 
 impl VersionService {
+    /// 目的：旧路径提交入口——版本工作流测试仍直接调用；成员工具 `work_commit` 走 `work_commit_staged`。
+    #[allow(dead_code)]
     pub(super) fn work_commit(
         &self,
         work: &str,

@@ -403,6 +403,28 @@ impl WorkStore for FsWorkStore {
         write_atomic(&path, text.as_bytes())
     }
 
+    fn read_stage(
+        &self,
+        store: &Path,
+        key: &str,
+    ) -> Result<Option<crate::units::business::versions::domain::workstore::Stage>, String> {
+        read_json(&store.join("stage").join(format!("{}.json", key)), "暂存区")
+    }
+
+    fn write_stage(
+        &self,
+        store: &Path,
+        key: &str,
+        stage: &crate::units::business::versions::domain::workstore::Stage,
+    ) -> Result<(), String> {
+        let text =
+            serde_json::to_string_pretty(stage).map_err(|e| format!("暂存区序列化失败：{}", e))?;
+        write_atomic(
+            &store.join("stage").join(format!("{}.json", key)),
+            text.as_bytes(),
+        )
+    }
+
     fn write_object(&self, store: &Path, hash: &str, bytes: &[u8]) -> Result<(), String> {
         let path = store.join("objects").join(hash);
         if let Ok(meta) = std::fs::metadata(&path)

@@ -122,33 +122,37 @@ impl WorkHandler {
         }
     }
 
-    fn commit(
-        &self,
-        session: &str,
-        agent: &str,
-        line: u64,
-        args: &serde_json::Value,
-    ) -> ToolOutcome {
+    /// 目的：把工作副本的路径加入暂存区；写权限按提交权限同一道闸。
+    fn add(&self, args: &serde_json::Value) -> ToolOutcome {
         let paths = match dw::str_list(args, "paths") {
             Ok(p) => p,
             Err(e) => return outcome(false, e),
         };
-        let deletes = match dw::str_list(args, "deletes") {
-            Ok(p) => p,
-            Err(e) => return outcome(false, e),
-        };
-        if let Err(e) = check_writable(&self.scope, &paths, &deletes) {
+        if let Err(e) = check_writable(&self.scope, &paths, &[]) {
             return outcome(false, e);
+        }
+        match self.versions.work_add(&self.work, &self.agent, &paths) {
+            Ok(r) => outcome(true, dw::render_add(&r)),
+            Err(e) => outcome(false, e),
+        }
+    }
+
+    fn commit(&self, session: &str, line: u64, args: &serde_json::Value) -> ToolOutcome {
+        if !self.scope.may_commit() {
+            return outcome(false, "提交被拒：当前会话没有共享区提交权限".to_string());
         }
         let message = dw::str_arg(args, "message").unwrap_or_default();
         let req = CommitRequest {
-            paths,
-            deletes,
+            paths: Vec::new(),
+            deletes: Vec::new(),
             message,
             time: crate::kernel::api::procs::unix_seconds(),
             line,
         };
-        match self.versions.work_commit(&self.work, agent, session, &req) {
+        match self
+            .versions
+            .work_commit_staged(&self.work, &self.agent, session, &req)
+        {
             Ok(r) => outcome(true, dw::render_commit(&r)),
             Err(e) => outcome(false, e),
         }
@@ -443,7 +447,8 @@ impl ToolHandler for WorkHandler {
         };
         match name {
             dw::PULL => self.pull(&args),
-            dw::COMMIT => self.commit(ctx.session, ctx.agent, ctx.line, &args),
+            dw::ADD => self.add(&args),
+            dw::COMMIT => self.commit(ctx.session, ctx.line, &args),
             dw::PUSH => self.push(ctx.session, ctx.agent, ctx.line, &args),
             dw::SYNC => self.sync(ctx.session, ctx.line, &args),
             dw::STATUS => self.status(&args),

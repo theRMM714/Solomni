@@ -29,7 +29,7 @@ tools:
 - **动作表只说"这个工具长什么样"**：没有 `capability` / `publish` / `callers` / `effect` / `reach` / `scope`。一张表同时回答"谁能调"在来源变多以后必然漂（同一动作既给人、又给会话内若干来源），所以谁能拿到归**来源**，授权归**权限端口**。
 - **没有工具卡**：权限侧不产生裁决卡，也没有逐次「允许 / 拒绝 / 本轮放行」的确认链路；需要人定夺的是核心各关卡（建会话、验收、定版）与工具层的围栏裁决（授不上必要落点时问一次，见本文件「授权面」）。
 - **人的命令面单独声明**：`src/units/business/tools/domain/systool.rs` 的 `HUMAN_ACTIONS` 列出人经呈现层能用的动作（`is_human_action`），它是呈现层的口径、不是授权；不在其中的动作被人调用会如实拒绝（「这个动作只在会话里用」）。
-- **共享区写权不再是逐工具标记**：谁能发布 `work_*` 由工作台策略的 `plan` 决定——`versioned` 策略恒发 `work_clone`（任何有工作区的独立工作树席都给，不需 `shared-write`——它只往私有沙箱拷快照、不发布），并在 agent 的能力组含 `shared-write` 时整组追加那 11 个 `work_*`（`workbench::api::SHARED_TOOLS`）；`plain` 策略一个都不发（共享工作树直接写共享区，不需要副本），由 `SharedDriver` 在工具写入/批次后自动提交 main。来源只转交这份名单，运行期不判能力组。
+- **共享区写权不再是逐工具标记**：谁能发布 `work_*` 由工作台策略的 `plan` 决定——`versioned` 策略恒发 `work_clone`（任何有工作区的独立工作树席都给，不需 `shared-write`——它只往私有沙箱拷快照、不发布），并在 agent 的能力组含 `shared-write` 时整组追加那 12 个 `work_*`（`workbench::api::SHARED_TOOLS`）；`plain` 策略一个都不发（共享工作树直接写共享区，不需要副本），由 `SharedDriver` 在工具写入/批次后自动提交 main。来源只转交这份名单，运行期不判能力组。
 - **列目录是"核实"的前提**：`read` 只读文件、`grep` 按模式找行，**没有 `list` 就确认不了"资料齐不齐"**；`read` 遇到目录会如实引导到 `list`。
 - **`grep` 的默认过滤是检索面口径**：目录递归时按 `.gitignore` + 版本库目录里的 `.workignore`、点号开头的隐藏文件、二进制（前 8 KiB 含 NUL）剪枝，不跟符号链接；`hidden` / `no_ignore` 是逃生口，显式给单个文件路径时不过滤。过滤名单只有一份，与「哪些文件算工作区内容」共用，维护入口是 `work_ignore`（见 [workspace](../workspace/README.md)）。
 - 参数不合法 → **如实拒绝并落工具行**。
@@ -62,7 +62,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 | `agent` | `read` `list` `grep`、`write` `edit` `patch` `delete`、`shell` | agent 的能力组 `fs-read` / `fs-write` / `exec`（`agents.yaml` 的 `abilities`；不写 = 全给） |
 | `module` | 该 agent 的模块工具，限定 id `<模块>.<工具>` / `<模块>.<服务>.<操作>` | agent 装了哪些模块（`agents.yaml` 的 `modules`） |
 | `loop` | 当前参与者位的机制动作（`say` / `submit_report` …） | 这一回合的段与参与者（装配期用 `(loop_id, role)` 在段表里查出 `Cast.tools`，之后来源只持有这份 id 清单） |
-| `workspace` | 工作台策略的 `plan` 给的名单（`versioned` = `work_clone` 恒发 + 11 个 `work_*`，`plain` = 空） | 有工作区；`work_clone` 任何版本化席都给，11 个 `work_*` 还要能力组含 `shared-write` |
+| `workspace` | 工作台策略的 `plan` 给的名单（`versioned` = `work_clone` 恒发 + 12 个 `work_*`，`plain` = 空） | 有工作区；`work_clone` 任何版本化席都给，12 个 `work_*` 还要能力组含 `shared-write` |
 | `profile` | 会话类型声明的系统工具（代理类型的六个会话控制动作） | 会话 meta 里的 `system_tools`（建会话时按类型表展开） |
 
 - 会话类型表（`systools/profiles.yaml`）的 `sources` 决定挂哪几个：`single` = `[agent, module, workspace]`、`collab` = `[agent, module, workspace, loop]`、`proxy` = `[agent, workspace, profile]`（六个系统工具 + 验收用 `shell`/读面 + `work_clone`）。
@@ -81,7 +81,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 | 讨论回合 | `discussant` | 读面 + `say` `agree` `leave` `ask`；`module` 来源只在成员装了模块时给（讨论席通常在 `collab` 的 `execute` 节点才干活） |
 | 执行回合·单 agent 工作 | `solo` | 读面 + 写面 + 发布面 + 该 agent 的模块工具（**不发** `submit_report`） |
 | 执行回合·协作节点 | `executor` | 与 `solo` 同面，另发 `submit_report` |
-| 代理会话回合 | `proxy` | 六个系统工具（`catalog_agents` / `create_session` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session`）+ `agent` 来源的 `shell` 与读面（`read` / `list` / `grep`，做验收性核对）+ `workspace` 来源的 `work_clone`；**没有**写面、模块工具与 11 个 `work_*`（无 `shared-write`） |
+| 代理会话回合 | `proxy` | 六个系统工具（`catalog_agents` / `create_session` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session`）+ `agent` 来源的 `shell` 与读面（`read` / `list` / `grep`，做验收性核对）+ `workspace` 来源的 `work_clone`；**没有**写面、模块工具与 12 个 `work_*`（无 `shared-write`） |
 
 - 发放与校验是**同一份判据**：列出来的就是这一刻真能调的；没拿到的既不在提示词里、也不在声明槽里，真去调会被如实拒绝。
 - 发放只有一处：`src/units/business/agentloop/domain/assemble.rs`（造 `TurnCtx`、按会话类型挂的来源逐个问 `offer`、去重成面，再配说明块与共享区工具执行者）。来源与参与者段都不合成别人的名单。
@@ -177,7 +177,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 - 平台：Linux / macOS 用 sh；Windows 用 PowerShell（pwsh 7 优先、5.1 回退；`pwsh` 是 Microsoft Store 的应用执行别名——0 字节重解析点——时不选它，那种文件在围栏里起不来，判据在 `crates/kernel/src/kernel/detail/process/windows.rs` 的 `exe_fact`；`-File` 临时 .ps1，UTF-8 BOM；脚本先设 `$ErrorActionPreference = 'Stop'`，未处理的 cmdlet 错误中止并以非 0 结束，要容错就在脚本里显式 `-ErrorAction SilentlyContinue` 或 try/catch）；VM Linux guest 用 /bin/sh，helper 按 `timeout_secs` 杀树；host 停止经 QGA 给 helper 发 SIGTERM，立即杀整棵进程树。guest 通道产出与本机同形的正文与说明：超时 / 信号由 `src/units/business/vm/detail/guest_helper.rs` 的机器标记（`solomni-guest-fence: timeout` / `solomni-guest-fence: signal`）表达、用户停止按宿主取消旗判定，由通道翻译成 `shell.timeout` / `shell.signal` 说明；cwd·耗时由工具层在通道返回后统一补（`src/units/business/agentloop/engine/tools.rs`）。围栏拒绝（helper 的 `solomni-guest-fence:` 诊断）没有结束说明——命令没有执行。
 - 围栏基线：本机 Linux / macOS 的只读运行基线**只对 `/dev/null` 例外给写权**（标准重定向要能丢弃输出，`>/dev/null` / `2>/dev/null` 不能用 EACCES 把脚本带偏）；guest helper 同一口径。其余 `/dev` 节点不放行（`crates/kernel/src/kernel/detail/confine/linux.rs` 的 `WRITABLE_BASELINE`、`crates/kernel/src/kernel/detail/confine/macos.rs` 的 profile、`src/units/business/vm/detail/guest_helper.rs` 的基线）。
 - 状态：最近一次 shell 在会话状态栏出 chip（运行中；结束后按 `ShellLive.status` 分退出码 / 超时 / 停止 / 信号 + 耗时），点开看命令、cwd、状态、退出码、耗时与回执预览；数据来自 `SessionView.shell`，不替代转录里的工具行。重建 / 回放的会话按转录派生（`historical`）：cwd 与耗时只读工具行的结构化事实，起止时间不伪造。
-- 参与者：读面恒发，所有参与者都有 `shell`（`discussant` / `proxy` 只读核实，`solo` / `executor` 干活）。讨论段 `deny` 了 `fs-write` 与 `shared-write`，讨论位的面里因此没有写工具与工作台工具——装配期就删掉（§三）。代理会话挂 `agent` + `workspace` + `profile` 三个来源：有 `shell` 与读面（`read` / `list` / `grep`，只做验收性核对）、`work_clone`，没有写面、模块工具与 11 个 `work_*`。
+- 参与者：读面恒发，所有参与者都有 `shell`（`discussant` / `proxy` 只读核实，`solo` / `executor` 干活）。讨论段 `deny` 了 `fs-write` 与 `shared-write`，讨论位的面里因此没有写工具与工作台工具——装配期就删掉（§三）。代理会话挂 `agent` + `workspace` + `profile` 三个来源：有 `shell` 与读面（`read` / `list` / `grep`，只做验收性核对）、`work_clone`，没有写面、模块工具与 12 个 `work_*`。
 - 路径：shell 不接受模型给的 path 参数，**不适用** §七 的路径寻址表；边界是围栏。版本化工作区的共享区内容先 work_pull 进沙箱（要跑测试用 work_clone 拷忠实快照），主副本不进容器；plain 工作区私有沙箱就是共享工作树、shell 直接在其中读写；模块目录恒以只读进围栏，联网按会话档位。
 - 隐私：shell 不注入模块 secrets；模块私有区不在它的 rw 里（只有模块工具进程能写）。
 
@@ -219,14 +219,14 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 - **Windows 下路径仍统一写 `/`**：守门进程只把**程序名**里的 `/` 换成 `\` 再交 `cmd` 解释；参数里的路径不动。
 - **会话权限叠加在落点之上**：
   - 共享区读写受**该会话**的网络档位与共享区范围约束（范围三态 all / none / 路径数组；黑名单只做减法；全局黑名单是硬底线）。
-  - `work_commit` / `work_push` / `work_sync` / `work_reset` 只接受允许范围内的相对路径（越界**整条拒绝**）；`work_pull` / `work_diff` 只碰允许范围内的路径。
+  - `work_add` / `work_commit` / `work_push` / `work_sync` / `work_reset` 只接受允许范围内的相对路径（越界**整条拒绝**）；`work_pull` / `work_diff` 只碰允许范围内的路径。
   - 私有沙箱不受共享区路径范围限制；模块目录对内置文件工具永久只读。
   - `work_versions` / `work_diff` / `work_resolve` / `work_lost` 走读作用域（它们不写共享主副本，发布仍由 `work_push` 收口；`work_lost` 的 restore 只写自己的沙箱）；`work_sync` 走写作用域（它推进共享区 head，但不改工作区内容）。
   - 语义见 [docs/permission/README.md](../permission/README.md)。
 - **编码**：内置 `read` / `write` 读严格 UTF-8（非法字节按替换字符呈现并如实标注——**本程序不猜编码**），写一律 UTF-8（`src/units/business/tools/detail/sys_io.rs`）；
-- `work_pull` / `work_commit` / `work_push` / `work_sync` / `work_versions` / `work_resolve` 按**字节**处理，图片、视频与其它二进制不走 UTF-8 假设。
+- `work_pull` / `work_add` / `work_commit` / `work_push` / `work_sync` / `work_versions` / `work_resolve` 按**字节**处理，图片、视频与其它二进制不走 UTF-8 假设。
 - 内容按块流式读写、不整份进上下文；单文件有上限（`MAX_ASSET_BYTES`，见 [workspace](../workspace/README.md)），超限提交 / 上传整次拒绝。
-- **二进制内容由模块工具或用户投喂产出**，内置 `write` 不是二进制通道；产出后用 `work_commit` 记进工作线、`work_push` 发布。
+- **二进制内容由模块工具或用户投喂产出**，内置 `write` 不是二进制通道；产出后先用 `work_add` 暂存、再用 `work_commit` 记进工作线并 `work_push` 发布。
 - **用户也能引用**：
   - 输入框里用 `@` 挑文件：`@work:相对路径` / `@sandbox:<agent>/相对路径`（**给人用**）。
   - 核心按**本环境的写法**渲染成绝对路径之后才进转录与上下文：本机档 = 宿主真实路径；虚拟机档 = guest 写法（同一座路径桥，模块工具在 guest 里直接能用）。
@@ -259,7 +259,7 @@ prompts/
 | `solo` | 用户建的单 agent 工作 | 无（与 `executor` 的差别就在这里） |
 | `proxy` | 代理会话（用户把决定权整块交给它，代用户决定） | 无（六个会话控制动作是会话类型的系统工具） |
 
-- 其余三面照 §二 的来源算：读面 / 写面 / `shell` 由 `agent` 来源按能力组给，`work_clone`（恒发）与 11 个 `work_*` 由 `workspace` 来源给（段 `deny` 了 `shared-write` 就把 11 个 `work_*` 从面里删掉，`work_clone` 不受影响），模块工具由 `module` 来源给。
+- 其余三面照 §二 的来源算：读面 / 写面 / `shell` 由 `agent` 来源按能力组给，`work_clone`（恒发）与 12 个 `work_*` 由 `workspace` 来源给（段 `deny` 了 `shared-write` 就把 12 个 `work_*` 从面里删掉，`work_clone` 不受影响），模块工具由 `module` 来源给。
 - **验收不是独立参与者**：节点验收与总验收都是核心操作（需求方直接发一次带工具的请求），不占参与者位。
 
 ## 九、协作动词工具化
@@ -289,7 +289,7 @@ prompts/
 - **共享区是版本化工作区**：
 
 - 主副本 `work/` 对 agent 只读，agent 只写自己的沙箱（工作副本）。
-- `work_pull` / `work_commit` / `work_push` / `work_sync` / `work_status` / `work_ignore` / `work_versions` / `work_diff` / `work_resolve` / `work_reset` / `work_lost` 十一个**核心自有工具**做同步、查看、过滤名单维护、差异比较、本地回退、三方比较、显式解决冲突、外部改动采纳与备份恢复。
+- `work_pull` / `work_add` / `work_commit` / `work_push` / `work_sync` / `work_status` / `work_ignore` / `work_versions` / `work_diff` / `work_resolve` / `work_reset` / `work_lost` 十二个**核心自有工具**做同步、暂存、提交、查看、过滤名单维护、差异比较、本地回退、三方比较、显式解决冲突、外部改动采纳与备份恢复。
 - **`work_clone` 不是版本化工具**：它是内置快照工具（与 `read` / `write` 同一信任边界，宿主侧批量 IO），把共享工作树**忠实拷贝**（含 `node_modules` / `target` / `.venv` 等未跟踪依赖，读源不应用 `.workignore`）进私有沙箱 `.clone/<label>`，供 `shell` 就地跑测试——**不产生提交 / 基线 / refs**，共享区零改动。任何版本化席恒发（不需 `shared-write`，代理也有）；`plain` 档不发（无沙箱，shell 直接见共享区）。
 - 克隆前按源树大小预检磁盘：克隆后须至少保留 **15%** 余量，不足整次拒绝并提示用 `paths` 收窄；同卷支持写时复制（Linux `FICLONE` / macOS `clonefile` / Windows ReFS `FSCTL_DUPLICATE_EXTENTS_TO_FILE`）时走 CoW 快路径，否则回退全量拷贝（`crates/kernel/src/kernel/detail/cow.rs`）。`action=clean` 永久删除指定副本（**不进 GC、不可找回**）。`.clone` 已进 `.workignore` 种子，不污染 `work_status` / `work_commit`（细则见 [workspace](../workspace/README.md)）。
 - 冲突按文件级三方比较判定，**整体拒绝并逐条点名**，不做自动合并；文本可人工合并后用 `take=local`（带 `head`），图片 / 视频 / 二进制只能显式选边；删除型冲突（一边删、另一边改）只能选边或 `work_reset` 撤回那条提交，`work_pull` 不写这类文件（细则见 [workspace](../workspace/README.md) 与 [PRODUCT.md](../../PRODUCT.md)）。

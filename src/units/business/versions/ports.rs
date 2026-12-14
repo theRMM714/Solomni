@@ -90,6 +90,19 @@ pub trait WorkStore: Send + Sync {
     /// 读某个 agent 的拉取基线；没有 = 空（不是错误）。
     fn read_index(&self, store: &Path, agent: &str) -> Result<Index, String>;
     fn write_index(&self, store: &Path, agent: &str, index: &Index) -> Result<(), String>;
+    /// 目的：读一个会话的暂存区；没有 = None。
+    fn read_stage(
+        &self,
+        store: &Path,
+        key: &str,
+    ) -> Result<Option<crate::units::business::versions::domain::workstore::Stage>, String>;
+    /// 目的：写一个会话的暂存区（同目录临时文件 + rename）。
+    fn write_stage(
+        &self,
+        store: &Path,
+        key: &str,
+        stage: &crate::units::business::versions::domain::workstore::Stage,
+    ) -> Result<(), String>;
     /// 内容寻址对象：同指纹只写一次。
     fn write_object(&self, store: &Path, hash: &str, bytes: &[u8]) -> Result<(), String>;
     fn read_object(&self, store: &Path, hash: &str) -> Result<Vec<u8>, String>;

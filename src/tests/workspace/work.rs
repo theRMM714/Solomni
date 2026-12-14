@@ -8,5 +8,6 @@ mod gate;
 mod push;
 mod reset;
 mod shared;
+mod stage;
 mod status;
 mod sync;

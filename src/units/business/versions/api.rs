@@ -12,19 +12,19 @@ pub use crate::units::business::workbench::api::VersionRef;
 /// 目的：`work_*` 工具的名字、取参与回执拼装——`tools` 与 `turn` 只从这里取，不碰 domain。
 #[allow(unused_imports)]
 pub use crate::units::business::versions::domain::work_tools::{
-    COMMIT, DIFF, IGNORE, IgnoreReport, LOST, PULL, PUSH, RESET, RESOLVE, STATUS, SYNC, VERSIONS,
-    is_work_tool, render_commit, render_diff, render_ignore, render_lost, render_pull, render_push,
-    render_reset, render_resolve, render_restore_lost, render_status, render_sync, render_versions,
-    str_arg, str_list,
+    ADD, COMMIT, DIFF, IGNORE, IgnoreReport, LOST, PULL, PUSH, RESET, RESOLVE, STATUS, SYNC,
+    VERSIONS, is_work_tool, render_add, render_commit, render_diff, render_ignore, render_lost,
+    render_pull, render_push, render_reset, render_resolve, render_restore_lost, render_status,
+    render_sync, render_versions, str_arg, str_list,
 };
 
 #[allow(unused_imports)]
 pub use crate::units::business::versions::domain::workstore::{
-    Change, ChangeKind, CommitAnchor, CommitReport, CommitRequest, CommitSummary, DiffReport,
-    DiffRequest, DiffSign, LostEntry, LostReport, PullReport, PushReport, PushRequest, ResetReport,
-    ResetRequest, ResolveAction, ResolveEntry, ResolveReport, ResolveRequest, ResolveTake,
-    ResolveWarning, ResolveWarningKind, RestoreLostReport, StatusEntry, StatusReport, SyncReport,
-    VersionView, WorkLineEntry, WorkState,
+    AddReport, Change, ChangeKind, CommitAnchor, CommitReport, CommitRequest, CommitSummary,
+    DiffReport, DiffRequest, DiffSign, LostEntry, LostReport, PullReport, PushReport, PushRequest,
+    ResetReport, ResetRequest, ResolveAction, ResolveEntry, ResolveReport, ResolveRequest,
+    ResolveTake, ResolveWarning, ResolveWarningKind, RestoreLostReport, StatusEntry, StatusReport,
+    SyncReport, VersionView, WorkLineEntry, WorkState,
 };
 
 /// 目的：`work_*` 工具执行者——`turn` 装配工具面时按席的面发放的工具 id 现取。
@@ -170,7 +170,20 @@ pub trait Versions: Send + Sync {
     /// 本地已改且上游也改的路径**不覆盖**，只报冲突；中途失败时保留已完成部分的基线。
     fn work_pull(&self, work: &str, agent: &str, paths: &[String]) -> Result<PullReport, String>;
     /// **提交**：文件级三方比较（基线 / 沙箱 / head）。任一条冲突 → 整个提交拒绝、逐条点名。
+    /// 约束：旧工具入口，版本工作流测试仍直接调用；成员工具 `work_commit` 已改走 `work_commit_staged`。
+    #[allow(dead_code)]
     fn work_commit(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        req: &CommitRequest,
+    ) -> Result<CommitReport, String>;
+    /// **暂存**：把沙箱里点名的路径放进该会话的暂存区（不存在 = 暂存删除）；不写提交。
+    /// 约束：`.workignore` 只限制目录展开；显式点名的单文件仍可暂存（同 git add -f）。
+    fn work_add(&self, work: &str, agent: &str, paths: &[String]) -> Result<AddReport, String>;
+    /// **暂存提交**：把暂存区相对工作线头的差异记成该工作线的一条提交；没有暂存改动就拒绝。
+    fn work_commit_staged(
         &self,
         work: &str,
         agent: &str,
