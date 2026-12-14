@@ -1,11 +1,11 @@
 //! 目的：工作区的拉取与同步用例——把已提交内容取回沙箱、接管沙箱、把外部目录导入共享区。
-//! 管：work_pull、work_adopt_sandbox、work_sync、work_auto_commit、work_import_root、work_sync_tracked。
+//! 管：work_pull、work_sync、work_auto_commit、work_import_root。
 //! 不管：提交怎么落盘（commit.rs）、历史与备份怎么查（history.rs / lifecycle.rs）。
 //! 联动：service.rs 的底座与 domain::workstore 的 pull_verdict / status_of。
 
 use super::*;
 use crate::units::business::versions::api::{
-    AdoptReport, Change, ChangeKind, CommitRequest, HeldChange, PullReport, SyncReport,
+    Change, ChangeKind, CommitRequest, PullReport, SyncReport,
 };
 
 /// 目的：主线共享提交的来源与署名（外部同步与共享工作树自动提交共用一条写入路径）。
@@ -23,6 +23,7 @@ struct SharedMeta<'a> {
 /// 返回：`AppData/Local/Packages/<容器名>/…` 或 `Packages/<容器名>/…`、且容器名以本工具容器前缀开头时为 true。
 /// 约束：两段目录与容器名前缀都按 ASCII 大小写不敏感比较（Windows 路径不分大小写）；只认沙箱根的顶层这两段目录，
 ///   路径中段或更深层出现同名目录不算——`packages/`（NuGet）、`Packages/`（Swift）这类普通包目录照常是候选。
+#[allow(dead_code)]
 fn appcontainer_ignored(rel: &str) -> bool {
     // 权威常量是 `crates/kernel/src/kernel/detail/confine/windows.rs` 的 PROFILE_PREFIX；sync.rs 跨平台编译，不能引用
     // windows 门控模块，这里是重复的字面量：改容器前缀要两处同步。
@@ -153,110 +154,6 @@ impl VersionService {
             ));
         }
         Ok(report)
-    }
-
-    #[allow(dead_code)]
-    pub(super) fn work_adopt_sandbox(
-        &self,
-        work: &str,
-        agent: &str,
-        session: &str,
-        time: i64,
-        line: u64,
-    ) -> Result<AdoptReport, String> {
-        // 外部工作区的真相是磁盘（work_sync 采纳）；沙箱副本不是它的权威版本。
-        if self.places.is_external(&self.workspace_id(work)?) {
-            return Ok(AdoptReport::default());
-        }
-        let gate = self.gate(work);
-        let _g = gate.lock().unwrap_or_else(|e| e.into_inner());
-        let _shared = self.shared_guard(work)?;
-        let (shared, store, sandbox) = self.agent_roots(work, agent)?;
-        let _lock = self.store.lock(&store)?;
-        self.recover_locked(work, &shared, &store)?;
-        let (_, tree) = self.head_tree(&store)?;
-        let index: Index = self.store.read_index(&store, agent)?;
-        // 候选 = 受管路径 + 沙箱里的全部文件：新增 / 修改 / 删除都在这一遍里认出来。
-        let mut all: BTreeSet<String> = index.keys().cloned().collect();
-        all.extend(tree.keys().cloned());
-        all.extend(self.sandbox_files(&store, &sandbox)?);
-        // AppContainer 私有存量不是用户内容：不进候选，也就不进 held / paths / deletes 回执；
-        // 已发布进共享区的历史条目不会被自动删，要清用 work_commit 记删除再 work_push。
-        all.retain(|rel| !appcontainer_ignored(rel));
-        let mut paths: Vec<String> = Vec::new();
-        let mut deletes: Vec<String> = Vec::new();
-        let mut held: Vec<HeldChange> = Vec::new();
-        for rel in all {
-            let local = self.store.scan_under(&sandbox, &rel, None)?;
-            let local_hash = local.as_ref().map(|v| v.hash.as_str());
-            let state = status_of(
-                index.get(&rel).map(String::as_str),
-                tree.get(&rel).map(String::as_str),
-                local_hash,
-            );
-            match state {
-                StatusState::LocalOnly | StatusState::LocalModified => {
-                    // 超大文件会让整次提交被拒：单列出来，让剩下的照常进共享区。
-                    let size = self.store.stat_under(&sandbox, &rel)?.unwrap_or(0);
-                    if size > self.max_asset_bytes {
-                        held.push(HeldChange {
-                            path: rel,
-                            why: format!("超过单文件上限（{} 字节）", self.max_asset_bytes),
-                        });
-                        continue;
-                    }
-                    paths.push(rel);
-                }
-                StatusState::LocalDeleted => deletes.push(rel),
-                StatusState::BothPresent => held.push(HeldChange {
-                    path: rel,
-                    why: "共享区已有这个路径、你的沙箱还没有基线：先 work_pull 再改".to_string(),
-                }),
-                StatusState::Conflict => held.push(HeldChange {
-                    path: rel,
-                    why: "共享区先改过、你的沙箱也改了：先 work_pull（冲突用 work_resolve）"
-                        .to_string(),
-                }),
-                _ => {}
-            }
-        }
-        if paths.is_empty() && deletes.is_empty() {
-            return Ok(AdoptReport {
-                commit: None,
-                changed: Vec::new(),
-                held,
-            });
-        }
-        let req = CommitRequest {
-            paths,
-            deletes,
-            message: "沙箱改动（shell / 模块工具）".to_string(),
-            time,
-            line,
-        };
-        let anchor = CommitAnchor {
-            agent: agent.to_string(),
-            session: session.to_string(),
-            line,
-        };
-        // 沙箱扫描是「存档」，不是发布：候选路径的取舍仍按主副本核对，但结果只进存档线。
-        let report = self.commit_locked(
-            work,
-            &shared,
-            &store,
-            &sandbox,
-            agent,
-            session,
-            &req,
-            Source::External,
-            Some(anchor),
-            CommitLine::Save,
-        )?;
-        Ok(AdoptReport {
-            commit: Some(report.id),
-            changed: report.changes.iter().map(|c| c.path.clone()).collect(),
-            held,
-        })
     }
 
     /// 目的：把工作区磁盘与 head 的差异采纳成一条 `author=external` 的主线提交。
@@ -482,22 +379,6 @@ impl VersionService {
                 line: 0,
             },
         )
-    }
-
-    #[allow(dead_code)]
-    pub(super) fn work_sync_tracked(
-        &self,
-        work: &str,
-        time: i64,
-        anchor: CommitAnchor,
-    ) -> Result<SyncReport, String> {
-        let (_, store) = self.work_roots(work)?;
-        let (_, tree) = self.head_tree(&store)?;
-        let paths: Vec<String> = tree.keys().cloned().collect();
-        if paths.is_empty() {
-            return Ok(SyncReport::default());
-        }
-        self.work_sync(work, &paths, time, anchor)
     }
 }
 

@@ -292,9 +292,6 @@ impl WorkStore for FsWorkStore {
                     &Ref {
                         kind: RefKind::Main,
                         target: Some(id),
-                        heads: BTreeMap::new(),
-                        saves: BTreeMap::new(),
-                        since: 0,
                     },
                 )?;
                 let _ = fs::remove_tree(&legacy);
@@ -309,9 +306,6 @@ impl WorkStore for FsWorkStore {
         let mut r = self.read_ref(store, "main")?.unwrap_or(Ref {
             kind: RefKind::Main,
             target: None,
-            heads: BTreeMap::new(),
-            saves: BTreeMap::new(),
-            since: 0,
         });
         r.target = Some(id);
         self.write_ref(store, "main", &r)

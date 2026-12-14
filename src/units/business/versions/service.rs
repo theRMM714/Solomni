@@ -9,9 +9,9 @@ use crate::units::business::versions::api::{
 };
 use crate::units::business::versions::domain::workstore::{
     Commit, CommitAnchor, CommitLine, Conflict, ConflictAt, Index, LocalTakeVerdict, Pending,
-    PendingIndex, PullVerdict, Ref, RefKind, Source, Stage, StatusState, Tree, Unchanged,
-    backup_rel, clean_rel, expand_paths, local_take_verdict, needs_backup, plan_commit, plan_merge,
-    pull_verdict, split_backup, status_of, validate_paths,
+    PendingIndex, PullVerdict, Ref, RefKind, Source, Stage, Tree, Unchanged, backup_rel, clean_rel,
+    expand_paths, local_take_verdict, needs_backup, plan_commit, plan_merge, pull_verdict,
+    split_backup, validate_paths,
 };
 use crate::units::business::versions::ports::WorkStore;
 use crate::units::business::workbench::api::filter;
@@ -255,34 +255,6 @@ impl VersionService {
         }
     }
 
-    /// 目的：回滚到某个提交点的唯一实现；`force` = 用户已做危险确认，允许覆盖外部改动。
-    #[allow(dead_code)]
-    fn restore_impl(&self, work: &str, commit: u64, force: bool) -> Result<(), String> {
-        let gate = self.gate(work);
-        let _g = gate.lock().unwrap_or_else(|e| e.into_inner());
-        let _shared = self.shared_guard(work)?;
-        let (shared, store) = self.work_roots(work)?;
-        let _lock = self.store.lock(&store)?;
-        self.recover_locked(work, &shared, &store)?;
-        if self.store.read_commit(&store, commit)?.is_none() {
-            return Err(format!("没有提交点 {}", commit));
-        }
-        let conflicts = self.external_materialize_conflicts(work, &shared, &store, Some(commit))?;
-        if !force && !conflicts.is_empty() {
-            return Err(format!(
-                "回档会覆盖工作区里被外部改动的内容：{}——先 work_sync 采纳外部版本；确认覆盖后重试。",
-                conflicts.join("、")
-            ));
-        }
-        let pending = Pending::Restore {
-            target: Some(commit),
-        };
-        self.store.write_pending(&store, &pending)?;
-        let result =
-            VersionService::materialize(self.store.as_ref(), &shared, &store, Some(commit));
-        self.settle(work, &shared, &store, result)
-    }
-
     /// 目的：把共享区物化到某个提交点（None = 清空），head 同步。
     /// 约束：删除域只取**当前 head 树**里目标树没有的路径——工作区里从未受管的文件永不自动删。
     fn materialize(
@@ -312,46 +284,6 @@ impl VersionService {
             None => store_port.clear_head(store)?,
         }
         Ok(())
-    }
-
-    /// 目的：回档物化前核对工作区磁盘：会覆盖 / 删除被外部改过内容的路径整次拒绝。
-    /// 约束：只在外部工作区生效；强制覆盖需要用户危险确认（界面另行接入）。
-    fn external_materialize_conflicts(
-        &self,
-        work: &str,
-        shared: &Path,
-        store: &Path,
-        target: Option<u64>,
-    ) -> Result<Vec<String>, String> {
-        if !self.places.is_external(&self.workspace_id(work)?) {
-            return Ok(Vec::new());
-        }
-        let current = match self.store.head(store)? {
-            Some(id) => Self::tree_of(self.store.as_ref(), store, id)?,
-            None => Tree::new(),
-        };
-        let target_tree = match target {
-            Some(id) => Self::tree_of(self.store.as_ref(), store, id)?,
-            None => Tree::new(),
-        };
-        let mut conflicts: BTreeSet<String> = BTreeSet::new();
-        for (rel, head) in &current {
-            if target_tree.contains_key(rel) {
-                continue;
-            }
-            let disk = self.disk_hash(shared, rel)?;
-            if disk.is_some() && disk.as_deref() != Some(head.as_str()) {
-                conflicts.insert(rel.clone());
-            }
-        }
-        for rel in target_tree.keys() {
-            let expected = current.get(rel).map(String::as_str);
-            let disk = self.disk_hash(shared, rel)?;
-            if disk.as_deref() != expected {
-                conflicts.insert(rel.clone());
-            }
-        }
-        Ok(conflicts.into_iter().collect())
     }
 
     /// 目的：提交前核对工作区磁盘与 head：外部改过的路径整次提交拒绝，绝不静默覆盖。
@@ -473,10 +405,6 @@ impl VersionService {
                 self.store.write_commit(store, commit)?;
                 self.fast_forward_work(store, &commit.author, Some(commit.id))?;
             }
-            CommitLine::Save => {
-                self.store.write_commit(store, commit)?;
-                self.advance_save_line(store, &commit.author, commit.id)?;
-            }
             CommitLine::Branch => {
                 self.store.write_commit(store, commit)?;
                 self.set_line_head(
@@ -512,33 +440,6 @@ impl VersionService {
             Pending::FastForward { commit } => {
                 self.apply_fast_forward(shared, store, commit.as_ref())?;
             }
-            Pending::Restore { target } => {
-                VersionService::materialize(self.store.as_ref(), shared, store, *target)?
-            }
-            Pending::Discard {
-                keep,
-                agents,
-                saves,
-            } => {
-                if !agents.is_empty() {
-                    let prefix = Self::delete_prefix(*keep);
-                    let base = match keep {
-                        Some(id) => Self::tree_of(self.store.as_ref(), store, *id)?,
-                        None => Tree::new(),
-                    };
-                    for agent in agents {
-                        let save = saves.get(agent).copied().flatten();
-                        let sandbox_tree = match save {
-                            Some(id) => Self::tree_of(self.store.as_ref(), store, id)?,
-                            None => base.clone(),
-                        };
-                        let (_, _, sandbox) = self.agent_roots(work, agent)?;
-                        self.lay_down_tree(store, &sandbox, &sandbox_tree, agent, Some(&prefix))?;
-                        self.reset_agent_point(store, agent, *keep, save, &base)?;
-                    }
-                }
-                VersionService::materialize(self.store.as_ref(), shared, store, *keep)?;
-            }
         }
         self.store.clear_pending(store)
     }
@@ -568,43 +469,6 @@ impl VersionService {
                 )),
             },
         }
-    }
-
-    /// 目的：给"先读后改"门禁取一份快照：哪些路径受管、沙箱当前内容、以及该 agent 的基线版本。
-    /// 约束：只读版本库与沙箱，不写任何东西；受管 = 主线 head 树 ∪ 该 agent 工作线 head 树。
-    #[allow(dead_code)]
-    pub(super) fn work_gate_info(
-        &self,
-        work: &str,
-        agent: &str,
-        paths: &[String],
-    ) -> Result<Vec<crate::units::business::versions::api::PathGateInfo>, String> {
-        let (_, store, sandbox) = self.agent_roots(work, agent)?;
-        let (_, main) = self.head_tree(&store)?;
-        let (_, line) = self.work_tree(&store, agent)?;
-        let mut out = Vec::with_capacity(paths.len());
-        for raw in paths {
-            let rel = clean_rel(raw)?;
-            let base = line.get(&rel).or_else(|| main.get(&rel)).map(|hash| {
-                crate::units::business::workbench::api::VersionRef {
-                    hash: hash.clone(),
-                    size: None,
-                }
-            });
-            let current = self.store.scan_under(&sandbox, &rel, None)?.map(|v| {
-                crate::units::business::workbench::api::VersionRef {
-                    hash: v.hash,
-                    size: Some(v.size),
-                }
-            });
-            out.push(crate::units::business::versions::api::PathGateInfo {
-                path: rel.clone(),
-                tracked: line.contains_key(&rel) || main.contains_key(&rel),
-                current,
-                base,
-            });
-        }
-        Ok(out)
     }
 
     /// 读 head 的整棵树；空仓库 = 空树。

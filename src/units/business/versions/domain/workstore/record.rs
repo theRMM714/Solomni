@@ -52,8 +52,6 @@ pub enum CommitLine {
     Main,
     /// 目的：该 agent 的工作线 `refs/agents/<agent>`（只由 work_commit 推进，不进主线和共享区）。
     Work,
-    /// 目的：该 agent 的存档线 `refs/agents/<agent>/saves`。
-    Save,
     /// 目的：会话分支 `refs/heads/<session>`（独立工作树的提交链；不进主线，直到推送）。
     Branch,
 }
@@ -124,16 +122,13 @@ pub enum RefKind {
     Main,
     /// 目的：一个 agent 的提交线。
     Agent,
-    /// 目的：留档检查点（连续留档各占一个 ref，不互相覆盖）。
-    Archive,
     /// 目的：会话分支（`refs/heads/<session>`）。
     Branch,
     /// 目的：其它具名线。
     Other,
 }
 
-/// 目的：一条命名引用——`refs/main`（主线）、`refs/agents/<agent>`（该 agent 的发布线）、
-///   `refs/agents/<agent>/saves`（该 agent 的存档线）、`refs/archive/<id>`。
+/// 目的：一条命名引用——`refs/main`（主线）、`refs/heads/<session>`（会话分支）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ref {
     #[serde(default)]
@@ -141,22 +136,6 @@ pub struct Ref {
     /// 目的：这条线当前指向的提交；空 = 线已建但还没有提交。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<u64>,
-    /// 目的：留档时各 agent **自己的工作线头**（`refs/archive/<id>` 专用）——恢复要把工作线放回这里，
-    ///   不是放回主线头（那会丢掉没推送的本地提交）。
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub heads: BTreeMap<String, Option<u64>>,
-    /// 目的：留档时各 agent 存档线的头（`refs/archive/<id>` 专用）——恢复要把它连同共享区一起展回来。
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub saves: BTreeMap<String, Option<u64>>,
-    /// 目的：留档时刻的下一个提交号（`refs/archive/<id>` 专用）——恢复会丢掉这个号之后的提交，
-    ///   即留档之后才长出来的那条分叉。
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub since: u64,
-}
-
-/// 目的：serde 的「零值不落盘」判据（`since` 在非留档引用上没有意义）。
-fn is_zero(v: &u64) -> bool {
-    *v == 0
 }
 
 /// 目的：一个 agent 的基线与 agent 名的配对，供待恢复事务写回。
@@ -183,26 +162,10 @@ pub enum Pending {
         #[serde(default)]
         line: CommitLine,
     },
-    /// 目的：把主副本物化到某个提交点（None = 清空）。
-    Restore {
-        /// 目的：目标提交号。
-        target: Option<u64>,
-    },
     /// 目的：只快进主线到一条已存在的会话分支提交（不新造主线提交，也不丢分支提交）。
     FastForward {
         /// 目的：主线要快进到的分支提交。
         commit: Box<Commit>,
-    },
-    /// 目的：丢弃 keep 之外的提交，并让主副本与列出的沙箱一起落到 keep。
-    Discard {
-        /// 目的：要保留的提交点。
-        keep: Option<u64>,
-        /// 目的：要一起回退的 agent 沙箱（空 = 只动主副本，测试用的低层语义）。
-        #[serde(default)]
-        agents: Vec<String>,
-        /// 目的：这些沙箱各自要落到哪条存档提交（None = 空沙箱）。
-        #[serde(default)]
-        saves: BTreeMap<String, Option<u64>>,
     },
 }
 

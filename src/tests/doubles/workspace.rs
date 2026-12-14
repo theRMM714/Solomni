@@ -759,9 +759,6 @@ impl WorkStore for InMemoryWorkStore {
             crate::units::business::versions::domain::workstore::Ref {
                 kind: crate::units::business::versions::domain::workstore::RefKind::Main,
                 target: None,
-                heads: BTreeMap::new(),
-                saves: BTreeMap::new(),
-                since: 0,
             },
         );
         r.target = Some(id);

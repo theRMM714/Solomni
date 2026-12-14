@@ -57,14 +57,12 @@ impl VersionService {
         let (parent, tree) = match line {
             CommitLine::Main => self.head_tree(&store)?,
             CommitLine::Work => self.work_tree(&store, agent)?,
-            CommitLine::Save => self.save_tree(&store, agent)?,
             CommitLine::Branch => self.branch_tree(&store, session)?,
         };
         let index: Index = match line {
             CommitLine::Main => self.store.read_index(&store, agent)?,
             // 工作线与存档线的基线都是它自己头上那一版：本地提交不做准入比较，只按点名路径落改动。
-            CommitLine::Work | CommitLine::Save => tree.clone(),
-            CommitLine::Branch => tree.clone(),
+            CommitLine::Work | CommitLine::Branch => tree.clone(),
         };
         // 沙箱里的文件全集（paths 里的文件夹据此展开）。
         let sandbox_files: BTreeSet<String> =
@@ -74,7 +72,6 @@ impl VersionService {
             CommitLine::Main | CommitLine::Work | CommitLine::Branch => {
                 self.expand_forced(&sandbox, &sandbox_files, &req.paths)?
             }
-            CommitLine::Save => (sandbox_files.iter().cloned().collect(), Vec::new()),
         };
         if !missing.is_empty() {
             return Err(format!(
@@ -102,14 +99,12 @@ impl VersionService {
         if !oversize.is_empty() {
             return Err(render_oversize(&oversize, self.max_asset_bytes));
         }
-        if line != CommitLine::Save {
-            for raw in &req.deletes {
-                let rel = clean_rel(raw)?;
-                if locals.contains_key(&rel) {
-                    return Err(format!("{} 同时出现在 paths 与 deletes 里", rel));
-                }
-                locals.insert(rel, None);
+        for raw in &req.deletes {
+            let rel = clean_rel(raw)?;
+            if locals.contains_key(&rel) {
+                return Err(format!("{} 同时出现在 paths 与 deletes 里", rel));
             }
+            locals.insert(rel, None);
         }
         // 工作线上「删掉一个拉过、却没在自己的线上提交过」的路径：我的树里本来就没有它，plan_commit 只会说
         // 「已经没有了」。补一条按拉取基线指纹的删除记录，推送时的三方比较才认得出这条删除。
@@ -179,8 +174,8 @@ impl VersionService {
                     index: new_index,
                 })
             }
-            // 工作线与存档线都不改「从主副本拉过什么」的基线：本地提交与快照不等于拉取。
-            CommitLine::Work | CommitLine::Save | CommitLine::Branch => None,
+            // 工作线与会话分支都不改「从主副本拉过什么」的基线：本地提交不等于拉取。
+            CommitLine::Work | CommitLine::Branch => None,
         };
         let depth = self.next_depth(&store, parent)?;
         let commit = Commit {
@@ -237,13 +232,8 @@ impl VersionService {
         format!("agents/{}", agent)
     }
 
-    /// 目的：该 agent 存档线的引用名——沙箱快照只落在它上面，永不进共享区。
-    pub(super) fn save_ref(agent: &str) -> String {
-        format!("agents/{}/saves", agent)
-    }
-
     /// 目的：把一条线的头挪到 `target`；引用不存在就建。
-    /// 约束：只改 `target`，不动 `heads`（归档引用用该字段记各 agent 的回退点）。
+    /// 约束：只改 `target`。
     pub(super) fn set_line_head(
         &self,
         store: &Path,
@@ -251,43 +241,13 @@ impl VersionService {
         kind: RefKind,
         target: Option<u64>,
     ) -> Result<(), String> {
-        let mut r = self.store.read_ref(store, name)?.unwrap_or(Ref {
-            kind,
-            target: None,
-            heads: BTreeMap::new(),
-            saves: BTreeMap::new(),
-            since: 0,
-        });
+        let mut r = self
+            .store
+            .read_ref(store, name)?
+            .unwrap_or(Ref { kind, target: None });
         r.kind = kind;
         r.target = target;
         self.store.write_ref(store, name, &r)
-    }
-
-    /// 目的：该 agent 存档线的头；旧布局（`agents/<agent>` 同时记逐路径基线）读到就升级成两条线。
-    /// 约束：升级只在「存档线还不存在、旧引用里有基线」时发生一次；旧目标当存档起点，基线本身不再参与任何判定。
-    pub(super) fn save_head(&self, store: &Path, agent: &str) -> Result<Option<u64>, String> {
-        let name = Self::save_ref(agent);
-        if let Some(r) = self.store.read_ref(store, &name)? {
-            return Ok(r.target);
-        }
-        let work = Self::work_ref(agent);
-        let Some(old) = self.store.read_ref(store, &work)? else {
-            return Ok(None);
-        };
-        if old.kind != RefKind::Agent || old.heads.is_empty() {
-            return Ok(None);
-        }
-        self.set_line_head(store, &name, RefKind::Agent, old.target)?;
-        self.set_line_head(store, &work, RefKind::Agent, old.target)?;
-        Ok(old.target)
-    }
-
-    /// 目的：该 agent 存档线的头与整棵树（空线 = `(None, 空树)`）。
-    fn save_tree(&self, store: &Path, agent: &str) -> Result<(Option<u64>, Tree), String> {
-        let Some(id) = self.save_head(store, agent)? else {
-            return Ok((None, Tree::new()));
-        };
-        Ok((Some(id), Self::tree_of(self.store.as_ref(), store, id)?))
     }
 
     /// 目的：该 agent 工作线的头与整棵树（空线 = `(None, 空树)`）。
@@ -337,33 +297,6 @@ impl VersionService {
         Ok(())
     }
 
-    /// 目的：存档线推进到一条新的存档提交（只前进，不倒推——倒推会把沙箱快照接回旧内容）。
-    pub(super) fn advance_save_line(
-        &self,
-        store: &Path,
-        agent: &str,
-        id: u64,
-    ) -> Result<(), String> {
-        if let Some(head) = self.save_head(store, agent)?
-            && head > id
-        {
-            return Err(format!(
-                "待恢复存档 {} 小于当前存档头 {}，拒绝倒推存档线",
-                id, head
-            ));
-        }
-        self.set_line_head(store, &Self::save_ref(agent), RefKind::Agent, Some(id))
-    }
-
-    /// 目的：该 agent 工作线（发布线）的头；空线 = None。
-    #[allow(dead_code)]
-    pub(super) fn work_line_head(&self, store: &Path, agent: &str) -> Result<Option<u64>, String> {
-        Ok(self
-            .store
-            .read_ref(store, &Self::work_ref(agent))?
-            .and_then(|r| r.target))
-    }
-
     /// 目的：把该 agent 的发布线快进到一条主线提交（发布成功 / 回退之后）。
     pub(super) fn fast_forward_work(
         &self,
@@ -372,174 +305,6 @@ impl VersionService {
         commit: Option<u64>,
     ) -> Result<(), String> {
         self.set_line_head(store, &Self::work_ref(agent), RefKind::Agent, commit)
-    }
-
-    /// 目的：清掉该 agent 的存档线头（沙箱被整体重铺后，旧快照不再描述沙箱内容）。
-    pub(super) fn drop_save_line(&self, store: &Path, agent: &str) -> Result<(), String> {
-        self.store.remove_ref(store, &Self::save_ref(agent))
-    }
-
-    /// 目的：留档点：head 祖先链上「各会话都还没越过自己保留行」的最后一个提交。
-    /// 约束：只沿当前 head 的祖先链选点；**没有锚的提交不参与选点**（它不在转录时间线上，
-    ///   算「之前」会让回档/留档永远停在外来提交上，正是留档不回退共享区的成因）。
-    #[allow(dead_code)]
-    pub(super) fn archive_point(
-        &self,
-        store: &Path,
-        head: Option<u64>,
-        keep_by_agent: &BTreeMap<String, u64>,
-    ) -> Result<Option<u64>, String> {
-        let ancestors = self.head_ancestors(store, head)?;
-        let mut target = None;
-        for id in self.store.list_commits(store)? {
-            if !ancestors.contains(&id) {
-                continue;
-            }
-            let Some(c) = self.store.read_commit(store, id)? else {
-                continue;
-            };
-            let within = match &c.anchor {
-                None => false,
-                Some(a) => keep_by_agent
-                    .get(&a.agent)
-                    .map(|k| a.line <= *k)
-                    .unwrap_or(false),
-            };
-            if within {
-                target = Some(id);
-            }
-        }
-        Ok(target)
-    }
-
-    /// 目的：把一棵树铺进一个工作树：不一致的文件先备份进该 agent 的 lost/，再删掉、写上目标版本。
-    /// 返回：备份的文件数。
-    /// 约束：只动列出目录里的普通文件；备份不消费（work_lost / work_restore_lost 照常读回）。
-    pub(super) fn lay_down_tree(
-        &self,
-        store: &Path,
-        root: &Path,
-        tree: &Tree,
-        agent: &str,
-        backup: Option<&str>,
-    ) -> Result<usize, String> {
-        let mut backed = 0usize;
-        for rel in self.store.list(root)? {
-            let Some(current) = self.store.scan_under(root, &rel, None)? else {
-                continue;
-            };
-            if tree.get(&rel) == Some(&current.hash) {
-                continue;
-            }
-            if let Some(prefix) = backup {
-                let lost = lost_root(store, agent)?;
-                let dest = backup_rel(prefix, &rel);
-                self.store
-                    .copy_under_to_under(root, &rel, &lost, &dest, &current.hash)?;
-                backed += 1;
-            }
-            self.store.remove_under(root, &rel)?;
-        }
-        for (rel, hash) in tree {
-            let same = self
-                .store
-                .scan_under(root, rel, None)?
-                .map(|v| v.hash)
-                .as_deref()
-                == Some(hash.as_str());
-            if !same {
-                self.store.copy_object_to_under(store, hash, root, rel)?;
-            }
-        }
-        Ok(backed)
-    }
-
-    /// 目的：把一个 agent 的发布线与存档线一起对齐到一个提交点（None = 清空两条线）。
-    /// 约束：沙箱被整体重铺后，旧存档快照不再描述沙箱内容，所以存档线跟着落点重建：
-    ///   `work` 是主线落点，`save` 是沙箱铺的那份快照（None = 铺主线树），
-    ///   `tree` 是索引/基线（三方比较的 base），始终取主线落点树。
-    pub(super) fn reset_agent_point(
-        &self,
-        store: &Path,
-        agent: &str,
-        work: Option<u64>,
-        save: Option<u64>,
-        tree: &Tree,
-    ) -> Result<(), String> {
-        self.store.write_index(store, agent, tree)?;
-        self.fast_forward_work(store, agent, work)?;
-        match save {
-            Some(id) => self.set_line_head(store, &Self::save_ref(agent), RefKind::Agent, Some(id)),
-            None => self.drop_save_line(store, agent),
-        }
-    }
-
-    /// 目的：该 agent 存档线上「转录行还没越过 keep」的最后一个快照（None = 沙箱那时还是空的）。
-    /// 约束：只沿存档线自己的祖先链找；没有锚的存档不参与选点（无从判定它在哪一行之后）。
-    #[allow(dead_code)]
-    pub(super) fn save_point_at(
-        &self,
-        store: &Path,
-        agent: &str,
-        keep: u64,
-    ) -> Result<Option<u64>, String> {
-        let mut cur = self.save_head(store, agent)?;
-        let mut seen: BTreeSet<u64> = BTreeSet::new();
-        while let Some(id) = cur {
-            if !seen.insert(id) {
-                break;
-            }
-            let Some(c) = self.store.read_commit(store, id)? else {
-                break;
-            };
-            let within = match &c.anchor {
-                None => false,
-                Some(a) => a.agent == agent && a.line <= keep,
-            };
-            if within {
-                return Ok(Some(id));
-            }
-            cur = c.parent;
-        }
-        Ok(None)
-    }
-
-    /// 目的：删除硬回退时备份进 lost/ 的目录前缀（按落点区分，便于用户认领）。
-    pub(super) fn delete_prefix(point: Option<u64>) -> String {
-        match point {
-            Some(id) => format!("delete-{}", id),
-            None => "delete-empty".to_string(),
-        }
-    }
-
-    /// 目的：作废不在 `keep_marks` 里的留档引用，返回作废号。
-    /// 约束：只删引用，不删提交与 lost 备份；调用方已持有版本库锁。
-    #[allow(dead_code)]
-    pub(super) fn prune_archives_locked(
-        &self,
-        store: &Path,
-        keep_marks: &[u64],
-    ) -> Result<Vec<u64>, String> {
-        let keep: BTreeSet<u64> = keep_marks.iter().copied().collect();
-        let mut pruned = Vec::new();
-        for (name, r) in self.store.list_refs(store)? {
-            if r.kind != RefKind::Archive {
-                continue;
-            }
-            let Some(id) = name
-                .strip_prefix("archive/")
-                .and_then(|s| s.parse::<u64>().ok())
-            else {
-                continue;
-            };
-            if keep.contains(&id) {
-                continue;
-            }
-            self.store.remove_ref(store, &name)?;
-            pruned.push(id);
-        }
-        pruned.sort_unstable();
-        Ok(pruned)
     }
 }
 
@@ -899,46 +664,6 @@ impl VersionService {
         })
     }
 
-    /// 目的：把沙箱这次的改写记进该 agent 的存档线（`refs/agents/<agent>/saves`），共享区一个字都不动。
-    /// 约束：存档不是发布——它只给回档/删除/恢复提供「沙箱在这次调用之后长什么样」的还原点，进不了主线；
-    ///   要进主线得显式提交并发布（work_commit + work_push）。
-    #[allow(dead_code)]
-    pub(super) fn work_commit_auto(
-        &self,
-        work: &str,
-        agent: &str,
-        session: &str,
-        req: &CommitRequest,
-    ) -> Result<Option<CommitReport>, String> {
-        let gate = self.gate(work);
-        let _g = gate.lock().unwrap_or_else(|e| e.into_inner());
-        let _shared = self.shared_guard(work)?;
-        let (shared, store, sandbox) = self.agent_roots(work, agent)?;
-        let _lock = self.store.lock(&store)?;
-        self.recover_locked(work, &shared, &store)?;
-        let anchor = CommitAnchor {
-            agent: agent.to_string(),
-            session: session.to_string(),
-            line: req.line,
-        };
-        match self.commit_locked(
-            work,
-            &shared,
-            &store,
-            &sandbox,
-            agent,
-            session,
-            req,
-            Source::Tool,
-            Some(anchor),
-            CommitLine::Save,
-        ) {
-            Ok(r) => Ok(Some(r)),
-            // 与上次存档完全一致（如只读了一次文件）：没有可记的改动，不算失败。
-            Err(e) if e.starts_with("没有可提交的改动") => Ok(None),
-            Err(e) => Err(e),
-        }
-    }
     pub(super) fn work_commit_user(
         &self,
         work: &str,

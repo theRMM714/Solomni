@@ -5,10 +5,10 @@
 
 use super::*;
 use crate::units::business::versions::api::{
-    AdoptReport, ArchiveReport, CommitDetail, CommitFileView, CommitReport, CommitRequest,
-    DeleteReport, DiffReport, DiffRequest, IgnoreReport, LostReport, PullReport, PushReport,
-    PushRequest, ResetReport, ResetRequest, ResolveReport, ResolveRequest, RestoreLostReport,
-    StatusReport, SyncReport, VersionView, Versions, WorkLog,
+    CommitDetail, CommitFileView, CommitReport, CommitRequest, DiffReport, DiffRequest,
+    IgnoreReport, LostReport, PullReport, PushReport, PushRequest, ResetReport, ResetRequest,
+    ResolveReport, ResolveRequest, RestoreLostReport, StatusReport, SyncReport, VersionView,
+    Versions, WorkLog,
 };
 
 impl Versions for VersionService {
@@ -79,15 +79,6 @@ impl Versions for VersionService {
     ) -> Result<CommitReport, String> {
         VersionService::work_commit_staged(self, work, agent, session, req)
     }
-    fn work_commit_auto(
-        &self,
-        work: &str,
-        agent: &str,
-        session: &str,
-        req: &CommitRequest,
-    ) -> Result<Option<CommitReport>, String> {
-        VersionService::work_commit_auto(self, work, agent, session, req)
-    }
     fn work_commit_user(
         &self,
         work: &str,
@@ -101,24 +92,6 @@ impl Versions for VersionService {
     fn work_pull(&self, work: &str, agent: &str, paths: &[String]) -> Result<PullReport, String> {
         VersionService::work_pull(self, work, agent, paths)
     }
-    fn work_adopt_sandbox(
-        &self,
-        work: &str,
-        agent: &str,
-        session: &str,
-        time: i64,
-        line: u64,
-    ) -> Result<AdoptReport, String> {
-        VersionService::work_adopt_sandbox(self, work, agent, session, time, line)
-    }
-    fn work_gate_info(
-        &self,
-        work: &str,
-        agent: &str,
-        paths: &[String],
-    ) -> Result<Vec<crate::units::business::versions::api::PathGateInfo>, String> {
-        VersionService::work_gate_info(self, work, agent, paths)
-    }
     fn work_sync(
         &self,
         work: &str,
@@ -130,14 +103,6 @@ impl Versions for VersionService {
     }
     fn work_import_root(&self, work: &str, time: i64) -> Result<SyncReport, String> {
         VersionService::work_import_root(self, work, time)
-    }
-    fn work_sync_tracked(
-        &self,
-        work: &str,
-        time: i64,
-        anchor: crate::units::business::versions::api::CommitAnchor,
-    ) -> Result<SyncReport, String> {
-        VersionService::work_sync_tracked(self, work, time, anchor)
     }
     fn work_auto_commit(
         &self,
@@ -215,50 +180,7 @@ impl Versions for VersionService {
     fn work_recover(&self, work: &str) -> Result<(), String> {
         VersionService::work_recover(self, work)
     }
-    fn work_restore(&self, work: &str, commit: u64) -> Result<(), String> {
-        VersionService::work_restore(self, work, commit)
-    }
     fn work_head(&self, work: &str) -> Result<Option<u64>, String> {
         VersionService::work_head(self, work)
-    }
-    #[cfg(test)]
-    fn work_rewind_to(
-        &self,
-        work: &str,
-        keep_by_agent: &BTreeMap<String, u64>,
-    ) -> Result<Option<u64>, String> {
-        VersionService::work_rewind_to(self, work, keep_by_agent)
-    }
-    fn work_archive(
-        &self,
-        work: &str,
-        keep_by_agent: &BTreeMap<String, u64>,
-        agents: &[String],
-        mark: u64,
-    ) -> Result<ArchiveReport, String> {
-        VersionService::work_archive(self, work, keep_by_agent, agents, mark)
-    }
-    fn work_delete(
-        &self,
-        work: &str,
-        keep_by_agent: &BTreeMap<String, u64>,
-        agents: &[String],
-        keep_marks: &[u64],
-    ) -> Result<DeleteReport, String> {
-        VersionService::work_delete(self, work, keep_by_agent, agents, keep_marks)
-    }
-    fn work_archives(&self, work: &str) -> Result<Vec<u64>, String> {
-        VersionService::work_archives(self, work)
-    }
-    fn work_restore_archive(&self, work: &str, mark: u64) -> Result<Option<u64>, String> {
-        VersionService::work_restore_archive(self, work, mark)
-    }
-    #[cfg(test)]
-    fn work_restore_point(&self, work: &str, commit: Option<u64>) -> Result<(), String> {
-        VersionService::work_restore_point(self, work, commit)
-    }
-    #[cfg(test)]
-    fn work_discard_after(&self, work: &str, keep: Option<u64>) -> Result<(), String> {
-        VersionService::work_discard_after(self, work, keep)
     }
 }

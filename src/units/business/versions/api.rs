@@ -50,54 +50,6 @@ pub struct PathGateInfo {
     pub base: Option<VersionRef>,
 }
 
-/// 目的：沙箱里改了、却没被采纳的一条路径（模型据此先 pull 再重做）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(dead_code)]
-pub struct HeldChange {
-    /// 目的：工作树内的相对路径。
-    pub path: String,
-    /// 目的：不采纳的原因（给模型看的一句话）。
-    pub why: String,
-}
-
-/// 目的：一次沙箱采纳的结果：一次提交只带一批改动；没有可采纳的改动时 `commit = None`。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[allow(dead_code)]
-pub struct AdoptReport {
-    /// 目的：采纳后的新提交号；None = 沙箱与主线一致。
-    pub commit: Option<u64>,
-    /// 目的：已采纳的路径（新增 / 修改 / 删除）。
-    pub changed: Vec<String>,
-    /// 目的：沙箱改了但基线过期 / 未拉取 / 三方冲突的路径（没有采纳）。
-    pub held: Vec<HeldChange>,
-}
-
-/// 目的：一次留档（全局检查点）的结果：主副本与各沙箱一起物化到留档点。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[allow(dead_code)]
-pub struct ArchiveReport {
-    /// 目的：档案号（转录标记与 refs/archive/<id> 共用）。
-    pub mark: u64,
-    /// 目的：留档前的主副本头（None = 空共享区）。
-    pub shared: Option<u64>,
-    /// 目的：物化到的提交点（None = 清空）。
-    pub point: Option<u64>,
-    /// 目的：各工作树备份进 lost/ 的未提交文件数（agent 名 → 条数）。
-    pub backed_up: std::collections::BTreeMap<String, usize>,
-}
-
-/// 目的：一次删除硬回退的结果：主副本与各沙箱一起落到的提交点 + 各工作树备份条数。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[allow(dead_code)]
-pub struct DeleteReport {
-    /// 目的：物化到的提交点（None = 清空）。
-    pub point: Option<u64>,
-    /// 目的：各工作树备份进 lost/ 的未提交文件数（agent 名 → 条数）。
-    pub backed_up: std::collections::BTreeMap<String, usize>,
-    /// 目的：这次一并作废的留档号。
-    pub pruned: Vec<u64>,
-}
-
 /// 目的：提交历史的一条（不含整棵树，列表可安全分页）。
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct WorkLogEntry {
@@ -235,17 +187,6 @@ pub trait Versions: Send + Sync {
         session: &str,
         req: &PushRequest,
     ) -> Result<PushReport, String>;
-    /// **存档**：工具写完之后把沙箱改动记进该 agent 的存档线（`refs/agents/<agent>/saves`）。
-    /// 约束：这不是发布——共享区与 `refs/main` 一个字都不动，改动要进主线必须再 work_commit；
-    ///   存档无准入门槛（不进主线就不会覆盖别人的内容）。`Ok(None)` = 与上次存档一致（不算失败）。
-    #[allow(dead_code)]
-    fn work_commit_auto(
-        &self,
-        work: &str,
-        agent: &str,
-        session: &str,
-        req: &CommitRequest,
-    ) -> Result<Option<CommitReport>, String>;
     /// **外部同步**：读工作区磁盘，把与 head 不同的路径采纳成一条 `author=external` 的提交。
     /// 约束：不改任何沙箱与工作区内容；同路径沙箱里有未提交改动时留给后续提交判冲突。
     ///   `anchor` 是这次同步的转录行位置——回档/留档按它决定这条同步在不在回档点之前。
@@ -253,15 +194,6 @@ pub trait Versions: Send + Sync {
         &self,
         work: &str,
         paths: &[String],
-        time: i64,
-        anchor: CommitAnchor,
-    ) -> Result<SyncReport, String>;
-    /// 目的：把当前 head 树里所有受管路径的外部改动一次性采纳（确认覆盖前的保护动作）。
-    /// 约束：无受管路径 = 无操作；不碰未跟踪文件。
-    #[allow(dead_code)]
-    fn work_sync_tracked(
-        &self,
-        work: &str,
         time: i64,
         anchor: CommitAnchor,
     ) -> Result<SyncReport, String>;
@@ -351,79 +283,7 @@ pub trait Versions: Send + Sync {
         path: &str,
         expect_current: &str,
     ) -> Result<RestoreLostReport, String>;
-    /// **沙箱采纳**：把该 agent 沙箱里不是 write / edit / patch 落下的改动（shell、模块工具、外部写入）
-    /// 采纳成一条 `source=external` 的提交，锚在这条转录行上。
-    /// 约束：只收快进——基线过期、未拉取、三方冲突的路径不采纳，逐条放进 `held` 交调用方回执；
-    ///   不改任何沙箱内容；外部工作区不采纳（它的真相是磁盘，走 `work_sync`）。
-    #[allow(dead_code)]
-    fn work_adopt_sandbox(
-        &self,
-        work: &str,
-        agent: &str,
-        session: &str,
-        time: i64,
-        line: u64,
-    ) -> Result<AdoptReport, String>;
-    /// **沙箱采纳**之外的只读版本快照查询。
-    #[allow(dead_code)]
-    fn work_gate_info(
-        &self,
-        work: &str,
-        agent: &str,
-        paths: &[String],
-    ) -> Result<Vec<PathGateInfo>, String>;
-    /// 目的：把主副本物化回某个提交点（只改共享区，不动各会话）。
-    /// 约束：非破坏性——目标之后的提交仍保留，可再次回滚。
-    #[allow(dead_code)]
-    fn work_restore(&self, work: &str, commit: u64) -> Result<(), String>;
     /// 共享区当前提交点（留档记 after 用）。
     #[allow(dead_code)]
     fn work_head(&self, work: &str) -> Result<Option<u64>, String>;
-    /// 仅测试用：物化到"各会话都还没越过自己保留行"的最后一个提交点（None = 空共享区）。
-    #[cfg(test)]
-    fn work_rewind_to(
-        &self,
-        work: &str,
-        keep_by_agent: &std::collections::BTreeMap<String, u64>,
-    ) -> Result<Option<u64>, String>;
-    /// **留档全局检查点**：算出留档点，把主副本与列出的全部沙箱一起物化过去，
-    /// 各沙箱不一致的未提交内容先备份进 lost/，并记 `refs/archive/<mark>`。
-    /// 返回：留档前的主副本头与各工作树的备份条数。
-    /// 约束：`keep_by_agent` 与 `work_rewind_to` 同义；只动文件与引用，不删提交；
-    ///   外部工作区会先做覆盖检查，有外部改动就整次拒绝。
-    #[allow(dead_code)]
-    fn work_archive(
-        &self,
-        work: &str,
-        keep_by_agent: &std::collections::BTreeMap<String, u64>,
-        agents: &[String],
-        mark: u64,
-    ) -> Result<ArchiveReport, String>;
-    /// **恢复档案**：主副本与档案里的工作树一起物化回档案头，各 agent 的工作线放回档案记的头，
-    ///   再丢弃留档时刻（`since`）及之后产生的全部提交——恢复 = 回到留档操作前，长出来的分叉作废。
-    /// 返回：恢复到的提交点（None = 清空）。
-    /// 约束：档案缺 `since` 或目标提交已不在时整次拒绝；被丢弃提交的引用（含更晚的档案）一并清掉；
-    ///   档案引用用完即移除。
-    #[allow(dead_code)]
-    fn work_restore_archive(&self, work: &str, mark: u64) -> Result<Option<u64>, String>;
-    /// **删除的硬回退**：主副本与列出的全部沙箱一起落到删除点，再丢掉该点之后的提交。
-    /// 约束：沙箱里与删除点不一致的内容先备份进 lost/；凡是提交记录被丢掉的留档引用
-    ///   （`refs/archive/*` 不在 `keep_marks` 里的）一并作废；外部改动按覆盖检查整次拒绝。
-    #[allow(dead_code)]
-    fn work_delete(
-        &self,
-        work: &str,
-        keep_by_agent: &std::collections::BTreeMap<String, u64>,
-        agents: &[String],
-        keep_marks: &[u64],
-    ) -> Result<DeleteReport, String>;
-    /// 现存留档号（`refs/archive/*`），供删除前报出会作废几个。
-    #[allow(dead_code)]
-    fn work_archives(&self, work: &str) -> Result<Vec<u64>, String>;
-    /// 仅测试用：把主副本物化到某个提交点（None = 清空），不改提交记录；生产走留档/恢复。
-    #[cfg(test)]
-    fn work_restore_point(&self, work: &str, commit: Option<u64>) -> Result<(), String>;
-    /// 仅测试用：丢弃不是 keep 祖先的提交记录并物化到 keep。
-    #[cfg(test)]
-    fn work_discard_after(&self, work: &str, keep: Option<u64>) -> Result<(), String>;
 }

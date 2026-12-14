@@ -15,15 +15,12 @@ mutation:
     - src/units/business/versions/service/branch_push.rs
     - src/units/business/versions/service/stage.rs
 cases:
-  - id: cargo/tests::workspace::archive
-    tier: T1
-    note: 留档与恢复
   - id: cargo/tests::workspace::gate
     tier: T1
-    note: 先读后改门禁的版本快照
+    note: 上下文写入门禁的批量与拒绝形状
   - id: cargo/tests::workspace::ignore
     tier: T1
     note: 过滤名单的读改写（work_ignore）与「规则只管发现」
   - id: cargo/tests::workspace::work
     tier: T1
-    note: 会话分支 / 暂存 / 暂存提交 / 逐提交 rebase 推送与冲突手解 / 旧接口的拉取、状态、差异、解决、回退 / 共享工作树自动提交 / 旧提交保留
+    note: 会话分支 / 暂存 / 暂存提交 / 逐提交 rebase 推送与冲突手解 / 共享工作树自动提交 / 旧提交保留

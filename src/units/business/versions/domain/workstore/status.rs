@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 
 /// 目的：一条路径在 agent 眼里的状态。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 pub enum StatusState {
     /// 共享区有，但本 agent 没拉过，沙箱里也没有同名文件。
     NotPulled,
@@ -96,6 +97,7 @@ pub struct StatusEntry {
 }
 
 /// 目的：一条路径在"基线 / 上游 / 本地"下的状态（只读展示用，与提交判定分开）。
+#[allow(dead_code)]
 pub fn status_of(base: Option<&str>, head: Option<&str>, local: Option<&str>) -> StatusState {
     match (base, head) {
         (None, None) => match local {
