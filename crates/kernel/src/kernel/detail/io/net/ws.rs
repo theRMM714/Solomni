@@ -9,6 +9,23 @@ use std::thread::JoinHandle;
 use tokio::net::TcpListener;
 use tokio::sync::Notify;
 use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+use tokio_tungstenite::tungstenite::http::StatusCode;
+
+/// 目的：回环 Origin 守卫——防浏览器跨站 WebSocket 劫持：带非回环 Origin 的握手拒 403；无 Origin（非浏览器）放行。
+fn origin_guard(req: &Request, resp: Response) -> Result<Response, ErrorResponse> {
+    if let Some(origin) = req.headers().get("origin").and_then(|v| v.to_str().ok()) {
+        let loopback = origin.starts_with("http://127.0.0.1:")
+            || origin.starts_with("http://localhost:")
+            || origin.starts_with("http://[::1]:");
+        if !loopback {
+            let mut r = ErrorResponse::new(Some("跨站 Origin 拒绝".to_string()));
+            *r.status_mut() = StatusCode::FORBIDDEN;
+            return Err(r);
+        }
+    }
+    Ok(resp)
+}
 
 /// 目的：一条已握手的回环 WS 连接（全双工）；呈现层 split 成读写两半驱动业务。
 pub type WsStream = WebSocketStream<tokio::net::TcpStream>;
@@ -73,7 +90,9 @@ where
                         return;
                     };
                     rt.block_on(async move {
-                        if let Ok(ws) = tokio_tungstenite::accept_async(stream).await {
+                        if let Ok(ws) =
+                            tokio_tungstenite::accept_hdr_async(stream, origin_guard).await
+                        {
                             handler(ws).await;
                         }
                     });
@@ -147,5 +166,44 @@ mod tests {
         let _ = client.close(None);
         server.stop();
         server.stop(); // 幂等
+    }
+
+    /// 目的：跨站 Origin 的 WS 握手被拒（防浏览器跨站 WebSocket 劫持）；回环 Origin 放行。
+    #[test]
+    fn cross_origin_ws_handshake_is_rejected() {
+        let mut server = serve(0, "test", |ws| async move {
+            let (mut w, mut r) = ws.split();
+            while let Some(Ok(m)) = r.next().await {
+                if m.is_close() {
+                    break;
+                }
+                let _ = w.send(m).await;
+            }
+        })
+        .expect("起 WS 服务");
+        let port = server.port();
+        let connect = |origin: &str| {
+            let stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("连上");
+            let req = tokio_tungstenite::tungstenite::http::Request::builder()
+                .uri(format!("ws://127.0.0.1:{port}/"))
+                .header("Origin", origin)
+                .header("Host", format!("127.0.0.1:{port}"))
+                .header("Connection", "Upgrade")
+                .header("Upgrade", "websocket")
+                .header("Sec-WebSocket-Version", "13")
+                .header(
+                    "Sec-WebSocket-Key",
+                    tokio_tungstenite::tungstenite::handshake::client::generate_key(),
+                )
+                .body(())
+                .expect("请求");
+            tokio_tungstenite::tungstenite::client(req, stream)
+        };
+        assert!(connect("http://evil.com").is_err(), "跨站 Origin 应被拒");
+        assert!(
+            connect("http://127.0.0.1:3081").is_ok(),
+            "回环 Origin 应放行"
+        );
+        server.stop();
     }
 }

@@ -71,3 +71,9 @@ libc = "0.2"
 
 [dev-dependencies]
 lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "xz", "encoder"] }
+
+[lints.clippy]
+# WS 握手 Origin 守卫的 Callback 签名强制 Result<Response, ErrorResponse>，ErrorResponse
+# （http::Response<Option<String>>）体积超 result_large_err 阈值；这是 tungstenite 的 trait 契约，
+# 无法 Box 化，按 docs/architecture/rust-dev.md 在 lints 段逐条登记放宽。
+result_large_err = "allow"
