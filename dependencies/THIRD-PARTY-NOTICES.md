@@ -147,3 +147,12 @@ For GPL-licensed binaries included in the `qemu/11.1.1-4` Release (the QEMU Linu
 The Corresponding Source provided in that Release includes:
 - `qemu-11.1.1.tar.xz` (official QEMU source, applicable to both Windows and Linux bundles)
 - `QEMU-AppImage-11.1.1-4-2026-10-01_1790875330.tar.gz` (packaging script source, applicable only to the Linux AppImage)
+
+---
+
+## Appendix: xterm.js (vendored front-end terminal emulator)
+
+- **Asset**: `src/presentation/web/assets/vendor/xterm/xterm.js` 与 `xterm.css`（@xterm/xterm 5.5.0）、`addon-fit.js`（@xterm/addon-fit 0.10.0）
+- **License**: MIT
+- **Corresponding Source**: https://github.com/xtermjs/xterm.js （取 npm @xterm/xterm@5.5.0 的 `lib/xterm.js`、`css/xterm.css` 与 @xterm/addon-fit@0.10.0 的 `lib/addon-fit.js`，原样 vendored，编译期嵌入二进制）
+- **Note**: 浏览器端终端渲染（Web 终端面板）；MIT 许可证文本随 `xterm.css` 头部保留。

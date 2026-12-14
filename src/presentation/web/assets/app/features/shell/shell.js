@@ -131,7 +131,7 @@ export function mount(root, deps) {
   // 登记处一变，所有已打开的分页都跟着同步列表与下拉选项（stores.createRegistryWatch）。
   registry = stores.createRegistryWatch(state, (e) => console.error("登记处视图刷新失败：", e));
   // 传输（取批次、游标、断线重试）在 core/events.js；这里只接三条回调。
-  eventStream = deps.createEventStream({
+  eventStream = deps.createWsStream({
     onConn: setConn,
     onTrim: (...a) => app.trimAlign(...a),
     onLines: (...a) => app.applyLines(...a),

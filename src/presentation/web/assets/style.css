@@ -404,6 +404,24 @@ body {
   padding: var(--sp-2) var(--sp-3); font: inherit; line-height: var(--lh-snug);
 }
 .composer textarea:focus { border-color: var(--color-accent); }
+
+/* ---- 终端面板：从底部顶出，xterm.js 渲染（尺寸拖拽见 splitter） ---- */
+.terminal-panel {
+  flex: none; height: 300px; display: flex; flex-direction: column;
+  border-top: 1px solid var(--color-border); background: var(--color-bg);
+}
+.terminal-panel.hidden { display: none; }
+.terminal-head {
+  flex: none; display: flex; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-3); border-bottom: 1px solid var(--color-border);
+}
+.terminal-title {
+  flex: 1; min-width: 0; font-size: var(--fs-s); color: var(--color-text-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.terminal-close { flex: none; }
+.terminal-container { flex: 1; min-height: 0; padding: var(--sp-2); }
+.terminal-container .xterm { height: 100%; }
 /* 历史回放：只读视图不渲染输入区，只留一个启用动作。 */
 .readonly-bar {
   flex: none; display: flex; align-items: center; gap: 12px; justify-content: center;
