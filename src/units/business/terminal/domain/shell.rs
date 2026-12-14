@@ -11,7 +11,10 @@ use crate::kernel::api::platform::IS_WINDOWS;
 /// 目的：本平台交互终端的默认 shell（程序 + 参数）。
 pub fn default_shell() -> (PathBuf, Vec<OsString>) {
     if IS_WINDOWS {
-        (PathBuf::from("powershell.exe"), vec![OsString::from("-NoLogo"), OsString::from("-NoExit")])
+        (
+            PathBuf::from("powershell.exe"),
+            vec![OsString::from("-NoLogo"), OsString::from("-NoExit")],
+        )
     } else {
         let sh = crate::kernel::api::env::var("SHELL").unwrap_or_else(|| "/bin/sh".to_string());
         (PathBuf::from(sh), vec![OsString::from("-i")])

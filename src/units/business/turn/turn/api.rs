@@ -66,7 +66,12 @@ pub trait EventFeed: Send + Sync {
 
     /// 目的：阻塞等待 `since` 之后的新事件批，最多到 `deadline`；有新事实由通知立即唤醒回包，
     ///   不节拍轮询。长轮询与 WS 推送共用这一面（传输可替换，契约在事件台）。
-    fn wait_snapshot(&self, sid: Option<&str>, since: u64, deadline: std::time::Instant) -> (Vec<EventLine>, u64, u64);
+    fn wait_snapshot(
+        &self,
+        sid: Option<&str>,
+        since: u64,
+        deadline: std::time::Instant,
+    ) -> (Vec<EventLine>, u64, u64);
 
     /// 目的：盘上转录**之外**的实时尾巴 + 事件台当前头部：给「历史和实时一次给全」用。
     ///   判据是**结构化相等**（两边 JSON 出自同一套序列化器）：转录是事件台的前缀，

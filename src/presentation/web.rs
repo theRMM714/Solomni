@@ -121,10 +121,15 @@ pub(crate) fn serve_until(
             // 状态响应附带 WS 地址（传输事实，由传输层附加，不进 route 契约表）。
             let body = if code == 200 && call.path.split('?').next() == Some("/api/state") {
                 match serde_json::from_str::<serde_json::Value>(&text) {
-                    Ok(mut v) => { v["ws_url"] = serde_json::json!(ws_url); v.to_string() }
+                    Ok(mut v) => {
+                        v["ws_url"] = serde_json::json!(ws_url);
+                        v.to_string()
+                    }
                     Err(_) => text,
                 }
-            } else { text };
+            } else {
+                text
+            };
             Answer {
                 code,
                 headers: headers

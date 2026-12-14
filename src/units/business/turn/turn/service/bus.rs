@@ -96,7 +96,12 @@ impl EventFeed for EventBus {
         snapshot_locked(&g, sid, since)
     }
 
-    fn wait_snapshot(&self, sid: Option<&str>, since: u64, deadline: Instant) -> (Vec<EventLine>, u64, u64) {
+    fn wait_snapshot(
+        &self,
+        sid: Option<&str>,
+        since: u64,
+        deadline: Instant,
+    ) -> (Vec<EventLine>, u64, u64) {
         let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         loop {
             let snap = snapshot_locked(&g, sid, since);
@@ -104,7 +109,10 @@ impl EventFeed for EventBus {
                 return snap;
             }
             let left = deadline.saturating_duration_since(Instant::now());
-            let (guard, _) = self.wake.wait_timeout(g, left).unwrap_or_else(|e| e.into_inner());
+            let (guard, _) = self
+                .wake
+                .wait_timeout(g, left)
+                .unwrap_or_else(|e| e.into_inner());
             g = guard;
         }
     }

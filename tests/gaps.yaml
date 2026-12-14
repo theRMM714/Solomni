@@ -272,3 +272,17 @@
   accept: |
     WSL 与 Windows Terminal 里粘贴多行文本不提交且内容完整；`node run-tests.js` 全绿。
   blocked_by: 缺少实现
+- id: terminal.web-e2e-journey
+  scope: global
+  level: T5
+  why: |
+    Web 终端已落地（terminal 单元 PTY 会话 + emulator 屏幕模型 + WS 多路复用 + xterm.js 面板 + 可拖拽视图），
+    有 T3 入站面真实 PTY 用例与前端冒烟（WS 替身 / splitter）；但还没有 L4 浏览器旅程钉住
+    「工具菜单开终端 → 跑命令看输出 → 拖拽调尺寸 → WS 断线重连重对齐」这段用户可见连续行为。
+  how: |
+    1) tests/journeys/index.js 登记 terminal 旅程（unit: terminal，deps: registry）；
+    2) e2e driver 加段：起 --web 服务、浏览器点工具菜单「终端」、输入命令断言输出、拖 splitter 断言尺寸持久化、断 WS 重连断言游标重对齐；
+    3) tests/specs/terminal.yaml 声明该旅程；playwright 缺时如实 env-skip。
+  accept: |
+    L4 旅程覆盖开终端 / 跑命令 / 拖拽 / 重连；node run-tests.js（含 L4）全绿或如实 env-skip。
+  blocked_by: 缺少 L4 驱动段实现
