@@ -13,30 +13,16 @@ use crate::units::business::workspace::api::{
 use std::path::PathBuf;
 
 impl Workspace for WorkspaceService {
-    fn create(
-        &self,
-        spec: &WorkspaceSpec,
-        place: &PlaceCtx<'_>,
-        bench: &dyn crate::units::business::workbench::api::BenchPolicies,
-    ) -> Result<WorkspaceTop, String> {
-        self.create_workspace(spec, place, bench)
+    fn create(&self, spec: &WorkspaceSpec, place: &PlaceCtx<'_>) -> Result<WorkspaceTop, String> {
+        self.create_workspace(spec, place)
     }
 
-    fn ensure(
-        &self,
-        spec: &WorkspaceSpec,
-        place: &PlaceCtx<'_>,
-        bench: &dyn crate::units::business::workbench::api::BenchPolicies,
-    ) -> Result<WorkspaceTop, String> {
-        self.ensure_workspace(spec, place, bench)
+    fn ensure(&self, spec: &WorkspaceSpec, place: &PlaceCtx<'_>) -> Result<WorkspaceTop, String> {
+        self.ensure_workspace(spec, place)
     }
 
-    fn ensure_default(
-        &self,
-        policy: &str,
-        bench: &dyn crate::units::business::workbench::api::BenchPolicies,
-    ) -> Result<WorkspaceTop, String> {
-        self.ensure_default_workspace(policy, bench)
+    fn ensure_default(&self) -> Result<WorkspaceTop, String> {
+        self.ensure_default_workspace()
     }
 
     fn by_root(&self, root: &std::path::Path) -> Result<Option<WorkspaceTop>, String> {
@@ -80,10 +66,6 @@ impl Workspace for WorkspaceService {
 
     fn record(&self, top: &WorkspaceTop) -> Result<(), String> {
         self.dirs.write(top)
-    }
-
-    fn policy(&self, workspace: &str) -> Result<String, String> {
-        Ok(self.dirs.read(workspace)?.policy)
     }
 
     fn tree_top(&self, tree: &str) -> Result<WorkspaceTop, String> {

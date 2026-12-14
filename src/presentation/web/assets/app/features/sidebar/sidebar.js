@@ -95,7 +95,6 @@ export function workspaceRow(ws) {
   row.tabIndex = 0;
   row.setAttribute('aria-expanded', closed ? 'false' : 'true');
   row.dataset.tip = label + '\n' + (ws.root ? ws.root : '共享区在产品内') +
-    (ws.policy_label || ws.policy ? '（' + (ws.policy_label || ws.policy) + '）' : '') +
     '\n创建于 ' + fmtDateTime(ws.created_at) +
     (ws.root_missing ? '\n外部根已失联：目录被移走或删除，可用「更改根目录」接回' : '');
   const toggle = () => {
@@ -519,8 +518,6 @@ async function openHistory(name) {
     s.workspace_id = (hist && hist.workspace) || '';
     const wsTop = (state.workspaces || []).find((w) => w.id === s.workspace_id) || null;
     s.workspace_name = (wsTop && wsTop.name) || s.workspace_id;
-    s.workspace_policy = (wsTop && wsTop.policy) || '';
-    s.workspace_policy_label = (wsTop && wsTop.policy_label) || '';
     s.workspace_root = (wsTop && wsTop.root) || null;
     s.workspace_missing = !!(hist && hist.workspace_missing) || !!(s.workspace_id && !wsTop);
     s.run = (hist && hist.run) || 'active';

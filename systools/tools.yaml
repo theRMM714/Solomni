@@ -284,7 +284,7 @@ tools:
         desc: |-
           执行环境声明 {"policy":"策略 id","params":{"guest":"虚拟根名"},"pins":{},"acknowledge":false}——创建会话时**必选**，
           没有缺省策略；可选策略、参数与说明由后端按策略自己的声明给（新建向导与配置界面读同一份）。
-          policy=none（无沙箱）必须 acknowledge=true 显式确认风险，且工作台固定 plain。
+          policy=none（无沙箱）必须 acknowledge=true 显式确认风险，且只能用共享工作树（不能带独立工作树）。
           仅人经呈现层可用：代理建的子会话**永远继承**父会话的执行环境（含 acknowledge）
       workspace:
         type: string
@@ -295,12 +295,11 @@ tools:
       confirm:
         type: boolean
         desc: 绑定外部根时必须为 true——把该目录登记为工作区是用户的显式信任决定（CLI 在信任门后自动带上，Web 在选择目录的对话框里确认）
-      bench:
-        type: object
+      worktree:
+        type: boolean
         desc: |-
-          工作台声明 {"policy":"策略 id"}：versioned（建版本库、可提交 / 回档 / 留档）或 plain（无版本控制）——
-          可选值与每项的说明由后端登记表给（新建向导与配置界面读同一份）。缺省按执行环境定：带围栏用 versioned，
-          无沙箱固定 plain（显式选 versioned 会被拒）。仅人经呈现层可用：代理建的子会话**永远继承**父会话的工作台
+          本会话是否使用独立工作树（自己的分支、检出与索引）：独立工作树要带文件围栏的执行环境；
+          共享工作树直接改共享区，允许无沙箱。创建时确定，省略 = 独立工作树；仅人经呈现层可用，子会话沿父会话继承。
 
       permission:
         type: string
@@ -319,29 +318,25 @@ tools:
       request_id:
         type: string
         desc: 幂等标识（核心代理必填）：同一个 request_id 重放不会重复创建
-    human: [sandbox, workspace, root, permission, context_freshness, freshness_keep_percent, context_docs]
+    human: [sandbox, workspace, root, worktree, permission, context_freshness, freshness_keep_percent, context_docs]
   create_workspace:
     desc: |
       先建一个工作区（会话的父实体：共享区、版本库与它下面的全部会话树都在这里），再往里建会话。
       绑了外部目录时显示名默认取目录名（目录名做不出合法存储键会被拒），name 可覆盖显示名；没绑就是产品内工作区，名字必须由人给。
-      一个根只对应一个工作区：同一个外部目录再选一次是幂等的，复用已有工作区，不建第二个、不改它的策略或根；
+      一个根只对应一个工作区：同一个外部目录再选一次是幂等的，复用已有工作区，不建第二个、不改它的根；
       想给已绑根的目录另开工作区会被拒（要共用就直接加入那个工作区）。
-      工作台策略由工作区定下（versioned 可提交 / 回档 / 留档，plain 无版本控制），后续会话不能改选。
+      工作区恒有版本库；是否独立工作树在会话里决定，不与工作区绑定。
     params:
       name:
         type: string
         desc: 显示名（可选）：绑了外部根时默认取目录名、给了就覆盖；产品内必填。允许重名，只给人看，不参与识别与复用
-      policy:
-        type: string
-        required: true
-        desc: 工作台策略 id（versioned / plain）：可选值与说明由后端登记表给（与新建会话向导读同一份）
       root:
         type: string
         desc: 外部共享区目录（绝对路径，必须是已存在的可写目录）；省略 = 工作区落在产品内 data/workspaces/ 下
       confirm:
         type: boolean
         desc: 绑定外部根时必须为 true——把该目录登记为工作区是用户的显式信任决定（CLI 命令与 Web 向导显式带上）
-    human: [name, policy, root]
+    human: [name, root]
   delete_workspace:
     desc: |
       删掉一个工作区，连同它下面的全部会话（含子会话与已归档的），再回收工作区目录与授权。

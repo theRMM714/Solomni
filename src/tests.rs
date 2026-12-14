@@ -170,7 +170,7 @@ pub(crate) fn single_work(
     crate::units::business::work::api::WorkSpec {
         context_docs: None,
         freshness: None,
-        bench: None,
+        worktree: true,
         name: name.to_string(),
         kind: crate::units::business::session_model::api::SINGLE.to_string(),
         agents: vec![crate::units::pure::registry_model::api::AgentMeta {

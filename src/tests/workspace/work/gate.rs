@@ -5,15 +5,13 @@
 
 use crate::tests::prelude::*;
 use crate::tests::workspace::support::*;
-use crate::units::business::workbench::api::BenchLayout;
 
 /// 目的：门禁快照只回答三件事——是否受管、基线版本、当前版本。
 #[test]
 pub(crate) fn work_gate_info_distinguishes_tracked_base_and_current() {
     use crate::kernel::api::hash::content_hash;
     let (ws, _dirs, store) = work_ws();
-    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
-        .unwrap();
+    ws.ensure_layout("w", &["a".to_string()]).unwrap();
     ws.work_commit_user("w", "base.md", b"base\n", 1, 0)
         .unwrap();
     let base_hash = content_hash(b"base\n");

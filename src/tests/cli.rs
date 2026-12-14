@@ -28,7 +28,7 @@ fn cli_session_creation_goes_through_the_action_table() {
             sandbox: "host".to_string(),
             workspace: None,
             root: None,
-            bench: None,
+            worktree: true,
         },
     )
     .expect("走动作表建会话");
@@ -44,7 +44,7 @@ fn cli_session_creation_goes_through_the_action_table() {
                 sandbox: "host".to_string(),
                 workspace: None,
                 root: None,
-                bench: None,
+                worktree: true,
             }
         )
         .is_err(),
@@ -52,9 +52,9 @@ fn cli_session_creation_goes_through_the_action_table() {
     );
 }
 
-/// 目的：`--no-version-control` 的选择经动作表落到后端：建出来是 plain，配置面如实报出策略自述。
+/// 目的：`--no-version-control` 的选择经动作表落到后端：建出来是共享工作树，配置面如实报出。
 #[test]
-fn cli_can_create_a_session_without_version_control() {
+fn cli_can_create_a_session_without_a_worktree() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     faces
         .registry
@@ -71,30 +71,12 @@ fn cli_can_create_a_session_without_version_control() {
             sandbox: "none".to_string(),
             workspace: None,
             root: None,
-            bench: Some("plain"),
+            worktree: false,
         },
     )
     .expect("无沙箱可以不版本控制");
     let cfg = faces.work.config(&sid).expect("配置面");
-    assert_eq!(cfg.bench.id, "plain");
-    assert_eq!(cfg.bench.name, "无版本控制");
-    assert!(!cfg.bench.hint.trim().is_empty(), "配置面要带策略说明");
-
-    let err = cli::create_session_action(
-        &faces,
-        cli::SessionAsk {
-            name: Some("cli-nope"),
-            kind: "single",
-            agents: &picked,
-            task: None,
-            sandbox: "host".to_string(),
-            workspace: None,
-            root: None,
-            bench: Some("nope"),
-        },
-    )
-    .expect_err("没登记的策略建不出来");
-    assert!(err.contains("没有这个工作台策略"), "{err}");
+    assert!(!cfg.worktree, "配置面记下这是共享工作树会话");
 }
 
 /// 目的：外部目录启动收成工作区根后，CLI 建会话把 root 经动作表送进后端——create_session
@@ -132,7 +114,7 @@ fn cli_session_creation_carries_the_external_root_through_the_action_table() {
             sandbox: "none".to_string(),
             workspace: None,
             root: Some(&external),
-            bench: None,
+            worktree: false,
         },
     )
     .expect("外部根经动作表建会话：root 必须是已声明的人用参数");
@@ -170,7 +152,7 @@ fn cli_takes_the_backend_derived_session_name() {
             sandbox: "host".to_string(),
             workspace: None,
             root: None,
-            bench: None,
+            worktree: true,
         },
     )
     .expect("建会话");

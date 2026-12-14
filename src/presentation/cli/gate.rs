@@ -437,12 +437,12 @@ pub(crate) struct SessionAsk<'a> {
     pub(crate) agents: &'a [AgentMeta],
     pub(crate) task: Option<&'a str>,
     pub(crate) sandbox: String,
-    /// 目的：复用已有工作区时给它的 id（策略由工作区定，不再给 root/bench）。
+    /// 目的：复用已有工作区时给它的 id（不再给 root）。
     pub(crate) workspace: Option<&'a str>,
     /// 目的：新建工作区的外部根（None = 产品内默认工作区）；与 workspace 互斥。
     pub(crate) root: Option<&'a std::path::Path>,
-    /// 目的：新建工作区的工作台策略 id（None = 后端按围栏取缺省）；`--no-version-control` 给 plain。
-    pub(crate) bench: Option<&'a str>,
+    /// 目的：本会话是否使用独立工作树。
+    pub(crate) worktree: bool,
 }
 
 /// 目的：建会话走**动作表**——与 Web / agent 同一份声明、同一处授权，CLI 只把用户的选择变成参数。
@@ -455,7 +455,7 @@ pub(crate) fn create_session_action(faces: &Faces, ask: SessionAsk<'_>) -> Resul
         sandbox,
         workspace,
         root,
-        bench,
+        worktree,
     } = ask;
     let agents: Vec<serde_json::Value> = agents
         .iter()
@@ -481,7 +481,7 @@ pub(crate) fn create_session_action(faces: &Faces, ask: SessionAsk<'_>) -> Resul
     // 多个就如实说清有哪些（CLI 不代人挑），一个都没装就交给后端给"怎么补"。
     if sandbox == crate::units::business::sandbox::api::VM_POLICY {
         // 读不到清单（比如补齐面没接入）时不给 guest：交给后端按同一份清单如实拒绝。
-        if let Ok(t) = faces.work.sandbox_choices(root, bench) {
+        if let Ok(t) = faces.work.sandbox_choices(root, Some(worktree)) {
             match pick_guest(&t.guests) {
                 Some(g) => decl.params = serde_json::json!({ "guest": g }),
                 None => {
@@ -505,8 +505,10 @@ pub(crate) fn create_session_action(faces: &Faces, ask: SessionAsk<'_>) -> Resul
     if let Some(t) = task {
         args["task"] = serde_json::json!(t);
     }
-    // 复用已有工作区：只给 id，策略与共享区都由工作区定（后端 resolve_place 认 workspace）。
-    // 新建工作区：给外部根（没有就落产品内默认工作区）+ 工作台策略；绑定与校验都在后端。
+    // 是否独立工作树是会话属性：复用或新建工作区都随本次会话带上。
+    args["worktree"] = serde_json::json!(worktree);
+    // 复用已有工作区：只给 id，共享区都由工作区定（后端 resolve_place 认 workspace）。
+    // 新建工作区：给外部根（没有就落产品内默认工作区）；绑定与校验都在后端。
     if let Some(id) = workspace {
         args["workspace"] = serde_json::json!(id);
     } else {
@@ -514,12 +516,6 @@ pub(crate) fn create_session_action(faces: &Faces, ask: SessionAsk<'_>) -> Resul
             args["root"] = serde_json::json!(r.to_string_lossy());
             // 用户在信任门里已经点头：把这次信任随动作交给后端（后端对绑外部根要求 confirm）。
             args["confirm"] = serde_json::json!(true);
-        }
-        // 工作台声明：用户显式关掉版本控制，或选了无沙箱（无沙箱只能不版本控制）才给。
-        if let Some(b) =
-            bench.or(none.then_some(crate::units::business::workbench::api::PLAIN_POLICY))
-        {
-            args["bench"] = serde_json::json!({ "policy": b });
         }
     }
     match faces.actions.act(ActionCall {

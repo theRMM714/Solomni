@@ -1,5 +1,5 @@
 //! 目的：版本化的工作区策略——共享区是主副本（只读），改动经工作副本与十一个 work_* 动作提交。
-//! 管：`VersionedPolicy`（id / 界面自称 / 能力位 / 铺版本库目录 / work_clone 恒发 / 按能力组发放十一个 work_*）与它开的驱动。
+//! 管：`VersionedPolicy`（id / 能力位 / work_clone 恒发 / 按能力组发放十一个 work_*）与它开的驱动。
 //! 不管：动作本身（`service/work_tools`）；门禁与回合钩子（`service/driver`）；树怎么摆（`workspace`）。
 //! 联动：`turn` 按 `shared_writable`（false）造参与者位的工作面；`agentloop` 装配期拿到工具 id、执行者与驱动。
 
@@ -7,7 +7,7 @@ use crate::units::business::versions::api::Versions;
 use crate::units::business::versions::service::driver::versioned_driver;
 use crate::units::business::versions::service::work_tools::work_handlers;
 use crate::units::business::workbench::api::{
-    BenchLayout, BenchPlan, BenchPolicy, PlanRequest, SHARED_TOOLS, VERSIONED_POLICY, VERSIONS_CAP,
+    BenchPlan, BenchPolicy, PlanRequest, SHARED_TOOLS, VERSIONED_POLICY, VERSIONS_CAP,
 };
 use crate::units::pure::tool_names::api::WORK_CLONE;
 use std::sync::Arc;
@@ -25,20 +25,8 @@ impl BenchPolicy for VersionedPolicy {
         VERSIONED_POLICY
     }
 
-    fn name(&self) -> &'static str {
-        "版本控制"
-    }
-
-    fn hint(&self) -> &'static str {
-        "改动落成提交：可回档、留档、看差异；共享区是主副本，写入经工作副本"
-    }
-
     fn capabilities(&self) -> &'static [&'static str] {
         &[VERSIONS_CAP]
-    }
-
-    fn layout(&self) -> BenchLayout {
-        BenchLayout::store()
     }
 
     fn shared_writable(&self) -> bool {

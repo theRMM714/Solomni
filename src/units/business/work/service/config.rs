@@ -19,25 +19,6 @@ impl Work {
         sid: &str,
     ) -> Result<SessionConfig, String> {
         let (meta, events) = self.history_open(sid)?;
-        // 工作台是**工作区**的事实（建工作区时定，之后不能改）：名字与说明由策略自己给，界面只读展示。
-        let policy = self
-            .workspace
-            .policy(&meta.workspace.id)
-            .unwrap_or_default();
-        let bench = match self.bench_policies.get(&policy) {
-            Some(p) => crate::units::business::workbench::api::BenchChoice {
-                id: p.id().to_string(),
-                name: p.name().to_string(),
-                hint: p.hint().to_string(),
-                needs_fence: p.fence_requirement().required,
-            },
-            None => crate::units::business::workbench::api::BenchChoice {
-                id: policy.clone(),
-                name: policy.clone(),
-                hint: String::new(),
-                needs_fence: false,
-            },
-        };
         // 过期内容替换与保底是**工作根**的会话级事实：配置界面读根上的值。
         let root = work_root(self.history.as_ref(), sid).unwrap_or_else(|_| sid.to_string());
         let root_meta = self.history.meta(&root)?;
@@ -59,14 +40,14 @@ impl Work {
                 .collect(),
             sandbox: meta.sandbox.clone(),
             sandbox_locked: meta.parent.is_some(),
-            bench,
+            worktree: meta.worktree,
             choices: self.sandbox_choices(
                 self.workspace
                     .top(&meta.workspace.id)
                     .ok()
                     .and_then(|t| t.root)
                     .as_deref(),
-                Some(policy.as_str()),
+                Some(meta.worktree),
             ),
             net: meta.access.net.on(),
             permission: self.permission_view(turn, &meta)?,
@@ -196,22 +177,13 @@ impl Work {
         self.policies.check(&decl)?;
         let facts = self.policies.facts(&decl)?;
         let target = decl.target(&facts);
-        // 工作台与执行环境绑定：改配只换执行环境，工作台是工作区的属性不随会话改；
-        // 强制要围栏的工作台不能改入无沙箱（不强制围栏的工作台两侧都可用，带围栏时共享树按可写 home 授）。
-        let policy = self
-            .workspace
-            .policy(&meta.workspace.id)
-            .unwrap_or_default();
-        let bench = self.bench_policies.get(&policy);
-        let required = bench
-            .as_ref()
-            .map(|p| p.fence_requirement().required)
-            .unwrap_or(true);
+        // 工作树与执行环境绑定：改配只换执行环境，工作树属性不随会话改；
+        // 独立工作树必须有文件围栏，共享工作树两侧都可用。
+        let required = meta.worktree;
         if required && !self.policies.fenced(&decl) {
-            return Err(format!(
-                "这个执行环境没有文件围栏，当前工作台「{}」用不了：请换一个带围栏的执行环境",
-                policy
-            ));
+            return Err(
+                "这个执行环境没有文件围栏，独立工作树用不了：请换一个带围栏的执行环境".to_string(),
+            );
         }
         // 子会话的执行环境只随主会话：这里只锁策略与 guest，模块与模型仍按各自规则（后续再收口）。
         if meta.parent.is_some()

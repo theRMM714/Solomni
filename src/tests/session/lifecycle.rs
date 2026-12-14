@@ -457,7 +457,7 @@ pub(crate) fn create_work_validates_user_choices() {
     let two_agents = WorkSpec {
         context_docs: None,
         freshness: None,
-        bench: None,
+        worktree: true,
         name: "x".to_string(),
         kind: SINGLE.to_string(),
         agents: vec![

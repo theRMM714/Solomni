@@ -271,18 +271,11 @@ impl Handle {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(std::path::PathBuf::from),
-            // 工作台是一个声明对象（今天只有一个字段）：只照这个形状解析，平铺的字符串不认。
-            bench: match args.get("bench") {
-                None | Some(serde_json::Value::Null) => None,
-                Some(v) => Some(
-                    v.get("policy")
-                        .and_then(|p| p.as_str())
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .map(|s| s.to_string())
-                        .ok_or_else(|| "bench 要是工作台声明 {policy}".to_string())?,
-                ),
-            },
+            // 是否使用独立工作树是会话属性：缺省保留既有默认（独立工作树）；子会话沿父会话继承。
+            worktree: args
+                .get("worktree")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true),
             freshness: parse_freshness(args)?,
             // 约定文档名单只有人经呈现层能选（模型不认识这个字段）：没给 = 用登记处默认。
             //   条目写法不在这里判——创建侧与登记处共用 `validate_context_list` 这一把尺子。

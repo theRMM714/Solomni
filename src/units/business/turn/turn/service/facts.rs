@@ -33,12 +33,9 @@ use crate::units::pure::registry_model::api::ToolMode;
 
 /// 目的：一席事实的取用：沙箱、权限、工具面入参与上下文预算。
 impl Turn {
-    /// 目的：这一会话所在工作区的工作台策略 id——策略是工作区的属性，会话声明里没有它。
-    /// 约束：工作区记录缺策略时按空串返回，由调用方的 bench_policies.get 如实报「不在登记表里」。
+    /// 目的：这一会话的工作树开关映射到的工具面 id（内部使用；阶段 2b 移除策略后删掉）。
     pub(crate) fn workspace_policy(&self, meta: &SessionMeta) -> String {
-        self.workspace
-            .policy(&meta.workspace.id)
-            .unwrap_or_default()
+        crate::units::business::workbench::api::policy_for_worktree(meta.worktree).to_string()
     }
 
     /// 目的：组装本次工作的沙箱清单：工作根来自 Workspace 端口，每席的私有根与模块目录交给工作台单元落值。
@@ -88,15 +85,11 @@ impl Turn {
                 private: None,
             });
         }
-        // 共享区可不可写由**工作区**的工作台策略说：版本化 = 主副本只读，不版本化 = 单树直写。
-        // 工作区记录读不到时按"不可写"处理：读不到策略就别放开写，让上层如实报错。
-        let policy = self
-            .workspace
-            .policy(&meta.workspace.id)
-            .unwrap_or_default();
+        // 共享区可不可写由会话的工作树开关说：独立工作树 = 主副本只读，共享工作树 = 单树直写。
+        let policy = crate::units::business::workbench::api::policy_for_worktree(meta.worktree);
         let shared_writable = self
             .bench_policies
-            .get(&policy)
+            .get(policy)
             .map(|p| p.shared_writable())
             .unwrap_or(false);
         seat_benches(&SeatFacts {

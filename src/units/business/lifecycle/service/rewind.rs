@@ -56,16 +56,11 @@ impl Lifecycle {
             return Err(Turn::running_refusal(sid));
         }
         let (meta, raw) = self.history.load(sid)?;
-        // 约束：回档三模式都要动共享区的版本库；没有版本能力的策略（plain）只往前加，三种模式一律不收。
-        let policy_id = turn.workspace_policy(&meta);
-        if !crate::units::business::workbench::api::supports_versions(
-            self.bench_policies.as_ref(),
-            &policy_id,
-        ) {
-            return Err(format!(
-                "这个会话没有版本库（工作台策略 {}）：留档 / 删除 / 恢复都不成立；转录只往前加",
-                policy_id
-            ));
+        // 约束：回档三模式都要动共享区的版本库；没有独立工作树的会话只往前加，三种模式一律不收。
+        if !meta.worktree {
+            return Err(
+                "这个会话没有独立工作树：留档 / 删除 / 恢复都不成立；转录只往前加".to_string(),
+            );
         }
         let next_line = raw.next_id();
         // 说明：`align_keep` 对「找不到目标行」返回 u64::MAX = 保留全部；删除模式允许这种写法，

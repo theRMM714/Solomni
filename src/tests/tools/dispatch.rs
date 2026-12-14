@@ -21,7 +21,7 @@ pub(crate) fn same_named_tools_across_modules_are_no_longer_a_conflict() {
     let one_agent = WorkSpec {
         context_docs: None,
         freshness: None,
-        bench: None,
+        worktree: true,
         name: "w".to_string(),
         kind: SINGLE.to_string(),
         agents: vec![AgentMeta {
@@ -48,7 +48,7 @@ pub(crate) fn same_named_tools_across_modules_are_no_longer_a_conflict() {
     let cross = WorkSpec {
         context_docs: None,
         freshness: None,
-        bench: None,
+        worktree: true,
         name: "cross".to_string(),
         kind: MEETING.to_string(),
         agents: vec![

@@ -70,12 +70,9 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
   head.appendChild(ui.div('cfg-sec-title', '会话 ' + (cfg.sid || sid)));
   head.appendChild(ui.div('cfg-line', '会话类型：' + app.typeLabel(cfg.kind) +
     (cfg.flows ? '（按流程推进）' : '（没有流程，直接轮循环）')));
-  // 工作台是创建时定下的事实：只读展示名字与说明，改不了（要换请新建会话）。
-  if (cfg.bench) {
-    head.appendChild(ui.div('cfg-line', '工作台：' + (cfg.bench.name || cfg.bench.id) +
-      (cfg.bench.hint ? '——' + cfg.bench.hint : '')));
-    head.appendChild(ui.detail(sessionConfigCopy.bench));
-  }
+  // 工作树是创建时定下的事实：只读展示，改不了（要换请新建会话）。
+  head.appendChild(ui.div('cfg-line', '工作树：' + (cfg.worktree ? '独立工作树' : '共享工作树')));
+  head.appendChild(ui.detail(sessionConfigCopy.worktree));
   head.appendChild(frozen
     ? ui.detail(sessionConfigCopy.frozen)
     : ui.hint('这轮会话还没有内容：agent 名单与形态都还改得动。'));

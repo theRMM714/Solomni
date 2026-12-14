@@ -484,8 +484,6 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
             provision: Arc::clone(&provision),
             builds: Arc::clone(&builds),
             versions: Arc::clone(&versions),
-            workspace: Arc::clone(&workspace),
-            bench_policies: Arc::clone(&bench_policies),
             modules: Arc::clone(&modules),
         },
     ) {

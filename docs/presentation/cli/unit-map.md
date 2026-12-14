@@ -17,8 +17,8 @@
 | `src/presentation/cli/catalog.rs` | 命令手册的排版：把 `systools/commands.yaml`（经 `OpBook` 的 `Op`）投影成手册、实时菜单（`/` 前缀）、Tab 补全与未知命令建议（两相都算，启动相给 `--名字`，写法由参数声明派生）；不持有一份自己的命令清单；`--help --all` 的内部协议段取自命令表的 `internal` 段，手册里给出模块 / 工具门导引 |
 | `src/presentation/cli/boot.rs` | 启动相命令的执行：把操作数与命令名翻成系统维护用例的一次调用，排版回执与退出码，写操作就地确认（`Ask`：命令行用 `NeverAsk`、转录中心用终端问答）；便携维护 `setup` 的模式名在这里翻成 `SetupMode`；不解析命令表、不做业务判断 |
 | `src/presentation/cli/argv.rs` | 全局旗语的唯一解析器（含 `--no-anim` / `--no-workspace` / `--no-version-control` / `--sandbox` / `--no-sandbox`）：`--x v` 与 `--x=v` 等价、内部协议旗语原样透传、未知旗语给编辑距离建议 |
-| `src/presentation/cli/gate.rs` | 交互回合：跟读事件流、裁决卡问答、等安静与动作回显；建会话动作的入参收成 `SessionAsk`（名字 / 会话类型 / 角色 / 任务 / 执行环境策略 / 复用的工作区 id / 新建的外部根 / 新建的工作台策略），绑定与校验都在后端 |
-| `src/presentation/cli/flows.rs` | 会话流：单 agent / 代理 / 协作 / 供应商 / 模型 / 核心设置；建会话前 `prepare_session` 先按启动根查复用（`workspace_at`）、未命中问工作台策略再按围栏需求匹配选执行环境（预选第一个可用档），问卷零副作用、取消整份丢弃，提交一次 `create_session`；并提示复用 / 新建 / 落默认工作区 |
+| `src/presentation/cli/gate.rs` | 交互回合：跟读事件流、裁决卡问答、等安静与动作回显；建会话动作的入参收成 `SessionAsk`（名字 / 会话类型 / 角色 / 任务 / 执行环境策略 / 复用的工作区 id / 新建的外部根 / 是否独立工作树），绑定与校验都在后端 |
+| `src/presentation/cli/flows.rs` | 会话流：单 agent / 代理 / 协作 / 供应商 / 模型 / 核心设置；建会话前 `prepare_session` 先按启动根查复用（`workspace_at`），再按工作树开关与围栏需求匹配选执行环境（预选第一个可用档），问卷零副作用、取消整份丢弃，提交一次 `create_session`；并提示复用 / 新建 / 落默认工作区 |
 | `src/presentation/cli/term.rs` | 终端呈现：TTY 与档位判定、raw mode、启动页、全屏转录区与底部输入框、滚动状态与 resize、事件到按键的翻译（含鼠标滚轮与 Ctrl+Home/End）、非交互回退；帧渲染拆到 `src/presentation/cli/term/frame.rs` |
 | `src/presentation/cli/term/frame.rs` | 全屏输入框的帧渲染：输入框 / 菜单开窗 / 提示行 / 状态行（回看时显示滚动位置与「有新输出」）与测试用的字节级渲染 |
 | `src/presentation/cli/term/tests.rs` | 终端呈现的用例：帧的换行落点、帧高与窗口、菜单开窗、resize 记账、按键翻译与降级（`#[cfg(test)] mod tests;` 指向） |

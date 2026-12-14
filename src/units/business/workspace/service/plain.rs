@@ -1,12 +1,10 @@
-//! 目的：不版本化的工作区策略——所有 agent 直接写同一棵工作树，没有共享区分界、没有 work_* 动作。
-//! 管：`PlainPolicy`（id / 界面自称 / 能力位 / 共享区可写 / 不铺版本库目录 / 不开任何工具与钩子）；共享区可写 ⇒ 不强制文件围栏
+//! 目的：共享工作树策略——所有 agent 直接写同一棵工作树，没有共享区分界、没有 work_* 动作。
+//! 管：`PlainPolicy`（id / 能力位 / 共享区可写 / 不开任何工具与钩子）；共享区可写 ⇒ 不强制文件围栏
 //!   （`fence_requirement` 由 `shared_writable` 派生，见 `workbench::domain::policy`）：无沙箱单树直写，带围栏时共享树当可写 home，两侧都可用。
 //! 不管：树怎么摆（`workspace` 的每席组装）；版本化的那套（`versions` 的 versioned 策略）。
 //! 联动：`turn` 按 `shared_writable` 造每席的工作面；`agentloop` 装配期拿到空计划。
 
-use crate::units::business::workbench::api::{
-    BenchLayout, BenchPlan, BenchPolicy, PLAIN_POLICY, PlanRequest,
-};
+use crate::units::business::workbench::api::{BenchPlan, BenchPolicy, PLAIN_POLICY, PlanRequest};
 
 /// 目的：不版本化的工作区策略：单树直写，工具面与回合钩子都为空。
 pub struct PlainPolicy;
@@ -16,20 +14,8 @@ impl BenchPolicy for PlainPolicy {
         PLAIN_POLICY
     }
 
-    fn name(&self) -> &'static str {
-        "无版本控制"
-    }
-
-    fn hint(&self) -> &'static str {
-        "直接改文件：没有提交、回档与留档，也不产生版本历史"
-    }
-
     fn capabilities(&self) -> &'static [&'static str] {
         &[]
-    }
-
-    fn layout(&self) -> BenchLayout {
-        BenchLayout::plain()
     }
 
     fn shared_writable(&self) -> bool {
@@ -85,14 +71,6 @@ mod tests {
             policy.capabilities().is_empty(),
             "没有能力位：前端不渲染回档类按键"
         );
-        assert!(
-            !policy.layout().store,
-            "不铺版本库目录：没有 .work 就没有提交可谈"
-        );
         assert_eq!(policy.id(), PLAIN_POLICY);
-        assert!(
-            !policy.name().is_empty() && !policy.hint().is_empty(),
-            "界面照抄的名字与说明不能空"
-        );
     }
 }

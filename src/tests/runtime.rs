@@ -1592,7 +1592,7 @@ fn creating_a_proxy_without_core_default_is_refused() {
     let spec = WorkSpec {
         context_docs: None,
         freshness: None,
-        bench: None,
+        worktree: true,
         name: "no-core-proxy".to_string(),
         kind: PROXY.to_string(),
         agents: Vec::new(),

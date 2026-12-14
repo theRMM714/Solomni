@@ -75,11 +75,6 @@ function pickWorkspaceDir(onPick) {
 /* 新建工作区：工作区是一等实体（共享区 / 版本库 / 全部会话树都在它下面），
  * 所以先建工作区，再在它那一行点 + 开会话。绑了外部目录时工作区名 = 目录名（后端同一条规则，这里只做预告）。 */
 function openWorkspaceWizard() {
-  const w = { policy: '' };
-  const benchTable = state.bench_policies || { default: '', policies: [] };
-  const benchList = benchTable.policies || [];
-  if (!w.policy && benchTable.default) w.policy = benchTable.default;
-  if (benchList.length && !benchList.some((p) => p.id === w.policy)) w.policy = benchList[0].id;
   ui.openModal('新建工作区', (c) => {
     const nameIn = textInput('工作区名（必填：产品内的落盘目录名）');
     const rootIn = textInput('共享区根（可选：外部目录；留空 = 落在产品内）');
@@ -96,13 +91,9 @@ function openWorkspaceWizard() {
       const trimmed = norm.replace(/\/+$/, '');
       return trimmed.split('/').pop() || '';
     };
-    const policyGroup = doc.createElement('div');
-    policyGroup.className = 'form-col';
-    const policyHint = ui.hint(wizardCopy.workspacePolicyHint);
     const okBtn = btn('创建', 'btn btn-primary');
     const cancelBtn = btn('取消', 'btn');
     function blocked() {
-      if (!w.policy) return '先选一个工作台策略（要版本库 / 无版本控制）';
       if (rootIn.value.trim() && !derived()) return '无法从目录名得到工作区名：换一个目录';
       if (!rootIn.value.trim() && !nameIn.value.trim()) return '工作区名必填（它也是落盘目录名）';
       return '';
@@ -120,13 +111,6 @@ function openWorkspaceWizard() {
     rootIn.addEventListener('input', sync);
     pickBtn.onclick = () => pickWorkspaceDir((p) => { rootIn.value = p; sync(); });
     clearBtn.onclick = () => { rootIn.value = ''; sync(); };
-    for (const p of benchList) {
-      const rr = ui.radio(p.name || p.id, w.policy === p.id, 'wf-ws-policy', false);
-      rr.box.addEventListener('change', () => { if (rr.box.checked) w.policy = p.id; sync(); });
-      policyGroup.appendChild(rr.wrap);
-      // 每项的含义由策略自己给（界面不编、也不写死名字）。
-      if (p.hint) policyGroup.appendChild(ui.hint(p.hint));
-    }
     cancelBtn.onclick = ui.closeModal;
     okBtn.onclick = async () => {
       const why = blocked();
@@ -138,7 +122,7 @@ function openWorkspaceWizard() {
         const name = (derived() || nameIn.value).trim();
         const root = rootIn.value.trim();
         const view = await api('POST', actionUrl('create_workspace'),
-          { name, policy: w.policy, root: root || undefined, confirm: !!root });
+          { name, root: root || undefined, confirm: !!root });
         await refreshState();
         ui.closeModal();
         ui.toast('ok', '已建工作区：' + ((view && view.name) || name));
@@ -153,8 +137,6 @@ function openWorkspaceWizard() {
     };
     c.body.appendChild(field('工作区名', nameIn, wizardCopy.workspaceNew));
     c.body.appendChild(field('共享区根', rootRow));
-    c.body.appendChild(field('工作台', policyGroup));
-    c.body.appendChild(policyHint);
     const actions = doc.createElement('div');
     actions.className = 'form-actions';
     actions.appendChild(cancelBtn);
@@ -181,13 +163,9 @@ async function openWizard(wsOrDraft) {
     context_freshness: false, freshness_keep_percent: 80, context_docs: defaultDocs(), __wizardDraft: true,
   };
   w.__ws = ws;
+  if (typeof w.worktree !== 'boolean') w.worktree = true;
   // 续开的草稿可能出自名单这一格之前：缺格按登记处默认补，别让它静默变成"一份都不注入"。
   if (!Array.isArray(w.context_docs)) w.context_docs = defaultDocs();
-  // 工作台（要不要版本库）是工作区的属性：它决定围栏需求；强制要围栏的只配带围栏档，不强制的两侧都配。
-  const benchTable = state.bench_policies || { default: '', policies: [] };
-  const benchList = benchTable.policies || [];
-  const wsPolicy = benchList.find((p) => p.id === ws.policy) || null;
-  const needFence = !!(wsPolicy && wsPolicy.needs_fence);
   const fencedOf = (p) => !!(p && p.decl && (p.decl.capabilities || []).includes('fenced'));
   if (!Array.isArray(w.agents)) w.agents = [];
   // 名称与需求是**弹层里**输入框的现值（在本作用域之外）：由弹层装好后把取值钩子挂上来。
@@ -195,8 +173,8 @@ async function openWizard(wsOrDraft) {
   // 执行环境：可选项、可用性、逐项前置与"能不能补"全部来自后端（GET /api/tiers 的 policies 表）；
   // 界面按表渲染，不写死任何策略名——新增一个策略只要在组合根登记，这里不用动。
   let sandboxChoices = null;
-  try { const r = await api('GET', '/api/tiers?workspace=' + encodeURIComponent(ws.id)); sandboxChoices = (r && r.tiers) || null; } catch (e) { sandboxChoices = null; }
-  const policies = (sandboxChoices && sandboxChoices.policies) || [];
+  try { const r = await api('GET', '/api/tiers?workspace=' + encodeURIComponent(ws.id) + '&worktree=' + (w.worktree ? 1 : 0)); sandboxChoices = (r && r.tiers) || null; } catch (e) { sandboxChoices = null; }
+  let policies = (sandboxChoices && sandboxChoices.policies) || [];
   if (typeof w.sandbox !== 'string') w.sandbox = '';
   if (!w.sandboxParams || typeof w.sandboxParams !== 'object') w.sandboxParams = {};
   const policyNow = () => policies.find((p) => p.decl && p.decl.id === w.sandbox) || null;
@@ -219,6 +197,7 @@ async function openWizard(wsOrDraft) {
     const pick = policies.find((p) => p.available);
     if (pick) { w.sandbox = pick.decl.id; w.sandboxParams = {}; }
   }
+  const policyInputs = new Map();
   for (const p of policies) {
     const usable = p.available;
     const rr = ui.radio(p.decl.name || p.decl.id, w.sandbox === p.decl.id, 'wf-sandbox', !usable);
@@ -229,12 +208,32 @@ async function openWizard(wsOrDraft) {
       // 创建按钮的可用性取决于“是否选了执行环境”，换档必须立刻重算。
       if (createRefresh) createRefresh();
     });
+    policyInputs.set(p.decl.id, rr.box);
     sandboxGroup.appendChild(rr.wrap);
     // 每个策略的说明由它自己的声明给（界面不编、也不写死名字）。
     if (p.decl.hint) sandboxGroup.appendChild(ui.hint(p.decl.hint));
   }
-  if (benchList.length) {
-    sandboxGroup.appendChild(ui.hint(needFence ? wizardCopy.sandboxNeedFence : wizardCopy.sandboxNoFence));
+  // 工作树开关会改变围栏需求：先重取一次候选表，再刷新各档的可用性与选中项。
+  async function refreshTiers() {
+    try {
+      const r = await api('GET', '/api/tiers?workspace=' + encodeURIComponent(ws.id) + '&worktree=' + (w.worktree ? 1 : 0));
+      sandboxChoices = (r && r.tiers) || null;
+    } catch (e) {
+      sandboxChoices = null;
+    }
+    policies = (sandboxChoices && sandboxChoices.policies) || [];
+    for (const p of policies) {
+      const box = policyInputs.get(p.decl.id);
+      if (box) box.disabled = !p.available;
+    }
+    const cur = policyNow();
+    if (w.sandbox && (!cur || !cur.available)) {
+      const pick = policies.find((p) => p.available);
+      w.sandbox = pick ? pick.decl.id : '';
+      w.sandboxParams = {};
+      for (const [id, box] of policyInputs) box.checked = id === w.sandbox;
+      renderSandbox();
+    }
   }
   sandboxField.appendChild(sandboxLabel); sandboxField.appendChild(sandboxGroup);
   sandboxField.appendChild(sandboxDesc);
@@ -375,14 +374,17 @@ async function openWizard(wsOrDraft) {
     const wsName = doc.createElement('div');
     wsName.className = 'wf-static';
     wsName.textContent = ws.name + (ws.root ? '（共享区：' + ws.root + '）' : '（共享区：产品内）');
-    const wsHint = ui.hint(wsPolicy
-      ? '工作台：' + (wsPolicy.name || wsPolicy.id) + '（' + (needFence
-        ? '要版本库，必须用带文件围栏的执行环境' : '无版本控制，共享树当可写工作树，无沙箱与带围栏都能用') + '）'
-      : '这个工作区的策略不在登记表里：先登记这个策略，或删掉工作区重建。');
+    const wsHint = ui.hint('工作区恒有版本库；是否独立工作树由这条会话自己决定。');
     const workspaceWrap = doc.createElement('div');
     workspaceWrap.appendChild(wsName);
     workspaceWrap.appendChild(wsHint);
     ui.attachHelp(workspaceWrap, wizardCopy.workspace);
+    const worktreeBox = checkbox('独立工作树', !!w.worktree, wizardCopy.worktree.lead);
+    worktreeBox.box.addEventListener('change', () => {
+      w.worktree = !!worktreeBox.box.checked;
+      refreshTiers().then(() => { if (createRefresh) createRefresh(); });
+    });
+    const worktreeField = field('工作树', worktreeBox.wrap, wizardCopy.worktree);
     const fencedNow = () => fencedOf(policyNow());
     // 会话类型是可扩展的数据：选项、名字与差别都来自后端（app.typeOf），这里不复制一份类型知识。
     const types = state.types || [];
@@ -419,6 +421,9 @@ async function openWizard(wsOrDraft) {
       const curSandbox = policyNow();
       if (!curSandbox || !curSandbox.available) {
         return (curSandbox && curSandbox.refusal) || '这个执行环境对当前工作区不可用：换一档，或改建一个策略匹配的工作区';
+      }
+      if (w.worktree && !fencedNow()) {
+        return '独立工作树需要带文件围栏的执行环境：换一档，或取消独立工作树';
       }
       if (!state.models.length) {
         return '未登记任何模型，不能创建会话：先到「设置 → 模型与核心默认」登记供应商与模型';
@@ -695,7 +700,7 @@ async function openWizard(wsOrDraft) {
       const t = typeNow() || {};
       if (!t.roster) {
         // 决定权交给核心的类型：没有名单、没有需求——选这个类型就是授予全权（档位由上面的选择显式落盘）。
-        const proxyBody = { name, kind: w.kind, agents: [], sandbox: sandboxDecl, permission: w.permission || 'offline' };
+        const proxyBody = { name, kind: w.kind, agents: [], sandbox: sandboxDecl, permission: w.permission || 'offline', worktree: !!w.worktree };
         proxyBody.context_freshness = !!w.context_freshness;
         proxyBody.freshness_keep_percent = keepNow();
         proxyBody.context_docs = (w.context_docs || []).slice();
@@ -730,8 +735,8 @@ async function openWizard(wsOrDraft) {
       }
       const names = agents.map((a) => a.name);
       const dup = names.filter((n, i) => names.indexOf(n) !== i)[0];
-      // 工作台不再进请求：它是工作区的属性（后端也只认工作区那一条），会话只带工作区 id。
-      const body = { name, kind: w.kind, agents, sandbox: sandboxDecl, permission: w.permission || 'offline' };
+      // 工作树是会话属性：请求里带这条会话的开关；工作区只带 id。
+      const body = { name, kind: w.kind, agents, sandbox: sandboxDecl, permission: w.permission || 'offline', worktree: !!w.worktree };
       body.context_freshness = !!w.context_freshness;
       body.freshness_keep_percent = keepNow();
       body.context_docs = (w.context_docs || []).slice();
@@ -748,6 +753,7 @@ async function openWizard(wsOrDraft) {
     };
 
     c.body.appendChild(field('工作区', workspaceWrap, wizardCopy.workspace));
+    c.body.appendChild(worktreeField);
     c.body.appendChild(field('会话名', nameIn));
     c.body.appendChild(field('会话类型', typeSel));
     c.body.appendChild(typeHint);

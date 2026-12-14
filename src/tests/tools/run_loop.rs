@@ -7,7 +7,6 @@ use super::super::builders::*;
 use super::super::prelude::*;
 use crate::units::business::agentloop::api::{Planned, decode_freeform, run_batch};
 use crate::units::business::session_model::api::SINGLE;
-use crate::units::business::workbench::api::BenchLayout;
 #[test]
 pub(crate) fn tool_loop_rejects_undeclared_tool() {
     let runner = Arc::new(RecordingRunner {
@@ -741,8 +740,7 @@ pub(crate) fn read_in_the_same_batch_does_not_authorize_write() {
         Arc::new(InMemoryWorkspace::new()),
         Arc::new(InMemoryWorkStore::new()),
     );
-    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
-        .unwrap();
+    ws.ensure_layout("w", &["a".to_string()]).unwrap();
     ws.work_commit_user("w", "base.md", b"base\n", 1, 0)
         .unwrap();
     let write = || ToolCall {

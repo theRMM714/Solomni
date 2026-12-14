@@ -702,9 +702,9 @@ pub(crate) fn a_plain_session_has_no_version_library_to_rewind() {
         Arc::clone(&hist),
         Arc::new(InMemorySysIo::new()),
     );
-    // 策略是工作区的属性：建会话时选 plain，这条工作区就没有版本库。
+    // 共享工作树会话没有独立工作树；回档三模式不成立。
     let mut w = work("w", SINGLE, &["a"]);
-    w.bench = Some(crate::units::business::workbench::api::PLAIN_POLICY.to_string());
+    w.worktree = false;
     // 这条用无沙箱跑 plain（单树直写）；plain 也允许带围栏，那时共享树当可写 home（见 workspace/bench 测试）。
     w.sandbox = crate::tests::builders::none_decl();
     let sid = core.create_work(w).unwrap().sid;
@@ -727,8 +727,7 @@ pub(crate) fn a_plain_session_has_no_version_library_to_rewind() {
         crate::units::business::lifecycle::api::RewindTarget::Archive(1),
     )
     .expect_err("没有版本库就不该能留档");
-    assert!(err.contains("没有版本库"), "{err}");
-    assert!(err.contains("plain"), "{err}");
+    assert!(err.contains("没有独立工作树"), "{err}");
 }
 
 #[test]

@@ -706,76 +706,6 @@ mod tests {
         let system = crate::tests::boot::Fake::default();
         term::feed_answers(vec![
             term::Answer::Line("你好".to_string()),
-            term::Answer::Line(String::new()),
-            term::Answer::Interrupt,
-            term::Answer::Line("/exit".to_string()),
-        ]);
-        let (exit, lines) = term::capture(|| {
-            run(
-                faces,
-                49181,
-                true,
-                false,
-                Startup::default(),
-                false,
-                None,
-                &system,
-            )
-        });
-        assert!(matches!(exit, CliExit::Exit));
-        assert!(
-            lines.iter().any(|l| l.contains("按 ↑ 可找回")),
-            "取消建会话要说明那句话还在：{lines:?}"
-        );
-        assert!(
-            !lines.iter().any(|l| l.contains("用户选定了代理形态")),
-            "取消就不建会话：{lines:?}"
-        );
-        drop(handle);
-    }
-    /// 目的：工作台策略可按 id 就地选（plain），执行环境按该策略过滤后预选第一个可用档（none），空行接受预选。
-    #[test]
-    fn picking_plain_workbench_preselects_the_unfenced_sandbox() {
-        let (handle, faces) = crate::tests::ops_with(vec![], vec![]);
-        let system = crate::tests::boot::Fake::default();
-        term::feed_answers(vec![
-            term::Answer::Line("你好".to_string()),
-            term::Answer::Line("plain".to_string()),
-            term::Answer::Line(String::new()),
-            term::Answer::Interrupt,
-            term::Answer::Line("/exit".to_string()),
-        ]);
-        let (exit, lines) = term::capture(|| {
-            run(
-                faces,
-                49181,
-                true,
-                false,
-                Startup::default(),
-                false,
-                None,
-                &system,
-            )
-        });
-        assert!(matches!(exit, CliExit::Exit));
-        assert!(
-            lines.iter().any(|l| l.contains("新建工作区要选工作台策略")),
-            "无旗标时要问工作台策略：{lines:?}"
-        );
-        assert!(
-            lines.iter().any(|l| l.contains("用户选定了代理形态")),
-            "选完策略与执行环境才建会话：{lines:?}"
-        );
-        drop(handle);
-    }
-
-    /// 目的：工作台策略问卷取消（Ctrl+C）整份丢弃——不建会话、不吞掉刚输入的那句话。
-    #[test]
-    fn cancelling_the_workbench_strategy_keeps_the_typed_line() {
-        let (handle, faces) = crate::tests::ops_with(vec![], vec![]);
-        let system = crate::tests::boot::Fake::default();
-        term::feed_answers(vec![
-            term::Answer::Line("你好".to_string()),
             term::Answer::Interrupt,
             term::Answer::Line("/exit".to_string()),
         ]);
@@ -945,14 +875,7 @@ mod tests {
         assert_eq!(code, 0);
         assert!(faces.work.workspaces().expect("列工作区").is_empty());
 
-        let (code, lines) = run(&[
-            "workspace",
-            "create",
-            "--name",
-            "w-one",
-            "--policy",
-            "versioned",
-        ]);
+        let (code, lines) = run(&["workspace", "create", "--name", "w-one"]);
         assert_eq!(code, 0, "{lines:?}");
         let ws = faces.work.workspaces().expect("列工作区");
         assert_eq!(ws.len(), 1);

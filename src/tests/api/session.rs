@@ -298,7 +298,7 @@ fn single_mode_merges_multiple_agents_into_one_transient() {
         .create_work(WorkSpec {
             context_docs: None,
             freshness: None,
-            bench: None,
+            worktree: true,
             name: "组合".to_string(),
             kind: SINGLE.to_string(),
             agents: picked,
@@ -640,13 +640,12 @@ fn create_session_and_config_carry_chara_as_a_snapshot() {
 /// 为什么：多会话共用一个工作区时，删除一个会话不能回收别人用的授权；回收的单位是工作区。
 #[test]
 fn create_workspace_action_lands_one_place_and_sessions_join_it() {
-    use crate::units::business::workbench::api::VERSIONED_POLICY;
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     let done = faces
         .actions
         .act(ActionCall {
             id: "create_workspace".to_string(),
-            args: serde_json::json!({ "name": "ws-one", "policy": VERSIONED_POLICY }),
+            args: serde_json::json!({ "name": "ws-one" }),
             caller: Caller::User,
             out: Output::Final,
         })
@@ -656,7 +655,6 @@ fn create_workspace_action_lands_one_place_and_sessions_join_it() {
     };
     assert_eq!(v["id"], "ws-one");
     assert_eq!(v["name"], "ws-one");
-    assert_eq!(v["policy"], VERSIONED_POLICY);
     assert_eq!(
         v["trees"].as_array().map(|t| t.len()),
         Some(0),
@@ -742,7 +740,8 @@ fn quick_start_with_root_names_workspace_after_directory_and_reuses_it() {
                     "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
                     "sandbox": {"policy": "none", "acknowledge": true},
                     "root": root,
-                    "confirm": true
+                    "confirm": true,
+                    "worktree": false
                 }),
                 caller: Caller::User,
                 out: Output::Final,
@@ -801,6 +800,7 @@ fn rename_and_rebind_workspace_actions_keep_session_bindings() {
             "kind": "single",
             "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
             "sandbox": {"policy": "none", "acknowledge": true},
+            "worktree": false,
             "root": old.to_string_lossy(),
             "confirm": true
         }),
@@ -880,13 +880,12 @@ fn rename_and_rebind_workspace_actions_keep_session_bindings() {
 /// 为什么：回收的单位是工作区——删一个会话不能动别人共用的授权，删工作区才是「这块地不要了」。
 #[test]
 fn delete_workspace_takes_its_trees_and_sessions_with_it() {
-    use crate::units::business::workbench::api::VERSIONED_POLICY;
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     faces
         .actions
         .act(ActionCall {
             id: "create_workspace".to_string(),
-            args: serde_json::json!({ "name": "ws-del", "policy": VERSIONED_POLICY }),
+            args: serde_json::json!({ "name": "ws-del" }),
             caller: Caller::User,
             out: Output::Final,
         })
@@ -953,13 +952,12 @@ fn delete_workspace_takes_its_trees_and_sessions_with_it() {
 /// 目的：删掉最后一棵会话树不回收工作区——空工作区留在清单里；删除工作区只走显式动作。
 #[test]
 fn deleting_the_last_session_keeps_the_workspace() {
-    use crate::units::business::workbench::api::VERSIONED_POLICY;
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     faces
         .actions
         .act(ActionCall {
             id: "create_workspace".to_string(),
-            args: serde_json::json!({ "name": "ws-keep", "policy": VERSIONED_POLICY }),
+            args: serde_json::json!({ "name": "ws-keep" }),
             caller: Caller::User,
             out: Output::Final,
         })
@@ -1006,7 +1004,6 @@ fn deleting_the_last_session_keeps_the_workspace() {
 /// 目的：绑定外部根必须先拿到用户的显式信任确认（confirm=true）：没有确认一律拒绝，带确认才落工作区。
 #[test]
 fn binding_an_external_root_needs_a_trust_confirmation() {
-    use crate::units::business::workbench::api::VERSIONED_POLICY;
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     // 判据发生在解析根之前：不存在的根也会先被信任门拒绝，这里只验"没确认就不许绑"。
     let root = "unregistered-external-root";
@@ -1017,7 +1014,6 @@ fn binding_an_external_root_needs_a_trust_confirmation() {
             id: "create_workspace".to_string(),
             args: serde_json::json!({
                 "name": "ws-trust",
-                "policy": VERSIONED_POLICY,
                 "root": root
             }),
             caller: Caller::User,
@@ -1044,59 +1040,6 @@ fn binding_an_external_root_needs_a_trust_confirmation() {
     assert!(err.contains("显式确认"), "{err}");
 
     // 带确认的正面路径由 quick_start_with_root_names_workspace_after_directory_and_reuses_it 覆盖。
-}
-
-/// 目的：plain（不版本化）工作区的 work 系列一律拒绝：提交历史、回滚都不成立，且不接受"空历史"这种假回执。
-#[test]
-fn plain_workspace_has_no_work_history() {
-    use crate::units::business::workbench::api::PLAIN_POLICY;
-    let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
-    faces
-        .actions
-        .act(ActionCall {
-            id: "create_workspace".to_string(),
-            args: serde_json::json!({ "name": "ws-plain", "policy": PLAIN_POLICY }),
-            caller: Caller::User,
-            out: Output::Final,
-        })
-        .expect("建 plain 工作区");
-    faces
-        .actions
-        .act(ActionCall {
-            id: "create_session".to_string(),
-            args: serde_json::json!({
-                "name": "p-one",
-                "kind": "single",
-                "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
-                "sandbox": {"policy": "none", "acknowledge": true},
-                "workspace": "ws-plain"
-            }),
-            caller: Caller::User,
-            out: Output::Final,
-        })
-        .expect("在 plain 工作区里开会话");
-
-    let err = faces
-        .work
-        .work_log("p-one", 10, None)
-        .expect_err("plain 没有提交历史");
-    assert!(err.contains("没有版本库"), "{err}");
-    assert!(err.contains(PLAIN_POLICY), "{err}");
-
-    let err = faces
-        .actions
-        .act(ActionCall {
-            id: "restore_work_commit".to_string(),
-            args: serde_json::json!({
-                "session_id": "p-one",
-                "commit": 1,
-                "expect_head": 0
-            }),
-            caller: Caller::User,
-            out: Output::Final,
-        })
-        .expect_err("plain 不能回滚共享区");
-    assert!(err.contains("没有版本库"), "{err}");
 }
 
 #[test]
@@ -1206,6 +1149,7 @@ fn set_permission_profile_requires_a_policy_that_can_reach_the_network() {
     let handle = spawn(vec![module_of("a")], Vec::new());
     let faces = Faces::from_handle(&handle);
     let mut spec = single_work("w-guard", &["a"]);
+    spec.worktree = false;
     spec.sandbox = crate::units::business::sandbox::api::SandboxDecl {
         policy: crate::units::business::sandbox::api::NONE_POLICY.to_string(),
         pins: Default::default(),

@@ -1,13 +1,11 @@
 //! 目的：工作台策略的契约——一席的工具、执行者、写入门禁与回合钩子由策略给出，会话只持策略引用。
-//! 管：`BenchPolicy`（一个策略怎么开一席、在界面上怎么自称）、`BenchPolicies`（有哪些策略）、
-//!   `BenchLayout`（这一局铺不铺版本库目录）、`BenchPlan`（开出来的东西）、`BenchDriver`（版本化那类策略在回合边界要做的四件事）。
+//! 管：`BenchPolicy`（一个策略怎么开一席）、`BenchPolicies`（按 id 取策略）、
+//!   `BenchPlan`（开出来的东西）、`BenchDriver`（版本化那类策略在回合边界要做的两件事）。
 //! 不管：实现（`workspace` 的 versioned 与 plain）；组合根接哪几个；布局怎么落盘。
 //! 联动：`agentloop` 装配期调 `plan`、执行期调驱动；`turn` 注入策略表；视图按 `capabilities` 渲染。
 
 use std::path::PathBuf;
 use std::sync::Arc;
-
-use serde::Serialize;
 
 use crate::units::pure::exec_model::api::ToolHandler;
 
@@ -18,6 +16,15 @@ use crate::units::business::workbench::domain::observed::ObservationFact;
 pub const VERSIONED_POLICY: &str = "versioned";
 /// 目的：不版本化的策略 id。
 pub const PLAIN_POLICY: &str = "plain";
+
+/// 目的：会话工作树开关临时映射到现有工具面策略（阶段 2b 移除策略后删掉）。
+pub fn policy_for_worktree(worktree: bool) -> &'static str {
+    if worktree {
+        VERSIONED_POLICY
+    } else {
+        PLAIN_POLICY
+    }
+}
 
 /// 目的：版本化能力的名字——视图按它决定要不要渲染回档 / 留档类按键。
 pub const VERSIONS_CAP: &str = "versions";
@@ -97,26 +104,6 @@ pub trait BenchDriver: Send + Sync {
     }
 }
 
-/// 目的：铺局的形状——由策略给出，工作区只管照做（布局不自己猜这一局要不要版本库）。
-/// 约束：会话创建时按**本会话策略**传一次；子会话沿父会话继承同一形状，整棵树只有一个版本库目录。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BenchLayout {
-    /// 目的：要不要版本库目录（`.work` 与其过滤种子）——只有版本化策略要。
-    /// 约束：false 时工作区不建这个目录，检索面读不到过滤规则即退回种子名单。
-    pub store: bool,
-}
-
-impl BenchLayout {
-    /// 目的：版本化那种铺法：带上版本库目录与过滤种子。
-    pub const fn store() -> Self {
-        Self { store: true }
-    }
-    /// 目的：不版本化那种铺法：只有会话目录、work/ 与各 agent 沙箱。
-    pub const fn plain() -> Self {
-        Self { store: false }
-    }
-}
-
 /// 目的：围栏之下共享主副本的访问面——版本化只读（写经 `work_commit` 进主副本），单树直写时共享树本身就是可写工作树。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SharedAccess {
@@ -147,38 +134,10 @@ impl FenceRequirement {
     }
 }
 
-/// 目的：创建界面上的一个工作台选项（名字与说明由策略自述，前端照抄，不另抄一份）。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct BenchChoice {
-    /// 目的：策略 id（提交创建时原样带回）。
-    pub id: String,
-    /// 目的：界面显示名。
-    pub name: String,
-    /// 目的：一句说明：给什么、代价是什么。
-    pub hint: String,
-    /// 目的：这个工作台是不是**强制**要文件围栏（值由策略的 `fence_requirement().required` 派生）。
-    /// 约束：不强制（plain）时带围栏与无沙箱都可用；可用性由后端按需求×能力判（`bench_fence_refusal`），
-    ///   前端只用这个字段选提示文案，不再拿它过滤选项。
-    pub needs_fence: bool,
-}
-
-/// 目的：创建界面要的工作台清单：缺省 id + 全部选项（登记顺序＝界面顺序）。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct BenchChoices {
-    /// 目的：创建界面预选哪一个（登记表里第一个需求被带围栏侧满足的策略）。
-    /// 约束：预选与创建链路同取 `default_for`；真正落盘的缺省由创建链路解析。
-    pub default: String,
-    /// 目的：可选项。
-    pub policies: Vec<BenchChoice>,
-}
 /// 目的：一个工作台策略：id、它在界面上怎么自称、它声明的能力位、以及怎么开一席。
 pub trait BenchPolicy: Send + Sync {
     /// 目的：策略 id（会话声明里存的就是它）。
     fn id(&self) -> &'static str;
-    /// 目的：界面上的显示名（创建向导与配置页照抄，免得前端再抄一份策略名）。
-    fn name(&self) -> &'static str;
-    /// 目的：一句说明：这个工作台给什么、代价是什么（同样由界面照抄）。
-    fn hint(&self) -> &'static str;
     /// 目的：这个工作台对执行环境围栏的结构化需求（要不要围栏 + 围栏下共享区访问面）。
     /// 约束：默认由 `shared_writable` 派生——共享区可写 ⇒ 不强制围栏、围栏下共享树当可写 home；
     ///   共享区只读 ⇒ 强制围栏、围栏下共享主副本只读。实现可覆盖以表达别的组合，两个内置策略用派生默认。
@@ -197,8 +156,6 @@ pub trait BenchPolicy: Send + Sync {
     }
     /// 目的：这个策略提供的能力位（视图据此渲染回档 / 留档类按键）。
     fn capabilities(&self) -> &'static [&'static str];
-    /// 目的：铺局形状——创建会话时交给工作区（要不要版本库目录）。
-    fn layout(&self) -> BenchLayout;
     /// 目的：这个策略是不是把共享区当可写工作树（不版本化时是单树直写）。
     fn shared_writable(&self) -> bool;
     /// 目的：外部工作区首次启用时的初始导入（只有版本化策略有这一步；不版本化是空操作）。
@@ -215,43 +172,6 @@ pub trait BenchPolicy: Send + Sync {
 pub trait BenchPolicies: Send + Sync {
     /// 目的：按 id 取策略；没有 = None（调用方如实报「没有这个工作区策略」）。
     fn get(&self, id: &str) -> Option<Arc<dyn BenchPolicy>>;
-    /// 目的：登记表本身（登记顺序＝界面顺序）。
-    /// 约束：创建界面照着它渲染选项，可选值只在这里有权威。
-    fn list(&self) -> Vec<Arc<dyn BenchPolicy>>;
-    /// 目的：没自选工作台时的缺省——登记表里第一个**需求被本侧满足**的策略。
-    /// 约束：创建链路与界面预选共用这一条；没有什么合适项时返回 `None`（由调用方如实报错或留空）。
-    fn default_for(&self, fenced: bool) -> Option<Arc<dyn BenchPolicy>> {
-        self.list()
-            .into_iter()
-            .find(|p| p.fence_requirement().satisfied_by(fenced))
-    }
-    /// 目的：按 id 取这一局的铺法（铺局只问策略，不在调用点猜）。
-    /// 约束：id 没登记时按版本化铺——既有会话的版本库目录不该因为一次登记缺失被抹掉。
-    fn layout(&self, id: &str) -> BenchLayout {
-        self.get(id)
-            .map(|p| p.layout())
-            .unwrap_or_else(BenchLayout::store)
-    }
-    /// 目的：创建界面要的清单：预选 id（带围栏会话的缺省）+ 全部选项。
-    /// 约束：预选与创建链路同取 `default_for`；没有什么合适项时留空，界面取第一个选项。
-    fn choices(&self) -> BenchChoices {
-        let list = self.list();
-        BenchChoices {
-            default: self
-                .default_for(true)
-                .map(|p| p.id().to_string())
-                .unwrap_or_default(),
-            policies: list
-                .iter()
-                .map(|p| BenchChoice {
-                    id: p.id().to_string(),
-                    name: p.name().to_string(),
-                    hint: p.hint().to_string(),
-                    needs_fence: p.fence_requirement().required,
-                })
-                .collect(),
-        }
-    }
 }
 
 /// 目的：一张按 id 取的策略表——组合根把哪几个策略接进来由它决定，会话只按 id 取。
@@ -270,10 +190,6 @@ impl Policies {
 impl BenchPolicies for Policies {
     fn get(&self, id: &str) -> Option<Arc<dyn BenchPolicy>> {
         self.list.iter().find(|p| p.id() == id).cloned()
-    }
-
-    fn list(&self) -> Vec<Arc<dyn BenchPolicy>> {
-        self.list.clone()
     }
 }
 
@@ -297,20 +213,8 @@ mod tests {
             "one"
         }
 
-        fn name(&self) -> &'static str {
-            "一个"
-        }
-
-        fn hint(&self) -> &'static str {
-            "测试用"
-        }
-
         fn capabilities(&self) -> &'static [&'static str] {
             &[]
-        }
-
-        fn layout(&self) -> BenchLayout {
-            BenchLayout::store()
         }
 
         /// 目的：交一个**强制围栏**的策略（共享区只读）：需求由 `shared_writable` 派生。
@@ -326,93 +230,7 @@ mod tests {
         }
     }
 
-    /// 目的：共享区可写的策略不强制围栏：带围栏与无沙箱两侧都能取它做缺省（plain×fence 合法）。
-    #[test]
-    fn a_shared_writable_policy_does_not_require_a_fence() {
-        struct SingleTree;
-        impl BenchPolicy for SingleTree {
-            fn id(&self) -> &'static str {
-                "single-tree"
-            }
-            fn name(&self) -> &'static str {
-                "单树"
-            }
-            fn hint(&self) -> &'static str {
-                "测试用"
-            }
-            fn capabilities(&self) -> &'static [&'static str] {
-                &[]
-            }
-            fn layout(&self) -> BenchLayout {
-                BenchLayout::plain()
-            }
-            fn shared_writable(&self) -> bool {
-                true
-            }
-            fn plan(&self, _req: &PlanRequest<'_>) -> Result<BenchPlan, String> {
-                Ok(BenchPlan::default())
-            }
-        }
-        let policy = SingleTree;
-        assert!(policy.shared_writable());
-        let req = policy.fence_requirement();
-        assert!(!req.required, "共享区可写就不强制要围栏");
-        assert_eq!(
-            req.shared,
-            SharedAccess::Writable,
-            "围栏下共享树当可写 home"
-        );
-        assert!(req.satisfied_by(false), "无沙箱满足不强制围栏的需求");
-        assert!(
-            req.satisfied_by(true),
-            "带围栏也满足：不强制围栏的工作台两侧都成立"
-        );
-        let table = Policies::new(vec![std::sync::Arc::new(SingleTree)]);
-        assert_eq!(
-            table.default_for(false).map(|p| p.id().to_string()),
-            Some("single-tree".to_string()),
-            "无沙箱会话取登记表里第一个需求被满足的策略"
-        );
-        assert_eq!(
-            table.default_for(true).map(|p| p.id().to_string()),
-            Some("single-tree".to_string()),
-            "带围栏会话也取它：不强制围栏的工作台不被围栏侧排除"
-        );
-    }
-
-    /// 目的：创建界面要的清单与策略表同源：预选 = 带围栏会话的缺省，选项自带名字与说明；
-    ///   未登记的 id 铺局退回版本化（既有会话的版本库目录不该因为一次登记缺失被抹掉）。
-    #[test]
-    fn the_table_reports_choices_and_falls_back_to_the_versioned_layout() {
-        let table = Policies::new(vec![std::sync::Arc::new(OneTool)]);
-        let choices = table.choices();
-        assert_eq!(choices.default, "one");
-        assert_eq!(
-            table.default_for(true).map(|p| p.id().to_string()),
-            Some("one".to_string()),
-            "有围栏时取登记表里第一个带围栏要求的策略"
-        );
-        assert!(
-            table.default_for(false).is_none(),
-            "没有无围栏策略时如实没有缺省"
-        );
-        assert_eq!(
-            choices.policies,
-            vec![BenchChoice {
-                id: "one".to_string(),
-                name: "一个".to_string(),
-                hint: "测试用".to_string(),
-                needs_fence: true,
-            }]
-        );
-        assert_eq!(
-            table.layout("nope"),
-            BenchLayout::store(),
-            "登记缺失时按版本化铺"
-        );
-    }
-
-    /// 目的：新增一种工作区不需要改 session / tools / agentloop——只要实现端口并登记进策略表。
+    /// 目的：策略表按 id 取到策略，未登记的 id 如实没有；共享区可写性派生围栏需求。
     #[test]
     fn any_policy_that_implements_the_port_is_visible_by_its_id() {
         let table: std::sync::Arc<dyn BenchPolicies> =
@@ -424,16 +242,6 @@ mod tests {
             policy.fence_requirement().required,
             "需求由共享区可写性派生"
         );
-        let abilities: Vec<String> = Vec::new();
-        let params = serde_json::Value::Null;
-        let plan = policy
-            .plan(&PlanRequest {
-                bench: None,
-                abilities: &abilities,
-                params: &params,
-            })
-            .expect("新策略交名单");
-        assert_eq!(plan.tools, vec!["one.ping".to_string()]);
         assert!(table.get("nope").is_none());
     }
 }

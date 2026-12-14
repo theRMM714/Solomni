@@ -43,8 +43,7 @@ impl Work {
         self.workspace.shared_root(workspace)
     }
 
-    /// 目的：一个工作区记录翻成界面要的样子——策略名查登记表，树清单就是目录本身。
-    /// 约束：空策略名表示登记表里没有这个 id（界面照实显示空的策列，不冒充某个策略）。
+    /// 目的：一个工作区记录翻成界面要的样子——树清单就是目录本身。
     pub(crate) fn workspace_view(
         &self,
         top: &crate::units::business::workspace::api::WorkspaceTop,
@@ -53,12 +52,6 @@ impl Work {
             root: top.root.as_ref().map(|r| r.display().to_string()),
             id: top.id.clone(),
             name: top.name.clone(),
-            policy: top.policy.clone(),
-            policy_label: self
-                .bench_policies
-                .get(&top.policy)
-                .map(|p| p.name().to_string())
-                .unwrap_or_default(),
             trees: self.workspace.trees(&top.id).unwrap_or_default(),
             created_at: top.created_at,
             root_missing: self.workspace.root_missing(&top.id),
@@ -91,11 +84,6 @@ impl Work {
                 }
             })
             .collect()
-    }
-
-    /// 目的：工作台选择表：缺省与全部可选项都由策略自述（界面不另抄一份策略名）。
-    pub(crate) fn bench_choices(&self) -> crate::units::business::workbench::api::BenchChoices {
-        self.bench_policies.choices()
     }
 
     /// 目的：上下文「继续」是否该出现——判据只在后端（前端不按末条/类型猜）。
@@ -273,25 +261,19 @@ impl Work {
                         note: String::new(),
                     },
                 };
-                // 能力位来自**工作区**的工作台策略：不版本化的工作区一个都不给，界面据此不渲染回档 / 留档。
+                // 工作树开关来自这条会话自己的 meta：不独立工作树的会话不给版本入口。
                 let workspace_id = self
                     .history
                     .meta(&sid)
                     .map(|m| m.workspace.id.clone())
                     .or_else(|_| entry.and_then(|h| h.workspace.clone()).ok_or(()))
                     .unwrap_or_default();
-                // 工作区的名字 / 策略 / 外部根都来自**工作区记录**（一次取全，条目里不重复问）。
+                // 工作区的名字 / 外部根都来自**工作区记录**（一次取全，条目里不重复问）。
                 let top = self.workspace.top(&workspace_id).ok();
                 let workspace_name = top
                     .as_ref()
                     .map(|t| t.name.clone())
                     .unwrap_or_else(|| workspace_id.clone());
-                let workspace_policy = top.as_ref().map(|t| t.policy.clone()).unwrap_or_default();
-                let workspace_policy_label = self
-                    .bench_policies
-                    .get(&workspace_policy)
-                    .map(|p| p.name().to_string())
-                    .unwrap_or_default();
                 let workspace_root = top
                     .as_ref()
                     .and_then(|t| t.root.as_ref())
@@ -299,9 +281,12 @@ impl Work {
                 // 记录里说"工作区已不在"，或者记录根本读不到（工作区被删）：都按"不存在"标红。
                 let workspace_missing = entry.map(|h| h.workspace_missing).unwrap_or(false)
                     || (!workspace_id.is_empty() && top.is_none());
+                let worktree = self.history.meta(&sid).map(|m| m.worktree).unwrap_or(true);
                 let capabilities: Vec<String> = self
                     .bench_policies
-                    .get(&workspace_policy)
+                    .get(crate::units::business::workbench::api::policy_for_worktree(
+                        worktree,
+                    ))
                     .map(|p| p.capabilities().iter().map(|s| s.to_string()).collect())
                     .unwrap_or_default();
                 SessionView {
@@ -332,8 +317,7 @@ impl Work {
                     shell,
                     workspace_id,
                     workspace_name,
-                    workspace_policy,
-                    workspace_policy_label,
+                    worktree,
                     workspace_root,
                     workspace_missing,
                     capabilities,
@@ -437,13 +421,13 @@ impl Work {
     /// 目的：work 系列的共享前提——这条会话所在工作区要有版本库；plain 一律拒绝（不读也不写版本库）。
     fn versioned_work_root(&self, sid: &str) -> Result<String, String> {
         let meta = self.history.meta(sid)?;
-        let policy = self.workspace.policy(&meta.workspace.id)?;
+        let policy = crate::units::business::workbench::api::policy_for_worktree(meta.worktree);
         if !crate::units::business::workbench::api::supports_versions(
             self.bench_policies.as_ref(),
-            &policy,
+            policy,
         ) {
             return Err(format!(
-                "这个工作区没有版本库（工作台策略 {}）：提交历史与回滚都不成立；共享区直接改文件即可",
+                "这个会话没有独立工作树（{}）：提交历史与版本动作不成立；共享区直接改文件即可",
                 policy
             ));
         }

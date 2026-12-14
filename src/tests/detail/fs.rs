@@ -40,6 +40,7 @@ fn meta(name: &str) -> SessionMeta {
         delegation: None,
         thinking: None,
         run: crate::units::business::session_model::api::RunState::Active,
+        worktree: true,
         workspace: versioned_workspace(),
     }
 }
@@ -51,7 +52,6 @@ fn fs_workspace_builds_the_real_layout_and_lists_only_files() {
     let top = crate::units::business::workspace::domain::entity::WorkspaceTop {
         id: "w".to_string(),
         name: "w".to_string(),
-        policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
         root: None,
         root_locus: None,
         created_at: 0,
@@ -125,7 +125,6 @@ fn fs_workspace_reports_usage_by_area() {
     let top = crate::units::business::workspace::domain::entity::WorkspaceTop {
         id: "w".to_string(),
         name: "w".to_string(),
-        policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
         root: None,
         root_locus: None,
         created_at: 0,
@@ -822,7 +821,6 @@ fn fs_workspace_prepare_seeds_workignore_once() {
     let top = crate::units::business::workspace::domain::entity::WorkspaceTop {
         id: "w".to_string(),
         name: "w".to_string(),
-        policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
         root: None,
         root_locus: None,
         created_at: 0,
@@ -916,7 +914,6 @@ fn work_import_root_respects_workignore_and_still_takes_explicit_paths() {
     let top = crate::units::business::workspace::domain::entity::WorkspaceTop {
         id: "w".to_string(),
         name: "w".to_string(),
-        policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
         root: Some(external.clone()),
         root_locus: None,
         created_at: 0,

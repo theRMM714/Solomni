@@ -348,9 +348,6 @@ commands:
       root:
         type: string
         desc: 外部共享区目录（create；绑外部根是用户的显式信任决定，这条命令本身就是显式操作）
-      policy:
-        type: string
-        desc: 工作台策略 id（create 必填：versioned / plain）
       name:
         type: string
         desc: 显示名（create；绑外部根时省略 = 目录名，产品内必填）

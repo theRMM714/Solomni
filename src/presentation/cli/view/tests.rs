@@ -283,7 +283,7 @@ impl WorkOps for FakeCore {
     fn sandbox_choices(
         &self,
         _: Option<&std::path::Path>,
-        _: Option<&str>,
+        _: Option<bool>,
     ) -> Result<SandboxChoices, String> {
         Err("没装执行环境选择".into())
     }
@@ -308,11 +308,6 @@ impl WorkOps for FakeCore {
     }
     fn session_types(&self) -> Result<Vec<SessionTypeView>, String> {
         Err("没装类型表".into())
-    }
-    fn bench_choices(
-        &self,
-    ) -> Result<crate::units::business::workbench::api::BenchChoices, String> {
-        Err("没装工作台表".into())
     }
     fn ambient_workspace(&self, _: &std::path::Path) -> Result<std::path::PathBuf, String> {
         Err("没装启动目录".into())

@@ -136,11 +136,7 @@ impl Handle {
                     .filter(|r| !r.is_empty())
                     .map(std::path::PathBuf::from);
                 root_trust(args)?;
-                let spec = crate::units::business::workspace::api::WorkspaceSpec {
-                    name,
-                    policy: s("policy"),
-                    root,
-                };
+                let spec = crate::units::business::workspace::api::WorkspaceSpec { name, root };
                 let view = self.call(move |core| core.create_workspace(spec))?;
                 Ok(Acted::Done(serde_json::json!(view)))
             }
@@ -808,7 +804,7 @@ impl Core {
                 .map(str::to_string),
             // 外部根是**工作区**的属性：只有新建工作区时才有意义（加进已有工作区时由它决定）。
             root: spec.root.clone(),
-            bench: spec.bench.clone(),
+            worktree: spec.worktree,
             freshness: spec.freshness,
             context_docs: spec.context_docs.clone(),
         };

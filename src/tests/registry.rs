@@ -208,7 +208,7 @@ pub(crate) fn agent_crud_and_work_with_agents() {
     let spec = WorkSpec {
         context_docs: None,
         freshness: None,
-        bench: None,
+        worktree: true,
         name: "w".to_string(),
         kind: SINGLE.to_string(),
         agents: vec![AgentMeta {
@@ -247,7 +247,7 @@ pub(crate) fn agent_crud_and_work_with_agents() {
     let cross = WorkSpec {
         context_docs: None,
         freshness: None,
-        bench: None,
+        worktree: true,
         name: "cross".to_string(),
         kind: MEETING.to_string(),
         agents: vec![

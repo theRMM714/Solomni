@@ -153,7 +153,7 @@ pub(super) fn single_flow(
     let Draft {
         workspace,
         root,
-        bench,
+        worktree,
         sandbox,
     } = draft;
     let sid = match create_session_action(
@@ -166,7 +166,7 @@ pub(super) fn single_flow(
             sandbox,
             workspace: workspace.as_deref(),
             root: root.as_deref(),
-            bench: bench.as_deref(),
+            worktree,
         },
     ) {
         Ok(sid) => sid,
@@ -218,7 +218,7 @@ pub(super) fn proxy_flow(
     let Draft {
         workspace,
         root,
-        bench,
+        worktree,
         sandbox,
     } = draft;
     let sid = match create_session_action(
@@ -231,7 +231,7 @@ pub(super) fn proxy_flow(
             sandbox,
             workspace: workspace.as_deref(),
             root: root.as_deref(),
-            bench: bench.as_deref(),
+            worktree,
         },
     ) {
         Ok(sid) => sid,
@@ -292,7 +292,7 @@ pub(super) fn collab_flow(faces: &Faces, args: &Value, opts: &shell::Opts) {
     let Draft {
         workspace,
         root,
-        bench,
+        worktree,
         sandbox,
     } = draft;
     let sid = match create_session_action(
@@ -305,7 +305,7 @@ pub(super) fn collab_flow(faces: &Faces, args: &Value, opts: &shell::Opts) {
             sandbox,
             workspace: workspace.as_deref(),
             root: root.as_deref(),
-            bench: bench.as_deref(),
+            worktree,
         },
     ) {
         Ok(sid) => {
@@ -568,21 +568,21 @@ pub(super) fn first_line(s: &str) -> &str {
 }
 
 /// 目的：这次启动用哪个执行环境：--sandbox <id> / --no-sandbox 先定；没给就在交互终端里就地选。
-/// 参数：`bench` 是这次工作区的工作台策略（复用=工作区定的；新建=刚选的）——后端按它的围栏需求过滤可用档。
+/// 参数：`worktree` 是这次会话是否使用独立工作树——后端按它的围栏需求过滤可用档。
 /// 返回：Some(id) = 选定；None = 用户取消（不建会话，调用方保留已输入的文本）。
 /// 约束：预选第一个可用档，回车接受；不合配的档列出原因（不隐藏）；零可用档如实拒绝，不静默降级。
 /// 错误：非交互终端没有旗标时如实拒绝；登记表读不到或为空也拒绝——策略表归后端，CLI 不复制一份。
 fn sandbox_choice(
     faces: &Faces,
     opts: &shell::Opts,
-    bench: Option<&str>,
+    worktree: bool,
 ) -> Result<Option<String>, String> {
     if let Some(id) = &opts.sandbox {
         return Ok(Some(id.clone()));
     }
     let choices = faces
         .work
-        .sandbox_choices(opts.workspace.as_deref(), bench)?;
+        .sandbox_choices(opts.workspace.as_deref(), Some(worktree))?;
     let ids = choices
         .policies
         .iter()
@@ -694,110 +694,19 @@ fn sandbox_choice(
     }
 }
 
-/// 目的：新建工作区时定工作台策略：--no-version-control 给 plain；给了执行环境旗标就随之派生；
-///   否则交互终端里问一次（预选缺省）。复用已有工作区时不走这里（策略由工作区定）。
-/// 返回：Some(id) = 选定；None = 用户取消。
-fn new_workspace_bench(faces: &Faces, opts: &shell::Opts) -> Result<Option<String>, String> {
-    let plain = crate::units::business::workbench::api::PLAIN_POLICY;
-    let none = crate::units::business::sandbox::api::NONE_POLICY;
-    if opts.no_version_control {
-        return Ok(Some(plain.to_string()));
-    }
-    let choices = faces.work.bench_choices()?;
-    if let Some(sb) = &opts.sandbox {
-        // 执行环境旗标已定：无沙箱只能不版本控制，其余用缺省策略，不再问。
-        let id = if sb == none {
-            plain.to_string()
-        } else {
-            choices.default.clone()
-        };
-        return Ok(Some(id));
-    }
-    if !term::can_prompt() {
-        return Ok(Some(choices.default.clone()));
-    }
-    bench_ask(&choices)
-}
-
-/// 目的：交互选工作台策略：列出登记表里的策略，预选缺省，回车接受；Ctrl+C 取消。
-fn bench_ask(
-    choices: &crate::units::business::workbench::api::BenchChoices,
-) -> Result<Option<String>, String> {
-    let preselect = choices
-        .policies
-        .iter()
-        .find(|p| p.id == choices.default)
-        .or_else(|| choices.policies.first());
-    let Some(pre) = preselect else {
-        return Err("登记处没有可选的工作台策略".to_string());
-    };
-    term::line(&term::ink(
-        theme::Ink::Dim,
-        &format!(
-            "[提示] 新建工作区要选工作台策略（回车接受预选「{}」，Ctrl+C 取消）",
-            pre.name
-        ),
-    ));
-    for (i, p) in choices.policies.iter().enumerate() {
-        let hint = if p.hint.is_empty() {
-            String::new()
-        } else {
-            format!(" — {}", p.hint)
-        };
-        let mark = if p.id == pre.id { "（预选）" } else { "" };
-        term::line(&format!(
-            "  {}. {}{}（{}）{}",
-            i + 1,
-            p.name,
-            hint,
-            p.id,
-            mark
-        ));
-    }
-    loop {
-        match term::ask("工作台策略>") {
-            term::Answer::Line(raw) => {
-                let raw = raw.trim();
-                if raw.is_empty() {
-                    return Ok(Some(pre.id.clone()));
-                }
-                let picked = if let Ok(n) = raw.parse::<usize>() {
-                    n.checked_sub(1).and_then(|i| choices.policies.get(i))
-                } else {
-                    choices.policies.iter().find(|p| p.id == raw)
-                };
-                match picked {
-                    Some(p) => return Ok(Some(p.id.clone())),
-                    None => term::line(&term::ink(
-                        theme::Ink::Dim,
-                        "[提示] 没有这个工作台策略：输入编号或 id",
-                    )),
-                }
-            }
-            term::Answer::Interrupt => return Ok(None),
-            term::Answer::Eof if term::tty() => return Ok(None),
-            term::Answer::Eof => {
-                return Err(
-                    "新建工作区要选工作台策略：用 --no-version-control 选无版本控制".to_string(),
-                );
-            }
-        }
-    }
-}
-
 /// 目的：一次建会话的工作区与执行环境草稿（纯问卷，零副作用）：取消就整份丢弃，提交才落 create_session。
 struct Draft {
     /// 复用已有工作区的 id（与 root 互斥）。
     workspace: Option<String>,
     /// 新建工作区的外部根（None = 产品内默认工作区）。
     root: Option<std::path::PathBuf>,
-    /// 新建工作区的工作台策略（复用时 None，由工作区定）。
-    bench: Option<String>,
+    /// 这次会话是否使用独立工作树。
+    worktree: bool,
     sandbox: String,
 }
 
-/// 目的：建会话前的问卷：先按启动根查工作区——命中就复用（明示），未命中就问一次工作台策略再新建；
-///   然后按工作区的围栏需求选执行环境（预选第一个可用档）。
+/// 目的：建会话前的问卷：先按启动根查工作区——命中就复用（明示），未命中就新建；
+///   然后按工作树的围栏需求选执行环境（预选第一个可用档）。
 /// 返回：Some(草稿) = 问卷答完，可提交；None = 用户取消（什么都没建，调用方保留已输入的文本）。
 /// 约束：问卷阶段零副作用——不建工作区、不建会话；提交是一次 create_session，失败由后端整体回滚。
 fn prepare_session(faces: &Faces, opts: &shell::Opts) -> Result<Option<Draft>, String> {
@@ -817,32 +726,26 @@ fn prepare_session(faces: &Faces, opts: &shell::Opts) -> Result<Option<Draft>, S
             None => return Ok(None),
         }
     }
-    let (ws_id, bench_id) = match existing {
+    let ws_id = match existing {
         Some(view) => {
             term::line(&term::ink(
                 theme::Ink::Dim,
-                &format!(
-                    "[提示] 复用工作区「{}」（工作台：{}）",
-                    view.name, view.policy_label
-                ),
+                &format!("[提示] 复用工作区「{}」", view.name),
             ));
-            (Some(view.id), view.policy)
+            Some(view.id)
         }
-        None => {
-            let Some(b) = new_workspace_bench(faces, opts)? else {
-                return Ok(None);
-            };
-            (None, b)
-        }
+        None => None,
     };
-    let Some(sandbox) = sandbox_choice(faces, opts, Some(bench_id.as_str()))? else {
+    let none = crate::units::business::sandbox::api::NONE_POLICY;
+    let worktree = !opts.no_version_control && opts.sandbox.as_deref() != Some(none);
+    let Some(sandbox) = sandbox_choice(faces, opts, worktree)? else {
         return Ok(None);
     };
     let reuse = ws_id.is_some();
     Ok(Some(Draft {
         workspace: ws_id,
         root: if reuse { None } else { root },
-        bench: if reuse { None } else { Some(bench_id) },
+        worktree,
         sandbox,
     }))
 }

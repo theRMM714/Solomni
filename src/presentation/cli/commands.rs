@@ -962,17 +962,13 @@ pub(super) fn workspace_cmd(
     match text(args, "action").as_deref() {
         None | Some("list") => workspace_list(faces, json),
         Some("create") => {
-            let Some(policy) = text(args, "policy") else {
-                outln!("[用法] {}（create 要 --policy）", usage);
-                return 2;
-            };
             let root = text(args, "root").map(std::path::PathBuf::from);
             let name = text(args, "name");
             if root.is_none() && name.is_none() {
                 outln!("[提示] 产品内工作区要 --name（绑外部根时省略 = 目录名）");
                 return 2;
             }
-            let mut payload = json!({ "policy": policy });
+            let mut payload = json!({});
             if let Some(n) = name {
                 payload["name"] = json!(n);
             }
@@ -1052,10 +1048,9 @@ fn workspace_list(faces: &Faces, json: bool) -> i32 {
     }
     for w in &list {
         outln!(
-            "  {:<24} {:<16} {:<10} {:<6} {}",
+            "  {:<24} {:<16} {:<6} {}",
             w.id,
             w.name,
-            w.policy,
             w.trees.len(),
             w.root.as_deref().unwrap_or("产品内")
         );

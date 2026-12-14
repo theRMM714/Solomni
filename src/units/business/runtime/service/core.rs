@@ -161,7 +161,6 @@ impl Core {
                 vm: Arc::clone(&vm),
                 residents: Arc::clone(&residents),
                 workspace: Arc::clone(&workspace),
-                bench_policies: Arc::clone(&bench_policies),
                 log: Arc::clone(&log),
             },
         );
@@ -693,9 +692,9 @@ impl Core {
     pub fn sandbox_choices(
         &self,
         root: Option<&std::path::Path>,
-        bench: Option<&str>,
+        worktree: Option<bool>,
     ) -> SandboxChoices {
-        self.work.sandbox_choices(root, bench)
+        self.work.sandbox_choices(root, worktree)
     }
 
     /// 目的：薄转发到 `work`：某个执行环境策略缺的依赖怎么补（列清单）。
@@ -812,11 +811,6 @@ impl Core {
             self.turn.workspace.remove(id)?;
         }
         Ok(serde_json::json!({ "workspace": top.name, "sessions": removed }))
-    }
-
-    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
-    pub fn bench_choices(&self) -> crate::units::business::workbench::api::BenchChoices {
-        self.work.bench_choices()
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。

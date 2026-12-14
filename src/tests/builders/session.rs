@@ -211,6 +211,7 @@ pub(crate) fn seed_session(
         delegation: None,
         thinking: None,
         run: RunState::Active,
+        worktree: true,
         workspace: versioned_workspace(),
     })
     .unwrap();

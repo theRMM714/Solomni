@@ -7,7 +7,7 @@
 ## 管什么 / 不管什么
 
 - 管：会话元信息 `SessionMeta`（含 `UsageTotals` / `WorkspaceDecl` / `RunState` / `Delegation`）与历史视图 `HistoryView`、默认的新鲜度保留比例 `default_freshness_keep_percent`、单份约定文档的注入上限 `CONTEXT_DOC_MAX_BYTES`。
-- 管：工作台声明 `WorkspaceDecl`（`src/units/business/session_model/domain/workspace.rs`：策略 id + 外部根 + 不透明参数）：会话只说「要哪种工作台、参数是什么」，不解释参数的字段（今天参数里装的是共享区覆盖，由 `workspace` 解释）。
+- 管：工作区声明 `WorkspaceDecl`（`src/units/business/session_model/domain/workspace.rs`：工作区 id + 不透明参数）：会话只说「在哪个工作区干活、参数是什么」，不解释参数的字段（今天参数里装的是共享区覆盖，由 `workspace` 解释）。
 - 管：权限链派生 `permissions`（`src/units/business/session_model/domain/access.rs`：缺省档位 → 根 ceiling → 每层 narrowing，子会话只能更窄）。
 - 管：会话类型表 `Profiles` / `Profile` / `SessionSpec` 与装配期校验、内置类型的 id、`sources` / `system_tools`。
 - 管：流程段与参与者**声明**——`Cast` / `Loop` 两种形状（`Loop.builder` 声明这一段由哪个流程实现跑、`Loop.deny` 声明抑制哪几组能力、`Loop.ask` 声明哪些动作要用户点头、`Loop.accepts` / `Loop.produces` 声明收哪一种交接产物、交哪一种）、`Loops` 表（唯一来源 `systools/loops.yaml`，参与者只是 id 白名单）与按 id 取段 / 参与者 / 参与者位 / 流程清单 / 首个参与者位 / 最少人数。

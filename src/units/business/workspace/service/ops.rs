@@ -8,23 +8,6 @@ use super::*;
 use crate::units::business::workspace::api::{PlaceCtx, WorkspaceSpec, WorkspaceTop};
 
 impl WorkspaceService {
-    /// 目的：策略必须在册——建工作区与建会话共用同一条报错（可选值来自策略表，不写死）。
-    /// 为什么策略表在参数里：本单元不持有它（见 `service.rs` 的构造说明），由调用方传。
-    fn check_policy(
-        bench: &dyn crate::units::business::workbench::api::BenchPolicies,
-        policy: &str,
-    ) -> Result<(), String> {
-        if bench.get(policy).is_some() {
-            return Ok(());
-        }
-        let known: Vec<String> = bench.list().iter().map(|p| p.id().to_string()).collect();
-        Err(format!(
-            "没有这个工作台策略：{}（可选：{}）",
-            policy,
-            known.join(" / ")
-        ))
-    }
-
     /// 目的：外部根的目录名（存储键与默认显示名的来源）；取不出合法名字时如实报错。
     fn root_base(root: &std::path::Path) -> Result<String, String> {
         let base = root
@@ -46,9 +29,7 @@ impl WorkspaceService {
         &self,
         spec: &WorkspaceSpec,
         place: &PlaceCtx<'_>,
-        bench: &dyn crate::units::business::workbench::api::BenchPolicies,
     ) -> Result<WorkspaceTop, String> {
-        Self::check_policy(bench, &spec.policy)?;
         let root = match &spec.root {
             Some(raw) => Some(crate::units::business::workspace::api::resolve(
                 raw,
@@ -100,14 +81,12 @@ impl WorkspaceService {
         let top = WorkspaceTop {
             id,
             name,
-            policy: spec.policy.clone(),
             root,
             root_locus,
             created_at: crate::kernel::api::procs::unix_seconds(),
         };
         self.dirs.write(&top)?;
-        let store = bench.layout(&top.policy).store;
-        if let Err(e) = self.dirs.prepare(&top, store) {
+        if let Err(e) = self.dirs.prepare(&top, true) {
             // 骨架没铺成就不要把记录留下：否则同名重试会被"工作区已存在"挡住。
             let _ = self.dirs.remove(&top.id);
             return Err(e);
@@ -119,7 +98,6 @@ impl WorkspaceService {
         &self,
         spec: &WorkspaceSpec,
         place: &PlaceCtx<'_>,
-        bench: &dyn crate::units::business::workbench::api::BenchPolicies,
     ) -> Result<WorkspaceTop, String> {
         // 复用键只有外部根：同根（路径文本或落点身份）就加入已有工作区；产品内每次新建。
         if let Some(raw) = &spec.root {
@@ -130,49 +108,30 @@ impl WorkspaceService {
                 place.probe,
             )?;
             if let Some(top) = self.by_root(&root)? {
-                if top.policy != spec.policy {
-                    return Err(format!(
-                        "工作区「{}」的工作台策略是「{}」：不能改成「{}」（要换策略只能删掉这个工作区重建）",
-                        top.name, top.policy, spec.policy
-                    ));
-                }
                 return Ok(top);
             }
         }
-        self.create_workspace(spec, place, bench)
+        self.create_workspace(spec, place)
     }
 
     /// 目的：确保产品默认工作区存在——固定 id 的稳定复用键（无外部根启动落这里）。
-    /// 约束：已存在就复用，策略必须一致（首建后固定，换策略只能删掉重建）；共享区在产品内，没有外部根。
-    /// 错误：策略不一致；登记或共享区布局建不起来（建一半撤掉记录，不留指向空布局的台账）。
-    pub(crate) fn ensure_default_workspace(
-        &self,
-        policy: &str,
-        bench: &dyn crate::units::business::workbench::api::BenchPolicies,
-    ) -> Result<WorkspaceTop, String> {
-        Self::check_policy(bench, policy)?;
+    /// 约束：已存在就复用；共享区在产品内，没有外部根。
+    /// 错误：登记或共享区布局建不起来（建一半撤掉记录，不留指向空布局的台账）。
+    pub(crate) fn ensure_default_workspace(&self) -> Result<WorkspaceTop, String> {
         let id = crate::units::business::workspace::api::DEFAULT_WORKSPACE_ID;
         if self.dirs.exists(id) {
             let top = self.dirs.read(id)?;
-            if top.policy != policy {
-                return Err(format!(
-                    "默认工作区的工作台策略是「{}」：不能改成「{}」（要换策略只能删掉默认工作区重建）",
-                    top.policy, policy
-                ));
-            }
             return Ok(top);
         }
         let top = WorkspaceTop {
             id: id.to_string(),
             name: "默认工作区".to_string(),
-            policy: policy.to_string(),
             root: None,
             root_locus: None,
             created_at: crate::kernel::api::procs::unix_seconds(),
         };
         self.dirs.write(&top)?;
-        let store = bench.layout(policy).store;
-        if let Err(e) = self.dirs.prepare(&top, store) {
+        if let Err(e) = self.dirs.prepare(&top, true) {
             let _ = self.dirs.remove(&top.id);
             return Err(e);
         }

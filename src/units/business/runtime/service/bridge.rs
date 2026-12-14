@@ -276,13 +276,9 @@ impl Core {
         profile: Option<crate::units::pure::permission::api::ProfileId>,
     ) -> Result<String, String> {
         let sandbox = crate::units::business::sandbox::api::SandboxDecl::host();
-        let place = self.work.open_place(
-            name,
-            crate::units::business::workbench::api::VERSIONED_POLICY,
-            None,
-            &sandbox,
-            self.probe.as_ref(),
-        )?;
+        let place = self
+            .work
+            .open_place(name, true, None, &sandbox, self.probe.as_ref())?;
         self.work
             .create_proxy_with_facts(
                 &mut self.turn,
@@ -298,6 +294,7 @@ impl Core {
                     freshness: None,
                     // 核心自建的代理子工作没有那一屏选择：名单取登记处默认（与 agent 名单同一口径）。
                     docs: None,
+                    worktree: true,
                 },
             )
             .map(|(sid, _)| sid)

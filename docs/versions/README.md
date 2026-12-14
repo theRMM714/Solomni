@@ -9,7 +9,7 @@
 - 管：**共享区版本化**——内容寻址的提交记录、三条线（存档线自动快照 + 各 agent 的工作线 + 主线）、推送时的文件级三方合并、三方视图与显式冲突解决、按提交点还原、留档 / 删除 / 回收、过滤名单的维护。
 - 管：**成员侧十一个工作工具**的处理器与回执：`work_pull` / `work_commit` / `work_push` / `work_sync` / `work_status` / `work_ignore` / `work_versions` / `work_diff` / `work_resolve` / `work_reset` / `work_lost` 由 `src/units/business/versions/service/work_tools.rs` 的 `WorkHandler` 认领，回执文本由 `src/units/business/versions/domain/work_tools.rs` 渲染；`work_handlers` 按工具面发放的名单现取执行者。
 - 管：**回合边界的版本动作**——`VersionedDriver`（`BenchDriver` 的实现：写后自动存档、批末采纳并给出回执），在 `src/units/business/versions/service/driver.rs`；引擎只按驱动给的形状调，不认识版本库。写门禁、过期读取与约定文档判定不在本单元，见 [`context`](../context/README.md)。
-- 管：**工作台策略 `versioned`**（`src/units/business/versions/service/policies.rs`）：自称 `name`「版本控制」与一句 `hint`（改动落成提交：可回档、留档、看差异），布局 `BenchLayout::store()`（铺 `.work` 与过滤种子），能力位 `versions`、共享区只读、围栏需求 `required=true`（只能配带围栏的执行环境）；恒发 `work_clone`（内置快照工具，处理器在 `tools` 单元、不属本单元的 11 个 `work_*`，任何版本化席都给、不需 `shared-write`），带 `shared-write` 能力组时整组追加 11 个 `work_*` 并给出执行者与驱动。
+- 管：**独立工作树的工具面 `versioned`**（`src/units/business/versions/service/policies.rs`）：能力位 `versions`、共享区只读、围栏需求 `required=true`（只能配带围栏的执行环境）；恒发 `work_clone`（内置快照工具，处理器在 `tools` 单元、不属本单元的 11 个 `work_*`，不需 `shared-write`），带 `shared-write` 能力组时整组追加 11 个 `work_*` 并给出执行者与驱动。会话按 `SessionMeta.worktree` 取它，工作区不保存策略。
 - 管：**版本快照** `work_gate_info(work, agent, paths)`——只回答路径是否受管（在主线 head 树或该 agent 工作线 head 树里）、沙箱当前版本的整份 SHA-256、基线版本（工作线头优先，否则主线头）；供自动存档回执标出当前版本有没有被看过。写门禁判定、过期读取与约定文档判定均已迁到 [`context`](../context/README.md)。
 - 不管：**目录在哪儿**——布局、沙箱、根、外部绑定投影全在 `workspace`；本单元只经 `api::Workspace` 问「共享区根 / 会话树根 / 各 agent 私沙根」与「这会话是不是外部工作区、锁文件放哪」。
 - 不管：建工作（`work`）、模块清单（`modules`）、工具面归属与授权（`tools` / `agentloop` 的流程段与角色）、会话流水（`session`）。
@@ -39,7 +39,7 @@
 - `tests/specs/versions.yaml` → 用例声明的文件清单与用例名（版本化搬来时一并搬）。
 - `docs/tools/tools-and-roles.md` → `work_*` 十一个工具的回执与授权口径变了要同步（发放由 `versioned` 策略的 `SHARED_TOOLS` 决定，工具面不硬编码）。
 - `docs/workbench/README.md` → 策略契约（`BenchPolicy` / `BenchDriver`）变了要同步。
-- `docs/workspace/README.md` → `plain` 与 `versioned` 是两个策略，别把「工作台」只写成一个。
+- `docs/workspace/README.md` → 工作区不保存策略；`plain` 只是共享工作树会话的工具面。
 
 ## 本目录
 

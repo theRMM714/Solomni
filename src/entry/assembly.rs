@@ -327,8 +327,6 @@ pub(crate) struct SystemPorts {
     pub provision: Arc<dyn Provision + Send + Sync>,
     pub builds: Arc<dyn crate::units::business::maintenance::builds::api::Builds + Send + Sync>,
     pub versions: Arc<dyn crate::units::business::versions::api::Versions + Send + Sync>,
-    pub workspace: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync>,
-    pub bench_policies: Arc<dyn crate::units::business::workbench::api::BenchPolicies>,
     pub modules: Arc<dyn crate::units::business::catalog::modules::api::Modules + Send + Sync>,
 }
 
@@ -360,11 +358,6 @@ pub(crate) fn system(root: &Path, base: &BaseFacts) -> Result<SystemService, Str
             Arc::new(crate::units::business::versions::detail::fs_workstore::FsWorkStore::new()),
         ),
     );
-    let bench_policies: Arc<dyn crate::units::business::workbench::api::BenchPolicies> =
-        Arc::new(crate::units::business::workbench::api::Policies::new(vec![
-            crate::units::business::versions::api::versioned_policy(Arc::clone(&versions)),
-            crate::units::business::workspace::api::plain_policy(),
-        ]));
     let modules: Arc<dyn crate::units::business::catalog::modules::api::Modules + Send + Sync> =
         Arc::new(
             crate::units::business::catalog::modules::service::ModulesService::new(
@@ -404,8 +397,6 @@ pub(crate) fn system(root: &Path, base: &BaseFacts) -> Result<SystemService, Str
             provision,
             builds,
             versions,
-            workspace,
-            bench_policies,
             modules,
         },
     )
@@ -496,8 +487,6 @@ pub(crate) fn system_with(
             provision: ports.provision,
             builds: ports.builds,
             versions: ports.versions,
-            workspace: ports.workspace,
-            bench_policies: ports.bench_policies,
             modules: ports.modules,
             toolchains: base.clone(),
             net: false,
