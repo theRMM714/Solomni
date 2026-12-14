@@ -7,6 +7,8 @@ import { activePath, generating } from '../../stores/sessions.js';
 import { fmtDateTime } from '../../core/format.js';
 import { sessionCapabilities } from '../../stores/state.js';
 import { sidebarCopy } from './copy.js';
+import { attachSplitter } from '../../ui/splitter.js';
+import { getLayout, setLayout } from '../../core/layout.js';
 
 let g, doc, state, api, ui, app;
 let fold, h, icon;
@@ -649,7 +651,7 @@ function saveRail() {
 function applyRail(railed) {
   state.rail = !!railed;
   const sb = $('#sidebar');
-  if (sb) sb.className = 'sidebar' + (state.rail && !isNarrow() ? ' rail' : '');
+  if (sb) { sb.className = 'sidebar' + (state.rail && !isNarrow() ? ' rail' : ''); if (state.rail) sb.style.width = ''; }
 }
 
 function openDrawer() {
@@ -712,6 +714,19 @@ function setupSidebar() {
   applyRail(readRail());
   if (typeof g !== 'undefined' && g.addEventListener) {
     g.addEventListener('resize', () => applyRail(state.rail));
+  }
+  // 侧栏宽拖拽（仅桌面非 rail）：持久化宽度，双击复位回令牌默认。
+  const sb = $('#sidebar');
+  const handle = $('#sidebar-splitter');
+  if (sb && handle) {
+    if (!state.rail) { const w = getLayout(g, 'sidebarW'); if (w) sb.style.width = w + 'px'; }
+    attachSplitter({
+      handle, orientation: 'vertical',
+      get: () => getLayout(g, 'sidebarW') || 264,
+      set: (px) => { if (!state.rail) sb.style.width = px + 'px'; setLayout(g, 'sidebarW', px); },
+      min: 200, max: 480,
+      reset: () => { sb.style.width = ''; setLayout(g, 'sidebarW', 264); },
+    });
   }
 }
 

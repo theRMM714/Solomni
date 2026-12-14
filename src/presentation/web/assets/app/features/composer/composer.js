@@ -4,9 +4,12 @@
  * 联动：会话读法来自 app/stores/sessions.js；动作走 app.act。 */
 
 import { activeSession, isBusy } from '../../stores/sessions.js';
+import { attachSplitter } from '../../ui/splitter.js';
+import { getLayout, setLayout } from '../../core/layout.js';
 
 let g, doc, state, api, ui, app;
 let h;
+let manualH = 0; // 手动拖过的输入区高度（>0 时优先于自动增高）
 const act = (...a) => app.act(...a);
 const actionUrl = (...a) => app.actionUrl(...a);
 const compactNow = (...a) => app.compactNow(...a);
@@ -363,4 +366,18 @@ export function mount(root, deps) {
   ({ g, doc, state, api, ui, app } = deps);
   ({ h } = ui);
   Object.assign(root, { syncComposer, syncSendButton, atState, COMMANDS, atMenuEl, atToken, atClose, atHint, atLoad, atFetch, AT_QUOTE_CHARS, AT_QUOTE_RE, atQuotePath, atItems, atRender, atOpen, atInsert, atKey, cmdSync, atOnInput, autoGrow, stopGeneration, onSend });
+  // 输入区高拖拽：手动高度优先于自动增高，双击复位回自动；持久化。
+  const handle = $('#composer-splitter');
+  const t = $('#input');
+  if (handle && t) {
+    manualH = getLayout(g, 'composerH') || 0;
+    if (manualH > 0) t.style.height = manualH + 'px';
+    attachSplitter({
+      handle, orientation: 'horizontal',
+      get: () => manualH || 48,
+      set: (px) => { manualH = px; t.style.height = px + 'px'; setLayout(g, 'composerH', px); },
+      min: 48, max: 600,
+      reset: () => { manualH = 0; setLayout(g, 'composerH', 0); autoGrow(); },
+    });
+  }
 }

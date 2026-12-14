@@ -436,6 +436,14 @@ body {
 }
 .btn-add svg { width: 20px; height: 20px; }
 .btn-add:hover { color: var(--color-accent); }
+/* ---- 可拖拽分隔条（侧栏宽 / 输入区高 / 终端高） ---- */
+.splitter { flex: none; background: transparent; }
+.splitter-v { width: 6px; cursor: col-resize; }
+.splitter-h { height: 6px; cursor: row-resize; }
+.splitter:hover, .splitter:focus-visible { background: var(--color-accent-weak); outline: none; }
+.sidebar.rail ~ .splitter-v { display: none; }
+@media (max-width: 899px) { .splitter-v { display: none; } }
+
 /* ---- 抽屉遮罩 ---- */
 .drawer-mask { display: none; }
 
