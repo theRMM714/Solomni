@@ -51,6 +51,16 @@ impl Versions for VersionService {
     fn work_anchor_at(&self, work: &str, session: &str, line: u64) -> Result<Option<u64>, String> {
         VersionService::work_anchor_at(self, work, session, line)
     }
+    fn work_fork(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        source_session: &str,
+        line: u64,
+    ) -> Result<u64, String> {
+        VersionService::work_fork(self, work, agent, session, source_session, line)
+    }
     fn work_push_branch(
         &self,
         work: &str,

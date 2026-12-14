@@ -120,6 +120,54 @@ impl Handle {
                     serde_json::json!({ "sid": created.session, "agents": created.agents }),
                 ))
             }
+            "fork_session" => {
+                let sid = s("session_id");
+                let line = args
+                    .get("line")
+                    .and_then(|v| v.as_u64())
+                    .ok_or_else(|| "fork_session 需要 line（消息行 id）".to_string())?;
+                let (meta, _anchor) = self.call({
+                    let sid = sid.clone();
+                    move |core| core.work.fork_source(&sid, line)
+                })?;
+                let name = args
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| format!("{}-fork", meta.name));
+                let spec = d::NewSession {
+                    kind: meta.spec.kind.clone(),
+                    agents: meta.agents.clone(),
+                    task: String::new(),
+                    request_id: String::new(),
+                    name: Some(name),
+                    sandbox: Some(meta.sandbox.clone()),
+                    parent: None,
+                    permission: meta
+                        .permission
+                        .ceiling
+                        .as_ref()
+                        .and_then(|layer| layer.profile),
+                    workspace: Some(meta.workspace.id.clone()),
+                    root: None,
+                    worktree: meta.worktree,
+                    freshness: Some((meta.context_freshness, meta.freshness_keep_percent)),
+                    context_docs: Some(meta.context_docs.clone()),
+                };
+                let created = self.create_session_call(caller, &spec)?;
+                let new_sid = created.session.clone();
+                let events = self.call({
+                    let new_sid = new_sid.clone();
+                    let sid = sid.clone();
+                    move |core| core.work.finish_fork(&new_sid, &sid, line)
+                })?;
+                self.bus.push_rewound(&new_sid, events);
+                Ok(Acted::Done(
+                    serde_json::json!({ "sid": new_sid, "agents": created.agents }),
+                ))
+            }
             "create_workspace" => {
                 // 工作区先于会话：这里只落工作区（显示名 / 策略 / 可选外部根），不建任何会话。
                 // 外部根给了就是默认显示名的来源（目录名），name 可覆盖显示名；识别与复用按根，由 work 用例规范化并复核。

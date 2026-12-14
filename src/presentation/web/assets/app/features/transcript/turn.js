@@ -6,7 +6,7 @@
 
 import { boxes } from './dom.js';
 import { turnWorthy, turnKey, turnText, turnReasoning, loopStarts, bodyPart, loopsOf } from './model.js';
-import { lineBlock, appendBody, foldBind, toolDetail, toolCard, reasoningBlock, flushScroll, sessionNote } from './parts.js';
+import { lineBlock, appendBody, foldBind, toolDetail, toolCard, reasoningBlock, forkButton, flushScroll, sessionNote } from './parts.js';
 import { transcriptCopy } from './copy.js';
 
 let g, doc, state, ui, app;
@@ -252,6 +252,8 @@ function appendFinalRow(l, s, lp) {
   const bodyless = !String(l.text == null ? '' : l.text).trim();
   if (bodyless && !l.reasoning) return;
   const built = lineBlock(l, s, 'L' + l.id, false);
+  const fb = typeof l.id === 'number' ? forkButton(l.id, s) : null;
+  if (fb) built.node.appendChild(fb);
   insertInLoop(lp, built.node);
 }
 

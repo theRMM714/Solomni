@@ -70,6 +70,45 @@ impl VersionService {
         Ok(id)
     }
 
+    /// 目的：用源会话某行锚点的新分支/检出/暂存放进新会话，原会话与 main 不动。
+    pub(super) fn work_fork(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        source_session: &str,
+        line: u64,
+    ) -> Result<u64, String> {
+        let gate = self.gate(work);
+        let _g = gate.lock().unwrap_or_else(|e| e.into_inner());
+        let _shared = self.shared_guard(work)?;
+        let (shared, store, sandbox) = self.agent_roots(work, agent)?;
+        let _lock = self.store.lock(&store)?;
+        self.recover_locked(work, &shared, &store)?;
+        let anchors = self.store.read_anchors(&store, source_session)?;
+        let anchor = anchors
+            .get(&line)
+            .ok_or_else(|| format!("这条消息（行 {}）没有锚点；等这一轮生成完成后再 fork", line))?;
+        let commit = self
+            .store
+            .read_commit(&store, anchor.commit)?
+            .ok_or_else(|| format!("锚点提交 {} 不存在", anchor.commit))?;
+        let tree = Self::tree_of(self.store.as_ref(), &store, commit.id)?;
+        self.set_line_head(
+            &store,
+            &Self::branch_ref(session),
+            RefKind::Branch,
+            Some(commit.id),
+        )?;
+        self.fast_forward_sandbox(&store, &sandbox, &Tree::new(), &tree)?;
+        if let Some(mut stage) = anchor.stage.clone() {
+            stage.base = Some(commit.id);
+            stage.rebase = None;
+            self.store.write_stage(&store, session, &stage)?;
+        }
+        Ok(commit.id)
+    }
+
     /// 目的：查某行消息的锚点提交号；没有 = None。
     #[allow(dead_code)]
     pub(super) fn work_anchor_at(

@@ -131,6 +131,18 @@ async function continueContext() {
  * 归档 → 从主列表收起；已归档 → 恢复归档。已停止的恢复入口是只读条上的「启用会话」（见 activateFlow）。 */
 
 /// 归档：整棵子树从主列表收起，记录都还在；不删数据，随时可以恢复归档。
+/* fork：从这条消息新建会话（复制消息前缀；有工作树时复制锚点分支/检出/暂存）。 */
+async function forkAt(id) {
+  const s = app.activeSession();
+  if (!s || app.isBusy(s)) return;
+  try {
+    const r = await api('POST', actionUrl('fork_session'), { session_id: s.sid, line: id });
+    ui.toast('ok', '已 fork 新会话：' + (r.sid || ''));
+    state.workDirty = true;
+    await app.refreshState();
+  } catch (err) { ui.notice('fork 失败', err.message, 'err'); }
+}
+
 async function archiveSession(sid) {
   try {
     await api('POST', actionUrl('control_session'), { session_id: sid, action: 'archive' });
@@ -159,5 +171,5 @@ async function restoreArchive(sid) {
 
 export function mount(root, deps) {
   ({ api, ui, app, state } = deps);
-  Object.assign(root, { ACT_IDS, actionUrl, act, withdrawAgree, activateFlow, applyActivation, continueContext, archiveSession, restoreArchive });
+  Object.assign(root, { ACT_IDS, actionUrl, act, withdrawAgree, activateFlow, applyActivation, continueContext, archiveSession, restoreArchive, forkAt });
 }

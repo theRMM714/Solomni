@@ -1444,3 +1444,151 @@ fn generation_completion_records_a_message_anchor() {
     assert_eq!(detail.message, "消息锚点");
     assert_eq!(faces.work.work_anchor_at(&sid, 99).expect("查空锚点"), None);
 }
+
+/// 目的：fork_session 从消息锚点复制转录前缀，并为新会话建独立工作树会话。
+#[test]
+fn fork_session_copies_message_prefix_and_creates_new_session() {
+    let mut member = std::collections::BTreeMap::new();
+    member.insert(
+        "a".to_string(),
+        vec!["{\"type\":\"say\",\"text\":\"完成\"}".to_string()],
+    );
+    let gateway = super::super::doubles::ScriptGateway::new(member, vec![]);
+    let handle = crate::units::business::runtime::api::Handle::spawn(
+        super::super::doubles::core_with_gateway(vec![module_of("a")], gateway),
+    )
+    .expect("起核心线程");
+    let faces = Faces::from_handle(&handle);
+    let sid = faces
+        .work
+        .create_work(single_work("w-fork-src", &["a"]))
+        .expect("建源会话")
+        .0
+        .sid;
+    faces.turn.say(&sid, "做一下", Output::Final).expect("一轮");
+    let anchor_line = (0..=8u64)
+        .find_map(|line| faces.work.work_anchor_at(&sid, line).expect("查锚点"))
+        .expect("生成完成后应有消息锚点");
+    let source_ids: Vec<u64> = {
+        let (_, events) = faces.history.open(&sid).expect("源转录");
+        crate::units::business::transcript::api::Content::of_events(&events)
+            .lines()
+            .filter(|line| line.id <= anchor_line)
+            .map(|line| line.id)
+            .collect()
+    };
+    let done = faces
+        .actions
+        .act(ActionCall {
+            id: "fork_session".to_string(),
+            args: serde_json::json!({
+                "session_id": sid,
+                "line": anchor_line,
+                "name": "w-fork-dst"
+            }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect("fork");
+    let Acted::Done(view) = done else {
+        panic!("fork_session 应同步返回新会话");
+    };
+    let new_sid = view
+        .get("sid")
+        .and_then(|v| v.as_str())
+        .expect("新会话 id")
+        .to_string();
+    assert_ne!(new_sid, sid);
+    let new_ids: Vec<u64> = {
+        let (_, events) = faces.history.open(&new_sid).expect("新转录");
+        crate::units::business::transcript::api::Content::of_events(&events)
+            .lines()
+            .map(|line| line.id)
+            .collect()
+    };
+    assert_eq!(new_ids, source_ids, "新会话只复制到锚点行");
+    let still_source: Vec<u64> = {
+        let (_, events) = faces.history.open(&sid).expect("源转录仍在");
+        crate::units::business::transcript::api::Content::of_events(&events)
+            .lines()
+            .map(|line| line.id)
+            .collect()
+    };
+    assert!(
+        still_source.len() >= new_ids.len(),
+        "原会话转录不被 fork 改动"
+    );
+    let views = faces
+        .work
+        .session_views(&faces.history.list().expect("列表"))
+        .expect("视图");
+    assert!(
+        views.iter().any(|v| v.sid == new_sid && v.worktree),
+        "fork 会继承独立工作树开关"
+    );
+}
+
+/// 目的：没有独立工作树的会话 fork 只复制消息前缀与会话状态，不带文件快照。
+#[test]
+fn fork_session_without_worktree_copies_only_message_prefix() {
+    let mut member = std::collections::BTreeMap::new();
+    member.insert(
+        "a".to_string(),
+        vec!["{\"type\":\"say\",\"text\":\"完成\"}".to_string()],
+    );
+    let gateway = super::super::doubles::ScriptGateway::new(member, vec![]);
+    let handle = crate::units::business::runtime::api::Handle::spawn(
+        super::super::doubles::core_with_gateway(vec![module_of("a")], gateway),
+    )
+    .expect("起核心线程");
+    let faces = Faces::from_handle(&handle);
+    let mut spec = single_work("w-fork-plain-src", &["a"]);
+    spec.worktree = false;
+    let sid = faces.work.create_work(spec).expect("建源会话").0.sid;
+    faces.turn.say(&sid, "做一下", Output::Final).expect("一轮");
+    let source_ids: Vec<u64> = {
+        let (_, events) = faces.history.open(&sid).expect("源转录");
+        crate::units::business::transcript::api::Content::of_events(&events)
+            .lines()
+            .map(|line| line.id)
+            .collect()
+    };
+    let line = *source_ids.last().expect("应有转录行");
+    let done = faces
+        .actions
+        .act(ActionCall {
+            id: "fork_session".to_string(),
+            args: serde_json::json!({
+                "session_id": sid,
+                "line": line,
+                "name": "w-fork-plain-dst"
+            }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect("fork");
+    let Acted::Done(view) = done else {
+        panic!("fork_session 应同步返回新会话");
+    };
+    let new_sid = view
+        .get("sid")
+        .and_then(|v| v.as_str())
+        .expect("新会话 id")
+        .to_string();
+    let new_ids: Vec<u64> = {
+        let (_, events) = faces.history.open(&new_sid).expect("新转录");
+        crate::units::business::transcript::api::Content::of_events(&events)
+            .lines()
+            .map(|line| line.id)
+            .collect()
+    };
+    assert_eq!(new_ids, source_ids);
+    let views = faces
+        .work
+        .session_views(&faces.history.list().expect("列表"))
+        .expect("视图");
+    assert!(
+        views.iter().any(|v| v.sid == new_sid && !v.worktree),
+        "无工作树会话 fork 后仍是无工作树"
+    );
+}

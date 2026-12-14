@@ -289,6 +289,7 @@ prompts/
 - **共享区是版本化工作区**：
 
 - 主副本 `work/` 对 agent 只读，agent 只写自己的沙箱（工作副本）。
+- 消息类动作 `fork_session`（`session_id` + `line`）从某条消息的消息锚点 fork 新会话：复制消息前缀与会话配置；有独立工作树时建新分支、检出快照并复制暂存区，无工作树时只复制前缀与状态；只支持顶层单 agent 会话。
 - 会话工具面当前发放四个核心自有工具：`work_add`（暂存）、`work_commit`（提交会话分支）、`work_push`（把会话分支逐提交 rebase 到主线）、`work_ignore`（维护过滤名单）。旧同步 / 三方比较 / 本地回退 / 备份恢复工具的处理器与 API 仍在本单元，但不再由会话工具面发放。
 - **`work_clone` 不是版本化工具**：它是内置快照工具（与 `read` / `write` 同一信任边界，宿主侧批量 IO），把共享工作树**忠实拷贝**（含 `node_modules` / `target` / `.venv` 等未跟踪依赖，读源不应用 `.workignore`）进私有沙箱 `.clone/<label>`，供 `shell` 就地跑测试——**不产生提交 / 基线 / refs**，共享区零改动。任何版本化席恒发（不需 `shared-write`，代理也有）；`plain` 档不发（无沙箱，shell 直接见共享区）。
 - 克隆前按源树大小预检磁盘：克隆后须至少保留 **15%** 余量，不足整次拒绝并提示用 `paths` 收窄；同卷支持写时复制（Linux `FICLONE` / macOS `clonefile` / Windows ReFS `FSCTL_DUPLICATE_EXTENTS_TO_FILE`）时走 CoW 快路径，否则回退全量拷贝（`crates/kernel/src/kernel/detail/cow.rs`）。`action=clean` 永久删除指定副本（**不进 GC、不可找回**）。`.clone` 已进 `.workignore` 种子，不污染 `work_status` / `work_commit`（细则见 [workspace](../workspace/README.md)）。

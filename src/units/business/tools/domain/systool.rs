@@ -49,6 +49,7 @@ pub const HUMAN_ACTIONS: &[&str] = &[
     SHELL,
     "compact",
     "create_session",
+    "fork_session",
     "create_workspace",
     "delete_workspace",
     "rename_workspace",

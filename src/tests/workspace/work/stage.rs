@@ -271,3 +271,34 @@ pub(crate) fn work_anchor_snapshots_worktree_without_moving_heads() {
     );
     assert_eq!(ws.work_head("w").unwrap(), Some(base), "锚点不移动 main");
 }
+
+/// 目的：从消息锚点为新会话建分支并把快照检出新沙箱；原分支/main/源沙箱不动。
+#[test]
+pub(crate) fn work_fork_checks_out_anchor_snapshot_into_new_session() {
+    let (ws, _dirs, store) = work_ws();
+    ws.ensure_layout("w", &["a".to_string(), "b".to_string()])
+        .unwrap();
+    let base = ws.work_commit_user("w", "base.txt", b"base", 1, 0).unwrap();
+    let sb_a = sandbox_of(&ws, "w", "a");
+    let sb_b = sandbox_of(&ws, "w", "b");
+    ws.work_add("w", "a", "s", &["base.txt".to_string()])
+        .unwrap();
+    store.write_under(&sb_a, "base.txt", b"forked").unwrap();
+    ws.work_add("w", "a", "s", &["base.txt".to_string()])
+        .unwrap();
+    ws.work_anchor("w", "a", "s", 7).unwrap();
+    let anchor = ws.work_fork("w", "b", "new-session", "s", 7).unwrap();
+    assert_eq!(
+        store.read_under(&sb_b, "base.txt").unwrap().as_deref(),
+        Some(&b"forked"[..]),
+        "新沙箱应检出锚点快照"
+    );
+    assert_eq!(
+        store.read_under(&sb_a, "base.txt").unwrap().as_deref(),
+        Some(&b"forked"[..]),
+        "源沙箱不变"
+    );
+    assert_eq!(ws.work_head("w").unwrap(), Some(base), "main 不变");
+    let detail = ws.work_commit_view("w", anchor).unwrap();
+    assert_eq!(detail.message, "消息锚点");
+}

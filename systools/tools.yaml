@@ -248,6 +248,26 @@ tools:
         required: true
         non_empty: true
         desc: 要读的范围：agents（已存 agent）/ modules（模块公地）/ models（可用模型）/ types（agent 能建的会话类型）/ all（全部）
+  fork_session:
+    desc: |
+      从某条消息 fork 出一个新会话：复制到该消息为止的转录前缀与会话配置；原会话及其工作树不动。
+      有独立工作树时：新会话分支指向该消息锚点快照，新工作树检出该快照，并复制当时的 work_add 暂存区；没有工作树时只复制消息前缀与会话状态，不复制文件。
+      只支持顶层单 agent 会话；子会话与流程型会话拒绝。消息行必须有锚点（生成完成后才有）。
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 源会话 id
+      line:
+        type: integer
+        required: true
+        min: 0
+        desc: 消息行 id（fork 到这一行，含该行）
+      name:
+        type: string
+        non_empty: true
+        desc: 新会话名；省略 = <原会话名>-fork
   create_session:
     desc: |
       建一场工作（会话类型 + 名单 + 本次需求）：类型来自 systools/profiles.yaml；

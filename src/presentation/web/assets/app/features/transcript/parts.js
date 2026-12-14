@@ -173,6 +173,20 @@ function reasoningBlock(text, sess, key) {
   return d;
 }
 
+/// fork 按钮：从这一行消息新建会话。
+function forkButton(id, s) {
+  if (!s) return null;
+  const b = ui.iconButton({
+    icon: 'git',
+    label: '从此消息 fork',
+    tip: '',
+    cls: 'line-act',
+    onClick: () => app.forkAt(id),
+  });
+  b.dataset.tip = '从这条消息 fork 一个新会话（复制消息前缀与工作状态）';
+  return b;
+}
+
 /// **唯一的建块函数**：一行（渲染部件）→ 一个节点。身份在上、思维链次之、正文按 kind；工具行走卡片。
 /// 定稿行与实时块都从这里出——"两处各建一次"正是身份时有时无、空块漏出来的来源。
 function lineBlock(p, s, key, live) {
@@ -222,10 +236,10 @@ function sessionNote(s) {
   return d;
 }
 
-export { mdNode, appendBody, foldOpen, foldBind, scrollKey, flushScroll, toolDetail, toolCard, buildRootList, shortPath, reasoningBlock, lineBlock, sessionNote, pendingScroll };
+export { mdNode, appendBody, foldOpen, foldBind, scrollKey, flushScroll, toolDetail, toolCard, buildRootList, shortPath, reasoningBlock, forkButton, lineBlock, sessionNote, pendingScroll };
 
 /// 挂载：装配依赖并把本模块的入口交给组装点。
 export function mount(root, deps) {
   ({ g, doc, state, ui, app } = deps);
-  Object.assign(root, { mdNode, appendBody, foldOpen, foldBind, scrollKey, flushScroll, toolDetail, toolCard, buildRootList, shortPath, reasoningBlock, lineBlock, sessionNote, pendingScroll });
+  Object.assign(root, { mdNode, appendBody, foldOpen, foldBind, scrollKey, flushScroll, toolDetail, toolCard, buildRootList, shortPath, reasoningBlock, forkButton, lineBlock, sessionNote, pendingScroll });
 }
