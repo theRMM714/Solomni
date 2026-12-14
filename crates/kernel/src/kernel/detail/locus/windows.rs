@@ -1,7 +1,7 @@
 //! 目的：`locus` 的 Windows 后端——卷序列号 + 文件 id，映射盘的网络判定。
 //! 管：取落点身份、判 UNC 与映射盘。
 //! 不管：逐级祖先比较（在门面）；路径文本规范化。
-//! 联动：由 `src/kernel/detail/locus.rs` 按平台选中。
+//! 联动：由 `crates/kernel/src/kernel/detail/locus.rs` 按平台选中。
 
 use crate::kernel::domain::path::Locus;
 use std::path::Path;

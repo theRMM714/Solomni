@@ -1,7 +1,7 @@
 //! 目的：整理与审查——核心把（讨论上下文 / 交来的需求）整理成方案与任务链（draft_plan），以及总验收清单与返工判定（Execution / CheckItem）。
 //! 管：从工具调用（plan / checklist）取载荷并解析；解析失败如实报错、不猜；review / rework_targets / all_pass 的判定。
 //! 不管：讨论状态机（discussion.rs）；任务链的驱动（collab.rs 与 kernel 的链驱动）。
-//! 联动：载荷来自 tools 的工具调用；任务链形状在 src/kernel/chain.rs。
+//! 联动：载荷来自 tools 的工具调用；任务链形状在 src/units/pure/taskchain/domain/chain.rs。
 
 use crate::units::business::llm::api::{Chat, Msg};
 use crate::units::business::prompt::api::{Prompt, Segment};

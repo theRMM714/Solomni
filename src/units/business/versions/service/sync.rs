@@ -19,7 +19,7 @@ const DOC_DIFF_MAX_CHARS: usize = 4096;
 /// 约束：两段目录与容器名前缀都按 ASCII 大小写不敏感比较（Windows 路径不分大小写）；只认沙箱根的顶层这两段目录，
 ///   路径中段或更深层出现同名目录不算——`packages/`（NuGet）、`Packages/`（Swift）这类普通包目录照常是候选。
 fn appcontainer_ignored(rel: &str) -> bool {
-    // 权威常量是 `src/kernel/detail/confine/windows.rs` 的 PROFILE_PREFIX；sync.rs 跨平台编译，不能引用
+    // 权威常量是 `crates/kernel/src/kernel/detail/confine/windows.rs` 的 PROFILE_PREFIX；sync.rs 跨平台编译，不能引用
     // windows 门控模块，这里是重复的字面量：改容器前缀要两处同步。
     const CONTAINER_PREFIX: &str = "Solomni.Agent.";
     // 按 / 切段逐个比 ASCII 大小写，不为每条候选路径分配一份小写副本。

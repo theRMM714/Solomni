@@ -1,7 +1,7 @@
 //! 目的：`fs_meta` 的兜底后端——没有模式位与软链语义的平台如实降级。
 //! 管：可执行判定按是文件、执行位空操作、软链报不支持、私密权限空操作、占用按长度。
 //! 不管：Windows / Unix 的具体机制。
-//! 联动：由 `src/kernel/detail/fs_meta.rs` 在非 Unix / 非 Windows 目标选中。
+//! 联动：由 `crates/kernel/src/kernel/detail/fs_meta.rs` 在非 Unix / 非 Windows 目标选中。
 
 use std::fs;
 use std::io;

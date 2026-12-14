@@ -1,7 +1,7 @@
 //! 目的：路径与工具夹具——绝对根、路径书写形式与内置工具调用的现成素材。
 //! 管：测试根、路径期望值、工具调用与模块工具声明、沙箱与提示词素材。
 //! 不管：替身本身（其余同目录文件）。
-//! 联动：`src/kernel/ports.rs` 的路径模型与 `src/units/business/tools/domain/`。
+//! 联动：`crates/kernel/src/kernel/ports.rs` 的路径模型与 `src/units/business/tools/domain/`。
 
 use super::*;
 

@@ -1,7 +1,7 @@
 //! 目的：`clock` 的 Windows 后端——系统本地时间。
 //! 管：`now`（经 `GetLocalTime` 取本机时区的民用时间）。
 //! 不管：时区换算与夏令时（系统调用已经给出本地值）。
-//! 联动：机制门面在 `src/kernel/detail/clock.rs`。
+//! 联动：机制门面在 `crates/kernel/src/kernel/detail/clock.rs`。
 
 use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 

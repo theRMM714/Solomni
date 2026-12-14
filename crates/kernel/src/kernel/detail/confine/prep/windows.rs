@@ -1,7 +1,7 @@
 //! 目的：`prep` 的 Windows 后端——围栏授权准备、按次回收与机器级预授。
 //! 管：把 `confine/windows/` 的实现转交给门面。
 //! 不管：台账条目形状（在 `ledger`）；非 Windows 的降级文案（在 `prep/other.rs`）。
-//! 联动：由 `src/kernel/detail/confine/prep.rs` 按平台选中。
+//! 联动：由 `crates/kernel/src/kernel/detail/confine/prep.rs` 按平台选中。
 
 use crate::kernel::detail::confine::windows as backend;
 

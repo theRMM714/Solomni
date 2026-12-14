@@ -1,7 +1,7 @@
 //! 目的：进程账与守门 的测试：适配器的真实契约（真起进程、真收输出、真判退出码）。
 //! 管：只覆盖本模块的公开契约与平台分支；夹具在本文件内。
 //! 不管：上层调用方的装配（在 `src/tests/`）、其它适配器。
-//! 联动：与 `src/kernel/detail/procs.rs` 同模块，`#[cfg(test)] mod tests;` 指到这里。
+//! 联动：与 `crates/kernel/src/kernel/detail/procs.rs` 同模块，`#[cfg(test)] mod tests;` 指到这里。
 
 use super::*;
 

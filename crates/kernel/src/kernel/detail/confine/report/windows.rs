@@ -1,7 +1,7 @@
 //! 目的：结构化回报通道的 Windows 载体——父进程在临时目录建一个只留读权限的回报文件，路径经作业 JSON 交给守门进程。
 //! 管：建回报文件（`Channel::open`）、路径交接（`Channel::job_field`）、执行完读回并删除（`Channel::events`）、守门进程侧独占写端（`open_writer`）。
-//! 不管：事件的形状与宽容读法（在 `src/kernel/detail/confine/report.rs`）；回执说明怎么翻（在 `src/kernel/detail/process.rs`）。
-//! 联动：`src/kernel/detail/confine/report.rs` 按后端选择暴露这里的 `Channel` 与 `open_writer`；`src/kernel/detail/confine/job.rs` 把路径装进作业 JSON。
+//! 不管：事件的形状与宽容读法（在 `crates/kernel/src/kernel/detail/confine/report.rs`）；回执说明怎么翻（在 `crates/kernel/src/kernel/detail/process.rs`）。
+//! 联动：`crates/kernel/src/kernel/detail/confine/report.rs` 按后端选择暴露这里的 `Channel` 与 `open_writer`；`crates/kernel/src/kernel/detail/confine/job.rs` 把路径装进作业 JSON。
 
 use std::io::Write;
 use std::path::PathBuf;

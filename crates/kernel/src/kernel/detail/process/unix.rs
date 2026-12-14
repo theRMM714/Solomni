@@ -1,7 +1,7 @@
 //! 目的：`process` 的非 Windows 后端——没有容器围栏准备，用进程组收树，shell 走 sh。
 //! 管：进程组创建与按组杀树；把 shell 脚本经 stdin 交给 `sh -c`。
 //! 不管：一次执行的公共轮询与回执（在门面）；围栏策略与文案。
-//! 联动：由 `src/kernel/detail/process.rs` 在非 Windows 目标选中。
+//! 联动：由 `crates/kernel/src/kernel/detail/process.rs` 在非 Windows 目标选中。
 
 use super::*;
 use crate::kernel::ports::ShellRun;

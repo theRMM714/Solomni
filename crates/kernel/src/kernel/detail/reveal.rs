@@ -1,7 +1,7 @@
 //! 目的：拉起宿主文件管理器并定位到给定目录（一次性宿主交互：fire-and-forget）。
 //! 管：目录存在且是目录的前置判定、命令参数拼装、拉起（不看退出码：explorer.exe 成功也退 1）。
 //! 不管：进程账、父死子亡与输出收集—— opener 不是产品子进程；平台差异（程序名与收尸语义）在平台事实。
-//! 联动：对外面 `src/kernel/api/reveal.rs`；平台事实 `src/kernel/domain/platform.rs`；消费方是 runtime 动作「在文件夹显示工作区根」。
+//! 联动：对外面 `crates/kernel/src/kernel/api/reveal.rs`；平台事实 `crates/kernel/src/kernel/domain/platform.rs`；消费方是 runtime 动作「在文件夹显示工作区根」。
 
 use crate::kernel::domain::platform::{CHILD_REAP_NEEDED, FOLDER_OPENER};
 use std::path::Path;

@@ -1,7 +1,7 @@
 //! 目的：`admin` 的非 Windows 后端——没有本机权限项，管理动作如实降级。
 //! 管：返回空报告、零计数或「本平台没有该机制」的错误。
 //! 不管：Windows 的 ACL、profile 与台账；机器级预授（在 `confine` 的 prep.rs）。
-//! 联动：由 `src/kernel/detail/ledger/admin.rs` 在非 Windows 目标选中。
+//! 联动：由 `crates/kernel/src/kernel/detail/ledger/admin.rs` 在非 Windows 目标选中。
 
 use super::super::{Ledger, ReconcileReport};
 use crate::kernel::contracts::fence::FencePlan;

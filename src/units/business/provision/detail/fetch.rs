@@ -244,7 +244,7 @@ fn background_permit(owner: &str) -> Result<admit::Permit, String> {
 }
 
 /// 目的：一个文件的 sha256（小写十六进制）——依赖补齐的完整性判据。
-/// 约束：复用内核的 `content_hash`（项目里唯一那份零依赖 SHA-256，见 `src/kernel/domain/hash.rs`：
+/// 约束：复用内核的 `content_hash`（项目里唯一那份零依赖 SHA-256，见 `crates/kernel/src/kernel/domain/hash.rs`：
 ///   "不引入加密库（项目依赖刻意保持最小）"）。整份读进内存是一次性的补齐全动作，最多几百 MB——
 ///   宁可这样，也不引第二套算法或加密库。
 pub(crate) fn sha256_file(path: &Path) -> Result<String, String> {

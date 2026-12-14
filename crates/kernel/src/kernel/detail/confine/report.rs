@@ -1,7 +1,7 @@
 //! 目的：守门进程 → 父进程的结构化回报协议与两侧端点——一条事件一行 JSON，与工具进程的输出流物理分离。
 //! 管：事件的线上形状（`v` 版本 + `e` 事件名 + 该事件的字段）、宽容读法（不认识就跳过）、守门进程侧的写入口（`Sink`）与父进程侧的读入口（`Channel`）。
-//! 不管：事件怎么翻成回执说明（在 `src/kernel/detail/process.rs`）；文案（`locales/`）；围栏机制本身与通道载体（各平台后端，与 `src/kernel/detail/confine/report/` 下的两个载体）。
-//! 联动：`src/kernel/detail/confine/job.rs` 把 `Sink` 交给平台后端；`src/kernel/detail/process.rs` 建 `Channel`、读事件、出说明。
+//! 不管：事件怎么翻成回执说明（在 `crates/kernel/src/kernel/detail/process.rs`）；文案（`locales/`）；围栏机制本身与通道载体（各平台后端，与 `crates/kernel/src/kernel/detail/confine/report/` 下的两个载体）。
+//! 联动：`crates/kernel/src/kernel/detail/confine/job.rs` 把 `Sink` 交给平台后端；`crates/kernel/src/kernel/detail/process.rs` 建 `Channel`、读事件、出说明。
 //!   通道不经过工具进程：Unix 走父进程 dup2 过去的固定 fd（工具进程 close-on-exec 拿不到），Windows 走父进程建的回报文件
 //!   （守门进程以「只许别人读」的方式持有，工具进程写不进去）。通道由作业里的 `channel` 字段点名，
 //!   **没点名就是没有通道**：守门侧不得因为某个 fd 号可用来就接手，那是别人的 fd。拿不到事件（通道没建起来、

@@ -1,7 +1,7 @@
 //! 目的：宿主探测替身——机器能力与依赖在场与否都可控。
 //! 管：文件/目录/可执行判断、可执行名解析、虚拟化能力、读文本、规范化、元数据与可写探测。
-//! 不管：依赖状态（`host.rs`）、真实探测（`src/kernel/detail/`）。
-//! 联动：`src/kernel/ports.rs` 的 `HostProbe`。
+//! 不管：依赖状态（`host.rs`）、真实探测（`crates/kernel/src/kernel/detail/`）。
+//! 联动：`crates/kernel/src/kernel/ports.rs` 的 `HostProbe`。
 
 use super::*;
 

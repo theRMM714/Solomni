@@ -1,7 +1,7 @@
 //! 目的：`unpack` 的 Windows 后端——没有 Unix 权限位，软链按目录 / 文件分开建。
 //! 管：归档权限位（本平台不适用）与软链尝试。
 //! 不管：归档遍历、路径安全与复制兜底（在门面）。
-//! 联动：由 `src/kernel/detail/unpack.rs` 按平台选中。
+//! 联动：由 `crates/kernel/src/kernel/detail/unpack.rs` 按平台选中。
 
 use std::path::Path;
 

@@ -2,8 +2,8 @@
 //! 管：`local_now`（年月日时分秒毫秒）、`local_stamp`（到分钟的流水戳 `YYYYMMDD-HHMM`）、
 //!   `now_secs` / `now_nanos`（自 Unix 纪元的秒与纳秒——时间戳与流水号）。
 //! 不管：时间怎么排版（调用方按字段自己排）；耗时与单调钟（要时长用 `std::time::Instant`）。
-//! 联动：日志文件名与行首用 `local_now`（`src/kernel/detail/file_log.rs`）；会话缺省名用 `local_stamp`（核心建会话，经 `api/clock`）；
-//!   取时按平台分派到 `src/kernel/detail/clock/{windows,unix}.rs`。
+//! 联动：日志文件名与行首用 `local_now`（`crates/kernel/src/kernel/detail/file_log.rs`）；会话缺省名用 `local_stamp`（核心建会话，经 `api/clock`）；
+//!   取时按平台分派到 `crates/kernel/src/kernel/detail/clock/{windows,unix}.rs`。
 
 #[cfg(windows)]
 mod windows;

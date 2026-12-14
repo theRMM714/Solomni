@@ -2,7 +2,7 @@
 //! 管：`call_lease`、`FenceMode`。
 //! 不管：围栏描述符（在 `kernel/contracts/fence.rs`）；从 `Sandbox` / 模块权限**派生**围栏
 //!   （在 `units/business/tools/domain/fence.rs`）；平台机制（Landlock / seatbelt / AppContainer）在 `detail/confine`。
-//! 联动：由 `src/kernel/api.rs` 重导出；启动期能力探测与工具执行层消费它。
+//! 联动：由 `crates/kernel/src/kernel/api.rs` 重导出；启动期能力探测与工具执行层消费它。
 
 use crate::kernel::contracts::fence::{FencePlan, FenceRunPolicy};
 use crate::kernel::contracts::note::{Note, codes};

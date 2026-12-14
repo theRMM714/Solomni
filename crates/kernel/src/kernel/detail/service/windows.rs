@@ -1,7 +1,7 @@
-//! 目的：`session` 的 Windows 后端——常驻服务拉起前的容器围栏准备。
+//! 目的：`service` 的 Windows 后端——常驻服务拉起前的容器围栏准备。
 //! 管：写 ACL 授权、未授权只提示一次、机制自检失败时 fail-closed。
 //! 不管：管道、按行收发与进程账（在门面）；围栏策略。
-//! 联动：由 `src/kernel/detail/session.rs` 按平台选中；围栏机制在 `confine`。
+//! 联动：由 `crates/kernel/src/kernel/detail/service.rs` 按平台选中；围栏机制在 `confine`。
 
 use super::*;
 use crate::kernel::contracts::note::{Note, codes};

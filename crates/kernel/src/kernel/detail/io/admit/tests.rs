@@ -1,7 +1,7 @@
 //! 目的：并发准入的契约用例：排队、车道让位、owner 预算、取消、热更新与回环拒绝。
 //! 管：只覆盖本模块的公开契约与拒绝文案；闸与线程都在本文件内。
 //! 不管：配额从哪来、界面怎么显示（在设置与呈现层）。
-//! 联动：与 `src/kernel/detail/io/admit.rs` 同模块，`#[cfg(test)] mod tests;` 指到这里。
+//! 联动：与 `crates/kernel/src/kernel/detail/io/admit.rs` 同模块，`#[cfg(test)] mod tests;` 指到这里。
 
 use super::*;
 use std::sync::Arc;

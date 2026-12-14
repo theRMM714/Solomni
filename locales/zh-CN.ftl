@@ -1,8 +1,8 @@
-# 目的：回执说明的唯一文案源——每条消息的 id 是 kernel 码表的稳定码把 "." 换成 "-"（码表见 src/kernel/contracts/note.rs）。
+# 目的：回执说明的唯一文案源——每条消息的 id 是 kernel 码表的稳定码把 "." 换成 "-"（码表见 crates/kernel/src/kernel/contracts/note.rs）。
 # 管：模型通道与界面共用的短句；占位符 { $name } 由结构化的 args 代入。
 # 不管：子进程自己的原始输出（原样进 payload）、日志（只有码）。
 # 约束：一行一条简单消息，不用 select / plural / 多行值——Web 侧用同一份文件做极简解析（不引 @fluent/bundle）；id 用连字符（Fluent 的 id 不认 "."）。
-# 联动：src/kernel/detail/i18n.rs（Rust 渲染 + 目录导出）；新增码时同次补一条，测试按码表点名。
+# 联动：src/units/business/i18n/domain.rs（Rust 渲染 + 目录导出）；新增码时同次补一条，测试按码表点名。
 
 shell-exit = [shell] 退出码 { $code }
 shell-signal = [shell] 退出码未知（被信号结束）

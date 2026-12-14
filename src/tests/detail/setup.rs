@@ -3,7 +3,7 @@
 //! 不管：注册表与广播的真实行为（归 kernel 的 UserPath 适配器）、rc 的探测读写机制（kernel 的 ShellRc 适配器）；
 //!   真实用户 PATH、真实 shell rc 与用户目录不被写入。
 //! 联动：被测面 src/units/business/system/detail/setup/ 下的 mod.rs、path.rs、shim.rs、fence.rs；
-//!   端口契约见 src/kernel/ports.rs 的 UserPath 与 ShellRc。
+//!   端口契约见 crates/kernel/src/kernel/ports.rs 的 UserPath 与 ShellRc。
 
 use crate::kernel::ports::{PathValue, UserPath};
 #[cfg(unix)]

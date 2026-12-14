@@ -1,7 +1,7 @@
 //! 目的：共享区**版本库**的落盘实现（实现 workspace 自己的 `WorkStore` 端口）。
 //! 管：资产原语（主副本 `work/` 与各 agent 沙箱的流式扫描 / 写入 / 复制，落点必须真实落在给定根之内）
 //!   与仓库原语（内容寻址对象、提交记录 `commits/<id>.json`、head 指针、每 agent 拉取基线 `index/<agent>.json`）。
-//! 不管：三方比较、路径校验等纯逻辑（在 `domain::workstore`）；写盘的暂存、加锁、原子发布与回滚都在内核（`src/kernel/detail/fs.rs`）。
+//! 不管：三方比较、路径校验等纯逻辑（在 `domain::workstore`）；写盘的暂存、加锁、原子发布与回滚都在内核（`crates/kernel/src/kernel/detail/fs.rs`）。
 //! 联动：由 workspace 的 `service.rs` 经 `WorkStore` 端口持有（R12）；装配在 `main.rs`。
 
 use crate::kernel::api::fs::{self, Expect};

@@ -1,7 +1,7 @@
 //! 目的：`host_probe` 的 Windows 虚拟化事实——系统目录里有没有 `WinHvPlatform.dll`。
 //! 管：虚拟机监视器是否在场的只读判定。
 //! 不管：起虚拟机、能力等级与降级策略。
-//! 联动：由 `src/kernel/detail/host_probe.rs` 按平台选中。
+//! 联动：由 `crates/kernel/src/kernel/detail/host_probe.rs` 按平台选中。
 
 use crate::kernel::detail::io::env;
 

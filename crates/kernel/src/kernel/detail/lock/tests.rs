@@ -1,7 +1,7 @@
 //! 目的：文件锁协议的测试：真文件、真句柄、真超时（内核用真实实例）。
 //! 管：只覆盖本模块的公开契约与报错文案；夹具在本文件内。
 //! 不管：调用方怎么用这把锁（在各自的服务里）。
-//! 联动：与 `src/kernel/detail/lock.rs` 同模块，`#[cfg(test)] mod tests;` 指到这里。
+//! 联动：与 `crates/kernel/src/kernel/detail/lock.rs` 同模块，`#[cfg(test)] mod tests;` 指到这里。
 
 use super::*;
 

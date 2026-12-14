@@ -1,7 +1,7 @@
 //! 目的：`procs` 的非 Windows 后端——进程组、PDEATHSIG、macOS 守门进程与信号终止。
 //! 管：父死子亡、长命线程 spawn、命令行身份、存活探测与先 TERM 后 KILL。
 //! 不管：账本读写与对账流程（在门面）；Windows 的作业对象与创建时间。
-//! 联动：由 `src/kernel/detail/procs.rs` 在非 Windows 目标选中。
+//! 联动：由 `crates/kernel/src/kernel/detail/procs.rs` 在非 Windows 目标选中。
 
 use super::*;
 use std::process::Command;

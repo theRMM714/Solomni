@@ -1,7 +1,7 @@
 //! 目的：围栏、包、依赖与日志的宿主替身——记下每次调用，供断言“有没有碰宿主”。
 //! 管：围栏释放记录、包清单、依赖状态与任务、空日志。
 //! 不管：宿主探测（`probe.rs`）、常驻服务（`residents.rs`）。
-//! 联动：`src/kernel/ports.rs` 与 `src/units/packages/ports.rs`。
+//! 联动：`crates/kernel/src/kernel/ports.rs` 与 `src/units/packages/ports.rs`。
 
 use super::*;
 use crate::tests::builders::decl_of;

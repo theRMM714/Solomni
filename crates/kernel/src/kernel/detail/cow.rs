@@ -33,7 +33,7 @@ mod tests {
     //! 目的：写时复制快路径的契约——成功逐字节保真、失败不留半成品、缺源不 panic（内核用真实文件系统）。
     //! 管：只覆盖 `clone_file` 的公开契约；reflink 是否真成立随宿主文件系统（NTFS / ext4 回退，APFS / ReFS / btrfs 成功）。
     //! 不管：全量拷贝回退的正确性（在 `fs.rs`）、余量守卫与回执（在 tools）。
-    //! 联动：与 `src/kernel/detail/cow.rs` 同模块。
+    //! 联动：与 `crates/kernel/src/kernel/detail/cow.rs` 同模块。
 
     use super::*;
 
