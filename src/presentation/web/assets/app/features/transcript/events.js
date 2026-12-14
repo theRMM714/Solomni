@@ -2,7 +2,7 @@
  * 管：applySnapshot / absorb / absorbEvents / applyBatch / applyLines / trimAlign / resyncActive，
  *   以及本模块私有的水位（progress.seq）、待对账标记（progress.needState）与上次拉状态时间。
  * 不管：不碰 DOM、不渲染；需要对账或重画时交给 app 上的入口（refreshState / renderAll / renderStream）。
- * 联动：批次的传输与裁剪对齐在 app/core/events.js；行映射在 ./model.js。 */
+ * 联动：批次的传输与裁剪对齐在 app/core/ws.js；行映射在 ./model.js。 */
 
 import { lineParts } from './model.js';
 

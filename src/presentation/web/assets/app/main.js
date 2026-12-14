@@ -5,7 +5,6 @@
  *       冒烟（`*.smoke.cjs`）对沙箱调用 `boot`，与浏览器走同一段装配；`context` 暴露本次装配的共享对象。 */
 
 import { createApi } from './core/http.js';
-import { createEventStream } from './core/events.js';
 import { createWsStream } from './core/ws.js';
 import { createUi } from './ui/index.js';
 import * as stateStore from './stores/state.js';
@@ -73,11 +72,6 @@ export function boot(g) {
   const deps = {
     g, doc, state, stores: stateStore, api, ui, app,
     // 事件流要宿主提供的 fetch / setTimeout，由这里收口，功能自己不碰宿主。
-    createEventStream: (hooks) => createEventStream({
-      fetch: fetchImpl,
-      setTimeout: (fn, ms) => g.setTimeout(fn, ms),
-      ...hooks,
-    }),
     createWsStream: (hooks) => createWsStream({
       wsUrl: () => state.wsUrl || null,
       setTimeout: (fn, ms) => g.setTimeout(fn, ms),

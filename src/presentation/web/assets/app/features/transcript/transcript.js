@@ -2,7 +2,7 @@
  * 管：按依赖顺序把 ./events.js ./parts.js ./turn.js ./stream.js ./cards.js ./page.js 挂到同一个根对象上，
  *   并把无依赖的纯映射 ./model.js 一起并入。
  * 不管：不实现任何吸收或渲染逻辑；模块之间只经依赖注入的 app 晚绑定互调（见各文件头）。
- * 联动：由 app/main.js 的唯一组装点调用；挂上去的入口供其它功能（向导、输入区、长轮询）经 app.* 使用。 */
+ * 联动：由 app/main.js 的唯一组装点调用；挂上去的入口供其它功能（向导、输入区、WS 传输）经 app.* 使用。 */
 
 import * as model from './model.js';
 import { mount as mountEvents } from './events.js';

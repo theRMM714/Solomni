@@ -796,7 +796,7 @@ async function startSession(body) {
   s.buffer = [];
   state.sessions.set(sid, s);
   hydrateHistory(s);
-  // 开场事实不随回包走：它们已经在事件台上，长轮询会照 seq 补进来。
+  // 开场事实不随回包走：它们已经在事件台上，WS 推送会照 seq 补进来。
   setActive(sid);
   renderAll();
   // 会话历史随建随现，但不拿它当关弹层的门槛：派一次就够，慢或失败只让侧栏晚一点刷出来。
