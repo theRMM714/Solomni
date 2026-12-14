@@ -155,6 +155,7 @@ impl VersionService {
         Ok(report)
     }
 
+    #[allow(dead_code)]
     pub(super) fn work_adopt_sandbox(
         &self,
         work: &str,

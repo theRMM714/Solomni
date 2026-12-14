@@ -778,9 +778,6 @@ pub(crate) fn read_in_the_same_batch_does_not_authorize_write() {
             &sb,
             crate::kernel::api::fence::NetPolicy::from_flag(false),
         );
-        t.driver = Some(crate::units::business::versions::api::versioned_driver(
-            Arc::clone(&ws.versions),
-        ));
     }
     let exec = run_execution(std::slice::from_mut(&mut m), "任务", &test_prompts());
     let trace = exec.traces.get("a").expect("工具记录");

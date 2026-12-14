@@ -902,6 +902,7 @@ impl VersionService {
     /// 目的：把沙箱这次的改写记进该 agent 的存档线（`refs/agents/<agent>/saves`），共享区一个字都不动。
     /// 约束：存档不是发布——它只给回档/删除/恢复提供「沙箱在这次调用之后长什么样」的还原点，进不了主线；
     ///   要进主线得显式提交并发布（work_commit + work_push）。
+    #[allow(dead_code)]
     pub(super) fn work_commit_auto(
         &self,
         work: &str,

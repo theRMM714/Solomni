@@ -31,16 +31,13 @@ pub use crate::units::business::versions::domain::workstore::{
 #[allow(unused_imports)]
 pub use crate::units::business::versions::service::work_tools::{WorkHandler, work_handlers};
 
-/// 目的：版本化工作台的回合钩子——`workspace` 的 versioned 策略在 `plan` 里取它。
-#[allow(unused_imports)]
-pub use crate::units::business::versions::service::driver::versioned_driver;
-
 /// 目的：独立工作树与共享工作树的策略——组合根接策略表时成对接。
 #[allow(unused_imports)]
 pub use crate::units::business::versions::service::policies::{shared_policy, versioned_policy};
 
 /// 目的：一次写入门禁查询的结果：路径是否受管、当前内容与基线版本各是什么。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(dead_code)]
 pub struct PathGateInfo {
     /// 目的：工作树内的相对路径（斜杠分隔）。
     pub path: String,
@@ -55,6 +52,7 @@ pub struct PathGateInfo {
 
 /// 目的：沙箱里改了、却没被采纳的一条路径（模型据此先 pull 再重做）。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(dead_code)]
 pub struct HeldChange {
     /// 目的：工作树内的相对路径。
     pub path: String,
@@ -64,6 +62,7 @@ pub struct HeldChange {
 
 /// 目的：一次沙箱采纳的结果：一次提交只带一批改动；没有可采纳的改动时 `commit = None`。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[allow(dead_code)]
 pub struct AdoptReport {
     /// 目的：采纳后的新提交号；None = 沙箱与主线一致。
     pub commit: Option<u64>,
@@ -239,6 +238,7 @@ pub trait Versions: Send + Sync {
     /// **存档**：工具写完之后把沙箱改动记进该 agent 的存档线（`refs/agents/<agent>/saves`）。
     /// 约束：这不是发布——共享区与 `refs/main` 一个字都不动，改动要进主线必须再 work_commit；
     ///   存档无准入门槛（不进主线就不会覆盖别人的内容）。`Ok(None)` = 与上次存档一致（不算失败）。
+    #[allow(dead_code)]
     fn work_commit_auto(
         &self,
         work: &str,
@@ -355,6 +355,7 @@ pub trait Versions: Send + Sync {
     /// 采纳成一条 `source=external` 的提交，锚在这条转录行上。
     /// 约束：只收快进——基线过期、未拉取、三方冲突的路径不采纳，逐条放进 `held` 交调用方回执；
     ///   不改任何沙箱内容；外部工作区不采纳（它的真相是磁盘，走 `work_sync`）。
+    #[allow(dead_code)]
     fn work_adopt_sandbox(
         &self,
         work: &str,
@@ -364,6 +365,7 @@ pub trait Versions: Send + Sync {
         line: u64,
     ) -> Result<AdoptReport, String>;
     /// **沙箱采纳**之外的只读版本快照查询。
+    #[allow(dead_code)]
     fn work_gate_info(
         &self,
         work: &str,

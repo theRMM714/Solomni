@@ -572,6 +572,7 @@ impl VersionService {
 
     /// 目的：给"先读后改"门禁取一份快照：哪些路径受管、沙箱当前内容、以及该 agent 的基线版本。
     /// 约束：只读版本库与沙箱，不写任何东西；受管 = 主线 head 树 ∪ 该 agent 工作线 head 树。
+    #[allow(dead_code)]
     pub(super) fn work_gate_info(
         &self,
         work: &str,

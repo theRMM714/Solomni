@@ -4,7 +4,7 @@
 //! 联动：`turn` 按 `shared_writable`（false）造参与者位的工作面；`agentloop` 装配期拿到工具 id、执行者与驱动。
 
 use crate::units::business::versions::api::Versions;
-use crate::units::business::versions::service::driver::{shared_driver, versioned_driver};
+use crate::units::business::versions::service::driver::shared_driver;
 use crate::units::business::versions::service::work_tools::work_handlers;
 use crate::units::business::workbench::api::{
     BenchPlan, BenchPolicy, PLAIN_POLICY, PlanRequest, SHARED_TOOLS, VERSIONED_POLICY, VERSIONS_CAP,
@@ -59,7 +59,7 @@ impl BenchPolicy for VersionedPolicy {
         Ok(BenchPlan {
             tools,
             handlers,
-            driver: Some(versioned_driver(Arc::clone(&self.versions))),
+            ..BenchPlan::default()
         })
     }
 }

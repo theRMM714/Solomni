@@ -74,6 +74,7 @@ pub struct BatchDone<'a> {
     /// 目的：这一席的工作面。
     pub bench: &'a Bench,
     /// 目的：这一批结束时的观察快照。
+    #[allow(dead_code)]
     pub facts: &'a [ObservationFact],
     /// 目的：这一批最后一个工具调用所属的转录行锚。
     pub line: u64,
