@@ -1,9 +1,8 @@
-/* 冒烟：app/core 的 HTTP 封装与事件流传输层（桩 fetch / 桩定时器，不起浏览器）。
+/* 冒烟：app/core 的 HTTP 封装与 WS 传输层（桩 fetch / 桩 WebSocket / 桩定时器，不起浏览器）。
  * 用法：node src/presentation/web/assets/app/core/core.smoke.cjs   （输出 CORE-SMOKE-OK / FAIL）
- * 盯的契约：错误形状 {status,data}；只有「取不到」才算断线；先对齐裁剪、再推进游标、最后交批次；
- *   钩子异常走 onError 且轮询继续。 */
+ * 盯的契约：错误形状 {status,data}；WS 先对齐裁剪再交批次；应用出错走 onError 不算断线；终端 I/O 分发。 */
 const { createApi } = require("./http.js");
-const { createEventStream } = require("./events.js");
+const { createWsStream, encodeInput, decodeOutput } = require("./ws.js");
 
 const fails = [];
 const check = (ok, name) => { if (!ok) fails.push(name); };
@@ -26,10 +25,9 @@ async function apiCases() {
   try { await api("GET", "/nojson"); check(false, "非 JSON 错误也要抛"); } catch (e) {
     check(e.message === "HTTP 502" && e.status === 502, "无 JSON 时文案退回 HTTP 码");
   }
-  // 有界等待：不设上限时一概不问定时器；给了上限就到点中止，抛 timeout / status 0。
   const timers = { set: 0, cleared: 0 };
   const bounded = createApi(async (url) => {
-    if (url === "/slow") return new Promise(() => {}); // 永远不回（模拟请求排在浏览器队列里）
+    if (url === "/slow") return new Promise(() => {});
     return { ok: true, json: async () => ({ ok: true }) };
   }, {
     setTimeout: (fn) => { timers.set += 1; fn(); return 1; },
@@ -45,52 +43,47 @@ async function apiCases() {
 
 async function streamCases() {
   const log = [];
-  const urls = [];
-  const replies = [
-    () => { throw new Error("断了"); },
-    () => ({ ok: false, status: 502, json: async () => ({}) }),
-    () => ({ ok: true, json: async () => ({ lines: [{ seq: 1, sid: "a", events: [] }], head: 1, oldest: 1 }) }),
-    () => ({ ok: true, json: async () => ({ lines: "boom", head: 5, oldest: 4 }) }),
-    () => ({ ok: true, json: async () => ({ lines: [], oldest: 4 }) }),
-  ];
-  let done;
-  const finished = new Promise((r) => { done = r; });
-  const stream = createEventStream({
-    fetch: async (url) => {
-      urls.push(url);
-      const next = replies.shift();
-      if (!next) { done(); return new Promise(() => {}); }
-      return next();
+  const sent = [];
+  let ws = null;
+  const stream = createWsStream({
+    wsUrl: () => "ws://x/ws",
+    setTimeout: (fn) => { fn(); return 0; },
+    WebSocket: () => {
+      ws = { readyState: 0, onopen: null, onmessage: null, onclose: null, onerror: null,
+        send: (d) => sent.push(JSON.parse(d)), close() { this.readyState = 3; if (this.onclose) this.onclose(); } };
+      return ws;
     },
-    setTimeout: (fn, ms) => { log.push("wait:" + ms); fn(); },
     onConn: (ok) => log.push(ok ? "conn:ok" : "conn:bad"),
-    onTrim: (oldest) => log.push("trim:" + oldest),
-    onLines: (lines) => {
-      if (lines === "boom") throw new Error("应用出错");
-      log.push("lines:" + lines.length);
-    },
+    onTrim: (o) => log.push("trim:" + o),
+    onLines: (lines) => { if (lines === "boom") throw new Error("应用出错"); log.push("lines:" + lines.length); },
     onError: (e) => log.push("err:" + e.message),
   });
   stream.run();
-  stream.run();
-  await finished;
-  check(JSON.stringify(log) === JSON.stringify([
-    "conn:bad", "wait:3000", "conn:bad", "wait:3000",
-    "conn:ok", "trim:1", "lines:1",
-    "conn:ok", "trim:4", "err:应用出错",
-    "conn:ok", "trim:4", "lines:0",
-  ]), "事件顺序：断线重试 → 对齐 → 批次；应用出错不算断线 · 实际 " + JSON.stringify(log));
-  check(urls[0] === "/api/events?sid=&since=0", "从 0 开始取");
-  check(urls[3] === "/api/events?sid=&since=1", "按 head 推进游标");
-  check(urls[4] === "/api/events?sid=&since=5", "批次应用出错也推进游标（与契约一致：游标在交批次前推进）");
-  check(urls[5] === "/api/events?sid=&since=5", "缺 head 时游标不动");
-  check(stream.cursor() === 5, "cursor() 读到当前游标");
-  check(urls.length === 6, "重复 run() 不起第二条轮询");
+  stream.run(); // 重复 run 不起第二条
+  ws.readyState = 1;
+  ws.onopen();
+  check(sent[0].type === "subscribe" && sent[0].since === 0, "连上即 subscribe 从 0");
+  const emit = (m) => ws.onmessage({ data: JSON.stringify(m) });
+  emit({ type: "events", lines: [{ seq: 1, sid: "a", events: [] }], head: 1, oldest: 1 });
+  emit({ type: "events", lines: "boom", head: 5, oldest: 4 });
+  emit({ type: "events", lines: [], head: 5, oldest: 4 });
+  await new Promise((r) => setTimeout(r, 10));
+  check(JSON.stringify(log) === JSON.stringify(["conn:ok", "trim:1", "trim:4", "trim:4", "lines:1", "err:应用出错", "lines:0"]),
+    "事件顺序：先对齐再交批次；应用出错走 onError 不算断线 · 实际 " + JSON.stringify(log));
+  check(stream.cursor() === 5, "cursor 推进到 head");
+  check(sent.filter((m) => m.type === "subscribe").length === 1, "重复 run 只一条连接");
+  stream.termSubscribe("t1", 0, (m) => log.push("term:" + m.head));
+  check(sent.some((m) => m.type === "term_subscribe" && m.id === "t1"), "term_subscribe 发出");
+  emit({ type: "term_output", id: "t1", data: "", head: 9, oldest: 0, eof: false });
+  check(log.includes("term:9"), "终端输出分发到订阅回调");
+  stream.termInput("t1", encodeInput("hi"));
+  check(sent.some((m) => m.type === "term_input" && m.data === encodeInput("hi")), "term_input 发 base64");
+  check(new TextDecoder().decode(decodeOutput(encodeInput("中文"))) === "中文", "base64 UTF-8 往返");
 }
 
 (async () => {
   try { await apiCases(); } catch (e) { fails.push("api 用例异常：" + e.message); }
-  try { await streamCases(); } catch (e) { fails.push("事件流用例异常：" + e.message); }
+  try { await streamCases(); } catch (e) { fails.push("WS 用例异常：" + e.message); }
   if (fails.length) {
     for (const f of fails) console.log("FAIL " + f);
     console.log("CORE-SMOKE-FAIL");

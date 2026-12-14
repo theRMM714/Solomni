@@ -1,4 +1,4 @@
-/* 目的：应用外壳：拉 /api/state 并重画、登记处变化的广播、围栏/工具链横幅、长轮询的接线与连接状态。
+/* 目的：应用外壳：拉 /api/state 并重画、登记处变化的广播、围栏/工具链横幅、WS 传输的接线与连接状态。
  * 管：一次状态刷新要重画哪些地方、登记处指纹没变就不重画、事件流三条回调（裁剪对齐 / 批次应用 / 出错）怎么接、启动接线。
  * 不管：各功能怎么画（只调 app.* 上的入口）；事件吸收与渲染本身（见 features/transcript/）。
  * 联动：由 app/main.js 最后装配，并在所有功能挂好后调用 start()。 */
@@ -102,7 +102,7 @@ function renderToolchainBanner() {
   box.className = 'fence-banner';
 }
 
-/* 传输（取批次、游标、断线重试）在 app/core/events.js；这里只管裁剪对齐与批次的应用。
+/* 传输（取批次、游标、断线重连）在 app/core/ws.js；这里只管裁剪对齐与批次的应用。
  * 取事件失败才算断线（setConn）；应用 / 渲染出错走 eventError，连接照常是好的。 */
 
 
@@ -130,7 +130,7 @@ export function mount(root, deps) {
   ({ doc, state, stores, api, ui, app } = deps);
   // 登记处一变，所有已打开的分页都跟着同步列表与下拉选项（stores.createRegistryWatch）。
   registry = stores.createRegistryWatch(state, (e) => console.error("登记处视图刷新失败：", e));
-  // 传输（取批次、游标、断线重试）在 core/events.js；这里只接三条回调。
+  // 传输（取批次、游标、断线重连）在 core/ws.js；这里只接三条回调。
   eventStream = deps.createWsStream({
     onConn: setConn,
     onTrim: (...a) => app.trimAlign(...a),

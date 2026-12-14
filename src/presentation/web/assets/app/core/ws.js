@@ -1,7 +1,7 @@
 /* 目的：WebSocket 客户端传输——一条连接多路复用事件推送与托管终端 I/O（取代长轮询）。
  * 管：连接/重连、subscribe 游标、事件批次交钩子、终端开/写/resize/关/订阅与输出分发。
  * 不管：事件含义与应用（钩子另一侧）、终端渲染（features/terminal）。
- * 联动：ws_url 来自 /api/state；shell.js 用它取代 core/events.js 的长轮询；terminal 经 app.eventStream 取终端方法。 */
+ * 联动：ws_url 来自 /api/state；shell.js 用它做事件传输；terminal 经 app.eventStream 取终端方法。 */
 
 const RETRY_MS = 3000;
 
@@ -14,6 +14,7 @@ export function createWsStream(deps) {
   let since = 0;
   let active = false;
   let ws = null;
+  let closePromise = null;
   let lineQueue = Promise.resolve();
   const openWaiters = [];
   const outputCbs = new Map();
@@ -39,9 +40,11 @@ export function createWsStream(deps) {
     const url = deps.wsUrl();
     if (!url) { deps.onConn(false, '尚无 ws_url'); return false; }
     ws = deps.WebSocket(url);
+    closePromise = new Promise((resolve) => {
+      ws.onclose = () => { deps.onConn(false); ws = null; resolve(); };
+    });
     ws.onopen = () => { deps.onConn(true); send({ type: 'subscribe', since }); };
     ws.onmessage = (ev) => { try { handle(JSON.parse(ev.data)); } catch (e) { deps.onError(e); } };
-    ws.onclose = () => { deps.onConn(false); ws = null; };
     ws.onerror = () => { /* onclose 接手重连 */ };
     return true;
   }
@@ -49,12 +52,9 @@ export function createWsStream(deps) {
   async function run() {
     if (active) return; active = true;
     while (true) {
-      if (!ws || ws.readyState >= 2) {
-        if (!connect()) { await wait(RETRY_MS); continue; }
-      }
-      // 连接活着就挂着；断了（onclose 置 ws=null）下一轮重连。
-      while (ws && ws.readyState <= 1) { await wait(500); }
-      deps.onConn(false);
+      if (!connect()) { await wait(RETRY_MS); continue; }
+      // 连接活着就挂着；onclose 兑现 closePromise 后下一轮重连。
+      await closePromise;
       await wait(RETRY_MS);
     }
   }

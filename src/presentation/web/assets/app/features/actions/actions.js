@@ -1,6 +1,6 @@
 /* 目的：会话动作的唯一入口：把按钮意图变成 POST，再把回包按事件里的语义应用（乐观回显、回档、撤回同意、激活、继续）。
  * 管：动作 id 与 URL、乐观回显行、失败行的清场、回档/重置后重建视图、继续当前需求。
- * 不管：按钮长在哪、事件流怎么取（见 features/transcript/events.js 与 shell.js 的长轮询）。
+ * 不管：按钮长在哪、事件流怎么取（见 features/transcript/events.js 与 shell.js 的 WS 传输）。
  * 联动：由 app/main.js 装配；渲染经 app.renderAll / app.markNeedState 晚绑定，避免与转录模块互相 import。 */
 
 import { actionsCopy } from './copy.js';
