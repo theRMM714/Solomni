@@ -62,10 +62,10 @@ function buildHead(el, cwd) {
 async function openTerminal() {
   if (panel) { panel.el.classList.remove('hidden'); if (panel.term) panel.term.focus(); return; }
   const s = app.activeSession();
-  const cwd = (s && s.workspace_root) || '.';
+  const workspace = s ? s.workspace_id : '';
   const owner = s ? s.sid : '';
   const el = ensurePanel();
-  const container = buildHead(el, cwd);
+  const container = buildHead(el, (s && s.workspace_name) || terminalCopy.title);
   el.classList.remove('hidden');
   const FitCtor = fitCtor(g);
   if (typeof g.Terminal !== 'function' || typeof FitCtor !== 'function') {
@@ -101,9 +101,12 @@ async function openTerminal() {
     });
   }
   try {
-    const id = await app.eventStream.termOpen(cwd, term.cols, term.rows, owner);
+    const opened = await app.eventStream.termOpen(workspace, term.cols, term.rows, owner);
     if (!panel) { return; }
+    const id = opened.id;
     panel.id = id;
+    const title = el.querySelector('.terminal-title');
+    if (title && opened.cwd) title.textContent = terminalCopy.title + ' · ' + opened.cwd;
     app.eventStream.termSubscribe(id, 0, (m) => {
       if (!panel || panel.id !== id) return;
       if (m.oldest > panel.cursor) panel.term.reset();

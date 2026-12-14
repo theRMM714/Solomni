@@ -312,6 +312,9 @@ impl WorkOps for FakeFaces {
     fn ambient_workspace(&self, _: &std::path::Path) -> Result<std::path::PathBuf, String> {
         Err("呈现层测试不定启动目录".into())
     }
+    fn workspace_shared_root(&self, _: &str) -> Result<std::path::PathBuf, String> {
+        Err("呈现层测试不定共享区".into())
+    }
     fn create_work(&self, _spec: WorkSpec) -> Result<(WorkOpened, u64), String> {
         self.guard()?;
         Ok((
