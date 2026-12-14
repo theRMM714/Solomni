@@ -21,6 +21,41 @@
       "crate": "zbus_utils",
       "reason": "zbus 6 的 proc-macro（zbus_macros）与目标侧各构建一次同版本 zbus_utils 6.2.0；是 zbus 6 自身图形状，版本相同。只影响 Linux / macOS。",
       "revisit": "zbus 6 合并 proc-macro 依赖或发布不再重复的版本时删除"
+    },
+    {
+      "crate": "base64",
+      "reason": "alacritty_terminal 0.26 钉 base64 0.22（OSC52 解码），本项目钉 0.23；主版本不同，上游升级前无法统一。三平台目标都出现。",
+      "revisit": "alacritty_terminal 升级到 base64 0.23+ 时删除本条"
+    },
+    {
+      "crate": "bitflags",
+      "reason": "portable-pty 0.9 钉 bitflags 1（PTY 标志位），本项目经 crossterm / alacritty_terminal 用 bitflags 2；主版本不同，上游升级前无法统一。三平台目标都出现。",
+      "revisit": "portable-pty 升级到 bitflags 2 时删除本条"
+    },
+    {
+      "crate": "syn",
+      "reason": "portable-pty → filedescriptor 0.8 → thiserror-impl 1 拉 syn 2（proc-macro），本项目其余 proc-macro 用 syn 3；主版本不同，仅编译期、不进运行时。三平台目标都出现。",
+      "revisit": "filedescriptor 改用 thiserror 2（syn 3），或 portable-pty 去掉 filedescriptor 时删除本条"
+    },
+    {
+      "crate": "thiserror",
+      "reason": "portable-pty → filedescriptor 0.8 钉 thiserror 1，tungstenite 与本项目用 thiserror 2；主版本不同，上游升级前无法统一。三平台目标都出现。",
+      "revisit": "filedescriptor 升级到 thiserror 2 时删除本条"
+    },
+    {
+      "crate": "thiserror-impl",
+      "reason": "与 thiserror 同源：filedescriptor 的 thiserror 1 带 thiserror-impl 1，本项目 thiserror 2 带 impl 2；proc-macro 主版本不同，仅编译期。三平台目标都出现。",
+      "revisit": "随 thiserror 条目一并删除（filedescriptor 升级 thiserror 2 时）"
+    },
+    {
+      "crate": "windows-link",
+      "reason": "alacritty_terminal 经 windows-sys 0.59 带 windows-link 0.2，polling 经 windows-sys 0.101 带 windows-link 0.101，本项目 windows-sys 0.61 带 0.2；版本随 windows-sys 分裂，上游统一前无法消除。仅 Windows 目标。",
+      "revisit": "alacritty_terminal / polling 统一到与本项目一致的 windows-sys 时删除本条"
+    },
+    {
+      "crate": "windows-sys",
+      "reason": "alacritty_terminal 0.26 钉 windows-sys 0.59、polling 3 钉 0.101，本项目钉 0.61；上游各钉不同版，无法统一。仅 Windows 目标。",
+      "revisit": "alacritty_terminal 与 polling 升级到与本项目一致的 windows-sys 时删除本条"
     }
   ]
 }
