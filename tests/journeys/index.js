@@ -15,7 +15,6 @@ const JOURNEYS = [
   { id: "registry", unit: "catalog", title: "登记处：供应商 + 模型 + 两个 agent", deps: [] },
   { id: "suggest", unit: "catalog", title: "推荐：复用登记处的 agent，不代拟模型", deps: ["registry"] },
   { id: "single-write", unit: "conversation", title: "单 agent：内置 write 落私沙箱 + 转录结构 + 删除回档", deps: ["registry"] },
-  { id: "rewind-archive", unit: "conversation", title: "留档回档：标记可恢复，转录与沙箱一起展回", deps: ["registry"] },
   { id: "shell", unit: "tools", title: "零模块 shell：成功与退出码都落成工具行 + 回环中继拒产品端口（真机围栏档）", deps: ["registry"], requires: ["E2E_FENCE_LIVE"] },
   { id: "modules", unit: "tools", title: "多模块 cwd + 漏写 module 时唯一裸名回收", deps: ["registry"] },
   { id: "files", unit: "conversation", title: "上传不覆盖 + 文件清单 + @ 引用改写（含空格与句读）", deps: ["single-write"] },

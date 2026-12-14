@@ -669,14 +669,6 @@ impl RuntimeOps for FakeFaces {
             capabilities: Vec::new(),
         })
     }
-    fn rewind(
-        &self,
-        _sid: &str,
-        _target: crate::units::business::lifecycle::api::RewindTarget,
-    ) -> Result<Vec<serde_json::Value>, String> {
-        self.guard()?;
-        Ok(vec![json!({ "type": "line", "line": "重放" })])
-    }
     fn update_task(&self, _sid: &str, _text: &str) -> Result<Vec<serde_json::Value>, String> {
         self.guard()?;
         Ok(vec![json!({ "type": "line", "line": "重放" })])

@@ -207,6 +207,7 @@ impl VersionService {
         Ok(target)
     }
 
+    #[allow(dead_code)]
     pub(super) fn work_archive(
         &self,
         work: &str,
@@ -315,6 +316,7 @@ impl VersionService {
         })
     }
 
+    #[allow(dead_code)]
     pub(super) fn work_delete(
         &self,
         work: &str,
@@ -394,6 +396,7 @@ impl VersionService {
         })
     }
 
+    #[allow(dead_code)]
     pub(super) fn work_archives(&self, work: &str) -> Result<Vec<u64>, String> {
         let gate = self.gate(work);
         let _g = gate.lock().unwrap_or_else(|e| e.into_inner());
@@ -416,6 +419,7 @@ impl VersionService {
         Ok(out)
     }
 
+    #[allow(dead_code)]
     pub(super) fn work_restore_archive(
         &self,
         work: &str,

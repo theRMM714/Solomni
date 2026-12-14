@@ -11,7 +11,7 @@
 - 管：**代理工具的宿主与时序**（`src/units/business/runtime/service/bridge.rs`）：队列桥 `ProxyBridge` 实现 `proxy` 的 `ProxyHost`（清单 / 建会话 / 转达 / 观察 / 控制 / 消息都回到核心线程），以及代理工具面在代理会话里的挂载（`src/units/business/runtime/service/bridge.rs` 的 `inject_proxy_handler`）；工具面、授权判据与幂等账在 `proxy`（见 [../proxy/README.md](../proxy/README.md)），代理会话的装配在 `turn` 的 `build_proxy`，「建一个代理工作」的用例在 `work`。
 - 管：**长步骤的边界**（见「一、长步骤的边界」）：生成、协作泵、压缩、起 / 停 guest 都不在队列里跑，队列只占「取 / 交」两步；建会话 / 启用历史会话 / 改配 / 删会话的 guest 启停在调用方线程上（起停对象在 `src/units/business/work/service/guest_job.rs`）。
 - 管：动作分发（`src/units/business/runtime/service/action.rs`）：参数校验 → 只服务人的命令面（`HUMAN_ACTIONS`）→ 执行 → 审计。
-- 管：**历史生命周期的时机**——回档三模式、历史列表 / 只读打开与删除的调用点在这里（用例与顺序在 `lifecycle`，见 [../lifecycle/README.md](../lifecycle/README.md)）。
+- 管：**历史生命周期的时机**——历史列表 / 只读打开与删除的调用点在这里（用例与顺序在 `lifecycle`，见 [../lifecycle/README.md](../lifecycle/README.md)）。
 - 管：**同名薄转发**——工作用例（建工作两段、改配、视图、运行报告、建议、激活）的实现在 `work`，这里保留同名方法让队列与呈现层的调用点不变。
 - 管：把各单元的入站面装配成呈现层要的几个窄面（`src/presentation/faces.rs` 的 `Faces`）。
 - 运行态分两层：**短暂**的「这一刻谁在干活」（`SessionEvent::Working`，不落盘）与**持久**的「还该不该被驱动」（`meta.run`：`active` / `stopped` / `archived`，派发前过 `dispatch_gate`）。
@@ -21,7 +21,7 @@
 
 ## 入站契约与状态归属
 
-- 入站面：`api::RuntimeOps`（启用 / 改需求 / 回档 / 中断 / 停止）、`work::api::WorkOps`（工作用例与核心推荐）、`turn::api::TurnOps`（回合推进）、`api::ActionOps`（动作目录与分发）、`api::LogOps`（埋点门面）；`api::Handle` 是自持线程 + 命令队列 + 事件台的手柄，由 `src/presentation/faces.rs` 拆面后交给呈现层。
+- 入站面：`api::RuntimeOps`（启用 / 改需求 / 中断 / 停止）、`work::api::WorkOps`（工作用例与核心推荐）、`turn::api::TurnOps`（回合推进）、`api::ActionOps`（动作目录与分发）、`api::LogOps`（埋点门面）；`api::Handle` 是自持线程 + 命令队列 + 事件台的手柄，由 `src/presentation/faces.rs` 拆面后交给呈现层。
 - 状态归属：命令队列只有它写；会话在世表、运行态、创建占位、裁决队、shell 槽、事件台与落盘游标归 `turn`，它只经 `turn` 的 `api` 读写。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
@@ -53,7 +53,7 @@
 
 - `src/units/business/runtime/api.rs` 的契约方法 → 实现 `src/units/business/runtime/service/contracts.rs` 与 `src/tests/routes.rs` 的假实现一起改（路由表由 `src/tests/routes.rs` 机器比对）。
 - `src/presentation/faces.rs` 的字段 → `src/main.rs`、`src/presentation/`、`docs/presentation/contracts.md` 一起改；增删字段要重跑 `src/tests/routes.rs`。
-- 回档的时机与本单元的实现 → `lifecycle` 的用例与 `session` 的纯行算术一起改（见 `docs/lifecycle/README.md` 与 `docs/session/session-model.md` 的「回档：三种模式 + 工作级标记」）。
+- 历史生命周期的时机与本单元的实现 → `lifecycle` 的用例与 `session` 的纯行算术一起改（见 `docs/lifecycle/README.md` 与 `docs/session/session-model.md`）。
 
 ## 本目录
 

@@ -15,6 +15,7 @@ pub trait HistoryStore {
     fn append(&self, name: &str, content: &Content) -> Result<(), String>;
     /// **整体重写**一个会话的流水（截断/恢复用）：留档只追加，删除与恢复会真的落到这里。
     /// 机制必须原子（先写临时文件再替换），失败时原文件保持可用。
+    #[allow(dead_code)]
     fn replace(&self, name: &str, content: &Content) -> Result<(), String>;
     fn list(&self) -> Result<Vec<HistoryView>, String>;
     /// **只读元信息**（不回放流水）：派发前的运行态判定等"只看身份与运行态"的场合用它，

@@ -247,7 +247,6 @@ node run-tests.js --coverage
 | `kernel` | `crates/kernel/src/kernel/detail/reveal.rs` | weekly |
 | `kernel` | `crates/kernel/src/kernel/detail/unpack.rs` | weekly |
 | `kernel` | `crates/kernel/src/kernel/domain/path.rs` | weekly |
-| `lifecycle` | `src/units/business/lifecycle/service/rewind.rs` | none |
 | `llm` | `src/units/business/llm/detail/repair.rs` | weekly |
 | `permission` | `src/units/pure/permission/domain/permission.rs` | weekly |
 | `tools` | `src/units/business/tools/domain/patch.rs` | none |

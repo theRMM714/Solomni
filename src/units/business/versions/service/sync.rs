@@ -483,6 +483,7 @@ impl VersionService {
         )
     }
 
+    #[allow(dead_code)]
     pub(super) fn work_sync_tracked(
         &self,
         work: &str,

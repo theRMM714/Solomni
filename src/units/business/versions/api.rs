@@ -75,6 +75,7 @@ pub struct AdoptReport {
 
 /// 目的：一次留档（全局检查点）的结果：主副本与各沙箱一起物化到留档点。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[allow(dead_code)]
 pub struct ArchiveReport {
     /// 目的：档案号（转录标记与 refs/archive/<id> 共用）。
     pub mark: u64,
@@ -88,6 +89,7 @@ pub struct ArchiveReport {
 
 /// 目的：一次删除硬回退的结果：主副本与各沙箱一起落到的提交点 + 各工作树备份条数。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[allow(dead_code)]
 pub struct DeleteReport {
     /// 目的：物化到的提交点（None = 清空）。
     pub point: Option<u64>,
@@ -239,6 +241,7 @@ pub trait Versions: Send + Sync {
     ) -> Result<SyncReport, String>;
     /// 目的：把当前 head 树里所有受管路径的外部改动一次性采纳（确认覆盖前的保护动作）。
     /// 约束：无受管路径 = 无操作；不碰未跟踪文件。
+    #[allow(dead_code)]
     fn work_sync_tracked(
         &self,
         work: &str,
@@ -369,6 +372,7 @@ pub trait Versions: Send + Sync {
     /// 返回：留档前的主副本头与各工作树的备份条数。
     /// 约束：`keep_by_agent` 与 `work_rewind_to` 同义；只动文件与引用，不删提交；
     ///   外部工作区会先做覆盖检查，有外部改动就整次拒绝。
+    #[allow(dead_code)]
     fn work_archive(
         &self,
         work: &str,
@@ -381,10 +385,12 @@ pub trait Versions: Send + Sync {
     /// 返回：恢复到的提交点（None = 清空）。
     /// 约束：档案缺 `since` 或目标提交已不在时整次拒绝；被丢弃提交的引用（含更晚的档案）一并清掉；
     ///   档案引用用完即移除。
+    #[allow(dead_code)]
     fn work_restore_archive(&self, work: &str, mark: u64) -> Result<Option<u64>, String>;
     /// **删除的硬回退**：主副本与列出的全部沙箱一起落到删除点，再丢掉该点之后的提交。
     /// 约束：沙箱里与删除点不一致的内容先备份进 lost/；凡是提交记录被丢掉的留档引用
     ///   （`refs/archive/*` 不在 `keep_marks` 里的）一并作废；外部改动按覆盖检查整次拒绝。
+    #[allow(dead_code)]
     fn work_delete(
         &self,
         work: &str,
@@ -393,6 +399,7 @@ pub trait Versions: Send + Sync {
         keep_marks: &[u64],
     ) -> Result<DeleteReport, String>;
     /// 现存留档号（`refs/archive/*`），供删除前报出会作废几个。
+    #[allow(dead_code)]
     fn work_archives(&self, work: &str) -> Result<Vec<u64>, String>;
     /// 仅测试用：把主副本物化到某个提交点（None = 清空），不改提交记录；生产走留档/恢复。
     #[cfg(test)]

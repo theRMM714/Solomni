@@ -356,6 +356,7 @@ impl VersionService {
     }
 
     /// 目的：该 agent 工作线（发布线）的头；空线 = None。
+    #[allow(dead_code)]
     pub(super) fn work_line_head(&self, store: &Path, agent: &str) -> Result<Option<u64>, String> {
         Ok(self
             .store
@@ -381,6 +382,7 @@ impl VersionService {
     /// 目的：留档点：head 祖先链上「各会话都还没越过自己保留行」的最后一个提交。
     /// 约束：只沿当前 head 的祖先链选点；**没有锚的提交不参与选点**（它不在转录时间线上，
     ///   算「之前」会让回档/留档永远停在外来提交上，正是留档不回退共享区的成因）。
+    #[allow(dead_code)]
     pub(super) fn archive_point(
         &self,
         store: &Path,
@@ -474,6 +476,7 @@ impl VersionService {
 
     /// 目的：该 agent 存档线上「转录行还没越过 keep」的最后一个快照（None = 沙箱那时还是空的）。
     /// 约束：只沿存档线自己的祖先链找；没有锚的存档不参与选点（无从判定它在哪一行之后）。
+    #[allow(dead_code)]
     pub(super) fn save_point_at(
         &self,
         store: &Path,
@@ -511,6 +514,7 @@ impl VersionService {
 
     /// 目的：作废不在 `keep_marks` 里的留档引用，返回作废号。
     /// 约束：只删引用，不删提交与 lost 备份；调用方已持有版本库锁。
+    #[allow(dead_code)]
     pub(super) fn prune_archives_locked(
         &self,
         store: &Path,

@@ -881,6 +881,7 @@ impl AgentSession {
     /// 参数：`keep_id` = 只保留前 keep_id 行（= 删该行及其后）；0 = 转录清空、对话清空。
     /// 约束：**按回复原子**截断（不留下孤儿工具结果）；`line_reply`、`marks`、`dialogue` 与
     ///   工具行锚必须同步回退——`keep_whole_replies` 依赖 `line_reply` 与 `marks` 逐行一一对应。
+    #[allow(dead_code)]
     pub fn apply_rewind(&mut self, keep_id: u64) {
         // 转录里那段"我完整读过哪些文件"的证据随删除作废（保守，宁肯让模型重读）。
         if let Some(t) = self.tools.as_mut() {

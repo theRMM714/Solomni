@@ -156,7 +156,6 @@ impl Core {
         let lifecycle = crate::units::business::lifecycle::api::Lifecycle::new(
             crate::units::business::lifecycle::api::LifecycleDeps {
                 history: Arc::clone(&history),
-                versions: Arc::clone(&versions),
                 tools: Arc::clone(&tools),
                 vm: Arc::clone(&vm),
                 residents: Arc::clone(&residents),
@@ -411,6 +410,7 @@ impl Core {
     }
 
     /// 目的：测试用：往某个会话的流水追加事件（造「压过之后再重启」这类历史）。
+    #[allow(dead_code)]
     pub fn history_append(
         &mut self,
         sid: &str,

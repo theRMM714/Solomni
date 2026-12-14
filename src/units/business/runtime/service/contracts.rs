@@ -4,6 +4,7 @@
 //! 联动：呈现层经 entry/faces.rs 拿到这里实现的窄契约；每个方法都进核心线程执行。
 
 use super::*;
+use crate::units::business::lifecycle::api::RebuildDeps;
 
 impl WorkOps for Handle {
     fn create_work(&self, spec: WorkSpec) -> Result<(WorkOpened, u64), String> {
@@ -325,7 +326,7 @@ impl RuntimeOps for Handle {
         let text = text.to_string();
         // 改需求改写盘上转录并推重置快照上事件台，刷新/多端才看到同一条需求；
         // 重建归这一层（生命周期由宿主管）：turn 只交回「哪条会话 + 事件切片 + 下一个行号」。
-        let outcome = self.call({
+        let active = self.call({
             let sid = sid.clone();
             move |core| {
                 let req = core.turn.update_task_outcome(
@@ -334,7 +335,7 @@ impl RuntimeOps for Handle {
                     core.registry.as_ref(),
                     core.probe.as_ref(),
                 )?;
-                let active = core.lifecycle.restore_session(
+                core.lifecycle.restore_session(
                     &mut core.turn,
                     RebuildDeps {
                         registry: core.registry.as_ref(),
@@ -344,19 +345,11 @@ impl RuntimeOps for Handle {
                     &req.meta,
                     &req.content,
                     req.next,
-                )?;
-                Ok(RewindOutcome {
-                    main: active,
-                    children: Vec::new(),
-                })
+                )
             }
         })?;
-        self.publish_rewound(&sid, &outcome);
-        Ok(outcome.main)
-    }
-
-    fn rewind(&self, sid: &str, target: RewindTarget) -> Result<Vec<serde_json::Value>, String> {
-        Ok(self.rewind_with_reset(sid, target, false)?.main)
+        self.bus.push_rewound(&sid, active.clone());
+        Ok(active)
     }
 
     /// 中断 = 取消正在跑的生成；这两步都不走命令队列里的长操作，生成期间照样立刻生效。

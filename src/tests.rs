@@ -21,7 +21,6 @@ mod fakes;
 mod fence_reach;
 mod flow;
 mod kernel;
-mod lifecycle;
 mod llm;
 mod modules;
 mod op;

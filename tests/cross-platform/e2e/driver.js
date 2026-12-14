@@ -499,62 +499,6 @@ assert(l1.map((x) => x.id).join() === '0,1,2', '一次工具循环 = 用户行 +
 const t1 = (l1[1] || {}).tool || {};
 assert(t1.name === 'write' && t1.ok === true && t1.module === '', '工具调用是一条 tool 行（内置工具 module 为空）', JSON.stringify(t1).slice(0, 200));
 assert(l1[2] && !l1[2].tool, '最后一行是纯文本行', JSON.stringify(l1[2] || {}).slice(0, 160));
-// 回档：删除该行及其后（点第一行 → 转录清空）；删除也把沙箱一起退回该点，成品进 lost。
-assert((await act(name1, 'rewind', { id: 0, mode: 'delete' })).status === 200, '回档到第一行');
-const l1r = await lines(name1);
-assert(l1r.length === 0, '删除第一行后转录清空', JSON.stringify(l1r).slice(0, 160));
-assert(!fs.existsSync(note), '删除把沙箱里的成品一起退回删除点', note);
-const lostRoot = path.join(wsDir(DEFAULT_WS), '.work', 'lost', '专属');
-const lostFiles = fs.existsSync(lostRoot) ? fs.readdirSync(lostRoot, { recursive: true }).map(String) : [];
-assert(lostFiles.some((p) => p.endsWith('mock-note.txt')), '删除前的沙箱成品进了 lost 备份', JSON.stringify(lostFiles));
-// 后面的文件清单场景还要看沙箱成品：再跑一轮把它写回来。
-assert((await act(name1, 'send_message', { text: '再记一笔' })).status === 200, '删除后再记一笔');
-assert(fs.existsSync(note) && fs.readFileSync(note, 'utf8') === '来自内置工具', '新的一轮重新写出成品', note);
-
-});
-
-await journey('rewind-archive', async () => {
-// 留档回档（archive）+ 恢复：把 [0, before) 折叠进档案并**留一条可恢复的标记**；
-// 恢复按标记把转录与共享区一起展回来（删除模式不写标记，这条是新的一档）。
-const nameArc = 'e2e-archive-' + Date.now();
-const cArc = await api('POST', '/api/actions/create_session', {
-  sandbox: HOST_SANDBOX,
-  name: nameArc, kind: 'single',
-  agents: [{ name: '专属', transient: true, modules: ['research'], model: 'm1' }],
-});
-assert(cArc.status === 200, '建留档回档工作', cArc.text.slice(0, 200));
-assert((await act(nameArc, 'send_message', { text: '留档一笔' })).status === 200, '留档回档前发言');
-const arcNote = path.join(dir(nameArc), '专属', 'mock-note.txt');
-const arcBefore = await lines(nameArc);
-assert(
-  arcBefore.map((x) => x.id).join() === '0,1,2' && fs.existsSync(arcNote),
-  '留档前：三行转录 + 沙箱成品',
-  JSON.stringify(arcBefore.map((x) => x.id))
-);
-assert((await act(nameArc, 'rewind', { id: 0, mode: 'archive' })).status === 200, '留档回档到第一行');
-assert((await lines(nameArc)).length === 0, '留档回档后转录清空');
-assert(!fs.existsSync(arcNote), '留档回档把沙箱成品一起折叠进档案', arcNote);
-const arcHist = await api('GET', '/api/history/' + encodeURIComponent(nameArc));
-const arcMark = ((arcHist.json && arcHist.json.events) || [])
-  .filter((e) => e.type === 'rewind' && e.mode === 'archive')
-  .pop();
-assert(
-  arcMark && typeof arcMark.mark === 'number' && arcMark.before === 0,
-  '留档留了一条可恢复的标记（before=0）',
-  JSON.stringify(arcMark)
-);
-assert((await act(nameArc, 'rewind', { id: arcMark.mark, mode: 'restore' })).status === 200, '按标记恢复留档');
-const arcBack = await lines(nameArc);
-assert(
-  arcBack.map((x) => x.id).join() === arcBefore.map((x) => x.id).join(),
-  '恢复后转录逐行回到留档前',
-  JSON.stringify(arcBack.map((x) => x.id))
-);
-assert(
-  fs.existsSync(arcNote) && fs.readFileSync(arcNote, 'utf8') === '来自内置工具',
-  '恢复把沙箱成品一起展回来',
-  arcNote
-);
 
 });
 

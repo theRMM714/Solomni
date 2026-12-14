@@ -76,6 +76,7 @@ pub trait History: Send + Sync {
     /// 追加若干条目（留档只走这条；删除 / 恢复走 `replace`）。
     fn append(&self, name: &str, content: &Content) -> Result<(), String>;
     /// 整体重写内容（只有版本控制的删除 / 恢复会真的截断）。
+    #[allow(dead_code)]
     fn replace(&self, name: &str, content: &Content) -> Result<(), String>;
     /// 列出全部落盘会话（列表页按它渲染）。
     fn list(&self) -> Result<Vec<HistoryView>, String>;

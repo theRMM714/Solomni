@@ -334,6 +334,7 @@ impl Turn {
     }
 
     /// 目的：这些会话里是否有任何一个的回合还攥在生成线程手里（核心里"生成中"）。
+    #[allow(dead_code)]
     pub(crate) fn running_any(&self, ids: &[String]) -> bool {
         ids.iter().any(|s| self.is_running(s))
     }

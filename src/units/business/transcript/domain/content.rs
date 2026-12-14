@@ -107,6 +107,7 @@ impl Content {
     }
 
     /// 目的：按稳定 id 找一行。
+    #[allow(dead_code)]
     pub fn line(&self, id: u64) -> Option<&LineView> {
         self.lines().find(|l| l.id == id)
     }
@@ -156,12 +157,14 @@ impl Content {
     }
 
     /// 目的：某一行属于哪个回合（0 = 不属任何回合）。
+    #[allow(dead_code)]
     pub fn turn_of(&self, id: u64) -> u64 {
         self.line(id).map(|l| l.turn).unwrap_or(0)
     }
 
     /// 目的：保留到某个回合为止时，该用的保留 id：第一行超出保留点的行的 id。
     /// 约束：回合 0 的行跟着它前面那一回合走（用户插话、需求等因此不会被误删）。
+    #[allow(dead_code)]
     pub fn keep_at_turn(&self, turn: u64) -> u64 {
         let mut cut = 0u64;
         for l in self.lines() {
@@ -175,6 +178,7 @@ impl Content {
 
     /// 目的：把保留点对齐到回复边界（落在某次回复内部时退到该回复第一行之前）。
     /// 返回：对齐后的保留 id；没有这样的行 = u64::MAX（不截）。
+    #[allow(dead_code)]
     pub fn align_keep(&self, keep: u64) -> u64 {
         let rows: Vec<&LineView> = self.lines().collect();
         let idx = rows.iter().position(|l| l.id >= keep).unwrap_or(rows.len());
@@ -212,6 +216,7 @@ impl Content {
     /// 目的：写时变换：只保留 id < keep 的条目（回档删除 / 恢复才用，属版本控制）。
     /// 参数：keep = 保留 id。
     /// 约束：先对齐回复边界；第一条被截的行之后的事实一并丢弃（事件流是时序的）。
+    #[allow(dead_code)]
     pub fn cut_before(&self, keep: u64) -> Content {
         let keep = self.align_keep(keep);
         let mut entries = Vec::new();
@@ -238,6 +243,7 @@ impl Content {
 
     /// 目的：恢复用：只保留某条留档标记之前的条目（标记本身在它之后，一并去掉）。
     /// 返回：找到那条标记 = 截到它之前；没有 = None。
+    #[allow(dead_code)]
     pub fn up_to_mark(&self, mark: u64) -> Option<Content> {
         let idx = self.entries.iter().position(|e| match e {
             Entry::Fact { kind, body } => {
@@ -287,6 +293,7 @@ impl Content {
 
     /// 目的：留档标记给用户看的标签——折叠区间里最后一条内容行，截到 40 个字符。
     /// 约束：纯派生；工具行 / 提示行 / 压缩行不算；没有时退回「第 N 行」。
+    #[allow(dead_code)]
     pub fn archive_label(&self, before: u64, from: u64) -> String {
         let mut found = String::new();
         for l in self.lines() {
@@ -361,6 +368,7 @@ impl Content {
 
 /// 目的：把「保留前 keep 行」对齐到回复边界：keep 落在某次回复内部时退到该回复第一行之前。
 /// 约束：转录截断与内存历史截断必须用同一个函数，否则前端事件流与模型上下文会不一致。
+#[allow(dead_code)]
 pub fn keep_whole_replies(line_reply: &[u64], keep: usize) -> usize {
     let mut keep = keep.min(line_reply.len());
     if keep > 0 && keep < line_reply.len() {
@@ -374,6 +382,7 @@ pub fn keep_whole_replies(line_reply: &[u64], keep: usize) -> usize {
 
 /// 目的：一行属于哪次回复：工具行的号在调用视图里，其余行在 LineView 上。
 /// 约束：号 = 0 视为「没写」（回复号从 1 起），此时用该行自己的 id，绝不把相邻行误并成一组。
+#[allow(dead_code)]
 pub fn line_reply_of(l: &LineView) -> u64 {
     let stored = match &l.tool {
         Some(t) => t.reply,
