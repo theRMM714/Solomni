@@ -20,7 +20,7 @@ const RULES = [
   {
     name: "入站监听",
     pattern: /TcpListener::bind|tiny_http::Server/g,
-    impl: [NET + "/loopback.rs", NET + "/tcp.rs"],
+    impl: [NET + "/loopback.rs", NET + "/tcp.rs", NET + "/ws.rs"],
     allow: {
       "crates/kernel/src/kernel/detail/container/windows/relay.rs":
         "容器内回环中继绑 127.0.0.2（同一条回环上的另一个地址），不是产品端口",

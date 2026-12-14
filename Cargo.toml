@@ -30,8 +30,9 @@ zip = { version = "~9.3.0", default-features = false, features = ["deflate"] }
 # 只留 std + xz；关掉 optimization（手写汇编/unsafe）与 lzip，生产侧只需解压。
 lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "xz"] }
 # LLM 出站流：可取消的 HTTP 读 + 分层超时。只用 current-thread runtime，不把核心改成 async。
-futures-util = "0.3"
-tokio = { version = "1", features = ["rt", "time", "macros"] }
+# async 只住在适配器：出站 LLM 流与入站 WS（见下）各用 current-thread runtime，核心状态机仍是同步。
+futures-util = { version = "0.3", features = ["sink"] }
+tokio = { version = "1", features = ["rt", "time", "macros", "net", "io-util", "sync"] }
 # 终端呈现层：raw mode、按键事件与光标控制必须走跨平台实现（手写平台后端会撞 docs/architecture/rust-dev.md 的 unsafe 围栏）。
 # 关掉默认特性：默认特性能拉进 strum_macros → syn 2，与全仓 syn 3 撞成重复依赖（T0 依赖重复门禁）。
 crossterm = { version = "0.29", default-features = false, features = ["events", "bracketed-paste", "windows"] }
@@ -49,10 +50,10 @@ globset = "0.4"
 base64 = "0.23"
 zeroize = "1"
 # Web 终端与实时传输（terminal 单元 / 内核 WS）：PTY 用 portable-pty（ConPTY/openpty 跨平台、纯 Rust，
-# 关默认特性避开 ssh 的 C 依赖）；WebSocket 用同步 tungstenite（回环明文 ws，只开 handshake、关 TLS，
-# 不引 tokio 进核心）；终端模拟核用 alacritty_terminal 的 Term/Grid（关 serde）。
+# 关默认特性避开 ssh 的 C 依赖）；WebSocket 用隔离的 async 适配器 tokio-tungstenite（与出站适配器同例，
+# 回环明文 ws、只开 handshake 关 TLS、独占回环端口，split 全双工）；终端模拟核用 alacritty_terminal 的 Term/Grid（关 serde）。
 portable-pty = { version = "0.9", default-features = false }
-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 alacritty_terminal = { version = "0.26", default-features = false }
 
 # 测试要压出 tar.xz 再解回来，压缩器只在测试构建里启用（生产二进制不带编码器）。
