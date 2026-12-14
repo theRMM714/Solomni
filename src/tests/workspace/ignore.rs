@@ -91,33 +91,17 @@ pub(crate) fn sandbox_listing_follows_workignore_but_named_files_still_count() {
         "module.exports = 1;\n",
     );
 
-    let status = ws.work_status("w", "a", &[]).unwrap();
-    let paths: Vec<&str> = status.entries.iter().map(|e| e.path.as_str()).collect();
-    assert!(paths.contains(&"src/main.rs"), "{paths:?}");
-    assert!(
-        !paths.contains(&"node_modules/pkg/index.js"),
-        "种子名单盖住 node_modules：未跟踪清单里不该出现它：{paths:?}"
-    );
-
     // 点名一个被盖住的文件夹：不展开（文件夹属于「发现」）。
     let err = ws
-        .work_commit(
-            "w",
-            "a",
-            "s",
-            &commit_req(&["node_modules"], &[], "vendor dir", 2),
-        )
+        .work_add("w", "a", "s", &["node_modules".to_string()])
         .unwrap_err();
     assert!(err.contains("node_modules"), "{err}");
 
     // 点名一个被盖住的文件：照样能提交。
+    ws.work_add("w", "a", "s", &["node_modules/pkg/index.js".to_string()])
+        .unwrap();
     let report = ws
-        .work_commit(
-            "w",
-            "a",
-            "s",
-            &commit_req(&["node_modules/pkg/index.js"], &[], "vendor file", 3),
-        )
+        .work_commit_staged("w", "a", "s", &commit_req(&[], &[], "vendor file", 3))
         .unwrap();
     assert!(
         report

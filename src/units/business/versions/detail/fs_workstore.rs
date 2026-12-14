@@ -62,6 +62,7 @@ fn ref_path(store: &Path, name: &str) -> Result<PathBuf, String> {
 }
 
 /// 目的：递归收集 refs 目录下的引用（名字用 `/` 拼接，不含 `.json`）。
+#[allow(dead_code)]
 fn walk_refs(dir: &Path, prefix: &str, out: &mut BTreeMap<String, Ref>) -> Result<(), String> {
     let entries = std::fs::read_dir(dir).map_err(|e| format!("列引用失败：{}", e))?;
     for entry in entries.flatten() {

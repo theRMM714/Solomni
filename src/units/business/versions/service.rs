@@ -8,10 +8,9 @@ use crate::units::business::versions::api::{
     Change, ChangeKind, FileVersion, MAX_ASSET_BYTES, VERSION_TEXT_LIMIT, media_hint,
 };
 use crate::units::business::versions::domain::workstore::{
-    Commit, CommitAnchor, CommitLine, Conflict, ConflictAt, Index, LocalTakeVerdict, Pending,
-    PendingIndex, PullVerdict, Ref, RefKind, Source, Stage, Tree, Unchanged, backup_rel, clean_rel,
-    expand_paths, local_take_verdict, needs_backup, plan_commit, plan_merge, pull_verdict,
-    split_backup, validate_paths,
+    Commit, CommitAnchor, CommitLine, Conflict, ConflictAt, Index, Pending, PendingIndex, Ref,
+    RefKind, Source, Stage, Tree, Unchanged, clean_rel, expand_paths, plan_commit, plan_merge,
+    validate_paths,
 };
 use crate::units::business::versions::ports::WorkStore;
 use crate::units::business::workbench::api::filter;
@@ -23,15 +22,12 @@ use std::sync::{Arc, Mutex};
 mod anchor;
 mod branch_push;
 mod commit;
-mod diff;
 pub(crate) mod driver;
 mod facade;
 mod history;
 mod ignore;
 mod lifecycle;
 pub(crate) mod policies;
-mod reset;
-mod resolve;
 mod stage;
 mod sync;
 pub(crate) mod work_tools;
@@ -63,10 +59,13 @@ fn deltas_tree(base: &Tree, changes: &[Change], depth: u32) -> Option<Tree> {
 }
 
 /// 一次 status 里主副本路径清单的上限（超出如实标注截断，不假装列全）。
+#[allow(dead_code)]
 const MAX_STATUS_TREE: usize = 200;
 /// status 里附带的最近提交条数。
+#[allow(dead_code)]
 const RECENT_COMMITS: usize = 5;
 /// work_lost 一次最多列出的备份数（超出如实标注截断）。
+#[allow(dead_code)]
 const MAX_LOST: usize = 50;
 /// 提交历史一页的上限（界面分页；不让一次读把整段历史塞进内存）。
 const MAX_LOG_LIMIT: usize = 200;
@@ -154,6 +153,7 @@ impl VersionService {
     /// 目的：把这次要落的路径展开成文件集合：可见清单说了算，但**显式点名的单个文件**照样算。
     /// 约束：规则只管发现——被 `.workignore` 盖住的文件，点名了仍然生效（同 git add -f）；
     ///   点名一个被盖住的文件夹不展开（与 git add 目录一致，文件夹属于发现）。
+    #[allow(dead_code)]
     fn expand_forced(
         &self,
         sandbox: &Path,
@@ -394,16 +394,6 @@ impl VersionService {
                 if let Some(index) = index {
                     self.store.write_index(store, &index.agent, &index.index)?;
                 }
-                // 发布成功：发布者的工作线快进到这条提交，它从这里开始与主线一致。
-                // 约束：只有工具侧发布（`work_push`）才有发布者；外部同步与用户投喂不是 agent，不给它们建工作线。
-                if commit.source == Source::Tool {
-                    self.fast_forward_work(store, &commit.author, Some(commit.id))?;
-                }
-            }
-            // 工作线：只写提交并推进自己的头；共享区、`refs/main` 与拉取基线都不动。
-            CommitLine::Work => {
-                self.store.write_commit(store, commit)?;
-                self.fast_forward_work(store, &commit.author, Some(commit.id))?;
             }
             CommitLine::Branch => {
                 self.store.write_commit(store, commit)?;
@@ -497,6 +487,7 @@ impl VersionService {
     }
 
     /// 目的：把一条对象的版本视图收成 `FileVersion`；已知媒体类型或超限时不读内容。
+    #[allow(dead_code)]
     fn version_of_object(
         &self,
         store: &Path,
@@ -526,6 +517,7 @@ impl VersionService {
     }
 
     /// 目的：把沙箱本地文件收成 `FileVersion`；不存在 = None。
+    #[allow(dead_code)]
     fn version_of_local(&self, sandbox: &Path, rel: &str) -> Result<Option<FileVersion>, String> {
         let Some(size) = self.store.stat_under(sandbox, rel)? else {
             return Ok(None);
@@ -547,6 +539,7 @@ impl VersionService {
 }
 
 /// 冲突清单渲染成模型侧回执（核心自有工具的文案，与代理工具同一口径）。
+#[allow(dead_code)]
 fn render_conflicts(conflicts: &[ConflictAt]) -> String {
     let mut out = String::from("提交被拒：以下路径有冲突（不做自动合并）：");
     for c in conflicts {
@@ -613,6 +606,7 @@ fn push_conflict_paths(conflicts: &[&ConflictAt]) -> String {
 
 /// 空提交的原因渲染成模型侧回执：逐条说清是“一致”“上游已更新”还是“上游已删除”，
 /// 并给下一步（不再笼统说“与主副本一致”）。
+#[allow(dead_code)]
 fn render_unchanged(items: &[(String, Unchanged)]) -> String {
     let mut out = String::from("没有可提交的改动：");
     for (path, why) in items.iter().take(50) {
@@ -655,6 +649,7 @@ fn render_oversize(items: &[(String, u64)], limit: u64) -> String {
 
 /// 目的：该 agent 的备份根 `<版本库>/lost/<agent>`。
 /// 约束：agent 必须是单个、干净的路径组件；不允许用它把备份根挪到别处。
+#[allow(dead_code)]
 fn lost_root(store: &Path, agent: &str) -> Result<PathBuf, String> {
     if agent.is_empty()
         || agent == "."
@@ -668,6 +663,7 @@ fn lost_root(store: &Path, agent: &str) -> Result<PathBuf, String> {
 }
 
 /// 目的：备份目录里的临时文件（复制中断留下的）不算一份备份。
+#[allow(dead_code)]
 fn is_lost_temp(rel: &str) -> bool {
     rel.split('/').any(|s| s.starts_with(".tmp-"))
 }

@@ -5,31 +5,11 @@
 
 use super::*;
 use crate::units::business::versions::api::{
-    CommitDetail, CommitFileView, CommitReport, CommitRequest, DiffReport, DiffRequest,
-    IgnoreReport, LostReport, PullReport, PushReport, PushRequest, ResetReport, ResetRequest,
-    ResolveReport, ResolveRequest, RestoreLostReport, StatusReport, SyncReport, VersionView,
-    Versions, WorkLog,
+    CommitDetail, CommitFileView, CommitReport, CommitRequest, IgnoreReport, PushReport,
+    PushRequest, SyncReport, Versions, WorkLog,
 };
 
 impl Versions for VersionService {
-    fn work_commit(
-        &self,
-        work: &str,
-        agent: &str,
-        session: &str,
-        req: &CommitRequest,
-    ) -> Result<CommitReport, String> {
-        VersionService::work_commit(self, work, agent, session, req)
-    }
-    fn work_push(
-        &self,
-        work: &str,
-        agent: &str,
-        session: &str,
-        req: &PushRequest,
-    ) -> Result<PushReport, String> {
-        VersionService::work_push(self, work, agent, session, req)
-    }
     fn work_add(
         &self,
         work: &str,
@@ -89,18 +69,6 @@ impl Versions for VersionService {
     ) -> Result<u64, String> {
         VersionService::work_commit_user(self, work, path, bytes, time, line)
     }
-    fn work_pull(&self, work: &str, agent: &str, paths: &[String]) -> Result<PullReport, String> {
-        VersionService::work_pull(self, work, agent, paths)
-    }
-    fn work_sync(
-        &self,
-        work: &str,
-        paths: &[String],
-        time: i64,
-        anchor: crate::units::business::versions::api::CommitAnchor,
-    ) -> Result<SyncReport, String> {
-        VersionService::work_sync(self, work, paths, time, anchor)
-    }
     fn work_import_root(&self, work: &str, time: i64) -> Result<SyncReport, String> {
         VersionService::work_import_root(self, work, time)
     }
@@ -112,14 +80,6 @@ impl Versions for VersionService {
         req: &CommitRequest,
     ) -> Result<SyncReport, String> {
         VersionService::work_auto_commit(self, work, agent, session, req)
-    }
-    fn work_status(
-        &self,
-        work: &str,
-        agent: &str,
-        paths: &[String],
-    ) -> Result<StatusReport, String> {
-        VersionService::work_status(self, work, agent, paths)
     }
     fn work_log(&self, work: &str, limit: usize, before: Option<u64>) -> Result<WorkLog, String> {
         VersionService::work_log(self, work, limit, before)
@@ -134,40 +94,6 @@ impl Versions for VersionService {
         path: &str,
     ) -> Result<CommitFileView, String> {
         VersionService::work_commit_file(self, work, commit, path)
-    }
-    fn work_versions(&self, work: &str, agent: &str, path: &str) -> Result<VersionView, String> {
-        VersionService::work_versions(self, work, agent, path)
-    }
-    fn work_diff(&self, work: &str, agent: &str, req: &DiffRequest) -> Result<DiffReport, String> {
-        VersionService::work_diff(self, work, agent, req)
-    }
-    fn work_reset(
-        &self,
-        work: &str,
-        agent: &str,
-        req: &ResetRequest,
-    ) -> Result<ResetReport, String> {
-        VersionService::work_reset(self, work, agent, req)
-    }
-    fn work_resolve(
-        &self,
-        work: &str,
-        agent: &str,
-        req: &ResolveRequest,
-    ) -> Result<ResolveReport, String> {
-        VersionService::work_resolve(self, work, agent, req)
-    }
-    fn work_lost(&self, work: &str, agent: &str, path: Option<&str>) -> Result<LostReport, String> {
-        VersionService::work_lost(self, work, agent, path)
-    }
-    fn work_restore_lost(
-        &self,
-        work: &str,
-        agent: &str,
-        path: &str,
-        expect_current: &str,
-    ) -> Result<RestoreLostReport, String> {
-        VersionService::work_restore_lost(self, work, agent, path, expect_current)
     }
     fn work_ignore(
         &self,

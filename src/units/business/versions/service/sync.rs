@@ -4,9 +4,7 @@
 //! 联动：service.rs 的底座与 domain::workstore 的 pull_verdict / status_of。
 
 use super::*;
-use crate::units::business::versions::api::{
-    Change, ChangeKind, CommitRequest, PullReport, SyncReport,
-};
+use crate::units::business::versions::api::{Change, ChangeKind, CommitRequest, SyncReport};
 
 /// 目的：主线共享提交的来源与署名（外部同步与共享工作树自动提交共用一条写入路径）。
 struct SharedMeta<'a> {
@@ -49,141 +47,6 @@ fn appcontainer_ignored(rel: &str) -> bool {
 }
 
 impl VersionService {
-    pub(super) fn work_pull(
-        &self,
-        work: &str,
-        agent: &str,
-        paths: &[String],
-    ) -> Result<PullReport, String> {
-        if paths.is_empty() {
-            return Err("work_pull 要给出要拉取的路径（文件或文件夹）".to_string());
-        }
-        validate_paths(paths)?;
-        let gate = self.gate(work);
-        let _g = gate.lock().unwrap_or_else(|e| e.into_inner());
-        let _shared = self.shared_guard(work)?;
-        let (shared, store, sandbox) = self.agent_roots(work, agent)?;
-        let external = self.places.is_external(&self.workspace_id(work)?);
-        let _lock = self.store.lock(&store)?;
-        self.recover_locked(work, &shared, &store)?;
-        let (head, tree) = self.head_tree(&store)?;
-        let Some(head) = head else {
-            return Err("共享区还没有任何提交：没有可拉取的内容".to_string());
-        };
-        let available: BTreeSet<String> = tree.keys().cloned().collect();
-        let (want, missing) = expand_paths(paths, &available);
-        let mut index: Index = self.store.read_index(&store, agent)?;
-        let mut report = PullReport {
-            commit: head,
-            missing,
-            ..PullReport::default()
-        };
-        let mut index_dirty = false;
-        for rel in want {
-            // 逐条收敛：中途失败时，已成功的路径保留在 index 里并落盘，
-            // 避免“沙箱已是新版、基线还没推进”在下次上游提交后变成伪冲突。
-            let step = (|| -> Result<(), String> {
-                let head_hash = tree.get(&rel).cloned().unwrap_or_default();
-                if external {
-                    // 磁盘是外部工作区的真相：与 head 不一致时绝不拿旧对象覆盖沙箱。
-                    if self.disk_hash(&shared, &rel)?.as_deref() != Some(head_hash.as_str()) {
-                        report.external.push(rel.clone());
-                        return Ok(());
-                    }
-                }
-                let local = self.store.scan_under(&sandbox, &rel, None)?;
-                let local_hash = local.as_ref().map(|v| v.hash.clone());
-                let base = index.get(&rel).map(String::as_str);
-                match pull_verdict(base, Some(&head_hash), local_hash.as_deref()) {
-                    PullVerdict::Update => {
-                        self.store
-                            .copy_object_to_under(&store, &head_hash, &sandbox, &rel)?;
-                        index.insert(rel.clone(), head_hash);
-                        report.updated.push(rel.clone());
-                        index_dirty = true;
-                    }
-                    PullVerdict::AlreadySame => {
-                        index.insert(rel.clone(), head_hash);
-                        report.already.push(rel.clone());
-                        index_dirty = true;
-                    }
-                    PullVerdict::NoChange => report.no_change.push(rel.clone()),
-                    PullVerdict::LocalModified => report.local_modified.push(rel.clone()),
-                    PullVerdict::LocalDeleted => report.local_deleted.push(rel.clone()),
-                    PullVerdict::Occupied => report.occupied.push(rel.clone()),
-                    PullVerdict::Conflict => {
-                        // pull 侧能落到 Conflict 的形态：本地删了/上游改了，或两边都改了。
-                        let kind = if local_hash.is_none() {
-                            Conflict::DeleteVsModify
-                        } else {
-                            Conflict::BothModified
-                        };
-                        report.conflicts.push(ConflictAt {
-                            path: rel.clone(),
-                            kind,
-                        });
-                    }
-                    PullVerdict::Missing => report.missing.push(rel.clone()),
-                }
-                Ok(())
-            })();
-            if let Err(e) = step {
-                let written = report.updated.len() + report.already.len();
-                let mut msg = format!(
-                    "拉取中断：已写入/登记 {} 个路径；失败于 {}：{}",
-                    written, rel, e
-                );
-                if index_dirty {
-                    match self.store.write_index(&store, agent, &index) {
-                        Ok(()) => msg.push_str("；已完成部分的基线已记录，重试同一路径即可"),
-                        Err(se) => msg.push_str(&format!(
-                            "；已完成部分的基线写入也失败：{}。重试 work_pull 会收敛",
-                            se
-                        )),
-                    }
-                } else {
-                    msg.push_str("；还没有写入任何文件，重试同一路径即可");
-                }
-                return Err(msg);
-            }
-        }
-        if let Err(e) = self.store.write_index(&store, agent, &index) {
-            return Err(format!(
-                "拉取已写入沙箱，但基线写入失败：{}；重试 work_pull 会收敛（已是最新的文件只更新基线）",
-                e
-            ));
-        }
-        Ok(report)
-    }
-
-    /// 目的：把工作区磁盘与 head 的差异采纳成一条 `author=external` 的主线提交。
-    /// 约束：`anchor` 是这次同步在转录上的位置——回档 / 留档按它判定这条提交在不在点之前
-    ///   （没给锚的提交一律不参与选点）。
-    pub(super) fn work_sync(
-        &self,
-        work: &str,
-        paths: &[String],
-        time: i64,
-        anchor: CommitAnchor,
-    ) -> Result<SyncReport, String> {
-        if paths.is_empty() {
-            return Err("work_sync 要给出要同步的路径（文件或文件夹）".to_string());
-        }
-        validate_paths(paths)?;
-        self.shared_commit(
-            work,
-            Some(paths),
-            SharedMeta {
-                time,
-                anchor,
-                author: "external",
-                session: "",
-                label: "外部工作区同步",
-                source: Source::External,
-            },
-        )
-    }
-
     /// 目的：共享工作树会话的自动提交——把工具写入/删除的路径或整棵共享树的一次改动记成主线提交。
     /// 约束：一次调用一条提交；`paths=None` 表示扫描共享树全部可见文件与当前主线树的差异。
     pub(super) fn work_auto_commit(
@@ -368,17 +231,14 @@ impl VersionService {
         if paths.is_empty() {
             return Ok(SyncReport::default());
         }
-        // 首次导入发生在任何转录之前：行锚 0 让它永远算在回档点之前。
-        self.work_sync(
-            work,
-            &paths,
+        let req = CommitRequest {
+            paths: paths.clone(),
+            deletes: Vec::new(),
+            message: "导入外部工作区".to_string(),
             time,
-            CommitAnchor {
-                agent: String::new(),
-                session: String::new(),
-                line: 0,
-            },
-        )
+            line: 0,
+        };
+        self.work_auto_commit(work, "", "", &req)
     }
 }
 

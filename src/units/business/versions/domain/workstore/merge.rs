@@ -9,6 +9,7 @@ use super::*;
 
 /// 目的：冲突的四种形态（回执要能点名"哪种冲突"，不是笼统一句"冲突"）。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(dead_code)]
 pub enum Conflict {
     /// 两边都改了同一文件，结果不同。
     BothModified,
@@ -43,6 +44,7 @@ pub struct ConflictAt {
 
 /// 目的：一条拉取的判定。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(dead_code)]
 pub enum PullVerdict {
     /// 把主副本这一版写进沙箱，并更新基线。
     Update,
@@ -64,6 +66,7 @@ pub enum PullVerdict {
 
 /// 目的：一条路径没有可提交改动的原因（`work_commit` 的空提交回执按它给下一步）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 pub enum Unchanged {
     /// 本地与基线一致（上游也还是基线那一版）。
     SameAsBase,
@@ -78,6 +81,7 @@ pub enum Unchanged {
 }
 
 impl Unchanged {
+    #[allow(dead_code)]
     pub fn as_str(&self) -> &'static str {
         match self {
             Unchanged::SameAsBase => "本地与基线一致",
@@ -91,6 +95,7 @@ impl Unchanged {
 
 /// 目的：提交计划：要写的变化 + 没有改动的原因（两者合起来覆盖 `locals` 里的全部路径）。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(dead_code)]
 pub struct CommitPlan {
     pub changes: Vec<Change>,
     pub unchanged: Vec<(String, Unchanged)>,
@@ -98,6 +103,7 @@ pub struct CommitPlan {
 
 /// 目的：文件级三方比较（提交侧）：`locals` = 路径 → 要写的**内容指纹**（`None` = 显式删除）。
 ///    Ok(changes) 为空 = 没有可提交的改动，`unchanged` 逐条给出原因；Err = 冲突清单（**整个提交都拒绝**）。
+#[allow(dead_code)]
 pub fn plan_commit(
     index: &Index,
     tree: &Tree,
@@ -182,6 +188,7 @@ pub fn plan_commit(
 }
 
 /// 目的：文件级三方比较（拉取侧）：给哈希（本地文件的内容指纹），返回该路径该怎么处理。
+#[allow(dead_code)]
 pub fn pull_verdict(base: Option<&str>, head: Option<&str>, local: Option<&str>) -> PullVerdict {
     let Some(head) = head else {
         return PullVerdict::Missing;

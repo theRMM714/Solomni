@@ -50,8 +50,6 @@ pub enum CommitLine {
     /// 目的：主线（共享区的唯一更新途径）。
     #[default]
     Main,
-    /// 目的：该 agent 的工作线 `refs/agents/<agent>`（只由 work_commit 推进，不进主线和共享区）。
-    Work,
     /// 目的：会话分支 `refs/heads/<session>`（独立工作树的提交链；不进主线，直到推送）。
     Branch,
 }
@@ -113,15 +111,13 @@ pub struct Commit {
     pub anchor: Option<CommitAnchor>,
 }
 
-/// 目的：引用的种类——主线、agent 分支、留档检查点。
+/// 目的：引用的种类——主线、会话分支、其它具名线。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RefKind {
     /// 目的：主线；所有提交都从它可达才算活。
     #[default]
     Main,
-    /// 目的：一个 agent 的提交线。
-    Agent,
     /// 目的：会话分支（`refs/heads/<session>`）。
     Branch,
     /// 目的：其它具名线。

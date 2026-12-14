@@ -51,8 +51,8 @@ flowchart RL
 | mechanism · 状态与机制 | `catalog` | `llm` | 9 |
 | mechanism · 状态与机制 | `provision` | `vm` | 9 |
 | mechanism · 状态与机制 | `workspace` | `workbench` | 9 |
-| mechanism · 状态与机制 | `versions` | `workbench` | 8 |
 | mechanism · 状态与机制 | `agentloop` | `catalog` | 7 |
+| mechanism · 状态与机制 | `versions` | `workbench` | 7 |
 | mechanism · 状态与机制 | `agentloop` | `residents` | 6 |
 | mechanism · 状态与机制 | `agentloop` | `context` | 6 |
 | mechanism · 状态与机制 | `agentloop` | `i18n` | 6 |

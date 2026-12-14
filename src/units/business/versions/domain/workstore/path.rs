@@ -37,6 +37,7 @@ pub fn expand_paths(paths: &[String], available: &BTreeSet<String>) -> (Vec<Stri
 /// 目的：一份备份在 `lost/<agent>/` 下的存储相对路径：`@<来源>/<原路径>`。
 /// 约束：来源是人读的产点（`resolve` / `reset-paths` / `reset-3` / `delete-7` / `archive-2` / `rewind-4` / `restore-2`），
 ///   只占一个目录段；原路径必须已经过 `clean_rel`。
+#[allow(dead_code)]
 pub fn backup_rel(origin: &str, rel: &str) -> String {
     format!("@{}/{}", origin.trim_start_matches('@'), rel)
 }
@@ -44,6 +45,7 @@ pub fn backup_rel(origin: &str, rel: &str) -> String {
 /// 目的：把一份备份的存储相对路径拆回（来源，原路径）。
 /// 约束：新备份首段以 `@` 开头；旧备份没有标记，按已知产点前缀识别（`reset-paths` / `reset-<id>` / `delete-<id>` /
 ///   `delete-empty` / `archive-<id>` / `rewind-*` / `restore-<id>`），都不匹配则整条当原路径（旧 resolve 备份）。
+#[allow(dead_code)]
 pub fn split_backup(stored: &str) -> (Option<&str>, &str) {
     if let Some((first, rest)) = stored.split_once('/')
         && !rest.is_empty()
@@ -60,6 +62,7 @@ pub fn split_backup(stored: &str) -> (Option<&str>, &str) {
     (None, stored)
 }
 
+#[allow(dead_code)]
 fn is_legacy_origin(seg: &str) -> bool {
     if matches!(seg, "reset-paths" | "delete-empty") {
         return true;

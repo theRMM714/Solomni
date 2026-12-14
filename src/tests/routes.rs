@@ -430,7 +430,6 @@ impl WorkOps for FakeFaces {
                 on_head: true,
                 pushed: true,
             }],
-            work: Vec::new(),
             total: 1,
             truncated: false,
         })

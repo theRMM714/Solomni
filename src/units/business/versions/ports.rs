@@ -68,6 +68,7 @@ pub trait WorkStore: Send + Sync {
     /// 目的：把一个根下的文件流式复制到另一个根下的相对路径（备份 / 恢复用），并校验源指纹。
     /// 约束：不设单文件上限；两端都拒绝符号链接逃逸；目标用同目录临时文件 + rename。
     /// 返回：复制后的字节数；源内容与 expected_hash 不符 = Err（临时文件清理）。
+    #[allow(dead_code)]
     fn copy_under_to_under(
         &self,
         from_root: &Path,
@@ -88,6 +89,7 @@ pub trait WorkStore: Send + Sync {
     /// 列出全部提交号（升序）。
     fn list_commits(&self, store: &Path) -> Result<Vec<u64>, String>;
     /// 读某个 agent 的拉取基线；没有 = 空（不是错误）。
+    #[allow(dead_code)]
     fn read_index(&self, store: &Path, agent: &str) -> Result<Index, String>;
     fn write_index(&self, store: &Path, agent: &str, index: &Index) -> Result<(), String>;
     /// 目的：读一个会话的暂存区；没有 = None。
@@ -133,6 +135,7 @@ pub trait WorkStore: Send + Sync {
     /// 目的：写一条命名引用（同目录临时文件 + rename）。
     fn write_ref(&self, store: &Path, name: &str, r: &Ref) -> Result<(), String>;
     /// 目的：列出全部命名引用；没有 refs 目录 = 空。
+    #[allow(dead_code)]
     fn list_refs(&self, store: &Path) -> Result<BTreeMap<String, Ref>, String>;
     /// 目的：删一条命名引用；不存在 = 幂等成功。
     fn remove_ref(&self, store: &Path, name: &str) -> Result<(), String>;

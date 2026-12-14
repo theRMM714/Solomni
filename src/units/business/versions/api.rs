@@ -12,19 +12,14 @@ pub use crate::units::business::workbench::api::VersionRef;
 /// 目的：`work_*` 工具的名字、取参与回执拼装——`tools` 与 `turn` 只从这里取，不碰 domain。
 #[allow(unused_imports)]
 pub use crate::units::business::versions::domain::work_tools::{
-    ADD, COMMIT, DIFF, IGNORE, IgnoreReport, LOST, PULL, PUSH, RESET, RESOLVE, STATUS, SYNC,
-    VERSIONS, is_work_tool, render_add, render_commit, render_diff, render_ignore, render_lost,
-    render_pull, render_push, render_reset, render_resolve, render_restore_lost, render_status,
-    render_sync, render_versions, str_arg, str_list,
+    ADD, COMMIT, IGNORE, IgnoreReport, PUSH, is_work_tool, render_add, render_commit,
+    render_ignore, render_push, str_arg, str_list,
 };
 
 #[allow(unused_imports)]
 pub use crate::units::business::versions::domain::workstore::{
     AddReport, Change, ChangeKind, CommitAnchor, CommitReport, CommitRequest, CommitSummary,
-    DiffReport, DiffRequest, DiffSign, LostEntry, LostReport, PullReport, PushReport, PushRequest,
-    ResetReport, ResetRequest, ResolveAction, ResolveEntry, ResolveReport, ResolveRequest,
-    ResolveTake, ResolveWarning, ResolveWarningKind, RestoreLostReport, StatusEntry, StatusReport,
-    SyncReport, VersionView, WorkLineEntry, WorkState,
+    PushReport, PushRequest, SyncReport,
 };
 
 /// 目的：`work_*` 工具执行者——`turn` 装配工具面时按席的面发放的工具 id 现取。
@@ -72,8 +67,6 @@ pub struct WorkLogEntry {
 pub struct WorkLog {
     pub head: Option<CommitSummary>,
     pub commits: Vec<WorkLogEntry>,
-    /// 目的：各 agent 工作线上的本地提交（新→旧，带 pushed 标记）：回答「我提交了什么、推了没有」。
-    pub work: Vec<WorkLogEntry>,
     /// 目的：该工作现存提交总数（含已离开当前线的）。
     pub total: usize,
     /// 目的：还有更早的提交没放进这一页。
@@ -119,19 +112,6 @@ pub struct CommitFileView {
 /// 目的：版本库的**用例面**（`service.rs` 实现）：一次工作的共享区怎么变，走这里。
 /// 约束：出站端口（`WorkStore`）**只由它持有**（R12）；"在哪儿"由 `workspace::api::Workspace` 回答。
 pub trait Versions: Send + Sync {
-    /// **拉取**：把主副本（head）的路径写进该 agent 的沙箱同相对路径，并更新它的拉取基线。
-    /// 本地已改且上游也改的路径**不覆盖**，只报冲突；中途失败时保留已完成部分的基线。
-    fn work_pull(&self, work: &str, agent: &str, paths: &[String]) -> Result<PullReport, String>;
-    /// **提交**：文件级三方比较（基线 / 沙箱 / head）。任一条冲突 → 整个提交拒绝、逐条点名。
-    /// 约束：旧工具入口，版本工作流测试仍直接调用；成员工具 `work_commit` 已改走 `work_commit_staged`。
-    #[allow(dead_code)]
-    fn work_commit(
-        &self,
-        work: &str,
-        agent: &str,
-        session: &str,
-        req: &CommitRequest,
-    ) -> Result<CommitReport, String>;
     /// **暂存**：把沙箱里点名的路径放进该会话的暂存区（不存在 = 暂存删除）；不写提交。
     /// 约束：`.workignore` 只限制目录展开；显式点名的单文件仍可暂存（同 git add -f）。
     fn work_add(
@@ -149,18 +129,6 @@ pub trait Versions: Send + Sync {
         session: &str,
         req: &CommitRequest,
     ) -> Result<CommitReport, String>;
-    /// **推送**：把工作线上已提交的改动三方合并进主线（`base` = 我这条线与主线的**分叉点**提交树，
-    ///   分叉点之后我拉过却没在工作线提交过的路径按拉取基线补录；`mine` = 我的工作线头，`theirs` = 主线头），
-    ///   干净就把结果 squash 成主线一条提交、物化共享区、把工作线快进过去。
-    /// 约束：不重写工作线历史；冲突整次拒绝并逐条点名（先 work_pull 再合并重推）。
-    #[allow(dead_code)]
-    fn work_push(
-        &self,
-        work: &str,
-        agent: &str,
-        session: &str,
-        req: &PushRequest,
-    ) -> Result<PushReport, String>;
     /// **消息锚点**：把当前工作副本与暂存区拍成不可变快照（不移动分支），记录在该会话的第 `line` 行下。
     /// 约束：只服务于 fork；失败不改变分支与共享区。
     fn work_anchor(&self, work: &str, agent: &str, session: &str, line: u64)
@@ -187,16 +155,6 @@ pub trait Versions: Send + Sync {
         session: &str,
         req: &PushRequest,
     ) -> Result<PushReport, String>;
-    /// **外部同步**：读工作区磁盘，把与 head 不同的路径采纳成一条 `author=external` 的提交。
-    /// 约束：不改任何沙箱与工作区内容；同路径沙箱里有未提交改动时留给后续提交判冲突。
-    ///   `anchor` 是这次同步的转录行位置——回档/留档按它决定这条同步在不在回档点之前。
-    fn work_sync(
-        &self,
-        work: &str,
-        paths: &[String],
-        time: i64,
-        anchor: CommitAnchor,
-    ) -> Result<SyncReport, String>;
     /// **自动提交**：共享工作树会话的改动直接记成主线提交。
     /// 约束：`paths` 与 `deletes` 非空时只提交这些路径；都空时扫描整棵共享树。一次调用一条提交。
     fn work_auto_commit(
@@ -229,28 +187,6 @@ pub trait Versions: Send + Sync {
         time: i64,
         line: u64,
     ) -> Result<u64, String>;
-    /// **状态**：head、主副本在 head 上的路径清单、以及逐条基线状态；`paths` 省略 = 全部相关路径。
-    fn work_status(
-        &self,
-        work: &str,
-        agent: &str,
-        paths: &[String],
-    ) -> Result<StatusReport, String>;
-    /// **差异**：两个版本的行级差异（`from` 缺省 = 工作线头，`to` 缺省 = 沙箱当前内容）。
-    /// 约束：二进制与超过 `DIFF_MAX_BYTES` 的文件只报变更类型，不展开 hunk；只读。
-    fn work_diff(&self, work: &str, agent: &str, req: &DiffRequest) -> Result<DiffReport, String>;
-    /// **回退**：`paths` = 把沙箱这些路径恢复成工作线头的版本（同 `git restore`）；
-    ///   `to` = 把工作线移回那条提交（同 `git reset`），`keep_changes` 时沙箱不动。
-    /// 约束：`to` 必须在这条工作线的祖先链上；覆盖 / 删除前把旧内容备份进该 agent 的 lost/。
-    fn work_reset(
-        &self,
-        work: &str,
-        agent: &str,
-        req: &ResetRequest,
-    ) -> Result<ResetReport, String>;
-    /// 目的：一条路径的三方版本（基线 / 主副本 / 沙箱内容或指纹）+ 主副本提交 id。
-    /// 约束：文本有上限预览；二进制只给指纹与大小；truncated 时不能据此合并。
-    fn work_versions(&self, work: &str, agent: &str, path: &str) -> Result<VersionView, String>;
     /// 目的：提交历史（新→旧，可按 id 分页）+ 当前 head + 每条是否在当前祖先链上。
     /// 约束：只读；不返回整棵树或文件内容。
     fn work_log(&self, work: &str, limit: usize, before: Option<u64>) -> Result<WorkLog, String>;
@@ -263,27 +199,7 @@ pub trait Versions: Send + Sync {
         commit: u64,
         path: &str,
     ) -> Result<CommitFileView, String>;
-    /// 目的：解决冲突——取主副本覆盖本地，或保留本地并把基线推进到主副本。
-    /// 约束：不做自动合并；take=local 要带 expect_head（主副本提交 id），且本地与基线一致时拒绝；
-    ///       take=upstream 覆盖/删除本地文件前先备份到版本库 lost/ 下。
-    fn work_resolve(
-        &self,
-        work: &str,
-        agent: &str,
-        req: &ResolveRequest,
-    ) -> Result<ResolveReport, String>;
-    /// 目的：列出该 agent 被 take=upstream 覆盖/删除的本地版本；path 省略 = 全部。
-    fn work_lost(&self, work: &str, agent: &str, path: Option<&str>) -> Result<LostReport, String>;
-    /// 目的：把一份备份复制回沙箱同路径，并校验 expect_current（文件不存在传空串）。
-    /// 约束：恢复不消费备份；不匹配就拒绝，避免覆盖后来写的新内容。
-    fn work_restore_lost(
-        &self,
-        work: &str,
-        agent: &str,
-        path: &str,
-        expect_current: &str,
-    ) -> Result<RestoreLostReport, String>;
-    /// 共享区当前提交点（留档记 after 用）。
+    /// 共享区当前提交点。
     #[allow(dead_code)]
     fn work_head(&self, work: &str) -> Result<Option<u64>, String>;
 }

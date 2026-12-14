@@ -4,9 +4,7 @@
 //! 联动：service.rs 提供锁、工作根与树物化；sync 与 lifecycle 会调用本文件的提交与锚点方法。
 
 use super::*;
-use crate::units::business::versions::api::{
-    Change, ChangeKind, CommitReport, CommitRequest, PushReport, PushRequest,
-};
+use crate::units::business::versions::api::{Change, ChangeKind, CommitReport, CommitRequest};
 use crate::units::business::versions::domain::workstore::MergePlan;
 
 /// 目的：一次推送判定的全部事实——「有没有待推送的东西」只有一个口径。
@@ -33,6 +31,7 @@ impl VersionService {
     /// 目的：提交的唯一实现（调用方已持 gate、shared、store 锁并已恢复事务）。
     /// 约束：`line` 决定提交落到哪条线——主线会改共享区与 `refs/main`，存档线只写提交与 `refs/agents/<agent>/saves`。
     #[allow(clippy::too_many_arguments)]
+    #[allow(dead_code)]
     pub(super) fn commit_locked(
         &self,
         work: &str,
@@ -56,20 +55,19 @@ impl VersionService {
         let sandbox = sandbox.to_path_buf();
         let (parent, tree) = match line {
             CommitLine::Main => self.head_tree(&store)?,
-            CommitLine::Work => self.work_tree(&store, agent)?,
             CommitLine::Branch => self.branch_tree(&store, session)?,
         };
         let index: Index = match line {
             CommitLine::Main => self.store.read_index(&store, agent)?,
             // 工作线与存档线的基线都是它自己头上那一版：本地提交不做准入比较，只按点名路径落改动。
-            CommitLine::Work | CommitLine::Branch => tree.clone(),
+            CommitLine::Branch => tree.clone(),
         };
         // 沙箱里的文件全集（paths 里的文件夹据此展开）。
         let sandbox_files: BTreeSet<String> =
             self.sandbox_files(&store, &sandbox)?.into_iter().collect();
         // 存档线记的是**整棵沙箱快照**：回档要把沙箱铺回它当时的样子，只记调用方点名的路径会漏。
         let (want, missing) = match line {
-            CommitLine::Main | CommitLine::Work | CommitLine::Branch => {
+            CommitLine::Main | CommitLine::Branch => {
                 self.expand_forced(&sandbox, &sandbox_files, &req.paths)?
             }
         };
@@ -106,30 +104,10 @@ impl VersionService {
             }
             locals.insert(rel, None);
         }
-        // 工作线上「删掉一个拉过、却没在自己的线上提交过」的路径：我的树里本来就没有它，plan_commit 只会说
-        // 「已经没有了」。补一条按拉取基线指纹的删除记录，推送时的三方比较才认得出这条删除。
-        let mut carried: Vec<Change> = Vec::new();
-        if line == CommitLine::Work {
-            let pulled = self.store.read_index(&store, agent)?;
-            for raw in &req.deletes {
-                let rel = clean_rel(raw)?;
-                if tree.contains_key(&rel) || locals.get(&rel).is_some_and(Option::is_some) {
-                    continue;
-                }
-                if let Some(hash) = pulled.get(&rel) {
-                    locals.remove(&rel);
-                    carried.push(Change {
-                        path: rel,
-                        kind: ChangeKind::Delete,
-                        hash: hash.clone(),
-                    });
-                }
-            }
-        }
-        if locals.is_empty() && carried.is_empty() {
+        if locals.is_empty() {
             return Err("没有可提交的改动：paths 与 deletes 都是空的".to_string());
         }
-        // 外部工作区的磁盘是真相：写共享区前要核对外部改动（存档线不碰共享区）。
+        // 外部工作区的磁盘是真相：写共享区前要核对外部改动。
         if line == CommitLine::Main && self.places.is_external(&self.workspace_id(work)?) {
             self.reject_external_changes(&shared, &tree, &locals)?;
         }
@@ -138,10 +116,9 @@ impl VersionService {
             Err(conflicts) => return Err(render_conflicts(&conflicts)),
         };
         let mut changes = plan.changes;
-        if changes.is_empty() && carried.is_empty() {
+        if changes.is_empty() {
             return Err(render_unchanged(&plan.unchanged));
         }
-        changes.extend(carried);
         changes.sort_by(|a, b| a.path.cmp(&b.path));
         // 先落对象，再写事务日志；主副本与元数据由事务统一应用/恢复。
         let id = self.reserve_id(&store)?;
@@ -174,8 +151,8 @@ impl VersionService {
                     index: new_index,
                 })
             }
-            // 工作线与会话分支都不改「从主副本拉过什么」的基线：本地提交不等于拉取。
-            CommitLine::Work | CommitLine::Branch => None,
+            // 会话分支不改「从主副本拉过什么」的基线：本地提交不等于拉取。
+            CommitLine::Branch => None,
         };
         let depth = self.next_depth(&store, parent)?;
         let commit = Commit {
@@ -227,11 +204,6 @@ impl VersionService {
         }
     }
 
-    /// 目的：该 agent 发布线的引用名——它只跟着主线走（发布成功 = 快进到这里）。
-    pub(super) fn work_ref(agent: &str) -> String {
-        format!("agents/{}", agent)
-    }
-
     /// 目的：把一条线的头挪到 `target`；引用不存在就建。
     /// 约束：只改 `target`。
     pub(super) fn set_line_head(
@@ -248,21 +220,6 @@ impl VersionService {
         r.kind = kind;
         r.target = target;
         self.store.write_ref(store, name, &r)
-    }
-
-    /// 目的：该 agent 工作线的头与整棵树（空线 = `(None, 空树)`）。
-    pub(super) fn work_tree(
-        &self,
-        store: &Path,
-        agent: &str,
-    ) -> Result<(Option<u64>, Tree), String> {
-        let Some(r) = self.store.read_ref(store, &Self::work_ref(agent))? else {
-            return Ok((None, Tree::new()));
-        };
-        match r.target {
-            Some(id) => Ok((Some(id), Self::tree_of(self.store.as_ref(), store, id)?)),
-            None => Ok((None, Tree::new())),
-        }
     }
 
     /// 目的：推送成功后把沙箱里**没被本地改过**的路径快进到合并结果（与 git 的 checkout 同一语义）。
@@ -296,90 +253,9 @@ impl VersionService {
         }
         Ok(())
     }
-
-    /// 目的：把该 agent 的发布线快进到一条主线提交（发布成功 / 回退之后）。
-    pub(super) fn fast_forward_work(
-        &self,
-        store: &Path,
-        agent: &str,
-        commit: Option<u64>,
-    ) -> Result<(), String> {
-        self.set_line_head(store, &Self::work_ref(agent), RefKind::Agent, commit)
-    }
 }
 
 impl VersionService {
-    /// 目的：旧路径提交入口——版本工作流测试仍直接调用；成员工具 `work_commit` 走 `work_commit_staged`。
-    #[allow(dead_code)]
-    pub(super) fn work_commit(
-        &self,
-        work: &str,
-        agent: &str,
-        session: &str,
-        req: &CommitRequest,
-    ) -> Result<CommitReport, String> {
-        let gate = self.gate(work);
-        let _g = gate.lock().unwrap_or_else(|e| e.into_inner());
-        let _shared = self.shared_guard(work)?;
-        let (shared, store, sandbox) = self.agent_roots(work, agent)?;
-        let _lock = self.store.lock(&store)?;
-        self.recover_locked(work, &shared, &store)?;
-        let anchor = CommitAnchor {
-            agent: agent.to_string(),
-            session: session.to_string(),
-            line: req.line,
-        };
-        self.commit_locked(
-            work,
-            &shared,
-            &store,
-            &sandbox,
-            agent,
-            session,
-            req,
-            Source::Tool,
-            Some(anchor),
-            CommitLine::Work,
-        )
-    }
-
-    /// 目的：推送的合并基准——我的工作线与主线的分叉点树，再补「分叉点里没有、但我拉过」的路径。
-    /// 约束：补录只用于「我提交过、或我曾删除过」的路径；其余路径的基线留空，合并时按「我这边没动」处理，
-    ///   绝不把主线上别人写的路径当成删除。
-    pub(super) fn push_base(
-        &self,
-        store: &Path,
-        agent: &str,
-        mine_id: Option<u64>,
-        mine: &Tree,
-        theirs_id: Option<u64>,
-    ) -> Result<Tree, String> {
-        let mut base = match self.merge_base(store, mine_id, theirs_id)? {
-            Some(id) => Self::tree_of(self.store.as_ref(), store, id)?,
-            None => Tree::new(),
-        };
-        let index: Index = self.store.read_index(store, agent)?;
-        let mut known: BTreeSet<String> = mine.keys().cloned().collect();
-        for id in self.head_ancestors(store, mine_id)? {
-            let Some(c) = self.store.read_commit(store, id)? else {
-                continue;
-            };
-            for ch in &c.changes {
-                if matches!(ch.kind, ChangeKind::Delete) {
-                    known.insert(ch.path.clone());
-                }
-            }
-        }
-        for path in known {
-            if !base.contains_key(&path)
-                && let Some(hash) = index.get(&path)
-            {
-                base.insert(path, hash.clone());
-            }
-        }
-        Ok(base)
-    }
-
     /// 目的：两条线最近的分叉提交（主的祖先链上、我的祖先链里离我最近的那个）。
     /// 返回：None = 没有共同祖先，分叉点按空树算。
     pub(super) fn merge_base(
@@ -397,271 +273,6 @@ impl VersionService {
             cur = self.store.read_commit(store, id)?.and_then(|c| c.parent);
         }
         Ok(None)
-    }
-
-    /// 目的：算出「现在推送会变成什么」——净改动、冲突、领先提交条数，一次判定给 `work_push` 与 `work_status` 共用。
-    /// 约束：调用方已持 gate、shared 与 store 锁；「有没有待推送的东西」只有这一处口径。
-    pub(super) fn plan_push(&self, store: &Path, agent: &str) -> Result<PushPlan, String> {
-        self.plan_push_with_stage(store, agent, None)
-    }
-
-    /// 目的：推送判定；带暂存区时允许用已显式 `work_add` 的冲突路径按手动解决结果覆盖合并。
-    /// 约束：非冲突路径若有未提交的暂存改动，整次推送拒绝（暂存必须先 work_commit 或撤回）。
-    pub(super) fn plan_push_with_stage(
-        &self,
-        store: &Path,
-        agent: &str,
-        stage: Option<&Stage>,
-    ) -> Result<PushPlan, String> {
-        let (head, theirs) = self.head_tree(store)?;
-        let (work_id, mine) = self.work_tree(store, agent)?;
-        // 基线 = 分叉点（不是 index）：index 在每次推送后会被写成整棵合并树，拿它当 base 会把
-        // 别人刚投喂、我从未提交过的路径当成「我这边删掉了」。
-        let base = self.push_base(store, agent, work_id, &mine, head)?;
-        let main_ancestors = self.head_ancestors(store, head)?;
-        let unpushed = self
-            .head_ancestors(store, work_id)?
-            .into_iter()
-            .filter(|id| !main_ancestors.contains(id))
-            .count();
-        let stage = stage.filter(|s| s.base == work_id);
-        let conflicts = match plan_merge(&base, &mine, &theirs) {
-            Ok(plan) => {
-                if let Some(stage) = stage
-                    && Self::staged_outside(stage, &mine, &BTreeSet::new())
-                {
-                    return Err(
-                        "推送被拒：有未提交的暂存改动；先 work_commit，或只暂存冲突路径用于手解。"
-                            .to_string(),
-                    );
-                }
-                return Ok(PushPlan {
-                    pending: plan.changes.len(),
-                    conflicts: Vec::new(),
-                    plan: Some(plan),
-                    unpushed,
-                    work_id,
-                    mine,
-                    head,
-                    theirs,
-                });
-            }
-            Err(conflicts) => conflicts,
-        };
-        let conflict_paths: BTreeSet<String> = conflicts.iter().map(|c| c.path.clone()).collect();
-        let Some(stage) = stage else {
-            return Ok(PushPlan {
-                pending: 0,
-                conflicts,
-                plan: None,
-                unpushed,
-                work_id,
-                mine,
-                head,
-                theirs,
-            });
-        };
-        if Self::staged_outside(stage, &mine, &conflict_paths) {
-            return Err(
-                "推送被拒：非冲突路径有未提交的暂存改动；先 work_commit 或撤回，再处理冲突。"
-                    .to_string(),
-            );
-        }
-        let mut base = base;
-        let mut mine_resolved = mine.clone();
-        for conflict in &conflicts {
-            if !stage.resolved.contains(&conflict.path) {
-                continue;
-            }
-            // 手动解决结果以暂存区为准：把 base 对齐到主线，让这条路径只剩「我方要的结果」。
-            match theirs.get(&conflict.path) {
-                Some(hash) => {
-                    base.insert(conflict.path.clone(), hash.clone());
-                }
-                None => {
-                    base.remove(&conflict.path);
-                }
-            }
-            match stage.tree.get(&conflict.path) {
-                Some(hash) => {
-                    mine_resolved.insert(conflict.path.clone(), hash.clone());
-                }
-                None => {
-                    mine_resolved.remove(&conflict.path);
-                }
-            }
-        }
-        match plan_merge(&base, &mine_resolved, &theirs) {
-            Ok(plan) => Ok(PushPlan {
-                pending: plan.changes.len(),
-                conflicts: Vec::new(),
-                plan: Some(plan),
-                unpushed,
-                work_id,
-                mine,
-                head,
-                theirs,
-            }),
-            Err(conflicts) => Ok(PushPlan {
-                pending: 0,
-                conflicts,
-                plan: None,
-                unpushed,
-                work_id,
-                mine,
-                head,
-                theirs,
-            }),
-        }
-    }
-
-    /// 目的：暂存区里是否有冲突路径之外的内容改动（含删除）。
-    pub(super) fn staged_outside(stage: &Stage, mine: &Tree, allowed: &BTreeSet<String>) -> bool {
-        let mut paths: BTreeSet<&String> = BTreeSet::new();
-        paths.extend(stage.tree.keys());
-        paths.extend(mine.keys());
-        paths
-            .iter()
-            .any(|path| !allowed.contains(*path) && stage.tree.get(*path) != mine.get(*path))
-    }
-
-    /// 目的：把工作线上已提交的改动推送进主线：三方合并 → 一条 squash 提交 → 物化共享区 → 两条线快进。
-    /// 约束：冲突整次拒绝（不自动合并）；成功后沙箱里没被本地改过的路径一起快进到合并结果。
-    #[allow(dead_code)]
-    pub(super) fn work_push(
-        &self,
-        work: &str,
-        agent: &str,
-        session: &str,
-        req: &PushRequest,
-    ) -> Result<PushReport, String> {
-        let msg = req.message.trim();
-        if msg.is_empty() {
-            return Err("提交说明不能为空（推送要一条主线提交的说明）".to_string());
-        }
-        let gate = self.gate(work);
-        let _g = gate.lock().unwrap_or_else(|e| e.into_inner());
-        let _shared = self.shared_guard(work)?;
-        let (shared, store, sandbox) = self.agent_roots(work, agent)?;
-        let _lock = self.store.lock(&store)?;
-        self.recover_locked(work, &shared, &store)?;
-        let stage = self.store.read_stage(&store, agent)?;
-        let PushPlan {
-            head,
-            theirs,
-            mine,
-            work_id,
-            plan,
-            conflicts,
-            unpushed,
-            ..
-        } = self.plan_push_with_stage(&store, agent, stage.as_ref())?;
-        let Some(plan) = plan else {
-            let mut msg = render_push_conflicts(&conflicts);
-            msg.push_str("\n手动合并这些路径后先 work_add 暂存，再重新 work_push。");
-            return Err(msg);
-        };
-        if plan.changes.is_empty() {
-            self.store.write_stage(
-                &store,
-                agent,
-                &Stage {
-                    base: work_id,
-                    tree: mine.clone(),
-                    resolved: BTreeSet::new(),
-                    rebase: None,
-                },
-            )?;
-            return Ok(PushReport {
-                commit: None,
-                changes: Vec::new(),
-                unpushed,
-            });
-        }
-        let mut locals: BTreeMap<String, Option<String>> = BTreeMap::new();
-        for ch in &plan.changes {
-            let value = match ch.kind {
-                ChangeKind::Delete => None,
-                ChangeKind::Add | ChangeKind::Modify => Some(ch.hash.clone()),
-            };
-            locals.insert(ch.path.clone(), value);
-        }
-        // 外部工作区的磁盘是真相：合并要写共享区，先核对外部改动。
-        if self.places.is_external(&self.workspace_id(work)?) {
-            self.reject_external_changes(&shared, &theirs, &locals)?;
-        }
-        // 对象：工作线提交时已把内容灌进版本库，这里只核对对象还在（缺了就是版本库损坏）。
-        for ch in &plan.changes {
-            if matches!(ch.kind, ChangeKind::Add | ChangeKind::Modify) {
-                self.store.stat_object(&store, &ch.hash).map_err(|e| {
-                    format!("推送被拒：{} 的内容对象不在版本库里（{}）", ch.path, e)
-                })?;
-            }
-        }
-        // 这次 squash 吸收了哪些本地提交：work_log 据此把已发布的提交标成「已推送」。
-        let main_ancestors = self.head_ancestors(&store, head)?;
-        let sources: Vec<u64> = self
-            .head_ancestors(&store, work_id)?
-            .into_iter()
-            .filter(|id| !main_ancestors.contains(id))
-            .collect();
-        let id = self.reserve_id(&store)?;
-        let commit = Commit {
-            id,
-            parent: head,
-            base: head.unwrap_or(0),
-            author: agent.to_string(),
-            session: session.to_string(),
-            time: req.time,
-            message: msg.to_string(),
-            changes: plan.changes.clone(),
-            // 主线提交直接带整棵树：推送次数少、回档要按它铺共享区，不必回溯。
-            tree: Some(plan.tree.clone()),
-            depth: 0,
-            source: Source::Tool,
-            line: CommitLine::Main,
-            sources,
-            anchor: Some(CommitAnchor {
-                agent: agent.to_string(),
-                session: session.to_string(),
-                line: req.line,
-            }),
-        };
-        let index = PendingIndex {
-            agent: agent.to_string(),
-            index: plan.tree.clone(),
-        };
-        let pending = Pending::Commit {
-            commit: Box::new(commit.clone()),
-            index: Some(index.clone()),
-            line: CommitLine::Main,
-        };
-        self.store.write_pending(&store, &pending)?;
-        let result = self.apply_commit_pending(
-            work,
-            &shared,
-            &store,
-            &commit,
-            Some(&index),
-            CommitLine::Main,
-        );
-        self.settle(work, &shared, &store, result)?;
-        self.fast_forward_sandbox(&store, &sandbox, &mine, &plan.tree)?;
-        self.store.write_stage(
-            &store,
-            agent,
-            &Stage {
-                base: Some(id),
-                tree: plan.tree.clone(),
-                resolved: BTreeSet::new(),
-                rebase: None,
-            },
-        )?;
-        Ok(PushReport {
-            commit: Some(id),
-            changes: plan.changes,
-            unpushed: 0,
-        })
     }
 
     pub(super) fn work_commit_user(
