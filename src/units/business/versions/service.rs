@@ -20,6 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+mod branch_push;
 mod commit;
 mod diff;
 pub(crate) mod driver;
@@ -455,6 +456,15 @@ impl VersionService {
             CommitLine::Save => {
                 self.store.write_commit(store, commit)?;
                 self.advance_save_line(store, &commit.author, commit.id)?;
+            }
+            CommitLine::Branch => {
+                self.store.write_commit(store, commit)?;
+                self.set_line_head(
+                    store,
+                    &Self::branch_ref(&commit.session),
+                    RefKind::Branch,
+                    Some(commit.id),
+                )?;
             }
         }
         Ok(())

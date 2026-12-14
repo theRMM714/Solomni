@@ -123,7 +123,7 @@ impl WorkHandler {
     }
 
     /// 目的：把工作副本的路径加入暂存区；写权限按提交权限同一道闸。
-    fn add(&self, args: &serde_json::Value) -> ToolOutcome {
+    fn add(&self, session: &str, args: &serde_json::Value) -> ToolOutcome {
         let paths = match dw::str_list(args, "paths") {
             Ok(p) => p,
             Err(e) => return outcome(false, e),
@@ -131,7 +131,10 @@ impl WorkHandler {
         if let Err(e) = check_writable(&self.scope, &paths, &[]) {
             return outcome(false, e);
         }
-        match self.versions.work_add(&self.work, &self.agent, &paths) {
+        match self
+            .versions
+            .work_add(&self.work, &self.agent, session, &paths)
+        {
             Ok(r) => outcome(true, dw::render_add(&r)),
             Err(e) => outcome(false, e),
         }
@@ -169,7 +172,10 @@ impl WorkHandler {
             time: crate::kernel::api::procs::unix_seconds(),
             line,
         };
-        match self.versions.work_push(&self.work, agent, session, &req) {
+        match self
+            .versions
+            .work_push_branch(&self.work, agent, session, &req)
+        {
             Ok(r) => outcome(true, dw::render_push(&r)),
             Err(e) => outcome(false, e),
         }
@@ -447,7 +453,7 @@ impl ToolHandler for WorkHandler {
         };
         match name {
             dw::PULL => self.pull(&args),
-            dw::ADD => self.add(&args),
+            dw::ADD => self.add(ctx.session, &args),
             dw::COMMIT => self.commit(ctx.session, ctx.line, &args),
             dw::PUSH => self.push(ctx.session, ctx.agent, ctx.line, &args),
             dw::SYNC => self.sync(ctx.session, ctx.line, &args),

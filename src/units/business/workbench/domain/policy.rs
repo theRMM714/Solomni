@@ -31,20 +31,7 @@ pub const VERSIONS_CAP: &str = "versions";
 
 /// 目的：共享区（主副本）那一组动作的 id——版本化策略按它整组发放，被抑制时按它整组拦。
 /// 约束：需要版本库才成立的动作，因此形状与拦截口径都留在契约单元，`versions` 只重导出。
-pub const SHARED_TOOLS: &[&str] = &[
-    "work_pull",
-    "work_commit",
-    "work_push",
-    "work_status",
-    "work_versions",
-    "work_diff",
-    "work_reset",
-    "work_resolve",
-    "work_lost",
-    "work_sync",
-    "work_ignore",
-    "work_add",
-];
+pub const SHARED_TOOLS: &[&str] = &["work_add", "work_commit", "work_push", "work_ignore"];
 
 /// 目的：开一席工作面要的事实：这一席的工作面、它的能力组与策略参数。
 pub struct PlanRequest<'a> {

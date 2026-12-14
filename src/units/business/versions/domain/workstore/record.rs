@@ -54,6 +54,8 @@ pub enum CommitLine {
     Work,
     /// 目的：该 agent 的存档线 `refs/agents/<agent>/saves`。
     Save,
+    /// 目的：会话分支 `refs/heads/<session>`（独立工作树的提交链；不进主线，直到推送）。
+    Branch,
 }
 
 /// 目的：标记这条提交是谁、因为什么写下的。
@@ -124,6 +126,8 @@ pub enum RefKind {
     Agent,
     /// 目的：留档检查点（连续留档各占一个 ref，不互相覆盖）。
     Archive,
+    /// 目的：会话分支（`refs/heads/<session>`）。
+    Branch,
     /// 目的：其它具名线。
     Other,
 }

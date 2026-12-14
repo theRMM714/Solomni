@@ -14,7 +14,7 @@ pub(crate) fn work_add_and_commit_staged_record_only_staged_changes() {
     let shared = shared_of(&ws, "w");
     store.write_under(&sb, "a.txt", b"v1").unwrap();
 
-    let added = ws.work_add("w", "a", &["a.txt".to_string()]).unwrap();
+    let added = ws.work_add("w", "a", "w", &["a.txt".to_string()]).unwrap();
     assert_eq!(added.staged, vec!["a.txt"]);
     let report = ws
         .work_commit_staged("w", "a", "w", &commit_req(&[], &[], "v1", 1))
@@ -35,7 +35,7 @@ pub(crate) fn work_add_and_commit_staged_record_only_staged_changes() {
         .unwrap_err();
     assert!(err.contains("没有暂存的改动"), "{err}");
 
-    let added = ws.work_add("w", "a", &["a.txt".to_string()]).unwrap();
+    let added = ws.work_add("w", "a", "w", &["a.txt".to_string()]).unwrap();
     assert_eq!(added.staged, vec!["a.txt"]);
     let report = ws
         .work_commit_staged("w", "a", "w", &commit_req(&[], &[], "v2", 2))
@@ -47,7 +47,18 @@ pub(crate) fn work_add_and_commit_staged_record_only_staged_changes() {
         crate::units::business::versions::api::ChangeKind::Modify
     );
 
-    let pushed = push(&ws, "w", "a", "v2", 3, 3).unwrap();
+    let pushed = ws
+        .work_push_branch(
+            "w",
+            "a",
+            "w",
+            &crate::units::business::versions::api::PushRequest {
+                message: "v2".to_string(),
+                time: 3,
+                line: 3,
+            },
+        )
+        .unwrap();
     assert!(pushed.commit.is_some());
     assert_eq!(
         store.read_under(&shared, "a.txt").unwrap().as_deref(),
@@ -64,12 +75,12 @@ pub(crate) fn work_add_stages_deletion_through_missing_working_file() {
     ws.ensure_layout("w", &["a".to_string()]).unwrap();
     let sb = sandbox_of(&ws, "w", "a");
     store.write_under(&sb, "a.txt", b"v1").unwrap();
-    ws.work_add("w", "a", &["a.txt".to_string()]).unwrap();
+    ws.work_add("w", "a", "w", &["a.txt".to_string()]).unwrap();
     ws.work_commit_staged("w", "a", "w", &commit_req(&[], &[], "v1", 1))
         .unwrap();
 
     store.remove_under(&sb, "a.txt").unwrap();
-    let added = ws.work_add("w", "a", &["a.txt".to_string()]).unwrap();
+    let added = ws.work_add("w", "a", "w", &["a.txt".to_string()]).unwrap();
     assert_eq!(added.deleted, vec!["a.txt"]);
     let report = ws
         .work_commit_staged("w", "a", "w", &commit_req(&[], &[], "删掉", 2))
@@ -82,7 +93,7 @@ pub(crate) fn work_add_stages_deletion_through_missing_working_file() {
     );
 
     let err = ws
-        .work_add("w", "a", &["没有这个文件".to_string()])
+        .work_add("w", "a", "w", &["没有这个文件".to_string()])
         .unwrap_err();
     assert!(err.contains("沙箱里没有这个路径"), "{err}");
 }
@@ -96,22 +107,17 @@ pub(crate) fn work_push_conflict_stays_clean_until_agent_stages_the_resolution()
     let shared = shared_of(&ws, "w");
 
     // a 首次 work_add 时检出 main：工作线从 base 建起。
-    ws.work_add("w", "a", &["note.md".to_string()]).unwrap();
+    ws.work_add("w", "a", "w", &["note.md".to_string()])
+        .unwrap();
     assert_eq!(
         store.read_under(&sb, "note.md").unwrap().as_deref(),
         Some(&b"base"[..])
     );
     store.write_under(&sb, "note.md", b"mine").unwrap();
-    ws.work_add("w", "a", &["note.md".to_string()]).unwrap();
+    ws.work_add("w", "a", "w", &["note.md".to_string()])
+        .unwrap();
     ws.work_commit_staged("w", "a", "w", &commit_req(&[], &[], "mine", 2))
         .unwrap();
-    let mine_head = ws
-        .work_log("w", 10, None)
-        .unwrap()
-        .work
-        .first()
-        .map(|e| e.id);
-    assert!(mine_head.is_some());
 
     // main 在分叉点之后继续前进，同一路径变成冲突。
     let main = ws
@@ -119,7 +125,7 @@ pub(crate) fn work_push_conflict_stays_clean_until_agent_stages_the_resolution()
         .unwrap();
     assert!(main > base);
     let err = ws
-        .work_push(
+        .work_push_branch(
             "w",
             "a",
             "w",
@@ -135,10 +141,12 @@ pub(crate) fn work_push_conflict_stays_clean_until_agent_stages_the_resolution()
 
     // 手动解决：改工作副本、work_add 暂存冲突路径、重推成功。
     store.write_under(&sb, "note.md", b"resolved").unwrap();
-    let added = ws.work_add("w", "a", &["note.md".to_string()]).unwrap();
+    let added = ws
+        .work_add("w", "a", "w", &["note.md".to_string()])
+        .unwrap();
     assert_eq!(added.staged, vec!["note.md"]);
     let pushed = ws
-        .work_push(
+        .work_push_branch(
             "w",
             "a",
             "w",

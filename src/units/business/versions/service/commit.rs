@@ -11,6 +11,7 @@ use crate::units::business::versions::domain::workstore::MergePlan;
 
 /// 目的：一次推送判定的全部事实——「有没有待推送的东西」只有一个口径。
 /// 约束：`plan` 与 `conflicts` 互斥；`pending` 只在 `plan` 存在时可能非零。
+#[allow(dead_code)]
 pub(super) struct PushPlan {
     /// 目的：这次推送会落进主线的改动数（0 = 内容已与主线一致）。
     pub(super) pending: usize,
@@ -57,18 +58,20 @@ impl VersionService {
             CommitLine::Main => self.head_tree(&store)?,
             CommitLine::Work => self.work_tree(&store, agent)?,
             CommitLine::Save => self.save_tree(&store, agent)?,
+            CommitLine::Branch => self.branch_tree(&store, session)?,
         };
         let index: Index = match line {
             CommitLine::Main => self.store.read_index(&store, agent)?,
             // 工作线与存档线的基线都是它自己头上那一版：本地提交不做准入比较，只按点名路径落改动。
             CommitLine::Work | CommitLine::Save => tree.clone(),
+            CommitLine::Branch => tree.clone(),
         };
         // 沙箱里的文件全集（paths 里的文件夹据此展开）。
         let sandbox_files: BTreeSet<String> =
             self.sandbox_files(&store, &sandbox)?.into_iter().collect();
         // 存档线记的是**整棵沙箱快照**：回档要把沙箱铺回它当时的样子，只记调用方点名的路径会漏。
         let (want, missing) = match line {
-            CommitLine::Main | CommitLine::Work => {
+            CommitLine::Main | CommitLine::Work | CommitLine::Branch => {
                 self.expand_forced(&sandbox, &sandbox_files, &req.paths)?
             }
             CommitLine::Save => (sandbox_files.iter().cloned().collect(), Vec::new()),
@@ -177,7 +180,7 @@ impl VersionService {
                 })
             }
             // 工作线与存档线都不改「从主副本拉过什么」的基线：本地提交与快照不等于拉取。
-            CommitLine::Work | CommitLine::Save => None,
+            CommitLine::Work | CommitLine::Save | CommitLine::Branch => None,
         };
         let depth = self.next_depth(&store, parent)?;
         let commit = Commit {
@@ -207,6 +210,26 @@ impl VersionService {
             self.apply_commit_pending(work, &shared, &store, &commit, pending_index.as_ref(), line);
         self.settle(work, &shared, &store, result)?;
         Ok(CommitReport { id, changes })
+    }
+
+    /// 目的：会话分支的引用名——一个会话一条独立提交线。
+    pub(super) fn branch_ref(session: &str) -> String {
+        format!("heads/{}", session)
+    }
+
+    /// 目的：会话分支的头与整棵树（未建分支 = `(None, 空树)`）。
+    pub(super) fn branch_tree(
+        &self,
+        store: &Path,
+        session: &str,
+    ) -> Result<(Option<u64>, Tree), String> {
+        let Some(r) = self.store.read_ref(store, &Self::branch_ref(session))? else {
+            return Ok((None, Tree::new()));
+        };
+        match r.target {
+            Some(id) => Ok((Some(id), Self::tree_of(self.store.as_ref(), store, id)?)),
+            None => Ok((None, Tree::new())),
+        }
     }
 
     /// 目的：该 agent 发布线的引用名——它只跟着主线走（发布成功 = 快进到这里）。
@@ -284,7 +307,7 @@ impl VersionService {
 
     /// 目的：推送成功后把沙箱里**没被本地改过**的路径快进到合并结果（与 git 的 checkout 同一语义）。
     /// 约束：沙箱与我的工作线头不一致的路径有未提交改动，一律不动，如实留给调用方。
-    fn fast_forward_sandbox(
+    pub(super) fn fast_forward_sandbox(
         &self,
         store: &Path,
         sandbox: &Path,
@@ -724,7 +747,7 @@ impl VersionService {
     }
 
     /// 目的：暂存区里是否有冲突路径之外的内容改动（含删除）。
-    fn staged_outside(stage: &Stage, mine: &Tree, allowed: &BTreeSet<String>) -> bool {
+    pub(super) fn staged_outside(stage: &Stage, mine: &Tree, allowed: &BTreeSet<String>) -> bool {
         let mut paths: BTreeSet<&String> = BTreeSet::new();
         paths.extend(stage.tree.keys());
         paths.extend(mine.keys());
@@ -735,6 +758,7 @@ impl VersionService {
 
     /// 目的：把工作线上已提交的改动推送进主线：三方合并 → 一条 squash 提交 → 物化共享区 → 两条线快进。
     /// 约束：冲突整次拒绝（不自动合并）；成功后沙箱里没被本地改过的路径一起快进到合并结果。
+    #[allow(dead_code)]
     pub(super) fn work_push(
         &self,
         work: &str,

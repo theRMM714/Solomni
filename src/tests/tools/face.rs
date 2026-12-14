@@ -748,19 +748,11 @@ pub(crate) fn work_versioning_tools_are_granted_to_the_working_roles_only() {
     use crate::units::business::tools::api::Tools;
     let tools = test_tools_svc();
     let book = tools.book();
-    let ids = [
-        "work_pull",
-        "work_add",
-        "work_commit",
-        "work_status",
-        "work_versions",
-        "work_resolve",
-        "work_lost",
-    ];
+    let ids = ["work_add", "work_commit", "work_push", "work_ignore"];
     for id in ids {
         assert!(book.contains_key(id), "{} 必须在工具总表里", id);
     }
-    // 发放规则在**策略**里：work_clone 任何版本化席恒发；十二个 work_* 只在有 `shared-write` 能力组时交；
+    // 发放规则在**策略**里：work_clone 任何版本化席恒发；四个 work_* 只在有 `shared-write` 能力组时交；
     // 来源只把策略给的名单原样交出来（谁不许调由权限端口判）。
     use crate::units::business::session_model::api::{SHARED_WRITE, ToolSource, TurnCtx};
     use crate::units::business::workbench::api::PlanRequest;
@@ -781,8 +773,8 @@ pub(crate) fn work_versioning_tools_are_granted_to_the_working_roles_only() {
         .expect("版本化策略要给名单");
     assert_eq!(
         plan.tools.len(),
-        13,
-        "版本化策略交 work_clone + 全部十二个共享区动作"
+        5,
+        "版本化策略交 work_clone + 全部四个共享工作树工具"
     );
     let sources: Vec<Arc<dyn ToolSource>> = vec![Arc::new(
         crate::units::business::agentloop::api::WorkspaceSource::new(&plan.tools),
@@ -810,20 +802,15 @@ pub(crate) fn work_versioning_tools_are_granted_to_the_working_roles_only() {
     assert_eq!(
         none.tools,
         vec!["work_clone".to_string()],
-        "没有共享区写入能力只发 work_clone（宿主侧拷贝），不发十二个 work_*：{:?}",
+        "没有共享区写入能力只发 work_clone（宿主侧拷贝），不发四个 work_*：{:?}",
         none.tools
     );
-    // 只读、无副作用的并发；pull / commit / resolve 会改状态，不并发。
-    assert!(book["work_status"].parallel && book["work_versions"].parallel);
-    // **发布面就是这 11 个 work_***：会改共享工作区的动作只有它们。
+    // **发布面就是这四个 work_***：会改共享工作区/会话分支的动作只有它们。
     assert!(crate::units::business::versions::api::is_work_tool(
         "work_commit"
     ));
     assert!(
-        !book["work_pull"].parallel
-            && !book["work_commit"].parallel
-            && !book["work_resolve"].parallel
-            && !book["work_lost"].parallel
+        !book["work_add"].parallel && !book["work_commit"].parallel && !book["work_push"].parallel
     );
 }
 

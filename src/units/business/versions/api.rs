@@ -181,7 +181,13 @@ pub trait Versions: Send + Sync {
     ) -> Result<CommitReport, String>;
     /// **暂存**：把沙箱里点名的路径放进该会话的暂存区（不存在 = 暂存删除）；不写提交。
     /// 约束：`.workignore` 只限制目录展开；显式点名的单文件仍可暂存（同 git add -f）。
-    fn work_add(&self, work: &str, agent: &str, paths: &[String]) -> Result<AddReport, String>;
+    fn work_add(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        paths: &[String],
+    ) -> Result<AddReport, String>;
     /// **暂存提交**：把暂存区相对工作线头的差异记成该工作线的一条提交；没有暂存改动就拒绝。
     fn work_commit_staged(
         &self,
@@ -194,7 +200,17 @@ pub trait Versions: Send + Sync {
     ///   分叉点之后我拉过却没在工作线提交过的路径按拉取基线补录；`mine` = 我的工作线头，`theirs` = 主线头），
     ///   干净就把结果 squash 成主线一条提交、物化共享区、把工作线快进过去。
     /// 约束：不重写工作线历史；冲突整次拒绝并逐条点名（先 work_pull 再合并重推）。
+    #[allow(dead_code)]
     fn work_push(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        req: &PushRequest,
+    ) -> Result<PushReport, String>;
+    /// **会话分支推送**：把会话分支 `refs/heads/<session>` 的净改动 rebase 到 main 后快进；冲突时 main 与分支不动。
+    /// 约束：冲突路径可由暂存区按 `work_add` 手动解决结果覆盖；非冲突路径有未提交暂存则拒绝。
+    fn work_push_branch(
         &self,
         work: &str,
         agent: &str,

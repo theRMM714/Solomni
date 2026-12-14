@@ -1,5 +1,5 @@
-//! 目的：会话工作副本的暂存与暂存提交——`work_add` 把点名的文件写进暂存树，`work_commit_staged` 提交暂存差异。
-//! 管：`work_add`（按路径暂存 / 暂存删除）与 `work_commit_staged`（以暂存树为准写工作线提交）。
+//! 目的：会话工作副本的暂存与暂存提交——`work_add` 把点名的文件写进暂存树，`work_commit_staged` 提交到会话分支。
+//! 管：`work_add`（按路径暂存 / 暂存删除）与 `work_commit_staged`（以暂存树为准写 `refs/heads/<session>` 分支提交）。
 //! 不管：拉取、推送合并、冲突与回退（`sync.rs` / `commit.rs` / `reset.rs`）；暂存区落盘（`ports::WorkStore`）。
 //! 联动：成员工具 `work_add` / `work_commit`（`service/work_tools.rs`）；文档见 `docs/versions/README.md`。
 
@@ -14,12 +14,12 @@ impl VersionService {
         &self,
         store: &Path,
         sandbox: &Path,
-        agent: &str,
+        session: &str,
     ) -> Result<(), String> {
         let (Some(main_id), main_tree) = self.head_tree(store)? else {
             return Ok(());
         };
-        let (head, _) = self.work_tree(store, agent)?;
+        let (head, _) = self.branch_tree(store, session)?;
         if head.is_some() {
             return Ok(());
         }
@@ -28,13 +28,19 @@ impl VersionService {
                 self.store.copy_object_to_under(store, hash, sandbox, rel)?;
             }
         }
-        self.fast_forward_work(store, agent, Some(main_id))
+        self.set_line_head(
+            store,
+            &Self::branch_ref(session),
+            RefKind::Branch,
+            Some(main_id),
+        )
     }
 
     pub(super) fn work_add(
         &self,
         work: &str,
         agent: &str,
+        session: &str,
         paths: &[String],
     ) -> Result<AddReport, String> {
         if paths.is_empty() {
@@ -47,9 +53,9 @@ impl VersionService {
         let (shared, store, sandbox) = self.agent_roots(work, agent)?;
         let _lock = self.store.lock(&store)?;
         self.recover_locked(work, &shared, &store)?;
-        self.ensure_branch_checked_out(&store, &sandbox, agent)?;
-        let (head, base) = self.work_tree(&store, agent)?;
-        let mut stage = match self.store.read_stage(&store, agent)? {
+        self.ensure_branch_checked_out(&store, &sandbox, session)?;
+        let (head, base) = self.branch_tree(&store, session)?;
+        let mut stage = match self.store.read_stage(&store, session)? {
             Some(s) if s.base == head => s,
             _ => Stage {
                 base: head,
@@ -126,7 +132,7 @@ impl VersionService {
                 deleted.insert(p);
             }
         }
-        self.store.write_stage(&store, agent, &stage)?;
+        self.store.write_stage(&store, session, &stage)?;
         Ok(AddReport {
             staged: staged.into_iter().collect(),
             deleted: deleted.into_iter().collect(),
@@ -186,8 +192,8 @@ impl VersionService {
         let (shared, store, _sandbox) = self.agent_roots(work, agent)?;
         let _lock = self.store.lock(&store)?;
         self.recover_locked(work, &shared, &store)?;
-        let (head, base) = self.work_tree(&store, agent)?;
-        let Some(stage) = self.store.read_stage(&store, agent)? else {
+        let (head, base) = self.branch_tree(&store, session)?;
+        let Some(stage) = self.store.read_stage(&store, session)? else {
             return Err("没有暂存的改动：先用 work_add 暂存文件".to_string());
         };
         if stage.base != head {
@@ -238,7 +244,7 @@ impl VersionService {
             tree: deltas_tree(&base, &changes, depth),
             depth,
             source: Source::Tool,
-            line: CommitLine::Work,
+            line: CommitLine::Branch,
             sources: Vec::new(),
             anchor: Some(CommitAnchor {
                 agent: agent.to_string(),
@@ -249,16 +255,16 @@ impl VersionService {
         let pending = Pending::Commit {
             commit: Box::new(commit.clone()),
             index: None,
-            line: CommitLine::Work,
+            line: CommitLine::Branch,
         };
         self.store.write_pending(&store, &pending)?;
         let result =
-            self.apply_commit_pending(work, &shared, &store, &commit, None, CommitLine::Work);
+            self.apply_commit_pending(work, &shared, &store, &commit, None, CommitLine::Branch);
         self.settle(work, &shared, &store, result)?;
-        let (new_head, new_tree) = self.work_tree(&store, agent)?;
+        let (new_head, new_tree) = self.branch_tree(&store, session)?;
         self.store.write_stage(
             &store,
-            agent,
+            session,
             &Stage {
                 base: new_head,
                 tree: new_tree,

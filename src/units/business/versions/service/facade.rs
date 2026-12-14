@@ -34,9 +34,19 @@ impl Versions for VersionService {
         &self,
         work: &str,
         agent: &str,
+        session: &str,
         paths: &[String],
     ) -> Result<crate::units::business::versions::api::AddReport, String> {
-        VersionService::work_add(self, work, agent, paths)
+        VersionService::work_add(self, work, agent, session, paths)
+    }
+    fn work_push_branch(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        req: &PushRequest,
+    ) -> Result<PushReport, String> {
+        VersionService::work_push_branch(self, work, agent, session, req)
     }
     fn work_commit_staged(
         &self,
