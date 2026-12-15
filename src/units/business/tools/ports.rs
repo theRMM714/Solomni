@@ -7,7 +7,7 @@ use crate::units::business::tools::api::LineRange;
 use crate::units::business::tools::domain::table::SystemTools;
 use std::path::{Path, PathBuf};
 
-/// 目的：工具总表与名字表的加载端口：读 `systools/tools.yaml` + `systools/names.yaml`（机制在适配层）。
+/// 目的：工具总表与名字表的加载端口：读 `systools/commands.yaml` + `systools/names.yaml`（机制在适配层）。
 pub trait SystoolsSource {
     fn load(&self) -> Result<SystemTools, String>;
 }

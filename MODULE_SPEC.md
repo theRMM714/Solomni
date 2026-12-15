@@ -26,7 +26,7 @@ modules/<模块 id>/
 - 模块目录之外的运行时依赖（缓存、`node_modules`、HOME 下的数据）不可达。
 - 模块只拿到基线可达范围（模块目录只读、自己的私有区可写、共享区不可达）；要更多就在 `permissions` 里如实声明（见「五、权限」），声明既不放宽也不收窄基线。
 - 模块目录就是发现边界：运行时会向上找的东西要自带在模块目录里，让发现终止在模块根（Node 模块根放一份 `package.json`，或入口用 `.mjs`）。
-- 回报与验收都由系统工具承载，模块不参与：执行席做完调 `submit_report` 交回执（它就是这一轮的最终答复），节点与总验收由核心调 `node_verdict` / `checklist`，`fail` 点名要返工的节点 id；声明在 `systools/tools.yaml`。
+- 回报与验收都由系统工具承载，模块不参与：执行席做完调 `submit_report` 交回执（它就是这一轮的最终答复），节点与总验收由核心调 `node_verdict` / `checklist`，`fail` 点名要返工的节点 id；声明在 `systools/commands.yaml`。
 - 模块交付要说明并验证自己的行为边界（正常 / 错误 / 边界、工具协议契约、资源清理与跨平台假设、观察面与交付前检查清单），细则见 `docs/testing/module-delivery.md`。
 - 制作：建文件夹写 `module.yaml`（`id` / `version` / `brief` / `system`；只有真需要外部程序时才写 `tools`）→ 脚本放进文件夹并确认能独立运行（参数走 stdin JSON、结果走 stdout）→ 按交付清单整理测试证据 → 放入 `modules/`；文件读写、精确改写、删除沙箱文件、关键词搜索这类通用能力核心已内置，不用自己造。
 

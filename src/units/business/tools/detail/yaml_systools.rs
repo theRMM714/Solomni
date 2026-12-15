@@ -1,19 +1,14 @@
-//! 目的：系统工具与布局保留名的装配输入——`systools/tools.yaml`（工具是什么）+ `systools/names.yaml`（布局保留名）。
+//! 目的：系统工具与布局保留名的装配输入——`systools/commands.yaml`（唯一命令目录，工具是其 `tool: true` 条目）+ `systools/names.yaml`（布局保留名）。
 //! 管：经 `Assets` 读两份文档并反序列化成 `ToolBook` / 保留名；缺文件 / 非法如实报错，不静默造默认。
 //! 不管：表本体与校验规则（在 `domain`）；目录与读盘（在 `assets`）；装配（在入口层组合根）。
 //! 联动：实现 `ports::SystoolsSource`；它属于工具单元（放提示词单元会让 `prompt → tools` 成环，见 docs/architecture/direction.md）。
 
 use crate::units::business::tools::api::{SystemTools, ToolBook};
+use crate::units::business::tools::domain::commands::CommandBook;
 use crate::units::business::tools::ports::SystoolsSource;
 use crate::units::resource::assets::api::{Assets, Doc};
 use serde::Deserialize;
 use std::sync::Arc;
-
-/// 工具总表的文件形状。
-#[derive(Deserialize)]
-struct ToolFile {
-    tools: ToolBook,
-}
 
 /// 名字表的文件形状：两块保留名——agent 实例名（布局目录）与模块 id（动作 id 前缀）。
 #[derive(Deserialize)]
@@ -37,19 +32,15 @@ impl YamlSystools {
 }
 
 impl SystoolsSource for YamlSystools {
-    /// 系统工具与保留名：读 `tools.yaml`（工具是什么）与 `names.yaml`（布局保留名）。
+    /// 系统工具与保留名：从统一命令目录取工具总表，再读 `names.yaml`（布局保留名）。
     fn load(&self) -> Result<SystemTools, String> {
-        let text = self
-            .assets
-            .read(Doc::Tools)
-            .map_err(|e| format!("工具总表读不了（{}）：{}", Doc::Tools.label(), e))?;
-        let tools: ToolFile = yaml_serde::from_str(&text)
-            .map_err(|e| format!("工具总表非法（{}）：{}", Doc::Tools.label(), e))?;
-        if tools.tools.is_empty() {
-            return Err(format!(
-                "工具总表里一个工具都没有（{}）",
-                Doc::Tools.label()
-            ));
+        let book = CommandBook::builtin()
+            .map_err(|e| format!("工具总表读不了（systools/commands.yaml）：{}", e))?;
+        let tools: ToolBook = book.toolbook();
+        if tools.is_empty() {
+            return Err(
+                "工具总表里一个工具都没有（systools/commands.yaml 的 tool: true 条目）".to_string(),
+            );
         }
         let text = self
             .assets
@@ -70,7 +61,7 @@ impl SystoolsSource for YamlSystools {
             ));
         }
         Ok(SystemTools {
-            tools: tools.tools,
+            tools,
             reserved_agents: names.agents,
             reserved_modules: names.modules,
         })

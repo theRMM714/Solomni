@@ -192,7 +192,7 @@ pub struct ToolFace {
     /// 目的：工具说明块的标题模板（来自提示词段 `tools_this_turn`；变量 `{{tools}}`）。
     /// 约束：只存指令模板；运行时回执由各自产生它们的代码返回。
     pub tools_this_turn: String,
-    /// 目的：内置工具的参数契约（来自 `systools/tools.yaml` 的 tools）：说明与校验都按它来。
+    /// 目的：内置工具的参数契约（来自 `systools/commands.yaml` 的 tools）：说明与校验都按它来。
     ///   它属于**工具面**，不属于沙箱——沙箱只管路径。
     pub builtin_tools: crate::units::business::tools::api::ToolBook,
     /// 目的：模块 id → 它缺的运行包能力（本档位下该模块的工具不执行；空表 = 都能执行）。

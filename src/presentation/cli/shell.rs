@@ -722,6 +722,7 @@ pub(crate) fn tool_op(module: &Module, name: &str, decl: &ToolDecl) -> Op {
         phase: Phase::Core,
         executor: Executor::Core,
         confirm: false,
+        cli: Vec::new(),
         // 模块工具真要起被围栏的进程：一律按需要常驻运行时处理。
         runtime: Runtime::Services,
         schema: ToolSchema {

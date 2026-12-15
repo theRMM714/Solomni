@@ -1,7 +1,7 @@
 # 工具、流程段与参与者
 
 > 定位：系统工具、流程段与参与者（身份）与"谁能用哪些工具"的唯一权威。
-> 效力：规范｜核对：2026-11-28｜依据：`systools/tools.yaml`、`systools/loops.yaml`、`src/units/business/session_model/domain/mechanism.rs`
+> 效力：规范｜核对：2026-11-28｜依据：`systools/commands.yaml`、`systools/loops.yaml`、`src/units/business/session_model/domain/mechanism.rs`
 
 ## 适用与判据
 - 声明系统工具、流程段与参与者和越权校验时以本文为准（`docs/tools/tools-and-roles.md`）。
@@ -10,7 +10,7 @@
 
 ## 一、两张表与字段
 
-- 工具**是什么**在 `systools/tools.yaml`（一句话说明、参数契约、能不能并发）；**谁能拿到它**不在这张表里——由若干**工具来源**各自交 id（见 §二）。
+- 工具**是什么**在 `systools/commands.yaml`（一句话说明、参数契约、能不能并发）；**谁能拿到它**不在这张表里——由若干**工具来源**各自交 id（见 §二）。
 - 来源的端口在 `src/units/business/session_model/domain/tools.rs`（`ToolSource`：`id` + `offer(TurnCtx)`）；会话类型表（`systools/profiles.yaml`）只声明**挂哪几个来源**与**系统工具**的 id，`systools/names.yaml` 是布局的第三份（工作区目录 `data/workspaces/<工作区>/` 的保留目录名），与工具面无关。
 - 代码里**不得**出现"哪个参与者能调哪个工具"的名单：只有三个动作——**来源按上下文自己交 id**（`src/units/business/agentloop/domain/sources.rs` 的五个实现）、**装配机把来源交的 id 去重成面**（`src/units/business/agentloop/domain/assemble.rs` 的 `assemble`，唯一实现）、**按面校验调用**（`src/units/business/agentloop/engine/tools.rs` 的 `face_has`）。
 
@@ -87,12 +87,12 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 - 发放只有一处：`src/units/business/agentloop/domain/assemble.rs`（造 `TurnCtx`、按会话类型挂的来源逐个问 `offer`、去重成面，再配说明块与共享区工具执行者）。来源与参与者段都不合成别人的名单。
 - 回合只携带**段与参与者**（`session::TurnRun.loop_id` / `TurnRun.role`）：驱动换身份时由会话现拼这一身份的面（`AgentSession::enter_identity` → `MemberTools::enter_identity`），跑完一并还原——同一个会话因此能用两种身份干活（讨论位发言 / 执行位干活）。节点 / 单 agent 回合在准备段就把身份装进会话，不靠会话出生时的面。
 
-- **两条硬口径**（`systools/tools.yaml` 是唯一真相）：
+- **两条硬口径**（`systools/commands.yaml` 是唯一真相）：
 
-- **agent 对系统的每个操作都要有对应工具 + 身份限制**：没有工具的操作 = 契约缺口（例如"要返工哪个节点"必须是 `checklist.items[].rework` 这类**字段**，不能塞进自由文本）（`systools/tools.yaml`）。
+- **agent 对系统的每个操作都要有对应工具 + 身份限制**：没有工具的操作 = 契约缺口（例如"要返工哪个节点"必须是 `checklist.items[].rework` 这类**字段**，不能塞进自由文本）（`systools/commands.yaml`）。
 - **工具的"后果"写进声明**：会驱动核心动作的工具要写清"这个结论会让系统做什么"。
   - `node_verdict` 的 `ok=false` = 该节点退回待办、点上下文「恢复协作」只重派它；
-  - `checklist` 的 `fail` 必须填 `rework` = 要返工的节点 id（`systools/tools.yaml`）；
+  - `checklist` 的 `fail` 必须填 `rework` = 要返工的节点 id（`systools/commands.yaml`）；
   - `verdict.clear=true` 才照用户说的开工 / 放行。
 - 写了表里没有的 id 或漏填 = 这次判定用不了，核心**要求重填**。
 
@@ -138,8 +138,8 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 - **读取与视图不进动作表**：会话列表 / 配置 / 文件清单 / 历史是读接口，事实仍只有**事件台**一条来路。
 - **人经呈现层调用**（`caller = user`）与**模型经工具调用**（`caller = 角色 id`）用同一份参数声明；人的入口只认 `HUMAN_ACTIONS`；审计各自入账（呈现侧进运行日志，模型侧进可回放的转录工具行）。适配器不各自校验。
 - **登记处动作只在人的命令面**：供应商 / 密钥 / 模型 / agent / 设置的写面（`upsert_provider` / `remove_provider` / `discover_models` / `upsert_model` / `remove_model` / `set_core_model` / `probe_model_tools` / `probe_request_shape` / `upsert_agent` / `remove_agent` / `set_settings`）都在 `HUMAN_ACTIONS` 里、不被任何来源交出——产品级资源默认不开放给会话；`api_key` 只进登记处，不进动作目录、不进审计。读（`GET /api/settings`、`/api/state`）仍是独立读接口。
-- 版本工具全部**双 face**：用户经动作面（`POST /api/actions/{id}` / `solomni tool <id>`），agent 经策略发放——同一份声明（`systools/tools.yaml`）、同一份用例与回执；共享工作树会话没有独立工作树的版本入口，这些动作如实拒绝。
-- **guest 只读诊断动作也只给 user**：`guest_diagnose`（`session_id` 必填非空）——诊断虚拟机档会话的 guest：进程表（pid / ppid / 状态 / CPU / 内存 / 运行时长 / 命令与参数）、CPU 汇总、内存、负载、挂载与内核 / 核数；只读、不写 guest 文件（沿用既有 fenced 执行的临时策略文件，helper 读取后即删）、不改会话状态，不是 agent 工具、不进任何工具面（`systools/tools.yaml`）。它在 guest 内走 helper 的只读诊断模式（不套 per-agent 围栏），宿主侧只用已持有的 QGA 通道、不新增外部端口（`src/units/business/vm/service.rs` 的 `guest_diagnose`）。
+- 版本工具全部**双 face**：用户经动作面（`POST /api/actions/{id}` / `solomni tool <id>`），agent 经策略发放——同一份声明（`systools/commands.yaml`）、同一份用例与回执；共享工作树会话没有独立工作树的版本入口，这些动作如实拒绝。
+- **guest 只读诊断动作也只给 user**：`guest_diagnose`（`session_id` 必填非空）——诊断虚拟机档会话的 guest：进程表（pid / ppid / 状态 / CPU / 内存 / 运行时长 / 命令与参数）、CPU 汇总、内存、负载、挂载与内核 / 核数；只读、不写 guest 文件（沿用既有 fenced 执行的临时策略文件，helper 读取后即删）、不改会话状态，不是 agent 工具、不进任何工具面（`systools/commands.yaml`）。它在 guest 内走 helper 的只读诊断模式（不套 per-agent 围栏），宿主侧只用已持有的 QGA 通道、不新增外部端口（`src/units/business/vm/service.rs` 的 `guest_diagnose`）。
 - **请求记录动作也只给 user**：`prompt_history`（可选 `seq`，省略 = 列表）——读最近真实发给供应商的请求结构（装配结果；对话历史折成 `{{session_history}}`，不保存正文）；只读、不改会话状态、不进任何工具面。设置项 `prompt_history` 控制保留条数（0 = 关闭并清空）。
 - **工具面解释动作也只给 user**：`explain_tools`（`session_id` 必填非空，`agent` / `loop` / `role` 可选）——按会话 meta 重算这一席的工具面并回结构化报告（来源归属 / 声明面与放行面 / 授权判定与理由 / 孤儿 id）；只读、不改会话状态、不进任何工具面、不替模型决定该用什么工具。
 - **常驻服务的生命周期动作也只给 user**：`control_resident`（`start` / `stop` / `enable` / `disable`，参数 `module` / `name` / `action` / `lease`）——agent 用已启动的实例，不负责拉起；服务清单是独立只读视图（`ResidentOps::services`，CLI `resident`）。会话删除时按租约回收该会话拉起的实例。
@@ -157,7 +157,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 
 ## 五、执行类系统工具：shell
 
-- `systools/tools.yaml` 的 `shell` 是唯一的执行类系统工具，参数里没有任何范围旋钮；它不新建执行机制：host 走 kernel 的 `ProcessRunner`，VM 走 guest helper。
+- `systools/commands.yaml` 的 `shell` 是唯一的执行类系统工具，参数里没有任何范围旋钮；它不新建执行机制：host 走 kernel 的 `ProcessRunner`，VM 走 guest helper。
 
 - 参数：`command`（必填）、`local_ports`（可选，数组，最多 8 个、元素 1–65535：本机档下让容器里的 `127.0.0.2:<端口>` 经中继到达宿主的 `127.0.0.1:<端口>`；清单外连不上，产品自己监听的端口一律拒——判据是监听者 pid 在本产品进程树里、或它跑的就是本产品这个可执行文件，不靠端口表，见 `crates/kernel/src/kernel/detail/container/relay.rs`；Windows 与 Linux 能落，Linux 还看这台机器建不建得出网络命名空间，落不下去的平台与虚拟机档给了就拒绝执行，见 `crates/kernel/src/kernel/detail/confine/job.rs`；单元侧走真实 `/proc` 钉归属判据（`crates/kernel/src/kernel/detail/container/linux.rs`），端到端侧在 L4 的 `shell` 段拿真产品实例的端口判一次（`tests/cross-platform/e2e/driver.js`，口径见 `docs/testing/execution-ci.md` 的 L4 段））、`timeout_secs`（缺省 120，最大 600；只约束命令子进程，从启动命令起算——Windows 首次为会话准备围栏（建容器、写 ACL）不计入，可能额外耗时，截止时间在 spawn 之后才起算，见 `crates/kernel/src/kernel/detail/process.rs`）。cwd 固定私有沙箱；无交互 stdin / TTY；输出超限由回执预算统一收口（16k：约 4k 开头 + 约 12k 结尾，按完整行取整；单行超长时按字符切，见 `src/units/pure/exec_model/domain/budget.rs`）；命令上限 8000 字符。
 - **别用 Unix 重定向惯用法**：Windows 宿主的 shell 是 PowerShell，`1>/dev/null` 会把 `/dev/null` 当成路径（实测报 `Could not find a part of the path ...`，其中盘符是视图盘）；丢弃输出写 `| Out-Null` 或 `1>$null` / `2>$null`。POSIX 宿主与 VM guest（`/bin/sh`）照旧可用 `>/dev/null`（围栏基线对该节点例外给写权，见本条末）。
@@ -182,12 +182,12 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 
 ## 六、核心操作必须走工具调用
 
-- **规则**：任何**会驱动核心**的产出都必须是一次**工具调用**——建任务链、节点验收、总验收、代拟 / 推荐名单、执行席回报（`systools/tools.yaml`）。
+- **规则**：任何**会驱动核心**的产出都必须是一次**工具调用**——建任务链、节点验收、总验收、代拟 / 推荐名单、执行席回报（`systools/commands.yaml`）。
 - 两条通道等价（原生走结构化槽位、信封走手写信封），核心只从**工具参数**取载荷；正文里手写的同形 JSON **不当作载荷**。
 
 - **为什么**：这些载荷要驱动下一步（建会话、派发、推进或定向返工）；正文 JSON 既没有 schema 校验、也不进工具台账，写坏就整轮失败。
 - **普通说话仍可以是正文**：不驱动核心的发言（讨论意见、执行席的收尾话）不必包成工具——这就是"说话"与"操作"的分界。
-- **工具与载荷形状**在 `systools/tools.yaml`（`plan` / `node_verdict` / `checklist` / `slate` / `submit_report` …）。
+- **工具与载荷形状**在 `systools/commands.yaml`（`plan` / `node_verdict` / `checklist` / `slate` / `submit_report` …）。
 - **核心代理的工具面**（`proxy`，逐项见「参与者与工具面」表）同样只从工具参数取载荷；外部动作经 `proxy::api` 的 `ProxyHost`（生产宿主是 `src/units/business/runtime/service/bridge.rs` 的队列桥，见「边界」）。子会话**不把整份转录推给核心**：门与意外停止由机制送达，正文经 `read_session_messages` 倒查。
 - **载荷不合法 → 如实失败并中止这一步**（不猜、不回落正文 JSON）。
 - **核心可以先核实**：模型先请求 `read` / `grep` 时，核心执行并把结果回灌，然后再要那一次核心操作调用；它用的是**只读**小环境（根 = 本次工作的共享区，只发 `read` / `list` / `grep` 三个只读工具）。没有这条回路，模型一想核实就会被判"没有调用 X"而整步中断。
@@ -262,7 +262,7 @@ prompts/
 
 ## 九、协作动词工具化
 
-- `say` / `agree` / `leave` / `ask` 是**声明式工具**（声明在 `systools/tools.yaml`，由 `discussant` 参与者位的 `tools` 发放）：原生模式走供应商的结构化槽位，信封模式走**同一份声明**渲染出的信封——两套产出同样语义，参数经同一处 schema 校验：
+- `say` / `agree` / `leave` / `ask` 是**声明式工具**（声明在 `systools/commands.yaml`，由 `discussant` 参与者位的 `tools` 发放）：原生模式走供应商的结构化槽位，信封模式走**同一份声明**渲染出的信封——两套产出同样语义，参数经同一处 schema 校验：
 - 写坏的信封**不降级成普通发言**，而是如实记一条失败的工具行；没有信封的纯正文 = 这一轮**没表态**。
 
 ## 十、边界

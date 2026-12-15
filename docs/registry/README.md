@@ -61,7 +61,7 @@
 
 ## 改动本单元时必须同步
 - `REGISTRY_SPEC.md` → 字段与拒收规则的唯一权威；`src/tests/registry.rs` → 用例。
-- `systools/tools.yaml` + `src/units/business/runtime/service/action.rs` + `web` 的设置页 → 写方法三处同改。
+- `systools/commands.yaml` + `src/units/business/runtime/service/action.rs` + `web` 的设置页 → 写方法三处同改。
 - `docs/permission/README.md` → 权限与围栏语义；密钥永不进入提示词 / 转录 / 日志 / 模块工作区。
 
 ## 本目录

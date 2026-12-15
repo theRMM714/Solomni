@@ -1,6 +1,6 @@
 //! 目的：系统工具保留名的纯词汇——十个名字常量与「内置 / 执行类 / 自由格式」的可穷举判定。
 //! 管：read / write / edit / patch / delete / list / grep / shell / submit_report / work_clone 的保留名，及 is_builtin / is_exec / is_freeform / names / refuse。
-//! 不管：参数校验、取缺省、拼回执、观察账本（在 tools）；预算与截断（在 kernel）；名单与 `systools/tools.yaml` 的一致性由测试锁死。
+//! 不管：参数校验、取缺省、拼回执、观察账本（在 tools）；预算与截断（在 kernel）；名单与 `systools/commands.yaml` 的一致性由测试锁死。
 //! 联动：由 `src/units/pure/tool_names/api.rs` 导出；tools 与 agentloop 经 api 向下取用，不再横向借 tools 的词汇。
 
 use crate::kernel::api::types::ToolOutcome;

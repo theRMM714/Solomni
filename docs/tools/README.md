@@ -6,7 +6,7 @@
 
 ## 管什么 / 不管什么
 
-- 管：系统工具总表与名字表（`systools/tools.yaml`、`systools/names.yaml`）的解码与「按表校验调用」的判据；目录与读盘归 `assets`（`systools/` 的唯一主人）；工具面由 `agentloop` 单元的唯一装配机（src/units/business/agentloop/domain/assemble.rs）按角色现拼。
+- 管：统一命令目录（`systools/commands.yaml`，编译期编入；命令、动作与工具共用一份声明）与名字表（`systools/names.yaml`，经 `assets` 读盘）的解码与「按表校验调用」的判据；工具面由 `agentloop` 单元的唯一装配机（src/units/business/agentloop/domain/assemble.rs）按角色现拼。
 - 管：内置文件工具（read / list / write / edit / patch / delete / grep）的执行编排与纯规则、工具参数契约、补丁通道。
 - 管：执行类系统工具 `shell` 的参数 / 超时规则与派发；host 的拉起与围栏机制是 kernel 共享的 `ProcessRunner` / `confine`，VM 走 guest。
 - 管：模块工具进程的执行编排；拉起与围栏机制是 kernel 共享的 `ProcessRunner` / `confine`。
@@ -39,7 +39,7 @@
   - domain 不读盘：私有区落点作为事实随沙箱注入（`Sandbox.module_data`）。
   - 事实为否（建不了）时不进 `rw`；`standalone` 的缺省工作目录退回模块根。
   - `prepare_fence` 跳过不存在的落点，不判整次失败。
-- 新增 / 修改系统工具 → 改 `systools/tools.yaml` 与（需要时）`systools/loops.yaml` 的参与者位声明；尚未实现的方向记在 `systool_gaps.yaml`（仓库根；不替代测试缺口账）。
+- 新增 / 修改系统工具或动作 → 改 `systools/commands.yaml`（`tool: true` 条目）与（需要时）`systools/loops.yaml` 的参与者位声明；尚未实现的方向记在 `systool_gaps.yaml`（仓库根；不替代测试缺口账）。
 - 新增 / 修改产品命令（命令名、别名、分组、参数声明、确认门槛、执行者）→ 改 `systools/commands.yaml`；写法、校验与补全由参数声明派生（`src/units/business/tools/domain/op.rs`），执行分派仍写在入口与终端层，表与分派的对齐由 `src/tests/commands.rs` 锁死。
 
 ## 本目录

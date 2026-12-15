@@ -246,6 +246,7 @@ fn defaults_are_filled_from_the_declaration() {
         phase: Phase::Core,
         executor: Executor::Core,
         confirm: false,
+        cli: Vec::new(),
         runtime: Runtime::None,
         schema: ToolSchema {
             desc: String::new(),
@@ -323,6 +324,7 @@ fn broken_declarations_are_reported() {
         phase: Phase::Core,
         executor: Executor::Core,
         confirm: false,
+        cli: Vec::new(),
         runtime: Runtime::None,
         schema: ToolSchema {
             desc: String::new(),
@@ -376,6 +378,7 @@ fn required_named_flags_lose_their_brackets() {
         phase: Phase::Core,
         executor: Executor::Core,
         confirm: false,
+        cli: Vec::new(),
         runtime: Runtime::None,
         schema: ToolSchema {
             desc: String::new(),

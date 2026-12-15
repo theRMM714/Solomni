@@ -293,6 +293,7 @@ fn bind_builtin(
         phase: Phase::Core,
         executor: Executor::Core,
         confirm: false,
+        cli: Vec::new(),
         runtime: Runtime::None,
         schema: schema.clone(),
         json: None,
