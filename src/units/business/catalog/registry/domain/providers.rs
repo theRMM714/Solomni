@@ -287,7 +287,7 @@ impl Default for AppSettings {
             prompt_history: default_prompt_history(),
             discuss_remind_cap: 3,
             lang: default_lang(),
-            open_commands: None,
+            open_commands: Some(Vec::new()),
         }
     }
 }

@@ -34,6 +34,8 @@ impl InMemorySettings {
             },
         );
         s.core = Some("m".to_string());
+        // 测试替身保留既有来源声明语义（None）；生产默认是显式空开放表（全部关闭）。
+        s.app.open_commands = None;
         InMemorySettings {
             s: Mutex::new(s),
             fail: None,
