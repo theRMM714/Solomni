@@ -490,24 +490,19 @@ pub(crate) fn proxy_seat_can_accept_but_cannot_write_or_publish() {
         text
     );
     assert!(
-        text.contains("未知工具：work_commit"),
+        text.contains("这一席没有工具 work_commit"),
         "work_commit 该被拒绝（代理无 shared-write）：{}",
         text
     );
-    // 面内：work_clone 真的执行（忠实快照回执）；拒绝回执列出的可用面含读面 + shell + work_clone，共 11 个。
+    // 面内：work_clone 真的执行（忠实快照回执）；拒绝回执列出的可用面含读面 + shell + work_clone + 只读版本组，共 15 个。
     assert!(
         text.contains("已克隆到沙箱"),
         "work_clone 该在面内并执行：{}",
         text
     );
     assert!(
-        text.contains("可用：read、list、grep、shell、work_clone"),
-        "代理验收面该含 read/list/grep/shell/work_clone：{}",
-        text
-    );
-    assert!(
-        text.contains("共 11 个"),
-        "代理面 = 六会话工具 + 读面三 + shell + work_clone：{}",
+        text.contains("可用：read、list、grep、shell、work_clone、work_status、work_log、work_show、work_diff、catalog_agents、create_session、send_session_message、observe_session、read_session_messages、control_session"),
+        "代理面 = 读面三 + shell + work_clone + 只读版本组四 + 六会话工具：{}",
         text
     );
 }

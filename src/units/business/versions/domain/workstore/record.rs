@@ -1,13 +1,11 @@
-//! 目的：版本库的记录形态——提交、引用、改动、待恢复事务、内容对象与回收报告。
-//! 管：`Commit` / `Ref` / `Change` / `Index` / `Tree` / `Pending` / `CommitSummary` 这些落盘与回执共用的数据结构。
-//! 不管：三方比较与判定（`merge.rs` / `resolve.rs`）、路径校验（`path.rs`）、状态展示（`status.rs`）。
-//! 联动：落盘由 `workspace::detail::fs_workstore` 消费，入站面经 `workspace::api` 重导出（docs/workspace/README.md）。
+//! 目的：版本库的记录形态——提交、引用、改动、待恢复事务与提交摘要。
+//! 管：`Commit` / `Ref` / `Change` / `Tree` / `Pending` / `CommitSummary` 这些落盘与回执共用的数据结构。
+//! 不管：三方合并与冲突（`merge.rs`）、路径校验（`path.rs`）、状态与回执形状（`status.rs`）。
+//! 联动：落盘由 `versions::detail::fs_workstore` 消费，入站面经 `versions::api` 重导出（docs/versions/README.md）。
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// 目的：每个 agent 的拉取基线：共享区相对路径 → 当时的内容指纹。
-pub type Index = BTreeMap<String, String>;
 /// 目的：一个提交点的整棵树：共享区相对路径 → 内容指纹。
 pub type Tree = BTreeMap<String, String>;
 
@@ -50,6 +48,8 @@ pub enum Source {
     /// 目的：用户投喂或界面写入。
     #[default]
     User,
+    /// 目的：外部工作区改动采纳（work_sync）：磁盘是外部工作区的真相，采纳成一条显式主线提交。
+    External,
 }
 
 /// 目的：一个提交点（提交记录 + 该点的整棵树）。
@@ -107,26 +107,15 @@ pub struct Ref {
     pub target: Option<u64>,
 }
 
-/// 目的：一个 agent 的基线与 agent 名的配对，供待恢复事务写回。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PendingIndex {
-    /// 目的：agent 实例名。
-    pub agent: String,
-    /// 目的：这次提交后的新基线。
-    pub index: Index,
-}
-
 /// 目的：版本库写事务的待恢复日志；一个工作同时最多一条。
 /// 约束：重放必须幂等；成功后由恢复方删除 pending。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "data", rename_all = "snake_case")]
 pub enum Pending {
-    /// 目的：一次提交（主副本改动 + 可选基线更新）。
+    /// 目的：一次提交（主副本改动）。
     Commit {
         /// 目的：已经算好的提交记录（box 住，避免 pending 枚举被整棵提交树撑大）。
         commit: Box<Commit>,
-        /// 目的：提交后的 agent 基线；用户投喂与存档提交为 None。
-        index: Option<PendingIndex>,
         /// 目的：这条提交落在哪条线上（旧日志没有该字段 —— 那时只有主线）。
         #[serde(default)]
         line: CommitLine,

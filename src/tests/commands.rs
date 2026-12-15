@@ -124,8 +124,8 @@ fn table_is_self_consistent() {
     );
     assert_eq!(
         phase(Phase::Core).len(),
-        22,
-        "转录相二十二条（tool / tools 是工具门；workspace 是工作区的显式管理入口；模块工具仍走 <模块> 词）"
+        21,
+        "转录相二十一条（tool / tools 是工具门；workspace 是工作区的显式管理入口；模块工具仍走 <模块> 词）"
     );
     assert_eq!(groups(Phase::Boot), vec!["维护"]);
     let core = groups(Phase::Core);
@@ -404,7 +404,19 @@ fn every_action_belongs_to_the_human_face_or_a_session_source() {
     use crate::units::business::tools::api as t;
     use crate::units::business::tools::api::HUMAN_ACTIONS;
     /// 人的命令面里有、但只有工具形态（没有呈现层按钮）的那几条。
-    const TOOL_ONLY: &[&str] = &["read", "list", "grep", "shell", "compact"];
+    const TOOL_ONLY: &[&str] = &[
+        "read",
+        "list",
+        "grep",
+        "shell",
+        "compact",
+        // 版本工具的人入口在统一工具门（solomni tool work_*）；log/show 另有前端工作树视图。
+        "work_status",
+        "work_diff",
+        "work_pull",
+        "work_sync",
+        "work_restore",
+    ];
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let systools =
         std::fs::read_to_string(root.join("systools").join("tools.yaml")).expect("工具表要读得到");

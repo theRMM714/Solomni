@@ -652,7 +652,7 @@ impl Turn {
             source_ids: &meta.spec.sources,
             system_tools: &meta.spec.system_tools,
             // 代理发言席是核心：给 exec（shell）与 fs-read（read/list/grep）做验收性核对（跑测试 / 看产物），
-            // 不替执行席产出；无 shared-write 故不发 work_*，work_clone 经工作区来源恒发（拷共享树进沙箱跑测试）。
+            // 不替执行席产出；无 shared-write 故不发写版本组，只读版本组（work_status/log/show/diff）与 work_clone 由版本化策略恒发。
             abilities: &[EXEC.to_string(), FS_READ.to_string()],
             profile: &meta.spec.kind,
             policy,

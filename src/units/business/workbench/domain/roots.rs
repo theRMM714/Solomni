@@ -37,7 +37,7 @@ pub struct WorkRoots {
     pub tree_root: PathBuf,
     /// 目的：agent 实例名 → 私有沙箱目录。
     pub agents: BTreeMap<String, PathBuf>,
-    /// 目的：版本库目录（`data/workspaces/<工作区>/.work`）：提交记录、内容寻址对象与各 agent 的拉取基线。
+    /// 目的：版本库目录（`data/workspaces/<工作区>/.work`）：提交记录、内容寻址对象、命名引用与跨进程锁。
     /// 约束：一个工作区一份——同一工作区的多棵会话树共享同一段提交历史。
     pub store: PathBuf,
 }

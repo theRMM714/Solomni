@@ -1,7 +1,7 @@
-//! 目的：暂存区、锚点以及提交、推送、同步的回执形状。
-//! 管：`Stage` / `RebaseState` / `Anchor` / `AddReport` / `CommitRequest` / `CommitReport` / `PushRequest` / `PushReport` / `SyncReport`。
-//! 不管：判定本身（提交侧在 `merge.rs`）；回执渲染在呈现层。
-//! 联动：`work_add` / `work_commit` / `work_push` / `work_anchor` 的入参与回执（docs/workspace/README.md）。
+//! 目的：暂存区、锚点以及各版本工具（提交 / 推送 / 拉取 / 同步 / 状态 / 差异 / 恢复）的请求与回执形状。
+//! 管：`Stage` / `RebaseState` / `Anchor` / 各 `*Request` / `*Report` / `WorkStatus` / `DiffRequest` / `DiffReport` 与状态纯推导。
+//! 不管：三方合并与冲突（`merge.rs`）；回执渲染在 `domain::work_tools`。
+//! 联动：`work_*` 工具的入参与回执（docs/versions/README.md）。
 
 use super::*;
 use serde::{Deserialize, Serialize};
@@ -119,8 +119,8 @@ pub struct PushReport {
     pub unpushed: usize,
 }
 
-/// 目的：共享工作树自动提交（`work_auto_commit`）与外部根首次导入（`work_import_root`）的结果——把工作区磁盘相对主线 head 的差异记成一条主线提交。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// 目的：共享工作树自动提交（`work_auto_commit`）、外部采纳（`work_sync`）与外部根首次导入（`work_import_root`）的结果——把工作区磁盘相对主线 head 的差异记成一条主线提交。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct SyncReport {
     /// 目的：采纳后的新 head；没有可同步的改动 = None。
     pub commit: Option<u64>,
@@ -130,4 +130,206 @@ pub struct SyncReport {
     pub unchanged: Vec<String>,
     /// 目的：请求里工作区与版本库都没有的路径。
     pub missing: Vec<String>,
+}
+
+/// 目的：两棵树的差异（含增删）：逐路径给改动种类与新指纹，按字典序。
+pub fn tree_changes(before: &Tree, after: &Tree) -> Vec<Change> {
+    let mut paths: BTreeSet<&String> = BTreeSet::new();
+    paths.extend(before.keys());
+    paths.extend(after.keys());
+    let mut out = Vec::new();
+    for path in paths {
+        let b = before.get(path);
+        let a = after.get(path);
+        if b == a {
+            continue;
+        }
+        out.push(Change {
+            path: path.clone(),
+            kind: match (b, a) {
+                (None, Some(_)) => ChangeKind::Add,
+                (Some(_), None) => ChangeKind::Delete,
+                _ => ChangeKind::Modify,
+            },
+            hash: a.cloned().unwrap_or_default(),
+        });
+    }
+    out
+}
+
+/// 目的：工作副本差异：只看参照树（暂存区或分支头）里的路径对沙箱内容（路径 → 指纹）；
+///   参照有而沙箱没有 = 删除，内容不同 = 修改。未跟踪文件不在这里（同 git diff，归 status 的 untracked）。
+pub fn working_changes(reference: &Tree, disk: &BTreeMap<String, String>) -> Vec<Change> {
+    let mut out = Vec::new();
+    for (path, r) in reference {
+        let d = disk.get(path);
+        if Some(r) == d {
+            continue;
+        }
+        out.push(Change {
+            path: path.clone(),
+            kind: match d {
+                None => ChangeKind::Delete,
+                _ => ChangeKind::Modify,
+            },
+            hash: d.cloned().unwrap_or_default(),
+        });
+    }
+    out
+}
+
+/// 目的：状态三段的纯推导：staged = 暂存树对分支头；unstaged = 沙箱对参照（有暂存用暂存树，否则分支头）；
+///   untracked = 沙箱**可见**文件里分支与暂存都没有的。冲突态（rebase）的暂存树是合并态，照同一口径算。
+///   disk 给沙箱全部文件（参照路径被忽略名单遮住时不误报删除）；visible 只决定 untracked 的发现面。
+pub fn status_parts(
+    branch: &Tree,
+    staged_tree: Option<&Tree>,
+    disk: &BTreeMap<String, String>,
+    visible: &BTreeSet<String>,
+) -> (Vec<Change>, Vec<Change>, Vec<String>) {
+    let staged = match staged_tree {
+        Some(t) => tree_changes(branch, t),
+        None => Vec::new(),
+    };
+    let reference = staged_tree.unwrap_or(branch);
+    let unstaged = working_changes(reference, disk);
+    let untracked = visible
+        .iter()
+        .filter(|p| !branch.contains_key(*p) && !staged_tree.is_some_and(|t| t.contains_key(*p)))
+        .cloned()
+        .collect();
+    (staged, unstaged, untracked)
+}
+
+/// 目的：状态里的 rebase 冲突态摘要：还剩几条提交要重放、当前冲突路径。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RebaseView {
+    pub remaining: usize,
+    pub conflicts: Vec<String>,
+}
+
+/// 目的：work_status 的结果——会话工作副本相对「沙箱 / 暂存 / 分支头 / main 头」的四参照状态。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WorkStatus {
+    /// 目的：主线 head；空仓库 = None。
+    pub head: Option<u64>,
+    /// 目的：会话分支 head；还没建分支 = None。
+    pub branch: Option<u64>,
+    /// 目的：分支领先 main 的提交数（未推送）。
+    pub ahead: usize,
+    /// 目的：main 领先分支的提交数（未拉取）。
+    pub behind: usize,
+    /// 目的：已暂存未提交（暂存树对分支头）。
+    pub staged: Vec<Change>,
+    /// 目的：工作副本未暂存改动（沙箱对参照树）。
+    pub unstaged: Vec<Change>,
+    /// 目的：沙箱可见文件里分支与暂存都没有的（遵守 .workignore）。
+    pub untracked: Vec<String>,
+    /// 目的：暂停中的逐提交 rebase 冲突态；None = 没有。
+    pub rebase: Option<RebaseView>,
+    /// 目的：外部工作区里受管路径磁盘与 main head 不一致的清单（推送会被它拒绝，先 work_sync 采纳）。
+    pub external_dirty: Vec<String>,
+}
+
+/// 目的：work_pull 的请求：重放生成新提交时沿用的说明缺省与时间/行锚。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PullRequest {
+    pub message: String,
+    /// 目的：提交时间（由调用方给：本单元不持时钟）。
+    pub time: i64,
+    /// 目的：提交锚的行号（这一席下一条转录行的 id）。
+    pub line: u64,
+}
+
+/// 目的：work_pull 的结果：分支重放到 main 头后的新头；aligned = 分支已含 main 最新内容，无需重放。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct PullReport {
+    /// 目的：拉取后的会话分支 head；还没建分支 = None。
+    pub branch: Option<u64>,
+    /// 目的：这次重放的分支提交条数。
+    pub replayed: usize,
+    /// 目的：分支已含主线最新内容（没重放）。
+    pub aligned: bool,
+}
+
+/// 目的：work_restore 的结果：从分支头恢复的路径与内容已一致的条数。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct RestoreReport {
+    pub restored: Vec<String>,
+    pub unchanged: usize,
+}
+
+/// 目的：work_diff 的比较范围。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DiffScope {
+    /// 工作副本对参照（有暂存对暂存树，否则对分支头）——同 git diff。
+    Working,
+    /// 暂存树对分支头——同 git diff --cached。
+    Staged,
+    /// 分支头对 main 头——推送将重放的净差异。
+    Branch,
+    /// 一条提交对它父提交——同 git show。
+    Commit,
+}
+
+impl DiffScope {
+    /// 目的：从工具参数解析范围；缺省 working。
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s {
+            "working" => Ok(Self::Working),
+            "staged" => Ok(Self::Staged),
+            "branch" => Ok(Self::Branch),
+            "commit" => Ok(Self::Commit),
+            other => Err(format!(
+                "scope 只认 working / staged / branch / commit，收到：{}",
+                other
+            )),
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Working => "working",
+            Self::Staged => "staged",
+            Self::Branch => "branch",
+            Self::Commit => "commit",
+        }
+    }
+}
+
+/// 目的：work_diff 的请求：范围 + 可选路径过滤 + commit 范围点名的提交号。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiffRequest {
+    pub scope: DiffScope,
+    /// 目的：只看这些路径（文件或文件夹前缀）；空 = 全部差异。
+    pub paths: Vec<String>,
+    /// 目的：scope=commit 时必填。
+    pub commit: Option<u64>,
+}
+
+/// 目的：work_diff 里一条路径的差异：文本给渲染后的 hunks；二进制 / 过大只给元信息。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DiffEntry {
+    pub path: String,
+    pub kind: ChangeKind,
+    /// 目的：新侧字节数（删除 = 0）。
+    pub size: u64,
+    pub binary: bool,
+    /// 目的：任一侧超过文本上限，不做行级比较。
+    pub too_large: bool,
+    /// 目的：渲染后的 diff 超字符上限被截断。
+    pub truncated: bool,
+    pub diff: Option<String>,
+}
+
+/// 目的：work_diff 的结果：条目有上限，超出只计数（total / truncated）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DiffReport {
+    pub scope: DiffScope,
+    pub entries: Vec<DiffEntry>,
+    /// 目的：过滤后的差异路径总数。
+    pub total: usize,
+    /// 目的：还有更多差异路径没列出。
+    pub truncated: bool,
 }

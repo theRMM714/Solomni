@@ -5,7 +5,7 @@
 //!   本方法族只碰 workspace / sessions / history / running 这四个字段。
 
 use super::*;
-use crate::units::business::conversation::session::api::work_root;
+use crate::units::business::conversation::session::api::{subtree_of, work_root};
 
 impl Work {
     /// 目的：工作区清单：记录 + 挂在下面的会话树（树名 = 根会话名）。
@@ -464,6 +464,106 @@ impl Work {
     ) -> Result<crate::units::business::versions::api::CommitFileView, String> {
         let work = self.versioned_work_root(sid)?;
         self.versions.work_commit_file(&work, commit, path)
+    }
+
+    /// 目的：解析要操作的 agent：点名必须在名单里；省略 = 名单第一个。
+    fn session_agent(&self, sid: &str, agent: Option<&str>) -> Result<String, String> {
+        let meta = self.history.meta(sid)?;
+        match agent {
+            Some(a) if meta.agents.iter().any(|m| m.name == a) => Ok(a.to_string()),
+            Some(a) => Err(format!(
+                "agent {} 不在这条会话的名单里（{}）",
+                a,
+                meta.agents
+                    .iter()
+                    .map(|m| m.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join("、")
+            )),
+            None => meta
+                .agents
+                .first()
+                .map(|m| m.name.clone())
+                .ok_or_else(|| "这条会话没有 agent：无法寻址沙箱".to_string()),
+        }
+    }
+
+    /// 目的：人的写版本动作在整棵工作树生成中拒绝（同 set_thinking 口径）。
+    fn refuse_running(&self, turn: &Turn, root: &str) -> Result<(), String> {
+        for s in subtree_of(self.history.as_ref(), root) {
+            if turn.is_running(&s) {
+                return Err(Turn::running_refusal(&s));
+            }
+        }
+        Ok(())
+    }
+
+    /// 目的：work_status（只读）：会话工作副本的四参照状态。
+    pub fn work_status(
+        &self,
+        sid: &str,
+        agent: Option<&str>,
+    ) -> Result<crate::units::business::versions::api::WorkStatus, String> {
+        let work = self.versioned_work_root(sid)?;
+        let agent = self.session_agent(sid, agent)?;
+        self.versions.work_status(&work, &agent, sid)
+    }
+
+    /// 目的：work_diff（只读）：四个范围的文件级差异。
+    pub fn work_diff(
+        &self,
+        sid: &str,
+        agent: Option<&str>,
+        req: &crate::units::business::versions::api::DiffRequest,
+    ) -> Result<crate::units::business::versions::api::DiffReport, String> {
+        let work = self.versioned_work_root(sid)?;
+        let agent = self.session_agent(sid, agent)?;
+        self.versions.work_diff(&work, &agent, sid, req)
+    }
+
+    /// 目的：work_pull：分支重放到最新主线，不发布；生成中拒绝。
+    pub fn work_pull(
+        &self,
+        turn: &Turn,
+        sid: &str,
+        agent: Option<&str>,
+    ) -> Result<crate::units::business::versions::api::PullReport, String> {
+        let work = self.versioned_work_root(sid)?;
+        self.refuse_running(turn, &work)?;
+        let agent = self.session_agent(sid, agent)?;
+        let req = crate::units::business::versions::api::PullRequest {
+            message: String::new(),
+            time: crate::kernel::api::procs::unix_seconds(),
+            line: 0,
+        };
+        self.versions.work_pull_branch(&work, &agent, sid, &req)
+    }
+
+    /// 目的：work_sync：采纳外部改动成主线提交；生成中拒绝。
+    pub fn work_sync(
+        &self,
+        turn: &Turn,
+        sid: &str,
+        paths: &[String],
+    ) -> Result<crate::units::business::versions::api::SyncReport, String> {
+        let work = self.versioned_work_root(sid)?;
+        self.refuse_running(turn, &work)?;
+        self.versions
+            .work_sync(&work, paths, crate::kernel::api::procs::unix_seconds())
+    }
+
+    /// 目的：work_restore：按路径丢弃工作副本未提交改动；生成中拒绝。
+    pub fn work_restore(
+        &self,
+        turn: &Turn,
+        sid: &str,
+        agent: Option<&str>,
+        paths: &[String],
+    ) -> Result<crate::units::business::versions::api::RestoreReport, String> {
+        let work = self.versioned_work_root(sid)?;
+        self.refuse_running(turn, &work)?;
+        let agent = self.session_agent(sid, agent)?;
+        self.versions.work_restore(&work, &agent, sid, paths)
     }
 }
 

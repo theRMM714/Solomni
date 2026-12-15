@@ -48,7 +48,7 @@ fn every_command_projects_into_one_book() {
     }
     assert_eq!(op("help").executor, Executor::Ui);
     assert_eq!(op("version").executor, Executor::Ui);
-    assert_eq!(op("work").executor, Executor::Core);
+    assert_eq!(op("workspace").executor, Executor::Core);
     // 模块词不是命令：模块工具经模块入站面调用，不进命令目录（模块 id 另由保留名拦）。
     assert!(ops.find("render").is_none(), "模块不该出现在命令目录里");
 }
@@ -56,7 +56,10 @@ fn every_command_projects_into_one_book() {
 /// 写法：位置参数在前（必填 `<>`、可选 `[]`、枚举 `a|b`），具名旗语在后。
 #[test]
 fn usage_is_derived_from_the_declaration() {
-    assert_eq!(op_usage(&op("work")), "work <session> [log|show] [rev]");
+    assert_eq!(
+        op_usage(&op("workspace")),
+        "workspace [list|create|delete] [id] [--force] [--name <string>] [--root <string>]"
+    );
     assert_eq!(op_usage(&op("single")), "single [agents…]");
     assert_eq!(op_usage(&op("proxy")), "proxy");
     assert_eq!(op_usage(&op("help")), "help [topic…] [--all]");
@@ -74,12 +77,15 @@ fn usage_is_derived_from_the_declaration() {
 /// R1 词法：`--name 值` 与 `--name=值` 等价；`--` 之后一律当位置参数。
 #[test]
 fn flags_are_equivalent_in_all_three_spellings() {
-    let inline = parsed("work", &["s1", "--action=show"]);
-    let spaced = parsed("work", &["s1", "--action", "show"]);
-    let bare = parsed("work", &["s1", "show"]);
+    let inline = parsed("config", &["set", "m1", "--field=x"]);
+    let spaced = parsed("config", &["set", "m1", "--field", "x"]);
+    let bare = parsed("config", &["set", "m1", "x"]);
     assert_eq!(inline, spaced);
     assert_eq!(inline, bare);
-    assert_eq!(inline, json!({"session": "s1", "action": "show"}));
+    assert_eq!(
+        inline,
+        json!({"action": "set", "module": "m1", "field": "x"})
+    );
 
     // `--` 终止旗语：后面的词即使长得像旗语也是位置参数。
     assert_eq!(
@@ -130,7 +136,7 @@ fn faults_share_the_action_face_vocabulary() {
         Err(ArgFault::ExtraOperand(w)) if w == "extra"
     ));
     assert!(matches!(
-        parse_op(&op("work"), &[]),
+        parse_op(&op("diagnose"), &[]),
         Err(ArgFault::Missing { .. })
     ));
 }
@@ -139,21 +145,18 @@ fn faults_share_the_action_face_vocabulary() {
 #[test]
 fn yes_is_a_gate_not_a_parameter() {
     use crate::units::business::tools::api::ArgFault;
-    assert_eq!(
-        parsed("work", &["s1", "--yes"]),
-        json!({"session": "s1", "action": "log", "yes": true})
-    );
+    assert_eq!(parsed("gc", &["--yes"]), json!({"yes": true}));
     assert!(matches!(
         parse_op(&op("help"), &["--yes"]),
         Err(ArgFault::UnknownFlag(f)) if f == "--yes"
     ));
     assert!(matches!(
-        parse_op(&op("work"), &["s1", "--yes=1"]),
+        parse_op(&op("gc"), &["--yes=1"]),
         Err(ArgFault::FlagNeedsValue(_))
     ));
-    let work = op("work");
+    let gc = op("gc");
     assert!(
-        !work.schema.params.expect("work 有参数").contains_key("yes"),
+        !gc.schema.params.expect("gc 有参数").contains_key("yes"),
         "确认门槛不该写进参数表"
     );
 }
@@ -195,12 +198,69 @@ fn short_flags_are_a_closed_set() {
 /// 缺省值：声明里写了 default 的，没给就补上（与模型侧调用同一条规则）。
 #[test]
 fn defaults_are_filled_from_the_declaration() {
+    fn param(
+        ty: ParamType,
+        positional: u32,
+        required: bool,
+        default: Option<serde_json::Value>,
+        values: Option<Vec<String>>,
+    ) -> Param {
+        Param {
+            ty,
+            required,
+            non_empty: false,
+            desc: String::new(),
+            default,
+            min: None,
+            max: None,
+            positional: Some(positional),
+            rest: false,
+            values,
+            optional_value: false,
+        }
+    }
+    let mut params: BTreeMap<String, Param> = BTreeMap::new();
+    params.insert(
+        "session".to_string(),
+        param(ParamType::String, 1, true, None, None),
+    );
+    params.insert(
+        "action".to_string(),
+        param(
+            ParamType::String,
+            2,
+            false,
+            Some(json!("log")),
+            Some(vec!["log".to_string(), "show".to_string()]),
+        ),
+    );
+    params.insert(
+        "rev".to_string(),
+        param(ParamType::Integer, 3, false, None, None),
+    );
+    let demo = Op {
+        id: "demo".to_string(),
+        aliases: Vec::new(),
+        group: "测试".to_string(),
+        brief: "缺省值夹具".to_string(),
+        phase: Phase::Core,
+        executor: Executor::Core,
+        confirm: false,
+        runtime: Runtime::None,
+        schema: ToolSchema {
+            desc: String::new(),
+            params: Some(params),
+            parallel: false,
+            human: Vec::new(),
+        },
+        json: None,
+    };
     assert_eq!(
-        parsed("work", &["s1"]),
+        parse_op(&demo, &["s1"]).unwrap(),
         json!({"session": "s1", "action": "log"})
     );
     assert_eq!(
-        parsed("work", &["s1", "log", "5"]),
+        parse_op(&demo, &["s1", "log", "5"]).unwrap(),
         json!({"session": "s1", "action": "log", "rev": 5})
     );
 }
@@ -219,7 +279,7 @@ fn completion_comes_from_the_declaration() {
     let modes = complete_op(&op("setup"), "");
     assert!(modes.contains(&"path".to_string()), "{modes:?}");
     assert!(modes.contains(&"status".to_string()), "{modes:?}");
-    assert!(complete_op(&op("work"), "z").is_empty());
+    assert!(complete_op(&op("workspace"), "z").is_empty());
     // 布尔旗语也补出取反写法。
     assert_eq!(complete_op(&help, "--no"), vec!["--no-all".to_string()]);
 }

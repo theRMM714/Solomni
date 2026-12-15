@@ -333,29 +333,6 @@ impl WorkOps for FakeCore {
     fn files(&self, _: &str) -> Result<FilesView, String> {
         Err("没装文件".into())
     }
-    fn work_log(
-        &self,
-        _: &str,
-        _: usize,
-        _: Option<u64>,
-    ) -> Result<crate::units::business::versions::api::WorkLog, String> {
-        Err("没装日志".into())
-    }
-    fn work_commit_view(
-        &self,
-        _: &str,
-        _: u64,
-    ) -> Result<crate::units::business::versions::api::CommitDetail, String> {
-        Err("没装提交".into())
-    }
-    fn work_commit_file(
-        &self,
-        _: &str,
-        _: u64,
-        _: &str,
-    ) -> Result<crate::units::business::versions::api::CommitFileView, String> {
-        Err("没装提交文件".into())
-    }
     fn exists(&self, _: &str) -> Result<bool, String> {
         Err("没装存在检查".into())
     }

@@ -50,7 +50,7 @@ fn render() -> Module {
 #[test]
 fn runtime_need_follows_declaration() {
     assert!(!shell::needs_runtime(&["modules"], false, false));
-    assert!(!shell::needs_runtime(&["work", "log"], false, false));
+    assert!(!shell::needs_runtime(&["config", "show"], false, false));
     assert!(shell::needs_runtime(&["single"], false, false));
     assert!(shell::needs_runtime(&["web", "--json"], false, false));
     // 手册与版本：后面跟什么都不用装运行时（只打印）。

@@ -1,15 +1,15 @@
-//! 目的：版本库的**落盘端口**——流式资产原语与内容寻址对象、提交记录、拉取基线（机制在适配层）。
+//! 目的：版本库的**落盘端口**——流式资产原语与内容寻址对象、提交记录（机制在适配层）。
 //! 管：`WorkStore`（按给定根与相对路径读写、对象库、提交记录、命名引用、跨进程写闸）。
 //! 不管：三方比较与冲突判定（在 `domain/workstore.rs`）；在哪儿（由 `workspace` 单元回答）；机制（在 `detail/`）。
 //! 联动：本端口只由 `service.rs` 持有（R12）；实现见 `detail/fs_workstore.rs`。
 
 use crate::units::business::versions::domain::asset::FileVersion;
-use crate::units::business::versions::domain::workstore::{Anchor, Commit, Index, Pending, Ref};
+use crate::units::business::versions::domain::workstore::{Anchor, Commit, Pending, Ref};
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::Path;
 
-/// 目的：共享区**版本库**的落盘端口——流式资产原语（主副本与沙箱都经它）+ 内容寻址对象 / 提交记录 / 每个 agent 的拉取基线。
+/// 目的：共享区**版本库**的落盘端口——流式资产原语（主副本与沙箱都经它）+ 内容寻址对象 / 提交记录。
 /// 约束：策略不在这一层，三方比较、路径校验、冲突判定都在 `domain::workstore`；本端口只保证"按给定根与相对路径读写"，
 ///   并拒绝一切**符号链接逃逸**（相对路径本身干净不等于落点安全）；**只有 `service.rs` 持有它**（R12）。
 pub trait WorkStore: Send + Sync {
@@ -88,10 +88,6 @@ pub trait WorkStore: Send + Sync {
     fn write_commit(&self, store: &Path, commit: &Commit) -> Result<(), String>;
     /// 列出全部提交号（升序）。
     fn list_commits(&self, store: &Path) -> Result<Vec<u64>, String>;
-    /// 读某个 agent 的拉取基线；没有 = 空（不是错误）。
-    #[allow(dead_code)]
-    fn read_index(&self, store: &Path, agent: &str) -> Result<Index, String>;
-    fn write_index(&self, store: &Path, agent: &str, index: &Index) -> Result<(), String>;
     /// 目的：读一个会话的暂存区；没有 = None。
     fn read_stage(
         &self,

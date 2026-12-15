@@ -6,8 +6,8 @@
 use crate::kernel::api::hash::content_hash;
 use crate::units::business::versions::api::{Change, ChangeKind, MAX_ASSET_BYTES};
 use crate::units::business::versions::domain::workstore::{
-    Commit, CommitLine, ConflictAt, Pending, PendingIndex, Ref, RefKind, Source, Stage, Tree,
-    clean_rel, expand_paths, plan_merge, validate_paths,
+    Commit, CommitLine, ConflictAt, Pending, Ref, RefKind, Source, Stage, Tree, clean_rel,
+    expand_paths, plan_merge, validate_paths,
 };
 use crate::units::business::versions::ports::WorkStore;
 use crate::units::business::workbench::api::filter;
@@ -19,13 +19,16 @@ use std::sync::{Arc, Mutex};
 mod anchor;
 mod branch_push;
 mod commit;
+mod diff;
 pub(crate) mod driver;
 mod facade;
 mod history;
 mod ignore;
 mod lifecycle;
 pub(crate) mod policies;
+mod restore;
 mod stage;
+mod status;
 mod sync;
 pub(crate) mod work_tools;
 
@@ -317,7 +320,6 @@ impl VersionService {
         shared: &Path,
         store: &Path,
         commit: &Commit,
-        index: Option<&PendingIndex>,
         line: CommitLine,
     ) -> Result<(), String> {
         match line {
@@ -352,9 +354,6 @@ impl VersionService {
                 }
                 self.store.write_commit(store, commit)?;
                 self.store.set_head(store, commit.id)?;
-                if let Some(index) = index {
-                    self.store.write_index(store, &index.agent, &index.index)?;
-                }
             }
             CommitLine::Branch => {
                 self.store.write_commit(store, commit)?;
@@ -376,18 +375,9 @@ impl VersionService {
             return Ok(());
         };
         match &pending {
-            Pending::Commit {
-                commit,
-                index,
-                line,
-            } => self.apply_commit_pending(
-                work,
-                shared,
-                store,
-                commit.as_ref(),
-                index.as_ref(),
-                *line,
-            )?,
+            Pending::Commit { commit, line } => {
+                self.apply_commit_pending(work, shared, store, commit.as_ref(), *line)?
+            }
             Pending::FastForward { commit } => {
                 self.apply_fast_forward(shared, store, commit.as_ref())?;
             }

@@ -44,30 +44,6 @@ commands:
     runtime: services
     brief: 决定权整块交给核心（不看单席约束）
 
-  - name: work
-    group: 转录
-    phase: core
-    executor: core
-    brief: 共享区提交历史：看 head、看详情（仅版本化工作区）
-    confirm: true
-    params:
-      session:
-        type: string
-        required: true
-        non_empty: true
-        positional: 1
-        desc: 会话 id
-      action:
-        type: string
-        positional: 2
-        default: log
-        values: [log, show]
-        desc: 省略 = log（看 head）
-      rev:
-        type: integer
-        positional: 3
-        desc: 提交号（log 时是条数，show 时是要看的那次）
-
   - name: diagnose
     group: 转录
     phase: core

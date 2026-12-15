@@ -1,8 +1,8 @@
-//! 目的：共享区**版本库**的落盘实现（实现 workspace 自己的 `WorkStore` 端口）。
+//! 目的：共享区**版本库**的落盘实现（实现 versions 自己的 `WorkStore` 端口）。
 //! 管：资产原语（主副本 `work/` 与各 agent 沙箱的流式扫描 / 写入 / 复制，落点必须真实落在给定根之内）
-//!   与仓库原语（内容寻址对象、提交记录 `commits/<id>.json`、head 指针、每 agent 拉取基线 `index/<agent>.json`）；提交与对象只增不删。
+//!   与仓库原语（内容寻址对象、提交记录 `commits/<id>.json`、head 指针、命名引用）；提交与对象只增不删。
 //! 不管：三方比较、路径校验等纯逻辑（在 `domain::workstore`）；写盘的暂存、加锁、原子发布与回滚都在内核（`crates/kernel/src/kernel/detail/fs.rs`）。
-//! 联动：由 workspace 的 `service.rs` 经 `WorkStore` 端口持有（R12）；装配在 `main.rs`。
+//! 联动：由 versions 的 `service.rs` 经 `WorkStore` 端口持有（R12）；装配在组合根。
 
 use crate::kernel::api::fs::{self, Expect};
 use crate::kernel::api::hash::content_hash;
@@ -10,7 +10,7 @@ use crate::units::business::versions::domain::asset::{
     ASSET_CHUNK_BYTES, AssetScanner, FileVersion,
 };
 use crate::units::business::versions::domain::workstore::{
-    Commit, Index, Pending, Ref, RefKind, join_rel,
+    Commit, Pending, Ref, RefKind, join_rel,
 };
 use crate::units::business::versions::ports::WorkStore;
 use crate::units::business::workbench::api::filter::Rules;
@@ -380,22 +380,6 @@ impl WorkStore for FsWorkStore {
             .collect();
         ids.sort_unstable();
         Ok(ids)
-    }
-
-    fn read_index(&self, store: &Path, agent: &str) -> Result<Index, String> {
-        let path = store.join("index").join(format!("{}.json", agent));
-        match std::fs::read_to_string(&path) {
-            Ok(t) => serde_json::from_str(&t).map_err(|e| format!("拉取基线非法：{}", e)),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Index::new()),
-            Err(e) => Err(format!("读拉取基线失败：{}", e)),
-        }
-    }
-
-    fn write_index(&self, store: &Path, agent: &str, index: &Index) -> Result<(), String> {
-        let text = serde_json::to_string_pretty(index)
-            .map_err(|e| format!("拉取基线序列化失败：{}", e))?;
-        let path = store.join("index").join(format!("{}.json", agent));
-        write_atomic(&path, text.as_bytes())
     }
 
     fn read_stage(

@@ -269,7 +269,7 @@ pub(crate) fn discussion_member_cannot_write_even_though_its_agent_has_the_abili
     );
     assert!(
         events.iter().any(|e| matches!(e, SessionEvent::ToolCall(t)
-            if t.output.contains("这一回合能调：read、list、grep、shell、work_clone、say、agree、leave"))),
+            if t.output.contains("这一回合能调：read、list、grep、shell、work_clone、work_status、work_log、work_show、work_diff、say、agree、leave"))),
         "拒绝回执要列出这一席实际能调的面：{:?}",
         events
     );

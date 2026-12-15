@@ -95,6 +95,13 @@ pub const HUMAN_ACTIONS: &[&str] = &[
     "remove_agent",
     "set_settings",
     "prompt_history",
+    "work_status",
+    "work_log",
+    "work_show",
+    "work_diff",
+    "work_pull",
+    "work_sync",
+    "work_restore",
 ];
 
 /// 目的：这条动作有没有人的入口（呈现层能不能调它）。

@@ -4,7 +4,9 @@
 //! 联动：会话工具 `work_push` 经 `work_tools.rs` 调到本文件；分支与树原语在 `commit.rs` 与 `service.rs`。
 
 use super::*;
-use crate::units::business::versions::api::{ChangeKind, PushReport, PushRequest};
+use crate::units::business::versions::api::{
+    ChangeKind, PullReport, PullRequest, PushReport, PushRequest,
+};
 use crate::units::business::versions::domain::workstore::{RebaseState, Resolution, merge_attempt};
 use crate::units::business::workbench::api::{DiffSign, diff_text};
 
@@ -726,5 +728,130 @@ impl VersionService {
             req,
         )?;
         self.finish_branch_push(work, session, &shared, &store, &sandbox, done, &main_tree)
+    }
+
+    /// 目的：会话分支拉取：把分支提交逐条重放到当前 main 并移动分支引用 / 暂存 / 沙箱，**不动 main 与共享区**。
+    /// 约束：冲突态拒绝（用 work_add → work_push 续做）；有未提交暂存改动拒绝（先 work_commit）；
+    ///   冲突复用推送的暂停态（RebaseState），续做与校验同 work_push 口径。
+    pub(super) fn work_pull_branch(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        req: &PullRequest,
+    ) -> Result<PullReport, String> {
+        let gate = self.gate(work);
+        let _g = gate.lock().unwrap_or_else(|e| e.into_inner());
+        let _shared = self.shared_guard(work)?;
+        let (shared, store, sandbox) = self.agent_roots(work, agent)?;
+        let _lock = self.store.lock(&store)?;
+        self.recover_locked(work, &shared, &store)?;
+        let stage = self.store.read_stage(&store, session)?;
+        if stage.as_ref().is_some_and(|s| s.rebase.is_some()) {
+            return Err("冲突态不能 pull：先 work_add 冲突路径 → work_push 续做".to_string());
+        }
+        let (branch_id, branch_tree) = self.branch_tree(&store, session)?;
+        let Some(branch_id) = branch_id else {
+            return Ok(PullReport {
+                branch: None,
+                replayed: 0,
+                aligned: false,
+            });
+        };
+        let (head, _main_tree) = self.head_tree(&store)?;
+        if Some(branch_id) == head {
+            return Ok(PullReport {
+                branch: Some(branch_id),
+                replayed: 0,
+                aligned: true,
+            });
+        }
+        if stage
+            .as_ref()
+            .filter(|s| s.base == Some(branch_id))
+            .is_some_and(|s| s.tree != branch_tree)
+        {
+            return Err(
+                "拉取被拒：有未提交的暂存改动，先 work_commit 提交会话分支再 work_pull".to_string(),
+            );
+        }
+        let merge = self.merge_base(&store, Some(branch_id), head)?;
+        if merge == head {
+            return Ok(PullReport {
+                branch: Some(branch_id),
+                replayed: 0,
+                aligned: true,
+            });
+        }
+        let commits = self.branch_commits(&store, Some(branch_id), merge)?;
+        if commits.is_empty() {
+            // 分支没有自己的提交（纯落后）：快进分支到 main 头，沙箱检出主线树。
+            let head_id = head.ok_or_else(|| "主线没有 head，无法快进分支".to_string())?;
+            let main_tree = Self::tree_of(self.store.as_ref(), &store, head_id)?;
+            self.set_line_head(
+                &store,
+                &Self::branch_ref(session),
+                RefKind::Branch,
+                Some(head_id),
+            )?;
+            self.store.write_stage(
+                &store,
+                session,
+                &Stage {
+                    base: Some(head_id),
+                    tree: main_tree.clone(),
+                    resolved: BTreeSet::new(),
+                    rebase: None,
+                },
+            )?;
+            self.fast_forward_sandbox(&store, &sandbox, &branch_tree, &main_tree)?;
+            return Ok(PullReport {
+                branch: Some(head_id),
+                replayed: 0,
+                aligned: false,
+            });
+        }
+        let push_req = PushRequest {
+            message: req.message.clone(),
+            time: req.time,
+            line: req.line,
+            accept_main_loss: Vec::new(),
+        };
+        let done = self.replay_commits(
+            &store,
+            &sandbox,
+            session,
+            Some(branch_id),
+            head,
+            head,
+            &commits,
+            &branch_tree,
+            &BTreeMap::new(),
+            agent,
+            &push_req,
+        )?;
+        let final_tree = Self::tree_of(self.store.as_ref(), &store, done.final_id)?;
+        self.set_line_head(
+            &store,
+            &Self::branch_ref(session),
+            RefKind::Branch,
+            Some(done.final_id),
+        )?;
+        self.store.write_stage(
+            &store,
+            session,
+            &Stage {
+                base: Some(done.final_id),
+                tree: final_tree.clone(),
+                resolved: BTreeSet::new(),
+                rebase: None,
+            },
+        )?;
+        self.fast_forward_sandbox(&store, &sandbox, &done.checkout_base, &final_tree)?;
+        Ok(PullReport {
+            branch: Some(done.final_id),
+            replayed: commits.len(),
+            aligned: false,
+        })
     }
 }

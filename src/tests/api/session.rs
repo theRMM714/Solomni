@@ -1456,8 +1456,20 @@ fn generation_completion_records_a_message_anchor() {
             "本轮每条消息行都应有锚点"
         );
     }
-    let detail = faces.work.work_commit_view(&sid, anchor).expect("锚点提交");
-    assert_eq!(detail.message, "消息锚点");
+    let detail = match faces
+        .actions
+        .act(crate::units::business::runtime::api::ActionCall {
+            id: "work_show".to_string(),
+            args: serde_json::json!({ "session_id": sid, "commit": anchor }),
+            caller: crate::units::business::runtime::api::Caller::User,
+            out: crate::units::business::turn::turn::api::Output::Final,
+        })
+        .expect("锚点提交")
+    {
+        crate::units::business::runtime::api::Acted::Done(v) => v,
+        _ => panic!("work_show 应回 Done"),
+    };
+    assert_eq!(detail["commit"]["message"].as_str(), Some("消息锚点"));
     assert_eq!(faces.work.work_anchor_at(&sid, 99).expect("查空锚点"), None);
 }
 
