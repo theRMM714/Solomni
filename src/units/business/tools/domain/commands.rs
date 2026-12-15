@@ -84,9 +84,6 @@ pub struct Command {
     /// 目的：工具是否声明可并发执行。
     #[serde(default)]
     pub parallel: bool,
-    /// 目的：旧工具表的只给人用参数（后续开放配置阶段删除）。
-    #[serde(default)]
-    pub human: Vec<String>,
     /// 目的：可见性：user / internal / local。
     #[serde(default = "default_visibility")]
     #[allow(dead_code)]
@@ -192,7 +189,6 @@ impl CommandBook {
                     desc: cmd.desc.clone().unwrap_or_else(|| cmd.brief.clone()),
                     params: cmd.params.clone(),
                     parallel: cmd.parallel,
-                    human: cmd.human.clone(),
                 },
             );
         }

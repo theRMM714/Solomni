@@ -254,7 +254,6 @@ fn defaults_are_filled_from_the_declaration() {
             desc: String::new(),
             params: Some(params),
             parallel: false,
-            human: Vec::new(),
         },
         json: None,
     };
@@ -334,7 +333,6 @@ fn broken_declarations_are_reported() {
             desc: String::new(),
             params: Some(params),
             parallel: false,
-            human: Vec::new(),
         },
         json: None,
     };
@@ -390,7 +388,6 @@ fn required_named_flags_lose_their_brackets() {
             desc: String::new(),
             params: Some(params),
             parallel: false,
-            human: Vec::new(),
         },
         json: None,
     };

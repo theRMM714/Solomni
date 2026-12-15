@@ -416,7 +416,6 @@ fn module_schema() -> ToolSchema {
         desc: String::new(),
         params: None,
         parallel: false,
-        human: Vec::new(),
     }
 }
 
