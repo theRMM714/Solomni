@@ -417,6 +417,33 @@ pub struct CreateArgs {
     /// 目的：工作名（可省 = 由宿主派生）。
     #[serde(default)]
     pub name: Option<String>,
+    /// 目的：执行环境声明；模型面与人类命令面共用同一份参数声明。
+    #[serde(default)]
+    pub sandbox: Option<serde_json::Value>,
+    /// 目的：网络档位（offline / online）。
+    #[serde(default)]
+    pub permission: Option<String>,
+    /// 目的：挂进哪个已有工作区。
+    #[serde(default)]
+    pub workspace: Option<String>,
+    /// 目的：新建工作区时共享区绑的外部根；绑定外部根要 confirm=true。
+    #[serde(default)]
+    pub root: Option<String>,
+    /// 目的：绑定外部根的显式确认。
+    #[serde(default)]
+    pub confirm: Option<bool>,
+    /// 目的：是否使用独立工作树。
+    #[serde(default)]
+    pub worktree: Option<bool>,
+    /// 目的：创建时是否打开过期内容替换。
+    #[serde(default)]
+    pub context_freshness: Option<bool>,
+    /// 目的：过期内容保底百分比。
+    #[serde(default)]
+    pub freshness_keep_percent: Option<u8>,
+    /// 目的：创建时的约定文档名单。
+    #[serde(default)]
+    pub context_docs: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -571,26 +598,58 @@ pub fn resolve_new_session(args: &CreateArgs, catalog: &Catalog) -> Result<NewSe
             name, modules, model, chara, transient,
         ));
     }
+    let sandbox = match &args.sandbox {
+        None | Some(serde_json::Value::Null) => None,
+        Some(v) => Some(
+            serde_json::from_value::<crate::units::business::sandbox::api::SandboxDecl>(v.clone())
+                .map_err(|e| {
+                    format!(
+                        "sandbox 要是执行环境声明 {{policy, params, pins, acknowledge}}：{}",
+                        e
+                    )
+                })?,
+        ),
+    };
+    let permission = args
+        .permission
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(crate::units::pure::permission::api::ProfileId::parse)
+        .transpose()?;
+    let workspace = args
+        .workspace
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let root = args
+        .root
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(std::path::PathBuf::from);
+    if root.is_some() && args.confirm != Some(true) {
+        return Err("绑定外部根要显式确认：confirm=true".to_string());
+    }
+    let worktree = args.worktree.unwrap_or(true);
+    let freshness = args
+        .context_freshness
+        .map(|on| (on, args.freshness_keep_percent.unwrap_or(80)));
     Ok(NewSession {
-        context_docs: None,
+        context_docs: args.context_docs.clone(),
         kind,
         agents: resolved,
         task,
         request_id,
         name,
-        // 执行环境只由人经呈现层给；核心代理建的子会话整段继承父会话。
-        sandbox: None,
+        sandbox,
         parent: None,
-        // 权限只由人经呈现层给：代理建的子会话继承父会话的 ceiling。
-        permission: None,
-        // 工作区只由人经呈现层给；核心代理建的子会话整段继承父会话。
-        workspace: None,
-        // 同理：外部根只由人经呈现层给，而且是工作区的属性。
-        root: None,
-        // 独立工作树同理：模型不认识这个字段，代理建的子会话沿父会话继承。
-        worktree: true,
-        // 核心代理建的会话没有上下文开关的人机入口，保底取默认。
-        freshness: None,
+        permission,
+        workspace,
+        root,
+        worktree,
+        freshness,
     })
 }
 

@@ -105,7 +105,7 @@ pub(crate) fn without_a_grant_nothing_reaches_the_host() {
         (d::CATALOG, r#"{"scope":"all"}"#),
         (
             d::CREATE,
-            r#"{"kind":"single","agents":[{"ref":"a"}],"task":"做事","request_id":"r1"}"#,
+            r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"ref":"a"}],"task":"做事","request_id":"r1"}"#,
         ),
         (
             d::SEND,
@@ -145,7 +145,7 @@ pub(crate) fn grant_scope_expiry_and_bounds_are_enforced() {
     let out = tools.call(
         &c,
         d::CREATE,
-        r#"{"kind":"single","agents":[{"ref":"a"}],"task":"做事","request_id":"r1"}"#,
+        r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"ref":"a"}],"task":"做事","request_id":"r1"}"#,
     );
     assert!(
         !out.ok && out.output.contains("不包含这个工具"),
@@ -171,7 +171,7 @@ pub(crate) fn grant_scope_expiry_and_bounds_are_enforced() {
     let out = tools.call(
         &model_scoped,
         d::CREATE,
-        r#"{"kind":"single","agents":[{"name":"x","modules":["m1"],"model":"other"}],"task":"做事","request_id":"r2"}"#,
+        r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"name":"x","modules":["m1"],"model":"other"}],"task":"做事","request_id":"r2"}"#,
     );
     assert!(
         !out.ok && out.output.contains("不覆盖这个模型"),
@@ -202,7 +202,7 @@ pub(crate) fn grant_scope_expiry_and_bounds_are_enforced() {
 pub(crate) fn create_session_validates_then_creates_once() {
     let (host, mut tools) = rig();
     let c = ctx(Some(full_grant()));
-    let args = r#"{"kind":"single","agents":[{"name":"x","modules":["m1"],"model":"gpt"}],"task":"做事","request_id":"r1"}"#;
+    let args = r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"name":"x","modules":["m1"],"model":"gpt"}],"task":"做事","request_id":"r1"}"#;
     let out = tools.call(&c, d::CREATE, args);
     assert!(out.ok, "{}", out.output);
     assert!(out.output.contains("work-r1"), "{}", out.output);
@@ -218,33 +218,28 @@ pub(crate) fn create_session_validates_then_creates_once() {
 
     for (bad, why) in [
         (
-            r#"{"kind":"single","agents":[{"name":"x","modules":["nope"]}],"task":"做事","request_id":"b1"}"#,
+            r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"name":"x","modules":["nope"]}],"task":"做事","request_id":"b1"}"#,
             "无此模块",
         ),
         (
-            r#"{"kind":"single","agents":[{"ref":"nope"}],"task":"做事","request_id":"b5"}"#,
+            r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"ref":"nope"}],"task":"做事","request_id":"b5"}"#,
             "不在登记处",
         ),
         (
-            r#"{"kind":"single","agents":[{"name":"a/b","modules":["m1"]}],"task":"做事","request_id":"b6"}"#,
+            r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"name":"a/b","modules":["m1"]}],"task":"做事","request_id":"b6"}"#,
             "名字不合法",
         ),
         (
-            r#"{"kind":"single","agents":[{"name":"x","modules":["m1"],"extra":1}],"task":"做事","request_id":"b7"}"#,
+            r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"name":"x","modules":["m1"],"extra":1}],"task":"做事","request_id":"b7"}"#,
             "不认识的键",
         ),
         (
-            r#"{"kind":"single","agents":[{"name":"x","modules":["m1"]}],"request_id":"b8"}"#,
+            r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"name":"x","modules":["m1"]}],"request_id":"b8"}"#,
             "task",
         ),
-        // 执行环境只由人经呈现层给：模型给了要明确拒绝，而不是静默忽略后建成父会话的环境。
         (
-            r#"{"kind":"single","agents":[{"name":"x","modules":["m1"]}],"task":"做事","request_id":"b9","sandbox":{"policy":"vm","params":{"guest":"debian-13"}}}"#,
-            "只有人经呈现层能给",
-        ),
-        (
-            r#"{"kind":"single","agents":[{"name":"x","modules":["m1"]}],"task":"做事","request_id":"b10","permission":"full"}"#,
-            "只有人经呈现层能给",
+            r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"name":"x","modules":["m1"]}],"task":"做事","request_id":"b10","permission":"full"}"#,
+            "未知权限档位",
         ),
     ] {
         let out = tools.call(&c, d::CREATE, bad);
@@ -263,7 +258,7 @@ pub(crate) fn create_session_validates_then_creates_once() {
     let out = tools.call(
         &c,
         d::CREATE,
-        r#"{"kind":"single","agents":[{"ref":"a"}],"task":"做事","request_id":"r9"}"#,
+        r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"ref":"a"}],"task":"做事","request_id":"r9"}"#,
     );
     assert!(!out.ok && out.output.contains("磁盘满"), "{}", out.output);
     assert_eq!(host.created().len(), 1);
@@ -271,7 +266,7 @@ pub(crate) fn create_session_validates_then_creates_once() {
     let out = tools.call(
         &c,
         d::CREATE,
-        r#"{"kind":"single","agents":[{"ref":"a"}],"task":"做事","request_id":"r9"}"#,
+        r#"{"sandbox":{"policy":"none","params":{},"pins":{},"acknowledge":true},"kind":"single","agents":[{"ref":"a"}],"task":"做事","request_id":"r9"}"#,
     );
     assert!(out.ok, "失败不记账，重放要再试：{}", out.output);
     assert_eq!(host.created().len(), 2);

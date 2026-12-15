@@ -101,7 +101,6 @@ impl OpBook {
                     desc: c.brief.clone(),
                     params: c.params.clone(),
                     parallel: c.parallel,
-                    human: c.human.clone(),
                 },
                 json: c.json.clone(),
             })
