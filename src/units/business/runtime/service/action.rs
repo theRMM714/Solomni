@@ -682,23 +682,30 @@ impl CommandOps for Handle {
         if !matches!(caller, Caller::User) {
             return Ok(out);
         }
-        for (id, schema) in &self.book {
-            // 目录就是**人的命令面**：会话内工具由来源发给成员，不出现在给人的动作清单里。
-            if !crate::units::business::tools::api::is_human_action(id) {
-                continue;
+        // 静态目录直接来自唯一命令目录：CLI、TUI、Web 与 Agent 看的是同一份声明。
+        let book = crate::units::business::tools::api::CommandBook::builtin();
+        match book {
+            Ok(book) => {
+                for cmd in book.commands() {
+                    if cmd.visibility != "user" {
+                        continue;
+                    }
+                    let desc = cmd.desc.clone().unwrap_or_else(|| cmd.brief.clone());
+                    out.push(CommandView {
+                        id: cmd.name.clone(),
+                        desc,
+                        params: cmd
+                            .params
+                            .iter()
+                            .flatten()
+                            .map(|(name, p)| CommandParamView::of(name, p))
+                            .collect(),
+                        available: true,
+                        reason: String::new(),
+                    });
+                }
             }
-            out.push(CommandView {
-                id: id.clone(),
-                desc: schema.desc.clone(),
-                params: schema
-                    .params
-                    .iter()
-                    .flatten()
-                    .map(|(name, p)| CommandParamView::of(name, p))
-                    .collect(),
-                available: true,
-                reason: String::new(),
-            });
+            Err(e) => return Err(format!("命令目录读不了：{}", e)),
         }
         // 模块工具动作（动态，来自清单）：模块声明的每个工具都是一条动作，人可直接跑。
         // 会话里的模块工具由成员循环执行——那是同一个声明、同一个执行面的另一个适配器。
