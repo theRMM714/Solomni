@@ -6,7 +6,6 @@
 use crate::presentation::cli::argv;
 use crate::presentation::cli::catalog;
 use crate::units::business::tools::api::{CommandBook, Op, OpBook, Phase, Runtime};
-use crate::units::business::tools::domain::commands::Entry;
 use std::sync::OnceLock;
 
 /// 启动相的分派实现（只按名字取字段；旗语与位置参数由声明解析）。
@@ -155,7 +154,7 @@ fn only_runtime_commands_ask_for_services() {
 fn every_cli_command_declares_its_entry() {
     for op in ops().ops().iter().filter(|op| !op.cli.is_empty()) {
         assert!(
-            op.entry.is_some(),
+            op.entry_name().is_some(),
             "CLI 命令 {} 没声明 entry（standalone / product）",
             op.id
         );
@@ -163,7 +162,7 @@ fn every_cli_command_declares_its_entry() {
     for op in ops()
         .ops()
         .iter()
-        .filter(|op| op.entry == Some(Entry::Standalone))
+        .filter(|op| op.entry_name() == Some("standalone"))
     {
         assert_ne!(
             op.runtime,
@@ -179,7 +178,7 @@ fn every_cli_command_declares_its_entry() {
             .ops()
             .iter()
             .filter(|op| !op.cli.is_empty())
-            .all(|op| op.entry == Some(Entry::Product)),
+            .all(|op| op.entry_name() == Some("product")),
         "现有产品命令都必须显式声明 product"
     );
     assert!(catalog::is_known_top("work"));
@@ -504,7 +503,7 @@ fn executors_only_read_the_params_their_command_declares() {
     );
 }
 
-/// 目的：分层帮助：顶层只列资源，资源层列动作/子资源，动作层列参数；session work 写侧动作可发现。
+/// 目的：分层帮助：顶层只列资源，资源层列动作/子资源，动作层列参数；独立 work 资源单独列出。
 #[test]
 fn help_hierarchy_lists_resources_actions_and_params() {
     let root = catalog::help_root(false);
@@ -514,23 +513,8 @@ fn help_hierarchy_lists_resources_actions_and_params() {
         !root.contains("solomni session single"),
         "顶层不展开动作/旧流程词：{root}"
     );
-    let session = catalog::help_for_words(&["session"], false).expect("session 资源帮助");
-    assert!(
-        session.contains("create") && session.contains("work"),
-        "{session}"
-    );
-    let work = catalog::help_for_words(&["session", "work"], false).expect("session work 分组帮助");
-    for verb in [
-        "add", "commit", "push", "ignore", "status", "log", "show", "diff", "pull", "sync",
-        "restore",
-    ] {
-        assert!(
-            work.contains(verb),
-            "session work 帮助漏了 {}：{}",
-            verb,
-            work
-        );
-    }
+    let _session = catalog::help_for_words(&["session"], false).expect("session 资源帮助");
+    assert!(catalog::help_for_words(&["session", "work"], false).is_err());
     let create = catalog::detail("session create").expect("session create 参数帮助");
     assert!(create.contains("--mode"), "{create}");
     assert!(create.contains("single|collab|proxy"), "{create}");

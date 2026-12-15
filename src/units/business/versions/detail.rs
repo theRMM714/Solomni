@@ -1,9 +1,8 @@
-//! 目的：版本库单元的机制实现（本单元自己的适配器，只能由入口层的组合根构造）。
-//! 管：`fs_workstore`（共享区版本库与内容寻址存储）与 `walk`（目录遍历）。
-//! 不管：端口定义（在 `ports.rs`）；纯规则（在 `domain/`）；装配（在入口层组合根）。
-//! 联动：由组合根构造并作为 `WorkStore` 端口注入 `service.rs`。
+//! 目的：版本库单元的产品侧机制实现（由组合根构造并作为端口注入）。
+//! 管：锚点索引读写与会话 work 目录清点（`FsWorkAux`）；不碰版本控制语义。
+//! 不管：端口定义（在 ports.rs）；版本控制语义（solomni-work）；目录布局（workspace topology）。
+//! 联动：组合根构造 `FsWorkAux` 并注入 `VersionService`；端口在 ports.rs。
 
-pub mod fs_workstore;
-pub mod walk;
+pub mod anchors;
 
-pub use fs_workstore::FsWorkStore;
+pub use anchors::FsWorkAux;

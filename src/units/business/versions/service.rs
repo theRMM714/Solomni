@@ -1,463 +1,691 @@
-//! 目的：版本库单元的 service 门面——`VersionService` 的字段与构造、端口持有、以及各用例族共用的底座原语。
-//! 管：`WorkStore` 端口只在这里（R12）；gate、tree_of、restore_impl、materialize、settle、提交号预留与待恢复事务，以及 `work_*` 工具执行者的装配。
-//! 不管：具体用例（commit / sync / history / resolve / lifecycle 各子模块）、`Versions` 的 trait 转发（facade）、落盘实现（detail）。
-//! 联动：`api::Versions` 的唯一实现在 facade.rs，逐条转发到同级子模块；组合根注入工作台（问"在哪儿"）与落盘适配器。
+//! 目的：版本化用例的产品适配层——会话/工作区只负责寻址，版本控制语义由 solomni-work crate 承担。
+//! 管：把旧的产品版本入站面（work_tree + agent + session）映射成主 work / 会话 work 与上游；锚点索引与分页聚合。
+//! 不管：版本库存储、合并、冲突、上游同步（都在 solomni-work）；工作区布局（问 workspace）。
+//! 联动：api.rs 的 Versions trait；policies/driver/work_tools 只经 trait 调进来；crate 的 WorkService 持全部语义。
 
-use crate::kernel::api::hash::content_hash;
-use crate::units::business::versions::api::{Change, ChangeKind, MAX_ASSET_BYTES};
-use crate::units::business::versions::domain::workstore::{
-    Commit, CommitLine, ConflictAt, Pending, Ref, RefKind, Source, Stage, Tree, clean_rel,
-    expand_paths, plan_merge, validate_paths,
-};
-use crate::units::business::versions::ports::WorkStore;
-use crate::units::business::workbench::api::filter;
-use crate::units::business::workspace::api::Workspace;
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use crate::kernel::api::path::slash;
+use crate::units::business::versions::api as dw;
+use crate::units::business::versions::ports::{AnchorEntry, WorkAux};
+use crate::units::business::workspace::api::{Workspace, topology};
+use solomni_work::WorkService;
+use solomni_work::api as wa;
+use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-mod anchor;
-mod branch_push;
-mod commit;
-mod diff;
 pub(crate) mod driver;
-mod facade;
-mod history;
-mod ignore;
-mod lifecycle;
 pub(crate) mod policies;
-mod restore;
-mod stage;
-mod status;
-mod sync;
 pub(crate) mod work_tools;
 
-/// 首次导入外部工作区的文件数 / 字节上限（超出只导入可导入的部分，不拖垮建会话）。
-const MAX_IMPORT_FILES: usize = 2000;
-const MAX_IMPORT_BYTES: u64 = 256 * 1024 * 1024;
-/// 每多少条增量提交落一次整棵树；越大越省空间，读树回溯越久。
-const ROOT_INTERVAL: u32 = 256;
+const MAX_LOG_LIMIT: usize = 200;
 
-/// 目的：这条提交要不要落整棵树；要落就从基线树正放 changes 得到它，不落 = `None`。
-/// 约束：只在 `depth % ROOT_INTERVAL == 0` 时落根，其余提交只记 changes。
-fn deltas_tree(base: &Tree, changes: &[Change], depth: u32) -> Option<Tree> {
-    if !depth.is_multiple_of(ROOT_INTERVAL) {
-        return None;
-    }
-    let mut tree = base.clone();
-    for ch in changes {
-        match ch.kind {
-            ChangeKind::Add | ChangeKind::Modify => {
-                tree.insert(ch.path.clone(), ch.hash.clone());
-            }
-            ChangeKind::Delete => {
-                tree.remove(&ch.path);
-            }
-        }
-    }
-    Some(tree)
+/// 目的：产品侧版本服务——占住 Workspace 寻址面与 crate 的 WorkService。
+pub struct VersionService {
+    places: Arc<dyn Workspace + Send + Sync>,
+    work: WorkService,
+    aux: Arc<dyn WorkAux>,
+    gate: Mutex<()>,
 }
 
-/// 提交历史一页的上限（界面分页；不让一次读把整段历史塞进内存）。
-const MAX_LOG_LIMIT: usize = 200;
-/// 一条提交详情里最多列出的改动条数（超出如实标注截断）。
-const MAX_COMMIT_CHANGES: usize = 500;
-
-/// 目的：版本库单元——问工作台"在哪儿"，按版本化用例答话。
-pub struct VersionService {
-    /// 工作台（`workspace::api::Workspace`）：回答一次工作的共享区根、版本库目录与各 agent 沙箱根。
-    places: Arc<dyn Workspace + Send + Sync>,
-    store: Arc<dyn WorkStore + Send + Sync>,
-    /// 单文件进入共享区的上限（生产用 `MAX_ASSET_BYTES`；测试可注入小值）。
-    max_asset_bytes: u64,
-    /// 版本库写入的串行闸（**每个工作一把**）：不同工作互不相干、可并行；同一个工作的
-    /// 提交 / 拉取 / 回档严格串行。它保护的是**版本库状态**（head、基线、对象），不是核心状态。
-    version_gates: Mutex<BTreeMap<String, Arc<Mutex<()>>>>,
+/// 目的：某个 work 实例在本机的定位（配置目录 + 工作树根 + 所属工作区）。
+struct Located {
+    workspace_id: String,
+    home: PathBuf,
+    root: PathBuf,
 }
 
 impl VersionService {
-    /// 目的：取这一会话外部工作区的跨会话写闸；非外部工作区不必加锁。
-    /// 返回：拿到锁的持有物（没有外部根时为 None），函数返回即释放。
-    /// 错误：锁文件取不到或等待超时。
-    fn shared_guard(
-        &self,
-        work: &str,
-    ) -> Result<Option<crate::units::business::versions::domain::SharedGuard>, String> {
-        let Some(path) = self.places.shared_lock_path(&self.workspace_id(work)?)? else {
-            return Ok(None);
-        };
-        crate::kernel::api::lock::lock_within(&path, std::time::Duration::from_secs(10), "工作区")
-            .map(Some)
-    }
-    /// 目的：组合根专用构造——单文件上限取生产默认值。
+    /// 目的：组合根注入工作区与 work 用例面。
     pub fn new(
         places: Arc<dyn Workspace + Send + Sync>,
-        store: Arc<dyn WorkStore + Send + Sync>,
-    ) -> VersionService {
-        VersionService::with_max_asset_bytes(places, store, MAX_ASSET_BYTES)
-    }
-
-    /// 目的：用指定的单文件上限装配；生产走 `new`，测试用小值钉超限分支。
-    pub fn with_max_asset_bytes(
-        places: Arc<dyn Workspace + Send + Sync>,
-        store: Arc<dyn WorkStore + Send + Sync>,
-        max_asset_bytes: u64,
+        work: WorkService,
+        aux: Arc<dyn WorkAux>,
     ) -> VersionService {
         VersionService {
             places,
-            store,
-            max_asset_bytes,
-            version_gates: Mutex::new(BTreeMap::new()),
+            work,
+            aux,
+            gate: Mutex::new(()),
         }
     }
-    /// 一个工作的（主副本根, 版本库目录）。
-    /// 约束：手上只有树名（= 根会话名）：主副本与版本库属于**工作区**，先反查它挂在哪个工作区下。
-    fn work_roots(&self, work: &str) -> Result<(PathBuf, PathBuf), String> {
+
+    /// 目的：产品内的主 work（工作区共享区的工作树 + 工作区配置里的 .work）。
+    fn primary(&self, work: &str) -> Result<Located, String> {
+        if !self.places.layout_is_persistent() {
+            return Err("工作区布局没有真实文件路径，无法承载 work 实例".to_string());
+        }
         let top = self.places.tree_top(work)?;
         let roots = self.places.roots(&top.id, work, &[])?;
-        Ok((roots.shared, roots.store))
-    }
-    /// 目的：版本化按**树名**（= 根会话名）寻址，而工作区级端口（外部判定 / 共享区写 / 跨会话锁）
-    ///   要的是**工作区 id**：先反查记录再取 id，绝不拿树名当工作区 id 用。
-    /// 约束：树名全局唯一（tree_top 靠这条成立）；无根会话落产品默认工作区后树名与工作区 id 不再同名，
-    ///   这层反查是两者之间唯一的桥。查不到如实报错。
-    fn workspace_id(&self, work: &str) -> Result<String, String> {
-        Ok(self.places.tree_top(work)?.id)
-    }
-
-    /// 目的：一个工作的内容面过滤规则原文（版本库目录里的 `.workignore`）。
-    /// 约束：文件缺失时退回种子——未准备 / 旧会话与新建会话看到同一份名单，不因缺文件而放开过滤。
-    fn work_rules(&self, store: &Path) -> Result<String, String> {
-        Ok(self
-            .store
-            .read_text(&store.join(filter::WORKIGNORE))?
-            .unwrap_or_else(|| filter::WORKIGNORE_SEED.to_string()))
+        if !roots.workspace_root.is_absolute()
+            || !roots.store.is_absolute()
+            || !roots.shared.is_absolute()
+        {
+            return Err("工作区布局没有真实绝对路径，无法初始化 work 实例".to_string());
+        }
+        self.work
+            .init(&roots.store, &roots.shared)
+            .map_err(|e| format!("初始化主 work 失败：{e}"))?;
+        Ok(Located {
+            workspace_id: top.id,
+            home: roots.store,
+            root: roots.shared,
+        })
     }
 
-    /// 目的：一个沙箱里「算工作区内容」的文件清单（与导入用同一份 `.workignore` 剪枝）。
-    /// 约束：规则只管发现；调用方点名的路径仍可单独读写。
-    fn sandbox_files(&self, store: &Path, sandbox: &Path) -> Result<Vec<String>, String> {
-        let rules = self.work_rules(store)?;
-        self.store.list_visible(sandbox, Some(&rules))
+    /// 目的：某棵会话树某 agent 的 work（工作树是它的私有沙箱，上游是工作区主 work）。
+    fn session_work(&self, work: &str, agent: &str) -> Result<Located, String> {
+        self.session_work_with_pull(work, agent, true)
     }
 
-    /// 目的：工作区磁盘上一条相对路径的实际内容指纹（不存在 = None）。
-    /// 约束：只给外部工作区用；符号链接逃逸 / 目录之类读不了就如实报错。
-    fn disk_hash(&self, shared: &Path, rel: &str) -> Result<Option<String>, String> {
-        Ok(self.store.scan_under(shared, rel, None)?.map(|v| v.hash))
-    }
-
-    /// 一个工作里某 agent 的（主副本根, 版本库目录, 该 agent 沙箱）。
-    fn agent_roots(&self, work: &str, agent: &str) -> Result<(PathBuf, PathBuf, PathBuf), String> {
+    fn session_work_with_pull(
+        &self,
+        work: &str,
+        agent: &str,
+        pull_if_empty: bool,
+    ) -> Result<Located, String> {
+        if !self.places.layout_is_persistent() {
+            return Err("工作区布局没有真实文件路径，无法承载会话 work".to_string());
+        }
         let top = self.places.tree_top(work)?;
         let roots = self.places.roots(&top.id, work, &[agent.to_string()])?;
         let sandbox = roots
             .agents
             .get(agent)
             .cloned()
-            .ok_or_else(|| format!("工作区没有给出 agent {} 的沙箱路径", agent))?;
-        Ok((roots.shared, roots.store, sandbox))
-    }
-
-    /// 目的：取某个工作的版本库写闸（没有就建一个）。
-    /// 约束：返回的 `Arc` 要活到闸用完——调用方先拿它，再 `lock()`，别把它当临时值。
-    pub(crate) fn gate(&self, work: &str) -> Arc<Mutex<()>> {
-        let mut gates = self.version_gates.lock().unwrap_or_else(|e| e.into_inner());
-        gates
-            .entry(work.to_string())
-            .or_insert_with(|| Arc::new(Mutex::new(())))
-            .clone()
-    }
-
-    /// 目的：把一条提交还原成整棵树：根提交自带树，增量提交沿 parent 回溯后按 changes 正放。
-    /// 约束：旧格式提交（带整棵树）天然是根；回溯遇到断链或过深一律报错，不猜。
-    fn tree_of(store_port: &dyn WorkStore, store: &Path, id: u64) -> Result<Tree, String> {
-        let mut deltas: Vec<Commit> = Vec::new();
-        let mut cur = id;
-        let base = loop {
-            let c = store_port
-                .read_commit(store, cur)?
-                .ok_or_else(|| format!("没有提交点 {}", cur))?;
-            if let Some(t) = c.tree.clone() {
-                break t;
-            }
-            let parent = c
-                .parent
-                .ok_or_else(|| format!("提交 {} 既没有树也没有父提交", cur))?;
-            deltas.push(c);
-            cur = parent;
-            if deltas.len() > 100_000 {
-                return Err(format!("提交 {} 的回溯链过深", id));
-            }
-        };
-        let mut tree = base;
-        for c in deltas.iter().rev() {
-            for ch in &c.changes {
-                match ch.kind {
-                    ChangeKind::Add | ChangeKind::Modify => {
-                        tree.insert(ch.path.clone(), ch.hash.clone());
-                    }
-                    ChangeKind::Delete => {
-                        tree.remove(&ch.path);
-                    }
-                }
-            }
+            .ok_or_else(|| format!("工作区没有给出 agent {agent} 的沙箱路径"))?;
+        if !roots.workspace_root.is_absolute()
+            || !roots.store.is_absolute()
+            || !sandbox.is_absolute()
+        {
+            return Err("会话布局没有真实绝对路径，无法初始化会话 work".to_string());
         }
-        Ok(tree)
+        let primary_home = topology::store(&roots.workspace_root);
+        let shared = roots.shared.clone();
+        self.work
+            .init(&primary_home, &shared)
+            .map_err(|e| format!("初始化主 work 失败：{e}"))?;
+        let home = topology::session_work(&roots.workspace_root, work, agent);
+        self.work
+            .init(&home, &sandbox)
+            .map_err(|e| format!("初始化会话 work 失败：{e}"))?;
+        // 过滤名单只有一份：把主 work 当前缺失的规则补进会话 work。
+        let primary_rules = self.work.ignore(&primary_home, "list", &[])?.rules;
+        let session_rules = self.work.ignore(&home, "list", &[])?.rules;
+        let missing_rules: Vec<String> = primary_rules
+            .into_iter()
+            .filter(|r| {
+                let key = r.trim();
+                !key.is_empty() && !session_rules.iter().any(|s| s.trim() == key)
+            })
+            .collect();
+        if !missing_rules.is_empty() {
+            self.work.ignore(&home, "add", &missing_rules)?;
+        }
+        self.work
+            .set_upstream(&home, Some(&slash(&primary_home)))
+            .map_err(|e| format!("设置会话 work 上游失败：{e}"))?;
+        // 首次用时把上游当前头拉进会话 work（旧模型首次 work_add 检出 main 的等价动作）。
+        let info = self.work.info(&home).map_err(|e| e.to_string())?;
+        if pull_if_empty && info.head.is_none() && info.upstream_head.is_some() {
+            self.work
+                .pull(&home)
+                .map_err(|e| format!("会话 work 拉取上游失败：{e}"))?;
+        }
+        Ok(Located {
+            workspace_id: top.id,
+            home,
+            root: sandbox,
+        })
     }
 
-    /// 目的：新提交在树重建链上的深度（父提交 depth + 1；根 = 0）。
-    fn next_depth(&self, store: &Path, parent: Option<u64>) -> Result<u32, String> {
-        match parent {
-            Some(p) => Ok(self
-                .store
-                .read_commit(store, p)?
-                .ok_or_else(|| format!("没有提交点 {}", p))?
-                .depth
-                .saturating_add(1)),
-            None => Ok(0),
+    fn workspace_dir(&self, workspace_id: &str, work: &str) -> Result<PathBuf, String> {
+        let roots = self.places.roots(workspace_id, work, &[])?;
+        Ok(roots.workspace_root)
+    }
+
+    fn candidate_homes(&self, work: &str) -> Result<Vec<PathBuf>, String> {
+        let top = self.places.tree_top(work)?;
+        let roots = self.places.roots(&top.id, work, &[])?;
+        let mut homes = vec![roots.store];
+        homes.extend(self.aux.session_works(&roots.workspace_root, work)?);
+        Ok(homes)
+    }
+
+    fn convert_change(c: wa::Change) -> dw::Change {
+        dw::Change {
+            path: c.path,
+            kind: match c.kind {
+                wa::ChangeKind::Add => dw::ChangeKind::Add,
+                wa::ChangeKind::Modify => dw::ChangeKind::Modify,
+                wa::ChangeKind::Delete => dw::ChangeKind::Delete,
+            },
+            hash: c.hash,
         }
     }
 
-    /// 目的：把共享区物化到某个提交点（None = 清空），head 同步。
-    /// 约束：删除域只取**当前 head 树**里目标树没有的路径——工作区里从未受管的文件永不自动删。
-    fn materialize(
-        store_port: &dyn WorkStore,
-        shared: &std::path::Path,
-        store: &std::path::Path,
-        target: Option<u64>,
-    ) -> Result<(), String> {
-        let tree = match target {
-            Some(id) => VersionService::tree_of(store_port, store, id)?,
-            None => Tree::new(),
-        };
-        let current = match store_port.head(store)? {
-            Some(id) => VersionService::tree_of(store_port, store, id)?,
-            None => Tree::new(),
-        };
-        for rel in current.keys() {
-            if !tree.contains_key(rel) {
-                store_port.remove_under(shared, rel)?;
-            }
-        }
-        for (rel, hash) in &tree {
-            store_port.copy_object_to_under(store, hash, shared, rel)?;
-        }
-        match target {
-            Some(id) => store_port.set_head(store, id)?,
-            None => store_port.clear_head(store)?,
-        }
-        Ok(())
+    fn convert_changes(list: Vec<wa::Change>) -> Vec<dw::Change> {
+        list.into_iter().map(Self::convert_change).collect()
     }
 
-    /// 目的：提交前核对工作区磁盘与 head：外部改过的路径整次提交拒绝，绝不静默覆盖。
-    /// 约束：只对绑定了外部工作区的会话调用；删除型改动在磁盘已不存在时视为已达成。
-    fn reject_external_changes(
-        &self,
-        shared: &Path,
-        tree: &Tree,
-        locals: &BTreeMap<String, Option<String>>,
-    ) -> Result<(), String> {
-        let mut changed: Vec<String> = Vec::new();
-        for (rel, local) in locals {
-            let disk = self.disk_hash(shared, rel)?;
-            let head = tree.get(rel).map(String::as_str);
-            let ok = match (local, head) {
-                (None, Some(h)) => disk.is_none() || disk.as_deref() == Some(h),
-                (None, None) => disk.is_none(),
-                (Some(_), Some(h)) => disk.as_deref() == Some(h),
-                (Some(_), None) => disk.is_none(),
-            };
-            if !ok {
-                changed.push(rel.clone());
-            }
+    fn convert_sync(report: wa::SyncReport) -> dw::SyncReport {
+        dw::SyncReport {
+            commit: report.commit,
+            changes: Self::convert_changes(report.changes),
+            unchanged: report.unchanged,
+            missing: report.missing,
         }
-        if changed.is_empty() {
-            return Ok(());
+    }
+
+    fn convert_commit_detail(detail: wa::CommitDetail) -> dw::CommitDetail {
+        dw::CommitDetail {
+            id: detail.id,
+            parent: detail.parent,
+            author: detail.author,
+            session: String::new(),
+            time: detail.time,
+            message: detail.message,
+            changes: detail
+                .changes
+                .into_iter()
+                .map(|c| dw::ChangeView {
+                    path: c.path,
+                    kind: match c.kind {
+                        wa::ChangeKind::Add => dw::ChangeKind::Add,
+                        wa::ChangeKind::Modify => dw::ChangeKind::Modify,
+                        wa::ChangeKind::Delete => dw::ChangeKind::Delete,
+                    },
+                    hash: c.hash,
+                    size: c.size,
+                    media_type: c.media_type,
+                })
+                .collect(),
+            changes_truncated: detail.changes_truncated,
         }
-        Err(format!(
-            "工作区被外部改动，推送已拒绝：{}——外部磁盘是外部工作区的真相；先把工作区当前版本采纳成主线提交（共享工作树会话的自动提交会做这件事），再 work_push 重试。",
-            changed.join("、")
-        ))
     }
 
-    /// 目的：预留一个单调递增的提交号；只增不复用，允许空洞。
-    fn reserve_id(&self, store: &Path) -> Result<u64, String> {
-        let max = self.store.list_commits(store)?.last().copied().unwrap_or(0);
-        let next = self
-            .store
-            .read_next_id(store)?
-            .unwrap_or(max + 1)
-            .max(max + 1);
-        self.store.write_next_id(store, next + 1)?;
-        Ok(next)
-    }
-
-    /// 目的：把一条待恢复提交幂等地应用到它该去的地方——主线写共享区并推进 head，会话分支只写提交与分支头。
-    /// 约束：调用方已持有工作锁与跨进程锁；不删除 pending（由恢复方或收尾方删）。
-    /// 目的：把主线快进到一条会话分支提交：写提交、物化共享区、主线与分支引用一起前进。
-    /// 约束：由 pending 重放；重复调用幂等。
-    fn apply_fast_forward(
-        &self,
-        shared: &Path,
-        store: &Path,
-        commit: &Commit,
-    ) -> Result<(), String> {
-        self.store.write_commit(store, commit)?;
-        VersionService::materialize(self.store.as_ref(), shared, store, Some(commit.id))?;
-        self.set_line_head(
-            store,
-            &Self::branch_ref(&commit.session),
-            RefKind::Branch,
-            Some(commit.id),
-        )
-    }
-
-    ///   会话分支提交只落版本库，**绝不碰共享区与 `refs/main`**。
-    fn apply_commit_pending(
-        &self,
-        work: &str,
-        shared: &Path,
-        store: &Path,
-        commit: &Commit,
-        line: CommitLine,
-    ) -> Result<(), String> {
-        match line {
-            CommitLine::Main => {
-                if let Some(head) = self.store.head(store)?
-                    && head > commit.id
-                {
-                    return Err(format!(
-                        "待恢复提交 {} 小于当前 head {}，拒绝倒推共享区",
-                        commit.id, head
-                    ));
-                }
-                for ch in &commit.changes {
-                    match ch.kind {
-                        ChangeKind::Add | ChangeKind::Modify => {
-                            if commit.author == "user" {
-                                let bytes = self.store.read_object(store, &ch.hash)?;
-                                self.places.write_work(
-                                    &self.workspace_id(work)?,
-                                    &ch.path,
-                                    &bytes,
-                                )?;
-                            } else {
-                                self.store
-                                    .copy_object_to_under(store, &ch.hash, shared, &ch.path)?;
-                            }
-                        }
-                        ChangeKind::Delete => {
-                            self.store.remove_under(shared, &ch.path)?;
-                        }
-                    }
-                }
-                self.store.write_commit(store, commit)?;
-                self.store.set_head(store, commit.id)?;
-            }
-            CommitLine::Branch => {
-                self.store.write_commit(store, commit)?;
-                self.set_line_head(
-                    store,
-                    &Self::branch_ref(&commit.session),
-                    RefKind::Branch,
-                    Some(commit.id),
-                )?;
-            }
+    fn convert_commit_file(file: wa::CommitFileView) -> dw::CommitFileView {
+        dw::CommitFileView {
+            path: file.path,
+            hash: file.hash,
+            size: file.size,
+            media_type: file.media_type,
+            text: file.text,
+            truncated: file.truncated,
+            too_large: file.too_large,
         }
-        Ok(())
     }
 
-    /// 目的：重放该工作尚未完成的版本库事务；没有 = 无操作。
-    /// 约束：调用方已持有工作锁与跨进程锁。
-    fn recover_locked(&self, work: &str, shared: &Path, store: &Path) -> Result<(), String> {
-        let Some(pending) = self.store.read_pending(store)? else {
-            return Ok(());
-        };
-        match &pending {
-            Pending::Commit { commit, line } => {
-                self.apply_commit_pending(work, shared, store, commit.as_ref(), *line)?
-            }
-            Pending::FastForward { commit } => {
-                self.apply_fast_forward(shared, store, commit.as_ref())?;
-            }
+    fn convert_diff(req: &dw::DiffRequest) -> wa::DiffRequest {
+        wa::DiffRequest {
+            scope: match req.scope {
+                dw::DiffScope::Working => wa::DiffScope::Working,
+                dw::DiffScope::Staged => wa::DiffScope::Staged,
+                dw::DiffScope::Branch => wa::DiffScope::Branch,
+                dw::DiffScope::Commit => wa::DiffScope::Commit,
+            },
+            paths: req.paths.clone(),
+            commit: req.commit,
         }
-        self.store.clear_pending(store)
     }
 
-    /// 目的：事务收尾；失败时尝试一次重放，重放成功就按成功返回。
-    /// 约束：只在 pending 已经写下去之后调用。
-    fn settle(
+    fn convert_diff_report(report: wa::DiffReport, scope: dw::DiffScope) -> dw::DiffReport {
+        dw::DiffReport {
+            scope,
+            entries: report
+                .entries
+                .into_iter()
+                .map(|e| dw::DiffEntry {
+                    path: e.path,
+                    kind: match e.kind {
+                        wa::ChangeKind::Add => dw::ChangeKind::Add,
+                        wa::ChangeKind::Modify => dw::ChangeKind::Modify,
+                        wa::ChangeKind::Delete => dw::ChangeKind::Delete,
+                    },
+                    size: e.size,
+                    binary: e.binary,
+                    too_large: e.too_large,
+                    truncated: e.truncated,
+                    diff: e.diff,
+                })
+                .collect(),
+            total: report.total,
+            truncated: report.truncated,
+        }
+    }
+
+    fn now() -> i64 {
+        crate::kernel::api::procs::unix_seconds()
+    }
+}
+
+impl dw::Versions for VersionService {
+    fn work_add(
         &self,
         work: &str,
-        shared: &Path,
-        store: &Path,
-        result: Result<(), String>,
-    ) -> Result<(), String> {
-        match result {
-            Ok(()) => match self.store.clear_pending(store) {
-                Ok(()) => Ok(()),
-                Err(e) => match self.recover_locked(work, shared, store) {
-                    Ok(()) => Ok(()),
-                    Err(_) => Err(format!("收尾失败：{}；已留下恢复日志", e)),
+        agent: &str,
+        _session: &str,
+        paths: &[String],
+    ) -> Result<dw::AddReport, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        let sw = self.session_work(work, agent)?;
+        let r = self.work.add(&sw.home, paths)?;
+        Ok(dw::AddReport {
+            staged: r.staged,
+            deleted: r.deleted,
+            unchanged: r.unchanged,
+        })
+    }
+
+    fn work_commit_staged(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        req: &dw::CommitRequest,
+    ) -> Result<dw::CommitReport, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = session;
+        let sw = self.session_work(work, agent)?;
+        let r = self.work.commit(
+            &sw.home,
+            &wa::CommitRequest {
+                message: req.message.clone(),
+                author: agent.to_string(),
+                time: req.time,
+            },
+        )?;
+        Ok(dw::CommitReport {
+            id: r.id,
+            changes: Self::convert_changes(r.changes),
+        })
+    }
+
+    fn work_anchor_lines(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        lines: &[u64],
+    ) -> Result<Option<u64>, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        let sw = self.session_work(work, agent)?;
+        let dir = self.workspace_dir(&sw.workspace_id, work)?;
+        let mut anchors = self.aux.read_anchors(&dir, session)?;
+        let targets: Vec<u64> = lines
+            .iter()
+            .copied()
+            .filter(|line| !anchors.contains_key(line))
+            .collect();
+        if targets.is_empty() {
+            return Ok(None);
+        }
+        let r = self.work.snapshot(
+            &sw.home,
+            &wa::CommitRequest {
+                message: "消息锚点".to_string(),
+                author: agent.to_string(),
+                time: Self::now(),
+            },
+        )?;
+        let home = slash(&sw.home);
+        for line in targets {
+            anchors.insert(
+                line,
+                AnchorEntry {
+                    commit: r.id,
+                    home: home.clone(),
                 },
-            },
-            Err(e) => match self.recover_locked(work, shared, store) {
-                Ok(()) => Ok(()),
-                Err(_) => Err(format!(
-                    "版本库写未完成：{}；已留下恢复日志，下一次操作会继续",
-                    e
-                )),
-            },
+            );
         }
+        self.aux.write_anchors(&dir, session, &anchors)?;
+        Ok(Some(r.id))
     }
 
-    /// 读 head 的整棵树；空仓库 = 空树。
-    fn head_tree(&self, store: &std::path::Path) -> Result<(Option<u64>, Tree), String> {
-        let Some(id) = self.store.head(store)? else {
-            return Ok((None, Tree::new()));
-        };
-        Ok((Some(id), Self::tree_of(self.store.as_ref(), store, id)?))
+    fn work_anchor_at(&self, work: &str, session: &str, line: u64) -> Result<Option<u64>, String> {
+        if !self.places.layout_is_persistent() {
+            return Err("工作区布局没有真实文件路径，无法读取锚点".to_string());
+        }
+        let top = self.places.tree_top(work)?;
+        let dir = self.workspace_dir(&top.id, work)?;
+        Ok(self
+            .aux
+            .read_anchors(&dir, session)?
+            .get(&line)
+            .map(|a| a.commit))
     }
 
-    /// 当前 head 的祖先链（含 head）。用户回滚离开过的提交仍留在库里，但不在这一条线上。
-    fn head_ancestors(
+    fn work_fork(
         &self,
-        store: &std::path::Path,
-        head: Option<u64>,
-    ) -> Result<BTreeSet<u64>, String> {
-        let mut set = BTreeSet::new();
-        let mut cur = head;
-        while let Some(id) = cur {
-            if !set.insert(id) {
-                break;
+        work: &str,
+        agent: &str,
+        session: &str,
+        source_session: &str,
+        line: u64,
+    ) -> Result<u64, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        let top = self.places.tree_top(work)?;
+        let dir = self.workspace_dir(&top.id, work)?;
+        let anchors = self.aux.read_anchors(&dir, source_session)?;
+        let anchor = anchors
+            .get(&line)
+            .ok_or_else(|| format!("这条消息（行 {line}）没有锚点；等这一轮生成完成后再 fork"))?;
+        let source_home = PathBuf::from(&anchor.home);
+        let sw = self.session_work_with_pull(work, agent, false)?;
+        self.work
+            .fork_from(&source_home, &sw.home, &sw.root, anchor.commit)?;
+        self.work
+            .set_upstream(&sw.home, Some(&slash(&self.primary(work)?.home)))?;
+        let _ = (session, &sw.workspace_id);
+        Ok(anchor.commit)
+    }
+
+    fn work_push_branch(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        req: &dw::PushRequest,
+    ) -> Result<dw::PushReport, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = session;
+        let sw = self.session_work(work, agent)?;
+        let r = self.work.push(
+            &sw.home,
+            &wa::PushRequest {
+                accept_upstream_loss: req.accept_main_loss.clone(),
+            },
+        )?;
+        Ok(dw::PushReport {
+            commit: r.upstream_head,
+            changes: Self::convert_changes(r.changes),
+            unpushed: r.unpushed,
+        })
+    }
+
+    fn work_status(
+        &self,
+        work: &str,
+        agent: &str,
+        _session: &str,
+    ) -> Result<dw::WorkStatus, String> {
+        let sw = self.session_work(work, agent)?;
+        let st = self.work.status(&sw.home)?;
+        let external_dirty = if self.places.is_external(&sw.workspace_id) {
+            let primary = self.primary(work)?;
+            self.work
+                .status(&primary.home)?
+                .unstaged
+                .into_iter()
+                .map(|c| c.path)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Ok(dw::WorkStatus {
+            head: st.upstream_head,
+            branch: st.local_head,
+            ahead: st.ahead,
+            behind: st.behind,
+            staged: Self::convert_changes(st.staged),
+            unstaged: Self::convert_changes(st.unstaged),
+            untracked: st.untracked,
+            rebase: st.replay.map(|r| dw::RebaseView {
+                remaining: r.remaining,
+                conflicts: r.conflicts,
+            }),
+            external_dirty,
+        })
+    }
+
+    fn work_diff(
+        &self,
+        work: &str,
+        agent: &str,
+        _session: &str,
+        req: &dw::DiffRequest,
+    ) -> Result<dw::DiffReport, String> {
+        let sw = self.session_work(work, agent)?;
+        let report = self.work.diff(&sw.home, &Self::convert_diff(req))?;
+        Ok(Self::convert_diff_report(report, req.scope))
+    }
+
+    fn work_pull_branch(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        _req: &dw::PullRequest,
+    ) -> Result<dw::PullReport, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = session;
+        let sw = self.session_work(work, agent)?;
+        let r = self.work.pull(&sw.home)?;
+        Ok(dw::PullReport {
+            branch: r.local_head,
+            replayed: r.replayed,
+            aligned: r.aligned,
+        })
+    }
+
+    fn work_sync(&self, work: &str, paths: &[String], time: i64) -> Result<dw::SyncReport, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        let primary = self.primary(work)?;
+        let r = self.work.commit_working(
+            &primary.home,
+            paths,
+            &[],
+            &wa::CommitRequest {
+                message: "外部工作区同步".to_string(),
+                author: "external".to_string(),
+                time,
+            },
+        )?;
+        Ok(Self::convert_sync(r))
+    }
+
+    fn work_restore(
+        &self,
+        work: &str,
+        agent: &str,
+        _session: &str,
+        paths: &[String],
+    ) -> Result<dw::RestoreReport, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        let sw = self.session_work(work, agent)?;
+        let r = self.work.restore(&sw.home, paths)?;
+        Ok(dw::RestoreReport {
+            restored: r.restored,
+            unchanged: r.unchanged,
+        })
+    }
+
+    fn work_auto_commit(
+        &self,
+        work: &str,
+        agent: &str,
+        _session: &str,
+        req: &dw::CommitRequest,
+    ) -> Result<dw::SyncReport, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        let primary = self.primary(work)?;
+        let r = self.work.commit_working(
+            &primary.home,
+            &req.paths,
+            &req.deletes,
+            &wa::CommitRequest {
+                message: req.message.clone(),
+                author: agent.to_string(),
+                time: req.time,
+            },
+        )?;
+        Ok(Self::convert_sync(r))
+    }
+
+    fn work_import_root(&self, work: &str, time: i64) -> Result<dw::SyncReport, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        let primary = self.primary(work)?;
+        let r = self.work.import_root(&primary.home, time)?;
+        Ok(Self::convert_sync(r))
+    }
+
+    fn work_ignore(
+        &self,
+        work: &str,
+        op: &str,
+        patterns: &[String],
+    ) -> Result<dw::IgnoreReport, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        let primary = self.primary(work)?;
+        let report = self.work.ignore(&primary.home, op, patterns)?;
+        if op != "list" {
+            for home in self.candidate_homes(work)? {
+                if home == primary.home {
+                    continue;
+                }
+                self.work.ignore(&home, op, patterns)?;
             }
-            cur = self.store.read_commit(store, id)?.and_then(|c| c.parent);
         }
-        Ok(set)
+        Ok(dw::IgnoreReport {
+            rules: report.rules,
+        })
     }
-}
 
-/// 推送冲突渲染成模型侧回执：冲突是「我提交之后主线也动过」，主线与会话分支都不动。
-fn render_push_conflicts(conflicts: &[ConflictAt]) -> String {
-    let mut out = String::from("推送被拒：以下路径有冲突——你提交之后主线也动过（不做自动合并）：");
-    for c in conflicts {
-        out.push_str(&format!("\n- {}（{}）", c.path, c.kind.reason()));
+    fn work_recover(&self, work: &str) -> Result<(), String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        let primary = self.primary(work)?;
+        self.work.recover(&primary.home)?;
+        for home in self.candidate_homes(work)? {
+            if home != primary.home {
+                let _ = self.work.recover(&home);
+            }
+        }
+        Ok(())
     }
-    out.push_str("\n\n你的会话分支提交不会因为这次拒绝丢失；冲突路径必须手动合并后再继续。");
-    out
-}
 
-/// 把超限清单渲染成模型侧回执（点名路径、大小与上限，并给替代路径）。
-fn render_oversize(items: &[(String, u64)], limit: u64) -> String {
-    let mut out = format!(
-        "提交被拒（文件过大）：共享区单文件上限 {} 字节（{} MiB）。",
-        limit,
-        limit / 1024 / 1024
-    );
-    for (path, size) in items {
-        out.push_str(&format!("\n- {}：{} 字节", path, size));
+    fn work_commit_user(
+        &self,
+        work: &str,
+        path: &str,
+        bytes: &[u8],
+        time: i64,
+        _line: u64,
+    ) -> Result<u64, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        let primary = self.primary(work)?;
+        let rel = crate::kernel::api::path::clean_rel(path)?;
+        if rel.contains('/') {
+            return Err(format!("用户投喂只收顶层文件名：{rel}"));
+        }
+        if bytes.len() as u64 > wa::MAX_ASSET_BYTES {
+            return Err(format!(
+                "提交被拒（文件过大）：{} 字节（上限 {} 字节）",
+                bytes.len(),
+                wa::MAX_ASSET_BYTES
+            ));
+        }
+        self.places.write_work(&primary.workspace_id, &rel, bytes)?;
+        let r = self.work.commit_working(
+            &primary.home,
+            std::slice::from_ref(&rel),
+            &[],
+            &wa::CommitRequest {
+                message: format!("用户投喂：{rel}"),
+                author: "user".to_string(),
+                time,
+            },
+        )?;
+        match r.commit {
+            Some(id) => Ok(id),
+            None => Ok(self.work.info(&primary.home)?.head.unwrap_or(0)),
+        }
     }
-    out.push_str("\n共享区不做分块存储；请压缩或拆分后重试。");
-    out
+
+    fn work_log(
+        &self,
+        work: &str,
+        limit: usize,
+        before: Option<u64>,
+    ) -> Result<dw::WorkLog, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        let homes = self.candidate_homes(work)?;
+        let primary = self.primary(work)?;
+        let primary_log = self.work.log(&primary.home, MAX_LOG_LIMIT, None)?;
+        let primary_ids: BTreeSet<u64> = primary_log.commits.iter().map(|c| c.id).collect();
+        let mut seen: BTreeSet<u64> = BTreeSet::new();
+        let mut rows: Vec<dw::WorkLogEntry> = Vec::new();
+        for home in homes {
+            let log = match self.work.log(&home, MAX_LOG_LIMIT, None) {
+                Ok(log) => log,
+                Err(_) => continue,
+            };
+            for c in log.commits {
+                if !seen.insert(c.id) {
+                    continue;
+                }
+                rows.push(dw::WorkLogEntry {
+                    id: c.id,
+                    parent: c.parent,
+                    author: c.author,
+                    session: String::new(),
+                    time: c.time,
+                    message: c.message,
+                    changes: c.changes,
+                    on_head: c.on_head,
+                    pushed: primary_ids.contains(&c.id),
+                });
+            }
+        }
+        rows.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| b.id.cmp(&a.id)));
+        if let Some(cursor) = before
+            && let Some(pos) = rows.iter().position(|r| r.id == cursor)
+        {
+            rows = rows.split_off(pos + 1);
+        }
+        let total = rows.len();
+        let cap = limit.clamp(1, MAX_LOG_LIMIT);
+        let truncated = total > cap;
+        rows.truncate(cap);
+        Ok(dw::WorkLog {
+            head: primary_log.head.map(|h| dw::CommitSummary {
+                id: h.id,
+                author: h.author,
+                time: h.time,
+                message: h.message,
+            }),
+            commits: rows,
+            total,
+            truncated,
+        })
+    }
+
+    fn work_commit_view(&self, work: &str, commit: u64) -> Result<dw::CommitDetail, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        for home in self.candidate_homes(work)? {
+            if let Ok(detail) = self.work.commit_view(&home, commit) {
+                return Ok(Self::convert_commit_detail(detail));
+            }
+        }
+        Err(format!("没有提交点 {commit}"))
+    }
+
+    fn work_commit_file(
+        &self,
+        work: &str,
+        commit: u64,
+        path: &str,
+    ) -> Result<dw::CommitFileView, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        for home in self.candidate_homes(work)? {
+            if let Ok(file) = self.work.commit_file(&home, commit, path) {
+                return Ok(Self::convert_commit_file(file));
+            }
+        }
+        Err(format!("没有提交点 {commit}"))
+    }
+
+    fn work_head(&self, work: &str) -> Result<Option<u64>, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        let primary = self.primary(work)?;
+        Ok(self.work.info(&primary.home)?.head)
+    }
 }

@@ -1421,7 +1421,7 @@ fn generation_completion_records_a_message_anchor() {
     );
     let gateway = super::super::doubles::ScriptGateway::new(member, vec![]);
     let handle = crate::units::business::runtime::api::Handle::spawn(
-        super::super::doubles::core_with_gateway(vec![module_of("a")], gateway),
+        super::super::doubles::core_with_gateway_fs(vec![module_of("a")], gateway),
     )
     .expect("起核心线程");
     let faces = Faces::from_handle(&handle);
@@ -1478,7 +1478,7 @@ fn fork_session_copies_message_prefix_and_creates_new_session() {
     );
     let gateway = super::super::doubles::ScriptGateway::new(member, vec![]);
     let handle = crate::units::business::runtime::api::Handle::spawn(
-        super::super::doubles::core_with_gateway(vec![module_of("a")], gateway),
+        super::super::doubles::core_with_gateway_fs(vec![module_of("a")], gateway),
     )
     .expect("起核心线程");
     let faces = Faces::from_handle(&handle);
@@ -1489,9 +1489,20 @@ fn fork_session_copies_message_prefix_and_creates_new_session() {
         .0
         .sid;
     faces.turn.say(&sid, "做一下", Output::Final).expect("一轮");
-    let anchor_line = (0..=8u64)
-        .find_map(|line| faces.work.work_anchor_at(&sid, line).expect("查锚点"))
-        .expect("生成完成后应有消息锚点");
+    let anchor_line = {
+        let (_, events) = faces.history.open(&sid).expect("源转录");
+        crate::units::business::transcript::api::Content::of_events(&events)
+            .lines()
+            .map(|line| line.id)
+            .find(|line| {
+                faces
+                    .work
+                    .work_anchor_at(&sid, *line)
+                    .expect("查锚点")
+                    .is_some()
+            })
+            .expect("生成完成后应有消息锚点")
+    };
     let source_ids: Vec<u64> = {
         let (_, events) = faces.history.open(&sid).expect("源转录");
         crate::units::business::transcript::api::Content::of_events(&events)

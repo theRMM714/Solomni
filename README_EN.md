@@ -36,7 +36,7 @@ Solomni is an **agent runtime environment (AgentOS) that runs on your own machin
 - **Modules are drop-in**: a folder with a valid `module.yaml` under `modules/` appears; remove it and it is gone — no registration, no build, no restart
   (contract in [MODULE_SPEC.md](MODULE_SPEC.md)).
 - **Sessions and history**: one directory per session (`data/session/<session>/`); append-only transcript and replay, context compaction, message anchors and fork,
-  versioned shared area (`work_add` / `work_commit` / `work_push` / `work_ignore`), plus user-facing commit history viewing.
+  versioned shared area (`solomni work` and the product `work_*` tools), plus user-facing commit history viewing.
 - **Shell**: a one-shot `shell` for build / test / scripts (executor, solo and the core proxy for verification). Its grants are fixed: the private sandbox is read-write, base / project toolchains, module dirs and authorized host roots are read-only, and the network follows the session profile (offline never dials out). Call parameters carry no scope knob. For independent-worktree sessions the main copy stays outside the container (publish changes via `work_*`); the shared tree of a shared-worktree session is the writable working tree. Module secrets are never injected.
 - **Three isolation layers**: path checks inside the built-in file tools (shell's boundary is the fence) → every tool process and shell runs behind the gate process (environment allowlist / process tree / timeout or cancel kills the whole tree)
   → platform fences (Windows AppContainer, Linux Landlock, macOS seatbelt); if a mechanism cannot be installed, the capability grade is reported honestly.

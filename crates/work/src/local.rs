@@ -114,6 +114,15 @@ impl LocalBackend {
         }
     }
 
+    /// 目的：产品/测试同时指定单文件上限与根登记目录。
+    pub fn with_max_asset_bytes_and_state(max: u64, state_root: PathBuf) -> Self {
+        LocalBackend {
+            max_asset_bytes: max,
+            op_gate: Mutex::new(()),
+            state_root: Some(state_root),
+        }
+    }
+
     /// 目的：给一组实例按路径排序取跨进程文件锁；同一进程内先过 op_gate。
     fn lock_homes<'a>(
         &'a self,

@@ -1365,11 +1365,7 @@ commands:
       required: true
       desc: 要暂存的路径数组（相对共享区、/ 分隔）
   visibility: user
-  entry: product
-  cli:
-  - session
-  - work
-  - add
+  cli: []
 - name: work_commit
   brief: 把**暂存区**相对会话分支头的差异记成**你的会话分支**上的一条提交，共享区与主线都不变。
   desc: |
@@ -1388,11 +1384,7 @@ commands:
       non_empty: true
       desc: 提交说明（一句话说清这次改了什么）
   visibility: user
-  entry: product
-  cli:
-  - session
-  - work
-  - commit
+  cli: []
 - name: work_push
   brief: 把会话分支的提交逐条重放到当前 main，再快进 main 与会话分支；不产生合并提交，旧分支提交仍保留。
   desc: |
@@ -1415,11 +1407,7 @@ commands:
       type: array
       desc: 明确接受主线内容丢失的冲突路径（正常应为空；用于人工确认过的特殊解决；仍含冲突标记的文件即使列出也会被拒）
   visibility: user
-  entry: product
-  cli:
-  - session
-  - work
-  - push
+  cli: []
 - name: work_ignore
   brief: 读写本次工作的**过滤名单** \`.workignore\`（放在版本库目录里，不进共享区，也不会被提交）。
   desc: |
@@ -1443,11 +1431,7 @@ commands:
       type: array
       desc: 要追加或删掉的规则行（op=add / remove 时必填；一行一条，语法同 .gitignore）
   visibility: user
-  entry: product
-  cli:
-  - session
-  - work
-  - ignore
+  cli: []
 - name: work_status
   brief: 会话工作副本相对「沙箱 / 暂存区 / 会话分支头 / main 头」的四参照状态。
   desc: |
@@ -1467,11 +1451,7 @@ commands:
       type: string
       desc: 看哪个 agent 的沙箱；省略 = 会话名单第一个 agent（会话内调用取本席）
   visibility: user
-  entry: product
-  cli:
-  - session
-  - work
-  - status
+  cli: []
 - name: work_log
   brief: 主线提交历史（新→旧，分页）与当前 head。
   desc: |
@@ -1495,11 +1475,7 @@ commands:
       type: integer
       desc: 只取 id 小于它的提交（翻页：给上一页最早一条的 id）
   visibility: user
-  entry: product
-  cli:
-  - session
-  - work
-  - log
+  cli: []
 - name: work_show
   brief: 一条提交的详情（改动清单、对象大小与媒体提示）；带 path 时给该提交里这个文件的内容预览。
   desc: |
@@ -1523,11 +1499,7 @@ commands:
       type: string
       desc: 只看这条提交里这个文件的内容预览（相对共享区、/ 分隔）；省略 = 提交详情
   visibility: user
-  entry: product
-  cli:
-  - session
-  - work
-  - show
+  cli: []
 - name: work_diff
   brief: 四个范围的文件级差异，文本给统一 diff 行，二进制 / 过大只给元信息。
   desc: |
@@ -1562,11 +1534,7 @@ commands:
       type: integer
       desc: scope=commit 时必填（提交号）
   visibility: user
-  entry: product
-  cli:
-  - session
-  - work
-  - diff
+  cli: []
 - name: work_pull
   brief: 把会话分支的提交逐条重放到当前 main（不发布），移动分支引用与暂存基线，沙箱里没被本地改过的路径快进到重放结果；main 与共享区不动。
   desc: |
@@ -1587,11 +1555,7 @@ commands:
       type: string
       desc: 哪个 agent 的沙箱跟着快进；省略 = 会话名单第一个 agent（会话内调用取本席）
   visibility: user
-  entry: product
-  cli:
-  - session
-  - work
-  - pull
+  cli: []
 - name: work_sync
   brief: 采纳外部工作区改动：把共享区磁盘与主线 head 的差异记成一条 author=external 的主线提交。
   desc: |
@@ -1611,11 +1575,7 @@ commands:
       type: array
       desc: 只采纳这些路径（相对共享区、/ 分隔；文件夹整棵展开）；省略 = 整棵共享树
   visibility: user
-  entry: product
-  cli:
-  - session
-  - work
-  - sync
+  cli: []
 - name: work_restore
   brief: 把点名路径的沙箱内容恢复成会话分支头那一版。
   desc: |
@@ -1639,11 +1599,7 @@ commands:
       required: true
       desc: 要恢复的路径数组（相对共享区、/ 分隔；必须在会话分支里）
   visibility: user
-  entry: product
-  cli:
-  - session
-  - work
-  - restore
+  cli: []
 - name: say
   brief: 发表意见、提方案（讨论阶段的正常发言）。
   desc: 发表意见、提方案（讨论阶段的正常发言）。
@@ -2630,7 +2586,7 @@ internal:
   usage: --probe-shape <模型 id>
   brief: 逐形状实测通道：回放历史 / 工具声明 / 不配对历史（仅内部）
 resources:
-  session: 会话：创建、消息、控制、配置与共享区版本操作
+  session: 会话：创建、消息、控制与配置
   workspace: 工作区：创建、重命名、删除与外部根绑定
   module: 模块：清单、手册、信任、启停、配置与重扫
   tool: 工具：目录、参数声明与执行（内置与模块工具）
@@ -2642,7 +2598,6 @@ resources:
   resident: 常驻服务管理
   system: 系统维护：自检、依赖补齐、存储、构建与安装
   flow: 流程内部编排命令（内部）
-  session work: 共享区版本操作
   module config: 模块配置
   secret recovery: 密钥恢复
   session task: 会话任务与需求

@@ -8,15 +8,8 @@ title: 共享区版本化
 mutation:
   schedule: weekly
   files:
-    - src/units/business/versions/domain/workstore.rs
-    - src/units/business/versions/domain/workstore/merge.rs
-    - src/units/business/versions/domain/workstore/status.rs
-    - src/units/business/versions/service/commit.rs
-    - src/units/business/versions/service/branch_push.rs
-    - src/units/business/versions/service/stage.rs
-    - src/units/business/versions/service/status.rs
-    - src/units/business/versions/service/diff.rs
-    - src/units/business/versions/service/restore.rs
+    - src/units/business/versions/service.rs
+    - src/units/business/versions/domain/types.rs
 cases:
   - id: cargo/tests::workspace::gate
     tier: T1
@@ -26,4 +19,4 @@ cases:
     note: 过滤名单的读改写（work_ignore）与「规则只管发现」
   - id: cargo/tests::workspace::work
     tier: T1
-    note: 会话分支 / 暂存 / 暂存提交 / 逐提交 rebase 推送与冲突手解 / 拉取重放不发布 / 状态四参照 / 差异四范围 / 外部采纳解阻 / 按路径恢复 / 共享工作树自动提交 / 旧提交保留
+    note: 真实文件系统上的暂存 / 提交 / 推送与冲突暂停续做 / 拉取重放不发布 / 状态与差异 / 外部采纳 / 恢复 / 共享工作树自动提交 / 锚点与 fork

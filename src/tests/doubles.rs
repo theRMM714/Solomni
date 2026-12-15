@@ -30,8 +30,6 @@ use crate::units::business::runtime::service::Core;
 use crate::units::business::session_model::api::{HistoryView, SessionMeta};
 use crate::units::business::tools::ports::SystoolsSource;
 use crate::units::business::tools::ports::{FileRead, SysIo};
-use crate::units::business::versions::domain::asset::{AssetScanner, FileVersion};
-use crate::units::business::versions::ports::WorkStore;
 use crate::units::business::workspace::ports::WorkspaceStore;
 use crate::units::pure::registry_model::api::ModelEntry;
 use crate::units::pure::registry_model::api::Provider;
@@ -41,7 +39,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-mod assembly;
+pub(crate) mod assembly;
 mod chat;
 mod fixtures;
 mod history;

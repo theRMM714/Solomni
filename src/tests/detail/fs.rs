@@ -848,50 +848,6 @@ fn fs_workspace_prepare_seeds_workignore_once() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// 目的：按规则剪枝，`list` 仍列全部——内容面只差"发现"这一步，语义只有一份。
-#[test]
-fn fs_work_store_lists_visible_files_by_rules() {
-    let root = scratch("fs-list-visible");
-    let shared = root.join("work");
-    for rel in [
-        "README.md",
-        "src/main.rs",
-        "node_modules/pkg/index.js",
-        "build/out.o",
-        ".git/config",
-    ] {
-        let p = shared.join(rel);
-        std::fs::create_dir_all(p.parent().expect("父目录")).expect("造目录");
-        std::fs::write(&p, rel).expect("造文件");
-    }
-
-    let store = FsWorkStore::new();
-    assert_eq!(
-        store.list(&shared).expect("列全部"),
-        vec![
-            ".git/config".to_string(),
-            "README.md".to_string(),
-            "build/out.o".to_string(),
-            "node_modules/pkg/index.js".to_string(),
-            "src/main.rs".to_string(),
-        ],
-        "不过滤时列全，排序稳定"
-    );
-    assert_eq!(
-        store
-            .list_visible(&shared, Some("node_modules\n.git\nbuild/\n"))
-            .expect("按规则列"),
-        vec!["README.md".to_string(), "src/main.rs".to_string()],
-        "被忽略目录整棵剪掉"
-    );
-    assert_eq!(
-        store.list_visible(&shared, None).expect("无规则"),
-        store.list(&shared).expect("列全部"),
-        "None 与不过滤等价"
-    );
-    let _ = std::fs::remove_dir_all(&root);
-}
-
 /// 目的：首次绑定外部工作区时只导入**算内容**的文件；显式点名的路径不受规则限制（同 `git add -f`）。
 #[test]
 fn work_import_root_respects_workignore_and_still_takes_explicit_paths() {
@@ -924,9 +880,13 @@ fn work_import_root_respects_workignore_and_still_takes_explicit_paths() {
         .expect("建会话树");
     let places: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync> =
         Arc::new(crate::units::business::workspace::service::WorkspaceService::new(dirs));
+    let work = solomni_work::WorkService::with_backend(Arc::new(
+        solomni_work::LocalBackend::with_state_root(root.join("work-state")),
+    ));
     let ws = crate::units::business::versions::service::VersionService::new(
         places,
-        Arc::new(FsWorkStore::new()),
+        work,
+        Arc::new(crate::units::business::versions::detail::FsWorkAux::new()),
     );
     let import = ws.work_import_root("w", 7).expect("初始导入");
     let mut tree: Vec<String> = import.changes.iter().map(|c| c.path.clone()).collect();

@@ -4,16 +4,15 @@
 //! 联动：由 workspace 的 service.rs 持有（R12）；布局见 docs/session/session-model.md；写盘一律经内核的文件事务。
 
 use crate::kernel::api::fs::{self, Expect};
-use crate::units::business::workbench::api::{
-    AreaUsage, WORKIGNORE, WORKIGNORE_SEED, WorkFiles, WorkRoots, WorkUsage,
-};
+use crate::units::business::workbench::api::{AreaUsage, WorkFiles, WorkRoots, WorkUsage};
 use crate::units::business::workspace::domain::entity::{WorkSnip, WorkspaceTop};
 use crate::units::business::workspace::domain::topology;
 use crate::units::business::workspace::ports::WorkspaceStore;
 use crate::units::pure::layout::api as layout;
+use solomni_work::{LocalBackend, WorkService};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// 每个根最多列这么多条（超出即截断；@ 菜单不需要无限长，也避免大目录拖慢前端）。
@@ -75,12 +74,27 @@ impl FsWorkspace {
         }
     }
 
+    /// 目的：本适配器与版本服务共用的 work 根登记目录（放在产品 data 目录内）。
+    pub fn work_state_dir(&self) -> PathBuf {
+        self.roots
+            .parent()
+            .map(|p| p.join(".work-state"))
+            .unwrap_or_else(|| self.roots.join(".work-state"))
+    }
+
+    fn work_service(&self) -> WorkService {
+        WorkService::with_backend(Arc::new(LocalBackend::with_state_root(
+            self.work_state_dir(),
+        )))
+    }
+
     fn dir(&self, workspace: &str) -> PathBuf {
         self.roots.join(workspace)
     }
 }
 
 /// 锁文件名的稳定摘要：只求同一文本得到同一名字，不承担版本库的内容寻址。
+#[allow(dead_code)]
 fn lock_key(text: &str) -> String {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -89,6 +103,10 @@ fn lock_key(text: &str) -> String {
 }
 
 impl WorkspaceStore for FsWorkspace {
+    fn persistent(&self) -> bool {
+        true
+    }
+
     fn list(&self) -> Result<Vec<WorkspaceTop>, String> {
         let entries = match std::fs::read_dir(&self.roots) {
             Ok(entries) => entries,
@@ -168,15 +186,10 @@ impl WorkspaceStore for FsWorkspace {
         // 不版本化的工作区没有版本库目录，也就没有名单文件——检索面读不到即退回种子（见 tools 的 grep）。
         if store {
             let store_dir = topology::store(&dir);
-            fs::ensure_dir(&store_dir).map_err(|fault| fault.message)?;
-            let rules = store_dir.join(WORKIGNORE);
-            if !rules.exists() {
-                fs::write(None, &rules, WORKIGNORE_SEED.as_bytes(), Expect::Any)
-                    .map(|_| ())
-                    .map_err(|fault| {
-                        format!("写过滤规则失败（{}）：{}", rules.display(), fault.message)
-                    })?;
-            }
+            let shared = topology::shared(top, &dir);
+            self.work_service()
+                .init(&store_dir, &shared)
+                .map_err(|e| format!("初始化工作区 work 失败：{e}"))?;
         }
         Ok(())
     }
@@ -212,6 +225,20 @@ impl WorkspaceStore for FsWorkspace {
         for a in agents {
             fs::ensure_dir(&base.join(a))
                 .map_err(|fault| format!("建 agent 沙箱失败：{}", fault.message))?;
+        }
+        let work = self.work_service();
+        let primary = topology::store(&dir);
+        let shared = topology::shared(top, &dir);
+        work.init(&primary, &shared)
+            .map_err(|e| format!("初始化工作区 work 失败：{e}"))?;
+        let upstream = crate::kernel::api::path::slash(&primary);
+        for a in agents {
+            let home = topology::session_work(&dir, tree, a);
+            let sandbox = base.join(a);
+            work.init(&home, &sandbox)
+                .map_err(|e| format!("初始化会话 work 失败：{e}"))?;
+            work.set_upstream(&home, Some(&upstream))
+                .map_err(|e| format!("设置会话 work 上游失败：{e}"))?;
         }
         Ok(())
     }

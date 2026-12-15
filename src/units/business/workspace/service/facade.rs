@@ -52,6 +52,10 @@ impl Workspace for WorkspaceService {
         self.dirs.shared_root(&top)
     }
 
+    fn layout_is_persistent(&self) -> bool {
+        self.dirs.persistent()
+    }
+
     fn list(&self) -> Result<Vec<WorkspaceTop>, String> {
         self.list_workspaces()
     }

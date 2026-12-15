@@ -10,5 +10,5 @@ mod filter;
 mod gate;
 mod identity;
 mod ignore;
-mod support;
+pub(crate) mod support;
 mod work;

@@ -714,7 +714,8 @@ pub(crate) fn plan_review_carries_the_core_advice() {
 
 #[test]
 pub(crate) fn work_upload_conflict_and_safe_name() {
-    let mut core = core_with(vec![module_of("a")], gw(BTreeMap::new(), vec!["[]".into()]));
+    let mut core =
+        core_with_gateway_fs(vec![module_of("a")], gw(BTreeMap::new(), vec!["[]".into()]));
     let sid = core.create_work(work("up", SINGLE, &["a"])).unwrap().sid;
     assert!(core.work_upload(&sid, "x.txt", b"hello", false).unwrap());
     assert!(

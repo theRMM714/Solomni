@@ -65,6 +65,10 @@
   },
   "exceptions": [
     {
+      "path": "crates/*/README.md",
+      "reason": "独立 crate 的说明文档（不属产品文档类型）"
+    },
+    {
       "path": "AGENTS.md",
       "reason": "agent 指令文件，允许散文"
     },

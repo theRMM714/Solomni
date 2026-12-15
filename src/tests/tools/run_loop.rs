@@ -734,14 +734,12 @@ pub(crate) fn service_ops_are_scoped_to_the_agent_module_face() {
 pub(crate) fn read_in_the_same_batch_does_not_authorize_write() {
     use crate::units::business::llm::api::ToolCall;
     let io = Arc::new(InMemorySysIo::new());
-    io.seed(&["w", "a", "base.md"], "base\n");
-    let path = abs(&["w", "a", "base.md"]);
-    let ws = test_workspace_store(
-        Arc::new(InMemoryWorkspace::new()),
-        Arc::new(InMemoryWorkStore::new()),
-    );
-    ws.ensure_layout("w", &["a".to_string()]).unwrap();
-    ws.work_commit_user("w", "base.md", b"base\n", 1, 0)
+    let rw = crate::tests::workspace::support::real_work("runloop-read-auth", &["a"]);
+    let path = rw.sandbox("a").join("base.md");
+    io.seed(&[path.to_string_lossy().as_ref()], "base\n");
+    rw.write("a", "base.md", "base\n");
+    rw.versions
+        .work_commit_user("w", "base.md", b"base\n", 1, 0)
         .unwrap();
     let write = || ToolCall {
         id: "write".to_string(),
@@ -771,8 +769,8 @@ pub(crate) fn read_in_the_same_batch_does_not_authorize_write() {
         let mut sb = t.face.bench.clone();
         sb.work_name = "w".to_string();
         sb.session = "w".to_string();
-        sb.shared = abs(&["w", "work"]);
-        sb.private = abs(&["w", "a"]);
+        sb.shared = rw.shared.clone();
+        sb.private = rw.sandbox("a");
         t.face.bench = sb.clone();
         t.face.fence = crate::units::business::tools::api::plan_for_session(
             &sb,

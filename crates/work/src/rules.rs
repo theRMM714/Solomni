@@ -9,8 +9,9 @@ pub const WORKIGNORE: &str = ".workignore";
 
 /// 目的：初始规则：版本库元数据、依赖缓存与 clone scratch；.work 自身永远不算内容。
 pub const WORKIGNORE_SEED: &str = "\
-# 工作区内容过滤：本文件决定哪些路径不算工作区内容（初始导入、未跟踪清单与提交展开都按它）。
-# 语法同 .gitignore：一行一条规则；# 开头是注释；! 开头表示放行；/ 开头锚定根；dir/ 只匹配目录。
+# 工作区内容过滤：本文件决定哪些路径不算工作区内容（初始导入、未跟踪清单、提交展开与 grep 都按它）。
+# 语法同 .gitignore：一行一条规则；# 开头是注释；! 开头表示放行；/ 开头锚定工作区根；dir/ 只匹配目录。
+# 由 work_ignore 工具维护；显式点名的单个文件路径不受它限制。
 .work
 .git
 .svn

@@ -69,6 +69,17 @@ pub struct Op {
     pub json: Option<String>,
 }
 
+impl Op {
+    /// 目的：CLI 入口类别的名字（"product" / "standalone"）；非 CLI 命令为空。
+    #[allow(dead_code)]
+    pub fn entry_name(&self) -> Option<&'static str> {
+        self.entry.map(|e| match e {
+            Entry::Product => "product",
+            Entry::Standalone => "standalone",
+        })
+    }
+}
+
 /// 目的：整本书：命令与动作**同一种形状**，按声明顺序排。
 #[derive(Debug, Clone, Default)]
 pub struct OpBook {

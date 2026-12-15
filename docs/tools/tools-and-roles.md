@@ -116,7 +116,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 - **开放配置**：`settings.yaml` 的 `open_commands` 接受精确 id、前缀 `*` 或全量 `*`；缺省/空数组 = 全部关闭。登记处、密钥、版本与系统维护等动作默认不开放给 Agent，显式配置后才进入工具面；`api_key` 不进目录、不进审计。
 - **结果形态**：`CommandResult` 保留 `Done(payload)` / `Advanced(事件头)` / `Replayed(events)`；审计分账（呈现侧进运行日志，模型侧进可回放转录工具行）。
 - **登记处与密钥动作**：`upsert_provider` / `remove_provider` / `discover_models` / `upsert_model` / `remove_model` / `set_core_model` / `probe_model_tools` / `probe_request_shape` / `upsert_agent` / `remove_agent` / `set_settings` 等与设置类动作在统一命令目录里，默认不开放给 Agent；`api_key` 只进登记处。
-- **版本工具**：用户经 `session work <动作>`（`work_add` / `work_commit` / `work_push` / `work_ignore` / `work_status` / `work_log` / `work_show` / `work_diff` / `work_pull` / `work_sync` / `work_restore`）；Agent 是否可见由 `open_commands` 决定，版本工具的处理器由工作台策略按会话的工作树类型与能力组挂载；共享工作树会话没有独立工作树的版本入口，调用会如实拒绝。
+- **版本工具**：版本控制一级资源是独立 `solomni work`（`init` / `set-upstream` / `status` / `add` / `commit` / `push` / `pull` / `log` / `show` / `diff` / `restore` / `ignore` / `sync`）；产品内的 `work_add` / `work_commit` / `work_push` / `work_ignore` / `work_status` / `work_log` / `work_show` / `work_diff` / `work_pull` / `work_sync` / `work_restore` 只作为工具与内部动作存在，Agent 是否可见由 `open_commands` 决定，处理器由工作台策略按工作树类型与能力组挂载；共享工作树会话没有独立工作树的版本入口，调用会如实拒绝。
 - **guest 诊断 / 请求记录 / 工具面解释 / 常驻服务控制 / 模块配置 / 隐秘字段**：都是同一目录里的命令；默认不开放给 Agent，显式开放后与人的语义相同。`guest_diagnose` 只读诊断虚拟机档 guest；`prompt_history` 读最近真实请求结构；`explain_tools` 重算工具面报告；`control_resident` 管理常驻服务生命周期。
 - **模块工具与常驻服务操作**：静态模块工具与已就绪服务操作进入同一目录（id = `module.<模块id>.<工具名>` / `module.<模块id>.<服务>.<操作>`）；人经 `solomni tool run <id>` 或 Web 命令接口调用，Agent 经开放配置与工具面调用，共用 `ToolExec` 与围栏。
 - **读取与视图**：会话列表 / 配置 / 文件清单 / 历史仍是读接口，事实只有事件台一条来路；命令目录只承载行为契约。
@@ -168,7 +168,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
   - 规矩只在提示词册的 `path_rules` 里说一次（见 [prompts.md](../prompt/prompts.md)）。
   - 虚拟机档的 guest 写法由核心在**寻址前**译回宿主路径（`kernel::ports::PathCodec`），再过下面的允许根校验。
   - **翻译不改变安全边界**：越界、`..`、相对路径照样拒；拒绝时按本环境写法列出允许的根。
-  - 两档同一口径：版本化工作区的共享主副本对 agent 只读，发布到共享区走 `work_add` 暂存 + `work_commit`（记进会话分支）+ `work_push`；plain 工作区共享区就是可写工作树、内置文件工具直写（过写归属）；虚拟机档只是把同一个范围翻成 guest 写法再交给 guest helper。
+  - 两档同一口径：版本化工作区的共享主副本对 agent 只读，发布到共享区走 `work_add` 暂存 + `work_commit`（记进会话 work）+ `work_push`；plain 工作区共享区就是可写工作树、内置文件工具直写（过写归属）；虚拟机档只是把同一个范围翻成 guest 写法再交给 guest helper。
 
 | 占位符 | 运行时替换为 | 可达范围 |
 | --- | --- | --- |
@@ -190,7 +190,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 - **编码**：内置 `read` / `write` 读严格 UTF-8（非法字节按替换字符呈现并如实标注——**本程序不猜编码**），写一律 UTF-8（`src/units/business/tools/detail/sys_io.rs`）；
 - 所有 `work_*` 工具（`work_add` / `work_commit` / `work_push` / `work_ignore`）按**字节**处理，图片、视频与其它二进制不走 UTF-8 假设。
 - 内容按块流式读写、不整份进上下文；单文件有上限（`MAX_ASSET_BYTES`，见 [workspace](../workspace/README.md)），超限提交 / 上传整次拒绝。
-- **二进制内容由模块工具或用户投喂产出**，内置 `write` 不是二进制通道；产出后先用 `work_add` 暂存、再用 `work_commit` 记进会话分支并 `work_push` 发布。
+- **二进制内容由模块工具或用户投喂产出**，内置 `write` 不是二进制通道；产出后先用 `work_add` 暂存、再用 `work_commit` 记进会话 work 并 `work_push` 发布。
 - **用户也能引用**：
   - 输入框里用 `@` 挑文件：`@work:相对路径` / `@sandbox:<agent>/相对路径`（**给人用**）。
   - 核心按**本环境的写法**渲染成绝对路径之后才进转录与上下文：本机档 = 宿主真实路径；虚拟机档 = guest 写法（同一座路径桥，模块工具在 guest 里直接能用）。
@@ -253,19 +253,19 @@ prompts/
 
 - 主副本 `work/` 对 agent 只读，agent 只写自己的沙箱（工作副本）。
 - 消息类动作 `fork_session`（`session_id` + `line`）从某条消息的消息锚点 fork 新会话：复制消息前缀与会话配置；有独立工作树时建新分支、检出快照并复制暂存区，无工作树时只复制前缀与状态；只支持顶层单 agent 会话。
-- 版本工具分两组，**在工作台策略里按能力组决定是否挂处理器**，Agent 是否可见再由 `open_commands` 决定：**写版本组**（需 `shared-write`）`work_add`（暂存）、`work_commit`（提交会话分支）、`work_push`（逐提交 rebase 到主线并发布）、`work_ignore`（维护过滤名单）、`work_pull`（重放到最新主线，不发布）、`work_sync`（采纳外部改动成 author=external 主线提交）、`work_restore`（按路径丢弃工作副本未提交改动）；**只读版本组** `work_status`（四参照状态）、`work_log`（主线历史）、`work_show`（提交详情 / 文件预览）、`work_diff`（working / staged / branch / commit 四范围差异）。人的写版本动作在整棵工作树生成中拒绝。
+- 版本工具分两组，**在工作台策略里按能力组决定是否挂处理器**，Agent 是否可见再由 `open_commands` 决定：**写版本组**（需 `shared-write`）`work_add`（暂存）、`work_commit`（提交会话 work）、`work_push`（逐提交 rebase 到主线并发布）、`work_ignore`（维护过滤名单）、`work_pull`（把上游重放到会话 work，不发布）、`work_sync`（采纳外部改动成 author=external 主线提交）、`work_restore`（按路径丢弃工作副本未提交改动）；**只读版本组** `work_status`（本地/暂存/工作树/上游状态）、`work_log`（主 work 与会话 work 历史聚合）、`work_show`（提交详情 / 文件预览）、`work_diff`（working / staged / branch / commit 四范围差异）。人的写版本动作在整棵工作树生成中拒绝。
 - **`work_clone` 不是版本化工具**：它是内置快照工具（与 `read` / `write` 同一信任边界，宿主侧批量 IO），把共享工作树**忠实拷贝**（含 `node_modules` / `target` / `.venv` 等未跟踪依赖，读源不应用 `.workignore`）进私有沙箱 `.clone/<label>`，供 `shell` 就地跑测试——**不产生提交 / 基线 / refs**，共享区零改动。它是否进入 Agent 工具面同样由 `open_commands` 决定（`plain` 档没有独立沙箱时没有可用的副本语义）。
 - 克隆前按源树大小预检磁盘：克隆后须至少保留 **15%** 余量，不足整次拒绝并提示用 `paths` 收窄；同卷支持写时复制（Linux `FICLONE` / macOS `clonefile` / Windows ReFS `FSCTL_DUPLICATE_EXTENTS_TO_FILE`）时走 CoW 快路径，否则回退全量拷贝（`crates/kernel/src/kernel/detail/cow.rs`）。`action=clean` 永久删除指定副本（**不进 GC、不可找回**）。`.clone` 已进 `.workignore` 种子，不污染 `work_add` / `work_commit`（细则见 [workspace](../workspace/README.md)）。
-- 冲突按文件级三方比较判定，**整次暂停并逐条点名**，不做自动合并；`work_push` 逐提交重放时冲突：main 与会话分支都不动，工作副本写冲突标记（main / base / session），`.clone/.conflicts/<session>/` 保存 base / main / mine 原始副本。执行席把最终结果写进工作副本、只对冲突路径用 `work_add` 暂存，再 `work_push` 继续；续推校验不丢主线相对 base 的改动（确需放弃走显式 `accept_main_loss`）。通过校验后直接快进主线。解决期间 main 再前进时只看冲突文件：冲突文件未被主线改动就携带已暂存的手解从新主线头自动重放整条分支链（更早的提交与新主线冲突时照常暂停，手解按原始提交号携带到重放到达）；冲突文件被主线改动才作废手解，回执点名主线改动路径与受影响的冲突文件并提示重新推送。
+- 冲突按文件级三方比较判定，**整次暂停并逐条点名**，不做自动合并；`work_push` / `work_pull` 逐提交重放时冲突：上游与会话头都不动，工作副本写冲突标记（`<<<<<<< local` / `=======` / `>>>>>>> upstream`），crate 的重放状态文件（`crates/work/src/local.rs`） 保留剩余提交与冲突树。执行席把最终结果写进工作副本、只对冲突路径用 `work_add` 暂存，再重新 `work_push` / `work_pull` 继续；冲突期间禁止 `work_commit` / `work_sync` / `work_restore`，上游在解决期间变化会拒绝继续。
 - 文本、图片、视频与其它二进制都按字节处理；提交详情与文件预览给 hash、大小与扩展名媒体类型提示，文本预览最多 16 KiB；单文件超过 64 MiB 时提交 / 上传明确拒绝。
 - 用户投喂是同一条提交路径里的**权威提交**（作者 = user）。
-- 用户在 Web 会话状态栏看提交历史、提交详情与文本预览（走动作面 `work_log` / `work_show`），终端里 `solomni session work log --session_id <sid>` 同一条路；旧的共享区回滚入口已移除，历史回退由消息 fork 取代。
+- 用户在 Web 会话状态栏看提交历史、提交详情与文本预览（走动作面 `work_log` / `work_show`），终端里用独立 `solomni work log` / `show` 查看当前 work（或 `--home` 指定实例）；旧的共享区回滚入口已移除，历史回退由消息 fork 取代。
 
 - 执行类系统工具 `shell` 是否可用由 `open_commands` 决定：授予固定（私有沙箱 rw、模块目录与基础 / 项目工具链 ro，网络按会话档位）；Windows 上按"会话租约 + agent"派生容器身份（与模块工具同一口径），可达范围由 ACE 与模块数据能力表达。
 - 工具面由开放配置投影：声明面与放行面同源同值（进请求体的声明槽与恒定工具块、执行校验读同一份 id）；`Loop.deny` / `Loop.ask` 仍在执行前按段判定；越权调用如实拒绝并落工具行，回执写明当前段 / 参与者位与这一刻能调的 id；悬空引用由装配期 `loop_check::problems()` 挡下。
 - 核心操作与执行席回报都从**工具参数**取载荷。
 - 代理会话复用**通用成员循环**（没有「代理专用」分支）；工具动作经队列桥回核心线程执行。
-- 呈现面：Web 建工作向导含代理形态，会话状态栏显示上下文用量与共享区提交；上下文卡片的累计行读 meta 的 `usage_totals`；「过期内容换成占位符」与保底在创建向导与会话配置里设（动作 `set_context_freshness`），约定文档名单同在两处（创建走 `create_session` 的 `context_docs`、改走 `set_context_docs`）；CLI 有 `resident` / `secret` 入口，版本工具经 `solomni session work <动作>`。链的流程见 [task-chain.md](../collab/task-chain.md)。
+- 呈现面：Web 建工作向导含代理形态，会话状态栏显示上下文用量与共享区提交；上下文卡片的累计行读 meta 的 `usage_totals`；「过期内容换成占位符」与保底在创建向导与会话配置里设（动作 `set_context_freshness`），约定文档名单同在两处（创建走 `create_session` 的 `context_docs`、改走 `set_context_docs`）；CLI 有 `resident` / `secret` 入口，版本资源经独立 `solomni work <动作>`。链的流程见 [task-chain.md](../collab/task-chain.md)。
 
 ## 十二、联动
 

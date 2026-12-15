@@ -3,9 +3,7 @@
 //! 不管：用例实现（在 `service/`）；三方比较与提交记录的纯规则（在 `domain/`）；落盘机制（在 `detail/`）；目录在哪（问 `workspace`）。
 //! 联动：实现见 `service.rs`；`tools` / `turn` / `work` 经本面取版本化。
 
-pub use crate::units::business::versions::domain::asset::{
-    MAX_ASSET_BYTES, VERSION_TEXT_LIMIT, media_hint,
-};
+pub use solomni_work::api::MAX_ASSET_BYTES;
 
 pub use crate::units::business::workbench::api::VersionRef;
 
@@ -19,7 +17,7 @@ pub use crate::units::business::versions::domain::work_tools::{
 };
 
 #[allow(unused_imports)]
-pub use crate::units::business::versions::domain::workstore::{
+pub use crate::units::business::versions::domain::types::{
     AddReport, Change, ChangeKind, CommitReport, CommitRequest, CommitSummary, DiffEntry,
     DiffReport, DiffRequest, DiffScope, PullReport, PullRequest, PushReport, PushRequest,
     RebaseView, RestoreReport, SyncReport, WorkStatus,
