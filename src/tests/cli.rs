@@ -442,9 +442,9 @@ fn catalog_drives_help_completion_and_suggestions() {
     assert!(!help.contains("--probe-tools"), "内部旗语默认不列");
     assert!(cli::catalog::help_text(true).contains("--probe-tools"));
 
-    let single = cli::catalog::detail("session single").expect("单条说明");
+    let single = cli::catalog::detail("session create").expect("单条说明");
     assert!(
-        single.contains("solomni session single"),
+        single.contains("solomni session create"),
         "写法由声明派生：{single}"
     );
     assert!(cli::catalog::detail("help").is_some(), "本地命令也认");

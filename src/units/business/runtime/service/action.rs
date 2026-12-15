@@ -766,6 +766,15 @@ impl CommandOps for Handle {
                 None => Err(format!("未知动作：{}", id)),
                 Some(schema) => {
                     let mut args = call.args;
+                    if id == "create_session"
+                        && let Some(mode) = args.get("mode").and_then(|v| v.as_str())
+                        && args
+                            .get("kind")
+                            .and_then(|v| v.as_str())
+                            .is_none_or(|k| k.trim().is_empty())
+                    {
+                        args["kind"] = serde_json::json!(mode);
+                    }
                     // `compact` 在册子里是**压缩回合的模型工具**（必填 summary）；用户动作只带信封里的
                     // session_id，不能拿工具参数来校验动作。授权按调用者身份，不按这张表的字段。
                     let checked = if id == "compact" {
