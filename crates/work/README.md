@@ -19,7 +19,7 @@ upstream: "C:/workspace/.work"   # 可选；本地后端为上游 .work 目录
 ```
 
 默认 `solomni work init` 在当前目录建 `.work`、根为当前目录；也可用 `--home` / `--root` 分离。  
-同一可写根只允许一个 work 实例占用（根登记目录可由 `SOLOMNI_WORK_STATE` 指定）。
+同一可写根只允许一个 work 实例占用（根登记目录可由 `SOLOMNI_WORK_STATE` 或 `LocalBackend::with_state_root` 指定；产品用后者把登记收在项目内）。
 
 ## 独立 CLI
 

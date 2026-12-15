@@ -78,6 +78,8 @@ struct ReplayOutcome {
 pub struct LocalBackend {
     max_asset_bytes: u64,
     op_gate: Mutex<()>,
+    /// 目的：跨进程根占用登记目录；None = 用户状态目录（CLI 默认），产品可注入项目内目录。
+    state_root: Option<PathBuf>,
 }
 
 impl Default for LocalBackend {
@@ -91,6 +93,7 @@ impl LocalBackend {
         LocalBackend {
             max_asset_bytes: MAX_ASSET_BYTES,
             op_gate: Mutex::new(()),
+            state_root: None,
         }
     }
 
@@ -98,6 +101,16 @@ impl LocalBackend {
         LocalBackend {
             max_asset_bytes: max,
             op_gate: Mutex::new(()),
+            state_root: None,
+        }
+    }
+
+    /// 目的：把根占用登记固定到调用方指定的目录（产品把运行状态收在项目内时用）。
+    pub fn with_state_root(state_root: PathBuf) -> Self {
+        LocalBackend {
+            max_asset_bytes: MAX_ASSET_BYTES,
+            op_gate: Mutex::new(()),
+            state_root: Some(state_root),
         }
     }
 
@@ -787,14 +800,14 @@ impl LocalBackend {
         }
     }
 
-    fn load_messages(home: &Path) -> Result<WorkMeta, String> {
+    fn load_messages(home: &Path, state: Option<&Path>) -> Result<WorkMeta, String> {
         let home = absolute(home)?;
         let meta = Self::read_meta(&home)?;
         let root = PathBuf::from(&meta.root);
         if !root.is_dir() {
             return Err(format!("本分支根目录不存在：{}", meta.root));
         }
-        claim_root(&root, &home)?;
+        claim_root(&root, &home, state)?;
         Ok(meta)
     }
 }
@@ -833,7 +846,7 @@ impl LocalBackend {
         need_upstream: bool,
     ) -> Result<(Ctx, std::sync::MutexGuard<'_, ()>, Vec<fs::File>), String> {
         let home = absolute(home)?;
-        let meta = Self::load_messages(&home)?;
+        let meta = Self::load_messages(&home, self.state_root.as_deref())?;
         let root = Self::root_of(&meta);
         let mut homes = vec![home.clone()];
         let mut up_home = None;
@@ -885,13 +898,13 @@ impl Backend for LocalBackend {
                     home.display()
                 ));
             }
-            claim_root(&root, &home)?;
+            claim_root(&root, &home, self.state_root.as_deref())?;
             drop(gate);
             return Ok(meta);
         }
         fs::create_dir_all(home.join(OBJECTS)).map_err(|e| format!("建对象目录失败：{}", e))?;
         fs::create_dir_all(home.join(COMMITS)).map_err(|e| format!("建提交目录失败：{}", e))?;
-        claim_root(&root, &home)?;
+        claim_root(&root, &home, self.state_root.as_deref())?;
         let seed = home.join(WORKIGNORE);
         if !seed.exists() {
             fs::write(&seed, WORKIGNORE_SEED)
@@ -913,15 +926,15 @@ impl Backend for LocalBackend {
 
     fn load(&self, home: &Path) -> Result<WorkMeta, String> {
         let home = absolute(home)?;
-        let meta = Self::load_messages(&home)?;
+        let meta = Self::load_messages(&home, self.state_root.as_deref())?;
         let root = Self::root_of(&meta);
-        claim_root(&root, &home)?;
+        claim_root(&root, &home, self.state_root.as_deref())?;
         Ok(meta)
     }
 
     fn set_upstream(&self, home: &Path, upstream: Option<&str>) -> Result<WorkMeta, String> {
         let home = absolute(home)?;
-        let _meta = Self::load_messages(&home)?;
+        let _meta = Self::load_messages(&home, self.state_root.as_deref())?;
         let (_gate, _files) = self.lock_homes(std::slice::from_ref(&home))?;
         let mut meta = Self::read_meta(&home)?;
         meta.upstream = match upstream {
@@ -936,7 +949,7 @@ impl Backend for LocalBackend {
                 if !up_root.is_dir() {
                     return Err(format!("上游根目录不存在：{}", up_meta.root));
                 }
-                claim_root(&up_root, &resolved)?;
+                claim_root(&up_root, &resolved, self.state_root.as_deref())?;
                 Some(slash(&resolved))
             }
         };
@@ -1305,7 +1318,7 @@ impl Backend for LocalBackend {
     ) -> Result<(), String> {
         let source = absolute(source_home)?;
         let dest = absolute(dest_home)?;
-        Self::load_messages(&source)?;
+        Self::load_messages(&source, self.state_root.as_deref())?;
         let c = Self::read_commit(&source, commit)?
             .ok_or_else(|| format!("源 work 没有提交点 {commit}"))?;
         self.init(&dest, dest_root)?;
@@ -1933,7 +1946,7 @@ impl Backend for LocalBackend {
 
     fn ignore(&self, home: &Path, op: &str, patterns: &[String]) -> Result<IgnoreReport, String> {
         let home = absolute(home)?;
-        let meta = Self::load_messages(&home)?;
+        let meta = Self::load_messages(&home, self.state_root.as_deref())?;
         let (_gate, _files) = self.lock_homes(std::slice::from_ref(&home))?;
         let root = Self::root_of(&meta);
         let path = home.join(WORKIGNORE);
@@ -2001,7 +2014,7 @@ impl Backend for LocalBackend {
 
     fn recover(&self, home: &Path) -> Result<(), String> {
         let home = absolute(home)?;
-        let _meta = Self::load_messages(&home)?;
+        let _meta = Self::load_messages(&home, self.state_root.as_deref())?;
         Ok(())
     }
 }
@@ -2198,10 +2211,10 @@ fn state_root() -> PathBuf {
     std::env::temp_dir().join("solomni-work")
 }
 
-fn claim_root(root: &Path, home: &Path) -> Result<(), String> {
+fn claim_root(root: &Path, home: &Path, configured: Option<&Path>) -> Result<(), String> {
     let root_canon = canonical(root)?;
     let home_canon = canonical(home).unwrap_or_else(|_| home.to_path_buf());
-    let state = state_root();
+    let state = configured.map(Path::to_path_buf).unwrap_or_else(state_root);
     let dir = state.join("roots");
     fs::create_dir_all(&dir).map_err(|e| format!("建 work 根登记目录失败：{e}"))?;
     let _lock = lock_within(
