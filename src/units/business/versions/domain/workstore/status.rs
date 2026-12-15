@@ -5,7 +5,7 @@
 
 use super::*;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// 目的：一个会话工作副本的暂存区：基于哪条工作线头、整棵暂存树（路径 → 内容指纹）。
 /// 约束：基准头变了（推送 / 回退）旧暂存就不再生效，下一次 `work_add` 按当前头重新开始。
@@ -33,7 +33,7 @@ pub struct RebaseState {
     /// 目的：暂停前的会话分支头；分支引用在完成前保持指向它。
     #[serde(default)]
     pub original_head: Option<u64>,
-    /// 目的：暂停时 main 的头；期间 main 前进则该状态失效。
+    /// 目的：暂停时 main 的头；期间 main 前进按冲突文件判——未被主线改动则携带手解从新头重放，被改动才失效。
     #[serde(default)]
     pub main: Option<u64>,
     /// 目的：还要重放的原始提交（从旧到新，包含当前冲突提交）。
@@ -42,6 +42,21 @@ pub struct RebaseState {
     /// 目的：当前提交的冲突路径集合；rebase 期间 `work_add` 只接受这些路径。
     #[serde(default)]
     pub conflicts: BTreeSet<String>,
+    /// 目的：按原始提交号携带的手解（尚未重放到的冲突提交）；当前冲突提交的解决在 Stage 里。
+    #[serde(default)]
+    pub resolutions: BTreeMap<u64, Resolution>,
+}
+
+/// 目的：一条原始冲突提交的手解结果——已解决路径与这些路径的内容指纹（缺路径 = 解决为删除）。
+/// 约束：只含冲突路径的解决内容；重放到达该提交时按它覆盖三方比较，并照跑主线保留校验。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Resolution {
+    /// 目的：显式 `work_add` 点过的已解决路径。
+    #[serde(default)]
+    pub resolved: BTreeSet<String>,
+    /// 目的：已解决路径的内容指纹。
+    #[serde(default)]
+    pub tree: Tree,
 }
 
 /// 目的：消息锚点——不可变的会话工作状态快照：一个工作树提交 + 当时暂存区。

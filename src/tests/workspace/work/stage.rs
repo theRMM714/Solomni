@@ -531,3 +531,204 @@ pub(crate) fn work_push_conflict_rejects_restoring_main_deleted_line() {
         Some(&b"mine\n"[..])
     );
 }
+
+/// 目的：冲突解决期间 main 只改了无关文件——手解不作废，携带解决结果重放到新主线头并快进，主线新内容不被回滚。
+#[test]
+pub(crate) fn work_push_keeps_resolution_when_main_moves_on_unrelated_paths() {
+    let (ws, _dirs, store) = work_ws();
+    ws.ensure_layout("w", &["a".to_string()]).unwrap();
+    let _base = ws.work_commit_user("w", "note.md", b"base", 1, 0).unwrap();
+    let sb = sandbox_of(&ws, "w", "a");
+    let shared = shared_of(&ws, "w");
+    ws.work_add("w", "a", "s", &["note.md".to_string()])
+        .unwrap();
+    store.write_under(&sb, "note.md", b"mine").unwrap();
+    ws.work_add("w", "a", "s", &["note.md".to_string()])
+        .unwrap();
+    ws.work_commit_staged("w", "a", "s", &commit_req(&[], &[], "mine", 2))
+        .unwrap();
+    let main = ws
+        .work_commit_user("w", "note.md", b"theirs", 3, 0)
+        .unwrap();
+    let req =
+        |message: &str, time: i64, line: u64| crate::units::business::versions::api::PushRequest {
+            message: message.to_string(),
+            time,
+            line,
+            accept_main_loss: Vec::new(),
+        };
+    let err = ws
+        .work_push_branch("w", "a", "s", &req("推送", 4, 4))
+        .unwrap_err();
+    assert!(err.contains("note.md"), "{err}");
+    // 手解：双方内容都保留。
+    store.write_under(&sb, "note.md", b"mine\ntheirs").unwrap();
+    ws.work_add("w", "a", "s", &["note.md".to_string()])
+        .unwrap();
+    // 解决期间别的会话推了无关文件：冲突文件本身没被主线碰过。
+    let moved = ws
+        .work_commit_user("w", "other.md", b"other", 5, 0)
+        .unwrap();
+    assert!(moved > main);
+    let pushed = ws
+        .work_push_branch("w", "a", "s", &req("续推", 6, 6))
+        .expect("无关文件推进不应作废手解");
+    assert!(pushed.commit.is_some());
+    assert_eq!(ws.work_head("w").unwrap(), pushed.commit);
+    assert_eq!(
+        store.read_under(&shared, "note.md").unwrap().as_deref(),
+        Some(&b"mine\ntheirs"[..]),
+        "手解结果应原样进入主线"
+    );
+    assert_eq!(
+        store.read_under(&shared, "other.md").unwrap().as_deref(),
+        Some(&b"other"[..]),
+        "主线在解决期间的新内容不能被回滚"
+    );
+    assert!(
+        pushed.changes.iter().all(|c| c.path != "other.md"),
+        "无关文件不是本次推送的改动"
+    );
+    assert!(
+        store
+            .read_under(&sb, ".clone/.conflicts/s/note.md.main")
+            .unwrap()
+            .is_none(),
+        "推送成功后清理冲突现场"
+    );
+}
+
+/// 目的：冲突解决期间 main 改了冲突文件本身——手解作废，回执点名主线改动路径与受影响的冲突文件；重推重新停在冲突。
+#[test]
+pub(crate) fn work_push_invalidates_resolution_when_main_touches_conflict_file() {
+    let (ws, _dirs, store) = work_ws();
+    ws.ensure_layout("w", &["a".to_string()]).unwrap();
+    let _base = ws.work_commit_user("w", "note.md", b"base", 1, 0).unwrap();
+    let sb = sandbox_of(&ws, "w", "a");
+    ws.work_add("w", "a", "s", &["note.md".to_string()])
+        .unwrap();
+    store.write_under(&sb, "note.md", b"mine").unwrap();
+    ws.work_add("w", "a", "s", &["note.md".to_string()])
+        .unwrap();
+    ws.work_commit_staged("w", "a", "s", &commit_req(&[], &[], "mine", 2))
+        .unwrap();
+    ws.work_commit_user("w", "note.md", b"theirs", 3, 0)
+        .unwrap();
+    let req =
+        |message: &str, time: i64, line: u64| crate::units::business::versions::api::PushRequest {
+            message: message.to_string(),
+            time,
+            line,
+            accept_main_loss: Vec::new(),
+        };
+    let err = ws
+        .work_push_branch("w", "a", "s", &req("推送", 4, 4))
+        .unwrap_err();
+    assert!(err.contains("note.md"), "{err}");
+    store.write_under(&sb, "note.md", b"mine\ntheirs").unwrap();
+    ws.work_add("w", "a", "s", &["note.md".to_string()])
+        .unwrap();
+    // 解决期间主线既改了冲突文件，也推了无关文件。
+    ws.work_commit_user("w", "note.md", b"theirs2", 5, 0)
+        .unwrap();
+    let head = ws
+        .work_commit_user("w", "other.md", b"other", 6, 0)
+        .unwrap();
+    let err = ws
+        .work_push_branch("w", "a", "s", &req("续推", 7, 7))
+        .unwrap_err();
+    assert!(err.contains("已前进"), "{err}");
+    assert!(
+        err.contains("note.md"),
+        "回执应点名被主线改动的冲突文件：{err}"
+    );
+    assert!(
+        err.contains("other.md"),
+        "回执应列出主线的无关改动路径：{err}"
+    );
+    assert_eq!(ws.work_head("w").unwrap(), Some(head), "main 不动");
+    // 暂存与冲突态已清空：重新推送会再次停在冲突，而不是带着旧手解硬合。
+    let again = ws
+        .work_push_branch("w", "a", "s", &req("重推", 8, 8))
+        .unwrap_err();
+    assert!(
+        again.contains("note.md") && again.contains("work_add"),
+        "{again}"
+    );
+}
+
+/// 目的：携带手解重放时更早的提交与新主线冲突——照常暂停解决新冲突，原冲突提交的手解按原始提交号携带到重放到达。
+#[test]
+pub(crate) fn work_push_carries_resolution_across_new_conflict_on_replay() {
+    let (ws, _dirs, store) = work_ws();
+    ws.ensure_layout("w", &["a".to_string()]).unwrap();
+    ws.work_commit_user("w", "early.md", b"early-base", 1, 0)
+        .unwrap();
+    ws.work_commit_user("w", "note.md", b"base", 2, 0).unwrap();
+    let sb = sandbox_of(&ws, "w", "a");
+    let shared = shared_of(&ws, "w");
+    ws.work_add(
+        "w",
+        "a",
+        "s",
+        &["early.md".to_string(), "note.md".to_string()],
+    )
+    .unwrap();
+    store.write_under(&sb, "early.md", b"early-mine").unwrap();
+    ws.work_add("w", "a", "s", &["early.md".to_string()])
+        .unwrap();
+    ws.work_commit_staged("w", "a", "s", &commit_req(&[], &[], "一", 3))
+        .unwrap();
+    store.write_under(&sb, "note.md", b"mine").unwrap();
+    ws.work_add("w", "a", "s", &["note.md".to_string()])
+        .unwrap();
+    ws.work_commit_staged("w", "a", "s", &commit_req(&[], &[], "二", 4))
+        .unwrap();
+    ws.work_commit_user("w", "note.md", b"theirs", 5, 0)
+        .unwrap();
+    let req =
+        |message: &str, time: i64, line: u64| crate::units::business::versions::api::PushRequest {
+            message: message.to_string(),
+            time,
+            line,
+            accept_main_loss: Vec::new(),
+        };
+    // 第一次推送停在第二条提交（note.md）。
+    let err = ws
+        .work_push_branch("w", "a", "s", &req("推送", 6, 6))
+        .unwrap_err();
+    assert!(err.contains("note.md"), "{err}");
+    store.write_under(&sb, "note.md", b"mine\ntheirs").unwrap();
+    ws.work_add("w", "a", "s", &["note.md".to_string()])
+        .unwrap();
+    // 解决期间主线改了 early.md：重放时第一条提交现在也冲突。
+    ws.work_commit_user("w", "early.md", b"early-theirs", 7, 0)
+        .unwrap();
+    let err2 = ws
+        .work_push_branch("w", "a", "s", &req("续推", 8, 8))
+        .unwrap_err();
+    assert!(err2.contains("early.md"), "应停在更早提交的新冲突：{err2}");
+    assert!(
+        !err2.contains("已前进"),
+        "冲突文件未被碰过不应整头作废：{err2}"
+    );
+    store
+        .write_under(&sb, "early.md", b"early-mine\nearly-theirs")
+        .unwrap();
+    ws.work_add("w", "a", "s", &["early.md".to_string()])
+        .unwrap();
+    let pushed = ws
+        .work_push_branch("w", "a", "s", &req("再续推", 9, 9))
+        .expect("两处手解都应生效");
+    assert!(pushed.commit.is_some());
+    assert_eq!(
+        store.read_under(&shared, "note.md").unwrap().as_deref(),
+        Some(&b"mine\ntheirs"[..]),
+        "原冲突提交的手解应被携带到重放到达"
+    );
+    assert_eq!(
+        store.read_under(&shared, "early.md").unwrap().as_deref(),
+        Some(&b"early-mine\nearly-theirs"[..]),
+        "新冲突的手解也应生效"
+    );
+}

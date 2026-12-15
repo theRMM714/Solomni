@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::units::business::versions::api::{ChangeKind, PushReport, PushRequest};
-use crate::units::business::versions::domain::workstore::{RebaseState, merge_attempt};
+use crate::units::business::versions::domain::workstore::{RebaseState, Resolution, merge_attempt};
 use crate::units::business::workbench::api::{DiffSign, diff_text};
 
 /// 目的：冲突原始副本所在的沙箱目录（在 `.clone` 现成的忽略区下，不进入版本内容）。
@@ -70,6 +70,45 @@ fn is_conflict_marker_line(line: &str) -> bool {
 
 pub(super) fn has_conflict_markers(text: &str) -> bool {
     text.lines().any(is_conflict_marker_line)
+}
+
+/// 目的：两棵树之间内容指纹不同（含增删）的路径，按字典序。
+fn changed_paths(before: &Tree, after: &Tree) -> Vec<String> {
+    let mut paths: BTreeSet<&String> = BTreeSet::new();
+    paths.extend(before.keys());
+    paths.extend(after.keys());
+    paths
+        .into_iter()
+        .filter(|path| before.get(*path) != after.get(*path))
+        .cloned()
+        .collect()
+}
+
+/// 目的：回执渲染路径清单；超过上限截断并给总数，避免大清单撑爆回执。
+fn render_path_list(paths: &[String]) -> String {
+    const MAX_SHOWN: usize = 10;
+    if paths.len() <= MAX_SHOWN {
+        return paths.join("、");
+    }
+    format!("{} 等共 {} 处", paths[..MAX_SHOWN].join("、"), paths.len())
+}
+
+/// 目的：从暂存区提取手解结果：只保留已解决路径的内容指纹（缺路径 = 解决为删除）。
+fn stage_resolution(stage: &Stage) -> Resolution {
+    let tree = stage
+        .resolved
+        .iter()
+        .filter_map(|path| {
+            stage
+                .tree
+                .get(path)
+                .map(|hash| (path.clone(), hash.clone()))
+        })
+        .collect();
+    Resolution {
+        resolved: stage.resolved.clone(),
+        tree,
+    }
 }
 
 struct RebaseDone {
@@ -276,7 +315,35 @@ impl VersionService {
             .remove_under(sandbox, &conflict_session_dir(session));
     }
 
-    /// 目的：把一条提交重放到新的主线头上；冲突时把会话切到暂停态并返回手解回执。
+    /// 目的：收集会话分支自分叉点以来的提交（从旧到新）；历史与分叉点不一致时报错。
+    fn branch_commits(
+        &self,
+        store: &Path,
+        branch_id: Option<u64>,
+        merge: Option<u64>,
+    ) -> Result<Vec<Commit>, String> {
+        let mut commits = Vec::new();
+        let mut cursor = branch_id;
+        while let Some(id) = cursor {
+            if Some(id) == merge {
+                break;
+            }
+            let commit = self
+                .store
+                .read_commit(store, id)?
+                .ok_or_else(|| format!("会话分支提交 {} 不存在", id))?;
+            cursor = commit.parent;
+            commits.push(commit);
+        }
+        if cursor != merge {
+            return Err("会话分支历史与分叉点不一致".to_string());
+        }
+        commits.reverse();
+        Ok(commits)
+    }
+
+    /// 目的：把提交逐条重放到新的主线头上；冲突时把会话切到暂停态并返回手解回执。
+    /// 约束：手解按原始提交号套用（`resolutions`）；暂停时未重放到的提交的手解随 `RebaseState` 携带。
     #[allow(clippy::too_many_arguments)]
     fn replay_commits(
         &self,
@@ -284,17 +351,14 @@ impl VersionService {
         sandbox: &Path,
         session: &str,
         original_head: Option<u64>,
-        branch_tree: &Tree,
         main_head: Option<u64>,
         mut new_head: Option<u64>,
         commits: &[Commit],
-        first_stage: Option<&Stage>,
+        checkout_base: &Tree,
+        resolutions: &BTreeMap<u64, Resolution>,
         _agent: &str,
         req: &PushRequest,
     ) -> Result<RebaseDone, String> {
-        let checkout_base = first_stage
-            .map(|stage| stage.tree.clone())
-            .unwrap_or_else(|| branch_tree.clone());
         for (index, original) in commits.iter().enumerate() {
             let base = match original.parent {
                 Some(id) => Self::tree_of(self.store.as_ref(), store, id)?,
@@ -305,15 +369,15 @@ impl VersionService {
                 Some(id) => Self::tree_of(self.store.as_ref(), store, id)?,
                 None => Tree::new(),
             };
-            let stage = if index == 0 { first_stage } else { None };
+            let resolution = resolutions.get(&original.id);
             let plan = match plan_merge(&base, &mine, &theirs) {
                 Ok(plan) => plan,
                 Err(conflicts) => {
                     let mut base2 = base.clone();
                     let mut mine2 = mine.clone();
-                    if let Some(stage) = stage {
+                    if let Some(resolution) = resolution {
                         for conflict in &conflicts {
-                            if !stage.resolved.contains(&conflict.path) {
+                            if !resolution.resolved.contains(&conflict.path) {
                                 continue;
                             }
                             self.validate_resolved_conflict(
@@ -321,7 +385,7 @@ impl VersionService {
                                 &conflict.path,
                                 base.get(&conflict.path),
                                 theirs.get(&conflict.path),
-                                stage.tree.get(&conflict.path),
+                                resolution.tree.get(&conflict.path),
                                 &req.accept_main_loss,
                             )?;
                             match theirs.get(&conflict.path) {
@@ -332,7 +396,7 @@ impl VersionService {
                                     base2.remove(&conflict.path);
                                 }
                             }
-                            match stage.tree.get(&conflict.path) {
+                            match resolution.tree.get(&conflict.path) {
                                 Some(hash) => {
                                     mine2.insert(conflict.path.clone(), hash.clone());
                                 }
@@ -346,19 +410,23 @@ impl VersionService {
                         Ok(plan) => plan,
                         Err(remaining) => {
                             let partial = merge_attempt(&base2, &mine2, &theirs).0;
+                            let remaining_ids: Vec<u64> =
+                                commits[index..].iter().map(|commit| commit.id).collect();
+                            let carried: BTreeMap<u64, Resolution> = resolutions
+                                .iter()
+                                .filter(|(id, _)| **id != original.id && remaining_ids.contains(id))
+                                .map(|(id, resolution)| (*id, resolution.clone()))
+                                .collect();
                             let state = RebaseState {
                                 new_head,
                                 original_head,
                                 main: main_head,
-                                remaining: commits[index..]
-                                    .iter()
-                                    .map(|commit| commit.id)
-                                    .collect(),
+                                remaining: remaining_ids,
                                 conflicts: remaining.iter().map(|c| c.path.clone()).collect(),
+                                resolutions: carried,
                             };
-                            let resolved = stage
-                                .filter(|_| index == 0)
-                                .map(|stage| stage.resolved.clone())
+                            let resolved = resolution
+                                .map(|resolution| resolution.resolved.clone())
                                 .unwrap_or_default();
                             self.store.write_stage(
                                 store,
@@ -370,7 +438,7 @@ impl VersionService {
                                     rebase: Some(state),
                                 },
                             )?;
-                            self.fast_forward_sandbox(store, sandbox, &checkout_base, &partial)?;
+                            self.fast_forward_sandbox(store, sandbox, checkout_base, &partial)?;
                             let notes = self.materialize_conflict_artifacts(
                                 store, sandbox, session, &remaining, &base, &mine, &theirs,
                             )?;
@@ -410,7 +478,7 @@ impl VersionService {
         }
         Ok(RebaseDone {
             final_id: new_head.ok_or_else(|| "没有可重放的会话分支提交".to_string())?,
-            checkout_base,
+            checkout_base: checkout_base.clone(),
         })
     }
 
@@ -500,7 +568,50 @@ impl VersionService {
             if branch_id != rebase.original_head {
                 return Err("rebase 冲突期间会话分支头被改动；先清理冲突状态".to_string());
             }
+            // 手解结果：当前冲突提交的在暂存区里，其余按原始提交号携带。
+            let mut resolutions = rebase.resolutions.clone();
+            if let Some(first) = rebase.remaining.first()
+                && !first_stage.resolved.is_empty()
+            {
+                resolutions.insert(*first, stage_resolution(first_stage));
+            }
             if rebase.main != head {
+                let paused_tree = match rebase.main {
+                    Some(id) => Self::tree_of(self.store.as_ref(), &store, id)?,
+                    None => Tree::new(),
+                };
+                let touched: Vec<String> = rebase
+                    .conflicts
+                    .iter()
+                    .filter(|path| paused_tree.get(*path) != main_tree.get(*path))
+                    .cloned()
+                    .collect();
+                if touched.is_empty() {
+                    // 冲突文件未被主线改动：携带手解从当前主线头重放整条分支链，
+                    // 不能接旧前缀续推——那会把主线在解决期间的新内容回滚掉。
+                    let merge = self.merge_base(&store, rebase.original_head, head)?;
+                    let commits = self.branch_commits(&store, rebase.original_head, merge)?;
+                    if commits.is_empty() {
+                        return Err("会话分支历史与分叉点不一致".to_string());
+                    }
+                    let done = self.replay_commits(
+                        &store,
+                        &sandbox,
+                        session,
+                        rebase.original_head,
+                        head,
+                        head,
+                        &commits,
+                        &first_stage.tree,
+                        &resolutions,
+                        agent,
+                        req,
+                    )?;
+                    return self.finish_branch_push(
+                        work, session, &shared, &store, &sandbox, done, &main_tree,
+                    );
+                }
+                // 冲突文件被主线改动：手解可能丢主线新内容，作废并点名改动路径。
                 self.store.write_stage(
                     &store,
                     session,
@@ -512,7 +623,12 @@ impl VersionService {
                     },
                 )?;
                 self.cleanup_conflict_artifacts(&sandbox, session);
-                return Err("main 在冲突解决期间已前进，当前手动解决暂存已失效；请重新 work_push 处理新冲突".to_string());
+                let moved = changed_paths(&paused_tree, &main_tree);
+                return Err(format!(
+                    "main 在冲突解决期间已前进（主线改动：{}）；你的冲突文件被主线改动：{}。当前手动解决暂存已失效，请重新 work_push 处理新冲突",
+                    render_path_list(&moved),
+                    touched.join("、")
+                ));
             }
             let mut commits = Vec::with_capacity(rebase.remaining.len());
             for id in &rebase.remaining {
@@ -530,11 +646,11 @@ impl VersionService {
                 &sandbox,
                 session,
                 rebase.original_head,
-                &branch_tree,
                 head,
                 rebase.new_head,
                 &commits,
-                Some(first_stage),
+                &first_stage.tree,
+                &resolutions,
                 agent,
                 req,
             )?;
@@ -588,23 +704,7 @@ impl VersionService {
             return self
                 .finish_branch_push(work, session, &shared, &store, &sandbox, done, &main_tree);
         }
-        let mut commits = Vec::new();
-        let mut cursor = branch_id;
-        while let Some(id) = cursor {
-            if Some(id) == merge {
-                break;
-            }
-            let commit = self
-                .store
-                .read_commit(&store, id)?
-                .ok_or_else(|| format!("会话分支提交 {} 不存在", id))?;
-            cursor = commit.parent;
-            commits.push(commit);
-        }
-        if cursor != merge {
-            return Err("会话分支历史与分叉点不一致".to_string());
-        }
-        commits.reverse();
+        let commits = self.branch_commits(&store, branch_id, merge)?;
         if commits.is_empty() {
             return Ok(PushReport {
                 commit: None,
@@ -617,11 +717,11 @@ impl VersionService {
             &sandbox,
             session,
             branch_id,
-            &branch_tree,
             head,
             head,
             &commits,
-            None,
+            &branch_tree,
+            &BTreeMap::new(),
             agent,
             req,
         )?;

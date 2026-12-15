@@ -290,7 +290,7 @@ prompts/
 - 会话工具面当前发放四个核心自有工具：`work_add`（暂存）、`work_commit`（提交会话分支）、`work_push`（把会话分支逐提交 rebase 到主线）、`work_ignore`（维护过滤名单）。旧同步 / 状态 / 差异 / 解决 / 回退 / 备份恢复工具与 API 已移除。
 - **`work_clone` 不是版本化工具**：它是内置快照工具（与 `read` / `write` 同一信任边界，宿主侧批量 IO），把共享工作树**忠实拷贝**（含 `node_modules` / `target` / `.venv` 等未跟踪依赖，读源不应用 `.workignore`）进私有沙箱 `.clone/<label>`，供 `shell` 就地跑测试——**不产生提交 / 基线 / refs**，共享区零改动。任何版本化席恒发（不需 `shared-write`，代理也有）；`plain` 档不发（无沙箱，shell 直接见共享区）。
 - 克隆前按源树大小预检磁盘：克隆后须至少保留 **15%** 余量，不足整次拒绝并提示用 `paths` 收窄；同卷支持写时复制（Linux `FICLONE` / macOS `clonefile` / Windows ReFS `FSCTL_DUPLICATE_EXTENTS_TO_FILE`）时走 CoW 快路径，否则回退全量拷贝（`crates/kernel/src/kernel/detail/cow.rs`）。`action=clean` 永久删除指定副本（**不进 GC、不可找回**）。`.clone` 已进 `.workignore` 种子，不污染 `work_add` / `work_commit`（细则见 [workspace](../workspace/README.md)）。
-- 冲突按文件级三方比较判定，**整次暂停并逐条点名**，不做自动合并；`work_push` 逐提交重放时冲突：main 与会话分支都不动，工作副本写冲突标记（main / base / session），`.clone/.conflicts/<session>/` 保存 base / main / mine 原始副本。执行席把最终结果写进工作副本、只对冲突路径用 `work_add` 暂存，再 `work_push` 继续；续推校验不丢主线相对 base 的改动（确需放弃走显式 `accept_main_loss`）。通过校验后直接快进主线；解决期间 main 再前进则当前暂存失效并提示重新推送。
+- 冲突按文件级三方比较判定，**整次暂停并逐条点名**，不做自动合并；`work_push` 逐提交重放时冲突：main 与会话分支都不动，工作副本写冲突标记（main / base / session），`.clone/.conflicts/<session>/` 保存 base / main / mine 原始副本。执行席把最终结果写进工作副本、只对冲突路径用 `work_add` 暂存，再 `work_push` 继续；续推校验不丢主线相对 base 的改动（确需放弃走显式 `accept_main_loss`）。通过校验后直接快进主线。解决期间 main 再前进时只看冲突文件：冲突文件未被主线改动就携带已暂存的手解从新主线头自动重放整条分支链（更早的提交与新主线冲突时照常暂停，手解按原始提交号携带到重放到达）；冲突文件被主线改动才作废手解，回执点名主线改动路径与受影响的冲突文件并提示重新推送。
 - 文本、图片、视频与其它二进制都按字节处理；提交详情与文件预览给 hash、大小与扩展名媒体类型提示，文本预览最多 16 KiB；单文件超过 64 MiB 时提交 / 上传明确拒绝。
 - 用户投喂是同一条提交路径里的**权威提交**（作者 = user）。
 - 用户可在 Web 会话状态栏或 CLI `work` 命令看提交历史、提交详情与文本预览；旧的共享区回滚入口已移除，历史回退由消息 fork 取代；agent 侧仍只拿 `work_*` 工具。
