@@ -266,6 +266,7 @@ http.createServer((req, res) => {
         calls = call('create_session', {
           kind: 'single',
           agents: [{ ref: '代甲' }],
+          sandbox: { policy: 'host', params: {}, pins: {} },
           task: '把这件事做完',
           request_id: 'agency-1',
         });
