@@ -848,7 +848,7 @@ impl Work {
         // 先解析核心通道：没有模型就不建（工作区都还没有，失败什么都不留）。
         registry.core_channel()?;
         let (freshness_on, freshness_keep) = freshness.unwrap_or((false, 80));
-        // 形状取类型表里那一份（含它挂的工具来源与 system 工具）：代理类型只挂 profile 来源。
+        // 形状取类型表里那一份（段、角色、流程）；工具面由开放配置决定。
         let spec = self.flows.decls().spec_of(kind).ok_or_else(|| {
             format!(
                 "会话类型表里没有「{}」这个类型（systools/profiles.yaml）",

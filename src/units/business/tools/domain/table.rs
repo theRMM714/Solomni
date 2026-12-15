@@ -1,6 +1,6 @@
 //! 目的：系统工具总表（`systools/commands.yaml`）——每条工具的名字、说明与参数契约。
 //! 管：`SystemTools`（工具总表 + 名称保留名）与 `problems()` 的名字断言。
-//! 不管：谁拿到哪些工具——来源各自声明（agent / module / loop / workspace / profile），会话只收 id；
+//! 不管：谁拿到哪些工具——开放配置按命令目录投影，会话只收 id；
 //!   授权由权限端口判定。本单元不认识参与者位，也不判断「该发给谁」。
 //! 联动：表由 `detail/yaml_systools.rs` 读入；引擎按 id 取形状与实现。
 
@@ -30,7 +30,7 @@ pub struct SystemTools {
 impl SystemTools {
     /// 目的：总表自身的自洽检查，空 = 一切正常。
     /// 约束：每条都是机械断言（由测试门禁消费，不靠人看）：id 非空、不含空白。
-    ///   能不能被谁调不在这张表里——来源交 id，授权在权限端口。
+    ///   能不能被谁调不在这张表里——开放配置选 id，授权在权限端口。
     pub fn problems(&self) -> Vec<String> {
         let mut out = Vec::new();
         for id in self.tools.keys() {

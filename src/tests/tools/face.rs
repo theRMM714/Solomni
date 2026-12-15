@@ -741,14 +741,14 @@ pub(crate) fn changing_the_declared_mode_takes_effect_on_the_next_generation() {
         notes(&e3)
     );
 }
-/// 目的：共享区版本化的六个工具：有工作区且有 `shared-write` 能力组才发（谁不许调由权限端口判）；
-///   声明在工具总表里（机制段的悬空引用由装配期 `SystemTools::problems()` 与 `src/tests/detail/` 锁死）。
+/// 目的：版本工具都在命令与工具目录里，写版本组保持串行（它们会改共享区或会话分支）。
 #[test]
-pub(crate) fn work_versioning_tools_are_granted_to_the_working_roles_only() {
+pub(crate) fn work_versioning_tools_are_in_the_catalog() {
     use crate::units::business::tools::api::Tools;
     let tools = test_tools_svc();
     let book = tools.book();
-    let ids = [
+    for id in [
+        "work_clone",
         "work_add",
         "work_commit",
         "work_push",
@@ -756,72 +756,13 @@ pub(crate) fn work_versioning_tools_are_granted_to_the_working_roles_only() {
         "work_pull",
         "work_sync",
         "work_restore",
-    ];
-    for id in ids {
+        "work_status",
+        "work_log",
+        "work_show",
+        "work_diff",
+    ] {
         assert!(book.contains_key(id), "{} 必须在工具总表里", id);
     }
-    for id in ["work_status", "work_log", "work_show", "work_diff"] {
-        assert!(book.contains_key(id), "{} 必须在工具总表里", id);
-    }
-    // 发放规则在**策略**里：work_clone 与只读版本组任何版本化席恒发；写版本组只在有 `shared-write` 能力组时交；
-    // 来源只把策略给的名单原样交出来（谁不许调由权限端口判）。
-    use crate::units::business::session_model::api::{SHARED_WRITE, ToolSource, TurnCtx};
-    use crate::units::business::workbench::api::PlanRequest;
-    let work = crate::tests::doubles::test_workspace(Arc::new(
-        crate::tests::doubles::InMemoryWorkspace::new(),
-    ));
-    let policy =
-        crate::units::business::versions::api::versioned_policy(Arc::clone(&work.versions));
-    let bench = crate::tests::doubles::test_sandbox("甲", &[]);
-    let params = serde_json::Value::Null;
-    let abilities = vec![SHARED_WRITE.to_string()];
-    let plan = policy
-        .plan(&PlanRequest {
-            bench: Some(&bench),
-            abilities: &abilities,
-            params: &params,
-        })
-        .expect("版本化策略要给名单");
-    assert_eq!(
-        plan.tools.len(),
-        12,
-        "版本化策略交 work_clone + 只读版本组四 + 写版本组七"
-    );
-    let sources: Vec<Arc<dyn ToolSource>> = vec![Arc::new(
-        crate::units::business::agentloop::api::WorkspaceSource::new(&plan.tools),
-    )];
-    let with_area = TurnCtx {
-        loop_id: None,
-        agent_id: "甲",
-        abilities: &abilities,
-        profile: "collab",
-        workspace: Some("w"),
-    };
-    let (face, used) = crate::units::business::agentloop::api::face_of(&with_area, &sources);
-    assert_eq!(used, vec!["workspace".to_string()], "记下是谁交的 id");
-    for id in ids {
-        assert!(face.contains(&id.to_string()), "有工作区该有 {}", id);
-    }
-    // 有没有工作区由装配期判（没有就根本不问策略），来源只回答「这一份名单在不在」。
-    let none = policy
-        .plan(&PlanRequest {
-            bench: Some(&bench),
-            abilities: &[],
-            params: &params,
-        })
-        .expect("版本化策略对没有共享写能力的席只给 work_clone 与只读版本组");
-    assert_eq!(
-        none.tools,
-        vec![
-            "work_clone".to_string(),
-            "work_status".to_string(),
-            "work_log".to_string(),
-            "work_show".to_string(),
-            "work_diff".to_string(),
-        ],
-        "没有共享区写入能力只发 work_clone 与只读版本组，不发写版本组：{:?}",
-        none.tools
-    );
     // **写版本组才会改共享工作区 / 会话分支**：只读版本组不改任何状态。
     assert!(crate::units::business::versions::api::is_work_tool(
         "work_commit"
@@ -841,18 +782,14 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
     use crate::units::business::agentloop::api::{FaceInput, assemble};
     use crate::units::business::agentloop::engine::decls::tool_decls;
     use crate::units::business::residents::api::NoResidents;
-    use crate::units::business::session_model::api::{
-        SOURCE_AGENT, SOURCE_LOOP, SOURCE_MODULE, SOURCE_WORKSPACE,
-    };
     use crate::units::pure::registry_model::api::{DEFAULT_ABILITIES, ToolMode};
 
     struct Seat {
         label: &'static str,
         loop_id: &'static str,
         role: &'static str,
-        profile: &'static str,
         abilities: Vec<String>,
-        sources: Vec<String>,
+        open: Vec<String>,
         /// 这一席**该有**的 id（先钉住面本身，下面的通道断言才不是在一个假面上成立）。
         expect: &'static [&'static str],
         /// 这一席**不该有**的 id。
@@ -861,12 +798,32 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
     let ids = |list: &[&str]| list.iter().map(|id| id.to_string()).collect::<Vec<_>>();
     let seats = vec![
         Seat {
-            label: "单 agent（standard/solo）",
+            label: "单 agent（开放读写/执行/版本工具）",
             loop_id: "standard",
             role: "solo",
-            profile: "single",
             abilities: ids(&DEFAULT_ABILITIES),
-            sources: ids(&[SOURCE_AGENT, SOURCE_MODULE, SOURCE_WORKSPACE]),
+            open: ids(&[
+                "read",
+                "list",
+                "grep",
+                "write",
+                "edit",
+                "patch",
+                "delete",
+                "shell",
+                "work_clone",
+                "work_add",
+                "work_commit",
+                "work_push",
+                "work_ignore",
+                "work_pull",
+                "work_sync",
+                "work_restore",
+                "work_status",
+                "work_log",
+                "work_show",
+                "work_diff",
+            ]),
             expect: &["read", "patch", "shell", "work_commit"],
             forbid: &["say", "submit_report"],
         },
@@ -874,45 +831,30 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
             label: "讨论参与者（discuss/discussant）",
             loop_id: "discuss",
             role: "discussant",
-            profile: "collab",
-            // 不给 exec：shell 的说明会点名 work_*，那验的就是另一件事了；
-            // 写能力照给——discuss 段的 deny 在装配期把它减掉，正是这一席要证的面。
             abilities: ids(&["fs-read", "fs-write", "shared-write"]),
-            sources: ids(&[SOURCE_AGENT, SOURCE_MODULE, SOURCE_WORKSPACE, SOURCE_LOOP]),
+            open: ids(&["read", "list", "grep", "say", "agree", "leave", "ask"]),
             expect: &["read", "say", "agree", "leave", "ask"],
             forbid: &["write", "edit", "patch", "delete", "shell", "work_commit"],
         },
     ];
 
-    let shapes = test_decls();
     let prompt = test_prompts();
     let book = test_systools().tools;
-    let work = crate::tests::doubles::test_workspace(Arc::new(
-        crate::tests::doubles::InMemoryWorkspace::new(),
-    ));
-    let policy =
-        crate::units::business::versions::api::versioned_policy(Arc::clone(&work.versions));
     let params = serde_json::Value::Null;
 
     for seat in seats {
         let agent = "甲";
         let sb = test_sandbox(agent, &[]);
         let face = assemble(FaceInput {
-            loop_id: seat.loop_id,
             role: seat.role,
-            agent,
             workspace_name: Some(sb.work_name.as_str()),
             abilities: &seat.abilities,
-            open_commands: None,
-            profile: seat.profile,
-            source_ids: &seat.sources,
-            system_tools: &[],
-            loops: Some(shapes.loops()),
+            open_commands: &seat.open,
             modules: &[],
             bench: &sb,
             prompt: &prompt,
             residents: &NoResidents,
-            policy: Some(Arc::clone(&policy)),
+            policy: None,
             workspace_params: &params,
         });
         for id in seat.expect {
@@ -954,9 +896,7 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
             face_mut.modules = face.modules.clone();
             face_mut.with_modules = face.with_modules;
             face_mut.notes = face.notes.clone();
-            face_mut.source_ids = seat.sources.clone();
             face_mut.abilities = seat.abilities.clone();
-            face_mut.profile = seat.profile.to_string();
             let out_of_face = |text: &str| -> Vec<String> {
                 book.keys()
                     .filter(|id| mentions_id(text, id))
@@ -1083,18 +1023,13 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
     use crate::units::business::catalog::modules::api::ModuleManifest;
     use crate::units::business::residents::api::NoResidents;
     use crate::units::business::sandbox::api::GuestOs;
-    use crate::units::business::session_model::api::{
-        MEETING, PROXY, SOURCE_MODULE, SOURCE_WORKSPACE,
-    };
+    use crate::units::business::session_model::api::{MEETING, PROXY};
     use crate::units::pure::registry_model::api::{DEFAULT_ABILITIES, ToolMode};
 
     struct Seat {
         label: String,
-        kind: String,
         loop_id: String,
         role: String,
-        sources: Vec<String>,
-        system_tools: Vec<String>,
         /// 这个类型是不是"整块交给核心代理"（身份用参与者提示词段，不用 agent 身份）。
         seat_system: bool,
     }
@@ -1119,11 +1054,8 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
         for (loop_id, role) in phases {
             seats.push(Seat {
                 label: format!("{}/{}", loop_id, role),
-                kind: kind.to_string(),
                 loop_id,
                 role,
-                sources: spec.sources.clone(),
-                system_tools: spec.system_tools.clone(),
                 seat_system: spec.auto,
             });
         }
@@ -1156,16 +1088,13 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
     let plain = crate::units::business::versions::api::shared_policy(Arc::clone(&work.versions));
     let abilities: Vec<String> = DEFAULT_ABILITIES.iter().map(|s| s.to_string()).collect();
     let params = serde_json::Value::Null;
+    let open = vec!["*".to_string()];
     let mut cells = 0usize;
 
     for seat in &seats {
-        let has_module_source = seat.sources.iter().any(|s| s == SOURCE_MODULE);
         for vm in [false, true] {
             for shared in ["versioned", "plain"] {
                 for with_module in [false, true] {
-                    if with_module && !has_module_source {
-                        continue;
-                    }
                     let modules = if with_module {
                         modules_some.clone()
                     } else {
@@ -1181,30 +1110,16 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                         };
                         let mut sb = test_sandbox(agent, &dirs);
                         sb.shared_writable = shared == "plain";
-                        let denied_shared_write = loops
-                            .of(&seat.loop_id)
-                            .map(|l| {
-                                l.deny.iter().any(|d| {
-                                    d == crate::units::business::session_model::api::SHARED_WRITE
-                                })
-                            })
-                            .unwrap_or(false);
                         let policy = if shared == "plain" {
                             Arc::clone(&plain)
                         } else {
                             Arc::clone(&versioned)
                         };
                         let face = assemble(FaceInput {
-                            loop_id: &seat.loop_id,
                             role: &seat.role,
-                            agent,
                             workspace_name: Some(sb.work_name.as_str()),
                             abilities: &abilities,
-                            open_commands: None,
-                            profile: &seat.kind,
-                            source_ids: &seat.sources,
-                            system_tools: &seat.system_tools,
-                            loops: Some(loops),
+                            open_commands: &open,
                             modules: &modules,
                             bench: &sb,
                             prompt: &prompt,
@@ -1229,51 +1144,6 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                             }
                         );
                         assert!(!face.allowed.is_empty(), "{}：面不该是空的", cell);
-                        // ③ 共享区动作只随版本化档发：plain 档（含 --no-sandbox）一个都不该有。
-                        let work_ids: Vec<&String> = face
-                            .allowed
-                            .iter()
-                            .filter(|id| crate::units::business::versions::api::is_work_tool(id))
-                            .collect();
-                        let write_ids: Vec<&String> = work_ids
-                            .iter()
-                            .filter(|id| {
-                                !crate::units::business::workbench::api::VERSION_READ_TOOLS
-                                    .contains(&id.as_str())
-                            })
-                            .copied()
-                            .collect();
-                        if shared == "plain" {
-                            assert!(
-                                work_ids.is_empty(),
-                                "{}：plain 档的面里还有版本工具 {:?}",
-                                cell,
-                                work_ids
-                            );
-                        } else if seat.sources.iter().any(|s| s == SOURCE_WORKSPACE) {
-                            if denied_shared_write {
-                                // 段把共享区写入抑制掉：写版本组一个都不该在；只读版本组照发（讨论也要看状态 / 历史）。
-                                assert!(
-                                    write_ids.is_empty(),
-                                    "{}：这一段抑制了共享区写入，面里不该有写版本组 {:?}",
-                                    cell,
-                                    write_ids
-                                );
-                                assert!(
-                                    !work_ids.is_empty(),
-                                    "{}：只读版本组该照发 {:?}",
-                                    cell,
-                                    face.allowed
-                                );
-                            } else {
-                                assert!(
-                                    !write_ids.is_empty(),
-                                    "{}：版本化档 + 有共享区来源的席该拿到写版本组：{:?}",
-                                    cell,
-                                    face.allowed
-                                );
-                            }
-                        }
 
                         // 身份块：L0 只写整场会话不变的事实，一个工具 id 都不该出现。
                         let mut p = SessionParams::from_workspace(
@@ -1353,10 +1223,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                             f.notes = test_notes(&sb, &modules);
                             f.bench = sb.clone();
                             f.builtin_tools = book.clone();
-                            f.source_ids = seat.sources.clone();
-                            f.system_tools = seat.system_tools.clone();
                             f.abilities = abilities.clone();
-                            f.profile = seat.kind.clone();
                             f.tools_this_turn = prompt
                                 .text(crate::units::business::prompt::api::Segment::ToolsThisTurn)
                                 .to_string();
@@ -1439,9 +1306,9 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
     assert!(cells >= 40, "矩阵格数太少，维度没跑全：{}", cells);
 }
 
-/// 目的：显式开放模式覆盖来源声明：精确 id、前缀 `*` 与全量 `*` 都按目录命中，声明面与放行面一致。
+/// 目的：开放配置按精确 id、前缀 `*` 与全量 `*` 命中目录，声明面与放行面一致。
 #[test]
-fn open_commands_override_sources_and_match_patterns() {
+fn open_commands_match_exact_and_prefix_patterns() {
     use crate::units::business::agentloop::api::{FaceInput, assemble};
     use crate::units::business::residents::api::NoResidents;
     let prompt = crate::tests::doubles::test_prompt();
@@ -1453,16 +1320,10 @@ fn open_commands_override_sources_and_match_patterns() {
         "work_*".to_string(),
     ];
     let face = assemble(FaceInput {
-        loop_id: "standard",
         role: "solo",
-        agent: "甲",
         workspace_name: None,
         abilities: &[],
-        open_commands: Some(&open),
-        profile: "single",
-        source_ids: &[],
-        system_tools: &[],
-        loops: None,
+        open_commands: &open,
         modules: &[],
         bench: &sb,
         prompt: &*prompt,
@@ -1489,16 +1350,10 @@ fn open_commands_override_sources_and_match_patterns() {
     assert_eq!(face.allowed, face.declared);
     let none: Vec<String> = Vec::new();
     let empty = assemble(FaceInput {
-        loop_id: "standard",
         role: "solo",
-        agent: "甲",
         workspace_name: None,
         abilities: &[],
-        open_commands: Some(&none),
-        profile: "single",
-        source_ids: &[],
-        system_tools: &[],
-        loops: None,
+        open_commands: &none,
         modules: &[],
         bench: &sb,
         prompt: &*prompt,

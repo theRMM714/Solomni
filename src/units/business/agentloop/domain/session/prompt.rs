@@ -132,10 +132,10 @@ pub struct SessionParams {
     pub modules: Vec<ModulePrompt>,
     /// 目的：**参与者提示词段**：`None` = 普通 agent（模块能力包 + `AgentSystem`）； `Some(seg)` = 不是 agent 的核心身份（代理这类），身份块渲染 `seg` 那一段参与者提示词。 存段名而不是渲染好的文本：身份块**每回合现渲染**（册子一改，下一次调用就生效）。
     pub seat_system: Option<crate::units::business::prompt::api::Segment>,
-    /// 目的：这一回合的**角色**（solo / executor / discussant / proxy…）：身份块与 tool 来源按它取。
+    /// 目的：这一回合的**角色**（solo / executor / discussant / proxy…）：身份块与机制说明按它取。
     ///   约束：这是「当前的角色」——流程换段时驱动随回合换它、跑完还原（`TurnRun.role`）。
     pub role: String,
-    /// 目的：这一回合坐在哪个**流程段**（standard / discuss / execute / proxy）：loop 来源按 (段, 角色) 查参与者位。
+    /// 目的：这一回合坐在哪个**流程段**（standard / discuss / execute / proxy）：授权策略按它取 deny/ask。
     pub loop_id: String,
     /// 目的：这场会话跑在哪种 guest 里（本机档 = None）——工作环境块按它选 guest 档，路径按 guest 拼法渲染。
     pub guest: Option<crate::units::business::sandbox::api::GuestOs>,
@@ -318,7 +318,7 @@ pub fn env_block(
     )
 }
 
-/// 目的：跑**一个回合**要的那几样（单 agent / 节点 / 讨论成员共用同一条轮循环，差别只在这里）： 身份块（谁）、参与者位（能调什么）、本回合提示（说什么）、表态约定、回合号（行按它对上）。
+/// 目的：跑**一个回合**要的那几样（单 agent / 节点 / 讨论成员共用同一条轮循环，差别只在这里）： 身份块（谁）、参与者位（机制与授权）、本回合提示（说什么）、表态约定、回合号（行按它对上）。
 pub struct TurnRun<'a> {
     /// 目的：本回合的身份块（驱动按当前提示词册现渲染；不进对话）。
     pub identity: &'a str,

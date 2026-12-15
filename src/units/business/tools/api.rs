@@ -43,7 +43,7 @@ pub use crate::units::business::workbench::api::{
 
 /// 目的：系统工具总表与名字表的**入站面**：别的单元只拿声明书，**看不见表里的保留名与自检实现**。
 /// 约束：表本体（`SystemTools`）是纯数据、没有端口；组合根装载一次，`runtime` 只持 `Arc<dyn Tools>`
-///   并与协作会话共享（见 `service.rs`）。**本单元不认识参与者位**：面由会话单元的机制声明按总表合成。
+///   并与协作会话共享（见 `service.rs`）。**本单元不认识参与者位**：面由会话单元的装配机按开放配置与总表投影。
 pub trait Tools: Send + Sync {
     /// 内置工具总表（工具**是什么**的声明书）：调用方要持有它时拿走一份。
     fn book(&self) -> ToolBook;

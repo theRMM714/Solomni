@@ -289,7 +289,7 @@ impl AgentSession {
         self.params.role = role.to_string();
     }
 
-    /// 目的：**换到另一段里的另一个角色**：身份与工具面同换（段与角色是回合的值，会话只是这一回合坐在它上面）。
+    /// 目的：**换到另一段里的另一个角色**：身份与授权同换（段与角色是回合的值，会话只是这一回合坐在它上面）。
     ///   工具面交给会话自己的装配机现拼（`MemberTools::enter_identity`），这里不另写一份名单。
     /// 约束：会话没有工具环境时只换身份；身份没变时是 no-op。
     pub(crate) fn enter_identity(&mut self, loop_id: &str, role: &str) {

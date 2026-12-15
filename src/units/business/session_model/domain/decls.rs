@@ -22,15 +22,7 @@ impl SessionDecls {
         SessionDecls { loops, profiles }
     }
 
-    /// 目的：没有任何声明（核实环境与不查段表的替身用：它们只挂 agent 来源，段表永不被读）。
-    pub fn empty() -> SessionDecls {
-        SessionDecls {
-            loops: Loops::default(),
-            profiles: Profiles::default(),
-        }
-    }
-
-    /// 目的：段与角色表（装配一席的工具面按它取机制动作与抑制面）。
+    /// 目的：段与角色表（授权策略按它取段的抑制与点头规则；不决定工具面）。
     pub fn loops(&self) -> &Loops {
         &self.loops
     }
@@ -100,8 +92,6 @@ mod tests {
                 flows: vec!["work".to_string()],
                 auto: false,
                 agent_visible: true,
-                sources: Vec::new(),
-                system_tools: Vec::new(),
             }],
         }
     }
@@ -150,8 +140,6 @@ mod tests {
             flows: vec!["review".to_string()],
             auto: false,
             agent_visible: true,
-            sources: Vec::new(),
-            system_tools: Vec::new(),
         });
         let d = SessionDecls::new(l, p);
         assert_eq!(d.validate(), Ok(()), "新段复用已有实现名也算合法声明");

@@ -207,7 +207,7 @@ pub struct ToolFace {
     /// 目的：shell 的只读工具链根：项目内基础 profile + 该 agent 模块的运行包根。
     /// 约束：只进 shell 的 per-call 围栏；模块工具的放行仍走它自己的命令解释器基线。
     pub runtime_roots: Vec<PathBuf>,
-    /// 目的：这一回合**可以调的系统工具 id**（由会话装配机的 `assemble` 按来源合成）。
+    /// 目的：这一回合**可以调的工具 id**（由会话装配机按开放配置与已装模块合成）。
     ///   存在的理由：把"谁能用哪些工具"变成**校验**，而不是提示词里的一句话。
     /// 约束：这是**放行面**（随席变）；进请求体工具声明槽与提示词清单的是 `declared`。
     pub allowed: Vec<String>,
@@ -218,26 +218,20 @@ pub struct ToolFace {
     #[allow(dead_code)] // 同上
     pub full_declared: Vec<String>,
     /// 目的：**声明面**——本会话恒定的那份工具 id（工具声明槽、提示词里的工具清单与 `has_tool` 判据读它）。
-    /// 约束：恒为 `allowed` 的超集，装配按「全体参与者位的机制动作 + 不做段抑制」成形，换席**只增不减**：
+    /// 约束：开放配置下与 `allowed` 由同一次投影得出（同值）；换席不增不减，声明恒定以保住请求体前缀：
     ///   整体替换会让会话中途就绪的服务出现在放行面却不在声明面（信封通道等于没告诉模型它有这件工具），
     ///   而撤下服务时删项同样要让前缀重付一次——留着它至多是一次调不起来，由放行面与执行层如实拒。
     ///   要收窄这一席能调什么只能动 `allowed` 或授权层，不许动这里：声明一变，请求体最前面那段就整段重付。
     pub declared: Vec<String>,
-    /// 目的：这一回合在哪个流程段（loop 来源按 (段, 角色) 查参与者位的机制动作）。
+    /// 目的：这一回合在哪个流程段。
     pub loop_id: String,
     /// 目的：这一回合的参与者 id（流程段声明的参与者位）——工具调用的审计记录用它当调用者身份。
     pub role: String,
-    /// 目的：会话类型声明挂哪些工具来源（换席时装配机按它造来源实例）。
-    pub source_ids: Vec<String>,
-    /// 目的：会话 meta 里的 system 工具 id（会话类型展开，成员回合为空）。
-    pub system_tools: Vec<String>,
-    /// 目的：这个 agent 的能力组（读面 / 工作面 / 执行面按它发）。
+    /// 目的：这个 agent 的能力组（换席重开工作台策略时原样回传）。
     pub abilities: Vec<String>,
-    /// 目的：显式开放命令列表；None = 沿用来源声明。
-    pub open_commands: Option<Vec<String>>,
-    /// 目的：会话类型 id（诊断与装配用）。
-    pub profile: String,
-    /// 目的：这个回合**挂没挂模块来源**（挂不挂由会话类型决定，与角色无关）。
+    /// 目的：开放配置的原始模式列表（换席时按同一份配置重算面）。
+    pub open_commands: Vec<String>,
+    /// 目的：这个回合是否带模块工具表（开放配置下恒为 true，模块工具按开放模式命中）。
     pub with_modules: bool,
     /// 目的：工具说明块的素材（patch 语法 / 模块工具 / 模块工具参数）：装配期算一次，随回合注入。
     pub notes: crate::units::business::tools::api::ToolNotes,
@@ -281,14 +275,12 @@ pub(crate) struct MemberTools {
     ///   循环只问“这一回合的工具面里有没有它、谁认领它”（见 `kernel::ports::ToolHandler`）。
     ///   空 = 这一席没有这类工具（讨论席与普通执行席都是空）。
     pub handlers: Vec<Arc<dyn crate::units::pure::exec_model::api::ToolHandler>>,
-    /// 目的：这个成员的模块：换席时现拼工具面要用，与参与者位无关（参与者位只决定发不发模块工具）。
+    /// 目的：这个成员的模块：换席时现拼工具面要用（模块工具按开放配置与模块表进入面）。
     pub modules: Vec<crate::units::business::catalog::modules::api::Module>,
     /// 目的：提示词面（换席时现拼说明块的素材）：**不持它的端口**（R12）。
     pub prompt: Arc<dyn crate::units::business::prompt::api::Prompt>,
     /// 目的：授权端口：这一次调用准不准（装配时注入默认策略；与"在不在场上"分开）。
     pub policy: Arc<dyn crate::units::business::agentloop::domain::policy::Policy>,
-    /// 目的：会话形状的声明表：换席时按「段 + 角色」取这一席的机制动作（段表只从数据来）。
-    pub decls: Arc<crate::units::business::session_model::api::SessionDecls>,
 }
 
 /// 目的：核心操作回路里「先核实」的那半个环境——判定一个名字是不是只读核实工具、把它跑一次。
@@ -339,16 +331,10 @@ impl MemberTools {
             return;
         }
         let next = super::assemble::assemble(super::assemble::FaceInput {
-            loop_id,
             role,
-            agent: &self.face.bench.agent,
             workspace_name: Some(self.face.bench.work_name.as_str()).filter(|n| !n.is_empty()),
             abilities: &self.face.abilities,
-            open_commands: self.face.open_commands.as_deref(),
-            profile: &self.face.profile,
-            source_ids: &self.face.source_ids,
-            system_tools: &self.face.system_tools,
-            loops: Some(self.decls.loops()),
+            open_commands: &self.face.open_commands,
             modules: &self.modules,
             bench: &self.face.bench,
             prompt: &*self.prompt,
@@ -397,7 +383,7 @@ impl MemberTools {
                 }
             }
         }
-        // patch 是自由格式工具：它不在参数清单里，写法跟一段补丁正文（只有拿到它的参与者位才给）。
+        // patch 是自由格式工具：它不在参数清单里，写法跟一段补丁正文（只有面里拿到它时才给）。
         // 传输方式随通道变：原生写进 body 参数，信封跟在信封之后；不能烘死成一种通道的说法。
         if ids
             .iter()

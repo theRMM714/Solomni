@@ -7,9 +7,9 @@ use super::*;
 use crate::presentation::faces::Faces;
 use crate::units::business::collab::api::CollabEvent;
 
-/// 目的：工具面解释的可读行文：会话形状、来源归属、逐 id 的判定，再补孤儿与不一致。
+/// 目的：工具面解释的可读行文：会话形状、开放配置、逐 id 的判定，再补孤儿与不一致。
 /// 参数：`v` = `explain_tools` 动作的回包（解释报告的 JSON）。
-/// 返回：要打印的行（头信息 → 来源 → 逐 id → 孤儿 → 文本点名了面外的工具 → 注意）。
+/// 返回：要打印的行（头信息 → 开放配置 → 逐 id → 孤儿 → 文本点名了面外的工具 → 注意）。
 pub(super) fn explain_lines(v: &serde_json::Value) -> Vec<String> {
     let s = |key: &str| -> String {
         v.get(key)
@@ -48,31 +48,9 @@ pub(super) fn explain_lines(v: &serde_json::Value) -> Vec<String> {
             format!(" · 工作区 {}", workspace)
         }
     ));
-    out.push(format!("  能力组 {}", joined(&strings("abilities"))));
+    out.push(format!("  开放配置 {}", joined(&strings("open_commands"))));
     out.push(format!("  抑制（deny）{}", joined(&strings("deny"))));
     out.push(format!("  要点头（ask）{}", joined(&strings("ask"))));
-    let offers: Vec<serde_json::Value> = v
-        .get("sources")
-        .and_then(serde_json::Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    out.push(format!("  来源 {} 个", offers.len()));
-    for offer in &offers {
-        let id = offer
-            .get("source")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("");
-        let tools: Vec<String> = offer
-            .get("tools")
-            .and_then(serde_json::Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(|x| x.as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default();
-        out.push(format!("    {} 交 {}", id, joined(&tools)));
-    }
     let lines: Vec<serde_json::Value> = v
         .get("tools")
         .and_then(serde_json::Value::as_array)
@@ -92,29 +70,8 @@ pub(super) fn explain_lines(v: &serde_json::Value) -> Vec<String> {
             .get("why")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("");
-        let from: Vec<String> = line
-            .get("from")
-            .and_then(serde_json::Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(|x| x.as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default();
-        out.push(format!("    {:<5} {} ← {}", verdict, tool, joined(&from)));
+        out.push(format!("    {:<5} {}", verdict, tool));
         out.push(format!("          {}", why));
-    }
-    // 声明面 − 放行面：这些 id 会出现在模型眼前（工具声明槽里），但这一席调会被供应商-side 的授权拒。
-    let granted = strings("face");
-    let declared_only: Vec<String> = strings("declared")
-        .into_iter()
-        .filter(|id| !granted.contains(id))
-        .collect();
-    if !declared_only.is_empty() {
-        out.push(format!(
-            "  声明了但这一席调不动（由授权层拦）{}",
-            joined(&declared_only)
-        ));
     }
     let orphans = strings("orphans");
     if !orphans.is_empty() {

@@ -94,7 +94,6 @@ pub(crate) fn shared_policy_offers_only_the_auto_commit_driver() {
             params: &params,
         })
         .unwrap();
-    assert!(plan.tools.is_empty());
     assert!(plan.handlers.is_empty());
     assert!(plan.driver.is_some(), "共享工作树要在回合边界自动提交");
 }

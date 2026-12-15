@@ -1,104 +1,9 @@
 //! 目的：随包提示词书与机制段的自洽与加载契约。
-//! 管：席的面、目录保留名、系统工具与机制段的自洽、会话种类与机制书、`YamlPrompts` 的缺文件与坏文件。
+//! 管：目录保留名、系统工具与机制段的自洽、会话种类与机制书、`YamlPrompts` 的缺文件与坏文件。
 //! 不管：提示词渲染（见 src/tests/prompt.rs）。
 //! 联动：隔离根 `tests::scratch`。
 
 use super::*;
-/// 席的工具面**来自机制声明**（不是提示词里另写一遍）：给什么写什么，没给的不出现。
-/// 这一份面同时喂三处：回合注入的工具块、原生声明槽、越权校验——所以判据只有它一个。
-#[test]
-fn a_seat_face_comes_from_the_mechanism_declaration() {
-    use crate::units::business::agentloop::api::role_face;
-    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let st = YamlSystools::new(assets_at(&root))
-        .load()
-        .expect("读工具总表");
-    let decls = YamlDecls::new(assets_at(&root)).load().expect("读流程段表");
-    let ids = |id: &str| -> Vec<String> {
-        let face = role_face(decls.loops(), id);
-        assert!(
-            face.iter().all(|t| st.tools.contains_key(t)),
-            "席的面引用的工具都在总表里：{:?}",
-            face
-        );
-        face
-    };
-    let discussant = ids("discussant");
-    for verb in ["say", "agree", "leave", "ask"] {
-        assert!(
-            discussant.iter().any(|t| t == verb),
-            "讨论者该能用 {}：{:?}",
-            verb,
-            discussant
-        );
-    }
-    // 执行者不讨论：它的面里**不该**出现讨论动词（工具块与声明槽都照这份面走，所以这就够了）。
-    let executor = ids("executor");
-    for verb in ["say", "agree", "leave", "ask"] {
-        assert!(
-            !executor.iter().any(|t| t == verb),
-            "执行者不该拿到 {}：{:?}",
-            verb,
-            executor
-        );
-    }
-    // 描述与参数也来自工具总表（模型侧说明与校验同源）。
-    let schema = st.tools.get("agree").expect("agree 在工具总表里");
-    assert!(!schema.desc.is_empty(), "工具说明不该为空");
-    assert!(
-        schema
-            .params
-            .as_ref()
-            .is_some_and(|p| p.contains_key("text")),
-        "agree 的参数契约来自 tools.yaml"
-    );
-    assert!(
-        decls.loops().role("不存在的角色").is_none(),
-        "未知角色要如实查不到"
-    );
-    assert!(
-        ids("solo").contains(&"read".to_string()),
-        "单角色该恒有沙箱面的读工具"
-    );
-    // 单 agent 工作（solo）与任务链执行席（executor）差在**回报工具**：回报只有节点子会话有消费者。
-    let solo = ids("solo");
-    for tool in ["read", "list", "write", "edit", "patch", "grep"] {
-        assert!(
-            solo.iter().any(|t| t == tool),
-            "solo 该能用 {}：{:?}",
-            tool,
-            solo
-        );
-    }
-    assert!(
-        !solo.iter().any(|t| t == "submit_report"),
-        "solo 不该拿到回报工具（单 agent 没有消费者）：{:?}",
-        solo
-    );
-    for verb in ["say", "agree", "leave", "ask"] {
-        assert!(
-            !solo.iter().any(|t| t == verb),
-            "solo 不做讨论，不该拿到 {}：{:?}",
-            verb,
-            solo
-        );
-    }
-    // 段声明的抑制在**装配期**就删面：讨论段 deny 了 fs-write / shared-write，
-    // 所以讨论位的面里既没有写工具、也没有工作台工具（工具块与声明槽都照这份面走）。
-    for denied in ["write", "edit", "patch", "delete"] {
-        assert!(
-            !discussant.iter().any(|t| t == denied),
-            "讨论位被 deny 了写面，不该出现 {}：{:?}",
-            denied,
-            discussant
-        );
-    }
-    assert!(
-        !discussant.iter().any(|t| t.starts_with("work_")),
-        "讨论位被 deny 了共享区写面，不该出现工作台工具：{:?}",
-        discussant
-    );
-}
 
 /// 目录保留名来自仓库自带的名字表（不在代码里硬编码）：布局固定的目录都必须在册。
 #[test]
@@ -117,9 +22,9 @@ fn names_table_lists_directory_reserved_names() {
     }
 }
 
-/// 总表与机制面必须自洽：悬空引用 / 缺能力都会被挡下（不靠人看）。
+/// 总表与流程段声明必须自洽：悬空引用会被挡下（不靠人看）。
 #[test]
-fn system_tools_and_mechanism_faces_are_self_consistent() {
+fn catalog_and_mechanism_roles_are_self_consistent() {
     use crate::units::business::conversation::session::api::loop_problems;
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let decls = YamlDecls::new(assets_at(&root))
@@ -138,13 +43,6 @@ fn system_tools_and_mechanism_faces_are_self_consistent() {
         "流程段与总表必须自洽：{:?}",
         loop_problems(decls.loops(), &st.tools)
     );
-    // 越权判据只有一处：**这一回合的工具面**（流程段按角色合成），给了的放行、没给的不放行。
-    let has = |id: &str, tool: &str| {
-        crate::units::business::agentloop::api::role_face(decls.loops(), id)
-            .contains(&tool.to_string())
-    };
-    assert!(has("discussant", "read"), "讨论席该能读");
-    assert!(!has("discussant", "create_session"), "没给的工具必须不放行");
     // 悬空引用会被 problems 逮到。
     let mut broken = st.tools.clone();
     broken.remove("agree");

@@ -24,7 +24,7 @@
 | `src/units/business/tools/domain/module_tools.rs` | 模块清单 → 工具面：把 `module.yaml` 声明的工具与参数契约转成 `tools` 单元认识的形态，并把静态模块工具与已就绪服务操作的参数合并渲染成**一段** |
 | `src/units/business/tools/domain/commands.rs` | 唯一命令目录的纯数据形态（`Command` / `CommandBook` / `Phase`）：读 `systools/commands.yaml`（产品命令、动作与工具的 `tool: true` 条目、`internal` 内部协议段），做骨架校验并投影成 `Op` 与 `ToolBook`；只管声明，不管执行 |
 | `src/units/business/tools/domain/op.rs` | 命令与动作的统一形状 `Op`（分组、相位、执行者、确认门槛、参数 schema、回执）与文本入口的全部派生：`parse` 把词法转成参数 JSON、`usage` 出写法、`complete` 出补全、`problems` 判自洽；一份声明供 CLI 手册、TUI 命令、Web 表单与模型工具声明共用 |
-| `src/units/business/tools/domain/table.rs` | 工具总表的纯数据形态（`SystemTools`）：总表自检（id 非空且无空白）与动作审计格式化；工具面由 `agentloop` 单元的唯一装配机（src/units/business/agentloop/domain/assemble.rs 的 `assemble`）按**会话类型挂的来源**现拼 |
+| `src/units/business/tools/domain/table.rs` | 工具总表的纯数据形态（`SystemTools`）：总表自检（id 非空且无空白）与动作审计格式化；工具面由 `agentloop` 单元的唯一装配机（src/units/business/agentloop/domain/assemble.rs 的 `assemble`）按**开放配置**现拼 |
 | `src/units/business/tools/domain/fence.rs` | 围栏描述符的派生策略与裁决卡材料（`fence_ask` / 选项 id；描述符与落点判据在 `crates/kernel/src/kernel/contracts/fence.rs`） |
 | `src/units/business/tools/domain/env.rs` | 一席的工具运行环境：`member_env`（围栏计划 + 模块变量 + PATH 入口 + 工具链根，宿主档才带基础根；`net` 取会话 `AccessPlan.net`）；包事实以「包根 + PATH 入口」两个值进来 |
 | `src/units/business/tools/domain/shell.rs` | 执行类系统工具 shell 的纯规则：参数 / timeout 解析、命令长度、共享区执行位提示、回执解析（退出码 / 状态 / cwd·耗时） |

@@ -52,7 +52,7 @@ pub(crate) fn tool_decls(face: &ToolFace) -> ToolDecls {
         );
         decls.list.push(patch);
     }
-    // 模块工具按**成员归属**发放（不是参与者位的通用属性）：面里没有 `<模块>.<工具>` 就不声明它们。
+    // 模块工具按**开放配置与已装模块**进入面：面里没有 `<模块>.<工具>` 就不声明它们。
     for (id, mt) in &face.modules {
         for tool in mt.commands.keys() {
             if !face

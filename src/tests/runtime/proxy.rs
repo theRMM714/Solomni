@@ -39,9 +39,9 @@ fn ctx(grant: Option<d::Grant>) -> d::ProxyCall {
     }
 }
 
-/// 目的：六个工具必须真的在总表里，且只挂在代理会话类型的 `system_tools` 上（越权防线出自会话形状）。
+/// 目的：六个工具必须真的在命令与工具总表里，且有完整参数契约。
 #[test]
-pub(crate) fn the_six_tools_are_declared_and_granted_to_proxy() {
+pub(crate) fn the_six_proxy_tools_are_declared_with_schemas() {
     let st = test_systools();
     const SIX: [&str; 6] = [
         d::CATALOG,
@@ -56,47 +56,8 @@ pub(crate) fn the_six_tools_are_declared_and_granted_to_proxy() {
         assert!(!schema.desc.trim().is_empty(), "{} 缺说明", name);
         assert!(schema.params.is_some(), "{} 缺参数契约", name);
     }
-    // 会话形状：只有代理类型把六个挂进 `system_tools`（其余类型的 system 面为空）。
-    let decls = crate::tests::doubles::test_decls();
-    let proxy = decls
-        .spec_of(crate::units::business::session_model::api::PROXY)
-        .expect("代理类型在表里");
-    for name in SIX {
-        assert!(
-            proxy.system_tools.iter().any(|t| t == name),
-            "代理类型该声明 system 工具 {}：{:?}",
-            name,
-            proxy.system_tools
-        );
-    }
-    for kind in [
-        crate::units::business::session_model::api::SINGLE,
-        crate::units::business::session_model::api::MEETING,
-    ] {
-        let spec = decls.spec_of(kind).expect("产品类型在表里");
-        for name in SIX {
-            assert!(
-                !spec.system_tools.iter().any(|t| t == name),
-                "{} 不该声明代理工具 {}",
-                kind,
-                name
-            );
-        }
-    }
-    // 参与者位不再含这些名字：它们来自会话类型，不来自流程段。
-    let core = decls
-        .loops()
-        .cast_of("proxy", "proxy")
-        .expect("代理段的参与者位在册");
-    assert!(
-        core.tools.is_empty(),
-        "代理参与者位的工具面已交给会话类型：{:?}",
-        core.tools
-    );
     assert!(!st.tools.contains_key("proxy"), "proxy 是参与者，不是工具");
 }
-
-/// 目的：没有授权就什么都不做：六个工具全部如实拒绝，且**根本没碰宿主**。
 #[test]
 pub(crate) fn without_a_grant_nothing_reaches_the_host() {
     let (host, mut tools) = rig();
@@ -472,6 +433,28 @@ pub(crate) fn proxy_seat_can_accept_but_cannot_write_or_publish() {
             "好",
         ],
     );
+    let mut st = faces.registry.settings().expect("读设置");
+    st.open_commands = [
+        "read",
+        "list",
+        "grep",
+        "shell",
+        "work_clone",
+        "work_status",
+        "work_log",
+        "work_show",
+        "work_diff",
+        "catalog_agents",
+        "create_session",
+        "send_session_message",
+        "observe_session",
+        "read_session_messages",
+        "control_session",
+    ]
+    .into_iter()
+    .map(str::to_string)
+    .collect();
+    faces.registry.set_settings(st).expect("写设置");
     let sid = handle
         .call(|core| core.create_proxy("w-proxy-accept", 7))
         .expect("建代理会话");
@@ -496,7 +479,7 @@ pub(crate) fn proxy_seat_can_accept_but_cannot_write_or_publish() {
         text
     );
     assert!(
-        text.contains("可用：read、list、grep、shell、work_clone、work_status、work_log、work_show、work_diff、catalog_agents、create_session、send_session_message、observe_session、read_session_messages、control_session"),
+        text.contains("可用：catalog_agents、control_session、create_session、grep、list、observe_session、read、read_session_messages、send_session_message、shell、work_clone、work_diff、work_log、work_show、work_status"),
         "代理面 = 读面三 + shell + work_clone + 只读版本组四 + 六会话工具：{}",
         text
     );

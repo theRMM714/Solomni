@@ -33,11 +33,6 @@ use crate::units::pure::registry_model::api::ToolMode;
 
 /// 目的：一席事实的取用：沙箱、权限、工具面入参与上下文预算。
 impl Turn {
-    /// 目的：这一会话的工作树开关映射到的工具面 id（内部使用；阶段 2b 移除策略后删掉）。
-    pub(crate) fn workspace_policy(&self, meta: &SessionMeta) -> String {
-        crate::units::business::workbench::api::policy_for_worktree(meta.worktree).to_string()
-    }
-
     /// 目的：组装本次工作的沙箱清单：工作根来自 Workspace 端口，每席的私有根与模块目录交给工作台单元落值。
     /// 参数：`registry` = 登记处；`probe` = 宿主探针（虚拟机档据此给 guest↔宿主翻译器）。
     /// 约束：模块目录只对使用它的 agent 可达；同一模块可被多个 agent 共用（各自独立沙箱与工具面）。
@@ -232,10 +227,6 @@ impl Turn {
         host_plan: &PackagePlan,
         access: &crate::units::business::sandbox::api::AccessPlan,
     ) -> crate::units::business::agentloop::api::ToolFace {
-        let source_ids: Vec<String> = ["agent", "module", "workspace"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
         let abilities: Vec<String> = crate::units::pure::registry_model::api::DEFAULT_ABILITIES
             .iter()
             .map(|s| s.to_string())
@@ -251,11 +242,8 @@ impl Turn {
             lease,
             shell: self.shell_slot(&sb.session),
             env: self.member_env(modules, sb, facts.side, host_plan, access),
-            source_ids: &source_ids,
-            system_tools: &[],
             abilities: &abilities,
-            open_commands: None,
-            profile: "",
+            open_commands: &[],
             policy,
             workspace,
         };
@@ -281,7 +269,7 @@ impl Turn {
         lease: &str,
         host_plan: &PackagePlan,
         access: &crate::units::business::sandbox::api::AccessPlan,
-        // 会话形状（会话类型展开后的声明）：工具来源与 system 工具都按它发。
+        // 会话形状（会话类型展开后的声明）：段、角色与身份按它取。
         shape: &crate::units::business::session_model::api::ServiceSpec,
         // 这一会话所在工作区的策略 id 与不透明参数：共享区动作与回合钩子按它开。
         policy: &str,
@@ -304,11 +292,8 @@ impl Turn {
                 lease,
                 shell: self.shell_slot(&sb.session),
                 env: self.member_env(modules, sb, facts.side, host_plan, access),
-                source_ids: &shape.sources,
-                system_tools: &shape.system_tools,
                 abilities: &abilities,
-                open_commands: open_commands.as_deref(),
-                profile: &shape.kind,
+                open_commands: &open_commands,
                 policy,
                 workspace,
             },

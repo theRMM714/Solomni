@@ -1,6 +1,6 @@
-//! 目的：工作台策略的契约——一席的工具、执行者、写入门禁与回合钩子由策略给出，会话只持策略引用。
+//! 目的：工作台策略的契约——一席的执行者与回合钩子由策略给出，会话只持策略引用。
 //! 管：`BenchPolicy`（一个策略怎么开一席）、`BenchPolicies`（按 id 取策略）、
-//!   `BenchPlan`（开出来的东西）、`BenchDriver`（版本化那类策略在回合边界要做的两件事）。
+//!   `BenchPlan`（开出来的执行者与回合钩子）、`BenchDriver`（版本化那类策略在回合边界要做的两件事）。
 //! 不管：实现（`workspace` 的 versioned 与 plain）；组合根接哪几个；布局怎么落盘。
 //! 联动：`agentloop` 装配期调 `plan`、执行期调驱动；`turn` 注入策略表；视图按 `capabilities` 渲染。
 
@@ -47,9 +47,9 @@ pub const VERSION_READ_TOOLS: &[&str] = &["work_status", "work_log", "work_show"
 /// 目的：开一席工作面要的事实：这一席的工作面、它的能力组与策略参数。
 pub struct PlanRequest<'a> {
     /// 目的：这一席的工作面（寻址与权限面已落值）。
-    /// 约束：None = 只要名单（工具面诊断用）：策略交工具 id，不造执行者与回合钩子。
+    /// 约束：None = 不要执行者与回合钩子（只要策略可解释的默认值）。
     pub bench: Option<&'a Bench>,
-    /// 目的：这个 agent 的能力组（策略按它决定发不发某类工具）。
+    /// 目的：这个 agent 的能力组（策略按它决定挂哪些版本工具执行者）。
     pub abilities: &'a [String],
     /// 目的：策略参数（会话声明里那一段不透明 JSON；策略自己解释）。
     /// 约束：端口契约的字段，今天的 versioned / plain 都不读它——留给要旋钮的策略。
@@ -57,12 +57,10 @@ pub struct PlanRequest<'a> {
     pub params: &'a serde_json::Value,
 }
 
-/// 目的：一个策略为一席开出来的东西：工具 id、它们的执行者、回合钩子。
+/// 目的：一个策略为一席开出来的东西：执行者与回合钩子。
 #[derive(Default)]
 pub struct BenchPlan {
-    /// 目的：这一席由策略发放的工具 id（独立工作树的 4 个 `work_*`；共享工作树为空）。
-    pub tools: Vec<String>,
-    /// 目的：这些 id 的执行者（`kernel::ports::ToolHandler`）。
+    /// 目的：版本工具的处理器（`kernel::ports::ToolHandler`）。
     pub handlers: Vec<Arc<dyn ToolHandler>>,
     /// 目的：回合边界要做的版本动作（共享工作树自动提交）；没有驱动 = None（引擎不认识版本库）。
     pub driver: Option<Arc<dyn BenchDriver>>,
@@ -163,7 +161,7 @@ pub trait BenchPolicy: Send + Sync {
     fn import_root(&self, _work: &str, _at: i64) -> Result<(), String> {
         Ok(())
     }
-    /// 目的：按这一席的事实开出工具、执行者与回合钩子。
+    /// 目的：按这一席的事实开出执行者与回合钩子。
     /// 错误：参数不合法或工作面缺事实时逐字报给调用方（装配期失败即这一席没有工具）。
     fn plan(&self, req: &PlanRequest<'_>) -> Result<BenchPlan, String>;
 }
@@ -205,7 +203,7 @@ pub fn supports_versions(bench: &dyn BenchPolicies, policy_id: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// 目的：一个只实现端口的新策略（交一个工具）：注册表按 id 取到它，装配期就能把工具放进面。
+    /// 目的：一个只实现端口的新策略：注册表按 id 取到它。
     struct OneTool;
 
     impl BenchPolicy for OneTool {
@@ -223,10 +221,7 @@ mod tests {
         }
 
         fn plan(&self, _req: &PlanRequest<'_>) -> Result<BenchPlan, String> {
-            Ok(BenchPlan {
-                tools: vec!["one.ping".to_string()],
-                ..BenchPlan::default()
-            })
+            Ok(BenchPlan::default())
         }
     }
 

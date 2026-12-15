@@ -12,7 +12,7 @@
 - 管：**读取事实** `ReadFact`：哪个工作树、哪个路径、读到哪几行、当时的整份指纹与行窗口指纹——它随工具行落盘，过期由它派生。
 - 管：**过滤名单**——`.workignore` 的文件名与播种内容、与 git 同引擎的匹配器 `Rules`；内容面与检索面共用这一份（`src/units/business/workbench/domain/filter.rs`）。
 - 管：**观察事实** `ObservationFact` / `Coverage`：工具行落盘的「读过没有、读到哪几行」，门禁与写回执都从这里取，不在别处重算。
-- 管：**会话工具面的内部装配**——`BenchPolicy` / `BenchPolicies` / `Policies` 按会话的 `worktree` 开关取一套工具面策略（`VERSIONED_POLICY` / `PLAIN_POLICY`），`BenchPlan`（工具 id、执行者、回合钩子 `BenchDriver`——写后自动存档、批末采纳）、共享区版本化写动作的整组名单 `SHARED_TOOLS`、只读版本组 `VERSION_READ_TOOLS` 与能力位 `VERSIONS_CAP`；没有用户可选的工作区策略，策略 id 不落盘（是否独立工作树是会话 meta 的属性）。
+- 管：**会话工作台策略的内部装配**——`BenchPolicy` / `BenchPolicies` / `Policies` 按会话的 `worktree` 开关取一套策略（`VERSIONED_POLICY` / `PLAIN_POLICY`），`BenchPlan`（执行者、回合钩子 `BenchDriver`——写后自动存档、批末采纳）、共享区版本化写动作的整组名单 `SHARED_TOOLS`、只读版本组 `VERSION_READ_TOOLS` 与能力位 `VERSIONS_CAP`；工具面不归这里决定（由 `open_commands` 投影）。没有用户可选的工作区策略，策略 id 不落盘（是否独立工作树是会话 meta 的属性）。
 - 不管：**怎么铺**（`workspace` 的布局策略）、**怎么版本化**（`versions` 的策略）、**怎么起进程**（`sandbox` 的策略与其实现 `vm`）。
 - 不管：**谁被授权**（`session_model` 的规则链与授权端口 `Policy`）、**门禁怎么判**（实现在 `context` 的 `SessionWriteGate`，只看当前工作树与观察事实）、**哪个策略接进来**（组合根拼 `Policies`）。
 
@@ -25,7 +25,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：（无——只依赖 `kernel` 与 `pure`）。
-- 谁在用我：`tools`（内置工具的寻址与读写判定）、`agentloop`（装配期持 `Bench`、按策略 `plan` 拿工具与回合钩子）、`context`（门禁与读取事实的形状）、`versions`（版本差异复用行级算法、过滤规则与两种工作树策略）、`workspace`（组装 `Benches`）、`turn` / `turn_state` / `collab` / `work`（流程里带 `Benches`、按会话工作树取能力位）。
+- 谁在用我：`tools`（内置工具的寻址与读写判定）、`agentloop`（装配期持 `Bench`、按策略 `plan` 拿执行者与回合钩子）、`context`（门禁与读取事实的形状）、`versions`（版本差异复用行级算法、过滤规则与两种工作树策略）、`workspace`（组装 `Benches`）、`turn` / `turn_state` / `collab` / `work`（流程里带 `Benches`、按会话工作树取能力位）。
 
 ## 改动本单元时必须同步
 
@@ -33,7 +33,7 @@
 - `docs/tools/` → 内置工具写路径的拒绝文案与 `GateFault::code` 一一对应。
 - `docs/context/README.md` → 验证实现与本契约的形状一致；门禁判定归 `context`，版本库不再实现它。
 - `docs/workspace/README.md` → 工作区不再保存策略；工作树开关属于会话。
-- `docs/tools/tools-and-roles.md` → 共享区动作由策略发放，工具面不硬编码 `work_*`。
+- `docs/tools/tools-and-roles.md` → 工具处理器由策略挂载，工具面由 `open_commands` 投影、不硬编码 `work_*`。
 
 ## 本目录
 

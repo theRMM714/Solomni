@@ -2492,7 +2492,7 @@ commands:
       desc: 共享档 helper smbd 的登记值（Windows）；空串 = 自动发现
     open_commands:
       type: array
-      desc: 开放给 Agent 的命令/工具 id 列表（精确 id、前缀 * 或全量 *）；缺省 = 沿用现有来源声明，空数组 = 全部关闭
+      desc: 开放给 Agent 的命令/工具 id 列表（精确 id、前缀 * 或全量 *）；缺省或空数组 = 全部关闭
   visibility: user
   cli:
   - config

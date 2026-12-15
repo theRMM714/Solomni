@@ -46,7 +46,7 @@ pub(crate) fn run_member_turn<H: TurnHost>(
     let identity = req.identity.clone();
     let round = req.round;
     let turn_id = req.turn_id;
-    // 这一回合坐的段与角色：**身份是回合的值**，工具面由会话在换身份时现拼（讨论段：流程动作 + 沙箱面）。
+    // 这一回合坐的段与角色：**身份是回合的值**，工具面由开放配置投影（换身份只换授权与身份提示）。
     let who = req.who.clone();
     // 身份必须是段表里登记过的一位（段表由组合根注入，随回合状态一起带过来）。
     let decls = host.core(|turn| Ok(std::sync::Arc::clone(&turn.decls)))?;
@@ -92,7 +92,7 @@ pub(crate) fn run_member_turn<H: TurnHost>(
                     );
                 }
             };
-            // 这一回合：身份块（现渲染）+ 本回合参与者位（工具面由它现拼）+ 该会话的**对话** + 开场/轮转词 + 表态。
+            // 这一回合：身份块（现渲染）+ 本回合参与者位（身份与授权）+ 该会话的**对话** + 开场/轮转词 + 表态。
             let ran = s.discussion_turn(
                 &identity,
                 &who.loop_id,
