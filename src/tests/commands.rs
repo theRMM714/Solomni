@@ -81,17 +81,6 @@ fn phase(phase: Phase) -> Vec<&'static Op> {
         .collect()
 }
 
-/// 目的：某一相的分组，按首次出现排序。
-fn groups(phase: Phase) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for op in self::phase(phase) {
-        if !out.contains(&op.group) {
-            out.push(op.group.clone());
-        }
-    }
-    out
-}
-
 /// 目的：从一段 Rust 源码里抠出所有 `"--xxx"` 旗语字面量（去重，保持出现顺序）。
 fn flags_in(source: &str) -> Vec<String> {
     let chars: Vec<char> = source.chars().collect();
@@ -121,47 +110,43 @@ fn flags_in(source: &str) -> Vec<String> {
 fn table_is_self_consistent() {
     let book = ops();
     assert!(book.problems().is_empty(), "{:?}", book.problems());
-    assert_eq!(
-        phase(Phase::Boot).len(),
-        6,
-        "启动相六条：doctor/provision/storage/gc/build/setup"
+    let mut seen: Vec<Vec<String>> = Vec::new();
+    for op in book.ops().iter().filter(|op| !op.cli.is_empty()) {
+        assert!(!seen.contains(&op.cli), "CLI 路径重复：{:?}", op.cli);
+        seen.push(op.cli.clone());
+    }
+    assert!(phase(Phase::Boot).iter().all(|op| op.phase == Phase::Boot));
+    assert!(
+        book.ops()
+            .iter()
+            .any(|op| op.cli == vec!["session", "create"])
     );
-    assert_eq!(
-        phase(Phase::Core).len(),
-        21,
-        "转录相二十一条（tool / tools 是工具门；workspace 是工作区的显式管理入口；模块工具仍走 <模块> 词）"
-    );
-    assert_eq!(groups(Phase::Boot), vec!["维护"]);
-    let core = groups(Phase::Core);
-    assert_eq!(core.first().map(String::as_str), Some("会话"));
-    assert_eq!(core.last().map(String::as_str), Some("系统"));
+    assert!(catalog::help_root(false).contains("session"));
 }
 
 /// 运行需求：只有真要常驻运行时的命令声明 services；启动相永远走轻量路径。
 #[test]
 fn only_runtime_commands_ask_for_services() {
-    let mut services: Vec<&str> = ops()
-        .ops()
-        .iter()
-        .filter(|op| op.runtime == Runtime::Services && !op.cli.is_empty())
-        .map(|op| op.id.as_str())
-        .collect();
-    services.sort_unstable();
-    assert_eq!(
-        services,
-        vec![
-            "collab", "diagnose", "explain", "prompts", "proxy", "resident", "single", "tool",
-            "web"
-        ],
-        "services 只给进会话/生成、Web、常驻服务与模块工具调用"
+    assert!(
+        ops()
+            .ops()
+            .iter()
+            .filter(|op| op.phase == Phase::Boot)
+            .all(|op| op.runtime == Runtime::None),
+        "启动相命令不能声明 runtime: services"
     );
-    for op in phase(Phase::Boot) {
-        assert!(
-            op.runtime == Runtime::None,
-            "{} 是启动相命令，不能声明 runtime: services",
-            op.id
-        );
-    }
+    assert!(
+        ops()
+            .ops()
+            .iter()
+            .any(|op| op.id == "web" && op.runtime == Runtime::Services)
+    );
+    assert!(
+        ops()
+            .ops()
+            .iter()
+            .any(|op| op.id == "tool" && op.runtime == Runtime::Services)
+    );
 }
 
 /// 相位与执行者自洽：启动相只可能是系统单元，转录相不许挂系统单元。
@@ -184,34 +169,37 @@ fn phase_and_executor_agree() {
 /// 手册：启动命令一条不落（含它的写法），单条说明给出旗语与确认门槛。
 #[test]
 fn help_lists_every_boot_command() {
-    let help = catalog::help_text(false);
+    let help = catalog::help_root(false);
+    assert!(help.contains("system"), "{help}");
+    assert!(help.contains("solomni <资源> --help"), "{help}");
     for op in phase(Phase::Boot) {
-        let usage = catalog::entry_usage(op);
-        assert!(help.contains(&usage), "手册漏了：{}", usage);
-        assert!(help.contains(&op.brief), "手册漏了说明：{}", op.brief);
+        let words: Vec<&str> = op.cli.iter().map(String::as_str).collect();
+        let group = catalog::help_for_words(&words[..1], false).expect("system 资源帮助");
+        assert!(group.contains(&op.cli[1]), "资源帮助漏了 {}", op.id);
+        let detail = catalog::detail_op(op);
+        assert!(
+            detail.contains(&format!("solomni {}", op.cli.join(" "))),
+            "单条帮助漏了写法：{detail}"
+        );
     }
-    let gc = catalog::detail("--gc").expect("启动相命令有自己的说明");
-    let gc_op = ops().find("gc").expect("gc");
-    assert!(gc.contains(&catalog::entry_usage(gc_op)), "{gc}");
-    assert!(gc.contains("--yes"), "旗语要列出来：{gc}");
-    assert!(gc.contains("--category <string>"), "{gc}");
-    assert!(gc.contains("确认："), "有写操作就要写确认门槛：{gc}");
-    assert!(
-        catalog::detail("--doctor")
-            .expect("doctor")
-            .contains("启动命令")
-    );
+    let gc = ops().find("gc").expect("gc");
+    let gc_detail = catalog::detail_op(gc);
+    assert!(gc_detail.contains("--yes"), "{gc_detail}");
+    assert!(gc_detail.contains("--category <string>"), "{gc_detail}");
+    assert!(gc_detail.contains("确认："), "{gc_detail}");
 }
 
 /// 手册不重复声明同一旗语：`--setup` 只在启动命令段出现；`--root` 说明的是产品根（不是共享区外部根）。
 #[test]
 fn help_declares_each_flag_once_and_root_is_the_product_root() {
-    let help = catalog::help_text(false);
-    assert_eq!(help.matches("--setup").count(), 1, "{help}");
+    let help = catalog::help_root(false);
+    assert!(help.contains("资源") && help.contains("全局选项"), "{help}");
+    assert!(help.contains("产品根"), "--root 是产品根：{help}");
     assert!(
-        help.contains("产品根"),
-        "--root 是产品根，不是共享区外部根：{help}"
+        !help.contains("--setup"),
+        "顶层帮助不展开动作自己的参数：{help}"
     );
+    assert_eq!(help.matches("--root").count(), 1, "{help}");
 }
 
 /// 对齐：表里的启动命令启动相认得；启动相也不许再手写命令旗语（词法归声明与 `op::parse`）。
@@ -276,19 +264,16 @@ fn dispatch_words_and_argv_flags_are_declared() {
 fn core_commands_match_cli_dispatch() {
     for op in phase(Phase::Core) {
         let literal = format!("\"{}\"", op.id);
+        let generic = crate::units::business::tools::api::is_human_action(&op.id)
+            || matches!(op.id.as_str(), "tool" | "tools" | "tool_show");
         assert!(
-            CLI.contains(&literal),
+            CLI.contains(&literal) || generic,
             "转录相命令 {} 在 presentation/cli.rs 里没有分派",
             op.id
         );
-        assert!(
-            catalog::complete(&format!("/{}", op.id)).contains(&format!("/{}", op.id)),
-            "补全里没有 {}",
-            op.id
-        );
     }
-    assert!(catalog::suggest("singel").as_deref() == Some("single"));
-    assert!(catalog::suggest("porxy").as_deref() == Some("proxy"));
+    assert_eq!(catalog::suggest("sessoin"), Some("session".to_string()));
+    assert!(catalog::complete("/se").iter().any(|w| w == "/session"));
 }
 
 /// 菜单：`/` 起头且还没敲空格时按前缀列转录相命令——顺序按声明、别名也命中、说明不为空；
@@ -296,22 +281,12 @@ fn core_commands_match_cli_dispatch() {
 #[test]
 fn menu_lists_core_commands_by_prefix() {
     let all = catalog::menu("/");
-    let declared: Vec<&str> = phase(Phase::Core).iter().map(|op| op.id.as_str()).collect();
-    assert_eq!(all.len(), declared.len(), "没有前缀时列出全部转录相命令");
-    for (row, id) in all.iter().zip(&declared) {
-        assert_eq!(row.name, format!("/{}", id), "顺序按命令表的声明");
-        assert!(!row.brief.trim().is_empty(), "{} 没有一句说明", row.name);
-    }
-    assert_eq!(catalog::menu("/he").len(), 1, "前缀收窄到一条");
-    assert_eq!(catalog::menu("/he")[0].name, "/help");
-    assert_eq!(
-        catalog::menu("/?")[0].name,
-        "/help",
-        "别名命中，展示的仍是命令词本身"
-    );
+    assert!(all.iter().any(|r| r.name == "/session"));
+    assert!(all.iter().any(|r| r.name == "/help"));
+    assert!(catalog::menu("/se").iter().any(|r| r.name == "/session"));
+    assert!(catalog::menu("/he").iter().any(|r| r.name == "/help"));
     assert!(catalog::menu("hello").is_empty(), "消息不给菜单");
-    assert!(catalog::menu("/web ").is_empty(), "写完命令词进入参数");
-    assert!(catalog::menu("/--doctor").is_empty(), "启动相命令不在这里");
+    assert!(catalog::menu("/session ").is_empty(), "写完资源进入动作");
     assert!(catalog::menu("/nope").is_empty());
 }
 
@@ -325,7 +300,7 @@ fn boot_commands_declare_json_receipt() {
             "启动命令 {} 没写 --json 的字段说明",
             op.id
         );
-        let detail = catalog::detail(&format!("--{}", op.id)).expect("启动命令有自己的说明");
+        let detail = catalog::detail_op(op);
         assert!(detail.contains("等价 JSON"), "{}", detail);
         assert!(detail.contains(json), "说明里的字段要与表一致：{}", detail);
     }

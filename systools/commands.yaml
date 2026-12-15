@@ -1,8 +1,8 @@
 # 目的：Solomni 唯一命令目录——产品命令、动作、内置工具与 Agent 编排命令共用一份声明。
-# 生成自原 tools.yaml 与 commands.yaml；字段口径：name/brief/desc/group/phase/executor/runtime/params/tool/cli/...
+# 字段：name/brief/desc/group/cli/phase/executor/runtime/params/tool/parallel/human/visibility/state/result/isolation。
 commands:
 - name: single
-  group: 会话
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -13,10 +13,11 @@ commands:
       rest: true
       desc: agent 名（可给多个；省略 = 全部 agent）
   cli:
+  - session
   - single
   tool: false
 - name: collab
-  group: 会话
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -27,19 +28,21 @@ commands:
       rest: true
       desc: agent 名（省略或 ? = 由核心代拟名单）
   cli:
+  - session
   - collab
   tool: false
 - name: proxy
-  group: 会话
+  group: session
   phase: core
   executor: core
   runtime: services
   brief: 决定权整块交给核心（不看单席约束）
   cli:
+  - session
   - proxy
   tool: false
 - name: diagnose
-  group: 转录
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -52,10 +55,11 @@ commands:
       positional: 1
       desc: 会话 id
   cli:
+  - session
   - diagnose
   tool: false
 - name: explain
-  group: 转录
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -77,10 +81,11 @@ commands:
       type: string
       desc: 按哪个角色算（省略 = 会话 meta 里的角色）
   cli:
+  - session
   - explain
   tool: false
 - name: provider
-  group: 注册处
+  group: provider
   phase: core
   executor: core
   brief: 供应商登记与连通性测试
@@ -110,7 +115,7 @@ commands:
   - provider
   tool: false
 - name: model
-  group: 注册处
+  group: model
   phase: core
   executor: core
   brief: 模型登记与默认模型切换
@@ -147,7 +152,7 @@ commands:
   - model
   tool: false
 - name: core
-  group: 注册处
+  group: model
   phase: core
   executor: core
   brief: 设置核心默认模型
@@ -157,10 +162,11 @@ commands:
       positional: 1
       desc: 模型 id（省略 = 显示当前核心模型）
   cli:
+  - model
   - core
   tool: false
 - name: resident
-  group: 后台
+  group: resident
   phase: core
   executor: core
   runtime: services
@@ -197,7 +203,7 @@ commands:
   - resident
   tool: false
 - name: secret
-  group: 后台
+  group: secret
   phase: core
   executor: core
   brief: 密钥声明：列清单、置值、清除、查看/解锁 vault（值不回显）
@@ -233,7 +239,7 @@ commands:
   - secret
   tool: false
 - name: config
-  group: 模块
+  group: module
   phase: core
   executor: core
   brief: 模块配置：看声明与值、改字段、重置（秘密字段只写不回显）
@@ -258,26 +264,29 @@ commands:
       type: string
       desc: 值（set；字符串 / 整数 / 布尔 / 枚举，数组用 JSON 或逗号分隔；秘密字段只写）
   cli:
+  - module
   - config
   tool: false
 - name: modules
-  group: 模块
+  group: module
   phase: core
   executor: ui
   brief: 模块清单：版本、启用状态与拒收原因
   cli:
-  - modules
+  - module
+  - list
   tool: false
 - name: rescan
-  group: 后台
+  group: module
   phase: core
   executor: ui
   brief: 重扫模块与能力注册表
   cli:
+  - module
   - rescan
   tool: false
 - name: web
-  group: 界面
+  group: web
   phase: core
   executor: ui
   runtime: services
@@ -293,7 +302,7 @@ commands:
   - web
   tool: false
 - name: tool
-  group: 工具
+  group: tool
   phase: core
   executor: core
   runtime: services
@@ -317,17 +326,19 @@ commands:
       desc: 从 stdin 读整段 JSON 参数
   cli:
   - tool
+  - run
   tool: false
 - name: tools
-  group: 工具
+  group: tool
   phase: core
   executor: core
   brief: 工具目录：内置工具、模块工具与人的动作的 canonical id
   cli:
-  - tools
+  - tool
+  - list
   tool: false
 - name: workspace
-  group: 工作区
+  group: workspace
   phase: core
   executor: core
   brief: 工作区：列清单、显式创建（可绑外部根）、显式删除
@@ -357,7 +368,7 @@ commands:
   - workspace
   tool: false
 - name: prompts
-  group: 系统
+  group: system
   phase: core
   executor: core
   runtime: services
@@ -369,10 +380,11 @@ commands:
       min: 1
       desc: 请求序号；省略 = 只列最近的记录
   cli:
+  - system
   - prompts
   tool: false
 - name: help
-  group: 系统
+  group: help
   phase: core
   executor: ui
   aliases:
@@ -390,33 +402,37 @@ commands:
   cli:
   - help
   tool: false
+  visibility: local
 - name: version
-  group: 系统
+  group: version
   phase: core
   executor: ui
   brief: 版本与构建档位
   cli:
   - version
   tool: false
+  visibility: local
 - name: exit
-  group: 系统
+  group: exit
   phase: core
   executor: ui
   brief: 退出转录中心，回到系统 shell
   cli:
   - exit
   tool: false
+  visibility: local
 - name: doctor
-  group: 维护
+  group: system
   phase: boot
   executor: system
   brief: 自检：这台机器能承载哪些能力与测试（JSON）
   json: '{"platform","arch","fence","externals","toolchains","processes","vmTier","storage"}'
   cli:
+  - system
   - doctor
   tool: false
 - name: provision
-  group: 维护
+  group: system
   phase: boot
   executor: system
   brief: 依赖补齐状态与执行（不带写旗语只报状态）
@@ -431,19 +447,21 @@ commands:
       optional_value: true
       desc: 按需补齐的工具链规格（光写 --ensure = 清单全量；写操作，需 --yes）
   cli:
+  - system
   - provision
   tool: false
 - name: storage
-  group: 维护
+  group: system
   phase: boot
   executor: system
   brief: 存储空间报告（JSON）
   json: '{"managedBytes","categories","lastGc"}'
   cli:
+  - system
   - storage
   tool: false
 - name: gc
-  group: 维护
+  group: system
   phase: boot
   executor: system
   brief: 回收内容对象与构建缓存（默认 dry-run）
@@ -460,10 +478,11 @@ commands:
       type: string
       desc: 限定一个模块的产物
   cli:
+  - system
   - gc
   tool: false
 - name: build
-  group: 维护
+  group: system
   phase: boot
   executor: system
   brief: 在目标环境里构建一个模块声明的产物
@@ -479,10 +498,11 @@ commands:
       type: string
       desc: 指定目标虚拟机档
   cli:
+  - system
   - build
   tool: false
 - name: setup
-  group: 维护
+  group: system
   phase: boot
   executor: system
   brief: 便携 PATH 与围栏预授（fence 顺手记授权；省略值 = status）
@@ -500,6 +520,7 @@ commands:
       - all
       desc: 省略 = status
   cli:
+  - system
   - setup
   tool: false
 - name: read
@@ -527,7 +548,8 @@ commands:
       default: 2000
       desc: 本次最多返回的行数；省略 = 2000 行（也是上限），需要更多分段读
   parallel: true
-  visibility: user
+  visibility: internal
+  cli: []
 - name: write
   brief: 整份写入文本文件（UTF-8）：不存在则新建，已存在则整份覆盖。受管文件（主线或你会话分支里的路径）要求当前上下文能完整看到这一版（读过或刚整份写过）；读后又被改 → FS_STALE_VERSION，先重读。新建/未受管不要求先读；只改一处用 edit。
   desc: 整份写入文本文件（UTF-8）：不存在则新建，已存在则整份覆盖。受管文件（主线或你会话分支里的路径）要求当前上下文能完整看到这一版（读过或刚整份写过）；读后又被改 → FS_STALE_VERSION，先重读。新建/未受管不要求先读；只改一处用 edit。
@@ -545,7 +567,8 @@ commands:
       type: string
       required: true
       desc: 要写入的**完整**内容（会整份覆盖，不是追加、不是局部修改）
-  visibility: user
+  visibility: internal
+  cli: []
 - name: edit
   brief: 对已存在文本文件做一处字面精确替换（不动别处）。受管文件要求上下文里有这一版；replace_all 要求看过全文。落盘前锁内按读到的版本再核、对当前内容重定位锚点：版本变 → FS_STALE_VERSION；锚点不存在/不唯一 → FS_ANCHOR_NOT_FOUND / FS_ANCHOR_AMBIGUOUS。
   desc: 对已存在文本文件做一处字面精确替换（不动别处）。受管文件要求上下文里有这一版；replace_all 要求看过全文。落盘前锁内按读到的版本再核、对当前内容重定位锚点：版本变 → FS_STALE_VERSION；锚点不存在/不唯一 → FS_ANCHOR_NOT_FOUND / FS_ANCHOR_AMBIGUOUS。
@@ -571,7 +594,8 @@ commands:
     replace_all:
       type: boolean
       desc: 是否替换全部命中；省略 = 要求唯一命中（多处命中会报错并列出位置）
-  visibility: user
+  visibility: internal
+  cli: []
 - name: patch
   brief: 用一段**自由格式**的补丁文本改文件（信封之后原样跟补丁；大段内容不要塞进 JSON）。多文件改动走一个写盘事务：先全部校验/暂存，再发布；任一文件失败就整体回滚，不会留下"前面已写"。语法见 patch_guide；删除文件用 delete，不要写 *** Delete File。
   desc: 用一段**自由格式**的补丁文本改文件（信封之后原样跟补丁；大段内容不要塞进 JSON）。多文件改动走一个写盘事务：先全部校验/暂存，再发布；任一文件失败就整体回滚，不会留下"前面已写"。语法见 patch_guide；删除文件用 delete，不要写 *** Delete File。
@@ -580,7 +604,8 @@ commands:
   executor: core
   runtime: services
   tool: true
-  visibility: user
+  visibility: internal
+  cli: []
 - name: delete
   brief: 删除**你自己沙箱里**的文件；plain 工作区里共享区就是可写工作树，也可以删共享区文件。默认只删文件，目录必须显式 recursive=true。
   desc: |
@@ -600,7 +625,8 @@ commands:
     recursive:
       type: boolean
       desc: true = 路径是目录时连内容一起删；省略 = 只删文件，遇到目录会拒绝
-  visibility: user
+  visibility: internal
+  cli: []
 - name: list
   brief: 列一个目录（名字 / 是否目录 / 字节数，按名字排序）。**确认资料齐不齐、脚本在不在就用它**；read 只读文件，遇到目录会引导你用 list。
   desc: 列一个目录（名字 / 是否目录 / 字节数，按名字排序）。**确认资料齐不齐、脚本在不在就用它**；read 只读文件，遇到目录会引导你用 list。
@@ -615,7 +641,8 @@ commands:
       required: true
       desc: 要列出的目录
   parallel: true
-  visibility: user
+  visibility: internal
+  cli: []
 - name: grep
   brief: 在文件或目录里按正则（或字面）找行，返回「路径:行号:正文」；目录递归，按 .gitignore / .workignore 与隐藏文件、二进制剪枝。
   desc: 在文件或目录里按正则（或字面）找行，返回「路径:行号:正文」；目录递归，按 .gitignore / .workignore 与隐藏文件、二进制剪枝。
@@ -659,7 +686,8 @@ commands:
       type: boolean
       desc: 关掉 .gitignore / .workignore 与噪音目录过滤（隐藏文件仍由 hidden 控制）
   parallel: true
-  visibility: user
+  visibility: internal
+  cli: []
 - name: shell
   brief: 在本环境跑一条一次性命令（构建/测试/脚本）：cwd 固定你的私有沙箱，无交互 stdin/TTY；cwd 用本环境写法（虚拟机档是 guest 内路径）。
   desc: |
@@ -694,11 +722,12 @@ commands:
     local_ports:
       type: array
       desc: 要放行的本机回环端口（最多 8 个，如 [997]）；测试要连宿主上自己起的服务时给，不给则回环全禁
-  visibility: user
+  visibility: internal
+  cli: []
 - name: plan
   brief: 交出方案与任务链：总结讨论，把它拆成一张有向无环图。
   desc: 交出方案与任务链：总结讨论，把它拆成一张有向无环图。
-  group: 工具
+  group: flow
   phase: core
   executor: core
   runtime: services
@@ -717,13 +746,14 @@ commands:
       type: string
       desc: 给用户的**建议**（推荐现在开工还是先改方案 + 一句理由）；会显示在裁决卡片上。
   visibility: internal
+  cli: []
 - name: node_verdict
   brief: 交出这一阶段的验收结论：逐节点核对产出够不够它的**当前目标**。
   desc: |
     交出这一阶段的验收结论：逐节点核对产出够不够它的**当前目标**。
     后果（核心据此动作）：ok=false 的节点会被**退回待办**——用户点「继续」后**只重派这些**（同阶段其余节点保持"已通过"，不整阶段重来）；整阶段全部 ok 才解锁下一阶段。
     node 必须取提示词里那张"节点 id — 负责人"表里的 id（核心按它校验；填错会被要求重填）。
-  group: 工具
+  group: flow
   phase: core
   executor: core
   runtime: services
@@ -737,6 +767,7 @@ commands:
       type: string
       desc: 给用户的**返工建议**（放行还是返工 + 一句理由）；会显示在裁决卡片上。
   visibility: internal
+  cli: []
 - name: checklist
   brief: 交出总验收清单：按方案逐条核对各节点的回报。
   desc: |
@@ -744,7 +775,7 @@ commands:
     后果（核心据此动作）：status=fail 的条目**必须**填 rework = 要返工的**节点 id**（从提示词里那张"节点 id — 负责人"表里选）——
     核心只把这些节点退回待办，用户点「继续」后只重派它们；全部 pass 才交付。
     填了表里没有的 id 或漏填 = 这次判定不算，核心会要求重填。
-  group: 工具
+  group: flow
   phase: core
   executor: core
   runtime: services
@@ -755,10 +786,11 @@ commands:
       required: true
       desc: 清单数组，每项 {"item","status":"pass|fail","evidence","reason","rework"}；fail 时 reason 说清差距、rework 填要返工的**节点 id**（没有它这次判定不算）。
   visibility: internal
+  cli: []
 - name: verdict
   brief: 判定用户对裁决的回应是否**明确到可以开工 / 放行**。
   desc: 判定用户对裁决的回应是否**明确到可以开工 / 放行**。
-  group: 工具
+  group: flow
   phase: core
   executor: core
   runtime: services
@@ -774,10 +806,11 @@ commands:
       non_empty: true
       desc: 一句话说清判定：明确时说"照他说的做什么"；不明确时说清还差什么。
   visibility: internal
+  cli: []
 - name: slate
   brief: 交出这次工作的 agent 名单（推荐 / 代拟同一条协议）。
   desc: 交出这次工作的 agent 名单（推荐 / 代拟同一条协议）。
-  group: 工具
+  group: flow
   phase: core
   executor: core
   runtime: services
@@ -788,10 +821,11 @@ commands:
       required: true
       desc: 名单数组，每项要么 {"agent":"已存agent名","why":...}，要么 {"name","modules","model","why"}；模块与模型必须从清单里选。
   visibility: internal
+  cli: []
 - name: submit_report
   brief: 回报这个节点的产出：做完了什么、动了什么、还留什么问题。**收尾时用它**——它就是这一轮的最终答复。
   desc: 回报这个节点的产出：做完了什么、动了什么、还留什么问题。**收尾时用它**——它就是这一轮的最终答复。
-  group: 工具
+  group: flow
   phase: core
   executor: core
   runtime: services
@@ -811,10 +845,11 @@ commands:
       type: string
       desc: 遗留问题；没有就留空
   visibility: internal
+  cli: []
 - name: compact
   brief: 压缩上下文：把较早的内容写成一份 summary（此后不再发给模型，但用户仍可查看；保留段与之后的新内容不参与）。**只在压缩回合由系统发起时使用**。
   desc: 压缩上下文：把较早的内容写成一份 summary（此后不再发给模型，但用户仍可查看；保留段与之后的新内容不参与）。**只在压缩回合由系统发起时使用**。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -826,10 +861,13 @@ commands:
       non_empty: true
       desc: 要留下的摘要：结论、决定、待办、关键路径——丢掉细节，留下"以后还要用的"。
   visibility: internal
+  cli:
+  - session
+  - compact
 - name: catalog_agents
   brief: 读取当前有效的 agent、模块与模型的公开登记信息（只读；agent 含人设 chara）。不返回密钥、真实私有路径或无关内容。
   desc: 读取当前有效的 agent、模块与模型的公开登记信息（只读；agent 含人设 chara）。不返回密钥、真实私有路径或无关内容。
-  group: 工具
+  group: agent
   phase: core
   executor: core
   runtime: services
@@ -842,13 +880,14 @@ commands:
       desc: 要读的范围：agents（已存 agent）/ modules（模块公地）/ models（可用模型）/ types（agent 能建的会话类型）/ all（全部）
   parallel: true
   visibility: internal
+  cli: []
 - name: fork_session
   brief: 从某条消息 fork 出一个新会话：复制到该消息为止的转录前缀与会话配置；原会话及其工作树不动。
   desc: |
     从某条消息 fork 出一个新会话：复制到该消息为止的转录前缀与会话配置；原会话及其工作树不动。
     有独立工作树时：新会话分支指向该消息锚点快照，新工作树检出该快照，并复制当时的 work_add 暂存区；没有工作树时只复制消息前缀与会话状态，不复制文件。
     只支持顶层单 agent 会话；子会话与流程型会话拒绝。消息行必须有锚点（生成完成后才有）。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -869,6 +908,9 @@ commands:
       non_empty: true
       desc: 新会话名；省略 = <原会话名>-fork
   visibility: user
+  cli:
+  - session
+  - fork
 - name: create_session
   brief: 建一场工作（会话类型 + 名单 + 本次需求）：类型来自 systools/profiles.yaml；
   desc: |
@@ -877,7 +919,7 @@ commands:
     人经呈现层：先建会话、用户后续发言推进；核心代理：**建好就开工**——无流程时 task = 第一句，有流程时 task = 本次需求。
     会话落在父会话 children/ 下、与父共用 work/。授权与父会话由会话类型提供，不接受模型自授；
     创建失败不留半成品；同一 request_id 重放不重复创建、不重复开工。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -954,6 +996,9 @@ commands:
   - freshness_keep_percent
   - context_docs
   visibility: user
+  cli:
+  - session
+  - create
 - name: create_workspace
   brief: 先建一个工作区（会话的父实体：共享区、版本库与它下面的全部会话树都在这里），再往里建会话。
   desc: |
@@ -962,7 +1007,7 @@ commands:
     一个根只对应一个工作区：同一个外部目录再选一次是幂等的，复用已有工作区，不建第二个、不改它的根；
     想给已绑根的目录另开工作区会被拒（要共用就直接加入那个工作区）。
     工作区恒有版本库；是否独立工作树在会话里决定，不与工作区绑定。
-  group: 工具
+  group: workspace
   phase: core
   executor: core
   runtime: services
@@ -981,12 +1026,13 @@ commands:
   - name
   - root
   visibility: user
+  cli: []
 - name: delete_workspace
   brief: 删掉一个工作区，连同它下面的全部会话（含子会话与已归档的），再回收工作区目录与授权。
   desc: |
     删掉一个工作区，连同它下面的全部会话（含子会话与已归档的），再回收工作区目录与授权。
     外部根目录里的文件一律不删：工作区删掉后那里只是不再被本产品管理。
-  group: 工具
+  group: workspace
   phase: core
   executor: core
   runtime: services
@@ -999,12 +1045,13 @@ commands:
   human:
   - workspace
   visibility: user
+  cli: []
 - name: rename_workspace
   brief: 改工作区的显示名（只给人看，允许重名）：内部存储键 id 不变，会话按 id 的引用不受影响。
   desc: |
     改工作区的显示名（只给人看，允许重名）：内部存储键 id 不变，会话按 id 的引用不受影响。
     名字规则：非空、无首尾空白、无控制字符、不超过 64 字符。
-  group: 工具
+  group: workspace
   phase: core
   executor: core
   runtime: services
@@ -1022,13 +1069,14 @@ commands:
   - workspace
   - name
   visibility: user
+  cli: []
 - name: rebind_workspace_root
   brief: 换工作区绑的外部根目录（目录在产品外被改名 / 移动后把绑定接回来）：会话树与版本库都在产品侧，不受换根影响。
   desc: |
     换工作区绑的外部根目录（目录在产品外被改名 / 移动后把绑定接回来）：会话树与版本库都在产品侧，不受换根影响。
     新根与原根落点身份相同（同卷移动 / 改名）= 无缝换绑；身份不同 = 另一个目录，须 confirm=true 显式确认才换。
     一个根只对应一个工作区：新根已是别的工作区的根时拒绝；产品内工作区没有外部根可换。
-  group: 工具
+  group: workspace
   phase: core
   executor: core
   runtime: services
@@ -1050,12 +1098,13 @@ commands:
   - root
   - confirm
   visibility: user
+  cli: []
 - name: reveal_workspace_root
   brief: 拉起宿主文件管理器并定位到工作区的共享区根（绑了外部根就是该目录，否则是产品内共享区）。
   desc: |
     拉起宿主文件管理器并定位到工作区的共享区根（绑了外部根就是该目录，否则是产品内共享区）。
     一次性宿主交互：不等文件管理器退出；外部根被移走 / 删除时如实报错（先换根或删工作区）。
-  group: 工具
+  group: workspace
   phase: core
   executor: core
   runtime: services
@@ -1068,12 +1117,13 @@ commands:
   human:
   - workspace
   visibility: user
+  cli: []
 - name: send_session_message
   brief: 代替用户向子会话转达消息（后续补充 / 返工 / 代答门）。核心转达的每一条都留一条
   desc: |
     代替用户向子会话转达消息（后续补充 / 返工 / 代答门）。核心转达的每一条都留一条
     "由核心代理转达"的来源记录（不冒充用户原话）；多目标逐个回报成功与失败。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1104,12 +1154,13 @@ commands:
         目标正挂着一张裁决卡、而这次转达就是**代答**时，写你要选的**选项 id**（必须是那张卡上的选项，
         用 observe_session 的 pending 看选项 id）；不写 = 不代答——核心不替用户选（那一问按它自己声明的收场走）。
   visibility: user
+  cli: []
 - name: observe_session
   brief: 只读观察一个子会话的元信息（状态 / 待决问题 / 产物索引 / 消息条数），不隐式启动下一轮。
   desc: |
     只读观察一个子会话的元信息（状态 / 待决问题 / 产物索引 / 消息条数），不隐式启动下一轮。
     **不回消息正文**：正文一律用 read_session_messages 主动倒查（子会话不把整份转录推给你）。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1130,12 +1181,13 @@ commands:
       desc: 上次观察拿到的 cursor（= 那条会话的消息条数）；给了就多回一个 new_messages（自那次以来新增几条）。观察回执本身始终是**当前事实的幂等快照**，不会因为给了它而变增量
   parallel: true
   visibility: user
+  cli: []
 - name: read_session_messages
   brief: 倒查一个子会话的消息：0 = 最新一条，1 = 倒数第二条，依次向更早翻。只读，不推进会话。
   desc: |
     倒查一个子会话的消息：0 = 最新一条，1 = 倒数第二条，依次向更早翻。只读，不推进会话。
     需要看正文时用它，不要指望观察回执把整份转录带过来。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1159,10 +1211,11 @@ commands:
       desc: 本次取几条（1 到 50）；按新→旧排列
   parallel: true
   visibility: user
+  cli: []
 - name: control_session
   brief: 控制代理子会话：interrupt=只取消在跑的生成，运行态不变，照常派发与唤醒；stop=整棵子树已停止，拦派发与唤醒并中断在跑生成；continue=解冻并按形态唤醒接着走；archive=整棵子树从主列表收起，不再派发或唤醒（非终态）；restore=归档子树翻回 active，不唤醒。
   desc: 控制代理子会话：interrupt=只取消在跑的生成，运行态不变，照常派发与唤醒；stop=整棵子树已停止，拦派发与唤醒并中断在跑生成；continue=解冻并按形态唤醒接着走；archive=整棵子树从主列表收起，不再派发或唤醒（非终态）；restore=归档子树翻回 active，不唤醒。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1185,10 +1238,13 @@ commands:
       type: string
       desc: 幂等标识（核心代理必填）：同一个 request_id 重放不会重复控制
   visibility: user
+  cli:
+  - session
+  - control
 - name: activate_session
   brief: 启用一条历史会话：从盘上重建、确保虚拟机 guest、解冻整棵子树；**不产生模型调用**（继续/恢复由 control_session 的 continue 单独触发）。
   desc: 启用一条历史会话：从盘上重建、确保虚拟机 guest、解冻整棵子树；**不产生模型调用**（继续/恢复由 control_session 的 continue 单独触发）。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1200,13 +1256,16 @@ commands:
       non_empty: true
       desc: 要启用的会话 id
   visibility: user
+  cli:
+  - session
+  - activate
 - name: guest_diagnose
   brief: 只读诊断一条虚拟机档会话的 guest：进程表（pid / ppid / CPU / 内存 / 状态 / 运行时长）、
   desc: |
     只读诊断一条虚拟机档会话的 guest：进程表（pid / ppid / CPU / 内存 / 状态 / 运行时长）、
     CPU 汇总、内存、负载与挂载；**不写 guest、不改会话状态**。
     虚拟机档才有 guest；代理父会话本身没有，要对它下面的某个工作诊断。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1218,13 +1277,16 @@ commands:
       non_empty: true
       desc: 要诊断的会话 id（虚拟机档）
   visibility: user
+  cli:
+  - session
+  - guest-diagnose
 - name: explain_tools
   brief: 只读诊断一条会话的工具面：按会话 meta 重算这一刻的发放名单，逐条说清 id 从哪个来源来
   desc: |
     只读诊断一条会话的工具面：按会话 meta 重算这一刻的发放名单，逐条说清 id 从哪个来源来
     （agent / 模块 / 流程段 / 共享区 / 会话类型）、这一段准不准（allow / ask / deny 与理由），并点名
     面里没有形状的孤儿 id。**不改会话状态、不执行任何工具**。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1245,6 +1307,9 @@ commands:
       type: string
       desc: 按哪个角色看；省略 = 会话 meta 里记的角色
   visibility: user
+  cli:
+  - session
+  - explain-tools
 - name: work_clone
   brief: 把共享区（主副本）的工作树**忠实拷进你自己的沙箱** `.clone/<label>`，供在沙箱里就地跑测试（连未提交的依赖 node_modules / target / .venv 一起拷）。
   desc: |
@@ -1253,7 +1318,7 @@ commands:
     clone 是纯文件系统快照（含未跟踪文件），只为跑测试，不进版本线。
     磁盘守卫：克隆后所在卷剩余须 ≥ 总量的 15%，不足整次拒绝并提示用 paths 收窄。
     action=clean 永久删 `.clone/<label>` 副本（直接删文件系统，不登记回收、不可找回）。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1274,13 +1339,14 @@ commands:
       non_empty: true
       default: test
       desc: 副本名（落在沙箱 .clone/<label>）；省略 = test。只允许单层名字，不得含路径分隔符或 ..
-  visibility: user
+  visibility: internal
+  cli: []
 - name: work_add
   brief: 同 git add：把工作副本里点名的路径放进会话暂存区；不写提交，也不改共享区与主线。
   desc: |
     同 git add：把工作副本里点名的路径放进会话暂存区；不写提交，也不改共享区与主线。
     文件按当前工作副本内容暂存；文件夹按可见文件（遵守 .workignore）展开；点名一个工作副本里不存在、但已在会话分支里的路径 = 暂存删除。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1290,7 +1356,8 @@ commands:
       type: array
       required: true
       desc: 要暂存的路径数组（相对共享区、/ 分隔）
-  visibility: user
+  visibility: internal
+  cli: []
 - name: work_commit
   brief: 同 git commit：把**暂存区**相对会话分支头的差异记成**你的会话分支**上的一条提交，共享区与主线都不变。
   desc: |
@@ -1298,7 +1365,7 @@ commands:
     提交前先用 work_add 把要提交的路径放进暂存区；没有暂存改动会拒绝。
     本地提交不做冲突判定；冲突在 work_push 合并时才判。
     文本/图片/视频/其它二进制都按字节提交；单文件有上限，超过**整次拒绝**并点名路径、大小与替代路径。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1309,7 +1376,8 @@ commands:
       required: true
       non_empty: true
       desc: 提交说明（一句话说清这次改了什么）
-  visibility: user
+  visibility: internal
+  cli: []
 - name: work_push
   brief: 同 git push：把会话分支的提交逐条 rebase 到当前 main，再快进 main 与会话分支；不产生合并提交，旧分支提交仍保留。
   desc: |
@@ -1322,7 +1390,7 @@ commands:
     解决期间 main 又前进时只看冲突文件：冲突文件未被主线改动就携带已暂存的手解从新主线头自动重放（更早的提交与新主线冲突时照常暂停，手解保留到重放到达）；冲突文件被主线改动才作废手解，回执点名主线改动路径与受影响的冲突文件并提示重新 work_push。非冲突路径的暂存改动会被拒绝。
     推送成功后共享区物化到最终树，沙箱里**没被本地改过**的路径一起快进（有未提交改动的不动）。
     无需推送（分支与 main 同头）如实回执；分支领先但净改动为零也会快进提交历史。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1331,7 +1399,8 @@ commands:
     accept_main_loss:
       type: array
       desc: 明确接受主线内容丢失的冲突路径（正常应为空；用于人工确认过的特殊解决；仍含冲突标记的文件即使列出也会被拒）
-  visibility: user
+  visibility: internal
+  cli: []
 - name: work_ignore
   brief: 读写本次工作的**过滤名单** \`.workignore\`（放在版本库目录里，不进共享区，也不会被提交）：
   desc: |
@@ -1342,7 +1411,7 @@ commands:
     规则只管**发现**：显式点名单个文件时不受它限制（同 git add -f），已跟踪的文件不会因为新规则消失。
     默认名单已含 .git 等版本库目录、node_modules、target、__pycache__、.venv、venv；
     要连隐藏文件一起看或临时关掉忽略，用 grep 的 hidden / no_ignore，而不是删规则。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1355,14 +1424,15 @@ commands:
     patterns:
       type: array
       desc: 要追加或删掉的规则行（op=add / remove 时必填；一行一条，语法同 .gitignore）
-  visibility: user
+  visibility: internal
+  cli: []
 - name: work_status
   brief: 同 git status：会话工作副本相对「沙箱 / 暂存区 / 会话分支头 / main 头」的四参照状态。
   desc: |
     同 git status：会话工作副本相对「沙箱 / 暂存区 / 会话分支头 / main 头」的四参照状态。
     回 head 与分支头、领先/落后条数、已暂存未提交、工作副本未暂存、未跟踪文件、rebase 冲突态；
     外部工作区另给「外部改动未采纳」清单（推送会被它拒绝，需先把外部改动采纳成主线提交）。只读，不改任何状态。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1375,12 +1445,16 @@ commands:
       type: string
       desc: 看哪个 agent 的沙箱；省略 = 会话名单第一个 agent（会话内调用取本席）
   visibility: user
+  cli:
+  - session
+  - work
+  - status
 - name: work_log
   brief: 同 git log：主线提交历史（新→旧，分页）+ 当前 head。每条带作者、会话、改动条数、
   desc: |
     同 git log：主线提交历史（新→旧，分页）+ 当前 head。每条带作者、会话、改动条数、
     是否在当前 head 祖先链上（on_head）。只读；会话分支与锚点快照是各自的本地历史，不进主线历史。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1398,12 +1472,16 @@ commands:
       type: integer
       desc: 只取 id 小于它的提交（翻页：给上一页最早一条的 id）
   visibility: user
+  cli:
+  - session
+  - work
+  - log
 - name: work_show
   brief: 同 git show：一条提交的详情（改动清单、对象大小与媒体提示）；带 path 时给该提交里这个文件的
   desc: |
     同 git show：一条提交的详情（改动清单、对象大小与媒体提示）；带 path 时给该提交里这个文件的
     内容预览（文本最多 16 KiB，二进制只给元信息；预览不完整会注明）。只读。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1421,13 +1499,17 @@ commands:
       type: string
       desc: 只看这条提交里这个文件的内容预览（相对共享区、/ 分隔）；省略 = 提交详情
   visibility: user
+  cli:
+  - session
+  - work
+  - show
 - name: work_diff
   brief: 同 git diff：四个范围的文件级差异，文本给统一 diff 行，二进制 / 过大只给元信息。
   desc: |
     同 git diff：四个范围的文件级差异，文本给统一 diff 行，二进制 / 过大只给元信息。
     scope=working：工作副本对参照（有暂存对暂存树，否则对分支头）；staged：暂存对分支头（同 --cached）；
     branch：分支头对 main 头（推送将重放的净差异）；commit：一条提交对它的父提交。只读。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1455,6 +1537,10 @@ commands:
       type: integer
       desc: scope=commit 时必填（提交号）
   visibility: user
+  cli:
+  - session
+  - work
+  - diff
 - name: work_pull
   brief: 同 git pull --rebase（但不发布）：把会话分支的提交逐条重放到当前 main，移动分支引用与暂存基线，
   desc: |
@@ -1462,7 +1548,7 @@ commands:
     沙箱里没被本地改过的路径快进到重放结果；**main 与共享区不动**。发布仍走 work_push。
     冲突复用推送的暂停态：工作副本写冲突标记，work_add 冲突路径 → work_push 续做。
     有未提交的暂存改动时拒绝（先 work_commit）；冲突态拒绝重复 pull。人的入口在整棵工作树生成中拒绝。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1475,13 +1561,17 @@ commands:
       type: string
       desc: 哪个 agent 的沙箱跟着快进；省略 = 会话名单第一个 agent（会话内调用取本席）
   visibility: user
+  cli:
+  - session
+  - work
+  - pull
 - name: work_sync
   brief: 采纳外部工作区改动：把共享区磁盘与主线 head 的差异记成一条 author=external 的主线提交
   desc: |
     采纳外部工作区改动：把共享区磁盘与主线 head 的差异记成一条 author=external 的主线提交
     （外部磁盘是外部工作区的真相）。推送因「工作区被外部改动」被拒时，先 work_sync 再 work_push。
     与共享工作树会话的自动提交同一条写入路径；不做冲突拦截。人的入口在整棵工作树生成中拒绝。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1494,13 +1584,17 @@ commands:
       type: array
       desc: 只采纳这些路径（相对共享区、/ 分隔；文件夹整棵展开）；省略 = 整棵共享树
   visibility: user
+  cli:
+  - session
+  - work
+  - sync
 - name: work_restore
   brief: 同 git restore --source=HEAD --worktree：把点名路径的沙箱内容恢复成会话分支头那一版，
   desc: |
     同 git restore --source=HEAD --worktree：把点名路径的沙箱内容恢复成会话分支头那一版，
     丢弃工作副本的未提交改动；只动沙箱，不动暂存区 / 分支 / main。不在分支里的路径整次拒绝
     （未跟踪文件不在本工具范围）；冲突态拒绝。人的入口在整棵工作树生成中拒绝。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1517,10 +1611,14 @@ commands:
       required: true
       desc: 要恢复的路径数组（相对共享区、/ 分隔；必须在会话分支里）
   visibility: user
+  cli:
+  - session
+  - work
+  - restore
 - name: say
   brief: 发表意见、提方案（讨论阶段的正常发言）。
   desc: 发表意见、提方案（讨论阶段的正常发言）。
-  group: 工具
+  group: flow
   phase: core
   executor: core
   runtime: services
@@ -1531,10 +1629,11 @@ commands:
       required: true
       desc: 要说的话
   visibility: internal
+  cli: []
 - name: agree
   brief: 同意当前方案：认为方案没有缺口、你可以开工时用它。发过之后不再被追问，直到在场者全部同意。
   desc: 同意当前方案：认为方案没有缺口、你可以开工时用它。发过之后不再被追问，直到在场者全部同意。
-  group: 工具
+  group: flow
   phase: core
   executor: core
   runtime: services
@@ -1545,10 +1644,11 @@ commands:
       required: true
       desc: 附一句同意理由（可短）
   visibility: internal
+  cli: []
 - name: leave
   brief: 退出讨论：你的模块与这件事无关时用它（离开的人不计入"在场者全部同意"）。
   desc: 退出讨论：你的模块与这件事无关时用它（离开的人不计入"在场者全部同意"）。
-  group: 工具
+  group: flow
   phase: core
   executor: core
   runtime: services
@@ -1559,10 +1659,11 @@ commands:
       required: true
       desc: 为什么不再参与
   visibility: internal
+  cli: []
 - name: ask
   brief: 需要用户决定时用它（缺参数、需求有歧义、要在几条路线里选）：讨论暂停，等用户回答后继续。
   desc: 需要用户决定时用它（缺参数、需求有歧义、要在几条路线里选）：讨论暂停，等用户回答后继续。
-  group: 工具
+  group: flow
   phase: core
   executor: core
   runtime: services
@@ -1573,10 +1674,11 @@ commands:
       required: true
       desc: 要问用户什么
   visibility: internal
+  cli: []
 - name: set_secret
   brief: 给模块声明的隐秘字段置值（字段必须已声明）。值只落 .home/secrets.yaml，只经环境变量注入该模块的工具 / 服务进程。
   desc: 给模块声明的隐秘字段置值（字段必须已声明）。值只落 .home/secrets.yaml，只经环境变量注入该模块的工具 / 服务进程。
-  group: 工具
+  group: secret
   phase: core
   executor: core
   runtime: services
@@ -1597,10 +1699,11 @@ commands:
       required: true
       desc: 值本身（永不回显、不进转录 / 日志 / 命令行）
   visibility: user
+  cli: []
 - name: clear_secret
   brief: 清掉一个隐秘字段的值（声明还在）；已拉起的服务下次启动才不带它。
   desc: 清掉一个隐秘字段的值（声明还在）；已拉起的服务下次启动才不带它。
-  group: 工具
+  group: secret
   phase: core
   executor: core
   runtime: services
@@ -1617,19 +1720,21 @@ commands:
       non_empty: true
       desc: 字段名
   visibility: user
+  cli: []
 - name: secrets_status
   brief: 查看密钥 vault 的状态（unlocked / locked）；不解锁、不回显任何值。
   desc: 查看密钥 vault 的状态（unlocked / locked）；不解锁、不回显任何值。
-  group: 工具
+  group: secret
   phase: core
   executor: core
   runtime: services
   tool: true
   visibility: user
+  cli: []
 - name: init_secrets
   brief: 首次用恢复口令创建密钥 vault（没有平台密钥库时的显式初始化）；已有 vault 时拒绝。
   desc: 首次用恢复口令创建密钥 vault（没有平台密钥库时的显式初始化）；已有 vault 时拒绝。
-  group: 工具
+  group: secret
   phase: core
   executor: core
   runtime: services
@@ -1641,10 +1746,11 @@ commands:
       non_empty: true
       desc: 恢复口令（永不回显）
   visibility: user
+  cli: []
 - name: unlock_secrets
   brief: 用恢复口令解锁密钥 vault；成功后本次进程内的 provider 通道与模块密钥恢复可用。
   desc: 用恢复口令解锁密钥 vault；成功后本次进程内的 provider 通道与模块密钥恢复可用。
-  group: 工具
+  group: secret
   phase: core
   executor: core
   runtime: services
@@ -1656,10 +1762,11 @@ commands:
       non_empty: true
       desc: 恢复口令（永不回显）
   visibility: user
+  cli: []
 - name: set_secret_recovery
   brief: 给当前密钥 vault 加一份恢复口令包裹；keychain 主路径保留。
   desc: 给当前密钥 vault 加一份恢复口令包裹；keychain 主路径保留。
-  group: 工具
+  group: secret
   phase: core
   executor: core
   runtime: services
@@ -1671,19 +1778,21 @@ commands:
       non_empty: true
       desc: 恢复口令（永不回显）
   visibility: user
+  cli: []
 - name: clear_secret_recovery
   brief: 删除恢复口令包裹；keychain 主路径保留。
   desc: 删除恢复口令包裹；keychain 主路径保留。
-  group: 工具
+  group: secret
   phase: core
   executor: core
   runtime: services
   tool: true
   visibility: user
+  cli: []
 - name: set_module_config
   brief: 保存模块声明的配置表单：非秘密字段落模块私有区 config.json；秘密字段落 .home/secrets.yaml，只经环境变量注入该模块的工具 / 服务进程，永不回显。
   desc: 保存模块声明的配置表单：非秘密字段落模块私有区 config.json；秘密字段落 .home/secrets.yaml，只经环境变量注入该模块的工具 / 服务进程，永不回显。
-  group: 工具
+  group: module
   phase: core
   executor: core
   runtime: services
@@ -1704,10 +1813,11 @@ commands:
       type: array
       desc: 要清掉的秘密字段名列表
   visibility: user
+  cli: []
 - name: reset_module_config
   brief: 清掉模块配置：非秘密覆盖回到缺省，秘密字段的值一并清除。
   desc: 清掉模块配置：非秘密覆盖回到缺省，秘密字段的值一并清除。
-  group: 工具
+  group: module
   phase: core
   executor: core
   runtime: services
@@ -1719,10 +1829,11 @@ commands:
       non_empty: true
       desc: 模块 id
   visibility: user
+  cli: []
 - name: control_resident
   brief: 控制一个常驻服务的生命周期：start（拉起并发现操作）/ stop / enable（落盘启用并立即拉起）/ disable（立即停掉并落盘停用）。服务清单是独立只读视图。
   desc: 控制一个常驻服务的生命周期：start（拉起并发现操作）/ stop / enable（落盘启用并立即拉起）/ disable（立即停掉并落盘停用）。服务清单是独立只读视图。
-  group: 工具
+  group: resident
   phase: core
   executor: core
   runtime: services
@@ -1747,10 +1858,11 @@ commands:
       type: string
       desc: 本次实例的会话租约；省略 = 无会话（进程级）
   visibility: user
+  cli: []
 - name: set_module_enabled
   brief: 启用 / 停用整个模块（落 .home/modules.yaml）。停用 = 它的常驻服务立即停掉、后续选择不再出现它；已在跑的会话保留它已建好的工具面。
   desc: 启用 / 停用整个模块（落 .home/modules.yaml）。停用 = 它的常驻服务立即停掉、后续选择不再出现它；已在跑的会话保留它已建好的工具面。
-  group: 工具
+  group: module
   phase: core
   executor: core
   runtime: services
@@ -1766,10 +1878,13 @@ commands:
       required: true
       desc: true 启用 / false 停用
   visibility: user
+  cli:
+  - module
+  - enable
 - name: trust_module
   brief: 信任第三方模块的**当前版本**（落 .home/modules-trust.yaml）。只对随包模块之外的模块有意义；信任绑定版本，模块更新后需重新确认。随包模块本来就可信，调用是幂等成功。
   desc: 信任第三方模块的**当前版本**（落 .home/modules-trust.yaml）。只对随包模块之外的模块有意义；信任绑定版本，模块更新后需重新确认。随包模块本来就可信，调用是幂等成功。
-  group: 工具
+  group: module
   phase: core
   executor: core
   runtime: services
@@ -1781,10 +1896,13 @@ commands:
       non_empty: true
       desc: 待信任模块 id
   visibility: user
+  cli:
+  - module
+  - trust
 - name: untrust_module
   brief: 撤销第三方模块的信任（停掉它的常驻服务，后续会话不再看到它）。随包模块不能撤销。
   desc: 撤销第三方模块的信任（停掉它的常驻服务，后续会话不再看到它）。随包模块不能撤销。
-  group: 工具
+  group: module
   phase: core
   executor: core
   runtime: services
@@ -1796,10 +1914,13 @@ commands:
       non_empty: true
       desc: 模块 id
   visibility: user
+  cli:
+  - module
+  - untrust
 - name: send_message
   brief: 向一条会话投喂一条**用户发言**并推进它（生成可用 control_session 的 stop 中止）。
   desc: 向一条会话投喂一条**用户发言**并推进它（生成可用 control_session 的 stop 中止）。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1815,10 +1936,13 @@ commands:
       required: true
       desc: 要说的话
   visibility: user
+  cli:
+  - session
+  - send
 - name: set_task
   brief: 协作会话：写下本次需求（起点那一关；其余推进一律走 answer_card 回答卡片）。
   desc: 协作会话：写下本次需求（起点那一关；其余推进一律走 answer_card 回答卡片）。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1834,6 +1958,10 @@ commands:
       required: true
       desc: 本次需求
   visibility: user
+  cli:
+  - session
+  - task
+  - set
 - name: answer_card
   brief: 回答一张裁决卡：带**卡片 id + 选项 id**（+ 可选附言），后端校验选项 id 属于当时那张卡的选项集
   desc: |
@@ -1841,7 +1969,7 @@ commands:
     （防旧卡的答案放行新请求），并且**只有队首那张**能答。
     问什么、有几个选项、每个选项做什么由发起方实现（核心各关卡与工具级确认共用这一条队）；
     呈现层只把选项画成按钮、把选中的 id 发回来。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1866,10 +1994,13 @@ commands:
       type: string
       desc: 附言（用户自己的想法；请教这一关必填）
   visibility: user
+  cli:
+  - session
+  - answer
 - name: withdraw
   brief: 协作会话：撤回某个 agent 的同意（核心按剩余转录重新判定收敛）。
   desc: 协作会话：撤回某个 agent 的同意（核心按剩余转录重新判定收敛）。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1886,10 +2017,13 @@ commands:
       non_empty: true
       desc: 要撤回的 agent 实例名
   visibility: user
+  cli:
+  - session
+  - withdraw
 - name: update_task
   brief: 改需求：给会话换一份本次需求；返回重放后的完整事件流。
   desc: 改需求：给会话换一份本次需求；返回重放后的完整事件流。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1905,10 +2039,14 @@ commands:
       required: true
       desc: 新的需求
   visibility: user
+  cli:
+  - session
+  - task
+  - update
 - name: set_permission_profile
   brief: 快速切换会话网络档位（offline / online）；子会话只能收窄，整棵 work tree 生成中拒绝，所选执行环境不具备出站网络能力时切 online 被拒绝。
   desc: 快速切换会话网络档位（offline / online）；子会话只能收窄，整棵 work tree 生成中拒绝，所选执行环境不具备出站网络能力时切 online 被拒绝。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1925,10 +2063,13 @@ commands:
       non_empty: true
       desc: offline / online
   visibility: user
+  cli:
+  - session
+  - permission
 - name: edit_session
   brief: 配置：改每个 agent 的模块与模型、执行环境、定版与会话级权限（会话开过后名单与形态冻结）。
   desc: 配置：改每个 agent 的模块与模型、执行环境、定版与会话级权限（会话开过后名单与形态冻结）。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1954,10 +2095,13 @@ commands:
       type: object
       desc: 会话级共享区归属（read / write / deny；子会话只能收窄）
   visibility: user
+  cli:
+  - session
+  - edit
 - name: upload
   brief: 把一份文件写进本次工作的共享区（作者 = user，权威提交）；同名冲突如实报出，不静默覆盖。
   desc: 把一份文件写进本次工作的共享区（作者 = user，权威提交）；同名冲突如实报出，不静默覆盖。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -1981,10 +2125,13 @@ commands:
       type: boolean
       desc: 同名时是否覆盖（缺省 false）
   visibility: user
+  cli:
+  - session
+  - upload
 - name: upsert_provider
   brief: 登记（或更新）一个供应商：端点 + 密钥。api_key 留空 = 保留原密钥（界面从不回显，值也不进动作目录）。
   desc: 登记（或更新）一个供应商：端点 + 密钥。api_key 留空 = 保留原密钥（界面从不回显，值也不进动作目录）。
-  group: 工具
+  group: provider
   phase: core
   executor: core
   runtime: services
@@ -2004,10 +2151,11 @@ commands:
       type: string
       desc: 密钥；留空 = 保留原密钥
   visibility: user
+  cli: []
 - name: remove_provider
   brief: 移除一个供应商。
   desc: 移除一个供应商。
-  group: 工具
+  group: provider
   phase: core
   executor: core
   runtime: services
@@ -2019,10 +2167,11 @@ commands:
       non_empty: true
       desc: 供应商 id
   visibility: user
+  cli: []
 - name: discover_models
   brief: 按该供应商的端点与密钥列出它当前可用的模型名（真实网络调用）。
   desc: 按该供应商的端点与密钥列出它当前可用的模型名（真实网络调用）。
-  group: 工具
+  group: provider
   phase: core
   executor: core
   runtime: services
@@ -2034,10 +2183,11 @@ commands:
       non_empty: true
       desc: 供应商 id
   visibility: user
+  cli: []
 - name: upsert_model
   brief: 登记（或更新）一个模型：展示名 / 实际模型串 / 所属供应商 / 能力说明 / 工具调用方式 / 上下文窗口。原生形态保存前实测（工具调用 + 发送形状），明确通过才落盘；手写信封不测试。
   desc: 登记（或更新）一个模型：展示名 / 实际模型串 / 所属供应商 / 能力说明 / 工具调用方式 / 上下文窗口。原生形态保存前实测（工具调用 + 发送形状），明确通过才落盘；手写信封不测试。
-  group: 工具
+  group: model
   phase: core
   executor: core
   runtime: services
@@ -2077,10 +2227,11 @@ commands:
       type: object
       desc: 思考强度：default = 档位 id 或空；levels = 档位 id → 字符串（reasoning_effort 简写）或 JSON 对象；省略 = 保留原值；levels 为空 = 该模型不发思考参数
   visibility: user
+  cli: []
 - name: remove_model
   brief: 移除一个模型。
   desc: 移除一个模型。
-  group: 工具
+  group: model
   phase: core
   executor: core
   runtime: services
@@ -2092,10 +2243,11 @@ commands:
       non_empty: true
       desc: 模型 id
   visibility: user
+  cli: []
 - name: set_core_model
   brief: 把某个模型设为核心默认（未指定模型的 agent 回落它）。
   desc: 把某个模型设为核心默认（未指定模型的 agent 回落它）。
-  group: 工具
+  group: model
   phase: core
   executor: core
   runtime: services
@@ -2107,10 +2259,11 @@ commands:
       non_empty: true
       desc: 模型 id
   visibility: user
+  cli: []
 - name: set_thinking
   brief: 切换这条工作（会话级）的思考强度；写在工作根会话的 meta 上，子会话共享。只作用于对话生成（单 agent / 代理 / 协作成员回合），核心内部编排保持供应商默认。模型没登记该档时拒绝并列出模型。
   desc: 切换这条工作（会话级）的思考强度；写在工作根会话的 meta 上，子会话共享。只作用于对话生成（单 agent / 代理 / 协作成员回合），核心内部编排保持供应商默认。模型没登记该档时拒绝并列出模型。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -2125,10 +2278,13 @@ commands:
       type: string
       desc: 思考档位 id；空串 = 跟随模型默认（不指定）
   visibility: user
+  cli:
+  - session
+  - thinking
 - name: set_context_freshness
   brief: 切换这条工作（会话级）的过期内容替换：开着时，读过的文件被改过之后，那条工具结果在发给模型前换成占位符（省上下文；代价是替换点之后的缓存失效）。保底百分比保住发送视图的前缀（前缀缓存靠它）；替换省下的量不够付一次缓存失效时整体不换。写在工作根会话的 meta 上，子会话共享；生成中拒绝。
   desc: 切换这条工作（会话级）的过期内容替换：开着时，读过的文件被改过之后，那条工具结果在发给模型前换成占位符（省上下文；代价是替换点之后的缓存失效）。保底百分比保住发送视图的前缀（前缀缓存靠它）；替换省下的量不够付一次缓存失效时整体不换。写在工作根会话的 meta 上，子会话共享；生成中拒绝。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -2146,10 +2302,14 @@ commands:
       type: integer
       desc: 保底百分比 0–90（0 = 不保底）；只接受 0–90，100 等于永不替换；省略 = 沿用现值
   visibility: user
+  cli:
+  - session
+  - context
+  - freshness
 - name: set_context_docs
   brief: 改这条工作（会话级）的约定文档名单（工作根下的相对路径数组，顺序即注入顺序）。写在工作根会话的 meta 上，子会话共享；生成中拒绝。名单是**意图**：新加进来的文档在它之后的第一个回合边界注入（盘上没有就这回合什么都不做，之后写出来会自动补上）；去掉的只是**停止跟踪**——已经注入过的正文仍是转录事实，要连正文一起撤掉得回档。
   desc: 改这条工作（会话级）的约定文档名单（工作根下的相对路径数组，顺序即注入顺序）。写在工作根会话的 meta 上，子会话共享；生成中拒绝。名单是**意图**：新加进来的文档在它之后的第一个回合边界注入（盘上没有就这回合什么都不做，之后写出来会自动补上）；去掉的只是**停止跟踪**——已经注入过的正文仍是转录事实，要连正文一起撤掉得回档。
-  group: 工具
+  group: session
   phase: core
   executor: core
   runtime: services
@@ -2165,10 +2325,14 @@ commands:
       required: true
       desc: 约定文档相对路径数组（工作根下，如 CLAUDE.md、AGENTS.md），顺序即注入顺序；空数组 = 不再跟踪任何约定文档
   visibility: user
+  cli:
+  - session
+  - context
+  - docs
 - name: probe_model_tools
   brief: 实测一条通道支不支持原生工具调用（两条最小请求）；结论写回登记处，三态如实报。
   desc: 实测一条通道支不支持原生工具调用（两条最小请求）；结论写回登记处，三态如实报。
-  group: 工具
+  group: model
   phase: core
   executor: core
   runtime: services
@@ -2180,10 +2344,13 @@ commands:
       non_empty: true
       desc: 模型 id
   visibility: user
+  cli:
+  - model
+  - probe
 - name: probe_request_shape
   brief: 实测这个模型的发送形状结论（回放历史 / 工具声明 / 不配对历史三组判据；只报事实，不改登记处）。
   desc: 实测这个模型的发送形状结论（回放历史 / 工具声明 / 不配对历史三组判据；只报事实，不改登记处）。
-  group: 工具
+  group: model
   phase: core
   executor: core
   runtime: services
@@ -2195,10 +2362,13 @@ commands:
       non_empty: true
       desc: 模型 id
   visibility: user
+  cli:
+  - model
+  - probe-shape
 - name: upsert_agent
   brief: 登记（或更新）一个 agent：名字 / 模块 / 默认模型 / 说明 / 人设。名字会成为沙箱目录名（校验更严）。
   desc: 登记（或更新）一个 agent：名字 / 模块 / 默认模型 / 说明 / 人设。名字会成为沙箱目录名（校验更严）。
-  group: 工具
+  group: agent
   phase: core
   executor: core
   runtime: services
@@ -2222,10 +2392,13 @@ commands:
       type: string
       desc: 人设 / 身份（给模型看；可多行；留空 = 不产生人设块）
   visibility: user
+  cli:
+  - agent
+  - add
 - name: remove_agent
   brief: 从登记处移除一个 agent。
   desc: 从登记处移除一个 agent。
-  group: 工具
+  group: agent
   phase: core
   executor: core
   runtime: services
@@ -2237,10 +2410,13 @@ commands:
       non_empty: true
       desc: agent 名字
   visibility: user
+  cli:
+  - agent
+  - remove
 - name: prompt_history
   brief: 查看最近实际发给供应商的请求结构（全局保留最近 N 条；省略 seq = 列列表，给出 seq = 看这一条的完整请求）。
   desc: 查看最近实际发给供应商的请求结构（全局保留最近 N 条；省略 seq = 列列表，给出 seq = 看这一条的完整请求）。
-  group: 工具
+  group: system
   phase: core
   executor: core
   runtime: services
@@ -2251,10 +2427,11 @@ commands:
       min: 1
       desc: 请求序号；省略 = 只列最近的记录
   visibility: user
+  cli: []
 - name: set_settings
   brief: 改产品设置（部分更新：未提交的字段保留现值）。sandbox 只放本机围栏机制的机器级授权（整段替换），保存后立即生效：打开时后台补机器级预授，关闭时丢掉在世会话（不撤已授 ACL）。
   desc: 改产品设置（部分更新：未提交的字段保留现值）。sandbox 只放本机围栏机制的机器级授权（整段替换），保存后立即生效：打开时后台补机器级预授，关闭时丢掉在世会话（不撤已授 ACL）。
-  group: 工具
+  group: config
   phase: core
   executor: core
   runtime: services
@@ -2321,6 +2498,26 @@ commands:
       type: string
       desc: 共享档 helper smbd 的登记值（Windows）；空串 = 自动发现
   visibility: user
+  cli:
+  - config
+  - set
+- name: tool_show
+  group: tool
+  phase: core
+  executor: core
+  runtime: services
+  brief: 查看一条工具的参数声明（不执行）
+  cli:
+  - tool
+  - show
+  tool: false
+  params:
+    id:
+      type: string
+      required: true
+      non_empty: true
+      positional: 1
+      desc: canonical 工具 id（内置 / 模块工具 / 人的动作）
 internal:
 - name: proc-watchdog
   usage: --proc-watchdog <核心 pid> <子 pid>
@@ -2382,3 +2579,21 @@ internal:
 - name: probe-shape
   usage: --probe-shape <模型 id>
   brief: 逐形状实测通道：回放历史 / 工具声明 / 不配对历史（仅内部）
+resources:
+  session: 会话：创建、消息、控制、配置与共享区版本操作
+  workspace: 工作区：创建、重命名、删除与外部根绑定
+  module: 模块：清单、手册、信任、启停、配置与重扫
+  tool: 工具：目录、参数声明与执行（内置与模块工具）
+  provider: 供应商登记与模型发现
+  model: 模型登记、默认模型与探测
+  agent: Agent 登记与目录
+  config: 基本设置
+  secret: 密钥声明、置值与 vault
+  resident: 常驻服务管理
+  system: 系统维护：自检、依赖补齐、存储、构建与安装
+  flow: 流程内部编排命令（内部）
+  session work: 共享区版本操作
+  module config: 模块配置
+  secret recovery: 密钥恢复
+  session task: 会话任务与需求
+  session context: 会话上下文策略

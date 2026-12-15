@@ -49,9 +49,13 @@ fn render() -> Module {
 /// 运行需求：判据只认命令声明——手册与版本永远不要，none 命令跑完即回，services 命令要，模块工具调用要。
 #[test]
 fn runtime_need_follows_declaration() {
-    assert!(!shell::needs_runtime(&["modules"], false, false));
-    assert!(!shell::needs_runtime(&["config", "show"], false, false));
-    assert!(shell::needs_runtime(&["single"], false, false));
+    assert!(!shell::needs_runtime(&["module", "list"], false, false));
+    assert!(!shell::needs_runtime(
+        &["module", "config", "show"],
+        false,
+        false
+    ));
+    assert!(shell::needs_runtime(&["session", "single"], false, false));
     assert!(shell::needs_runtime(&["web", "--json"], false, false));
     // 手册与版本：后面跟什么都不用装运行时（只打印）。
     assert!(!shell::needs_runtime(&[], true, false));

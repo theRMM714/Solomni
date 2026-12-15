@@ -24,10 +24,26 @@ use std::path::PathBuf;
 
 /// 目的：装配核心之前就能回答的旗语：`--help`（含 `<命令> --help`）、`--version` 就地输出并给出退出码。
 fn early_exit(flags: &presentation::cli::argv::Flags) -> Option<i32> {
-    // 带位置词 = 命令行上点名了一条转录相命令或模块工具：参数怎么读要等装配（模块清单 / 动作目录）才能定，
-    // 所以 `solomni work --help` 这类写法不能在这里当成全局 --help 打手册。
-    if !flags.positionals.is_empty() {
-        return None;
+    // --help 在任意前缀都只做目录解析：不装配核心、不读设置、不起服务。
+    if flags.help {
+        let words: Vec<&str> = flags.positionals.iter().map(String::as_str).collect();
+        match presentation::cli::catalog::help_for_words(&words, flags.all) {
+            Ok(text) => {
+                print!("{}", text);
+                return Some(0);
+            }
+            Err(msg) => {
+                // 模块手册可能在模块清单里（装配后才有数据）：已知一级资源才在这里直接报错。
+                let known = words
+                    .first()
+                    .is_some_and(|w| presentation::cli::catalog::is_known_top(w));
+                if known {
+                    eprintln!("[提示] {}", msg);
+                    return Some(2);
+                }
+                return None;
+            }
+        }
     }
     if let Some(topic) = &flags.help_topic {
         let text = presentation::cli::catalog::detail(topic)
@@ -35,9 +51,8 @@ fn early_exit(flags: &presentation::cli::argv::Flags) -> Option<i32> {
         print!("{}", text);
         return Some(0);
     }
-    if flags.help {
-        print!("{}", presentation::cli::catalog::help_text(flags.all));
-        return Some(0);
+    if !flags.positionals.is_empty() {
+        return None;
     }
     if flags.version {
         println!("{}", presentation::cli::catalog::version_text());
@@ -63,7 +78,7 @@ fn main() {
         std::process::exit(code);
     }
     // 旗语只有一个解析器：写错就报错并给最近建议，不带着错误参数继续启动。
-    let flags = match presentation::cli::argv::parse(&args[1..]) {
+    let mut flags = match presentation::cli::argv::parse(&args[1..]) {
         Ok(flags) => flags,
         Err(e) => {
             eprintln!("[错误] {}", e);
@@ -72,6 +87,22 @@ fn main() {
     };
     if let Some(code) = early_exit(&flags) {
         std::process::exit(code);
+    }
+    // 资源分组写法：solomni <资源> <动作>（含 system 维护命令与只给帮助的资源前缀）。
+    if flags.command.is_none() && !flags.positionals.is_empty() {
+        let words: Vec<&str> = flags.positionals.iter().map(String::as_str).collect();
+        if let Some((op, used)) = presentation::cli::catalog::resolve(&words) {
+            if op.phase == units::business::tools::api::Phase::Boot
+                || op.executor == units::business::tools::api::Executor::System
+            {
+                flags.command = Some(op.id.clone());
+                flags.operands = flags.positionals[used..].to_vec();
+            }
+        } else if let Ok(text) = presentation::cli::catalog::help_for_words(&words, false) {
+            // 只写资源/分组、不带动作：打印该层帮助，不执行任何东西。
+            print!("{}", text);
+            std::process::exit(0);
+        }
     }
     // 启动形态：无参数 = CLI（默认）；--web = Web 转录中心。
     let web = flags.web;

@@ -435,33 +435,35 @@ fn argv_accepts_both_spellings_and_reports_typos() {
 fn catalog_drives_help_completion_and_suggestions() {
     let help = cli::catalog::help_text(false);
     assert!(
-        help.contains("全局旗语") && help.contains("语法规则"),
+        help.contains("资源") && help.contains("全局选项") && help.contains("语法规则"),
         "{help}"
     );
-    assert!(help.contains("single"), "命令表在手册里");
-    assert!(
-        help.contains("启动命令") && help.contains("--doctor"),
-        "启动命令进手册"
-    );
+    assert!(help.contains("session"), "一级资源在手册里");
     assert!(!help.contains("--probe-tools"), "内部旗语默认不列");
     assert!(cli::catalog::help_text(true).contains("--probe-tools"));
 
-    let single = cli::catalog::detail("single").expect("单条说明");
-    assert!(single.contains("[agents…]"), "写法由声明派生：{single}");
-    assert!(cli::catalog::detail("/help").is_some(), "别名也认");
+    let single = cli::catalog::detail("session single").expect("单条说明");
+    assert!(
+        single.contains("solomni session single"),
+        "写法由声明派生：{single}"
+    );
+    assert!(cli::catalog::detail("help").is_some(), "本地命令也认");
     assert!(cli::catalog::detail("nope").is_none());
 
-    // 补全只对命令生效：候选带前导斜杠，写消息时一个候选都不给。
-    assert_eq!(cli::catalog::complete("/he"), vec!["/help"]);
-    assert!(cli::catalog::complete("/").contains(&"/web".to_string()));
-    assert!(cli::catalog::complete("he").is_empty(), "消息文本不给候选");
+    assert!(cli::catalog::complete("/se").contains(&"/session".to_string()));
+    assert!(cli::catalog::complete("/").contains(&"/session".to_string()));
+    assert!(cli::catalog::complete("se").is_empty(), "消息文本不给候选");
     assert!(cli::catalog::complete("").is_empty());
-    assert_eq!(
-        cli::catalog::complete("/single --a"),
-        vec!["--agents=".to_string()],
-        "参数补全来自声明，旗语不带斜杠"
+    assert!(
+        cli::catalog::complete("/session cr")
+            .iter()
+            .any(|w| w == "/session create"),
+        "动作补全来自声明"
     );
-    assert_eq!(cli::catalog::suggest("singel"), Some("single".to_string()));
+    assert_eq!(
+        cli::catalog::suggest("sessoin"),
+        Some("session".to_string())
+    );
     assert_eq!(cli::catalog::suggest("zzz"), None);
 }
 
