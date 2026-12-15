@@ -552,6 +552,74 @@ impl Work {
             .work_sync(&work, paths, crate::kernel::api::procs::unix_seconds())
     }
 
+    /// 目的：work_add：把工作副本路径加入暂存区；生成中拒绝。
+    pub fn work_add(
+        &self,
+        turn: &Turn,
+        sid: &str,
+        agent: Option<&str>,
+        paths: &[String],
+    ) -> Result<crate::units::business::versions::api::AddReport, String> {
+        let work = self.versioned_work_root(sid)?;
+        self.refuse_running(turn, &work)?;
+        let agent = self.session_agent(sid, agent)?;
+        self.versions.work_add(&work, &agent, sid, paths)
+    }
+
+    /// 目的：work_commit：把暂存区提交到会话分支；生成中拒绝。
+    pub fn work_commit_staged(
+        &self,
+        turn: &Turn,
+        sid: &str,
+        agent: Option<&str>,
+        message: &str,
+    ) -> Result<crate::units::business::versions::api::CommitReport, String> {
+        let work = self.versioned_work_root(sid)?;
+        self.refuse_running(turn, &work)?;
+        let agent = self.session_agent(sid, agent)?;
+        let req = crate::units::business::versions::api::CommitRequest {
+            paths: Vec::new(),
+            deletes: Vec::new(),
+            message: message.to_string(),
+            time: crate::kernel::api::procs::unix_seconds(),
+            line: 0,
+        };
+        self.versions.work_commit_staged(&work, &agent, sid, &req)
+    }
+
+    /// 目的：work_push：把会话分支的提交推送进主线；生成中拒绝。
+    pub fn work_push_branch(
+        &self,
+        turn: &Turn,
+        sid: &str,
+        agent: Option<&str>,
+        accept_main_loss: &[String],
+    ) -> Result<crate::units::business::versions::api::PushReport, String> {
+        let work = self.versioned_work_root(sid)?;
+        self.refuse_running(turn, &work)?;
+        let agent = self.session_agent(sid, agent)?;
+        let req = crate::units::business::versions::api::PushRequest {
+            message: String::new(),
+            time: crate::kernel::api::procs::unix_seconds(),
+            line: 0,
+            accept_main_loss: accept_main_loss.to_vec(),
+        };
+        self.versions.work_push_branch(&work, &agent, sid, &req)
+    }
+
+    /// 目的：work_ignore：读 / 改共享区过滤名单；生成中拒绝。
+    pub fn work_ignore(
+        &self,
+        turn: &Turn,
+        sid: &str,
+        op: &str,
+        patterns: &[String],
+    ) -> Result<crate::units::business::versions::api::IgnoreReport, String> {
+        let work = self.versioned_work_root(sid)?;
+        self.refuse_running(turn, &work)?;
+        self.versions.work_ignore(&work, op, patterns)
+    }
+
     /// 目的：work_restore：按路径丢弃工作副本未提交改动；生成中拒绝。
     pub fn work_restore(
         &self,
