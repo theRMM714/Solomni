@@ -266,7 +266,7 @@ pub(crate) fn route(
             Err(e) => complaint(400, e),
         },
 
-        // ---- 动作目录与动作分发（唯一路径：声明在 systools/tools.yaml） ----
+        // ---- 动作目录与动作分发（唯一路径：声明在 systools/commands.yaml） ----
         // 目录：这个调用者此刻能做什么（含可用性）。前端据此渲染，不写第二份动作清单。
         "module.config" => match module_config_json(faces, &id) {
             Ok(v) => ok_json(v),

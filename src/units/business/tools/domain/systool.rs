@@ -1,5 +1,5 @@
 //! 目的：核心自带内置工具（read / write / edit / patch / delete / list / grep）的纯规则——参数校验、取缺省值、拼回执、观察账本。
-//! 管：按 `systools/tools.yaml` 的声明校验参数、取缺省值与拼回执；**参数契约不在本文件里**（声明在工具表，本文件只按声明行事）。
+//! 管：按 `systools/commands.yaml` 的声明校验参数、取缺省值与拼回执；**参数契约不在本文件里**（声明在工具表，本文件只按声明行事）。
 //! 不管：保留名与内置 / 执行 / 自由格式判定在 `pure::tool_names`；执行策略（名字固定、放行、寻址、根内校验、改动前的"读过"证据）在 runtime；读写机制在 `SysIo` 端口（适配层）。
 //! 联动：由 `service/systool.rs` 调用；路径一律真实绝对路径（根目录经提示词册如实告知），模块声明的外部工具与内置工具同一套路径。
 
@@ -19,7 +19,7 @@ pub use crate::kernel::api::types::ToolOutcome;
 pub const MAX_READ_CHARS: usize = crate::units::pure::exec_model::api::MAX_RESULT_CHARS - 2_000;
 /// 目的：回执里单行的字符上限（长行截断，避免一行吃掉整个上下文）。
 pub const MAX_READ_LINE_CHARS: usize = 2_000;
-/// 目的：单次 read 最多返回的行数；也是 `limit` 的缺省值与上限（与 systools/tools.yaml 一致）。
+/// 目的：单次 read 最多返回的行数；也是 `limit` 的缺省值与上限（与 systools/commands.yaml 一致）。
 /// 约束：机制层按这个窗口取行，但会扫完整份文件统计行数与版本——>1MB 的文件也能直接读后半段。
 pub const MAX_READ_LINES: usize = 2_000;
 /// 目的：单次 grep 回传的命中行数上限（`max` 的缺省值；到上限就停止扫描并如实报）。
@@ -40,7 +40,7 @@ pub const MAX_GREP_CHARS: usize = crate::units::pure::exec_model::api::MAX_RESUL
 /// 目的：**人的命令面**——呈现层（CLI / Web 动作目录）对外暴露的那些动作 id。
 /// 约束：只回答「这条动作有没有人的入口」，不是授权：会话里的工具面由来源各自交出（见 session_model
 ///   的 ToolSource），同一 id 可以既是人的动作、又是某个来源在会话里交出的工具（read / create_session 就是）。
-///   与 systools/tools.yaml 的一致性由 src/tests/commands.rs 锁死：表里每条动作要么在这张单子，
+///   与 systools/commands.yaml 的一致性由 src/tests/commands.rs 锁死：表里每条动作要么在这张单子，
 ///   要么由某个会话来源交出，孤儿即红。
 pub const HUMAN_ACTIONS: &[&str] = &[
     READ,

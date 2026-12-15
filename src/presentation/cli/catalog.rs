@@ -83,7 +83,11 @@ pub(crate) fn help_text(all: bool) -> String {
 /// 目的：某一相的命令按分组归类（组序与命令序都按声明来，不另维护一份清单）。
 fn groups(phase: Phase) -> Vec<(String, Vec<&'static Op>)> {
     let mut out: Vec<(String, Vec<&'static Op>)> = Vec::new();
-    for op in ops().ops().iter().filter(|op| op.phase == phase) {
+    for op in ops()
+        .ops()
+        .iter()
+        .filter(|op| op.phase == phase && !op.cli.is_empty())
+    {
         match out.iter_mut().find(|(group, _)| *group == op.group) {
             Some((_, list)) => list.push(op),
             None => out.push((op.group.clone(), vec![op])),
@@ -209,7 +213,7 @@ pub(crate) fn complete(prefix: &str) -> Vec<String> {
         return complete_op(op, tail.trim_start());
     }
     let mut out: Vec<String> = Vec::new();
-    for op in ops().ops() {
+    for op in ops().ops().iter().filter(|op| !op.cli.is_empty()) {
         let names = std::iter::once(&op.id).chain(op.aliases.iter());
         for name in names {
             let name = match op.phase {
@@ -238,7 +242,7 @@ pub(crate) fn menu(prefix: &str) -> Vec<MenuRow> {
     ops()
         .ops()
         .iter()
-        .filter(|op| op.phase == Phase::Core)
+        .filter(|op| op.phase == Phase::Core && !op.cli.is_empty())
         .filter(|op| {
             op.id.starts_with(rest) || op.aliases.iter().any(|alias| alias.starts_with(rest))
         })
@@ -257,7 +261,7 @@ fn flag_form(name: &str) -> String {
 /// 目的：未知命令的「你是不是想…」建议：编辑距离 ≤2 时给最近的一条（两相的命令都算）。
 pub(crate) fn suggest(word: &str) -> Option<String> {
     let mut best: Option<(String, usize)> = None;
-    for op in ops().ops() {
+    for op in ops().ops().iter().filter(|op| !op.cli.is_empty()) {
         for name in std::iter::once(op.id.as_str()).chain(op.aliases.iter().map(String::as_str)) {
             let name = match op.phase {
                 Phase::Boot => flag_form(name),

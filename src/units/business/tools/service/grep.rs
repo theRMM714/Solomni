@@ -1,6 +1,6 @@
 //! 目的：内置 `grep` 的**匹配与输出编排**——按模式扫文件或目录，逐行给命中与上下文，并按过滤规则剪枝。
 //! 管：模式编译（正则 / 字面、忽略大小写）、glob 过滤、目录遍历后的目标收敛、逐文件流式扫描、上下文拼行、命中与扫描计数、回执与截断说明。
-//! 不管：遍历与剪枝机制（`ignore` 与 `Rules` 在 `src/units/business/tools/detail/sys_io.rs` 的 `SysIo::walk`）、结果预算规则（`src/units/business/tools/domain/budget.rs`）、工具面发放（`systools/tools.yaml`）。
+//! 不管：遍历与剪枝机制（`ignore` 与 `Rules` 在 `src/units/business/tools/detail/sys_io.rs` 的 `SysIo::walk`）、结果预算规则（`src/units/business/tools/domain/budget.rs`）、工具面发放（`systools/commands.yaml`）。
 //! 联动：`src/units/business/tools/service/systool.rs` 验参后调 `run`；过滤规则来自 `src/units/business/workbench/domain/filter.rs`，IO 走 `SysIo` 端口。
 
 use crate::kernel::api::note::Note;

@@ -9,6 +9,19 @@ use std::sync::OnceLock;
 /// 目的：编译进来的命令表——手册与解析在任何产品根下都可用，不依赖磁盘上的 yaml 是否就位。
 pub const BUILTIN: &str = include_str!("../../../../../systools/commands.yaml");
 
+fn default_visibility() -> String {
+    "user".to_string()
+}
+fn default_state() -> String {
+    "live".to_string()
+}
+fn default_result() -> String {
+    "done".to_string()
+}
+fn default_isolation() -> String {
+    "in_process".to_string()
+}
+
 /// 目的：命令在哪一相执行。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -59,6 +72,37 @@ pub struct Command {
     /// 目的：要不要常驻运行时（缺省 none）：分派点据此决定占不占视图盘、起不起后台任务与常驻服务。
     #[serde(default)]
     pub runtime: Runtime,
+    /// 目的：CLI 路径（`solomni` 之后的词）；空 = 暂不投影到 CLI（模块工具另由工具门处理）。
+    #[serde(default)]
+    pub cli: Vec<String>,
+    /// 目的：完整说明（工具/动作沿用旧 desc；命令缺省用 brief）。
+    #[serde(default)]
+    pub desc: Option<String>,
+    /// 目的：这条命令是否进入工具总表。
+    #[serde(default)]
+    pub tool: bool,
+    /// 目的：工具是否声明可并发执行。
+    #[serde(default)]
+    pub parallel: bool,
+    /// 目的：旧工具表的只给人用参数（后续开放配置阶段删除）。
+    #[serde(default)]
+    pub human: Vec<String>,
+    /// 目的：可见性：user / internal / local。
+    #[serde(default = "default_visibility")]
+    #[allow(dead_code)]
+    pub visibility: String,
+    /// 目的：状态归属：live / standalone。
+    #[serde(default = "default_state")]
+    #[allow(dead_code)]
+    pub state: String,
+    /// 目的：结果形态：done / events / job。
+    #[serde(default = "default_result")]
+    #[allow(dead_code)]
+    pub result: String,
+    /// 目的：隔离级别：in_process / fenced。
+    #[serde(default = "default_isolation")]
+    #[allow(dead_code)]
+    pub isolation: String,
 }
 
 /// 目的：整张命令表（文件顺序即手册顺序；分组按首次出现排）。
@@ -124,6 +168,26 @@ impl CommandBook {
     /// 目的：内部协议旗语（`--help --all` 的披露来源；入口分派与 argv 名单对账也读它）。
     pub fn internal(&self) -> &[InternalFlag] {
         &self.internal
+    }
+
+    /// 目的：从同一份命令目录投影工具总表（条目 `tool: true`）。
+    pub fn toolbook(&self) -> super::schema::ToolBook {
+        let mut out = super::schema::ToolBook::new();
+        for cmd in &self.commands {
+            if !cmd.tool {
+                continue;
+            }
+            out.insert(
+                cmd.name.clone(),
+                super::schema::ToolSchema {
+                    desc: cmd.desc.clone().unwrap_or_else(|| cmd.brief.clone()),
+                    params: cmd.params.clone(),
+                    parallel: cmd.parallel,
+                    human: cmd.human.clone(),
+                },
+            );
+        }
+        out
     }
 
     /// 目的：表自身的矛盾（空 = 一切正常）：装配期自检与覆盖门禁读它。

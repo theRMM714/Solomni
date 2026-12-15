@@ -74,7 +74,11 @@ fn ops() -> &'static OpBook {
 
 /// 目的：某一相的命令（声明顺序）。
 fn phase(phase: Phase) -> Vec<&'static Op> {
-    ops().ops().iter().filter(|op| op.phase == phase).collect()
+    ops()
+        .ops()
+        .iter()
+        .filter(|op| op.phase == phase && !op.cli.is_empty())
+        .collect()
 }
 
 /// 目的：某一相的分组，按首次出现排序。
@@ -139,7 +143,7 @@ fn only_runtime_commands_ask_for_services() {
     let mut services: Vec<&str> = ops()
         .ops()
         .iter()
-        .filter(|op| op.runtime == Runtime::Services)
+        .filter(|op| op.runtime == Runtime::Services && !op.cli.is_empty())
         .map(|op| op.id.as_str())
         .collect();
     services.sort_unstable();
@@ -393,7 +397,7 @@ fn global_flags_work_on_both_sides_of_a_boot_command() {
     assert!(bare.positionals.is_empty(), "启动相之后不该再进位置参数");
 }
 
-/// 覆盖：\`systools/tools.yaml\` 的每条动作都有归属——要么在人的命令面（\`HUMAN_ACTIONS\`）里，
+/// 覆盖：\`systools/commands.yaml\` 的每条动作都有归属——要么在人的命令面（\`HUMAN_ACTIONS\`）里，
 /// 要么由某个会话来源在会话里交出（内置面 / 模块工具 / 流程段工具 / 工作区工具 / 会话类型的系统工具）。
 ///
 /// 口径：人的命令面在 tools 单元的 \`is_human_action\` 里只有一处；呈现层入口检查对这份名单做，
@@ -418,18 +422,9 @@ fn every_action_belongs_to_the_human_face_or_a_session_source() {
         "work_restore",
     ];
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let systools =
-        std::fs::read_to_string(root.join("systools").join("tools.yaml")).expect("工具表要读得到");
-    let mut ids: Vec<String> = Vec::new();
-    for line in systools.lines() {
-        if let Some(rest) = line.strip_prefix("  ")
-            && !rest.starts_with(' ')
-            && let Some(name) = rest.strip_suffix(':')
-        {
-            ids.push(name.trim().to_string());
-        }
-    }
-    assert!(!ids.is_empty(), "工具表里应当有动作");
+    let book = crate::units::business::tools::api::CommandBook::builtin().expect("命令表要读得到");
+    let ids: Vec<String> = book.toolbook().keys().cloned().collect();
+    assert!(!ids.is_empty(), "统一命令目录里应当有工具");
 
     // 会话侧会交出的 id：内置面（含 submit_report）、工作区工具、段声明里的机制动作、会话类型的系统工具。
     let mut session: Vec<String> = crate::units::pure::tool_names::api::names();

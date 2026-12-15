@@ -3,7 +3,7 @@
 //!   `parse`（把命令行词法转成参数 JSON）、`usage` / `complete` / `problems`（写法、补全与自洽都由声明派生）、
 //!   `OpBook`（一本书 + 自洽检查）。
 //! 不管：命令怎么执行（各执行者自己的入口）、终端怎么渲染（呈现层只消费解析结果）。
-//! 联动：`systools/commands.yaml` 经 `OpBook::from_commands` 投影成 op；动作目录（`systools/tools.yaml`）同形。
+//! 联动：`systools/commands.yaml` 经 `OpBook::from_commands` 投影成 op；动作目录（`systools/commands.yaml`）同形。
 //!   文本永远只是 JSON 的投影：CLI/TUI 写的是同一份 schema 的位置参数与旗语，GUI 与模型直接传 JSON，
 //!   两条路进的是同一份 `check`。
 
@@ -51,6 +51,8 @@ pub struct Op {
     pub executor: Executor,
     /// 目的：这条命令有写操作，需要 `--yes` 才算数（缺省只预览或只报状态）。
     pub confirm: bool,
+    /// 目的：CLI 路径（`solomni` 之后的词）；空 = 不投影到 CLI。
+    pub cli: Vec<String>,
     /// 目的：要不要常驻运行时：`none` 的命令在装配核心后立即分派退出，不占视图盘、不起后台任务与常驻服务。
     pub runtime: Runtime,
     /// 目的：参数契约——模型侧说明、JSON Schema、文本解析与校验都读它。
@@ -85,12 +87,13 @@ impl OpBook {
                 phase: c.phase,
                 executor: c.executor,
                 confirm: c.confirm,
+                cli: c.cli.clone(),
                 runtime: c.runtime,
                 schema: ToolSchema {
                     desc: c.brief.clone(),
                     params: c.params.clone(),
-                    parallel: false,
-                    human: Vec::new(),
+                    parallel: c.parallel,
+                    human: c.human.clone(),
                 },
                 json: c.json.clone(),
             })

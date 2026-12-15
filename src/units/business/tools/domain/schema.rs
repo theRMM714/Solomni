@@ -1,5 +1,5 @@
 //! 目的：工具参数契约——**声明在文本层**，代码只解析 / 校验 / 渲染。
-//! 管：内置工具的参数声明在 `systools/tools.yaml` 的 `tools`；模块工具的参数声明在 `module.yaml` 的 `tools.<名字>.params`（**可选**：不写就照旧工作）；
+//! 管：内置工具的参数声明在 `systools/commands.yaml` 的 `tools`；模块工具的参数声明在 `module.yaml` 的 `tools.<名字>.params`（**可选**：不写就照旧工作）；
 //!   同一份声明同时驱动模型侧说明（`render_for_prompt`）与调用校验（`check`），"缺少 path / limit 不能大于 2000"这类文案不再硬编码在代码里。
 //! 不管：参数 schema 的硬编码——它是**模块与产品对模型的承诺**，要能像文案一样被看到、被修改、被复核。
 //! 联动：由 `detail/yaml_systools.rs` 与模块清单读入，`service/` 使用。
