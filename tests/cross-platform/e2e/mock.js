@@ -214,30 +214,28 @@ http.createServer((req, res) => {
     : env('plan', { plan: '方案：一次把事情做完', advice: '我建议现在开工：三件产物都能一次做完。', nodes: [{ id: 'n1', title: '做完', objective: '把事做完', assignee: who, deps: [] }] });
     } else if (sys.includes('harvest') && allUser.includes('真工具链路')) {
       // 真工具链路：按**整段对话里**已经收到的工具结果条数决定下一个调用（真进程、真三语言模块）。
-      // 新模型：共享区对 agent 只读——先把投喂的文件 pull 进沙箱，产物写沙箱，最后 commit 进工作线再 push 发布。
+      // 当前模型：首次 work_add 把 main 检出进沙箱并暂存资料；产物写沙箱，经 work_add 暂存、work_commit 记进会话分支，再 work_push 发布。
       const s = sandboxRoot || '';
       const n = (allUser.match(/\[工具结果\]/g) || []).length;
       if (n === 0) {
-        // 图片 / 视频与文本走同一条 pull：共享区按字节资产处理。
-        content = env('work_pull', { paths: ['甲.md', '乙.md', 'cover.png', 'clip.mp4'] });
+        // 图片 / 视频与文本走同一次检出暂存：共享区按字节资产处理。
+        content = env('work_add', { paths: ['甲.md', '乙.md', 'cover.png', 'clip.mp4'] });
       } else if (n === 1) {
-        content = env('work_versions', { path: 'cover.png' });
-      } else if (n === 2) {
-        content = env('work_versions', { path: 'clip.mp4' });
-      } else if (n === 3) {
         content = JSON.stringify({ type: 'tool', module: 'harvest', name: 'scan', args: { root: s, out: s + '/corpus.jsonl' } });
-      } else if (n === 4) {
+      } else if (n === 2) {
         // render 是 JS 写的（node 工具进程）：容器围栏下它要靠解释器基线的 realpath 开关才起得来。
         content = JSON.stringify({ type: 'tool', module: 'render', name: 'report', args: { corpus: s + '/corpus.jsonl', out: s + '/report.html', title: '资料报告' } });
-      } else if (n === 5) {
+      } else if (n === 3) {
         content = JSON.stringify({ type: 'tool', module: 'indexer', name: 'build', args: { corpus: s + '/corpus.jsonl', out: s + '/index.bin' } });
-      } else if (n === 6) {
+      } else if (n === 4) {
         content = JSON.stringify({ type: 'tool', module: 'indexer', name: 'query', args: { index: s + '/index.bin', q: '检索' } });
+      } else if (n === 5) {
+        content = env('work_add', { paths: ['corpus.jsonl', 'report.html', 'index.bin'] });
+      } else if (n === 6) {
+        content = env('work_commit', { message: '语料、报告与索引' });
       } else if (n === 7) {
-        content = env('work_commit', { paths: ['corpus.jsonl', 'report.html', 'index.bin'], message: '语料、报告与索引' });
+        content = env('work_push', {});
       } else if (n === 8) {
-        content = env('work_push', { message: '语料、报告与索引' });
-      } else if (n === 9) {
         content = env('submit_report', { summary: '语料、报告与索引都做好了', changes: 'corpus.jsonl、report.html 与 index.bin', open: '' });
       } else {
         content = '回报已经交了。';
@@ -427,9 +425,9 @@ http.createServer((req, res) => {
         } else if (user.includes('坏信封')) {
           content = '{"type":"tool","name":"write","args":{"path":"a.md","content":"abc"}]}';
         } else if (user.includes('绝对路径')) {
-          // 新模型：共享区对 agent 只读，外部工具要先 pull 进沙箱再读。
+          // 当前模型：共享区对 agent 只读，外部工具要先经 work_add 检出进沙箱再读。
           // 注意：本块上面有一个局部变量也叫 env（read_txt 的信封），这里不能调那个辅助函数。
-          content = JSON.stringify({ type: 'tool', name: 'work_pull', args: { paths: ['g.txt'] } });
+          content = JSON.stringify({ type: 'tool', name: 'work_add', args: { paths: ['g.txt'] } });
         } else if (user.includes('虚拟机档')) {
           // 虚拟机档验收：读 guest 的 /etc/os-release，证明工具真在 guest 里跑（宿主不是 Debian）。
           // 这条会话走**原生通道**：线上名 = {模块}_{工具}（协议里没有 module 字段）。
