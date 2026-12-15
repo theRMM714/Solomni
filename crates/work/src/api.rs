@@ -136,6 +136,21 @@ pub struct WorkStatus {
     pub untracked: Vec<String>,
     /// 目的：外部根里受管路径与本地 head 不一致的清单（同步前推送会拒绝）。
     pub external_dirty: Vec<String>,
+    /// 目的：暂停中的推送/拉取冲突；None = 没有。
+    pub replay: Option<ReplayView>,
+}
+
+/// 目的：暂停中的重放冲突摘要。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReplayView {
+    /// 目的：`push` 或 `pull`。
+    pub direction: String,
+    /// 目的：当前提交里需要人工解决的冲突路径。
+    pub conflicts: Vec<String>,
+    /// 目的：已经 `work add` 过的冲突路径。
+    pub resolved: Vec<String>,
+    /// 目的：还剩几条提交要重放（含当前）。
+    pub remaining: usize,
 }
 
 /// 目的：历史列表行。

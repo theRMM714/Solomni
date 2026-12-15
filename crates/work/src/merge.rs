@@ -49,6 +49,12 @@ pub fn plan_merge(base: &Tree, mine: &Tree, theirs: &Tree) -> Result<MergePlan, 
     }
 }
 
+/// 目的：做出合并结果与冲突清单（冲突路径取 mine），供暂停冲突时铺工作树。
+pub fn merge_attempt(base: &Tree, mine: &Tree, theirs: &Tree) -> (Tree, Vec<ConflictAt>) {
+    let (tree, _, conflicts) = merge_inner(base, mine, theirs);
+    (tree, conflicts)
+}
+
 fn merge_inner(base: &Tree, mine: &Tree, theirs: &Tree) -> (Tree, Vec<Change>, Vec<ConflictAt>) {
     let mut paths: BTreeSet<&String> = BTreeSet::new();
     paths.extend(base.keys());

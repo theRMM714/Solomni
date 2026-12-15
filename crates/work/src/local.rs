@@ -6,9 +6,10 @@
 use crate::api::*;
 use crate::backend::Backend;
 use crate::line_diff::{diff_text, render_hunks};
-use crate::merge::{ConflictAt, Tree, plan_merge};
+use crate::merge::{Tree, merge_attempt, plan_merge};
 use crate::rules::{self, Rules, WORKIGNORE, WORKIGNORE_SEED};
 use crate::util::*;
+use serde::{Deserialize, Serialize};
 use solomni_kernel::kernel::api::hash::content_hash;
 use solomni_kernel::kernel::api::lock::lock_within;
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,12 +22,57 @@ use std::time::Duration;
 const CONFIG: &str = "config.yaml";
 const HEAD: &str = "head";
 const STAGE: &str = "stage.json";
+const REPLAY: &str = "replay.json";
 const OBJECTS: &str = "objects";
 const COMMITS: &str = "commits";
 const LOCK: &str = "lock";
 const REGISTRY_WAIT_SECS: u64 = 10;
 const MAX_IMPORT_FILES: usize = 2000;
 const MAX_IMPORT_BYTES: u64 = 256 * 1024 * 1024;
+
+/// 目的：暂停中的重放方向。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Direction {
+    Push,
+    Pull,
+}
+
+impl Direction {
+    fn as_str(self) -> &'static str {
+        match self {
+            Direction::Push => "push",
+            Direction::Pull => "pull",
+        }
+    }
+}
+
+/// 目的：暂停中的逐提交重放状态——前缀新头、剩余提交、当前冲突树与手工解决记录。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct ReplayState {
+    direction: Direction,
+    remaining: Vec<u64>,
+    new_head: Option<u64>,
+    current_tree: Tree,
+    base_tree: Tree,
+    mine_tree: Tree,
+    theirs_tree: Tree,
+    conflicts: Vec<String>,
+    resolved: BTreeSet<String>,
+    initial_up_head: Option<u64>,
+    old_up_tree: Tree,
+    worktree_tree: Tree,
+    replayed: usize,
+}
+
+struct ReplayOutcome {
+    new_head: Option<u64>,
+    new_tree: Tree,
+    changes: Vec<Change>,
+    replayed: usize,
+    old_up_tree: Tree,
+    worktree_tree: Tree,
+}
 
 /// 目的：内置本地后端；op_gate 让本进程内的写用例串行，跨进程写由每个实例的 lock 文件保护。
 pub struct LocalBackend {
@@ -262,6 +308,107 @@ impl LocalBackend {
         Ok(Self::read_stage(home)?.filter(|s| s.base == head))
     }
 
+    fn replay_path(home: &Path) -> PathBuf {
+        home.join(REPLAY)
+    }
+
+    fn read_replay(home: &Path) -> Result<Option<ReplayState>, String> {
+        let path = Self::replay_path(home);
+        match fs::read_to_string(&path) {
+            Ok(text) => {
+                let state: ReplayState = serde_json::from_str(&text)
+                    .map_err(|e| format!("冲突状态非法（{}）：{}", path.display(), e))?;
+                Ok(Some(state))
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("读冲突状态失败：{}", e)),
+        }
+    }
+
+    fn write_replay(home: &Path, state: &ReplayState) -> Result<(), String> {
+        let text = serde_json::to_vec(state).map_err(|e| format!("序列化冲突状态失败：{}", e))?;
+        atomic_write(&Self::replay_path(home), &text)
+    }
+
+    fn clear_replay(home: &Path) -> Result<(), String> {
+        match fs::remove_file(Self::replay_path(home)) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(format!("清冲突状态失败：{}", e)),
+        }
+    }
+
+    /// 目的：推送/拉取开始前要求受管文件没有未提交改动；untracked 不受影响。
+    fn ensure_clean_tracked(home: &Path, root: &Path, head: Option<u64>) -> Result<(), String> {
+        let head_tree = Self::tree(home, head)?;
+        if let Some(st) = Self::stage_for_head(home, head)?
+            && !tree_changes(&head_tree, &st.tree).is_empty()
+        {
+            return Err("暂存区还有未提交改动：先提交或恢复，再推送/拉取".to_string());
+        }
+        let mut dirty = Vec::new();
+        for rel in head_tree.keys() {
+            let disk = Self::scan_at(root, rel)?.map(|s| s.hash);
+            if disk.as_deref() != head_tree.get(rel).map(String::as_str) {
+                dirty.push(rel.clone());
+            }
+        }
+        if !dirty.is_empty() {
+            return Err(format!(
+                "工作树还有未提交改动：{}——先提交或 restore，再推送/拉取",
+                dirty.join("、")
+            ));
+        }
+        Ok(())
+    }
+
+    /// 目的：把冲突路径的当前工作树内容写进 resolution 树；不存在的路径 = 解决为删除。
+    fn write_markers(home: &Path, root: &Path, state: &ReplayState) -> Result<(), String> {
+        let objects = home.join(OBJECTS);
+        for rel in &state.conflicts {
+            let base = state.base_tree.get(rel).cloned();
+            let mine = state.mine_tree.get(rel).cloned();
+            let theirs = state.theirs_tree.get(rel).cloned();
+            let read = |hash: &Option<String>| -> Result<Option<Vec<u8>>, String> {
+                match hash {
+                    Some(h) => Ok(Some(read_object(&objects, h)?)),
+                    None => Ok(None),
+                }
+            };
+            let b = read(&base)?;
+            let m = read(&mine)?;
+            let t = read(&theirs)?;
+            let text_ok = |v: &Option<Vec<u8>>| match v {
+                None => true,
+                Some(bytes) => !bytes.contains(&0) && std::str::from_utf8(bytes).is_ok(),
+            };
+            if !(text_ok(&b) && text_ok(&m) && text_ok(&t)) {
+                // 二进制只按 mine 侧落盘；用户自行决定保留哪一版。
+                if let Some(bytes) = m {
+                    write_bytes_under(root, rel, &bytes)?;
+                }
+                continue;
+            }
+            let s = |v: &Option<Vec<u8>>| -> String {
+                v.as_ref()
+                    .map(|x| {
+                        String::from_utf8_lossy(x)
+                            .trim_end_matches('\n')
+                            .to_string()
+                    })
+                    .unwrap_or_default()
+            };
+            let marker = format!(
+                "<<<<<<< local\n{}\n=======\n{}\n>>>>>>> upstream\n",
+                s(&m),
+                s(&t)
+            );
+            let _ = s(&b);
+            write_bytes_under(root, rel, marker.as_bytes())?;
+        }
+        Ok(())
+    }
+
     fn rules(root: &Path, home: &Path) -> Result<Rules, String> {
         let mut text = match fs::read_to_string(home.join(WORKIGNORE)) {
             Ok(t) => t,
@@ -328,6 +475,30 @@ impl LocalBackend {
                     format!("落对象失败：{}", e)
                 })?;
             }
+        }
+        Ok(())
+    }
+
+    /// 目的：确保一棵树引用的对象在目标实例存在（从源实例补拷，内容寻址幂等）。
+    fn copy_tree_objects(src: &Path, dst: &Path, tree: &Tree) -> Result<(), String> {
+        let src_objects = src.join(OBJECTS);
+        let dst_objects = dst.join(OBJECTS);
+        fs::create_dir_all(&dst_objects).map_err(|e| format!("建对象目录失败：{}", e))?;
+        for hash in tree.values() {
+            let to = dst_objects.join(hash);
+            if to.exists() {
+                continue;
+            }
+            let from = src_objects.join(hash);
+            if !from.exists() {
+                return Err(format!("缺少内容对象：{hash}"));
+            }
+            let tmp = dst_objects.join(format!(".tmp-{}-{}", std::process::id(), nanos()));
+            fs::copy(&from, &tmp).map_err(|e| format!("复制对象失败：{}", e))?;
+            fs::rename(&tmp, &to).map_err(|e| {
+                let _ = fs::remove_file(&tmp);
+                format!("落对象失败：{}", e)
+            })?;
         }
         Ok(())
     }
@@ -426,61 +597,194 @@ impl LocalBackend {
         Ok(out)
     }
 
-    fn replay_commits(
+    /// 目的：把本地领先上游的提交重放到上游头（push）或上游头之上（pull）；冲突暂停并写 replay 状态。
+    fn replay(
         &self,
-        local: &Path,
+        ctx: &Ctx,
         upstream: &Path,
-        local_head: u64,
-        upstream_head: Option<u64>,
-        accept_loss: &[String],
-    ) -> Result<(Option<u64>, Tree, Vec<Change>, usize), String> {
-        let local_chain = Self::chain(local, Some(local_head))?; // new -> old
-        let up_anc = Self::ancestors(upstream, upstream_head)?;
-        let mut local_only: Vec<u64> = Vec::new();
-        for id in &local_chain {
-            if up_anc.contains(id) {
-                break;
-            }
-            local_only.push(*id);
-        }
-        local_only.reverse(); // old -> new
+        direction: Direction,
+        _accept_loss: &[String],
+    ) -> Result<ReplayOutcome, String> {
+        let local = &ctx.home;
+        let local_head = Self::head(local)?;
+        let upstream_head = Self::head(upstream)?;
         let old_up_tree = Self::tree(upstream, upstream_head)?;
-        if local_only.is_empty() {
-            return Ok((upstream_head, old_up_tree, Vec::new(), 0));
-        }
-        let mut new_head = upstream_head;
-        let mut current_tree = old_up_tree.clone();
-        let mut created = 0usize;
-        for id in &local_only {
-            let c = Self::read_commit(local, *id)?.ok_or_else(|| format!("缺少本地提交 {id}"))?;
-            let parent_tree = match c.parent {
-                Some(p) => Self::read_commit(local, p)?
-                    .map(|x| x.tree)
-                    .unwrap_or_default(),
-                None => BTreeMap::new(),
-            };
-            let merged = match plan_merge(&parent_tree, &c.tree, &current_tree) {
-                Ok(plan) => plan,
-                Err(conflicts) => return Err(render_conflicts(&c.id, &conflicts)),
-            };
-            let new_id = derive_commit_id(new_head, &merged.tree, &c.author, c.time, &c.message);
+        let mut state = match Self::read_replay(local)? {
+            Some(st) => {
+                if st.direction != direction {
+                    return Err(format!(
+                        "有未完成的 {} 冲突：先完成它，再执行 {}",
+                        st.direction.as_str(),
+                        direction.as_str()
+                    ));
+                }
+                if st.initial_up_head != upstream_head {
+                    return Err("上游在冲突解决期间有变化：先同步上游，再重新发起".to_string());
+                }
+                let missing: Vec<String> = st
+                    .conflicts
+                    .iter()
+                    .filter(|p| !st.resolved.contains(*p))
+                    .cloned()
+                    .collect();
+                if !missing.is_empty() {
+                    return Err(format!("还有冲突路径没有 work add：{}", missing.join("、")));
+                }
+                for rel in &st.conflicts {
+                    check_no_markers(&ctx.root, rel)?;
+                }
+                st
+            }
+            None => {
+                if direction == Direction::Push && local_head.is_none() {
+                    return Ok(ReplayOutcome {
+                        new_head: upstream_head,
+                        new_tree: old_up_tree.clone(),
+                        changes: Vec::new(),
+                        replayed: 0,
+                        old_up_tree,
+                        worktree_tree: Tree::new(),
+                    });
+                }
+                let mut local_only: Vec<u64> = Vec::new();
+                if let Some(head) = local_head {
+                    let up_anc = Self::ancestors(upstream, upstream_head)?;
+                    let mut stopped = false;
+                    for id in Self::chain(local, Some(head))? {
+                        if up_anc.contains(&id) {
+                            stopped = true;
+                            break;
+                        }
+                        local_only.push(id);
+                    }
+                    let _ = stopped;
+                    local_only.reverse();
+                }
+                let worktree_tree = Self::tree(local, local_head)?;
+                if local_only.is_empty() {
+                    return Ok(ReplayOutcome {
+                        new_head: upstream_head,
+                        new_tree: old_up_tree.clone(),
+                        changes: Vec::new(),
+                        replayed: 0,
+                        old_up_tree,
+                        worktree_tree,
+                    });
+                }
+                ReplayState {
+                    direction,
+                    remaining: local_only,
+                    new_head: upstream_head,
+                    current_tree: old_up_tree.clone(),
+                    base_tree: Tree::new(),
+                    mine_tree: Tree::new(),
+                    theirs_tree: old_up_tree.clone(),
+                    conflicts: Vec::new(),
+                    resolved: BTreeSet::new(),
+                    initial_up_head: upstream_head,
+                    old_up_tree: old_up_tree.clone(),
+                    worktree_tree,
+                    replayed: 0,
+                }
+            }
+        };
+
+        // 续做：先把已解决的当前冲突提交成重放后的新提交。
+        if !state.conflicts.is_empty() {
+            let id = state.remaining[0];
+            let c = Self::read_commit(local, id)?.ok_or_else(|| format!("缺少本地提交 {id}"))?;
+            let tree = state.current_tree.clone();
+            let new_id = derive_commit_id(state.new_head, &tree, &c.author, c.time, &c.message);
             let nc = Commit {
                 id: new_id,
-                parent: new_head,
-                author: c.author.clone(),
+                parent: state.new_head,
+                author: c.author,
                 time: c.time,
-                message: c.message.clone(),
-                tree: merged.tree.clone(),
+                message: c.message,
+                tree: tree.clone(),
             };
+            Self::copy_tree_objects(local, upstream, &nc.tree)?;
             Self::write_commit(upstream, &nc)?;
             Self::write_commit(local, &nc)?;
-            new_head = Some(new_id);
-            current_tree = merged.tree;
-            created += 1;
+            state.new_head = Some(new_id);
+            state.replayed += 1;
+            state.remaining.remove(0);
+            state.conflicts.clear();
+            state.resolved.clear();
+            state.worktree_tree = tree.clone();
+            state.current_tree = tree;
+            Self::write_replay(local, &state)?;
         }
-        let _ = accept_loss;
-        let changes = tree_changes(&old_up_tree, &current_tree);
-        Ok((new_head, current_tree, changes, created))
+
+        loop {
+            if state.remaining.is_empty() {
+                let outcome = ReplayOutcome {
+                    new_head: state.new_head,
+                    new_tree: state.current_tree.clone(),
+                    changes: tree_changes(&state.old_up_tree, &state.current_tree),
+                    replayed: state.replayed,
+                    old_up_tree: state.old_up_tree.clone(),
+                    worktree_tree: state.worktree_tree.clone(),
+                };
+                Self::clear_replay(local)?;
+                return Ok(outcome);
+            }
+            let id = state.remaining[0];
+            let c = Self::read_commit(local, id)?.ok_or_else(|| format!("缺少本地提交 {id}"))?;
+            let base_tree = match c.parent {
+                Some(p) => Self::tree(local, Some(p))?,
+                None => Tree::new(),
+            };
+            let mine_tree = c.tree.clone();
+            let theirs_tree = state.current_tree.clone();
+            match plan_merge(&base_tree, &mine_tree, &theirs_tree) {
+                Ok(plan) => {
+                    let new_id =
+                        derive_commit_id(state.new_head, &plan.tree, &c.author, c.time, &c.message);
+                    let nc = Commit {
+                        id: new_id,
+                        parent: state.new_head,
+                        author: c.author,
+                        time: c.time,
+                        message: c.message,
+                        tree: plan.tree.clone(),
+                    };
+                    Self::copy_tree_objects(local, upstream, &nc.tree)?;
+                    Self::write_commit(upstream, &nc)?;
+                    Self::write_commit(local, &nc)?;
+                    state.new_head = Some(new_id);
+                    state.replayed += 1;
+                    state.remaining.remove(0);
+                    state.current_tree = plan.tree;
+                    Self::write_replay(local, &state)?;
+                }
+                Err(_) => {
+                    let (merged, conflicts) = merge_attempt(&base_tree, &mine_tree, &theirs_tree);
+                    state.base_tree = base_tree;
+                    state.mine_tree = mine_tree;
+                    state.theirs_tree = theirs_tree;
+                    state.current_tree = merged.clone();
+                    state.conflicts = conflicts.iter().map(|c| c.path.clone()).collect();
+                    state.conflicts.sort();
+                    state.conflicts.dedup();
+                    state.resolved.clear();
+                    Self::update_worktree(local, &ctx.root, &state.worktree_tree, &merged, true)?;
+                    Self::write_markers(local, &ctx.root, &state)?;
+                    Self::write_replay(local, &state)?;
+                    let lines: Vec<String> = conflicts
+                        .iter()
+                        .map(|c| format!("{}（{}）", c.path, c.kind.reason()))
+                        .collect();
+                    return Err(format!(
+                        "{} 暂停：当前提交有 {} 个冲突路径，已写入冲突标记。解决后 work add 这些路径，再重新执行 {}：{}",
+                        direction.as_str(),
+                        state.conflicts.len(),
+                        direction.as_str(),
+                        lines.join("、")
+                    ));
+                }
+            }
+        }
     }
 
     fn load_messages(home: &Path) -> Result<WorkMeta, String> {
@@ -504,6 +808,25 @@ struct Ctx {
 }
 
 impl LocalBackend {
+    fn position(
+        &self,
+        ctx: &Ctx,
+        head: Option<u64>,
+    ) -> Result<(Option<u64>, usize, usize), String> {
+        let mut ahead = 0usize;
+        let mut behind = 0usize;
+        let mut upstream_head = None;
+        if let Some((up, _)) = &ctx.upstream {
+            let up_head = Self::head(up)?;
+            upstream_head = up_head;
+            let local_anc = Self::ancestors(&ctx.home, head)?;
+            let up_anc = Self::ancestors(up, up_head)?;
+            ahead = local_anc.difference(&up_anc).count();
+            behind = up_anc.difference(&local_anc).count();
+        }
+        Ok((upstream_head, ahead, behind))
+    }
+
     fn ctx(
         &self,
         home: &Path,
@@ -642,6 +965,50 @@ impl Backend for LocalBackend {
         let (ctx, _gate, _files) = self.ctx(home, false)?;
         let head = Self::head(&ctx.home)?;
         let head_tree = Self::tree(&ctx.home, head)?;
+        let active_replay = Self::read_replay(&ctx.home)?;
+        if let Some(st) = &active_replay {
+            let visible = Self::visible(&ctx.root, &ctx.home)?;
+            let mut disk: BTreeMap<String, String> = BTreeMap::new();
+            for rel in &visible {
+                if let Some(scan) = Self::scan_at(&ctx.root, rel)? {
+                    disk.insert(rel.clone(), scan.hash);
+                }
+            }
+            for rel in st.current_tree.keys() {
+                if disk.contains_key(rel) {
+                    continue;
+                }
+                if let Some(scan) = Self::scan_at(&ctx.root, rel)? {
+                    disk.insert(rel.clone(), scan.hash);
+                }
+            }
+            let staged = tree_changes(&head_tree, &st.current_tree);
+            let unstaged = working_changes(&st.current_tree, &disk);
+            let untracked = visible
+                .iter()
+                .filter(|p| !st.current_tree.contains_key(*p))
+                .cloned()
+                .collect();
+            let (upstream_head, ahead, behind) = self.position(&ctx, head)?;
+            let mut resolved: Vec<String> = st.resolved.iter().cloned().collect();
+            resolved.sort();
+            return Ok(WorkStatus {
+                local_head: head,
+                upstream_head,
+                ahead,
+                behind,
+                staged,
+                unstaged,
+                untracked,
+                external_dirty: Vec::new(),
+                replay: Some(ReplayView {
+                    direction: st.direction.as_str().to_string(),
+                    conflicts: st.conflicts.clone(),
+                    resolved,
+                    remaining: st.remaining.len(),
+                }),
+            });
+        }
         let stage = Self::stage_for_head(&ctx.home, head)?;
         let stage_tree = stage.as_ref().map(|s| &s.tree);
         let visible = Self::visible(&ctx.root, &ctx.home)?;
@@ -666,17 +1033,7 @@ impl Backend for LocalBackend {
         let visible_set: BTreeSet<String> = visible.iter().cloned().collect();
         let (staged, unstaged, untracked) =
             status_parts(&head_tree, stage_tree, &disk, &visible_set);
-        let mut ahead = 0usize;
-        let mut behind = 0usize;
-        let mut upstream_head = None;
-        if let Some((up, _)) = &ctx.upstream {
-            let up_head = Self::head(up)?;
-            upstream_head = up_head;
-            let local_anc = Self::ancestors(&ctx.home, head)?;
-            let up_anc = Self::ancestors(up, up_head)?;
-            ahead = local_anc.difference(&up_anc).count();
-            behind = up_anc.difference(&local_anc).count();
-        }
+        let (upstream_head, ahead, behind) = self.position(&ctx, head)?;
         Ok(WorkStatus {
             local_head: head,
             upstream_head,
@@ -686,6 +1043,7 @@ impl Backend for LocalBackend {
             unstaged,
             untracked,
             external_dirty: Vec::new(),
+            replay: None,
         })
     }
 
@@ -694,6 +1052,64 @@ impl Backend for LocalBackend {
             return Err("add 要给至少一条路径".to_string());
         }
         let (ctx, _gate, _files) = self.ctx(home, false)?;
+        if let Some(mut st) = Self::read_replay(&ctx.home)? {
+            if st.conflicts.is_empty() {
+                return Err("有未完成的重放但没有待解决冲突：重新执行 work push / pull".to_string());
+            }
+            let objects = ctx.home.join(OBJECTS);
+            let mut staged: BTreeSet<String> = BTreeSet::new();
+            let mut deleted: BTreeSet<String> = BTreeSet::new();
+            let mut unchanged = 0usize;
+            for raw in paths {
+                let rel = clean_rel(raw)?;
+                if !st.conflicts.iter().any(|p| p == &rel) {
+                    return Err(format!(
+                        "冲突解决只接受当前冲突路径：{}（当前冲突：{}）",
+                        rel,
+                        st.conflicts.join("、")
+                    ));
+                }
+                let target = safe_under(&ctx.root, &rel)?;
+                match fs::symlink_metadata(&target).ok() {
+                    Some(m) if m.file_type().is_symlink() => {
+                        return Err(format!("路径是符号链接，拒绝暂存：{rel}"));
+                    }
+                    Some(m) if m.is_file() => {
+                        let scan = scan_file(&target, None)?;
+                        if scan.size > self.max_asset_bytes {
+                            return Err(oversize(&rel, scan.size, self.max_asset_bytes));
+                        }
+                        let (hash, _) = ingest_file(&objects, &target, self.max_asset_bytes)?;
+                        let old = st.current_tree.get(&rel).cloned();
+                        if old.as_deref() == Some(hash.as_str()) {
+                            unchanged += 1;
+                        } else {
+                            st.current_tree.insert(rel.clone(), hash);
+                            staged.insert(rel.clone());
+                        }
+                    }
+                    None => {
+                        if st.current_tree.remove(&rel).is_some() {
+                            deleted.insert(rel.clone());
+                        } else {
+                            unchanged += 1;
+                        }
+                    }
+                    Some(_) => {
+                        return Err(format!(
+                            "冲突路径必须是普通文件或不存在（删除即解决）：{rel}"
+                        ));
+                    }
+                }
+                st.resolved.insert(rel);
+            }
+            Self::write_replay(&ctx.home, &st)?;
+            return Ok(AddReport {
+                staged: staged.into_iter().collect(),
+                deleted: deleted.into_iter().collect(),
+                unchanged,
+            });
+        }
         let head = Self::head(&ctx.home)?;
         let head_tree = Self::tree(&ctx.home, head)?;
         let mut stage = Self::stage_for_head(&ctx.home, head)?.unwrap_or(Stage {
@@ -802,6 +1218,9 @@ impl Backend for LocalBackend {
             return Err("提交说明不能为空".to_string());
         }
         let (ctx, _gate, _files) = self.ctx(home, false)?;
+        if Self::read_replay(&ctx.home)?.is_some() {
+            return Err("有未完成的冲突：解决冲突并重新 push / pull，再继续提交".to_string());
+        }
         let head = Self::head(&ctx.home)?;
         let head_tree = Self::tree(&ctx.home, head)?;
         let stage = Self::stage_for_head(&ctx.home, head)?
@@ -841,6 +1260,9 @@ impl Backend for LocalBackend {
             return Err("提交说明不能为空".to_string());
         }
         let (ctx, _gate, _files) = self.ctx(home, false)?;
+        if Self::read_replay(&ctx.home)?.is_some() {
+            return Err("有未完成的冲突：解决冲突并重新 push / pull，再继续同步".to_string());
+        }
         let head = Self::head(&ctx.home)?;
         let head_tree = Self::tree(&ctx.home, head)?;
         let mut new_tree = head_tree.clone();
@@ -932,6 +1354,9 @@ impl Backend for LocalBackend {
 
     fn import_root(&self, home: &Path, time: i64) -> Result<SyncReport, String> {
         let (ctx, _gate, _files) = self.ctx(home, false)?;
+        if Self::read_replay(&ctx.home)?.is_some() {
+            return Err("有未完成的冲突：解决冲突并重新 push / pull，再继续导入".to_string());
+        }
         if Self::head(&ctx.home)?.is_some() {
             return Ok(SyncReport {
                 commit: None,
@@ -995,59 +1420,63 @@ impl Backend for LocalBackend {
         let up_root = PathBuf::from(&up_meta.root);
         let local_head = Self::head(&ctx.home)?;
         let up_head = Self::head(up)?;
-        if let Some(st) = Self::stage_for_head(&ctx.home, local_head)? {
-            let head_tree = Self::tree(&ctx.home, local_head)?;
-            if !tree_changes(&head_tree, &st.tree).is_empty() {
-                return Err("暂存区还有未提交改动：先提交或恢复，再推送".to_string());
+        let existing = Self::read_replay(&ctx.home)?;
+        if existing.is_none() {
+            Self::ensure_clean_tracked(&ctx.home, &ctx.root, local_head)?;
+            if local_head.is_none() {
+                return Ok(PushReport {
+                    upstream_head: up_head,
+                    replayed: 0,
+                    changes: Vec::new(),
+                    unpushed: 0,
+                });
             }
         }
-        let old_local_tree = Self::tree(&ctx.home, local_head)?;
-        let Some(local_head_id) = local_head else {
-            return Ok(PushReport {
-                upstream_head: up_head,
-                replayed: 0,
-                changes: Vec::new(),
-                unpushed: 0,
-            });
-        };
         Self::sync_store(&ctx.home, up)?;
         Self::sync_store(up, &ctx.home)?;
-        let old_up_tree = Self::tree(up, up_head)?;
-        let (new_up_head, new_tree, changes, replayed) = self.replay_commits(
-            &ctx.home,
-            up,
-            local_head_id,
-            up_head,
-            &req.accept_upstream_loss,
-        )?;
-        if replayed > 0 {
-            let dirty = Self::dirty_against(&up_root, &old_up_tree, &new_tree)?;
+        let outcome = self.replay(&ctx, up, Direction::Push, &req.accept_upstream_loss)?;
+        if outcome.replayed > 0 {
+            let dirty = Self::dirty_against(&up_root, &outcome.old_up_tree, &outcome.new_tree)?;
             if !dirty.is_empty() {
                 return Err(format!(
                     "上游工作区有未提交改动，推送已拒绝：{}——先把上游工作区当前内容同步成提交，再重试",
                     dirty.join("、")
                 ));
             }
-            if let Some(id) = new_up_head
-                && let Some(c) = Self::read_commit(up, id)?
-            {
-                Self::update_worktree(up, &up_root, &old_up_tree, &c.tree, false)?;
+            if let Some(id) = outcome.new_head {
+                Self::update_worktree(
+                    up,
+                    &up_root,
+                    &outcome.old_up_tree,
+                    &outcome.new_tree,
+                    false,
+                )?;
                 Self::set_head(up, Some(id))?;
             }
-            let local_new_tree = Self::tree(&ctx.home, new_up_head)?;
-            Self::update_worktree(&ctx.home, &ctx.root, &old_local_tree, &local_new_tree, true)?;
-            Self::set_head(&ctx.home, new_up_head)?;
+            Self::update_worktree(
+                &ctx.home,
+                &ctx.root,
+                &outcome.worktree_tree,
+                &outcome.new_tree,
+                true,
+            )?;
+            Self::set_head(&ctx.home, outcome.new_head)?;
             Self::clear_stage(&ctx.home)?;
         }
-        let unpushed = {
-            let local_anc = Self::ancestors(&ctx.home, new_up_head)?;
-            let up_anc = Self::ancestors(up, new_up_head)?;
-            local_anc.difference(&up_anc).count()
+        let new_up_head = Self::head(up)?;
+        let local_now = Self::head(&ctx.home)?;
+        let unpushed = match local_now {
+            Some(_) => {
+                let local_anc = Self::ancestors(&ctx.home, local_now)?;
+                let up_anc = Self::ancestors(up, new_up_head)?;
+                local_anc.difference(&up_anc).count()
+            }
+            None => 0,
         };
         Ok(PushReport {
             upstream_head: new_up_head,
-            replayed,
-            changes,
+            replayed: outcome.replayed,
+            changes: outcome.changes,
             unpushed,
         })
     }
@@ -1057,10 +1486,32 @@ impl Backend for LocalBackend {
         let Some((up, _up_meta)) = &ctx.upstream else {
             return Err("未设置上游".to_string());
         };
-        let local_head = Self::head(&ctx.home)?;
         let up_head = Self::head(up)?;
         Self::sync_store(up, &ctx.home)?;
         Self::sync_store(&ctx.home, up)?;
+        let existing = Self::read_replay(&ctx.home)?;
+        if existing.is_some() {
+            let outcome = self.replay(&ctx, up, Direction::Pull, &[])?;
+            if outcome.replayed > 0 {
+                Self::update_worktree(
+                    &ctx.home,
+                    &ctx.root,
+                    &outcome.worktree_tree,
+                    &outcome.new_tree,
+                    true,
+                )?;
+                Self::set_head(&ctx.home, outcome.new_head)?;
+                Self::clear_stage(&ctx.home)?;
+            }
+            let final_head = Self::head(&ctx.home)?;
+            return Ok(PullReport {
+                local_head: final_head,
+                upstream_head: up_head,
+                replayed: outcome.replayed,
+                aligned: outcome.replayed == 0,
+            });
+        }
+        let local_head = Self::head(&ctx.home)?;
         if local_head == up_head {
             return Ok(PullReport {
                 local_head,
@@ -1069,12 +1520,7 @@ impl Backend for LocalBackend {
                 aligned: true,
             });
         }
-        if let Some(st) = Self::stage_for_head(&ctx.home, local_head)? {
-            let head_tree = Self::tree(&ctx.home, local_head)?;
-            if !tree_changes(&head_tree, &st.tree).is_empty() {
-                return Err("暂存区还有未提交改动：先提交或恢复，再拉取".to_string());
-            }
-        }
+        Self::ensure_clean_tracked(&ctx.home, &ctx.root, local_head)?;
         let old_local_tree = Self::tree(&ctx.home, local_head)?;
         let Some(local_id) = local_head else {
             let new_tree = Self::tree(&ctx.home, up_head)?;
@@ -1087,28 +1533,61 @@ impl Backend for LocalBackend {
                 aligned: true,
             });
         };
-        // 本分支已在、或落后于上游：先快进/对齐；有本地提交则重放到上游当前头。
-        let (new_head, _tree, _changes, replayed) =
-            self.replay_commits(&ctx.home, up, local_id, up_head, &[])?;
-        if replayed > 0 {
-            let new_tree = Self::tree(&ctx.home, new_head)?;
-            Self::update_worktree(&ctx.home, &ctx.root, &old_local_tree, &new_tree, true)?;
-            Self::set_head(&ctx.home, new_head)?;
-            Self::clear_stage(&ctx.home)?;
-        } else if let Some(up_id) = up_head {
-            let up_anc = Self::ancestors(&ctx.home, Some(up_id))?;
-            if up_anc.contains(&local_id) {
+        let up_anc = Self::ancestors(up, up_head)?;
+        let mut local_only: Vec<u64> = Vec::new();
+        for id in Self::chain(&ctx.home, Some(local_id))? {
+            if up_anc.contains(&id) {
+                break;
+            }
+            local_only.push(id);
+        }
+        if local_only.is_empty() {
+            // 本分支已含上游最新（领先）或落后可快进：后者把上游提交纳入本分支。
+            let local_anc = Self::ancestors(&ctx.home, Some(local_id))?;
+            if up_head.is_some_and(|id| local_anc.contains(&id)) {
+                return Ok(PullReport {
+                    local_head: Some(local_id),
+                    upstream_head: up_head,
+                    replayed: 0,
+                    aligned: true,
+                });
+            }
+            if let Some(up_id) = up_head {
                 let new_tree = Self::tree(&ctx.home, Some(up_id))?;
                 Self::update_worktree(&ctx.home, &ctx.root, &old_local_tree, &new_tree, true)?;
                 Self::set_head(&ctx.home, Some(up_id))?;
+                return Ok(PullReport {
+                    local_head: Some(up_id),
+                    upstream_head: up_head,
+                    replayed: 0,
+                    aligned: true,
+                });
             }
+            return Ok(PullReport {
+                local_head: Some(local_id),
+                upstream_head: up_head,
+                replayed: 0,
+                aligned: true,
+            });
+        }
+        let outcome = self.replay(&ctx, up, Direction::Pull, &[])?;
+        if outcome.replayed > 0 {
+            Self::update_worktree(
+                &ctx.home,
+                &ctx.root,
+                &outcome.worktree_tree,
+                &outcome.new_tree,
+                true,
+            )?;
+            Self::set_head(&ctx.home, outcome.new_head)?;
+            Self::clear_stage(&ctx.home)?;
         }
         let final_head = Self::head(&ctx.home)?;
         Ok(PullReport {
             local_head: final_head,
             upstream_head: up_head,
-            replayed,
-            aligned: replayed == 0,
+            replayed: outcome.replayed,
+            aligned: outcome.replayed == 0,
         })
     }
 
@@ -1339,6 +1818,9 @@ impl Backend for LocalBackend {
             return Err("restore 要给至少一条路径".to_string());
         }
         let (ctx, _gate, _files) = self.ctx(home, false)?;
+        if Self::read_replay(&ctx.home)?.is_some() {
+            return Err("有未完成的冲突：冲突期间请编辑后用 work add 解决".to_string());
+        }
         let head_tree = Self::tree(&ctx.home, Self::head(&ctx.home)?)?;
         let mut targets: BTreeSet<String> = BTreeSet::new();
         for raw in paths {
@@ -1594,13 +2076,27 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     })
 }
 
-fn render_conflicts(id: &u64, conflicts: &[ConflictAt]) -> String {
-    let mut out = format!("推送/拉取被拒：提交 {id} 重放时遇到冲突（不做自动合并）：");
-    for c in conflicts {
-        out.push_str(&format!("\n- {}（{}）", c.path, c.kind.reason()));
+fn check_no_markers(root: &Path, rel: &str) -> Result<(), String> {
+    let path = safe_under(root, rel)?;
+    let bytes = match fs::read(&path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(format!("读冲突文件失败 {}：{}", path.display(), e)),
+    };
+    if bytes.contains(&0) {
+        return Ok(());
     }
-    out.push_str("\n\n冲突未改动上游与本分支；请先同步/手工合并后重试。");
-    out
+    let Ok(text) = std::str::from_utf8(&bytes) else {
+        return Ok(());
+    };
+    if text.lines().any(|line| {
+        line.starts_with("<<<<<<< local")
+            || line == "======="
+            || line.starts_with(">>>>>>> upstream")
+    }) {
+        return Err(format!("冲突文件仍含冲突标记：{rel}——解决后再 work add"));
+    }
+    Ok(())
 }
 
 /// 根占用登记：一个可写根目录只能属于一个实例；状态目录可由 SOLOMNI_WORK_STATE 指定。

@@ -175,4 +175,29 @@ fn push_conflict_is_reported_without_touching_upstream() {
     assert!(err.contains("冲突"), "{err}");
     assert_eq!(WorkService::local().info(&up_home).unwrap().head, before);
     assert_eq!(fs::read_to_string(up_root.join("a.txt")).unwrap(), "theirs");
+    let marked = fs::read_to_string(child_root.join("a.txt")).unwrap();
+    assert!(
+        marked.contains("<<<<<<< local") && marked.contains(">>>>>>> upstream"),
+        "{marked}"
+    );
+    let (code, out, err) = io(&child_home, &["status"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("进行中的 push 冲突"), "{out}");
+    assert!(out.contains("a.txt"), "{out}");
+
+    fs::write(child_root.join("a.txt"), "resolved").unwrap();
+    let (code, out, err) = io(&child_home, &["push"]);
+    assert_ne!(code, 0, "未 add 不能直接续做：{out}{err}");
+    let (code, _out, err) = io(&child_home, &["add", "a.txt"]);
+    assert_eq!(code, 0, "{err}");
+    let (code, out, err) = io(&child_home, &["push"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(
+        fs::read_to_string(up_root.join("a.txt")).unwrap(),
+        "resolved"
+    );
+    assert_ne!(WorkService::local().info(&up_home).unwrap().head, before);
+    let (code, out, err) = io(&child_home, &["status"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(!out.contains("进行中的"), "{out}");
 }
