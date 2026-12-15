@@ -395,6 +395,32 @@ pub(crate) fn history_delete_refuses_when_any_node_in_the_subtree_is_running() {
     );
 }
 
+/// 目的：人的写版本动作（sync / pull / restore）在整棵工作树生成中整体拒绝（同 set_thinking 口径）。
+#[test]
+pub(crate) fn human_write_version_actions_refuse_while_generating() {
+    let hist = Arc::new(InMemoryHistory::new());
+    let mut core = core_with_all(
+        vec![module_of("a")],
+        gw(BTreeMap::new(), vec!["[]".into()]),
+        Arc::new(SilentRunner),
+        Arc::new(FakeCatalog::new(vec!["m".to_string()])),
+        Arc::clone(&hist),
+        Arc::new(InMemorySysIo::new()),
+    );
+    let sid = core.create_work(work("wv", SINGLE, &["a"])).unwrap().sid;
+    core.turn
+        .take_single(&sid)
+        .expect("把会话交给工作线程（标记生成中）");
+    let err = core.work.work_sync(&core.turn, &sid, &[]).unwrap_err();
+    assert!(err.contains("正在生成"), "{err}");
+    let err = core.work.work_pull(&core.turn, &sid, None).unwrap_err();
+    assert!(err.contains("正在生成"), "{err}");
+    let err = core
+        .work
+        .work_restore(&core.turn, &sid, None, &["f.txt".to_string()])
+        .unwrap_err();
+    assert!(err.contains("正在生成"), "{err}");
+}
 /// 目的：创建工作的执行环境来自用户选择；虚拟机声明没给虚拟根就如实拒绝（与「开始」的校验同源）。
 #[test]
 pub(crate) fn create_work_uses_the_chosen_sandbox_and_refuses_a_vm_without_a_guest() {
