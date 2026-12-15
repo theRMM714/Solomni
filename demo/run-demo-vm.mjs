@@ -41,8 +41,8 @@ const ok = (cond, label, extra) => {
   console.log((cond ? "PASS " : "FAIL ") + label + (cond || extra === undefined ? "" : " :: " + String(extra).slice(0, 400)));
 };
 
-/* 动作只有一个入口 /api/actions/{id}：声明与校验都在核心。 */
-const actUrl = (id) => "/api/actions/" + id;
+/* 动作只有一个入口 /api/commands/{id}：声明与校验都在核心。 */
+const actUrl = (id) => "/api/commands/" + id;
 function api(method, path, body) {
   return new Promise((resolve, reject) => {
     const payload = body === undefined ? null : Buffer.from(JSON.stringify(body), "utf8");

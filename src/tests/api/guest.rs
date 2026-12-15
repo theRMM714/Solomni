@@ -7,7 +7,7 @@ use super::super::builders::{agent_meta, sample_diagnosis, seed_session, vm_spec
 use super::super::doubles::InMemoryHistory;
 use super::super::doubles::module_of;
 use super::super::{ops_with, ops_with_vm};
-use crate::units::business::runtime::api::{Acted, ActionCall, Caller};
+use crate::units::business::runtime::api::{Caller, CommandCall, CommandResult};
 use crate::units::business::session_model::api::{PROXY, SINGLE};
 use crate::units::business::turn::turn::api::Output;
 use std::sync::Arc;
@@ -78,10 +78,7 @@ impl crate::units::business::vm::api::Vm for DiagnosingVm {
 #[test]
 fn guest_diagnose_is_user_only_in_the_catalog() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
-    let cat = faces
-        .actions
-        .catalog(&Caller::User, None)
-        .expect("动作目录");
+    let cat = faces.commands.list(&Caller::User, None).expect("动作目录");
     let entry = cat
         .iter()
         .find(|a| a.id == "guest_diagnose")
@@ -104,14 +101,14 @@ fn guest_diagnose_is_user_only_in_the_catalog() {
         work: "w".to_string(),
         agent: "a".to_string(),
     };
-    let cat = faces.actions.catalog(&role, None).expect("动作目录");
+    let cat = faces.commands.list(&role, None).expect("动作目录");
     assert!(
         !cat.iter().any(|a| a.id == "guest_diagnose"),
         "席的面不该列出诊断动作"
     );
     let err = faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "guest_diagnose".to_string(),
             args: serde_json::json!({ "session_id": "w" }),
             caller: role,
@@ -145,8 +142,8 @@ fn guest_diagnose_returns_the_guest_report_and_names_missing_guests() {
     let (_h, faces) = ops_with_vm(vec![module_of("a")], Arc::clone(&hist), vm);
 
     match faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "guest_diagnose".to_string(),
             args: serde_json::json!({ "session_id": "vmw" }),
             caller: Caller::User,
@@ -154,7 +151,7 @@ fn guest_diagnose_returns_the_guest_report_and_names_missing_guests() {
         })
         .expect("诊断虚拟机档会话")
     {
-        Acted::Done(v) => {
+        CommandResult::Done(v) => {
             assert_eq!(v.get("lease").and_then(|x| x.as_str()), Some("vmw"));
             assert_eq!(v.get("process_total").and_then(|x| x.as_u64()), Some(1));
             assert_cpu_and_memory_sections(&v);
@@ -178,8 +175,8 @@ fn guest_diagnose_returns_the_guest_report_and_names_missing_guests() {
 
     // 本机档：没有 guest 可诊断。
     let err = faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "guest_diagnose".to_string(),
             args: serde_json::json!({ "session_id": "hostw" }),
             caller: Caller::User,
@@ -190,8 +187,8 @@ fn guest_diagnose_returns_the_guest_report_and_names_missing_guests() {
 
     // 代理根：虚拟机档与子工作共用顶层那台 guest，本身就可诊断（不再指向子工作）。
     let v = match faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "guest_diagnose".to_string(),
             args: serde_json::json!({ "session_id": "p" }),
             caller: Caller::User,
@@ -199,7 +196,7 @@ fn guest_diagnose_returns_the_guest_report_and_names_missing_guests() {
         })
         .expect("代理根虚拟机档可诊断")
     {
-        Acted::Done(v) => v,
+        CommandResult::Done(v) => v,
         _ => panic!("诊断要给结构化结果"),
     };
     assert_cpu_and_memory_sections(&v);

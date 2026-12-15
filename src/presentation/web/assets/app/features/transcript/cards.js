@@ -1,7 +1,7 @@
 /* 目的：裁决门与裁决卡、任务链的进度行、输入取值。
  * 管：renderGate / renderCard / answerCard / gateCard / updateTaskFlow / updateTask / takeInput。
  * 不管：卡上的四格全部来自后端（信封 / 消息 / 选项），前端不认识业务含义、不按 kind 猜按钮。
- * 联动：提交走 /api/actions；回答后重画经 app.renderStream / app.renderAll，置位经 app.markNeedState。 */
+ * 联动：提交走 /api/commands；回答后重画经 app.renderStream / app.renderAll，置位经 app.markNeedState。 */
 
 let doc, api, ui, app;
 
@@ -95,7 +95,7 @@ async function answerCard(card, option, note) {
   app.renderStream();
   renderGate(s);
   try {
-    await api('POST', app.actionUrl('answer_card'), { session_id: s.sid, card: card, option: option, note: note });
+    await api('POST', app.commandUrl('answer_card'), { session_id: s.sid, card: card, option: option, note: note });
     app.renderAll();
   } catch (err) {
     s.lines = s.lines.filter((x) => !x.pending);
@@ -126,7 +126,7 @@ async function updateTask(text) {
   const s = app.activeSession();
   if (!s || app.isBusy(s)) return;
   try {
-    const r = await api('POST', app.actionUrl('update_task'), { session_id: s.sid, text });
+    const r = await api('POST', app.commandUrl('update_task'), { session_id: s.sid, text });
     s.lines = []; s.pending = null; s.readonly = false; s.done = false;
     s.forceFull = true;
     for (const ev of (r.events || [])) app.absorb(s, ev);

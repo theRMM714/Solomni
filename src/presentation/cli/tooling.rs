@@ -1,11 +1,11 @@
 //! 目的：统一的工具门（`solomni tool <id>` / `solomni tools`）——内置、模块与会话动作共用 canonical id 与 JSON 结果。
 //! 管：id 解析、参数从 flag / --args-json / stdin 绑定、宿主内置工具执行、模块动作与人类动作转发、目录与 schema。
-//! 不管：工具实现（在 tools / 模块 / runtime）、动作授权（在 ActionOps）、提示词与模式（在 agentloop）。
+//! 不管：工具实现（在 tools / 模块 / runtime）、动作授权（在 CommandOps）、提示词与模式（在 agentloop）。
 //! 联动：`cli::shell::run_words` 分派到这里；`Faces.book` / `host_tools` / `actions` / `modules` 是唯一入口。
 
 use super::shell::{Outcome, tool_args, tool_op};
 use crate::presentation::faces::Faces;
-use crate::units::business::runtime::api::{ActionCall, ActionParamView, Caller};
+use crate::units::business::runtime::api::{Caller, CommandCall, CommandParamView};
 use crate::units::business::tools::api::{Executor, Op, Phase, Runtime, op_usage};
 use serde_json::{Value, json};
 
@@ -110,7 +110,7 @@ pub(crate) fn cmd(faces: &Faces, tail: &[&str], json: bool, help: bool) -> Outco
         return act(faces, format!("module.{}.{}", module, tool), parsed, json);
     }
     // 人类动作：action catalog 里有的 id 直接转发；参数按目录声明绑定。
-    let catalog = match faces.actions.catalog(&Caller::User, None) {
+    let catalog = match faces.commands.list(&Caller::User, None) {
         Ok(v) => v,
         Err(e) => {
             errln!("[错误] {}", e);
@@ -137,7 +137,7 @@ pub(crate) fn cmd(faces: &Faces, tail: &[&str], json: bool, help: bool) -> Outco
 fn act(faces: &Faces, id: String, args: Value, json: bool) -> Outcome {
     let code = super::commands::act_and_print(
         faces,
-        ActionCall {
+        CommandCall {
             id,
             args,
             caller: Caller::User,
@@ -168,7 +168,7 @@ fn list(faces: &Faces, json: bool) -> Outcome {
             }
         }
     }
-    if let Ok(catalog) = faces.actions.catalog(&Caller::User, None) {
+    if let Ok(catalog) = faces.commands.list(&Caller::User, None) {
         for v in catalog {
             if v.id.starts_with("module.") {
                 continue;
@@ -206,7 +206,7 @@ fn schema(faces: &Faces, id: &str, json: bool) -> Outcome {
         && let Some(decl) = m.manifest.tools.get(tool)
     {
         row = Some(json!({ "id": id, "kind": "module", "desc": decl.desc, "params": decl.params }));
-    } else if let Ok(catalog) = faces.actions.catalog(&Caller::User, None)
+    } else if let Ok(catalog) = faces.commands.list(&Caller::User, None)
         && let Some(v) = catalog.into_iter().find(|v| v.id == id)
     {
         row = Some(json!({ "id": id, "kind": "action", "desc": v.desc, "params": v.params }));
@@ -310,9 +310,9 @@ fn bind_builtin(
     }
 }
 
-fn bind_action(params: &[ActionParamView], words: &[&str]) -> Result<Value, String> {
+fn bind_action(params: &[CommandParamView], words: &[&str]) -> Result<Value, String> {
     let mut out = serde_json::Map::new();
-    let mut positional: Vec<&ActionParamView> =
+    let mut positional: Vec<&CommandParamView> =
         params.iter().filter(|p| p.positional.is_some()).collect();
     positional.sort_by_key(|p| p.positional);
     let mut pos = 0;

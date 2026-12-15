@@ -121,8 +121,8 @@ const enc = encodeURIComponent;
 
 /** 一次能力面调用：不设客户端超时（一轮可能跑几分钟），等它自己返回。
     长请求被网络层重置（ECONNRESET）是常态——**重试**，而不是让整个演示崩掉。 */
-/* 动作只有一个入口 /api/actions/{id}：声明与校验都在核心。 */
-const actUrl = (id) => "/api/actions/" + id;
+/* 动作只有一个入口 /api/commands/{id}：声明与校验都在核心。 */
+const actUrl = (id) => "/api/commands/" + id;
 async function api(method, path, body, tries = 3) {
   for (let i = 1; ; i++) {
     try {

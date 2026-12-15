@@ -11,7 +11,7 @@ let g, doc, state, api, ui, app;
 let h;
 let manualH = 0; // 手动拖过的输入区高度（>0 时优先于自动增高）
 const act = (...a) => app.act(...a);
-const actionUrl = (...a) => app.actionUrl(...a);
+const commandUrl = (...a) => app.commandUrl(...a);
 const compactNow = (...a) => app.compactNow(...a);
 const loadPathRoots = (...a) => app.loadPathRoots(...a);
 const renderReadonly = (...a) => app.renderReadonly(...a);
@@ -328,7 +328,7 @@ async function stopGeneration() {
   const s = activeSession();
   if (!s || !isBusy(s)) return;
   try {
-    await api('POST', actionUrl('control_session'), { session_id: s.sid, action: 'interrupt' });
+    await api('POST', commandUrl('control_session'), { session_id: s.sid, action: 'interrupt' });
     ui.toast('ok', '已请求中断');
   } catch (e) {
     ui.toast('err', '中断失败：' + e.message);

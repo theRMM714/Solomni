@@ -6,7 +6,7 @@
 use super::super::doubles::{model_draft, module_of};
 use super::super::single_work;
 use crate::presentation::faces::Faces;
-use crate::units::business::runtime::api::{ActionCall, Caller};
+use crate::units::business::runtime::api::{Caller, CommandCall};
 use crate::units::business::transcript::api::SessionEvent;
 use crate::units::business::turn::turn::api::Output;
 use std::sync::Arc;
@@ -338,8 +338,8 @@ fn slash_compact_message_runs_the_command_instead_of_the_model() {
         )
         .expect("第一轮");
     let acted = faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "send_message".to_string(),
             args: serde_json::json!({ "session_id": sid, "text": "/compact" }),
             caller: Caller::User,
@@ -348,7 +348,7 @@ fn slash_compact_message_runs_the_command_instead_of_the_model() {
         .expect("斜杠命令该走动作");
     assert!(matches!(
         acted,
-        crate::units::business::runtime::api::Acted::Advanced(_)
+        crate::units::business::runtime::api::CommandResult::Advanced(_)
     ));
 
     let (batches, _, _) = handle.events().snapshot(Some(&sid), 0);
@@ -406,8 +406,8 @@ fn compact_action_takes_only_session_id() {
         )
         .expect("第一轮");
     faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "compact".to_string(),
             args: serde_json::json!({ "session_id": sid }),
             caller: Caller::User,
@@ -467,8 +467,8 @@ fn lowering_keep_percent_applies_to_live_manual_compaction() {
     st.compact_keep_percent = 0;
     faces.registry.set_settings(st).expect("改保留比例");
     faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "compact".to_string(),
             args: serde_json::json!({ "session_id": sid }),
             caller: Caller::User,

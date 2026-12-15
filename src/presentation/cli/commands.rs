@@ -26,13 +26,13 @@ pub(super) fn diagnose_cmd(faces: &Faces, args: &Value, json: bool, usage: &str)
         outln!("[用法] {}", usage);
         return 2;
     };
-    match faces.actions.act(ActionCall {
+    match faces.commands.execute(CommandCall {
         id: "guest_diagnose".to_string(),
         args: json!({ "session_id": sid }),
         caller: Caller::User,
         out: Output::Final,
     }) {
-        Ok(Acted::Done(v)) => {
+        Ok(CommandResult::Done(v)) => {
             if json {
                 outln!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
             } else {
@@ -68,13 +68,13 @@ pub(super) fn explain_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) 
             payload[key] = Value::String(v);
         }
     }
-    match faces.actions.act(ActionCall {
+    match faces.commands.execute(CommandCall {
         id: "explain_tools".to_string(),
         args: payload,
         caller: Caller::User,
         out: Output::Final,
     }) {
-        Ok(Acted::Done(v)) => {
+        Ok(CommandResult::Done(v)) => {
             if json {
                 outln!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
             } else {
@@ -103,13 +103,13 @@ pub(super) fn prompts_cmd(faces: &Faces, args: &Value, json: bool) -> i32 {
     if let Some(seq) = seq {
         payload["seq"] = json!(seq);
     }
-    match faces.actions.act(ActionCall {
+    match faces.commands.execute(CommandCall {
         id: "prompt_history".to_string(),
         args: payload,
         caller: Caller::User,
         out: Output::Final,
     }) {
-        Ok(Acted::Done(v)) => {
+        Ok(CommandResult::Done(v)) => {
             if json || seq.is_some() {
                 outln!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
                 return 0;
@@ -193,7 +193,7 @@ pub(super) fn secret_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -
             };
             act_and_print(
                 faces,
-                ActionCall {
+                CommandCall {
                     id: id.to_string(),
                     args: payload,
                     caller: Caller::User,
@@ -204,7 +204,7 @@ pub(super) fn secret_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -
         }
         Some("status") => act_and_print(
             faces,
-            ActionCall {
+            CommandCall {
                 id: "secrets_status".to_string(),
                 args: json!({}),
                 caller: Caller::User,
@@ -224,7 +224,7 @@ pub(super) fn secret_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -
             };
             act_and_print(
                 faces,
-                ActionCall {
+                CommandCall {
                     id: id.to_string(),
                     args: json!({ "passphrase": passphrase }),
                     caller: Caller::User,
@@ -235,7 +235,7 @@ pub(super) fn secret_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -
         }
         Some("clear-recovery") => act_and_print(
             faces,
-            ActionCall {
+            CommandCall {
                 id: "clear_secret_recovery".to_string(),
                 args: json!({}),
                 caller: Caller::User,
@@ -311,7 +311,7 @@ pub(super) fn resident_cmd(faces: &Faces, args: &Value, json: bool, usage: &str)
             };
             let code = act_and_print(
                 faces,
-                ActionCall {
+                CommandCall {
                     id: "control_resident".to_string(),
                     args: json!({
                         "module": module,
@@ -353,7 +353,7 @@ pub(super) fn resident_cmd(faces: &Faces, args: &Value, json: bool, usage: &str)
             };
             act_and_print(
                 faces,
-                ActionCall {
+                CommandCall {
                     id: format!("module.{}.{}.{}", module, service, op),
                     args: params,
                     caller: Caller::User,
@@ -454,9 +454,9 @@ pub(super) fn print_receipt(faces: &Faces, v: &Value) {
 }
 
 /// 目的：把一次动作的结果按 CLI 习惯打出来（`--json` 时原样给机器读的结果）；返回退出码。
-pub(super) fn act_and_print(faces: &Faces, call: ActionCall, json: bool) -> i32 {
-    match faces.actions.act(call) {
-        Ok(Acted::Done(v)) => {
+pub(super) fn act_and_print(faces: &Faces, call: CommandCall, json: bool) -> i32 {
+    match faces.commands.execute(call) {
+        Ok(CommandResult::Done(v)) => {
             let ok = v.get("ok").and_then(|x| x.as_bool()).unwrap_or(true);
             if json {
                 outln!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
@@ -478,7 +478,7 @@ pub(super) fn act_and_print(faces: &Faces, call: ActionCall, json: bool) -> i32 
             outln!("[完成]");
             0
         }
-        Ok(Acted::Replayed(events)) => {
+        Ok(CommandResult::Replayed(events)) => {
             if json {
                 outln!(
                     "{}",
@@ -489,7 +489,7 @@ pub(super) fn act_and_print(faces: &Faces, call: ActionCall, json: bool) -> i32 
             outln!("[完成]");
             0
         }
-        Ok(Acted::Advanced(_)) => {
+        Ok(CommandResult::Advanced(_)) => {
             outln!("[提示] 这条动作需要一条会话才能跑：在 TUI / Web 里用，或让 agent 调");
             2
         }
@@ -563,7 +563,7 @@ pub(super) fn config_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -
             };
             act_and_print(
                 faces,
-                ActionCall {
+                CommandCall {
                     id: "set_module_config".to_string(),
                     args: payload,
                     caller: Caller::User,
@@ -579,7 +579,7 @@ pub(super) fn config_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -
             };
             act_and_print(
                 faces,
-                ActionCall {
+                CommandCall {
                     id: "reset_module_config".to_string(),
                     args: json!({ "module": module }),
                     caller: Caller::User,
@@ -748,7 +748,7 @@ pub(super) fn workspace_cmd(
             }
             act_and_print(
                 faces,
-                ActionCall {
+                CommandCall {
                     id: "create_workspace".to_string(),
                     args: payload,
                     caller: Caller::User,
@@ -779,7 +779,7 @@ pub(super) fn workspace_cmd(
             }
             act_and_print(
                 faces,
-                ActionCall {
+                CommandCall {
                     id: "delete_workspace".to_string(),
                     args: json!({ "workspace": id }),
                     caller: Caller::User,

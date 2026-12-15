@@ -300,7 +300,7 @@ if (!loadErrors.length) {
     const original = sandbox.fetch;
     let captured = null;
     sandbox.fetch = async (url, opts) => {
-      if (String(url).indexOf("/api/actions/set_settings") >= 0) {
+      if (String(url).indexOf("/api/commands/set_settings") >= 0) {
         captured = JSON.parse(opts.body);
         return { ok: true, json: async () => ({}) };
       }
@@ -343,7 +343,7 @@ if (!loadErrors.length) {
     const original = sandbox.fetch;
     let captured = null;
     sandbox.fetch = async (url, opts) => {
-      if (String(url).indexOf("/api/actions/set_settings") >= 0) {
+      if (String(url).indexOf("/api/commands/set_settings") >= 0) {
         captured = JSON.parse(opts.body);
         return { ok: true, json: async () => ({}) };
       }
@@ -371,7 +371,7 @@ if (!loadErrors.length) {
     const original = sandbox.fetch;
     let captured = null;
     sandbox.fetch = async (url, opts) => {
-      if (String(url).indexOf("/api/actions/set_settings") >= 0) {
+      if (String(url).indexOf("/api/commands/set_settings") >= 0) {
         captured = JSON.parse(opts.body);
         return { ok: true, json: async () => ({}) };
       }

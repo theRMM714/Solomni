@@ -83,7 +83,7 @@ impl Handle {
         caller: &Caller,
         id: &str,
         args: &serde_json::Value,
-    ) -> Result<Acted, String> {
+    ) -> Result<CommandResult, String> {
         self.authorize_module(caller)?;
         let (module, tool, decl) = self.module_action(id)?;
         // 直接动作跑在宿主：按宿主目标取包计划（没有会话定版，多版本取稳定序第一个）。
@@ -156,7 +156,7 @@ impl Handle {
                 &format!("围栏按次收尾未完成：{}", e),
             );
         }
-        Ok(Acted::Done(serde_json::json!({
+        Ok(CommandResult::Done(serde_json::json!({
             "ok": outcome.ok,
             "severity": outcome.severity,
             "output": outcome.output,

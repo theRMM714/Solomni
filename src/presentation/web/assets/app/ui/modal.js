@@ -1,11 +1,11 @@
 /* 目的：主区弹层，可叠层（向导 → agent 编辑 → 模块选择器）；closeModal 保持「全关再开一层」的旧语义。
  * 管：层的堆叠顺序、Esc / 点遮罩只关最上面一层、关层时统一退订、共享上下文的 setMsg / close / onRegistryChange / mutate。
- * 不管：各弹层里放什么；登记处写操作的具体 URL 与刷新（经 app.actionUrl / app.refreshState 晚绑定）。
+ * 不管：各弹层里放什么；登记处写操作的具体 URL 与刷新（经 app.commandUrl / app.refreshState 晚绑定）。
  * 联动：由 app/main.js 装配；关闭判据用 ui/overlays.js 的 bindDismiss，按钮用 ui/buttons.js。 */
 
 let doc, api, ui, app;
 let btn;
-const actionUrl = (...a) => app.actionUrl(...a);
+const commandUrl = (...a) => app.commandUrl(...a);
 const onRegistryChange = (...a) => app.onRegistryChange(...a);
 const refreshState = (...a) => app.refreshState(...a);
 const $ = (sel) => doc.querySelector(sel);
@@ -82,7 +82,7 @@ function openModalLayer(title, build, wide) {
     },
     // 登记处写操作只有这一条：动作 → 重拉状态（指纹变了会通知所有已打开的分页）。
     mutate: async (action, body) => {
-      const out = await api('POST', actionUrl(action), body);
+      const out = await api('POST', commandUrl(action), body);
       await refreshState();
       return out;
     },

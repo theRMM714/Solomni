@@ -1,9 +1,9 @@
 /* 目的：模块与服务页：一个模块一张卡片（启停 / 配置入口 / 服务子行），待信任卡片同形。
- * 管：该页的卡片渲染、待信任确认与启停动作（经 /api/actions/{id}）、打开配置弹层。
+ * 管：该页的卡片渲染、待信任确认与启停动作（经 /api/commands/{id}）、打开配置弹层。
  * 不管：设置中心分页框架（settings/hub.js）、弹层栈（ui/modal.js）、配置表单本身（config.js）、
  *       工具调用（CLI 工具门）。
  * 联动：settings/hub.js 调用 modulesPage；config.js 的 openModuleConfig 打开配置弹层；
- *       本文件经 app 调用 actionUrl。 */
+ *       本文件经 app 调用 commandUrl。 */
 import { openModuleConfig } from './config.js';
 
 let doc, state, api, ui, app;
@@ -197,7 +197,7 @@ function switchButton(o) {
 /** 跑一条动作后再重绘面板：失败如实显示，成功按新状态重绘。 */
 async function fire(ctx, id, args, reload) {
   try {
-    await api('POST', app.actionUrl(id), args);
+    await api('POST', app.commandUrl(id), args);
   } catch (e) {
     ctx.setMsg('操作失败：' + e.message, true);
     return;

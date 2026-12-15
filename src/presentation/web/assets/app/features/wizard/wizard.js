@@ -7,7 +7,7 @@ import { wizardCopy } from './copy.js';
 
 let g, doc, state, api, ui, app;
 let areaInput, btn, busyButton, checkbox, chipList, emptyHint, field, fold, hint, numberInput, selectInput, textInput;
-const actionUrl = (...a) => app.actionUrl(...a);
+const commandUrl = (...a) => app.commandUrl(...a);
 const atClose = (...a) => app.atClose(...a);
 const atLoad = (...a) => app.atLoad(...a);
 const buildRootList = (...a) => app.buildRootList(...a);
@@ -121,7 +121,7 @@ function openWorkspaceWizard() {
         // 名字就是输入框里的值（绑了外部目录时是目录名）：屏幕上是什么就发什么。
         const name = (derived() || nameIn.value).trim();
         const root = rootIn.value.trim();
-        const view = await api('POST', actionUrl('create_workspace'),
+        const view = await api('POST', commandUrl('create_workspace'),
           { name, root: root || undefined, confirm: !!root });
         await refreshState();
         ui.closeModal();
@@ -783,7 +783,7 @@ async function openWizard(wsOrDraft) {
 
 /* ---------- 会话 ---------- */
 async function startSession(body) {
-  const r = await api('POST', actionUrl('create_session'), body);
+  const r = await api('POST', commandUrl('create_session'), body);
   const sid = r.sid;
   // 新会话的形状按类型表判：有流程的会排队推进，决定权交给核心的不收追问。
   const t = app.typeOf(body.kind) || {};

@@ -82,7 +82,7 @@ const SHIM = [
   "    if (p === \"/api/tiers\") return answer(F.tiers);",
   "    if (/^\\/api\\/sessions\\/[^/]+\\/work$/.test(p)) return answer(F.work);",
   "    if (/^\\/api\\/sessions\\/[^/]+\\/files$/.test(p)) return answer(F.files);",
-  "    if (p === \"/api/actions\") return answer({ actions: [] });",
+  "    if (p === \"/api/commands\") return answer({ commands: [] });",
   "    if (p === \"/api/processes\") return answer({ processes: [] });",
   "    if (p === \"/api/storage\") return answer(F.storage);",
   "    if (p === \"/api/setup/status\") return answer({ ready: true, deps: [] });",

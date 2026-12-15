@@ -8,7 +8,7 @@ import { workCopy } from './copy.js';
 let doc, state, api, ui, app;
 let btn;
 const act = (...a) => app.act(...a);
-const actionUrl = (...a) => app.actionUrl(...a);
+const commandUrl = (...a) => app.commandUrl(...a);
 const refreshState = (...a) => app.refreshState(...a);
 const shellRunning = (...a) => app.shellRunning(...a);
 const shellSecs = (...a) => app.shellSecs(...a);
@@ -23,7 +23,7 @@ async function loadWork(sid, force) {
   s.workLoading = true;
   s.workDirty = false;
   try {
-    const r = (await api('POST', actionUrl('work_log'), { session_id: sid, limit: 20 })).log;
+    const r = (await api('POST', commandUrl('work_log'), { session_id: sid, limit: 20 })).log;
     if (state.sessions.get(sid) !== s) return;
     s.work = r;
     s.workError = '';

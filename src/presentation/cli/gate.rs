@@ -16,8 +16,8 @@ pub(super) fn drain(faces: &Faces, sid: &str, from: u64) -> u64 {
 }
 
 /// 目的：一次命令之后的订阅。回档/改需求给的是**重放快照**（不是增量事实）：终端不重复打， 只把游标推到当前头部（不重渲已有的行）。
-pub(super) fn follow(faces: &Faces, sid: &str, cursor: &mut u64, acted: Acted) {
-    if matches!(acted, Acted::Replayed(_)) {
+pub(super) fn follow(faces: &Faces, sid: &str, cursor: &mut u64, acted: CommandResult) {
+    if matches!(acted, CommandResult::Replayed(_)) {
         *cursor = faces.events.head();
         return;
     }
@@ -37,15 +37,15 @@ pub(super) enum CliAction {
 
 impl CliAction {
     /// 目的：把 CLI 的动作变成一次**动作调用**（与 Web 同一条分发、同一份声明）。
-    fn call(&self, sid: &str, out: Output) -> ActionCall {
+    fn call(&self, sid: &str, out: Output) -> CommandCall {
         match self {
-            CliAction::Say(t) => ActionCall {
+            CliAction::Say(t) => CommandCall {
                 id: "send_message".to_string(),
                 args: serde_json::json!({ "session_id": sid, "text": t }),
                 caller: Caller::User,
                 out,
             },
-            CliAction::Answer { card, option, note } => ActionCall {
+            CliAction::Answer { card, option, note } => CommandCall {
                 id: "answer_card".to_string(),
                 args: serde_json::json!({
                     "session_id": sid,
@@ -315,11 +315,11 @@ pub(super) fn act_interactive(
     action: CliAction,
     cursor: &mut u64,
     out: Output,
-) -> Result<Acted, String> {
+) -> Result<CommandResult, String> {
     let (tx, rx) = std::sync::mpsc::channel();
     let (gen_ops, gen_sid) = (faces.clone(), sid.to_string());
     std::thread::spawn(move || {
-        let r = gen_ops.actions.act(action.call(&gen_sid, out));
+        let r = gen_ops.commands.execute(action.call(&gen_sid, out));
         let _ = tx.send(r);
     });
     let started = std::time::Instant::now();
@@ -518,13 +518,13 @@ pub(crate) fn create_session_action(faces: &Faces, ask: SessionAsk<'_>) -> Resul
             args["confirm"] = serde_json::json!(true);
         }
     }
-    match faces.actions.act(ActionCall {
+    match faces.commands.execute(CommandCall {
         id: "create_session".to_string(),
         args,
         caller: Caller::User,
         out: Output::Final,
     })? {
-        Acted::Done(v) => v
+        CommandResult::Done(v) => v
             .get("sid")
             .and_then(|s| s.as_str())
             .map(|s| s.to_string())

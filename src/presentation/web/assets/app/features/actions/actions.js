@@ -10,8 +10,8 @@ let api, ui, app, state;
 /* 本地名 → 动作 id 的映射：动作目录与校验都在核心（systools/tools.yaml），这里只做转写。 */
 const ACT_IDS = { say: 'send_message', task: 'set_task' };
 
-/* 动作只有一个入口 /api/actions/{id}：声明、授权、执行与审计都在核心那一处。 */
-function actionUrl(id) { return '/api/actions/' + id; }
+/* 动作只有一个入口 /api/commands/{id}：声明、授权、执行与审计都在核心那一处。 */
+function commandUrl(id) { return '/api/commands/' + id; }
 
 async function act(action, text) {
   const s = app.activeSession();
@@ -27,7 +27,7 @@ async function act(action, text) {
   app.renderStream();
   try {
     // 命令回包只有头部序号：事实（含自己那条发言的权威行）由事件流补进来。
-    await api('POST', actionUrl(ACT_IDS[action] || action), { session_id: s.sid, text });
+    await api('POST', commandUrl(ACT_IDS[action] || action), { session_id: s.sid, text });
     s.awaiting = null;
     app.renderAll();
   } catch (err) {
@@ -52,7 +52,7 @@ function withdrawAgree(agent) {
   app.choiceModal('撤回同意', '撤回「' + agent + '」的同意？继续时会按剩余转录重新判定。', [
     ['撤回', 'btn btn-danger', async () => {
       try {
-        await api('POST', actionUrl('withdraw'), { session_id: s.sid, agent });
+        await api('POST', commandUrl('withdraw'), { session_id: s.sid, agent });
         app.renderAll();
         ui.toast('ok', '已撤回「' + agent + '」的同意');
       } catch (err) { ui.notice('操作失败', err.message, 'err'); }
@@ -70,7 +70,7 @@ async function activateFlow() {
   s.activating = true;
   app.renderAll();
   try {
-    const r = await api('POST', actionUrl('activate_session'), { session_id: s.sid });
+    const r = await api('POST', commandUrl('activate_session'), { session_id: s.sid });
     applyActivation(s, (r && r.session) || {});
     s.readonly = false;
     app.renderAll();
@@ -112,7 +112,7 @@ async function continueContext() {
   s.continue_action = null; // 先收起；以事件与快照为准，失败时状态刷新会再给
   app.renderAll();
   try {
-    await api('POST', actionUrl('control_session'), {
+    await api('POST', commandUrl('control_session'), {
       session_id: s.sid,
       action: 'continue',
       reason: hint.reason || hint.label || '',
@@ -136,7 +136,7 @@ async function forkAt(id) {
   const s = app.activeSession();
   if (!s || app.isBusy(s)) return;
   try {
-    const r = await api('POST', actionUrl('fork_session'), { session_id: s.sid, line: id });
+    const r = await api('POST', commandUrl('fork_session'), { session_id: s.sid, line: id });
     ui.toast('ok', '已 fork 新会话：' + (r.sid || ''));
     state.workDirty = true;
     await app.refreshState();
@@ -145,7 +145,7 @@ async function forkAt(id) {
 
 async function archiveSession(sid) {
   try {
-    await api('POST', actionUrl('control_session'), { session_id: sid, action: 'archive' });
+    await api('POST', commandUrl('control_session'), { session_id: sid, action: 'archive' });
     const s = state.sessions.get(sid);
     // 归档后不能再对话：当场收成只读视图（等下一次快照太晚，用户还能对着输入框敲字）。
     if (s) { s.run = 'archived'; s.readonly = true; s.continue_action = null; }
@@ -158,7 +158,7 @@ async function archiveSession(sid) {
 /// 恢复归档：翻回 active，不唤醒、不产生模型调用；当前这条顺手启用回可对话。
 async function restoreArchive(sid) {
   try {
-    await api('POST', actionUrl('control_session'), { session_id: sid, action: 'restore' });
+    await api('POST', commandUrl('control_session'), { session_id: sid, action: 'restore' });
     const s = state.sessions.get(sid);
     if (s) s.run = 'active';
     await app.refreshState();
@@ -171,5 +171,5 @@ async function restoreArchive(sid) {
 
 export function mount(root, deps) {
   ({ api, ui, app, state } = deps);
-  Object.assign(root, { ACT_IDS, actionUrl, act, withdrawAgree, activateFlow, applyActivation, continueContext, archiveSession, restoreArchive, forkAt });
+  Object.assign(root, { ACT_IDS, commandUrl, act, withdrawAgree, activateFlow, applyActivation, continueContext, archiveSession, restoreArchive, forkAt });
 }

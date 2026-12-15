@@ -9,7 +9,7 @@ import { fmtDuration, fmtTokens, timeAgo } from '../../core/format.js';
 
 let g, doc, state, api, ui, app;
 let icon;
-const actionUrl = (...a) => app.actionUrl(...a);
+const commandUrl = (...a) => app.commandUrl(...a);
 const openConfig = (...a) => app.openConfig(...a);
 const openContextCard = (...a) => app.openContextCard(...a);
 const openShellCard = (...a) => app.openShellCard(...a);
@@ -86,7 +86,7 @@ async function switchThinking(sid, level) {
   if (!s) return;
   if (s.running) { ui.toast('warn', '会话正在生成：先停止再切换思考强度'); return; }
   try {
-    await api('POST', actionUrl('set_thinking'), { session_id: sid, level });
+    await api('POST', commandUrl('set_thinking'), { session_id: sid, level });
     await refreshState();
     ui.toast('ok', '思考强度：' + (level ? thinkingLabel(level) : '跟随模型默认'));
   } catch (e) {
@@ -100,7 +100,7 @@ async function switchPermission(sid, profile) {
   if (!s) return;
   if (s.running) { ui.toast('warn', '会话正在生成：先停止再切网络档位'); return; }
   try {
-    await api('POST', actionUrl('set_permission_profile'), { session_id: sid, profile });
+    await api('POST', commandUrl('set_permission_profile'), { session_id: sid, profile });
     await refreshState();
     ui.toast('ok', '网络档位：' + (PERMISSION_LABELS[profile] || profile));
   } catch (e) {

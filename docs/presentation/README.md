@@ -18,7 +18,7 @@
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
-- 经 `::api` 用到：`runtime`（`RuntimeOps` / `ActionOps` / `LogOps`）、`work`（`WorkOps`）、`turn`（`TurnOps`）、`modules` / `registry` / `vm_tools`（经 `Faces` 字段）。
+- 经 `::api` 用到：`runtime`（`RuntimeOps` / `CommandOps` / `LogOps`）、`work`（`WorkOps`）、`turn`（`TurnOps`）、`modules` / `registry` / `vm_tools`（经 `Faces` 字段）。
 - 谁在用我：（无——流程终点，没有下游业务依赖本层）
 - 分层依据：见 [direction.md](../architecture/direction.md)（`cli/` + `web/` 一行）。
 
