@@ -5,7 +5,7 @@
 
 use crate::tests::workspace::support::*;
 
-/// 目的：`work_add` 暂存工作副本内容，`work_commit_staged` 只按暂存区写工作线；没暂存的改动不提交。
+/// 目的：`work_add` 暂存工作副本内容，`work_commit_staged` 只按暂存区写会话分支；没暂存的改动不提交。
 #[test]
 pub(crate) fn work_add_and_commit_staged_record_only_staged_changes() {
     let (ws, _dirs, store) = work_ws();
@@ -26,7 +26,7 @@ pub(crate) fn work_add_and_commit_staged_record_only_staged_changes() {
         view.changes[0].kind,
         crate::units::business::versions::api::ChangeKind::Add
     );
-    assert_eq!(ws.work_head("w").unwrap(), None, "工作线提交不进主线");
+    assert_eq!(ws.work_head("w").unwrap(), None, "会话分支提交不进主线");
 
     // 没有新的暂存改动：再提交就拒绝，即使工作副本里又改了文件。
     store.write_under(&sb, "a.txt", b"v2").unwrap();
@@ -68,7 +68,7 @@ pub(crate) fn work_add_and_commit_staged_record_only_staged_changes() {
     assert_eq!(ws.work_head("w").unwrap(), pushed.commit);
 }
 
-/// 目的：工作副本里删掉、已在工作线里的路径，`work_add` 暂存为删除；提交记录为 Delete。
+/// 目的：工作副本里删掉、已在会话分支里的路径，`work_add` 暂存为删除；提交记录为 Delete。
 #[test]
 pub(crate) fn work_add_stages_deletion_through_missing_working_file() {
     use crate::units::business::versions::ports::WorkStore;

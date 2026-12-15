@@ -120,8 +120,6 @@ pub enum ObservationSource {
     PatchAdd,
     /// 目的：patch 的 Update 块。
     PatchUpdate,
-    /// 目的：work_diff 的差异。
-    Diff,
 }
 
 /// 目的：观察事实的持久化格式版本；与代码不符的事实一律降级为“没有观察”（失败关闭）。

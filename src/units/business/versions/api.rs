@@ -36,12 +36,12 @@ pub use crate::units::business::versions::service::policies::{shared_policy, ver
 pub struct PathGateInfo {
     /// 目的：工作树内的相对路径（斜杠分隔）。
     pub path: String,
-    /// 目的：主线 head 树或该 agent 工作线 head 树里有这个路径（受管）。
+    /// 目的：主线 head 树或会话分支 head 树里有这个路径（受管）。
     /// 约束：受管才要求观察；新建 / 构建产物 / scratch 不受门禁。
     pub tracked: bool,
     /// 目的：沙箱当前内容的版本；文件不存在（含已删除）= None。
     pub current: Option<VersionRef>,
-    /// 目的：受管版本的基线：优先该 agent 工作线 head，其次主线 head；都没有 = None。
+    /// 目的：受管版本的基线：优先会话分支 head，其次主线 head；都没有 = None。
     pub base: Option<VersionRef>,
 }
 
@@ -58,7 +58,7 @@ pub struct WorkLogEntry {
     pub changes: usize,
     /// 目的：这条提交在**当前 head 的祖先链**上吗？用户回滚离开过的提交仍保留，但会标 false。
     pub on_head: bool,
-    /// 目的：这条提交已经在主线里了吗（工作线提交未推送时 false）。
+    /// 目的：这条提交已经在主线里了吗（会话分支提交未推送时 false）。
     pub pushed: bool,
 }
 
@@ -121,7 +121,7 @@ pub trait Versions: Send + Sync {
         session: &str,
         paths: &[String],
     ) -> Result<AddReport, String>;
-    /// **暂存提交**：把暂存区相对工作线头的差异记成该工作线的一条提交；没有暂存改动就拒绝。
+    /// **暂存提交**：把暂存区相对会话分支头的差异记成该会话分支的一条提交；没有暂存改动就拒绝。
     fn work_commit_staged(
         &self,
         work: &str,

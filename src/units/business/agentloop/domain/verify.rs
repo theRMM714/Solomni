@@ -72,7 +72,7 @@ pub fn verify_tools(spec: &VerifySpec<'_>) -> Option<Box<dyn CoreVerify>> {
         bench: &sb,
         prompt: &*spec.prompt,
         residents: &residents,
-        // 核心核实没有工作台策略：不拦写、不记存档线。
+        // 核心核实没有工作台策略：不拦写、不自动提交。
         policy: None,
         workspace_params: &serde_json::Value::Null,
     });

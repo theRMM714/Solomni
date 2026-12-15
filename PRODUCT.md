@@ -62,21 +62,21 @@
 
 ## 六、工作的落盘与沙箱
 
-- **工作区是会话的父实体**：共享区 `work/`（用户投喂与成品；工作区可绑产品目录之外的外部根）、版本库 `.work/`（仅版本化工作台）与各 agent 的私有沙箱（工作副本，`trees/<树>/<agent>/`）都在工作区盘 `data/workspaces/<工作区>/` 下，一个工作区可挂多棵会话树；会话盘 `data/session/<会话>/` 只放 `meta.yaml` / `transcript.jsonl` / `children/`（子会话落主会话目录内部，可再嵌套）——完整布局与命名规则见 [docs/session/session-model.md](docs/session/session-model.md) 与 [docs/workspace/README.md](docs/workspace/README.md)。
+- **工作区是会话的父实体**：共享区 `work/`（用户投喂与成品；工作区可绑产品目录之外的外部根）、版本库 `.work/`（工作区恒有）与各 agent 的私有沙箱（工作副本，`trees/<树>/<agent>/`）都在工作区盘 `data/workspaces/<工作区>/` 下，一个工作区可挂多棵会话树；会话盘 `data/session/<会话>/` 只放 `meta.yaml` / `transcript.jsonl` / `children/`（子会话落主会话目录内部，可再嵌套）——完整布局与命名规则见 [docs/session/session-model.md](docs/session/session-model.md) 与 [docs/workspace/README.md](docs/workspace/README.md)。
 - agent 实例名不得占用布局保留名（名单在 `systools/names.yaml`）。
 
-- **构建 / 测试 / 跑脚本用 shell**（执行类系统工具）：cwd 固定私有沙箱，授予也是固定的——私有沙箱读写、模块目录与基础 / 项目工具链只读，网络按会话档位（离线不放行）；调用参数里没有范围旋钮。版本化工作区的主副本不进容器（读 / 改先 `work_pull`，发布走 `work_commit` + `work_push`）；plain 工作区共享树就是可写私有沙箱。模块 userdata 不可写，不注入模块 secrets。
+- **构建 / 测试 / 跑脚本用 shell**（执行类系统工具）：cwd 固定私有沙箱，授予也是固定的——私有沙箱读写、模块目录与基础 / 项目工具链只读，网络按会话档位（离线不放行）；调用参数里没有范围旋钮。独立工作树会话的主副本不进容器（改动经 `work_add` / `work_commit` / `work_push` 发布）；共享工作树会话的共享树就是可写工作树。模块 userdata 不可写，不注入模块 secrets。
 - **文件读写用内置工具**（`read` / `list` / `write` / `edit` / `patch` / `delete` / `grep`；`patch` 用自由格式补丁，大段内容不必塞进 JSON；`delete` 默认只删沙箱里的文件）：核心把占位符替换成**本环境写法的根**（本机档 = 宿主路径，虚拟机档 = guest 路径）；越出这些根（相对路径、`..`）一律拒绝（`src/units/business/tools/service.rs`），虚拟机档下的 guest 写法在寻址前译回宿主路径再校验。
 - **一 agent 一格目录**：读不到别人的私有区、也写不进去；产物有归属，返工找得到人。模块目录不被任何 agent 拥有：agent 只有使用权，agent 的文件工具对模块目录（含 `userdata/`）只读，模块数据由模块自己的工具 / 服务进程维护。
 - 跨 agent 流动只有 `work/`、共用模块的调用与进入上下文的转录这些明路。
-- **共享区是版本化工作区**：`work/` 是**主副本**、对 agent 只读；agent 的沙箱就是它的**工作副本**。
-- 要用的内容先 `work_pull` 拉进沙箱（同一相对路径），改完先用 `work_add` 暂存、`work_commit` 记进自己的工作线、再用 `work_push` 发布到共享区；`work_status` 看当前提交、逐条状态与未跟踪文件，`work_versions` 看基线 / 主副本 / 沙箱三方（带主副本提交 id）。
-- 提交按**文件级三方比较**（拉取基线 / 沙箱 / 主副本）判定：两边都改了同一文件且结果不同 = **冲突**，整个提交拒绝并逐条点名，绝不静默覆盖；不同文件天然可合并。冲突后用 `work_resolve` 显式选边（`take=upstream` 取主副本覆盖本地，`take=local` 保留本地并把基线推进到主副本）；不做自动合并。
-- 文本可人工合并后用 `take=local`；图片 / 视频 / 二进制不能合并，只能选边（`src/units/business/workspace/service.rs`）。
-- **冲突解决不是盲选**：`take=local` 要带 `head=<主副本提交 id>`，主副本在你查看后又前进会拒绝；本地根本没改过也会拒绝，避免用旧内容静默覆盖上游。`take=upstream` 覆盖 / 删除本地文件前会先把本地版本备份到版本库 `lost/`，用 `work_lost` 可列出并按当前 hash 恢复。`work_pull` 中途失败保留已完成部分的基线；`work_versions` 的预览截断时会明确警告“不能据此合并，需读全文”。
-- 文本、图片、视频与其它二进制都按字节处理；`work_versions` 给 hash、大小与扩展名媒体类型提示，文本预览最多 16 KiB，二进制只给元数据；内容按块流式读写、不整份进上下文。单文件进入共享区的上限是 64 MiB，提交 / 上传超限会整次拒绝并给出替代路径；既有超限文件仍可看元数据，存储级分块另见缺口账。
+- **共享区是版本化工作区**：`work/` 是**主副本**；独立工作树会话的沙箱是它的**工作副本**，共享工作树会话直接写共享树。
+- 独立工作树会话：首次 `work_add` 从 `main` 建会话分支并把 `main` 的树检出进空沙箱；改动先 `work_add` 暂存、`work_commit` 记进会话分支、`work_push` 逐提交 rebase 到 `main` 后快进并物化共享区。共享工作树会话的工具写入 / 批次后自动提交 `main`。
+- 推送按**文件级三方比较**逐提交重放：两边都改了同一文件且结果不同 = **冲突**，整次暂停并逐条点名，main 与会话分支都不动，绝不静默覆盖；不同文件天然可合并，不做自动合并。
+- 冲突时工作副本写入 diff3 风格冲突标记（main / base / session），沙箱 `.clone/.conflicts/<会话>/` 保留 base/main/mine 原始副本（二进制或超过 256 KiB 只留副本）；把最终结果写进工作副本、只对冲突路径 `work_add` 暂存，再 `work_push` 续推。
+- **续推有校验**：解决结果不能丢掉主线相对基线的改动，确需放弃走显式 `accept_main_loss`；解决期间 main 前进只按冲突文件判失效——冲突文件未被主线改动就携带手解从新主线头自动重放，被改动才作废，回执点名主线改动路径与受影响的冲突文件。
+- 文本、图片、视频与其它二进制都按字节处理；提交详情与文件预览给 hash、大小与媒体类型，文本预览最多 16 KiB，二进制只给元数据；内容按块流式读写、不整份进上下文。单文件进入共享区的上限是 64 MiB，提交 / 上传超限会整次拒绝并给出替代路径；既有超限文件仍可看元数据，存储级分块另见缺口账。
 - 内置 `read` / `write` 是文本通道，图片 / 视频 / 其它二进制由模块工具或用户投喂产出，再用 `work_add` + `work_commit` + `work_push` 提交。
-- 用户投喂走同一条提交路径（作者 = user，权威覆盖）。每个提交记录带 `(agent, line)` 行锚，回档时按行**精确物化**：任一提交点都能还原出当时的共享区内容，回档也把共享区一起带回那一刻（见 [docs/session/session-model.md](docs/session/session-model.md) 的「回档：三种模式 + 工作级标记」）。
+- 用户投喂走同一条提交路径（作者 = user）。消息锚点把本轮可见工作副本拍成不可变提交并保存暂存区；fork 从锚点建新会话分支与检出、复制转录前缀，原会话与 main 不动（见 [docs/session/session-model.md](docs/session/session-model.md)）。
 - **执行档位**（`exec` 段）：本机档（默认）= 脚本直接在宿主上跑；虚拟机档 = 一整套 guest。
 - 虚拟机档的选型、诊断、装配计划、逐项前置检测、guest 端口、QEMU 后端与**执行分派**都已就位（建会话 / 启用历史会话时按计划与沙箱装配挂载并拉起 guest，工具命令送进 guest，会话删除时销毁）。
 - **一个主会话树共用一台 guest**（子会话与 proxy 子工作的工具租约都指向顶层工作；guest 内按 agent 用 Linux helper 做文件可达范围隔离；环境随主会话，AI 不能给子会话另选档位 / 虚拟根）；**按组合放开**：guest 做成五轴可扩展组合（宿主 × 引擎 × guest × 通道 × 共享），各平台按用户共享链取第一个可用档；copy 不在用户链里（只作开发/应急）；组合、前提与缺口细节见 [docs/vm/README.md](docs/vm/README.md) 的「多平台组合与路径桥」；未开放组合上已存在的会话不拦打开（列表标注"虚拟机档不可用"，本次按本机档执行）。
@@ -158,7 +158,7 @@ $ start.bat                 # Windows（或 node start.js）；macOS/Linux 用 .
 ```
 - 选这个形态就是**授予决定权**；代理的网络档位由用户建会话时显式选择并落盘（未选时是离线），配置页与状态栏都显示它实际用的档。想接管就按「停止」：它按编排归属把相关会话一起停下，按「继续」再解冻接着走。
 - 代理会话自己的档位也是它建出的子工作的根 ceiling；子工作继承它、并可再收窄。**权限管理**的完整语义见 [docs/permission/README.md](docs/permission/README.md)：只有网络两档（offline / online），其余（沙箱、模块目录、工具链）是固定授予；共享区三态归属见 [docs/workspace/README.md](docs/workspace/README.md)。
-- 代理有真实私有沙箱 `.proxy` 与 `shell`：shell 只做验收性核对（跑测试 / 看产物），不替执行席产出；共享区只读，仍没有 `work_pull` / `work_commit` / `work_push` / 模块工具；出站只看它自己会话的权限档与所选执行环境的能力。
+- 代理有真实私有沙箱 `.proxy` 与 `shell`：shell 只做验收性核对（跑测试 / 看产物），不替执行席产出；共享区只读，仍没有 `work_*` 工作台工具与模块工具；出站只看它自己会话的权限档与所选执行环境的能力。
 
 ### 退出
 

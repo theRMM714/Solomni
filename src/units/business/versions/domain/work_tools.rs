@@ -8,9 +8,9 @@ use crate::units::business::versions::api::{AddReport, ChangeKind, CommitReport,
 
 /// 目的：把工作副本的路径放进会话暂存区（`work_add`，同 git add）。
 pub const ADD: &str = "work_add";
-/// 目的：把暂存区记进自己的工作线（`work_commit`，同 git commit）。
+/// 目的：把暂存区记进自己的会话分支（`work_commit`，同 git commit）。
 pub const COMMIT: &str = "work_commit";
-/// 目的：把工作线上已提交的改动推送进主线（`work_push`，同 git push）。
+/// 目的：把会话分支上已提交的改动推送进主线（`work_push`，同 git push）。
 pub const PUSH: &str = "work_push";
 /// 目的：读写本工作的过滤名单 `.workignore`（`work_ignore`）。
 pub const IGNORE: &str = "work_ignore";
@@ -63,7 +63,7 @@ fn paths(list: &[String]) -> String {
 }
 
 /// 目的：把 work_push 的结果说成人能读的几行。
-/// 返回：没有新提交 = 说明为什么没有（内容已收敛 / 工作线与主线一致）；有 = 主线新提交号与改动清单。
+/// 返回：没有新提交 = 说明为什么没有（内容已收敛 / 会话分支与主线一致）；有 = 主线新提交号与改动清单。
 pub fn render_push(r: &PushReport) -> String {
     let Some(id) = r.commit else {
         if r.unpushed > 0 {

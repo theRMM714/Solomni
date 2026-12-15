@@ -1,6 +1,6 @@
 //! 目的：会话分支推送用例——逐提交 rebase 到 main 后快进，冲突暂停、暂存手解、再继续。
 //! 管：`work_push_branch` 的分支判定、rebase 重放、冲突状态写入、最终主线快进与对话分支/暂存区更新。
-//! 不管：旧工作线 `work_push` / `plan_push`（`commit.rs`）、暂存区写入（`stage.rs`）、对象落盘（`detail/`）。
+//! 不管：暂存区写入（`stage.rs`）、对象落盘（`detail/`）。
 //! 联动：会话工具 `work_push` 经 `work_tools.rs` 调到本文件；分支与树原语在 `commit.rs` 与 `service.rs`。
 
 use super::*;

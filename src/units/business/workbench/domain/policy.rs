@@ -49,15 +49,15 @@ pub struct PlanRequest<'a> {
 /// 目的：一个策略为一席开出来的东西：工具 id、它们的执行者、回合钩子。
 #[derive(Default)]
 pub struct BenchPlan {
-    /// 目的：这一席由策略发放的工具 id（版本化策略的 11 个 `work_*`；不版本化时为空）。
+    /// 目的：这一席由策略发放的工具 id（独立工作树的 4 个 `work_*`；共享工作树为空）。
     pub tools: Vec<String>,
     /// 目的：这些 id 的执行者（`kernel::ports::ToolHandler`）。
     pub handlers: Vec<Arc<dyn ToolHandler>>,
-    /// 目的：回合边界要做的版本化动作；不版本化 = None（引擎不认识版本库）。
+    /// 目的：回合边界要做的版本动作（共享工作树自动提交）；没有驱动 = None（引擎不认识版本库）。
     pub driver: Option<Arc<dyn BenchDriver>>,
 }
 
-/// 目的：一次写工具落地之后的事实（版本化策略据此把改动记进存档线）。
+/// 目的：一次写工具落地之后的事实（共享工作树驱动据此自动提交 main）。
 pub struct WriteDone<'a> {
     /// 目的：这一席的工作面。
     pub bench: &'a Bench,
@@ -69,7 +69,7 @@ pub struct WriteDone<'a> {
     pub line: u64,
 }
 
-/// 目的：一批调用结束时的现场（版本化策略据此采纳 shell / 模块工具的改动）。
+/// 目的：一批调用结束时的现场（共享工作树驱动据此采纳 shell / 模块工具的改动）。
 pub struct BatchDone<'a> {
     /// 目的：这一席的工作面。
     pub bench: &'a Bench,
@@ -80,10 +80,10 @@ pub struct BatchDone<'a> {
     pub line: u64,
 }
 
-/// 目的：版本化工作台在回合边界要做的事——引擎只按这个契约调，不认识版本库。
-/// 约束：默认全部不做（不版本化的策略不实现任何一条）；实现方不得改观察账本。
+/// 目的：工作台驱动在回合边界要做的事——引擎只按这个契约调，不认识版本库。
+/// 约束：默认全部不做（没有驱动的席不实现任何一条）；实现方不得改观察账本。
 pub trait BenchDriver: Send + Sync {
-    /// 目的：写工具落地后记进存档线；Some = 挂到回执后的说明。
+    /// 目的：写工具落地后自动提交 main；Some = 挂到回执后的说明。
     fn after_write(&self, _req: &WriteDone<'_>) -> Option<String> {
         None
     }
@@ -93,12 +93,12 @@ pub trait BenchDriver: Send + Sync {
     }
 }
 
-/// 目的：围栏之下共享主副本的访问面——版本化只读（写经 `work_commit` 进主副本），单树直写时共享树本身就是可写工作树。
+/// 目的：围栏之下共享主副本的访问面——独立工作树只读（改动经 `work_push` 发布进主副本），共享工作树直写时共享树本身就是可写工作树。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SharedAccess {
     /// 目的：共享主副本只读：进程只写自己的私有工作副本，改动经提交进主副本。
     ReadOnly,
-    /// 目的：共享树就是可写工作树（不版本化）：围栏把它当可写 home 整棵授。
+    /// 目的：共享树就是可写工作树（共享工作树会话）：围栏把它当可写 home 整棵授。
     Writable,
 }
 
@@ -108,7 +108,7 @@ pub enum SharedAccess {
 ///   （`fences_owned_targets` 等），不在需求里编第二套。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FenceRequirement {
-    /// 目的：是不是必须有文件围栏（版本化要：无围栏进程能直写主副本，提交 / 回档语义会被绕过）。
+    /// 目的：是不是必须有文件围栏（独立工作树要：无围栏进程能直写主副本，提交 / 推送语义会被绕过）。
     pub required: bool,
     /// 目的：围栏之下共享主副本的访问面（投影与文档按它陈述信任级）。
     pub shared: SharedAccess,

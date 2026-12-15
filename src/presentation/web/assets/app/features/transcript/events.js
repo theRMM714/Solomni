@@ -126,7 +126,7 @@ function absorb(s, ev) {
       if (ev.name === 'shell') progress.needState = true;
       return true; // 同上：卡片节点只 append，绝不重建
     // 下面四种是**协作的裁决事实**（讨论收尾 / 方案 / 验收清单 / 交付）：前端不再自造转录行——
-    // 后端已经把正文与身份落成带 id 的转录行（刷新、回档后照样读得到），这里只让整帧重建一次
+    // 后端已经把正文与身份落成带 id 的转录行（刷新、重置后照样读得到），这里只让整帧重建一次
     // 吃掉紧随其后的那几条行；事件本身留给流程视图（见 features/flow）。
     case 'plan_review':
     case 'discussion_done':

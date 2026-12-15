@@ -400,7 +400,7 @@ fn declared_full_switches_the_access_plan_only_on_the_host() {
 }
 
 /// 目的：外部工作区的共享根不是可写入面——shell 的围栏不含它，内置工具也不能写它。
-/// 约束：外部磁盘的改动由 work_sync 采纳；work_adopt_sandbox 对它返回空是预期，不是门禁例外。
+/// 约束：外部磁盘的改动由共享工作树自动提交（work_auto_commit）采纳；围栏不给共享根写面是预期，不是门禁例外。
 #[test]
 fn external_shared_root_is_not_a_shell_write_surface() {
     use crate::kernel::api::fence::{Access, Reach};

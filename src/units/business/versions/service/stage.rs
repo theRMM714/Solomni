@@ -1,6 +1,6 @@
 //! 目的：会话工作副本的暂存与暂存提交——`work_add` 把点名的文件写进暂存树，`work_commit_staged` 提交到会话分支。
 //! 管：`work_add`（按路径暂存 / 暂存删除）与 `work_commit_staged`（以暂存树为准写 `refs/heads/<session>` 分支提交）。
-//! 不管：拉取、推送合并、冲突与回退（`sync.rs` / `commit.rs` / `reset.rs`）；暂存区落盘（`ports::WorkStore`）。
+//! 不管：推送合并与冲突（`branch_push.rs`）、共享工作树自动提交（`sync.rs`）；暂存区落盘（`ports::WorkStore`）。
 //! 联动：成员工具 `work_add` / `work_commit`（`service/work_tools.rs`）；文档见 `docs/versions/README.md`。
 
 use super::*;
@@ -8,8 +8,8 @@ use crate::units::business::versions::api::{AddReport, CommitReport, CommitReque
 use crate::units::business::versions::domain::workstore::Stage;
 
 impl VersionService {
-    /// 目的：会话还没有自己的分支时，以当前 main 为起点建工作线；空沙箱顺手检出 main 的树。
-    /// 约束：只在工作线为空时做；已有本地提交或已有文件的沙箱不被覆盖。
+    /// 目的：会话还没有自己的分支时，以当前 main 为起点建会话分支；空沙箱顺手检出 main 的树。
+    /// 约束：只在会话分支为空时做；已有本地提交或已有文件的沙箱不被覆盖。
     pub(super) fn ensure_branch_checked_out(
         &self,
         store: &Path,

@@ -7,7 +7,7 @@ use super::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// 目的：一个会话工作副本的暂存区：基于哪条工作线头、整棵暂存树（路径 → 内容指纹）。
+/// 目的：一个会话工作副本的暂存区：基于哪条会话分支头、整棵暂存树（路径 → 内容指纹）。
 /// 约束：基准头变了（推送 / 回退）旧暂存就不再生效，下一次 `work_add` 按当前头重新开始。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Stage {
@@ -114,12 +114,12 @@ pub struct PushReport {
     pub commit: Option<u64>,
     /// 目的：这次落到主线的改动。
     pub changes: Vec<Change>,
-    /// 目的：本次推送之后工作线还领先主线几条提交（成功推送 = 0；空结果时如实给出，
+    /// 目的：本次推送之后会话分支还领先主线几条提交（成功推送 = 0；空结果时如实给出，
     ///   用来说明"没有可推送的改动"是内容已收敛，而不是提交丢了）。
     pub unpushed: usize,
 }
 
-/// 目的：`work_sync` 的结果——把工作区当前内容采纳成一条 author=external 的提交。
+/// 目的：共享工作树自动提交（`work_auto_commit`）与外部根首次导入（`work_import_root`）的结果——把工作区磁盘相对主线 head 的差异记成一条主线提交。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SyncReport {
     /// 目的：采纳后的新 head；没有可同步的改动 = None。

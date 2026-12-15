@@ -51,11 +51,11 @@ modules/<模块 id>/
 - `system` 写工具用法；有 `tools` / `services` 的模块只写怎么用（参数、路径、输入输出、错误、前置条件），能力摘要写在 `brief`，不写"你负责 / 你是 / 你的职责 / 管辖边界"这类职责与人格描述。
 - 纯提示词模块没有工具可描述，`system` 写它要求模型遵守的行为约束，同样避免把 agent 人格化。
 - 不要在 `system` 里复述讨论协议——协议由核心按身份注入（见「二、模块工具」），写了多余，协议改了还会漂。
-- `system` 与 `params.*.desc` 里**不写工具名**（`work_pull`、`submit_report`，以及本模块自己的服务操作名如 `toolbox.now`）：工具名只允许出现在由「本回合可调面」派生的段里（工具块、补丁指南、模块工具参数）。写死名字会漏到拿不到它的那一席（讨论席没有写面、没有版本控制时不发工作台工具、缺运行包的模块不进面），提示词与实际可调面就对不上；要说做法就写"用本回合工具里的工作台工具"这类不点名的指代。随包模块已按此改写，改模块时照这几个样本对齐：`modules/harvest/module.yaml`、`modules/indexer/module.yaml`、`modules/render/module.yaml`、`modules/mcp-toolbox/module.yaml`、`modules/web_search/module.yaml`。
+- `system` 与 `params.*.desc` 里**不写工具名**（`work_push`、`submit_report`，以及本模块自己的服务操作名如 `toolbox.now`）：工具名只允许出现在由「本回合可调面」派生的段里（工具块、补丁指南、模块工具参数）。写死名字会漏到拿不到它的那一席（讨论席没有写面、共享工作树会话不发工作台工具、缺运行包的模块不进面），提示词与实际可调面就对不上；要说做法就写"用本回合工具里的工作台工具"这类不点名的指代。随包模块已按此改写，改模块时照这几个样本对齐：`modules/harvest/module.yaml`、`modules/indexer/module.yaml`、`modules/render/module.yaml`、`modules/mcp-toolbox/module.yaml`、`modules/web_search/module.yaml`。
 - `runtimes` 只声明能力名（`python` / `node` / `bash` / `cc`……），格式不合法或重复 = 拒收并说明原因；两档的就绪判据见 `docs/vm/README.md`。
 - 声明不构成保证：命令仍是模块作者的自由文本，能力没装载、命令跑不起来都如实报错，不静默兜底；唯一的例外是相对路径入口——它是模块内产物，建会话前会先查它到底在不在。
 - `userdata/` 是模块私有的跨任务状态区（缓存 / 记忆 / 配置）：**落点在数据根的 `data/modules/<id>/userdata`，不在模块目录里**；数据不出工作区；载入模块时确保它存在（产品唯一的自动写盘，幂等）；建不了不阻断加载、如实标注——这一席就拿不到私有可写落点。
-- 一次工作的产物写该 agent 的沙箱（工作副本），再用 `work_commit` 记进工作线、`work_push` 发布到共享区；文本、图片、视频与二进制都按字节处理（内容流式读写、不整份进上下文；单文件有上限，超限会明确拒绝）；冲突用 `work_versions` 看三方、`work_resolve` 选边；产物不要塞进 `userdata/`。
+- 一次工作的产物写该 agent 的沙箱（工作副本），再经 `work_add` 暂存、`work_commit` 记进会话分支、`work_push` 发布到共享区；文本、图片、视频与二进制都按字节处理（内容流式读写、不整份进上下文；单文件有上限，超限会明确拒绝）；冲突按 `work_push` 回执手动解决（`work_add` 冲突路径后续推）；产物不要塞进 `userdata/`。
 - 模块损坏或 yaml 非法 → 不进清单，菜单少一项，永不崩溃。
 
 ## 二、模块工具（`tools`）
@@ -85,7 +85,7 @@ modules/<模块 id>/
 - 直接调用仍按本模块 `params` 校验；可选 `workspace` 给一份工作目录（缺省 = 模块自己的私有区 `data/modules/<id>/userdata`），围栏与 agent 会话同一口径。
 - 只写 `system`、不声明任何入口的模块在列表里如实标注「只能经 agent 使用」；没有额外的独立入口声明节——声明了哪个工具，就是能直跑哪个（动作表见 `docs/tools/tools-and-roles.md`）。
 - 模块工具的入参若会落到私有区，语义由模块作者校验；围栏只保证不越出私有区。
-- 工具看到的路径：可读写的是该 agent 的私有沙箱（工作副本，永远全权）；模块目录对 agent 的内置文件工具永久只读——agent 只有模块的使用权；模块工具 / 服务进程可写自己的私有区（`data/modules/<id>/userdata`）；共享区主副本对 agent 只读，要改先 `work_pull` 拉进沙箱、改完 `work_commit` + `work_push`，冲突用 `work_versions` / `work_resolve`。
+- 工具看到的路径：可读写的是该 agent 的私有沙箱（工作副本，永远全权）；模块目录对 agent 的内置文件工具永久只读——agent 只有模块的使用权；模块工具 / 服务进程可写自己的私有区（`data/modules/<id>/userdata`）；共享区主副本对 agent 只读，独立工作树会话改动经 `work_add` / `work_commit` / `work_push` 发布，冲突按回执手动解决。
 
 ## 三、工具参数（`params`）
 | 字段 | 类型 | 必填 | 默认 | 说明 |

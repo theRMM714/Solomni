@@ -17,9 +17,9 @@ pub(super) struct PushPlan {
     pub(super) conflicts: Vec<ConflictAt>,
     /// 目的：合并计划（有冲突时为 None）。
     pub(super) plan: Option<MergePlan>,
-    /// 目的：工作线上还没进主线的提交条数。
+    /// 目的：会话分支上还没进主线的提交条数。
     pub(super) unpushed: usize,
-    /// 目的：工作线头与它的树。
+    /// 目的：会话分支头与它的树。
     pub(super) work_id: Option<u64>,
     pub(super) mine: Tree,
     /// 目的：主线的头与树。
@@ -67,7 +67,7 @@ impl VersionService {
     }
 
     /// 目的：推送成功后把沙箱里**没被本地改过**的路径快进到合并结果（与 git 的 checkout 同一语义）。
-    /// 约束：沙箱与我的工作线头不一致的路径有未提交改动，一律不动，如实留给调用方。
+    /// 约束：沙箱与会话分支头不一致的路径有未提交改动，一律不动，如实留给调用方。
     pub(super) fn fast_forward_sandbox(
         &self,
         store: &Path,

@@ -1,4 +1,4 @@
-/* 目的：共享区提交历史的查看与回滚：列表、提交详情、文件预览、非破坏性回滚。
+/* 目的：共享区提交历史的查看：列表、提交详情、文件预览。
  * 管：`openWorkHistory` 的弹层与分页、`previewCommitFile`。
  * 不管：工作卡本身与上下文/工具浮层（见 work.js）；取数与状态落库由 work.js 的 `loadWork` 负责。
  * 联动：由 app/main.js 装配；`work.js` 经 app.openWorkHistory 晚绑定打开，弹层与提示走 ui/ 与 dialog。 */
@@ -23,7 +23,7 @@ function openWorkHistory(s, selected) {
     detail.className = 'work-detail';
     wrap.appendChild(list); wrap.appendChild(detail);
     c.body.appendChild(wrap);
-    c.setMsg(workCopy.nonDestructive);
+    c.setMsg(workCopy.historyNote);
     let page = null;
     let selectedId = selected || null;
     let loading = false;

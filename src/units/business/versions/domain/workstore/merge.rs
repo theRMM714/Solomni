@@ -237,7 +237,7 @@ pub struct MergePlan {
     pub changes: Vec<Change>,
 }
 
-/// 目的：推送的三方合并（`base` = 我拉取时的基线树，`mine` = 我的工作线头，`theirs` = 主线头）。
+/// 目的：推送的三方合并（`base` = 基线树，`mine` = 我这一版，`theirs` = 主线这一版）。
 ///   逐路径按 git 的规则判：有一边没动就直接取另一边，两边都动且结果不同 = 冲突。
 /// 返回：Ok(合并计划)；Err = 冲突清单（整次推送拒绝，逐条点名）。
 pub fn plan_merge(base: &Tree, mine: &Tree, theirs: &Tree) -> Result<MergePlan, Vec<ConflictAt>> {

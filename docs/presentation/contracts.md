@@ -11,7 +11,7 @@
 
 | 东西 | 定义在 | 形态 |
 | --- | --- | --- |
-| 单元接口 | **各单元自己的 `api.rs`** | `Faces` 的字段：`WorkOps` 在 `src/units/business/work/api.rs`（工作用例与核心推荐）、`TurnOps` 在 `src/units/business/turn/turn/api.rs`（回合推进）、`RuntimeOps` / `ActionOps` / `LogOps` 在 `src/units/business/runtime/api.rs`（启用 / 改需求 / 回档 / 停止、动作目录与分发、埋点门面），`RegistryOps` 在 `src/units/business/catalog/registry/api.rs`，`HistoryOps` 在 `src/units/business/turn_state/api.rs`，`ModulesOps` 在 `src/units/business/catalog/modules/api.rs`，`ResidentOps` / `SecretOps` / `Provision` 各在 `src/units/<单元>/api.rs`。**入站面只出自己的用例，别处单元的形状一律从定义它的 `api` 直接 import**（`runtime/api.rs` 只转出内核词汇 `i18n` / `Note` / `Severity`）；**全 `&self`、可替换成假实现**；实现都是 `src/units/business/runtime/service/contracts.rs` 里 `Handle` 的队列代理（`impl` 在核心线程上执行）|
+| 单元接口 | **各单元自己的 `api.rs`** | `Faces` 的字段：`WorkOps` 在 `src/units/business/work/api.rs`（工作用例与核心推荐）、`TurnOps` 在 `src/units/business/turn/turn/api.rs`（回合推进）、`RuntimeOps` / `ActionOps` / `LogOps` 在 `src/units/business/runtime/api.rs`（启用 / 改需求 / 中断 / 停止、动作目录与分发、埋点门面），`RegistryOps` 在 `src/units/business/catalog/registry/api.rs`，`HistoryOps` 在 `src/units/business/turn_state/api.rs`，`ModulesOps` 在 `src/units/business/catalog/modules/api.rs`，`ResidentOps` / `SecretOps` / `Provision` 各在 `src/units/<单元>/api.rs`。**入站面只出自己的用例，别处单元的形状一律从定义它的 `api` 直接 import**（`runtime/api.rs` 只转出内核词汇 `i18n` / `Note` / `Severity`）；**全 `&self`、可替换成假实现**；实现都是 `src/units/business/runtime/service/contracts.rs` 里 `Handle` 的队列代理（`impl` 在核心线程上执行）|
 | 事件台 | `src/units/business/turn/turn/api.rs` | `EventBus`：核心独占生产，任意数量的消费者按序号增量取 |
 
 规则：

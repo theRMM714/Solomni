@@ -257,7 +257,7 @@ impl Observations {
         self.facts.push(fact);
     }
 
-    /// 目的：记一次删除——work_commit 要把它写成 `deletes`，否则沙箱删了、工作线里还留着。
+    /// 目的：记一次删除——work_commit 要把它写成 `deletes`，否则沙箱删了、会话分支里还留着。
     pub(crate) fn note_removed(&mut self, path: &Path) {
         self.removed.insert(path.to_path_buf());
     }
@@ -280,7 +280,7 @@ impl Observations {
         self.written.insert(path.to_path_buf());
     }
 
-    /// 目的：只记"这个路径被这次调用改过"（给存档线自动提交用），不冒充"整份读过"。
+    /// 目的：只记"这个路径被这次调用改过"（给共享工作树自动提交用），不冒充"整份读过"。
     pub(crate) fn note_touched(&mut self, path: &Path) {
         self.written.insert(path.to_path_buf());
     }

@@ -17,7 +17,7 @@
 | `src/units/business/versions/service/commit.rs` | 提交族：对象落盘、`refs/heads/<session>`（会话分支）的读写、树铺设与用户投喂提交；会话分支提交在 `stage.rs` / `branch_push.rs` 中构造 |
 | `src/units/business/versions/service/sync.rs` | 同步族：共享工作树自动提交（`work_auto_commit`）与外部根首次导入；旧拉取 / 同步已删除 |
 | `src/units/business/versions/service/history.rs` | 历史族：提交日志、单次提交视图与单文件内容 |
-| `src/units/business/versions/service/lifecycle.rs` | 生命周期族：事务恢复与主线 head；丢失文件、回滚、归档、删除、还原点、提交后丢弃已删除 |
+| `src/units/business/versions/service/lifecycle.rs` | 生命周期族：事务恢复与主线 head |
 | `src/units/business/versions/service/ignore.rs` | 过滤名单族：`work_ignore` 的 list / add / remove、逐条越界校验、行数与字节上限、整份规则的可编译校验与原子写回（只动版本库目录里的 `.workignore`） |
 | `src/units/business/versions/service/driver.rs` | 共享工作树回合边界：`SharedDriver` 在工具写入/批次后自动提交 main；独立工作树没有自动存档，提交由 agent 显式 `work_commit`；写门禁见 `context` |
 | `src/units/business/versions/service/policies.rs` | 两种工作树的工具面实现（`BenchPolicy`）：`versioned`（能力位 `VERSIONS_CAP`、共享区只读、围栏需求 `required=true`、带 `shared-write` 时发四个 `work_*`，没有自动存档驱动）与 `plain`（能力位为空、共享区可写、不发 `work_*`、给出 `SharedDriver`） |

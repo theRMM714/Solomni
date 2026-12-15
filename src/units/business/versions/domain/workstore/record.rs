@@ -30,7 +30,7 @@ pub struct Change {
     pub hash: String,
 }
 
-/// 目的：这条提交落在哪条线上——主线只收发布，存档线只收沙箱快照（不进共享区）。
+/// 目的：这条提交落在哪条线上——主线只收发布推送，会话分支只收本地提交（推送前不进共享区）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CommitLine {
