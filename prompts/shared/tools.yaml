@@ -12,7 +12,7 @@
 #   modules: none | some                  —— 有没有成员模块
 # envs 覆盖本机三平台与三种 guest os（装载时校验，漏一份就是装配错误）；共享区模式单列在 env_shared，
 # 因为它是**同一平台下会变的事实**——写死在平台块里就会把"只读"说给直写档。
-# 环境块只给事实（平台、根、身份）；工作流细节归 mechanisms，工具怎么用归工具说明。
+# 环境块只给事实（平台、根、身份）；编排提示归 mechanisms 与角色/任务提示词，工具说明只描述自身。
 envs:
   - when: {sandbox: host, os: linux}
     text: |-
@@ -34,7 +34,7 @@ envs:
       你的agent名：{{agent}}
       当前工作：{{work_name}}
       {{path_rules}}
-      本机命令行：PowerShell（退出码与引号按它的工具说明写）。
+      本机命令行：PowerShell（退出码以最后一次原生命令的 `$LASTEXITCODE` 为准；`$?` 只是布尔）。
   - when: {sandbox: host, os: macos}
     text: |-
       【工作环境】
