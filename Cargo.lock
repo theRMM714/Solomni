@@ -2131,6 +2131,7 @@ dependencies = [
  "serde",
  "serde_json",
  "solomni-kernel",
+ "solomni-work",
  "tar",
  "tiny_http",
  "tokio",
@@ -2174,6 +2175,17 @@ dependencies = [
  "windows-sys 0.61.2",
  "zeroize",
  "zip",
+]
+
+[[package]]
+name = "solomni-work"
+version = "0.1.0"
+dependencies = [
+ "ignore",
+ "serde",
+ "serde_json",
+ "solomni-kernel",
+ "yaml_serde",
 ]
 
 [[package]]

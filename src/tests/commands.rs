@@ -6,6 +6,7 @@
 use crate::presentation::cli::argv;
 use crate::presentation::cli::catalog;
 use crate::units::business::tools::api::{CommandBook, Op, OpBook, Phase, Runtime};
+use crate::units::business::tools::domain::commands::Entry;
 use std::sync::OnceLock;
 
 /// 启动相的分派实现（只按名字取字段；旗语与位置参数由声明解析）。
@@ -146,6 +147,46 @@ fn only_runtime_commands_ask_for_services() {
             .ops()
             .iter()
             .any(|op| op.id == "tool" && op.runtime == Runtime::Services)
+    );
+}
+
+/// 入口类别：每条投影到 CLI 的命令都必须显式声明 standalone / product；独立命令不参与产品启动。
+#[test]
+fn every_cli_command_declares_its_entry() {
+    for op in ops().ops().iter().filter(|op| !op.cli.is_empty()) {
+        assert!(
+            op.entry.is_some(),
+            "CLI 命令 {} 没声明 entry（standalone / product）",
+            op.id
+        );
+    }
+    for op in ops()
+        .ops()
+        .iter()
+        .filter(|op| op.entry == Some(Entry::Standalone))
+    {
+        assert_ne!(
+            op.runtime,
+            Runtime::Services,
+            "独立命令 {} 不能声明常驻运行时",
+            op.id
+        );
+        assert_ne!(op.phase, Phase::Boot, "独立命令 {} 不能声明启动相", op.id);
+    }
+    // 本次只把 work 命令行做成独立入口；其余产品命令显式归 product，之后单独清理。
+    assert!(
+        ops()
+            .ops()
+            .iter()
+            .filter(|op| !op.cli.is_empty())
+            .all(|op| op.entry == Some(Entry::Product)),
+        "现有产品命令都必须显式声明 product"
+    );
+    assert!(catalog::is_known_top("work"));
+    assert!(
+        catalog::help_for_words(&["work"], false)
+            .unwrap()
+            .contains("solomni work")
     );
 }
 

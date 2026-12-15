@@ -1,0 +1,52 @@
+# solomni-work
+
+> 目的：Solomni 的一级版本控制资源 `work`：一个分支实例（工作树 + `.work` 实例目录 + 可选上游），可脱离产品独立使用。  
+> 管：公开 API（`WorkService` / DTO / `Backend` 契约）、内置本地后端、`solomni work` 独立 CLI。  
+> 不管：Solomni 产品的工作区、会话、工具、权限、服务与启动流程；本 crate 不依赖产品单元。
+
+## 模型
+
+- 一个 work 就是**本分支的一个实例**：有自己的工作根目录、自己的 `.work` 实例目录和至多一个上游地址。
+- 没有仓库级分支表，也没有特殊的 `main`。工作区的分支叫 `main` 只是产品命名。
+- 子分支是独立 work：新建 work 并把上游指向父分支；父分支不保存子分支清单。
+- `.work` 可以在任意位置，配置里的 `root` 指向真正的本分支根目录：
+
+```yaml
+version: 1
+id: "…"
+root: "C:/prj1"
+upstream: "C:/workspace/.work"   # 可选；本地后端为上游 .work 目录
+```
+
+默认 `solomni work init` 在当前目录建 `.work`、根为当前目录；也可用 `--home` / `--root` 分离。  
+同一可写根只允许一个 work 实例占用（根登记目录可由 `SOLOMNI_WORK_STATE` 指定）。
+
+## 独立 CLI
+
+```sh
+solomni work init --home <实例目录> --root <本分支根目录>
+solomni work set-upstream <上游 .work 地址>
+solomni work status
+solomni work add <路径…>
+solomni work commit -m <说明>
+solomni work push
+solomni work pull
+solomni work log [--limit N]
+solomni work show <提交号> [路径]
+solomni work diff [working|staged|branch|commit]
+solomni work restore <路径…>
+solomni work ignore [list|add|remove] [规则…]
+solomni work sync [路径…]
+```
+
+`solomni work` 在产品启动前分派，不解析产品根、不读设置、不装配核心、不启服务；`--json` 输出机器可读回执。
+
+## 后端与存储
+
+- `Backend` 是语义契约；当前内置实现 `LocalBackend` 落在 `.work/`：
+  `config.yaml`（实例配置）、`objects/`（SHA-256 内容对象）、`commits/`（提交记录）、`head`（本分支头）、
+  `stage.json`（暂存）、`.workignore`（过滤名单）与 `lock`。
+- 提交 id 由父提交、树摘要、作者、时间与说明确定性派生，因此两个 work 实例在同步后共享同一提交号。
+- 推送把本地领先上游的提交按文件级三方合并逐条重放到上游当前头；拉取把上游当前头作为基线重放本地提交。
+  冲突目前整次拒绝、不改动上游与本分支（不自动合并），需人工处理后重试。
+- 本轮不提供 Git 后端；以后实现同一 `Backend` 契约即可替换。

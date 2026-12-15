@@ -250,6 +250,7 @@ fn defaults_are_filled_from_the_declaration() {
         tool: false,
         visibility: "user".to_string(),
         runtime: Runtime::None,
+        entry: None,
         schema: ToolSchema {
             desc: String::new(),
             params: Some(params),
@@ -329,6 +330,7 @@ fn broken_declarations_are_reported() {
         tool: false,
         visibility: "user".to_string(),
         runtime: Runtime::None,
+        entry: None,
         schema: ToolSchema {
             desc: String::new(),
             params: Some(params),
@@ -384,6 +386,7 @@ fn required_named_flags_lose_their_brackets() {
         tool: false,
         visibility: "user".to_string(),
         runtime: Runtime::None,
+        entry: None,
         schema: ToolSchema {
             desc: String::new(),
             params: Some(params),

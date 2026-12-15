@@ -1,0 +1,178 @@
+//! 目的：work 一级资源的独立用例：实例/根分离、独占、暂存提交、上游推送/拉取与 CLI 行为。
+//! 管：本地后端 + 独立 CLI 的端到端路径（真实文件系统临时目录）；不启动产品。
+//! 不管：产品工作区/会话集成（产品侧测试）。
+
+use solomni_work::WorkService;
+use solomni_work::cli::execute;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+fn temp(prefix: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "solomni-work-test-{prefix}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn arg(p: &Path) -> String {
+    p.to_string_lossy().to_string()
+}
+
+fn run(args: &[String]) -> (i32, String, String) {
+    let out = execute(args);
+    (out.code, out.stdout, out.stderr)
+}
+
+fn init(base: &Path, name: &str) -> (PathBuf, PathBuf) {
+    let root = base.join(format!("{name}-root"));
+    let home = base.join(format!("{name}-config")).join(".work");
+    fs::create_dir_all(&root).unwrap();
+    let (code, out, err) = run(&[
+        "init".into(),
+        "--home".into(),
+        arg(&home),
+        "--root".into(),
+        arg(&root),
+    ]);
+    assert_eq!(code, 0, "{out}{err}");
+    (home, root)
+}
+
+fn io(home: &Path, args: &[&str]) -> (i32, String, String) {
+    let mut full: Vec<String> = vec![args[0].to_string()];
+    full.push("--home".into());
+    full.push(arg(home));
+    full.extend(args[1..].iter().map(|s| s.to_string()));
+    run(&full)
+}
+
+#[test]
+fn init_keeps_work_config_out_of_the_branch_root() {
+    let base = temp("init");
+    let (home, root) = init(&base, "a");
+    assert!(home.join("config.yaml").is_file());
+    assert!(!root.join(".work").exists(), "root 不出现 .work");
+    let (code, out, err) = io(&home, &["info"]);
+    assert_eq!(code, 0, "{err}");
+    let root_s = root.to_string_lossy().replace('\\', "/");
+    assert!(out.contains(&root_s), "{out}");
+    let meta = WorkService::local().load(&home).unwrap();
+    assert_eq!(meta.root, root_s);
+}
+
+#[test]
+fn one_root_has_only_one_work_instance() {
+    let base = temp("exclusive");
+    let (home_a, root) = init(&base, "a");
+    let other_home = base.join("b-config").join(".work");
+    let (code, _out, err) = run(&[
+        "init".into(),
+        "--home".into(),
+        arg(&other_home),
+        "--root".into(),
+        arg(&root),
+    ]);
+    assert_ne!(code, 0);
+    assert!(err.contains("已被另一个 work 占用"), "{err}");
+    let (code, _out, err) = io(&home_a, &["status"]);
+    assert_eq!(code, 0, "{err}");
+}
+
+#[test]
+fn add_commit_status_log_and_diff_work_standalone() {
+    let base = temp("flow");
+    let (home, root) = init(&base, "a");
+    fs::write(root.join("a.txt"), "v1").unwrap();
+    let (code, _out, err) = io(&home, &["add", "a.txt"]);
+    assert_eq!(code, 0, "{err}");
+    let (code, _out, err) = io(&home, &["commit", "-m", "v1"]);
+    assert_eq!(code, 0, "{err}");
+    fs::write(root.join("a.txt"), "v2").unwrap();
+    let (code, out, err) = io(&home, &["status"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("未暂存改动（1）"), "{out}");
+    let (code, out, err) = io(&home, &["diff", "working"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("-v1") && out.contains("+v2"), "{out}");
+    fs::write(root.join("a.txt"), "v1").unwrap();
+    let (code, out, err) = io(&home, &["log"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("v1"), "{out}");
+}
+
+#[test]
+fn push_and_pull_move_commits_between_branch_instances() {
+    let base = temp("upstream");
+    let (up_home, up_root) = init(&base, "ws");
+    fs::write(up_root.join("base.txt"), "base").unwrap();
+    let (code, _o, err) = io(&up_home, &["add", "base.txt"]);
+    assert_eq!(code, 0, "{err}");
+    let (code, _o, err) = io(&up_home, &["commit", "-m", "base"]);
+    assert_eq!(code, 0, "{err}");
+
+    let (child_home, child_root) = init(&base, "child");
+    let (code, _o, err) = io(&child_home, &["set-upstream", &arg(&up_home)]);
+    assert_eq!(code, 0, "{err}");
+    let (code, _o, err) = io(&child_home, &["pull"]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(
+        fs::read_to_string(child_root.join("base.txt")).unwrap(),
+        "base"
+    );
+
+    fs::write(child_root.join("child.txt"), "child").unwrap();
+    let (code, _o, err) = io(&child_home, &["add", "child.txt"]);
+    assert_eq!(code, 0, "{err}");
+    let (code, _o, err) = io(&child_home, &["commit", "-m", "child"]);
+    assert_eq!(code, 0, "{err}");
+    let (code, out, err) = io(&child_home, &["push"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("重放 1 条提交"), "{out}");
+    assert_eq!(
+        fs::read_to_string(up_root.join("child.txt")).unwrap(),
+        "child"
+    );
+
+    let (other_home, _other_root) = init(&base, "other");
+    let (code, _o, err) = io(&other_home, &["set-upstream", &arg(&up_home)]);
+    assert_eq!(code, 0, "{err}");
+    let (code, _o, err) = io(&other_home, &["pull"]);
+    assert_eq!(code, 0, "{err}");
+    let (code, out, err) = io(&up_home, &["log"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("child"), "{out}");
+    assert!(!out.contains("other-root"), "{out}");
+}
+
+#[test]
+fn push_conflict_is_reported_without_touching_upstream() {
+    let base = temp("conflict");
+    let (up_home, up_root) = init(&base, "ws");
+    fs::write(up_root.join("a.txt"), "base").unwrap();
+    assert_eq!(io(&up_home, &["add", "a.txt"]).0, 0);
+    assert_eq!(io(&up_home, &["commit", "-m", "base"]).0, 0);
+
+    let (child_home, child_root) = init(&base, "child");
+    assert_eq!(io(&child_home, &["set-upstream", &arg(&up_home)]).0, 0);
+    assert_eq!(io(&child_home, &["pull"]).0, 0);
+    fs::write(child_root.join("a.txt"), "mine").unwrap();
+    assert_eq!(io(&child_home, &["add", "a.txt"]).0, 0);
+    assert_eq!(io(&child_home, &["commit", "-m", "mine"]).0, 0);
+
+    fs::write(up_root.join("a.txt"), "theirs").unwrap();
+    assert_eq!(io(&up_home, &["add", "a.txt"]).0, 0);
+    assert_eq!(io(&up_home, &["commit", "-m", "theirs"]).0, 0);
+    let before = WorkService::local().info(&up_home).unwrap().head;
+
+    let (code, _out, err) = io(&child_home, &["push"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("冲突"), "{err}");
+    assert_eq!(WorkService::local().info(&up_home).unwrap().head, before);
+    assert_eq!(fs::read_to_string(up_root.join("a.txt")).unwrap(), "theirs");
+}

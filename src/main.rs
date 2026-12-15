@@ -70,9 +70,14 @@ struct BootOut<'a> {
 }
 
 fn main() {
+    // 独立命令先于一切产品启动：`solomni work ...` 不解析产品根、不读设置、不装配核心。
+    let raw_args: Vec<String> = std::env::args().collect();
+    if raw_args.get(1).map(String::as_str) == Some("work") {
+        std::process::exit(solomni_work::cli::run(&raw_args[2..]));
+    }
     // 内核只产生结构化说明：启动时把源语言渲染器装进去，诊断与回执才有可读文案。
     units::business::i18n::api::install_kernel_renderer();
-    let args: Vec<String> = std::env::args().collect();
+    let args = raw_args;
     // 参数表与分派在 entry::args：入口只决定"继续启动"还是"就此退出"。
     if let Some(code) = entry::args::before_root(&args) {
         std::process::exit(code);
