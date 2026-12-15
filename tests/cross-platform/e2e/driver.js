@@ -1229,14 +1229,22 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
     const said = await act(pName, 'send_message', { text: '把这件事做完' });
     assert(said.status === 200, '跟代理说一句，它自己跑一轮', said.text.slice(0, 200));
     const pl = await lines(pName);
-    const called = pl.filter((x) => x.tool).map((x) => x.tool.name);
+    const proxyTools = pl.filter((x) => x.tool).map((x) => x.tool);
+    // 失败时要能一眼看清代理每一步的真实回执（成功与否 + 原文），不只看名字。
+    for (const t of proxyTools) {
+      console.log('   代理工具 ' + t.name + (t.ok ? ' 成功' : ' 失败') + ' → '
+        + String(t.output || '').replace(/\s+/g, ' ').slice(0, 800));
+    }
+    const called = proxyTools.map((t) => t.name);
     assert(called.indexOf('catalog_agents') >= 0, '代理先自己看清单（catalog_agents）', JSON.stringify(called));
     assert(called.indexOf('create_session') >= 0, '代理自己建出子工作（create_session）', JSON.stringify(called));
     assert(called.every((n) => ['catalog_agents', 'create_session'].indexOf(n) >= 0), '代理这一轮只用了它自己的工具面', JSON.stringify(called));
+    const csRow = proxyTools.filter((t) => t.name === 'create_session').pop();
+    assert(csRow && csRow.ok === true, '代理的 create_session 真的成功', JSON.stringify(csRow || {}).slice(0, 600));
     const st = await stateOk();
     const hist = (st.json && st.json.history) || [];
     const kid = hist.find((h) => h.parent === pName);
-    assert(!!kid, '子工作挂在代理会话下（编排归属）', JSON.stringify(hist.map((h) => h.name + '<-' + (h.parent || ''))).slice(0, 300));
+    assert(!!kid, '子工作挂在代理会话下（编排归属）', JSON.stringify(hist.map((h) => h.name + '<-' + (h.parent || ''))).slice(0, 800));
     if (kid) {
       const kr = await api('GET', '/api/history/' + encodeURIComponent(kid.name));
       assert(kr.text.indexOf('核心代理转达') >= 0, '子工作的记录里留下来源（核心的话不冒充用户原文）', kr.text.slice(0, 240));
