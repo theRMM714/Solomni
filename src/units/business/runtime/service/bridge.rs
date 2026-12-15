@@ -309,6 +309,102 @@ pub struct ProxyBridge {
     handle: std::sync::Mutex<Handle>,
 }
 
+/// 目的：Agent 工具面里由命令目录开放的普通命令执行者：经核心线程走 CommandOps。
+struct CommandHandler {
+    handle: Handle,
+    owned: std::collections::BTreeSet<String>,
+}
+
+impl CommandHandler {
+    fn new(handle: Handle) -> CommandHandler {
+        let mut owned: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        if let Ok(book) = crate::units::business::tools::api::CommandBook::builtin() {
+            const NON_DISPATCH: &[&str] = &[
+                "plan",
+                "node_verdict",
+                "checklist",
+                "verdict",
+                "slate",
+                "submit_report",
+                "say",
+                "agree",
+                "leave",
+                "ask",
+                "catalog_agents",
+                "observe_session",
+                "read_session_messages",
+                "send_session_message",
+                "work_clone",
+                "work_add",
+                "work_commit",
+                "work_push",
+                "work_ignore",
+            ];
+            for id in book.toolbook().keys() {
+                if !crate::units::pure::tool_names::api::is_builtin(id)
+                    && !crate::units::pure::tool_names::api::is_exec(id)
+                    && !id.contains('.')
+                    && !NON_DISPATCH.contains(&id.as_str())
+                {
+                    owned.insert(id.clone());
+                }
+            }
+        }
+        owned.insert("__command_handler".to_string());
+        CommandHandler { handle, owned }
+    }
+}
+
+impl crate::units::pure::exec_model::api::ToolHandler for CommandHandler {
+    fn owns(&self, name: &str) -> bool {
+        self.owned.contains(name)
+    }
+
+    fn run(
+        &self,
+        ctx: &crate::units::pure::exec_model::api::ToolCtx,
+        name: &str,
+        args_json: &str,
+    ) -> crate::kernel::api::types::ToolOutcome {
+        use crate::kernel::api::types::ToolOutcome;
+        let args: serde_json::Value = match serde_json::from_str(args_json) {
+            Ok(v) => v,
+            Err(e) => return ToolOutcome::new(false, format!("参数不是合法 JSON：{}", e)),
+        };
+        let call = CommandCall {
+            id: name.to_string(),
+            args,
+            caller: Caller::Role {
+                role: "agent".to_string(),
+                work: ctx.session.to_string(),
+                agent: ctx.agent.to_string(),
+            },
+            out: Output::Final,
+        };
+        match CommandOps::execute(&self.handle, call) {
+            Ok(CommandResult::Done(v)) => {
+                let ok = v
+                    .get("ok")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(true);
+                let output = v
+                    .get("output")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| serde_json::to_string_pretty(&v).unwrap_or_default());
+                ToolOutcome::new(ok, output)
+            }
+            Ok(CommandResult::Advanced(adv)) => {
+                ToolOutcome::new(true, format!("已受理（事件头 {}）", adv.head))
+            }
+            Ok(CommandResult::Replayed(events)) => {
+                ToolOutcome::new(true, serde_json::to_string(&events).unwrap_or_default())
+            }
+            Err(e) => ToolOutcome::new(false, format!("[错误] {}", e)),
+        }
+    }
+}
+
 impl ProxyBridge {
     pub fn new(handle: Handle) -> ProxyBridge {
         ProxyBridge {
@@ -451,6 +547,13 @@ impl Handle {
                 && tools.face.allowed.iter().any(|t| dp::is_proxy_tool(t))
         });
         if !wanted {
+            if let Some(tools) = session.tools.as_mut()
+                && !tools.handlers.iter().any(|h| h.owns("__command_handler"))
+            {
+                tools
+                    .handlers
+                    .push(std::sync::Arc::new(CommandHandler::new(self.clone())));
+            }
             return Ok(session);
         }
         let face = match session.tools.as_ref() {
@@ -492,6 +595,11 @@ impl Handle {
         if let Some(tools) = session.tools.as_mut() {
             // 追加而非替换：保留策略已装的执行者（如只读版本组的 WorkHandler），按 owns 各认领各的。
             tools.handlers.push(std::sync::Arc::new(handler));
+            if !tools.handlers.iter().any(|h| h.owns("__command_handler")) {
+                tools
+                    .handlers
+                    .push(std::sync::Arc::new(CommandHandler::new(self.clone())));
+            }
         }
         Ok(session)
     }

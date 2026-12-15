@@ -903,6 +903,7 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
             agent,
             workspace_name: Some(sb.work_name.as_str()),
             abilities: &seat.abilities,
+            open_commands: None,
             profile: seat.profile,
             source_ids: &seat.sources,
             system_tools: &[],
@@ -1199,6 +1200,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                             agent,
                             workspace_name: Some(sb.work_name.as_str()),
                             abilities: &abilities,
+                            open_commands: None,
                             profile: &seat.kind,
                             source_ids: &seat.sources,
                             system_tools: &seat.system_tools,
@@ -1435,4 +1437,74 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
         }
     }
     assert!(cells >= 40, "矩阵格数太少，维度没跑全：{}", cells);
+}
+
+/// 目的：显式开放模式覆盖来源声明：精确 id、前缀 `*` 与全量 `*` 都按目录命中，声明面与放行面一致。
+#[test]
+fn open_commands_override_sources_and_match_patterns() {
+    use crate::units::business::agentloop::api::{FaceInput, assemble};
+    use crate::units::business::residents::api::NoResidents;
+    let prompt = crate::tests::doubles::test_prompt();
+    let sb = test_sandbox("甲", &[]);
+    let params = serde_json::Value::Null;
+    let open = vec![
+        "read".to_string(),
+        "set_settings".to_string(),
+        "work_*".to_string(),
+    ];
+    let face = assemble(FaceInput {
+        loop_id: "standard",
+        role: "solo",
+        agent: "甲",
+        workspace_name: None,
+        abilities: &[],
+        open_commands: Some(&open),
+        profile: "single",
+        source_ids: &[],
+        system_tools: &[],
+        loops: None,
+        modules: &[],
+        bench: &sb,
+        prompt: &*prompt,
+        residents: &NoResidents,
+        policy: None,
+        workspace_params: &params,
+    });
+    for id in ["read", "set_settings", "work_commit", "work_status"] {
+        assert!(
+            face.allowed.iter().any(|x| x == id),
+            "开放配置应命中 {}：{:?}",
+            id,
+            face.allowed
+        );
+    }
+    for id in ["write", "shell", "upsert_provider"] {
+        assert!(
+            !face.allowed.iter().any(|x| x == id),
+            "未开放的 {} 不应出现：{:?}",
+            id,
+            face.allowed
+        );
+    }
+    assert_eq!(face.allowed, face.declared);
+    let none: Vec<String> = Vec::new();
+    let empty = assemble(FaceInput {
+        loop_id: "standard",
+        role: "solo",
+        agent: "甲",
+        workspace_name: None,
+        abilities: &[],
+        open_commands: Some(&none),
+        profile: "single",
+        source_ids: &[],
+        system_tools: &[],
+        loops: None,
+        modules: &[],
+        bench: &sb,
+        prompt: &*prompt,
+        residents: &NoResidents,
+        policy: None,
+        workspace_params: &params,
+    });
+    assert!(empty.allowed.is_empty(), "空开放列表 = 全部关闭");
 }

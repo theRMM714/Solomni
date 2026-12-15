@@ -89,6 +89,8 @@ pub struct FaceInput<'a> {
     pub workspace_name: Option<&'a str>,
     /// 目的：这个 agent 的能力组。
     pub abilities: &'a [String],
+    /// 目的：显式开放给 Agent 的命令/工具模式；None = 沿用来源声明。
+    pub open_commands: Option<&'a [String]>,
     /// 目的：会话类型 id。
     pub profile: &'a str,
     /// 目的：挂哪些工具来源（来源 id）。
@@ -129,6 +131,45 @@ pub struct SeatFace {
     pub driver: Option<Arc<dyn crate::units::business::workbench::api::BenchDriver>>,
 }
 
+/// 目的：显式开放模式命中的工具 id：精确 id、`*` 全量或前缀 `*`；模块工具按 `<模块>.<工具>` 计入。
+fn open_allows(patterns: &[String], id: &str) -> bool {
+    for raw in patterns {
+        let p = raw.trim();
+        if p.is_empty() {
+            continue;
+        }
+        if p == "*" || p == id {
+            return true;
+        }
+        if let Some(prefix) = p.strip_suffix('*')
+            && id.starts_with(prefix)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn open_ids(patterns: &[String], table: &BTreeMap<String, ModuleTools>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    if let Ok(book) = crate::units::business::tools::api::CommandBook::builtin() {
+        for id in book.toolbook().keys() {
+            if open_allows(patterns, id) && !out.contains(id) {
+                out.push(id.clone());
+            }
+        }
+    }
+    for (module, mt) in table {
+        for name in mt.commands.keys().chain(mt.services.keys()) {
+            let id = format!("{}.{}", module, name);
+            if open_allows(patterns, &id) && !out.contains(&id) {
+                out.push(id);
+            }
+        }
+    }
+    out
+}
+
 /// 目的：**会话唯一的工具面装配机**：来源交 id → 去重成面 → 共享区执行者 → 模块工具表与已就绪服务 → 说明块。
 /// 约束：别的路径（核心操作、核心核实、回合换席）都调这里，不得各写一份；`install_seat` 也用它现拼一席。
 pub fn assemble(input: FaceInput<'_>) -> SeatFace {
@@ -139,7 +180,8 @@ pub fn assemble(input: FaceInput<'_>) -> SeatFace {
         profile: input.profile,
         workspace: input.workspace_name,
     };
-    let with_modules = input.source_ids.iter().any(|id| id == SOURCE_MODULE);
+    let with_modules =
+        input.source_ids.iter().any(|id| id == SOURCE_MODULE) || input.open_commands.is_some();
     let mut table = tool_table(input.modules);
     let started = if with_modules {
         service_ops_for_modules(
@@ -172,31 +214,42 @@ pub fn assemble(input: FaceInput<'_>) -> SeatFace {
             .unwrap_or_default(),
         _ => crate::units::business::workbench::api::BenchPlan::default(),
     };
-    let sources = build_sources(
-        input.source_ids,
-        &table,
-        input.system_tools,
-        &loop_tools,
-        &plan.tools,
-    );
-    let (allowed, used) = face_of(&ctx, &sources);
-    // 段抑制的能力组在装配期就从面里减掉：提示词清单、原生声明槽与执行校验看到的是同一个可调面。
-    let deny = input
-        .loops
-        .and_then(|loops| loops.of(input.loop_id))
-        .map(|seg| seg.deny.clone())
-        .unwrap_or_default();
-    let (allowed, _suppressed) = suppress(allowed, &deny);
-    // 声明面：同一批来源与同一份模块/服务快照，只换两处口径——loop 来源交全体机制动作、不做段 deny
-    // 删面。它必须跨席逐字节一致：工具声明处在请求体最前，任何一位变化都让整段历史重付。
-    let declared_sources = build_sources(
-        input.source_ids,
-        &table,
-        input.system_tools,
-        &loop_declared,
-        &plan.tools,
-    );
-    let (declared, _declared_sources_used) = face_of(&ctx, &declared_sources);
+    let (allowed, declared, used) = if let Some(patterns) = input.open_commands {
+        let open = open_ids(patterns, &table);
+        let used = if open.is_empty() {
+            Vec::new()
+        } else {
+            vec!["open".to_string()]
+        };
+        (open.clone(), open, used)
+    } else {
+        let sources = build_sources(
+            input.source_ids,
+            &table,
+            input.system_tools,
+            &loop_tools,
+            &plan.tools,
+        );
+        let (allowed, used) = face_of(&ctx, &sources);
+        // 段抑制的能力组在装配期就从面里减掉：提示词清单、原生声明槽与执行校验看到的是同一个可调面。
+        let deny = input
+            .loops
+            .and_then(|loops| loops.of(input.loop_id))
+            .map(|seg| seg.deny.clone())
+            .unwrap_or_default();
+        let (allowed, _suppressed) = suppress(allowed, &deny);
+        // 声明面：同一批来源与同一份模块/服务快照，只换两处口径——loop 来源交全体机制动作、不做段 deny
+        // 删面。它必须跨席逐字节一致：工具声明处在请求体最前，任何一位变化都让整段历史重付。
+        let declared_sources = build_sources(
+            input.source_ids,
+            &table,
+            input.system_tools,
+            &loop_declared,
+            &plan.tools,
+        );
+        let (declared, _declared_sources_used) = face_of(&ctx, &declared_sources);
+        (allowed, declared, used)
+    };
     let handlers = plan.handlers;
     let driver = plan.driver;
     let mut notes = tool_notes(

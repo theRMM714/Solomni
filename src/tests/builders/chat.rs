@@ -303,6 +303,7 @@ pub(crate) fn native_member(
                     .iter()
                     .map(|s| s.to_string())
                     .collect(),
+                open_commands: None,
                 profile: "single".to_string(),
                 with_modules: true,
                 notes: crate::tests::doubles::test_notes(&sb, &[]),

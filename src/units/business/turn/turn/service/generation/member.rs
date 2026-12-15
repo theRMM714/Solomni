@@ -29,6 +29,7 @@ pub(crate) fn run_member_turn<H: TurnHost>(
         let name = child.clone();
         move |turn| turn.take_single(&name)
     })?;
+    let session = host.inject_proxy_handler(session, &child)?;
     // 思考强度是**工作根**的会话级事实：成员回合也按它解析（成员模型各自映射）。
     let thinking = host.core_env({
         let name = child.clone();

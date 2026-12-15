@@ -233,6 +233,8 @@ pub struct ToolFace {
     pub system_tools: Vec<String>,
     /// 目的：这个 agent 的能力组（读面 / 工作面 / 执行面按它发）。
     pub abilities: Vec<String>,
+    /// 目的：显式开放命令列表；None = 沿用来源声明。
+    pub open_commands: Option<Vec<String>>,
     /// 目的：会话类型 id（诊断与装配用）。
     pub profile: String,
     /// 目的：这个回合**挂没挂模块来源**（挂不挂由会话类型决定，与角色无关）。
@@ -342,6 +344,7 @@ impl MemberTools {
             agent: &self.face.bench.agent,
             workspace_name: Some(self.face.bench.work_name.as_str()).filter(|n| !n.is_empty()),
             abilities: &self.face.abilities,
+            open_commands: self.face.open_commands.as_deref(),
             profile: &self.face.profile,
             source_ids: &self.face.source_ids,
             system_tools: &self.face.system_tools,

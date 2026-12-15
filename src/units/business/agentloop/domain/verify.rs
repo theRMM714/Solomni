@@ -62,6 +62,7 @@ pub fn verify_tools(spec: &VerifySpec<'_>) -> Option<Box<dyn CoreVerify>> {
         // 核心核实没有工作区：共享区工具一个也不发。
         workspace_name: None,
         abilities: &[FS_READ.to_string()],
+        open_commands: None,
         profile: "",
         // 核心核实只挂 agent 来源（读面）：不挂模块来源。
         source_ids: &[SOURCE_AGENT.to_string()],
@@ -109,6 +110,7 @@ pub fn verify_tools(spec: &VerifySpec<'_>) -> Option<Box<dyn CoreVerify>> {
             source_ids: vec![SOURCE_AGENT.to_string()],
             system_tools: Vec::new(),
             abilities: vec![FS_READ.to_string()],
+            open_commands: None,
             profile: String::new(),
             with_modules: seat.with_modules,
             notes: seat.notes,

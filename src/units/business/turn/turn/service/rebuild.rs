@@ -168,6 +168,7 @@ impl Turn {
                 // 工具环境事实（围栏 / 注入项 / 运行路径 / 工具链根）由这里经 `env` 派生后按值拷进 `session`。
                 // 能力组与工具来源都按落盘声明（与实时同一份，不在重建时重算）。
                 let abilities = a.abilities();
+                let open_commands = registry.app_settings().open_commands.clone();
                 // 执行租约在装配之前算好：装配按它开这一席的执行面。
                 let lease = guest_lease_for(self.history.as_ref(), meta)?;
                 let member = crate::units::business::agentloop::api::MemberSpec {
@@ -185,6 +186,7 @@ impl Turn {
                     source_ids: &meta.spec.sources,
                     system_tools: &meta.spec.system_tools,
                     abilities: &abilities,
+                    open_commands: open_commands.as_deref(),
                     profile: &meta.spec.kind,
                     policy,
                     workspace: &meta.workspace,
@@ -632,6 +634,7 @@ impl Turn {
         params.seat_system = Some(crate::units::business::prompt::api::Segment::ProxySystem);
         // 执行租约在装配之前算好：虚拟机档代理与子工作共用顶层那台 guest（本机档为空）。
         let lease = guest_lease_for(self.history.as_ref(), meta)?;
+        let open_commands = registry.app_settings().open_commands.clone();
         let member = crate::units::business::agentloop::api::MemberSpec {
             modules: &[],
             bench: &sb,
@@ -654,6 +657,7 @@ impl Turn {
             // 代理发言席是核心：给 exec（shell）与 fs-read（read/list/grep）做验收性核对（跑测试 / 看产物），
             // 不替执行席产出；无 shared-write 故不发写版本组，只读版本组（work_status/log/show/diff）与 work_clone 由版本化策略恒发。
             abilities: &[EXEC.to_string(), FS_READ.to_string()],
+            open_commands: open_commands.as_deref(),
             profile: &meta.spec.kind,
             policy,
             workspace: &meta.workspace,

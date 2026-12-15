@@ -304,6 +304,7 @@ pub(crate) fn member_with_service_tools(
                 .iter()
                 .map(|s| s.to_string())
                 .collect(),
+            open_commands: None,
             profile: "single".to_string(),
             with_modules: true,
             notes: Default::default(),
