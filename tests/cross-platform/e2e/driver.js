@@ -1101,16 +1101,16 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
     console.log('   工具 ' + (r.module || '') + '.' + r.name + (r.ok ? ' 成功' : ' 失败') + ' → '
       + String(r.output || '').replace(/\s+/g, ' ').slice(0, 1500));
   }
-  // 图片 / 视频走同一套资产契约：提交文件预览（入站 API）给媒体类型、指纹与大小，不冒充文本。
-  const hist = await api('GET', '/api/sessions/' + encodeURIComponent(nameR) + '/work?limit=20');
-  assert(hist.status === 200 && hist.json && hist.json.head && hist.json.head.id != null,
+  // 图片 / 视频走同一套资产契约：提交历史与文件预览经动作面（work_log / work_show，与会话内工具同一份声明与回执）。
+  const hist = await act(nameR, 'work_log', { limit: 20 });
+  assert(hist.status === 200 && hist.json && hist.json.log && hist.json.log.head && hist.json.log.head.id != null,
     '读提交历史带 head', hist.text.slice(0, 200));
   for (const [file, media] of [['cover.png', 'image/png'], ['clip.mp4', 'video/mp4']]) {
-    const v = await api('GET', '/api/sessions/' + encodeURIComponent(nameR) + '/work/'
-      + hist.json.head.id + '?path=' + encodeURIComponent(file));
-    assert(v.status === 200 && v.json && v.json.media_type === media
-      && typeof v.json.hash === 'string' && v.json.hash.length > 0
-      && typeof v.json.size === 'number' && v.json.size > 0 && v.json.text == null,
+    const v = await act(nameR, 'work_show', { commit: hist.json.log.head.id, path: file });
+    const f = v.json && v.json.file;
+    assert(v.status === 200 && f && f.media_type === media
+      && typeof f.hash === 'string' && f.hash.length > 0
+      && typeof f.size === 'number' && f.size > 0 && f.text == null,
       '提交文件预览对 ' + file + ' 给媒体类型 / 指纹 / 大小，不给文本', v.text.slice(0, 400));
   }
   // 产物走当前工具面：work_add 暂存 → work_commit 记进会话分支 → work_push 发布进共享区。
@@ -1121,6 +1121,14 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
   assert(commitRow && commitRow.ok === true, 'work_commit 把产物记进会话分支', JSON.stringify(commitRow || {}).slice(0, 300));
   const pushRow = rowsR.filter((r) => r.name === 'work_push').pop();
   assert(pushRow && pushRow.ok === true, 'work_push 把产物发布进共享区', JSON.stringify(pushRow || {}).slice(0, 300));
+  // 新版本工具同样经动作面：推送后分支与主线同头，status 干净、branch 范围净差异为零。
+  const st = await act(nameR, 'work_status', {});
+  assert(st.status === 200 && st.json && st.json.status && st.json.status.branch != null
+    && st.json.status.ahead === 0 && st.json.status.behind === 0,
+    'work_status：推送后分支与主线同头', st.text.slice(0, 300));
+  const df = await act(nameR, 'work_diff', { scope: 'branch' });
+  assert(df.status === 200 && df.json && df.json.diff && df.json.diff.total === 0,
+    'work_diff：推送后分支对主线净差异为零', df.text.slice(0, 300));
   // 失败时要能一眼分清"目录不在"与"在但没权限"——两者的修法完全不同。
   console.log('   共享区存在吗：' + fs.existsSync(workDir) + '（' + workDir + '）');
   assert(rowsR.some((r) => r.name === 'scan'), 'harvest.scan 真的跑了（python 工具进程）', JSON.stringify(rowsR.map((r) => r.name)));
