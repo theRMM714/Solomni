@@ -297,6 +297,26 @@ fn dispatch(faces: &Faces, system: &dyn System, op: &Op, args: &Value, opts: &Op
         "proxy" => return proxy_flow(faces, system, None, opts),
         _ => {}
     }
+    // 会话创建：`--mode` 是交互流程的快捷入口（单 agent / 协作 / 核心代理），省略则走通用命令执行。
+    if op.id == "create_session"
+        && let Some(mode) = args.get("mode").and_then(Value::as_str)
+    {
+        return match mode {
+            "single" => single_flow(faces, system, args, opts),
+            "collab" => {
+                collab_flow(faces, args, opts);
+                Outcome::Done(0)
+            }
+            "proxy" => proxy_flow(faces, system, None, opts),
+            other => {
+                outln!(
+                    "[用法] --mode 只认 single / collab / proxy（收到 {}）",
+                    other
+                );
+                Outcome::Done(2)
+            }
+        };
+    }
     let json = opts.json;
     // 用法串由这条命令的声明派生：缺参 / 未知子命令时打的是同一份写法，不再各函数手写。
     let usage = usage_named(op, &op.cli.join(" "));

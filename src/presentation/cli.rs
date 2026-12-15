@@ -434,9 +434,9 @@ mod tests {
             "--all 展开内部旗语"
         );
         assert!(
-            catalog::detail("session single")
-                .expect("命令表里有 session single")
-                .contains("solomni session single"),
+            catalog::detail("session create")
+                .expect("命令表里有 session create")
+                .contains("solomni session create"),
         );
         assert!(catalog::detail("zzzz").is_none(), "没有的命令不给正文");
     }

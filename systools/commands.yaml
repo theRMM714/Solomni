@@ -12,10 +12,9 @@ commands:
       type: string
       rest: true
       desc: agent 名（可给多个；省略 = 全部 agent）
-  cli:
-  - session
-  - single
+  cli: []
   tool: false
+  visibility: local
 - name: collab
   group: session
   phase: core
@@ -27,20 +26,18 @@ commands:
       type: string
       rest: true
       desc: agent 名（省略或 ? = 由核心代拟名单）
-  cli:
-  - session
-  - collab
+  cli: []
   tool: false
+  visibility: local
 - name: proxy
   group: session
   phase: core
   executor: core
   runtime: services
   brief: 决定权整块交给核心（不看单席约束）
-  cli:
-  - session
-  - proxy
+  cli: []
   tool: false
+  visibility: local
 - name: diagnose
   group: session
   phase: core
@@ -986,6 +983,13 @@ commands:
     request_id:
       type: string
       desc: 幂等标识（核心代理必填）：同一个 request_id 重放不会重复创建
+    mode:
+      type: string
+      values:
+      - single
+      - collab
+      - proxy
+      desc: 会话类型快捷方式：single = 单 agent、collab = 协作、proxy = 核心代理；与 kind 二选一，省略按 kind 解析
   cli:
   - session
   - create
