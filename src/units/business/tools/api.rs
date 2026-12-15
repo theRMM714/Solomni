@@ -31,11 +31,8 @@ pub use crate::units::business::tools::domain::shell::{
     ShellFacts, did_run, facts as shell_facts, parse as parse_shell, place_notes, shared_exec_note,
     truncated,
 };
-/// 目的：测试用——逐条核对人的命令面与呈现层入口一一对应。
-#[cfg(test)]
-pub use crate::units::business::tools::domain::systool::HUMAN_ACTIONS;
 pub use crate::units::business::tools::domain::systool::{
-    Observations, ToolNotes, ToolOutcome, arg_fault_text, is_human_action, patch_decl, tool_notes,
+    Observations, ToolNotes, ToolOutcome, arg_fault_text, patch_decl, tool_notes,
 };
 pub use crate::units::business::tools::domain::table::{SystemTools, action_audit};
 

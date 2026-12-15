@@ -288,13 +288,13 @@ fn registry_actions_are_user_only_and_go_through_the_dispatcher() {
         "动作面把 chara 交给登记处"
     );
 
-    // 这一席不能调登记处动作：供应商 / 密钥类是产品级资源，默认只给人。
+    // 命令面不再按调用者身份分叉：角色同样经统一分发器执行。
     let role = Caller::Role {
         role: "proxy".to_string(),
         work: "w".to_string(),
         agent: "a".to_string(),
     };
-    let err = faces
+    faces
         .commands
         .execute(CommandCall {
             id: "upsert_provider".to_string(),
@@ -302,13 +302,11 @@ fn registry_actions_are_user_only_and_go_through_the_dispatcher() {
             caller: role.clone(),
             out: Output::Final,
         })
-        .unwrap_err();
-    assert!(err.contains("不接受这个调用者"), "{}", err);
-    // 目录里对这一席也不列出它们。
-    let cat = faces.commands.list(&role, None).expect("动作目录");
+        .expect("角色也走同一条命令分发");
+    let cat = faces.commands.list(&role, None).expect("命令目录");
     assert!(
-        !cat.iter()
-            .any(|a| a.id.starts_with("upsert_") || a.id == "set_settings")
+        cat.iter()
+            .any(|a| a.id == "upsert_provider" || a.id == "set_settings")
     );
 }
 
@@ -389,5 +387,5 @@ fn action_table_rejects_unknown_id_value_and_caller() {
             Caller::User,
         ))
         .unwrap_err();
-    assert!(err.contains("只在会话里用"), "{}", err);
+    assert!(err.contains("不由分发器执行"), "{}", err);
 }

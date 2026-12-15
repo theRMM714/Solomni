@@ -55,16 +55,6 @@ pub enum Caller {
     },
 }
 
-impl Caller {
-    /// 目的：动作表 `callers` 里代表它的身份串（授权比对只认它）。
-    pub fn token(&self) -> &str {
-        match self {
-            Caller::User => "user",
-            Caller::Role { role, .. } => role,
-        }
-    }
-}
-
 /// 目的：一次动作请求——动作 id + **已解析的参数对象** + 调用者身份 + 输出方式。
 /// 约束：参数校验、授权、执行、审计都在 `CommandOps::act` 一处完成；两个适配器只负责造出它。
 #[derive(Debug, Clone)]

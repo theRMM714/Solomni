@@ -264,8 +264,7 @@ fn dispatch_words_and_argv_flags_are_declared() {
 fn core_commands_match_cli_dispatch() {
     for op in phase(Phase::Core) {
         let literal = format!("\"{}\"", op.id);
-        let generic = crate::units::business::tools::api::is_human_action(&op.id)
-            || matches!(op.id.as_str(), "tool" | "tools" | "tool_show");
+        let generic = op.tool || matches!(op.id.as_str(), "tool" | "tools" | "tool_show");
         assert!(
             CLI.contains(&literal) || generic,
             "转录相命令 {} 在 presentation/cli.rs 里没有分派",
@@ -372,103 +371,19 @@ fn global_flags_work_on_both_sides_of_a_boot_command() {
     assert!(bare.positionals.is_empty(), "启动相之后不该再进位置参数");
 }
 
-/// 覆盖：\`systools/commands.yaml\` 的每条动作都有归属——要么在人的命令面（\`HUMAN_ACTIONS\`）里，
-/// 要么由某个会话来源在会话里交出（内置面 / 模块工具 / 流程段工具 / 工作区工具 / 会话类型的系统工具）。
-///
-/// 口径：人的命令面在 tools 单元的 \`is_human_action\` 里只有一处；呈现层入口检查对这份名单做，
-/// 名单里少数只有工具形态、没有按钮的条目在下面登记豁免。
-/// 新增动作忘了归属、或忘了给呈现层入口，这条会红。
+/// 目的：工具与人的动作共用同一目录；工具条目都投影进 ToolBook，不再存在只给人用的名单。
 #[test]
-fn every_action_belongs_to_the_human_face_or_a_session_source() {
-    use crate::units::business::tools::api as t;
-    use crate::units::business::tools::api::HUMAN_ACTIONS;
-    /// 人的命令面里有、但只有工具形态（没有呈现层按钮）的那几条。
-    const TOOL_ONLY: &[&str] = &[
-        "read",
-        "list",
-        "grep",
-        "shell",
-        "compact",
-        // 版本工具的人入口在统一工具门（solomni tool work_*）；log/show 另有前端工作树视图。
-        "work_status",
-        "work_diff",
-        "work_pull",
-        "work_sync",
-        "work_restore",
-    ];
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let book = crate::units::business::tools::api::CommandBook::builtin().expect("命令表要读得到");
-    let ids: Vec<String> = book.toolbook().keys().cloned().collect();
-    assert!(!ids.is_empty(), "统一命令目录里应当有工具");
-
-    // 会话侧会交出的 id：内置面（含 submit_report）、工作区工具、段声明里的机制动作、会话类型的系统工具。
-    let mut session: Vec<String> = crate::units::pure::tool_names::api::names();
-    session.extend(
-        crate::units::business::workbench::api::SHARED_TOOLS
-            .iter()
-            .map(|s| s.to_string()),
-    );
-    let decls = crate::tests::doubles::test_decls();
-    for l in &decls.loops().loops {
-        for c in &l.cast {
-            session.extend(c.tools.iter().cloned());
-        }
+fn tool_entries_share_one_catalog() {
+    let book = book();
+    let toolbook = book.toolbook();
+    for cmd in book.commands().iter().filter(|c| c.tool) {
+        assert!(
+            toolbook.contains_key(&cmd.name),
+            "工具条目 {} 没进入 ToolBook",
+            cmd.name
+        );
     }
-    for p in &decls.profiles().profiles {
-        session.extend(p.system_tools.iter().cloned());
-    }
-    // 核心操作的工具是需求方在调用时直接给的（不占参与者位），所以不进任何来源；
-    // 它们是"有入口"的，判据在 `CORE_OP_TOOLS` 这一处。
-    session.extend(
-        crate::units::business::agentloop::api::CORE_OP_TOOLS
-            .iter()
-            .map(|s| s.to_string()),
-    );
-    let mut orphan: Vec<&str> = Vec::new();
-    for id in &ids {
-        if t::is_human_action(id) || session.contains(id) {
-            continue;
-        }
-        orphan.push(id.as_str());
-    }
-    assert!(
-        orphan.is_empty(),
-        "这些动作既没有人的入口，也没有任何会话来源交出它：{:?}",
-        orphan
-    );
-
-    let mut blob = String::new();
-    let mut stack = vec![root.join("src").join("presentation")];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(&dir).expect("呈现层目录要读得到") {
-            let path = entry.expect("目录项可读").path();
-            if path.is_dir() {
-                stack.push(path);
-            } else if matches!(
-                path.extension().and_then(|e| e.to_str()),
-                Some("rs" | "js" | "html")
-            ) {
-                blob.push_str(&std::fs::read_to_string(&path).unwrap_or_default());
-            }
-        }
-    }
-
-    let mut absent: Vec<&str> = Vec::new();
-    for id in HUMAN_ACTIONS {
-        if TOOL_ONLY.contains(id) {
-            continue;
-        }
-        let quoted = format!("\"{}\"", id);
-        let single = format!("'{}'", id);
-        if !blob.contains(&quoted) && !blob.contains(&single) {
-            absent.push(id);
-        }
-    }
-    assert!(
-        absent.is_empty(),
-        "这些动作在人的命令面里，但呈现层没有入口，也没登记豁免：{:?}",
-        absent
-    );
+    assert!(!toolbook.is_empty(), "目录里应当有工具");
 }
 
 /// 目的：一条命令声明的参数名（没有参数时为空）。

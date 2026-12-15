@@ -6,7 +6,7 @@
 use crate::units::business::prompt::api::{Prompt, Segment};
 use crate::units::business::tools::api::{ArgFault, ToolSchema};
 use crate::units::business::workbench::api::Bench;
-use crate::units::pure::tool_names::api::{GREP, LIST, PATCH, READ, SHELL};
+use crate::units::pure::tool_names::api::PATCH;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -36,78 +36,6 @@ pub const MAX_GREP_CONTEXT: usize = 10;
 pub const MAX_GREP_FILES: usize = 5_000;
 /// 目的：grep 回执正文的字符上限（`max` 条 × 单行上限之后仍要落在结果预算内）。
 pub const MAX_GREP_CHARS: usize = crate::units::pure::exec_model::api::MAX_RESULT_CHARS - 2_000;
-
-/// 目的：**人的命令面**——呈现层（CLI / Web 动作目录）对外暴露的那些动作 id。
-/// 约束：只回答「这条动作有没有人的入口」，不是授权：会话里的工具面由来源各自交出（见 session_model
-///   的 ToolSource），同一 id 可以既是人的动作、又是某个来源在会话里交出的工具（read / create_session 就是）。
-///   与 systools/commands.yaml 的一致性由 src/tests/commands.rs 锁死：表里每条动作要么在这张单子，
-///   要么由某个会话来源交出，孤儿即红。
-pub const HUMAN_ACTIONS: &[&str] = &[
-    READ,
-    LIST,
-    GREP,
-    SHELL,
-    "compact",
-    "create_session",
-    "fork_session",
-    "create_workspace",
-    "delete_workspace",
-    "rename_workspace",
-    "rebind_workspace_root",
-    "reveal_workspace_root",
-    "control_session",
-    "activate_session",
-    "guest_diagnose",
-    "explain_tools",
-    "set_secret",
-    "clear_secret",
-    "secrets_status",
-    "init_secrets",
-    "unlock_secrets",
-    "set_secret_recovery",
-    "clear_secret_recovery",
-    "set_module_config",
-    "reset_module_config",
-    "control_resident",
-    "set_module_enabled",
-    "trust_module",
-    "untrust_module",
-    "send_message",
-    "set_task",
-    "answer_card",
-    "withdraw",
-    "update_task",
-    "set_permission_profile",
-    "set_thinking",
-    "set_context_freshness",
-    "set_context_docs",
-    "edit_session",
-    "upload",
-    "upsert_provider",
-    "remove_provider",
-    "discover_models",
-    "upsert_model",
-    "remove_model",
-    "set_core_model",
-    "probe_model_tools",
-    "probe_request_shape",
-    "upsert_agent",
-    "remove_agent",
-    "set_settings",
-    "prompt_history",
-    "work_status",
-    "work_log",
-    "work_show",
-    "work_diff",
-    "work_pull",
-    "work_sync",
-    "work_restore",
-];
-
-/// 目的：这条动作有没有人的入口（呈现层能不能调它）。
-pub fn is_human_action(id: &str) -> bool {
-    HUMAN_ACTIONS.contains(&id)
-}
 
 /// 目的：patch 在**原生通道**上的声明：参数只有一个 body。
 ///    原生协议要求参数是 JSON 对象，补丁正文只能当**字符串值**传，因此换行 / 引号必须按 JSON 转义；
