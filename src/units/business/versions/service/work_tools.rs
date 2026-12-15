@@ -119,16 +119,7 @@ impl WorkHandler {
             .versions
             .work_push_branch(&self.work, agent, session, &req)
         {
-            Ok(r) => {
-                let mut out = dw::render_push(&r);
-                if r.review_pending {
-                    out.push_str(&format!(
-                        "\n\n合并结果待核心/验收席复核（session_id={}）；复核通过前主线不会更新。",
-                        session
-                    ));
-                }
-                outcome(true, out)
-            }
+            Ok(r) => outcome(true, dw::render_push(&r)),
             Err(e) => outcome(false, e),
         }
     }

@@ -63,9 +63,9 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 | `module` | 该 agent 的模块工具，限定 id `<模块>.<工具>` / `<模块>.<服务>.<操作>` | agent 装了哪些模块（`agents.yaml` 的 `modules`） |
 | `loop` | 当前参与者位的机制动作（`say` / `submit_report` …） | 这一回合的段与参与者（装配期用 `(loop_id, role)` 在段表里查出 `Cast.tools`，之后来源只持有这份 id 清单） |
 | `workspace` | 工作台策略的 `plan` 给的名单（`versioned` = `work_clone` 恒发 + 四个 `work_*`，`plain` = 空） | 有工作区；`work_clone` 任何版本化席都给，四个 `work_*` 还要能力组含 `shared-write` |
-| `profile` | 会话类型声明的系统工具（代理类型的七个核心工具） | 会话 meta 里的 `system_tools`（建会话时按类型表展开） |
+| `profile` | 会话类型声明的系统工具（代理类型的六个核心工具） | 会话 meta 里的 `system_tools`（建会话时按类型表展开） |
 
-- 会话类型表（`systools/profiles.yaml`）的 `sources` 决定挂哪几个：`single` = `[agent, module, workspace]`、`collab` = `[agent, module, workspace, loop]`、`proxy` = `[agent, workspace, profile]`（七个系统工具 + 验收用 `shell`/读面 + `work_clone`）。
+- 会话类型表（`systools/profiles.yaml`）的 `sources` 决定挂哪几个：`single` = `[agent, module, workspace]`、`collab` = `[agent, module, workspace, loop]`、`proxy` = `[agent, workspace, profile]`（六个系统工具 + 验收用 `shell`/读面 + `work_clone`）。
 - **来源只回答"它在不在场"，不回答"准不准"**：越权（面里没有）由装配后的面拦，准不准归权限端口；这条分界让"可见但需批准"能作为同一个端口上的第三种结论加进来（当前只有准 / 不准）。
 - **装配不做解析**：面里只有 id，执行时按 id 找实现（模块 / 服务 / 系统工具各一处），找不到如实回执「没有这个工具」。
 
@@ -81,7 +81,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 | 讨论回合 | `discussant` | 读面 + `say` `agree` `leave` `ask`；`module` 来源只在成员装了模块时给（讨论席通常在 `collab` 的 `execute` 节点才干活） |
 | 执行回合·单 agent 工作 | `solo` | 读面 + 写面 + 发布面 + 该 agent 的模块工具（**不发** `submit_report`） |
 | 执行回合·协作节点 | `executor` | 与 `solo` 同面，另发 `submit_report` |
-| 代理会话回合 | `proxy` | 七个系统工具（`catalog_agents` / `create_session` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session` / `review_merge`）+ `agent` 来源的 `shell` 与读面（`read` / `list` / `grep`，做验收性核对）+ `workspace` 来源的 `work_clone`；**没有**写面、模块工具与 四个 `work_*`（无 `shared-write`） |
+| 代理会话回合 | `proxy` | 六个系统工具（`catalog_agents` / `create_session` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session`）+ `agent` 来源的 `shell` 与读面（`read` / `list` / `grep`，做验收性核对）+ `workspace` 来源的 `work_clone`；**没有**写面、模块工具与 四个 `work_*`（无 `shared-write`） |
 
 - 发放与校验是**同一份判据**：列出来的就是这一刻真能调的；没拿到的既不在提示词里、也不在声明槽里，真去调会被如实拒绝。
 - 发放只有一处：`src/units/business/agentloop/domain/assemble.rs`（造 `TurnCtx`、按会话类型挂的来源逐个问 `offer`、去重成面，再配说明块与共享区工具执行者）。来源与参与者段都不合成别人的名单。
@@ -255,7 +255,7 @@ prompts/
 | `discussant` | 讨论阶段 | `say` `agree` `leave` `ask` |
 | `executor` | 任务链节点（agent 子会话） | `submit_report` |
 | `solo` | 用户建的单 agent 工作 | 无（与 `executor` 的差别就在这里） |
-| `proxy` | 代理会话（用户把决定权整块交给它，代用户决定） | 无（七个核心工具是会话类型的系统工具） |
+| `proxy` | 代理会话（用户把决定权整块交给它，代用户决定） | 无（六个核心工具是会话类型的系统工具） |
 
 - 其余三面照 §二 的来源算：读面 / 写面 / `shell` 由 `agent` 来源按能力组给，`work_clone`（恒发）与 四个 `work_*` 由 `workspace` 来源给（段 `deny` 了 `shared-write` 就把 四个 `work_*` 从面里删掉，`work_clone` 不受影响），模块工具由 `module` 来源给。
 - **验收不是独立参与者**：节点验收与总验收都是核心操作（需求方直接发一次带工具的请求），不占参与者位。
@@ -271,7 +271,7 @@ prompts/
 
 | 场景 | 约定 |
 | --- | --- |
-| 代理工具 | 当前：七个工具 + `shell` + 读面（`read` / `list` / `grep`）+ `work_clone` + `proxy` 参与者 + 队列桥宿主（真实会话）。代理档位由用户建会话时显式选择并落盘（预设全可达，不再硬编码 full），代理有真实私有沙箱 `.proxy`；权限语义见 [docs/permission/README.md](../permission/README.md)。代理的 `shell` 与读面只做验收性核对（跑测试 / 看产物），不替执行席产出：要跑集成测试先 `work_clone` 把共享工作树（含未跟踪依赖）拷进 `.proxy/.clone/<label>` 再 `shell` 进去跑，共享区零改动；版本化工作区共享区只读，仍没有 `work_add` / `work_commit` / `work_push` / 模块工具；`net` 取自身会话的 `AccessPlan`（未选档位时离线）。授不上必要落点的调用经统一裁决通道让用户选 `fence_unfenced_once` / `fence_abort`；没有可回答前端一律拒绝。孩子不把转录推给代理：门的通知、意外停止通知 + `read_session_messages` 主动倒查 |
+| 代理工具 | 当前：六个工具 + `shell` + 读面（`read` / `list` / `grep`）+ `work_clone` + `proxy` 参与者 + 队列桥宿主（真实会话）。代理档位由用户建会话时显式选择并落盘（预设全可达，不再硬编码 full），代理有真实私有沙箱 `.proxy`；权限语义见 [docs/permission/README.md](../permission/README.md)。代理的 `shell` 与读面只做验收性核对（跑测试 / 看产物），不替执行席产出：要跑集成测试先 `work_clone` 把共享工作树（含未跟踪依赖）拷进 `.proxy/.clone/<label>` 再 `shell` 进去跑，共享区零改动；版本化工作区共享区只读，仍没有 `work_add` / `work_commit` / `work_push` / 模块工具；`net` 取自身会话的 `AccessPlan`（未选档位时离线）。授不上必要落点的调用经统一裁决通道让用户选 `fence_unfenced_once` / `fence_abort`；没有可回答前端一律拒绝。孩子不把转录推给代理：门的通知、意外停止通知 + `read_session_messages` 主动倒查 |
 | 建会话 = 建 + 写开头 + 开工 | `create_session` 一份声明两处调用：**人经呈现层**给 `name` / `kind`（会话类型表里的一个 id）/ `agents`（`sandbox` = 整份执行环境声明 `{policy, params, pins, acknowledge}`，创建时必选；参数名与取值域由策略自己声明，虚拟机策略的 `params.guest` 是虚拟根名）先建出会话，后续用 `send_message` 发言推进；**核心代理**给 `kind`（只能是 `catalog_agents` 的 `scope=types` 列出的那些，即标了 `agent_visible` 的类型）+ `agents`（只写身份：`ref` 或 `name`+`modules`+`model`+`chara`；`chara` 可选，复用项取登记处自己的）+ `task`，**建好就开工**（有流程的类型以 task 当本次需求，没有流程的以它当第一句；有流程的类型按流程的角色要求凑够人数，不够就拒）。`sandbox` / `permission` / `workspace` / `root` / `worktree` / `context_freshness` 在声明里标成**只给人用**（`human`）：模型面的提示词与 JSON Schema 看不到它们，模型给了会被明确拒绝——代理建的子会话永远继承父会话的执行环境、权限与工作树。`worktree` 是这条会话是否使用独立工作树（省略 = 独立工作树）；独立工作树要求带文件围栏的执行环境，共享工作树允许无沙箱与带围栏，规则由 `fence_requirement`（`shared_writable` 派生）与执行环境能力位匹配；子会话沿父会话继承。后续补充 / 返工 / 代答门仍走 `send_session_message`（**代答要显式给 `reply` = 那张卡上的选项 id**；给不出就不作代答，不替用户猜） |
 | 历史态的启用 / 继续 / 恢复归档 | 历史态（只读历史与 `stopped`）只给这一状态下有用的那一个动作：`archived` 给「恢复归档」（翻回 `active`，不唤醒）、`stopped` 与其余给「启用会话」（`activate_session` 从盘上重建、确保 guest、解冻整棵子树，**不跑模型**）。停着不给「继续」——派发会被闸拒。启用后 `SessionView.continue` 说有断点时才显示上下文动作（单 agent「继续」/ 协作「恢复协作」），走 `control_session` 的 `continue`；它**不替用户发言**（末条已是用户发言就直接问模型）；代理不显示。 |
 | 代理工具的生命周期 | `interrupt` = 取消整棵子树在跑的生成、作废等裁决的队，**不动运行态**（会话照常可派发，界面上的「中断」就是这一下）；`stop` = 先整棵子树落成 `stopped`（拦住派发与唤醒）再中断，顺序不能反；`continue` = 解冻（`stopped` → `active`）并按形态重开一轮；`archive` = 整棵子树标成 `archived`、从列表收起，**不是终态**；`restore` = 翻回 `active`，不唤醒、不产生模型调用。中断 / 继续、停止 / 继续、归档 / 恢复各是一对逆操作，没有单独的暂停；都不改写历史 |
@@ -287,11 +287,10 @@ prompts/
 
 - 主副本 `work/` 对 agent 只读，agent 只写自己的沙箱（工作副本）。
 - 消息类动作 `fork_session`（`session_id` + `line`）从某条消息的消息锚点 fork 新会话：复制消息前缀与会话配置；有独立工作树时建新分支、检出快照并复制暂存区，无工作树时只复制前缀与状态；只支持顶层单 agent 会话。
-- 合并复核动作 `review_merge`（`session_id` + 可选 `approve` / `note`）同时是用户动作与核心代理工具，读取待复核合并的主线→结果差异摘要，批准后主线与会话分支才快进；省略 `approve` 只读摘要。
 - 会话工具面当前发放四个核心自有工具：`work_add`（暂存）、`work_commit`（提交会话分支）、`work_push`（把会话分支逐提交 rebase 到主线）、`work_ignore`（维护过滤名单）。旧同步 / 状态 / 差异 / 解决 / 回退 / 备份恢复工具与 API 已移除。
 - **`work_clone` 不是版本化工具**：它是内置快照工具（与 `read` / `write` 同一信任边界，宿主侧批量 IO），把共享工作树**忠实拷贝**（含 `node_modules` / `target` / `.venv` 等未跟踪依赖，读源不应用 `.workignore`）进私有沙箱 `.clone/<label>`，供 `shell` 就地跑测试——**不产生提交 / 基线 / refs**，共享区零改动。任何版本化席恒发（不需 `shared-write`，代理也有）；`plain` 档不发（无沙箱，shell 直接见共享区）。
 - 克隆前按源树大小预检磁盘：克隆后须至少保留 **15%** 余量，不足整次拒绝并提示用 `paths` 收窄；同卷支持写时复制（Linux `FICLONE` / macOS `clonefile` / Windows ReFS `FSCTL_DUPLICATE_EXTENTS_TO_FILE`）时走 CoW 快路径，否则回退全量拷贝（`crates/kernel/src/kernel/detail/cow.rs`）。`action=clean` 永久删除指定副本（**不进 GC、不可找回**）。`.clone` 已进 `.workignore` 种子，不污染 `work_add` / `work_commit`（细则见 [workspace](../workspace/README.md)）。
-- 冲突按文件级三方比较判定，**整次暂停并逐条点名**，不做自动合并；`work_push` 逐提交重放时冲突：main 与会话分支都不动，工作副本写冲突标记（main / base / session），`.clone/.conflicts/<session>/` 保存 base / main / mine 原始副本。执行席把最终结果写进工作副本、只对冲突路径用 `work_add` 暂存，再 `work_push` 继续；续推校验不丢主线相对 base 的改动（确需放弃走显式 `accept_main_loss`）。解决完成的合并结果进入待复核，核心/验收席用 `review_merge` 看摘要并批准或拒绝后主线才快进；解决期间 main 再前进则当前暂存失效并提示重新推送。
+- 冲突按文件级三方比较判定，**整次暂停并逐条点名**，不做自动合并；`work_push` 逐提交重放时冲突：main 与会话分支都不动，工作副本写冲突标记（main / base / session），`.clone/.conflicts/<session>/` 保存 base / main / mine 原始副本。执行席把最终结果写进工作副本、只对冲突路径用 `work_add` 暂存，再 `work_push` 继续；续推校验不丢主线相对 base 的改动（确需放弃走显式 `accept_main_loss`）。通过校验后直接快进主线；解决期间 main 再前进则当前暂存失效并提示重新推送。
 - 文本、图片、视频与其它二进制都按字节处理；提交详情与文件预览给 hash、大小与扩展名媒体类型提示，文本预览最多 16 KiB；单文件超过 64 MiB 时提交 / 上传明确拒绝。
 - 用户投喂是同一条提交路径里的**权威提交**（作者 = user）。
 - 用户可在 Web 会话状态栏或 CLI `work` 命令看提交历史、提交详情与文本预览；旧的共享区回滚入口已移除，历史回退由消息 fork 取代；agent 侧仍只拿 `work_*` 工具。

@@ -106,17 +106,6 @@ impl Versions for VersionService {
     fn work_recover(&self, work: &str) -> Result<(), String> {
         VersionService::work_recover(self, work)
     }
-    fn work_merge_review(
-        &self,
-        work: &str,
-        agent: &str,
-        session: &str,
-        approve: Option<bool>,
-        note: &str,
-        reviewer: &str,
-    ) -> Result<String, String> {
-        VersionService::work_merge_review(self, work, agent, session, approve, note, reviewer)
-    }
     fn work_head(&self, work: &str) -> Result<Option<u64>, String> {
         VersionService::work_head(self, work)
     }

@@ -39,33 +39,6 @@ fn ctx(grant: Option<d::Grant>) -> d::ProxyCall {
     }
 }
 
-/// 目的：review_merge 走代理授权并到达宿主；无授权不碰宿主。
-#[test]
-fn review_merge_tool_authorizes_and_reaches_host() {
-    let (host, mut tools) = rig();
-    let mut grant = full_grant();
-    grant.tools.push(d::REVIEW.to_string());
-    let out = tools.call(
-        &ctx(Some(grant)),
-        d::REVIEW,
-        r#"{"session_id":"s1","approve":true,"note":"ok"}"#,
-    );
-    assert!(out.ok, "{}", out.output);
-    assert!(
-        host.log
-            .lock()
-            .expect("锁")
-            .iter()
-            .any(|line| line == "review:s1:Some(true):ok:main"),
-        "复核动作应带目标会话、批准状态、说明与复核方到达宿主"
-    );
-    let denied = tools.call(&ctx(None), d::REVIEW, r#"{"session_id":"s1"}"#);
-    assert!(
-        !denied.ok && denied.output.contains("没有代理授权"),
-        "{}",
-        denied.output
-    );
-}
 /// 目的：六个工具必须真的在总表里，且只挂在代理会话类型的 `system_tools` 上（越权防线出自会话形状）。
 #[test]
 pub(crate) fn the_six_tools_are_declared_and_granted_to_proxy() {
@@ -521,7 +494,7 @@ pub(crate) fn proxy_seat_can_accept_but_cannot_write_or_publish() {
         "work_commit 该被拒绝（代理无 shared-write）：{}",
         text
     );
-    // 面内：work_clone 真的执行（忠实快照回执）；拒绝回执列出的可用面含读面 + shell + work_clone，共 12 个。
+    // 面内：work_clone 真的执行（忠实快照回执）；拒绝回执列出的可用面含读面 + shell + work_clone，共 11 个。
     assert!(
         text.contains("已克隆到沙箱"),
         "work_clone 该在面内并执行：{}",
@@ -533,8 +506,8 @@ pub(crate) fn proxy_seat_can_accept_but_cannot_write_or_publish() {
         text
     );
     assert!(
-        text.contains("共 12 个"),
-        "代理面 = 七会话工具 + 读面三 + shell + work_clone：{}",
+        text.contains("共 11 个"),
+        "代理面 = 六会话工具 + 读面三 + shell + work_clone：{}",
         text
     );
 }

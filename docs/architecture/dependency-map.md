@@ -98,7 +98,7 @@ flowchart RL
 | mechanism · 状态与机制 | `vm` | `vmstore` | 1 |
 | usecase · 用例 | `runtime` | `turn` | 21 |
 | usecase · 用例 | `runtime` | `work` | 18 |
-| usecase · 用例 | `work` | `conversation` | 14 |
+| usecase · 用例 | `work` | `conversation` | 13 |
 | usecase · 用例 | `turn` | `conversation` | 9 |
 | usecase · 用例 | `runtime` | `conversation` | 6 |
 | usecase · 用例 | `system` | `maintenance` | 6 |

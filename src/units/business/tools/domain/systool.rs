@@ -50,7 +50,6 @@ pub const HUMAN_ACTIONS: &[&str] = &[
     "compact",
     "create_session",
     "fork_session",
-    "review_merge",
     "create_workspace",
     "delete_workspace",
     "rename_workspace",

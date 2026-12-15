@@ -433,19 +433,6 @@ impl crate::units::business::proxy::api::ProxyHost for ProxyBridge {
         let session = session.to_string();
         self.call(move |core| core.proxy_messages(&session, from, count))
     }
-
-    fn review_merge(
-        &self,
-        session: &str,
-        approve: Option<bool>,
-        note: &str,
-        reviewer: &str,
-    ) -> Result<String, String> {
-        let session = session.to_string();
-        let note = note.to_string();
-        let reviewer = reviewer.to_string();
-        self.call(move |core| core.work.review_merge(&session, approve, &note, &reviewer))
-    }
 }
 
 impl Handle {

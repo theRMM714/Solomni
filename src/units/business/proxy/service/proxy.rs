@@ -53,8 +53,6 @@ impl ProxyTools {
             self.observe(ctx, &value)
         } else if name == d::MESSAGES {
             self.messages(ctx, &value)
-        } else if name == d::REVIEW {
-            self.review(ctx, &value)
         } else {
             self.control(ctx, &value)
         }
@@ -229,28 +227,6 @@ impl ProxyTools {
                 self.done.insert(key, out.clone());
                 out
             }
-            Err(e) => deny(e),
-        }
-    }
-
-    fn review(&self, ctx: &d::ProxyCall, value: &serde_json::Value) -> ToolOutcome {
-        let args: d::ReviewArgs = match parse_arg(d::REVIEW, value) {
-            Ok(a) => a,
-            Err(e) => return deny(e),
-        };
-        if args.session_id.trim().is_empty() {
-            return deny("review_merge 需要 session_id（要复核的会话）".to_string());
-        }
-        if let Err(e) = d::authorize(ctx, d::REVIEW, None, Some(&args.session_id)) {
-            return deny(e);
-        }
-        let reviewer = ctx.parent.clone().unwrap_or_else(|| "proxy".to_string());
-        let note = args.note.unwrap_or_default();
-        match self
-            .host
-            .review_merge(&args.session_id, args.approve, &note, &reviewer)
-        {
-            Ok(text) => ok(text),
             Err(e) => deny(e),
         }
     }

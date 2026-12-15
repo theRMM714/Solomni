@@ -32,12 +32,4 @@ pub trait ProxyHost: Send + Sync {
     ) -> Result<ControlState, String>;
     /// 倒查一个会话的消息：`from` = 距最新多少条（0 = 最新一条），按新→旧取 `count` 条。**只读**。
     fn messages(&self, session: &str, from: usize, count: usize) -> Result<MessagesPage, String>;
-    /// 读取、批准或拒绝某会话待复核的冲突合并结果；authorization 已由工具层按代理授权校验。
-    fn review_merge(
-        &self,
-        session: &str,
-        approve: Option<bool>,
-        note: &str,
-        reviewer: &str,
-    ) -> Result<String, String>;
 }

@@ -5,10 +5,8 @@
 
 use super::*;
 use crate::units::business::versions::api::{ChangeKind, PushReport, PushRequest};
-use crate::units::business::versions::domain::workstore::{
-    MergeReview, RebaseState, merge_attempt,
-};
-use crate::units::business::workbench::api::{DiffSign, diff_text, render_hunks};
+use crate::units::business::versions::domain::workstore::{RebaseState, merge_attempt};
+use crate::units::business::workbench::api::{DiffSign, diff_text};
 
 /// 目的：冲突原始副本所在的沙箱目录（在 `.clone` 现成的忽略区下，不进入版本内容）。
 const CONFLICT_ARTIFACT_DIR: &str = ".clone/.conflicts";
@@ -370,7 +368,6 @@ impl VersionService {
                                     tree: partial.clone(),
                                     resolved,
                                     rebase: Some(state),
-                                    review: None,
                                 },
                             )?;
                             self.fast_forward_sandbox(store, sandbox, &checkout_base, &partial)?;
@@ -462,7 +459,6 @@ impl VersionService {
                 tree: final_tree.clone(),
                 resolved: BTreeSet::new(),
                 rebase: None,
-                review: None,
             },
         )?;
         let pending = Pending::FastForward {
@@ -477,214 +473,7 @@ impl VersionService {
             commit: Some(done.final_id),
             changes: total.changes,
             unpushed: 0,
-            review_pending: false,
         })
-    }
-
-    /// 目的：冲突解决完成后，把合并结果挂起为待复核状态；main 与会话分支都不动。
-    #[allow(clippy::too_many_arguments)]
-    fn prepare_merge_review(
-        &self,
-        session: &str,
-        store: &Path,
-        sandbox: &Path,
-        branch_id: Option<u64>,
-        main_head: Option<u64>,
-        main_tree: &Tree,
-        done: RebaseDone,
-    ) -> Result<PushReport, String> {
-        let final_tree = Self::tree_of(self.store.as_ref(), store, done.final_id)?;
-        let total = plan_merge(main_tree, &final_tree, main_tree)
-            .map_err(|_| "冲突合并结果与主线比较失败（内部不一致）".to_string())?;
-        let changed_paths: Vec<String> = total.changes.iter().map(|c| c.path.clone()).collect();
-        let review = MergeReview {
-            final_id: done.final_id,
-            main_head,
-            original_head: branch_id,
-            checkout_base: done.checkout_base.clone(),
-            changed_paths,
-        };
-        self.store.write_stage(
-            store,
-            session,
-            &Stage {
-                base: branch_id,
-                tree: final_tree.clone(),
-                resolved: BTreeSet::new(),
-                rebase: None,
-                review: Some(review),
-            },
-        )?;
-        self.fast_forward_sandbox(store, sandbox, &done.checkout_base, &final_tree)?;
-        Ok(PushReport {
-            commit: None,
-            changes: total.changes,
-            unpushed: 0,
-            review_pending: true,
-        })
-    }
-
-    /// 目的：给复核者生成主线到合并结果的差异摘要（文本按路径展开，二进制只列哈希）。
-    fn merge_review_summary(
-        &self,
-        store: &Path,
-        session: &str,
-        review: &MergeReview,
-    ) -> Result<String, String> {
-        let main_tree = match review.main_head {
-            Some(id) => Self::tree_of(self.store.as_ref(), store, id)?,
-            None => Tree::new(),
-        };
-        let final_tree = Self::tree_of(self.store.as_ref(), store, review.final_id)?;
-        let mut out = format!(
-            "待复核合并结果（会话 {session}）\n主线：{} → 合并结果提交 {}\n改动路径：{}",
-            review
-                .main_head
-                .map(|id| id.to_string())
-                .unwrap_or_else(|| "（空）".to_string()),
-            review.final_id,
-            if review.changed_paths.is_empty() {
-                "（无）".to_string()
-            } else {
-                review.changed_paths.join("、")
-            }
-        );
-        let mut budget = 64 * 1024usize;
-        for path in &review.changed_paths {
-            let old = main_tree.get(path);
-            let new = final_tree.get(path);
-            let old_bytes = match old {
-                Some(hash) => Some(self.store.read_object(store, hash)?),
-                None => None,
-            };
-            let new_bytes = match new {
-                Some(hash) => Some(self.store.read_object(store, hash)?),
-                None => None,
-            };
-            let old_text = old_bytes
-                .as_deref()
-                .and_then(|b| std::str::from_utf8(b).ok());
-            let new_text = new_bytes
-                .as_deref()
-                .and_then(|b| std::str::from_utf8(b).ok());
-            let diff = match (old_text, new_text) {
-                (Some(old), Some(new))
-                    if old_bytes.as_ref().is_none_or(|b| b.len() <= 512 * 1024)
-                        && new_bytes.as_ref().is_none_or(|b| b.len() <= 512 * 1024) =>
-                {
-                    render_hunks(path, &diff_text(old, new))
-                }
-                _ => format!(
-                    "（{} 为二进制或超过 512 KiB，不展开文本差异；主线哈希 {}，结果哈希 {}）",
-                    path,
-                    old.map_or("（无）", |s| s.as_str()),
-                    new.map_or("（无）", |s| s.as_str())
-                ),
-            };
-            if diff.is_empty() {
-                continue;
-            }
-            if diff.len() > budget {
-                out.push_str("\n…（复核摘要过大，已截断；请按路径核对）");
-                break;
-            }
-            budget -= diff.len();
-            out.push_str("\n\n");
-            out.push_str(&diff);
-        }
-        out.push_str(&format!(
-            "\n\n复核操作：review_merge(session_id=\"{session}\", approve=true|false, note=\"...\")\n复核前主线与会话分支保持不动。"
-        ));
-        Ok(out)
-    }
-
-    /// 目的：核心/验收席读取、批准或拒绝一次待复核的冲突合并结果。
-    pub(super) fn work_merge_review(
-        &self,
-        work: &str,
-        agent: &str,
-        session: &str,
-        approve: Option<bool>,
-        note: &str,
-        reviewer: &str,
-    ) -> Result<String, String> {
-        let gate = self.gate(work);
-        let _g = gate.lock().unwrap_or_else(|e| e.into_inner());
-        let _shared = self.shared_guard(work)?;
-        let (shared, store, sandbox) = self.agent_roots(work, agent)?;
-        let _lock = self.store.lock(&store)?;
-        self.recover_locked(work, &shared, &store)?;
-        let Some(stage) = self.store.read_stage(&store, session)? else {
-            return Err("这个会话没有待复核的合并结果".to_string());
-        };
-        let Some(review) = stage.review.clone() else {
-            return Err("这个会话没有待复核的合并结果".to_string());
-        };
-        if approve.is_none() {
-            return self.merge_review_summary(&store, session, &review);
-        }
-        let (branch_id, branch_tree) = self.branch_tree(&store, session)?;
-        if approve == Some(false) {
-            let final_tree = Self::tree_of(self.store.as_ref(), &store, review.final_id)?;
-            self.store.write_stage(
-                &store,
-                session,
-                &Stage {
-                    base: branch_id,
-                    tree: branch_tree.clone(),
-                    resolved: BTreeSet::new(),
-                    rebase: None,
-                    review: None,
-                },
-            )?;
-            self.fast_forward_sandbox(&store, &sandbox, &final_tree, &branch_tree)?;
-            self.cleanup_conflict_artifacts(&sandbox, session);
-            return Ok(format!(
-                "复核未通过（{}）：{}。已放弃待复核合并结果，会话分支与主线未动；请重新调整后再 work_push。",
-                reviewer,
-                if note.trim().is_empty() {
-                    "未填写理由"
-                } else {
-                    note
-                }
-            ));
-        }
-        let (head, _) = self.head_tree(&store)?;
-        if head != review.main_head {
-            return Err(
-                "主线在复核期间已前进，待复核结果失效；请重新 work_push 处理冲突".to_string(),
-            );
-        }
-        if branch_id != review.original_head {
-            return Err("会话分支在复核期间已改动，待复核结果失效".to_string());
-        }
-        let old_main_tree = match review.main_head {
-            Some(id) => Self::tree_of(self.store.as_ref(), &store, id)?,
-            None => Tree::new(),
-        };
-        let done = RebaseDone {
-            final_id: review.final_id,
-            checkout_base: review.checkout_base.clone(),
-        };
-        let report = self.finish_branch_push(
-            work,
-            session,
-            &shared,
-            &store,
-            &sandbox,
-            done,
-            &old_main_tree,
-        )?;
-        Ok(format!(
-            "复核通过（{}）：{}\n{}",
-            reviewer,
-            if note.trim().is_empty() {
-                "无补充"
-            } else {
-                note
-            },
-            crate::units::business::versions::api::render_push(&report)
-        ))
     }
 
     /// 目的：会话分支推送：已经对齐 main 就快进，落后就让分支提交逐条 rebase 到 main 后再快进。
@@ -703,11 +492,6 @@ impl VersionService {
         self.recover_locked(work, &shared, &store)?;
         let (branch_id, branch_tree) = self.branch_tree(&store, session)?;
         let stage = self.store.read_stage(&store, session)?;
-        if stage.as_ref().is_some_and(|stage| stage.review.is_some()) {
-            return Err(
-                "合并结果正在等待核心/验收席复核；复核前不能再次推送或修改暂存".to_string(),
-            );
-        }
         let (head, main_tree) = self.head_tree(&store)?;
         if let Some(rebase) = stage.as_ref().and_then(|stage| stage.rebase.clone()) {
             let Some(first_stage) = stage.as_ref() else {
@@ -725,7 +509,6 @@ impl VersionService {
                         tree: branch_tree.clone(),
                         resolved: BTreeSet::new(),
                         rebase: None,
-                        review: None,
                     },
                 )?;
                 self.cleanup_conflict_artifacts(&sandbox, session);
@@ -755,9 +538,8 @@ impl VersionService {
                 agent,
                 req,
             )?;
-            return self.prepare_merge_review(
-                session, &store, &sandbox, branch_id, head, &main_tree, done,
-            );
+            return self
+                .finish_branch_push(work, session, &shared, &store, &sandbox, done, &main_tree);
         }
         if branch_id.is_none() {
             let has_staged = stage.as_ref().is_some_and(|stage| !stage.tree.is_empty());
@@ -771,7 +553,6 @@ impl VersionService {
                 commit: None,
                 changes: Vec::new(),
                 unpushed: 0,
-                review_pending: false,
             });
         }
         if stage
@@ -790,14 +571,12 @@ impl VersionService {
                     tree: branch_tree.clone(),
                     resolved: BTreeSet::new(),
                     rebase: None,
-                    review: None,
                 },
             )?;
             return Ok(PushReport {
                 commit: None,
                 changes: Vec::new(),
                 unpushed: 0,
-                review_pending: false,
             });
         }
         let merge = self.merge_base(&store, branch_id, head)?;
@@ -831,7 +610,6 @@ impl VersionService {
                 commit: None,
                 changes: Vec::new(),
                 unpushed: 0,
-                review_pending: false,
             });
         }
         let done = self.replay_commits(

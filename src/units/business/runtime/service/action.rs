@@ -168,26 +168,6 @@ impl Handle {
                     serde_json::json!({ "sid": new_sid, "agents": created.agents }),
                 ))
             }
-            "review_merge" => {
-                let sid = s("session_id");
-                let approve = match args.get("approve") {
-                    None | Some(serde_json::Value::Null) => None,
-                    Some(value) => Some(
-                        value
-                            .as_bool()
-                            .ok_or_else(|| "review_merge 的 approve 必须是布尔值".to_string())?,
-                    ),
-                };
-                let note = args.get("note").and_then(|v| v.as_str()).unwrap_or("");
-                let text = self.call({
-                    let sid = sid.clone();
-                    let note = note.to_string();
-                    move |core| core.work.review_merge(&sid, approve, &note, "user")
-                })?;
-                Ok(Acted::Done(
-                    serde_json::json!({ "session_id": sid, "result": text }),
-                ))
-            }
             "create_workspace" => {
                 // 工作区先于会话：这里只落工作区（显示名 / 策略 / 可选外部根），不建任何会话。
                 // 外部根给了就是默认显示名的来源（目录名），name 可覆盖显示名；识别与复用按根，由 work 用例规范化并复核。

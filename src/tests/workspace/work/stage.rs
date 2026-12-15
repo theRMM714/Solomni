@@ -98,7 +98,7 @@ pub(crate) fn work_add_stages_deletion_through_missing_working_file() {
         .unwrap_err();
     assert!(err.contains("沙箱里没有这个路径"), "{err}");
 }
-/// 目的：冲突时提供标记与双方副本；缺失主线内容的解决被拒；正确解决经复核批准后快进，冲突结束后的新修改走 work_commit。
+/// 目的：冲突时提供标记与双方副本；缺失主线内容的解决被拒；正确解决后直接快进，冲突结束后的新修改走 work_commit。
 #[test]
 pub(crate) fn work_push_conflict_stays_clean_until_agent_stages_the_resolution() {
     let (ws, _dirs, store) = work_ws();
@@ -191,39 +191,15 @@ pub(crate) fn work_push_conflict_stays_clean_until_agent_stages_the_resolution()
         "残缺合并不能推进 main"
     );
 
-    // 正确合并包含双方内容，进入待复核；批准前 main 不动。
+    // 正确合并包含双方内容；通过校验后直接快进主线。
     store.write_under(&sb, "note.md", b"mine\ntheirs").unwrap();
     ws.work_add("w", "a", "w", &["note.md".to_string()])
         .unwrap();
-    let pending = ws
+    let pushed = ws
         .work_push_branch("w", "a", "w", &req("解决冲突并推送", 7, 7))
         .unwrap();
-    assert!(pending.review_pending, "冲突解决后应先进入复核");
-    assert_eq!(pending.commit, None, "复核前不更新主线");
-    assert_eq!(ws.work_head("w").unwrap(), Some(main), "待复核时 main 不动");
-    let summary = ws
-        .work_merge_review("w", "a", "w", None, "", "core")
-        .unwrap();
-    assert!(
-        summary.contains("待复核") && summary.contains("mine"),
-        "{summary}"
-    );
-    let blocked = ws.work_push_branch("w", "a", "w", &req("再次推送", 8, 8));
-    assert!(
-        blocked
-            .as_ref()
-            .err()
-            .is_some_and(|e| e.contains("等待核心/验收席复核")),
-        "待复核期间再次推送应被拒：{blocked:?}"
-    );
-    let approved = ws
-        .work_merge_review("w", "a", "w", Some(true), "验收通过", "core")
-        .unwrap();
-    assert!(
-        approved.contains("复核通过") && approved.contains("主线提交"),
-        "{approved}"
-    );
-    assert_ne!(ws.work_head("w").unwrap(), Some(main), "批准后才快进主线");
+    assert!(pushed.commit.is_some(), "正确解决应直接快进主线");
+    assert_ne!(ws.work_head("w").unwrap(), Some(main), "通过校验后快进主线");
     assert_eq!(
         store.read_under(&shared, "note.md").unwrap().as_deref(),
         Some(&b"mine\ntheirs"[..])
@@ -245,7 +221,7 @@ pub(crate) fn work_push_conflict_stays_clean_until_agent_stages_the_resolution()
             .read_under(&sb, ".clone/.conflicts/w/note.md.main")
             .unwrap()
             .is_none(),
-        "复核批准后清理冲突原始副本"
+        "推送成功后清理冲突原始副本"
     );
 
     // 冲突已结束：之后的普通修改必须 work_commit；回执要明确区分。
@@ -272,9 +248,9 @@ pub(crate) fn work_push_conflict_stays_clean_until_agent_stages_the_resolution()
     );
 }
 
-/// 目的：显式 accept_main_loss 才允许放弃主线内容；该结果同样必须经过复核。
+/// 目的：显式 accept_main_loss 才允许放弃主线内容。
 #[test]
-pub(crate) fn work_push_conflict_accept_main_loss_is_explicit_and_reviewed() {
+pub(crate) fn work_push_conflict_accept_main_loss_is_explicit() {
     let (ws, _dirs, store) = work_ws();
     ws.ensure_layout("w", &["a".to_string()]).unwrap();
     let _base = ws.work_commit_user("w", "note.md", b"base", 1, 0).unwrap();
@@ -302,11 +278,13 @@ pub(crate) fn work_push_conflict_accept_main_loss_is_explicit_and_reviewed() {
     ws.work_add("w", "a", "s", &["note.md".to_string()])
         .unwrap();
     req.accept_main_loss = vec!["note.md".to_string()];
-    let pending = ws.work_push_branch("w", "a", "s", &req).unwrap();
-    assert!(pending.review_pending);
-    assert_eq!(ws.work_head("w").unwrap(), Some(main), "复核前 main 不动");
-    ws.work_merge_review("w", "a", "s", Some(true), "接受", "core")
-        .unwrap();
+    let pushed = ws.work_push_branch("w", "a", "s", &req).unwrap();
+    assert!(pushed.commit.is_some(), "显式接受后应直接快进主线");
+    assert_ne!(
+        ws.work_head("w").unwrap(),
+        Some(main),
+        "显式接受后主线应前进"
+    );
     assert_eq!(
         store.read_under(&shared, "note.md").unwrap().as_deref(),
         Some(&b"mine"[..])
@@ -545,10 +523,9 @@ pub(crate) fn work_push_conflict_rejects_restoring_main_deleted_line() {
     assert!(
         ws.work_push_branch("w", "a", "s", &req)
             .unwrap()
-            .review_pending
+            .commit
+            .is_some()
     );
-    ws.work_merge_review("w", "a", "s", Some(true), "接受", "core")
-        .unwrap();
     assert_eq!(
         store.read_under(&shared, "note.md").unwrap().as_deref(),
         Some(&b"mine\n"[..])

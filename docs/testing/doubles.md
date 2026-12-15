@@ -41,7 +41,7 @@
 | `src/tests/doubles/:VecSource` | 模块清单 Fake | 已被核心测试使用；端口矩阵已登记（见 §三，已验收） |
 | `src/tests/doubles/:ScriptGateway`、`SharedScript` | 脚本网关 Fake | 已被核心测试使用；端口矩阵已登记（失败注入：未登记成员的兜底脚本） |
 | `src/tests/doubles/:TestPrompts` | 提示词册 Fake（返回内存册子） | 已被核心测试使用；端口矩阵已登记（见 §三，已验收） |
-| `src/tests/doubles/:FakeProxyHost` | 代理工具宿主 Fake + Spy（记录 catalog / 建会话 / 转达 / 控制 / 消息倒查 / 合并复核） | 已用于 `src/tests/runtime/proxy.rs`；端口矩阵已登记（见 §三，已验收） |
+| `src/tests/doubles/:FakeProxyHost` | 代理工具宿主 Fake + Spy（记录 catalog / 建会话 / 转达 / 控制 / 消息倒查） | 已用于 `src/tests/runtime/proxy.rs`；端口矩阵已登记（见 §三，已验收） |
 | `src/tests/doubles/:NamedShare`、`FakeGuard`、`FakeGuard2` | 共享后端 Fake（带名字与 `supports` 开关）+ 共享资源句柄 Spy（记录 release） | 已用于 vm 契约用例；端口矩阵已登记（见 §三，已验收） |
 | `src/tests/builders/:RecordingRunner` | 工具执行 Fake + 记录 `calls` | 已被核心测试使用；端口矩阵已登记（失败注入：`ok=false` 回执；超时杀树在 `ProcTools`） |
 | `src/tests/builders/:ParallelRunner` | 工具执行 Spy：记录**同时在跑**的峰值 | 已钉住"声明可并发才并发、未声明一律串行" |

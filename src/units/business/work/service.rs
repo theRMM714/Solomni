@@ -13,7 +13,6 @@ mod host;
 mod model;
 mod place;
 mod report;
-mod review;
 mod suggest;
 mod views;
 
