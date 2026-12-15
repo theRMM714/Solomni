@@ -462,3 +462,36 @@ fn executors_only_read_the_params_their_command_declares() {
         checked
     );
 }
+
+/// 目的：分层帮助：顶层只列资源，资源层列动作/子资源，动作层列参数；session work 写侧动作可发现。
+#[test]
+fn help_hierarchy_lists_resources_actions_and_params() {
+    let root = catalog::help_root(false);
+    assert!(root.contains("session") && root.contains("workspace") && root.contains("tool"));
+    assert!(root.contains("solomni <资源> --help"));
+    assert!(
+        !root.contains("solomni session single"),
+        "顶层不展开动作/旧流程词：{root}"
+    );
+    let session = catalog::help_for_words(&["session"], false).expect("session 资源帮助");
+    assert!(
+        session.contains("create") && session.contains("work"),
+        "{session}"
+    );
+    let work = catalog::help_for_words(&["session", "work"], false).expect("session work 分组帮助");
+    for verb in [
+        "add", "commit", "push", "ignore", "status", "log", "show", "diff", "pull", "sync",
+        "restore",
+    ] {
+        assert!(
+            work.contains(verb),
+            "session work 帮助漏了 {}：{}",
+            verb,
+            work
+        );
+    }
+    let create = catalog::detail("session create").expect("session create 参数帮助");
+    assert!(create.contains("--mode"), "{create}");
+    assert!(create.contains("single|collab|proxy"), "{create}");
+    assert!(catalog::help_for_words(&["session", "bogus"], false).is_err());
+}

@@ -11,7 +11,7 @@
 
 | 东西 | 定义在 | 形态 |
 | --- | --- | --- |
-| 单元接口 | **各单元自己的 `api.rs`** | `Faces` 的字段：`WorkOps` 在 `src/units/business/work/api.rs`（工作用例与核心推荐）、`TurnOps` 在 `src/units/business/turn/turn/api.rs`（回合推进）、`RuntimeOps` / `CommandOps` / `LogOps` 在 `src/units/business/runtime/api.rs`（启用 / 改需求 / 中断 / 停止、动作目录与分发、埋点门面），`RegistryOps` 在 `src/units/business/catalog/registry/api.rs`，`HistoryOps` 在 `src/units/business/turn_state/api.rs`，`ModulesOps` 在 `src/units/business/catalog/modules/api.rs`，`ResidentOps` / `SecretOps` / `Provision` 各在 `src/units/<单元>/api.rs`。**入站面只出自己的用例，别处单元的形状一律从定义它的 `api` 直接 import**（`runtime/api.rs` 只转出内核词汇 `i18n` / `Note` / `Severity`）；**全 `&self`、可替换成假实现**；实现都是 `src/units/business/runtime/service/contracts.rs` 里 `Handle` 的队列代理（`impl` 在核心线程上执行）|
+| 单元接口 | **各单元自己的 `api.rs`** | `Faces` 的字段：`WorkOps` 在 `src/units/business/work/api.rs`（工作用例与核心推荐）、`TurnOps` 在 `src/units/business/turn/turn/api.rs`（回合推进）、`RuntimeOps` / `CommandOps` / `LogOps` 在 `src/units/business/runtime/api.rs`（启用 / 改需求 / 中断 / 停止、命令目录与分发、埋点门面），`RegistryOps` 在 `src/units/business/catalog/registry/api.rs`，`HistoryOps` 在 `src/units/business/turn_state/api.rs`，`ModulesOps` 在 `src/units/business/catalog/modules/api.rs`，`ResidentOps` / `SecretOps` / `Provision` 各在 `src/units/<单元>/api.rs`。**入站面只出自己的用例，别处单元的形状一律从定义它的 `api` 直接 import**（`runtime/api.rs` 只转出内核词汇 `i18n` / `Note` / `Severity`）；**全 `&self`、可替换成假实现**；实现都是 `src/units/business/runtime/service/contracts.rs` 里 `Handle` 的队列代理（`impl` 在核心线程上执行）|
 | 事件台 | `src/units/business/turn/turn/api.rs` | `EventBus`：核心独占生产，任意数量的消费者按序号增量取 |
 
 规则：
@@ -19,8 +19,8 @@
 - **命令**：呈现层调单元接口 → 核心在自己的线程上执行 → 同步回包（`Advance`：**事件台头部序号**）。
   命令**不携带事实**——事实只有一条来路（事件台）；回包里的 `head` 只是"我现在说到哪了"。
 - **按屏幕取面**：`Faces`（`src/presentation/faces.rs`）是根装配出的面袋，每个字段是一个入站契约或一个根填的值（`provision` / `storage` / `toolchains`）；呈现层按屏幕取自己需要的面，不再有一个字段全塞的桶（现 14 个字段），也没有「会话中心」这种横跨三个单元的接口。**每屏到底许取哪几个单元**见 [inbound.yaml](inbound.yaml)（T0 双向比对）。
-- **动作只有一条路**：`GET /api/commands` 是**动作目录**（这个调用者此刻能做什么，含可用性），`POST /api/commands/{id}` 是**唯一分发**；
-  参数按动作表（`systools/commands.yaml`）校验 → 只服务人的命令面（`HUMAN_ACTIONS`）→ 执行 → 审计，各只有一处。
+- **动作只有一条路**：`GET /api/commands` 是**命令目录**（这个调用者此刻能做什么，含可用性），`POST /api/commands/{id}` 是**唯一分发**；
+  参数按动作表（`systools/commands.yaml`）校验 → 只服务人的命令面（`CommandBook`）→ 执行 → 审计，各只有一处。
   模型侧经 `ToolHandler` 走**同一份声明与同一处授权**——两个适配器，两种呈现，事实同源。
 - **事件**：生成过程中的短暂事件与最终事件都进事件台；Web 长轮询按 `since` 取，客户端按 `seq` 增量取。
 - **重置快照是事件台的一等事实**：改需求 / fork 成功后，核心为受影响的
