@@ -240,6 +240,48 @@ pub(crate) fn run_words(
     Outcome::Done(2)
 }
 
+/// 目的：`session create --mode` 交互流程的参数解析：只认 `--mode` / `--agents` 与裸词，不走动作 schema。
+fn parse_session_flow(tail: &[&str]) -> Result<Value, String> {
+    let mut mode: Option<String> = None;
+    let mut agents: Vec<String> = Vec::new();
+    let mut i = 0usize;
+    while i < tail.len() {
+        let word = tail[i];
+        if word == "--mode" {
+            i += 1;
+            mode = Some(tail.get(i).ok_or("--mode 缺值")?.to_string());
+        } else if let Some(v) = word.strip_prefix("--mode=") {
+            mode = Some(v.to_string());
+        } else if word == "--agents" {
+            i += 1;
+            agents.push(tail.get(i).ok_or("--agents 缺值")?.to_string());
+        } else if let Some(v) = word.strip_prefix("--agents=") {
+            agents.push(v.to_string());
+        } else if word == "--" {
+            agents.extend(tail[i + 1..].iter().map(|s| s.to_string()));
+            break;
+        } else if word.starts_with('-') {
+            return Err(format!("--mode 流程不认旗语 {}", word));
+        } else {
+            agents.push(word.to_string());
+        }
+        i += 1;
+    }
+    let mode = mode.ok_or("缺少 --mode")?;
+    if !matches!(mode.as_str(), "single" | "collab" | "proxy") {
+        return Err(format!(
+            "--mode 只认 single / collab / proxy（收到 {}）",
+            mode
+        ));
+    }
+    let mut obj = serde_json::Map::new();
+    obj.insert("mode".to_string(), Value::String(mode));
+    if !agents.is_empty() {
+        obj.insert("agents".to_string(), Value::String(agents.join(" ")));
+    }
+    Ok(Value::Object(obj))
+}
+
 /// 目的：单破折号的多字符词不是旗语（R8：短旗只认 -h / -v）；负数之类的值照收。
 fn short_flag(word: &str) -> bool {
     word.len() > 1
@@ -261,12 +303,29 @@ fn run_op(faces: &Faces, system: &dyn System, op: &Op, tail: &[&str], opts: &Opt
         );
         return Outcome::Done(2);
     }
-    let args = match parse_op(op, tail) {
-        Ok(v) => v,
-        Err(fault) => {
-            // 参数不符的回执自带签名与写法（与动作面同一套措辞）。
-            outln!("[用法] {}", arg_fault_text(&op.id, &op.schema, &fault));
-            return Outcome::Done(2);
+    let mode_flow = op.id == "create_session"
+        && tail
+            .iter()
+            .any(|w| *w == "--mode" || w.starts_with("--mode="));
+    let args = if mode_flow {
+        match parse_session_flow(tail) {
+            Ok(v) => v,
+            Err(e) => {
+                outln!(
+                    "[用法] {}；写法：solomni session create --mode single|collab|proxy [agents...]",
+                    e
+                );
+                return Outcome::Done(2);
+            }
+        }
+    } else {
+        match parse_op(op, tail) {
+            Ok(v) => v,
+            Err(fault) => {
+                // 参数不符的回执自带签名与写法（与动作面同一套措辞）。
+                outln!("[用法] {}", arg_fault_text(&op.id, &op.schema, &fault));
+                return Outcome::Done(2);
+            }
         }
     };
     match op.executor {
