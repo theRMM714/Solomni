@@ -444,8 +444,11 @@ impl Handle {
         sid: &str,
     ) -> Result<crate::units::business::agentloop::api::AgentSession, String> {
         use crate::units::business::proxy::api as dp;
+        // 已装过的判据是「有没有 handler 认领代理工具」，不是 handlers 为空：
+        // 版本化策略会给代理席装 WorkHandler（只读版本组），handlers 不再为空，但 ProxyHandler 仍要装。
         let wanted = session.tools.as_ref().is_some_and(|tools| {
-            tools.handlers.is_empty() && tools.face.allowed.iter().any(|t| dp::is_proxy_tool(t))
+            !tools.handlers.iter().any(|h| h.owns(dp::CATALOG))
+                && tools.face.allowed.iter().any(|t| dp::is_proxy_tool(t))
         });
         if !wanted {
             return Ok(session);
@@ -487,7 +490,8 @@ impl Handle {
             },
         );
         if let Some(tools) = session.tools.as_mut() {
-            tools.handlers = vec![std::sync::Arc::new(handler)];
+            // 追加而非替换：保留策略已装的执行者（如只读版本组的 WorkHandler），按 owns 各认领各的。
+            tools.handlers.push(std::sync::Arc::new(handler));
         }
         Ok(session)
     }
