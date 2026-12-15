@@ -62,7 +62,7 @@
 - **一份册子，一个持有者**：只由 `prompt` 单元持有一次并以 `Arc` 共享；别的单元按名字取段，不点字段路径（`Prompt::text` / `render` + `Segment`）。
 - **按"谁做决定"分归属**：说话人身份这类结构化字段、只给用户看的呈现文案、运行时回执都不进册子——回执由产生它的模块返回（路径 / 权限拒绝归 workspace，工具回执归 tools，信封与围栏标注归 llm / kernel，清单行归 registry / modules / tools）。
 - **不变量段不写工具名**：`shared/` 的环境块、身份骨架、协议与机制说明只描述平台事实与做法（"用本回合工具里的工作台工具"），不点名任何工具 id；工具名只允许出现在由本回合可调面派生的段（工具块、补丁指南、模块工具参数）。否则这些段落会被发给拿不到那个工具的那一席（`src/tests/detail/prompt.rs` 的 `shared_segments_never_name_a_tool` 锁死）。
-- **工具说明不要互相点名工具 id**：`systools/commands.yaml` 的 `description` 只在那一个工具进面时渲，但它仍可能点名别的工具（"先用 `work_commit` 记进会话分支"）。开放配置可以只开其中一个（只开 `shell` 而不开 `work_commit`），描述里点名不在面内的 id 会教模型去调一个调不动的工具；说明里的指代写"本回合工具里的工作台工具"，不写具体 id。`explain_tools` 的 `leaks` 用来发现这类问题；现行目录仍有少量交叉点名，需要成组开放，列为后续清理。
+- **工具描述只描述自身**：`systools/commands.yaml` 中 `tool: true` 条目的 `brief` / `desc` 只写该工具的输入、行为与效果；不点名其它命令/工具 id，也不写编排顺序、冲突处置或"先用 X 再 Y"之类的用法提示。工具面怎么组合、先做什么再做什么写在身份说明（`prompts/shared/mechanisms.yaml`、`prompts/shared/tools.yaml`、`prompts/shared/texts.yaml`）或角色/任务提示词（`prompts/roles/`）里；`src/tests/detail/prompt.rs` 的 `tool_descriptions_only_name_themselves` 按词边界拦下工具描述里出现的其它命令 id，`explain_tools` 的 `leaks` 继续检查文本与当前面的偏差。
 - **仓库里没有机器路径**：路径占位符由协调业务在运行时替换成真实根目录后才交给 agent。
 
 ## 四、三块注入（L0 / L1 / 尾部回合事实块）

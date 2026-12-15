@@ -385,3 +385,97 @@ fn shared_segments_never_name_a_tool() {
         leaks
     );
 }
+
+/// 目的：**工具描述只描述自身**——不点名其它命令/工具 id，不承载编排步骤。
+/// 编排提示（先后顺序、冲突处置、工具选择）写在身份说明与任务提示词里。
+/// 判据：`tool: true` 条目的 brief 与有效 desc 按词边界扫全部命令 id；除自身外零命中。
+#[test]
+fn tool_descriptions_only_name_themselves() {
+    let book = crate::units::business::tools::api::CommandBook::builtin().expect("读内置命令表");
+    let ids: Vec<&str> = book.commands().iter().map(|c| c.name.as_str()).collect();
+    let mut leaks: Vec<String> = Vec::new();
+    for cmd in book.commands().iter().filter(|c| c.tool) {
+        let desc = cmd.desc.as_deref().unwrap_or(cmd.brief.as_str());
+        for (field, text) in [("brief", cmd.brief.as_str()), ("desc", desc)] {
+            for other in &ids {
+                if *other != cmd.name.as_str() && mentions_id(text, other) {
+                    leaks.push(format!(
+                        "{} / {} 引用了其它命令 id {}",
+                        cmd.name, field, other
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        leaks.is_empty(),
+        "工具描述只描述自身，不点名其它命令/工具 id；编排提示写在身份或任务提示词：{:#?}",
+        leaks
+    );
+}
+
+#[derive(serde::Deserialize)]
+struct ModuleToolDescFile {
+    id: String,
+    #[serde(default)]
+    tools: std::collections::BTreeMap<String, ModuleToolDesc>,
+}
+
+#[derive(serde::Deserialize)]
+struct ModuleToolDesc {
+    #[serde(default)]
+    desc: String,
+    #[serde(default)]
+    params: Option<std::collections::BTreeMap<String, ModuleParamDesc>>,
+}
+
+#[derive(serde::Deserialize)]
+struct ModuleParamDesc {
+    #[serde(default)]
+    desc: String,
+}
+
+/// 目的：**模块工具描述同样只描述自身**——不点名其它内置命令或其它模块工具 id。
+/// 判据：`modules/*/module.yaml` 的工具 `desc` 与参数 `desc` 按词边界扫全部命令 id 与限定模块工具 id（不含自身）。
+#[test]
+fn builtin_module_tool_descriptions_only_name_themselves() {
+    let book = crate::units::business::tools::api::CommandBook::builtin().expect("读内置命令表");
+    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("modules");
+    let mut modules: Vec<ModuleToolDescFile> = Vec::new();
+    for entry in std::fs::read_dir(&dir).expect("读 modules 目录") {
+        let path = entry.expect("读目录项").path().join("module.yaml");
+        if !path.is_file() {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).expect("读 module.yaml");
+        modules.push(yaml_serde::from_str(&text).expect("读模块工具描述"));
+    }
+    let mut ids: Vec<String> = book.commands().iter().map(|c| c.name.clone()).collect();
+    for m in &modules {
+        for name in m.tools.keys() {
+            ids.push(format!("{}.{}", m.id, name));
+        }
+    }
+    let mut leaks: Vec<String> = Vec::new();
+    for m in &modules {
+        for (name, tool) in &m.tools {
+            let own = format!("{}.{}", m.id, name);
+            let mut texts: Vec<&str> = vec![tool.desc.as_str()];
+            if let Some(params) = &tool.params {
+                texts.extend(params.values().map(|p| p.desc.as_str()));
+            }
+            for text in texts {
+                for other in &ids {
+                    if *other != own && mentions_id(text, other) {
+                        leaks.push(format!("{} 提到 {}", own, other));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        leaks.is_empty(),
+        "模块工具描述只描述自身，不点名其它命令/工具 id：{:#?}",
+        leaks
+    );
+}
