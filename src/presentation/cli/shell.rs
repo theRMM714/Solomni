@@ -312,7 +312,7 @@ fn dispatch(faces: &Faces, system: &dyn System, op: &Op, args: &Value, opts: &Op
         "explain" => explain_cmd(faces, args, json, &usage),
         "prompts" => prompts_cmd(faces, args, json),
         other => {
-            if crate::units::business::tools::api::is_human_action(other) {
+            if op.tool {
                 return Outcome::Done(act_and_print(
                     faces,
                     CommandCall {

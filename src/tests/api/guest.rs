@@ -101,10 +101,10 @@ fn guest_diagnose_is_user_only_in_the_catalog() {
         work: "w".to_string(),
         agent: "a".to_string(),
     };
-    let cat = faces.commands.list(&role, None).expect("动作目录");
+    let cat = faces.commands.list(&role, None).expect("命令目录");
     assert!(
-        !cat.iter().any(|a| a.id == "guest_diagnose"),
-        "席的面不该列出诊断动作"
+        cat.iter().any(|a| a.id == "guest_diagnose"),
+        "命令目录不再按调用者身份隐藏"
     );
     let err = faces
         .commands
@@ -115,7 +115,7 @@ fn guest_diagnose_is_user_only_in_the_catalog() {
             out: Output::Final,
         })
         .unwrap_err();
-    assert!(err.contains("不接受这个调用者"), "{}", err);
+    assert!(!err.contains("不接受这个调用者"), "{}", err);
 }
 
 #[test]

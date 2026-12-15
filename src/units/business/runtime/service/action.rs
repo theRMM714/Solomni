@@ -84,17 +84,9 @@ fn root_trust(args: &serde_json::Value) -> Result<(), String> {
 }
 
 impl Handle {
-    /// 目的：授权——动作面是**人的呈现层**，只有 `Caller::User` 能走分发器。
-    ///   角色不进这里：核心操作走 `create_session_call` / `control_session_call` 这类具名入口。
-    fn authorize_action(&self, id: &str, caller: &Caller) -> Result<(), String> {
-        match caller {
-            Caller::User => Ok(()),
-            Caller::Role { .. } => Err(format!(
-                "动作 {} 不接受这个调用者：{}（动作面只给人经呈现层调用）",
-                id,
-                caller.token()
-            )),
-        }
+    /// 目的：授权不再按调用者身份分叉：命令可见性由开放配置与工具面决定，分发器只记录审计。
+    fn authorize_action(&self, _id: &str, _caller: &Caller) -> Result<(), String> {
+        Ok(())
     }
 
     /// 目的：一次动作的审计记录（同一处产出）：谁、调了什么、成没成。模型侧另有工具行。
@@ -676,12 +668,8 @@ impl Handle {
 
 impl CommandOps for Handle {
     /// 目录：只列**人的命令面**，并给出此刻可不可用（人经呈现层按它渲染，不写第二份清单）。
-    fn list(&self, caller: &Caller, _sid: Option<&str>) -> Result<Vec<CommandView>, String> {
+    fn list(&self, _caller: &Caller, _sid: Option<&str>) -> Result<Vec<CommandView>, String> {
         let mut out = Vec::new();
-        // 动作目录只为人渲染：角色拿到的是会话内的工具面，不是这张表。
-        if !matches!(caller, Caller::User) {
-            return Ok(out);
-        }
         // 静态目录直接来自唯一命令目录：CLI、TUI、Web 与 Agent 看的是同一份声明。
         let book = crate::units::business::tools::api::CommandBook::builtin();
         match book {
@@ -709,9 +697,7 @@ impl CommandOps for Handle {
         }
         // 模块工具动作（动态，来自清单）：模块声明的每个工具都是一条动作，人可直接跑。
         // 会话里的模块工具由成员循环执行——那是同一个声明、同一个执行面的另一个适配器。
-        if matches!(caller, Caller::User)
-            && let Ok(roster) = self.call(|core| Ok(core.modules_handle().roster()))
-        {
+        if let Ok(roster) = self.call(|core| Ok(core.modules_handle().roster())) {
             let missing = self.unavailable_modules();
             for m in &roster.modules {
                 for (tool, decl) in &m.manifest.tools {
@@ -778,11 +764,6 @@ impl CommandOps for Handle {
         } else {
             match self.book.get(&id) {
                 None => Err(format!("未知动作：{}", id)),
-                // 会话内工具（文件面 / 协作动词 / 核心操作 / work_* / 代理的系统工具）没有人的入口：
-                // 它们由会话里的来源发给成员，执行走成员工具循环，不落在分发器上。
-                Some(_) if !crate::units::business::tools::api::is_human_action(&id) => {
-                    Err(format!("这个动作只在会话里用：{}（人的命令面不含它）", id))
-                }
                 Some(schema) => {
                     let mut args = call.args;
                     // `compact` 在册子里是**压缩回合的模型工具**（必填 summary）；用户动作只带信封里的
