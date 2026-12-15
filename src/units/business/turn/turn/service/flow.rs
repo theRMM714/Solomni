@@ -420,6 +420,7 @@ impl Turn {
             // 工作区沿整棵树继承：子会话写**同一个**工作区 id，自己的工作台策略照工作区记录取。
             run: RunState::Active,
             workspace: pmeta.workspace.clone(),
+            worktree: pmeta.worktree,
         };
         // 沙箱锚在**顶层工作**上：该 agent 的目录在共享区那一层已经建好。
         let work = work_root(self.history.as_ref(), parent)?;

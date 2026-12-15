@@ -1,5 +1,5 @@
 //! 目的：版本库的记录形态——提交、引用、改动、待恢复事务、内容对象与回收报告。
-//! 管：`Commit` / `Ref` / `Change` / `Index` / `Tree` / `Pending` / `ObjectInfo` / `WorkGcReport` / `CommitSummary` 这些落盘与回执共用的数据结构。
+//! 管：`Commit` / `Ref` / `Change` / `Index` / `Tree` / `Pending` / `CommitSummary` 这些落盘与回执共用的数据结构。
 //! 不管：三方比较与判定（`merge.rs` / `resolve.rs`）、路径校验（`path.rs`）、状态展示（`status.rs`）。
 //! 联动：落盘由 `workspace::detail::fs_workstore` 消费，入站面经 `workspace::api` 重导出（docs/workspace/README.md）。
 
@@ -30,30 +30,15 @@ pub struct Change {
     pub hash: String,
 }
 
-/// 目的：提交锚：这个提交点是**哪个会话（agent 实例名）的哪一行**触发的。
-///    **空 agent = 主会话/用户投喂**。回档按它把共享区物化回某一行那一刻。
-/// 约束：会话名必须一起记——同名 agent 在不同会话里的行号各自从 1 数，只按 agent 比会把两条转录串起来。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CommitAnchor {
-    #[serde(default)]
-    pub agent: String,
-    #[serde(default)]
-    pub session: String,
-    #[serde(default)]
-    pub line: u64,
-}
-
-/// 目的：这条提交落在哪条线上——主线只收发布，存档线只收沙箱快照（不进共享区）。
+/// 目的：这条提交落在哪条线上——主线只收发布推送，会话分支只收本地提交（推送前不进共享区）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CommitLine {
     /// 目的：主线（共享区的唯一更新途径）。
     #[default]
     Main,
-    /// 目的：该 agent 的工作线 `refs/agents/<agent>`（只由 work_commit 推进，不进主线和共享区）。
-    Work,
-    /// 目的：该 agent 的存档线 `refs/agents/<agent>/saves`。
-    Save,
+    /// 目的：会话分支 `refs/heads/<session>`（独立工作树的提交链；不进主线，直到推送）。
+    Branch,
 }
 
 /// 目的：标记这条提交是谁、因为什么写下的。
@@ -62,17 +47,9 @@ pub enum CommitLine {
 pub enum Source {
     /// 目的：工具写完后的自动提交。
     Tool,
-    /// 目的：从主副本拉进沙箱（不改提交线）。
-    Pull,
-    /// 目的：采纳磁盘上的外部改动。
-    External,
     /// 目的：用户投喂或界面写入。
     #[default]
     User,
-    /// 目的：留档检查点。
-    Archive,
-    /// 目的：切换到非祖先提交。
-    Checkout,
 }
 
 /// 目的：一个提交点（提交记录 + 该点的整棵树）。
@@ -105,33 +82,22 @@ pub struct Commit {
     /// 目的：这条提交属于哪条线——只有主线提交进共享区与共享区历史。
     #[serde(default)]
     pub line: CommitLine,
-    /// 目的：这条主线提交 squash 了工作线的哪些提交；work_log 据此判定「已推送」。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub sources: Vec<u64>,
-    /// 目的：转录行锚（没有锚 = None，按"总在回档点之前"保守处理）。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub anchor: Option<CommitAnchor>,
 }
 
-/// 目的：引用的种类——主线、agent 分支、留档检查点、活动线钉子。
+/// 目的：引用的种类——主线、会话分支、其它具名线。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RefKind {
     /// 目的：主线；所有提交都从它可达才算活。
     #[default]
     Main,
-    /// 目的：一个 agent 的提交线。
-    Agent,
-    /// 目的：留档检查点（连续留档各占一个 ref，不互相覆盖）。
-    Archive,
-    /// 目的：活动线钉子——回档 / 切枝前把当前线钉住。
-    Live,
+    /// 目的：会话分支（`refs/heads/<session>`）。
+    Branch,
     /// 目的：其它具名线。
     Other,
 }
 
-/// 目的：一条命名引用——`refs/main`（主线）、`refs/agents/<agent>`（该 agent 的发布线）、
-///   `refs/agents/<agent>/saves`（该 agent 的存档线）、`refs/archive/<id>`、`refs/live/<id>`。
+/// 目的：一条命名引用——`refs/main`（主线）、`refs/heads/<session>`（会话分支）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ref {
     #[serde(default)]
@@ -139,22 +105,6 @@ pub struct Ref {
     /// 目的：这条线当前指向的提交；空 = 线已建但还没有提交。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<u64>,
-    /// 目的：留档时各 agent **自己的工作线头**（`refs/archive/<id>` 专用）——恢复要把工作线放回这里，
-    ///   不是放回主线头（那会丢掉没推送的本地提交）。
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub heads: BTreeMap<String, Option<u64>>,
-    /// 目的：留档时各 agent 存档线的头（`refs/archive/<id>` 专用）——恢复要把它连同共享区一起展回来。
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub saves: BTreeMap<String, Option<u64>>,
-    /// 目的：留档时刻的下一个提交号（`refs/archive/<id>` 专用）——恢复会丢掉这个号之后的提交，
-    ///   即留档之后才长出来的那条分叉。
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub since: u64,
-}
-
-/// 目的：serde 的「零值不落盘」判据（`since` 在非留档引用上没有意义）。
-fn is_zero(v: &u64) -> bool {
-    *v == 0
 }
 
 /// 目的：一个 agent 的基线与 agent 名的配对，供待恢复事务写回。
@@ -181,63 +131,14 @@ pub enum Pending {
         #[serde(default)]
         line: CommitLine,
     },
-    /// 目的：把主副本物化到某个提交点（None = 清空）。
-    Restore {
-        /// 目的：目标提交号。
-        target: Option<u64>,
-    },
-    /// 目的：丢弃 keep 之外的提交，并让主副本与列出的沙箱一起落到 keep。
-    Discard {
-        /// 目的：要保留的提交点。
-        keep: Option<u64>,
-        /// 目的：要一起回退的 agent 沙箱（空 = 只动主副本，测试用的低层语义）。
-        #[serde(default)]
-        agents: Vec<String>,
-        /// 目的：这些沙箱各自要落到哪条存档提交（None = 空沙箱）。
-        #[serde(default)]
-        saves: BTreeMap<String, Option<u64>>,
+    /// 目的：只快进主线到一条已存在的会话分支提交（不新造主线提交，也不丢分支提交）。
+    FastForward {
+        /// 目的：主线要快进到的分支提交。
+        commit: Box<Commit>,
     },
 }
 
-/// 目的：一个内容寻址对象的事实（对象回收用）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ObjectInfo {
-    /// 目的：内容指纹（文件名）。
-    pub hash: String,
-    /// 目的：对象字节数。
-    pub size: u64,
-}
-
-/// 目的：一次对象回收的报告；apply=false 时只统计不删除。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct WorkGcReport {
-    /// 目的：是否真的执行了删除。
-    pub applied: bool,
-    /// 目的：对象总数。
-    pub objects: usize,
-    /// 目的：对象总字节。
-    pub bytes: u64,
-    /// 目的：可达对象数。
-    pub reachable_objects: usize,
-    /// 目的：可达对象字节。
-    pub reachable_bytes: u64,
-    /// 目的：不可达对象数。
-    pub unreachable_objects: usize,
-    /// 目的：不可达对象字节。
-    pub unreachable_bytes: u64,
-    /// 目的：本次实际删除的对象数。
-    pub removed_objects: usize,
-    /// 目的：本次实际删除的字节。
-    pub removed_bytes: u64,
-    /// 目的：对象目录里不是内容指纹的杂项文件数（临时文件等）。
-    pub ignored_files: usize,
-    /// 目的：本次实际清掉的杂项文件数。
-    pub removed_ignored: usize,
-    /// 目的：本次实际删除的提交记录数。
-    pub removed_commits: usize,
-}
-
-/// 目的：提交点摘要（work_status 用）。
+/// 目的：提交点摘要。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CommitSummary {
     pub id: u64,

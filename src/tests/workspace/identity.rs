@@ -4,7 +4,6 @@
 //! 不管：呈现层菜单与提示（`src/tests/presentation/`）、共享区版本化（`work.rs`）。
 //! 联动：`src/units/business/workspace/service/ops.rs`、`docs/storage/README.md`。
 
-use crate::units::business::workbench::api::VERSIONED_POLICY;
 use crate::units::business::workspace::api::{PlaceCtx, WorkspaceSpec, WorkspaceTop};
 
 /// 目的：本族用例的环境事实——真实宿主探针 + 产品根（外部根要真目录才过规范化与可写探测）。
@@ -22,7 +21,6 @@ fn ctx_of<'a>(
 fn spec(name: Option<&str>, root: Option<std::path::PathBuf>) -> WorkspaceSpec {
     WorkspaceSpec {
         name: name.map(str::to_string),
-        policy: VERSIONED_POLICY.to_string(),
         root,
     }
 }
@@ -46,11 +44,7 @@ fn external_root_defaults_name_to_directory_and_records_locus() {
     std::fs::create_dir_all(&dir).expect("造外部根");
     let top = ws
         .layout
-        .create(
-            &spec(None, Some(dir.clone())),
-            &ctx_of(&*probe, &product),
-            &*ws.bench,
-        )
+        .create(&spec(None, Some(dir.clone())), &ctx_of(&*probe, &product))
         .expect("建工作区");
     assert_eq!(top.id, "proj", "存储键取目录名");
     assert_eq!(top.name, "proj", "默认显示名取目录名");
@@ -78,27 +72,19 @@ fn one_root_one_workspace_reuse_and_refusal() {
     let ctx = ctx_of(&*probe, &product);
     let first = ws
         .layout
-        .create(&spec(None, Some(dir.clone())), &ctx, &*ws.bench)
+        .create(&spec(None, Some(dir.clone())), &ctx)
         .expect("建工作区");
     let again = ws
         .layout
-        .ensure(
-            &spec(Some("别的显示名"), Some(dir.clone())),
-            &ctx,
-            &*ws.bench,
-        )
+        .ensure(&spec(Some("别的显示名"), Some(dir.clone())), &ctx)
         .expect("同根复用");
     assert_eq!(again.id, first.id, "同根加入已有工作区，不建第二个");
     assert_eq!(again.name, first.name, "复用不改已有显示名");
     let err = ws
         .layout
-        .create(&spec(None, Some(dir.clone())), &ctx, &*ws.bench)
+        .create(&spec(None, Some(dir.clone())), &ctx)
         .unwrap_err();
     assert!(err.contains("一个根只对应一个工作区"), "{err}");
-    let mut other = spec(None, Some(dir.clone()));
-    other.policy = crate::units::business::workbench::api::PLAIN_POLICY.to_string();
-    let err = ws.layout.ensure(&other, &ctx, &*ws.bench).unwrap_err();
-    assert!(err.contains("策略"), "策略不一致不能复用：{err}");
     let _ = std::fs::remove_dir_all(&base);
 }
 
@@ -114,7 +100,7 @@ fn moved_root_same_volume_is_recognized_by_locus() {
     let ctx = ctx_of(&*probe, &product);
     let first = ws
         .layout
-        .create(&spec(None, Some(old.clone())), &ctx, &*ws.bench)
+        .create(&spec(None, Some(old.clone())), &ctx)
         .expect("建工作区");
     std::fs::rename(&old, &new).expect("同卷改名");
     let found = ws
@@ -125,7 +111,7 @@ fn moved_root_same_volume_is_recognized_by_locus() {
     assert_eq!(found.id, first.id);
     let joined = ws
         .layout
-        .ensure(&spec(None, Some(new.clone())), &ctx, &*ws.bench)
+        .ensure(&spec(None, Some(new.clone())), &ctx)
         .expect("同根（新路径）复用");
     assert_eq!(joined.id, first.id, "复用而不是新建");
     let _ = std::fs::remove_dir_all(&base);
@@ -140,11 +126,11 @@ fn display_names_may_duplicate_while_storage_keys_stay_unique() {
     let ctx = ctx_of(&*probe, &product);
     let a = ws
         .layout
-        .create(&spec(Some("重名"), None), &ctx, &*ws.bench)
+        .create(&spec(Some("重名"), None), &ctx)
         .expect("产品内建工作区");
     let b = ws
         .layout
-        .create(&spec(Some("重名"), None), &ctx, &*ws.bench)
+        .create(&spec(Some("重名"), None), &ctx)
         .expect("重名放行");
     assert_eq!(a.name, b.name, "显示名允许重名");
     assert_eq!(a.id, "重名");
@@ -153,7 +139,7 @@ fn display_names_may_duplicate_while_storage_keys_stay_unique() {
     std::fs::create_dir_all(&dir).expect("造外部根");
     let c = ws
         .layout
-        .create(&spec(Some("取 名:一"), Some(dir.clone())), &ctx, &*ws.bench)
+        .create(&spec(Some("取 名:一"), Some(dir.clone())), &ctx)
         .expect("显示名覆盖目录名");
     assert_eq!(c.name, "取 名:一", "显示名不受目录文法约束");
     assert_eq!(c.id, "proj", "存储键仍取目录名");
@@ -172,14 +158,11 @@ fn label_and_inner_name_boundaries_are_refused() {
     for bad in ["", "a\nb"] {
         let err = ws
             .layout
-            .create(&spec(Some(bad), Some(dir.clone())), &ctx, &*ws.bench)
+            .create(&spec(Some(bad), Some(dir.clone())), &ctx)
             .unwrap_err();
         assert!(err.starts_with("工作区名"), "{err}");
     }
-    let err = ws
-        .layout
-        .create(&spec(None, None), &ctx, &*ws.bench)
-        .unwrap_err();
+    let err = ws.layout.create(&spec(None, None), &ctx).unwrap_err();
     assert!(err.contains("产品内工作区必须给名字"), "{err}");
     let _ = std::fs::remove_dir_all(&base);
 }
@@ -193,11 +176,11 @@ fn rename_changes_label_only_and_keeps_storage_key() {
     let ctx = ctx_of(&*probe, &product);
     let a = ws
         .layout
-        .create(&spec(Some("甲"), None), &ctx, &*ws.bench)
+        .create(&spec(Some("甲"), None), &ctx)
         .expect("建工作区");
     let b = ws
         .layout
-        .create(&spec(Some("乙"), None), &ctx, &*ws.bench)
+        .create(&spec(Some("乙"), None), &ctx)
         .expect("建工作区");
     let renamed = ws.layout.rename(&a.id, "乙").expect("重名放行");
     assert_eq!(renamed.id, a.id, "id 是内部存储键，改名不动它");
@@ -227,7 +210,7 @@ fn rebind_same_locus_is_seamless_without_confirm() {
     let ctx = ctx_of(&*probe, &product);
     let first = ws
         .layout
-        .create(&spec(None, Some(old.clone())), &ctx, &*ws.bench)
+        .create(&spec(None, Some(old.clone())), &ctx)
         .expect("建工作区");
     std::fs::rename(&old, &new).expect("同卷改名");
     let top = ws
@@ -262,7 +245,7 @@ fn rebind_different_place_requires_explicit_confirm() {
     let ctx = ctx_of(&*probe, &product);
     let first = ws
         .layout
-        .create(&spec(None, Some(dir1.clone())), &ctx, &*ws.bench)
+        .create(&spec(None, Some(dir1.clone())), &ctx)
         .expect("建工作区");
     let err = ws
         .layout
@@ -300,17 +283,17 @@ fn rebind_refuses_occupied_root_and_inner_workspace() {
     let ctx = ctx_of(&*probe, &product);
     let a = ws
         .layout
-        .create(&spec(None, Some(dir1.clone())), &ctx, &*ws.bench)
+        .create(&spec(None, Some(dir1.clone())), &ctx)
         .expect("建工作区");
     let _b = ws
         .layout
-        .create(&spec(None, Some(dir2.clone())), &ctx, &*ws.bench)
+        .create(&spec(None, Some(dir2.clone())), &ctx)
         .expect("建工作区");
     let err = ws.layout.rebind_root(&a.id, &dir2, &ctx, true).unwrap_err();
     assert!(err.contains("一个根只对应一个工作区"), "{err}");
     let inner = ws
         .layout
-        .create(&spec(Some("内"), None), &ctx, &*ws.bench)
+        .create(&spec(Some("内"), None), &ctx)
         .expect("产品内建工作区");
     let err = ws
         .layout
@@ -331,7 +314,6 @@ fn root_missing_marks_unreachable_external_root() {
     let top = WorkspaceTop {
         id: "w".to_string(),
         name: "w".to_string(),
-        policy: VERSIONED_POLICY.to_string(),
         root: Some(ext.clone()),
         root_locus: None,
         created_at: 0,
@@ -343,7 +325,6 @@ fn root_missing_marks_unreachable_external_root() {
     let inner = WorkspaceTop {
         id: "i".to_string(),
         name: "i".to_string(),
-        policy: VERSIONED_POLICY.to_string(),
         root: None,
         root_locus: None,
         created_at: 0,
@@ -368,7 +349,6 @@ fn shared_root_addresses_external_root_and_reports_missing() {
     let top = WorkspaceTop {
         id: "proj".to_string(),
         name: "proj".to_string(),
-        policy: VERSIONED_POLICY.to_string(),
         root: Some(dir.clone()),
         root_locus: None,
         created_at: 0,
@@ -387,7 +367,6 @@ fn shared_root_addresses_external_root_and_reports_missing() {
     let inner = WorkspaceTop {
         id: "inner".to_string(),
         name: "inner".to_string(),
-        policy: VERSIONED_POLICY.to_string(),
         root: None,
         root_locus: None,
         created_at: 0,

@@ -229,7 +229,7 @@ pub(crate) fn work(name: &str, kind: &str, modules: &[&str]) -> WorkSpec {
     WorkSpec {
         context_docs: None,
         freshness: None,
-        bench: None,
+        worktree: true,
         name: name.to_string(),
         kind: kind.to_string(),
         agents,

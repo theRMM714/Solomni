@@ -11,7 +11,7 @@
 
 | 东西 | 定义在 | 形态 |
 | --- | --- | --- |
-| 单元接口 | **各单元自己的 `api.rs`** | `Faces` 的字段：`WorkOps` 在 `src/units/business/work/api.rs`（工作用例与核心推荐）、`TurnOps` 在 `src/units/business/turn/turn/api.rs`（回合推进）、`RuntimeOps` / `ActionOps` / `LogOps` 在 `src/units/business/runtime/api.rs`（启用 / 改需求 / 回档 / 停止、动作目录与分发、埋点门面），`RegistryOps` 在 `src/units/business/catalog/registry/api.rs`，`HistoryOps` 在 `src/units/business/turn_state/api.rs`，`ModulesOps` 在 `src/units/business/catalog/modules/api.rs`，`ResidentOps` / `SecretOps` / `Provision` 各在 `src/units/<单元>/api.rs`。**入站面只出自己的用例，别处单元的形状一律从定义它的 `api` 直接 import**（`runtime/api.rs` 只转出内核词汇 `i18n` / `Note` / `Severity`）；**全 `&self`、可替换成假实现**；实现都是 `src/units/business/runtime/service/contracts.rs` 里 `Handle` 的队列代理（`impl` 在核心线程上执行）|
+| 单元接口 | **各单元自己的 `api.rs`** | `Faces` 的字段：`WorkOps` 在 `src/units/business/work/api.rs`（工作用例与核心推荐）、`TurnOps` 在 `src/units/business/turn/turn/api.rs`（回合推进）、`RuntimeOps` / `ActionOps` / `LogOps` 在 `src/units/business/runtime/api.rs`（启用 / 改需求 / 中断 / 停止、动作目录与分发、埋点门面），`RegistryOps` 在 `src/units/business/catalog/registry/api.rs`，`HistoryOps` 在 `src/units/business/turn_state/api.rs`，`ModulesOps` 在 `src/units/business/catalog/modules/api.rs`，`ResidentOps` / `SecretOps` / `Provision` 各在 `src/units/<单元>/api.rs`。**入站面只出自己的用例，别处单元的形状一律从定义它的 `api` 直接 import**（`runtime/api.rs` 只转出内核词汇 `i18n` / `Note` / `Severity`）；**全 `&self`、可替换成假实现**；实现都是 `src/units/business/runtime/service/contracts.rs` 里 `Handle` 的队列代理（`impl` 在核心线程上执行）|
 | 事件台 | `src/units/business/turn/turn/api.rs` | `EventBus`：核心独占生产，任意数量的消费者按序号增量取 |
 
 规则：
@@ -23,11 +23,11 @@
   参数按动作表（`systools/tools.yaml`）校验 → 只服务人的命令面（`HUMAN_ACTIONS`）→ 执行 → 审计，各只有一处。
   模型侧经 `ToolHandler` 走**同一份声明与同一处授权**——两个适配器，两种呈现，事实同源。
 - **事件**：生成过程中的短暂事件与最终事件都进事件台；Web 长轮询按 `since` 取，客户端按 `seq` 增量取。
-- **回档是事件台的一等事实**：留档 / 删除 / 恢复成功后，核心为受影响的
-  每个会话各推一条瞬时 `rewound`（携带回档后的**活动视图**），并在事件台记录该会话的**重置水印**；
-  `GET /api/history/{name}` 的 `live` 只取水印之后的批次。前端收到 `rewound` 时清空并按 `events` 重建——
-  刷新/多端因此不会把回档前的旧事实当成实时尾巴再拼回来。
-- **回档类按键按能力位渲染**：`SessionView.capabilities` 是这条会话的工作台策略声明（`versioned` 给 `versions`，`plain` 给空）；没有 `versions` 就**不渲染**回档 / 留档 / 恢复按键（不是灰着），前端不按有没有存档推断（`src/presentation/web/assets/app/features/transcript/parts.js` 的 `canRewind`）。
+- **重置快照是事件台的一等事实**：改需求 / fork 成功后，核心为受影响的
+  会话各推一条瞬时 `snapshot`（携带重置后的**活动视图**），并在事件台记录该会话的**重置水印**；
+  `GET /api/history/{name}` 的 `live` 只取水印之后的批次。前端收到 `snapshot` 时清空并按 `events` 重建——
+  刷新/多端因此不会把重置前的旧事实当成实时尾巴再拼回来。
+- **fork 按键在转录行渲染**：转录最终行带「从此消息 fork」按钮，调用 user-only `fork_session`；只对当前锚点行可完成。
 - **事件按会话分开**：一条会话在自己那一回合里产生的东西进**它自己的事件流**（`sid` 就是那条流）——
   流式增量、核实行、**定稿的转录行**、运行态都是。主会话只拿"谁说了什么"的投影；
   子会话拿完整的一份（含定稿行）。客户端打开哪个标签页读哪条流，不靠"从别人的流里猜自己"。
@@ -47,7 +47,7 @@
   **取出来**交给工作线程独占（核心表里留"生成中"这一态，读接口照常列出它），跑完再**交回**核心
   重新插入并落盘。于是生成期间读接口（历史 / 状态）与其它会话的命令都照常返回，
   而**所有状态变更仍只发生在核心线程上**（工作线程只跑生成，不碰核心状态）。
-  取出的窗口内，改配置 / 回档 / 删除一律如实拒绝（文案见 `Core::running_refusal`）。
+  取出的窗口内，改配置 / 删除一律如实拒绝（文案见 `Core::running_refusal`）。
   线程崩溃时只解除"生成中"：转录在盘上，下次访问按它重建，绝不把会话卡死。
   协作的长步骤（开始讨论 / 回答 / 继续）走同一条路，且事件**边产边送**事件台——用户能看着讨论
   一轮轮推进，而不是等整段结束才一次性出现。
@@ -102,7 +102,7 @@
 
 **历史与实时只有一条流（客户端不合并两个来源）**：`GET /api/history/{name}` 一次给全——
 盘上转录 `events` + 事件台上**它之外**的尾巴 `live` + 合流时的头部序号 `head`。
-回档过的会话从**最近一次 `rewound` 之后**取尾巴（重置水印）；水印之前的批次已被盘上转录取代。
+重置快照后的会话从**最近一次 `snapshot` 之后**取尾巴（重置水印）；水印之前的批次已被盘上转录取代。
 判据是**结构化相等**（两边的 JSON 出自同一套序列化器，就是同一个值），**不是按行 id 猜**：
 `node_started`/`report` 与瞬时提示本来就没有 id；内容类系统提示已经是 `transcript` 里的 `notice` 行。
 按 id 去重正是"刷新后整段重复"的来源。
@@ -128,7 +128,7 @@
 | GET | `/` | 静态资源 | — | `index.html` | 200 |
 | GET | `/assets/{*path}` | 静态资源 | — | 编译期嵌入表里的文件 | 200, 404 |
 | GET | `/api/events` | 事件台（`EventBus`） | 查询 `sid` / `since` | `{lines:[{seq,sid,events}],head,oldest}` | 200 |
-| GET | `/api/state` | `ModulesOps::roster / module_enabled / service_enabled` + `WorkOps::session_views` + `RegistryOps` + `HistoryOps::list` | — | `{modules,services,rejected,fence,providers,models,core,agents,settings,vault,admission,session_types,bench_policies,sessions,history}`（`vault` 是 `unlocked` / `locked`）（`session_types` 是会话类型表给界面看的那份 `{kind,name,hint,flows,roster,needs_task,min_agents,agent_visible}`（`agent_visible` = agent 能不能经 `create_session` 建它；人的向导不看它）：向导与侧栏的名字都查它，前端不复制类型知识；`bench_policies` 是工作台表 `{default,policies:[{id,name,hint,needs_fence}]}`（新建向导的工作台单选组与配置页同源，`default` 是登记表里第一个带围栏要求的策略；执行环境可用性由 `/api/tiers` 按工作区策略判定，前端不再按 `needs_fence` 自滤）；`sessions[].kind` 是类型 id、`sessions[].flows` 有没有流程、`sessions[].auto` 是不是代理式（决定权整块交给核心）；`modules[].runtimes` 是模块声明的运行能力，创建向导据此预判虚拟根够不够；`modules[].version` 是模块自己的版本、`modules[].system` 是给 agent 的说明（模块页直接显示），`modules[].enabled` 与 `modules[].services[].enabled` 是**有效启停**；`services` 是常驻服务的**运行态** `{module,name,adapter,state,reason,operations}`；`sessions[].pending` 是**当前那张裁决卡**的快照，与推的 `decision_card` 同一份；`sessions[].context` 是最近一次模型调用的上下文用量，只对 `Session::Single`（single / proxy / agent 子会话）存在；`sessions[].usage_totals` 是 meta 里累计的模型花费（calls / prompt / completion / cache_read / cache_creation，全零 = 还没落过精确调用）；`sessions[].context_freshness` 与 `freshness_keep_percent` 取工作根 meta（过期占位符开关与保底百分比），`freshness_stats` 是最近一次发送视图的替换统计（只对在内存里的会话有）；`sessions[].context_docs` 是工作根 meta 的约定文档名单（相对路径数组，顺序即注入顺序，空 = 不跟踪），编辑走动作 `set_context_docs`；`sessions[].shell` 是最近一次 shell 的运行状态（读工具行的结构化事实 `tool.shell`，不解析回执正文），没跑过就是 null；`i18n` 是回执说明的界面词表 `{lang,available,messages}`——语言按设置协商，`messages` 是稳定码到模板源文本的映射，前端只做 `{ $arg }` 替换；`admission` 是本机并发准入快照 `{outbound,processes,loopback,recent}`，每闸给 `{resource,active,queued,peak,refused}`，`recent` 是最近 64 条拒绝事件） | 200, 400 |
+| GET | `/api/state` | `ModulesOps::roster / module_enabled / service_enabled` + `WorkOps::session_views` + `RegistryOps` + `HistoryOps::list` | — | `{modules,services,rejected,fence,providers,models,core,agents,settings,vault,admission,session_types,sessions,history}`（`vault` 是 `unlocked` / `locked`）（`session_types` 是会话类型表给界面看的那份 `{kind,name,hint,flows,roster,needs_task,min_agents,agent_visible}`（`agent_visible` = agent 能不能经 `create_session` 建它；人的向导不看它）：向导与侧栏的名字都查它，前端不复制类型知识；`sessions[].worktree` 表示这条会话是否使用独立工作树（新建向导按它选择，创建后只读），`/api/tiers` 按 `workspace` 与 `worktree` 判执行环境可用性；`sessions[].kind` 是类型 id、`sessions[].flows` 有没有流程、`sessions[].auto` 是不是代理式（决定权整块交给核心）；`modules[].runtimes` 是模块声明的运行能力，创建向导据此预判虚拟根够不够；`modules[].version` 是模块自己的版本、`modules[].system` 是给 agent 的说明（模块页直接显示），`modules[].enabled` 与 `modules[].services[].enabled` 是**有效启停**；`services` 是常驻服务的**运行态** `{module,name,adapter,state,reason,operations}`；`sessions[].pending` 是**当前那张裁决卡**的快照，与推的 `decision_card` 同一份；`sessions[].context` 是最近一次模型调用的上下文用量，只对 `Session::Single`（single / proxy / agent 子会话）存在；`sessions[].usage_totals` 是 meta 里累计的模型花费（calls / prompt / completion / cache_read / cache_creation，全零 = 还没落过精确调用）；`sessions[].context_freshness` 与 `freshness_keep_percent` 取工作根 meta（过期占位符开关与保底百分比），`freshness_stats` 是最近一次发送视图的替换统计（只对在内存里的会话有）；`sessions[].context_docs` 是工作根 meta 的约定文档名单（相对路径数组，顺序即注入顺序，空 = 不跟踪），编辑走动作 `set_context_docs`；`sessions[].shell` 是最近一次 shell 的运行状态（读工具行的结构化事实 `tool.shell`，不解析回执正文），没跑过就是 null；`i18n` 是回执说明的界面词表 `{lang,available,messages}`——语言按设置协商，`messages` 是稳定码到模板源文本的映射，前端只做 `{ $arg }` 替换；`admission` 是本机并发准入快照 `{outbound,processes,loopback,recent}`，每闸给 `{resource,active,queued,peak,refused}`，`recent` 是最近 64 条拒绝事件） | 200, 400 |
 | GET | `/api/modules/{id}/config` | `ModulesOps::config_values + SecretOps::declared` | — | `{module,version,groups,values,secrets,vault}`（声明含分组 / 字段类型 / 条件显示；`values` 是非秘密有效值；`secrets` 每项给 `configured` / `label` / `desc`，秘密值永不回显；`vault` 是 `unlocked` / `locked`） | 200, 400 |
 | GET | `/api/actions` | `ActionOps::catalog` | 查询 `sid` | `{actions:[{id,desc,params,available,reason}]}` | 200, 400 |
 | POST | `/api/actions/{id}` | `ActionOps::act` | `{…按动作声明}` | `{head}` / `{events}`（重放快照） / `{ok,…}` | 200, 400 |
@@ -141,7 +141,7 @@
 | GET | `/api/history` | `HistoryOps::list` | — | `{sessions}` | 200, 400 |
 | GET | `/api/history/{name}` | `HistoryOps::open` | — | `{meta,events,live,head,shell}`（`shell` 从转录派生：回放/重建后的状态栏快照；读工具行的结构化事实 `tool.shell`，不解析回执正文） | 200, 404 |
 | POST | `/api/history/{name}/delete` | `HistoryOps::delete` | — | `{ok}` | 200, 400 |
-| GET | `/api/tiers` | `WorkOps::sandbox_choices` | `?workspace=<id>`（可选） | `{tiers:{default,policies:[{decl:{id,name,hint,params,choices},needs:[{id,label,met,detail,fix}],available,refusal,fixable}],guests,capabilities}}`（`?workspace=<id>` 时按该工作区的根与工作台策略判可用性：`sandbox_choices(root, bench)` 把机器就绪 × 外部根 × 围栏需求匹配收敛到后端一处，每条自带可用性、逐项前置与能不能补；呈现层照抄、不在前端复算匹配，不写死策略名） | 200, 400 |
+| GET | `/api/tiers` | `WorkOps::sandbox_choices` | `?workspace=<id>`、`?worktree=1`（可选） | `{tiers:{default,policies:[{decl:{id,name,hint,params,choices},needs:[{id,label,met,detail,fix}],available,refusal,fixable}],guests,capabilities}}`（`?workspace=<id>` 时按该工作区的根判可用性；`?worktree=1` 时按独立工作树的围栏需求判：`sandbox_choices(root, worktree)` 把机器就绪 × 外部根 × 围栏需求匹配收敛到后端一处，每条自带可用性、逐项前置与能不能补；呈现层照抄、不在前端复算匹配，不写死策略名） | 200, 400 |
 | GET | `/api/processes` | `Provision::processes` | — | `{procs:[{pid,alive,purpose,owner,since,orphanRisk,guardNote}]}` | 200, 400 |
 | GET | `/api/setup/status` | `Provision::status + job` | 查询 `since` / `wait` | `{deps:[{id,guest,present,install,probe,source,url,size_mb,note}],job:{running,seq,lines,error},missing,pending:[id]}` | 200, 400 |
 | GET | `/api/setup/plan` | `WorkOps::fix_plan` | 查询 `policy` | `{steps:[{id,label,url,size_mb,note}]}`（不缺 = 空表） | 200, 400 |
@@ -152,4 +152,3 @@
 | POST | `/api/storage/clean` | `Storage::clean` | `{kind,id?,module?,confirm:bool}` | `{ok,result}`（report 或 started 作业） | 200, 400 |
 | POST | `/api/suggest-models` | `WorkOps::suggest_models` | `{task,kind}` | `{ok,agents}` | 200, 400 |
 <!-- ROUTES:END -->
-

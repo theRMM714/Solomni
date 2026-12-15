@@ -17,77 +17,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 #[test]
-fn delete_past_an_archive_reports_the_casualties_and_needs_a_confirm() {
-    use crate::units::business::lifecycle::api::RewindTarget;
-    let mut member = std::collections::BTreeMap::new();
-    member.insert(
-        "a".to_string(),
-        vec![
-            "第一句".to_string(),
-            "第二句".to_string(),
-            "第三句".to_string(),
-        ],
-    );
-    let handle = crate::units::business::runtime::api::Handle::spawn(
-        super::super::doubles::core_with_gateway(
-            vec![module_of("a")],
-            super::super::doubles::ScriptGateway::new(member, vec![]),
-        ),
-    )
-    .expect("起核心线程");
-    let faces = crate::presentation::faces::Faces::from_handle(&handle);
-    let mut st = faces.registry.settings().expect("读设置");
-    st.compact_at_percent = 0;
-    st.sandbox.machine.windows.write_acl = true;
-    faces.registry.set_settings(st).expect("写设置");
-    let sid = faces
-        .work
-        .create_work(single_work("w", &["a"]))
-        .expect("建会话")
-        .0
-        .sid;
-    faces
-        .turn
-        .say(
-            &sid,
-            "先说一句",
-            crate::units::business::turn::turn::api::Output::Final,
-        )
-        .expect("第一轮");
-    faces
-        .runtime
-        .rewind(&sid, RewindTarget::Archive(1))
-        .expect("留档一次");
-    faces
-        .turn
-        .say(
-            &sid,
-            "留档之后再说",
-            crate::units::business::turn::turn::api::Output::Final,
-        )
-        .expect("第二轮");
-
-    let err = faces
-        .runtime
-        .rewind(&sid, RewindTarget::Delete(1))
-        .expect_err("删除点之后的留档要先确认");
-    assert!(err.contains("作废后不可恢复"), "{err}");
-    assert!(err.contains("1 个留档"), "{err}");
-
-    handle
-        .rewind_with_reset(&sid, RewindTarget::Delete(1), true)
-        .expect("确认后删除");
-    faces
-        .turn
-        .say(
-            &sid,
-            "删完继续",
-            crate::units::business::turn::turn::api::Output::Final,
-        )
-        .expect("删除后还能继续");
-}
-
-#[test]
 fn provider_usage_is_exposed_in_session_view_and_persisted() {
     use crate::units::business::llm::api::TokenUsage;
     let mut member = std::collections::BTreeMap::new();
@@ -171,92 +100,6 @@ fn provider_usage_is_exposed_in_session_view_and_persisted() {
 }
 
 #[test]
-fn restore_work_commit_is_non_destructive_and_records_a_notice() {
-    let handle = spawn(vec![module_of("a")], Vec::new());
-    let faces = Faces::from_handle(&handle);
-    let sid = faces
-        .work
-        .create_work(single_work("w-restore", &["a"]))
-        .expect("建会话")
-        .0
-        .sid;
-    assert!(
-        faces
-            .work
-            .upload(&sid, "a.txt", b"one", false)
-            .expect("投喂一")
-    );
-    assert!(
-        faces
-            .work
-            .upload(&sid, "a.txt", b"two", true)
-            .expect("投喂二")
-    );
-    let log = faces.work.work_log(&sid, 10, None).expect("提交历史");
-    let head = log.head.as_ref().expect("有 head").id;
-    let older = log
-        .commits
-        .iter()
-        .map(|c| c.id)
-        .find(|id| *id != head)
-        .expect("有更早的提交");
-
-    // 陈旧 expect_head：拒绝并说清当前 head。
-    let err = faces
-        .actions
-        .act(ActionCall {
-            id: "restore_work_commit".to_string(),
-            args: serde_json::json!({ "session_id": sid, "commit": older, "expect_head": 0 }),
-            caller: Caller::User,
-            out: Output::Final,
-        })
-        .unwrap_err();
-    assert!(err.contains("已经变化"), "{}", err);
-
-    // 正确 expect_head：回滚，目标之后的提交仍保留。
-    let done = faces
-        .actions
-        .act(ActionCall {
-            id: "restore_work_commit".to_string(),
-            args: serde_json::json!({ "session_id": sid, "commit": older, "expect_head": head }),
-            caller: Caller::User,
-            out: Output::Final,
-        })
-        .expect("回滚");
-    assert!(matches!(done, Acted::Done(_)), "回滚是同步完成动作");
-    let back = faces.work.work_log(&sid, 10, None).expect("回滚后的历史");
-    assert_eq!(back.head.as_ref().map(|h| h.id), Some(older));
-    assert_eq!(
-        back.commits.iter().map(|c| c.id).collect::<Vec<_>>(),
-        vec![head, older],
-        "非破坏性：目标之后的提交仍在"
-    );
-    assert_eq!(
-        back.commits.iter().map(|c| c.on_head).collect::<Vec<_>>(),
-        vec![false, true],
-        "旧 head 标成已离开当前线"
-    );
-
-    // 落一条 notice 行（有 id、可回放），内容点名 from/to 与"仍保留"。
-    let (_, events) = faces.history.open(&sid).expect("读流水");
-    let notice = events
-        .iter()
-        .filter(|e| e.get("type").and_then(|t| t.as_str()) == Some("transcript"))
-        .filter_map(|e| e.get("lines").and_then(|l| l.as_array()))
-        .flatten()
-        .find(|l| {
-            l.get("kind").and_then(|k| k.as_str()) == Some("notice")
-                && l.get("line")
-                    .and_then(|s| s.as_str())
-                    .is_some_and(|s| s.contains("工作区回滚"))
-        })
-        .expect("回滚要留可回放的 notice 行");
-    let text = notice.get("line").and_then(|s| s.as_str()).unwrap_or("");
-    assert!(text.contains(&format!("提交 #{}", older)), "{}", text);
-    assert!(text.contains("仍保留"), "{}", text);
-}
-
-#[test]
 fn unique_work_name_falls_back_and_appends_a_suffix() {
     use crate::units::business::agentloop::api::unique_work_name;
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
@@ -298,7 +141,7 @@ fn single_mode_merges_multiple_agents_into_one_transient() {
         .create_work(WorkSpec {
             context_docs: None,
             freshness: None,
-            bench: None,
+            worktree: true,
             name: "组合".to_string(),
             kind: SINGLE.to_string(),
             agents: picked,
@@ -640,13 +483,12 @@ fn create_session_and_config_carry_chara_as_a_snapshot() {
 /// 为什么：多会话共用一个工作区时，删除一个会话不能回收别人用的授权；回收的单位是工作区。
 #[test]
 fn create_workspace_action_lands_one_place_and_sessions_join_it() {
-    use crate::units::business::workbench::api::VERSIONED_POLICY;
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     let done = faces
         .actions
         .act(ActionCall {
             id: "create_workspace".to_string(),
-            args: serde_json::json!({ "name": "ws-one", "policy": VERSIONED_POLICY }),
+            args: serde_json::json!({ "name": "ws-one" }),
             caller: Caller::User,
             out: Output::Final,
         })
@@ -656,7 +498,6 @@ fn create_workspace_action_lands_one_place_and_sessions_join_it() {
     };
     assert_eq!(v["id"], "ws-one");
     assert_eq!(v["name"], "ws-one");
-    assert_eq!(v["policy"], VERSIONED_POLICY);
     assert_eq!(
         v["trees"].as_array().map(|t| t.len()),
         Some(0),
@@ -742,7 +583,8 @@ fn quick_start_with_root_names_workspace_after_directory_and_reuses_it() {
                     "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
                     "sandbox": {"policy": "none", "acknowledge": true},
                     "root": root,
-                    "confirm": true
+                    "confirm": true,
+                    "worktree": false
                 }),
                 caller: Caller::User,
                 out: Output::Final,
@@ -801,6 +643,7 @@ fn rename_and_rebind_workspace_actions_keep_session_bindings() {
             "kind": "single",
             "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
             "sandbox": {"policy": "none", "acknowledge": true},
+            "worktree": false,
             "root": old.to_string_lossy(),
             "confirm": true
         }),
@@ -880,13 +723,12 @@ fn rename_and_rebind_workspace_actions_keep_session_bindings() {
 /// 为什么：回收的单位是工作区——删一个会话不能动别人共用的授权，删工作区才是「这块地不要了」。
 #[test]
 fn delete_workspace_takes_its_trees_and_sessions_with_it() {
-    use crate::units::business::workbench::api::VERSIONED_POLICY;
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     faces
         .actions
         .act(ActionCall {
             id: "create_workspace".to_string(),
-            args: serde_json::json!({ "name": "ws-del", "policy": VERSIONED_POLICY }),
+            args: serde_json::json!({ "name": "ws-del" }),
             caller: Caller::User,
             out: Output::Final,
         })
@@ -953,13 +795,12 @@ fn delete_workspace_takes_its_trees_and_sessions_with_it() {
 /// 目的：删掉最后一棵会话树不回收工作区——空工作区留在清单里；删除工作区只走显式动作。
 #[test]
 fn deleting_the_last_session_keeps_the_workspace() {
-    use crate::units::business::workbench::api::VERSIONED_POLICY;
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     faces
         .actions
         .act(ActionCall {
             id: "create_workspace".to_string(),
-            args: serde_json::json!({ "name": "ws-keep", "policy": VERSIONED_POLICY }),
+            args: serde_json::json!({ "name": "ws-keep" }),
             caller: Caller::User,
             out: Output::Final,
         })
@@ -1006,7 +847,6 @@ fn deleting_the_last_session_keeps_the_workspace() {
 /// 目的：绑定外部根必须先拿到用户的显式信任确认（confirm=true）：没有确认一律拒绝，带确认才落工作区。
 #[test]
 fn binding_an_external_root_needs_a_trust_confirmation() {
-    use crate::units::business::workbench::api::VERSIONED_POLICY;
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     // 判据发生在解析根之前：不存在的根也会先被信任门拒绝，这里只验"没确认就不许绑"。
     let root = "unregistered-external-root";
@@ -1017,7 +857,6 @@ fn binding_an_external_root_needs_a_trust_confirmation() {
             id: "create_workspace".to_string(),
             args: serde_json::json!({
                 "name": "ws-trust",
-                "policy": VERSIONED_POLICY,
                 "root": root
             }),
             caller: Caller::User,
@@ -1044,59 +883,6 @@ fn binding_an_external_root_needs_a_trust_confirmation() {
     assert!(err.contains("显式确认"), "{err}");
 
     // 带确认的正面路径由 quick_start_with_root_names_workspace_after_directory_and_reuses_it 覆盖。
-}
-
-/// 目的：plain（不版本化）工作区的 work 系列一律拒绝：提交历史、回滚都不成立，且不接受"空历史"这种假回执。
-#[test]
-fn plain_workspace_has_no_work_history() {
-    use crate::units::business::workbench::api::PLAIN_POLICY;
-    let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
-    faces
-        .actions
-        .act(ActionCall {
-            id: "create_workspace".to_string(),
-            args: serde_json::json!({ "name": "ws-plain", "policy": PLAIN_POLICY }),
-            caller: Caller::User,
-            out: Output::Final,
-        })
-        .expect("建 plain 工作区");
-    faces
-        .actions
-        .act(ActionCall {
-            id: "create_session".to_string(),
-            args: serde_json::json!({
-                "name": "p-one",
-                "kind": "single",
-                "agents": [{ "name": "甲", "transient": true, "modules": ["a"] }],
-                "sandbox": {"policy": "none", "acknowledge": true},
-                "workspace": "ws-plain"
-            }),
-            caller: Caller::User,
-            out: Output::Final,
-        })
-        .expect("在 plain 工作区里开会话");
-
-    let err = faces
-        .work
-        .work_log("p-one", 10, None)
-        .expect_err("plain 没有提交历史");
-    assert!(err.contains("没有版本库"), "{err}");
-    assert!(err.contains(PLAIN_POLICY), "{err}");
-
-    let err = faces
-        .actions
-        .act(ActionCall {
-            id: "restore_work_commit".to_string(),
-            args: serde_json::json!({
-                "session_id": "p-one",
-                "commit": 1,
-                "expect_head": 0
-            }),
-            caller: Caller::User,
-            out: Output::Final,
-        })
-        .expect_err("plain 不能回滚共享区");
-    assert!(err.contains("没有版本库"), "{err}");
 }
 
 #[test]
@@ -1206,6 +992,7 @@ fn set_permission_profile_requires_a_policy_that_can_reach_the_network() {
     let handle = spawn(vec![module_of("a")], Vec::new());
     let faces = Faces::from_handle(&handle);
     let mut spec = single_work("w-guard", &["a"]);
+    spec.worktree = false;
     spec.sandbox = crate::units::business::sandbox::api::SandboxDecl {
         policy: crate::units::business::sandbox::api::NONE_POLICY.to_string(),
         pins: Default::default(),
@@ -1627,4 +1414,197 @@ fn set_context_docs_action_replaces_the_list_wholesale() {
             out: Output::Final,
         })
         .expect_err("缺 docs 要拒绝，不能当成空名单");
+}
+
+/// 目的：一轮单 agent 生成完成后，runtime 自动为顶层独立工作树会话记下消息锚点。
+#[test]
+fn generation_completion_records_a_message_anchor() {
+    let mut member = std::collections::BTreeMap::new();
+    member.insert(
+        "a".to_string(),
+        vec!["{\"type\":\"say\",\"text\":\"完成\"}".to_string()],
+    );
+    let gateway = super::super::doubles::ScriptGateway::new(member, vec![]);
+    let handle = crate::units::business::runtime::api::Handle::spawn(
+        super::super::doubles::core_with_gateway(vec![module_of("a")], gateway),
+    )
+    .expect("起核心线程");
+    let faces = Faces::from_handle(&handle);
+    let sid = faces
+        .work
+        .create_work(single_work("w-anchor", &["a"]))
+        .expect("建会话")
+        .0
+        .sid;
+    faces.turn.say(&sid, "做一下", Output::Final).expect("一轮");
+    let ids: Vec<u64> = {
+        let (_, events) = faces.history.open(&sid).expect("源转录");
+        crate::units::business::transcript::api::Content::of_events(&events)
+            .lines()
+            .map(|line| line.id)
+            .collect()
+    };
+    assert!(!ids.is_empty());
+    let anchor = ids
+        .iter()
+        .find_map(|line| faces.work.work_anchor_at(&sid, *line).expect("查锚点"))
+        .expect("生成完成后应有消息锚点");
+    for line in &ids {
+        assert_eq!(
+            faces.work.work_anchor_at(&sid, *line).expect("查锚点"),
+            Some(anchor),
+            "本轮每条消息行都应有锚点"
+        );
+    }
+    let detail = faces.work.work_commit_view(&sid, anchor).expect("锚点提交");
+    assert_eq!(detail.message, "消息锚点");
+    assert_eq!(faces.work.work_anchor_at(&sid, 99).expect("查空锚点"), None);
+}
+
+/// 目的：fork_session 从消息锚点复制转录前缀，并为新会话建独立工作树会话。
+#[test]
+fn fork_session_copies_message_prefix_and_creates_new_session() {
+    let mut member = std::collections::BTreeMap::new();
+    member.insert(
+        "a".to_string(),
+        vec!["{\"type\":\"say\",\"text\":\"完成\"}".to_string()],
+    );
+    let gateway = super::super::doubles::ScriptGateway::new(member, vec![]);
+    let handle = crate::units::business::runtime::api::Handle::spawn(
+        super::super::doubles::core_with_gateway(vec![module_of("a")], gateway),
+    )
+    .expect("起核心线程");
+    let faces = Faces::from_handle(&handle);
+    let sid = faces
+        .work
+        .create_work(single_work("w-fork-src", &["a"]))
+        .expect("建源会话")
+        .0
+        .sid;
+    faces.turn.say(&sid, "做一下", Output::Final).expect("一轮");
+    let anchor_line = (0..=8u64)
+        .find_map(|line| faces.work.work_anchor_at(&sid, line).expect("查锚点"))
+        .expect("生成完成后应有消息锚点");
+    let source_ids: Vec<u64> = {
+        let (_, events) = faces.history.open(&sid).expect("源转录");
+        crate::units::business::transcript::api::Content::of_events(&events)
+            .lines()
+            .filter(|line| line.id <= anchor_line)
+            .map(|line| line.id)
+            .collect()
+    };
+    let done = faces
+        .actions
+        .act(ActionCall {
+            id: "fork_session".to_string(),
+            args: serde_json::json!({
+                "session_id": sid,
+                "line": anchor_line,
+                "name": "w-fork-dst"
+            }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect("fork");
+    let Acted::Done(view) = done else {
+        panic!("fork_session 应同步返回新会话");
+    };
+    let new_sid = view
+        .get("sid")
+        .and_then(|v| v.as_str())
+        .expect("新会话 id")
+        .to_string();
+    assert_ne!(new_sid, sid);
+    let new_ids: Vec<u64> = {
+        let (_, events) = faces.history.open(&new_sid).expect("新转录");
+        crate::units::business::transcript::api::Content::of_events(&events)
+            .lines()
+            .map(|line| line.id)
+            .collect()
+    };
+    assert_eq!(new_ids, source_ids, "新会话只复制到锚点行");
+    let still_source: Vec<u64> = {
+        let (_, events) = faces.history.open(&sid).expect("源转录仍在");
+        crate::units::business::transcript::api::Content::of_events(&events)
+            .lines()
+            .map(|line| line.id)
+            .collect()
+    };
+    assert!(
+        still_source.len() >= new_ids.len(),
+        "原会话转录不被 fork 改动"
+    );
+    let views = faces
+        .work
+        .session_views(&faces.history.list().expect("列表"))
+        .expect("视图");
+    assert!(
+        views.iter().any(|v| v.sid == new_sid && v.worktree),
+        "fork 会继承独立工作树开关"
+    );
+}
+
+/// 目的：没有独立工作树的会话 fork 只复制消息前缀与会话状态，不带文件快照。
+#[test]
+fn fork_session_without_worktree_copies_only_message_prefix() {
+    let mut member = std::collections::BTreeMap::new();
+    member.insert(
+        "a".to_string(),
+        vec!["{\"type\":\"say\",\"text\":\"完成\"}".to_string()],
+    );
+    let gateway = super::super::doubles::ScriptGateway::new(member, vec![]);
+    let handle = crate::units::business::runtime::api::Handle::spawn(
+        super::super::doubles::core_with_gateway(vec![module_of("a")], gateway),
+    )
+    .expect("起核心线程");
+    let faces = Faces::from_handle(&handle);
+    let mut spec = single_work("w-fork-plain-src", &["a"]);
+    spec.worktree = false;
+    let sid = faces.work.create_work(spec).expect("建源会话").0.sid;
+    faces.turn.say(&sid, "做一下", Output::Final).expect("一轮");
+    let source_ids: Vec<u64> = {
+        let (_, events) = faces.history.open(&sid).expect("源转录");
+        crate::units::business::transcript::api::Content::of_events(&events)
+            .lines()
+            .map(|line| line.id)
+            .collect()
+    };
+    let line = *source_ids.last().expect("应有转录行");
+    let done = faces
+        .actions
+        .act(ActionCall {
+            id: "fork_session".to_string(),
+            args: serde_json::json!({
+                "session_id": sid,
+                "line": line,
+                "name": "w-fork-plain-dst"
+            }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect("fork");
+    let Acted::Done(view) = done else {
+        panic!("fork_session 应同步返回新会话");
+    };
+    let new_sid = view
+        .get("sid")
+        .and_then(|v| v.as_str())
+        .expect("新会话 id")
+        .to_string();
+    let new_ids: Vec<u64> = {
+        let (_, events) = faces.history.open(&new_sid).expect("新转录");
+        crate::units::business::transcript::api::Content::of_events(&events)
+            .lines()
+            .map(|line| line.id)
+            .collect()
+    };
+    assert_eq!(new_ids, source_ids);
+    let views = faces
+        .work
+        .session_views(&faces.history.list().expect("列表"))
+        .expect("视图");
+    assert!(
+        views.iter().any(|v| v.sid == new_sid && !v.worktree),
+        "无工作树会话 fork 后仍是无工作树"
+    );
 }

@@ -8,19 +8,15 @@ use super::super::prelude::*;
 use crate::units::business::session_model::api::SINGLE;
 #[test]
 pub(crate) fn patch_channel_writes_files_without_json_escaping() {
-    // 自由格式：信封之后原样跟补丁文本（含中文与换行，完全不转义）；一次两块、落在两个文件。
+    // 自由格式：信封之后原样跟补丁文本（含中文与换行，完全不转义）；一次两块、落在两个新文件。
     let old = s(&["default", "trees", "w", "m0", "note.txt"]);
     let new = s(&["default", "trees", "w", "m0", "out.md"]);
     let body = format!(
-        "*** Update File: {}\n*** SEARCH\n旧的第一行\n*** REPLACE\n新的第一行\n*** End File\n*** Add File: {}\n第一行\n第二行「带引号也没事」\n*** End File\n先改这两处。",
+        "*** Add File: {}\n第一行\n第二行\n*** End File\n*** Add File: {}\n第一行\n第二行「带引号也没事」\n*** End File\n先改这两处。",
         old, new
     );
     let raw = format!("{{\"type\":\"tool\",\"name\":\"patch\"}}\n{}", body);
     let io = Arc::new(InMemorySysIo::new());
-    io.seed(
-        &["default", "trees", "w", "m0", "note.txt"],
-        "旧的第一行\n第二行\n",
-    );
     let mut member = BTreeMap::new();
     member.insert(
         "m0".to_string(),
@@ -63,8 +59,8 @@ pub(crate) fn patch_channel_writes_files_without_json_escaping() {
     assert_eq!(
         io.get(&["default", "trees", "w", "m0", "note.txt"])
             .as_deref(),
-        Some("新的第一行\n第二行\n"),
-        "只改 SEARCH 指定的那几行"
+        Some("第一行\n第二行"),
+        "新建文件的整份内容原样落盘"
     );
     // 原样落盘：模型写了几行就是几行（末尾没有空行就不补——与 read/write 的"照原文"口径一致）
     assert_eq!(
@@ -303,77 +299,6 @@ pub(crate) fn a_patch_without_end_marker_is_refused_with_the_line() {
         io.get(&["default", "trees", "w", "m0", "out.md"]),
         None,
         "绝不落盘"
-    );
-}
-
-#[test]
-pub(crate) fn rewind_leaves_the_file_untracked_so_overwrite_is_allowed() {
-    // 回档把转录与工作线一起截掉了：这个路径不再受管，按 tracked-only 不拦；
-    // 若它仍受管（主线或工作线头里有），门禁会要求重新观察当前版本。
-    let io = Arc::new(InMemorySysIo::new());
-    let note = s(&["default", "trees", "w", "a", "note.txt"]);
-    let write = format!(
-        "{{\"type\":\"tool\",\"name\":\"write\",\"args\":{{\"path\":\"{}\",\"content\":\"v1\"}}}}",
-        note
-    );
-    let mut member = BTreeMap::new();
-    member.insert(
-        "a".to_string(),
-        vec![
-            write.clone(),
-            "{\"type\":\"say\",\"text\":\"写好了\"}".to_string(),
-            write.clone(),
-            "{\"type\":\"say\",\"text\":\"又写了一次\"}".to_string(),
-        ],
-    );
-    let mut core = core_with_io(
-        vec![module_of("a")],
-        gw(member, vec!["[]".into()]),
-        Arc::clone(&io),
-    );
-    let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
-    // 第一轮：新建，放行
-    let e1 = with_turn_io(|io, cancel, emit| {
-        core.turn.single_say(
-            &sid,
-            "写",
-            io,
-            cancel,
-            emit,
-            core.registry.as_ref(),
-            core.probe.as_ref(),
-        )
-    })
-    .unwrap();
-    let v1 = tool_views(&e1);
-    assert!(v1[0].ok, "新建文件不需要先读过：{}", v1[0].output);
-    // 回档：证据作废
-    crate::tests::lifecycle::rewind(
-        &mut core,
-        &sid,
-        crate::units::business::lifecycle::api::RewindTarget::Delete(0),
-    )
-    .unwrap();
-    // 第二轮：路径已存在但未追踪 → 放行（覆盖的是 scratch 内容，不是受管版本）
-    let e2 = with_turn_io(|io, cancel, emit| {
-        core.turn.single_say(
-            &sid,
-            "再写",
-            io,
-            cancel,
-            emit,
-            core.registry.as_ref(),
-            core.probe.as_ref(),
-        )
-    })
-    .unwrap();
-    let v2 = tool_views(&e2);
-    assert!(v2[0].ok, "未追踪路径不设读门禁：{}", v2[0].output);
-    assert_eq!(
-        io.get(&["default", "trees", "w", "a", "note.txt"])
-            .as_deref(),
-        Some("v1"),
-        "写入照常落盘"
     );
 }
 

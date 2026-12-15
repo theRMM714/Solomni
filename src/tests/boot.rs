@@ -10,11 +10,10 @@ use crate::units::business::catalog::packages::api::BaseFacts;
 use crate::units::business::maintenance::builds::api::Built;
 use crate::units::business::maintenance::storage::api::{CleanOutcome, GcAction, GcReport};
 use crate::units::business::system::api::{
-    BuildRequest, EnsureRequest, Fault, FenceFacts, GcRequest, ResetRequest, System, WorkGcRequest,
+    BuildRequest, EnsureRequest, Fault, FenceFacts, GcRequest, ResetRequest, System,
     toolchain_json, toolchain_lines,
 };
 use crate::units::business::tools::api::{CommandBook, Op, OpBook};
-use crate::units::business::versions::api::WorkGcReport;
 use crate::units::pure::exec_model::api::JobState;
 
 /// 目的：命令表里那一条——用例只按名字取，旗语与校验都由声明决定（表非法就直接失败）。
@@ -30,7 +29,7 @@ pub(crate) fn op(name: &str) -> &'static Op {
 /// 目的：合成一份系统维护面——每条命令要的分支由字段决定，用例不碰磁盘也不起进程。
 /// 约束：转录中心那条路径（`presentation::cli::run_boot`）也用它，免得再写一份替身。
 pub(crate) struct Fake {
-    /// 目的：让哪条方法失败（"gc" / "work_gc" / "build" / "ensure" / "reset" / "storage" / "provision"）。
+    /// 目的：让哪条方法失败（"gc" / "build" / "ensure" / "reset" / "storage" / "provision"）。
     fault: Option<&'static str>,
     /// 目的：gc 的返回形状；None = 同步报告。
     gc: Option<CleanOutcome>,
@@ -38,8 +37,6 @@ pub(crate) struct Fake {
     job: JobState,
     /// 目的：构建结果；None = 失败。
     build: Option<Built>,
-    /// 目的：工作区回收的报告。
-    work: Option<WorkGcReport>,
 }
 
 impl Default for Fake {
@@ -54,7 +51,6 @@ impl Default for Fake {
                 skipped: false,
                 output: "ok\n".to_string(),
             }),
-            work: Some(WorkGcReport::default()),
         }
     }
 }
@@ -134,15 +130,6 @@ impl System for Fake {
         }
         on_line("已还原");
         Ok(GcReport::default())
-    }
-    fn work_gc(&self, _req: WorkGcRequest) -> Result<WorkGcReport, Fault> {
-        if self.fault == Some("work_gc") {
-            return self.usage("work_gc");
-        }
-        match &self.work {
-            Some(w) => Ok(w.clone()),
-            None => Err(Fault::failed("没有这个工作")),
-        }
     }
     fn build(&self, _req: BuildRequest) -> Result<Built, Fault> {
         if self.fault == Some("build") {
@@ -312,58 +299,6 @@ fn gc_without_confirmation_previews() {
 }
 
 #[test]
-fn work_gc_covers_preview_and_apply() {
-    let applied = WorkGcReport {
-        applied: true,
-        objects: 3,
-        bytes: 30,
-        reachable_objects: 2,
-        reachable_bytes: 20,
-        unreachable_objects: 1,
-        unreachable_bytes: 10,
-        ignored_files: 1,
-        removed_objects: 1,
-        removed_bytes: 10,
-        removed_ignored: 1,
-        ..WorkGcReport::default()
-    };
-    let dry = Fake {
-        work: Some(WorkGcReport::default()),
-        ..Fake::default()
-    };
-    for json in [false, true] {
-        assert_eq!(boot::run(op("work-gc"), &faces(&["dev"]), &dry, json), 0);
-        assert_eq!(
-            boot::run(op("work-gc"), &faces(&["dev", "--yes"]), &dry, json),
-            0
-        );
-    }
-    let fake = Fake {
-        work: Some(applied),
-        ..Fake::default()
-    };
-    assert_eq!(
-        boot::run(op("work-gc"), &faces(&["dev", "--yes"]), &fake, false),
-        0
-    );
-    assert_eq!(boot::run(op("work-gc"), &faces(&["dev"]), &fake, true), 0);
-    // 缺工作名 / 入站面拒绝。
-    assert_eq!(boot::run(op("work-gc"), &[], &fake, false), 2);
-    let refused = Fake {
-        fault: Some("work_gc"),
-        ..Fake::default()
-    };
-    assert_eq!(
-        boot::run(op("work-gc"), &faces(&["dev", "--yes"]), &refused, false),
-        2
-    );
-    assert_eq!(
-        boot::run(op("work-gc"), &faces(&["dev", "--yes"]), &refused, true),
-        2
-    );
-}
-
-#[test]
 fn build_prints_output_and_rejects_bad_operands() {
     let fake = Fake::default();
     for json in [false, true] {
@@ -482,19 +417,9 @@ fn real_assembly_serves_every_boot_command() {
     )
     .expect("写设置");
 
-    // plain 工作区的现场：一条会话树 + 工作区记录（策略 plain），用来验 --work-gc 的拒绝路径。
-    let ws = root.join("data").join("workspaces").join("wsplain");
-    std::fs::create_dir_all(ws.join("trees").join("t-plain")).expect("建会话树");
-    std::fs::write(
-        ws.join("workspace.yaml"),
-        "id: wsplain\nname: wsplain\npolicy: plain\nroot: null\nroot_locus: null\ncreated_at: 0\n",
-    )
-    .expect("写工作区记录");
-    std::fs::create_dir_all(root.join("data").join("session").join("t-plain")).expect("建会话目录");
-
     let service =
         crate::entry::assembly::system(&root, &BaseFacts::default()).expect("装配系统单元");
-    // 直接走用例面：自检、盘点、状态、回收（预览 + 各分类）、工作区回收、构建。
+    // 直接走用例面：自检、盘点、状态、回收（预览 + 各分类）、构建。
     let _ = service.doctor();
     let _ = service.fence();
     let _ = service.storage();
@@ -521,25 +446,6 @@ fn real_assembly_serves_every_boot_command() {
         module: None,
         confirm: false,
     });
-    let _ = service.work_gc(WorkGcRequest {
-        work: "nope".to_string(),
-        confirm: false,
-    });
-    // plain 工作区没有版本库：工作区回收必须明确拒绝，且不去创建 .work。
-    let plain = service
-        .work_gc(WorkGcRequest {
-            work: "t-plain".to_string(),
-            confirm: false,
-        })
-        .expect_err("plain 工作区没有版本库");
-    assert_eq!(plain.code, 1, "{plain:?}");
-    assert!(plain.message.contains("没有版本库"), "{}", plain.message);
-    assert!(!ws.join(".work").exists(), "拒绝路径不建版本库目录");
-    assert_eq!(
-        boot::run(op("work-gc"), &faces(&["t-plain"]), &service, false),
-        1,
-        "plain 工作区的 --work-gc 退执行失败"
-    );
     let _ = service.build(BuildRequest {
         module: "nope".to_string(),
         guest: None,
@@ -561,7 +467,6 @@ fn real_assembly_serves_every_boot_command() {
             boot::run(op("gc"), &faces(&["--category=logs"]), &service, json),
             2
         );
-        assert_eq!(boot::run(op("work-gc"), &[], &service, json), 2);
         assert_eq!(boot::run(op("build"), &[], &service, json), 2);
         assert_eq!(
             boot::run(op("setup"), &faces(&["status"]), &service, json),
@@ -745,12 +650,11 @@ fn confirm_questions_name_the_target() {
 
     assert!(ask("gc", &faces(&["--category=logs"])).contains("存储类别 logs"));
     assert!(ask("gc", &[]).contains("按策略回收存储"));
-    assert!(ask("work-gc", &faces(&["dev"])).contains("工作 dev"));
 
     // 缺必填参数在确认之前就被声明驱动的解析挡掉，不会问一句没意义的确认。
     let mut rec = Recorder(std::cell::RefCell::new(Vec::new()));
     assert_eq!(
-        boot::run_asked(op("work-gc"), &[], &fake, true, &mut rec, true),
+        boot::run_asked(op("build"), &[], &fake, true, &mut rec, true),
         2,
         "缺必填参数是用法错误"
     );

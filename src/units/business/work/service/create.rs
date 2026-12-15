@@ -147,6 +147,11 @@ impl Work {
             Some(p) => Some(self.history.meta(&work_root(self.history.as_ref(), p)?)?),
             None => None,
         };
+        // 独立工作树是会话属性：子会话沿父会话继承，顶层由这次创建决定。
+        let worktree = parent_meta
+            .as_ref()
+            .map(|m| m.worktree)
+            .unwrap_or(spec.worktree);
         let sandbox_decl = match &parent_meta {
             Some(m) => m.sandbox.clone(),
             None => spec.sandbox.clone(),
@@ -214,6 +219,7 @@ impl Work {
                     profile: spec.permission,
                     freshness: spec.freshness,
                     docs: spec.context_docs.as_deref(),
+                    worktree,
                 },
             )?;
             if let Some(r) = rollback.take() {
@@ -349,6 +355,7 @@ impl Work {
             access: Default::default(),
             // 工作区是**整棵树**的事实：子会话也写同一个工作区 id（工作台策略按工作区取）。
             workspace: place.decl.clone(),
+            worktree,
             permission: match parent {
                 // 子会话只带自己的 narrowing；根 ceiling 沿祖先链现算，不再复制父权限。
                 Some(_) => Default::default(),
@@ -394,7 +401,9 @@ impl Work {
             .ensure_layout(&place.decl.id, &root, &agent_names)?;
         if first_tree
             && place.top.root.is_some()
-            && let Some(policy) = self.bench_policies.get(&place.top.policy)
+            && let Some(policy) = self.bench_policies.get(
+                crate::units::business::workbench::api::policy_for_worktree(meta.worktree),
+            )
             && let Err(e) = policy.import_root(&root, crate::kernel::api::procs::unix_seconds())
         {
             // 首次绑定：版本库策略把工作区现有文件导入成初始提交，agent 立刻就能 pull；失败不挡建会话。
@@ -612,11 +621,10 @@ impl Work {
                     };
                 // 执行租约要在装配前算好：装配按它开这一席的执行面（虚拟机档 = 共享 guest 的作用域根）。
                 let lease = guest_lease_for(self.history.as_ref(), &meta)?;
-                // 工作台策略是**工作区**的属性：装配要用它决定共享区可不可写、工具面给不给版本动作。
-                let policy = self
-                    .workspace
-                    .policy(&meta.workspace.id)
-                    .unwrap_or_default();
+                // 工具面按会话的独立工作树开关选择；共享区可不可写与版本动作都由它决定。
+                let policy =
+                    crate::units::business::workbench::api::policy_for_worktree(meta.worktree)
+                        .to_string();
                 let (mut s, mut opened) = turn.build_single(
                     registry,
                     a,
@@ -820,6 +828,7 @@ impl Work {
             profile,
             freshness,
             docs,
+            worktree,
         } = seed;
         validate_work_name(name)?;
         if turn.holds(name) || self.history.load(name).is_ok() {
@@ -881,6 +890,7 @@ impl Work {
             delegation: Some(Delegation { granted_at }),
             thinking: None,
             workspace: place.decl.clone(),
+            worktree,
             run: RunState::Active,
         };
         // 代理会话与普通会话同一把尺子：生效档为联网时，所选策略必须声明具备出站能力。
@@ -899,7 +909,9 @@ impl Work {
             .ensure_layout(&place.decl.id, name, &[PROXY_PRIVATE_DIR.to_string()])?;
         if first_tree
             && place.top.root.is_some()
-            && let Some(policy) = self.bench_policies.get(&place.top.policy)
+            && let Some(policy) = self.bench_policies.get(
+                crate::units::business::workbench::api::policy_for_worktree(meta.worktree),
+            )
             && let Err(e) = policy.import_root(name, crate::kernel::api::procs::unix_seconds())
         {
             self.log

@@ -13,22 +13,16 @@ pub use crate::kernel::api::note::Severity;
 /// 目的：文案目录与语言协商：呈现层按设置里的语言取词表，按稳定码取文本（不在界面复制词表）。
 #[allow(unused_imports)] // 契约面：呈现层按需取文案目录
 pub use crate::units::business::i18n::api;
-use crate::units::business::lifecycle::api::RewindTarget;
 use crate::units::business::turn::turn::api::{Advance, Output};
 use crate::units::business::work::api::SessionView;
 
-/// 目的：运行时自己的用例：启用、改需求、回档、停止——它们要同时碰会话中心、历史生命周期与宿主的作业表，
+/// 目的：运行时自己的用例：启用、改需求、中断、停止——它们要同时碰会话中心、历史生命周期与宿主的作业表，
 ///   只有 runtime 拿得到，所以归这里；身体只有编排，不含任何下层用例的实现。
 pub trait RuntimeOps: Send + Sync {
     /// 目的：启用一条历史会话：从盘上重建、确保 guest、解冻整棵子树；**不产生模型调用**。
     fn activate(&self, sid: &str) -> Result<SessionView, String>;
     /// 目的：改需求：同样返回完整重放。
     fn update_task(&self, sid: &str, text: &str) -> Result<Vec<serde_json::Value>, String>;
-    /// 目的：回档：返回重放后的完整事件流（已是线格式，供前端整体重建）。
-    /// 生产入口（动作表 / CLI）走 `Handle::rewind_with_reset`；这一格保留给
-    /// 契约测试与其它调用方，同时确保回档的同步收尾只有一条实现。
-    #[allow(dead_code)]
-    fn rewind(&self, sid: &str, target: RewindTarget) -> Result<Vec<serde_json::Value>, String>;
     /// 目的：中断——取消整棵子树里正在跑的生成、作废等裁决的队；**不动运行态**（派发与唤醒照常）。
     /// 返回：**实际停下的会话**（空 = 本来就没在跑）。
     fn interrupt(&self, sid: &str) -> Vec<String>;

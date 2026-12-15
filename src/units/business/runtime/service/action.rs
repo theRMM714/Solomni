@@ -120,6 +120,54 @@ impl Handle {
                     serde_json::json!({ "sid": created.session, "agents": created.agents }),
                 ))
             }
+            "fork_session" => {
+                let sid = s("session_id");
+                let line = args
+                    .get("line")
+                    .and_then(|v| v.as_u64())
+                    .ok_or_else(|| "fork_session 需要 line（消息行 id）".to_string())?;
+                let (meta, _anchor) = self.call({
+                    let sid = sid.clone();
+                    move |core| core.work.fork_source(&sid, line)
+                })?;
+                let name = args
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| format!("{}-fork", meta.name));
+                let spec = d::NewSession {
+                    kind: meta.spec.kind.clone(),
+                    agents: meta.agents.clone(),
+                    task: String::new(),
+                    request_id: String::new(),
+                    name: Some(name),
+                    sandbox: Some(meta.sandbox.clone()),
+                    parent: None,
+                    permission: meta
+                        .permission
+                        .ceiling
+                        .as_ref()
+                        .and_then(|layer| layer.profile),
+                    workspace: Some(meta.workspace.id.clone()),
+                    root: None,
+                    worktree: meta.worktree,
+                    freshness: Some((meta.context_freshness, meta.freshness_keep_percent)),
+                    context_docs: Some(meta.context_docs.clone()),
+                };
+                let created = self.create_session_call(caller, &spec)?;
+                let new_sid = created.session.clone();
+                let events = self.call({
+                    let new_sid = new_sid.clone();
+                    let sid = sid.clone();
+                    move |core| core.work.finish_fork(&new_sid, &sid, line)
+                })?;
+                self.bus.push_snapshot(&new_sid, events);
+                Ok(Acted::Done(
+                    serde_json::json!({ "sid": new_sid, "agents": created.agents }),
+                ))
+            }
             "create_workspace" => {
                 // 工作区先于会话：这里只落工作区（显示名 / 策略 / 可选外部根），不建任何会话。
                 // 外部根给了就是默认显示名的来源（目录名），name 可覆盖显示名；识别与复用按根，由 work 用例规范化并复核。
@@ -136,11 +184,7 @@ impl Handle {
                     .filter(|r| !r.is_empty())
                     .map(std::path::PathBuf::from);
                 root_trust(args)?;
-                let spec = crate::units::business::workspace::api::WorkspaceSpec {
-                    name,
-                    policy: s("policy"),
-                    root,
-                };
+                let spec = crate::units::business::workspace::api::WorkspaceSpec { name, root };
                 let view = self.call(move |core| core.create_workspace(spec))?;
                 Ok(Acted::Done(serde_json::json!(view)))
             }
@@ -302,20 +346,6 @@ impl Handle {
             "withdraw" => self
                 .withdraw_agree(&s("session_id"), &s("agent"))
                 .map(Acted::Advanced),
-            "rewind" => {
-                let n = args.get("id").and_then(|v| v.as_u64()).unwrap_or(u64::MAX);
-                let target = match s("mode").as_str() {
-                    "delete" => RewindTarget::Delete(n),
-                    "restore" => RewindTarget::Restore(n),
-                    _ => RewindTarget::Archive(n),
-                };
-                let sid = s("session_id");
-                let force = args.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
-                // 回档成功后：主/子会话各推一条 rewound（重置快照）并推进事件台水印。
-                // 主视图仍随动作回包给调用方；推送让刷新与其它已打开标签页看到同一份重置。
-                let outcome = self.rewind_with_reset(&sid, target, force)?;
-                Ok(Acted::Replayed(outcome.main))
-            }
             "update_task" => self
                 .update_task(&s("session_id"), &s("text"))
                 .map(Acted::Replayed),
@@ -384,30 +414,6 @@ impl Handle {
                 let uploaded = self.upload(&s("session_id"), &s("name"), &bytes, overwrite)?;
                 Ok(Acted::Done(
                     serde_json::json!({ "ok": true, "uploaded": uploaded }),
-                ))
-            }
-            // 工作区回滚：只给 user；非破坏性，expect_head 防"看完详情后别人又提交了"。
-            "restore_work_commit" => {
-                let sid = s("session_id");
-                let commit = args
-                    .get("commit")
-                    .and_then(|v| v.as_u64())
-                    .ok_or_else(|| "restore_work_commit 需要 commit（提交号）".to_string())?;
-                let expect_head = args
-                    .get("expect_head")
-                    .and_then(|v| v.as_u64())
-                    .ok_or_else(|| {
-                        "restore_work_commit 需要 expect_head（看到详情时的 head；空共享区传 0）"
-                            .to_string()
-                    })?;
-                let force = args.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
-                let target = sid.clone();
-                let (after, events) = self.call(move |core| {
-                    core.restore_work_commit(&target, commit, expect_head, force)
-                })?;
-                self.bus.push(&sid, &events);
-                Ok(Acted::Done(
-                    serde_json::json!({ "ok": true, "head": after }),
                 ))
             }
             // 隐秘字段：值只进去、永不回显；不放模块工具面（agent 不需要写值）。
@@ -808,7 +814,7 @@ impl Core {
                 .map(str::to_string),
             // 外部根是**工作区**的属性：只有新建工作区时才有意义（加进已有工作区时由它决定）。
             root: spec.root.clone(),
-            bench: spec.bench.clone(),
+            worktree: spec.worktree,
             freshness: spec.freshness,
             context_docs: spec.context_docs.clone(),
         };

@@ -52,6 +52,7 @@ fn meta(name: &str, parent: Option<&str>, tier: Side, kind: &str) -> SessionMeta
         } else {
             crate::units::business::sandbox::api::AccessPlan::host(false)
         },
+        worktree: true,
         workspace: versioned_workspace(),
         parent: parent.map(str::to_string),
         node: None,

@@ -9,21 +9,21 @@
 - 管：自检报告——平台与架构、围栏事实、外部可执行、基础工具链、进程账、虚拟机档逐条要求、存储概览。
 - 管：存储报告的对外形状与回收命令的语义分派（有类别按类别、无类别整体回收）。
 - 管：依赖补齐的状态查询、补齐执行与虚拟根还原的确认门槛。
-- 管：工作区回收与模块构建在维护视角下的前置校验（名字合法、工作存在、模块存在、目标与出网开关）。
+- 管：模块构建在维护视角下的前置校验（模块存在、目标与出网开关）。
 - 管：便携维护（`--setup`）——shim 落盘与用户 PATH 的追加 / 摘除 / 还原（Windows 写注册表；unix 把 PATH 标记块写进用户 shell rc，写前经呈现层的确认问答）、只读状态视图、围栏机器级预授（预授成功顺手把授权记进设置）；写入结果按一句话回执交呈现层排版。
-- 不管：回收与补齐的实现（缓存回收归 `storage`、工作区对象回收归 `versions`、补齐归 `provision`）、构建编排（归 `builds`）、工作区对象图（归 `workspace`）、模块清单（归 `modules`）、工具链条目解析（归 `src/entry/toolchains.rs`）。
+- 不管：回收与补齐的实现（缓存回收归 `storage`、补齐归 `provision`）、构建编排（归 `builds`）、模块清单（归 `modules`）、工具链条目解析（归 `src/entry/toolchains.rs`）；版本库对象与提交只增不删（归 `versions`）。
 - 不管：命令名、别名、分组与手册排版（归 `systools/commands.yaml` 与 `src/presentation/cli/catalog.rs`）；也不解析 argv（归 `src/presentation/cli/boot.rs`）。
 
 ## 入站契约与状态归属
 
-- 入站面：`api::System` 的十个方法（自检 / 存储 / 回收 / 补齐状态 / 补齐 / 还原 / 工作区回收 / 构建 / 作业进度 / 便携维护）与 `api::Fault`——`code` 是退出码，`message` 是给人看的一句话，呈现层只打印它、按 `code` 退出。
+- 入站面：`api::System` 的九个方法（自检 / 存储 / 回收 / 补齐状态 / 补齐 / 还原 / 构建 / 作业进度 / 便携维护）与 `api::Fault`——`code` 是退出码，`message` 是给人看的一句话，呈现层只打印它、按 `code` 退出。
 - 便携维护另有 `api::SetupOps` 端口（`apply` / `fence_missing` / `fence_ensure`）与 `api::SetupMode` 的模式表：`apply` 带一个确认回调——只有 unix 写用户 shell rc 前会问，呈现层按 `SOLOMNI_SETUP_YES`（只认 1/0）与入口有没有人可问给答案，答案 false 只回执不写；写入实现（注册表、shim、shell rc、ACL）在 `src/units/business/system/detail/setup.rs`，存储机制走 kernel 端口 `UserPath`（HKCU）与 `ShellRc`（rc 探测读写），`service` 只持端口；`api::FencePolicy` 是「预授成功后把授权记进设置」这一个动作的端口（`fence`/`all` 成功后才调，失败只降级成一行回执、不改退出码）；启动期对账（`src/entry/portable.rs`）也只经这些端口取缺项与预授。
-- 出站端口：`storage` / `provision` / `builds` / `workspace` / `modules` / `sessions` 的 `::api`，加上装配期注入的基础工具链事实与出网开关，全部经 `SystemDeps` 注入。
+- 出站端口：`storage` / `provision` / `builds` / `modules` 的 `::api`，加上装配期注入的基础工具链事实与出网开关，全部经 `SystemDeps` 注入。
 - 状态归属：本单元不持有状态；自检是只读快照，回收 / 补齐 / 构建的状态归各自的 owner（`storage` 的作业与上次回收摘要、`provision` 的补齐进度、`builds` 的构建状态）。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
-- 经 `::api` 用到：`catalog`、`exec_model`、`kernel`、`maintenance`、`provision`、`versions`、`vm`、`workspace`
+- 经 `::api` 用到：`catalog`、`exec_model`、`kernel`、`maintenance`、`provision`、`vm`
 - 谁在用我：`entry`、`presentation`
 
 ## 一、命令面与执行面的分工

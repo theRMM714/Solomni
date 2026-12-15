@@ -39,9 +39,9 @@ pub struct WorkSpec {
     /// 目的：新建工作区时共享区绑的**外部**根（已规范化的绝对路径）；None = 产品内 `<工作区>/work`。
     /// 约束：只对新建生效——加进已有工作区时共享区由那个工作区的记录决定，给了即拒绝。
     pub root: Option<std::path::PathBuf>,
-    /// 目的：新建工作区时的工作台策略 id（要不要版本控制）；None = 按围栏取登记表里第一个合适项（versioned 或 plain）。
-    /// 约束：只对新建生效；加进已有工作区时策略由工作区决定，给了即拒绝。子会话不能自选。
-    pub bench: Option<String>,
+    /// 目的：本会话是否使用独立工作树（自己的分支、检出与索引）；false = 直接写共享工作树，自动提交 main。
+    /// 约束：创建时确定；子会话沿父会话继承，不接受自选。
+    pub worktree: bool,
     /// 目的：创建时就打开过期内容替换（None = 关）：`(开, 保底百分比)`，保底 0..=90。
     /// 约束：只写在工作根 meta 上；开启且没给百分比时用默认 80。
     pub freshness: Option<(bool, u8)>,
@@ -205,8 +205,8 @@ pub struct SessionConfig {
     pub sandbox: crate::units::business::sandbox::api::SandboxDecl,
     /// 目的：执行环境是否随主会话（子会话为 true）：界面不渲染选择，后端拒绝子会话改。
     pub sandbox_locked: bool,
-    /// 目的：这条会话的工作台（策略 id + 名字 + 说明）：配置界面只读展示，创建后不能改。
-    pub bench: crate::units::business::workbench::api::BenchChoice,
+    /// 目的：这条会话是否使用独立工作树：配置界面只读展示，创建后不能改。
+    pub worktree: bool,
     /// 目的：可选执行环境表（登记项 + 每项可用性 / 缺什么 / 能不能补），与本工作台 `sandbox_choices` 同源。
     pub choices: SandboxChoices,
     /// 目的：这条会话当前生效的联网档位（由它的 `AccessPlan` 决定，只读展示）。
@@ -331,17 +331,14 @@ pub struct SessionView {
     /// 目的：工作区给人看的名字（与 id 通常相同）：侧栏与删除确认文案直接用它。
     #[serde(default)]
     pub workspace_name: String,
-    /// 目的：工作区的工作台策略 id（`versioned` / `plain`）：界面据此说明这个工作区有没有版本库。
-    #[serde(default)]
-    pub workspace_policy: String,
-    /// 目的：工作台策略的显示名（后端给，前端不按 id 自己编话）。
-    #[serde(default)]
-    pub workspace_policy_label: String,
+    /// 目的：本会话是否使用独立工作树（界面据此说明有没有自己的分支 / 检出）。
+    #[serde(default = "default_worktree")]
+    pub worktree: bool,
     /// 目的：工作区共享区是外部目录时的绝对路径；None = 产品内布局（界面不显示路径，只说"产品内"）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace_root: Option<String>,
-    /// 目的：这条会话的工作台支持哪些能力位（如 `versions`）：前端按位决定渲不渲染回档 / 留档。
-    /// 约束：来自会话声明的策略（`BenchPolicy::capabilities`），**不按有没有存档推断**；空 = 一个都不渲染。
+    /// 目的：这条会话支持哪些能力位（如 `versions`）：前端按位决定渲不渲染版本入口。
+    /// 约束：由会话的工作树开关派生，**不按有没有存档推断**；空 = 一个都不渲染。
     #[serde(default)]
     pub capabilities: Vec<String>,
     /// 目的：工作区记录已不在（被删 / 手工挪走）：界面标红、禁止打开（记录本身还在，只是它的工作区没了）。
@@ -357,10 +354,6 @@ pub struct WorkspaceView {
     pub id: String,
     /// 目的：给人看的显示名（可重名、可与 id 不同；认工作区用 id）。
     pub name: String,
-    /// 目的：工作台策略 id（`versioned` / `plain`）：界面据此说明这个工作区有没有版本库。
-    pub policy: String,
-    /// 目的：工作台策略的显示名（后端给，前端不自己编）。
-    pub policy_label: String,
     /// 目的：共享区是外部目录时的绝对路径；None = 产品内布局。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root: Option<String>,
@@ -499,6 +492,8 @@ pub(crate) struct ProxySeed<'a> {
     /// 目的：创建时选的**约定文档名单**（工作根下的相对路径）；`None` = 用登记处 `context_docs` 默认。
     /// 约束：代理会话也吃这一格——人在向导里选了代理形制时同样要能定名单，不能让控件成为空壳。
     pub(crate) docs: Option<&'a [String]>,
+    /// 目的：本会话是否使用独立工作树（创建时确定）。
+    pub(crate) worktree: bool,
 }
 
 /// 目的：工作的入站契约：建工作、会话配置与编辑、文件与提交历史，以及运行报告与核心推荐。
@@ -521,6 +516,9 @@ pub trait WorkOps: Send + Sync {
         limit: usize,
         before: Option<u64>,
     ) -> Result<crate::units::business::versions::api::WorkLog, String>;
+    /// 目的：查某行消息的锚点提交号（fork 用）；没有 = None。
+    #[allow(dead_code)]
+    fn work_anchor_at(&self, sid: &str, line: u64) -> Result<Option<u64>, String>;
     /// 目的：一条提交的详情（只读）。
     fn work_commit_view(
         &self,
@@ -547,11 +545,11 @@ pub trait WorkOps: Send + Sync {
     /// 目的：新建工作时的**执行环境选择**（策略表 + guest 侧策略可用性与逐项前置）。
     /// 与「开始」的校验同源（同一把 `SandboxPolicies::readiness` 尺子），界面照抄，不自己编话。
     /// `root` = 要落的工作区共享区根（外部目录 = Some）：靠写访问控制项成立的围栏不能拥有外部目录，据此标不可选。
-    /// `bench` = 这次的工作台策略 id（Some）：围栏与工作台策略必须互相成立，不合的档标不可选并给拒因（与创建落点同源）。
+    /// `worktree` = 这次是否使用独立工作树（Some）：独立工作树要围栏，不合的档标不可选并给拒因。
     fn sandbox_choices(
         &self,
         root: Option<&std::path::Path>,
-        bench: Option<&str>,
+        worktree: Option<bool>,
     ) -> Result<SandboxChoices, String>;
     /// 目的：某个执行环境策略缺的依赖**怎么补**（逐条的下载清单）；`ids` 为空 = 现在缺的那些。
     /// 约束：只有策略自己登记了补齐器才成立；没有 = 如实拒绝（不是所有策略都需要装东西）。
@@ -574,10 +572,6 @@ pub trait WorkOps: Send + Sync {
     /// 返回：None = 这个根还没有工作区（要新建）；Some = 复用候选（含策略，供执行环境过滤与预选）。
     fn workspace_at(&self, root: Option<&std::path::Path>)
     -> Result<Option<WorkspaceView>, String>;
-    /// 目的：新建会话时的**工作台选择**（缺省 + 可选策略的名字与一句说明）。
-    /// 约束：与建会话的校验同源（同一张策略表）；界面照抄，不自己另抄一份策略名。
-    fn bench_choices(&self)
-    -> Result<crate::units::business::workbench::api::BenchChoices, String>;
     /// 目的：把启动目录收成外部工作区根（"在哪个目录启动就用哪个目录"，建会话前判一次）。
     /// 约束：与建会话时的 `resolve` 同一条阶梯但**不探可写**；不建目录、不落盘；不判执行环境档位
     ///   （档位兼容性留到建会话 / 选执行环境时判）。Err 是「为什么不能当工作区」的整句文案，

@@ -136,6 +136,7 @@ pub(crate) fn member_with_tools(
             residents: Arc::new(crate::units::business::residents::api::NoResidents),
             // 这些用例只跑工具面：写工具落地后不自动提交（没有工作区）。
             driver: None,
+            context: test_context_view(&test_sandbox("m0", &[])),
             bench_policy: None,
             workspace_params: serde_json::Value::Null,
             observations: crate::units::business::tools::api::Observations::default(),
@@ -210,6 +211,7 @@ pub(crate) fn seed_session(
         delegation: None,
         thinking: None,
         run: RunState::Active,
+        worktree: true,
         workspace: versioned_workspace(),
     })
     .unwrap();

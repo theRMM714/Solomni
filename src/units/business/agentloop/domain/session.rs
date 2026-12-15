@@ -876,52 +876,6 @@ impl AgentSession {
     pub fn last_is_user(&self) -> bool {
         matches!(self.dialogue.last().map(|m| m.role.as_str()), Some("user"))
     }
-
-    /// 目的：**删除模式**的精确回退（不重建，保住通道）。
-    /// 参数：`keep_id` = 只保留前 keep_id 行（= 删该行及其后）；0 = 转录清空、对话清空。
-    /// 约束：**按回复原子**截断（不留下孤儿工具结果）；`line_reply`、`marks`、`dialogue` 与
-    ///   工具行锚必须同步回退——`keep_whole_replies` 依赖 `line_reply` 与 `marks` 逐行一一对应。
-    pub fn apply_rewind(&mut self, keep_id: u64) {
-        // 转录里那段"我完整读过哪些文件"的证据随删除作废（保守，宁肯让模型重读）。
-        if let Some(t) = self.tools.as_mut() {
-            t.observations.clear();
-        }
-        self.reads.clear();
-        // 约定文档：记录行被截在保留点之后的跟着从账本去掉，下一回合再由名单补回——就地回退不重建对象，
-        //   不截就留下"转录里已经没有、账本还以为在上下文里"的错位（既不重注入，又会报指向空行的回执）。
-        self.docs.retain(|_, d| d.line < keep_id);
-        let rows = self.marks.len();
-        self.line_reply.truncate(rows);
-        self.line_ids.truncate(rows);
-        let keep = if keep_id == u64::MAX {
-            // `align_keep` 的「不截」语义：保留全部，不能拿 line_reply 的长度当行数。
-            rows
-        } else {
-            crate::units::business::transcript::api::keep_whole_replies(
-                &self.line_reply,
-                keep_id as usize,
-            )
-            .min(rows)
-        };
-        self.line_reply.truncate(keep);
-        self.line_ids.truncate(keep);
-        if keep == 0 {
-            self.marks.clear();
-            self.dialogue.clear();
-            self.set_next_line(0);
-            return;
-        }
-        if keep == rows {
-            // 「保留全部」：内容不动；line_reply 已在上面与真实行数对齐。
-            return;
-        }
-        let hist = self.marks[keep - 1];
-        self.marks.truncate(keep);
-        self.dialogue.truncate(hist);
-        // 工具行锚也是派生状态：必须走 set_next_line 更新，否则回档后第一轮工具调用
-        // （如 work_commit）仍会按旧行号写共享区提交锚。
-        self.set_next_line(keep as u64);
-    }
 }
 
 /// 目的：流式外送规则：信封之前照常外送，一旦累积文本里出现 "{" 就不再外送后续片段
@@ -970,6 +924,7 @@ mod tests {
             from,
             to,
             blob: "abc".to_string(),
+            window_digest: String::new(),
         }
     }
 
@@ -1003,9 +958,9 @@ mod tests {
         )
     }
 
-    /// 目的：读台账与观察账本同水位——同版本同区间去重，压缩丢旧行，回档全清。
+    /// 目的：读台账与观察账本同水位——同版本同区间去重，压缩丢旧行。
     #[test]
-    fn read_ledger_follows_compaction_and_rewind() {
+    fn read_ledger_follows_compaction() {
         let mut s = ledger_session();
         s.dialogue.push(Msg::user("旧内容".to_string()));
         s.dialogue.push(Msg::user("新内容".to_string()));
@@ -1019,9 +974,6 @@ mod tests {
         s.apply_compaction(&CompactionPlan { up_to: 5, cut: 1 }, "摘要");
         assert_eq!(s.reads().len(), 1, "压缩点之前读完的随摘要作废");
         assert_eq!(s.reads()[0].reply, 11);
-
-        s.apply_rewind(0);
-        assert!(s.reads().is_empty(), "回档清空读台账");
     }
 
     // 省够门槛才有替换：正文得够长，短正文会整体回退（见 FRESHNESS_MIN_SAVED_CHARS）。

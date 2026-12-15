@@ -1,14 +1,13 @@
-//! 目的：工作区单元的 service 门面——`WorkspaceService` 的字段与构造（工作区台账与工作台策略表）。
+//! 目的：工作区单元的 service 门面——`WorkspaceService` 的字段与构造（工作区台账）。
 //! 管：`WorkspaceStore` 端口只在这里（R12），`WorkspaceService` 的构造与转发。
 //! 不管：版本库用例（在 `versions` 单元）；落盘实现（detail）。
-//! 联动：`api::Workspace` 的唯一实现在 facade.rs，`api::WorkspaceOps` 在 ops.rs；组合根注入 `FsWorkspace` 与策略表。
+//! 联动：`api::Workspace` 的唯一实现在 facade.rs，`api::WorkspaceOps` 在 ops.rs；组合根注入 `FsWorkspace`。
 
 use crate::units::business::workspace::ports::WorkspaceStore;
 use std::sync::Arc;
 
 mod facade;
 pub(crate) mod ops;
-pub(crate) mod plain;
 pub(crate) mod roots;
 
 /// 目的：工作区单元——持目录台账端口，按工作区用例答话。

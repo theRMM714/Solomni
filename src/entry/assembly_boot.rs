@@ -467,12 +467,12 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
                 base_roots.clone(),
             ),
         );
-    // **工作台策略表**：版本化（主副本只读、共享区动作走 work_*）与不版本化（单树直写）两个策略；
-    // 会话 meta 只写策略 id，谁有什么能力由策略自己说；放在系统维护面之前，让 `--work-gc` 按同一份能力位判版本库。
+    // **工作台策略表**：独立工作树（主副本只读、共享区动作走 work_*）与共享工作树（自动提交 main）两个策略；
+    // 会话按自己的 `worktree` 开关取对应策略，工作区不保存策略。
     let bench_policies: Arc<dyn crate::units::business::workbench::api::BenchPolicies> =
         Arc::new(crate::units::business::workbench::api::Policies::new(vec![
             crate::units::business::versions::api::versioned_policy(Arc::clone(&versions)),
-            crate::units::business::workspace::api::plain_policy(),
+            crate::units::business::versions::api::shared_policy(Arc::clone(&versions)),
         ]));
     // **系统维护面**：启动相命令（`--doctor` / `--gc` / `--provision` …）在转录中心里也跑同一条执行路径——
     // 复用这里已经装好的端口：存储的后台作业状态在实例里，另装一套会让两边互相看不见。
@@ -483,9 +483,6 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
             storage: Arc::clone(&storage),
             provision: Arc::clone(&provision),
             builds: Arc::clone(&builds),
-            versions: Arc::clone(&versions),
-            workspace: Arc::clone(&workspace),
-            bench_policies: Arc::clone(&bench_policies),
             modules: Arc::clone(&modules),
         },
     ) {
@@ -516,6 +513,12 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
     ]);
     // 启动时要按有效启停拉起常驻服务：留一份手柄（进程级租约，不属于任何会话）。
     let residents_boot = Arc::clone(&residents);
+    let context: Arc<dyn crate::units::business::context::api::Context> = Arc::new(
+        crate::units::business::context::service::ContextService::new(
+            Arc::new(crate::units::business::context::detail::content::FsContentReader),
+            Arc::clone(&log),
+        ),
+    );
     let mut core = crate::units::business::runtime::service::Core::new(
         root.clone(),
         Box::new(registry),
@@ -529,6 +532,7 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
         Arc::clone(&vm),
         policies,
         bench_policies,
+        context,
         Arc::clone(&packages),
         Arc::clone(&provision),
         Arc::clone(&modules),

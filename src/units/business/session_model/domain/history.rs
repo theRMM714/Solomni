@@ -47,6 +47,11 @@ pub struct SessionMeta {
     ///   外部根只写在工作根上（子会话沿 `parent` 链继承同一个根），创建后不可改；
     ///   `params` 由工作台单元解释，会话不认里面的字段。
     pub workspace: crate::units::business::session_model::domain::workspace::WorkspaceDecl,
+    /// 目的：这条会话是否使用**独立工作树**（自己的分支、检出与索引）。
+    /// 约束：创建时确定（子会话沿父会话继承，fork 继承），创建后不可改；false = 直接改共享工作树，
+    ///   每次原子修改自动提交 main。
+    #[serde(default = "default_worktree")]
+    pub worktree: bool,
     /// 目的：这条会话的权限层：根是 ceiling，子是 narrowing。全局给默认值，这里只覆盖显式字段。
     #[serde(default)]
     pub permission: crate::units::pure::permission::api::PermissionOverride,
@@ -90,6 +95,11 @@ pub struct SessionMeta {
     ///   重启/回档后照样成立（见 docs/session/session-model.md 二）。
     #[serde(default, skip_serializing_if = "RunState::is_active")]
     pub run: RunState,
+}
+
+/// 目的：meta 里省略工作树字段时的默认值（保留既有默认：独立工作树）。
+pub fn default_worktree() -> bool {
+    true
 }
 
 /// 目的：meta 里省略保底百分比时的默认值（开启开关时的默认保底 80%）。

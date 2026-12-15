@@ -80,14 +80,14 @@ impl Work {
     /// 约束：没有默认执行环境——创建时必须显式选一个。
     /// 参数：`root` 是这次要落的工作区共享区根（外部目录 = Some）：靠写访问控制项成立的围栏不能拥有外部目录，
     ///   这一档据此标不可选（与 `resolve_place` 同源）；None = 不带工作区上下文，只按机器级判可用。
-    ///   `bench` = 这次的工作台策略 id（Some）：围栏与工作台策略必须互相成立，不合的档标不可选并给拒因（同 `bench_fence_refusal`）。
+    ///   `worktree` = 这次是否使用独立工作树（Some）：独立工作树要围栏，不合的档标不可选并给拒因。
     pub fn sandbox_choices(
         &self,
         root: Option<&std::path::Path>,
-        bench: Option<&str>,
+        worktree: Option<bool>,
     ) -> SandboxChoices {
         SandboxChoices {
-            policies: self.policy_views(root, bench),
+            policies: self.policy_views(root, worktree),
             // 虚拟根清单是**事实**：读不到就空表（界面据此说"没有可选虚拟根"，不编造）。
             guests: self.provision.guest_bases().unwrap_or_default(),
             // 包库可用能力同样是事实：界面按它 + 虚拟根自带能力预判缺口，判据仍以后端为准。
@@ -134,7 +134,7 @@ impl Work {
     pub(crate) fn policy_views(
         &self,
         root: Option<&std::path::Path>,
-        bench: Option<&str>,
+        worktree: Option<bool>,
     ) -> Vec<SandboxChoice> {
         // 虚拟根域：只列装齐了的（没装齐的选了也起不来；缺什么另由 provision 面板说）。
         let guests: Vec<String> = self
@@ -148,7 +148,9 @@ impl Work {
         let mut domains: BTreeMap<String, Vec<String>> = BTreeMap::new();
         domains.insert("guests".to_string(), guests);
         // 工作台策略 × 围栏需求匹配：与创建落点（resolve_place）共用 bench_fence_refusal，不另起第二套。
-        let bench_policy = bench.and_then(|b| self.bench_policies.get(b));
+        let bench_policy = worktree
+            .map(crate::units::business::workbench::api::policy_for_worktree)
+            .and_then(|b| self.bench_policies.get(b));
         self.policies
             .catalog()
             .into_iter()

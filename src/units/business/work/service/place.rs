@@ -49,18 +49,10 @@ impl Work {
         policy: &dyn crate::units::business::workbench::api::BenchPolicy,
     ) -> Option<String> {
         if !policy.fence_requirement().satisfied_by(fenced) {
-            let alt = self
-                .bench_policies
-                .list()
-                .into_iter()
-                .find(|p| !p.fence_requirement().required)
-                .map(|p| p.name().to_string())
-                .unwrap_or_default();
-            return Some(format!(
-                "无沙箱只能用不需要文件围栏的工作台：「{}」需要围栏，请改选「{}」或换一个执行环境",
-                policy.name(),
-                alt
-            ));
+            return Some(
+                "无沙箱只能用不需要文件围栏的共享工作树：独立工作树需要带文件围栏的执行环境，请换一档或取消独立工作树"
+                    .to_string(),
+            );
         }
         None
     }
@@ -155,13 +147,12 @@ impl Drop for Rollback {
 }
 
 impl Work {
-    /// 目的：落一个工作区——绑了外部根时同根复用（策略必须一致）、否则按根目录名新开；无外部根落产品默认工作区（固定 id 复用）。
+    /// 目的：落一个工作区——绑了外部根时同根复用、否则按根目录名新开；无外部根落产品默认工作区（固定 id 复用）。
     /// 参数：`label` = 显示名请求；`None` = 取根目录名（快速开始绑根时不拿会话名当工作区名）。
     /// 返回：工作区记录 + 是不是这次新开的（失败回滚要连它一起撤）。
     pub(super) fn land_workspace(
         &self,
         label: Option<&str>,
-        policy: &str,
         root: Option<std::path::PathBuf>,
         place: &crate::units::business::workspace::api::PlaceCtx<'_>,
     ) -> Result<(crate::units::business::workspace::api::WorkspaceTop, bool), String> {
@@ -180,33 +171,28 @@ impl Work {
                 .workspace
                 .top(crate::units::business::workspace::api::DEFAULT_WORKSPACE_ID)
                 .is_ok();
-            let top = self
-                .workspace
-                .ensure_default(policy, self.bench_policies.as_ref())?;
+            let top = self.workspace.ensure_default()?;
             return Ok((top, !existed));
         };
         let existed = self.workspace.by_root(&resolved)?.is_some();
         let want = crate::units::business::workspace::api::WorkspaceSpec {
             name: label.map(str::to_string),
-            policy: policy.to_string(),
             root: Some(resolved),
         };
         let top = if existed {
-            self.workspace
-                .ensure(&want, place, self.bench_policies.as_ref())?
+            self.workspace.ensure(&want, place)?
         } else {
-            self.workspace
-                .create(&want, place, self.bench_policies.as_ref())?
+            self.workspace.create(&want, place)?
         };
         Ok((top, !existed))
     }
 
-    /// 目的：按策略直接落一个工作区并给出**落点**——代理的测试入口不经创建向导，走这里补齐同一套前置。
+    /// 目的：直接落一个工作区并给出**落点**——代理的测试入口不经创建向导，走这里补齐同一套前置。
     #[cfg(test)]
     pub(crate) fn open_place(
         &self,
         name: &str,
-        policy: &str,
+        worktree: bool,
         root: Option<std::path::PathBuf>,
         sandbox: &crate::units::business::sandbox::api::SandboxDecl,
         probe: &dyn HostProbe,
@@ -218,7 +204,8 @@ impl Work {
             side,
             probe,
         };
-        let (top, created) = self.land_workspace(Some(name), policy, root, &ctx)?;
+        let _ = worktree;
+        let (top, created) = self.land_workspace(Some(name), root, &ctx)?;
         let decl = crate::units::business::session_model::api::WorkspaceDecl::of(top.id.clone());
         Ok(Place { decl, top, created })
     }
@@ -238,9 +225,7 @@ impl Work {
             side,
             probe,
         };
-        let top = self
-            .workspace
-            .ensure(&spec, &ctx, self.bench_policies.as_ref())?;
+        let top = self.workspace.ensure(&spec, &ctx)?;
         self.workspace_view(&top)
     }
 
@@ -287,9 +272,6 @@ impl Work {
             if spec.root.is_some() {
                 return Err("子会话不能自选工作区根：沿父会话继承".to_string());
             }
-            if spec.bench.is_some() {
-                return Err("子会话不能自选工作台：沿父会话继承".to_string());
-            }
             // 工作区是**整棵树**的事实：沿父链走到顶，取根上那一份声明。
             let root = work_root(self.history.as_ref(), p)?;
             let id = self.history.meta(&root)?.workspace.id;
@@ -301,7 +283,7 @@ impl Work {
                 created: false,
             });
         }
-        // 工作台策略是**工作区**的属性：加入已有工作区时由它自己的记录说了算，新开时由这次选型定下。
+        // 是否独立工作树是**会话**的属性；加入已有工作区时也不由工作区决定。
         let product = crate::units::business::workspace::api::product_root(&self.root, probe);
         let place = crate::units::business::workspace::api::PlaceCtx {
             product: &product,
@@ -313,28 +295,15 @@ impl Work {
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty());
-        let bench = spec
-            .bench
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
         let (top, created) = match requested {
             Some(id) => {
-                // 加入已有工作区：策略与共享区由它自己的记录说了算，会话自选即拒绝。
+                // 加入已有工作区：共享区由它自己的记录说了算，会话自选即拒绝。
                 let top = self.workspace.top(id).map_err(|_| {
                     format!(
                         "没有这个工作区：{}（要新开就把工作区留空：绑了根按目录名开或同根复用，产品内按会话名开）",
                         id
                     )
                 })?;
-                if let Some(want) = bench
-                    && want != top.policy
-                {
-                    return Err(format!(
-                        "工作台策略由工作区决定：工作区「{}」用的是「{}」，会话不能改选「{}」",
-                        top.id, top.policy, want
-                    ));
-                }
                 if spec.root.is_some() {
                     return Err(format!(
                         "共享区由工作区决定：工作区「{}」已经绑好，会话不能再指定根",
@@ -351,23 +320,6 @@ impl Work {
             None => {
                 // 没指定工作区 = 新开或按根复用：绑了外部根时显示名取目录名、同根复用已有工作区；
                 // 产品内没有复用键，按会话名新开一个（会话名不是工作区标识，只是这次的给名）。
-                let policy = match bench {
-                    Some(id) => id.to_string(),
-                    // 没自选工作台：按这一侧有没有围栏取**登记表里第一个**合适的，不写死某个策略。
-                    None => match self.bench_policies.default_for(fenced) {
-                        Some(p) => p.id().to_string(),
-                        None => {
-                            return Err(format!(
-                                "工作台策略表里没有{}的策略，无法创建会话",
-                                if fenced {
-                                    "带文件围栏"
-                                } else {
-                                    "无文件围栏"
-                                }
-                            ));
-                        }
-                    },
-                };
                 if let Some(root) = spec.root.as_ref()
                     && self.fences_owned_targets(&spec.sandbox.policy)
                 {
@@ -378,7 +330,7 @@ impl Work {
                 } else {
                     Some(spec.name.as_str())
                 };
-                self.land_workspace(label, &policy, spec.root.clone(), &place)?
+                self.land_workspace(label, spec.root.clone(), &place)?
             }
         };
         if let Some(root) = top.root.as_ref()
@@ -387,13 +339,20 @@ impl Work {
             return Err(self.refuse_external_root(&top.id, root));
         }
         let decl = crate::units::business::session_model::api::WorkspaceDecl::of(top.id.clone());
-        // 围栏档与工作台需求必须互相成立：强制要围栏的工作台不能配无沙箱；不强制围栏的工作台（共享树当可写
-        // 工作树）两侧都可用——带围栏时共享树按可写 home 授，只靠围栏约束进程，没有版本化的逐路径写归属与提交纪律。
-        let Some(policy) = self.bench_policies.get(&top.policy) else {
-            return Err(format!(
-                "工作区「{}」的工作台策略「{}」不在登记表里：先登记这个策略，或删掉这个工作区重建",
-                top.id, top.policy
-            ));
+        // 围栏档与工作树需求必须互相成立：独立工作树要围栏；共享工作树两侧都可用。
+        let worktree = if let Some(p) = parent {
+            let root = work_root(self.history.as_ref(), p)?;
+            self.history.meta(&root)?.worktree
+        } else {
+            spec.worktree
+        };
+        let Some(policy) =
+            self.bench_policies
+                .get(crate::units::business::workbench::api::policy_for_worktree(
+                    worktree,
+                ))
+        else {
+            return Err("工作树工具面没有登记，无法创建会话".to_string());
         };
         if let Some(refusal) = self.bench_fence_refusal(fenced, policy.as_ref()) {
             return Err(refusal);

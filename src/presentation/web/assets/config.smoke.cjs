@@ -204,17 +204,10 @@ const sandbox = {
           { kind: "collab", name: "会议", hint: "先讨论再执行。", flows: true, roster: true, needs_task: true },
           { kind: "proxy", name: "代理", hint: "决定权整块交给核心。", flows: false, roster: false, needs_task: false },
         ],
-        bench_policies: {
-          default: "versioned",
-          policies: [
-            { id: "versioned", name: "版本控制", hint: "建版本库，可提交 / 回档 / 留档", needs_fence: true },
-            { id: "plain", name: "无版本控制", hint: "不建版本库，直接写目录", needs_fence: false },
-          ],
-        },
-        // 工作区是一等实体：向导按它那一行开的会话，工作台（版本化与否）由它定，所以向导里不再有工作台选择。
+        // 工作区是一等实体：共享区与版本库归它；是否独立工作树由会话自己选。
         workspaces: [
-          { id: "ws-versioned", name: "ws-versioned", policy: "versioned", policy_label: "版本控制", root: null, created_at: 1, trees: [] },
-          { id: "ws-plain", name: "ws-plain", policy: "plain", policy_label: "无版本控制", root: null, created_at: 2, trees: [] },
+          { id: "ws-versioned", name: "ws-versioned", root: null, created_at: 1, trees: [] },
+          { id: "ws-plain", name: "ws-plain", root: null, created_at: 2, trees: [] },
         ],
         sessions: [],
         history: [
@@ -241,7 +234,7 @@ const sandbox = {
     }
     // 先建工作区、再在工作区里开会话：新入口的提交体由本文件末尾的回归盯着。
     if (url === "/api/actions/create_workspace") {
-      return jsonRes({ id: "ws-new", name: "ws-new", policy: "versioned", policy_label: "版本控制", root: null, created_at: 3, trees: [] });
+      return jsonRes({ id: "ws-new", name: "ws-new", root: null, created_at: 3, trees: [] });
     }
     // 建会话（虚拟机会慢）：故意拖一会儿，好在请求在飞的时候验"按钮在转圈"。
     if (url === "/api/actions/create_session") {
@@ -258,14 +251,13 @@ const sandbox = {
       return jsonRes({ ok: true, deps: ["vm.virtiofsd.windows"] });
     }
     // 创建向导与配置面板都要读这张表：每个登记的策略自带可用性 / 逐项前置 / 参数取值域。
-    // 可用性由后端判：机器就绪 × 外部根 × 工作台围栏需求匹配（?workspace 给定时按工作区策略判）。
-    // 呈现层照抄后端，这里如实模拟——否则桩恒可用，验不出「versioned 工作区置灰无沙箱档」。
+    // 可用性由后端判：机器就绪 × 外部根 × 工作树围栏需求匹配（?worktree 给定时按会话的工作树判）。
     if (url.split("?")[0] === "/api/tiers") {
       const wsId = decodeURIComponent((String(url).split("workspace=")[1] || "").split("&")[0]);
-      const wsPolicy = wsId === "ws-plain" ? "plain" : (wsId ? "versioned" : null);
-      const required = wsPolicy === "versioned"; // 工作台强制要围栏？
-      const satisfied = (fenced) => wsPolicy === null || !required || fenced; // 需求×能力匹配
-      const noneRefusal = "无沙箱只能用不需要文件围栏的工作台：请改选版本控制的工作台或换一个执行环境";
+      const worktree = (String(url).split("worktree=")[1] || "").split("&")[0] === "1";
+      const required = worktree; // 独立工作树要围栏
+      const satisfied = (fenced) => !required || fenced; // 需求×能力匹配
+      const noneRefusal = "无沙箱只能用不需要文件围栏的共享工作树：独立工作树需要带文件围栏的执行环境，请换一档或取消独立工作树";
       const hostOk = satisfied(true);
       const vmOk = tiersVmAvailable && satisfied(true);
       const noneOk = satisfied(false);
@@ -676,23 +668,35 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('busy: 建会话体带 agent 人设',
     sentCreate.agents && sentCreate.agents[0] && sentCreate.agents[0].chara === '测试人设',
     createCall && createCall.body);
-  check('busy: 建会话体只带工作区 id、不带工作台（策略是工作区的属性）',
-    sentCreate.workspace === 'ws-versioned' && sentCreate.bench === undefined, createCall && createCall.body);
+  check('busy: 建会话体只带工作区 id、带工作树（不是工作区策略）',
+    sentCreate.workspace === 'ws-versioned' && sentCreate.bench === undefined && sentCreate.worktree === true,
+    createCall && createCall.body);
   check('busy: 建完之后进入会话、弹层关掉', state.activeSid === 'new-1', 'activeSid=' + state.activeSid);
 
-  /* ---- 无沙箱：工作区是 plain → 三档都可用（不强制围栏），选无沙箱确认后提交 acknowledge ---- */
+  /* ---- 无沙箱：默认独立工作树下无沙箱置灰；把工作树改成共享后三档都可用 ---- */
   closeModalIfAny();
   await vm.runInContext('openWizard(state.workspaces[1])', ctx);
   await sleep(80);
-  const noneRoot = reg.get('#modal-root');
-  const noneRadios = walk(noneRoot, []).filter((n) => n.type === 'radio' && n.name === 'wf-sandbox');
+  let noneRoot = reg.get('#modal-root');
+  let noneRadios = walk(noneRoot, []).filter((n) => n.type === 'radio' && n.name === 'wf-sandbox');
+  check('none: 独立工作树下无沙箱置灰', noneRadios[2] && noneRadios[2].disabled === true,
+    JSON.stringify(noneRadios.map((r) => r.disabled)));
+  const wtLabel = findByClass(noneRoot, 'chk-label').find((n) => n.textContent === '独立工作树');
+  let wtWrap = wtLabel;
+  while (wtWrap && wtWrap.tag !== 'label') wtWrap = wtWrap.parentNode;
+  const wtBox = wtWrap && wtWrap.children.find((c) => c.tag === 'input');
+  check('none: 工作树开关在场且默认独立', !!wtBox && wtBox.checked === true,
+    'labels=' + findByClass(noneRoot, 'chk-label').map((n) => n.textContent).join('|'));
+  check('none: 说明共享工作树直接改共享区', allText(noneRoot).indexOf('共享工作树直接改共享区') >= 0);
+  wtBox.checked = false; (wtBox._h.change || []).forEach((f) => f());
+  await sleep(80);
+  noneRoot = reg.get('#modal-root');
+  noneRadios = walk(noneRoot, []).filter((n) => n.type === 'radio' && n.name === 'wf-sandbox');
   const noneRadio = noneRadios[2];
-  check('none: 无沙箱策略在场', !!noneRadio && noneRadio.disabled !== true);
-  // 围栏需求来自工作区的策略：plain 不强制围栏，带围栏的两档也合配（共享树当可写 home），不置灰。
-  check('none: plain 工作区下带围栏的两档也可用',
+  check('none: 共享工作树下无沙箱可用', !!noneRadio && noneRadio.disabled !== true);
+  check('none: 共享工作树下带围栏两档也可用',
     noneRadios[0].disabled !== true && noneRadios[1].disabled !== true,
     JSON.stringify(noneRadios.map((r) => r.disabled)));
-  check('none: 说明 plain 共享树可写与围栏信任级', allText(noneRoot).indexOf('共享区就是可写工作树') >= 0);
   check('none: 向导里不再选工作台（由工作区定）',
     walk(noneRoot, []).filter((n) => n.type === 'radio' && n.name === 'wf-bench').length === 0);
   noneRadio.checked = true; (noneRadio._h.change || []).forEach((f) => f());
@@ -712,9 +716,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const noneCall = calls.filter((c) => /create_session$/.test(c.url)).pop();
   let noneSent = {};
   try { noneSent = JSON.parse(noneCall.body); } catch (e) { noneSent = {}; }
-  check('none: 提交带 acknowledge、带工作区 id、不带工作台',
+  check('none: 提交带 acknowledge、带工作区 id、共享工作树、不带工作台',
     noneSent.sandbox && noneSent.sandbox.policy === 'none' && noneSent.sandbox.acknowledge === true
-    && noneSent.workspace === 'ws-plain' && noneSent.bench === undefined, noneCall && noneCall.body);
+    && noneSent.workspace === 'ws-plain' && noneSent.worktree === false && noneSent.bench === undefined, noneCall && noneCall.body);
 
   /* ---- 带围栏：工作区是 versioned → 只有带文件围栏的两档可用，无沙箱那一档置灰 ---- */
   closeModalIfAny();
@@ -726,7 +730,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('fenced: 带围栏策略在场', !!fencedRadio && fencedRadio.disabled !== true);
   check('fenced: versioned 工作区下无沙箱那一档置灰', fencedRadios[2].disabled === true,
     JSON.stringify(fencedRadios.map((r) => r.disabled)));
-  check('fenced: 说明为什么必须带文件围栏', allText(fencedRoot).indexOf('必须带文件围栏') >= 0);
+  const fencedWt = findByClass(fencedRoot, 'chk-label').find((n) => n.textContent === '独立工作树');
+  check('fenced: 默认独立工作树', !!fencedWt);
   fencedRadio.checked = true; (fencedRadio._h.change || []).forEach((f) => f());
   const fencedBenches = walk(fencedRoot, []).filter((n) => n.type === 'radio' && n.name === 'wf-bench');
   check('fenced: 向导里不再选工作台（由工作区定）', fencedBenches.length === 0);
@@ -784,8 +789,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const wsCall = calls.filter((c) => /\/api\/actions\/create_workspace$/.test(c.url)).pop();
   let wsSent = {};
   try { wsSent = JSON.parse(wsCall.body); } catch (e) { wsSent = {}; }
-  check('workspace-wizard: 提交体带屏幕上的名字与工作台',
-    wsSent.name === 'ws-new' && wsSent.policy === 'versioned' && wsSent.root === undefined,
+  check('workspace-wizard: 提交体带屏幕上的名字，不再带工作区策略',
+    wsSent.name === 'ws-new' && wsSent.policy === undefined && wsSent.root === undefined,
     wsCall && wsCall.body);
   check('workspace-wizard: 建完直接进这个工作区的会话向导',
     allText(reg.get('#modal-root')).indexOf('新建会话') >= 0, allText(reg.get('#modal-root')).slice(0, 120));

@@ -15,7 +15,7 @@ let g, state, api, app;
 const progress = { seq: 0, needState: false, at: Date.now() };
 
 /* 回档/重置：清空当前会话视图，并按服务端给的**活动视图**整体重建。
- * 回档会改写盘上转录；事件台上的旧事实不随文件回退，所以服务端另推一条 `rewound`
+ * 重置快照会改写盘上转录；事件台上的旧事实不随文件回退，所以服务端另推一条 `snapshot`
  * 快照。这里用同一段逻辑处理“动作回包”和“其它标签页收到的重置事件”。 */
 function applySnapshot(s, events) {
   s.lines = [];
@@ -61,7 +61,7 @@ function absorb(s, ev) {
       break;
     // 回档成功：服务端给的是**回档后的活动视图**；清空旧视图整体重建。
     // 刷新/多端靠这条事件同步，而不是把回档前的旧事件当实时尾巴再拼一遍。
-    case 'rewound':
+    case 'snapshot':
       applySnapshot(s, ev.events || []);
       break;
     // 任务链的进展：节点开工/回报/验收/交付——主会话也要看得到，不必点进子会话。
@@ -126,7 +126,7 @@ function absorb(s, ev) {
       if (ev.name === 'shell') progress.needState = true;
       return true; // 同上：卡片节点只 append，绝不重建
     // 下面四种是**协作的裁决事实**（讨论收尾 / 方案 / 验收清单 / 交付）：前端不再自造转录行——
-    // 后端已经把正文与身份落成带 id 的转录行（刷新、回档后照样读得到），这里只让整帧重建一次
+    // 后端已经把正文与身份落成带 id 的转录行（刷新、重置后照样读得到），这里只让整帧重建一次
     // 吃掉紧随其后的那几条行；事件本身留给流程视图（见 features/flow）。
     case 'plan_review':
     case 'discussion_done':

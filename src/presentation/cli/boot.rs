@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::units::business::maintenance::storage::api::{CleanOutcome, GcReport};
 use crate::units::business::system::api::JobState;
 use crate::units::business::system::api::{
-    BuildRequest, EnsureRequest, Fault, GcRequest, ResetRequest, SetupMode, System, WorkGcRequest,
+    BuildRequest, EnsureRequest, Fault, GcRequest, ResetRequest, SetupMode, System,
 };
 use crate::units::business::tools::api::{ArgFault, Op, arg_fault_text, parse_op};
 
@@ -112,7 +112,7 @@ fn fault_text(op: &Op, fault: &ArgFault) -> String {
 fn needs_confirm(op: &Op, args: &Value) -> bool {
     match op.id.as_str() {
         "provision" => text(args, "reset").is_some() || text(args, "ensure").is_some(),
-        "gc" | "work-gc" => true,
+        "gc" => true,
         _ => false,
     }
 }
@@ -124,11 +124,7 @@ fn question(op: &Op, args: &Value) -> String {
             Some(c) => format!("确认清理存储类别 {}？[y/N]", c),
             None => "确认按策略回收存储？[y/N]".to_string(),
         },
-        "work-gc" => match text(args, "work") {
-            Some(w) => format!("确认回收工作 {} 里不可达的对象？[y/N]", w),
-            None => "确认回收？[y/N]".to_string(),
-        },
-        // 会要求确认的写命令只有 gc / work-gc / provision，而 provision 的写只来自 --reset 或 --ensure。
+        // 会要求确认的写命令只有 gc / provision，而 provision 的写只来自 --reset 或 --ensure。
         _ => match text(args, "reset") {
             Some(guest) => format!("确认还原虚拟根 {}？会删掉它里面的状态并重建 [y/N]", guest),
             None => "确认从网络下载并补齐依赖？[y/N]".to_string(),
@@ -153,7 +149,6 @@ fn run_once(op: &Op, system: &dyn System, args: &Value, json: bool, ask: &mut dy
         },
         "provision" => provision(system, args, json),
         "gc" => gc(system, args, json),
-        "work-gc" => work_gc(system, args, json),
         "build" => build(system, args, json),
         "setup" => setup(system, args, json, ask),
         other => {
@@ -320,59 +315,6 @@ fn wait_job(system: &dyn System, mut state: JobState, json: bool) -> i32 {
             1
         }
         None => 0,
-    }
-}
-
-/// 目的：`--work-gc`：回收一个工作里不再可达的内容对象（缺 --yes 只预览）。
-fn work_gc(system: &dyn System, args: &Value, json: bool) -> i32 {
-    // 工作名在声明里是必填，parse 已经挡住缺参；这里只是取值。
-    let work = text(args, "work").unwrap_or_default();
-    let req = WorkGcRequest {
-        work,
-        confirm: yes(args),
-    };
-    match system.work_gc(req) {
-        Ok(r) => {
-            if json {
-                let body = json!({
-                    "objects": r.objects,
-                    "bytes": r.bytes,
-                    "reachableObjects": r.reachable_objects,
-                    "reachableBytes": r.reachable_bytes,
-                    "unreachableObjects": r.unreachable_objects,
-                    "unreachableBytes": r.unreachable_bytes,
-                    "ignoredFiles": r.ignored_files,
-                    "applied": r.applied,
-                    "removedObjects": r.removed_objects,
-                    "removedBytes": r.removed_bytes,
-                    "removedIgnored": r.removed_ignored,
-                });
-                outln!("{}", pretty(&body));
-            } else {
-                outln!(
-                    "[回收] 对象 {} 个 / {} 字节；可达 {} / {}；不可达 {} / {}；杂项 {} 个",
-                    r.objects,
-                    r.bytes,
-                    r.reachable_objects,
-                    r.reachable_bytes,
-                    r.unreachable_objects,
-                    r.unreachable_bytes,
-                    r.ignored_files
-                );
-                if r.applied {
-                    outln!(
-                        "[回收] 已删除 {} 个 / {} 字节；清理杂项 {} 个",
-                        r.removed_objects,
-                        r.removed_bytes,
-                        r.removed_ignored
-                    );
-                } else {
-                    outln!("[回收] 未删除（dry-run）；确认后加 --yes");
-                }
-            }
-            0
-        }
-        Err(f) => fail("[回收]", f, json),
     }
 }
 

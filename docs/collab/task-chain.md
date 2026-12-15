@@ -22,8 +22,8 @@
 
 ## 二、子会话 = 单 agent 会话
 
-> **会话模型（主/子会话、回合、发言标记、回档同步、压缩）见 [session-model.md](../session/session-model.md)。**
-> 该文档与本节是同一套实现的两面：主/子会话、回合、发言标记、回档同步与压缩都在那里定义。
+> **会话模型（主/子会话、回合、发言标记、fork、压缩）见 [session-model.md](../session/session-model.md)。**
+> 该文档与本节是同一套实现的两面：主/子会话、回合、发言标记、fork 与压缩都在那里定义。
 
 - 子会话是**普通单 agent 会话**（独立上下文、转录、围栏），复用同一套会话机制；**不新增会话类型**。
 - 它**继承父会话的沙箱**（同一共享区 + 该 agent 的私有区）：协作的产物要在一起。
@@ -63,13 +63,13 @@ TaskNode { id, title, objective, assignee, deps, status, sub_session, acceptance
 
 ## 六、边界语义
 
-- 边界处置按场景约定：删父会话级联、删子会话标 Failed、回档按同一回合 id 收窗。
+- 边界处置按场景约定：删父会话级联、删子会话标 Failed、fork 只新建目标会话，不自动复制子会话。
 
 | 场景 | 约定 |
 | --- | --- |
 | 删父会话 | **级联**：先停并删所有子会话 |
 | 删子会话 | 该节点标 Failed 并通知用户（链不静默跳过） |
-| 回档父会话到审查关卡之前 | **整棵子树按同一回合 id 收窗**（子会话截到同一个回合；留档可再恢复，删除 / 恢复真的截断） |
+| fork 父会话到审查关卡之前 | **只新建目标会话并复制消息前缀与工作状态**；子会话不自动 fork，原会话不动 |
 | 节点失败 / 超时 | 节点 Failed + 暂停 + 主会话通知（不自动重试） |
 | 停止父会话 | 不启新节点；已在跑的子会话各自停 |
 | 用户改子会话目标 | 旧产出**不作废**；核心验收按新目标 |
@@ -95,7 +95,7 @@ TaskNode { id, title, objective, assignee, deps, status, sub_session, acceptance
 
 ## 检查
 - 任务链调度 → `src/tests/taskchain.rs`（串 / 并 / 混合 / 环拒绝 / 悬空依赖）。
-- 子会话与回档 → `src/tests/session/` 与 L4 端到端（`node run-tests.js`）。
+- 子会话与 fork → `src/tests/session/` 与 L4 端到端（`node run-tests.js`）。
 
 ## 路由
 - 会话模型：[../session/session-model.md](../session/session-model.md)

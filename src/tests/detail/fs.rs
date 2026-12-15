@@ -7,7 +7,7 @@ use super::*;
 use crate::tests::builders::versioned_workspace;
 use crate::units::business::session_model::api::{MEETING, SINGLE, ServiceSpec};
 use crate::units::business::transcript::api::Content;
-use crate::units::business::versions::api::{ChangeKind, CommitAnchor};
+use crate::units::business::versions::api::ChangeKind;
 use crate::units::business::workbench::api::{WORKIGNORE, WORKIGNORE_SEED};
 
 fn meta(name: &str) -> SessionMeta {
@@ -40,6 +40,7 @@ fn meta(name: &str) -> SessionMeta {
         delegation: None,
         thinking: None,
         run: crate::units::business::session_model::api::RunState::Active,
+        worktree: true,
         workspace: versioned_workspace(),
     }
 }
@@ -51,7 +52,6 @@ fn fs_workspace_builds_the_real_layout_and_lists_only_files() {
     let top = crate::units::business::workspace::domain::entity::WorkspaceTop {
         id: "w".to_string(),
         name: "w".to_string(),
-        policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
         root: None,
         root_locus: None,
         created_at: 0,
@@ -125,7 +125,6 @@ fn fs_workspace_reports_usage_by_area() {
     let top = crate::units::business::workspace::domain::entity::WorkspaceTop {
         id: "w".to_string(),
         name: "w".to_string(),
-        policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
         root: None,
         root_locus: None,
         created_at: 0,
@@ -822,7 +821,6 @@ fn fs_workspace_prepare_seeds_workignore_once() {
     let top = crate::units::business::workspace::domain::entity::WorkspaceTop {
         id: "w".to_string(),
         name: "w".to_string(),
-        policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
         root: None,
         root_locus: None,
         created_at: 0,
@@ -916,7 +914,6 @@ fn work_import_root_respects_workignore_and_still_takes_explicit_paths() {
     let top = crate::units::business::workspace::domain::entity::WorkspaceTop {
         id: "w".to_string(),
         name: "w".to_string(),
-        policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
         root: Some(external.clone()),
         root_locus: None,
         created_at: 0,
@@ -931,9 +928,8 @@ fn work_import_root_respects_workignore_and_still_takes_explicit_paths() {
         places,
         Arc::new(FsWorkStore::new()),
     );
-    ws.work_import_root("w", 7).expect("初始导入");
-
-    let mut tree = ws.work_status("w", "a", &[]).expect("读状态").tree;
+    let import = ws.work_import_root("w", 7).expect("初始导入");
+    let mut tree: Vec<String> = import.changes.iter().map(|c| c.path.clone()).collect();
     tree.sort();
     assert_eq!(
         tree,
@@ -944,17 +940,15 @@ fn work_import_root_respects_workignore_and_still_takes_explicit_paths() {
     // 显式点名：规则之后仍能提交被忽略目录里的某个文件。
     let late = external.join("node_modules").join("late.js");
     std::fs::write(&late, "late").expect("造后加文件");
+    let req = crate::units::business::versions::api::CommitRequest {
+        paths: vec!["node_modules/late.js".to_string()],
+        deletes: Vec::new(),
+        message: "显式点名同步".to_string(),
+        time: 8,
+        line: 1,
+    };
     let report = ws
-        .work_sync(
-            "w",
-            &["node_modules/late.js".to_string()],
-            8,
-            CommitAnchor {
-                agent: "a".to_string(),
-                session: "w".to_string(),
-                line: 1,
-            },
-        )
+        .work_auto_commit("w", "a", "w", &req)
         .expect("显式点名同步");
     assert_eq!(
         report.changes.len(),

@@ -193,100 +193,6 @@ pub(crate) fn core_collab_slate_rejects_invalid_picks() {
 }
 
 #[test]
-pub(crate) fn collab_delegated_roster_written_back_and_rebuilt_from_meta() {
-    // 发言席是 agent：脚本按 agent 名 "调研员" 回放（不再按模块 id）。
-    let mut member = BTreeMap::new();
-    member.insert(
-        "调研员".to_string(),
-        vec![
-            "{\"type\":\"say\",\"text\":\"我先说\"}".to_string(),
-            "{\"type\":\"agree\",\"text\":\"同意\"}".to_string(),
-        ],
-    );
-    member.insert(
-        "复核员".to_string(),
-        vec![
-            "{\"type\":\"say\",\"text\":\"我也说一句\"}".to_string(),
-            "{\"type\":\"agree\",\"text\":\"同意\"}".to_string(),
-        ],
-    );
-    let mut core = core_with(vec![module_of("a")], gw(member, vec![
-        "{\"type\":\"tool\",\"name\":\"slate\",\"args\":{\"picks\":[{\"name\":\"调研员\",\"modules\":[\"a\"],\"model\":\"m\",\"why\":\"对口\"},{\"name\":\"复核员\",\"modules\":[\"a\"],\"model\":\"m\",\"why\":\"复核\"}]}}".to_string(),
-        // 讨论段收敛后，核心先写一份总结——它就是执行段的需求。
-        "结论：由 a 按需求把事做完。".to_string(),
-        // 负责人必须是**名单里真实存在的参与者**（代拟出来的叫"调研员"）——否则链的自洽门禁会如实挡下。
-        "{\"type\":\"tool\",\"name\":\"plan\",\"args\":{\"plan\":\"方案：A 做 X\",\"nodes\":[{\"id\":\"n1\",\"title\":\"做 X\",\"objective\":\"把 X 做完\",\"assignee\":\"调研员\",\"deps\":[]}]}}".to_string(),
-        "{\"type\":\"tool\",\"name\":\"verdict\",\"args\":{\"clear\":true,\"why\":\"照他说的开工\"}}".to_string(),
-        "{\"type\":\"tool\",\"name\":\"node_verdict\",\"args\":{\"verdicts\":[{\"node\":\"n1-1\",\"ok\":true,\"note\":\"够用\"}]}}".to_string(),
-        "{\"type\":\"tool\",\"name\":\"checklist\",\"args\":{\"items\":[{\"item\":\"做 X\",\"status\":\"pass\"}]}}".to_string(),
-    ]));
-    let sid = core
-        .create_work(collab_work("w", &[], true, "做个东西"))
-        .unwrap()
-        .sid;
-    assert!(
-        core.lifecycle
-            .history_open("w")
-            .unwrap()
-            .0
-            .agents
-            .is_empty(),
-        "确认名单之前不落档（名单只活在内存里）"
-    );
-    // CLI 的确认门要把这份表单逐行读出来——名单在**转录的 [代拟] 行**里（界面照那份显示）。
-    let (_, events) = core.lifecycle.history_open("w").unwrap();
-    let slate: Vec<String> = replay_lines(&events)
-        .into_iter()
-        .filter(|l| l.starts_with("[代拟] "))
-        .collect();
-    assert_eq!(slate.len(), 1, "代拟行要落在转录里：{:?}", slate);
-    assert!(
-        slate[0].contains("调研员〈a〉→ m"),
-        "代拟行要写清名字 / 模块 / 模型：{:?}",
-        slate[0]
-    );
-
-    answer_card(&mut core, &sid, OPT_SLATE_CONFIRM, "").unwrap();
-    // 确认后名单写回 meta（重启/回档后的权威来源）。
-    let meta = core.lifecycle.history_open("w").unwrap().0;
-    assert_eq!(meta.agents.len(), 2);
-    assert_eq!(meta.agents[0].name, "调研员");
-    assert_eq!(meta.agents[0].modules, vec!["a".to_string()]);
-    assert_eq!(meta.agents[0].model.as_deref(), Some("m"));
-    assert_eq!(meta.modules, vec!["a".to_string()]);
-
-    // 回档（保留需求行）= 按 meta.agents 重建会话（协作走「按转录重建」这条路），再跑到交付。
-    crate::tests::lifecycle::rewind(
-        &mut core,
-        &sid,
-        crate::units::business::lifecycle::api::RewindTarget::Delete(1),
-    )
-    .unwrap();
-    assert!(
-        matches!(
-            core.turn.collab_pending(&sid),
-            Ok(Some(Pending::ConfirmBegin))
-        ),
-        "重建后仍等确认开始"
-    );
-    let events = answer_card(&mut core, &sid, OPT_BEGIN, "").unwrap();
-    // 整理完停在**审查关卡**：点「同意」才继续（P4b 起协作的必经一步）。
-    let events = {
-        let mut e = events;
-        e.extend(answer_card(&mut core, &sid, OPT_PLAN_SAY, "同意开工").unwrap());
-        e
-    };
-    assert!(
-        events.iter().any(|e| matches!(
-            CollabEvent::of(e),
-            Some(CollabEvent::Delivery { ok: true, .. })
-        )),
-        "重建出来的名单要能一路跑完：{:?}",
-        events
-    );
-}
-
-#[test]
 pub(crate) fn core_collab_tool_modules_run_in_execution() {
     let runner = Arc::new(RecordingRunner {
         calls: Mutex::new(Vec::new()),
@@ -473,6 +379,7 @@ pub(crate) fn core_operation_runs_readonly_verification_before_the_op() {
         residents: Arc::new(crate::units::business::residents::api::NoResidents),
         // 核实工具面只读：没有共享区提交这回事。
         driver: None,
+        context: test_context_view(&sb),
         bench_policy: None,
         workspace_params: serde_json::Value::Null,
         observations: crate::units::business::tools::api::Observations::default(),

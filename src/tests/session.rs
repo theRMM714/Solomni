@@ -5,7 +5,6 @@
 
 mod edit;
 mod lifecycle;
-mod rewind;
 mod tree;
 mod turn;
 mod vm;

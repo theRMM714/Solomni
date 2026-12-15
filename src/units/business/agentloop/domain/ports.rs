@@ -33,6 +33,8 @@ pub struct SessionPorts {
     pub residents: Arc<dyn ResidentOps + Send + Sync>,
     /// 目的：工作台策略表：一席的共享区动作、执行者与回合钩子按会话声明里的策略 id 从它开。
     pub bench_policies: Arc<dyn BenchPolicies>,
+    /// 目的：上下文判定面：按会话工作树造视图（写入门禁 / 过期判定 / 约定文档）。
+    pub context: Arc<dyn crate::units::business::context::api::Context>,
     /// 目的：压缩通道工厂：新会话与重建会话共用同一份。
     pub compact: Arc<dyn CompactChatFactory>,
     /// 目的：会话形状的声明表：装配一席的工具面与授权策略按它取当前段的声明。

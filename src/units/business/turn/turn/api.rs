@@ -88,9 +88,9 @@ pub trait Events: EventFeed {
     /// 目的：入箱一批事实，返回它的全局序号。
     fn push(&self, sid: &str, events: &[SessionEvent]) -> u64;
 
-    /// 目的：回档成功后入箱一条 `rewound`（携带活动视图），并把该会话的重置水印推进到它的序号。
+    /// 目的：重置快照（fork / 改需求）成功后入箱一条 `snapshot`（携带活动视图），并把该会话的重置水印推进到它的序号。
     /// 约束：盘上转录已经被回档改写，事件台本身不能回退；没有这条事实，刷新/多端无法知道旧事件已作废。
-    fn push_rewound(&self, sid: &str, events: Vec<serde_json::Value>) -> u64;
+    fn push_snapshot(&self, sid: &str, events: Vec<serde_json::Value>) -> u64;
 
     /// 目的：测试专用：往事件台放一条空事件批，让长轮询立刻返回（不真等 20 秒）。
     #[cfg(test)]
@@ -224,6 +224,9 @@ pub trait TurnHost: Send + Sync + Clone + 'static {
 
     /// 目的：撤销一条登记的生成（无论成功、失败还是崩溃都要走到）。
     fn unregister_job(&self, sid: &str, flag: &Arc<AtomicBool>);
+
+    /// 目的：一次生成收尾后的宿主回调（默认无事发生）；宿主用它保存消息锚点。
+    fn after_generation(&self, _sid: &str) {}
 
     /// 目的：回答一张裁决卡（**宿主的命令入口**）：先把回答落定，放行类再接着推进；长流程由宿主点火。
     /// 参数：`sid` = 会话；`card` = 卡号；`option` = 选项 id；`note` = 附言。

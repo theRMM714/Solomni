@@ -457,7 +457,7 @@ pub(crate) fn create_work_validates_user_choices() {
     let two_agents = WorkSpec {
         context_docs: None,
         freshness: None,
-        bench: None,
+        worktree: true,
         name: "x".to_string(),
         kind: SINGLE.to_string(),
         agents: vec![
@@ -799,7 +799,7 @@ pub(crate) fn changed_context_doc_gets_one_receipt_on_the_next_turn() {
     );
 
     // 盘上改了 → 第二回合问模型之前追加一条。
-    store.seed(&shared, "CLAUDE.md", now);
+    ws.seed_text("default", "CLAUDE.md", now);
     with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
             &sid,
@@ -999,7 +999,7 @@ pub(crate) fn context_doc_written_after_creation_gets_injected_later() {
     );
 
     // 这时把它写出来 → 下一回合补注入，落成与首次注入同一种行（带 doc/sha256，不带 changed）。
-    store.seed(&shared, "AGENTS.md", "第二条规矩\n");
+    ws.seed_text("default", "AGENTS.md", "第二条规矩\n");
     say(&mut core, "第二句").expect("再跑一回合");
     let lines = doc_lines(&mut core);
     assert_eq!(lines.len(), 1, "补注入一条就够：{:?}", lines);
@@ -1024,71 +1024,6 @@ pub(crate) fn context_doc_written_after_creation_gets_injected_later() {
         dialogue.iter().any(|m| m.content.contains("第二条规矩")),
         "补注入的内容要真的进上下文"
     );
-}
-
-/// 目的：回档把注入行截掉之后，名单还在 → 下一个回合**补回**这一份（回档是"退回去重来"，不是"忘掉这条约定"）。
-/// 约束：补回走与首次注入完全同一条路（同一种行、同样记账），所以重启前后判据一致。
-#[test]
-pub(crate) fn rewind_past_the_injection_reinjects_the_doc() {
-    let shared = abs(&["default", "work"]);
-    let ws = Arc::new(InMemoryWorkspace::new());
-    let store = Arc::new(InMemoryWorkStore::new());
-    ws.seed_text("default", "CLAUDE.md", "规矩一\n");
-    store.seed(&shared, "CLAUDE.md", "规矩一\n");
-    let mut core = core_with_workspace_store(
-        vec![module_of("a")],
-        gw(
-            BTreeMap::new(),
-            vec!["{\"type\":\"say\",\"text\":\"收到\"}".to_string()],
-        ),
-        Arc::clone(&ws),
-        Arc::clone(&store),
-    );
-    let sid = core
-        .create_work(work("default", SINGLE, &["a"]))
-        .expect("建会话")
-        .sid;
-    let kept = |core: &mut Core| -> usize {
-        core.history_read(&sid)
-            .expect("读历史")
-            .1
-            .lines()
-            .filter(|l| {
-                l.payload
-                    .as_ref()
-                    .and_then(|p| p.get("doc"))
-                    .and_then(|v| v.as_str())
-                    == Some("CLAUDE.md")
-            })
-            .count()
-    };
-    assert_eq!(kept(&mut core), 1, "建会话时注入了这一份");
-
-    crate::tests::lifecycle::rewind(
-        &mut core,
-        &sid,
-        crate::units::business::lifecycle::api::RewindTarget::Delete(0),
-    )
-    .expect("回档到注入行之前");
-    assert_eq!(kept(&mut core), 0, "注入行按回复原子随回档截掉");
-    assert!(
-        core.single_docs(&sid).is_none_or(|d| d.is_empty()),
-        "就地回退要把被截掉的注入行从账本一起去掉"
-    );
-
-    with_turn_io(|io, cancel, emit| {
-        core.turn.single_say(
-            &sid,
-            "回档之后问一句",
-            io,
-            cancel,
-            emit,
-            core.registry.as_ref(),
-            core.probe.as_ref(),
-        )
-    })
-    .expect("跑一回合");
-    assert_eq!(kept(&mut core), 1, "名单还在 → 下一回合把它补回上下文");
 }
 
 /// 目的：把一份文档移出名单 = **停止跟踪**：不再报它的变化，重建后也不复活；已注入的正文仍是转录事实。

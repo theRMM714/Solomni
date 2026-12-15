@@ -10,7 +10,7 @@
 - 管：组合根（`src/main.rs`）——跑启动对账、把入站面交给 CLI 或 Web；适配器与入站面统一在 `src/entry/assembly.rs` 装配。
 - 管：内部协议探针与隐藏模式（`src/entry/probes/`：围栏环境与机制验证、出站 HTTPS、解归档、路由目录、本机能力清单）。
 - 管：两个守门模式（`src/guard.rs`）——围栏 `--fence-run`、长驻子进程 `--proc-watchdog`，以及围栏台账的按条处置。
-- 不管：没有业务语义；产品命令（`--doctor` / `--provision` / `--gc` / `--storage` / `--work-gc` / `--build`）归启动相命令面，语义在 `system` 单元（见 [docs/system](../system/README.md)）。
+- 不管：没有业务语义；产品命令（`--doctor` / `--provision` / `--gc` / `--storage` / `--build`）归启动相命令面，语义在 `system` 单元（见 [docs/system](../system/README.md)）。
 - 不管：任何单元都不许依赖本单元（`run-tests.js` 的依赖方向门禁）。
 
 ## 入站契约与状态归属

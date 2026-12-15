@@ -3,11 +3,8 @@
 //! 不管：平台真机验收（tests/<平台>/）；确认队列本身（见 src/tests/session/）。
 //! 联动：src/units/pure/permission/、src/units/business/workspace/domain/scope.rs、docs/permission/README.md。
 
-use crate::tests::doubles::{
-    InMemoryWorkStore, InMemoryWorkspace, abs, test_sandbox, test_workspace, test_workspace_store,
-};
+use crate::tests::doubles::{InMemoryWorkspace, abs, test_sandbox, test_workspace};
 use crate::units::business::workbench::api::Area;
-use crate::units::business::workbench::api::BenchLayout;
 use crate::units::pure::permission::api::{
     PermissionDefaults, PermissionLayer, PermissionOverride, PermissionSet, ProfileId,
 };
@@ -403,7 +400,7 @@ fn declared_full_switches_the_access_plan_only_on_the_host() {
 }
 
 /// 目的：外部工作区的共享根不是可写入面——shell 的围栏不含它，内置工具也不能写它。
-/// 约束：外部磁盘的改动由 work_sync 采纳；work_adopt_sandbox 对它返回空是预期，不是门禁例外。
+/// 约束：外部磁盘的改动由共享工作树自动提交（work_auto_commit）采纳；围栏不给共享根写面是预期，不是门禁例外。
 #[test]
 fn external_shared_root_is_not_a_shell_write_surface() {
     use crate::kernel::api::fence::{Access, Reach};
@@ -426,175 +423,6 @@ fn external_shared_root_is_not_a_shell_write_surface() {
         call.write_roots()
     );
     assert!(!sb.can_write(&Area::Shared, &sb.shared.join("x")));
-}
-
-/// 目的：work_status 的路径清单按读归属过滤，显式越界路径直接拒绝。
-#[test]
-fn work_status_filters_paths_outside_read_scope() {
-    use crate::units::business::versions::api::{CommitRequest, PushRequest, WorkHandler};
-    use crate::units::pure::exec_model::api::{ToolCtx, ToolHandler};
-
-    let dirs = std::sync::Arc::new(InMemoryWorkspace::new());
-    let store = std::sync::Arc::new(InMemoryWorkStore::new());
-    let ws = test_workspace_store(dirs, store.clone());
-    ws.ensure_layout(
-        "w",
-        &["a".to_string(), "b".to_string()],
-        BenchLayout::store(),
-    )
-    .unwrap();
-    let sb_b = ws
-        .roots("w", &["b".to_string()])
-        .unwrap()
-        .agents
-        .get("b")
-        .cloned()
-        .unwrap();
-    store.write_under(&sb_b, "public.txt", b"p").unwrap();
-    store.write_under(&sb_b, "secret.txt", b"s").unwrap();
-    let req = CommitRequest {
-        paths: vec!["public.txt".to_string(), "secret.txt".to_string()],
-        deletes: Vec::new(),
-        message: "提交".to_string(),
-        time: 1,
-        line: 1,
-    };
-    ws.work_commit("w", "b", "w--b", &req).unwrap();
-    ws.work_push(
-        "w",
-        "b",
-        "w--b",
-        &PushRequest {
-            message: "发布".to_string(),
-            time: 1,
-            line: 1,
-        },
-    )
-    .unwrap();
-    ws.work_pull(
-        "w",
-        "a",
-        &["public.txt".to_string(), "secret.txt".to_string()],
-    )
-    .unwrap();
-    let sb_a = ws
-        .roots("w", &["a".to_string()])
-        .unwrap()
-        .agents
-        .get("a")
-        .cloned()
-        .unwrap();
-    store.write_under(&sb_a, "extra-secret.txt", b"x").unwrap();
-
-    let scope = SharedScope {
-        read: ScopeMode::Paths(paths(&["public.txt"])),
-        ..Default::default()
-    };
-    let h = WorkHandler::new(ws.versions.clone(), "w", "a", scope);
-    let ctx = ToolCtx {
-        session: "s",
-        agent: "a",
-        line: 1,
-    };
-    let out = h.run(&ctx, "work_status", "{}");
-    assert!(out.ok, "{}", out.output);
-    assert!(out.output.contains("public.txt"), "{}", out.output);
-    assert!(!out.output.contains("secret.txt"), "{}", out.output);
-    assert!(!out.output.contains("extra-secret.txt"), "{}", out.output);
-
-    let denied = h.run(&ctx, "work_status", r#"{"paths":["secret.txt"]}"#);
-    assert!(
-        !denied.ok && denied.output.contains("读取被拒"),
-        "{}",
-        denied.output
-    );
-}
-
-/// 目的：work_lost 的清单与恢复也按读归属收口，不能拿备份绕过范围。
-#[test]
-fn work_lost_is_scoped_by_read_permission() {
-    use crate::units::business::versions::api::WorkHandler;
-    use crate::units::pure::exec_model::api::{ToolCtx, ToolHandler};
-
-    let dirs = std::sync::Arc::new(InMemoryWorkspace::new());
-    let store = std::sync::Arc::new(InMemoryWorkStore::new());
-    let ws = test_workspace_store(dirs, store.clone());
-    ws.ensure_layout("w", &["a".to_string()], BenchLayout::store())
-        .unwrap();
-    let root = ws.roots("w", &[]).unwrap().store.join("lost").join("a");
-    store
-        .write_under(&root, "public/lost.txt", b"public-lost")
-        .unwrap();
-    store
-        .write_under(&root, "secret/lost.txt", b"secret-lost")
-        .unwrap();
-
-    let scope = SharedScope {
-        read: ScopeMode::Paths(paths(&["public"])),
-        ..Default::default()
-    };
-    let h = WorkHandler::new(ws.versions.clone(), "w", "a", scope);
-    let ctx = ToolCtx {
-        session: "s",
-        agent: "a",
-        line: 1,
-    };
-    let out = h.run(&ctx, "work_lost", "{}");
-    assert!(out.ok, "{}", out.output);
-    assert!(out.output.contains("public/lost.txt"), "{}", out.output);
-    assert!(!out.output.contains("secret/lost.txt"), "{}", out.output);
-
-    let denied = h.run(&ctx, "work_lost", r#"{"path":"secret/lost.txt"}"#);
-    assert!(
-        !denied.ok && denied.output.contains("读取被拒"),
-        "{}",
-        denied.output
-    );
-    let restore = h.run(
-        &ctx,
-        "work_lost",
-        r#"{"path":"secret/lost.txt","restore":true,"expect_current":""}"#,
-    );
-    assert!(
-        !restore.ok && restore.output.contains("读取被拒"),
-        "{}",
-        restore.output
-    );
-}
-
-/// 目的：work_versions / work_resolve 也按读归属收口，不能拿它们绕过范围。
-#[test]
-fn work_versions_and_resolve_are_scoped_by_read_permission() {
-    use crate::units::business::versions::api::WorkHandler;
-    use crate::units::pure::exec_model::api::{ToolCtx, ToolHandler};
-    let ws = test_workspace(std::sync::Arc::new(InMemoryWorkspace::new()));
-    let scope = SharedScope {
-        read: ScopeMode::Paths(paths(&["docs"])),
-        ..Default::default()
-    };
-    let h = WorkHandler::new(ws.versions.clone(), "w", "a", scope);
-    let ctx = ToolCtx {
-        session: "s",
-        agent: "a",
-        line: 1,
-    };
-    let v = h.run(&ctx, "work_versions", r#"{"path":"secret/x"}"#);
-    assert!(!v.ok && v.output.contains("读取被拒"), "{}", v.output);
-    let r = h.run(
-        &ctx,
-        "work_resolve",
-        r#"{"paths":["secret/x"],"take":"local"}"#,
-    );
-    assert!(!r.ok && r.output.contains("读取被拒"), "{}", r.output);
-
-    let bad_take = h.run(
-        &ctx,
-        "work_resolve",
-        r#"{"paths":["docs/a"],"take":"nope"}"#,
-    );
-    assert!(!bad_take.ok && bad_take.output.contains("upstream 或 local"));
-    let no_path = h.run(&ctx, "work_versions", "{}");
-    assert!(!no_path.ok && no_path.output.contains("path"));
 }
 
 /// 目的：没有提交范围时，work_commit / work_push 直接拒绝——范围是准入门槛，不是提示。

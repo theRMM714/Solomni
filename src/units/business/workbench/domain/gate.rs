@@ -38,8 +38,6 @@ pub enum GateFault {
         /// 目的：该版本的逻辑行数。
         total: u32,
     },
-    /// 目的：当前内容存在，但没有权限/信息判断。
-    Unavailable(String),
 }
 
 impl GateFault {
@@ -49,7 +47,6 @@ impl GateFault {
             GateFault::NotObserved => "FS_NOT_OBSERVED",
             GateFault::Stale { .. } => "FS_STALE_VERSION",
             GateFault::NotFull { .. } => "FS_NOT_FULLY_READ",
-            GateFault::Unavailable(_) => "FS_GATE_UNAVAILABLE",
         }
     }
 
@@ -65,10 +62,6 @@ impl GateFault {
                 "这次要整份覆盖 {}，但你只读到一部分：整份覆盖会丢掉没读到的内容。请先完整 read 全文，或改用 edit 只改那一处。",
                 path
             ),
-            GateFault::Unavailable(why) => format!(
-                "暂时无法确认 {} 的当前版本（{}）；请稍后重试，不要凭记忆覆盖。",
-                path, why
-            ),
         };
         format!("[{}] {}", self.code(), body)
     }
@@ -79,6 +72,8 @@ impl GateFault {
 pub struct GateItem<'a> {
     /// 目的：工作树内的相对路径。
     pub path: &'a str,
+    /// 目的：这份事实属于哪棵工作树（当前模型：空 = 共享主副本，非空 = 该 agent 的沙箱）。
+    pub tree: &'a str,
     /// 目的：这次写入要求观察到什么程度。
     pub need: Need,
     /// 目的：即将被覆盖的磁盘版本；None = 文件不存在（或调用方没取到）。
@@ -89,13 +84,19 @@ pub struct GateItem<'a> {
 /// 约束：current = 即将被替换/覆盖的磁盘版本；None = 文件不存在。
 pub trait WriteGate: Send + Sync {
     /// 目的：判断账本是否足以支撑这次写入；`current` 是即将被覆盖的磁盘版本。
-    fn check(&self, path: &str, need: Need, current: Option<&VersionRef>) -> Result<(), GateFault>;
+    fn check(
+        &self,
+        path: &str,
+        tree: &str,
+        need: Need,
+        current: Option<&VersionRef>,
+    ) -> Result<(), GateFault>;
 
     /// 目的：一次判定多条写入（同一批补丁只取一次工作区快照）；返回第一条失败的序号与原因。
     /// 约束：默认逐条调用 `check`；实现方可以合并快照，但不能改变单条的判定语义。
     fn check_many(&self, items: &[GateItem<'_>]) -> Result<(), (usize, GateFault)> {
         for (i, item) in items.iter().enumerate() {
-            if let Err(f) = self.check(item.path, item.need, item.current) {
+            if let Err(f) = self.check(item.path, item.tree, item.need, item.current) {
                 return Err((i, f));
             }
         }

@@ -106,31 +106,6 @@ fn reads_are_not_queued_behind_a_long_generation() {
 }
 
 #[test]
-fn missing_sessions_and_bad_inputs_come_back_as_errors() {
-    let handle = spawn(vec![module_of("a")], Vec::new());
-    let faces = Faces::from_handle(&handle);
-    assert!(faces.turn.say("没这个会话", "你好", Output::Final).is_err());
-    assert!(faces.work.config("没这个会话").is_err());
-    assert!(faces.turn.open_queue("没这个会话").is_err());
-    assert!(faces.work.files("没这个会话").is_err());
-    assert!(!faces.work.exists("没这个会话").expect("查存在"));
-    assert!(faces.history.open("没这个会话").is_err());
-    assert!(
-        faces.registry.remove_provider("没这个供应商").is_ok(),
-        "删不存在的供应商返回 false，不是错误"
-    );
-    assert!(
-        faces
-            .runtime
-            .rewind(
-                "没这个会话",
-                crate::units::business::lifecycle::api::RewindTarget::Archive(0)
-            )
-            .is_err()
-    );
-}
-
-#[test]
 fn a_panicking_command_does_not_take_the_core_down() {
     let handle = spawn(vec![module_of("a")], Vec::new());
     let faces = Faces::from_handle(&handle);

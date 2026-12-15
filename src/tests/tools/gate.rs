@@ -52,13 +52,13 @@ pub(crate) fn coverage_union_requires_every_line() {
     );
 }
 
-/// 目的：读事实的派生——整份读一条，分段读每段一条；越界段、空文件与非读来源不产生。
+/// 目的：读事实带行窗口指纹；无窗口、空文件与非读来源不产生。
 #[test]
-pub(crate) fn read_facts_cover_full_reads_and_every_segment() {
+pub(crate) fn read_facts_carry_the_window_digest() {
     use crate::units::business::tools::api::{
-        OBSERVATION_FORMAT, ObservationFact, ObservationSource,
+        OBSERVATION_FORMAT, ObservationFact, ObservationSource, ReadWindow,
     };
-    let fact = |coverage: Coverage, total: u32| ObservationFact {
+    let fact = |coverage: Coverage, total: u32, window: Option<(u32, u32)>| ObservationFact {
         schema: OBSERVATION_FORMAT,
         reply: 7,
         path: "note.md".to_string(),
@@ -67,42 +67,64 @@ pub(crate) fn read_facts_cover_full_reads_and_every_segment() {
         coverage,
         total_lines: total,
         source: ObservationSource::Read,
+        read_window: window.map(|(from, to)| ReadWindow {
+            from,
+            to,
+            digest: "d".to_string(),
+        }),
     };
 
-    let full = fact(Coverage::Full, 10).read_facts();
+    let full = fact(Coverage::Full, 10, Some((1, 10))).read_facts();
     assert_eq!(full.len(), 1, "整份读只派生一条");
     assert_eq!((full[0].from, full[0].to), (1, 10));
     assert_eq!(full[0].blob, "v", "指纹就是版本");
+    assert_eq!(full[0].window_digest, "d", "行窗口指纹随读事实保存");
 
     let ranges = fact(
-        Coverage::Ranges(vec![LineRange::new(1, 50), LineRange::new(60, 400)]),
-        400,
+        Coverage::Ranges(vec![LineRange::new(3, 5)]),
+        10,
+        Some((3, 5)),
     )
     .read_facts();
     assert_eq!(
         ranges.iter().map(|r| (r.from, r.to)).collect::<Vec<_>>(),
-        vec![(1, 50), (60, 400)],
-        "分段读每段派生一条，大文件照样被照看"
+        vec![(3, 5)],
+        "分段读也指到自己的行窗口"
     );
 
-    let clamped = fact(Coverage::Ranges(vec![LineRange::new(90, 120)]), 100).read_facts();
+    let clamped = fact(
+        Coverage::Ranges(vec![LineRange::new(9, 12)]),
+        10,
+        Some((9, 12)),
+    )
+    .read_facts();
     assert_eq!(
         (clamped[0].from, clamped[0].to),
-        (90, 100),
+        (9, 10),
         "末行按总行数截断"
     );
     assert!(
-        fact(Coverage::Ranges(vec![LineRange::new(101, 120)]), 100)
-            .read_facts()
-            .is_empty(),
+        fact(
+            Coverage::Ranges(vec![LineRange::new(11, 12)]),
+            10,
+            Some((11, 12))
+        )
+        .read_facts()
+        .is_empty(),
         "整段都在文件外：没有内容要保护"
     );
     assert!(
-        fact(Coverage::Full, 0).read_facts().is_empty(),
+        fact(Coverage::Full, 0, Some((1, 1)))
+            .read_facts()
+            .is_empty(),
         "空文件不产生读事实"
     );
+    assert!(
+        fact(Coverage::Full, 10, None).read_facts().is_empty(),
+        "没有行窗口指纹就不能按内容判过期"
+    );
 
-    let mut wrote = fact(Coverage::Full, 10);
+    let mut wrote = fact(Coverage::Full, 10, Some((1, 10)));
     wrote.source = ObservationSource::Write;
     assert!(wrote.read_facts().is_empty(), "写来源不能当成读过");
 }
@@ -186,7 +208,13 @@ impl FakeGate {
 }
 
 impl WriteGate for FakeGate {
-    fn check(&self, path: &str, need: Need, current: Option<&VersionRef>) -> Result<(), GateFault> {
+    fn check(
+        &self,
+        path: &str,
+        _tree: &str,
+        need: Need,
+        current: Option<&VersionRef>,
+    ) -> Result<(), GateFault> {
         self.calls
             .lock()
             .expect("锁")

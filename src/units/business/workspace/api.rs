@@ -29,10 +29,6 @@ pub use crate::units::business::workspace::service::roots::{
     ambient, policy, product_root, recheck, resolve,
 };
 
-/// 目的：不版本化的工作区策略（共享区可写）——组合根接策略表时与 `versions` 的 versioned 一起接。
-#[allow(unused_imports)] // 入站面：策略给组合根取用
-pub use crate::units::business::workspace::service::plain::plain_policy;
-
 /// 目的：用户输入里 @ 引用要的根（共享区 + 本会话的路径翻译器）——协作 / 主持人的话用它改写。
 /// 参数：`boxes` = 这次工作的每席工作面清单。
 /// 约束：private 恒为 None——这些入口没有"自己的沙箱"（与说话人无关的共读文本）。
@@ -47,14 +43,12 @@ pub fn ref_roots(
 }
 
 /// 目的：新建一个工作区的入参（建会话时没指定已存在的工作区：绑了根按根复用 / 按目录名新开，产品内按给名新开）。
-/// 约束：`policy` 必须是 `workbench` 登记表里的键；`root` 是外部根（要过 `roots::resolve`）。
+/// 约束：`root` 是外部根（要过 `roots::resolve`）；工作区恒铺版本库，是否独立工作树归会话。
 #[derive(Debug, Clone, Default)]
 pub struct WorkspaceSpec {
     /// 目的：显示名请求；`None` = 取外部根的目录名（此时 `root` 必须有值）。
     /// 约束：只作显示名（可重名），不作标识；产品内工作区必须给（它没有目录名可取）。
     pub name: Option<String>,
-    /// 目的：工作台策略 id：决定铺局、围栏要求与共享区可写性。
-    pub policy: String,
     /// 目的：外部根；`None` = 共享区在产品内（`data/workspaces/<id>/work`）。
     pub root: Option<std::path::PathBuf>,
 }
@@ -79,36 +73,18 @@ pub const DEFAULT_WORKSPACE_ID: &str = "default";
 /// 约束：出站端口（`WorkspaceStore`）**只由它持有**（R12）；版本化用例在 `versions::api::Versions`。
 ///   删除只撤工作区自己的东西（授权、目录、台账），**绝不删外部根**；上面还有会话树时拒绝删。
 pub trait Workspace: Send + Sync {
-    /// 目的：新建一个工作区：写记录、铺目录骨架（可选 `.work`）；`id` 是内部存储键（根目录名 / 给名 + 静默去重后缀），
+    /// 目的：新建一个工作区：写记录、铺目录骨架（恒含 `.work`）；`id` 是内部存储键（根目录名 / 给名 + 静默去重后缀），
     ///   `name` 是显示名（给名或根目录名）。
-    /// 错误：名字非法 / 策略不在册 / 外部根不合规 / 该根已有工作区（一根一工作区）时如实报错；铺目录失败会先把记录撤掉。
-    /// 为什么把策略表当参数传：铺局形状（要不要 `.work`）与策略校验都是工作台策略表的事实，
-    ///   而策略表要用版本化用例、版本化用例要用本单元——由调用方（已有策略表的一侧）传进来，
-    ///   本单元就不必回指策略表，组合根也不用绕成环。
-    fn create(
-        &self,
-        spec: &WorkspaceSpec,
-        place: &PlaceCtx<'_>,
-        bench: &dyn crate::units::business::workbench::api::BenchPolicies,
-    ) -> Result<WorkspaceTop, String>;
+    /// 错误：名字非法 / 外部根不合规 / 该根已有工作区（一根一工作区）时如实报错；铺目录失败会先把记录撤掉。
+    fn create(&self, spec: &WorkspaceSpec, place: &PlaceCtx<'_>) -> Result<WorkspaceTop, String>;
     /// 目的：加入一个已存在的工作区（**外部根相同就复用**：路径文本或落点身份任一相同），不存在则按 `create` 新建；
     ///   产品内工作区没有复用键，每次新建（显示名允许重名，不能按名字认）。
-    /// 错误：复用到的工作区策略与入参不一致时如实报错（改策略只能删掉重建）。
-    fn ensure(
-        &self,
-        spec: &WorkspaceSpec,
-        place: &PlaceCtx<'_>,
-        bench: &dyn crate::units::business::workbench::api::BenchPolicies,
-    ) -> Result<WorkspaceTop, String>;
-    /// 目的：确保**产品默认工作区**存在（无外部根启动的复用键）：已存在就复用（策略必须一致），否则建一个固定 id 的内部工作区。
-    /// 约束：默认工作区共享区在产品内（data/workspaces/default/work/），没有外部根、不进 `by_root` 索引；
-    ///   策略首建后固定，要换只能删掉重建（与「一根一工作区」同口径）。一个产品至多一个。
-    /// 错误：策略与已有默认工作区不一致；登记或共享区布局建不起来（建一半会撤掉记录）。
-    fn ensure_default(
-        &self,
-        policy: &str,
-        bench: &dyn crate::units::business::workbench::api::BenchPolicies,
-    ) -> Result<WorkspaceTop, String>;
+    /// 错误：复用失败或目录建不起来时如实报错。
+    fn ensure(&self, spec: &WorkspaceSpec, place: &PlaceCtx<'_>) -> Result<WorkspaceTop, String>;
+    /// 目的：确保**产品默认工作区**存在（无外部根启动的复用键）：已存在就复用，否则建一个固定 id 的内部工作区。
+    /// 约束：默认工作区共享区在产品内（data/workspaces/default/work/），没有外部根、不进 `by_root` 索引；一个产品至多一个。
+    /// 错误：登记或共享区布局建不起来（建一半会撤掉记录）。
+    fn ensure_default(&self) -> Result<WorkspaceTop, String>;
     /// 目的：按外部根反查工作区（规范化路径文本或落点身份任一相同）——一根一工作区的复用键。
     /// 返回：`None` = 这个根还没有工作区；根取不到落点身份时只按路径文本认。
     fn by_root(&self, root: &std::path::Path) -> Result<Option<WorkspaceTop>, String>;
@@ -143,8 +119,6 @@ pub trait Workspace: Send + Sync {
     /// 约束：日常建 / 加入工作区走 `create` / `ensure`；这里只补台账，不给新目录补授权。
     #[allow(dead_code)] // 只有测试装配直接用：生产路径建工作区一律走 create / ensure
     fn record(&self, top: &WorkspaceTop) -> Result<(), String>;
-    /// 目的：该工作区的工作台策略 id（围栏要求与共享区可写性都由它决定）。
-    fn policy(&self, workspace: &str) -> Result<String, String>;
     /// 目的：反查一棵会话树属于哪个工作区。
     /// 约束：树名就是根会话名，而会话名全局唯一（一个名字只有一个会话目录），所以这层反查成立；
     ///   只给"手上只有树名"的调用面用（版本化的寻址），日常路径都直接带着工作区 id。

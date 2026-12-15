@@ -588,82 +588,6 @@ pub(super) fn work_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> 
                 1
             }
         },
-        "restore" => {
-            let log = match faces.work.work_log(&sid, 1, None) {
-                Ok(l) => l,
-                Err(e) => {
-                    outln!("[错误] {}", e);
-                    return 1;
-                }
-            };
-            let head = log.head.as_ref().map(|h| h.id).unwrap_or(0);
-            let target = match faces.work.work_commit_view(&sid, id) {
-                Ok(c) => c,
-                Err(e) => {
-                    outln!("[错误] {}", e);
-                    return 1;
-                }
-            };
-            let yes = args.get("yes").and_then(Value::as_bool).unwrap_or(false);
-            if json && !yes {
-                outln!(
-                    "{}",
-                    serde_json::to_string_pretty(&json!({
-                        "head": head,
-                        "target": target.id,
-                        "restored": false,
-                        "hint": "确认回滚请加 --yes",
-                    }))
-                    .unwrap_or_default()
-                );
-                return 2;
-            }
-            if !json {
-                outln!(
-                    "把共享区从 head #{} 回滚到提交 #{}（{}）。目标之后的提交仍保留，可再次回滚；各 agent 沙箱未改动。",
-                    head,
-                    target.id,
-                    first_line(&target.message)
-                );
-            }
-            let confirmed = yes || (!json && prompt("确认回滚？输入 yes：") == "yes");
-            if !confirmed {
-                outln!("[取消] 没有回滚");
-                return 0;
-            }
-            match faces.actions.act(ActionCall {
-                id: "restore_work_commit".to_string(),
-                args: json!({
-                    "session_id": sid,
-                    "commit": id,
-                    "expect_head": head,
-                }),
-                caller: Caller::User,
-                out: Output::Final,
-            }) {
-                Ok(Acted::Done(v)) => {
-                    let now = v.get("head").and_then(|h| h.as_u64()).unwrap_or(0);
-                    if json {
-                        outln!(
-                            "{}",
-                            serde_json::to_string_pretty(&json!({ "head": now }))
-                                .unwrap_or_default()
-                        );
-                    } else {
-                        outln!("[回滚] 共享区现在 head #{}", now);
-                    }
-                    0
-                }
-                Ok(_) => {
-                    outln!("[回滚] 完成");
-                    0
-                }
-                Err(e) => {
-                    outln!("[错误] {}", e);
-                    1
-                }
-            }
-        }
         other => {
             outln!("[用法] {}（收到 {}）", usage, other);
             2
@@ -684,66 +608,6 @@ pub(super) fn time_label(ts: i64) -> String {
         d if d < 86_400 => format!("{} 小时前", d / 3600),
         d if d < 30 * 86_400 => format!("{} 天前", d / 86_400),
         _ => format!("{}", ts),
-    }
-}
-
-/// 目的：回档：`rewind <会话> archive|delete|restore <id>`——同一份动作声明，CLI 只把参数装好。
-pub(super) fn rewind_cmd(faces: &Faces, args: &Value, json: bool, usage: &str) -> i32 {
-    let (Some(sid), Some(mode), Some(id)) =
-        (text(args, "session"), text(args, "mode"), num(args, "id"))
-    else {
-        outln!("[用法] {}", usage);
-        return 2;
-    };
-    match faces.actions.act(ActionCall {
-        id: "rewind".to_string(),
-        args: json!({ "session_id": sid, "mode": mode, "id": id }),
-        caller: Caller::User,
-        out: Output::Final,
-    }) {
-        Ok(Acted::Replayed(events)) => {
-            if json {
-                outln!(
-                    "{}",
-                    serde_json::to_string_pretty(&Value::Array(events)).unwrap_or_default()
-                );
-                return 0;
-            }
-            let rows: Vec<String> = events
-                .iter()
-                .filter(|e| e.get("type").and_then(|t| t.as_str()) == Some("transcript"))
-                .filter_map(|e| e.get("lines").and_then(|l| l.as_array()))
-                .flatten()
-                .map(|l| {
-                    format!(
-                        "#{} {}",
-                        l.get("id").and_then(|i| i.as_u64()).unwrap_or(0),
-                        l.get("line").and_then(|x| x.as_str()).unwrap_or("")
-                    )
-                })
-                .collect();
-            outln!("[回档] 现在 {} 行（尾部）：", rows.len());
-            for r in rows.iter().rev().take(10).rev() {
-                outln!("  {}", r);
-            }
-            0
-        }
-        Ok(Acted::Done(v)) => {
-            if json {
-                outln!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
-            } else {
-                outln!("[回档] 完成");
-            }
-            0
-        }
-        Ok(Acted::Advanced(_)) => {
-            outln!("[提示] 回档需要一条会话才能跑");
-            2
-        }
-        Err(e) => {
-            outln!("[错误] {}", e);
-            1
-        }
     }
 }
 
@@ -962,17 +826,13 @@ pub(super) fn workspace_cmd(
     match text(args, "action").as_deref() {
         None | Some("list") => workspace_list(faces, json),
         Some("create") => {
-            let Some(policy) = text(args, "policy") else {
-                outln!("[用法] {}（create 要 --policy）", usage);
-                return 2;
-            };
             let root = text(args, "root").map(std::path::PathBuf::from);
             let name = text(args, "name");
             if root.is_none() && name.is_none() {
                 outln!("[提示] 产品内工作区要 --name（绑外部根时省略 = 目录名）");
                 return 2;
             }
-            let mut payload = json!({ "policy": policy });
+            let mut payload = json!({});
             if let Some(n) = name {
                 payload["name"] = json!(n);
             }
@@ -1052,10 +912,9 @@ fn workspace_list(faces: &Faces, json: bool) -> i32 {
     }
     for w in &list {
         outln!(
-            "  {:<24} {:<16} {:<10} {:<6} {}",
+            "  {:<24} {:<16} {:<6} {}",
             w.id,
             w.name,
-            w.policy,
             w.trees.len(),
             w.root.as_deref().unwrap_or("产品内")
         );

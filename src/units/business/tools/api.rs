@@ -41,7 +41,7 @@ pub use crate::units::business::tools::domain::table::{SystemTools, action_audit
 
 use crate::units::business::workbench::api::WriteGate;
 pub use crate::units::business::workbench::api::{
-    Coverage, LineRange, OBSERVATION_FORMAT, ObservationFact, ObservationSource,
+    Coverage, LineRange, OBSERVATION_FORMAT, ObservationFact, ObservationSource, ReadWindow,
 };
 
 /// 目的：系统工具总表与名字表的**入站面**：别的单元只拿声明书，**看不见表里的保留名与自检实现**。

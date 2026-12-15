@@ -10,15 +10,15 @@
 | 文件 | 职责 |
 | --- | --- |
 | `src/presentation/cli.rs` | 终端转录中心入口：启动页 → 提示符（前缀定归属：`/` 开头交 `shell`，其余开或接核心代理会话）→ 会话流；启动目录收成外部工作区（`startup_workspace` → `WorkOps::ambient_workspace`，`--no-workspace` 关闭）；启动相命令在提示符里也走这里（`run_boot`：拒 `--root`、忽略 `--json`、就地确认、有会话在跑时只预览）；不做业务判断、不持状态 |
-| `src/presentation/cli/commands.rs` | 一次性命令：`diagnose` / `explain` / `secret` / `resident` / `work` / `rewind` / `prompts`；取参与打印回执（参数已由声明解析成 JSON） |
+| `src/presentation/cli/commands.rs` | 一次性命令：`diagnose` / `explain` / `secret` / `resident` / `work` / `prompts`；取参与打印回执（参数已由声明解析成 JSON） |
 | `src/presentation/cli/shell.rs` | 词表先落到声明上：命令与模块工具走同一条入口（`--json` / `--help` / `--version` 摘取、模块清单与三级手册 `modules` / `<模块>` / `<模块> <工具>`；`help <topic>` 装配后统一路由到命令 / 模块 / 模块工具 / 工具门）；命令行一次性调用与转录中心提示符共用 |
 | `src/presentation/cli/tooling.rs` | 统一工具门 `solomni tool <id>` / `tools`：内置宿主执行、模块动作与人类动作转发、canonical id 与 schema；用法串从 `tool` / `tools` 两条命令的声明派生 |
 | `src/presentation/cli/view.rs` | 渲染原语：启动页事实行、状态行、花名册、菜单（取自命令目录）；交互模式富渲染（角色行、工具行、验收/交付、上下文用量）；工具面解释的可读行文（`explain_lines`）；非 TTY 保持原样文本 |
 | `src/presentation/cli/catalog.rs` | 命令手册的排版：把 `systools/commands.yaml`（经 `OpBook` 的 `Op`）投影成手册、实时菜单（`/` 前缀）、Tab 补全与未知命令建议（两相都算，启动相给 `--名字`，写法由参数声明派生）；不持有一份自己的命令清单；`--help --all` 的内部协议段取自命令表的 `internal` 段，手册里给出模块 / 工具门导引 |
 | `src/presentation/cli/boot.rs` | 启动相命令的执行：把操作数与命令名翻成系统维护用例的一次调用，排版回执与退出码，写操作就地确认（`Ask`：命令行用 `NeverAsk`、转录中心用终端问答）；便携维护 `setup` 的模式名在这里翻成 `SetupMode`；不解析命令表、不做业务判断 |
 | `src/presentation/cli/argv.rs` | 全局旗语的唯一解析器（含 `--no-anim` / `--no-workspace` / `--no-version-control` / `--sandbox` / `--no-sandbox`）：`--x v` 与 `--x=v` 等价、内部协议旗语原样透传、未知旗语给编辑距离建议 |
-| `src/presentation/cli/gate.rs` | 交互回合：跟读事件流、裁决卡问答、等安静与动作回显；建会话动作的入参收成 `SessionAsk`（名字 / 会话类型 / 角色 / 任务 / 执行环境策略 / 复用的工作区 id / 新建的外部根 / 新建的工作台策略），绑定与校验都在后端 |
-| `src/presentation/cli/flows.rs` | 会话流：单 agent / 代理 / 协作 / 供应商 / 模型 / 核心设置；建会话前 `prepare_session` 先按启动根查复用（`workspace_at`）、未命中问工作台策略再按围栏需求匹配选执行环境（预选第一个可用档），问卷零副作用、取消整份丢弃，提交一次 `create_session`；并提示复用 / 新建 / 落默认工作区 |
+| `src/presentation/cli/gate.rs` | 交互回合：跟读事件流、裁决卡问答、等安静与动作回显；建会话动作的入参收成 `SessionAsk`（名字 / 会话类型 / 角色 / 任务 / 执行环境策略 / 复用的工作区 id / 新建的外部根 / 是否独立工作树），绑定与校验都在后端 |
+| `src/presentation/cli/flows.rs` | 会话流：单 agent / 代理 / 协作 / 供应商 / 模型 / 核心设置；建会话前 `prepare_session` 先按启动根查复用（`workspace_at`），再按工作树开关与围栏需求匹配选执行环境（预选第一个可用档），问卷零副作用、取消整份丢弃，提交一次 `create_session`；并提示复用 / 新建 / 落默认工作区 |
 | `src/presentation/cli/term.rs` | 终端呈现：TTY 与档位判定、raw mode、启动页、全屏转录区与底部输入框、滚动状态与 resize、事件到按键的翻译（含鼠标滚轮与 Ctrl+Home/End）、非交互回退；帧渲染拆到 `src/presentation/cli/term/frame.rs` |
 | `src/presentation/cli/term/frame.rs` | 全屏输入框的帧渲染：输入框 / 菜单开窗 / 提示行 / 状态行（回看时显示滚动位置与「有新输出」）与测试用的字节级渲染 |
 | `src/presentation/cli/term/tests.rs` | 终端呈现的用例：帧的换行落点、帧高与窗口、菜单开窗、resize 记账、按键翻译与降级（`#[cfg(test)] mod tests;` 指向） |

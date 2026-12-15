@@ -52,9 +52,6 @@ cases:
   - id: e2e/single-write
     tier: T5
     note: 单 agent：内置 write 落私沙箱 + 转录结构 + 删除回档
-  - id: e2e/rewind-archive
-    tier: T5
-    note: 留档回档：标记可恢复，转录与沙箱一起展回
   - id: e2e/files
     tier: T5
     note: 上传不覆盖 + 文件清单 + @ 引用改写（含空格与句读）

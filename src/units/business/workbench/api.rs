@@ -24,23 +24,28 @@ pub use crate::units::business::workbench::domain::filter::{
 pub use crate::units::business::workbench::domain::gate::{
     GateFault, GateItem, Need, VersionRef, WriteGate,
 };
+/// 目的：文件行级差异的共享算法与形状——版本差异与约定文档摘要共用这一份。
+#[allow(unused_imports)]
+pub use crate::units::business::workbench::domain::line_diff::{
+    DiffLine, DiffSign, Hunk, diff_text, render_hunks,
+};
 /// 目的：一次读的读取事实——门禁与过期判定都按它记账。
 #[allow(unused_imports)]
-pub use crate::units::business::workbench::domain::readfact::{ReadFact, ReadQuery};
+pub use crate::units::business::workbench::domain::readfact::ReadFact;
 
 #[allow(unused_imports)]
 // 入站面：观察事实的契约形状（工具记它、门禁按它判）
 pub use crate::units::business::workbench::domain::observed::{
-    Coverage, LineRange, OBSERVATION_FORMAT, ObservationFact, ObservationSource, normalize_ranges,
+    Coverage, LineRange, OBSERVATION_FORMAT, ObservationFact, ObservationSource, ReadWindow,
+    normalize_ranges,
 };
 
 #[allow(unused_imports)]
 // 入站面：策略表与回合钩子（组合根注册、会话装配、引擎执行）
 pub use crate::units::business::workbench::domain::policy::{
-    BatchDone, BenchChoice, BenchChoices, BenchDriver, BenchLayout, BenchPlan, BenchPolicies,
-    BenchPolicy, CallRequest, DocState, FenceRequirement, GateRequest, PLAIN_POLICY, PlanRequest,
-    Policies, SHARED_TOOLS, SharedAccess, VERSIONED_POLICY, VERSIONS_CAP, WriteDone,
-    supports_versions,
+    BatchDone, BenchDriver, BenchPlan, BenchPolicies, BenchPolicy, FenceRequirement, PLAIN_POLICY,
+    PlanRequest, Policies, SHARED_TOOLS, SharedAccess, VERSIONED_POLICY, VERSIONS_CAP, WriteDone,
+    policy_for_worktree, supports_versions,
 };
 
 #[allow(unused_imports)]

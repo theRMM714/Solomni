@@ -44,36 +44,11 @@ commands:
     runtime: services
     brief: 决定权整块交给核心（不看单席约束）
 
-  - name: rewind
-    group: 转录
-    phase: core
-    executor: core
-    brief: 回档：留档、删除或恢复到某条标记
-    params:
-      session:
-        type: string
-        required: true
-        non_empty: true
-        positional: 1
-        desc: 会话 id
-      mode:
-        type: string
-        required: true
-        positional: 2
-        values: [archive, delete, restore]
-        desc: archive 留档 / delete 真截断 / restore 回到某条留档
-      id:
-        type: integer
-        required: true
-        min: 0
-        positional: 3
-        desc: 行 id（archive / delete）或留档标记 id（restore）
-
   - name: work
     group: 转录
     phase: core
     executor: core
-    brief: 共享区提交历史：看 head、看详情、非破坏性回滚（仅版本化工作区）
+    brief: 共享区提交历史：看 head、看详情（仅版本化工作区）
     confirm: true
     params:
       session:
@@ -86,12 +61,12 @@ commands:
         type: string
         positional: 2
         default: log
-        values: [log, show, restore]
+        values: [log, show]
         desc: 省略 = log（看 head）
       rev:
         type: integer
         positional: 3
-        desc: 提交号（log 时是条数，show / restore 时是要看的那次）
+        desc: 提交号（log 时是条数，show 时是要看的那次）
 
   - name: diagnose
     group: 转录
@@ -348,9 +323,6 @@ commands:
       root:
         type: string
         desc: 外部共享区目录（create；绑外部根是用户的显式信任决定，这条命令本身就是显式操作）
-      policy:
-        type: string
-        desc: 工作台策略 id（create 必填：versioned / plain）
       name:
         type: string
         desc: 显示名（create；绑外部根时省略 = 目录名，产品内必填）
@@ -421,21 +393,6 @@ commands:
         type: string
         optional_value: true
         desc: 按需补齐的工具链规格（光写 --ensure = 清单全量；写操作，需 --yes）
-
-  - name: work-gc
-    group: 维护
-    phase: boot
-    executor: system
-    brief: 显式回收一个不再可达的内容对象（默认 dry-run；仅版本化工作区）
-    json: '{"objects","bytes","reachableObjects","unreachableObjects","applied"}'
-    confirm: true
-    params:
-      work:
-        type: string
-        required: true
-        non_empty: true
-        positional: 1
-        desc: 工作名
 
   - name: storage
     group: 维护

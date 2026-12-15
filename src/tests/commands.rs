@@ -119,13 +119,13 @@ fn table_is_self_consistent() {
     assert!(book.problems().is_empty(), "{:?}", book.problems());
     assert_eq!(
         phase(Phase::Boot).len(),
-        7,
-        "启动相七条：doctor/provision/work-gc/storage/gc/build/setup"
+        6,
+        "启动相六条：doctor/provision/storage/gc/build/setup"
     );
     assert_eq!(
         phase(Phase::Core).len(),
-        23,
-        "转录相二十三条（tool / tools 是工具门；workspace 是工作区的显式管理入口；模块工具仍走 <模块> 词）"
+        22,
+        "转录相二十二条（tool / tools 是工具门；workspace 是工作区的显式管理入口；模块工具仍走 <模块> 词）"
     );
     assert_eq!(groups(Phase::Boot), vec!["维护"]);
     let core = groups(Phase::Core);
@@ -384,11 +384,12 @@ fn global_flags_work_on_both_sides_of_a_boot_command() {
     assert_eq!(leading.help_topic.as_deref(), Some("gc"));
     assert!(!leading.help);
 
-    // 启动相之后的裸词也是它自己的操作数（工作名 / 模块 id）。
-    let bare = crate::presentation::cli::argv::parse(&["--work-gc".to_string(), "dev".to_string()])
-        .expect("--work-gc dev 可解析");
-    assert_eq!(bare.command.as_deref(), Some("work-gc"));
-    assert_eq!(bare.operands, vec!["dev".to_string()]);
+    // 启动相之后的裸词也是它自己的操作数（模块 id）。
+    let bare =
+        crate::presentation::cli::argv::parse(&["--build".to_string(), "toolbox".to_string()])
+            .expect("--build toolbox 可解析");
+    assert_eq!(bare.command.as_deref(), Some("build"));
+    assert_eq!(bare.operands, vec!["toolbox".to_string()]);
     assert!(bare.positionals.is_empty(), "启动相之后不该再进位置参数");
 }
 

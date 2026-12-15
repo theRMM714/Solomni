@@ -6,7 +6,7 @@
 
 ## 管什么 / 不管什么
 
-- 管：内容日志 `Content` / `Entry`（只追加的条目流；读时变换 `folded_away` / `superseded`，写时裁尾 `cut_before`，留档标记 `ArchiveMark`，行 id 推进 `next_id`）、会话事件 `SessionEvent`（含机制事件通道 `Push`）、转录行 `LineView` 与工具调用行 `ToolCallView`、裁决卡与信封（`DecisionCard` / `DecisionEnvelope` / `DecisionMessage` / `OptionView` / `DecisionWaiter` / `DecisionQueue` / `DecisionAnswer`）与把 `kernel::Ask` 翻译成卡 / 等待方的五个自由函数（`card_of` / `waiter_of` / `event_of` / `json_of` / `note_of`）、上下文用量 `ContextUsage`，以及它们的构造函数与判定（`idle` / `working` / `qualify` / `interrupted_note` / `stopped_note`）。
+- 管：内容日志 `Content` / `Entry`（只追加的条目流；读时变换 `folded_away` / `superseded`，写时裁尾 `cut_before`，行 id 推进 `next_id`）、会话事件 `SessionEvent`（含机制事件通道 `Push`）、转录行 `LineView` 与工具调用行 `ToolCallView`、裁决卡与信封（`DecisionCard` / `DecisionEnvelope` / `DecisionMessage` / `OptionView` / `DecisionWaiter` / `DecisionQueue` / `DecisionAnswer`）与把 `kernel::Ask` 翻译成卡 / 等待方的五个自由函数（`card_of` / `waiter_of` / `event_of` / `json_of` / `note_of`）、上下文用量 `ContextUsage`，以及它们的构造函数与判定（`idle` / `working` / `qualify` / `interrupted_note` / `stopped_note`）。
 - 不管：会话状态与派生（在 `conversation` 的 `session` 子业务）；裁决排队与等待的机制（那里的 `src/units/business/turn_state/domain/decisions.rs`）；落盘与回放（那里的 `detail/` 与 `service/`）；前端渲染（`src/presentation`）；措辞与译文（`prompt`）。
 - 不管：不碰 IO、不持端口、不持有状态；但它是 **`mechanism`** 而不是 `pure`——转录行里嵌着别的单元的载荷值（见「为什么是独立单元」）。
 
@@ -31,9 +31,9 @@
 ## 二、内容日志：只追加的条目与读时变换
 
 - 日志本体是 `Content`：一串 `Entry`（`Line` 转录行 / `Fact` 带 kind 的事实 / `Raw` 不认识的事件）。**基础面只追加**（`push_line` / `push_fact`），没有基础截断——行 id 单调、不重用。
-- 写扩展各自追加自己的 kind：版本控制追加 `rewind`（留档标记），流程追加 `stage`，压缩追加 `compact`，改需求追加 `supersede`（带旧需求行 id）。kind 不参与决策，因此不需要注册表。
-- 读扩展不改数据、只产出视图：`folded_away`（折叠留档区间）、`superseded`（过滤被替代的需求行）、`cut_before`（版本控制的删除 / 恢复才用的物理裁尾）、`last_usage`、`last_compaction`。
-- 「活动视图」不是截断：留档的行只是不进视图，文件里仍在，还原后回来。物理裁尾只有版本控制的删除 / 恢复会调（`cut_before` + `replace`）。
+- 写扩展各自追加自己的 kind：流程追加 `stage`，压缩追加 `compact`，改需求追加 `supersede`（带旧需求行 id）。kind 不参与决策，因此不需要注册表。
+- 读扩展不改数据、只产出视图：`folded_away`（当前活动视图）、`superseded`（过滤被替代的需求行）、`cut_before`（fork 前缀复制与裁尾）、`last_usage`、`last_compaction`。
+- 「活动视图」不是截断：转录只追加，旧行不删除。`cut_before` 只用于 fork 复制到目标行的前缀。
 - 落盘不在本单元：线格式与本体的互转是 `of_events` / `to_events`，文件由会话单元的 `FsHistory` 读写；本单元不碰 IO。
 ## 改动本单元时必须同步
 

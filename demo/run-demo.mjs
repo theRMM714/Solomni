@@ -10,7 +10,7 @@
 //   SOLOMNI_DEMO_MODEL  指定模型 id（默认不指定 = 用核心默认模型）
 //
 // 只走产品自己的 HTTP 能力面（与前端同一条路），不改任何登记处。共享区对 agent 只读：
-// 资料先 work_pull 拉进沙箱，产物在沙箱里产出、经 work_commit 记进工作线、再由 work_push 推送进共享区。
+// 首次 work_add 把 main 检出进沙箱，产物在沙箱里产出、经 work_add 暂存、work_commit 记进会话分支、再由 work_push 推送进共享区。
 // 一次问询要等模型跑完才返回（可能好几分钟），所以客户端**不设超时**；任何一步不成立都如实打印失败原因
 // 并以非零退出码收场（演示失败不该被当成成功）。
 import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
@@ -124,9 +124,9 @@ async function main() {
   console.log("（一轮问询要等模型跑完，可能要几分钟）");
   const ask = await say(sid,
     "把共享区里的资料整理成一份能给同事看的报告，并做一个能离线检索的索引包。\n" +
-    "共享区对你只读：先用 work_pull 把资料拉进你的沙箱，再用你手上的模块工具在沙箱里做完这三步——" +
+    "共享区对你只读：先用 work_add 暂存要用的资料（首次暂存会把主副本检出进你的沙箱），再用你手上的模块工具在沙箱里做完这三步——" +
     "先抽语料、再出 HTML 报告、最后建索引——" +
-    "然后用 work_commit 把三件产物（corpus.jsonl、report.html、index.bin）记进你的工作线，再用 work_push 推送进共享区根目录；" +
+    "然后用 work_add 暂存三件产物（corpus.jsonl、report.html、index.bin）、work_commit 记进你的会话分支，再用 work_push 推送进共享区根目录；" +
     "做完把它们的真实绝对路径念给我。");
   ok(ask.status === 200, "发出需求", ask.text);
 

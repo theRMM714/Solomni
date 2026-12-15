@@ -9,9 +9,6 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/units/resource/sessions.rs` | 单元根：只声明 api / ports / service / detail |
-| `src/units/resource/sessions/api.rs` | 入站面：`Sessions`（会话根 + 会话目录存在性） |
-| `src/units/resource/sessions/ports.rs` | 出站端口 `SessionDirs`（目录存在性判定） |
-| `src/units/resource/sessions/service.rs` | 用例：会话根与会话名的拼接，把事实问题交给端口 |
-| `src/units/resource/sessions/detail.rs` | 机制入口：只声明 `fs_dirs` 并重导出 `FsSessionDirs` |
-| `src/units/resource/sessions/detail/fs_dirs.rs` | 真实目录适配器：`is_dir` 这一步宿主判定 |
+| `src/units/resource/sessions.rs` | 单元根：只声明 api / service |
+| `src/units/resource/sessions/api.rs` | 入站面：`Sessions`（会话根） |
+| `src/units/resource/sessions/service.rs` | 用例：持有并返回会话根 |

@@ -57,11 +57,8 @@ impl Turn {
         let content = crate::units::business::transcript::api::Content::of_events(events);
         // 打开 / 重建时按 meta 刷新布局投影（会话目录可能被复制或迁移；meta 是权威）。
         let work = work_root_of(self.history.as_ref(), meta)?;
-        // 工作台策略是工作区的属性：重建也要按同一条记录取，不能从会话声明里猜。
-        let policy = self
-            .workspace
-            .policy(&meta.workspace.id)
-            .unwrap_or_default();
+        // 工具面按会话的工作树开关取，重建与实时同一条判据。
+        let policy = crate::units::business::workbench::api::policy_for_worktree(meta.worktree);
         // 过期清理开关与保底都是**工作根**的会话级事实：子会话沿根继承，自己 meta 里那份不作准。
         let root_meta = self.history.meta(&work)?;
         let freshness = (
@@ -189,7 +186,7 @@ impl Turn {
                     system_tools: &meta.spec.system_tools,
                     abilities: &abilities,
                     profile: &meta.spec.kind,
-                    policy: &policy,
+                    policy,
                     workspace: &meta.workspace,
                 };
                 // 重建也要恢复上下文预算与最近一次用量：否则重启后自动压缩与状态栏都失忆。
@@ -588,13 +585,10 @@ impl Turn {
         )?;
         // 沙箱清单只有一处构造点：代理发言席也是一席，只是私有目录名与发言人不一致。
         let params = self.workspace_params_chain(meta)?;
-        let policy = self
-            .workspace
-            .policy(&meta.workspace.id)
-            .unwrap_or_default();
+        let policy = crate::units::business::workbench::api::policy_for_worktree(meta.worktree);
         let shared_writable = self
             .bench_policies
-            .get(&policy)
+            .get(policy)
             .map(|p| p.shared_writable())
             .unwrap_or(false);
         let mut seats = crate::units::business::workspace::api::seat_benches(
@@ -661,7 +655,7 @@ impl Turn {
             // 不替执行席产出；无 shared-write 故不发 work_*，work_clone 经工作区来源恒发（拷共享树进沙箱跑测试）。
             abilities: &[EXEC.to_string(), FS_READ.to_string()],
             profile: &meta.spec.kind,
-            policy: &policy,
+            policy,
             workspace: &meta.workspace,
         };
         let (window, percent, keep_percent) = self.context_budget(registry, None);
@@ -707,7 +701,8 @@ mod tests {
                         "version": "v",
                         "coverage": "Full",
                         "total_lines": 1,
-                        "source": "Read"
+                        "source": "Read",
+                        "read_window": { "from": 1, "to": 1, "digest": "d" }
                     }]
                 }
             }]

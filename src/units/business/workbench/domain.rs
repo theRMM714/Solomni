@@ -10,6 +10,7 @@ pub mod bench;
 pub mod benches;
 pub mod filter;
 pub mod gate;
+pub mod line_diff;
 pub mod observed;
 pub mod policy;
 pub mod readfact;

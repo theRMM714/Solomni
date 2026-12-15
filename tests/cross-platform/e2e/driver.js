@@ -1,10 +1,9 @@
 // e2e 驱动（L4，由 orchestrator.js 调起）：隔离根内跑，绝不动真实 .home/ 与 session/。
 // 覆盖：agent 登记处 → 推荐复用 → 单 agent（1 个 agent 带多模块）+ 内置 write 落私沙箱
-//       → 回档两档：删除（不写标记，沙箱退回该点）与留档+恢复（写标记，按标记展开转录与沙箱）
 //       → 协作（非代拟）跑完交付 → 代拟（复用+组装）确认后名单写回 meta 并建出沙箱
 //       → 外部工具 cwd / 绝对路径 / 自由格式补丁 / 正文+信封 / 原生多调用（协议形状由假供应商核对）
 //       → MCP 常驻服务：模块声明的服务操作进工具面，经真进程调用，回执与本地计算的摘要对账。
-//       → 通用资产：PNG / MP4 上传 → work_pull → work_versions 媒体类型 / 指纹 / 大小，二进制产物走 work_commit + work_push。
+//       → 通用资产：PNG / MP4 上传 → 提交文件预览给媒体类型 / 指纹 / 大小，二进制产物走 work_add + work_commit + work_push。
 //       → 父死子亡：核心被强杀后，常驻服务的进程跟着消失（最后一步，核心一死就没有后续场景了）。
 //       → 代理模式：核心自己挑人、建子工作、转达，来源如实落档，停止即全停。
 const BASE = process.env.E2E_BASE || 'http://127.0.0.1:3099';
@@ -315,7 +314,7 @@ async function waitRunning(sid, want, ms) {
     await new Promise((r) => setTimeout(r, 200));
   }
 }
-/** 该工作的转录行（从落盘流水取，已应用回档截断）。 */
+/** 该工作的转录行（从落盘流水取）。 */
 async function lines(sid) {
   const r = await api('GET', '/api/history/' + encodeURIComponent(sid));
   const out = [];
@@ -438,7 +437,7 @@ const tiers = await api('GET', '/api/tiers');
 const hostView = ((((tiers.json || {}).tiers || {}).policies) || []).find((p) => p.decl && p.decl.id === 'host');
 FENCED = !!(hostView && hostView.available);
 if (!FENCED) {
-  // 没有可用的文件围栏 = 没有版本控制工作台：L4 的旅程（回档、资产、外部工作区）全都依赖它。
+  // 没有可用的文件围栏 = 没有版本控制工作台：L4 的旅程（资产、协作、外部工作区）全都依赖它。
   // 安全模式不写本机权限项，所以这里如实跳过，而不是把整条旅程降成另一套语义再假装跑过。
   console.log('[探针] 本机围栏未授权（安全模式）：L4 需要带围栏的版本控制工作台，跳过；用 node run-tests.js --fence-live 跑完整 e2e');
   console.log('E2E-DONE exitCode=0');
@@ -499,62 +498,6 @@ assert(l1.map((x) => x.id).join() === '0,1,2', '一次工具循环 = 用户行 +
 const t1 = (l1[1] || {}).tool || {};
 assert(t1.name === 'write' && t1.ok === true && t1.module === '', '工具调用是一条 tool 行（内置工具 module 为空）', JSON.stringify(t1).slice(0, 200));
 assert(l1[2] && !l1[2].tool, '最后一行是纯文本行', JSON.stringify(l1[2] || {}).slice(0, 160));
-// 回档：删除该行及其后（点第一行 → 转录清空）；删除也把沙箱一起退回该点，成品进 lost。
-assert((await act(name1, 'rewind', { id: 0, mode: 'delete' })).status === 200, '回档到第一行');
-const l1r = await lines(name1);
-assert(l1r.length === 0, '删除第一行后转录清空', JSON.stringify(l1r).slice(0, 160));
-assert(!fs.existsSync(note), '删除把沙箱里的成品一起退回删除点', note);
-const lostRoot = path.join(wsDir(DEFAULT_WS), '.work', 'lost', '专属');
-const lostFiles = fs.existsSync(lostRoot) ? fs.readdirSync(lostRoot, { recursive: true }).map(String) : [];
-assert(lostFiles.some((p) => p.endsWith('mock-note.txt')), '删除前的沙箱成品进了 lost 备份', JSON.stringify(lostFiles));
-// 后面的文件清单场景还要看沙箱成品：再跑一轮把它写回来。
-assert((await act(name1, 'send_message', { text: '再记一笔' })).status === 200, '删除后再记一笔');
-assert(fs.existsSync(note) && fs.readFileSync(note, 'utf8') === '来自内置工具', '新的一轮重新写出成品', note);
-
-});
-
-await journey('rewind-archive', async () => {
-// 留档回档（archive）+ 恢复：把 [0, before) 折叠进档案并**留一条可恢复的标记**；
-// 恢复按标记把转录与共享区一起展回来（删除模式不写标记，这条是新的一档）。
-const nameArc = 'e2e-archive-' + Date.now();
-const cArc = await api('POST', '/api/actions/create_session', {
-  sandbox: HOST_SANDBOX,
-  name: nameArc, kind: 'single',
-  agents: [{ name: '专属', transient: true, modules: ['research'], model: 'm1' }],
-});
-assert(cArc.status === 200, '建留档回档工作', cArc.text.slice(0, 200));
-assert((await act(nameArc, 'send_message', { text: '留档一笔' })).status === 200, '留档回档前发言');
-const arcNote = path.join(dir(nameArc), '专属', 'mock-note.txt');
-const arcBefore = await lines(nameArc);
-assert(
-  arcBefore.map((x) => x.id).join() === '0,1,2' && fs.existsSync(arcNote),
-  '留档前：三行转录 + 沙箱成品',
-  JSON.stringify(arcBefore.map((x) => x.id))
-);
-assert((await act(nameArc, 'rewind', { id: 0, mode: 'archive' })).status === 200, '留档回档到第一行');
-assert((await lines(nameArc)).length === 0, '留档回档后转录清空');
-assert(!fs.existsSync(arcNote), '留档回档把沙箱成品一起折叠进档案', arcNote);
-const arcHist = await api('GET', '/api/history/' + encodeURIComponent(nameArc));
-const arcMark = ((arcHist.json && arcHist.json.events) || [])
-  .filter((e) => e.type === 'rewind' && e.mode === 'archive')
-  .pop();
-assert(
-  arcMark && typeof arcMark.mark === 'number' && arcMark.before === 0,
-  '留档留了一条可恢复的标记（before=0）',
-  JSON.stringify(arcMark)
-);
-assert((await act(nameArc, 'rewind', { id: arcMark.mark, mode: 'restore' })).status === 200, '按标记恢复留档');
-const arcBack = await lines(nameArc);
-assert(
-  arcBack.map((x) => x.id).join() === arcBefore.map((x) => x.id).join(),
-  '恢复后转录逐行回到留档前',
-  JSON.stringify(arcBack.map((x) => x.id))
-);
-assert(
-  fs.existsSync(arcNote) && fs.readFileSync(arcNote, 'utf8') === '来自内置工具',
-  '恢复把沙箱成品一起展回来',
-  arcNote
-);
 
 });
 
@@ -675,7 +618,7 @@ assert(said1b.status === 200, '多模块 agent 发言', said1b.text.slice(0, 200
 const lb = await lines(name1b);
 const tb = (lb[1] || {}).tool || {};
 assert(tb.module === 'toolbox' && tb.name === 'read_txt' && tb.ok === true, '外部工具用它自己模块的目录当 cwd 并成功（落成 tool 行）', JSON.stringify(tb).slice(0, 240));
-assert(String(tb.output || '').includes('第二行内容'), '工具结果原文进了转录（重启/回档后仍可回放）', String(tb.output).slice(0, 160));
+assert(String(tb.output || '').includes('第二行内容'), '工具结果原文进了转录（重启后仍可回放）', String(tb.output).slice(0, 160));
 
 // 多模块 agent 漏写 module 且裸名唯一：核心解析到唯一声明它的模块；同名歧义才拒绝（单测覆盖）。
 const said1c = await act(name1b, 'send_message', { text: '不要写模块，直接读' });
@@ -782,6 +725,9 @@ assert(upH.status === 200, '投喂 g.txt', upH.text.slice(0, 160));
 const s1h = await act(name1h, 'send_message', { text: '绝对路径读一下' });
 assert(s1h.status === 200, '绝对路径发言', s1h.text.slice(0, 200));
 const lh = await lines(name1h);
+const toolsH = lh.filter((x) => x.tool).map((x) => x.tool);
+assert(toolsH[0] && toolsH[0].name === 'work_add' && toolsH[0].ok === true,
+  '投喂的文件先经 work_add 检出进沙箱', JSON.stringify(toolsH[0] || {}).slice(0, 260));
 const th = lh.filter((x) => x.tool).pop() || {};
 assert(th.tool && th.tool.module === 'toolbox' && th.tool.name === 'read_txt' && th.tool.ok === true, '模块的外部工具用真实绝对路径读到了用户投喂的文件', JSON.stringify(th.tool || {}).slice(0, 260));
 assert(String((th.tool || {}).output || '').includes('绝对路径能读到'), '工具真的读到了内容（cwd 与路径都对）', String((th.tool || {}).output).slice(0, 200));
@@ -1136,7 +1082,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
   assert((await act(nameR, 'upload', {
     name: '乙.md', data_base64: Buffer.from('# 乙\n\n本地优先的检索：离线查更稳。\n', 'utf8').toString('base64'),
   })).status === 200, '投喂乙.md');
-  // 通用资产 fixture：1×1 PNG 与最小 MP4（ftyp 盒）走同一条上传 / pull / work_versions。
+  // 通用资产 fixture：1×1 PNG 与最小 MP4（ftyp 盒）走同一条上传 / 提交文件预览。
   const PNG_1X1 = PNG_1X1_BASE64;
   const MP4_FTYP = MP4_FTYP_HEX;
   assert((await act(nameR, 'upload', { name: 'cover.png', data_base64: PNG_1X1 })).status === 200, '投喂 cover.png（真实 PNG）');
@@ -1155,22 +1101,26 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
     console.log('   工具 ' + (r.module || '') + '.' + r.name + (r.ok ? ' 成功' : ' 失败') + ' → '
       + String(r.output || '').replace(/\s+/g, ' ').slice(0, 1500));
   }
-  // 图片 / 视频走同一套资产契约：work_versions 给媒体类型、指纹与大小，不冒充文本。
-  // 版本控制工作台要文件围栏：无沙箱档固定无版本控制，这两条断言只在真机围栏下成立。
-  const versionRows = FENCED ? rowsR.filter((r) => r.name === 'work_versions') : [];
-  if (!FENCED) console.log('[探针] 无沙箱档没有版本控制：跳过 work_versions 媒体断言');
-  if (FENCED) {
-  const pngV = versionRows.find((r) => String(r.output || '').includes('cover.png'));
-  assert(!!pngV && pngV.ok === true && String(pngV.output).includes('image/png')
-    && String(pngV.output).includes('hash=') && String(pngV.output).includes('大小=')
-    && !String(pngV.output).includes('--- 主副本内容'),
-    'work_versions 对 PNG 给媒体类型 / 指纹 / 大小，不给文本', String((pngV && pngV.output) || '').replace(/\s+/g, ' ').slice(0, 400));
-  const mp4V = versionRows.find((r) => String(r.output || '').includes('clip.mp4'));
-  assert(!!mp4V && mp4V.ok === true && String(mp4V.output).includes('video/mp4')
-    && String(mp4V.output).includes('hash=') && String(mp4V.output).includes('大小=')
-    && !String(mp4V.output).includes('--- 主副本内容'),
-    'work_versions 对 MP4 给媒体类型 / 指纹 / 大小，不给文本', String((mp4V && mp4V.output) || '').replace(/\s+/g, ' ').slice(0, 400));
+  // 图片 / 视频走同一套资产契约：提交文件预览（入站 API）给媒体类型、指纹与大小，不冒充文本。
+  const hist = await api('GET', '/api/sessions/' + encodeURIComponent(nameR) + '/work?limit=20');
+  assert(hist.status === 200 && hist.json && hist.json.head && hist.json.head.id != null,
+    '读提交历史带 head', hist.text.slice(0, 200));
+  for (const [file, media] of [['cover.png', 'image/png'], ['clip.mp4', 'video/mp4']]) {
+    const v = await api('GET', '/api/sessions/' + encodeURIComponent(nameR) + '/work/'
+      + hist.json.head.id + '?path=' + encodeURIComponent(file));
+    assert(v.status === 200 && v.json && v.json.media_type === media
+      && typeof v.json.hash === 'string' && v.json.hash.length > 0
+      && typeof v.json.size === 'number' && v.json.size > 0 && v.json.text == null,
+      '提交文件预览对 ' + file + ' 给媒体类型 / 指纹 / 大小，不给文本', v.text.slice(0, 400));
   }
+  // 产物走当前工具面：work_add 暂存 → work_commit 记进会话分支 → work_push 发布进共享区。
+  const addRows = rowsR.filter((r) => r.name === 'work_add');
+  assert(addRows.length === 2 && addRows.every((r) => r.ok === true),
+    '资料与产物各经一次 work_add 暂存', JSON.stringify(addRows.map((r) => r.ok)));
+  const commitRow = rowsR.filter((r) => r.name === 'work_commit').pop();
+  assert(commitRow && commitRow.ok === true, 'work_commit 把产物记进会话分支', JSON.stringify(commitRow || {}).slice(0, 300));
+  const pushRow = rowsR.filter((r) => r.name === 'work_push').pop();
+  assert(pushRow && pushRow.ok === true, 'work_push 把产物发布进共享区', JSON.stringify(pushRow || {}).slice(0, 300));
   // 失败时要能一眼分清"目录不在"与"在但没权限"——两者的修法完全不同。
   console.log('   共享区存在吗：' + fs.existsSync(workDir) + '（' + workDir + '）');
   assert(rowsR.some((r) => r.name === 'scan'), 'harvest.scan 真的跑了（python 工具进程）', JSON.stringify(rowsR.map((r) => r.name)));
@@ -1240,7 +1190,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
   );
   assert(
     toolsN[0] && toolsN[1] && toolsN[0].tool.reply === toolsN[1].tool.reply,
-    '同一次回复的工具行同号（回档按它原子截断）',
+    '同一次回复的工具行同号（一次回复原子落档）',
     JSON.stringify(toolsN.map((x) => x.tool && x.tool.reply)),
   );
   assert(toolsN.every((x) => x.tool.ok === true), '两个调用都真的执行了', JSON.stringify(toolsN.map((x) => x.tool && x.tool.ok)));

@@ -9,6 +9,7 @@ use super::*;
 
 /// 目的：冲突的四种形态（回执要能点名"哪种冲突"，不是笼统一句"冲突"）。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(dead_code)]
 pub enum Conflict {
     /// 两边都改了同一文件，结果不同。
     BothModified,
@@ -43,6 +44,7 @@ pub struct ConflictAt {
 
 /// 目的：一条拉取的判定。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(dead_code)]
 pub enum PullVerdict {
     /// 把主副本这一版写进沙箱，并更新基线。
     Update,
@@ -64,6 +66,7 @@ pub enum PullVerdict {
 
 /// 目的：一条路径没有可提交改动的原因（`work_commit` 的空提交回执按它给下一步）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 pub enum Unchanged {
     /// 本地与基线一致（上游也还是基线那一版）。
     SameAsBase,
@@ -78,6 +81,7 @@ pub enum Unchanged {
 }
 
 impl Unchanged {
+    #[allow(dead_code)]
     pub fn as_str(&self) -> &'static str {
         match self {
             Unchanged::SameAsBase => "本地与基线一致",
@@ -91,6 +95,7 @@ impl Unchanged {
 
 /// 目的：提交计划：要写的变化 + 没有改动的原因（两者合起来覆盖 `locals` 里的全部路径）。
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(dead_code)]
 pub struct CommitPlan {
     pub changes: Vec<Change>,
     pub unchanged: Vec<(String, Unchanged)>,
@@ -98,6 +103,7 @@ pub struct CommitPlan {
 
 /// 目的：文件级三方比较（提交侧）：`locals` = 路径 → 要写的**内容指纹**（`None` = 显式删除）。
 ///    Ok(changes) 为空 = 没有可提交的改动，`unchanged` 逐条给出原因；Err = 冲突清单（**整个提交都拒绝**）。
+#[allow(dead_code)]
 pub fn plan_commit(
     index: &Index,
     tree: &Tree,
@@ -182,6 +188,7 @@ pub fn plan_commit(
 }
 
 /// 目的：文件级三方比较（拉取侧）：给哈希（本地文件的内容指纹），返回该路径该怎么处理。
+#[allow(dead_code)]
 pub fn pull_verdict(base: Option<&str>, head: Option<&str>, local: Option<&str>) -> PullVerdict {
     let Some(head) = head else {
         return PullVerdict::Missing;
@@ -230,10 +237,27 @@ pub struct MergePlan {
     pub changes: Vec<Change>,
 }
 
-/// 目的：推送的三方合并（`base` = 我拉取时的基线树，`mine` = 我的工作线头，`theirs` = 主线头）。
+/// 目的：推送的三方合并（`base` = 基线树，`mine` = 我这一版，`theirs` = 主线这一版）。
 ///   逐路径按 git 的规则判：有一边没动就直接取另一边，两边都动且结果不同 = 冲突。
 /// 返回：Ok(合并计划)；Err = 冲突清单（整次推送拒绝，逐条点名）。
 pub fn plan_merge(base: &Tree, mine: &Tree, theirs: &Tree) -> Result<MergePlan, Vec<ConflictAt>> {
+    let (tree, changes, conflicts) = merge_inner(base, mine, theirs);
+    if conflicts.is_empty() {
+        Ok(MergePlan { tree, changes })
+    } else {
+        Err(conflicts)
+    }
+}
+
+/// 目的：做出合并结果与冲突清单，供 rebase 冲突暂停时把工作副本铺成「我方冲突内容 + 干净合并路径」。
+/// 约束：冲突路径取 `mine`，不回写提交；是否接受结果由调用方按冲突清单决定。
+pub fn merge_attempt(base: &Tree, mine: &Tree, theirs: &Tree) -> (Tree, Vec<ConflictAt>) {
+    let (tree, _, conflicts) = merge_inner(base, mine, theirs);
+    (tree, conflicts)
+}
+
+/// 目的：三方合并的内部实现：整棵树、相对主线的改动与冲突清单一次算完。
+fn merge_inner(base: &Tree, mine: &Tree, theirs: &Tree) -> (Tree, Vec<Change>, Vec<ConflictAt>) {
     let mut paths: std::collections::BTreeSet<&String> = std::collections::BTreeSet::new();
     paths.extend(base.keys());
     paths.extend(mine.keys());
@@ -262,6 +286,14 @@ pub fn plan_merge(base: &Tree, mine: &Tree, theirs: &Tree) -> Result<MergePlan, 
                     _ => Conflict::BothModified,
                 },
             });
+            match m {
+                Some(hash) => {
+                    tree.insert(path.clone(), hash.to_string());
+                }
+                None => {
+                    tree.remove(path);
+                }
+            }
             continue;
         };
         match merged {
@@ -291,9 +323,5 @@ pub fn plan_merge(base: &Tree, mine: &Tree, theirs: &Tree) -> Result<MergePlan, 
             }
         }
     }
-    if conflicts.is_empty() {
-        Ok(MergePlan { tree, changes })
-    } else {
-        Err(conflicts)
-    }
+    (tree, changes, conflicts)
 }

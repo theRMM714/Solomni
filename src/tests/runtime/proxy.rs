@@ -560,7 +560,7 @@ pub(crate) fn a_finished_child_notifies_the_proxy_without_dumping_its_transcript
                 permission: None,
                 workspace: None,
                 root: None,
-                bench: None,
+                worktree: true,
             };
             Ok(core.create_session(&spec)?.0.session)
         })
@@ -667,7 +667,7 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
     let spec = crate::units::business::work::api::WorkSpec {
         context_docs: None,
         freshness: None,
-        bench: None,
+        worktree: true,
         name: "w-user-proxy".to_string(),
         kind: PROXY.to_string(),
         agents: Vec::new(),
@@ -807,6 +807,7 @@ pub(crate) fn vm_proxy_root_shell_runs_in_the_shared_guest() {
         vm.clone(),
         policies,
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(vec![]))),
@@ -827,7 +828,7 @@ pub(crate) fn vm_proxy_root_shell_runs_in_the_shared_guest() {
     let spec = WorkSpec {
         context_docs: None,
         freshness: None,
-        bench: None,
+        worktree: true,
         name: "w-proxy-vm-shell".to_string(),
         kind: PROXY.to_string(),
         agents: Vec::new(),
@@ -888,7 +889,7 @@ pub(crate) fn proxy_session_exposes_context_usage() {
     let spec = crate::units::business::work::api::WorkSpec {
         context_docs: None,
         freshness: None,
-        bench: None,
+        worktree: true,
         name: "w-proxy-ctx".to_string(),
         kind: PROXY.to_string(),
         agents: Vec::new(),
@@ -959,7 +960,7 @@ pub(crate) fn ai_created_child_inherits_the_proxy_environment() {
                     permission: None,
                     workspace: None,
                     root: None,
-                    bench: None,
+                    worktree: true,
                 };
                 Ok(core.create_session(&spec)?.0.session)
             }
@@ -1022,7 +1023,7 @@ pub(crate) fn proxy_creation_rejects_explicit_online_when_the_policy_cannot_reac
     let spec = crate::units::business::work::api::WorkSpec {
         context_docs: None,
         freshness: None,
-        bench: Some(crate::units::business::workbench::api::PLAIN_POLICY.to_string()),
+        worktree: false,
         name: "w-online".to_string(),
         kind: PROXY.to_string(),
         agents: Vec::new(),

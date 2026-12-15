@@ -57,13 +57,13 @@
 - **私有沙箱恒可读写**：这是 agent 的工作副本，写它不需要任何档位。
 - **模块目录恒只读**；模块自己的私有区（`data/modules/<id>/userdata`）只给模块工具进程写；模块工具写**调用方 agent 的沙箱**（契约见 [MODULE_SPEC.md](../../MODULE_SPEC.md)）。
 - **共享区只读**（版本化工作区）只在那一个模块声明了 `fs.read: workspace` 时、只对它的调用授一次；写共享主副本谁都做不到，改动走 `work_commit` / `work_push`。plain 工作区共享区就是可写工作树（见「三」），带围栏时整棵进可写面。
-- 会话的只读面只有自己的沙箱、模块目录与工具链；要读外部目录先 `work_pull`，或把它绑成工作区的外部根（工作区是一等实体，见 [workspace/README.md](../workspace/README.md)）。
+- 会话的只读面只有自己的沙箱、模块目录与工具链；要读外部目录先把它纳入当前工作树工作副本，或绑成工作区的外部根（工作区是一等实体，见 [workspace/README.md](../workspace/README.md)）。
 - **项目工具链与运行包**恒只读（可信执行基座，机器级一次性预授，与档位无关，见 [kernel/README.md](../kernel/README.md) 的「授权主体分两个」）。
 - 因此「读模块源码」「读写共享区」「执行落点在哪」都不是权限项：前者由工具面（工具面 / 模块声明）决定，后者恒为私有沙箱（见「四」）。
 
 ## 三、共享区归属（规则在本单元，落盘与解释在 workspace）
 
-- 共享区在**版本控制工作台**里是主副本：外部进程读不到、写不到它，agent 只写沙箱，改动经 `work_pull` / `work_commit` / `work_push`。**不版本化（plain）**时共享区就是唯一工作树，内置文件工具直接写它，但每次写都要过写归属。
+- 共享区在**版本控制工作台**里是主副本：外部进程读不到、写不到它，agent 只写沙箱，改动经 `work_add` / `work_commit` / `work_push`。**不版本化（plain）**时共享区就是唯一工作树，内置文件工具直接写它，但每次写都要过写归属。
 - 「这次会话能读 / 能写共享区的哪些路径」是 `SharedScope`（本单元的值类型：三态 all / none / 路径数组 + 黑名单）；声明写在 `meta.yaml` 的 `workspace.params`（会话只搬声明，参数由工作台单元解释）。没有全局默认范围，也没有全局硬黑名单——根用 `apply_root`，子用 `apply_narrowing`。
 - 它约束的是**内置文件工具与工作工具**的路径归属（谁能读、谁能直写、谁能拉、谁能提交），不是围栏里的 ACL——因此没有任何按会话的 ACL 授予与对账（依据见 [docs/workspace/README.md](../workspace/README.md)）。
 - 语义与校验在本单元 `src/units/pure/permission/domain/shared_scope.rs`；`workspace` 的 `scope_from` 只把策略参数读成 `SharedEdit` 再交给 `apply_root` / `apply_narrowing`（`src/units/business/workspace/domain/scope.rs`）。
@@ -71,7 +71,7 @@
 ## 四、执行落点恒为私有沙箱
 
 - shell 的每次调用都用同一套授予：cwd = 私有沙箱，私有沙箱 rw；模块目录、基础 / 项目工具链只读；`net` 取会话 `AccessPlan.net`（显式给 `local_ports` 时改成只放行那几个本机回环端口，见「一」的第三态）。**调用参数里没有范围旋钮**，也没有第二条「外部落点」的路。
-- 要够到沙箱外的东西只有一条路：先拉进沙箱（编辑发布走 `work_pull`，跑测试走 `work_clone` 拷一份含未跟踪依赖的忠实快照）；版本化工作区的主副本永不进围栏（plain 工作区共享树就是可写 `home`），模块 `userdata` 不可写，模块 secrets 不注入。
+- 要够到沙箱外的东西只有一条路：先在自己的工作树沙箱里操作（编辑发布走 `work_add` / `work_commit` / `work_push`，跑测试走 `work_clone` 拷一份含未跟踪依赖的忠实快照）；版本化工作区的主副本永不进围栏（plain 工作区共享树就是可写 `home`），模块 `userdata` 不可写，模块 secrets 不注入。
 - 带围栏的执行环境装不上就拒绝（`allow_degraded=false`），不回退到无围栏执行；只有创建时显式选了 `none` 并确认风险的会话才不做 OS 围栏（`AccessPlan.unfenced`）。
 - 没有工具级确认：权限侧不产生裁决卡，也没有「本轮放行」这类开关；需要人定夺的是核心自己的关卡（建会话、验收、定版）与工具层的围栏裁决（授不上必要落点时问一次「无围栏跑 / 放弃」，见 [tools-and-roles.md](../tools/tools-and-roles.md)）。
 
@@ -98,7 +98,7 @@
 - 根可换档、子只能收窄、空层不改生效态（`permission_set_root_and_narrowing_only_touch_the_tier`，`src/tests/permission.rs`）。
 - 围栏的固定并集：私有沙箱（`home`）+ 该模块私有区可写、模块目录只读子树、`net` 取 `AccessPlan.net`（`fence_spec_grants_fixed_surfaces`）。
 - 共享区三态与黑名单：序列化、交集、收窄不放大（`shared_scope_narrowing_never_widens`、`shared_scope_serde_and_merge_edges`，`src/tests/permission.rs`）。
-- 工作工具的路径过滤跟着读范围走（`work_status_filters_paths_outside_read_scope`、`work_lost_is_scoped_by_read_permission`、`work_versions_and_resolve_are_scoped_by_read_permission`）；`write=none` 时提交 / 推送被拒（`no_write_scope_refuses_commit_and_push`）。
+- 工作工具的路径过滤跟着读写范围走（`src/tests/permission.rs` 的写范围与读范围用例）；`write=none` 时提交 / 推送被拒（`no_write_scope_refuses_commit_and_push`）。
 - 工具面只由工具面决定，档位不裁剪（`profile_does_not_change_the_tool_face`，`src/tests/tools/shell.rs`）。
 - Linux 只读基线含 DNS 与 Debian / RHEL 的 CA 路径（`linux_baseline_covers_dns_and_ca_paths`，`src/tests/permission.rs`）。
 - 策略不支持出站时切不到 `online`，且会话仍是 `offline`；换成支持出站的执行环境后 `online` 与随后的 `offline` 都能成功（`set_permission_profile_requires_a_policy_that_can_reach_the_network`，`src/tests/api/session.rs`）。

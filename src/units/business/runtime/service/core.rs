@@ -81,6 +81,7 @@ impl Core {
         vm: Arc<dyn Vm + Send + Sync>,
         policies: crate::units::business::sandbox::api::SandboxPolicies,
         bench_policies: Arc<dyn crate::units::business::workbench::api::BenchPolicies>,
+        context: Arc<dyn crate::units::business::context::api::Context>,
         packages: Arc<dyn Packages + Send + Sync>,
         provision: Arc<dyn Provision + Send + Sync>,
         modules: Arc<dyn Modules + Send + Sync>,
@@ -108,12 +109,14 @@ impl Core {
                     Arc::clone(&systools),
                     Arc::clone(&tools),
                     Arc::clone(&log),
+                    Arc::clone(&context),
                 ),
             ));
         // 回合状态收在 turn_state：它只认入站面与压缩工厂，不认 runtime 的端口（`mechanism` 不得依赖 `usecase`）。
         let turn = crate::units::business::turn_state::api::Turn::new(
             Arc::clone(&workspace),
             Arc::clone(&bench_policies),
+            Arc::clone(&context),
             Arc::new(policies.clone()),
             Arc::clone(&residents),
             Arc::clone(&secrets),
@@ -153,12 +156,10 @@ impl Core {
         let lifecycle = crate::units::business::lifecycle::api::Lifecycle::new(
             crate::units::business::lifecycle::api::LifecycleDeps {
                 history: Arc::clone(&history),
-                versions: Arc::clone(&versions),
                 tools: Arc::clone(&tools),
                 vm: Arc::clone(&vm),
                 residents: Arc::clone(&residents),
                 workspace: Arc::clone(&workspace),
-                bench_policies: Arc::clone(&bench_policies),
                 log: Arc::clone(&log),
             },
         );
@@ -409,6 +410,7 @@ impl Core {
     }
 
     /// 目的：测试用：往某个会话的流水追加事件（造「压过之后再重启」这类历史）。
+    #[allow(dead_code)]
     pub fn history_append(
         &mut self,
         sid: &str,
@@ -690,9 +692,9 @@ impl Core {
     pub fn sandbox_choices(
         &self,
         root: Option<&std::path::Path>,
-        bench: Option<&str>,
+        worktree: Option<bool>,
     ) -> SandboxChoices {
-        self.work.sandbox_choices(root, bench)
+        self.work.sandbox_choices(root, worktree)
     }
 
     /// 目的：薄转发到 `work`：某个执行环境策略缺的依赖怎么补（列清单）。
@@ -812,11 +814,6 @@ impl Core {
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
-    pub fn bench_choices(&self) -> crate::units::business::workbench::api::BenchChoices {
-        self.work.bench_choices()
-    }
-
-    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn ambient_workspace(&self, raw: &std::path::Path) -> Result<std::path::PathBuf, String> {
         self.work.ambient_workspace(self.probe.as_ref(), raw)
     }
@@ -890,17 +887,5 @@ impl Core {
         path: &str,
     ) -> Result<crate::units::business::versions::api::CommitFileView, String> {
         self.work.work_commit_file(sid, commit, path)
-    }
-
-    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
-    pub(crate) fn restore_work_commit(
-        &mut self,
-        sid: &str,
-        commit: u64,
-        expect_head: u64,
-        force: bool,
-    ) -> Result<(Option<u64>, Vec<SessionEvent>), String> {
-        self.work
-            .restore_work_commit(&mut self.turn, sid, commit, expect_head, force)
     }
 }

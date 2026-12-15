@@ -40,6 +40,7 @@ pub(crate) fn child_edit_writes_back_to_the_agent_roster() {
         delegation: None,
         thinking: None,
         run: RunState::Active,
+        worktree: true,
         workspace: versioned_workspace(),
     };
     hist.create(&child).expect("子会话落盘");
@@ -116,6 +117,7 @@ pub(crate) fn tree_wide_module_overlap_is_allowed_on_child_edit() {
         delegation: None,
         thinking: None,
         run: RunState::Active,
+        worktree: true,
         workspace: versioned_workspace(),
     };
     hist.create(&child).expect("子会话落盘");
@@ -538,6 +540,7 @@ pub(crate) fn creation_rejects_online_profile_when_the_policy_cannot_reach_netwo
         false,
     );
     let mut spec = work("wv-off", SINGLE, &["a"]);
+    spec.worktree = false;
     spec.sandbox = crate::units::business::sandbox::api::SandboxDecl {
         policy: crate::units::business::sandbox::api::NONE_POLICY.to_string(),
         pins: Default::default(),
@@ -568,6 +571,7 @@ pub(crate) fn edit_rejects_online_profile_when_the_policy_cannot_reach_network()
         false,
     );
     let mut base = work("wv-edit-off", SINGLE, &["a"]);
+    base.worktree = false;
     base.sandbox = crate::units::business::sandbox::api::SandboxDecl {
         policy: crate::units::business::sandbox::api::NONE_POLICY.to_string(),
         pins: Default::default(),
@@ -672,6 +676,7 @@ pub(crate) fn guest_lease_follows_the_tier_and_the_proxy_root() {
             delegation: None,
             thinking: None,
             run: RunState::Active,
+            worktree: true,
             workspace: versioned_workspace(),
         }
     };

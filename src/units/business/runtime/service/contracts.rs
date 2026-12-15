@@ -1,9 +1,10 @@
 //! 目的：入站契约的实现：把每个窄契约的每个方法落到一次 call 或一次转发上。
 //! 管：WorkOps / TurnOps / RuntimeOps / RegistryOps / HistoryOps / ModulesOps / LogOps 七个实现。
-//! 不管：方法体里的业务判定（在下层单元）；长步骤编排（activation / rewind / action）。
+//! 不管：方法体里的业务判定（在下层单元）；长步骤编排（activation / action）。
 //! 联动：呈现层经 entry/faces.rs 拿到这里实现的窄契约；每个方法都进核心线程执行。
 
 use super::*;
+use crate::units::business::lifecycle::api::RebuildDeps;
 
 impl WorkOps for Handle {
     fn create_work(&self, spec: WorkSpec) -> Result<(WorkOpened, u64), String> {
@@ -36,6 +37,10 @@ impl WorkOps for Handle {
         Ok((opened, head))
     }
 
+    fn work_anchor_at(&self, sid: &str, line: u64) -> Result<Option<u64>, String> {
+        let sid = sid.to_string();
+        self.call(move |core| core.work.anchor_at(&sid, line))
+    }
     fn config(&self, sid: &str) -> Result<SessionConfig, String> {
         let sid = sid.to_string();
         self.call(move |core| core.session_config(&sid))
@@ -115,11 +120,10 @@ impl WorkOps for Handle {
     fn sandbox_choices(
         &self,
         root: Option<&std::path::Path>,
-        bench: Option<&str>,
+        worktree: Option<bool>,
     ) -> Result<SandboxChoices, String> {
         let root = root.map(|p| p.to_path_buf());
-        let bench = bench.map(|b| b.to_string());
-        self.call(move |core| Ok(core.sandbox_choices(root.as_deref(), bench.as_deref())))
+        self.call(move |core| Ok(core.sandbox_choices(root.as_deref(), worktree)))
     }
 
     fn fix_plan(
@@ -166,12 +170,6 @@ impl WorkOps for Handle {
     ) -> Result<Option<WorkspaceView>, String> {
         let root = root.map(|p| p.to_path_buf());
         self.call(move |core| core.workspace_at(root.as_deref()))
-    }
-
-    fn bench_choices(
-        &self,
-    ) -> Result<crate::units::business::workbench::api::BenchChoices, String> {
-        self.call(|core| Ok(core.bench_choices()))
     }
 
     fn ambient_workspace(&self, raw: &std::path::Path) -> Result<std::path::PathBuf, String> {
@@ -332,7 +330,7 @@ impl RuntimeOps for Handle {
         let text = text.to_string();
         // 改需求改写盘上转录并推重置快照上事件台，刷新/多端才看到同一条需求；
         // 重建归这一层（生命周期由宿主管）：turn 只交回「哪条会话 + 事件切片 + 下一个行号」。
-        let outcome = self.call({
+        let active = self.call({
             let sid = sid.clone();
             move |core| {
                 let req = core.turn.update_task_outcome(
@@ -341,7 +339,7 @@ impl RuntimeOps for Handle {
                     core.registry.as_ref(),
                     core.probe.as_ref(),
                 )?;
-                let active = core.lifecycle.restore_session(
+                core.lifecycle.restore_session(
                     &mut core.turn,
                     RebuildDeps {
                         registry: core.registry.as_ref(),
@@ -351,19 +349,11 @@ impl RuntimeOps for Handle {
                     &req.meta,
                     &req.content,
                     req.next,
-                )?;
-                Ok(RewindOutcome {
-                    main: active,
-                    children: Vec::new(),
-                })
+                )
             }
         })?;
-        self.publish_rewound(&sid, &outcome);
-        Ok(outcome.main)
-    }
-
-    fn rewind(&self, sid: &str, target: RewindTarget) -> Result<Vec<serde_json::Value>, String> {
-        Ok(self.rewind_with_reset(sid, target, false)?.main)
+        self.bus.push_snapshot(&sid, active.clone());
+        Ok(active)
     }
 
     /// 中断 = 取消正在跑的生成；这两步都不走命令队列里的长操作，生成期间照样立刻生效。

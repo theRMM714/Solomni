@@ -75,14 +75,7 @@ fn print_routes_is_a_successful_one_shot() {
 #[test]
 fn product_commands_are_not_dispatched_by_the_entry() {
     let root = TempRoot::new("probe");
-    for flag in [
-        "--work-gc",
-        "--storage",
-        "--gc",
-        "--doctor",
-        "--provision",
-        "--build",
-    ] {
+    for flag in ["--storage", "--gc", "--doctor", "--provision", "--build"] {
         assert_eq!(
             after_root(root.path(), &argv(&[flag])),
             None,

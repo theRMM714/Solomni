@@ -3,9 +3,5 @@
 //! 不管：夹具（`support.rs`）、工作区寻址（`resolve.rs`）。
 //! 联动：`docs/storage/README.md`。
 
-mod commit;
-mod gate;
-mod push;
-mod reset;
-mod status;
-mod sync;
+mod shared;
+mod stage;

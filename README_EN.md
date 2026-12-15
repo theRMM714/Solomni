@@ -11,22 +11,21 @@ Solomni is an **agent runtime environment (AgentOS) that runs on your own machin
   Adaptation stays on the module's side — no SDK, no restructuring of this repository. **Outside the contract the two sides depend on nothing from each other**:
   take the product away and the module still runs; take the module away and the product keeps running.
   People use it through the UI and agents through the contract, from one declaration (contract in [MODULE_SPEC.md](MODULE_SPEC.md)).
-- **Several agents working on one job.** Every agent has its own sandbox (`data/session/<name>/<agent-instance>/`), which is also its **working copy** of the shared area;
-  the shared area `work/` is the **main copy and read-only for agents**. Pull what you need with `work_pull`, edit in the sandbox, then record with `work_commit` and publish with `work_push`.
-  Commits use a file-level three-way comparison: a conflict rejects the whole commit and names each path instead of silently overwriting; merge text by hand, inspect all three sides with `work_versions`, and resolve explicitly with `work_resolve` — images / video / binary can only choose a side; no automatic merge.
-  Text, images, video and other binaries are handled as bytes; any commit point can be restored.
+- **Several agents working on one job.** Every agent has its own sandbox (`trees/<tree>/<agent>/` on the workspace disk); for independent-worktree sessions it is also the **working copy** of the shared area;
+  the shared area `work/` is the **main copy**. Independent-worktree sessions check out from `main` on the first `work_add`, stage changes with `work_add`, record them on the session branch with `work_commit` and publish with `work_push`; shared-worktree sessions write the shared tree directly and tool writes auto-commit to `main`.
+  Pushes replay commits one by one with a file-level three-way comparison: a conflict pauses the whole push and names each path instead of silently overwriting; the working copy gets conflict markers and keeps the three original sides — merge by hand, `work_add` the conflict paths and push again; no automatic merge.
+  Text, images, video and other binaries are handled as bytes; commit records and content objects are append-only, and any commit point can be inspected.
   The only two roads across agents are the shared area and the transcript that enters the context; "who may write which part" is enforced by session permissions
   (see [docs/permission/README.md](docs/permission/README.md)).
-- **The process is auditable.** The transcript is **append-only**; delete and restore are explicit actions that really rewrite the log. On any line, "rewind to here" offers
-  **archive** (append a marker and collapse the earlier lines, all bytes kept) / **delete** (really truncate) / **restore** (truncate at the marker, discarding work done since).
-  Line ids are monotonic and never reused; replay is reproducible, so **a rebuild matches the live run line by line**. The shared area comes back to that moment via the
-  `(agent, line)` anchor on each commit (see [docs/session/session-model.md](docs/session/session-model.md)).
+- **The process is auditable.** The transcript is **append-only**; line ids are monotonic and never reused; replay is reproducible, so **a rebuild matches the live run line by line**. From any line you can **fork** a new session:
+  it copies the transcript prefix up to that line and, with a worktree, builds a new branch / checkout from the message anchor and copies the staging area; the original session and `main` stay untouched
+  (see [docs/session/session-model.md](docs/session/session-model.md)).
 
 ## What it is made of
 
 | Thing | What it is |
 | --- | --- |
-| **Core** | The only program in the product (Rust). It provides the mechanisms: sessions and transcripts, task orchestration and acceptance, tool execution and fencing, the registry, rewind and compaction |
+| **Core** | The only program in the product (Rust). It provides the mechanisms: sessions and transcripts, task orchestration and acceptance, tool execution and fencing, the registry and context compaction |
 | **Module** | A folder `modules/<id>/`: a `module.yaml` (capability summary + tool usage + tool declarations, optionally resident services and secret fields) plus the tools themselves — any language, anything that runs |
 | **Agent** | A name + the modules it holds (possibly none: only built-in file tools and shell) + a model + its own sandbox. Whichever agent a module is loaded into, it speaks in that agent's name |
 | **Users** | People and agents. People use the interfaces (terminal / local web UI), agents use the module contract — the same modules, two doors |
@@ -36,9 +35,9 @@ Solomni is an **agent runtime environment (AgentOS) that runs on your own machin
 - **Three forms**: single agent / group collaboration / proxy (the whole decision goes to the core). See [PRODUCT.md](PRODUCT.md).
 - **Modules are drop-in**: a folder with a valid `module.yaml` under `modules/` appears; remove it and it is gone — no registration, no build, no restart
   (contract in [MODULE_SPEC.md](MODULE_SPEC.md)).
-- **Sessions and history**: one directory per piece of work (`data/session/<name>/`); rewind / archive / delete / restore, transcript replay, context compaction,
-  versioned shared area (`work_pull` / `work_commit` / `work_push` / `work_status` / `work_versions` / `work_resolve` / `work_lost`), plus a user-facing commit history with non-destructive rollback.
-- **Shell**: a one-shot `shell` for build / test / scripts (executor, solo and the core proxy for verification). Its grants are fixed: the private sandbox is read-write, base / project toolchains, module dirs and authorized host roots are read-only, and the network follows the session profile (offline never dials out). Call parameters carry no scope knob. The shared area stays outside the container (run `work_pull` first) and module secrets are never injected.
+- **Sessions and history**: one directory per session (`data/session/<session>/`); append-only transcript and replay, context compaction, message anchors and fork,
+  versioned shared area (`work_add` / `work_commit` / `work_push` / `work_ignore`), plus user-facing commit history viewing.
+- **Shell**: a one-shot `shell` for build / test / scripts (executor, solo and the core proxy for verification). Its grants are fixed: the private sandbox is read-write, base / project toolchains, module dirs and authorized host roots are read-only, and the network follows the session profile (offline never dials out). Call parameters carry no scope knob. For independent-worktree sessions the main copy stays outside the container (publish changes via `work_*`); the shared tree of a shared-worktree session is the writable working tree. Module secrets are never injected.
 - **Three isolation layers**: path checks inside the built-in file tools (shell's boundary is the fence) → every tool process and shell runs behind the gate process (environment allowlist / process tree / timeout or cancel kills the whole tree)
   → platform fences (Windows AppContainer, Linux Landlock, macOS seatbelt); if a mechanism cannot be installed, the capability grade is reported honestly.
 - **Two execution tiers**: host tier (default) and vm tier (module tools run inside a guest). The vm tier is pluggable along host × engine × guest × channel × share.
@@ -170,7 +169,7 @@ tools:                       # optional: external tool table
 ```
 
 - External tools have one calling convention: **start command + arguments + a stdin/stdout receipt**; a long-running MCP service goes under `services`.
-- A tool process can reach that agent's private sandbox and the module directories it uses; the shared main copy needs `work_pull`, publishing needs `work_commit` + `work_push` (conflicts: `work_versions` / `work_resolve`). Module directories (including `userdata/`) are read-only to the agent's file tools: agents have use rights only, and module data is maintained by the module's own tools and services.
+- A tool process can reach that agent's private sandbox and the module directories it uses; independent-worktree sessions publish changes to the shared main copy via `work_add` / `work_commit` / `work_push` (conflicts are resolved manually following the receipt). Module directories (including `userdata/`) are read-only to the agent's file tools: agents have use rights only, and module data is maintained by the module's own tools and services.
 - If it runs, it is a valid module; if it does not, the core reports the reason plainly — no guessing, no fallback.
 
 ### Run the demo

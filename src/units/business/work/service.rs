@@ -5,6 +5,7 @@
 //!   `Turn` / `Registry` / `HostProbe` 都是方法形参、不是字段：本单元不持第二份 `Turn`。
 
 mod activation;
+mod anchor;
 mod config;
 mod create;
 pub(crate) mod guest_job;

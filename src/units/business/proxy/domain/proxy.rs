@@ -15,7 +15,6 @@ pub const OBSERVE: &str = "observe_session";
 pub const CONTROL: &str = "control_session";
 /// 目的：消息查询——按“最新→更早”倒查子会话的消息（不把整份转录推给代理）。
 pub const MESSAGES: &str = "read_session_messages";
-
 /// 目的：这六个 id 就是“代理工具面”（`proxy` 参与者位的 `tools` 引用它们）。
 pub fn is_proxy_tool(name: &str) -> bool {
     name == CATALOG
@@ -377,9 +376,8 @@ pub struct NewSession {
     /// 目的：新建工作区时共享区绑的**外部**根（绝对路径；仅人经呈现层）；None = 产品内 `<工作区>/work`。
     /// 约束：只对新建生效——加进已有工作区时根由那个工作区决定；子会话沿父会话继承；模型不认识这个字段。
     pub root: Option<std::path::PathBuf>,
-    /// 目的：工作台策略 id（要不要版本控制；仅人经呈现层）；None = 按围栏取登记表里第一个合适项。
-    /// 约束：与工作区根同样只有顶层能选，子会话沿父会话继承。
-    pub bench: Option<String>,
+    /// 目的：是否使用独立工作树（仅人经呈现层）；创建时确定，子会话沿父会话继承。
+    pub worktree: bool,
     /// 目的：创建时就打开过期内容替换（None = 关）：`(开, 保底百分比)`，只对顶层生效。
     pub freshness: Option<(bool, u8)>,
     /// 目的：创建时选定的约定文档名单（工作根下的相对路径）；None = 用登记处的默认名单，只对顶层生效。
@@ -589,8 +587,8 @@ pub fn resolve_new_session(args: &CreateArgs, catalog: &Catalog) -> Result<NewSe
         workspace: None,
         // 同理：外部根只由人经呈现层给，而且是工作区的属性。
         root: None,
-        // 工作台同理：模型不认识这个字段，代理建的会话沿父会话继承。
-        bench: None,
+        // 独立工作树同理：模型不认识这个字段，代理建的子会话沿父会话继承。
+        worktree: true,
         // 核心代理建的会话没有上下文开关的人机入口，保底取默认。
         freshness: None,
     })

@@ -9,8 +9,8 @@ use std::path::PathBuf;
 
 /// 目的：一个工作区——会话树挂在它下面，共享区与版本历史属于它，不随某一棵树的删除而消失。
 /// 约束：`id` 是内部存储键（目录名），也是会话 meta 里引用它的键，建好不再改、不给人看；
-///   `name` 是给人看的显示名，可改、允许重名（重名靠 `id` 区分）；`policy` 决定围栏要求与是否版本化，
-///   同一工作区的所有会话共用它（会话不自选策略，改策略只能删掉工作区重建）。
+///   `name` 是给人看的显示名，可改、允许重名（重名靠 `id` 区分）；工作区恒有仓库，
+///   是否用独立工作树由会话自己的 `worktree` 决定。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkspaceTop {
@@ -18,8 +18,6 @@ pub struct WorkspaceTop {
     pub id: String,
     /// 目的：给人看的显示名（外部根默认取根目录名，产品内由用户给；可重命名、允许重名）。
     pub name: String,
-    /// 目的：工作台策略 id（`workbench` 登记表里的键）：铺局形状、围栏要求与共享区可写性都由它决定。
-    pub policy: String,
     /// 目的：绑定的外部根；`None` = 共享区落在产品内（`<工作区>/work`）。
     /// 约束：写在这里就是唯一真相——会话侧不再有布局投影。
     #[serde(default)]

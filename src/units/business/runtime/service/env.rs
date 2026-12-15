@@ -28,14 +28,3 @@ impl Core {
         }
     }
 }
-#[cfg(test)]
-impl Core {
-    /// 目的：一条会话的**沙箱清单**（测试专用）：把注册处与探针的事实取成清单。
-    pub(crate) fn sandboxes(
-        &self,
-        meta: &SessionMeta,
-        roster: &crate::units::business::catalog::modules::api::Roster,
-    ) -> Result<crate::units::business::workbench::api::Benches, String> {
-        self.turn.sandboxes(self.probe.as_ref(), meta, roster)
-    }
-}

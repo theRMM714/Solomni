@@ -256,9 +256,11 @@ pub(crate) struct MemberTools {
     pub exec: Arc<dyn crate::units::business::sandbox::api::Sandbox + Send + Sync>,
     /// 目的：常驻服务的统一管理面——模块的 `services` 操作经它调用（**不持它的端口**，R12）。
     pub residents: Arc<dyn crate::units::business::residents::api::ResidentOps + Send + Sync>,
-    /// 目的：这一席的回合边界钩子（版本化工作台才有）：写入门禁、准入、存档线、读过期判定都按它调。
+    /// 目的：这一席的回合边界钩子（版本化工作台才有）：写后自动存档、批末采纳按它调。
     /// 约束：None = 这一席没有工作台策略（核心核实用途、不版本化的策略）；引擎不认识版本库。
     pub driver: Option<Arc<dyn crate::units::business::workbench::api::BenchDriver>>,
+    /// 目的：上下文判定面（始终有）：写入门禁、过期读取、约定文档。
+    pub context: Arc<dyn crate::units::business::context::api::ContextHooks>,
     /// 目的：这一席的工作台策略（换席时重开共享区动作名单要用，与 `modules` 同一个理由）。
     pub bench_policy: Option<Arc<dyn crate::units::business::workbench::api::BenchPolicy>>,
     /// 目的：工作台策略参数（会话声明里那一段不透明 JSON）：换席重开计划时原样回传。
@@ -540,28 +542,6 @@ mod tests {
         assert_eq!(live.ok, Some(true));
         assert!(live.historical);
         assert!(live.finished_at.is_none(), "派生快照不伪造墙钟时间");
-    }
-
-    #[test]
-    fn last_shell_skips_folded_rows_and_other_tools() {
-        let events = vec![
-            transcript(json!([
-                {"id": 0, "speaker": "a", "tool": {"name": "read", "speaker": "a", "module": "", "ok": true, "args": "{}", "output": "x"}},
-                {"id": 1, "speaker": "a", "tool": {"name": "shell", "speaker": "a", "module": "", "ok": true,
-                 "args": r#"{"command":"gone"}"#, "output": "",
-                 "shell": {"cwd": "/w", "elapsed_ms": 1_000, "exit_code": 0, "status": "exit"}}}
-            ])),
-            json!({"type": "rewind", "mark": 1, "mode": "archive", "before": 0, "from": 2}),
-            transcript(json!([
-                {"id": 2, "speaker": "a", "tool": {"name": "shell", "speaker": "a", "module": "m", "ok": true,
-                 "args": r#"{"command":"module"}"#, "output": "",
-                 "shell": {"cwd": "/w", "elapsed_ms": 1_000, "exit_code": 0, "status": "exit"}}}
-            ])),
-        ];
-        assert!(
-            last_shell(&Content::of_events(&events)).is_none(),
-            "被折叠的 shell 与模块工具都不算"
-        );
     }
 
     #[test]

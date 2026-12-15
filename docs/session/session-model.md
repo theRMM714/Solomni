@@ -4,7 +4,7 @@
 > 效力：规范｜核对：2026-12-07｜依据：`src/units/business/agentloop/domain/session.rs`
 
 ## 适用与判据
-- 会话形态、回合、派发、回档与压缩以本文为准（`docs/session/session-model.md`）。
+- 会话形态、回合、派发、fork 与压缩以本文为准（`docs/session/session-model.md`）。
 - 违反由 `src/tests/session/` 与 L4 端到端判定。
 
 ## 一、形态
@@ -14,7 +14,7 @@
 - **形状只由类型表定**：没有现拼流程的旁路——`create_session` 的 `kind` 必填，表里没有的类型直接建不出来（`Work::create` 报「会话类型表里没有「…」这个类型」，`src/units/business/work/service/create.rs`）。两扇门共用同一份类型表，但收窄面不同：**人经呈现层**只按「表里有没有」判；**agent** 的 `create_session` 只收 `agent_visible: true` 的类型（`catalog_agents` 的 `scope=types` 也只列这一组，`src/units/business/proxy/service/proxy.rs` 的 `resolve_new_session` 按 `catalog.kinds` 校验）。
 - **复合流程按段推进、按段恢复**：一条类型的多个流程段由 `Sequence` 串起来，前一段收尾就把产物（`Artifact`）原样交给下一段并把行号接上；每推进一段写一条 `kind = stage` 的落盘事实（`seq[i]`、切点行号、交出的产物），重建时据此**只造起跑点之后的段**，当前段只拿切点之后的转录窗口（`src/units/business/turn_state/domain/stage.rs`、`src/units/business/turn_state/domain/sequence.rs`、`src/units/business/turn_state/domain/flows.rs`）。产物种类与本段 `produces` / 下一段 `accepts` 对不上就停在原地并记一条提示，不静默推进；进度事实缺失或段表变了（事实指向的段不在了）就退回第一段重推。
 - **agent 会话在第一个回合按需建**。
-- 主会话投影行带 `turn`（回档按回合同步截断）；工具面由会话类型挂的工具来源合成（来源各自交 id，装配期去重成面）；压缩：`compact` 工具 + `compacted` 转录行 + 发送视图，按模型窗口百分比自动触发。
+- 主会话投影行带 `turn`（fork 前缀复制按同一回合对齐）；工具面由会话类型挂的工具来源合成（来源各自交 id，装配期去重成面）；压缩：`compact` 工具 + `compacted` 转录行 + 发送视图，按模型窗口百分比自动触发。
 
 - 一次工作（work）有两类会话：
 
@@ -30,14 +30,14 @@
 ```text
 data/session/<会话>/          # 会话盘：只放会话自身的东西
  meta.yaml                   # 身份与选型：形态、agent 名单（名字 / 人设 / 模块 / 模型）、需求、会话权限覆盖（permission 段）、执行环境声明（sandbox 段）与事实快照（facts 段）、工作区引用（workspace 段，只有 id 与自己那层归属参数）
- transcript.jsonl            # 事件流水（留档只追加 rewind；删除 / 恢复整体重写）
+ transcript.jsonl            # 事件流水（只追加；fork 只复制到目标行的前缀）
  children/                   # 子会话（协作派生的执行席、代理建的子工作；可再嵌套）：<父名>--<名字>/
 
 data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多棵会话树
- workspace.yaml              # 工作区记录：id / 名字 / 工作台策略 / 外部根 / 创建时刻（唯一真相）
+ workspace.yaml              # 工作区记录：id / 名字 / 外部根 / 创建时刻（唯一真相）
  work/                       # 共享区**主副本**：用户投喂与成品（默认位置；绑了外部根时不存在）
- .work/                      # 共享区版本库（仅版本化工作台；plain 没有）：内容寻址对象、提交记录、各 agent 的拉取基线、待恢复事务、提交号计数器、跨进程锁（保留名）
- trees/<树>/<agent 实例名>/   # 会话树：一棵树一个根会话，树名就是根会话名；<agent> 是该 agent 的私有沙箱与**工作副本**（work_pull 落在这里）
+ .work/                      # 共享区版本库（工作区恒有）：内容寻址对象、提交记录、各 agent 的拉取基线、待恢复事务、提交号计数器、跨进程锁（保留名）
+ trees/<树>/<agent 实例名>/   # 会话树：一棵树一个根会话，树名就是根会话名；<agent> 是该 agent 的私有沙箱与**工作副本**（work_add 检出 / 暂存都在这里）
 ```
 
 - **目录保留名**（`work` / `children` / `.proxy` / `.work`）的名单在 `systools/names.yaml`：布局一改就改表，代码里不硬编码。
@@ -49,13 +49,13 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - **落盘在主会话目录内部**：`data/session/<会话>/children/<父名>--<名字>/`——位置与 `meta.parent` 同源（看位置就知道归属）；`data/session/` 下不出现与主会话并列的子会话目录，**删主会话就是删一棵 children 子树**。
 - **可以再往下嵌套**：子会话自己还能有子会话（代理建的协作子工作会派生节点子会话），每一层都是父会话目录下的 `children/<名字>/`；查找、列清单、级联删除都按**任意深度**走整棵 children/ 树。
 - **整棵树只有一个共享区根**：不论嵌套多少层，共享区与版本库始终是**工作区**那一份（工作根 = 沿 `meta.parent` 走到顶，顶层会话的 `meta.workspace.id` 决定是哪个工作区；共享区默认是 `work/`，工作区绑了外部根时是那个目录），各 agent 私沙建在工作区的 `trees/<树>/` 下；实例名因此在**整棵子树**里唯一（重名自动带尾号，见 registry 的命名策略）。
-- **工作区是一等实体，外部根是它的属性**：先定工作区（建会话时按外部根复用已有工作区、无根落产品内**默认工作区**，也可以显式加入已有工作区），共享区与版本库都归它；外部根写进 `workspace.yaml` 的 `root`，会话 meta 只记工作区 id，**创建后不可改**（换根等于换 / 改工作区）。一个工作区可以挂多棵会话树；删会话只撤自己那棵树，工作区保留（空工作区也留在清单里，Web 侧栏给空工作区留「+ 开会话」入口）；删除工作区只走显式动作 `delete_workspace` / CLI `workspace delete`。CLI 启动时把**启动目录**当工作区根候选（`ambient` 与 `resolve` 共用一条阶梯但不探可写），建会话先按这个根查已有工作区（`workspace_at`）：命中就复用并明示；未命中先在交互终端里问一次是否信任并创建（默认 N，非交互回退默认工作区），答 y 才以它为外部根新建；启动目录是产品根 / 不可达 / 不是目录、或 `--no-workspace` 关闭自动绑定时根为空，会话落产品内**默认工作区**（固定 id `default`、内部根，所有无根会话共享同一个，首建定策略、之后复用，不进 `by_root` 索引）并打印原因。`.work/` 与各 agent 私沙永远留在产品内的工作区目录里，外部目录里不出现本产品的状态。**Windows 的本机围栏靠给目标目录写访问控制项成立，只能授本产品拥有的目录**：外部根与这种围栏不相容——选执行环境时该档被标不可选并给原因（`sandbox_choices(root, bench)` 按机器就绪 × 外部根 `TargetAcls` × 工作台围栏需求匹配判定，与 `resolve_place` 同源），强行创建时如实报错并提示改虚拟机档或无沙箱；启动目录探测只走工作区阶梯、不判档位（外部目录照常成为工作区根，档位相容性留到选档 / 建会话时判）；Windows 之外的本机围栏不碰目标目录权限，不受这条限制。
-- **工作台策略是工作区的属性**（`workspace.yaml` 的 `policy`；带围栏的执行环境缺省 `versioned`，无沙箱缺省 `plain`；`versioned` 要求围栏、只能配带围栏的执行环境，`plain` 不要求围栏、无沙箱与带围栏都能配（带围栏时共享树就是可写工作树），规则由策略的 `fence_requirement`（`shared_writable` 派生）与执行环境能力位匹配，见 [workspace/README.md](../workspace/README.md)；可选值与每项说明由策略自述，新建向导与配置界面读同一份），带流程或会分出子会话的工作区也允许选 `plain`——没有 `.work/`、没有提交 / 回档 / 留档，直接改共享区文件。加入已有工作区时策略由它决定，会话不能改选；创建后不可改（改策略只能删掉工作区重建）；无根会话共享的产品默认工作区（id `default`）同样首建定策略、之后复用，换策略只能删掉重建；配置面只读展示所选策略的名字与说明。
-- **虚拟机档的挂载布局**：起 guest 时把**工作区根**（`data/workspaces/<工作区>`，共享区、版本库与全部会话树的父目录）与**外部工作区根**（仅工作区绑了外部根时）各挂一条稳定挂载，另加模块树根——三根互不包含，guest 内的路径写法由同一座路径桥给出；稳定根按工作区取、不按会话树取，所以同一工作区换一棵树、换掉根会话，挂载点都不移动；外部根是 UNC / 网络路径时只有虚拟机档支持（guest 内写成 `/solomni-host/unc/<server>/<share>/…`；本机档因容器围栏拒绝网络工作区）；挂载只表达可见范围；版本化工作区的主副本默认不进按次允许集（`shell` 永远拿不到它，只有声明 `permissions.fs.read: workspace` 的那个模块、它那一次调用拿只读授予，其余容器里的进程要读先 `work_pull`），plain 工作区没有分离的主副本、共享树就是可写工作树。
+- **工作区是一等实体，外部根是它的属性**：先定工作区（建会话时按外部根复用已有工作区、无根落产品内**默认工作区**，也可以显式加入已有工作区），共享区与版本库都归它；外部根写进 `workspace.yaml` 的 `root`，会话 meta 只记工作区 id，**创建后不可改**（换根等于换 / 改工作区）。一个工作区可以挂多棵会话树；删会话只撤自己那棵树，工作区保留（空工作区也留在清单里，Web 侧栏给空工作区留「+ 开会话」入口）；删除工作区只走显式动作 `delete_workspace` / CLI `workspace delete`。CLI 启动时把**启动目录**当工作区根候选（`ambient` 与 `resolve` 共用一条阶梯但不探可写），建会话先按这个根查已有工作区（`workspace_at`）：命中就复用并明示；未命中先在交互终端里问一次是否信任并创建（默认 N，非交互回退默认工作区），答 y 才以它为外部根新建；启动目录是产品根 / 不可达 / 不是目录、或 `--no-workspace` 关闭自动绑定时根为空，会话落产品内**默认工作区**（固定 id `default`、内部根，所有无根会话共享同一个，已存在就复用，不进 `by_root` 索引）并打印原因。`.work/` 与各 agent 私沙永远留在产品内的工作区目录里，外部目录里不出现本产品的状态。**Windows 的本机围栏靠给目标目录写访问控制项成立，只能授本产品拥有的目录**：外部根与这种围栏不相容——选执行环境时该档被标不可选并给原因（`sandbox_choices(root, worktree)` 按机器就绪 × 外部根 `TargetAcls` × 工作树围栏需求匹配判定，与 `resolve_place` 同源），强行创建时如实报错并提示改虚拟机档或无沙箱；启动目录探测只走工作区阶梯、不判档位（外部目录照常成为工作区根，档位相容性留到选档 / 建会话时判）；Windows 之外的本机围栏不碰目标目录权限，不受这条限制。
+- **是否独立工作树是会话属性**（`SessionMeta.worktree`）：创建时确定，子会话沿父会话继承，创建后不可改。`true` = 独立工作树（共享区只读、需要带文件围栏的执行环境、有 `work_*` 工具与版本驱动）；`false` = 共享工作树（共享区可写、可用无沙箱或带围栏、不给 `work_*` 工具；工具写入/批次结束后自动提交 main）。工作区不保存策略，同一工作区可以混合两类会话；围栏要求×能力在创建落点匹配（`fence_requirement` 由共享区可写性派生，见 [workspace/README.md](../workspace/README.md)）。配置面只读展示「独立工作树 / 共享工作树」。
+- **虚拟机档的挂载布局**：起 guest 时把**工作区根**（`data/workspaces/<工作区>`，共享区、版本库与全部会话树的父目录）与**外部工作区根**（仅工作区绑了外部根时）各挂一条稳定挂载，另加模块树根——三根互不包含，guest 内的路径写法由同一座路径桥给出；稳定根按工作区取、不按会话树取，所以同一工作区换一棵树、换掉根会话，挂载点都不移动；外部根是 UNC / 网络路径时只有虚拟机档支持（guest 内写成 `/solomni-host/unc/<server>/<share>/…`；本机档因容器围栏拒绝网络工作区）；挂载只表达可见范围；版本化工作区的主副本默认不进按次允许集（`shell` 永远拿不到它，只有声明 `permissions.fs.read: workspace` 的那个模块、它那一次调用拿只读授予，其余容器里的进程要读先由工作树工具检出到当前沙箱），plain 工作区没有分离的主副本、共享树就是可写工作树。
 - **环境属于顶层工作**：`sandbox`（策略 id / 定版 / 参数 / 风险确认）由人建主会话时**必选**，创建时解析成本次 `AccessPlan`（隔离方式、是否无围栏、文件 / 网络 / 进程 / 环境要求、`NetPolicy`）写进 `meta.yaml` 的 `access`，整棵子树只读继承；核心代理建子会话时不能自选环境。**同一 agent 全树只有一份名单**：子会话编辑模块 / 模型时写回这份名单，guest 装配按整棵树重新聚合；只改模型 / 权限不重建 guest，改模块 / 环境才重建。
 - 会话权限是**根 ceiling + 子会话逐层 narrowing**：根写 permission.ceiling，子写 permission.narrowing；子只能换更低档、只能收窄，父编辑只改 ceiling 并与子 narrowing 求交，不覆盖子收窄（`src/units/pure/permission/domain/permission.rs`）。共享区归属单独一层：根写 `workspace.params`、子只能更窄（`src/units/business/workspace/domain/scope.rs`）。
-- **共享区是版本化工作区**：共享区根（默认 `work/`，或外部工作区）与版本库 `.work/` 都锚在顶层工作上；agent 只写自己的沙箱，`work_pull` 拉取；写工具落地后由核心把整棵沙箱自动记进该 agent 的**存档线**（`refs/agents/<agent>/saves`，不动共享区，只服务回档 / 删除 / 留档 / 恢复）；shell / 模块工具这类不经过写工具的改动，在同一工具批次结束时由核心扫一遍沙箱采纳进同一条存档线（逐条点名没采纳的路径；Windows 本机档容器自己的运行缓存——`AppData/Local/Packages/<容器名>/` 与 `Packages/<容器名>/`，容器名以 `Solomni.Agent.` 开头——不是产物，扫描时跳过，`src/units/business/versions/service/sync.rs`），要发布时先用 `work_commit` 把显式路径记进**工作线**（`refs/agents/<agent>`，本地提交、不判别人的基线），再用 `work_push` 与主线三方合并（干净则主线落一条提交并物化共享区，冲突整次拒绝并点名路径）；`work_versions` 看三方，`work_resolve` 显式选边，`work_status` 看状态。
-- 文本、图片、视频与其它二进制都按字节处理（内容流式读写、不整份进上下文；单文件有上限）；`work_versions` 给 hash、大小与扩展名媒体类型提示；文本可人工合并后用 `take=local`，图片 / 视频 / 二进制只能选边，不做自动合并（`src/units/business/versions/service.rs`）。
+- **共享区是版本化工作区**：共享区根（默认 `work/`，或外部工作区）与版本库 `.work/` 都锚在顶层工作上；独立工作树会话只写自己的沙箱，不再自动存档。首次 `work_add` 会从 `main` 建会话分支 `refs/heads/<session>` 并在空沙箱检出；要发布时先用 `work_add` 把工作副本路径放进暂存区，再用 `work_commit` 把暂存差异记进**会话分支**（`refs/heads/<session>`，本地提交、不判别人的基线），再用 `work_push` 把会话分支逐提交 rebase 到主线（干净则主线快进到分支头并物化共享区；冲突时 main 与会话分支都不动，工作副本写入冲突标记并在 `.clone/.conflicts/<session>/` 留 base/main/mine 原始副本，手动把结果写进工作副本并 `work_add` 冲突路径后重推；解决结果要通过主线保留校验后直接快进）。共享工作树会话直接写共享区，工具写入/批次后由 `SharedDriver` 自动提交 main。
+- 文本、图片、视频与其它二进制都按字节处理（内容流式读写、不整份进上下文；单文件有上限）；提交详情与文件预览给 hash、大小与扩展名媒体类型提示；文本按行差异呈现，图片 / 视频 / 二进制只给元信息（`src/units/business/versions/service.rs`）。
 - **会话权限层**只有网络两档：meta.yaml 的 permission.ceiling（根）与 permission.narrowing（子）只写 profile（offline / online），缺省是离线（`PermissionDefaults::default()`，全局没有默认权限）；共享区归属是三态（all / none / 路径数组）+ 黑名单，写在 meta.yaml 的 `workspace.params`（会话只说声明，参数由工作台单元解释），没有全局默认范围与全局硬黑名单，会话只能收窄。语义见 [docs/permission/README.md](../permission/README.md) 与 [docs/workspace/README.md](../workspace/README.md)。
 - **出站网络按会话定**：执行环境策略在创建时把权限档编译进 `AccessPlan.net`（`NetPolicy`），会话工具与 VM guest 网卡都读它；`online` 要求策略声明 `net_public`（`none` 没有），否则创建 / 切档 / 编辑被拒。本机档 Windows 授 `internetClient`、macOS 放行 `network-outbound`、Linux `net=false` 用 seccomp 拒绝非本地 socket（`net=true` 不装网络过滤器）。独立模块工具、常驻服务与构建没有会话，按显式 `FenceRunPolicy` 跑，不读全局开关。
 - Windows 只放行公网出站，不授 private network / loopback（回环默认全禁；要容器内连宿主端口只能走中继，见 [docs/kernel/README.md](../kernel/README.md)）；Windows 未用 `sandbox.machine.windows.write_acl` 授权时容器不装，本机围栏档在创建时即被判为不可用。
@@ -90,23 +90,23 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 
 - 结构化信号随行落档（`system: true`），呈现层据此换样式，**不靠匹配文本**；进上下文时按它该有的角色进去（提醒是给模型的指令），但**用户看到的是系统行**。
 
-- **注入行不属于任何模型回复**：`AgentSession::note_system` / `note_task` 用它自己的行 id 当 `reply`，`replay_dialogue` 还原 system 行时是同一条规则——所以回档到注入行只截它自己，不会连带上一条模型回复一起消失。两侧同口径由 `src/tests/session/rewind.rs` 的 `injected_system_line_is_its_own_reply` 钉住。
+- **注入行不属于任何模型回复**：`AgentSession::note_system` / `note_task` 用它自己的行 id 当 `reply`，`replay_dialogue` 还原 system 行时是同一条规则——所以 fork 到注入行只复制到它自己，不会连带上一条模型回复。两侧同口径。
 
 - **约定文档注入**（`AgentSession::note_context_doc`）是系统行的一种：建会话时按 `meta.context_docs` 的顺序，从共享区**主副本**读出每份文档，注入成会话最前面的几行；这份名单同时经装配装进会话运行态（`AgentSession::set_context_docs`，与 `context_freshness` 同一条路），因为回合边界要按它收敛（见下条）。上下文里是 **user 角色**（这些指令要够重，且请求至少要有一条 user，全 system 会被供应商拒收），界面按系统行渲染、默认折叠。`payload` 放不参与还原的元数据：`doc`（斜杠相对路径）/ `sha256`（**整份文件**的指纹，不受截断影响）/ `bytes`（完整大小）/ `truncated`（正文是否只是开头，上限 `CONTEXT_DOC_MAX_BYTES`）；正文只活在 `line` 里，重建据此还原出逐字相同的消息。注入内容**不进观察账本**——记了就等于允许不经 `read` 整份覆盖这份文档。名单里的文档不存在就跳过（没有这一份是常态，不占行、不打扰人），读不动或不是 UTF-8 文本才留一行给人看的 `notice` 并打日志。
-- **回合边界把上下文向名单收敛一次，只追加、不改已发出的行**：每个回合开始、问模型之前（`src/units/business/agentloop/engine/driver.rs` 的 `sync_context_docs`，四个回合入口都经过这里），先由 `AgentSession::plan_context_docs` 按**名单（意图）× 账本（现状）**定出每条文档这一回合做什么，再逐个问 `BenchDriver::doc_state`：
-  - **注入**（名单里有、账本里没有）——建会话时盘上没有的那份之后被写出来、或注入行被回档截掉，都在这一档补上；超上限只注入开头并标 `truncated`。盘上仍没有 / 读不出正文时什么都不做也不记账，下一回合照样再试（名单是**候选**，"还没有"不是一种事实）——`src/tests/session/lifecycle.rs` 的 `context_doc_written_after_creation_gets_injected_later`。
+- **回合边界把上下文向名单收敛一次，只追加、不改已发出的行**：每个回合开始、问模型之前（`src/units/business/agentloop/engine/driver.rs` 的 `sync_context_docs`，四个回合入口都经过这里），先由 `AgentSession::plan_context_docs` 按**名单（意图）× 账本（现状）**定出每条文档这一回合做什么，再逐个问 `context` 的 `ContextHooks::doc_state`：
+  - **注入**（名单里有、账本里没有）——建会话时盘上没有的那份之后被写出来、或注入行不在当前前缀里，都在这一档补上；超上限只注入开头并标 `truncated`。盘上仍没有 / 读不出正文时什么都不做也不记账，下一回合照样再试（名单是**候选**，"还没有"不是一种事实）——`src/tests/session/lifecycle.rs` 的 `context_doc_written_after_creation_gets_injected_later`。
   - **判变化**（两边都有）——变了才追加一条系统行（上下文里同样是 user 角色）：改动小时给 unified 摘要，改动大 / 读不出正文 / 上次被截断时只报路径与规模并提示重读；文件被删则报"已删除"并从账本去掉（`changed_context_doc_gets_one_receipt_on_the_next_turn`）。
-  - **停止跟踪**（账本里有、名单里没有了）——从账本去掉，不出任何转录行：已注入的正文仍是转录事实，照旧进上下文，要连正文一起撤掉只能回档（`src/tests/session/lifecycle.rs` 的 `dropping_a_doc_from_the_list_stops_tracking_it`）。
+  - **停止跟踪**（账本里有、名单里没有了）——从账本去掉，不出任何转录行：已注入的正文仍是转录事实，照旧进上下文，要连正文一起撤掉只能另开新会话（`src/tests/session/lifecycle.rs` 的 `dropping_a_doc_from_the_list_stops_tracking_it`）。
 - **收敛是追加而不是就地替换**：已发出的行不动，已缓存的前缀因此不受影响——与过期占位符相反，那个要付一次缓存失效，所以才有"省得不够就不换"的门槛。
 - **账本不落盘**：新建时由注入记、重建时由转录里的注入行 / 回执行还原（`replay_docs` **按同一份名单过滤**：不在名单里的行照常还原成同一条请求，只是不再跟踪，否则改过名单的会话重启后会把旧名单的文档又捡回去），实时与重启后判据同源（`context_doc_ledger_survives_a_rebuild`）。
 - **名单的入口**：创建向导（含代理形态那一屏）与人数的会话向导都交 `create_session` 的 `context_docs`（省略 = 登记处 `settings.yaml` 的默认，空数组 = 一份都不注入）；建好之后在会话配置的「上下文」区改，走动作 `set_context_docs`，参数 `{session_id, docs}`——**整份替换**、条目写法与登记处同一把尺子（`validate_context_list`，最多 16 条），作用在工作根、生成中拒绝，改完丢掉内存会话按新名单重建。`SessionView.context_docs` 与 `SessionConfig.context_docs` 是这份名单的只读快照（取工作根 meta），上下文卡片的「约定文档」行读它；CLI 不给编辑入口（与过期替换同口径——会话级的上下文成本项只在 Web 配）。
 
-- **内容类系统提示是另一种行：`kind: "notice"`。** 它只给人看、**不进模型上下文**，有会话内稳定 id，能与普通行一样折叠、回档、删除（建组、阶段验收、返工、停止、中断、代理授予/转达…）。
-- 分配点在会话对象里（`AgentSession::note_notice` / `CollabSession::notice`）——和普通行共用一个单调计数器，落盘、重建、回档因此走同一套账；重建时 `replay_dialogue` 明确跳过它，不产生任何消息。
-- **协作的裁决事实也走这一种行**（`LineView::record` + `CollabSession::record`）：核心整理的方案、总验收清单、交付结论都落成带 id 的 `notice` 行，身份放在 `speaker`（核心整理 / 验收清单 / 交付）——刷新、回档、换端都读得到同一行。对应的 `Push` 事件（`plan` / `review` / `delivery`）只作流程视图的增量，**不再由前端自造转录行**（否则同一件事两处画、刷新即丢）。
+- **内容类系统提示是另一种行：`kind: "notice"`。** 它只给人看、**不进模型上下文**，有会话内稳定 id，按追加顺序保留（建组、阶段验收、返工、停止、中断、代理授予/转达…）。
+- 分配点在会话对象里（`AgentSession::note_notice` / `CollabSession::notice`）——和普通行共用一个单调计数器，落盘、重建因此走同一套账；重建时 `replay_dialogue` 明确跳过它，不产生任何消息。
+- **协作的裁决事实也走这一种行**（`LineView::record` + `CollabSession::record`）：核心整理的方案、总验收清单、交付结论都落成带 id 的 `notice` 行，身份放在 `speaker`（核心整理 / 验收清单 / 交付）——刷新、换端都读得到同一行。对应的 `Push` 事件（`plan` / `review` / `delivery`）只作流程视图的增量，**不再由前端自造转录行**（否则同一件事两处画、刷新即丢）。
 
 - **不是所有提示都行化**：过程性提示（工具调用形态变更、"末条是 AI 发言"这类提醒）、工具层确认（放行前的「待确认」、放行后的「确认」）与基础设施故障（落盘失败、线程崩溃、无回应）保留为**瞬时 `Notice` 事件**：它们的持久事实是裁决卡 / 回答或 meta，不是转录内容。
-- 工具层也拿不到会话的行计数器。它们照样推给在场的前端，只是没有 id、不可回档、**不写 `transcript.jsonl`**：原始 `Notice` 是瞬时事件，刷新后不该再出现；「停止 / 继续」这类控制动作即使发生在生成期间，也只保留瞬时提示，真正的持久事实是 `meta.run` 与生成收尾的 `[停止]` 内容行。
+- 工具层也拿不到会话的行计数器。它们照样推给在场的前端，只是没有 id、不进持久转录、**不写 `transcript.jsonl`**：原始 `Notice` 是瞬时事件，刷新后不该再出现；「停止 / 继续」这类控制动作即使发生在生成期间，也只保留瞬时提示，真正的持久事实是 `meta.run` 与生成收尾的 `[停止]` 内容行。
 
 - **派发行**是系统行里的一种（`system: true` + `task: true`）：核心给某个 agent 派的活。
 
@@ -127,9 +127,9 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - 短暂事件（`Delta` 增量 / `Working` 运行态 / `ToolCall` 实时工具卡）**任何会话都不落**——它们只给在场的前端看；`/api/state` 与推来的事件已经把"当前该显示什么"说清。
 
 - **上下文用量是独立事件**：`usage` 记录最近一次模型调用的 prompt / completion / total、当时的窗口与"精确还是估算"。
-- 它**不落成转录行、不进模型上下文**，随会话流水落盘（刷新/重建可恢复）；`line` 是这次调用产出第一行的行号，回档折叠到它之前时这条用量随之失效。`SessionView.context` 是同一份事实的快照，**只给有持续对话的 `Session::Single`**（single / proxy / 协作的 agent 子会话）；协作主会话是流程会话（`Session::Flow`），没有这个字段。
-- **累计花费是 meta 事实**：`SessionMeta.usage_totals`（calls / prompt / completion / cache_read / cache_creation）跨回合、跨压缩累加供应商**精确报回**的用量——每次模型调用都记，压缩调用也记；字符估算不进账，回档不清零（花出去的钱退不回来）。`SessionView.usage_totals` 是同一份事实的快照，面板的「累计输入 / 输出」与「缓存（累计）读 · 命中率」读它；「已用 / 占用」仍跟随当前发送视图。
-- **shell 状态也是快照**：`SessionView.shell` 取该会话最近一次 shell 的运行槽（命令、cwd（本环境写法：本机档是宿主路径，虚拟机档是 guest 内路径）、起止、耗时、退出码、状态 `status` 与回执预览；`status` 取 `exit` / `timeout` / `stopped` / `signal`，None = 运行中 / 未执行 / 没跑成），由工具循环写、状态栏读；它只服务界面，不进模型上下文，也不替代转录里的 shell 工具行。**重建 / 回放按转录派生**：`last_shell` 从内容日志 `Content`（`folded_away` 的活动视图）取最后一条带命令、带结构化事实的 shell 工具行（`tool.shell`：cwd / 耗时毫秒 / 围栏准备 / 退出码 / 状态 / 是否截断），不解析回执正文——标 `historical`、不伪造起止时间；回档折叠掉的行不参与派生。`/api/history` 在响应里带同一份快照，前端本地没有时才填。首次按会话授权的外部工作区，其围栏授权等待计入这条回执的总耗时（粒度见「外部工作区绑定」的 `workspace.grant`）。
+- 它**不落成转录行、不进模型上下文**，随会话流水落盘（刷新/重建可恢复）；`line` 是这次调用产出第一行的行号，用于把用量对回产出行。`SessionView.context` 是同一份事实的快照，**只给有持续对话的 `Session::Single`**（single / proxy / 协作的 agent 子会话）；协作主会话是流程会话（`Session::Flow`），没有这个字段。
+- **累计花费是 meta 事实**：`SessionMeta.usage_totals`（calls / prompt / completion / cache_read / cache_creation）跨回合、跨压缩累加供应商**精确报回**的用量——每次模型调用都记，压缩调用也记；字符估算不进账（花出去的钱退不回来）。`SessionView.usage_totals` 是同一份事实的快照，面板的「累计输入 / 输出」与「缓存（累计）读 · 命中率」读它；「已用 / 占用」仍跟随当前发送视图。
+- **shell 状态也是快照**：`SessionView.shell` 取该会话最近一次 shell 的运行槽（命令、cwd（本环境写法：本机档是宿主路径，虚拟机档是 guest 内路径）、起止、耗时、退出码、状态 `status` 与回执预览；`status` 取 `exit` / `timeout` / `stopped` / `signal`，None = 运行中 / 未执行 / 没跑成），由工具循环写、状态栏读；它只服务界面，不进模型上下文，也不替代转录里的 shell 工具行。**重建 / 回放按转录派生**：`last_shell` 从内容日志 `Content`（`folded_away` 的活动视图）取最后一条带命令、带结构化事实的 shell 工具行（`tool.shell`：cwd / 耗时毫秒 / 围栏准备 / 退出码 / 状态 / 是否截断），不解析回执正文——标 `historical`、不伪造起止时间；折叠掉的行不参与派生。`/api/history` 在响应里带同一份快照，前端本地没有时才填。首次按会话授权的外部工作区，其围栏授权等待计入这条回执的总耗时（粒度见「外部工作区绑定」的 `workspace.grant`）。
 - **裁决卡与回答是例外**：`DecisionCard` / `DecisionAnswer` 按上表落盘（单 agent 与协作会话都留、系统会话不留）——"用户答过什么"是会话的事实，重启后卡与答案都要在（见"请用户裁决"一节）。
 
 - **会话表由后端给，前端不自己造会话**：前端只为 `/api/state` 会话表里"后端说在跑"的会话建标签页，事件流里出现**不认识的 sid** 一律不动（只置位，等下一次状态刷新把会话表带进来）（`src/presentation/web/assets/app/features/transcript/events.js`）。
@@ -139,7 +139,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - **历史与实时合流，前端不合并两个来源**：`GET /api/history/{name}` 一次给全盘上转录 + 事件台上它之外的尾巴，并给出合流时的头部序号当**水位**；此后 `seq ≤ 水位` 的批次丢掉、之上的按序 append（见 [contracts.md](../presentation/contracts.md)）。
 - 判据是结构化相等而不是行 id——`node_started`/`report` 与瞬时提示没有行 id（内容类系统提示已经是 `transcript` 里的 `notice` 行，有 id）。
 - **节点进度不落转录行**：`plan_review` / `node_started` / `report` / `review` / `delivery` 只是事件台里的进程事实，界面把它们画成状态栏上方的流程视图（展开后列出整条链，按状态着色），转录里没有「节点」这一种行；刷新与回放靠同一批事件重建（`src/presentation/web/assets/app/features/flow/flow.js`）。
-- **回档会推进重置水印**：水印之前的批次已被盘上转录取代，`live` 只取水印之后；前端收到 `rewound` 时清空重建。
+- **重置快照会推进重置水印**：水印之前的批次已被盘上转录取代，`live` 只取水印之后；前端收到 `snapshot` 时清空重建。
 
 - **行身份是结构化字段**：一行带 `speaker`（谁说的）/ `verb`（动词：say / agree / 需求 / 开始…）/ `kind`（`msg` 模型发言 / `user` 用户说的 / `system` 系统注入或核心自己的行 / `notice` 内容类系统提示 / `tool` 工具行 / `round` 轮次分隔行），**正文里不带 `[谁:动词]` 标签**。`LineView::render()` 是"字段 → 文本"的**唯一**拼法：提示词里的转录（`{{transcript}}`）与回放比较都读它；呈现层按 `kind` 换样式、按 `speaker`/`verb` 显示身份，不解析文本（见 [contracts.md](../presentation/contracts.md) 的推的事实）。
 
@@ -178,7 +178,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - 真正"接着走"由上下文继续负责（见下），它只在会话**活跃**且有真实断点时出现：单 agent 上一轮被打断时给「继续」，协作泵没走完时给「恢复协作」；没有断点、正在跑、代理、`stopped` 与 `archived` 都不显示（`Work::continue_action`，`src/units/business/work/service/views.rs`）。
 - **`archived`**：已归档。从会话列表收起，**派发与唤醒一律被拒**；归档那一下整棵子树里还有在生成的就先**中断**再归档，不留半个状态。它不是终态：「恢复归档」把整棵子树翻回 `active`，**不唤醒、不产生模型调用**；彻底收尾只有删除（拒绝在 `SessionMeta::dispatch_refusal`，`src/units/business/session_model/domain/history.rs`；归档 / 恢复走 `control_session` 的 `archive` / `restore`，`src/units/business/runtime/service/bridge.rs`）。
 - 判据只有一处（`SessionMeta::dispatch_refusal`）：转达、观察、控制与叫醒都问它，不各写一份。
-- 重启 / 回档后照样成立（它就是 meta 的一部分，不属于"这一刻"的短暂态）。
+- 重启后照样成立（它就是 meta 的一部分，不属于"这一刻"的短暂态）。
 - **启用 / 继续分开**：历史回放只读，已停止的活动视图同样收起输入区，这两种状态都只有「启用会话」；它由 `activate_session` 走两段式（核心准备 → 调用方线程起 guest → 核心提交），不跑模型、不写转录。启用后 `SessionView.continue` 才决定是否显示上下文继续；前端不自己判断末条或协作泵。
 - **「继续」不替用户发言**：末条已是用户发言，就直接拿现有对话问模型——`TurnOps::continue_flow` 调 `single_generation(sid, None)`（`src/units/business/runtime/service/contracts.rs`），转录里**不会多出一句"用户：继续"**；要新增用户发言的只有 `say`。末条是 AI 发言时只提醒「请先发言再继续」，不发请求（`Turn::prepare_single`，`src/units/business/turn/turn/service/turn.rs`）。
 - 「继续」在服务端**同步跑完整轮**才回包（`TurnOps::continue_flow`，`src/units/business/turn/turn/api.rs`）：回包要等回答结束。界面因此不能等回包再启用视图；已停止 / 已归档的恢复不走它（走 `activate_session` / `restore`）。
@@ -262,7 +262,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 8. 核心：回到 1，直到泵给终态
 ```
 
-- **回合标记**：第 5 步在该 agent 的会话里写一行 `[回合 tN｜第 M 轮]`（**系统行 + 系统消息**：不是谁说的，回档按同一口径还原）；第 7 步投影出来的主会话行带 `turn: tN`——两边同一个 id（回档同步靠它，见「回档：三种模式 + 工作级标记」）。
+- **回合标记**：第 5 步在该 agent 的会话里写一行 `[回合 tN｜第 M 轮]`（**系统行 + 系统消息**：不是谁说的，fork 复制前缀按同一口径还原）；第 7 步投影出来的主会话行带 `turn: tN`——两边同一个 id（fork 前缀复制按它对齐）。
 - **核实行**（只读工具的调用）落在**该 agent 的会话**里：与单 agent 的工具行同一形态，由同一条轮循环逐轮产出。
 - **用户进 agent 会话说的话**：下一回合它自己就带着（就是同一个会话），不需要额外同步。
 
@@ -283,24 +283,24 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 | agent 会话 | 该回合开头一行标记：`[回合 t17｜第 2 轮]`；其后是这一回合的工具调用与最终发言 |
 | 主会话 | 投影出来的发言行带 `turn: t17` |
 
-- 于是"这条发言对应它在自己会话里做的那些事"是**可跳转的事实**，回档也有确定算法（见「回档：三种模式 + 工作级标记」）。
+- 于是"这条发言对应它在自己会话里做的那些事"是**可跳转的事实**；用户按消息 fork 时只复制到目标行的转录前缀。
 
 - 讨论阶段产生的行（核实行、回合标记、发言）只落进该 agent 自己的会话与投影行，不写共享区。
 
 ### 转录即状态与行的结构
 
-- **转录就是会话状态**：会话内容 = 按 `rewind` 标记回放出的**活动窗口**；内存与落盘不一致时**以流水为准**。留档只追加一条 `{"type":"rewind",mode:"archive"}` 记录并折叠活动窗口（字节全留、可恢复）；删除与恢复**整体重写** `transcript.jsonl`（真的删）。三种模式的机制见「回档：三种模式 + 工作级标记」。
-- **行 id 稳定**：一轮模型调用 = 一条行，工具调用自成一条行；id 在会话内单调、回放可复现（回档按 id 定位，被折叠的 id 永不复用）。
-- 行上带 `reply`（= 该回复第一行的 id）：重建时按它把同一次回复的工具行归成一组，回档按它**原子**截断。
+- **转录就是会话状态**：会话内容 = 转录里的行；内存与落盘不一致时**以流水为准**。转录只追加，没有留档 / 删除 / 恢复；fork 只把到目标消息为止的前缀复制进新会话，原会话不动。
+- **行 id 稳定**：一轮模型调用 = 一条行，工具调用自成一条行；id 在会话内单调、回放可复现（fork 与压缩按 id 定位，行 id 永不复用）。
+- 行上带 `reply`（= 该回复第一行的 id）：重建时按它把同一次回复的工具行归成一组。
 - **流式增量是短暂事件**：`delta` / `tool_call` 不落盘，历史只记定稿后的行；行上的判定走结构化字段（如降级的 `degraded: true`），呈现层不匹配行文本。
 - **工具调用形态**（`ToolMode`：`envelope` 手写信封 / `native` 原生调用）是**登记处的事实**（`models.yaml` 的 `tools`），**不钉在会话里**：每次生成前重新解析，变了就就地刷新系统提示并给用户一句通知；**两套形态互斥**。
 - 一次回复在上下文里是「一条助手消息 + N 条结果」，两种形状由唯一的构造函数 `session::api::reply_msgs` 按当前形态产出——"重建与实时逐条一致"因此是结构保证。
 - **工具声明里的 `parallel` 决定并发**（缺省 false = 独占）：一次回复里**连续**的可并发调用合成一批并发跑，其余各自独占；工具行、结果消息与账本合并**一律按原始调用顺序**——并发只影响执行，不影响上下文里的顺序（`src/units/business/agentloop/domain/session.rs`）。
-- **观察账本**（`systool::Observations`）是**进程内状态，不落盘**：记"本次会话读过 / 由核心写过哪些文件、当时的内容指纹与覆盖行区间"，并随工具行进 `ToolCallView.observations`；每条事实带格式版本（`OBSERVATION_FORMAT`）与来源，格式不符或损坏的事实降级为"没有观察"。它是**先读后改门禁**的依据：受管文件（主线或该 agent 工作线里的路径）整份覆盖要求当前上下文里有这一版的全文覆盖，单处 `edit` 要求有这一版，`replace_all` 要求全文，`patch` 的 Add 覆盖同 `write`、Update 只要这一版。
-- **只认产生调用之前已发出的行**：同批并行调用互不授权；压缩按 `up_to` 丢弃事实；回档清空；按落盘重建的会话从转录里压缩点之后的观察事实重建账本。读台账（过期占位符的输入）与观察账本**同水位**：同一个 `reply` 过滤、同样随压缩丢弃、随回档清空，由同一次转录扫描一起重建。
+- **观察账本**（`systool::Observations`）是**进程内状态，不落盘**：记"本次会话读过 / 由核心写过哪些文件、当时的内容指纹与覆盖行区间"，并随工具行进 `ToolCallView.observations`；每条事实带格式版本（`OBSERVATION_FORMAT`）与来源，格式不符或损坏的事实降级为"没有观察"。它是**先读后改门禁**的依据（判定在 `context` 的 `SessionWriteGate`）：已存在的文件整份覆盖要求当前上下文里有这一版的全文覆盖，单处 `edit` 要求有这一版，`replace_all` 要求全文，`patch` 的 Add 覆盖同 `write`、Update 只要这一版；当前不存在的文件（新建）不要求先读。门禁按事实携带的工作树标识比较，不要求版本库 tracked。
+- **只认产生调用之前已发出的行**：同批并行调用互不授权；压缩按 `up_to` 丢弃事实；按落盘重建的会话从转录里压缩点之后的观察事实重建账本。读台账（过期占位符的输入）与观察账本**同水位**：同一个 `reply` 过滤、同样随压缩丢弃，由同一次转录扫描一起重建。
 - **覆盖面按行记**：完整读 = `Full`；`offset` / `limit` 截过的读 = 看到的那段行区间（机制层按行窗口流式扫完整份，超过 1MB 也能直接读后半段，行区间按绝对行号记）；单行被显示上限截断、`lossy`、越界空读都不记；成功 `write` / `patch Add` 记 `Full`，成功 `edit` / `patch Update` 只记改动行（相邻/重叠区间合并成一段）。同一版本的多次分段读按并集授权：合起来覆盖 `1..=total` 就等价于完整读。版本是整份内容的 SHA-256（不是截断前缀），当前版本变了就是过期，必须重读（`src/units/business/tools/api.rs` 的 `ObservationFact`；判定见 `src/tests/tools/gate.rs` 与 `src/tests/workspace/work.rs`）。
-- **检查与落盘在同一把锁里**：门禁只决定"需要哪种证据"，真正写盘时 `SysIo::mutate` 在按路径的跨进程文件锁里重读当前内容、再比一次版本（`Expect::Version` / `Expect::Absent`），对不上就整份拒绝并返回 `FS_STALE_VERSION` / `FS_ALREADY_EXISTS`，不会把检查之后的别人改动覆盖回去；锁目录由组合根注入（`home/locks`），测试替身可用进程内锁。拒绝时按路径记一条 `warn` 审计（错误码、需求、观察/当前版本，不含文件正文）；一批补丁只取一次工作区快照。写盘走同目录临时文件 + 原子替换；`patch` 的多文件改动走 `transact`，先全部校验/暂存再发布，任一文件失败就回滚已发布的文件（`src/units/business/tools/detail/sys_io.rs`）。
-- **受管边界**：只有 tracked 路径受门禁（主线 head 树 ∪ 该 agent 工作线 head 树）；新建与未受管文件不要求先读。不透明写者（shell / 模块工具）写后只进存档线、批末采纳，账本不自动更新，它们改过的受管路径因此会过期；未读改动在 `work_commit` 发布口被硬拒。
+- **检查与落盘在同一把锁里**：门禁只决定"需要哪种证据"，真正写盘时 `SysIo::mutate` 在按路径的跨进程文件锁里重读当前内容、再比一次版本（`Expect::Version` / `Expect::Absent`），对不上就整份拒绝并返回 `FS_STALE_VERSION` / `FS_ALREADY_EXISTS`，不会把检查之后的别人改动覆盖回去；锁目录由组合根注入（`home/locks`），测试替身可用进程内锁。一批补丁只取一次工作区快照。写盘走同目录临时文件 + 原子替换；`patch` 的多文件改动走 `transact`，先全部校验/暂存再发布，任一文件失败就回滚已发布的文件（`src/units/business/tools/detail/sys_io.rs`）。门禁拒绝按路径与错误码记一条 `warn` 审计（不含文件正文）。
+- **证据边界**：当前工作树里已存在的文件要求当前版本的观察（不按版本库 tracked 区分）；新文件不要求先读。不透明写者（shell / 模块工具）写的文件不进观察账本，它们改过的路径因此会过期。
 - 会话的旁路配置记录（`{"type":"config"}`）只在编辑提交时追加：供呈现与审计，**不进模型上下文**，回放与状态派生跳过它。
 - 执行计划本身**从不落盘**（含真实路径，只在运行时派生）；围栏与网络要求由会话的 `AccessPlan` 落在会话元数据里，执行计划每次按它重新派生。
 
@@ -330,8 +330,8 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 
 - 请求由**唯一一处**装配（`engine::assemble`）：`[身份][本回合工具面][对话…][本回合提示]`。为什么这样分：
 
-- 参数是**派生**的（登记处 + 提示词册 + 工作区路径）。把它渲染成"第 0 条消息"存进会话，就等于让参数冒充对话——回档要单独照顾那一条、压缩要给它留偏移、改一个参数（例如登记处里的工具形态）还得把整个会话从盘上重建。
-- 分开之后：`rewind(0)` 就是**对话清空**；压缩只算对话的字符数；改形态只改参数里的一格，下一回合自然生效；**"回放与实时产出同样的消息"只约束对话本身**——对话是事实，参数是派生。
+- 参数是**派生**的（登记处 + 提示词册 + 工作区路径）。把它渲染成"第 0 条消息"存进会话，就等于让参数冒充对话——压缩要给派生参数留偏移、改一个参数（例如登记处里的工具形态）还得把整个会话从盘上重建。
+- 分开之后：新会话 / fork 从头组装对话；压缩只算对话的字符数；改形态只改参数里的一格，下一回合自然生效；**"回放与实时产出同样的消息"只约束对话本身**——对话是事实，参数是派生。
 
 ## 六、节点执行只有一条管道
 
@@ -339,32 +339,12 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 
 - 派发的生成**跟随设置里的流式开关**：节点在界面上同样逐字出（`llm_opts(true)`）。
 
-## 七、回档：三种模式 + 工作级标记
+## 七、历史回退已移除
 
-- 回档是**版本控制专属**：只有工作台策略带 `versions` 能力位（`versioned`）的会话才有留档 / 删除 / 恢复；`plain` 会话没有版本库，三种模式一律拒绝（文案以 `src/units/business/lifecycle/service/rewind.rs` 为准），转录只往前加。
-- 转录是**只追加**的内容日志（`Content`）：留档只追加一条 `rewind` 事实，不裁字节；只有删除与恢复会做物理裁尾（`cut_before` + 整份重写）。
-- 回档的载体是**标记**（写进转录的 `rewind` 事件），不是"删掉就算"。用户在某一行的「回档到此处」上二选一：
-
-| 模式 | 转录 | 行 id | 共享区 |
-| --- | --- | --- | --- |
-| **留档** | 追加 `rewind{mark,mode:archive,before,from,shared,heads,label}`；活动窗口 = `id<before` 或 `id>=from`，文件字节全留 | 新行从全量最大 id + 1 续号，被折叠的行 id **永不复用** | 主副本与每个受影响的沙箱一起物化到按行锚算出的提交点 `shared`；提交历史保留 |
-| **删除** | 真的把文件重写到 `id<before`（不留标记） | 同上 | 主副本与每个受影响的沙箱一起物化到按行锚算出的提交点，并**丢弃**该点之后的提交；未提交内容先进 `lost/<agent>/@delete-<点>/`；删除点之后的留档一并作废 |
-
-- **留档是全局检查点**：文件先于转录落位——`refs/archive/<mark>` 记下留档前的主线头（`target`）、每个受影响 agent **自己的工作线头**（`heads`，恢复时放回这条线，不是主线头）、各 agent 的存档线头（`saves`，沙箱快照）与 `since`（留档时刻的下一个提交号）；随后主副本与这些沙箱一起物化到目标提交点。沙箱里不一致的文件先备份进该 agent 的 `lost/<agent>/archive-<mark>/<路径>`（`work_lost` 列得出、`work_restore_lost` 按同名相对路径读回），再删掉、写上目标版本。文件写回失败会撤销档案引用；标记最后才写，避免"说已留档、文件还在新枝"。
-- **恢复**（折叠分界上的按钮）：先读 `refs/archive/<mark>` 并校验目标提交还在、`since` 在；再把主副本与 `heads` 里每个沙箱一起物化回档案头（被覆盖的现状同样进 `lost/<agent>/restore-<mark>/`），把各 agent 的工作线放回 `heads` 记的头，然后**丢弃 `since` 及之后的全部提交**（留档之后长出来的分叉、以及更晚的留档引用一起作废），最后移除档案引用。转录在该标记记录处截断：标记与它之后的一切（含留档期间的新工作、以及更晚的标记）真的删掉。恢复过的档案不能再恢复一次。
-- **屏障**：留档 / 删除 / 恢复前先把整棵子树里在跑的回合停稳——作废等待中的裁决队、取消生成，并轮询到核心交回会话（30 秒仍未收尾 = 拒绝，文件与转录都还没动）。三种模式都不跳过在跑会话，否则同一次回档只改半棵树。
-- 标记里的 `label` 取折叠区间最后一条内容行（工具行 / 提示行 / 压缩提示不算，超长截 40 字），界面显示 `[留档] <label>`；没有内容行时退回"第 N 行"。
-
-- **回档也是事件台的一等事实**：三种模式成功后，核心为每个受影响会话推一条瞬时 `rewound`（载荷 = 回档后的活动视图），并把该会话的**重置水印**推进到这条事件的序号。`history.open` 的 `live` 只取水印之后的事件；前端见 `rewound` 清空当前视图并按视图重建。这样刷新/多端不会再把回档前的旧批次当成实时尾巴，也解释了"重启后消失、刷新却还在"的差异（事件台是内存日志）。
-
-- 跨会话同步：主会话回档时，**整棵子树**（子会话、孙会话……）按同一个**回合 id** 收窗——每个会话截到"最后一个 `turn ≤ T` 的行"，并写同一个 `mark` id（同一份 `shared` / `heads` / `label`）；恢复时按这个 id 在各会话里找到标记并一起截断、一起物化。
-- **删除不可恢复，但会先报账**：删除点之后还存在的留档引用（`refs/archive/<mark>`）会在同一次删除里作废；后端先拒绝并报出数量与标记，界面据此二次确认，确认后才带 `force` 重放。作废只删引用，文件已经落到删除点，未提交内容在 `lost` 里。
-
-- 实现位置：`src/units/business/lifecycle/service/rewind.rs`（`lifecycle` 单元，见 [docs/lifecycle/README.md](../lifecycle/README.md)）；本节的判据与顺序以那里为准。
-
-- **按行精确物化共享区**：每个提交记录带 `(agent, line)` 锚（用户投喂锚在主会话当时的行号，agent 提交锚在它自己会话的行号）。回档时按"各会话的保留行"逐个提交比对，取最后一个"所有锚都还没越过保留行"的提交点再物化（**没有锚的提交不参与选点**：外部同步与用户投喂都带锚，无锚说明来历不明，算进"之前"会让留档永远停在外来提交上）；删除额外丢弃不再可达的提交并把各 agent 的基线对齐到该点，恢复同样丢弃留档之后的提交（回到留档操作前的线）。行锚由每席的 `MemberTools.line` 随转录推进（成员工具面由 `src/units/business/agentloop/domain/assembly.rs` 装配，`line` 随会话持有）：显式 `work_commit` / `work_push` 经 `ToolCtx` 拿到它，写工具落地后的自动快照与批次末的沙箱采纳都读同一处（采纳的提交记 `source=external`、作者仍是该 agent，所以留档同样能把它退掉）。
-
-- 被折叠 / 被截断的行不进发送视图，也不进压缩摘要的输入；活动窗口由内容日志 `Content::folded_away()` 算（`src/units/business/transcript/domain/content.rs`），界面按 `rewind` 事件画折叠分界（见「上下文压缩」）。
+- 旧的留档、历史删除与恢复入口和运行时/生命周期编排已移除；转录只追加，行 id 永不复用。
+- 工作区的历史前进只通过会话分支与 `work_push`；消息级 fork 取代历史回退，只新建会话、不改动原会话。
+- **消息锚点**：顶层独立工作树会话在生成完成后按本轮最后一行（以及本轮最后一条用户行）记录一条锚点，锚点把当前可见工作副本拍成提交并保存暂存区；锚点不移动分支。
+- **fork**：`fork_session` 复制到目标消息为止的转录前缀与会话配置；有工作树时新会话分支指向该消息锚点、新工作树检出该快照并复制暂存区，原会话、原分支与 `main` 都不动；没有工作树时只复制消息前缀与会话状态。只支持顶层单 agent 会话。
 
 ## 八、上下文压缩
 
@@ -376,7 +356,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 
 ### 怎么落档
 
-- 压缩记录是一条**转录行**：`kind = compacted`，正文 = 摘要，`payload.up_to` = 第一行保留行的 id；它不产生对话消息，只影响发送视图；发送视图变成 `[system] + [摘要] + 第 up_to 行起原样保留的内容 + 之后的新内容`；`up_to` 之前的内容**不再发给 agent**，但仍完整留在转录里。重启/回档按最后一条压缩记录行重建；它之前的行如果不再满足保留条件，就不进对话；界面显示压缩记录（"第 N 行之前已压成摘要，此后原样保留"）与摘要；它和普通行一样可以**删除 / 留档 / 恢复**：删除或留档它 = 解除这次压缩，恢复 = 重新压回；删除/留档保留段里的行按"删这一行及其后"的时间线语义处理：删到压缩记录行之前会连带解除压缩；想保留摘要又要折叠保留段，用**留档**而不是删除。
+- 压缩记录是一条**转录行**：`kind = compacted`，正文 = 摘要，`payload.up_to` = 第一行保留行的 id；它不产生对话消息，只影响发送视图；发送视图变成 `[system] + [摘要] + 第 up_to 行起原样保留的内容 + 之后的新内容`；`up_to` 之前的内容**不再发给 agent**，但仍完整留在转录里。重启按最后一条压缩记录行重建；它之前的行如果不再满足保留条件，就不进对话；界面显示压缩记录（"第 N 行之前已压成摘要，此后原样保留"）与摘要；压缩记录行与其他行一样只追加；压缩只改变发送视图，不改写转录。
 
 - **压缩带走的约定文档要补回来**：`compact_session` 落地后按账本把记录行早于本次压缩点的文档**重新注入**（`AgentSession::reinject_context_docs`），新行排在压缩记录行之后——是追加，不去改摘要。正文取自账本（变化回执那一步已把盘上最新内容记进去），所以重注入不再读盘。当初就被截断、之后又没变过（账本里没有完整正文）的文档不假装补全，只补一行"已随压缩移出、需要时用 read 重读"。这些补写的行必须与压缩记录行**同批落盘与推流**（`CompactedTurn.extra`）：只进对话不落盘会让转录与上下文分叉，重启后也就不再重注入。用例 `src/tests/session/lifecycle.rs::compaction_reinjects_context_docs`。
 
@@ -417,15 +397,15 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 
 > **读过的内容被改了，就别再拿旧内容当事实。** 与压缩同属"改发送视图、不动转录"。
 
-- **读事实随工具行落盘**：成功的非截断 `read` 在工具行的观察事实里记"覆盖区间 + 读来源"（工作树 / 路径 / 当时的整份指纹 / 行数）；发送视图用的读事实由它派生，不再单独落一份。整份读派生一条 `1..=total_lines`，`offset` / `limit` 截过的分段读**每段派生一条**——大文件只能分段读，但读过的那几段照样会被占位符照看。空文件、越界段、`lossy` 与单行截断都不产生读事实（派生规则见 `src/units/business/tools/api.rs` 的 `ObservationFact::read_facts`，用例 `src/tests/tools/gate.rs`）。
+- **读事实随工具行落盘**：成功的非截断 `read` 在工具行的观察事实里记"覆盖区间 + 读来源"（工作树 / 路径 / 当时的整份指纹 / 行数）与读到的那段行窗口摘要（`read_window`）；发送视图用的读事实由 `ObservationFact::read_facts` 派生一条，不再单独落一份。空文件、越界段、`lossy` 与单行截断都不产生读事实（用例 `src/tests/tools/gate.rs` 与 `src/tests/context.rs`）。
 - **开关与保底都是落盘事实**：`meta.context_freshness`（默认关）与 `meta.freshness_keep_percent`（默认 80，范围 0–90；0 = 不保底，100 等于永不替换所以不允许）。关 = 只记事实、发送视图原样；开 = 发送前判一次过期。两个值都写在**工作根** meta 上、子会话沿根继承；落盘是为了回放与实时产出同一条请求。
-- **判定按内容，结论分三态**：指纹相同 = `SameVersion`；路径已不在对照物里 = `Changed`；否则取新旧两份正文，把"读过的那几行"当成连续行窗口在新内容里找——找到 = `Shifted`（版本变了但那段内容还在，头部插行导致的移位也算），找不到 = `Changed`（`Workspace::judge_reads`）。
-- **两个消费者对 `Shifted` 刻意取不同答案**：占位符只换 `Changed`——模型看到的旧内容仍然可信，只是行号可能移位，没必要付一次缓存失效；写门禁只认 `SameVersion`——整份覆盖授权不能抹掉没看见的改动（版本变了就必须重读）。同一份读在两个地方可能得到不同结论，这是设计而不是不一致（两个策略分别落在 `src/units/business/agentloop/engine/driver.rs` 的 `freshness_now` 与 `src/units/business/versions/service/driver.rs` 的 `SessionWriteGate`）。
+- **判定按内容，结论分三态**：整份指纹相同 = `SameVersion`；路径在当前工作树里已不在 = `Changed`；否则按读事实里的行窗口摘要，在当前正文里找同样内容的连续行窗口——找到 = `Shifted`（版本变了但那段内容还在，头部插行导致的移位也算），找不到 = `Changed`（`src/units/business/context/domain/freshness.rs` 与 `src/units/business/context/service.rs`）。判定只读当前工作树，不读版本库旧对象。
+- **两个消费者对 `Shifted` 刻意取不同答案**：占位符只换 `Changed`——模型看到的旧内容仍然可信，只是行号可能移位，没必要付一次缓存失效；写门禁只认 `SameVersion`——整份覆盖授权不能抹掉没看见的改动（版本变了就必须重读）。这仍由 `context` 统一提供事实与判决，调用方各自取不同结论；不再由版本驱动实现（`src/units/business/context/service.rs`，用例 `tests::workspace::work::gate::session_gate_rejects_unobserved_and_stale_current_versions`）。
 - **过期只换那一条工具结果**：整条换成 `[已过期：<path> 第a-b、c-d行，读取后文件已修改；需要时重新 read]`；同一条工具结果里的多段读按消息归并成一个占位符（相邻/重叠区间合并，隔开的用顿号分开）。按**正文**定位消息（压缩会移走旧消息、下标会漂），正文找不到就跳过。
 - **保底 = 只替换前缀之后**：先按字符数（≈4 字符 / token）估出发送视图总量，前 `freshness_keep_percent`% 的消息原样保留、只替换其后的过期读——KV 缓存是位置绑定的前缀缓存，保住前缀才保得住命中。这个估算只用来切前缀，不参与用量与计费口径。
 - **省得不够就不换**：一次替换省下的正文不到 8000 字符（≈2K tokens）时整次回退、原样发送——换一次要付一次缓存失效，不值。判定失败、没有工作区、开关关、省得不够，都原样发送——不静默丢内容。
-- **两边都判，对照物各是各的**：读事实里的 `worktree` 为空 = 读的是主副本，对照主线树（`judge_reads` 的主副本分支）；非空 = 读的是那个 agent 的私有沙箱，对照沙箱当前内容（`ReadQuery.sandbox`）。所以别的 agent 推送主线只让主副本的读过期，不影响谁的沙箱读。
-- **shell / 模块工具改的也算**：它们写的是自己的沙箱、批次末只进存档线（见「共享区」），所以沙箱里的读会被它们改过期；主副本要等 `work_push` / `work_sync` 才变。
+- **两边都判，对照物各是各的**：读事实里的 `worktree` 为空 = 读的是主副本，由 `context` 对照共享工作树根；非空且等于本席私沙标识 = 对照该会话的私有工作树根。所以别的 agent 推送主线只让主副本的读过期，不影响谁的沙箱读。
+- **shell / 模块工具改的也算**：它们写的是自己的沙箱、不自动进观察账本，所以沙箱里的读会被它们改过期；主副本要等 `work_push` 才变。
 - **代价**：替换点之后的 KV 缓存全部失效，所以它是用户选的成本项、不是默认行为；保底与「省得不够不换」都是为了让这一次替换值回这次缓存写。
 - **入口**：会话配置的「上下文」区与创建向导的同两项都走 `set_context_freshness`，参数 `{session_id, on, keep_percent}`（省略 `keep_percent` = 沿用现值；超过 90 直接拒绝）；作用在工作根、生成中拒绝切换，在建会话时给定则随创建一起落 meta。`SessionView.freshness_keep_percent` / `freshness_stats`（最近一次替换的 `judged` / `replaced` / `saved_tokens` / `skipped`）是同一份事实的快照，面板的「过期占位符」行读它。
 
@@ -465,7 +445,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - 协作流程的产品视角：见 [PRODUCT.md](../../PRODUCT.md)
 
 ## 检查
-- 会话与回档 → `src/tests/session/`。
+- 会话与 fork → `src/tests/session/`。
 - 回合与并发 → `src/tests/collab/` 与 `src/tests/runtime.rs`。
 - 压缩 → `src/tests/api/compaction.rs`。
 

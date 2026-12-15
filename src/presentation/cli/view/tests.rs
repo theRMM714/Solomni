@@ -274,6 +274,9 @@ fn vocabulary() -> Vec<SessionEvent> {
 /// 目的：工作面替身：运行报告由用例指定（覆盖报告各分区与报告失败），其余用例一律如实报没装。
 struct FakeCore(Result<RuntimeReport, String>);
 impl WorkOps for FakeCore {
+    fn work_anchor_at(&self, _sid: &str, _line: u64) -> Result<Option<u64>, String> {
+        Ok(None)
+    }
     fn runtime_report(
         &self,
         _: &crate::units::business::sandbox::api::SandboxDecl,
@@ -283,7 +286,7 @@ impl WorkOps for FakeCore {
     fn sandbox_choices(
         &self,
         _: Option<&std::path::Path>,
-        _: Option<&str>,
+        _: Option<bool>,
     ) -> Result<SandboxChoices, String> {
         Err("没装执行环境选择".into())
     }
@@ -308,11 +311,6 @@ impl WorkOps for FakeCore {
     }
     fn session_types(&self) -> Result<Vec<SessionTypeView>, String> {
         Err("没装类型表".into())
-    }
-    fn bench_choices(
-        &self,
-    ) -> Result<crate::units::business::workbench::api::BenchChoices, String> {
-        Err("没装工作台表".into())
     }
     fn ambient_workspace(&self, _: &std::path::Path) -> Result<std::path::PathBuf, String> {
         Err("没装启动目录".into())

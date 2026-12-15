@@ -49,6 +49,7 @@ pub const HUMAN_ACTIONS: &[&str] = &[
     SHELL,
     "compact",
     "create_session",
+    "fork_session",
     "create_workspace",
     "delete_workspace",
     "rename_workspace",
@@ -75,7 +76,6 @@ pub const HUMAN_ACTIONS: &[&str] = &[
     "set_task",
     "answer_card",
     "withdraw",
-    "rewind",
     "update_task",
     "set_permission_profile",
     "set_thinking",
@@ -83,7 +83,6 @@ pub const HUMAN_ACTIONS: &[&str] = &[
     "set_context_docs",
     "edit_session",
     "upload",
-    "restore_work_commit",
     "upsert_provider",
     "remove_provider",
     "discover_models",
@@ -174,7 +173,7 @@ pub fn tool_notes(
 
 /// 目的：观察账本：**本次会话里核心见过哪些文件的什么内容**。
 ///    它存在的唯一理由：整份覆盖（write）会丢掉没读到的内容，所以要求"先完整读过、且读后没被改过"。
-///    语义边界：账本随会话（AgentSession）保存；回档（rewind）清空——转录里那段读取证据被截掉了，证据随之作废；
+///    语义边界：账本随会话（AgentSession）保存；压缩点之前的读取事实随压缩丢弃；
 ///    重启后按落盘重建的会话不带账本（从零开始，模型重新读一遍即可）。edit 不需要账本：old_string 本身就是要改的那段原文。
 #[derive(Debug, Clone, Default)]
 pub struct Observations {
@@ -201,6 +200,7 @@ enum Seen {
 
 impl Observations {
     /// 目的：回档（删除模式）时清空：转录里那段读取证据已经不存在了。
+    #[allow(dead_code)]
     pub fn clear(&mut self) {
         self.seen.clear();
         self.written.clear();
@@ -257,7 +257,7 @@ impl Observations {
         self.facts.push(fact);
     }
 
-    /// 目的：记一次删除——work_commit 要把它写成 `deletes`，否则沙箱删了、工作线里还留着。
+    /// 目的：记一次删除——work_commit 要把它写成 `deletes`，否则沙箱删了、会话分支里还留着。
     pub(crate) fn note_removed(&mut self, path: &Path) {
         self.removed.insert(path.to_path_buf());
     }
@@ -280,7 +280,7 @@ impl Observations {
         self.written.insert(path.to_path_buf());
     }
 
-    /// 目的：只记"这个路径被这次调用改过"（给存档线自动提交用），不冒充"整份读过"。
+    /// 目的：只记"这个路径被这次调用改过"（给共享工作树自动提交用），不冒充"整份读过"。
     pub(crate) fn note_touched(&mut self, path: &Path) {
         self.written.insert(path.to_path_buf());
     }

@@ -237,6 +237,7 @@ impl CollabSession {
         systools: Arc<dyn crate::units::business::tools::api::Tools>,
         tools: Arc<dyn ToolExec + Send + Sync>,
         log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
+        context: Arc<dyn crate::units::business::context::api::Context>,
         meta: &SessionMeta,
         events: &[serde_json::Value],
         sandboxes: Benches,
@@ -308,6 +309,7 @@ impl CollabSession {
             llm,
             tools,
             log,
+            context,
             sandboxes,
             // 讨论段收尾 = 已收敛且总结已落；执行段收尾 = 已交付。
             done: match phase {

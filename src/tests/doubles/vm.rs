@@ -519,8 +519,8 @@ pub(crate) fn test_bench_policies_with(
     versions: Arc<dyn crate::units::business::versions::api::Versions + Send + Sync>,
 ) -> Arc<dyn crate::units::business::workbench::api::BenchPolicies> {
     Arc::new(crate::units::business::workbench::api::Policies::new(vec![
-        crate::units::business::versions::api::versioned_policy(versions),
-        crate::units::business::workspace::api::plain_policy(),
+        crate::units::business::versions::api::versioned_policy(Arc::clone(&versions)),
+        crate::units::business::versions::api::shared_policy(versions),
     ]))
 }
 

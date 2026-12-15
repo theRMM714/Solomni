@@ -5,7 +5,9 @@
 
 use crate::kernel::api::note::Note;
 use crate::units::business::i18n::api::{Lang, render};
-use crate::units::business::tools::api::{Coverage, LineRange, ObservationFact, ObservationSource};
+use crate::units::business::tools::api::{
+    Coverage, LineRange, ObservationFact, ObservationSource, ReadWindow,
+};
 use crate::units::business::tools::domain::systool::*;
 use crate::units::business::tools::ports::{Expect, Mutation, SysIo, WriteFault, WriteOp};
 use crate::units::business::workbench::api::{Area, Bench};
@@ -247,6 +249,7 @@ fn observe(
     coverage: Coverage,
     total_lines: usize,
     source: ObservationSource,
+    read_window: Option<ReadWindow>,
 ) {
     let Some(rel) = origin.rel.as_ref() else {
         return;
@@ -260,6 +263,7 @@ fn observe(
         coverage,
         total_lines: total_lines as u32,
         source,
+        read_window,
     });
 }
 
@@ -580,6 +584,21 @@ fn read(
             coverage,
             total,
             ObservationSource::Read,
+            if !page.lossy && !line_cut && total > 0 {
+                let selected: Vec<&str> = lines
+                    .iter()
+                    .skip(offset - 1)
+                    .take(to.saturating_sub(offset) + 1)
+                    .copied()
+                    .collect();
+                Some(ReadWindow {
+                    from: offset as u32,
+                    to: to as u32,
+                    digest: crate::units::business::context::api::window_digest(&selected),
+                })
+            } else {
+                None
+            },
         );
     }
     let mut out = header(body.join("\n"));
@@ -662,7 +681,7 @@ fn write(
                 &Note::info(codes::TOOLS_WRITE_REL_NOT_FOUND).arg("spec", spec),
             ));
         };
-        if let Err(fault) = gate.check(rel, Need::Full, current.as_ref()) {
+        if let Err(fault) = gate.check(rel, &origin.worktree, Need::Full, current.as_ref()) {
             return gate_fail(&fault, spec);
         }
     } else if current.is_some() {
@@ -690,6 +709,7 @@ fn write(
         Coverage::Full,
         receipt.total_lines as usize,
         ObservationSource::Write,
+        None,
     );
     ToolOutcome::new(
         true,
@@ -759,7 +779,7 @@ fn edit(
             hash: got.hash.clone(),
             size: Some(got.bytes as u64),
         };
-        if let Err(fault) = gate.check(rel, need, Some(&current)) {
+        if let Err(fault) = gate.check(rel, &origin.worktree, need, Some(&current)) {
             return gate_fail(&fault, spec);
         }
     }
@@ -809,6 +829,7 @@ fn edit(
         Coverage::Ranges(receipt.changed),
         receipt.total_lines as usize,
         ObservationSource::Edit,
+        None,
     );
     ToolOutcome::new(
         true,
@@ -852,7 +873,7 @@ fn apply_patch(
     // 每个路径的磁盘基线：事务提交时在锁内再比一次（不能拿补丁算出的新内容当期望）。
     let mut expects: BTreeMap<PathBuf, Expect> = BTreeMap::new();
     // 门禁检查攒到全部块解析完再一次性做：一批补丁只取一次工作区快照。
-    let mut checks: Vec<(usize, String, String, Need, Option<VersionRef>)> = Vec::new();
+    let mut checks: Vec<(usize, String, String, String, Need, Option<VersionRef>)> = Vec::new();
     let mut lines: Vec<String> = Vec::new();
     for (i, b) in blocks.iter().enumerate() {
         let n = i + 1;
@@ -942,7 +963,7 @@ fn apply_patch(
                 hash: hash.clone(),
                 size: None,
             });
-            checks.push((n, spec.clone(), rel, need, current));
+            checks.push((n, spec.clone(), rel, worktree_of(sb, &place), need, current));
         }
         match b {
             Block::Add { content, .. } => match &source {
@@ -1048,14 +1069,15 @@ fn apply_patch(
     {
         let items: Vec<GateItem<'_>> = checks
             .iter()
-            .map(|(_, _, rel, need, current)| GateItem {
+            .map(|(_, _, rel, tree, need, current)| GateItem {
                 path: rel.as_str(),
+                tree: tree.as_str(),
                 need: *need,
                 current: current.as_ref(),
             })
             .collect();
         if let Err((k, fault)) = gate.check_many(&items) {
-            let (n, spec, _, _, _) = &checks[k];
+            let (n, spec, _, _, _, _) = &checks[k];
             let mut out = fail(block_fault(*n, fault.message(spec)));
             out.push_note(gate_note(&fault, spec));
             return out;
@@ -1097,6 +1119,7 @@ fn apply_patch(
                 .get(path)
                 .copied()
                 .unwrap_or(ObservationSource::PatchUpdate),
+            None,
         );
     }
     ToolOutcome::new(

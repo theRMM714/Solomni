@@ -470,32 +470,31 @@ pub(crate) fn route(
 
         "tiers" => {
             // 带 ?workspace=<id> = 按这个工作区的共享区根判逐档可用性（外部根 × 目标 ACL 围栏不可选）；
-            // 不带 = 只按机器级判。创建向导先建工作区再选档，故总是带。
-            let ws_id = url
-                .split('?')
-                .nth(1)
-                .unwrap_or("")
+            // ?worktree=1 表示这次会话要独立工作树（围栏要求不同）。不带 = 只按机器级判。
+            let query = url.split('?').nth(1).unwrap_or("");
+            let ws_id = query
                 .split('&')
                 .find_map(|kv| kv.strip_prefix("workspace="))
                 .map(routes::url_decode)
                 .filter(|s| !s.is_empty());
-            let (root, bench) = match ws_id {
+            let worktree = query
+                .split('&')
+                .find_map(|kv| kv.strip_prefix("worktree="))
+                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+            let (root, worktree) = match ws_id {
                 Some(id) => {
                     let list = match faces.work.workspaces() {
                         Ok(list) => list,
                         Err(e) => return complaint(400, e),
                     };
                     match list.into_iter().find(|w| w.id == id) {
-                        Some(w) => (w.root.map(std::path::PathBuf::from), Some(w.policy)),
+                        Some(w) => (w.root.map(std::path::PathBuf::from), worktree),
                         None => return complaint(404, format!("没有这个工作区：{}", id)),
                     }
                 }
-                None => (None, None),
+                None => (None, worktree),
             };
-            match faces
-                .work
-                .sandbox_choices(root.as_deref(), bench.as_deref())
-            {
+            match faces.work.sandbox_choices(root.as_deref(), worktree) {
                 Ok(v) => ok_json(json!({ "tiers": v })),
                 Err(e) => complaint(400, e),
             }
@@ -799,7 +798,6 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
         // 会话类型表（新建向导的选项）：名字与说明由后端给，前端不复制一份类型知识。
         "session_types": faces.work.session_types()?,
         // 工作台选择（要不要版本控制）：缺省与每个策略的名字 / 说明都由策略自述，前端不复制一份。
-        "bench_policies": faces.work.bench_choices()?,
         // 工作区清单：新建会话时"加入已有工作区"、侧栏分组与删除确认文案都读它（前端不自己拼）。
         "workspaces": faces.work.workspaces()?,
         "sessions": sessions,

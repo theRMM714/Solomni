@@ -17,7 +17,7 @@ cases:
     note: 工作区文件系统适配
   - id: cargo/tests::workspace::bench
     tier: T1
-    note: 创建时的工作台取舍（默认版本控制 / plain / 未知策略 / 子会话继承 / 无根落默认工作区并复用 / 默认工作区策略首建固定 / 执行环境按围栏需求匹配）
+    note: 会话工作树属性（默认独立工作树 / 共享工作树 / 子会话继承 / 同工作区混合两类会话 / 无根复用默认工作区 / 执行环境按围栏需求匹配）
   - id: cargo/tests::workspace::config
     tier: T1
     note: 工作区配置
@@ -30,6 +30,3 @@ cases:
   - id: cargo/tests::workspace::identity
     tier: T1
     note: 工作区身份（一根一工作区 / 按根与 locus 复用 / 显示名可重名 / 内部键唯一 / 显示名边界 / 改名 / 换根 / 失联标记）
-  - id: cargo/tests::workspace::resolve
-    tier: T1
-    note: 路径解析与虚拟根

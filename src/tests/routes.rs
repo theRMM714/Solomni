@@ -242,7 +242,7 @@ impl ActionOps for FakeFaces {
         self.guard()?;
         Ok(match call.id.as_str() {
             "create_session" => Acted::Done(json!({ "sid": "w1", "agents": ["a"] })),
-            "rewind" | "update_task" => Acted::Replayed(Vec::new()),
+            "update_task" => Acted::Replayed(Vec::new()),
             "send_message" | "set_task" | "answer_card" | "withdraw" | "compact" => {
                 Acted::Advanced(Advance { head: 1 })
             }
@@ -287,11 +287,15 @@ fn meta(name: &str) -> SessionMeta {
         delegation: None,
         thinking: None,
         run: crate::units::business::session_model::api::RunState::Active,
+        worktree: true,
         workspace: versioned_workspace(),
     }
 }
 
 impl WorkOps for FakeFaces {
+    fn work_anchor_at(&self, _sid: &str, _line: u64) -> Result<Option<u64>, String> {
+        Ok(None)
+    }
     fn workspaces(&self) -> Result<Vec<WorkspaceView>, String> {
         Ok(Vec::new())
     }
@@ -300,14 +304,6 @@ impl WorkOps for FakeFaces {
     }
     fn session_types(&self) -> Result<Vec<SessionTypeView>, String> {
         Ok(Vec::new())
-    }
-    fn bench_choices(
-        &self,
-    ) -> Result<crate::units::business::workbench::api::BenchChoices, String> {
-        Ok(crate::units::business::workbench::api::BenchChoices {
-            default: "versioned".to_string(),
-            policies: Vec::new(),
-        })
     }
     fn ambient_workspace(&self, _: &std::path::Path) -> Result<std::path::PathBuf, String> {
         Err("呈现层测试不定启动目录".into())
@@ -347,12 +343,7 @@ impl WorkOps for FakeFaces {
             }],
             sandbox: SandboxDecl::host(),
             sandbox_locked: false,
-            bench: crate::units::business::workbench::api::BenchChoice {
-                id: "versioned".to_string(),
-                name: "版本控制".to_string(),
-                hint: String::new(),
-                needs_fence: true,
-            },
+            worktree: true,
             choices: SandboxChoices {
                 policies: Vec::new(),
                 guests: Vec::new(),
@@ -439,7 +430,6 @@ impl WorkOps for FakeFaces {
                 on_head: true,
                 pushed: true,
             }],
-            work: Vec::new(),
             total: 1,
             truncated: false,
         })
@@ -527,8 +517,7 @@ impl WorkOps for FakeFaces {
                 shell: None,
                 workspace_id: h.workspace.clone().unwrap_or_default(),
                 workspace_name: h.workspace.clone().unwrap_or_default(),
-                workspace_policy: String::new(),
-                workspace_policy_label: String::new(),
+                worktree: true,
                 workspace_root: None,
                 workspace_missing: h.workspace_missing,
                 capabilities: Vec::new(),
@@ -542,7 +531,7 @@ impl WorkOps for FakeFaces {
     fn sandbox_choices(
         &self,
         _: Option<&std::path::Path>,
-        _: Option<&str>,
+        _: Option<bool>,
     ) -> Result<SandboxChoices, String> {
         self.guard()?;
         Ok(SandboxChoices {
@@ -676,20 +665,11 @@ impl RuntimeOps for FakeFaces {
             shell: None,
             workspace_id: String::new(),
             workspace_name: String::new(),
-            workspace_policy: String::new(),
-            workspace_policy_label: String::new(),
+            worktree: true,
             workspace_root: None,
             workspace_missing: false,
             capabilities: Vec::new(),
         })
-    }
-    fn rewind(
-        &self,
-        _sid: &str,
-        _target: crate::units::business::lifecycle::api::RewindTarget,
-    ) -> Result<Vec<serde_json::Value>, String> {
-        self.guard()?;
-        Ok(vec![json!({ "type": "line", "line": "重放" })])
     }
     fn update_task(&self, _sid: &str, _text: &str) -> Result<Vec<serde_json::Value>, String> {
         self.guard()?;
@@ -1422,14 +1402,15 @@ fn events_sid_filter_decodes_percent_escapes() {
     );
 }
 
-/// 目的：新建向导要的工作台清单随 `/api/state` 一起下发（与配置界面读同一份策略表）。
+/// 目的：会话快照带工作树属性，不再下发工作台策略清单。
 #[test]
-fn state_carries_the_workbench_choices() {
+fn state_carries_worktree_not_bench_policies() {
     let ops = fake_ops_on(None, crate::units::business::turn::turn::api::event_bus());
     let (code, text) = call(&ops, "GET", "/api/state", "");
     assert_eq!(code, 200, "{}", text);
-    assert!(text.contains("\"bench_policies\""), "{text}");
-    assert!(text.contains("\"default\":\"versioned\""), "{text}");
+    assert!(!text.contains("\"bench_policies\""), "{text}");
+    assert!(!text.contains("\"workspace_policy\""), "{text}");
+    assert!(text.contains("\"worktree\":true"), "{text}");
 }
 
 #[test]
@@ -1462,13 +1443,6 @@ fn success_shapes_are_pinned_per_route() {
             r#"{"session_id":"w1","text":"你好"}"#,
             200,
             "\"head\"",
-        ),
-        (
-            "POST",
-            "/api/actions/rewind",
-            r#"{"session_id":"w1","mode":"archive","id":0}"#,
-            200,
-            "\"events\"",
         ),
         (
             "POST",

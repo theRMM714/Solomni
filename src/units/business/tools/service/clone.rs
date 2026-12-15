@@ -55,7 +55,7 @@ pub fn run(sb: &Bench, io: &dyn SysIo, args: &Value) -> ToolOutcome {
 }
 
 /// 目的：永久删除一份 clone scratch。
-/// 约束：直接删文件系统，不登记 GC、不留 reflog、不可找回（与 work_gc 的可达性 / 事务恢复相反）；副本不存在视为已清理。
+/// 约束：直接删文件系统，不登记版本记录、不可找回；副本不存在视为已清理。
 fn clean(io: &dyn SysIo, target: &Path, label: &str) -> ToolOutcome {
     if !io.is_dir(target).unwrap_or(false) {
         return ToolOutcome::new(

@@ -149,7 +149,6 @@ pub(crate) fn workspace_list_reports_work_and_agent_files() {
     let top = crate::units::business::workspace::api::WorkspaceTop {
         id: "w".to_string(),
         name: "w".to_string(),
-        policy: crate::units::business::workbench::api::VERSIONED_POLICY.to_string(),
         root: None,
         root_locus: None,
         created_at: 0,

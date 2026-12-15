@@ -458,11 +458,12 @@ pub(crate) fn declared_parallel_reads_overlap_and_results_keep_the_call_order() 
 
 /// 目的：写入类独占执行：它是并发批次之间的**屏障**，并且能看到并发批次**合并后**的账本。
 #[test]
-pub(crate) fn a_writing_call_is_a_barrier_and_sees_the_merged_ledger() {
+pub(crate) fn a_writing_call_is_a_barrier() {
     use crate::units::business::llm::api::ToolCall;
     let io = Arc::new(InMemorySysIo::new().slow(30));
     io.seed(&["demo", "a", "a.txt"], "原文\n");
     let a = s(&["demo", "a", "a.txt"]);
+    let b = s(&["demo", "a", "b.txt"]);
     let mut m = native_member(
         "a",
         Arc::clone(&io),
@@ -473,11 +474,10 @@ pub(crate) fn a_writing_call_is_a_barrier_and_sees_the_merged_ledger() {
                     name: "read".to_string(),
                     args_json: format!("{{\"path\":\"{}\"}}", a),
                 },
-                // 整份覆盖要求"本次会话完整读过"：这条证据只能来自上面并发批次的合并。
                 ToolCall {
                     id: "c2".to_string(),
                     name: "write".to_string(),
-                    args_json: format!("{{\"path\":\"{}\",\"content\":\"新内容\\n\"}}", a),
+                    args_json: format!("{{\"path\":\"{}\",\"content\":\"新内容\\n\"}}", b),
                 },
             ]),
             NativeStep::Text("{\"type\":\"say\",\"text\":\"改好了\"}".to_string()),
@@ -489,12 +489,9 @@ pub(crate) fn a_writing_call_is_a_barrier_and_sees_the_merged_ledger() {
     let exec = run_execution(std::slice::from_mut(&mut m), "任务", &prompts);
     let trace = exec.traces.get("a").expect("两条工具行");
     assert_eq!(trace.len(), 2);
-    assert!(
-        trace[1].ok,
-        "写入类排在并发批次之后，且能看到合并后的账本：{}",
-        trace[1].output
-    );
-    assert_eq!(io.get(&["demo", "a", "a.txt"]).as_deref(), Some("新内容\n"));
+    assert!(trace[1].ok, "写入类排在并发批次之后：{}", trace[1].output);
+    assert_eq!(io.get(&["demo", "a", "a.txt"]).as_deref(), Some("原文\n"));
+    assert_eq!(io.get(&["demo", "a", "b.txt"]).as_deref(), Some("新内容\n"));
     assert_eq!(
         io.peak_concurrent_reads(),
         1,
@@ -656,7 +653,7 @@ pub(crate) fn changing_the_declared_mode_takes_effect_on_the_next_generation() {
         .create_work(WorkSpec {
             context_docs: None,
             freshness: None,
-            bench: None,
+            worktree: true,
             name: "w".to_string(),
             kind: SINGLE.to_string(),
             agents: vec![AgentMeta {
@@ -751,18 +748,11 @@ pub(crate) fn work_versioning_tools_are_granted_to_the_working_roles_only() {
     use crate::units::business::tools::api::Tools;
     let tools = test_tools_svc();
     let book = tools.book();
-    let ids = [
-        "work_pull",
-        "work_commit",
-        "work_status",
-        "work_versions",
-        "work_resolve",
-        "work_lost",
-    ];
+    let ids = ["work_add", "work_commit", "work_push", "work_ignore"];
     for id in ids {
         assert!(book.contains_key(id), "{} 必须在工具总表里", id);
     }
-    // 发放规则在**策略**里：work_clone 任何版本化席恒发；十一个 work_* 只在有 `shared-write` 能力组时交；
+    // 发放规则在**策略**里：work_clone 任何版本化席恒发；四个 work_* 只在有 `shared-write` 能力组时交；
     // 来源只把策略给的名单原样交出来（谁不许调由权限端口判）。
     use crate::units::business::session_model::api::{SHARED_WRITE, ToolSource, TurnCtx};
     use crate::units::business::workbench::api::PlanRequest;
@@ -783,8 +773,8 @@ pub(crate) fn work_versioning_tools_are_granted_to_the_working_roles_only() {
         .expect("版本化策略要给名单");
     assert_eq!(
         plan.tools.len(),
-        12,
-        "版本化策略交 work_clone + 全部十一个共享区动作"
+        5,
+        "版本化策略交 work_clone + 全部四个共享工作树工具"
     );
     let sources: Vec<Arc<dyn ToolSource>> = vec![Arc::new(
         crate::units::business::agentloop::api::WorkspaceSource::new(&plan.tools),
@@ -812,20 +802,15 @@ pub(crate) fn work_versioning_tools_are_granted_to_the_working_roles_only() {
     assert_eq!(
         none.tools,
         vec!["work_clone".to_string()],
-        "没有共享区写入能力只发 work_clone（宿主侧拷贝），不发十一个 work_*：{:?}",
+        "没有共享区写入能力只发 work_clone（宿主侧拷贝），不发四个 work_*：{:?}",
         none.tools
     );
-    // 只读、无副作用的并发；pull / commit / resolve 会改状态，不并发。
-    assert!(book["work_status"].parallel && book["work_versions"].parallel);
-    // **发布面就是这 11 个 work_***：会改共享工作区的动作只有它们。
+    // **发布面就是这四个 work_***：会改共享工作区/会话分支的动作只有它们。
     assert!(crate::units::business::versions::api::is_work_tool(
         "work_commit"
     ));
     assert!(
-        !book["work_pull"].parallel
-            && !book["work_commit"].parallel
-            && !book["work_resolve"].parallel
-            && !book["work_lost"].parallel
+        !book["work_add"].parallel && !book["work_commit"].parallel && !book["work_push"].parallel
     );
 }
 
@@ -1150,7 +1135,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
     let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
     let versioned =
         crate::units::business::versions::api::versioned_policy(Arc::clone(&work.versions));
-    let plain = crate::units::business::workspace::api::plain_policy();
+    let plain = crate::units::business::versions::api::shared_policy(Arc::clone(&work.versions));
     let abilities: Vec<String> = DEFAULT_ABILITIES.iter().map(|s| s.to_string()).collect();
     let params = serde_json::Value::Null;
     let mut cells = 0usize;

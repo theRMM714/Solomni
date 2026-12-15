@@ -315,6 +315,7 @@ pub(crate) fn member_with_service_tools(
         residents,
         // 工具面用例不接工作区：写工具落地后不自动提交。
         driver: None,
+        context: test_context_view(&sb),
         bench_policy: None,
         workspace_params: serde_json::Value::Null,
         observations: Default::default(),

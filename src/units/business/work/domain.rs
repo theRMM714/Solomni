@@ -24,7 +24,7 @@ pub(crate) fn session_started(events: &[serde_json::Value]) -> bool {
     events
         .iter()
         .any(|ev| match ev.get("type").and_then(|t| t.as_str()) {
-            Some("config") | Some("rewind") => false,
+            Some("config") => false,
             Some("transcript") => ev
                 .get("lines")
                 .and_then(|l| l.as_array())

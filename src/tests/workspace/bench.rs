@@ -1,7 +1,7 @@
-//! 目的：创建会话时的工作台取舍：默认版本控制、plain 不建版本库、未知策略被拒、子会话沿父继承。
-//! 管：创建链路（`WorkSpec.bench` → 会话 meta 的 `workspace.policy`）与铺局的实际落盘。
-//! 不管：策略自己的工具面与版本库流程（见 `src/tests/workspace/work/` 与 versions 测试）。
-//! 联动：`src/units/business/work/service/create.rs` 的 `resolve_workspace_decl`、`docs/storage/README.md`。
+//! 目的：工作树是会话属性——默认独立工作树、显式共享工作树、子会话继承，工作区始终铺版本库。
+//! 管：创建链路（`WorkSpec.worktree` → 会话 meta 的 `worktree`）与铺局、执行环境匹配的实际落盘。
+//! 不管：工具面与版本库流程（见 `src/tests/workspace/work/` 与 versions 测试）。
+//! 联动：`src/units/business/work/service/create.rs`、`docs/storage/README.md`。
 
 use super::super::prelude::*;
 use crate::tests::builders::none_decl;
@@ -19,15 +19,16 @@ fn core_at(tag: &str) -> (Core, PathBuf) {
     (core, root)
 }
 
-/// 目的：不选工作台就是版本控制：meta 记 versioned，铺局建出版本库目录与过滤规则。
+/// 目的：默认独立工作树；工作区恒有版本库，记录里不再存策略。
 #[test]
-pub(crate) fn the_default_workbench_is_versioned_and_lays_out_a_store() {
+pub(crate) fn the_default_session_uses_a_worktree_and_workspace_always_lays_out_a_store() {
     let (mut core, product) = core_at("bench-default");
     let sid = core
         .create_work(work("w", SINGLE, &["a"]))
-        .expect("默认工作台能建")
+        .expect("默认工作树能建")
         .sid;
     let (meta, _) = core.history_read(&sid).expect("读回会话");
+    assert!(meta.worktree, "缺省使用独立工作树");
     assert_eq!(
         meta.workspace.id, "default",
         "无根会话落产品默认工作区，会话只记它的 id"
@@ -35,103 +36,60 @@ pub(crate) fn the_default_workbench_is_versioned_and_lays_out_a_store() {
     let dir = product.join("workspaces").join("default");
     let record = std::fs::read_to_string(dir.join("workspace.yaml")).expect("读工作区记录");
     assert!(
-        record.contains("versioned"),
-        "没选就是带围栏会话的缺省策略：{record}"
+        !record.contains("policy"),
+        "工作区记录里不再有策略：{record}"
     );
-    assert!(dir.join(".work").is_dir(), "版本控制要建版本库目录");
+    assert!(dir.join(".work").is_dir(), "工作区恒有版本库目录");
     assert!(dir.join("work").is_dir(), "共享区仍要建");
     assert!(dir.join("trees").join("w").is_dir(), "会话树铺在工作区下");
 }
 
-/// 目的：plain 不建版本库目录（没有提交 / 回档 / 留档的落点），但共享区与私沙照旧。
-/// 约束：plain 的共享区就是可写工作树，不强制围栏——无沙箱与带围栏的执行环境都能配。
+/// 目的：共享工作树会话不强制围栏，也不放弃工作区的版本库目录（以后自动提交 main 要用）。
 #[test]
-pub(crate) fn plain_workbench_skips_the_store_and_keeps_the_shared_area() {
-    let (mut core, product) = core_at("bench-plain");
+pub(crate) fn a_shared_worktree_session_skips_a_private_checkout_but_workspace_keeps_its_store() {
+    let (mut core, product) = core_at("bench-shared");
     let mut spec = work("w", SINGLE, &["a"]);
     spec.sandbox = none_decl();
-    spec.bench = Some(crate::units::business::workbench::api::PLAIN_POLICY.to_string());
-    let sid = core.create_work(spec).expect("plain 能建").sid;
+    spec.worktree = false;
+    let sid = core.create_work(spec).expect("共享工作树能建").sid;
     let (meta, _) = core.history_read(&sid).expect("读回会话");
+    assert!(!meta.worktree, "meta 记下共享工作树");
     assert_eq!(meta.workspace.id, "default");
     let dir = product.join("workspaces").join("default");
-    let record = std::fs::read_to_string(dir.join("workspace.yaml")).expect("读工作区记录");
-    assert!(
-        record.contains("plain"),
-        "会话选了 plain，工作区就按 plain 建：{record}"
-    );
-    assert!(!dir.join(".work").exists(), "不版本控制就不该留版本库目录");
+    assert!(dir.join(".work").is_dir(), "工作区仍铺版本库目录");
     assert!(dir.join("work").is_dir(), "共享区仍要建");
     assert!(dir.join("trees").join("w").join("a").is_dir(), "私沙仍要建");
 }
 
-/// 目的：plain 不强制围栏——带文件围栏的会话也能选它：共享树当可写 home 整棵授，进程仍受围栏约束。
-/// 约束：这与 versioned 不同（versioned 强制围栏、共享主副本只读）；plain×fence 没有逐路径写归属与提交纪律，
-///   信任级由呈现与文档按组合陈述。这里用产品内工作区（host 的目标 ACL 围栏只授本产品拥有的目录）。
+/// 目的：共享工作树也允许带文件围栏的会话。
 #[test]
-pub(crate) fn a_fenced_session_can_pick_the_plain_bench() {
-    let (mut core, product) = core_at("bench-plain-fenced");
+pub(crate) fn a_fenced_session_can_use_the_shared_worktree() {
+    let (mut core, _product) = core_at("bench-shared-fenced");
     let mut spec = work("w", SINGLE, &["a"]);
-    spec.bench = Some(crate::units::business::workbench::api::PLAIN_POLICY.to_string());
-    let sid = core
-        .create_work(spec)
-        .expect("plain 不强制围栏，带围栏的 host 也能建")
-        .sid;
-    let (meta, _) = core.history_read(&sid).expect("读回会话");
-    assert_eq!(meta.workspace.id, "default");
-    let dir = product.join("workspaces").join("default");
-    assert!(!dir.join(".work").exists(), "plain 不建版本库目录");
-    assert!(
-        dir.join("work").is_dir(),
-        "共享区仍要建：带围栏时它就是可写 home"
-    );
+    spec.worktree = false;
+    core.create_work(spec)
+        .expect("共享工作树不强制围栏，带围栏的 host 也能建");
 }
 
-/// 目的：无沙箱的会话不能选 versioned——共享区在无沙箱进程里可直写，提交 / 回档的语义会被绕过。
+/// 目的：无沙箱的会话不能用独立工作树——共享区在无沙箱进程里可直写，分支 / 提交的语义会被绕过。
 #[test]
-pub(crate) fn an_unfenced_session_cannot_pick_the_versioned_bench() {
-    let (mut core, _product) = core_at("bench-versioned-unfenced");
+pub(crate) fn an_unfenced_session_cannot_use_a_worktree() {
+    let (mut core, _product) = core_at("bench-worktree-unfenced");
     let mut spec = work("w", SINGLE, &["a"]);
     spec.sandbox = none_decl();
-    spec.bench = Some(crate::units::business::workbench::api::VERSIONED_POLICY.to_string());
-    let err = core.create_work(spec).expect_err("无沙箱不能建 versioned");
-    assert!(err.contains("无沙箱只能用不需要文件围栏的工作台"), "{err}");
-    assert!(err.contains("无版本控制"), "要指出能改选哪个：{err}");
+    let err = core.create_work(spec).expect_err("无沙箱不能建独立工作树");
+    assert!(err.contains("无沙箱只能用不需要文件围栏"), "{err}");
+    assert!(err.contains("共享工作树"), "要指出能改选哪个：{err}");
 }
 
-/// 目的：策略只认登记表：没登记的 id 如实拒绝，并把可选值列出来（界面照同一份表渲染）。
+/// 目的：子会话沿父会话继承工作树；自带的开关值不生效。
 #[test]
-pub(crate) fn an_unknown_workbench_is_rejected_with_the_choices() {
-    let (mut core, _product) = core_at("bench-unknown");
-    let mut spec = work("w", SINGLE, &["a"]);
-    spec.bench = Some("nope".to_string());
-    let err = core.create_work(spec).expect_err("没登记的策略建不出来");
-    assert!(err.contains("没有这个工作台策略"), "{err}");
-    assert!(err.contains("nope"), "要报出是哪个 id：{err}");
-    assert!(
-        err.contains("versioned") && err.contains("plain"),
-        "要列出可选值：{err}"
-    );
-}
-
-/// 目的：子会话沿父会话继承工作台，且不接受自选（工作台按本会话 meta 取，所以策略要落到子会话身上）。
-#[test]
-pub(crate) fn a_child_inherits_the_parents_workbench_and_cannot_pick_its_own() {
+pub(crate) fn a_child_inherits_the_parents_worktree() {
     let (mut core, _product) = core_at("bench-child");
     let mut root_spec = work("w", SINGLE, &["a"]);
     root_spec.sandbox = none_decl();
-    root_spec.bench = Some(crate::units::business::workbench::api::PLAIN_POLICY.to_string());
-    core.create_work(root_spec).expect("根会话建 plain");
-
-    let mut child = work("w--a", SINGLE, &["a"]);
-    child.bench = Some(crate::units::business::workbench::api::PLAIN_POLICY.to_string());
-    let err = match core.prepare_work(child, Some("w")) {
-        Ok(_) => panic!("子会话不该能自选工作台"),
-        Err(e) => e,
-    };
-    assert!(err.contains("子会话不能自选工作台"), "{err}");
-    assert!(err.contains("沿父会话继承"), "{err}");
-
+    root_spec.worktree = false;
+    core.create_work(root_spec).expect("根会话建共享工作树");
     let (prepared, boot) = core
         .prepare_work(work("w--a", SINGLE, &["a"]), Some("w"))
         .expect("子会话沿父继承能建");
@@ -139,24 +97,24 @@ pub(crate) fn a_child_inherits_the_parents_workbench_and_cannot_pick_its_own() {
     let sid = core.commit_work(prepared).expect("落盘子会话").sid;
     let (meta, _) = core.history_read(&sid).expect("读回子会话");
     assert_eq!(meta.parent.as_deref(), Some("w"));
+    assert!(!meta.worktree, "子会话继承父会话的共享工作树");
     assert_eq!(meta.workspace.id, "default", "子会话挂进同一个默认工作区");
 }
 
-/// 目的：创建界面拿到的清单与策略表同源：缺省 = 第一个，选项带名字与说明。
+/// 目的：同一工作区可以混合有/无工作树的会话——工作树不是工作区策略。
 #[test]
-pub(crate) fn the_creation_choices_come_from_the_registry() {
-    let (core, _product) = core_at("bench-choices");
-    let choices = core.bench_choices();
-    assert_eq!(
-        choices.default, "versioned",
-        "缺省是登记表里第一个带围栏要求的策略"
-    );
-    let ids: Vec<&str> = choices.policies.iter().map(|p| p.id.as_str()).collect();
-    assert_eq!(ids, vec!["versioned", "plain"]);
-    for p in &choices.policies {
-        assert!(!p.name.trim().is_empty(), "策略要能自称：{}", p.id);
-        assert!(!p.hint.trim().is_empty(), "策略要给一句说明：{}", p.id);
-    }
+pub(crate) fn one_workspace_mixes_sessions_with_and_without_worktree() {
+    let (mut core, _product) = core_at("bench-mixed");
+    let first = work("first", SINGLE, &["a"]);
+    let s1 = core.create_work(first).expect("先建独立工作树会话").sid;
+    let mut second = work("second", SINGLE, &["a"]);
+    second.sandbox = none_decl();
+    second.worktree = false;
+    let s2 = core.create_work(second).expect("再建共享工作树会话").sid;
+    let (m1, _) = core.history_read(&s1).expect("读回第一会话");
+    let (m2, _) = core.history_read(&s2).expect("读回第二会话");
+    assert_eq!(m1.workspace.id, m2.workspace.id, "同一工作区");
+    assert!(m1.worktree && !m2.worktree, "两条会话各自可用不同工作树");
 }
 
 /// 目的：无根会话都落同一个产品默认工作区——第二条会话复用而非另建，工作区下挂两棵会话树。
@@ -186,26 +144,9 @@ pub(crate) fn no_root_sessions_share_one_default_workspace() {
     assert!(dir.join("trees").join("w1").is_dir() && dir.join("trees").join("w2").is_dir());
 }
 
-/// 目的：默认工作区的工作台策略首建后固定——后来者要换策略只能删掉重建，不能静默改判。
+/// 目的：执行环境候选按工作树的围栏需求匹配：独立工作树不合无沙箱，共享工作树两侧都合配。
 #[test]
-pub(crate) fn the_default_workspace_policy_is_fixed_after_first_create() {
-    let (mut core, _product) = core_at("bench-default-fixed");
-    core.create_work(work("first", SINGLE, &["a"]))
-        .expect("首建默认工作区是 versioned");
-    let mut spec = work("second", SINGLE, &["a"]);
-    spec.sandbox = none_decl();
-    spec.bench = Some(crate::units::business::workbench::api::PLAIN_POLICY.to_string());
-    let err = core
-        .create_work(spec)
-        .expect_err("默认工作区策略已固定，不能改成 plain");
-    assert!(err.contains("默认工作区的工作台策略"), "{err}");
-    assert!(err.contains("不能改成"), "{err}");
-}
-
-/// 目的：执行环境候选按工作台围栏需求匹配——与创建落点同源（bench_fence_refusal）：
-///   versioned 强制围栏则无沙箱不合配；plain 不强制围栏，带围栏与无沙箱都合配。
-#[test]
-pub(crate) fn sandbox_choices_match_the_workbench_fence_requirement() {
+pub(crate) fn sandbox_choices_match_the_worktree_fence_requirement() {
     use crate::units::business::sandbox::api::{HOST_POLICY, NONE_POLICY};
     use crate::units::business::work::api::{SandboxChoice, SandboxChoices};
     let (core, _product) = core_at("bench-choices-fence");
@@ -216,31 +157,22 @@ pub(crate) fn sandbox_choices_match_the_workbench_fence_requirement() {
             .find(|p| p.decl.id == id)
             .expect("策略要在候选表里")
     }
-    let versioned = core.sandbox_choices(
-        None,
-        Some(crate::units::business::workbench::api::VERSIONED_POLICY),
-    );
-    let plain = core.sandbox_choices(
-        None,
-        Some(crate::units::business::workbench::api::PLAIN_POLICY),
-    );
+    let worktree = core.sandbox_choices(None, Some(true));
+    let shared = core.sandbox_choices(None, Some(false));
     assert!(
-        pick(&versioned, HOST_POLICY).available,
-        "versioned 配带围栏的 host"
+        pick(&worktree, HOST_POLICY).available,
+        "独立工作树配带围栏的 host"
     );
-    let none_v = pick(&versioned, NONE_POLICY);
-    assert!(!none_v.available, "versioned 要围栏，无沙箱不合配");
+    let none_v = pick(&worktree, NONE_POLICY);
+    assert!(!none_v.available, "独立工作树要围栏，无沙箱不合配");
     assert!(
         none_v.refusal.contains("无沙箱只能用不需要文件围栏"),
         "{:?}",
         none_v.refusal
     );
-    let host_p = pick(&plain, HOST_POLICY);
-    assert!(
-        host_p.available,
-        "plain 不强制围栏，带围栏的 host 合配（共享树当可写 home）"
-    );
-    assert!(pick(&plain, NONE_POLICY).available, "plain 配无沙箱");
+    let host_p = pick(&shared, HOST_POLICY);
+    assert!(host_p.available, "共享工作树不强制围栏，带围栏的 host 合配");
+    assert!(pick(&shared, NONE_POLICY).available, "共享工作树配无沙箱");
 }
 
 /// 目的：虚拟机档的稳定根按**工作区**取，不按会话树取：同一工作区开第二棵树不移动挂载点，guest 因此能跨会话复用。

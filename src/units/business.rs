@@ -1,10 +1,11 @@
 //! 目的：业务单元的角色桶——有副作用、有状态或编排用例的单元住这里，是 `src/units/` 下数量最多的一桶。
-//! 管：二十四个业务单元的模块根声明；桶是角色不是种类，种类仍由 units.yaml 决定（本桶同时住 `mechanism` 与 `usecase`）。
+//! 管：二十五个业务单元的模块根声明；桶是角色不是种类，种类仍由 units.yaml 决定（本桶同时住 `mechanism` 与 `usecase`）。
 //! 不管：单元内部实现与跨单元契约（在各单元 api / domain）；盘面归属（resource 桶 + tests/gates/structure/disk-owners.js）；纯逻辑（pure 桶）。
 //! 联动：src/units.rs 声明本桶；docs/architecture/direction.md 记三角色桶口径；单元名判据一律走 tests/gates/structure/unitpath.js。
 pub mod agentloop;
 pub mod catalog;
 pub mod collab;
+pub mod context;
 pub mod conversation;
 pub mod i18n;
 pub mod lifecycle;

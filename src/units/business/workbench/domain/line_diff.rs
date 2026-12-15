@@ -1,25 +1,7 @@
-//! 目的：工作区两条线之间的行级差异——请求 / 报告形状与 Myers 差异算法。
-//! 管：`DiffRequest` / `DiffReport` / `DiffEntry` / `Hunk` / `DiffLine` 的纯数据，`diff_text` 的行级比较与 hunk 归并。
-//! 不管：取内容（走 `WorkStore`）、权限与回执文案（在 `service` 与 `work_tools`）。
-//! 联动：`service/diff.rs` 取两侧树与对象、`domain/work_tools.rs` 渲染。
-
-use super::ChangeKind;
-
-/// 目的：单文件参与行级比较的字节上限；超过只报大小与指纹，不展开 hunk。
-pub const DIFF_MAX_BYTES: u64 = 1024 * 1024;
-/// 一个 hunk 前后各带几行上下文（与 git 默认一致）。
-const CONTEXT: usize = 3;
-
-/// 目的：一次 `work_diff` 的请求：`from` 缺省为工作线头，`to` 缺省为沙箱；`paths` 为空 = 全部。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DiffRequest {
-    /// 目的：起始提交号（缺省 = 该 agent 的工作线头）。
-    pub from: Option<u64>,
-    /// 目的：目标提交号（缺省 = 沙箱当前内容）。
-    pub to: Option<u64>,
-    /// 目的：只比这些路径（工作树相对路径）。
-    pub paths: Vec<String>,
-}
+//! 目的：两个文本的行级差异——Myers 最短编辑脚本与 hunk 归并（不涉版本、不涉 IO）。
+//! 管：`DiffSign` / `DiffLine` / `Hunk` 与 `diff_text`。
+//! 不管：哪两个版本、取什么内容、拿到哪里渲染（在 `versions` 与 `context`）。
+//! 联动：`versions` 的工作区差异、`context` 的约定文档变化摘要共用这一份算法。
 
 /// 目的：一行差异的记号：上下文 / 删除 / 新增。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,24 +31,8 @@ pub struct Hunk {
     pub lines: Vec<DiffLine>,
 }
 
-/// 目的：一条路径的差异：路径 + 变更类型 + 是否二进制 / 过大 + hunk 列表。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DiffEntry {
-    pub path: String,
-    pub kind: ChangeKind,
-    pub binary: bool,
-    pub too_large: bool,
-    pub hunks: Vec<Hunk>,
-}
-
-/// 目的：一次比较的结果：两侧标签 + 逐路径差异；`truncated` = 行级内容超出预算被截。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DiffReport {
-    pub from: String,
-    pub to: String,
-    pub entries: Vec<DiffEntry>,
-    pub truncated: bool,
-}
+/// 一个 hunk 前后各带几行上下文（与 git 默认一致）。
+const CONTEXT: usize = 3;
 
 /// 目的：行级差异（文本 → hunk 列表）；空文件与尾部换行都不产生空行差异。
 pub fn diff_text(old: &str, new: &str) -> Vec<Hunk> {
@@ -231,6 +197,30 @@ fn hunks(ops: &[Op], a: &[&str], b: &[&str]) -> Vec<Hunk> {
             new_len: new_len as u64,
             lines,
         });
+    }
+    out
+}
+
+/// 目的：把若干 hunk 渲染成文件级统一差异摘要。
+pub fn render_hunks(path: &str, hunks: &[Hunk]) -> String {
+    if hunks.is_empty() {
+        return String::new();
+    }
+    let mut out = format!("--- a/{path}\n+++ b/{path}");
+    for h in hunks {
+        out.push_str(&format!(
+            "\n@@ -{},{} +{},{} @@",
+            h.old_start, h.old_len, h.new_start, h.new_len
+        ));
+        for line in &h.lines {
+            out.push('\n');
+            out.push(match line.sign {
+                DiffSign::Context => ' ',
+                DiffSign::Remove => '-',
+                DiffSign::Add => '+',
+            });
+            out.push_str(&line.text);
+        }
     }
     out
 }

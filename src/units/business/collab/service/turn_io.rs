@@ -98,6 +98,7 @@ impl CollabSession {
                 log: Arc::clone(&self.log),
                 tools: Arc::clone(&self.tools),
                 exec: crate::units::business::tools::api::host_sandbox(Arc::clone(&self.tools)),
+                context: Arc::clone(&self.context),
             },
         )
     }

@@ -12,6 +12,7 @@ mod cli;
 mod collab;
 mod commands;
 mod config;
+mod context;
 mod detail;
 mod diagnostics;
 pub(crate) mod doubles;
@@ -20,7 +21,6 @@ mod fakes;
 mod fence_reach;
 mod flow;
 mod kernel;
-mod lifecycle;
 mod llm;
 mod modules;
 mod op;
@@ -137,6 +137,7 @@ pub(crate) fn ops_with_vm(
         vm,
         doubles::test_policies(),
         doubles::test_bench_policies_with(work.versions.clone()),
+        doubles::test_context(),
         doubles::test_packages(std::sync::Arc::new(doubles::InMemoryPackages::empty())),
         doubles::test_provision(),
         doubles::test_modules(std::sync::Arc::new(doubles::VecSource(modules))),
@@ -168,7 +169,7 @@ pub(crate) fn single_work(
     crate::units::business::work::api::WorkSpec {
         context_docs: None,
         freshness: None,
-        bench: None,
+        worktree: true,
         name: name.to_string(),
         kind: crate::units::business::session_model::api::SINGLE.to_string(),
         agents: vec![crate::units::pure::registry_model::api::AgentMeta {

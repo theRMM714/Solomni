@@ -315,6 +315,7 @@ pub(crate) fn deleting_a_session_releases_its_fence_lease() {
         test_vm(),
         test_policies(),
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(vec![module_of("a")]))),
@@ -390,6 +391,7 @@ pub(crate) fn switching_the_network_profile_keeps_the_fence_lease() {
         test_vm(),
         test_policies_with(Arc::clone(&toolexec)),
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(vec![module_of("a")]))),
@@ -450,6 +452,7 @@ pub(crate) fn toggling_machine_authorization_takes_effect_without_restart() {
         test_vm(),
         test_policies_with(Arc::clone(&toolexec)),
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(vec![module_of("a")]))),
@@ -530,6 +533,7 @@ pub(crate) fn session_meta_exec_section_roundtrips_and_defaults_to_host() {
         delegation: None,
         thinking: None,
         run: RunState::Active,
+        worktree: true,
         workspace: versioned_workspace(),
     };
     let text = yaml_serde::to_string(&meta).expect("序列化");
@@ -554,6 +558,7 @@ pub(crate) fn session_meta_exec_section_roundtrips_and_defaults_to_host() {
         freshness_keep_percent: 80,
         thinking: None,
         run: RunState::Stopped,
+        worktree: true,
         workspace: versioned_workspace(),
         ..meta.clone()
     };

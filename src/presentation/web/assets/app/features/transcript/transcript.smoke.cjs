@@ -1,8 +1,8 @@
-/* 冒烟：转录的纯逻辑——行映射、轮合成、事件吸收（回档 / 水位 / 裁剪重对齐）。
+/* 冒烟：转录的纯逻辑——行映射、轮合成、事件吸收（重置快照 / 水位 / 裁剪重对齐）。
  * 用法：node src/presentation/web/assets/app/features/transcript/transcript.smoke.cjs
  *   输出 TRANSCRIPT-SMOKE-OK / FAIL。
  * 盯的契约：行身份全读结构化字段；流式块按到达顺序累积、绝不丢；
- *   回档按「回档后的活动视图」整体重建；水位以下的批次丢掉而不是重放；裁剪后按历史重新对齐并作废实时运行态。 */
+ *   重置快照按「重置快照后的活动视图」整体重建；水位以下的批次丢掉而不是重放；裁剪后按历史重新对齐并作废实时运行态。 */
 const model = require("./model.js");
 const events = require("./events.js");
 const scroll = require("./scroll.js");
@@ -116,7 +116,7 @@ events.absorb(sf, { type: "delivery", ok: false });
 check(sf.flow.delivery && sf.flow.delivery.ok === false, "交付结论进流程快照");
 check(sf.lines.length === 0, "节点进度不进转录");
 events.applySnapshot(sf, []);
-check(sf.flow === null, "回档清空旧的流程快照");
+check(sf.flow === null, "重置快照清空旧的流程快照");
 
 check(events.absorb(s1, { type: "notice", text: "提示" }) === false, "系统提示要整帧重建");
 check(s1.lines.length === 1 && s1.lines[0].cls === "sys", "系统提示进转录");
@@ -153,12 +153,12 @@ for (const ev of [
 ]) events.absorb(sx, ev);
 check(sx.lines.length === 0, "协作事件不造转录行（事实只来自后端落下的行）");
 
-/* ---------- 回档：按回档后的活动视图整体重建 ---------- */
+/* ---------- 重置快照：按重置快照后的活动视图整体重建 ---------- */
 s1.lines = [{ cls: "line", text: "旧的" }];
 s1.pending = { id: "p" };
-events.absorb(s1, { type: "rewound", events: [{ type: "transcript", lines: [{ id: 2, kind: "user", line: "重来" }] }] });
-check(s1.lines.length === 1 && s1.lines[0].text === "重来", "回档清空旧视图并重建");
-check(s1.pending === null && s1.forceFull === true && s1.readonly === false, "回档撤掉裁决卡并要求整帧重建");
+events.absorb(s1, { type: "snapshot", events: [{ type: "transcript", lines: [{ id: 2, kind: "user", line: "重来" }] }] });
+check(s1.lines.length === 1 && s1.lines[0].text === "重来", "重置快照清空旧视图并重建");
+check(s1.pending === null && s1.forceFull === true && s1.readonly === false, "重置快照撤掉裁决卡并要求整帧重建");
 
 /* ---------- 批次应用：水位以下丢掉、未知会话置对账、合流未定先攒着 ---------- */
 let progress = events.progress;

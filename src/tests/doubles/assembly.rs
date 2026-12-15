@@ -5,6 +5,72 @@
 
 use super::*;
 
+/// 目的：测试用上下文单元：真实文件读取器；需要文件内容的用例另造替身读者。
+pub(crate) fn test_context() -> Arc<dyn crate::units::business::context::api::Context> {
+    Arc::new(
+        crate::units::business::context::service::ContextService::new(
+            Arc::new(crate::units::business::context::detail::content::FsContentReader),
+            Arc::new(crate::kernel::ports::NoopLog),
+        ),
+    )
+}
+
+/// 目的：按一席工作面的根造上下文视图（测试手工工具面用）。
+pub(crate) fn test_context_view(
+    sb: &crate::units::business::workbench::api::Bench,
+) -> Arc<dyn crate::units::business::context::api::ContextHooks> {
+    test_context().view(crate::units::business::context::api::ContextRoots {
+        shared: sb.shared.clone(),
+        private: sb.private.clone(),
+        private_id: sb.agent.clone(),
+    })
+}
+
+/// 目的：按给定内容读取端口造上下文服务（测试通过 `context::api` 使用，不直接引 service）。
+pub(crate) fn test_context_with_reader(
+    reader: Arc<dyn crate::units::business::context::ports::ContentReader>,
+) -> Arc<dyn crate::units::business::context::api::Context> {
+    Arc::new(
+        crate::units::business::context::service::ContextService::new(
+            reader,
+            Arc::new(crate::kernel::ports::NoopLog),
+        ),
+    )
+}
+
+/// 目的：造一份只按观察事实判定的写入门禁（测试替身不走版本库）。
+pub(crate) fn test_gate(
+    facts: &[crate::units::business::workbench::api::ObservationFact],
+) -> Arc<dyn crate::units::business::workbench::api::WriteGate> {
+    test_context()
+        .view(crate::units::business::context::api::ContextRoots {
+            shared: PathBuf::from("shared"),
+            private: PathBuf::from("private"),
+            private_id: "a".to_string(),
+        })
+        .gate(facts)
+}
+
+/// 目的：造一份带指定日志的写入门禁，供审计断言用例用。
+pub(crate) fn test_gate_with_log(
+    facts: &[crate::units::business::workbench::api::ObservationFact],
+    log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
+) -> Arc<dyn crate::units::business::workbench::api::WriteGate> {
+    use crate::units::business::context::api::Context;
+    Arc::new(
+        crate::units::business::context::service::ContextService::new(
+            Arc::new(crate::units::business::context::detail::content::FsContentReader),
+            log,
+        ),
+    )
+    .view(crate::units::business::context::api::ContextRoots {
+        shared: PathBuf::from("shared"),
+        private: PathBuf::from("private"),
+        private_id: "a".to_string(),
+    })
+    .gate(facts)
+}
+
 /// 目的：登记处子业务的测试装配：内存登记处 + 指定模型目录 + 指定通道 + 空日志。生产里这些端口由组合根注入，测试这里用替身顶。
 pub(crate) fn registry_service(
     store: InMemorySettings,
@@ -54,8 +120,6 @@ pub(crate) fn test_llm_demo() -> Arc<dyn crate::units::business::llm::api::Llm +
 pub(crate) struct TestWork {
     pub layout: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync>,
     pub versions: Arc<dyn crate::units::business::versions::api::Versions + Send + Sync>,
-    /// 目的：策略表——建工作区要按策略决定铺局形状，所以布局侧也得拿到它（生产由 work 传给 workspace）。
-    pub bench: Arc<dyn crate::units::business::workbench::api::BenchPolicies + Send + Sync>,
     /// 目的：宿主探针——外部根校验要规范化路径、看元数据、试可写。
     probe: Arc<dyn crate::kernel::ports::HostProbe + Send + Sync>,
     /// 目的：产品根（外部根不能与它互相包含）。
@@ -84,32 +148,19 @@ impl TestWork {
     fn top_of(
         &self,
         name: &str,
-        policy: &str,
     ) -> Result<crate::units::business::workspace::api::WorkspaceTop, String> {
         if let Ok(top) = self.layout.top(name) {
             return Ok(top);
         }
         let spec = crate::units::business::workspace::api::WorkspaceSpec {
             name: Some(name.to_string()),
-            policy: policy.to_string(),
             root: None,
         };
-        self.layout.ensure(&spec, &self.ctx(), &*self.bench)
+        self.layout.ensure(&spec, &self.ctx())
     }
 
-    pub(crate) fn ensure_layout(
-        &self,
-        name: &str,
-        agents: &[String],
-        layout: crate::units::business::workbench::api::BenchLayout,
-    ) -> Result<(), String> {
-        // 要不要铺 `.work` 由策略决定：用例给的 `BenchLayout` 正是那条策略的布局，按 `store` 反推策略 id。
-        let policy = if layout.store {
-            crate::units::business::workbench::api::VERSIONED_POLICY
-        } else {
-            crate::units::business::workbench::api::PLAIN_POLICY
-        };
-        let top = self.top_of(name, policy)?;
+    pub(crate) fn ensure_layout(&self, name: &str, agents: &[String]) -> Result<(), String> {
+        let top = self.top_of(name)?;
         self.layout.ensure_layout(&top.id, name, agents)
     }
 
@@ -176,11 +227,9 @@ pub(crate) fn test_workspace_store(
     let versions: Arc<dyn crate::units::business::versions::api::Versions + Send + Sync> = Arc::new(
         crate::units::business::versions::service::VersionService::new(Arc::clone(&layout), store),
     );
-    let bench = test_bench_policies_with(Arc::clone(&versions));
     TestWork {
         layout,
         versions,
-        bench,
         probe: test_host_probe(),
         product: crate::tests::root_dir(),
     }
@@ -188,12 +237,11 @@ pub(crate) fn test_workspace_store(
 
 /// 目的：把一条工作区记录原样补进核里——只有"记录与目录已经对得上"的用例才用它：
 ///   伪造 meta 的装配（工作区没走过创建）、以及重启重建（内存台账随旧核一起丢掉）。
-/// 约束：策略由用例给出（记录里没有别的来源）；真实产品里记录与目录同落盘，不会凭空消失。
-pub(crate) fn record_workspace(core: &Core, meta: &SessionMeta, policy: &str) {
+/// 约束：真实产品里记录与目录同落盘，不会凭空消失。
+pub(crate) fn record_workspace(core: &Core, meta: &SessionMeta, _policy: &str) {
     let top = crate::units::business::workspace::api::WorkspaceTop {
         id: meta.workspace.id.clone(),
         name: meta.workspace.id.clone(),
-        policy: policy.to_string(),
         root: None,
         root_locus: None,
         created_at: 0,
@@ -223,11 +271,9 @@ pub(crate) fn test_workspace_store_with_max(
             max,
         ),
     );
-    let bench = test_bench_policies_with(Arc::clone(&versions));
     TestWork {
         layout,
         versions,
-        bench,
         probe: test_host_probe(),
         product: crate::tests::root_dir(),
     }
@@ -377,6 +423,7 @@ pub(crate) fn core_with_services(
         test_vm(),
         test_policies_with(Arc::clone(&toolexec)),
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(modules))),
@@ -420,6 +467,7 @@ pub(crate) fn core_with_workspace_store(
         Arc::clone(&gateway),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
     );
+    let context = test_context_workspace(Arc::clone(&ws));
     let work = test_workspace_store(ws, store);
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
         test_tools_svc_with(
@@ -436,6 +484,7 @@ pub(crate) fn core_with_workspace_store(
         test_vm(),
         test_policies_with(Arc::clone(&toolexec)),
         test_bench_policies_with(work.versions.clone()),
+        context,
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(modules))),
@@ -489,6 +538,7 @@ pub(crate) fn core_with_workdirs(
         test_vm(),
         test_policies_with(Arc::clone(&toolexec)),
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(modules))),
@@ -561,6 +611,7 @@ pub(crate) fn core_with_workdirs_vm(
         test_vm_with_engine(engine),
         policies,
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(modules))),
@@ -620,6 +671,7 @@ pub(crate) fn core_with_builds(
         test_vm(),
         test_policies_with(Arc::clone(&toolexec)),
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(modules))),
@@ -782,6 +834,7 @@ fn core_with_pkgs_probe_settings(
         test_vm(),
         test_policies_with(Arc::clone(&toolexec)),
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages_with_base(packages, base),
         test_provision(),
         test_modules(Arc::new(VecSource(modules))),
@@ -851,6 +904,7 @@ pub(crate) fn core_with_settings_modules(store: InMemorySettings, modules: Vec<M
         test_vm(),
         test_policies_with(Arc::clone(&toolexec)),
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(modules))),
@@ -899,6 +953,7 @@ pub(crate) fn core_with_io_gateway(
         test_vm(),
         test_policies_with(Arc::clone(&toolexec)),
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(modules))),
@@ -951,6 +1006,7 @@ pub(crate) fn core_with_gateway_probe(
         test_vm(),
         test_policies_with(Arc::clone(&toolexec)),
         test_bench_policies_with(work.versions.clone()),
+        test_context(),
         test_packages(Arc::new(InMemoryPackages::empty())),
         test_provision(),
         test_modules(Arc::new(VecSource(modules))),

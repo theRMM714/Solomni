@@ -10,7 +10,6 @@ use crate::units::business::catalog::registry::api::{AppSettings, LimitSettings,
 use crate::units::business::conversation::session::api::subtree_of;
 use crate::units::business::proxy::api as d;
 
-use crate::units::business::lifecycle::api::{RebuildDeps, RewindOutcome, RewindTarget};
 use crate::units::business::llm::api::Channel;
 #[cfg(test)]
 use crate::units::business::llm::api::Msg;
@@ -66,6 +65,7 @@ pub(crate) mod bridge;
 pub(crate) mod compact;
 /// 目的：入站契约的实现：每个方法只有一行 call 或一次转发。
 mod contracts;
+mod control;
 /// 目的：核心本体：状态容器、访问器与薄转发。
 pub(crate) mod core;
 /// 目的：guest 诊断的编排。
@@ -73,5 +73,3 @@ mod env;
 /// 目的：核心手柄：命令队列、事件台发布、提示与长步骤入口。
 pub(crate) mod handle;
 mod jobs;
-/// 目的：回档的编排：停稳子树、算回档、推事件台。
-mod rewind;

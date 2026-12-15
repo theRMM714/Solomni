@@ -46,6 +46,66 @@ impl InMemoryWorkspace {
     }
 }
 
+/// 目的：测试用上下文读取器：直接读 `InMemoryWorkspace` 的共享区文件（约定文档用例的盘面替身）。
+struct WorkspaceContentReader {
+    ws: Arc<InMemoryWorkspace>,
+}
+
+impl crate::units::business::context::ports::ContentReader for WorkspaceContentReader {
+    fn read(
+        &self,
+        root: &std::path::Path,
+        rel: &str,
+        cap: u64,
+    ) -> Result<Option<crate::units::business::context::ports::FileContent>, String> {
+        let base = crate::kernel::api::path::slash(root);
+        let mut keys = vec![format!("{base}/{rel}")];
+        // 测试工作区的文件键是相对 `<工作区>/work/<rel>`；装配给到上下文的是绝对根时折回同一键。
+        if root.file_name().and_then(|n| n.to_str()) == Some("work")
+            && let Some(id) = root
+                .parent()
+                .and_then(|p| p.file_name())
+                .and_then(|n| n.to_str())
+        {
+            keys.push(format!("{id}/work/{rel}"));
+        }
+        let files = self.ws.files.lock().expect("锁");
+        let Some(bytes) = keys.iter().find_map(|k| files.get(k).cloned()) else {
+            return Ok(None);
+        };
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let want = usize::try_from(cap).unwrap_or(usize::MAX);
+        let truncated = text.len() > want;
+        let body = if truncated {
+            let mut end = want;
+            while end > 0 && !text.is_char_boundary(end) {
+                end -= 1;
+            }
+            text[..end].to_string()
+        } else {
+            text
+        };
+        Ok(Some(crate::units::business::context::ports::FileContent {
+            hash: crate::kernel::api::hash::content_hash(&bytes),
+            size: bytes.len() as u64,
+            text: (!body.contains('\0')).then_some(body),
+            truncated,
+        }))
+    }
+}
+
+/// 目的：测试用上下文服务：按给定内存工作区造，读共享区正文。
+pub(crate) fn test_context_workspace(
+    ws: Arc<InMemoryWorkspace>,
+) -> Arc<dyn crate::units::business::context::api::Context> {
+    Arc::new(
+        crate::units::business::context::service::ContextService::new(
+            Arc::new(WorkspaceContentReader { ws }),
+            Arc::new(crate::kernel::ports::NoopLog),
+        ),
+    )
+}
+
 /// 目的：种子文件的键——与 `tree_files` / `tree_usage` 扫的前缀一致（共享区 `work` 是工作区的，其余是私有沙箱）。
 fn seed_key(name: &str, area: &str, rel: &str) -> String {
     if area == "work" {
@@ -332,6 +392,14 @@ pub(crate) struct InMemoryWorkStore {
         Mutex<BTreeMap<String, crate::units::business::versions::domain::workstore::Ref>>,
     pub(crate) index:
         Mutex<BTreeMap<String, crate::units::business::versions::domain::workstore::Index>>,
+    pub(crate) stages:
+        Mutex<BTreeMap<String, crate::units::business::versions::domain::workstore::Stage>>,
+    pub(crate) anchors: Mutex<
+        BTreeMap<
+            String,
+            BTreeMap<u64, crate::units::business::versions::domain::workstore::Anchor>,
+        >,
+    >,
     pub(crate) pending:
         Mutex<BTreeMap<String, crate::units::business::versions::domain::workstore::Pending>>,
     pub(crate) next_ids: Mutex<BTreeMap<String, u64>>,
@@ -464,7 +532,11 @@ impl WorkStore for InMemoryWorkStore {
         if let Some(m) = &self.fail {
             return Err(m.clone());
         }
-        self.files.lock().expect("锁").remove(&ws_key(root, rel));
+        let key = ws_key(root, rel);
+        let prefix = format!("{}{}/", key, "");
+        let mut files = self.files.lock().expect("锁");
+        files.remove(&key);
+        files.retain(|k, _| !k.starts_with(&prefix));
         Ok(())
     }
 
@@ -691,9 +763,6 @@ impl WorkStore for InMemoryWorkStore {
             crate::units::business::versions::domain::workstore::Ref {
                 kind: crate::units::business::versions::domain::workstore::RefKind::Main,
                 target: None,
-                heads: BTreeMap::new(),
-                saves: BTreeMap::new(),
-                since: 0,
             },
         );
         r.target = Some(id);
@@ -810,18 +879,6 @@ impl WorkStore for InMemoryWorkStore {
         Ok(ids)
     }
 
-    fn remove_commit(&self, store: &std::path::Path, id: u64) -> Result<(), String> {
-        if let Some(m) = &self.fail {
-            return Err(m.clone());
-        }
-        self.enter("remove_commit")?;
-        self.commits
-            .lock()
-            .expect("锁")
-            .remove(&ws_key(store, &id.to_string()));
-        Ok(())
-    }
-
     fn read_index(
         &self,
         store: &std::path::Path,
@@ -853,6 +910,74 @@ impl WorkStore for InMemoryWorkStore {
             .lock()
             .expect("锁")
             .insert(ws_key(store, agent), index.clone());
+        Ok(())
+    }
+
+    fn read_stage(
+        &self,
+        store: &std::path::Path,
+        key: &str,
+    ) -> Result<Option<crate::units::business::versions::domain::workstore::Stage>, String> {
+        if let Some(m) = &self.fail {
+            return Err(m.clone());
+        }
+        Ok(self
+            .stages
+            .lock()
+            .expect("锁")
+            .get(&ws_key(store, key))
+            .cloned())
+    }
+
+    fn write_stage(
+        &self,
+        store: &std::path::Path,
+        key: &str,
+        stage: &crate::units::business::versions::domain::workstore::Stage,
+    ) -> Result<(), String> {
+        if let Some(m) = &self.fail {
+            return Err(m.clone());
+        }
+        self.enter("write_stage")?;
+        self.stages
+            .lock()
+            .expect("锁")
+            .insert(ws_key(store, key), stage.clone());
+        Ok(())
+    }
+
+    fn read_anchors(
+        &self,
+        store: &std::path::Path,
+        session: &str,
+    ) -> Result<BTreeMap<u64, crate::units::business::versions::domain::workstore::Anchor>, String>
+    {
+        if let Some(m) = &self.fail {
+            return Err(m.clone());
+        }
+        Ok(self
+            .anchors
+            .lock()
+            .expect("锁")
+            .get(&ws_key(store, session))
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    fn write_anchors(
+        &self,
+        store: &std::path::Path,
+        session: &str,
+        anchors: &BTreeMap<u64, crate::units::business::versions::domain::workstore::Anchor>,
+    ) -> Result<(), String> {
+        if let Some(m) = &self.fail {
+            return Err(m.clone());
+        }
+        self.enter("write_anchors")?;
+        self.anchors
+            .lock()
+            .expect("锁")
+            .insert(ws_key(store, session), anchors.clone());
         Ok(())
     }
 
@@ -956,60 +1081,6 @@ impl WorkStore for InMemoryWorkStore {
             .lock()
             .expect("锁")
             .insert(store.to_string_lossy().to_string(), id);
-        Ok(())
-    }
-
-    fn list_indexes(
-        &self,
-        store: &std::path::Path,
-    ) -> Result<BTreeMap<String, crate::units::business::versions::domain::workstore::Index>, String>
-    {
-        if let Some(m) = &self.fail {
-            return Err(m.clone());
-        }
-        let prefix = format!("{}|", store.to_string_lossy());
-        let index = self.index.lock().expect("锁");
-        let mut out = BTreeMap::new();
-        for (k, v) in index.iter() {
-            if let Some(agent) = k.strip_prefix(&prefix) {
-                out.insert(agent.to_string(), v.clone());
-            }
-        }
-        Ok(out)
-    }
-
-    fn list_objects(
-        &self,
-        store: &std::path::Path,
-    ) -> Result<Vec<crate::units::business::versions::domain::workstore::ObjectInfo>, String> {
-        if let Some(m) = &self.fail {
-            return Err(m.clone());
-        }
-        let prefix = format!("{}|", store.to_string_lossy());
-        let objects = self.objects.lock().expect("锁");
-        let mut out = Vec::new();
-        for (k, v) in objects.iter() {
-            if let Some(hash) = k.strip_prefix(&prefix) {
-                out.push(
-                    crate::units::business::versions::domain::workstore::ObjectInfo {
-                        hash: hash.to_string(),
-                        size: v.len() as u64,
-                    },
-                );
-            }
-        }
-        out.sort_by(|a, b| a.hash.cmp(&b.hash));
-        Ok(out)
-    }
-
-    fn remove_object(&self, store: &std::path::Path, hash: &str) -> Result<(), String> {
-        if let Some(m) = &self.fail {
-            return Err(m.clone());
-        }
-        self.objects
-            .lock()
-            .expect("锁")
-            .remove(&ws_key(store, hash));
         Ok(())
     }
 }

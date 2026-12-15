@@ -12,7 +12,7 @@
 - 管：模块工具进程的执行编排；拉起与围栏机制是 kernel 共享的 `ProcessRunner` / `confine`。
 - 管：围栏可达范围的派生（`src/units/business/tools/domain/fence.rs` 的 `for_call` / `for_session` / `standalone`），以及**一席的工具运行环境**（`src/units/business/tools/domain/env.rs` 的 `member_env`：围栏计划、模块变量、PATH 入口与工具链根；网络取会话 `AccessPlan.net`）。
 - 不管：不放领域语义（角色是会话的身份，不是业务概念）；不选模型；不碰会话流水。
-- 不管：不额外授予会话读取外部目录；要读外部目录先 `work_pull` 或把它当工作区绑定。
+- 不管：不额外授予会话读取外部目录；要读外部目录先纳入当前工作树或把它当工作区绑定。
 - 不管：沙箱怎么来（在 `workspace`，`api::seat_benches` 是唯一构造点）；包事实以「包根 + PATH 入口」两个值进来，本单元不认识包计划类型。
 - 不管：保留名常量与内置 / 执行 / 自由格式判定（在 `pure::tool_names`）；本单元域内纯规则与执行编排直接经其 api 向下取用，api 不再转发词汇。
 
