@@ -48,9 +48,9 @@
 
 ## 四、写回与写面
 - 探测写回只发生在 `--probe-tools`：`envelope` / `native` 都写回 `models.yaml` 的 `tools`；`--probe-shape` 永不写回。
-- 写面（登记 / 移除 / 设核心默认 / 探测 / 改设置）以用户动作暴露：在人的命令面（`src/units/business/tools/domain/systool.rs` 的 `CommandBook`），执行体在 `src/units/business/runtime/service/action.rs` 的 `execute_registry`。
-- 这些动作默认不开放给任何角色（供应商与密钥是产品级资源）。
-- 改一个写方法要同时改动作表、执行体与前端调用点。
+- 写面（登记 / 移除 / 设核心默认 / 探测 / 改设置）以统一命令目录里的命令暴露（`systools/commands.yaml`），执行体在 `src/units/business/runtime/service/action.rs` 的 `execute_registry`。
+- 这些命令默认不开放给 Agent（`open_commands` 缺省全部关闭；供应商与密钥是产品级资源），显式开放后才进入 Agent 工具面。
+- 改一个写方法要同时改命令目录、执行体与前端调用点。
 - 密钥回显边界：界面只呈现「供应商 id + 端点」与「模型 id + 展示名」，永不携带密钥；更新供应商时 `api_key` 留空 = 保留原值。
 
 ## 五、四份 yaml 的读写

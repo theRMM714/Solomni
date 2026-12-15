@@ -8,11 +8,11 @@
 - 模块工具在各自 `module.yaml` 声明（`MODULE_SPEC.md`），本文只管系统工具。
 - 违反由 T0 结构审查与 `src/tests/detail/` 的悬空引用用例判定。
 
-## 一、两张表与字段
+## 一、一份命令目录与字段
 
-- 工具**是什么**在 `systools/commands.yaml`（一句话说明、参数契约、能不能并发）；**谁能拿到它**不在这张表里——由若干**工具来源**各自交 id（见 §二）。
-- 来源的端口在 `src/units/business/session_model/domain/tools.rs`（`ToolSource`：`id` + `offer(TurnCtx)`）；会话类型表（`systools/profiles.yaml`）只声明**挂哪几个来源**与**系统工具**的 id，`systools/names.yaml` 是布局的第三份（工作区目录 `data/workspaces/<工作区>/` 的保留目录名），与工具面无关。
-- 代码里**不得**出现"哪个参与者能调哪个工具"的名单：只有三个动作——**来源按上下文自己交 id**（`src/units/business/agentloop/domain/sources.rs` 的五个实现）、**装配机把来源交的 id 去重成面**（`src/units/business/agentloop/domain/assemble.rs` 的 `assemble`，唯一实现）、**按面校验调用**（`src/units/business/agentloop/engine/tools.rs` 的 `face_has`）。
+- 工具与命令**是什么**统一在 `systools/commands.yaml`（一句话说明、参数契约、能不能并发、`tool`/`cli` 投影）；`tool: true` 的条目进入工具总表，`cli` 路径投影成 CLI 资源/动作。
+- Agent 工具面由同一份目录按**开放配置**（`settings.yaml` 的 `open_commands`，缺省全部关闭）投影；`systools/names.yaml` 是布局的保留目录名，`systools/profiles.yaml` / `loops.yaml` 仍声明会话形状与流程段。
+- 装配机（`src/units/business/agentloop/domain/assemble.rs` 的 `assemble`）把开放列表解析成声明面与放行面，执行侧按面校验（`src/units/business/agentloop/engine/tools.rs` 的 `face_has`）；不按调用者身份另列名单。
 
 ```yaml
 tools:
@@ -26,7 +26,7 @@ tools:
         desc: 要读取的路径（用【工作环境】的写法）
 ```
 
-- **动作表只说"这个工具长什么样"**：没有 `capability` / `publish` / `callers` / `effect` / `reach` / `scope`。一张表同时回答"谁能调"在来源变多以后必然漂（同一动作既给人、又给会话内若干来源），所以谁能拿到归**来源**，授权归**权限端口**。
+- **命令目录只说"这个工具长什么样"**：没有 `capability` / `publish` / `callers` / `effect` / `reach` / `scope`。谁能在 Agent 工具面调用由开放配置决定，执行环境边界由权限/围栏端口决定。
 - **没有工具卡**：权限侧不产生裁决卡，也没有逐次「允许 / 拒绝 / 本轮放行」的确认链路；需要人定夺的是核心各关卡（建会话、验收、定版）与工具层的围栏裁决（授不上必要落点时问一次，见本文件「授权面」）。
 - **唯一命令目录**：`systools/commands.yaml` 统一声明产品命令、动作、内置工具与编排命令；`tool: true` 的条目投影工具总表，CLI 路径在 `cli` 字段里，模块工具与常驻服务操作动态并入同一目录。人、Web、TUI 与 Agent 不再各持一份名单；Agent 可用性由 `settings.yaml` 的 `open_commands`（缺省全部关闭）决定，不再按调用者身份拒绝。
 - **共享区写权不再是逐工具标记**：谁能发布 `work_*` 由工作台策略的 `plan` 决定——`versioned` 策略恒发 `work_clone`（任何有工作区的独立工作树席都给，不需 `shared-write`——它只往私有沙箱拷快照、不发布），并在 agent 的能力组含 `shared-write` 时整组追加那四个 `work_*`（`work_add` / `work_commit` / `work_push` / `work_ignore`，`workbench::api::SHARED_TOOLS`）；`plain` 策略一个都不发（共享工作树直接写共享区，不需要副本），由 `SharedDriver` 在工具写入/批次后自动提交 main。来源只转交这份名单，运行期不判能力组。
