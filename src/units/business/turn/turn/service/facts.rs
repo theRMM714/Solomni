@@ -254,6 +254,7 @@ impl Turn {
             source_ids: &source_ids,
             system_tools: &[],
             abilities: &abilities,
+            open_commands: None,
             profile: "",
             policy,
             workspace,
@@ -288,6 +289,7 @@ impl Turn {
     ) -> (AgentSession, Vec<SessionEvent>) {
         // 形态按登记处解析；通道已在前置判据里解析成功，这里不再有"没有通道"的分支。
         let abilities = a.abilities();
+        let open_commands = registry.app_settings().open_commands.clone();
         let spec = SingleSpec {
             agent: a,
             member: MemberSpec {
@@ -305,6 +307,7 @@ impl Turn {
                 source_ids: &shape.sources,
                 system_tools: &shape.system_tools,
                 abilities: &abilities,
+                open_commands: open_commands.as_deref(),
                 profile: &shape.kind,
                 policy,
                 workspace,

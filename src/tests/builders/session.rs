@@ -125,6 +125,7 @@ pub(crate) fn member_with_tools(
                     .iter()
                     .map(|s| s.to_string())
                     .collect(),
+                open_commands: None,
                 profile: "single".to_string(),
                 with_modules: true,
                 notes: crate::tests::doubles::test_notes(&test_sandbox("m0", &[]), &[]),

@@ -71,6 +71,8 @@ pub struct MemberSpec<'a> {
     pub system_tools: &'a [String],
     /// 目的：这个 agent 的能力组（读面 / 工作面 / 执行面按它发）。
     pub abilities: &'a [String],
+    /// 目的：显式开放给 Agent 的命令/工具模式；None = 沿用来源声明。
+    pub open_commands: Option<&'a [String]>,
     /// 目的：会话类型 id。
     pub profile: &'a str,
     /// 目的：这一会话所在的工作台策略 id（工作区的属性，不在会话声明里）：共享区动作与回合钩子按它开。
@@ -189,6 +191,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
         agent: &sb.agent,
         workspace_name: Some(sb.work_name.as_str()).filter(|n| !n.is_empty()),
         abilities: spec.abilities,
+        open_commands: spec.open_commands,
         profile: spec.profile,
         source_ids: spec.source_ids,
         system_tools: spec.system_tools,
@@ -238,6 +241,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
             source_ids: spec.source_ids.to_vec(),
             system_tools: spec.system_tools.to_vec(),
             abilities: spec.abilities.to_vec(),
+            open_commands: spec.open_commands.map(|v| v.to_vec()),
             profile: spec.profile.to_string(),
             // 能不能用自己模块的工具由参与者位声明；说明块素材在同一个装配机里算好（服务操作已并进模块表）。
             with_modules: seat.with_modules,

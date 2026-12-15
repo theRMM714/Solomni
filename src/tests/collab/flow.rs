@@ -368,6 +368,7 @@ pub(crate) fn core_operation_runs_readonly_verification_before_the_op() {
                 .iter()
                 .map(|s| s.to_string())
                 .collect(),
+            open_commands: None,
             profile: "single".to_string(),
             with_modules: false,
             notes: crate::units::business::tools::api::ToolNotes::default(),

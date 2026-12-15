@@ -226,6 +226,10 @@ pub struct AppSettings {
     /// 约束：必须是 `locales/` 里登记过的标签；默认 zh-CN，改它不必迁移已有数据。
     #[serde(default = "default_lang")]
     pub lang: String,
+    /// 目的：开放给 Agent 的命令/工具 id 列表（精确 id、前缀 `*` 或全量 `*`）。
+    /// 约束：None = 沿用现有来源声明；Some 列表 = 只开放命中的命令（空列表 = 全部关闭）。
+    #[serde(default)]
+    pub open_commands: Option<Vec<String>>,
 }
 
 /// 目的：界面语言的缺省值（源语言）。
@@ -283,6 +287,7 @@ impl Default for AppSettings {
             prompt_history: default_prompt_history(),
             discuss_remind_cap: 3,
             lang: default_lang(),
+            open_commands: None,
         }
     }
 }
