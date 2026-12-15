@@ -19,6 +19,16 @@ pub trait Backend: Send + Sync {
     fn status(&self, home: &Path) -> Result<WorkStatus, String>;
     fn add(&self, home: &Path, paths: &[String]) -> Result<AddReport, String>;
     fn commit(&self, home: &Path, req: &CommitRequest) -> Result<CommitReport, String>;
+    /// 目的：把当前工作树拍成一个不移动本分支头的快照提交（消息锚点用）。
+    fn snapshot(&self, home: &Path, req: &CommitRequest) -> Result<CommitReport, String>;
+    /// 目的：把源实例某个提交复制到一个新实例并检出到新根（子分支 / fork 用）；不设置上游。
+    fn fork_from(
+        &self,
+        source_home: &Path,
+        dest_home: &Path,
+        dest_root: &Path,
+        commit: u64,
+    ) -> Result<(), String>;
     /// 目的：把点名路径（或整树）按当前磁盘内容直接记成一条提交；用于外部采纳与共享树自动提交。
     fn commit_working(
         &self,

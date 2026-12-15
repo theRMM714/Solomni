@@ -1249,6 +1249,78 @@ impl Backend for LocalBackend {
         Ok(CommitReport { id, changes })
     }
 
+    fn snapshot(&self, home: &Path, req: &CommitRequest) -> Result<CommitReport, String> {
+        if req.message.trim().is_empty() {
+            return Err("提交说明不能为空".to_string());
+        }
+        let (ctx, _gate, _files) = self.ctx(home, false)?;
+        let head = Self::head(&ctx.home)?;
+        let head_tree = Self::tree(&ctx.home, head)?;
+        let objects = ctx.home.join(OBJECTS);
+        let visible = Self::visible(&ctx.root, &ctx.home)?;
+        let visible_set: BTreeSet<String> = visible.iter().cloned().collect();
+        let mut tree = head_tree.clone();
+        for rel in &visible {
+            let (hash, _) =
+                ingest_file(&objects, &safe_under(&ctx.root, rel)?, self.max_asset_bytes)?;
+            tree.insert(rel.clone(), hash);
+        }
+        for rel in head_tree.keys() {
+            if visible_set.contains(rel) {
+                continue;
+            }
+            if Self::scan_at(&ctx.root, rel)?.is_some() {
+                let (hash, _) =
+                    ingest_file(&objects, &safe_under(&ctx.root, rel)?, self.max_asset_bytes)?;
+                tree.insert(rel.clone(), hash);
+            } else {
+                tree.remove(rel);
+            }
+        }
+        let changes = tree_changes(&head_tree, &tree);
+        let author = if req.author.trim().is_empty() {
+            "user".to_string()
+        } else {
+            req.author.clone()
+        };
+        let id = derive_commit_id(head, &tree, &author, req.time, &req.message);
+        let commit = Commit {
+            id,
+            parent: head,
+            author,
+            time: req.time,
+            message: req.message.clone(),
+            tree,
+        };
+        Self::write_commit(&ctx.home, &commit)?;
+        Ok(CommitReport { id, changes })
+    }
+
+    fn fork_from(
+        &self,
+        source_home: &Path,
+        dest_home: &Path,
+        dest_root: &Path,
+        commit: u64,
+    ) -> Result<(), String> {
+        let source = absolute(source_home)?;
+        let dest = absolute(dest_home)?;
+        Self::load_messages(&source)?;
+        let c = Self::read_commit(&source, commit)?
+            .ok_or_else(|| format!("源 work 没有提交点 {commit}"))?;
+        self.init(&dest, dest_root)?;
+        let (_gate, _files) = self.lock_homes(&[source.clone(), dest.clone()])?;
+        if Self::head(&dest)?.is_some() {
+            return Err("目标 work 已有提交，不能 fork".to_string());
+        }
+        Self::sync_store(&source, &dest)?;
+        let dest_meta = Self::read_meta(&dest)?;
+        let dest_root_abs = PathBuf::from(&dest_meta.root);
+        Self::update_worktree(&dest, &dest_root_abs, &Tree::new(), &c.tree, false)?;
+        Self::set_head(&dest, Some(commit))?;
+        Ok(())
+    }
+
     fn commit_working(
         &self,
         home: &Path,

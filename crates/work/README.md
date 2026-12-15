@@ -53,4 +53,6 @@ solomni work sync [路径…]
   `.work/replay.json` 保存剩余提交与冲突树，上游与本分支头都不动；`work status` 显示进行中的冲突。
   人工解决后对冲突路径执行 `work add`（删除文件即解决为删除），再重新执行 `work push` 或 `work pull` 完成重放。
   冲突期间 `commit` / `sync` / `restore` / `import` 拒绝执行。
+- `snapshot` 拍当前工作树为不移动分支头的提交（消息锚点）；`fork_from` 把某个提交复制进新 work 并检出，
+  不设置上游，调用方再按“子分支 = 上游指向父分支”的规则绑定。
 - 本轮不提供 Git 后端；以后实现同一 `Backend` 契约即可替换。

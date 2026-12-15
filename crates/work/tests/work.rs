@@ -201,3 +201,40 @@ fn push_conflict_is_reported_without_touching_upstream() {
     assert_eq!(code, 0, "{err}");
     assert!(!out.contains("进行中的"), "{out}");
 }
+
+#[test]
+fn snapshot_does_not_move_head_and_fork_checks_it_out_in_a_new_work() {
+    let base = temp("snapshot");
+    let (home, root) = init(&base, "src");
+    fs::write(root.join("a.txt"), "v1").unwrap();
+    assert_eq!(io(&home, &["add", "a.txt"]).0, 0);
+    assert_eq!(io(&home, &["commit", "-m", "v1"]).0, 0);
+    let svc = WorkService::local();
+    let head_before = svc.info(&home).unwrap().head;
+    fs::write(root.join("a.txt"), "v2").unwrap();
+    let snap = svc
+        .snapshot(
+            &home,
+            &solomni_work::api::CommitRequest {
+                message: "anchor".to_string(),
+                author: "a".to_string(),
+                time: 99,
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        svc.info(&home).unwrap().head,
+        head_before,
+        "快照不移动分支头"
+    );
+    assert_eq!(fs::read_to_string(root.join("a.txt")).unwrap(), "v2");
+
+    let fork_home = base.join("fork-config").join(".work");
+    let fork_root = base.join("fork-root");
+    svc.fork_from(&home, &fork_home, &fork_root, snap.id)
+        .unwrap();
+    assert_eq!(fs::read_to_string(fork_root.join("a.txt")).unwrap(), "v2");
+    let info = svc.info(&fork_home).unwrap();
+    assert_eq!(info.head, Some(snap.id));
+    assert!(svc.log(&fork_home, 10, None).unwrap().total >= 2);
+}
