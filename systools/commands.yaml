@@ -1337,8 +1337,11 @@ commands:
       type: array
       required: true
       desc: 要暂存的路径数组（相对共享区、/ 分隔）
-  visibility: internal
-  cli: []
+  visibility: user
+  cli:
+  - session
+  - work
+  - add
 - name: work_commit
   brief: 同 git commit：把**暂存区**相对会话分支头的差异记成**你的会话分支**上的一条提交，共享区与主线都不变。
   desc: |
@@ -1357,8 +1360,11 @@ commands:
       required: true
       non_empty: true
       desc: 提交说明（一句话说清这次改了什么）
-  visibility: internal
-  cli: []
+  visibility: user
+  cli:
+  - session
+  - work
+  - commit
 - name: work_push
   brief: 同 git push：把会话分支的提交逐条 rebase 到当前 main，再快进 main 与会话分支；不产生合并提交，旧分支提交仍保留。
   desc: |
@@ -1380,8 +1386,11 @@ commands:
     accept_main_loss:
       type: array
       desc: 明确接受主线内容丢失的冲突路径（正常应为空；用于人工确认过的特殊解决；仍含冲突标记的文件即使列出也会被拒）
-  visibility: internal
-  cli: []
+  visibility: user
+  cli:
+  - session
+  - work
+  - push
 - name: work_ignore
   brief: 读写本次工作的**过滤名单** \`.workignore\`（放在版本库目录里，不进共享区，也不会被提交）：
   desc: |
@@ -1405,8 +1414,11 @@ commands:
     patterns:
       type: array
       desc: 要追加或删掉的规则行（op=add / remove 时必填；一行一条，语法同 .gitignore）
-  visibility: internal
-  cli: []
+  visibility: user
+  cli:
+  - session
+  - work
+  - ignore
 - name: work_status
   brief: 同 git status：会话工作副本相对「沙箱 / 暂存区 / 会话分支头 / main 头」的四参照状态。
   desc: |

@@ -7,8 +7,9 @@ use super::*;
 use crate::kernel::api::clock;
 use crate::units::business::catalog::secrets::api::SecretOwner;
 use crate::units::business::versions::api::{
-    DiffRequest, DiffScope, render_diff, render_log, render_pull, render_restore, render_show,
-    render_show_file, render_status, render_sync, str_list,
+    DiffRequest, DiffScope, render_add, render_commit, render_diff, render_ignore, render_log,
+    render_pull, render_push, render_restore, render_show, render_show_file, render_status,
+    render_sync, str_list,
 };
 use crate::units::pure::registry_model::api::AgentMeta;
 
@@ -512,6 +513,44 @@ impl Handle {
                 let r = self.call(move |core| core.work_restore(&sid, agent.as_deref(), &paths))?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_restore(&r), "restore": r
+                })))
+            }
+            "work_add" => {
+                let sid = version_sid(args)?;
+                let agent = str_arg_opt(args, "agent");
+                let paths = str_list(args, "paths")?;
+                let r = self.call(move |core| core.work_add(&sid, agent.as_deref(), &paths))?;
+                Ok(CommandResult::Done(serde_json::json!({
+                    "ok": true, "output": render_add(&r)
+                })))
+            }
+            "work_commit" => {
+                let sid = version_sid(args)?;
+                let agent = str_arg_opt(args, "agent");
+                let message = str_arg_opt(args, "message").unwrap_or_default();
+                let r = self
+                    .call(move |core| core.work_commit_staged(&sid, agent.as_deref(), &message))?;
+                Ok(CommandResult::Done(serde_json::json!({
+                    "ok": true, "output": render_commit(&r)
+                })))
+            }
+            "work_push" => {
+                let sid = version_sid(args)?;
+                let agent = str_arg_opt(args, "agent");
+                let accept = str_list(args, "accept_main_loss")?;
+                let r =
+                    self.call(move |core| core.work_push_branch(&sid, agent.as_deref(), &accept))?;
+                Ok(CommandResult::Done(serde_json::json!({
+                    "ok": true, "output": render_push(&r)
+                })))
+            }
+            "work_ignore" => {
+                let sid = version_sid(args)?;
+                let op = str_arg_opt(args, "op").unwrap_or_else(|| "list".to_string());
+                let patterns = str_list(args, "patterns")?;
+                let r = self.call(move |core| core.work_ignore(&sid, &op, &patterns))?;
+                Ok(CommandResult::Done(serde_json::json!({
+                    "ok": true, "output": render_ignore(&r)
                 })))
             }
             // 隐秘字段：值只进去、永不回显；不放模块工具面（agent 不需要写值）。

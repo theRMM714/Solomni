@@ -909,6 +909,48 @@ impl Core {
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
+    pub fn work_add(
+        &mut self,
+        sid: &str,
+        agent: Option<&str>,
+        paths: &[String],
+    ) -> Result<crate::units::business::versions::api::AddReport, String> {
+        self.work.work_add(&self.turn, sid, agent, paths)
+    }
+
+    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
+    pub fn work_commit_staged(
+        &mut self,
+        sid: &str,
+        agent: Option<&str>,
+        message: &str,
+    ) -> Result<crate::units::business::versions::api::CommitReport, String> {
+        self.work
+            .work_commit_staged(&self.turn, sid, agent, message)
+    }
+
+    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
+    pub fn work_push_branch(
+        &mut self,
+        sid: &str,
+        agent: Option<&str>,
+        accept_main_loss: &[String],
+    ) -> Result<crate::units::business::versions::api::PushReport, String> {
+        self.work
+            .work_push_branch(&self.turn, sid, agent, accept_main_loss)
+    }
+
+    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
+    pub fn work_ignore(
+        &mut self,
+        sid: &str,
+        op: &str,
+        patterns: &[String],
+    ) -> Result<crate::units::business::versions::api::IgnoreReport, String> {
+        self.work.work_ignore(&self.turn, sid, op, patterns)
+    }
+
+    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn work_pull(
         &self,
         sid: &str,
