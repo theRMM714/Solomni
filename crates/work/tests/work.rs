@@ -2,10 +2,11 @@
 //! 管：本地后端 + 独立 CLI 的端到端路径（真实文件系统临时目录）；不启动产品。
 //! 不管：产品工作区/会话集成（产品侧测试）。
 
-use solomni_work::WorkService;
 use solomni_work::cli::execute;
+use solomni_work::{LocalBackend, WorkService};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 fn temp(prefix: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
@@ -237,4 +238,20 @@ fn snapshot_does_not_move_head_and_fork_checks_it_out_in_a_new_work() {
     let info = svc.info(&fork_home).unwrap();
     assert_eq!(info.head, Some(snap.id));
     assert!(svc.log(&fork_home, 10, None).unwrap().total >= 2);
+}
+
+#[test]
+fn local_backend_can_keep_root_registry_inside_a_caller_directory() {
+    let base = temp("state-root");
+    let state = base.join("state");
+    let svc = WorkService::with_backend(Arc::new(LocalBackend::with_state_root(state.clone())));
+    let root = base.join("root");
+    let home = base.join("config").join(".work");
+    fs::create_dir_all(&root).unwrap();
+    svc.init(&home, &root).unwrap();
+    let claim = state.join("roots");
+    assert!(claim.is_dir());
+    assert_eq!(fs::read_dir(claim).unwrap().count(), 1);
+    // 后续打开仍只经这个登记目录通过。
+    assert!(svc.info(&home).is_ok());
 }
