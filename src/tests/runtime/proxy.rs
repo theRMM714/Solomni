@@ -506,6 +506,35 @@ pub(crate) fn proxy_seat_can_accept_but_cannot_write_or_publish() {
         text
     );
 }
+/// 目的：代理席装了只读版本组的 WorkHandler 后，ProxyHandler 仍要注入——catalog_agents 经成员循环
+///   真执行成功，不因 handlers 非空被漏装而退成「未知工具」（回归：inject_proxy_handler 的已装判据）。
+#[test]
+pub(crate) fn proxy_tools_still_dispatch_with_version_read_handler_present() {
+    use crate::units::business::turn::turn::api::Output;
+    let (handle, faces) = super::super::ops_with(
+        vec![],
+        vec![
+            r#"{"type":"tool","name":"catalog_agents","args":{"scope":"all"}}"#,
+            "好",
+        ],
+    );
+    let sid = handle
+        .call(|core| core.create_proxy("w-proxy-dispatch", 7))
+        .expect("建代理会话");
+    faces.turn.say(&sid, "开始", Output::Final).expect("跑一轮");
+    let (_meta, events) = faces.history.open(&sid).expect("打开代理会话");
+    let text = serde_json::to_string(&events).expect("转录");
+    assert!(
+        !text.contains("未知工具：catalog_agents"),
+        "catalog_agents 不该退成未知工具（ProxyHandler 漏装）：{}",
+        text
+    );
+    assert!(
+        text.contains("\"name\":\"catalog_agents\",\"ok\":true"),
+        "catalog_agents 该真的执行成功：{}",
+        text
+    );
+}
 /// 目的：子会话停下 → 通知代理（只写一条通知行，**不转发子会话转录**）。
 #[test]
 pub(crate) fn a_finished_child_notifies_the_proxy_without_dumping_its_transcript() {
