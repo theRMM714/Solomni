@@ -280,6 +280,23 @@ fn cmd_status(service: &WorkService, home: &Path) -> Result<Rendered, (i32, Stri
         st.ahead,
         st.behind
     ));
+    if let Some(replay) = &st.replay {
+        text.push_str(&format!(
+            "进行中的 {} 冲突：剩 {} 条提交；冲突路径：{}；已 add：{}\n",
+            replay.direction,
+            replay.remaining,
+            if replay.conflicts.is_empty() {
+                "无".to_string()
+            } else {
+                replay.conflicts.join("、")
+            },
+            if replay.resolved.is_empty() {
+                "无".to_string()
+            } else {
+                replay.resolved.join("、")
+            }
+        ));
+    }
     text.push_str(&format!("暂存改动（{}）：\n", st.staged.len()));
     for c in &st.staged {
         text.push_str(&format!(
@@ -678,8 +695,8 @@ pub fn help_text() -> String {
         "  status                          本分支 / 暂存 / 工作树 / 上游状态",
         "  add <路径…>                     暂存文件或目录（不存在的受管路径 = 暂存删除）",
         "  commit -m <说明>                提交暂存区；--author 指定作者",
-        "  push                            把本分支本地提交重放到上游并更新上游",
-        "  pull                            把上游变化合并进本分支（保留本地提交）",
+        "  push                            把本分支本地提交重放到上游并更新上游；冲突时暂停，解决并 add 后重试",
+        "  pull                            把上游变化合并进本分支（保留本地提交）；冲突暂停同 push",
         "  log [--limit N] [--before ID]   提交历史",
         "  show <提交号> [路径]            提交详情或文件预览",
         "  diff [working|staged|branch|commit] [--commit ID] [路径…]",

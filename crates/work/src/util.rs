@@ -303,6 +303,29 @@ pub fn remove_under(root: &Path, rel: &str) -> Result<(), String> {
     }
 }
 
+/// 目的：把一份字节写到工作根下（安全、原子替换）；冲突标记与二进制冲突文件用。
+pub fn write_bytes_under(root: &Path, rel: &str, bytes: &[u8]) -> Result<(), String> {
+    let dest = safe_under(root, rel)?;
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("建父目录失败：{}", e))?;
+    }
+    let tmp = dest.with_file_name(format!(
+        ".{}.tmp-{}-{}",
+        dest.file_name().and_then(|s| s.to_str()).unwrap_or("work"),
+        std::process::id(),
+        nanos()
+    ));
+    fs::write(&tmp, bytes).map_err(|e| format!("写冲突文件失败：{}", e))?;
+    if dest.exists() {
+        let _ = fs::remove_file(&dest);
+    }
+    fs::rename(&tmp, &dest).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("落冲突文件失败：{}", e)
+    })?;
+    Ok(())
+}
+
 /// 目的：把对象库内容读成字节（小文本预览 / diff 用）。
 pub fn read_object(objects: &Path, hash: &str) -> Result<Vec<u8>, String> {
     fs::read(objects.join(hash)).map_err(|e| format!("读对象 {} 失败：{}", hash, e))
