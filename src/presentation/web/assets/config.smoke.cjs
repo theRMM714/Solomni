@@ -450,7 +450,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check("config: 保存失败显示后端 error 原文",
     msg && String(msg.textContent).indexOf("保存失败：该会话正在生成中：先「停止」或等它结束，再改配置") >= 0, msg && msg.textContent);
   check("config: 失败后保存按钮可再点", save.disabled === false);
-  const editCall = calls.find((c) => /\/api\/actions\/edit_session$/.test(c.url));
+  const editCall = calls.find((c) => /\/api\/commands\/edit_session$/.test(c.url));
   const sent = JSON.parse(editCall.body);
   check("config: 提交体形状 {session_id,agents,sandbox,permission,shared}",
     JSON.stringify(Object.keys(sent).sort()) === JSON.stringify(["agents", "permission", "sandbox", "session_id", "shared"])
@@ -470,7 +470,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   pinSelects[0]._h.change[0]();
   findButton(modal, "保存").onclick();
   await sleep(60);
-  const sent2 = JSON.parse(calls.filter((c) => /\/api\/actions\/edit_session$/.test(c.url)).pop().body);
+  const sent2 = JSON.parse(calls.filter((c) => /\/api\/commands\/edit_session$/.test(c.url)).pop().body);
   check("config: 取消定版后不从 pins 提交空串",
     !("python" in sent2.sandbox.pins) && sent2.sandbox.pins.ruby === "3.2", JSON.stringify(sent2.sandbox.pins));
 
@@ -479,7 +479,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check("config: 上下文区渲染约定文档名单", !!chipBox
     && allText(chipBox).indexOf("CLAUDE.md") >= 0 && allText(chipBox).indexOf("+ 加一份") >= 0,
     allText(modal).slice(0, 200));
-  const docsCall = () => calls.filter((c) => /\/api\/actions\/set_context_docs$/.test(c.url)).pop();
+  const docsCall = () => calls.filter((c) => /\/api\/commands\/set_context_docs$/.test(c.url)).pop();
   findByClass(modal, "chip-add-input")[0].value = "docs/STYLE.md";
   findByClass(modal, "chip-add")[0].onclick();
   await sleep(60);
@@ -514,7 +514,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check("config: 切到本机后不再渲染别人的参数", !sandboxSelect(reg.get("#modal-root")));
   findButton(reg.get("#modal-root"), "保存").onclick();
   await sleep(60);
-  const sent3 = JSON.parse(calls.filter((c) => /\/api\/actions\/edit_session$/.test(c.url)).pop().body);
+  const sent3 = JSON.parse(calls.filter((c) => /\/api\/commands\/edit_session$/.test(c.url)).pop().body);
   check("config: 本机档提交策略 host（参数空）",
     sent3.sandbox && sent3.sandbox.policy === "host" && !Object.keys(sent3.sandbox.params || {}).length,
     JSON.stringify(sent3.sandbox));
@@ -548,7 +548,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(80);
   const msg2 = findByClass(reg.get("#modal-root"), "modal-msg")[0];
   check("config(raw): 保存成功后如实提示", msg2 && String(msg2.textContent).indexOf("已保存") >= 0, msg2 && msg2.textContent);
-  const sentRaw = JSON.parse(calls.filter((c) => /\/api\/actions\/edit_session$/.test(c.url)).pop().body);
+  const sentRaw = JSON.parse(calls.filter((c) => /\/api\/commands\/edit_session$/.test(c.url)).pop().body);
   check("config(raw): 名字改动随提交送出", sentRaw.agents.map((a) => a.name).join(",") === "x,y", JSON.stringify(sentRaw.agents));
   check("config(raw): 无模型以空串送出", sentRaw.agents[0].model === "" && sentRaw.agents[1].model === "m2", JSON.stringify(sentRaw.agents));
 
@@ -614,11 +614,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   guestNameInp.value = 'guest-not-ready';
   const addErr = addTempAgentWithModule(wizGuestRoot);
   check('wizard: 能通过加号新建临时 agent 并选模块', !addErr, addErr);
-  const createsBefore = calls.filter((c) => /\/api\/actions\/create_session$/.test(c.url)).length;
+  const createsBefore = calls.filter((c) => /\/api\/commands\/create_session$/.test(c.url)).length;
   findButton(wizGuestRoot, '创建并开始').onclick();
   await sleep(30);
   check('wizard: 未装齐时创建被本地拦住（不发请求）',
-    calls.filter((c) => /\/api\/actions\/create_session$/.test(c.url)).length === createsBefore);
+    calls.filter((c) => /\/api\/commands\/create_session$/.test(c.url)).length === createsBefore);
   const guestBlockMsg = findByClass(reg.get('#modal-root'), 'modal-msg')[0];
   check('wizard: 拦住时说明缺哪几条',
     !!guestBlockMsg && String(guestBlockMsg.textContent).indexOf('还没装齐') >= 0
@@ -703,11 +703,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const noneName = walk(noneRoot, []).find((n) => n.tag === 'input' && String(n.placeholder).indexOf('会话名') >= 0);
   noneName.value = 'none-check';
   addTempAgentWithModule(noneRoot);
-  const createsBeforeNone = calls.filter((c) => /\/api\/actions\/create_session$/.test(c.url)).length;
+  const createsBeforeNone = calls.filter((c) => /\/api\/commands\/create_session$/.test(c.url)).length;
   findButton(noneRoot, '创建并开始').onclick();
   await sleep(30);
   check('none: 创建前要显式确认风险',
-    calls.filter((c) => /\/api\/actions\/create_session$/.test(c.url)).length === createsBeforeNone
+    calls.filter((c) => /\/api\/commands\/create_session$/.test(c.url)).length === createsBeforeNone
     && allText(reg.get('#modal-root')).indexOf('无沙箱确认') >= 0);
   const go = findButton(reg.get('#modal-root'), '我已了解风险，继续创建');
   check('none: 确认按钮在场', !!go && typeof go.onclick === 'function');
@@ -786,7 +786,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('workspace-wizard: 有名字时创建可点', !!wsCreateBtn && wsCreateBtn.disabled !== true, wsCreateBtn && wsCreateBtn.title);
   wsCreateBtn.onclick();
   await sleep(120);
-  const wsCall = calls.filter((c) => /\/api\/actions\/create_workspace$/.test(c.url)).pop();
+  const wsCall = calls.filter((c) => /\/api\/commands\/create_workspace$/.test(c.url)).pop();
   let wsSent = {};
   try { wsSent = JSON.parse(wsCall.body); } catch (e) { wsSent = {}; }
   check('workspace-wizard: 提交体带屏幕上的名字，不再带工作区策略',
