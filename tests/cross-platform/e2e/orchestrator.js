@@ -402,7 +402,7 @@ function oneShotJsonIsPipeable() {
   const driveRecord = path.join(FIXTURE, "data", "state", "view-drive.json");
   fs.rmSync(driveRecord, { force: true });
   const ledgerBefore = fenceLedgerCount();
-  const r = spawnSync(BIN, ["--root", FIXTURE, "--json", "modules"], {
+  const r = spawnSync(BIN, ["--root", FIXTURE, "--json", "module", "list"], {
     cwd: PRODUCT_ROOT,
     encoding: "utf8",
     timeout: 120000,
@@ -469,7 +469,7 @@ function unauthorizedRootMakesTheFencedPolicyUnavailable() {
   try {
     // 进会话的命令不再被启动门拦；它在创建会话时按策略能力拒绝本机围栏，并说清缺什么、怎么补。
     // 用 proxy：它不要求先登记 agent，创建路径同样过 machine_refusal；错误按 --json 的出口在 stdout。
-    const r = spawnSync(BIN, ["--root", FIXTURE, "--sandbox", "host", "--json", "proxy"], {
+    const r = spawnSync(BIN, ["--root", FIXTURE, "--sandbox", "host", "--json", "session", "create", "--mode", "proxy"], {
       cwd: PRODUCT_ROOT,
       encoding: "utf8",
       timeout: 120000,
@@ -494,7 +494,7 @@ function unauthorizedRootMakesTheFencedPolicyUnavailable() {
       }
     }
     // 同一个未授权根上的转录相命令照常：退出 0，stdout 只有 JSON。
-    const q = spawnSync(BIN, ["--root", FIXTURE, "--json", "modules"], {
+    const q = spawnSync(BIN, ["--root", FIXTURE, "--json", "module", "list"], {
       cwd: PRODUCT_ROOT,
       encoding: "utf8",
       timeout: 120000,
