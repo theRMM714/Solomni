@@ -7,7 +7,7 @@
 ## 管什么 / 不管什么
 
 - 管：**共享区版本化**——内容寻址的提交记录、主线与会话分支、推送时的文件级三方合并与冲突手解、消息锚点与 fork、过滤名单的维护；提交记录与内容对象只增不删。
-- 管：**版本工具**的处理器与回执（双 face：用户经动作面、agent 经策略发放，同一份用例与回执）：写版本组 `work_add` / `work_commit` / `work_push` / `work_ignore` / `work_pull` / `work_sync` / `work_restore`（需 `shared-write`），只读版本组 `work_status` / `work_log` / `work_show` / `work_diff`（任何版本化席恒发，含代理）；`WorkHandler` 认领全部 `work_*`，回执文本由 `src/units/business/versions/domain/work_tools.rs` 渲染；`work_handlers` 按工具面发放的名单现取执行者。人的入口经 `work` 单元解析会话上下文（`versioned_work_root` + 名单首个 agent），写动作在整棵工作树生成中拒绝。
+- 管：**版本工具**的处理器与回执（双 face：用户经命令面、agent 经策略发放，同一份用例与回执）：写版本组 `work_add` / `work_commit` / `work_push` / `work_ignore` / `work_pull` / `work_sync` / `work_restore`（需 `shared-write`），只读版本组 `work_status` / `work_log` / `work_show` / `work_diff`（任何版本化席恒发，含代理）；`WorkHandler` 认领全部 `work_*`，回执文本由 `src/units/business/versions/domain/work_tools.rs` 渲染；`work_handlers` 按工具面发放的名单现取执行者。人的入口经 `work` 单元解析会话上下文（`versioned_work_root` + 名单首个 agent），写动作在整棵工作树生成中拒绝。
 - 管：**回合边界的版本动作**——只有 `SharedDriver`（共享工作树：工具写入与工具批次后调 `work_auto_commit` 直接记入主线）；独立工作树没有回合驱动，提交由 agent 显式 `work_add` / `work_commit`；写门禁、过期读取与约定文档判定不在本单元，见 [`context`](../context/README.md)。
 - 管：**独立工作树的工具面 `versioned`**（`src/units/business/versions/service/policies.rs`）：能力位 `versions`、共享区只读、围栏需求 `required=true`（只能配带围栏的执行环境）；恒发 `work_clone`（内置快照工具，处理器在 `tools` 单元）与只读版本组（`VERSION_READ_TOOLS`），带 `shared-write` 能力组时整组追加写版本组（`SHARED_TOOLS`）并给出执行者。会话按 `SessionMeta.worktree` 取它，工作区不保存策略。
 - 管：**共享工作树的工具面 `plain`**（`src/units/business/versions/service/policies.rs`）：能力位为空、共享区可写、不发 `work_*`；工具写入与工具批次后由 `SharedDriver` 自动提交 main。会话按 `SessionMeta.worktree` 取它；同一工作区可混合两类会话。

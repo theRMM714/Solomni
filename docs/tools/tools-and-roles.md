@@ -28,7 +28,7 @@ tools:
 
 - **动作表只说"这个工具长什么样"**：没有 `capability` / `publish` / `callers` / `effect` / `reach` / `scope`。一张表同时回答"谁能调"在来源变多以后必然漂（同一动作既给人、又给会话内若干来源），所以谁能拿到归**来源**，授权归**权限端口**。
 - **没有工具卡**：权限侧不产生裁决卡，也没有逐次「允许 / 拒绝 / 本轮放行」的确认链路；需要人定夺的是核心各关卡（建会话、验收、定版）与工具层的围栏裁决（授不上必要落点时问一次，见本文件「授权面」）。
-- **人的命令面单独声明**：`src/units/business/tools/domain/systool.rs` 的 `HUMAN_ACTIONS` 列出人经呈现层能用的动作（`is_human_action`），它是呈现层的口径、不是授权；不在其中的动作被人调用会如实拒绝（「这个动作只在会话里用」）。
+- **唯一命令目录**：`systools/commands.yaml` 统一声明产品命令、动作、内置工具与编排命令；`tool: true` 的条目投影工具总表，CLI 路径在 `cli` 字段里，模块工具与常驻服务操作动态并入同一目录。人、Web、TUI 与 Agent 不再各持一份名单；Agent 可用性由 `settings.yaml` 的 `open_commands`（缺省全部关闭）决定，不再按调用者身份拒绝。
 - **共享区写权不再是逐工具标记**：谁能发布 `work_*` 由工作台策略的 `plan` 决定——`versioned` 策略恒发 `work_clone`（任何有工作区的独立工作树席都给，不需 `shared-write`——它只往私有沙箱拷快照、不发布），并在 agent 的能力组含 `shared-write` 时整组追加那四个 `work_*`（`work_add` / `work_commit` / `work_push` / `work_ignore`，`workbench::api::SHARED_TOOLS`）；`plain` 策略一个都不发（共享工作树直接写共享区，不需要副本），由 `SharedDriver` 在工具写入/批次后自动提交 main。来源只转交这份名单，运行期不判能力组。
 - **列目录是"核实"的前提**：`read` 只读文件、`grep` 按模式找行，**没有 `list` 就确认不了"资料齐不齐"**；`read` 遇到目录会如实引导到 `list`。
 - **`grep` 的默认过滤是检索面口径**：目录递归时按 `.gitignore` + 版本库目录里的 `.workignore`、点号开头的隐藏文件、二进制（前 8 KiB 含 NUL）剪枝，不跟符号链接；`hidden` / `no_ignore` 是逃生口，显式给单个文件路径时不过滤。过滤名单只有一份，与「哪些文件算工作区内容」共用，维护入口是 `work_ignore`（见 [workspace](../workspace/README.md)）。
@@ -132,30 +132,18 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 - **拒绝也说得清上下文**：越权（`note_unauthorized`）与未知工具（`check_call`）的回执写明当时在哪个段 / 参与者、这一回合的面里实际有哪些 id（`src/units/business/agentloop/engine/tools.rs`），模型据此换来源或改口，不必反复试同一个名字。
 - CLI 入口：`explain <会话> [--agent <名>] [--loop <段>] [--role <参与者>]` 打印可读行文（头行 → 来源 → 逐 id 判定与理由 → 孤儿 → 文本点名了面外的工具），`--json` 打原始报告。
 
-## 四、动作与分发（一张表，两条执行路径）
+## 四、命令契约与分发（一份目录，多条适配器）
 
-- **动作表是参数契约的唯一真相**：每条动作声明参数契约，校验按声明做——这一步只有一套规则，不随调用方变；**谁能调用**不在表里（人的命令面见 §一 的 `HUMAN_ACTIONS`，会话内由来源合成的面）。**执行**有两条实现，各在自己的单元里：呈现侧（人）走 `runtime` 的 `CommandOps::execute`（`src/units/business/runtime/service/action.rs`，校验 → 只服务人的命令面 → 执行 → 审计四步在一处），模型代理侧走 `ProxyTools::call`（`src/units/business/proxy/service/proxy.rs`，同样是查表 → 校验 → 交宿主，另有幂等账）。两条路径共用同一张表与同一份参数契约，但**不共用同一段执行代码**——把它们写成一处需要呈现层与模型回环互相依赖，会成环。
-
-- **两个适配器**：模型侧（`ToolHandler`，按名字认领）与呈现侧（`POST /api/commands/{id}`、`GET /api/commands` 动作目录）都只负责造一次 `CommandCall`（动作 id + 参数 + 调用者身份）并各按自己的媒介呈现结果——模型侧拿文本回执，呈现侧拿结构化结果。**同一份声明，两种呈现。**
-- **读取与视图不进动作表**：会话列表 / 配置 / 文件清单 / 历史是读接口，事实仍只有**事件台**一条来路。
-- **人经呈现层调用**（`caller = user`）与**模型经工具调用**（`caller = 角色 id`）用同一份参数声明；人的入口只认 `HUMAN_ACTIONS`；审计各自入账（呈现侧进运行日志，模型侧进可回放的转录工具行）。适配器不各自校验。
-- **登记处动作只在人的命令面**：供应商 / 密钥 / 模型 / agent / 设置的写面（`upsert_provider` / `remove_provider` / `discover_models` / `upsert_model` / `remove_model` / `set_core_model` / `probe_model_tools` / `probe_request_shape` / `upsert_agent` / `remove_agent` / `set_settings`）都在 `HUMAN_ACTIONS` 里、不被任何来源交出——产品级资源默认不开放给会话；`api_key` 只进登记处，不进动作目录、不进审计。读（`GET /api/settings`、`/api/state`）仍是独立读接口。
-- 版本工具全部**双 face**：用户经动作面（`POST /api/commands/{id}` / `solomni tool <id>`），agent 经策略发放——同一份声明（`systools/commands.yaml`）、同一份用例与回执；共享工作树会话没有独立工作树的版本入口，这些动作如实拒绝。
-- **guest 只读诊断动作也只给 user**：`guest_diagnose`（`session_id` 必填非空）——诊断虚拟机档会话的 guest：进程表（pid / ppid / 状态 / CPU / 内存 / 运行时长 / 命令与参数）、CPU 汇总、内存、负载、挂载与内核 / 核数；只读、不写 guest 文件（沿用既有 fenced 执行的临时策略文件，helper 读取后即删）、不改会话状态，不是 agent 工具、不进任何工具面（`systools/commands.yaml`）。它在 guest 内走 helper 的只读诊断模式（不套 per-agent 围栏），宿主侧只用已持有的 QGA 通道、不新增外部端口（`src/units/business/vm/service.rs` 的 `guest_diagnose`）。
-- **请求记录动作也只给 user**：`prompt_history`（可选 `seq`，省略 = 列表）——读最近真实发给供应商的请求结构（装配结果；对话历史折成 `{{session_history}}`，不保存正文）；只读、不改会话状态、不进任何工具面。设置项 `prompt_history` 控制保留条数（0 = 关闭并清空）。
-- **工具面解释动作也只给 user**：`explain_tools`（`session_id` 必填非空，`agent` / `loop` / `role` 可选）——按会话 meta 重算这一席的工具面并回结构化报告（来源归属 / 声明面与放行面 / 授权判定与理由 / 孤儿 id）；只读、不改会话状态、不进任何工具面、不替模型决定该用什么工具。
-- **常驻服务的生命周期动作也只给 user**：`control_resident`（`start` / `stop` / `enable` / `disable`，参数 `module` / `name` / `action` / `lease`）——agent 用已启动的实例，不负责拉起；服务清单是独立只读视图（`ResidentOps::services`，CLI `resident`）。会话删除时按租约回收该会话拉起的实例。
-- **已启动常驻服务的操作也走模块动作**：id = `module.<模块id>.<服务名>.<操作名>`（静态模块工具优先，其次常驻服务操作）。
-  - 人可直接调（`ResidentOps::call`）。
-  - agent 侧：已就绪服务的操作以 `<服务名>.<操作名>` 进成员工具面（原生声明与信封清单都列）；原生声明的线上名把点换成下划线并带模块前缀。
-  - 参数契约用**服务给的原样**：JSON Schema 原样进原生声明，渲染成参数说明进信封清单；与静态模块工具的参数合并进同一个「模块工具参数」段，标题只出现一次。
-  - 核心**不预校验**服务参数——服务是权威，错了由它如实回绝。
-  - 调用经 `ResidentOps::call` 转给常驻服务；**未启动的服务不出现**（操作是跑起来才发现的）。
-  - 就绪服务的操作同样进**动作目录**（`GET /api/commands` 对 user 可见），Web / CLI 的动作面板因此不必另建一份清单。
-- **模块配置的设置只给 user**：`set_module_config` / `reset_module_config`（`module` + `values` / `secrets` / `clear`）按字段分流：非秘密值落模块私有区 `config.json`，秘密字段值落 `data/.home/` 的 `secrets.vault`；秘密值不进转录 / 日志 / 命令行，永不回显。审计只记动作 id 与成败，不记值。
-- **隐秘字段也可以单独设置**：`set_secret` / `clear_secret`（`module` + `name`，值 `value`）——同样只落加密 `secrets.vault`、只注入该模块进程。
-- **vault 状态 / 初始化 / 解锁只给 user**：`secrets_status`、`init_secrets`（无平台密钥库时用恢复口令首次创建）、`unlock_secrets`、`set_secret_recovery` / `clear_secret_recovery`；Locked 时所有涉密动作先失败并如实报原因，不回落明文。
-- **模块工具也是动作**（动态动作，来自清单）：id = `module.<模块id>.<工具名>`。人可直接跑（无会话，围栏按模块目录 + 可选工作目录派生）；会话里由成员循环执行（同一份 `module.yaml` 声明、同一个 `ToolExec::run_module`）。两条路径的审计记录同一处格式化（`action_audit`），只是各自进自己的账本：呈现层进运行日志，模型侧进**转录工具行**（可回放）。**缺运行包 = 不执行**：两条路径读同一把尺子（`runtime_report.missing`），目录里如实标不可用，不静默降级。
+- **唯一命令目录是参数契约的唯一真相**：`systools/commands.yaml` 声明产品命令、动作、内置工具与编排命令；`tool: true` 的条目投影 `ToolBook`，`cli` 路径投影 CLI，脚本与交互流按资源分组解析。模块工具与常驻服务操作动态并入同一目录，不另建第二套清单。
+- **执行一处**：`CommandOps::execute`（`src/units/business/runtime/service/action.rs`）完成参数校验 → 分发 → 审计；不再按 `Caller` 身份拒绝，也不存在 `HUMAN_ACTIONS` 名单或 `human` 参数标记。
+- **多个适配器**：CLI/TUI 把词表解析成 `CommandCall`；Web 用 `GET /api/commands` 与 `POST /api/commands/{id}`；Agent 工具循环按开放命令集合投影工具面，经 `CommandHandler` 在核心线程执行同一个 `CommandCall`。
+- **开放配置**：`settings.yaml` 的 `open_commands` 接受精确 id、前缀 `*` 或全量 `*`；缺省/空数组 = 全部关闭。登记处、密钥、版本与系统维护等动作默认不开放给 Agent，显式配置后才进入工具面；`api_key` 不进目录、不进审计。
+- **结果形态**：`CommandResult` 保留 `Done(payload)` / `Advanced(事件头)` / `Replayed(events)`；审计分账（呈现侧进运行日志，模型侧进可回放转录工具行）。
+- **登记处与密钥动作**：`upsert_provider` / `remove_provider` / `discover_models` / `upsert_model` / `remove_model` / `set_core_model` / `probe_model_tools` / `probe_request_shape` / `upsert_agent` / `remove_agent` / `set_settings` 等与设置类动作在统一命令目录里，默认不开放给 Agent；`api_key` 只进登记处。
+- **版本工具**：用户经 `session work <动作>`（`work_add` / `work_commit` / `work_push` / `work_ignore` / `work_status` / `work_log` / `work_show` / `work_diff` / `work_pull` / `work_sync` / `work_restore`），Agent 按开放配置与工作台策略发放；共享工作树会话没有独立工作树的版本入口，这些动作如实拒绝。
+- **guest 诊断 / 请求记录 / 工具面解释 / 常驻服务控制 / 模块配置 / 隐秘字段**：都是同一目录里的命令；默认不开放给 Agent，显式开放后与人的语义相同。`guest_diagnose` 只读诊断虚拟机档 guest；`prompt_history` 读最近真实请求结构；`explain_tools` 重算工具面报告；`control_resident` 管理常驻服务生命周期。
+- **模块工具与常驻服务操作**：静态模块工具与已就绪服务操作进入同一目录（id = `module.<模块id>.<工具名>` / `module.<模块id>.<服务>.<操作>`）；人经 `solomni tool run <id>` 或 Web 命令接口调用，Agent 经开放配置与工具面调用，共用 `ToolExec` 与围栏。
+- **读取与视图**：会话列表 / 配置 / 文件清单 / 历史仍是读接口，事实只有事件台一条来路；命令目录只承载行为契约。
 
 ## 五、执行类系统工具：shell
 
@@ -295,13 +283,13 @@ prompts/
 - 冲突按文件级三方比较判定，**整次暂停并逐条点名**，不做自动合并；`work_push` 逐提交重放时冲突：main 与会话分支都不动，工作副本写冲突标记（main / base / session），`.clone/.conflicts/<session>/` 保存 base / main / mine 原始副本。执行席把最终结果写进工作副本、只对冲突路径用 `work_add` 暂存，再 `work_push` 继续；续推校验不丢主线相对 base 的改动（确需放弃走显式 `accept_main_loss`）。通过校验后直接快进主线。解决期间 main 再前进时只看冲突文件：冲突文件未被主线改动就携带已暂存的手解从新主线头自动重放整条分支链（更早的提交与新主线冲突时照常暂停，手解按原始提交号携带到重放到达）；冲突文件被主线改动才作废手解，回执点名主线改动路径与受影响的冲突文件并提示重新推送。
 - 文本、图片、视频与其它二进制都按字节处理；提交详情与文件预览给 hash、大小与扩展名媒体类型提示，文本预览最多 16 KiB；单文件超过 64 MiB 时提交 / 上传明确拒绝。
 - 用户投喂是同一条提交路径里的**权威提交**（作者 = user）。
-- 用户在 Web 会话状态栏看提交历史、提交详情与文本预览（走动作面 `work_log` / `work_show`），终端里 `solomni tool work_log --session_id <sid>` 同一条路；旧的共享区回滚入口已移除，历史回退由消息 fork 取代。
+- 用户在 Web 会话状态栏看提交历史、提交详情与文本预览（走动作面 `work_log` / `work_show`），终端里 `solomni session work log --session_id <sid>` 同一条路；旧的共享区回滚入口已移除，历史回退由消息 fork 取代。
 
 - 执行类系统工具 `shell` 属读面、对所有参与者发放：授予固定（私有沙箱 rw、模块目录与基础 / 项目工具链 ro，网络按会话档位）；Windows 上按"会话租约 + agent"派生容器身份（与模块工具同一口径），可达范围由 ACE 与模块数据能力表达。
 - 工具面**一份声明、两面判**：声明面按会话恒定（进请求体的声明槽与恒定工具块），放行面按段与参与者随席变（执行校验与回执读它）；越权与跨席调用都如实拒绝并落工具行，回执写明当前段 / 参与者位与这一刻能调的 id；悬空引用由装配期 `loop_check::problems()` 挡下。
 - 核心操作与执行席回报都从**工具参数**取载荷。
 - 代理会话复用**通用成员循环**（没有「代理专用」分支）；工具动作经队列桥回核心线程执行。
-- 呈现面：Web 建工作向导含代理形态，会话状态栏显示上下文用量与共享区提交；上下文卡片的累计行读 meta 的 `usage_totals`；「过期内容换成占位符」与保底在创建向导与会话配置里设（动作 `set_context_freshness`），约定文档名单同在两处（创建走 `create_session` 的 `context_docs`、改走 `set_context_docs`）；CLI 有 `resident` / `secret` 入口，版本工具经统一工具门 `solomni tool work_*`。链的流程见 [task-chain.md](../collab/task-chain.md)。
+- 呈现面：Web 建工作向导含代理形态，会话状态栏显示上下文用量与共享区提交；上下文卡片的累计行读 meta 的 `usage_totals`；「过期内容换成占位符」与保底在创建向导与会话配置里设（动作 `set_context_freshness`），约定文档名单同在两处（创建走 `create_session` 的 `context_docs`、改走 `set_context_docs`）；CLI 有 `resident` / `secret` 入口，版本工具经 `solomni session work <动作>`。链的流程见 [task-chain.md](../collab/task-chain.md)。
 
 ## 十二、联动
 
@@ -318,11 +306,11 @@ prompts/
 
 ## 十四、产品命令面
 
-- **命令表是命令面的唯一声明**：`systools/commands.yaml` 写每条产品命令的名字、别名、分组、`phase`（`boot` 装配核心前跑完退出 / `core` 转录中心里输入）、执行者（`core` / `system` / `ui`）、一句话说明、确认门槛与参数声明（与动作面同一种形状：类型、位置序号、可选值、缺省值）；表经 `src/units/business/tools/domain/op.rs` 投影成 `Op` 书，手册、菜单、Tab 补全、未知命令建议与文本解析都是它的派生；`tool` / `tools` 同在这张表里，模块工具经 `help <模块>` 路由到模块手册。
-- **与工具表同族**：两张表都是"声明在文本层的契约"，读表在 `src/units/business/tools/domain/commands.rs`（`CommandBook`），文本→JSON 的解析与校验只在 `src/units/business/tools/domain/op.rs` 一处（`parse` / `usage` / `complete`）；命令面**不拥有行为**——执行者三分：`system` 交 `src/presentation/cli/boot.rs`（启动相，装配核心之前）、`core` 与 `ui` 交 `src/presentation/cli/shell.rs`（装配之后，命令行一次性调用与转录中心提示符共用同一条）。
-- **编译进二进制**：表用 `include_str!` 编进来，`solomni --help` 在任何目录下都可用，不依赖产品根上的 yaml 是否就位；这与运行时读盘的 `tools.yaml` 有意不同（命令是产品语法，不是用户策略）。
+- **命令目录是命令面的唯一声明**：`systools/commands.yaml` 写每条命令/工具/动作的名字、别名、资源分组（`cli` 路径）、`phase`、执行者、说明与参数契约；`src/units/business/tools/domain/op.rs` 投影成 `Op` 书，手册、菜单、Tab 补全、未知命令建议、文本解析与分层 `--help` 都是它的派生。资源/动作/参数三层帮助由目录生成：`solomni --help` 列一级资源，`solomni <资源> --help` 列动作，`solomni <资源> <动作> --help` 列参数。
+- **一份表**：命令与工具共用同一份编译期目录，读表在 `src/units/business/tools/domain/commands.rs`（`CommandBook`），文本→JSON 的解析与校验只在 `src/units/business/tools/domain/op.rs` 一处（`parse` / `usage` / `complete`）；命令面**不拥有行为**——执行者三分：`system` 交 `src/presentation/cli/boot.rs`（启动相，装配核心之前）、`core` 与 `ui` 交 `src/presentation/cli/shell.rs`（装配之后，命令行一次性调用与转录中心提示符共用同一条）。
+- **编译进二进制**：表用 `include_str!` 编进来，`solomni --help` 在任何目录下都可用，不依赖产品根上的 yaml 是否就位；工具总表同样来自这份编译期目录，不再有第二份运行时读盘的 yaml。
 - **声明自洽在装配期硬失败**：相位与执行者必须配对（启动相只能 `system`，转录相不得 `system`）、位置序号唯一、`rest` 不再写序号、可选值只给字符串——任一条不成立，`src/entry/assembly_boot.rs` 的 `command_ops()` 逐条报错并退出 1，不靠测试阶段的字面量比对兜底。
-- **调用面不止命令**：模块工具与命令共用同一套词法与回执——`solomni <模块 id>` 是模块手册（版本、状态、`system` 原文、工具表），`solomni tool <模块 id>.<工具名> --schema` 看参数，`solomni modules` 是清单（含版本、启停与拒收原因）；`solomni <模块 id> --version` 是模块版本，工具没有自己的版本。模块工具的调用与 agent 侧同一个 `CommandCall`（id = `module.<模块 id>.<工具名>`）。工作区的显式管理命令是 `workspace list|create|delete`，分别复用 `create_workspace` / `delete_workspace` 动作；绑外部根要带 `confirm: true`。
+- **调用面不止命令**：模块工具与命令共用同一套词法与回执——`solomni module list` 是模块清单（含版本、启停与拒收原因），`solomni tool show <模块 id>.<工具名>` 看参数，`solomni tool run <id>` 执行内置或模块工具，`solomni <模块 id>` 是模块手册；模块工具的调用与 agent 侧同一个 `CommandCall`（id = `module.<模块 id>.<工具名>`）。工作区命令是 `workspace list|create|delete`，分别复用 `create_workspace` / `delete_workspace` 动作；绑外部根要带 `confirm: true`。
 - 内部协议旗语（守门子进程、探针、路由目录、围栏台账）**不进**命令面：它们在 `systools/commands.yaml` 的 `internal` 段声明，由 `--help --all` 披露；`src/presentation/cli/argv.rs` 的透传 / 吞下名单与 `src/entry/args.rs`、`src/guard.rs` 的分派由 `src/tests/commands.rs` 的反向门禁与声明对账。
 
 ## 检查
