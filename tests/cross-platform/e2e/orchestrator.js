@@ -592,7 +592,7 @@ async function main() {
   }
   // 夹具的 settings.yaml 只留机器级授权：执行环境是创建会话时选的，没有全局策略可写。
   // 驱动后面只改 streaming 这类字段，部分更新会保留这份设置，所以它必须是合法组合。
-  const settingsLines = ["sandbox:", "  machine:", "    windows:", "      write_acl: true"];
+  const settingsLines = ["sandbox:", "  machine:", "    windows:", "      write_acl: true", "open_commands:", "  - '*'"];
   // QEMU 路径由环境变量给（机器相关，不写进仓库），起服务前落进 settings.yaml。
   const vmQemu = process.env.SOLOMNI_VM_QEMU || "";
   const vmVirtiofsd = process.env.SOLOMNI_VM_VIRTIOFSD || "";
