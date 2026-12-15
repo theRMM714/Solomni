@@ -182,7 +182,6 @@ fn authorized(
     use crate::units::business::agentloop::domain::policy::ToolRequest;
     let req = ToolRequest {
         tool: name,
-        sources: &ctx.face.source_ids,
         allowed: &ctx.face.allowed,
         loop_id: &ctx.face.loop_id,
         role: &ctx.face.role,
@@ -338,7 +337,7 @@ fn handler_for<'a>(
     ctx.handlers.iter().find(|h| h.owns(name))
 }
 
-/// 目的：现在在哪个段、哪个角色（回执里说清"我是谁"，模型才知道该换哪个来源要工具）。
+/// 目的：现在在哪个段、哪个角色（回执里说清"我是谁"，模型才知道这一段准不准调）。
 fn where_of(ctx: &MemberTools) -> String {
     if ctx.face.loop_id.is_empty() {
         format!("角色 {}", ctx.face.role)
@@ -367,7 +366,7 @@ fn face_preview(ctx: &MemberTools, max: usize) -> String {
 }
 
 /// 目的：本回合的工具面之外的调用：**如实说一句**（用户可见），执行侧负责不执行（见 run_branch）。
-/// 约束：回执必须说清当时在哪个段/角色、面里实际有哪些 id——模型据此换来源或改口，而不是反复试同一个名字。
+/// 约束：回执必须说清当时在哪个段/角色、面里实际有哪些 id——模型据此改口，而不是反复试同一个名字。
 pub(crate) fn note_unauthorized(
     ctx: &MemberTools,
     plan: &[Planned],
@@ -1073,11 +1072,8 @@ mod tests {
     /// 目的：答了「允许这一次」才放行——这是唯一的放行路径。
     #[test]
     fn an_allowed_answer_lets_the_call_through() {
-        let sources: Vec<String> =
-            vec![crate::units::business::session_model::api::SOURCE_AGENT.to_string()];
         let req = ToolRequest {
             tool: crate::units::pure::tool_names::api::WRITE,
-            sources: &sources,
             allowed: &[],
             loop_id: "asking",
             role: "solo",
@@ -1093,11 +1089,8 @@ mod tests {
     /// 目的：答「不允许」就不执行，回执说清是哪一问没通过。
     #[test]
     fn a_refused_answer_stops_the_call() {
-        let sources: Vec<String> =
-            vec![crate::units::business::session_model::api::SOURCE_AGENT.to_string()];
         let req = ToolRequest {
             tool: crate::units::pure::tool_names::api::WRITE,
-            sources: &sources,
             allowed: &[],
             loop_id: "asking",
             role: "solo",
@@ -1114,11 +1107,8 @@ mod tests {
     /// 目的：没人答就当没放行（不静默执行）。
     #[test]
     fn nobody_answering_stops_the_call() {
-        let sources: Vec<String> =
-            vec![crate::units::business::session_model::api::SOURCE_AGENT.to_string()];
         let req = ToolRequest {
             tool: crate::units::pure::tool_names::api::WRITE,
-            sources: &sources,
             allowed: &[],
             loop_id: "asking",
             role: "solo",
@@ -1135,11 +1125,8 @@ mod tests {
     /// 目的：没有前端就不问、也不执行。
     #[test]
     fn with_no_frontend_the_call_never_runs() {
-        let sources: Vec<String> =
-            vec![crate::units::business::session_model::api::SOURCE_AGENT.to_string()];
         let req = ToolRequest {
             tool: crate::units::pure::tool_names::api::WRITE,
-            sources: &sources,
             allowed: &[],
             loop_id: "asking",
             role: "solo",
@@ -1155,11 +1142,8 @@ mod tests {
     /// 目的：策略直接拒绝的动作不去问用户（问了也放行不了）。
     #[test]
     fn a_denied_policy_never_asks() {
-        let sources: Vec<String> =
-            vec![crate::units::business::session_model::api::SOURCE_AGENT.to_string()];
         let req = ToolRequest {
             tool: crate::units::pure::tool_names::api::WRITE,
-            sources: &sources,
             allowed: &[],
             loop_id: "discuss",
             role: "discussant",

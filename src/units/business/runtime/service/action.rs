@@ -335,7 +335,7 @@ impl Handle {
                     .map_err(|e| format!("诊断结果序列化失败：{}", e))?;
                 Ok(CommandResult::Done(value))
             }
-            // 工具面诊断：按会话 meta 重算一席的面，说清来源、判定与孤儿 id（只读，不动会话）。
+            // 工具面诊断：按会话 meta 与开放配置重算一席的面，说清判定与孤儿 id（只读，不动会话）。
             "explain_tools" => {
                 let sid = s("session_id");
                 let agent = s("agent");

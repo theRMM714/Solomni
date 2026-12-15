@@ -1224,7 +1224,7 @@ fn thinking_view_uses_the_common_default_and_hides_unmapped_levels() {
     );
 }
 
-/// 目的：工具面解释动作按会话 meta 重算这一回合的面——来源归属、逐 id 判定与孤儿都在报告里。
+/// 目的：工具面解释动作按会话 meta 与开放配置重算这一回合的面——开放模式、逐 id 判定与孤儿都在报告里。
 #[test]
 fn explain_tools_reports_the_face_the_session_would_hand_out() {
     let handle = spawn(vec![module_of("a")], vec!["收到"]);
@@ -1253,17 +1253,12 @@ fn explain_tools_reports_the_face_the_session_would_hand_out() {
         .filter_map(serde_json::Value::as_str)
         .collect();
     assert!(face.contains(&"read"), "读面恒发：{:?}", face);
-    let sources: Vec<&str> = v["sources"]
-        .as_array()
-        .expect("报告有来源")
-        .iter()
-        .filter_map(|s| s["source"].as_str())
-        .collect();
     assert_eq!(
-        sources,
-        ["agent", "workspace"],
-        "模块没声明工具时不出现在来源里；有工作区就有共享区工具"
+        v["open_commands"],
+        serde_json::json!(["*"]),
+        "报告要回放生效的开放配置"
     );
+    assert_eq!(v["face"], v["declared"], "开放配置下放行面与声明面同源");
     assert_eq!(v["loop_id"].as_str(), Some("standard"), "静止段");
     assert!(
         v["tools"]

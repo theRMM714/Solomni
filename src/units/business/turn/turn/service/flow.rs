@@ -110,7 +110,7 @@ impl Turn {
                 self.spawn_agent_session(sid, &ask.member, &ask.who, registry, probe)?;
             }
             // ③ 跑这一回合：**与单 agent 同一条轮循环**（身份块 + 本回合参与者位 + 对话 + 本回合提示 + 表态）。
-            // 工具面由会话按参与者位现拼（讨论席 = 动词 + 沙箱面）；产出逐轮落进**它自己的会话**。
+            // 工具面由会话按开放配置给出（讨论所需动词要先在 open_commands 里开放）；产出逐轮落进**它自己的会话**。
             let mut s = self.take_single(&child)?;
             // 思考强度是**工作根**的会话级事实：成员回合也按它解析（成员模型各自映射）。
             let thinking = self.thinking_fragment_for(registry, &child)?;

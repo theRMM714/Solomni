@@ -7,7 +7,7 @@ use crate::units::business::session_model::api::{EXEC, FS_READ, FS_WRITE, Loops,
 use crate::units::business::tools::api::ToolBook;
 
 /// 目的：流程段与参与者声明的自洽检查，空 = 一切正常。
-/// 约束：每条都是机械断言（由装配期与测试门禁消费）——参与者 id 全局唯一；流程段 id 唯一、参与者位不为空、参与者位引用的参与者都在册、静止段恰好一个参与者位；流程段抑制的能力组必须是认识的那四个；参与者位声明的每个机制动作都在总表里（谁能拿到哪条工具不在这里比对：来源各自交 id，授权归权限端口）。
+/// 约束：每条都是机械断言（由装配期与测试门禁消费）——参与者 id 全局唯一；流程段 id 唯一、参与者位不为空、参与者位引用的参与者都在册、静止段恰好一个参与者位；流程段抑制的能力组必须是认识的那四个；参与者位声明的每个机制动作都在总表里（谁能拿到哪条工具不在这里比对：开放配置选 id，授权归权限端口）。
 pub fn problems(loops: &Loops, book: &ToolBook) -> Vec<String> {
     let mut out = Vec::new();
     let mut seen: Vec<&str> = Vec::new();

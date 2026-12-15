@@ -43,7 +43,7 @@ pub struct MemberEnvParts {
     pub runtime_roots: Vec<PathBuf>,
 }
 
-/// 目的：装配一席工具面所需的全部事实（模块、沙箱、形态、档位、参与者位、shell 槽与工具环境事实）。
+/// 目的：装配一席工具面所需的全部事实（模块、沙箱、形态、档位、角色、shell 槽与工具环境事实）。
 pub struct MemberSpec<'a> {
     /// 目的：这一席挂的模块（工具表与隐私注入项按它算）。
     pub modules: &'a [Module],
@@ -65,16 +65,10 @@ pub struct MemberSpec<'a> {
     pub shell: Arc<ShellSlot>,
     /// 目的：工具环境事实（围栏 / 注入项 / 运行路径 / 工具链根），由 turn 侧的 `env` 派生后拷入。
     pub env: MemberEnvParts,
-    /// 目的：会话类型声明挂哪些工具来源（来源 id）。
-    pub source_ids: &'a [String],
-    /// 目的：会话 meta 里的 system 工具 id（会话类型展开；成员回合为空）。
-    pub system_tools: &'a [String],
-    /// 目的：这个 agent 的能力组（读面 / 工作面 / 执行面按它发）。
+    /// 目的：这个 agent 的能力组（工作台策略按它开执行者与回合钩子）。
     pub abilities: &'a [String],
-    /// 目的：显式开放给 Agent 的命令/工具模式；None = 沿用来源声明。
-    pub open_commands: Option<&'a [String]>,
-    /// 目的：会话类型 id。
-    pub profile: &'a str,
+    /// 目的：开放给 Agent 的命令/工具模式（精确 id、前缀 `*` 或全量 `*`；空 = 全部关闭）。
+    pub open_commands: &'a [String],
     /// 目的：这一会话所在的工作台策略 id（工作区的属性，不在会话声明里）：共享区动作与回合钩子按它开。
     pub policy: &'a str,
     /// 目的：这一会话工作区的不透明参数：共享区归属按它派生。
@@ -180,22 +174,16 @@ fn open_exec(
     opened.unwrap_or_else(crate::units::business::sandbox::api::refused)
 }
 
-/// 目的：装配一席的工具环境：把参与者位声明与端口面交给**会话唯一的装配机**（`domain::assemble`），再包成活的工具面对象。
+/// 目的：装配一席的工具环境：把开放配置与端口面交给**会话唯一的装配机**（`domain::assemble`），再包成活的工具面对象。
 pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools {
     let sb = spec.bench;
     // 工作台策略按**工作区**取：没有这个策略时这一席没有共享区动作（组合根装配期已校验）。
     let bench_policy = ports.bench_policies.get(spec.policy);
     let mut seat = assemble_face(FaceInput {
-        loop_id: spec.loop_id,
         role: spec.role,
-        agent: &sb.agent,
         workspace_name: Some(sb.work_name.as_str()).filter(|n| !n.is_empty()),
         abilities: spec.abilities,
         open_commands: spec.open_commands,
-        profile: spec.profile,
-        source_ids: spec.source_ids,
-        system_tools: spec.system_tools,
-        loops: Some(ports.decls.loops()),
         modules: spec.modules,
         bench: sb,
         prompt: &*ports.prompt,
@@ -233,17 +221,14 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
             access: spec.env.access.clone(),
             module_env: spec.env.module_env.clone(),
             runtime_roots: spec.env.runtime_roots.clone(),
-            // 这一席的系统工具面**由装配机按参与者位合成**（越权校验的唯一判据）：给什么写什么，代码里不留第二份名单。
+            // 这一席的工具面**由装配机按开放配置合成**（越权校验的唯一判据）：给什么写什么，代码里不留第二份名单。
             allowed: seat.allowed,
             declared: seat.declared,
             loop_id: spec.loop_id.to_string(),
             role: seat.role,
-            source_ids: spec.source_ids.to_vec(),
-            system_tools: spec.system_tools.to_vec(),
             abilities: spec.abilities.to_vec(),
-            open_commands: spec.open_commands.map(|v| v.to_vec()),
-            profile: spec.profile.to_string(),
-            // 能不能用自己模块的工具由参与者位声明；说明块素材在同一个装配机里算好（服务操作已并进模块表）。
+            open_commands: spec.open_commands.to_vec(),
+            // 模块工具按开放配置与已装模块进入面；说明块素材在同一个装配机里算好（服务操作已并进模块表）。
             with_modules: seat.with_modules,
             notes: seat.notes,
         },
@@ -263,7 +248,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
         reply_seq: 0,
         line: Default::default(),
         handlers: seat.handlers,
-        // 换席要现拼一席：模块、参与者位与说明块素材都留在活对象上（不靠会话外再传一遍）。
+        // 换席要现拼一席：模块、角色与说明块素材都留在活对象上（不靠会话外再传一遍）。
         modules: spec.modules.to_vec(),
         prompt: Arc::clone(&ports.prompt),
         // 授权：装配期按当前段的声明拍平（抑制哪些能力组、哪些要点头）；换策略只换这一处注入。
@@ -273,7 +258,6 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
                 spec.loop_id,
             ),
         ),
-        decls: Arc::clone(&ports.decls),
     }
 }
 

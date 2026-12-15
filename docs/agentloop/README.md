@@ -7,7 +7,7 @@
 ## 管什么 / 不管什么
 
 - 管：单 agent 会话运行时 `AgentSession`——上下文、行 id、回合与回复簿记、压缩、观察账本与新鲜度判定；回合参数 `SessionParams` 与提示拼装。
-- 管：成员工具面 `ToolFace` / `MemberTools` 与核实端口 `CoreVerify`，以及工具面的**唯一装配机**（角色 → 面）；`last_shell` 这类按内容日志派生的运行事实。
+- 管：成员工具面 `ToolFace` / `MemberTools` 与核实端口 `CoreVerify`，以及工具面的**唯一装配机**（开放配置 → 面）；`last_shell` 这类按内容日志派生的运行事实。
 - 管：回合引擎——五个回合入口（发言 / 派发 / 讨论席回合 / 继续 / 压缩）、轮循环与行构造、工具循环与放行策略、回合端口与结论类型；核心操作回路 `core_operation`。
 - 管：消息回灌（`reply_msgs` / `tool_result_body`）与读台账重建；行 / 事件算术在 `transcript`（`src/units/business/transcript/domain/content.rs`）。
 - 不管：会话身份与声明（元信息、类型表、流程段与角色、留档策略在 `src/units/business/session_model/`）。
@@ -35,7 +35,7 @@
 ## 改动本单元时必须同步
 
 - 改 `AgentSession` 的字段或簿记方法 → `docs/session/session-model.md`、`src/units/business/turn/`（驱动点）、`src/tests/session/`。
-- 改工具面装配（`assemble` / `face_of` / `sources`）→ 会话单元的角色面自洽断言（`src/units/business/conversation/session/domain/loop_check.rs`）、`docs/tools/tools-and-roles.md`。
+- 改工具面装配（`assemble` / `open_ids`）→ 流程段声明的自洽断言（`src/units/business/conversation/session/domain/loop_check.rs`）、`docs/tools/tools-and-roles.md`。
 - 改回合引擎的端口或结论类型 → `src/units/business/turn/turn/service/`、`src/tests/tools/`、`docs/session/session-model.md`。
 - 改核心操作回路 → `docs/tools/tools-and-roles.md`、`src/units/business/collab/` 与 `src/units/business/conversation/slate/` 的调用点。
 

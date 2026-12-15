@@ -11,16 +11,12 @@ profiles:
     hint: 一个 agent 直接干活：选 1 个模块 = 直连式，选多个 = 组合式。
     loop: standard
     flows: []
-    # 单机：agent 自己的能力组 + 它装的模块工具 + 共享区（工作区）的工具。
-    sources: [agent, module, workspace]
     agent_visible: true
 
   - id: collab
     name: 会议
     hint: 多个 agent 各自独立沙箱：先讨论收敛，核心写总结，再按任务链执行、统一验收。
     flows: [discuss, execute]
-    # 会议：多了「当前流程段」这一来源（这一段发给当前角色的机制动作）。
-    sources: [agent, module, workspace, loop]
     agent_visible: true
 
   - id: proxy
@@ -29,7 +25,3 @@ profiles:
     loop: proxy
     auto: true
     flows: []
-    # 代理：整块交给核心——会话 system 工具 + agent 来源（exec/fs-read 做验收性核对）+ 工作区来源
-    # （work_clone 把共享工作树拷进自己的沙箱跑测试）；无 shared-write 能力组，不发十一个 work_*。
-    sources: [agent, workspace, profile]
-    system_tools: [catalog_agents, create_session, send_session_message, observe_session, read_session_messages, control_session]

@@ -297,14 +297,11 @@ pub(crate) fn native_member(
                 // 替身手工造的面：声明面与放行面同一份（生产路径由装配机分两面，见 agentloop::domain::assemble）。
                 declared: allowed.clone(),
                 allowed,
-                source_ids: vec!["agent".to_string(), "module".to_string()],
-                system_tools: Vec::new(),
                 abilities: crate::units::pure::registry_model::api::DEFAULT_ABILITIES
                     .iter()
                     .map(|s| s.to_string())
                     .collect(),
-                open_commands: None,
-                profile: "single".to_string(),
+                open_commands: vec!["*".to_string()],
                 with_modules: true,
                 notes: crate::tests::doubles::test_notes(&sb, &[]),
             },
@@ -327,7 +324,6 @@ pub(crate) fn native_member(
             modules: Vec::new(),
             prompt: Arc::new(test_prompts()),
             policy: crate::units::business::agentloop::api::default_policy(),
-            decls: crate::tests::doubles::test_decls(),
         }),
     }
 }

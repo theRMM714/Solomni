@@ -7,16 +7,16 @@
 ## 管什么 / 不管什么
 
 - 管：**共享区版本化**——内容寻址的提交记录、主线与会话分支、推送时的文件级三方合并与冲突手解、消息锚点与 fork、过滤名单的维护；提交记录与内容对象只增不删。
-- 管：**版本工具**的处理器与回执（双 face：用户经命令面、agent 经策略发放，同一份用例与回执）：写版本组 `work_add` / `work_commit` / `work_push` / `work_ignore` / `work_pull` / `work_sync` / `work_restore`（需 `shared-write`），只读版本组 `work_status` / `work_log` / `work_show` / `work_diff`（任何版本化席恒发，含代理）；`WorkHandler` 认领全部 `work_*`，回执文本由 `src/units/business/versions/domain/work_tools.rs` 渲染；`work_handlers` 按工具面发放的名单现取执行者。人的入口经 `work` 单元解析会话上下文（`versioned_work_root` + 名单首个 agent），写动作在整棵工作树生成中拒绝。
+- 管：**版本工具**的处理器与回执（双 face：用户经命令面、agent 经 `open_commands` 进入工具面后调用，同一份用例与回执）：写版本组 `work_add` / `work_commit` / `work_push` / `work_ignore` / `work_pull` / `work_sync` / `work_restore`（需 `shared-write`），只读版本组 `work_status` / `work_log` / `work_show` / `work_diff`；`WorkHandler` 认领全部 `work_*`，回执文本由 `src/units/business/versions/domain/work_tools.rs` 渲染；`work_handlers` 按策略给出的工具名单现取执行者，是否挂处理器由工作树类型与能力组决定。人的入口经 `work` 单元解析会话上下文（`versioned_work_root` + 名单首个 agent），写动作在整棵工作树生成中拒绝。
 - 管：**回合边界的版本动作**——只有 `SharedDriver`（共享工作树：工具写入与工具批次后调 `work_auto_commit` 直接记入主线）；独立工作树没有回合驱动，提交由 agent 显式 `work_add` / `work_commit`；写门禁、过期读取与约定文档判定不在本单元，见 [`context`](../context/README.md)。
-- 管：**独立工作树的工具面 `versioned`**（`src/units/business/versions/service/policies.rs`）：能力位 `versions`、共享区只读、围栏需求 `required=true`（只能配带围栏的执行环境）；恒发 `work_clone`（内置快照工具，处理器在 `tools` 单元）与只读版本组（`VERSION_READ_TOOLS`），带 `shared-write` 能力组时整组追加写版本组（`SHARED_TOOLS`）并给出执行者。会话按 `SessionMeta.worktree` 取它，工作区不保存策略。
-- 管：**共享工作树的工具面 `plain`**（`src/units/business/versions/service/policies.rs`）：能力位为空、共享区可写、不发 `work_*`；工具写入与工具批次后由 `SharedDriver` 自动提交 main。会话按 `SessionMeta.worktree` 取它；同一工作区可混合两类会话。
+- 管：**独立工作树的工作台策略 `versioned`**（`src/units/business/versions/service/policies.rs`）：能力位 `versions`、共享区只读、围栏需求 `required=true`（只能配带围栏的执行环境）；为 `work_clone`（内置快照工具，处理器在 `tools` 单元）与只读版本组（`VERSION_READ_TOOLS`）挂执行者，带 `shared-write` 能力组时整组追加写版本组（`SHARED_TOOLS`）的执行者。它不决定工具面——工具是否可见由 `open_commands` 决定。会话按 `SessionMeta.worktree` 取它，工作区不保存策略。
+- 管：**共享工作树的工作台策略 `plain`**（`src/units/business/versions/service/policies.rs`）：能力位为空、共享区可写、没有版本驱动；工具写入与工具批次后由 `SharedDriver` 自动提交 main。工具面同样由 `open_commands` 决定。会话按 `SessionMeta.worktree` 取它；同一工作区可混合两类会话。
 - 不管：**目录在哪儿**——布局、沙箱、根、外部绑定投影全在 `workspace`；本单元只经 `api::Workspace` 问「共享区根 / 会话树根 / 各 agent 私沙根」与「这会话是不是外部工作区、锁文件放哪」。
 - 不管：建工作（`work`）、模块清单（`modules`）、工具面归属与授权（`tools` / `agentloop` 的流程段与角色）、会话流水（`session`）。
 
 ## 入站契约与状态归属
 
-- 入站面：`api::Versions`（版本化用例全集）、`api::WorkHandler` / `api::work_handlers(&Arc<dyn Versions>, &Sandbox, &[String])`（`turn` 装一席工具面时按 `allowed` 现取），以及共享 DTO（`Change` / `CommitDetail` / `ChangeView` / `CommitFileView` / `WorkLog` / `WorkStatus` / `DiffRequest` / `DiffReport` / `PullRequest` / `PullReport` / `SyncReport` / `RestoreReport` 等；读事实与门禁形状在 `workbench` / `context`）。
+- 入站面：`api::Versions`（版本化用例全集）、`api::WorkHandler` / `api::work_handlers(&Arc<dyn Versions>, &Sandbox, &[String])`（工作台策略 `plan` 时按它选定的版本工具名单现取执行者），以及共享 DTO（`Change` / `CommitDetail` / `ChangeView` / `CommitFileView` / `WorkLog` / `WorkStatus` / `DiffRequest` / `DiffReport` / `PullRequest` / `PullReport` / `SyncReport` / `RestoreReport` 等；读事实与门禁形状在 `workbench` / `context`）。
 - 出站端口：`api` 之外的 `ports::WorkStore`（版本库落盘的流式原语、内容寻址对象、提交记录、命名引用、暂存区、消息锚点、待恢复事务、提交号、跨进程锁）**只由 `service.rs` 持有**（R12）；布局侧经 `workspace::api::Workspace`。
 - 状态归属：提交记录、暂存区、待恢复事务、消息锚点、提交号与跨进程锁由本单元持有；消息锚点把当前可见工作副本拍成提交并保存暂存区（`work_anchor_lines`，本轮每条新消息行共用一次快照），不移动分支；提交记录与内容对象只增不删（没有 GC，旧提交可被消息锚点继续引用）；「目录在哪」与「外部根是谁」由 `workspace` 持有；会话与沙箱清单由调用方传入。
 - **线与提交**：独立工作树没有自动提交（写工具只写沙箱，提交由 agent 显式 `work_add` / `work_commit`）；首次 `work_add` 时若会话分支为空，会以当前 `main` 为起点建分支 `refs/heads/<session>`，并在空沙箱里检出 `main` 的树；`work_add` 把工作副本的路径放进会话暂存区（文件按当前内容，不存在 = 暂存删除）；`work_commit` 只把暂存区相对会话分支头的差异落进 `refs/heads/<session>`（父链在自己的线上，本地提交不做别人基线的准入）；`work_push` 才把会话分支的每条提交逐条 rebase 到当前 `main`（base = 提交父树、mine = 该提交树、theirs = 当前重放头），全部重放成功就快进 `refs/main` 到分支头并物化共享区；冲突时 main 与会话分支都不动，工作副本切到当前冲突提交的合并态，按冲突路径 `work_add` 后继续。净改动为零时如实回执空推送。冲突期间暂存区记下当前冲突提交要重放的剩余提交与按原始提交号携带的手解（`Stage.rebase`），非冲突路径有未提交暂存则拒绝推送；已解决的冲突提交会重放，然后继续后续提交。解决期间 main 前进按冲突文件判失效：冲突文件未被主线改动就携带手解从新主线头重放整条分支链（不能接旧前缀续推，那会回滚主线在解决期间的新内容）；冲突文件被主线改动才作废手解，回执点名主线改动路径与受影响的冲突文件。`work_pull_branch` 把同一套重放用在**不发布**的拉取上：只移动会话分支引用、暂存基线与沙箱未改路径，main 与共享区不动；冲突复用同一暂停态，续做走 `work_add` → `work_push`。`work_sync` 把共享区磁盘与 head 的差异采纳成一条 author=external 的主线提交（与自动提交同一条写入路径），解除外部改动对推送的拒绝。`work_restore` 按路径把沙箱内容恢复成分支头那一版（只动沙箱）。所以独立工作树的「共享区当前内容」只由 `work_push_branch` 决定；共享工作树由 `work_auto_commit` 在工具写入/批次后直接把共享区差异记成主线提交。
@@ -36,9 +36,9 @@
 
 - `docs/workspace/README.md` → 版本化口径搬走后两页不许各说一半；「目录在哪」的判据只写在 workspace。
 - `tests/specs/versions.yaml` → 用例声明的文件清单与用例名（版本化搬来时一并搬）。
-- `docs/tools/tools-and-roles.md` → `work_*` 工具的回执与授权口径变了要同步（发放由 `versioned` 策略的 `SHARED_TOOLS` 决定，工具面不硬编码）。
+- `docs/tools/tools-and-roles.md` → `work_*` 工具的回执与授权口径变了要同步（处理器由 `versioned` 策略的 `SHARED_TOOLS` 决定，工具可见性由 `open_commands` 决定，工具面不硬编码）。
 - `docs/workbench/README.md` → 策略契约（`BenchPolicy` / `BenchDriver`）变了要同步。
-- `docs/workspace/README.md` → 工作区不保存策略；`plain` 只是共享工作树会话的工具面。
+- `docs/workspace/README.md` → 工作区不保存策略；`plain` 只是共享工作树会话的工作台策略。
 
 ## 本目录
 

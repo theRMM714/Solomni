@@ -298,14 +298,11 @@ pub(crate) fn member_with_service_tools(
             allowed,
             loop_id: "standard".to_string(),
             role: "solo".to_string(),
-            source_ids: vec!["agent".to_string(), "module".to_string()],
-            system_tools: Vec::new(),
             abilities: crate::units::pure::registry_model::api::DEFAULT_ABILITIES
                 .iter()
                 .map(|s| s.to_string())
                 .collect(),
-            open_commands: None,
-            profile: "single".to_string(),
+            open_commands: vec!["*".to_string()],
             with_modules: true,
             notes: Default::default(),
         },
@@ -328,7 +325,6 @@ pub(crate) fn member_with_service_tools(
         modules: Vec::new(),
         prompt: Arc::new(test_prompts()),
         policy: crate::units::business::agentloop::api::default_policy(),
-        decls: crate::tests::doubles::test_decls(),
     }
 }
 

@@ -1,4 +1,4 @@
-//! 目的：工具调用的授权端口——「这一刻准不准调」，与「在不在场」（来源各自交 id）分开。
+//! 目的：工具调用的授权端口——「这一刻准不准调」，与「在不在场」（开放配置选出 id）分开。
 //! 管：`Policy` 端口、默认实现 `LoopPolicy`（按流程段的抑制表判）与能力组到工具 id 的映射。
 //! 不管：工具面怎么合成（`assemble`）、工具形状（`tools` 总表）、沙箱档位（`permission`）。
 //! 联动：装配时按当前段拍平成值注入 `MemberTools`（`LoopPolicy::of`）；引擎每次调用前问它（`src/units/business/agentloop/engine/tools.rs`）。
@@ -7,13 +7,10 @@ use std::sync::Arc;
 
 use crate::units::business::session_model::api::{EXEC, FS_READ, FS_WRITE, Loops, SHARED_WRITE};
 
-/// 目的：一次调用的授权请求：调哪个工具、由哪些来源交出、在哪个流程段的哪个角色下。
+/// 目的：一次调用的授权请求：调哪个工具、这一席的放行面、在哪个流程段的哪个角色下。
 pub struct ToolRequest<'a> {
     /// 目的：要调的工具 id（**声明面**里的一个；不在声明面里的走「没有这个工具」那条回执，到不了这里）。
     pub tool: &'a str,
-    /// 目的：这一刻把该 id 交出来的来源 id（`agent` / `module` / `loop` / `workspace` / `profile`）。
-    /// 约束：默认策略只按段判；卡片把它原样写进载荷，事后能看出是谁交出了这个工具。
-    pub sources: &'a [String],
     /// 目的：这一席的**放行面**（`ToolFace::allowed`）：这一刻真能调的那一份 id。
     /// 约束：在不在场由声明面回答，「这一席准不准调」只在本端口判——别席的机制动作与本段抑制的能力组
     ///   都在这里被拒。不再靠「从面里减掉」拦：减的是工具声明，就动到请求体最前面那段，换一次席重付整段历史。
@@ -40,7 +37,7 @@ pub enum Verdict {
 }
 
 /// 目的：授权端口：这一次调用准不准。
-/// 约束：只回答准不准；在场与否由来源回答（端口不合并两者的判据）。
+/// 约束：只回答准不准；在场与否由开放配置投影出的面回答（端口不合并两者的判据）。
 pub trait Policy: Send + Sync {
     /// 目的：判这一次调用。
     fn decide(&self, req: &ToolRequest<'_>) -> Verdict;
@@ -159,7 +156,6 @@ pub fn ask_card(agent: &str, req: &ToolRequest<'_>, why: &str) -> crate::kernel:
             "loop": req.loop_id,
             "role": req.role,
             "tool": req.tool,
-            "sources": req.sources,
         }),
         notes: Vec::new(),
     }
@@ -170,7 +166,7 @@ pub fn default_policy() -> Arc<dyn Policy> {
     Arc::new(LoopPolicy::none())
 }
 
-/// 目的：一个能力组覆盖哪些工具 id——来源（发放）与策略（抑制）共用这一份映射，避免两处漂。
+/// 目的：一个能力组覆盖哪些工具 id——策略抑制按这份映射展开（不再用于来源发放）。
 /// 参数：ability = 能力组 id（`fs-read` / `fs-write` / `exec` / `shared-write`）；不认识的组给空。
 pub fn ids_of(ability: &str) -> &'static [&'static str] {
     use crate::units::pure::tool_names::api as t;
@@ -188,10 +184,9 @@ mod tests {
     use super::*;
 
     /// 目的：造一条待判请求；`allowed` 就是这一席的放行面（判放行面的用例自己给内容）。
-    fn req<'a>(tool: &'a str, sources: &'a [String], allowed: &'a [String]) -> ToolRequest<'a> {
+    fn req<'a>(tool: &'a str, allowed: &'a [String]) -> ToolRequest<'a> {
         ToolRequest {
             tool,
-            sources,
             allowed,
             loop_id: "asking",
             role: "solo",
@@ -201,8 +196,6 @@ mod tests {
     /// 目的：段声明了要问，段里这个动作给「问」；没声明的动作照旧放行。
     #[test]
     fn a_declared_action_asks_before_it_runs() {
-        let sources: Vec<String> =
-            vec![crate::units::business::session_model::api::SOURCE_AGENT.to_string()];
         let ask = [crate::units::pure::tool_names::api::WRITE.to_string()];
         // 两个动作都在这一席的放行面里：这条用例判的是「问不问」，不是「让不让调」。
         let granted: Vec<String> = vec![
@@ -214,11 +207,7 @@ mod tests {
                 "asking",
                 &[],
                 &ask,
-                &req(
-                    crate::units::pure::tool_names::api::WRITE,
-                    &sources,
-                    &granted
-                )
+                &req(crate::units::pure::tool_names::api::WRITE, &granted)
             ),
             Verdict::Ask { .. }
         ));
@@ -227,11 +216,7 @@ mod tests {
                 "asking",
                 &[],
                 &ask,
-                &req(
-                    crate::units::pure::tool_names::api::READ,
-                    &sources,
-                    &granted
-                )
+                &req(crate::units::pure::tool_names::api::READ, &granted)
             ),
             Verdict::Allow
         ));
@@ -240,8 +225,6 @@ mod tests {
     /// 目的：抑制先于问：一段既抑制又声明要问的动作不会被问（问了也放行不了）。
     #[test]
     fn a_suppressed_action_is_never_asked_about() {
-        let sources: Vec<String> =
-            vec![crate::units::business::session_model::api::SOURCE_AGENT.to_string()];
         let deny = [FS_WRITE.to_string()];
         let ask = [crate::units::pure::tool_names::api::WRITE.to_string()];
         assert!(matches!(
@@ -251,7 +234,6 @@ mod tests {
                 &ask,
                 &req(
                     crate::units::pure::tool_names::api::WRITE,
-                    &sources,
                     &[crate::units::pure::tool_names::api::WRITE.to_string()],
                 )
             ),
@@ -262,11 +244,9 @@ mod tests {
     /// 目的：卡片形状是行为契约：两个固定选项 id、信封两段、载荷带段与角色。
     #[test]
     fn the_card_says_who_asks_and_what_the_options_are() {
-        let sources: Vec<String> =
-            vec![crate::units::business::session_model::api::SOURCE_AGENT.to_string()];
         let card = ask_card(
             "甲",
-            &req(crate::units::pure::tool_names::api::WRITE, &sources, &[]),
+            &req(crate::units::pure::tool_names::api::WRITE, &[]),
             "要你点头",
         );
         assert_eq!(card.role, "tools");
@@ -283,8 +263,6 @@ mod tests {
     /// 目的：讨论段抑制写面与共享区写，读面与执行面不受影响。
     #[test]
     fn a_segment_suppresses_the_abilities_it_declares() {
-        let sources: Vec<String> =
-            vec![crate::units::business::session_model::api::SOURCE_AGENT.to_string()];
         let p = LoopPolicy {
             id: "discuss".to_string(),
             deny: vec![FS_WRITE.to_string(), SHARED_WRITE.to_string()],
@@ -304,7 +282,6 @@ mod tests {
             matches!(
                 p.decide(&ToolRequest {
                     tool,
-                    sources: &sources,
                     allowed: &granted,
                     loop_id: "discuss",
                     role: "discussant"
@@ -322,7 +299,6 @@ mod tests {
         assert!(!matches!(
             open.decide(&ToolRequest {
                 tool: crate::units::pure::tool_names::api::WRITE,
-                sources: &sources,
                 allowed: &granted,
                 loop_id: "execute",
                 role: "executor"
@@ -335,7 +311,6 @@ mod tests {
     ///   并且**不会**因为段里把它列进了 `ask` 就变成一次点头（声明恒定 ≠ 放开跨席调用）。
     #[test]
     fn a_declared_tool_outside_this_seat_is_denied_and_never_asks() {
-        let sources = vec![crate::units::business::session_model::api::SOURCE_LOOP.to_string()];
         // 放行面：这一席（讨论席）只有 `say`；`submit_report` 在声明面里，但不在这里。
         let granted: Vec<String> = ["say".to_string()].to_vec();
         let seat = |tool: &str, ask: Vec<String>| {
@@ -346,7 +321,6 @@ mod tests {
             }
             .decide(&ToolRequest {
                 tool,
-                sources: &sources,
                 allowed: &granted,
                 loop_id: "discuss",
                 role: "discussant",

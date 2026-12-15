@@ -2,7 +2,7 @@
 
 > 本文是**提示词册结构与键清单的唯一权威**：每份文件里有什么键、每个键干什么。
 > 规则（谁写、占位符、缺键报错、什么不进册子）见本文「三、册子规则」；
-> "哪个参与者用哪份提示词、拿哪些工具"见 [tools-and-roles.md](../tools/tools-and-roles.md) 的「参与者与工具面」；
+> "哪个参与者用哪份提示词、拿哪些工具"见 [tools-and-roles.md](../tools/tools-and-roles.md) 的「参与者与机制动作」；
 > 模块自己的能力摘要（`brief`）与工具用法（`system`）见 [MODULE_SPEC.md](../../MODULE_SPEC.md)。
 
 册子按用途分三个目录：`shared/`（会话不变量与通用段）、`roles/`（参与者的身份段）、`ops/`（核心操作自带的段，由需求方连同工具 id 直接发一次请求）；目录只决定可读性，语义仍按**顶层键合并**。目录枚举与读盘归 `assets`（`prompts/` 的唯一主人），加载经 `PromptSource` 端口（`units/business/prompt/ports.rs`，实现在 `units/business/prompt/detail/yaml_prompts.rs`），
@@ -23,7 +23,7 @@
 | `shared/agent.yaml` | `agent.system` / `agent.chara` | agent 身份骨架（人设块 + 模块 `brief` 能力行 + `system` 工具用法 + 工作环境 + 调用约定；**机制说明与工具清单都不在这里**：工具清单在恒定的 L1 块、机制说明在历史之后的回合事实块，见「四、三块注入」）。`system` 的变量：agent / chara_block / modules / env / tool_calling；`chara` 是独立人设段（变量 chara，空人设不插入空标题） |
 | `roles/discussant.yaml` | `discuss.opener` / `discuss.step` / `discuss.autonomy_note` | 讨论首轮、轮转、小组自裁说明 |
 | `roles/executor.yaml` | `execute.user` | 执行任务 |
-| `roles/proxy.yaml` | `proxy.system` | 代理会话的身份提示词（在用户授予的任务级授权范围内代用户决定与转达；工具面由会话类型的 `system_tools` 按回合注入）。代理会话**不是 agent**：它的身份块渲染这一段（`{{env}}` / `{{tool_calling}}` 与 agent 身份同一份口径，见参与者位身份块 `agentloop::domain::session::prompt::seat_system`），不是模块能力包；机制说明（`mechanisms.proxy`）同样在尾部的回合事实块里，工具清单在恒定工具块（见「四、三块注入」） |
+| `roles/proxy.yaml` | `proxy.system` | 代理会话的身份提示词（在用户授予的任务级授权范围内代用户决定与转达；工具面由 `open_commands` 投影）。代理会话**不是 agent**：它的身份块渲染这一段（`{{env}}` / `{{tool_calling}}` 与 agent 身份同一份口径，见参与者位身份块 `agentloop::domain::session::prompt::seat_system`），不是模块能力包；机制说明（`mechanisms.proxy`）同样在尾部的回合事实块里，工具清单在恒定工具块（见「四、三块注入」） |
 | `shared/summarize.yaml` | `summarize.system` / `summarize.user` | **讨论收尾的总结**：讨论段的产物（`user` 的变量：transcript）。**不占参与者位、不给工具**：讨论收敛后由协作单元直接发一次普通生成请求，落成转录一条 `[总结]` 与一条 `summary` 事件（`collab::pump`） |
 | `ops/planning.yaml` | `synthesize.*` | 整理方案 |
 | | `node_review.*` | 节点验收（产出"节点 id — 负责人"表与结论） |
@@ -33,8 +33,8 @@
 
 > 运行时回执**不在册子**：工具回执与参数/补丁错误在 `tools`，信封不合法的修法在 `llm`，围栏/进程收尾在 `kernel`，模块分派与轮次标注在 `collab`，清单行在 `registry` / `modules` / `tools`，`@` 引用说明在 `prompt/domain/refs.rs`。**路径校验与权限拒绝由 workspace 代码直接返回。**
 
-> `solo` 与 `executor` 共用 `roles/executor.yaml` 的身份段，只差工具面：`standard` 段的 `solo` 只有该 agent 的面，
-> `execute` 段的 `executor` 另加 `submit_report`（`systools/loops.yaml`）。
+> `solo` 与 `executor` 共用 `roles/executor.yaml` 的身份段；两者的工具面由同一份 `open_commands` 投影，
+> 不再由参与者位自动分发工具（例如 `submit_report` 要先用开放配置开通）。参与者位的差异只在机制说明与授权策略。
 >
 > `ops/` 下的段属于**核心操作**（整理方案 / 节点验收 / 名单 / 判定 / 总验收）：调用点（`collab`、`slate`）自己带提示词段
 > 与工具 id 发一次请求，不占参与者位（`agentloop::core_op` 的面 = 该工具 + 只读核实面）。
@@ -62,7 +62,7 @@
 - **一份册子，一个持有者**：只由 `prompt` 单元持有一次并以 `Arc` 共享；别的单元按名字取段，不点字段路径（`Prompt::text` / `render` + `Segment`）。
 - **按"谁做决定"分归属**：说话人身份这类结构化字段、只给用户看的呈现文案、运行时回执都不进册子——回执由产生它的模块返回（路径 / 权限拒绝归 workspace，工具回执归 tools，信封与围栏标注归 llm / kernel，清单行归 registry / modules / tools）。
 - **不变量段不写工具名**：`shared/` 的环境块、身份骨架、协议与机制说明只描述平台事实与做法（"用本回合工具里的工作台工具"），不点名任何工具 id；工具名只允许出现在由本回合可调面派生的段（工具块、补丁指南、模块工具参数）。否则这些段落会被发给拿不到那个工具的那一席（`src/tests/detail/prompt.rs` 的 `shared_segments_never_name_a_tool` 锁死）。
-- **工具说明之间也不互相点名**：`systools/commands.yaml` 的 `description` 只在那一个工具进面时渲，但它会点名别的工具（"先用 `work_commit` 记进会话分支"）——会话形态一变那个工具就不在面里（共享工作树会话没有任何 `work_*` 工具，讨论席 `deny` 了写能力组），模型于是被教去调一个调不动的工具。说明里的指代写"本回合工具里的工作台工具"，不写 id；只有保证同进同出的工具（同一个来源一起发的 id，如 `read` / `list` / `grep`）才可以互相点名。
+- **工具说明不要互相点名工具 id**：`systools/commands.yaml` 的 `description` 只在那一个工具进面时渲，但它仍可能点名别的工具（"先用 `work_commit` 记进会话分支"）。开放配置可以只开其中一个（只开 `shell` 而不开 `work_commit`），描述里点名不在面内的 id 会教模型去调一个调不动的工具；说明里的指代写"本回合工具里的工作台工具"，不写具体 id。`explain_tools` 的 `leaks` 用来发现这类问题；现行目录仍有少量交叉点名，需要成组开放，列为后续清理。
 - **仓库里没有机器路径**：路径占位符由协调业务在运行时替换成真实根目录后才交给 agent。
 
 ## 四、三块注入（L0 / L1 / 尾部回合事实块）
@@ -78,5 +78,5 @@
 - 为什么这么分：**KV / prompt 缓存是位置绑定的前缀缓存**，工具声明与 `messages[1]` 都在整段对话之前，任一处变一个字节，已发出的对话全部重付。实测（已登记通道 `dsv4.11017`，见 PR #198）：换 `messages[1]` 的文本或改 `tools` 数组任意一处，15.3k token 的前缀命中率从 99.6% 掉到 0%–7.5%；在尾部追加两条消息命中率仍 99.6%。所以「谁恒定」不是排版偏好，是成本判据：**凡是要进请求体前缀的，只准放会话级恒定的事实**；随席变的（机制说明、当席放行面）一律走尾部派生，不入转录、不占对话位置。
 - 事实只有一份：L1 的清单来自**声明面**（`SeatFace.declared`，段 `deny` 不减它），回合事实块的名单来自**放行面**（`SeatFace.allowed`），机制段按参与者 id 取；三者都不手写工具名（见「三、册子规则」）。声明恒定后「这一席调不动」由授权层判（`agentloop::domain::policy::verdict_of` 按放行面拒），回执点名当前段 / 参与者位并列出这一刻能调的 id。
 - 对账：`explain_tools` 的 `leaks` 用 `Prompt::audit_texts`（L0 的四条静态段 + 该参与者的机制段）与装上的模块 `brief` / `system` 对照面，报出"文本点了名、面里却没有"的 id（`src/units/business/agentloop/domain/explain.rs`）。
-- 矩阵：`src/tests/tools/face.rs` 的 `prompt_matrix_never_names_a_tool_outside_the_face` 在**会话类型 × 沙箱档（本机 / 虚拟机）× 共享区档（versioned / plain）× 模块（无 / `render`）× 通道（原生 / 信封）**的每一格上装面、渲身份块与工具块，断言 L0 零工具 id、L1 按词提到的 id 都在**声明面**里、plain 档没有工作台动作、版本化档有共享区来源的席（除被 `deny` 掉共享区写入的）拿到工作台动作、环境块按档位说"唯一树"或"主副本"。回合事实块的口径另由同文件的 `tool_blocks_and_decls_list_only_this_turns_face` 钉住（机制说明在回合事实块里、不在恒定块里）。
+- 矩阵：`src/tests/tools/face.rs` 的 `prompt_matrix_never_names_a_tool_outside_the_face` 在**会话类型 × 沙箱档（本机 / 虚拟机）× 共享区档（versioned / plain）× 模块（无 / `render`）× 通道（原生 / 信封）**的每一格上装面、渲身份块与工具块，断言 L0 零工具 id、L1 按词提到的 id 都在**声明面**里、环境块按档位说"唯一树"或"主副本"；面本身由开放的 `*` 填充，不再断言按来源或段自动发哪些工具。回合事实块的口径另由同文件的 `tool_blocks_and_decls_list_only_this_turns_face` 钉住（机制说明在回合事实块里、不在恒定块里）。
 - 恒定性的口径：`the_declaration_face_survives_a_narrower_seat` 断言放行面收窄后**请求体的工具声明逐字节不变**（替身记下每条声明的名字 + 说明 + 参数 Schema），且头部系统段（L0 + L1）跨席逐字节相同、回合事实块落在历史之后。

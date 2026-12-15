@@ -34,8 +34,8 @@ impl InMemorySettings {
             },
         );
         s.core = Some("m".to_string());
-        // 测试替身保留既有来源声明语义（None）；生产默认是显式空开放表（全部关闭）。
-        s.app.open_commands = None;
+        // 测试替身默认全开，便于既有用例聚焦业务；生产默认是空开放表（全部关闭）。
+        s.app.open_commands = vec!["*".to_string()];
         InMemorySettings {
             s: Mutex::new(s),
             fail: None,

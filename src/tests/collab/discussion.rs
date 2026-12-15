@@ -164,63 +164,7 @@ pub(crate) fn discussion_member_can_inspect_before_speaking() {
     );
 }
 
-/// 目的：讨论回合**按这一回合的工具面校验**：讨论 loop 不发、agent 也没有的工具（submit_report）被如实拒绝，不当表态吸收。
-#[test]
-pub(crate) fn discussion_member_cannot_call_a_builtin_outside_its_seat_face() {
-    let mut member = BTreeMap::new();
-    member.insert(
-        "a".to_string(),
-        vec![
-            "{\"type\":\"tool\",\"name\":\"submit_report\",\"args\":{\"report\":\"x\"}}"
-                .to_string(),
-            "{\"type\":\"say\",\"text\":\"我不该写文件\"}".to_string(),
-            "{\"type\":\"agree\",\"text\":\"同意\"}".to_string(),
-        ],
-    );
-    member.insert(
-        "b".to_string(),
-        vec![
-            "{\"type\":\"say\",\"text\":\"我也看过了\"}".to_string(),
-            "{\"type\":\"agree\",\"text\":\"同意\"}".to_string(),
-        ],
-    );
-    let mut core = core_with(
-        vec![module_of("a"), module_of("b")],
-        gw(
-            member,
-            vec![
-                // 讨论收敛后，核心写一份总结——它就是执行段的需求。
-                "结论：由 a 按需求把事做完。".to_string(),
-                "{\"type\":\"tool\",\"name\":\"plan\",\"args\":{\"plan\":\"方案\",\"nodes\":[{\"id\":\"n1\",\"title\":\"做\",\"objective\":\"做\",\"assignee\":\"a\",\"deps\":[]}]}}".to_string(),
-                "{\"type\":\"tool\",\"name\":\"verdict\",\"args\":{\"clear\":true,\"why\":\"照他说的开工\"}}".to_string(),
-                "{\"type\":\"tool\",\"name\":\"node_verdict\",\"args\":{\"verdicts\":[{\"node\":\"n1-1\",\"ok\":true,\"note\":\"够用\"}]}}".to_string(),
-                "{\"type\":\"tool\",\"name\":\"checklist\",\"args\":{\"items\":[{\"item\":\"做\",\"status\":\"pass\"}]}}".to_string(),
-            ],
-        ),
-    );
-    let sid = core
-        .create_work(collab_work("w", &["a", "b"], false, "做个东西"))
-        .unwrap()
-        .sid;
-    let events = answer_card(&mut core, &sid, OPT_BEGIN, "").unwrap();
-    // 声明面恒定后，别席的机制动作是「在场、但这一席调不动」：拒绝落在工具行里，
-    // 理由点名是哪一段哪一席拒的（不再是「没有这个工具」——那句话在声明里能查到，会自相矛盾）。
-    assert!(
-        events.iter().any(|e| matches!(e, SessionEvent::ToolCall(t)
-            if !t.ok && t.name == "submit_report"
-                && t.output.contains("这一席") && t.output.contains("discuss"))),
-        "跨席的机制动作该被授权层如实拒绝：{:?}",
-        events
-    );
-    assert!(
-        !events.iter().any(|e| matches!(e, SessionEvent::ToolCall(t)
-            if t.ok && t.name == "submit_report")),
-        "被拒的回报不能真的执行：{:?}",
-        events
-    );
-}
-
-/// 目的：讨论段的**抑制表**（授权端口 Policy）真的挡在派发路径上：write 在工具面里（agent 能力组默认给），
+/// 目的：讨论段的**抑制表**（授权端口 Policy）真的挡在派发路径上：开放配置可以让 write 在场，
 ///   但讨论段声明抑制 fs-write，所以如实拒绝、不落盘，回执说清是哪一段抑制了哪一组能力。
 #[test]
 pub(crate) fn discussion_member_cannot_write_even_though_its_agent_has_the_ability() {
@@ -269,8 +213,8 @@ pub(crate) fn discussion_member_cannot_write_even_though_its_agent_has_the_abili
     );
     assert!(
         events.iter().any(|e| matches!(e, SessionEvent::ToolCall(t)
-            if t.output.contains("这一回合能调：read、list、grep、shell、work_clone、work_status、work_log、work_show、work_diff、say、agree、leave"))),
-        "拒绝回执要列出这一席实际能调的面：{:?}",
+            if t.output.contains("这一回合能调：") && t.output.contains("read"))),
+        "拒绝回执要列出这一回合能调的面：{:?}",
         events
     );
     assert!(

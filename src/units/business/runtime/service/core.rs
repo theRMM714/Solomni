@@ -56,8 +56,6 @@ pub struct Core {
     pub(super) decls: Arc<crate::units::business::session_model::api::SessionDecls>,
     /// 目的：执行环境策略注册表——补编与呈现层要按声明解析出「在哪一侧、哪个客机」。
     pub(super) policies: crate::units::business::sandbox::api::SandboxPolicies,
-    /// 目的：工作台策略表——会话只按会话声明里的策略 id 取；工具面解释与视图能力位都读它。
-    pub(super) bench_policies: Arc<dyn crate::units::business::workbench::api::BenchPolicies>,
     /// 目的：提示词册的入站面——解释工具面时要读这一席的静态文本（查"文本点了名、面里没有"）；
     ///   会话自己按同一份端口渲染，这里只多持一个引用，不另存文本。
     pub(super) prompt: Arc<dyn crate::units::business::prompt::api::Prompt>,
@@ -186,7 +184,6 @@ impl Core {
             lifecycle,
             decls,
             policies,
-            bench_policies,
         };
         c.sync_compact_choice();
         c.llm
@@ -470,7 +467,7 @@ impl Core {
         )
     }
 
-    /// 目的：按会话 meta 重算一席的工具面，并说清每个 id 从哪个来源来、这一段准不准（只读）。
+    /// 目的：按会话 meta 重算一席的工具面，并说清每个 id 的判定与这一段准不准（只读）。
     /// 参数：`sid` = 会话 id；`agent` / `loop_id` / `role` 留空时用会话 meta 里的值。
     /// 返回：解释报告；会话或 agent 不存在、模块清单读不到时报错。
     pub(crate) fn explain_tools(
@@ -494,13 +491,6 @@ impl Core {
             .iter()
             .find(|a| a.name == name)
             .ok_or_else(|| format!("这个会话里没有 agent {}：{}", name, sid))?;
-        let abilities: Vec<String> = match &who.abilities {
-            Some(list) => list.clone(),
-            None => crate::units::pure::registry_model::api::DEFAULT_ABILITIES
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
-        };
         let roster = self.modules.roster();
         let modules: Vec<Module> = roster
             .modules
@@ -512,9 +502,7 @@ impl Core {
         let workspace =
             crate::units::business::conversation::session::api::work_root_of(history, &meta)?;
         let book = self.systools.book();
-        // 共享区动作名单与回合钩子都由这一会话**所在工作区**的工作台策略说（解释与装配同一份取数）。
-        let policy = self.turn.workspace_policy(&meta);
-        let bench_policy = self.bench_policies.get(&policy);
+        let open_commands = self.registry().app_settings().open_commands;
         let loop_id = if loop_id.trim().is_empty() {
             meta.spec.loop_id.as_str()
         } else {
@@ -544,14 +532,10 @@ impl Core {
                 loop_id,
                 role,
                 agent: &name,
-                abilities: &abilities,
-                source_ids: &meta.spec.sources,
-                system_tools: &meta.spec.system_tools,
+                open_commands: &open_commands,
                 workspace_name: Some(workspace.as_str()),
                 modules: &modules,
                 services: &services,
-                policy: bench_policy,
-                workspace_params: &meta.workspace.params,
                 loops: self.decls.loops(),
                 book: &book,
                 texts: &texts,

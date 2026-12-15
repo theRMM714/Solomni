@@ -1,7 +1,7 @@
 //! 目的：核心核实用的小工具环境——**只读**、根是本次工作的共享区。
 //! 管：`VerifySpec`（核实环境的全部事实与端口）与 `verify_tools`（装配成 `CoreVerify`）。
 //! 不管：核心操作的回路（在 `engine::core_op`）；谁该核实（在 `collab` / `slate` 的调用点）。
-//! 联动：`collab` 的各关卡在调核心操作前按参与者位装配一份；工具面只发**该参与者位声明里的工具**。
+//! 联动：`collab` 的各关卡在调核心操作前装配一份；工具面固定只开**read / list / grep**（不受用户开放配置影响）。
 
 use std::sync::Arc;
 
@@ -11,16 +11,17 @@ use crate::units::business::agentloop::domain::assemble::{FaceInput, assemble};
 use crate::units::business::agentloop::domain::member_tools::{CoreVerify, MemberTools, ToolFace};
 use crate::units::business::llm::api::Llm;
 use crate::units::business::prompt::api::Prompt;
-use crate::units::business::session_model::api::{FS_READ, SOURCE_AGENT};
+use crate::units::business::session_model::api::FS_READ;
 use crate::units::business::tools::api::{Observations, ToolBook, ToolExec};
 use crate::units::business::workbench::api::Bench;
 use crate::units::pure::registry_model::api::ToolMode;
+use crate::units::pure::tool_names::api::{GREP, LIST, READ};
 
 /// 目的：装配核心核实环境所需的全部事实与端口：沙箱、参与者位、通道形态、网络、工具总表、说明块素材与四个端口。
 pub struct VerifySpec<'a> {
     /// 目的：这一场工作的沙箱（调用方给 `sandboxes.list.first()`）；核实的根是它的共享区。
     pub bench: &'a Bench,
-    /// 目的：这个参与者位的参与者 id（机制声明的参与者位）：只发它名下的工具。
+    /// 目的：这一席的角色 id（写进工具面的审计身份）；核实工具集固定为只读三件。
     pub seat: &'a str,
     /// 目的：核心通道的工具调用形态（原生才声明工具；信封通道看提示词里的说明）。
     pub mode: ToolMode,
@@ -54,21 +55,14 @@ pub fn verify_tools(spec: &VerifySpec<'_>) -> Option<Box<dyn CoreVerify>> {
     sb.module_data.clear();
     let book = spec.book.clone();
     let residents = crate::units::business::residents::api::NoResidents;
+    let open = [READ.to_string(), LIST.to_string(), GREP.to_string()];
     let seat = assemble(FaceInput {
-        // 核心核实没有流程段：它的面只由 agent 来源给（读面三个）。
-        loop_id: "",
         role: spec.seat,
-        agent: &sb.agent,
         // 核心核实没有工作区：共享区工具一个也不发。
         workspace_name: None,
         abilities: &[FS_READ.to_string()],
-        open_commands: None,
-        profile: "",
-        // 核心核实只挂 agent 来源（读面）：不挂模块来源。
-        source_ids: &[SOURCE_AGENT.to_string()],
-        system_tools: &[],
-        // 核心核实不查段表（只挂 agent 来源）。
-        loops: None,
+        // 核心核实是产品内部的只读小环境：固定只开放三个读工具，不受用户开放配置约束。
+        open_commands: &open,
         modules: &[],
         bench: &sb,
         prompt: &*spec.prompt,
@@ -107,11 +101,8 @@ pub fn verify_tools(spec: &VerifySpec<'_>) -> Option<Box<dyn CoreVerify>> {
             full_declared: seat.declared.clone(),
             allowed: seat.allowed,
             declared: seat.declared,
-            source_ids: vec![SOURCE_AGENT.to_string()],
-            system_tools: Vec::new(),
             abilities: vec![FS_READ.to_string()],
-            open_commands: None,
-            profile: String::new(),
+            open_commands: open.to_vec(),
             with_modules: seat.with_modules,
             notes: seat.notes,
         },
@@ -130,10 +121,9 @@ pub fn verify_tools(spec: &VerifySpec<'_>) -> Option<Box<dyn CoreVerify>> {
         reply_seq: 0,
         line: Default::default(),
         handlers: seat.handlers,
-        // 核实环境不换参与者位（参与者位在装配时定死），模块表也恒空。
+        // 核实环境不换角色（角色在装配时定死），模块表也恒空。
         modules: Vec::new(),
         prompt: Arc::clone(&spec.prompt),
         policy: crate::units::business::agentloop::domain::policy::default_policy(),
-        decls: Arc::new(crate::units::business::session_model::api::SessionDecls::empty()),
     }))
 }
