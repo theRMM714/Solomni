@@ -149,11 +149,14 @@ pub(crate) fn needs_runtime(words: &[&str], help: bool, version: bool) -> bool {
     if cut.help || cut.version {
         return false;
     }
-    let Some(head) = cut.rest.first().copied() else {
+    if cut.rest.is_empty() {
         return true;
-    };
-    if let Some(op) = catalog::ops().find(head) {
+    }
+    if let Some((op, _)) = catalog::resolve(&cut.rest) {
         return op.runtime == Runtime::Services;
+    }
+    if catalog::help_for_words(&cut.rest, false).is_ok() {
+        return false;
     }
     cut.rest.len() > 1
 }
@@ -182,21 +185,46 @@ pub(crate) fn run_words(
     let Some(head) = cut.rest.first().copied() else {
         if help {
             out!("{}", catalog::help_text(false));
+        } else {
+            out!("{}", catalog::help_root(false));
         }
         return Outcome::Done(0);
     };
-    let tail = &cut.rest[1..];
-    if head == "tool" {
-        return crate::presentation::cli::tooling_cmd(faces, tail, json, help);
-    }
-    if head == "tools" {
-        return crate::presentation::cli::tooling_cmd(faces, &[], json, help);
-    }
-    if let Some(op) = catalog::ops().find(head) {
+    if let Some((op, used)) = catalog::resolve(&cut.rest) {
+        let tail = &cut.rest[used..];
+        if help {
+            match catalog::help_for_words(&cut.rest, false) {
+                Ok(text) => out!("{}", text),
+                Err(msg) => outln!("[提示] {}", msg),
+            }
+            return Outcome::Done(0);
+        }
+        match op.id.as_str() {
+            "tool" => return crate::presentation::cli::tooling_cmd(faces, tail, json, false),
+            "tools" => return crate::presentation::cli::tooling_cmd(faces, &[], json, false),
+            "tool_show" => return crate::presentation::cli::tooling_cmd(faces, tail, json, true),
+            _ => {}
+        }
         return run_op(faces, system, op, tail, opts);
     }
+    if help {
+        match catalog::help_for_words(&cut.rest, false) {
+            Ok(text) => {
+                out!("{}", text);
+                return Outcome::Done(0);
+            }
+            Err(msg) => {
+                outln!("[提示] {}", msg);
+                return Outcome::Done(2);
+            }
+        }
+    }
     if let Some(module) = modules(faces).into_iter().find(|m| m.manifest.id == head) {
-        return run_module(faces, &module, tail, json, help, version);
+        return run_module(faces, &module, &cut.rest[1..], json, help, version);
+    }
+    if let Ok(text) = catalog::help_for_words(&cut.rest, false) {
+        out!("{}", text);
+        return Outcome::Done(0);
     }
     match catalog::suggest(head) {
         Some(near) => outln!(
@@ -223,10 +251,7 @@ fn short_flag(word: &str) -> bool {
 /// 目的：命令目录里的一条：手册与版本先答（不需要参数写对），再解析参数、交给执行者。
 fn run_op(faces: &Faces, system: &dyn System, op: &Op, tail: &[&str], opts: &Opts) -> Outcome {
     if opts.help {
-        match catalog::detail(&op.id) {
-            Some(text) => out!("{}", text),
-            None => outln!("[提示] 没有命令 {}", op.id),
-        }
+        out!("{}", catalog::detail_op(op));
         return Outcome::Done(0);
     }
     if opts.version {
@@ -274,7 +299,7 @@ fn dispatch(faces: &Faces, system: &dyn System, op: &Op, args: &Value, opts: &Op
     }
     let json = opts.json;
     // 用法串由这条命令的声明派生：缺参 / 未知子命令时打的是同一份写法，不再各函数手写。
-    let usage = usage_named(op, &op.id);
+    let usage = usage_named(op, &op.cli.join(" "));
     let code = match op.id.as_str() {
         "provider" => provider_flow(faces, args, json, &usage),
         "model" => model_flow(faces, args, json, &usage),
@@ -287,6 +312,18 @@ fn dispatch(faces: &Faces, system: &dyn System, op: &Op, args: &Value, opts: &Op
         "explain" => explain_cmd(faces, args, json, &usage),
         "prompts" => prompts_cmd(faces, args, json),
         other => {
+            if crate::units::business::tools::api::is_human_action(other) {
+                return Outcome::Done(act_and_print(
+                    faces,
+                    CommandCall {
+                        id: other.to_string(),
+                        args: args.clone(),
+                        caller: Caller::User,
+                        out: Output::Final,
+                    },
+                    json,
+                ));
+            }
             outln!("[提示] {} 还没有接上执行者（装配时漏了）", other);
             2
         }
@@ -723,6 +760,8 @@ pub(crate) fn tool_op(module: &Module, name: &str, decl: &ToolDecl) -> Op {
         executor: Executor::Core,
         confirm: false,
         cli: Vec::new(),
+        tool: false,
+        visibility: "user".to_string(),
         // 模块工具真要起被围栏的进程：一律按需要常驻运行时处理。
         runtime: Runtime::Services,
         schema: ToolSchema {

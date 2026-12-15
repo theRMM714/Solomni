@@ -294,6 +294,8 @@ fn bind_builtin(
         executor: Executor::Core,
         confirm: false,
         cli: Vec::new(),
+        tool: false,
+        visibility: "user".to_string(),
         runtime: Runtime::None,
         schema: schema.clone(),
         json: None,

@@ -110,6 +110,7 @@ pub struct Command {
 pub struct CommandBook {
     commands: Vec<Command>,
     internal: Vec<InternalFlag>,
+    resources: std::collections::BTreeMap<String, String>,
 }
 
 /// 目的：一条**内部协议旗语**的声明：只给测试、探针与守门子进程用，不进命令面、不进菜单与补全。
@@ -129,6 +130,8 @@ struct File {
     commands: Vec<Command>,
     #[serde(default)]
     internal: Vec<InternalFlag>,
+    #[serde(default)]
+    resources: std::collections::BTreeMap<String, String>,
 }
 
 impl CommandBook {
@@ -139,6 +142,7 @@ impl CommandBook {
         let book = CommandBook {
             commands: file.commands,
             internal: file.internal,
+            resources: file.resources,
         };
         let problems = book.problems();
         if problems.is_empty() {
@@ -168,6 +172,11 @@ impl CommandBook {
     /// 目的：内部协议旗语（`--help --all` 的披露来源；入口分派与 argv 名单对账也读它）。
     pub fn internal(&self) -> &[InternalFlag] {
         &self.internal
+    }
+
+    /// 目的：顶层资源/分组说明（`solomni --help` 的一级资源描述）。
+    pub fn resources(&self) -> &std::collections::BTreeMap<String, String> {
+        &self.resources
     }
 
     /// 目的：从同一份命令目录投影工具总表（条目 `tool: true`）。

@@ -427,15 +427,16 @@ mod tests {
     /// 目的：手册的三个分支都由目录渲染，不再有另一份手写文案。
     #[test]
     fn manual_comes_from_the_catalog() {
-        assert!(catalog::help_text(false).contains("转录中心里的命令"));
+        assert!(catalog::help_text(false).contains("资源"));
+        assert!(catalog::help_text(false).contains("全局选项"));
         assert!(
             catalog::help_text(true).contains("--probe-tools"),
             "--all 展开内部旗语"
         );
         assert!(
-            catalog::detail("single")
-                .expect("命令表里有 single")
-                .contains("single"),
+            catalog::detail("session single")
+                .expect("命令表里有 session single")
+                .contains("solomni session single"),
         );
         assert!(catalog::detail("zzzz").is_none(), "没有的命令不给正文");
     }
@@ -917,12 +918,9 @@ mod tests {
                 },
             );
         assert_eq!(code, 0);
+        assert!(lines.iter().any(|l| l.contains("资源")), "{lines:?}");
         assert!(
-            lines.iter().any(|l| l.contains("转录中心里的命令")),
-            "{lines:?}"
-        );
-        assert!(
-            lines.iter().any(|l| l.contains("help [topic…]")),
+            lines.iter().any(|l| l.contains("查看该资源的动作")),
             "{lines:?}"
         );
         term::reset_ui();

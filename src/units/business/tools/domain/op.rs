@@ -45,6 +45,7 @@ pub struct Op {
     pub id: String,
     /// 目的：别名（`/help`、`?`）：只对文本入口有意义。
     pub aliases: Vec<String>,
+    #[allow(dead_code)]
     pub group: String,
     pub brief: String,
     pub phase: Phase,
@@ -53,6 +54,11 @@ pub struct Op {
     pub confirm: bool,
     /// 目的：CLI 路径（`solomni` 之后的词）；空 = 不投影到 CLI。
     pub cli: Vec<String>,
+    /// 目的：这条命令是否进入工具总表（工具/动作）。
+    #[allow(dead_code)]
+    pub tool: bool,
+    /// 目的：可见性：user / internal / local。
+    pub visibility: String,
     /// 目的：要不要常驻运行时：`none` 的命令在装配核心后立即分派退出，不占视图盘、不起后台任务与常驻服务。
     pub runtime: Runtime,
     /// 目的：参数契约——模型侧说明、JSON Schema、文本解析与校验都读它。
@@ -88,6 +94,8 @@ impl OpBook {
                 executor: c.executor,
                 confirm: c.confirm,
                 cli: c.cli.clone(),
+                tool: c.tool,
+                visibility: c.visibility.clone(),
                 runtime: c.runtime,
                 schema: ToolSchema {
                     desc: c.brief.clone(),
@@ -505,11 +513,14 @@ fn coerce(name: &str, p: &Param, raw: &str) -> Result<Value, ArgFault> {
                 want: "boolean",
             }),
         },
-        // 结构化载荷文本入口不收：整段 JSON 走 GUI/模型的 JSON 入口。
-        ParamType::Array | ParamType::Object => Err(ArgFault::WrongType {
-            name: name.to_string(),
-            want: "JSON",
-        }),
+        // 结构化载荷：文本入口收整段 JSON（与 GUI/模型同一份 schema 校验）。
+        ParamType::Array | ParamType::Object => serde_json::from_str::<serde_json::Value>(raw)
+            .ok()
+            .filter(|v| p.ty.accepts(v))
+            .ok_or(ArgFault::WrongType {
+                name: name.to_string(),
+                want: "JSON",
+            }),
     }
 }
 
