@@ -55,10 +55,13 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
         sessions.root(),
     );
     // 工作区台账在**自己的**目录下（data/workspaces），与会话记录（data/session）平级。
-    let workspace = crate::units::business::workspace::detail::FsWorkspace::new(
+    let workspace_adapter = crate::units::business::workspace::detail::FsWorkspace::new(
         crate::units::pure::layout::api::workspaces(&root),
     );
-    let workstore = crate::units::business::versions::detail::FsWorkStore::new();
+    let work_state = workspace_adapter.work_state_dir();
+    let work = solomni_work::WorkService::with_backend(Arc::new(
+        solomni_work::LocalBackend::with_state_root(work_state),
+    ));
     // 运行包能力：依赖文件夹 runtimes/（一个包 = 一个文件夹 + package.yaml）。
     let packages: Arc<dyn crate::units::business::catalog::packages::api::Packages + Send + Sync> =
         Arc::new(
@@ -356,13 +359,16 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
     // **工作区单元**：目录布局一个出站端口由它的 service 持有（R12）。
     let workspace: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync> =
         Arc::new(
-            crate::units::business::workspace::service::WorkspaceService::new(Arc::new(workspace)),
+            crate::units::business::workspace::service::WorkspaceService::new(Arc::new(
+                workspace_adapter,
+            )),
         );
     // **版本单元**：版本库一个出站端口由它的 service 持有；"在哪儿"问工作区（versions → workspace）。
     let versions: Arc<dyn crate::units::business::versions::api::Versions + Send + Sync> = Arc::new(
         crate::units::business::versions::service::VersionService::new(
             Arc::clone(&workspace),
-            Arc::new(workstore),
+            work,
+            Arc::new(crate::units::business::versions::detail::FsWorkAux::new()),
         ),
     );
 

@@ -107,6 +107,8 @@ pub trait Workspace: Send + Sync {
     fn root_missing(&self, workspace: &str) -> bool;
     /// 目的：共享区的本机落点路径（寻址用：如「在文件夹显示」）；外部根失联时如实报错。
     fn shared_root(&self, workspace: &str) -> Result<std::path::PathBuf, String>;
+    /// 目的：工作区布局是否由真实文件系统承载；work 实例需要真实路径才能建配置与提交库。
+    fn layout_is_persistent(&self) -> bool;
     /// 目的：清点全部工作区（按标识稳定排序）——呈现层的工作区清单按它画。
     fn list(&self) -> Result<Vec<WorkspaceTop>, String>;
     /// 目的：删掉一个工作区——上面还有会话树时拒绝；否则撤授权、删目录、销台账。
@@ -127,6 +129,7 @@ pub trait Workspace: Send + Sync {
     fn is_external(&self, workspace: &str) -> bool;
     /// 目的：拿住该工作区共享区的**跨会话写闸**；`None` = 产品内共享区（已有按工作区 / 版本库的锁）。
     /// 约束：同一工作区的多棵会话树共用同一把锁；guard 要活到这次操作结束。
+    #[allow(dead_code)]
     fn shared_lock_path(&self, workspace: &str) -> Result<Option<std::path::PathBuf>, String>;
     /// 目的：界面投喂：把文件写进共享区（文件名由调用方净化）。
     fn write_work(&self, workspace: &str, name: &str, bytes: &[u8]) -> Result<(), String>;

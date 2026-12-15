@@ -12,6 +12,10 @@ use std::path::PathBuf;
 /// 约束：本单元只说"哪个工作区、哪棵树、哪些 agent"，不碰路径拼接细节；**只有 `service.rs` 持有它**（R12）。
 ///   共享区与版本库属于工作区（建工作区时铺、删工作区时清），会话树只铺自己的 `trees/<树>/`。
 pub trait WorkspaceStore {
+    /// 目的：布局是否落在真实文件系统上；内存替身不承载 work 实例。
+    fn persistent(&self) -> bool {
+        false
+    }
     /// 目的：清点全部工作区（按标识稳定排序；坏记录如实报错）。
     fn list(&self) -> Result<Vec<WorkspaceTop>, String>;
     /// 目的：读一个工作区的记录。
@@ -71,6 +75,7 @@ pub trait WorkspaceStore {
     ) -> Result<Option<WorkSnip>, String>;
     /// 目的：拿住该工作区共享区的**跨会话写闸**；`None` = 产品内共享区（已有按工作区 / 版本库的锁）。
     /// 约束：同一工作区的多棵树共用同一把锁；guard 要活到这次操作结束。
+    #[allow(dead_code)]
     fn shared_lock_path(&self, top: &WorkspaceTop) -> Result<Option<PathBuf>, String>;
     /// 目的：外部根是否失联（记录还在，但目录被移走 / 删除 / 不再是目录）：清单据此标记失联态。
     /// 约束：产品内共享区与记录不存在都回 false（后者是会话级的 workspace_missing，另一回事）。

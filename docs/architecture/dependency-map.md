@@ -49,7 +49,6 @@ flowchart RL
 | mechanism · 状态与机制 | `turn_state` | `session_model` | 11 |
 | mechanism · 状态与机制 | `catalog` | `llm` | 9 |
 | mechanism · 状态与机制 | `provision` | `vm` | 9 |
-| mechanism · 状态与机制 | `versions` | `workbench` | 9 |
 | mechanism · 状态与机制 | `workspace` | `workbench` | 9 |
 | mechanism · 状态与机制 | `agentloop` | `catalog` | 7 |
 | mechanism · 状态与机制 | `agentloop` | `session_model` | 7 |
@@ -65,6 +64,7 @@ flowchart RL
 | mechanism · 状态与机制 | `tools` | `llm` | 4 |
 | mechanism · 状态与机制 | `turn_state` | `workbench` | 4 |
 | mechanism · 状态与机制 | `turn_state` | `catalog` | 4 |
+| mechanism · 状态与机制 | `versions` | `workbench` | 4 |
 | mechanism · 状态与机制 | `provision` | `sandbox` | 3 |
 | mechanism · 状态与机制 | `residents` | `catalog` | 3 |
 | mechanism · 状态与机制 | `turn_state` | `llm` | 3 |
@@ -76,6 +76,7 @@ flowchart RL
 | mechanism · 状态与机制 | `tools` | `prompt` | 2 |
 | mechanism · 状态与机制 | `transcript` | `tools` | 2 |
 | mechanism · 状态与机制 | `turn_state` | `context` | 2 |
+| mechanism · 状态与机制 | `versions` | `workspace` | 2 |
 | mechanism · 状态与机制 | `workspace` | `prompt` | 2 |
 | mechanism · 状态与机制 | `catalog` | `content` | 1 |
 | mechanism · 状态与机制 | `catalog` | `sandbox` | 1 |
@@ -93,7 +94,6 @@ flowchart RL
 | mechanism · 状态与机制 | `turn_state` | `sandbox` | 1 |
 | mechanism · 状态与机制 | `turn_state` | `tools` | 1 |
 | mechanism · 状态与机制 | `turn_state` | `workspace` | 1 |
-| mechanism · 状态与机制 | `versions` | `workspace` | 1 |
 | mechanism · 状态与机制 | `vm` | `i18n` | 1 |
 | mechanism · 状态与机制 | `vm` | `vmstore` | 1 |
 | usecase · 用例 | `runtime` | `turn` | 21 |

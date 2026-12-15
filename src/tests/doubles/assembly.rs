@@ -213,19 +213,26 @@ impl TestWork {
 }
 
 /// 目的：测试用的工作区面（布局 + 版本）：版本库默认用内存替身；要观察主副本/提交记录的用例用 `test_workspace_store`。
-pub(crate) fn test_workspace(dirs: Arc<dyn WorkspaceStore + Send + Sync>) -> TestWork {
-    test_workspace_store(dirs, Arc::new(InMemoryWorkStore::new()))
+fn test_work_state_dir() -> std::path::PathBuf {
+    crate::tests::root_dir()
+        .join("target")
+        .join("test-scratch")
+        .join("work-state")
 }
 
-pub(crate) fn test_workspace_store(
-    dirs: Arc<dyn WorkspaceStore + Send + Sync>,
-    store: Arc<dyn WorkStore + Send + Sync>,
-) -> TestWork {
+pub(crate) fn test_workspace(dirs: Arc<dyn WorkspaceStore + Send + Sync>) -> TestWork {
     let layout: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync> = Arc::new(
         crate::units::business::workspace::service::WorkspaceService::new(Arc::clone(&dirs)),
     );
+    let work = solomni_work::WorkService::with_backend(Arc::new(
+        solomni_work::LocalBackend::with_state_root(test_work_state_dir()),
+    ));
     let versions: Arc<dyn crate::units::business::versions::api::Versions + Send + Sync> = Arc::new(
-        crate::units::business::versions::service::VersionService::new(Arc::clone(&layout), store),
+        crate::units::business::versions::service::VersionService::new(
+            Arc::clone(&layout),
+            work,
+            Arc::new(crate::units::business::versions::detail::FsWorkAux::new()),
+        ),
     );
     TestWork {
         layout,
@@ -253,30 +260,6 @@ pub(crate) fn record_workspace(core: &Core, meta: &SessionMeta, _policy: &str) {
 pub(crate) fn reopen_workspace(core: &Core, sid: &str, policy: &str) {
     let meta = core.history_handle().meta(sid).expect("会话要在内存里");
     record_workspace(core, &meta, policy);
-}
-
-/// 目的：用指定的单文件上限装配工作区面（测试超限分支时避免造 64 MiB 数据）。
-pub(crate) fn test_workspace_store_with_max(
-    dirs: Arc<dyn WorkspaceStore + Send + Sync>,
-    store: Arc<dyn WorkStore + Send + Sync>,
-    max: u64,
-) -> TestWork {
-    let layout: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync> = Arc::new(
-        crate::units::business::workspace::service::WorkspaceService::new(Arc::clone(&dirs)),
-    );
-    let versions: Arc<dyn crate::units::business::versions::api::Versions + Send + Sync> = Arc::new(
-        crate::units::business::versions::service::VersionService::with_max_asset_bytes(
-            Arc::clone(&layout),
-            store,
-            max,
-        ),
-    );
-    TestWork {
-        layout,
-        versions,
-        probe: test_host_probe(),
-        product: crate::tests::root_dir(),
-    }
 }
 
 impl InMemoryModuleState {
@@ -450,17 +433,6 @@ pub(crate) fn core_with_workspace(
     gateway: ScriptGateway,
     ws: Arc<InMemoryWorkspace>,
 ) -> Core {
-    core_with_workspace_store(modules, gateway, ws, Arc::new(InMemoryWorkStore::new()))
-}
-
-/// 目的：注入指定内存工作区**与指定内存版本库**的装配（约定文档用例要在一回合之间改盘上正文）。
-/// 约束：替身句柄都由调用方持有，版本库根与工作区寻址根同一套键（`<工作区>/work`）。
-pub(crate) fn core_with_workspace_store(
-    modules: Vec<Module>,
-    gateway: ScriptGateway,
-    ws: Arc<InMemoryWorkspace>,
-    store: Arc<InMemoryWorkStore>,
-) -> Core {
     let gateway: Arc<dyn crate::units::business::llm::ports::ChatGateway + Send + Sync> =
         Arc::new(gateway);
     let llm = test_llm(
@@ -468,7 +440,7 @@ pub(crate) fn core_with_workspace_store(
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
     );
     let context = test_context_workspace(Arc::clone(&ws));
-    let work = test_workspace_store(ws, store);
+    let work = test_workspace(ws);
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
         test_tools_svc_with(
             Arc::new(SilentRunner),
@@ -970,6 +942,67 @@ pub(crate) fn core_with_io_gateway(
     )
 }
 
+/// 目的：真实文件系统承载 work 的网关装配——消息锚点、fork 与投喂需要真实 work 实例的用例用它。
+pub(crate) fn core_with_gateway_fs(
+    modules: Vec<Module>,
+    gateway: impl ChatGateway + Send + Sync + 'static,
+) -> Core {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let dir = crate::tests::scratch(&format!("core-fs-{n}"));
+    let dirs = Arc::new(crate::units::business::workspace::detail::FsWorkspace::new(
+        dir.join("workspaces"),
+    ));
+    let state = dirs.work_state_dir();
+    let layout: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync> =
+        Arc::new(crate::units::business::workspace::service::WorkspaceService::new(dirs));
+    let versions: Arc<dyn crate::units::business::versions::api::Versions + Send + Sync> = Arc::new(
+        crate::units::business::versions::service::VersionService::new(
+            Arc::clone(&layout),
+            solomni_work::WorkService::with_backend(Arc::new(
+                solomni_work::LocalBackend::with_state_root(state),
+            )),
+            Arc::new(crate::units::business::versions::detail::FsWorkAux::new()),
+        ),
+    );
+    let gateway: Arc<dyn crate::units::business::llm::ports::ChatGateway + Send + Sync> =
+        Arc::new(gateway);
+    let llm = test_llm(
+        Arc::clone(&gateway),
+        Arc::new(FakeCatalog::new(vec!["m".to_string()])),
+    );
+    let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
+        test_tools_svc_with(
+            Arc::new(SilentRunner),
+            Arc::new(InMemorySysIo::new()),
+            Arc::new(NoFenceHost),
+        );
+    Core::new(
+        crate::tests::root_dir(),
+        registry_service(InMemorySettings::new(), Arc::clone(&llm)),
+        test_history(),
+        Arc::clone(&layout),
+        Arc::clone(&versions),
+        test_vm(),
+        test_policies_with(Arc::clone(&toolexec)),
+        test_bench_policies_with(Arc::clone(&versions)),
+        test_context(),
+        test_packages(Arc::new(InMemoryPackages::empty())),
+        test_provision(),
+        test_modules(Arc::new(VecSource(modules))),
+        Arc::new(crate::units::business::maintenance::builds::api::NoBuilds),
+        llm,
+        toolexec,
+        test_prompt(),
+        test_tools_svc(),
+        Arc::new(crate::kernel::ports::NoopLog),
+        test_host_probe(),
+        Arc::new(crate::units::business::residents::api::NoResidents),
+        Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
+        test_decls(),
+    )
+}
+
 /// 目的：指定任意网关的装配（入站契约测试用：需要自定义时序的通道）。
 pub(crate) fn core_with_gateway(
     modules: Vec<Module>,
@@ -1021,4 +1054,97 @@ pub(crate) fn core_with_gateway_probe(
         Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
         test_decls(),
     )
+}
+
+/// 目的：真实文件系统上的工作区/版本面夹具——work crate 需要真实目录，内存替身只给不碰盘的用例。
+pub(crate) struct RealWork {
+    pub layout: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync>,
+    pub versions: Arc<dyn crate::units::business::versions::api::Versions + Send + Sync>,
+    pub workspace_id: String,
+    pub workspace_dir: PathBuf,
+    pub shared: PathBuf,
+    pub sandboxes: BTreeMap<String, PathBuf>,
+}
+
+impl RealWork {
+    pub(crate) fn session_work_home(&self, tree: &str, agent: &str) -> PathBuf {
+        crate::units::business::workspace::api::topology::session_work(
+            &self.workspace_dir,
+            tree,
+            agent,
+        )
+    }
+
+    pub(crate) fn sandbox(&self, agent: &str) -> PathBuf {
+        self.sandboxes.get(agent).cloned().expect("agent 沙箱")
+    }
+
+    pub(crate) fn write(&self, agent: &str, rel: &str, text: &str) {
+        let path = self.sandbox(agent).join(rel);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("建沙箱父目录");
+        }
+        std::fs::write(path, text).expect("写沙箱文件");
+    }
+
+    pub(crate) fn read(&self, agent: &str, rel: &str) -> String {
+        std::fs::read_to_string(self.sandbox(agent).join(rel)).expect("读沙箱文件")
+    }
+
+    pub(crate) fn shared_write(&self, rel: &str, text: &str) {
+        let path = self.shared.join(rel);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("建共享区父目录");
+        }
+        std::fs::write(path, text).expect("写共享区文件");
+    }
+
+    pub(crate) fn shared_read(&self, rel: &str) -> String {
+        std::fs::read_to_string(self.shared.join(rel)).expect("读共享区文件")
+    }
+}
+
+/// 目的：用真实 FsWorkspace 建一个产品内工作区并铺一棵会话树；返回两面与真实路径。
+pub(crate) fn real_work(name: &str, agents: &[&str]) -> RealWork {
+    let dir = crate::tests::scratch(&format!("work-real-{name}"));
+    let dirs = Arc::new(crate::units::business::workspace::detail::FsWorkspace::new(
+        dir.join("workspaces"),
+    ));
+    let layout: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync> =
+        Arc::new(crate::units::business::workspace::service::WorkspaceService::new(dirs.clone()));
+    let probe = test_host_probe();
+    let product = crate::tests::root_dir();
+    let place = crate::units::business::workspace::api::PlaceCtx {
+        product: &product,
+        side: crate::units::pure::exec_model::api::Side::Host,
+        probe: &*probe,
+    };
+    let spec = crate::units::business::workspace::api::WorkspaceSpec {
+        name: Some("w".to_string()),
+        root: None,
+    };
+    let top = layout.create(&spec, &place).expect("建真实工作区");
+    let names: Vec<String> = agents.iter().map(|a| a.to_string()).collect();
+    layout
+        .ensure_layout(&top.id, "w", &names)
+        .expect("铺真实会话树");
+    let roots = layout.roots(&top.id, "w", &names).expect("取真实寻址根");
+    let work_service = solomni_work::WorkService::with_backend(Arc::new(
+        solomni_work::LocalBackend::with_state_root(dir.join("work-state")),
+    ));
+    let versions: Arc<dyn crate::units::business::versions::api::Versions + Send + Sync> = Arc::new(
+        crate::units::business::versions::service::VersionService::new(
+            Arc::clone(&layout),
+            work_service,
+            Arc::new(crate::units::business::versions::detail::FsWorkAux::new()),
+        ),
+    );
+    RealWork {
+        layout,
+        versions,
+        workspace_id: top.id,
+        workspace_dir: roots.workspace_root,
+        shared: roots.shared,
+        sandboxes: roots.agents,
+    }
 }

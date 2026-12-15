@@ -15,6 +15,12 @@ pub const WORK: &str = "work";
 /// 目的：版本库目录名（相对工作区目录）：提交记录与内容寻址对象。
 pub const STORE: &str = ".work";
 
+/// 目的：会话级 work 实例目录（每棵树每个 agent 一份；根目录是各自沙箱）。
+pub const WORKS: &str = ".works";
+
+/// 目的：消息锚点与 fork 来源索引目录（产品状态，不放进 work 实例）。
+pub const ANCHORS: &str = ".anchors";
+
 /// 目的：会话树目录名（相对工作区目录）。
 pub const TREES: &str = "trees";
 
@@ -31,6 +37,21 @@ pub fn work(dir: &Path) -> PathBuf {
 /// 目的：版本库目录路径。
 pub fn store(dir: &Path) -> PathBuf {
     dir.join(STORE)
+}
+
+/// 目的：某棵会话树某 agent 的 work 实例目录。
+pub fn works(dir: &Path) -> PathBuf {
+    dir.join(WORKS)
+}
+
+/// 目的：某棵会话树某 agent 的 work 实例目录。
+pub fn session_work(dir: &Path, tree: &str, agent: &str) -> PathBuf {
+    dir.join(WORKS).join(tree).join(agent).join(STORE)
+}
+
+/// 目的：锚点索引目录。
+pub fn anchors(dir: &Path) -> PathBuf {
+    dir.join(ANCHORS)
 }
 
 /// 目的：会话树目录的父目录路径。

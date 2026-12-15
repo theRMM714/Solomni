@@ -649,12 +649,10 @@ pub(crate) fn context_doc_ledger_survives_a_rebuild() {
 #[test]
 pub(crate) fn compaction_reinjects_context_docs() {
     let ws = Arc::new(InMemoryWorkspace::new());
-    let store = Arc::new(InMemoryWorkStore::new());
     let doc = "规矩一\n只留这条就够；压缩后必须还能看见它。\n";
     ws.seed_text("default", "CLAUDE.md", doc);
-    store.seed(&abs(&["default", "work"]), "CLAUDE.md", doc);
     let long = "长".repeat(4000);
-    let mut core = core_with_workspace_store(
+    let mut core = core_with_workspace(
         vec![module_of("a")],
         gw(
             BTreeMap::from([(
@@ -669,7 +667,6 @@ pub(crate) fn compaction_reinjects_context_docs() {
             vec![],
         ),
         Arc::clone(&ws),
-        Arc::clone(&store),
     );
     // 阈值压到 1%、尾部保留 0：这一回合就会自动压缩，把注入行一起带进摘要。
     let mut st = core.registry().app_settings();
@@ -765,15 +762,10 @@ pub(crate) fn compaction_reinjects_context_docs() {
 #[test]
 pub(crate) fn changed_context_doc_gets_one_receipt_on_the_next_turn() {
     let ws = Arc::new(InMemoryWorkspace::new());
-    let store = Arc::new(InMemoryWorkStore::new());
     let old = "规矩一\n规矩三\n";
     let now = "规矩一\n规矩二\n规矩三\n";
     ws.seed_text("default", "CLAUDE.md", old);
-    // 键要用**平台原形**（abs / p），不是书写形式 s()：内存替身按 PathBuf 的 to_string_lossy 建键，
-    // 而产品端给的是原生路径——Windows 上 "C:/a" 与 "C:\\a" 是两个键，对不上就一路报成「文档已删除」。
-    let shared = abs(&["default", "work"]);
-    store.seed(&shared, "CLAUDE.md", old);
-    let mut core = core_with_workspace_store(
+    let mut core = core_with_workspace(
         vec![module_of("a")],
         gw(
             BTreeMap::new(),
@@ -783,7 +775,6 @@ pub(crate) fn changed_context_doc_gets_one_receipt_on_the_next_turn() {
             ],
         ),
         Arc::clone(&ws),
-        Arc::clone(&store),
     );
     let sid = core
         .create_work(work("default", SINGLE, &["a"]))
@@ -962,13 +953,10 @@ pub(crate) fn oversized_context_doc_keeps_whole_file_fingerprint() {
 /// 约束：没注入过 ≠ 一条事实——盘上没有时什么都不做也不记账（不谎报"已删除"），所以下一回合照样再试。
 #[test]
 pub(crate) fn context_doc_written_after_creation_gets_injected_later() {
-    let shared = abs(&["default", "work"]);
     let ws = Arc::new(InMemoryWorkspace::new());
-    let store = Arc::new(InMemoryWorkStore::new());
     // 登记处默认名单是 CLAUDE.md + AGENTS.md：建会话时只有前者在盘上。
     ws.seed_text("default", "CLAUDE.md", "规矩一\n");
-    store.seed(&shared, "CLAUDE.md", "规矩一\n");
-    let mut core = core_with_workspace_store(
+    let mut core = core_with_workspace(
         vec![module_of("a")],
         gw(
             BTreeMap::new(),
@@ -978,7 +966,6 @@ pub(crate) fn context_doc_written_after_creation_gets_injected_later() {
             ],
         ),
         Arc::clone(&ws),
-        Arc::clone(&store),
     );
     let sid = core
         .create_work(work("default", SINGLE, &["a"]))
@@ -1056,12 +1043,9 @@ pub(crate) fn context_doc_written_after_creation_gets_injected_later() {
 /// 约束：改名单会丢掉内存会话按新名单重建（名单是落盘事实），所以断言都看落盘行与重建后的账本。
 #[test]
 pub(crate) fn dropping_a_doc_from_the_list_stops_tracking_it() {
-    let shared = abs(&["default", "work"]);
     let ws = Arc::new(InMemoryWorkspace::new());
-    let store = Arc::new(InMemoryWorkStore::new());
     ws.seed_text("default", "CLAUDE.md", "规矩一\n");
-    store.seed(&shared, "CLAUDE.md", "规矩一\n");
-    let mut core = core_with_workspace_store(
+    let mut core = core_with_workspace(
         vec![module_of("a")],
         gw(
             BTreeMap::new(),
@@ -1071,7 +1055,6 @@ pub(crate) fn dropping_a_doc_from_the_list_stops_tracking_it() {
             ],
         ),
         Arc::clone(&ws),
-        Arc::clone(&store),
     );
     let sid = core
         .create_work(work("default", SINGLE, &["a"]))
@@ -1087,7 +1070,6 @@ pub(crate) fn dropping_a_doc_from_the_list_stops_tracking_it() {
     core.set_context_docs(&sid, Vec::new()).expect("清空名单");
 
     // 盘上改了：名单里已经没有它 → 一条回执都不追加，也不再注入。
-    store.seed(&shared, "CLAUDE.md", "规矩一\n规矩二\n");
     with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
             &sid,

@@ -15,6 +15,7 @@ pub const WORKIGNORE_SEED: &str = "\
 # 工作区内容过滤：本文件决定哪些路径不算工作区内容（初始导入、未跟踪清单、提交展开与 grep 都按它）。
 # 语法同 .gitignore：一行一条规则；# 开头是注释；! 开头表示放行；/ 开头锚定工作区根；dir/ 只匹配目录。
 # 由 work_ignore 工具维护；显式点名的单个文件路径不受它限制。
+.work
 .git
 .svn
 .hg
@@ -67,17 +68,21 @@ impl Rules {
 }
 
 /// 目的：一条规则最长的字符数（名单是给人看的小文件，不塞大段 glob）。
+#[allow(dead_code)]
 pub const MAX_RULE_CHARS: usize = 512;
 
 /// 目的：名单最多的行数（规则是「哪些路径不算内容」的短名单，不替代 .gitignore）。
+#[allow(dead_code)]
 pub const MAX_RULE_LINES: usize = 200;
 
 /// 目的：名单文件最多的字节数。
+#[allow(dead_code)]
 pub const MAX_RULE_BYTES: usize = 8 * 1024;
 
 /// 目的：校验一条规则行能不能进 `.workignore`（语法之外的越界检查）。
 /// 约束：规则只表达**工作区里的相对路径**——拒绝绝对路径、`..` 段、NUL 与会忽略全部文件的模式；
 ///   语法本身由 `Rules::compile` 判。纯判定（只读一行），便于 T1 直接钉边界。
+#[allow(dead_code)]
 pub fn check_rule(line: &str) -> Result<(), String> {
     let t = line.trim();
     if t.is_empty() {

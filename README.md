@@ -32,7 +32,7 @@ Solomni 是一个**跑在自己机器上的 agent 运行环境（AgentOS）**：
 
 - **三种形态**：单 agent / 小组协作 / 代理（决定权整块交给核心）。形态、流程与用户旅程见 [PRODUCT.md](PRODUCT.md)。
 - **模块即插即用**：`modules/` 里放一个带合法 `module.yaml` 的文件夹就出现，移走就消失——不注册、不编译、不重启（契约见 [MODULE_SPEC.md](MODULE_SPEC.md)）。
-- **会话与历史**：一个会话一个目录 `data/session/<会话>/`；转录只追加与回放、上下文压缩、消息锚点与 fork、共享区版本化（`work_add` / `work_commit` / `work_push` / `work_ignore`），以及用户侧的提交历史查看。
+- **会话与历史**：一个会话一个目录 `data/session/<会话>/`；转录只追加与回放、上下文压缩、消息锚点与 fork、共享区版本化（独立 `solomni work` 与产品内 `work_*` 工具），以及用户侧的提交历史查看。
 - **三重隔离**：内置文件工具越界拒绝（shell 的边界是围栏）→ 工具进程 / shell 走守门进程（环境白名单 / 进程树 / 超时或取消杀整棵树）→ 平台围栏（Windows AppContainer、Linux Landlock、macOS seatbelt）；装不上就如实报告能力等级。
 - **两档执行**：本机档（默认）与虚拟机档（模块工具在 guest 里跑）。虚拟机档按宿主 × 引擎 × guest × 通道 × 共享五轴可插。
 - 组合、前提与缺口细节见 [docs/vm/README.md](docs/vm/README.md)：Windows 缺 `smbd` 时虚拟机档不可用（先补齐，不降级），copy 只是开发/应急通道、不参与用户档；虚拟机档在 Linux / Windows 上不可用时，网页与命令行按同一份清单补齐依赖（见下）；运行包契约见 [RUNTIME_SPEC.md](RUNTIME_SPEC.md)。

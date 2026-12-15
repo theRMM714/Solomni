@@ -1,12 +1,7 @@
-//! 目的：版本库的纯逻辑——资产判定、内容指纹、`work_*` 回执拼装、三方比较与提交记录。
-//! 管：`asset` / `work_tools` / `workstore` 三个子模块。
-//! 不管：IO 与适配（读写落盘在 `detail/`）；端口定义（在 `ports.rs`）；目录在哪（问 `workspace`）。
-//! 联动：由本单元 `service.rs` 消费；`api.rs` 对外重导出其中的共享类型。
+//! 目的：版本库的纯逻辑——共享 DTO 形状与 `work_*` 回执拼装。
+//! 管：`types`（请求 / 回执 / 变更形状）与 `work_tools`（工具名、取参与回执文本）。
+//! 不管：版本控制语义（在 solomni-work crate）；产品适配（在 service）；目录布局（问 workspace）。
+//! 联动：api.rs 重导出这里的形状与回执；service.rs 只经它们与产品面交换。
 
-pub mod asset;
+pub mod types;
 pub mod work_tools;
-pub mod workstore;
-
-/// 目的：跨会话写闸的持有物——拿到它期间，同一外部工作区不能被别的会话写。
-/// 约束：只是 `std::fs::File` 的别名；放这里是为了让 service 的签名不直接写盘类型。
-pub type SharedGuard = std::fs::File;

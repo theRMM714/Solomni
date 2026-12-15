@@ -37,7 +37,7 @@ fn fixture(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
 /// 目的：绑外部根不给显示名——存储键与显示名都取目录名，并记下根的落点身份。
 #[test]
 fn external_root_defaults_name_to_directory_and_records_locus() {
-    let (ws, _dirs, _store) = super::support::work_ws();
+    let (ws, _dirs) = super::support::work_ws();
     let probe = crate::tests::doubles::test_host_probe();
     let (base, product) = fixture("naming");
     let dir = base.join("proj");
@@ -64,7 +64,7 @@ fn external_root_defaults_name_to_directory_and_records_locus() {
 /// 目的：一根一工作区——同根 ensure 复用、同根 create 拒建第二个、策略不一致拒绝复用。
 #[test]
 fn one_root_one_workspace_reuse_and_refusal() {
-    let (ws, _dirs, _store) = super::support::work_ws();
+    let (ws, _dirs) = super::support::work_ws();
     let probe = crate::tests::doubles::test_host_probe();
     let (base, product) = fixture("oneroot");
     let dir = base.join("proj");
@@ -91,7 +91,7 @@ fn one_root_one_workspace_reuse_and_refusal() {
 /// 目的：同卷移走 / 改名外部根——路径文本对不上时靠落点身份仍认出旧工作区（改根动作据此无缝换绑）。
 #[test]
 fn moved_root_same_volume_is_recognized_by_locus() {
-    let (ws, _dirs, _store) = super::support::work_ws();
+    let (ws, _dirs) = super::support::work_ws();
     let probe = crate::tests::doubles::test_host_probe();
     let (base, product) = fixture("move");
     let old = base.join("甲");
@@ -120,7 +120,7 @@ fn moved_root_same_volume_is_recognized_by_locus() {
 /// 目的：显示名允许重名、允许目录非法字符；存储键静默去重，重名不靠名字唯一而靠 id 区分。
 #[test]
 fn display_names_may_duplicate_while_storage_keys_stay_unique() {
-    let (ws, _dirs, _store) = super::support::work_ws();
+    let (ws, _dirs) = super::support::work_ws();
     let probe = crate::tests::doubles::test_host_probe();
     let (base, product) = fixture("label");
     let ctx = ctx_of(&*probe, &product);
@@ -149,7 +149,7 @@ fn display_names_may_duplicate_while_storage_keys_stay_unique() {
 /// 目的：显示名与产品内给名的边界——空 / 控制字符拒绝，产品内不给名拒绝。
 #[test]
 fn label_and_inner_name_boundaries_are_refused() {
-    let (ws, _dirs, _store) = super::support::work_ws();
+    let (ws, _dirs) = super::support::work_ws();
     let probe = crate::tests::doubles::test_host_probe();
     let (base, product) = fixture("badlabel");
     let ctx = ctx_of(&*probe, &product);
@@ -170,7 +170,7 @@ fn label_and_inner_name_boundaries_are_refused() {
 /// 目的：改名只动显示名——id 是内部存储键不动（会话按 id 的引用不受影响）、允许重名、非法名与不存在的工作区拒绝。
 #[test]
 fn rename_changes_label_only_and_keeps_storage_key() {
-    let (ws, _dirs, _store) = super::support::work_ws();
+    let (ws, _dirs) = super::support::work_ws();
     let probe = crate::tests::doubles::test_host_probe();
     let (base, product) = fixture("rename");
     let ctx = ctx_of(&*probe, &product);
@@ -201,7 +201,7 @@ fn rename_changes_label_only_and_keeps_storage_key() {
 /// 目的：同卷移走 / 改名后换根——落点身份相同无缝换绑：路径文本更新、id 与身份不变、不需要确认。
 #[test]
 fn rebind_same_locus_is_seamless_without_confirm() {
-    let (ws, _dirs, _store) = super::support::work_ws();
+    let (ws, _dirs) = super::support::work_ws();
     let probe = crate::tests::doubles::test_host_probe();
     let (base, product) = fixture("rebind-move");
     let old = base.join("甲");
@@ -235,7 +235,7 @@ fn rebind_same_locus_is_seamless_without_confirm() {
 /// 目的：换到另一个目录（落点身份不同）——未确认拒绝、确认后换绑并更新身份。
 #[test]
 fn rebind_different_place_requires_explicit_confirm() {
-    let (ws, _dirs, _store) = super::support::work_ws();
+    let (ws, _dirs) = super::support::work_ws();
     let probe = crate::tests::doubles::test_host_probe();
     let (base, product) = fixture("rebind-other");
     let dir1 = base.join("甲");
@@ -273,7 +273,7 @@ fn rebind_different_place_requires_explicit_confirm() {
 /// 目的：一根一工作区在换根时同样成立——新根已是别的工作区的根时拒绝；产品内工作区没有外部根可换。
 #[test]
 fn rebind_refuses_occupied_root_and_inner_workspace() {
-    let (ws, _dirs, _store) = super::support::work_ws();
+    let (ws, _dirs) = super::support::work_ws();
     let probe = crate::tests::doubles::test_host_probe();
     let (base, product) = fixture("rebind-occupied");
     let dir1 = base.join("甲");
