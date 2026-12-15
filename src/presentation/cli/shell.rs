@@ -843,6 +843,7 @@ pub(crate) fn tool_op(module: &Module, name: &str, decl: &ToolDecl) -> Op {
         visibility: "user".to_string(),
         // 模块工具真要起被围栏的进程：一律按需要常驻运行时处理。
         runtime: Runtime::Services,
+        entry: None,
         schema: ToolSchema {
             desc: decl.desc.clone(),
             params: decl.params.clone(),

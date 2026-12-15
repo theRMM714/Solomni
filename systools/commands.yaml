@@ -51,6 +51,7 @@ commands:
       non_empty: true
       positional: 1
       desc: 会话 id
+  entry: product
   cli:
   - session
   - diagnose
@@ -77,6 +78,7 @@ commands:
     role:
       type: string
       desc: 按哪个角色算（省略 = 会话 meta 里的角色）
+  entry: product
   cli:
   - session
   - explain
@@ -108,6 +110,7 @@ commands:
     api_key:
       type: string
       desc: 密钥（add / key；具名旗 --api_key，省略 = 保留原密钥）
+  entry: product
   cli:
   - provider
   tool: false
@@ -145,6 +148,7 @@ commands:
       type: string
       rest: true
       desc: 备注（add，可省略；吃光 provider 之后剩下的词）
+  entry: product
   cli:
   - model
   tool: false
@@ -158,6 +162,7 @@ commands:
       type: string
       positional: 1
       desc: 模型 id（省略 = 显示当前核心模型）
+  entry: product
   cli:
   - model
   - core
@@ -196,6 +201,7 @@ commands:
       type: string
       rest: true
       desc: 操作参数（call 时，整段 JSON；吃光操作名之后剩下的词）
+  entry: product
   cli:
   - resident
   tool: false
@@ -232,6 +238,7 @@ commands:
     passphrase:
       type: string
       desc: 恢复口令（unlock / recovery；具名旗 --passphrase，会留在 shell 历史里）
+  entry: product
   cli:
   - secret
   tool: false
@@ -260,6 +267,7 @@ commands:
     value:
       type: string
       desc: 值（set；字符串 / 整数 / 布尔 / 枚举，数组用 JSON 或逗号分隔；秘密字段只写）
+  entry: product
   cli:
   - module
   - config
@@ -269,6 +277,7 @@ commands:
   phase: core
   executor: ui
   brief: 模块清单：版本、启用状态与拒收原因
+  entry: product
   cli:
   - module
   - list
@@ -278,6 +287,7 @@ commands:
   phase: core
   executor: ui
   brief: 重扫模块与能力注册表
+  entry: product
   cli:
   - module
   - rescan
@@ -295,6 +305,7 @@ commands:
       min: 1
       max: 65535
       desc: 监听端口（省略 = 缺省端口）
+  entry: product
   cli:
   - web
   tool: false
@@ -321,6 +332,7 @@ commands:
     stdin:
       type: boolean
       desc: 从 stdin 读整段 JSON 参数
+  entry: product
   cli:
   - tool
   - run
@@ -330,6 +342,7 @@ commands:
   phase: core
   executor: core
   brief: 工具目录：内置工具、模块工具与人的动作的 canonical id
+  entry: product
   cli:
   - tool
   - list
@@ -361,6 +374,7 @@ commands:
     force:
       type: boolean
       desc: 删除时跳过交互确认（非交互脚本用）
+  entry: product
   cli:
   - workspace
   tool: false
@@ -376,6 +390,7 @@ commands:
       positional: 1
       min: 1
       desc: 请求序号；省略 = 只列最近的记录
+  entry: product
   cli:
   - system
   - prompts
@@ -396,6 +411,7 @@ commands:
     all:
       type: boolean
       desc: 连内部协议旗语一起列出（启动命令本来就在手册里）
+  entry: product
   cli:
   - help
   tool: false
@@ -405,6 +421,7 @@ commands:
   phase: core
   executor: ui
   brief: 版本与构建档位
+  entry: product
   cli:
   - version
   tool: false
@@ -414,6 +431,7 @@ commands:
   phase: core
   executor: ui
   brief: 退出转录中心，回到系统 shell
+  entry: product
   cli:
   - exit
   tool: false
@@ -424,6 +442,7 @@ commands:
   executor: system
   brief: 自检：这台机器能承载哪些能力与测试（JSON）
   json: '{"platform","arch","fence","externals","toolchains","processes","vmTier","storage"}'
+  entry: product
   cli:
   - system
   - doctor
@@ -443,6 +462,7 @@ commands:
       type: string
       optional_value: true
       desc: 按需补齐的工具链规格（光写 --ensure = 清单全量；写操作，需 --yes）
+  entry: product
   cli:
   - system
   - provision
@@ -453,6 +473,7 @@ commands:
   executor: system
   brief: 存储空间报告（JSON）
   json: '{"managedBytes","categories","lastGc"}'
+  entry: product
   cli:
   - system
   - storage
@@ -474,6 +495,7 @@ commands:
     module:
       type: string
       desc: 限定一个模块的产物
+  entry: product
   cli:
   - system
   - gc
@@ -494,6 +516,7 @@ commands:
     guest:
       type: string
       desc: 指定目标虚拟机档
+  entry: product
   cli:
   - system
   - build
@@ -516,6 +539,7 @@ commands:
       - fence
       - all
       desc: 省略 = status
+  entry: product
   cli:
   - system
   - setup
@@ -856,6 +880,7 @@ commands:
       non_empty: true
       desc: 要留下的摘要：结论、决定、待办、关键路径——丢掉细节，留下"以后还要用的"。
   visibility: internal
+  entry: product
   cli:
   - session
   - compact
@@ -903,6 +928,7 @@ commands:
       non_empty: true
       desc: 新会话名；省略 = <原会话名>-fork
   visibility: user
+  entry: product
   cli:
   - session
   - fork
@@ -988,6 +1014,7 @@ commands:
       - collab
       - proxy
       desc: 会话类型快捷方式（单机 / 协作 / 核心代理）；与 kind 二选一，省略按 kind 解析
+  entry: product
   cli:
   - session
   - create
@@ -1216,6 +1243,7 @@ commands:
       type: string
       desc: 幂等标识（核心代理必填）：同一个 request_id 重放不会重复控制
   visibility: user
+  entry: product
   cli:
   - session
   - control
@@ -1234,6 +1262,7 @@ commands:
       non_empty: true
       desc: 要启用的会话 id
   visibility: user
+  entry: product
   cli:
   - session
   - activate
@@ -1255,6 +1284,7 @@ commands:
       non_empty: true
       desc: 要诊断的会话 id（虚拟机档）
   visibility: user
+  entry: product
   cli:
   - session
   - guest-diagnose
@@ -1284,6 +1314,7 @@ commands:
       type: string
       desc: 按哪个角色看；省略 = 会话 meta 里记的角色
   visibility: user
+  entry: product
   cli:
   - session
   - explain-tools
@@ -1334,6 +1365,7 @@ commands:
       required: true
       desc: 要暂存的路径数组（相对共享区、/ 分隔）
   visibility: user
+  entry: product
   cli:
   - session
   - work
@@ -1356,6 +1388,7 @@ commands:
       non_empty: true
       desc: 提交说明（一句话说清这次改了什么）
   visibility: user
+  entry: product
   cli:
   - session
   - work
@@ -1382,6 +1415,7 @@ commands:
       type: array
       desc: 明确接受主线内容丢失的冲突路径（正常应为空；用于人工确认过的特殊解决；仍含冲突标记的文件即使列出也会被拒）
   visibility: user
+  entry: product
   cli:
   - session
   - work
@@ -1409,6 +1443,7 @@ commands:
       type: array
       desc: 要追加或删掉的规则行（op=add / remove 时必填；一行一条，语法同 .gitignore）
   visibility: user
+  entry: product
   cli:
   - session
   - work
@@ -1432,6 +1467,7 @@ commands:
       type: string
       desc: 看哪个 agent 的沙箱；省略 = 会话名单第一个 agent（会话内调用取本席）
   visibility: user
+  entry: product
   cli:
   - session
   - work
@@ -1459,6 +1495,7 @@ commands:
       type: integer
       desc: 只取 id 小于它的提交（翻页：给上一页最早一条的 id）
   visibility: user
+  entry: product
   cli:
   - session
   - work
@@ -1486,6 +1523,7 @@ commands:
       type: string
       desc: 只看这条提交里这个文件的内容预览（相对共享区、/ 分隔）；省略 = 提交详情
   visibility: user
+  entry: product
   cli:
   - session
   - work
@@ -1524,6 +1562,7 @@ commands:
       type: integer
       desc: scope=commit 时必填（提交号）
   visibility: user
+  entry: product
   cli:
   - session
   - work
@@ -1548,6 +1587,7 @@ commands:
       type: string
       desc: 哪个 agent 的沙箱跟着快进；省略 = 会话名单第一个 agent（会话内调用取本席）
   visibility: user
+  entry: product
   cli:
   - session
   - work
@@ -1571,6 +1611,7 @@ commands:
       type: array
       desc: 只采纳这些路径（相对共享区、/ 分隔；文件夹整棵展开）；省略 = 整棵共享树
   visibility: user
+  entry: product
   cli:
   - session
   - work
@@ -1598,6 +1639,7 @@ commands:
       required: true
       desc: 要恢复的路径数组（相对共享区、/ 分隔；必须在会话分支里）
   visibility: user
+  entry: product
   cli:
   - session
   - work
@@ -1865,6 +1907,7 @@ commands:
       required: true
       desc: true 启用 / false 停用
   visibility: user
+  entry: product
   cli:
   - module
   - enable
@@ -1883,6 +1926,7 @@ commands:
       non_empty: true
       desc: 待信任模块 id
   visibility: user
+  entry: product
   cli:
   - module
   - trust
@@ -1901,6 +1945,7 @@ commands:
       non_empty: true
       desc: 模块 id
   visibility: user
+  entry: product
   cli:
   - module
   - untrust
@@ -1923,6 +1968,7 @@ commands:
       required: true
       desc: 要说的话
   visibility: user
+  entry: product
   cli:
   - session
   - send
@@ -1945,6 +1991,7 @@ commands:
       required: true
       desc: 本次需求
   visibility: user
+  entry: product
   cli:
   - session
   - task
@@ -1979,6 +2026,7 @@ commands:
       type: string
       desc: 附言（用户自己的想法；请教这一关必填）
   visibility: user
+  entry: product
   cli:
   - session
   - answer
@@ -2002,6 +2050,7 @@ commands:
       non_empty: true
       desc: 要撤回的 agent 实例名
   visibility: user
+  entry: product
   cli:
   - session
   - withdraw
@@ -2024,6 +2073,7 @@ commands:
       required: true
       desc: 新的需求
   visibility: user
+  entry: product
   cli:
   - session
   - task
@@ -2048,6 +2098,7 @@ commands:
       non_empty: true
       desc: offline / online
   visibility: user
+  entry: product
   cli:
   - session
   - permission
@@ -2080,6 +2131,7 @@ commands:
       type: object
       desc: 会话级共享区归属（read / write / deny；子会话只能收窄）
   visibility: user
+  entry: product
   cli:
   - session
   - edit
@@ -2110,6 +2162,7 @@ commands:
       type: boolean
       desc: 同名时是否覆盖（缺省 false）
   visibility: user
+  entry: product
   cli:
   - session
   - upload
@@ -2263,6 +2316,7 @@ commands:
       type: string
       desc: 思考档位 id；空串 = 跟随模型默认（不指定）
   visibility: user
+  entry: product
   cli:
   - session
   - thinking
@@ -2287,6 +2341,7 @@ commands:
       type: integer
       desc: 保底百分比 0–90（0 = 不保底）；只接受 0–90，100 等于永不替换；省略 = 沿用现值
   visibility: user
+  entry: product
   cli:
   - session
   - context
@@ -2310,6 +2365,7 @@ commands:
       required: true
       desc: 约定文档相对路径数组（工作根下，如 CLAUDE.md、AGENTS.md），顺序即注入顺序；空数组 = 不再跟踪任何约定文档
   visibility: user
+  entry: product
   cli:
   - session
   - context
@@ -2329,6 +2385,7 @@ commands:
       non_empty: true
       desc: 模型 id
   visibility: user
+  entry: product
   cli:
   - model
   - probe
@@ -2347,6 +2404,7 @@ commands:
       non_empty: true
       desc: 模型 id
   visibility: user
+  entry: product
   cli:
   - model
   - probe-shape
@@ -2377,6 +2435,7 @@ commands:
       type: string
       desc: 人设 / 身份（给模型看；可多行；留空 = 不产生人设块）
   visibility: user
+  entry: product
   cli:
   - agent
   - add
@@ -2395,6 +2454,7 @@ commands:
       non_empty: true
       desc: agent 名字
   visibility: user
+  entry: product
   cli:
   - agent
   - remove
@@ -2486,6 +2546,7 @@ commands:
       type: array
       desc: 开放给 Agent 的命令/工具 id 列表（精确 id、前缀 * 或全量 *）；缺省或空数组 = 全部关闭
   visibility: user
+  entry: product
   cli:
   - config
   - set
@@ -2495,6 +2556,7 @@ commands:
   executor: core
   runtime: services
   brief: 查看一条工具的参数声明（不执行）
+  entry: product
   cli:
   - tool
   - show
@@ -2585,3 +2647,4 @@ resources:
   secret recovery: 密钥恢复
   session task: 会话任务与需求
   session context: 会话上下文策略
+

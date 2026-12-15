@@ -44,6 +44,17 @@ pub enum Runtime {
     Services,
 }
 
+/// 目的：一条 CLI 命令要不要先启动产品；每条投影到 CLI 的命令都必须显式声明。
+/// 约束：standalone 不解析产品根、不加载设置、不装配核心、不启常驻服务；product 走现有启动路径。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Entry {
+    /// 目的：需要产品装配的产品命令。
+    Product,
+    /// 目的：独立命令（如 `solomni work`），只靠可执行文件、参数与文件系统运行。
+    Standalone,
+}
+
 /// 目的：一条命令的声明。
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -72,6 +83,9 @@ pub struct Command {
     /// 目的：要不要常驻运行时（缺省 none）：分派点据此决定占不占视图盘、起不起后台任务与常驻服务。
     #[serde(default)]
     pub runtime: Runtime,
+    /// 目的：入口类别；只对投影到 CLI 的命令有值（standalone / product），非 CLI 工具留空。
+    #[serde(default)]
+    pub entry: Option<Entry>,
     /// 目的：CLI 路径（`solomni` 之后的词）；空 = 暂不投影到 CLI（模块工具另由工具门处理）。
     #[serde(default)]
     pub cli: Vec<String>,
@@ -209,6 +223,23 @@ impl CommandBook {
             }
             if cmd.brief.trim().is_empty() {
                 out.push(format!("命令 {} 没写一句话说明", cmd.name));
+            }
+            if !cmd.cli.is_empty() && cmd.entry.is_none() {
+                out.push(format!(
+                    "CLI 命令 {} 必须声明 entry（standalone / product）",
+                    cmd.name
+                ));
+            }
+            if cmd.cli.is_empty() && cmd.entry.is_some() {
+                out.push(format!("非 CLI 命令 {} 不能声明 entry", cmd.name));
+            }
+            if cmd.entry == Some(Entry::Standalone) {
+                if cmd.phase == Phase::Boot {
+                    out.push(format!("独立命令 {} 不能声明启动相", cmd.name));
+                }
+                if cmd.runtime == Runtime::Services {
+                    out.push(format!("独立命令 {} 不能声明 runtime: services", cmd.name));
+                }
             }
             for name in std::iter::once(&cmd.name).chain(cmd.aliases.iter()) {
                 if seen.contains(name) {

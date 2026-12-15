@@ -1,0 +1,302 @@
+//! 目的：work 一级资源的公开形状——配置、状态、提交、差异与同步的回执；不含产品概念。
+//! 管：WorkInfo / WorkStatus / 提交与差异 DTO / WorkMeta（`.work/config.yaml` 的形状）。
+//! 不管：落盘与执行（backend / local）；产品会话或工作区（调用方）。
+//! 联动：backend.rs 的 Backend 契约以这些类型为输入输出；cli.rs 把回执渲染成文本。
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// 目的：单文件进入 work 内容面的上限（超出整次拒绝）。
+pub const MAX_ASSET_BYTES: u64 = 64 * 1024 * 1024;
+/// 目的：文本预览上限。
+pub const VERSION_TEXT_LIMIT: usize = 16 * 1024;
+/// 目的：一次历史页 / 提交详情最多列出的条数。
+pub const MAX_LOG_LIMIT: usize = 200;
+pub const MAX_COMMIT_CHANGES: usize = 500;
+pub const MAX_DIFF_FILES: usize = 50;
+pub const MAX_DIFF_TEXT_BYTES: usize = 256 * 1024;
+pub const MAX_DIFF_RENDER_CHARS: usize = 16 * 1024;
+
+/// 目的：`.work/config.yaml` 的唯一形状：本分支的根、稳定 id 与上游地址。
+/// 约束：root 是本分支工作树；config 自身在 `.work/` 里，两者可以分离。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkMeta {
+    /// 目的：配置格式版本；当前唯一取值 1。
+    #[serde(default = "one")]
+    pub version: u32,
+    /// 目的：本 work 实例的稳定 id（由创建时的根、时间与随机量派生）。
+    pub id: String,
+    /// 目的：本分支根目录（绝对路径）。
+    pub root: String,
+    /// 目的：上游分支地址（本地后端为上游 `.work` 目录）；无上游 = None。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upstream: Option<String>,
+}
+
+fn one() -> u32 {
+    1
+}
+
+/// 目的：一次 work 操作看到的实例信息。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WorkInfo {
+    pub home: String,
+    pub id: String,
+    pub root: String,
+    pub upstream: Option<String>,
+    pub head: Option<u64>,
+    pub upstream_head: Option<u64>,
+}
+
+/// 目的：一次改动是新增、修改还是删除。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChangeKind {
+    Add,
+    Modify,
+    Delete,
+}
+
+/// 目的：一条路径的改动（新内容指纹；删除为空串）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Change {
+    pub path: String,
+    pub kind: ChangeKind,
+    pub hash: String,
+}
+
+/// 目的：暂存与提交的报告。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct AddReport {
+    pub staged: Vec<String>,
+    pub deleted: Vec<String>,
+    pub unchanged: usize,
+}
+
+/// 目的：暂存提交.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Stage {
+    #[serde(default)]
+    pub base: Option<u64>,
+    #[serde(default)]
+    pub tree: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CommitRequest {
+    pub message: String,
+    pub author: String,
+    pub time: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CommitReport {
+    pub id: u64,
+    pub changes: Vec<Change>,
+}
+
+/// 目的：推送请求；`accept_upstream_loss` 是人工确认后允许丢弃的上游改动路径。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PushRequest {
+    pub accept_upstream_loss: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PushReport {
+    /// 目的：推送后上游分支 head（成功且无新改动时为当前上游 head）。
+    pub upstream_head: Option<u64>,
+    /// 目的：本次重放到上游的提交条数。
+    pub replayed: usize,
+    /// 目的：本次落到上游的净改动。
+    pub changes: Vec<Change>,
+    /// 目的：本地仍领先上游的提交条数；成功 = 0。
+    pub unpushed: usize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PullRequest {}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PullReport {
+    pub local_head: Option<u64>,
+    pub upstream_head: Option<u64>,
+    pub replayed: usize,
+    pub aligned: bool,
+}
+
+/// 目的：work 状态：本分支相对工作树 / 暂存 / 上游的观察。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WorkStatus {
+    pub local_head: Option<u64>,
+    pub upstream_head: Option<u64>,
+    pub ahead: usize,
+    pub behind: usize,
+    pub staged: Vec<Change>,
+    pub unstaged: Vec<Change>,
+    pub untracked: Vec<String>,
+    /// 目的：外部根里受管路径与本地 head 不一致的清单（同步前推送会拒绝）。
+    pub external_dirty: Vec<String>,
+}
+
+/// 目的：历史列表行。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WorkLogEntry {
+    pub id: u64,
+    pub parent: Option<u64>,
+    pub author: String,
+    pub time: i64,
+    pub message: String,
+    pub changes: usize,
+    pub on_head: bool,
+    pub in_upstream: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CommitSummary {
+    pub id: u64,
+    pub author: String,
+    pub time: i64,
+    pub message: String,
+}
+
+impl From<&Commit> for CommitSummary {
+    fn from(c: &Commit) -> Self {
+        CommitSummary {
+            id: c.id,
+            author: c.author.clone(),
+            time: c.time,
+            message: c.message.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WorkLog {
+    pub head: Option<CommitSummary>,
+    pub commits: Vec<WorkLogEntry>,
+    pub total: usize,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ChangeView {
+    pub path: String,
+    pub kind: ChangeKind,
+    pub hash: String,
+    pub size: u64,
+    pub media_type: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CommitDetail {
+    pub id: u64,
+    pub parent: Option<u64>,
+    pub author: String,
+    pub time: i64,
+    pub message: String,
+    pub changes: Vec<ChangeView>,
+    pub changes_truncated: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CommitFileView {
+    pub path: String,
+    pub hash: String,
+    pub size: u64,
+    pub media_type: Option<String>,
+    pub text: Option<String>,
+    pub truncated: bool,
+    pub too_large: bool,
+}
+
+/// 目的：差异范围（工作树 / 暂存 / 本分支对上游 / 单提交对父）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DiffScope {
+    Working,
+    Staged,
+    Branch,
+    Commit,
+}
+
+impl DiffScope {
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s {
+            "working" => Ok(Self::Working),
+            "staged" => Ok(Self::Staged),
+            "branch" | "upstream" => Ok(Self::Branch),
+            "commit" => Ok(Self::Commit),
+            other => Err(format!(
+                "scope 只认 working / staged / branch / commit，收到：{}",
+                other
+            )),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Working => "working",
+            Self::Staged => "staged",
+            Self::Branch => "branch",
+            Self::Commit => "commit",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiffRequest {
+    pub scope: DiffScope,
+    pub paths: Vec<String>,
+    pub commit: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DiffEntry {
+    pub path: String,
+    pub kind: ChangeKind,
+    pub size: u64,
+    pub binary: bool,
+    pub too_large: bool,
+    pub truncated: bool,
+    pub diff: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DiffReport {
+    pub scope: DiffScope,
+    pub entries: Vec<DiffEntry>,
+    pub total: usize,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct RestoreReport {
+    pub restored: Vec<String>,
+    pub unchanged: usize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct IgnoreReport {
+    pub rules: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct SyncReport {
+    pub commit: Option<u64>,
+    pub changes: Vec<Change>,
+    pub unchanged: Vec<String>,
+    pub missing: Vec<String>,
+}
+
+/// 目的：一次提交点在库内的完整形状：哈希 id、父提交、作者时间与整棵树。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Commit {
+    pub id: u64,
+    #[serde(default)]
+    pub parent: Option<u64>,
+    pub author: String,
+    pub time: i64,
+    pub message: String,
+    #[serde(default)]
+    pub tree: BTreeMap<String, String>,
+}

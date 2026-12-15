@@ -1,0 +1,1663 @@
+//! 目的：内置本地后端——把 `.work` 实例目录（配置 + 单分支对象库）落到文件系统。
+//! 管：初始化/打开、根占用登记、暂存、提交、推送/拉取、历史、差异、恢复、过滤、自动提交与导入。
+//! 不管：产品会话与工作区；CLI 渲染；未来 Git 后端的实现。
+//! 联动：api.rs 的 DTO、backend.rs 的契约、util/merge/rules/line_diff 的纯逻辑。
+
+use crate::api::*;
+use crate::backend::Backend;
+use crate::line_diff::{diff_text, render_hunks};
+use crate::merge::{ConflictAt, Tree, plan_merge};
+use crate::rules::{self, Rules, WORKIGNORE, WORKIGNORE_SEED};
+use crate::util::*;
+use solomni_kernel::kernel::api::hash::content_hash;
+use solomni_kernel::kernel::api::lock::lock_within;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Duration;
+
+const CONFIG: &str = "config.yaml";
+const HEAD: &str = "head";
+const STAGE: &str = "stage.json";
+const OBJECTS: &str = "objects";
+const COMMITS: &str = "commits";
+const LOCK: &str = "lock";
+const REGISTRY_WAIT_SECS: u64 = 10;
+const MAX_IMPORT_FILES: usize = 2000;
+const MAX_IMPORT_BYTES: u64 = 256 * 1024 * 1024;
+
+/// 目的：内置本地后端；op_gate 让本进程内的写用例串行，跨进程写由每个实例的 lock 文件保护。
+pub struct LocalBackend {
+    max_asset_bytes: u64,
+    op_gate: Mutex<()>,
+}
+
+impl Default for LocalBackend {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl LocalBackend {
+    pub fn new() -> Self {
+        LocalBackend {
+            max_asset_bytes: MAX_ASSET_BYTES,
+            op_gate: Mutex::new(()),
+        }
+    }
+
+    pub fn with_max_asset_bytes(max: u64) -> Self {
+        LocalBackend {
+            max_asset_bytes: max,
+            op_gate: Mutex::new(()),
+        }
+    }
+
+    /// 目的：给一组实例按路径排序取跨进程文件锁；同一进程内先过 op_gate。
+    fn lock_homes<'a>(
+        &'a self,
+        homes: &[PathBuf],
+    ) -> Result<(std::sync::MutexGuard<'a, ()>, Vec<fs::File>), String> {
+        let gate = self.op_gate.lock().unwrap_or_else(|e| e.into_inner());
+        let mut unique: Vec<PathBuf> = homes.to_vec();
+        unique.sort();
+        unique.dedup();
+        let mut files = Vec::new();
+        for home in unique {
+            fs::create_dir_all(&home)
+                .map_err(|e| format!("建 work 目录失败 {}：{}", home.display(), e))?;
+            let file = lock_within(
+                &home.join(LOCK),
+                Duration::from_secs(REGISTRY_WAIT_SECS),
+                "work",
+            )?;
+            files.push(file);
+        }
+        Ok((gate, files))
+    }
+
+    fn read_meta(home: &Path) -> Result<WorkMeta, String> {
+        let path = home.join(CONFIG);
+        let text = fs::read_to_string(&path)
+            .map_err(|e| format!("不是 work 实例（读不到 {}）：{}", path.display(), e))?;
+        let meta: WorkMeta = yaml_serde::from_str(&text)
+            .map_err(|e| format!("work 配置非法（{}）：{}", path.display(), e))?;
+        if meta.version != 1 {
+            return Err(format!("不支持的 work 配置版本：{}", meta.version));
+        }
+        if meta.root.trim().is_empty() {
+            return Err("work 配置缺少本分支根目录（root）".to_string());
+        }
+        Ok(meta)
+    }
+
+    fn write_meta(&self, home: &Path, meta: &WorkMeta) -> Result<(), String> {
+        let text = yaml_serde::to_string(meta).map_err(|e| format!("写 work 配置失败：{}", e))?;
+        atomic_write(&home.join(CONFIG), text.as_bytes())
+    }
+
+    fn root_of(meta: &WorkMeta) -> PathBuf {
+        PathBuf::from(&meta.root)
+    }
+
+    fn ensure_root_exists(root: &Path) -> Result<PathBuf, String> {
+        if root.exists() {
+            if !root.is_dir() {
+                return Err(format!("本分支根目录不是目录：{}", root.display()));
+            }
+        } else {
+            fs::create_dir_all(root)
+                .map_err(|e| format!("建本分支根目录失败 {}：{}", root.display(), e))?;
+        }
+        absolute(root)
+    }
+
+    fn head(home: &Path) -> Result<Option<u64>, String> {
+        let path = home.join(HEAD);
+        match fs::read_to_string(&path) {
+            Ok(text) => {
+                let t = text.trim();
+                if t.is_empty() {
+                    Ok(None)
+                } else {
+                    t.parse::<u64>()
+                        .map(Some)
+                        .map_err(|_| format!("提交头文件非法：{}", path.display()))
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("读提交头失败：{}", e)),
+        }
+    }
+
+    fn set_head(home: &Path, head: Option<u64>) -> Result<(), String> {
+        let path = home.join(HEAD);
+        match head {
+            Some(id) => atomic_write(&path, format!("{id}\n").as_bytes()),
+            None => match fs::remove_file(&path) {
+                Ok(()) => Ok(()),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(format!("清提交头失败：{}", e)),
+            },
+        }
+    }
+
+    fn commit_path(home: &Path, id: u64) -> PathBuf {
+        home.join(COMMITS).join(format!("{id:016x}.json"))
+    }
+
+    fn read_commit(home: &Path, id: u64) -> Result<Option<Commit>, String> {
+        let path = Self::commit_path(home, id);
+        match fs::read_to_string(&path) {
+            Ok(text) => {
+                let c: Commit = serde_json::from_str(&text)
+                    .map_err(|e| format!("提交记录非法（{}）：{}", path.display(), e))?;
+                Ok(Some(c))
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("读提交记录失败：{}", e)),
+        }
+    }
+
+    fn write_commit(home: &Path, commit: &Commit) -> Result<(), String> {
+        let dir = home.join(COMMITS);
+        fs::create_dir_all(&dir).map_err(|e| format!("建提交目录失败：{}", e))?;
+        let path = Self::commit_path(home, commit.id);
+        if path.exists() {
+            return Ok(());
+        }
+        let text = serde_json::to_vec(commit).map_err(|e| format!("序列化提交失败：{}", e))?;
+        atomic_write(&path, &text)
+    }
+
+    fn all_commits(home: &Path) -> Result<Vec<Commit>, String> {
+        let dir = home.join(COMMITS);
+        let mut out = Vec::new();
+        let entries = match fs::read_dir(&dir) {
+            Ok(e) => e,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(out),
+            Err(e) => return Err(format!("读提交目录失败：{}", e)),
+        };
+        for entry in entries {
+            let entry = entry.map_err(|e| format!("读提交目录项失败：{}", e))?;
+            let path = entry.path();
+            if path.extension().and_then(|s| s.to_str()) != Some("json") {
+                continue;
+            }
+            let text = fs::read_to_string(&path)
+                .map_err(|e| format!("读提交记录失败 {}：{}", path.display(), e))?;
+            let c: Commit = serde_json::from_str(&text)
+                .map_err(|e| format!("提交记录非法（{}）：{}", path.display(), e))?;
+            out.push(c);
+        }
+        Ok(out)
+    }
+
+    fn tree(home: &Path, head: Option<u64>) -> Result<Tree, String> {
+        match head {
+            Some(id) => {
+                let c = Self::read_commit(home, id)?.ok_or_else(|| format!("没有提交点 {id}"))?;
+                Ok(c.tree)
+            }
+            None => Ok(BTreeMap::new()),
+        }
+    }
+
+    fn chain(home: &Path, head: Option<u64>) -> Result<Vec<u64>, String> {
+        let mut out = Vec::new();
+        let mut cur = head;
+        let mut seen = BTreeSet::new();
+        while let Some(id) = cur {
+            if !seen.insert(id) {
+                return Err(format!("提交历史成环（{id}）"));
+            }
+            let c = Self::read_commit(home, id)?
+                .ok_or_else(|| format!("提交历史断链：没有提交点 {id}"))?;
+            out.push(id);
+            cur = c.parent;
+            if out.len() > 100_000 {
+                return Err("提交历史过深".to_string());
+            }
+        }
+        Ok(out)
+    }
+
+    fn ancestors(home: &Path, head: Option<u64>) -> Result<BTreeSet<u64>, String> {
+        Ok(Self::chain(home, head)?.into_iter().collect())
+    }
+
+    fn stage_path(home: &Path) -> PathBuf {
+        home.join(STAGE)
+    }
+
+    fn read_stage(home: &Path) -> Result<Option<Stage>, String> {
+        let path = Self::stage_path(home);
+        match fs::read_to_string(&path) {
+            Ok(text) => {
+                let stage: Stage = serde_json::from_str(&text)
+                    .map_err(|e| format!("暂存区非法（{}）：{}", path.display(), e))?;
+                Ok(Some(stage))
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("读暂存区失败：{}", e)),
+        }
+    }
+
+    fn write_stage(home: &Path, stage: &Stage) -> Result<(), String> {
+        let text = serde_json::to_vec(stage).map_err(|e| format!("序列化暂存区失败：{}", e))?;
+        atomic_write(&Self::stage_path(home), &text)
+    }
+
+    fn clear_stage(home: &Path) -> Result<(), String> {
+        match fs::remove_file(Self::stage_path(home)) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(format!("清暂存区失败：{}", e)),
+        }
+    }
+
+    fn stage_for_head(home: &Path, head: Option<u64>) -> Result<Option<Stage>, String> {
+        Ok(Self::read_stage(home)?.filter(|s| s.base == head))
+    }
+
+    fn rules(root: &Path, home: &Path) -> Result<Rules, String> {
+        let mut text = match fs::read_to_string(home.join(WORKIGNORE)) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => WORKIGNORE_SEED.to_string(),
+            Err(e) => return Err(format!("读 {} 失败：{}", WORKIGNORE, e)),
+        };
+        if let Ok(rel) = home.strip_prefix(root)
+            && !rel.as_os_str().is_empty()
+        {
+            text.push_str(&format!("\n/{}/\n", slash(rel)));
+        }
+        Rules::compile(root, &text)
+    }
+
+    fn visible(root: &Path, home: &Path) -> Result<Vec<String>, String> {
+        let r = Self::rules(root, home)?;
+        walk_visible(root, &r)
+    }
+
+    fn scan_at(root: &Path, rel: &str) -> Result<Option<Scan>, String> {
+        let path = safe_under(root, rel)?;
+        match fs::symlink_metadata(&path) {
+            Ok(meta) if meta.file_type().is_file() => scan_file(&path, None).map(Some),
+            Ok(meta) if meta.file_type().is_symlink() => {
+                Err(format!("路径是符号链接，拒绝读写：{rel}"))
+            }
+            Ok(_) => Ok(None),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("读路径失败 {}：{}", path.display(), e)),
+        }
+    }
+
+    fn changes_count(home: &Path, c: &Commit) -> Result<usize, String> {
+        let parent = match c.parent {
+            Some(p) => Self::read_commit(home, p)?
+                .map(|x| x.tree)
+                .unwrap_or_default(),
+            None => BTreeMap::new(),
+        };
+        Ok(tree_changes(&parent, &c.tree).len())
+    }
+
+    /// 目的：把源实例的全部提交与对象幂等复制到目标实例（跨 work 推送/拉取前先对齐）。
+    fn sync_store(src: &Path, dst: &Path) -> Result<(), String> {
+        let commits = LocalBackend::all_commits(src)?;
+        let src_objects = src.join(OBJECTS);
+        let dst_objects = dst.join(OBJECTS);
+        fs::create_dir_all(&dst_objects).map_err(|e| format!("建对象目录失败：{}", e))?;
+        for c in &commits {
+            LocalBackend::write_commit(dst, c)?;
+            for hash in c.tree.values() {
+                let from = src_objects.join(hash);
+                let to = dst_objects.join(hash);
+                if to.exists() {
+                    continue;
+                }
+                if !from.exists() {
+                    return Err(format!("源 work 缺少内容对象：{hash}"));
+                }
+                let tmp = dst_objects.join(format!(".tmp-{}-{}", std::process::id(), nanos()));
+                fs::copy(&from, &tmp).map_err(|e| format!("复制对象失败：{}", e))?;
+                fs::rename(&tmp, &to).map_err(|e| {
+                    let _ = fs::remove_file(&tmp);
+                    format!("落对象失败：{}", e)
+                })?;
+            }
+        }
+        Ok(())
+    }
+
+    fn upstream_home(meta: &WorkMeta) -> Result<Option<PathBuf>, String> {
+        match &meta.upstream {
+            None => Ok(None),
+            Some(addr) => {
+                let p = PathBuf::from(addr);
+                let p = if p.is_absolute() {
+                    p
+                } else {
+                    std::path::absolute(&p).map_err(|e| format!("解析上游地址失败：{e}"))?
+                };
+                Ok(Some(p))
+            }
+        }
+    }
+
+    fn resolve_upstream_address(address: &str) -> Result<PathBuf, String> {
+        let raw = PathBuf::from(address);
+        let absolute_raw = absolute(&raw)?;
+        let looks_home = absolute_raw.join(CONFIG).is_file();
+        if looks_home {
+            return Ok(absolute_raw);
+        }
+        let candidate = absolute_raw.join(".work");
+        if candidate.join(CONFIG).is_file() {
+            return Ok(candidate);
+        }
+        Err(format!(
+            "找不到上游分支：{}（需要上游 .work 目录，或包含 .work 的工作根）",
+            address
+        ))
+    }
+
+    fn update_worktree(
+        home: &Path,
+        root: &Path,
+        old_tree: &Tree,
+        new_tree: &Tree,
+        preserve_dirty: bool,
+    ) -> Result<(), String> {
+        let objects = home.join(OBJECTS);
+        let mut paths: BTreeSet<String> = BTreeSet::new();
+        paths.extend(old_tree.keys().cloned());
+        paths.extend(new_tree.keys().cloned());
+        for rel in paths {
+            let old = old_tree.get(&rel).cloned();
+            let new = new_tree.get(&rel).cloned();
+            if old == new {
+                continue;
+            }
+            if preserve_dirty {
+                let disk = Self::scan_at(root, &rel)?;
+                let disk_hash = disk.map(|s| s.hash);
+                let matches_old = match (&old, &disk_hash) {
+                    (None, None) => true,
+                    (Some(o), Some(d)) => o == d,
+                    _ => false,
+                };
+                if (old.is_some() || disk_hash.is_some()) && !matches_old {
+                    continue;
+                }
+            }
+            match new {
+                Some(hash) => copy_object(&objects, &hash, root, &rel)?,
+                None => remove_under(root, &rel)?,
+            }
+        }
+        Ok(())
+    }
+
+    /// 目的：检查上游工作区里会被本次推送覆盖的路径是否被外部改动。
+    fn dirty_against(root: &Path, old_tree: &Tree, new_tree: &Tree) -> Result<Vec<String>, String> {
+        let mut out = Vec::new();
+        let mut paths: BTreeSet<String> = BTreeSet::new();
+        paths.extend(old_tree.keys().cloned());
+        paths.extend(new_tree.keys().cloned());
+        for rel in paths {
+            let disk = LocalBackend::scan_at(root, &rel)?.map(|s| s.hash);
+            let old = old_tree.get(&rel).cloned();
+            let new = new_tree.get(&rel).cloned();
+            if old == new {
+                continue;
+            }
+            let matches_old = match (&old, &disk) {
+                (None, None) => true,
+                (Some(o), Some(d)) => o == d,
+                _ => false,
+            };
+            if !matches_old {
+                out.push(rel);
+            }
+        }
+        Ok(out)
+    }
+
+    fn replay_commits(
+        &self,
+        local: &Path,
+        upstream: &Path,
+        local_head: u64,
+        upstream_head: Option<u64>,
+        accept_loss: &[String],
+    ) -> Result<(Option<u64>, Tree, Vec<Change>, usize), String> {
+        let local_chain = Self::chain(local, Some(local_head))?; // new -> old
+        let up_anc = Self::ancestors(upstream, upstream_head)?;
+        let mut local_only: Vec<u64> = Vec::new();
+        for id in &local_chain {
+            if up_anc.contains(id) {
+                break;
+            }
+            local_only.push(*id);
+        }
+        local_only.reverse(); // old -> new
+        let old_up_tree = Self::tree(upstream, upstream_head)?;
+        if local_only.is_empty() {
+            return Ok((upstream_head, old_up_tree, Vec::new(), 0));
+        }
+        let mut new_head = upstream_head;
+        let mut current_tree = old_up_tree.clone();
+        let mut created = 0usize;
+        for id in &local_only {
+            let c = Self::read_commit(local, *id)?.ok_or_else(|| format!("缺少本地提交 {id}"))?;
+            let parent_tree = match c.parent {
+                Some(p) => Self::read_commit(local, p)?
+                    .map(|x| x.tree)
+                    .unwrap_or_default(),
+                None => BTreeMap::new(),
+            };
+            let merged = match plan_merge(&parent_tree, &c.tree, &current_tree) {
+                Ok(plan) => plan,
+                Err(conflicts) => return Err(render_conflicts(&c.id, &conflicts)),
+            };
+            let new_id = derive_commit_id(new_head, &merged.tree, &c.author, c.time, &c.message);
+            let nc = Commit {
+                id: new_id,
+                parent: new_head,
+                author: c.author.clone(),
+                time: c.time,
+                message: c.message.clone(),
+                tree: merged.tree.clone(),
+            };
+            Self::write_commit(upstream, &nc)?;
+            Self::write_commit(local, &nc)?;
+            new_head = Some(new_id);
+            current_tree = merged.tree;
+            created += 1;
+        }
+        let _ = accept_loss;
+        let changes = tree_changes(&old_up_tree, &current_tree);
+        Ok((new_head, current_tree, changes, created))
+    }
+
+    fn load_messages(home: &Path) -> Result<WorkMeta, String> {
+        let home = absolute(home)?;
+        let meta = Self::read_meta(&home)?;
+        let root = PathBuf::from(&meta.root);
+        if !root.is_dir() {
+            return Err(format!("本分支根目录不存在：{}", meta.root));
+        }
+        claim_root(&root, &home)?;
+        Ok(meta)
+    }
+}
+
+/// 目的：本地/上游两个实例的写用例公共入口：加锁、重读配置、准备根路径。
+struct Ctx {
+    home: PathBuf,
+    meta: WorkMeta,
+    root: PathBuf,
+    upstream: Option<(PathBuf, WorkMeta)>,
+}
+
+impl LocalBackend {
+    fn ctx(
+        &self,
+        home: &Path,
+        need_upstream: bool,
+    ) -> Result<(Ctx, std::sync::MutexGuard<'_, ()>, Vec<fs::File>), String> {
+        let home = absolute(home)?;
+        let meta = Self::load_messages(&home)?;
+        let root = Self::root_of(&meta);
+        let mut homes = vec![home.clone()];
+        let mut up_home = None;
+        if let Some(up) = Self::upstream_home(&meta)? {
+            homes.push(up.clone());
+            up_home = Some(up);
+        } else if need_upstream {
+            return Err("未设置上游：先运行 work set-upstream <地址>".to_string());
+        }
+        let (gate, files) = self.lock_homes(&homes)?;
+        let meta = Self::read_meta(&home)?;
+        let mut upstream = None;
+        if let Some(up) = up_home {
+            let up_meta = Self::read_meta(&up)?;
+            let up_root = PathBuf::from(&up_meta.root);
+            if !up_root.is_dir() {
+                return Err(format!("上游根目录不存在：{}", up_meta.root));
+            }
+            upstream = Some((up, up_meta));
+        } else if need_upstream {
+            return Err("未设置上游：先运行 work set-upstream <地址>".to_string());
+        }
+        Ok((
+            Ctx {
+                home,
+                meta,
+                root,
+                upstream,
+            },
+            gate,
+            files,
+        ))
+    }
+}
+
+impl Backend for LocalBackend {
+    fn init(&self, home: &Path, root: &Path) -> Result<WorkMeta, String> {
+        let home = absolute(home)?;
+        let root = Self::ensure_root_exists(root)?;
+        let (gate, _files) = self.lock_homes(std::slice::from_ref(&home))?;
+        let config = home.join(CONFIG);
+        if config.is_file() {
+            let meta = Self::read_meta(&home)?;
+            let existing = PathBuf::from(&meta.root);
+            if canonical(&existing)? != canonical(&root)? {
+                return Err(format!(
+                    "这个 work 实例已指向另一个根目录：{}（配置在 {}）",
+                    meta.root,
+                    home.display()
+                ));
+            }
+            claim_root(&root, &home)?;
+            drop(gate);
+            return Ok(meta);
+        }
+        fs::create_dir_all(home.join(OBJECTS)).map_err(|e| format!("建对象目录失败：{}", e))?;
+        fs::create_dir_all(home.join(COMMITS)).map_err(|e| format!("建提交目录失败：{}", e))?;
+        claim_root(&root, &home)?;
+        let seed = home.join(WORKIGNORE);
+        if !seed.exists() {
+            fs::write(&seed, WORKIGNORE_SEED)
+                .map_err(|e| format!("播种 {WORKIGNORE} 失败：{e}"))?;
+        }
+        let digest =
+            content_hash(format!("{}|{}|{}", slash(&root), std::process::id(), nanos()).as_bytes());
+        let id = digest[..16].to_string();
+        let meta = WorkMeta {
+            version: 1,
+            id,
+            root: slash(&root),
+            upstream: None,
+        };
+        self.write_meta(&home, &meta)?;
+        drop(gate);
+        Ok(meta)
+    }
+
+    fn load(&self, home: &Path) -> Result<WorkMeta, String> {
+        let home = absolute(home)?;
+        let meta = Self::load_messages(&home)?;
+        let root = Self::root_of(&meta);
+        claim_root(&root, &home)?;
+        Ok(meta)
+    }
+
+    fn set_upstream(&self, home: &Path, upstream: Option<&str>) -> Result<WorkMeta, String> {
+        let home = absolute(home)?;
+        let _meta = Self::load_messages(&home)?;
+        let (_gate, _files) = self.lock_homes(std::slice::from_ref(&home))?;
+        let mut meta = Self::read_meta(&home)?;
+        meta.upstream = match upstream {
+            None => None,
+            Some(addr) => {
+                let resolved = Self::resolve_upstream_address(addr)?;
+                if canonical(&resolved)? == canonical(&home)? {
+                    return Err("上游不能是当前 work 自己".to_string());
+                }
+                let up_meta = Self::read_meta(&resolved)?;
+                let up_root = PathBuf::from(&up_meta.root);
+                if !up_root.is_dir() {
+                    return Err(format!("上游根目录不存在：{}", up_meta.root));
+                }
+                claim_root(&up_root, &resolved)?;
+                Some(slash(&resolved))
+            }
+        };
+        self.write_meta(&home, &meta)?;
+        Ok(meta)
+    }
+
+    fn info(&self, home: &Path) -> Result<WorkInfo, String> {
+        let (ctx, _gate, _files) = self.ctx(home, false)?;
+        let head = Self::head(&ctx.home)?;
+        let up_head = match &ctx.upstream {
+            Some((up, _)) => Self::head(up)?,
+            None => None,
+        };
+        Ok(WorkInfo {
+            home: slash(&ctx.home),
+            id: ctx.meta.id.clone(),
+            root: ctx.meta.root.clone(),
+            upstream: ctx.meta.upstream.clone(),
+            head,
+            upstream_head: up_head,
+        })
+    }
+
+    fn status(&self, home: &Path) -> Result<WorkStatus, String> {
+        let (ctx, _gate, _files) = self.ctx(home, false)?;
+        let head = Self::head(&ctx.home)?;
+        let head_tree = Self::tree(&ctx.home, head)?;
+        let stage = Self::stage_for_head(&ctx.home, head)?;
+        let stage_tree = stage.as_ref().map(|s| &s.tree);
+        let visible = Self::visible(&ctx.root, &ctx.home)?;
+        let mut disk: BTreeMap<String, String> = BTreeMap::new();
+        for rel in &visible {
+            if let Some(scan) = Self::scan_at(&ctx.root, rel)? {
+                disk.insert(rel.clone(), scan.hash);
+            }
+        }
+        let mut tracked: BTreeSet<String> = head_tree.keys().cloned().collect();
+        if let Some(t) = stage_tree {
+            tracked.extend(t.keys().cloned());
+        }
+        for rel in tracked {
+            if disk.contains_key(&rel) {
+                continue;
+            }
+            if let Some(scan) = Self::scan_at(&ctx.root, &rel)? {
+                disk.insert(rel, scan.hash);
+            }
+        }
+        let visible_set: BTreeSet<String> = visible.iter().cloned().collect();
+        let (staged, unstaged, untracked) =
+            status_parts(&head_tree, stage_tree, &disk, &visible_set);
+        let mut ahead = 0usize;
+        let mut behind = 0usize;
+        let mut upstream_head = None;
+        if let Some((up, _)) = &ctx.upstream {
+            let up_head = Self::head(up)?;
+            upstream_head = up_head;
+            let local_anc = Self::ancestors(&ctx.home, head)?;
+            let up_anc = Self::ancestors(up, up_head)?;
+            ahead = local_anc.difference(&up_anc).count();
+            behind = up_anc.difference(&local_anc).count();
+        }
+        Ok(WorkStatus {
+            local_head: head,
+            upstream_head,
+            ahead,
+            behind,
+            staged,
+            unstaged,
+            untracked,
+            external_dirty: Vec::new(),
+        })
+    }
+
+    fn add(&self, home: &Path, paths: &[String]) -> Result<AddReport, String> {
+        if paths.is_empty() {
+            return Err("add 要给至少一条路径".to_string());
+        }
+        let (ctx, _gate, _files) = self.ctx(home, false)?;
+        let head = Self::head(&ctx.home)?;
+        let head_tree = Self::tree(&ctx.home, head)?;
+        let mut stage = Self::stage_for_head(&ctx.home, head)?.unwrap_or(Stage {
+            base: head,
+            tree: head_tree.clone(),
+        });
+        let reference = stage.tree.clone();
+        let visible = Self::visible(&ctx.root, &ctx.home)?;
+        let rules = Self::rules(&ctx.root, &ctx.home)?;
+        let objects = ctx.home.join(OBJECTS);
+        let mut staged: BTreeSet<String> = BTreeSet::new();
+        let mut deleted: BTreeSet<String> = BTreeSet::new();
+        let mut unchanged = 0usize;
+        let mut update: BTreeMap<String, Option<String>> = BTreeMap::new();
+        for raw in paths {
+            let rel = clean_rel(raw)?;
+            let target = safe_under(&ctx.root, &rel)?;
+            let meta = fs::symlink_metadata(&target).ok();
+            if let Some(m) = &meta {
+                if m.file_type().is_symlink() {
+                    return Err(format!("路径是符号链接，拒绝暂存：{rel}"));
+                }
+                if m.is_dir() {
+                    let prefix = format!("{rel}/");
+                    let mut hits: Vec<String> = visible
+                        .iter()
+                        .filter(|p| p.starts_with(&prefix))
+                        .cloned()
+                        .collect();
+                    if hits.is_empty() {
+                        return Err(format!("目录里没有可见文件：{rel}"));
+                    }
+                    for h in hits.drain(..) {
+                        let scan = scan_file(&safe_under(&ctx.root, &h)?, None)?;
+                        if scan.size > self.max_asset_bytes {
+                            return Err(oversize(&h, scan.size, self.max_asset_bytes));
+                        }
+                        let (hash, _size) = ingest_file(
+                            &objects,
+                            &safe_under(&ctx.root, &h)?,
+                            self.max_asset_bytes,
+                        )?;
+                        update.insert(h, Some(hash));
+                    }
+                } else if m.is_file() {
+                    let scan = scan_file(&target, None)?;
+                    if scan.size > self.max_asset_bytes {
+                        return Err(oversize(&rel, scan.size, self.max_asset_bytes));
+                    }
+                    let (hash, _size) = ingest_file(&objects, &target, self.max_asset_bytes)?;
+                    update.insert(rel, Some(hash));
+                } else {
+                    return Err(format!("不是普通文件或目录：{rel}"));
+                }
+            } else {
+                // 不存在的路径：暂存删除（单文件；或它在参照树里有后代路径时按前缀展开）。
+                let prefix = format!("{rel}/");
+                let descendants: Vec<String> = reference
+                    .keys()
+                    .filter(|p| *p == &rel || p.starts_with(&prefix))
+                    .cloned()
+                    .collect();
+                if descendants.is_empty() {
+                    return Err(format!("工作根里没有这个路径：{rel}"));
+                }
+                for d in descendants {
+                    update.insert(d, None);
+                }
+            }
+        }
+        let _ = rules;
+        for (rel, value) in update {
+            let old = reference.get(&rel).cloned();
+            let new = value.clone();
+            if old == new {
+                unchanged += 1;
+                continue;
+            }
+            match &new {
+                Some(hash) => {
+                    stage.tree.insert(rel.clone(), hash.clone());
+                    staged.insert(rel);
+                }
+                None => {
+                    stage.tree.remove(&rel);
+                    if head_tree.contains_key(&rel) || old.is_some() {
+                        deleted.insert(rel);
+                    }
+                }
+            }
+        }
+        if stage.tree == head_tree {
+            Self::clear_stage(&ctx.home)?;
+        } else {
+            Self::write_stage(&ctx.home, &stage)?;
+        }
+        Ok(AddReport {
+            staged: staged.into_iter().collect(),
+            deleted: deleted.into_iter().collect(),
+            unchanged,
+        })
+    }
+
+    fn commit(&self, home: &Path, req: &CommitRequest) -> Result<CommitReport, String> {
+        if req.message.trim().is_empty() {
+            return Err("提交说明不能为空".to_string());
+        }
+        let (ctx, _gate, _files) = self.ctx(home, false)?;
+        let head = Self::head(&ctx.home)?;
+        let head_tree = Self::tree(&ctx.home, head)?;
+        let stage = Self::stage_for_head(&ctx.home, head)?
+            .ok_or_else(|| "没有暂存的改动：先用 work add 暂存路径".to_string())?;
+        let changes = tree_changes(&head_tree, &stage.tree);
+        if changes.is_empty() {
+            return Err("没有暂存的改动".to_string());
+        }
+        let author = if req.author.trim().is_empty() {
+            "user".to_string()
+        } else {
+            req.author.clone()
+        };
+        let id = derive_commit_id(head, &stage.tree, &author, req.time, &req.message);
+        let commit = Commit {
+            id,
+            parent: head,
+            author,
+            time: req.time,
+            message: req.message.clone(),
+            tree: stage.tree,
+        };
+        Self::write_commit(&ctx.home, &commit)?;
+        Self::set_head(&ctx.home, Some(id))?;
+        Self::clear_stage(&ctx.home)?;
+        Ok(CommitReport { id, changes })
+    }
+
+    fn commit_working(
+        &self,
+        home: &Path,
+        paths: &[String],
+        deletes: &[String],
+        req: &CommitRequest,
+    ) -> Result<SyncReport, String> {
+        if req.message.trim().is_empty() {
+            return Err("提交说明不能为空".to_string());
+        }
+        let (ctx, _gate, _files) = self.ctx(home, false)?;
+        let head = Self::head(&ctx.home)?;
+        let head_tree = Self::tree(&ctx.home, head)?;
+        let mut new_tree = head_tree.clone();
+        let objects = ctx.home.join(OBJECTS);
+        let visible = Self::visible(&ctx.root, &ctx.home)?;
+        if paths.is_empty() && deletes.is_empty() {
+            let visible_set: BTreeSet<String> = visible.iter().cloned().collect();
+            for rel in &visible {
+                let (hash, _size) =
+                    ingest_file(&objects, &safe_under(&ctx.root, rel)?, self.max_asset_bytes)?;
+                new_tree.insert(rel.clone(), hash);
+            }
+            for rel in head_tree.keys() {
+                if !visible_set.contains(rel) && Self::scan_at(&ctx.root, rel)?.is_none() {
+                    new_tree.remove(rel);
+                }
+            }
+        } else {
+            for raw in paths {
+                let rel = clean_rel(raw)?;
+                let target = safe_under(&ctx.root, &rel)?;
+                let meta = fs::symlink_metadata(&target).ok();
+                match meta {
+                    Some(m) if m.is_file() => {
+                        let (hash, _) = ingest_file(&objects, &target, self.max_asset_bytes)?;
+                        new_tree.insert(rel, hash);
+                    }
+                    Some(m) if m.is_dir() => {
+                        let prefix = format!("{rel}/");
+                        for rel2 in visible.iter().filter(|p| p.starts_with(&prefix)) {
+                            let (hash, _) = ingest_file(
+                                &objects,
+                                &safe_under(&ctx.root, rel2)?,
+                                self.max_asset_bytes,
+                            )?;
+                            new_tree.insert(rel2.clone(), hash);
+                        }
+                    }
+                    _ => {
+                        let prefix = format!("{rel}/");
+                        let hits: Vec<String> = new_tree
+                            .keys()
+                            .filter(|p| *p == &rel || p.starts_with(&prefix))
+                            .cloned()
+                            .collect();
+                        for h in hits {
+                            new_tree.remove(&h);
+                        }
+                    }
+                }
+            }
+            for raw in deletes {
+                let rel = clean_rel(raw)?;
+                new_tree.remove(&rel);
+            }
+        }
+        let changes = tree_changes(&head_tree, &new_tree);
+        if changes.is_empty() {
+            return Ok(SyncReport {
+                commit: None,
+                changes,
+                unchanged: Vec::new(),
+                missing: Vec::new(),
+            });
+        }
+        let author = if req.author.trim().is_empty() {
+            "user".to_string()
+        } else {
+            req.author.clone()
+        };
+        let id = derive_commit_id(head, &new_tree, &author, req.time, &req.message);
+        let commit = Commit {
+            id,
+            parent: head,
+            author,
+            time: req.time,
+            message: req.message.clone(),
+            tree: new_tree,
+        };
+        Self::write_commit(&ctx.home, &commit)?;
+        Self::set_head(&ctx.home, Some(id))?;
+        Ok(SyncReport {
+            commit: Some(id),
+            changes,
+            unchanged: Vec::new(),
+            missing: Vec::new(),
+        })
+    }
+
+    fn import_root(&self, home: &Path, time: i64) -> Result<SyncReport, String> {
+        let (ctx, _gate, _files) = self.ctx(home, false)?;
+        if Self::head(&ctx.home)?.is_some() {
+            return Ok(SyncReport {
+                commit: None,
+                changes: Vec::new(),
+                unchanged: Vec::new(),
+                missing: Vec::new(),
+            });
+        }
+        let visible = Self::visible(&ctx.root, &ctx.home)?;
+        let mut tree = BTreeMap::new();
+        let objects = ctx.home.join(OBJECTS);
+        let mut bytes = 0u64;
+        let mut missing = Vec::new();
+        for (i, rel) in visible.iter().enumerate() {
+            if i >= MAX_IMPORT_FILES {
+                missing.push(rel.clone());
+                continue;
+            }
+            let scan = scan_file(&safe_under(&ctx.root, rel)?, None)?;
+            if bytes + scan.size > MAX_IMPORT_BYTES {
+                missing.push(rel.clone());
+                continue;
+            }
+            bytes += scan.size;
+            let (hash, _) =
+                ingest_file(&objects, &safe_under(&ctx.root, rel)?, self.max_asset_bytes)?;
+            tree.insert(rel.clone(), hash);
+        }
+        if tree.is_empty() {
+            return Ok(SyncReport {
+                commit: None,
+                changes: Vec::new(),
+                unchanged: Vec::new(),
+                missing,
+            });
+        }
+        let id = derive_commit_id(None, &tree, "user", time, "导入工作区初始内容");
+        let commit = Commit {
+            id,
+            parent: None,
+            author: "user".to_string(),
+            time,
+            message: "导入工作区初始内容".to_string(),
+            tree: tree.clone(),
+        };
+        Self::write_commit(&ctx.home, &commit)?;
+        Self::set_head(&ctx.home, Some(id))?;
+        Ok(SyncReport {
+            commit: Some(id),
+            changes: tree_changes(&BTreeMap::new(), &tree),
+            unchanged: Vec::new(),
+            missing,
+        })
+    }
+
+    fn push(&self, home: &Path, req: &PushRequest) -> Result<PushReport, String> {
+        let (ctx, _gate, _files) = self.ctx(home, true)?;
+        let Some((up, up_meta)) = &ctx.upstream else {
+            return Err("未设置上游".to_string());
+        };
+        let up_root = PathBuf::from(&up_meta.root);
+        let local_head = Self::head(&ctx.home)?;
+        let up_head = Self::head(up)?;
+        if let Some(st) = Self::stage_for_head(&ctx.home, local_head)? {
+            let head_tree = Self::tree(&ctx.home, local_head)?;
+            if !tree_changes(&head_tree, &st.tree).is_empty() {
+                return Err("暂存区还有未提交改动：先提交或恢复，再推送".to_string());
+            }
+        }
+        let old_local_tree = Self::tree(&ctx.home, local_head)?;
+        let Some(local_head_id) = local_head else {
+            return Ok(PushReport {
+                upstream_head: up_head,
+                replayed: 0,
+                changes: Vec::new(),
+                unpushed: 0,
+            });
+        };
+        Self::sync_store(&ctx.home, up)?;
+        Self::sync_store(up, &ctx.home)?;
+        let old_up_tree = Self::tree(up, up_head)?;
+        let (new_up_head, new_tree, changes, replayed) = self.replay_commits(
+            &ctx.home,
+            up,
+            local_head_id,
+            up_head,
+            &req.accept_upstream_loss,
+        )?;
+        if replayed > 0 {
+            let dirty = Self::dirty_against(&up_root, &old_up_tree, &new_tree)?;
+            if !dirty.is_empty() {
+                return Err(format!(
+                    "上游工作区有未提交改动，推送已拒绝：{}——先把上游工作区当前内容同步成提交，再重试",
+                    dirty.join("、")
+                ));
+            }
+            if let Some(id) = new_up_head
+                && let Some(c) = Self::read_commit(up, id)?
+            {
+                Self::update_worktree(up, &up_root, &old_up_tree, &c.tree, false)?;
+                Self::set_head(up, Some(id))?;
+            }
+            let local_new_tree = Self::tree(&ctx.home, new_up_head)?;
+            Self::update_worktree(&ctx.home, &ctx.root, &old_local_tree, &local_new_tree, true)?;
+            Self::set_head(&ctx.home, new_up_head)?;
+            Self::clear_stage(&ctx.home)?;
+        }
+        let unpushed = {
+            let local_anc = Self::ancestors(&ctx.home, new_up_head)?;
+            let up_anc = Self::ancestors(up, new_up_head)?;
+            local_anc.difference(&up_anc).count()
+        };
+        Ok(PushReport {
+            upstream_head: new_up_head,
+            replayed,
+            changes,
+            unpushed,
+        })
+    }
+
+    fn pull(&self, home: &Path) -> Result<PullReport, String> {
+        let (ctx, _gate, _files) = self.ctx(home, true)?;
+        let Some((up, _up_meta)) = &ctx.upstream else {
+            return Err("未设置上游".to_string());
+        };
+        let local_head = Self::head(&ctx.home)?;
+        let up_head = Self::head(up)?;
+        Self::sync_store(up, &ctx.home)?;
+        Self::sync_store(&ctx.home, up)?;
+        if local_head == up_head {
+            return Ok(PullReport {
+                local_head,
+                upstream_head: up_head,
+                replayed: 0,
+                aligned: true,
+            });
+        }
+        if let Some(st) = Self::stage_for_head(&ctx.home, local_head)? {
+            let head_tree = Self::tree(&ctx.home, local_head)?;
+            if !tree_changes(&head_tree, &st.tree).is_empty() {
+                return Err("暂存区还有未提交改动：先提交或恢复，再拉取".to_string());
+            }
+        }
+        let old_local_tree = Self::tree(&ctx.home, local_head)?;
+        let Some(local_id) = local_head else {
+            let new_tree = Self::tree(&ctx.home, up_head)?;
+            Self::update_worktree(&ctx.home, &ctx.root, &old_local_tree, &new_tree, true)?;
+            Self::set_head(&ctx.home, up_head)?;
+            return Ok(PullReport {
+                local_head: up_head,
+                upstream_head: up_head,
+                replayed: 0,
+                aligned: true,
+            });
+        };
+        // 本分支已在、或落后于上游：先快进/对齐；有本地提交则重放到上游当前头。
+        let (new_head, _tree, _changes, replayed) =
+            self.replay_commits(&ctx.home, up, local_id, up_head, &[])?;
+        if replayed > 0 {
+            let new_tree = Self::tree(&ctx.home, new_head)?;
+            Self::update_worktree(&ctx.home, &ctx.root, &old_local_tree, &new_tree, true)?;
+            Self::set_head(&ctx.home, new_head)?;
+            Self::clear_stage(&ctx.home)?;
+        } else if let Some(up_id) = up_head {
+            let up_anc = Self::ancestors(&ctx.home, Some(up_id))?;
+            if up_anc.contains(&local_id) {
+                let new_tree = Self::tree(&ctx.home, Some(up_id))?;
+                Self::update_worktree(&ctx.home, &ctx.root, &old_local_tree, &new_tree, true)?;
+                Self::set_head(&ctx.home, Some(up_id))?;
+            }
+        }
+        let final_head = Self::head(&ctx.home)?;
+        Ok(PullReport {
+            local_head: final_head,
+            upstream_head: up_head,
+            replayed,
+            aligned: replayed == 0,
+        })
+    }
+
+    fn log(&self, home: &Path, limit: usize, before: Option<u64>) -> Result<WorkLog, String> {
+        let (ctx, _gate, _files) = self.ctx(home, false)?;
+        let head = Self::head(&ctx.home)?;
+        let head_anc = Self::ancestors(&ctx.home, head)?;
+        let up_anc = match &ctx.upstream {
+            Some((up, _)) => Self::ancestors(up, Self::head(up)?)?,
+            None => BTreeSet::new(),
+        };
+        let mut commits = Self::all_commits(&ctx.home)?;
+        commits.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| b.id.cmp(&a.id)));
+        if let Some(cursor) = before {
+            if let Some(pos) = commits.iter().position(|c| c.id == cursor) {
+                commits = commits.split_off(pos + 1);
+            } else {
+                commits.retain(|c| c.id != cursor);
+            }
+        }
+        let total = commits.len();
+        let cap = limit.clamp(1, MAX_LOG_LIMIT);
+        let truncated = total > cap;
+        let mut entries = Vec::new();
+        for c in commits.into_iter().take(cap) {
+            let changes = Self::changes_count(&ctx.home, &c)?;
+            entries.push(WorkLogEntry {
+                id: c.id,
+                parent: c.parent,
+                author: c.author.clone(),
+                time: c.time,
+                message: c.message.clone(),
+                changes,
+                on_head: head_anc.contains(&c.id),
+                in_upstream: up_anc.contains(&c.id),
+            });
+        }
+        let summary = match head {
+            Some(id) => Self::read_commit(&ctx.home, id)?
+                .as_ref()
+                .map(CommitSummary::from),
+            None => None,
+        };
+        Ok(WorkLog {
+            head: summary,
+            commits: entries,
+            total,
+            truncated,
+        })
+    }
+
+    fn commit_view(&self, home: &Path, id: u64) -> Result<CommitDetail, String> {
+        let (ctx, _gate, _files) = self.ctx(home, false)?;
+        let c = Self::read_commit(&ctx.home, id)?.ok_or_else(|| format!("没有提交点 {id}"))?;
+        let parent_tree = match c.parent {
+            Some(p) => Self::tree(&ctx.home, Some(p))?,
+            None => BTreeMap::new(),
+        };
+        let mut changes = Vec::new();
+        for ch in tree_changes(&parent_tree, &c.tree) {
+            let size = if ch.kind == ChangeKind::Delete {
+                0
+            } else {
+                scan_file(&ctx.home.join(OBJECTS).join(&ch.hash), None)
+                    .map(|s| s.size)
+                    .unwrap_or(0)
+            };
+            let media = media_hint(&ch.path).map(|(m, _)| m.to_string());
+            changes.push(ChangeView {
+                path: ch.path,
+                kind: ch.kind,
+                hash: ch.hash,
+                size,
+                media_type: media,
+            });
+        }
+        let truncated = changes.len() > MAX_COMMIT_CHANGES;
+        changes.truncate(MAX_COMMIT_CHANGES);
+        Ok(CommitDetail {
+            id: c.id,
+            parent: c.parent,
+            author: c.author,
+            time: c.time,
+            message: c.message,
+            changes,
+            changes_truncated: truncated,
+        })
+    }
+
+    fn commit_file(&self, home: &Path, id: u64, path: &str) -> Result<CommitFileView, String> {
+        let (ctx, _gate, _files) = self.ctx(home, false)?;
+        let rel = clean_rel(path)?;
+        let c = Self::read_commit(&ctx.home, id)?.ok_or_else(|| format!("没有提交点 {id}"))?;
+        let hash = c
+            .tree
+            .get(&rel)
+            .cloned()
+            .ok_or_else(|| format!("提交 {id} 里没有路径 {rel}"))?;
+        let bytes = read_object(&ctx.home.join(OBJECTS), &hash)?;
+        let size = bytes.len() as u64;
+        let media = media_hint(&rel);
+        let binary = media.map(|(_, b)| b).unwrap_or(false);
+        let (text, truncated, too_large) = if binary {
+            (None, false, size > VERSION_TEXT_LIMIT as u64)
+        } else {
+            let take = VERSION_TEXT_LIMIT.min(bytes.len());
+            match std::str::from_utf8(&bytes[..take]) {
+                Ok(t) if !bytes[..take].contains(&0) => (
+                    Some(t.to_string()),
+                    size as usize > take,
+                    size > VERSION_TEXT_LIMIT as u64,
+                ),
+                _ => (None, false, false),
+            }
+        };
+        Ok(CommitFileView {
+            path: rel,
+            hash,
+            size,
+            media_type: media.map(|(m, _)| m.to_string()),
+            text,
+            truncated,
+            too_large,
+        })
+    }
+
+    fn diff(&self, home: &Path, req: &DiffRequest) -> Result<DiffReport, String> {
+        if !req.paths.is_empty() {
+            validate_paths(&req.paths)?;
+        }
+        let (ctx, _gate, _files) = self.ctx(home, false)?;
+        let head = Self::head(&ctx.home)?;
+        let head_tree = Self::tree(&ctx.home, head)?;
+        let stage = Self::stage_for_head(&ctx.home, head)?;
+        let (changes, old, new) = match req.scope {
+            DiffScope::Working => {
+                let reference = stage
+                    .as_ref()
+                    .map(|s| s.tree.clone())
+                    .unwrap_or_else(|| head_tree.clone());
+                let visible = Self::visible(&ctx.root, &ctx.home)?;
+                let mut disk: BTreeMap<String, String> = BTreeMap::new();
+                for rel in &visible {
+                    if let Some(scan) = Self::scan_at(&ctx.root, rel)? {
+                        disk.insert(rel.clone(), scan.hash);
+                    }
+                }
+                for rel in reference.keys() {
+                    if disk.contains_key(rel) {
+                        continue;
+                    }
+                    if let Some(scan) = Self::scan_at(&ctx.root, rel)? {
+                        disk.insert(rel.clone(), scan.hash);
+                    }
+                }
+                (
+                    working_changes(&reference, &disk),
+                    Side::Tree(reference),
+                    Side::Disk,
+                )
+            }
+            DiffScope::Staged => {
+                let s = stage.as_ref().ok_or_else(|| {
+                    "没有暂存区：先用 work add 暂存路径，再看 staged 差异".to_string()
+                })?;
+                (
+                    tree_changes(&head_tree, &s.tree),
+                    Side::Tree(head_tree.clone()),
+                    Side::Tree(s.tree.clone()),
+                )
+            }
+            DiffScope::Branch => {
+                let Some((up, _)) = &ctx.upstream else {
+                    return Err("未设置上游：不能比较本分支与上游".to_string());
+                };
+                let up_tree = Self::tree(up, Self::head(up)?)?;
+                (
+                    tree_changes(&up_tree, &head_tree),
+                    Side::Tree(up_tree),
+                    Side::Tree(head_tree.clone()),
+                )
+            }
+            DiffScope::Commit => {
+                let id = req
+                    .commit
+                    .ok_or_else(|| "work diff scope=commit 要给 commit（提交号）".to_string())?;
+                let c =
+                    Self::read_commit(&ctx.home, id)?.ok_or_else(|| format!("没有提交点 {id}"))?;
+                let parent_tree = match c.parent {
+                    Some(p) => Self::tree(&ctx.home, Some(p))?,
+                    None => BTreeMap::new(),
+                };
+                (
+                    tree_changes(&parent_tree, &c.tree),
+                    Side::Tree(parent_tree),
+                    Side::Tree(c.tree),
+                )
+            }
+        };
+        let filtered: Vec<Change> = if req.paths.is_empty() {
+            changes
+        } else {
+            changes
+                .into_iter()
+                .filter(|c| {
+                    req.paths
+                        .iter()
+                        .any(|p| c.path == *p || c.path.starts_with(&format!("{p}/")))
+                })
+                .collect()
+        };
+        let total = filtered.len();
+        let truncated = total > MAX_DIFF_FILES;
+        let mut entries = Vec::new();
+        for ch in filtered.into_iter().take(MAX_DIFF_FILES) {
+            entries.push(self.diff_entry(&ctx, &ch, &old, &new)?);
+        }
+        Ok(DiffReport {
+            scope: req.scope,
+            entries,
+            total,
+            truncated,
+        })
+    }
+
+    fn restore(&self, home: &Path, paths: &[String]) -> Result<RestoreReport, String> {
+        if paths.is_empty() {
+            return Err("restore 要给至少一条路径".to_string());
+        }
+        let (ctx, _gate, _files) = self.ctx(home, false)?;
+        let head_tree = Self::tree(&ctx.home, Self::head(&ctx.home)?)?;
+        let mut targets: BTreeSet<String> = BTreeSet::new();
+        for raw in paths {
+            let rel = clean_rel(raw)?;
+            if head_tree.contains_key(&rel) {
+                targets.insert(rel);
+                continue;
+            }
+            let prefix = format!("{rel}/");
+            let hits: Vec<String> = head_tree
+                .keys()
+                .filter(|p| p.starts_with(&prefix))
+                .cloned()
+                .collect();
+            if hits.is_empty() {
+                return Err(format!("路径不在当前分支头里，无法恢复：{rel}"));
+            }
+            targets.extend(hits);
+        }
+        let objects = ctx.home.join(OBJECTS);
+        let mut restored = Vec::new();
+        let mut unchanged = 0usize;
+        for rel in targets {
+            let hash = head_tree.get(&rel).cloned().unwrap_or_default();
+            let disk = Self::scan_at(&ctx.root, &rel)?.map(|s| s.hash);
+            if disk.as_deref() == Some(hash.as_str()) {
+                unchanged += 1;
+                continue;
+            }
+            copy_object(&objects, &hash, &ctx.root, &rel)?;
+            restored.push(rel);
+        }
+        Ok(RestoreReport {
+            restored,
+            unchanged,
+        })
+    }
+
+    fn ignore(&self, home: &Path, op: &str, patterns: &[String]) -> Result<IgnoreReport, String> {
+        let home = absolute(home)?;
+        let meta = Self::load_messages(&home)?;
+        let (_gate, _files) = self.lock_homes(std::slice::from_ref(&home))?;
+        let root = Self::root_of(&meta);
+        let path = home.join(WORKIGNORE);
+        let mut lines: Vec<String> = match fs::read_to_string(&path) {
+            Ok(t) => t.lines().map(|l| l.to_string()).collect(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                WORKIGNORE_SEED.lines().map(|l| l.to_string()).collect()
+            }
+            Err(e) => return Err(format!("读 {WORKIGNORE} 失败：{e}")),
+        };
+        match op {
+            "list" => {
+                if !patterns.is_empty() {
+                    return Err("list 不收 patterns（要改规则用 add / remove）".to_string());
+                }
+            }
+            "add" => {
+                if patterns.is_empty() {
+                    return Err("add 要给至少一条规则（patterns）".to_string());
+                }
+                for p in patterns {
+                    rules::check_rule(p)?;
+                    let rule = p.trim();
+                    if lines.iter().any(|line| line.trim() == rule) {
+                        continue;
+                    }
+                    lines.push(rule.to_string());
+                }
+            }
+            "remove" => {
+                if patterns.is_empty() {
+                    return Err("remove 要给至少一条规则（patterns）".to_string());
+                }
+                for p in patterns {
+                    let rule = p.trim();
+                    if rule.is_empty() {
+                        return Err("remove 的规则不能是空行".to_string());
+                    }
+                    lines.retain(|line| line.trim() != rule);
+                }
+            }
+            other => return Err(format!("op 只认 list / add / remove，收到：{other}")),
+        }
+        if op != "list" {
+            let text = rules::join_rules(&lines);
+            if text.len() > rules::MAX_RULE_BYTES {
+                return Err(format!(
+                    "过滤名单太长（{} 字节，上限 {}）",
+                    text.len(),
+                    rules::MAX_RULE_BYTES
+                ));
+            }
+            if lines.len() > rules::MAX_RULE_LINES {
+                return Err(format!(
+                    "过滤名单行数太多（{} 行，上限 {}）",
+                    lines.len(),
+                    rules::MAX_RULE_LINES
+                ));
+            }
+            Rules::compile(&root, &text)?;
+            atomic_write(&path, text.as_bytes())?;
+        }
+        Ok(IgnoreReport { rules: lines })
+    }
+
+    fn recover(&self, home: &Path) -> Result<(), String> {
+        let home = absolute(home)?;
+        let _meta = Self::load_messages(&home)?;
+        Ok(())
+    }
+}
+
+enum Side {
+    Tree(Tree),
+    Disk,
+}
+
+enum SideText {
+    Absent,
+    Binary,
+    Text(String),
+}
+
+impl LocalBackend {
+    fn side_size(&self, ctx: &Ctx, side: &Side, rel: &str) -> Result<u64, String> {
+        match side {
+            Side::Tree(t) => match t.get(rel) {
+                Some(h) => Ok(scan_file(&ctx.home.join(OBJECTS).join(h), None)
+                    .map(|s| s.size)
+                    .unwrap_or(0)),
+                None => Ok(0),
+            },
+            Side::Disk => Ok(Self::scan_at(&ctx.root, rel)?.map(|s| s.size).unwrap_or(0)),
+        }
+    }
+
+    fn side_text(&self, ctx: &Ctx, side: &Side, rel: &str) -> Result<SideText, String> {
+        match side {
+            Side::Tree(t) => match t.get(rel) {
+                None => Ok(SideText::Absent),
+                Some(h) => {
+                    let bytes = read_object(&ctx.home.join(OBJECTS), h)?;
+                    match String::from_utf8(bytes) {
+                        Ok(t) if !t.contains('\0') => Ok(SideText::Text(t)),
+                        _ => Ok(SideText::Binary),
+                    }
+                }
+            },
+            Side::Disk => match Self::scan_at(&ctx.root, rel)? {
+                None => Ok(SideText::Absent),
+                Some(scan) => {
+                    if scan.binary {
+                        Ok(SideText::Binary)
+                    } else {
+                        let path = safe_under(&ctx.root, rel)?;
+                        let scan = scan_file(&path, Some(MAX_DIFF_TEXT_BYTES))?;
+                        match scan.text {
+                            Some(t) => Ok(SideText::Text(t)),
+                            None => Ok(SideText::Binary),
+                        }
+                    }
+                }
+            },
+        }
+    }
+
+    fn diff_entry(
+        &self,
+        ctx: &Ctx,
+        ch: &Change,
+        old: &Side,
+        new: &Side,
+    ) -> Result<DiffEntry, String> {
+        let binary_hint = media_hint(&ch.path).map(|(_, b)| b).unwrap_or(false);
+        let new_size = match ch.kind {
+            ChangeKind::Delete => 0,
+            _ => self.side_size(ctx, new, &ch.path)?,
+        };
+        let old_size = self.side_size(ctx, old, &ch.path)?;
+        let too_large =
+            new_size > MAX_DIFF_TEXT_BYTES as u64 || old_size > MAX_DIFF_TEXT_BYTES as u64;
+        let mut entry = DiffEntry {
+            path: ch.path.clone(),
+            kind: ch.kind,
+            size: new_size,
+            binary: binary_hint,
+            too_large,
+            truncated: false,
+            diff: None,
+        };
+        if binary_hint || too_large {
+            return Ok(entry);
+        }
+        let text = |side: &Side| -> Result<String, String> {
+            match self.side_text(ctx, side, &ch.path)? {
+                SideText::Absent => Ok(String::new()),
+                SideText::Text(t) => Ok(t),
+                SideText::Binary => Err(String::new()),
+            }
+        };
+        let (Ok(o), Ok(n)) = (text(old), text(new)) else {
+            entry.binary = true;
+            return Ok(entry);
+        };
+        let hunks = diff_text(&o, &n);
+        let mut rendered = render_hunks(&ch.path, &hunks);
+        if rendered.chars().count() > MAX_DIFF_RENDER_CHARS {
+            rendered = rendered.chars().take(MAX_DIFF_RENDER_CHARS).collect();
+            rendered.push_str("\n…（diff 已截断）");
+            entry.truncated = true;
+        }
+        entry.diff = Some(rendered);
+        Ok(entry)
+    }
+}
+
+fn canonical(path: &Path) -> Result<PathBuf, String> {
+    fs::canonicalize(path).map_err(|e| format!("解析路径失败 {}：{}", path.display(), e))
+}
+
+fn oversize(path: &str, size: u64, limit: u64) -> String {
+    format!(
+        "提交被拒（文件过大）：{}（{} 字节，上限 {} 字节）",
+        path, size, limit
+    )
+}
+
+fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("建目录失败 {}：{}", parent.display(), e))?;
+    }
+    let tmp = path.with_file_name(format!(
+        ".{}.tmp-{}-{}",
+        path.file_name().and_then(|s| s.to_str()).unwrap_or("work"),
+        std::process::id(),
+        nanos()
+    ));
+    {
+        let mut f = fs::File::create(&tmp).map_err(|e| format!("创建临时文件失败：{}", e))?;
+        f.write_all(bytes)
+            .map_err(|e| format!("写临时文件失败：{}", e))?;
+        f.sync_all()
+            .map_err(|e| format!("同步临时文件失败：{}", e))?;
+    }
+    if path.exists() {
+        let _ = fs::remove_file(path);
+    }
+    fs::rename(&tmp, path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("原子替换失败 {}：{}", path.display(), e)
+    })
+}
+
+fn render_conflicts(id: &u64, conflicts: &[ConflictAt]) -> String {
+    let mut out = format!("推送/拉取被拒：提交 {id} 重放时遇到冲突（不做自动合并）：");
+    for c in conflicts {
+        out.push_str(&format!("\n- {}（{}）", c.path, c.kind.reason()));
+    }
+    out.push_str("\n\n冲突未改动上游与本分支；请先同步/手工合并后重试。");
+    out
+}
+
+/// 根占用登记：一个可写根目录只能属于一个实例；状态目录可由 SOLOMNI_WORK_STATE 指定。
+fn state_root() -> PathBuf {
+    if let Some(v) = std::env::var_os("SOLOMNI_WORK_STATE")
+        && !v.is_empty()
+    {
+        return PathBuf::from(v);
+    }
+    #[cfg(windows)]
+    if let Some(v) = std::env::var_os("LOCALAPPDATA") {
+        return PathBuf::from(v).join("Solomni").join("work");
+    }
+    if let Some(v) = std::env::var_os("XDG_STATE_HOME")
+        && !v.is_empty()
+    {
+        return PathBuf::from(v).join("solomni-work");
+    }
+    if let Some(v) = std::env::var_os("HOME")
+        && !v.is_empty()
+    {
+        return PathBuf::from(v)
+            .join(".local")
+            .join("state")
+            .join("solomni-work");
+    }
+    std::env::temp_dir().join("solomni-work")
+}
+
+fn claim_root(root: &Path, home: &Path) -> Result<(), String> {
+    let root_canon = canonical(root)?;
+    let home_canon = canonical(home).unwrap_or_else(|_| home.to_path_buf());
+    let state = state_root();
+    let dir = state.join("roots");
+    fs::create_dir_all(&dir).map_err(|e| format!("建 work 根登记目录失败：{e}"))?;
+    let _lock = lock_within(
+        &state.join("registry.lock"),
+        Duration::from_secs(REGISTRY_WAIT_SECS),
+        "work 根登记",
+    )?;
+    let key = content_hash(slash(&root_canon).as_bytes());
+    let path = dir.join(format!("{key}.json"));
+    if let Ok(text) = fs::read_to_string(&path)
+        && let Ok(value) = serde_json::from_str::<serde_json::Value>(&text)
+        && let Some(owner) = value.get("home").and_then(|v| v.as_str())
+    {
+        let owner_path = PathBuf::from(owner);
+        let owner_alive = owner_path.join(CONFIG).is_file();
+        if owner_alive && slash(&owner_path) != slash(&home_canon) {
+            return Err(format!(
+                "本分支根目录已被另一个 work 占用：{}（当前实例：{}）",
+                owner,
+                slash(&home_canon)
+            ));
+        }
+    }
+    let body = serde_json::json!({ "home": slash(&home_canon) }).to_string();
+    atomic_write(&path, body.as_bytes())?;
+    Ok(())
+}

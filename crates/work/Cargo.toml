@@ -1,0 +1,15 @@
+# Solomni 的版本控制库：work 是一级资源（本分支实例 + 工作根 + 上游），不依赖产品。
+[package]
+name = "solomni-work"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+license = "Apache-2.0"
+description = "Solomni 的轻量版本控制：分支实例、工作根、上游与可替换后端"
+
+[dependencies]
+solomni-kernel = { path = "../kernel", version = "0.1.0" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+yaml_serde = "0.10"
+ignore = "0.4"
