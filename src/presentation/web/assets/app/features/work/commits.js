@@ -36,7 +36,7 @@ function openWorkHistory(s, selected) {
       detail.innerHTML = '<div class="work-empty">读取中…</div>';
       let d;
       try {
-        d = await api('GET', '/api/sessions/' + encodeURIComponent(s.sid) + '/work/' + encodeURIComponent(id));
+        d = (await api('POST', actionUrl('work_show'), { session_id: s.sid, commit: id })).commit;
       } catch (e) {
         detail.innerHTML = '';
         detail.appendChild(popoverNote('读取失败：' + e.message, 'err'));
@@ -115,8 +115,9 @@ function openWorkHistory(s, selected) {
       if (loading) return;
       loading = true;
       try {
-        const q = '/api/sessions/' + encodeURIComponent(s.sid) + '/work?limit=50' + (before ? '&before=' + before : '');
-        const r = await api('GET', q);
+        const body = { session_id: s.sid, limit: 50 };
+        if (before) body.before = before;
+        const r = (await api('POST', actionUrl('work_log'), body)).log;
         page = r;
         s.work = r;
         s.workAt = Date.now();
@@ -149,8 +150,7 @@ async function previewCommitFile(holder, s, commit, path) {
   box.appendChild(popoverNote('读取 ' + path + ' …'));
   holder.appendChild(box);
   try {
-    const r = await api('GET', '/api/sessions/' + encodeURIComponent(s.sid) + '/work/' +
-      encodeURIComponent(commit) + '?path=' + encodeURIComponent(path));
+    const r = (await api('POST', actionUrl('work_show'), { session_id: s.sid, commit, path })).file;
     box.innerHTML = '';
     box.appendChild(popoverRow('文件', r.path));
     box.appendChild(popoverRow('大小 / 类型', r.size + ' B · ' + (r.media_type || '未知')));

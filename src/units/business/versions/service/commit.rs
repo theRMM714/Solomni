@@ -174,12 +174,10 @@ impl VersionService {
         };
         let pending = Pending::Commit {
             commit: Box::new(commit.clone()),
-            index: None,
             line: CommitLine::Main,
         };
         self.store.write_pending(&store, &pending)?;
-        let result =
-            self.apply_commit_pending(work, &shared, &store, &commit, None, CommitLine::Main);
+        let result = self.apply_commit_pending(work, &shared, &store, &commit, CommitLine::Main);
         self.settle(work, &shared, &store, result)?;
         Ok(id)
     }

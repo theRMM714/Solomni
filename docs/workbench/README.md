@@ -12,13 +12,13 @@
 - 管：**读取事实** `ReadFact`：哪个工作树、哪个路径、读到哪几行、当时的整份指纹与行窗口指纹——它随工具行落盘，过期由它派生。
 - 管：**过滤名单**——`.workignore` 的文件名与播种内容、与 git 同引擎的匹配器 `Rules`；内容面与检索面共用这一份（`src/units/business/workbench/domain/filter.rs`）。
 - 管：**观察事实** `ObservationFact` / `Coverage`：工具行落盘的「读过没有、读到哪几行」，门禁与写回执都从这里取，不在别处重算。
-- 管：**会话工具面的内部装配**——`BenchPolicy` / `BenchPolicies` / `Policies` 按会话的 `worktree` 开关取一套工具面策略（`VERSIONED_POLICY` / `PLAIN_POLICY`），`BenchPlan`（工具 id、执行者、回合钩子 `BenchDriver`——写后自动存档、批末采纳）、共享区版本化动作的整组名单 `SHARED_TOOLS` 与能力位 `VERSIONS_CAP`；没有用户可选的工作区策略，策略 id 不落盘（是否独立工作树是会话 meta 的属性）。
+- 管：**会话工具面的内部装配**——`BenchPolicy` / `BenchPolicies` / `Policies` 按会话的 `worktree` 开关取一套工具面策略（`VERSIONED_POLICY` / `PLAIN_POLICY`），`BenchPlan`（工具 id、执行者、回合钩子 `BenchDriver`——写后自动存档、批末采纳）、共享区版本化写动作的整组名单 `SHARED_TOOLS`、只读版本组 `VERSION_READ_TOOLS` 与能力位 `VERSIONS_CAP`；没有用户可选的工作区策略，策略 id 不落盘（是否独立工作树是会话 meta 的属性）。
 - 不管：**怎么铺**（`workspace` 的布局策略）、**怎么版本化**（`versions` 的策略）、**怎么起进程**（`sandbox` 的策略与其实现 `vm`）。
 - 不管：**谁被授权**（`session_model` 的规则链与授权端口 `Policy`）、**门禁怎么判**（实现在 `context` 的 `SessionWriteGate`，只看当前工作树与观察事实）、**哪个策略接进来**（组合根拼 `Policies`）。
 
 ## 入站契约与状态归属
 
-- 入站面：`api`——`Area` / `Bench` / `Benches` / `WorkRoots` / `WorkFiles` / `AreaUsage` / `WorkUsage` / `safe_file_name` / `WORKIGNORE` / `Rules` / `VersionRef` / `Need` / `GateFault` / `GateItem` / `WriteGate` / `ReadFact` / `ReadWindow` / `Coverage` / `LineRange` / `ObservationFact` / `ObservationSource` / `OBSERVATION_FORMAT` / 行级差异（`DiffSign` / `DiffLine` / `Hunk` / `diff_text` / `render_hunks`） / `BenchPolicy` / `FenceRequirement` / `SharedAccess` / `BenchPolicies` / `Policies` / `BenchPlan` / `BenchDriver` / `PlanRequest` / `WriteDone` / `BatchDone` / `SHARED_TOOLS` / `VERSIONS_CAP` / `VERSIONED_POLICY` / `PLAIN_POLICY` / `policy_for_worktree`。
+- 入站面：`api`——`Area` / `Bench` / `Benches` / `WorkRoots` / `WorkFiles` / `AreaUsage` / `WorkUsage` / `safe_file_name` / `WORKIGNORE` / `Rules` / `VersionRef` / `Need` / `GateFault` / `GateItem` / `WriteGate` / `ReadFact` / `ReadWindow` / `Coverage` / `LineRange` / `ObservationFact` / `ObservationSource` / `OBSERVATION_FORMAT` / 行级差异（`DiffSign` / `DiffLine` / `Hunk` / `diff_text` / `render_hunks`） / `BenchPolicy` / `FenceRequirement` / `SharedAccess` / `BenchPolicies` / `Policies` / `BenchPlan` / `BenchDriver` / `PlanRequest` / `WriteDone` / `BatchDone` / `SHARED_TOOLS` / `VERSION_READ_TOOLS` / `VERSIONS_CAP` / `VERSIONED_POLICY` / `PLAIN_POLICY` / `policy_for_worktree`。
 - 本单元**无状态、无 IO**：只有形状与 trait；策略与实现都在别的单元（`src/units/business/workbench/domain/gate.rs`）。
 - 为什么单独成一个单元：`tools` 执行内置工具要认工作面与门禁，而 `workspace` / `versions` 要实现它们；放进任何一方都会让 `tools` 与那一方成环。放在 `mechanism` 的独立契约单元后，两边都只指向它。
 

@@ -1,5 +1,5 @@
 //! 目的：版本库单元的入站面——其它单元与呈现层要版本化只准用这里（不许碰 `domain` / `ports`）。
-//! 管：`Versions` 用例 trait 与它的视图类型（提交 / 拉取 / 推送 / 状态 / 差异 / 回退 / 留档 / 回收），并重导出领域共享类型。
+//! 管：`Versions` 用例 trait 与它的视图类型（提交 / 推送 / 拉取 / 状态 / 差异 / 外部采纳 / 恢复 / 版本视图 / 消息锚点 / fork），并重导出领域共享类型。
 //! 不管：用例实现（在 `service/`）；三方比较与提交记录的纯规则（在 `domain/`）；落盘机制（在 `detail/`）；目录在哪（问 `workspace`）。
 //! 联动：实现见 `service.rs`；`tools` / `turn` / `work` 经本面取版本化。
 
@@ -12,14 +12,17 @@ pub use crate::units::business::workbench::api::VersionRef;
 /// 目的：`work_*` 工具的名字、取参与回执拼装——`tools` 与 `turn` 只从这里取，不碰 domain。
 #[allow(unused_imports)]
 pub use crate::units::business::versions::domain::work_tools::{
-    ADD, COMMIT, IGNORE, IgnoreReport, PUSH, is_work_tool, render_add, render_commit,
-    render_ignore, render_push, str_arg, str_list,
+    ADD, COMMIT, DIFF, IGNORE, IgnoreReport, LOG, PULL, PUSH, RESTORE, SHOW, STATUS, SYNC,
+    is_work_tool, render_add, render_commit, render_diff, render_ignore, render_log, render_pull,
+    render_push, render_restore, render_show, render_show_file, render_status, render_sync,
+    str_arg, str_list,
 };
 
 #[allow(unused_imports)]
 pub use crate::units::business::versions::domain::workstore::{
-    AddReport, Change, ChangeKind, CommitReport, CommitRequest, CommitSummary, PushReport,
-    PushRequest, SyncReport,
+    AddReport, Change, ChangeKind, CommitReport, CommitRequest, CommitSummary, DiffEntry,
+    DiffReport, DiffRequest, DiffScope, PullReport, PullRequest, PushReport, PushRequest,
+    RebaseView, RestoreReport, SyncReport, WorkStatus,
 };
 
 /// 目的：`work_*` 工具执行者——`turn` 装配工具面时按席的面发放的工具 id 现取。
@@ -159,6 +162,39 @@ pub trait Versions: Send + Sync {
         session: &str,
         req: &PushRequest,
     ) -> Result<PushReport, String>;
+    /// **状态**：会话工作副本的四参照状态（沙箱 / 暂存 / 分支头 / main 头）+ ahead/behind + 冲突态 + 外部脏路径。
+    /// 约束：只读；沙箱清单遵守 .workignore。
+    fn work_status(&self, work: &str, agent: &str, session: &str) -> Result<WorkStatus, String>;
+    /// **差异**：四个范围的文本差异（working / staged / branch / commit）；二进制与过大只给元信息。
+    /// 约束：只读；paths 过滤按文件或文件夹前缀。
+    fn work_diff(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        req: &DiffRequest,
+    ) -> Result<DiffReport, String>;
+    /// **拉取**：把会话分支重放到当前 main 并移动分支 / 暂存 / 沙箱，不动 main 与共享区。
+    /// 约束：冲突态与未提交暂存改动拒绝；冲突复用推送的暂停态，续做走 work_add → work_push。
+    fn work_pull_branch(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        req: &PullRequest,
+    ) -> Result<PullReport, String>;
+    /// **外部采纳**：把共享区磁盘与主线 head 的差异记成一条 author=external 的主线提交；paths 空 = 整树。
+    /// 约束：外部磁盘是真相；与共享工作树自动提交同一条写入路径，不做冲突拦截。
+    fn work_sync(&self, work: &str, paths: &[String], time: i64) -> Result<SyncReport, String>;
+    /// **恢复**：把点名路径的沙箱内容恢复成会话分支头那一版；只动沙箱，不动暂存 / 分支 / main。
+    /// 约束：冲突态拒绝；不在分支里的路径整次拒绝（未跟踪文件用 delete 工具）。
+    fn work_restore(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        paths: &[String],
+    ) -> Result<RestoreReport, String>;
     /// **自动提交**：共享工作树会话的改动直接记成主线提交。
     /// 约束：`paths` 与 `deletes` 非空时只提交这些路径；都空时扫描整棵共享树。一次调用一条提交。
     fn work_auto_commit(

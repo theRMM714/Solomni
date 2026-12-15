@@ -404,77 +404,6 @@ impl WorkOps for FakeFaces {
             usage: Default::default(),
         })
     }
-    fn work_log(
-        &self,
-        _sid: &str,
-        _limit: usize,
-        _before: Option<u64>,
-    ) -> Result<crate::units::business::versions::api::WorkLog, String> {
-        self.guard()?;
-        use crate::units::business::versions::api::{CommitSummary, WorkLog, WorkLogEntry};
-        Ok(WorkLog {
-            head: Some(CommitSummary {
-                id: 1,
-                author: "user".to_string(),
-                time: 1,
-                message: "初始".to_string(),
-            }),
-            commits: vec![WorkLogEntry {
-                id: 1,
-                parent: None,
-                author: "user".to_string(),
-                session: String::new(),
-                time: 1,
-                message: "初始".to_string(),
-                changes: 1,
-                on_head: true,
-                pushed: true,
-            }],
-            total: 1,
-            truncated: false,
-        })
-    }
-    fn work_commit_view(
-        &self,
-        _sid: &str,
-        _commit: u64,
-    ) -> Result<crate::units::business::versions::api::CommitDetail, String> {
-        self.guard()?;
-        use crate::units::business::versions::api::{ChangeKind, ChangeView, CommitDetail};
-        Ok(CommitDetail {
-            id: 1,
-            parent: None,
-            author: "user".to_string(),
-            session: String::new(),
-            time: 1,
-            message: "初始".to_string(),
-            changes: vec![ChangeView {
-                path: "a.txt".to_string(),
-                kind: ChangeKind::Add,
-                hash: "h".to_string(),
-                size: 2,
-                media_type: Some("text/plain".to_string()),
-            }],
-            changes_truncated: false,
-        })
-    }
-    fn work_commit_file(
-        &self,
-        _sid: &str,
-        _commit: u64,
-        path: &str,
-    ) -> Result<crate::units::business::versions::api::CommitFileView, String> {
-        self.guard()?;
-        Ok(crate::units::business::versions::api::CommitFileView {
-            path: path.to_string(),
-            hash: "h".to_string(),
-            size: 2,
-            media_type: Some("text/plain".to_string()),
-            text: Some("hi".to_string()),
-            truncated: false,
-            too_large: false,
-        })
-    }
     fn exists(&self, _sid: &str) -> Result<bool, String> {
         self.guard()?;
         Ok(true)
@@ -1475,15 +1404,6 @@ fn success_shapes_are_pinned_per_route() {
         ("GET", "/api/actions?sid=w1", "", 200, "\"actions\""),
         ("GET", "/api/sessions/w1/config", "", 200, "\"config\""),
         ("GET", "/api/sessions/w1/files", "", 200, "\"roots\""),
-        ("GET", "/api/sessions/w1/work", "", 200, "\"commits\""),
-        ("GET", "/api/sessions/w1/work/1", "", 200, "\"changes\""),
-        (
-            "GET",
-            "/api/sessions/w1/work/1?path=a.txt",
-            "",
-            200,
-            "\"text\"",
-        ),
         // 登记处动作现在都走 /api/actions/{id}（上面已有成功用例盯着这条路由的形态）。
         ("GET", "/api/settings", "", 200, "\"settings\""),
         ("GET", "/api/tiers", "", 200, "\"tiers\""),

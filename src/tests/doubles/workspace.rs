@@ -390,8 +390,6 @@ pub(crate) struct InMemoryWorkStore {
         Mutex<BTreeMap<String, crate::units::business::versions::domain::workstore::Commit>>,
     pub(crate) refs:
         Mutex<BTreeMap<String, crate::units::business::versions::domain::workstore::Ref>>,
-    pub(crate) index:
-        Mutex<BTreeMap<String, crate::units::business::versions::domain::workstore::Index>>,
     pub(crate) stages:
         Mutex<BTreeMap<String, crate::units::business::versions::domain::workstore::Stage>>,
     pub(crate) anchors: Mutex<
@@ -877,40 +875,6 @@ impl WorkStore for InMemoryWorkStore {
             .collect();
         ids.sort_unstable();
         Ok(ids)
-    }
-
-    fn read_index(
-        &self,
-        store: &std::path::Path,
-        agent: &str,
-    ) -> Result<crate::units::business::versions::domain::workstore::Index, String> {
-        if let Some(m) = &self.fail {
-            return Err(m.clone());
-        }
-        Ok(self
-            .index
-            .lock()
-            .expect("锁")
-            .get(&ws_key(store, agent))
-            .cloned()
-            .unwrap_or_default())
-    }
-
-    fn write_index(
-        &self,
-        store: &std::path::Path,
-        agent: &str,
-        index: &crate::units::business::versions::domain::workstore::Index,
-    ) -> Result<(), String> {
-        if let Some(m) = &self.fail {
-            return Err(m.clone());
-        }
-        self.enter("write_index")?;
-        self.index
-            .lock()
-            .expect("锁")
-            .insert(ws_key(store, agent), index.clone());
-        Ok(())
     }
 
     fn read_stage(

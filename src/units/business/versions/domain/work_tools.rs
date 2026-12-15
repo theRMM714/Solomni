@@ -1,10 +1,12 @@
-//! 目的：共享区版本化工作区的四个核心自有工具（`work_add` / `work_commit` / `work_push` / `work_ignore`）的纯逻辑——工具名、入参解析与回执拼装。
-//! 管：工具名常量与 `is_work_tool`、取参（`str_list` / `str_arg`）、各工具回执的拼装。
-//! 不管：真正的拉取 / 提交 / 状态 / 三方视图 / 解决 / 备份恢复（走 `workspace::api::Workspace`）；
-//!   冲突、状态与备份判定（在 `workspace`）。
-//! 联动：由本单元的 `service/` 调用；工具名与 `systools/tools.yaml` 同一份名单。
+//! 目的：共享区版本化工作区工具面（work_*）的纯逻辑——工具名、入参解析与回执拼装。
+//! 管：工具名常量与 `is_work_tool`、取参（`str_list` / `str_arg`）、各工具回执的拼装（双 face 共用这一份）。
+//! 不管：用例实现（在 `service/`）；冲突与合并规则（在 `domain::workstore`）。
+//! 联动：由本单元的 `service/` 与动作面调用；工具名与 `systools/tools.yaml` 同一份名单。
 
-use crate::units::business::versions::api::{AddReport, ChangeKind, CommitReport, PushReport};
+use crate::units::business::versions::api::{
+    AddReport, ChangeKind, CommitDetail, CommitFileView, CommitReport, DiffReport, PullReport,
+    PushReport, RestoreReport, SyncReport, WorkLog, WorkStatus,
+};
 
 /// 目的：把工作副本的路径放进会话暂存区（`work_add`，同 git add）。
 pub const ADD: &str = "work_add";
@@ -14,11 +16,28 @@ pub const COMMIT: &str = "work_commit";
 pub const PUSH: &str = "work_push";
 /// 目的：读写本工作的过滤名单 `.workignore`（`work_ignore`）。
 pub const IGNORE: &str = "work_ignore";
+/// 目的：会话工作副本的四参照状态（`work_status`，只读）。
+pub const STATUS: &str = "work_status";
+/// 目的：主线提交历史（`work_log`，只读）。
+pub const LOG: &str = "work_log";
+/// 目的：提交详情与文件预览（`work_show`，只读）。
+pub const SHOW: &str = "work_show";
+/// 目的：四个范围的文件级差异（`work_diff`，只读）。
+pub const DIFF: &str = "work_diff";
+/// 目的：把分支重放到最新主线，不发布（`work_pull`）。
+pub const PULL: &str = "work_pull";
+/// 目的：采纳外部工作区改动成主线提交（`work_sync`）。
+pub const SYNC: &str = "work_sync";
+/// 目的：按路径丢弃工作副本未提交改动（`work_restore`）。
+pub const RESTORE: &str = "work_restore";
 
 /// 目的：共享区版本化工具面的完整名单——形状在契约单元 `workbench`，这里只重导出给本单元的判定用。
 /// 目的：判定这个名字是不是共享区版本化的工具面（发布席按 `SHARED_TOOLS` 整组发放）。
 pub fn is_work_tool(name: &str) -> bool {
-    matches!(name, ADD | COMMIT | PUSH | IGNORE)
+    matches!(
+        name,
+        ADD | COMMIT | PUSH | IGNORE | STATUS | LOG | SHOW | DIFF | PULL | SYNC | RESTORE
+    )
 }
 
 /// 目的：一次 `work_add` 的回执：新暂存 / 暂存删除的路径与未变条数。
@@ -181,4 +200,253 @@ pub fn str_arg(args: &serde_json::Value, key: &str) -> Option<String> {
     args.get(key)
         .and_then(|v| v.as_str())
         .map(|s| s.to_string())
+}
+
+/// 目的：改动清单按种类分组渲染（新增 / 修改 / 删除各一行，路径超上限只计数）。
+fn changes_lines(changes: &[crate::units::business::versions::api::Change]) -> String {
+    let mut adds = Vec::new();
+    let mut mods = Vec::new();
+    let mut dels = Vec::new();
+    for c in changes {
+        match c.kind {
+            ChangeKind::Add => adds.push(c.path.clone()),
+            ChangeKind::Modify => mods.push(c.path.clone()),
+            ChangeKind::Delete => dels.push(c.path.clone()),
+        }
+    }
+    let mut out = String::new();
+    if !adds.is_empty() {
+        out.push_str(&format!("\n新增：{}", paths(&adds)));
+    }
+    if !mods.is_empty() {
+        out.push_str(&format!("\n修改：{}", paths(&mods)));
+    }
+    if !dels.is_empty() {
+        out.push_str(&format!("\n删除：{}", paths(&dels)));
+    }
+    out
+}
+
+/// 目的：work_status 的回执：分支位置 + 三段改动 + 冲突态与外部脏路径的下一步。
+pub fn render_status(r: &WorkStatus) -> String {
+    let head = r
+        .head
+        .map(|id| format!("#{}", id))
+        .unwrap_or_else(|| "空".to_string());
+    let branch = r
+        .branch
+        .map(|id| format!("#{}", id))
+        .unwrap_or_else(|| "未建".to_string());
+    let mut out = format!(
+        "会话分支 {} · main head {}（领先 {} / 落后 {}）",
+        branch, head, r.ahead, r.behind
+    );
+    if !r.staged.is_empty() {
+        out.push_str(&format!(
+            "\n已暂存未提交（{} 条）：{}",
+            r.staged.len(),
+            changes_lines(&r.staged)
+        ));
+    }
+    if !r.unstaged.is_empty() {
+        out.push_str(&format!(
+            "\n工作副本未暂存（{} 条）：{}",
+            r.unstaged.len(),
+            changes_lines(&r.unstaged)
+        ));
+    }
+    if !r.untracked.is_empty() {
+        out.push_str(&format!("\n未跟踪：{}", paths(&r.untracked)));
+    }
+    if r.staged.is_empty() && r.unstaged.is_empty() && r.untracked.is_empty() {
+        out.push_str("\n工作副本与分支一致，没有未提交改动。");
+    }
+    if let Some(rebase) = &r.rebase {
+        out.push_str(&format!(
+            "\nrebase 冲突态：还剩 {} 条提交要重放；冲突路径：{}。先 work_add 冲突路径 → work_push 续做。",
+            rebase.remaining,
+            paths(&rebase.conflicts)
+        ));
+    }
+    if !r.external_dirty.is_empty() {
+        out.push_str(&format!(
+            "\n外部改动未采纳（{} 条）：{}。推送会被拒——先 work_sync 采纳成主线提交，再 work_push。",
+            r.external_dirty.len(),
+            paths(&r.external_dirty)
+        ));
+    }
+    if r.behind > 0 && r.rebase.is_none() {
+        out.push_str("\n主线已前进：work_pull 可把分支重放到最新主线（不发布），冲突早解早主动。");
+    }
+    out
+}
+
+/// 目的：work_log 的回执：head + 提交清单（新→旧）；分页截断如实注明。
+pub fn render_log(r: &WorkLog) -> String {
+    let mut out = match &r.head {
+        Some(h) => format!("main head #{} · 共 {} 条主线提交", h.id, r.total),
+        None => "共享区还没有提交".to_string(),
+    };
+    for c in r.commits.iter().take(MAX_LISTED) {
+        out.push_str(&format!(
+            "\n{} #{} {}：{}（{} 处改动）",
+            if c.on_head { "*" } else { " " },
+            c.id,
+            c.author,
+            c.message.lines().next().unwrap_or(""),
+            c.changes
+        ));
+    }
+    if r.commits.len() > MAX_LISTED {
+        out.push_str(&format!(
+            "\n…（本页 {} 条，只列前 {} 条）",
+            r.commits.len(),
+            MAX_LISTED
+        ));
+    }
+    if r.truncated {
+        out.push_str("\n（还有更早的提交：给 before=最早一条的 id 翻页）");
+    }
+    out
+}
+
+/// 目的：work_show 的回执：一条提交的详情（改动清单有上限）。
+pub fn render_show(r: &CommitDetail) -> String {
+    let mut out = format!(
+        "提交 #{}（父 {}，作者 {}，会话 {}）：{}",
+        r.id,
+        r.parent
+            .map(|p| format!("#{}", p))
+            .unwrap_or_else(|| "无".to_string()),
+        r.author,
+        if r.session.is_empty() {
+            "-"
+        } else {
+            &r.session
+        },
+        r.message
+    );
+    for ch in &r.changes {
+        let kind = match ch.kind {
+            ChangeKind::Add => "新增",
+            ChangeKind::Modify => "修改",
+            ChangeKind::Delete => "删除",
+        };
+        out.push_str(&format!("\n{} {}（{} 字节）", kind, ch.path, ch.size));
+    }
+    if r.changes_truncated {
+        out.push_str("\n（改动太多，清单已截断）");
+    }
+    out
+}
+
+/// 目的：work_show 带 path 的回执：提交里一个文件的内容预览（受限）。
+pub fn render_show_file(r: &CommitFileView) -> String {
+    let mut out = format!("#{} 里的 {}（{} 字节）", r.hash, r.path, r.size);
+    if let Some(media) = &r.media_type {
+        out.push_str(&format!("，类型 {}", media));
+    }
+    match &r.text {
+        Some(text) => {
+            out.push('\n');
+            out.push_str(text);
+            if r.truncated {
+                out.push_str("\n…（预览不完整：用 read 读工作副本全文，或 work_show 看其它版本）");
+            }
+        }
+        None => out.push_str("\n（二进制或已知媒体类型：不给文本预览）"),
+    }
+    if r.too_large {
+        out.push_str("\n（文件超过共享区单文件上限，预览不完整）");
+    }
+    out
+}
+
+/// 目的：work_diff 的回执：逐路径渲染后的差异；二进制 / 过大只给元信息。
+pub fn render_diff(r: &DiffReport) -> String {
+    let mut out = format!("diff（{}）：{} 处差异", r.scope.as_str(), r.total);
+    if r.total == 0 {
+        out.push_str("（没有差异）");
+        return out;
+    }
+    for e in &r.entries {
+        let kind = match e.kind {
+            ChangeKind::Add => "新增",
+            ChangeKind::Modify => "修改",
+            ChangeKind::Delete => "删除",
+        };
+        out.push_str(&format!("\n\n{} {}（{} 字节）", kind, e.path, e.size));
+        match &e.diff {
+            Some(d) => {
+                out.push('\n');
+                out.push_str(d);
+            }
+            None if e.too_large => {
+                out.push_str("\n（超过文本上限：不做行级比较，用 read 看两侧全文）")
+            }
+            None => out.push_str("\n（二进制：不给行级差异）"),
+        }
+    }
+    if r.truncated {
+        out.push_str(&format!(
+            "\n\n…（共 {} 处，只列前 {} 处；用 paths 收窄）",
+            r.total,
+            r.entries.len()
+        ));
+    }
+    out
+}
+
+/// 目的：work_pull 的回执：重放 / 快进 / 已对齐 / 无分支四种如实说明。
+pub fn render_pull(r: &PullReport) -> String {
+    let Some(branch) = r.branch else {
+        return "还没有会话分支：首次 work_add 会自动建分支并检出主线，无需 pull。".to_string();
+    };
+    if r.aligned {
+        return format!("分支已含主线最新内容（head #{}），无需拉取。", branch);
+    }
+    if r.replayed == 0 {
+        return format!(
+            "分支已快进到 main head #{}（没有自己的提交要重放）。共享区与主线未动；沙箱没被本地改过的路径已检出主线树。发布用 work_push。",
+            branch
+        );
+    }
+    format!(
+        "已把 {} 条分支提交重放到主线头：分支现在 #{}。共享区与主线未动；沙箱没被本地改过的路径已快进。发布用 work_push。",
+        r.replayed, branch
+    )
+}
+
+/// 目的：work_sync 的回执：采纳的外部改动清单与下一步。
+pub fn render_sync(r: &SyncReport) -> String {
+    let Some(id) = r.commit else {
+        return "共享区磁盘与主线一致，没有可采纳的外部改动。".to_string();
+    };
+    let mut out = format!(
+        "已采纳外部改动为主线提交 #{}（作者 external）：新增 / 修改 / 删除共 {} 条。{}",
+        id,
+        r.changes.len(),
+        changes_lines(&r.changes)
+    );
+    if !r.missing.is_empty() {
+        out.push_str(&format!("\n请求里不存在的路径：{}", paths(&r.missing)));
+    }
+    out.push_str("\n之前因外部改动被拒的推送，现在可以 work_push 重试。");
+    out
+}
+
+/// 目的：work_restore 的回执：恢复的路径与已一致条数。
+pub fn render_restore(r: &RestoreReport) -> String {
+    if r.restored.is_empty() {
+        return format!(
+            "没有要恢复的改动：{} 条路径内容已与分支头一致。",
+            r.unchanged
+        );
+    }
+    format!(
+        "已恢复 {} 条路径到分支头版本：{}（内容已一致 {} 条）。暂存区与分支未动。",
+        r.restored.len(),
+        paths(&r.restored),
+        r.unchanged
+    )
 }

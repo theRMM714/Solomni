@@ -509,29 +509,9 @@ pub trait WorkOps: Send + Sync {
     /// 目的：投喂文件进本次工作的 work/；返回 false = 同名已存在（由用户决定覆盖或改名）。
     fn upload(&self, sid: &str, name: &str, bytes: &[u8], overwrite: bool) -> Result<bool, String>;
     fn files(&self, sid: &str) -> Result<FilesView, String>;
-    /// 目的：提交历史（只读）：当前 head + 分页提交；`before` = 只取 id 更小的提交。
-    fn work_log(
-        &self,
-        sid: &str,
-        limit: usize,
-        before: Option<u64>,
-    ) -> Result<crate::units::business::versions::api::WorkLog, String>;
     /// 目的：查某行消息的锚点提交号（fork 用）；没有 = None。
     #[allow(dead_code)]
     fn work_anchor_at(&self, sid: &str, line: u64) -> Result<Option<u64>, String>;
-    /// 目的：一条提交的详情（只读）。
-    fn work_commit_view(
-        &self,
-        sid: &str,
-        commit: u64,
-    ) -> Result<crate::units::business::versions::api::CommitDetail, String>;
-    /// 目的：一条提交里某个文件的内容预览（只读；路径必须在这条提交的树里）。
-    fn work_commit_file(
-        &self,
-        sid: &str,
-        commit: u64,
-        path: &str,
-    ) -> Result<crate::units::business::versions::api::CommitFileView, String>;
     #[allow(dead_code)]
     fn exists(&self, sid: &str) -> Result<bool, String>;
     /// 目的：**在世会话 × 历史的并集**（界面上的会话列表）：只有会话中心同时知道两边，所以归这里。

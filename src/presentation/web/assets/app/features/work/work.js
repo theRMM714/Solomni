@@ -1,5 +1,5 @@
 /* 目的：会话的「工作」卡：提交与改动、上下文占用、工具与预算、历史提交的预览与还原。
- * 管：卡片与浮层的取数（GET .../work 等）、按需刷新（指纹比对）、上下文与工具浮层；提交历史的看与回滚见 commits.js。
+ * 管：卡片与浮层的取数（动作面 work_log）、按需刷新（指纹比对）、上下文与工具浮层；提交历史的查看见 commits.js。
  * 不管：状态栏里的那行速览（见 status-bar/）；确认框与提示（见 ui/dialog.js）。
  * 联动：由 app/main.js 装配；渲染与动作经 app.* 晚绑定（含 actions/ 与 transcript/ 的入口）。 */
 
@@ -23,7 +23,7 @@ async function loadWork(sid, force) {
   s.workLoading = true;
   s.workDirty = false;
   try {
-    const r = await api('GET', '/api/sessions/' + encodeURIComponent(sid) + '/work?limit=20');
+    const r = (await api('POST', actionUrl('work_log'), { session_id: sid, limit: 20 })).log;
     if (state.sessions.get(sid) !== s) return;
     s.work = r;
     s.workError = '';

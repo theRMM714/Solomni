@@ -748,11 +748,22 @@ pub(crate) fn work_versioning_tools_are_granted_to_the_working_roles_only() {
     use crate::units::business::tools::api::Tools;
     let tools = test_tools_svc();
     let book = tools.book();
-    let ids = ["work_add", "work_commit", "work_push", "work_ignore"];
+    let ids = [
+        "work_add",
+        "work_commit",
+        "work_push",
+        "work_ignore",
+        "work_pull",
+        "work_sync",
+        "work_restore",
+    ];
     for id in ids {
         assert!(book.contains_key(id), "{} 必须在工具总表里", id);
     }
-    // 发放规则在**策略**里：work_clone 任何版本化席恒发；四个 work_* 只在有 `shared-write` 能力组时交；
+    for id in ["work_status", "work_log", "work_show", "work_diff"] {
+        assert!(book.contains_key(id), "{} 必须在工具总表里", id);
+    }
+    // 发放规则在**策略**里：work_clone 与只读版本组任何版本化席恒发；写版本组只在有 `shared-write` 能力组时交；
     // 来源只把策略给的名单原样交出来（谁不许调由权限端口判）。
     use crate::units::business::session_model::api::{SHARED_WRITE, ToolSource, TurnCtx};
     use crate::units::business::workbench::api::PlanRequest;
@@ -773,8 +784,8 @@ pub(crate) fn work_versioning_tools_are_granted_to_the_working_roles_only() {
         .expect("版本化策略要给名单");
     assert_eq!(
         plan.tools.len(),
-        5,
-        "版本化策略交 work_clone + 全部四个共享工作树工具"
+        12,
+        "版本化策略交 work_clone + 只读版本组四 + 写版本组七"
     );
     let sources: Vec<Arc<dyn ToolSource>> = vec![Arc::new(
         crate::units::business::agentloop::api::WorkspaceSource::new(&plan.tools),
@@ -798,14 +809,20 @@ pub(crate) fn work_versioning_tools_are_granted_to_the_working_roles_only() {
             abilities: &[],
             params: &params,
         })
-        .expect("版本化策略对没有共享写能力的席只给 work_clone");
+        .expect("版本化策略对没有共享写能力的席只给 work_clone 与只读版本组");
     assert_eq!(
         none.tools,
-        vec!["work_clone".to_string()],
-        "没有共享区写入能力只发 work_clone（宿主侧拷贝），不发四个 work_*：{:?}",
+        vec![
+            "work_clone".to_string(),
+            "work_status".to_string(),
+            "work_log".to_string(),
+            "work_show".to_string(),
+            "work_diff".to_string(),
+        ],
+        "没有共享区写入能力只发 work_clone 与只读版本组，不发写版本组：{:?}",
         none.tools
     );
-    // **发布面就是这四个 work_***：会改共享工作区/会话分支的动作只有它们。
+    // **写版本组才会改共享工作区 / 会话分支**：只读版本组不改任何状态。
     assert!(crate::units::business::versions::api::is_work_tool(
         "work_commit"
     ));
@@ -1216,26 +1233,40 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                             .iter()
                             .filter(|id| crate::units::business::versions::api::is_work_tool(id))
                             .collect();
+                        let write_ids: Vec<&String> = work_ids
+                            .iter()
+                            .filter(|id| {
+                                !crate::units::business::workbench::api::VERSION_READ_TOOLS
+                                    .contains(&id.as_str())
+                            })
+                            .copied()
+                            .collect();
                         if shared == "plain" {
                             assert!(
                                 work_ids.is_empty(),
-                                "{}：plain 档的面里还有工作台动作 {:?}",
+                                "{}：plain 档的面里还有版本工具 {:?}",
                                 cell,
                                 work_ids
                             );
                         } else if seat.sources.iter().any(|s| s == SOURCE_WORKSPACE) {
                             if denied_shared_write {
-                                // 段把共享区写入抑制掉：来源照交，装配期删面——动作一个都不该在。
+                                // 段把共享区写入抑制掉：写版本组一个都不该在；只读版本组照发（讨论也要看状态 / 历史）。
                                 assert!(
-                                    work_ids.is_empty(),
-                                    "{}：这一段抑制了共享区写入，面里不该有工作台动作 {:?}",
+                                    write_ids.is_empty(),
+                                    "{}：这一段抑制了共享区写入，面里不该有写版本组 {:?}",
                                     cell,
-                                    work_ids
+                                    write_ids
+                                );
+                                assert!(
+                                    !work_ids.is_empty(),
+                                    "{}：只读版本组该照发 {:?}",
+                                    cell,
+                                    face.allowed
                                 );
                             } else {
                                 assert!(
-                                    !work_ids.is_empty(),
-                                    "{}：版本化档 + 有共享区来源的席该拿到工作台动作：{:?}",
+                                    !write_ids.is_empty(),
+                                    "{}：版本化档 + 有共享区来源的席该拿到写版本组：{:?}",
                                     cell,
                                     face.allowed
                                 );

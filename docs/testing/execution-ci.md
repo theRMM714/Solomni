@@ -256,6 +256,9 @@ node run-tests.js --coverage
 | `versions` | `src/units/business/versions/service/commit.rs` | weekly |
 | `versions` | `src/units/business/versions/service/branch_push.rs` | weekly |
 | `versions` | `src/units/business/versions/service/stage.rs` | weekly |
+| `versions` | `src/units/business/versions/service/status.rs` | weekly |
+| `versions` | `src/units/business/versions/service/diff.rs` | weekly |
+| `versions` | `src/units/business/versions/service/restore.rs` | weekly |
 | `vm` | `src/units/business/vm/domain/guest.rs` | weekly |
 | `vm` | `src/units/business/vm/domain/exec.rs` | weekly |
 | `vm` | `src/units/business/vm/service.rs` | weekly |
@@ -263,7 +266,7 @@ node run-tests.js --coverage
 | `workspace` | `src/units/business/workspace/domain/seats.rs` | weekly |
 | `workspace` | `src/units/business/workspace/service/roots.rs` | weekly |
 
-> 9 个单元、周检 23 个文件；本表由 `tests/specs/*.yaml` 的 `mutation` 块生成（`node tests/docs-sync.mjs --write`），不手写。
+> 9 个单元、周检 26 个文件；本表由 `tests/specs/*.yaml` 的 `mutation` 块生成（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:mutation-scope -->
 
 - 安全纯逻辑必须在 `weekly` 里（`src/units/pure/permission/domain/permission.rs`、`crates/kernel/src/kernel/detail/launch.rs`）；安全面的突变存活率目标 **≥90%**，在阶段出口人工审计，不接 CI 门禁。

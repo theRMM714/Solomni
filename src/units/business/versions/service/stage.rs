@@ -283,12 +283,10 @@ impl VersionService {
         };
         let pending = Pending::Commit {
             commit: Box::new(commit.clone()),
-            index: None,
             line: CommitLine::Branch,
         };
         self.store.write_pending(&store, &pending)?;
-        let result =
-            self.apply_commit_pending(work, &shared, &store, &commit, None, CommitLine::Branch);
+        let result = self.apply_commit_pending(work, &shared, &store, &commit, CommitLine::Branch);
         self.settle(work, &shared, &store, result)?;
         let (new_head, new_tree) = self.branch_tree(&store, session)?;
         self.store.write_stage(

@@ -1,7 +1,7 @@
 //! 目的：工作区的拉取与同步用例——把已提交内容取回沙箱、接管沙箱、把外部目录导入共享区。
-//! 管：work_auto_commit、work_import_root。
+//! 管：work_sync、work_auto_commit、work_import_root。
 //! 不管：提交怎么落盘（commit.rs）、历史与备份怎么查（history.rs / lifecycle.rs）。
-//! 联动：service.rs 的底座与 domain::workstore 的 pull_verdict / status_of。
+//! 联动：service.rs 的底座与 shared_commit 写入路径；回执渲染在 domain::work_tools。
 
 use super::*;
 use crate::units::business::versions::api::{Change, ChangeKind, CommitRequest, SyncReport};
@@ -71,6 +71,31 @@ impl VersionService {
                 session,
                 label: &req.message,
                 source: Source::Tool,
+            },
+        )
+    }
+
+    /// 目的：外部工作区改动采纳——把磁盘与主线 head 的差异记成一条 author=external 的主线提交。
+    /// 约束：paths 空 = 扫描整棵共享树；外部磁盘是真相，采纳不做冲突拦截（与自动提交同一条写入路径）。
+    pub(super) fn work_sync(
+        &self,
+        work: &str,
+        paths: &[String],
+        time: i64,
+    ) -> Result<SyncReport, String> {
+        let explicit = !paths.is_empty();
+        if explicit {
+            validate_paths(paths)?;
+        }
+        self.shared_commit(
+            work,
+            if explicit { Some(paths) } else { None },
+            SharedMeta {
+                time,
+                author: "external",
+                session: "",
+                label: "外部工作区同步",
+                source: Source::External,
             },
         )
     }
@@ -182,12 +207,10 @@ impl VersionService {
         };
         let pending = Pending::Commit {
             commit: Box::new(commit.clone()),
-            index: None,
             line: CommitLine::Main,
         };
         self.store.write_pending(&store, &pending)?;
-        let result =
-            self.apply_commit_pending(work, &shared, &store, &commit, None, CommitLine::Main);
+        let result = self.apply_commit_pending(work, &shared, &store, &commit, CommitLine::Main);
         self.settle(work, &shared, &store, result)?;
         Ok(SyncReport {
             commit: Some(id),

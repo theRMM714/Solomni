@@ -888,4 +888,51 @@ impl Core {
     ) -> Result<crate::units::business::versions::api::CommitFileView, String> {
         self.work.work_commit_file(sid, commit, path)
     }
+
+    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
+    pub fn work_status(
+        &self,
+        sid: &str,
+        agent: Option<&str>,
+    ) -> Result<crate::units::business::versions::api::WorkStatus, String> {
+        self.work.work_status(sid, agent)
+    }
+
+    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
+    pub fn work_diff(
+        &self,
+        sid: &str,
+        agent: Option<&str>,
+        req: &crate::units::business::versions::api::DiffRequest,
+    ) -> Result<crate::units::business::versions::api::DiffReport, String> {
+        self.work.work_diff(sid, agent, req)
+    }
+
+    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
+    pub fn work_pull(
+        &self,
+        sid: &str,
+        agent: Option<&str>,
+    ) -> Result<crate::units::business::versions::api::PullReport, String> {
+        self.work.work_pull(&self.turn, sid, agent)
+    }
+
+    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
+    pub fn work_sync(
+        &self,
+        sid: &str,
+        paths: &[String],
+    ) -> Result<crate::units::business::versions::api::SyncReport, String> {
+        self.work.work_sync(&self.turn, sid, paths)
+    }
+
+    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
+    pub fn work_restore(
+        &self,
+        sid: &str,
+        agent: Option<&str>,
+        paths: &[String],
+    ) -> Result<crate::units::business::versions::api::RestoreReport, String> {
+        self.work.work_restore(&self.turn, sid, agent, paths)
+    }
 }

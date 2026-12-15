@@ -1,4 +1,4 @@
-//! 目的：共享区版本化工作区的**成员侧执行者**——把四个 work_* 调用接到版本库入站面上。
+//! 目的：共享区版本化工作区的**成员侧执行者**——把 work_* 调用接到版本库入站面上（与人的动作面同一份用例与回执）。
 //! 管：成员工具调用的参数解析、路径权限收口与回执转交。
 //! 不管：版本库写入、冲突与备份判定（在 `service/` 各子模块）；工具声明（`systools/tools.yaml`）。
 //! 联动：`agentloop` 装配工具面时按 allowed 现取本文件的 `work_handlers`；版本库写入由 `service.rs`
@@ -12,14 +12,14 @@ use crate::units::pure::exec_model::api::ToolHandler;
 use crate::units::pure::permission::api::SharedScope;
 use std::sync::Arc;
 
-/// 目的：本席的工作区工具执行者：`work_add` / `work_commit` / `work_push` / `work_ignore` 由它认领，参数解析与路径权限在这里收口。
+/// 目的：本席的工作区工具执行者：全部 work_* 由它认领，参数解析与路径权限在这里收口；只读组要读权限，写组要提交权限。
 pub struct WorkHandler {
     versions: Arc<dyn dw::Versions + Send + Sync>,
     /// 顶层工作名（共享区与版本库的归属）。
     work: String,
-    /// 这一席的 agent 实例名（拉取基线按它记）。
+    /// 这一席的 agent 实例名（沙箱按它寻址）。
     agent: String,
-    /// 这一席的共享区路径归属：拉取与提交的路径在这里收口。
+    /// 这一席的共享区路径归属：提交的路径在这里收口。
     scope: SharedScope,
 }
 
@@ -158,6 +158,147 @@ impl WorkHandler {
             Err(e) => outcome(false, e),
         }
     }
+
+    /// 目的：只读三件套 + 差异的权限闸：共享区读权限。
+    fn read_gate(&self) -> Option<ToolOutcome> {
+        if self.scope.may_read() {
+            None
+        } else {
+            Some(outcome(
+                false,
+                "读取被拒：当前会话没有共享区读取权限".to_string(),
+            ))
+        }
+    }
+
+    /// 目的：work_status——本席工作副本的四参照状态。
+    fn status(&self, session: &str) -> ToolOutcome {
+        if let Some(deny) = self.read_gate() {
+            return deny;
+        }
+        match self.versions.work_status(&self.work, &self.agent, session) {
+            Ok(r) => outcome(true, dw::render_status(&r)),
+            Err(e) => outcome(false, e),
+        }
+    }
+
+    /// 目的：work_log——主线提交历史（分页）。
+    fn log(&self, args: &serde_json::Value) -> ToolOutcome {
+        if let Some(deny) = self.read_gate() {
+            return deny;
+        }
+        let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
+        let before = args.get("before").and_then(|v| v.as_u64());
+        match self.versions.work_log(&self.work, limit, before) {
+            Ok(r) => outcome(true, dw::render_log(&r)),
+            Err(e) => outcome(false, e),
+        }
+    }
+
+    /// 目的：work_show——提交详情；带 path 时给该提交里这个文件的内容预览。
+    fn show(&self, args: &serde_json::Value) -> ToolOutcome {
+        if let Some(deny) = self.read_gate() {
+            return deny;
+        }
+        let Some(commit) = args.get("commit").and_then(|v| v.as_u64()) else {
+            return outcome(false, "work_show 要给 commit（提交号）".to_string());
+        };
+        match dw::str_arg(args, "path") {
+            Some(path) => match self.versions.work_commit_file(&self.work, commit, &path) {
+                Ok(r) => outcome(true, dw::render_show_file(&r)),
+                Err(e) => outcome(false, e),
+            },
+            None => match self.versions.work_commit_view(&self.work, commit) {
+                Ok(r) => outcome(true, dw::render_show(&r)),
+                Err(e) => outcome(false, e),
+            },
+        }
+    }
+
+    /// 目的：work_diff——四个范围的文件级差异。
+    fn diff(&self, session: &str, args: &serde_json::Value) -> ToolOutcome {
+        if let Some(deny) = self.read_gate() {
+            return deny;
+        }
+        let scope = match dw::DiffScope::parse(
+            &dw::str_arg(args, "scope").unwrap_or_else(|| "working".to_string()),
+        ) {
+            Ok(s) => s,
+            Err(e) => return outcome(false, e),
+        };
+        let paths = match dw::str_list(args, "paths") {
+            Ok(p) => p,
+            Err(e) => return outcome(false, e),
+        };
+        let req = dw::DiffRequest {
+            scope,
+            paths,
+            commit: args.get("commit").and_then(|v| v.as_u64()),
+        };
+        match self
+            .versions
+            .work_diff(&self.work, &self.agent, session, &req)
+        {
+            Ok(r) => outcome(true, dw::render_diff(&r)),
+            Err(e) => outcome(false, e),
+        }
+    }
+
+    /// 目的：work_pull——分支重放到最新主线，不发布；写权限按提交权限同一道闸。
+    fn pull(&self, session: &str, line: u64) -> ToolOutcome {
+        if !self.scope.may_commit() {
+            return outcome(false, "拉取被拒：当前会话没有共享区提交权限".to_string());
+        }
+        let req = dw::PullRequest {
+            message: String::new(),
+            time: crate::kernel::api::procs::unix_seconds(),
+            line,
+        };
+        match self
+            .versions
+            .work_pull_branch(&self.work, &self.agent, session, &req)
+        {
+            Ok(r) => outcome(true, dw::render_pull(&r)),
+            Err(e) => outcome(false, e),
+        }
+    }
+
+    /// 目的：work_sync——采纳外部改动成主线提交；写权限按提交权限同一道闸。
+    fn sync(&self, args: &serde_json::Value) -> ToolOutcome {
+        if !self.scope.may_commit() {
+            return outcome(false, "采纳被拒：当前会话没有共享区提交权限".to_string());
+        }
+        let paths = match dw::str_list(args, "paths") {
+            Ok(p) => p,
+            Err(e) => return outcome(false, e),
+        };
+        match self.versions.work_sync(
+            &self.work,
+            &paths,
+            crate::kernel::api::procs::unix_seconds(),
+        ) {
+            Ok(r) => outcome(true, dw::render_sync(&r)),
+            Err(e) => outcome(false, e),
+        }
+    }
+
+    /// 目的：work_restore——按路径丢弃工作副本未提交改动；写权限按提交权限同一道闸。
+    fn restore(&self, session: &str, args: &serde_json::Value) -> ToolOutcome {
+        if !self.scope.may_commit() {
+            return outcome(false, "恢复被拒：当前会话没有共享区提交权限".to_string());
+        }
+        let paths = match dw::str_list(args, "paths") {
+            Ok(p) => p,
+            Err(e) => return outcome(false, e),
+        };
+        match self
+            .versions
+            .work_restore(&self.work, &self.agent, session, &paths)
+        {
+            Ok(r) => outcome(true, dw::render_restore(&r)),
+            Err(e) => outcome(false, e),
+        }
+    }
 }
 
 fn outcome(ok: bool, output: String) -> ToolOutcome {
@@ -181,7 +322,6 @@ pub fn work_handlers(
         sb.scope.clone(),
     ))]
 }
-
 impl ToolHandler for WorkHandler {
     fn owns(&self, name: &str) -> bool {
         dw::is_work_tool(name)
@@ -202,6 +342,13 @@ impl ToolHandler for WorkHandler {
             dw::COMMIT => self.commit(ctx.session, ctx.line, &args),
             dw::PUSH => self.push(ctx.session, ctx.agent, ctx.line, &args),
             dw::IGNORE => self.ignore(&args),
+            dw::STATUS => self.status(ctx.session),
+            dw::LOG => self.log(&args),
+            dw::SHOW => self.show(&args),
+            dw::DIFF => self.diff(ctx.session, &args),
+            dw::PULL => self.pull(ctx.session, ctx.line),
+            dw::SYNC => self.sync(&args),
+            dw::RESTORE => self.restore(ctx.session, &args),
             other => outcome(false, format!("未知的工作区工具：{}", other)),
         }
     }

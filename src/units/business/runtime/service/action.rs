@@ -6,12 +6,38 @@
 use super::*;
 use crate::kernel::api::clock;
 use crate::units::business::catalog::secrets::api::SecretOwner;
+use crate::units::business::versions::api::{
+    DiffRequest, DiffScope, render_diff, render_log, render_pull, render_restore, render_show,
+    render_show_file, render_status, render_sync, str_list,
+};
 use crate::units::pure::registry_model::api::AgentMeta;
 
 // 三个子模块各管一类动作：建会话 / 模块工具 / 登记处。
 mod module;
 mod registry;
 mod session;
+
+/// 目的：版本动作的 session_id 必填（人的入口按会话寻址；会话内工具面由上下文给，不走这里）。
+fn version_sid(args: &serde_json::Value) -> Result<String, String> {
+    let sid = args
+        .get("session_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if sid.is_empty() {
+        return Err("这个动作要给 session_id（看 / 操作哪条会话）".to_string());
+    }
+    Ok(sid)
+}
+
+/// 目的：取可选字符串参数（缺省 / 空串 = None）。
+fn str_arg_opt(args: &serde_json::Value, key: &str) -> Option<String> {
+    args.get(key)
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
 
 /// 极简 base64 解码（上传动作的参数是 base64；标准字母表，容忍换行与缺失填充）。
 fn base64_decode(s: &str) -> Result<Vec<u8>, String> {
@@ -415,6 +441,86 @@ impl Handle {
                 Ok(Acted::Done(
                     serde_json::json!({ "ok": true, "uploaded": uploaded }),
                 ))
+            }
+            // —— 共享区版本工具：与会话内工具面同一份声明、同一份用例、同一份回执（两个适配器，事实同源）。 ——
+            "work_status" => {
+                let sid = version_sid(args)?;
+                let agent = str_arg_opt(args, "agent");
+                let r = self.call(move |core| core.work_status(&sid, agent.as_deref()))?;
+                Ok(Acted::Done(serde_json::json!({
+                    "ok": true, "output": render_status(&r), "status": r
+                })))
+            }
+            "work_log" => {
+                let sid = version_sid(args)?;
+                let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
+                let before = args.get("before").and_then(|v| v.as_u64());
+                let r = self.call(move |core| core.work_log(&sid, limit, before))?;
+                Ok(Acted::Done(serde_json::json!({
+                    "ok": true, "output": render_log(&r), "log": r
+                })))
+            }
+            "work_show" => {
+                let sid = version_sid(args)?;
+                let commit = args
+                    .get("commit")
+                    .and_then(|v| v.as_u64())
+                    .ok_or_else(|| "work_show 要给 commit（提交号）".to_string())?;
+                let mut v = match str_arg_opt(args, "path") {
+                    Some(p) => {
+                        let r = self.call(move |core| core.work_commit_file(&sid, commit, &p))?;
+                        serde_json::json!({ "output": render_show_file(&r), "file": r })
+                    }
+                    None => {
+                        let r = self.call(move |core| core.work_commit_view(&sid, commit))?;
+                        serde_json::json!({ "output": render_show(&r), "commit": r })
+                    }
+                };
+                v["ok"] = serde_json::json!(true);
+                Ok(Acted::Done(v))
+            }
+            "work_diff" => {
+                let sid = version_sid(args)?;
+                let agent = str_arg_opt(args, "agent");
+                let scope = DiffScope::parse(
+                    args.get("scope")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("working"),
+                )?;
+                let req = DiffRequest {
+                    scope,
+                    paths: str_list(args, "paths")?,
+                    commit: args.get("commit").and_then(|v| v.as_u64()),
+                };
+                let r = self.call(move |core| core.work_diff(&sid, agent.as_deref(), &req))?;
+                Ok(Acted::Done(serde_json::json!({
+                    "ok": true, "output": render_diff(&r), "diff": r
+                })))
+            }
+            "work_pull" => {
+                let sid = version_sid(args)?;
+                let agent = str_arg_opt(args, "agent");
+                let r = self.call(move |core| core.work_pull(&sid, agent.as_deref()))?;
+                Ok(Acted::Done(serde_json::json!({
+                    "ok": true, "output": render_pull(&r), "pull": r
+                })))
+            }
+            "work_sync" => {
+                let sid = version_sid(args)?;
+                let paths = str_list(args, "paths")?;
+                let r = self.call(move |core| core.work_sync(&sid, &paths))?;
+                Ok(Acted::Done(serde_json::json!({
+                    "ok": true, "output": render_sync(&r), "sync": r
+                })))
+            }
+            "work_restore" => {
+                let sid = version_sid(args)?;
+                let agent = str_arg_opt(args, "agent");
+                let paths = str_list(args, "paths")?;
+                let r = self.call(move |core| core.work_restore(&sid, agent.as_deref(), &paths))?;
+                Ok(Acted::Done(serde_json::json!({
+                    "ok": true, "output": render_restore(&r), "restore": r
+                })))
             }
             // 隐秘字段：值只进去、永不回显；不放模块工具面（agent 不需要写值）。
             "set_secret" => {

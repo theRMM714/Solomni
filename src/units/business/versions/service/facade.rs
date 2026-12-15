@@ -5,8 +5,9 @@
 
 use super::*;
 use crate::units::business::versions::api::{
-    CommitDetail, CommitFileView, CommitReport, CommitRequest, IgnoreReport, PushReport,
-    PushRequest, SyncReport, Versions, WorkLog,
+    CommitDetail, CommitFileView, CommitReport, CommitRequest, DiffReport, DiffRequest,
+    IgnoreReport, PullReport, PullRequest, PushReport, PushRequest, RestoreReport, SyncReport,
+    Versions, WorkLog, WorkStatus,
 };
 
 impl Versions for VersionService {
@@ -58,6 +59,39 @@ impl Versions for VersionService {
         req: &CommitRequest,
     ) -> Result<CommitReport, String> {
         VersionService::work_commit_staged(self, work, agent, session, req)
+    }
+    fn work_status(&self, work: &str, agent: &str, session: &str) -> Result<WorkStatus, String> {
+        VersionService::work_status(self, work, agent, session)
+    }
+    fn work_diff(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        req: &DiffRequest,
+    ) -> Result<DiffReport, String> {
+        VersionService::work_diff(self, work, agent, session, req)
+    }
+    fn work_pull_branch(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        req: &PullRequest,
+    ) -> Result<PullReport, String> {
+        VersionService::work_pull_branch(self, work, agent, session, req)
+    }
+    fn work_sync(&self, work: &str, paths: &[String], time: i64) -> Result<SyncReport, String> {
+        VersionService::work_sync(self, work, paths, time)
+    }
+    fn work_restore(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        paths: &[String],
+    ) -> Result<RestoreReport, String> {
+        VersionService::work_restore(self, work, agent, session, paths)
     }
     fn work_commit_user(
         &self,
