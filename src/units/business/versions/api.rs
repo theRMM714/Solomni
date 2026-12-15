@@ -18,8 +18,8 @@ pub use crate::units::business::versions::domain::work_tools::{
 
 #[allow(unused_imports)]
 pub use crate::units::business::versions::domain::workstore::{
-    AddReport, Change, ChangeKind, CommitReport, CommitRequest, CommitSummary, PushReport,
-    PushRequest, SyncReport,
+    AddReport, Change, ChangeKind, CommitReport, CommitRequest, CommitSummary, MergeReview,
+    PushReport, PushRequest, SyncReport,
 };
 
 /// 目的：`work_*` 工具执行者——`turn` 装配工具面时按席的面发放的工具 id 现取。
@@ -203,6 +203,16 @@ pub trait Versions: Send + Sync {
         commit: u64,
         path: &str,
     ) -> Result<CommitFileView, String>;
+    /// 目的：读取、批准或拒绝一次待核心/验收席复核的冲突合并结果。
+    fn work_merge_review(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        approve: Option<bool>,
+        note: &str,
+        reviewer: &str,
+    ) -> Result<String, String>;
     /// 共享区当前提交点。
     #[allow(dead_code)]
     fn work_head(&self, work: &str) -> Result<Option<u64>, String>;

@@ -532,7 +532,11 @@ impl WorkStore for InMemoryWorkStore {
         if let Some(m) = &self.fail {
             return Err(m.clone());
         }
-        self.files.lock().expect("锁").remove(&ws_key(root, rel));
+        let key = ws_key(root, rel);
+        let prefix = format!("{}{}/", key, "");
+        let mut files = self.files.lock().expect("锁");
+        files.remove(&key);
+        files.retain(|k, _| !k.starts_with(&prefix));
         Ok(())
     }
 

@@ -105,17 +105,30 @@ impl WorkHandler {
         if !self.scope.may_commit() {
             return outcome(false, "推送被拒：当前会话没有共享区提交权限".to_string());
         }
-        let _ = args;
+        let accept_main_loss = match dw::str_list(args, "accept_main_loss") {
+            Ok(v) => v,
+            Err(e) => return outcome(false, e),
+        };
         let req = dw::PushRequest {
             message: String::new(),
             time: crate::kernel::api::procs::unix_seconds(),
             line,
+            accept_main_loss,
         };
         match self
             .versions
             .work_push_branch(&self.work, agent, session, &req)
         {
-            Ok(r) => outcome(true, dw::render_push(&r)),
+            Ok(r) => {
+                let mut out = dw::render_push(&r);
+                if r.review_pending {
+                    out.push_str(&format!(
+                        "\n\n合并结果待核心/验收席复核（session_id={}）；复核通过前主线不会更新。",
+                        session
+                    ));
+                }
+                outcome(true, out)
+            }
             Err(e) => outcome(false, e),
         }
     }

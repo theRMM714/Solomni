@@ -191,6 +191,20 @@ impl ProxyHost for FakeProxyHost {
         })
     }
 
+    fn review_merge(
+        &self,
+        session: &str,
+        approve: Option<bool>,
+        note: &str,
+        reviewer: &str,
+    ) -> Result<String, String> {
+        self.log.lock().expect("锁").push(format!(
+            "review:{}:{:?}:{}:{}",
+            session, approve, note, reviewer
+        ));
+        Ok("reviewed".to_string())
+    }
+
     fn messages(
         &self,
         session: &str,

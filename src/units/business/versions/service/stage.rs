@@ -63,8 +63,12 @@ impl VersionService {
                 tree: base.clone(),
                 resolved: BTreeSet::new(),
                 rebase: None,
+                review: None,
             },
         };
+        if stage.review.is_some() {
+            return Err("合并结果正在等待核心/验收席复核；复核前不能修改或暂存".to_string());
+        }
         if let Some(rebase) = &stage.rebase {
             for raw in paths {
                 let rel = clean_rel(raw)?;
@@ -78,6 +82,17 @@ impl VersionService {
                             .cloned()
                             .collect::<Vec<_>>()
                             .join("、")
+                    ));
+                }
+                if let Some(scan) = self.store.scan_under(&sandbox, &rel, Some(64 * 1024))?
+                    && scan
+                        .text
+                        .as_deref()
+                        .is_some_and(super::branch_push::has_conflict_markers)
+                {
+                    return Err(format!(
+                        "{} 仍含冲突标记，不能暂存；先合并并删除标记，再 work_add",
+                        rel
                     ));
                 }
             }
@@ -215,6 +230,9 @@ impl VersionService {
         let Some(stage) = self.store.read_stage(&store, session)? else {
             return Err("没有暂存的改动：先用 work_add 暂存文件".to_string());
         };
+        if stage.review.is_some() {
+            return Err("合并结果正在等待核心/验收席复核；复核前不能提交".to_string());
+        }
         if stage.rebase.is_some() {
             return Err(
                 "rebase 冲突解决中：先用 work_add 暂存冲突路径，再 work_push 继续".to_string(),
@@ -288,6 +306,7 @@ impl VersionService {
                 tree: new_tree,
                 resolved: BTreeSet::new(),
                 rebase: None,
+                review: None,
             },
         )?;
         Ok(CommitReport { id, changes })

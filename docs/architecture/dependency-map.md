@@ -51,8 +51,8 @@ flowchart RL
 | mechanism · 状态与机制 | `catalog` | `llm` | 9 |
 | mechanism · 状态与机制 | `provision` | `vm` | 9 |
 | mechanism · 状态与机制 | `workspace` | `workbench` | 9 |
+| mechanism · 状态与机制 | `versions` | `workbench` | 8 |
 | mechanism · 状态与机制 | `agentloop` | `catalog` | 7 |
-| mechanism · 状态与机制 | `versions` | `workbench` | 7 |
 | mechanism · 状态与机制 | `agentloop` | `residents` | 6 |
 | mechanism · 状态与机制 | `agentloop` | `context` | 6 |
 | mechanism · 状态与机制 | `agentloop` | `i18n` | 6 |
@@ -98,7 +98,7 @@ flowchart RL
 | mechanism · 状态与机制 | `vm` | `vmstore` | 1 |
 | usecase · 用例 | `runtime` | `turn` | 21 |
 | usecase · 用例 | `runtime` | `work` | 18 |
-| usecase · 用例 | `work` | `conversation` | 13 |
+| usecase · 用例 | `work` | `conversation` | 14 |
 | usecase · 用例 | `turn` | `conversation` | 9 |
 | usecase · 用例 | `runtime` | `conversation` | 6 |
 | usecase · 用例 | `system` | `maintenance` | 6 |

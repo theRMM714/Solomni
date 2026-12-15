@@ -73,7 +73,7 @@ TaskNode { id, title, objective, assignee, deps, status, sub_session, acceptance
 | 节点失败 / 超时 | 节点 Failed + 暂停 + 主会话通知（不自动重试） |
 | 停止父会话 | 不启新节点；已在跑的子会话各自停 |
 | 用户改子会话目标 | 旧产出**不作废**；核心验收按新目标 |
-| `create_session` 等代理工具 | `proxy` 参与者 + 六个代理工具 + 真实会话宿主（队列桥），端到端旅程在 L4 里真跑（见 [tools-and-roles.md](../tools/tools-and-roles.md)） |
+| `create_session` 等代理工具 | `proxy` 参与者 + 七个代理工具 + 真实会话宿主（队列桥），端到端旅程在 L4 里真跑（见 [tools-and-roles.md](../tools/tools-and-roles.md)） |
 
 ## 七、验收与返工
 

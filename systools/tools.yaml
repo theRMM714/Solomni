@@ -248,6 +248,23 @@ tools:
         required: true
         non_empty: true
         desc: 要读的范围：agents（已存 agent）/ modules（模块公地）/ models（可用模型）/ types（agent 能建的会话类型）/ all（全部）
+  review_merge:
+    desc: |
+      复核一次待核心/验收席复核的冲突合并结果（冲突解决后进入待复核，主线与会话分支都不动）。
+      省略 approve 只返回复核摘要（主线 → 合并结果的逐路径差异）；approve=true 才快进主线与会话分支；approve=false 丢弃待复核合并并恢复会话分支。
+      复核摘要包含改动路径与文本差异；二进制/大文件只列哈希。复核前执行席不能再次推送。
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 待复核合并所属的会话 id
+      approve:
+        type: boolean
+        desc: true = 批准；false = 拒绝；省略 = 只读取复核摘要
+      note:
+        type: string
+        desc: 复核说明（拒绝时建议写明原因）
   fork_session:
     desc: |
       从某条消息 fork 出一个新会话：复制到该消息为止的转录前缀与会话配置；原会话及其工作树不动。
@@ -585,11 +602,18 @@ tools:
     desc: |
       同 git push：把会话分支的提交逐条 rebase 到当前 main，再快进 main 与会话分支；不产生合并提交，旧分支提交仍保留。
       逐提交按三方规则重放（提交父树 / 该提交树 / 当前重放头）：没有冲突就生成新的分支提交，全部完成后主线快进到分支头。
-      冲突不自动合并：main 与会话分支都不动，工作副本切到当前冲突提交的合并态（冲突路径先放你的版本），返回冲突路径。
-      手动解决：把最终结果写进工作副本，只对冲突路径用 work_add 暂存，再 work_push 继续；已解决的冲突提交会重放，然后继续后续提交。
+      冲突不自动合并：main 与会话分支都不动，工作副本切到当前冲突提交的合并态，返回冲突路径与冲突现场。
+      文本冲突会把冲突标记（main / base / session）写进工作副本，并在沙箱 .clone/.conflicts/<session>/ 下保留 base/main/mine 原始副本；二进制或超过 256 KiB 只保留原始副本。
+      手动解决：把最终结果写进工作副本，只对冲突路径用 work_add 暂存，再 work_push 继续；会校验结果没有丢掉主线相对基线的改动，仍含冲突标记或丢失主线内容会被拒绝。
+      冲突态只走 work_add → work_push；冲突解决并推送成功后冲突态结束，之后的新修改才走 work_add → work_commit → work_push（不要在冲突态 work_commit）。
       解决期间 main 又前进则当前冲突暂存失效并提示重新 work_push；非冲突路径的暂存改动会被拒绝。
+      冲突解决后的合并结果不会立即更新主线：通过自动校验后进入待核心/验收席复核状态；批准前再次推送或修改会被拒绝。
       推送成功后共享区物化到最终树，沙箱里**没被本地改过**的路径一起快进（有未提交改动的不动）。
       无需推送（分支与 main 同头）如实回执；分支领先但净改动为零也会快进提交历史。
+    params:
+      accept_main_loss:
+        type: array
+        desc: 明确接受主线内容丢失的冲突路径（正常应为空；用于人工确认过的特殊解决；仍含冲突标记的文件即使列出也会被拒）
   work_ignore:
     desc: |
       读写本次工作的**过滤名单** \`.workignore\`（放在版本库目录里，不进共享区，也不会被提交）：

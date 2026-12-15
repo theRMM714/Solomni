@@ -65,6 +65,30 @@ fn paths(list: &[String]) -> String {
 /// 目的：把 work_push 的结果说成人能读的几行。
 /// 返回：没有新提交 = 说明为什么没有（内容已收敛 / 工作线与主线一致）；有 = 主线新提交号与改动清单。
 pub fn render_push(r: &PushReport) -> String {
+    if r.review_pending {
+        let mut adds = Vec::new();
+        let mut mods = Vec::new();
+        let mut dels = Vec::new();
+        for c in &r.changes {
+            match c.kind {
+                ChangeKind::Add => adds.push(c.path.clone()),
+                ChangeKind::Modify => mods.push(c.path.clone()),
+                ChangeKind::Delete => dels.push(c.path.clone()),
+            }
+        }
+        let mut out =
+            String::from("合并结果已生成（待复核）：主线尚未更新，等核心/验收席复核通过后再快进。");
+        if !adds.is_empty() {
+            out.push_str(&format!("\n新增：{}", paths(&adds)));
+        }
+        if !mods.is_empty() {
+            out.push_str(&format!("\n修改：{}", paths(&mods)));
+        }
+        if !dels.is_empty() {
+            out.push_str(&format!("\n删除：{}", paths(&dels)));
+        }
+        return out;
+    }
     let Some(id) = r.commit else {
         if r.unpushed > 0 {
             return format!(

@@ -15,8 +15,10 @@ pub const OBSERVE: &str = "observe_session";
 pub const CONTROL: &str = "control_session";
 /// 目的：消息查询——按“最新→更早”倒查子会话的消息（不把整份转录推给代理）。
 pub const MESSAGES: &str = "read_session_messages";
+/// 目的：合并复核——读取、批准或拒绝某会话待核心/验收席复核的冲突合并结果。
+pub const REVIEW: &str = "review_merge";
 
-/// 目的：这六个 id 就是“代理工具面”（`proxy` 参与者位的 `tools` 引用它们）。
+/// 目的：这七个 id 就是“代理工具面”（`proxy` 参与者位的 `tools` 引用它们）。
 pub fn is_proxy_tool(name: &str) -> bool {
     name == CATALOG
         || name == CREATE
@@ -24,6 +26,7 @@ pub fn is_proxy_tool(name: &str) -> bool {
         || name == OBSERVE
         || name == CONTROL
         || name == MESSAGES
+        || name == REVIEW
 }
 
 /// 目的：任务级授权（真实用户授予，机制注入）：本轮只做**全权**——`tools` 用席的面合成的整套
@@ -457,6 +460,16 @@ pub struct MessagesArgs {
     /// 目的：本次取几条（1..=50）；省略 = 10。
     #[serde(default)]
     pub count: Option<i64>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ReviewArgs {
+    pub session_id: String,
+    /// 目的：省略 = 只读取复核摘要；true = 批准；false = 拒绝。
+    #[serde(default)]
+    pub approve: Option<bool>,
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
 /// 解析出来的一条 agent 声明（尚未与登记处事实核对）。

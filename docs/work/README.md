@@ -11,6 +11,7 @@
 - 管：**工作形态的落盘形状**——`WorkSpec` / `WorkOpened` / `SessionMeta` 的装配顺序、通道解析（`src/units/business/work/service/create.rs` 的 `resolve_channels`）、工作区声明解析（同文件的 `resolve_workspace_decl`，落到 `session_model::api::WorkspaceDecl`）与工作名校验（`domain::validate_work_name`）。
 - 管：**视图**——`SessionView`（在世会话 × 历史的并集与继续判据）、`FilesView`、工作日志与提交历史。
 - 管：**消息锚点与 fork**——生成完成后给顶层独立工作树单会话按本轮所有新消息行记锚点（`Anchor`），由 `versions::work_anchor_lines` 拍工作副本与暂存区；`fork_source` / `finish_fork` 复制消息前缀并用锚点建新分支/检出，原会话不动；锚点失败只记日志，不阻塞生成。
+- 管：**合并复核入口**——`review_merge` 把核心/验收席的读取摘要、批准或拒绝转到版本库；批准前会话停留在待复核状态。
 - 管：**模型视图**——思考片段、树上可用思考档与按根设置（`ThinkingView` / `thinking_view_for_root`）；单次调用的通道参数 `llm_opts` / `llm_opts_for` 判据在 turn（`src/units/business/turn/turn/service/model.rs`），本单元只转调。
 - 管：**运行报告**——包库可用版本、缺失清单、执行环境视图（`RuntimeReport` / `SandboxChoices`：可按策略 id 列出可选的执行环境策略）与权限视图（`PermissionView`）。
 - 管：**guest 生命周期**——`GuestBoot` / `EditGuest` / `GuestDiagnose` 的起停诊断两段式（单次销毁的 `GuestStop` 归 `vm`），以及稳定根的判据（`stable_roots` / `check_stable_roots`）。

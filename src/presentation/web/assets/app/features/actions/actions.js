@@ -131,6 +131,14 @@ async function continueContext() {
  * 归档 → 从主列表收起；已归档 → 恢复归档。已停止的恢复入口是只读条上的「启用会话」（见 activateFlow）。 */
 
 /// 归档：整棵子树从主列表收起，记录都还在；不删数据，随时可以恢复归档。
+/* review_merge：核心/验收席读取、批准或拒绝待复核的冲突合并结果。 */
+async function reviewMerge(sid, approve, note) {
+  const body = { session_id: sid };
+  if (approve !== undefined && approve !== null) body.approve = approve;
+  if (note) body.note = note;
+  return api('POST', actionUrl('review_merge'), body);
+}
+
 /* fork：从这条消息新建会话（复制消息前缀；有工作树时复制锚点分支/检出/暂存）。 */
 async function forkAt(id) {
   const s = app.activeSession();
@@ -171,5 +179,5 @@ async function restoreArchive(sid) {
 
 export function mount(root, deps) {
   ({ api, ui, app, state } = deps);
-  Object.assign(root, { ACT_IDS, actionUrl, act, withdrawAgree, activateFlow, applyActivation, continueContext, archiveSession, restoreArchive, forkAt });
+  Object.assign(root, { ACT_IDS, actionUrl, act, withdrawAgree, activateFlow, applyActivation, continueContext, archiveSession, restoreArchive, forkAt, reviewMerge });
 }

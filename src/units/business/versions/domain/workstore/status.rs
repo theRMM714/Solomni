@@ -21,6 +21,24 @@ pub struct Stage {
     /// 目的：本会话正在进行的逐提交 rebase 冲突状态；None = 没有暂停中的 rebase。
     #[serde(default)]
     pub rebase: Option<RebaseState>,
+    /// 目的：已通过自动校验、等待核心/验收席复核的合并结果；None = 没有待复核结果。
+    #[serde(default)]
+    pub review: Option<MergeReview>,
+}
+
+/// 目的：一次待复核的冲突合并结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MergeReview {
+    /// 目的：重放完成后的最终分支提交（复核通过前主干与会话分支都不动）。
+    pub final_id: u64,
+    /// 目的：请求复核时的主线头；复核时主线前进则该结果失效。
+    pub main_head: Option<u64>,
+    /// 目的：请求复核时的会话分支头；复核时分支被改动则该结果失效。
+    pub original_head: Option<u64>,
+    /// 目的：进入复核前的工作副本基线树，批准后用它把工作副本快进到最终树。
+    pub checkout_base: Tree,
+    /// 目的：主线到合并结果的全部改动路径（供复核摘要）。
+    pub changed_paths: Vec<String>,
 }
 
 /// 目的：逐提交 rebase 的暂停状态——已重放的会话分支前缀与还要重放的原始提交。
@@ -89,6 +107,8 @@ pub struct PushRequest {
     pub time: i64,
     /// 目的：提交锚的行号（这一席下一条转录行的 id）。
     pub line: u64,
+    /// 目的：明确接受主线内容丢失的冲突路径（正常应为空；用于人工确认过的特殊解决）。
+    pub accept_main_loss: Vec<String>,
 }
 
 /// 目的：work_push 的结果：`commit` 为空 = 没有可推送的改动。
@@ -100,6 +120,8 @@ pub struct PushReport {
     /// 目的：本次推送之后工作线还领先主线几条提交（成功推送 = 0；空结果时如实给出，
     ///   用来说明"没有可推送的改动"是内容已收敛，而不是提交丢了）。
     pub unpushed: usize,
+    /// 目的：冲突合并结果已生成但尚未更新主线，等待核心/验收席复核。
+    pub review_pending: bool,
 }
 
 /// 目的：`work_sync` 的结果——把工作区当前内容采纳成一条 author=external 的提交。
