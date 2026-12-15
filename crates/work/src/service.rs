@@ -58,6 +58,21 @@ impl WorkService {
         self.backend.commit(home, req)
     }
 
+    pub fn snapshot(&self, home: &Path, req: &CommitRequest) -> Result<CommitReport, String> {
+        self.backend.snapshot(home, req)
+    }
+
+    pub fn fork_from(
+        &self,
+        source_home: &Path,
+        dest_home: &Path,
+        dest_root: &Path,
+        commit: u64,
+    ) -> Result<(), String> {
+        self.backend
+            .fork_from(source_home, dest_home, dest_root, commit)
+    }
+
     pub fn commit_working(
         &self,
         home: &Path,
