@@ -6,7 +6,7 @@
 use crate::presentation::faces::Faces;
 
 use crate::units::business::runtime::api::{
-    Acted, ActionCall, ActionOps, ActionView, Caller, RuntimeOps,
+    Caller, CommandCall, CommandOps, CommandResult, CommandView, RuntimeOps,
 };
 use crate::units::business::session_model::api::{
     HistoryView, MEETING, SINGLE, ServiceSpec, SessionMeta,
@@ -217,7 +217,7 @@ fn fake_ops_on(fail: Option<&str>, bus: Arc<dyn Events>) -> Faces {
         registry: f.clone(),
         history: f.clone(),
         modules: f.clone(),
-        actions: f.clone(),
+        commands: f.clone(),
         book: Default::default(),
         host_tools: Arc::new(crate::units::business::runtime::api::NoHostTools),
         events: bus,
@@ -233,20 +233,20 @@ fn fake_ops_on(fail: Option<&str>, bus: Arc<dyn Events>) -> Faces {
 }
 
 /// 假动作面：目录给空表，分发按 id 给**有形状的回包**（路由契约测试只盯形状与错误传播）。
-impl ActionOps for FakeFaces {
-    fn catalog(&self, _caller: &Caller, _sid: Option<&str>) -> Result<Vec<ActionView>, String> {
+impl CommandOps for FakeFaces {
+    fn list(&self, _caller: &Caller, _sid: Option<&str>) -> Result<Vec<CommandView>, String> {
         self.guard()?;
         Ok(Vec::new())
     }
-    fn act(&self, call: ActionCall) -> Result<Acted, String> {
+    fn execute(&self, call: CommandCall) -> Result<CommandResult, String> {
         self.guard()?;
         Ok(match call.id.as_str() {
-            "create_session" => Acted::Done(json!({ "sid": "w1", "agents": ["a"] })),
-            "update_task" => Acted::Replayed(Vec::new()),
+            "create_session" => CommandResult::Done(json!({ "sid": "w1", "agents": ["a"] })),
+            "update_task" => CommandResult::Replayed(Vec::new()),
             "send_message" | "set_task" | "answer_card" | "withdraw" | "compact" => {
-                Acted::Advanced(Advance { head: 1 })
+                CommandResult::Advanced(Advance { head: 1 })
             }
-            _ => Acted::Done(json!({ "ok": true })),
+            _ => CommandResult::Done(json!({ "ok": true })),
         })
     }
 }
@@ -1300,7 +1300,7 @@ fn session_action_boundaries_are_explicit() {
     let (code, text) = call(
         &ops,
         "POST",
-        "/api/actions/control_session",
+        "/api/commands/control_session",
         r#"{"session_id":"w1","action":"stop"}"#,
     );
     assert_eq!(code, 200);
@@ -1361,50 +1361,50 @@ fn success_shapes_are_pinned_per_route() {
         ("GET", "/api/modules/demo/config", "", 200, "\"groups\""),
         (
             "POST",
-            "/api/actions/create_session",
+            "/api/commands/create_session",
             r#"{"kind":"single","agents":[{"name":"a","modules":["m"]}]}"#,
             200,
             "\"sid\"",
         ),
         (
             "POST",
-            "/api/actions/send_message",
+            "/api/commands/send_message",
             r#"{"session_id":"w1","text":"你好"}"#,
             200,
             "\"head\"",
         ),
         (
             "POST",
-            "/api/actions/update_task",
+            "/api/commands/update_task",
             r#"{"session_id":"w1","text":"新需求"}"#,
             200,
             "\"events\"",
         ),
         (
             "POST",
-            "/api/actions/withdraw",
+            "/api/commands/withdraw",
             r#"{"session_id":"w1","agent":"甲"}"#,
             200,
             "\"head\"",
         ),
         (
             "POST",
-            "/api/actions/edit_session",
+            "/api/commands/edit_session",
             r#"{"session_id":"w1","agents":[],"sandbox":"host"}"#,
             200,
             "\"ok\"",
         ),
         (
             "POST",
-            "/api/actions/upload",
+            "/api/commands/upload",
             r#"{"session_id":"w1","name":"a.txt","data_base64":"aGk=","overwrite":true}"#,
             200,
             "\"ok\"",
         ),
-        ("GET", "/api/actions?sid=w1", "", 200, "\"actions\""),
+        ("GET", "/api/commands?sid=w1", "", 200, "\"commands\""),
         ("GET", "/api/sessions/w1/config", "", 200, "\"config\""),
         ("GET", "/api/sessions/w1/files", "", 200, "\"roots\""),
-        // 登记处动作现在都走 /api/actions/{id}（上面已有成功用例盯着这条路由的形态）。
+        // 登记处动作现在都走 /api/commands/{id}（上面已有成功用例盯着这条路由的形态）。
         ("GET", "/api/settings", "", 200, "\"settings\""),
         ("GET", "/api/tiers", "", 200, "\"tiers\""),
         // 带工作区 id 但工作区不存在：如实 404（替身的工作区表是空的）。

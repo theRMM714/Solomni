@@ -8,7 +8,7 @@ import { sessionConfigCopy } from './copy.js';
 
 let g, doc, api, ui, app;
 let areaInput, btn, checkbox, chipList, emptyHint, field, hint, numberInput, selectInput, syncSelect, textInput;
-const actionUrl = (...a) => app.actionUrl(...a);
+const commandUrl = (...a) => app.commandUrl(...a);
 const modelOptions = (...a) => app.modelOptions(...a);
 const refreshState = (...a) => app.refreshState(...a);
 
@@ -310,7 +310,7 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
     const picked = thinkSel.value;
     const level = picked === think.default_level ? '' : picked;
     try {
-      await api('POST', actionUrl('set_thinking'), { session_id: sid, level });
+      await api('POST', commandUrl('set_thinking'), { session_id: sid, level });
       await refreshState();
       c.setMsg(level ? '思考强度：' + thinkingLabel(level) : '思考强度：跟随模型默认');
       loadConfig(sid, c, box, setSync);
@@ -330,7 +330,7 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
     const keep = Math.max(0, Math.min(90, Math.round(Number(keepIn.input.value) || 0)));
     const want = !!on.box.checked;
     try {
-      await api('POST', actionUrl('set_context_freshness'), { session_id: sid, on: want, keep_percent: keep });
+      await api('POST', commandUrl('set_context_freshness'), { session_id: sid, on: want, keep_percent: keep });
       await refreshState();
       c.setMsg(want ? '过期内容：已改为占位符（保底 ' + keep + '%）' : '过期内容：保持原样');
       loadConfig(sid, c, box, setSync);
@@ -345,7 +345,7 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
   // 约定文档名单：加一份 / 去一份都是整份提交（旁路动作落工作根 meta），与上面的过期替换同一个"改了就生效"口径。
   const applyDocs = async (list) => {
     try {
-      await api('POST', actionUrl('set_context_docs'), { session_id: sid, docs: list });
+      await api('POST', commandUrl('set_context_docs'), { session_id: sid, docs: list });
       await refreshState();
       c.setMsg('约定文档名单已更新');
       loadConfig(sid, c, box, setSync);
@@ -388,7 +388,7 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
     save.disabled = true;
     c.setMsg('保存中…');
     try {
-      await api('POST', actionUrl('edit_session'), Object.assign({ session_id: sid }, body));
+      await api('POST', commandUrl('edit_session'), Object.assign({ session_id: sid }, body));
       await refreshState();
       c.setMsg('已保存：下一次发言按新配置生效');
       loadConfig(sid, c, box, setSync); // 重读一遍：把落盘后的样子如实显示出来

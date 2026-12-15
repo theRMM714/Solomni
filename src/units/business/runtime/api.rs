@@ -1,5 +1,5 @@
 //! 目的：运行时（`usecase`）的入站契约：呈现层与核心之间的唯一通道（见 docs/presentation/contracts.md）。
-//! 管：`RuntimeOps`（启用 / 改需求 / 回档 / 停止）、动作词汇与 `ActionOps`、`LogOps`，以及呈现层要用的内核词汇（`i18n` / `Note` / `Severity`）。
+//! 管：`RuntimeOps`（启用 / 改需求 / 回档 / 停止）、动作词汇与 `CommandOps`、`LogOps`，以及呈现层要用的内核词汇（`i18n` / `Note` / `Severity`）。
 //!   别处单元的形状一律不在这里转出：呈现层直接 import 定义它的那个 `api`。
 //! 不管：建工作与视图（`work::api::WorkOps`）、回合推进（`turn::api::TurnOps`）、HTTP / JSON / 路由（呈现层的传输事）。
 //! 联动：命令经 `Handle` 在核心自己的线程上执行；`entry/faces.rs` 把每个窄契约交给呈现层。
@@ -66,9 +66,9 @@ impl Caller {
 }
 
 /// 目的：一次动作请求——动作 id + **已解析的参数对象** + 调用者身份 + 输出方式。
-/// 约束：参数校验、授权、执行、审计都在 `ActionOps::act` 一处完成；两个适配器只负责造出它。
+/// 约束：参数校验、授权、执行、审计都在 `CommandOps::act` 一处完成；两个适配器只负责造出它。
 #[derive(Debug, Clone)]
-pub struct ActionCall {
+pub struct CommandCall {
     pub id: String,
     pub args: serde_json::Value,
     pub caller: Caller,
@@ -78,7 +78,7 @@ pub struct ActionCall {
 /// 目的：目录里一条参数的呈现形态（前端与 CLI 照它生成输入，不硬编码参数名）。
 /// 约束：这里只是**同一份声明**的投影——表单的缺省值、上下界、枚举与位置序号都从声明来。
 #[derive(Debug, Clone, serde::Serialize)]
-pub struct ActionParamView {
+pub struct CommandParamView {
     pub name: String,
     pub ty: String,
     pub required: bool,
@@ -99,10 +99,10 @@ pub struct ActionParamView {
     pub positional: Option<u32>,
 }
 
-impl ActionParamView {
+impl CommandParamView {
     /// 目的：从参数声明投影出一份呈现形态（两个目录入口共用，避免字段各写一遍）。
     pub fn of(name: &str, p: &crate::units::pure::registry_model::api::Param) -> Self {
-        ActionParamView {
+        CommandParamView {
             name: name.to_string(),
             ty: p.ty.name().to_string(),
             required: p.required,
@@ -118,10 +118,10 @@ impl ActionParamView {
 
 /// 目的：动作目录里的一条——**这个调用者此刻能做什么**。前端据此渲染，不写第二份动作清单。
 #[derive(Debug, Clone, serde::Serialize)]
-pub struct ActionView {
+pub struct CommandView {
     pub id: String,
     pub desc: String,
-    pub params: Vec<ActionParamView>,
+    pub params: Vec<CommandParamView>,
     /// 目的：这个调用者此刻能不能调（授权通过 + 此刻适用）。
     pub available: bool,
     /// 目的：不能调时的原因（能调时为空）。
@@ -129,17 +129,17 @@ pub struct ActionView {
 }
 
 /// 目的：动作面的入站面——目录 + 分发。
-pub trait ActionOps: Send + Sync {
+pub trait CommandOps: Send + Sync {
     /// 目的：目录：给这个调用者能看到的动作（含此刻可用性）。`sid` = 当前会话上下文。
-    fn catalog(&self, caller: &Caller, sid: Option<&str>) -> Result<Vec<ActionView>, String>;
+    fn list(&self, caller: &Caller, sid: Option<&str>) -> Result<Vec<CommandView>, String>;
     /// 目的：分发一次动作：参数校验 → 按 `callers` 授权 → 执行 → 审计，各只有一处。
-    fn act(&self, call: ActionCall) -> Result<Acted, String>;
+    fn execute(&self, call: CommandCall) -> Result<CommandResult, String>;
 }
 
 /// 目的：动作结果：生成类只回**事件台头部序号**（事实在事件台上，订阅者自己按 since 取）；
 ///   回档 / 改需求给完整重放（那是快照，不是增量事实）；其余给一份结构化结果（如 `{ok:true}`）。
 #[derive(Debug)]
-pub enum Acted {
+pub enum CommandResult {
     Advanced(Advance),
     Replayed(Vec<serde_json::Value>),
     Done(serde_json::Value),

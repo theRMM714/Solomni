@@ -4,7 +4,7 @@
 //! 联动：入站面来自 `src/units/*/api.rs`；事件词汇与 `src/presentation/web/` 并列共用；模块声明见 `src/presentation.rs`。
 
 use crate::presentation::faces::Faces;
-use crate::units::business::runtime::api::{Acted, ActionCall, Caller};
+use crate::units::business::runtime::api::{Caller, CommandCall, CommandResult};
 use crate::units::business::system::api::System;
 use crate::units::business::tools::api::Op;
 use crate::units::business::transcript::api::{DecisionCard, DecisionWaiter, SessionEvent};

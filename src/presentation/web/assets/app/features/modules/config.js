@@ -2,7 +2,7 @@
  * 管：打开配置弹层、分组与字段类型（string / integer / number / boolean / enum 单选 / enum 多选 / list）、
  *     秘密字段掩码与清除、show_if 条件显示、说明收进帮助图标、保存与重置（二次确认）、关闭不发请求。
  * 不管：声明与校验（核心）、秘密值（只写不回显）、模块启停与信任（modules.js）。
- * 联动：modules.js 的配置按钮调用 openModuleConfig；动作入口 /api/actions/{id}；
+ * 联动：modules.js 的配置按钮调用 openModuleConfig；动作入口 /api/commands/{id}；
  *       弹层栈 ui/modal.js；样式沿用 cfg-* / wf-* / chk / mod-cfg。 */
 
 export function openModuleConfig(m, deps) {
@@ -113,7 +113,7 @@ export function openModuleConfig(m, deps) {
       }
       hint('保存中…');
       try {
-        await api('POST', app.actionUrl('set_module_config'), payload);
+        await api('POST', app.commandUrl('set_module_config'), payload);
         hint('已保存', 'ok');
         // 重新拉一次：缺省值、秘密字段「已配置」状态都以服务端为准。
         await reloadConfig();
@@ -134,7 +134,7 @@ export function openModuleConfig(m, deps) {
       reset.textContent = '重置';
       hint('重置中…');
       try {
-        await api('POST', app.actionUrl('reset_module_config'), { module: m.id });
+        await api('POST', app.commandUrl('reset_module_config'), { module: m.id });
         hint('已重置', 'ok');
         await reloadConfig();
       } catch (e) {

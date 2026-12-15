@@ -459,7 +459,7 @@ function modelsPage(c, coreBody) {
           probeReplay.disabled = true;
           c.setMsg('正在实测 ' + m.id + ' 的发送形状（历史 / 声明 / 配对三组判据，各发一次）…');
           try {
-            const r = await api('POST', app.actionUrl('probe_request_shape'), { id: m.id });
+            const r = await api('POST', app.commandUrl('probe_request_shape'), { id: m.id });
             // 第二判据的含义随判据组变：history=读没读懂、callable=调不调得动、pairing=没有第二判据。
             const lines = (r.shapes || []).map((s) => {
               let verdict;
@@ -490,7 +490,7 @@ function modelsPage(c, coreBody) {
           chips.innerHTML = '';
           c.setMsg('正在拉取 ' + p.id + ' 的模型列表…');
           try {
-            const r = await api('POST', app.actionUrl('discover_models'), { id: p.id });
+            const r = await api('POST', app.commandUrl('discover_models'), { id: p.id });
             const list = r.models || [];
             if (!list.length) { chips.appendChild(emptyHint('（未返回模型）')); }
             for (const name of list) {
@@ -700,7 +700,7 @@ async function saveSettings(c, f, saveBtn) {
   if (bad) { c.setMsg(bad, true); return; }
   const reset = busyButton(saveBtn, '保存中…');
   try {
-    const saved = await api('POST', app.actionUrl('set_settings'), collectSettings(f));
+    const saved = await api('POST', app.commandUrl('set_settings'), collectSettings(f));
     await app.refreshState();
     c.setMsg('已保存');
     ui.toast('ok', '设置已保存');

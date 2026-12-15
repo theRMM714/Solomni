@@ -33,7 +33,7 @@ function ensurePicker() {
     reader.onload = async () => {
       const b64 = String(reader.result || '').split(',')[1] || '';
       try {
-        const r = await api('POST', app.actionUrl('upload'), { session_id: s.sid, name: f.name, data_base64: b64 });
+        const r = await api('POST', app.commandUrl('upload'), { session_id: s.sid, name: f.name, data_base64: b64 });
         if (r.uploaded === false) {
           conflictUpload(s.sid, f.name, b64);
         } else {
@@ -64,7 +64,7 @@ async function sendUpload(sid, name, b64, overwrite) {
   try {
     const body = { session_id: sid, name, data_base64: b64 };
     if (overwrite) body.overwrite = true;
-    const r = await api('POST', app.actionUrl('upload'), body);
+    const r = await api('POST', app.commandUrl('upload'), body);
     if (r.uploaded === false) {
       ui.notice('同名文件已存在', '目标里已经有这个名字，请改名或确认覆盖。', 'err');
       return;
@@ -92,7 +92,7 @@ function renameUpload(sid, name, b64, alt) {
       const v = inp.value.trim();
       if (!v) { c.setMsg('文件名不能为空', true); return; }
       try {
-        const r = await api('POST', app.actionUrl('upload'), { session_id: sid, name: v, data_base64: b64 });
+        const r = await api('POST', app.commandUrl('upload'), { session_id: sid, name: v, data_base64: b64 });
         if (r.uploaded === false) { c.setMsg('还是同名，请换一个名字', true); return; }
         filesCache.delete(sid); // 文件清单变了，@ 菜单下次重拉
         app.loadWork(sid, true);

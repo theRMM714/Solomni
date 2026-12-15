@@ -6,7 +6,7 @@
 import { promptHistoryCopy as copy } from './copy.js';
 
 let doc, api, ui, app;
-const actionUrl = (...a) => app.actionUrl(...a);
+const commandUrl = (...a) => app.commandUrl(...a);
 
 function el(tag, cls, text) {
   const n = doc.createElement(tag);
@@ -32,7 +32,7 @@ async function listView(box, onPick) {
   box.textContent = '';
   box.appendChild(el('div', 'wf-label', copy.reading));
   try {
-    const r = await api('POST', actionUrl('prompt_history'), {});
+    const r = await api('POST', commandUrl('prompt_history'), {});
     const reqs = r.requests || [];
     box.textContent = '';
     if (!r.limit) {
@@ -102,7 +102,7 @@ async function detailView(box, seq, back) {
   back.hidden = false;
   box.appendChild(el('div', 'wf-label', copy.readingSeq(seq)));
   try {
-    const r = await api('POST', actionUrl('prompt_history'), { seq });
+    const r = await api('POST', commandUrl('prompt_history'), { seq });
     box.textContent = '';
     const meta = el('div', 'prompt-meta');
     meta.appendChild(metaRow(copy.labels.seq, '#' + r.seq));

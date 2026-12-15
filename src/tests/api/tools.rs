@@ -9,7 +9,7 @@ use super::super::{ops_with, single_work};
 use super::support::spawn;
 use crate::presentation::faces::Faces;
 use crate::units::business::runtime::api::Handle;
-use crate::units::business::runtime::api::{Acted, ActionCall, Caller};
+use crate::units::business::runtime::api::{Caller, CommandCall, CommandResult};
 use crate::units::business::session_model::api::MEETING;
 use crate::units::business::transcript::api::SessionEvent;
 use crate::units::business::turn::turn::api::Output;
@@ -168,8 +168,8 @@ fn act_dispatches_to_the_two_result_shapes() {
         .sid;
 
     match faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "send_message".to_string(),
             args: serde_json::json!({ "session_id": sid, "text": "你好" }),
             caller: Caller::User,
@@ -177,13 +177,13 @@ fn act_dispatches_to_the_two_result_shapes() {
         })
         .expect("说一句")
     {
-        Acted::Advanced(adv) => assert!(adv.head > 0, "生成类只回事件台头部序号"),
+        CommandResult::Advanced(adv) => assert!(adv.head > 0, "生成类只回事件台头部序号"),
         _ => panic!("说一句不该给重放或结构化结果"),
     }
     assert!(
         faces
-            .actions
-            .act(ActionCall {
+            .commands
+            .execute(CommandCall {
                 id: "send_message".to_string(),
                 args: serde_json::json!({ "session_id": "没这个会话", "text": "x" }),
                 caller: Caller::User,
@@ -211,10 +211,7 @@ fn module_tools_are_actions_users_can_run_directly() {
     let faces = Faces::from_handle(&handle);
 
     // 目录里列出模块工具动作（人可直接跑）；参数契约照抄 module.yaml，外加一个可选 workspace。
-    let catalog = faces
-        .actions
-        .catalog(&Caller::User, None)
-        .expect("动作目录");
+    let catalog = faces.commands.list(&Caller::User, None).expect("动作目录");
     let entry = catalog
         .iter()
         .find(|a| a.id == "module.toolbox.read_txt")
@@ -227,8 +224,8 @@ fn module_tools_are_actions_users_can_run_directly() {
 
     // 直接跑一次（无会话）：给一份工作目录。
     match faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "module.toolbox.read_txt".to_string(),
             args: serde_json::json!({ "workspace": "work" }),
             caller: Caller::User,
@@ -236,14 +233,14 @@ fn module_tools_are_actions_users_can_run_directly() {
         })
         .expect("直接跑模块工具")
     {
-        Acted::Done(v) => assert_eq!(v.get("ok").and_then(|b| b.as_bool()), Some(true)),
+        CommandResult::Done(v) => assert_eq!(v.get("ok").and_then(|b| b.as_bool()), Some(true)),
         _ => panic!("模块工具该给结构化结果"),
     }
 
     // 这一席不能从这个入口调：会话里的模块工具走成员循环（那条路由席的面授权）。
     let err = faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "module.toolbox.read_txt".to_string(),
             args: serde_json::json!({}),
             caller: Caller::Role {
@@ -259,8 +256,8 @@ fn module_tools_are_actions_users_can_run_directly() {
     // 清单里没有的模块工具如实拒绝。
     assert!(
         faces
-            .actions
-            .act(ActionCall {
+            .commands
+            .execute(CommandCall {
                 id: "module.nope.x".to_string(),
                 args: serde_json::json!({}),
                 caller: Caller::User,
@@ -275,8 +272,8 @@ fn registry_actions_are_user_only_and_go_through_the_dispatcher() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     // 人可以用：登记一个 agent，再从登记处读回来（走的是动作分发，不是传输层直调）。
     faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "upsert_agent".to_string(),
             args: serde_json::json!({ "name": "甲", "modules": ["a"], "chara": "登记处人设" }),
             caller: Caller::User,
@@ -298,8 +295,8 @@ fn registry_actions_are_user_only_and_go_through_the_dispatcher() {
         agent: "a".to_string(),
     };
     let err = faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "upsert_provider".to_string(),
             args: serde_json::json!({ "id": "p", "base_url": "u", "api_key": "k" }),
             caller: role.clone(),
@@ -308,7 +305,7 @@ fn registry_actions_are_user_only_and_go_through_the_dispatcher() {
         .unwrap_err();
     assert!(err.contains("不接受这个调用者"), "{}", err);
     // 目录里对这一席也不列出它们。
-    let cat = faces.actions.catalog(&role, None).expect("动作目录");
+    let cat = faces.commands.list(&role, None).expect("动作目录");
     assert!(
         !cat.iter()
             .any(|a| a.id.starts_with("upsert_") || a.id == "set_settings")
@@ -331,7 +328,7 @@ fn module_action_on_host_tier_runs_even_without_runtime_packages() {
     .expect("起核心线程");
     let faces = Faces::from_handle(&handle);
 
-    let cat = faces.actions.catalog(&Caller::User, None).expect("目录");
+    let cat = faces.commands.list(&Caller::User, None).expect("目录");
     let e = cat
         .iter()
         .find(|a| a.id == "module.harvest.scan")
@@ -343,8 +340,8 @@ fn module_action_on_host_tier_runs_even_without_runtime_packages() {
     );
 
     faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "module.harvest.scan".to_string(),
             args: serde_json::json!({}),
             caller: Caller::User,
@@ -361,7 +358,7 @@ fn module_action_on_host_tier_runs_even_without_runtime_packages() {
 #[test]
 fn action_table_rejects_unknown_id_value_and_caller() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
-    let call = |id: &str, args: serde_json::Value, caller: Caller| ActionCall {
+    let call = |id: &str, args: serde_json::Value, caller: Caller| CommandCall {
         id: id.to_string(),
         args,
         caller,
@@ -369,14 +366,14 @@ fn action_table_rejects_unknown_id_value_and_caller() {
     };
     // 未知动作 id：声明表里没有 ⇒ 不落到任何实现。
     let err = faces
-        .actions
-        .act(call("乱来", serde_json::json!({}), Caller::User))
+        .commands
+        .execute(call("乱来", serde_json::json!({}), Caller::User))
         .unwrap_err();
     assert!(err.contains("未知动作"), "{}", err);
     // 未知形态：参数声明过关，语义层如实拒绝。
     let err = faces
-        .actions
-        .act(call(
+        .commands
+        .execute(call(
             "create_session",
             serde_json::json!({ "kind": "三个和尚", "agents": [], "sandbox": { "policy": "host" } }),
             Caller::User,
@@ -385,8 +382,8 @@ fn action_table_rejects_unknown_id_value_and_caller() {
     assert!(err.contains("会话类型表"), "{}", err);
     // 归属：只给核心代理（会话里）用的动作，人的命令面不含它。
     let err = faces
-        .actions
-        .act(call(
+        .commands
+        .execute(call(
             "catalog_agents",
             serde_json::json!({ "scope": "all" }),
             Caller::User,

@@ -38,8 +38,8 @@ async function api(method, p, body) {
   try { json = JSON.parse(text); } catch {}
   return { status: r.status, json, text };
 }
-const reg = (id, body) => api("POST", "/api/actions/" + id, body || {});
-const act = (sid, id, body) => api("POST", "/api/actions/" + id, Object.assign({ session_id: sid }, body || {}));
+const reg = (id, body) => api("POST", "/api/commands/" + id, body || {});
+const act = (sid, id, body) => api("POST", "/api/commands/" + id, Object.assign({ session_id: sid }, body || {}));
 
 async function waitFor(fn, ms, label) {
   const deadline = Date.now() + (ms || 20000);

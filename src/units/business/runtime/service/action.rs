@@ -116,7 +116,7 @@ impl Handle {
         caller: &Caller,
         args: &serde_json::Value,
         out: Output,
-    ) -> Result<Acted, String> {
+    ) -> Result<CommandResult, String> {
         // 模块工具动作（动态，来自清单）先于静态表分派。
         if id.starts_with("module.") {
             // 静态模块工具优先（保持既有语义）；不是静态工具时，看它是不是已启动常驻服务的操作。
@@ -125,7 +125,7 @@ impl Handle {
             {
                 self.authorize_module(caller)?;
                 let receipt = self.residents.call(&module, &service, &op, args)?;
-                return Ok(Acted::Done(
+                return Ok(CommandResult::Done(
                     serde_json::json!({ "ok": receipt.ok, "output": receipt.output }),
                 ));
             }
@@ -142,7 +142,7 @@ impl Handle {
                 root_trust(args)?;
                 let spec = self.build_new_session(args)?;
                 let created = self.create_session_call(caller, &spec)?;
-                Ok(Acted::Done(
+                Ok(CommandResult::Done(
                     serde_json::json!({ "sid": created.session, "agents": created.agents }),
                 ))
             }
@@ -190,7 +190,7 @@ impl Handle {
                     move |core| core.work.finish_fork(&new_sid, &sid, line)
                 })?;
                 self.bus.push_snapshot(&new_sid, events);
-                Ok(Acted::Done(
+                Ok(CommandResult::Done(
                     serde_json::json!({ "sid": new_sid, "agents": created.agents }),
                 ))
             }
@@ -212,20 +212,20 @@ impl Handle {
                 root_trust(args)?;
                 let spec = crate::units::business::workspace::api::WorkspaceSpec { name, root };
                 let view = self.call(move |core| core.create_workspace(spec))?;
-                Ok(Acted::Done(serde_json::json!(view)))
+                Ok(CommandResult::Done(serde_json::json!(view)))
             }
             "delete_workspace" => {
                 // 删工作区是破坏性动作：连它下面的所有会话（含归档）一起删，外部根里的文件不动。
                 let id = s("workspace");
                 let out = self.call(move |core| core.delete_workspace(&id))?;
-                Ok(Acted::Done(out))
+                Ok(CommandResult::Done(out))
             }
             "rename_workspace" => {
                 // 只改显示名：id 是内部存储键不动，会话按 id 的引用不受影响；显示名允许重名。
                 let id = s("workspace");
                 let name = s("name");
                 let view = self.call(move |core| core.rename_workspace(&id, &name))?;
-                Ok(Acted::Done(serde_json::json!(view)))
+                Ok(CommandResult::Done(serde_json::json!(view)))
             }
             "rebind_workspace_root" => {
                 // 换外部根：落点身份相同无缝换绑；身份不同须 confirm 显式确认（真的是另一个目录）。
@@ -237,21 +237,21 @@ impl Handle {
                     .unwrap_or(false);
                 let view =
                     self.call(move |core| core.rebind_workspace_root(&id, &root, confirm))?;
-                Ok(Acted::Done(serde_json::json!(view)))
+                Ok(CommandResult::Done(serde_json::json!(view)))
             }
             "reveal_workspace_root" => {
                 // 在文件夹显示：fire-and-forget 拉起宿主文件管理器；外部根失联如实报错。
                 let id = s("workspace");
                 let root = self.call(move |core| core.reveal_workspace_root(&id))?;
-                Ok(Acted::Done(serde_json::json!({ "root": root })))
+                Ok(CommandResult::Done(serde_json::json!({ "root": root })))
             }
             "send_message" => {
                 // 整段输入恰好是 `/compact`：命令走动作，不把命令本身发给模型。
                 // 服务端收口，Web 旧缓存 / CLI 直接输入也能触发。
                 if s("text").trim() == "/compact" {
-                    return TurnOps::compact(self, &s("session_id")).map(Acted::Advanced);
+                    return TurnOps::compact(self, &s("session_id")).map(CommandResult::Advanced);
                 }
-                TurnOps::say(self, &s("session_id"), &s("text"), out).map(Acted::Advanced)
+                TurnOps::say(self, &s("session_id"), &s("text"), out).map(CommandResult::Advanced)
             }
             "set_module_enabled" => {
                 let id = s("module");
@@ -269,11 +269,11 @@ impl Handle {
                         }
                     }
                 }
-                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "trust_module" => {
                 self.modules.trust_module(&s("module"))?;
-                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "untrust_module" => {
                 let id = s("module");
@@ -289,7 +289,7 @@ impl Handle {
                 for name in services {
                     let _ = self.residents.stop(&id, &name);
                 }
-                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "control_resident" => {
                 let module = s("module");
@@ -299,26 +299,26 @@ impl Handle {
                     "start" => {
                         let list = self.residents.start(&module, &name, &lease)?;
                         let names: Vec<&str> = list.iter().map(|o| o.name.as_str()).collect();
-                        Ok(Acted::Done(
+                        Ok(CommandResult::Done(
                             serde_json::json!({ "ok": true, "operations": names }),
                         ))
                     }
                     "stop" => {
                         self.residents.stop(&module, &name)?;
-                        Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                        Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
                     }
                     "enable" => {
                         self.modules.set_service_enabled(&module, &name, true)?;
                         let list = self.residents.start(&module, &name, &lease)?;
                         let names: Vec<&str> = list.iter().map(|o| o.name.as_str()).collect();
-                        Ok(Acted::Done(
+                        Ok(CommandResult::Done(
                             serde_json::json!({ "ok": true, "operations": names }),
                         ))
                     }
                     "disable" => {
                         self.residents.stop(&module, &name)?;
                         self.modules.set_service_enabled(&module, &name, false)?;
-                        Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                        Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
                     }
                     other => Err(format!(
                         "control_resident 不支持的动作：{}（可用：start / stop / enable / disable）",
@@ -328,7 +328,7 @@ impl Handle {
             }
             "activate_session" => {
                 let view = RuntimeOps::activate(self, &s("session_id"))?;
-                Ok(Acted::Done(serde_json::json!({
+                Ok(CommandResult::Done(serde_json::json!({
                     "ok": true,
                     "session": view,
                 })))
@@ -340,7 +340,7 @@ impl Handle {
                 let report = job.run()?;
                 let value = serde_json::to_value(&report)
                     .map_err(|e| format!("诊断结果序列化失败：{}", e))?;
-                Ok(Acted::Done(value))
+                Ok(CommandResult::Done(value))
             }
             // 工具面诊断：按会话 meta 重算一席的面，说清来源、判定与孤儿 id（只读，不动会话）。
             "explain_tools" => {
@@ -352,41 +352,41 @@ impl Handle {
                     self.call(move |core| core.explain_tools(&sid, &agent, &loop_id, &role))?;
                 let value = serde_json::to_value(&report)
                     .map_err(|e| format!("工具面报告序列化失败：{}", e))?;
-                Ok(Acted::Done(value))
+                Ok(CommandResult::Done(value))
             }
             "control_session" => {
                 let action = d::ControlAction::parse(&s("action"))?;
                 let reason = s("reason");
                 let state = self.control_session_call(caller, &s("session_id"), action, &reason)?;
-                Ok(Acted::Done(
+                Ok(CommandResult::Done(
                     serde_json::json!({ "ok": true, "state": state }),
                 ))
             }
             "set_task" => self
                 .set_task(&s("session_id"), &s("text"))
-                .map(Acted::Advanced),
+                .map(CommandResult::Advanced),
             // **唯一的回答口**：带卡片 id + 选项 id（+ 附言），校验属于当时那张卡的选项集。
             "answer_card" => self
                 .answer_card(&s("session_id"), &s("card"), &s("option"), &s("note"))
-                .map(Acted::Advanced),
+                .map(CommandResult::Advanced),
             "withdraw" => self
                 .withdraw_agree(&s("session_id"), &s("agent"))
-                .map(Acted::Advanced),
+                .map(CommandResult::Advanced),
             "update_task" => self
                 .update_task(&s("session_id"), &s("text"))
-                .map(Acted::Replayed),
-            "compact" => TurnOps::compact(self, &s("session_id")).map(Acted::Advanced),
+                .map(CommandResult::Replayed),
+            "compact" => TurnOps::compact(self, &s("session_id")).map(CommandResult::Advanced),
             "set_permission_profile" => {
                 let sid = s("session_id");
                 let profile = crate::units::pure::permission::api::ProfileId::parse(&s("profile"))?;
                 self.call(move |core| core.set_permission_profile(&sid, profile))?;
-                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "set_thinking" => {
                 let sid = s("session_id");
                 let level = s("level");
                 self.call(move |core| core.set_thinking(&sid, &level))?;
-                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "set_context_freshness" => {
                 let sid = s("session_id");
@@ -396,7 +396,7 @@ impl Handle {
                     .and_then(|v| v.as_u64())
                     .map(|v| v.min(u8::MAX as u64) as u8);
                 self.call(move |core| core.set_context_freshness(&sid, on, keep_percent))?;
-                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "set_context_docs" => {
                 let sid = s("session_id");
@@ -410,7 +410,7 @@ impl Handle {
                         "缺少 docs：要一份字符串数组（空数组 = 不再跟踪）".to_string()
                     })?;
                 self.call(move |core| core.set_context_docs(&sid, docs))?;
-                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "edit_session" => {
                 // 动作信封的 session_id 不属于编辑体：先摘掉再按严格 DTO 反序列化。
@@ -421,7 +421,7 @@ impl Handle {
                 let edit: SessionEdit =
                     serde_json::from_value(body).map_err(|e| format!("编辑内容非法：{}", e))?;
                 self.edit(&s("session_id"), edit)?;
-                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "upload" => {
                 let data = s("data_base64");
@@ -438,7 +438,7 @@ impl Handle {
                     .and_then(|v| v.as_bool())
                     .unwrap_or(false);
                 let uploaded = self.upload(&s("session_id"), &s("name"), &bytes, overwrite)?;
-                Ok(Acted::Done(
+                Ok(CommandResult::Done(
                     serde_json::json!({ "ok": true, "uploaded": uploaded }),
                 ))
             }
@@ -447,7 +447,7 @@ impl Handle {
                 let sid = version_sid(args)?;
                 let agent = str_arg_opt(args, "agent");
                 let r = self.call(move |core| core.work_status(&sid, agent.as_deref()))?;
-                Ok(Acted::Done(serde_json::json!({
+                Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_status(&r), "status": r
                 })))
             }
@@ -456,7 +456,7 @@ impl Handle {
                 let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
                 let before = args.get("before").and_then(|v| v.as_u64());
                 let r = self.call(move |core| core.work_log(&sid, limit, before))?;
-                Ok(Acted::Done(serde_json::json!({
+                Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_log(&r), "log": r
                 })))
             }
@@ -477,7 +477,7 @@ impl Handle {
                     }
                 };
                 v["ok"] = serde_json::json!(true);
-                Ok(Acted::Done(v))
+                Ok(CommandResult::Done(v))
             }
             "work_diff" => {
                 let sid = version_sid(args)?;
@@ -493,7 +493,7 @@ impl Handle {
                     commit: args.get("commit").and_then(|v| v.as_u64()),
                 };
                 let r = self.call(move |core| core.work_diff(&sid, agent.as_deref(), &req))?;
-                Ok(Acted::Done(serde_json::json!({
+                Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_diff(&r), "diff": r
                 })))
             }
@@ -501,7 +501,7 @@ impl Handle {
                 let sid = version_sid(args)?;
                 let agent = str_arg_opt(args, "agent");
                 let r = self.call(move |core| core.work_pull(&sid, agent.as_deref()))?;
-                Ok(Acted::Done(serde_json::json!({
+                Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_pull(&r), "pull": r
                 })))
             }
@@ -509,7 +509,7 @@ impl Handle {
                 let sid = version_sid(args)?;
                 let paths = str_list(args, "paths")?;
                 let r = self.call(move |core| core.work_sync(&sid, &paths))?;
-                Ok(Acted::Done(serde_json::json!({
+                Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_sync(&r), "sync": r
                 })))
             }
@@ -518,7 +518,7 @@ impl Handle {
                 let agent = str_arg_opt(args, "agent");
                 let paths = str_list(args, "paths")?;
                 let r = self.call(move |core| core.work_restore(&sid, agent.as_deref(), &paths))?;
-                Ok(Acted::Done(serde_json::json!({
+                Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_restore(&r), "restore": r
                 })))
             }
@@ -526,31 +526,31 @@ impl Handle {
             "set_secret" => {
                 let owner = SecretOwner::Module(s("module"));
                 self.secrets.set(&owner, &s("name"), &s("value"))?;
-                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "clear_secret" => {
                 let owner = SecretOwner::Module(s("module"));
                 self.secrets.clear(&owner, &s("name"))?;
-                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
-            "secrets_status" => Ok(Acted::Done(
+            "secrets_status" => Ok(CommandResult::Done(
                 serde_json::json!({ "status": self.secrets.status() }),
             )),
             "init_secrets" => {
                 self.secrets.init_with_passphrase(&s("passphrase"))?;
-                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "unlock_secrets" => {
                 self.secrets.unlock(&s("passphrase"))?;
-                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "set_secret_recovery" => {
                 self.secrets.set_recovery(&s("passphrase"))?;
-                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "clear_secret_recovery" => {
                 self.secrets.clear_recovery()?;
-                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             // 模块配置表单：非秘密值落私有区 config.json；秘密值走隐秘字段通道（只写、不回显）。
             "set_module_config" => {
@@ -622,7 +622,7 @@ impl Handle {
                         self.secrets.set(&owner, &name, &value)?;
                     }
                 }
-                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "reset_module_config" => {
                 let module = s("module");
@@ -641,7 +641,7 @@ impl Handle {
                 for name in names {
                     self.secrets.clear(&owner, &name)?;
                 }
-                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             // 请求记录：只读、只给人看；不按会话过滤（记录本身就是全局的）。
             "prompt_history" => {
@@ -654,7 +654,7 @@ impl Handle {
                         .ok_or_else(|| format!("没有这条请求记录：{}", seq)),
                     None => Ok(serde_json::json!(core.llm.prompt_history())),
                 })?;
-                Ok(Acted::Done(out))
+                Ok(CommandResult::Done(out))
             }
             // 文件域 / 协作动词 / 核心操作这些动作由成员工具循环执行，不经分发器。
             // 登记处动作（供应商 / 密钥 / 模型 / agent / 设置）：产品级资源，只给人用。
@@ -674,9 +674,9 @@ impl Handle {
     }
 }
 
-impl ActionOps for Handle {
+impl CommandOps for Handle {
     /// 目录：只列**人的命令面**，并给出此刻可不可用（人经呈现层按它渲染，不写第二份清单）。
-    fn catalog(&self, caller: &Caller, _sid: Option<&str>) -> Result<Vec<ActionView>, String> {
+    fn list(&self, caller: &Caller, _sid: Option<&str>) -> Result<Vec<CommandView>, String> {
         let mut out = Vec::new();
         // 动作目录只为人渲染：角色拿到的是会话内的工具面，不是这张表。
         if !matches!(caller, Caller::User) {
@@ -687,14 +687,14 @@ impl ActionOps for Handle {
             if !crate::units::business::tools::api::is_human_action(id) {
                 continue;
             }
-            out.push(ActionView {
+            out.push(CommandView {
                 id: id.clone(),
                 desc: schema.desc.clone(),
                 params: schema
                     .params
                     .iter()
                     .flatten()
-                    .map(|(name, p)| ActionParamView::of(name, p))
+                    .map(|(name, p)| CommandParamView::of(name, p))
                     .collect(),
                 available: true,
                 reason: String::new(),
@@ -708,16 +708,16 @@ impl ActionOps for Handle {
             let missing = self.unavailable_modules();
             for m in &roster.modules {
                 for (tool, decl) in &m.manifest.tools {
-                    let mut params: Vec<ActionParamView> = match decl.schema() {
+                    let mut params: Vec<CommandParamView> = match decl.schema() {
                         Some(schema) => schema
                             .params
                             .iter()
                             .flatten()
-                            .map(|(name, p)| ActionParamView::of(name, p))
+                            .map(|(name, p)| CommandParamView::of(name, p))
                             .collect(),
                         None => Vec::new(),
                     };
-                    params.push(ActionParamView {
+                    params.push(CommandParamView {
                         name: "workspace".to_string(),
                         ty: "string".to_string(),
                         required: false,
@@ -732,7 +732,7 @@ impl ActionOps for Handle {
                         Some(caps) => (false, format!("缺运行能力：{}", caps.join("、"))),
                         None => (true, String::new()),
                     };
-                    out.push(ActionView {
+                    out.push(CommandView {
                         id: format!("module.{}.{}", m.manifest.id, tool),
                         desc: decl.desc.clone(),
                         params,
@@ -748,7 +748,7 @@ impl ActionOps for Handle {
                     continue;
                 }
                 for op in &view.operations {
-                    out.push(ActionView {
+                    out.push(CommandView {
                         id: format!("module.{}.{}.{}", view.module, view.name, op.name),
                         desc: op.description.clone(),
                         params: Vec::new(),
@@ -762,7 +762,7 @@ impl ActionOps for Handle {
     }
 
     /// 一次动作：只认人的命令面 → 参数按声明校验 → 按调用者身份授权 → 执行 → 审计。CLI 与 Web 共用这一份。
-    fn act(&self, call: ActionCall) -> Result<Acted, String> {
+    fn execute(&self, call: CommandCall) -> Result<CommandResult, String> {
         let id = call.id.clone();
         let caller = call.caller.clone();
         // 模块工具动作是**动态动作**（来自清单，不在静态表里）：授权与参数校验都在它自己的实现里。

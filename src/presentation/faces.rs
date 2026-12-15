@@ -5,7 +5,7 @@
 
 use crate::units::business::catalog::modules::api::ModulesOps;
 use crate::units::business::catalog::registry::api::RegistryOps;
-use crate::units::business::runtime::api::{ActionOps, Handle, LogOps, RuntimeOps};
+use crate::units::business::runtime::api::{CommandOps, Handle, LogOps, RuntimeOps};
 use crate::units::business::turn::turn::api::EventFeed;
 use crate::units::business::turn::turn::api::TurnOps;
 use crate::units::business::turn_state::api::HistoryOps;
@@ -29,7 +29,7 @@ pub struct Faces {
     /// 目的：事件台的**只读**面：呈现层订阅事实，但写面（`Events`）不出本层。
     pub events: Arc<dyn EventFeed>,
     /// 目的：动作面：目录 + 分发（CLI 与 Web 共用同一份声明与同一处授权）。
-    pub actions: Arc<dyn ActionOps + Send + Sync>,
+    pub commands: Arc<dyn CommandOps + Send + Sync>,
     /// 目的：内置工具声明表（宿主 `solomni tool` 的目录/参数与执行共用）。
     pub book: crate::units::business::tools::api::ToolBook,
     /// 目的：宿主工具门：人直接跑内置工具；与 agent 的内置执行面共用实现。
@@ -63,7 +63,7 @@ impl Faces {
             history: Arc::new(h.clone()),
             modules: Arc::new(h.clone()),
             events: h.events(),
-            actions: Arc::new(h.clone()),
+            commands: Arc::new(h.clone()),
             book: h.book(),
             host_tools: Arc::new(h.clone()),
             log: Arc::new(h.clone()),

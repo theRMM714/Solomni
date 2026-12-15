@@ -40,7 +40,7 @@ const ok = (cond, label, extra) => {
 const flat = (s) => String(s).toLowerCase().replace(/\s+/g, "");
 
 /** 一次能力面调用：不设客户端超时（模型一轮可能跑几分钟），等它自己返回。 */
-const actUrl = (id) => "/api/actions/" + id;
+const actUrl = (id) => "/api/commands/" + id;
 function api(method, path, body) {
   return new Promise((resolve, reject) => {
     const payload = body === undefined ? null : Buffer.from(JSON.stringify(body), "utf8");

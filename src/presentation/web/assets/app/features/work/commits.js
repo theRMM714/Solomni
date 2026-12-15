@@ -7,7 +7,7 @@ import { workCopy } from './copy.js';
 
 let doc, api, ui, app;
 let btn;
-const actionUrl = (...a) => app.actionUrl(...a);
+const commandUrl = (...a) => app.commandUrl(...a);
 const loadWork = (...a) => app.loadWork(...a);
 const popoverNote = (...a) => app.popoverNote(...a);
 const popoverRow = (...a) => app.popoverRow(...a);
@@ -36,7 +36,7 @@ function openWorkHistory(s, selected) {
       detail.innerHTML = '<div class="work-empty">读取中…</div>';
       let d;
       try {
-        d = (await api('POST', actionUrl('work_show'), { session_id: s.sid, commit: id })).commit;
+        d = (await api('POST', commandUrl('work_show'), { session_id: s.sid, commit: id })).commit;
       } catch (e) {
         detail.innerHTML = '';
         detail.appendChild(popoverNote('读取失败：' + e.message, 'err'));
@@ -117,7 +117,7 @@ function openWorkHistory(s, selected) {
       try {
         const body = { session_id: s.sid, limit: 50 };
         if (before) body.before = before;
-        const r = (await api('POST', actionUrl('work_log'), body)).log;
+        const r = (await api('POST', commandUrl('work_log'), body)).log;
         page = r;
         s.work = r;
         s.workAt = Date.now();
@@ -150,7 +150,7 @@ async function previewCommitFile(holder, s, commit, path) {
   box.appendChild(popoverNote('读取 ' + path + ' …'));
   holder.appendChild(box);
   try {
-    const r = (await api('POST', actionUrl('work_show'), { session_id: s.sid, commit, path })).file;
+    const r = (await api('POST', commandUrl('work_show'), { session_id: s.sid, commit, path })).file;
     box.innerHTML = '';
     box.appendChild(popoverRow('文件', r.path));
     box.appendChild(popoverRow('大小 / 类型', r.size + ' B · ' + (r.media_type || '未知')));

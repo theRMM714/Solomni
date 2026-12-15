@@ -12,7 +12,7 @@ impl Handle {
         &self,
         id: &str,
         args: &serde_json::Value,
-    ) -> Result<Acted, String> {
+    ) -> Result<CommandResult, String> {
         let s = |k: &str| {
             args.get(k)
                 .and_then(|v| v.as_str())
@@ -22,15 +22,15 @@ impl Handle {
         match id {
             "upsert_provider" => {
                 self.upsert_provider(&s("id"), &s("base_url"), &s("api_key"))?;
-                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "remove_provider" => {
                 let ok = self.remove_provider(&s("id"))?;
-                Ok(Acted::Done(serde_json::json!({ "ok": ok })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": ok })))
             }
             "discover_models" => {
                 let models = self.discover_models(&s("id"))?;
-                Ok(Acted::Done(
+                Ok(CommandResult::Done(
                     serde_json::json!({ "ok": true, "models": models }),
                 ))
             }
@@ -73,23 +73,23 @@ impl Handle {
                     thinking,
                 };
                 self.upsert_model(draft)?;
-                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "remove_model" => {
                 let ok = self.remove_model(&s("id"))?;
-                Ok(Acted::Done(serde_json::json!({ "ok": ok })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": ok })))
             }
             "set_core_model" => {
                 let ok = self.set_core_model(&s("id"))?;
-                Ok(Acted::Done(serde_json::json!({ "ok": ok })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": ok })))
             }
             "probe_model_tools" => {
                 let outcome = self.probe_model_tools(&s("id"))?;
-                Ok(Acted::Done(self.probe_json(&s("id"), &outcome)))
+                Ok(CommandResult::Done(self.probe_json(&s("id"), &outcome)))
             }
             "probe_request_shape" => {
                 let report = self.probe_request_shape(&s("id"))?;
-                Ok(Acted::Done(
+                Ok(CommandResult::Done(
                     serde_json::json!({ "ok": true, "shapes": report.shapes }),
                 ))
             }
@@ -104,17 +104,17 @@ impl Handle {
                     })
                     .unwrap_or_default();
                 self.upsert_agent(&s("name"), &modules, &s("model"), &s("note"), &s("chara"))?;
-                Ok(Acted::Done(serde_json::json!({ "ok": true })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "remove_agent" => {
                 let ok = self.remove_agent(&s("name"))?;
-                Ok(Acted::Done(serde_json::json!({ "ok": ok })))
+                Ok(CommandResult::Done(serde_json::json!({ "ok": ok })))
             }
             "set_settings" => {
                 // 机器级围栏授权在核心线程里随设置一起切换：开授权后台预授，关授权丢在世会话；
                 // 两者都不需要整体重启（restart 恒为 false，保留字段给既有前端）。
                 self.apply_settings(args)?;
-                Ok(Acted::Done(
+                Ok(CommandResult::Done(
                     serde_json::json!({ "ok": true, "restart": false }),
                 ))
             }

@@ -381,7 +381,7 @@ pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool, usage: &str
             }
             act_and_print(
                 faces,
-                ActionCall {
+                CommandCall {
                     id: "upsert_provider".to_string(),
                     args: payload,
                     caller: Caller::User,
@@ -397,7 +397,7 @@ pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool, usage: &str
             };
             act_and_print(
                 faces,
-                ActionCall {
+                CommandCall {
                     id: "remove_provider".to_string(),
                     args: json!({ "id": id }),
                     caller: Caller::User,
@@ -413,7 +413,7 @@ pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool, usage: &str
             };
             act_and_print(
                 faces,
-                ActionCall {
+                CommandCall {
                     id: "discover_models".to_string(),
                     args: json!({ "id": id }),
                     caller: Caller::User,
@@ -481,7 +481,7 @@ pub(super) fn model_flow(faces: &Faces, args: &Value, json: bool, usage: &str) -
             }
             act_and_print(
                 faces,
-                ActionCall {
+                CommandCall {
                     id: "upsert_model".to_string(),
                     args: payload,
                     caller: Caller::User,
@@ -497,7 +497,7 @@ pub(super) fn model_flow(faces: &Faces, args: &Value, json: bool, usage: &str) -
             };
             act_and_print(
                 faces,
-                ActionCall {
+                CommandCall {
                     id: "remove_model".to_string(),
                     args: json!({ "id": id }),
                     caller: Caller::User,
@@ -532,7 +532,7 @@ pub(super) fn core_flow(faces: &Faces, args: &Value, json: bool) -> i32 {
     };
     act_and_print(
         faces,
-        ActionCall {
+        CommandCall {
             id: "set_core_model".to_string(),
             args: json!({ "id": model }),
             caller: Caller::User,

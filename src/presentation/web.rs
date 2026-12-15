@@ -6,7 +6,7 @@
 use crate::kernel::api::net::{self, Answer, Call};
 use crate::presentation::faces::Faces;
 use crate::units::business::catalog::secrets::api::SecretOwner;
-use crate::units::business::runtime::api::{Acted, ActionCall, Caller};
+use crate::units::business::runtime::api::{Caller, CommandCall, CommandResult};
 use crate::units::business::transcript::api::SessionEvent;
 use crate::units::business::turn::turn::api::Output;
 use crate::units::business::versions::api::MAX_ASSET_BYTES;
@@ -272,7 +272,7 @@ pub(crate) fn route(
             Ok(v) => ok_json(v),
             Err(e) => complaint(400, e),
         },
-        "actions" => {
+        "commands" => {
             let sid = url
                 .split('?')
                 .nth(1)
@@ -281,13 +281,13 @@ pub(crate) fn route(
                 .find_map(|kv| kv.strip_prefix("sid="))
                 .map(routes::url_decode)
                 .filter(|s| !s.is_empty());
-            match faces.actions.catalog(&Caller::User, sid.as_deref()) {
-                Ok(list) => ok_json(json!({ "actions": list })),
+            match faces.commands.list(&Caller::User, sid.as_deref()) {
+                Ok(list) => ok_json(json!({ "commands": list })),
                 Err(e) => complaint(400, e),
             }
         }
         // 分发：一次动作 = 人的命令面 + 参数按声明校验 + 身份授权 + 执行 + 审计（各只有一处）。
-        "action" => {
+        "command" => {
             let req = match parse_body(body) {
                 Ok(v) => v,
                 Err(e) => return complaint(400, e),
@@ -297,19 +297,19 @@ pub(crate) fn route(
                 Ok(s) if s.streaming => Output::Stream,
                 _ => Output::Final,
             };
-            let call = ActionCall {
+            let call = CommandCall {
                 id: id.clone(),
                 args: req,
                 caller: Caller::User,
                 out,
             };
-            match faces.actions.act(call) {
+            match faces.commands.execute(call) {
                 // 生成类只回**事件台头部序号**：事实由长轮询按 since 订阅。
-                Ok(Acted::Advanced(adv)) => ok_json(json!({ "head": adv.head })),
+                Ok(CommandResult::Advanced(adv)) => ok_json(json!({ "head": adv.head })),
                 // 回档 / 改需求返回完整重放（前端整体重建）。
-                Ok(Acted::Replayed(events)) => ok_json(json!({ "events": events })),
+                Ok(CommandResult::Replayed(events)) => ok_json(json!({ "events": events })),
                 // 其余给一份结构化结果（{ok:true} / {sid,agents} …）。
-                Ok(Acted::Done(v)) => {
+                Ok(CommandResult::Done(v)) => {
                     // 设置保存后把最新的 storage 策略推给存储面（不重启；下次构建/回收生效）。
                     if id == "set_settings"
                         && let Ok(s) = faces.registry.settings()

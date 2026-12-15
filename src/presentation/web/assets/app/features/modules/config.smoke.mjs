@@ -119,7 +119,7 @@ const api = async (method, url, body) => {
   if (method === "GET") return JSON.parse(JSON.stringify(data));
   return { ok: true };
 };
-const app = { actionUrl: (id) => "/api/actions/" + id };
+const app = { commandUrl: (id) => "/api/commands/" + id };
 const modal = {};
 const ui = stubUi(modal);
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -157,7 +157,7 @@ tokenInput.value = "new-token";
 const getsBefore = calls.filter((c) => c.method === "GET").length;
 save.onclick();
 await tick();
-const saved = calls.find((c) => c.method === "POST" && c.url === "/api/actions/set_module_config");
+const saved = calls.find((c) => c.method === "POST" && c.url === "/api/commands/set_module_config");
 check(!!saved, "保存走 set_module_config");
 check(saved && saved.body.values.provider === "brave", "非秘密值进 values", JSON.stringify(saved && saved.body));
 check(saved && saved.body.secrets.token === "new-token", "秘密值进 secrets");
@@ -168,10 +168,10 @@ check(byText(foot, "已保存") !== undefined, "保存成功在弹层内提示")
 
 reset.onclick();
 check(reset.textContent.includes("确认重置"), "重置第一次只要求确认");
-check(!calls.some((c) => c.method === "POST" && c.url === "/api/actions/reset_module_config"), "重置第一次不发请求");
+check(!calls.some((c) => c.method === "POST" && c.url === "/api/commands/reset_module_config"), "重置第一次不发请求");
 reset.onclick();
 await tick();
-check(calls.some((c) => c.method === "POST" && c.url === "/api/actions/reset_module_config"), "重置二次点击才发请求");
+check(calls.some((c) => c.method === "POST" && c.url === "/api/commands/reset_module_config"), "重置二次点击才发请求");
 check(byText(foot, "已重置") !== undefined, "重置成功在弹层内提示");
 
 const callsBeforeClose = calls.length;

@@ -13,7 +13,7 @@ import { getLayout, setLayout } from '../../core/layout.js';
 let g, doc, state, api, ui, app;
 let fold, h, icon;
 const absorb = (...a) => app.absorb(...a);
-const actionUrl = (...a) => app.actionUrl(...a);
+const commandUrl = (...a) => app.commandUrl(...a);
 const absorbEvents = (...a) => app.absorbEvents(...a);
 const eventError = (...a) => app.eventError(...a);
 const openConfig = (...a) => app.openConfig(...a);
@@ -142,7 +142,7 @@ export function workspaceMenu(ws) {
 /// 在文件夹显示：fire-and-forget 拉起宿主文件管理器；外部根失联时后端如实报错，这里原文呈现。
 async function revealWorkspace(ws) {
   try {
-    await api('POST', actionUrl('reveal_workspace_root'), { workspace: ws.id });
+    await api('POST', commandUrl('reveal_workspace_root'), { workspace: ws.id });
   } catch (err) { ui.notice('操作失败', err.message, 'err'); }
 }
 
@@ -154,7 +154,7 @@ async function renameWorkspace(ws) {
   if (next === null || !next.trim()) return;
   const name = next.trim();
   try {
-    await api('POST', actionUrl('rename_workspace'), { workspace: ws.id, name });
+    await api('POST', commandUrl('rename_workspace'), { workspace: ws.id, name });
     await refreshState();
     renderAll();
     ui.toast('ok', '已重命名工作区：' + name);
@@ -171,14 +171,14 @@ async function rebindWorkspace(ws) {
   if (next === null || !next.trim()) return;
   const root = next.trim();
   try {
-    await api('POST', actionUrl('rebind_workspace_root'), { workspace: ws.id, root });
+    await api('POST', commandUrl('rebind_workspace_root'), { workspace: ws.id, root });
   } catch (err) {
     if (!String(err.message).includes('落点身份不同')) { ui.notice('操作失败', err.message, 'err'); return; }
     const ok = await ui.confirmBox('换绑到另一个目录',
       err.message + '\n确认把工作区「' + ws.name + '」的共享区换绑到这个新目录？', '确认换绑', true);
     if (!ok) return;
     try {
-      await api('POST', actionUrl('rebind_workspace_root'), { workspace: ws.id, root, confirm: true });
+      await api('POST', commandUrl('rebind_workspace_root'), { workspace: ws.id, root, confirm: true });
     } catch (err2) { ui.notice('操作失败', err2.message, 'err'); return; }
   }
   await refreshState();
@@ -200,7 +200,7 @@ async function deleteWorkspace(ws) {
   else lines.push('共享区在产品内：这个工作区的目录会连同记录一起回收。');
   if (!(await ui.confirmBox('删除工作区', lines.join('\n'), '删除工作区'))) return;
   try {
-    const r = await api('POST', actionUrl('delete_workspace'), { workspace: ws.id });
+    const r = await api('POST', commandUrl('delete_workspace'), { workspace: ws.id });
     for (const row of rows) {
       state.sessions.delete(row.name);
       state.views.delete(row.name);
@@ -550,7 +550,7 @@ async function stopHistory(name) {
   );
   if (!ok) return;
   try {
-    await api('POST', actionUrl('control_session'), { session_id: name, action: 'stop' });
+    await api('POST', commandUrl('control_session'), { session_id: name, action: 'stop' });
     await refreshState();
     renderAll();
     ui.toast('ok', '已停止会话：' + name);

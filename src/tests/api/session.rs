@@ -8,7 +8,7 @@ use super::super::doubles::{decl, model_draft, module_of, module_with_runtimes};
 use super::super::{ops_with, single_work, slow_ops};
 use super::support::spawn;
 use crate::presentation::faces::Faces;
-use crate::units::business::runtime::api::{Acted, ActionCall, Caller};
+use crate::units::business::runtime::api::{Caller, CommandCall, CommandResult};
 use crate::units::business::session_model::api::SINGLE;
 use crate::units::business::turn::turn::api::Output;
 use crate::units::business::work::api::{ConfigAgent, SessionEdit, WorkSpec};
@@ -236,8 +236,8 @@ fn set_settings_action_accepts_max_guests() {
         .set_settings(st)
         .expect("准备 Windows 合法的沙箱策略");
     faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "set_settings".to_string(),
             args: serde_json::json!({ "max_guests": 5 }),
             caller: Caller::User,
@@ -257,8 +257,8 @@ fn set_settings_action_accepts_storage() {
         .set_settings(st)
         .expect("准备 Windows 合法的沙箱策略");
     faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "set_settings".to_string(),
             args: serde_json::json!({ "storage": {
                 "periodic_gc": false,
@@ -293,8 +293,8 @@ fn set_settings_action_accepts_limits() {
         .set_settings(st)
         .expect("准备 Windows 合法的沙箱策略");
     faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "set_settings".to_string(),
             args: serde_json::json!({ "limits": {
                 "outbound": 12,
@@ -315,8 +315,8 @@ fn set_settings_action_accepts_limits() {
     assert_eq!(got.loopback, 24);
 
     let err = faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "set_settings".to_string(),
             args: serde_json::json!({ "limits": { "outbound": 2, "outbound_background": 3 } }),
             caller: Caller::User,
@@ -336,8 +336,8 @@ fn set_settings_action_accepts_compact_options() {
         .set_settings(st)
         .expect("准备 Windows 合法的沙箱策略");
     faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "set_settings".to_string(),
             args: serde_json::json!({ "compact_keep_percent": 20, "compact_model": "m" }),
             caller: Caller::User,
@@ -349,8 +349,8 @@ fn set_settings_action_accepts_compact_options() {
     assert_eq!(got.compact_model, "m");
 
     let err = faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "set_settings".to_string(),
             args: serde_json::json!({ "compact_model": "nope" }),
             caller: Caller::User,
@@ -373,8 +373,8 @@ fn set_settings_action_rejects_prompt_history_overflow() {
 
     // 300 若按 `as u8` 截断会变成 44，绕过校验；必须按超界拒绝。
     let err = faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "set_settings".to_string(),
             args: serde_json::json!({ "prompt_history": 300 }),
             caller: Caller::User,
@@ -389,8 +389,8 @@ fn set_settings_action_rejects_prompt_history_overflow() {
     );
 
     faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "set_settings".to_string(),
             args: serde_json::json!({ "prompt_history": 3 }),
             caller: Caller::User,
@@ -411,8 +411,8 @@ fn set_settings_action_accepts_external_tool_registrations() {
         .expect("准备 Windows 合法的沙箱策略");
     // 设置页保存时三个登记值一起提交；动作声明漏一个就整次保存被拒，界面只看到"没保存"。
     faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "set_settings".to_string(),
             args: serde_json::json!({
                 "qemu_path": " C:/tools/qemu.exe ",
@@ -433,8 +433,8 @@ fn set_settings_action_accepts_external_tool_registrations() {
 fn create_session_and_config_carry_chara_as_a_snapshot() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     let done = faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "create_session".to_string(),
             args: serde_json::json!({
                 "name": "w-chara",
@@ -451,7 +451,7 @@ fn create_session_and_config_carry_chara_as_a_snapshot() {
             out: Output::Final,
         })
         .expect("建会话");
-    let Acted::Done(v) = done else {
+    let CommandResult::Done(v) = done else {
         panic!("建会话应同步完成");
     };
     let sid = v["sid"].as_str().expect("sid").to_string();
@@ -485,15 +485,15 @@ fn create_session_and_config_carry_chara_as_a_snapshot() {
 fn create_workspace_action_lands_one_place_and_sessions_join_it() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     let done = faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "create_workspace".to_string(),
             args: serde_json::json!({ "name": "ws-one" }),
             caller: Caller::User,
             out: Output::Final,
         })
         .expect("建工作区");
-    let Acted::Done(v) = done else {
+    let CommandResult::Done(v) = done else {
         panic!("建工作区应同步完成");
     };
     assert_eq!(v["id"], "ws-one");
@@ -505,8 +505,8 @@ fn create_workspace_action_lands_one_place_and_sessions_join_it() {
     );
     // 会话只加入已有的工作区：给 workspace 就不再按会话名开一个。
     let done = faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "create_session".to_string(),
             args: serde_json::json!({
                 "name": "s-one",
@@ -519,7 +519,7 @@ fn create_workspace_action_lands_one_place_and_sessions_join_it() {
             out: Output::Final,
         })
         .expect("在建好的工作区里开会话");
-    let Acted::Done(v) = done else {
+    let CommandResult::Done(v) = done else {
         panic!("建会话应同步完成");
     };
     let sid = v["sid"].as_str().expect("sid").to_string();
@@ -530,8 +530,8 @@ fn create_workspace_action_lands_one_place_and_sessions_join_it() {
     assert_eq!(ws[0].trees, vec!["s-one".to_string()], "会话名就是树名");
     // 没有这个工作区：如实报错，不偷偷新建一个。
     let err = faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "create_session".to_string(),
             args: serde_json::json!({
                 "name": "s-two",
@@ -574,8 +574,8 @@ fn quick_start_with_root_names_workspace_after_directory_and_reuses_it() {
     let mut ids = Vec::new();
     for name in ["会话甲", "会话乙"] {
         let done = faces
-            .actions
-            .act(ActionCall {
+            .commands
+            .execute(CommandCall {
                 id: "create_session".to_string(),
                 args: serde_json::json!({
                     "name": name,
@@ -590,7 +590,7 @@ fn quick_start_with_root_names_workspace_after_directory_and_reuses_it() {
                 out: Output::Final,
             })
             .expect("快速开始建会话");
-        let Acted::Done(v) = done else {
+        let CommandResult::Done(v) = done else {
             panic!("建会话应同步完成");
         };
         let sid = v["sid"].as_str().expect("sid").to_string();
@@ -629,7 +629,7 @@ fn rename_and_rebind_workspace_actions_keep_session_bindings() {
     let _h = crate::units::business::runtime::api::Handle::spawn(core).expect("起核心线程");
     let faces = crate::presentation::faces::Faces::from_handle(&_h);
     let act = |id: &str, args: serde_json::Value| {
-        faces.actions.act(ActionCall {
+        faces.commands.execute(CommandCall {
             id: id.to_string(),
             args,
             caller: Caller::User,
@@ -649,7 +649,7 @@ fn rename_and_rebind_workspace_actions_keep_session_bindings() {
         }),
     )
     .expect("快速开始建会话");
-    let Acted::Done(v) = done else {
+    let CommandResult::Done(v) = done else {
         panic!("建会话应同步完成");
     };
     let sid = v["sid"].as_str().expect("sid").to_string();
@@ -661,7 +661,7 @@ fn rename_and_rebind_workspace_actions_keep_session_bindings() {
         serde_json::json!({"workspace": wid, "name": "新名字"}),
     )
     .expect("改名");
-    let Acted::Done(view) = renamed else {
+    let CommandResult::Done(view) = renamed else {
         panic!("改名应同步完成");
     };
     assert_eq!(view["id"].as_str(), Some(wid.as_str()), "id 不动");
@@ -676,7 +676,7 @@ fn rename_and_rebind_workspace_actions_keep_session_bindings() {
         serde_json::json!({"workspace": wid, "root": new.to_string_lossy()}),
     )
     .expect("无缝换根");
-    let Acted::Done(view) = rebound else {
+    let CommandResult::Done(view) = rebound else {
         panic!("换根应同步完成");
     };
     assert!(
@@ -725,8 +725,8 @@ fn rename_and_rebind_workspace_actions_keep_session_bindings() {
 fn delete_workspace_takes_its_trees_and_sessions_with_it() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "create_workspace".to_string(),
             args: serde_json::json!({ "name": "ws-del" }),
             caller: Caller::User,
@@ -735,8 +735,8 @@ fn delete_workspace_takes_its_trees_and_sessions_with_it() {
         .expect("建工作区");
     for name in ["t-one", "t-two"] {
         faces
-            .actions
-            .act(ActionCall {
+            .commands
+            .execute(CommandCall {
                 id: "create_session".to_string(),
                 args: serde_json::json!({
                     "name": name,
@@ -752,15 +752,15 @@ fn delete_workspace_takes_its_trees_and_sessions_with_it() {
     }
     assert_eq!(faces.work.workspaces().expect("列工作区").len(), 1);
     let done = faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "delete_workspace".to_string(),
             args: serde_json::json!({ "workspace": "ws-del" }),
             caller: Caller::User,
             out: Output::Final,
         })
         .expect("删工作区");
-    let Acted::Done(v) = done else {
+    let CommandResult::Done(v) = done else {
         panic!("删工作区应同步完成");
     };
     assert_eq!(v["workspace"], "ws-del");
@@ -775,8 +775,8 @@ fn delete_workspace_takes_its_trees_and_sessions_with_it() {
     );
     // 原地再用这个名字开会话：工作区不存在了，如实报错而不是偷偷新建。
     let err = faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "create_session".to_string(),
             args: serde_json::json!({
                 "name": "t-three",
@@ -797,8 +797,8 @@ fn delete_workspace_takes_its_trees_and_sessions_with_it() {
 fn deleting_the_last_session_keeps_the_workspace() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "create_workspace".to_string(),
             args: serde_json::json!({ "name": "ws-keep" }),
             caller: Caller::User,
@@ -806,8 +806,8 @@ fn deleting_the_last_session_keeps_the_workspace() {
         })
         .expect("建工作区");
     faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "create_session".to_string(),
             args: serde_json::json!({
                 "name": "only-one",
@@ -830,8 +830,8 @@ fn deleting_the_last_session_keeps_the_workspace() {
 
     // 只有显式删工作区才回收记录与目录。
     faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "delete_workspace".to_string(),
             args: serde_json::json!({ "workspace": "ws-keep" }),
             caller: Caller::User,
@@ -852,8 +852,8 @@ fn binding_an_external_root_needs_a_trust_confirmation() {
     let root = "unregistered-external-root";
 
     let err = faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "create_workspace".to_string(),
             args: serde_json::json!({
                 "name": "ws-trust",
@@ -866,8 +866,8 @@ fn binding_an_external_root_needs_a_trust_confirmation() {
     assert!(err.contains("显式确认"), "{err}");
 
     let err = faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "create_session".to_string(),
             args: serde_json::json!({
                 "name": "s-trust",
@@ -960,8 +960,8 @@ fn set_permission_profile_action_switches_the_session_profile() {
         .expect("建会话");
     let sid = opened.sid;
     faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "set_permission_profile".to_string(),
             args: serde_json::json!({ "session_id": sid, "profile": "online" }),
             caller: Caller::User,
@@ -974,8 +974,8 @@ fn set_permission_profile_action_switches_the_session_profile() {
     );
     assert!(
         faces
-            .actions
-            .act(ActionCall {
+            .commands
+            .execute(CommandCall {
                 id: "set_permission_profile".to_string(),
                 args: serde_json::json!({ "session_id": sid, "profile": "nope" }),
                 caller: Caller::User,
@@ -1002,7 +1002,7 @@ fn set_permission_profile_requires_a_policy_that_can_reach_the_network() {
     let (opened, _) = faces.work.create_work(spec).expect("建会话");
     let sid = opened.sid;
     let switch = |profile: &str| {
-        faces.actions.act(ActionCall {
+        faces.commands.execute(CommandCall {
             id: "set_permission_profile".to_string(),
             args: serde_json::json!({ "session_id": sid, "profile": profile }),
             caller: Caller::User,
@@ -1044,8 +1044,8 @@ fn set_thinking_action_switches_the_work_level_and_rejects_unmapped_levels() {
         .expect("建会话");
     let sid = opened.sid;
     faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "set_thinking".to_string(),
             args: serde_json::json!({ "session_id": sid, "level": "high" }),
             caller: Caller::User,
@@ -1070,8 +1070,8 @@ fn set_thinking_action_switches_the_work_level_and_rejects_unmapped_levels() {
     assert_eq!(cfg.thinking.label, "high", "有会话选择时显示标签");
     // 没登记的档：拒绝并列出缺映射的模型（不静默降级）
     let err = faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "set_thinking".to_string(),
             args: serde_json::json!({ "session_id": sid, "level": "max" }),
             caller: Caller::User,
@@ -1081,8 +1081,8 @@ fn set_thinking_action_switches_the_work_level_and_rejects_unmapped_levels() {
     assert!(err.contains("模型 m") || err.contains("m"), "{}", err);
     // 空串 = 随模型默认
     faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "set_thinking".to_string(),
             args: serde_json::json!({ "session_id": sid, "level": "" }),
             caller: Caller::User,
@@ -1127,7 +1127,7 @@ fn set_context_freshness_action_flips_the_work_switch_and_reports_it() {
         if let Some(keep) = keep {
             args["keep_percent"] = serde_json::json!(keep);
         }
-        faces.actions.act(ActionCall {
+        faces.commands.execute(CommandCall {
             id: "set_context_freshness".to_string(),
             args,
             caller: Caller::User,
@@ -1234,8 +1234,8 @@ fn explain_tools_reports_the_face_the_session_would_hand_out() {
         .create_work(single_work("w-explain", &["a"]))
         .expect("建会话");
     let v = match faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "explain_tools".to_string(),
             args: serde_json::json!({ "session_id": opened.sid }),
             caller: Caller::User,
@@ -1243,7 +1243,7 @@ fn explain_tools_reports_the_face_the_session_would_hand_out() {
         })
         .expect("解释工具面")
     {
-        Acted::Done(v) => v,
+        CommandResult::Done(v) => v,
         other => panic!("解释要给结构化报告，不是 {:?}", other),
     };
     let face: Vec<&str> = v["face"]
@@ -1288,8 +1288,8 @@ fn context_docs_resolve_into_root_meta_at_creation() {
     // 登记处默认只认 CLAUDE.md：走生产那条设置动作（部分更新）。
     let set = |docs: serde_json::Value| {
         faces
-            .actions
-            .act(ActionCall {
+            .commands
+            .execute(CommandCall {
                 id: "set_settings".to_string(),
                 args: serde_json::json!({ "context_docs": docs }),
                 caller: Caller::User,
@@ -1358,7 +1358,7 @@ fn set_context_docs_action_replaces_the_list_wholesale() {
         .expect("建会话");
     let sid = opened.sid;
     let act = |docs: serde_json::Value| {
-        faces.actions.act(ActionCall {
+        faces.commands.execute(CommandCall {
             id: "set_context_docs".to_string(),
             args: serde_json::json!({ "session_id": sid, "docs": docs }),
             caller: Caller::User,
@@ -1406,8 +1406,8 @@ fn set_context_docs_action_replaces_the_list_wholesale() {
     assert!(stored().is_empty(), "拒绝后落盘事实保持现值");
 
     faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "set_context_docs".to_string(),
             args: serde_json::json!({ "session_id": sid }),
             caller: Caller::User,
@@ -1457,8 +1457,8 @@ fn generation_completion_records_a_message_anchor() {
         );
     }
     let detail = match faces
-        .actions
-        .act(crate::units::business::runtime::api::ActionCall {
+        .commands
+        .execute(crate::units::business::runtime::api::CommandCall {
             id: "work_show".to_string(),
             args: serde_json::json!({ "session_id": sid, "commit": anchor }),
             caller: crate::units::business::runtime::api::Caller::User,
@@ -1466,7 +1466,7 @@ fn generation_completion_records_a_message_anchor() {
         })
         .expect("锚点提交")
     {
-        crate::units::business::runtime::api::Acted::Done(v) => v,
+        crate::units::business::runtime::api::CommandResult::Done(v) => v,
         _ => panic!("work_show 应回 Done"),
     };
     assert_eq!(detail["commit"]["message"].as_str(), Some("消息锚点"));
@@ -1506,8 +1506,8 @@ fn fork_session_copies_message_prefix_and_creates_new_session() {
             .collect()
     };
     let done = faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "fork_session".to_string(),
             args: serde_json::json!({
                 "session_id": sid,
@@ -1518,7 +1518,7 @@ fn fork_session_copies_message_prefix_and_creates_new_session() {
             out: Output::Final,
         })
         .expect("fork");
-    let Acted::Done(view) = done else {
+    let CommandResult::Done(view) = done else {
         panic!("fork_session 应同步返回新会话");
     };
     let new_sid = view
@@ -1583,8 +1583,8 @@ fn fork_session_without_worktree_copies_only_message_prefix() {
     };
     let line = *source_ids.last().expect("应有转录行");
     let done = faces
-        .actions
-        .act(ActionCall {
+        .commands
+        .execute(CommandCall {
             id: "fork_session".to_string(),
             args: serde_json::json!({
                 "session_id": sid,
@@ -1595,7 +1595,7 @@ fn fork_session_without_worktree_copies_only_message_prefix() {
             out: Output::Final,
         })
         .expect("fork");
-    let Acted::Done(view) = done else {
+    let CommandResult::Done(view) = done else {
         panic!("fork_session 应同步返回新会话");
     };
     let new_sid = view

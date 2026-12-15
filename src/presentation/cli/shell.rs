@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::units::business::catalog::modules::api::{Module, Roster, ToolDecl};
-use crate::units::business::runtime::api::{ActionCall, Caller};
+use crate::units::business::runtime::api::{Caller, CommandCall};
 use crate::units::business::system::api::System;
 use crate::units::business::tools::api::{
     Executor, Op, Phase, Runtime, ToolSchema, arg_fault_text, parse_op, usage_named,
@@ -546,7 +546,7 @@ fn run_module(
     }
     Outcome::Done(act_and_print(
         faces,
-        ActionCall {
+        CommandCall {
             id: op.id.clone(),
             args,
             caller: Caller::User,

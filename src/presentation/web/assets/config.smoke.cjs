@@ -233,11 +233,11 @@ const sandbox = {
       });
     }
     // 先建工作区、再在工作区里开会话：新入口的提交体由本文件末尾的回归盯着。
-    if (url === "/api/actions/create_workspace") {
+    if (url === "/api/commands/create_workspace") {
       return jsonRes({ id: "ws-new", name: "ws-new", root: null, created_at: 3, trees: [] });
     }
     // 建会话（虚拟机会慢）：故意拖一会儿，好在请求在飞的时候验"按钮在转圈"。
-    if (url === "/api/actions/create_session") {
+    if (url === "/api/commands/create_session") {
       await new Promise((r) => setTimeout(r, 60));
       return jsonRes({ sid: "new-1", agents: ["research"] });
     }
@@ -275,8 +275,8 @@ const sandbox = {
     if (/\/files$/.test(url)) return jsonRes({ work: [], agents: [], roots: { work: "/session/w/work", agents: [] } });
     if (/\/api\/sessions\/w\/config$/.test(url)) return jsonRes({ config: CFG });
     if (/\/api\/sessions\/raw\/config$/.test(url)) return jsonRes({ config: RAW });
-    if (url === "/api/actions/set_context_docs") return jsonRes({ ok: true });
-    if (url === "/api/actions/edit_session") {
+    if (url === "/api/commands/set_context_docs") return jsonRes({ ok: true });
+    if (url === "/api/commands/edit_session") {
       let sid = "";
       try { sid = String((JSON.parse(opts.body || "{}") || {}).session_id || ""); } catch (e) { sid = ""; }
       if (sid === "raw") return jsonRes({ ok: true });

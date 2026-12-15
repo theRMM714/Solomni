@@ -21,7 +21,7 @@
 
 ## 入站契约与状态归属
 
-- 入站面：`api::RuntimeOps`（启用 / 改需求 / 中断 / 停止）、`work::api::WorkOps`（工作用例与核心推荐）、`turn::api::TurnOps`（回合推进）、`api::ActionOps`（动作目录与分发）、`api::LogOps`（埋点门面）；`api::Handle` 是自持线程 + 命令队列 + 事件台的手柄，由 `src/presentation/faces.rs` 拆面后交给呈现层。
+- 入站面：`api::RuntimeOps`（启用 / 改需求 / 中断 / 停止）、`work::api::WorkOps`（工作用例与核心推荐）、`turn::api::TurnOps`（回合推进）、`api::CommandOps`（动作目录与分发）、`api::LogOps`（埋点门面）；`api::Handle` 是自持线程 + 命令队列 + 事件台的手柄，由 `src/presentation/faces.rs` 拆面后交给呈现层。
 - 状态归属：命令队列只有它写；会话在世表、运行态、创建占位、裁决队、shell 槽、事件台与落盘游标归 `turn`，它只经 `turn` 的 `api` 读写。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
