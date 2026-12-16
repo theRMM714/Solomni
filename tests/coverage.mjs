@@ -696,7 +696,12 @@ function collect() {
   });
   const testOut = (test.stdout || "") + (test.stderr || "");
   const testFailed = test.status !== 0 || /test result: FAILED/.test(testOut);
-  if (testFailed) console.log(testOut.trim().split(/\r?\n/).slice(-25).join("\n"));
+  if (testFailed) {
+    const lines = testOut.trim().split(/\r?\n/);
+    const hits = lines.filter((l) => /FAILED|panicked|assertion|failures:/.test(l));
+    for (const line of hits.slice(-60)) console.log(line);
+    console.log(lines.slice(-25).join("\n"));
+  }
 
   console.log("[覆盖率] 2/4 构建插桩产品二进制");
   const bin = path.join(targetDir, "debug", process.platform === "win32" ? "solomni.exe" : "solomni");
