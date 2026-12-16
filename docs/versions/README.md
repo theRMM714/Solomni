@@ -25,7 +25,7 @@
 - **共享工作树**：工具写入共享区后，`SharedDriver` 在写入/批次结束调 `work_auto_commit` 把改动并成主 work 提交；工具面不发版本读写组。
 - **独立工作树**：首用时把上游（主 work）当前树拉到会话 work 与其沙箱；`work_add` 暂存、`work_commit` 提交到会话 work 的本地分支、`work_push` 把本地提交逐个重放到主 work 并更新共享区；`work_pull` 把上游变化重放到会话 work 而不发布。冲突时 crate 写冲突标记与 crate 的重放状态文件（`crates/work/src/local.rs`），解决后用 `work_add` 暂存冲突路径再重试。
 - **过滤名单**：每份 work 实例有自己的 `.workignore`；`work_ignore` 读写主 work 并同步到已存在的会话 work，新会话 work 创建时继承主 work 当前名单。语法与发现语义在 `solomni-work`。
-- 会话 work 的 `.workconfig` 指向主 work 作为上游；产品内核的会话 work CLI 经**受控端点**执行：`src/entry/work_endpoint.rs` 为每个版本化会话树/agent 沙箱启动端点（沙箱 HOME 下 `.work` 里的 `endpoint.json` + Unix socket / Windows 命名管道 + `.work` 里的 `endpoint-mailbox`，token 按沙箱隔离）；`solomni work` 无 `--home` 时自动把命令交给宿主，由 `VersionService::work_cli` 的 `ScopedBackend` 按该席共享区归属收口，并拒绝 `--home`、`init`、改上游与无路径整树同步。沙箱围栏仍阻止 agent 直接改主 work。
+- 会话 work 的 `.workconfig` 指向主 work 作为上游；产品内核的会话 work CLI 经**受控端点**执行：`src/entry/work_endpoint.rs` 为每个版本化会话树/agent 沙箱启动端点（沙箱 HOME 下 `.work` 里的 `endpoint.json` + Unix socket / Windows 命名管道 + `.work` 里的 `endpoint-mailbox`，token 按沙箱隔离）；`solomni work` 无 `--home` 时自动把命令交给宿主，由 `VersionService::work_cli` 的 `ScopedBackend` 按该席共享区归属收口，并拒绝 `--home`、`init`、改上游与无路径整树同步。铺会话树时在沙箱 `.work/bin` 先放等待入口，真实客户端由 entry 后台复制；文件清单与用量跳过 `.work`。沙箱围栏仍阻止 agent 直接改主 work。
 - 虚拟机 guest 内没有宿主 CLI：宿主把 `solomni-work` 的 Linux release 产物（`node build-guest-cli.js` 产出 `data/.vm/guest-cli/solomni`；`node start.js` 在已装 VM guest 且缺产物时自动构建）复制到沙箱 `.work/bin/solomni-linux`，guest helper 在落 Landlock 前装到 `/usr/local/bin/solomni`，端点走共享目录邮箱；没有该产物时 guest 内 `solomni work` 不可用，宿主侧端点不受影响。
 - 旧的 `session work` CLI 投影已移除：版本资源一级入口是独立 `solomni work`，产品里的 `work_*` 只作为工具与内部动作存在。
 

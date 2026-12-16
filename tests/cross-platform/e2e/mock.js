@@ -111,10 +111,7 @@ http.createServer((req, res) => {
       calls = [{ id: 'call_probe', type: 'function', function: { name: 'solomni_ping', arguments: '{}' } }];
     } else if (user.includes('受控端点') && sys.includes('【工作环境】')) {
       if (!sawToolResult) {
-        const cmd = sys.includes('Windows 宿主')
-          ? 'solomni work status --json'
-          : 'printf "SOLOMNI=%s\\n" "$(command -v solomni)"; ls -l .work .work/bin 2>&1; solomni work status --json';
-        content = JSON.stringify({ type: 'tool', calls: [{ name: 'shell', args: { command: cmd, timeout_secs: 30 } }] });
+        content = JSON.stringify({ type: 'tool', calls: [{ name: 'shell', args: { command: 'solomni work status --json', timeout_secs: 30 } }] });
       } else {
         content = JSON.stringify({ type: 'say', text: '端点验完了' });
       }
