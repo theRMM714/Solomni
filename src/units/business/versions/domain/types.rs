@@ -25,6 +25,7 @@ pub struct Change {
 /// 目的：提交点摘要。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CommitSummary {
+    #[serde(serialize_with = "solomni_work::api::commit_id::serialize")]
     pub id: u64,
     pub author: String,
     pub time: i64,
@@ -76,6 +77,7 @@ pub struct PushReport {
 /// 目的：同步 / 自动提交 / 初始导入的结果。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct SyncReport {
+    #[serde(serialize_with = "solomni_work::api::commit_id::serialize_opt")]
     pub commit: Option<u64>,
     pub changes: Vec<Change>,
     pub unchanged: Vec<String>,
@@ -93,6 +95,7 @@ pub struct PullRequest {
 /// 目的：拉取结果。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct PullReport {
+    #[serde(serialize_with = "solomni_work::api::commit_id::serialize_opt")]
     pub branch: Option<u64>,
     pub replayed: usize,
     pub aligned: bool,
@@ -178,7 +181,9 @@ pub struct RebaseView {
 /// 目的：状态结果。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct WorkStatus {
+    #[serde(serialize_with = "solomni_work::api::commit_id::serialize_opt")]
     pub head: Option<u64>,
+    #[serde(serialize_with = "solomni_work::api::commit_id::serialize_opt")]
     pub branch: Option<u64>,
     pub ahead: usize,
     pub behind: usize,

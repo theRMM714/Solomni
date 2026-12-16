@@ -1455,7 +1455,7 @@ fn generation_completion_records_a_message_anchor() {
         .commands
         .execute(crate::units::business::runtime::api::CommandCall {
             id: "work_show".to_string(),
-            args: serde_json::json!({ "session_id": sid, "commit": anchor }),
+            args: serde_json::json!({ "session_id": sid, "commit": anchor.to_string() }),
             caller: crate::units::business::runtime::api::Caller::User,
             out: crate::units::business::turn::turn::api::Output::Final,
         })
@@ -1465,6 +1465,21 @@ fn generation_completion_records_a_message_anchor() {
         _ => panic!("work_show 应回 Done"),
     };
     assert_eq!(detail["commit"]["message"].as_str(), Some("消息锚点"));
+    assert_eq!(
+        detail["commit"]["id"],
+        serde_json::Value::String(anchor.to_string()),
+        "JSON 里的提交号必须是十进制字符串，避免 JS 精度丢失"
+    );
+    let numeric = faces
+        .commands
+        .execute(crate::units::business::runtime::api::CommandCall {
+            id: "work_show".to_string(),
+            args: serde_json::json!({ "session_id": sid, "commit": anchor }),
+            caller: crate::units::business::runtime::api::Caller::User,
+            out: crate::units::business::turn::turn::api::Output::Final,
+        })
+        .expect_err("数字提交号不符合字符串契约");
+    assert!(numeric.contains("十进制字符串"), "{numeric}");
     assert_eq!(faces.work.work_anchor_at(&sid, 99).expect("查空锚点"), None);
 }
 

@@ -17,6 +17,39 @@ pub const MAX_DIFF_FILES: usize = 50;
 pub const MAX_DIFF_TEXT_BYTES: usize = 256 * 1024;
 pub const MAX_DIFF_RENDER_CHARS: usize = 16 * 1024;
 
+/// 目的：提交号在 JSON 边界统一用十进制字符串，避免 JavaScript 在 2^53 以上丢精度。
+pub mod commit_id {
+    use serde::Serializer;
+
+    /// 目的：把提交号序列化成十进制字符串。
+    pub fn serialize<S>(id: &u64, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.serialize_str(&id.to_string())
+    }
+
+    /// 目的：把可选提交号序列化成十进制字符串或 null。
+    pub fn serialize_opt<S>(id: &Option<u64>, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        match id {
+            Some(id) => serializer.serialize_some(&id.to_string()),
+            None => serializer.serialize_none(),
+        }
+    }
+
+    /// 目的：解析入站提交号；JSON 边界只认十进制字符串。
+    pub fn parse(value: &serde_json::Value) -> Result<u64, String> {
+        let serde_json::Value::String(raw) = value else {
+            return Err("提交号必须是十进制字符串".to_string());
+        };
+        raw.parse::<u64>()
+            .map_err(|_| format!("提交号必须是十进制字符串：{raw}"))
+    }
+}
+
 /// 目的：`.work/config.yaml` 的唯一形状：本分支的根、稳定 id 与上游地址。
 /// 约束：root 是本分支工作树；config 自身在 `.work/` 里，两者可以分离。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,7 +77,9 @@ pub struct WorkInfo {
     pub id: String,
     pub root: String,
     pub upstream: Option<String>,
+    #[serde(serialize_with = "crate::api::commit_id::serialize_opt")]
     pub head: Option<u64>,
+    #[serde(serialize_with = "crate::api::commit_id::serialize_opt")]
     pub upstream_head: Option<u64>,
 }
 
@@ -91,6 +126,7 @@ pub struct CommitRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CommitReport {
+    #[serde(serialize_with = "crate::api::commit_id::serialize")]
     pub id: u64,
     pub changes: Vec<Change>,
 }
@@ -104,6 +140,7 @@ pub struct PushRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PushReport {
     /// 目的：推送后上游分支 head（成功且无新改动时为当前上游 head）。
+    #[serde(serialize_with = "crate::api::commit_id::serialize_opt")]
     pub upstream_head: Option<u64>,
     /// 目的：本次重放到上游的提交条数。
     pub replayed: usize,
@@ -118,7 +155,9 @@ pub struct PullRequest {}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PullReport {
+    #[serde(serialize_with = "crate::api::commit_id::serialize_opt")]
     pub local_head: Option<u64>,
+    #[serde(serialize_with = "crate::api::commit_id::serialize_opt")]
     pub upstream_head: Option<u64>,
     pub replayed: usize,
     pub aligned: bool,
@@ -127,7 +166,9 @@ pub struct PullReport {
 /// 目的：work 状态：本分支相对工作树 / 暂存 / 上游的观察。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct WorkStatus {
+    #[serde(serialize_with = "crate::api::commit_id::serialize_opt")]
     pub local_head: Option<u64>,
+    #[serde(serialize_with = "crate::api::commit_id::serialize_opt")]
     pub upstream_head: Option<u64>,
     pub ahead: usize,
     pub behind: usize,
@@ -156,7 +197,9 @@ pub struct ReplayView {
 /// 目的：历史列表行。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct WorkLogEntry {
+    #[serde(serialize_with = "crate::api::commit_id::serialize")]
     pub id: u64,
+    #[serde(serialize_with = "crate::api::commit_id::serialize_opt")]
     pub parent: Option<u64>,
     pub author: String,
     pub time: i64,
@@ -168,6 +211,7 @@ pub struct WorkLogEntry {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CommitSummary {
+    #[serde(serialize_with = "crate::api::commit_id::serialize")]
     pub id: u64,
     pub author: String,
     pub time: i64,
@@ -204,7 +248,9 @@ pub struct ChangeView {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CommitDetail {
+    #[serde(serialize_with = "crate::api::commit_id::serialize")]
     pub id: u64,
+    #[serde(serialize_with = "crate::api::commit_id::serialize_opt")]
     pub parent: Option<u64>,
     pub author: String,
     pub time: i64,
@@ -297,6 +343,7 @@ pub struct IgnoreReport {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct SyncReport {
+    #[serde(serialize_with = "crate::api::commit_id::serialize_opt")]
     pub commit: Option<u64>,
     pub changes: Vec<Change>,
     pub unchanged: Vec<String>,

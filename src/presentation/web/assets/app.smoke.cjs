@@ -1282,7 +1282,7 @@ setTimeout(async () => {
           "     work: { head: head, commits: head ? [head] : [], total: head ? 1 : 0, truncated: false }," +
           "     workAt: 1, workDirty: false, workError: '', running: false, sending: false, readonly: false };" +
           "   state.sessions.set(sid, s); box.children = []; s.statusPrint = ''; syncStatusbar(s); return chips(); }" +
-          " const head = { id: 7, author: 'user', time: 1, message: '初始', changes: 1 };" +
+          " const head = { id: '7', author: 'user', time: 1, message: '初始', changes: 1 };" +
           " const ctx = { prompt_tokens: 17000, completion_tokens: 1432, total_tokens: 18432, window: 128000, exact: true };" +
           " const single = run('s1', 'single', ctx, head);" +
           " const proxy = run('s2', 'proxy', { prompt_tokens: 900, completion_tokens: 100, total_tokens: 1000, window: 10000, exact: true }, null);" +

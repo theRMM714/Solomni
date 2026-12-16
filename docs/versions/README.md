@@ -19,6 +19,7 @@
 ## 入站契约与状态归属
 
 - 入站面：`api::Versions`（产品版本用例全集）与共享 DTO（`api.rs` / `src/units/business/versions/domain/types.rs`）；`WorkHandler` / `work_handlers`、`versioned_policy` / `shared_policy`。
+- **JSON 提交号**：`work_*` 动作回执、前端与 `solomni work --json` 里的提交号统一是十进制字符串（`solomni_work::api::commit_id`），入站提交号也只收十进制字符串；内部仍用 `u64`，避免 JavaScript 在 2^53 以上丢精度。
 - 出站依赖：`solomni_work::WorkService`（`Backend` 契约的实现由组合根注入，生产是本地后端，状态目录收在产品 `data/.work-state`）；`workspace::api::Workspace`（根与布局）。
 - 状态归属：版本库状态（对象、提交、暂存、冲突续做、上游）归 work 实例；主 work 归工作区（`.work`），每个会话树每个 agent 一份会话 work（`.works/<树>/<agent>/.work`）。产品侧只额外持有消息锚点索引（工作区 `.anchors/`），由本单元读写。工作区布局必须由真实文件系统承载（`Workspace::layout_is_persistent`）；内存替身不执行版本操作。
 - **共享工作树**：工具写入共享区后，`SharedDriver` 在写入/批次结束调 `work_auto_commit` 把改动并成主 work 提交；工具面不发版本读写组。

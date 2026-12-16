@@ -202,6 +202,15 @@ pub fn str_arg(args: &serde_json::Value, key: &str) -> Option<String> {
         .map(|s| s.to_string())
 }
 
+/// 目的：从 args 里取一个提交号；JSON 边界只认十进制字符串（避免 JS 丢精度）。
+/// 返回：缺省 / null = None；非法类型或非数字 = 错误。
+pub fn commit_id_arg(args: &serde_json::Value, key: &str) -> Result<Option<u64>, String> {
+    match args.get(key) {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(value) => solomni_work::api::commit_id::parse(value).map(Some),
+    }
+}
+
 /// 目的：改动清单按种类分组渲染（新增 / 修改 / 删除各一行，路径超上限只计数）。
 fn changes_lines(changes: &[crate::units::business::versions::api::Change]) -> String {
     let mut adds = Vec::new();

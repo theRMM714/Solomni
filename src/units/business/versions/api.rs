@@ -11,9 +11,9 @@ pub use crate::units::business::workbench::api::VersionRef;
 #[allow(unused_imports)]
 pub use crate::units::business::versions::domain::work_tools::{
     ADD, COMMIT, DIFF, IGNORE, IgnoreReport, LOG, PULL, PUSH, RESTORE, SHOW, STATUS, SYNC,
-    is_work_tool, render_add, render_commit, render_diff, render_ignore, render_log, render_pull,
-    render_push, render_restore, render_show, render_show_file, render_status, render_sync,
-    str_arg, str_list,
+    commit_id_arg, is_work_tool, render_add, render_commit, render_diff, render_ignore, render_log,
+    render_pull, render_push, render_restore, render_show, render_show_file, render_status,
+    render_sync, str_arg, str_list,
 };
 
 #[allow(unused_imports)]
@@ -49,7 +49,9 @@ pub struct PathGateInfo {
 /// 目的：提交历史的一条（不含整棵树，列表可安全分页）。
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct WorkLogEntry {
+    #[serde(serialize_with = "solomni_work::api::commit_id::serialize")]
     pub id: u64,
+    #[serde(serialize_with = "solomni_work::api::commit_id::serialize_opt")]
     pub parent: Option<u64>,
     pub author: String,
     pub session: String,
@@ -88,7 +90,9 @@ pub struct ChangeView {
 /// 目的：一条提交的详情（改动清单有上限，超出如实标注）。
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct CommitDetail {
+    #[serde(serialize_with = "solomni_work::api::commit_id::serialize")]
     pub id: u64,
+    #[serde(serialize_with = "solomni_work::api::commit_id::serialize_opt")]
     pub parent: Option<u64>,
     pub author: String,
     pub session: String,
