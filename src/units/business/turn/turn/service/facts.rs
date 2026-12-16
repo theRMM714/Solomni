@@ -130,6 +130,17 @@ impl Turn {
         crate::units::business::workspace::api::scope_from(&params, &SharedScope::default(), &[])
     }
 
+    /// 目的：受控端点按“会话树 + agent”定位该席：有独立子会话用子会话，否则用树根。
+    pub(crate) fn endpoint_scope_for(
+        &self,
+        tree: &str,
+        agent: &str,
+    ) -> Result<SharedScope, String> {
+        let meta = self.history.meta(tree)?;
+        let target = self.seat_meta(&meta, agent).unwrap_or(meta);
+        self.shared_scope_for(&target)
+    }
+
     /// 目的：某个 agent 的生效授权：协作主会话里的发言席优先取它自己的子会话（收窄层在那里）。
     /// 返回：生效网络档位与根在前的策略参数链（共享区归属由工作台单元按链派生）。
     fn access_for_agent(

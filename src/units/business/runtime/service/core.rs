@@ -851,6 +851,17 @@ impl Core {
             .work_upload(&self.turn, sid, name, bytes, overwrite)
     }
 
+    /// 目的：受控 work 端点——按会话树 + agent 定位该席权限后执行一条 work CLI。
+    pub(crate) fn work_endpoint_cli(
+        &self,
+        tree: &str,
+        agent: &str,
+        args: &[String],
+    ) -> Result<solomni_work::cli::CliOutcome, String> {
+        let scope = self.turn.endpoint_scope_for(tree, agent)?;
+        self.session_ops.work_cli(tree, agent, &scope, args)
+    }
+
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn files_view(&self, sid: &str) -> Result<FilesView, String> {
         self.session_ops

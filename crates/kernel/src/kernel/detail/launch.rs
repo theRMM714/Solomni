@@ -169,7 +169,11 @@ pub fn fence_env(spec: &FencePlan, command: &str) -> Vec<(OsString, OsString)> {
     let mut out: Vec<(OsString, OsString)> = Vec::new();
     for k in keep {
         if let Some(v) = env::os(k) {
-            out.push((OsString::from(k), v));
+            if k == "PATH" {
+                out.push((OsString::from(k), with_sandbox_bin(spec, v)));
+            } else {
+                out.push((OsString::from(k), v));
+            }
         }
     }
     // 文本编码统一 UTF-8（Windows 上 Python 默认按系统代码页解 stdin，会把中文参数解坏）。
@@ -190,4 +194,12 @@ pub fn fence_env(spec: &FencePlan, command: &str) -> Vec<(OsString, OsString)> {
     out.push((OsString::from("TMPDIR"), home.into_os_string()));
     platform::adjust_env(&mut out, command);
     out
+}
+
+/// 目的：把沙箱私有的 `.work/bin` 放到工具进程 PATH 最前面——会话 work 的独立 CLI 从那里可达。
+pub fn with_sandbox_bin(spec: &FencePlan, base: OsString) -> OsString {
+    let bin = spec.home_or_cwd().join(".work").join("bin");
+    let mut parts = vec![bin];
+    parts.extend(std::env::split_paths(&base));
+    std::env::join_paths(parts).unwrap_or(base)
 }

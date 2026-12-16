@@ -688,4 +688,205 @@ impl dw::Versions for VersionService {
         let primary = self.primary(work)?;
         Ok(self.work.info(&primary.home)?.head)
     }
+
+    fn work_cli(
+        &self,
+        work: &str,
+        agent: &str,
+        scope: &crate::units::pure::permission::api::SharedScope,
+        args: &[String],
+    ) -> Result<solomni_work::cli::CliOutcome, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        let sw = self.session_work(work, agent)?;
+        let svc = WorkService::with_backend(Arc::new(ScopedBackend {
+            inner: self.work.backend().clone(),
+            scope: scope.clone(),
+        }));
+        Ok(solomni_work::cli::execute_with(&svc, &sw.home, args))
+    }
+}
+
+/// 目的：受控端点的权限壳——所有 work CLI 操作都经它转发到宿主本地后端，按该席共享区归属收口。
+struct ScopedBackend {
+    inner: Arc<dyn solomni_work::Backend>,
+    scope: crate::units::pure::permission::api::SharedScope,
+}
+
+impl ScopedBackend {
+    fn require_read(&self) -> Result<(), String> {
+        if self.scope.may_read() {
+            Ok(())
+        } else {
+            Err("读取被拒：当前会话没有共享区读取权限".to_string())
+        }
+    }
+
+    fn require_commit(&self, action: &str) -> Result<(), String> {
+        if self.scope.may_commit() {
+            Ok(())
+        } else {
+            Err(format!("{action}被拒：当前会话没有共享区提交权限"))
+        }
+    }
+}
+
+impl solomni_work::Backend for ScopedBackend {
+    fn init(
+        &self,
+        _home: &std::path::Path,
+        _root: &std::path::Path,
+    ) -> Result<wa::WorkMeta, String> {
+        Err("受控端点不允许初始化 work 实例；会话 work 由产品建好".to_string())
+    }
+
+    fn load(&self, home: &std::path::Path) -> Result<wa::WorkMeta, String> {
+        self.require_read()?;
+        self.inner.load(home)
+    }
+
+    fn set_upstream(
+        &self,
+        _home: &std::path::Path,
+        _upstream: Option<&str>,
+    ) -> Result<wa::WorkMeta, String> {
+        Err("受控端点不允许改上游；上游由产品按工作区/会话关系注入".to_string())
+    }
+
+    fn info(&self, home: &std::path::Path) -> Result<wa::WorkInfo, String> {
+        self.require_read()?;
+        self.inner.info(home)
+    }
+
+    fn status(&self, home: &std::path::Path) -> Result<wa::WorkStatus, String> {
+        self.require_read()?;
+        self.inner.status(home)
+    }
+
+    fn add(&self, home: &std::path::Path, paths: &[String]) -> Result<wa::AddReport, String> {
+        self::work_tools::check_writable(&self.scope, paths, &[])?;
+        self.inner.add(home, paths)
+    }
+
+    fn commit(
+        &self,
+        home: &std::path::Path,
+        req: &wa::CommitRequest,
+    ) -> Result<wa::CommitReport, String> {
+        self.require_commit("提交")?;
+        self.inner.commit(home, req)
+    }
+
+    fn snapshot(
+        &self,
+        _home: &std::path::Path,
+        _req: &wa::CommitRequest,
+    ) -> Result<wa::CommitReport, String> {
+        Err("受控端点不提供 snapshot".to_string())
+    }
+
+    fn fork_from(
+        &self,
+        _source_home: &std::path::Path,
+        _dest_home: &std::path::Path,
+        _dest_root: &std::path::Path,
+        _commit: u64,
+    ) -> Result<(), String> {
+        Err("受控端点不提供 fork_from".to_string())
+    }
+
+    fn commit_working(
+        &self,
+        home: &std::path::Path,
+        paths: &[String],
+        deletes: &[String],
+        req: &wa::CommitRequest,
+    ) -> Result<wa::SyncReport, String> {
+        if paths.is_empty() && deletes.is_empty() {
+            return Err(
+                "受控端点要求显式路径：请用 work_add + work_commit，或给 sync 指定路径".to_string(),
+            );
+        }
+        self::work_tools::check_writable(&self.scope, paths, deletes)?;
+        self.inner.commit_working(home, paths, deletes, req)
+    }
+
+    fn import_root(&self, _home: &std::path::Path, _time: i64) -> Result<wa::SyncReport, String> {
+        Err("受控端点不提供 import_root".to_string())
+    }
+
+    fn push(
+        &self,
+        home: &std::path::Path,
+        req: &wa::PushRequest,
+    ) -> Result<wa::PushReport, String> {
+        self.require_commit("推送")?;
+        self.inner.push(home, req)
+    }
+
+    fn pull(&self, home: &std::path::Path) -> Result<wa::PullReport, String> {
+        self.require_commit("拉取")?;
+        self.inner.pull(home)
+    }
+
+    fn log(
+        &self,
+        home: &std::path::Path,
+        limit: usize,
+        before: Option<u64>,
+    ) -> Result<wa::WorkLog, String> {
+        self.require_read()?;
+        self.inner.log(home, limit, before)
+    }
+
+    fn commit_view(&self, home: &std::path::Path, id: u64) -> Result<wa::CommitDetail, String> {
+        self.require_read()?;
+        self.inner.commit_view(home, id)
+    }
+
+    fn commit_file(
+        &self,
+        home: &std::path::Path,
+        id: u64,
+        path: &str,
+    ) -> Result<wa::CommitFileView, String> {
+        self.require_read()?;
+        self.inner.commit_file(home, id, path)
+    }
+
+    fn diff(
+        &self,
+        home: &std::path::Path,
+        req: &wa::DiffRequest,
+    ) -> Result<wa::DiffReport, String> {
+        self.require_read()?;
+        self.inner.diff(home, req)
+    }
+
+    fn restore(
+        &self,
+        home: &std::path::Path,
+        paths: &[String],
+    ) -> Result<wa::RestoreReport, String> {
+        self.require_commit("恢复")?;
+        self.inner.restore(home, paths)
+    }
+
+    fn ignore(
+        &self,
+        home: &std::path::Path,
+        op: &str,
+        patterns: &[String],
+    ) -> Result<wa::IgnoreReport, String> {
+        if op == "list" {
+            self.require_read()?;
+        } else {
+            self.require_commit("改过滤规则")?;
+        }
+        self.inner.ignore(home, op, patterns)
+    }
+
+    fn recover(&self, home: &std::path::Path) -> Result<(), String> {
+        self.require_commit("恢复")?;
+        self.inner.recover(home)
+    }
 }

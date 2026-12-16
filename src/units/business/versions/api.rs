@@ -244,4 +244,12 @@ pub trait Versions: Send + Sync {
     /// 共享区当前提交点。
     #[allow(dead_code)]
     fn work_head(&self, work: &str) -> Result<Option<u64>, String>;
+    /// 目的：受控端点执行一条 work CLI 命令（home 由产品绑定，权限按 `scope` 收口）。
+    fn work_cli(
+        &self,
+        work: &str,
+        agent: &str,
+        scope: &crate::units::pure::permission::api::SharedScope,
+        args: &[String],
+    ) -> Result<solomni_work::cli::CliOutcome, String>;
 }

@@ -89,6 +89,19 @@ impl Handle {
         self.book.clone()
     }
 
+    /// 目的：受控 work 端点把一条 CLI 命令交给核心线程，按会话树 + agent 的共享区权限执行。
+    pub(crate) fn work_endpoint_cli(
+        &self,
+        tree: &str,
+        agent: &str,
+        args: &[String],
+    ) -> Result<solomni_work::cli::CliOutcome, String> {
+        let tree = tree.to_string();
+        let agent = agent.to_string();
+        let args = args.to_vec();
+        self.call(move |core| core.work_endpoint_cli(&tree, &agent, &args))
+    }
+
     /// 目的：接上工具级确认：有交互前端（Web）在服务时才调，纯终端不调（生成线程不能空等一个没人回答的问题）。
     pub fn allow_tool_cards(&self) {
         self.interactive

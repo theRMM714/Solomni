@@ -65,6 +65,24 @@ function runTests(cargoEnv) {
   process.exitCode = r.status === null ? 1 : r.status;
 }
 
+function ensureGuestCli(cargoEnv) {
+  // 只有已经装了虚拟机 guest 才需要 guest CLI；没有 guest 的产品启动不为此多做一次交叉构建。
+  const artifact = path.join(ROOT, "data", ".vm", "guest-cli", "solomni");
+  if (fs.existsSync(artifact)) return;
+  const guests = path.join(ROOT, "data", ".vm", "guest");
+  let provisioned = false;
+  try {
+    provisioned = fs.existsSync(guests) && fs.readdirSync(guests).length > 0;
+  } catch (_) {}
+  if (!provisioned) return;
+  log("building VM guest CLI (Linux solomni work client)...");
+  const args = [path.join(ROOT, "build-guest-cli.js")];
+  if (process.argv.includes("--yes")) args.push("--yes");
+  const r = spawnSync(process.execPath, args, { cwd: ROOT, env: cargoEnv, stdio: "inherit" });
+  if (r.error) log("guest CLI build could not start: " + r.error.message);
+  else if (r.status !== 0) log("guest CLI build failed; VM guest solomni work is unavailable until node build-guest-cli.js succeeds");
+}
+
 function run(cargoEnv) {
   // --yes 同时是 env.ensure 的同意开关与产品诊断命令（--provision 等）的确认开关，必须透传；
   // 只把构建档位参数留给启动器自己。
@@ -125,5 +143,6 @@ function run(cargoEnv) {
 
   // 构建可能替换了锁探针刚检查过的文件；用之前再确认一次。
   if (!fs.existsSync(BIN)) die("build reported success but no binary at " + path.relative(ROOT, BIN));
+  ensureGuestCli(cargoEnv);
   process.exitCode = run(cargoEnv);
 })();

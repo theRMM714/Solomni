@@ -311,7 +311,7 @@ impl ProcTools {
         }
         // 本机档运行包的生效 PATH：只覆盖这一趟，不改进程全局。
         if let Some(p) = path {
-            cmd.env("PATH", p);
+            cmd.env("PATH", confine::with_sandbox_bin(fence, p.to_os_string()));
         }
         // 该模块隐私字段的注入项：只走环境，不进命令行（值也不进提示词 / 转录 / 日志）。
         for (k, v) in env {

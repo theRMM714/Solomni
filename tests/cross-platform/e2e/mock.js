@@ -109,6 +109,12 @@ http.createServer((req, res) => {
     const env = (name, args) => JSON.stringify({ type: 'tool', name, args });
     if (wantsPing) {
       calls = [{ id: 'call_probe', type: 'function', function: { name: 'solomni_ping', arguments: '{}' } }];
+    } else if (user.includes('受控端点') && sys.includes('【工作环境】')) {
+      if (!sawToolResult) {
+        content = JSON.stringify({ type: 'tool', calls: [{ name: 'shell', args: { command: 'solomni work status --json', timeout_secs: 30 } }] });
+      } else {
+        content = JSON.stringify({ type: 'say', text: '端点验完了' });
+      }
     } else if (sys.includes('【工作环境】') && user.includes('原生多调用') && !sawToolResult) {
       // 原生通道：一次回复里给**两个**调用（各写一个文件）——验证协议形状与"一条助手消息 + N 条结果"。
       const a = (sandboxRoot || 'sandbox-root') + '/native-a.txt';
@@ -393,6 +399,23 @@ http.createServer((req, res) => {
         }];
       } else {
         content = JSON.stringify({ type: 'say', text: 'guest shell 跑完了' });
+      }
+    } else if (user.includes('虚拟机档端点')) {
+      // VM 档第三次发言：在 guest 里跑独立 solomni work（经宿主受控端点）。
+      let boundary = -1;
+      for (let i = 0; i < msgs.length; i++) if (msgs[i].role === 'user') boundary = i;
+      const ran = msgs.slice(boundary + 1).filter((m) => m.role === 'tool').length;
+      if (ran === 0) {
+        calls = [{
+          id: 'call_vm_endpoint',
+          type: 'function',
+          function: {
+            name: 'shell',
+            arguments: JSON.stringify({ command: 'solomni work status --json', timeout_secs: 30 }),
+          },
+        }];
+      } else {
+        content = JSON.stringify({ type: 'say', text: 'guest 端点验完了' });
       }
     } else if (sawToolResult && allUser.includes('绝对路径读一下')) {
       // pull 完的第二轮：外部工具读**沙箱里**的那一份（共享区对工具进程不可达）。

@@ -8,6 +8,7 @@
 
 - 管：根共用机制——产品根规范化（`src/entry/root.rs`）与启动期基础工具链 PATH（`src/entry/toolchains.rs`）。
 - 管：组合根（`src/main.rs`）——跑启动对账、把入站面交给 CLI 或 Web；适配器与入站面统一在 `src/entry/assembly.rs` 装配。
+- 管：会话 work 受控端点（`src/entry/work_endpoint.rs`）——常驻扫描版本化沙箱，起本地 IPC/共享邮箱并安装沙箱内 `solomni` 客户端，把独立 `solomni work` 命令交给核心按会话权限执行。
 - 管：内部协议探针与隐藏模式（`src/entry/probes/`：围栏环境与机制验证、出站 HTTPS、解归档、路由目录、本机能力清单）。
 - 管：两个守门模式（`src/guard.rs`）——围栏 `--fence-run`、长驻子进程 `--proc-watchdog`，以及围栏台账的按条处置。
 - 不管：没有业务语义；产品命令（`--doctor` / `--provision` / `--gc` / `--storage` / `--build`）归启动相命令面，语义在 `system` 单元（见 [docs/system](../system/README.md)）。
@@ -82,7 +83,7 @@
 ## 三、入口内部分层（`units.yaml`）
 
 - 唯一权威：[`units.yaml`](units.yaml)，一行一条「模块: 层号」；模块名＝`src/entry` 下的文件名/目录名（目录算一个模块），编排根单列成 `main`（`src/main.rs`）。`src/entry.rs` 只是 mod 声明，不参与分层——混进代码就失败。
-- 四段（数字大＝更靠上、更晚接进流程）：**值层**（`root` / `toolchains` / `probes`：只读事实与纯值）→ **判定层**（`startup` / `portable`：只决定能不能开工）→ **装配层**（`assembly` / `web` / `args`：把端口接成入站面、把面袋交给呈现层）→ **编排层**（`main`：只串流程）。
+- 四段（数字大＝更靠上、更晚接进流程）：**值层**（`root` / `toolchains` / `probes`：只读事实与纯值）→ **判定层**（`startup` / `portable`：只决定能不能开工）→ **装配层**（`assembly` / `web` / `args` / `work_endpoint`：把端口接成入站面、把面袋交给呈现层，并起会话 work 端点服务）→ **编排层**（`main`：只串流程）。
 - 判据（T0 的 `structure/entry-tiers`，与 [kernel 机制表](../kernel/README.md) 同构）：① 盘上的模块必须在表里、表里的模块必须在盘上；② 依赖边的目标段必须**严格更低**——同段互相依赖与向上依赖都失败，因此不可能成环；③ 声明段号必须压住它的全部依赖（压不住失败）。
 - 段是**启动阶段职责**，不是依赖深度的副作用：比依赖深度松不算错（例如 `startup` 没有入口内依赖，声明第 1 段是为了让它排在值层之后、装配之前）。这一点与 kernel 机制表不同——那张表的层号是按依赖重算的事实缓存，写宽就失败。
 - 不在本表：`src/guard.rs`（围栏守门 `--fence-run` 与长驻子进程守门 `--proc-watchdog` 的第二个程序入口，由 `src/main.rs` 分发）——它们是入口拉起的**独立子进程**，不是启动流程的一段，依赖方向由 `tests/gates/structure/dependency.js` 的跨单元规则管。
