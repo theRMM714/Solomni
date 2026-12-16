@@ -19,6 +19,7 @@ portable: 1
 args: 2
 assembly: 2
 web: 2
+work_endpoint: 2
 
 # 第 3 段 编排层：只串流程，不判定也不装配
 boot_tail: 3

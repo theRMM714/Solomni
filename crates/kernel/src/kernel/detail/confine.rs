@@ -213,7 +213,7 @@ impl Capability {
     }
 }
 
-pub use crate::kernel::detail::launch::{fence_env, shell_command};
+pub use crate::kernel::detail::launch::{fence_env, shell_command, with_sandbox_bin};
 /// 目的：台账条目的归属（测试按它组装样本，见 `tests.rs`）。
 #[cfg(test)]
 pub use crate::kernel::detail::ledger::Owner;

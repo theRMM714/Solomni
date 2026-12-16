@@ -22,6 +22,114 @@ fn pull_req() -> PullRequest {
     }
 }
 
+/// 目的：受控端点执行 work CLI 时按该席共享区权限收口，且 CLI 输出直接复用本地契约。
+#[test]
+pub(crate) fn work_endpoint_cli_is_scoped_and_rejects_home_override() {
+    use crate::units::pure::permission::api::{ScopeMode, SharedEdit, SharedScope};
+    let rw = real_work("endpoint-cli", &["a"]);
+    rw.shared_write("base.txt", "base");
+    rw.versions.work_sync("w", &[], 1).unwrap();
+    rw.versions.work_status("w", "a", "s").unwrap();
+    let all = SharedScope::default();
+    let st = rw
+        .versions
+        .work_cli(
+            "w",
+            "a",
+            &all,
+            &["status".to_string(), "--json".to_string()],
+        )
+        .unwrap();
+    assert_eq!(st.code, 0, "{}", st.stderr);
+    let v: serde_json::Value = serde_json::from_str(&st.stdout).unwrap();
+    assert!(v.get("local_head").is_some(), "CLI 输出本地契约 JSON：{v}");
+    rw.write("a", "x.txt", "x");
+    let add = rw
+        .versions
+        .work_cli("w", "a", &all, &["add".to_string(), "x.txt".to_string()])
+        .unwrap();
+    assert_eq!(add.code, 0, "{}", add.stderr);
+    let commit = rw
+        .versions
+        .work_cli(
+            "w",
+            "a",
+            &all,
+            &[
+                "commit".to_string(),
+                "-m".to_string(),
+                "endpoint".to_string(),
+            ],
+        )
+        .unwrap();
+    assert_eq!(commit.code, 0, "{}", commit.stderr);
+    let push = rw
+        .versions
+        .work_cli("w", "a", &all, &["push".to_string()])
+        .unwrap();
+    assert_eq!(push.code, 0, "{}", push.stderr);
+    assert!(rw.shared.join("x.txt").is_file(), "推送到共享区");
+
+    let none = SharedScope::default()
+        .apply_root(&SharedEdit {
+            read: Some(ScopeMode::None),
+            write: Some(ScopeMode::None),
+            deny: Vec::new(),
+        })
+        .unwrap();
+    let read_denied = rw
+        .versions
+        .work_cli("w", "a", &none, &["status".to_string()])
+        .unwrap();
+    assert_ne!(read_denied.code, 0);
+    assert!(
+        read_denied.stderr.contains("读取被拒"),
+        "{}",
+        read_denied.stderr
+    );
+    let write_denied = rw
+        .versions
+        .work_cli("w", "a", &none, &["add".to_string(), "x.txt".to_string()])
+        .unwrap();
+    assert_ne!(write_denied.code, 0);
+    assert!(
+        write_denied.stderr.contains("提交被拒"),
+        "{}",
+        write_denied.stderr
+    );
+    let no_paths_sync = rw
+        .versions
+        .work_cli("w", "a", &all, &["sync".to_string()])
+        .unwrap();
+    assert_ne!(no_paths_sync.code, 0);
+    assert!(
+        no_paths_sync.stderr.contains("显式路径"),
+        "{}",
+        no_paths_sync.stderr
+    );
+    let home = rw
+        .versions
+        .work_cli(
+            "w",
+            "a",
+            &all,
+            &[
+                "status".to_string(),
+                "--home".to_string(),
+                "/tmp/other".to_string(),
+            ],
+        )
+        .unwrap();
+    assert_ne!(home.code, 0);
+    assert!(home.stderr.contains("--home"), "{}", home.stderr);
+    let init = rw
+        .versions
+        .work_cli("w", "a", &all, &["init".to_string()])
+        .unwrap();
+    assert_ne!(init.code, 0);
+    assert!(init.stderr.contains("不允许初始化"), "{}", init.stderr);
+}
+
 fn add(rw: &RealWork, rel: &str) {
     rw.versions
         .work_add("w", "a", "s", &[rel.to_string()])

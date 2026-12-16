@@ -47,10 +47,29 @@ pub fn run(args: &[String]) -> i32 {
 
 /// 目的：纯函数入口：解析并执行一条 work 命令，返回回执。
 pub fn execute(args: &[String]) -> CliOutcome {
+    if let Some(out) = crate::endpoint::try_remote(args) {
+        return out;
+    }
     let parsed = match parse(args) {
         Ok(p) => p,
         Err(e) => return CliOutcome::err(2, format!("参数错误：{e}\n\n{}", help_text())),
     };
+    run_parsed(&WorkService::local(), None, parsed)
+}
+
+/// 目的：宿主端点侧按绑定好的 home 执行同一条 CLI（不做 home 解析，也不接受 --home）。
+pub fn execute_with(service: &WorkService, home: &Path, args: &[String]) -> CliOutcome {
+    let parsed = match parse(args) {
+        Ok(p) => p,
+        Err(e) => return CliOutcome::err(2, format!("参数错误：{e}\n\n{}", help_text())),
+    };
+    if parsed.options.contains_key("--home") {
+        return CliOutcome::err(2, "受控端点不接受 --home：home 由产品绑定\n".to_string());
+    }
+    run_parsed(service, Some(home), parsed)
+}
+
+fn run_parsed(service: &WorkService, fixed_home: Option<&Path>, parsed: Parsed) -> CliOutcome {
     if parsed.help {
         let cmd = parsed.positionals.first().map(String::as_str);
         return CliOutcome::ok(command_help(cmd));
@@ -59,12 +78,14 @@ pub fn execute(args: &[String]) -> CliOutcome {
         return CliOutcome::ok(help_text());
     };
     let rest: Vec<String> = parsed.positionals[1..].to_vec();
-    let home = match resolve_home(&parsed.options) {
-        Ok(h) => h,
-        Err(e) => return CliOutcome::err(2, e),
+    let home = match fixed_home {
+        Some(h) => h.to_path_buf(),
+        None => match resolve_home(&parsed.options) {
+            Ok(h) => h,
+            Err(e) => return CliOutcome::err(2, e),
+        },
     };
-    let service = WorkService::local();
-    let result = dispatch(&service, &command, &home, &rest, &parsed);
+    let result = dispatch(service, &command, &home, &rest, &parsed);
     match result {
         Ok(value) => {
             if parsed.json {

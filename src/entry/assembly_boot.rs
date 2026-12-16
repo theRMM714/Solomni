@@ -705,6 +705,12 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
     // 存储自动任务只服务会话与 Web：一次性命令跑完就退，没有要回收的东西。
     if runtime_needed {
         storage_service.start_auto();
+        // 会话 work 的受控端点：常驻扫描版本化沙箱，沙箱里的独立 `solomni work` 经它访问宿主。
+        crate::entry::work_endpoint::start(
+            root.clone(),
+            handle.clone(),
+            std::sync::Arc::clone(&log),
+        );
     }
     // 基础工具链事实：Web 端横幅与 CLI 启动报告读同一份。
     faces.toolchains = crate::units::business::system::api::toolchain_json(base);

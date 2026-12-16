@@ -13,3 +13,4 @@ pub mod root;
 pub mod startup;
 pub mod toolchains;
 pub mod web;
+pub mod work_endpoint;

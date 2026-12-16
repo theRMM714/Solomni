@@ -433,6 +433,32 @@ def main():
         os.unlink(path)
     except OSError:
         pass
+    # 宿主的会话 work 受控端点把 Linux CLI 放进沙箱 `.work/bin/solomni-linux`；共享盘不保证执行位，
+    # 在落 Landlock 之前把它装到 guest 本地 /usr/local/bin（该目录已在默认 PATH 里）。
+    home = policy.get("private") or policy.get("cwd") or ""
+    src = os.path.join(home, ".work", "bin", "solomni-linux") if home else ""
+    if src and os.path.isfile(src):
+        dst = "/usr/local/bin/solomni"
+        try:
+            st = os.stat(src)
+            fresh = False
+            if os.path.isfile(dst):
+                dt = os.stat(dst)
+                fresh = dt.st_size == st.st_size and dt.st_mtime >= st.st_mtime
+            if not fresh:
+                tmp = dst + "." + str(os.getpid()) + ".tmp"
+                flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+                fd = os.open(tmp, flags, 0o755)
+                with open(src, "rb") as rf, os.fdopen(fd, "wb") as wf:
+                    while True:
+                        chunk = rf.read(1 << 20)
+                        if not chunk:
+                            break
+                        wf.write(chunk)
+                os.chmod(tmp, 0o755)
+                os.replace(tmp, dst)
+        except OSError:
+            pass
     # 本机把本次 timeout_secs 写进策略；缺省 / 非法值退回 30 秒（helper 始终有界）。
     try:
         timeout_secs = int(policy.get("timeout_secs", 30))

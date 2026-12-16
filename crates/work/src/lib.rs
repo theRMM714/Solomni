@@ -6,6 +6,7 @@
 pub mod api;
 pub mod backend;
 pub mod cli;
+pub mod endpoint;
 mod line_diff;
 mod local;
 mod merge;

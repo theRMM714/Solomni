@@ -597,6 +597,23 @@ if (process.env.E2E_FENCE_LIVE !== '1') {
       JSON.stringify(relayRow).slice(0, 400),
     );
   }
+  // 沙箱内的独立 `solomni work` 经产品受控端点访问会话 work。
+  const nameEp = 'e2e-work-endpoint-' + Date.now();
+  const cEp = await api('POST', '/api/commands/create_session', {
+    sandbox: HOST_SANDBOX,
+    name: nameEp, kind: 'single',
+    agents: [{ name: '端点手', transient: true, modules: [], model: 'm1' }],
+  });
+  assert(cEp.status === 200, '建零模块单 agent 工作（端点）', cEp.text.slice(0, 200));
+  const sEp = await act(nameEp, 'send_message', { text: '受控端点' });
+  assert(sEp.status === 200, '端点场景发言', sEp.text.slice(0, 200));
+  const epRow = (await lines(nameEp)).map((x) => x.tool).filter((t) => t && t.name === 'shell').pop() || {};
+  const epOut = String(epRow.output || '');
+  assert(
+    epRow.ok === true && epOut.includes('"local_head"') && !/work 端点不可用|参数错误|错误：/.test(epOut),
+    '沙箱内 solomni work 经受控端点返回会话 work 状态',
+    JSON.stringify(epRow).slice(0, 500),
+  );
 }
 
 });
@@ -1307,6 +1324,17 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
       fs.existsSync(vmShellFile) && fs.readFileSync(vmShellFile, 'utf8').includes('VM-SHELL-OK'),
       'guest shell 的 cwd 是私有沙箱且写出来了',
       vmShellFile
+    );
+
+    const saidVmEp = await act(nameVm, 'send_message', { text: '虚拟机档端点' });
+    assert(saidVmEp.status === 200, '虚拟机档端点发言', saidVmEp.text.slice(0, 200));
+    const lve = await lines(nameVm);
+    const epVm = (lve.filter((x) => x.tool).pop() || {}).tool || {};
+    const epVmOut = String(epVm.output || '');
+    assert(
+      epVm.name === 'shell' && epVm.ok === true && epVmOut.includes('\"local_head\"') && !/work 端点不可用|参数错误|错误：/.test(epVmOut),
+      'guest 内的 solomni work 经受控端点返回会话 work 状态',
+      JSON.stringify(epVm).slice(0, 500)
     );
 
     // 共享后端的**实际形状**：各平台/变体跑一次要靠这条分辨，而不是靠"设了哪个环境变量"。

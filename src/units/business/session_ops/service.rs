@@ -157,6 +157,19 @@ impl SessionOpsService {
     }
 }
 
+impl SessionOpsService {
+    /// 目的：受控端点执行 work CLI（权限由调用方算好的该席共享区归属给出）。
+    pub(crate) fn work_cli(
+        &self,
+        work: &str,
+        agent: &str,
+        scope: &crate::units::pure::permission::api::SharedScope,
+        args: &[String],
+    ) -> Result<solomni_work::cli::CliOutcome, String> {
+        self.versions.work_cli(work, agent, scope, args)
+    }
+}
+
 /// 目的：一次创建的准备结果——"已经建完"或"待提交"（后者等调用方线程把 guest 起起来）。
 pub(crate) enum PreparedSession {
     /// 已经建完（代理形态：创建时不起 guest，首次生成前再拉起共享 guest）。

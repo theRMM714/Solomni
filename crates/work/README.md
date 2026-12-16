@@ -40,7 +40,14 @@ solomni work sync [路径…]
 ```
 
 `solomni work` 在产品启动前分派，不解析产品根、不读设置、不装配核心、不启服务；`--json` 输出机器可读回执。
+在 Solomni 沙箱里（`$HOME/.work/endpoint.json` 存在且没有显式 `--home`）它自动改走产品受控端点：
+命令连同沙箱 token 经本地 IPC（Unix socket / Windows 命名管道）或共享目录邮箱交给宿主，由宿主按会话工作与权限执行；
+本地 IPC 连不上时自动退回邮箱。没有端点配置或带 `--home` 时仍是本地 work 行为。
 回执里的提交号一律是十进制字符串（内部仍是 `u64`），输入也只收十进制字符串；这是为了避免 JavaScript 在 2^53 以上丢精度。
+
+`solomni-work` 另有同名 bin（`src/bin/solomni-work.rs`），供虚拟机 guest 安装成 `solomni`；
+`node build-guest-cli.js` 会构建 release 产物并放到 `data/.vm/guest-cli/solomni`，由宿主端点复制进沙箱；
+`node start.js` 发现已装 VM guest 且缺该产物时会自动构建一次。
 
 ## 后端与存储
 
