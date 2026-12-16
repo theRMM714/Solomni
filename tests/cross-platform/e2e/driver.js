@@ -612,7 +612,7 @@ if (process.env.E2E_FENCE_LIVE !== '1') {
   assert(
     epRow.ok === true && epOut.includes('"local_head"') && !/work 端点不可用|参数错误|错误：/.test(epOut),
     '沙箱内 solomni work 经受控端点返回会话 work 状态',
-    JSON.stringify(epRow).slice(0, 500),
+    JSON.stringify(epRow).slice(0, 4000),
   );
 }
 
