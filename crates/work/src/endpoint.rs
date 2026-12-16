@@ -17,7 +17,6 @@ use std::time::{Duration, Instant};
 
 /// 目的：端点配置相对沙箱 HOME 的路径。
 pub const CONFIG_REL: &str = ".work/endpoint.json";
-const SOCKET_REL: &str = ".work/endpoint.sock";
 const MAILBOX_REL: &str = ".work/endpoint-mailbox";
 const MAIL_TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_REQUEST_BYTES: u64 = 1 << 20;
@@ -28,10 +27,8 @@ const POLL_INTERVAL: Duration = Duration::from_millis(20);
 pub struct EndpointConfig {
     pub version: u32,
     pub token: String,
-    /// 相对 HOME 的 Unix socket 路径（Unix 用）。
-    pub socket: String,
-    /// Windows 命名管道的完整路径（Windows 用）。
-    pub pipe: String,
+    /// 本地 IPC 的短名：Linux 抽象命名空间 / 其它 Unix 的 `/tmp/<name>` / Windows 命名管道。
+    pub name: String,
     /// 相对 HOME 的共享目录邮箱（虚拟机 guest 用）。
     pub mailbox: String,
 }
@@ -145,7 +142,7 @@ fn call_remote(home: &Path, config: &EndpointConfig, args: &[String]) -> CliOutc
         Ok(v) => v,
         Err(e) => return error_outcome(format!("work 端点请求序列化失败：{e}\n")),
     };
-    let local_err = match local_call(home, config, &line) {
+    let local_err = match local_call(config, &line) {
         Ok(resp) => return resp.into(),
         Err(e) => e,
     };
@@ -157,28 +154,15 @@ fn call_remote(home: &Path, config: &EndpointConfig, args: &[String]) -> CliOutc
     }
 }
 
-#[cfg(unix)]
-fn local_call(_home: &Path, _config: &EndpointConfig, _line: &str) -> Result<WireResponse, String> {
-    use interprocess::local_socket::{GenericFilePath, Stream, prelude::*};
-    let path = _home.join(&_config.socket);
-    let name = path
-        .to_fs_name::<GenericFilePath>()
-        .map_err(|e| e.to_string())?;
-    let stream = Stream::connect(name).map_err(|e| e.to_string())?;
-    wire_roundtrip(stream, _line)
-}
-
-#[cfg(windows)]
-fn local_call(_home: &Path, _config: &EndpointConfig, _line: &str) -> Result<WireResponse, String> {
-    use interprocess::local_socket::{Stream, prelude::*};
-    use interprocess::os::windows::local_socket::NamedPipe;
-    let name = _config
-        .pipe
+fn local_call(config: &EndpointConfig, line: &str) -> Result<WireResponse, String> {
+    use interprocess::local_socket::{GenericNamespaced, Stream, prelude::*};
+    let name = config
+        .name
         .as_str()
-        .to_fs_name::<NamedPipe>()
+        .to_ns_name::<GenericNamespaced>()
         .map_err(|e| e.to_string())?;
     let stream = Stream::connect(name).map_err(|e| e.to_string())?;
-    wire_roundtrip(stream, _line)
+    wire_roundtrip(stream, line)
 }
 
 fn wire_roundtrip<S: std::io::Read + Write>(stream: S, line: &str) -> Result<WireResponse, String> {
@@ -271,12 +255,11 @@ pub fn serve_sandbox(sandbox: &Path, handler: EndpointHandler) -> Result<Endpoin
         SEQ.fetch_add(1, Ordering::Relaxed)
     );
     let token = solomni_kernel::kernel::api::hash::content_hash(seed.as_bytes());
-    let pipe = pipe_name(sandbox);
+    let name = format!("solomni-work-{}", &token[..32]);
     let config = EndpointConfig {
         version: 1,
         token: token.clone(),
-        socket: SOCKET_REL.to_string(),
-        pipe: pipe.clone(),
+        name: name.clone(),
         mailbox: MAILBOX_REL.to_string(),
     };
     let mailbox = sandbox.join(MAILBOX_REL);
@@ -286,7 +269,7 @@ pub fn serve_sandbox(sandbox: &Path, handler: EndpointHandler) -> Result<Endpoin
         ensure_real_dir(&dir)?;
     }
     let stop = Arc::new(AtomicBool::new(false));
-    let listener = bind_local(sandbox, &pipe)?;
+    let listener = bind_local(&name)?;
     if let Err(e) =
         listener.set_nonblocking(interprocess::local_socket::ListenerNonblockingMode::Accept)
     {
@@ -422,42 +405,15 @@ fn copy_client_file(sandbox: &Path, src: &Path, dest: &Path) -> Result<(), Strin
     Ok(())
 }
 
-fn pipe_name(sandbox: &Path) -> String {
-    let hash =
-        solomni_kernel::kernel::api::hash::content_hash(sandbox.to_string_lossy().as_bytes());
-    format!("\\\\.\\pipe\\solomni-work-{}", &hash[..32])
-}
-
-#[cfg(unix)]
-fn bind_local(sandbox: &Path, _pipe: &str) -> Result<interprocess::local_socket::Listener, String> {
-    use interprocess::local_socket::{GenericFilePath, ListenerOptions, prelude::*};
-    let path = sandbox.join(SOCKET_REL);
-    if let Ok(meta) = fs::symlink_metadata(&path) {
-        if meta.file_type().is_dir() {
-            return Err(format!("端点 socket 路径是目录：{}", path.display()));
-        }
-        fs::remove_file(&path).map_err(|e| format!("清旧端点 socket 失败：{e}"))?;
-    }
-    let name = path
-        .to_fs_name::<GenericFilePath>()
-        .map_err(|e| format!("端点 socket 名不合法：{e}"))?;
+fn bind_local(name: &str) -> Result<interprocess::local_socket::Listener, String> {
+    use interprocess::local_socket::{GenericNamespaced, ListenerOptions, prelude::*};
+    let name = name
+        .to_ns_name::<GenericNamespaced>()
+        .map_err(|e| format!("端点本地 IPC 名不合法：{e}"))?;
     ListenerOptions::new()
         .name(name)
         .create_sync()
-        .map_err(|e| format!("绑定端点 socket 失败：{e}"))
-}
-
-#[cfg(windows)]
-fn bind_local(_sandbox: &Path, pipe: &str) -> Result<interprocess::local_socket::Listener, String> {
-    use interprocess::local_socket::{ListenerOptions, prelude::*};
-    use interprocess::os::windows::local_socket::NamedPipe;
-    let name = pipe
-        .to_fs_name::<NamedPipe>()
-        .map_err(|e| format!("端点管道名不合法：{e}"))?;
-    ListenerOptions::new()
-        .name(name)
-        .create_sync()
-        .map_err(|e| format!("建端点命名管道失败：{e}"))
+        .map_err(|e| format!("绑定端点本地 IPC 失败：{e}"))
 }
 
 fn handle_line(line: &str, token: &str, handler: &EndpointHandler) -> String {
@@ -611,13 +567,18 @@ mod tests {
         });
         let server = serve_sandbox(&sandbox, handler).unwrap();
         let config = read_config(&sandbox).expect("端点配置");
+        assert!(
+            config.name.len() <= 107,
+            "本地 IPC 名要能进入 Linux 抽象命名空间（≤107 字节）：{}",
+            config.name
+        );
         let line = serde_json::to_string(&WireRequest {
             version: 1,
             token: config.token.clone(),
             args: vec!["status".to_string(), "--json".to_string()],
         })
         .unwrap();
-        let local = local_call(&sandbox, &config, &line).expect("本地 IPC");
+        let local = local_call(&config, &line).expect("本地 IPC");
         assert_eq!(local.stdout, "status --json");
         let mail = mailbox_call(&sandbox, &config, &line).expect("共享邮箱");
         assert_eq!(mail.stdout, "status --json");
@@ -628,7 +589,7 @@ mod tests {
         })
         .unwrap();
         assert_eq!(
-            local_call(&sandbox, &config, &wrong).unwrap().code,
+            local_call(&config, &wrong).unwrap().code,
             1,
             "错误凭证必须被端点拒绝"
         );
@@ -641,8 +602,7 @@ mod tests {
         let cfg = EndpointConfig {
             version: 1,
             token: "t".to_string(),
-            socket: SOCKET_REL.to_string(),
-            pipe: "\\\\.\\pipe\\x".to_string(),
+            name: "solomni-work-test".to_string(),
             mailbox: MAILBOX_REL.to_string(),
         };
         let text = serde_json::to_string(&cfg).unwrap();
