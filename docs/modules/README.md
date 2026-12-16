@@ -22,7 +22,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 - 所属单元：`catalog`（`mechanism`）；本页的子业务同单元的 `packages` / `registry` / `secrets` 子业务直接调用，不经 `api`。
 - 本子业务经 `::api` 用到：`kernel`（名字文法）
-- 谁在用本子业务：`agentloop`、`catalog`（`packages` / `registry` / `secrets`）、`collab`、`conversation`（`slate`）、`entry`、`maintenance`（`builds`）、`presentation`、`residents`、`runtime`、`system`、`tools`、`turn`（`env` / `turn`）、`turn_state`、`vm`、`work`
+- 谁在用本子业务：`agentloop`、`catalog`（`packages` / `registry` / `secrets`）、`collab`、`conversation`（`slate`）、`entry`、`maintenance`（`builds`）、`presentation`、`residents`、`runtime`、`system`、`tools`、`turn`（`env` / `turn`）、`turn_state`、`vm`、`session_ops`
 
 ## 改动本单元时必须同步
 

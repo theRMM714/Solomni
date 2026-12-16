@@ -205,7 +205,7 @@ pub(crate) fn agent_crud_and_work_with_agents() {
     );
 
     // 组合：一个 agent（多模块合并）
-    let spec = WorkSpec {
+    let spec = SessionSpec {
         context_docs: None,
         freshness: None,
         worktree: true,
@@ -244,7 +244,7 @@ pub(crate) fn agent_crud_and_work_with_agents() {
     assert_eq!(o.agents, vec!["a".to_string(), "a-2".to_string()]);
 
     // 同一模块可跨 agent 共用
-    let cross = WorkSpec {
+    let cross = SessionSpec {
         context_docs: None,
         freshness: None,
         worktree: true,

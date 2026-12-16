@@ -11,7 +11,7 @@ impl Core {
     pub(crate) fn prepare_guest_diagnose(
         &self,
         sid: &str,
-    ) -> Result<crate::units::business::work::api::GuestDiagnose, String> {
+    ) -> Result<crate::units::business::session_ops::api::GuestDiagnose, String> {
         let meta = self.history.meta(sid)?;
         if meta.facts.side != crate::units::pure::exec_model::api::Side::Guest {
             return Err("这条会话是本机档，没有 guest 可诊断".to_string());
@@ -20,10 +20,12 @@ impl Core {
             self.history.as_ref(),
             &meta,
         )? {
-            Some((lease, _)) => Ok(crate::units::business::work::api::GuestDiagnose::new(
-                Arc::clone(&self.vm),
-                lease,
-            )),
+            Some((lease, _)) => Ok(
+                crate::units::business::session_ops::api::GuestDiagnose::new(
+                    Arc::clone(&self.vm),
+                    lease,
+                ),
+            ),
             None => Err("这条会话没有可诊断的 guest".to_string()),
         }
     }

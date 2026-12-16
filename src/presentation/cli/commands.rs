@@ -797,7 +797,7 @@ pub(super) fn workspace_cmd(
 
 /// 目的：工作区清单的人读排版（id / 名字 / 策略 / 树数 / 共享区落点）；--json 打原样视图。
 fn workspace_list(faces: &Faces, json: bool) -> i32 {
-    let list = match faces.work.workspaces() {
+    let list = match faces.session_ops.workspaces() {
         Ok(v) => v,
         Err(e) => {
             outln!("[错误] {}", e);

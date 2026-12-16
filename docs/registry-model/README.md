@@ -20,7 +20,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：`kernel`（`api::name` 的目录名文法），其余只用标准库与 `serde`
-- 谁在用我：`agentloop`、`catalog`、`collab`、`conversation`、`llm`、`maintenance`、`presentation`、`proxy`、`runtime`、`sandbox`、`session_model`、`tools`、`turn`、`turn_state`、`vm`、`work`
+- 谁在用我：`agentloop`、`catalog`、`collab`、`conversation`、`llm`、`maintenance`、`presentation`、`proxy`、`runtime`、`sandbox`、`session_model`、`tools`、`turn`、`turn_state`、`vm`、`session_ops`
 
 ## 一、为什么是独立单元
 

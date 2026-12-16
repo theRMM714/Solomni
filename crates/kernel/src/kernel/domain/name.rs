@@ -2,7 +2,7 @@
 //! 管：`validate_dir_name`（非空、无首尾空白、不是 `.` / `..`、不含 Windows 非法字符与控制字符、不是设备保留名）、
 //!   `validate_label`（只给人看的显示名：非空、无首尾空白、无控制字符、限长，允许重名）与 `dedup_suffix`（占用时依次追加 `-2` / `-3`）。
 //! 不管：名字从哪来、查重查的是哪个集合（`exists` 由调用方给）、报错怎么呈现。
-//! 联动：agent 名（`src/units/business/catalog/registry/domain/agents.rs`）与工作名（`src/units/business/work/domain.rs`、`src/units/business/agentloop/domain/session.rs`）经 `kernel::api` 共用目录名两条；
+//! 联动：agent 名（`src/units/business/catalog/registry/domain/agents.rs`）与工作名（`src/units/business/session_ops/domain.rs`、`src/units/business/agentloop/domain/session.rs`）经 `kernel::api` 共用目录名两条；
 //!   工作区显示名（`src/units/business/workspace/service/ops.rs`）用 `validate_label`。
 
 /// 目的：校验一个即将成为目录名的名字。

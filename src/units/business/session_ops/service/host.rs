@@ -5,7 +5,7 @@
 
 use super::*;
 
-impl Work {
+impl SessionOpsService {
     /// 目的：本机虚拟机档的两件工具位置（一份口径：设置登记 + 项目内补齐；平台差异在 provision）。
     /// 约束：**每次判据取用时现算**——补齐作业装完即生效，不需要重启进程；显式登记永远优先。
     pub(crate) fn virtual_tools(

@@ -18,7 +18,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 - 所属单元：`catalog`（`mechanism`）；本页的子业务同单元的 `modules` / `registry` / `secrets` 子业务直接调用，不经 `api`。
 - 本子业务经 `::api` 用到：`catalog`（`modules`）、`exec_model`、`kernel`
-- 谁在用本子业务：`entry`、`maintenance`（`builds`）、`presentation`、`residents`、`runtime`、`system`、`turn`（`env` / `turn`）、`turn_state`、`vm`、`work`
+- 谁在用本子业务：`entry`、`maintenance`（`builds`）、`presentation`、`residents`、`runtime`、`system`、`turn`（`env` / `turn`）、`turn_state`、`vm`、`session_ops`
 
 ## 一、边界
 
@@ -34,13 +34,13 @@
 - `vm`：按 guest 平台筛库、取 `PackagePlan`，把 prefix 挂到 `/<prefix>`、system 载荷叠写进系统路径。
 - `builds`：本机 / guest 构建期 `needs` 的包计划（创建会话前补编与 `--build` 共用）。
 - `residents`：常驻服务起进程前的本机包 PATH 与只读根。
-- `work`：创建 / 配置工作面前按模块清单派生 `ExecPlan`（`plan_for_spec`），汇报里出计划摘要与不可用模块清单。
+- `session_ops`：创建 / 配置工作面前按模块清单派生 `ExecPlan`（`plan_for_spec`），汇报里出计划摘要与不可用模块清单。
 - `turn`：按落盘会话的模块清单取不可用模块与本机 `PackagePlan`（`src/units/business/turn/turn/service/rebuild.rs`）。
 
 ## 改动本单元时必须同步
 
 - `package.yaml` 契约 → [RUNTIME_SPEC.md](../../RUNTIME_SPEC.md)；包库与选型用例在 `src/tests/packages.rs`。
-- `PackagePlan` / `ExecPlan` / `PlannedPackage` 的形状一改，各消费方（`vm` 的挂载、`builds` 的补编、`runtime` 的工具面、`residents` 的起进程环境、`work` 的计划派生、`turn` 的重建）要一起改。
+- `PackagePlan` / `ExecPlan` / `PlannedPackage` 的形状一改，各消费方（`vm` 的挂载、`builds` 的补编、`runtime` 的工具面、`residents` 的起进程环境、`session_ops` 的计划派生、`turn` 的重建）要一起改。
 - 端口矩阵（`PackageSource`）→ [docs/testing/doubles.md](../testing/doubles.md)。
 
 ## 本目录

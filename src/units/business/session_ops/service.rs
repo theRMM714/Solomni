@@ -1,7 +1,7 @@
-//! 目的：work 能力的方法族入口——`Work` 的门面（字段、构造）与跨子模块共用的形状与判据。
-//! 管：`Work` 的字段与构造、建工作的两段结果、改配的准备结果、模块声明的能力表、运行包重建判据。
+//! 目的：会话用例的方法族入口——`SessionOpsService` 的门面（字段、构造）与跨子模块共用的形状与判据。
+//! 管：`SessionOpsService` 的字段与构造、建工作的两段结果、改配的准备结果、模块声明的能力表、运行包重建判据。
 //! 不管：报告与档位（`report.rs`）、配置读写（`config.rs`）、调用参数（`model.rs`）、宿主工具路径（`host.rs`）、视图（`views.rs`）、建工作与 guest 启动（`create.rs`）、启用与拟名单（`activation.rs` / `suggest.rs`）、guest 任务本身（`guest_job.rs`）。
-//! 联动：runtime 与呈现层经这里的方法名调用；各子模块 impl 同一个 `Work`。
+//! 联动：runtime 与呈现层经这里的方法名调用；各子模块 impl 同一个 `SessionOpsService`。
 //!   `Turn` / `Registry` / `HostProbe` 都是方法形参、不是字段：本单元不持第二份 `Turn`。
 
 mod activation;
@@ -26,20 +26,22 @@ use crate::units::business::llm::api::{Channel, Llm};
 use crate::units::business::prompt::api::Prompt;
 use crate::units::business::provision::api::Provision;
 use crate::units::business::session_model::api::{Delegation, HistoryView, RunState, SessionMeta};
+use crate::units::business::session_ops::api::{
+    AgentSuggestion, ConfigAgent, ContinueView, EditGuest, FilesAgentRootView, FilesAgentView,
+    FilesRootsView, FilesView, GuestBoot, PermissionSharedView, PermissionView, PreparedActivation,
+    ProxySeed, ReadyActivation, RuntimeDiagnosis, RuntimeReport, SandboxChoice, SandboxChoices,
+    SessionConfig, SessionEdit, SessionOpened, SessionSpec, SessionTypeView, SessionView,
+    ThinkingView, WorkspaceView,
+};
+use crate::units::business::session_ops::domain::{
+    merge_into_one, session_started, validate_work_name,
+};
 use crate::units::business::tools::api::{ToolExec, Tools};
 use crate::units::business::transcript::api::{OptionView, SessionEvent};
 use crate::units::business::turn::turn::api::PROXY_PRIVATE_DIR;
 use crate::units::business::turn_state::api::{Gates, History};
 use crate::units::business::turn_state::api::{Session, Turn};
 use crate::units::business::vm::api::Vm;
-use crate::units::business::work::api::{
-    AgentSuggestion, ConfigAgent, ContinueView, EditGuest, FilesAgentRootView, FilesAgentView,
-    FilesRootsView, FilesView, GuestBoot, PermissionSharedView, PermissionView, PreparedActivation,
-    ProxySeed, ReadyActivation, RuntimeDiagnosis, RuntimeReport, SandboxChoice, SandboxChoices,
-    SessionConfig, SessionEdit, SessionTypeView, SessionView, ThinkingView, WorkOpened, WorkSpec,
-    WorkspaceView,
-};
-use crate::units::business::work::domain::{merge_into_one, session_started, validate_work_name};
 use crate::units::business::workspace::api::Workspace;
 use crate::units::pure::registry_model::api::AgentMeta;
 use std::collections::BTreeMap;
@@ -77,7 +79,7 @@ pub(crate) fn ensure_online_allowed(
 ///  与 `Core` 分开：这里只管"一场工作怎么被建立、改配、看、报"，
 ///  不看命令队列、不看协作链推进、不看回档——那些留在 runtime（`usecase`）。
 ///  组合根在 `Core::new` 里造一份，与 runtime 共享同一批入站面。
-pub struct Work {
+pub struct SessionOpsService {
     /// 产品根：虚拟根这类"装在项目内"的东西按它解析成绝对路径（`vmstore::api::resolve_guest`）。
     root: PathBuf,
     /// 会话历史直连面（**不持它的端口**，R12）：造/读/写/删会话都走它。
@@ -111,7 +113,7 @@ pub struct Work {
     flows: Arc<dyn crate::units::business::turn_state::api::Flows>,
 }
 
-impl Work {
+impl SessionOpsService {
     /// 组合根专用：与 `Core` 共享同一批入站面（不新建任何实现）。
     // 组合根注入的构造函数：参数天然多，收口成参数对象只是把参数挪个地方、并让装配更难读。
     // 这是有意的设计取舍（见 docs/testing/quality-isolation.md 的 allow 清单），不是没修。
@@ -133,8 +135,8 @@ impl Work {
         systools: Arc<dyn Tools>,
         log: Arc<dyn Log + Send + Sync>,
         flows: Arc<dyn crate::units::business::turn_state::api::Flows>,
-    ) -> Work {
-        Work {
+    ) -> SessionOpsService {
+        SessionOpsService {
             root,
             history,
             workspace,
@@ -156,15 +158,15 @@ impl Work {
 }
 
 /// 目的：一次创建的准备结果——"已经建完"或"待提交"（后者等调用方线程把 guest 起起来）。
-pub(crate) enum PreparedWork {
+pub(crate) enum PreparedSession {
     /// 已经建完（代理形态：创建时不起 guest，首次生成前再拉起共享 guest）。
-    Ready(WorkOpened),
+    Ready(SessionOpened),
     /// 目的：待提交——核心已占名并备好工作区与计划，慢的那一段由调用方跑；装箱避免枚举被最大变体撑大。
-    Pending(Box<PendingWork>),
+    Pending(Box<PendingSession>),
 }
 
 /// 目的：一次创建的"待提交"准备结果。
-pub(crate) struct PendingWork {
+pub(crate) struct PendingSession {
     meta: Box<SessionMeta>,
     metas: Vec<AgentMeta>,
     task: Option<String>,

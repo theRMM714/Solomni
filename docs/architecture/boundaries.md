@@ -26,7 +26,7 @@
 - 没有参与方拥有、且 ≥2 个参与方共同依赖 → 归**依赖图上最高的那个使用方**（`turn_state` 的会话在世表、运行态、创建占位与裁决队，`runtime` 的作业登记）：由它持有、只经自己的 `api` 暴露，不许为这块状态另造一个横跨所有层的单元；命令队列本身是机制，在 `crates/kernel/src/kernel/domain/actor.rs`；
 - 只被一个参与方用、自己又没有不变式 → 它是**派生值**，留在 owner 的 `domain/`，现算。
 
-- **持状态的单元只能写自己的状态**；别人的状态只经 `api` 拿（R4）（`src/units/business/runtime/service/core.rs` 只持有 `turn_state` / `session_model` / `work` / `lifecycle` 等单元的入站对象并薄转发，不代写它们的状态）。
+- **持状态的单元只能写自己的状态**；别人的状态只经 `api` 拿（R4）（`src/units/business/runtime/service/core.rs` 只持有 `turn_state` / `session_model` / `session_ops` / `lifecycle` 等单元的入站对象并薄转发，不代写它们的状态）。
 
 ## 三、三分法（正交：只决定它持有什么、依赖谁）
 

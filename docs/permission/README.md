@@ -21,7 +21,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：无（纯领域，不依赖别的单元）
-- 谁在用我：`catalog`、`proxy`、`runtime`、`session_model`、`turn`、`versions`、`work`、`workbench`、`workspace`
+- 谁在用我：`catalog`、`proxy`、`runtime`、`session_model`、`turn`、`versions`、`session_ops`、`workbench`、`workspace`
 
 ## 一、只有网络是权限
 
@@ -31,7 +31,7 @@
 | `online` | 联网 | 是，取决于所选执行环境是否声明 `net_public` |
 
 - 两档只差一个开关：`PermissionSet { profile }`，`allows_network()` 是它唯一的行为。
-- 出站的上限不再是全局开关，而是**会话创建时选的执行环境策略**：`online` 要求策略在 `PolicyDecl.capabilities` 里声明 `net_public`；没声明的（如 `none`）在创建、切档与编辑权限时统一拒绝，文案含「不支持出站网络」（`ensure_online_allowed`，`src/units/business/work/service.rs`）。
+- 出站的上限不再是全局开关，而是**会话创建时选的执行环境策略**：`online` 要求策略在 `PolicyDecl.capabilities` 里声明 `net_public`；没声明的（如 `none`）在创建、切档与编辑权限时统一拒绝，文案含「不支持出站网络」（`ensure_online_allowed`，`src/units/business/session_ops/service.rs`）。
 - 策略在创建时把「权限档 + 策略能力」编译成 `AccessPlan` 落进 `meta.yaml`：`AccessPlan.net` 就是这一趟围栏用的 `NetPolicy`。改档会重算 `AccessPlan`，不靠运行时读全局设置。
 - 代理不特殊、不默认联网：未显式选择档位时用 `PermissionDefaults::default()` 的 `offline`，与普通会话同一条创建路径、同一套校验（`ProxySeed.profile = None` 表示用默认档）。
 - 独立模块工具、常驻服务与构建没有会话策略可依：它们按显式 `FenceRunPolicy` 跑，不读任何全局网络开关；常驻服务固定无沙箱（系统任务），清单必须用 `permissions.run: full` 如实声明（`src/units/business/catalog/modules/domain/module.rs` 的 `check_permissions`）。常驻服务这一侧的执行期围栏还没做，记在 `tests/gaps.yaml` 的 `residents.service-fence`。

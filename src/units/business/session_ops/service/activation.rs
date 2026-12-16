@@ -6,7 +6,7 @@
 
 use super::*;
 
-impl Work {
+impl SessionOpsService {
     /// 目的：启用前补编所需的目标与模块清单（只读事实；构建在调用方线程上跑）。
     pub(crate) fn activation_build_request(
         &self,

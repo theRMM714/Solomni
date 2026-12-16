@@ -12,7 +12,7 @@ use crate::units::business::vm::api::GuestStop;
 
 use super::place::{Discard, Place, Rollback};
 
-impl Work {
+impl SessionOpsService {
     /// 目的：工作名的缺省与唯一化（命名策略在 `session`；这里只提供"存在吗"）。
     pub fn unique_work_name(&self, turn: &Turn, base: &str, fallback: &str) -> String {
         crate::units::business::agentloop::api::unique_work_name(base, fallback, |n| {
@@ -40,7 +40,7 @@ impl Work {
     }
 }
 
-impl Work {
+impl SessionOpsService {
     /// 目的：测试与内部编排用的同步入口（准备 → 起 guest → 提交，全在当前线程）。
     /// 约束：生产走句柄的两段（`prepare_work` / `commit_work`），核心线程不陪着等 QEMU。
     #[cfg(test)]
@@ -49,8 +49,8 @@ impl Work {
         turn: &mut Turn,
         registry: &dyn Registry,
         probe: &Arc<dyn HostProbe + Send + Sync>,
-        spec: WorkSpec,
-    ) -> Result<WorkOpened, String> {
+        spec: SessionSpec,
+    ) -> Result<SessionOpened, String> {
         self.create_work_inner(turn, registry, probe, spec, None)
     }
 
@@ -78,9 +78,9 @@ impl Work {
         turn: &mut Turn,
         registry: &dyn Registry,
         probe: &Arc<dyn HostProbe + Send + Sync>,
-        spec: WorkSpec,
+        spec: SessionSpec,
         parent: Option<&str>,
-    ) -> Result<WorkOpened, String> {
+    ) -> Result<SessionOpened, String> {
         let (prepared, boot) = self.prepare_work(turn, registry, probe, spec, parent)?;
         if let Some(boot) = boot
             && let Err(e) = boot.run()
@@ -127,9 +127,9 @@ impl Work {
         turn: &mut Turn,
         registry: &dyn Registry,
         probe: &Arc<dyn HostProbe + Send + Sync>,
-        spec: WorkSpec,
+        spec: SessionSpec,
         parent: Option<&str>,
-    ) -> Result<(PreparedWork, Option<GuestBoot>), String> {
+    ) -> Result<(PreparedSession, Option<GuestBoot>), String> {
         let host: &dyn HostProbe = probe.as_ref();
         validate_work_name(&spec.name)?;
         // 选中的会话类型在这里**解析成声明**：后面所有分岔只看声明（流程 / 段与角色），不看名字。
@@ -226,7 +226,7 @@ impl Work {
                 r.disarm();
             }
             return Ok((
-                PreparedWork::Ready(WorkOpened {
+                PreparedSession::Ready(SessionOpened {
                     sid,
                     agents: Vec::new(),
                     facts,
@@ -407,8 +407,10 @@ impl Work {
             && let Err(e) = policy.import_root(&root, crate::kernel::api::procs::unix_seconds())
         {
             // 首次绑定：版本库策略把工作区现有文件导入成初始提交，agent 立刻就能 pull；失败不挡建会话。
-            self.log
-                .warn("work::create_work", &format!("工作区初始导入失败：{}", e));
+            self.log.warn(
+                "session_ops::create_work",
+                &format!("工作区初始导入失败：{}", e),
+            );
         }
         let sandboxes = turn.sandboxes(host, &meta, &roster)?;
         // 扫描事实如实埋点：本会话用到的模块里，哪些声明的运行包不在包库（缺包同样会在下面按计划拒绝，文件与 guest 声明都看）。
@@ -434,7 +436,7 @@ impl Work {
                     continue;
                 }
                 self.log.warn(
-                    "work::create_work",
+                    "session_ops::create_work",
                     &format!("模块 {} 声明的运行包不在包库：{}", id, caps.join("、")),
                 );
             }
@@ -468,7 +470,7 @@ impl Work {
             meta.access.net.on(),
         )?;
         self.log.info(
-            "work::create_work",
+            "session_ops::create_work",
             &crate::units::business::catalog::packages::api::plan_summary(&plan),
         );
 
@@ -526,7 +528,7 @@ impl Work {
             r.disarm();
         }
         Ok((
-            PreparedWork::Pending(Box::new(PendingWork {
+            PreparedSession::Pending(Box::new(PendingSession {
                 meta: Box::new(meta),
                 metas,
                 task: spec.task,
@@ -549,14 +551,14 @@ impl Work {
         turn: &mut Turn,
         registry: &dyn Registry,
         probe: &dyn HostProbe,
-        prepared: PreparedWork,
-    ) -> Result<WorkOpened, String> {
+        prepared: PreparedSession,
+    ) -> Result<SessionOpened, String> {
         let pending = match prepared {
             // 代理形态在准备段里就建完了：这里原样交回。
-            PreparedWork::Ready(opened) => return Ok(opened),
-            PreparedWork::Pending(p) => p,
+            PreparedSession::Ready(opened) => return Ok(opened),
+            PreparedSession::Pending(p) => p,
         };
-        let PendingWork {
+        let PendingSession {
             meta,
             metas,
             task,
@@ -693,14 +695,14 @@ impl Work {
         if let Err(e) = turn.admit(&meta, session) {
             if let Some(d) = &discard {
                 for w in d.run(self.workspace.as_ref()) {
-                    self.log.warn("work::create_work", &w);
+                    self.log.warn("session_ops::create_work", &w);
                 }
             }
             return Err(e);
         }
         self.record_events(&name, &mut events);
         // 事实（开场转录 + 提示）随结果交出：核心不持有事件台，发布是 api 层的职责。
-        Ok(WorkOpened {
+        Ok(SessionOpened {
             sid: name,
             agents: agent_names,
             facts: events,
@@ -708,12 +710,12 @@ impl Work {
     }
 
     /// 目的：创建失败（guest 起不来 / 落盘失败）时撤销准备段占下的东西：名字占位 + 这次建出来的空工作区目录。
-    pub(crate) fn abort_work(&mut self, turn: &mut Turn, prepared: PreparedWork) {
-        if let PreparedWork::Pending(p) = prepared {
+    pub(crate) fn abort_work(&mut self, turn: &mut Turn, prepared: PreparedSession) {
+        if let PreparedSession::Pending(p) = prepared {
             turn.unmark_starting(&p.name);
             if let Some(d) = &p.discard {
                 for w in d.run(self.workspace.as_ref()) {
-                    self.log.warn("work::abort_work", &w);
+                    self.log.warn("session_ops::abort_work", &w);
                 }
             }
         }
@@ -806,7 +808,7 @@ impl Work {
     }
 }
 
-impl Work {
+impl SessionOpsService {
     /// 目的：建一个**代理会话**的真身（`mode="proxy"` + 全权委托）：核心在这里跟用户对话，用代理工具代他决定。
     ///  没有 agent、没有模块工具；这一回合的工具面是 `proxy`（六项代理工具 + 只读核实）。
     /// 返回：（会话引用, **开场事实**）——事实交给 api 层发布到事件台（核心不持有事件台）。
@@ -914,8 +916,10 @@ impl Work {
             )
             && let Err(e) = policy.import_root(name, crate::kernel::api::procs::unix_seconds())
         {
-            self.log
-                .warn("work::create_proxy", &format!("工作区初始导入失败：{}", e));
+            self.log.warn(
+                "session_ops::create_proxy",
+                &format!("工作区初始导入失败：{}", e),
+            );
         }
         // 树目录与工作区都是这次建出来的一半成品：装配或落盘失败就撤干净，别留一个空树占着工作区。
         let done = (|| -> Result<(Session, Vec<SessionEvent>), String> {
@@ -945,7 +949,7 @@ impl Work {
                     created: place.created,
                 };
                 for w in d.run(self.workspace.as_ref()) {
-                    self.log.warn("work::create_proxy", &w);
+                    self.log.warn("session_ops::create_proxy", &w);
                 }
                 return Err(e);
             }
@@ -958,7 +962,7 @@ impl Work {
                 created: place.created,
             };
             for w in d.run(self.workspace.as_ref()) {
-                self.log.warn("work::create_proxy", &w);
+                self.log.warn("session_ops::create_proxy", &w);
             }
             return Err(e);
         }
@@ -989,14 +993,14 @@ fn inject_context_docs(
             // 名单是**候选**：仓库里没有这一份是常态，直接跳过（不占行、也不打扰人），只留日志。
             Ok(None) => {
                 log.info(
-                    "work::context-docs",
+                    "session_ops::context-docs",
                     &format!("约定文档不在，跳过注入：{}", rel),
                 );
                 continue;
             }
             Err(why) => {
                 log.warn(
-                    "work::context-docs",
+                    "session_ops::context-docs",
                     &format!("约定文档 {} 读不了：{}", rel, why),
                 );
                 out.extend(
@@ -1007,7 +1011,7 @@ fn inject_context_docs(
         };
         let Ok(body) = std::str::from_utf8(&snip.bytes) else {
             log.warn(
-                "work::context-docs",
+                "session_ops::context-docs",
                 &format!("约定文档 {} 不是 UTF-8 文本，跳过注入", rel),
             );
             out.extend(s.note_notice(&format!("约定文档 {} 不是文本文件，没有注入", rel)));

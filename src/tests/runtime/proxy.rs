@@ -638,7 +638,7 @@ pub(crate) fn the_proxy_identity_is_the_role_prompt() {
 
     // 普通 agent 会话：环境与调用约定同一份口径，但不含代理席的话。
     let (work, _) = faces
-        .work
+        .session_ops
         .create_work(super::super::single_work("w-role-plain", &["m1"]))
         .expect("建工作");
     let plain = handle
@@ -666,7 +666,7 @@ pub(crate) fn the_proxy_identity_is_the_role_prompt() {
 #[test]
 pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
     let (handle, faces) = super::super::ops_with(vec![], vec![]);
-    let spec = crate::units::business::work::api::WorkSpec {
+    let spec = crate::units::business::session_ops::api::SessionSpec {
         context_docs: None,
         freshness: None,
         worktree: true,
@@ -680,7 +680,10 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
         workspace: None,
         root: None,
     };
-    let (opened, _head) = faces.work.create_work(spec.clone()).expect("建代理会话");
+    let (opened, _head) = faces
+        .session_ops
+        .create_work(spec.clone())
+        .expect("建代理会话");
     assert!(opened.agents.is_empty(), "代理会话没有名单");
     let (meta, _) = faces.history.open(&opened.sid).expect("落盘");
     assert_eq!(meta.spec.kind, PROXY);
@@ -698,7 +701,7 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
     assert!(identity.contains("你是核心代理"), "{}", identity);
     // 读模型：形态与运行态都如实给出（前端据此渲染代理会话、标出暂停 / 关闭）。
     let views = faces
-        .work
+        .session_ops
         .session_views(&faces.history.list().expect("列表"))
         .expect("视图");
     let v = views
@@ -723,7 +726,7 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
     }];
     assert!(
         faces
-            .work
+            .session_ops
             .create_work(bad)
             .unwrap_err()
             .contains("不接受 agent 名单")
@@ -738,7 +741,7 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
     vm.name = "w-user-proxy-vm".to_string();
     let guest = crate::tests::test_guest("proxy-vm");
     vm.sandbox = crate::tests::builders::decl_of(Side::Guest, Some(&guest));
-    match faces.work.create_work(vm) {
+    match faces.session_ops.create_work(vm) {
         Ok((o, _)) => {
             let (m, _) = faces.history.open(&o.sid).expect("落盘");
             assert_eq!(
@@ -827,7 +830,7 @@ pub(crate) fn vm_proxy_root_shell_runs_in_the_shared_guest() {
     let handle = Handle::spawn(core).expect("起核心线程");
     let faces = Faces::from_handle(&handle);
     let guest = crate::tests::test_guest("proxy-vm-shell");
-    let spec = WorkSpec {
+    let spec = SessionSpec {
         context_docs: None,
         freshness: None,
         worktree: true,
@@ -841,7 +844,10 @@ pub(crate) fn vm_proxy_root_shell_runs_in_the_shared_guest() {
         workspace: None,
         root: None,
     };
-    let (opened, _head) = faces.work.create_work(spec).expect("建虚拟机档代理会话");
+    let (opened, _head) = faces
+        .session_ops
+        .create_work(spec)
+        .expect("建虚拟机档代理会话");
     let (meta, _) = faces.history.open(&opened.sid).expect("落盘");
     assert_eq!(meta.facts.side, Side::Guest, "代理根落在虚拟机档");
     faces
@@ -888,7 +894,7 @@ pub(crate) fn proxy_session_exposes_context_usage() {
         crate::units::business::runtime::api::Handle::spawn(core_with_gateway(vec![], gateway))
             .expect("起核心线程");
     let faces = Faces::from_handle(&handle);
-    let spec = crate::units::business::work::api::WorkSpec {
+    let spec = crate::units::business::session_ops::api::SessionSpec {
         context_docs: None,
         freshness: None,
         worktree: true,
@@ -902,7 +908,12 @@ pub(crate) fn proxy_session_exposes_context_usage() {
         workspace: None,
         root: None,
     };
-    let sid = faces.work.create_work(spec).expect("建代理会话").0.sid;
+    let sid = faces
+        .session_ops
+        .create_work(spec)
+        .expect("建代理会话")
+        .0
+        .sid;
     faces
         .turn
         .say(
@@ -912,7 +923,7 @@ pub(crate) fn proxy_session_exposes_context_usage() {
         )
         .expect("代理一轮");
     let views = faces
-        .work
+        .session_ops
         .session_views(&faces.history.list().expect("列表"))
         .expect("视图");
     let view = views
@@ -991,7 +1002,7 @@ pub(crate) fn proxy_profile_can_be_quick_switched() {
         Some(ProfileId::Offline)
     );
     assert_eq!(
-        faces.work.config(&sid).unwrap().permission.profile,
+        faces.session_ops.config(&sid).unwrap().permission.profile,
         ProfileId::Offline
     );
 }
@@ -1010,7 +1021,7 @@ pub(crate) fn proxy_creation_follows_the_global_default_profile() {
         "代理不再硬编码联网档：不写私有 ceiling"
     );
     assert_eq!(
-        faces.work.config(&sid).unwrap().permission.profile,
+        faces.session_ops.config(&sid).unwrap().permission.profile,
         ProfileId::Offline,
         "跟随缺省档位（测试默认为离线）"
     );
@@ -1022,7 +1033,7 @@ pub(crate) fn proxy_creation_rejects_explicit_online_when_the_policy_cannot_reac
     use crate::units::pure::permission::api::ProfileId;
     let (_handle, faces) = super::super::ops_with(vec![], vec![]);
     // 无沙箱 + 不版本控制：策略没有出站能力，但因为选了联网档而要拒绝。
-    let spec = crate::units::business::work::api::WorkSpec {
+    let spec = crate::units::business::session_ops::api::SessionSpec {
         context_docs: None,
         freshness: None,
         worktree: false,
@@ -1036,7 +1047,7 @@ pub(crate) fn proxy_creation_rejects_explicit_online_when_the_policy_cannot_reac
         workspace: None,
         root: None,
     };
-    let err = faces.work.create_work(spec).unwrap_err();
+    let err = faces.session_ops.create_work(spec).unwrap_err();
     assert!(err.contains("不支持出站网络"), "{}", err);
     assert!(
         faces.history.open("w-online").is_err(),

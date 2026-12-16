@@ -25,11 +25,11 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：`assets`（装载两份声明）、`exec_model`、`permission`、`registry_model`、`transcript`（历史里的执行环境事实与权限面由前两者定义，本单元只搬值；工作台声明是自己的形状，不依赖 `workspace`）
-- 谁在用我：`agentloop`、`collab`、`conversation`、`lifecycle`、`presentation`、`proxy`、`runtime`、`turn`、`turn_state`、`work`
+- 谁在用我：`agentloop`、`collab`、`conversation`、`lifecycle`、`presentation`、`proxy`、`runtime`、`turn`、`turn_state`、`session_ops`
 
 ## 一、为什么是独立单元
 
-- 会话单元 9.6k 行里，`SessionMeta`（128 处引用）、`SessionSpec`（53 处）、`role` 与 `loop_id`、`RunState`（62 处）是全仓读得最多的形状；它们原先与回合引擎、裁决队列、工具面挤在同一个单元，导致 `turn` / `work` / `runtime` 为了读一条元信息而依赖整个会话实现。
+- 会话单元 9.6k 行里，`SessionMeta`（128 处引用）、`SessionSpec`（53 处）、`role` 与 `loop_id`、`RunState`（62 处）是全仓读得最多的形状；它们原先与回合引擎、裁决队列、工具面挤在同一个单元，导致 `turn` / `session_ops` / `runtime` 为了读一条元信息而依赖整个会话实现。
 - 拆出来以后：会话身份与声明有唯一家，读事实的单元只依赖这份声明，不再顺着会话对象向下拖。
 - 为什么是 `mechanism` 而不是 `pure`（纯单元判据）：`PersistPolicy` 认 `transcript::api::SessionEvent`（`mechanism`）；工作台声明与共享区覆盖的参数都是不透明 JSON，本单元不再引用 `workspace` 的类型。等 transcript 的载荷下沉（H3）后，本单元可搬进 `src/units/pure/` 并改 `pure`。
 - 为什么不连 `flow` / `flows` / `sequence` 一起搬：它们依赖裁决队（`GateTicket`、`Gates`）与回合 IO（`MemberTurn`、`TurnIo`），搬走会让本单元反向依赖会话单元，环内成环。

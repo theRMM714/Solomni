@@ -10,7 +10,7 @@ use crate::units::business::session_model::api::{MEETING, PROXY, SINGLE, Service
 /// 目的：核心重启后启用一条 VM 历史会话——必须真的准备并拉起共享 guest，且不跑模型。
 #[test]
 pub(crate) fn activating_a_vm_history_session_boots_the_shared_guest() {
-    use crate::units::business::work::api::{PreparedActivation, ReadyActivation};
+    use crate::units::business::session_ops::api::{PreparedActivation, ReadyActivation};
     let hist = Arc::new(InMemoryHistory::new());
     seed_session(
         &hist,

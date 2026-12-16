@@ -23,7 +23,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：`exec_model`、`kernel`、`sandbox`、`vm`
-- 谁在用我：`entry`、`maintenance`、`presentation`、`runtime`、`system`、`work`
+- 谁在用我：`entry`、`maintenance`、`presentation`、`runtime`、`system`、`session_ops`
 
 ## 一、安装方式（清单 `kind`）
 

@@ -8,7 +8,7 @@
 
 > 它与别的单元**平级**：只经各单元的 `api` 编排，**不持任何别人的端口**（R12）。
 > 它拥有的是**没有任何参与方拥有**的那部分不变式：命令队列、门面与命令分发、跨会话编排；会话在世表、运行态、回合推进、事件台与落盘归 `turn`。
-> 「工作是什么样」的用例（建工作两段、改配、视图、运行报告、guest 生命周期、建议与激活）在 `work`（见 [../work/unit-map.md](../work/unit-map.md)），本单元只留应用编排与同名薄转发。
+> 「工作是什么样」的用例（建工作两段、改配、视图、运行报告、guest 生命周期、建议与激活）在 `session_ops`（见 [../session-ops/unit-map.md](../session-ops/unit-map.md)），本单元只留应用编排与同名薄转发。
 > 「历史生命周期」的用例（历史列表与只读打开、删除的报账与收尾、改需求后的会话重建）在 `lifecycle`（见 [../lifecycle/unit-map.md](../lifecycle/unit-map.md)），本单元只给时机。
 > 「核心代理工具」的工具面（六工具的载荷、授权判据、幂等账与 `ProxyHandler`）与宿主契约 `ProxyHost` 在 `proxy`（见 [../proxy/unit-map.md](../proxy/unit-map.md)），本单元只留队列桥 `ProxyBridge` 与它的装配。
 
@@ -20,7 +20,7 @@
 | `src/units/business/runtime/service/core.rs` | 核心本体 `Core`：注入面字段、21 参构造 `Core::new`、访问器（`registry` / `registry_mut` / `log_handle` / `tools_handle` / …）、`registry_write`、`sync_compact_choice`，以及一批同名薄转发（含 `ambient_workspace`、`reveal_workspace_root`） |
 | `src/units/business/runtime/service/jobs.rs` | 生成中作业的取消表（`JobRegistry`）：同一会话每次生成各持一面旗；停止置位全部、摘旗按身份 |
 | `src/units/business/runtime/service/handle.rs` | 核心手柄 `Handle`：`spawn` 把 `Core` 搬进 `kernel` 的 `Actor`（线程名 `solomni-core`）、`call` / `publish` / `record_notice` / `events` / `allow_tool_cards`，以及 `TurnHost` 的宿主侧实现 |
-| `src/units/business/runtime/service/contracts.rs` | 各入站契约在 `Handle` 上的实现：`WorkOps` / `TurnOps` / `RuntimeOps` / `RegistryOps` / `HistoryOps` / `ModulesOps` / `LogOps`，每方法一行 `self.call(...)` 或一行转发 |
+| `src/units/business/runtime/service/contracts.rs` | 各入站契约在 `Handle` 上的实现：`SessionOps` / `TurnOps` / `RuntimeOps` / `RegistryOps` / `HistoryOps` / `ModulesOps` / `LogOps`，每方法一行 `self.call(...)` 或一行转发 |
 | `src/units/business/runtime/service/activation.rs` | 长步骤两段式的调用方线程侧：补编 `ensure_built`、guest 启动租约 `run_guest_boot` / `ensure_guest`、启用会话 `activate_session` |
 | `src/units/business/runtime/service/control.rs` | 会话子树控制：`stop_tree` 级联停止与 `void_gates` 作废等待中的裁决 |
 | `src/units/business/runtime/service/bridge.rs` | 代理工具的队列桥 `ProxyBridge`（实现 `proxy` 的 `ProxyHost`）、`Core` 的 `proxy_*` 视图族与 `inject_proxy_handler` |

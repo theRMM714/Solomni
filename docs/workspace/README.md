@@ -12,7 +12,7 @@
 - 管：**共享区可写性对工作面的事实**：共享工作树会话沿用同一片共享区（`shared_writable`，私有根就是共享根）；工作台策略与自动提交由 `versions` 单元提供，本单元只按会话的 `worktree` 开关算出工作面的 `shared_writable`。**工作区不保存策略**；是否独立工作树在会话创建时一次选定，同一工作区可以混合两类会话。**围栏需求×能力匹配**：`fence_requirement()`（`src/units/business/workbench/domain/policy.rs`，由 `shared_writable` 派生）与执行环境能力位（`Fenced` / `FsScope` / `TargetAcls`）在 `resolve_place` 匹配：独立工作树共享区只读、要求围栏；共享工作树共享区可写、无沙箱与带围栏都能配。
 - 管：**共享区归属的求值**（`src/units/business/workspace/domain/scope.rs` 的 `scope_from`）：缺省范围 → 根覆盖 → 逐层收窄 → 额外硬黑名单，顺序错了就会放宽本该收紧的面；会话只在 `SessionMeta.workspace.params` 里存自己那层声明（`edit_of` / `edit_params` 是读写它的唯一入口）。
 - 不管：**版本化**——work 实例内的对象、分支、合并、推送、冲突续做、锚点快照与 fork，语义与存储在 [docs/versions](../versions/README.md) 与 [`crates/work`](../../crates/work/README.md)；本单元只回答「在哪儿」并铺出 work 实例布局，不持版本库状态。
-- 不管：**建工作**——工作名、通道、guest 与两段事务都在 `work`（`prepare_work` / `commit_work` / `abort_work`），本单元只按已有会话把目录铺出来，不产生会话也不决定工作名；不管模块清单与 `module.yaml`（在 `modules`，本单元只消费它给的模块事实）、不执行工具（`tools`）、不写会话流水（`session`）、不决定谁能用哪些工具（`tools` 的总表与会话能力的流程段与角色）。
+- 不管：**建工作**——工作名、通道、guest 与两段事务都在 `session_ops`（`prepare_work` / `commit_work` / `abort_work`），本单元只按已有会话把目录铺出来，不产生会话也不决定工作名；不管模块清单与 `module.yaml`（在 `modules`，本单元只消费它给的模块事实）、不执行工具（`tools`）、不写会话流水（`session`）、不决定谁能用哪些工具（`tools` 的总表与会话能力的流程段与角色）。
 
 ## 入站契约与状态归属
 
@@ -26,7 +26,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：`exec_model`、`permission`、`prompt`、`workbench`
-- 谁在用我：`work`、`turn`、`versions`、`turn_state`、`collab`、`runtime`、`main`（拼策略表）
+- 谁在用我：`session_ops`、`turn`、`versions`、`turn_state`、`collab`、`runtime`、`main`（拼策略表）
 
 ## 改动本单元时必须同步
 

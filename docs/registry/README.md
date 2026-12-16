@@ -16,7 +16,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 - 所属单元：`catalog`（`mechanism`）；本页的子业务同单元的 `modules` / `packages` / `secrets` 子业务直接调用，不经 `api`。
 - 本子业务经 `::api` 用到：`catalog`（`modules`）、`exec_model`、`kernel`、`llm`、`permission`、`registry_model`、`workspace`
-- 谁在用本子业务：`collab`、`conversation`（`slate`）、`entry`、`lifecycle`、`presentation`（`Faces.registry` 的 `RegistryOps`）、`runtime`、`turn`（`env` / `turn`）、`turn_state`、`work`
+- 谁在用本子业务：`collab`、`conversation`（`slate`）、`entry`、`lifecycle`、`presentation`（`Faces.registry` 的 `RegistryOps`）、`runtime`、`turn`（`env` / `turn`）、`turn_state`、`session_ops`
 
 ## 一、工具调用探测（`--probe-tools`）
 - 把"支不支持 function calling"变成事实，而不是靠猜：命令行跑 `solomni --probe-tools <模型 id>`。

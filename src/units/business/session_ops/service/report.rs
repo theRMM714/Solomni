@@ -7,7 +7,7 @@
 
 use super::*;
 
-impl Work {
+impl SessionOpsService {
     /// 目的：运行能力报告：模块声明的能力、包库里的可用版本、缺失清单与 guest 侧诊断。
     ///  「清单即事实」：每次调用重扫模块清单与包库；host 侧按宿主目标选包，missing 只保留这一侧确实用不了的能力。
     pub fn runtime_report(

@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 fn reads_are_not_queued_behind_a_collab_discussion() {
     let (_handle, faces, started, release) = gated_ops(vec![module_of("a"), module_of("b")]);
     let sid = faces
-        .work
+        .session_ops
         .create_work(collab_work("c", &["a", "b"], false, "把资料整理成报告"))
         .expect("建协作会话")
         .0
@@ -48,7 +48,7 @@ fn reads_are_not_queued_behind_a_collab_discussion() {
     let read = t0.elapsed();
     let t1 = Instant::now();
     let _ = faces
-        .work
+        .session_ops
         .session_views(&history)
         .expect("讨论期间读会话视图");
     let view = t1.elapsed();
@@ -76,7 +76,7 @@ fn reads_are_not_queued_behind_a_collab_discussion() {
 fn stopping_a_collab_discussion_is_prompt_and_keeps_the_session() {
     let (handle, faces, started, release) = gated_ops(vec![module_of("a"), module_of("b")]);
     let sid = faces
-        .work
+        .session_ops
         .create_work(collab_work("c", &["a", "b"], false, "把资料整理成报告"))
         .expect("建协作会话")
         .0
@@ -176,7 +176,7 @@ fn stopping_a_collab_discussion_is_prompt_and_keeps_the_session() {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         let history = faces.history.list().expect("列历史");
-        let views = faces.work.session_views(&history).expect("会话视图");
+        let views = faces.session_ops.session_views(&history).expect("会话视图");
         if views.iter().any(|v| v.sid == sid && !v.running) {
             break;
         }
@@ -200,7 +200,7 @@ fn stopping_a_collab_discussion_is_prompt_and_keeps_the_session() {
 fn collab_transcript_lands_on_disk_while_the_discussion_runs() {
     let (_handle, faces, started, release) = gated_ops(vec![module_of("a"), module_of("b")]);
     let sid = faces
-        .work
+        .session_ops
         .create_work(collab_work("c", &["a", "b"], false, "把资料整理成报告"))
         .expect("建协作会话")
         .0
@@ -244,7 +244,7 @@ fn collab_transcript_lands_on_disk_while_the_discussion_runs() {
 fn collab_discussion_emits_each_member_line_as_it_speaks() {
     let (handle, faces, started, release) = gated_ops(vec![module_of("a"), module_of("b")]);
     let sid = faces
-        .work
+        .session_ops
         .create_work(collab_work("c", &["a", "b"], false, "把资料整理成报告"))
         .expect("建协作会话")
         .0

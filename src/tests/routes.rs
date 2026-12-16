@@ -11,15 +11,15 @@ use crate::units::business::runtime::api::{
 use crate::units::business::session_model::api::{
     HistoryView, MEETING, SINGLE, ServiceSpec, SessionMeta,
 };
+use crate::units::business::session_ops::api::{
+    AgentSuggestion, ConfigAgent, FilesAgentView, FilesRootsView, FilesView, RuntimeReport,
+    SandboxChoices, SessionConfig, SessionEdit, SessionOpened, SessionOps, SessionSpec,
+    SessionTypeView, SessionView, WorkspaceView,
+};
 use crate::units::business::transcript::api::DecisionQueue;
 use crate::units::business::turn::turn::api::{Advance, Output};
 use crate::units::business::turn::turn::api::{Events, TurnOps};
 use crate::units::business::turn_state::api::HistoryOps;
-use crate::units::business::work::api::{
-    AgentSuggestion, ConfigAgent, FilesAgentView, FilesRootsView, FilesView, RuntimeReport,
-    SandboxChoices, SessionConfig, SessionEdit, SessionTypeView, SessionView, WorkOpened, WorkOps,
-    WorkSpec, WorkspaceView,
-};
 
 use crate::presentation::web::routes::{self, ROUTES};
 use crate::presentation::web::{self, FenceInfo};
@@ -211,7 +211,7 @@ fn fake_ops(fail: Option<&str>) -> Faces {
 fn fake_ops_on(fail: Option<&str>, bus: Arc<dyn Events>) -> Faces {
     let f = Arc::new(FakeFaces::new(fail));
     Faces {
-        work: f.clone(),
+        session_ops: f.clone(),
         turn: f.clone(),
         runtime: f.clone(),
         registry: f.clone(),
@@ -292,7 +292,7 @@ fn meta(name: &str) -> SessionMeta {
     }
 }
 
-impl WorkOps for FakeFaces {
+impl SessionOps for FakeFaces {
     fn work_anchor_at(&self, _sid: &str, _line: u64) -> Result<Option<u64>, String> {
         Ok(None)
     }
@@ -311,10 +311,10 @@ impl WorkOps for FakeFaces {
     fn workspace_shared_root(&self, _: &str) -> Result<std::path::PathBuf, String> {
         Err("呈现层测试不定共享区".into())
     }
-    fn create_work(&self, _spec: WorkSpec) -> Result<(WorkOpened, u64), String> {
+    fn create_work(&self, _spec: SessionSpec) -> Result<(SessionOpened, u64), String> {
         self.guard()?;
         Ok((
-            WorkOpened {
+            SessionOpened {
                 sid: "w1".to_string(),
                 agents: vec!["甲".to_string()],
                 facts: vec![
@@ -350,18 +350,18 @@ impl WorkOps for FakeFaces {
                 capabilities: BTreeMap::new(),
             },
             net: false,
-            thinking: crate::units::business::work::api::ThinkingView {
+            thinking: crate::units::business::session_ops::api::ThinkingView {
                 level: None,
                 default_level: None,
                 label: "未设置".to_string(),
                 options: Vec::new(),
                 note: String::new(),
             },
-            permission: crate::units::business::work::api::PermissionView {
+            permission: crate::units::business::session_ops::api::PermissionView {
                 profile: crate::units::pure::permission::api::ProfileId::Offline,
                 label: "离线".to_string(),
                 summary: "测试".to_string(),
-                shared: crate::units::business::work::api::PermissionSharedView {
+                shared: crate::units::business::session_ops::api::PermissionSharedView {
                     read: crate::units::pure::permission::api::ScopeMode::All,
                     write: crate::units::pure::permission::api::ScopeMode::All,
                     deny: Vec::new(),
@@ -428,7 +428,7 @@ impl WorkOps for FakeFaces {
                 permission_profile: "offline".to_string(),
                 permission_label: "离线".to_string(),
                 context_freshness: false,
-                thinking: crate::units::business::work::api::ThinkingView {
+                thinking: crate::units::business::session_ops::api::ThinkingView {
                     level: None,
                     default_level: None,
                     label: "未设置".to_string(),
@@ -576,7 +576,7 @@ impl RuntimeOps for FakeFaces {
             permission_profile: "offline".to_string(),
             permission_label: "离线".to_string(),
             context_freshness: false,
-            thinking: crate::units::business::work::api::ThinkingView {
+            thinking: crate::units::business::session_ops::api::ThinkingView {
                 level: None,
                 default_level: None,
                 label: "未设置".to_string(),

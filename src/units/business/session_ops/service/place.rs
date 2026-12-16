@@ -1,12 +1,12 @@
 //! 目的：创建落点与回滚——这次创建落在哪个工作区，失败时撤到什么尺度。
 //! 管：`Place` / `Discard` / `Rollback`、按名字落一个工作区（`land_workspace`）、解析落点（`resolve_place`）、测试入口 `open_place`。
 //! 不管：两段建会话本身（`create.rs`）；工作区目录怎么拼（`workspace` 单元）。
-//! 联动：`create.rs` 的 `prepare_work` 与代理分支调 `resolve_place`；`service.rs` 的 `PendingWork` 持有 `Discard`；runtime 的测试入口用 `open_place`。
+//! 联动：`create.rs` 的 `prepare_work` 与代理分支调 `resolve_place`；`service.rs` 的 `PendingSession` 持有 `Discard`；runtime 的测试入口用 `open_place`。
 
 use super::*;
 use crate::units::business::conversation::session::api::work_root;
 
-impl Work {
+impl SessionOpsService {
     /// 目的：这条执行环境策略是不是靠**对目标目录写访问控制项**成立围栏（Windows 容器围栏）：这种围栏只能授本产品拥有的目录。
     /// 约束：判据只此一处——创建落点（`resolve_place`）与执行环境候选（`policy_views`）共用，不另起第二套。
     pub(super) fn fences_owned_targets(&self, policy: &str) -> bool {
@@ -130,7 +130,7 @@ impl Rollback {
         }
     }
 
-    /// 目的：会话已经落地，这次创建不再回滚（后续失败由 `PendingWork.discard` 接管）。
+    /// 目的：会话已经落地，这次创建不再回滚（后续失败由 `PendingSession.discard` 接管）。
     pub(super) fn disarm(mut self) {
         self.discard = None;
     }
@@ -140,13 +140,13 @@ impl Drop for Rollback {
     fn drop(&mut self) {
         if let Some(d) = self.discard.take() {
             for w in d.run(self.places.as_ref()) {
-                self.log.warn("work::create_work", &w);
+                self.log.warn("session_ops::create_work", &w);
             }
         }
     }
 }
 
-impl Work {
+impl SessionOpsService {
     /// 目的：落一个工作区——绑了外部根时同根复用、否则按根目录名新开；无外部根落产品默认工作区（固定 id 复用）。
     /// 参数：`label` = 显示名请求；`None` = 取根目录名（快速开始绑根时不拿会话名当工作区名）。
     /// 返回：工作区记录 + 是不是这次新开的（失败回滚要连它一起撤）。
@@ -259,7 +259,7 @@ impl Work {
     /// 返回：落点（工作区记录 + 声明 + 这次是不是新开的工作区，失败回滚要连它一起撤）。
     pub(super) fn resolve_place(
         &self,
-        spec: &WorkSpec,
+        spec: &SessionSpec,
         side: crate::units::pure::exec_model::api::Side,
         parent: Option<&str>,
         fenced: bool,

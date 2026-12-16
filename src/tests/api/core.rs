@@ -36,7 +36,7 @@ fn commands_run_on_the_core_thread_and_changes_are_visible() {
     assert_eq!(faces.modules.roster().expect("清单").modules.len(), 1);
     assert!(
         faces
-            .work
+            .session_ops
             .runtime_report(&crate::tests::builders::decl_of(Side::Host, None))
             .expect("能力报告")
             .diagnoses
@@ -52,7 +52,7 @@ fn commands_run_on_the_core_thread_and_changes_are_visible() {
 fn reads_are_not_queued_behind_a_long_generation() {
     let (_handle, faces, ticks) = slow_ops(vec![module_of("a")]);
     let sid = faces
-        .work
+        .session_ops
         .create_work(single_work("w", &["a"]))
         .expect("建会话")
         .0
@@ -74,7 +74,7 @@ fn reads_are_not_queued_behind_a_long_generation() {
     let read = t0.elapsed();
     let t1 = Instant::now();
     let views = faces
-        .work
+        .session_ops
         .session_views(&history)
         .expect("生成期间读会话视图");
     let view = t1.elapsed();

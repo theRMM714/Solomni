@@ -23,12 +23,12 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：`catalog`、`exec_model`、`kernel`、`llm`、`prompt`、`registry_model`、`residents`、`session_model`、`tools`、`transcript`、`vm`、`workspace`
-- 谁在用我：`collab`、`conversation`、`lifecycle`、`presentation`、`runtime`、`turn`、`turn_state`、`work`
+- 谁在用我：`collab`、`conversation`、`lifecycle`、`presentation`、`runtime`、`turn`、`turn_state`、`session_ops`
 
 ## 一、为什么是独立单元
 
 - 会话单元原有 9.2k 行，其中会话运行时（会话对象 1.1k、工具面 561、面装配 209、回合引擎约 2.6k、核心操作回路 330）与**用例层**（历史落盘、会话树、裁决队、流程面、fork 编排）混在一起：读一条元信息、跑一个回合、写一次历史，全都指向同一个单元，扇出 17。
-- 拆出来以后：**运行时**只向下依赖机制单元（模型、工具、工作区、参与者位声明），**用例**留在会话单元向下调用运行时；`turn` / `work` / `runtime` 不再为了驱动一个回合而拖进历史落盘与裁决队。
+- 拆出来以后：**运行时**只向下依赖机制单元（模型、工具、工作区、参与者位声明），**用例**留在会话单元向下调用运行时；`turn` / `session_ops` / `runtime` 不再为了驱动一个回合而拖进历史落盘与裁决队。
 - 为什么是 `mechanism` 而不是 `pure`：它按端口驱动 IO（`Chat` / `Tools` / `Vm` / `Workspace`），持有跨回合会话状态，不满足纯单元的「无 IO、无状态、无端口」。
 - 为什么不把裁决队与流程面一起搬：`flow` / `sequence` 依赖 `GateTicket` / `MemberTurn`，搬进运行时会让运行时的依赖面横跨「流程编排」，而流程编排正是用例层的职责。
 

@@ -24,7 +24,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：`kernel`（`layout` 的介质名）
-- 谁在用我：`catalog`（模块扫描与私有区事实）、`work`（guest 的模块根挂载）、`entry`（组合根装配）
+- 谁在用我：`catalog`（模块扫描与私有区事实）、`session_ops`（guest 的模块根挂载）、`entry`（组合根装配）
 
 ## 一、盘上有什么
 

@@ -7,7 +7,7 @@
 use super::*;
 use crate::units::business::conversation::session::api::{subtree_of, work_root};
 
-impl Work {
+impl SessionOpsService {
     /// 目的：工作区清单：记录 + 挂在下面的会话树（树名 = 根会话名）。
     /// 约束：只报事实；还有树的工作区在这里照样列出（删不掉由 `remove` 自己拒）。
     pub(crate) fn workspaces(&self) -> Result<Vec<WorkspaceView>, String> {
@@ -331,7 +331,7 @@ impl Work {
     }
 }
 
-impl Work {
+impl SessionOpsService {
     /// 目的：界面投喂：把文件写进本次工作的 work/。
     ///  返回 Ok(false) = 同名文件已存在且未选择覆盖（交前端让用户决定：覆盖/改名/取消）。
     pub fn work_upload(
@@ -635,7 +635,7 @@ impl Work {
     }
 }
 
-impl Work {
+impl SessionOpsService {
     /// 目的：历史列表：**树序**（每个父会话紧跟它的子会话）——侧栏据此缩进，
     ///  顺序与缩进同源，不会再出现"子会话排到父会话上面"的错位（见 session-model.md 一）。
     ///  读盘失败如实记日志，返回空表。
@@ -644,7 +644,7 @@ impl Work {
             Ok(v) => crate::units::business::conversation::session::api::tree_order(v),
             Err(e) => {
                 self.log
-                    .error("work::history_list", &format!("会话列表失败：{}", e));
+                    .error("session_ops::history_list", &format!("会话列表失败：{}", e));
                 Vec::new()
             }
         }

@@ -6,10 +6,10 @@
 use crate::units::business::catalog::modules::api::ModulesOps;
 use crate::units::business::catalog::registry::api::RegistryOps;
 use crate::units::business::runtime::api::{CommandOps, Handle, LogOps, RuntimeOps};
+use crate::units::business::session_ops::api::SessionOps;
 use crate::units::business::turn::turn::api::EventFeed;
 use crate::units::business::turn::turn::api::TurnOps;
 use crate::units::business::turn_state::api::HistoryOps;
-use crate::units::business::work::api::WorkOps;
 use std::sync::Arc;
 
 /// 目的：呈现层的入站面集合：每一屏只依赖它需要的那一面，不再有一个装着全部会话命令的桶。
@@ -17,7 +17,7 @@ use std::sync::Arc;
 #[derive(Clone)]
 pub struct Faces {
     /// 目的：工作的用例面：建工作、配置与编辑、文件与提交历史、运行报告与核心推荐。
-    pub work: Arc<dyn WorkOps + Send + Sync>,
+    pub session_ops: Arc<dyn SessionOps + Send + Sync>,
     /// 目的：回合的用例面：说一句、继续、写需求、回答裁决卡、看裁决队、撤回同意、压缩、在跑吗。
     pub turn: Arc<dyn TurnOps + Send + Sync>,
     /// 目的：顶层自己的编排用例：启用、改需求、回档、停止。
@@ -56,7 +56,7 @@ impl Faces {
     /// 目的：组合根用：把同一个核心手柄按屏幕拆开（同一个执行线程、同一个事件台）。
     pub fn from_handle(h: &Handle) -> Faces {
         Faces {
-            work: Arc::new(h.clone()),
+            session_ops: Arc::new(h.clone()),
             turn: Arc::new(h.clone()),
             runtime: Arc::new(h.clone()),
             registry: Arc::new(h.clone()),

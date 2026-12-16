@@ -99,7 +99,7 @@ fn suggest_models_pushes_on_a_system_session_and_leaves_no_trace() {
     );
     let faces = Faces::from_handle(&handle);
     let agents = faces
-        .work
+        .session_ops
         .suggest_models("做个东西", MEETING)
         .expect("核心推荐");
     assert_eq!(agents.len(), 1, "回包只给名单（渲染那一步的契约不变）");
@@ -118,7 +118,7 @@ fn suggest_models_pushes_on_a_system_session_and_leaves_no_trace() {
     );
     assert!(
         !faces
-            .work
+            .session_ops
             .session_views(&[])
             .expect("会话视图")
             .iter()
@@ -161,7 +161,7 @@ fn pick_agents_names_the_unknown_and_lists_the_rest() {
 fn act_dispatches_to_the_two_result_shapes() {
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
     let sid = faces
-        .work
+        .session_ops
         .create_work(single_work("w", &["a"]))
         .expect("建会话")
         .0

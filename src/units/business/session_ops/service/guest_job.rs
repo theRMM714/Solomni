@@ -16,7 +16,7 @@ use crate::units::resource::vmstore::api::resolve_guest;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::units::business::work::api::{EditGuest, GuestBoot, GuestDiagnose};
+use crate::units::business::session_ops::api::{EditGuest, GuestBoot, GuestDiagnose};
 
 impl GuestBoot {
     /// 目的：组装备好的那一段（核心侧调用，毫秒级）。
@@ -153,7 +153,7 @@ impl GuestBoot {
             );
             if !out.ok {
                 log.warn(
-                    "work::guest_boot",
+                    "session_ops::guest_boot",
                     &format!("运行包的 PATH 软链没建上：{}", out.output),
                 );
             }

@@ -57,6 +57,6 @@ lifecycle: usecase
 maintenance: usecase
 proxy: usecase
 runtime: usecase
+session_ops: usecase
 system: usecase
 turn: usecase
-work: usecase

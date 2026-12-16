@@ -20,7 +20,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：无（`pure`，只依赖标准库与 `serde`）
-- 谁在用我：`catalog`、`maintenance`、`provision`、`residents`、`runtime`、`sandbox`、`session_model`、`system`、`tools`、`turn`、`vm`、`work`、`workspace`
+- 谁在用我：`catalog`、`maintenance`、`provision`、`residents`、`runtime`、`sandbox`、`session_model`、`system`、`tools`、`turn`、`vm`、`session_ops`、`workspace`
 
 ## 一、为什么是独立单元
 

@@ -7,7 +7,7 @@
 use super::*;
 use crate::units::business::conversation::session::api::{subtree_of, work_root};
 
-impl Work {
+impl SessionOpsService {
     /// 目的：这条工作里思考档位要作用到哪些模型（每个 agent 的模型；没有 agent 的会话用核心默认）。
     /// 约束：去重；核心内部编排不跟会话档，因此在有 agent 名单的工作里不额外塞核心模型。
     pub(crate) fn thinking_models_in_tree(

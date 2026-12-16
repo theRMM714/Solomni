@@ -45,8 +45,8 @@ pub use crate::units::pure::exec_model::api::TargetSpec;
 pub use crate::units::business::catalog::modules::ports::ModuleSource;
 pub use crate::units::business::workspace::ports::WorkspaceStore;
 
+pub use crate::units::business::session_ops::api::{ConfigAgent, SessionEdit, SessionSpec};
 pub use crate::units::business::transcript::api::SessionEvent;
-pub use crate::units::business::work::api::{ConfigAgent, SessionEdit, WorkSpec};
 
 pub use crate::units::business::collab::api::{CollabEvent, Pending};
 

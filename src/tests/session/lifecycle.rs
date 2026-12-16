@@ -411,12 +411,18 @@ pub(crate) fn human_write_version_actions_refuse_while_generating() {
     core.turn
         .take_single(&sid)
         .expect("把会话交给工作线程（标记生成中）");
-    let err = core.work.work_sync(&core.turn, &sid, &[]).unwrap_err();
-    assert!(err.contains("正在生成"), "{err}");
-    let err = core.work.work_pull(&core.turn, &sid, None).unwrap_err();
+    let err = core
+        .session_ops
+        .work_sync(&core.turn, &sid, &[])
+        .unwrap_err();
     assert!(err.contains("正在生成"), "{err}");
     let err = core
-        .work
+        .session_ops
+        .work_pull(&core.turn, &sid, None)
+        .unwrap_err();
+    assert!(err.contains("正在生成"), "{err}");
+    let err = core
+        .session_ops
         .work_restore(&core.turn, &sid, None, &["f.txt".to_string()])
         .unwrap_err();
     assert!(err.contains("正在生成"), "{err}");
@@ -480,7 +486,7 @@ pub(crate) fn create_work_validates_user_choices() {
     );
     let _ = core.lifecycle.history_delete(&mut core.turn, "零模块");
     // 单模式的**组合语义**：点名多个 = 并成一个临时组合（模块去重、保序；模型取核心默认）。
-    let two_agents = WorkSpec {
+    let two_agents = SessionSpec {
         context_docs: None,
         freshness: None,
         worktree: true,

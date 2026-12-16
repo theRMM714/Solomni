@@ -149,12 +149,12 @@ pub(crate) fn creating_a_vm_session_does_not_block_the_core() {
     spec.sandbox = decl_of(Side::Guest, Some(&guest));
     let creator = {
         let faces = faces.clone();
-        std::thread::spawn(move || faces.work.create_work(spec))
+        std::thread::spawn(move || faces.session_ops.create_work(spec))
     };
     // 让 boot 真的开始，再问核心一件小事：它必须立刻回，而不是等 400ms。
     std::thread::sleep(std::time::Duration::from_millis(80));
     let t0 = std::time::Instant::now();
-    let answered = faces.work.sandbox_choices(None, None);
+    let answered = faces.session_ops.sandbox_choices(None, None);
     let waited = t0.elapsed();
     let created = creator.join().expect("线程没崩").expect("建会话");
     assert!(answered.is_ok(), "核心要能应答");
@@ -192,7 +192,10 @@ pub(crate) fn a_failed_guest_boot_leaves_no_session_behind() {
     let faces = Faces::from_handle(&handle);
     let mut spec = work("w-boot-fail", SINGLE, &["a"]);
     spec.sandbox = decl_of(Side::Guest, Some(&guest));
-    let err = faces.work.create_work(spec).expect_err("起不来要如实拒绝");
+    let err = faces
+        .session_ops
+        .create_work(spec)
+        .expect_err("起不来要如实拒绝");
     assert!(err.contains("起不来"), "{}", err);
     assert!(
         faces.history.open("w-boot-fail").is_err(),
@@ -206,7 +209,7 @@ pub(crate) fn a_failed_guest_boot_leaves_no_session_behind() {
     let mut again = work("w-boot-fail", SINGLE, &["a"]);
     again.sandbox = decl_of(Side::Host, None);
     faces
-        .work
+        .session_ops
         .create_work(again)
         .expect("同一名字在本机档上应该建得起来（失败那次没占住名字）");
 }
@@ -512,7 +515,7 @@ pub(crate) fn acl_fence_refuses_external_root() {
 #[test]
 pub(crate) fn external_root_choices_follow_target_acls() {
     use crate::units::business::sandbox::api::{HOST_POLICY, PolicyCapability, has};
-    use crate::units::business::work::api::{SandboxChoice, SandboxChoices};
+    use crate::units::business::session_ops::api::{SandboxChoice, SandboxChoices};
     let engine = FakeEngine::new();
     let (core, _product, external, _guest) = core_for_external_vm("ext-choices", engine);
     fn pick<'a>(choices: &'a SandboxChoices, id: &str) -> &'a SandboxChoice {
@@ -1092,7 +1095,7 @@ pub(crate) fn stale_read_turns_into_a_placeholder_in_the_next_send_view() {
     );
 
     let view = core
-        .work
+        .session_ops
         .session_view(&core.turn, core.registry.as_ref(), &sid)
         .expect("会话视图");
     let stats = view.freshness_stats.expect("这一轮要留下替换统计");
@@ -1228,7 +1231,7 @@ pub(crate) fn stale_read_of_a_large_file_is_replaced_segment_by_segment() {
     );
 
     let view = core
-        .work
+        .session_ops
         .session_view(&core.turn, core.registry.as_ref(), &sid)
         .expect("会话视图");
     let stats = view.freshness_stats.expect("这一轮要留下替换统计");
@@ -1271,7 +1274,7 @@ fn creating_a_session_without_core_default_is_refused() {
 #[test]
 fn creating_a_proxy_without_core_default_is_refused() {
     let mut core = core_with_settings(InMemorySettings::without_core());
-    let spec = WorkSpec {
+    let spec = SessionSpec {
         context_docs: None,
         freshness: None,
         worktree: true,

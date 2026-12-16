@@ -6,7 +6,7 @@
 
 use super::*;
 
-impl Work {
+impl SessionOpsService {
     /// 目的：核心推荐：按本次需求推荐 agent 名单（**拟名单业务**的用例；这里只做队列分发、把行收出来）。
     ///  前置判据（登记处有没有模型 / 核心默认设没设）放在这里：它是对用户的提示，不是名单的合法性。
     pub fn suggest_models(
@@ -67,8 +67,10 @@ impl Work {
             &mut |e: SessionEvent| rows.push(e),
         )?;
         for r in &proposal.rejected {
-            self.log
-                .warn("work::suggest_models", &format!("拟名单条目拒收：{}", r));
+            self.log.warn(
+                "session_ops::suggest_models",
+                &format!("拟名单条目拒收：{}", r),
+            );
         }
         // 核心只建议、不代选：名单里的每一项都逐条核验过（存在性 / 模型真实 / 模块不重复）。
         let out: Vec<AgentSuggestion> = proposal

@@ -165,8 +165,8 @@ pub(crate) fn ops_with_vm(
 pub(crate) fn single_work(
     name: &str,
     modules: &[&str],
-) -> crate::units::business::work::api::WorkSpec {
-    crate::units::business::work::api::WorkSpec {
+) -> crate::units::business::session_ops::api::SessionSpec {
+    crate::units::business::session_ops::api::SessionSpec {
         context_docs: None,
         freshness: None,
         worktree: true,

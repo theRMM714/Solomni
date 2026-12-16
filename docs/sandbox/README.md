@@ -12,24 +12,24 @@
 `PolicyDecl.capabilities` 只有能力清单，没有逐项的「可用性 + 原因」字段，要标不可用得先扩这个结构（`src/units/business/sandbox/domain/facts.rs`）。
 - 管：能力清单的机器可读出口：`--print-host-capabilities`（`src/entry/probes/capabilities.rs` 转调 `tools::api::host_capabilities`，与 `decl` 同一份）。落不下去时的原因与出路不写进能力表，走启动报告与回执说明（见 [permission 门户](../permission/README.md)）。
 - 管：**会话级权限语义** `AccessPlan` / `AccessRequirements` / `Isolation`：策略在创建会话时把「用哪个隔离、文件 / 网络 / 进程 / 环境要求、`NetPolicy`、能否降级」编译成一份不可变事实，落进 `meta.yaml` 的 `access`，后续执行只读它；`unfenced` 只由 `none` 产生。
-- 管：**就绪判定** `Requirement` / `Readiness` / `Machine`——「缺什么、怎么补」由策略自己说；`work` / `turn` / `system` 只问注册表，不认策略 id、不拼判据。
+- 管：**就绪判定** `Requirement` / `Readiness` / `Machine`——「缺什么、怎么补」由策略自己说；`session_ops` / `turn` / `system` 只问注册表，不认策略 id、不拼判据。
 - 管：**镜像契约与派生** `GuestImage`（磁盘 + 可选内核 / initrd + agent + 共享客户端 + 自带运行能力）、`classify_base`（按磁盘与可选 `guest.yaml` 判一份虚拟根可不可用）、`write_image`（按自证过的事实回写画像），以及按 `TargetSpec` 取镜像的 `guest_image_of` / `guest_platform_of` / `guest_os_of` / `guest_runtimes_of` / `path_codec_of`——`vm` 起客机前读它，`provision` 装完写它，`catalog` 的 `packages` 按它选运行包、`modules` 按平台判入口。
 - 管：**执行端口** `Sandbox`（`precheck` 自检 + `run` 真跑，`ExecKind` 分 shell 与模块命令）——一席的 shell 与模块工具都从这里走，`agentloop` 不再认识 `vm`；执行面开不出来时用 `refused(why)` 拒绝一切调用。
 - 不管：**具体环境怎么起**——本机侧隔离在内核围栏（`kernel` / `tools`），虚拟机侧在 `vm`；本单元只认「哪一侧、客机是谁」这些事实（`src/units/business/sandbox/domain/policy.rs`）。
-- 不管：**会话怎么选它**（`session_model` 只存声明与事实快照）、**装配怎么用事实派生计划**（`work` / `vm`）、**呈现层怎么列可选策略**（`work` 的 `SandboxChoices`）。
+- 不管：**会话怎么选它**（`session_model` 只存声明与事实快照）、**装配怎么用事实派生计划**（`session_ops` / `vm`）、**呈现层怎么列可选策略**（`session_ops` 的 `SandboxChoices`）。
 
 ## 入站契约与状态归属
 
 - 入站面：`api`——`SandboxDecl` / `SandboxFacts` / `PolicyDecl` / `SandboxPolicy` / `SandboxPolicies` / `PolicyCapability` / `AccessPlan` / `AccessRequirements` / `Isolation` / `Requirement` / `Readiness` / `Machine` / `HOST_POLICY` / `NONE_POLICY` / `VM_POLICY`，执行端口 `ExecKind` / `ExecRequest` / `ExecOutcome` / `Sandbox` / `refused`，客机词汇 `GuestArch` / `GuestOs`，镜像契约与派生 `GuestImage` / `GuestClients` / `GuestAgent` / `classify_base` / `guest_platform` / `write_image` / `guest_image_of` / `guest_platform_of` / `guest_os_of` / `guest_runtimes_of` / `path_codec_of`。
 - 登记三个策略：`host`（本机围栏）与 `none`（无沙箱）在 `tools`（`src/units/business/tools/domain/host_exec.rs`，经 `tools::api::host_policy` / `none_policy` 取实例），`vm` 在 `vm`（`src/units/business/vm/domain/policy.rs`，经 `vm::api::vm_policy` 取实例）；组合根按 host / none / vm 顺序登记进 `SandboxPolicies`，**没有缺省项**，创建会话必须显式选一个。实现留在各自单元：本单元只持契约与注册表，所以不依赖 `tools` / `vm`。
-- 状态归属：会话的**声明与事实**落在 `meta.yaml`（`SessionMeta.sandbox` / `SessionMeta.facts` / `SessionMeta.access`，由 `work` 在新建与改配时同一次重算）；本单元自身无状态（注册表是装配期构造的只读表）。
+- 状态归属：会话的**声明与事实**落在 `meta.yaml`（`SessionMeta.sandbox` / `SessionMeta.facts` / `SessionMeta.access`，由 `session_ops` 在新建与改配时同一次重算）；本单元自身无状态（注册表是装配期构造的只读表）。
 - **`side` 复用 `pure` 的那一份**：`Side`（`host` / `guest`）与派生选型 `TargetSpec` 在 `exec_model`，本单元不另立副本（R15）；`SandboxDecl::target(&facts)` 是声明到选型的唯一换算。
 - **参数不透明**：`params` 是策略自己的对象，本单元只校验「是不是给这个策略的」，字段含义在各策略实现里（虚拟机策略只认 `guest`，本机策略没有参数——`null` 与空对象同义，向导与会话配置发的是空对象）。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：`exec_model`（`Side` / `TargetSpec`）、`registry_model`（`Param` / `ParamType`）、`kernel`（布局与宿主探针）。
-- 谁在用我：`session_model`（存声明与事实）、`work`（建会话与改配时求事实、派生计划）、`vm` / `tools`（登记各自策略并交执行句柄）、`agentloop`（装配期从 `SandboxPolicies` 开一席的执行句柄，引擎只认 `Sandbox`）、`presentation`（配置界面列可选策略）。
+- 谁在用我：`session_model`（存声明与事实）、`session_ops`（建会话与改配时求事实、派生计划）、`vm` / `tools`（登记各自策略并交执行句柄）、`agentloop`（装配期从 `SandboxPolicies` 开一席的执行句柄，引擎只认 `Sandbox`）、`presentation`（配置界面列可选策略）。
 
 ## 改动本单元时必须同步
 

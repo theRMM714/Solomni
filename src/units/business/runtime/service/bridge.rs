@@ -87,7 +87,7 @@ impl Core {
         };
         // 能建哪些会话类型只看类型表：只把 `agent_visible` 的给模型（别的名字当作不存在）。
         let kinds = if scope.covers_types() {
-            self.work
+            self.session_ops
                 .session_types()
                 .into_iter()
                 .filter(|t| t.agent_visible)
@@ -277,15 +277,15 @@ impl Core {
     ) -> Result<String, String> {
         let sandbox = crate::units::business::sandbox::api::SandboxDecl::host();
         let place = self
-            .work
+            .session_ops
             .open_place(name, true, None, &sandbox, self.probe.as_ref())?;
-        self.work
+        self.session_ops
             .create_proxy_with_facts(
                 &mut self.turn,
                 self.registry.as_ref(),
                 self.probe.as_ref(),
                 place,
-                crate::units::business::work::api::ProxySeed {
+                crate::units::business::session_ops::api::ProxySeed {
                     name,
                     kind: crate::units::business::session_model::api::PROXY,
                     granted_at,

@@ -10,8 +10,8 @@ use super::support::spawn;
 use crate::presentation::faces::Faces;
 use crate::units::business::runtime::api::{Caller, CommandCall, CommandResult};
 use crate::units::business::session_model::api::SINGLE;
+use crate::units::business::session_ops::api::{ConfigAgent, SessionEdit, SessionSpec};
 use crate::units::business::turn::turn::api::Output;
-use crate::units::business::work::api::{ConfigAgent, SessionEdit, WorkSpec};
 use crate::units::pure::registry_model::api::AgentMeta;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -32,7 +32,7 @@ fn provider_usage_is_exposed_in_session_view_and_persisted() {
     .expect("起核心线程");
     let faces = crate::presentation::faces::Faces::from_handle(&handle);
     let sid = faces
-        .work
+        .session_ops
         .create_work(single_work("w", &["a"]))
         .expect("建会话")
         .0
@@ -47,7 +47,7 @@ fn provider_usage_is_exposed_in_session_view_and_persisted() {
         .expect("一轮");
 
     let views = faces
-        .work
+        .session_ops
         .session_views(&faces.history.list().expect("列表"))
         .expect("视图");
     let view = views.iter().find(|v| v.sid == sid).expect("会话在视图里");
@@ -86,7 +86,7 @@ fn provider_usage_is_exposed_in_session_view_and_persisted() {
         )
         .expect("第二轮");
     let views = faces
-        .work
+        .session_ops
         .session_views(&faces.history.list().expect("列表"))
         .expect("视图");
     let totals = views
@@ -103,16 +103,16 @@ fn provider_usage_is_exposed_in_session_view_and_persisted() {
 fn unique_work_name_falls_back_and_appends_a_suffix() {
     use crate::units::business::agentloop::api::unique_work_name;
     let (_h, faces) = ops_with(vec![module_of("a")], Vec::new());
-    let exists = |n: &str| faces.work.exists(n).expect("查占用");
+    let exists = |n: &str| faces.session_ops.exists(n).expect("查占用");
     assert_eq!(unique_work_name("", "single", exists), "single");
     assert_eq!(unique_work_name("  取名  ", "single", exists), "取名");
     faces
-        .work
+        .session_ops
         .create_work(single_work("w", &["a"]))
         .expect("建会话");
     assert_eq!(unique_work_name("w", "x", exists), "w-2");
     faces
-        .work
+        .session_ops
         .create_work(single_work("w-2", &["a"]))
         .expect("建会话");
     assert_eq!(unique_work_name("w", "x", exists), "w-3");
@@ -137,8 +137,8 @@ fn single_mode_merges_multiple_agents_into_one_transient() {
         .map(crate::units::pure::registry_model::api::agent_meta)
         .collect();
     let (opened, _) = faces
-        .work
-        .create_work(WorkSpec {
+        .session_ops
+        .create_work(SessionSpec {
             context_docs: None,
             freshness: None,
             worktree: true,
@@ -175,7 +175,7 @@ fn a_session_type_outside_the_table_cannot_be_created() {
     let (_h, faces) = ops_with(vec![module_of("a"), module_of("b")], Vec::new());
     let mut spec = super::super::doubles::collab_work("拼的", &["a", "b"], false, "做点事");
     spec.kind = "custom".to_string();
-    let why = match faces.work.create_work(spec) {
+    let why = match faces.session_ops.create_work(spec) {
         Ok(_) => panic!("表里没有的类型必须拒绝"),
         Err(e) => e,
     };
@@ -188,20 +188,23 @@ fn a_session_type_outside_the_table_cannot_be_created() {
 fn editing_is_refused_while_a_session_is_generating() {
     let (_h, faces, _ticks) = slow_ops(vec![module_of("a")]);
     let sid = faces
-        .work
+        .session_ops
         .create_work(single_work("w", &["a"]))
         .expect("建会话")
         .0
         .sid;
     // 编辑体照抄当前配置（空名单会被"至少要有一个 agent"挡掉，那是另一条规则）。
-    let cfg = faces.work.config(&sid).expect("读配置");
+    let cfg = faces.session_ops.config(&sid).expect("读配置");
     let edit = || SessionEdit {
         agents: cfg.agents.clone(),
         sandbox: crate::units::business::sandbox::api::SandboxDecl::host(),
         permission: None,
         shared: None,
     };
-    faces.work.edit(&sid, edit()).expect("没在生成时可以改");
+    faces
+        .session_ops
+        .edit(&sid, edit())
+        .expect("没在生成时可以改");
 
     let worker = {
         let turn = Arc::clone(&faces.turn);
@@ -213,14 +216,14 @@ fn editing_is_refused_while_a_session_is_generating() {
         assert!(Instant::now() < deadline, "生成没有启动");
         std::thread::sleep(Duration::from_millis(5));
     }
-    let err = faces.work.edit(&sid, edit()).unwrap_err();
+    let err = faces.session_ops.edit(&sid, edit()).unwrap_err();
     assert!(err.contains("正在生成中"), "生成中必须拒绝改配置：{err}");
 
     assert!(!faces.runtime.stop(&sid).is_empty(), "停掉它");
     let _ = worker.join();
-    faces.work.edit(&sid, edit()).expect("收尾后可以改");
+    faces.session_ops.edit(&sid, edit()).expect("收尾后可以改");
     assert!(
-        faces.work.edit("没这个会话", edit()).is_err(),
+        faces.session_ops.edit("没这个会话", edit()).is_err(),
         "无此会话要如实报错"
     );
 }
@@ -459,7 +462,7 @@ fn create_session_and_config_carry_chara_as_a_snapshot() {
     assert_eq!(meta.agents[0].chara, "建会话时写的人设");
     // 会话配置里的人设是 copy：允许临时改，写回同一份快照。
     faces
-        .work
+        .session_ops
         .edit(
             &sid,
             SessionEdit {
@@ -525,7 +528,7 @@ fn create_workspace_action_lands_one_place_and_sessions_join_it() {
     let sid = v["sid"].as_str().expect("sid").to_string();
     let (meta, _) = faces.history.open(&sid).expect("读 meta");
     assert_eq!(meta.workspace.id, "ws-one");
-    let ws = faces.work.workspaces().expect("列工作区");
+    let ws = faces.session_ops.workspaces().expect("列工作区");
     assert_eq!(ws.len(), 1, "会话不能自己再开一个工作区");
     assert_eq!(ws[0].trees, vec!["s-one".to_string()], "会话名就是树名");
     // 没有这个工作区：如实报错，不偷偷新建一个。
@@ -546,7 +549,7 @@ fn create_workspace_action_lands_one_place_and_sessions_join_it() {
         .unwrap_err();
     assert!(err.contains("没有这个工作区"), "{err}");
     assert_eq!(
-        faces.work.workspaces().expect("列工作区").len(),
+        faces.session_ops.workspaces().expect("列工作区").len(),
         1,
         "失败不落半成品"
     );
@@ -599,7 +602,7 @@ fn quick_start_with_root_names_workspace_after_directory_and_reuses_it() {
     }
     assert_eq!(ids[0], "proj", "工作区存储键取目录名，不是会话名");
     assert_eq!(ids[0], ids[1], "同根复用同一个工作区");
-    let ws = faces.work.workspaces().expect("列工作区");
+    let ws = faces.session_ops.workspaces().expect("列工作区");
     assert_eq!(ws.len(), 1, "一根一工作区");
     assert_eq!(ws[0].name, "proj", "显示名取目录名");
     assert_eq!(ws[0].trees.len(), 2, "两棵会话树挂同一个工作区");
@@ -683,7 +686,7 @@ fn rename_and_rebind_workspace_actions_keep_session_bindings() {
         view["root"].as_str().expect("root").ends_with("乙"),
         "根文本更新到新目录：{view}"
     );
-    let ws = faces.work.workspaces().expect("列工作区");
+    let ws = faces.session_ops.workspaces().expect("列工作区");
     assert_eq!(ws.len(), 1, "换根不新建工作区");
     assert!(
         ws[0].trees.contains(&"会话甲".to_string()),
@@ -706,7 +709,7 @@ fn rename_and_rebind_workspace_actions_keep_session_bindings() {
     .expect("确认后换绑");
     // 外部根删掉：清单标记失联，记录与会话树仍在。
     std::fs::remove_dir_all(&other).expect("删外部根");
-    let ws = faces.work.workspaces().expect("列工作区");
+    let ws = faces.session_ops.workspaces().expect("列工作区");
     assert!(ws[0].root_missing, "外部根删掉 = 失联标记");
     assert_eq!(ws[0].id, wid, "失联不销记录");
     // 在文件夹显示：外部根失联如实报错（不臆造路径、不拉文件管理器）。
@@ -750,7 +753,7 @@ fn delete_workspace_takes_its_trees_and_sessions_with_it() {
             })
             .expect("在工作区里开会话");
     }
-    assert_eq!(faces.work.workspaces().expect("列工作区").len(), 1);
+    assert_eq!(faces.session_ops.workspaces().expect("列工作区").len(), 1);
     let done = faces
         .commands
         .execute(CommandCall {
@@ -766,7 +769,7 @@ fn delete_workspace_takes_its_trees_and_sessions_with_it() {
     assert_eq!(v["workspace"], "ws-del");
     assert_eq!(v["sessions"], 2, "两棵会话树一起删：{v}");
     assert!(
-        faces.work.workspaces().expect("列工作区").is_empty(),
+        faces.session_ops.workspaces().expect("列工作区").is_empty(),
         "工作区要回收"
     );
     assert!(
@@ -822,7 +825,7 @@ fn deleting_the_last_session_keeps_the_workspace() {
         .expect("在工作区里开会话");
 
     assert!(faces.history.delete("only-one").expect("删会话"));
-    let ws = faces.work.workspaces().expect("列工作区");
+    let ws = faces.session_ops.workspaces().expect("列工作区");
     assert_eq!(ws.len(), 1, "工作区不随最后一棵树消失");
     assert_eq!(ws[0].id, "ws-keep");
     assert!(ws[0].trees.is_empty(), "树已经删掉");
@@ -839,7 +842,7 @@ fn deleting_the_last_session_keeps_the_workspace() {
         })
         .expect("显式删工作区");
     assert!(
-        faces.work.workspaces().expect("列工作区").is_empty(),
+        faces.session_ops.workspaces().expect("列工作区").is_empty(),
         "显式删除才回收"
     );
 }
@@ -955,7 +958,7 @@ fn set_permission_profile_action_switches_the_session_profile() {
     st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let (opened, _) = faces
-        .work
+        .session_ops
         .create_work(single_work("w-profile", &["a"]))
         .expect("建会话");
     let sid = opened.sid;
@@ -969,7 +972,7 @@ fn set_permission_profile_action_switches_the_session_profile() {
         })
         .expect("快速切档");
     assert_eq!(
-        faces.work.config(&sid).unwrap().permission.profile,
+        faces.session_ops.config(&sid).unwrap().permission.profile,
         ProfileId::Online
     );
     assert!(
@@ -999,7 +1002,7 @@ fn set_permission_profile_requires_a_policy_that_can_reach_the_network() {
         params: serde_json::Value::Null,
         acknowledge: true,
     };
-    let (opened, _) = faces.work.create_work(spec).expect("建会话");
+    let (opened, _) = faces.session_ops.create_work(spec).expect("建会话");
     let sid = opened.sid;
     let switch = |profile: &str| {
         faces.commands.execute(CommandCall {
@@ -1012,7 +1015,7 @@ fn set_permission_profile_requires_a_policy_that_can_reach_the_network() {
     let err = switch("online").unwrap_err();
     assert!(err.contains("不支持出站网络"), "{}", err);
     assert_eq!(
-        faces.work.config(&sid).unwrap().permission.profile,
+        faces.session_ops.config(&sid).unwrap().permission.profile,
         ProfileId::Offline,
         "拒绝后档位不动"
     );
@@ -1039,7 +1042,7 @@ fn set_thinking_action_switches_the_work_level_and_rejects_unmapped_levels() {
         })
         .unwrap();
     let (opened, _) = faces
-        .work
+        .session_ops
         .create_work(single_work("w-thinking", &["a"]))
         .expect("建会话");
     let sid = opened.sid;
@@ -1052,7 +1055,7 @@ fn set_thinking_action_switches_the_work_level_and_rejects_unmapped_levels() {
             out: Output::Final,
         })
         .expect("切思考档");
-    let cfg = faces.work.config(&sid).expect("读配置");
+    let cfg = faces.session_ops.config(&sid).expect("读配置");
     assert_eq!(cfg.thinking.level.as_deref(), Some("high"));
     assert!(
         cfg.thinking.options.iter().any(|o| o.id == "high"),
@@ -1089,7 +1092,7 @@ fn set_thinking_action_switches_the_work_level_and_rejects_unmapped_levels() {
             out: Output::Final,
         })
         .unwrap();
-    let after = faces.work.config(&sid).unwrap();
+    let after = faces.session_ops.config(&sid).unwrap();
     assert_eq!(after.thinking.level.as_deref(), None, "空串回到跟随默认");
     assert_eq!(
         after.thinking.default_level.as_deref(),
@@ -1104,13 +1107,13 @@ fn set_context_freshness_action_flips_the_work_switch_and_reports_it() {
     let handle = spawn(vec![module_of("a")], Vec::new());
     let faces = Faces::from_handle(&handle);
     let (opened, _) = faces
-        .work
+        .session_ops
         .create_work(single_work("w-fresh", &["a"]))
         .expect("建会话");
     let sid = opened.sid;
     let view = |faces: &Faces| {
         faces
-            .work
+            .session_ops
             .session_views(&faces.history.list().expect("列历史"))
             .expect("会话视图")
             .into_iter()
@@ -1163,8 +1166,8 @@ fn create_work_takes_the_context_freshness_chosen_in_the_wizard() {
     let handle = spawn(vec![module_of("a")], Vec::new());
     let faces = Faces::from_handle(&handle);
     let opened = faces
-        .work
-        .create_work(WorkSpec {
+        .session_ops
+        .create_work(SessionSpec {
             context_docs: None,
             freshness: Some((true, 60)),
             ..single_work("w-fresh-wizard", &["a"])
@@ -1175,7 +1178,7 @@ fn create_work_takes_the_context_freshness_chosen_in_the_wizard() {
     assert!(meta.context_freshness, "创建时勾选就落盘");
     assert_eq!(meta.freshness_keep_percent, 60, "创建时的保底也落盘");
     let view = faces
-        .work
+        .session_ops
         .session_views(&faces.history.list().expect("列历史"))
         .expect("会话视图")
         .into_iter()
@@ -1205,10 +1208,10 @@ fn thinking_view_uses_the_common_default_and_hides_unmapped_levels() {
         })
         .unwrap();
     let (opened, _) = faces
-        .work
+        .session_ops
         .create_work(single_work("w-default", &["a"]))
         .expect("建会话");
-    let cfg = faces.work.config(&opened.sid).expect("读配置");
+    let cfg = faces.session_ops.config(&opened.sid).expect("读配置");
     assert_eq!(cfg.thinking.level, None, "没选过档");
     assert_eq!(
         cfg.thinking.default_level.as_deref(),
@@ -1230,7 +1233,7 @@ fn explain_tools_reports_the_face_the_session_would_hand_out() {
     let handle = spawn(vec![module_of("a")], vec!["收到"]);
     let faces = Faces::from_handle(&handle);
     let (opened, _) = faces
-        .work
+        .session_ops
         .create_work(single_work("w-explain", &["a"]))
         .expect("建会话");
     let v = match faces
@@ -1301,7 +1304,7 @@ fn context_docs_resolve_into_root_meta_at_creation() {
 
     // 创建时没选：名单取登记处默认，落进工作根 meta。
     let (opened, _) = faces
-        .work
+        .session_ops
         .create_work(single_work("w-default", &["a"]))
         .expect("建会话");
     let (meta, _) = faces.history.open(&opened.sid).expect("读 meta");
@@ -1314,7 +1317,7 @@ fn context_docs_resolve_into_root_meta_at_creation() {
     // 创建时选了：落用户这一份具体名单。
     let mut picked = single_work("w-picked", &["a"]);
     picked.context_docs = Some(vec!["AGENTS.md".to_string(), "notes/x.md".to_string()]);
-    let (opened, _) = faces.work.create_work(picked).expect("建会话");
+    let (opened, _) = faces.session_ops.create_work(picked).expect("建会话");
     let (meta, _) = faces.history.open(&opened.sid).expect("读 meta");
     assert_eq!(
         meta.context_docs,
@@ -1333,10 +1336,10 @@ fn context_docs_resolve_into_root_meta_at_creation() {
     // 写法不合法的名单：创建被拒，且什么都不留。
     let mut bad = single_work("w-bad", &["a"]);
     bad.context_docs = Some(vec!["/etc/passwd".to_string()]);
-    let err = faces.work.create_work(bad).unwrap_err();
+    let err = faces.session_ops.create_work(bad).unwrap_err();
     assert!(err.contains("context_docs"), "绝对路径要拒绝创建：{}", err);
     assert!(
-        !faces.work.exists("w-bad").expect("查占用"),
+        !faces.session_ops.exists("w-bad").expect("查占用"),
         "创建失败什么都不留"
     );
 }
@@ -1348,7 +1351,7 @@ fn set_context_docs_action_replaces_the_list_wholesale() {
     let handle = spawn(vec![module_of("a")], Vec::new());
     let faces = Faces::from_handle(&handle);
     let (opened, _) = faces
-        .work
+        .session_ops
         .create_work(single_work("w-docs", &["a"]))
         .expect("建会话");
     let sid = opened.sid;
@@ -1363,7 +1366,7 @@ fn set_context_docs_action_replaces_the_list_wholesale() {
     let stored = || faces.history.open(&sid).expect("读 meta").0.context_docs;
     let listed = || {
         faces
-            .work
+            .session_ops
             .session_views(&faces.history.list().expect("列历史"))
             .expect("会话视图")
             .into_iter()
@@ -1371,7 +1374,7 @@ fn set_context_docs_action_replaces_the_list_wholesale() {
             .expect("找到会话")
             .context_docs
     };
-    let configured = || faces.work.config(&sid).expect("配置页").context_docs;
+    let configured = || faces.session_ops.config(&sid).expect("配置页").context_docs;
     assert_eq!(listed(), stored(), "列表视图与落盘名单同源");
     assert_eq!(configured(), stored(), "配置页读的是同一份工作根名单");
 
@@ -1426,7 +1429,7 @@ fn generation_completion_records_a_message_anchor() {
     .expect("起核心线程");
     let faces = Faces::from_handle(&handle);
     let sid = faces
-        .work
+        .session_ops
         .create_work(single_work("w-anchor", &["a"]))
         .expect("建会话")
         .0
@@ -1442,11 +1445,19 @@ fn generation_completion_records_a_message_anchor() {
     assert!(!ids.is_empty());
     let anchor = ids
         .iter()
-        .find_map(|line| faces.work.work_anchor_at(&sid, *line).expect("查锚点"))
+        .find_map(|line| {
+            faces
+                .session_ops
+                .work_anchor_at(&sid, *line)
+                .expect("查锚点")
+        })
         .expect("生成完成后应有消息锚点");
     for line in &ids {
         assert_eq!(
-            faces.work.work_anchor_at(&sid, *line).expect("查锚点"),
+            faces
+                .session_ops
+                .work_anchor_at(&sid, *line)
+                .expect("查锚点"),
             Some(anchor),
             "本轮每条消息行都应有锚点"
         );
@@ -1480,7 +1491,13 @@ fn generation_completion_records_a_message_anchor() {
         })
         .expect_err("数字提交号不符合字符串契约");
     assert!(numeric.contains("十进制字符串"), "{numeric}");
-    assert_eq!(faces.work.work_anchor_at(&sid, 99).expect("查空锚点"), None);
+    assert_eq!(
+        faces
+            .session_ops
+            .work_anchor_at(&sid, 99)
+            .expect("查空锚点"),
+        None
+    );
 }
 
 /// 目的：fork_session 从消息锚点复制转录前缀，并为新会话建独立工作树会话。
@@ -1498,7 +1515,7 @@ fn fork_session_copies_message_prefix_and_creates_new_session() {
     .expect("起核心线程");
     let faces = Faces::from_handle(&handle);
     let sid = faces
-        .work
+        .session_ops
         .create_work(single_work("w-fork-src", &["a"]))
         .expect("建源会话")
         .0
@@ -1511,7 +1528,7 @@ fn fork_session_copies_message_prefix_and_creates_new_session() {
             .map(|line| line.id)
             .find(|line| {
                 faces
-                    .work
+                    .session_ops
                     .work_anchor_at(&sid, *line)
                     .expect("查锚点")
                     .is_some()
@@ -1568,7 +1585,7 @@ fn fork_session_copies_message_prefix_and_creates_new_session() {
         "原会话转录不被 fork 改动"
     );
     let views = faces
-        .work
+        .session_ops
         .session_views(&faces.history.list().expect("列表"))
         .expect("视图");
     assert!(
@@ -1593,7 +1610,7 @@ fn fork_session_without_worktree_copies_only_message_prefix() {
     let faces = Faces::from_handle(&handle);
     let mut spec = single_work("w-fork-plain-src", &["a"]);
     spec.worktree = false;
-    let sid = faces.work.create_work(spec).expect("建源会话").0.sid;
+    let sid = faces.session_ops.create_work(spec).expect("建源会话").0.sid;
     faces.turn.say(&sid, "做一下", Output::Final).expect("一轮");
     let source_ids: Vec<u64> = {
         let (_, events) = faces.history.open(&sid).expect("源转录");
@@ -1633,7 +1650,7 @@ fn fork_session_without_worktree_copies_only_message_prefix() {
     };
     assert_eq!(new_ids, source_ids);
     let views = faces
-        .work
+        .session_ops
         .session_views(&faces.history.list().expect("列表"))
         .expect("视图");
     assert!(
