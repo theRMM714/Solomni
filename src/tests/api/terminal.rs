@@ -66,7 +66,15 @@ fn terminal_opens_writes_reads_resizes_and_closes() {
             .any(|t| t.id == id && t.cols == 100 && t.rows == 30),
         "resize 反映到视图"
     );
-    let scr = svc.screen(&id).expect("屏幕快照");
+    // 屏幕模型由 PTY 读取线程异步喂入：输出流先看到 TERM_OK 时，屏幕快照可能还没消费完最后一行。
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let scr = loop {
+        let scr = svc.screen(&id).expect("屏幕快照");
+        if scr.lines.iter().any(|l| l.contains("TERM_OK")) || Instant::now() >= deadline {
+            break scr;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
     assert!(
         scr.lines.iter().any(|l| l.contains("TERM_OK")),
         "VT 屏幕模型应含 TERM_OK：{:?}",
