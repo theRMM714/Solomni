@@ -255,3 +255,161 @@ fn local_backend_can_keep_root_registry_inside_a_caller_directory() {
     // 后续打开仍只经这个登记目录通过。
     assert!(svc.info(&home).is_ok());
 }
+
+/// 目的：公开 JSON 回执里的提交号必须是十进制字符串，避免 JavaScript 在 2^53 以上丢精度。
+#[test]
+fn json_output_serializes_commit_ids_as_decimal_strings() {
+    use solomni_work::api::*;
+
+    let id = 17_899_659_951_630_495_673u64;
+    let parent = 10_978_237_220_942_666_000u64;
+    let id_text = id.to_string();
+    let parent_text = parent.to_string();
+    let at = |v: &serde_json::Value, path: &str| v[path].as_str().map(str::to_string);
+
+    let info = WorkInfo {
+        home: "h".into(),
+        id: "i".into(),
+        root: "r".into(),
+        upstream: None,
+        head: Some(id),
+        upstream_head: Some(parent),
+    };
+    let v = serde_json::to_value(&info).unwrap();
+    assert_eq!(at(&v, "head"), Some(id_text.clone()));
+    assert_eq!(at(&v, "upstream_head"), Some(parent_text.clone()));
+
+    let commit = CommitReport {
+        id,
+        changes: Vec::new(),
+    };
+    assert_eq!(
+        at(&serde_json::to_value(&commit).unwrap(), "id"),
+        Some(id_text.clone())
+    );
+
+    let push = PushReport {
+        upstream_head: Some(id),
+        replayed: 0,
+        changes: Vec::new(),
+        unpushed: 0,
+    };
+    assert_eq!(
+        at(&serde_json::to_value(&push).unwrap(), "upstream_head"),
+        Some(id_text.clone())
+    );
+
+    let pull = PullReport {
+        local_head: Some(id),
+        upstream_head: None,
+        replayed: 0,
+        aligned: true,
+    };
+    let v = serde_json::to_value(&pull).unwrap();
+    assert_eq!(at(&v, "local_head"), Some(id_text.clone()));
+    assert!(v["upstream_head"].is_null());
+
+    let status = WorkStatus {
+        local_head: Some(id),
+        upstream_head: Some(parent),
+        ahead: 1,
+        behind: 0,
+        staged: Vec::new(),
+        unstaged: Vec::new(),
+        untracked: Vec::new(),
+        external_dirty: Vec::new(),
+        replay: None,
+    };
+    let v = serde_json::to_value(&status).unwrap();
+    assert_eq!(at(&v, "local_head"), Some(id_text.clone()));
+    assert_eq!(at(&v, "upstream_head"), Some(parent_text.clone()));
+
+    let log = WorkLog {
+        head: Some(CommitSummary {
+            id,
+            author: "a".into(),
+            time: 1,
+            message: "m".into(),
+        }),
+        commits: vec![WorkLogEntry {
+            id,
+            parent: Some(parent),
+            author: "a".into(),
+            time: 1,
+            message: "m".into(),
+            changes: 1,
+            on_head: true,
+            in_upstream: false,
+        }],
+        total: 1,
+        truncated: false,
+    };
+    let v = serde_json::to_value(&log).unwrap();
+    assert_eq!(v["head"]["id"].as_str(), Some(id_text.as_str()));
+    assert_eq!(v["commits"][0]["id"].as_str(), Some(id_text.as_str()));
+    assert_eq!(
+        v["commits"][0]["parent"].as_str(),
+        Some(parent_text.as_str())
+    );
+
+    let detail = CommitDetail {
+        id,
+        parent: Some(parent),
+        author: "a".into(),
+        time: 1,
+        message: "m".into(),
+        changes: Vec::new(),
+        changes_truncated: false,
+    };
+    let v = serde_json::to_value(&detail).unwrap();
+    assert_eq!(at(&v, "id"), Some(id_text.clone()));
+    assert_eq!(at(&v, "parent"), Some(parent_text));
+
+    let sync = SyncReport {
+        commit: Some(id),
+        changes: Vec::new(),
+        unchanged: Vec::new(),
+        missing: Vec::new(),
+    };
+    assert_eq!(
+        at(&serde_json::to_value(&sync).unwrap(), "commit"),
+        Some(id_text)
+    );
+}
+
+/// 目的：独立 CLI 的 --json 回执与公开 DTO 同口径，提交号一律十进制字符串。
+#[test]
+fn cli_json_outputs_commit_ids_as_strings() {
+    let base = temp("json-id");
+    let (home, root) = init(&base, "a");
+    fs::write(root.join("a.txt"), "v1").unwrap();
+    assert_eq!(io(&home, &["add", "a.txt"]).0, 0);
+
+    let (code, out, err) = io(&home, &["commit", "-m", "v1", "--json"]);
+    assert_eq!(code, 0, "{err}");
+    let report: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let id = report["id"]
+        .as_str()
+        .expect("commit 回执的 id 必须是字符串")
+        .to_string();
+    assert_eq!(
+        id.parse::<u64>().unwrap(),
+        WorkService::local().info(&home).unwrap().head.unwrap()
+    );
+
+    let (code, out, err) = io(&home, &["log", "--json"]);
+    assert_eq!(code, 0, "{err}");
+    let log: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(log["head"]["id"].as_str(), Some(id.as_str()));
+    assert_eq!(log["commits"][0]["id"].as_str(), Some(id.as_str()));
+
+    let (code, out, err) = io(&home, &["show", &id, "--json"]);
+    assert_eq!(code, 0, "{err}");
+    let detail: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(detail["id"].as_str(), Some(id.as_str()));
+
+    let (code, out, err) = io(&home, &["status", "--json"]);
+    assert_eq!(code, 0, "{err}");
+    let status: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(status["local_head"].as_str(), Some(id.as_str()));
+}

@@ -188,7 +188,10 @@ impl WorkHandler {
             return deny;
         }
         let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
-        let before = args.get("before").and_then(|v| v.as_u64());
+        let before = match dw::commit_id_arg(args, "before") {
+            Ok(v) => v,
+            Err(e) => return outcome(false, e),
+        };
         match self.versions.work_log(&self.work, limit, before) {
             Ok(r) => outcome(true, dw::render_log(&r)),
             Err(e) => outcome(false, e),
@@ -200,8 +203,10 @@ impl WorkHandler {
         if let Some(deny) = self.read_gate() {
             return deny;
         }
-        let Some(commit) = args.get("commit").and_then(|v| v.as_u64()) else {
-            return outcome(false, "work_show 要给 commit（提交号）".to_string());
+        let commit = match dw::commit_id_arg(args, "commit") {
+            Ok(Some(v)) => v,
+            Ok(None) => return outcome(false, "work_show 要给 commit（提交号）".to_string()),
+            Err(e) => return outcome(false, e),
         };
         match dw::str_arg(args, "path") {
             Some(path) => match self.versions.work_commit_file(&self.work, commit, &path) {
@@ -230,10 +235,14 @@ impl WorkHandler {
             Ok(p) => p,
             Err(e) => return outcome(false, e),
         };
+        let commit = match dw::commit_id_arg(args, "commit") {
+            Ok(v) => v,
+            Err(e) => return outcome(false, e),
+        };
         let req = dw::DiffRequest {
             scope,
             paths,
-            commit: args.get("commit").and_then(|v| v.as_u64()),
+            commit,
         };
         match self
             .versions

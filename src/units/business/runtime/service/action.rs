@@ -7,9 +7,9 @@ use super::*;
 use crate::kernel::api::clock;
 use crate::units::business::catalog::secrets::api::SecretOwner;
 use crate::units::business::versions::api::{
-    DiffRequest, DiffScope, render_add, render_commit, render_diff, render_ignore, render_log,
-    render_pull, render_push, render_restore, render_show, render_show_file, render_status,
-    render_sync, str_list,
+    DiffRequest, DiffScope, commit_id_arg, render_add, render_commit, render_diff, render_ignore,
+    render_log, render_pull, render_push, render_restore, render_show, render_show_file,
+    render_status, render_sync, str_list,
 };
 use crate::units::pure::registry_model::api::AgentMeta;
 
@@ -447,7 +447,7 @@ impl Handle {
             "work_log" => {
                 let sid = version_sid(args)?;
                 let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
-                let before = args.get("before").and_then(|v| v.as_u64());
+                let before = commit_id_arg(args, "before")?;
                 let r = self.call(move |core| core.work_log(&sid, limit, before))?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_log(&r), "log": r
@@ -455,9 +455,7 @@ impl Handle {
             }
             "work_show" => {
                 let sid = version_sid(args)?;
-                let commit = args
-                    .get("commit")
-                    .and_then(|v| v.as_u64())
+                let commit = commit_id_arg(args, "commit")?
                     .ok_or_else(|| "work_show 要给 commit（提交号）".to_string())?;
                 let mut v = match str_arg_opt(args, "path") {
                     Some(p) => {
@@ -483,7 +481,7 @@ impl Handle {
                 let req = DiffRequest {
                     scope,
                     paths: str_list(args, "paths")?,
-                    commit: args.get("commit").and_then(|v| v.as_u64()),
+                    commit: commit_id_arg(args, "commit")?,
                 };
                 let r = self.call(move |core| core.work_diff(&sid, agent.as_deref(), &req))?;
                 Ok(CommandResult::Done(serde_json::json!({

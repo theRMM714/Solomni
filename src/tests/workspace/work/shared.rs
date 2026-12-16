@@ -93,3 +93,108 @@ pub(crate) fn shared_policy_offers_only_the_auto_commit_driver() {
     assert!(plan.handlers.is_empty());
     assert!(plan.driver.is_some(), "共享工作树要在回合边界自动提交");
 }
+
+/// 目的：产品版本 DTO 的 JSON 回执把提交号写成十进制字符串，覆盖 JS 精度上限。
+#[test]
+pub(crate) fn version_json_views_use_decimal_strings_for_commit_ids() {
+    use crate::units::business::versions::api as dw;
+
+    let id = 17_899_659_951_630_495_673u64;
+    let parent = 10_978_237_220_942_666_000u64;
+    let id_text = id.to_string();
+    let parent_text = parent.to_string();
+
+    assert_eq!(
+        dw::commit_id_arg(&serde_json::json!({}), "commit").unwrap(),
+        None
+    );
+    assert_eq!(
+        dw::commit_id_arg(&serde_json::json!({ "commit": null }), "commit").unwrap(),
+        None
+    );
+    assert_eq!(
+        dw::commit_id_arg(&serde_json::json!({ "commit": id_text }), "commit").unwrap(),
+        Some(id)
+    );
+    let numeric = dw::commit_id_arg(&serde_json::json!({ "commit": id }), "commit")
+        .expect_err("数字提交号不符合字符串契约");
+    assert!(numeric.contains("十进制字符串"), "{numeric}");
+    let malformed = dw::commit_id_arg(&serde_json::json!({ "commit": "not-a-number" }), "commit")
+        .expect_err("非数字字符串要报错");
+    assert!(malformed.contains("十进制字符串"), "{malformed}");
+
+    let log = dw::WorkLog {
+        head: Some(dw::CommitSummary {
+            id,
+            author: "a".into(),
+            time: 1,
+            message: "m".into(),
+        }),
+        commits: vec![dw::WorkLogEntry {
+            id,
+            parent: Some(parent),
+            author: "a".into(),
+            session: "s".into(),
+            time: 1,
+            message: "m".into(),
+            changes: 1,
+            on_head: true,
+            pushed: false,
+        }],
+        total: 1,
+        truncated: false,
+    };
+    let v = serde_json::to_value(&log).unwrap();
+    assert_eq!(v["head"]["id"].as_str(), Some(id_text.as_str()));
+    assert_eq!(v["commits"][0]["id"].as_str(), Some(id_text.as_str()));
+    assert_eq!(
+        v["commits"][0]["parent"].as_str(),
+        Some(parent_text.as_str())
+    );
+
+    let detail = dw::CommitDetail {
+        id,
+        parent: Some(parent),
+        author: "a".into(),
+        session: "s".into(),
+        time: 1,
+        message: "m".into(),
+        changes: Vec::new(),
+        changes_truncated: false,
+    };
+    let v = serde_json::to_value(&detail).unwrap();
+    assert_eq!(v["id"].as_str(), Some(id_text.as_str()));
+    assert_eq!(v["parent"].as_str(), Some(parent_text.as_str()));
+
+    let status = dw::WorkStatus {
+        head: Some(id),
+        branch: Some(parent),
+        ahead: 1,
+        behind: 0,
+        staged: Vec::new(),
+        unstaged: Vec::new(),
+        untracked: Vec::new(),
+        rebase: None,
+        external_dirty: Vec::new(),
+    };
+    let v = serde_json::to_value(&status).unwrap();
+    assert_eq!(v["head"].as_str(), Some(id_text.as_str()));
+    assert_eq!(v["branch"].as_str(), Some(parent_text.as_str()));
+
+    let sync = dw::SyncReport {
+        commit: Some(id),
+        changes: Vec::new(),
+        unchanged: Vec::new(),
+        missing: Vec::new(),
+    };
+    let v = serde_json::to_value(&sync).unwrap();
+    assert_eq!(v["commit"].as_str(), Some(id_text.as_str()));
+
+    let pull = dw::PullReport {
+        branch: Some(id),
+        replayed: 0,
+        aligned: true,
+    };
+    let v = serde_json::to_value(&pull).unwrap();
+    assert_eq!(v["branch"].as_str(), Some(id_text.as_str()));
+}

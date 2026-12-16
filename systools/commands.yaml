@@ -1472,8 +1472,8 @@ commands:
       default: 20
       desc: 本页最多几条（上限 200）
     before:
-      type: integer
-      desc: 只取 id 小于它的提交（翻页：给上一页最早一条的 id）
+      type: string
+      desc: 只取 id 小于它的提交（翻页：给上一页最早一条的提交号，十进制字符串）
   visibility: user
   cli: []
 - name: work_show
@@ -1491,10 +1491,9 @@ commands:
       type: string
       desc: 人的入口必填；会话内调用省略（取当前会话）
     commit:
-      type: integer
+      type: string
       required: true
-      min: 1
-      desc: 提交号
+      desc: 提交号（十进制字符串，取 work_log / work_show 回执里的 id）
     path:
       type: string
       desc: 只看这条提交里这个文件的内容预览（相对共享区、/ 分隔）；省略 = 提交详情
@@ -1531,8 +1530,8 @@ commands:
       type: array
       desc: 只看这些路径（文件或文件夹前缀，相对共享区、/ 分隔）；省略 = 全部差异
     commit:
-      type: integer
-      desc: scope=commit 时必填（提交号）
+      type: string
+      desc: scope=commit 时必填（提交号，十进制字符串）
   visibility: user
   cli: []
 - name: work_pull
@@ -2602,4 +2601,3 @@ resources:
   secret recovery: 密钥恢复
   session task: 会话任务与需求
   session context: 会话上下文策略
-
