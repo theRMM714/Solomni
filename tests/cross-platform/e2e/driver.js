@@ -1447,7 +1447,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
       // 工作区是一等实体：先把外部根绑成一个工作区（id 就是目录名），再把会话开在它里面。
       const wsExt = path.basename(extDir);
       try {
-        const cw = await api('POST', '/api/commands/create_workspace', { name: wsExt, policy: 'versioned', root: extDir, confirm: true });
+        const cw = await api('POST', '/api/commands/create_workspace', { name: wsExt, root: extDir, confirm: true });
         assert(cw.status === 200, '建外部工作区（共享区绑外部目录）', cw.text.slice(0, 240));
         const ce = await api('POST', '/api/commands/create_session', {
           name: nameExt, kind: 'single', workspace: wsExt,
