@@ -15,6 +15,7 @@
 - 入站面：`api`——`Phase` / `PHASES` / `Step` / `Status` / `Summary` / `run`。
 - 状态归属：无全局状态；`run` 只持有传入的步骤与逐步结论。
 - 约束：步骤必须按 `PHASES` 的次序传入（允许跳过阶段，不允许倒序）；倒序是程序错误，`run` 在发现处停下并记 `order_error`（`src/units/pure/boot/domain.rs`）。
+- `Summary.has_failures()` 只认 `Failed` 与 `order_error`；`Skipped` 是正常结论（例如没有根目录结论），不算失败——`has_problems()` 仍把跳过计入摘要供信息级日志留痕，不能因为跳过就发警告。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 

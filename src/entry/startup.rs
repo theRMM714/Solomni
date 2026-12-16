@@ -253,19 +253,14 @@ pub(crate) fn fence_auth_note(write_allowed: bool) -> &'static str {
 pub(crate) fn report_toolchains(
     line: &dyn Fn(&str),
     base: &crate::units::business::catalog::packages::api::BaseFacts,
-    applied: &crate::entry::toolchains::Applied,
 ) {
     for l in crate::units::business::system::api::toolchain_lines(base) {
         line(&format!("[工具链] {l}"));
     }
-    for w in &applied.warnings {
-        line(&format!("[工具链] {w}"));
-    }
 }
 
-/// 目的：根目录结论：给用户看一行，日志照抄一份。
-pub(crate) fn report_root(line: &dyn Fn(&str), log: &dyn crate::kernel::ports::Log, note: &str) {
-    line(&format!("[根目录] {note}"));
+/// 目的：根目录结论：作为警告进日志与终端（默认终端阈值下可见，只有一次）。
+pub(crate) fn report_root(log: &dyn crate::kernel::ports::Log, note: &str) {
     log.warn("main::root", note);
 }
 
@@ -302,7 +297,7 @@ pub(crate) fn reconcile_ledger(
     use crate::units::pure::boot::api::Status;
     let rep =
         crate::kernel::detail::ledger::reconcile(&crate::units::pure::layout::api::state(root));
-    if rep.has_activity() {
+    if rep.has_activity() && rep.errors.is_empty() {
         line(&format!("[围栏] 启动对账：{}", rep.summary()));
     }
     if rep.errors.is_empty() {

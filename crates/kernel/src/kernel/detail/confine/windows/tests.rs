@@ -131,3 +131,31 @@ fn node_runs() -> bool {
         .map(|s| s.success())
         .unwrap_or(false)
 }
+
+#[test]
+fn debug_once_keeps_repeat_diagnostics_out_of_the_stream() {
+    use crate::kernel::ports::{Log, LogLevel};
+
+    #[derive(Default)]
+    struct Seen(std::sync::Mutex<Vec<(LogLevel, String)>>);
+    impl Log for Seen {
+        fn debug(&self, _at: &str, msg: &str) {
+            self.0
+                .lock()
+                .expect("锁")
+                .push((LogLevel::Debug, msg.to_string()));
+        }
+        fn info(&self, _at: &str, _msg: &str) {}
+        fn warn(&self, _at: &str, _msg: &str) {}
+        fn error(&self, _at: &str, _msg: &str) {}
+    }
+
+    let seen = Seen::default();
+    let message = format!("同一条预期诊断（唯一 id {}）", line!());
+    debug_once(&seen, message.clone());
+    debug_once(&seen, message.clone());
+    debug_once(&seen, message);
+    let lines = seen.0.lock().expect("锁");
+    assert_eq!(lines.len(), 1, "同一进程内同一条调试诊断只记一次");
+    assert_eq!(lines[0].0, LogLevel::Debug, "它只能占调试级，不冒充警告");
+}

@@ -6,6 +6,7 @@
 use super::*;
 use crate::kernel::contracts::note::{Note, codes};
 use crate::kernel::domain::render::render;
+use crate::kernel::ports::Log;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -35,6 +36,7 @@ impl State {
 pub(super) fn prepare(
     state: &State,
     spec: &ServiceSpec,
+    log: &(dyn Log + Send + Sync),
 ) -> Result<(bool, Option<PathBuf>), String> {
     // 常驻服务是系统任务，固定「无沙箱」：与 process 后端对齐，不碰本机权限。
     // 否则每次启动都会对模块目录与 userdata 重写 ACL，还会多跑一次机制自检。
@@ -48,15 +50,16 @@ pub(super) fn prepare(
             &spec.command,
             &state.root,
             &state.dir,
+            log,
         );
         // 可选落点授不上只记事实（不牵动这次拉起）。
         for n in &prep.notes {
-            eprintln!(
-                "{}",
-                render(
+            log.info(
+                "fence::windows",
+                &render(
                     &Note::info(codes::FENCE_MECH_OPTIONAL_NOTE)
-                        .arg("note", crate::kernel::domain::render::blocked(n))
-                )
+                        .arg("note", crate::kernel::domain::render::blocked(n)),
+                ),
             );
         }
         if prep.ok() {
@@ -68,14 +71,15 @@ pub(super) fn prepare(
             ));
         }
     } else if !state.disclosed.swap(true, Ordering::Relaxed) {
-        eprintln!(
-            "{}",
-            render(&Note::warning(codes::FENCE_MECH_UNAUTHORIZED_SERVICE))
+        log.warn(
+            "fence::windows",
+            &render(&Note::warning(codes::FENCE_MECH_UNAUTHORIZED_SERVICE)),
         );
     }
     if !prepared
         && let Some(outcome) = crate::kernel::detail::process::refuse_when_broken(
             crate::kernel::detail::confine::verify(&spec.fence, &spec.command),
+            log,
         )
     {
         // 启动失败只留一句话：说明在目录里，源语言渲染（界面语言迁移见 tests/gaps.yaml 的 P1 缺口）。
@@ -130,7 +134,8 @@ mod tests {
             env: Vec::new(),
             path: None,
         };
-        let (prepared, home) = prepare(&state, &spec).expect("无沙箱服务不应准备围栏");
+        let (prepared, home) =
+            prepare(&state, &spec, &crate::kernel::ports::NoopLog).expect("无沙箱服务不应准备围栏");
         assert!(!prepared);
         assert_eq!(home.as_deref(), Some(base.as_path()));
         std::fs::remove_file(&base).ok();

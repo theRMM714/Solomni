@@ -556,6 +556,17 @@ pub(super) fn tty() -> bool {
     current().1
 }
 
+/// 目的：全屏转录区此刻是否生效（跨线程可读；后台线程写诊断行时据此选转录区或 stderr）。
+pub(super) fn screen_active() -> bool {
+    match SCREEN.lock() {
+        Ok(guard) => guard.as_ref().is_some_and(|screen| screen.active),
+        Err(poisoned) => poisoned
+            .into_inner()
+            .as_ref()
+            .is_some_and(|screen| screen.active),
+    }
+}
+
 /// 目的：现在能不能就地提问：交互终端，或测试已经喂了脚本（喂入先于 stdin）。
 /// 约束：真实管道 / 脚本不弹提示，免得把下一行输入吃掉；测试靠喂脚本覆盖同一条交互分支。
 pub(super) fn can_prompt() -> bool {

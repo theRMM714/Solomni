@@ -153,6 +153,12 @@ impl RecordingLog {
 }
 
 impl crate::kernel::ports::Log for RecordingLog {
+    fn debug(&self, at: &str, msg: &str) {
+        self.lines
+            .lock()
+            .expect("锁")
+            .push(("debug".to_string(), at.to_string(), msg.to_string()));
+    }
     fn info(&self, at: &str, msg: &str) {
         self.lines
             .lock()

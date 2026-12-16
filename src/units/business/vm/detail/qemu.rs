@@ -306,7 +306,6 @@ impl VmEngine for QemuEngine {
                     if let Some(log) = &log {
                         log.warn("vm::qemu", line);
                     }
-                    eprintln!("[虚拟机] qemu：{}", line);
                 })
                 .purpose("guest")
                 .owner(spec.lease.as_str())

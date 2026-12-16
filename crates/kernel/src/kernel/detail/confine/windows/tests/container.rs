@@ -72,6 +72,7 @@ fn container_roundtrip_sees_leaf_but_not_parent_content() {
             "cmd",
             &home,
             &crate::kernel::layout_fixture::state(&home),
+            &crate::kernel::ports::NoopLog,
         ),
         "授权应当成功",
     );
@@ -218,6 +219,7 @@ fn container_roundtrip_keeps_module_read_only_and_peer_unreachable() {
             "cmd",
             &home,
             &crate::kernel::layout_fixture::state(&home),
+            &crate::kernel::ports::NoopLog,
         ),
         "授权应当成功",
     );
@@ -378,6 +380,7 @@ fn container_runs_a_node_module_tool_with_realpath_skipped() {
         &command,
         &home,
         &crate::kernel::layout_fixture::state(&home),
+        &crate::kernel::ports::NoopLog,
     );
     if let Some(blocked) = &prep.blocked {
         // 解释器目录（PATH 里那个 node 的安装处）授不上权限时，容器里读不到解释器，这条链路本机做不了：
@@ -517,6 +520,7 @@ fn container_runs_a_program_given_by_absolute_path() {
             "cmd",
             &home,
             &crate::kernel::layout_fixture::state(&home),
+            &crate::kernel::ports::NoopLog,
         ),
         "授权应当成功",
     );
@@ -651,6 +655,7 @@ tryHost(() => trySelf(() => process.exit(0)));
         "node",
         &home,
         &crate::kernel::layout_fixture::state(&home),
+        &crate::kernel::ports::NoopLog,
     );
     if let Some(blocked) = &prep.blocked {
         eprintln!(
@@ -773,6 +778,7 @@ setTimeout(() => { fs.writeFileSync('client.txt', 'TIMEOUT'); process.exit(0); }
         "node",
         &home,
         &crate::kernel::layout_fixture::state(&home),
+        &crate::kernel::ports::NoopLog,
     );
     if let Some(blocked) = &prep.blocked {
         eprintln!(
@@ -914,6 +920,7 @@ fn container_has_a_writable_temp_dir() {
             "cmd",
             &home,
             &crate::kernel::layout_fixture::state(&home),
+            &crate::kernel::ports::NoopLog,
         ),
         "授权应当成功",
     );
@@ -1022,6 +1029,7 @@ fn calls_of_one_lease_share_identity_and_release_together() {
                 "cmd",
                 &home,
                 &crate::kernel::layout_fixture::state(&home),
+                &crate::kernel::ports::NoopLog,
             ),
             "授权应当成功",
         );
@@ -1133,6 +1141,7 @@ fn one_shot_release_only_removes_its_own_grant_and_profile() {
             "cmd",
             &home,
             &crate::kernel::layout_fixture::state(&home),
+            &crate::kernel::ports::NoopLog,
         ),
         "调用 1 授权应当成功",
     );
@@ -1142,6 +1151,7 @@ fn one_shot_release_only_removes_its_own_grant_and_profile() {
             "cmd",
             &home,
             &crate::kernel::layout_fixture::state(&home),
+            &crate::kernel::ports::NoopLog,
         ),
         "调用 2 授权应当成功",
     );

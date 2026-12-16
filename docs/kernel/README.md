@@ -158,9 +158,10 @@
 
 ## 四、运行日志（`Log` 端口）
 
-- `crates/kernel/src/kernel/ports.rs` 定义 `Log`（`info` / `warn` / `error` / `purge`），业务只**调用**；文件、时间戳与目录机制在 `crates/kernel/src/kernel/detail/file_log.rs`。
+ - `crates/kernel/src/kernel/ports.rs` 定义 `Log`（`debug` / `info` / `warn` / `error` / `purge`）与 `LogLevel`，业务只**调用**；`crates/kernel/src/kernel/detail/file_log.rs` 的 `FileLog` 落盘、`ThresholdLog` 按最低级别过滤、`FanoutLog` 把同一事件扇出到多个 sink。
 - **旧日志只经 `purge` 删**：清理整类日志时由 `Log::purge(name)` 删，本次运行那份由 `FileLog` 自己拒删（比较文件名）；`Log` 的默认实现不删，无声日志与测试替身因此没有盘可动。业务单元不自己 `remove_file` 日志。
-- **唯一实例**：组合根创建一个 `FileLog` 并注入协调业务与呈现层；测试用 `NoopLog`。
+ - **两个 sink、各自阈值**：组合根把文件 sink 与终端 sink 装进 `FanoutLog`。文件 sink 收全部级别；终端 sink 经 `ThresholdLog` 默认只收 `warn` / `error`，`--verbose` 降到 `debug`。终端 sink（`src/main.rs` 的 `TerminalLog`）经 `presentation::cli::write_diagnostic_line`：交互写转录区，非交互写 stderr；`stdout` 只留命令结果。
+ - **唯一实例**：组合根创建一个 `FanoutLog` 并注入协调业务与呈现层；测试用 `NoopLog`。
 - **按运行分文件**：每次运行在数据根 `data/logs/` 下按时间戳建一个 `.log` 文件；`data/logs/` 不入库。一次运行的因果链在同一份文件里，排查不跨文件拼。
 - **时间戳取本机时区**：文件名与行首时刻都由 `clock` 机制给出（`crates/kernel/src/kernel/detail/clock.rs` 的 `local_now`），不再按固定偏移折算。
 - **关键节点必须埋点**：通道降级、HTTP 失败、会话动作失败、装配失败、工具执行异常（端口在 `crates/kernel/src/kernel/ports.rs`，机制在 `crates/kernel/src/kernel/detail/file_log.rs`）。出问题时**看日志定因**，不靠推理猜。

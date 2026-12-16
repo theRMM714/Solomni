@@ -22,7 +22,7 @@
 - **权限与围栏**：策略在 `src/units/business/tools/domain/fence.rs`，机制与落点在 `crates/kernel/src/kernel/detail/confine/`；规则见 [../permission/README.md](../permission/README.md)，平台差异见 [../kernel/README.md](../kernel/README.md) 的「围栏落点：必要与可选」。
 
 ## 三、运行日志（`Log` 端口）
-- 业务只调用 `Log`（`info` / `warn` / `error`），机制与落盘在 `crates/kernel/src/kernel/detail/file_log.rs`；组合根注入唯一实例。
+ - 业务只调用 `Log`（`debug` / `info` / `warn` / `error`），机制与落盘在 `crates/kernel/src/kernel/detail/file_log.rs`；组合根注入唯一实例：文件 sink 收全部级别，终端 sink 经 `ThresholdLog` 默认只收 `warn` / `error`（`--verbose` 降到 `debug`）。
 - **关键节点必须埋点**：通道降级、HTTP 失败、会话动作失败、装配失败、工具执行异常——出问题时**看日志定因**，不靠推理猜（`crates/kernel/src/kernel/detail/file_log.rs`）。
 - 按运行分文件、目录与不入库规则见 [../kernel/README.md](../kernel/README.md) 的「运行日志」。
 

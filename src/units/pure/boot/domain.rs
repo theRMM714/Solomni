@@ -93,6 +93,15 @@ impl Summary {
                 .any(|(_, s)| matches!(s, Status::Failed(_) | Status::Skipped(_)))
     }
 
+    /// 目的：有没有真正失败或步骤表错误——跳过是正常结论，不算失败。
+    pub fn has_failures(&self) -> bool {
+        self.order_error.is_some()
+            || self
+                .results
+                .iter()
+                .any(|(_, s)| matches!(s, Status::Failed(_)))
+    }
+
     /// 目的：失败与跳过的一行摘要（没有问题时为空）。
     pub fn problems(&self) -> String {
         let mut parts: Vec<String> = Vec::new();
@@ -191,7 +200,18 @@ mod tests {
         assert!(matches!(summary.results[1].1, Status::Skipped(_)));
         assert!(matches!(summary.results[2].1, Status::Failed(_)));
         assert!(summary.has_problems());
+        assert!(summary.has_failures(), "失败要能被单独判出来");
         assert!(summary.problems().contains("c 失败"));
+    }
+
+    /// 目的：只有正常跳过时不算失败——启动收尾不能因此把它打成警告。
+    #[test]
+    fn skipped_only_is_not_a_failure() {
+        let summary = run(vec![Step::new(Phase::Root, "root", || {
+            Status::Skipped("无根结论".into())
+        })]);
+        assert!(summary.has_problems(), "摘要仍如实记这条跳过");
+        assert!(!summary.has_failures(), "跳过不等于失败");
     }
 
     /// 目的：阶段倒序是程序错误，执行在发现处停下并如实报出来。

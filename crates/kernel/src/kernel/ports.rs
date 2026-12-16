@@ -3,9 +3,35 @@
 //! 不管：机制实现（文件、时间戳、目录在 `detail/`）；谁在什么时机调用（策略在调用方）；某个单元私有的端口（那是它自己的 `ports.rs`）。
 //! 联动：实现见 `crates/kernel/src/kernel/detail/`；按 R12 的例外全项目共享，不属于任何单元。
 
-/// 目的：运行日志端口（三级写 + 旧日志清理）。
+/// 目的：运行日志的级别，按严重性从低到高排列；输出端按自己的阈值筛选。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LogLevel {
+    /// 目的：开发排查细节（预期内的跳过、重复状态）。
+    Debug,
+    /// 目的：正常运行的事实。
+    Info,
+    /// 目的：意外但还能继续的情况。
+    Warn,
+    /// 目的：这次操作没完成。
+    Error,
+}
+
+impl LogLevel {
+    /// 目的：日志行里显示的中文级别名（与文件日志的行标签一致）。
+    pub fn label(self) -> &'static str {
+        match self {
+            LogLevel::Debug => "调试",
+            LogLevel::Info => "信息",
+            LogLevel::Warn => "警告",
+            LogLevel::Error => "错误",
+        }
+    }
+}
+
+/// 目的：运行日志端口（四级写 + 旧日志清理）。
 /// 约束：日志这块盘（`data/logs`）是机制私产——写的文件名由实现决定，删也只能经本端口。
 pub trait Log: Send + Sync {
+    fn debug(&self, at: &str, msg: &str);
     fn info(&self, at: &str, msg: &str);
     fn warn(&self, at: &str, msg: &str);
     fn error(&self, at: &str, msg: &str);
@@ -22,6 +48,7 @@ pub trait Log: Send + Sync {
 /// 目的：测试与纯逻辑场景的无声日志（不落任何盘）。
 pub struct NoopLog;
 impl Log for NoopLog {
+    fn debug(&self, _at: &str, _msg: &str) {}
     fn info(&self, _at: &str, _msg: &str) {}
     fn warn(&self, _at: &str, _msg: &str) {}
     fn error(&self, _at: &str, _msg: &str) {}

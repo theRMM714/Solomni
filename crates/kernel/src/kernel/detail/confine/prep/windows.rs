@@ -21,6 +21,7 @@ pub fn prepare_entry(job: &crate::kernel::detail::confine::FenceJob, command: &s
         command,
         root,
         job.ledger_dir.as_deref().unwrap_or(root),
+        &crate::kernel::ports::NoopLog,
     );
     for note in &prep.notes {
         eprintln!("[围栏] {}", crate::kernel::domain::render::blocked(note));

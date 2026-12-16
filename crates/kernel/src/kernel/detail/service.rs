@@ -29,6 +29,8 @@ pub struct ServiceProcesses {
     dir: PathBuf,
     /// 目的：本机围栏能力；这一趟的要求由 `ServiceSpec.policy` 给。
     mode: std::sync::Arc<crate::kernel::domain::fence::FenceMode>,
+    /// 目的：围栏准备的诊断日志；组合根注入，未注入的组合走 `NoopLog`。
+    log: std::sync::Arc<dyn crate::kernel::ports::Log + Send + Sync>,
 }
 
 impl ServiceProcesses {
@@ -48,6 +50,7 @@ impl ServiceProcesses {
             book,
             platform: platform::State::new(root, dir.clone(), write_allowed),
             mode: std::sync::Arc::new(crate::kernel::domain::fence::FenceMode::permissive()),
+            log: std::sync::Arc::new(crate::kernel::ports::NoopLog),
             dir,
         }
     }
@@ -58,6 +61,15 @@ impl ServiceProcesses {
         mode: std::sync::Arc<crate::kernel::domain::fence::FenceMode>,
     ) -> Self {
         self.mode = mode;
+        self
+    }
+
+    /// 目的：组合根注入诊断日志；不注入时走 `NoopLog`。
+    pub fn with_log(
+        mut self,
+        log: std::sync::Arc<dyn crate::kernel::ports::Log + Send + Sync>,
+    ) -> Self {
+        self.log = log;
         self
     }
 }
@@ -121,7 +133,7 @@ impl ServiceHost for ServiceProcesses {
     fn open(&self, spec: &ServiceSpec) -> Result<Box<dyn Service>, String> {
         // 平台后端决定要不要先准备围栏：Windows 的容器围栏要先把可达范围授权给容器 SID；
         // 其余平台没有这一步，直接返回「未准备、无家目录」。
-        let (prepared, root) = platform::prepare(&self.platform, spec)?;
+        let (prepared, root) = platform::prepare(&self.platform, spec, self.log.as_ref())?;
         // 这一趟的要求来自调用方（会话级 AccessPlan 编译出的执行方式），只看这一趟。
         self.mode
             .check_run(&spec.policy, &spec.fence, prepared)

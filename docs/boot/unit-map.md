@@ -8,4 +8,4 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/units/pure/boot/domain.rs` | `Phase` / `PHASES` / `Step` / `Status` / `Summary` / `run`：阶段顺序、执行与结论收口 |
+| `src/units/pure/boot/domain.rs` | `Phase` / `PHASES` / `Step` / `Status` / `Summary`（`has_problems` 含跳过、`has_failures` 只认失败）/ `run`：阶段顺序、执行与结论收口 |
