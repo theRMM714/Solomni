@@ -3,6 +3,7 @@
 //! 不管：平台特权或特定平台机制。
 //! 联动：docs/testing/levels.md、tests/helpers。
 
+mod cli_paste;
 mod fence_launcher;
 mod host_packages;
 #[cfg(unix)]

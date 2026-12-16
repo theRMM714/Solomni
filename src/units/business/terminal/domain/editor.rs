@@ -103,9 +103,20 @@ impl Editor {
                 Step::Edit
             }
             Key::Paste(s) => {
-                for c in s.chars() {
-                    let c = if c == '\n' || c == '\r' { ' ' } else { c };
-                    self.text.insert(self.at, c);
+                // 换行序列 \r\n、单独 \r 与单独 \n 各折成一个空格。
+                let mut chars = s.chars().peekable();
+                while let Some(c) = chars.next() {
+                    let folded = match c {
+                        '\r' => {
+                            if chars.peek() == Some(&'\n') {
+                                chars.next();
+                            }
+                            ' '
+                        }
+                        '\n' => ' ',
+                        other => other,
+                    };
+                    self.text.insert(self.at, folded);
                     self.at += 1;
                 }
                 self.seen = None;
@@ -337,7 +348,22 @@ mod tests {
         type_line(&mut ed, "尾");
         ed.key(Key::Home);
         assert_eq!(ed.key(Key::Paste("中文\r\n第二行".to_string())), Step::Edit);
-        assert_eq!(ed.line(), "中文  第二行尾");
+        assert_eq!(ed.line(), "中文 第二行尾");
+    }
+
+    /// 换行序列（LF、CRLF、单独 CR）各折成一个空格；连续换行仍各算一次。
+    #[test]
+    fn paste_folds_every_newline_sequence_to_one_space() {
+        for (pasted, want) in [
+            ("甲\n乙", "甲 乙"),
+            ("甲\r\n乙", "甲 乙"),
+            ("甲\r乙", "甲 乙"),
+            ("甲\r\n\r\n乙", "甲  乙"),
+        ] {
+            let mut ed = Editor::new();
+            assert_eq!(ed.key(Key::Paste(pasted.to_string())), Step::Edit);
+            assert_eq!(ed.line(), want, "{pasted:?}");
+        }
     }
 
     /// 控制键各自映射到动作；空白行原样返回且不记历史。

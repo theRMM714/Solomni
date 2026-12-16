@@ -40,3 +40,5 @@ skip = []
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# crossterm 的 Windows VT 输入修复锁在官方仓库 PR #1030 的精确提交（见 Cargo.toml 的 [patch.crates-io]）。
+allow-git = ["https://github.com/crossterm-rs/crossterm"]

@@ -302,7 +302,11 @@ fn editor_edits_around_the_cursor() {
 fn editor_folds_pasted_newlines() {
     cli::clear_history();
     let mut ed = cli::Editor::new();
-    ed.key(cli::Key::Paste("第一行\n第二行".to_string()));
+    assert_eq!(
+        ed.key(cli::Key::Paste("第一行\r\n第二行".to_string())),
+        cli::Step::Edit,
+        "粘贴只编辑输入框，不提交"
+    );
     assert_eq!(ed.line(), "第一行 第二行");
 }
 

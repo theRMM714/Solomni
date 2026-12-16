@@ -10,8 +10,8 @@ use crate::kernel::api::tty::{self, Stream};
 use crate::units::business::terminal::api::{Editor, Key, Step};
 use crossterm::cursor::{MoveTo, Show};
 use crossterm::event::{
-    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind,
-    KeyModifiers, MouseEventKind,
+    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+    Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEventKind,
 };
 use crossterm::execute;
 use crossterm::style::ResetColor;
@@ -769,7 +769,7 @@ fn install_panic_restore() {
     ONCE.call_once(|| {
         let prev = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
-            let _ = disable_raw_mode();
+            leave_raw_input();
             restore_panic();
             let _ = execute!(io::stdout(), Show, ResetColor);
             prev(info);
@@ -857,6 +857,23 @@ fn plain_ask(label: &str) -> Answer {
     }
 }
 
+/// 目的：进入交互输入的 raw mode，并同时打开终端的括号粘贴协议。
+/// 返回：raw mode 开不了时为假，调用方退回逐行读入。
+/// 约束：括号粘贴开不了不阻断输入——退化为逐字符粘贴，普通键入照旧。
+fn enter_raw_input() -> bool {
+    if enable_raw_mode().is_err() {
+        return false;
+    }
+    let _ = execute!(io::stdout(), EnableBracketedPaste);
+    true
+}
+
+/// 目的：退出交互输入：先关括号粘贴再还 raw mode，与 `enter_raw_input` 成对。
+fn leave_raw_input() {
+    let _ = execute!(io::stdout(), DisableBracketedPaste);
+    let _ = disable_raw_mode();
+}
+
 /// 目的：把输入框的最新内容同步到全屏并重绘（输入、菜单、提示行、状态行都在这一份内容里）。
 fn show_frame(frame: &Frame<'_>, editor: &Editor, menu: &[MenuRow], sel: usize) {
     let (rows, input_row, cursor) = frame.view(editor, menu, sel);
@@ -872,7 +889,7 @@ fn tty_ask(
     kind: Quit,
 ) -> Answer {
     resume();
-    if enable_raw_mode().is_err() {
+    if !enter_raw_input() {
         return plain_ask(label);
     }
     let with_menu = kind == Quit::Repl;
@@ -1012,7 +1029,7 @@ fn tty_ask(
             Step::Interrupt => break Answer::Interrupt,
         }
     };
-    let _ = disable_raw_mode();
+    leave_raw_input();
     let _ = execute!(io::stdout(), Show, ResetColor);
     if let Answer::Line(text) = &answer {
         let echo = format!(
