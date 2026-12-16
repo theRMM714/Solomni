@@ -1,14 +1,14 @@
-//! 目的：文件日志适配器——kernel `Log` 端口的落盘实现。
-//! 管：每次运行在 `logs/` 下按时间戳建一个文件、逐行追加；进程内全局共享同一个句柄，并对外给出路径。
-//! 不管：什么时候记、记什么级别（调用方决定）；日志轮转与归档。
+//! 目的：运行日志的输出适配器——`Log` 端口的落盘、级别过滤与多 sink 扇出实现。
+//! 管：`FileLog` 每次运行在 `logs/` 下按时间戳建一个文件、逐行追加并对外给出路径；`ThresholdLog` 按最低级别过滤；`FanoutLog` 把同一事件送给多个 sink。
+//! 不管：什么时候记、记什么级别（调用方决定）；终端长什么样（由组合根注入的 sink 决定）；日志轮转与归档。
 //! 联动：端口在 `crates/kernel/src/kernel/ports.rs`；由入口层的组合根构造（`src/entry/`）。
 
 use crate::kernel::detail::clock;
-use crate::kernel::ports::Log;
+use crate::kernel::ports::{Log, LogLevel};
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 pub struct FileLog {
     file: Mutex<File>,
@@ -49,7 +49,7 @@ impl FileLog {
         &self.path
     }
 
-    fn write(&self, level: &str, at: &str, msg: &str) {
+    fn write(&self, level: LogLevel, at: &str, msg: &str) {
         let now = clock::local_now();
         let line = format!(
             "{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03} [{}] {}: {}\n",
@@ -60,7 +60,7 @@ impl FileLog {
             now.minute,
             now.second,
             now.millis,
-            level,
+            level.label(),
             at,
             msg
         );
@@ -72,14 +72,17 @@ impl FileLog {
 }
 
 impl Log for FileLog {
+    fn debug(&self, at: &str, msg: &str) {
+        self.write(LogLevel::Debug, at, msg);
+    }
     fn info(&self, at: &str, msg: &str) {
-        self.write("信息", at, msg);
+        self.write(LogLevel::Info, at, msg);
     }
     fn warn(&self, at: &str, msg: &str) {
-        self.write("警告", at, msg);
+        self.write(LogLevel::Warn, at, msg);
     }
     fn error(&self, at: &str, msg: &str) {
-        self.write("错误", at, msg);
+        self.write(LogLevel::Error, at, msg);
     }
     fn purge(&self, name: &str) -> bool {
         let Some(dir) = self.path.parent() else {
@@ -92,5 +95,86 @@ impl Log for FileLog {
             return false;
         }
         fs::remove_file(dir.join(name)).is_ok()
+    }
+}
+
+/// 目的：按最低级别过滤的日志适配器——低于阈值的调用不转给内层。
+pub struct ThresholdLog {
+    inner: Arc<dyn Log + Send + Sync>,
+    min: LogLevel,
+}
+
+impl ThresholdLog {
+    /// 目的：包住一个 sink，只把 `min` 及以上的级别转给它。
+    pub fn new(inner: Arc<dyn Log + Send + Sync>, min: LogLevel) -> ThresholdLog {
+        ThresholdLog { inner, min }
+    }
+}
+
+impl Log for ThresholdLog {
+    fn debug(&self, at: &str, msg: &str) {
+        if LogLevel::Debug >= self.min {
+            self.inner.debug(at, msg);
+        }
+    }
+    fn info(&self, at: &str, msg: &str) {
+        if LogLevel::Info >= self.min {
+            self.inner.info(at, msg);
+        }
+    }
+    fn warn(&self, at: &str, msg: &str) {
+        if LogLevel::Warn >= self.min {
+            self.inner.warn(at, msg);
+        }
+    }
+    fn error(&self, at: &str, msg: &str) {
+        if LogLevel::Error >= self.min {
+            self.inner.error(at, msg);
+        }
+    }
+    fn purge(&self, name: &str) -> bool {
+        self.inner.purge(name)
+    }
+}
+
+/// 目的：把同一日志事件送给多个 sink 的适配器。
+pub struct FanoutLog {
+    sinks: Vec<Arc<dyn Log + Send + Sync>>,
+}
+
+impl FanoutLog {
+    /// 目的：按给定顺序组合多个 sink；每次调用逐个转发，`purge` 逐个尝试并取是否任一成功。
+    pub fn new(sinks: Vec<Arc<dyn Log + Send + Sync>>) -> FanoutLog {
+        FanoutLog { sinks }
+    }
+}
+
+impl Log for FanoutLog {
+    fn debug(&self, at: &str, msg: &str) {
+        for sink in &self.sinks {
+            sink.debug(at, msg);
+        }
+    }
+    fn info(&self, at: &str, msg: &str) {
+        for sink in &self.sinks {
+            sink.info(at, msg);
+        }
+    }
+    fn warn(&self, at: &str, msg: &str) {
+        for sink in &self.sinks {
+            sink.warn(at, msg);
+        }
+    }
+    fn error(&self, at: &str, msg: &str) {
+        for sink in &self.sinks {
+            sink.error(at, msg);
+        }
+    }
+    fn purge(&self, name: &str) -> bool {
+        let mut removed = false;
+        for sink in &self.sinks {
+            removed |= sink.purge(name);
+        }
+        removed
     }
 }

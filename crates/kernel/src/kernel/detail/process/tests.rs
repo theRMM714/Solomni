@@ -455,26 +455,36 @@ fn machine_authority_flips_the_path_fence_without_rebuilding_the_mode() {
 #[cfg(windows)]
 #[test]
 fn broken_mechanism_refuses_execution_instead_of_degrading() {
-    let broken = refuse_when_broken(confine::FenceVerdict::Broken(
-        crate::kernel::contracts::note::Note::error(codes::FENCE_MECH_BROKEN)
-            .arg("reason", "install")
-            .arg("detail", "：profile 写错"),
-    ))
+    let broken = refuse_when_broken(
+        confine::FenceVerdict::Broken(
+            crate::kernel::contracts::note::Note::error(codes::FENCE_MECH_BROKEN)
+                .arg("reason", "install")
+                .arg("detail", "：profile 写错"),
+        ),
+        &crate::kernel::ports::NoopLog,
+    )
     .expect("我们写错了必须拒绝执行");
     assert!(!broken.ok, "拒绝执行时 ok 必须为假");
     assert_eq!(broken.severity, Severity::Error);
     assert_eq!(codes_of(&broken), vec![codes::FENCE_FAILED]);
     assert!(broken.output.is_empty(), "文案不进正文");
     assert!(
-        refuse_when_broken(confine::FenceVerdict::Enforced).is_none(),
+        refuse_when_broken(
+            confine::FenceVerdict::Enforced,
+            &crate::kernel::ports::NoopLog
+        )
+        .is_none(),
         "机制装上了就没有拒绝的理由"
     );
     assert!(
-        refuse_when_broken(confine::FenceVerdict::EnvUnavailable(
-            crate::kernel::contracts::note::Note::error(codes::FENCE_MECH_UNAVAILABLE)
-                .arg("reason", "linux-landlock")
-                .arg("detail", ""),
-        ))
+        refuse_when_broken(
+            confine::FenceVerdict::EnvUnavailable(
+                crate::kernel::contracts::note::Note::error(codes::FENCE_MECH_UNAVAILABLE)
+                    .arg("reason", "linux-landlock")
+                    .arg("detail", ""),
+            ),
+            &crate::kernel::ports::NoopLog,
+        )
         .is_none(),
         "本机不允许是环境结论：如实降级照跑，不拒绝"
     );
@@ -1007,6 +1017,7 @@ fn unwritable_interpreter_dir_never_silently_runs_unfenced() {
         &command,
         &home,
         &crate::kernel::layout_fixture::state(&home),
+        &crate::kernel::ports::NoopLog,
     );
     let Some(blocked) = prep.blocked.as_ref() else {
         eprintln!(

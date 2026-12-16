@@ -22,6 +22,7 @@ impl State {
 pub(super) fn prepare(
     _state: &State,
     _spec: &ServiceSpec,
+    _log: &(dyn crate::kernel::ports::Log + Send + Sync),
 ) -> Result<(bool, Option<PathBuf>), String> {
     Ok((false, None))
 }

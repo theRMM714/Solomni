@@ -211,6 +211,7 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
         crate::kernel::detail::process::AclStep::Machine(authority.flag()),
     )
     .with_mode(std::sync::Arc::clone(&sandbox_mode));
+    let tools = tools.with_log(std::sync::Arc::clone(&log));
     // 内核的文件事务先装上跨进程锁的落点：各单元写盘时不必逐个穿这一层（显式传入仍优先）。
     crate::kernel::api::fs::install_lock_space(crate::kernel::api::fs::LockSpace::new(
         crate::units::pure::layout::api::locks(&root),
@@ -342,7 +343,6 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
             "copy"
         );
         log.warn("main::vm_share", &note);
-        eprintln!("[虚拟机] {}", note);
     }
     let vm: Arc<dyn crate::units::business::vm::api::Vm + Send + Sync> =
         Arc::new(crate::units::business::vm::service::VmService::new(
@@ -397,7 +397,8 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
                                 authority.flag(),
                                 std::sync::Arc::clone(&book),
                             )
-                            .with_mode(std::sync::Arc::clone(&sandbox_mode)),
+                            .with_mode(std::sync::Arc::clone(&sandbox_mode))
+                            .with_log(std::sync::Arc::clone(&log)),
                         ),
                         std::sync::Arc::clone(&log),
                     ))

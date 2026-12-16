@@ -52,6 +52,13 @@ pub(crate) const FLAGS: &[Flag] = &[
         hidden: false,
     },
     Flag {
+        long: "--verbose",
+        short: None,
+        value: None,
+        desc: "终端也显示 info 与 debug 诊断（默认只显示 warning 与 error；日志文件始终全量）",
+        hidden: false,
+    },
+    Flag {
         long: "--no-workspace",
         short: None,
         value: None,
@@ -125,6 +132,8 @@ pub(crate) struct Flags {
     pub(crate) port: Option<u16>,
     pub(crate) plain: bool,
     pub(crate) no_anim: bool,
+    /// 目的：终端日志阈值降到 debug（默认只显示 warning 与 error）。
+    pub(crate) verbose: bool,
     /// 目的：不把启动目录当外部根（新建工作区的共享区沿用产品内 work/）。
     pub(crate) no_workspace: bool,
     /// 目的：这次启动的会话不建版本控制（工作台策略 plain）。
@@ -219,6 +228,10 @@ pub(crate) fn parse(args: &[String]) -> Result<Flags, String> {
             "--no-anim" => {
                 no_value(&inline, name)?;
                 flags.no_anim = true;
+            }
+            "--verbose" => {
+                no_value(&inline, name)?;
+                flags.verbose = true;
             }
             "--no-workspace" => {
                 no_value(&inline, name)?;
@@ -427,6 +440,13 @@ mod tests {
     fn boolean_flags_take_no_value_and_repeat_safely() {
         let flags = run(&["--web", "--web", "--plain", "--plain", "--no-anim"]).expect("合法");
         assert!(flags.web && flags.plain && flags.no_anim);
+        assert!(run(&["--verbose"]).expect("终端详述").verbose);
+        assert!(
+            run(&["--verbose", "--verbose"])
+                .expect("重复无副作用")
+                .verbose
+        );
+        assert!(run(&["--verbose=1"]).is_err(), "布尔旗不带值");
         let err = run(&["--plain=1"]).expect_err("布尔旗不带值");
         assert!(err.contains("不带值"), "{err}");
         assert!(run(&["-h"]).expect("短旗").help);

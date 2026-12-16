@@ -69,6 +69,38 @@ struct BootOut<'a> {
     lease: Option<entry::assembly::ViewDriveLease>,
 }
 
+/// 目的：`Log` 的终端 sink——把已过阈值的级别写成一行交终端层（交互转录区，非交互 stderr）。
+struct TerminalLog;
+
+fn write_terminal_log(level: kernel::ports::LogLevel, at: &str, msg: &str) {
+    let text = format!("[{}] {}: {}", level.label(), at, msg);
+    presentation::cli::write_diagnostic_line(&text);
+}
+
+/// 目的：终端日志的默认阈值；`--verbose` 降到 `Debug`，未开时只放 `Warn` / `Error`。
+fn console_log_level(verbose: bool) -> kernel::ports::LogLevel {
+    if verbose {
+        kernel::ports::LogLevel::Debug
+    } else {
+        kernel::ports::LogLevel::Warn
+    }
+}
+
+impl kernel::ports::Log for TerminalLog {
+    fn debug(&self, at: &str, msg: &str) {
+        write_terminal_log(kernel::ports::LogLevel::Debug, at, msg);
+    }
+    fn info(&self, at: &str, msg: &str) {
+        write_terminal_log(kernel::ports::LogLevel::Info, at, msg);
+    }
+    fn warn(&self, at: &str, msg: &str) {
+        write_terminal_log(kernel::ports::LogLevel::Warn, at, msg);
+    }
+    fn error(&self, at: &str, msg: &str) {
+        write_terminal_log(kernel::ports::LogLevel::Error, at, msg);
+    }
+}
+
 fn main() {
     // 独立命令先于一切产品启动：`solomni work ...` 不解析产品根、不读设置、不装配核心。
     let raw_args: Vec<String> = std::env::args().collect();
@@ -121,7 +153,7 @@ fn main() {
     let home = layout::home(&root);
     // 基础工具链：只写项目内 .tools；先应用 PATH，再跑诊断 / 构建 / 会话，模块工具与 build 因此都优先项目版本。
     let toolchains = entry::toolchains::apply(&root);
-    // 启动期的人读事实（工具链 / 围栏 / 进程 / 便携 / 沙箱授权）一律走 stderr；stdout 只留给命令结果（--json 可整段进管道）。
+    // 启动期的人读事实（工具链 / 围栏 / 进程 / 便携 / 沙箱授权）交互时进转录区、非交互走 stderr；stdout 只留给命令结果（--json 可整段进管道）。
     // 基础 profile 缺失时**每次启动**都报：项目内 / 宿主回退 / 宿主也没有，并给补全命令。
     let base = entry::toolchains::base_facts(&root);
 
@@ -161,21 +193,28 @@ fn main() {
     // 组合根：唯一允许 new 具体适配器的地方（依赖注入）。
     // 记下本次运行的日志文件：存储清理要把它排除，不能删掉正在写的这一份。
     let mut active_log: Option<std::path::PathBuf> = None;
+    let console_level = console_log_level(flags.verbose);
+    let console: std::sync::Arc<dyn kernel::ports::Log + Send + Sync> =
+        std::sync::Arc::new(kernel::detail::file_log::ThresholdLog::new(
+            std::sync::Arc::new(TerminalLog),
+            console_level,
+        ));
+    let mut sinks: Vec<std::sync::Arc<dyn kernel::ports::Log + Send + Sync>> = vec![console];
+    match kernel::detail::FileLog::new(&layout::logs(&root), "Solomni 运行日志") {
+        Ok(l) => {
+            active_log = Some(l.path().to_path_buf());
+            sinks.push(std::sync::Arc::new(l));
+        }
+        Err(e) => {
+            eprintln!("[日志系统异常] {}（进程继续，终端只保留警告与错误）", e);
+        }
+    }
     let log: std::sync::Arc<dyn kernel::ports::Log + Send + Sync> =
-        match kernel::detail::FileLog::new(&layout::logs(&root), "Solomni 运行日志") {
-            Ok(l) => {
-                active_log = Some(l.path().to_path_buf());
-                std::sync::Arc::new(l)
-            }
-            Err(e) => {
-                eprintln!("[日志系统异常] {}（进程继续，日志降级为 stderr）", e);
-                std::sync::Arc::new(kernel::ports::NoopLog)
-            }
-        };
+        std::sync::Arc::new(kernel::detail::file_log::FanoutLog::new(sinks));
     // 终端先进来：启动相的事实与提问都发生在终端里，而不是先写 stderr 再进 TUI。
     let ui = !web && flags.positionals.is_empty();
     let interactive = ui && presentation::cli::start_ui(flags.plain, !flags.no_anim);
-    // 一次性命令（命令行点名了命令）不打印启动期诊断：那是脚本与列表命令的噪音。
+    // 一次性命令（命令行点名了命令）不打印启动期事实行：那是脚本与列表命令的噪音（警告/错误日志仍按终端阈值输出）。
     let boot = presentation::cli::Boot::new(interactive, !flags.positionals.is_empty());
     // 启动相提问的出口：交互时进终端（问题进转录区、回答用固定输入框），非交互保持 stdin / stderr。
     let queue = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
@@ -198,14 +237,14 @@ fn main() {
             units::pure::boot::api::Phase::Toolchains,
             "toolchains",
             || {
-                entry::startup::report_toolchains(&emit, &base, &toolchains);
+                entry::startup::report_toolchains(&emit, &base);
                 units::pure::boot::api::Status::Done
             },
         ),
         units::pure::boot::api::Step::new(units::pure::boot::api::Phase::Root, "root", || {
             match root_note.as_deref() {
                 Some(note) => {
-                    entry::startup::report_root(&emit, log.as_ref(), note);
+                    entry::startup::report_root(log.as_ref(), note);
                     units::pure::boot::api::Status::Done
                 }
                 None => units::pure::boot::api::Status::Skipped("没有根目录结论".to_string()),
@@ -238,8 +277,10 @@ fn main() {
             },
         ),
     ]);
-    if boot_summary.has_problems() {
+    if boot_summary.has_failures() {
         log.warn("main::boot", &boot_summary.problems());
+    } else if boot_summary.has_problems() {
+        log.info("main::boot", &boot_summary.problems());
     }
     let log_problems = std::sync::Arc::clone(&log);
     let mut out = BootOut {
@@ -409,6 +450,20 @@ impl BufRead for TerminalIn {
 mod prelude_tests {
     use super::*;
     use presentation::cli::argv::Flags;
+
+    #[test]
+    fn terminal_log_threshold_defaults_to_warn_and_verbose_opens_debug() {
+        assert_eq!(
+            console_log_level(false),
+            kernel::ports::LogLevel::Warn,
+            "默认终端只放 warning 与 error"
+        );
+        assert_eq!(
+            console_log_level(true),
+            kernel::ports::LogLevel::Debug,
+            "--verbose 放到调试级"
+        );
+    }
 
     #[test]
     fn help_and_version_exit_before_assembly() {

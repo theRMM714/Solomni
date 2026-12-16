@@ -225,6 +225,7 @@ struct PurgingLog {
 }
 
 impl crate::kernel::ports::Log for PurgingLog {
+    fn debug(&self, _at: &str, _msg: &str) {}
     fn info(&self, _at: &str, _msg: &str) {}
     fn warn(&self, _at: &str, _msg: &str) {}
     fn error(&self, _at: &str, _msg: &str) {}

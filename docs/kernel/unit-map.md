@@ -15,7 +15,7 @@
 | `crates/kernel/src/kernel.rs` | 地基库的入口与公开面：`contracts` / `api` / `ports` / `domain` / `detail` 五个子模块的形状声明 |
 | `crates/kernel/src/kernel/api.rs` | 地基库对外面的入口：只声明 `api/` 下的面模块。面按**对外概念**切（`fence` / `note` / `run` / `types` / `clock` / `fs` / `host_probe` / `locus` / `process` / `procs` / `reveal` / `lock` / `view_drive` / `actor` / `jobs` / `layout` / `name` / `net` / `path` / `platform` / `hash` / `path_bridge` / `tty`），每个面只做重导出、不定义条目；能力与装配层经 `api::<面>` 取用，内核内部直取所属机制（见 [README](README.md) 的「六、对外面」） |
 | `crates/kernel/src/kernel/api/admit.rs` | 并发准入的对外面：重导出单元要用到的 `Limits` / `Lane` / `Wait` / `Permit` 与 `install` / `acquire_outbound` / `snapshot`；进程与回环的名额不从这里取（内核机制在调用点内部取） |
-| `crates/kernel/src/kernel/ports.rs` | 全项目共享的机制端口：`Log` / `PathCodec` / `AskUser` / `ToolHandler` / `HostProbe` / `ProcessRunner` / `SessionHost` / `FenceHost` / `FenceGate` / `UserPath` 的 trait 定义与它们的纯数据形态（含 `ShellRun` 的 `gate`、用户 PATH 的 `PathValue`） |
+| `crates/kernel/src/kernel/ports.rs` | 全项目共享的机制端口：`Log`（含 `LogLevel`）/ `PathCodec` / `AskUser` / `ToolHandler` / `HostProbe` / `ProcessRunner` / `SessionHost` / `FenceHost` / `FenceGate` / `UserPath` 的 trait 定义与它们的纯数据形态（含 `ShellRun` 的 `gate`、用户 PATH 的 `PathValue`） |
 | `crates/kernel/src/kernel/layout_fixture_tests.rs` | 测试夹具：按产品布局造一个台账目录（`<install>/data/state`），只在 `#[cfg(test)]` 下编译；内核生产代码不认识任何产品路径 |
 | `crates/kernel/src/kernel/contracts.rs` | 跨层共享形状的入口：`fence` / `note` / `run` / `types` 四个子模块声明 |
 | `crates/kernel/src/kernel/contracts/types.rs` | 跨层共享的端口载荷（纯数据）：`ToolOutcome` / `Ask` / `AskOutcome`（执行档位与作业进度归 `exec_model`；能力名文法归 `registry_model`；默认预算归 `llm`，都不在 kernel） |
@@ -38,7 +38,7 @@
 | `crates/kernel/src/kernel/detail/clock.rs` | 时间机制（门面）：`Local`（本机时区的年月日时分秒毫秒）与此刻的 `local_now`、到分钟流水戳 `local_stamp`（`YYYYMMDD-HHMM`）、记时刻用的 `now_secs` / `now_ms`（自 Unix 纪元）；按平台选中 `crates/kernel/src/kernel/detail/clock/{windows,unix}.rs` |
 | `crates/kernel/src/kernel/detail/clock/windows.rs` | `clock` 的 Windows 后端：`GetLocalTime` 取本机时区的民用时间 |
 | `crates/kernel/src/kernel/detail/clock/unix.rs` | `clock` 的非 Windows 后端：`localtime_r` 转本地民用时间，时区坏掉时退到 `gmtime_r` 的 UTC 值 |
-| `crates/kernel/src/kernel/detail/file_log.rs` | `Log` 端口的文件实现：每次运行在 `data/logs/` 下按本地时间戳建文件并逐行追加（写经 `Mutex` 串行），时间字段取自 `clock` |
+| `crates/kernel/src/kernel/detail/file_log.rs` | `Log` 端口的三类输出适配器：`FileLog` 每次运行在 `data/logs/` 下按本地时间戳建文件逐行追加（写经 `Mutex` 串行，时间字段取自 `clock`）；`ThresholdLog` 按最低级别过滤；`FanoutLog` 把事件扇出到多个 sink |
 | `crates/kernel/src/kernel/detail/host_probe.rs` | `HostProbe` 端口的机制实现（门面）：查环境变量与 `PATH` 里的可执行文件、路径存在性；可执行位与虚拟化事实在 `crates/kernel/src/kernel/detail/host_probe/{windows,linux,macos,other}.rs` |
 | `crates/kernel/src/kernel/detail/host_probe/windows.rs` | `HostProbe` 的 Windows 虚拟化事实：系统目录有 `WinHvPlatform.dll` |
 | `crates/kernel/src/kernel/detail/host_probe/linux.rs` | `HostProbe` 的 Linux 虚拟化事实：`/dev/kvm` 存在 |

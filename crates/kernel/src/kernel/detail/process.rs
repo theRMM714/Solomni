@@ -98,6 +98,8 @@ pub struct ProcTools {
     platform: platform::State,
     /// 目的：测试注入的本地准入实例；`None` = 全局那一份（组合根按设置装配）。
     admission: Option<std::sync::Arc<admit::Admission>>,
+    /// 目的：围栏准备的诊断日志；组合根注入，测试与未注入的组合走 `NoopLog`。
+    log: std::sync::Arc<dyn crate::kernel::ports::Log + Send + Sync>,
 }
 
 impl ProcTools {
@@ -111,6 +113,7 @@ impl ProcTools {
             mode: std::sync::Arc::new(crate::kernel::domain::fence::FenceMode::permissive()),
             platform: platform::State::new(root, dir, acl),
             admission: None,
+            log: std::sync::Arc::new(crate::kernel::ports::NoopLog),
         }
     }
 
@@ -127,6 +130,15 @@ impl ProcTools {
         mode: std::sync::Arc<crate::kernel::domain::fence::FenceMode>,
     ) -> ProcTools {
         self.mode = mode;
+        self
+    }
+
+    /// 目的：组合根注入诊断日志；不注入时走 `NoopLog`。
+    pub fn with_log(
+        mut self,
+        log: std::sync::Arc<dyn crate::kernel::ports::Log + Send + Sync>,
+    ) -> ProcTools {
+        self.log = log;
         self
     }
 }

@@ -44,6 +44,17 @@ pub(crate) fn write_err(args: std::fmt::Arguments<'_>) {
     eprintln!("{}", text);
 }
 
+/// 目的：终端诊断行——交互转录区可见，非交互写 stderr（stdout 只留命令结果）。
+pub(crate) fn write_diagnostic_line(text: &str) {
+    if term::screen_active() {
+        for line in text.lines() {
+            term::line(line);
+        }
+    } else {
+        eprintln!("{}", text);
+    }
+}
+
 macro_rules! outln {
     ($($arg:tt)*) => {
         $crate::presentation::cli::write_out(format_args!($($arg)*), true)
@@ -131,13 +142,13 @@ pub fn start_ui(plain: bool, anim: bool) -> bool {
 /// 目的：启动相的一行事实：交互终端写进转录区，非交互写 stderr（stdout 只留给命令结果）。
 pub struct Boot {
     interactive: bool,
-    /// 目的：一次性命令（命令行点名了命令）不打印启动期诊断：它们会被当成命令回执的噪音。
+    /// 目的：一次性命令（命令行点名了命令）不打印启动期事实行：它们会被当成命令回执的噪音（`Log` 的警告/错误仍按终端阈值输出）。
     quiet: bool,
 }
 
 impl Boot {
     /// 目的：按终端能力造一个启动相出口。
-    /// 参数：`interactive` 来自 [`start_ui`] 的返回值；`quiet` 为真时不打印启动期诊断（一次性命令）。
+    /// 参数：`interactive` 来自 [`start_ui`] 的返回值；`quiet` 为真时不打印启动期事实行（一次性命令）。
     pub fn new(interactive: bool, quiet: bool) -> Boot {
         Boot { interactive, quiet }
     }

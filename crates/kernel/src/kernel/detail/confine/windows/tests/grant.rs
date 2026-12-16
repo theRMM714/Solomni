@@ -334,6 +334,7 @@ fn grants_are_written_when_the_environment_allows_it() {
         "cmd",
         &home,
         &crate::kernel::layout_fixture::state(&home),
+        &crate::kernel::ports::NoopLog,
     );
     expect_granted(&outcome, "授权应当成功");
     let rec = load_record(&crate::kernel::layout_fixture::state(&home));
@@ -418,6 +419,7 @@ fn prepare_reports_a_blocking_integrity_label() {
         "cmd",
         &home,
         &crate::kernel::layout_fixture::state(&home),
+        &crate::kernel::ports::NoopLog,
     );
     let blocked = outcome
         .blocked
@@ -470,6 +472,7 @@ fn fence_steps_only_cover_real_acl_writes() {
         "cmd",
         &home,
         &crate::kernel::layout_fixture::state(&home),
+        &crate::kernel::ports::NoopLog,
     );
     expect_granted(&first, "授权应当成功");
     assert!(
@@ -500,6 +503,7 @@ fn fence_steps_only_cover_real_acl_writes() {
         "cmd",
         &home,
         &crate::kernel::layout_fixture::state(&home),
+        &crate::kernel::ports::NoopLog,
     );
     expect_granted(&second, "第二次准备应当成功");
     assert!(
@@ -545,6 +549,7 @@ fn trusted_base_grants_are_machine_scope() {
         "cmd",
         &home,
         &crate::kernel::layout_fixture::state(&home),
+        &crate::kernel::ports::NoopLog,
     );
     expect_granted(&first, "授权应当成功");
     {
@@ -567,6 +572,7 @@ fn trusted_base_grants_are_machine_scope() {
         "cmd",
         &home,
         &crate::kernel::layout_fixture::state(&home),
+        &crate::kernel::ports::NoopLog,
     );
     expect_granted(&second, "第二次准备应当成功");
     assert!(
@@ -610,6 +616,7 @@ fn revoke_removes_the_container_ace_from_the_given_roots() {
             "cmd",
             &home,
             &crate::kernel::layout_fixture::state(&home),
+            &crate::kernel::ports::NoopLog,
         ),
         "授权应当成功",
     );
@@ -686,6 +693,7 @@ fn interpreter_baseline_is_machine_scoped_and_survives_a_session_release() {
             "node",
             &home,
             &crate::kernel::layout_fixture::state(&home),
+            &crate::kernel::ports::NoopLog,
         ),
         "授权应当成功",
     );
@@ -746,6 +754,7 @@ fn read_only_grants_write_ro_aces_and_revoke_removes_them() {
             "cmd",
             &home,
             &crate::kernel::layout_fixture::state(&home),
+            &crate::kernel::ports::NoopLog,
         ),
         "授权应当成功",
     );
@@ -807,6 +816,7 @@ fn revoke_leaves_no_container_ace_on_leaf_parents() {
             "cmd",
             &home,
             &crate::kernel::layout_fixture::state(&home),
+            &crate::kernel::ports::NoopLog,
         ),
         "授权应当成功",
     );
@@ -1345,6 +1355,7 @@ fn clean_keeps_machine_scope_unless_full_cleanup_is_requested() {
             "cmd",
             &home,
             &crate::kernel::layout_fixture::state(&home),
+            &crate::kernel::ports::NoopLog,
         ),
         "授权应当成功",
     );
@@ -1468,6 +1479,7 @@ fn shared_work_root_is_granted_once_for_the_workspace() {
         "cmd",
         &home,
         &crate::kernel::layout_fixture::state(&home),
+        &crate::kernel::ports::NoopLog,
     );
     expect_granted(&first, "第一个会话授权应当成功");
     let owned = workspace_capability_sid(&work).expect("派生工作区能力 SID");
@@ -1503,6 +1515,7 @@ fn shared_work_root_is_granted_once_for_the_workspace() {
         "cmd",
         &home,
         &crate::kernel::layout_fixture::state(&home),
+        &crate::kernel::ports::NoopLog,
     );
     expect_granted(&second, "第二个会话授权应当成功");
     assert!(

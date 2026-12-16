@@ -72,6 +72,7 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
             ctx.command,
             &tools.platform.root,
             &tools.platform.dir,
+            tools.log.as_ref(),
         );
         let steps = prep.steps.clone();
         super::FENCE_PREP.with(|slot| {
@@ -80,14 +81,14 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
                 steps,
             }))
         });
-        // 可选落点授不上只记事实（不牵动这次执行）：脚印打在 stderr，回执里不打扰模型。
+        // 可选落点授不上只记事实（不牵动这次执行）：写进诊断日志，回执里不打扰模型。
         for n in &prep.notes {
-            eprintln!(
-                "{}",
-                render(
+            ctx.tools.log.info(
+                "fence::windows",
+                &render(
                     &Note::info(codes::FENCE_MECH_OPTIONAL_NOTE)
                         .arg("note", crate::kernel::domain::render::blocked(n)),
-                )
+                ),
             );
         }
         // 必要落点授不上：机制只把事实交给裁决端口；没有端口就按 fail-closed 拒绝。
@@ -124,11 +125,15 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
             }
         }
     } else if unauthorized_notice_once(&tools.platform.acl, &tools.platform.disclosed) {
-        eprintln!("{}", render(&Note::warning(codes::FENCE_MECH_UNAUTHORIZED)));
+        tools.log.warn(
+            "fence::windows",
+            &render(&Note::warning(codes::FENCE_MECH_UNAUTHORIZED)),
+        );
     }
     if !prepared
         && note.is_none()
-        && let Some(outcome) = refuse_when_broken(confine::verify(fence, ctx.command))
+        && let Some(outcome) =
+            refuse_when_broken(confine::verify(fence, ctx.command), ctx.tools.log.as_ref())
     {
         return Prepared {
             stop: Some(outcome),
@@ -206,15 +211,21 @@ pub(super) fn run_shell(
 
 /// 目的：未授权时段遇到机制自检结论时的放行规矩——**只有本机装不上能降级**；
 ///   自检已确认机制有效却仍装不上 = 我们写错了，所以拒绝执行（命令不落进程）。
-pub(crate) fn refuse_when_broken(verdict: confine::FenceVerdict) -> Option<RunOutcome> {
+pub(crate) fn refuse_when_broken(
+    verdict: confine::FenceVerdict,
+    log: &(dyn crate::kernel::ports::Log + Send + Sync),
+) -> Option<RunOutcome> {
     match verdict {
         confine::FenceVerdict::Broken(note) => {
             // 日志走开发者通道：只留码与字段，不进语言目录（文案由探针按源语言渲染）。
-            eprintln!(
-                "[{}] reason={} detail={}",
-                note.code,
-                note.args.get("reason").map(String::as_str).unwrap_or(""),
-                note.args.get("detail").map(String::as_str).unwrap_or("")
+            log.error(
+                "fence::windows",
+                &format!(
+                    "{} reason={} detail={}",
+                    note.code,
+                    note.args.get("reason").map(String::as_str).unwrap_or(""),
+                    note.args.get("detail").map(String::as_str).unwrap_or("")
+                ),
             );
             Some(fence_not_entered())
         }

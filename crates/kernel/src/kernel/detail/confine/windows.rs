@@ -10,6 +10,7 @@ use crate::kernel::contracts::fence::FencePlan;
 use crate::kernel::contracts::note::{Note, codes};
 use crate::kernel::detail::container::{module_capability_sid, workspace_capability_sid};
 use crate::kernel::detail::io::env;
+use crate::kernel::ports::Log;
 use std::sync::OnceLock;
 use std::time::Instant;
 
@@ -22,6 +23,22 @@ pub(crate) use machine::*;
 pub(crate) mod tests;
 use std::path::{Path, PathBuf};
 use windows_sys::Win32::Security::PSID;
+
+/// 目的：围栏 Windows 后端的日志来源名。
+const FENCE_LOG_AT: &str = "fence::windows";
+
+/// 目的：同一进程内同一条预期诊断只记一次——重复调用不把相同状态刷成噪音。
+fn debug_once(log: &(dyn Log + Send + Sync), msg: String) {
+    static SEEN: OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> = OnceLock::new();
+    let seen = SEEN.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()));
+    let inserted = match seen.lock() {
+        Ok(mut seen) => seen.insert(msg.clone()),
+        Err(poisoned) => poisoned.into_inner().insert(msg.clone()),
+    };
+    if inserted {
+        log.debug(FENCE_LOG_AT, &msg);
+    }
+}
 
 /// 目的：把一个落点环节的失败如实记进这次准备（环节名与补法由 ACL 层的 `part.rs` 定，这里只转述）。
 fn record(prep: &mut FencePrep, part: FencePart, path: PathBuf, why: String) {
@@ -113,9 +130,14 @@ static PROMPT_ANCESTOR: std::sync::Once = std::sync::Once::new();
 static PROMPT_ROOT: std::sync::Once = std::sync::Once::new();
 static PROMPT_BASE: std::sync::Once = std::sync::Once::new();
 
-/// 目的：真写前提示一次「这一类落点第一次要写、可能要几十秒」——用户在等待时看得到原因。
-fn prompt_first_write(once: &std::sync::Once, label: &str) {
-    once.call_once(|| eprintln!("[围栏] 首次为{}补权限（可能要几十秒）…", label));
+/// 目的：第一次真写前记一条信息，说明这一类落点可能要几十秒（终端默认阈值下只在 `--verbose` 可见）。
+fn prompt_first_write(once: &std::sync::Once, log: &(dyn Log + Send + Sync), label: &str) {
+    once.call_once(|| {
+        log.info(
+            FENCE_LOG_AT,
+            &format!("首次为{}补权限（可能要几十秒）…", label),
+        )
+    });
 }
 
 /// 目的：记下这一步真写 ACL 的耗时（只在真的改了 DACL 时产生步骤；命中已有 ACE 为零步骤）。
@@ -128,7 +150,7 @@ fn push_step(prep: &mut FencePrep, label: &str, started: Instant) {
 
 /// 目的：首次真写后的一条汇总（只报 ≥1 秒的类别；纯命中 / 总耗时 <1 秒保持安静）。
 /// 约束：最多一行；类别固定词表，不含用户路径。
-fn print_slow_summary(prep: &FencePrep) {
+fn print_slow_summary(prep: &FencePrep, log: &(dyn Log + Send + Sync)) {
     let mut order: Vec<&str> = Vec::new();
     let mut totals: std::collections::BTreeMap<&str, u64> = std::collections::BTreeMap::new();
     for s in &prep.steps {
@@ -146,7 +168,7 @@ fn print_slow_summary(prep: &FencePrep) {
         })
         .collect();
     if !slow.is_empty() {
-        eprintln!("[围栏] 写权限完成：{}", slow.join("、"));
+        log.info(FENCE_LOG_AT, &format!("写权限完成：{}", slow.join("、")));
     }
 }
 
@@ -158,8 +180,14 @@ fn print_slow_summary(prep: &FencePrep) {
 ///   is_machine_target / is_trusted_base 与 record 的 GrantScope）。
 ///   台账锁只罩「读—改—写」（record/store.rs 的 with_ledger）：慢的 ACL 写在锁外，并发调用不互相排队；
 ///   同一落点的「复查 + 写」由 ledger 的路径互斥体串行（gate.rs），跨进程也串。
-pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &Path) -> FencePrep {
-    // 这一轮真正写下去的授权（用于如实打印足迹）。
+pub fn prepare_fence(
+    spec: &FencePlan,
+    command: &str,
+    root: &Path,
+    ledger_dir: &Path,
+    log: &(dyn Log + Send + Sync),
+) -> FencePrep {
+    // 这一轮真正写下去的授权（用于如实记下足迹）。
     let mut written: Vec<(String, PathBuf, u32)> = Vec::new();
     let mut prep = FencePrep::default();
     // 产品根 = 产品安装根：根内路径存原始安全描述符收尾还原，根外只记 ACE 摘要精确撤销。
@@ -167,7 +195,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
     // 台账事务只罩「读—改—写」：先确认台账拿得到（拿不到就整次如实收尾），之后每条授权各自加锁，
     // 慢的 ACL 写不占锁——同进程并发调用不会因某一条 193 秒的整树重算互相排队。
     if let Err(e) = with_ledger(ledger_dir, |_| Ok::<(), String>(())) {
-        eprintln!("[围栏] 授权台账落盘失败：{}", e);
+        log.error(FENCE_LOG_AT, &format!("授权台账落盘失败：{}", e));
         record(&mut prep, FencePart::Ledger, PathBuf::new(), e);
         return prep;
     }
@@ -179,7 +207,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
     if let Err(e) = with_ledger(ledger_dir, |rec| {
         journal_add_profile(ledger_dir, rec, &container, container_owner.clone())
     }) {
-        eprintln!("[围栏] 授权台账落盘失败：{}", e);
+        log.error(FENCE_LOG_AT, &format!("授权台账落盘失败：{}", e));
         record(&mut prep, FencePart::Ledger, PathBuf::new(), e);
         return prep;
     }
@@ -200,7 +228,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
     // 归口是**机器级**（不记归属）：按次记账会让某个会话收尾撤掉别的会话正在用的这条（真机见过 Access is denied）。
     for (dir, program) in interpreters.iter().cloned() {
         if missing(&dir) {
-            eprintln!("[诊断] 授权落点不存在，跳过（{}）", dir.display());
+            debug_once(log, format!("授权落点不存在，跳过（{}）", dir.display()));
             continue;
         }
         // 基线的 ACE 可能**早已存在**（系统目录上常有全应用包的允许项）：按来源分流——全应用包不是我们写的，
@@ -212,36 +240,48 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
                 .is_some();
         if let Some(source) = dir_source {
             if covered && source == "全应用包" {
-                eprintln!(
-                    "[诊断] 解释器目录与程序文件都由系统基线覆盖（{}），跳过（{}）",
-                    source,
-                    dir.display()
+                debug_once(
+                    log,
+                    format!(
+                        "解释器目录与程序文件都由系统基线覆盖（{}），跳过（{}）",
+                        source,
+                        dir.display()
+                    ),
                 );
                 continue;
             }
             if covered {
-                eprintln!(
-                    "[诊断] 解释器目录与程序文件都已有基线授权（{}），核对台账（{}）",
-                    source,
-                    dir.display()
+                debug_once(
+                    log,
+                    format!(
+                        "解释器目录与程序文件都已有基线授权（{}），核对台账（{}）",
+                        source,
+                        dir.display()
+                    ),
                 );
             } else {
                 // 跳过要留痕：看着够用的 ACE 若不真让容器读到解释器，症状是 Access is denied；只有这行能指回是哪个主体放的行。
-                eprintln!(
-                    "[诊断] 解释器目录有基线授权（{}），但程序文件没有，改为补授权（{}）",
-                    source,
-                    program.display()
+                log.info(
+                    FENCE_LOG_AT,
+                    &format!(
+                        "解释器目录有基线授权（{}），但程序文件没有，改为补授权（{}）",
+                        source,
+                        program.display()
+                    ),
                 );
             }
         }
         if !covered {
             // 预检即终局：这一条授权写不进去时，连尝试都不做——不产生"写一半/回滚"的状态。
             if let Err(why) = interpreter_dir_usable(&dir) {
-                eprintln!("[围栏] 解释器目录不可授权（{}）：{}", dir.display(), why);
+                log.warn(
+                    FENCE_LOG_AT,
+                    &format!("解释器目录不可授权（{}）：{}", dir.display(), why),
+                );
                 record(&mut prep, FencePart::Interpreter, dir, why);
                 continue;
             }
-            prompt_first_write(&PROMPT_INTERPRETER, STEP_INTERPRETER);
+            prompt_first_write(&PROMPT_INTERPRETER, log, STEP_INTERPRETER);
         }
         let target = GrantTarget {
             path: dir.clone(),
@@ -270,15 +310,21 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
                     .unwrap_or(None)
                     .is_none()
                 {
-                    eprintln!(
-                        "[诊断] 补授权后程序文件仍未被覆盖（{}）：容器里可能仍读不到解释器",
-                        program.display()
+                    log.warn(
+                        FENCE_LOG_AT,
+                        &format!(
+                            "补授权后程序文件仍未被覆盖（{}）：容器里可能仍读不到解释器",
+                            program.display()
+                        ),
                     );
                 }
             }
             Ok(false) => {}
             Err(e) => {
-                eprintln!("[围栏] 解释器目录授权未完成（{}）：{}", dir.display(), e);
+                log.warn(
+                    FENCE_LOG_AT,
+                    &format!("解释器目录授权未完成（{}）：{}", dir.display(), e),
+                );
                 record(&mut prep, FencePart::Interpreter, dir, e);
             }
         }
@@ -299,10 +345,13 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
     if let Some(temp) = container_temp_dir(spec)
         && let Err(e) = std::fs::create_dir_all(&temp)
     {
-        eprintln!(
-            "[围栏] 容器临时目录建不出来（{}）：{}（这次执行里用临时文件的命令会自己报错）",
-            temp.display(),
-            e
+        log.warn(
+            FENCE_LOG_AT,
+            &format!(
+                "容器临时目录建不出来（{}）：{}（这次执行里用临时文件的命令会自己报错）",
+                temp.display(),
+                e
+            ),
         );
     }
     // 视图盘只对 shell 这类 cwd == 私有沙箱的调用生效：祖先链只补到产品根（含）一级，根外一级都不写（那 193 秒）。
@@ -315,7 +364,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
         let (path, rights) = (&target.path, target.rights);
         // 落点不存在（例如没有 userdata 的模块，或授权面派生与执行之间有竞态）：跳过这一条，不判整次失败。
         if missing(path) {
-            eprintln!("[诊断] 授权落点不存在，跳过（{}）", path.display());
+            debug_once(log, format!("授权落点不存在，跳过（{}）", path.display()));
             continue;
         }
         // 祖先链的只读属性是**机器级**授权：授给本产品能力 SID（与容器 SID、会话都无关）。
@@ -324,7 +373,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
             if has_ace_for(base, path, rights) {
                 continue;
             }
-            prompt_first_write(&PROMPT_ANCESTOR, STEP_ANCESTOR);
+            prompt_first_write(&PROMPT_ANCESTOR, log, STEP_ANCESTOR);
             let started = Instant::now();
             match grant_machine_journaled(ledger_dir, base, &base_text, &target, &product, None) {
                 Ok(true) => {
@@ -334,7 +383,10 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
                 }
                 Ok(false) => {}
                 Err(e) => {
-                    eprintln!("[围栏] 机器级授权未完成（{}）：{}", path.display(), e);
+                    log.warn(
+                        FENCE_LOG_AT,
+                        &format!("机器级授权未完成（{}）：{}", path.display(), e),
+                    );
                     record(&mut prep, target.part, target.path.clone(), e);
                 }
             }
@@ -367,7 +419,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
             if has_ace_for(cap, path, rights) {
                 continue;
             }
-            prompt_first_write(&PROMPT_BASE, STEP_BASE);
+            prompt_first_write(&PROMPT_BASE, log, STEP_BASE);
             let started = Instant::now();
             match grant_machine_journaled(ledger_dir, cap, &cap_text, &target, &product, None) {
                 Ok(true) => {
@@ -377,7 +429,10 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
                 }
                 Ok(false) => {}
                 Err(e) => {
-                    eprintln!("[围栏] 工作区共享区授权未完成（{}）：{}", path.display(), e);
+                    log.warn(
+                        FENCE_LOG_AT,
+                        &format!("工作区共享区授权未完成（{}）：{}", path.display(), e),
+                    );
                     record(&mut prep, target.part, target.path.clone(), e);
                 }
             }
@@ -399,7 +454,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
             let cap = owned.as_ptr() as PSID;
             let cap_text = sid_to_string(cap);
             if !has_ace_for(cap, path, rights) {
-                prompt_first_write(&PROMPT_BASE, STEP_BASE);
+                prompt_first_write(&PROMPT_BASE, log, STEP_BASE);
             }
             let started = Instant::now();
             match grant_machine_journaled(ledger_dir, cap, &cap_text, &target, &product, None) {
@@ -410,7 +465,10 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
                 }
                 Ok(false) => {}
                 Err(e) => {
-                    eprintln!("[围栏] 模块数据授权未完成（{}）：{}", path.display(), e);
+                    log.warn(
+                        FENCE_LOG_AT,
+                        &format!("模块数据授权未完成（{}）：{}", path.display(), e),
+                    );
                     record(&mut prep, target.part, target.path.clone(), e);
                 }
             }
@@ -421,7 +479,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
         let to_base = rights == RIGHTS_RO && target.trusted;
         if to_base {
             if !has_ace_for(base, path, rights) {
-                prompt_first_write(&PROMPT_BASE, STEP_BASE);
+                prompt_first_write(&PROMPT_BASE, log, STEP_BASE);
             }
             let started = Instant::now();
             match grant_machine_journaled(ledger_dir, base, &base_text, &target, &product, None) {
@@ -432,7 +490,10 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
                 }
                 Ok(false) => {}
                 Err(e) => {
-                    eprintln!("[围栏] 可信基座授权未完成（{}）：{}", path.display(), e);
+                    log.warn(
+                        FENCE_LOG_AT,
+                        &format!("可信基座授权未完成（{}）：{}", path.display(), e),
+                    );
                     record(&mut prep, target.part, target.path.clone(), e);
                 }
             }
@@ -441,7 +502,7 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
         // 其余落点授给本次调用的容器 SID（按 reach 收窄）；归属总要补记（同名 agent 的另一个会话靠它保住这条授权）。
         // 改不改 ACL 由 grant_one_journaled 按**实际 ACE** 判断：权限收窄并撤权后，下一次 prepare 必须能把仍需要的授权补回来。
         if !has_ace_for(sid, path, rights) {
-            prompt_first_write(&PROMPT_ROOT, STEP_ROOT);
+            prompt_first_write(&PROMPT_ROOT, log, STEP_ROOT);
         }
         let started = Instant::now();
         match grant_one_journaled(
@@ -460,29 +521,35 @@ pub fn prepare_fence(spec: &FencePlan, command: &str, root: &Path, ledger_dir: &
             Ok(false) => {}
             Err(e) => {
                 // 按这一环的**必要性**分流：必要落点授不上要问用户（不许降级），可选落点只记事实。
-                eprintln!("[围栏] 授权未完成：{}", e);
+                log.warn(FENCE_LOG_AT, &format!("授权未完成：{}", e));
                 record(&mut prep, target.part, target.path.clone(), e);
             }
         }
     }
-    check_integrity_labels(spec, &mut prep);
+    check_integrity_labels(spec, &mut prep, log);
     free_sid(sid);
     if !written.is_empty() {
-        // 如实打印足迹：用户看得见到底动了哪些目录、授给了谁。
+        // 如实记下足迹：日志里查得到到底动了哪些目录、授给了谁。
         let list: Vec<String> = written
             .iter()
             .map(|(s, p, _)| format!("{} → {}", s, p.display()))
             .collect();
-        eprintln!("[围栏] 已写权限 {} 处：{}", written.len(), list.join("；"));
+        log.info(
+            FENCE_LOG_AT,
+            &format!("已写权限 {} 处：{}", written.len(), list.join("；")),
+        );
     }
     if machine_written > 0 {
         // 机器级授权的去向单独交代：它们不随会话回收，之后每次调用都不必再写。
-        eprintln!(
-            "[围栏] 其中机器级授权 {} 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）",
-            machine_written
+        log.info(
+            FENCE_LOG_AT,
+            &format!(
+                "其中机器级授权 {} 处：授给本产品能力 SID 或工作区能力 SID（跨会话复用，启动对账不回收）",
+                machine_written
+            ),
         );
     }
-    print_slow_summary(&prep);
+    print_slow_summary(&prep, log);
     prep
 }
 
@@ -500,7 +567,7 @@ pub(crate) fn is_machine_target(target: &GrantTarget) -> bool {
 /// 约束：只读、不递归，只看**授写叶子本身**：写一个对象只对它做完整性检查，祖先只被穿过（不算写），
 ///   所以祖先带标签不挡叶子；叶子继承到的标签会出现在它自己的 SACL 里，读叶子就够。
 ///   命中按必要落点走 FencePrep::fail（裁决 / fail-closed），不静默报成功。
-fn check_integrity_labels(spec: &FencePlan, prep: &mut FencePrep) {
+fn check_integrity_labels(spec: &FencePlan, prep: &mut FencePrep, log: &(dyn Log + Send + Sync)) {
     for leaf in &spec.write_roots() {
         if leaf.as_os_str().is_empty() || missing(leaf) {
             continue;
@@ -512,12 +579,18 @@ fn check_integrity_labels(spec: &FencePlan, prep: &mut FencePrep) {
                         "这个目录带 {} 完整性标签且不许向上写，容器令牌是 Low，DACL 授权再对也写不进",
                         integrity_name(rid)
                     );
-                    eprintln!("[围栏] 完整性标签挡写（{}）：{}", leaf.display(), why);
+                    log.warn(
+                        FENCE_LOG_AT,
+                        &format!("完整性标签挡写（{}）：{}", leaf.display(), why),
+                    );
                     record(prep, FencePart::IntegrityLabel, leaf.clone(), why);
                 }
             }
             Err(e) => {
-                eprintln!("[围栏] 完整性标签读不出来（{}）：{}", leaf.display(), e);
+                log.warn(
+                    FENCE_LOG_AT,
+                    &format!("完整性标签读不出来（{}）：{}", leaf.display(), e),
+                );
                 record(prep, FencePart::IntegrityLabel, leaf.clone(), e);
             }
         }

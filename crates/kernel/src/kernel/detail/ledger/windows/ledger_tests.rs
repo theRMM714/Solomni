@@ -63,6 +63,7 @@ fn journal_records_snapshot_and_grant_before_touching_acl() {
             "cmd",
             &home,
             &crate::kernel::layout_fixture::state(&home),
+            &crate::kernel::ports::NoopLog,
         ),
         "授权应当成功",
     );
@@ -157,6 +158,7 @@ fn missing_grant_target_is_skipped_and_not_journaled() {
         "cmd",
         &home,
         &crate::kernel::layout_fixture::state(&home),
+        &crate::kernel::ports::NoopLog,
     );
     expect_granted(&outcome, "不存在的落点应跳过、不判整次失败");
     let rec = load_record(&crate::kernel::layout_fixture::state(&home));
@@ -235,6 +237,7 @@ fn journal_failure_blocks_the_acl_write() {
         "cmd",
         &home,
         &crate::kernel::layout_fixture::state(&home),
+        &crate::kernel::ports::NoopLog,
     );
     // 台账落不了盘 = **必要**的一环走不动：如实进结论（调用方据此问用户或拒绝，不许降级）。
     assert_eq!(
@@ -516,6 +519,7 @@ fn reconcile_reclaims_dead_owners_and_keeps_live_ones() {
             "cmd",
             &home,
             &crate::kernel::layout_fixture::state(&home),
+            &crate::kernel::ports::NoopLog,
         ),
         "活授权应当成功",
     );
@@ -525,6 +529,7 @@ fn reconcile_reclaims_dead_owners_and_keeps_live_ones() {
             "cmd",
             &home,
             &crate::kernel::layout_fixture::state(&home),
+            &crate::kernel::ports::NoopLog,
         ),
         "陈旧授权应当成功",
     );
@@ -646,6 +651,7 @@ fn reconcile_skips_entries_without_ownership() {
             "cmd",
             &home,
             &crate::kernel::layout_fixture::state(&home),
+            &crate::kernel::ports::NoopLog,
         ),
         "授权应当成功",
     );
