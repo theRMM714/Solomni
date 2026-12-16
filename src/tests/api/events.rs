@@ -19,7 +19,7 @@ fn generation_pushes_facts_to_the_event_bus_with_sequence_numbers() {
     let bus = handle.events();
     // 建工作：回包给（会话 + 名单 + 事件台头部），开场事实**只**进事件台。
     let (opened, base) = faces
-        .work
+        .session_ops
         .create_work(single_work("w", &["a"]))
         .expect("建会话");
     assert!(base > 0, "开场事实也进事件台");
@@ -96,7 +96,7 @@ fn history_merge_is_the_transcript_plus_the_bus_tail_without_repeats() {
     );
     let faces = Faces::from_handle(&handle);
     let (opened, _base) = faces
-        .work
+        .session_ops
         .create_work(single_work("w", &["a"]))
         .expect("建会话");
     faces
@@ -144,7 +144,7 @@ fn stop_takes_effect_while_generation_is_still_running() {
     // 慢通道与装配在 contract_tests 里共用（intent 的「生成中不许改」测试用的是同一个）。
     let (_handle, faces, ticks) = slow_ops(vec![module_of("a")]);
     let sid = faces
-        .work
+        .session_ops
         .create_work(single_work("w", &["a"]))
         .expect("建会话")
         .0

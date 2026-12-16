@@ -6,11 +6,11 @@
 use super::*;
 use crate::units::business::conversation::session::api::work_root;
 
-impl Work {
+impl SessionOpsService {
     /// 目的：生成完成后给顶层独立工作树会话记一条消息锚点；不适用的会话直接跳过，失败只记日志。
     pub(crate) fn anchor_session(&self, sid: &str) {
         if let Err(e) = self.try_anchor_session(sid) {
-            self.log.warn("work::anchor_session", &e);
+            self.log.warn("session_ops::anchor_session", &e);
         }
     }
 

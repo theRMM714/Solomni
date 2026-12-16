@@ -6,9 +6,10 @@
 use super::*;
 use crate::presentation::faces::Faces;
 use crate::units::business::runtime::api::Handle;
-use crate::units::business::work::api::{
+use crate::units::business::session_ops::api::{
     AgentSuggestion, FilesView, RuntimeDiagnosis, RuntimeReport, SandboxChoices, SessionConfig,
-    SessionEdit, SessionTypeView, SessionView, WorkOpened, WorkOps, WorkSpec, WorkspaceView,
+    SessionEdit, SessionOpened, SessionOps, SessionSpec, SessionTypeView, SessionView,
+    WorkspaceView,
 };
 
 use crate::tests::doubles::{
@@ -273,7 +274,7 @@ fn vocabulary() -> Vec<SessionEvent> {
 }
 /// 目的：工作面替身：运行报告由用例指定（覆盖报告各分区与报告失败），其余用例一律如实报没装。
 struct FakeCore(Result<RuntimeReport, String>);
-impl WorkOps for FakeCore {
+impl SessionOps for FakeCore {
     fn work_anchor_at(&self, _sid: &str, _line: u64) -> Result<Option<u64>, String> {
         Ok(None)
     }
@@ -318,7 +319,7 @@ impl WorkOps for FakeCore {
     fn workspace_shared_root(&self, _: &str) -> Result<std::path::PathBuf, String> {
         Err("没装共享区".into())
     }
-    fn create_work(&self, _: WorkSpec) -> Result<(WorkOpened, u64), String> {
+    fn create_work(&self, _: SessionSpec) -> Result<(SessionOpened, u64), String> {
         Err("没装建工作".into())
     }
     fn config(&self, _: &str) -> Result<SessionConfig, String> {
@@ -448,7 +449,7 @@ fn print_roster_covers_discovery_and_report_sections() {
     assert!(has(&lines, "a 的能力") && has(&lines, "运行能力 qemu"));
     let (_h, mut faces) = ops_with(vec![module_of("a")], Vec::new());
     ui(false);
-    faces.work = Arc::new(FakeCore(Ok(report())));
+    faces.session_ops = Arc::new(FakeCore(Ok(report())));
     let rows = said(|| print_roster(&faces));
     let needles = concat!(
         "[拒收] 坏的清单|",
@@ -472,7 +473,7 @@ fn print_roster_and_menu_report_read_errors() {
     faces.modules = Arc::new(BrokenModules);
     assert!(has(&said(|| print_roster(&faces)), "[错误] 模块坏了"));
     let (_h, mut faces) = ops_with(vec![module_of("a")], Vec::new());
-    faces.work = Arc::new(FakeCore(Err("报告坏了".into())));
+    faces.session_ops = Arc::new(FakeCore(Err("报告坏了".into())));
     assert!(has(&said(|| print_roster(&faces)), "[错误] 报告坏了"));
     let (_h, mut faces) = ops_with(vec![module_of("a")], Vec::new());
     faces.registry = Arc::new(BrokenRegistry);

@@ -96,7 +96,7 @@
 - **能力决定界面与参数**：策略自述能力（文件围栏、断网、出站、进程树、环境白名单、客机）；没实现的不列出，实现但本机不可用的列出并禁选，`none` 要用户显式确认风险。
 - **必要落点授不上不静默降级**：经统一裁决通道问一次（本轮无围栏跑一次 / 放弃这次调用）；拒绝、没人答或没有可回答的前端一律不执行；**可选落点**授不上只记事实（`src/units/business/turn_state/domain/ask.rs`）。
 - 机制细节见 [ARCHITECTURE.md](ARCHITECTURE.md)，三平台真机探针见 [TESTING.md](TESTING.md)。
-- **出站网络按会话选**：网络档位（offline / online）仍写在 `permission` 里；所选执行环境必须声明出站能力（`net_public`），否则创建、切档与编辑一律拒绝。虚拟机档决定 guest 网卡；本机档 Windows 授 `internetClient`（只公网出站，不授 private network / loopback）、macOS 放行 `network-outbound`、Linux 在断网档用 seccomp 拒绝非 AF_UNIX / AF_NETLINK socket。Windows 未授权 `windows.write_acl` 时容器不装，「本机围栏」不可选（能力判定在 `src/units/business/sandbox/domain/capability.rs`，联网档校验在 `src/units/business/work/service.rs` 的 `ensure_online_allowed`）。
+- **出站网络按会话选**：网络档位（offline / online）仍写在 `permission` 里；所选执行环境必须声明出站能力（`net_public`），否则创建、切档与编辑一律拒绝。虚拟机档决定 guest 网卡；本机档 Windows 授 `internetClient`（只公网出站，不授 private network / loopback）、macOS 放行 `network-outbound`、Linux 在断网档用 seccomp 拒绝非 AF_UNIX / AF_NETLINK socket。Windows 未授权 `windows.write_acl` 时容器不装，「本机围栏」不可选（能力判定在 `src/units/business/sandbox/domain/capability.rs`，联网档校验在 `src/units/business/session_ops/service.rs` 的 `ensure_online_allowed`）。
 - **未授权不等于无围栏**：Windows 的容器围栏（路径级可达范围与断网）要授权才装得上；Linux / macOS 的围栏在守门进程里自足，不受授权影响。
 - **围栏要用就征得同意**：Windows 的路径级围栏要写本机权限项，程序**默认不写**——只有显式授权（`settings.yaml` 的 `sandbox.machine.windows.write_acl: true` 或 `SOLOMNI_FENCE_WRITE=1`）才做；授权后每次写入逐条列出并记进台账。
 - 授权台账、启动对账与按条处置的语义见 [docs/kernel/README.md](docs/kernel/README.md)；分层边界见 [ARCHITECTURE.md](ARCHITECTURE.md)。

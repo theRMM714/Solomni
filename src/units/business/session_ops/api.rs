@@ -1,4 +1,4 @@
-//! 目的：work 能力对外的契约面：一次工作的用户决定与结果（`WorkSpec` / `WorkOpened`）、
+//! 目的：会话用例对外的契约面：一次工作的用户决定与结果（`SessionSpec` / `SessionOpened`）、
 //!   会话与配置的读模型（`SessionView` / `SessionConfig` / `FilesView` / `RuntimeReport` 等），
 //!   以及"要等 guest"的那几段自足任务（`GuestBoot` / `EditGuest` / `GuestDiagnose`；单次销毁 `GuestStop` 在 `vm`）。
 //! 管：类型的定义与文档（值的唯一家）。
@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 /// 目的：创建工作的全部用户决定（会话类型 + 参与的 agent；模型按 agent 指定）。
 #[derive(Debug, Clone)]
-pub struct WorkSpec {
+pub struct SessionSpec {
     pub name: String,
     /// 目的：会话类型名（表里的预设，如 单机 / 会议 / 代理；创建时解析成 `ServiceSpec` 落盘）。
     pub kind: String,
@@ -54,7 +54,7 @@ pub struct WorkSpec {
 ///   事实由 api 层发布进事件台（核心不持有事件台）；**不上回包**——
 ///   回包只给事件台头部序号，谁要看谁按 `since` 订阅。
 #[derive(Debug, Clone)]
-pub struct WorkOpened {
+pub struct SessionOpened {
     pub sid: SessionId,
     pub agents: Vec<String>,
     pub facts: Vec<SessionEvent>,
@@ -468,10 +468,12 @@ pub(crate) struct ReadyActivation {
 }
 
 /// 目的：工作方法族与两段结果（实现在 `service`，入站面只经这里取）。
-pub(crate) use crate::units::business::work::service::{PreparedEdit, PreparedWork, Work};
+pub(crate) use crate::units::business::session_ops::service::{
+    PreparedEdit, PreparedSession, SessionOpsService,
+};
 // 虚拟机稳定挂载根的两条纯计算（会话树根 → 工作区根）：用例直接验它们，不必起 guest。
 #[cfg(test)]
-pub(crate) use crate::units::business::work::service::guest_job::{
+pub(crate) use crate::units::business::session_ops::service::guest_job::{
     check_stable_roots, stable_roots,
 };
 
@@ -498,12 +500,12 @@ pub(crate) struct ProxySeed<'a> {
 
 /// 目的：工作的入站契约：建工作、会话配置与编辑、文件与提交历史，以及运行报告与核心推荐。
 ///   呈现层按屏幕只取这一面；启用 / 改需求 / 回档 / 停止在 `runtime::api::RuntimeOps`。
-pub trait WorkOps: Send + Sync {
+pub trait SessionOps: Send + Sync {
     /// 目的：建工作——回包是（会话与名单）+ **事件台头部**，开场事实只进事件台（命令不携带事实）。
     /// 约束：呈现侧建会话统一走动作表（`create_session`）；这一格保留给契约测试与其它调用方，
     /// 二进制 crate 里没有调用点会被 dead_code 误报（见 docs/testing/quality-isolation.md 的 allow 清单）。
     #[allow(dead_code)]
-    fn create_work(&self, spec: WorkSpec) -> Result<(WorkOpened, u64), String>;
+    fn create_work(&self, spec: SessionSpec) -> Result<(SessionOpened, u64), String>;
     fn config(&self, sid: &str) -> Result<SessionConfig, String>;
     fn edit(&self, sid: &str, edit: SessionEdit) -> Result<(), String>;
     /// 目的：投喂文件进本次工作的 work/；返回 false = 同名已存在（由用户决定覆盖或改名）。

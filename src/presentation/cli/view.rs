@@ -152,7 +152,7 @@ pub(super) fn print_roster(faces: &Faces) {
     };
     // 运行能力报告与模块清单同源：按带围栏的本机档如实报（缺包不是崩溃，工具按执行环境不可用）。
     let sandbox = crate::units::business::sandbox::api::SandboxDecl::host();
-    let report = match faces.work.runtime_report(&sandbox) {
+    let report = match faces.session_ops.runtime_report(&sandbox) {
         Ok(r) => r,
         Err(e) => {
             term::say(&format!("[错误] {}", e));
@@ -202,13 +202,13 @@ pub(super) fn print_roster(faces: &Faces) {
         ));
     }
     // 虚拟机档的诊断：缺包之外（多版本未定版 / 定版不存在 / 路径冲突）会挡住「开始」，在这里如实说明。
-    let hard: Vec<crate::units::business::work::api::RuntimeDiagnosis> = report
+    let hard: Vec<crate::units::business::session_ops::api::RuntimeDiagnosis> = report
         .diagnoses
         .iter()
         .filter(|d| {
             !matches!(
                 d,
-                crate::units::business::work::api::RuntimeDiagnosis::Package(
+                crate::units::business::session_ops::api::RuntimeDiagnosis::Package(
                     crate::units::business::catalog::packages::api::Problem::Missing { .. }
                 )
             )
@@ -218,7 +218,7 @@ pub(super) fn print_roster(faces: &Faces) {
     if !hard.is_empty() {
         term::say(&format!(
             "[执行环境诊断] {}（虚拟机档要先解决这些才能开始会话）",
-            crate::units::business::work::api::diagnose_text(&hard)
+            crate::units::business::session_ops::api::diagnose_text(&hard)
         ));
     }
     for r in &report.rejected_packages {

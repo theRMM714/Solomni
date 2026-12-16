@@ -113,7 +113,7 @@ pub async fn handle(ws: WsStream, faces: Faces) {
                 };
                 // 默认目录由后端按工作区解析（外部根或产品内 work/），不信任前端传路径。
                 let cwd = faces
-                    .work
+                    .session_ops
                     .workspace_shared_root(&workspace)
                     .unwrap_or_else(|_| std::path::PathBuf::from("."));
                 match faces.terminal.open(&cwd, size, &owner) {

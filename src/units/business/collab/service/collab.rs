@@ -102,7 +102,7 @@ pub struct CollabSession {
     pub(crate) phase: Phase,
     /// 目的：讨论段交给执行段的总结（核心代理写的那一份；讨论段收尾时置上）。
     pub(crate) summary: Option<String>,
-    /// 目的：是否代拟：显式传入（WorkSpec.delegate / meta.delegate），不从名单是否为空推断。
+    /// 目的：是否代拟：显式传入（SessionSpec.delegate / meta.delegate），不从名单是否为空推断。
     pub(crate) delegated: bool,
     /// 目的：在组名单（agent 实例；代拟确认前为空）。
     pub(crate) roster: Vec<AgentMeta>,

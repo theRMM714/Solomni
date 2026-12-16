@@ -1,13 +1,13 @@
 //! 目的：入站契约的实现：把每个窄契约的每个方法落到一次 call 或一次转发上。
-//! 管：WorkOps / TurnOps / RuntimeOps / RegistryOps / HistoryOps / ModulesOps / LogOps 七个实现。
+//! 管：SessionOps / TurnOps / RuntimeOps / RegistryOps / HistoryOps / ModulesOps / LogOps 七个实现。
 //! 不管：方法体里的业务判定（在下层单元）；长步骤编排（activation / action）。
 //! 联动：呈现层经 entry/faces.rs 拿到这里实现的窄契约；每个方法都进核心线程执行。
 
 use super::*;
 use crate::units::business::lifecycle::api::RebuildDeps;
 
-impl WorkOps for Handle {
-    fn create_work(&self, spec: WorkSpec) -> Result<(WorkOpened, u64), String> {
+impl SessionOps for Handle {
+    fn create_work(&self, spec: SessionSpec) -> Result<(SessionOpened, u64), String> {
         let bus = Arc::clone(&self.bus);
         // 先补编：名单里声明了 `build:` 的模块若在目标环境还没有入口，就在这一段（调用方线程）编好。
         {
@@ -39,7 +39,7 @@ impl WorkOps for Handle {
 
     fn work_anchor_at(&self, sid: &str, line: u64) -> Result<Option<u64>, String> {
         let sid = sid.to_string();
-        self.call(move |core| core.work.anchor_at(&sid, line))
+        self.call(move |core| core.session_ops.anchor_at(&sid, line))
     }
     fn config(&self, sid: &str) -> Result<SessionConfig, String> {
         let sid = sid.to_string();

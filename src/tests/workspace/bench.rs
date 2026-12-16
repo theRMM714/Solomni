@@ -1,7 +1,7 @@
 //! 目的：工作树是会话属性——默认独立工作树、显式共享工作树、子会话继承，工作区始终铺版本库。
-//! 管：创建链路（`WorkSpec.worktree` → 会话 meta 的 `worktree`）与铺局、执行环境匹配的实际落盘。
+//! 管：创建链路（`SessionSpec.worktree` → 会话 meta 的 `worktree`）与铺局、执行环境匹配的实际落盘。
 //! 不管：工具面与版本库流程（见 `src/tests/workspace/work/` 与 versions 测试）。
-//! 联动：`src/units/business/work/service/create.rs`、`docs/storage/README.md`。
+//! 联动：`src/units/business/session_ops/service/create.rs`、`docs/storage/README.md`。
 
 use super::super::prelude::*;
 use crate::tests::builders::none_decl;
@@ -148,7 +148,7 @@ pub(crate) fn no_root_sessions_share_one_default_workspace() {
 #[test]
 pub(crate) fn sandbox_choices_match_the_worktree_fence_requirement() {
     use crate::units::business::sandbox::api::{HOST_POLICY, NONE_POLICY};
-    use crate::units::business::work::api::{SandboxChoice, SandboxChoices};
+    use crate::units::business::session_ops::api::{SandboxChoice, SandboxChoices};
     let (core, _product) = core_at("bench-choices-fence");
     fn pick<'a>(choices: &'a SandboxChoices, id: &str) -> &'a SandboxChoice {
         choices
@@ -179,7 +179,7 @@ pub(crate) fn sandbox_choices_match_the_worktree_fence_requirement() {
 /// 约束：会话树根一定在工作区根之下，所以它不单独成挂载；共享区在内部绑定下也不重复挂。
 #[test]
 pub(crate) fn vm_stable_root_is_the_workspace_not_the_session_tree() {
-    use crate::units::business::work::api::{check_stable_roots, stable_roots};
+    use crate::units::business::session_ops::api::{check_stable_roots, stable_roots};
     let workspace = PathBuf::from("workspaces").join("w");
     let tree_one = workspace.join("trees").join("w");
     let tree_two = workspace.join("trees").join("w2");
@@ -222,7 +222,7 @@ pub(crate) fn vm_stable_root_is_the_workspace_not_the_session_tree() {
 /// 目的：外部绑定的共享区在用户盘上，与工作区根互不包含：虚拟机档要各挂一条，不能漏挂共享区。
 #[test]
 pub(crate) fn vm_stable_roots_keep_the_external_shared_area() {
-    use crate::units::business::work::api::stable_roots;
+    use crate::units::business::session_ops::api::stable_roots;
     let workspace = PathBuf::from("workspaces").join("w");
     let external = PathBuf::from("D:").join("proj").join("shared");
     let boxes = crate::units::business::workbench::api::Benches {

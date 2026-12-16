@@ -75,7 +75,7 @@ fn cli_can_create_a_session_without_a_worktree() {
         },
     )
     .expect("无沙箱可以不版本控制");
-    let cfg = faces.work.config(&sid).expect("配置面");
+    let cfg = faces.session_ops.config(&sid).expect("配置面");
     assert!(!cfg.worktree, "配置面记下这是共享工作树会话");
 }
 
@@ -119,7 +119,7 @@ fn cli_session_creation_carries_the_external_root_through_the_action_table() {
     )
     .expect("外部根经动作表建会话：root 必须是已声明的人用参数");
     let _ = sid;
-    let views = faces.work.workspaces().expect("工作区清单");
+    let views = faces.session_ops.workspaces().expect("工作区清单");
     let bound = views
         .iter()
         .find_map(|w| w.root.as_deref())
@@ -249,7 +249,7 @@ fn eof_answers_a_pending_card_by_stopping_instead_of_hanging() {
     let (handle, faces) = ops_with(vec![module_of("a")], Vec::new());
     let sid = "cli-eof-1";
     faces
-        .work
+        .session_ops
         .create_work(work(sid, SINGLE, &["a"]))
         .expect("建会话");
     let door = {

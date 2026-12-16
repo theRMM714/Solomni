@@ -40,7 +40,7 @@ fn compacting_replaces_the_send_view_with_one_rolling_summary() {
     st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
-        .work
+        .session_ops
         .create_work(single_work("w", &["a"]))
         .expect("建会话")
         .0
@@ -138,7 +138,7 @@ fn auto_compaction_kicks_in_when_the_history_exceeds_the_budget() {
     st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
-        .work
+        .session_ops
         .create_work(single_work("w", &["a"]))
         .expect("建会话")
         .0
@@ -207,7 +207,7 @@ fn compaction_keeps_the_recent_tail_and_the_new_user_line() {
     st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
-        .work
+        .session_ops
         .create_work(single_work("w", &["a"]))
         .expect("建会话")
         .0
@@ -267,7 +267,7 @@ fn manual_compaction_reports_when_there_is_nothing_to_compact() {
     st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
-        .work
+        .session_ops
         .create_work(single_work("w", &["a"]))
         .expect("建会话")
         .0
@@ -324,7 +324,7 @@ fn slash_compact_message_runs_the_command_instead_of_the_model() {
     st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
-        .work
+        .session_ops
         .create_work(single_work("w", &["a"]))
         .expect("建会话")
         .0
@@ -392,7 +392,7 @@ fn compact_action_takes_only_session_id() {
     st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
-        .work
+        .session_ops
         .create_work(single_work("w", &["a"]))
         .expect("建会话")
         .0
@@ -449,7 +449,7 @@ fn lowering_keep_percent_applies_to_live_manual_compaction() {
     st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
-        .work
+        .session_ops
         .create_work(single_work("w", &["a"]))
         .expect("建会话")
         .0
@@ -572,7 +572,7 @@ fn auto_compaction_uses_provider_usage_when_it_is_available() {
     st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
-        .work
+        .session_ops
         .create_work(single_work("w", &["a"]))
         .expect("建会话")
         .0
@@ -631,7 +631,7 @@ fn the_compaction_call_is_counted_in_cumulative_usage() {
     st.sandbox.machine.windows.write_acl = true;
     faces.registry.set_settings(st).expect("写设置");
     let sid = faces
-        .work
+        .session_ops
         .create_work(single_work("w", &["a"]))
         .expect("建会话")
         .0
@@ -645,7 +645,7 @@ fn the_compaction_call_is_counted_in_cumulative_usage() {
         )
         .expect("说一句");
     let totals = faces
-        .work
+        .session_ops
         .session_views(&faces.history.list().expect("列表"))
         .expect("视图")
         .into_iter()
@@ -656,7 +656,7 @@ fn the_compaction_call_is_counted_in_cumulative_usage() {
 
     faces.turn.compact(&sid).expect("手动压缩");
     let totals = faces
-        .work
+        .session_ops
         .session_views(&faces.history.list().expect("列表"))
         .expect("视图")
         .into_iter()

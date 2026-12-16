@@ -10,7 +10,7 @@
 | 要找什么 | 读哪一份 |
 | --- | --- |
 | `runtime`（顶层编排） | [README.md](runtime/README.md)、[unit-map.md](runtime/unit-map.md) |
-| `work`（工作用例） | [README.md](work/README.md)、[unit-map.md](work/unit-map.md) |
+| `session_ops`（会话用例） | [README.md](session-ops/README.md)、[unit-map.md](session-ops/unit-map.md) |
 | `lifecycle`（会话历史生命周期） | [README.md](lifecycle/README.md)、[unit-map.md](lifecycle/unit-map.md) |
 | `conversation`：`session`（会话） | [README.md](session/README.md)、[unit-map.md](session/unit-map.md)、[session-model.md](session/session-model.md) |
 | `conversation`：`slate`（名单） | [README.md](slate/README.md)、[unit-map.md](slate/unit-map.md) |

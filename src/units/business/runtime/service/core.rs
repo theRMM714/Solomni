@@ -48,7 +48,7 @@ pub struct Core {
     pub(crate) turn: crate::units::business::turn_state::api::Turn,
     /// 目的：工作与会话配置的用例面（`usecase`）——建工作 / 改配 / 视图 / 报告 / guest 起停都经它。
     ///   本单元只做命令队列、协作链推进与代理工具族；work 用例的方法原样转发。
-    pub(crate) work: Work,
+    pub(crate) session_ops: SessionOpsService,
     /// 目的：会话历史生命周期（`usecase`）——历史列出 / 只读打开 / 删除收尾 / 回档三模式都经它。
     ///   回合状态本体按形参交过去（`&mut turn`），它不持第二份。
     pub(crate) lifecycle: crate::units::business::lifecycle::api::Lifecycle,
@@ -133,7 +133,7 @@ impl Core {
             Arc::clone(&decls),
         );
         // work 用例面与 runtime 共享同一批入站面（Arc 克隆，不新建实现）。
-        let work = Work::new(
+        let session_ops = SessionOpsService::new(
             root.clone(),
             Arc::clone(&history),
             Arc::clone(&workspace),
@@ -180,7 +180,7 @@ impl Core {
             base_roots: Vec::new(),
             systools,
             turn,
-            work,
+            session_ops,
             lifecycle,
             decls,
             policies,
@@ -445,12 +445,12 @@ impl Core {
         &self,
         sid: &str,
     ) -> Result<(Vec<String>, SandboxDecl), String> {
-        self.work.activation_build_request(sid)
+        self.session_ops.activation_build_request(sid)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub(crate) fn prepare_activation(&self, sid: &str) -> Result<PreparedActivation, String> {
-        self.work
+        self.session_ops
             .prepare_activation(&self.turn, self.registry.as_ref(), &self.probe, sid)
     }
 
@@ -459,7 +459,7 @@ impl Core {
         &mut self,
         prepared: PreparedActivation,
     ) -> Result<SessionView, String> {
-        self.work.commit_activation(
+        self.session_ops.commit_activation(
             &mut self.turn,
             self.registry.as_ref(),
             self.probe.as_ref(),
@@ -545,14 +545,18 @@ impl Core {
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn session_config(&self, sid: &str) -> Result<SessionConfig, String> {
-        self.work
-            .session_config(&self.turn, self.registry.as_ref(), self.probe.as_ref(), sid)
+        self.session_ops.session_config(
+            &self.turn,
+            self.registry.as_ref(),
+            self.probe.as_ref(),
+            sid,
+        )
     }
 
     #[cfg(test)]
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn edit_session(&mut self, sid: &str, edit: SessionEdit) -> Result<(), String> {
-        self.work.edit_session(
+        self.session_ops.edit_session(
             &mut self.turn,
             self.registry.as_ref(),
             &self.probe,
@@ -567,7 +571,7 @@ impl Core {
         sid: &str,
         edit: SessionEdit,
     ) -> Result<(PreparedEdit, Option<EditGuest>), String> {
-        self.work.prepare_edit(
+        self.session_ops.prepare_edit(
             &mut self.turn,
             self.registry.as_ref(),
             &self.probe,
@@ -582,34 +586,35 @@ impl Core {
         sid: &str,
         profile: crate::units::pure::permission::api::ProfileId,
     ) -> Result<(), String> {
-        self.work
+        self.session_ops
             .set_permission_profile(&mut self.turn, sid, profile)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub(crate) fn commit_edit(&mut self, prepared: PreparedEdit) -> Result<(), String> {
-        self.work.commit_edit(&mut self.turn, prepared)
+        self.session_ops.commit_edit(&mut self.turn, prepared)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn unique_work_name(&self, base: &str, fallback: &str) -> String {
-        self.work.unique_work_name(&self.turn, base, fallback)
+        self.session_ops
+            .unique_work_name(&self.turn, base, fallback)
     }
 
     #[cfg(test)]
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
-    pub fn create_work(&mut self, spec: WorkSpec) -> Result<WorkOpened, String> {
-        self.work
+    pub fn create_work(&mut self, spec: SessionSpec) -> Result<SessionOpened, String> {
+        self.session_ops
             .create_work(&mut self.turn, self.registry.as_ref(), &self.probe, spec)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub(crate) fn prepare_work(
         &mut self,
-        spec: WorkSpec,
+        spec: SessionSpec,
         parent: Option<&str>,
-    ) -> Result<(PreparedWork, Option<GuestBoot>), String> {
-        self.work.prepare_work(
+    ) -> Result<(PreparedSession, Option<GuestBoot>), String> {
+        self.session_ops.prepare_work(
             &mut self.turn,
             self.registry.as_ref(),
             &self.probe,
@@ -619,8 +624,11 @@ impl Core {
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
-    pub(crate) fn commit_work(&mut self, prepared: PreparedWork) -> Result<WorkOpened, String> {
-        self.work.commit_work(
+    pub(crate) fn commit_work(
+        &mut self,
+        prepared: PreparedSession,
+    ) -> Result<SessionOpened, String> {
+        self.session_ops.commit_work(
             &mut self.turn,
             self.registry.as_ref(),
             self.probe.as_ref(),
@@ -629,13 +637,13 @@ impl Core {
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
-    pub(crate) fn abort_work(&mut self, prepared: PreparedWork) {
-        self.work.abort_work(&mut self.turn, prepared)
+    pub(crate) fn abort_work(&mut self, prepared: PreparedSession) {
+        self.session_ops.abort_work(&mut self.turn, prepared)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub(crate) fn prepare_guest_boot(&self, sid: &str) -> Result<Option<GuestBoot>, String> {
-        self.work
+        self.session_ops
             .prepare_guest_boot(&self.turn, self.registry.as_ref(), &self.probe, sid)
     }
 
@@ -647,7 +655,7 @@ impl Core {
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub(crate) fn set_thinking(&mut self, sid: &str, level: &str) -> Result<(), String> {
-        self.work
+        self.session_ops
             .set_thinking(&mut self.turn, self.registry.as_ref(), sid, level)
     }
 
@@ -658,18 +666,20 @@ impl Core {
         on: bool,
         keep_percent: Option<u8>,
     ) -> Result<(), String> {
-        self.work
+        self.session_ops
             .set_context_freshness(&mut self.turn, sid, on, keep_percent)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub(crate) fn set_context_docs(&mut self, sid: &str, docs: Vec<String>) -> Result<(), String> {
-        self.work.set_context_docs(&mut self.turn, sid, &docs)
+        self.session_ops
+            .set_context_docs(&mut self.turn, sid, &docs)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn runtime_report(&self, sandbox: &SandboxDecl) -> RuntimeReport {
-        self.work.runtime_report(self.probe.as_ref(), sandbox)
+        self.session_ops
+            .runtime_report(self.probe.as_ref(), sandbox)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
@@ -678,7 +688,7 @@ impl Core {
         root: Option<&std::path::Path>,
         worktree: Option<bool>,
     ) -> SandboxChoices {
-        self.work.sandbox_choices(root, worktree)
+        self.session_ops.sandbox_choices(root, worktree)
     }
 
     /// 目的：薄转发到 `work`：某个执行环境策略缺的依赖怎么补（列清单）。
@@ -687,12 +697,12 @@ impl Core {
         policy: &str,
         ids: &[String],
     ) -> Result<Vec<crate::units::pure::exec_model::api::FixStep>, String> {
-        self.work.fix_plan(policy, ids)
+        self.session_ops.fix_plan(policy, ids)
     }
 
     /// 目的：薄转发到 `work`：按策略起补齐作业。
     pub fn fix_start(&self, policy: &str, ids: Vec<String>) -> Result<(), String> {
-        self.work.fix_start(policy, ids)
+        self.session_ops.fix_start(policy, ids)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
@@ -700,12 +710,13 @@ impl Core {
         &self,
         modules: &[Module],
     ) -> crate::units::business::catalog::packages::api::PackagePlan {
-        self.work.host_plan_now(self.probe.as_ref(), modules)
+        self.session_ops.host_plan_now(self.probe.as_ref(), modules)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn unavailable_modules_now(&self) -> BTreeMap<String, Vec<String>> {
-        self.work.unavailable_modules_now(self.probe.as_ref())
+        self.session_ops
+            .unavailable_modules_now(self.probe.as_ref())
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
@@ -714,35 +725,36 @@ impl Core {
         task: &str,
         kind: &str,
     ) -> Result<(Vec<AgentSuggestion>, Vec<SessionEvent>), String> {
-        self.work.suggest_models(self.registry.as_ref(), task, kind)
+        self.session_ops
+            .suggest_models(self.registry.as_ref(), task, kind)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
-    pub fn session_types(&self) -> Vec<crate::units::business::work::api::SessionTypeView> {
-        self.work.session_types()
+    pub fn session_types(&self) -> Vec<crate::units::business::session_ops::api::SessionTypeView> {
+        self.session_ops.session_types()
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn workspaces(
         &self,
-    ) -> Result<Vec<crate::units::business::work::api::WorkspaceView>, String> {
-        self.work.workspaces()
+    ) -> Result<Vec<crate::units::business::session_ops::api::WorkspaceView>, String> {
+        self.session_ops.workspaces()
     }
 
     /// 目的：薄转发到 `work`：按根解析要复用的工作区（外部根 / 产品默认工作区）。
     pub fn workspace_at(
         &self,
         root: Option<&std::path::Path>,
-    ) -> Result<Option<crate::units::business::work::api::WorkspaceView>, String> {
-        self.work.workspace_at(root)
+    ) -> Result<Option<crate::units::business::session_ops::api::WorkspaceView>, String> {
+        self.session_ops.workspace_at(root)
     }
 
     /// 目的：单独开一个工作区（动作面 `create_workspace` 的落点）——外部根按虚拟侧过策略。
     pub fn create_workspace(
         &self,
         spec: crate::units::business::workspace::api::WorkspaceSpec,
-    ) -> Result<crate::units::business::work::api::WorkspaceView, String> {
-        self.work.open_workspace(spec, self.probe.as_ref())
+    ) -> Result<crate::units::business::session_ops::api::WorkspaceView, String> {
+        self.session_ops.open_workspace(spec, self.probe.as_ref())
     }
 
     /// 目的：改工作区显示名（动作面 `rename_workspace` 的落点）——id 不动，会话引用不受影响。
@@ -750,8 +762,8 @@ impl Core {
         &self,
         id: &str,
         name: &str,
-    ) -> Result<crate::units::business::work::api::WorkspaceView, String> {
-        self.work.rename_workspace(id, name)
+    ) -> Result<crate::units::business::session_ops::api::WorkspaceView, String> {
+        self.session_ops.rename_workspace(id, name)
     }
 
     /// 目的：换工作区的外部根（动作面 `rebind_workspace_root` 的落点）——身份不同须确认。
@@ -760,14 +772,14 @@ impl Core {
         id: &str,
         root: &std::path::Path,
         confirm: bool,
-    ) -> Result<crate::units::business::work::api::WorkspaceView, String> {
-        self.work
+    ) -> Result<crate::units::business::session_ops::api::WorkspaceView, String> {
+        self.session_ops
             .rebind_workspace_root(id, root, confirm, self.probe.as_ref())
     }
 
     /// 目的：拉起宿主文件管理器定位到工作区共享区根（动作面 `reveal_workspace_root` 的落点）。
     pub fn reveal_workspace_root(&self, id: &str) -> Result<String, String> {
-        let path = self.work.shared_root(id)?;
+        let path = self.session_ops.shared_root(id)?;
         crate::kernel::api::reveal::reveal_in_folder(&path)?;
         Ok(path.display().to_string())
     }
@@ -799,12 +811,12 @@ impl Core {
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn ambient_workspace(&self, raw: &std::path::Path) -> Result<std::path::PathBuf, String> {
-        self.work.ambient_workspace(self.probe.as_ref(), raw)
+        self.session_ops.ambient_workspace(self.probe.as_ref(), raw)
     }
 
     /// 目的：薄转发到 `work` 的共享区落点（终端默认目录用）。
     pub fn workspace_shared_root(&self, workspace: &str) -> Result<std::path::PathBuf, String> {
-        self.work.shared_root(workspace)
+        self.session_ops.shared_root(workspace)
     }
 
     /// 目的：声明解析成事实（在哪一侧、哪个客机）——补编与建会话前的判定读它。
@@ -818,13 +830,13 @@ impl Core {
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn session_views(&self, history: &[HistoryView]) -> Vec<SessionView> {
-        self.work
+        self.session_ops
             .session_views(&self.turn, self.registry.as_ref(), history)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn session_exists(&self, name: &str) -> bool {
-        self.work.session_exists(&self.turn, name)
+        self.session_ops.session_exists(&self.turn, name)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
@@ -835,13 +847,14 @@ impl Core {
         bytes: &[u8],
         overwrite: bool,
     ) -> Result<bool, String> {
-        self.work
+        self.session_ops
             .work_upload(&self.turn, sid, name, bytes, overwrite)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn files_view(&self, sid: &str) -> Result<FilesView, String> {
-        self.work.files_view(&self.turn, self.probe.as_ref(), sid)
+        self.session_ops
+            .files_view(&self.turn, self.probe.as_ref(), sid)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
@@ -851,7 +864,7 @@ impl Core {
         limit: usize,
         before: Option<u64>,
     ) -> Result<crate::units::business::versions::api::WorkLog, String> {
-        self.work.work_log(sid, limit, before)
+        self.session_ops.work_log(sid, limit, before)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
@@ -860,7 +873,7 @@ impl Core {
         sid: &str,
         commit: u64,
     ) -> Result<crate::units::business::versions::api::CommitDetail, String> {
-        self.work.work_commit_view(sid, commit)
+        self.session_ops.work_commit_view(sid, commit)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
@@ -870,7 +883,7 @@ impl Core {
         commit: u64,
         path: &str,
     ) -> Result<crate::units::business::versions::api::CommitFileView, String> {
-        self.work.work_commit_file(sid, commit, path)
+        self.session_ops.work_commit_file(sid, commit, path)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
@@ -879,7 +892,7 @@ impl Core {
         sid: &str,
         agent: Option<&str>,
     ) -> Result<crate::units::business::versions::api::WorkStatus, String> {
-        self.work.work_status(sid, agent)
+        self.session_ops.work_status(sid, agent)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
@@ -889,7 +902,7 @@ impl Core {
         agent: Option<&str>,
         req: &crate::units::business::versions::api::DiffRequest,
     ) -> Result<crate::units::business::versions::api::DiffReport, String> {
-        self.work.work_diff(sid, agent, req)
+        self.session_ops.work_diff(sid, agent, req)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
@@ -899,7 +912,7 @@ impl Core {
         agent: Option<&str>,
         paths: &[String],
     ) -> Result<crate::units::business::versions::api::AddReport, String> {
-        self.work.work_add(&self.turn, sid, agent, paths)
+        self.session_ops.work_add(&self.turn, sid, agent, paths)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
@@ -909,7 +922,7 @@ impl Core {
         agent: Option<&str>,
         message: &str,
     ) -> Result<crate::units::business::versions::api::CommitReport, String> {
-        self.work
+        self.session_ops
             .work_commit_staged(&self.turn, sid, agent, message)
     }
 
@@ -920,7 +933,7 @@ impl Core {
         agent: Option<&str>,
         accept_main_loss: &[String],
     ) -> Result<crate::units::business::versions::api::PushReport, String> {
-        self.work
+        self.session_ops
             .work_push_branch(&self.turn, sid, agent, accept_main_loss)
     }
 
@@ -931,7 +944,7 @@ impl Core {
         op: &str,
         patterns: &[String],
     ) -> Result<crate::units::business::versions::api::IgnoreReport, String> {
-        self.work.work_ignore(&self.turn, sid, op, patterns)
+        self.session_ops.work_ignore(&self.turn, sid, op, patterns)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
@@ -940,7 +953,7 @@ impl Core {
         sid: &str,
         agent: Option<&str>,
     ) -> Result<crate::units::business::versions::api::PullReport, String> {
-        self.work.work_pull(&self.turn, sid, agent)
+        self.session_ops.work_pull(&self.turn, sid, agent)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
@@ -949,7 +962,7 @@ impl Core {
         sid: &str,
         paths: &[String],
     ) -> Result<crate::units::business::versions::api::SyncReport, String> {
-        self.work.work_sync(&self.turn, sid, paths)
+        self.session_ops.work_sync(&self.turn, sid, paths)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
@@ -959,6 +972,6 @@ impl Core {
         agent: Option<&str>,
         paths: &[String],
     ) -> Result<crate::units::business::versions::api::RestoreReport, String> {
-        self.work.work_restore(&self.turn, sid, agent, paths)
+        self.session_ops.work_restore(&self.turn, sid, agent, paths)
     }
 }

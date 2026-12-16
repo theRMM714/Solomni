@@ -78,7 +78,7 @@ pub(crate) struct Startup {
 
 /// 目的：把启动目录收成外部工作区——默认「在哪个目录启动就把哪个目录当工作区」。
 /// 返回：可用的根，或一句为什么用不了（呈现层在建会话时原样说明，会话回退到产品内 work/）。
-/// 约束：判定在后端（`WorkOps::ambient_workspace`，与建会话同一把尺子），呈现层不自己判路径；
+/// 约束：判定在后端（`SessionOps::ambient_workspace`，与建会话同一把尺子），呈现层不自己判路径；
 ///   `off`（`--no-workspace`）时连试探都不做；路径不是 UTF-8 时不绑（会话参数是 JSON 字符串）。
 pub(crate) fn startup_workspace(faces: &Faces, off: bool) -> Startup {
     if off {
@@ -95,7 +95,7 @@ pub(crate) fn startup_workspace(faces: &Faces, off: bool) -> Startup {
     };
     // 只判启动目录能不能当外部工作区（宿主路径政策），与执行环境档位无关：
     // 档位兼容性（本机围栏能不能拥有外部目录）留到建会话 / 选执行环境时判。
-    match faces.work.ambient_workspace(&cwd) {
+    match faces.session_ops.ambient_workspace(&cwd) {
         Ok(root) if root.to_str().is_some() => Startup {
             workspace: Some(root),
             skip: None,
@@ -356,7 +356,7 @@ impl boot::Ask for TerminalAsk {
 /// 约束：读不到会话清单按「没在跑」处理——宁可多跑一次确认问话，也不让维护命令卡在只读上。
 fn sessions_running(faces: &Faces) -> bool {
     faces
-        .work
+        .session_ops
         .session_views(&[])
         .map(|views| views.iter().any(|v| v.running))
         .unwrap_or(false)
@@ -874,22 +874,22 @@ mod tests {
         };
         let (code, _) = run(&["workspace", "list"]);
         assert_eq!(code, 0);
-        assert!(faces.work.workspaces().expect("列工作区").is_empty());
+        assert!(faces.session_ops.workspaces().expect("列工作区").is_empty());
 
         let (code, lines) = run(&["workspace", "create", "--name", "w-one"]);
         assert_eq!(code, 0, "{lines:?}");
-        let ws = faces.work.workspaces().expect("列工作区");
+        let ws = faces.session_ops.workspaces().expect("列工作区");
         assert_eq!(ws.len(), 1);
         assert_eq!(ws[0].name, "w-one");
 
         // 交互删除没确认（读到 EOF = 没点头）：只取消，不删。
         let (code, _) = run(&["workspace", "delete", "w-one"]);
         assert_eq!(code, 0);
-        assert_eq!(faces.work.workspaces().expect("列工作区").len(), 1);
+        assert_eq!(faces.session_ops.workspaces().expect("列工作区").len(), 1);
 
         let (code, lines) = run(&["workspace", "delete", "w-one", "--force"]);
         assert_eq!(code, 0, "{lines:?}");
-        assert!(faces.work.workspaces().expect("列工作区").is_empty());
+        assert!(faces.session_ops.workspaces().expect("列工作区").is_empty());
         drop(handle);
     }
 

@@ -23,6 +23,12 @@ use crate::units::business::runtime::api::{
 };
 use crate::units::business::sandbox::api::SandboxDecl;
 use crate::units::business::session_model::api::{HistoryView, RunState, SessionMeta};
+use crate::units::business::session_ops::api::SessionOps;
+use crate::units::business::session_ops::api::{
+    AgentSuggestion, EditGuest, FilesView, GuestBoot, PreparedActivation, PreparedEdit,
+    PreparedSession, RuntimeReport, SandboxChoices, SessionConfig, SessionEdit, SessionOpened,
+    SessionOpsService, SessionSpec, SessionTypeView, SessionView, WorkspaceView,
+};
 use crate::units::business::tools::api::{ToolExec, Tools, arg_fault_text};
 use crate::units::business::transcript::api::{DecisionQueue, SessionEvent};
 use crate::units::business::turn::turn::api::{Advance, CollabWork, Events, Output};
@@ -30,12 +36,6 @@ use crate::units::business::turn::turn::api::{SPEAKER, TurnOps};
 use crate::units::business::turn_state::api::{Answered, History};
 use crate::units::business::versions::api::MAX_ASSET_BYTES;
 use crate::units::business::vm::api::Vm;
-use crate::units::business::work::api::WorkOps;
-use crate::units::business::work::api::{
-    AgentSuggestion, EditGuest, FilesView, GuestBoot, PreparedActivation, PreparedEdit,
-    PreparedWork, RuntimeReport, SandboxChoices, SessionConfig, SessionEdit, SessionTypeView,
-    SessionView, Work, WorkOpened, WorkSpec, WorkspaceView,
-};
 use crate::units::business::workspace::api::Workspace;
 use crate::units::pure::registry_model::api::AgentView;
 use crate::units::pure::registry_model::api::ModelView;

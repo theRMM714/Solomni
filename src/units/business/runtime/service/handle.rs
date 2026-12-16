@@ -173,7 +173,7 @@ impl crate::units::business::turn::turn::api::TurnHost for Handle {
         if let Err(e) = self.call({
             let sid = sid.clone();
             move |core| {
-                core.work.anchor_session(&sid);
+                core.session_ops.anchor_session(&sid);
                 Ok(())
             }
         }) {

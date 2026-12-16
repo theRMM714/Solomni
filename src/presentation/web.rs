@@ -330,12 +330,12 @@ pub(crate) fn route(
         }
 
         // 配置视图（会话界面之外）：能改什么、现在是什么、缺什么，一次性如实给出。
-        "session.config" => match faces.work.config(&sid) {
+        "session.config" => match faces.session_ops.config(&sid) {
             Ok(config) => ok_json(json!({ "config": config })),
             Err(e) => complaint(400, e),
         },
         // 会话文件清单 + 真实根（前端 @ 菜单与长路径缩写）。
-        "session.files" => match faces.work.files(&sid) {
+        "session.files" => match faces.session_ops.files(&sid) {
             Ok(v) => ok_json(
                 json!({ "work": v.work, "agents": v.agents, "roots": v.roots, "usage": v.usage }),
             ),
@@ -435,7 +435,7 @@ pub(crate) fn route(
                 .map(|v| v == "1" || v.eq_ignore_ascii_case("true"));
             let (root, worktree) = match ws_id {
                 Some(id) => {
-                    let list = match faces.work.workspaces() {
+                    let list = match faces.session_ops.workspaces() {
                         Ok(list) => list,
                         Err(e) => return complaint(400, e),
                     };
@@ -446,7 +446,7 @@ pub(crate) fn route(
                 }
                 None => (None, worktree),
             };
-            match faces.work.sandbox_choices(root.as_deref(), worktree) {
+            match faces.session_ops.sandbox_choices(root.as_deref(), worktree) {
                 Ok(v) => ok_json(json!({ "tiers": v })),
                 Err(e) => complaint(400, e),
             }
@@ -565,7 +565,7 @@ pub(crate) fn route(
             if policy.trim().is_empty() {
                 return complaint(400, "要指定执行环境策略（?policy=<id>）");
             }
-            match faces.work.fix_plan(&policy, &[]) {
+            match faces.session_ops.fix_plan(&policy, &[]) {
                 Ok(steps) => ok_json(json!({ "steps": steps })),
                 Err(e) => complaint(400, e),
             }
@@ -593,7 +593,7 @@ pub(crate) fn route(
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
             // 缺什么、怎么补由策略自己说（Fixer）：这里只做两步确认与起作业。
-            match faces.work.fix_plan(&policy, &ids) {
+            match faces.session_ops.fix_plan(&policy, &ids) {
                 Ok(steps) => {
                     if steps.is_empty() {
                         // 都装好了：不起作业（起一个"没东西可装"的作业只会给一条无意义错误）。
@@ -609,7 +609,7 @@ pub(crate) fn route(
                         }))
                     } else {
                         let picked: Vec<String> = steps.iter().map(|s| s.id.clone()).collect();
-                        match faces.work.fix_start(&policy, picked.clone()) {
+                        match faces.session_ops.fix_start(&policy, picked.clone()) {
                             Ok(()) => ok_json(json!({ "ok": true, "deps": picked })),
                             Err(e) => complaint(400, e),
                         }
@@ -641,7 +641,7 @@ pub(crate) fn route(
                 Ok(k) => k,
                 Err(e) => return complaint(400, e),
             };
-            match faces.work.suggest_models(&task, &kind) {
+            match faces.session_ops.suggest_models(&task, &kind) {
                 Ok(agents) => ok_json(json!({ "ok": true, "agents": agents })),
                 Err(e) => complaint(400, e),
             }
@@ -669,7 +669,7 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
     let history = faces.history.list()?;
     // 会话快照带上"当前等用户裁决的那张卡"：它由核心的裁决队给（与推的 decision_card 同一份事实）。
     let sessions: Vec<serde_json::Value> = faces
-        .work
+        .session_ops
         .session_views(&history)?
         .into_iter()
         .map(|v| serde_json::to_value(&v).unwrap_or_else(|_| json!({})))
@@ -748,10 +748,10 @@ fn state_json(faces: &Faces, fence: &FenceInfo) -> Result<serde_json::Value, Str
                 .collect::<std::collections::BTreeMap<_, _>>(),
         },
         // 会话类型表（新建向导的选项）：名字与说明由后端给，前端不复制一份类型知识。
-        "session_types": faces.work.session_types()?,
+        "session_types": faces.session_ops.session_types()?,
         // 工作台选择（要不要版本控制）：缺省与每个策略的名字 / 说明都由策略自述，前端不复制一份。
         // 工作区清单：新建会话时"加入已有工作区"、侧栏分组与删除确认文案都读它（前端不自己拼）。
-        "workspaces": faces.work.workspaces()?,
+        "workspaces": faces.session_ops.workspaces()?,
         "sessions": sessions,
         "history": history,
     }))

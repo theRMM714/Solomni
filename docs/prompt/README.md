@@ -20,7 +20,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：`kernel`
-- 谁在用我：`agentloop`、`collab`、`conversation`、`runtime`、`tools`、`turn`、`turn_state`、`work`、`workspace`
+- 谁在用我：`agentloop`、`collab`、`conversation`、`runtime`、`tools`、`turn`、`turn_state`、`session_ops`、`workspace`
 
 ## 改动本单元时必须同步
 

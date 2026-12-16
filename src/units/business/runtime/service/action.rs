@@ -147,7 +147,7 @@ impl Handle {
                     .ok_or_else(|| "fork_session 需要 line（消息行 id）".to_string())?;
                 let (meta, _anchor) = self.call({
                     let sid = sid.clone();
-                    move |core| core.work.fork_source(&sid, line)
+                    move |core| core.session_ops.fork_source(&sid, line)
                 })?;
                 let name = args
                     .get("name")
@@ -180,7 +180,7 @@ impl Handle {
                 let events = self.call({
                     let new_sid = new_sid.clone();
                     let sid = sid.clone();
-                    move |core| core.work.finish_fork(&new_sid, &sid, line)
+                    move |core| core.session_ops.finish_fork(&new_sid, &sid, line)
                 })?;
                 self.bus.push_snapshot(&new_sid, events);
                 Ok(CommandResult::Done(
@@ -872,7 +872,7 @@ pub(crate) fn derived_session_name(spec: &d::NewSession) -> String {
 
 /// 目的：一次建会话的准备结果（两段之间的交接物）。
 pub(crate) struct PreparedSession {
-    work: crate::units::business::work::api::PreparedWork,
+    work: crate::units::business::session_ops::api::PreparedSession,
 }
 
 impl Core {
@@ -937,7 +937,7 @@ impl Core {
         let task = (!task.is_empty()).then(|| task.to_string());
         // 没给名单 = 交给核心按需求拟名单（只有有流程的会话能这么建，同上）。
         let delegate = agents.is_empty();
-        let work = WorkSpec {
+        let work = SessionSpec {
             name,
             kind,
             agents,

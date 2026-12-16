@@ -6,8 +6,8 @@
 #![allow(dead_code)]
 
 use super::builders::SilentRunner;
+use crate::units::business::session_ops::api::SessionSpec;
 use crate::units::business::transcript::api::SessionEvent;
-use crate::units::business::work::api::WorkSpec;
 use crate::units::pure::registry_model::api::AgentMeta;
 
 use crate::kernel::ports::ProcessRunner;

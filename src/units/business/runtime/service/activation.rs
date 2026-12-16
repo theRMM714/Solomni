@@ -1,7 +1,7 @@
 //! 目的：启用的长步骤编排：补编模块产物、拉 guest、把激活请求跑完。
 //! 管：ensure_built（调下层 builds 的用例）、run_guest_boot（起 guest 租约）、ensure_guest、activate_session。
 //! 不管：构建与 guest 的具体做法（在下层 builds / vm / work）；本文件只排先后、转错误与提示。
-//! 联动：work::api 的用例面提供四段式（构建请求 / 准备 / 提交），Handle::call 把状态改动交给核心线程。
+//! 联动：session_ops::api 的用例面提供四段式（构建请求 / 准备 / 提交），Handle::call 把状态改动交给核心线程。
 
 use super::*;
 
@@ -72,7 +72,7 @@ impl Handle {
     /// 目的：串行同一台 guest 的启动；离开作用域自动摘掉标记（即便启动失败/ panic）。
     pub(super) fn run_guest_boot(
         &self,
-        boot: crate::units::business::work::api::GuestBoot,
+        boot: crate::units::business::session_ops::api::GuestBoot,
     ) -> Result<(), String> {
         struct Slot<'a> {
             set: &'a std::sync::Mutex<std::collections::BTreeSet<String>>,
@@ -125,14 +125,14 @@ impl Handle {
         self.ensure_built(&ids, &sandbox)?;
         let prepared = self.call(move |core| core.prepare_activation(&sid))?;
         let prepared = match prepared {
-            crate::units::business::work::api::PreparedActivation::Ready(ready) => {
-                let crate::units::business::work::api::ReadyActivation { sid, boot, lease } =
+            crate::units::business::session_ops::api::PreparedActivation::Ready(ready) => {
+                let crate::units::business::session_ops::api::ReadyActivation { sid, boot, lease } =
                     *ready;
                 if let Some(boot) = boot {
                     self.run_guest_boot(boot)?;
                 }
-                crate::units::business::work::api::PreparedActivation::Ready(Box::new(
-                    crate::units::business::work::api::ReadyActivation {
+                crate::units::business::session_ops::api::PreparedActivation::Ready(Box::new(
+                    crate::units::business::session_ops::api::ReadyActivation {
                         sid,
                         boot: None,
                         lease,

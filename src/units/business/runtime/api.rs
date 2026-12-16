@@ -1,7 +1,7 @@
 //! 目的：运行时（`usecase`）的入站契约：呈现层与核心之间的唯一通道（见 docs/presentation/contracts.md）。
 //! 管：`RuntimeOps`（启用 / 改需求 / 回档 / 停止）、动作词汇与 `CommandOps`、`LogOps`，以及呈现层要用的内核词汇（`i18n` / `Note` / `Severity`）。
 //!   别处单元的形状一律不在这里转出：呈现层直接 import 定义它的那个 `api`。
-//! 不管：建工作与视图（`work::api::WorkOps`）、回合推进（`turn::api::TurnOps`）、HTTP / JSON / 路由（呈现层的传输事）。
+//! 不管：建工作与视图（`session_ops::api::SessionOps`）、回合推进（`turn::api::TurnOps`）、HTTP / JSON / 路由（呈现层的传输事）。
 //! 联动：命令经 `Handle` 在核心自己的线程上执行；`entry/faces.rs` 把每个窄契约交给呈现层。
 
 /// 目的：核心手柄（`service::handle::Handle`）：呈现层只经 `entry/faces.rs` 的 `Faces` 拆面用它发命令。
@@ -13,8 +13,8 @@ pub use crate::kernel::api::note::Severity;
 /// 目的：文案目录与语言协商：呈现层按设置里的语言取词表，按稳定码取文本（不在界面复制词表）。
 #[allow(unused_imports)] // 契约面：呈现层按需取文案目录
 pub use crate::units::business::i18n::api;
+use crate::units::business::session_ops::api::SessionView;
 use crate::units::business::turn::turn::api::{Advance, Output};
-use crate::units::business::work::api::SessionView;
 
 /// 目的：运行时自己的用例：启用、改需求、中断、停止——它们要同时碰会话中心、历史生命周期与宿主的作业表，
 ///   只有 runtime 拿得到，所以归这里；身体只有编排，不含任何下层用例的实现。

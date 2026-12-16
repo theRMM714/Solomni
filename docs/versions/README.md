@@ -31,7 +31,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：`workspace`、`workbench`（`VersionRef` / 策略形状）；crate 依赖 `solomni-work`。
-- 谁在用我：`work`、`runtime`、`tools`、`agentloop`、~main~（策略表装配）。
+- 谁在用我：`session_ops`、`runtime`、`tools`、`agentloop`、~main~（策略表装配）。
 - **不向外暴露版本库存储类型**：`api` 不再导出 `WorkStore` / `FsWorkStore` / `Commit` 等实现形状。
 
 ## 改动本单元时必须同步

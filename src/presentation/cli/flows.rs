@@ -581,7 +581,7 @@ fn sandbox_choice(
         return Ok(Some(id.clone()));
     }
     let choices = faces
-        .work
+        .session_ops
         .sandbox_choices(opts.workspace.as_deref(), Some(worktree))?;
     let ids = choices
         .policies
@@ -713,7 +713,7 @@ fn prepare_session(faces: &Faces, opts: &shell::Opts) -> Result<Option<Draft>, S
     // 先查启动目录是否已登记为工作区；未登记先问一次信任，才允许以它为外部根建工作区。
     // 答否 / 非交互：回退产品内默认工作区（不建记录、不绑定外部目录）。
     let mut root = opts.workspace.clone();
-    let mut existing = faces.work.workspace_at(root.as_deref())?;
+    let mut existing = faces.session_ops.workspace_at(root.as_deref())?;
     if existing.is_none()
         && let Some(dir) = root.as_deref()
     {
@@ -721,7 +721,7 @@ fn prepare_session(faces: &Faces, opts: &shell::Opts) -> Result<Option<Draft>, S
             Some(true) => {}
             Some(false) => {
                 root = None;
-                existing = faces.work.workspace_at(None)?;
+                existing = faces.session_ops.workspace_at(None)?;
             }
             None => return Ok(None),
         }

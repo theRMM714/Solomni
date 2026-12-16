@@ -207,7 +207,7 @@ pub(crate) fn agents_of(modules: &[&str]) -> Vec<AgentMeta> {
 }
 
 /// 目的：测试用工作规格（模型留空 = 走核心默认 m）。单 agent 形态：1 个 agent（模块数不限；单模块时以模块名给 agent 起名，便于断言说话人）；协作形态：每模块一个 agent（成员 id = agent 名 = 模块名）。
-pub(crate) fn work(name: &str, kind: &str, modules: &[&str]) -> WorkSpec {
+pub(crate) fn work(name: &str, kind: &str, modules: &[&str]) -> SessionSpec {
     let agents = if kind == MEETING {
         agents_of(modules)
     } else {
@@ -226,7 +226,7 @@ pub(crate) fn work(name: &str, kind: &str, modules: &[&str]) -> WorkSpec {
             abilities: None,
         }]
     };
-    WorkSpec {
+    SessionSpec {
         context_docs: None,
         freshness: None,
         worktree: true,
@@ -330,7 +330,7 @@ pub(crate) fn installed_dep(
 
 /// 目的：只跑执行流程的工作规格（执行席只要 1 个 agent，含需求）。
 /// 约束：形状来自测试类型表里追加的 `execute`（见 `test_decls`）；产品表里没有只跑执行流程的类型。
-pub(crate) fn execute_work(name: &str, modules: &[&str], task: &str) -> WorkSpec {
+pub(crate) fn execute_work(name: &str, modules: &[&str], task: &str) -> SessionSpec {
     // 每个模块一个 agent：执行流程按负责人派节点，名字要能与脚本对上。
     let mut w = work(name, "execute", modules);
     w.agents = agents_of(modules);
@@ -339,7 +339,7 @@ pub(crate) fn execute_work(name: &str, modules: &[&str], task: &str) -> WorkSpec
 }
 
 /// 目的：协作工作规格（含需求）。
-pub(crate) fn collab_work(name: &str, modules: &[&str], delegate: bool, task: &str) -> WorkSpec {
+pub(crate) fn collab_work(name: &str, modules: &[&str], delegate: bool, task: &str) -> SessionSpec {
     let mut w = work(name, MEETING, modules);
     w.delegate = delegate;
     w.task = Some(task.to_string());

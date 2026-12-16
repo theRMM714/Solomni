@@ -20,7 +20,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：`kernel`（只取介质名 `layout::vm`）
-- 谁在用我：`builds`、`exec_model`、`provision`、`sandbox`、`storage`、`vm`、`work`，以及 `entry` / `main`（组合根装引擎时为可写层取目录）
+- 谁在用我：`builds`、`exec_model`、`provision`、`sandbox`、`storage`、`vm`、`session_ops`，以及 `entry` / `main`（组合根装引擎时为可写层取目录）
 
 ## 一、布局
 

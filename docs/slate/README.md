@@ -17,7 +17,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 - 所属单元：`conversation`（`usecase`）；本页的子业务同单元的 `session` 子业务直接调用，不经 `api`。
 - 本子业务经 `::api` 用到：`agentloop`、`catalog`（`modules` / `registry`）、`llm`、`prompt`、`registry_model`、`tools`、`transcript`
-- 谁在用本子业务：`collab`、`work`
+- 谁在用本子业务：`collab`、`session_ops`
 
 ## 改动本单元时必须同步
 

@@ -41,7 +41,7 @@
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
-- 经 `::api` 用到：`runtime`、`work`、`turn`（`Faces` 字段里带 `provision` / `storage` 面）
+- 经 `::api` 用到：`runtime`、`session_ops`、`turn`（`Faces` 字段里带 `provision` / `storage` 面）
 - 谁在用我：（无）
 
 ## 一、前端分层

@@ -27,7 +27,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：`catalog`、`kernel`、`llm`、`prompt`、`tool_names`、`workspace`
-- 谁在用我：`agentloop`、`collab`、`conversation`、`entry`、`lifecycle`、`presentation`、`proxy`、`runtime`、`transcript`、`turn`、`turn_state`、`work`
+- 谁在用我：`agentloop`、`collab`、`conversation`、`entry`、`lifecycle`、`presentation`、`proxy`、`runtime`、`transcript`、`turn`、`turn_state`、`session_ops`
 
 ## 改动本单元时必须同步
 

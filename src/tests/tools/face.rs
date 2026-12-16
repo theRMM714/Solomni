@@ -650,7 +650,7 @@ pub(crate) fn changing_the_declared_mode_takes_effect_on_the_next_generation() {
         .model_upsert(model_draft("m", "M", "api-m", "p", "", 0))
         .expect("登记模型");
     let sid = core
-        .create_work(WorkSpec {
+        .create_work(SessionSpec {
             context_docs: None,
             freshness: None,
             worktree: true,

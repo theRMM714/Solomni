@@ -9,7 +9,7 @@ use crate::units::business::conversation::session::api::{
     config_owner_of, flat_modules, guest_scope, subtree_of, tree_meta, tree_meta_with, work_root,
 };
 
-impl Work {
+impl SessionOpsService {
     /// 目的：配置视图：把「能改什么、现在是什么、缺什么」如实给出（每次读取都重扫模块清单与包库）。
     pub fn session_config(
         &self,
@@ -335,7 +335,7 @@ impl Work {
             let tree = tree_meta_with(self.history.as_ref(), &scope_meta, &extras)?;
             let plan = self.plan_for_meta_with(host, &tree, &roster)?;
             self.log.info(
-                "work::edit_session",
+                "session_ops::edit_session",
                 &format!(
                     "sid={}；{}",
                     sid,
@@ -493,7 +493,7 @@ impl Work {
     pub(crate) fn release_fences(&self, lease: &str) {
         if let Err(e) = self.tools.release_by_lease(lease) {
             self.log.warn(
-                "work::release_fences",
+                "session_ops::release_fences",
                 &format!("按会话撤销围栏授权未完成（{}）：{}", lease, e),
             );
         }
@@ -527,8 +527,10 @@ impl Work {
         });
         let content = crate::units::business::transcript::api::Content::of_events(&[ev]);
         if let Err(e) = self.history.append(sid, &content) {
-            self.log
-                .warn("work::record_config", &format!("配置记录落盘失败：{}", e));
+            self.log.warn(
+                "session_ops::record_config",
+                &format!("配置记录落盘失败：{}", e),
+            );
         }
     }
 }
