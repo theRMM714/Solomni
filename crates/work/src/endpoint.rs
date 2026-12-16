@@ -332,19 +332,26 @@ fn write_config(sandbox: &Path, config: &EndpointConfig) -> Result<(), String> {
 /// 目的：把宿主 CLI 与 guest 客户端放进沙箱 `.work/bin`；这是宿主唯二向沙箱写可执行文件的地方。
 /// 约束：目标目录必须是沙箱内普通目录；临时文件用 create_new 建，避开预先埋下的符号链接。
 pub fn install_clients(sandbox: &Path, host: &Path, guest: Option<&Path>) -> Result<(), String> {
+    install_shims(sandbox)?;
+    let bin = sandbox.join(".work").join("bin");
+    let host_name = format!("solomni-bin{}", std::env::consts::EXE_SUFFIX);
+    copy_client_file(sandbox, host, &bin.join(host_name))?;
+    if let Some(guest) = guest {
+        // guest 侧由 helper 搬到 guest 本地执行位；共享目录带不过去，这里只保证字节就位。
+        copy_client_file(sandbox, guest, &bin.join("solomni-linux"))?;
+    }
+    Ok(())
+}
+
+/// 目的：先落端点目录与等待入口（毫秒级）；真实客户端可交给后台线程慢慢复制。
+pub fn install_shims(sandbox: &Path) -> Result<(), String> {
     let work = sandbox.join(".work");
     ensure_real_dir(&work)?;
     let bin = work.join("bin");
     solomni_kernel::kernel::api::fs::within(sandbox, &bin)
         .map_err(|e| format!("沙箱 bin 目录越界：{e}"))?;
     ensure_real_dir(&bin)?;
-    let host_name = format!("solomni-bin{}", std::env::consts::EXE_SUFFIX);
     write_shims(sandbox, &bin, std::env::consts::EXE_SUFFIX)?;
-    copy_client_file(sandbox, host, &bin.join(host_name))?;
-    if let Some(guest) = guest {
-        // guest 侧由 helper 搬到 guest 本地执行位；共享目录带不过去，这里只保证字节就位。
-        copy_client_file(sandbox, guest, &bin.join("solomni-linux"))?;
-    }
     Ok(())
 }
 

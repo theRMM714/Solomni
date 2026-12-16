@@ -35,6 +35,9 @@ fn collect_usage(root: &Path, files: &mut usize, bytes: &mut u64) {
     };
     for e in entries.flatten() {
         let p = e.path();
+        if e.file_name() == std::ffi::OsStr::new(".work") {
+            continue;
+        }
         if is_link(&p) {
             *files += 1;
             *bytes += std::fs::symlink_metadata(&p).map(|m| m.len()).unwrap_or(0);
@@ -239,6 +242,8 @@ impl WorkspaceStore for FsWorkspace {
                 .map_err(|e| format!("初始化会话 work 失败：{e}"))?;
             work.set_upstream(&home, Some(&upstream))
                 .map_err(|e| format!("设置会话 work 上游失败：{e}"))?;
+            solomni_work::endpoint::install_shims(&sandbox)
+                .map_err(|e| format!("安装会话 work 端点入口失败：{e}"))?;
         }
         Ok(())
     }

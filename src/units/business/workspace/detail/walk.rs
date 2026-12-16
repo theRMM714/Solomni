@@ -29,6 +29,10 @@ pub(super) fn collect(
         .collect();
     items.sort_by(|a, b| a.0.cmp(&b.0));
     for (name, path, is_dir) in items {
+        // `.work` 是 work 实例 / 受控端点的私有目录，永远不算工作区内容（与 work 的 ignore 种子同口径）。
+        if name == ".work" {
+            continue;
+        }
         if out.len() >= limit {
             return;
         }

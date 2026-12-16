@@ -6,7 +6,7 @@
 use crate::kernel::ports::Log;
 use crate::units::business::runtime::api::Handle;
 use crate::units::pure::layout::api as layout;
-use solomni_work::endpoint::{EndpointHandler, EndpointServer, serve_sandbox};
+use solomni_work::endpoint::{EndpointHandler, EndpointServer, install_shims, serve_sandbox};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-const SCAN_INTERVAL: Duration = Duration::from_millis(100);
+const SCAN_INTERVAL: Duration = Duration::from_millis(20);
 
 /// 目的：启动后台扫描线程（进程退出即随之结束；产品运行期间持续发现新会话树）。
 pub(crate) fn start(root: PathBuf, handle: Handle, log: Arc<dyn Log + Send + Sync>) {
@@ -56,12 +56,28 @@ fn scan(root: PathBuf, workspaces: PathBuf, handle: Handle, log: Arc<dyn Log + S
                 Ok(server) => {
                     servers.insert(sandbox.clone(), server);
                     failed.remove(&sandbox);
-                    if let Err(e) = install_client(&sandbox, &root) {
+                    if let Err(e) = install_shims(&sandbox) {
                         log.warn(
                             "entry::work_endpoint",
-                            &format!("把会话 CLI 放进沙箱失败（{}）：{e}", sandbox.display()),
+                            &format!("放会话 CLI 入口失败（{}）：{e}", sandbox.display()),
                         );
                     }
+                    let sandbox_bg = sandbox.clone();
+                    let root_bg = root.clone();
+                    let log_bg = Arc::clone(&log);
+                    let _ = thread::Builder::new()
+                        .name(format!("work-client-{}", sandbox.display()))
+                        .spawn(move || {
+                            if let Err(e) = install_client(&sandbox_bg, &root_bg) {
+                                log_bg.warn(
+                                    "entry::work_endpoint",
+                                    &format!(
+                                        "把会话 CLI 放进沙箱失败（{}）：{e}",
+                                        sandbox_bg.display()
+                                    ),
+                                );
+                            }
+                        });
                 }
                 Err(e) => {
                     if failed.insert(sandbox.clone()) {
