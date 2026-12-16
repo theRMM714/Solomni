@@ -143,7 +143,7 @@ fn real_dir(path: &Path) -> bool {
 fn install_client(sandbox: &Path, root: &Path) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| format!("取产品可执行文件失败：{e}"))?;
     let guest = guest_client_path(root);
-    solomni_work::endpoint::install_clients(sandbox, &exe, guest.as_deref())
+    solomni_work::endpoint::install_client_binaries(sandbox, &exe, guest.as_deref())
 }
 
 /// 目的：找到虚拟机 guest 的 Linux CLI——优先显式环境变量，其次产品根约定目录与交叉构建产物。

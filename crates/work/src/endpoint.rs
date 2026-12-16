@@ -90,7 +90,17 @@ fn ensure_real_dir(path: &Path) -> Result<(), String> {
         Ok(m) if m.is_dir() && !m.file_type().is_symlink() => Ok(()),
         Ok(_) => Err(format!("端点路径不是普通目录：{}", path.display())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            fs::create_dir(path).map_err(|e| format!("建端点目录失败（{}）：{e}", path.display()))
+            match fs::create_dir(path) {
+                Ok(()) => Ok(()),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    // 并发的铺树 / 扫描可能同时看到目录不存在；谁先建成都算成，但必须真是普通目录。
+                    match fs::symlink_metadata(path) {
+                        Ok(m) if m.is_dir() && !m.file_type().is_symlink() => Ok(()),
+                        _ => Err(format!("端点路径不是普通目录：{}", path.display())),
+                    }
+                }
+                Err(e) => Err(format!("建端点目录失败（{}）：{e}", path.display())),
+            }
         }
         Err(e) => Err(format!("读端点目录失败（{}）：{e}", path.display())),
     }
@@ -333,6 +343,15 @@ fn write_config(sandbox: &Path, config: &EndpointConfig) -> Result<(), String> {
 /// 约束：目标目录必须是沙箱内普通目录；临时文件用 create_new 建，避开预先埋下的符号链接。
 pub fn install_clients(sandbox: &Path, host: &Path, guest: Option<&Path>) -> Result<(), String> {
     install_shims(sandbox)?;
+    install_client_binaries(sandbox, host, guest)
+}
+
+/// 目的：只复制真实客户端（调用方已放好等待入口）；扫描线程与铺树各自先后调用，不互相等待。
+pub fn install_client_binaries(
+    sandbox: &Path,
+    host: &Path,
+    guest: Option<&Path>,
+) -> Result<(), String> {
     let bin = sandbox.join(".work").join("bin");
     let host_name = format!("solomni-bin{}", std::env::consts::EXE_SUFFIX);
     copy_client_file(sandbox, host, &bin.join(host_name))?;
@@ -383,10 +402,12 @@ fn write_shim_file(sandbox: &Path, path: &Path, bytes: &[u8]) -> Result<(), Stri
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("solomni");
+    static SEQ: AtomicU64 = AtomicU64::new(0);
     let tmp = path.with_file_name(format!(
-        ".{file_name}.{}.{}.tmp",
+        ".{file_name}.{}.{}.{}.tmp",
         std::process::id(),
-        crate::util::nanos()
+        crate::util::nanos(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
     ));
     solomni_kernel::kernel::api::fs::within(sandbox, &tmp)
         .map_err(|e| format!("沙箱入口临时文件越界：{e}"))?;
@@ -394,9 +415,16 @@ fn write_shim_file(sandbox: &Path, path: &Path, bytes: &[u8]) -> Result<(), Stri
     solomni_kernel::kernel::api::fs::make_executable_checked(&tmp)
         .map_err(|e| format!("设置入口执行位失败：{e}"))?;
     if fs::rename(&tmp, path).is_err() {
+        if fs::read(path).ok().as_deref() == Some(bytes) {
+            let _ = fs::remove_file(&tmp);
+            return Ok(());
+        }
         let _ = fs::remove_file(path);
         if fs::rename(&tmp, path).is_err() {
             let _ = fs::remove_file(&tmp);
+            if fs::read(path).ok().as_deref() == Some(bytes) {
+                return Ok(());
+            }
             return Err(format!("落沙箱入口 {} 失败", path.display()));
         }
     }
