@@ -338,11 +338,60 @@ pub fn install_clients(sandbox: &Path, host: &Path, guest: Option<&Path>) -> Res
     solomni_kernel::kernel::api::fs::within(sandbox, &bin)
         .map_err(|e| format!("沙箱 bin 目录越界：{e}"))?;
     ensure_real_dir(&bin)?;
-    let host_name = format!("solomni{}", std::env::consts::EXE_SUFFIX);
+    let host_name = format!("solomni-bin{}", std::env::consts::EXE_SUFFIX);
+    write_shims(sandbox, &bin, std::env::consts::EXE_SUFFIX)?;
     copy_client_file(sandbox, host, &bin.join(host_name))?;
     if let Some(guest) = guest {
         // guest 侧由 helper 搬到 guest 本地执行位；共享目录带不过去，这里只保证字节就位。
         copy_client_file(sandbox, guest, &bin.join("solomni-linux"))?;
+    }
+    Ok(())
+}
+
+/// 目的：先放一个等真实客户端落盘的短入口（Unix 脚本 / Windows 批处理），避免大二进制复制期间命令不可达。
+fn write_shims(sandbox: &Path, bin: &Path, suffix: &str) -> Result<(), String> {
+    let bin_name = format!("solomni-bin{suffix}");
+    if suffix.is_empty() {
+        let body = format!(
+            "#!/bin/sh\nd=${{0%/*}}\n[ \"$d\" = \"$0\" ] && d=.\ni=0\nwhile [ ! -x \"$d/{bin_name}\" ]; do\n  i=$((i + 1))\n  [ \"$i\" -ge 300 ] && exit 1\n  sleep 0.05\ndone\nexec \"$d/{bin_name}\" \"$@\"\n"
+        );
+        write_shim_file(sandbox, &bin.join("solomni"), body.as_bytes())
+    } else {
+        let body = format!(
+            "@echo off\r\nsetlocal\r\nset \"D=%~dp0\"\r\nset \"N=0\"\r\n:wait\r\nif exist \"%D%{bin_name}\" goto run\r\nset /a N+=1\r\nif %N% GEQ 300 exit /b 1\r\nping -n 1 -w 50 0.0.0.0 >nul 2>nul\r\ngoto wait\r\n:run\r\n\"%D%{bin_name}\" %*\r\n"
+        );
+        write_shim_file(sandbox, &bin.join("solomni.cmd"), body.as_bytes())
+    }
+}
+
+fn write_shim_file(sandbox: &Path, path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && meta.is_file()
+        && meta.len() == bytes.len() as u64
+        && fs::read(path).ok().as_deref() == Some(bytes)
+    {
+        return Ok(());
+    }
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("solomni");
+    let tmp = path.with_file_name(format!(
+        ".{file_name}.{}.{}.tmp",
+        std::process::id(),
+        crate::util::nanos()
+    ));
+    solomni_kernel::kernel::api::fs::within(sandbox, &tmp)
+        .map_err(|e| format!("沙箱入口临时文件越界：{e}"))?;
+    write_create_new(&tmp, bytes)?;
+    solomni_kernel::kernel::api::fs::make_executable_checked(&tmp)
+        .map_err(|e| format!("设置入口执行位失败：{e}"))?;
+    if fs::rename(&tmp, path).is_err() {
+        let _ = fs::remove_file(path);
+        if fs::rename(&tmp, path).is_err() {
+            let _ = fs::remove_file(&tmp);
+            return Err(format!("落沙箱入口 {} 失败", path.display()));
+        }
     }
     Ok(())
 }
@@ -595,6 +644,34 @@ mod tests {
         );
         drop(server);
         let _ = fs::remove_dir_all(&sandbox);
+    }
+
+    #[test]
+    fn install_clients_places_waiting_shim_and_host_binary() {
+        let sandbox = scratch("clients");
+        let src = scratch("client-src").join("stub");
+        fs::write(&src, b"stub").unwrap();
+        install_clients(&sandbox, &src, None).unwrap();
+        let bin = sandbox.join(".work").join("bin");
+        let shim = if std::env::consts::EXE_SUFFIX.is_empty() {
+            bin.join("solomni")
+        } else {
+            bin.join("solomni.cmd")
+        };
+        assert!(
+            shim.is_file(),
+            "入口应在真实客户端之前落位：{}",
+            shim.display()
+        );
+        let body = fs::read_to_string(&shim).unwrap();
+        assert!(body.contains("solomni-bin"), "入口应等待真实客户端：{body}");
+        assert!(
+            bin.join(format!("solomni-bin{}", std::env::consts::EXE_SUFFIX))
+                .is_file(),
+            "真实客户端应已复制"
+        );
+        let _ = fs::remove_dir_all(&sandbox);
+        let _ = fs::remove_dir_all(src.parent().unwrap());
     }
 
     #[test]
