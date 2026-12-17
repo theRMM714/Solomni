@@ -102,10 +102,11 @@ impl kernel::ports::Log for TerminalLog {
 }
 
 fn main() {
-    // 独立命令先于一切产品启动：`solomni work ...` 不解析产品根、不读设置、不装配核心。
+    // 独立入口先于一切产品启动：`solomni work ...` 不解析产品根、不读设置、不装配核心。
+    // 分派表只有一份（`solomni_cli::StandaloneBook`），这里不再写任何入口名。
     let raw_args: Vec<String> = std::env::args().collect();
-    if raw_args.get(1).map(String::as_str) == Some("work") {
-        std::process::exit(solomni_work::cli::run(&raw_args[2..]));
+    if let Some(code) = presentation::cli::standalone::dispatch(&raw_args[1..]) {
+        std::process::exit(code);
     }
     // 内核只产生结构化说明：启动时把源语言渲染器装进去，诊断与回执才有可读文案。
     units::business::i18n::api::install_kernel_renderer();
@@ -124,6 +125,16 @@ fn main() {
     };
     if let Some(code) = early_exit(&flags) {
         std::process::exit(code);
+    }
+    // 独立入口只认第一个词：前置全局旗语不能悄悄退化成帮助（`--json work status` 必须明确报用法）。
+    if let Some(word) = flags.positionals.first()
+        && presentation::cli::standalone::find(word).is_some()
+    {
+        eprintln!(
+            "[用法] 独立入口 {} 要写在最前面：solomni {} ...（全局旗语放在它后面）",
+            word, word
+        );
+        std::process::exit(2);
     }
     // 资源分组写法：solomni <资源> <动作>（含 system 维护命令与只给帮助的资源前缀）。
     if flags.command.is_none() && !flags.positionals.is_empty() {

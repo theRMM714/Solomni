@@ -94,7 +94,7 @@ pub(crate) fn menu_text() -> String {
 
 /// 目的：这个词是不是已知的一级资源或命令首词。
 pub(crate) fn is_known_top(word: &str) -> bool {
-    word == "work"
+    super::standalone::find(word).is_some()
         || book()
             .resources()
             .keys()
@@ -127,7 +127,9 @@ pub(crate) fn help_root(all: bool) -> String {
         }
         out.push_str(&format!("  {:<10} {}\n", name, desc));
     }
-    out.push_str("  work       独立版本控制：work 一级资源（不启动产品）\n");
+    for entry in super::standalone::book().entries() {
+        out.push_str(&format!("  {:<10} {}\n", entry.word, entry.brief));
+    }
     let mut local: Vec<&Op> = ops()
         .ops()
         .iter()
@@ -255,8 +257,8 @@ pub(crate) fn help_for_words(raw: &[&str], all: bool) -> Result<String, String> 
     if words.is_empty() {
         return Ok(help_root(all));
     }
-    if words[0] == "work" {
-        return Ok(solomni_work::cli::help_text());
+    if let Some(entry) = super::standalone::find(words[0]) {
+        return Ok(entry.help_text(&words[1..]));
     }
     if let Some((op, n)) = resolve(&words) {
         let has_children = ops().ops().iter().any(|o| {

@@ -2128,6 +2128,7 @@ dependencies = [
  "ruzstd",
  "serde",
  "serde_json",
+ "solomni-cli",
  "solomni-kernel",
  "solomni-work",
  "tar",
@@ -2141,6 +2142,10 @@ dependencies = [
  "zeroize",
  "zip",
 ]
+
+[[package]]
+name = "solomni-cli"
+version = "0.1.0"
 
 [[package]]
 name = "solomni-kernel"

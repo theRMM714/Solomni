@@ -380,6 +380,7 @@ mod commands;
 mod flows;
 mod gate;
 pub(crate) mod shell;
+pub(crate) mod standalone;
 mod term;
 mod theme;
 mod tooling;

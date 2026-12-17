@@ -7,7 +7,7 @@
 //!   文本永远只是 JSON 的投影：CLI/TUI 写的是同一份 schema 的位置参数与旗语，GUI 与模型直接传 JSON，
 //!   两条路进的是同一份 `check`。
 
-use super::commands::{CommandBook, Entry, Phase, Runtime};
+use super::commands::{CommandBook, Phase, Runtime};
 use super::schema::{ArgFault, ToolSchema};
 use crate::units::pure::registry_model::api::{Param, ParamType};
 use serde::Deserialize;
@@ -61,23 +61,10 @@ pub struct Op {
     pub visibility: String,
     /// 目的：要不要常驻运行时：`none` 的命令在装配核心后立即分派退出，不占视图盘、不起后台任务与常驻服务。
     pub runtime: Runtime,
-    /// 目的：这条 CLI 命令是否要先启动产品；非 CLI 动作可为 None。
-    pub entry: Option<Entry>,
     /// 目的：参数契约——模型侧说明、JSON Schema、文本解析与校验都读它。
     pub schema: ToolSchema,
     /// 目的：`--json` 时的机器回执字段（给手册用；回执本身由呈现层排版）。
     pub json: Option<String>,
-}
-
-impl Op {
-    /// 目的：CLI 入口类别的名字（"product" / "standalone"）；非 CLI 命令为空。
-    #[allow(dead_code)]
-    pub fn entry_name(&self) -> Option<&'static str> {
-        self.entry.map(|e| match e {
-            Entry::Product => "product",
-            Entry::Standalone => "standalone",
-        })
-    }
 }
 
 /// 目的：整本书：命令与动作**同一种形状**，按声明顺序排。
@@ -110,7 +97,6 @@ impl OpBook {
                 tool: c.tool,
                 visibility: c.visibility.clone(),
                 runtime: c.runtime,
-                entry: c.entry,
                 schema: ToolSchema {
                     desc: c.brief.clone(),
                     params: c.params.clone(),
@@ -188,20 +174,6 @@ impl OpBook {
                     "{} 是启动相命令，不能声明 runtime: services（装配核心之前没有常驻运行时）",
                     op.id
                 ));
-            }
-            if !op.cli.is_empty() && op.entry.is_none() {
-                out.push(format!(
-                    "CLI 命令 {} 必须声明 entry（standalone / product）",
-                    op.id
-                ));
-            }
-            if op.entry == Some(super::commands::Entry::Standalone) {
-                if op.phase == Phase::Boot {
-                    out.push(format!("独立命令 {} 不能声明启动相", op.id));
-                }
-                if op.runtime == Runtime::Services {
-                    out.push(format!("独立命令 {} 不能声明 runtime: services", op.id));
-                }
             }
             out.extend(schema_problems(&op.id, op.schema.params.as_ref()));
         }
