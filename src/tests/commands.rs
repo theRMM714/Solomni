@@ -299,6 +299,25 @@ fn dispatch_words_and_argv_flags_are_declared() {
     }
 }
 
+/// 目的：Handle 的 execute 用 ToolBook（tool: true）校验动作 id。上传协议五步动作必须在可执行条目里，
+///   否则会先于 execute_action 报「未知动作」；visibility: internal 仍让它们不进人的命令面。
+#[test]
+fn upload_protocol_actions_are_in_the_execution_toolbook() {
+    let toolbook = book().toolbook();
+    for id in [
+        "upload_begin",
+        "upload_chunk",
+        "upload_status",
+        "upload_finish",
+        "upload_abort",
+    ] {
+        assert!(
+            toolbook.contains_key(id),
+            "上传动作 {id} 要在工具总表的可执行条目里（tool: true）"
+        );
+    }
+}
+
 /// 对齐：表里的转录相命令 CLI 认得，且补全与建议只从表里出。
 #[test]
 fn core_commands_match_cli_dispatch() {
