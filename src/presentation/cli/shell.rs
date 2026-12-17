@@ -187,6 +187,32 @@ pub(crate) fn run_words(
         outln!("{}", catalog::version_text());
         return Outcome::Done(0);
     }
+    // `help` 与 CLI 共享 standalone 词表：无 topic 的静态目录不借产品；带 topic 时仍可借 Faces 找模块/工具门。
+    if cut.rest.first() == Some(&"help") {
+        if help {
+            out!("{}", super::standalone::help_detail_text());
+            return Outcome::Done(0);
+        }
+        if version {
+            outln!(
+                "[提示] 版本只有两层：solomni --version（产品）与 <模块> --version（模块）；help 没有自己的版本"
+            );
+            return Outcome::Done(2);
+        }
+        let tail: Vec<String> = cut.rest[1..].iter().map(|w| (*w).to_string()).collect();
+        let parsed = match super::standalone::help_words(&tail) {
+            Ok(parsed) => parsed,
+            Err(msg) => {
+                outln!("[用法] {}", msg);
+                return Outcome::Done(2);
+            }
+        };
+        if parsed.topic.is_empty() {
+            out!("{}", catalog::help_text(parsed.all));
+            return Outcome::Done(0);
+        }
+        return help_topic(faces, &parsed.topic.join(" "));
+    }
     let Some(head) = cut.rest.first().copied() else {
         if help {
             out!("{}", catalog::help_text(false));

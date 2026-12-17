@@ -191,6 +191,19 @@ fn tui_version_is_a_local_action_and_version_leaves_the_table() {
     assert!(help.contains("版本与构建档位"), "{help}");
 }
 
+/// help 同样离开命令表，但 TUI 的本地 /help 仍不借产品运行时，且菜单仍认识它。
+#[test]
+fn tui_help_is_a_local_action_and_keeps_menu_completion() {
+    assert!(catalog::resolve(&["help"]).is_none());
+    assert!(!crate::presentation::cli::shell::needs_runtime(
+        &["help"],
+        false,
+        false,
+    ));
+    assert!(catalog::menu("/he").iter().any(|row| row.name == "/help"));
+    assert!(catalog::complete("/he").iter().any(|word| word == "/help"));
+}
+
 /// 相位与执行者自洽：启动相只可能是系统单元，转录相不许挂系统单元。
 #[test]
 fn phase_and_executor_agree() {

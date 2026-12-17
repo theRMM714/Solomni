@@ -23,6 +23,16 @@ fn op(id: &str) -> Op {
         .unwrap_or_else(|| panic!("没有 {id}"))
 }
 
+/// 目的：解析器夹具——`help` 已迁入独立入口，旧声明的布尔/rest 形状仍在用例里验证解析器。
+fn help_book() -> OpBook {
+    let yaml = "commands:\n- name: help\n  group: help\n  phase: core\n  executor: ui\n  aliases:\n  - /help\n  - '?'\n  brief: 命令手册与旗语规范\n  params:\n    topic:\n      type: string\n      rest: true\n      desc: 要看的那条命令 / 模块 / 工具\n    all:\n      type: boolean\n      desc: 连内部协议旗语一起列出\n  cli:\n  - help\n  tool: false\n  visibility: local\n";
+    let book = CommandBook::from_yaml(yaml).expect("help 解析器夹具可解析");
+    OpBook::from_commands(&book)
+}
+
+fn help_op() -> Op {
+    help_book().find("help").expect("夹具里有 help").clone()
+}
 fn parsed(id: &str, words: &[&str]) -> serde_json::Value {
     parse_op(&op(id), words).unwrap_or_else(|e| panic!("{id} {words:?} 解析失败：{e:?}"))
 }
@@ -39,14 +49,15 @@ fn every_command_projects_into_one_book() {
         assert_eq!(ops.find(&cmd.name).map(|o| o.phase), Some(cmd.phase));
     }
     assert_eq!(ops.find("--gc").map(|o| o.id.as_str()), Some("gc"));
-    assert_eq!(ops.find("/help").map(|o| o.id.as_str()), Some("help"));
-    assert_eq!(ops.find("?").map(|o| o.id.as_str()), Some("help"));
+    assert!(ops.find("help").is_none(), "help 已迁到独立入口注册表");
+    let fixture = help_book();
+    assert_eq!(fixture.find("/help").map(|o| o.id.as_str()), Some("help"));
+    assert_eq!(fixture.find("?").map(|o| o.id.as_str()), Some("help"));
 
     // 执行者：启动相一律走系统单元；界面动作走 ui；其余走入站面。
     for o in ops.ops().iter().filter(|o| o.phase == Phase::Boot) {
         assert_eq!(o.executor, Executor::System, "{} 是启动相命令", o.id);
     }
-    assert_eq!(op("help").executor, Executor::Ui);
     assert!(
         ops.find("version").is_none(),
         "version 已迁到独立入口注册表"
@@ -65,7 +76,7 @@ fn usage_is_derived_from_the_declaration() {
     );
     assert_eq!(op_usage(&op("single")), "single [agents…]");
     assert_eq!(op_usage(&op("proxy")), "proxy");
-    assert_eq!(op_usage(&op("help")), "help [topic…] [--all]");
+    assert_eq!(op_usage(&help_op()), "help [topic…] [--all]");
     assert_eq!(
         op_usage(&op("gc")),
         "gc [--category <string>] [--guest <string>] [--module <string>]"
@@ -107,11 +118,15 @@ fn positionals_follow_declaration_order() {
 /// R4 布尔只认存在性：`--flag` 置真，`--no-flag` 置假，`--flag=值` 报错。
 #[test]
 fn booleans_are_presence_only() {
-    assert_eq!(parsed("help", &[]), json!({}));
-    assert_eq!(parsed("help", &["--all"]), json!({"all": true}));
-    assert_eq!(parsed("help", &["--no-all"]), json!({"all": false}));
+    let help = help_op();
+    assert_eq!(parse_op(&help, &[]).unwrap(), json!({}));
+    assert_eq!(parse_op(&help, &["--all"]).unwrap(), json!({"all": true}));
+    assert_eq!(
+        parse_op(&help, &["--no-all"]).unwrap(),
+        json!({"all": false})
+    );
     assert!(matches!(
-        parse_op(&op("help"), &["--all=yes"]),
+        parse_op(&help, &["--all=yes"]),
         Err(crate::units::business::tools::api::ArgFault::FlagNeedsValue(_))
     ));
 }
@@ -120,7 +135,7 @@ fn booleans_are_presence_only() {
 #[test]
 fn faults_share_the_action_face_vocabulary() {
     use crate::units::business::tools::api::ArgFault;
-    let help = op("help");
+    let help = help_op();
     let gc = op("gc");
     assert!(matches!(
         parse_op(&gc, &["--category"]),
@@ -150,7 +165,7 @@ fn yes_is_a_gate_not_a_parameter() {
     use crate::units::business::tools::api::ArgFault;
     assert_eq!(parsed("gc", &["--yes"]), json!({"yes": true}));
     assert!(matches!(
-        parse_op(&op("help"), &["--yes"]),
+        parse_op(&help_op(), &["--yes"]),
         Err(ArgFault::UnknownFlag(f)) if f == "--yes"
     ));
     assert!(matches!(
@@ -188,11 +203,11 @@ fn optional_value_flags_may_come_bare() {
 fn short_flags_are_a_closed_set() {
     use crate::units::business::tools::api::ArgFault;
     assert!(matches!(
-        parse_op(&op("help"), &["-a"]),
+        parse_op(&help_op(), &["-a"]),
         Err(ArgFault::UnknownFlag(f)) if f == "-a"
     ));
     assert!(matches!(
-        parse_op(&op("help"), &["-help"]),
+        parse_op(&help_op(), &["-help"]),
         Err(ArgFault::UnknownFlag(f)) if f == "-help"
     ));
     assert_eq!(parsed("single", &["-"]), json!({"agents": "-"}));
@@ -273,7 +288,7 @@ fn defaults_are_filled_from_the_declaration() {
 /// 补全：`--` 开头的给旗语，否则给当前位置的枚举值；都只从声明出。
 #[test]
 fn completion_comes_from_the_declaration() {
-    let help = op("help");
+    let help = help_op();
     let every = complete_op(&help, "--");
     assert!(every.contains(&"--all".to_string()), "{every:?}");
     assert!(every.contains(&"--topic=".to_string()), "{every:?}");
