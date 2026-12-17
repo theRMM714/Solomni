@@ -67,20 +67,21 @@ pub(super) fn diagnose_cmd(ctx: &dyn CliCommandHost, args: &Value, json: bool, u
     }) {
         Ok(CommandResult::Done(v)) => {
             if json {
-                ctx.emit_line(&format!(
-                    "{}",
-                    serde_json::to_string_pretty(&v).unwrap_or_default()
-                ));
+                ctx.emit_line(
+                    &serde_json::to_string_pretty(&v)
+                        .unwrap_or_default()
+                        .to_string(),
+                );
             } else {
                 match serde_json::to_string_pretty(&v) {
-                    Ok(text) => ctx.emit_line(&format!("{}", text)),
+                    Ok(text) => ctx.emit_line(&text.to_string()),
                     Err(e) => ctx.emit_line(&format!("[错误] 诊断结果序列化失败：{}", e)),
                 }
             }
             0
         }
         Ok(_) => {
-            ctx.emit_line(&format!("[完成]"));
+            ctx.emit_line("[完成]");
             0
         }
         Err(e) => {
@@ -112,10 +113,11 @@ pub(super) fn explain_cmd(ctx: &dyn CliCommandHost, args: &Value, json: bool, us
     }) {
         Ok(CommandResult::Done(v)) => {
             if json {
-                ctx.emit_line(&format!(
-                    "{}",
-                    serde_json::to_string_pretty(&v).unwrap_or_default()
-                ));
+                ctx.emit_line(
+                    &serde_json::to_string_pretty(&v)
+                        .unwrap_or_default()
+                        .to_string(),
+                );
             } else {
                 for line in ctx.explain_lines(&v) {
                     ctx.terminal_line(&line);
@@ -124,7 +126,7 @@ pub(super) fn explain_cmd(ctx: &dyn CliCommandHost, args: &Value, json: bool, us
             0
         }
         Ok(_) => {
-            ctx.emit_line(&format!("[完成]"));
+            ctx.emit_line("[完成]");
             0
         }
         Err(e) => {
@@ -150,15 +152,16 @@ pub(super) fn prompts_cmd(ctx: &dyn CliCommandHost, args: &Value, json: bool) ->
     }) {
         Ok(CommandResult::Done(v)) => {
             if json || seq.is_some() {
-                ctx.emit_line(&format!(
-                    "{}",
-                    serde_json::to_string_pretty(&v).unwrap_or_default()
-                ));
+                ctx.emit_line(
+                    &serde_json::to_string_pretty(&v)
+                        .unwrap_or_default()
+                        .to_string(),
+                );
                 return 0;
             }
             let limit = v.get("limit").and_then(Value::as_u64).unwrap_or(0) as usize;
             if limit == 0 {
-                ctx.emit_line(&format!("请求记录已关闭（设置 prompt_history 可打开）"));
+                ctx.emit_line("请求记录已关闭（设置 prompt_history 可打开）");
                 return 0;
             }
             let reqs = v
@@ -197,11 +200,11 @@ pub(super) fn prompts_cmd(ctx: &dyn CliCommandHost, args: &Value, json: bool) ->
                     if truncated { "  [已截断]" } else { "" }
                 ));
             }
-            ctx.emit_line(&format!("（用 prompts <序号> 看完整结构）"));
+            ctx.emit_line("（用 prompts <序号> 看完整结构）");
             0
         }
         Ok(_) => {
-            ctx.emit_line(&format!("[完成]"));
+            ctx.emit_line("[完成]");
             0
         }
         Err(e) => {
@@ -223,9 +226,7 @@ pub(super) fn secret_cmd(ctx: &dyn CliCommandHost, args: &Value, json: bool, usa
             let mut payload = json!({ "module": module, "name": name });
             if action == "set" {
                 let Some(value) = text(args, "value") else {
-                    ctx.emit_line(&format!(
-                        "[提示] 值要在具名旗上给：--value <值>（shell 历史里会留痕）"
-                    ));
+                    ctx.emit_line("[提示] 值要在具名旗上给：--value <值>（shell 历史里会留痕）");
                     return 2;
                 };
                 payload["value"] = Value::String(value);
@@ -258,9 +259,9 @@ pub(super) fn secret_cmd(ctx: &dyn CliCommandHost, args: &Value, json: bool, usa
         ),
         Some(action @ ("init" | "unlock" | "recovery")) => {
             let Some(passphrase) = text(args, "passphrase") else {
-                ctx.emit_line(&format!(
-                    "[提示] 恢复口令要在具名旗上给：--passphrase <口令>（shell 历史里会留痕）"
-                ));
+                ctx.emit_line(
+                    "[提示] 恢复口令要在具名旗上给：--passphrase <口令>（shell 历史里会留痕）",
+                );
                 return 2;
             };
             let id = match action {
@@ -319,14 +320,15 @@ fn secret_list(ctx: &dyn CliCommandHost, json: bool) -> i32 {
                 })
             })
             .collect();
-        ctx.emit_line(&format!(
-            "{}",
-            serde_json::to_string_pretty(&json!({ "secrets": rows })).unwrap_or_default()
-        ));
+        ctx.emit_line(
+            &serde_json::to_string_pretty(&json!({ "secrets": rows }))
+                .unwrap_or_default()
+                .to_string(),
+        );
         return 0;
     }
     if list.is_empty() {
-        ctx.emit_line(&format!("（没有声明任何隐秘字段）"));
+        ctx.emit_line("（没有声明任何隐秘字段）");
         return 0;
     }
     for s in &list {
@@ -439,14 +441,15 @@ pub(super) fn resident_list(ctx: &dyn CliCommandHost, json: bool) -> i32 {
                 })
             })
             .collect();
-        ctx.emit_line(&format!(
-            "{}",
-            serde_json::to_string_pretty(&json!({ "services": rows })).unwrap_or_default()
-        ));
+        ctx.emit_line(
+            &serde_json::to_string_pretty(&json!({ "services": rows }))
+                .unwrap_or_default()
+                .to_string(),
+        );
         return 0;
     }
     if list.is_empty() {
-        ctx.emit_line(&format!("（没有声明任何常驻服务）"));
+        ctx.emit_line("（没有声明任何常驻服务）");
         return 0;
     }
     for s in &list {
@@ -593,12 +596,13 @@ fn config_show(ctx: &dyn CliCommandHost, module: Option<String>, json: bool) -> 
             })
             .collect();
         if json {
-            ctx.emit_line(&format!(
-                "{}",
-                serde_json::to_string_pretty(&json!({ "modules": rows })).unwrap_or_default()
-            ));
+            ctx.emit_line(
+                &serde_json::to_string_pretty(&json!({ "modules": rows }))
+                    .unwrap_or_default()
+                    .to_string(),
+            );
         } else if rows.is_empty() {
-            ctx.emit_line(&format!("（没有模块声明配置）"));
+            ctx.emit_line("（没有模块声明配置）");
         } else {
             for row in &rows {
                 ctx.emit_line(&format!(
@@ -643,9 +647,8 @@ fn config_show(ctx: &dyn CliCommandHost, module: Option<String>, json: bool) -> 
                 )
             })
             .collect();
-        ctx.emit_line(&format!(
-            "{}",
-            serde_json::to_string_pretty(&json!({
+        ctx.emit_line(
+            &serde_json::to_string_pretty(&json!({
                 "module": module,
                 "version": decl.version,
                 "groups": decl.groups,
@@ -653,7 +656,8 @@ fn config_show(ctx: &dyn CliCommandHost, module: Option<String>, json: bool) -> 
                 "secrets": secret_map,
             }))
             .unwrap_or_default()
-        ));
+            .to_string(),
+        );
         return 0;
     }
     ctx.emit_line(&format!("模块 {} 的配置（v{}）", module, decl.version));
@@ -715,9 +719,7 @@ pub(super) fn workspace_cmd(
             let root = text(args, "root").map(std::path::PathBuf::from);
             let name = text(args, "name");
             if root.is_none() && name.is_none() {
-                ctx.emit_line(&format!(
-                    "[提示] 产品内工作区要 --name（绑外部根时省略 = 目录名）"
-                ));
+                ctx.emit_line("[提示] 产品内工作区要 --name（绑外部根时省略 = 目录名）");
                 return 2;
             }
             let mut payload = json!({});
@@ -748,9 +750,9 @@ pub(super) fn workspace_cmd(
             let force = args.get("force").and_then(Value::as_bool).unwrap_or(false);
             if !force {
                 if !interactive {
-                    ctx.emit_line(&format!(
-                        "[提示] 非交互删除工作区要 --force（会连同它下面所有会话一起删）"
-                    ));
+                    ctx.emit_line(
+                        "[提示] 非交互删除工作区要 --force（会连同它下面所有会话一起删）",
+                    );
                     return 2;
                 }
                 let yes = ctx.prompt(&format!(
@@ -758,7 +760,7 @@ pub(super) fn workspace_cmd(
                     id
                 ));
                 if yes != "yes" {
-                    ctx.emit_line(&format!("[取消] 没有删除工作区"));
+                    ctx.emit_line("[取消] 没有删除工作区");
                     return 0;
                 }
             }
@@ -790,14 +792,15 @@ fn workspace_list(ctx: &dyn CliCommandHost, json: bool) -> i32 {
         }
     };
     if json {
-        ctx.emit_line(&format!(
-            "{}",
-            serde_json::to_string_pretty(&json!({ "workspaces": list })).unwrap_or_default()
-        ));
+        ctx.emit_line(
+            &serde_json::to_string_pretty(&json!({ "workspaces": list }))
+                .unwrap_or_default()
+                .to_string(),
+        );
         return 0;
     }
     if list.is_empty() {
-        ctx.emit_line(&format!("（没有工作区）"));
+        ctx.emit_line("（没有工作区）");
         return 0;
     }
     for w in &list {
@@ -871,17 +874,15 @@ fn provider_flow(ctx: &dyn CliCommandHost, args: &Value, json: bool, usage: &str
                 }
             };
             if json {
-                ctx.emit_line(&format!(
-                    "{}",
-                    serde_json::to_string_pretty(&json!({ "providers": views }))
+                ctx.emit_line(
+                    &serde_json::to_string_pretty(&json!({ "providers": views }))
                         .unwrap_or_default()
-                ));
+                        .to_string(),
+                );
                 return 0;
             }
             if views.is_empty() {
-                ctx.emit_line(&format!(
-                    "（无供应商）用 provider add 添加（help provider 看写法）"
-                ));
+                ctx.emit_line("（无供应商）用 provider add 添加（help provider 看写法）");
             }
             for p in &views {
                 ctx.emit_line(&format!("  {}", ctx.provider_line(p)));
@@ -979,18 +980,18 @@ fn model_flow(ctx: &dyn CliCommandHost, args: &Value, json: bool, usage: &str) -
             };
             let core = ctx.registry_ops().core_model().ok().flatten();
             if json {
-                ctx.emit_line(&format!(
-                    "{}",
-                    serde_json::to_string_pretty(&json!({
+                ctx.emit_line(
+                    &serde_json::to_string_pretty(&json!({
                         "models": views,
                         "core": core,
                     }))
                     .unwrap_or_default()
-                ));
+                    .to_string(),
+                );
                 return 0;
             }
             if views.is_empty() {
-                ctx.emit_line(&format!("（无模型）用 model add 添加（help model 看写法）"));
+                ctx.emit_line("（无模型）用 model add 添加（help model 看写法）");
             }
             for m in &views {
                 ctx.emit_line(&format!("  {}", ctx.model_line(m, core.as_deref())));
@@ -1055,10 +1056,11 @@ fn core_flow(ctx: &dyn CliCommandHost, args: &Value, json: bool) -> i32 {
     let Some(model) = text(args, "model") else {
         let cur = ctx.registry_ops().core_model().ok().flatten();
         if json {
-            ctx.emit_line(&format!(
-                "{}",
-                serde_json::to_string_pretty(&json!({ "core": cur })).unwrap_or_default()
-            ));
+            ctx.emit_line(
+                &serde_json::to_string_pretty(&json!({ "core": cur }))
+                    .unwrap_or_default()
+                    .to_string(),
+            );
         } else {
             ctx.emit_line(&format!(
                 "核心默认模型：{}",

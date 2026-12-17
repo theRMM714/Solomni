@@ -10,7 +10,7 @@ use super::*;
 fn names_table_lists_directory_reserved_names() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let st = YamlSystools::new(assets_at(&root))
-        .load(&crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
+        .load(crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
         .expect("读三张表");
     for want in ["work", "children"] {
         assert!(
@@ -31,7 +31,7 @@ fn catalog_and_mechanism_roles_are_self_consistent() {
         .load()
         .expect("读会话形状声明");
     let st = YamlSystools::new(assets_at(&root))
-        .load(&crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
+        .load(crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
         .expect("读系统工具与名字表");
     assert!(
         st.problems().is_empty(),
@@ -158,7 +158,7 @@ fn yaml_prompts_loads_the_shipped_book_and_reports_missing_or_broken_files() {
 fn read_limit_description_matches_its_default_and_max() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let st = YamlSystools::new(assets_at(&root))
-        .load(&crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
+        .load(crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
         .expect("读工具总表");
     let read = st.tools.get("read").expect("总表里有 read");
     let limit = read
@@ -329,7 +329,7 @@ fn the_patch_demo_in_prompts_parses() {
 fn shared_segments_never_name_a_tool() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let st = YamlSystools::new(assets_at(&root))
-        .load(&crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
+        .load(crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
         .expect("读工具总表");
     let p = YamlPrompts::new(assets_at(&root))
         .load()

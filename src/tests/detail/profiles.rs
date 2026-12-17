@@ -19,7 +19,7 @@ fn the_shipped_table_covers_the_three_modes_and_its_roles_exist() {
         assert!(decls.known(kind), "缺会话类型：{}", kind);
     }
     let st = YamlSystools::new(assets_at(&root))
-        .load(&crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
+        .load(crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
         .expect("读工具总表");
     // 装载时就校验了两张表；这里再锁一遍段与工具总表的一致性。
     let problems =
