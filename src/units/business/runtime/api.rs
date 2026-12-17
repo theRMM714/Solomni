@@ -279,6 +279,11 @@ pub fn print_receipt(
     ));
 }
 
+/// 目的：runtime 自己拥有的 CLI 一次性命令 handler 契约与注册入口（呈现层只实现宿主适配）。
+pub use crate::units::business::runtime::cli_commands::{
+    CliCommandHost, register_action_handlers, register_command_handlers,
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -358,8 +363,3 @@ mod tests {
         assert!(lines[0].contains("\"output\""), "{lines:?}");
     }
 }
-
-/// 目的：runtime 自己拥有的 CLI 一次性命令 handler 契约与注册入口（呈现层只实现宿主适配）。
-pub use crate::units::business::runtime::cli_commands::{
-    CliCommandHost, register_action_handlers, register_command_handlers,
-};

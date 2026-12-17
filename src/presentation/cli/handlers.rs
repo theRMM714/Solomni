@@ -170,3 +170,30 @@ pub(crate) fn exit_handler(
         Outcome::Done(0)
     }
 }
+
+/// 目的：`create_session --mode` 的 TUI 交互快捷入口：按 mode 转对应会话流；没有 mode 时按普通动作执行。
+pub(crate) fn create_session_handler(
+    ctx: &CliContext,
+    system: &(dyn System + 'static),
+    op: &Op,
+    args: &Value,
+) -> Outcome {
+    if let Some(mode) = args.get("mode").and_then(Value::as_str) {
+        return match mode {
+            "single" => single_flow(&ctx.faces, system, args, &ctx.opts, ctx.handlers),
+            "collab" => {
+                collab_flow(&ctx.faces, args, &ctx.opts);
+                Outcome::Done(0)
+            }
+            "proxy" => proxy_flow(&ctx.faces, system, None, &ctx.opts, ctx.handlers),
+            other => {
+                ctx.emit_line(&format!(
+                    "[用法] --mode 只认 single / collab / proxy（收到 {}）",
+                    other
+                ));
+                Outcome::Done(2)
+            }
+        };
+    }
+    crate::units::business::runtime::api::cli_action_handler(ctx, op, args)
+}

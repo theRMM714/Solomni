@@ -258,7 +258,7 @@ pub(crate) fn test_systools() -> crate::units::business::tools::api::SystemTools
     crate::units::business::tools::detail::yaml_systools::YamlSystools::new(
         crate::tests::doubles::assets_at(&root),
     )
-    .load(&crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
+    .load(crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
     .expect("内置工具总表必须合法")
 }
 
