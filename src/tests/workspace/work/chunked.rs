@@ -247,3 +247,45 @@ pub(crate) fn chunked_asset_still_enforces_single_file_limit() {
         .unwrap_err();
     assert!(err.contains("过大") && err.contains("上限"), "{err}");
 }
+
+/// 目的：分块对象的指纹被改动后，物化 / 恢复如实报错且不覆盖工作副本。
+#[test]
+pub(crate) fn chunked_asset_rejects_tampered_chunk_object() {
+    let rw = real_work_limited("chunk-tamper", &["a"], 1_000_000, 1024, 256);
+    let big = bytes(1200, 6);
+    std::fs::write(rw.sandbox("a").join("big.bin"), &big).unwrap();
+    rw.versions
+        .work_add("w", "a", "s", &["big.bin".to_string()])
+        .unwrap();
+    rw.versions
+        .work_commit_staged("w", "a", "s", &commit_req(&[], &[], "待篡改", 1))
+        .unwrap();
+    let objects =
+        crate::units::business::workspace::api::topology::session_work(&rw.workspace_dir, "w", "a")
+            .join("objects");
+    let mut first_chunk = String::new();
+    for e in std::fs::read_dir(&objects).unwrap() {
+        let raw = std::fs::read(e.unwrap().path()).unwrap();
+        if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&raw)
+            && v.get("format").and_then(|x| x.as_str()) == Some("solomni-chunked-v1")
+        {
+            first_chunk = v["chunks"][0]["hash"].as_str().unwrap().to_string();
+        }
+    }
+    assert!(!first_chunk.is_empty(), "要有分块清单对象");
+    std::fs::write(objects.join(&first_chunk), b"tampered").unwrap();
+    std::fs::write(rw.sandbox("a").join("big.bin"), b"changed").unwrap();
+    let err = rw
+        .versions
+        .work_restore("w", "a", "s", &["big.bin".to_string()])
+        .unwrap_err();
+    assert!(
+        err.contains("指纹不符") || err.contains("大小不符"),
+        "{err}"
+    );
+    assert_eq!(
+        std::fs::read(rw.sandbox("a").join("big.bin")).unwrap(),
+        b"changed",
+        "校验失败不改工作副本"
+    );
+}
