@@ -5,6 +5,7 @@
 
 mod cli_paste;
 mod fence_launcher;
+mod help_cli;
 mod host_packages;
 mod module_run;
 #[cfg(unix)]

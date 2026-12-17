@@ -14,6 +14,14 @@ fn book() -> &'static CommandBook {
     CommandBook::builtin().unwrap_or_else(|e| panic!("命令表非法（systools/commands.yaml）：{}", e))
 }
 
+/// 目的：TUI 里由 standalone 词表认领、但仍在提示符有本地动作的两个词（菜单/补全/建议同读它们）。
+fn tui_local() -> Vec<(&'static str, &'static str)> {
+    ["help", "version"]
+        .iter()
+        .filter_map(|word| super::standalone::find(word).map(|entry| (entry.word, entry.brief)))
+        .collect()
+}
+
 /// 目的：目录投影辅助函数。
 pub(crate) fn ops() -> &'static OpBook {
     static OPS: OnceLock<OpBook> = OnceLock::new();
@@ -450,6 +458,11 @@ pub(crate) fn complete(prefix: &str) -> Vec<String> {
                 out.push(first.clone());
             }
         }
+        for (local, _) in tui_local() {
+            if local.starts_with(word) && !out.contains(&local.to_string()) {
+                out.push(local.to_string());
+            }
+        }
         out.sort();
         return out.into_iter().map(|w| format!("/{}", w)).collect();
     }
@@ -514,6 +527,15 @@ pub(crate) fn menu(prefix: &str) -> Vec<MenuRow> {
             });
         }
     }
+    for (word, brief) in tui_local() {
+        let name = format!("/{}", word);
+        if word.starts_with(rest) && !rows.iter().any(|row| row.name == name) {
+            rows.push(MenuRow {
+                name,
+                brief: brief.to_string(),
+            });
+        }
+    }
     rows
 }
 
@@ -526,6 +548,9 @@ pub(crate) fn suggest(word: &str) -> Option<String> {
         }
         let name = op.cli[0].clone();
         consider(word, &name, &mut best);
+    }
+    for (local, _) in tui_local() {
+        consider(word, local, &mut best);
     }
     best.map(|(name, _)| name)
 }

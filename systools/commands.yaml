@@ -380,26 +380,6 @@ commands:
   - system
   - prompts
   tool: false
-- name: help
-  group: help
-  phase: core
-  executor: ui
-  aliases:
-  - /help
-  - '?'
-  brief: 命令手册与旗语规范
-  params:
-    topic:
-      type: string
-      rest: true
-      desc: 要看的那条命令 / 模块 / 工具（省略 = 全部；help <模块> <工具> 看工具参数）
-    all:
-      type: boolean
-      desc: 连内部协议旗语一起列出（启动命令本来就在手册里）
-  cli:
-  - help
-  tool: false
-  visibility: local
 - name: exit
   group: exit
   phase: core
