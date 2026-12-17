@@ -111,6 +111,8 @@ pub struct SessionOpsService {
     log: Arc<dyn Log + Send + Sync>,
     /// 目的：流程工厂（组合根注入）：建工作按会话类型表里的流程序列逐段造，本层不认识任何具体流程。
     flows: Arc<dyn crate::units::business::turn_state::api::Flows>,
+    /// 目的：已知上传会话所在的暂存目录（upload_id → `.uploads`）；盘上的 meta + part 是持久事实。
+    uploads: std::sync::Mutex<BTreeMap<String, PathBuf>>,
 }
 
 impl SessionOpsService {
@@ -153,6 +155,7 @@ impl SessionOpsService {
             systools,
             log,
             flows,
+            uploads: std::sync::Mutex::new(BTreeMap::new()),
         }
     }
 }

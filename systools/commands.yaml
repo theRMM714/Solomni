@@ -2090,14 +2090,14 @@ commands:
   cli:
   - session
   - edit
-- name: upload
-  brief: 把一份文件写进本次工作的共享区（作者 = user，权威提交）；同名冲突如实报出，不静默覆盖。
-  desc: 把一份文件写进本次工作的共享区（作者 = user，权威提交）；同名冲突如实报出，不静默覆盖。
+- name: upload_begin
+  brief: 开始一次可续传上传：声明会话、文件名与文件大小；同名冲突如实返回，不静默覆盖。
+  desc: 开始一次可续传上传：声明会话、文件名与文件大小；同名冲突如实返回（uploaded=false），不静默覆盖。返回 upload_id 后按 offset 逐片 upload_chunk。
   group: session
   phase: core
   executor: core
   runtime: services
-  tool: true
+  tool: false
   params:
     session_id:
       type: string
@@ -2109,18 +2109,96 @@ commands:
       required: true
       non_empty: true
       desc: 落进共享区的文件名
-    data_base64:
-      type: string
+    size:
+      type: integer
       required: true
-      desc: 文件内容的 base64
+      min: 0
+      desc: 文件字节数（上传总量上限就是单文件上限）
     overwrite:
       type: boolean
       desc: 同名时是否覆盖（缺省 false）
-  visibility: user
-  entry: product
-  cli:
-  - session
-  - upload
+  visibility: internal
+  cli: []
+- name: upload_chunk
+  brief: 给一次未完成的上传追加一个分片；offset 必须等于已收到的字节数，错位如实报错。
+  desc: 给一次未完成的上传追加一个分片；offset 必须等于已收到的字节数，错位如实报错并返回当前进度。单片上限为 work 的 CHUNK_BYTES，内存只占这一片。
+  group: session
+  phase: core
+  executor: core
+  runtime: services
+  tool: false
+  params:
+    upload_id:
+      type: string
+      required: true
+      non_empty: true
+      desc: upload_begin 返回的上传会话 id
+    offset:
+      type: integer
+      required: true
+      min: 0
+      desc: 这一片在文件里的起始字节位置（= 已收到字节数）
+    data_base64:
+      type: string
+      required: true
+      desc: 本片内容的 base64
+  visibility: internal
+  cli: []
+- name: upload_status
+  brief: 查询一次上传的当前进度（已收到多少字节）；中断后据此续传。
+  desc: 查询一次上传的当前进度（已收到多少字节）；中断后据此续传。
+  group: session
+  phase: core
+  executor: core
+  runtime: services
+  tool: false
+  params:
+    upload_id:
+      type: string
+      required: true
+      non_empty: true
+      desc: upload_begin 返回的上传会话 id
+  visibility: internal
+  cli: []
+- name: upload_finish
+  brief: 完成上传：把已齐的上传写进共享区并做成一次 user 提交；同名冲突不静默覆盖。
+  desc: 完成上传：要求已收到字节数等于声明大小，流式写进共享区并做成一次 user 提交（作者 = user，权威提交）。同名冲突返回 uploaded=false；可带 name 改名或 overwrite=true 覆盖。
+  group: session
+  phase: core
+  executor: core
+  runtime: services
+  tool: false
+  params:
+    upload_id:
+      type: string
+      required: true
+      non_empty: true
+      desc: upload_begin 返回的上传会话 id
+    name:
+      type: string
+      non_empty: true
+      desc: 改名上传时的最终文件名；省略 = 上传开始时给的名字
+    overwrite:
+      type: boolean
+      desc: 同名时是否覆盖（缺省 false）
+  visibility: internal
+  cli: []
+- name: upload_abort
+  brief: 放弃一次未完成的上传并清掉暂存。
+  desc: 放弃一次未完成的上传并清掉暂存与元数据。
+  group: session
+  phase: core
+  executor: core
+  runtime: services
+  tool: false
+  params:
+    upload_id:
+      type: string
+      required: true
+      non_empty: true
+      desc: upload_begin 返回的上传会话 id
+  visibility: internal
+  cli: []
 - name: upsert_provider
   brief: 登记（或更新）一个供应商：端点 + 密钥。api_key 留空 = 保留原密钥（界面从不回显，值也不进动作目录）。
   desc: 登记（或更新）一个供应商：端点 + 密钥。api_key 留空 = 保留原密钥（界面从不回显，值也不进动作目录）。

@@ -60,11 +60,51 @@ impl SessionOps for Handle {
         self.call(move |core| core.commit_edit(prepared))
     }
 
-    fn upload(&self, sid: &str, name: &str, bytes: &[u8], overwrite: bool) -> Result<bool, String> {
+    fn upload_begin(
+        &self,
+        sid: &str,
+        name: &str,
+        size: u64,
+        overwrite: bool,
+    ) -> Result<Option<crate::units::business::session_ops::api::UploadTicket>, String> {
         let sid = sid.to_string();
         let name = name.to_string();
+        self.call(move |core| core.upload_begin(&sid, &name, size, overwrite))
+    }
+
+    fn upload_chunk(
+        &self,
+        upload_id: &str,
+        offset: u64,
+        bytes: &[u8],
+    ) -> Result<crate::units::business::session_ops::api::UploadTicket, String> {
+        let upload_id = upload_id.to_string();
         let bytes = bytes.to_vec();
-        self.call(move |core| core.work_upload(&sid, &name, &bytes, overwrite))
+        self.call(move |core| core.upload_chunk(&upload_id, offset, &bytes))
+    }
+
+    fn upload_status(
+        &self,
+        upload_id: &str,
+    ) -> Result<crate::units::business::session_ops::api::UploadTicket, String> {
+        let upload_id = upload_id.to_string();
+        self.call(move |core| core.upload_status(&upload_id))
+    }
+
+    fn upload_finish(
+        &self,
+        upload_id: &str,
+        name: Option<&str>,
+        overwrite: bool,
+    ) -> Result<bool, String> {
+        let upload_id = upload_id.to_string();
+        let name = name.map(str::to_string);
+        self.call(move |core| core.upload_finish(&upload_id, name.as_deref(), overwrite))
+    }
+
+    fn upload_abort(&self, upload_id: &str) -> Result<(), String> {
+        let upload_id = upload_id.to_string();
+        self.call(move |core| core.upload_abort(&upload_id))
     }
 
     fn files(&self, sid: &str) -> Result<FilesView, String> {

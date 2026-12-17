@@ -38,11 +38,12 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
  work/                       # 共享区**主副本**：用户投喂与成品（默认位置；绑了外部根时不存在）
  .work/                      # 工作区主 work 实例（恒有）：config.yaml + 内容寻址对象、提交记录、单分支头、暂存区、冲突重放状态与锁；本分支根目录是共享区
  .works/<树>/<agent 实例名>/.work/  # 会话 work 实例（每棵树每个 agent 一份）：本分支根目录是各自私沙，上游=工作区主 work
+ .uploads/<id>.json / .part  # 可续传上传的元数据与分片暂存：完成 / 放弃后清理，不是共享区内容
  .anchors/<会话>.json         # 消息锚点索引（产品侧）：行号 → 快照提交
  trees/<树>/<agent 实例名>/   # 会话树：一棵树一个根会话，树名就是根会话名；<agent> 是该 agent 的私有沙箱与**工作副本**（work_add 检出 / 暂存都在这里）
 ```
 
-- **目录保留名**（`work` / `children` / `.proxy` / `.work`）的名单在 `systools/names.yaml`：布局一改就改表，代码里不硬编码。
+- **目录保留名**（`work` / `children` / `.proxy` / `.work` / `.uploads`）的名单在 `systools/names.yaml`：布局一改就改表，代码里不硬编码。
 - **缺省名由后端派生**：没显式给名字时，会话名 = 预设 id + 本机到分钟的时间戳（如 `single-20261124-2053`）；没有预设 id 就退到 `work`；子会话是 `<父名>--<角色名>`，不另起时间戳。显式给了名字才用它，重名一律带 `-2` / `-3` 尾号（`src/units/business/runtime/service/action.rs` 的 `derived_session_name` + `unique_work_name`，时间戳来自 `crates/kernel/src/kernel/detail/clock.rs` 的 `local_stamp`）。
 - `meta.yaml` 的 `agents` 是名单的唯一真相（代拟路径在用户确认那一刻写回）；`sandbox` 段是执行环境的唯一真相（策略 id / 定版 `pins` / 不透明 `params`，缺段按默认读回），`facts` 段是它解出来的事实快照（哪一侧、客机名与系统架构；改声明时同一次重算）。会话级权限层在 `permission.ceiling`（根）/ `permission.narrowing`（子）。约定文档名单在 `context_docs`（工作根持有、子会话沿根继承）：建会话时从创建入参或登记处默认解析出**一份具体名单**落盘，之后改登记处不回溯这条会话，空 = 不注入任何约定文档。
 - agent 会话**在第一个讨论回合按需建**（名单确认时不预建），命名 `<工作>--<agent>`。
@@ -56,7 +57,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - **虚拟机档的挂载布局**：起 guest 时把**工作区根**（`data/workspaces/<工作区>`，共享区、版本库与全部会话树的父目录）与**外部工作区根**（仅工作区绑了外部根时）各挂一条稳定挂载，另加模块树根——三根互不包含，guest 内的路径写法由同一座路径桥给出；稳定根按工作区取、不按会话树取，所以同一工作区换一棵树、换掉根会话，挂载点都不移动；外部根是 UNC / 网络路径时只有虚拟机档支持（guest 内写成 `/solomni-host/unc/<server>/<share>/…`；本机档因容器围栏拒绝网络工作区）；挂载只表达可见范围；版本化工作区的主副本默认不进按次允许集（`shell` 永远拿不到它，只有声明 `permissions.fs.read: workspace` 的那个模块、它那一次调用拿只读授予，其余容器里的进程要读先由工作树工具检出到当前沙箱），plain 工作区没有分离的主副本、共享树就是可写工作树。
 - **环境属于顶层工作**：`sandbox`（策略 id / 定版 / 参数 / 风险确认）由人建主会话时**必选**，创建时解析成本次 `AccessPlan`（隔离方式、是否无围栏、文件 / 网络 / 进程 / 环境要求、`NetPolicy`）写进 `meta.yaml` 的 `access`，整棵子树只读继承；核心代理建子会话时不能自选环境。**同一 agent 全树只有一份名单**：子会话编辑模块 / 模型时写回这份名单，guest 装配按整棵树重新聚合；只改模型 / 权限不重建 guest，改模块 / 环境才重建。
 - 会话权限是**根 ceiling + 子会话逐层 narrowing**：根写 permission.ceiling，子写 permission.narrowing；子只能换更低档、只能收窄，父编辑只改 ceiling 并与子 narrowing 求交，不覆盖子收窄（`src/units/pure/permission/domain/permission.rs`）。共享区归属单独一层：根写 `workspace.params`、子只能更窄（`src/units/business/workspace/domain/scope.rs`）。
-- **共享区是版本化工作区**：工作区主 work（`.work/`，本分支根目录=共享区）是唯一主线；每棵会话树的每个 agent 有一份独立会话 work（`.works/<树>/<agent>/.work`，本分支根目录=私沙，上游=主 work），版本控制语义与存储由 `solomni-work` crate 承担。独立工作树会话首次使用时把主 work 当前头拉到会话 work 与沙箱；`work_add` 暂存、`work_commit` 提交到会话 work 的本地分支、`work_push` 把本地提交逐个重放到主 work 并更新共享区，`work_pull` 把上游变化重放到会话 work 而不发布。冲突时上游与会话头都不动，crate 把合并结果与冲突标记写进沙箱并在 crate 的重放状态文件（`crates/work/src/local.rs`） 记剩余提交，解决后 `work_add` 冲突路径再重试 `work_push`/`work_pull`。共享工作树会话直接写共享区，工具写入/批次后由 `SharedDriver` 自动提交主 work。
+- **共享区是版本化工作区**：工作区主 work（`.work/`，本分支根目录=共享区）是唯一主线；每棵会话树的每个 agent 有一份独立会话 work（`.works/<树>/<agent>/.work`，本分支根目录=私沙，上游=主 work），版本控制语义与存储由 `solomni-work` crate 承担。独立工作树会话首次使用时把主 work 当前头拉到会话 work 与沙箱；`work_add` 暂存、`work_commit` 提交到会话 work 的本地分支、`work_push` 把本地提交逐个重放到主 work 并更新共享区，`work_pull` 把上游变化重放到会话 work 而不发布。冲突时上游与会话头都不动，crate 把合并结果与冲突标记写进沙箱并在 crate 的重放状态文件（`crates/work/src/local.rs`） 记剩余提交，解决后 `work_add` 冲突路径再重试 `work_push`/`work_pull`。共享工作树会话直接写共享区，工具写入/批次后由 `SharedDriver` 自动提交主 work。用户上传走可续传分片协议（`upload_begin` / `upload_chunk` / `upload_status` / `upload_finish` / `upload_abort`，`src/units/business/session_ops/service/views.rs`）：分片暂存在工作区 `.uploads/`，完成后流式写共享区并做一次 user 提交；上传中断可用 `upload_id` 查回 `received` 续传。
 - 文本、图片、视频与其它二进制都按字节处理（内容流式读写、不整份进上下文；单文件有上限）；提交详情与文件预览给 hash、大小与扩展名媒体类型提示；文本按行差异呈现，图片 / 视频 / 二进制只给元信息（`src/units/business/versions/service.rs`）。
 - **会话权限层**只有网络两档：meta.yaml 的 permission.ceiling（根）与 permission.narrowing（子）只写 profile（offline / online），缺省是离线（`PermissionDefaults::default()`，全局没有默认权限）；共享区归属是三态（all / none / 路径数组）+ 黑名单，写在 meta.yaml 的 `workspace.params`（会话只说声明，参数由工作台单元解释），没有全局默认范围与全局硬黑名单，会话只能收窄。语义见 [docs/permission/README.md](../permission/README.md) 与 [docs/workspace/README.md](../workspace/README.md)。
 - **出站网络按会话定**：执行环境策略在创建时把权限档编译进 `AccessPlan.net`（`NetPolicy`），会话工具与 VM guest 网卡都读它；`online` 要求策略声明 `net_public`（`none` 没有），否则创建 / 切档 / 编辑被拒。本机档 Windows 授 `internetClient`、macOS 放行 `network-outbound`、Linux `net=false` 用 seccomp 拒绝非本地 socket（`net=true` 不装网络过滤器）。独立模块工具、常驻服务与构建没有会话，按显式 `FenceRunPolicy` 跑，不读全局开关。

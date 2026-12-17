@@ -19,6 +19,23 @@ import { fileURLToPath } from "node:url";
 import { request } from "node:http";
 import { demoPreflight, refuseDemo } from "./preflight.mjs";
 
+/** 投喂一份文件：可续传分片上传（upload_begin → upload_chunk → upload_finish）；返回最后一步的回包。 */
+async function uploadFile(sid, name, buf) {
+  const begin = await api("POST", actUrl("upload_begin"), { session_id: sid, name, size: buf.length });
+  if (begin.status !== 200 || !begin.json || begin.json.uploaded === false) return begin;
+  const id = begin.json.upload_id;
+  let offset = begin.json.received || 0;
+  const step = Math.max(1, Math.min(begin.json.chunk_bytes || 1048576, 1048576));
+  while (offset < buf.length) {
+    const end = Math.min(buf.length, offset + step);
+    const r = await api("POST", actUrl("upload_chunk"), { upload_id: id, offset, data_base64: buf.subarray(offset, end).toString("base64") });
+    if (r.status !== 200) return r;
+    offset = r.json.received;
+  }
+  return api("POST", actUrl("upload_finish"), { upload_id: id });
+}
+
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BASE = process.env.SOLOMNI_DEMO_BASE || "http://127.0.0.1:3081";
 const MODEL = process.env.SOLOMNI_DEMO_MODEL || "";
@@ -112,11 +129,7 @@ async function main() {
   const files = readdirSync(SAMPLE).sort();
   ok(files.length > 0, "示例语料非空", files.join(" "));
   for (const name of files) {
-    const up = await api("POST", actUrl("upload"), {
-      session_id: sid,
-      name,
-      data_base64: readFileSync(join(SAMPLE, name)).toString("base64"),
-    });
+    const up = await uploadFile(sid, name, readFileSync(join(SAMPLE, name)));
     ok(up.status === 200, "投喂 " + name, up.text);
   }
 

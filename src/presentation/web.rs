@@ -9,7 +9,7 @@ use crate::units::business::catalog::secrets::api::SecretOwner;
 use crate::units::business::runtime::api::{Caller, CommandCall, CommandResult};
 use crate::units::business::transcript::api::SessionEvent;
 use crate::units::business::turn::turn::api::Output;
-use crate::units::business::versions::api::MAX_ASSET_BYTES;
+use crate::units::business::versions::api::CHUNK_BYTES;
 pub(crate) mod assets;
 mod host_fs;
 pub mod routes;
@@ -21,9 +21,9 @@ use std::time::{Duration, Instant};
 /// 目的：默认监听端口（CLI 的 web 命令与启动参数共用这一个来源）。
 pub const DEFAULT_PORT: u16 = 3081;
 
-/// 请求体上限：上传走 base64，按单文件上限的编码体积留一点余量。
+/// 请求体上限：上传分片一次走 base64，按单片上限的编码体积留一点余量。
 /// 超过就在读入前挡掉，不把整个 body 读进内存。
-const MAX_BODY_BYTES: usize = ((MAX_ASSET_BYTES / 3 + 1) * 4) as usize + 64 * 1024;
+const MAX_BODY_BYTES: usize = ((CHUNK_BYTES / 3 + 1) * 4) as usize + 256 * 1024;
 
 /// 目的：本机工具围栏能力（由组合根注入；呈现层如实显示，不假装）。
 #[derive(Debug, Clone, serde::Serialize)]

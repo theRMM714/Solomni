@@ -81,6 +81,21 @@ async function api(method, p, body) {
   try { json = JSON.parse(text); } catch {}
   return { status: r.status, json, text };
 }
+/** 上传一份文件（可续传分片协议 upload_begin → upload_chunk → upload_finish）；返回最后一次动作的 {status,json,text}。 */
+async function upload(sid, name, buf, overwrite = false) {
+  const begin = await api('POST', '/api/commands/upload_begin', { session_id: sid, name, size: buf.length, overwrite: !!overwrite });
+  if (begin.status !== 200 || !begin.json || begin.json.uploaded === false) return begin;
+  const id = begin.json.upload_id;
+  let offset = begin.json.received || 0;
+  const step = Math.max(1, Math.min(begin.json.chunk_bytes || (1024 * 1024), 1024 * 1024));
+  while (offset < buf.length) {
+    const end = Math.min(buf.length, offset + step);
+    const r = await api('POST', '/api/commands/upload_chunk', { upload_id: id, offset, data_base64: buf.subarray(offset, end).toString('base64') });
+    if (r.status !== 200) return r;
+    offset = r.json.received;
+  }
+  return api('POST', '/api/commands/upload_finish', { upload_id: id, overwrite: !!overwrite });
+}
 let failed = 0;
 function assert(cond, label, extra) {
   if (!cond) failed++;
@@ -649,9 +664,9 @@ assert(ft.module === 'toolbox' && ft.name === 'read_txt' && ft.ok === true, '漏
 
 await journey('files', async () => {
 // 上传（同名不覆盖）＋ 文件清单 ＋ @ 引用改写
-const b64 = Buffer.from('用户投喂').toString('base64');
-const up1 = await act(name1, 'upload', { name: 'f.txt', data_base64: b64 });
-const up2 = await act(name1, 'upload', { name: 'f.txt', data_base64: b64 });
+const feed = Buffer.from('用户投喂');
+const up1 = await upload(name1, 'f.txt', feed);
+const up2 = await upload(name1, 'f.txt', feed);
 assert(up1.status === 200 && up2.status === 200 && up2.json && up2.json.uploaded === false, '上传同名如实报出、不静默覆盖', up1.status + '/' + up2.status + ' ' + up2.text.slice(0, 120));
 assert(fs.existsSync(path.join(wsDir(DEFAULT_WS), 'work', 'f.txt')), '投喂落在 work/');
 const files = await api('GET', '/api/sessions/' + encodeURIComponent(name1) + '/files');
@@ -677,7 +692,7 @@ assert(/work[\\/]+f\.txt，看一下/.test(String(upl.line)), '句读标点不�
 
 // 文件名含空格：引用用引号包住路径 → 仍能改写成正确路径
 const spaced = '项目 说明.md';
-const upSpace = await act(name1, 'upload', { name: spaced, data_base64: b64 });
+const upSpace = await upload(name1, spaced, feed);
 assert(upSpace.status === 200, '上传含空格文件名的文件', upSpace.text.slice(0, 160));
 const saidSpace = await act(name1, 'send_message', { text: '@work:"' + spaced + '" 看一下' });
 assert(saidSpace.status === 200, '引用含空格文件名', saidSpace.text.slice(0, 200));
@@ -735,9 +750,7 @@ const c1h = await api('POST', '/api/commands/create_session', {
   agents: [{ name: '工具手', transient: true, modules: ['toolbox'], model: 'm1' }],
 });
 assert(c1h.status === 200, '建「绝对路径」工作', c1h.text.slice(0, 200));
-const upH = await act(name1h, 'upload', {
-  name: 'g.txt', data_base64: Buffer.from('绝对路径能读到').toString('base64'),
-});
+const upH = await upload(name1h, 'g.txt', Buffer.from('绝对路径能读到'));
 assert(upH.status === 200, '投喂 g.txt', upH.text.slice(0, 160));
 const s1h = await act(name1h, 'send_message', { text: '绝对路径读一下' });
 assert(s1h.status === 200, '绝对路径发言', s1h.text.slice(0, 200));
@@ -1093,19 +1106,13 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
   });
   assert(cR.status === 200, '建「真工具」工作（harvest + render + indexer）', cR.text.slice(0, 200));
   // 投喂两份材料（走产品的上传入站面，落进本次工作的共享区）。
-  assert((await act(nameR, 'upload', {
-    name: '甲.md', data_base64: Buffer.from('# 甲\n\n本地优先的检索：索引建好之后可以离线查。\n', 'utf8').toString('base64'),
-  })).status === 200, '投喂甲.md');
-  assert((await act(nameR, 'upload', {
-    name: '乙.md', data_base64: Buffer.from('# 乙\n\n本地优先的检索：离线查更稳。\n', 'utf8').toString('base64'),
-  })).status === 200, '投喂乙.md');
+  assert((await upload(nameR, '甲.md', Buffer.from('# 甲\n\n本地优先的检索：索引建好之后可以离线查。\n', 'utf8'))).status === 200, '投喂甲.md');
+  assert((await upload(nameR, '乙.md', Buffer.from('# 乙\n\n本地优先的检索：离线查更稳。\n', 'utf8'))).status === 200, '投喂乙.md');
   // 通用资产 fixture：1×1 PNG 与最小 MP4（ftyp 盒）走同一条上传 / 提交文件预览。
   const PNG_1X1 = PNG_1X1_BASE64;
   const MP4_FTYP = MP4_FTYP_HEX;
-  assert((await act(nameR, 'upload', { name: 'cover.png', data_base64: PNG_1X1 })).status === 200, '投喂 cover.png（真实 PNG）');
-  assert((await act(nameR, 'upload', {
-    name: 'clip.mp4', data_base64: Buffer.from(MP4_FTYP, 'hex').toString('base64'),
-  })).status === 200, '投喂 clip.mp4（MP4 ftyp 盒）');
+  assert((await upload(nameR, 'cover.png', Buffer.from(PNG_1X1, 'base64'))).status === 200, '投喂 cover.png（真实 PNG）');
+  assert((await upload(nameR, 'clip.mp4', Buffer.from(MP4_FTYP, 'hex'))).status === 200, '投喂 clip.mp4（MP4 ftyp 盒）');
   const corpusPath = path.join(workDir, 'corpus.jsonl');
   const reportPath = path.join(workDir, 'report.html');
   const indexPath = path.join(workDir, 'index.bin');

@@ -189,7 +189,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
     - 语义见 [docs/permission/README.md](../permission/README.md)。
 - **编码**：内置 `read` / `write` 读严格 UTF-8（非法字节按替换字符呈现并如实标注——**本程序不猜编码**），写一律 UTF-8（`src/units/business/tools/detail/sys_io.rs`）；
 - 所有 `work_*` 工具（`work_add` / `work_commit` / `work_push` / `work_ignore`）按**字节**处理，图片、视频与其它二进制不走 UTF-8 假设。
-- 内容按块流式读写、不整份进上下文；单文件有上限（`MAX_ASSET_BYTES`，见 [workspace](../workspace/README.md)），超限提交 / 上传整次拒绝。
+- 内容按块流式读写、不整份进上下文；超过 64 MiB 的文件按分块清单存（块 8 MiB，单文件上限 16 GiB，`MAX_ASSET_BYTES`，见 [`crates/work`](../../crates/work/README.md)），超限提交 / 上传整次拒绝。
 - **二进制内容由模块工具或用户投喂产出**，内置 `write` 不是二进制通道；产出后先用 `work_add` 暂存、再用 `work_commit` 记进会话 work 并 `work_push` 发布。
 - **用户也能引用**：
   - 输入框里用 `@` 挑文件：`@work:相对路径` / `@sandbox:<agent>/相对路径`（**给人用**）。
@@ -257,7 +257,7 @@ prompts/
 - **`work_clone` 不是版本化工具**：它是内置快照工具（与 `read` / `write` 同一信任边界，宿主侧批量 IO），把共享工作树**忠实拷贝**（含 `node_modules` / `target` / `.venv` 等未跟踪依赖，读源不应用 `.workignore`）进私有沙箱 `.clone/<label>`，供 `shell` 就地跑测试——**不产生提交 / 基线 / refs**，共享区零改动。它是否进入 Agent 工具面同样由 `open_commands` 决定（`plain` 档没有独立沙箱时没有可用的副本语义）。
 - 克隆前按源树大小预检磁盘：克隆后须至少保留 **15%** 余量，不足整次拒绝并提示用 `paths` 收窄；同卷支持写时复制（Linux `FICLONE` / macOS `clonefile` / Windows ReFS `FSCTL_DUPLICATE_EXTENTS_TO_FILE`）时走 CoW 快路径，否则回退全量拷贝（`crates/kernel/src/kernel/detail/cow.rs`）。`action=clean` 永久删除指定副本（**不进 GC、不可找回**）。`.clone` 已进 `.workignore` 种子，不污染 `work_add` / `work_commit`（细则见 [workspace](../workspace/README.md)）。
 - 冲突按文件级三方比较判定，**整次暂停并逐条点名**，不做自动合并；`work_push` / `work_pull` 逐提交重放时冲突：上游与会话头都不动，工作副本写冲突标记（`<<<<<<< local` / `=======` / `>>>>>>> upstream`），crate 的重放状态文件（`crates/work/src/local.rs`） 保留剩余提交与冲突树。执行席把最终结果写进工作副本、只对冲突路径用 `work_add` 暂存，再重新 `work_push` / `work_pull` 继续；冲突期间禁止 `work_commit` / `work_sync` / `work_restore`，上游在解决期间变化会拒绝继续。
-- 文本、图片、视频与其它二进制都按字节处理；提交详情与文件预览给 hash、大小与扩展名媒体类型提示，文本预览最多 16 KiB；单文件超过 64 MiB 时提交 / 上传明确拒绝。
+- 文本、图片、视频与其它二进制都按字节处理；提交详情与文件预览给 hash、大小与扩展名媒体类型提示，文本预览最多 16 KiB；单文件超过 64 MiB 走分块清单（块 8 MiB），超过 16 GiB 时提交 / 上传明确拒绝。冲突里超过文本窗口的资产按二进制处理，只把 mine 侧流式铺回工作树，再由 `work_add` 声明解决。
 - 用户投喂是同一条提交路径里的**权威提交**（作者 = user）。
 - 用户在 Web 会话状态栏看提交历史、提交详情与文本预览（走动作面 `work_log` / `work_show`），终端里用独立 `solomni work log` / `show` 查看当前 work（或 `--home` 指定实例）；旧的共享区回滚入口已移除，历史回退由消息 fork 取代。
 

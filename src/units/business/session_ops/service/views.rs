@@ -6,6 +6,52 @@
 
 use super::*;
 use crate::units::business::conversation::session::api::{subtree_of, work_root};
+use crate::units::business::session_ops::api::UploadTicket;
+
+/// 目的：一次可续传上传的盘上记录（暂存目录内的 <id>.json）。
+#[derive(serde::Serialize, serde::Deserialize)]
+struct UploadMeta {
+    upload_id: String,
+    session_id: String,
+    tree: String,
+    name: String,
+    size: u64,
+}
+
+static UPLOAD_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn next_upload_id() -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let seq = UPLOAD_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("{nanos:x}-{:x}-{seq:x}", std::process::id())
+}
+
+fn upload_meta_path(dir: &std::path::Path, id: &str) -> std::path::PathBuf {
+    dir.join(format!("{id}.json"))
+}
+
+fn upload_part_path(dir: &std::path::Path, id: &str) -> std::path::PathBuf {
+    dir.join(format!("{id}.part"))
+}
+
+fn read_upload_meta(dir: &std::path::Path, id: &str) -> Result<UploadMeta, String> {
+    let raw = crate::kernel::api::fs::read_string(&upload_meta_path(dir, id))
+        .map_err(|f| format!("读上传会话失败：{}", f.message))?;
+    let meta: UploadMeta =
+        serde_json::from_str(&raw).map_err(|e| format!("上传会话记录损坏：{e}"))?;
+    if meta.upload_id != id {
+        return Err("上传会话记录与 id 不符".to_string());
+    }
+    Ok(meta)
+}
+
+fn upload_received(dir: &std::path::Path, id: &str) -> Result<u64, String> {
+    crate::kernel::api::fs::file_len(&upload_part_path(dir, id))
+        .map_err(|f| format!("读上传暂存文件失败：{}", f.message))
+}
 
 impl SessionOpsService {
     /// 目的：工作区清单：记录 + 挂在下面的会话树（树名 = 根会话名）。
@@ -332,44 +378,237 @@ impl SessionOpsService {
 }
 
 impl SessionOpsService {
-    /// 目的：界面投喂：把文件写进本次工作的 work/。
-    ///  返回 Ok(false) = 同名文件已存在且未选择覆盖（交前端让用户决定：覆盖/改名/取消）。
-    pub fn work_upload(
+    /// 目的：开始一次可续传上传；返回 None = 同名文件已存在且未选择覆盖。
+    /// 约束：声明的大小不得超过单文件上限；暂存落在工作区的 .uploads/，不在共享区里显示。
+    pub fn upload_begin(
         &mut self,
         turn: &Turn,
         sid: &str,
         name: &str,
-        bytes: &[u8],
+        size: u64,
         overwrite: bool,
-    ) -> Result<bool, String> {
-        // 策略在 runtime：先净化文件名，再交给工作区端口（流程只看已净化的名字）。
+    ) -> Result<Option<UploadTicket>, String> {
+        use crate::kernel::api::fs as kfs;
         let name = crate::units::business::workbench::api::safe_file_name(name)?;
         if !turn.holds(sid) && self.history.load(sid).is_err() {
             return Err(format!("无此会话：{}", sid));
         }
-        // 先恢复未完成的版本库事务，再做同名文件判定：否则 pending 里的文件会被当成不存在。
+        let cap = crate::units::business::versions::api::MAX_ASSET_BYTES;
+        if size > cap {
+            return Err(format!("文件超过单文件上限（{} MiB）", cap / 1024 / 1024));
+        }
         let work = work_root(self.history.as_ref(), sid).unwrap_or_else(|_| sid.to_string());
-        // 共享区归**工作区**：同名判定按工作区 id 问（树名反查，建好还没落盘的会话也走这条）。
         let top = self.workspace.tree_top(&work)?;
         self.versions.work_recover(&work)?;
         if self.workspace.work_has(&top.id, &name) && !overwrite {
+            return Ok(None);
+        }
+        let roots = self.workspace.roots(&top.id, &work, &[])?;
+        let dir = crate::units::business::workspace::api::topology::uploads(&roots.workspace_root);
+        kfs::ensure_dir(&dir).map_err(|f| format!("建上传暂存目录失败：{}", f.message))?;
+        let upload_id = next_upload_id();
+        let meta = UploadMeta {
+            upload_id: upload_id.clone(),
+            session_id: sid.to_string(),
+            tree: work,
+            name,
+            size,
+        };
+        let prepared = (|| -> Result<(), String> {
+            let bytes =
+                serde_json::to_vec(&meta).map_err(|e| format!("上传会话元数据序列化失败：{e}"))?;
+            kfs::write(
+                None,
+                &upload_meta_path(&dir, &upload_id),
+                &bytes,
+                kfs::Expect::Any,
+            )
+            .map_err(|f| format!("写上传会话元数据失败：{}", f.message))?;
+            kfs::write(
+                None,
+                &upload_part_path(&dir, &upload_id),
+                b"",
+                kfs::Expect::Any,
+            )
+            .map_err(|f| format!("建上传暂存文件失败：{}", f.message))?;
+            Ok(())
+        })();
+        if let Err(e) = prepared {
+            let _ = kfs::remove_tree(&upload_meta_path(&dir, &upload_id));
+            let _ = kfs::remove_tree(&upload_part_path(&dir, &upload_id));
+            return Err(e);
+        }
+        self.uploads
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(upload_id.clone(), dir);
+        Ok(Some(UploadTicket {
+            upload_id,
+            received: 0,
+            size,
+        }))
+    }
+
+    /// 目的：按 upload_id 找上传暂存目录；内存索引未命中时扫各工作区的 .uploads（进程重启后仍可续传）。
+    fn upload_dir(&self, upload_id: &str) -> Result<std::path::PathBuf, String> {
+        if upload_id.is_empty()
+            || !upload_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        {
+            return Err("上传会话 id 不合法".to_string());
+        }
+        {
+            let map = self.uploads.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(dir) = map.get(upload_id)
+                && crate::kernel::api::fs::path_is_file(&upload_meta_path(dir, upload_id))
+            {
+                return Ok(dir.clone());
+            }
+        }
+        for top in self.workspace.list()? {
+            let roots = self.workspace.roots(&top.id, "", &[])?;
+            let dir =
+                crate::units::business::workspace::api::topology::uploads(&roots.workspace_root);
+            if crate::kernel::api::fs::path_is_file(&upload_meta_path(&dir, upload_id)) {
+                self.uploads
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(upload_id.to_string(), dir.clone());
+                return Ok(dir);
+            }
+        }
+        Err(format!(
+            "没有这个上传会话：{upload_id}（可能已结束或已放弃）"
+        ))
+    }
+
+    /// 目的：查询可续传上传的当前进度。
+    pub fn upload_status(&self, upload_id: &str) -> Result<UploadTicket, String> {
+        let dir = self.upload_dir(upload_id)?;
+        let meta = read_upload_meta(&dir, upload_id)?;
+        let received = upload_received(&dir, upload_id)?;
+        Ok(UploadTicket {
+            upload_id: meta.upload_id,
+            received,
+            size: meta.size,
+        })
+    }
+
+    /// 目的：按 offset 追加一个上传分片；offset 必须等于已收到字节数，内存只占这一片。
+    pub fn upload_chunk(
+        &mut self,
+        upload_id: &str,
+        offset: u64,
+        bytes: &[u8],
+    ) -> Result<UploadTicket, String> {
+        use crate::kernel::api::fs as kfs;
+        let dir = self.upload_dir(upload_id)?;
+        let meta = read_upload_meta(&dir, upload_id)?;
+        let received = upload_received(&dir, upload_id)?;
+        if offset != received {
+            return Err(format!(
+                "上传偏移不连续：已收到 {received} 字节，收到 offset={offset}"
+            ));
+        }
+        let chunk_cap = crate::units::business::versions::api::CHUNK_BYTES;
+        if bytes.len() as u64 > chunk_cap {
+            return Err(format!(
+                "单个上传分片超过上限（{} MiB）",
+                chunk_cap / 1024 / 1024
+            ));
+        }
+        let next = received
+            .checked_add(bytes.len() as u64)
+            .ok_or_else(|| "上传字节数溢出".to_string())?;
+        if next > meta.size {
+            return Err(format!(
+                "上传分片超过声明的文件大小：{next} > {}",
+                meta.size
+            ));
+        }
+        let part = upload_part_path(&dir, upload_id);
+        kfs::stream_into(None, &part, true, "上传分片", |sink| {
+            sink.write_all(bytes)
+                .map_err(|e| kfs::Fault::new(kfs::FS_IO, format!("写上传分片失败：{e}")))
+        })
+        .map_err(|f| f.message)?;
+        let now = upload_received(&dir, upload_id)?;
+        if now != next {
+            return Err(format!("上传分片写入后大小不符：{now} != {next}"));
+        }
+        Ok(UploadTicket {
+            upload_id: meta.upload_id,
+            received: now,
+            size: meta.size,
+        })
+    }
+
+    /// 目的：完成上传：字节齐了才流式写进共享区并做一次 user 提交；返回 false = 同名未覆盖。
+    pub fn upload_finish(
+        &mut self,
+        turn: &Turn,
+        upload_id: &str,
+        name: Option<&str>,
+        overwrite: bool,
+    ) -> Result<bool, String> {
+        use crate::kernel::api::fs as kfs;
+        let dir = self.upload_dir(upload_id)?;
+        let meta = read_upload_meta(&dir, upload_id)?;
+        let received = upload_received(&dir, upload_id)?;
+        if received != meta.size {
+            return Err(format!(
+                "上传还没完成：已收到 {received} / {} 字节",
+                meta.size
+            ));
+        }
+        let sid = meta.session_id.clone();
+        if !turn.holds(&sid) && self.history.load(&sid).is_err() {
+            return Err(format!("无此会话：{sid}"));
+        }
+        let final_name = match name {
+            Some(n) => crate::units::business::workbench::api::safe_file_name(n)?,
+            None => meta.name.clone(),
+        };
+        let work = meta.tree.clone();
+        let top = self.workspace.tree_top(&work)?;
+        self.versions.work_recover(&work)?;
+        if self.workspace.work_has(&top.id, &final_name) && !overwrite {
             return Ok(false);
         }
-        // 用户投喂 = 一次**权威提交**（作者 user）：共享区只有提交这一条写路径。
-        // 锚到主会话当时的下一条行号，回档才能把这次投喂算进某个转录点。
-        let line = match turn.session(sid) {
+        let line = match turn.session(&sid) {
             Some(Session::Single(s)) => s.next_line,
             Some(Session::Flow(m)) => m.next_line(),
             None => 0,
         };
-        self.versions.work_commit_user(
+        let part = upload_part_path(&dir, upload_id);
+        self.versions.work_commit_user_file(
             &work,
-            &name,
-            bytes,
+            &final_name,
+            &part,
             crate::kernel::api::procs::unix_seconds(),
             line,
         )?;
+        let _ = kfs::remove_tree(&part);
+        let _ = kfs::remove_tree(&upload_meta_path(&dir, upload_id));
+        self.uploads
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(upload_id);
         Ok(true)
+    }
+
+    /// 目的：放弃一次上传并清掉暂存与元数据。
+    pub fn upload_abort(&mut self, upload_id: &str) -> Result<(), String> {
+        use crate::kernel::api::fs as kfs;
+        let dir = self.upload_dir(upload_id)?;
+        let _ = kfs::remove_tree(&upload_part_path(&dir, upload_id));
+        let _ = kfs::remove_tree(&upload_meta_path(&dir, upload_id));
+        self.uploads
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(upload_id);
+        Ok(())
     }
 
     /// 目的：本工作可引用的文件清单 + 真实根（前端 @ 菜单与「长路径缩写」用）。

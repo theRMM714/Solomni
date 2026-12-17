@@ -411,6 +411,14 @@ pub struct FilesAgentRootView {
     pub root: String,
 }
 
+/// 目的：一次可续传上传的当前进度（中断后用 upload_id 查回 received 接着传）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct UploadTicket {
+    pub upload_id: String,
+    pub received: u64,
+    pub size: u64,
+}
+
 /// 目的：一次 guest 启动的全部参数（核心准备好，调用方线程执行）。
 /// 约束：字段全部是拥有所有权的数据或 `Arc`——它要跨线程，不能借用核心状态。
 pub struct GuestBoot {
@@ -508,8 +516,34 @@ pub trait SessionOps: Send + Sync {
     fn create_work(&self, spec: SessionSpec) -> Result<(SessionOpened, u64), String>;
     fn config(&self, sid: &str) -> Result<SessionConfig, String>;
     fn edit(&self, sid: &str, edit: SessionEdit) -> Result<(), String>;
-    /// 目的：投喂文件进本次工作的 work/；返回 false = 同名已存在（由用户决定覆盖或改名）。
-    fn upload(&self, sid: &str, name: &str, bytes: &[u8], overwrite: bool) -> Result<bool, String>;
+    /// 目的：开始一次可续传上传；返回 None = 同名已存在（由用户决定覆盖或改名）。
+    /// 约束：size 不得超过单文件上限；分片大小上限用 `upload_chunk` 的报错如实表达。
+    fn upload_begin(
+        &self,
+        sid: &str,
+        name: &str,
+        size: u64,
+        overwrite: bool,
+    ) -> Result<Option<UploadTicket>, String>;
+    /// 目的：给进行中的上传追加一段（offset 必须等于已收到字节数）；返回最新进度。
+    fn upload_chunk(
+        &self,
+        upload_id: &str,
+        offset: u64,
+        bytes: &[u8],
+    ) -> Result<UploadTicket, String>;
+    /// 目的：查询上传进度（中断后续传从这里取 received）。
+    fn upload_status(&self, upload_id: &str) -> Result<UploadTicket, String>;
+    /// 目的：完成上传：流式写进共享区并做成一次 user 提交；返回 false = 同名已存在且未选覆盖。
+    /// 约束：name 可改（改名上传）；同名时调用方显式 overwrite = true 才覆盖。
+    fn upload_finish(
+        &self,
+        upload_id: &str,
+        name: Option<&str>,
+        overwrite: bool,
+    ) -> Result<bool, String>;
+    /// 目的：放弃一次上传并清掉暂存。
+    fn upload_abort(&self, upload_id: &str) -> Result<(), String>;
     fn files(&self, sid: &str) -> Result<FilesView, String>;
     /// 目的：查某行消息的锚点提交号（fork 用）；没有 = None。
     #[allow(dead_code)]
