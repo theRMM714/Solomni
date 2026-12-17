@@ -4,16 +4,13 @@
 //! 联动：`shell` 在 `Op` 校验后按 id 查表；`commands` / `flows` 提供具体实现；契约在 `solomni-cli`。
 
 use super::commands::{
-    act_and_print, config_cmd, diagnose_cmd, explain_cmd, prompts_cmd, resident_cmd, secret_cmd,
-    workspace_cmd,
+    config_cmd, diagnose_cmd, explain_cmd, prompts_cmd, resident_cmd, secret_cmd, workspace_cmd,
 };
 use super::flows::{collab_flow, core_flow, model_flow, provider_flow, proxy_flow, single_flow};
 use super::shell;
 use crate::presentation::faces::Faces;
-use crate::units::business::runtime::api::{Caller, CommandCall};
 use crate::units::business::system::api::System;
 use crate::units::business::tools::api::{Op, usage_named};
-use crate::units::business::turn::turn::api::Output;
 use serde_json::Value;
 use solomni_cli::{HandlerRegistry, Outcome};
 
@@ -21,6 +18,24 @@ use solomni_cli::{HandlerRegistry, Outcome};
 pub(super) struct CliContext {
     pub(super) faces: Faces,
     pub(super) opts: shell::Opts,
+}
+
+impl crate::units::business::runtime::api::CliActionHost for CliContext {
+    fn action_commands(&self) -> &dyn crate::units::business::runtime::api::CommandOps {
+        &*self.faces.commands
+    }
+
+    fn receipt_lang(&self) -> crate::units::business::i18n::api::Lang {
+        super::commands::receipt_lang(&self.faces)
+    }
+
+    fn json_output(&self) -> bool {
+        self.opts.json
+    }
+
+    fn emit_line(&self, line: &str) {
+        super::write_out(format_args!("{}", line), true);
+    }
 }
 
 type CoreRegistry = HandlerRegistry<CliContext, dyn System>;
@@ -200,21 +215,12 @@ fn prompts_handler(
     Outcome::Done(prompts_cmd(&ctx.faces, args, ctx.opts.json))
 }
 
-/// 目的：未另行注册的 `tool: true` 命令：把已解析参数作为一次用户动作交给 runtime，并按 JSON / 人读回执输出。
+/// 目的：未另行注册的 `tool: true` 命令：把已解析参数作为一次用户动作交给 runtime 单元的通用 handler。
 fn tool_handler(
     ctx: &CliContext,
     _system: &(dyn System + 'static),
     op: &Op,
     args: &Value,
 ) -> Outcome {
-    Outcome::Done(act_and_print(
-        &ctx.faces,
-        CommandCall {
-            id: op.id.clone(),
-            args: args.clone(),
-            caller: Caller::User,
-            out: Output::Final,
-        },
-        ctx.opts.json,
-    ))
+    crate::units::business::runtime::api::cli_action_handler(ctx, op, args)
 }

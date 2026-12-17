@@ -160,3 +160,201 @@ impl HostToolOps for NoHostTools {
         Err("没有接宿主工具门".to_string())
     }
 }
+
+/// 目的：通用 CLI 动作 handler 要的宿主：命令执行面、回执语言、是否 `--json` 与输出 sink。
+/// 约束：本单元只定义窄契约并做决定；终端怎么落行、语言怎么选由呈现层适配。
+pub trait CliActionHost {
+    /// 目的：动作分发的唯一入口（授权与审计都在它内部）。
+    fn action_commands(&self) -> &dyn CommandOps;
+    /// 目的：回执文案按当前设置的语言渲染。
+    fn receipt_lang(&self) -> crate::units::business::i18n::api::Lang;
+    /// 目的：是否把结构化结果原样打成 JSON。
+    fn json_output(&self) -> bool;
+    /// 目的：输出一行人读文本（终端适配层决定去转录区还是 stdout）。
+    fn emit_line(&self, line: &str);
+}
+
+/// 目的：所有没有专门 CLI handler 的 `tool: true` 命令共用的 runtime 动作 handler。
+/// 约束：参数已由同一条声明校验；这里只造调用、执行、按结果排版退出码。
+pub fn cli_action_handler<C: CliActionHost + ?Sized>(
+    ctx: &C,
+    op: &crate::units::business::tools::api::Op,
+    args: &serde_json::Value,
+) -> solomni_cli::Outcome {
+    let call = CommandCall {
+        id: op.id.clone(),
+        args: args.clone(),
+        caller: Caller::User,
+        out: Output::Final,
+    };
+    solomni_cli::Outcome::Done(action_and_print(
+        ctx.action_commands(),
+        ctx.receipt_lang(),
+        ctx.json_output(),
+        call,
+        &mut |line| ctx.emit_line(line),
+    ))
+}
+
+/// 目的：把一次动作的结果按 CLI 习惯交成行并由 sink 输出；返回退出码。
+pub fn action_and_print(
+    commands: &dyn CommandOps,
+    lang: crate::units::business::i18n::api::Lang,
+    json: bool,
+    call: CommandCall,
+    emit: &mut dyn FnMut(&str),
+) -> i32 {
+    match commands.execute(call) {
+        Ok(CommandResult::Done(v)) => {
+            let ok = v.get("ok").and_then(|x| x.as_bool()).unwrap_or(true);
+            if json {
+                emit(&serde_json::to_string_pretty(&v).unwrap_or_default());
+                return if ok { 0 } else { 3 };
+            }
+            if !ok {
+                print_receipt(lang, &v, emit);
+                return 3;
+            }
+            if let Some(list) = v.get("operations").and_then(|o| o.as_array()) {
+                let names: Vec<&str> = list.iter().filter_map(|x| x.as_str()).collect();
+                emit(&format!("[完成] 发现操作：{}", names.join("、")));
+                return 0;
+            }
+            if v.get("output").is_some() || v.get("notes").is_some() {
+                print_receipt(lang, &v, emit);
+                return 0;
+            }
+            emit("[完成]");
+            0
+        }
+        Ok(CommandResult::Replayed(events)) => {
+            if json {
+                emit(
+                    &serde_json::to_string_pretty(&serde_json::Value::Array(events))
+                        .unwrap_or_default(),
+                );
+            } else {
+                emit("[完成]");
+            }
+            0
+        }
+        Ok(CommandResult::Advanced(_)) => {
+            emit("[提示] 这条动作需要一条会话才能跑：在 TUI / Web 里用，或让 agent 调");
+            2
+        }
+        Err(e) => {
+            emit(&format!("[错误] {}", e));
+            1
+        }
+    }
+}
+
+/// 目的：按界面语言渲染一条工具回执（正文原文 + 说明），并按严重度给出成功 / 警告 / 失败标签。
+/// 约束：正文由工具进程写出、原样打印；说明按稳定码从目录渲染，不在这里拼句子。
+pub fn print_receipt(
+    lang: crate::units::business::i18n::api::Lang,
+    v: &serde_json::Value,
+    emit: &mut dyn FnMut(&str),
+) {
+    let body = v.get("output").and_then(|s| s.as_str()).unwrap_or("");
+    let notes: Vec<Note> = v
+        .get("notes")
+        .and_then(|n| serde_json::from_value(n.clone()).ok())
+        .unwrap_or_default();
+    let severity = v
+        .get("severity")
+        .and_then(|s| serde_json::from_value::<Severity>(s.clone()).ok())
+        .unwrap_or(if v.get("ok").and_then(|b| b.as_bool()).unwrap_or(true) {
+            Severity::Info
+        } else {
+            Severity::Error
+        });
+    let text = crate::units::business::i18n::api::render_receipt(lang, body, &notes);
+    if !text.trim().is_empty() {
+        emit(&text);
+    }
+    emit(&format!(
+        "[{}]",
+        crate::units::business::i18n::api::label(lang, severity)
+    ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    struct FakeCommands;
+
+    impl CommandOps for FakeCommands {
+        fn list(&self, _caller: &Caller, _sid: Option<&str>) -> Result<Vec<CommandView>, String> {
+            Ok(Vec::new())
+        }
+
+        fn execute(&self, call: CommandCall) -> Result<CommandResult, String> {
+            assert_eq!(call.id, "demo");
+            assert_eq!(call.args, serde_json::json!({ "n": 1 }));
+            Ok(CommandResult::Done(serde_json::json!({
+                "ok": true,
+                "output": "正文",
+                "notes": []
+            })))
+        }
+    }
+
+    struct Host {
+        json: bool,
+        lines: RefCell<Vec<String>>,
+    }
+
+    impl CliActionHost for Host {
+        fn action_commands(&self) -> &dyn CommandOps {
+            &FakeCommands
+        }
+
+        fn receipt_lang(&self) -> crate::units::business::i18n::api::Lang {
+            crate::units::business::i18n::api::Lang::source()
+        }
+
+        fn json_output(&self) -> bool {
+            self.json
+        }
+
+        fn emit_line(&self, line: &str) {
+            self.lines.borrow_mut().push(line.to_string());
+        }
+    }
+
+    fn demo_op() -> crate::units::business::tools::api::Op {
+        let book = solomni_cli::CommandBook::from_yaml(
+            "commands:\n  - name: demo\n    group: test\n    phase: core\n    brief: 演示\n",
+        )
+        .expect("夹具声明可解析");
+        solomni_cli::OpBook::from_commands(&book).ops()[0].clone()
+    }
+
+    #[test]
+    fn cli_action_handler_runs_the_tool_action() {
+        let host = Host {
+            json: false,
+            lines: RefCell::new(Vec::new()),
+        };
+        let out = cli_action_handler(&host, &demo_op(), &serde_json::json!({ "n": 1 }));
+        assert_eq!(out, solomni_cli::Outcome::Done(0));
+        let lines = host.lines.borrow();
+        assert!(lines.iter().any(|line| line.contains("正文")), "{lines:?}");
+    }
+
+    #[test]
+    fn cli_action_handler_honours_json_output() {
+        let host = Host {
+            json: true,
+            lines: RefCell::new(Vec::new()),
+        };
+        let out = cli_action_handler(&host, &demo_op(), &serde_json::json!({ "n": 1 }));
+        assert_eq!(out, solomni_cli::Outcome::Done(0));
+        let lines = host.lines.borrow();
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].contains("\"output\""), "{lines:?}");
+    }
+}

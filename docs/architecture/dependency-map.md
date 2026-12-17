@@ -18,16 +18,16 @@ flowchart RL
   K_pure["pure · 纯<br/>8 个单元"]
   K_mechanism -->|"153 处 / 40 对"| K_pure
   K_usecase -->|"149 处 / 23 对"| K_pure
-  K_usecase -->|"680 处 / 84 对"| K_mechanism
+  K_usecase -->|"686 处 / 84 对"| K_mechanism
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
 | mechanism · 状态与机制 | pure · 纯 | 40 | 153 |
 | usecase · 用例 | pure · 纯 | 23 | 149 |
-| usecase · 用例 | mechanism · 状态与机制 | 84 | 680 |
+| usecase · 用例 | mechanism · 状态与机制 | 84 | 686 |
 
-> 3 种跨种类边、147 对单元、982 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨种类边、147 对单元、988 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-kinds -->
 
 ## 二、同种类：没有先后，只有不成环
@@ -148,14 +148,15 @@ flowchart RL
 | `turn` | `sandbox` | usecase · 用例 → mechanism · 状态与机制 | 12 |
 | `collab` | `tools` | usecase · 用例 → mechanism · 状态与机制 | 11 |
 | `system` | `layout` | usecase · 用例 → pure · 纯 | 11 |
+| `runtime` | `tools` | usecase · 用例 → mechanism · 状态与机制 | 10 |
 | `session_ops` | `session_model` | usecase · 用例 → mechanism · 状态与机制 | 10 |
-| `runtime` | `tools` | usecase · 用例 → mechanism · 状态与机制 | 9 |
 | `session_ops` | `vm` | usecase · 用例 → mechanism · 状态与机制 | 9 |
 | `session_ops` | `exec_model` | usecase · 用例 → pure · 纯 | 9 |
 | `session_ops` | `turn_state` | usecase · 用例 → mechanism · 状态与机制 | 9 |
 | `turn` | `llm` | usecase · 用例 → mechanism · 状态与机制 | 9 |
 | `conversation` | `registry_model` | usecase · 用例 → pure · 纯 | 8 |
 | `maintenance` | `vmstore` | usecase · 用例 → mechanism · 状态与机制 | 8 |
+| `runtime` | `i18n` | usecase · 用例 → mechanism · 状态与机制 | 8 |
 | `runtime` | `llm` | usecase · 用例 → mechanism · 状态与机制 | 8 |
 | `turn` | `registry_model` | usecase · 用例 → pure · 纯 | 8 |
 | `runtime` | `exec_model` | usecase · 用例 → pure · 纯 | 7 |
@@ -189,7 +190,6 @@ flowchart RL
 | `maintenance` | `vm` | usecase · 用例 → mechanism · 状态与机制 | 3 |
 | `maintenance` | `exec_model` | usecase · 用例 → pure · 纯 | 3 |
 | `maintenance` | `layout` | usecase · 用例 → pure · 纯 | 3 |
-| `runtime` | `i18n` | usecase · 用例 → mechanism · 状态与机制 | 3 |
 | `runtime` | `workspace` | usecase · 用例 → mechanism · 状态与机制 | 3 |
 | `session_ops` | `provision` | usecase · 用例 → mechanism · 状态与机制 | 3 |
 | `turn` | `permission` | usecase · 用例 → pure · 纯 | 3 |

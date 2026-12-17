@@ -19,7 +19,7 @@ src/presentation/cli/commands.rs: catalog/modules catalog/secrets i18n runtime
 src/presentation/cli/tooling.rs: runtime tool_names tools turn/turn
 src/presentation/cli/flows.rs: registry_model sandbox system
 src/presentation/cli/gate.rs: provision registry_model sandbox
-src/presentation/cli/handlers.rs: runtime system tools turn/turn
+src/presentation/cli/handlers.rs: i18n runtime system tools
 src/presentation/cli/shell.rs: catalog/modules runtime system tools turn/turn
 src/presentation/cli/module_run.rs: catalog/modules kernel tools
 src/presentation/cli/view.rs: catalog/packages collab sandbox transcript session_ops
