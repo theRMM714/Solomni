@@ -416,24 +416,80 @@ impl Handle {
                 self.edit(&s("session_id"), edit)?;
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
-            "upload" => {
-                let data = s("data_base64");
-                let max_encoded = MAX_ASSET_BYTES.div_ceil(3) * 4;
-                if data.len() as u64 > max_encoded {
-                    return Err(format!(
-                        "文件超过单文件上限（{} MiB）",
-                        MAX_ASSET_BYTES / 1024 / 1024
-                    ));
-                }
-                let bytes = base64_decode(&data)?;
+            "upload_begin" => {
+                let sid = s("session_id");
+                let name = s("name");
+                let size = args
+                    .get("size")
+                    .and_then(|v| v.as_u64())
+                    .ok_or_else(|| "upload_begin 要给 size（文件字节数）".to_string())?;
                 let overwrite = args
                     .get("overwrite")
                     .and_then(|v| v.as_bool())
                     .unwrap_or(false);
-                let uploaded = self.upload(&s("session_id"), &s("name"), &bytes, overwrite)?;
-                Ok(CommandResult::Done(
-                    serde_json::json!({ "ok": true, "uploaded": uploaded }),
-                ))
+                match self.upload_begin(&sid, &name, size, overwrite)? {
+                    Some(t) => Ok(CommandResult::Done(serde_json::json!({
+                        "ok": true,
+                        "upload_id": t.upload_id,
+                        "received": t.received,
+                        "size": t.size,
+                        "chunk_bytes": crate::units::business::versions::api::CHUNK_BYTES,
+                    }))),
+                    None => Ok(CommandResult::Done(serde_json::json!({
+                        "ok": true,
+                        "uploaded": false
+                    }))),
+                }
+            }
+            "upload_chunk" => {
+                let upload_id = s("upload_id");
+                let offset = args
+                    .get("offset")
+                    .and_then(|v| v.as_u64())
+                    .ok_or_else(|| "upload_chunk 要给 offset（下一个字节的位置）".to_string())?;
+                let data = s("data_base64");
+                let cap = crate::units::business::versions::api::CHUNK_BYTES;
+                let max_encoded = cap.div_ceil(3) * 4;
+                if data.len() as u64 > max_encoded {
+                    return Err(format!(
+                        "上传分片过大（单片上限 {} MiB）",
+                        cap / 1024 / 1024
+                    ));
+                }
+                let bytes = base64_decode(&data)?;
+                let t = self.upload_chunk(&upload_id, offset, &bytes)?;
+                Ok(CommandResult::Done(serde_json::json!({
+                    "ok": true,
+                    "upload_id": t.upload_id,
+                    "received": t.received,
+                    "size": t.size
+                })))
+            }
+            "upload_status" => {
+                let t = self.upload_status(&s("upload_id"))?;
+                Ok(CommandResult::Done(serde_json::json!({
+                    "ok": true,
+                    "upload_id": t.upload_id,
+                    "received": t.received,
+                    "size": t.size
+                })))
+            }
+            "upload_finish" => {
+                let upload_id = s("upload_id");
+                let name = str_arg_opt(args, "name");
+                let overwrite = args
+                    .get("overwrite")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let uploaded = self.upload_finish(&upload_id, name.as_deref(), overwrite)?;
+                Ok(CommandResult::Done(serde_json::json!({
+                    "ok": true,
+                    "uploaded": uploaded
+                })))
+            }
+            "upload_abort" => {
+                self.upload_abort(&s("upload_id"))?;
+                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             // —— 共享区版本工具：与会话内工具面同一份声明、同一份用例、同一份回执（两个适配器，事实同源）。 ——
             "work_status" => {

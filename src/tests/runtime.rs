@@ -720,24 +720,69 @@ pub(crate) fn work_upload_conflict_and_safe_name() {
     let mut core =
         core_with_gateway_fs(vec![module_of("a")], gw(BTreeMap::new(), vec!["[]".into()]));
     let sid = core.create_work(work("up", SINGLE, &["a"])).unwrap().sid;
-    assert!(core.work_upload(&sid, "x.txt", b"hello", false).unwrap());
+    let first = core
+        .upload_begin(&sid, "x.txt", 5, false)
+        .unwrap()
+        .expect("首次上传");
+    assert_eq!(first.received, 0);
+    let t = core.upload_chunk(&first.upload_id, 0, b"hello").unwrap();
+    assert_eq!(t.received, 5);
+    assert!(core.upload_finish(&first.upload_id, None, false).unwrap());
     assert!(
-        !core.work_upload(&sid, "x.txt", b"again", false).unwrap(),
+        core.upload_begin(&sid, "x.txt", 5, false)
+            .unwrap()
+            .is_none(),
         "同名不覆盖"
     );
+    let again = core
+        .upload_begin(&sid, "x.txt", 5, true)
+        .unwrap()
+        .expect("显式覆盖");
+    core.upload_chunk(&again.upload_id, 0, b"again").unwrap();
+    assert!(core.upload_finish(&again.upload_id, None, true).unwrap());
     assert!(
-        core.work_upload(&sid, "x.txt", b"again", true).unwrap(),
-        "显式覆盖"
-    );
-    assert!(
-        core.work_upload("ghost", "x.txt", b"x", false)
+        core.upload_begin("ghost", "x.txt", 1, false)
             .unwrap_err()
             .contains("无此会话")
     );
     assert!(
-        core.work_upload(&sid, "../evil.txt", b"x", false)
+        core.upload_begin(&sid, "../evil.txt", 1, false)
             .unwrap_err()
             .contains("路径分隔符")
+    );
+}
+
+#[test]
+pub(crate) fn work_upload_resumes_and_rejects_bad_offset() {
+    let mut core =
+        core_with_gateway_fs(vec![module_of("a")], gw(BTreeMap::new(), vec!["[]".into()]));
+    let sid = core
+        .create_work(work("up-resume", SINGLE, &["a"]))
+        .unwrap()
+        .sid;
+    let data = b"0123456789abcdef";
+    let t = core
+        .upload_begin(&sid, "r.txt", data.len() as u64, false)
+        .unwrap()
+        .expect("开始上传");
+    let first = core.upload_chunk(&t.upload_id, 0, &data[..4]).unwrap();
+    assert_eq!((first.received, first.size), (4, data.len() as u64));
+    let err = core.upload_chunk(&t.upload_id, 0, &data[..4]).unwrap_err();
+    assert!(err.contains("偏移不连续"), "{err}");
+    let s = core.upload_status(&t.upload_id).unwrap();
+    assert_eq!((s.received, s.size), (4, data.len() as u64));
+    let err = core.upload_finish(&t.upload_id, None, false).unwrap_err();
+    assert!(err.contains("还没完成"), "{err}");
+    let rest = core.upload_chunk(&t.upload_id, 4, &data[4..]).unwrap();
+    assert_eq!(rest.received, data.len() as u64);
+    assert!(core.upload_finish(&t.upload_id, None, false).unwrap());
+    let view = core.files_view(&sid).unwrap();
+    assert!(view.work.contains(&"r.txt".to_string()), "{:?}", view.work);
+    assert!(
+        core.upload_status(&t.upload_id)
+            .unwrap_err()
+            .contains("没有这个上传会话"),
+        "完成后会话关闭"
     );
 }
 

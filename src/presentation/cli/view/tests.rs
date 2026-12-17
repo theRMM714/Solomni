@@ -328,7 +328,33 @@ impl SessionOps for FakeCore {
     fn edit(&self, _: &str, _: SessionEdit) -> Result<(), String> {
         Err("没装编辑".into())
     }
-    fn upload(&self, _: &str, _: &str, _: &[u8], _: bool) -> Result<bool, String> {
+    fn upload_begin(
+        &self,
+        _: &str,
+        _: &str,
+        _: u64,
+        _: bool,
+    ) -> Result<Option<crate::units::business::session_ops::api::UploadTicket>, String> {
+        Err("没装上传".into())
+    }
+    fn upload_chunk(
+        &self,
+        _: &str,
+        _: u64,
+        _: &[u8],
+    ) -> Result<crate::units::business::session_ops::api::UploadTicket, String> {
+        Err("没装上传".into())
+    }
+    fn upload_status(
+        &self,
+        _: &str,
+    ) -> Result<crate::units::business::session_ops::api::UploadTicket, String> {
+        Err("没装上传".into())
+    }
+    fn upload_finish(&self, _: &str, _: Option<&str>, _: bool) -> Result<bool, String> {
+        Err("没装上传".into())
+    }
+    fn upload_abort(&self, _: &str) -> Result<(), String> {
         Err("没装上传".into())
     }
     fn files(&self, _: &str) -> Result<FilesView, String> {

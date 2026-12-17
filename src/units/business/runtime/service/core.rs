@@ -839,16 +839,50 @@ impl Core {
         self.session_ops.session_exists(&self.turn, name)
     }
 
-    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
-    pub fn work_upload(
+    /// 目的：薄转发到 session_ops 的上传用例（runtime 只做应用编排）。
+    pub fn upload_begin(
         &mut self,
         sid: &str,
         name: &str,
+        size: u64,
+        overwrite: bool,
+    ) -> Result<Option<crate::units::business::session_ops::api::UploadTicket>, String> {
+        self.session_ops
+            .upload_begin(&self.turn, sid, name, size, overwrite)
+    }
+
+    /// 目的：薄转发到 session_ops 的上传分片用例。
+    pub fn upload_chunk(
+        &mut self,
+        upload_id: &str,
+        offset: u64,
         bytes: &[u8],
+    ) -> Result<crate::units::business::session_ops::api::UploadTicket, String> {
+        self.session_ops.upload_chunk(upload_id, offset, bytes)
+    }
+
+    /// 目的：薄转发到 session_ops 的上传进度查询。
+    pub fn upload_status(
+        &mut self,
+        upload_id: &str,
+    ) -> Result<crate::units::business::session_ops::api::UploadTicket, String> {
+        self.session_ops.upload_status(upload_id)
+    }
+
+    /// 目的：薄转发到 session_ops 的上传完成用例。
+    pub fn upload_finish(
+        &mut self,
+        upload_id: &str,
+        name: Option<&str>,
         overwrite: bool,
     ) -> Result<bool, String> {
         self.session_ops
-            .work_upload(&self.turn, sid, name, bytes, overwrite)
+            .upload_finish(&self.turn, upload_id, name, overwrite)
+    }
+
+    /// 目的：薄转发到 session_ops 的上传放弃用例。
+    pub fn upload_abort(&mut self, upload_id: &str) -> Result<(), String> {
+        self.session_ops.upload_abort(upload_id)
     }
 
     /// 目的：受控 work 端点——按会话树 + agent 定位该席权限后执行一条 work CLI。

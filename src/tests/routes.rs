@@ -246,6 +246,17 @@ impl CommandOps for FakeFaces {
             "send_message" | "set_task" | "answer_card" | "withdraw" | "compact" => {
                 CommandResult::Advanced(Advance { head: 1 })
             }
+            "upload_begin" => CommandResult::Done(json!({
+                "ok": true,
+                "upload_id": "u1",
+                "received": 0,
+                "size": 2,
+                "chunk_bytes": 8 * 1024 * 1024,
+            })),
+            "upload_chunk" | "upload_status" => {
+                CommandResult::Done(json!({ "ok": true, "received": 2, "size": 2 }))
+            }
+            "upload_finish" => CommandResult::Done(json!({ "ok": true, "uploaded": true })),
             _ => CommandResult::Done(json!({ "ok": true })),
         })
     }
@@ -379,15 +390,59 @@ impl SessionOps for FakeFaces {
     fn edit(&self, _sid: &str, _edit: SessionEdit) -> Result<(), String> {
         self.guard()
     }
-    fn upload(
+    fn upload_begin(
         &self,
         _sid: &str,
         _name: &str,
-        _bytes: &[u8],
+        size: u64,
+        _overwrite: bool,
+    ) -> Result<Option<crate::units::business::session_ops::api::UploadTicket>, String> {
+        self.guard()?;
+        Ok(Some(
+            crate::units::business::session_ops::api::UploadTicket {
+                upload_id: "u1".to_string(),
+                received: 0,
+                size,
+            },
+        ))
+    }
+    fn upload_chunk(
+        &self,
+        upload_id: &str,
+        offset: u64,
+        bytes: &[u8],
+    ) -> Result<crate::units::business::session_ops::api::UploadTicket, String> {
+        self.guard()?;
+        let received = offset + bytes.len() as u64;
+        Ok(crate::units::business::session_ops::api::UploadTicket {
+            upload_id: upload_id.to_string(),
+            received,
+            size: received,
+        })
+    }
+    fn upload_status(
+        &self,
+        upload_id: &str,
+    ) -> Result<crate::units::business::session_ops::api::UploadTicket, String> {
+        self.guard()?;
+        Ok(crate::units::business::session_ops::api::UploadTicket {
+            upload_id: upload_id.to_string(),
+            received: 0,
+            size: 0,
+        })
+    }
+    fn upload_finish(
+        &self,
+        _upload_id: &str,
+        _name: Option<&str>,
         overwrite: bool,
     ) -> Result<bool, String> {
         self.guard()?;
         Ok(overwrite)
+    }
+    fn upload_abort(&self, _upload_id: &str) -> Result<(), String> {
+        self.guard()?;
+        Ok(())
     }
     fn files(&self, _sid: &str) -> Result<FilesView, String> {
         self.guard()?;
@@ -1396,8 +1451,36 @@ fn success_shapes_are_pinned_per_route() {
         ),
         (
             "POST",
-            "/api/commands/upload",
-            r#"{"session_id":"w1","name":"a.txt","data_base64":"aGk=","overwrite":true}"#,
+            "/api/commands/upload_begin",
+            r#"{"session_id":"w1","name":"a.txt","size":2}"#,
+            200,
+            "\"upload_id\"",
+        ),
+        (
+            "POST",
+            "/api/commands/upload_chunk",
+            r#"{"upload_id":"u1","offset":0,"data_base64":"aGk="}"#,
+            200,
+            "\"received\"",
+        ),
+        (
+            "POST",
+            "/api/commands/upload_status",
+            r#"{"upload_id":"u1"}"#,
+            200,
+            "\"received\"",
+        ),
+        (
+            "POST",
+            "/api/commands/upload_finish",
+            r#"{"upload_id":"u1","overwrite":true}"#,
+            200,
+            "\"uploaded\"",
+        ),
+        (
+            "POST",
+            "/api/commands/upload_abort",
+            r#"{"upload_id":"u1"}"#,
             200,
             "\"ok\"",
         ),

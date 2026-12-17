@@ -18,6 +18,7 @@ export function mount(root, deps) {
 const filesCache = new Map();
 
 /* ---------- 上传文件到本次工作的 work/ ---------- */
+/* 分片可续传：upload_begin → upload_chunk（按 offset 续传）→ upload_finish；同名不静默覆盖。 */
 /* 文件选择器按需创建：模块求值时 document 还没注入（mount 时才拿到）。 */
 let uploadPicker = null;
 function ensurePicker() {
@@ -29,23 +30,21 @@ function ensurePicker() {
     if (!f) return;
     const s = app.activeSession();
     if (!s) { ui.notice('还不能上传', '先打开或新建一个工作，再上传文件到它的 work/。'); picker.value = ''; return; }
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const b64 = String(reader.result || '').split(',')[1] || '';
+    (async () => {
       try {
-        const r = await api('POST', app.commandUrl('upload'), { session_id: s.sid, name: f.name, data_base64: b64 });
-        if (r.uploaded === false) {
-          conflictUpload(s.sid, f.name, b64);
+        const r = await startUpload(s.sid, f.name, f, false);
+        if (r.conflict) {
+          conflictUpload(s.sid, f.name, f, r.uploadId);
         } else {
           filesCache.delete(s.sid); // 文件清单变了，@ 菜单下次重拉
+          app.loadWork(s.sid, true);
           ui.toast('ok', '已上传到 work/：' + f.name);
         }
       } catch (err) {
         ui.notice('操作失败', err.message, 'err');
       }
       picker.value = '';
-    };
-    reader.readAsDataURL(f);
+    })();
   });
   uploadPicker = picker;
   return picker;
@@ -60,40 +59,93 @@ function suggestAltName(name) {
   return name.slice(0, dot) + '-2' + name.slice(dot);
 }
 
-async function sendUpload(sid, name, b64, overwrite) {
-  try {
-    const body = { session_id: sid, name, data_base64: b64 };
-    if (overwrite) body.overwrite = true;
-    const r = await api('POST', app.commandUrl('upload'), body);
-    if (r.uploaded === false) {
-      ui.notice('同名文件已存在', '目标里已经有这个名字，请改名或确认覆盖。', 'err');
-      return;
+/* 读出一片的 base64：每片只占 FileReader 的这一片内存。 */
+function readSliceBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+    reader.onerror = () => reject(reader.error || new Error('读文件失败'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/* 把已开好的 upload_id 的剩余分片传完，再 finish；返回 {conflict, uploadId} 或 {done:true}。 */
+async function pushUpload(uploadId, file, received, chunkBytes, overwrite) {
+  let offset = received || 0;
+  const size = file.size;
+  const step = Math.max(1, Math.min(chunkBytes || (1024 * 1024), 4 * 1024 * 1024));
+  while (offset < size) {
+    const end = Math.min(size, offset + step);
+    const b64 = await readSliceBase64(file.slice(offset, end));
+    try {
+      const r = await api('POST', app.commandUrl('upload_chunk'), { upload_id: uploadId, offset, data_base64: b64 });
+      offset = r.received;
+    } catch (err) {
+      // 网络中断 / 错位后先查服务端进度，能续就从 received 接着传。
+      const st = await api('POST', app.commandUrl('upload_status'), { upload_id: uploadId });
+      if (st.received > offset) { offset = st.received; continue; }
+      throw err;
     }
+  }
+  const fin = await api('POST', app.commandUrl('upload_finish'), { upload_id: uploadId, overwrite: !!overwrite });
+  if (fin.uploaded === false) return { conflict: true, uploadId };
+  return { done: true };
+}
+
+/* 开始一次上传并推完所有分片（overwrite = true 直接覆盖同名）。 */
+async function startUpload(sid, name, file, overwrite) {
+  const begin = await api('POST', app.commandUrl('upload_begin'), { session_id: sid, name, size: file.size, overwrite: !!overwrite });
+  if (begin.uploaded === false) return { conflict: true };
+  return pushUpload(begin.upload_id, file, begin.received, begin.chunk_bytes, overwrite);
+}
+
+/* 上传已在服务端收齐、但 finish 时撞同名：用同一个 upload_id 改名或覆盖，不必重传。 */
+async function finishUpload(sid, uploadId, name, overwrite) {
+  try {
+    const body = { upload_id: uploadId, overwrite: !!overwrite };
+    if (name) body.name = name;
+    const r = await api('POST', app.commandUrl('upload_finish'), body);
+    if (r.uploaded === false) { ui.notice('同名文件已存在', '目标里已经有这个名字，请改名或确认覆盖。', 'err'); return; }
+    filesCache.delete(sid);
+    app.loadWork(sid, true);
+    ui.toast('ok', '已上传：' + (name || '同名文件已覆盖'));
+  } catch (e) { ui.notice('操作失败', e.message, 'err'); }
+}
+
+async function sendUpload(sid, name, file, overwrite) {
+  try {
+    const r = await startUpload(sid, name, file, overwrite);
+    if (r.conflict) { conflictUpload(sid, name, file, r.uploadId); return; }
     filesCache.delete(sid); // 文件清单变了，@ 菜单下次重拉
     app.loadWork(sid, true); // 上传 = 一次提交，状态栏的 head 要跟着变
     ui.toast('ok', '已上传：' + name);
   } catch (e) { ui.notice('操作失败', e.message, 'err'); }
 }
 
-function conflictUpload(sid, name, b64) {
+function conflictUpload(sid, name, file, uploadId) {
   const alt = suggestAltName(name);
   app.choiceModal('文件同名', '本次工作的 work/ 里已有「' + name + '」，怎么办？', [
-    ['覆盖', 'btn btn-danger', () => sendUpload(sid, name, b64, true)],
-    ['改名…', 'btn', () => renameUpload(sid, name, b64, alt)],
+    ['覆盖', 'btn btn-danger', () => (uploadId ? finishUpload(sid, uploadId, name, true) : sendUpload(sid, name, file, true))],
+    ['改名…', 'btn', () => renameUpload(sid, name, file, alt, uploadId)],
     ['取消', 'btn btn-ghost', () => {}],
   ]);
 }
 
-function renameUpload(sid, name, b64, alt) {
+function renameUpload(sid, name, file, alt, uploadId) {
   ui.openModal('改文件名上传', (c) => {
     const inp = textInput('新文件名'); inp.value = alt;
     const go = btn('上传', 'btn btn-primary btn-block');
     go.onclick = async () => {
       const v = inp.value.trim();
       if (!v) { c.setMsg('文件名不能为空', true); return; }
+      if (uploadId) {
+        ui.closeModal();
+        await finishUpload(sid, uploadId, v, false);
+        return;
+      }
       try {
-        const r = await api('POST', app.commandUrl('upload'), { session_id: sid, name: v, data_base64: b64 });
-        if (r.uploaded === false) { c.setMsg('还是同名，请换一个名字', true); return; }
+        const r = await startUpload(sid, v, file, false);
+        if (r.conflict) { c.setMsg('还是同名，请换一个名字', true); return; }
         filesCache.delete(sid); // 文件清单变了，@ 菜单下次重拉
         app.loadWork(sid, true);
         ui.closeModal(); ui.toast('ok', '已上传：' + v);
