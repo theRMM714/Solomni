@@ -149,38 +149,23 @@ fn only_runtime_commands_ask_for_services() {
     );
 }
 
-/// 入口类别：每条投影到 CLI 的命令都必须显式声明 standalone / product；独立命令不参与产品启动。
+/// 独立入口由 standalone 注册表认领（不再在命令表上标 entry）：注册表自洽，一级词不与产品 CLI 投影撞名。
 #[test]
-fn every_cli_command_declares_its_entry() {
-    for op in ops().ops().iter().filter(|op| !op.cli.is_empty()) {
+fn standalone_registry_is_self_consistent_and_does_not_collide_with_commands() {
+    let book = crate::presentation::cli::standalone::book();
+    assert!(book.problems().is_empty(), "{:?}", book.problems());
+    for entry in book.entries() {
         assert!(
-            op.entry_name().is_some(),
-            "CLI 命令 {} 没声明 entry（standalone / product）",
-            op.id
+            ops()
+                .ops()
+                .iter()
+                .all(|op| op.cli.first().is_none_or(|word| word != entry.word)),
+            "独立入口 {} 与产品 CLI 词表撞名",
+            entry.word
         );
+        assert!(catalog::is_known_top(entry.word));
+        assert!(catalog::help_for_words(&[entry.word], false).is_ok());
     }
-    for op in ops()
-        .ops()
-        .iter()
-        .filter(|op| op.entry_name() == Some("standalone"))
-    {
-        assert_ne!(
-            op.runtime,
-            Runtime::Services,
-            "独立命令 {} 不能声明常驻运行时",
-            op.id
-        );
-        assert_ne!(op.phase, Phase::Boot, "独立命令 {} 不能声明启动相", op.id);
-    }
-    // 本次只把 work 命令行做成独立入口；其余产品命令显式归 product，之后单独清理。
-    assert!(
-        ops()
-            .ops()
-            .iter()
-            .filter(|op| !op.cli.is_empty())
-            .all(|op| op.entry_name() == Some("product")),
-        "现有产品命令都必须显式声明 product"
-    );
     assert!(catalog::is_known_top("work"));
     assert!(
         catalog::help_for_words(&["work"], false)

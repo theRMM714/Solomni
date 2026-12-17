@@ -92,3 +92,40 @@ fn product_help_lists_work_resource() {
     );
     assert!(text.contains("work"), "{text}");
 }
+
+/// 目的：独立入口只认第一个词——前置全局旗语不能悄悄退化成帮助；必须是明确的用法错误。
+#[test]
+fn global_flags_before_work_are_a_usage_error() {
+    let base = scratch("work-flag-order");
+    let out = run(&base, &["--json", "work", "status"]);
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("独立入口 work 要写在最前面"), "{err}");
+    assert!(
+        out.stdout.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    assert!(!base.join(".home").exists(), "错误用法不应启动产品");
+    assert!(!base.join("data").exists(), "错误用法不应产生产品目录");
+}
+
+/// 目的：`--help work` 仍走编译期目录，不启动产品；帮助文本来自独立入口注册表。
+#[test]
+fn help_flag_for_work_still_reads_standalone_registry() {
+    let base = scratch("work-help-flag");
+    let out = run(&base, &["--help", "work"]);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(text.contains("Solomni work"), "{text}");
+    assert!(!base.join(".home").exists());
+}

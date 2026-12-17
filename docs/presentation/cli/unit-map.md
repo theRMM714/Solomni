@@ -12,6 +12,7 @@
 | `src/presentation/cli.rs` | 终端转录中心入口：启动页 → 提示符（前缀定归属：`/` 开头交 `shell`，其余开或接核心代理会话）→ 会话流；启动目录收成外部工作区（`startup_workspace` → `SessionOps::ambient_workspace`，`--no-workspace` 关闭）；启动相命令在提示符里也走这里（`run_boot`：拒 `--root`、忽略 `--json`、就地确认、有会话在跑时只预览）；`write_diagnostic_line`（组合根的日志终端 sink 交来的文本：交互写转录区、非交互写 stderr）；不做业务判断、不持状态 |
 | `src/presentation/cli/commands.rs` | 一次性命令：`diagnose` / `explain` / `secret` / `resident` / `work` / `prompts`；取参与打印回执（参数已由声明解析成 JSON） |
 | `src/presentation/cli/shell.rs` | 词表先落到声明上：命令与模块工具走同一条入口（`--json` / `--help` / `--version` 摘取、模块清单与三级手册 `modules` / `<模块>` / `<模块> <工具>`；`help <topic>` 装配后统一路由到命令 / 模块 / 模块工具 / 工具门）；命令行一次性调用与转录中心提示符共用 |
+| `src/presentation/cli/standalone.rs` | 独立入口注册表的本体适配：把 `work` 等不取产品根、不装配 core 的一级词登记进 `solomni-cli` 的 `StandaloneBook`（一级词 / 一句话 / 自己的帮助 / 自己的分派）；`main.rs` 的取根前分派、`catalog.rs` 的顶层帮助、`is_known_top` 与 `help_for_words` 同读 `book()`；入口名不再散写在 main/catalog 里 |
 | `src/presentation/cli/tooling.rs` | 统一工具门 `solomni tool run <id>` / `tool list` / `tool show`：内置宿主执行、模块动作与人类动作转发、canonical id 与 schema；用法串从 `tool` / `tools` 两条命令的声明派生 |
 | `src/presentation/cli/view.rs` | 渲染原语：启动页事实行、状态行、花名册、菜单（取自命令目录）；交互模式富渲染（角色行、工具行、验收/交付、上下文用量）；工具面解释的可读行文（`explain_lines`）；非 TTY 保持原样文本 |
 | `src/presentation/cli/catalog.rs` | 命令手册的排版：把 `systools/commands.yaml`（经 `OpBook` 的 `Op`）投影成手册、实时菜单（`/` 前缀）、Tab 补全与未知命令建议（两相都算，启动相给 `--名字`，写法由参数声明派生）；不持有一份自己的命令清单；`--help --all` 的内部协议段取自命令表的 `internal` 段，手册里给出模块 / 工具门导引 |

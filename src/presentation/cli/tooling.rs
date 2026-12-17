@@ -297,7 +297,6 @@ fn bind_builtin(
         tool: false,
         visibility: "user".to_string(),
         runtime: Runtime::None,
-        entry: None,
         schema: schema.clone(),
         json: None,
     };
