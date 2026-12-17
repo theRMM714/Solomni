@@ -815,6 +815,58 @@ pub(crate) fn work_upload_enforces_size_and_chunk_limits() {
     );
 }
 
+/// 目的：上传协议必须能经 Handle 的动作分发走通（Book 校验用 ToolBook，tool:false 会先报未知动作）。
+#[test]
+pub(crate) fn upload_protocol_commands_dispatch_through_the_handle() {
+    use crate::units::business::runtime::api::{
+        Caller, CommandCall, CommandOps, CommandResult, Handle,
+    };
+    use crate::units::business::turn::turn::api::Output;
+    let mut core =
+        core_with_gateway_fs(vec![module_of("a")], gw(BTreeMap::new(), vec!["[]".into()]));
+    let sid = core
+        .create_work(work("up-dispatch", SINGLE, &["a"]))
+        .unwrap()
+        .sid;
+    let handle = Handle::spawn(core).expect("起核心");
+    let call = |id: &str, args: serde_json::Value| CommandCall {
+        id: id.to_string(),
+        args,
+        caller: Caller::User,
+        out: Output::Final,
+    };
+    let begin = handle
+        .execute(call(
+            "upload_begin",
+            serde_json::json!({ "session_id": &sid, "name": "d.txt", "size": 2 }),
+        ))
+        .expect("upload_begin 要经动作分发");
+    let upload_id = match begin {
+        CommandResult::Done(v) => v["upload_id"].as_str().expect("回 upload_id").to_string(),
+        other => panic!("upload_begin 回错了：{other:?}"),
+    };
+    let chunk = handle
+        .execute(call(
+            "upload_chunk",
+            serde_json::json!({ "upload_id": &upload_id, "offset": 0, "data_base64": "aGk=" }),
+        ))
+        .expect("upload_chunk 要经动作分发");
+    match chunk {
+        CommandResult::Done(v) => assert_eq!(v["received"], 2),
+        other => panic!("upload_chunk 回错了：{other:?}"),
+    }
+    let finish = handle
+        .execute(call(
+            "upload_finish",
+            serde_json::json!({ "upload_id": &upload_id }),
+        ))
+        .expect("upload_finish 要经动作分发");
+    match finish {
+        CommandResult::Done(v) => assert_eq!(v["uploaded"], true),
+        other => panic!("upload_finish 回错了：{other:?}"),
+    }
+}
+
 #[test]
 pub(crate) fn repeated_malformed_envelopes_each_get_a_failed_row() {
     // 非法信封**没有次数上限**了：每个都各记一条失败行回注给模型，直到它不再发信封（或用户停）。
