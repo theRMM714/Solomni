@@ -1,6 +1,6 @@
 //! 目的：独立入口注册表的本体适配：把不取产品根、不装配 core 就能跑的一级词登记到 `solomni-cli` 的同一张表里。
-//! 管：`work` 的 `StandaloneEntry` 适配与唯一的入口分派/帮助查询；注册顺序与自洽检查。
-//! 不管：各入口自己的业务与帮助正文（`work` 在 `solomni_work::cli`）；产品命令目录（在 `catalog`）。
+//! 管：`work` 与 `module-run` 的 `StandaloneEntry` 适配与唯一的入口分派/帮助查询；注册顺序与自洽检查。
+//! 不管：各入口自己的业务与帮助正文（`work` 在 `solomni_work::cli`，`module-run` 在 `module_run`）；产品命令目录（在 `catalog`）。
 //! 联动：`main.rs` 在取根前调用 `dispatch`；`catalog.rs` 的顶层帮助、`is_known_top` 与 `help_for_words` 同读 `book()`。
 
 use solomni_cli::{StandaloneBook, StandaloneEntry};
@@ -14,13 +14,29 @@ fn work_run(args: &[String]) -> i32 {
     solomni_work::cli::run(args)
 }
 
+fn module_run_help(words: &[&str]) -> String {
+    super::module_run::help(words)
+}
+
+fn module_run_run(args: &[String]) -> i32 {
+    super::module_run::run(args)
+}
+
 fn entries() -> Vec<StandaloneEntry> {
-    vec![StandaloneEntry {
-        word: "work",
-        brief: "独立版本控制：work 一级资源（不启动产品）",
-        help: work_help,
-        run: work_run,
-    }]
+    vec![
+        StandaloneEntry {
+            word: "work",
+            brief: "独立版本控制：work 一级资源（不启动产品）",
+            help: work_help,
+            run: work_run,
+        },
+        StandaloneEntry {
+            word: "module-run",
+            brief: "模块直跑器：不启动产品，直跑 module.yaml 的工具",
+            help: module_run_help,
+            run: module_run_run,
+        },
+    ]
 }
 
 /// 目的：唯一一份独立入口注册表；装配期自洽检查（重词/空词）当场硬失败。
