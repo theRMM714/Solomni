@@ -1,14 +1,17 @@
 //! 目的：Solomni 的业务无关 CLI 内核——不依赖任何业务单元的命令注册表。
-//! 管：`StandaloneEntry`（不取产品根、不装配 core 就能分派的一级入口）与 `StandaloneBook`（启动时构建、之后只读的固定注册表）。
+//! 管：`StandaloneEntry` / `StandaloneBook`（不取产品根、不装配 core 就能分派的一级入口）、命令声明与参数契约，
+//!   以及 `HandlerRegistry<C, A>` 的 handler 契约（按规范命令 id 查表、结果 `Outcome` 给前端）。
 //! 不管：业务语义、产品根、设置、`Faces`、LLM、会话与服务；入口的行为由注册它的业务适配器给出。
 //! 联动：组合根把独立入口登记进一个 `StandaloneBook`；顶层帮助、入口分派与后续命令目录都读同一份注册表。
 
 pub mod commands;
+pub mod handler;
 pub mod op;
 pub mod params;
 pub mod schema;
 
 pub use commands::{Command, CommandBook, InternalFlag, Phase, Runtime};
+pub use handler::{HandlerRegistry, Outcome};
 pub use op::{Executor, Op, OpBook, complete, parse, usage, usage_named};
 pub use params::{Param, ParamType};
 pub use schema::{ArgFault, ToolBook, ToolSchema, json_schema_lines};

@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 /// Ctrl+C 只是离开提示符，会话本身照跑（停活是另一回事）。
 fn talk(
     faces: &Faces,
-    system: &dyn System,
+    system: &(dyn System + 'static),
     sid: &str,
     cursor: &mut u64,
     opts: &shell::Opts,
@@ -104,7 +104,7 @@ fn say(faces: &Faces, sid: &str, cursor: &mut u64, text: &str) {
 /// 目的：单 agent 会话：点名的 agent 一起干同一件事，进转录提示符直到 Ctrl+C 两次或 `/exit`。
 pub(super) fn single_flow(
     faces: &Faces,
-    system: &dyn System,
+    system: &(dyn System + 'static),
     args: &Value,
     opts: &shell::Opts,
 ) -> Outcome {
@@ -185,7 +185,7 @@ pub(super) fn single_flow(
 /// 参数：`seed` 是进来之前就打好的那句话（转录中心顶层直接敲消息时用），先发出去再进提示符。
 pub(super) fn proxy_flow(
     faces: &Faces,
-    system: &dyn System,
+    system: &(dyn System + 'static),
     seed: Option<String>,
     opts: &shell::Opts,
 ) -> Outcome {
