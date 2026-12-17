@@ -7,6 +7,7 @@ pub mod args;
 pub mod assembly;
 pub mod assembly_boot;
 pub mod boot_tail;
+pub mod cli_handlers;
 pub mod portable;
 pub mod probes;
 pub mod root;

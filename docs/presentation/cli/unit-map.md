@@ -10,8 +10,8 @@
 | 文件 | 职责 |
 | --- | --- |
 | `src/presentation/cli.rs` | 终端转录中心入口：启动页 → 提示符（前缀定归属：`/` 开头交 `shell`，其余开或接核心代理会话）→ 会话流；启动目录收成外部工作区（`startup_workspace` → `SessionOps::ambient_workspace`，`--no-workspace` 关闭）；启动相命令在提示符里也走这里（`run_boot`：拒 `--root`、忽略 `--json`、就地确认、有会话在跑时只预览）；`write_diagnostic_line`（组合根的日志终端 sink 交来的文本：交互写转录区、非交互写 stderr）；不做业务判断、不持状态 |
-| `src/presentation/cli/commands.rs` | 一次性命令：`diagnose` / `explain` / `secret` / `resident` / `work` / `prompts`；取参与打印回执（参数已由声明解析成 JSON） |
-| `src/presentation/cli/handlers.rs` | 转录相命令的 handler 注册表：专门 handler（会话流 / provider / model / core / resident / secret / config / workspace / diagnose / explain / prompts）逐条绑定，其余 `tool: true` 命令统一接 runtime 动作；`shell.rs` 在通过 `Op` 校验后只按 `op.id` 查表，不再写按命令 id 的长 match；新契约 `HandlerRegistry<C, A>` / `Outcome` 在 `solomni-cli`（业务无关） |
+| `src/presentation/cli/commands.rs` | 终端共享薄助手：`text(args, …)` 取参、`receipt_lang` / `act_and_print` 的终端侧语言与输出适配（业务命令 handler 已迁到 runtime 的 `cli_commands.rs`） |
+| `src/presentation/cli/handlers.rs` | 呈现层的 handler 宿主适配：`CliContext` 实现 runtime 的 `CliActionHost` / `CliCommandHost`（命令面、语言、输出、只读入站面与 view 行）；承接三条终端会话流 `single` / `collab` / `proxy` 的 UI handler；组合根的注册表（`src/entry/cli_handlers.rs`）构造它后由 `shell.rs` 按 `Op.id` 查表 |
 | `src/presentation/cli/shell.rs` | 词表先落到声明上：命令与模块工具走同一条入口（`--json` / `--help` / `--version` 摘取、模块清单与三级手册 `modules` / `<模块>` / `<模块> <工具>`；`help <topic>` 装配后统一路由到命令 / 模块 / 模块工具 / 工具门）；命令行一次性调用与转录中心提示符共用 |
 | `src/presentation/cli/standalone.rs` | 独立入口注册表的本体适配：把 `work` / `module-run` / `version` / `help` 等不取产品根、不装配 core 的一级词登记进 `solomni-cli` 的 `StandaloneBook`（一级词 / 一句话 / 自己的帮助 / 自己的分派）；`main.rs` 的取根前分派、`catalog.rs` 的顶层帮助、`is_known_top` 与 `help_for_words` 同读 `book()`；入口名不再散写在 main/catalog 里 |
 | `src/presentation/cli/module_run.rs` | 模块直跑器 `solomni module-run [--module <目录>] list` / `<工具> --help` / `<工具> [参数…]`：只读 `module.yaml`（省略 `--module` 时向上找）、复用 `shell::tool_op` / `tool_args` 从声明派生用法与校验；JSON 经 stdin 送工具的 `command`，只经 `kernel::api::process::run_shell_to_end` 在当前用户权限下跑，不做围栏/秘密 vault/设置/服务；stdout/stderr 与退出码原样透传 |

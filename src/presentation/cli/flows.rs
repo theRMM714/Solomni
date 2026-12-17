@@ -7,7 +7,7 @@ use super::shell::Outcome;
 use super::*;
 use crate::presentation::faces::Faces;
 use crate::units::business::system::api::System;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 /// 目的：会话里的提示符：一行输入的归属只在这里判一次——`/` 开头是命令，其余都是发给这条会话的消息。
 /// 参数：`cursor` 是事件台游标（跟读用）；`opts` 是同一个呈现选项（`/web` 之类要拿默认端口）。
@@ -20,6 +20,7 @@ fn talk(
     sid: &str,
     cursor: &mut u64,
     opts: &shell::Opts,
+    handlers: &'static super::handlers::CoreRegistry,
 ) -> Outcome {
     loop {
         let raw = match term::ask_session("你>") {
@@ -57,7 +58,7 @@ fn talk(
                 ));
                 continue;
             }
-            match shell::run_line(faces, system, cmd, opts) {
+            match shell::run_line(faces, system, cmd, opts, handlers) {
                 Outcome::Done(_) => continue,
                 other => return other,
             }
@@ -107,6 +108,7 @@ pub(super) fn single_flow(
     system: &(dyn System + 'static),
     args: &Value,
     opts: &shell::Opts,
+    handlers: &'static super::handlers::CoreRegistry,
 ) -> Outcome {
     let views = match faces.registry.agents() {
         Ok(v) => v,
@@ -178,7 +180,7 @@ pub(super) fn single_flow(
     cursor = drain(faces, &sid, cursor);
     workspace_note(opts);
     outln!("{}", opened_line("单 agent", &sid, opts));
-    talk(faces, system, &sid, &mut cursor, opts)
+    talk(faces, system, &sid, &mut cursor, opts, handlers)
 }
 
 /// 目的：把决定权整块交给核心：**没有名单**（核心自己挑人、建子工作），接着就是跟它对话。 选这一类型本身就是**授予全权**（`proxy` → `meta.delegation`）。
@@ -188,6 +190,7 @@ pub(super) fn proxy_flow(
     system: &(dyn System + 'static),
     seed: Option<String>,
     opts: &shell::Opts,
+    handlers: &'static super::handlers::CoreRegistry,
 ) -> Outcome {
     let draft = match prepare_session(faces, opts) {
         Ok(Some(d)) => d,
@@ -246,7 +249,7 @@ pub(super) fn proxy_flow(
     if let Some(seed) = seed {
         say(faces, &sid, &mut cursor, &seed);
     }
-    talk(faces, system, &sid, &mut cursor, opts)
+    talk(faces, system, &sid, &mut cursor, opts, handlers)
 }
 
 /// 目的：协作会话：给需求、点名单（或让核心代拟），之后一律按裁决卡推进。
@@ -322,224 +325,6 @@ pub(super) fn collab_flow(faces: &Faces, args: &Value, opts: &shell::Opts) {
 
     // 裁决门：**按卡片上的选项作答**（名单确认 / 开始讨论 / 请教 / 方案待审 / 节点没过都走这里）。
     answer_gates(faces, &sid, &mut cursor);
-}
-
-/// 目的：供应商登记：列清单、登记（含只换密钥）、移除、按端点发现可用模型——写操作一律落动作面。
-pub(super) fn provider_flow(faces: &Faces, args: &Value, json: bool, usage: &str) -> i32 {
-    match text(args, "action").as_deref() {
-        None | Some("list") => {
-            let views = match faces.registry.providers() {
-                Ok(v) => v,
-                Err(e) => {
-                    outln!("[错误] {}", e);
-                    return 1;
-                }
-            };
-            if json {
-                outln!(
-                    "{}",
-                    serde_json::to_string_pretty(&json!({ "providers": views }))
-                        .unwrap_or_default()
-                );
-                return 0;
-            }
-            if views.is_empty() {
-                outln!("（无供应商）用 provider add 添加（help provider 看写法）");
-            }
-            for p in &views {
-                outln!("  {}", provider_line(p));
-            }
-            0
-        }
-        Some(action @ ("add" | "key")) => {
-            let Some(id) = text(args, "id") else {
-                outln!("[用法] {}（{} 需要 id）", usage, action);
-                return 2;
-            };
-            // key = 只换密钥：端点沿用登记处里已有的那一条。
-            let base_url = match text(args, "base_url") {
-                Some(u) => u,
-                None => match faces
-                    .registry
-                    .providers()
-                    .ok()
-                    .and_then(|v| v.into_iter().find(|p| p.id == id))
-                {
-                    Some(p) => p.base_url,
-                    None => {
-                        outln!(
-                            "[错误] 无此供应商：{}（先 provider add 添加，help provider 看写法）",
-                            id
-                        );
-                        return 1;
-                    }
-                },
-            };
-            let mut payload = json!({ "id": id, "base_url": base_url });
-            if let Some(key) = text(args, "api_key") {
-                payload["api_key"] = Value::String(key);
-            }
-            act_and_print(
-                faces,
-                CommandCall {
-                    id: "upsert_provider".to_string(),
-                    args: payload,
-                    caller: Caller::User,
-                    out: Output::Final,
-                },
-                json,
-            )
-        }
-        Some("rm") => {
-            let Some(id) = text(args, "id") else {
-                outln!("[用法] {}（rm 需要 id）", usage);
-                return 2;
-            };
-            act_and_print(
-                faces,
-                CommandCall {
-                    id: "remove_provider".to_string(),
-                    args: json!({ "id": id }),
-                    caller: Caller::User,
-                    out: Output::Final,
-                },
-                json,
-            )
-        }
-        Some("discover") => {
-            let Some(id) = text(args, "id") else {
-                outln!("[用法] {}（discover 需要 id）", usage);
-                return 2;
-            };
-            act_and_print(
-                faces,
-                CommandCall {
-                    id: "discover_models".to_string(),
-                    args: json!({ "id": id }),
-                    caller: Caller::User,
-                    out: Output::Final,
-                },
-                json,
-            )
-        }
-        Some(other) => {
-            outln!("[用法] {}（收到 {}）", usage, other);
-            2
-        }
-    }
-}
-
-/// 目的：模型登记：列清单（标出核心默认）、登记、移除——写操作一律落动作面。
-pub(super) fn model_flow(faces: &Faces, args: &Value, json: bool, usage: &str) -> i32 {
-    match text(args, "action").as_deref() {
-        None | Some("list") => {
-            let views = match faces.registry.models() {
-                Ok(v) => v,
-                Err(e) => {
-                    outln!("[错误] {}", e);
-                    return 1;
-                }
-            };
-            let core = faces.registry.core_model().ok().flatten();
-            if json {
-                outln!(
-                    "{}",
-                    serde_json::to_string_pretty(&json!({
-                        "models": views,
-                        "core": core,
-                    }))
-                    .unwrap_or_default()
-                );
-                return 0;
-            }
-            if views.is_empty() {
-                outln!("（无模型）用 model add 添加（help model 看写法）");
-            }
-            for m in &views {
-                outln!("  {}", model_line(m, core.as_deref()));
-            }
-            0
-        }
-        Some("add") => {
-            let (Some(id), Some(name), Some(api_model), Some(provider)) = (
-                text(args, "id"),
-                text(args, "name"),
-                text(args, "api_model"),
-                text(args, "provider"),
-            ) else {
-                outln!("[用法] {}", usage);
-                return 2;
-            };
-            let mut payload = json!({
-                "id": id,
-                "name": name,
-                "api_model": api_model,
-                "provider": provider,
-            });
-            if let Some(note) = text(args, "note") {
-                payload["note"] = Value::String(note);
-            }
-            act_and_print(
-                faces,
-                CommandCall {
-                    id: "upsert_model".to_string(),
-                    args: payload,
-                    caller: Caller::User,
-                    out: Output::Final,
-                },
-                json,
-            )
-        }
-        Some("rm") => {
-            let Some(id) = text(args, "id") else {
-                outln!("[用法] {}（rm 需要 id）", usage);
-                return 2;
-            };
-            act_and_print(
-                faces,
-                CommandCall {
-                    id: "remove_model".to_string(),
-                    args: json!({ "id": id }),
-                    caller: Caller::User,
-                    out: Output::Final,
-                },
-                json,
-            )
-        }
-        Some(other) => {
-            outln!("[用法] {}（收到 {}）", usage, other);
-            2
-        }
-    }
-}
-
-/// 目的：核心默认模型：不带参数看当前，带参数切过去（切换落动作面）。
-pub(super) fn core_flow(faces: &Faces, args: &Value, json: bool) -> i32 {
-    let Some(model) = text(args, "model") else {
-        let cur = faces.registry.core_model().ok().flatten();
-        if json {
-            outln!(
-                "{}",
-                serde_json::to_string_pretty(&json!({ "core": cur })).unwrap_or_default()
-            );
-        } else {
-            outln!(
-                "核心默认模型：{}",
-                cur.unwrap_or_else(|| "（未设定）".to_string())
-            );
-        }
-        return 0;
-    };
-    act_and_print(
-        faces,
-        CommandCall {
-            id: "set_core_model".to_string(),
-            args: json!({ "id": model }),
-            caller: Caller::User,
-            out: Output::Final,
-        },
-        json,
-    )
 }
 
 /// 目的：CLI 读输入读到尽头（EOF）时，把挂着的裁决按**停止 = 拒绝**收场——前端负责解开等待方。

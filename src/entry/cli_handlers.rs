@@ -1,0 +1,37 @@
+//! 目的：组合根显式拼出的转录相 CLI handler 注册表（固定、一次构建、之后只读）。
+//! 管：runtime 的专门 / 通用动作 handler 与呈现层的三个会话流 UI handler 的绑定顺序；装配失败即 panic。
+//! 不管：handler 语义（runtime 与 presentation/cli）、词法校验（`Op`）、业务 API 装配（`assembly_boot`）。
+//! 联动：`boot_tail` 把 `registry()` 交给 `cli::run` / `shell::run_words`；覆盖门禁查 `registry().ids()`。
+
+use crate::presentation::cli::handlers::{
+    CoreRegistry, collab_handler, proxy_handler, single_handler,
+};
+use solomni_cli::HandlerRegistry;
+
+/// 目的：组合根唯一一份 CLI handler 注册表（首次取用时显式构造，之后只读）。
+pub(crate) fn registry() -> &'static CoreRegistry {
+    static REGISTRY: std::sync::OnceLock<CoreRegistry> = std::sync::OnceLock::new();
+    REGISTRY.get_or_init(build)
+}
+
+/// 目的：显式绑定：runtime 两个注册入口 + presentation 的三条会话流。
+/// 约束：顺序固定——先专门 handler，runtime 再把所有 `tool: true` 的命令补上通用动作 handler。
+fn build() -> CoreRegistry {
+    let mut registry: CoreRegistry = HandlerRegistry::new();
+    crate::units::business::runtime::api::register_command_handlers(&mut registry)
+        .unwrap_or_else(|e| panic!("runtime CLI handler 注册失败：{}", e));
+    registry
+        .bind("single", single_handler)
+        .unwrap_or_else(|e| panic!("single handler 注册失败：{}", e));
+    registry
+        .bind("collab", collab_handler)
+        .unwrap_or_else(|e| panic!("collab handler 注册失败：{}", e));
+    registry
+        .bind("proxy", proxy_handler)
+        .unwrap_or_else(|e| panic!("proxy handler 注册失败：{}", e));
+    let book = crate::presentation::cli::catalog::command_book()
+        .unwrap_or_else(|e| panic!("命令声明非法：{}", e));
+    crate::units::business::runtime::api::register_action_handlers(&mut registry, book)
+        .unwrap_or_else(|e| panic!("通用动作 handler 注册失败：{}", e));
+    registry
+}

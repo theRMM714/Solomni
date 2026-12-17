@@ -40,6 +40,7 @@ fn repl_runs_to_completion_when_stdin_is_closed() {
         false,
         None,
         &system,
+        crate::entry::cli_handlers::registry(),
     );
     assert!(matches!(exit, CliExit::Exit));
     drop(handle);
@@ -131,6 +132,7 @@ fn repl_runs_boot_commands_from_the_prompt() {
             false,
             None,
             &system,
+            crate::entry::cli_handlers::registry(),
         )
     });
     assert!(matches!(exit, CliExit::Exit), "exit 之后才离开转录中心");
@@ -148,6 +150,7 @@ fn repl_runs_boot_commands_from_the_prompt() {
             false,
             None,
             &system,
+            crate::entry::cli_handlers::registry(),
         )
     });
     assert!(matches!(exit, CliExit::Exit));
@@ -171,6 +174,7 @@ fn repl_dispatches_lines_through_the_shared_shell() {
             false,
             None,
             &system,
+            crate::entry::cli_handlers::registry(),
         )
     });
     assert!(
@@ -196,13 +200,18 @@ fn single_dash_words_are_rejected_as_short_flags() {
         no_version_control: false,
         sandbox: None,
     };
-    let (code, lines) =
-        term::capture(
-            || match shell::run_line(&faces, &system, "work -help", &opts) {
-                shell::Outcome::Done(code) => code,
-                _ => -1,
-            },
-        );
+    let (code, lines) = term::capture(|| {
+        match shell::run_line(
+            &faces,
+            &system,
+            "work -help",
+            &opts,
+            crate::entry::cli_handlers::registry(),
+        ) {
+            shell::Outcome::Done(code) => code,
+            _ => -1,
+        }
+    });
     assert_eq!(code, 2, "用法错误退 2");
     // 提示走 stdout（终端里直接看到），这里只钉退出码。
     let _ = lines;
@@ -231,6 +240,7 @@ fn bare_text_starts_a_proxy_session_and_double_slash_escapes() {
             false,
             Some("host".to_string()),
             &system,
+            crate::entry::cli_handlers::registry(),
         )
     });
     assert!(matches!(exit, CliExit::Exit), "只有 /exit 离开进程");
@@ -267,6 +277,7 @@ fn bare_text_prompts_for_an_execution_environment() {
             false,
             None,
             &system,
+            crate::entry::cli_handlers::registry(),
         )
     });
     assert!(matches!(exit, CliExit::Exit));
@@ -302,6 +313,7 @@ fn cancelling_the_execution_environment_keeps_the_typed_line() {
             false,
             None,
             &system,
+            crate::entry::cli_handlers::registry(),
         )
     });
     assert!(matches!(exit, CliExit::Exit));
@@ -337,6 +349,7 @@ fn no_version_control_flag_derives_plain_without_asking() {
             true,
             None,
             &system,
+            crate::entry::cli_handlers::registry(),
         )
     });
     assert!(matches!(exit, CliExit::Exit));
@@ -374,6 +387,7 @@ fn bare_text_reuses_the_default_workspace_across_sessions() {
             false,
             Some("none".to_string()),
             &system,
+            crate::entry::cli_handlers::registry(),
         )
     });
     assert!(matches!(exit, CliExit::Exit));
@@ -449,9 +463,17 @@ fn workspace_command_lists_creates_and_deletes_explicitly() {
         sandbox: None,
     };
     let run = |words: &[&str]| {
-        term::capture(|| match shell::run_words(&faces, &system, words, &opts) {
-            shell::Outcome::Done(code) => code,
-            _ => -1,
+        term::capture(|| {
+            match shell::run_words(
+                &faces,
+                &system,
+                words,
+                &opts,
+                crate::entry::cli_handlers::registry(),
+            ) {
+                shell::Outcome::Done(code) => code,
+                _ => -1,
+            }
         })
     };
     let (code, _) = run(&["workspace", "list"]);
@@ -492,13 +514,18 @@ fn help_renders_into_the_transcript_in_tui_mode() {
         no_version_control: false,
         sandbox: None,
     };
-    let (code, lines) =
-        term::capture(
-            || match shell::run_words(&faces, &system, &["help"], &opts) {
-                shell::Outcome::Done(code) => code,
-                _ => -1,
-            },
-        );
+    let (code, lines) = term::capture(|| {
+        match shell::run_words(
+            &faces,
+            &system,
+            &["help"],
+            &opts,
+            crate::entry::cli_handlers::registry(),
+        ) {
+            shell::Outcome::Done(code) => code,
+            _ => -1,
+        }
+    });
     assert_eq!(code, 0);
     assert!(lines.iter().any(|l| l.contains("资源")), "{lines:?}");
     assert!(
