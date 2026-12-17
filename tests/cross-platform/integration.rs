@@ -6,6 +6,7 @@
 mod cli_paste;
 mod fence_launcher;
 mod host_packages;
+mod module_run;
 #[cfg(unix)]
 mod portable_setup;
 mod work_cli;

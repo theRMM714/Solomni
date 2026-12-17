@@ -379,6 +379,7 @@ pub(crate) mod catalog;
 mod commands;
 mod flows;
 mod gate;
+mod module_run;
 pub(crate) mod shell;
 pub(crate) mod standalone;
 mod term;

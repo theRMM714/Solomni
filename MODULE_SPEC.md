@@ -82,6 +82,7 @@ modules/<模块 id>/
 - 回注：stdout/stderr（截断后）作为 `[工具结果]` 消息发回 agent，继续生成直到最终答复；单轮里的工具调用没有次数上限。
 - 阶段：执行阶段与单 agent 会话里都能用；讨论阶段只发只读核实工具（`read` / `list` / `grep`），不给模块工具。
 - 独立入口：声明的 `tools`（与 `services`）就是模块不经 agent 可直接跑的入口——CLI 的 `solomni tool <模块 id>.<工具名> [参数]`（`solomni <模块 id>` 看模块手册、`--schema` 看参数）、`resident …` 与 Web 的模块面板走同一份动作目录；工具同时是动作表里的一条动作（id = `module.<模块 id>.<工具名>`）。
+- 产品外直跑：`solomni module-run [--module <目录>] list` 看工具、`solomni module-run [--module <目录>] <工具> --help` 看由 `params` 派生的用法、`solomni module-run [--module <目录>] <工具> [参数…]` 把参数 JSON 经 stdin 交给工具的 `command`。省略 `--module` 时从当前目录向上找最近的 `module.yaml`。这条入口只读清单，不取产品根、不读设置、信任或秘密 vault，也不起服务或 LLM；工具以当前用户权限在模块根里运行（无围栏），stdout/stderr 与退出码原样透传。参数声明与 stdin JSON 契约仍与产品内调用同一套。
 - 直接调用仍按本模块 `params` 校验；可选 `workspace` 给一份工作目录（缺省 = 模块自己的私有区 `data/modules/<id>/userdata`），围栏与 agent 会话同一口径。
 - 只写 `system`、不声明任何入口的模块在列表里如实标注「只能经 agent 使用」；没有额外的独立入口声明节——声明了哪个工具，就是能直跑哪个（动作表见 `docs/tools/tools-and-roles.md`）。
 - 模块工具的入参若会落到私有区，语义由模块作者校验；围栏只保证不越出私有区。
