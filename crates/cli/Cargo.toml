@@ -7,3 +7,6 @@ license = "Apache-2.0"
 description = "Solomni 的业务无关 CLI 内核：命令声明、固定注册表与独立入口"
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+yaml_serde = "0.10"

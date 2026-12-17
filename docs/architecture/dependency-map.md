@@ -16,18 +16,18 @@ flowchart RL
   K_usecase["usecase · 用例<br/>9 个单元"]
   K_mechanism["mechanism · 状态与机制<br/>24 个单元"]
   K_pure["pure · 纯<br/>8 个单元"]
-  K_mechanism -->|"156 处 / 41 对"| K_pure
+  K_mechanism -->|"153 处 / 40 对"| K_pure
   K_usecase -->|"149 处 / 23 对"| K_pure
   K_usecase -->|"682 处 / 84 对"| K_mechanism
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
-| mechanism · 状态与机制 | pure · 纯 | 41 | 156 |
+| mechanism · 状态与机制 | pure · 纯 | 40 | 153 |
 | usecase · 用例 | pure · 纯 | 23 | 149 |
 | usecase · 用例 | mechanism · 状态与机制 | 84 | 682 |
 
-> 3 种跨种类边、148 对单元、987 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨种类边、147 对单元、984 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-kinds -->
 
 ## 二、同种类：没有先后，只有不成环
@@ -37,8 +37,8 @@ flowchart RL
 <!-- BEGIN:dependency-same -->
 | 种类 | 从 | 到 | 引用处 |
 | --- | --- | --- | --- |
+| mechanism · 状态与机制 | `agentloop` | `tools` | 43 |
 | mechanism · 状态与机制 | `agentloop` | `llm` | 43 |
-| mechanism · 状态与机制 | `agentloop` | `tools` | 39 |
 | mechanism · 状态与机制 | `agentloop` | `transcript` | 32 |
 | mechanism · 状态与机制 | `agentloop` | `prompt` | 21 |
 | mechanism · 状态与机制 | `tools` | `workbench` | 20 |
@@ -243,7 +243,6 @@ flowchart RL
 | `tools` | `receipt` | mechanism · 状态与机制 → pure · 纯 | 4 |
 | `versions` | `permission` | mechanism · 状态与机制 → pure · 纯 | 4 |
 | `agentloop` | `receipt` | mechanism · 状态与机制 → pure · 纯 | 3 |
-| `tools` | `registry_model` | mechanism · 状态与机制 → pure · 纯 | 3 |
 | `turn_state` | `registry_model` | mechanism · 状态与机制 → pure · 纯 | 3 |
 | `vm` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 3 |
 | `sandbox` | `permission` | mechanism · 状态与机制 → pure · 纯 | 2 |
@@ -271,7 +270,7 @@ flowchart RL
 | `workbench` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 1 |
 | `workspace` | `layout` | mechanism · 状态与机制 → pure · 纯 | 1 |
 
-> 148 对跨种类边；方向一律向内（用例 → 机制 → 纯），成环与反向由 `tests/gates/structure/units.js` 与 `structure/dependency` 判红，本表只记现状。
+> 147 对跨种类边；方向一律向内（用例 → 机制 → 纯），成环与反向由 `tests/gates/structure/units.js` 与 `structure/dependency` 判红，本表只记现状。
 <!-- END:dependency-cross -->
 
 ## 检查

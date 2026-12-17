@@ -6,9 +6,6 @@
 pub use crate::units::business::tools::domain::budget::{
     ResultBudget, cap_result_with, continuation_for,
 };
-pub use crate::units::business::tools::domain::commands::{
-    CommandBook, InternalFlag, Phase, Runtime,
-};
 pub use crate::units::business::tools::domain::env::{MemberEnvFacts, member_env};
 pub use crate::units::business::tools::domain::fence::{
     plan_for_call, plan_for_session, plan_standalone,
@@ -16,17 +13,10 @@ pub use crate::units::business::tools::domain::fence::{
 pub use crate::units::business::tools::domain::host_exec::{
     host_capabilities, host_policy, host_sandbox, none_policy,
 };
-pub use crate::units::business::tools::domain::op::{
-    Executor, Op, OpBook, complete as complete_op, parse as parse_op, usage as op_usage,
-    usage_named,
-};
 /// 目的：测试用——守护「提示词里的补丁演示必须能被解析器接受」。
 #[cfg(test)]
 pub use crate::units::business::tools::domain::patch::parse as parse_patch;
 pub use crate::units::business::tools::domain::patch::{EditFault, Fault};
-pub use crate::units::business::tools::domain::schema::{
-    ArgFault, ToolBook, ToolSchema, json_schema_lines,
-};
 pub use crate::units::business::tools::domain::shell::{
     ShellFacts, did_run, facts as shell_facts, parse as parse_shell, place_notes, shared_exec_note,
     truncated,
@@ -35,11 +25,29 @@ pub use crate::units::business::tools::domain::systool::{
     Observations, ToolNotes, ToolOutcome, arg_fault_text, patch_decl, tool_notes,
 };
 pub use crate::units::business::tools::domain::table::{SystemTools, action_audit};
+pub use solomni_cli::{ArgFault, ToolBook, ToolSchema, json_schema_lines};
+pub use solomni_cli::{CommandBook, InternalFlag, Phase, Runtime};
+pub use solomni_cli::{
+    Executor, Op, OpBook, complete as complete_op, parse as parse_op, usage as op_usage,
+    usage_named,
+};
 
 use crate::units::business::workbench::api::WriteGate;
 pub use crate::units::business::workbench::api::{
     Coverage, LineRange, OBSERVATION_FORMAT, ObservationFact, ObservationSource, ReadWindow,
 };
+
+/// 目的：把一份参数契约渲染成供应商的原生工具声明（llm 专属形状留在这侧，`ToolSchema` 本体在业务无关的 `solomni-cli`）。
+pub fn llm_tool_decl(
+    schema: &ToolSchema,
+    name: &str,
+) -> crate::units::business::llm::api::ToolDecl {
+    crate::units::business::llm::api::ToolDecl {
+        name: name.to_string(),
+        description: schema.desc.clone(),
+        parameters: schema.to_json_schema(),
+    }
+}
 
 /// 目的：系统工具总表与名字表的**入站面**：别的单元只拿声明书，**看不见表里的保留名与自检实现**。
 /// 约束：表本体（`SystemTools`）是纯数据、没有端口；组合根装载一次，`runtime` 只持 `Arc<dyn Tools>`

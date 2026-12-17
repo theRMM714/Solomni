@@ -6,11 +6,11 @@
 use crate::kernel::api::note::Note;
 use crate::kernel::api::note::codes as kcodes;
 use crate::units::business::i18n::api::{Lang, render};
-use crate::units::business::tools::domain::schema::ToolSchema;
 use crate::units::business::tools::domain::systool::arg_fault_text;
 use crate::units::pure::receipt::api as codes;
 use crate::units::pure::tool_names::api::SHELL;
 use serde::{Deserialize, Serialize};
+use solomni_cli::ToolSchema;
 use std::time::Duration;
 
 /// 目的：单条 shell 命令的字符上限；超过就要求模型先把脚本写进沙箱再执行（命令不拼进命令行）。

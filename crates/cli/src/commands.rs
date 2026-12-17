@@ -3,11 +3,13 @@
 //! 不管：写法（由参数声明派生，见 `op.rs`）、手册怎么排版（`presentation/cli/catalog.rs`）、命令怎么执行（各相自己的分派）。
 //! 联动：`op.rs` 把这张表投影成 op 书；`presentation/cli` 的手册与补全、`src/tests/commands.rs` 的覆盖门禁都读 op 书。
 
+use crate::op::Executor;
+use crate::params::Param;
 use serde::Deserialize;
 use std::sync::OnceLock;
 
 /// 目的：编译进来的命令表——手册与解析在任何产品根下都可用，不依赖磁盘上的 yaml 是否就位。
-pub const BUILTIN: &str = include_str!("../../../../../systools/commands.yaml");
+pub const BUILTIN: &str = include_str!("../../../systools/commands.yaml");
 
 fn default_visibility() -> String {
     "user".to_string()
@@ -54,11 +56,10 @@ pub struct Command {
     /// 目的：参数契约（与动作面同一个形状）：位置序号、可选值、类型、缺省值都写在这里。
     ///   约束：写法（usage）、手册、补全与校验全部从它派生，不再手写字符串。
     #[serde(default)]
-    pub params:
-        Option<std::collections::BTreeMap<String, crate::units::pure::registry_model::api::Param>>,
+    pub params: Option<std::collections::BTreeMap<String, Param>>,
     /// 目的：最后一步落在哪（core / system / ui）：声明与解析共用，只有执行入口不同。
     #[serde(default)]
-    pub executor: super::op::Executor,
+    pub executor: Executor,
     /// 目的：要不要常驻运行时（缺省 none）：分派点据此决定占不占视图盘、起不起后台任务与常驻服务。
     #[serde(default)]
     pub runtime: Runtime,
@@ -154,15 +155,15 @@ impl CommandBook {
     }
 
     /// 目的：从同一份命令目录投影工具总表（条目 `tool: true`）。
-    pub fn toolbook(&self) -> super::schema::ToolBook {
-        let mut out = super::schema::ToolBook::new();
+    pub fn toolbook(&self) -> crate::schema::ToolBook {
+        let mut out = crate::schema::ToolBook::new();
         for cmd in &self.commands {
             if !cmd.tool {
                 continue;
             }
             out.insert(
                 cmd.name.clone(),
-                super::schema::ToolSchema {
+                crate::schema::ToolSchema {
                     desc: cmd.desc.clone().unwrap_or_else(|| cmd.brief.clone()),
                     params: cmd.params.clone(),
                     parallel: cmd.parallel,

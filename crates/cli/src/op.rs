@@ -7,9 +7,9 @@
 //!   文本永远只是 JSON 的投影：CLI/TUI 写的是同一份 schema 的位置参数与旗语，GUI 与模型直接传 JSON，
 //!   两条路进的是同一份 `check`。
 
-use super::commands::{CommandBook, Phase, Runtime};
-use super::schema::{ArgFault, ToolSchema};
-use crate::units::pure::registry_model::api::{Param, ParamType};
+use crate::commands::{CommandBook, Phase, Runtime};
+use crate::params::{Param, ParamType};
+use crate::schema::{ArgFault, ToolSchema};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -75,7 +75,6 @@ pub struct OpBook {
 
 impl OpBook {
     /// 目的：直接拿一份声明清单成书（模块工具按动作目录拼书时用）。
-    #[cfg(test)]
     pub fn new(ops: Vec<Op>) -> OpBook {
         OpBook { ops }
     }

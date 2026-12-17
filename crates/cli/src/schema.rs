@@ -4,7 +4,7 @@
 //! 不管：参数 schema 的硬编码——它是**模块与产品对模型的承诺**，要能像文案一样被看到、被修改、被复核。
 //! 联动：由 `detail/yaml_systools.rs` 与模块清单读入，`service/` 使用。
 
-use crate::units::pure::registry_model::api::{Param, ParamType};
+use crate::params::{Param, ParamType};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -215,15 +215,6 @@ impl ToolSchema {
             }
         }
         Ok(())
-    }
-
-    /// 目的：原生工具调用用的声明形态：名字 + 一句话说明 + JSON Schema 参数。
-    pub fn decl(&self, name: &str) -> crate::units::business::llm::api::ToolDecl {
-        crate::units::business::llm::api::ToolDecl {
-            name: name.to_string(),
-            description: self.desc.clone(),
-            parameters: self.to_json_schema(),
-        }
     }
 
     /// 目的：补上缺省值（不改动已有键）。

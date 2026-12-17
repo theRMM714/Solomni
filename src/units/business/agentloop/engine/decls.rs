@@ -35,7 +35,11 @@ pub(crate) fn tool_decls(face: &ToolFace) -> ToolDecls {
         if crate::units::pure::tool_names::api::is_freeform(name) {
             continue;
         }
-        decls.list.push(schema.decl(name));
+        decls
+            .list
+            .push(crate::units::business::tools::api::llm_tool_decl(
+                schema, name,
+            ));
         taken.push(name.clone());
         decls.wire.insert(name.clone(), (None, name.clone()));
     }
@@ -77,7 +81,9 @@ pub(crate) fn tool_decls(face: &ToolFace) -> ToolDecls {
                 .wire
                 .insert(format!("{}.{}", id, tool), (Some(id.clone()), tool.clone()));
             let decl = match mt.books.get(tool) {
-                Some(schema) => schema.decl(&wire_name),
+                Some(schema) => {
+                    crate::units::business::tools::api::llm_tool_decl(schema, &wire_name)
+                }
                 // 没声明参数：如实说明参数由工具自己解释（不编 schema）
                 None => crate::units::business::llm::api::ToolDecl {
                     name: wire_name.clone(),

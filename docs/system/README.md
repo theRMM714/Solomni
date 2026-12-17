@@ -28,7 +28,7 @@
 
 ## 一、命令面与执行面的分工
 
-- 命令名、参数与确认门槛的唯一声明是 `systools/commands.yaml`；操作数由 `src/units/business/tools/domain/op.rs` 的 `parse` 按声明转成 JSON，`src/presentation/cli/boot.rs` 只按字段名取值、翻成 `api::System` 的一次调用并排版回执。
+- 命令名、参数与确认门槛的唯一声明是 `systools/commands.yaml`；操作数由 `crates/cli/src/op.rs` 的 `parse` 按声明转成 JSON，`src/presentation/cli/boot.rs` 只按字段名取值、翻成 `api::System` 的一次调用并排版回执。
 - 确认门槛由实现单元判，不靠命令行拦：`ensure` / `reset` 缺 `confirm` 报 `Fault::usage`；`gc` 无类别时缺省 dry-run（返回 0 并给预览），带类别时缺 `--yes` 由呈现层按预览退出 2——与迁移前的旗语行为逐条一致。
 - 退出码口径：0 成功 / 1 执行失败 / 2 用法或确认门槛不对，由 `Fault` 的两个构造器区分。
 - 状态视图：`setup status` 的回执是平台 / 根 / PATH 入口 / 围栏缺项的键值块，unix 的 `path.targets` 逐条列出 shell rc 目标（file / dialect / hasBlock / current，探测失败给 error），呈现层不带 `--json` 时排成基础三行加 rc 行（`[便携]` 前缀），带 `--json` 时原样打这份 JSON。
