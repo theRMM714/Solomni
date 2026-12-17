@@ -368,8 +368,7 @@ fn run_op(
     };
     match op.executor {
         Executor::System => Outcome::Done(run_system(faces, system, op, tail, opts)),
-        Executor::Core => dispatch(faces, system, op, &args, opts, handlers),
-        Executor::Ui => dispatch_ui(faces, op, &args, opts),
+        Executor::Core | Executor::Ui => dispatch(faces, system, op, &args, opts, handlers),
     }
 }
 
@@ -408,48 +407,6 @@ fn dispatch(
     }
     outln!("[提示] {} 还没有接上执行者（装配时漏了）", op.id);
     Outcome::Done(2)
-}
-
-/// 目的：纯呈现层自己的命令：手册、版本、退出、转 Web、重扫、模块清单。
-fn dispatch_ui(faces: &Faces, op: &Op, args: &Value, opts: &Opts) -> Outcome {
-    match op.id.as_str() {
-        "help" => {
-            let all = args.get("all").and_then(Value::as_bool).unwrap_or(false);
-            match text(args, "topic") {
-                Some(topic) => return help_topic(faces, &topic),
-                None => out!("{}", catalog::help_text(all)),
-            }
-            Outcome::Done(0)
-        }
-        "version" => {
-            outln!("{}", catalog::version_text());
-            Outcome::Done(0)
-        }
-        "modules" => Outcome::Done(modules_cmd(faces, opts.json)),
-        "rescan" => {
-            print_roster(faces);
-            Outcome::Done(0)
-        }
-        "web" => match args.get("port").and_then(Value::as_u64) {
-            Some(port) => Outcome::Web(port as u16),
-            None if opts.interactive => Outcome::Web(opts.web_port),
-            None => {
-                outln!("[提示] 命令行上用 --web 起界面（会话里用 /web 转过去）");
-                Outcome::Done(0)
-            }
-        },
-        "exit" => {
-            if opts.interactive {
-                Outcome::Exit
-            } else {
-                Outcome::Done(0)
-            }
-        }
-        other => {
-            outln!("[提示] {} 还没有接上呈现动作（装配时漏了）", other);
-            Outcome::Done(2)
-        }
-    }
 }
 
 /// 目的：`help <topic>` 的统一入口：命令 / 模块 / 模块工具 / 工具门共用一本手册。
@@ -492,7 +449,7 @@ fn help_topic(faces: &Faces, raw: &str) -> Outcome {
 }
 
 /// 目的：模块公地的清单：合法模块（带版本与启用态）+ 拒收原因（校验不是挑选，都要如实显示）。
-fn modules_cmd(faces: &Faces, json: bool) -> i32 {
+pub(super) fn modules_cmd(faces: &Faces, json: bool) -> i32 {
     let roster = match faces.modules.roster() {
         Ok(r) => r,
         Err(e) => {

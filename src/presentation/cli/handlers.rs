@@ -6,6 +6,7 @@
 use super::flows::{collab_flow, proxy_flow, single_flow};
 use super::shell;
 use crate::presentation::faces::Faces;
+use crate::units::business::runtime::api::CliActionHost;
 use crate::units::business::system::api::System;
 use crate::units::business::tools::api::Op;
 use serde_json::Value;
@@ -116,4 +117,56 @@ pub(crate) fn proxy_handler(
     _args: &Value,
 ) -> Outcome {
     proxy_flow(&ctx.faces, system, None, &ctx.opts, ctx.handlers)
+}
+
+/// 目的：模块清单命令（Ui executor）的呈现 handler：列表渲染用 view 的同一份文本。
+pub(crate) fn modules_handler(
+    ctx: &CliContext,
+    _system: &(dyn System + 'static),
+    _op: &Op,
+    _args: &Value,
+) -> Outcome {
+    Outcome::Done(super::shell::modules_cmd(&ctx.faces, ctx.opts.json))
+}
+
+/// 目的：模块重扫命令（Ui executor）的呈现 handler：打花名册。
+pub(crate) fn rescan_handler(
+    ctx: &CliContext,
+    _system: &(dyn System + 'static),
+    _op: &Op,
+    _args: &Value,
+) -> Outcome {
+    super::view::print_roster(&ctx.faces);
+    Outcome::Done(0)
+}
+
+/// 目的：`web` 命令的 UI handler：只决定转 Web 的端口 / 提示，不碰业务状态。
+pub(crate) fn web_handler(
+    ctx: &CliContext,
+    _system: &(dyn System + 'static),
+    _op: &Op,
+    args: &Value,
+) -> Outcome {
+    match args.get("port").and_then(Value::as_u64) {
+        Some(port) => Outcome::Web(port as u16),
+        None if ctx.opts.interactive => Outcome::Web(ctx.opts.web_port),
+        None => {
+            ctx.emit_line("[提示] 命令行上用 --web 起界面（会话里用 /web 转过去）");
+            Outcome::Done(0)
+        }
+    }
+}
+
+/// 目的：`exit` 命令的 UI handler：只在转录中心里真正退出。
+pub(crate) fn exit_handler(
+    ctx: &CliContext,
+    _system: &(dyn System + 'static),
+    _op: &Op,
+    _args: &Value,
+) -> Outcome {
+    if ctx.opts.interactive {
+        Outcome::Exit
+    } else {
+        Outcome::Done(0)
+    }
 }

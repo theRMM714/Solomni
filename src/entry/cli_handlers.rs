@@ -4,7 +4,8 @@
 //! 联动：`boot_tail` 把 `registry()` 交给 `cli::run` / `shell::run_words`；覆盖门禁查 `registry().ids()`。
 
 use crate::presentation::cli::handlers::{
-    CoreRegistry, collab_handler, proxy_handler, single_handler,
+    CoreRegistry, collab_handler, exit_handler, modules_handler, proxy_handler, rescan_handler,
+    single_handler, web_handler,
 };
 use solomni_cli::HandlerRegistry;
 
@@ -29,6 +30,18 @@ fn build() -> CoreRegistry {
     registry
         .bind("proxy", proxy_handler)
         .unwrap_or_else(|e| panic!("proxy handler 注册失败：{}", e));
+    registry
+        .bind("modules", modules_handler)
+        .unwrap_or_else(|e| panic!("modules handler 注册失败：{}", e));
+    registry
+        .bind("rescan", rescan_handler)
+        .unwrap_or_else(|e| panic!("rescan handler 注册失败：{}", e));
+    registry
+        .bind("web", web_handler)
+        .unwrap_or_else(|e| panic!("web handler 注册失败：{}", e));
+    registry
+        .bind("exit", exit_handler)
+        .unwrap_or_else(|e| panic!("exit handler 注册失败：{}", e));
     let book = crate::presentation::cli::catalog::command_book()
         .unwrap_or_else(|e| panic!("命令声明非法：{}", e));
     crate::units::business::runtime::api::register_action_handlers(&mut registry, book)
