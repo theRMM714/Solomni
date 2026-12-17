@@ -145,3 +145,10 @@ pub trait Registry: Send + Sync {
     /// 用已存的供应商去拉取它的可用模型名（发现机制在适配层）。
     fn discover_models(&self, provider_id: &str) -> Result<Vec<String>, String>;
 }
+
+/// 目的：本单元拥有的 CLI 声明（`cli_commands.yaml`）；组合根的 `catalog` 显式收取后拼进 `CommandBook`。
+pub fn cli_commands() -> Result<Vec<solomni_cli::Command>, String> {
+    let book = solomni_cli::CommandBook::from_yaml(include_str!("cli_commands.yaml"))
+        .map_err(|e| format!("catalog/registry 的 CLI 声明非法：{e}"))?;
+    Ok(book.commands().to_vec())
+}

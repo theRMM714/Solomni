@@ -1,0 +1,185 @@
+# 业务单元自己的 CLI 声明（顶层 commands 段的条目）。
+# 由单元 api::cli_commands() 交给组合根的 CommandBook；字段契约见 crates/cli/src/commands.rs。
+commands:
+  - name: plan
+    brief: 交出方案与任务链：总结讨论，把它拆成一张有向无环图。
+    desc: 交出方案与任务链：总结讨论，把它拆成一张有向无环图。
+    group: flow
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      plan:
+        type: string
+        required: true
+        non_empty: true
+        desc: 给用户看的方案说明
+      nodes:
+        type: array
+        required: true
+        desc: 节点数组，每项 {"id","title","objective","assignee","deps"}；assignee 必须从名单里选，deps 必须在这张图里且不得成环。id 只用来表达依赖——**落库的序号由核心按阶段派生**（n1-1 / n1-2 / n2-1 …），界面上显示的是派生后的号。
+      advice:
+        type: string
+        desc: 给用户的**建议**（推荐现在开工还是先改方案 + 一句理由）；会显示在裁决卡片上。
+    visibility: internal
+    cli: []
+  - name: node_verdict
+    brief: 交出这一阶段的验收结论：逐节点核对产出够不够它的**当前目标**。
+    desc: |
+      交出这一阶段的验收结论：逐节点核对产出够不够它的**当前目标**。
+      后果（核心据此动作）：ok=false 的节点会被**退回待办**——用户点「继续」后**只重派这些**（同阶段其余节点保持"已通过"，不整阶段重来）；整阶段全部 ok 才解锁下一阶段。
+      node 必须取提示词里那张"节点 id — 负责人"表里的 id（核心按它校验；填错会被要求重填）。
+    group: flow
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      verdicts:
+        type: array
+        required: true
+        desc: 结论数组，每项 {"node","ok","note"}；node 取表里的节点 id；ok=false 时 note 要说清差在哪（这段会随返工一起发回给负责它的 agent）。
+      advice:
+        type: string
+        desc: 给用户的**返工建议**（放行还是返工 + 一句理由）；会显示在裁决卡片上。
+    visibility: internal
+    cli: []
+  - name: checklist
+    brief: 交出总验收清单：按方案逐条核对各节点的回报。
+    desc: |
+      交出总验收清单：按方案逐条核对各节点的回报。
+      后果（核心据此动作）：status=fail 的条目**必须**填 rework = 要返工的**节点 id**（从提示词里那张"节点 id — 负责人"表里选）——
+      核心只把这些节点退回待办，用户点「继续」后只重派它们；全部 pass 才交付。
+      填了表里没有的 id 或漏填 = 这次判定不算，核心会要求重填。
+    group: flow
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      items:
+        type: array
+        required: true
+        desc: 清单数组，每项 {"item","status":"pass|fail","evidence","reason","rework"}；fail 时 reason 说清差距、rework 填要返工的**节点 id**（没有它这次判定不算）。
+    visibility: internal
+    cli: []
+  - name: verdict
+    brief: 判定用户对裁决的回应是否**明确到可以开工 / 放行**。
+    desc: 判定用户对裁决的回应是否**明确到可以开工 / 放行**。
+    group: flow
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      clear:
+        type: boolean
+        required: true
+        desc: 他的意图是否明确（明确 = 可以照他说的开工/放行；含糊、只是表态、还要再想想、在反问 = false）。 后果：true = 核心按他说的**开工 / 放行**（不再追问）；false = 核心**不开工**，请他再补一句。
+      why:
+        type: string
+        required: true
+        non_empty: true
+        desc: 一句话说清判定：明确时说"照他说的做什么"；不明确时说清还差什么。
+    visibility: internal
+    cli: []
+  - name: slate
+    brief: 交出这次工作的 agent 名单（推荐 / 代拟同一条协议）。
+    desc: 交出这次工作的 agent 名单（推荐 / 代拟同一条协议）。
+    group: flow
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      picks:
+        type: array
+        required: true
+        desc: 名单数组，每项要么 {"agent":"已存agent名","why":...}，要么 {"name","modules","model","why"}；模块与模型必须从清单里选。
+    visibility: internal
+    cli: []
+  - name: submit_report
+    brief: 回报这个节点的产出：做完了什么、动了什么、还留什么问题。它就是这一轮的最终答复。
+    desc: 回报这个节点的产出：做完了什么、动了什么、还留什么问题。它就是这一轮的最终答复。
+    group: flow
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      summary:
+        type: string
+        required: true
+        non_empty: true
+        desc: 做了什么
+      changes:
+        type: string
+        required: true
+        non_empty: true
+        desc: 动了什么（产物路径、改了哪些文件）
+      open:
+        type: string
+        desc: 遗留问题；没有就留空
+    visibility: internal
+    cli: []
+  - name: say
+    brief: 发表意见、提方案（讨论阶段的正常发言）。
+    desc: 发表意见、提方案（讨论阶段的正常发言）。
+    group: flow
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      text:
+        type: string
+        required: true
+        desc: 要说的话
+    visibility: internal
+    cli: []
+  - name: agree
+    brief: 同意当前方案：认为没有缺口、可以开工。发过之后不再被追问，直到在场者全部同意。
+    desc: 同意当前方案：认为没有缺口、可以开工。发过之后不再被追问，直到在场者全部同意。
+    group: flow
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      text:
+        type: string
+        required: true
+        desc: 附一句同意理由（可短）
+    visibility: internal
+    cli: []
+  - name: leave
+    brief: 退出讨论；退出者不计入「在场者全部同意」。
+    desc: 退出讨论；退出者不计入「在场者全部同意」。
+    group: flow
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      text:
+        type: string
+        required: true
+        desc: 为什么不再参与
+    visibility: internal
+    cli: []
+  - name: ask
+    brief: 向用户提出一个决定请求：讨论暂停，等用户回答后继续。
+    desc: 向用户提出一个决定请求：讨论暂停，等用户回答后继续。
+    group: flow
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      text:
+        type: string
+        required: true
+        desc: 要问用户什么
+    visibility: internal
+    cli: []

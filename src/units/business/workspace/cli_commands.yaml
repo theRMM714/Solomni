@@ -1,0 +1,138 @@
+# 业务单元自己的 CLI 声明（顶层 commands 段的条目）。
+# 由单元 api::cli_commands() 交给组合根的 CommandBook；字段契约见 crates/cli/src/commands.rs。
+commands:
+  - name: workspace
+    group: workspace
+    phase: core
+    executor: core
+    brief: 工作区：列清单、显式创建（可绑外部根）、显式删除
+    params:
+      action:
+        type: string
+        positional: 1
+        values:
+        - list
+        - create
+        - delete
+        desc: 省略 = list
+      id:
+        type: string
+        positional: 2
+        desc: 工作区 id（delete）
+      root:
+        type: string
+        desc: 外部共享区目录（create；绑外部根是用户的显式信任决定，这条命令本身就是显式操作）
+      name:
+        type: string
+        desc: 显示名（create；绑外部根时省略 = 目录名，产品内必填）
+      force:
+        type: boolean
+        desc: 删除时跳过交互确认（非交互脚本用）
+    cli:
+    - workspace
+    tool: false
+  - name: create_workspace
+    brief: 创建一个工作区（会话的父实体：共享区、版本库与它下面的全部会话树都在这里）。
+    desc: |
+      创建一个工作区（会话的父实体：共享区、版本库与它下面的全部会话树都在这里）。
+      绑了外部目录时显示名默认取目录名（目录名做不出合法存储键会被拒），name 可覆盖显示名；没绑就是产品内工作区，名字必须由人给。
+      一个根只对应一个工作区：同一个外部目录再选一次是幂等的，复用已有工作区，不建第二个、不改它的根；
+      想给已绑根的目录另开工作区会被拒（要共用就直接加入那个工作区）。
+      工作区恒有版本库；是否独立工作树在会话里决定，不与工作区绑定。
+    group: workspace
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      name:
+        type: string
+        desc: 显示名（可选）：绑了外部根时默认取目录名、给了就覆盖；产品内必填。允许重名，只给人看，不参与识别与复用
+      root:
+        type: string
+        desc: 外部共享区目录（绝对路径，必须是已存在的可写目录）；省略 = 工作区落在产品内 data/workspaces/ 下
+      confirm:
+        type: boolean
+        desc: 绑定外部根时必须为 true——把该目录登记为工作区是用户的显式信任决定（CLI 命令与 Web 向导显式带上）
+    cli: []
+    visibility: user
+  - name: delete_workspace
+    brief: 删掉一个工作区，连同它下面的全部会话（含子会话与已归档的），再回收工作区目录与授权。
+    desc: |
+      删掉一个工作区，连同它下面的全部会话（含子会话与已归档的），再回收工作区目录与授权。
+      外部根目录里的文件一律不删：工作区删掉后那里只是不再被本产品管理。
+    group: workspace
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      workspace:
+        type: string
+        required: true
+        desc: 工作区 id（清单里的工作区标识：内部存储键，建后不变；显示名可重名，认工作区用 id 不用名字）
+    cli: []
+    visibility: user
+  - name: rename_workspace
+    brief: 改工作区的显示名（只给人看，允许重名）：内部存储键 id 不变，会话按 id 的引用不受影响。
+    desc: |
+      改工作区的显示名（只给人看，允许重名）：内部存储键 id 不变，会话按 id 的引用不受影响。
+      名字规则：非空、无首尾空白、无控制字符、不超过 64 字符。
+    group: workspace
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      workspace:
+        type: string
+        required: true
+        desc: 工作区 id（清单里的工作区标识：内部存储键，建后不变；认工作区用 id 不用名字）
+      name:
+        type: string
+        required: true
+        desc: 新显示名（允许与别的工作区重名；不参与识别与复用）
+    cli: []
+    visibility: user
+  - name: rebind_workspace_root
+    brief: 换工作区绑的外部根目录（目录在产品外被改名 / 移动后把绑定接回来）：会话树与版本库都在产品侧，不受换根影响。
+    desc: |
+      换工作区绑的外部根目录（目录在产品外被改名 / 移动后把绑定接回来）：会话树与版本库都在产品侧，不受换根影响。
+      新根与原根落点身份相同（同卷移动 / 改名）= 无缝换绑；身份不同 = 另一个目录，须 confirm=true 显式确认才换。
+      一个根只对应一个工作区：新根已是别的工作区的根时拒绝；产品内工作区没有外部根可换。
+    group: workspace
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      workspace:
+        type: string
+        required: true
+        desc: 工作区 id（清单里的工作区标识：内部存储键，建后不变）
+      root:
+        type: string
+        required: true
+        desc: 新的外部共享区目录（绝对路径，必须是已存在的可写目录）
+      confirm:
+        type: boolean
+        desc: 新根与原根落点身份不同时必填 true：确认要换绑到另一个目录（省略 = 身份不同就拒绝）
+    cli: []
+    visibility: user
+  - name: reveal_workspace_root
+    brief: 拉起宿主文件管理器并定位到工作区的共享区根（绑了外部根就是该目录，否则是产品内共享区）。
+    desc: |
+      拉起宿主文件管理器并定位到工作区的共享区根（绑了外部根就是该目录，否则是产品内共享区）。
+      一次性宿主交互：不等文件管理器退出；外部根被移走 / 删除时如实报错。
+    group: workspace
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      workspace:
+        type: string
+        required: true
+        desc: 工作区 id（清单里的工作区标识：内部存储键，建后不变）
+    cli: []
+    visibility: user

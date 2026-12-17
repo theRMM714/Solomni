@@ -86,6 +86,8 @@ pub struct FaceInput<'a> {
     /// 目的：开放给 Agent 的命令/工具 id 模式（精确 id、前缀 `*` 或全量 `*`；空 = 全部关闭）。
     pub open_commands: &'a [String],
     pub modules: &'a [Module],
+    /// 目的：组合根命令簿（开放配置按它的 toolbook 选 id；不再回读中央命令文件）。
+    pub commands: &'a crate::units::business::tools::api::CommandBook,
     pub bench: &'a Bench,
     pub prompt: &'a dyn Prompt,
     pub residents: &'a dyn ResidentOps,
@@ -132,13 +134,15 @@ fn open_allows(patterns: &[String], id: &str) -> bool {
 }
 
 /// 目的：按开放模式在唯一命令目录与模块工具表里选出 id（目录序在前，模块序在后）。
-pub(crate) fn open_ids(patterns: &[String], table: &BTreeMap<String, ModuleTools>) -> Vec<String> {
+pub(crate) fn open_ids(
+    patterns: &[String],
+    table: &BTreeMap<String, ModuleTools>,
+    commands: &crate::units::business::tools::api::CommandBook,
+) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    if let Ok(book) = crate::units::business::tools::api::CommandBook::builtin() {
-        for id in book.toolbook().keys() {
-            if open_allows(patterns, id) && !out.contains(id) {
-                out.push(id.clone());
-            }
+    for id in commands.toolbook().keys() {
+        if open_allows(patterns, id) && !out.contains(id) {
+            out.push(id.clone());
         }
     }
     for (module, mt) in table {
@@ -172,7 +176,7 @@ pub fn assemble(input: FaceInput<'_>) -> SeatFace {
             .unwrap_or_default(),
         _ => crate::units::business::workbench::api::BenchPlan::default(),
     };
-    let allowed = open_ids(input.open_commands, &table);
+    let allowed = open_ids(input.open_commands, &table, input.commands);
     let declared = allowed.clone();
     let mut notes = tool_notes(
         input.prompt,

@@ -43,7 +43,7 @@
 - `tests/specs/versions.yaml` → 用例声明的文件清单与用例名。
 - `docs/tools/tools-and-roles.md` → `work_*` 工具回执与授权口径。
 - `crates/work/README.md` → 版本控制语义 / CLI / 后端契约变更。
-- `docs/workflow/single-agent.md` 与 `systools/commands.yaml` → `session work` 已移除，`solomni work` 是独立资源。
+- `docs/workflow/single-agent.md` 与 `各单元的 cli_commands.yaml` → `session work` 已移除，`solomni work` 是独立资源。
 
 ## 本目录
 

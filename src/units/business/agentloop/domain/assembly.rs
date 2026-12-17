@@ -177,6 +177,7 @@ fn open_exec(
 /// 目的：装配一席的工具环境：把开放配置与端口面交给**会话唯一的装配机**（`domain::assemble`），再包成活的工具面对象。
 pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools {
     let sb = spec.bench;
+    let command_book = ports.systools.command_book();
     // 工作台策略按**工作区**取：没有这个策略时这一席没有共享区动作（组合根装配期已校验）。
     let bench_policy = ports.bench_policies.get(spec.policy);
     let mut seat = assemble_face(FaceInput {
@@ -185,6 +186,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
         abilities: spec.abilities,
         open_commands: spec.open_commands,
         modules: spec.modules,
+        commands: command_book.as_ref(),
         bench: sb,
         prompt: &*ports.prompt,
         residents: &*ports.residents,
@@ -240,6 +242,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
         residents: Arc::clone(&ports.residents),
         driver: seat.driver,
         context,
+        commands: command_book,
         bench_policy: bench_policy.clone(),
         workspace_params: spec.workspace.params.clone(),
         observations: Observations::default(),

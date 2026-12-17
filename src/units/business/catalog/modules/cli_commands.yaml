@@ -1,0 +1,149 @@
+# 业务单元自己的 CLI 声明（顶层 commands 段的条目）。
+# 由单元 api::cli_commands() 交给组合根的 CommandBook；字段契约见 crates/cli/src/commands.rs。
+commands:
+  - name: config
+    group: module
+    phase: core
+    executor: core
+    brief: 模块配置：看声明与值、改字段、重置（秘密字段只写不回显）
+    params:
+      action:
+        type: string
+        positional: 1
+        values:
+        - show
+        - set
+        - reset
+        desc: 省略 = show
+      module:
+        type: string
+        positional: 2
+        desc: 模块 id
+      field:
+        type: string
+        positional: 3
+        desc: 字段名（set）
+      value:
+        type: string
+        desc: 值（set；字符串 / 整数 / 布尔 / 枚举，数组用 JSON 或逗号分隔；秘密字段只写）
+    cli:
+    - module
+    - config
+    tool: false
+  - name: modules
+    group: module
+    phase: core
+    executor: ui
+    brief: 模块清单：版本、启用状态与拒收原因
+    cli:
+    - module
+    - list
+    tool: false
+  - name: rescan
+    group: module
+    phase: core
+    executor: ui
+    brief: 重扫模块与能力注册表
+    cli:
+    - module
+    - rescan
+    tool: false
+  - name: set_module_config
+    brief: 保存模块声明的配置表单：非秘密字段落模块私有区 config.json；秘密字段落 .home/secrets.yaml，只经环境变量注入该模块的工具 / 服务进程，永不回显。
+    desc: 保存模块声明的配置表单：非秘密字段落模块私有区 config.json；秘密字段落 .home/secrets.yaml，只经环境变量注入该模块的工具 / 服务进程，永不回显。
+    group: module
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      module:
+        type: string
+        required: true
+        non_empty: true
+        desc: 模块 id
+      values:
+        type: object
+        desc: 非秘密字段的值（字段名 → 值；可只给要改的字段）
+      secrets:
+        type: object
+        desc: 秘密字段的值（字段名 → 字符串或字符串数组；只写不读）
+      clear:
+        type: array
+        desc: 要清掉的秘密字段名列表
+    visibility: user
+    cli: []
+  - name: reset_module_config
+    brief: 清掉模块配置：非秘密覆盖回到缺省，秘密字段的值一并清除。
+    desc: 清掉模块配置：非秘密覆盖回到缺省，秘密字段的值一并清除。
+    group: module
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      module:
+        type: string
+        required: true
+        non_empty: true
+        desc: 模块 id
+    visibility: user
+    cli: []
+  - name: set_module_enabled
+    brief: 启用 / 停用整个模块（落 .home/modules.yaml）。停用 = 它的常驻服务立即停掉、后续选择不再出现它；已在跑的会话保留它已建好的工具面。
+    desc: 启用 / 停用整个模块（落 .home/modules.yaml）。停用 = 它的常驻服务立即停掉、后续选择不再出现它；已在跑的会话保留它已建好的工具面。
+    group: module
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      module:
+        type: string
+        required: true
+        non_empty: true
+        desc: 模块 id
+      enabled:
+        type: boolean
+        required: true
+        desc: true 启用 / false 停用
+    visibility: user
+    cli:
+    - module
+    - enable
+  - name: trust_module
+    brief: 信任第三方模块的**当前版本**（落 .home/modules-trust.yaml）。只对随包模块之外的模块有意义；信任绑定版本，模块更新后需重新确认。随包模块本来就可信，调用是幂等成功。
+    desc: 信任第三方模块的**当前版本**（落 .home/modules-trust.yaml）。只对随包模块之外的模块有意义；信任绑定版本，模块更新后需重新确认。随包模块本来就可信，调用是幂等成功。
+    group: module
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      module:
+        type: string
+        required: true
+        non_empty: true
+        desc: 待信任模块 id
+    visibility: user
+    cli:
+    - module
+    - trust
+  - name: untrust_module
+    brief: 撤销第三方模块的信任（停掉它的常驻服务，后续会话不再看到它）。随包模块不能撤销。
+    desc: 撤销第三方模块的信任（停掉它的常驻服务，后续会话不再看到它）。随包模块不能撤销。
+    group: module
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      module:
+        type: string
+        required: true
+        non_empty: true
+        desc: 模块 id
+    visibility: user
+    cli:
+    - module
+    - untrust

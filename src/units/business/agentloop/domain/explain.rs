@@ -41,6 +41,8 @@ pub struct ExplainInput<'a> {
     pub loops: &'a Loops,
     /// 目的：工具总表（判「面里的 id 有没有形状」）。
     pub book: &'a ToolBook,
+    /// 目的：组合根命令簿（按它的 toolbook 算开放配置命中的 id）。
+    pub commands: &'a crate::units::business::tools::api::CommandBook,
     /// 目的：这一席可能收进提示词的**静态文本**（段标签, 原文）；空 = 不查「文本点名了面外的工具」。
     pub texts: &'a [(String, String)],
 }
@@ -106,7 +108,7 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
     let mut table = tool_table(input.modules);
     let started = service_ops_for_modules(service_ops_of(input.services), input.modules);
     serviced_tools(&started, &mut table);
-    let face = open_ids(input.open_commands, &table);
+    let face = open_ids(input.open_commands, &table, input.commands);
     let declared = face.clone();
     let (deny, ask) = match input.loops.of(input.loop_id) {
         Some(seg) => (seg.deny.clone(), seg.ask.clone()),
@@ -285,6 +287,7 @@ mod tests {
             services: &[],
             loops,
             book,
+            commands: crate::presentation::cli::catalog::command_book().expect("命令簿可构建"),
             texts: &[],
         }
     }

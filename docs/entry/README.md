@@ -26,7 +26,7 @@
 
 ## 一、组合根（`src/main.rs`）
 
-- 先处理**不需要装配核心**的模式：`--proc-watchdog`、`--fence-run`、`--https-check`、`--unpack`、`--print-fence-env`、`--fence-verify`、`--print-routes`；它们的写法与说明在 `systools/commands.yaml` 的 `internal` 段（`--help --all` 由此披露，入口分派由 `src/tests/commands.rs` 对账）。
+- 先处理**不需要装配核心**的模式：`--proc-watchdog`、`--fence-run`、`--https-check`、`--unpack`、`--print-fence-env`、`--fence-verify`、`--print-routes`；它们的写法与说明在 `各单元的 cli_commands.yaml` 的 `internal` 段（`--help --all` 由此披露，入口分派由 `src/tests/commands.rs` 对账）。
 - 再解析全局旗语（`src/presentation/cli/argv.rs`）：`--root <路径>` / `--web` / `--port <n>` / `--plain` / `--no-anim` / `--verbose` / `--no-workspace` / `-h, --help` / `-v, --version`；写错直接报错退出 2，`--help` 与 `--version` 不装配核心。`--setup [模式]` 不在这里——它是启动相命令，与其它维护命令一样由命令表识别、由启动相执行。
 - 产品根：`--root <路径>`，缺省 `.`；相对路径与当前目录做纯词法拼接，取不到当前目录才退回 `canonicalize`（Windows 上剥掉 `\\?\` 前缀）。
 - **便携维护**（`--setup [模式]`）是启动相命令，命令行与转录中心提示符两条入口一个实现：工具链就位后由 `src/presentation/cli/boot.rs` 把模式名翻成 `SetupMode` 交 `system` 单元，写入实现（注册表、shim、shell rc、ACL）在 `src/units/business/system/detail/setup.rs`，启动期的只读对账在 `src/entry/portable.rs`（只经 `SetupOps` 端口取缺项与预授，见 [docs/system](../system/README.md)）。模式：`path` 写好 shim 并把产品根的 `bin` 接进用户环境——Windows 生成 `bin/solomni.cmd` 追加进注册表用户 PATH；unix 生成带执行位的 `bin/solomni`，并把 PATH 标记块写进按 `$SHELL` 探测的 shell rc（bash→`~/.bashrc`、zsh→`~/.zshrc`、fish→`~/.config/fish/config.fish`、认不出的回退 `~/.profile`）。**写用户 rc 前要确认**：转录中心就地一问，命令行直跑没人可问、按 `SOLOMNI_SETUP_YES=1/0` 定档（只认 1/0，同 `SOLOMNI_FENCE_WRITE` 口径）；没确认时 shim 照写（项目内），rc 一个字节不动，回执如实给手动写法。`unset` / `undo` 摘除或按备份还原（unix 只摘标记块、由我们新建的文件连文件撤，undo 逐字节还原），`status` 打印 JSON（缺省模式；unix 的 `path.targets` 逐条报每份 rc 的事实），`fence` 做围栏机器级预授并退役旧的全应用包机器级授权，预授成功后把授权记进设置（`sandbox.machine.windows.write_acl: true`，经登记处校验后落盘；写失败只把回执降级成一行 `[便携] 未写 …：原因`，预授本身仍算成功），`all` = path + fence。这些模式不读登记处；**启动期的事实行（工具链 / 围栏 / 进程 / 便携 / 沙箱授权）非交互时走 stderr、交互时进转录区**，stdout 只留给命令结果——所以 `--setup status --json` 与转录相的一次性命令（`--json modules`、模块手册与工具、`work` …）的 stdout 都能整段进管道与 `JSON.parse`；命令行点名一次性命令时这些事实行静默（`Boot` 的 quiet 分支），只在交互转录中心、Web 与不带命令的启动时出现；**诊断日志按级别另有终端阈值**：文件全收，终端默认只放 `warn` / `error`，`--verbose` 降到 `debug`。`--setup=path` 写出的 shim（`bin/solomni.cmd` / `bin/solomni`）把 `--root` 固定到**安装根**（shim 自身所在目录的上一级），所以经 shim 调用时产品根不再取决于当前目录；unix 的 shim 若与真二进制同址会拒写并说明（exec 自己会无限循环）。直接运行发行二进制且未给 `--root` 时，根仍按上一条取当前目录。
@@ -49,7 +49,7 @@
 
 ## 二、内部协议与探针
 
-- 约定：多数模式恒退出 0，判定归调用方；需要区分的按「输出 / 退出码」列。产品命令（含它们的旗语、确认门槛与单条手册）不在本节——见 `systools/commands.yaml` 与 [docs/system](../system/README.md)。
+- 约定：多数模式恒退出 0，判定归调用方；需要区分的按「输出 / 退出码」列。产品命令（含它们的旗语、确认门槛与单条手册）不在本节——见 `各单元的 cli_commands.yaml` 与 [docs/system](../system/README.md)。
 
 | 模式 | 作用 | 输出 / 退出码 |
 | --- | --- | --- |
@@ -94,7 +94,7 @@
 
 - 便携维护（`--setup`）的行为一改 → 同步 `docs/system/`（实现在 `system` 单元）、本页的启动期对账说明（`src/entry/portable.rs`）、[docs/permission/README.md](../permission/README.md) 与 `tests/gaps.yaml` 的平台缺口。
 - 新增端口 / 适配器 → 改 `src/entry/assembly.rs` 装配；新增探针或隐藏模式 → 同步本页、`docs/entry/unit-map.md` 与 [docs/testing/execution-ci.md](../testing/execution-ci.md)。
-- 新增或改产品命令 → 改 `systools/commands.yaml`；操作数解析在 `crates/cli/src/op.rs`（声明派生），执行分派在 `src/presentation/cli/boot.rs`（启动相，经 `system` 能力）与 `src/presentation/cli.rs`（转录相），一致性由 `src/tests/commands.rs` 锁死。
+- 新增或改产品命令 → 改 `各单元的 cli_commands.yaml`；操作数解析在 `crates/cli/src/op.rs`（声明派生），执行分派在 `src/presentation/cli/boot.rs`（启动相，经 `system` 能力）与 `src/presentation/cli.rs`（转录相），一致性由 `src/tests/commands.rs` 锁死。
 - 路由目录的机器比对在 `src/tests/routes.rs` ↔ [docs/presentation/contracts.md](../presentation/contracts.md)。
 - 启动对账或进程账字段一改 → 同步 [kernel 的「长驻子进程的账与回收」](../kernel/README.md) 与本页的呈现说明。
 - 新增 / 删除 / 移动 `src/entry/` 下的文件或改内部依赖 → 同步 [`units.yaml`](units.yaml) 与 [`unit-map.md`](unit-map.md)：前者按模块归段（同段不许互相依赖），后者逐文件对账。

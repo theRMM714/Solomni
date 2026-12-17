@@ -1,0 +1,255 @@
+# 业务单元自己的 CLI 声明（顶层 commands 段的条目）。
+# 由单元 api::cli_commands() 交给组合根的 CommandBook；字段契约见 crates/cli/src/commands.rs。
+commands:
+  - name: tool
+    group: tool
+    phase: core
+    executor: core
+    runtime: services
+    brief: 按 canonical id 调一个工具：内置 / 模块工具 / 人的动作（目录见 tools）
+    params:
+      id:
+        type: string
+        positional: 1
+        desc: 工具 id（省略 = 打印用法；模块工具是 <模块>.<工具>）
+      schema:
+        type: boolean
+        desc: 只打印这条工具的参数声明（不执行）
+      args_json:
+        type: string
+        desc: 整段 JSON 参数（与具名旗二选一）
+      args_file:
+        type: string
+        desc: 从文件读整段 JSON 参数
+      stdin:
+        type: boolean
+        desc: 从 stdin 读整段 JSON 参数
+    cli:
+    - tool
+    - run
+    tool: false
+  - name: tools
+    group: tool
+    phase: core
+    executor: core
+    brief: 工具目录：内置工具、模块工具与人的动作的 canonical id
+    cli:
+    - tool
+    - list
+    tool: false
+  - name: read
+    brief: 按行窗口读取文本文件（UTF-8）：默认从头读，可用 offset/limit 直接读任意一段；总行数与版本按整份文件统计，超过 1MB 也能读后半段。
+    desc: 按行窗口读取文本文件（UTF-8）：默认从头读，可用 offset/limit 直接读任意一段；总行数与版本按整份文件统计，超过 1MB 也能读后半段。
+    group: 工具
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      path:
+        type: string
+        required: true
+        desc: 要读取的路径
+      offset:
+        type: integer
+        min: 1
+        default: 1
+        desc: 起始行号（从 1 数起）；省略即从第 1 行开始。超过总行数时核心会告诉你总行数
+      limit:
+        type: integer
+        min: 1
+        max: 2000
+        default: 2000
+        desc: 本次最多返回的行数；省略 = 2000 行（也是上限），需要更多分段读
+    parallel: true
+    visibility: internal
+    cli: []
+  - name: write
+    brief: 整份写入文本文件（UTF-8）：不存在则新建，已存在则整份覆盖。受管文件（主线或你会话分支里的路径）要求当前上下文能完整看到这一版（读过或刚整份写过）；读后又被改返回 FS_STALE_VERSION。新建/未受管文件无此要求。
+    desc: 整份写入文本文件（UTF-8）：不存在则新建，已存在则整份覆盖。受管文件（主线或你会话分支里的路径）要求当前上下文能完整看到这一版（读过或刚整份写过）；读后又被改返回 FS_STALE_VERSION。新建/未受管文件无此要求。
+    group: 工具
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      path:
+        type: string
+        required: true
+        desc: 要写入的路径
+      content:
+        type: string
+        required: true
+        desc: 要写入的**完整**内容（会整份覆盖，不是追加、不是局部修改）
+    visibility: internal
+    cli: []
+  - name: edit
+    brief: 对已存在文本文件做一处字面精确替换（不动别处）。受管文件要求上下文里有这一版；replace_all 要求看过全文。落盘前锁内按读到的版本再核、对当前内容重定位锚点：版本变 → FS_STALE_VERSION；锚点不存在/不唯一 → FS_ANCHOR_NOT_FOUND / FS_ANCHOR_AMBIGUOUS。
+    desc: 对已存在文本文件做一处字面精确替换（不动别处）。受管文件要求上下文里有这一版；replace_all 要求看过全文。落盘前锁内按读到的版本再核、对当前内容重定位锚点：版本变 → FS_STALE_VERSION；锚点不存在/不唯一 → FS_ANCHOR_NOT_FOUND / FS_ANCHOR_AMBIGUOUS。
+    group: 工具
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      path:
+        type: string
+        required: true
+        desc: 要修改的路径
+      old_string:
+        type: string
+        required: true
+        non_empty: true
+        desc: 要被替换掉的原文（按字面匹配，含缩进与换行；默认必须唯一命中）
+      new_string:
+        type: string
+        required: true
+        desc: 替换成的新文本（空串 = 把这一段删掉）
+      replace_all:
+        type: boolean
+        desc: 是否替换全部命中；省略 = 要求唯一命中（多处命中会报错并列出位置）
+    visibility: internal
+    cli: []
+  - name: patch
+    brief: 用一段**自由格式**的补丁文本修改文件。多文件改动走一个写盘事务：先全部校验/暂存，再发布；任一文件失败就整体回滚。补丁支持新增与更新文件，不支持删除文件。
+    desc: 用一段**自由格式**的补丁文本修改文件。多文件改动走一个写盘事务：先全部校验/暂存，再发布；任一文件失败就整体回滚。补丁支持新增与更新文件，不支持删除文件。
+    group: 工具
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    visibility: internal
+    cli: []
+  - name: delete
+    brief: 删除**你自己沙箱里**的文件；plain 工作区里共享区就是可写工作树，也可以删共享区文件。默认只删文件，目录必须显式 recursive=true。
+    desc: |
+      删除**你自己沙箱里**的文件；plain 工作区里共享区就是可写工作树，也可以删共享区文件。默认只删文件，目录必须显式 recursive=true。
+      版本化共享区不在此处删除；模块目录（含 userdata）不由本工具维护。
+      不跟随符号链接 / junction：删除链接只删链接本身。
+    group: 工具
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      paths:
+        type: array
+        required: true
+        desc: 要删除的路径数组（本环境的绝对路径；每一项都必须在你的沙箱或可写共享区里）
+      recursive:
+        type: boolean
+        desc: true = 路径是目录时连内容一起删；省略 = 只删文件，遇到目录会拒绝
+    visibility: internal
+    cli: []
+  - name: list
+    brief: 列一个目录（名字 / 是否目录 / 字节数，按名字排序）。
+    desc: 列一个目录（名字 / 是否目录 / 字节数，按名字排序）。
+    group: 工具
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      path:
+        type: string
+        required: true
+        desc: 要列出的目录
+    parallel: true
+    visibility: internal
+    cli: []
+  - name: grep
+    brief: 在文件或目录里按正则（或字面）找行，返回「路径:行号:正文」；目录递归，按 .gitignore / .workignore 与隐藏文件、二进制剪枝。
+    desc: 在文件或目录里按正则（或字面）找行，返回「路径:行号:正文」；目录递归，按 .gitignore / .workignore 与隐藏文件、二进制剪枝。
+    group: 工具
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      path:
+        type: string
+        required: true
+        desc: 文件或目录（目录递归）
+      pattern:
+        type: string
+        required: true
+        non_empty: true
+        desc: 要匹配的模式：默认按 Rust 正则；fixed=true 时按字面
+      glob:
+        type: array
+        desc: 只搜文件名或相对路径命中这些 glob 的文件（如 ["*.rs","src/**"]）；省略 = 不过滤
+      ignore_case:
+        type: boolean
+        desc: 是否忽略大小写；省略即区分大小写
+      fixed:
+        type: boolean
+        desc: pattern 按字面匹配而不是正则
+      context:
+        type: integer
+        desc: 每条命中前后各带几行上下文（0-10，省略 0）
+      max:
+        type: integer
+        desc: 最多回多少条命中（1-500，省略 200；到上限就不再往后扫）
+      files_only:
+        type: boolean
+        desc: 只回命中的文件与命中行数，不回正文
+      hidden:
+        type: boolean
+        desc: 连点号开头的隐藏文件/目录一起搜
+      no_ignore:
+        type: boolean
+        desc: 关掉 .gitignore / .workignore 与噪音目录过滤（隐藏文件仍由 hidden 控制）
+    parallel: true
+    visibility: internal
+    cli: []
+  - name: shell
+    brief: 在本环境跑一条一次性命令（构建/测试/脚本）：cwd 固定你的私有沙箱，无交互 stdin/TTY；cwd 用本环境写法（虚拟机档是 guest 内路径）。
+    desc: |
+      在本环境跑一条一次性命令（构建/测试/脚本）：cwd 固定你的私有沙箱，无交互 stdin/TTY；cwd 用本环境写法（虚拟机档是 guest 内路径）。
+      输出超限保留开头与结尾（按完整行取整）；回执末行 = cwd + 本次耗时，上一行 = 状态行（退出码/超时/用户停止），尾行不随输出截断。
+      退出码 = **整条脚本**的收尾状态：脚本显式以 N 退出 → N；否则 Windows 取**最后一次原生命令**的 `$LASTEXITCODE`，POSIX 取最后一条命令的退出码。
+      Windows 的 `$LASTEXITCODE` 由原生命令写、cmdlet 不写（首个原生命令之前是空不是 0）；中间失败后跑成功的内置命令不清零；`$?` 只是布尔。返回非 0 = 这条命令失败（Windows 未处理的 PowerShell 错误会中止并返回非 0）。
+      显式设置 `-ErrorAction Continue/SilentlyContinue`、`$ErrorActionPreference=Continue` 或 try/catch 吞错时，失败只进 stderr，退出码仍为 0。
+      授予固定：读写你的私有沙箱；只读模块目录、系统与项目内基础工具链（python/node/cc 等）；网络按会话档位（离线不放行，联网档才出站）。
+      local_ports 列要放行的回环端口（≤8）：容器里连 127.0.0.2:<端口> 就通到宿主的同名端口（不是 127.0.0.1）；**产品自己的端口一律拒**（转录中心、虚拟机控制口、共享盘助手）；不给 = 完全断回环。
+      版本化工作区的主副本不进容器；plain 工作区没有分离的主副本，私有沙箱就是共享工作树、整棵可写。模块目录只读，userdata 不可写。围栏装不上直接拒绝，不回退无围栏执行。
+      timeout_secs 到点连根杀整棵进程树；命令上限 8000 字符。
+    group: 工具
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      command:
+        type: string
+        required: true
+        non_empty: true
+        desc: 要执行的命令（本环境 shell 语法：Windows 是 PowerShell，Linux / macOS 是 sh；一条命令，不交互）
+      timeout_secs:
+        type: integer
+        min: 1
+        max: 600
+        default: 120
+        desc: 本次执行的超时秒数；到点连根杀整棵进程树
+      local_ports:
+        type: array
+        desc: 要放行的本机回环端口（最多 8 个，如 [997]）；测试要连宿主上自己起的服务时给，不给则回环全禁
+    visibility: internal
+    cli: []
+  - name: tool_show
+    group: tool
+    phase: core
+    executor: core
+    runtime: services
+    brief: 查看一条工具的参数声明（不执行）
+    cli:
+    - tool
+    - show
+    tool: false
+    params:
+      id:
+        type: string
+        required: true
+        non_empty: true
+        positional: 1
+        desc: canonical 工具 id（内置 / 模块工具 / 人的动作）

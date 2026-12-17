@@ -1,0 +1,284 @@
+# 业务单元自己的 CLI 声明（顶层 commands 段的条目）。
+# 由单元 api::cli_commands() 交给组合根的 CommandBook；字段契约见 crates/cli/src/commands.rs。
+commands:
+  - name: work_clone
+    brief: 把共享区（主副本）的工作树**忠实拷进你自己的沙箱** `.clone/<label>`，供在沙箱里就地跑测试（连未提交的依赖 node_modules / target / .venv 一起拷）。
+    desc: |
+      把共享区（主副本）的工作树**忠实拷进你自己的沙箱** `.clone/<label>`，供在沙箱里就地跑测试（连未提交的依赖 node_modules / target / .venv 一起拷）。
+      宿主侧批量 IO：产品进程读共享、写沙箱，不经容器围栏、不给共享区按会话 ACL；**不产生提交 / 基线 / refs，共享区零改动**。
+      clone 是纯文件系统快照（含未跟踪文件），只为跑测试，不进版本线。
+      磁盘守卫：克隆后所在卷剩余须 ≥ 总量的 15%，不足整次拒绝并提示用 paths 收窄。
+      action=clean 永久删 `.clone/<label>` 副本（直接删文件系统，不登记回收、不可找回）。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      action:
+        type: string
+        values:
+        - clone
+        - clean
+        default: clone
+        desc: clone（拷副本，省略即此）/ clean（永久删该 label 的副本）
+      paths:
+        type: array
+        desc: 要拷的共享区子路径数组（相对共享区、/ 分隔；文件夹整棵展开）；省略 = 整棵共享区工作树。clean 时忽略
+      label:
+        type: string
+        non_empty: true
+        default: test
+        desc: 副本名（落在沙箱 .clone/<label>）；省略 = test。只允许单层名字，不得含路径分隔符或 ..
+    visibility: internal
+    cli: []
+  - name: work_add
+    brief: 把工作副本里点名的路径放进会话暂存区；不写提交，也不改共享区与主线。
+    desc: |
+      把工作副本里点名的路径放进会话暂存区；不写提交，也不改共享区与主线。
+      文件按当前工作副本内容暂存；文件夹按可见文件（遵守 .workignore）展开；点名一个工作副本里不存在、但已在会话分支里的路径 = 暂存删除。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      paths:
+        type: array
+        required: true
+        desc: 要暂存的路径数组（相对共享区、/ 分隔）
+    visibility: user
+    cli: []
+  - name: work_commit
+    brief: 把**暂存区**相对会话分支头的差异记成**你的会话分支**上的一条提交，共享区与主线都不变。
+    desc: |
+      把**暂存区**相对会话分支头的差异记成**你的会话分支**上的一条提交，共享区与主线都不变。
+      没有暂存改动会被拒绝；本地提交不做冲突判定。
+      文本/图片/视频/其它二进制都按字节提交；单文件有上限，超过**整次拒绝**并点名路径、大小与替代路径。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      message:
+        type: string
+        required: true
+        non_empty: true
+        desc: 提交说明（一句话说清这次改了什么）
+    visibility: user
+    cli: []
+  - name: work_push
+    brief: 把会话分支的提交逐条重放到当前 main，再快进 main 与会话分支；不产生合并提交，旧分支提交仍保留。
+    desc: |
+      把会话分支的提交逐条重放到当前 main，再快进 main 与会话分支；不产生合并提交，旧分支提交仍保留。
+      逐提交按三方规则重放（提交父树 / 该提交树 / 当前重放头）：没有冲突就生成新的分支提交，全部完成后主线快进到分支头。
+      冲突不自动合并：main 与会话分支都不动，工作副本切到当前冲突提交的合并态，返回冲突路径与冲突现场。
+      文本冲突会把冲突标记（main / base / session）写进工作副本，并在沙箱 .clone/.conflicts/<session>/ 下保留 base/main/mine 原始副本；二进制或超过 256 KiB 只保留原始副本。
+      冲突解决结果会校验没有丢掉主线相对基线的改动；仍含冲突标记或丢失主线内容会被拒绝。非冲突路径的暂存改动在冲突态会被拒绝。
+      解决期间 main 又前进时只检查冲突文件：冲突文件未被主线改动就携带已暂存的手解从新主线头自动重放（更早的提交与新主线冲突时照常暂停，手解保留到重放到达）；冲突文件被主线改动才作废手解，回执点名主线改动路径与受影响的冲突文件。
+      冲突态下只接受冲突路径的暂存并继续重放；解决并推送成功后冲突态结束。
+      推送成功后共享区物化到最终树，沙箱里**没被本地改过**的路径一起快进（有未提交改动的不动）。
+      分支与 main 同头时无需推送，如实回执；分支领先但净改动为零也会快进提交历史。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      accept_main_loss:
+        type: array
+        desc: 明确接受主线内容丢失的冲突路径（正常应为空；用于人工确认过的特殊解决；仍含冲突标记的文件即使列出也会被拒）
+    visibility: user
+    cli: []
+  - name: work_ignore
+    brief: 读写本次工作的**过滤名单** \`.workignore\`（放在版本库目录里，不进共享区，也不会被提交）。
+    desc: |
+      读写本次工作的**过滤名单** \`.workignore\`（放在版本库目录里，不进共享区，也不会被提交）。
+      这套名单同时用于内容发现：首次导入、状态清单与提交时的文件夹展开。
+      查看当前规则、追加规则、精确删掉某条规则。
+      语法同 \`.gitignore\`：一行一条，# 开头是注释，! 取反，结尾 / 只匹配目录，开头 / 只在工作区根上匹配。
+      规则只管**发现**：显式点名单个文件时不受它限制，已跟踪的文件不会因为新规则消失。
+      默认名单已含 .git 等版本库目录、node_modules、target、__pycache__、.venv、venv。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      op:
+        type: string
+        default: list
+        desc: list（看当前规则）/ add（追加规则）/ remove（删掉某条规则）
+      patterns:
+        type: array
+        desc: 要追加或删掉的规则行（op=add / remove 时必填；一行一条，语法同 .gitignore）
+    visibility: user
+    cli: []
+  - name: work_status
+    brief: 会话工作副本相对「沙箱 / 暂存区 / 会话分支头 / main 头」的四参照状态。
+    desc: |
+      会话工作副本相对「沙箱 / 暂存区 / 会话分支头 / main 头」的四参照状态。
+      回 head 与分支头、领先/落后条数、已暂存未提交、工作副本未暂存、未跟踪文件、rebase 冲突态；
+      外部工作区另给「外部改动未采纳」清单。只读，不改任何状态。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        desc: 人的入口必填（看哪条会话）；会话内调用省略（取当前会话）
+      agent:
+        type: string
+        desc: 看哪个 agent 的沙箱；省略 = 会话名单第一个 agent（会话内调用取本席）
+    visibility: user
+    cli: []
+  - name: work_log
+    brief: 主线提交历史（新→旧，分页）与当前 head。
+    desc: |
+      主线提交历史（新→旧，分页）与当前 head。每条带作者、会话、改动条数、
+      是否在当前 head 祖先链上（on_head）。只读；会话分支与锚点快照是各自的本地历史，不进主线历史。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        desc: 人的入口必填；会话内调用省略（取当前会话）
+      limit:
+        type: integer
+        min: 1
+        default: 20
+        desc: 本页最多几条（上限 200）
+      before:
+        type: string
+        desc: 只取 id 小于它的提交（翻页：给上一页最早一条的提交号，十进制字符串）
+    visibility: user
+    cli: []
+  - name: work_show
+    brief: 一条提交的详情（改动清单、对象大小与媒体提示）；带 path 时给该提交里这个文件的内容预览。
+    desc: |
+      一条提交的详情（改动清单、对象大小与媒体提示）；带 path 时给该提交里这个文件的内容预览
+      内容预览（文本最多 16 KiB，二进制只给元信息；预览不完整会注明）。只读。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        desc: 人的入口必填；会话内调用省略（取当前会话）
+      commit:
+        type: string
+        required: true
+        desc: 提交号（十进制字符串，取 work_log / work_show 回执里的 id）
+      path:
+        type: string
+        desc: 只看这条提交里这个文件的内容预览（相对共享区、/ 分隔）；省略 = 提交详情
+    visibility: user
+    cli: []
+  - name: work_diff
+    brief: 四个范围的文件级差异，文本给统一 diff 行，二进制 / 过大只给元信息。
+    desc: |
+      四个范围的文件级差异，文本给统一 diff 行，二进制 / 过大只给元信息。
+      scope=working：工作副本对参照（有暂存对暂存树，否则对分支头）；staged：暂存对分支头；
+      branch：分支头对 main 头的净差异；commit：一条提交对它的父提交。只读。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        desc: 人的入口必填；会话内调用省略（取当前会话）
+      agent:
+        type: string
+        desc: 看哪个 agent 的沙箱（working 范围用）；省略 = 会话名单第一个 agent（会话内调用取本席）
+      scope:
+        type: string
+        values:
+        - working
+        - staged
+        - branch
+        - commit
+        default: working
+        desc: 比较范围
+      paths:
+        type: array
+        desc: 只看这些路径（文件或文件夹前缀，相对共享区、/ 分隔）；省略 = 全部差异
+      commit:
+        type: string
+        desc: scope=commit 时必填（提交号，十进制字符串）
+    visibility: user
+    cli: []
+  - name: work_pull
+    brief: 把会话分支的提交逐条重放到当前 main（不发布），移动分支引用与暂存基线，沙箱里没被本地改过的路径快进到重放结果；main 与共享区不动。
+    desc: |
+      把会话分支的提交逐条重放到当前 main（不发布），移动分支引用与暂存基线，
+      沙箱里没被本地改过的路径快进到重放结果；**main 与共享区不动**。
+      冲突时进入冲突暂停态：工作副本写冲突标记，返回冲突路径与现场。
+      有未提交的暂存改动时拒绝；冲突态拒绝重复拉取。人的入口在整棵工作树生成中拒绝。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        desc: 人的入口必填；会话内调用省略（取当前会话）
+      agent:
+        type: string
+        desc: 哪个 agent 的沙箱跟着快进；省略 = 会话名单第一个 agent（会话内调用取本席）
+    visibility: user
+    cli: []
+  - name: work_sync
+    brief: 采纳外部工作区改动：把共享区磁盘与主线 head 的差异记成一条 author=external 的主线提交。
+    desc: |
+      采纳外部工作区改动：把共享区磁盘与主线 head 的差异记成一条 author=external 的主线提交
+      （外部磁盘是外部工作区的真相）。
+      与共享工作树会话的自动提交同一条写入路径；不做冲突拦截。人的入口在整棵工作树生成中拒绝。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        desc: 人的入口必填；会话内调用省略（取当前会话）
+      paths:
+        type: array
+        desc: 只采纳这些路径（相对共享区、/ 分隔；文件夹整棵展开）；省略 = 整棵共享树
+    visibility: user
+    cli: []
+  - name: work_restore
+    brief: 把点名路径的沙箱内容恢复成会话分支头那一版。
+    desc: |
+      把点名路径的沙箱内容恢复成会话分支头那一版，
+      丢弃工作副本的未提交改动；只动沙箱，不动暂存区 / 分支 / main。不在分支里的路径整次拒绝
+      （未跟踪文件不在本工具范围）；冲突态拒绝。人的入口在整棵工作树生成中拒绝。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        desc: 人的入口必填；会话内调用省略（取当前会话）
+      agent:
+        type: string
+        desc: 恢复哪个 agent 的沙箱；省略 = 会话名单第一个 agent（会话内调用取本席）
+      paths:
+        type: array
+        required: true
+        desc: 要恢复的路径数组（相对共享区、/ 分隔；必须在会话分支里）
+    visibility: user
+    cli: []

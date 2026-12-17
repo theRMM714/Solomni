@@ -318,7 +318,8 @@ struct CommandHandler {
 impl CommandHandler {
     fn new(handle: Handle) -> CommandHandler {
         let mut owned: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-        if let Ok(book) = crate::units::business::tools::api::CommandBook::builtin() {
+        {
+            let book = std::sync::Arc::clone(&handle.commands);
             const NON_DISPATCH: &[&str] = &[
                 "plan",
                 "node_verdict",

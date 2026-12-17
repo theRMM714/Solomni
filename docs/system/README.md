@@ -12,7 +12,7 @@
 - 管：模块构建在维护视角下的前置校验（模块存在、目标与出网开关）。
 - 管：便携维护（`--setup`）——shim 落盘与用户 PATH 的追加 / 摘除 / 还原（Windows 写注册表；unix 把 PATH 标记块写进用户 shell rc，写前经呈现层的确认问答）、只读状态视图、围栏机器级预授（预授成功顺手把授权记进设置）；写入结果按一句话回执交呈现层排版。
 - 不管：回收与补齐的实现（缓存回收归 `storage`、补齐归 `provision`）、构建编排（归 `builds`）、模块清单（归 `modules`）、工具链条目解析（归 `src/entry/toolchains.rs`）；版本库对象与提交只增不删（归 `versions`）。
-- 不管：命令名、别名、分组与手册排版（归 `systools/commands.yaml` 与 `src/presentation/cli/catalog.rs`）；也不解析 argv（归 `src/presentation/cli/boot.rs`）。
+- 不管：命令名、别名、分组与手册排版（归 `各单元的 cli_commands.yaml` 与 `src/presentation/cli/catalog.rs`）；也不解析 argv（归 `src/presentation/cli/boot.rs`）。
 
 ## 入站契约与状态归属
 
@@ -28,11 +28,11 @@
 
 ## 一、命令面与执行面的分工
 
-- 命令名、参数与确认门槛的唯一声明是 `systools/commands.yaml`；操作数由 `crates/cli/src/op.rs` 的 `parse` 按声明转成 JSON，`src/presentation/cli/boot.rs` 只按字段名取值、翻成 `api::System` 的一次调用并排版回执。
+- 命令名、参数与确认门槛的唯一声明是 `各单元的 cli_commands.yaml`；操作数由 `crates/cli/src/op.rs` 的 `parse` 按声明转成 JSON，`src/presentation/cli/boot.rs` 只按字段名取值、翻成 `api::System` 的一次调用并排版回执。
 - 确认门槛由实现单元判，不靠命令行拦：`ensure` / `reset` 缺 `confirm` 报 `Fault::usage`；`gc` 无类别时缺省 dry-run（返回 0 并给预览），带类别时缺 `--yes` 由呈现层按预览退出 2——与迁移前的旗语行为逐条一致。
 - 退出码口径：0 成功 / 1 执行失败 / 2 用法或确认门槛不对，由 `Fault` 的两个构造器区分。
 - 状态视图：`setup status` 的回执是平台 / 根 / PATH 入口 / 围栏缺项的键值块，unix 的 `path.targets` 逐条列出 shell rc 目标（file / dialect / hasBlock / current，探测失败给 error），呈现层不带 `--json` 时排成基础三行加 rc 行（`[便携]` 前缀），带 `--json` 时原样打这份 JSON。
-- 机器回执：呈现层加 `--json` 时只输出一段 JSON，字段逐命令写在 `systools/commands.yaml` 的 `json`（本单元给的是值，排版与“加法”在 `boot.rs`）；失败时 stderr 一行 `{"error","code","domain"}`，退出码与人工模式一致。
+- 机器回执：呈现层加 `--json` 时只输出一段 JSON，字段逐命令写在 `各单元的 cli_commands.yaml` 的 `json`（本单元给的是值，排版与“加法”在 `boot.rs`）；失败时 stderr 一行 `{"error","code","domain"}`，退出码与人工模式一致。
 
 ## 二、自检报告
 
@@ -49,7 +49,7 @@
 ## 改动本单元时必须同步
 
 - `src/presentation/cli/boot.rs` → 新增或改启动相命令时同步操作数解析、回执与退出码。
-- `systools/commands.yaml` → 命令名、分组、参数声明与确认门槛；装配期由 `src/entry/assembly_boot.rs` 的 `command_ops` 对声明做硬失败自检，表与两处分派的对齐由 `src/tests/commands.rs` 锁死。
+- `各单元的 cli_commands.yaml` → 命令名、分组、参数声明与确认门槛；装配期由 `src/entry/assembly_boot.rs` 的 `command_ops` 对声明做硬失败自检，表与两处分派的对齐由 `src/tests/commands.rs` 锁死。
 - `src/entry/assembly.rs` → `SystemDeps` 的装配；新增端口注入只在这里落一次。
 - `docs/entry/README.md` → 组合根不再执行产品命令；启动相清单以本页与命令表为准。
 - 测试缺口：本单元是业务单元，缺口记在 `tests/gaps.yaml`；格式见 [docs/testing/gaps-acceptance.md](../testing/gaps-acceptance.md) 的「缺口账」。

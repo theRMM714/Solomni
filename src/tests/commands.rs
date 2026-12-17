@@ -1,7 +1,7 @@
-//! 目的：命令面门禁——`systools/commands.yaml` 是唯一声明，投影成 op 书后由同一套解析器消费。
+//! 目的：命令面门禁——`各单元的 cli_commands.yaml` 是唯一声明，投影成 op 书后由同一套解析器消费。
 //! 管：op 书自洽（重名、位置序号、枚举、相位与执行者）、手册覆盖、两相分派认得每条命令、启动相不再自写旗语词法。
 //! 不管：手册排版（`src/tests/cli.rs`）与命令行为（各业务测试）。
-//! 联动：`systools/commands.yaml`、`src/units/business/tools/domain/op.rs`、`src/presentation/cli/boot.rs`、`src/presentation/cli.rs`。
+//! 联动：`各单元的 cli_commands.yaml`、`src/units/business/tools/domain/op.rs`、`src/presentation/cli/boot.rs`、`src/presentation/cli.rs`。
 
 use crate::presentation::cli::argv;
 use crate::presentation::cli::catalog;
@@ -30,9 +30,46 @@ const SHELL: &str = include_str!("../presentation/cli/shell.rs");
 const ARGV: &str = include_str!("../presentation/cli/argv.rs");
 const GUARD: &str = include_str!("../guard.rs");
 
-/// 目的：编译进来的命令表（命令段与 internal 段同一份文件）。
+/// 目的：组合根显式拼好的命令簿（各单元贡献 + TUI 本地动作 + 内部/资源元数据）。
 fn book() -> &'static CommandBook {
-    CommandBook::builtin().expect("命令表可解析")
+    crate::presentation::cli::catalog::command_book().expect("命令簿可构建")
+}
+
+/// 目的：命令簿来自各业务单元显式交来的声明，不再有中央 `systools/commands.yaml`。
+#[test]
+fn command_book_is_assembled_from_unit_contributions() {
+    let contributions = [
+        crate::units::business::agentloop::api::cli_commands(),
+        crate::units::business::catalog::modules::api::cli_commands(),
+        crate::units::business::catalog::registry::api::cli_commands(),
+        crate::units::business::catalog::secrets::api::cli_commands(),
+        crate::units::business::residents::api::cli_commands(),
+        crate::units::business::session_ops::api::cli_commands(),
+        crate::units::business::system::api::cli_commands(),
+        crate::units::business::tools::api::cli_commands(),
+        crate::units::business::versions::api::cli_commands(),
+        crate::units::business::workspace::api::cli_commands(),
+    ];
+    let mut total = 0;
+    for list in contributions {
+        let list = list.expect("单元 CLI 声明可解析");
+        assert!(!list.is_empty(), "每个单元都应至少交一条声明");
+        total += list.len();
+    }
+    assert_eq!(
+        book().commands().len(),
+        total + 2,
+        "另加 TUI 本地动作 web / exit"
+    );
+    assert!(book().commands().iter().any(|c| c.name == "create_session"));
+    assert!(
+        !std::path::Path::new(
+            &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("systools")
+                .join("commands.yaml")
+        )
+        .exists()
+    );
 }
 
 /// 目的：内部协议旗语的命令行写法（--名字）：手册披露与入口对账共用这份清单。
@@ -298,7 +335,7 @@ fn dispatch_words_and_argv_flags_are_declared() {
     for word in head_literals(non_test(SHELL)) {
         assert!(
             declared.contains(&word),
-            "分派里的命令词 {} 没在 systools/commands.yaml 声明",
+            "分派里的命令词 {} 没在 各单元的 cli_commands.yaml 声明",
             word
         );
     }
@@ -520,7 +557,7 @@ fn executors_only_read_the_params_their_command_declares() {
             for read in reads_of(body) {
                 assert!(
                     declared.contains(&read),
-                    "命令 {} 的执行函数读参数 {}，但 systools/commands.yaml 没声明它",
+                    "命令 {} 的执行函数读参数 {}，但 各单元的 cli_commands.yaml 没声明它",
                     op.id,
                     read
                 );

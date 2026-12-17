@@ -18,16 +18,16 @@ flowchart RL
   K_pure["pure · 纯<br/>8 个单元"]
   K_mechanism -->|"153 处 / 40 对"| K_pure
   K_usecase -->|"149 处 / 23 对"| K_pure
-  K_usecase -->|"682 处 / 84 对"| K_mechanism
+  K_usecase -->|"680 处 / 84 对"| K_mechanism
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
 | mechanism · 状态与机制 | pure · 纯 | 40 | 153 |
 | usecase · 用例 | pure · 纯 | 23 | 149 |
-| usecase · 用例 | mechanism · 状态与机制 | 84 | 682 |
+| usecase · 用例 | mechanism · 状态与机制 | 84 | 680 |
 
-> 3 种跨种类边、147 对单元、984 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨种类边、147 对单元、982 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-kinds -->
 
 ## 二、同种类：没有先后，只有不成环
@@ -37,7 +37,7 @@ flowchart RL
 <!-- BEGIN:dependency-same -->
 | 种类 | 从 | 到 | 引用处 |
 | --- | --- | --- | --- |
-| mechanism · 状态与机制 | `agentloop` | `tools` | 43 |
+| mechanism · 状态与机制 | `agentloop` | `tools` | 46 |
 | mechanism · 状态与机制 | `agentloop` | `llm` | 43 |
 | mechanism · 状态与机制 | `agentloop` | `transcript` | 32 |
 | mechanism · 状态与机制 | `agentloop` | `prompt` | 21 |
@@ -147,9 +147,9 @@ flowchart RL
 | `runtime` | `agentloop` | usecase · 用例 → mechanism · 状态与机制 | 12 |
 | `turn` | `sandbox` | usecase · 用例 → mechanism · 状态与机制 | 12 |
 | `collab` | `tools` | usecase · 用例 → mechanism · 状态与机制 | 11 |
-| `runtime` | `tools` | usecase · 用例 → mechanism · 状态与机制 | 11 |
 | `system` | `layout` | usecase · 用例 → pure · 纯 | 11 |
 | `session_ops` | `session_model` | usecase · 用例 → mechanism · 状态与机制 | 10 |
+| `runtime` | `tools` | usecase · 用例 → mechanism · 状态与机制 | 9 |
 | `session_ops` | `vm` | usecase · 用例 → mechanism · 状态与机制 | 9 |
 | `session_ops` | `exec_model` | usecase · 用例 → pure · 纯 | 9 |
 | `session_ops` | `turn_state` | usecase · 用例 → mechanism · 状态与机制 | 9 |

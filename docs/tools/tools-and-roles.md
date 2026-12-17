@@ -1,7 +1,7 @@
 # 工具、流程段与参与者
 
 > 定位：系统工具、流程段与参与者（身份）与"谁能用哪些工具"的唯一权威。
-> 效力：规范｜核对：2026-11-28｜依据：`systools/commands.yaml`、`systools/loops.yaml`、`src/units/business/session_model/domain/mechanism.rs`
+> 效力：规范｜核对：2026-11-28｜依据：`各单元的 cli_commands.yaml`、`systools/loops.yaml`、`src/units/business/session_model/domain/mechanism.rs`
 
 ## 适用与判据
 - 声明系统工具、流程段与参与者和越权校验时以本文为准（`docs/tools/tools-and-roles.md`）。
@@ -10,7 +10,7 @@
 
 ## 一、一份命令目录与字段
 
-- 工具与命令**是什么**统一在 `systools/commands.yaml`（一句话说明、参数契约、能不能并发、`tool`/`cli` 投影）；`tool: true` 的条目进入工具总表，`cli` 路径投影成 CLI 资源/动作。
+- 工具与命令**是什么**统一在 `各单元的 cli_commands.yaml`（一句话说明、参数契约、能不能并发、`tool`/`cli` 投影）；`tool: true` 的条目进入工具总表，`cli` 路径投影成 CLI 资源/动作。
 - Agent 工具面由同一份目录按**开放配置**（`settings.yaml` 的 `open_commands`，缺省全部关闭）投影；`systools/names.yaml` 是布局的保留目录名，`systools/profiles.yaml` / `loops.yaml` 仍声明会话形状与流程段。
 - 装配机（`src/units/business/agentloop/domain/assemble.rs` 的 `assemble`）把开放列表解析成声明面与放行面，执行侧按面校验（`src/units/business/agentloop/engine/tools.rs` 的 `face_has`）；不按调用者身份另列名单。
 
@@ -28,7 +28,7 @@ tools:
 
 - **命令目录只说"这个工具长什么样"**：没有 `capability` / `publish` / `callers` / `effect` / `reach` / `scope`。谁能在 Agent 工具面调用由开放配置决定，执行环境边界由权限/围栏端口决定。
 - **没有工具卡**：权限侧不产生裁决卡，也没有逐次「允许 / 拒绝 / 本轮放行」的确认链路；需要人定夺的是核心各关卡（建会话、验收、定版）与工具层的围栏裁决（授不上必要落点时问一次，见本文件「授权面」）。
-- **唯一命令目录**：`systools/commands.yaml` 统一声明产品命令、动作、内置工具与编排命令；`tool: true` 的条目投影工具总表，CLI 路径在 `cli` 字段里，模块工具与常驻服务操作动态并入同一目录。人、Web、TUI 与 Agent 不再各持一份名单；Agent 可用性由 `settings.yaml` 的 `open_commands`（缺省全部关闭）决定，不再按调用者身份拒绝。
+- **唯一命令目录**：`各单元的 cli_commands.yaml` 统一声明产品命令、动作、内置工具与编排命令；`tool: true` 的条目投影工具总表，CLI 路径在 `cli` 字段里，模块工具与常驻服务操作动态并入同一目录。人、Web、TUI 与 Agent 不再各持一份名单；Agent 可用性由 `settings.yaml` 的 `open_commands`（缺省全部关闭）决定，不再按调用者身份拒绝。
 - **开放配置已有唯一工具面闸口**：`work_clone` / `work_*`、代理的六个协作工具、读写文件与 `shell` 都只是目录里的工具；它们是否进入 Agent 工具面只看开放配置，工作台策略不再另发一份工具名单（它只给执行者与回合钩子）。某条工具执行时是否有处理器、是否符合工作树语义，仍由执行层与工作台策略判定。当前开放配置是全局的，暂不支持按会话或按 Agent 覆盖。
 - **工具描述只描述自身**：`tool: true` 条目的 `brief` / `desc` 不点名其它命令/工具 id，不写编排步骤或冲突处置（判据：`src/tests/detail/prompt.rs` 的 `tool_descriptions_only_name_themselves`）；编排提示写在身份说明或角色/任务提示词里。工具执行时的参数与返回值仍以它自己的描述为准。
 - **列目录是"核实"的前提**：`read` 只读文件、`grep` 按模式找行，**没有 `list` 就确认不了"资料齐不齐"**；`read` 遇到目录会如实引导到 `list`。
@@ -44,7 +44,7 @@ Cast { role: "discussant", min: 2, tools: &["say", "agree", "leave", "ask"] }
 Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discussant", .. }] }
 ```
 
-- **参与者位 = 绑在段上的身份位**：`discussant` 只在 `discuss` 段出场、`executor` 只在 `execute` 段出场；人数与机制动作都在参与者位上。**机制动作不再自动发放工具**：`Cast.tools` 是参与者要在这一回合使用的声明式动作（如讨论动词），必须先出现在 `systools/commands.yaml` 的命令目录里、再由 `open_commands` 命中（`src/units/business/agentloop/domain/assemble.rs` 的 `open_ids`），才会进入模型工具面。
+- **参与者位 = 绑在段上的身份位**：`discussant` 只在 `discuss` 段出场、`executor` 只在 `execute` 段出场；人数与机制动作都在参与者位上。**机制动作不再自动发放工具**：`Cast.tools` 是参与者要在这一回合使用的声明式动作（如讨论动词），必须先出现在 `各单元的 cli_commands.yaml` 的命令目录里、再由 `open_commands` 命中（`src/units/business/agentloop/domain/assemble.rs` 的 `open_ids`），才会进入模型工具面。
 - **流程段 = 回合身份的来源**：写了实现名 `builder` 的段能当流程串进会话（`discuss` / `execute` 各自绑一个实现），没写的段是没有流程的会话坐的**静止段**（`standard` 坐 `solo`、`proxy` 坐 `proxy`）。段与参与者声明在 `systools/loops.yaml`；会话类型表（`systools/profiles.yaml`）的 `flows` 列流程段，`loop` 写静止段。
 - **工具面只看开放配置与已装模块**：落盘的 `SessionSpec` 带 `loop_id` 与 `role`，换段时两者一起换（`Identity`），但**换段不会换工具名额**：`settings.yaml` 的 `open_commands` 对所有角色投影同一份目录（`src/units/business/agentloop/domain/assemble.rs`）；角色只决定身份块、机制说明与授权判定里的 `role`。因此「讨论位只能用讨论动词、执行位只能用写工具」要由开放配置与 `Loop.deny` 来收，不再由来源声明隐含。能力组仍由工作台策略用于登记执行者，但不再决定工具面。
 - **参与者 id 全局唯一**：流程段只引用 id，不复制声明；装配期 `loop_check::problems` 断言参与者在册、参与者位声明的机制动作都在总表里。
@@ -61,7 +61,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 
 | 层 | 能进入候选集的 id | 判据 |
 | --- | --- | --- |
-| 内置命令目录 | 所有 `tool: true` 的命令，包括读写文件、`shell`、`work_*` 与代理的六个协作工具 | `systools/commands.yaml`（`CommandBook`） |
+| 内置命令目录 | 所有 `tool: true` 的命令，包括读写文件、`shell`、`work_*` 与代理的六个协作工具 | `各单元的 cli_commands.yaml`（`CommandBook`） |
 | 模块工具 | 已装模块的 `<模块>.<工具>` 与已就绪服务的 `<模块>.<服务>.<操作>` | agent 装了哪些模块、服务是否就绪 |
 | 开放配置 | 上两层里命中 `open_commands` 的 id | `settings.yaml` 的 `open_commands`（精确 id / 前缀 `*` / 全量 `*`；缺省或空 = 一个也不给） |
 
@@ -110,7 +110,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 
 ## 四、命令契约与分发（一份目录，多条适配器）
 
-- **唯一命令目录是参数契约的唯一真相**：`systools/commands.yaml` 声明产品命令、动作、内置工具与编排命令；`tool: true` 的条目投影 `ToolBook`，`cli` 路径投影 CLI，脚本与交互流按资源分组解析。模块工具与常驻服务操作动态并入同一目录，不另建第二套清单。
+- **唯一命令目录是参数契约的唯一真相**：`各单元的 cli_commands.yaml` 声明产品命令、动作、内置工具与编排命令；`tool: true` 的条目投影 `ToolBook`，`cli` 路径投影 CLI，脚本与交互流按资源分组解析。模块工具与常驻服务操作动态并入同一目录，不另建第二套清单。
 - **执行一处**：`CommandOps::execute`（`src/units/business/runtime/service/action.rs`）完成参数校验 → 分发 → 审计；不再按 `Caller` 身份拒绝，也不存在 `HUMAN_ACTIONS` 名单或 `human` 参数标记。
 - **多个适配器**：CLI/TUI 把词表解析成 `CommandCall`；Web 用 `GET /api/commands` 与 `POST /api/commands/{id}`；Agent 工具循环按开放命令集合投影工具面，经 `CommandHandler` 在核心线程执行同一个 `CommandCall`。
 - **开放配置**：`settings.yaml` 的 `open_commands` 接受精确 id、前缀 `*` 或全量 `*`；缺省/空数组 = 全部关闭。登记处、密钥、版本与系统维护等动作默认不开放给 Agent，显式配置后才进入工具面；`api_key` 不进目录、不进审计。
@@ -123,7 +123,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 
 ## 五、执行类系统工具：shell
 
-- `systools/commands.yaml` 的 `shell` 是唯一的执行类系统工具，参数里没有任何范围旋钮；它不新建执行机制：host 走 kernel 的 `ProcessRunner`，VM 走 guest helper。
+- `各单元的 cli_commands.yaml` 的 `shell` 是唯一的执行类系统工具，参数里没有任何范围旋钮；它不新建执行机制：host 走 kernel 的 `ProcessRunner`，VM 走 guest helper。
 
 - 参数：`command`（必填）、`local_ports`（可选，数组，最多 8 个、元素 1–65535：本机档下让容器里的 `127.0.0.2:<端口>` 经中继到达宿主的 `127.0.0.1:<端口>`；清单外连不上，产品自己监听的端口一律拒——判据是监听者 pid 在本产品进程树里、或它跑的就是本产品这个可执行文件，不靠端口表，见 `crates/kernel/src/kernel/detail/container/relay.rs`；Windows 与 Linux 能落，Linux 还看这台机器建不建得出网络命名空间，落不下去的平台与虚拟机档给了就拒绝执行，见 `crates/kernel/src/kernel/detail/confine/job.rs`；单元侧走真实 `/proc` 钉归属判据（`crates/kernel/src/kernel/detail/container/linux.rs`），端到端侧在 L4 的 `shell` 段拿真产品实例的端口判一次（`tests/cross-platform/e2e/driver.js`，口径见 `docs/testing/execution-ci.md` 的 L4 段））、`timeout_secs`（缺省 120，最大 600；只约束命令子进程，从启动命令起算——Windows 首次为会话准备围栏（建容器、写 ACL）不计入，可能额外耗时，截止时间在 spawn 之后才起算，见 `crates/kernel/src/kernel/detail/process.rs`）。cwd 固定私有沙箱；无交互 stdin / TTY；输出超限由回执预算统一收口（16k：约 4k 开头 + 约 12k 结尾，按完整行取整；单行超长时按字符切，见 `src/units/pure/exec_model/domain/budget.rs`）；命令上限 8000 字符。
 - **别用 Unix 重定向惯用法**：Windows 宿主的 shell 是 PowerShell，`1>/dev/null` 会把 `/dev/null` 当成路径（实测报 `Could not find a part of the path ...`，其中盘符是视图盘）；丢弃输出写 `| Out-Null` 或 `1>$null` / `2>$null`。POSIX 宿主与 VM guest（`/bin/sh`）照旧可用 `>/dev/null`（围栏基线对该节点例外给写权，见本条末）。
@@ -148,12 +148,12 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 
 ## 六、核心操作必须走工具调用
 
-- **规则**：任何**会驱动核心**的产出都必须是一次**工具调用**——建任务链、节点验收、总验收、代拟 / 推荐名单、执行席回报（`systools/commands.yaml`）。
+- **规则**：任何**会驱动核心**的产出都必须是一次**工具调用**——建任务链、节点验收、总验收、代拟 / 推荐名单、执行席回报（`各单元的 cli_commands.yaml`）。
 - 两条通道等价（原生走结构化槽位、信封走手写信封），核心只从**工具参数**取载荷；正文里手写的同形 JSON **不当作载荷**。
 
 - **为什么**：这些载荷要驱动下一步（建会话、派发、推进或定向返工）；正文 JSON 既没有 schema 校验、也不进工具台账，写坏就整轮失败。
 - **普通说话仍可以是正文**：不驱动核心的发言（讨论意见、执行席的收尾话）不必包成工具——这就是"说话"与"操作"的分界。
-- **工具与载荷形状**在 `systools/commands.yaml`（`plan` / `node_verdict` / `checklist` / `slate` / `submit_report` …）。
+- **工具与载荷形状**在 `各单元的 cli_commands.yaml`（`plan` / `node_verdict` / `checklist` / `slate` / `submit_report` …）。
 - **核心代理的工具面**（`proxy`，逐项见「参与者与机制动作」表）同样只从工具参数取载荷；外部动作经 `proxy::api` 的 `ProxyHost`（生产宿主是 `src/units/business/runtime/service/bridge.rs` 的队列桥，见「边界」）。子会话**不把整份转录推给核心**：门与意外停止由机制送达，正文经 `read_session_messages` 倒查。
 - **载荷不合法 → 如实失败并中止这一步**（不猜、不回落正文 JSON）。
 - **核心可以先核实**：模型先请求 `read` / `grep` 时，核心执行并把结果回灌，然后再要那一次核心操作调用；它用的是**只读**小环境（根 = 本次工作的共享区，只发 `read` / `list` / `grep` 三个只读工具）。没有这条回路，模型一想核实就会被判"没有调用 X"而整步中断。
@@ -228,7 +228,7 @@ prompts/
 
 ## 九、协作动词工具化
 
-- `say` / `agree` / `leave` / `ask` 是**声明式工具**（声明在 `systools/commands.yaml`，按 `open_commands` 开放；要参与讨论就把它们加进开放列表）：原生模式走供应商的结构化槽位，信封模式走**同一份声明**渲染出的信封——两套产出同样语义，参数经同一处 schema 校验：
+- `say` / `agree` / `leave` / `ask` 是**声明式工具**（声明在 `各单元的 cli_commands.yaml`，按 `open_commands` 开放；要参与讨论就把它们加进开放列表）：原生模式走供应商的结构化槽位，信封模式走**同一份声明**渲染出的信封——两套产出同样语义，参数经同一处 schema 校验：
 - 写坏的信封**不降级成普通发言**，而是如实记一条失败的工具行；没有信封的纯正文 = 这一轮**没表态**。
 
 ## 十、边界
@@ -282,12 +282,12 @@ prompts/
 
 ## 十四、产品命令面
 
-- **命令目录是命令面的唯一声明**：`systools/commands.yaml` 写每条命令/工具/动作的名字、别名、资源分组（`cli` 路径）、`phase`、执行者、说明与参数契约；`crates/cli/src/op.rs` 投影成 `Op` 书，手册、菜单、Tab 补全、未知命令建议、文本解析与分层 `--help` 都是它的派生。资源/动作/参数三层帮助由目录生成：`solomni --help` 列一级资源，`solomni <资源> --help` 列动作，`solomni <资源> <动作> --help` 列参数。
+- **命令目录是命令面的唯一声明**：`各单元的 cli_commands.yaml` 写每条命令/工具/动作的名字、别名、资源分组（`cli` 路径）、`phase`、执行者、说明与参数契约；`crates/cli/src/op.rs` 投影成 `Op` 书，手册、菜单、Tab 补全、未知命令建议、文本解析与分层 `--help` 都是它的派生。资源/动作/参数三层帮助由目录生成：`solomni --help` 列一级资源，`solomni <资源> --help` 列动作，`solomni <资源> <动作> --help` 列参数。
 - **一份表**：命令与工具共用同一份编译期目录，读表在 `crates/cli/src/commands.rs`（`CommandBook`），文本→JSON 的解析与校验只在 `crates/cli/src/op.rs` 一处（`parse` / `usage` / `complete`）；命令面**不拥有行为**——执行者三分：`system` 交 `src/presentation/cli/boot.rs`（启动相，装配核心之前）、`core` 与 `ui` 交 `src/presentation/cli/shell.rs`（装配之后，命令行一次性调用与转录中心提示符共用同一条）。
 - **编译进二进制**：表用 `include_str!` 编进来，`solomni --help` 在任何目录下都可用，不依赖产品根上的 yaml 是否就位；工具总表同样来自这份编译期目录，不再有第二份运行时读盘的 yaml。
 - **声明自洽在装配期硬失败**：相位与执行者必须配对（启动相只能 `system`，转录相不得 `system`）、位置序号唯一、`rest` 不再写序号、可选值只给字符串——任一条不成立，`src/entry/assembly_boot.rs` 的 `command_ops()` 逐条报错并退出 1，不靠测试阶段的字面量比对兜底。
 - **调用面不止命令**：模块工具与命令共用同一套词法与回执——`solomni module list` 是模块清单（含版本、启停与拒收原因），`solomni tool show <模块 id>.<工具名>` 看参数，`solomni tool run <id>` 执行内置或模块工具，`solomni <模块 id>` 是模块手册；模块工具的调用与 agent 侧同一个 `CommandCall`（id = `module.<模块 id>.<工具名>`）。工作区命令是 `workspace list|create|delete`，分别复用 `create_workspace` / `delete_workspace` 动作；绑外部根要带 `confirm: true`。
-- 内部协议旗语（守门子进程、探针、路由目录、围栏台账）**不进**命令面：它们在 `systools/commands.yaml` 的 `internal` 段声明，由 `--help --all` 披露；`src/presentation/cli/argv.rs` 的透传 / 吞下名单与 `src/entry/args.rs`、`src/guard.rs` 的分派由 `src/tests/commands.rs` 的反向门禁与声明对账。
+- 内部协议旗语（守门子进程、探针、路由目录、围栏台账）**不进**命令面：它们在 `各单元的 cli_commands.yaml` 的 `internal` 段声明，由 `--help --all` 披露；`src/presentation/cli/argv.rs` 的透传 / 吞下名单与 `src/entry/args.rs`、`src/guard.rs` 的分派由 `src/tests/commands.rs` 的反向门禁与声明对账。
 
 ## 检查
 - 系统工具总表与流程段声明的一致性 → `src/tests/detail/`（`SystemTools::problems()` 管总表自身，`loop_check::problems()` 管参与者位声明的工具 id 都在总表里）。

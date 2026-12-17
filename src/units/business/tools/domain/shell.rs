@@ -1,7 +1,7 @@
 //! 目的：执行类系统工具 `shell` 的纯规则：参数契约、命令长度、timeout 解析与回执说明的派生。
 //! 管：一次 shell 调用的入参到 `ShellCall` 的解析；命令过长 / timeout 越界的事实与文案；从回执说明（稳定码）与测量值派生结构化事实 `ShellFacts`。
 //! 不管：进程拉起、围栏安装、guest 执行与输出截断（在 kernel 的 ProcessRunner / vm 的 guest）；围栏派生在 domain/fence.rs。
-//! 联动：由 collab 的成员循环在派发 `shell` 前调用；声明在 systools/commands.yaml，经 tools::api 导出。
+//! 联动：由 collab 的成员循环在派发 `shell` 前调用；声明在 各单元的 cli_commands.yaml，经 tools::api 导出。
 
 use crate::kernel::api::note::Note;
 use crate::kernel::api::note::codes as kcodes;
@@ -32,7 +32,7 @@ pub struct ShellCall {
 pub const MAX_LOCAL_PORTS: usize = 8;
 
 /// 目的：按工具声明校验并解析一次 shell 调用；参数不符 / 命令过长都如实报事实。
-/// 参数：`schema` = systools/commands.yaml 里的 shell 声明；`args_json` = 模型给的参数对象。
+/// 参数：`schema` = 各单元的 cli_commands.yaml 里的 shell 声明；`args_json` = 模型给的参数对象。
 /// 返回：已补缺省（timeout_secs=120）的调用。
 /// 错误：参数不是 JSON、缺必填 / 类型不符（含不认识的参数）、命令超过 `MAX_COMMAND_CHARS`。
 pub fn parse(schema: &ToolSchema, args_json: &str) -> Result<ShellCall, String> {

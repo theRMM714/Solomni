@@ -9,28 +9,21 @@ use crate::units::business::catalog::packages::api::BaseFacts;
 use crate::units::business::catalog::registry::api::Registry as _;
 use std::sync::Arc;
 
-/// 目的：命令表投影成的 op 书——入口分派、自洽检查与模块保留名都读它，只解析一次。
+/// 目的：命令簿投影成的 op 书——入口分派、自洽检查与模块保留名都读它；命令簿由 `catalog` 从各单元显式聚合。
 pub(crate) fn command_ops() -> &'static crate::units::business::tools::api::OpBook {
-    static OPS: std::sync::OnceLock<crate::units::business::tools::api::OpBook> =
-        std::sync::OnceLock::new();
-    OPS.get_or_init(|| {
-        let book = match crate::units::business::tools::api::CommandBook::builtin() {
-            Ok(b) => b,
-            Err(e) => {
-                eprintln!("[装配失败] 命令表非法（systools/commands.yaml）：{}", e);
-                std::process::exit(1);
-            }
-        };
-        let ops = crate::units::business::tools::api::OpBook::from_commands(book);
-        let problems = ops.problems();
-        if !problems.is_empty() {
-            for problem in &problems {
-                eprintln!("[装配失败] 命令声明不自洽：{}", problem);
-            }
-            std::process::exit(1);
+    if let Err(e) = crate::presentation::cli::catalog::command_book() {
+        eprintln!("[装配失败] 命令声明非法：{}", e);
+        std::process::exit(1);
+    }
+    let ops = crate::presentation::cli::catalog::ops();
+    let problems = ops.problems();
+    if !problems.is_empty() {
+        for problem in &problems {
+            eprintln!("[装配失败] 命令声明不自洽：{}", problem);
         }
-        ops
-    })
+        std::process::exit(1);
+    }
+    ops
 }
 
 /// 目的：装配主体；失败按原语义就地报装配错误并退出，成功返回启动尾部要消费的 Booted 与租约。
@@ -121,7 +114,7 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
         sandbox_cfg.machine.windows.write_acl,
     );
 
-    // 这一次调用要不要常驻运行时：判据只认命令声明里的 `runtime`（`systools/commands.yaml`）。
+    // 这一次调用要不要常驻运行时：判据只认命令声明里的 `runtime`（`各单元的 cli_commands.yaml`）。
     // 分派与启动引导共用这一份判定：一次性命令不占视图盘、不起存储自动任务、不拉常驻服务，也不做首次授权问答。
     let runtime_needed = {
         let words: Vec<&str> = flags.positionals.iter().map(String::as_str).collect();
@@ -227,11 +220,19 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
             root.clone(),
             crate::units::pure::layout::api::state(&root),
         ));
+    let command_book = match crate::presentation::cli::catalog::command_book() {
+        Ok(book) => Arc::new(book.clone()),
+        Err(e) => {
+            eprintln!("[装配失败] 命令声明非法：{}", e);
+            std::process::exit(1);
+        }
+    };
     let tools_svc = match crate::units::business::tools::service::ToolsService::new(
         &systools_source,
         Arc::new(tools),
         Arc::new(io),
         Arc::clone(&fence_host),
+        Arc::clone(&command_book),
     ) {
         Ok(svc) if crate::units::business::tools::api::Tools::problems(&svc).is_empty() => {
             Arc::new(svc)

@@ -1,7 +1,7 @@
 //! 目的：核心代理工具的执行面——按声明校验参数 → 判授权 → 查幂等账 → 把动作交给 `ProxyHost`。
 //! 管：六个代理工具的执行流程与幂等账；代理会话那一回合挂 `ProxyHandler`。
 //! 不管：工具逻辑的纯规则（`domain/proxy.rs`）；会话机制本身（经 `ProxyHost` 落到宿主实现）。
-//! 联动：宿主契约在 `api.rs`；工具名单在 `systools/commands.yaml`。
+//! 联动：宿主契约在 `api.rs`；工具名单在 `各单元的 cli_commands.yaml`。
 
 use crate::units::business::proxy::api::ProxyHost;
 use crate::units::business::proxy::domain::proxy as d;

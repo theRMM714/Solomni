@@ -24,6 +24,8 @@ use std::sync::{Arc, Mutex, RwLock};
 pub struct ToolsService {
     /// **状态**：工具总表。
     catalog: SystemTools,
+    /// 目的：组合根注入的命令簿（只读句柄）：CLI 声明与本单元工具总表同源。
+    commands: std::sync::Arc<solomni_cli::CommandBook>,
     runner: Arc<dyn ProcessRunner>,
     io: Arc<dyn SysIo + Send + Sync>,
     fence: Arc<dyn FenceHost + Send + Sync>,
@@ -40,9 +42,11 @@ impl ToolsService {
         runner: Arc<dyn ProcessRunner>,
         io: Arc<dyn SysIo + Send + Sync>,
         fence: Arc<dyn FenceHost + Send + Sync>,
+        commands: std::sync::Arc<solomni_cli::CommandBook>,
     ) -> Result<ToolsService, String> {
         Ok(ToolsService {
-            catalog: source.load()?,
+            catalog: source.load(commands.as_ref())?,
+            commands,
             runner,
             io,
             fence,
@@ -64,6 +68,10 @@ impl ToolsService {
 impl Tools for ToolsService {
     fn book(&self) -> ToolBook {
         self.catalog.tools.clone()
+    }
+
+    fn command_book(&self) -> std::sync::Arc<solomni_cli::CommandBook> {
+        std::sync::Arc::clone(&self.commands)
     }
 
     fn reserved_agents(&self) -> Vec<String> {

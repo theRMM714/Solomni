@@ -3,7 +3,7 @@
 //!   `parse`（把命令行词法转成参数 JSON）、`usage` / `complete` / `problems`（写法、补全与自洽都由声明派生）、
 //!   `OpBook`（一本书 + 自洽检查）。
 //! 不管：命令怎么执行（各执行者自己的入口）、终端怎么渲染（呈现层只消费解析结果）。
-//! 联动：`systools/commands.yaml` 经 `OpBook::from_commands` 投影成 op；动作目录（`systools/commands.yaml`）同形。
+//! 联动：`各单元的 cli_commands.yaml` 经 `OpBook::from_commands` 投影成 op；动作目录（`各单元的 cli_commands.yaml`）同形。
 //!   文本永远只是 JSON 的投影：CLI/TUI 写的是同一份 schema 的位置参数与旗语，GUI 与模型直接传 JSON，
 //!   两条路进的是同一份 `check`。
 

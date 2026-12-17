@@ -1,7 +1,7 @@
 //! 目的：命令契约的统一形状与文本解析器的用例——同一份声明派生写法、手册、补全与校验。
 //! 管：`OpBook` 覆盖全部命令、`usage` 由声明派生、`parse` 的每条词法规则、`complete` 与 `problems` 的自洽。
 //! 不管：命令怎么执行（各执行者自己的测试）、手册怎么排版（`src/tests/cli.rs`）。
-//! 联动：`systools/commands.yaml`、`src/units/business/tools/domain/op.rs`。
+//! 联动：`各单元的 cli_commands.yaml`、`src/units/business/tools/domain/op.rs`。
 
 use crate::units::business::tools::api::{
     CommandBook, Executor, Op, OpBook, Phase, Runtime, ToolSchema, complete_op, op_usage, parse_op,
@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 /// 目的：内置命令表投影成的 op 目录。
 fn ops() -> OpBook {
-    let book = CommandBook::builtin().expect("命令表可解析");
+    let book = crate::presentation::cli::catalog::command_book().expect("命令簿可构建");
     OpBook::from_commands(book)
 }
 
@@ -40,7 +40,7 @@ fn parsed(id: &str, words: &[&str]) -> serde_json::Value {
 /// 目录：每条命令都投影成 op，名字与别名都能查到，执行者按声明落位。
 #[test]
 fn every_command_projects_into_one_book() {
-    let book = CommandBook::builtin().expect("命令表可解析");
+    let book = crate::presentation::cli::catalog::command_book().expect("命令簿可构建");
     let ops = OpBook::from_commands(book);
     assert_eq!(ops.ops().len(), book.commands().len(), "一条命令一个 op");
     assert!(ops.problems().is_empty(), "{:?}", ops.problems());

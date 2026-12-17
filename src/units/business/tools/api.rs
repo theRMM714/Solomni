@@ -56,6 +56,10 @@ pub trait Tools: Send + Sync {
     /// 内置工具总表（工具**是什么**的声明书）：调用方要持有它时拿走一份。
     fn book(&self) -> ToolBook;
 
+    /// 目的：组合根拼好的命令簿（含本文单元的 CLI 声明）——运行时里 `CommandOps::list`、代理命令处理器与
+    ///   会话装配只经这里拿；不在装配之外再读一份中央文件。
+    fn command_book(&self) -> std::sync::Arc<solomni_cli::CommandBook>;
+
     /// agent 保留名（`systools/names.yaml` 的 `agents`）：由落盘布局固定占用的目录名（跨工作区盘与会话盘），
     /// agent 实例名不得占用。名单在表里，不在代码里。
     fn reserved_agents(&self) -> Vec<String>;
@@ -133,4 +137,11 @@ pub trait ToolExec: Send + Sync {
 
     /// 按会话租约撤销：该会话的授权与 profile 由核心在改配 / 删除时统一回收。
     fn release_by_lease(&self, lease: &str) -> Result<(), String>;
+}
+
+/// 目的：本单元拥有的 CLI 声明（`cli_commands.yaml`）；组合根的 `catalog` 显式收取后拼进 `CommandBook`。
+pub fn cli_commands() -> Result<Vec<solomni_cli::Command>, String> {
+    let book = solomni_cli::CommandBook::from_yaml(include_str!("cli_commands.yaml"))
+        .map_err(|e| format!("tools 的 CLI 声明非法：{e}"))?;
+    Ok(book.commands().to_vec())
 }

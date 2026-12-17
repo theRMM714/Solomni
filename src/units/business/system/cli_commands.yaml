@@ -1,0 +1,136 @@
+# 业务单元自己的 CLI 声明（顶层 commands 段的条目）。
+# 由单元 api::cli_commands() 交给组合根的 CommandBook；字段契约见 crates/cli/src/commands.rs。
+commands:
+  - name: prompts
+    group: system
+    phase: core
+    executor: core
+    runtime: services
+    brief: 看最近实际发给供应商的请求结构（省略序号 = 列表）
+    params:
+      seq:
+        type: integer
+        positional: 1
+        min: 1
+        desc: 请求序号；省略 = 只列最近的记录
+    cli:
+    - system
+    - prompts
+    tool: false
+  - name: doctor
+    group: system
+    phase: boot
+    executor: system
+    brief: 自检：这台机器能承载哪些能力与测试（JSON）
+    json: '{"platform","arch","fence","externals","toolchains","processes","vmTier","storage"}'
+    cli:
+    - system
+    - doctor
+    tool: false
+  - name: provision
+    group: system
+    phase: boot
+    executor: system
+    brief: 依赖补齐状态与执行（不带写旗语只报状态）
+    json: 状态 {"platform","arch","missing","deps"}；补齐 {"ensured":true,"lines"}；还原 {"applied","freedBytes","actions"}
+    confirm: true
+    params:
+      reset:
+        type: string
+        desc: 重置的虚拟机档名（写操作，需 --yes）
+      ensure:
+        type: string
+        optional_value: true
+        desc: 按需补齐的工具链规格（光写 --ensure = 清单全量；写操作，需 --yes）
+    cli:
+    - system
+    - provision
+    tool: false
+  - name: storage
+    group: system
+    phase: boot
+    executor: system
+    brief: 存储空间报告（JSON）
+    json: '{"managedBytes","categories","lastGc"}'
+    cli:
+    - system
+    - storage
+    tool: false
+  - name: gc
+    group: system
+    phase: boot
+    executor: system
+    brief: 回收内容对象与构建缓存（默认 dry-run）
+    json: '{"applied","freedBytes","actions","skipped"}；后台作业起来时 {"job"}'
+    confirm: true
+    params:
+      category:
+        type: string
+        desc: 只回收这一类
+      guest:
+        type: string
+        desc: 限定一个虚拟机档
+      module:
+        type: string
+        desc: 限定一个模块的产物
+    cli:
+    - system
+    - gc
+    tool: false
+  - name: build
+    group: system
+    phase: boot
+    executor: system
+    brief: 在目标环境里构建一个模块声明的产物
+    json: '{"module","target","skipped","output"}'
+    params:
+      module:
+        type: string
+        required: true
+        non_empty: true
+        positional: 1
+        desc: 模块 id
+      guest:
+        type: string
+        desc: 指定目标虚拟机档
+    cli:
+    - system
+    - build
+    tool: false
+  - name: setup
+    group: system
+    phase: boot
+    executor: system
+    brief: 便携 PATH 与围栏预授（fence 顺手记授权；省略值 = status）
+    json: 状态 {"platform","root","path","fence"}；写入类模式 {"mode","lines"}
+    params:
+      mode:
+        type: string
+        positional: 1
+        values:
+        - path
+        - unset
+        - undo
+        - status
+        - fence
+        - all
+        desc: 省略 = status
+    cli:
+    - system
+    - setup
+    tool: false
+  - name: prompt_history
+    brief: 查看最近实际发给供应商的请求结构（全局保留最近 N 条；省略 seq = 列列表，给出 seq = 看这一条的完整请求）。
+    desc: 查看最近实际发给供应商的请求结构（全局保留最近 N 条；省略 seq = 列列表，给出 seq = 看这一条的完整请求）。
+    group: system
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      seq:
+        type: integer
+        min: 1
+        desc: 请求序号；省略 = 只列最近的记录
+    visibility: user
+    cli: []
