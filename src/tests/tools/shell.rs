@@ -1,7 +1,7 @@
 //! 目的：shell 的工具面与围栏契约——工具面只由席的面决定，档位只管网络开关与围栏 net。
 //! 管：两档都发放 shell、runtime roots 只进宿主成员工具面。
 //! 不管：真实进程 / 平台围栏（在 kernel 的 process 测试）与 VM 引擎实现。
-//! 联动：systools/commands.yaml 的 shell 声明、tools/domain/shell.rs、session 的 engine/tools。
+//! 联动：各单元的 cli_commands.yaml 的 shell 声明、tools/domain/shell.rs、session 的 engine/tools。
 use super::super::prelude::*;
 use crate::units::business::tools::api::ToolBook;
 use crate::units::pure::permission::api::{PermissionDefaults, ProfileId};

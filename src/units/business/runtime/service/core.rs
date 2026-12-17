@@ -502,6 +502,7 @@ impl Core {
         let workspace =
             crate::units::business::conversation::session::api::work_root_of(history, &meta)?;
         let book = self.systools.book();
+        let commands = self.systools.command_book();
         let open_commands = self.registry().app_settings().open_commands;
         let loop_id = if loop_id.trim().is_empty() {
             meta.spec.loop_id.as_str()
@@ -538,6 +539,7 @@ impl Core {
                 services: &services,
                 loops: self.decls.loops(),
                 book: &book,
+                commands: commands.as_ref(),
                 texts: &texts,
             },
         ))

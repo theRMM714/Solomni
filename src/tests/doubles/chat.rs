@@ -238,8 +238,18 @@ pub(crate) fn test_tools_svc_with(
         crate::tests::doubles::assets_at(&root),
     );
     Arc::new(
-        crate::units::business::tools::service::ToolsService::new(&source, runner, io, fence)
-            .expect("内置工具总表必须合法"),
+        crate::units::business::tools::service::ToolsService::new(
+            &source,
+            runner,
+            io,
+            fence,
+            Arc::new(
+                crate::presentation::cli::catalog::command_book()
+                    .expect("命令簿可构建")
+                    .clone(),
+            ),
+        )
+        .expect("内置工具总表必须合法"),
     )
 }
 
@@ -248,7 +258,7 @@ pub(crate) fn test_systools() -> crate::units::business::tools::api::SystemTools
     crate::units::business::tools::detail::yaml_systools::YamlSystools::new(
         crate::tests::doubles::assets_at(&root),
     )
-    .load()
+    .load(&crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
     .expect("内置工具总表必须合法")
 }
 

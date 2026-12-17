@@ -110,7 +110,7 @@ pub(crate) const FLAGS: &[Flag] = &[
 ];
 
 /// 目的：内部协议旗语——只给测试、探针与守门子进程用，不进取值解析，原样留给入口扫描。
-/// 约束：产品命令（`--doctor` / `--gc` 等）不在这里：它们声明在 `systools/commands.yaml`，由表识别。
+/// 约束：产品命令（`--doctor` / `--gc` 等）不在这里：它们声明在 `各单元的 cli_commands.yaml`，由表识别。
 const OPAQUE: &[&str] = &[
     "--proc-watchdog",
     "--fence-run",
@@ -147,7 +147,7 @@ pub(crate) struct Flags {
     pub(crate) all: bool,
     /// 目的：转录相命令或模块入口的词表（首个词是命令 / 模块 id，其后原样保留，含它自己的旗语）。
     pub(crate) positionals: Vec<String>,
-    /// 目的：命中的启动相命令（`systools/commands.yaml` 里的 `phase: boot` 条目）的规范名，如 `gc`。
+    /// 目的：命中的启动相命令（`各单元的 cli_commands.yaml` 里的 `phase: boot` 条目）的规范名，如 `gc`。
     pub(crate) command: Option<String>,
     /// 目的：这条启动命令自己的参数（含它自己的旗语），原样不动——类型与校验归命令自己。
     pub(crate) operands: Vec<String>,
@@ -331,7 +331,7 @@ fn row(spec: &str, desc: &str) -> String {
     out
 }
 
-/// 目的：这条长旗是不是一个**启动相命令**（声明在 `systools/commands.yaml`）：是就返回它的声明。
+/// 目的：这条长旗是不是一个**启动相命令**（声明在 `各单元的 cli_commands.yaml`）：是就返回它的声明。
 fn boot_command(name: &str) -> Option<&'static crate::units::business::tools::api::Op> {
     super::catalog::boot(name)
 }

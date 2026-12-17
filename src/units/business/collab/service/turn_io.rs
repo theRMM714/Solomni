@@ -83,6 +83,7 @@ impl CollabSession {
         seat: &str,
     ) -> Option<Box<dyn crate::units::business::agentloop::api::CoreVerify>> {
         let sb = self.sandboxes.list.first()?;
+        let commands = self.systools.command_book();
         crate::units::business::agentloop::api::verify_tools(
             &crate::units::business::agentloop::api::VerifySpec {
                 bench: sb,
@@ -90,6 +91,7 @@ impl CollabSession {
                 mode: self.core_mode,
                 net: false,
                 book: self.systools.book(),
+                commands: commands.as_ref(),
                 tools_this_turn: self
                     .prompts
                     .text(crate::units::business::prompt::api::Segment::ToolsThisTurn),

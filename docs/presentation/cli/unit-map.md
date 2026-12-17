@@ -16,7 +16,7 @@
 | `src/presentation/cli/module_run.rs` | 模块直跑器 `solomni module-run [--module <目录>] list` / `<工具> --help` / `<工具> [参数…]`：只读 `module.yaml`（省略 `--module` 时向上找）、复用 `shell::tool_op` / `tool_args` 从声明派生用法与校验；JSON 经 stdin 送工具的 `command`，只经 `kernel::api::process::run_shell_to_end` 在当前用户权限下跑，不做围栏/秘密 vault/设置/服务；stdout/stderr 与退出码原样透传 |
 | `src/presentation/cli/tooling.rs` | 统一工具门 `solomni tool run <id>` / `tool list` / `tool show`：内置宿主执行、模块动作与人类动作转发、canonical id 与 schema；用法串从 `tool` / `tools` 两条命令的声明派生 |
 | `src/presentation/cli/view.rs` | 渲染原语：启动页事实行、状态行、花名册、菜单（取自命令目录）；交互模式富渲染（角色行、工具行、验收/交付、上下文用量）；工具面解释的可读行文（`explain_lines`）；非 TTY 保持原样文本 |
-| `src/presentation/cli/catalog.rs` | 命令手册的排版：把 `systools/commands.yaml`（经 `OpBook` 的 `Op`）投影成手册、实时菜单（`/` 前缀）、Tab 补全与未知命令建议（两相都算，启动相给 `--名字`，写法由参数声明派生）；不持有一份自己的命令清单；`--help --all` 的内部协议段取自命令表的 `internal` 段，手册里给出模块 / 工具门导引 |
+| `src/presentation/cli/catalog.rs` | 命令手册的排版：把 `各单元的 cli_commands.yaml`（经 `OpBook` 的 `Op`）投影成手册、实时菜单（`/` 前缀）、Tab 补全与未知命令建议（两相都算，启动相给 `--名字`，写法由参数声明派生）；不持有一份自己的命令清单；`--help --all` 的内部协议段取自命令表的 `internal` 段，手册里给出模块 / 工具门导引 |
 | `src/presentation/cli/boot.rs` | 启动相命令的执行：把操作数与命令名翻成系统维护用例的一次调用，排版回执与退出码，写操作就地确认（`Ask`：命令行用 `NeverAsk`、转录中心用终端问答）；便携维护 `setup` 的模式名在这里翻成 `SetupMode`；不解析命令表、不做业务判断 |
 | `src/presentation/cli/argv.rs` | 全局旗语的唯一解析器（含 `--no-anim` / `--verbose` / `--no-workspace` / `--no-version-control` / `--sandbox` / `--no-sandbox`）：`--x v` 与 `--x=v` 等价、内部协议旗语原样透传、未知旗语给编辑距离建议 |
 | `src/presentation/cli/gate.rs` | 交互回合：跟读事件流、裁决卡问答、等安静与动作回显；建会话动作的入参收成 `SessionAsk`（名字 / 会话类型 / 角色 / 任务 / 执行环境策略 / 复用的工作区 id / 新建的外部根 / 是否独立工作树），绑定与校验都在后端 |

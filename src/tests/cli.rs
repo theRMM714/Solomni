@@ -81,7 +81,7 @@ fn cli_can_create_a_session_without_a_worktree() {
 
 /// 目的：外部目录启动收成工作区根后，CLI 建会话把 root 经动作表送进后端——create_session
 ///   声明必须认 root（人用参数），否则「没有参数 root」堵死外部工作区快速开始（启动探测与档位解耦后暴露的缺口）。
-/// 联动：systools/commands.yaml create_session.params.root、cli/gate.rs 的 args["root"]、build_new_session 解析。
+/// 联动：各单元的 cli_commands.yaml create_session.params.root、cli/gate.rs 的 args["root"]、build_new_session 解析。
 #[test]
 fn cli_session_creation_carries_the_external_root_through_the_action_table() {
     // 隔离产品根 + 兄弟外部目录（都在 target/test-scratch 内）：外部根天然在产品根之外，互相包含校验才放行。

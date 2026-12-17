@@ -319,6 +319,11 @@ pub(crate) fn member_with_service_tools(
         residents,
         // 工具面用例不接工作区：写工具落地后不自动提交。
         driver: None,
+        commands: std::sync::Arc::new(
+            crate::presentation::cli::catalog::command_book()
+                .expect("命令簿可构建")
+                .clone(),
+        ),
         context: test_context_view(&sb),
         bench_policy: None,
         workspace_params: serde_json::Value::Null,

@@ -41,7 +41,7 @@ pub trait LogOps: Send + Sync {
     fn error(&self, at: &str, msg: &str);
 }
 
-// ---------- 动作（声明在 systools/commands.yaml；分发归 runtime） ----------
+// ---------- 动作（声明在 各单元的 cli_commands.yaml；分发归 runtime） ----------
 /// 目的：一次动作的**调用者身份**——授权判据（动作表 `callers`）的输入。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Caller {

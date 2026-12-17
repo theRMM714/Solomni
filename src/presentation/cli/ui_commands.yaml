@@ -1,0 +1,28 @@
+# 业务单元自己的 CLI 声明（顶层 commands 段的条目）。
+# 由单元 api::cli_commands() 交给组合根的 CommandBook；字段契约见 crates/cli/src/commands.rs。
+commands:
+  - name: web
+    group: web
+    phase: core
+    executor: ui
+    runtime: services
+    brief: 转入 Web 转录中心（Ctrl+C 回到这里）
+    params:
+      port:
+        type: integer
+        positional: 1
+        min: 1
+        max: 65535
+        desc: 监听端口（省略 = 缺省端口）
+    cli:
+    - web
+    tool: false
+  - name: exit
+    group: exit
+    phase: core
+    executor: ui
+    brief: 退出转录中心，回到系统 shell
+    cli:
+    - exit
+    tool: false
+    visibility: local

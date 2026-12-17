@@ -1,0 +1,79 @@
+commands: []
+internal:
+- name: proc-watchdog
+  usage: --proc-watchdog <核心 pid> <子 pid>
+  brief: 长驻子进程守门：核心一死就收掉子进程组（仅内部）
+- name: fence-run
+  usage: --fence-run <FenceJob JSON> -- <命令>
+  brief: 在围栏里跑一条命令，退出码即工具退出码（仅内部）
+- name: fence-relay
+  usage: --fence-relay
+  brief: 容器内回环中继：把本机端口沿继承管道交给宿主（仅内部）
+- name: https-check
+  usage: --https-check <url>
+  brief: 用产品自己的出站链路打一次最小 HTTPS 请求（仅内部）
+- name: unpack
+  usage: --unpack <归档> <目标目录>
+  brief: 纯 Rust 解归档，不依赖用户装了什么解压工具（仅内部）
+- name: print-host-capabilities
+  usage: --print-host-capabilities
+  brief: 本机围栏策略此刻声明的能力清单，一行一个 id（仅内部）
+- name: print-fence-env
+  usage: --print-fence-env <job> -- <命令>
+  brief: 打印交给守门子进程的环境白名单（仅内部）
+- name: fence-verify
+  usage: --fence-verify <job> -- <命令>
+  brief: 不装围栏、不写权限项，只报告这次能不能强制住（仅内部）
+- name: fence-prepare
+  usage: --fence-prepare <job>
+  brief: 只把围栏授权写进本机，不执行命令（仅内部）
+- name: print-routes
+  usage: --print-routes
+  brief: 打印 HTTP 路由目录的 JSON（仅内部）
+- name: fence-reconcile
+  usage: --fence-reconcile
+  brief: 按台账对账围栏授权（仅内部维护）
+- name: fence-ledger
+  usage: --fence-ledger [--human]
+  brief: 列围栏台账（默认 JSON；--human 一行一句）（仅内部维护）
+- name: fence-restore
+  usage: --fence-restore <路径>
+  brief: 还原一条台账记录写过的 ACL（仅内部维护）
+- name: fence-revoke
+  usage: --fence-revoke <SID> <路径>
+  brief: 按条撤销一条围栏授权（仅内部维护）
+- name: fence-profile-rm
+  usage: --fence-profile-rm <名字>
+  brief: 删一个容器 profile（仅内部维护）
+- name: fence-clean-local
+  usage: --fence-clean-local
+  brief: 按本产品根台账收尾：按次 / 会话授权与 profile（仅内部维护）
+- name: fence-clean
+  usage: --fence-clean
+  brief: 整体收尾：台账、孤儿 ACE、容器 profile 与视图盘登记（仅内部维护）
+- name: human
+  usage: --human
+  brief: 台账清单的可读版修饰，只配 --fence-ledger（仅内部维护）
+- name: probe-tools
+  usage: --probe-tools <模型 id>
+  brief: 实测一条通道的工具面，确定结论写回登记处（仅内部）
+- name: probe-shape
+  usage: --probe-shape <模型 id>
+  brief: 逐形状实测通道：回放历史 / 工具声明 / 不配对历史（仅内部）
+resources:
+  session: 会话：创建、消息、控制与配置
+  workspace: 工作区：创建、重命名、删除与外部根绑定
+  module: 模块：清单、手册、信任、启停、配置与重扫
+  tool: 工具：目录、参数声明与执行（内置与模块工具）
+  provider: 供应商登记与模型发现
+  model: 模型登记、默认模型与探测
+  agent: Agent 登记与目录
+  config: 基本设置
+  secret: 密钥声明、置值与 vault
+  resident: 常驻服务管理
+  system: 系统维护：自检、依赖补齐、存储、构建与安装
+  flow: 流程内部编排命令（内部）
+  module config: 模块配置
+  secret recovery: 密钥恢复
+  session task: 会话任务与需求
+  session context: 会话上下文策略

@@ -1,0 +1,69 @@
+# 业务单元自己的 CLI 声明（顶层 commands 段的条目）。
+# 由单元 api::cli_commands() 交给组合根的 CommandBook；字段契约见 crates/cli/src/commands.rs。
+commands:
+  - name: resident
+    group: resident
+    phase: core
+    executor: core
+    runtime: services
+    brief: 常驻服务：列清单、启停、调用操作
+    params:
+      action:
+        type: string
+        positional: 1
+        values:
+        - list
+        - start
+        - stop
+        - enable
+        - disable
+        - call
+        desc: 省略 = list
+      module:
+        type: string
+        positional: 2
+        desc: 模块 id
+      service:
+        type: string
+        positional: 3
+        desc: 服务名
+      op:
+        type: string
+        positional: 4
+        desc: 操作名（call 时）
+      payload:
+        type: string
+        rest: true
+        desc: 操作参数（call 时，整段 JSON；吃光操作名之后剩下的词）
+    cli:
+    - resident
+    tool: false
+  - name: control_resident
+    brief: 控制一个常驻服务的生命周期：start（拉起并发现操作）/ stop / enable（落盘启用并立即拉起）/ disable（立即停掉并落盘停用）。服务清单是独立只读视图。
+    desc: 控制一个常驻服务的生命周期：start（拉起并发现操作）/ stop / enable（落盘启用并立即拉起）/ disable（立即停掉并落盘停用）。服务清单是独立只读视图。
+    group: resident
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      module:
+        type: string
+        required: true
+        non_empty: true
+        desc: 模块 id
+      name:
+        type: string
+        required: true
+        non_empty: true
+        desc: 服务名
+      action:
+        type: string
+        required: true
+        non_empty: true
+        desc: start / stop / enable / disable
+      lease:
+        type: string
+        desc: 本次实例的会话租约；省略 = 无会话（进程级）
+    visibility: user
+    cli: []

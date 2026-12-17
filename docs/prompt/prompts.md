@@ -49,7 +49,7 @@
   或 `Prompt::render(Segment::…, vars)`（渲染）；名字表是 `units/business/prompt/domain/prompt.rs` 的 `Segment`——
   **加一段提示词 = 册子加键 + 这里加变体**（缺了编译不过）。运行时回执不由本单元返回。
 - 渲染（`{{key}}` 替换、缺键 / 缺变量即报错）在 `units/business/prompt/domain/prompt.rs`（纯逻辑，不读文件）；
-- **工具总表与角色表不在这份册子里**：`systools/commands.yaml`（工具是什么）与 `systools/loops.yaml`（身份有什么、哪一段要哪些角色）
+- **工具总表与角色表不在这份册子里**：`各单元的 cli_commands.yaml`（工具是什么）与 `systools/loops.yaml`（身份有什么、哪一段要哪些角色）
   由 `units/business/tools/detail/yaml_systools.rs` 的 `YamlSystools` 装配成 `SystemTools`，**与册子分开注入**——
   挂进册子会让提示词反过来依赖工具，两边成环（见 [direction.md](../architecture/direction.md)）；
 - **组装（哪一回合发哪几段）留在各业务**：身份块归 `session`、工具说明归 `tools`、清单文本归 `registry` / `workspace`
@@ -62,7 +62,7 @@
 - **一份册子，一个持有者**：只由 `prompt` 单元持有一次并以 `Arc` 共享；别的单元按名字取段，不点字段路径（`Prompt::text` / `render` + `Segment`）。
 - **按"谁做决定"分归属**：说话人身份这类结构化字段、只给用户看的呈现文案、运行时回执都不进册子——回执由产生它的模块返回（路径 / 权限拒绝归 workspace，工具回执归 tools，信封与围栏标注归 llm / kernel，清单行归 registry / modules / tools）。
 - **不变量段不写工具名**：`shared/` 的环境块、身份骨架、协议与机制说明只描述平台事实与做法（"用本回合工具里的工作台工具"），不点名任何工具 id；工具名只允许出现在由本回合可调面派生的段（工具块、补丁指南、模块工具参数）。否则这些段落会被发给拿不到那个工具的那一席（`src/tests/detail/prompt.rs` 的 `shared_segments_never_name_a_tool` 锁死）。
-- **工具描述只描述自身**：`systools/commands.yaml` 中 `tool: true` 条目的 `brief` / `desc` 只写该工具的输入、行为与效果；不点名其它命令/工具 id，也不写编排顺序、冲突处置或"先用 X 再 Y"之类的用法提示。工具面怎么组合、先做什么再做什么写在身份说明（`prompts/shared/mechanisms.yaml`、`prompts/shared/tools.yaml`、`prompts/shared/texts.yaml`）或角色/任务提示词（`prompts/roles/`）里；`src/tests/detail/prompt.rs` 的 `tool_descriptions_only_name_themselves` 按词边界拦下工具描述里出现的其它命令 id，`explain_tools` 的 `leaks` 继续检查文本与当前面的偏差。
+- **工具描述只描述自身**：`各单元的 cli_commands.yaml` 中 `tool: true` 条目的 `brief` / `desc` 只写该工具的输入、行为与效果；不点名其它命令/工具 id，也不写编排顺序、冲突处置或"先用 X 再 Y"之类的用法提示。工具面怎么组合、先做什么再做什么写在身份说明（`prompts/shared/mechanisms.yaml`、`prompts/shared/tools.yaml`、`prompts/shared/texts.yaml`）或角色/任务提示词（`prompts/roles/`）里；`src/tests/detail/prompt.rs` 的 `tool_descriptions_only_name_themselves` 按词边界拦下工具描述里出现的其它命令 id，`explain_tools` 的 `leaks` 继续检查文本与当前面的偏差。
 - **仓库里没有机器路径**：路径占位符由协调业务在运行时替换成真实根目录后才交给 agent。
 
 ## 四、三块注入（L0 / L1 / 尾部回合事实块）

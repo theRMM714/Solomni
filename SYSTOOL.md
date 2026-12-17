@@ -7,7 +7,7 @@
 
 | 要找什么 | 读哪一份 |
 | --- | --- |
-| 一条动作**是什么**：id / 说明 / 参数契约 / 能否并发；按文件域 / 核心操作 / 共享区版本化工作区 / 登记处动作 / 会话动作 / 代理工具 / 协作动词分段（**谁能拿到它不在这张表里**，由工具来源各自交 id） | `systools/commands.yaml` |
+| 一条动作**是什么**：id / 说明 / 参数契约 / 能否并发；按文件域 / 核心操作 / 共享区版本化工作区 / 登记处动作 / 会话动作 / 代理工具 / 协作动词分段（**谁能拿到它不在这张表里**，由工具来源各自交 id） | `各单元的 cli_commands.yaml` |
 | 系统工具与模块工具的分别：**系统工具**由核心实现（声明在上表的工具总表），**模块工具**由模块自己的外部命令实现；模块工具是动态动作（`module.<模块id>.<工具名>`），清单来自各模块 | `modules/*/module.yaml`；[MODULE_SPEC.md](MODULE_SPEC.md) |
 | 这个**身份叫什么**：参与者 id（`roles` 白名单里的名字）+ 它在这一段自己交的机制动作 id；提示词不绑在参与者上，按段的需要从册子取 | `systools/loops.yaml` 的 `roles` 与 `loops[].cast`（类型在 `src/units/business/session_model/domain/mechanism.rs`） |
 | 工作区布局**固定占用的目录名**（agent 实例名不得占用） | `systools/names.yaml` |
@@ -43,8 +43,8 @@
 
 ## 改动时必须同步
 
-- `systools/commands.yaml` → 加 / 改一个系统工具：唯一真相在这里，同次补实现、让该发它的**来源**交出它的 id（或把它加进参与者位的机制动作 / 会话类型的系统工具）与测试
-- `systools/loops.yaml` → 改参与者 / 流程段（`roles` / `loops`）：同次同步 `prompts/shared/mechanisms.yaml` 的 `seats`（参与者 id 必须对得上）、`systools/commands.yaml`，以及流程实现注册表里对应的注册项 `src/units/business/collab/service/builders.rs`（只有新实现名才要改）
+- `各单元的 cli_commands.yaml` → 加 / 改一个系统工具：唯一真相在这里，同次补实现、让该发它的**来源**交出它的 id（或把它加进参与者位的机制动作 / 会话类型的系统工具）与测试
+- `systools/loops.yaml` → 改参与者 / 流程段（`roles` / `loops`）：同次同步 `prompts/shared/mechanisms.yaml` 的 `seats`（参与者 id 必须对得上）、`各单元的 cli_commands.yaml`，以及流程实现注册表里对应的注册项 `src/units/business/collab/service/builders.rs`（只有新实现名才要改）
 - `systools/names.yaml` → 加 / 改保留目录名：同次同步落盘布局文档 [docs/session/session-model.md](docs/session/session-model.md)
 - `systools/profiles.yaml` → 改会话类型 / 流程顺序：同次确认流程段已在 `systools/loops.yaml` 的 `loops` 声明（参与者位与人数在那边），并同步机制册 `prompts/shared/mechanisms.yaml` 的条目（装配期校验，见 [docs/session/session-model.md](docs/session/session-model.md)）
 - `docs/tools/tools-and-roles.md` → 改路径模型 / 围栏口径：同次同步 [ARCHITECTURE.md](ARCHITECTURE.md)

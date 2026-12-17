@@ -134,6 +134,11 @@ pub(crate) fn member_with_tools(
             residents: Arc::new(crate::units::business::residents::api::NoResidents),
             // 这些用例只跑工具面：写工具落地后不自动提交（没有工作区）。
             driver: None,
+            commands: std::sync::Arc::new(
+                crate::presentation::cli::catalog::command_book()
+                    .expect("命令簿可构建")
+                    .clone(),
+            ),
             context: test_context_view(&test_sandbox("m0", &[])),
             bench_policy: None,
             workspace_params: serde_json::Value::Null,

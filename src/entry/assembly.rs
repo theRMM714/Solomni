@@ -347,7 +347,7 @@ pub(crate) fn system(root: &Path, base: &BaseFacts) -> Result<SystemService, Str
                         crate::units::pure::tool_names::api::names(),
                         // 启动相没有工具单元可问：命令词直接取编译进来的命令表投影；
                         // 名字表的 modules 块由核心装配在装载工具单元后再并入（启动相不派发模块动作）。
-                        crate::units::business::tools::api::CommandBook::builtin()
+                        crate::presentation::cli::catalog::command_book()
                             .map(|b| {
                                 crate::units::business::tools::api::OpBook::from_commands(b).ids()
                             })

@@ -1,7 +1,7 @@
 //! 目的：`systools/` 下的固定文档清单——一份文档一个变体，文件名只在这里出现。
 //! 管：文档名与文件名的一一对应。
 //! 不管：文档形态（各消费方的 `detail` 里）；读盘（`service` 经端口）。
-//! 联动：`tools` 读 `Names`，`session_model` 读 `Loops` / `Profiles`；命令/工具目录在 `systools/commands.yaml` 编译进二进制；契约见 docs/assets/README.md。
+//! 联动：`tools` 读 `Names`，`session_model` 读 `Loops` / `Profiles`；命令/工具目录在 `各单元的 cli_commands.yaml` 编译进二进制；契约见 docs/assets/README.md。
 
 /// 目的：`systools/` 下可读的固定文档。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

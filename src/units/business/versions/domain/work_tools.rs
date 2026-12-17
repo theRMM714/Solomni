@@ -1,7 +1,7 @@
 //! 目的：共享区版本化工作区工具面（work_*）的纯逻辑——工具名、入参解析与回执拼装。
 //! 管：工具名常量与 `is_work_tool`、取参（`str_list` / `str_arg`）、各工具回执的拼装（双 face 共用这一份）。
 //! 不管：用例实现（在 `service/`）；冲突与合并规则（在 `domain::workstore`）。
-//! 联动：由本单元的 `service/` 与动作面调用；工具名与 `systools/commands.yaml` 同一份名单。
+//! 联动：由本单元的 `service/` 与动作面调用；工具名与 `各单元的 cli_commands.yaml` 同一份名单。
 
 use crate::units::business::versions::api::{
     AddReport, ChangeKind, CommitDetail, CommitFileView, CommitReport, DiffReport, PullReport,

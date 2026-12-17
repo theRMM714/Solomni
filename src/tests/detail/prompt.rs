@@ -10,7 +10,7 @@ use super::*;
 fn names_table_lists_directory_reserved_names() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let st = YamlSystools::new(assets_at(&root))
-        .load()
+        .load(&crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
         .expect("读三张表");
     for want in ["work", "children"] {
         assert!(
@@ -31,7 +31,7 @@ fn catalog_and_mechanism_roles_are_self_consistent() {
         .load()
         .expect("读会话形状声明");
     let st = YamlSystools::new(assets_at(&root))
-        .load()
+        .load(&crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
         .expect("读系统工具与名字表");
     assert!(
         st.problems().is_empty(),
@@ -158,7 +158,7 @@ fn yaml_prompts_loads_the_shipped_book_and_reports_missing_or_broken_files() {
 fn read_limit_description_matches_its_default_and_max() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let st = YamlSystools::new(assets_at(&root))
-        .load()
+        .load(&crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
         .expect("读工具总表");
     let read = st.tools.get("read").expect("总表里有 read");
     let limit = read
@@ -329,7 +329,7 @@ fn the_patch_demo_in_prompts_parses() {
 fn shared_segments_never_name_a_tool() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let st = YamlSystools::new(assets_at(&root))
-        .load()
+        .load(&crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
         .expect("读工具总表");
     let p = YamlPrompts::new(assets_at(&root))
         .load()
@@ -391,7 +391,7 @@ fn shared_segments_never_name_a_tool() {
 /// 判据：`tool: true` 条目的 brief 与有效 desc 按词边界扫全部命令 id；除自身外零命中。
 #[test]
 fn tool_descriptions_only_name_themselves() {
-    let book = crate::units::business::tools::api::CommandBook::builtin().expect("读内置命令表");
+    let book = crate::presentation::cli::catalog::command_book().expect("命令簿可构建");
     let ids: Vec<&str> = book.commands().iter().map(|c| c.name.as_str()).collect();
     let mut leaks: Vec<String> = Vec::new();
     for cmd in book.commands().iter().filter(|c| c.tool) {
@@ -439,7 +439,7 @@ struct ModuleParamDesc {
 /// 判据：`modules/*/module.yaml` 的工具 `desc` 与参数 `desc` 按词边界扫全部命令 id 与限定模块工具 id（不含自身）。
 #[test]
 fn builtin_module_tool_descriptions_only_name_themselves() {
-    let book = crate::units::business::tools::api::CommandBook::builtin().expect("读内置命令表");
+    let book = crate::presentation::cli::catalog::command_book().expect("命令簿可构建");
     let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("modules");
     let mut modules: Vec<ModuleToolDescFile> = Vec::new();
     for entry in std::fs::read_dir(&dir).expect("读 modules 目录") {

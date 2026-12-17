@@ -1,7 +1,7 @@
 //! 目的：启动相命令的用例——操作数解析、回执分支与退出码，以及真实系统维护单元的装配面。
 //! 管：boot::run 的每一条命令与每种失败（人读 / --json）、System 的合成替身、真实装配的一次冒烟。
 //! 不管：命令表本身（commands.rs）、各单元的内部规则（各单元自己的用例）、入口分派（entry 的用例）。
-//! 联动：src/presentation/cli/boot.rs 与 src/units/business/system/{api,service}.rs；命令表见 systools/commands.yaml。
+//! 联动：src/presentation/cli/boot.rs 与 src/units/business/system/{api,service}.rs；命令表见 各单元的 cli_commands.yaml。
 
 use serde_json::{Value, json};
 
@@ -13,14 +13,16 @@ use crate::units::business::system::api::{
     BuildRequest, EnsureRequest, Fault, FenceFacts, GcRequest, ResetRequest, System,
     toolchain_json, toolchain_lines,
 };
-use crate::units::business::tools::api::{CommandBook, Op, OpBook};
+use crate::units::business::tools::api::{Op, OpBook};
 use crate::units::pure::exec_model::api::JobState;
 
 /// 目的：命令表里那一条——用例只按名字取，旗语与校验都由声明决定（表非法就直接失败）。
 pub(crate) fn op(name: &str) -> &'static Op {
     static OPS: std::sync::OnceLock<OpBook> = std::sync::OnceLock::new();
     let ops = OPS.get_or_init(|| {
-        OpBook::from_commands(CommandBook::builtin().expect("命令表非法（systools/commands.yaml）"))
+        OpBook::from_commands(
+            crate::presentation::cli::catalog::command_book().expect("命令簿可构建"),
+        )
     });
     ops.find(name)
         .unwrap_or_else(|| panic!("命令表里没有 {} 这条命令", name))

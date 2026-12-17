@@ -37,7 +37,7 @@
 | 名字表 | `systools/names.yaml` | `tools`（保留名） | 否 |
 | 会话类型表 | `systools/profiles.yaml` | `session_model`（`Profiles` + 校验） | 否 |
 | 流程段表 | `systools/loops.yaml` | `session_model`（`Loops` + 校验） | 否 |
-| 命令表 | `systools/commands.yaml` | `tools`（编译期 `include_str!`） | 否 |
+| 命令表 | `各单元的 cli_commands.yaml` | `tools`（编译期 `include_str!`） | 否 |
 | 界面语言 | `locales/<tag>.ftl` | `kernel`（编译期 `include_str!`） | 否 |
 
 - 这些内容随包分发、可能装在只读位置，**运行期只读**。但它们仍是资源单元：只读不代表以后只读——一旦要支持热更新或语言包安装，落点与清单已经在这里，改的是本单元而不是二十处调用点。

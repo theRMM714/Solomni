@@ -114,7 +114,7 @@
 - 改语义 → 本页 + `REGISTRY_SPEC.md`（settings 的 sandbox 段）+ `docs/session/session-model.md`（meta 的 `permission` 段与 `workspace.params`）。
 - 改共享区归属 → `docs/workspace/README.md`、`docs/tools/tools-and-roles.md` 的路径模型。
 - 改 `FencePlan` / `Grant` / `NetPolicy` 字段 → 三平台后端（`trait Confine` 的四个实现）与跨平台字面量门禁（`crates/kernel/src/kernel/contracts/fence.rs`）。
-- 改档位 → `systools/commands.yaml`、`docs/tools/tools-and-roles.md`、Web 配置页与冒烟。
+- 改档位 → `各单元的 cli_commands.yaml`、`docs/tools/tools-and-roles.md`、Web 配置页与冒烟。
 
 ## 本目录
 

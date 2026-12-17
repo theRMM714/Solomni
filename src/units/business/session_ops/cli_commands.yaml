@@ -1,0 +1,764 @@
+# 业务单元自己的 CLI 声明（顶层 commands 段的条目）。
+# 由单元 api::cli_commands() 交给组合根的 CommandBook；字段契约见 crates/cli/src/commands.rs。
+commands:
+  - name: single
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    brief: 发起单 agent 会话，进入转录提示符
+    params:
+      agents:
+        type: string
+        rest: true
+        desc: agent 名（可给多个；省略 = 全部 agent）
+    cli: []
+    tool: false
+    visibility: local
+  - name: collab
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    brief: 多 agent 协作，由同一个主持人收口
+    params:
+      agents:
+        type: string
+        rest: true
+        desc: agent 名（省略或 ? = 由核心代拟名单）
+    cli: []
+    tool: false
+    visibility: local
+  - name: proxy
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    brief: 决定权整块交给核心（不看单席约束）
+    cli: []
+    tool: false
+    visibility: local
+  - name: diagnose
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    brief: 只读诊断一条虚拟机档会话（进程 / CPU / 内存 / 挂载）
+    params:
+      session:
+        type: string
+        required: true
+        non_empty: true
+        positional: 1
+        desc: 会话 id
+    cli:
+    - session
+    - diagnose
+    tool: false
+  - name: explain
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    brief: 只读解释一条会话的工具面（来源归属 / 授权判定 / 孤儿 id）
+    params:
+      session:
+        type: string
+        required: true
+        non_empty: true
+        positional: 1
+        desc: 会话 id
+      agent:
+        type: string
+        desc: 看哪个 agent 的面（省略 = 会话里第一个）
+      loop:
+        type: string
+        desc: 按哪一段算（省略 = 会话 meta 里的段）
+      role:
+        type: string
+        desc: 按哪个角色算（省略 = 会话 meta 里的角色）
+    cli:
+    - session
+    - explain
+    tool: false
+  - name: compact
+    brief: 压缩上下文：把较早的内容写成一份 summary（此后不再发给模型，但用户仍可查看；保留段与之后的新内容不参与）。仅用于系统发起的压缩回合。
+    desc: 压缩上下文：把较早的内容写成一份 summary（此后不再发给模型，但用户仍可查看；保留段与之后的新内容不参与）。仅用于系统发起的压缩回合。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      summary:
+        type: string
+        required: true
+        non_empty: true
+        desc: 要留下的摘要：结论、决定、待办、关键路径——丢掉细节，留下"以后还要用的"。
+    visibility: internal
+    cli:
+    - session
+    - compact
+  - name: fork_session
+    brief: 从某条消息 fork 出一个新会话：复制到该消息为止的转录前缀与会话配置；原会话及其工作树不动。
+    desc: |
+      从某条消息 fork 出一个新会话：复制到该消息为止的转录前缀与会话配置；原会话及其工作树不动。
+      有独立工作树时：新会话分支指向该消息锚点快照，新工作树检出该快照，并复制当时的暂存区；没有工作树时只复制消息前缀与会话状态，不复制文件。
+      只支持顶层单 agent 会话；子会话与流程型会话拒绝。消息行必须有锚点（生成完成后才有）。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 源会话 id
+      line:
+        type: integer
+        required: true
+        min: 0
+        desc: 消息行 id（fork 到这一行，含该行）
+      name:
+        type: string
+        non_empty: true
+        desc: 新会话名；省略 = <原会话名>-fork
+    visibility: user
+    cli:
+    - session
+    - fork
+  - name: create_session
+    brief: 建一场工作（会话类型 + 名单 + 本次需求）：类型来自 systools/profiles.yaml。
+    desc: |
+      建一场工作（会话类型 + 名单 + 本次需求）：类型来自 systools/profiles.yaml；
+      无流程类型 = 一个 agent 直接干活；有流程类型按声明流程跑；核心代理类型无名单，决定权整块交核心。
+      人经呈现层只建会话（后续由发言推进）；核心代理调用时建好即开工——无流程时 task = 第一句，有流程时 task = 本次需求。
+      会话落在父会话 children/ 下、与父共用 work/；授权与父会话由会话类型提供，不接受模型自授；
+      创建失败不留半成品；同一 request_id 重放不重复创建、不重复开工。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      kind:
+        type: string
+        desc: |-
+          会话类型 id（systools/profiles.yaml 里的一条）：没有流程的类型直接一个 agent 干活，
+          有流程的类型按声明的流程跑。必填；只能建 agent 可见的类型。
+          表里没有的类型建不出来（错误照实说没有这个类型）。
+      agents:
+        type: array
+        desc: |-
+          agent 数组（只写**身份**，不写任务）：复用登记处的 {"ref":"已存agent名"}，
+          或临时组装 {"name":"新名字","modules":["模块id"],"model":"模型id","chara":"人设"}——`modules` 可省略或为空：
+          零模块 agent 只用内建文件工具（读写、搜索）；`chara` 可省略（留空 = 不产生人设块），复用项取登记处自己的人设。
+          代理类型给空数组（或省略）；有流程且要讨论的类型省略 = 委托核心按 task 代拟名单。
+          **model 填模型 id（不是显示名）**；同一模块可以出现在多个 agent 里（共用，各自独立调用）。
+      task:
+        type: string
+        desc: |-
+          这个会话的**开头 / 本次需求**：没有流程时是它的第一句，有流程时是本次需求。
+          核心代理调用时必填（建好就开工）；人经呈现层可省（single 先建空会话，稍后再发言）。
+      name:
+        type: string
+        desc: 工作名（落盘目录名）；省略 = 由核心派生并保证不重名
+      sandbox:
+        type: object
+        required: true
+        desc: |-
+          执行环境声明 {"policy":"策略 id","params":{"guest":"虚拟根名"},"pins":{},"acknowledge":false}——创建会话时**必选**，
+          没有缺省策略；可选策略、参数与说明由后端按策略自己的声明给（新建向导与配置界面读同一份）。
+          policy=none（无沙箱）必须 acknowledge=true 显式确认风险，且只能用共享工作树（不能带独立工作树）。
+          创建会话时必选，没有缺省策略。
+      workspace:
+        type: string
+        desc: 挂进哪个**已有工作区**（按 id）；省略 = 新开或按根复用（绑外部根按目录名命名、同根复用；产品内按会话名新开）。
+      root:
+        type: string
+        desc: 新建工作区时共享区绑的**外部根**（已存在的绝对目录）；省略 = 产品内 work/。只对新建生效——加进已有工作区时根由那个工作区定。
+      confirm:
+        type: boolean
+        desc: 绑定外部根时必须为 true——把该目录登记为工作区是用户的显式信任决定（CLI 在信任门后自动带上，Web 在选择目录的对话框里确认）
+      worktree:
+        type: boolean
+        desc: |-
+          本会话是否使用独立工作树（自己的分支、检出与索引）：独立工作树要带文件围栏的执行环境；
+          共享工作树直接改共享区，允许无沙箱。创建时确定，省略 = 独立工作树。
+      permission:
+        type: string
+        desc: 创建时的网络档位：offline / online；online 要求所选执行环境具备出站网络能力，没有就拒绝
+      context_freshness:
+        type: boolean
+        desc: 建会话时就打开过期内容替换（读过的文件被改后，那条工具结果在发给模型前换成占位符）；省略 = 关
+      freshness_keep_percent:
+        type: integer
+        desc: 过期内容保底百分比 0–90（前这么多内容原样保留，只替换其后的过期读）；省略 = 80，只有 context_freshness 为真时才生效
+      context_docs:
+        type: array
+        desc: |-
+          这条会话注入哪些约定文档（工作根下的相对路径数组，如 ["CLAUDE.md","AGENTS.md"]）；
+          省略 = 用设置里的 context_docs 默认；空数组 = 不注入任何约定文档
+      request_id:
+        type: string
+        desc: 幂等标识（核心代理必填）：同一个 request_id 重放不会重复创建
+      mode:
+        type: string
+        values:
+        - single
+        - collab
+        - proxy
+        desc: 会话类型快捷方式（单机 / 协作 / 核心代理）；与 kind 二选一，省略按 kind 解析
+    cli:
+    - session
+    - create
+    visibility: user
+  - name: send_session_message
+    brief: 代替用户向子会话转达消息（后续补充 / 返工 / 代答门）。核心转达的每一条都留一条
+    desc: |
+      代替用户向子会话转达消息（后续补充 / 返工 / 代答门）。核心转达的每一条都留一条
+      "由核心代理转达"的来源记录（不冒充用户原话）；多目标逐个回报成功与失败。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      targets:
+        type: array
+        required: true
+        desc: 目标会话 id 数组；多目标时逐个回报成功与失败，不产生未记录的隐式发送
+      message:
+        type: string
+        required: true
+        non_empty: true
+        desc: 要转达的内容
+      kind:
+        type: string
+        required: true
+        non_empty: true
+        desc: task（派任务）/ user_reply（代答）/ follow_up（补充）/ review（审查意见）/ rework（返工要求）
+      request_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 幂等标识：同一个 request_id 重放不会重复发送
+      reply:
+        type: string
+        desc: |
+          目标正挂着一张裁决卡、而这次转达就是**代答**时，写你要选的**选项 id**（必须是那张卡上的选项）；
+          不写 = 不代答——核心不替用户选（那一问按它自己声明的收场走）。
+    visibility: user
+    cli: []
+  - name: observe_session
+    brief: 只读观察一个子会话的元信息（状态 / 待决问题 / 产物索引 / 消息条数），不隐式启动下一轮。
+    desc: |
+      只读观察一个子会话的元信息（状态 / 待决问题 / 产物索引 / 消息条数），不隐式启动下一轮。
+      **只返回元信息，不返回消息正文。**
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 要观察的会话 id
+      view:
+        type: string
+        required: true
+        non_empty: true
+        desc: status（状态 + 消息条数）/ pending（待决问题）/ artifacts（产物索引）/ full（全部，仍不含消息正文）
+      since:
+        type: string
+        desc: 上次观察拿到的 cursor（= 那条会话的消息条数）；给了就多回一个 new_messages（自那次以来新增几条）。观察回执本身始终是**当前事实的幂等快照**，不会因为给了它而变增量
+    parallel: true
+    visibility: user
+    cli: []
+  - name: read_session_messages
+    brief: 倒查一个子会话的消息：0 = 最新一条，1 = 倒数第二条，依次向更早翻。只读，不推进会话。
+    desc: |
+      倒查一个子会话的消息：0 = 最新一条，1 = 倒数第二条，依次向更早翻。只读，不推进会话。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 要倒查的会话 id
+      from:
+        type: integer
+        min: 0
+        default: 0
+        desc: 距最新多少条；0 = 最新一条，1 = 倒数第二条，依次往更早
+      count:
+        type: integer
+        min: 1
+        max: 50
+        default: 10
+        desc: 本次取几条（1 到 50）；按新→旧排列
+    parallel: true
+    visibility: user
+    cli: []
+  - name: control_session
+    brief: 控制代理子会话：interrupt=只取消在跑的生成，运行态不变，照常派发与唤醒；stop=整棵子树已停止，拦派发与唤醒并中断在跑生成；continue=解冻并按形态唤醒接着走；archive=整棵子树从主列表收起，不再派发或唤醒（非终态）；restore=归档子树翻回 active，不唤醒。
+    desc: 控制代理子会话：interrupt=只取消在跑的生成，运行态不变，照常派发与唤醒；stop=整棵子树已停止，拦派发与唤醒并中断在跑生成；continue=解冻并按形态唤醒接着走；archive=整棵子树从主列表收起，不再派发或唤醒（非终态）；restore=归档子树翻回 active，不唤醒。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 要控制的会话 id
+      action:
+        type: string
+        required: true
+        non_empty: true
+        desc: interrupt / stop / continue / archive / restore
+      reason:
+        type: string
+        desc: 为什么做这个控制（会进可回放记录）；省略 = 由核心按调用者补一条通用记录
+      request_id:
+        type: string
+        desc: 幂等标识（核心代理必填）：同一个 request_id 重放不会重复控制
+    visibility: user
+    cli:
+    - session
+    - control
+  - name: activate_session
+    brief: 启用一条历史会话：从盘上重建、确保虚拟机 guest、解冻整棵子树；**不产生模型调用**。
+    desc: 启用一条历史会话：从盘上重建、确保虚拟机 guest、解冻整棵子树；**不产生模型调用**。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 要启用的会话 id
+    visibility: user
+    cli:
+    - session
+    - activate
+  - name: guest_diagnose
+    brief: 只读诊断一条虚拟机档会话的 guest：进程表（pid / ppid / CPU / 内存 / 状态 / 运行时长）、
+    desc: |
+      只读诊断一条虚拟机档会话的 guest：进程表（pid / ppid / CPU / 内存 / 状态 / 运行时长）、
+      CPU 汇总、内存、负载与挂载；**不写 guest、不改会话状态**。
+      虚拟机档才有 guest；代理父会话本身没有，要对它下面的某个工作诊断。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 要诊断的会话 id（虚拟机档）
+    visibility: user
+    cli:
+    - session
+    - guest-diagnose
+  - name: explain_tools
+    brief: 只读诊断一条会话的工具面：按会话声明与当前开放配置重算这一刻的面，列出声明面、判定与理由及不一致情况。
+    desc: |
+      只读诊断一条会话的工具面：按会话声明与当前开放配置重算这一刻的声明面与放行面，列出每个 id 的授权判定与理由（放行 / 需确认 / 拒绝）、
+      面里没有形状的孤儿 id，以及文本点名了面外工具的情况。**不改会话状态、不执行任何工具**。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 要解释的会话 id
+      agent:
+        type: string
+        desc: 看哪个 agent 的工具面；省略 = 会话里的第一个 agent
+      loop:
+        type: string
+        desc: 按哪个流程段看；省略 = 会话 meta 里记的段
+      role:
+        type: string
+        desc: 按哪个角色看；省略 = 会话 meta 里记的角色
+    visibility: user
+    cli:
+    - session
+    - explain-tools
+  - name: send_message
+    brief: 向一条会话投喂一条**用户发言**并推进它。
+    desc: 向一条会话投喂一条**用户发言**并推进它。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 会话 id
+      text:
+        type: string
+        required: true
+        desc: 要说的话
+    visibility: user
+    cli:
+    - session
+    - send
+  - name: set_task
+    brief: 协作会话：写下本次需求。
+    desc: 协作会话：写下本次需求。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 会话 id
+      text:
+        type: string
+        required: true
+        desc: 本次需求
+    visibility: user
+    cli:
+    - session
+    - task
+    - set
+  - name: answer_card
+    brief: 回答一张裁决卡：带**卡片 id + 选项 id**（+ 可选附言），只有队首那张能答。
+    desc: |
+      回答一张裁决卡：带**卡片 id + 选项 id**（+ 可选附言），后端校验选项 id 属于当时那张卡的选项集
+      （防旧卡的答案放行新请求），并且**只有队首那张**能答。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 会话 id
+      card:
+        type: string
+        required: true
+        non_empty: true
+        desc: 回答的是哪张卡（卡片 id）
+      option:
+        type: string
+        required: true
+        non_empty: true
+        desc: 选中的选项 id
+      note:
+        type: string
+        desc: 附言（用户自己的想法；请教这一关必填）
+    visibility: user
+    cli:
+    - session
+    - answer
+  - name: withdraw
+    brief: 协作会话：撤回某个 agent 的同意（核心按剩余转录重新判定收敛）。
+    desc: 协作会话：撤回某个 agent 的同意（核心按剩余转录重新判定收敛）。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 会话 id
+      agent:
+        type: string
+        required: true
+        non_empty: true
+        desc: 要撤回的 agent 实例名
+    visibility: user
+    cli:
+    - session
+    - withdraw
+  - name: update_task
+    brief: 改需求：给会话换一份本次需求；返回重放后的完整事件流。
+    desc: 改需求：给会话换一份本次需求；返回重放后的完整事件流。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 会话 id
+      text:
+        type: string
+        required: true
+        desc: 新的需求
+    visibility: user
+    cli:
+    - session
+    - task
+    - update
+  - name: set_permission_profile
+    brief: 快速切换会话网络档位（offline / online）；子会话只能收窄，整棵 work tree 生成中拒绝，所选执行环境不具备出站网络能力时切 online 被拒绝。
+    desc: 快速切换会话网络档位（offline / online）；子会话只能收窄，整棵 work tree 生成中拒绝，所选执行环境不具备出站网络能力时切 online 被拒绝。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 会话 id
+      profile:
+        type: string
+        required: true
+        non_empty: true
+        desc: offline / online
+    visibility: user
+    cli:
+    - session
+    - permission
+  - name: edit_session
+    brief: 配置：改每个 agent 的模块与模型、执行环境、定版与会话级权限（会话开过后名单与形态冻结）。
+    desc: 配置：改每个 agent 的模块与模型、执行环境、定版与会话级权限（会话开过后名单与形态冻结）。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 会话 id
+      agents:
+        type: array
+        required: true
+        desc: 每个 agent 的配置数组（name / modules / model）
+      sandbox:
+        type: object
+        required: true
+        desc: 执行环境声明 {policy, params, pins, acknowledge}；policy 留空 = 保留当前策略（参数与定版仍按这次提交的算）
+      permission:
+        type: object
+        desc: 会话级网络档位（profile；子会话只能收窄；联网要求所选执行环境具备出站网络能力）
+      shared:
+        type: object
+        desc: 会话级共享区归属（read / write / deny；子会话只能收窄）
+    visibility: user
+    cli:
+    - session
+    - edit
+  - name: upload_begin
+    brief: 开始一次可续传上传：声明会话、文件名与文件大小；同名冲突如实返回，不静默覆盖。
+    desc: 开始一次可续传上传：声明会话、文件名与文件大小；同名冲突如实返回（uploaded=false），不静默覆盖。返回 upload_id 后按 offset 逐片续传。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 会话 id
+      name:
+        type: string
+        required: true
+        non_empty: true
+        desc: 落进共享区的文件名
+      size:
+        type: integer
+        required: true
+        min: 0
+        desc: 文件字节数（上传总量上限就是单文件上限）
+      overwrite:
+        type: boolean
+        desc: 同名时是否覆盖（缺省 false）
+    visibility: internal
+    cli: []
+  - name: upload_chunk
+    brief: 给一次未完成的上传追加一个分片；offset 必须等于已收到的字节数，错位如实报错。
+    desc: 给一次未完成的上传追加一个分片；offset 必须等于已收到的字节数，错位如实报错并返回当前进度。单片上限为 work 的 CHUNK_BYTES，内存只占这一片。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      upload_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: upload_begin 返回的上传会话 id
+      offset:
+        type: integer
+        required: true
+        min: 0
+        desc: 这一片在文件里的起始字节位置（= 已收到字节数）
+      data_base64:
+        type: string
+        required: true
+        desc: 本片内容的 base64
+    visibility: internal
+    cli: []
+  - name: upload_status
+    brief: 查询一次上传的当前进度（已收到多少字节）；中断后据此续传。
+    desc: 查询一次上传的当前进度（已收到多少字节）；中断后据此续传。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      upload_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: upload_begin 返回的上传会话 id
+    visibility: internal
+    cli: []
+  - name: upload_finish
+    brief: 完成上传：把已齐的上传写进共享区并做成一次 user 提交；同名冲突不静默覆盖。
+    desc: 完成上传：要求已收到字节数等于声明大小，流式写进共享区并做成一次 user 提交（作者 = user，权威提交）。同名冲突返回 uploaded=false；可带 name 改名或 overwrite=true 覆盖。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      upload_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: upload_begin 返回的上传会话 id
+      name:
+        type: string
+        non_empty: true
+        desc: 改名上传时的最终文件名；省略 = 上传开始时给的名字
+      overwrite:
+        type: boolean
+        desc: 同名时是否覆盖（缺省 false）
+    visibility: internal
+    cli: []
+  - name: upload_abort
+    brief: 放弃一次未完成的上传并清掉暂存。
+    desc: 放弃一次未完成的上传并清掉暂存与元数据。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      upload_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: upload_begin 返回的上传会话 id
+    visibility: internal
+    cli: []
+  - name: set_thinking
+    brief: 切换这条工作（会话级）的思考强度；写在工作根会话的 meta 上，子会话共享。只作用于对话生成（单 agent / 代理 / 协作成员回合），核心内部编排保持供应商默认。模型没登记该档时拒绝并列出模型。
+    desc: 切换这条工作（会话级）的思考强度；写在工作根会话的 meta 上，子会话共享。只作用于对话生成（单 agent / 代理 / 协作成员回合），核心内部编排保持供应商默认。模型没登记该档时拒绝并列出模型。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 会话 id（子会话也可以，作用在工作根上）
+      level:
+        type: string
+        desc: 思考档位 id；空串 = 跟随模型默认（不指定）
+    visibility: user
+    cli:
+    - session
+    - thinking
+  - name: set_context_freshness
+    brief: 切换这条工作（会话级）的过期内容替换：开着时，读过的文件被改过之后，那条工具结果在发给模型前换成占位符（省上下文；代价是替换点之后的缓存失效）。保底百分比保住发送视图的前缀（前缀缓存靠它）；替换省下的量不够付一次缓存失效时整体不换。写在工作根会话的 meta 上，子会话共享；生成中拒绝。
+    desc: 切换这条工作（会话级）的过期内容替换：开着时，读过的文件被改过之后，那条工具结果在发给模型前换成占位符（省上下文；代价是替换点之后的缓存失效）。保底百分比保住发送视图的前缀（前缀缓存靠它）；替换省下的量不够付一次缓存失效时整体不换。写在工作根会话的 meta 上，子会话共享；生成中拒绝。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 会话 id（子会话也可以，作用在工作根上）
+      on:
+        type: boolean
+        desc: 开 / 关（省略 = 关）
+      keep_percent:
+        type: integer
+        desc: 保底百分比 0–90（0 = 不保底）；只接受 0–90，100 等于永不替换；省略 = 沿用现值
+    visibility: user
+    cli:
+    - session
+    - context
+    - freshness
+  - name: set_context_docs
+    brief: 改这条工作（会话级）的约定文档名单（工作根下的相对路径数组，顺序即注入顺序）。写在工作根会话的 meta 上，子会话共享；生成中拒绝。名单是**意图**：新加进来的文档在它之后的第一个回合边界注入（盘上没有就这回合什么都不做，之后写出来会自动补上）；去掉的只是**停止跟踪**——已经注入过的正文仍是转录事实，要连正文一起撤掉得回档。
+    desc: 改这条工作（会话级）的约定文档名单（工作根下的相对路径数组，顺序即注入顺序）。写在工作根会话的 meta 上，子会话共享；生成中拒绝。名单是**意图**：新加进来的文档在它之后的第一个回合边界注入（盘上没有就这回合什么都不做，之后写出来会自动补上）；去掉的只是**停止跟踪**——已经注入过的正文仍是转录事实，要连正文一起撤掉得回档。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 会话 id（子会话也可以，作用在工作根上）
+      docs:
+        type: array
+        required: true
+        desc: 约定文档相对路径数组（工作根下，如 CLAUDE.md、AGENTS.md），顺序即注入顺序；空数组 = 不再跟踪任何约定文档
+    visibility: user
+    cli:
+    - session
+    - context
+    - docs

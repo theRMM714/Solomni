@@ -1,4 +1,4 @@
-//! 目的：系统工具与布局保留名的装配输入——`systools/commands.yaml`（唯一命令目录，工具是其 `tool: true` 条目）+ `systools/names.yaml`（布局保留名）。
+//! 目的：系统工具与布局保留名的装配输入——`各单元的 cli_commands.yaml`（唯一命令目录，工具是其 `tool: true` 条目）+ `systools/names.yaml`（布局保留名）。
 //! 管：经 `Assets` 读两份文档并反序列化成 `ToolBook` / 保留名；缺文件 / 非法如实报错，不静默造默认。
 //! 不管：表本体与校验规则（在 `domain`）；目录与读盘（在 `assets`）；装配（在入口层组合根）。
 //! 联动：实现 `ports::SystoolsSource`；它属于工具单元（放提示词单元会让 `prompt → tools` 成环，见 docs/architecture/direction.md）。
@@ -33,14 +33,10 @@ impl YamlSystools {
 
 impl SystoolsSource for YamlSystools {
     /// 系统工具与保留名：从统一命令目录取工具总表，再读 `names.yaml`（布局保留名）。
-    fn load(&self) -> Result<SystemTools, String> {
-        let book = CommandBook::builtin()
-            .map_err(|e| format!("工具总表读不了（systools/commands.yaml）：{}", e))?;
-        let tools: ToolBook = book.toolbook();
+    fn load(&self, commands: &CommandBook) -> Result<SystemTools, String> {
+        let tools: ToolBook = commands.toolbook();
         if tools.is_empty() {
-            return Err(
-                "工具总表里一个工具都没有（systools/commands.yaml 的 tool: true 条目）".to_string(),
-            );
+            return Err("工具总表里一个工具都没有（命令簿里的 tool: true 条目）".to_string());
         }
         let text = self
             .assets

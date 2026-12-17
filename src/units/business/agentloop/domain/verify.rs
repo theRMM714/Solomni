@@ -29,6 +29,8 @@ pub struct VerifySpec<'a> {
     pub net: bool,
     /// 目的：工具总表（席的面过滤与内置工具的参数契约都按它来）。
     pub book: ToolBook,
+    /// 目的：组合根命令簿（核心核实的工具面同样按它投影，不绕过同一份开放配置判据）。
+    pub commands: &'a crate::units::business::tools::api::CommandBook,
     /// 目的：工具说明块的标题模板（来自提示词段 `tools_this_turn`）。
     pub tools_this_turn: &'a str,
     /// 目的：提示词段面（工具说明块素材由装配机现取；核实环境与成员同源，不自己拼文案）。
@@ -64,6 +66,7 @@ pub fn verify_tools(spec: &VerifySpec<'_>) -> Option<Box<dyn CoreVerify>> {
         // 核心核实是产品内部的只读小环境：固定只开放三个读工具，不受用户开放配置约束。
         open_commands: &open,
         modules: &[],
+        commands: spec.commands,
         bench: &sb,
         prompt: &*spec.prompt,
         residents: &residents,
@@ -114,6 +117,7 @@ pub fn verify_tools(spec: &VerifySpec<'_>) -> Option<Box<dyn CoreVerify>> {
         // 核心核实的工具面只读：没有共享区提交这回事，也没有回合钩子与策略。
         driver: None,
         context,
+        commands: Arc::new(spec.commands.clone()),
         bench_policy: None,
         workspace_params: serde_json::Value::Null,
         observations: Observations::default(),
