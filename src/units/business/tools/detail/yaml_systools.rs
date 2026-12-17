@@ -4,10 +4,10 @@
 //! 联动：实现 `ports::SystoolsSource`；它属于工具单元（放提示词单元会让 `prompt → tools` 成环，见 docs/architecture/direction.md）。
 
 use crate::units::business::tools::api::{SystemTools, ToolBook};
-use crate::units::business::tools::domain::commands::CommandBook;
 use crate::units::business::tools::ports::SystoolsSource;
 use crate::units::resource::assets::api::{Assets, Doc};
 use serde::Deserialize;
+use solomni_cli::CommandBook;
 use std::sync::Arc;
 
 /// 名字表的文件形状：两块保留名——agent 实例名（布局目录）与模块 id（动作 id 前缀）。

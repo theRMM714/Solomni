@@ -22,7 +22,7 @@ pub fn compact_turn(
         .tools
         .as_ref()
         .and_then(|t| t.face.builtin_tools.get("compact"))
-        .map(|t| t.decl("compact"));
+        .map(|t| crate::units::business::tools::api::llm_tool_decl(t, "compact"));
     let mut spec = s.compact_chat()?;
     let thinking = if spec.is_some() { None } else { s.thinking() };
     let cut = plan.cut.min(s.dialogue.len());

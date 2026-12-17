@@ -127,7 +127,10 @@ pub fn core_operation(
     let face_ids: Vec<String> = face_rows.iter().map(|(id, _)| id.to_string()).collect();
     // 声明面先备好：它被 opts 借走，**必须先于 opts 声明**（否则借用活得比它长）。
     let decls: Vec<crate::units::business::llm::api::ToolDecl> = if mode.native_surface() {
-        face_rows.iter().map(|(id, s)| s.decl(id)).collect()
+        face_rows
+            .iter()
+            .map(|(id, s)| crate::units::business::tools::api::llm_tool_decl(s, id))
+            .collect()
     } else {
         Vec::new()
     };

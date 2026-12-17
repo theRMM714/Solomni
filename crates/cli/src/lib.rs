@@ -3,6 +3,16 @@
 //! 不管：业务语义、产品根、设置、`Faces`、LLM、会话与服务；入口的行为由注册它的业务适配器给出。
 //! 联动：组合根把独立入口登记进一个 `StandaloneBook`；顶层帮助、入口分派与后续命令目录都读同一份注册表。
 
+pub mod commands;
+pub mod op;
+pub mod params;
+pub mod schema;
+
+pub use commands::{Command, CommandBook, InternalFlag, Phase, Runtime};
+pub use op::{Executor, Op, OpBook, complete, parse, usage, usage_named};
+pub use params::{Param, ParamType};
+pub use schema::{ArgFault, ToolBook, ToolSchema, json_schema_lines};
+
 /// 目的：一个独立入口的四件事：一级词、一句话说明、自己的帮助与自己的分派。
 /// 约束：`help` 与 `run` 都只拿这条入口自己的词（不含一级词）与参数；它们不得依赖产品总装。
 #[derive(Debug, Clone, Copy)]

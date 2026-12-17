@@ -5,7 +5,7 @@
 
 use crate::units::business::catalog::modules::api::{Module, ToolDecl};
 use crate::units::business::prompt::api::{Prompt, Segment};
-use crate::units::business::tools::domain::schema::ToolSchema;
+use solomni_cli::ToolSchema;
 
 impl ToolDecl {
     /// 目的：把这个工具声明的参数契约转成工具单元认识的形态（校验与渲染共用）。

@@ -19,4 +19,4 @@ pub use crate::units::pure::registry_model::domain::models::{
 };
 
 #[allow(unused_imports)]
-pub use crate::units::pure::registry_model::domain::params::{Param, ParamType};
+pub use solomni_cli::{Param, ParamType};
