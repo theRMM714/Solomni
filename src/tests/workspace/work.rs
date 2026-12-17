@@ -3,6 +3,7 @@
 //! 不管：夹具（`support.rs`）、工作区寻址（`resolve.rs`）。
 //! 联动：`docs/storage/README.md`。
 
+mod chunked;
 mod shared;
 mod stage;
 mod status;

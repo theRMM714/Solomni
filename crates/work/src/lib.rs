@@ -4,6 +4,7 @@
 //! 联动：backend.rs -> local.rs；cli.rs 是 `solomni work` 的实现，产品组合根只调用 WorkService。
 
 pub mod api;
+mod asset;
 pub mod backend;
 pub mod cli;
 pub mod endpoint;

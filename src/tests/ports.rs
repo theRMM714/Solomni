@@ -295,6 +295,12 @@ fn workspace_double_prepares_writes_lists_and_propagates_failure() {
             .work,
         vec!["note.txt".to_string()]
     );
+    let source_dir = crate::tests::scratch("port-write-work-from");
+    let source = source_dir.join("source.txt");
+    std::fs::write(&source, b"from-file").expect("写源文件");
+    ws.write_work_from(&top, "from.txt", &source)
+        .expect("从文件流式写入成功");
+    assert!(ws.work_has(&top, "from.txt"), "流式写入后必须可见");
 
     let bad = InMemoryWorkspace::new().fail_with("工作区不可用");
     assert_eq!(bad.prepare(&top, true).unwrap_err(), "工作区不可用");

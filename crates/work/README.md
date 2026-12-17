@@ -54,6 +54,14 @@ solomni work sync [路径…]
 - `Backend` 是语义契约；当前内置实现 `LocalBackend` 落在 `.work/`：
   `config.yaml`（实例配置）、`objects/`（SHA-256 内容对象）、`commits/`（提交记录）、`head`（本分支头）、
   `stage.json`（暂存）、`.workignore`（过滤名单）与 `lock`。
+- **资产引用**是提交树里的值，分两种：`b:<sha256>` 是单个内容对象（≤ `CHUNK_THRESHOLD_BYTES`，默认 64 MiB）；
+  `m:<sha256>` 是分块清单对象（同一 `objects/` 内容寻址）。清单 JSON 的 `format` 为 `solomni-chunked-v1`，
+  记总大小 `size`、块大小 `chunk_bytes`（`CHUNK_BYTES`，8 MiB）与各块的 `hash` / `size`；
+  每个块仍是 SHA-256 内容对象，物化时逐块核验指纹与大小。
+- 读写按资产类型走：`add` / `commit` / `push` / `pull` / `import` / `sync` 都识别两种引用并复制清单与全部块；
+  `commit_file` 只读预览窗口（`VERSION_TEXT_LIMIT`），`diff` 只读 `MAX_DIFF_TEXT_BYTES` 窗口；
+  超过文本窗口的冲突按二进制处理：只把 mine 侧流式铺回工作树，再由 `work add` 声明解决。
+  单文件总上限 `MAX_ASSET_BYTES` = 16 GiB，超限整次拒绝。
 - 提交 id 由父提交、树摘要、作者、时间与说明确定性派生，因此两个 work 实例在同步后共享同一提交号。
 - 推送把本地领先上游的提交按文件级三方合并逐条重放到上游当前头；拉取把上游当前头作为基线重放本地提交。
   推送/拉取前要求受管文件没有未提交改动；上游在冲突解决期间发生变化会被拒绝。

@@ -332,6 +332,17 @@ impl WorkspaceStore for InMemoryWorkspace {
             .contains_key(&format!("{}/work/{}", top.id, name))
     }
 
+    fn write_work_from(
+        &self,
+        top: &WorkspaceTop,
+        name: &str,
+        source: &std::path::Path,
+    ) -> Result<(), String> {
+        let bytes = std::fs::read(source)
+            .map_err(|e| format!("读上传暂存文件失败 {}：{e}", source.display()))?;
+        self.write_work(top, name, &bytes)
+    }
+
     fn read_work(
         &self,
         top: &WorkspaceTop,

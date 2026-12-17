@@ -99,6 +99,16 @@ impl Workspace for WorkspaceService {
         self.dirs.write_work(&top, name, bytes)
     }
 
+    fn write_work_from(
+        &self,
+        workspace: &str,
+        name: &str,
+        source: &std::path::Path,
+    ) -> Result<(), String> {
+        let top = self.dirs.read(workspace)?;
+        self.dirs.write_work_from(&top, name, source)
+    }
+
     fn work_has(&self, workspace: &str, name: &str) -> bool {
         self.dirs
             .read(workspace)

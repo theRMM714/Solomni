@@ -416,6 +416,26 @@ pub fn copy_file(from: &Path, to: &Path) -> Result<(), Fault> {
     Ok(())
 }
 
+/// 目的：读一份 UTF-8 文本文件（只读原语，不加锁；写路径仍走 `write` / `stream_into`）。
+/// 错误：读不动或不是 UTF-8 给 `FS_IO`。
+pub fn read_string(path: &Path) -> Result<String, Fault> {
+    std::fs::read_to_string(path).map_err(|e| Fault::io(path, e))
+}
+
+/// 目的：一个文件的字节数（元数据读；不存在或读不动如实报错）。
+pub fn file_len(path: &Path) -> Result<u64, Fault> {
+    std::fs::metadata(path)
+        .map(|m| m.len())
+        .map_err(|e| Fault::io(path, e))
+}
+
+/// 目的：该路径是不是一个存在的普通文件（不跟随链接；只读探查）。
+pub fn path_is_file(path: &Path) -> bool {
+    std::fs::symlink_metadata(path)
+        .map(|m| m.file_type().is_file())
+        .unwrap_or(false)
+}
+
 /// 一条路径的"真实落点"，允许尾部还不存在。
 enum RealPath {
     /// 目的：已存在的整段（或已存在前缀 + 还不存在的尾段）折出来的真实路径。

@@ -158,62 +158,6 @@ fn walk_dir(dir: &Path, prefix: &str, rules: &Rules, out: &mut Vec<String>) -> R
     Ok(())
 }
 
-/// 目的：扫描文件内容（分块）：SHA-256、字节数与可选文本预览。
-pub struct Scan {
-    pub hash: String,
-    pub size: u64,
-    pub text: Option<String>,
-    pub binary: bool,
-}
-
-pub fn scan_file(path: &Path, preview_limit: Option<usize>) -> Result<Scan, String> {
-    let mut file =
-        fs::File::open(path).map_err(|e| format!("打开文件失败 {}：{}", path.display(), e))?;
-    let mut hasher = Sha256::new();
-    let mut size = 0u64;
-    let mut buf = vec![0u8; CHUNK];
-    let mut preview = Vec::new();
-    loop {
-        let n = file
-            .read(&mut buf)
-            .map_err(|e| format!("读文件失败 {}：{}", path.display(), e))?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buf[..n]);
-        size += n as u64;
-        if let Some(limit) = preview_limit
-            && preview.len() < limit
-        {
-            let take = (limit - preview.len()).min(n);
-            preview.extend_from_slice(&buf[..take]);
-        }
-    }
-    let hash = hasher.finish_hex();
-    let (text, _truncated, binary) = match preview_limit {
-        None => (None, false, false),
-        Some(_) => {
-            if preview.contains(&0) {
-                (None, false, true)
-            } else {
-                match std::str::from_utf8(&preview) {
-                    Ok(t) => {
-                        let truncated = size > preview.len() as u64;
-                        (Some(t.to_string()), truncated, false)
-                    }
-                    Err(_) => (None, false, true),
-                }
-            }
-        }
-    };
-    Ok(Scan {
-        hash,
-        size,
-        text,
-        binary,
-    })
-}
-
 /// 目的：把源文件流式写入对象库（原子 rename）；对象已存在不重写。返回内容指纹与大小。
 /// 约束：超过上限整次拒绝；对象名只由实际内容决定。
 pub fn ingest_file(objects: &Path, source: &Path, max_bytes: u64) -> Result<(String, u64), String> {
@@ -266,33 +210,6 @@ pub fn ingest_file(objects: &Path, source: &Path, max_bytes: u64) -> Result<(Str
     Ok((hash, size))
 }
 
-/// 目的：按内容对象把文件铺到工作根下的相对路径（安全、原子替换）。
-pub fn copy_object(objects: &Path, hash: &str, root: &Path, rel: &str) -> Result<(), String> {
-    if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(format!("对象指纹不合法：{}", hash));
-    }
-    let src = objects.join(hash);
-    let dest = safe_under(root, rel)?;
-    if let Some(parent) = dest.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("建父目录失败：{}", e))?;
-    }
-    let tmp = dest.with_file_name(format!(
-        ".{}.tmp-{}-{}",
-        dest.file_name().and_then(|s| s.to_str()).unwrap_or("work"),
-        std::process::id(),
-        nanos()
-    ));
-    fs::copy(&src, &tmp).map_err(|e| format!("复制对象失败：{}", e))?;
-    if dest.exists() {
-        let _ = fs::remove_file(&dest);
-    }
-    fs::rename(&tmp, &dest).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("铺文件失败：{}", e)
-    })?;
-    Ok(())
-}
-
 /// 目的：删除工作根下的一条受管路径（不存在幂等）；不跟随符号链接。
 pub fn remove_under(root: &Path, rel: &str) -> Result<(), String> {
     let path = safe_under(root, rel)?;
@@ -324,11 +241,6 @@ pub fn write_bytes_under(root: &Path, rel: &str, bytes: &[u8]) -> Result<(), Str
         format!("落冲突文件失败：{}", e)
     })?;
     Ok(())
-}
-
-/// 目的：把对象库内容读成字节（小文本预览 / diff 用）。
-pub fn read_object(objects: &Path, hash: &str) -> Result<Vec<u8>, String> {
-    fs::read(objects.join(hash)).map_err(|e| format!("读对象 {} 失败：{}", hash, e))
 }
 
 /// 目的：两棵树的内容摘要（用于提交 id 的确定性计算）。

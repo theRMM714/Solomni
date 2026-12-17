@@ -3,7 +3,7 @@
 //! 不管：用例实现（在 `service/`）；三方比较与提交记录的纯规则（在 `domain/`）；落盘机制（在 `detail/`）；目录在哪（问 `workspace`）。
 //! 联动：实现见 `service.rs`；`tools` / `turn` / `work` 经本面取版本化。
 
-pub use solomni_work::api::MAX_ASSET_BYTES;
+pub use solomni_work::api::{CHUNK_BYTES, MAX_ASSET_BYTES};
 
 pub use crate::units::business::workbench::api::VersionRef;
 
@@ -220,12 +220,12 @@ pub trait Versions: Send + Sync {
     ) -> Result<IgnoreReport, String>;
     /// 目的：把该工作未完成的版本库事务重放到一致状态；没有待恢复事务 = 无操作。
     fn work_recover(&self, work: &str) -> Result<(), String>;
-    /// **用户投喂**：一次权威提交（作者 = user），不做冲突拦截；返回提交号。
-    fn work_commit_user(
+    /// **用户投喂**：源文件已在盘上，流式写进共享区并提交（作者 = user，不做冲突拦截；上传完成用）。
+    fn work_commit_user_file(
         &self,
         work: &str,
         path: &str,
-        bytes: &[u8],
+        source: &std::path::Path,
         time: i64,
         line: u64,
     ) -> Result<u64, String>;

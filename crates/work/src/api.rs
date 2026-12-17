@@ -6,8 +6,12 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// 目的：单文件进入 work 内容面的上限（超出整次拒绝）。
-pub const MAX_ASSET_BYTES: u64 = 64 * 1024 * 1024;
+/// 目的：单文件进入 work 内容面的上限（超出整次拒绝）；超过阈值的大文件走分块清单。
+pub const MAX_ASSET_BYTES: u64 = 16 * 1024 * 1024 * 1024;
+/// 目的：超过它就改用分块清单存储的阈值（字节）。
+pub const CHUNK_THRESHOLD_BYTES: u64 = 64 * 1024 * 1024;
+/// 目的：分块清单里每块的目标字节数（最后一块可以更短）。
+pub const CHUNK_BYTES: u64 = 8 * 1024 * 1024;
 /// 目的：文本预览上限。
 pub const VERSION_TEXT_LIMIT: usize = 16 * 1024;
 /// 目的：一次历史页 / 提交详情最多列出的条数。

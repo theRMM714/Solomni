@@ -62,7 +62,15 @@ pub trait WorkspaceStore {
         agents: &[String],
     ) -> Result<WorkUsage, String>;
     /// 目的：界面投喂：把文件写进共享区（文件名由调用方净化）。
+    #[allow(dead_code)]
     fn write_work(&self, top: &WorkspaceTop, name: &str, bytes: &[u8]) -> Result<(), String>;
+    /// 目的：把磁盘上的文件流式写进共享区（上传完成；不整份读进内存）。
+    fn write_work_from(
+        &self,
+        top: &WorkspaceTop,
+        name: &str,
+        source: &std::path::Path,
+    ) -> Result<(), String>;
     /// 目的：共享区下是否已有同名文件（上传同名冲突判定）。
     fn work_has(&self, top: &WorkspaceTop, name: &str) -> bool;
     /// 目的：读共享区（主副本）里一个斜杠相对路径的正文，最多 `cap` 字节（约定文档注入用它）。

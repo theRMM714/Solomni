@@ -30,4 +30,4 @@ pub(crate) fn commit_req(
     }
 }
 
-pub(crate) use crate::tests::doubles::assembly::{RealWork, real_work};
+pub(crate) use crate::tests::doubles::assembly::{RealWork, real_work, real_work_limited};

@@ -6,8 +6,8 @@
 pub use crate::kernel::detail::cow::clone_file;
 pub use crate::kernel::detail::fs::LockSpace;
 pub use crate::kernel::detail::fs::{
-    append, copy_file, ensure_dir, install_lock_space, move_file, remove_tree, stream_into,
-    transact_with, within, write, write_private,
+    append, copy_file, ensure_dir, file_len, install_lock_space, move_file, path_is_file,
+    read_string, remove_tree, stream_into, transact_with, within, write, write_private,
 };
 #[cfg_attr(
     not(unix),
