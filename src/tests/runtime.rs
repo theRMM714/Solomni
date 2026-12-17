@@ -787,6 +787,35 @@ pub(crate) fn work_upload_resumes_and_rejects_bad_offset() {
 }
 
 #[test]
+pub(crate) fn work_upload_enforces_size_and_chunk_limits() {
+    let mut core =
+        core_with_gateway_fs(vec![module_of("a")], gw(BTreeMap::new(), vec!["[]".into()]));
+    let sid = core
+        .create_work(work("up-limits", SINGLE, &["a"]))
+        .unwrap()
+        .sid;
+    let cap = crate::units::business::versions::api::MAX_ASSET_BYTES;
+    let err = core
+        .upload_begin(&sid, "huge.bin", cap + 1, false)
+        .unwrap_err();
+    assert!(err.contains("单文件上限"), "{err}");
+    let t = core
+        .upload_begin(&sid, "limit.bin", 1, false)
+        .unwrap()
+        .expect("开始上传");
+    let oversized = vec![0u8; crate::units::business::versions::api::CHUNK_BYTES as usize + 1];
+    let err = core.upload_chunk(&t.upload_id, 0, &oversized).unwrap_err();
+    assert!(err.contains("分片超过上限"), "{err}");
+    assert_eq!(core.upload_status(&t.upload_id).unwrap().received, 0);
+    core.upload_abort(&t.upload_id).unwrap();
+    assert!(
+        core.upload_status(&t.upload_id)
+            .unwrap_err()
+            .contains("没有这个上传会话")
+    );
+}
+
+#[test]
 pub(crate) fn repeated_malformed_envelopes_each_get_a_failed_row() {
     // 非法信封**没有次数上限**了：每个都各记一条失败行回注给模型，直到它不再发信封（或用户停）。
     const N: usize = 12; // 远大于任何合理上限：证明没有次数上限
