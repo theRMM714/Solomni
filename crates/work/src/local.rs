@@ -1,9 +1,10 @@
 //! 目的：内置本地后端——把 `.work` 实例目录（配置 + 单分支对象库）落到文件系统。
 //! 管：初始化/打开、根占用登记、暂存、提交、推送/拉取、历史、差异、恢复、过滤、自动提交与导入。
 //! 不管：产品会话与工作区；CLI 渲染；未来 Git 后端的实现。
-//! 联动：api.rs 的 DTO、backend.rs 的契约、util/merge/rules/line_diff 的纯逻辑。
+//! 联动：api.rs 的 DTO、backend.rs 的契约、asset 的分块资产、util/merge/rules/line_diff 的纯逻辑。
 
 use crate::api::*;
+use crate::asset::*;
 use crate::backend::Backend;
 use crate::line_diff::{diff_text, render_hunks};
 use crate::merge::{Tree, merge_attempt, plan_merge};
@@ -14,7 +15,7 @@ use solomni_kernel::kernel::api::hash::content_hash;
 use solomni_kernel::kernel::api::lock::lock_within;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -77,6 +78,8 @@ struct ReplayOutcome {
 /// 目的：内置本地后端；op_gate 让本进程内的写用例串行，跨进程写由每个实例的 lock 文件保护。
 pub struct LocalBackend {
     max_asset_bytes: u64,
+    chunk_threshold: u64,
+    chunk_bytes: u64,
     op_gate: Mutex<()>,
     /// 目的：跨进程根占用登记目录；None = 用户状态目录（CLI 默认），产品可注入项目内目录。
     state_root: Option<PathBuf>,
@@ -92,6 +95,8 @@ impl LocalBackend {
     pub fn new() -> Self {
         LocalBackend {
             max_asset_bytes: MAX_ASSET_BYTES,
+            chunk_threshold: CHUNK_THRESHOLD_BYTES,
+            chunk_bytes: CHUNK_BYTES,
             op_gate: Mutex::new(()),
             state_root: None,
         }
@@ -100,6 +105,8 @@ impl LocalBackend {
     pub fn with_max_asset_bytes(max: u64) -> Self {
         LocalBackend {
             max_asset_bytes: max,
+            chunk_threshold: CHUNK_THRESHOLD_BYTES,
+            chunk_bytes: CHUNK_BYTES,
             op_gate: Mutex::new(()),
             state_root: None,
         }
@@ -109,6 +116,8 @@ impl LocalBackend {
     pub fn with_state_root(state_root: PathBuf) -> Self {
         LocalBackend {
             max_asset_bytes: MAX_ASSET_BYTES,
+            chunk_threshold: CHUNK_THRESHOLD_BYTES,
+            chunk_bytes: CHUNK_BYTES,
             op_gate: Mutex::new(()),
             state_root: Some(state_root),
         }
@@ -118,9 +127,26 @@ impl LocalBackend {
     pub fn with_max_asset_bytes_and_state(max: u64, state_root: PathBuf) -> Self {
         LocalBackend {
             max_asset_bytes: max,
+            chunk_threshold: CHUNK_THRESHOLD_BYTES,
+            chunk_bytes: CHUNK_BYTES,
             op_gate: Mutex::new(()),
             state_root: Some(state_root),
         }
+    }
+
+    /// 目的：测试可以缩小分块阈值与块大小，让普通小样本也走分块清单路径。
+    pub fn with_chunk_limits(mut self, threshold: u64, chunk_bytes: u64) -> Self {
+        self.chunk_threshold = threshold;
+        self.chunk_bytes = chunk_bytes;
+        self
+    }
+
+    /// 目的：测试同时缩小单文件上限、分块阈值与块大小（覆盖超限拒绝与分块路径）。
+    pub fn with_asset_limits(mut self, max: u64, threshold: u64, chunk_bytes: u64) -> Self {
+        self.max_asset_bytes = max;
+        self.chunk_threshold = threshold;
+        self.chunk_bytes = chunk_bytes;
+        self
     }
 
     /// 目的：给一组实例按路径排序取跨进程文件锁；同一进程内先过 op_gate。
@@ -361,7 +387,12 @@ impl LocalBackend {
     }
 
     /// 目的：推送/拉取开始前要求受管文件没有未提交改动；untracked 不受影响。
-    fn ensure_clean_tracked(home: &Path, root: &Path, head: Option<u64>) -> Result<(), String> {
+    fn ensure_clean_tracked(
+        &self,
+        home: &Path,
+        root: &Path,
+        head: Option<u64>,
+    ) -> Result<(), String> {
         let head_tree = Self::tree(home, head)?;
         if let Some(st) = Self::stage_for_head(home, head)?
             && !tree_changes(&head_tree, &st.tree).is_empty()
@@ -370,7 +401,7 @@ impl LocalBackend {
         }
         let mut dirty = Vec::new();
         for rel in head_tree.keys() {
-            let disk = Self::scan_at(root, rel)?.map(|s| s.hash);
+            let disk = self.scan_at(root, rel)?.map(|s| s.hash);
             if disk.as_deref() != head_tree.get(rel).map(String::as_str) {
                 dirty.push(rel.clone());
             }
@@ -391,33 +422,35 @@ impl LocalBackend {
             let base = state.base_tree.get(rel).cloned();
             let mine = state.mine_tree.get(rel).cloned();
             let theirs = state.theirs_tree.get(rel).cloned();
-            let read = |hash: &Option<String>| -> Result<Option<Vec<u8>>, String> {
+            let text = |hash: &Option<String>| -> Result<Option<Option<String>>, String> {
                 match hash {
-                    Some(h) => Ok(Some(read_object(&objects, h)?)),
-                    None => Ok(None),
+                    None => Ok(Some(None)),
+                    Some(asset) => {
+                        let (size, bytes) = asset_head(&objects, asset, MAX_DIFF_TEXT_BYTES)?;
+                        if size > MAX_DIFF_TEXT_BYTES as u64 || bytes.contains(&0) {
+                            return Ok(None);
+                        }
+                        match String::from_utf8(bytes) {
+                            Ok(t) => Ok(Some(Some(t))),
+                            Err(_) => Ok(None),
+                        }
+                    }
                 }
             };
-            let b = read(&base)?;
-            let m = read(&mine)?;
-            let t = read(&theirs)?;
-            let text_ok = |v: &Option<Vec<u8>>| match v {
-                None => true,
-                Some(bytes) => !bytes.contains(&0) && std::str::from_utf8(bytes).is_ok(),
-            };
-            if !(text_ok(&b) && text_ok(&m) && text_ok(&t)) {
-                // 二进制只按 mine 侧落盘；用户自行决定保留哪一版。
-                if let Some(bytes) = m {
-                    write_bytes_under(root, rel, &bytes)?;
+            let b = text(&base)?;
+            let m = text(&mine)?;
+            let t = text(&theirs)?;
+            if b.is_none() || m.is_none() || t.is_none() {
+                // 二进制或超过文本上限：只按 mine 侧流式落盘；用户自行决定保留哪一版。
+                if let Some(asset) = mine.as_deref() {
+                    materialize(&objects, asset, root, rel)?;
                 }
                 continue;
             }
-            let s = |v: &Option<Vec<u8>>| -> String {
+            let s = |v: &Option<Option<String>>| -> String {
                 v.as_ref()
-                    .map(|x| {
-                        String::from_utf8_lossy(x)
-                            .trim_end_matches('\n')
-                            .to_string()
-                    })
+                    .and_then(|x| x.as_ref())
+                    .map(|x| x.trim_end_matches('\n').to_string())
                     .unwrap_or_default()
             };
             let marker = format!(
@@ -429,6 +462,16 @@ impl LocalBackend {
             write_bytes_under(root, rel, marker.as_bytes())?;
         }
         Ok(())
+    }
+
+    fn ingest(&self, objects: &Path, path: &Path) -> Result<(String, u64), String> {
+        ingest_path(
+            objects,
+            path,
+            self.max_asset_bytes,
+            self.chunk_threshold,
+            self.chunk_bytes,
+        )
     }
 
     fn rules(root: &Path, home: &Path) -> Result<Rules, String> {
@@ -450,10 +493,12 @@ impl LocalBackend {
         walk_visible(root, &r)
     }
 
-    fn scan_at(root: &Path, rel: &str) -> Result<Option<Scan>, String> {
+    fn scan_at(&self, root: &Path, rel: &str) -> Result<Option<Scan>, String> {
         let path = safe_under(root, rel)?;
         match fs::symlink_metadata(&path) {
-            Ok(meta) if meta.file_type().is_file() => scan_file(&path, None).map(Some),
+            Ok(meta) if meta.file_type().is_file() => {
+                scan_path(&path, None, self.chunk_threshold, self.chunk_bytes).map(Some)
+            }
             Ok(meta) if meta.file_type().is_symlink() => {
                 Err(format!("路径是符号链接，拒绝读写：{rel}"))
             }
@@ -481,21 +526,8 @@ impl LocalBackend {
         fs::create_dir_all(&dst_objects).map_err(|e| format!("建对象目录失败：{}", e))?;
         for c in &commits {
             LocalBackend::write_commit(dst, c)?;
-            for hash in c.tree.values() {
-                let from = src_objects.join(hash);
-                let to = dst_objects.join(hash);
-                if to.exists() {
-                    continue;
-                }
-                if !from.exists() {
-                    return Err(format!("源 work 缺少内容对象：{hash}"));
-                }
-                let tmp = dst_objects.join(format!(".tmp-{}-{}", std::process::id(), nanos()));
-                fs::copy(&from, &tmp).map_err(|e| format!("复制对象失败：{}", e))?;
-                fs::rename(&tmp, &to).map_err(|e| {
-                    let _ = fs::remove_file(&tmp);
-                    format!("落对象失败：{}", e)
-                })?;
+            for asset in c.tree.values() {
+                copy_asset_objects(&src_objects, &dst_objects, asset)?;
             }
         }
         Ok(())
@@ -505,22 +537,8 @@ impl LocalBackend {
     fn copy_tree_objects(src: &Path, dst: &Path, tree: &Tree) -> Result<(), String> {
         let src_objects = src.join(OBJECTS);
         let dst_objects = dst.join(OBJECTS);
-        fs::create_dir_all(&dst_objects).map_err(|e| format!("建对象目录失败：{}", e))?;
-        for hash in tree.values() {
-            let to = dst_objects.join(hash);
-            if to.exists() {
-                continue;
-            }
-            let from = src_objects.join(hash);
-            if !from.exists() {
-                return Err(format!("缺少内容对象：{hash}"));
-            }
-            let tmp = dst_objects.join(format!(".tmp-{}-{}", std::process::id(), nanos()));
-            fs::copy(&from, &tmp).map_err(|e| format!("复制对象失败：{}", e))?;
-            fs::rename(&tmp, &to).map_err(|e| {
-                let _ = fs::remove_file(&tmp);
-                format!("落对象失败：{}", e)
-            })?;
+        for asset in tree.values() {
+            copy_asset_objects(&src_objects, &dst_objects, asset)?;
         }
         Ok(())
     }
@@ -558,6 +576,7 @@ impl LocalBackend {
     }
 
     fn update_worktree(
+        &self,
         home: &Path,
         root: &Path,
         old_tree: &Tree,
@@ -575,7 +594,7 @@ impl LocalBackend {
                 continue;
             }
             if preserve_dirty {
-                let disk = Self::scan_at(root, &rel)?;
+                let disk = self.scan_at(root, &rel)?;
                 let disk_hash = disk.map(|s| s.hash);
                 let matches_old = match (&old, &disk_hash) {
                     (None, None) => true,
@@ -587,7 +606,7 @@ impl LocalBackend {
                 }
             }
             match new {
-                Some(hash) => copy_object(&objects, &hash, root, &rel)?,
+                Some(hash) => materialize(&objects, &hash, root, &rel)?,
                 None => remove_under(root, &rel)?,
             }
         }
@@ -595,13 +614,18 @@ impl LocalBackend {
     }
 
     /// 目的：检查上游工作区里会被本次推送覆盖的路径是否被外部改动。
-    fn dirty_against(root: &Path, old_tree: &Tree, new_tree: &Tree) -> Result<Vec<String>, String> {
+    fn dirty_against(
+        &self,
+        root: &Path,
+        old_tree: &Tree,
+        new_tree: &Tree,
+    ) -> Result<Vec<String>, String> {
         let mut out = Vec::new();
         let mut paths: BTreeSet<String> = BTreeSet::new();
         paths.extend(old_tree.keys().cloned());
         paths.extend(new_tree.keys().cloned());
         for rel in paths {
-            let disk = LocalBackend::scan_at(root, &rel)?.map(|s| s.hash);
+            let disk = self.scan_at(root, &rel)?.map(|s| s.hash);
             let old = old_tree.get(&rel).cloned();
             let new = new_tree.get(&rel).cloned();
             if old == new {
@@ -790,7 +814,7 @@ impl LocalBackend {
                     state.conflicts.sort();
                     state.conflicts.dedup();
                     state.resolved.clear();
-                    Self::update_worktree(local, &ctx.root, &state.worktree_tree, &merged, true)?;
+                    self.update_worktree(local, &ctx.root, &state.worktree_tree, &merged, true)?;
                     Self::write_markers(local, &ctx.root, &state)?;
                     Self::write_replay(local, &state)?;
                     let lines: Vec<String> = conflicts
@@ -992,7 +1016,7 @@ impl Backend for LocalBackend {
             let visible = Self::visible(&ctx.root, &ctx.home)?;
             let mut disk: BTreeMap<String, String> = BTreeMap::new();
             for rel in &visible {
-                if let Some(scan) = Self::scan_at(&ctx.root, rel)? {
+                if let Some(scan) = self.scan_at(&ctx.root, rel)? {
                     disk.insert(rel.clone(), scan.hash);
                 }
             }
@@ -1000,7 +1024,7 @@ impl Backend for LocalBackend {
                 if disk.contains_key(rel) {
                     continue;
                 }
-                if let Some(scan) = Self::scan_at(&ctx.root, rel)? {
+                if let Some(scan) = self.scan_at(&ctx.root, rel)? {
                     disk.insert(rel.clone(), scan.hash);
                 }
             }
@@ -1036,7 +1060,7 @@ impl Backend for LocalBackend {
         let visible = Self::visible(&ctx.root, &ctx.home)?;
         let mut disk: BTreeMap<String, String> = BTreeMap::new();
         for rel in &visible {
-            if let Some(scan) = Self::scan_at(&ctx.root, rel)? {
+            if let Some(scan) = self.scan_at(&ctx.root, rel)? {
                 disk.insert(rel.clone(), scan.hash);
             }
         }
@@ -1048,7 +1072,7 @@ impl Backend for LocalBackend {
             if disk.contains_key(&rel) {
                 continue;
             }
-            if let Some(scan) = Self::scan_at(&ctx.root, &rel)? {
+            if let Some(scan) = self.scan_at(&ctx.root, &rel)? {
                 disk.insert(rel, scan.hash);
             }
         }
@@ -1097,11 +1121,7 @@ impl Backend for LocalBackend {
                         return Err(format!("路径是符号链接，拒绝暂存：{rel}"));
                     }
                     Some(m) if m.is_file() => {
-                        let scan = scan_file(&target, None)?;
-                        if scan.size > self.max_asset_bytes {
-                            return Err(oversize(&rel, scan.size, self.max_asset_bytes));
-                        }
-                        let (hash, _) = ingest_file(&objects, &target, self.max_asset_bytes)?;
+                        let (hash, _) = self.ingest(&objects, &target)?;
                         let old = st.current_tree.get(&rel).cloned();
                         if old.as_deref() == Some(hash.as_str()) {
                             unchanged += 1;
@@ -1165,23 +1185,11 @@ impl Backend for LocalBackend {
                         return Err(format!("目录里没有可见文件：{rel}"));
                     }
                     for h in hits.drain(..) {
-                        let scan = scan_file(&safe_under(&ctx.root, &h)?, None)?;
-                        if scan.size > self.max_asset_bytes {
-                            return Err(oversize(&h, scan.size, self.max_asset_bytes));
-                        }
-                        let (hash, _size) = ingest_file(
-                            &objects,
-                            &safe_under(&ctx.root, &h)?,
-                            self.max_asset_bytes,
-                        )?;
+                        let (hash, _size) = self.ingest(&objects, &safe_under(&ctx.root, &h)?)?;
                         update.insert(h, Some(hash));
                     }
                 } else if m.is_file() {
-                    let scan = scan_file(&target, None)?;
-                    if scan.size > self.max_asset_bytes {
-                        return Err(oversize(&rel, scan.size, self.max_asset_bytes));
-                    }
-                    let (hash, _size) = ingest_file(&objects, &target, self.max_asset_bytes)?;
+                    let (hash, _size) = self.ingest(&objects, &target)?;
                     update.insert(rel, Some(hash));
                 } else {
                     return Err(format!("不是普通文件或目录：{rel}"));
@@ -1283,17 +1291,15 @@ impl Backend for LocalBackend {
         let visible_set: BTreeSet<String> = visible.iter().cloned().collect();
         let mut tree = head_tree.clone();
         for rel in &visible {
-            let (hash, _) =
-                ingest_file(&objects, &safe_under(&ctx.root, rel)?, self.max_asset_bytes)?;
+            let (hash, _) = self.ingest(&objects, &safe_under(&ctx.root, rel)?)?;
             tree.insert(rel.clone(), hash);
         }
         for rel in head_tree.keys() {
             if visible_set.contains(rel) {
                 continue;
             }
-            if Self::scan_at(&ctx.root, rel)?.is_some() {
-                let (hash, _) =
-                    ingest_file(&objects, &safe_under(&ctx.root, rel)?, self.max_asset_bytes)?;
+            if self.scan_at(&ctx.root, rel)?.is_some() {
+                let (hash, _) = self.ingest(&objects, &safe_under(&ctx.root, rel)?)?;
                 tree.insert(rel.clone(), hash);
             } else {
                 tree.remove(rel);
@@ -1338,7 +1344,7 @@ impl Backend for LocalBackend {
         Self::sync_store(&source, &dest)?;
         let dest_meta = Self::read_meta(&dest)?;
         let dest_root_abs = PathBuf::from(&dest_meta.root);
-        Self::update_worktree(&dest, &dest_root_abs, &Tree::new(), &c.tree, false)?;
+        self.update_worktree(&dest, &dest_root_abs, &Tree::new(), &c.tree, false)?;
         Self::set_head(&dest, Some(commit))?;
         Ok(())
     }
@@ -1365,12 +1371,11 @@ impl Backend for LocalBackend {
         if paths.is_empty() && deletes.is_empty() {
             let visible_set: BTreeSet<String> = visible.iter().cloned().collect();
             for rel in &visible {
-                let (hash, _size) =
-                    ingest_file(&objects, &safe_under(&ctx.root, rel)?, self.max_asset_bytes)?;
+                let (hash, _size) = self.ingest(&objects, &safe_under(&ctx.root, rel)?)?;
                 new_tree.insert(rel.clone(), hash);
             }
             for rel in head_tree.keys() {
-                if !visible_set.contains(rel) && Self::scan_at(&ctx.root, rel)?.is_none() {
+                if !visible_set.contains(rel) && self.scan_at(&ctx.root, rel)?.is_none() {
                     new_tree.remove(rel);
                 }
             }
@@ -1381,17 +1386,13 @@ impl Backend for LocalBackend {
                 let meta = fs::symlink_metadata(&target).ok();
                 match meta {
                     Some(m) if m.is_file() => {
-                        let (hash, _) = ingest_file(&objects, &target, self.max_asset_bytes)?;
+                        let (hash, _) = self.ingest(&objects, &target)?;
                         new_tree.insert(rel, hash);
                     }
                     Some(m) if m.is_dir() => {
                         let prefix = format!("{rel}/");
                         for rel2 in visible.iter().filter(|p| p.starts_with(&prefix)) {
-                            let (hash, _) = ingest_file(
-                                &objects,
-                                &safe_under(&ctx.root, rel2)?,
-                                self.max_asset_bytes,
-                            )?;
+                            let (hash, _) = self.ingest(&objects, &safe_under(&ctx.root, rel2)?)?;
                             new_tree.insert(rel2.clone(), hash);
                         }
                     }
@@ -1469,14 +1470,16 @@ impl Backend for LocalBackend {
                 missing.push(rel.clone());
                 continue;
             }
-            let scan = scan_file(&safe_under(&ctx.root, rel)?, None)?;
-            if bytes + scan.size > MAX_IMPORT_BYTES {
+            let path = safe_under(&ctx.root, rel)?;
+            let size = fs::metadata(&path)
+                .map_err(|e| format!("读文件信息失败 {}：{e}", path.display()))?
+                .len();
+            if bytes + size > MAX_IMPORT_BYTES {
                 missing.push(rel.clone());
                 continue;
             }
-            bytes += scan.size;
-            let (hash, _) =
-                ingest_file(&objects, &safe_under(&ctx.root, rel)?, self.max_asset_bytes)?;
+            bytes += size;
+            let (hash, _) = self.ingest(&objects, &path)?;
             tree.insert(rel.clone(), hash);
         }
         if tree.is_empty() {
@@ -1516,7 +1519,7 @@ impl Backend for LocalBackend {
         let up_head = Self::head(up)?;
         let existing = Self::read_replay(&ctx.home)?;
         if existing.is_none() {
-            Self::ensure_clean_tracked(&ctx.home, &ctx.root, local_head)?;
+            self.ensure_clean_tracked(&ctx.home, &ctx.root, local_head)?;
             if local_head.is_none() {
                 return Ok(PushReport {
                     upstream_head: up_head,
@@ -1530,7 +1533,7 @@ impl Backend for LocalBackend {
         Self::sync_store(up, &ctx.home)?;
         let outcome = self.replay(&ctx, up, Direction::Push, &req.accept_upstream_loss)?;
         if outcome.replayed > 0 {
-            let dirty = Self::dirty_against(&up_root, &outcome.old_up_tree, &outcome.new_tree)?;
+            let dirty = self.dirty_against(&up_root, &outcome.old_up_tree, &outcome.new_tree)?;
             if !dirty.is_empty() {
                 return Err(format!(
                     "上游工作区有未提交改动，推送已拒绝：{}——先把上游工作区当前内容同步成提交，再重试",
@@ -1538,16 +1541,10 @@ impl Backend for LocalBackend {
                 ));
             }
             if let Some(id) = outcome.new_head {
-                Self::update_worktree(
-                    up,
-                    &up_root,
-                    &outcome.old_up_tree,
-                    &outcome.new_tree,
-                    false,
-                )?;
+                self.update_worktree(up, &up_root, &outcome.old_up_tree, &outcome.new_tree, false)?;
                 Self::set_head(up, Some(id))?;
             }
-            Self::update_worktree(
+            self.update_worktree(
                 &ctx.home,
                 &ctx.root,
                 &outcome.worktree_tree,
@@ -1587,7 +1584,7 @@ impl Backend for LocalBackend {
         if existing.is_some() {
             let outcome = self.replay(&ctx, up, Direction::Pull, &[])?;
             if outcome.replayed > 0 {
-                Self::update_worktree(
+                self.update_worktree(
                     &ctx.home,
                     &ctx.root,
                     &outcome.worktree_tree,
@@ -1614,11 +1611,11 @@ impl Backend for LocalBackend {
                 aligned: true,
             });
         }
-        Self::ensure_clean_tracked(&ctx.home, &ctx.root, local_head)?;
+        self.ensure_clean_tracked(&ctx.home, &ctx.root, local_head)?;
         let old_local_tree = Self::tree(&ctx.home, local_head)?;
         let Some(local_id) = local_head else {
             let new_tree = Self::tree(&ctx.home, up_head)?;
-            Self::update_worktree(&ctx.home, &ctx.root, &old_local_tree, &new_tree, true)?;
+            self.update_worktree(&ctx.home, &ctx.root, &old_local_tree, &new_tree, true)?;
             Self::set_head(&ctx.home, up_head)?;
             return Ok(PullReport {
                 local_head: up_head,
@@ -1648,7 +1645,7 @@ impl Backend for LocalBackend {
             }
             if let Some(up_id) = up_head {
                 let new_tree = Self::tree(&ctx.home, Some(up_id))?;
-                Self::update_worktree(&ctx.home, &ctx.root, &old_local_tree, &new_tree, true)?;
+                self.update_worktree(&ctx.home, &ctx.root, &old_local_tree, &new_tree, true)?;
                 Self::set_head(&ctx.home, Some(up_id))?;
                 return Ok(PullReport {
                     local_head: Some(up_id),
@@ -1666,7 +1663,7 @@ impl Backend for LocalBackend {
         }
         let outcome = self.replay(&ctx, up, Direction::Pull, &[])?;
         if outcome.replayed > 0 {
-            Self::update_worktree(
+            self.update_worktree(
                 &ctx.home,
                 &ctx.root,
                 &outcome.worktree_tree,
@@ -1745,9 +1742,7 @@ impl Backend for LocalBackend {
             let size = if ch.kind == ChangeKind::Delete {
                 0
             } else {
-                scan_file(&ctx.home.join(OBJECTS).join(&ch.hash), None)
-                    .map(|s| s.size)
-                    .unwrap_or(0)
+                asset_size(&ctx.home.join(OBJECTS), &ch.hash).unwrap_or(0)
             };
             let media = media_hint(&ch.path).map(|(m, _)| m.to_string());
             changes.push(ChangeView {
@@ -1780,8 +1775,7 @@ impl Backend for LocalBackend {
             .get(&rel)
             .cloned()
             .ok_or_else(|| format!("提交 {id} 里没有路径 {rel}"))?;
-        let bytes = read_object(&ctx.home.join(OBJECTS), &hash)?;
-        let size = bytes.len() as u64;
+        let (size, bytes) = asset_head(&ctx.home.join(OBJECTS), &hash, VERSION_TEXT_LIMIT)?;
         let media = media_hint(&rel);
         let binary = media.map(|(_, b)| b).unwrap_or(false);
         let (text, truncated, too_large) = if binary {
@@ -1791,7 +1785,7 @@ impl Backend for LocalBackend {
             match std::str::from_utf8(&bytes[..take]) {
                 Ok(t) if !bytes[..take].contains(&0) => (
                     Some(t.to_string()),
-                    size as usize > take,
+                    size > take as u64,
                     size > VERSION_TEXT_LIMIT as u64,
                 ),
                 _ => (None, false, false),
@@ -1825,7 +1819,7 @@ impl Backend for LocalBackend {
                 let visible = Self::visible(&ctx.root, &ctx.home)?;
                 let mut disk: BTreeMap<String, String> = BTreeMap::new();
                 for rel in &visible {
-                    if let Some(scan) = Self::scan_at(&ctx.root, rel)? {
+                    if let Some(scan) = self.scan_at(&ctx.root, rel)? {
                         disk.insert(rel.clone(), scan.hash);
                     }
                 }
@@ -1833,7 +1827,7 @@ impl Backend for LocalBackend {
                     if disk.contains_key(rel) {
                         continue;
                     }
-                    if let Some(scan) = Self::scan_at(&ctx.root, rel)? {
+                    if let Some(scan) = self.scan_at(&ctx.root, rel)? {
                         disk.insert(rel.clone(), scan.hash);
                     }
                 }
@@ -1939,12 +1933,12 @@ impl Backend for LocalBackend {
         let mut unchanged = 0usize;
         for rel in targets {
             let hash = head_tree.get(&rel).cloned().unwrap_or_default();
-            let disk = Self::scan_at(&ctx.root, &rel)?.map(|s| s.hash);
+            let disk = self.scan_at(&ctx.root, &rel)?.map(|s| s.hash);
             if disk.as_deref() == Some(hash.as_str()) {
                 unchanged += 1;
                 continue;
             }
-            copy_object(&objects, &hash, &ctx.root, &rel)?;
+            materialize(&objects, &hash, &ctx.root, &rel)?;
             restored.push(rel);
         }
         Ok(RestoreReport {
@@ -2043,12 +2037,10 @@ impl LocalBackend {
     fn side_size(&self, ctx: &Ctx, side: &Side, rel: &str) -> Result<u64, String> {
         match side {
             Side::Tree(t) => match t.get(rel) {
-                Some(h) => Ok(scan_file(&ctx.home.join(OBJECTS).join(h), None)
-                    .map(|s| s.size)
-                    .unwrap_or(0)),
+                Some(h) => asset_size(&ctx.home.join(OBJECTS), h),
                 None => Ok(0),
             },
-            Side::Disk => Ok(Self::scan_at(&ctx.root, rel)?.map(|s| s.size).unwrap_or(0)),
+            Side::Disk => Ok(self.scan_at(&ctx.root, rel)?.map(|s| s.size).unwrap_or(0)),
         }
     }
 
@@ -2057,25 +2049,30 @@ impl LocalBackend {
             Side::Tree(t) => match t.get(rel) {
                 None => Ok(SideText::Absent),
                 Some(h) => {
-                    let bytes = read_object(&ctx.home.join(OBJECTS), h)?;
+                    let (size, bytes) =
+                        asset_head(&ctx.home.join(OBJECTS), h, MAX_DIFF_TEXT_BYTES)?;
+                    if size > MAX_DIFF_TEXT_BYTES as u64 {
+                        return Ok(SideText::Binary);
+                    }
                     match String::from_utf8(bytes) {
                         Ok(t) if !t.contains('\0') => Ok(SideText::Text(t)),
                         _ => Ok(SideText::Binary),
                     }
                 }
             },
-            Side::Disk => match Self::scan_at(&ctx.root, rel)? {
+            Side::Disk => match self.scan_at(&ctx.root, rel)? {
                 None => Ok(SideText::Absent),
-                Some(scan) => {
-                    if scan.binary {
-                        Ok(SideText::Binary)
-                    } else {
-                        let path = safe_under(&ctx.root, rel)?;
-                        let scan = scan_file(&path, Some(MAX_DIFF_TEXT_BYTES))?;
-                        match scan.text {
-                            Some(t) => Ok(SideText::Text(t)),
-                            None => Ok(SideText::Binary),
-                        }
+                Some(_) => {
+                    let path = safe_under(&ctx.root, rel)?;
+                    let scan = scan_path(
+                        &path,
+                        Some(MAX_DIFF_TEXT_BYTES),
+                        self.chunk_threshold,
+                        self.chunk_bytes,
+                    )?;
+                    match scan.text {
+                        Some(t) => Ok(SideText::Text(t)),
+                        None => Ok(SideText::Binary),
                     }
                 }
             },
@@ -2136,13 +2133,6 @@ fn canonical(path: &Path) -> Result<PathBuf, String> {
     fs::canonicalize(path).map_err(|e| format!("解析路径失败 {}：{}", path.display(), e))
 }
 
-fn oversize(path: &str, size: u64, limit: u64) -> String {
-    format!(
-        "提交被拒（文件过大）：{}（{} 字节，上限 {} 字节）",
-        path, size, limit
-    )
-}
-
 fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
@@ -2172,12 +2162,16 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
 
 fn check_no_markers(root: &Path, rel: &str) -> Result<(), String> {
     let path = safe_under(root, rel)?;
-    let bytes = match fs::read(&path) {
-        Ok(b) => b,
+    let file = match fs::File::open(&path) {
+        Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(format!("读冲突文件失败 {}：{}", path.display(), e)),
     };
-    if bytes.contains(&0) {
+    let mut bytes = Vec::new();
+    file.take(MAX_DIFF_TEXT_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("读冲突文件失败 {}：{}", path.display(), e))?;
+    if bytes.len() > MAX_DIFF_TEXT_BYTES || bytes.contains(&0) {
         return Ok(());
     }
     let Ok(text) = std::str::from_utf8(&bytes) else {

@@ -739,7 +739,7 @@ pub(crate) fn read_in_the_same_batch_does_not_authorize_write() {
     io.seed(&[path.to_string_lossy().as_ref()], "base\n");
     rw.write("a", "base.md", "base\n");
     rw.versions
-        .work_commit_user("w", "base.md", b"base\n", 1, 0)
+        .work_commit_user_file("w", "base.md", &path, 1, 0)
         .unwrap();
     let write = || ToolCall {
         id: "write".to_string(),

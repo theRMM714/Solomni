@@ -15,6 +15,9 @@ pub const WORK: &str = "work";
 /// 目的：版本库目录名（相对工作区目录）：提交记录与内容寻址对象。
 pub const STORE: &str = ".work";
 
+/// 目的：上传暂存目录名（相对工作区目录）：可续传上传的分片与元数据，不属于共享区内容。
+pub const UPLOADS: &str = ".uploads";
+
 /// 目的：会话级 work 实例目录（每棵树每个 agent 一份；根目录是各自沙箱）。
 pub const WORKS: &str = ".works";
 
@@ -37,6 +40,11 @@ pub fn work(dir: &Path) -> PathBuf {
 /// 目的：版本库目录路径。
 pub fn store(dir: &Path) -> PathBuf {
     dir.join(STORE)
+}
+
+/// 目的：上传暂存目录路径。
+pub fn uploads(dir: &Path) -> PathBuf {
+    dir.join(UPLOADS)
 }
 
 /// 目的：某棵会话树某 agent 的 work 实例目录。

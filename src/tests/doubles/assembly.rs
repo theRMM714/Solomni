@@ -1106,6 +1106,21 @@ impl RealWork {
 
 /// 目的：用真实 FsWorkspace 建一个产品内工作区并铺一棵会话树；返回两面与真实路径。
 pub(crate) fn real_work(name: &str, agents: &[&str]) -> RealWork {
+    real_work_with_limits(name, agents, None)
+}
+
+/// 目的：同 real_work，但把 work 的单文件上限 / 分块阈值 / 块大小缩到测试规模。
+pub(crate) fn real_work_limited(
+    name: &str,
+    agents: &[&str],
+    max: u64,
+    threshold: u64,
+    chunk_bytes: u64,
+) -> RealWork {
+    real_work_with_limits(name, agents, Some((max, threshold, chunk_bytes)))
+}
+
+fn real_work_with_limits(name: &str, agents: &[&str], limits: Option<(u64, u64, u64)>) -> RealWork {
     let dir = crate::tests::scratch(&format!("work-real-{name}"));
     let dirs = Arc::new(crate::units::business::workspace::detail::FsWorkspace::new(
         dir.join("workspaces"),
@@ -1129,9 +1144,14 @@ pub(crate) fn real_work(name: &str, agents: &[&str]) -> RealWork {
         .ensure_layout(&top.id, "w", &names)
         .expect("铺真实会话树");
     let roots = layout.roots(&top.id, "w", &names).expect("取真实寻址根");
-    let work_service = solomni_work::WorkService::with_backend(Arc::new(
-        solomni_work::LocalBackend::with_state_root(dir.join("work-state")),
-    ));
+    let backend = solomni_work::LocalBackend::with_state_root(dir.join("work-state"));
+    let backend = match limits {
+        Some((max, threshold, chunk_bytes)) => {
+            backend.with_asset_limits(max, threshold, chunk_bytes)
+        }
+        None => backend,
+    };
+    let work_service = solomni_work::WorkService::with_backend(Arc::new(backend));
     let versions: Arc<dyn crate::units::business::versions::api::Versions + Send + Sync> = Arc::new(
         crate::units::business::versions::service::VersionService::new(
             Arc::clone(&layout),

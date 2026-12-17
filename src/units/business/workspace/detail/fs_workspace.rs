@@ -345,6 +345,23 @@ impl WorkspaceStore for FsWorkspace {
             .unwrap_or(false)
     }
 
+    fn write_work_from(&self, top: &WorkspaceTop, name: &str, source: &Path) -> Result<(), String> {
+        let shared = self.shared_root(top)?;
+        if !top.external() {
+            fs::ensure_dir(&shared).map_err(|fault| fault.message)?;
+        }
+        let dest = shared.join(name);
+        let mut src = std::fs::File::open(source)
+            .map_err(|e| format!("读上传暂存文件失败 {}：{e}", source.display()))?;
+        fs::stream_into(None, &dest, false, "写共享区", |sink| {
+            std::io::copy(&mut src, sink)
+                .map(|_| ())
+                .map_err(|e| fs::Fault::new(fs::FS_IO, format!("写共享区失败：{e}")))
+        })
+        .map(|_| ())
+        .map_err(|fault| format!("写入 work 失败：{}", fault.message))
+    }
+
     fn read_work(
         &self,
         top: &WorkspaceTop,

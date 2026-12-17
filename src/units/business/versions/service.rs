@@ -562,11 +562,11 @@ impl dw::Versions for VersionService {
         Ok(())
     }
 
-    fn work_commit_user(
+    fn work_commit_user_file(
         &self,
         work: &str,
         path: &str,
-        bytes: &[u8],
+        source: &std::path::Path,
         time: i64,
         _line: u64,
     ) -> Result<u64, String> {
@@ -576,14 +576,17 @@ impl dw::Versions for VersionService {
         if rel.contains('/') {
             return Err(format!("用户投喂只收顶层文件名：{rel}"));
         }
-        if bytes.len() as u64 > wa::MAX_ASSET_BYTES {
+        let size = crate::kernel::api::fs::file_len(source)
+            .map_err(|f| format!("读上传暂存文件失败 {}：{}", source.display(), f.message))?;
+        if size > wa::MAX_ASSET_BYTES {
             return Err(format!(
                 "提交被拒（文件过大）：{} 字节（上限 {} 字节）",
-                bytes.len(),
+                size,
                 wa::MAX_ASSET_BYTES
             ));
         }
-        self.places.write_work(&primary.workspace_id, &rel, bytes)?;
+        self.places
+            .write_work_from(&primary.workspace_id, &rel, source)?;
         let r = self.work.commit_working(
             &primary.home,
             std::slice::from_ref(&rel),
