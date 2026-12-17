@@ -9,4 +9,5 @@ mod host_packages;
 mod module_run;
 #[cfg(unix)]
 mod portable_setup;
+mod version_cli;
 mod work_cli;

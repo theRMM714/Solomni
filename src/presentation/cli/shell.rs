@@ -182,6 +182,11 @@ pub(crate) fn run_words(
     let json = cut.json;
     let help = cut.help;
     let version = cut.version;
+    // `version` 已是独立入口：TUI 里这一条本地动作仍留界面，不依赖产品装配。
+    if !help && cut.rest.as_slice() == ["version"] {
+        outln!("{}", catalog::version_text());
+        return Outcome::Done(0);
+    }
     let Some(head) = cut.rest.first().copied() else {
         if help {
             out!("{}", catalog::help_text(false));

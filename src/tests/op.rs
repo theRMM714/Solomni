@@ -47,7 +47,10 @@ fn every_command_projects_into_one_book() {
         assert_eq!(o.executor, Executor::System, "{} 是启动相命令", o.id);
     }
     assert_eq!(op("help").executor, Executor::Ui);
-    assert_eq!(op("version").executor, Executor::Ui);
+    assert!(
+        ops.find("version").is_none(),
+        "version 已迁到独立入口注册表"
+    );
     assert_eq!(op("workspace").executor, Executor::Core);
     // 模块词不是命令：模块工具经模块入站面调用，不进命令目录（模块 id 另由保留名拦）。
     assert!(ops.find("render").is_none(), "模块不该出现在命令目录里");

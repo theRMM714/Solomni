@@ -154,6 +154,10 @@ fn only_runtime_commands_ask_for_services() {
 fn standalone_registry_is_self_consistent_and_does_not_collide_with_commands() {
     let book = crate::presentation::cli::standalone::book();
     assert!(book.problems().is_empty(), "{:?}", book.problems());
+    assert!(
+        book.find("version").is_some(),
+        "version 应由独立入口注册表认领"
+    );
     for entry in book.entries() {
         assert!(
             ops()
@@ -172,6 +176,19 @@ fn standalone_registry_is_self_consistent_and_does_not_collide_with_commands() {
             .unwrap()
             .contains("solomni work")
     );
+}
+
+/// version 已离开产品命令表，但 TUI 的本地 /version 仍不借产品运行时。
+#[test]
+fn tui_version_is_a_local_action_and_version_leaves_the_table() {
+    assert!(catalog::resolve(&["version"]).is_none());
+    assert!(!crate::presentation::cli::shell::needs_runtime(
+        &["version"],
+        false,
+        false,
+    ));
+    let help = catalog::help_for_words(&["version"], false).unwrap();
+    assert!(help.contains("版本与构建档位"), "{help}");
 }
 
 /// 相位与执行者自洽：启动相只可能是系统单元，转录相不许挂系统单元。
