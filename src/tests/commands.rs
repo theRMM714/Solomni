@@ -373,14 +373,24 @@ fn upload_protocol_actions_are_in_the_execution_toolbook() {
 /// 对齐：表里的转录相命令 CLI 认得，且补全与建议只从表里出。
 #[test]
 fn core_commands_match_cli_dispatch() {
+    let registered = crate::presentation::cli::handler_ids();
     for op in phase(Phase::Core) {
         let literal = format!("\"{}\"", op.id);
         let generic = op.tool || matches!(op.id.as_str(), "tool" | "tools" | "tool_show");
         assert!(
-            CLI.contains(&literal) || generic,
-            "转录相命令 {} 在 presentation/cli.rs 里没有分派",
+            registered.contains(&op.id.as_str()) || CLI.contains(&literal) || generic,
+            "转录相命令 {} 没有 handler 或界面分派",
             op.id
         );
+        if op.executor == crate::units::business::tools::api::Executor::Core
+            && !matches!(op.id.as_str(), "tool" | "tools" | "tool_show")
+        {
+            assert!(
+                registered.contains(&op.id.as_str()),
+                "转录相核心命令 {} 没有注册 handler",
+                op.id
+            );
+        }
     }
     assert_eq!(catalog::suggest("sessoin"), Some("session".to_string()));
     assert!(catalog::complete("/se").iter().any(|w| w == "/session"));

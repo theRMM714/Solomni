@@ -14,6 +14,7 @@ use crate::units::business::turn::turn::api::Output;
 use serde_json::{Value, json};
 
 /// 目的：这一次调用带进来的全局修饰：命令行与转录中心各自填，后面的分派只认这几个事实。
+#[derive(Clone)]
 pub(crate) struct Opts {
     /// 目的：回执给机器读（`--json`，命令行与行内都有）。
     pub(crate) json: bool,
@@ -35,15 +36,7 @@ pub(crate) struct Opts {
     pub(crate) sandbox: Option<String>,
 }
 
-/// 目的：一条命令跑完之后屏幕该干什么。
-pub(crate) enum Outcome {
-    /// 目的：跑完了，带退出码（命令行据此 exit，转录中心只当一行输出）。
-    Done(i32),
-    /// 目的：转 Web 转录中心（端口）。
-    Web(u16),
-    /// 目的：退出（只在转录中心里出现）。
-    Exit,
-}
+pub(crate) use solomni_cli::Outcome;
 
 /// 目的：把一行文本切成词：空白分隔，双引号 / 单引号内的空格保留（`--note "a b"` 是一个值）。
 pub(crate) fn words(line: &str) -> Vec<String> {
@@ -78,7 +71,12 @@ pub(crate) fn words(line: &str) -> Vec<String> {
 }
 
 /// 目的：转录中心的一次输入：切词、摘修饰，再走与命令行同一个分派。
-pub(crate) fn run_line(faces: &Faces, system: &dyn System, line: &str, opts: &Opts) -> Outcome {
+pub(crate) fn run_line(
+    faces: &Faces,
+    system: &(dyn System + 'static),
+    line: &str,
+    opts: &Opts,
+) -> Outcome {
     let cut = words(line);
     let refs: Vec<&str> = cut.iter().map(String::as_str).collect();
     run_words(faces, system, &refs, opts)
@@ -165,7 +163,7 @@ pub(crate) fn needs_runtime(words: &[&str], help: bool, version: bool) -> bool {
 /// 约束：`--` 之后只当值（否定数、以短横线开头的值都写在它后面）。
 pub(crate) fn run_words(
     faces: &Faces,
-    system: &dyn System,
+    system: &(dyn System + 'static),
     words: &[&str],
     opts: &Opts,
 ) -> Outcome {
@@ -322,7 +320,13 @@ fn short_flag(word: &str) -> bool {
 }
 
 /// 目的：命令目录里的一条：手册与版本先答（不需要参数写对），再解析参数、交给执行者。
-fn run_op(faces: &Faces, system: &dyn System, op: &Op, tail: &[&str], opts: &Opts) -> Outcome {
+fn run_op(
+    faces: &Faces,
+    system: &(dyn System + 'static),
+    op: &Op,
+    tail: &[&str],
+    opts: &Opts,
+) -> Outcome {
     if opts.help {
         out!("{}", catalog::detail_op(op));
         return Outcome::Done(0);
@@ -367,7 +371,13 @@ fn run_op(faces: &Faces, system: &dyn System, op: &Op, tail: &[&str], opts: &Opt
 }
 
 /// 目的：启动相命令的执行：命令行上没人可问（缺 `--yes` 只预览），转录中心里就地一问。
-fn run_system(faces: &Faces, system: &dyn System, op: &Op, tail: &[&str], opts: &Opts) -> i32 {
+fn run_system(
+    faces: &Faces,
+    system: &(dyn System + 'static),
+    op: &Op,
+    tail: &[&str],
+    opts: &Opts,
+) -> i32 {
     if opts.interactive {
         return super::run_boot(faces, system, op, tail);
     }
@@ -375,70 +385,24 @@ fn run_system(faces: &Faces, system: &dyn System, op: &Op, tail: &[&str], opts: 
     boot::run(op, &operands, system, opts.json)
 }
 
-/// 目的：转录相命令的业务分派：参数已经按声明校验过，这里只按名字装调用。
-/// 约束：会话流（单 agent / 协作 / 代理）自己要进提示符，返回的是离开时的去向；其余命令跑完就回。
-fn dispatch(faces: &Faces, system: &dyn System, op: &Op, args: &Value, opts: &Opts) -> Outcome {
-    match op.id.as_str() {
-        "single" => return single_flow(faces, system, args, opts),
-        "collab" => {
-            collab_flow(faces, args, opts);
-            return Outcome::Done(0);
-        }
-        "proxy" => return proxy_flow(faces, system, None, opts),
-        _ => {}
-    }
-    // 会话创建：`--mode` 是交互流程的快捷入口（单 agent / 协作 / 核心代理），省略则走通用命令执行。
-    if op.id == "create_session"
-        && let Some(mode) = args.get("mode").and_then(Value::as_str)
-    {
-        return match mode {
-            "single" => single_flow(faces, system, args, opts),
-            "collab" => {
-                collab_flow(faces, args, opts);
-                Outcome::Done(0)
-            }
-            "proxy" => proxy_flow(faces, system, None, opts),
-            other => {
-                outln!(
-                    "[用法] --mode 只认 single / collab / proxy（收到 {}）",
-                    other
-                );
-                Outcome::Done(2)
-            }
-        };
-    }
-    let json = opts.json;
-    // 用法串由这条命令的声明派生：缺参 / 未知子命令时打的是同一份写法，不再各函数手写。
-    let usage = usage_named(op, &op.cli.join(" "));
-    let code = match op.id.as_str() {
-        "provider" => provider_flow(faces, args, json, &usage),
-        "model" => model_flow(faces, args, json, &usage),
-        "core" => core_flow(faces, args, json),
-        "resident" => resident_cmd(faces, args, json, &usage),
-        "secret" => secret_cmd(faces, args, json, &usage),
-        "config" => config_cmd(faces, args, json, &usage),
-        "workspace" => workspace_cmd(faces, args, json, opts.interactive, &usage),
-        "diagnose" => diagnose_cmd(faces, args, json, &usage),
-        "explain" => explain_cmd(faces, args, json, &usage),
-        "prompts" => prompts_cmd(faces, args, json),
-        other => {
-            if op.tool {
-                return Outcome::Done(act_and_print(
-                    faces,
-                    CommandCall {
-                        id: other.to_string(),
-                        args: args.clone(),
-                        caller: Caller::User,
-                        out: Output::Final,
-                    },
-                    json,
-                ));
-            }
-            outln!("[提示] {} 还没有接上执行者（装配时漏了）", other);
-            2
-        }
+/// 目的：转录相命令的业务分派：参数已经按声明校验过，这里只把上下文交给固定 handler 注册表。
+/// 约束：专门 handler 优先；其余 `tool: true` 命令走通用 runtime 动作分发。查不到就是装配漏了。
+fn dispatch(
+    faces: &Faces,
+    system: &(dyn System + 'static),
+    op: &Op,
+    args: &Value,
+    opts: &Opts,
+) -> Outcome {
+    let ctx = super::handlers::CliContext {
+        faces: faces.clone(),
+        opts: opts.clone(),
     };
-    Outcome::Done(code)
+    if let Some(outcome) = super::handlers::registry().dispatch(&ctx, system, op, args) {
+        return outcome;
+    }
+    outln!("[提示] {} 还没有接上执行者（装配时漏了）", op.id);
+    Outcome::Done(2)
 }
 
 /// 目的：纯呈现层自己的命令：手册、版本、退出、转 Web、重扫、模块清单。
