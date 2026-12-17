@@ -70,8 +70,13 @@ pub(crate) fn run(b: Booted<'_>) -> i32 {
             sandbox: b.flags.sandbox.clone(),
         };
         let words: Vec<&str> = b.flags.positionals.iter().map(String::as_str).collect();
-        return match crate::presentation::cli::shell::run_words(&b.faces, &b.system, &words, &opts)
-        {
+        return match crate::presentation::cli::shell::run_words(
+            &b.faces,
+            &b.system,
+            &words,
+            &opts,
+            crate::entry::cli_handlers::registry(),
+        ) {
             crate::presentation::cli::shell::Outcome::Done(code) => code,
             crate::presentation::cli::shell::Outcome::Web(port) => {
                 crate::entry::web::serve_web(
@@ -108,6 +113,7 @@ pub(crate) fn run(b: Booted<'_>) -> i32 {
             b.flags.no_version_control,
             b.flags.sandbox.clone(),
             &b.system,
+            crate::entry::cli_handlers::registry(),
         ) {
             crate::presentation::cli::CliExit::Exit => break,
             crate::presentation::cli::CliExit::Web(port) => {

@@ -5,3 +5,5 @@
 
 pub mod api;
 pub(crate) mod service;
+
+pub(crate) mod cli_commands;

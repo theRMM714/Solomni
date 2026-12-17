@@ -196,6 +196,7 @@ pub fn run(
     no_version_control: bool,
     sandbox: Option<String>,
     system: &(dyn System + 'static),
+    handlers: &'static handlers::CoreRegistry,
 ) -> CliExit {
     // 启动相可能已经把终端立起来了：一个进程只有一份能力事实，主循环不再重复 init。
     let fresh = !term::started();
@@ -269,7 +270,7 @@ pub fn run(
         // 前缀即类型：/ 开头是命令（与命令行同一处判定），其余都是消息（顶层没有会话就开一条核心代理）。
         // // 转义成字面的一个斜杠（消息本身以斜杠开头时才用得上）。
         let outcome = if let Some(literal) = line.strip_prefix("//") {
-            proxy_flow(&faces, system, Some(literal.to_string()), &opts)
+            proxy_flow(&faces, system, Some(literal.to_string()), &opts, handlers)
         } else if let Some(command) = line.strip_prefix('/') {
             let command = command.trim();
             if command.is_empty() {
@@ -279,10 +280,10 @@ pub fn run(
                 ));
                 continue;
             }
-            shell::run_line(&faces, system, command, &opts)
+            shell::run_line(&faces, system, command, &opts, handlers)
         } else {
             // 顶层没有会话：纯文本直接开一条核心代理会话，这句话就是第一句。
-            proxy_flow(&faces, system, Some(line.clone()), &opts)
+            proxy_flow(&faces, system, Some(line.clone()), &opts, handlers)
         };
         match outcome {
             shell::Outcome::Done(_) => continue,
@@ -384,7 +385,7 @@ pub(crate) mod catalog;
 mod commands;
 mod flows;
 mod gate;
-mod handlers;
+pub(crate) mod handlers;
 mod module_run;
 pub(crate) mod shell;
 pub(crate) mod standalone;
@@ -392,12 +393,6 @@ mod term;
 mod theme;
 mod tooling;
 mod view;
-
-/// 目的：已绑定 handler 的命令 id（命令面覆盖门禁用）；表格由 `handlers` 显式装配。
-#[cfg(test)]
-pub(crate) fn handler_ids() -> Vec<&'static str> {
-    handlers::registered_ids()
-}
 
 /// 目的：呈现层内部只许取根：`shell` 经这里进工具门，不直接引用兄弟模块。
 pub(crate) fn tooling_cmd(faces: &Faces, tail: &[&str], json: bool, help: bool) -> shell::Outcome {

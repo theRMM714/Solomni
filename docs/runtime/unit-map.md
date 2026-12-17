@@ -16,6 +16,7 @@
 | --- | --- |
 | `src/units/business/runtime.rs` | 单元入口与公开面 |
 | `src/units/business/runtime/api.rs` | 入站契约：`RuntimeOps`（启用 / 改需求 / 停止）、`CommandOps`（命令目录与分发）、`LogOps` 与动作词汇（`Caller` / `CommandCall` / `ActionView` / `CommandResult`）；另有内核词汇 `i18n` / `Note` / `Severity` 的转出（呈现层因此不必依赖 kernel）；`CliActionHost` / `cli_action_handler` 是未专门注册的 `tool: true` 命令共用的 CLI 动作 handler（呈现层只适配命令面、语言与输出 sink），`action_and_print` / `print_receipt` 从 runtime 单元统一给出回执判断；别处单元的形状不再经这里转出 |
+| `src/units/business/runtime/cli_commands.rs` | CLI 一次性命令的 runtime handler：`CliCommandHost` 把呈现层的 Faces 收窄为所需入站面；diagnose / explain / prompts / secret / resident / config / workspace / provider / model / core 十个 handler 与 `register_command_handlers`；以及 `register_action_handlers`（把所有 `tool: true` 且无专门 handler 的命令接 `cli_action_handler`） |
 | `src/units/business/runtime/service.rs` | 子模块声明与共用 import（各单元 `api` 的类型、压缩工厂、动作词汇）；不含任何用例身体 |
 | `src/units/business/runtime/service/core.rs` | 核心本体 `Core`：注入面字段、21 参构造 `Core::new`、访问器（`registry` / `registry_mut` / `log_handle` / `tools_handle` / …）、`registry_write`、`sync_compact_choice`，以及一批同名薄转发（含 `ambient_workspace`、`reveal_workspace_root`） |
 | `src/units/business/runtime/service/jobs.rs` | 生成中作业的取消表（`JobRegistry`）：同一会话每次生成各持一面旗；停止置位全部、摘旗按身份 |

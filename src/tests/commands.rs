@@ -16,6 +16,8 @@ const ENTRY_ARGS: &str = include_str!("../entry/args.rs");
 const COMMANDS: &str = include_str!("../presentation/cli/commands.rs");
 /// 会话流命令的执行函数（发起会话、注册处命令）。
 const FLOWS: &str = include_str!("../presentation/cli/flows.rs");
+/// 已迁入 runtime 单元的一次性 CLI 命令执行函数（诊断 / 密钥 / 常驻 / 配置 / 工作区）。
+const CLI_COMMANDS: &str = include_str!("../units/business/runtime/cli_commands.rs");
 /// 转录中心的分派实现（转录相命令的落点：主循环与共用词法）。
 const CLI: &str = concat!(
     include_str!("../presentation/cli.rs"),
@@ -373,7 +375,7 @@ fn upload_protocol_actions_are_in_the_execution_toolbook() {
 /// 对齐：表里的转录相命令 CLI 认得，且补全与建议只从表里出。
 #[test]
 fn core_commands_match_cli_dispatch() {
-    let registered = crate::presentation::cli::handler_ids();
+    let registered = crate::entry::cli_handlers::registry().ids();
     for op in phase(Phase::Core) {
         let literal = format!("\"{}\"", op.id);
         let generic = op.tool || matches!(op.id.as_str(), "tool" | "tools" | "tool_show");
@@ -552,7 +554,7 @@ fn body_of<'a>(sources: &'a str, name: &str) -> Option<&'a str> {
 /// 对齐：转录相命令的执行函数读的参数名必须在这一条命令的声明里。
 #[test]
 fn executors_only_read_the_params_their_command_declares() {
-    let sources = format!("{}\n{}\n{}", COMMANDS, FLOWS, CLI);
+    let sources = format!("{}\n{}\n{}\n{}", COMMANDS, FLOWS, CLI, CLI_COMMANDS);
     let mut checked = 0;
     for op in phase(Phase::Core) {
         let declared = declared_of(op);

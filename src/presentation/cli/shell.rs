@@ -76,10 +76,11 @@ pub(crate) fn run_line(
     system: &(dyn System + 'static),
     line: &str,
     opts: &Opts,
+    handlers: &'static super::handlers::CoreRegistry,
 ) -> Outcome {
     let cut = words(line);
     let refs: Vec<&str> = cut.iter().map(String::as_str).collect();
-    run_words(faces, system, &refs, opts)
+    run_words(faces, system, &refs, opts, handlers)
 }
 
 /// 目的：一个词表切出来的事实：三个修饰的最终值，以及摘掉它们之后剩下的词（第一个是命令或模块头）。
@@ -166,6 +167,7 @@ pub(crate) fn run_words(
     system: &(dyn System + 'static),
     words: &[&str],
     opts: &Opts,
+    handlers: &'static super::handlers::CoreRegistry,
 ) -> Outcome {
     let cut = match split_words(words, opts.json, opts.help, opts.version) {
         Ok(cut) => cut,
@@ -234,7 +236,7 @@ pub(crate) fn run_words(
             "tool_show" => return crate::presentation::cli::tooling_cmd(faces, tail, json, true),
             _ => {}
         }
-        return run_op(faces, system, op, tail, opts);
+        return run_op(faces, system, op, tail, opts, handlers);
     }
     if help {
         match catalog::help_for_words(&cut.rest, false) {
@@ -326,6 +328,7 @@ fn run_op(
     op: &Op,
     tail: &[&str],
     opts: &Opts,
+    handlers: &'static super::handlers::CoreRegistry,
 ) -> Outcome {
     if opts.help {
         out!("{}", catalog::detail_op(op));
@@ -365,7 +368,7 @@ fn run_op(
     };
     match op.executor {
         Executor::System => Outcome::Done(run_system(faces, system, op, tail, opts)),
-        Executor::Core => dispatch(faces, system, op, &args, opts),
+        Executor::Core => dispatch(faces, system, op, &args, opts, handlers),
         Executor::Ui => dispatch_ui(faces, op, &args, opts),
     }
 }
@@ -393,12 +396,14 @@ fn dispatch(
     op: &Op,
     args: &Value,
     opts: &Opts,
+    handlers: &'static super::handlers::CoreRegistry,
 ) -> Outcome {
     let ctx = super::handlers::CliContext {
         faces: faces.clone(),
         opts: opts.clone(),
+        handlers,
     };
-    if let Some(outcome) = super::handlers::registry().dispatch(&ctx, system, op, args) {
+    if let Some(outcome) = handlers.dispatch(&ctx, system, op, args) {
         return outcome;
     }
     outln!("[提示] {} 还没有接上执行者（装配时漏了）", op.id);
