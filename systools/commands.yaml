@@ -2092,7 +2092,7 @@ commands:
   - edit
 - name: upload_begin
   brief: 开始一次可续传上传：声明会话、文件名与文件大小；同名冲突如实返回，不静默覆盖。
-  desc: 开始一次可续传上传：声明会话、文件名与文件大小；同名冲突如实返回（uploaded=false），不静默覆盖。返回 upload_id 后按 offset 逐片 upload_chunk。
+  desc: 开始一次可续传上传：声明会话、文件名与文件大小；同名冲突如实返回（uploaded=false），不静默覆盖。返回 upload_id 后按 offset 逐片续传。
   group: session
   phase: core
   executor: core
