@@ -421,83 +421,25 @@ pub(super) fn resident_list(faces: &Faces, json: bool) -> i32 {
     0
 }
 
-/// 目的：按界面语言渲染一条工具回执（正文原文 + 说明），并按严重度给出成功 / 警告 / 失败标签。
-/// 约束：正文由工具进程写出、原样打印；说明按稳定码从目录渲染，不在这里拼句子。
-pub(super) fn print_receipt(faces: &Faces, v: &Value) {
-    let lang = match faces.registry.settings() {
+/// 目的：当前设置的语言（读不到设置时用源语言）；回执文案统一按它渲染。
+pub(super) fn receipt_lang(faces: &Faces) -> crate::units::business::i18n::api::Lang {
+    match faces.registry.settings() {
         Ok(s) => crate::units::business::i18n::api::pick(&s.lang),
         Err(_) => crate::units::business::i18n::api::Lang::source(),
-    };
-    let body = v.get("output").and_then(|s| s.as_str()).unwrap_or("");
-    let notes: Vec<crate::units::business::runtime::api::Note> = v
-        .get("notes")
-        .and_then(|n| serde_json::from_value(n.clone()).ok())
-        .unwrap_or_default();
-    let severity = v
-        .get("severity")
-        .and_then(|s| {
-            serde_json::from_value::<crate::units::business::runtime::api::Severity>(s.clone()).ok()
-        })
-        .unwrap_or(if v.get("ok").and_then(|b| b.as_bool()).unwrap_or(true) {
-            crate::units::business::runtime::api::Severity::Info
-        } else {
-            crate::units::business::runtime::api::Severity::Error
-        });
-    let text = crate::units::business::i18n::api::render_receipt(lang, body, &notes);
-    if !text.trim().is_empty() {
-        outln!("{}", text);
     }
-    outln!(
-        "[{}]",
-        crate::units::business::i18n::api::label(lang, severity)
-    );
 }
 
-/// 目的：把一次动作的结果按 CLI 习惯打出来（`--json` 时原样给机器读的结果）；返回退出码。
+/// 目的：执行一次用户动作并按 CLI 习惯输出（`--json` 时原样给机器读的结果）；返回退出码。
 pub(super) fn act_and_print(faces: &Faces, call: CommandCall, json: bool) -> i32 {
-    match faces.commands.execute(call) {
-        Ok(CommandResult::Done(v)) => {
-            let ok = v.get("ok").and_then(|x| x.as_bool()).unwrap_or(true);
-            if json {
-                outln!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
-                return if ok { 0 } else { 3 };
-            }
-            if !ok {
-                print_receipt(faces, &v);
-                return 3;
-            }
-            if let Some(list) = v.get("operations").and_then(|o| o.as_array()) {
-                let names: Vec<&str> = list.iter().filter_map(|x| x.as_str()).collect();
-                outln!("[完成] 发现操作：{}", names.join("、"));
-                return 0;
-            }
-            if v.get("output").is_some() || v.get("notes").is_some() {
-                print_receipt(faces, &v);
-                return 0;
-            }
-            outln!("[完成]");
-            0
-        }
-        Ok(CommandResult::Replayed(events)) => {
-            if json {
-                outln!(
-                    "{}",
-                    serde_json::to_string_pretty(&Value::Array(events)).unwrap_or_default()
-                );
-                return 0;
-            }
-            outln!("[完成]");
-            0
-        }
-        Ok(CommandResult::Advanced(_)) => {
-            outln!("[提示] 这条动作需要一条会话才能跑：在 TUI / Web 里用，或让 agent 调");
-            2
-        }
-        Err(e) => {
-            outln!("[错误] {}", e);
-            1
-        }
-    }
+    let lang = receipt_lang(faces);
+    let mut emit = |line: &str| outln!("{}", line);
+    crate::units::business::runtime::api::action_and_print(
+        &*faces.commands,
+        lang,
+        json,
+        call,
+        &mut emit,
+    )
 }
 
 /// 目的：提交时间的人读标签：最近用相对时间，较老直接给时间戳（终端不引第三方日期库）。
