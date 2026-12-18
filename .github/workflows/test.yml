@@ -260,17 +260,18 @@ jobs:
         with:
           node-version: "24"
 
-      # 闸门判定与复用判定的纯函数自测：要合并进去的 gate 逻辑必须在这一步就验过（各 13 例，含「覆盖率不参与判定」
-      # 与「复用证据不完整就不赦免 skipped」）。复用命中时 workflow job 被跳过，同样的自测在 acceptance-reuse 里已跑过。
+      # 闸门 / 复用 / 发布批量提交的纯函数自测：要合并进去的 gate 逻辑必须在这一步就验过（各 13 例，含「覆盖率不参与判定」
+      # 与「复用证据不完整就不赦免 skipped」；ci-publish 自测钉住 Git Data API 的 5 请求序列与 base_tree）。
+      # 复用命中时 workflow job 被跳过，gate / reuse 自测在 acceptance-reuse 里已跑过。
       - name: 闸门判定自测
-        run: node tests/ci-gate.mjs --self-test && node tests/ci-reuse.mjs --self-test
+        run: node tests/ci-gate.mjs --self-test && node tests/ci-reuse.mjs --self-test && node tests/ci-publish.mjs --self-test
 
       # go install 用固定版本 tag（runner 自带 go）；不用浮动下载脚本，避免"今天能跑明天不能跑"。
       - name: 工作流静态检查（actionlint）
         run: |
           set -euo pipefail
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-          # 不带参数 = 自动检查 .github/workflows 下所有 workflow（当前 3 个，新文件自动纳入）；
+          # 不带参数 = 自动检查 .github/workflows 下所有 workflow（新文件自动纳入）；
           # 内联 bash 由 actionlint 调 shellcheck 检查（ubuntu runner 自带）。
           "$(go env GOPATH)/bin/actionlint" -no-color
 
@@ -761,7 +762,7 @@ jobs:
           set -euo pipefail
 
           # 每个平台把 quality 与 e2e 两份报告合并成该平台唯一的 test-report.json（tests/ci-merge.mjs），
-          # 再由 ci-publish.mjs 写内容、失败证据与 Contents API。串行调用避免三平台同时覆盖 ci-report。
+          # 再由 ci-publish.mjs 用 Git Data API 一次提交写内容、失败证据与报告。串行调用避免三平台同时覆盖 ci-report。
           for platform in windows-latest ubuntu-latest macos-latest; do
             rm -rf target
             mkdir -p target/test-logs

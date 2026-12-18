@@ -322,7 +322,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 | `acceptance-reuse` | 仅 PR 事件：取同 sha 的历史运行与 job 结论，判本次能否复用（命中则其余 lane job 全跳过） | `node tests/ci-reuse.mjs`（含 `node tests/ci-gate.mjs --self-test` 自检） |
 | `docs` | 有文档变更：文档审查（门户 / 链接 / 根文档路由） | `node run-tests.js --audit=docs` |
 | `structure` | 始终跑：结构审查（代码↔文档结构；文档与真相源比对 + 纯文本检查） | `node run-tests.js --audit=structure` |
-| `workflow` | 始终跑：工作流静态检查（闸门 / 复用判定自测 + actionlint 阻断 + zizmor 固定 1.32.0 阻断，findings 即失败；只读 checkout 全部关凭据，发布 job 有行内豁免） | `node tests/ci-gate.mjs --self-test` + `node tests/ci-reuse.mjs --self-test`；`actionlint -no-color`（阻断）；`zizmor@1.32.0 --persona=regular --format=plain .github/workflows`（findings 即失败） |
+| `workflow` | 始终跑：工作流静态检查（闸门 / 复用判定自测 + actionlint 阻断 + zizmor 固定 1.32.0 阻断，findings 即失败；只读 checkout 全部关凭据，发布 job 有行内豁免） | `node tests/ci-gate.mjs --self-test` + `node tests/ci-reuse.mjs --self-test` + `node tests/ci-publish.mjs --self-test`；`actionlint -no-color`（阻断）；`zizmor@1.32.0 --persona=regular --format=plain .github/workflows`（findings 即失败） |
 | `gate` | 汇总五个 lane 的结果（`changes` 的分类 + `docs` / `structure` / `workflow` / `quality` / `e2e`；`coverage` 不在其中），规则集里唯一代表代码/文档验收的必填检查；不产报告 | `node tests/ci-gate.mjs` |
 | `publish-report` | 汇总三条 lane 的报告并发布 `ci-report` | `tests/ci-merge.mjs` + `tests/ci-publish.mjs` |
 
@@ -354,6 +354,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 
 - `publish-report` 把三条 lane 的产物（`structure-report`、`docs-report`、`test-report-<os>` 与 `e2e-report-<os>`）汇总：
 - 平台的 quality / e2e 两份先用 `tests/ci-merge.mjs` 合并成该平台唯一的 `test-report.json`，再由 `tests/ci-publish.mjs` 发布。
+- 一次 `ci-publish.mjs` 调用的所有文件（`meta.json` / `test-report.json` / `logs/*`）走 Git Data API 一次提交：取 ref → parent commit → 建带 `base_tree` 的 tree（内联 UTF-8 content）→ 建 commit → PATCH ref，共 5 个请求。不再逐文件 `GET + PUT /contents`（一个平台二十多份日志原来要五十多个串行往返，实测 2.1–2.4 min）。自测随 `workflow` job 跑：`node tests/ci-publish.mjs --self-test`。
 - **任一半缺报告都补一条 `fail` 步骤**——"没跑到"不能读成"通过"。
 - 两份产物的上传根必须都是 `target/`（发布端把它们 `cp` 进 `target/` 再找 `target/` 下的 `e2e-report.json`）；e2e 的夹具日志先收进 `target/e2e-logs/` 再上传，否则上传根会被抬到仓库根，报告落成 `target/target/` 下的 `e2e-report.json` 而被判成"没产出"。发布步骤为此留了一条布局检查：落到嵌套路径就让发布红，不静默丢 L4。
 - Draft 的 run 里依赖 job 都跳过，发布也跳过：不拿空产物发报告。
