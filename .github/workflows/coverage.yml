@@ -1,0 +1,117 @@
+# 覆盖率报告（Linux）：只报不拦，不进验收闸门，也不再是每个 PR 的 test.yml job。
+# 以前每次代码 PR 都跑（Linux 单平台，中位 6.3 min；gate 9.3 已绿时 run 仍会因它拖到 19.9）。
+# 这是观察指标而不是合并判据：改为每周一 UTC 03:00 的定时审计 + 手动 workflow_dispatch。
+# 手动派发可以给 diff_base（例如 PR base sha）做变更行统计；不给只判风险桶。
+# 只缓存 cargo registry/git，不缓存 target/（插桩产物带 RUSTFLAGS，跨提交复用会把编译缓存搅乱）。
+name: 覆盖率报告
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      clean:
+        description: "跳过缓存，按干净机器跑"
+        type: boolean
+        default: false
+      diff_base:
+        description: "变更行统计的基线 git sha（留空只判风险桶）"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage
+  cancel-in-progress: false
+
+jobs:
+  coverage:
+    name: 覆盖率报告（Linux）
+    # 只报不拦：不达标按 policy.reportOnly 退出 0；坏跑（测试/e2e 挂）仍非零。
+    # 这不是合并闸门（不在 test.yml 的 gate 判定里）；它独立成工作流后不阻塞任何 PR。
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    # 冷机要编译两遍（普通 + 插桩）再跑 L4；给足时间，超时按失败处理。
+    timeout-minutes: 60
+    # 开发工具链统一项目内（与本机同一口径）；缓存路径落 platform/linux/（env.js 默认路径）。
+    env:
+      OS_KEY: linux
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 只读 job：不写仓库，关闭令牌持久化（zizmor artipacked）。
+          persist-credentials: false
+          # 变更行统计要拿基线做 git diff；浅克隆没有基线提交。
+          fetch-depth: 0
+
+      # 点火 node：固定 24；coverage 入口 re-exec 到项目内 node，这里只负责点火。
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      # 工具链缓存：与 quality 同一 key、同一批路径（只恢复不保存；保存由 cache-seed.yml / quality 做）。
+      - name: 恢复项目内工具链缓存（inputs.clean 时跳过）
+        if: ${{ !inputs.clean }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            platform/${{ env.OS_KEY }}/rustup
+            platform/${{ env.OS_KEY }}/cargo/bin
+            .tools/toolchains
+            .tools/mingw64
+            .tools/bin
+            .tools/zig
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+
+      - name: 建项目内 CARGO_HOME（缓存要求目录先存在）
+        if: ${{ !inputs.clean }}
+        shell: bash
+        run: mkdir -p "platform/${OS_KEY}/cargo"
+
+      # 只缓存依赖：插桩产物带 RUSTFLAGS，跨提交复用会把编译缓存搅乱，不缓存 target/。
+      - name: 恢复依赖缓存（inputs.clean 时跳过）
+        if: ${{ !inputs.clean }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            platform/${{ env.OS_KEY }}/cargo/registry
+            platform/${{ env.OS_KEY }}/cargo/git
+          key: ${{ runner.os }}-${{ runner.arch }}-coverage-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-coverage-cargo-
+
+      # 装齐项目内工具链（与本机同一口径）：cargo-llvm-cov 与 llvm-tools-preview 经 setup-dev
+      # 装进项目内（.tools/bin 与项目内 rustup），不再用 runner 的 rustup / 预编译动作。
+      - name: 装齐项目内开发工具链（env.js + setup-dev）
+        run: |
+          node env.js setup --yes
+          node setup-dev.js --yes
+
+      # 四步：测试进程内 profile → 插桩构建产品 → L4 子进程 profile → 合并报告并按风险区统计 80/60/100。
+      # 只报不拦（tests/coverage-policy.json 的 reportOnly）：桶与变更行不达标只打回执。
+      # 测试或 e2e 坏跑仍非零；缺工具直接非零，不记 env-skip 冒充通过。
+      - name: 采集并报告覆盖率
+        env:
+          # 手动派发可给 diff_base；不给（含定时）只判风险桶。
+          COVERAGE_DIFF_BASE: ${{ inputs.diff_base }}
+        run: node tests/coverage.mjs --collect
+
+      - name: 留产物（覆盖率报告与摘要；无论成败）
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-report
+          path: target/coverage/
+          if-no-files-found: ignore
+
+      - name: 保存依赖缓存（仅 main）
+        if: ${{ !inputs.clean && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            platform/${{ env.OS_KEY }}/cargo/registry
+            platform/${{ env.OS_KEY }}/cargo/git
+          key: ${{ runner.os }}-${{ runner.arch }}-coverage-cargo-${{ hashFiles('Cargo.lock') }}

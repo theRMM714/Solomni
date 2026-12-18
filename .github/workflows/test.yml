@@ -9,19 +9,17 @@
 # 真机围栏、TLS 出站）；文档/结构审查在 CI 里跑是为了合并闸门，不是补平台结论。inputs.clean=true 跳过缓存，用于「干净机器」验收。契约见 docs/testing/execution-ci.md。
 #
 # job 结构：平台相关的是 quality（平台门禁 + 单元 + 探针 + 前端冒烟）与 e2e（L4 端到端）；
-# 覆盖率报告 coverage 只在 Linux 采集（子进程 profile 依赖 POSIX 信号正常退出，Windows 的 TerminateProcess
-# 会丢掉产品进程 atexit 写出的 profile；平台专有代码由三平台 quality 的行为测试覆盖）。
-# 覆盖率不是验收闸门：它不进 gate 的判定（tests/ci-gate.mjs 不读它），job 级 continue-on-error 让它红了也不改
-# workflow 结论——报告只作为观察指标留档。
+# 覆盖率报告只在 Linux 采集（子进程 profile 依赖 POSIX 信号正常退出）；它不进 gate，只报不拦，已挪出本工作流，
+# 独立为 .github/workflows/coverage.yml（周一 UTC 03:00 定时 + 手动派发）——不再让每个代码 PR 付这份观察成本。
 # 平台无关的是 changes（分流）、docs（文档审查）、structure（结构审查）、workflow（工作流静态检查）、
 # gate（验收闸门）与 publish-report（汇总发布）。
-# 有代码变更 → quality / coverage / e2e；有文档变更 → docs；structure / workflow 始终跑（结构代码和文档两边都能破坏；
+# 有代码变更 → quality / e2e；有文档变更 → docs；structure / workflow 始终跑（结构代码和文档两边都能破坏；
 # workflow 改坏会让必填检查不上报，所以不按变更类型跳过）。
 # gate 汇总五个 lane 的结果，是规则集里唯一代表代码/文档验收的必填检查：quality / e2e 是矩阵 job，被 job 级 if 跳过时
 # 矩阵不展开，只报一条名字带字面量 ${{ matrix.os }} 的 skipped，永远对不上按平台名配置的 required context。
 # gate 的判定逻辑在 tests/ci-gate.mjs（--self-test 覆盖跳过合法性），本文件只把 needs.*.result 传进去。
 # acceptance-reuse（仅 PR 事件）：同一 head sha 上已有一次「闸门 + 本次要求的 lane 全绿」的运行时，本次只跑
-# changes / acceptance-reuse / gate 三条轻量 job，其余 lane 与 coverage / publish-report 全跳过——Ready 触发会
+# changes / acceptance-reuse / gate 三条轻量 job，其余 lane 与 publish-report 全跳过——Ready 触发会
 # 为必填检查新建一条 check run，同一 commit 不必再占三平台 runner。判据与 fail-closed 在 tests/ci-reuse.mjs
 # （含 --self-test）；workflow_dispatch 永不复用，它始终是去拿真机结论的入口。
 # 报告统一到 ci-report：runs/structure、runs/docs、runs/<os>；gate 只做闸门，不产报告。
@@ -30,7 +28,7 @@
 # 缓存只读不写：任何 ref 都能恢复，保存只在 main（PR 的缓存分支作用域只对同分支可见，存了只会挤掉主线缓存项）。
 # main 的工具链缓存与 cargo 依赖/编译产物缓存由 push 触发的 .github/workflows/cache-seed.yml 播种（按清单路径过滤，
 # 未命中才暖/保存）；本工作流的保存只留手动派发到 main 的 quality 这一路兜底。
-# 开发工具链统一项目内（与本机同一口径）：quality / e2e / coverage 跑 env.js setup（+ setup-dev）装齐
+# 开发工具链统一项目内（与本机同一口径）：quality / e2e 跑 env.js setup（+ setup-dev）装齐
 # Rust / cc / python / node / 组件 / 供应链工具，探针在场即跳过；工具链缓存按清单哈希取，由 cache-seed.yml
 # 与 quality（手动派发到 main）保存。
 # setup-node 固定 24 只作点火：门禁入口 re-exec 到项目内 node（env.js 的 reexecProjectNode）。
@@ -614,99 +612,6 @@ jobs:
           path: target/playwright
           key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
 
-  coverage:
-    name: 覆盖率报告（Linux）
-    # 只报不拦：不达标按 policy.reportOnly 退出 0；坏跑（测试/e2e 挂）仍非零，但只是这份报告红，
-    # 既不进 gate 的判定，也不把 workflow 判成失败（job 级 continue-on-error）。
-    continue-on-error: true
-    needs: [changes, acceptance-reuse]
-    # 有代码变更才跑；覆盖率要跑单元/平台测试 + 插桩构建 + L4，成本高于 quality，不放进矩阵。同一 sha 已全绿时由复用判定跳过。
-    if: ${{ github.event_name != 'push' && always() && !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (needs.changes.result != 'success' || needs.changes.outputs.code_changed != 'false') && needs.acceptance-reuse.outputs.reused != 'true' }}
-    runs-on: ubuntu-latest
-    # 冷机要编译两遍（普通 + 插桩）再跑 L4；给足时间，超时按失败处理。
-    timeout-minutes: 60
-    # 开发工具链统一项目内（与本机同一口径）；缓存路径落 platform/linux/（env.js 默认路径）。
-    env:
-      OS_KEY: linux
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # 只读 job：不写仓库，关闭令牌持久化（zizmor artipacked）。
-          persist-credentials: false
-          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || github.sha }}
-          # 变更行门禁要拿 PR 基线做 git diff；浅克隆没有基线提交。
-          fetch-depth: 0
-
-      # 点火 node：固定 24；coverage 入口 re-exec 到项目内 node，这里只负责点火。
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24"
-
-      # 工具链缓存：与 quality 同一 key、同一批路径（只恢复不保存——保存由 quality 统一做，见那里的注释）。
-      - name: 恢复项目内工具链缓存（inputs.clean 时跳过）
-        if: ${{ !inputs.clean }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            platform/${{ env.OS_KEY }}/rustup
-            platform/${{ env.OS_KEY }}/cargo/bin
-            .tools/toolchains
-            .tools/mingw64
-            .tools/bin
-            .tools/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
-
-      - name: 建项目内 CARGO_HOME（缓存要求目录先存在）
-        if: ${{ !inputs.clean }}
-        shell: bash
-        run: mkdir -p "platform/${OS_KEY}/cargo"
-
-      # 只缓存依赖：插桩产物带 RUSTFLAGS，跨提交复用会把编译缓存搅乱，不缓存 target/。
-      - name: 恢复依赖缓存（inputs.clean 时跳过）
-        if: ${{ !inputs.clean }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            platform/${{ env.OS_KEY }}/cargo/registry
-            platform/${{ env.OS_KEY }}/cargo/git
-          key: ${{ runner.os }}-${{ runner.arch }}-coverage-cargo-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-coverage-cargo-
-
-      # 装齐项目内工具链（与本机同一口径）：cargo-llvm-cov 与 llvm-tools-preview 经 setup-dev
-      # 装进项目内（.tools/bin 与项目内 rustup），不再用 runner 的 rustup / 预编译动作。
-      - name: 装齐项目内开发工具链（env.js + setup-dev）
-        run: |
-          node env.js setup --yes
-          node setup-dev.js --yes
-
-      # 四步：测试进程内 profile → 插桩构建产品 → L4 子进程 profile → 合并报告并按风险区统计 80/60/100。
-      # 只报不拦（tests/coverage-policy.json 的 reportOnly）：桶与变更行不达标只打回执，本 job 变红不阻塞合并，
-      # gate 对它只出 ::warning。测试或 e2e 坏跑仍非零；缺工具直接非零，不记 env-skip 冒充通过。
-      - name: 采集并报告覆盖率
-        env:
-          # PR 才有基线；main 推送与手动运行只判风险桶。
-          COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha }}
-        run: node tests/coverage.mjs --collect
-
-      - name: 留产物（覆盖率报告与摘要；无论成败）
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-report
-          path: target/coverage/
-          if-no-files-found: ignore
-
-      - name: 保存依赖缓存（仅 main）
-        if: ${{ !inputs.clean && github.ref == 'refs/heads/main' }}
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            platform/${{ env.OS_KEY }}/cargo/registry
-            platform/${{ env.OS_KEY }}/cargo/git
-          key: ${{ runner.os }}-${{ runner.arch }}-coverage-cargo-${{ hashFiles('Cargo.lock') }}
-
   gate:
     name: 验收闸门
     # 规则集里代表「代码/文档验收可合并」的必填检查：quality / e2e 是矩阵 job，被 job 级 if 跳过时矩阵不展开，
@@ -715,7 +620,7 @@ jobs:
     # always()：依赖失败或被跳过也要给出结论；取消的 job 结果不是 success，同样判失败，不让 skipped 冒充通过。
     # 复用（acceptance-reuse 判定同 sha 已全绿）时各 lane 被跳过：只有列进 REUSED_LANES 的 lane 才算合法跳过，
     # 结论里带上来源运行号，让人一眼看出这次绿是从哪次 run 来的。
-    # coverage 不在 needs 里：覆盖率报告不是验收闸门，等它只会让合并多一个无关的等待。
+    # coverage 报告已是独立的 coverage.yml，不在本工作流，也不进闸门 needs。
     needs: [changes, acceptance-reuse, docs, structure, workflow, quality, e2e]
     if: ${{ github.event_name != 'push' && always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest

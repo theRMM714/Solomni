@@ -220,13 +220,13 @@ node run-tests.js --coverage
 # 等价于 node tests/coverage.mjs --collect
 ```
 
-- 统计口径是 `tests/coverage-policy.json` 的三类风险区：产品 80%、平台/进程适配 60%、安全策略 100%；PR 另算变更行：新增 Rust 行 90%，安全桶变更行 100%。这些数字只用于报告回执，不是合并判据——覆盖率是风险下限，不是质量目标（[TESTING.md](../../TESTING.md) 一）。
-- 只报不拦：`policy.reportOnly` 为 true 时，任一桶或变更行不达标只打印回执、退出码 0。它**不是验收闸门**：`gate` 不读 `coverage` 的结论（`tests/ci-gate.mjs` 的 lane 表里没有它），job 级 `continue-on-error` 让这份报告红了也不改变 workflow 结论（`.github/workflows/test.yml`）。要卡线时本地加 `--strict`（`node tests/coverage.mjs --collect --strict` / `--report <txt> --check --strict`），那是一次性的本地判定，不改 CI 口径。
-- 变更行用 `git diff <base>...HEAD -- "*.rs"` 的新侧新增行，只判报告里有执行面的行；测试文件、seam 与注释/空行不计。纯搬运（换文件、换路径限定、rustfmt 重排、统一改名）另作识别，不计入分母，三层判据依次是：整函数在抹掉注释与字符串、去掉路径限定后 token 相似度 ≥0.98；把 rustfmt 拆开的续行并成一条语句、成员链取末段、再按本次 diff 的等长增删块投票得出改名表（票数 ≥5 且占比 ≥80%）后逐字相同；最后才按「归一化后逐字相同、且本次 PR 触及文件的基线版本里出现过」兜底（每个基线键只抵一次）；回执打印不计的行数（`tests/coverage.mjs` 的 `movedLines`）。搬运行不是新逻辑，但新写的行照旧要覆盖——兜底只认基线里已有同形内容的行。CI 的 `coverage` job 在 PR 上把 `github.event.pull_request.base.sha` 传给 `COVERAGE_DIFF_BASE`，并取全历史；main 推送与手动运行只判风险桶。
+- 统计口径是 `tests/coverage-policy.json` 的三类风险区：产品 80%、平台/进程适配 60%、安全策略 100%；给了 `diff_base` 时另算变更行：新增 Rust 行 90%，安全桶变更行 100%。这些数字只用于报告回执，不是合并判据——覆盖率是风险下限，不是质量目标（[TESTING.md](../../TESTING.md) 一）。
+- 只报不拦：`policy.reportOnly` 为 true 时，任一桶或变更行不达标只打印回执、退出码 0。它**不是验收闸门**：`gate` 不读 `coverage` 的结论（`tests/ci-gate.mjs` 的 lane 表里没有它），`continue-on-error` 让这份报告红了也不改变结论。**调度**：独立工作流 `.github/workflows/coverage.yml`（Linux；每周一 UTC 03:00 定时 + `workflow_dispatch`），不再随 PR 运行——只报不拦的观察指标不占 PR 的 critical path，也不再付每 PR 6.3 min 的 runner 成本。要卡线时本地加 `--strict`（`node tests/coverage.mjs --collect --strict` / `--report <txt> --check --strict`），那是一次性的本地判定，不改 CI 口径。
+- 变更行用 `git diff <base>...HEAD -- "*.rs"` 的新侧新增行，只判报告里有执行面的行；测试文件、seam 与注释/空行不计。纯搬运（换文件、换路径限定、rustfmt 重排、统一改名）另作识别，不计入分母，三层判据依次是：整函数在抹掉注释与字符串、去掉路径限定后 token 相似度 ≥0.98；把 rustfmt 拆开的续行并成一条语句、成员链取末段、再按本次 diff 的等长增删块投票得出改名表（票数 ≥5 且占比 ≥80%）后逐字相同；最后才按「归一化后逐字相同、且本次 PR 触及文件的基线版本里出现过」兜底（每个基线键只抵一次）；回执打印不计的行数（`tests/coverage.mjs` 的 `movedLines`）。搬运行不是新逻辑，但新写的行照旧要覆盖——兜底只认基线里已有同形内容的行。`coverage.yml` 取全历史；手动 `workflow_dispatch` 可给 `diff_base`（例如 PR base sha）用于 `COVERAGE_DIFF_BASE` 做变更行统计，定时运行不给基线、只判风险桶。
 - 统计前剔除 `src/tests/**`、`tests/**`、`*tests.rs` 与 `#[cfg(test)]` 到配对右花括号的整段；否则内联测试会把覆盖率抬高。`policy.excludes` 的显式 seam 豁免必须逐条写文件、行段与理由，评估时打印豁免行数。
 - Linux 同时采集测试进程与产品子进程：先 `cargo llvm-cov --workspace --all-targets --no-report`，再用同一份插桩环境 `cargo build --bin solomni`，然后以 `E2E_COVERAGE=1` 跑 L4（优雅停止让子进程写 profile），最后合并 `*.profraw` 出报告。测试或 E2E 失败（坏跑）非零退出；桶与变更行不达标只打回执、退出 0。
 - Windows 不判定行覆盖：Node 的 `SIGINT` 在 Windows 是 `TerminateProcess`，产品子进程来不及写 profile；只靠进程内报告会让产品桶假性不达标。macOS 不在本门禁内，避免为同一结论再付一份 runner。平台专有行为由三平台 `quality` 的真机探针与安全行为矩阵承担，不靠行覆盖替代。
-- 工具缺失（`cargo-llvm-cov` 或 `llvm-tools-preview`）直接失败并打印安装命令，不再记 env-skip；CI 的 `coverage` job 经 `env.js setup` + `setup-dev` 装进项目内（`cargo-llvm-cov` 落 `.tools/bin`、`llvm-tools-preview` 落项目内 rustup），与本机同一口径。
+- 工具缺失（`cargo-llvm-cov` 或 `llvm-tools-preview`）直接失败并打印安装命令，不再记 env-skip；`coverage.yml` 经 `env.js setup` + `setup-dev` 装进项目内（`cargo-llvm-cov` 落 `.tools/bin`、`llvm-tools-preview` 落项目内 rustup），与本机同一口径。
 - 报告落 `target/coverage/`；未覆盖的生产路径在本次内补测或给出显式 seam，不留缺口条目。
 
 ### 突变测试工作流（手动 + 每周一）
@@ -306,19 +306,18 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 ### CI（GitHub Actions）：跨平台与真机的参考事实来源
 
 - 跨平台验收工作流是 `.github/workflows/test.yml`，**两种触发：PR（目标 `main`，且已 Ready for review）与手动 `workflow_dispatch`**。合并 PR 的 `push` 不再触发本工作流（main 不重跑门禁、不碰 `ci-report`）；缓存播种在独立的 `.github/workflows/cache-seed.yml`（push 到 `main` 的清单路径过滤 + 手动派发）。Draft PR 的 `opened` / `synchronize` 仍会创建 run，但所有 job 跳过（不耗 runner，也不发布 `ci-report`）；标 Ready（`ready_for_review`）才跑验收，之后的推送同样重跑。
-- **同一 sha 已全绿时不重跑（仅 PR 事件）**：`acceptance-reuse` job 先查同一 `head_sha` 上本工作流的历史运行，要求那次 `验收闸门` 与本次分类要求的每条 lane 都 success；命中就只跑 `changes` / `acceptance-reuse` / `gate` 三条轻量 job，其余 lane 与 `coverage` / `publish-report` 全跳过，`gate` 的结论里带来源运行号。判据与 fail-closed 在 `tests/ci-reuse.mjs`（`--self-test` 13 例，与 `tests/ci-gate.mjs` 的自测同在 `acceptance-reuse` job 里先跑）；取不到数据、结论不是 success、sha 不符、事件是 `push`、或本次要求的 lane 那次没跑绿——一律照常全跑。`workflow_dispatch` 自身永不复用：它就是去拿他平台真机结论的入口。
+- **同一 sha 已全绿时不重跑（仅 PR 事件）**：`acceptance-reuse` job 先查同一 `head_sha` 上本工作流的历史运行，要求那次 `验收闸门` 与本次分类要求的每条 lane 都 success；命中就只跑 `changes` / `acceptance-reuse` / `gate` 三条轻量 job，其余 lane 与 `publish-report` 全跳过，`gate` 的结论里带来源运行号。判据与 fail-closed 在 `tests/ci-reuse.mjs`（`--self-test` 13 例，与 `tests/ci-gate.mjs` 的自测同在 `acceptance-reuse` job 里先跑）；取不到数据、结论不是 success、sha 不符、事件是 `push`、或本次要求的 lane 那次没跑绿——一律照常全跑。`workflow_dispatch` 自身永不复用：它就是去拿他平台真机结论的入口。
 - PR 验收 PR head 提交（`SOURCE_SHA`），报告的 `sha` 因此等于 PR 头；手动派发验收 `github.sha`。
 - 矩阵 `windows-latest / ubuntu-latest / macos-latest`（`fail-fast: false`，一个平台失败不影响另外两个出结论）。
 - 来自 fork 的 PR 照跑测试，但不发布 `ci-report`（token 只读）。
 - **Linux 分片的前置条件**：`quality` 在跑门禁前先记录 runner 的**原生状态**——`kernel.apparmor_restrict_unprivileged_userns` 的改前值与非特权 `unshare -Ur` 建不建得出（当前 `ubuntu-latest` 实测：开关 = 1、建不出），并就地核实「只给单个可执行文件授 `userns` 的 AppArmor profile」这条出路（在开关仍为 1 时装载后确实建得出，记为 notice；装载失败或不成立记为 warning，不判 job 成败），然后才把开关置 0（内核/发行版没这个开关或本来就是 0 就不动）。受影响面与出路因此每次运行都留机器凭证，不靠散文断言；步骤在 `.github/workflows/test.yml`。**这只改测试环境、不改判据**：产品在建不出命名空间的机器上仍按 `no-relay` 拒绝执行，并把原因与用户可执行的出路一并交出（`crates/kernel/src/kernel/detail/process.rs` 与 `src/entry/startup.rs`，文本在 `locales/zh-CN.ftl`）。两侧都有探针：正向 `tests/linux/probes/relay.rs`，受限现场 `tests/linux/probes/relay_restricted.rs`——后者在测试侧用只拦 `unshare(2)` 的 seccomp 过滤器造现场（同一个 syscall、同一个 `EPERM`），不需要 root、不改本机状态，所以不归 `--fence-live` 管。
 
-- 平台相关的 job 是 `quality`、`e2e`；`coverage` 固定在 Linux 单平台且不进验收闸门；`changes` / `docs` / `structure` / `workflow` / `gate` / `publish-report` 是平台无关的 job。缓存播种的 `seed` job 在独立的 `.github/workflows/cache-seed.yml`，不是本工作流的 job：
+- 平台相关的 job 是 `quality`、`e2e`；`changes` / `docs` / `structure` / `workflow` / `gate` / `publish-report` 是平台无关的 job。覆盖率报告（Linux，只报不拦、不进验收闸门）在独立的 `.github/workflows/coverage.yml`，缓存播种的 `seed` job 在独立的 `.github/workflows/cache-seed.yml`，都不是本工作流的 job：
 
 | job | 跑什么 | 对应入口 |
 | --- | --- | --- |
 | `quality` | 平台门禁 + 供应链 + L1 单元 + 平台探针 + 前端冒烟 + 前端类型检查（tsc） + 开发回路 / 变更分流 / 环境引导 / 突变工作流自检（**跳过 L4 与结构审查**） | `node run-tests.js --fence-live --skip-e2e --skip-audit --strict-env` |
 | `e2e` | L4 端到端 HTTP 与浏览器两条（自己构建产品，与 `quality` 并行） | `node tests/ci-e2e.mjs`（CI 专用；本地整跑用 `node run-tests.js --fence-live`） |
-| `coverage` | 覆盖率报告（Linux，含测试进程与 L4 子进程；只报不拦：不进 `gate` 判定，`continue-on-error` 让它红了也不改 workflow 结论） | `node tests/coverage.mjs --collect` |
 | `changes` | 判定 `code_changed` / `docs_changed`；从 base 取分类器副本，自测 + `include_str!/include_bytes!` 文档消费自检 | `node tests/ci-changes.mjs`（副本） |
 | `acceptance-reuse` | 仅 PR 事件：取同 sha 的历史运行与 job 结论，判本次能否复用（命中则其余 lane job 全跳过） | `node tests/ci-reuse.mjs`（含 `node tests/ci-gate.mjs --self-test` 自检） |
 | `docs` | 有文档变更：文档审查（门户 / 链接 / 根文档路由） | `node run-tests.js --audit=docs` |
@@ -332,23 +331,23 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 - `code_changed`：至少一个非叙述型文档路径（`docs/presentation/contracts.md` 也算代码——ROUTES 表由 `src/tests/routes.rs` 的 `include_str!` 消费）；
 - `docs_changed`：至少一个文档路径（`*.md`、`docs/**`、`LICENSE`；contracts.md 同时算文档，文档审查也查它的链接）。
 
-| PR | `docs` 文档审查 | `structure` 结构审查 | `workflow` 工作流静态检查 | `quality` / `e2e` 三平台 | `coverage` Linux | `gate` |
-| --- | --- | --- | --- | --- | --- | --- |
-| 纯文档 | 跑 | 跑 | 跑（恒跑） | 跳过（闸门判为合法） | 跳过（闸门判为合法） | 跑 |
-| 纯代码 | 跳过（闸门判为合法） | 跑 | 跑（恒跑） | 跑 | 跑 | 跑 |
-| 混合 | 跑 | 跑 | 跑（恒跑） | 跑 | 跑 | 跑 |
-| 同 sha 已有全绿运行（Ready 复跑） | 跳过 | 跳过 | 跳过 | 跳过 | 跳过 | 跑（按复用证据判 skipped 合法，并标来源运行） |
+| PR | `docs` 文档审查 | `structure` 结构审查 | `workflow` 工作流静态检查 | `quality` / `e2e` 三平台 | `gate` |
+| --- | --- | --- | --- | --- | --- |
+| 纯文档 | 跑 | 跑 | 跑（恒跑） | 跳过（闸门判为合法） | 跑 |
+| 纯代码 | 跳过（闸门判为合法） | 跑 | 跑（恒跑） | 跑 | 跑 |
+| 混合 | 跑 | 跑 | 跑（恒跑） | 跑 | 跑 |
+| 同 sha 已有全绿运行（Ready 复跑） | 跳过 | 跳过 | 跳过 | 跳过 | 跑（按复用证据判 skipped 合法，并标来源运行） |
 
 - **结构审查始终跑**：代码变更会破坏代码↔文档结构（新增 `src/**/*.rs` 没进 unit-map），文档变更同样会（删 unit-map 一行、删提示词键表一个键、从 `SYSTOOL.md` 删表名）。所以它不是“纯文档检查”，而是两边都要对得上的门禁。
 - 它平台无关，只跑一次，不放进三平台的 `quality`。
 
-- `quality` / `e2e` / `coverage` / `docs` 用 **job 级 `if` 跳过**；`docs` 名字固定，跳过就上报一条同名的 skipped。`structure` / `workflow` 恒跑（除 Draft、取消与同 sha 复用外不跳过）：它们的 `skipped` 只允许来自复用证据——`tests/ci-gate.mjs` 对这两路的 `allowSkip` 只在 `REUSED_RUN` 与 lane 清单命中时为真，没有复用记录时仍是恒为 false。
+- `quality` / `e2e` / `docs` 用 **job 级 `if` 跳过**；`docs` 名字固定，跳过就上报一条同名的 skipped。`structure` / `workflow` 恒跑（除 Draft、取消与同 sha 复用外不跳过）：它们的 `skipped` 只允许来自复用证据——`tests/ci-gate.mjs` 对这两路的 `allowSkip` 只在 `REUSED_RUN` 与 lane 清单命中时为真，没有复用记录时仍是恒为 false。
 - `quality` / `e2e` 是矩阵 job，而 `jobs.<job_id>.if` 在**矩阵展开之前**求值（[GitHub 文档](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idif)），被跳过时不会展开成 `（windows-latest）` 等名字，只报一条名字带字面量 `${{ matrix.os }}` 的 skipped。按平台名配置的required context 因此永远停在 pending——纯文档 PR 会卡在「检查全绿/跳过，但不能合并」。所以平台 job 不进规则集。
 - **规则集只要求固定名字的 `gate` 一项**，`docs` / `structure` / `workflow` 也不是 required context，它们的结论经 `gate` 进入合并判定。
 - **不要改成 workflow 级 `paths-ignore`**：workflow 不启动时 required context 根本不会上报，会永远停在 pending。
 
 - `gate`（检查名 `验收闸门`）在非 Draft 的 run 里始终运行，汇总五个 lane（`docs` / `structure` / `workflow` / `quality` / `e2e`）的 `needs.*.result`，按 `changes` 的分类结果与 `acceptance-reuse` 的复用证据判「跳过是否合法」（判定逻辑在 `tests/ci-gate.mjs`，自测 13 个样例，含「coverage 失败不参与判定」与「复用清单缺一条时那路 skipped 仍判失败」；`changes` 只提供分类输入，失败只告警、不单独判失败）：
-- `code_changed=false` 时 `quality` / `e2e` 可以 skipped（`coverage` 同样会跳过，但它不在判定内），`docs_changed=false` 时 `docs` 可以 skipped；命中复用时 `REUSED_LANES` 里列出的 lane 才可 skipped，未列出的仍按恒跑判（`.github/workflows/test.yml`、`tests/ci-gate.mjs`、`tests/ci-reuse.mjs`）。其余任何 skipped / failure / cancelled 都判失败。`changes` 自身不参与判定（它只是路由；失败时下游已按全量兜底），所以分类器故障不会单独阻塞合并，但真跑挂了的 job 一定会被闸门拦下。`gate` 不写 `ci-report`，结论只在 PR 检查项里。
+- `code_changed=false` 时 `quality` / `e2e` 可以 skipped，`docs_changed=false` 时 `docs` 可以 skipped；命中复用时 `REUSED_LANES` 里列出的 lane 才可 skipped，未列出的仍按恒跑判（`.github/workflows/test.yml`、`tests/ci-gate.mjs`、`tests/ci-reuse.mjs`）。其余任何 skipped / failure / cancelled 都判失败。`changes` 自身不参与判定（它只是路由；失败时下游已按全量兜底），所以分类器故障不会单独阻塞合并，但真跑挂了的 job 一定会被闸门拦下。`gate` 不写 `ci-report`，结论只在 PR 检查项里。
 
 - `changes` 先跑分类器自测；全量入口的「变更分流自检」步骤也会跑同一个 `--self-test`。分类器**从 base 取副本**（`git show base:tests/ci-changes.mjs`）再执行——PR 改自己的分类脚本不能把自己判成全文档；base 还没有该文件时两路都跑。取不到 diff、空 diff 或未知路径时同样落回全量。
 - 新分类器写 `code_changed` / `docs_changed`；分类字段缺失（例如 base 的分类器还没有该键）时，下游条件按 `!= 'false'` 兜底为全量跑，不会出现启动期全跳过。
