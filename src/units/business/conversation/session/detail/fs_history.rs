@@ -245,7 +245,7 @@ impl HistoryStore for FsHistory {
             return Ok(None);
         }
         let trash = self.dir.join(Self::TRASH);
-        std::fs::create_dir_all(&trash).map_err(|e| e.to_string())?;
+        fs::ensure_dir(&trash).map_err(|fault| fault.message)?;
         // 条目名带时间戳；同刻度撞名再追加序号。句柄只是一段目录名，不含分隔符。
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -257,7 +257,7 @@ impl HistoryStore for FsHistory {
             bump += 1;
             handle = format!("{name}--{stamp}-{bump}");
         }
-        std::fs::rename(&top, trash.join(&handle)).map_err(|e| e.to_string())?;
+        fs::move_file(&top, &trash.join(&handle)).map_err(|fault| fault.message)?;
         Ok(Some(handle))
     }
 
