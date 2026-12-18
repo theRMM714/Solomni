@@ -23,4 +23,11 @@ pub trait HistoryStore {
     fn meta(&self, name: &str) -> Result<SessionMeta, String>;
     fn load(&self, name: &str) -> Result<(SessionMeta, Content), String>;
     fn delete(&self, name: &str) -> Result<bool, String>;
+    /// 把顶层会话目录移入回收区（墓碑）：列表与按名读取都不再看得见它。
+    /// 返回回收区句柄；`None` = 这个会话不在盘上。
+    fn retire(&self, name: &str) -> Result<Option<String>, String>;
+    /// 删掉回收区里的一个条目：`false` = 已经不在了。
+    fn drop_retired(&self, handle: &str) -> Result<bool, String>;
+    /// 回收区里还挂着的句柄（启动续删）。
+    fn retired(&self) -> Result<Vec<String>, String>;
 }

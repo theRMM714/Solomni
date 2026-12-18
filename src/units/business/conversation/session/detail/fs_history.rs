@@ -20,6 +20,9 @@ impl FsHistory {
     /// 顶层会话目录里专放子会话的那一层。
     const CHILDREN: &'static str = "children";
 
+    /// 墓碑区：要删的顶层会话先原子改名进来——列表与按名读取都不再看得见它。
+    const TRASH: &'static str = ".trash";
+
     /// 顶层会话目录。
     fn top_dir(&self, name: &str) -> PathBuf {
         self.dir.join(name)
@@ -68,6 +71,10 @@ impl FsHistory {
             None
         }
         for e in std::fs::read_dir(&self.dir).ok()?.flatten() {
+            // 墓碑区里的目录不算会话：已删的会话不能再被按名找到。
+            if e.file_name().to_str() == Some(Self::TRASH) {
+                continue;
+            }
             if e.path().is_dir()
                 && let Some(found) = under(&e.path(), name)
             {
@@ -185,6 +192,10 @@ impl HistoryStore for FsHistory {
             Err(e) => return Err(e.to_string()),
         };
         for entry in entries.flatten() {
+            // 墓碑区不是会话：已进的删除立刻从列表里消失。
+            if entry.file_name().to_str() == Some(Self::TRASH) {
+                continue;
+            }
             let p = entry.path();
             if p.is_dir() {
                 walk(&p, &mut out);
@@ -226,5 +237,57 @@ impl HistoryStore for FsHistory {
         };
         fs::remove_tree(&d).map_err(|fault| fault.message)?;
         Ok(true)
+    }
+
+    fn retire(&self, name: &str) -> Result<Option<String>, String> {
+        let top = self.top_dir(name);
+        if !top.join("meta.yaml").is_file() {
+            return Ok(None);
+        }
+        let trash = self.dir.join(Self::TRASH);
+        std::fs::create_dir_all(&trash).map_err(|e| e.to_string())?;
+        // 条目名带时间戳；同刻度撞名再追加序号。句柄只是一段目录名，不含分隔符。
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let mut handle = format!("{name}--{stamp}");
+        let mut bump = 0u32;
+        while trash.join(&handle).exists() {
+            bump += 1;
+            handle = format!("{name}--{stamp}-{bump}");
+        }
+        std::fs::rename(&top, trash.join(&handle)).map_err(|e| e.to_string())?;
+        Ok(Some(handle))
+    }
+
+    fn drop_retired(&self, handle: &str) -> Result<bool, String> {
+        if handle.is_empty() || handle.contains(['/', '\\']) || handle == "." || handle == ".." {
+            return Err(format!("回收区句柄非法：{}", handle));
+        }
+        let p = self.dir.join(Self::TRASH).join(handle);
+        if !p.exists() {
+            return Ok(false);
+        }
+        fs::remove_tree(&p).map_err(|fault| fault.message)?;
+        Ok(true)
+    }
+
+    fn retired(&self) -> Result<Vec<String>, String> {
+        let mut out = Vec::new();
+        let entries = match std::fs::read_dir(self.dir.join(Self::TRASH)) {
+            Ok(e) => e,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(out),
+            Err(e) => return Err(e.to_string()),
+        };
+        for entry in entries.flatten() {
+            if entry.path().is_dir()
+                && let Some(name) = entry.file_name().to_str()
+            {
+                out.push(name.to_string());
+            }
+        }
+        out.sort();
+        Ok(out)
     }
 }

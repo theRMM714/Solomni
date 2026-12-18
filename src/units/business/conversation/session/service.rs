@@ -56,6 +56,18 @@ impl History for SessionService {
     fn delete(&self, name: &str) -> Result<bool, String> {
         self.store.delete(name)
     }
+
+    fn retire(&self, name: &str) -> Result<Option<String>, String> {
+        self.store.retire(name)
+    }
+
+    fn drop_retired(&self, handle: &str) -> Result<bool, String> {
+        self.store.drop_retired(handle)
+    }
+
+    fn retired(&self) -> Result<Vec<String>, String> {
+        self.store.retired()
+    }
 }
 
 /// 目的：事件落盘（按该会话的策略；短暂事件不落盘）：失败如实告知，返回要外送的警告（None = 一切正常）。

@@ -1005,3 +1005,36 @@ fn clone_on_real_fs_is_byte_faithful_and_leaves_shared_untouched() {
     assert!(!shared.join(".clone").exists(), "副本不该落进共享区");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// 目的：墓碑——`retire` 把顶层会话目录原子改名进 `.trash`：列表与按名读取立刻看不见整棵子树；
+///   `retired` 能列出来、`drop_retired` 才真正删盘（重启续删就是这两步）。
+#[test]
+fn fs_history_retire_tombstones_the_subtree_until_dropped() {
+    let root = scratch("fs-history-retire");
+    let h = FsHistory::new(root.clone());
+    h.create(&meta("p")).expect("建父会话");
+    let mut child = meta("p--甲");
+    child.parent = Some("p".to_string());
+    h.create(&child).expect("建子会话");
+
+    let handle = h.retire("p").expect("墓碑").expect("盘上有它");
+    assert!(h.list().expect("列会话").is_empty(), "墓碑立刻从列表消失");
+    assert!(h.load("p").is_err(), "墓碑后按名读不到");
+    assert!(h.load("p--甲").is_err(), "子会话随父一起藏起来");
+    assert!(!root.join("p").exists(), "顶层目录已改名进回收区");
+    assert_eq!(h.retired().expect("回收区"), vec![handle.clone()]);
+    assert!(h.retire("p").expect("重复墓碑").is_none(), "已不在盘上");
+    assert!(
+        root.join(".trash")
+            .join(&handle)
+            .join("meta.yaml")
+            .is_file(),
+        "回收区里目录还在（还没真正删）"
+    );
+
+    assert!(h.drop_retired(&handle).expect("清回收区"), "清掉墓碑");
+    assert!(h.retired().expect("回收区").is_empty());
+    assert!(!root.join(".trash").join(&handle).exists());
+    assert!(!h.drop_retired(&handle).expect("再清"), "幂等");
+    let _ = std::fs::remove_dir_all(&root);
+}

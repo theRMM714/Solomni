@@ -526,7 +526,12 @@ impl crate::units::business::turn_state::api::HistoryOps for Handle {
         self.call(move |core| core.lifecycle.delete_detach(&mut core.turn, &on_core))?;
         // 常驻服务与围栏授权都是带锁的共享端口：不在核心线程上做。
         self.lifecycle.delete_reap_residents(&plan);
-        self.lifecycle.delete_tail(plan).run()
+        // 墓碑：整个顶层会话目录改名进回收区，立刻从列表与按名读取里消失（不等收尾）。
+        let retired = self.lifecycle.retire_plan(&plan)?;
+        // 停 guest / 删目录 / 撤树在后台做：HTTP 立即回执，页面不再等它。
+        self.lifecycle
+            .spawn_delete(self.lifecycle.delete_tail(plan, retired));
+        Ok(true)
     }
 }
 
