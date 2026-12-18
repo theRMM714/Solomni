@@ -66,7 +66,7 @@ node run-tests.js
 8. `T0 交叉静态检查`（本宿主登记的各 target）（**开发机专属**：有交叉 C 编译器时跑 `cargo clippy --target … --all-targets -- -D warnings`，没有就退回 `cargo check --target … --all-targets`——前者与原生门禁同口径，兜平台专属 `#[cfg]`（含测试）的告警与类型错误；target 与交叉 C 编译器都来自 `dev-tools.js` 的 `targets` / `zig` 两段，target 未装或工具链起不来 = `env-skip`；**CI 上记 `skip-platform` 直接跳过**，因为三平台矩阵各自原生 `--all-targets` 已覆盖）；
 9. `T0 依赖重复（cargo tree）`（硬失败；重复项必须写进 `tests/dependency-policy.json` 的 `allow`——crate、理由、复核条件三样齐全，未记录即失败）；
 10. `T0 供应链（audit/deny）`（工具缺失或取不到 advisory 数据 = env-skip）；
-11. `L1 单元（--bin solomni）`（默认并行；`--serial` 改为串行，仅诊断用）；
+11. `L1 单元（主程序 + kernel crate）`（默认并行；`--serial` 改为串行，仅诊断用）；
 12. 逐个运行四个测试目标 `cross-platform` / `windows` / `linux` / `macos`（同样默认并行；非本平台、整目标按平台门控跳过（用例全被 `cfg_attr(not(target_os = "…"), ignore = "…")` 挡下）的记 `skip-platform`，本平台目标 `ignored > 0` 即失败）；
 13. 前端冒烟；
 14. 开发回路自检（`tests/dev-loop.mjs`：`dev.js` 的子命令表与"环境没就绪就如实拒绝"）；
@@ -99,7 +99,7 @@ node run-tests.js
 - 声明与实现对不上（模块文件被搬走、旅程没登记进清单、`tier` 写错、有 `#[test]` 的模块没声明）由门禁 `structure/specs` 判红，不会静默少跑。
 - 派发形态收在 `tests/adapters/`（`inproc` = cargo 测试模块、`cli` = 独立测试二进制、`http` = 经 HTTP 驱动真二进制的旅程）；新增或替换一种形态只加一个适配器，并在 `tests/lib/plan.js` 的 `ADAPTER_OF` 登记，编排器与 spec 声明都不用改。
 
-- 每一步都有墙钟上限（默认 15 分钟；L4 20 分钟，环境引导自检 5 分钟）：超时即硬失败，证据记进报告的 `timeouts`，不会把本地入口或 CI job 拖到外层超时。每步用时记在报告的 `ms`，超预算的标 `[slow]`（只报不拦）。
+- 每一步都有墙钟上限（默认 8 分钟；L4 20 分钟，环境引导自检 5 分钟；VM live 3 小时）：超时即硬失败，证据记进报告的 `timeouts`，不会把本地入口或 CI job 拖到外层超时。每步用时记在报告的 `ms`，超预算的标 `[slow]`（只报不拦）。
 
 - 报告里的 `L1` / `L4` 是入口的步骤名：`L1` = T1 单元，`L4` = T5 端到端；四个测试目标按目标名逐步记录。
 

@@ -352,10 +352,13 @@ function reclaimFixtureViewDrive() {
   // 登记只删映射已撤掉的条目；撤不掉的留着，让下次启动清扫还有证据可循。
   const record = path.join(FIXTURE, "data", "state", "view-drive.json");
   try {
-    const entries = JSON.parse(fs.readFileSync(record, "utf8"));
+    // 记录文件是对象 {reserved, entries:[{letter,...}]}（src/units/business/viewdrive/detail/view_drive/windows.rs 的 Record）。
+    // 以前把 JSON 整份当数组调 filter：类型不对报 "entries.filter is not a function"，登记永远清不掉（错误还被吞了）。
+    const parsed = JSON.parse(fs.readFileSync(record, "utf8"));
+    const entries = Array.isArray(parsed && parsed.entries) ? parsed.entries : [];
     const kept = entries.filter((e) => remaining.some((m) => m.letter === String(e.letter).toUpperCase()));
     if (kept.length === 0) fs.rmSync(record, { force: true });
-    else fs.writeFileSync(record, JSON.stringify(kept, null, 2) + "\n");
+    else fs.writeFileSync(record, JSON.stringify(Object.assign({}, parsed, { entries: kept }), null, 2) + "\n");
   } catch (e) {
     if (e.code !== "ENOENT") console.error("[e2e] 视图盘登记清理失败：" + e.message);
   }
