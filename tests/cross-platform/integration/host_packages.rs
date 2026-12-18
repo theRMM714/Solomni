@@ -23,10 +23,10 @@ fn host_build_uses_a_runtime_package_from_runtimes() {
     let root = scratch("host-pkg-build");
     // 运行包是产品数据：安装根下的 data/runtimes（介质名只在 layout 里拼，测试按同一盘面摆）。
     let runtimes = root.join("data").join("runtimes");
-    let pkg_bin = runtimes.join("pkgtool").join("bin");
+    let pkg_bin = runtimes.join("pkgtool").join("1").join("bin");
     std::fs::create_dir_all(&pkg_bin).expect("建包 bin");
     std::fs::write(
-        runtimes.join("pkgtool").join("package.yaml"),
+        runtimes.join("pkgtool").join("1").join("package.yaml"),
         "id: pkgtool\nversion: 1\nprefix: opt/rt/pkgtool\n",
     )
     .expect("写包清单");

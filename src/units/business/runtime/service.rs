@@ -73,3 +73,5 @@ mod env;
 /// 目的：核心手柄：命令队列、事件台发布、提示与长步骤入口。
 pub(crate) mod handle;
 mod jobs;
+/// 目的：运行包管理用例（列已装、安装/卸载、占用判定）。
+pub(crate) mod packages;

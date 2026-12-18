@@ -6,6 +6,7 @@
 use super::api::{
     Caller, CliActionHost, CommandCall, CommandResult, action_and_print, cli_action_handler,
 };
+use super::cli_packages::{runtime_install_cmd, runtime_list_cmd, runtime_remove_cmd};
 use crate::units::business::catalog::modules::api::ModulesOps;
 use crate::units::business::catalog::registry::api::RegistryOps;
 use crate::units::business::catalog::secrets::api::{SecretOps, SecretOwner};
@@ -22,6 +23,8 @@ pub trait CliCommandHost: CliActionHost {
     fn secret_ops(&self) -> &dyn SecretOps;
     fn resident_ops(&self) -> &dyn ResidentOps;
     fn session_ops(&self) -> &dyn SessionOps;
+    /// 目的：运行包管理面（`runtime list|install|remove` 的用例）。
+    fn runtime_package_ops(&self) -> &dyn crate::units::business::runtime::api::RuntimePackageOps;
     /// 目的：工具面解释的非 JSON 行（呈现层 `view::explain_lines` 的原文）。
     fn explain_lines(&self, report: &Value) -> Vec<String>;
     /// 目的：终端行原语（解释报告用）。
@@ -1129,6 +1132,24 @@ where
             &usage(op),
         ))
     })?;
+    registry.bind(
+        "runtime_list",
+        |ctx: &C, _aux: &A, _op: &Op, _args: &Value| {
+            Outcome::Done(runtime_list_cmd(ctx, ctx.json_output()))
+        },
+    )?;
+    registry.bind(
+        "runtime_install",
+        |ctx: &C, _aux: &A, _op: &Op, args: &Value| {
+            Outcome::Done(runtime_install_cmd(ctx, args, ctx.json_output()))
+        },
+    )?;
+    registry.bind(
+        "runtime_remove",
+        |ctx: &C, _aux: &A, _op: &Op, args: &Value| {
+            Outcome::Done(runtime_remove_cmd(ctx, args, ctx.json_output()))
+        },
+    )?;
     Ok(())
 }
 

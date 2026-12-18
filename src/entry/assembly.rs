@@ -29,6 +29,18 @@ fn fetch() -> Arc<dyn Fetcher> {
     Arc::new(HttpFetch::new(15, 7200))
 }
 
+/// 目的：把 provision 的 Fetcher 借给内容盘的运行包下载口（同一份 HTTP 机制，不另起一套）。
+pub(crate) fn content_fetch()
+-> Arc<dyn crate::units::resource::content::ports::ContentFetch + Send + Sync> {
+    struct HttpContentFetch(Arc<dyn Fetcher>);
+    impl crate::units::resource::content::ports::ContentFetch for HttpContentFetch {
+        fn download(&self, url: &str, dest: &Path) -> Result<(), String> {
+            self.0.download(url, dest, &mut |_| {})
+        }
+    }
+    Arc::new(HttpContentFetch(fetch()))
+}
+
 /// 目的：补齐单元的端口组合——根只给产品根与取数端口，其余适配器在这里落成。
 fn provision_deps(root: &Path, fetch: Arc<dyn Fetcher>) -> ProvisionDeps {
     ProvisionDeps {

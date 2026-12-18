@@ -4,7 +4,7 @@
 //! 联动：被 vm / runtime / entry::probes / residents 消费；契约见 RUNTIME_SPEC.md。
 
 pub use crate::units::business::catalog::packages::domain::manifest::{
-    KIND_SYSTEM, Library, Target,
+    KIND_SYSTEM, Library, PackageManifest, Target,
 };
 #[allow(unused_imports)] // 目的：ExecProbe 的实现在测试与组合根；能力内只经 Facts 传。
 pub use crate::units::business::catalog::packages::domain::plan::{
@@ -28,4 +28,9 @@ pub trait Packages: Send + Sync {
     fn base(&self) -> BaseFacts {
         BaseFacts::default()
     }
+}
+
+/// 目的：读一个包根（`package.yaml` 所在目录）的清单并校验——安装前看 staged 包与 `PackageSource` 扫描使用同一份 `check_manifest`。
+pub fn inspect_package_dir(dir: &std::path::Path) -> Result<PackageManifest, String> {
+    crate::units::business::catalog::packages::detail::fs_packages::inspect_dir(dir)
 }

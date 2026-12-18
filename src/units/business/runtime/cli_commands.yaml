@@ -1,0 +1,61 @@
+# 运行包管理的 CLI 声明：`runtime list|install|remove`。
+# 这些命令只给人用（tool:false）；模型工具表不含它们。
+commands:
+  - name: runtime_list
+    group: runtime
+    phase: core
+    executor: core
+    runtime: services
+    brief: 列已装运行包：版本、占用、定版、来源与拒收原因
+    json: '{dir,packages:[{id,version,bytes,files,installedAt,source,sha256,sourceSha256,manual,declarers,usedBy,pinnedBy}],rejected}'
+    cli:
+    - runtime
+    - list
+    tool: false
+  - name: runtime_install
+    group: runtime
+    phase: core
+    executor: core
+    runtime: services
+    brief: 安装运行包：本地目录 / 本地归档 / https 归档 URL；缺 --yes 只给安装计划
+    confirm: true
+    json: '{status,id,version,kind,prefix,bytes,files,sha256,sourceSha256,alreadyInstalled,problems,warnings,declarers}'
+    params:
+      source:
+        type: string
+        required: true
+        non_empty: true
+        positional: 1
+        desc: 本地目录、本地归档或 https 归档 URL
+      sha256:
+        type: string
+        desc: 可选：校验来源归档文件的 sha256
+    cli:
+    - runtime
+    - install
+    tool: false
+  - name: runtime_remove
+    group: runtime
+    phase: core
+    executor: core
+    runtime: services
+    brief: 卸载一个运行包版本（必须给 id 与 version；被占用时如实拒绝并点名）
+    confirm: true
+    json: '{status,id,version,bytes,files,blockers,removable,warnings} / {status,id,version,freedBytes,warnings}'
+    params:
+      id:
+        type: string
+        required: true
+        non_empty: true
+        positional: 1
+        desc: 运行包 id（能力名）
+      version:
+        type: string
+        required: true
+        non_empty: true
+        positional: 2
+        desc: 要卸载的精确版本
+    cli:
+    - runtime
+    - remove
+    tool: false

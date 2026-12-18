@@ -527,6 +527,37 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
             Arc::clone(&log),
         ),
     );
+    // 运行包安装面：内容盘主人 + 复用的下载/解包；包语义与占用判定在 runtime 用例。
+    let content_install: Arc<
+        dyn crate::units::resource::content::api::ContentInstall + Send + Sync,
+    > = Arc::new(
+        crate::units::resource::content::service::ContentService::new(
+            &root,
+            Box::new(crate::units::resource::content::detail::FsContentFs),
+        )
+        .with_fetch(crate::entry::assembly::content_fetch()),
+    );
+    let package_history: Arc<dyn crate::units::business::turn_state::api::History + Send + Sync> =
+        Arc::new(
+            crate::units::business::conversation::session::service::SessionService::new(Arc::new(
+                crate::units::business::conversation::session::detail::fs_history::FsHistory::new(
+                    crate::units::pure::layout::api::session(&root),
+                ),
+            )),
+        );
+    let runtime_packages: Arc<
+        dyn crate::units::business::runtime::api::RuntimePackageOps + Send + Sync,
+    > = Arc::new(
+        crate::units::business::runtime::service::packages::RuntimePackageService::new(
+            crate::units::business::runtime::service::packages::RuntimePackageDeps {
+                install: Arc::clone(&content_install),
+                packages: Arc::clone(&packages),
+                modules: Arc::clone(&modules),
+                history: package_history,
+                residents: Arc::clone(&residents),
+            },
+        ),
+    );
     let mut core = crate::units::business::runtime::service::Core::new(
         root.clone(),
         Box::new(registry),
@@ -702,6 +733,7 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
     // 依赖补齐面：组合根注入（入站面默认未接入，这里换成真实现）。
     faces.provision = Arc::clone(&provision);
     faces.storage = Arc::clone(&storage);
+    faces.runtime_packages = runtime_packages;
     // 托管终端：组合根注入（PTY 会话 + 输出缓冲，持同一份进程台账）；Web/CLI/桌面经 TerminalOps 用。
     faces.terminal = crate::entry::assembly::terminal(Arc::clone(&book));
     // 存储自动任务只服务会话与 Web：一次性命令跑完就退，没有要回收的东西。

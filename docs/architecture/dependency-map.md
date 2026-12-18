@@ -18,16 +18,16 @@ flowchart RL
   K_pure["pure · 纯<br/>8 个单元"]
   K_mechanism -->|"153 处 / 40 对"| K_pure
   K_usecase -->|"151 处 / 23 对"| K_pure
-  K_usecase -->|"693 处 / 84 对"| K_mechanism
+  K_usecase -->|"699 处 / 85 对"| K_mechanism
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
 | mechanism · 状态与机制 | pure · 纯 | 40 | 153 |
 | usecase · 用例 | pure · 纯 | 23 | 151 |
-| usecase · 用例 | mechanism · 状态与机制 | 84 | 693 |
+| usecase · 用例 | mechanism · 状态与机制 | 85 | 699 |
 
-> 3 种跨种类边、147 对单元、997 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨种类边、148 对单元、1003 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-kinds -->
 
 ## 二、同种类：没有先后，只有不成环
@@ -126,9 +126,9 @@ flowchart RL
 | `session_ops` | `catalog` | usecase · 用例 → mechanism · 状态与机制 | 33 |
 | `collab` | `llm` | usecase · 用例 → mechanism · 状态与机制 | 31 |
 | `turn` | `turn_state` | usecase · 用例 → mechanism · 状态与机制 | 31 |
+| `runtime` | `catalog` | usecase · 用例 → mechanism · 状态与机制 | 30 |
 | `turn` | `transcript` | usecase · 用例 → mechanism · 状态与机制 | 29 |
 | `collab` | `agentloop` | usecase · 用例 → mechanism · 状态与机制 | 27 |
-| `runtime` | `catalog` | usecase · 用例 → mechanism · 状态与机制 | 27 |
 | `session_ops` | `sandbox` | usecase · 用例 → mechanism · 状态与机制 | 27 |
 | `session_ops` | `workspace` | usecase · 用例 → mechanism · 状态与机制 | 27 |
 | `turn` | `agentloop` | usecase · 用例 → mechanism · 状态与机制 | 27 |
@@ -157,6 +157,7 @@ flowchart RL
 | `conversation` | `registry_model` | usecase · 用例 → pure · 纯 | 8 |
 | `maintenance` | `vmstore` | usecase · 用例 → mechanism · 状态与机制 | 8 |
 | `runtime` | `i18n` | usecase · 用例 → mechanism · 状态与机制 | 8 |
+| `runtime` | `residents` | usecase · 用例 → mechanism · 状态与机制 | 8 |
 | `runtime` | `llm` | usecase · 用例 → mechanism · 状态与机制 | 8 |
 | `turn` | `registry_model` | usecase · 用例 → pure · 纯 | 8 |
 | `runtime` | `exec_model` | usecase · 用例 → pure · 纯 | 7 |
@@ -165,7 +166,6 @@ flowchart RL
 | `turn` | `workspace` | usecase · 用例 → mechanism · 状态与机制 | 7 |
 | `collab` | `catalog` | usecase · 用例 → mechanism · 状态与机制 | 6 |
 | `conversation` | `session_model` | usecase · 用例 → mechanism · 状态与机制 | 6 |
-| `runtime` | `residents` | usecase · 用例 → mechanism · 状态与机制 | 6 |
 | `runtime` | `sandbox` | usecase · 用例 → mechanism · 状态与机制 | 6 |
 | `system` | `vm` | usecase · 用例 → mechanism · 状态与机制 | 6 |
 | `turn` | `workbench` | usecase · 用例 → mechanism · 状态与机制 | 6 |
@@ -221,6 +221,7 @@ flowchart RL
 | `proxy` | `session_model` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `proxy` | `tools` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `runtime` | `context` | usecase · 用例 → mechanism · 状态与机制 | 1 |
+| `runtime` | `content` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `runtime` | `provision` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `runtime` | `vm` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `session_ops` | `vmstore` | usecase · 用例 → mechanism · 状态与机制 | 1 |
@@ -270,7 +271,7 @@ flowchart RL
 | `workbench` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 1 |
 | `workspace` | `layout` | mechanism · 状态与机制 → pure · 纯 | 1 |
 
-> 147 对跨种类边；方向一律向内（用例 → 机制 → 纯），成环与反向由 `tests/gates/structure/units.js` 与 `structure/dependency` 判红，本表只记现状。
+> 148 对跨种类边；方向一律向内（用例 → 机制 → 纯），成环与反向由 `tests/gates/structure/units.js` 与 `structure/dependency` 判红，本表只记现状。
 <!-- END:dependency-cross -->
 
 ## 检查

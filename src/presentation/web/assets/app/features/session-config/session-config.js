@@ -440,6 +440,9 @@ function cfgRuntimeBlock(rt, dir, rescan) {
   again.dataset.tip = sessionConfigCopy.rescanTitle;
   again.onclick = rescan;
   head.appendChild(again);
+  const manage = btn('管理运行包…', 'btn');
+  manage.onclick = () => app.openSettingsHub('runtimes', true);
+  head.appendChild(manage);
   sec.appendChild(head);
 
   sec.appendChild(ui.div('cfg-line', '依赖文件夹（运行包放这里）：'));
@@ -459,7 +462,7 @@ function cfgRuntimeBlock(rt, dir, rescan) {
     sec.appendChild(ui.div('cfg-line cfg-ok', '没有缺口：模块声明的运行能力在依赖文件夹里都能找到。'));
   } else {
     for (const id of mIds) sec.appendChild(ui.div('cfg-line cfg-bad', '· 模块 ' + id + ' 缺：' + (missing[id] || []).join('、')));
-    sec.appendChild(ui.hint('把适用于本档位的运行包放进 ' + (dir || '依赖文件夹 runtimes/') + '，再点上面的「重新扫描」（放入即出现；活动会话重新启用后生效）。', 'warn'));
+    sec.appendChild(ui.hint('把适用于本档位的运行包放进 ' + (dir || '依赖文件夹 runtimes/') + '，或点「管理运行包…」安装，再点上面的「重新扫描」（放入即出现；活动会话重新启用后生效）。', 'warn'));
   }
 
   const avail = rt.available || {};

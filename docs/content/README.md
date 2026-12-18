@@ -1,6 +1,6 @@
 # content（内容盘资源）
 
-> 定位：`data/modules`（模块私有区）与 `data/runtimes`（运行包）这块盘的唯一主人——落点怎么算、私有区谁来建、安装/卸载的形状。
+> 定位：`data/modules`（模块私有区）与 `data/runtimes`（运行包）这块盘的唯一主人——落点怎么算、私有区谁来建、运行包的安装/卸载与落盘。
 > 效力：规范｜核对：2026-11-28｜依据：`src/units/resource/content/api.rs`
 > 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
 
@@ -16,7 +16,7 @@
 
 ## 入站契约与状态归属
 
-- 入站面：`api`——`paths(install) -> ContentPaths`（落点派生，纯函数）、`Content`（`area` / `ensure_userdata` / `runtimes`）、`ContentInstall`（安装/卸载形状，本期未实现）。
+- 入站面：`api`——`paths(install) -> ContentPaths`（落点派生，纯函数）、`Content`（`area` / `ensure_userdata` / `runtimes`）、`ContentInstall`（槽位 / 暂存 / 换入 / 移除的文件面）。
 - 出站端口：`ContentFs` **只由 `service.rs` 持有**（R12）；真实实现 `detail::FsContentFs` 只由组合根构造。
 - 状态归属：**无内存状态**——派生器只持产品安装根，其余每次重算；`ensure_userdata` 的结果是文件系统事实，不缓存。
 - 契约方向：`catalog` 的模块扫描器（`catalog::modules::detail::FsModules`）依赖 `Content`，本单元**不依赖任何业务 DTO**（`Module` 归 `catalog`）——资源单元不反向依赖业务。
@@ -36,7 +36,9 @@
 | 模块私有区 | `data/modules/<id>` | 本单元（只给落点） | 是 |
 | 跨任务私有数据 | `data/modules/<id>/userdata` | 模块自己（作为进程 HOME） | 是 |
 | 模块构建产物 | `modules/<id>/build`（安装根，**不在数据根**） | `builds` / 模块自身构建 | 是（由 `.gitignore` 忽略） |
-| 运行包投放口 | `data/runtimes` | `catalog::packages`（`package.yaml`） | 是（用户投放） |
+| 运行包投放口 | `data/runtimes` | `catalog::packages`（`package.yaml`） | 是（用户投放 / 安装器写入） |
+| 已装版本槽位 | `data/runtimes/<id>/<version>` | `catalog::packages` 读 `package.yaml`；`content` 管 `install.json` | 是（`ContentInstall` 唯一写入） |
+| 安装工作区 | `data/runtimes/.staging`、`.trash`、`.install.lock` | `content` 安装器 | 是（隐藏，扫描不看） |
 
 - 模块源码在 **安装根**的 `modules/<id>`（随包只读），与私有区严格分离：`userdata/` 已完全不落源码树。构建产物例外——`builds` 把模块目录挂成可写、cwd 就在里面，产物回写到 `modules/<id>/build`；那是**源码树里的本地产物**，由 `.gitignore` 忽略，不搬进数据根（数据根只放数据）。
 - 私有区与源码的对应只经 `Content::area(id)` 表达；业务层要拿"模块能写哪儿"，拿的是 `Module.private`（`catalog` 扫描时从本单元问来的），而不是自己拼路径。
@@ -49,16 +51,15 @@
 
 ## 三、待办（本阶段没做，别当成已完成）
 
-- **安装 / 卸载没有实现**：`ContentInstall` 的三个方法一律返回 `Err`，缺口 id 为 `content-install` / `content-remove`（登记在 `tests/gaps.yaml`）。`Installed` / `InstallPlan` 两个 DTO 先把形状定下来，等实现时再填。
+- **安装 / 卸载已实现**：`ContentInstall`（`slots` / `lock_install` / `stage` / `discard_stage` / `commit_stage` / `remove_slot`）是 `content` 的磁盘文件面；包语义、占用判定与 `runtime` 用户入口分别在 `catalog::packages` 与 `runtime`。落盘为 `data/runtimes/<id>/<version>/package.yaml` + `install.json`（来源、内容树 sha256、来源归档 sha256、安装时间；手工投放可以没有），契约见 `RUNTIME_SPEC.md`。
 - **`build/` 不进数据根**（已定）：构建的 cwd 就在模块目录，产物回写在 `modules/<id>/build`，由 `.gitignore` 固定忽略（见 §一 末条）。数据根只放 `userdata/`；`storage` 的模块产物盘点从 `catalog::modules::api::source_dir` 读源码树，不读数据根。
 - **模块私有区的配额 / 回收**：`storage` 现在只展示模块目录里 `build/` 的占用（`CAT_OUTPUTS`，不自动回收）；`userdata/` 永不自动回收。
 
 ## 改动本单元时必须同步
 
 - 新增 / 改动落点 → 本页 §一 的表格与 [state.md](../architecture/state.md) 的盘面契约。
-- 改动端口形状（`ContentFs`）→ [docs/testing/doubles.md](../testing/doubles.md) 的端口矩阵。
+- 改动端口形状（`ContentFs` / `ContentFetch`）→ [docs/testing/doubles.md](../testing/doubles.md) 的端口矩阵。
 - 改动私有区契约 → [MODULE_SPEC.md](../../MODULE_SPEC.md) 的模块目录说明与 [docs/modules/README.md](../modules/README.md)。
-- 安装/卸载缺口实现后 → 删掉本页 §三 的第一条与 `tests/gaps.yaml` 的两条缺口。
 - 盘面布局改动的唯一权威是 `src/units/pure/layout/domain.rs`；本页不重复常量。
 
 ## 本目录

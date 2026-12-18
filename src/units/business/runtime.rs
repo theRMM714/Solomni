@@ -7,3 +7,5 @@ pub mod api;
 pub(crate) mod service;
 
 pub(crate) mod cli_commands;
+/// 目的：运行包管理的一次性 CLI handler（与命令声明分开拆文件）。
+pub(crate) mod cli_packages;

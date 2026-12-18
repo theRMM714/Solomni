@@ -148,5 +148,8 @@
 | GET | `/api/storage` | `Storage::report` | — | `{report:{generatedAt,managedBytes,capBytes,categories,policy,job}}` | 200, 400 |
 | POST | `/api/storage/gc` | `Storage::gc` | `{apply?:bool}` | `{ok,report:{actions,skipped,freedBytes,overCap}}` | 200, 400 |
 | POST | `/api/storage/clean` | `Storage::clean` | `{kind,id?,module?,confirm:bool}` | `{ok,result}`（report 或 started 作业） | 200, 400 |
+| GET | `/api/runtimes` | `RuntimePackageOps::runtime_package_list` | — | `{dir,packages:[{id,version,bytes,files,installedAt,source,sha256,sourceSha256,manual,declarers,usedBy,pinnedBy}],rejected}` | 200, 400 |
+| POST | `/api/runtimes/install` | `RuntimePackageOps::runtime_install` | `{source,sha256?,yes?:bool}` | `{status,id,version,kind,prefix,bytes,files,sha256,sourceSha256,alreadyInstalled,problems,warnings,declarers}` | 200, 400 |
+| POST | `/api/runtimes/remove` | `RuntimePackageOps::runtime_remove` | `{id,version,yes?:bool}` | `{status,id,version,bytes,files,blockers,removable,warnings} / {status,id,version,freedBytes,warnings}` | 200, 400 |
 | POST | `/api/suggest-models` | `SessionOps::suggest_models` | `{task,kind}` | `{ok,agents}` | 200, 400 |
 <!-- ROUTES:END -->

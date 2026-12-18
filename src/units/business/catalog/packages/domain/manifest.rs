@@ -288,6 +288,19 @@ pub fn check_manifest(m: &PackageManifest) -> Result<(), String> {
     {
         return Err("version 不能为空，也不能含空白或路径分隔符".to_string());
     }
+    // 新落盘布局把 version 当一个目录段：`.` / `..` 之类虽然不含分隔符，仍会跳目录。
+    if m.version == "."
+        || m.version == ".."
+        || m.version.ends_with('.')
+        || m.version
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*'))
+    {
+        return Err(
+            "version 必须是一个安全的单层目录名（不能是 . / ..、不能以 . 结尾、不能含 Windows 禁用字符或控制字符）"
+                .to_string(),
+        );
+    }
     match m.kind.as_str() {
         KIND_PREFIX => {
             if !valid_rel_path(&m.prefix) {

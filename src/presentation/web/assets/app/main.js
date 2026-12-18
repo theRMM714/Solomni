@@ -17,6 +17,7 @@ import { mount as mountPrint } from './features/status-bar/print.js';
 import { mount as mountSettingsPages } from './features/settings/pages.js';
 import { mount as mountSettingsRuntime } from './features/settings/runtime.js';
 import { mount as mountSettingsStorage } from './features/settings/storage.js';
+import { mount as mountSettingsRuntimes } from './features/settings/runtimes.js';
 import { mount as mountSettingsHub } from './features/settings/hub.js';
 import { mount as mountAgents } from './features/agents/agents.js';
 import { mount as mountFiles } from './features/files/files.js';
@@ -48,6 +49,7 @@ const MOUNTS = [
   mountSessions, mountSettings,
   mountDialogOnUi, mountModalOnUi, mountPrint,
   mountSettingsPages, mountSettingsRuntime, mountSettingsStorage, mountSettingsHub,
+  mountSettingsRuntimes,
   mountAgents, mountFiles, mountSetup, mountModules,
   mountSidebar, mountWizard, mountSessionConfig, mountTabs, mountStatusBar, mountComposer,
   mountFlow, mountTranscript, mountActions, mountWork, mountCommits,

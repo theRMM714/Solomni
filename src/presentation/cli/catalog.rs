@@ -14,12 +14,13 @@ use std::sync::OnceLock;
 /// 约束：只在首次用到时构建并校验整体自洽（重词在跨单元处才看得见）；此后只读共享。
 fn build_book() -> Result<CommandBook, String> {
     let mut commands: Vec<solomni_cli::Command> = Vec::new();
-    let parts: [Result<Vec<solomni_cli::Command>, String>; 10] = [
+    let parts: [Result<Vec<solomni_cli::Command>, String>; 11] = [
         crate::units::business::agentloop::api::cli_commands(),
         crate::units::business::catalog::modules::api::cli_commands(),
         crate::units::business::catalog::registry::api::cli_commands(),
         crate::units::business::catalog::secrets::api::cli_commands(),
         crate::units::business::residents::api::cli_commands(),
+        crate::units::business::runtime::api::cli_commands(),
         crate::units::business::session_ops::api::cli_commands(),
         crate::units::business::system::api::cli_commands(),
         crate::units::business::tools::api::cli_commands(),

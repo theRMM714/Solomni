@@ -46,6 +46,9 @@ pub struct Faces {
     pub provision: Arc<dyn crate::units::business::provision::api::Provision + Send + Sync>,
     /// 目的：存储空间的统一面（组合根注入；默认空实现，测试可替换）。
     pub storage: Arc<dyn crate::units::business::maintenance::storage::api::Storage + Send + Sync>,
+    /// 目的：运行包管理面（列已装 / 预览安装 / 安装 / 预览卸载 / 卸载；默认未接入）。
+    pub runtime_packages:
+        Arc<dyn crate::units::business::runtime::api::RuntimePackageOps + Send + Sync>,
     /// 目的：基础工具链的启动事实（组合根注入；测试替身为 null）。
     pub toolchains: serde_json::Value,
     /// 目的：虚拟机档外部工具的现状（登记值 / 项目内那份 / 这次用哪份 / 能不能用）；组合根注入，测试替身为空表。
@@ -72,6 +75,7 @@ impl Faces {
             terminal: Arc::new(crate::units::business::terminal::api::NoTerminals),
             provision: Arc::new(crate::units::business::provision::api::NoProvision),
             storage: Arc::new(crate::units::business::maintenance::storage::api::NoStorage),
+            runtime_packages: Arc::new(crate::units::business::runtime::api::NoRuntimePackages),
             toolchains: serde_json::Value::Null,
             vm_tools: Arc::new(Vec::new),
         }

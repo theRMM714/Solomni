@@ -284,6 +284,59 @@ pub use crate::units::business::runtime::cli_commands::{
     CliCommandHost, register_action_handlers, register_command_handlers,
 };
 
+/// 目的：本单元拥有的 CLI 声明（`cli_commands.yaml`），由组合根的 `catalog::command_book()` 收进唯一命令簿。
+pub fn cli_commands() -> Result<Vec<solomni_cli::Command>, String> {
+    let book = solomni_cli::CommandBook::from_yaml(include_str!("cli_commands.yaml"))
+        .map_err(|e| format!("runtime 的 CLI 声明非法：{e}"))?;
+    Ok(book.commands().to_vec())
+}
+
+/// 目的：运行包管理的用例面——列已装、预览/安装、预览/卸载（人经 CLI / Web 用，不进模型工具表）。
+/// 约束：返回值是给 CLI 与 Web 共用的 JSON 形状；`yes=false` 只做检查/预览、不改盘。
+pub trait RuntimePackageOps: Send + Sync {
+    /// 目的：已装运行包与占用/定版事实（按 Library 的清单事实合并 install.json）。
+    fn runtime_package_list(&self) -> Result<serde_json::Value, String>;
+    /// 目的：安装（`yes=false` 只返回检查计划）；`sha256` 给了就校验来源归档文件。
+    fn runtime_install(
+        &self,
+        source: &str,
+        sha256: Option<&str>,
+        yes: bool,
+    ) -> Result<serde_json::Value, String>;
+    /// 目的：卸载一个精确版本（`yes=false` 只返回预览与占用者）。
+    fn runtime_remove(
+        &self,
+        id: &str,
+        version: &str,
+        yes: bool,
+    ) -> Result<serde_json::Value, String>;
+}
+
+/// 目的：没有注入运行包管理面时的空实现（测试装配与只读路由用）。
+pub struct NoRuntimePackages;
+
+impl RuntimePackageOps for NoRuntimePackages {
+    fn runtime_package_list(&self) -> Result<serde_json::Value, String> {
+        Err("运行包管理未接入".to_string())
+    }
+    fn runtime_install(
+        &self,
+        _source: &str,
+        _sha256: Option<&str>,
+        _yes: bool,
+    ) -> Result<serde_json::Value, String> {
+        Err("运行包管理未接入".to_string())
+    }
+    fn runtime_remove(
+        &self,
+        _id: &str,
+        _version: &str,
+        _yes: bool,
+    ) -> Result<serde_json::Value, String> {
+        Err("运行包管理未接入".to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -29,8 +29,9 @@
 | `Sessions` | 会话盘（`data/session`）的入站面：会话根（只交给组合根构造转录适配器；工作区那块盘走 `layout::workspaces`）；内部布局不在这里 |
 | `ModuleSource` | 模块清单来源（扫描安装根的 `modules/`；私有区落点问 `Content`，不在源码树里建） |
 | `Content` | `data/modules`（模块私有区）与 `data/runtimes` 的入站面：落点、私有区的确保存在、运行包根；清理解释不在这里 |
-| `ContentInstall` | 运行包的安装 / 卸载面：列已装、装前检查、卸载；**本期只有形状**，实现是缺口 `content-install` / `content-remove` |
-| `ContentFs` | 内容盘的文件机制：目录的确保存在（幂等）；只由 `content` 的 service 持有 |
+| `ContentInstall` | 运行包的磁盘文件面：`slots` 扫 `<id>/<version>` 槽位；`lock_install` 跨进程锁；`stage` / `discard_stage` / `commit_stage` 暂存与原子换入；`remove_slot` 先改名再删 |
+| `ContentFs` | 内容盘的文件机制：目录/文件原语、树 sha256 与统计、归档解包、锁；只由 `content` 的 service 持有（写盘一律走 `kernel::api::fs`） |
+| `ContentFetch` | 内容盘的下载窄口（`download(url,dest)`）；由 `content` 的 service 持有，组合根把 provision 的 `Fetcher` 适配注入；`stage` 的 https 来源用它 |
 | `Assets` | 随包只读内容（`prompts/`、`systools/`）的入站面：按 `Doc` 读文本、枚举提示词册（按路径排序）；文档形态与解码不在这里 |
 | `AssetFiles` | 随包内容的文件机制：按路径读全文、递归收 `.yaml`（不跟符号链接）；只由 `assets` 的 service 持有 |
 | `ModuleStateStore` | 模块与服务的启停覆盖落盘（`data/.home/modules.yaml`） |

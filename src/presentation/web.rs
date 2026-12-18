@@ -507,6 +507,50 @@ pub(crate) fn route(
             }
         }
 
+        // ---- 运行包：列已装 / 安装 / 卸载（人用；不走 /api/commands 的模型工具表） ----
+        "runtimes" => match faces.runtime_packages.runtime_package_list() {
+            Ok(v) => ok_json(v),
+            Err(e) => complaint(400, e),
+        },
+        "runtimes.install" => {
+            let req = match parse_body(body) {
+                Ok(v) => v,
+                Err(e) => return complaint(400, e),
+            };
+            let source = req
+                .get("source")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim();
+            let sha = req
+                .get("sha256")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let yes = req.get("yes").and_then(|v| v.as_bool()).unwrap_or(false);
+            match faces.runtime_packages.runtime_install(source, sha, yes) {
+                Ok(v) => ok_json(v),
+                Err(e) => complaint(400, e),
+            }
+        }
+        "runtimes.remove" => {
+            let req = match parse_body(body) {
+                Ok(v) => v,
+                Err(e) => return complaint(400, e),
+            };
+            let id = req.get("id").and_then(|v| v.as_str()).unwrap_or("").trim();
+            let version = req
+                .get("version")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim();
+            let yes = req.get("yes").and_then(|v| v.as_bool()).unwrap_or(false);
+            match faces.runtime_packages.runtime_remove(id, version, yes) {
+                Ok(v) => ok_json(v),
+                Err(e) => complaint(400, e),
+            }
+        }
+
         // ---- 现在在跑什么（长驻子进程的账：QEMU / 共享进程） ----
         "processes" => match faces.provision.processes() {
             Ok(procs) => ok_json(json!({ "procs": procs })),
