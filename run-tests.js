@@ -46,6 +46,7 @@ const PLATFORM_TARGETS = ["cross-platform", "windows", "linux", "macos"];
 // **只查不装**：装 target 与交叉 C 编译器是开发环境准备（node setup-dev.js），门禁不写系统工具链。
 const CROSS_TARGETS = require("./dev-tools.js").targets.filter((t) => t.hosts.includes(OS_KEY)).map((t) => t.triple);
 // 只报不拦的步骤时间预算（秒）：超了在报告里标 [slow]，给找慢步骤留基线（对齐 run-hygiene 的"只报不拦"）。
+// 键必须与 tests/gates/steps.js 的步骤 name 逐字一致（runFull 按报告的 step 名查这里）；改步骤名要一起改。
 const STEP_BUDGET_S = {
   "cargo build": 300,
   "T0 编译（--all-targets）": 300,
@@ -54,7 +55,7 @@ const STEP_BUDGET_S = {
   "T0 交叉静态检查（aarch64-apple-darwin）": 600,
   "T0 交叉静态检查（x86_64-apple-darwin）": 600,
   "T0 静态检查（clippy）": 300,
-  "L1 单元（--bin solomni）": 300,
+  "L1 单元（主程序 + kernel crate）": 300,
   "前端类型检查（tsc）": 120,
   "环境引导自检": 120,
   "目标 cross-platform": 300,

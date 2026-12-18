@@ -8,7 +8,10 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 
-const DEFAULT_TIMEOUT_MS = 15 * 60 * 1000;
+// 15 分钟改成 8 分钟：2026-12 的 CI 实测里最慢的步骤（冷缓存 L1，Windows 121.7s / macOS 100.1s）
+// 离这个上限还有 4 倍余量；挂死的子进程不必再白等 15 分钟。L4（20 分钟）、环境引导（5 分钟）与
+// VM live（3 小时）各自有显式预算，不受这里影响。
+const DEFAULT_TIMEOUT_MS = 8 * 60 * 1000;
 
 function create(opts) {
   const root = opts.root;

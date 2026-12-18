@@ -1,0 +1,134 @@
+# 缓存播种：只在会影响缓存键的清单变化后跑（push 到 main 的 paths 过滤），也可手动 workflow_dispatch。
+# 旧设计把 cache-seed 挂在 test.yml 的 push 触发上：每次合并都要三个 OS 各起一个 job（即使缓存全命中），
+# macOS 池拿不到 runner 时 15 分钟后的 cancelled 还会把 main 判红；而 cargo 依赖/编译产物缓存只在
+# 「手动派发到 main 的 quality」保存，实际从未落过地。现在：
+# - 路径过滤 = 缓存键的输入清单（Cargo.lock / dependencies.yaml / links.yaml / dev-tools.js）与本文件，
+#   清单不变（缓存键不变）的合并不再起这趟 job；
+# - 工具链缓存未命中才装并保存（与 quality 的 key/path 逐字一致）；
+# - cargo 依赖/编译产物缓存未命中时，用 quality 的编译步骤（只选编译/测试步骤，不写报告）暖缓存并保存，
+#   让 main 的合并自动产出供后续 PR 恢复的 target/debug；
+# - 播种是缓存维护、不是验收门禁：job 级 continue-on-error，失败不改变 main 的验收结论。
+name: 缓存播种
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Cargo.lock
+      - dependencies.yaml
+      - links.yaml
+      - dev-tools.js
+      - .github/workflows/cache-seed.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同一 ref 同时只跑一次；不自动取消正在跑的播种。
+concurrency:
+  group: cache-seed-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    name: 缓存播种（${{ matrix.os }}）
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    # 缓存维护不是验收门禁：失败只留日志，不把 main 的运行结论判红。
+    continue-on-error: true
+    env:
+      OS_KEY: ${{ matrix.oskey }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            oskey: windows
+          - os: ubuntu-latest
+            oskey: linux
+          - os: macos-latest
+            oskey: macos
+    steps:
+      # 只读 job：只装缓存到项目内目录，不写仓库。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      # 点火 node：与 quality 同一版本；env.js 只用内置模块，不需要先 npm ci。
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      # 与 quality 的恢复 key / path 逐字一致；这里是真恢复（不是 lookup-only），暖缓存前需要工具链在场。
+      - name: 恢复项目内工具链缓存
+        id: toolchain
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            platform/${{ env.OS_KEY }}/rustup
+            platform/${{ env.OS_KEY }}/cargo/bin
+            .tools/toolchains
+            .tools/mingw64
+            .tools/bin
+            .tools/zig
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+
+      - name: 装齐项目内开发工具链（env.js + setup-dev）
+        shell: bash
+        run: |
+          set -euo pipefail
+          node env.js setup --yes
+          node setup-dev.js --yes
+
+      - name: 保存项目内工具链缓存（仅 main 未命中时）
+        if: ${{ github.ref == 'refs/heads/main' && steps.toolchain.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            platform/${{ env.OS_KEY }}/rustup
+            platform/${{ env.OS_KEY }}/cargo/bin
+            .tools/toolchains
+            .tools/mingw64
+            .tools/bin
+            .tools/zig
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+
+      # 建项目内 CARGO_HOME（缓存要求目录先存在）。
+      - name: 建项目内 CARGO_HOME
+        shell: bash
+        run: mkdir -p "platform/${OS_KEY}/cargo"
+
+      # 与 quality / e2e 的缓存 key 逐字一致。还原到这里是为了缓存未命中时从旧缓存里能用的部分开始暖。
+      - name: 恢复依赖与编译产物缓存
+        id: cargo
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            platform/${{ env.OS_KEY }}/cargo/registry
+            platform/${{ env.OS_KEY }}/cargo/git
+            target/debug
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-cargo-
+
+      # 预热 quality 的编译步骤（不选结构审查 / e2e / 前端检查与自检）：--only 子集不写报告，
+      # 也不带 --fence-live（安全模式下安全探针记 env-skip，照样把 test 目标编译出来）。
+      # 选择的是 steps.js 的步骤 id：编译命令变了这里不用跟着改。
+      - name: 安装前端依赖（npm ci）
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: 预热 cargo 依赖与编译产物（未命中时）
+        if: ${{ steps.cargo.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        run: node run-tests.js --only=build,check,clippy,warnings,unit,target/cross-platform,target/windows,target/linux,target/macos
+
+      - name: 保存依赖与编译产物缓存（仅 main 未命中时）
+        if: ${{ github.ref == 'refs/heads/main' && !cancelled() && steps.cargo.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            platform/${{ env.OS_KEY }}/cargo/registry
+            platform/${{ env.OS_KEY }}/cargo/git
+            target/debug
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}
