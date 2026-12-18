@@ -4,14 +4,16 @@
 
 ## 结构
 ```text
-data/runtimes/<包文件夹>/
+data/runtimes/<id>/<version>/
   package.yaml
+  install.json          # 安装器写：来源、内容树 sha256、来源归档 sha256、安装时间；手工投放可以没有
   ...包内容（二进制、库、脚本，按 kind 组织）
-  host-<os>-<arch>/    # 可选：只给本机档的载荷
-  guest-<os>-<arch>/   # 可选：只给虚拟机档的载荷
-  <os>-<arch>/         # 可选：两档共用的载荷（os ∈ linux/macos/windows，arch ∈ x86_64/aarch64）
+  host-<os>-<arch>/     # 可选：只给本机档的载荷
+  guest-<os>-<arch>/    # 可选：只给虚拟机档的载荷
+  <os>-<arch>/          # 可选：两档共用的载荷（os ∈ linux/macos/windows，arch ∈ x86_64/aarch64）
 ```
-- 一个包 = 一个文件夹 + 一份 `package.yaml`；放入 `data/runtimes/` 即出现，移出即消失，没有注册仪式（`data/` 整块由 `.gitignore` 忽略，库里只留一个 `.gitkeep` 保住投放口：包内容多为二进制，只提交源码与文档）。
+- 一个**已装版本** = 两层目录 `<id>/<version>/` + 一份 `package.yaml`；放入 `data/runtimes/` 即出现，移出即消失，没有注册仪式（`data/` 整块由 `.gitignore` 忽略，库里只留一个 `.gitkeep` 保住投放口：包内容多为二进制，只提交源码与文档）。目录名必须与清单的 `id`、`version` 一致；旧的平铺 `<id>/package.yaml` 拒收并说明。`data/runtimes/.staging` / `.trash` / `.install.lock` 是安装器的隐藏工作区，包库扫描不看。
+- 没有全局「当前版本」指针：版本只由会话的 `sandbox.pins` 定；同一 id 的多个版本可以并存。
 - 目标由发起方给（本机会话 / 直接动作 / 常驻服务 / `--build` = 宿主；虚拟机档 = 选定的 guest）；包不声明自己服务哪一档。
 - 本机档取 `host-<os>-<arch>/`（优先）或 `<os>-<arch>/`，把载荷根当作包根，`<根>/bin` 进本次执行的 PATH。
 - 虚拟机档取 `guest-<os>-<arch>/`（优先）或 `<os>-<arch>/`，把载荷根挂到 `/<prefix>`。
@@ -23,7 +25,7 @@ data/runtimes/<包文件夹>/
 | 字段 | 类型 | 必填 | 默认 | 说明 |
 | --- | --- | --- | --- | --- |
 | `id` | 字符串 | 是 | - | 能力名（= 包 id）；同 id 不同版本可并存 |
-| `version` | 字符串 | 是 | - | 精确版本（不含空白与路径分隔符） |
+| `version` | 字符串 | 是 | - | 精确版本；必须是一个安全单层目录名（不含空白、路径分隔符或 Windows 禁用字符，不能是 `.` / `..` 或以 `.` 结尾） |
 | `kind` | 字符串 | 否 | `prefix` | `prefix`（独立前缀）｜`system`（写进系统路径，叠层） |
 | `prefix` | 字符串 | `kind = prefix` 时是 | - | 独立前缀（书写形式：相对、`/` 分隔） |
 | `provides_paths` | 字符串数组 | `kind = system` 时是 | `[]` | 它会写进去的系统路径 |
@@ -50,11 +52,18 @@ data/runtimes/<包文件夹>/
 - 装载顺序：先 `prefix` 类包（各自独立），再 `system` 类包（按 id 升序叠层）。
 - 装配动作（起 guest 后软链 `bin`、按 `provides_paths` 叠写、失败不落"已叠"标记）见 `docs/vm/README.md`。
 
+### 安装、卸载与占用（`ContentInstall`）
+- 写入/删除只经 `content` 的 `ContentInstall`：`stage` 把来源落进 `data/runtimes/.staging/<token>/`（最后同盘 rename）；`commit_stage` 写 `install.json` 再换入 `data/runtimes/<id>/<version>/`；`remove_slot` 先 rename 到 `.trash` 再删。`data/runtimes/.install.lock` 是跨进程的独占锁。失败清理暂存，不留半份。
+- 来源：本地目录、本地归档（zip / tar / tar.gz / tgz / tar.zst / tzst / tar.xz / txz）或 https 归档 URL。解包复用 kernel 的解包机制；`--sha256` / `sha256` 只校验来源归档文件，目录来源不能填。解包后的包根可以在压缩包顶层（唯一包装目录），但 `package.yaml` 的 id/version 仍须与目标目录一致。`install.json` 的 `sha256` 是安装内容树（相对路径 + 文件内容，不含 install.json）的自算指纹。
+- 幂等与冲突：同 id+version 且已装内容指纹与来源内容指纹相同 = 成功且不改动（`status: unchanged`）；同 id+version 不同内容 = 拒绝（先卸载再装）；同 id 的其他版本可以并存；没有 `install.json` 的手工投放仍可列、可删（列表标 `manual`）。
+- 占用按能力级保守判定：在世会话（落盘 `run = active`，跨进程也读；正在启动/补编的一并被算入）用到的能力、`Ready` 的常驻服务与已启用的常驻服务用到的能力、以及经 `requires` 的传递闭包。被占用时拒绝卸载并逐一点名（会话「名字」/常驻服务 module/name）；写入侧同 id+version 冲突也点名。停止/归档会话的 `sandbox.pins` 只作 warning，不阻止卸载。
+- 用户入口：CLI `runtime list` / `runtime install <来源> [--sha256 HEX] [--yes]` / `runtime remove <id> <version> [--yes]`（`--yes` 前只给计划预览，退出码 2）；Web 设置中心「运行包」页与 `GET /api/runtimes`、`POST /api/runtimes/install`、`POST /api/runtimes/remove`。这些命令 `tool: false`——不进模型工具表，模型不能装卸。
+
 ## 示例
 - `kind: prefix`（缺省）的最小清单：
 ```yaml
 id: python                  # 能力名；同 id 不同版本可并存
-version: 3.12.4             # 精确版本（不含空白与路径分隔符）
+version: 3.12.4             # 精确版本；同时是第二层目录名
 kind: prefix                # 缺省 prefix
 prefix: opt/rt/python3.12   # kind = prefix 时必填：独立前缀
 requires: []                # 本包自己需要的能力名
@@ -76,18 +85,19 @@ provides_paths: [usr/include, usr/lib]   # kind = system 时必填
 ## 校验与拒收
 - `package.yaml` 非法 = 拒收并说明原因，包库报告如实列出；核心只校验，不纠正。
 - `id` 不合法（不是能力名写法）。
-- `version` 为空，或含空白与路径分隔符。
+- `version` 为空、含空白 / 路径分隔符 / Windows 禁用字符 / 控制字符，是 `.` / `..`，或以 `.` 结尾。
 - `kind` 不是 `prefix` / `system`。
 - `kind = prefix` 缺 `prefix`，或 `prefix` 不是合法书写形式（相对、`/` 分隔、无空段、无 `.` 与 `..`、不含反斜杠），或 `prefix` 类包却声明了 `provides_paths`。
 - `kind = system` 缺 `provides_paths`，或其中任一路径不是合法书写形式。
 - `requires` 里的能力名不合法，或 `requires` 依赖自己。
-- 同一（id, version）出现两次：只收先出现的那份，另一份拒收并说明原因。
+- 目录不是 `<id>/<version>/package.yaml`（旧平铺形状）、目录名与清单里的 `id` / `version` 不一致、缺少 `package.yaml`，或目录名是 `.` / `..` 以外的不安全段：拒收并说明原因。
 - 虚拟机档两个包写进同一处系统路径（相等或互为前缀目录）= 冲突，装配前如实报出。
 - 同一能力多版本而用户没定版 / 定版指定的版本不在库里 / 两个包写进同一处路径 = 「开始」那一刻如实拒绝，由用户解决选型后再开始。
 - 本机没有虚拟机监视器 / guest 后端 / 引擎 / 共享档 = 虚拟机档不允许创建或改入，配置界面禁用并说明缺什么（用户环境问题，不是选型问题）。
 
 ## 路由
 - 包库扫描、选包、诊断与 `PackagePlan` → `docs/packages/README.md`
+- 安装 / 卸载 / 占用的用例接口 → `docs/content/README.md`、`docs/presentation/cli/README.md`
 - 装配计划、guest 装载、就绪检测与拒绝时机 → `docs/vm/README.md`
 - 模块怎么声明 `runtimes` → `MODULE_SPEC.md`
 - 登记处、会话定版与执行档位 → `REGISTRY_SPEC.md`、`docs/session/session-model.md`

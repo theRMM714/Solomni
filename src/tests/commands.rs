@@ -46,6 +46,7 @@ fn command_book_is_assembled_from_unit_contributions() {
         crate::units::business::catalog::registry::api::cli_commands(),
         crate::units::business::catalog::secrets::api::cli_commands(),
         crate::units::business::residents::api::cli_commands(),
+        crate::units::business::runtime::api::cli_commands(),
         crate::units::business::session_ops::api::cli_commands(),
         crate::units::business::system::api::cli_commands(),
         crate::units::business::tools::api::cli_commands(),

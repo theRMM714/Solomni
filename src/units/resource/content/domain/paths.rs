@@ -46,6 +46,27 @@ impl ContentPaths {
     pub fn runtimes(&self) -> PathBuf {
         layout::runtimes(&self.install)
     }
+
+    /// 目的：一个已装版本的槽位（`data/runtimes/<id>/<version>`）。
+    /// 约束：`id` / `version` 已由调用方按清单校验与安全目录名规则验过，这里只拼路径。
+    pub fn slot(&self, id: &str, version: &str) -> PathBuf {
+        self.runtimes().join(id).join(version)
+    }
+
+    /// 目的：安装暂存区（同盘，供原子 rename）。
+    pub fn staging(&self) -> PathBuf {
+        self.runtimes().join(".staging")
+    }
+
+    /// 目的：待回收区（删除先改名到这里，再删）。
+    pub fn trash(&self) -> PathBuf {
+        self.runtimes().join(".trash")
+    }
+
+    /// 目的：安装/卸载的跨进程锁文件。
+    pub fn install_lock(&self) -> PathBuf {
+        self.runtimes().join(".install.lock")
+    }
 }
 
 impl ModuleArea {

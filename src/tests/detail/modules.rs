@@ -4,6 +4,8 @@
 //! 联动：隔离根 `tests::scratch`；清单格式见 docs/。
 
 use super::*;
+use crate::units::resource::content::detail::FsContentFs;
+use crate::units::resource::content::service::ContentService;
 
 /// 目的：给扫描用的内容盘适配——私有区落在隔离根下的 `data/modules`，不碰源码树。
 fn content_at(
@@ -373,43 +375,64 @@ fn fs_modules_reads_the_private_area_fact() {
 }
 
 #[test]
-fn fs_packages_scans_the_dependency_folder_and_reports_each_rejection() {
+fn fs_packages_scans_the_two_level_dependency_folder_and_reports_each_rejection() {
     let root = scratch("fs-packages");
     let dir = root.join("runtimes");
-    let put = |folder: &str, yaml: Option<&str>| {
-        let d = dir.join(folder);
+    let put = |id: &str, version: &str, yaml: Option<&str>| {
+        let d = dir.join(id).join(version);
         std::fs::create_dir_all(&d).expect("建包目录");
         if let Some(y) = yaml {
             std::fs::write(d.join("package.yaml"), y).expect("写清单");
         }
     };
     put(
-        "py",
+        "python",
+        "3.12.4",
         Some("id: python\nversion: 3.12.4\nprefix: opt/rt/py\n"),
     );
     put(
-        "py2",
-        Some("id: python\nversion: 3.12.4\nprefix: opt/rt/py2\n"),
+        "python",
+        "3.11.9",
+        Some("id: python\nversion: 3.11.9\nprefix: opt/rt/py2\n"),
     );
-    put("bad", Some("id: Python\nversion: 1\nprefix: opt/p\n"));
-    put("noyaml", None);
+    put("bad", "1", Some("id: Python\nversion: 1\nprefix: opt/p\n"));
+    put("noyaml", "1", None);
+    put(
+        "wrong",
+        "2",
+        Some("id: python\nversion: 3\nprefix: opt/w\n"),
+    );
+    // 旧平铺形状不再接受；hidden 的暂存/回收目录不参与扫描。
+    std::fs::create_dir_all(dir.join("flat")).expect("建旧形状目录");
+    std::fs::write(
+        dir.join("flat").join("package.yaml"),
+        "id: flat\nversion: 1\nprefix: opt/flat\n",
+    )
+    .expect("写旧形状清单");
+    put(
+        ".staging-tmp",
+        "1",
+        Some("id: staging\nversion: 1\nprefix: opt/s\n"),
+    );
+    put(
+        "badkind",
+        "1",
+        Some("id: badkind\nversion: 1\nkind: nope\n"),
+    );
 
     let src = FsPackages::new(dir);
     let lib = src.scan();
-    assert_eq!(
-        lib.versions_of("python").len(),
-        1,
-        "同 (id, version) 只收一份"
-    );
-    assert_eq!(lib.rejected.len(), 3, "{:?}", lib.rejected);
+    assert_eq!(lib.versions_of("python").len(), 2, "同 id 多版本并存");
     let all = lib.rejected.join("\n");
-    assert!(all.contains("只收先出现的那份"), "{}", all);
+    assert!(all.contains("kind 只认"), "清单校验还要跑：{}", all);
+    assert!(all.contains("缺少 package.yaml"), "{}", all);
+    assert!(all.contains("与目录名不一致"), "{}", all);
+    assert!(all.contains("不再是合法布局"), "{}", all);
     assert!(
-        all.contains("package.yaml 非法") || all.contains("id"),
-        "{}",
+        !all.contains("staging"),
+        "hidden 暂存目录不进入扫描：{}",
         all
     );
-    assert!(all.contains("缺少 package.yaml"), "{}", all);
     assert!(
         src.dir().is_absolute() && src.dir().ends_with("runtimes"),
         "dir() 如实报位置"
@@ -420,6 +443,262 @@ fn fs_packages_scans_the_dependency_folder_and_reports_each_rejection() {
             .packages
             .is_empty(),
         "目录不存在 = 空包库"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn content_install_stages_commits_lists_and_removes_two_level_slots() {
+    use crate::units::resource::content::api::{Content, ContentInstall};
+    let root = scratch("content-install-slots");
+    let mk = |name: &str, version: &str, payload: &str| {
+        let d = root.join(name);
+        std::fs::create_dir_all(d.join("bin")).expect("建来源包");
+        std::fs::write(
+            d.join("package.yaml"),
+            format!("id: python\nversion: {version}\nprefix: opt/rt/python\n"),
+        )
+        .expect("写 package.yaml");
+        std::fs::write(d.join("bin").join("python"), payload).expect("写载荷");
+        d
+    };
+    let src1 = mk("src-v1", "1", "one");
+    let src2 = mk("src-v2", "2", "two");
+    let svc = ContentService::new(&root, Box::new(FsContentFs));
+    let staged = svc.stage(src1.to_str().unwrap(), None).expect("暂存");
+    assert_eq!(staged.files, 2, "package.yaml + bin 文件");
+    assert!(!staged.sha256.is_empty());
+    svc.commit_stage(&staged, "python", "1").expect("换入");
+    let slot_dir = root.join("data").join("runtimes").join("python").join("1");
+    assert!(slot_dir.join("package.yaml").is_file());
+    assert!(
+        slot_dir.join("install.json").is_file(),
+        "commit 写 install.json"
+    );
+    let lib = FsPackages::new(svc.runtimes()).scan();
+    assert_eq!(lib.packages.len(), 1);
+    assert_eq!(lib.packages[0].source_dir, slot_dir, "扫描结果指向版本槽位");
+    let slots = svc.slots().expect("扫槽位");
+    assert_eq!(slots.len(), 1);
+    let rec = slots[0].record.clone().expect("install.json 记录");
+    assert_eq!(rec.source, src1.to_str().unwrap());
+    assert_eq!(rec.sha256, staged.sha256);
+    let again = svc.stage(src1.to_str().unwrap(), None).expect("再暂存");
+    assert!(
+        svc.commit_stage(&again, "python", "1").is_err(),
+        "已存在的槽位不能被覆盖"
+    );
+    svc.discard_stage(&again).expect("清掉未提交的暂存");
+    let staged2 = svc
+        .stage(src2.to_str().unwrap(), None)
+        .expect("暂存第二个版本");
+    svc.commit_stage(&staged2, "python", "2")
+        .expect("并存的另一版本");
+    assert_eq!(
+        FsPackages::new(svc.runtimes())
+            .scan()
+            .versions_of("python")
+            .len(),
+        2
+    );
+    let freed = svc.remove_slot("python", "1").expect("删一个版本");
+    assert!(freed > 0);
+    assert!(!slot_dir.exists(), "删掉的槽位不留目录");
+    let lib = FsPackages::new(svc.runtimes()).scan();
+    assert_eq!(lib.versions_of("python").len(), 1, "另一个版本还在");
+    assert_eq!(lib.versions_of("python")[0].version, "2");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+struct ReadyResident;
+
+impl crate::units::business::residents::api::ResidentOps for ReadyResident {
+    fn services(&self) -> Result<Vec<crate::units::business::residents::api::ServiceView>, String> {
+        Ok(vec![crate::units::business::residents::api::ServiceView {
+            module: "harvest".to_string(),
+            name: "svc".to_string(),
+            adapter: "fake".to_string(),
+            state: crate::units::business::residents::api::ServiceState::Ready,
+            operations: Vec::new(),
+            reason: String::new(),
+        }])
+    }
+    fn start(
+        &self,
+        _m: &str,
+        _n: &str,
+        _l: &str,
+    ) -> Result<Vec<crate::units::business::residents::api::Operation>, String> {
+        Err("测试替身不启动".to_string())
+    }
+    fn stop(&self, _m: &str, _n: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn call(
+        &self,
+        _m: &str,
+        _n: &str,
+        _op: &str,
+        _a: &serde_json::Value,
+    ) -> Result<crate::units::business::residents::api::Receipt, String> {
+        Err("测试替身不调用".to_string())
+    }
+    fn reap(&self, _l: &str) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+fn runtime_package_meta(
+    name: &str,
+    modules: &[&str],
+) -> crate::units::business::session_model::api::SessionMeta {
+    use crate::units::business::sandbox::api as sb;
+    crate::units::business::session_model::api::SessionMeta {
+        context_docs: Vec::new(),
+        usage_totals: Default::default(),
+        context_freshness: false,
+        freshness_keep_percent: 80,
+        name: name.to_string(),
+        spec: crate::tests::builders::seeded_spec("single"),
+        delegate: false,
+        modules: modules.iter().map(|s| s.to_string()).collect(),
+        task: None,
+        ts: 1,
+        agents: Vec::new(),
+        sandbox: sb::SandboxDecl::of(sb::HOST_POLICY),
+        facts: sb::SandboxFacts {
+            side: crate::units::pure::exec_model::api::Side::Host,
+            ..Default::default()
+        },
+        permission: Default::default(),
+        access: sb::AccessPlan::host(false),
+        worktree: true,
+        workspace: crate::tests::builders::versioned_workspace(),
+        parent: None,
+        node: None,
+        delegation: None,
+        thinking: None,
+        run: crate::units::business::session_model::api::RunState::Active,
+    }
+}
+
+#[test]
+fn runtime_packages_install_is_idempotent_and_remove_refuses_live_users() {
+    use crate::units::business::runtime::api::RuntimePackageOps;
+    use crate::units::resource::content::api::ContentInstall;
+    let root = scratch("runtime-packages-ops");
+    let install_dir = root.join("data").join("runtimes");
+    let mk = |name: &str, version: &str, payload: &str| {
+        let d = root.join(name);
+        std::fs::create_dir_all(d.join("bin")).expect("建来源包");
+        std::fs::write(
+            d.join("package.yaml"),
+            format!("id: python\nversion: {version}\nprefix: opt/rt/python\n"),
+        )
+        .expect("写 package.yaml");
+        std::fs::write(d.join("bin").join("python"), payload).expect("写载荷");
+        d
+    };
+    let src1 = mk("src-v1", "1", "one");
+    let src2 = mk("src-v2", "2", "two");
+    let src2b = mk("src-v2b", "2", "two-changed");
+    let content = std::sync::Arc::new(ContentService::new(&root, Box::new(FsContentFs)));
+    let packages = crate::tests::doubles::test_packages(std::sync::Arc::new(FsPackages::new(
+        install_dir.clone(),
+    )));
+    let module = crate::tests::doubles::module_with_runtimes("harvest", &["python"]);
+    let modules = crate::tests::doubles::test_modules(std::sync::Arc::new(
+        crate::tests::doubles::VecSource(vec![module]),
+    ));
+    let store = std::sync::Arc::new(crate::tests::doubles::InMemoryHistory::new());
+    store.metas.lock().unwrap().insert(
+        "live".to_string(),
+        runtime_package_meta("live", &["harvest"]),
+    );
+    let history: std::sync::Arc<
+        dyn crate::units::business::turn_state::api::History + Send + Sync,
+    > = std::sync::Arc::new(
+        crate::units::business::conversation::session::service::SessionService::new(store.clone()),
+    );
+    let svc = crate::units::business::runtime::service::packages::RuntimePackageService::new(
+        crate::units::business::runtime::service::packages::RuntimePackageDeps {
+            install: content.clone(),
+            packages: packages.clone(),
+            modules,
+            history,
+            residents: std::sync::Arc::new(crate::units::business::residents::api::NoResidents),
+        },
+    );
+    let p1 = src1.to_str().unwrap();
+    let preview = svc.runtime_install(p1, None, false).unwrap();
+    assert_eq!(preview["status"], "preview");
+    assert!(content.slots().unwrap().is_empty(), "没有 --yes 不写盘");
+    let done = svc.runtime_install(p1, None, true).unwrap();
+    assert_eq!(done["status"], "installed");
+    let again = svc.runtime_install(p1, None, true).unwrap();
+    assert_eq!(again["status"], "unchanged", "同版本同内容幂等");
+    let staged2 = svc
+        .runtime_install(src2.to_str().unwrap(), None, true)
+        .unwrap();
+    assert_eq!(staged2["status"], "installed");
+    let changed = svc.runtime_install(src2b.to_str().unwrap(), None, true);
+    assert!(changed.is_err(), "同版本不同内容要拒绝");
+    assert!(changed.unwrap_err().contains("已经装过且内容不同"));
+    let listed = svc.runtime_package_list().unwrap();
+    let rows = listed["packages"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().any(|r| {
+        r["version"] == "1"
+            && r["usedBy"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|u| u.as_str().unwrap().contains("live"))
+    }));
+    let before = svc.runtime_remove("python", "1", false).unwrap();
+    assert_eq!(before["removable"], false);
+    assert!(
+        before["blockers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|b| b.as_str().unwrap().contains("会话「live」"))
+    );
+    let blocked = svc.runtime_remove("python", "1", true);
+    assert!(blocked.is_err() && blocked.unwrap_err().contains("正在使用"));
+    store.metas.lock().unwrap().get_mut("live").unwrap().run =
+        crate::units::business::session_model::api::RunState::Stopped;
+    let ok = svc.runtime_remove("python", "1", true).unwrap();
+    assert_eq!(ok["status"], "removed");
+    assert!(packages.library().pick("python", "1").is_none());
+    assert!(
+        packages.library().pick("python", "2").is_some(),
+        "另一个版本保留"
+    );
+    let svc_ready = crate::units::business::runtime::service::packages::RuntimePackageService::new(
+        crate::units::business::runtime::service::packages::RuntimePackageDeps {
+            install: content.clone(),
+            packages: packages.clone(),
+            modules: crate::tests::doubles::test_modules(std::sync::Arc::new(
+                crate::tests::doubles::VecSource(vec![
+                    crate::tests::doubles::module_with_runtimes("harvest", &["python"]),
+                ]),
+            )),
+            history: std::sync::Arc::new(
+                crate::units::business::conversation::session::service::SessionService::new(store),
+            ),
+            residents: std::sync::Arc::new(ReadyResident),
+        },
+    );
+    let re = svc_ready.runtime_remove("python", "2", false).unwrap();
+    assert!(
+        re["blockers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|b| b.as_str().unwrap().contains("常驻服务 harvest/svc")),
+        "就绪常驻服务也点名占用：{}",
+        re["blockers"]
     );
     let _ = std::fs::remove_dir_all(&root);
 }

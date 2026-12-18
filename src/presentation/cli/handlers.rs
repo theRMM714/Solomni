@@ -55,6 +55,10 @@ impl crate::units::business::runtime::api::CliCommandHost for CliContext {
         &*self.faces.session_ops
     }
 
+    fn runtime_package_ops(&self) -> &dyn crate::units::business::runtime::api::RuntimePackageOps {
+        &*self.faces.runtime_packages
+    }
+
     fn registry_ops(&self) -> &dyn crate::units::business::catalog::registry::api::RegistryOps {
         &*self.faces.registry
     }

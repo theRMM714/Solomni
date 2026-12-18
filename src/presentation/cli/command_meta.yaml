@@ -71,6 +71,7 @@ resources:
   config: 基本设置
   secret: 密钥声明、置值与 vault
   resident: 常驻服务管理
+  runtime: 运行包：列已装、安装与卸载
   system: 系统维护：自检、依赖补齐、存储、构建与安装
   flow: 流程内部编排命令（内部）
   module config: 模块配置

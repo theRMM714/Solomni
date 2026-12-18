@@ -11,8 +11,9 @@ export function mount(root, deps) {
   ({ btn, emptyHint } = ui);
   Object.assign(root, { openSettingsHub, agentsPage });
 }
-function openSettingsHub(page) {
-  ui.openModal('设置', (c) => {
+function openSettingsHub(page, layered = false) {
+  const open = layered ? ui.openModalLayer : ui.openModal;
+  open('设置', (c) => {
     const hub = doc.createElement('div');
     hub.className = 'settings-hub';
     const nav = doc.createElement('nav');
@@ -50,6 +51,7 @@ function openSettingsHub(page) {
       sandbox: (pane, ctx) => app.buildSandboxPage(ctx, form),
       resources: (pane, ctx) => app.buildResourcesPage(ctx, form),
       storage: (pane, ctx) => app.buildStoragePage(ctx, form),
+      runtimes: (pane, ctx) => app.buildRuntimesPage(ctx),
       providers: (pane, ctx) => app.providersPage(ctx),
       models: (pane, ctx) => {
         // 核心默认块放在模型页顶部：登记 / 删除 / 设核心后由 modelsPage 自己的订阅统一刷新。

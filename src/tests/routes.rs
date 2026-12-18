@@ -62,6 +62,38 @@ impl FakeFaces {
     }
 }
 
+impl crate::units::business::runtime::api::RuntimePackageOps for FakeFaces {
+    fn runtime_package_list(&self) -> Result<serde_json::Value, String> {
+        self.guard()?;
+        Ok(json!({ "dir": "data/runtimes", "packages": [], "rejected": [] }))
+    }
+    fn runtime_install(
+        &self,
+        _source: &str,
+        _sha256: Option<&str>,
+        _yes: bool,
+    ) -> Result<serde_json::Value, String> {
+        self.guard()?;
+        Ok(
+            json!({ "status": "preview", "id": "python", "version": "1", "kind": "prefix",
+            "prefix": "opt/rt/python", "bytes": 0, "files": 0, "sha256": "", "sourceSha256": null,
+            "alreadyInstalled": false, "problems": [], "warnings": [], "declarers": [] }),
+        )
+    }
+    fn runtime_remove(
+        &self,
+        _id: &str,
+        _version: &str,
+        _yes: bool,
+    ) -> Result<serde_json::Value, String> {
+        self.guard()?;
+        Ok(
+            json!({ "status": "preview", "id": "python", "version": "1", "bytes": 0, "files": 0,
+            "blockers": [], "removable": true, "warnings": [] }),
+        )
+    }
+}
+
 /// 假补齐面：状态随 `fail` 走；起作业立刻成功（不真下载）。
 struct FakeProvision {
     fail: Option<String>,
@@ -227,6 +259,7 @@ fn fake_ops_on(fail: Option<&str>, bus: Arc<dyn Events>) -> Faces {
         terminal: Arc::new(crate::units::business::terminal::api::NoTerminals),
         provision: Arc::new(FakeProvision::new(fail)),
         storage: Arc::new(FakeStorage::new(fail)),
+        runtime_packages: f.clone(),
         toolchains: serde_json::Value::Null,
         vm_tools: Arc::new(Vec::new),
     }
@@ -1506,6 +1539,21 @@ fn success_shapes_are_pinned_per_route() {
         ("GET", "/api/setup/status", "", 200, "\"pending\""),
         ("GET", "/api/setup/plan?policy=vm", "", 200, "\"steps\""),
         ("GET", "/api/storage", "", 200, "\"report\""),
+        ("GET", "/api/runtimes", "", 200, "\"packages\""),
+        (
+            "POST",
+            "/api/runtimes/install",
+            r#"{"source":"pkg","yes":false}"#,
+            200,
+            "\"status\"",
+        ),
+        (
+            "POST",
+            "/api/runtimes/remove",
+            r#"{"id":"python","version":"1","yes":false}"#,
+            200,
+            "\"status\"",
+        ),
         ("POST", "/api/storage/gc", "{}", 200, "\"report\""),
         (
             "POST",

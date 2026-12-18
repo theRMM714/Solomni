@@ -7,7 +7,8 @@
 ## 管什么 / 不管什么
 
 - 管：`package.yaml` 契约与校验；`data/runtimes/` 包库的扫描事实；按**发起方目标**（本机 / guest 平台）选载荷；选型诊断（缺包 / 多版本 / 定版 / 冲突 / 目标不匹配 / 无 bin）；`PackagePlan` 的装载顺序、本机 PATH 与只读根；按模块汇总的不可用能力；由模块清单派生的执行计划（`ExecPlan`，`src/units/business/catalog/packages/domain/run_plan.rs` 的 `plan_for_spec` / `host_plan_for` / `plan_summary`）。
-- 不管：guest 生命周期、挂载 / 软链 / system 叠写（`vm` 消费 `PackagePlan` 后自己做）；实际工具进程（`tools`）；会话装配与工具面（`runtime`）；构建编排与补编（`builds`）。
+- 不管：guest 生命周期、挂载 / 软链 / system 叠写（`vm` 消费 `PackagePlan` 后自己做）；实际工具进程（`tools`）；会话装配与工具面（`runtime`）；构建编排与补编（`builds`）；运行包落盘 / 装卸（`content` 的 `ContentInstall` 与 runtime 用例）。
+- 扫描的是两层布局 `data/runtimes/<id>/<version>/package.yaml`（`version` 必须是一个安全目录名）；目录名与清单 `id` / `version` 不一致、旧平铺 `<id>/package.yaml`、缺 `package.yaml` 拒收并给原因。`PackageSource` 只读盘，不负责安装 / 删除。
 
 ## 入站契约与状态归属
 
