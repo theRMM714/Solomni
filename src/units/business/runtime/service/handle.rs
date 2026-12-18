@@ -106,6 +106,24 @@ impl Handle {
         self.actor.call(f)
     }
 
+    /// 目的：删除工作区（**调用方线程**）：逐棵树走会话删除链（核心只做 detach 的内存账），
+    ///  全部删完再撤工作区记录。核心线程不再替这个动作做读盘 / 删目录。
+    pub(crate) fn delete_workspace_off_core(&self, id: &str) -> Result<serde_json::Value, String> {
+        let (name, roots) = self.lifecycle.workspace_delete_view(id)?;
+        let mut removed = 0usize;
+        for root in &roots {
+            let plan = self.lifecycle.delete_plan(root)?;
+            let on_core = plan.clone();
+            self.call(move |core| core.lifecycle.delete_detach(&mut core.turn, &on_core))?;
+            self.lifecycle.delete_reap_residents(&plan);
+            let retired = self.lifecycle.retire_plan(&plan)?;
+            self.lifecycle.delete_tail(plan, retired).run()?;
+            removed += 1;
+        }
+        self.lifecycle.remove_workspace(id)?;
+        Ok(serde_json::json!({ "workspace": name, "sessions": removed }))
+    }
+
     /// 目的：内置工具声明表（只给呈现层的宿主工具门与目录用）。
     pub(crate) fn book(&self) -> crate::units::business::tools::api::ToolBook {
         self.book.clone()

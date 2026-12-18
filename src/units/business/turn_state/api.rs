@@ -95,4 +95,8 @@ pub trait History: Send + Sync {
     fn retired(&self) -> Result<Vec<String>, String>;
     /// 只回「名字 + 父名」的轻清单（**不读 transcript**）：子树枚举、树序只问这两个字段。
     fn lineage(&self) -> Result<Vec<(String, Option<String>)>, String>;
+    /// 墓碑旁的续删账（重启后凭它撤树、撤围栏、停 guest）：没有账 = None。
+    fn retired_note(&self, handle: &str) -> Result<Option<String>, String>;
+    /// 给墓碑记一份续删账。
+    fn set_retired_note(&self, handle: &str, note: &str) -> Result<(), String>;
 }

@@ -786,33 +786,6 @@ impl Core {
         Ok(path.display().to_string())
     }
 
-    /// 目的：删掉一个工作区连同它下面的全部会话（动作面 `delete_workspace` 的落点）。
-    pub fn delete_workspace(&mut self, id: &str) -> Result<serde_json::Value, String> {
-        // 先逐个删树根会话：子会话与树目录在生命周期那条链上；工作区随后显式删。
-        let top = self.turn.workspace.top(id)?;
-        let roots: Vec<String> = self
-            .lifecycle
-            .history_list()
-            .iter()
-            .filter(|v| v.workspace.as_deref() == Some(id) && v.parent.is_none())
-            .map(|v| v.name.clone())
-            .collect();
-        let mut removed = 0usize;
-        for name in roots {
-            let plan = self.lifecycle.delete_plan(&name)?;
-            self.lifecycle.delete_detach(&mut self.turn, &plan)?;
-            self.lifecycle.delete_reap_residents(&plan);
-            let retired = self.lifecycle.retire_plan(&plan)?;
-            self.lifecycle.delete_tail(plan, retired).run()?;
-            removed += 1;
-        }
-        // 删会话只撤树，不回收工作区：这里显式删掉工作区记录与目录（空工作区是合法状态）。
-        if self.turn.workspace.top(id).is_ok() {
-            self.turn.workspace.remove(id)?;
-        }
-        Ok(serde_json::json!({ "workspace": top.name, "sessions": removed }))
-    }
-
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn ambient_workspace(&self, raw: &std::path::Path) -> Result<std::path::PathBuf, String> {
         self.session_ops.ambient_workspace(self.probe.as_ref(), raw)

@@ -1170,3 +1170,41 @@ pub(crate) fn deletion_tombstone_hides_subtree_and_startup_sweep_finishes_it() {
     assert!(hist.retired().unwrap().is_empty(), "续删清掉回收区");
     assert_eq!(core.lifecycle.sweep_retired(), 0, "幂等：没有就清 0 个");
 }
+
+/// 目的：启动续删不只删墓碑目录——续删账里记的撤树也要补做（guest / 围栏同一份账）。
+#[test]
+pub(crate) fn startup_sweep_resumes_the_tree_discard_from_the_retire_note() {
+    let hist = Arc::new(InMemoryHistory::new());
+    let mut core = core_with_all(
+        vec![module_of("a")],
+        gw(BTreeMap::new(), vec!["[]".into()]),
+        Arc::new(SilentRunner),
+        Arc::new(FakeCatalog::new(vec!["m".to_string()])),
+        Arc::clone(&hist),
+        Arc::new(InMemorySysIo::new()),
+    );
+    let parent = core
+        .create_work(execute_work("p", &["a"], "需求"))
+        .unwrap()
+        .sid;
+    let ws = hist.meta(&parent).unwrap().workspace.id.clone();
+    assert_eq!(
+        core.turn.workspace.trees(&ws).unwrap(),
+        vec![parent.clone()]
+    );
+    let plan = core.lifecycle.delete_plan(&parent).unwrap();
+    core.lifecycle.delete_detach(&mut core.turn, &plan).unwrap();
+    core.lifecycle.delete_reap_residents(&plan);
+    let handle = core
+        .lifecycle
+        .retire_plan(&plan)
+        .unwrap()
+        .expect("墓碑句柄");
+    assert!(core.lifecycle.sweep_retired() >= 1, "启动续删要接着做");
+    assert!(
+        core.turn.workspace.trees(&ws).unwrap().is_empty(),
+        "续删账里的撤树要补做"
+    );
+    assert!(hist.retired().unwrap().is_empty());
+    assert!(hist.retired_note(&handle).unwrap().is_none());
+}

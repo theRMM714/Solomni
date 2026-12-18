@@ -1061,3 +1061,43 @@ fn fs_history_lineage_returns_name_parent_pairs_without_transcripts() {
     assert!(h.lineage().expect("轻清单").is_empty(), "墓碑区不进轻清单");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// 目的：命中缓存不能遮住新会话，也不能把删掉的会话当活的（命中前先 stat meta.yaml）。
+#[test]
+fn fs_history_name_index_never_hides_new_or_deleted_sessions() {
+    let root = scratch("fs-history-index");
+    let h = FsHistory::new(root.clone());
+    h.create(&meta("a")).expect("建 a");
+    assert!(h.load("a").is_ok(), "第一次按名读到 a（建起索引）");
+    h.create(&meta("b")).expect("建 b");
+    assert!(h.load("b").is_ok(), "缓存之后的新闻话仍要能按名读到");
+    h.delete("a").expect("删 a");
+    assert!(
+        h.load("a").is_err(),
+        "命中路径已不在 → 复核 meta.yaml 后如实报无此会话"
+    );
+    assert!(h.load("b").is_ok());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 目的：墓碑的续删账随墓碑一起存、一起清（启动续删凭它补做收尾）。
+#[test]
+fn fs_history_retired_note_roundtrips_and_is_cleared_with_the_entry() {
+    let root = scratch("fs-history-note");
+    let h = FsHistory::new(root.clone());
+    h.create(&meta("p")).expect("建父会话");
+    let handle = h.retire("p").expect("墓碑").expect("盘上有它");
+    assert!(h.retired_note(&handle).expect("读账").is_none(), "还没写账");
+    h.set_retired_note(&handle, "{\"subtree\":[\"p\"]}")
+        .expect("写账");
+    assert_eq!(
+        h.retired_note(&handle).expect("读账").as_deref(),
+        Some("{\"subtree\":[\"p\"]}")
+    );
+    h.drop_retired(&handle).expect("清墓碑");
+    assert!(
+        h.retired_note(&handle).expect("读账").is_none(),
+        "账随条目一起清"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}

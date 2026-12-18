@@ -6,15 +6,23 @@ use crate::kernel::api::fs;
 use crate::units::business::conversation::session::ports::HistoryStore;
 use crate::units::business::session_model::api::{HistoryView, SessionMeta};
 use crate::units::business::transcript::api::Content;
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 pub struct FsHistory {
     dir: PathBuf,
+    /// 名字 → 目录 的命中缓存：按名查不再每次都递归扫整棵 children 树。
+    /// 只信命中的路径（用前 stat 一次 meta.yaml 还在）；没命中就重扫一遍。
+    index: Mutex<HashMap<String, PathBuf>>,
 }
 
 impl FsHistory {
     pub fn new(dir: PathBuf) -> FsHistory {
-        FsHistory { dir }
+        FsHistory {
+            dir,
+            index: Mutex::new(HashMap::new()),
+        }
     }
 
     /// 顶层会话目录里专放子会话的那一层。
@@ -42,46 +50,56 @@ impl FsHistory {
         }
     }
 
-    /// 只按名字定位（append / load / delete 用）：先当顶层找，再在**任意深度**的 children/ 树里找。
-    /// 目录名就是会话名，所以不需要从名字里猜父会话。
+    /// 只按名字定位（append / load / delete 用）：命中索引就直接用，没命中才扫一遍全树。
+    /// 目录名就是会话名，所以不需要从名字里猜父会话；墓碑区里的目录不算会话。
     fn find(&self, name: &str) -> Option<PathBuf> {
-        let top = self.top_dir(name);
-        if top.join("meta.yaml").is_file() {
-            return Some(top);
+        // 命中也要 stat 一次 meta.yaml：删掉 / 改名过的旧路径不能当活会话用。
+        if let Some(p) = self
+            .index
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(name)
+            .filter(|p| p.join("meta.yaml").is_file())
+            .cloned()
+        {
+            return Some(p);
         }
-        // dir = 某个会话目录；它的子会话在 dir/children/ 下，子会话还能再往下嵌套。
-        fn under(dir: &std::path::Path, name: &str) -> Option<PathBuf> {
-            for kid in std::fs::read_dir(dir.join(FsHistory::CHILDREN))
-                .ok()?
-                .flatten()
+        // 只缓存「找得到」的路径：没命中就重扫，不会因为缓存而漏掉新出现的会话。
+        let fresh = self.scan_index();
+        let out = fresh.get(name).cloned();
+        let mut index = self.index.lock().unwrap_or_else(|e| e.into_inner());
+        index.extend(fresh);
+        out
+    }
+
+    /// 目的：整棵会话目录树的「名字 → 目录」表（只 stat meta.yaml，不读转录）。
+    fn scan_index(&self) -> HashMap<String, PathBuf> {
+        fn walk(dir: &std::path::Path, out: &mut HashMap<String, PathBuf>) {
+            if dir.join("meta.yaml").is_file()
+                && let Some(name) = dir.file_name().and_then(|n| n.to_str())
             {
-                let p = kid.path();
-                if !p.is_dir() {
+                out.insert(name.to_string(), dir.to_path_buf());
+            }
+            if let Ok(kids) = std::fs::read_dir(dir.join(FsHistory::CHILDREN)) {
+                for kid in kids.flatten() {
+                    if kid.path().is_dir() {
+                        walk(&kid.path(), out);
+                    }
+                }
+            }
+        }
+        let mut out = HashMap::new();
+        if let Ok(entries) = std::fs::read_dir(&self.dir) {
+            for entry in entries.flatten() {
+                if entry.file_name().to_str() == Some(Self::TRASH) {
                     continue;
                 }
-                if p.file_name().and_then(|n| n.to_str()) == Some(name)
-                    && p.join("meta.yaml").is_file()
-                {
-                    return Some(p);
-                }
-                if let Some(found) = under(&p, name) {
-                    return Some(found);
+                if entry.path().is_dir() {
+                    walk(&entry.path(), &mut out);
                 }
             }
-            None
         }
-        for e in std::fs::read_dir(&self.dir).ok()?.flatten() {
-            // 墓碑区里的目录不算会话：已删的会话不能再被按名找到。
-            if e.file_name().to_str() == Some(Self::TRASH) {
-                continue;
-            }
-            if e.path().is_dir()
-                && let Some(found) = under(&e.path(), name)
-            {
-                return Some(found);
-            }
-        }
-        None
+        out
     }
 
     /// 只读一个会话的 meta.yaml（不回放流水）：拿不到就如实报"无此会话"。
@@ -270,6 +288,7 @@ impl HistoryStore for FsHistory {
             return Ok(false);
         }
         fs::remove_tree(&p).map_err(|fault| fault.message)?;
+        let _ = fs::remove_tree(&self.dir.join(Self::TRASH).join(format!("{handle}.json")));
         Ok(true)
     }
 
@@ -322,5 +341,21 @@ impl HistoryStore for FsHistory {
             }
         }
         Ok(out)
+    }
+
+    fn retired_note(&self, handle: &str) -> Result<Option<String>, String> {
+        let p = self.dir.join(Self::TRASH).join(format!("{handle}.json"));
+        match std::fs::read_to_string(&p) {
+            Ok(s) => Ok(Some(s)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    fn set_retired_note(&self, handle: &str, note: &str) -> Result<(), String> {
+        let p = self.dir.join(Self::TRASH).join(format!("{handle}.json"));
+        fs::write(None, &p, note.as_bytes(), fs::Expect::Any)
+            .map(|_| ())
+            .map_err(|fault| fault.message)
     }
 }
