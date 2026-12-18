@@ -655,26 +655,20 @@ mod tests {
         let vm = VmService::new(Arc::new(SilentEngine), shares());
         vm.guest_start(&spec("L")).expect("guest_start");
         let started = Instant::now();
-        assert!(
-            !vm.guest_wait_agent("L", Duration::from_millis(250)),
-            "ping 不通要false返回"
-        );
-        assert!(
-            started.elapsed() >= Duration::from_millis(1500),
-            "应按 deadline 等到预算耗尽（2 秒轮询）；实际 {:?}",
-            started.elapsed()
-        );
-        assert!(
-            !vm.guest_wait_agent("missing", Duration::from_millis(1)),
-            "没有这个租约要立即 false"
-        );
+        assert!(!vm.guest_wait_agent("L", Duration::from_millis(250)));
+        assert!(started.elapsed() >= Duration::from_millis(1500));
+        assert!(!vm.guest_wait_agent("missing", Duration::from_millis(1)));
 
         let vm = VmService::new(Arc::new(FakeEngine::new()), shares());
         vm.guest_start(&spec("T")).expect("guest_start");
-        assert!(
-            vm.guest_wait_agent("T", Duration::from_millis(1)),
-            "ping 通就立刻 true"
-        );
+        assert!(vm.guest_wait_agent("T", Duration::from_millis(1)));
+    }
+
+    fn fail_diag(text: &str) -> Option<ToolOutcome> {
+        Some(ToolOutcome::new(false, text.to_string()))
+    }
+    fn ok_diag(text: &str) -> Option<ToolOutcome> {
+        Some(ToolOutcome::new(true, text.to_string()))
     }
 
     fn diagnose_with(
@@ -745,91 +739,43 @@ mod tests {
             "错误要带第一行现场：{err}"
         );
 
-        // 只靠 helper 的 timeout 标记也判超时（不能依赖只含其中一侧）。
-        let err = diagnose_with(
-            None,
-            Some(ToolOutcome::new(
-                false,
-                va::HELPER_TIMEOUT_MARKER.to_string(),
-            )),
-            None,
-        )
-        .expect_err("timeout 标记要判超时");
+        let err = diagnose_with(None, fail_diag(va::HELPER_TIMEOUT_MARKER), None)
+            .expect_err("timeout 标记要判超时");
         assert!(err.contains("guest 诊断超时"), "{err}");
-        let err = diagnose_with(
-            None,
-            Some(ToolOutcome::new(false, "命令超时".to_string())),
-            None,
-        )
-        .expect_err("中文超时也要判超时");
+        let err = diagnose_with(None, fail_diag("命令超时"), None).expect_err("中文超时也要判超时");
         assert!(err.contains("guest 诊断超时"), "{err}");
 
-        let err = diagnose_with(
-            None,
-            Some(ToolOutcome::new(
-                false,
-                format!("{}boom", va::HELPER_DIAGNOSE_PREFIX),
-            )),
-            None,
-        )
-        .expect_err("helper 自己报的诊断失败要原样透出");
+        let msg = format!("{}boom", va::HELPER_DIAGNOSE_PREFIX);
+        let err = diagnose_with(None, fail_diag(&msg), None)
+            .expect_err("helper 自己报的诊断失败要原样透出");
         assert!(
             err.contains("guest 诊断执行失败：solomni-guest-diagnose: boom"),
             "{err}"
         );
-
-        // 预检：helper 不在 / 缺 python3 / probe ok 各给各的文案。
-        let err = diagnose_with(
-            None,
-            Some(ToolOutcome::new(false, "fail".to_string())),
-            None,
-        );
-        let _ = err;
     }
 
     #[test]
     fn guest_diagnose_probe_branches_do_not_confuse_their_markers() {
-        let fail = || Some(ToolOutcome::new(false, "fail".to_string()));
-        let err = diagnose_with(
-            None,
-            fail(),
-            Some(ToolOutcome::new(false, va::PROBE_NO_HELPER.to_string())),
-        )
-        .expect_err("no-helper 预检");
+        let fail = || fail_diag("fail");
+        let err = diagnose_with(None, fail(), fail_diag(va::PROBE_NO_HELPER))
+            .expect_err("no-helper 预检");
         assert!(err.contains("guest 诊断助手不在或不支持"), "{err}");
-        let err = diagnose_with(
-            None,
-            fail(),
-            Some(ToolOutcome::new(false, va::PROBE_NO_PYTHON.to_string())),
-        )
-        .expect_err("no-python 预检");
+        let err = diagnose_with(None, fail(), fail_diag(va::PROBE_NO_PYTHON))
+            .expect_err("no-python 预检");
         assert!(err.contains("guest 缺 python3"), "{err}");
-        let err = diagnose_with(
-            None,
-            fail(),
-            Some(ToolOutcome::new(true, va::PROBE_OK.to_string())),
-        )
-        .expect_err("probe ok 说明是执行失败");
+        let err = diagnose_with(None, fail(), ok_diag(va::PROBE_OK))
+            .expect_err("probe ok 说明是执行失败");
         assert!(err.contains("guest 诊断执行失败：fail"), "{err}");
-        let err = diagnose_with(
-            None,
-            fail(),
-            Some(ToolOutcome::new(false, va::PROBE_OK.to_string())),
-        )
-        .expect_err("probe 未成功就不能当 preflight ok");
+        let err = diagnose_with(None, fail(), fail_diag(va::PROBE_OK))
+            .expect_err("probe 未成功就不能当 preflight ok");
         assert!(
             err.contains("QGA 通道不通"),
             "probe.ok=false 不能误判成 exec_failed：{err}"
         );
-        let err = diagnose_with(
-            None,
-            fail(),
-            Some(ToolOutcome::new(true, "别的输出".to_string())),
-        )
-        .expect_err("probe ok 但标记不在也不能当 preflight ok");
+        let err = diagnose_with(None, fail(), ok_diag("别的输出"))
+            .expect_err("probe ok 但标记不在也不能当 preflight ok");
         assert!(err.contains("QGA 通道不通"), "{err}");
-        let err = diagnose_with(None, fail(), Some(ToolOutcome::new(false, String::new())))
-            .expect_err("空预检输出");
+        let err = diagnose_with(None, fail(), fail_diag("")).expect_err("空预检输出");
         assert!(err.contains("guest 没有回应诊断预检"), "{err}");
     }
 

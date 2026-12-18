@@ -153,8 +153,9 @@ mod tests {
         #[cfg(unix)]
         {
             use std::ffi::OsString;
-            use std::os::unix::ffi::OsStringExt;
-            let path = PathBuf::from("/").join(OsString::from_vec(vec![b'x', 0xff]));
+            let path = PathBuf::from("/").join(
+                <OsString as std::os::unix::ffi::OsStringExt>::from_vec(vec![b'x', 0xff]),
+            );
             assert!(path.to_str().is_none());
             let err = policy(&path, Side::Guest).expect_err("非 UTF-8 的根编不进 guest");
             assert!(err.contains("UTF-8"), "{err}");
@@ -163,8 +164,9 @@ mod tests {
         #[cfg(windows)]
         {
             use std::ffi::OsString;
-            use std::os::windows::ffi::OsStringExt;
-            let path = PathBuf::from(r"C:\").join(OsString::from_wide(&[0xD800]));
+            let path = PathBuf::from(r"C:\").join(
+                <OsString as std::os::windows::ffi::OsStringExt>::from_wide(&[0xD800]),
+            );
             assert!(path.to_str().is_none());
             let err = policy(&path, Side::Guest).expect_err("非 UTF-8 的根编不进 guest");
             assert!(err.contains("UTF-8"), "{err}");

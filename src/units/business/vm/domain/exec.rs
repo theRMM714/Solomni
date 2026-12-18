@@ -682,48 +682,20 @@ mod tests {
     fn platform_hints_and_dependency_ids_are_platform_specific() {
         if cfg!(windows) {
             assert_eq!(hypervisor_kind(), "Windows 虚拟机平台");
-            assert!(
-                hypervisor_hint().contains("虚拟机平台"),
-                "{}",
-                hypervisor_hint()
-            );
-            assert!(
-                hypervisor_how().contains("VirtualMachinePlatform"),
-                "{}",
-                hypervisor_how()
-            );
+            assert!(hypervisor_hint().contains("虚拟机平台"));
+            assert!(hypervisor_how().contains("VirtualMachinePlatform"));
         } else if cfg!(target_os = "linux") {
             assert_eq!(hypervisor_kind(), "Linux KVM（/dev/kvm）");
-            assert!(
-                hypervisor_hint().contains("/dev/kvm"),
-                "{}",
-                hypervisor_hint()
-            );
-            assert!(
-                hypervisor_how().contains("/dev/kvm"),
-                "{}",
-                hypervisor_how()
-            );
+            assert!(hypervisor_hint().contains("/dev/kvm"));
+            assert!(hypervisor_how().contains("/dev/kvm"));
         } else if cfg!(target_os = "macos") {
             assert_eq!(hypervisor_kind(), "macOS 虚拟化框架");
-            assert!(
-                hypervisor_hint().contains("macOS 11"),
-                "{}",
-                hypervisor_hint()
-            );
-            assert!(
-                hypervisor_how().contains("macOS 11"),
-                "{}",
-                hypervisor_how()
-            );
+            assert!(hypervisor_hint().contains("macOS 11"));
+            assert!(hypervisor_how().contains("macOS 11"));
         } else {
             assert_eq!(hypervisor_kind(), "未知");
-            assert!(
-                hypervisor_hint().contains("没有接入"),
-                "{}",
-                hypervisor_hint()
-            );
-            assert!(hypervisor_how().contains("未接入"), "{}", hypervisor_how());
+            assert!(hypervisor_hint().contains("没有接入"));
+            assert!(hypervisor_how().contains("未接入"));
         }
         assert_eq!(
             dep("vm.qemu"),
@@ -776,34 +748,19 @@ mod tests {
         let mut img = GuestImage::linux("g", PathBuf::from("/g/rootfs.qcow2"), None, None);
         img.clients = all;
         for share in ["virtiofs", "9p", "smb", "copy"] {
-            assert!(
-                share_carries(share, "qemu", &img),
-                "{share} 该能承载 qemu guest"
-            );
-            assert!(
-                !share_carries(share, "vz", &img),
-                "{share} 不能挂到别的引擎"
-            );
+            assert!(share_carries(share, "qemu", &img));
+            assert!(!share_carries(share, "vz", &img));
         }
         assert!(!share_carries("nfs", "qemu", &img), "未知共享档一律 false");
         let mut no_virtio = img.clone();
         no_virtio.clients.virtio_fs = false;
-        assert!(
-            !share_carries("virtiofs", "qemu", &no_virtio),
-            "guest 没声明 virtio-fs 客户端就不能挂"
-        );
+        assert!(!share_carries("virtiofs", "qemu", &no_virtio));
         let mut no_9p = img.clone();
         no_9p.clients.nine_p = false;
-        assert!(
-            !share_carries("9p", "qemu", &no_9p),
-            "guest 没声明 9p 客户端就不能挂"
-        );
+        assert!(!share_carries("9p", "qemu", &no_9p));
         let mut no_cifs = img.clone();
         no_cifs.clients.cifs = false;
-        assert!(
-            !share_carries("smb", "qemu", &no_cifs),
-            "guest 没声明 cifs 客户端就不能挂"
-        );
+        assert!(!share_carries("smb", "qemu", &no_cifs));
 
         let mut win = img.clone();
         win.os = GuestOs::Windows;
