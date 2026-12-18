@@ -30,4 +30,6 @@ pub trait HistoryStore {
     fn drop_retired(&self, handle: &str) -> Result<bool, String>;
     /// 回收区里还挂着的句柄（启动续删）。
     fn retired(&self) -> Result<Vec<String>, String>;
+    /// 只回「名字 + 父名」的轻清单（不读 transcript）：子树枚举、树序只问这两个字段。
+    fn lineage(&self) -> Result<Vec<(String, Option<String>)>, String>;
 }

@@ -1038,3 +1038,26 @@ fn fs_history_retire_tombstones_the_subtree_until_dropped() {
     assert!(!h.drop_retired(&handle).expect("再清"), "幂等");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// 目的：子树关系的轻清单只要名字 + 父名（不靠 transcript），且墓碑区不计入。
+#[test]
+fn fs_history_lineage_returns_name_parent_pairs_without_transcripts() {
+    let root = scratch("fs-history-lineage");
+    let h = FsHistory::new(root.clone());
+    h.create(&meta("p")).expect("建父会话");
+    let mut child = meta("p--甲");
+    child.parent = Some("p".to_string());
+    h.create(&child).expect("建子会话");
+    let mut got = h.lineage().expect("轻清单");
+    got.sort();
+    assert_eq!(
+        got,
+        vec![
+            ("p".to_string(), None),
+            ("p--甲".to_string(), Some("p".to_string()))
+        ]
+    );
+    h.retire("p").unwrap();
+    assert!(h.lineage().expect("轻清单").is_empty(), "墓碑区不进轻清单");
+    let _ = std::fs::remove_dir_all(&root);
+}

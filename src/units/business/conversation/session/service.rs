@@ -68,6 +68,10 @@ impl History for SessionService {
     fn retired(&self) -> Result<Vec<String>, String> {
         self.store.retired()
     }
+
+    fn lineage(&self) -> Result<Vec<(String, Option<String>)>, String> {
+        self.store.lineage()
+    }
 }
 
 /// 目的：事件落盘（按该会话的策略；短暂事件不落盘）：失败如实告知，返回要外送的警告（None = 一切正常）。

@@ -290,4 +290,37 @@ impl HistoryStore for FsHistory {
         out.sort();
         Ok(out)
     }
+
+    fn lineage(&self) -> Result<Vec<(String, Option<String>)>, String> {
+        // 只读 meta.yaml 拿名字与父子关系：不碰 transcript（那是 list 的 done 判定才需要的）。
+        fn walk(dir: &std::path::Path, out: &mut Vec<(String, Option<String>)>) {
+            if let Ok(text) = std::fs::read_to_string(dir.join("meta.yaml"))
+                && let Ok(m) = yaml_serde::from_str::<SessionMeta>(&text)
+            {
+                out.push((m.name, m.parent));
+            }
+            if let Ok(kids) = std::fs::read_dir(dir.join(FsHistory::CHILDREN)) {
+                for kid in kids.flatten() {
+                    if kid.path().is_dir() {
+                        walk(&kid.path(), out);
+                    }
+                }
+            }
+        }
+        let mut out = Vec::new();
+        let entries = match std::fs::read_dir(&self.dir) {
+            Ok(e) => e,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(out),
+            Err(e) => return Err(e.to_string()),
+        };
+        for entry in entries.flatten() {
+            if entry.file_name().to_str() == Some(Self::TRASH) {
+                continue;
+            }
+            if entry.path().is_dir() {
+                walk(&entry.path(), &mut out);
+            }
+        }
+        Ok(out)
+    }
 }
