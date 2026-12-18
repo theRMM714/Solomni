@@ -131,6 +131,8 @@ pub(crate) struct SessionDelete {
     layout: Option<TreeLayout>,
     /// 墓碑句柄：顶层会话目录已改名进回收区，收尾只需删这一个条目（整棵子树都在里面）。
     retired: Option<String>,
+    /// 删除阶段计时日志（`lifecycle::delete_timing`）的落点。
+    log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
 }
 
 impl SessionDelete {
@@ -145,6 +147,7 @@ impl SessionDelete {
         release: ReleaseByLease,
         log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
     ) -> SessionDelete {
+        let timing_log = Arc::clone(&log);
         SessionDelete {
             stop,
             history,
@@ -157,10 +160,12 @@ impl SessionDelete {
             }),
             layout: None,
             retired: None,
+            log: timing_log,
         }
     }
 
     pub(crate) fn run(self) -> Result<bool, String> {
+        let started = std::time::Instant::now();
         let SessionDelete {
             stop,
             history,
@@ -169,9 +174,13 @@ impl SessionDelete {
             fences,
             layout,
             retired,
+            log,
         } = self;
+        let t = std::time::Instant::now();
         stop.run();
+        let stop_ms = t.elapsed().as_millis();
         let mut result = Ok(false);
+        let t = std::time::Instant::now();
         if let Some(handle) = retired {
             // 墓碑：整个顶层会话目录已经改名进回收区，删这一个条目就是整棵子树。
             match history.drop_retired(&handle) {
@@ -194,13 +203,30 @@ impl SessionDelete {
                 }
             }
         }
+        let drop_ms = t.elapsed().as_millis();
         // 会话目录删完再动树：先删树会让仍在落盘的会话目录变成孤儿。
+        let t = std::time::Instant::now();
         if let Some(layout) = layout {
             layout.run();
         }
+        let layout_ms = t.elapsed().as_millis();
+        let t = std::time::Instant::now();
         if let Some(fences) = fences {
             fences.spawn();
         }
+        let fences_ms = t.elapsed().as_millis();
+        log.info(
+            "lifecycle::delete_timing",
+            &format!(
+                "删除收尾 {}：停 guest={}ms 删条目={}ms 撤树={}ms 起撤权={}ms 共={}ms",
+                target,
+                stop_ms,
+                drop_ms,
+                layout_ms,
+                fences_ms,
+                started.elapsed().as_millis()
+            ),
+        );
         result
     }
 }
@@ -363,6 +389,7 @@ impl Lifecycle {
             fences,
             layout,
             retired,
+            log: Arc::clone(&self.log),
         }
     }
 

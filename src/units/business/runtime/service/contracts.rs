@@ -519,18 +519,41 @@ impl crate::units::business::turn_state::api::HistoryOps for Handle {
 
     fn delete(&self, name: &str) -> Result<bool, String> {
         let name = name.to_string();
+        let started = std::time::Instant::now();
         // 读盘（子树、guest 租约、目录清单）在调用方线程算：不进核心队列，也不堵别的请求。
         let plan = self.lifecycle.delete_plan(&name)?;
+        let plan_ms = started.elapsed().as_millis();
         // 核心线程只做内存账：复核运行态 → 移出内存 → 忘掉裁决队。
         let on_core = plan.clone();
+        let t = std::time::Instant::now();
         self.call(move |core| core.lifecycle.delete_detach(&mut core.turn, &on_core))?;
+        let core_ms = t.elapsed().as_millis();
         // 常驻服务与围栏授权都是带锁的共享端口：不在核心线程上做。
+        let t = std::time::Instant::now();
         self.lifecycle.delete_reap_residents(&plan);
+        let reap_ms = t.elapsed().as_millis();
         // 墓碑：整个顶层会话目录改名进回收区，立刻从列表与按名读取里消失（不等收尾）。
+        let t = std::time::Instant::now();
         let retired = self.lifecycle.retire_plan(&plan)?;
+        let retire_ms = t.elapsed().as_millis();
         // 停 guest / 删目录 / 撤树在后台做：HTTP 立即回执，页面不再等它。
+        let t = std::time::Instant::now();
         self.lifecycle
             .spawn_delete(self.lifecycle.delete_tail(plan, retired));
+        let spawn_ms = t.elapsed().as_millis();
+        self.log.info(
+            "lifecycle::delete_timing",
+            &format!(
+                "删除会话 {}：plan={}ms 核心(含排队)={}ms reap={}ms retire={}ms 起收尾={}ms 共={}ms",
+                name,
+                plan_ms,
+                core_ms,
+                reap_ms,
+                retire_ms,
+                spawn_ms,
+                started.elapsed().as_millis()
+            ),
+        );
         Ok(true)
     }
 }
