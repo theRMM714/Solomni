@@ -387,7 +387,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 | 发布前验收 | 本地通过 ≠ 三平台通过 | 三平台报告 + 三平台 `TEST-REPORT-ACCEPTED` |
 
 - 文档审查与结构审查本身是本地可复现的确定性检查；CI 里跑它们是为了让 `gate` 能给出合并判定（它们不是 required context），不是补平台结论。工作流静态检查同理：闸门判定自测本地可跑（`node tests/ci-gate.mjs --self-test`），`actionlint` / `zizmor` 只在 CI 装。
-- zizmor 是**阻断项**：版本固定 `1.32.0`，发现任何 finding（退出码 11–14）即 workflow job 失败、`gate` 红；`test.yml` 的只读 job 的 checkout 已全设 `persist-credentials: false`，2 个需要 `git push` 的发布 job 保留凭据并用行内 `zizmor: ignore[artipacked]` + 理由豁免。阻断依据：非 Draft run 的 workflow job 全绿，zizmor 摘要 `No findings to report. Good job! (2 ignored, 4 suppressed)` 无漂移（其中两次整跑失败是 `quality` / `structure` 失败，与 zizmor 无关）。
+- zizmor 是**阻断项**：版本固定 `1.32.0`，发现任何 finding（退出码 11–14）即 workflow job 失败、`gate` 红；`test.yml` 的只读 job 的 checkout 已全设 `persist-credentials: false`，2 个需要 `git push` 的发布 job 保留凭据并用行内 `zizmor: ignore[artipacked]` + 理由豁免。阻断依据：非 Draft run 的 workflow job 全绿，zizmor 摘要 `No findings to report. Good job!` 无漂移（ignored/suppressed 计数随工作流结构变，不写死）（其中两次整跑失败是 `quality` / `structure` 失败，与 zizmor 无关）。
 
 - **什么时候手动派发**：Draft 阶段不自动跑 CI，需要他平台结论时手动派发；PR 标 Ready 后自动跑，不必再派发。
 - 手动派发还用于「没有 PR 的分支」与「干净机器复验」。
