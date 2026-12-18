@@ -138,3 +138,101 @@ fn check_bounds(root: &Path, product: &Path) -> Result<(), String> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn policy_pure_checks_refuse_relative_roots_and_non_utf8_guest_paths() {
+        let err = policy(Path::new("relative"), Side::Host).expect_err("相对路径不是绝对路径");
+        assert!(err.contains("绝对路径"), "{err}");
+        let err = policy(Path::new("relative"), Side::Guest).expect_err("相对路径两档都不行");
+        assert!(err.contains("绝对路径"), "{err}");
+
+        #[cfg(unix)]
+        {
+            use std::ffi::OsString;
+            use std::os::unix::ffi::OsStringExt;
+            let path = PathBuf::from("/").join(OsString::from_vec(vec![b'x', 0xff]));
+            assert!(path.to_str().is_none());
+            let err = policy(&path, Side::Guest).expect_err("非 UTF-8 的根编不进 guest");
+            assert!(err.contains("UTF-8"), "{err}");
+            policy(&path, Side::Host).expect("本机档不要求根是 UTF-8");
+        }
+        #[cfg(windows)]
+        {
+            use std::ffi::OsString;
+            use std::os::windows::ffi::OsStringExt;
+            let path = PathBuf::from(r"C:\").join(OsString::from_wide(&[0xD800]));
+            assert!(path.to_str().is_none());
+            let err = policy(&path, Side::Guest).expect_err("非 UTF-8 的根编不进 guest");
+            assert!(err.contains("UTF-8"), "{err}");
+            policy(&path, Side::Host).expect("本机档不要求根是 UTF-8");
+        }
+    }
+
+    #[test]
+    fn host_network_says_why_and_names_the_path() {
+        let msg = host_network(Path::new("/mnt/share/work"));
+        assert!(msg.contains("/mnt/share/work"), "{msg}");
+        assert!(msg.contains("本机档不能用网络工作区"), "{msg}");
+        assert!(msg.contains("改用虚拟机档"), "{msg}");
+    }
+
+    #[test]
+    fn check_bounds_catches_text_containment_in_both_directions() {
+        let base = std::env::temp_dir().join("solomni-roots-no-such");
+        let root = base.join("root");
+        let child = root.join("product");
+        assert!(check_bounds(&root, &child).is_err(), "产品在根下要拒");
+        assert!(check_bounds(&child, &root).is_err(), "根在产品下要拒");
+        assert!(check_bounds(&root, &root).is_err(), "同路径要拒");
+        assert!(
+            check_bounds(&root, &base.join("other")).is_ok(),
+            "互不包含要放行"
+        );
+    }
+
+    #[test]
+    fn check_bounds_catches_place_identity_containment_when_text_differs() {
+        let base = crate::tests::scratch("ws-roots-place-bounds");
+        std::fs::create_dir_all(base.join("a")).expect("建中间目录");
+        std::fs::create_dir_all(base.join("real").join("prod")).expect("建真实目录");
+        let alias = base.join("a").join("..").join("real");
+        let real = base.join("real");
+        let prod = real.join("prod");
+        assert!(
+            !alias.starts_with(&prod) && !prod.starts_with(&alias) && alias != prod,
+            "两边文本写法互不包含：{alias:?} / {prod:?}"
+        );
+        let first = crate::kernel::api::locus::place_contains(&alias, &prod);
+        let reverse = crate::kernel::api::locus::place_contains(&prod, &alias);
+        assert!(
+            first && !reverse,
+            "只有 root 物理包含 product：{first}/{reverse}"
+        );
+        assert!(
+            check_bounds(&alias, &prod).is_err(),
+            "落点身份要抓住 alias 根"
+        );
+
+        let alias_prod = alias.join("prod");
+        assert!(
+            !alias_prod.starts_with(&real) && !real.starts_with(&alias_prod) && alias_prod != real,
+            "反向的两边文本写法也互不包含"
+        );
+        let first = crate::kernel::api::locus::place_contains(&alias_prod, &real);
+        let reverse = crate::kernel::api::locus::place_contains(&real, &alias_prod);
+        assert!(
+            !first && reverse,
+            "只有 product 物理包含 root：{first}/{reverse}"
+        );
+        assert!(
+            check_bounds(&alias_prod, &real).is_err(),
+            "落点身份要抓住 alias 的产品根"
+        );
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}

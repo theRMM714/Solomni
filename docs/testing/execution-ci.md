@@ -294,7 +294,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 - 系统前置（`git` / `curl` / `tar`）只探测、不代装：项目不伸手系统包管理，缺了如实提示（`curl` / `tar` 缺时 `env.js` 的下载本来就会 die 指路；`git` 缺时影响面反查与覆盖率按全量降级）。
 - **前端类型检查依赖**：根 `package.json` / `package-lock.json` 固定 TypeScript 5.9.3（7.0.2 native 的 `include` 通配在 Windows 上会报 TS18003，升级前先验证）；首次或换机后跑 `npm ci --ignore-scripts`（项目内 `node_modules`，不入库）。`frontend-typecheck` 步骤以 `tsconfig.json` 为工程文件运行项目内 TypeScript；缺 `node_modules` 时记 `env-skip`，CI 的 `--strict-env` 下算失败。
 
-- 突变测试的测试目标**按 package** 选：根 package 固定只跑 `--bin solomni`，kernel crate 用 `--lib`；都串行（逐条变异单独复现，与门禁的默认并行无关）。只给根 package 的 bin 过滤参数会让别的 workspace crate 的变异体没有测试看见——kernel 抽成 `crates/kernel` 后的 151 个变异体就这样静默消失过。`cargo-mutants` 按「工具获取」策略在 CI 预编译装（见 [quality-isolation.md](quality-isolation.md)；一次性临时环境，不改本机）。已知**等价变异体**在仓库根的 `.cargo/mutants.toml` 的 `exclude_re` 里排除（每条都要写明为什么等价，当前 1 条）。
+- 突变测试的测试目标**按 package** 选：根 package 固定只跑 `--bin solomni`，kernel crate 用 `--lib`；都串行（逐条变异单独复现，与门禁的默认并行无关）。只给根 package 的 bin 过滤参数会让别的 workspace crate 的变异体没有测试看见——kernel 抽成 `crates/kernel` 后的 151 个变异体就这样静默消失过。`cargo-mutants` 按「工具获取」策略在 CI 预编译装（见 [quality-isolation.md](quality-isolation.md)；一次性临时环境，不改本机）。已知**等价变异体**在仓库根的 `.cargo/mutants.toml` 的 `exclude_re` 里排除（每条都要写明为什么等价，当前 2 条）。
 
 - 退出码语义（cargo-mutants）：`0` 全捕获、`2` 有未捕获、`3` 有超时、`4` 基线就挂。
 - 只要不是 `0`，工作流变红并打印 `MUTATION-FOUND`（全捕获打印 `MUTATION-OK`）——**这是给人看的调查结果，不参与 `TEST-REPORT-ACCEPTED`，也不写 `ci-report`**。
