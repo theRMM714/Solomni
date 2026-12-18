@@ -38,6 +38,9 @@ pub struct Handle {
         Arc<dyn crate::units::business::maintenance::builds::api::Builds + Send + Sync>,
     /// 目的：正在启动的 guest 租约：同一台 guest 的并发启用/生成只能有一个在拉，别互相替换。
     pub(super) booting: Arc<std::sync::Mutex<std::collections::BTreeSet<String>>>,
+    /// 目的：会话生命周期的用例面（与核心共享同一批 Arc 句柄）：删除的**读盘计划**在调用方线程算，
+    ///  只有内存账经 `self.call` 回到核心线程——读盘再慢也不占核心队列。
+    pub(super) lifecycle: crate::units::business::lifecycle::api::Lifecycle,
 }
 
 impl Handle {
@@ -54,6 +57,7 @@ impl Handle {
         let secrets = core.secrets_handle();
         let modules = core.modules_handle();
         let builds = core.builds_handle();
+        let lifecycle = core.lifecycle.clone();
         // 队列与线程是纯机制：起线程、逐条执行、接住 panic 都在 kernel 的壳里。
         let actor = crate::kernel::api::actor::Actor::spawn(
             "solomni-core",
@@ -75,6 +79,7 @@ impl Handle {
             modules,
             builds,
             booting: Arc::new(std::sync::Mutex::new(std::collections::BTreeSet::new())),
+            lifecycle,
         };
         Ok(handle)
     }

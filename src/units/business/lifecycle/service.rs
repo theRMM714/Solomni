@@ -24,6 +24,7 @@ use std::sync::Arc;
 /// 目的：**会话历史生命周期的用例面**：历史列表与只读打开、删除的报账与收尾。
 ///  与 `Core` 分开：这里只读会话与工作区的既有真相，不推进协作链、不发事件——时机归 runtime。
 ///  组合根在 `Core::new` 里造一份，与 runtime 共享同一批入站面（Arc 克隆，不新建实现）。
+#[derive(Clone)]
 pub struct Lifecycle {
     /// 会话历史直连面（**不持它的端口**，R12）：读 / 写 / 删会话都走它。
     history: Arc<dyn History + Send + Sync>,
