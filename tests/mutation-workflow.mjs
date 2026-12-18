@@ -107,6 +107,7 @@ function checkWorkspaceAndZeroYield() {
   assert.ok(PLAN.includes("zeroYieldFiles"), "plan 必须对 0 个变异体的声明文件判红");
   assert.ok(MUTATION_CLI.includes("groupFilesByPackage"), "ci-mutation 必须按 package 分组调用");
   assert.ok(MUTATION_CLI.includes("--package"), "ci-mutation 必须显式 --package，不能靠默认根 package");
+  assert.ok(MUTATION_CLI.includes("fs.mkdirSync(MUTANTS_OUT, { recursive: true })"), "mutants.out 父目录要先建：cargo-mutants 只建 --output 的末级目录");
 
   const arr = [{ file: "a.rs" }, { file: "a.rs" }, { file: "b.rs" }];
   assert.deepEqual(mutation.mutantsByFile(JSON.stringify(arr)), { total: 3, byFile: { "a.rs": 2, "b.rs": 1 } });

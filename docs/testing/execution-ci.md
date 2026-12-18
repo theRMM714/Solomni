@@ -270,7 +270,7 @@ node run-tests.js --coverage
 - 矩阵形状是**对象**：plan 落盘的 `matrix` 必须是 `{"include":[{"shard":"0/4"},…]}`（`tests/lib/mutation.js` 的 `matrixOf` 统一出对象）。喂裸数组时 GitHub 在求值阶段就报 `A sequence was not expected`，分片 job 根本不创建——工作流里两处（产出 / 消费）由 `tests/mutation-workflow.mjs` 钉住。分片号 **0 起**：`0/n…(n-1)/n`，cargo-mutants 的 `--shard` 要求 `k<n`（`n/n` 会被拒，是 run 46444428688 末片失败的根因）。
 - 数不出来时退回固定 4 片并在日志告警；`cargo mutants --list` 的输出受 `maxBuffer`（`LIST_MAX_BUFFER`，64 MiB）约束——默认 1 MiB 会让它 `ENOBUFS` 并永远走回退，日志里 `PLAN-MUTANTS=0` 就是这条信号。
 - `--list --workspace` 之后还按文件核对：声明在 `mutation.files` 却 0 个变异体的文件（重导出壳 / 没被 `--workspace` 选中的 package）直接让 `plan` 失败，不许静默缩水——旧列表把 `permission.rs` 与 kernel 五份文件 0 产出当了全捕获（12-06 的假绿）。
-- 多 package：`ci-mutation` 用 `cargo metadata` 的 `manifest_path` 把文件归到所属 package，逐包调 `cargo mutants --package <name> ... --output mutants.out/<package>`（同一 `--shard k/n`）；根 package 的测试目标是 `--bin solomni`，kernel crate 是 `--lib`，各包分别 `--test-threads=1`，总状态取最坏、退出码折回同一张表。
+- 多 package：`ci-mutation` 用 `cargo metadata` 的 `manifest_path` 把文件归到所属 package，逐包调 `cargo mutants --package <name> ... --output mutants.out/<package>`（同一 `--shard k/n`；`--output <dir>` 会在 `<dir>/mutants.out/` 下落盘，所以先重建仓库根 `mutants.out/` 父目录再逐包跑，cargo-mutants 只建末级目录）；根 package 的测试目标是 `--bin solomni`，kernel crate 是 `--lib`，各包分别 `--test-threads=1`，总状态取最坏、退出码折回同一张表。
 - 分片报告由 `tests/ci-mutation-merge.mjs`（逻辑在 `tests/lib/mutation-merge.js`）合并成一份（最坏状态优先：`baseline-failed` > `error` > `missed` > `timeout` > `all-caught`），跑在独立的 `merge` job。**缺片**（某片超时被取消没写报告，实收片数 < 期望 `body.shards`）与**一片报告都没有**（矩阵求值失败 / 全被跳过）都让合并 `::error` 非零退出（分别 `突变分片不齐` / `突变分片缺失`）——没有完整结论可发，`publish` 因 `needs.merge.result == 'success'` 不成立而不启动，`ci-mutation` 上保留上一次 weekly 结论，杜绝拿剩余片冒充完整结论的假绿。
 - `publish` job 的顺序是硬约束：先取回 `mutation-report` 产物 → 确认 `target/mutation-report.json` 存在且非空 → 才把 `ci-mutation` 重建为空分支 → 写报告。反过来（先清空再查）会让「产物缺失」变成「分支被清空 + 只打一条 warning」。
 
@@ -303,7 +303,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 
 - **`ci-mutation` 滚动分支**（小文本，可 `git show`，无凭据也能读）：
 - `git fetch origin && git show origin/ci-mutation:weekly/missed.txt`；键是 `weekly` 或 `unit-<单元名>`（规则只在 `tests/lib/mutation.js` 的 `reportKey`），**同一键每次覆盖、只留最近一次**，内容为 `report.json` / `meta.json` / `missed.txt` / `caught.txt` / `timeout.txt` / `unviable.txt` / `outcomes.json`。
-- **Actions 产物 `mutation-report`**（完整现场，合并后的那一份）：`target/` 下的 `mutation-report.json`（含 `shardReports`）、`target/logs/mutation-*.log`（文件名带 `-shard-<i>-of-<n>` 与 package 名，i 从 0 起）、`mutants.out/<package>/`；各片的原始产物名为 `mutation-shard-<job-index>`。分支只留最近一次，历史看这里。
+- **Actions 产物 `mutation-report`**（完整现场，合并后的那一份）：`target/` 下的 `mutation-report.json`（含 `shardReports`）、`target/logs/mutation-*.log`（文件名带 `-shard-<i>-of-<n>` 与 package 名，i 从 0 起）、`mutants.out/<package>/mutants.out/`；各片的原始产物名为 `mutation-shard-<job-index>`。分支只留最近一次，历史看这里。
 
 - 两个范围都只作调查：全捕获 = `MUTATION-OK`，否则 `MUTATION-FOUND`；`weekly` 由定时触发，`unit` 按需派发（`--scope unit --unit <单元名>`）。棘轮基线只在出现「已知容忍」的未捕获时再建。
 

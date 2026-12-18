@@ -16,6 +16,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const LOG_DIR = path.join(ROOT, "target", "logs");
 const REPORT = path.join(ROOT, "target", "mutation-report.json");
 fs.mkdirSync(LOG_DIR, { recursive: true });
+// cargo-mutants 只建 --output 的最后一级目录：先在每次运行前准备好父目录，免得多包输出路径建不出来。
+const MUTANTS_OUT = path.join(ROOT, "mutants.out");
+fs.rmSync(MUTANTS_OUT, { recursive: true, force: true });
+fs.mkdirSync(MUTANTS_OUT, { recursive: true });
 
 const argOf = (name) => {
   const hit = process.argv.slice(2).find((a) => a.startsWith("--" + name + "="));
@@ -127,7 +131,7 @@ const report = {
 fs.writeFileSync(REPORT, JSON.stringify(report, null, 2));
 for (const p of parts) console.log("[突变] " + p.package + " " + p.status + "：" + (p.summary || "见日志 " + p.log));
 console.log("[突变] " + status + "（exit " + exitCode + "）：" + (summary || "见日志"));
-console.log("[突变] 报告 " + path.relative(ROOT, REPORT) + "；结果目录 mutants.out/<package>/；本次只作调查，不参与 TEST-REPORT-ACCEPTED");
+console.log("[突变] 报告 " + path.relative(ROOT, REPORT) + "；结果目录 mutants.out/<package>/mutants.out/；本次只作调查，不参与 TEST-REPORT-ACCEPTED");
 if (exitCode === 0) {
   console.log("MUTATION-OK");
   process.exit(0);
