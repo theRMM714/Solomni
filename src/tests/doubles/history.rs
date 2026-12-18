@@ -190,6 +190,16 @@ impl HistoryStore for InMemoryHistory {
         self.guard()?;
         Ok(self.retired.lock().expect("锁").iter().cloned().collect())
     }
+    fn lineage(&self) -> Result<Vec<(String, Option<String>)>, String> {
+        self.guard()?;
+        Ok(self
+            .metas
+            .lock()
+            .expect("锁")
+            .values()
+            .map(|m| (m.name.clone(), m.parent.clone()))
+            .collect())
+    }
 }
 
 /// 目的：内存模型目录：回放固定模型名，并记录收到的 Provider（断言编辑期密钥复用）。

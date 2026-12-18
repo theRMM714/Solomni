@@ -55,14 +55,15 @@ pub fn tree_order(list: Vec<HistoryView>) -> Vec<HistoryView> {
 /// 目的：一个会话的整棵子树（含它自己，父在前、子在后）：父子关系以 `meta.parent` 为唯一判据。
 /// 约束：列表读失败时只认它自己——树的关系以落盘事实为准，读不到就没有子树。
 pub fn subtree_of(history: &dyn History, name: &str) -> Vec<String> {
-    let list = tree_order(history.list().unwrap_or_default());
+    // 只要「名字 + 父名」的轻清单：不为了两个字段把整份转录读一遍。
+    let list = history.lineage().unwrap_or_default();
     let mut out = vec![name.to_string()];
     let mut i = 0;
     while i < out.len() {
         let cur = out[i].clone();
-        for h in &list {
-            if h.parent.as_deref() == Some(cur.as_str()) && !out.iter().any(|x| x == &h.name) {
-                out.push(h.name.clone());
+        for (n, p) in &list {
+            if p.as_deref() == Some(cur.as_str()) && !out.iter().any(|x| x == n) {
+                out.push(n.clone());
             }
         }
         i += 1;
