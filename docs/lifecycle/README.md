@@ -34,7 +34,7 @@
 
 ## 改动本单元时必须同步
 
-- `src/units/business/lifecycle/service/history.rs` → 删除的顺序、日志 key（`lifecycle::history_delete` / `lifecycle::session_delete` / `lifecycle::release_fences`）与拒绝文案是行为契约：同改 `src/tests/session/lifecycle.rs`。
+- `src/units/business/lifecycle/service/history.rs` → 删除的顺序、日志 key（`lifecycle::history_delete` / `lifecycle::session_delete` / `lifecycle::delete_timing` / `lifecycle::release_fences`）与拒绝文案是行为契约：同改 `src/tests/session/lifecycle.rs`。
 - `src/units/business/lifecycle/service/restore.rs` 的 `restore_session` → 本单元重建的唯一入口：改签名必须同改 `src/units/business/lifecycle/api.rs` 的 `RebuildDeps` 与调用点。
 - `src/units/business/turn/turn/service/rebuild.rs` 的 `rebuild_session` → 本单元重建的唯一入口：改签名必须同改 `src/units/business/lifecycle/api.rs` 的 `RebuildDeps` 与两处调用点。
 
