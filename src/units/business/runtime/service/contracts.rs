@@ -519,10 +519,14 @@ impl crate::units::business::turn_state::api::HistoryOps for Handle {
 
     fn delete(&self, name: &str) -> Result<bool, String> {
         let name = name.to_string();
-        // 核心只做毫秒级的账；guest 销毁与目录删除在这一段（调用方线程）上按序执行。
-        let delete =
-            self.call(move |core| core.lifecycle.delete_bookkeeping(&mut core.turn, &name))?;
-        delete.run()
+        // 读盘（子树、guest 租约、目录清单）在调用方线程算：不进核心队列，也不堵别的请求。
+        let plan = self.lifecycle.delete_plan(&name)?;
+        // 核心线程只做内存账：复核运行态 → 移出内存 → 忘掉裁决队。
+        let on_core = plan.clone();
+        self.call(move |core| core.lifecycle.delete_detach(&mut core.turn, &on_core))?;
+        // 常驻服务与围栏授权都是带锁的共享端口：不在核心线程上做。
+        self.lifecycle.delete_reap_residents(&plan);
+        self.lifecycle.delete_tail(plan).run()
     }
 }
 

@@ -1,7 +1,7 @@
 //! 目的：历史与删除收尾——历史列出 / 打开 / 删除，以及"先停 guest、再删目录、最后后台撤权"的收尾对象。
 //! 管：什么时候删、删什么顺序（落盘机制在 session 的 HistoryStore 端口后面）。
 //! 不管：事件收编与增量落盘（runtime 的 record_events / Persister）；会话对象怎么建（session 的 domain）。
-//! 联动：runtime 的删除入口只做回执移交；`Turn` 由调用方按形参传入，本单元不持第二份。
+//! 联动：runtime 的删除入口依次调 `delete_plan`（调用方线程读盘）→ `delete_detach`（核心线程内存账）→ `delete_tail`（调用方线程收尾）；`Turn` 由调用方按形参传入，本单元不持第二份。
 use super::*;
 
 /// 目的：按租约撤围栏授权的回调——由核心把 `ToolExec::release_by_lease` 包成闭包注入，测试可直接换成记录型替身。
@@ -90,6 +90,34 @@ impl TreeLayout {
             );
         }
     }
+}
+
+/// 目的：删除的**只读计划**——读盘、算子树与收尾要的目录/树信息，不碰 `Turn`。
+/// 约束：由调用方线程执行（慢也不占核心队列）；核心只拿它做内存里的复核与摘除。
+#[derive(Clone)]
+pub(crate) struct DeletePlan {
+    /// 要删的会话名（回执判据）。
+    target: String,
+    /// 整棵子树（父在前、子在后）。
+    subtree: Vec<String>,
+    /// 虚拟机档要销毁的 guest 租约（已去重）。
+    guest_leases: Vec<String>,
+    /// 待删目录（已按**先子后父**排好）。
+    dirs: Vec<String>,
+    /// 会话树的落点清理（顶层会话才有）。
+    layout: Option<LayoutPlan>,
+    /// 是否按租约撤围栏（不存在的会话没有可撤的租约）。
+    fences: bool,
+    /// 是否先复核运行态（不存在的会话只清内存，复核没有对象）。
+    check_running: bool,
+}
+
+/// 目的：删掉一棵会话树时要撤的目录信息（工作区 id + 树名 + 各 agent 名）。
+#[derive(Clone)]
+struct LayoutPlan {
+    workspace: String,
+    tree: String,
+    agents: Vec<String>,
 }
 
 pub(crate) struct SessionDelete {
@@ -192,36 +220,21 @@ impl Lifecycle {
         Ok((meta, content.folded_away().to_events()))
     }
 
-    /// 目的：删除会话（含它的整棵子树）。
-    /// 约束：口径见 docs/session/session-model.md 七——**子会话不允许单独删**（它由核心按节点派生，删父会话会一起删掉；
-    ///   单独删会让父子关系断掉）；**删父带子**按 meta.parent 收集整棵子树，移出内存 → 收集待删目录；
-    ///   目录删除在收尾层先停 guest 再执行，删完目录后在后台按租约撤围栏授权；**子树里任一节点在生成中就整体拒绝**，不能删到一半留下半个状态。
+    /// 目的：删除会话（含它的整棵子树）——**纯读盘的计划**（可在调用方线程算，不占核心）。
+    /// 约束：口径见 docs/session/session-model.md 七——**子会话不允许单独删**（它由核心按节点派生，删父会话会一起删掉）；
+    ///   **删父带子**按 meta.parent 收集整棵子树；移出内存等核心内存账在 [`delete_detach`]。
     ///   内部的 session::History::delete（纯存储）不受影响——系统路径还需要它。
-    #[cfg(test)]
-    pub fn history_delete(&self, turn: &mut Turn, name: &str) -> Result<bool, String> {
-        self.delete_bookkeeping(turn, name)?.run()
-    }
-
-    /// 目的：删除的核心动作（毫秒级）：回收常驻服务、移出内存、收集待删目录——**不停 guest、不删目录**。
-    /// 返回：调用方线程要执行的收尾（先停 guest，再删目录，最后后台按租约撤权）。
-    pub(crate) fn delete_bookkeeping(
-        &self,
-        turn: &mut Turn,
-        name: &str,
-    ) -> Result<SessionDelete, String> {
+    pub(crate) fn delete_plan(&self, name: &str) -> Result<DeletePlan, String> {
         // 不是落盘会话（或已不存在）：只清内存，目录交给收尾层如实回 false。
         let Ok((meta, _)) = self.history.load(name) else {
-            turn.take(name);
-            return Ok(SessionDelete {
-                stop: crate::units::business::vm::api::GuestStop::new(
-                    Arc::clone(&self.vm),
-                    Vec::new(),
-                ),
-                history: Arc::clone(&self.history),
-                dirs: vec![name.to_string()],
+            return Ok(DeletePlan {
                 target: name.to_string(),
-                fences: None,
+                subtree: vec![name.to_string()],
+                guest_leases: Vec::new(),
+                dirs: vec![name.to_string()],
                 layout: None,
+                fences: false,
+                check_running: false,
             });
         };
         // 子会话由核心管理，不允许用户单独删。
@@ -232,21 +245,6 @@ impl Lifecycle {
             ));
         }
         let subtree = subtree_of(self.history.as_ref(), name);
-        for sid in &subtree {
-            if turn.is_running(sid) {
-                return Err(Turn::running_refusal(sid));
-            }
-        }
-        // 围栏授权按会话租约持有：撤权放到收尾层、删完目录之后在后台做（不占核心线程与用户等待路径）。
-        // 常驻服务租约仍在核心线程回收（毫秒级）。
-        for sid in &subtree {
-            if let Err(e) = self.residents.reap(sid) {
-                self.log.warn(
-                    "lifecycle::history_delete",
-                    &format!("回收常驻服务租约未完成：{}", e),
-                );
-            }
-        }
         // 虚拟机档的租约交给调用方销毁（guest 关机要等它落盘，别占核心线程）。
         // 共享 guest：按作用域租约去重（协作子会话 / proxy 子树共用一台）。
         let mut guest_leases: Vec<String> = Vec::new();
@@ -260,25 +258,9 @@ impl Lifecycle {
                 guest_leases.push(lease);
             }
         }
-        let stop =
-            crate::units::business::vm::api::GuestStop::new(Arc::clone(&self.vm), guest_leases);
-        for sid in &subtree {
-            turn.take(sid);
-            // 会话没了，它的裁决队随会话一起消失（等待方与转录都不复存在）。
-            turn.desk().forget_gate(sid);
-        }
         // 目录按后序删：先子后父；父目录被删时，落在它内部的子会话目录一起消失。
-        // 真正删除在 `SessionDelete::run`（先停 guest，再删目录，最后后台撤权）。
         let dirs: Vec<String> = subtree.iter().rev().cloned().collect();
-        let tools = Arc::clone(&self.tools);
-        let release: ReleaseByLease = Arc::new(move |lease: &str| tools.release_by_lease(lease));
-        let fences = FenceRelease {
-            leases: subtree.clone(),
-            release,
-            log: Arc::clone(&self.log),
-        };
-        // 树随根会话走：删的是根会话时，把这棵树的目录一起撤掉，并在没有别的树时回收工作区。
-        // 子会话单独删不到这里（上面已经拒了）；它随父一起删时树由根会话那次清理。
+        // 树随根会话走：删的是根会话时，把这棵树的目录一起撤掉（工作区是独立实体，不在这里回收）。
         let layout = meta.parent.is_none().then(|| {
             let mut agents: Vec<String> = Vec::new();
             for sid in &subtree {
@@ -290,21 +272,89 @@ impl Lifecycle {
                     }
                 }
             }
-            TreeLayout {
-                workspace: Arc::clone(&self.workspace),
-                id: meta.workspace.id.clone(),
+            LayoutPlan {
+                workspace: meta.workspace.id.clone(),
                 tree: name.to_string(),
                 agents,
-                log: Arc::clone(&self.log),
             }
         });
-        Ok(SessionDelete {
-            stop,
-            history: Arc::clone(&self.history),
-            dirs,
+        Ok(DeletePlan {
             target: name.to_string(),
-            fences: Some(fences),
+            subtree,
+            guest_leases,
+            dirs,
             layout,
+            fences: true,
+            check_running: true,
         })
+    }
+
+    /// 目的：删除的**核心内存账**（核心线程，只有内存动作）：复核运行态 → 移出内存 → 忘掉裁决队。
+    /// 约束：子树里任一节点正在生成就整体拒绝，不能删到一半留下半个状态。
+    pub(crate) fn delete_detach(&self, turn: &mut Turn, plan: &DeletePlan) -> Result<(), String> {
+        if plan.check_running {
+            for sid in &plan.subtree {
+                if turn.is_running(sid) {
+                    return Err(Turn::running_refusal(sid));
+                }
+            }
+        }
+        for sid in &plan.subtree {
+            turn.take(sid);
+            // 会话没了，它的裁决队随会话一起消失（等待方与转录都不复存在）。
+            turn.desk().forget_gate(sid);
+        }
+        Ok(())
+    }
+
+    /// 目的：常驻服务租约回收（共享端口，**不在核心线程上**做：接口自己带锁，不该借核心队列互等）。
+    pub(crate) fn delete_reap_residents(&self, plan: &DeletePlan) {
+        for sid in &plan.subtree {
+            if let Err(e) = self.residents.reap(sid) {
+                self.log.warn(
+                    "lifecycle::history_delete",
+                    &format!("回收常驻服务租约未完成：{}", e),
+                );
+            }
+        }
+    }
+
+    /// 目的：把计划变成收尾对象（调用方线程）：先停 guest，再删目录，最后后台按租约撤围栏授权。
+    pub(crate) fn delete_tail(&self, plan: DeletePlan) -> SessionDelete {
+        let tools = Arc::clone(&self.tools);
+        let release: ReleaseByLease = Arc::new(move |lease: &str| tools.release_by_lease(lease));
+        let fences = plan.fences.then(|| FenceRelease {
+            leases: plan.subtree.clone(),
+            release,
+            log: Arc::clone(&self.log),
+        });
+        let layout = plan.layout.map(|l| TreeLayout {
+            workspace: Arc::clone(&self.workspace),
+            id: l.workspace,
+            tree: l.tree,
+            agents: l.agents,
+            log: Arc::clone(&self.log),
+        });
+        SessionDelete {
+            stop: crate::units::business::vm::api::GuestStop::new(
+                Arc::clone(&self.vm),
+                plan.guest_leases,
+            ),
+            history: Arc::clone(&self.history),
+            dirs: plan.dirs,
+            target: plan.target,
+            fences,
+            layout,
+        }
+    }
+
+    /// 目的：删除会话（含它的整棵子树）——**同步一步到位**（测试与核心内调用用）。
+    /// 约束：呈现层入口要拆开：读盘在调用方线程、内存账在核心线程、收尾可在后台。
+    #[cfg(test)]
+    pub fn history_delete(&self, turn: &mut Turn, name: &str) -> Result<bool, String> {
+        let plan = self.delete_plan(name)?;
+        self.delete_detach(turn, &plan)?;
+        self.delete_reap_residents(&plan);
+        self.delete_tail(plan).run()
     }
 }

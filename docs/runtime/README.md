@@ -35,7 +35,7 @@
 - 生成 / 协作泵 / 压缩 / 节点：`turn` 的生成入口自己的线程（`solomni-gen` / `solomni-collab` / `solomni-compact` / `solomni-node` …），由队列手柄点火（`src/units/business/runtime/service/handle.rs`）。
 - 起 / 停 guest：分两段——`prepare_*`（核心：校验、占名、出计划、建工作区）与 `commit_*`（核心：落盘、装配会话、开场事实），中间那段（`src/units/business/session_ops/service/guest_job.rs` 的 `GuestBoot` / `GuestStop`）在调用方线程上跑；起一台虚拟机会话时核心照常应答，别的会话、状态查询、配置读取都不排队，失败则在提交前撤销（占名与空工作区目录都不留）。
 - 启用历史会话：`activate_session` 同样两段——核心读元信息 / 判已归档 / 准备 guest，调用方线程起 guest，核心提交（重建会话、解冻整棵子树）；启用本身不跑模型，失败不留「已解冻 / 已装进内存」的半成品（`src/units/business/runtime/service/activation.rs`）。
-- 删除会话：核心做完撤授权 / 回收常驻服务 / 移出内存并收集待删目录（毫秒级）；guest 销毁与目录删除交给调用方线程按序执行——先停 guest，再删目录（Windows 上 guest 可能还占着目录里的文件）。
+- 删除会话：`delete_plan`（调用方线程：读元信息、收子树、列待删目录）→ `delete_detach`（核心线程：复核运行态、移出内存、忘掉裁决队）→ 调用方线程 `delete_reap_residents` 与 `delete_tail(...).run()`：先停 guest，再删目录（Windows 上 guest 可能还占着目录里的文件），最后后台撤围栏授权。核心线程不做读盘与目录删除。
 
 ## 二、三条护栏
 
