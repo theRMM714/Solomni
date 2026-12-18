@@ -13,6 +13,7 @@ impl InMemoryHistory {
             events: Mutex::new(BTreeMap::new()),
             fail: None,
             retired: Mutex::new(std::collections::BTreeSet::new()),
+            notes: Mutex::new(BTreeMap::new()),
         }
     }
 
@@ -184,6 +185,7 @@ impl HistoryStore for InMemoryHistory {
     }
     fn drop_retired(&self, handle: &str) -> Result<bool, String> {
         self.guard()?;
+        self.notes.lock().expect("锁").remove(handle);
         Ok(self.retired.lock().expect("锁").remove(handle))
     }
     fn retired(&self) -> Result<Vec<String>, String> {
@@ -199,6 +201,18 @@ impl HistoryStore for InMemoryHistory {
             .values()
             .map(|m| (m.name.clone(), m.parent.clone()))
             .collect())
+    }
+    fn retired_note(&self, handle: &str) -> Result<Option<String>, String> {
+        self.guard()?;
+        Ok(self.notes.lock().expect("锁").get(handle).cloned())
+    }
+    fn set_retired_note(&self, handle: &str, note: &str) -> Result<(), String> {
+        self.guard()?;
+        self.notes
+            .lock()
+            .expect("锁")
+            .insert(handle.to_string(), note.to_string());
+        Ok(())
     }
 }
 

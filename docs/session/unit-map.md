@@ -9,7 +9,7 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/units/business/conversation/session/detail/fs_history.rs` | `HistoryStore` 的落盘实现：`meta.yaml` + `transcript.jsonl`；子会话落在父会话的 `children/` 下；`retire` 把顶层目录改名进 `.trash` 墓碑（列表/按名查找跳过它），`drop_retired` / `retired` 收尾与续删 |
+| `src/units/business/conversation/session/detail/fs_history.rs` | `HistoryStore` 的落盘实现：`meta.yaml` + `transcript.jsonl`；子会话落在父会话的 `children/` 下；`retire` 把顶层目录改名进 `.trash` 墓碑（列表/按名查找跳过它），`drop_retired` / `retired` 收尾与续删，`retired_note` / `set_retired_note` 续删账；`find` 先查「名字 → 目录」命中缓存（命中先 stat meta.yaml，没命中才全树扫） |
 | `src/units/business/conversation/session/api.rs` | 入站面：`HistoryOps` / `History` 与会话事实、事件词汇、落盘手柄与会话树派生的重导出；一个身份装配材料随装配机在 `agentloop::api` |
 | `src/units/business/conversation/session/service.rs` | 用例与端口持有者：历史落盘端口只在这里（R12）；增量落盘手柄 `Persister` 与事件收编 `record_events`（核心操作回路在 `agentloop`） |
 | `src/units/business/conversation/session/service/tree.rs` | 会话树派生：子树、工作根、配置归属、树级装配 meta、guest 作用域与租约、树序与扁平模块 |

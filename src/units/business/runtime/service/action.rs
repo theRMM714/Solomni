@@ -210,7 +210,7 @@ impl Handle {
             "delete_workspace" => {
                 // 删工作区是破坏性动作：连它下面的所有会话（含归档）一起删，外部根里的文件不动。
                 let id = s("workspace");
-                let out = self.call(move |core| core.delete_workspace(&id))?;
+                let out = self.delete_workspace_off_core(&id)?;
                 Ok(CommandResult::Done(out))
             }
             "rename_workspace" => {

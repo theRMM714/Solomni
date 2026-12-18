@@ -118,6 +118,24 @@ struct LayoutPlan {
     agents: Vec<String>,
 }
 
+/// 目的：墓碑旁的续删账——进程中途死掉后，重启时凭它把没做完的收尾补上。
+#[derive(serde::Serialize, serde::Deserialize)]
+struct RetireNote {
+    layout: Option<RetireLayout>,
+    #[serde(default)]
+    subtree: Vec<String>,
+    #[serde(default)]
+    guest_leases: Vec<String>,
+}
+
+/// 目的：续删账里的撤树信息。
+#[derive(serde::Serialize, serde::Deserialize)]
+struct RetireLayout {
+    workspace: String,
+    tree: String,
+    agents: Vec<String>,
+}
+
 pub(crate) struct SessionDelete {
     stop: crate::units::business::vm::api::GuestStop,
     history: Arc<dyn History + Send + Sync>,
@@ -359,7 +377,29 @@ impl Lifecycle {
         if !plan.from_disk {
             return Ok(None);
         }
-        self.history.retire(&plan.target)
+        let Some(handle) = self.history.retire(&plan.target)? else {
+            return Ok(None);
+        };
+        // 续删账：进程中途死掉后，启动的 sweep_retired 凭它补停 guest / 撤树 / 撤围栏。
+        let note = RetireNote {
+            layout: plan.layout.as_ref().map(|l| RetireLayout {
+                workspace: l.workspace.clone(),
+                tree: l.tree.clone(),
+                agents: l.agents.clone(),
+            }),
+            subtree: plan.subtree.clone(),
+            guest_leases: plan.guest_leases.clone(),
+        };
+        if let Err(e) = self
+            .history
+            .set_retired_note(&handle, &serde_json::to_string(&note).unwrap_or_default())
+        {
+            self.log.warn(
+                "lifecycle::session_delete",
+                &format!("墓碑续删账未写成（{}）：{}", handle, e),
+            );
+        }
+        Ok(Some(handle))
     }
 
     /// 目的：把计划变成收尾对象（调用方线程）：先停 guest，再删目录（或墓碑条目），最后后台按租约撤围栏授权。
@@ -446,6 +486,18 @@ impl Lifecycle {
         };
         let mut done = 0;
         for handle in handles {
+            let note = self
+                .history
+                .retired_note(&handle)
+                .ok()
+                .flatten()
+                .and_then(|n| serde_json::from_str::<RetireNote>(&n).ok());
+            if let Some(note) = note {
+                if self.finish_retired(&handle, &note) {
+                    done += 1;
+                }
+                continue;
+            }
             match self.history.drop_retired(&handle) {
                 Ok(true) => done += 1,
                 Ok(false) => {}
@@ -456,6 +508,67 @@ impl Lifecycle {
             }
         }
         done
+    }
+
+    /// 目的：把一条墓碑的收尾补完（启动续删）：停 guest → 删墓碑条目 → 撤树 → 后台撤围栏。
+    ///  没有续删账（旧墓碑 / 账写失败）就走调用处只删目录的降级路。
+    fn finish_retired(&self, handle: &str, note: &RetireNote) -> bool {
+        crate::units::business::vm::api::GuestStop::new(
+            Arc::clone(&self.vm),
+            note.guest_leases.clone(),
+        )
+        .run();
+        let dropped = match self.history.drop_retired(handle) {
+            Ok(true) => true,
+            Ok(false) => false,
+            Err(e) => {
+                self.log.warn(
+                    "lifecycle::session_delete",
+                    &format!("回收区条目未清掉（{}）：{}", handle, e),
+                );
+                false
+            }
+        };
+        if let Some(layout) = &note.layout
+            && let Err(e) =
+                self.workspace
+                    .discard_layout(&layout.workspace, &layout.tree, &layout.agents)
+        {
+            self.log.warn(
+                "lifecycle::session_delete",
+                &format!("续删撤树未完成（{}）：{}", layout.tree, e),
+            );
+        }
+        if !note.subtree.is_empty() {
+            let tools = Arc::clone(&self.tools);
+            let release: ReleaseByLease =
+                Arc::new(move |lease: &str| tools.release_by_lease(lease));
+            FenceRelease {
+                leases: note.subtree.clone(),
+                release,
+                log: Arc::clone(&self.log),
+            }
+            .spawn();
+        }
+        dropped
+    }
+
+    /// 目的：删工作区的**调用方线程**账：工作区名 + 它底下所有顶层会话（每棵树的根）。
+    ///  原来这段读盘在核心线程上（`Core::delete_workspace` 调 `history_list`），挪到调用方线程。
+    pub(crate) fn workspace_delete_view(&self, id: &str) -> Result<(String, Vec<String>), String> {
+        let top = self.workspace.top(id)?;
+        let roots: Vec<String> = self
+            .history_list()
+            .into_iter()
+            .filter(|v| v.workspace.as_deref() == Some(id) && v.parent.is_none())
+            .map(|v| v.name)
+            .collect();
+        Ok((top.name, roots))
+    }
+
+    /// 目的：工作区的树都删净后撤它的记录与目录（调用方线程）。
+    pub(crate) fn remove_workspace(&self, id: &str) -> Result<(), String> {
+        self.workspace.remove(id)
     }
 
     /// 目的：删除会话（含它的整棵子树）——**同步一步到位**（测试与核心内调用用）。
