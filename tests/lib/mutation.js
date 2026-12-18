@@ -12,6 +12,103 @@ const SCHEDULES = ["weekly", "none"];
 /** 路径里出现这些字符说明写成了 glob：突变范围要具体文件，路径一搬走门禁才会判红。 */
 const GLOB = /[*?[\]]/;
 
+/** 分片/多包报告的状态严重度：下标越大越坏；与 mutation-merge 的 ORDER 同序。 */
+const STATUS_ORDER = ["all-caught", "timeout", "missed", "error", "baseline-failed"];
+const EXIT_BY_STATUS = { "all-caught": 0, timeout: 3, missed: 2, error: 1, "baseline-failed": 4 };
+
+/** cargo-mutants 的退出码语义（0 全捕获 / 2 有未捕获 / 3 有超时 / 4 基线挂；其它都是 error）。 */
+function statusOfExitCode(code) {
+  if (code === 0) return "all-caught";
+  if (code === 2) return "missed";
+  if (code === 3) return "timeout";
+  if (code === 4) return "baseline-failed";
+  return "error";
+}
+
+/** 多个 package 各自退出后合成一个分片结论：最坏状态优先。 */
+function worstStatus(statuses) {
+  let worst = "all-caught";
+  for (const raw of statuses) {
+    const s = STATUS_ORDER.includes(raw) ? raw : "error";
+    if (STATUS_ORDER.indexOf(s) > STATUS_ORDER.indexOf(worst)) worst = s;
+  }
+  return worst;
+}
+
+/**
+ * 按 package 归组突变文件：cargo metadata 的 package.manifest_path 是绝对路径，取能覆盖该文件的最长包根。
+ * 根 Cargo.toml 同时有 [workspace] 与 [package] 时 cargo-mutants 默认只测根 package，`-f crates/...`
+ * 会静默返回 0 个变异体；按这个分组逐包调 `--package` 才能把 kernel 重新纳入。
+ */
+function groupFilesByPackage(files, packages, root) {
+  const base = root || process.cwd();
+  const groups = new Map();
+  for (const file of files) {
+    const abs = path.resolve(base, file);
+    let owner = null;
+    let ownerLen = -1;
+    for (const p of packages) {
+      const dir = path.dirname(path.resolve(p.manifest_path));
+      if ((abs === dir || abs.startsWith(dir + path.sep)) && dir.length > ownerLen) {
+        owner = p;
+        ownerLen = dir.length;
+      }
+    }
+    if (!owner) throw new Error("突变文件不属于任何 workspace package：" + file);
+    if (!groups.has(owner.name)) groups.set(owner.name, { package: owner, files: [] });
+    groups.get(owner.name).files.push(file);
+  }
+  return [...groups.values()];
+}
+
+/** 每个被纳入的 package 用哪个 cargo test 目标：不能把根 bin 的过滤参数套到别的 crate 上。 */
+const TEST_ARGS_BY_PACKAGE = { solomni: ["--bin", "solomni"], "solomni-kernel": ["--lib"] };
+function testArgsForPackage(name) {
+  const args = TEST_ARGS_BY_PACKAGE[name];
+  if (!args) throw new Error("没有为包 " + name + " 定义突变测试目标：先在 tests/lib/mutation.js 的 TEST_ARGS_BY_PACKAGE 登记，不许默认跑全 workspace");
+  return args.slice();
+}
+
+/** `cargo mutants --list --json` 的条目（JSON 数组 / {mutants:[…]} / 逐行 JSONL / 旧版纯文本行）。 */
+function listEntries(text) {
+  const t = String(text).trim();
+  if (!t) return [];
+  try {
+    const parsed = JSON.parse(t);
+    if (Array.isArray(parsed)) return parsed;
+    if (parsed && Array.isArray(parsed.mutants)) return parsed.mutants;
+  } catch {
+    // 逐行 JSONL 或纯文本，继续往下解析
+  }
+  const lines = t.split(/\r?\n/).filter((l) => l.trim());
+  if (lines.length && lines.every((l) => l.trim().startsWith("{"))) {
+    const out = [];
+    for (const l of lines) {
+      try { out.push(JSON.parse(l)); } catch { /* 表头或告警行，跳过 */ }
+    }
+    return out;
+  }
+  return lines.filter((l) => /\.rs:\d+:\d+:/.test(l)).map((l) => ({ file: l.slice(0, l.indexOf(":")) }));
+}
+
+/** 每文件的变异体数量；`--list` 总数为 0 的声明文件（重导出壳 / 被漏掉的 package）要用它判出来。 */
+function mutantsByFile(text) {
+  const byFile = {};
+  let total = 0;
+  for (const m of listEntries(text)) {
+    total++;
+    const f = m && typeof m.file === "string" ? m.file : "";
+    if (f) byFile[f] = (byFile[f] || 0) + 1;
+  }
+  return { total, byFile };
+}
+
+/** 声明了却一个变异体都没有的文件：静默 0 产出会让范围缩水而不变红。 */
+function zeroYieldFiles(files, byFile) {
+  const counts = byFile || {};
+  return files.filter((f) => !(counts[f] > 0));
+}
+
 /** 单元的全部合法子树：单元住在三个角色桶之一（pure / resource / business），前缀按桶各认一份。 */
 function unitPrefixes(unit) {
   if (unit === "kernel") return ["crates/kernel/src/kernel/"];
@@ -98,24 +195,7 @@ const LIST_MAX_BUFFER = 64 * 1024 * 1024;
 
 /** 数 --list 输出的变异体：优先整段 JSON，其次逐行 JSONL，最后退回纯文本「file:line:col: …」。 */
 function countMutants(text) {
-  const t = String(text).trim();
-  if (!t) return 0;
-  try {
-    const parsed = JSON.parse(t);
-    if (Array.isArray(parsed)) return parsed.length;
-    if (parsed && Array.isArray(parsed.mutants)) return parsed.mutants.length;
-  } catch {
-    // 不是整段 JSON，继续按行解析
-  }
-  const lines = t.split(/\r?\n/).filter((l) => l.trim());
-  if (lines.every((l) => l.trim().startsWith("{"))) {
-    let n = 0;
-    for (const l of lines) {
-      try { JSON.parse(l); n++; } catch { /* 表头或告警行，跳过 */ }
-    }
-    return n;
-  }
-  return lines.filter((l) => /\.rs:\d+:\d+:/.test(l)).length;
+  return mutantsByFile(text).total;
 }
 
 /**
@@ -136,4 +216,8 @@ function reportKey(report) {
   return scope === "unit" && unit ? "unit-" + unit : scope;
 }
 
-module.exports = { SCHEDULES, unitPrefixes, validate, collect, countMutants, matrixOf, reportKey, LIST_MAX_BUFFER };
+module.exports = {
+  SCHEDULES, unitPrefixes, validate, collect, countMutants, mutantsByFile, zeroYieldFiles, listEntries,
+  STATUS_ORDER, EXIT_BY_STATUS, statusOfExitCode, worstStatus, groupFilesByPackage, testArgsForPackage,
+  matrixOf, reportKey, LIST_MAX_BUFFER,
+};
