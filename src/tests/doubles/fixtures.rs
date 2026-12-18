@@ -140,4 +140,5 @@ pub(crate) struct InMemoryHistory {
     pub(crate) metas: Mutex<BTreeMap<String, SessionMeta>>,
     pub(crate) events: Mutex<BTreeMap<String, Vec<serde_json::Value>>>,
     pub(crate) fail: Option<String>,
+    pub(crate) retired: Mutex<std::collections::BTreeSet<String>>,
 }

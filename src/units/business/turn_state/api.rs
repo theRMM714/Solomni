@@ -86,4 +86,11 @@ pub trait History: Send + Sync {
     fn load(&self, name: &str) -> Result<(SessionMeta, Content), String>;
     /// 删除一个会话目录；false = 本来就不存在。
     fn delete(&self, name: &str) -> Result<bool, String>;
+    /// 把会话目录**原子移入回收区**（墓碑）：列表与按名读取都不再看得见它。
+    /// 返回回收区句柄；`None` = 这个会话不在盘上（或已不在）。
+    fn retire(&self, name: &str) -> Result<Option<String>, String>;
+    /// 删掉回收区里的一个条目（收尾的后半段）：`false` = 已经不在了。
+    fn drop_retired(&self, handle: &str) -> Result<bool, String>;
+    /// 回收区里还挂着的句柄（启动续删）。
+    fn retired(&self) -> Result<Vec<String>, String>;
 }

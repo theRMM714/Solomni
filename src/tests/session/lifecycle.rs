@@ -1122,3 +1122,51 @@ pub(crate) fn dropping_a_doc_from_the_list_stops_tracking_it() {
         "名单外的事项不从转录复活"
     );
 }
+
+/// 目的：删除墓碑——改名后整棵子树立刻从列表与按名读取里消失（内存账已摘）；
+///  启动续删（sweep_retired）接着清回收区，且可重复调用。
+#[test]
+pub(crate) fn deletion_tombstone_hides_subtree_and_startup_sweep_finishes_it() {
+    let hist = Arc::new(InMemoryHistory::new());
+    let mut core = core_with_all(
+        vec![module_of("a")],
+        gw(BTreeMap::new(), vec!["[]".into()]),
+        Arc::new(SilentRunner),
+        Arc::new(FakeCatalog::new(vec!["m".to_string()])),
+        Arc::clone(&hist),
+        Arc::new(InMemorySysIo::new()),
+    );
+    let parent = core
+        .create_work(execute_work("p", &["a"], "需求"))
+        .unwrap()
+        .sid;
+    let child = core
+        .turn
+        .spawn_agent_session(
+            &parent,
+            "a",
+            &crate::units::business::turn_state::api::Identity::new("execute", "executor"),
+            core.registry.as_ref(),
+            core.probe.as_ref(),
+        )
+        .unwrap();
+    let plan = core.lifecycle.delete_plan(&parent).unwrap();
+    core.lifecycle.delete_detach(&mut core.turn, &plan).unwrap();
+    core.lifecycle.delete_reap_residents(&plan);
+    let handle = core
+        .lifecycle
+        .retire_plan(&plan)
+        .unwrap()
+        .expect("墓碑句柄");
+    assert!(
+        core.lifecycle.history_list().is_empty(),
+        "墓碑后列表立刻为空"
+    );
+    assert!(core.lifecycle.history_open(&parent).is_err());
+    assert!(core.lifecycle.history_open(&child).is_err());
+    assert_eq!(hist.retired().unwrap(), vec![handle.clone()]);
+    // 模拟“改名后进程崩了”：没跑收尾，启动时 sweep_retired 接着删。
+    assert_eq!(core.lifecycle.sweep_retired(), 1);
+    assert!(hist.retired().unwrap().is_empty(), "续删清掉回收区");
+    assert_eq!(core.lifecycle.sweep_retired(), 0, "幂等：没有就清 0 个");
+}

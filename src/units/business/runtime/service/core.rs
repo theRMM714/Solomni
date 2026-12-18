@@ -802,7 +802,8 @@ impl Core {
             let plan = self.lifecycle.delete_plan(&name)?;
             self.lifecycle.delete_detach(&mut self.turn, &plan)?;
             self.lifecycle.delete_reap_residents(&plan);
-            self.lifecycle.delete_tail(plan).run()?;
+            let retired = self.lifecycle.retire_plan(&plan)?;
+            self.lifecycle.delete_tail(plan, retired).run()?;
             removed += 1;
         }
         // 删会话只撤树，不回收工作区：这里显式删掉工作区记录与目录（空工作区是合法状态）。

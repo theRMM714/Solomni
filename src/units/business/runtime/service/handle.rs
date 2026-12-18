@@ -81,6 +81,19 @@ impl Handle {
             booting: Arc::new(std::sync::Mutex::new(std::collections::BTreeSet::new())),
             lifecycle,
         };
+        // 启动续删：上一次进程停在墓碑区的目录，在后台接着清（幂等；失败只记日志）。
+        let sweep = handle.lifecycle.clone();
+        if let Err(e) = std::thread::Builder::new()
+            .name("session-trash-sweep".to_string())
+            .spawn(move || {
+                let _ = sweep.sweep_retired();
+            })
+        {
+            handle.log.warn(
+                "lifecycle::session_delete",
+                &format!("启动续删线程起不来：{}", e),
+            );
+        }
         Ok(handle)
     }
 

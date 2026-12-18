@@ -106,10 +106,8 @@ pub(crate) struct DeletePlan {
     dirs: Vec<String>,
     /// 会话树的落点清理（顶层会话才有）。
     layout: Option<LayoutPlan>,
-    /// 是否按租约撤围栏（不存在的会话没有可撤的租约）。
-    fences: bool,
-    /// 是否先复核运行态（不存在的会话只清内存，复核没有对象）。
-    check_running: bool,
+    /// 是否在盘上（false = 本来就不存在：只清内存，不撤租约、不撤围栏）。
+    from_disk: bool,
 }
 
 /// 目的：删掉一棵会话树时要撤的目录信息（工作区 id + 树名 + 各 agent 名）。
@@ -131,6 +129,8 @@ pub(crate) struct SessionDelete {
     fences: Option<FenceRelease>,
     /// 会话树的落点清理；子会话删除不动布局（树随根会话走），所以可能为 None。
     layout: Option<TreeLayout>,
+    /// 墓碑句柄：顶层会话目录已改名进回收区，收尾只需删这一个条目（整棵子树都在里面）。
+    retired: Option<String>,
 }
 
 impl SessionDelete {
@@ -156,6 +156,7 @@ impl SessionDelete {
                 log,
             }),
             layout: None,
+            retired: None,
         }
     }
 
@@ -167,20 +168,29 @@ impl SessionDelete {
             target,
             fences,
             layout,
+            retired,
         } = self;
         stop.run();
         let mut result = Ok(false);
-        for sid in dirs {
-            match history.delete(&sid) {
-                Ok(ok) => {
-                    if sid == target {
-                        result = Ok(ok);
+        if let Some(handle) = retired {
+            // 墓碑：整个顶层会话目录已经改名进回收区，删这一个条目就是整棵子树。
+            match history.drop_retired(&handle) {
+                Ok(ok) => result = Ok(ok),
+                Err(e) => result = Err(e),
+            }
+        } else {
+            for sid in dirs {
+                match history.delete(&sid) {
+                    Ok(ok) => {
+                        if sid == target {
+                            result = Ok(ok);
+                        }
                     }
-                }
-                Err(e) => {
-                    // 保留原有的逐目录早退：删到一半失败就停，但撤权仍要执行。
-                    result = Err(e);
-                    break;
+                    Err(e) => {
+                        // 保留原有的逐目录早退：删到一半失败就停，但撤权仍要执行。
+                        result = Err(e);
+                        break;
+                    }
                 }
             }
         }
@@ -233,8 +243,7 @@ impl Lifecycle {
                 guest_leases: Vec::new(),
                 dirs: vec![name.to_string()],
                 layout: None,
-                fences: false,
-                check_running: false,
+                from_disk: false,
             });
         };
         // 子会话由核心管理，不允许用户单独删。
@@ -284,15 +293,14 @@ impl Lifecycle {
             guest_leases,
             dirs,
             layout,
-            fences: true,
-            check_running: true,
+            from_disk: true,
         })
     }
 
     /// 目的：删除的**核心内存账**（核心线程，只有内存动作）：复核运行态 → 移出内存 → 忘掉裁决队。
     /// 约束：子树里任一节点正在生成就整体拒绝，不能删到一半留下半个状态。
     pub(crate) fn delete_detach(&self, turn: &mut Turn, plan: &DeletePlan) -> Result<(), String> {
-        if plan.check_running {
+        if plan.from_disk {
             for sid in &plan.subtree {
                 if turn.is_running(sid) {
                     return Err(Turn::running_refusal(sid));
@@ -319,11 +327,20 @@ impl Lifecycle {
         }
     }
 
-    /// 目的：把计划变成收尾对象（调用方线程）：先停 guest，再删目录，最后后台按租约撤围栏授权。
-    pub(crate) fn delete_tail(&self, plan: DeletePlan) -> SessionDelete {
+    /// 目的：把要删的会话目录**原子改名进回收区**（墓碑）：从这一刻起列表与按名读取都看不见它。
+    /// 返回：回收区句柄（收尾时 `drop_retired` 用）；`None` = 不在盘上 / 已经不在。
+    pub(crate) fn retire_plan(&self, plan: &DeletePlan) -> Result<Option<String>, String> {
+        if !plan.from_disk {
+            return Ok(None);
+        }
+        self.history.retire(&plan.target)
+    }
+
+    /// 目的：把计划变成收尾对象（调用方线程）：先停 guest，再删目录（或墓碑条目），最后后台按租约撤围栏授权。
+    pub(crate) fn delete_tail(&self, plan: DeletePlan, retired: Option<String>) -> SessionDelete {
         let tools = Arc::clone(&self.tools);
         let release: ReleaseByLease = Arc::new(move |lease: &str| tools.release_by_lease(lease));
-        let fences = plan.fences.then(|| FenceRelease {
+        let fences = plan.from_disk.then(|| FenceRelease {
             leases: plan.subtree.clone(),
             release,
             log: Arc::clone(&self.log),
@@ -345,16 +362,83 @@ impl Lifecycle {
             target: plan.target,
             fences,
             layout,
+            retired,
         }
     }
 
+    /// 目的：把删除收尾交给后台线程（`session-delete`）：HTTP 回执不等停 guest / 删目录 / 撤树。
+    ///  线程起不来就同步兜底（不丢收尾）；失败只记日志（后台没人接错误）。
+    pub(crate) fn spawn_delete(&self, delete: SessionDelete) {
+        let log = Arc::clone(&self.log);
+        let slot = Arc::new(std::sync::Mutex::new(Some(delete)));
+        let slot2 = Arc::clone(&slot);
+        let worker = move || {
+            let pending = slot2.lock().unwrap_or_else(|e| e.into_inner()).take();
+            if let Some(delete) = pending
+                && let Err(e) = delete.run()
+            {
+                log.warn(
+                    "lifecycle::session_delete",
+                    &format!("后台会话删除收尾失败：{}", e),
+                );
+            }
+        };
+        match std::thread::Builder::new()
+            .name("session-delete".to_string())
+            .spawn(worker)
+        {
+            Ok(_) => {}
+            Err(e) => {
+                self.log.warn(
+                    "lifecycle::session_delete",
+                    &format!("后台删除线程起不来，改为同步收尾：{}", e),
+                );
+                let pending = slot.lock().unwrap_or_else(|e| e.into_inner()).take();
+                if let Some(delete) = pending
+                    && let Err(e) = delete.run()
+                {
+                    self.log.warn(
+                        "lifecycle::session_delete",
+                        &format!("会话删除收尾失败：{}", e),
+                    );
+                }
+            }
+        }
+    }
+
+    /// 目的：启动续删：把上一次停在回收区里的墓碑目录接着删掉；返回清掉的条目数。
+    ///  幂等：条目已不在 → `drop_retired` 回 false，不算失败；失败只记日志（下次启动再试）。
+    pub(crate) fn sweep_retired(&self) -> usize {
+        let handles = match self.history.retired() {
+            Ok(h) => h,
+            Err(e) => {
+                self.log
+                    .warn("lifecycle::session_delete", &format!("读回收区失败：{}", e));
+                return 0;
+            }
+        };
+        let mut done = 0;
+        for handle in handles {
+            match self.history.drop_retired(&handle) {
+                Ok(true) => done += 1,
+                Ok(false) => {}
+                Err(e) => self.log.warn(
+                    "lifecycle::session_delete",
+                    &format!("回收区条目未清掉（{}）：{}", handle, e),
+                ),
+            }
+        }
+        done
+    }
+
     /// 目的：删除会话（含它的整棵子树）——**同步一步到位**（测试与核心内调用用）。
-    /// 约束：呈现层入口要拆开：读盘在调用方线程、内存账在核心线程、收尾可在后台。
+    /// 约束：呈现层入口要拆开：读盘在调用方线程、内存账在核心线程、墓碑改名在调用方线程、收尾在后台。
     #[cfg(test)]
     pub fn history_delete(&self, turn: &mut Turn, name: &str) -> Result<bool, String> {
         let plan = self.delete_plan(name)?;
         self.delete_detach(turn, &plan)?;
         self.delete_reap_residents(&plan);
-        self.delete_tail(plan).run()
+        let retired = self.retire_plan(&plan)?;
+        self.delete_tail(plan, retired).run()
     }
 }

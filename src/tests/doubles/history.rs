@@ -12,6 +12,7 @@ impl InMemoryHistory {
             metas: Mutex::new(BTreeMap::new()),
             events: Mutex::new(BTreeMap::new()),
             fail: None,
+            retired: Mutex::new(std::collections::BTreeSet::new()),
         }
     }
 
@@ -142,6 +143,52 @@ impl HistoryStore for InMemoryHistory {
         let removed = self.metas.lock().expect("锁").remove(name).is_some();
         self.events.lock().expect("锁").remove(name);
         Ok(removed)
+    }
+    fn retire(&self, name: &str) -> Result<Option<String>, String> {
+        self.guard()?;
+        let mut metas = self.metas.lock().expect("锁");
+        if !metas.contains_key(name) {
+            return Ok(None);
+        }
+        // 内存替身没有目录：按 meta.parent 收整棵子树（盘上靠改名整个顶层目录）。
+        let mut subtree = vec![name.to_string()];
+        loop {
+            let next: Vec<String> = metas
+                .iter()
+                .filter(|(k, m)| {
+                    m.parent
+                        .as_deref()
+                        .is_some_and(|p| subtree.iter().any(|s| s == p))
+                        && !subtree.iter().any(|s| s == k.as_str())
+                })
+                .map(|(k, _)| k.clone())
+                .collect();
+            if next.is_empty() {
+                break;
+            }
+            subtree.extend(next);
+        }
+        let mut retired = self.retired.lock().expect("锁");
+        let mut n = retired.len();
+        let mut handle = format!("{name}--retired-{n}");
+        while retired.contains(&handle) {
+            n += 1;
+            handle = format!("{name}--retired-{n}");
+        }
+        retired.insert(handle.clone());
+        for sid in &subtree {
+            metas.remove(sid);
+            self.events.lock().expect("锁").remove(sid);
+        }
+        Ok(Some(handle))
+    }
+    fn drop_retired(&self, handle: &str) -> Result<bool, String> {
+        self.guard()?;
+        Ok(self.retired.lock().expect("锁").remove(handle))
+    }
+    fn retired(&self) -> Result<Vec<String>, String> {
+        self.guard()?;
+        Ok(self.retired.lock().expect("锁").iter().cloned().collect())
     }
 }
 

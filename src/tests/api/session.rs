@@ -825,7 +825,13 @@ fn deleting_the_last_session_keeps_the_workspace() {
         .expect("在工作区里开会话");
 
     assert!(faces.history.delete("only-one").expect("删会话"));
-    let ws = faces.session_ops.workspaces().expect("列工作区");
+    // 删除收尾（停 guest、删目录、撤树）在后台线程上跑：等它落地再断言。
+    let mut ws = faces.session_ops.workspaces().expect("列工作区");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while ws.len() == 1 && !ws[0].trees.is_empty() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        ws = faces.session_ops.workspaces().expect("列工作区");
+    }
     assert_eq!(ws.len(), 1, "工作区不随最后一棵树消失");
     assert_eq!(ws[0].id, "ws-keep");
     assert!(ws[0].trees.is_empty(), "树已经删掉");
