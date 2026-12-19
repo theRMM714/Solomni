@@ -255,3 +255,89 @@ pub fn clean(dir: &std::path::Path) -> Result<String, String> {
 pub fn clean_all(dir: &std::path::Path) -> Result<String, String> {
     admin::clean_all(dir)
 }
+
+#[cfg(test)]
+mod report_tests {
+    use super::*;
+
+    #[test]
+    fn reconcile_report_activity_covers_each_source() {
+        assert!(!ReconcileReport::default().has_activity());
+        assert!(
+            ReconcileReport {
+                reclaimed_grants: 1,
+                ..Default::default()
+            }
+            .has_activity()
+        );
+        assert!(
+            ReconcileReport {
+                restored_snapshots: 1,
+                ..Default::default()
+            }
+            .has_activity()
+        );
+        assert!(
+            ReconcileReport {
+                deleted_profiles: 1,
+                ..Default::default()
+            }
+            .has_activity()
+        );
+        assert!(
+            ReconcileReport {
+                skipped_unjudgeable: 1,
+                ..Default::default()
+            }
+            .has_activity()
+        );
+        assert!(
+            ReconcileReport {
+                errors: vec!["x".to_string()],
+                ..Default::default()
+            }
+            .has_activity()
+        );
+        assert!(
+            ReconcileReport {
+                orphan_profiles: vec!["p".to_string()],
+                ..Default::default()
+            }
+            .has_activity()
+        );
+    }
+
+    #[test]
+    fn reconcile_summary_does_not_invent_skipped_text_for_zero() {
+        let done = ReconcileReport {
+            reclaimed_grants: 1,
+            ..Default::default()
+        };
+        let text = done.summary();
+        assert!(text.contains("fence.ledger.reconcile-done"), "{text}");
+        assert!(
+            !text.contains("fence.ledger.skipped-paren"),
+            "skipped=0 时不该拼出 skipped-paren：{text}"
+        );
+        let failed = ReconcileReport {
+            errors: vec!["写回被拒".to_string()],
+            ..Default::default()
+        };
+        let text = failed.summary();
+        assert!(text.contains("fence.ledger.reconcile-failed"), "{text}");
+        assert!(
+            !text.contains("fence.ledger.skipped-suffix"),
+            "skipped=0 时不该拼出 skipped-suffix：{text}"
+        );
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn non_windows_clean_reports_the_platform_note() {
+        let noop = std::path::Path::new("unused");
+        let text = clean(noop).expect("非 Windows 的 clean 也是 Ok");
+        assert!(text.contains("fence.ledger.other-no-clean"), "{text}");
+        let text = clean_all(noop).expect("非 Windows 的 clean_all 也是 Ok");
+        assert!(text.contains("fence.ledger.other-no-clean"), "{text}");
+    }
+}

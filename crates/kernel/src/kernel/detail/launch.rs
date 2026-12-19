@@ -203,3 +203,124 @@ pub fn with_sandbox_bin(spec: &FencePlan, base: OsString) -> OsString {
     parts.extend(std::env::split_paths(&base));
     std::env::join_paths(parts).unwrap_or(base)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+
+    fn plan(home: &Path, cwd: &Path) -> FencePlan {
+        FencePlan {
+            tag: "launch-test".to_string(),
+            lease: String::new(),
+            home: home.to_path_buf(),
+            cwd: cwd.to_path_buf(),
+            grants: Vec::new(),
+            net: crate::kernel::contracts::fence::NetPolicy::Off,
+        }
+    }
+
+    #[test]
+    fn exec_extensions_keeps_defaults_and_dedupes_pathext() {
+        assert_eq!(exec_extensions(None), vec![".exe", ".cmd", ".bat", ".com"]);
+        assert_eq!(
+            exec_extensions(Some(".EXE;.CMD;.PHP; .php ;; .bat")),
+            vec![".exe", ".cmd", ".bat", ".com", ".php"]
+        );
+    }
+
+    #[test]
+    fn with_sandbox_bin_prepends_the_session_bin_to_path() {
+        let home = std::env::temp_dir().join("solomni-launch-home");
+        let p = plan(&home, &home);
+        let base = std::env::join_paths([Path::new("alpha"), Path::new("beta")]).unwrap();
+        let joined = with_sandbox_bin(&p, base.clone());
+        let parts: Vec<PathBuf> = std::env::split_paths(&joined).collect();
+        assert_eq!(
+            parts.first().map(PathBuf::as_path),
+            Some(home.join(".work").join("bin").as_path())
+        );
+        let base_parts: Vec<PathBuf> = std::env::split_paths(&base).collect();
+        assert_eq!(&parts[1..], &base_parts[..]);
+    }
+
+    #[test]
+    fn fence_env_routes_path_through_the_sandbox_bin_prefix() {
+        let home = std::env::temp_dir().join("solomni-launch-fence-home");
+        let p = plan(&home, &home);
+        let envs = fence_env(&p, "echo hi");
+        let val = |name: &str| {
+            envs.iter()
+                .find(|(k, _)| k.to_string_lossy() == name)
+                .map(|(_, v)| v.clone())
+        };
+        let original = crate::kernel::detail::io::env::os("PATH").expect("测试器有 PATH");
+        let expected = with_sandbox_bin(&p, original);
+        #[cfg(windows)]
+        let expected = canonical_path_var(&expected);
+        assert_eq!(val("PATH").unwrap(), expected);
+        assert_eq!(val("HOME").unwrap(), home.as_os_str());
+        assert_eq!(val("PYTHONUTF8").unwrap(), "1");
+        assert_eq!(
+            std::env::split_paths(&val("PATH").unwrap()).next(),
+            Some(home.join(".work").join("bin"))
+        );
+    }
+
+    #[test]
+    fn command_programs_resolve_quoted_names_and_skip_prefix_like_tokens() {
+        let dir = crate::testkit::scratch("launch-command-programs");
+        std::fs::create_dir_all(&dir).expect("建目录");
+        let put = |name: &str, mode: u32| {
+            let p = dir.join(name);
+            std::fs::write(&p, b"#!/bin/sh\n").expect("写程序");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&p, std::fs::Permissions::from_mode(mode))
+                    .expect("设权限");
+            }
+            #[cfg(not(unix))]
+            let _ = mode;
+        };
+        for name in ["dq", "sq", "paren", "plain", "-x", "%x"] {
+            put(name, 0o755);
+        }
+        put("notexec", 0o644);
+        let path = std::env::join_paths([dir.as_os_str()]).unwrap();
+        let got = command_programs_in("\"dq\" 'sq' (paren) plain -x %x", &path, Some(""));
+        assert_eq!(
+            got,
+            vec![
+                dir.join("dq"),
+                dir.join("sq"),
+                dir.join("paren"),
+                dir.join("plain")
+            ],
+            "引号括号要去掉；前置 -/% 的 token 不能当程序：{got:?}"
+        );
+        #[cfg(unix)]
+        assert!(command_programs_in("notexec", &path, Some("")).is_empty());
+        assert!(
+            command_programs_in(&dir.join("plain").to_string_lossy(), &path, Some("")).is_empty()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn interpreter_sites_dedupes_repeated_install_roots() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = crate::testkit::scratch("launch-interpreter-roots");
+        let bin = root.join("bin");
+        std::fs::create_dir_all(&bin).expect("建 bin");
+        for name in ["one", "two"] {
+            let p = bin.join(name);
+            std::fs::write(&p, b"#!/bin/sh\n").expect("写程序");
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).expect("设权限");
+        }
+        let path = std::env::join_paths([bin.as_os_str()]).unwrap();
+        let sites = interpreter_sites_in("one two", &path, Some(""));
+        assert_eq!(sites.len(), 1, "同一安装根只留第一对：{sites:?}");
+        assert_eq!(sites[0].0, root);
+    }
+}

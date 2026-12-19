@@ -351,6 +351,14 @@ mod tests {
             fs::read(out.join("link.txt")).expect("链接落点要能读到内容"),
             b"data".to_vec()
         );
+        #[cfg(unix)]
+        assert!(
+            fs::symlink_metadata(out.join("link.txt"))
+                .expect("读软链元数据")
+                .file_type()
+                .is_symlink(),
+            "Unix 上应该建出真软链，而不是退化成复制"
+        );
         for d in [&src, &out] {
             let _ = fs::remove_dir_all(d);
         }
@@ -431,5 +439,69 @@ mod tests {
             b"xzdata".to_vec()
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod boundary_tests {
+    use super::*;
+
+    fn temp(tag: &str) -> std::path::PathBuf {
+        crate::testkit::scratch(&format!("unpack-{}", tag))
+    }
+
+    #[test]
+    fn zstd_suffixes_route_to_the_zstd_decoder() {
+        let dir = temp("zstd-suffixes");
+        for name in ["x.tar.zst", "x.tzst"] {
+            let p = dir.join(name);
+            fs::write(&p, b"not a zstd stream").expect("写坏 zstd");
+            let err = extract(&p, &dir.join(format!("out-{name}"))).unwrap_err();
+            assert!(err.contains("不是有效的 zstd"), "{name}: {err}");
+        }
+    }
+
+    #[test]
+    fn hard_link_entries_are_materialized_from_their_target() {
+        let src = temp("hardlink-src");
+        fs::create_dir_all(&src).expect("建源目录");
+        fs::write(src.join("real.txt"), b"data").expect("写目标文件");
+        let tar_path = temp("hardlink-tar").join("h.tar");
+        {
+            let f = File::create(&tar_path).expect("建 tar");
+            let mut b = tar::Builder::new(f);
+            b.append_dir_all(".", &src).expect("打包目录");
+            let mut h = tar::Header::new_gnu();
+            h.set_entry_type(tar::EntryType::Link);
+            h.set_size(0);
+            h.set_mode(0o644);
+            b.append_link(&mut h, "hard.txt", "real.txt")
+                .expect("写硬链项");
+            b.finish().expect("收尾");
+        }
+        let out = temp("hardlink-out");
+        extract(&tar_path, &out).expect("解含硬链的 tar");
+        assert_eq!(fs::read(out.join("hard.txt")).expect("硬链落点"), b"data");
+    }
+
+    #[test]
+    fn safe_rel_rejects_outside_components() {
+        assert!(safe_rel(Path::new("a/b.txt")));
+        assert!(!safe_rel(Path::new("../a")));
+        assert!(!safe_rel(Path::new("/a")));
+        assert!(!safe_rel(Path::new("a/../b")));
+    }
+
+    #[test]
+    fn copy_if_exists_reports_success_and_missing_source() {
+        let d = temp("copy-if-exists");
+        fs::create_dir_all(&d).expect("建目录");
+        let src = d.join("src.bin");
+        let dst = d.join("dst.bin");
+        fs::write(&src, b"payload").expect("写源");
+        assert!(copy_if_exists(&src, &dst));
+        assert_eq!(fs::read(&dst).expect("读目标"), b"payload");
+        assert!(!copy_if_exists(&d.join("missing.bin"), &d.join("dst2.bin")));
+        assert!(!d.join("dst2.bin").exists());
     }
 }
