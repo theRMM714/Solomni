@@ -28,7 +28,8 @@ const argOf = (name) => {
 const scope = (argOf("scope") || process.env.MUTATION_SCOPE || "weekly").trim();
 // 只有 scope=unit 才记单元名：报告键是「单元」而不是「范围+单元」。
 const unit = scope === "unit" ? (argOf("unit") || process.env.MUTATION_UNIT || "").trim() : "";
-const timeout = process.env.MUTATION_TIMEOUT_SECS || "60";
+// 180 而非 60：宽泛的变异会让近千条串行测试大量失败，60 秒会在跑完前被误判 timeout。
+const timeout = process.env.MUTATION_TIMEOUT_SECS || "180";
 
 const die = (m) => {
   console.error("[突变] " + m);
