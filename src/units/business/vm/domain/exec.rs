@@ -702,6 +702,9 @@ mod tests {
             vec![format!("vm.qemu.{}", std::env::consts::OS)],
             "依赖 id 必须带宿主平台后缀"
         );
+        assert!(share_how("smb").contains("smbd"));
+        assert!(share_how("virtiofs").contains("virtiofsd"));
+        assert!(share_how("9p").contains("共享档"));
     }
 
     #[test]

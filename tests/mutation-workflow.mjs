@@ -232,6 +232,20 @@ function checkPublishOrder() {
   assert.ok(WF.includes("needs.merge.result == 'success'"), "合并没成功时不许发布");
 }
 
+/** 目的：同工作流新派发要直接取消上一轮；发布组的并发仍不取消，避免打断发布。 */
+function checkConcurrency() {
+  assert.match(
+    WF,
+    /concurrency:\s*\n\s*group: ci-mutation-run\s*\n\s*cancel-in-progress: true/,
+    "ci-mutation-run 必须 cancel-in-progress: true，新派发不能排在旧提交后面"
+  );
+  assert.match(
+    WF,
+    /concurrency:\s*\n\s*group: ci-mutation-publish\s*\n\s*cancel-in-progress: false/,
+    "ci-mutation-publish 不能取消：发布必须完整"
+  );
+}
+
 function selfTest() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "solomni-mutation-workflow-"));
   try {
@@ -245,6 +259,7 @@ function selfTest() {
     checkMergeIncomplete();
     checkReportKey();
     checkPublishOrder();
+    checkConcurrency();
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -252,7 +267,7 @@ function selfTest() {
 
 try {
   selfTest();
-  console.log("突变工作流契约：矩阵对象 / 计划落盘 / 分片0起(k<n) / 计数缓冲 / workspace 分组 / 按包测试目标 / 0 产出自检 / 状态合并 / 空分片失败 / 分片合并 / 缺片判红 / 报告键 / 发布顺序 全通过");
+  console.log("突变工作流契约：矩阵对象 / 计划落盘 / 分片0起(k<n) / 计数缓冲 / workspace 分组 / 按包测试目标 / 0 产出自检 / 状态合并 / 空分片失败 / 分片合并 / 缺片判红 / 报告键 / 发布顺序 / 取消旧run 全通过");
   console.log(markers.TEXT.MUTATION_WORKFLOW_OK);
 } catch (e) {
   console.error("突变工作流自检失败：" + String(e && e.message ? e.message : e));

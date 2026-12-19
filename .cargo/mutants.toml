@@ -7,4 +7,20 @@ exclude_re = [
   # 所以 `side == Host && false` 把 == 变 != 在 Linux 上行为不变；Windows 的 Host 网络根拒绝由
   # tests::runtime::workspace_policy_splits_network_roots_by_tier 覆盖。
   "roots\\.rs:28:13: replace == with != in policy",
+  # —— Linux weekly（唯一突变平台）上不可达 / 等价、已由源码判定 ——
+  # first_detail：恰 200 字时 > 与 >= 两支都返回同一串（take(200) 与原串相等）。
+  "service\\.rs:402:29:",
+  # guest_backend_verified() 在 Linux = host_verified("linux") = true，`-> true` 等价。
+  "exec\\.rs:189:5:",
+  # CI 未设 SOLOMNI_VM_SHARE，copy_share_enabled() 恒 false，`-> false` 等价。
+  "exec\\.rs:202:5:",
+  # Linux 上 guest_backend_verified() 为 true，未验收分支（只 macOS 可达）及其比较不可达。
+  "exec\\.rs:86:25:",
+  "exec\\.rs:97:47:",
+  "exec\\.rs:97:56:",
+  # Linux 上 share_chain 恒非空（9p 总可用），chain.is_empty() 里的两条 match arm 不可达。
+  "exec\\.rs:384:21:",
+  "exec\\.rs:385:21:",
+  # default_combos("linux") 的候选 engine 都是 qemu 且 share 都在 USER_SHARES，`&&`→`||` 不变。
+  "exec\\.rs:422:38:",
 ]
