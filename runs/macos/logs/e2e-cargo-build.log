@@ -1,0 +1,5 @@
+   Compiling solomni-kernel v0.1.0 (/Users/runner/work/Solomni/Solomni/crates/kernel)
+   Compiling solomni v0.1.0 (/Users/runner/work/Solomni/Solomni)
+   Compiling solomni-cli v0.1.0 (/Users/runner/work/Solomni/Solomni/crates/cli)
+   Compiling solomni-work v0.1.0 (/Users/runner/work/Solomni/Solomni/crates/work)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 32.24s
