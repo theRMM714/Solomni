@@ -1,0 +1,11 @@
+{
+  "run": "13",
+  "sha": "f0c15c8ac319ca4fa1a635542037b78724a7487e",
+  "at": "2026-12-19T07:49:51.873Z",
+  "scope": "weekly",
+  "unit": null,
+  "status": "all-caught",
+  "exitCode": 0,
+  "summary": "0/5 solomni：100 mutants tested in 2h: 81 caught, 19 unviable；solomni-kernel：29 mutants tested in 8m: 29 caught；1/5 solomni：100 mutants tested in 71m: 72 caught, 28 unviable；solomni-kernel：29 mutants tested in 7m: 28 caught, 1 unviable；2/5 solomni：100 mutants tested in 89m: 93 caught, 7 unviable；solomni-kernel：29 mutants tested in 7m: 28 caught, 1 unviable；3/5 solomni：100 mutants tested in 88m: 91 caught, 9 unviable；solomni-kernel：29 mutants tested in 8m: 29 caught；4/5 solomni：96 mutants tested in 2h: 90 caught, 6 unviable；solomni-kernel：29 mutants tested in 9m: 28 caught, 1 unviable",
+  "ms": 7612859
+}
