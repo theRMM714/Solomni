@@ -613,3 +613,68 @@ fn policy_capability_ids_match_their_serialized_names() {
         );
     }
 }
+
+/// 目的：共享区范围边界的空/点写法、交集去重与清单文案都要钉住——空条目不是普通路径，而是整棵。
+#[test]
+fn shared_scope_lookup_and_listing_edges_are_pinned() {
+    let p = |v: &[&str]| ScopeMode::Paths(paths(v));
+    for (a, b, want) in [
+        (vec!["docs"], vec!["docs/"], vec!["docs"]),
+        (vec!["docs/a"], vec!["docs"], vec!["docs/a"]),
+        (vec!["docs"], vec!["docs/a"], vec!["docs/a"]),
+        (vec![""], vec!["docs"], vec!["docs"]),
+        (vec!["."], vec!["docs"], vec!["docs"]),
+        (vec!["docs"], vec![""], vec!["docs"]),
+        (vec!["docs"], vec!["."], vec!["docs"]),
+    ] {
+        assert_eq!(p(&a).intersect(&p(&b)), p(&want), "intersect({a:?}, {b:?})");
+    }
+    assert_eq!(
+        p(&["docs", "docs/"]).intersect(&p(&["docs"])),
+        p(&["docs"]),
+        "归一后重复的最窄根只留一条"
+    );
+
+    assert!(p(&["docs/a"]).is_subset_of(&p(&["docs"])));
+    assert!(p(&["docs"]).is_subset_of(&p(&["docs"])));
+    assert!(p(&["x"]).is_subset_of(&p(&[""])));
+    assert!(p(&["x"]).is_subset_of(&p(&["."])));
+    assert!(!p(&["docsx"]).is_subset_of(&p(&["docs"])));
+
+    assert_eq!(
+        ScopeMode::Paths(paths(&["docs", " src "])).listing(),
+        "docs、src"
+    );
+    assert_eq!(ScopeMode::Paths(Vec::new()).listing(), "（整棵共享区）");
+    let scope = SharedScope {
+        write: ScopeMode::Paths(paths(&["docs"])),
+        ..Default::default()
+    };
+    assert_eq!(scope.write_roots_listing(), "docs");
+    assert_eq!(scope.read_roots_listing(), "（整棵共享区）");
+
+    let why = validate_entry("/abs").expect_err("绝对路径要拒");
+    assert!(why.contains("必须是相对共享区根"), "{why}");
+    let err = serde_json::from_str::<ScopeMode>(r#""every""#).expect_err("不认识的写法要拒");
+    assert!(err.to_string().contains("all / none / 路径数组"), "{err}");
+    let err = serde_json::from_str::<ScopeMode>("1").expect_err("数字不是合法的范围写法");
+    assert!(err.to_string().contains("all / none / 路径数组"), "{err}");
+}
+
+/// 目的：档位的用户文案是固定契约；spec 的 net 必须与档位一致。
+#[test]
+fn profile_labels_summaries_and_net_are_pinned() {
+    assert_eq!(ProfileId::Offline.label(), "离线");
+    assert_eq!(ProfileId::Online.label(), "联网");
+    assert_eq!(
+        ProfileId::Offline.summary(),
+        "沙箱、模块目录照常可用；容器不许出站。"
+    );
+    assert!(
+        ProfileId::Online
+            .summary()
+            .contains("在离线之上放行出站网络")
+    );
+    assert!(!ProfileId::Offline.spec().net);
+    assert!(ProfileId::Online.spec().net);
+}

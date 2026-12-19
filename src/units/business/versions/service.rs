@@ -19,6 +19,19 @@ pub(crate) mod work_tools;
 
 const MAX_LOG_LIMIT: usize = 200;
 
+fn all_absolute(paths: &[&std::path::Path]) -> bool {
+    paths.iter().all(|p| p.is_absolute())
+}
+
+fn missing_rule(rule: &str, existing: &[String]) -> bool {
+    let key = rule.trim();
+    !key.is_empty() && !existing.iter().any(|s| s.trim() == key)
+}
+
+fn asset_size_ok(size: u64) -> bool {
+    size <= wa::MAX_ASSET_BYTES
+}
+
 /// 目的：产品侧版本服务——占住 Workspace 寻址面与 crate 的 WorkService。
 pub struct VersionService {
     places: Arc<dyn Workspace + Send + Sync>,
@@ -56,10 +69,7 @@ impl VersionService {
         }
         let top = self.places.tree_top(work)?;
         let roots = self.places.roots(&top.id, work, &[])?;
-        if !roots.workspace_root.is_absolute()
-            || !roots.store.is_absolute()
-            || !roots.shared.is_absolute()
-        {
+        if !all_absolute(&[&roots.workspace_root, &roots.store, &roots.shared]) {
             return Err("工作区布局没有真实绝对路径，无法初始化 work 实例".to_string());
         }
         self.work
@@ -93,10 +103,7 @@ impl VersionService {
             .get(agent)
             .cloned()
             .ok_or_else(|| format!("工作区没有给出 agent {agent} 的沙箱路径"))?;
-        if !roots.workspace_root.is_absolute()
-            || !roots.store.is_absolute()
-            || !sandbox.is_absolute()
-        {
+        if !all_absolute(&[&roots.workspace_root, &roots.store, &sandbox]) {
             return Err("会话布局没有真实绝对路径，无法初始化会话 work".to_string());
         }
         let primary_home = topology::store(&roots.workspace_root);
@@ -113,10 +120,7 @@ impl VersionService {
         let session_rules = self.work.ignore(&home, "list", &[])?.rules;
         let missing_rules: Vec<String> = primary_rules
             .into_iter()
-            .filter(|r| {
-                let key = r.trim();
-                !key.is_empty() && !session_rules.iter().any(|s| s.trim() == key)
-            })
+            .filter(|r| missing_rule(r, &session_rules))
             .collect();
         if !missing_rules.is_empty() {
             self.work.ignore(&home, "add", &missing_rules)?;
@@ -578,7 +582,7 @@ impl dw::Versions for VersionService {
         }
         let size = crate::kernel::api::fs::file_len(source)
             .map_err(|f| format!("读上传暂存文件失败 {}：{}", source.display(), f.message))?;
-        if size > wa::MAX_ASSET_BYTES {
+        if !asset_size_ok(size) {
             return Err(format!(
                 "提交被拒（文件过大）：{} 字节（上限 {} 字节）",
                 size,
@@ -891,5 +895,86 @@ impl solomni_work::Backend for ScopedBackend {
     fn recover(&self, home: &std::path::Path) -> Result<(), String> {
         self.require_commit("恢复")?;
         self.inner.recover(home)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::units::pure::permission::api::{ScopeMode, SharedScope};
+    use solomni_work::Backend;
+
+    fn scoped(scope: SharedScope) -> ScopedBackend {
+        let state = crate::tests::scratch("versions-service-scoped");
+        ScopedBackend {
+            inner: Arc::new(solomni_work::LocalBackend::with_state_root(state)),
+            scope,
+        }
+    }
+
+    #[test]
+    fn path_rule_size_and_clock_helpers_cover_their_boundaries() {
+        let abs = std::env::current_dir().expect("cwd");
+        assert!(all_absolute(&[&abs]));
+        assert!(!all_absolute(&[&abs, &PathBuf::from("rel")]));
+        assert!(missing_rule(" add ", &[]));
+        assert!(missing_rule("a", &["b".to_string()]));
+        assert!(!missing_rule(" a ", &["a".to_string()]));
+        assert!(!missing_rule("  ", &[]));
+        assert!(asset_size_ok(wa::MAX_ASSET_BYTES));
+        assert!(!asset_size_ok(wa::MAX_ASSET_BYTES + 1));
+        assert!(VersionService::now() > 1_700_000_000);
+    }
+
+    #[test]
+    fn scoped_backend_rejects_stubs_and_closed_scope_writes() {
+        let p = PathBuf::from("missing-scoped-home");
+        let all = scoped(SharedScope::default());
+        assert!(
+            all.fork_from(&p, &p, &p, 1)
+                .unwrap_err()
+                .contains("不提供 fork_from")
+        );
+        assert!(
+            all.import_root(&p, 0)
+                .unwrap_err()
+                .contains("不提供 import_root")
+        );
+        assert!(all.restore(&p, &[]).is_err());
+        assert!(all.ignore(&p, "list", &[]).is_err());
+        assert!(all.recover(&p).is_err());
+        assert!(
+            all.commit_working(&p, &[], &[], &wa::CommitRequest::default())
+                .unwrap_err()
+                .contains("显式路径")
+        );
+        let err = all
+            .commit_working(&p, &[], &["x".to_string()], &wa::CommitRequest::default())
+            .unwrap_err();
+        assert!(
+            !err.contains("显式路径"),
+            "有 deletes 就不该被空路径短路：{err}"
+        );
+
+        let no_commit = scoped(SharedScope {
+            write: ScopeMode::None,
+            ..Default::default()
+        });
+        assert!(
+            no_commit
+                .require_commit("提交")
+                .unwrap_err()
+                .contains("提交被拒")
+        );
+        let no_read = scoped(SharedScope {
+            read: ScopeMode::None,
+            ..Default::default()
+        });
+        assert!(
+            no_read
+                .ignore(&p, "list", &[])
+                .unwrap_err()
+                .contains("读取被拒")
+        );
     }
 }

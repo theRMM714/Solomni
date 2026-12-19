@@ -248,7 +248,9 @@ node run-tests.js --coverage
 | `kernel` | `crates/kernel/src/kernel/detail/unpack.rs` | weekly |
 | `kernel` | `crates/kernel/src/kernel/domain/path.rs` | weekly |
 | `llm` | `src/units/business/llm/detail/repair.rs` | weekly |
-| `permission` | `src/units/pure/permission/domain/permission.rs` | weekly |
+| `permission` | `src/units/pure/permission/domain/permission/base.rs` | weekly |
+| `permission` | `src/units/pure/permission/domain/permission/profile.rs` | weekly |
+| `permission` | `src/units/pure/permission/domain/shared_scope.rs` | weekly |
 | `tools` | `src/units/business/tools/domain/patch.rs` | none |
 | `versions` | `src/units/business/versions/service.rs` | weekly |
 | `versions` | `src/units/business/versions/domain/types.rs` | weekly |
@@ -259,14 +261,16 @@ node run-tests.js --coverage
 | `workspace` | `src/units/business/workspace/domain/seats.rs` | weekly |
 | `workspace` | `src/units/business/workspace/service/roots.rs` | weekly |
 
-> 9 个单元、周检 19 个文件；本表由 `tests/specs/*.yaml` 的 `mutation` 块生成（`node tests/docs-sync.mjs --write`），不手写。
+> 9 个单元、周检 21 个文件；本表由 `tests/specs/*.yaml` 的 `mutation` 块生成（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:mutation-scope -->
 
-- 安全纯逻辑必须在 `weekly` 里（`src/units/pure/permission/domain/permission.rs`、`crates/kernel/src/kernel/detail/launch.rs`）；安全面的突变存活率目标 **≥90%**，在阶段出口人工审计，不接 CI 门禁。
+- 安全纯逻辑必须在 `weekly` 里（`src/units/pure/permission/domain/permission/base.rs`、`src/units/pure/permission/domain/permission/profile.rs`、`src/units/pure/permission/domain/shared_scope.rs`、`crates/kernel/src/kernel/detail/launch.rs`）；安全面的突变存活率目标 **≥90%**，在阶段出口人工审计，不接 CI 门禁。
 - 定时：`.github/workflows/mutants.yml` 的 `schedule: cron "0 4 * * 1"`（UTC 04:00 = 北京时间周一 12:00）。GitHub 只在**默认分支最新提交**上跑定时；同一提交若已有 `weekly` 结论（`all-caught` 或 `missed`），preflight 读 ci-mutation 分支上一次 weekly 的 meta.json 后跳过；`404`、坏 JSON、`timeout`、`baseline-failed`、`error` 都照常重跑。手动派发永远执行。
-- 分片并行：`plan` job 先跑 `node tests/mutation-plan.mjs`（`cargo mutants --list --json` 数变异体，约 135 个/片、实测单个约 67s（构建 39.7s + 测试 27.4s）→ 每片约 2.5h；weekly 现约 535 个 → 4 片），把 n 现算后喂给 `mutation` 的矩阵（`matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}`），每片 `timeout-minutes: 300`（平台 job 上限 6h，留约 49% 余量）、`fail-fast: false` 各自给结论。手动与定时共用 `ci-mutation-run` 并发组，不取消正在跑的那次。
+- 分片并行：`plan` job 先跑 `node tests/mutation-plan.mjs`（`cargo mutants --list --json --workspace` 数变异体，约 135 个/片、实测单个约 67s（构建 39.7s + 测试 27.4s）→ 每片约 2.5h；单个变异体测试时限 180s（`ci-mutation.mjs` 默认；宽泛变异会让串行 suite 大量失败变慢，60s 会把已杀误报 timeout）；weekly 现约 672 个 → 5 片），把 n 现算后喂给 `mutation` 的矩阵（`matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}`），每片 `timeout-minutes: 300`（平台 job 上限 6h，留约 49% 余量）、`fail-fast: false` 各自给结论。手动与定时共用 `ci-mutation-run` 并发组且 `cancel-in-progress: true`：新的派发或定时会直接取消上一轮，旧提交不占 runner、新结论不被排队拖延；发布用的 `ci-mutation-publish` 组仍 `cancel-in-progress: false`，不让新 run 打断发布。
 - 矩阵形状是**对象**：plan 落盘的 `matrix` 必须是 `{"include":[{"shard":"0/4"},…]}`（`tests/lib/mutation.js` 的 `matrixOf` 统一出对象）。喂裸数组时 GitHub 在求值阶段就报 `A sequence was not expected`，分片 job 根本不创建——工作流里两处（产出 / 消费）由 `tests/mutation-workflow.mjs` 钉住。分片号 **0 起**：`0/n…(n-1)/n`，cargo-mutants 的 `--shard` 要求 `k<n`（`n/n` 会被拒，是 run 46444428688 末片失败的根因）。
 - 数不出来时退回固定 4 片并在日志告警；`cargo mutants --list` 的输出受 `maxBuffer`（`LIST_MAX_BUFFER`，64 MiB）约束——默认 1 MiB 会让它 `ENOBUFS` 并永远走回退，日志里 `PLAN-MUTANTS=0` 就是这条信号。
+- `--list --workspace` 之后还按文件核对：声明在 `mutation.files` 却 0 个变异体的文件（重导出壳 / 没被 `--workspace` 选中的 package）直接让 `plan` 失败，不许静默缩水——旧列表把 `permission.rs` 与 kernel 五份文件 0 产出当了全捕获（12-06 的假绿）。
+- 多 package：`ci-mutation` 用 `cargo metadata` 的 `manifest_path` 把文件归到所属 package，逐包调 `cargo mutants --package <name> ... --output mutants.out/<package>`（同一 `--shard k/n`；`--output <dir>` 会在 `<dir>/mutants.out/` 下落盘，所以先重建仓库根 `mutants.out/` 父目录再逐包跑，cargo-mutants 只建末级目录）；根 package 的测试目标是 `--bin solomni`，kernel crate 是 `--lib`，各包分别 `--test-threads=1`，总状态取最坏、退出码折回同一张表。
 - 分片报告由 `tests/ci-mutation-merge.mjs`（逻辑在 `tests/lib/mutation-merge.js`）合并成一份（最坏状态优先：`baseline-failed` > `error` > `missed` > `timeout` > `all-caught`），跑在独立的 `merge` job。**缺片**（某片超时被取消没写报告，实收片数 < 期望 `body.shards`）与**一片报告都没有**（矩阵求值失败 / 全被跳过）都让合并 `::error` 非零退出（分别 `突变分片不齐` / `突变分片缺失`）——没有完整结论可发，`publish` 因 `needs.merge.result == 'success'` 不成立而不启动，`ci-mutation` 上保留上一次 weekly 结论，杜绝拿剩余片冒充完整结论的假绿。
 - `publish` job 的顺序是硬约束：先取回 `mutation-report` 产物 → 确认 `target/mutation-report.json` 存在且非空 → 才把 `ci-mutation` 重建为空分支 → 写报告。反过来（先清空再查）会让「产物缺失」变成「分支被清空 + 只打一条 warning」。
 
@@ -290,7 +294,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 - 系统前置（`git` / `curl` / `tar`）只探测、不代装：项目不伸手系统包管理，缺了如实提示（`curl` / `tar` 缺时 `env.js` 的下载本来就会 die 指路；`git` 缺时影响面反查与覆盖率按全量降级）。
 - **前端类型检查依赖**：根 `package.json` / `package-lock.json` 固定 TypeScript 5.9.3（7.0.2 native 的 `include` 通配在 Windows 上会报 TS18003，升级前先验证）；首次或换机后跑 `npm ci --ignore-scripts`（项目内 `node_modules`，不入库）。`frontend-typecheck` 步骤以 `tsconfig.json` 为工程文件运行项目内 TypeScript；缺 `node_modules` 时记 `env-skip`，CI 的 `--strict-env` 下算失败。
 
-- 突变测试的测试命令固定「只跑 `--bin solomni`」并按串行跑（逐条变异单独复现，与门禁的默认并行无关）。`cargo-mutants` 按「工具获取」策略在 CI 预编译装（见 [quality-isolation.md](quality-isolation.md)；一次性临时环境，不改本机）。已知**等价变异体**在仓库根的 `.cargo/mutants.toml` 的 `exclude_re` 里排除（每条都要写明为什么等价，当前 1 条）。
+- 突变测试的测试目标**按 package** 选：根 package 固定只跑 `--bin solomni`，kernel crate 用 `--lib`；都串行（逐条变异单独复现，与门禁的默认并行无关）。只给根 package 的 bin 过滤参数会让别的 workspace crate 的变异体没有测试看见——kernel 抽成 `crates/kernel` 后的 151 个变异体就这样静默消失过。`cargo-mutants` 按「工具获取」策略在 CI 预编译装（见 [quality-isolation.md](quality-isolation.md)；一次性临时环境，不改本机）。已知**等价变异体**在仓库根的 `.cargo/mutants.toml` 的 `exclude_re` 里排除（每条都要写明为什么等价，当前 23 条）。
 
 - 退出码语义（cargo-mutants）：`0` 全捕获、`2` 有未捕获、`3` 有超时、`4` 基线就挂。
 - 只要不是 `0`，工作流变红并打印 `MUTATION-FOUND`（全捕获打印 `MUTATION-OK`）——**这是给人看的调查结果，不参与 `TEST-REPORT-ACCEPTED`，也不写 `ci-report`**。
@@ -299,7 +303,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 
 - **`ci-mutation` 滚动分支**（小文本，可 `git show`，无凭据也能读）：
 - `git fetch origin && git show origin/ci-mutation:weekly/missed.txt`；键是 `weekly` 或 `unit-<单元名>`（规则只在 `tests/lib/mutation.js` 的 `reportKey`），**同一键每次覆盖、只留最近一次**，内容为 `report.json` / `meta.json` / `missed.txt` / `caught.txt` / `timeout.txt` / `unviable.txt` / `outcomes.json`。
-- **Actions 产物 `mutation-report`**（完整现场，合并后的那一份）：`target/` 下的 `mutation-report.json`（含 `shardReports`）、`target/logs/mutation-*.log`（文件名带 `-shard-<i>-of-<n>`，i 从 0 起）、`mutants.out/`；各片的原始产物名为 `mutation-shard-<job-index>`。分支只留最近一次，历史看这里。
+- **Actions 产物 `mutation-report`**（完整现场，合并后的那一份）：`target/` 下的 `mutation-report.json`（含 `shardReports`）、`target/logs/mutation-*.log`（文件名带 `-shard-<i>-of-<n>` 与 package 名，i 从 0 起）、`mutants.out/<package>/mutants.out/`；各片的原始产物名为 `mutation-shard-<job-index>`。分支只留最近一次，历史看这里。
 
 - 两个范围都只作调查：全捕获 = `MUTATION-OK`，否则 `MUTATION-FOUND`；`weekly` 由定时触发，`unit` 按需派发（`--scope unit --unit <单元名>`）。棘轮基线只在出现「已知容忍」的未捕获时再建。
 
@@ -308,6 +312,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 - 跨平台验收工作流是 `.github/workflows/test.yml`，**两种触发：PR（目标 `main`，且已 Ready for review）与手动 `workflow_dispatch`**。合并 PR 的 `push` 不再触发本工作流（main 不重跑门禁、不碰 `ci-report`）；缓存播种在独立的 `.github/workflows/cache-seed.yml`（push 到 `main` 的清单路径过滤 + 手动派发）。Draft PR 的 `opened` / `synchronize` 仍会创建 run，但所有 job 跳过（不耗 runner，也不发布 `ci-report`）；标 Ready（`ready_for_review`）才跑验收，之后的推送同样重跑。
 - **同一 sha 已全绿时不重跑（仅 PR 事件）**：`acceptance-reuse` job 先查同一 `head_sha` 上本工作流的历史运行，要求那次 `验收闸门` 与本次分类要求的每条 lane 都 success；命中就只跑 `changes` / `acceptance-reuse` / `gate` 三条轻量 job，其余 lane 与 `publish-report` 全跳过，`gate` 的结论里带来源运行号。判据与 fail-closed 在 `tests/ci-reuse.mjs`（`--self-test` 13 例，与 `tests/ci-gate.mjs` 的自测同在 `acceptance-reuse` job 里先跑）；取不到数据、结论不是 success、sha 不符、事件是 `push`、或本次要求的 lane 那次没跑绿——一律照常全跑。`workflow_dispatch` 自身永不复用：它就是去拿他平台真机结论的入口。
 - PR 验收 PR head 提交（`SOURCE_SHA`），报告的 `sha` 因此等于 PR 头；手动派发验收 `github.sha`。
+- **并发取消**：同一 PR ref 的 `test-${{ github.ref }}` 组、以及独立覆盖率工作流的 `coverage` 组都是 `cancel-in-progress: true`：同一 ref / 组的新运行（新 push 或手动派发）直接取消上一轮，旧提交不继续占 runner。发布侧 `ci-report-publish` / `ci-mutation-publish` job 级并发仍串行等待，不能同时在写同一份报告分支。
 - 矩阵 `windows-latest / ubuntu-latest / macos-latest`（`fail-fast: false`，一个平台失败不影响另外两个出结论）。
 - 来自 fork 的 PR 照跑测试，但不发布 `ci-report`（token 只读）。
 - **Linux 分片的前置条件**：`quality` 在跑门禁前先记录 runner 的**原生状态**——`kernel.apparmor_restrict_unprivileged_userns` 的改前值与非特权 `unshare -Ur` 建不建得出（当前 `ubuntu-latest` 实测：开关 = 1、建不出），并就地核实「只给单个可执行文件授 `userns` 的 AppArmor profile」这条出路（在开关仍为 1 时装载后确实建得出，记为 notice；装载失败或不成立记为 warning，不判 job 成败），然后才把开关置 0（内核/发行版没这个开关或本来就是 0 就不动）。受影响面与出路因此每次运行都留机器凭证，不靠散文断言；步骤在 `.github/workflows/test.yml`。**这只改测试环境、不改判据**：产品在建不出命名空间的机器上仍按 `no-relay` 拒绝执行，并把原因与用户可执行的出路一并交出（`crates/kernel/src/kernel/detail/process.rs` 与 `src/entry/startup.rs`，文本在 `locales/zh-CN.ftl`）。两侧都有探针：正向 `tests/linux/probes/relay.rs`，受限现场 `tests/linux/probes/relay_restricted.rs`——后者在测试侧用只拦 `unshare(2)` 的 seccomp 过滤器造现场（同一个 syscall、同一个 `EPERM`），不需要 root、不改本机状态，所以不归 `--fence-live` 管。

@@ -26,10 +26,10 @@ on:
 permissions:
   contents: read
 
-# 手动与定时共用一组：不取消正在跑的那次，后来的排队等待。
+# 手动与定时共用一组：新派发/定时直接取消上一轮，旧提交不占 runner、新结论不排队。
 concurrency:
   group: ci-mutation-run
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   preflight:

@@ -128,3 +128,24 @@ pub fn join_rel(root: &Path, rel: &str) -> Result<PathBuf, String> {
     }
     Ok(p)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relative_path_api_rejects_aliases_and_joins_components() {
+        assert_eq!(slash(Path::new("a\\b")), "a/b");
+        for bad in ["", "/abs", "a//b", ".", "..", "a/../b", "a\\b", "a\u{7}b"] {
+            assert!(clean_rel(bad).is_err(), "应拒绝：{bad:?}");
+        }
+        assert_eq!(clean_rel("a/b"), Ok("a/b".to_string()));
+        assert!(validate_paths(&["a".to_string(), "b/c".to_string()]).is_ok());
+        assert!(validate_paths(&["a".to_string(), "../b".to_string()]).is_err());
+        let root = Path::new("root");
+        assert_eq!(join_rel(root, "a/b").unwrap(), root.join("a").join("b"));
+        assert!(join_rel(root, "../x").is_err());
+        assert!(!is_unc(Path::new("plain/relative")));
+        assert!(unc_parts(Path::new("plain/relative")).is_none());
+    }
+}
