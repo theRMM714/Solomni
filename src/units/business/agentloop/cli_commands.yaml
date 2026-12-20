@@ -1,6 +1,24 @@
 # 业务单元自己的 CLI 声明（顶层 commands 段的条目）。
 # 由单元 api::cli_commands() 交给组合根的 CommandBook；字段契约见 crates/cli/src/commands.rs。
 commands:
+  - name: multi_node
+    brief: 把一张带依赖的节点图交给多个子会话执行：每个节点一个 agent 与任务，按依赖自动解锁，全部结束后通知本会话。
+    desc: |
+      把一张带依赖的节点图交给多个子会话执行：每个节点一个 agent 与任务，按依赖自动解锁，全部结束后通知本会话。
+      这是普通工具：调用返回「已启动」后，本会话可照常做别的事；节点完成后你会收到一条通知。
+      每个节点立刻建一个单机子会话并注入 回报工具（回报入口）；不建新的会话类型，不占用本会话的模式。
+    group: flow
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      nodes:
+        type: array
+        required: true
+        desc: 节点数组，每项 {"id","agent","task","deps"}；id 在本图里唯一，agent 必须是本会话名单或登记处里的名字，deps 是依赖节点的 id 数组，依赖必须能拓扑排序（不得成环）。
+    visibility: internal
+    cli: []
   - name: plan
     brief: 交出方案与任务链：总结讨论，把它拆成一张有向无环图。
     desc: 交出方案与任务链：总结讨论，把它拆成一张有向无环图。

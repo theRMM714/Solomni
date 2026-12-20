@@ -10,6 +10,7 @@ pub mod decisions;
 pub mod flow;
 pub mod flows;
 pub mod live;
+pub mod multi;
 pub mod sequence;
 pub mod stage;
 pub mod turn;

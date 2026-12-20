@@ -12,5 +12,6 @@ pub mod flow;
 pub mod generation;
 pub mod history;
 pub mod model;
+pub mod multi;
 pub mod rebuild;
 pub mod turn;

@@ -8,6 +8,7 @@ mod dispatch;
 mod face;
 mod gate;
 mod grep;
+mod multi_node;
 mod patch;
 mod run_loop;
 mod shell;

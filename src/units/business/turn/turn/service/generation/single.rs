@@ -175,6 +175,25 @@ pub(crate) fn run_prepared<H: TurnHost>(
         move |turn| Ok(turn.put_single(&sid, session))
     })?;
     host.after_generation(sid);
+    // multi_node 的子会话：先交回多节点调度（按依赖解锁；全部完成发通知）。
+    let wake = host.core({
+        let sid = sid.to_string();
+        move |turn| Ok(turn.multi_child_done(&sid))
+    })?;
+    if wake.handled {
+        for (child, task) in wake.ready {
+            super::spawn_detached_node(host, &child, &task, None);
+        }
+        if let Some((parent, text)) = wake.notice {
+            let me = host.clone();
+            let _ = std::thread::Builder::new()
+                .name("solomni-multi-notify".to_string())
+                .spawn(move || {
+                    me.wake_after_multi_node(&parent, &text);
+                });
+        }
+        return Ok(Advance { head: seq });
+    }
     // 这是**子会话**完成：叫醒父会话推进任务链（脱离本次调用，不等它跑完）。
     if let Some(parent) = parent {
         // 代理父：叫醒它去判断下一步（不替它决定）；别的父（有流程的会话）：推进流程。

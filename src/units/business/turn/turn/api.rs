@@ -22,6 +22,7 @@ pub(crate) use crate::units::business::turn::turn::service::generation::{
 /// 目的：一次模型调用的通道参数（测试访问器与生产共用这一份判据）。
 #[cfg(test)]
 pub use crate::units::business::turn::turn::service::model::llm_opts;
+pub(crate) use crate::units::business::turn::turn::service::multi::multi_node_start;
 /// 目的：回放一段转录得到对话与压缩边界（重建会话与回档都只经这里）。
 #[allow(unused_imports)]
 pub use crate::units::business::turn::turn::service::rebuild::replay_dialogue;
@@ -227,6 +228,9 @@ pub trait TurnHost: Send + Sync + Clone + 'static {
 
     /// 目的：一次生成收尾后的宿主回调（默认无事发生）；宿主用它保存消息锚点。
     fn after_generation(&self, _sid: &str) {}
+    /// 目的：multi_node 全部完成时叫醒主会话：把通知文本作为主会话的新输入跑一轮。
+    ///   失败只记日志（通知已落盘）；这条在脱离调用方的线程里跑。
+    fn wake_after_multi_node(&self, _sid: &str, _text: &str);
 
     /// 目的：回答一张裁决卡（**宿主的命令入口**）：先把回答落定，放行类再接着推进；长流程由宿主点火。
     /// 参数：`sid` = 会话；`card` = 卡号；`option` = 选项 id；`note` = 附言。

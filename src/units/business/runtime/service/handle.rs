@@ -221,6 +221,15 @@ impl Handle {
 }
 
 impl crate::units::business::turn::turn::api::TurnHost for Handle {
+    fn wake_after_multi_node(&self, sid: &str, text: &str) {
+        let _ = <Self as crate::units::business::turn::turn::api::TurnOps>::say(
+            self,
+            sid,
+            text,
+            crate::units::business::turn::turn::api::Output::Stream,
+        );
+    }
+
     fn after_generation(&self, sid: &str) {
         let sid = sid.to_string();
         if let Err(e) = self.call({

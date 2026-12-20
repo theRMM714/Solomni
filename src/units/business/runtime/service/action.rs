@@ -246,6 +246,14 @@ impl Handle {
                 }
                 TurnOps::say(self, &s("session_id"), &s("text"), out).map(CommandResult::Advanced)
             }
+            "multi_node" => {
+                let Caller::Role { work, .. } = caller else {
+                    return Err("multi_node 只能在会话的工具调用里使用".to_string());
+                };
+                let out =
+                    crate::units::business::turn::turn::api::multi_node_start(self, work, args)?;
+                Ok(CommandResult::Done(out))
+            }
             "set_module_enabled" => {
                 let id = s("module");
                 let on = args
