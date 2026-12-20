@@ -354,6 +354,16 @@ async function waitNoLiveProc(pred, ms) {
   }
 }
 
+/** 等一个刚删除的目录从盘上消失（到点返回 false）——删会话后的销毁 / 清盘是异步收尾，不能用固定 1.5 s 抢跑。 */
+async function waitDirGone(path, ms) {
+  const until = Date.now() + (ms || 30000);
+  for (;;) {
+    if (!fs.existsSync(path)) return true;
+    if (Date.now() > until) return false;
+    await new Promise((res) => setTimeout(res, 200));
+  }
+}
+
 /** 段间共用：走完审查关卡（协作的必经一步：整理完停在待审，用户明确开工才推进）。 */
   /** 走完审查关卡：整理完停在待审，用户回一句**明确的开工**才推进（协作的必经一步）。 */
 async function approvePlan(name) {
@@ -1406,8 +1416,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
     }
     const del = await api('POST', '/api/history/' + encodeURIComponent(nameVm) + '/delete', {});
     assert(del.status === 200, '删除会话', del.text.slice(0, 200));
-    await new Promise((res) => setTimeout(res, 1500));
-    assert(!fs.existsSync(dir(nameVm)), '删除会话后目录清掉', nameVm);
+    assert(await waitDirGone(dir(nameVm), 30000), '删除会话后目录清掉', nameVm);
     const guestGone = await waitNoLiveProc((p) => p.purpose === 'guest', 60000);
     assert(
       guestGone,
@@ -1521,8 +1530,7 @@ assert(ev3.includes('单兵'), '代拟出来的 agent 真的在发言', ev3.slic
           );
           const delExt = await api('POST', '/api/history/' + encodeURIComponent(nameExt) + '/delete', {});
           assert(delExt.status === 200, '删除外部工作区的虚拟机档会话', delExt.text.slice(0, 200));
-          await new Promise((res) => setTimeout(res, 1500));
-          assert(!fs.existsSync(treeDir(wsExt, nameExt)), '删除会话后会话树目录清掉', nameExt);
+          assert(await waitDirGone(treeDir(wsExt, nameExt), 30000), '删除会话后会话树目录清掉', nameExt);
           const extGone = await waitNoLiveProc((p) => p.purpose === 'guest' || p.purpose === 'share:smb', 60000);
           assert(
             extGone,
