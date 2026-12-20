@@ -90,7 +90,7 @@ const sandbox = {
         json: async () => ({
           modules: [{ id: "research", brief: "调研", runtimes: ["python", "ruby"] }],
           providers: [], rejected: ["broken-mod"], agents: [], history: [],
-          settings: { streaming: true, show_reasoning: true, llm_timeout_secs: 300, discuss_remind_cap: 3, compact_at_percent: 70, compact_keep_percent: 15, compact_model: '' },
+          settings: { streaming: true, show_reasoning: true, llm_timeout_secs: 300, compact_at_percent: 70, compact_keep_percent: 15, compact_model: '' },
           // 会话类型表由后端给：向导只按它渲染选项，不写死类型名。
           session_types: [
             { kind: 'single', name: '单机', hint: '一个 agent 直接干活。', flows: false, roster: true, needs_task: false },

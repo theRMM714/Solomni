@@ -31,7 +31,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：（无——依赖图最底层或纯领域）
-- 谁在用我：`collab`、`runtime`、`llm`、`modules`、`prompt`、`registry`、`residents`、`session`、`tools`、`vm`、`workspace`
+- 谁在用我：`runtime`、`llm`、`modules`、`prompt`、`registry`、`residents`、`session`、`tools`、`vm`、`workspace`
 
 ## 一、围栏落点：必要与可选
 

@@ -1,12 +1,14 @@
 //! 目的：multi_node 工具的运行记录——一次工具调用 = 一组带依赖的节点 + 各自的子会话。
-//! 管：节点状态、子会话映射；不管调度规则与建会话（在 turn 的 service::multi）。
+//! 管：节点状态、子会话映射与运行记录的形状。
 //! 不管：调度规则与建会话（在 turn 的 service::multi）、IO 与流程驱动。
-//! 联动：Turn 持有一份 MultiBook；子会话生成收尾按 by_child 找回来推进。
+//! 联动：Turn 持有一份 MultiBook；子会话生成收尾按 by_child 找回来推进；父会话 meta 的 multi_nodes 存运行快照。
+
+use serde::{Deserialize, Serialize};
 
 use std::collections::BTreeMap;
 
 /// 目的：一个节点在编排运行里的状态。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MultiStatus {
     /// 目的：依赖还没全部完成。
     Pending,
@@ -14,10 +16,12 @@ pub enum MultiStatus {
     Running,
     /// 目的：子会话跑完一次，产出已记下。
     Done,
+    /// 目的：子会话失败或依赖失败，未交付；说明在 note 里。
+    Failed,
 }
 
 /// 目的：一个节点：要谁做、做什么、等谁。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MultiNode {
     pub id: String,
     pub agent: String,
@@ -31,7 +35,7 @@ pub struct MultiNode {
 }
 
 /// 目的：一次 multi_node 调用的完整运行：主会话、节点表、是否已通知。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MultiRun {
     pub parent: String,
     pub nodes: Vec<MultiNode>,

@@ -554,6 +554,7 @@ fn runtime_package_meta(
 ) -> crate::units::business::session_model::api::SessionMeta {
     use crate::units::business::sandbox::api as sb;
     crate::units::business::session_model::api::SessionMeta {
+        multi_nodes: None,
         context_docs: Vec::new(),
         usage_totals: Default::default(),
         context_freshness: false,

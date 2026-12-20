@@ -94,6 +94,8 @@ impl Handle {
                 &format!("启动续删线程起不来：{}", e),
             );
         }
+        // 重启续跑：上一进程内的 multi_node 快照在父会话 meta 里；就绪节点重新点火。
+        crate::units::business::turn::turn::api::resume_multi_nodes(&handle);
         Ok(handle)
     }
 

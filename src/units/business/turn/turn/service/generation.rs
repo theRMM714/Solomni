@@ -18,7 +18,9 @@ pub(crate) fn spawn_detached_node<H: TurnHost>(host: &H, sid: &str, objective: &
     let _ = std::thread::Builder::new()
         .name("solomni-node".to_string())
         .spawn(move || {
-            let _ = node_generation(&me, &sid, &objective);
+            if let Err(error) = node_generation(&me, &sid, &objective) {
+                super::multi::multi_node_failed(&me, &sid, &error);
+            }
         });
 }
 

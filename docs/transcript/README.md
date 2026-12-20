@@ -19,11 +19,11 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：`kernel`（`api::note` 的 `Note` / `Severity`、`api::types` 的 `Ask`）、`llm`（`TokenUsage`：`ContextUsage::from_tokens` 的入参）、`tools`（`ObservationFact` / `ShellFacts`：工具调用行的载荷）
-- 谁在用我：`agentloop`、`collab`、`conversation`、`presentation`、`proxy`、`runtime`、`session_model`、`turn`、`turn_state`、`session_ops`
+- 谁在用我：`agentloop`、`conversation`、`presentation`、`proxy`、`runtime`、`session_model`、`turn`、`turn_state`、`session_ops`
 
 ## 一、为什么是独立单元
 
-- 这些形状原先挂在会话单元的 events.rs（618 行）：不含 IO、状态与端口，却被会话、协作、回合、运行时与两个前端共同读取。留在 `usecase` 等于让「所有人都在读的线格式」挂在某一条用例下，读它就要连会话一起依赖。
+- 这些形状原先挂在会话单元的 events.rs（618 行）：不含 IO、状态与端口，却被会话、回合、运行时与两个前端共同读取。留在 `usecase` 等于让「所有人都在读的线格式」挂在某一条用例下，读它就要连会话一起依赖。
 - 拆出来以后：线格式有唯一家，任何单元与适配层都只经 `units::business::transcript::api` 取；会话只负责**产生**这些值，不再替所有人保管形状。
 - **为什么是 `mechanism` 而不是 `pure`**：行里嵌着别的单元的值——`ContextUsage::from_tokens` 收 `llm::api::TokenUsage`，`ToolCallView` 持有 `tools::api::ObservationFact` 与 `tools::api::ShellFacts`（后者又牵 `workspace` 的 `ReadFact`）。这些载荷没下沉 `pure` 之前，把它放进 `src/units/pure/` 会让 `pure` 反向依赖 `mechanism`（闭包 B 判红）。载荷下沉是 P4（registry-model / llm 协议）与工具事实归位的活，做完之后本单元可以搬进 `src/units/pure/`、种类改 `pure`。
 - 与会话的边界：形状与构造在这里；「什么时候产生哪条事件」「怎么回放成状态」「怎么排队等待」在会话单元。改形状要同时看两边的联动（见下）。
@@ -37,8 +37,8 @@
 - 落盘不在本单元：线格式与本体的互转是 `of_events` / `to_events`，文件由会话单元的 `FsHistory` 读写；本单元不碰 IO。
 ## 改动本单元时必须同步
 
-- 改行 / 事件形状（`LineView` 字段、`SessionEvent` 变体、`kind` 词）或 `Content` 的读时变换 → 会话的派生与回放（`src/units/business/agentloop/domain/session.rs`、`src/units/business/turn_state/domain/decisions.rs`、`src/units/business/agentloop/engine/`）、`collab` 的状态派生、`runtime` 的视图、`cli` / `web` 的渲染、`src/tests/session/`，以及 [session-model.md](../session/session-model.md)。
-- 改裁决卡形状或选项 id 的语义 → 会话的裁决队列、各机制的关卡词汇（协作在 `src/units/business/collab/domain/`）与 [session-model.md](../session/session-model.md) 的「请用户裁决」。
+- 改行 / 事件形状（`LineView` 字段、`SessionEvent` 变体、`kind` 词）或 `Content` 的读时变换 → 会话的派生与回放（`src/units/business/agentloop/domain/session.rs`、`src/units/business/turn_state/domain/decisions.rs`、`src/units/business/agentloop/engine/`）、`runtime` 的视图、`cli` / `web` 的渲染、`src/tests/session/`，以及 [session-model.md](../session/session-model.md)。
+- 改裁决卡形状或选项 id 的语义 → 会话的裁决队列、各发起方的关卡词汇与 [session-model.md](../session/session-model.md) 的「请用户裁决」。
 - 改上下文用量字段 → 状态栏与压缩判定（`service/engine/compact`、`presentation` 的状态栏）。
 
 ## 本目录

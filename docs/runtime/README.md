@@ -7,9 +7,9 @@
 ## 管什么 / 不管什么
 
 - 管：会话中心——命令队列与派发闸；会话在世表、运行态与创建占位在 `turn_state` 里，只经它的 `api` 读写。
-- 管：**回合推进的宿主侧**——生成 / 协作泵 / 压缩的线程由队列手柄点火（线程名 `solomni-*` 不变）；推进规则、事件台与逐轮落盘在 `turn`（见 [../turn/README.md](../turn/README.md)）。
+- 管：**回合推进的宿主侧**——生成 / 节点 / 压缩 / 代理的线程由队列手柄点火（线程名 `solomni-*` 不变）；推进规则、事件台与逐轮落盘在 `turn`（见 [../turn/README.md](../turn/README.md)）。
 - 管：**代理工具的宿主与时序**（`src/units/business/runtime/service/bridge.rs`）：队列桥 `ProxyBridge` 实现 `proxy` 的 `ProxyHost`（清单 / 建会话 / 转达 / 观察 / 控制 / 消息都回到核心线程），以及代理工具面在代理会话里的挂载（`src/units/business/runtime/service/bridge.rs` 的 `inject_proxy_handler`）；工具面、授权判据与幂等账在 `proxy`（见 [../proxy/README.md](../proxy/README.md)），代理会话的装配在 `turn` 的 `build_proxy`，「建一个代理工作」的用例在 `session_ops`。
-- 管：**长步骤的边界**（见「一、长步骤的边界」）：生成、协作泵、压缩、起 / 停 guest 都不在队列里跑，队列只占「取 / 交」两步；建会话 / 启用历史会话 / 改配 / 删会话的 guest 启停在调用方线程上（起停对象在 `src/units/business/session_ops/service/guest_job.rs`）。
+- 管：**长步骤的边界**（见「一、长步骤的边界」）：生成、节点、压缩、起 / 停 guest 都不在队列里跑，队列只占「取 / 交」两步；建会话 / 启用历史会话 / 改配 / 删会话的 guest 启停在调用方线程上（起停对象在 `src/units/business/session_ops/service/guest_job.rs`）。
 - 管：命令分发（`src/units/business/runtime/service/action.rs`）：参数校验 → 只服务人的命令面（`CommandBook`）→ 执行 → 审计。
 - 管：**历史生命周期的时机**——历史列表 / 只读打开与删除的调用点在这里（用例与顺序在 `lifecycle`，见 [../lifecycle/README.md](../lifecycle/README.md)）。
 - 管：**同名薄转发**——工作用例（建工作两段、改配、视图、运行报告、建议、激活）的实现在 `session_ops`，这里保留同名方法让队列与呈现层的调用点不变。
@@ -26,13 +26,13 @@
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
-- 经 `::api` 用到：`agentloop`、`catalog`、`collab`、`conversation`、`exec_model`、`kernel`、`lifecycle`、`llm`、`maintenance`、`permission`、`prompt`、`provision`、`proxy`、`registry_model`、`residents`、`sandbox`、`session_model`、`tools`、`transcript`、`turn`、`turn_state`、`versions`、`vm`、`session_ops`、`workspace`
+- 经 `::api` 用到：`agentloop`、`catalog`、`conversation`、`exec_model`、`kernel`、`lifecycle`、`llm`、`maintenance`、`permission`、`prompt`、`provision`、`proxy`、`registry_model`、`residents`、`sandbox`、`session_model`、`tools`、`transcript`、`turn`、`turn_state`、`versions`、`vm`、`session_ops`、`workspace`
 - 谁在用我：`presentation`、`src/main.rs`（组合根直接取 `Handle`）
 
 ## 一、长步骤的边界
 
 - 核心线程**只做毫秒级的状态变换**；凡是等外部世界的步骤都要 own-and-return（取走对象 → 在工作线程或调用方线程上跑 → 结果作为事件回来）。
-- 生成 / 协作泵 / 压缩 / 节点：`turn` 的生成入口自己的线程（`solomni-gen` / `solomni-collab` / `solomni-compact` / `solomni-node` …），由队列手柄点火（`src/units/business/runtime/service/handle.rs`）。
+- 生成 / 节点 / 压缩 / 代理：`turn` 的生成入口自己的线程（`solomni-gen` / `solomni-compact` / `solomni-node` / `solomni-proxy` …），由队列手柄点火（`src/units/business/runtime/service/handle.rs`）。
 - 起 / 停 guest：分两段——`prepare_*`（核心：校验、占名、出计划、建工作区）与 `commit_*`（核心：落盘、装配会话、开场事实），中间那段（`src/units/business/session_ops/service/guest_job.rs` 的 `GuestBoot` / `GuestStop`）在调用方线程上跑；起一台虚拟机会话时核心照常应答，别的会话、状态查询、配置读取都不排队，失败则在提交前撤销（占名与空工作区目录都不留）。
 - 启用历史会话：`activate_session` 同样两段——核心读元信息 / 判已归档 / 准备 guest，调用方线程起 guest，核心提交（重建会话、解冻整棵子树）；启用本身不跑模型，失败不留「已解冻 / 已装进内存」的半成品（`src/units/business/runtime/service/activation.rs`）。
 - 删除会话：`delete_plan`（调用方线程：读元信息、收子树、列待删目录）→ `delete_detach`（核心线程：复核运行态、移出内存、忘掉裁决队）→ `retire_plan` 墓碑（顶层会话目录改名进 `data/session/.trash`，旁边记续删账；列表与按名读取立刻看不见它）→ `spawn_delete` 在后台线程跑收尾：先停 guest，再删墓碑条目（Windows 上 guest 可能还占着目录里的文件），再撤树与后台撤围栏授权；HTTP 立即回执。启动时 `sweep_retired` 按续删账补停 guest、撤树、撤围栏。核心线程不做读盘与目录删除。

@@ -41,13 +41,12 @@
 | 能力的载体（一个文件夹 = 提示词 + 工具 + 工作区） | **模块**（方向性叙述里可以说"应用 / app"） | 插件、技能、skill |
 | 代码里按边界切分的一块：`units.yaml` 一行一个（业务单元即 `src/units/<桶>/<单元>/`，桶是角色：`pure` / `resource` 盘主 / `business` 其余），种类是 `pure` / `mechanism` / `usecase`；`kernel` 是 crate 不是单元；根（入口层）与呈现层是适配器，不入表 | **单元**（unit） | 模块、组件 |
 | 业务边界（`src/units/<单元>/<子业务>/`；独立业务的判据见 `docs/architecture/boundaries.md`） | **子业务**（能力 / capability） | 业务模块、模块 |
-| 一次任务里"用谁、怎么组合、谁拍板" | **形态**（single / collab / proxy） | 模式、架构、拓扑 |
+| 一次任务里"用谁、怎么组合、谁拍板" | **会话类型**（single / proxy） | 模式、架构、拓扑 |
 | 一个会话类型的组成（id 与显示名、流程序列、是否整块交给核心、没有流程时坐哪个静止段） | **会话类型**（`Profiles`；数据在 `systools/profiles.yaml`；落盘是 `SessionSpec`） | 会话模板、流程模板 |
-| 一段流程里的身份位：哪些参与者出演、各要几员、交哪些机制动作；写了实现名 `builder` 的能当流程串进会话（至少一个参与者位），其余是静止段（恰好一个） | **流程段**（`Loop`；声明在 `systools/loops.yaml` 的 `loops`，类型在 `src/units/business/session_model/domain/mechanism.rs`） | 阶段、机制、角色组 |
-| 流程段里的一个参与者位：参与者 + 人数 + 它在这一段交的机制动作 | **参与者位**（`Cast`） | 席位、席位声明、角色位 |
+| 一个静止段里的身份位：哪些参与者出演、各要几员、交哪些机制动作、抑制哪几组能力 | **段**（`Loop`；声明在 `systools/loops.yaml` 的 `loops`，类型在 `src/units/business/session_model/domain/mechanism.rs`） | 阶段、机制、角色组 |
+| 段里的一个参与者位：参与者 + 人数 + 它在这一段交的机制动作 | **参与者位**（`Cast`） | 席位、席位声明、角色位 |
 | 段里出演的身份 id：只是 `roles` 白名单里的一个名字，没有提示词、没有核心 / 成员之分 | **参与者**（`systools/loops.yaml` 的 `roles`） | 角色、席位、seat |
 | 运行期一个 agent 实例占的位置：它这一回合的参与者位、工具面、工作面与执行句柄；是运行层的坐标，不是声明层的槽（那是**参与者位**），也不是身份（那是**参与者**） | **席**（seat；`SeatFace` / `SeatPlan` / `SeatFacts` / `seat_benches`） | 席位、席位声明、成员位 |
-| 由需求方（`collab` / `slate`）自带提示词段与工具、直接发一次请求完成的整理 / 验收 / 名单 / 判定 | **核心操作**（`agentloop::core_op`；不占参与者位） | 核心角色、核心席位 |
 | 驱动与具体流程之间的插件契约（推一步 / 让出一步 / 交回 / 处置自己发的关卡） | **流程**（`Flow`；写了 `builder` 的段即流程，实现名与段 id 由段表对上） | 流程引擎、编排器 |
 | 一次运行与它的落盘单元 | **会话**（session） | 对话、聊天 |
 | 挂在父会话 `children/` 下的会话 | **子会话**（强调"它是一场完整工作"时可写**子工作**） | 子 agent、子任务 |
@@ -56,9 +55,9 @@
 | 那个唯一的程序 | **核心** | 内核、核心进程（`kernel` 是地基库单元，不是核心） |
 | 机器可读的事件流水 | **转录**（transcript） | 日志、聊天记录 |
 | 由核心实现 / 由模块声明的工具 | **系统工具 / 模块工具** | 外部工具（= 模块工具） |
-| 这一回合模型能看到并调用的工具 id 集合（由唯一命令目录按 `open_commands` 投影） | **工具面**（`assemble` / `open_ids`；装配在 `src/units/business/agentloop/domain/assemble.rs`） | 工具白名单、工具清单 |
+| 一次模型调用时模型能看到并调用的工具 id 集合（会话创建时固定：模式工具组 ∪ 工作台策略工具 ∪ agent 模块工具 ∪ 注入协议工具） | **工具面**（`assemble` / `face_ids`；装配在 `src/units/business/agentloop/domain/assemble.rs`） | 工具白名单、工具清单 |
 | 某一席这一回合的面（声明面与放行面同源；提示词清单、原生声明与执行校验共用这一份） | **席的面**（`SeatFace.allowed` / `SeatFace.declared`） | 可用工具、发给它的工具、参与者位的面 |
-| 面对这一次调用回答"准不准"的那个端口（与"在不在场"分开；三档：放行 / 先问用户 / 拒绝，默认按流程段的 `deny` 与 `ask` 判） | **授权端口**（`Policy`；`src/units/business/agentloop/domain/policy.rs`） | 权限系统、权限校验、白名单 |
+| 面对这一次调用回答"准不准"的那个端口（与"在不在场"分开；三档：放行 / 先问用户 / 拒绝，默认按段的 `deny` 与 `ask` 判） | **授权端口**（`Policy`；`src/units/business/agentloop/domain/policy.rs`） | 权限系统、权限校验、白名单 |
 | 系统工具里由 `tools` 单元直接实现、不经模块或核心动作的那组 | **内置工具**（`read` / `write` / `edit` / `patch` / `delete` / `list` / `grep` / `submit_report`）；其中操作文件的几个也叫**内置文件工具** | — |
 | 系统工具里执行外部命令、经 kernel 进程机制（守门进程 / guest）跑的那组 | **执行类系统工具**（当前 `shell`） | 终端、shell 工具 |
 | 模块声明的常驻外部服务（MCP / harness 等） | **常驻服务**（单元 `residents`） | 外部服务、后台进程、daemon |

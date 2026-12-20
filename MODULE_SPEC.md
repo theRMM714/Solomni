@@ -50,8 +50,8 @@ modules/<模块 id>/
 - `brief` 只说"能干什么"，不承诺具体能力。
 - `system` 写工具用法；有 `tools` / `services` 的模块只写怎么用（参数、路径、输入输出、错误、前置条件），能力摘要写在 `brief`，不写"你负责 / 你是 / 你的职责 / 管辖边界"这类职责与人格描述。
 - 纯提示词模块没有工具可描述，`system` 写它要求模型遵守的行为约束，同样避免把 agent 人格化。
-- 不要在 `system` 里复述讨论协议——协议由核心按身份注入（见「二、模块工具」），写了多余，协议改了还会漂。
-- `system` 与 `params.*.desc` 里**不写工具名**（`work_push`、`submit_report`，以及本模块自己的服务操作名如 `toolbox.now`）：工具名只允许出现在由「本回合可调面」派生的段里（工具块、补丁指南、模块工具参数）。写死名字会漏到拿不到它的那一席（讨论席没有写面、共享工作树会话不发工作台工具、缺运行包的模块不进面），提示词与实际可调面就对不上；要说做法就写"用本回合工具里的工作台工具"这类不点名的指代。随包模块已按此改写，改模块时照这几个样本对齐：`modules/harvest/module.yaml`、`modules/indexer/module.yaml`、`modules/render/module.yaml`、`modules/mcp-toolbox/module.yaml`、`modules/web_search/module.yaml`。
+- 不要在 `system` 里复述身份或工具面规则——它们由核心按会话固定事实注入，写了多余，也会随规则改动而漂。
+- `system` 与 `params.*.desc` 里**不写工具名**（`work_push`、`submit_report`，以及本模块自己的服务操作名如 `toolbox.now`）：工具名只允许出现在由「本回合可调面」派生的段里（工具块、补丁指南、模块工具参数）。写死名字会漏到拿不到它的那一席（不同会话模式的固定工具组不同、共享工作树会话不发工作台工具、缺运行包的模块不进面），提示词与实际可调面就对不上；要说做法就写"用本回合工具里的工作台工具"这类不点名的指代。随包模块已按此改写，改模块时照这几个样本对齐：`modules/harvest/module.yaml`、`modules/indexer/module.yaml`、`modules/render/module.yaml`、`modules/mcp-toolbox/module.yaml`、`modules/web_search/module.yaml`。
 - `runtimes` 只声明能力名（`python` / `node` / `bash` / `cc`……），格式不合法或重复 = 拒收并说明原因；两档的就绪判据见 `docs/vm/README.md`。
 - 声明不构成保证：命令仍是模块作者的自由文本，能力没装载、命令跑不起来都如实报错，不静默兜底；唯一的例外是相对路径入口——它是模块内产物，建会话前会先查它到底在不在。
 - `userdata/` 是模块私有的跨任务状态区（缓存 / 记忆 / 配置）：**落点在数据根的 `data/modules/<id>/userdata`，不在模块目录里**；数据不出工作区；载入模块时确保它存在（产品唯一的自动写盘，幂等）；建不了不阻断加载、如实标注——这一席就拿不到私有可写落点。
@@ -80,7 +80,7 @@ modules/<模块 id>/
 - 参数：声明了 `params` 就按它校验；不符时不启动进程，回执说清哪个参数不合，并把该工具的签名原样发回。
 - 参数声明可选 `positional`（序号，1 起）、`rest`（吃光剩余位置词，只能有一个且不写序号）、`values`（枚举）。不写 `positional` 的参数只能用 `--名字 值` 给；`rest` 不写时多出来的位置词直接报错。声明是唯一事实：shell、TUI、Web 表单与模型看到的是同一份，用法串、补全与校验都由它派生（契约见 [工具与命令面](docs/tools/tools-and-roles.md)）。
 - 回注：stdout/stderr（截断后）作为 `[工具结果]` 消息发回 agent，继续生成直到最终答复；单轮里的工具调用没有次数上限。
-- 阶段：执行阶段与单 agent 会话里都能用；讨论阶段只发只读核实工具（`read` / `list` / `grep`），不给模块工具。
+- 工具面：每次调用都用会话创建时固定的工具组（模式工具组 ∪ 工作台策略工具组 ∪ 模块工具 ∪ 注入协议工具）；工具面不随回合或角色变，不存在只在一轮里才发的工具。
 - 独立入口：声明的 `tools`（与 `services`）就是模块不经 agent 可直接跑的入口——CLI 的 `solomni tool <模块 id>.<工具名> [参数]`（`solomni <模块 id>` 看模块手册、`--schema` 看参数）、`resident …` 与 Web 的模块面板走同一份动作目录；工具同时是动作表里的一条动作（id = `module.<模块 id>.<工具名>`）。
 - 产品外直跑：`solomni module-run [--module <目录>] list` 看工具、`solomni module-run [--module <目录>] <工具> --help` 看由 `params` 派生的用法、`solomni module-run [--module <目录>] <工具> [参数…]` 把参数 JSON 经 stdin 交给工具的 `command`。省略 `--module` 时从当前目录向上找最近的 `module.yaml`。这条入口只读清单，不取产品根、不读设置、信任或秘密 vault，也不起服务或 LLM；工具以当前用户权限在模块根里运行（无围栏），stdout/stderr 与退出码原样透传。参数声明与 stdin JSON 契约仍与产品内调用同一套。
 - 直接调用仍按本模块 `params` 校验；可选 `workspace` 给一份工作目录（缺省 = 模块自己的私有区 `data/modules/<id>/userdata`），围栏与 agent 会话同一口径。
@@ -106,7 +106,9 @@ modules/<模块 id>/
 | `command` | 字符串 | 是 | - | 启动命令；工作目录 = 模块根目录 |
 | `desc` | 字符串 | 否 | 空 | 给模型 / 用户看的一句话 |
 | `enabled` | 布尔 | 否 | `false` | 没经用户同意不起外部常驻进程 |
-- `adapter` 与 `command` 必写（空 = 拒收）。
+| `operations` | 映射 | 否 | 空 | 服务操作的静态声明：操作名 → `{ desc, parameters? }`；`desc` 必写，`parameters` 是该操作的 JSON Schema，原样给模型 |
+- `adapter` 与 `command` 必写（空 = 拒收）。`operations` 的每个操作带 `desc`；空操作名 / 空说明 = 拒收。
+- **操作静态进面**：`operations` 里声明的操作不论服务当前是停用 / 未启动 / 启动失败都会进入工具面；工具面只回答「有没有这个工具」，调用时服务没就绪由回执如实拒绝。服务 Ready 后，工具面以适配器发现的实际操作为准。
 - 服务进程以宿主权限运行（`full-trust`，不经会话围栏），清单必须用 `permissions.run: full` 如实声明：声明了 `services` 却没写 = 扫描期拒收（见「五、权限」；样本见 `modules/mcp-toolbox/module.yaml`）。
 - 安装第三方模块时把这一点展示给用户，不暗示它被沙箱隔离。
 - 核心只校验语法，不解释适配器名与 `options`；注册表匹配在常驻服务能力。
@@ -264,7 +266,7 @@ config:
 - 调用表外工具 → 拒绝并把可用清单发回。
 - 参数与 `params` 不符 → 不启动进程，回执说清哪个参数不合，并附该工具的签名。
 - 省略 `module` 且该 agent 不止一个模块 → 报错并列出可用的 `模块.工具`。
-- 选定执行档位里缺能力 → 该模块的工具不执行并如实说明缺哪个能力（讨论与其它模块照常）。
+- 选定执行档位里缺能力 → 该模块的工具不执行并如实说明缺哪个能力（其它模块照常）。
 - 核心只校验，不纠正：非法清单拒收并说明原因。
 - 随包模块（安装包自带）直接可用；用户放进 `modules/` 的第三方模块默认不可用，只出现在待信任清单，不进入 agent 工具面、建会话与常驻服务。
 - 信任绑定 `id` 与 `version`；模块版本变化后回到待信任，需要重新确认。

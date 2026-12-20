@@ -16,9 +16,9 @@
 | `src/units/business/session_model/detail/yaml_decls.rs` | 会话形状声明的装配输入：经 `Assets` 读 `systools/loops.yaml` 与 `systools/profiles.yaml`，解码成 `SessionDecls` 并做跨表校验（缺文件 / 语法坏 / 规则不过都如实报），装载后交组合根 |
 | `src/units/business/session_model/domain/history.rs` | 会话元信息 `SessionMeta`、运行态 `RunState`、累计用量 `UsageTotals`、工作台声明 `WorkspaceDecl`、代理授权 `Delegation` 与历史视图 `HistoryView` |
 | `src/units/business/session_model/domain/profile.rs` | 会话类型表 `Profiles` / `Profile` / `SessionSpec` 的形状与装配期校验（段相关判据要段表，读 `loops` 入参）、内置类型 id |
-| `src/units/business/session_model/domain/decls.rs` | 会话形状声明的聚合 `SessionDecls`（段表 `Loops` + 类型表 `Profiles`）：跨表规则（流程段必须是声明过的流程、产物交接）只在这里校验，`spec_of` / `min_agents` / `known` 也以聚合为入口 |
+| `src/units/business/session_model/domain/decls.rs` | 会话形状声明的聚合 `SessionDecls`（段表 `Loops` + 类型表 `Profiles`）：跨表规则（段必须是声明过的数据、loop 必须存在）只在这里校验，`spec_of` / `min_agents` / `known` 也以聚合为入口 |
 | `src/units/business/session_model/domain/tools.rs` | 工具能力组常量：`FS_READ` / `FS_WRITE` / `EXEC` / `SHARED_WRITE`（策略与工作台共用同一份字符串口径） |
-| `src/units/business/session_model/domain/mechanism.rs` | 流程段与参与者**声明**（唯一来源是 `systools/loops.yaml`）：`Cast` / `Loop`（含实现名 `builder`、抑制能力组 `deny`、要点头的动作 `ask`、接什么产物 `accepts`、交什么产物 `produces`）、`Loops` 表（参与者白名单 `Vec<String>` + 按 id 取段 / 参与者 / 参与者位 / 流程清单 / 首个参与者位 / 最少人数），以及装配期校验 `builder_problems`（点名的实现名有没有人注册） |
+| `src/units/business/session_model/domain/mechanism.rs` | 段与参与者**声明**（唯一来源是 `systools/loops.yaml`）：`Cast` / `Loop`（抑制能力组 `deny`、要点头的动作 `ask`）、`Loops` 表（参与者白名单 `Vec<String>` + 按 id 取段 / 参与者 / 参与者位 / 首个参与者位 / 最少人数），以及装配期校验 `validate` |
 | `src/units/business/session_model/domain/workspace.rs` | 工作区声明 `WorkspaceDecl`（工作区 id + 不透明参数，id 必填）：会话只说在哪个工作区与参数，`params` 原样搬值、不解释字段；是否独立工作树是会话自己的 `SessionMeta.worktree`，不在这里 |
 | `src/units/business/session_model/domain/access.rs` | 权限链派生 `permissions`：缺省档位 → 根 ceiling → 每层 narrowing，子会话只能更窄；不整包收设置，只收 `PermissionDefaults` |
 | `src/units/business/session_model/domain/persist.rs` | 留档策略：哪种会话留档、哪些事件算定稿（`PersistPolicy`）、系统会话识别与拟名单会话号 |

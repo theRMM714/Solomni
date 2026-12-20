@@ -20,11 +20,11 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：`kernel`（`api::name` 的目录名文法），其余只用标准库与 `serde`
-- 谁在用我：`agentloop`、`catalog`、`collab`、`conversation`、`llm`、`maintenance`、`presentation`、`proxy`、`runtime`、`sandbox`、`session_model`、`tools`、`turn`、`turn_state`、`vm`、`session_ops`
+- 谁在用我：`agentloop`、`catalog`、`conversation`、`llm`、`maintenance`、`presentation`、`proxy`、`runtime`、`sandbox`、`session_model`、`tools`、`turn`、`turn_state`、`vm`、`session_ops`
 
 ## 一、为什么是独立单元
 
-- `AgentMeta` 是全仓引用面最大的共享形状之一（44 个文件），会话、协作、回合、运行时与两个前端都读它；它原先长在 `catalog`（`mechanism`）的 registry 子业务里，等于「为取值而依赖整个登记处」。
+- `AgentMeta` 是全仓引用面最大的共享形状之一（44 个文件），会话、回合、运行时与两个前端都读它；它原先长在 `catalog`（`mechanism`）的 registry 子业务里，等于「为取值而依赖整个登记处」。
 - 拆出来以后：agent 的形状与名字规则有唯一家，任何单元与适配层都只经 `units::pure::registry_model::api` 取；登记处只负责读写与用例，不再替所有人保管形状（R15）。
 - 为什么是 `pure` 而不是留在 `mechanism`：这些值不碰 IO、不持端口、可穷举测试（名字校验与保留名是纯函数）；按纯单元判据它们就该在没有 IO 的种类。
 - 供应商与模型的值形态已随 P4b 迁入本单元（`src/units/pure/registry_model/domain/models.rs`），`ToolMode` 一并归 `pure`（它描述「这个模型怎么调」，是登记处的事实，不是 llm 协议的私有词汇）；仍留在 `catalog` 的是**设置状态与通道解析**：`Settings::resolve` 要构造 `llm` 的 `Channel`；沙箱设置只剩 `sandbox.machine.windows.write_acl` 一项机器授权，执行环境与权限默认值都已上移到会话。
@@ -34,7 +34,6 @@
 - 改 `AgentMeta` 字段（R15 的会话名单形状）→ `docs/session/session-model.md`、会话 `meta` 读写、`src/tests/session/`。
 - 改 `Agent` / `AgentDraft` 字段或名字规则 → `REGISTRY_SPEC.md`（字段与拒收规则的唯一权威）、`src/tests/registry.rs`、`docs/registry/README.md`。
 - 改 `ModelEntry` / `ThinkingSpec` / `ToolMode` 字段或视图形状 → `REGISTRY_SPEC.md`、`src/tests/registry.rs`、`docs/registry/README.md` 与 `src/presentation/web/assets/app/`（设置页表单）。
-- 改 `RosterPick` 的变体 → 拟名单的提示词与解析（`src/units/business/conversation/slate/`）。
 
 ## 本目录
 

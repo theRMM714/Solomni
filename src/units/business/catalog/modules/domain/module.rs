@@ -70,6 +70,22 @@ pub struct ServiceDecl {
     /// 目的：只给该适配器读的私有配置（核心不解释、不校验；键值都是字符串）。
     #[serde(default)]
     pub options: BTreeMap<String, String>,
+    /// 目的：服务的静态操作声明（服务名下的操作名 → 说明 / 参数）：未就绪也进工具面。
+    /// 约束：就绪后以适配器发现的真实操作为准；声明与实装的差异由实际回执说明。
+    #[serde(default)]
+    pub operations: BTreeMap<String, OperationDecl>,
+}
+
+/// 目的：一个常驻服务预先声明的操作（名字即所在映射的键）：说明与可选参数契约。
+/// 约束：未启动的服务也用它进工具面——工具面只表示有这样一个工具，调用是否成功由回执说明。
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct OperationDecl {
+    /// 目的：给模型看的一句操作说明。
+    #[serde(default)]
+    pub desc: String,
+    /// 目的：参数契约（JSON Schema 原样）；省略 = 不声明参数形状。
+    #[serde(default)]
+    pub parameters: Option<serde_json::Value>,
 }
 
 /// 目的：一个模块工具：模块作者声明「怎么启动它」以及「它吃什么参数」。
@@ -274,6 +290,17 @@ pub fn check_services(m: &ModuleManifest) -> Result<(), String> {
         }
         if decl.command.trim().is_empty() {
             return Err(format!("services 里的 {} 没写 command（启动命令）", name));
+        }
+        for (op, decl) in &decl.operations {
+            if op.trim().is_empty() {
+                return Err(format!("服务 {} 的 operations 里有空操作名", name));
+            }
+            if decl.desc.trim().is_empty() {
+                return Err(format!(
+                    "服务 {} 的操作 {} 没写 desc（给模型看的说明）",
+                    name, op
+                ));
+            }
         }
     }
     Ok(())

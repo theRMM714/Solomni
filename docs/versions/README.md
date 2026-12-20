@@ -10,7 +10,7 @@
   - 主 work：实例目录 = 工作区 `.work`，本分支根目录 = 共享区（产品内 `work/` 或外部根）；`work_import_root` / `work_sync` / `work_auto_commit` / `work_commit_user_file` 都落在主 work。
   - 会话 work：实例目录 = `.works/<树>/<agent>/.work`，本分支根目录 = 该 agent 私有沙箱；上游 = 工作区主 work。首次使用时自动拉取上游当前头。`work_add` / `work_commit` / `work_push` / `work_pull` / `work_status` / `work_diff` / `work_restore` 都落在会话 work。
   - 消息锚点与 fork：锚点用 crate 的 `snapshot` 把会话工作树拍成不移动 head 的提交，索引落工作区 `.anchors/<session>.json`；fork 用 `fork_from` 从锚点提交派生新树的新 work。
-- 管：**版本工具**的处理器与回执：`work_add` / `work_commit` / `work_push` / `work_ignore` / `work_pull` / `work_sync` / `work_restore` 与只读组 `work_status` / `work_log` / `work_show` / `work_diff`。工具名与回执文本由 `src/units/business/versions/domain/work_tools.rs` 渲染；是否可见由 `open_commands` 决定，不硬编码工具面。
+- 管：**版本工具**的处理器与回执：`work_add` / `work_commit` / `work_push` / `work_ignore` / `work_pull` / `work_sync` / `work_restore` 与只读组 `work_status` / `work_log` / `work_show` / `work_diff`。工具名与回执文本由 `src/units/business/versions/domain/work_tools.rs` 渲染；是否进面由会话模式工具组与工作台策略的 `tools()` 决定，不硬编码工具面。
 - 管：**工作台策略**：`versioned`（独立工作树：共享区只读、围栏需求必填，给版本工具挂执行者）与 `plain`（共享工作树：共享区可写，回合边界用 `SharedDriver` 自动提交主 work）。
 - 管：**锚点索引与历史聚合**：产品侧按工作区保存会话锚点；`work_log` / `work_show` 跨主 work 与会话 work 找到提交（同号提交去重）。
 - 不管：**版本控制语义与存储**——配置、对象库、提交、三方合并、冲突暂停与续做、上游同步都在 [`crates/work`](../../crates/work/README.md)；本单元不再嵌自己的版本库。

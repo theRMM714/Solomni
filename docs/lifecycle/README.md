@@ -21,7 +21,7 @@
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
-- 经 `::api` 用到：`agentloop`、`collab`、`kernel`、`residents`、`session_model`、`tools`、`turn_state`、`vm`、`workspace`
+- 经 `::api` 用到：`agentloop`、`kernel`、`residents`、`session_model`、`tools`、`turn_state`、`vm`、`workspace`
 - 谁在用我：`runtime`
 - **不引用 `runtime`**：两者同为 `usecase`，`runtime` 已向下指向 `lifecycle`，反向引用会成环（`units.yaml`）。
 

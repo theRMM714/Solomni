@@ -21,7 +21,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：`kernel`
-- 谁在用我：`agentloop`、`catalog`、`collab`、`conversation`、`presentation`、`runtime`、`tools`、`transcript`、`turn`、`turn_state`、`session_ops`
+- 谁在用我：`agentloop`、`catalog`、`conversation`、`presentation`、`runtime`、`tools`、`transcript`、`turn`、`turn_state`、`session_ops`
 
 ## 一、token 用量与流式回退
 

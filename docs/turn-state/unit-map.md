@@ -13,5 +13,5 @@
 | `src/units/business/turn_state/domain/ask.rs` | 裁决通道的回合侧实现：`AskUser`（推一条问题并阻塞等一个选项 id；空选项集回 `NoOptions` + `Notice`、不自停会话；没人答回 `NoAnswer` + `Notice`；停止 / 关闭按「拒绝」解开）与 `AskDesk` 的实现 `DeskFace`（`later` / `pending` / `head` / `drop_head` 四个窄方法转发给裁决队） |
 | `src/units/business/turn_state/domain/decisions.rs` | 裁决队：队里存 `kernel::Ask`（`Entry { id, ask, slot }`），两个入口——`later` 不阻塞、可重建（沿用原卡号）与 `wait` 阻塞、线程绑定（不重建）；先来后到、队首可见可答、回答校验（卡号是队首 + 选项属于该卡）、整队作废（停止 = 拒绝）把等待方解开；对外出 `Gates` 与出队票 `GateTicket { option, note, ask }` |
 | `src/units/business/turn_state/domain/live.rs` | 在世表与运行态：`Session` 两种形态（单 agent / 一个流程槽）、`TurnState`（运行态、创建占位、裁决通道表、shell 活进程槽） |
-| `src/units/business/turn_state/domain/multi.rs` | multi_node 工具的运行状态：`MultiBook`（运行号 → `MultiRun`、子会话 → 节点反查）、`MultiNode` / `MultiStatus` |
+| `src/units/business/turn_state/domain/multi.rs` | multi_node 工具的运行状态：可序列化的 `MultiBook` / `MultiRun` / `MultiNode` / `MultiStatus`（Pending / Running / Done / Failed），子会话反查；父会话 meta 存快照 |
 | `src/units/business/turn_state/domain/turn.rs` | 会话本体 `Turn`：持状态与端口，转发全部状态访问器，交出 `session_ports`，给 `running_refusal` 的唯一实现 |

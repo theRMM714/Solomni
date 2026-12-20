@@ -22,7 +22,6 @@ function buildGeneratePage(c, f) {
   c.body.appendChild(field('思考等级', f.thinkLevels.node, settingsCopy.thinkingLevels));
   c.body.appendChild(ui.sectionTitle('上下文与压缩'));
   c.body.appendChild(f.to.wrap);
-  c.body.appendChild(f.remind.wrap);
   c.body.appendChild(f.pct.wrap);
   c.body.appendChild(f.keep.wrap);
   c.body.appendChild(field('压缩用模型', f.compactModel, settingsCopy.compactModel));

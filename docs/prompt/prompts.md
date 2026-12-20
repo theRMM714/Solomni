@@ -17,19 +17,19 @@
 | `shared/tools.yaml` | `envs[]` / `env_shared[]`（每条自带判定与文本） | **工作环境按事实分发**：每条用 `when` 闭集判定（键间全部命中、同键多值任一命中）——`sandbox`（host / vm）、`os`（linux / windows / macos）、`shared`（direct / versioned）、`channel`（native / envelope）、`has_tool`（这一回合的面里全部有它）、`modules`（none / some）。`envs` 是平台块（装载时校验本机三平台 + 三种 guest os 全覆盖），`env_shared` 是共享区模式片段（同一平台下会变的事实单列，直写档不会被说成只读）。文本变量：work_name / agent / work_root / sandbox_root / module_roots / path_rules——虚拟机档给的是 **guest 内路径**；路径规矩只有一处（`texts.yaml` 的 `path_rules`，`env_block` 用它渲染后插进每个环境块） |
 | | `patch_guide` / `patch_transport_native` / `patch_transport_envelope` | 自由格式补丁的**语法**（每块以 `*** End File` 收尾、SEARCH 要整行一致、一次可多块、整体原子）与**两种互斥的传输说明**：原生写进 `body` 参数，信封通道把补丁正文跟在信封之后；注入时只取与本回合通道一致的那一段 |
 | | `tool_calling_envelope` / `tool_calling_native` / `tool_calling_shell_only` | 工具调用约定**三套，互斥**：标准原生、shell-only、手写信封；由模型形态决定注入哪套 |
-| `shared/texts.yaml` | `module_tool_params_header` | 模块工具参数段的小标题（静态模块工具或已就绪服务操作声明了 `params` 时出现；两类参数合并成一段，标题只出现一次） |
-| | `path_rules` / `module_rules` / `tools_this_turn` / `compact_prompt` | **指令段**（进入模型上下文，但属于"模型被要求做什么"）：路径写法、模块共用的路径/发布/userdata 规矩（身份块含模块时只注入一次）、本回合工具说明块标题（信封通道列全部工具；原生通道只保留 patch 语法与传输说明）、压缩回合指令、讨论轮次里"上一轮没表态"的提醒 |
+| `shared/texts.yaml` | `module_tool_params_header` | 模块工具参数段的小标题（静态模块工具或常驻服务操作带了参数声明时出现；两类参数合并成一段，标题只出现一次） |
+| | `path_rules` / `module_rules` / `tools_this_turn` / `compact_prompt` | **指令段**（进入模型上下文，但属于"模型被要求做什么"）：路径写法、模块共用的路径/发布/userdata 规矩（身份块含模块时只注入一次）、本回合工具说明块标题（信封通道列全部工具；原生通道只保留 patch 语法与传输说明）、压缩回合指令 |
 | `shared/agent.yaml` | `agent.system` / `agent.chara` | agent 身份骨架（人设块 + 模块 `brief` 能力行 + `system` 工具用法 + 工作环境 + 调用约定；**机制说明与工具清单都不在这里**：工具清单在恒定的 L1 块、机制说明在历史之后的回合事实块，见「四、三块注入」）。`system` 的变量：agent / chara_block / modules / env / tool_calling；`chara` 是独立人设段（变量 chara，空人设不插入空标题） |
-| `roles/proxy.yaml` | `proxy.system` | 代理会话的身份提示词（在用户授予的任务级授权范围内代用户决定与转达；工具面由 `open_commands` 投影）。代理会话**不是 agent**：它的身份块渲染这一段（`{{env}}` / `{{tool_calling}}` 与 agent 身份同一份口径，见参与者位身份块 `agentloop::domain::session::prompt::seat_system`），不是模块能力包；机制说明（`mechanisms.proxy`）同样在尾部的回合事实块里，工具清单在恒定工具块（见「四、三块注入」） |
+| `roles/proxy.yaml` | `proxy.system` | 代理会话的身份提示词（在用户授予的任务级授权范围内代用户决定与转达；工具面由会话的固定工具组与模块决定）。代理会话**不是 agent**：它的身份块渲染这一段（`{{env}}` / `{{tool_calling}}` 与 agent 身份同一份口径，见参与者位身份块 `agentloop::domain::session::prompt::seat_system`），不是模块能力包；机制说明（`mechanisms.proxy`）同样在尾部的回合事实块里，工具清单在恒定工具块（见「四、三块注入」） |
 
-> 运行时回执**不在册子**：工具回执与参数/补丁错误在 `tools`，信封不合法的修法在 `llm`，围栏/进程收尾在 `kernel`，模块分派与轮次标注在 `collab`，清单行在 `registry` / `modules` / `tools`，`@` 引用说明在 `prompt/domain/refs.rs`。**路径校验与权限拒绝由 workspace 代码直接返回。**
+> 运行时回执**不在册子**：工具回执与参数/补丁错误在 `tools`，信封不合法的修法在 `llm`，围栏/进程收尾在 `kernel`，清单行在 `registry` / `modules` / `tools`，`@` 引用说明在 `prompt/domain/refs.rs`。**路径校验与权限拒绝由 workspace 代码直接返回。**
 
 ## 二、怎么被装载、怎么被取用
 
 - `PromptSource` 端口（`units/business/prompt/ports.rs`，实现在 `detail/yaml_prompts.rs`）按文件装配成
   `Prompts`：各文件的**顶层键合并**成 `core:` 的内容（键在两份文件里重复 = 装配错误，不静默覆盖）；
 - **册子只由 `prompt` 单元持有一次**（`units/business/prompt/service.rs`）：组合根 `prompt::service::load()` 得到
-  `Arc<dyn Prompt>`，协调业务持它、协作会话与它**共享同一份**；
+  `Arc<dyn Prompt>`，各业务共享同一份；
 - **别的单元不点字段路径**，取用只有一条路：**按名字取一段**——`Prompt::text(Segment::…)`（原文）
   或 `Prompt::render(Segment::…, vars)`（渲染）；名字表是 `units/business/prompt/domain/prompt.rs` 的 `Segment`——
   **加一段提示词 = 册子加键 + 这里加变体**（缺了编译不过）。运行时回执不由本单元返回。

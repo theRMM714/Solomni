@@ -19,7 +19,7 @@
 - **崩溃检测**：适配器按连接事实回答 `ServiceInstance::is_alive`；下一次 `call` 发现会话已结束（EOF）时，如实标 `Failed`（原因「服务进程已结束」+ 租约）并从运行态摘除。
 - **不可用的回执**：`call` 先按 `modules` 的有效值判可用性，再按运行态给**真实原因**——`模块 <m> 已停用` / `已停用（需先启用）` / `进程已结束（上次：…）` / `未启动`。回执交给模型（工具循环把它当工具结果），不靠会话侧缓存或刷新。
 - **操作清单变化**：服务报告 `notifications/tools/list_changed` 时适配器交回新清单（`take_refreshed_operations`），运行态就地刷新，下一次装配的工具面随之反映。
-- **可见面**：就绪服务的操作进命令目录（`GET /api/commands` 对 user 可见）与模型工具面（原生声明 + 信封清单）；CLI `resident list|start|stop|enable|disable|call` 是同一批动作的终端入口。
+- **可见面**：`ServiceView.operations` 进模型工具面（原生声明 + 信封清单）——未就绪时来自 `ServiceDecl.operations` 静态声明，就绪后来自适配器发现的清单；`GET /api/commands` 对 user 可见同一批动作，CLI `resident list|start|stop|enable|disable|call` 是终端入口。
 - **参数契约**：`Operation.parameters` 是服务给的 **JSON Schema 原样**（MCP 的 `inputSchema`）；核心**不解释、不校验**它——原生通道原样发进工具声明，信封通道渲染成参数说明（名字 / 类型 / 必填 / 缺省 / 可选值 / 说明）。参数错了由服务如实回绝（`isError`）。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
@@ -36,7 +36,7 @@
 - 模块动作 `module.<id>.<service>.<op>` 转给 `ResidentOps::call`。
 - MCP stdio 适配器（`detail::McpAdapter`）：握手 / `tools/list` / `tools/call`；长驻会话走 kernel 的 `SessionHost`。
 - 父死子亡：`SessionHost::open` 走 `procs::guard` → `spawn` → `attach`（Linux `PR_SET_PDEATHSIG` / macOS `--proc-watchdog` / Windows 作业对象）；核心被强杀不留服务进程。守门进程登记进进程账（`purpose = resident`，归属 `resident/<模块>/<服务>`）：会话收掉时注销，挂不上父死子亡时如实记进账，孤儿由启动对账按身份收掉。机制见 [kernel 的「长驻子进程的账与回收」](../kernel/README.md)。
-- 模型侧工具面：已就绪服务的操作以 `<服务>.<操作>` 进成员工具面，**参数契约原样声明**给模型，调用路由到 `ResidentOps::call`。
+- 模型侧工具面：`ServiceView.operations` 以 `<服务>.<操作>` 进成员工具面（未就绪也进，声明来自 `ServiceDecl.operations`；就绪后以适配器发现为准），**参数契约原样声明**给模型，调用路由到 `ResidentOps::call`。
 - 崩溃检测与 `tools/list_changed` 刷新。
 - 适配器约束：`services.<名>.adapter` 只认组合根注册过的适配器（当前 `mcp`）；未知适配器在服务视图里如实报「未知适配器」并拒收启动。其它协议的适配器属于缺口，见 `tests/gaps.yaml` 的 `module.acp-adapter`。
 

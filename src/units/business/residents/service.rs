@@ -118,14 +118,24 @@ impl ResidentOps for ResidentsService {
                     );
                 }
                 let failed = self.failed.lock().expect("锁");
+                // 未就绪也把静态声明的操作交给工具面：运行时状态不影响“有没有这个工具”。
+                let declared: Vec<Operation> = decl
+                    .operations
+                    .iter()
+                    .map(|(op, d)| Operation {
+                        name: op.clone(),
+                        description: d.desc.clone(),
+                        parameters: d.parameters.clone(),
+                    })
+                    .collect();
                 let (state, operations) = if let Some(run) = running.get(&k) {
                     (ServiceState::Ready, run.operations.clone())
                 } else if let Some((why, _)) = failed.get(&k) {
-                    (ServiceState::Failed(why.clone()), Vec::new())
+                    (ServiceState::Failed(why.clone()), declared)
                 } else if !self.modules.service_enabled(&m.manifest.id, name) {
-                    (ServiceState::Disabled, Vec::new())
+                    (ServiceState::Disabled, declared)
                 } else {
-                    (ServiceState::Stopped, Vec::new())
+                    (ServiceState::Stopped, declared)
                 };
                 drop(failed);
                 out.push(ServiceView {

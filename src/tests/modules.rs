@@ -146,6 +146,7 @@ pub(crate) fn effective_enablement_is_override_then_author_default() {
             desc: String::new(),
             enabled: true,
             options: BTreeMap::new(),
+            operations: Default::default(),
         },
     );
     let modules = test_modules_store(
