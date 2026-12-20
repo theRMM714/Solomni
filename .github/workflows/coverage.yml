@@ -22,9 +22,10 @@ on:
 permissions:
   contents: read
 
+# 同一覆盖率审计组只留最新一轮：新派发直接取消上一轮。
 concurrency:
   group: coverage
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   coverage:

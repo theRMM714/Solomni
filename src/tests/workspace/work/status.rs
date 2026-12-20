@@ -331,3 +331,101 @@ pub(crate) fn work_sync_adopts_external_changes_as_maintenance_commit() {
     assert_eq!(view.changes.len(), 1);
     assert!(rw.versions.work_sync("w", &[], 3).unwrap().commit.is_none());
 }
+
+/// 目的：work_log 合并主线与会话工作，去重后按时间倒序，并正确按游标分页/标截断。
+#[test]
+pub(crate) fn work_log_merges_candidates_paginates_and_reports_truncation() {
+    let rw = real_work("work-log", &["a"]);
+    rw.shared_write("base.txt", "base");
+    let sync = rw.versions.work_sync("w", &[], 1).unwrap();
+    let sync_id = sync.commit.expect("同步要成一条主线提交");
+    rw.versions.work_status("w", "a", "s").unwrap();
+    rw.write("a", "mine.txt", "mine");
+    add(&rw, "mine.txt");
+    let mine = rw
+        .versions
+        .work_commit_staged("w", "a", "s", &commit_req(&[], &[], "mine", 2))
+        .unwrap();
+
+    let all = rw.versions.work_log("w", 100, None).unwrap();
+    assert_eq!(all.total, 2, "{all:?}");
+    assert_eq!(all.commits.len(), 2, "{all:?}");
+    assert!(!all.truncated);
+    assert_eq!(all.commits[0].id, mine.id);
+    assert_eq!(all.commits[1].id, sync_id);
+    assert_eq!(all.head.as_ref().map(|h| h.id), Some(sync_id));
+
+    let exact = rw.versions.work_log("w", 2, None).unwrap();
+    assert_eq!(exact.commits.len(), 2);
+    assert!(!exact.truncated, "刚好一页不标截断");
+    let page = rw.versions.work_log("w", 1, None).unwrap();
+    assert_eq!(page.commits.len(), 1);
+    assert_eq!(page.total, 2);
+    assert!(page.truncated);
+    let rest = rw.versions.work_log("w", 20, Some(mine.id)).unwrap();
+    assert_eq!(
+        rest.commits.iter().map(|c| c.id).collect::<Vec<_>>(),
+        vec![sync_id]
+    );
+    assert_eq!(rest.total, 1);
+    assert!(!rest.truncated);
+    let tail = rw.versions.work_log("w", 20, Some(sync_id)).unwrap();
+    assert!(tail.commits.is_empty(), "游标是最旧一条时应无更早条目");
+}
+
+/// 目的：ignore add 不只改主线，也传播到已存在的会话 work；op=list 不写任何候选。
+#[test]
+pub(crate) fn work_ignore_add_propagates_to_session_work_homes() {
+    let rw = real_work("ignore-sessions", &["a"]);
+    rw.versions.work_status("w", "a", "s").unwrap();
+    let home = rw.session_work_home("w", "a");
+    let rules = home.join(".workignore");
+    assert!(rules.is_file(), "status 应已初始化会话 work 及其种子名单");
+    let before = std::fs::read_to_string(&rules).unwrap();
+    assert_eq!(
+        rw.versions
+            .work_ignore("w", "list", &[])
+            .unwrap()
+            .rules
+            .len(),
+        before.lines().count()
+    );
+    rw.versions
+        .work_ignore("w", "add", &["*.probe-session".to_string()])
+        .unwrap();
+    assert!(
+        std::fs::read_to_string(&rules)
+            .unwrap()
+            .contains("*.probe-session")
+    );
+    rw.versions
+        .work_ignore("w", "add", &["*.probe-second".to_string()])
+        .unwrap();
+    assert!(
+        std::fs::read_to_string(&rules)
+            .unwrap()
+            .contains("*.probe-second")
+    );
+}
+
+/// 目的：work_recover 会真正走到 work 服务；不存在的 work 要报错而不是静默成功。
+#[test]
+pub(crate) fn work_recover_propagates_unknown_work_errors() {
+    let rw = real_work("work-recover", &["a"]);
+    assert!(rw.versions.work_recover("w").is_ok());
+    assert!(rw.versions.work_recover("no-such-work").is_err());
+}
+
+/// 目的：diff scope 的对外文本名是稳定的，并能 parse 往返。
+#[test]
+pub(crate) fn diff_scope_names_are_stable() {
+    for (text, scope) in [
+        ("working", DiffScope::Working),
+        ("staged", DiffScope::Staged),
+        ("branch", DiffScope::Branch),
+        ("commit", DiffScope::Commit),
+    ] {
+        assert_eq!(scope.as_str(), text);
+        assert_eq!(DiffScope::parse(text).unwrap(), scope);
+    }
+}

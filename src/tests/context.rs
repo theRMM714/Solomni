@@ -201,3 +201,142 @@ pub(crate) fn gate_refusal_is_audited_without_file_content() {
         "审计只记错误码与路径，不记文件内容或版本正文"
     );
 }
+
+/// 目的：line-window 的边界（同一行、整份长度、from=0、倒置）各走对；私有树同版本读也要判 SameVersion。
+#[test]
+pub(crate) fn stale_reads_cover_window_boundaries_and_private_same_version() {
+    let reader = Arc::new(MapReader {
+        files: Mutex::new(BTreeMap::new()),
+    });
+    reader.put("shared", "note.md", "a\nb\nc\n");
+    reader.put("private", "note.md", "a\nb\nc\n");
+    let service = test_context_with_reader(Arc::clone(&reader) as Arc<dyn ContentReader>);
+    let view = service.view(roots());
+
+    let private = read("a", 1, 2, "a\nb\nc\n", &window(&["a", "b"]));
+    assert_eq!(
+        view.stale_reads(&[private]),
+        vec![ReadVerdict::SameVersion],
+        "私有树的读事实要对照 private 根，不是被当作未知 tree 判 Changed"
+    );
+
+    assert_eq!(
+        view.stale_reads(&[read("", 2, 2, "old", &window(&["b"]))]),
+        vec![ReadVerdict::Shifted],
+        "单行窗口也参与移位判定"
+    );
+    assert_eq!(
+        view.stale_reads(&[read("", 1, 3, "old", &window(&["a", "b", "c"]))]),
+        vec![ReadVerdict::Shifted],
+        "窗口长度等于文件行数时也要找得到"
+    );
+    assert_eq!(
+        view.stale_reads(&[read("", 0, 1, "old", &window(&["a", "b"]))]),
+        vec![ReadVerdict::Changed],
+        "from=0 不是合法行号，即使指纹对得上也不能判 Shifted"
+    );
+    assert_eq!(
+        view.stale_reads(&[read("", 3, 1, "old", &window(&["b"]))]),
+        vec![ReadVerdict::Changed],
+        "from>to 不能算窗口"
+    );
+}
+
+/// 目的：截断的正文即使窗口指纹对得上也不能算移位（只看到前半）。
+#[test]
+pub(crate) fn stale_reads_reject_a_truncated_match() {
+    struct TruncatedReader;
+    impl ContentReader for TruncatedReader {
+        fn read(&self, _root: &Path, _rel: &str, _cap: u64) -> Result<Option<FileContent>, String> {
+            Ok(Some(FileContent {
+                hash: "now-other".to_string(),
+                size: 99,
+                text: Some("a\nb\nc\n".to_string()),
+                truncated: true,
+            }))
+        }
+    }
+    let service = test_context_with_reader(Arc::new(TruncatedReader));
+    let view = service.view(roots());
+    let r = read("", 1, 2, "old", &window(&["a", "b"]));
+    assert_eq!(view.stale_reads(&[r]), vec![ReadVerdict::Changed]);
+}
+
+/// 目的：过期判定读当前文件的上限固定在 64 MiB（过大的文件按过期处理）。
+#[test]
+pub(crate) fn stale_reads_pass_the_declared_freshness_cap() {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    struct CapReader(Arc<AtomicU64>);
+    impl ContentReader for CapReader {
+        fn read(&self, _root: &Path, _rel: &str, cap: u64) -> Result<Option<FileContent>, String> {
+            self.0.store(cap, Ordering::SeqCst);
+            Ok(None)
+        }
+    }
+    let seen = Arc::new(AtomicU64::new(0));
+    let service = test_context_with_reader(Arc::new(CapReader(Arc::clone(&seen))));
+    let view = service.view(roots());
+    let _ = view.stale_reads(&[read("", 1, 1, "old", &window(&["a"]))]);
+    assert_eq!(
+        seen.load(Ordering::SeqCst),
+        64 * 1024 * 1024,
+        "过期判定读文件的 cap 是 64 MiB"
+    );
+}
+
+/// 目的：写入门禁的过滤条件钉住 schema/path/worktree 三项，全文要求按行的并集判。
+#[test]
+pub(crate) fn write_gate_filters_observations_by_all_three_keys_and_requires_full_coverage() {
+    use crate::units::business::workbench::api::{
+        Coverage, GateFault, LineRange, OBSERVATION_FORMAT, ObservationFact, ObservationSource,
+    };
+
+    let current = VersionRef {
+        hash: "v".to_string(),
+        size: None,
+    };
+    let fact =
+        |schema: u32, path: &str, worktree: &str, coverage: Coverage, total: u32| ObservationFact {
+            schema,
+            reply: 1,
+            path: path.to_string(),
+            worktree: worktree.to_string(),
+            version: "v".to_string(),
+            coverage,
+            total_lines: total,
+            source: ObservationSource::Read,
+            read_window: None,
+        };
+    let gate = test_gate(&[fact(0, "note.md", "a", Coverage::Full, 1)]);
+    assert_eq!(
+        gate.check("note.md", "a", Need::Observed, Some(&current)),
+        Err(GateFault::NotObserved),
+        "schema 不符的观察不能算看过"
+    );
+    let gate = test_gate(&[fact(OBSERVATION_FORMAT, "other.md", "a", Coverage::Full, 1)]);
+    assert_eq!(
+        gate.check("note.md", "a", Need::Observed, Some(&current)),
+        Err(GateFault::NotObserved),
+        "别的路径的观察不能算看过"
+    );
+    let gate = test_gate(&[fact(OBSERVATION_FORMAT, "note.md", "b", Coverage::Full, 1)]);
+    assert_eq!(
+        gate.check("note.md", "a", Need::Observed, Some(&current)),
+        Err(GateFault::NotObserved),
+        "别的 worktree 的观察不能算看过"
+    );
+
+    let partial = fact(
+        OBSERVATION_FORMAT,
+        "note.md",
+        "a",
+        Coverage::Ranges(vec![LineRange::new(1, 1)]),
+        2,
+    );
+    let gate = test_gate(&[partial]);
+    assert_eq!(
+        gate.check("note.md", "a", Need::Full, Some(&current)),
+        Err(GateFault::NotFull { total: 2 }),
+        "只读过第 1 行不能放行 Need::Full"
+    );
+}

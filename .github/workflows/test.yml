@@ -54,10 +54,10 @@ env:
 permissions:
   contents: read # 默认只读；仅 publish-report 获得 ci-report 的写权限。
 
-# 同一 ref 同时只跑一次；不自动取消已开跑的那次（验收现场不能被中途掐掉，ci-report 不能被写坏）。
+# 同一 ref 同时只跑一次；同一 ref 的新运行（新 push / 手动派发）直接取消上一轮，旧提交不占 runner。
 concurrency:
   group: test-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   changes:

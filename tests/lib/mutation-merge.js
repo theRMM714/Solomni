@@ -104,7 +104,8 @@ function mergeShards(root) {
     status,
     summary: reports.map((r) => (r.body.shard || "0/1") + " " + (r.body.summary || r.body.status)).join("；"),
     ms: reports.reduce((n, r) => Math.max(n, r.body.ms || 0), 0),
-    log: reports.map((r) => r.body.log).filter(Boolean),
+    // 单包时 body.log 是字符串；多包按 package 各一份，合成后摊平成路径数组。
+    log: reports.flatMap((r) => (Array.isArray(r.body.log) ? r.body.log : [r.body.log])).filter(Boolean),
     mergedAt: new Date().toISOString(),
   };
   fs.mkdirSync(path.dirname(reportPath), { recursive: true });

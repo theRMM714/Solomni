@@ -325,3 +325,199 @@ pub fn mounts_from(plan: &ExecPlan, fence: &FencePlan, bridge: &PathBridge) -> V
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::kernel::api::fence::{Grant, NetPolicy};
+    use crate::kernel::api::path_bridge::PathDialect;
+    use crate::units::pure::exec_model::api::Side;
+
+    fn pkg(kind: &str, id: &str, prefix: &str, source: &str) -> PlannedPackage {
+        PlannedPackage {
+            id: id.to_string(),
+            version: "1".to_string(),
+            kind: kind.to_string(),
+            prefix: prefix.to_string(),
+            source_dir: PathBuf::from(source),
+            provides_paths: Vec::new(),
+        }
+    }
+
+    fn fence_plan(home: &str, grants: Vec<Grant>) -> FencePlan {
+        FencePlan {
+            tag: "agent".to_string(),
+            lease: "lease".to_string(),
+            home: PathBuf::from(home),
+            cwd: PathBuf::from("/host/work"),
+            grants,
+            net: NetPolicy::Public,
+        }
+    }
+
+    #[test]
+    fn guest_access_from_fence_adds_home_and_splits_read_grants_by_shape() {
+        let fence = fence_plan(
+            "/host/home",
+            vec![
+                Grant::write_tree("/host/w"),
+                Grant::read_tree("/host/r"),
+                Grant::read("/host/r1"),
+            ],
+        );
+        let mounts = vec![GuestMount {
+            host: PathBuf::from("/host"),
+            guest: "/mnt".to_string(),
+            read_only: false,
+        }];
+        let access = GuestAccess::from_fence(&fence, GuestOs::Linux, &mounts);
+        assert_eq!(access.agent, "agent");
+        assert_eq!(
+            access.rw,
+            vec!["/mnt/home".to_string(), "/mnt/w".to_string()],
+            "私有 home 必须并进 rw，写授予也要在"
+        );
+        assert_eq!(access.ro, vec!["/mnt/r1".to_string()]);
+        assert_eq!(access.ro_tree, vec!["/mnt/r".to_string()]);
+        assert_eq!(access.private, "/mnt/home");
+        assert_eq!(access.cwd, "/mnt/work");
+        assert!(access.net);
+        assert!(!access.diagnose);
+
+        let empty = fence_plan("", vec![Grant::read("/host/r")]);
+        let access = GuestAccess::from_fence(&empty, GuestOs::Linux, &mounts);
+        assert!(access.private.is_empty());
+        assert_eq!(access.rw, Vec::<String>::new());
+    }
+
+    #[test]
+    fn guest_path_translation_uses_the_mount_table_before_the_bridge() {
+        let mounts = vec![GuestMount {
+            host: PathBuf::from("/host/work"),
+            guest: "/work/".to_string(),
+            read_only: false,
+        }];
+        assert_eq!(
+            to_guest_path(Path::new("/host/work/sub/a.rs"), GuestOs::Linux, &mounts),
+            "/work/sub/a.rs"
+        );
+        assert_eq!(
+            to_guest_path(Path::new("/host/work"), GuestOs::Linux, &mounts),
+            "/work"
+        );
+        assert_eq!(
+            guest_path(Path::new("/host/work/sub/a.rs"), GuestOs::Linux, &mounts),
+            "/work/sub/a.rs"
+        );
+        let bridge = PathBridge::new(std::env::consts::OS, PathDialect::Posix);
+        assert_eq!(
+            to_guest_path(Path::new("/host/other/a.rs"), GuestOs::Linux, &mounts),
+            bridge.to_guest(Path::new("/host/other/a.rs"))
+        );
+    }
+
+    #[test]
+    fn staged_entry_path_and_stage_script_are_exact_and_sanitize_segments() {
+        assert_eq!(
+            staged_entry_path("mod-a_1.x", "./bin/tool"),
+            "/usr/local/lib/solomni/modules/mod-a_1.x/bin/tool"
+        );
+        assert_eq!(
+            staged_entry_path("bad/name with?space", "bin\\run"),
+            "/usr/local/lib/solomni/modules/bad_name_with_space/bin/run"
+        );
+        assert_eq!(safe_segment("ok-A_1.z"), "ok-A_1.z");
+        assert_eq!(safe_segment("a/b c?d"), "a_b_c_d");
+        assert_eq!(
+            stage_script("/a/b", "/c/d/e"),
+            "mkdir -p '/c/d' && cp -f '/a/b' '/c/d/e' && chmod 0755 '/c/d/e'"
+        );
+    }
+
+    #[test]
+    fn package_setup_scripts_emit_system_payloads_and_prefix_links_only() {
+        let mut system = pkg(KIND_SYSTEM, "sys", "", "/pkg/sys");
+        system.provides_paths = vec!["usr/bin/x".to_string()];
+        let empty_system = pkg(KIND_SYSTEM, "empty", "", "/pkg/empty");
+        let prefix = pkg("prefix", "pre", "/opt/tools", "/pkg/tools");
+        let empty_prefix = pkg("prefix", "none", "  ", "/pkg/none");
+        let plan = ExecPlan {
+            side: Side::Guest,
+            net: false,
+            guest: Some("g".to_string()),
+            packages: vec![system.clone(), empty_system, prefix, empty_prefix],
+        };
+        let scripts = package_setup_scripts(&plan);
+        assert_eq!(scripts.len(), 2, "空载荷 / 空前缀的包不发脚本：{scripts:?}");
+        assert_eq!(scripts[0], system_apply_script(&system));
+        assert_eq!(
+            scripts[1],
+            "if [ -d '/opt/tools/bin' ]; then ln -sf '/opt/tools/bin'/* /usr/local/bin/ 2>/dev/null || true; fi"
+        );
+        let body = system_apply_script(&system);
+        assert!(
+            body.contains("STAMP='/var/lib/solomni/packages/sys@1'"),
+            "{body}"
+        );
+        assert!(body.contains("/solomni-packages/sys/usr/bin/x"), "{body}");
+        assert!(body.contains("if [ ! -f \"$STAMP\" ]"), "{body}");
+    }
+
+    #[test]
+    fn mounts_from_dedups_prefix_mounts_and_distinguishes_system_payloads() {
+        let bridge = PathBridge::new("linux", PathDialect::Posix);
+        let plan = ExecPlan {
+            side: Side::Guest,
+            net: false,
+            guest: Some("g".to_string()),
+            packages: vec![
+                pkg("prefix", "tools", "opt/tools", "/host/pkg/tools"),
+                pkg(KIND_SYSTEM, "sys", "", "/host/pkg/sys"),
+                pkg("prefix", "dup", "opt/tools", "/host/pkg/dup"),
+            ],
+        };
+        let fence = fence_plan(
+            "/host/home",
+            vec![Grant::read_tree("/host/ro"), Grant::write_tree("/host/rw")],
+        );
+        let mounts = mounts_from(&plan, &fence, &bridge);
+        assert_eq!(
+            mounts,
+            vec![
+                GuestMount {
+                    host: PathBuf::from("/host/pkg/tools"),
+                    guest: "/opt/tools".to_string(),
+                    read_only: true
+                },
+                GuestMount {
+                    host: PathBuf::from("/host/pkg/sys"),
+                    guest: "/solomni-packages/sys".to_string(),
+                    read_only: true
+                },
+                GuestMount {
+                    host: PathBuf::from("/host/home"),
+                    guest: "/host/home".to_string(),
+                    read_only: false
+                },
+                GuestMount {
+                    host: PathBuf::from("/host/ro"),
+                    guest: "/host/ro".to_string(),
+                    read_only: true
+                },
+                GuestMount {
+                    host: PathBuf::from("/host/rw"),
+                    guest: "/host/rw".to_string(),
+                    read_only: false
+                },
+            ],
+            "重名的 prefix 挂载只留第一条；system 走专用只读根；grant 的只读/读写按 access 区分"
+        );
+
+        let no_home = fence_plan("", vec![Grant::read("/host/ro")]);
+        let mounts = mounts_from(&plan, &no_home, &bridge);
+        assert!(
+            mounts.iter().all(|m| !m.guest.is_empty()),
+            "空 home 不该变成一条空挂载：{mounts:?}"
+        );
+    }
+}

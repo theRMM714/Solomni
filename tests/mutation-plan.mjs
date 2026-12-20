@@ -39,7 +39,9 @@ function listMutants() {
   const childEnv = Object.assign({}, resolvedEnv ? resolvedEnv.env : process.env);
   envLayer.pinTemp(childEnv);
   const run = (withJson) => {
-    const args = ["mutants", "--list"];
+    // --workspace 不能漏：根 Cargo.toml 同时有 [workspace] 与 [package] 时 cargo-mutants 默认只选根 package，
+    // kernel crate 的 `-f crates/...` 会静默产出 0 个变异体，范围就缩水了。
+    const args = ["mutants", "--list", "--workspace"];
     if (withJson) args.push("--json");
     for (const f of plan.files) args.push("-f", f);
     // maxBuffer 必须显式放大：默认 1 MiB 装不下几百个变异体的 JSON，会 ENOBUFS 并悄悄退回固定片数。
@@ -64,18 +66,32 @@ function listMutants() {
     return { total: 0, why: String(r.error.message || r.error) };
   }
   if (r.status !== 0) return { total: 0, why: "cargo mutants --list 退出码 " + r.status + "：" + String(r.stderr || "").split(/\r?\n/).slice(-3).join(" ") };
-  const total = mutation.countMutants(r.stdout);
-  return total ? { total, why: "" } : { total: 0, why: "--list 输出里认不出变异体（格式变了？）" };
+  const counted = mutation.mutantsByFile(r.stdout);
+  return counted.total
+    ? { total: counted.total, byFile: counted.byFile, why: "" }
+    : { total: 0, byFile: {}, why: "--list 输出里认不出变异体（格式变了？）" };
 }
 
 let total = 0;
 let why = "";
+let byFile = {};
 try {
   const listed = listMutants();
   total = listed.total;
+  byFile = listed.byFile || {};
   why = listed.why;
 } catch (e) {
   why = String(e && e.message ? e.message : e);
+}
+
+// 声明了文件但 --list 一个变异体都没有 = 范围缩水（重导出壳 / 漏选 package），必须显式判红；
+// 以前只看总数，permission.rs 与 kernel 的五份文件就这样 0 产出而全程无声。
+if (total > 0) {
+  const zero = mutation.zeroYieldFiles(plan.files, byFile);
+  if (zero.length) {
+    warn("以下 mutation 声明文件在 --list 中 0 个变异体（重导出壳 / 漏选 package）：\n  - " + zero.join("\n  - "));
+    process.exit(2);
+  }
 }
 
 let shards;

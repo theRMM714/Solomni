@@ -89,6 +89,45 @@ function checkCounting() {
   assert.ok(PLAN.includes("maxBuffer: mutation.LIST_MAX_BUFFER"), "plan 脚本必须把 LIST_MAX_BUFFER 传给 spawnSync");
 }
 
+/** 目的：--workspace 与按包目标不能退回「只测根 package」——kernel 抽成 workspace crate 后 151 个变异体曾静默消失；声明了却 0 个变异体的文件也必须判红。 */
+function checkWorkspaceAndZeroYield() {
+  const pkgs = [
+    { name: "solomni", manifest_path: path.join(ROOT, "Cargo.toml") },
+    { name: "solomni-kernel", manifest_path: path.join(ROOT, "crates", "kernel", "Cargo.toml") },
+  ];
+  const groups = mutation.groupFilesByPackage(["src/x.rs", "crates/kernel/src/kernel/x.rs"], pkgs, ROOT);
+  assert.deepEqual(groups.map((g) => g.package.name).sort(), ["solomni", "solomni-kernel"], "两个包的文件要分到各自的 package");
+  assert.deepEqual(groups.find((g) => g.package.name === "solomni-kernel").files, ["crates/kernel/src/kernel/x.rs"]);
+  assert.deepEqual(mutation.testArgsForPackage("solomni"), ["--bin", "solomni"]);
+  assert.deepEqual(mutation.testArgsForPackage("solomni-kernel"), ["--lib"], "kernel crate 用 --lib，不能沿用根的 --bin solomni");
+  assert.throws(() => mutation.testArgsForPackage("new-crate"), /定义突变测试目标/, "新包没有登记测试目标要显式失败，不许默认跑全 workspace");
+  assert.throws(() => mutation.groupFilesByPackage([path.join(ROOT, "..", "outside.rs")], pkgs, ROOT), /不属于任何 workspace package/);
+
+  assert.ok(PLAN.includes('"--workspace"'), "plan 的 --list 必须带 --workspace，否则 kernel crate 静默漏选");
+  assert.ok(PLAN.includes("zeroYieldFiles"), "plan 必须对 0 个变异体的声明文件判红");
+  assert.ok(MUTATION_CLI.includes("groupFilesByPackage"), "ci-mutation 必须按 package 分组调用");
+  assert.ok(MUTATION_CLI.includes("--package"), "ci-mutation 必须显式 --package，不能靠默认根 package");
+  assert.ok(MUTATION_CLI.includes("fs.mkdirSync(MUTANTS_OUT, { recursive: true })"), "mutants.out 父目录要先建：cargo-mutants 只建 --output 的末级目录");
+
+  const arr = [{ file: "a.rs" }, { file: "a.rs" }, { file: "b.rs" }];
+  assert.deepEqual(mutation.mutantsByFile(JSON.stringify(arr)), { total: 3, byFile: { "a.rs": 2, "b.rs": 1 } });
+  assert.deepEqual(mutation.mutantsByFile(JSON.stringify({ mutants: arr })).byFile, { "a.rs": 2, "b.rs": 1 });
+  assert.equal(mutation.mutantsByFile(arr.map((m) => JSON.stringify(m)).join("\n")).total, 3);
+  assert.equal(mutation.mutantsByFile("a.rs:1:2: replace\nb.rs:3:4: delete").byFile["a.rs"], 1);
+  assert.deepEqual(mutation.zeroYieldFiles(["a.rs", "b.rs"], { "a.rs": 2 }), ["b.rs"], "声明了却 0 个变异体的文件要被抓出来");
+  assert.deepEqual(mutation.zeroYieldFiles(["a.rs"], { "a.rs": 1 }), [], "有产出的文件不误报");
+
+  assert.equal(mutation.statusOfExitCode(0), "all-caught");
+  assert.equal(mutation.statusOfExitCode(2), "missed");
+  assert.equal(mutation.statusOfExitCode(3), "timeout");
+  assert.equal(mutation.statusOfExitCode(4), "baseline-failed");
+  assert.equal(mutation.statusOfExitCode(1), "error");
+  assert.equal(mutation.worstStatus(["all-caught", "timeout", "missed"]), "missed", "多包合并取最坏状态");
+  assert.equal(mutation.worstStatus(["all-caught"]), "all-caught");
+  assert.equal(mutation.worstStatus(["missed", "baseline-failed"]), "baseline-failed");
+  assert.equal(mutation.EXIT_BY_STATUS[mutation.worstStatus(["timeout", "missed"])], 2, "合并状态要折回 cargo-mutants 的退出码");
+}
+
 /** 目的：没有分片报告时合并必须抛错（不是空跑通过），否则发布环节会清掉上一份结论。 */
 function checkMergeEmpty(tmp) {
   fs.mkdirSync(path.join(tmp, "target", "shards"), { recursive: true });
@@ -193,6 +232,20 @@ function checkPublishOrder() {
   assert.ok(WF.includes("needs.merge.result == 'success'"), "合并没成功时不许发布");
 }
 
+/** 目的：同工作流新派发要直接取消上一轮；发布组的并发仍不取消，避免打断发布。 */
+function checkConcurrency() {
+  assert.match(
+    WF,
+    /concurrency:\s*\n\s*group: ci-mutation-run\s*\n\s*cancel-in-progress: true/,
+    "ci-mutation-run 必须 cancel-in-progress: true，新派发不能排在旧提交后面"
+  );
+  assert.match(
+    WF,
+    /concurrency:\s*\n\s*group: ci-mutation-publish\s*\n\s*cancel-in-progress: false/,
+    "ci-mutation-publish 不能取消：发布必须完整"
+  );
+}
+
 function selfTest() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "solomni-mutation-workflow-"));
   try {
@@ -200,11 +253,13 @@ function selfTest() {
     checkPlanOutput();
     checkShardIndexBase();
     checkCounting();
+    checkWorkspaceAndZeroYield();
     checkMergeEmpty(tmp);
     checkMergeShards(tmp);
     checkMergeIncomplete();
     checkReportKey();
     checkPublishOrder();
+    checkConcurrency();
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -212,7 +267,7 @@ function selfTest() {
 
 try {
   selfTest();
-  console.log("突变工作流契约：矩阵对象 / 计划落盘 / 分片0起(k<n) / 计数缓冲 / 空分片失败 / 分片合并 / 缺片判红 / 报告键 / 发布顺序 全通过");
+  console.log("突变工作流契约：矩阵对象 / 计划落盘 / 分片0起(k<n) / 计数缓冲 / workspace 分组 / 按包测试目标 / 0 产出自检 / 状态合并 / 空分片失败 / 分片合并 / 缺片判红 / 报告键 / 发布顺序 / 取消旧run 全通过");
   console.log(markers.TEXT.MUTATION_WORKFLOW_OK);
 } catch (e) {
   console.error("突变工作流自检失败：" + String(e && e.message ? e.message : e));

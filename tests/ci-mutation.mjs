@@ -16,6 +16,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const LOG_DIR = path.join(ROOT, "target", "logs");
 const REPORT = path.join(ROOT, "target", "mutation-report.json");
 fs.mkdirSync(LOG_DIR, { recursive: true });
+// cargo-mutants 只建 --output 的最后一级目录：先在每次运行前准备好父目录，免得多包输出路径建不出来。
+const MUTANTS_OUT = path.join(ROOT, "mutants.out");
+fs.rmSync(MUTANTS_OUT, { recursive: true, force: true });
+fs.mkdirSync(MUTANTS_OUT, { recursive: true });
 
 const argOf = (name) => {
   const hit = process.argv.slice(2).find((a) => a.startsWith("--" + name + "="));
@@ -24,7 +28,8 @@ const argOf = (name) => {
 const scope = (argOf("scope") || process.env.MUTATION_SCOPE || "weekly").trim();
 // 只有 scope=unit 才记单元名：报告键是「单元」而不是「范围+单元」。
 const unit = scope === "unit" ? (argOf("unit") || process.env.MUTATION_UNIT || "").trim() : "";
-const timeout = process.env.MUTATION_TIMEOUT_SECS || "60";
+// 180 而非 60：宽泛的变异会让近千条串行测试大量失败，60 秒会在跑完前被误判 timeout。
+const timeout = process.env.MUTATION_TIMEOUT_SECS || "180";
 
 const die = (m) => {
   console.error("[突变] " + m);
@@ -41,34 +46,74 @@ const plan = mutation.collect(ROOT, { scope, unit });
 if (plan.problems.length) die("突变声明有问题：\n  - " + plan.problems.join("\n  - "));
 const files = plan.files;
 
-const args = ["mutants", "--in-place", "--timeout", timeout, "--build-timeout", String(Number(timeout) * 2)];
-for (const f of files) args.push("-f", f);
-if (sharded) args.push("--shard", shard);
-// 只跑 bin（不把 T3/T4 真进程用例拖进每个变异体）+ 串行（便于逐条变异单独复现）。
-args.push("--", "--bin", "solomni", "--", "--test-threads=1");
-
-const label = scope + (unit ? ":" + unit : "");
-const base = "mutation-" + scope + (unit ? "-" + unit : "");
-const logFile = path.join(LOG_DIR, base + (sharded ? "-shard-" + shardIndex + "-of-" + shardCount : "") + ".log");
-const fd = fs.openSync(logFile, "w");
-process.stdout.write("[突变] 范围 " + label + "（" + plan.units.map((u) => u.unit + "×" + u.files.length).join("、") + "），分片 " + shard + "，文件 " + files.length + " 个\n");
-process.stdout.write("[突变] 命令：cargo " + args.join(" ") + "\n");
-const t0 = Date.now();
 // 与门禁同一份环境解析：借用系统工具链可以，但 CARGO_HOME/临时目录仍钉在项目内（不许写它的 home）。
 const resolvedEnv = envLayer.resolve();
 const childEnv = Object.assign({}, resolvedEnv ? resolvedEnv.env : process.env);
 envLayer.pinTemp(childEnv);
-const r = spawnSync("cargo", args, { cwd: ROOT, env: childEnv, stdio: ["ignore", fd, fd] });
-fs.closeSync(fd);
-const out = fs.readFileSync(logFile, "utf8");
-const exitCode = r.error ? -1 : r.status;
-const summary = (out.split(/\r?\n/).find((l) => /mutants? tested in/.test(l)) || "").trim();
-const status =
-  exitCode === 0 ? "all-caught" :
-  exitCode === 2 ? "missed" :
-  exitCode === 3 ? "timeout" :
-  exitCode === 4 ? "baseline-failed" :
-  "error";
+
+/** cargo metadata 只读：按 manifest_path 把声明文件归到真正拥有它的 package（不能按路径手猜）。 */
+function workspacePackages() {
+  const r = spawnSync("cargo", ["metadata", "--no-deps", "--format-version", "1", "--offline"], {
+    cwd: ROOT, env: childEnv, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 5 * 60 * 1000,
+  });
+  if (r.error) die("读 cargo metadata 失败：" + String(r.error.message || r.error));
+  if (r.status !== 0) die("读 cargo metadata 失败（exit " + r.status + "）：" + String(r.stderr || "").split(/\r?\n/).slice(-3).join(" "));
+  try {
+    return JSON.parse(r.stdout).packages || [];
+  } catch (e) {
+    return die("cargo metadata 输出读不懂：" + String(e && e.message ? e.message : e));
+  }
+}
+
+let groups;
+try {
+  groups = mutation.groupFilesByPackage(files, workspacePackages(), ROOT);
+} catch (e) {
+  die("突变文件分不到 package：" + String(e && e.message ? e.message : e));
+}
+
+const label = scope + (unit ? ":" + unit : "");
+const base = "mutation-" + scope + (unit ? "-" + unit : "");
+const t0 = Date.now();
+const parts = [];
+process.stdout.write("[突变] 范围 " + label + "（" + plan.units.map((u) => u.unit + "×" + u.files.length).join("、") + "），分片 " + shard + "，文件 " + files.length + " 个\n");
+
+// 根 Cargo.toml 同时是 [workspace] 与 [package]：cargo-mutants 默认只测根 package，
+// 所以按 package 逐组调用（--package），每组的测试目标也各自指定——--bin solomni 不能套到 kernel crate 上。
+for (const group of groups) {
+  const pkg = group.package.name;
+  let targetArgs;
+  try {
+    targetArgs = mutation.testArgsForPackage(pkg);
+  } catch (e) {
+    die(String(e && e.message ? e.message : e));
+  }
+  const args = ["mutants", "--package", pkg, "--in-place", "--timeout", timeout, "--build-timeout", String(Number(timeout) * 2),
+    "--output", path.join("mutants.out", pkg)];
+  for (const f of group.files) args.push("-f", f);
+  if (sharded) args.push("--shard", shard);
+  // 串行便于逐条变异单独复现；只跑选定的测试目标，不把 T3/T4 真进程用例拖进每个变异体。
+  args.push("--", ...targetArgs, "--", "--test-threads=1");
+
+  const logFile = path.join(LOG_DIR, base + (sharded ? "-shard-" + shardIndex + "-of-" + shardCount : "") + "-" + pkg + ".log");
+  process.stdout.write("[突变] " + pkg + " 命令：cargo " + args.join(" ") + "\n");
+  const fd = fs.openSync(logFile, "w");
+  const r = spawnSync("cargo", args, { cwd: ROOT, env: childEnv, stdio: ["ignore", fd, fd] });
+  fs.closeSync(fd);
+  const out = fs.readFileSync(logFile, "utf8");
+  const exitCode = r.error ? -1 : r.status;
+  const status = mutation.statusOfExitCode(exitCode);
+  const summary = (out.split(/\r?\n/).find((l) => /mutants? tested in/.test(l)) || "").trim();
+  parts.push({ package: pkg, exitCode, status, summary, log: path.relative(ROOT, logFile), files: group.files });
+}
+
+// 多包一个分片只产一份 report：状态取最坏，退出码用同一张表折回。
+const status = mutation.worstStatus(parts.map((p) => p.status));
+const exitCode = mutation.EXIT_BY_STATUS[status];
+const summary = parts.length === 1
+  ? parts[0].summary
+  : parts.map((p) => p.package + "：" + (p.summary || p.status)).join("；");
+
 const report = {
   scope,
   unit: unit || null,
@@ -81,11 +126,13 @@ const report = {
   status,
   summary,
   ms: Date.now() - t0,
-  log: path.relative(ROOT, logFile),
+  log: parts.map((p) => p.log),
+  packages: parts,
 };
 fs.writeFileSync(REPORT, JSON.stringify(report, null, 2));
-console.log("[突变] " + status + "（exit " + exitCode + "）：" + (summary || "见日志 " + report.log));
-console.log("[突变] 报告 " + path.relative(ROOT, REPORT) + "；结果目录 mutants.out/；本次只作调查，不参与 TEST-REPORT-ACCEPTED");
+for (const p of parts) console.log("[突变] " + p.package + " " + p.status + "：" + (p.summary || "见日志 " + p.log));
+console.log("[突变] " + status + "（exit " + exitCode + "）：" + (summary || "见日志"));
+console.log("[突变] 报告 " + path.relative(ROOT, REPORT) + "；结果目录 mutants.out/<package>/mutants.out/；本次只作调查，不参与 TEST-REPORT-ACCEPTED");
 if (exitCode === 0) {
   console.log("MUTATION-OK");
   process.exit(0);
