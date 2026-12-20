@@ -12,7 +12,6 @@
 - **会话类型是落盘的声明，不是分支**：建会话时把类型表里那一条解析成 `SessionSpec`（`kind` / `name` / `loop_id` / `role` / `flows` / `auto`）写进 `meta.yaml`，之后装配只看这份声明——有流程就按流程装配，没有就一个 agent 直接轮循环（`spec.driven()`）；代码里没有「形态枚举」，也不按 id 分支（「整块交给核心」看 `auto`，不看名字）。类型 id 同时是命令与落盘用的词（ASCII），`name` 只给界面显示，`hint` 是选类型时的一句说明。
 - **会话类型是数据**：一个会话类型就是一串流程 id，声明在 `systools/profiles.yaml`（自带 single / collab / proxy 三条；`flows` 为空 = 没有流程、直接轮循环）。每条写清 `id`（命令与落盘用）、`name`（界面显示）、`hint`（一句说明）、`flows`、`auto`（这个类型整块交给核心：没有名单也没有需求）、`agent_visible`（**agent** 能不能用 `create_session` 建它；默认 false = 只有人经呈现层能建，人的入口不受它限制），以及**没有流程时**坐的静止段 `loop`（如 `standard` / `proxy`，解析成它唯一那个角色位）。**参与者与参与者位不在这里报**：一个流程段由哪些参与者出演（参与者只是 `roles` 白名单里的一个 id，没有提示词、也没有核心 / 成员之分；参与者位各报 `min` 员与它声明的机制动作）是段自己的声明，在 `systools/loops.yaml` 的 `loops`（新增流程段在那里加一条，写了 `builder` 的才能当流程；参与者白名单在同文件的 `roles`）。装配期校验：id 唯一且不含空白、流程已注册且不重复出现、没有流程的类型要有静止段且它不能是流程段、有流程的类型不该再声明静止段、流程段至少一个参与者位、静止段恰好一个、参与者位引用的参与者在册且它声明的动作都在工具总表里；每个流程段把它的参与者位人数求和，一条会话类型的几个流程段取最大，折成 `min_agents`（这一串流程开跑至少要有几个 agent，每段都得在自己的会话里跑得起来）：建会话时人数不够就直接拒绝，代拟名单由流程在建组时判（跨表规则在 `src/units/business/session_model/domain/decls.rs` 的 `SessionDecls::validate`，装载在 `src/units/business/session_model/detail/yaml_decls.rs`）。
 - **形状只由类型表定**：没有现拼流程的旁路——`create_session` 的 `kind` 必填，表里没有的类型直接建不出来（`SessionOpsService::create` 报「会话类型表里没有「…」这个类型」，`src/units/business/session_ops/service/create.rs`）。两扇门共用同一份类型表，但收窄面不同：**人经呈现层**只按「表里有没有」判；**agent** 的 `create_session` 只收 `agent_visible: true` 的类型（`catalog_agents` 的 `scope=types` 也只列这一组，`src/units/business/proxy/service/proxy.rs` 的 `resolve_new_session` 按 `catalog.kinds` 校验）。
-- **复合流程按段推进、按段恢复**：一条类型的多个流程段由 `Sequence` 串起来，前一段收尾就把产物（`Artifact`）原样交给下一段并把行号接上；每推进一段写一条 `kind = stage` 的落盘事实（`seq[i]`、切点行号、交出的产物），重建时据此**只造起跑点之后的段**，当前段只拿切点之后的转录窗口（`src/units/business/turn_state/domain/stage.rs`、`src/units/business/turn_state/domain/sequence.rs`、`src/units/business/turn_state/domain/flows.rs`）。产物种类与本段 `produces` / 下一段 `accepts` 对不上就停在原地并记一条提示，不静默推进；进度事实缺失或段表变了（事实指向的段不在了）就退回第一段重推。
 - **agent 会话在第一个回合按需建**。
 - 主会话投影行带 `turn`（fork 前缀复制按同一回合对齐）；工具面由唯一命令目录按 `open_commands` 投影（见 §五）；压缩：`compact` 工具 + `compacted` 转录行 + 发送视图，按模型窗口百分比自动触发。
 
@@ -155,11 +154,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 
 - **讨论不由泵自己调模型，而是"泵只决定、核心驱动"**——与任务链的节点派发**同一套路**。
 
-- 理由是会话归属：生成期间协作会话被**移出核心表**（own-and-return），它碰不到表里的 agent 会话；而 agent 会话必须留在表里，用户才能随时进去发言。所以**驱动权归核心**（它同时看得到两边）（`src/units/business/turn/turn/service/flow.rs`）。
 
-- **驱动只认流程面**：核心驱动（`src/units/business/turn/turn/service/flow.rs` 与 `src/units/business/turn/turn/service/generation/collab.rs`）与具体流程之间只隔一层 `session::api::Flow`——开场 / 推进一步（`start` / `step`）、取走让出的一步（`take_ask` 交出 `MemberAsk`）、交回处置（`handback` 判为 `Handback`，再由 `feed` / `pass_over` 落地）、处置自己发的关卡（`settle` 把出队的票交回流程，`settles_inline` 决定这一关要不要就地收尾）。可派的活（`WorkPlan`：哪些节点该派、谁在跑、节点的提示词与返工提示、开跑与收工的记账、开工事件）也走这层面，节点派发与改需求不再下行认具体流程；其余通用动作（撤回同意、改需求的沙箱改写、行号、子会话的默认作答）同样是流程面的默认方法。协作的实现只有 `src/units/business/collab/service/flow.rs` 一处；换一套流程只换一个实现，驱动不动。
-- **流程可以串起来**：会话类型表里的 `flows` 是一串，装配期用 `turn_state::api::sequence_of`（`src/units/business/turn_state/domain/sequence.rs` 的 `Sequence`）串成一条——前一段 `is_done` 就把自己的 `output` 交给下一段的 `intake`（行号一路传下去），驱动仍只认一条 `Flow`。交接的东西不是裸字符串，而是 `session_model` 的 `Artifact`（`src/units/business/session_model/domain/artifact.rs`：`Requirement` 用户需求 / `Summary` 上一段的文本产物）；复合流程只搬运、不看内容，接不接得住由段声明 `Loop::accepts` / `produces`（`src/units/business/session_model/domain/mechanism.rs`）在装配期校验——第一段必须收得下用户需求，后一段必须收得下前一段交出的产物，声明错了 `Profiles::validate` 当场报错。业务面（`part` / `part_mut`）指向**当前这一段**，所以派节点、改需求这类动作不必知道自己是第几段。会话级事实由驱动同时通知每一段（`adopt_roster`：代拟的名单一确认，后面那一段也要认得出谁能出演）。协作就是这样拆成两段的：`discuss` 交出的总结成为 `execute` 的需求。
-- **装配按类型表点菜**：新建与重建都只问类型表要 `flows` 的 id，经组合根注入的流程工厂（`turn_state::api::Flows` + `FlowSetup`，`src/units/business/turn_state/domain/flows.rs`）逐段造出来再串起来；每一段点名的实现名（段声明 `builder`）由**注册表**查（`src/units/business/turn_state/domain/builder.rs` 的 `FlowBuilders`，注册项由各单元交、组合根在 `Core::new` 登记），查不到就如实报「没有注册这个流程实现」。`session_ops` 与 `turn` 因此不出现任何具体流程的类型（`src/units/business/session_ops/service/create.rs`、`src/units/business/turn/turn/service/rebuild.rs`），新增一种流程也不改装配点。
 - **关卡归发起它的流程**：队列只认卡、卡号与选项（`kernel::Ask`），不解释 `kind` 是哪一关；回答出队后驱动把 `GateTicket` 交回流程面的 `settle`，由流程自己落定并说要不要接着推进（`Settle`）。所以 `runtime` 与 `turn` 里不再有「这是代拟名单那一关」这类判断。
 
 ### 看不见的回合：运行态与逐片外送
@@ -439,17 +434,15 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 
 ## 十一、联动
 
-- 任务链、审查关卡、验收与边界：见 [task-chain.md](../collab/task-chain.md)
 - 系统工具、流程段与参与者（谁能用哪些工具）：见 [tools-and-roles.md](../tools/tools-and-roles.md)
 - 协作流程的产品视角：见 [PRODUCT.md](../../PRODUCT.md)
 
 ## 检查
 - 会话与 fork → `src/tests/session/`。
-- 回合与并发 → `src/tests/collab/` 与 `src/tests/runtime.rs`。
+- 回合与并发 → `src/tests/runtime.rs`。
 - 压缩 → `src/tests/api/compaction.rs`。
 
 ## 路由
-- 任务链与审查关卡：[../collab/task-chain.md](../collab/task-chain.md)
 - 工具、流程段与参与者：[../tools/tools-and-roles.md](../tools/tools-and-roles.md)
 - 呈现层契约：[../presentation/contracts.md](../presentation/contracts.md)
 - 权限语义：[../permission/README.md](../permission/README.md)

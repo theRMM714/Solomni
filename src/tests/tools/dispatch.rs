@@ -5,7 +5,7 @@
 
 use super::super::builders::*;
 use super::super::prelude::*;
-use crate::units::business::session_model::api::{MEETING, SINGLE};
+use crate::units::business::session_model::api::SINGLE;
 #[test]
 pub(crate) fn same_named_tools_across_modules_are_no_longer_a_conflict() {
     let mut a = module_of("a");
@@ -42,49 +42,6 @@ pub(crate) fn same_named_tools_across_modules_are_no_longer_a_conflict() {
         core.create_work(one_agent).is_ok(),
         "同名工具同属一个 agent 也应能建"
     );
-    // 同一模块可以同时属于两个 agent（共用；各自独立沙箱与工具面）。
-    let cross = SessionSpec {
-        context_docs: None,
-        freshness: None,
-        worktree: true,
-        name: "cross".to_string(),
-        kind: MEETING.to_string(),
-        agents: vec![
-            AgentMeta {
-                name: "甲".to_string(),
-                transient: true,
-                modules: vec!["a".to_string()],
-                model: None,
-                chara: String::new(),
-            },
-            AgentMeta {
-                name: "乙".to_string(),
-                transient: true,
-                modules: vec!["a".to_string()],
-                model: None,
-                chara: String::new(),
-            },
-        ],
-        task: Some("需求".to_string()),
-        delegate: false,
-        permission: None,
-        sandbox: decl_of(crate::units::pure::exec_model::api::Side::Host, None),
-        workspace: None,
-        root: None,
-    };
-    let opened = core
-        .create_work(cross)
-        .expect("同一模块可被多个 agent 共用");
-    assert_eq!(opened.agents, vec!["甲".to_string(), "乙".to_string()]);
-    let (meta, _) = core.lifecycle.history_open("cross").expect("打开会话");
-    assert_eq!(meta.agents.len(), 2);
-    assert!(
-        meta.agents
-            .iter()
-            .all(|a| a.modules == vec!["a".to_string()]),
-        "两个 agent 都装同一个模块"
-    );
-    assert_eq!(meta.modules, vec!["a".to_string()], "meta.modules 去重");
 }
 
 /// 目的：两个模块可以声明**同名**工具（信封里的 module 消歧）；每次调用跑在各自模块的目录里。

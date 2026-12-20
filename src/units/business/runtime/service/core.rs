@@ -95,21 +95,6 @@ impl Core {
         decls: Arc<crate::units::business::session_model::api::SessionDecls>,
     ) -> Core {
         let compact = Arc::new(CompactRuntime::new(Arc::clone(&llm)));
-        // 流程注册表在这里装配：turn / work 只认 `turn_state::api::Flows`，具体流程的类型只出现在 `collab` 单元里。
-        // 段声明点名要哪个实现（`systools/loops.yaml` 的 `builder`），表在这里按名字登记，装配点没有分支。
-        let flows: Arc<dyn crate::units::business::turn_state::api::Flows> =
-            Arc::new(crate::units::business::turn_state::api::FlowBuilders::new(
-                Arc::clone(&decls),
-                crate::units::business::collab::api::flow_builders(
-                    Arc::clone(&llm),
-                    Arc::clone(&modules),
-                    Arc::clone(&prompt),
-                    Arc::clone(&systools),
-                    Arc::clone(&tools),
-                    Arc::clone(&log),
-                    Arc::clone(&context),
-                ),
-            ));
         // 回合状态收在 turn_state：它只认入站面与压缩工厂，不认 runtime 的端口（`mechanism` 不得依赖 `usecase`）。
         let turn = crate::units::business::turn_state::api::Turn::new(
             Arc::clone(&workspace),
@@ -129,7 +114,6 @@ impl Core {
             Arc::clone(&history),
             Arc::clone(&modules),
             Arc::clone(&packages),
-            Arc::clone(&flows),
             Arc::clone(&decls),
         );
         // work 用例面与 runtime 共享同一批入站面（Arc 克隆，不新建实现）。
@@ -144,12 +128,10 @@ impl Core {
             Arc::clone(&packages),
             Arc::clone(&provision),
             Arc::clone(&modules),
-            Arc::clone(&llm),
             Arc::clone(&tools),
-            Arc::clone(&prompt),
             Arc::clone(&systools),
             Arc::clone(&log),
-            flows,
+            Arc::clone(&decls),
         );
         let lifecycle = crate::units::business::lifecycle::api::Lifecycle::new(
             crate::units::business::lifecycle::api::LifecycleDeps {
@@ -730,16 +712,6 @@ impl Core {
     pub fn unavailable_modules_now(&self) -> BTreeMap<String, Vec<String>> {
         self.session_ops
             .unavailable_modules_now(self.probe.as_ref())
-    }
-
-    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
-    pub fn suggest_models(
-        &self,
-        task: &str,
-        kind: &str,
-    ) -> Result<(Vec<AgentSuggestion>, Vec<SessionEvent>), String> {
-        self.session_ops
-            .suggest_models(self.registry.as_ref(), task, kind)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。

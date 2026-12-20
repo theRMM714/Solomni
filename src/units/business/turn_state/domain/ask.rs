@@ -1,4 +1,4 @@
-//! 目的：**裁决通道在回合侧的两个面**——工具层的阻塞面（`kernel::ports::AskUser`）与流程段的挂起面（`session_model` 的 `AskDesk`）。
+//! 目的：**裁决通道在回合侧的面**——工具层的阻塞面（`kernel::ports::AskUser`）。
 //! 管：把一问推进同一条队、等回答、构不出可用选项或做不下去时的收场（发起方决定停不停会话）。
 //! 不管：问什么、有几个选项（发起方给）、回答怎么落进业务（处置归发起方）、界面怎么画（呈现层）。
 //! 联动：走的是**同一条通道**（同一条队、同一张卡、同一条回答命令），契约见 docs/session/session-model.md 的
@@ -7,7 +7,6 @@
 use crate::kernel::api::types::Ask;
 use crate::kernel::api::types::AskOutcome;
 use crate::kernel::ports::AskUser;
-use crate::units::business::session_model::api::AskDesk;
 use crate::units::business::transcript::api::SessionEvent;
 use crate::units::business::turn_state::domain::decisions::{Gates, SlotWake};
 use std::sync::Arc;
@@ -93,134 +92,5 @@ impl AskUser for SessionAsk {
         self.halted
             .store(true, std::sync::atomic::Ordering::Relaxed);
         (self.stop)(&self.sid);
-    }
-}
-
-/// 目的：裁决通道**发起面**的实现：把同一份队列收窄成"挂起 + 有没有人在等"。
-/// 约束：它只是视图——队列本体、卡号、回答的校验都在门里，这里不另存任何状态。
-pub struct DeskFace {
-    door: Arc<dyn Gates>,
-}
-
-impl AskDesk for DeskFace {
-    fn later(&self, card: Option<&str>, ask: &Ask) -> (String, Vec<SessionEvent>) {
-        self.door.later(card, ask)
-    }
-
-    fn pending(&self) -> bool {
-        !self.door.is_empty()
-    }
-
-    fn head(&self) -> Option<(String, Ask)> {
-        self.door.head()
-    }
-
-    fn drop_head(&self) {
-        self.door.drop_head()
-    }
-}
-
-/// 目的：把一条队列收窄成发起面（流程段挂卡用）。
-pub fn desk_face(door: Arc<dyn Gates>) -> Arc<dyn AskDesk> {
-    Arc::new(DeskFace { door })
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::units::business::turn_state::domain::decisions::DecisionDoor;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Mutex, MutexGuard};
-
-    /// 目的：这一趟的外送事件（断言"有没有推卡 / 有没有留警告"）。
-    type Seen = Arc<Mutex<Vec<SessionEvent>>>;
-
-    /// 目的：造一个接了空队与可观测停止口的工具层提问端口。
-    fn port(seen: &Seen, stopped: &Arc<AtomicBool>) -> (SessionAsk, Arc<dyn Gates>) {
-        let door: Arc<dyn Gates> = Arc::new(DecisionDoor::default());
-        let ask = SessionAsk::new(
-            Arc::clone(&door),
-            "s1",
-            Box::new({
-                let seen = Arc::clone(seen);
-                move |e| {
-                    let mut g = seen.lock().unwrap_or_else(|x| x.into_inner());
-                    g.push(e);
-                }
-            }),
-            Box::new({
-                let stopped = Arc::clone(stopped);
-                move |_sid| stopped.store(true, Ordering::Relaxed)
-            }),
-        );
-        (ask, door)
-    }
-
-    fn taken(seen: &Seen) -> MutexGuard<'_, Vec<SessionEvent>> {
-        seen.lock().unwrap_or_else(|x| x.into_inner())
-    }
-
-    fn ask(options: Vec<(&str, &str)>) -> Ask {
-        Ask {
-            role: "tools".to_string(),
-            name: "围栏".to_string(),
-            title: "要不要破例".to_string(),
-            body: String::new(),
-            detail: String::new(),
-            options: options
-                .into_iter()
-                .map(|(id, label)| (id.to_string(), label.to_string()))
-                .collect(),
-            kind: "fence".to_string(),
-            payload: serde_json::Value::Null,
-            notes: Vec::new(),
-        }
-    }
-
-    /// 目的：没有一条能执行的选项就**不问**：只回 NoOptions，不推卡、不停会话（停不停由发起方定）。
-    #[test]
-    fn an_empty_option_set_reads_as_no_options_and_leaves_the_session_running() {
-        let seen: Seen = Arc::new(Mutex::new(Vec::new()));
-        let stopped = Arc::new(AtomicBool::new(false));
-        let (port, door) = port(&seen, &stopped);
-        assert_eq!(port.ask(&ask(Vec::new())), AskOutcome::NoOptions);
-        assert!(!stopped.load(Ordering::Relaxed), "发起方没让停就不许停");
-        assert!(door.is_empty(), "没有选项就一张卡都不许推");
-        let g = taken(&seen);
-        assert!(
-            g.iter().any(
-                |e| matches!(e, SessionEvent::Notice(t) if t.contains("没有一条能执行的选项"))
-            ),
-            "要留一条警告说明这一问没问出去"
-        );
-    }
-
-    /// 目的：没人答（这一趟没有可回答的前端）如实按 NoAnswer 收场，并留一条说明。
-    #[test]
-    fn a_question_nobody_can_answer_reads_as_no_answer() {
-        let seen: Seen = Arc::new(Mutex::new(Vec::new()));
-        let stopped = Arc::new(AtomicBool::new(false));
-        let (port, door) = port(&seen, &stopped);
-        let port = Arc::new(port);
-        let waiting = {
-            let port = Arc::clone(&port);
-            std::thread::spawn(move || port.ask(&ask(vec![("go", "跑一次")])))
-        };
-        let mut spins = 0;
-        while door.is_empty() && spins < 500 {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            spins += 1;
-        }
-        assert!(!door.is_empty(), "先登记再等");
-        // 重建 = 这一趟没有回答者（不是用户停止）。
-        door.rebuild(0);
-        let outcome = waiting.join().expect("等待线程");
-        assert_eq!(outcome, AskOutcome::NoAnswer);
-        assert!(!stopped.load(Ordering::Relaxed), "没人答不等于停会话");
-        let g = taken(&seen);
-        assert!(
-            g.iter()
-                .any(|e| matches!(e, SessionEvent::Notice(t) if t.contains("没人能答"))),
-            "要留一条说明，别让人以为跑过了"
-        );
     }
 }

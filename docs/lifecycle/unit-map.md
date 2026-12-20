@@ -15,5 +15,4 @@
 | `src/units/business/lifecycle.rs` | 单元入口与公开面 |
 | `src/units/business/lifecycle/api.rs` | 入站面：`RebuildDeps`（登记处与探针按次传入）；删除收尾对象与撤权回调经这里转出 |
 | `src/units/business/lifecycle/service.rs` | 方法族入口：`Lifecycle` 的六个入站面与构造（组合根专用，不新建实现） |
-| `src/units/business/lifecycle/service/restore.rs` | `restore_session`：按当前内容日志重建并放回会话，新行续号取全量最大 id + 1 |
 | `src/units/business/lifecycle/service/history.rs` | 历史列出 / 只读打开 / 删除四段：`delete_plan`（调用方线程读盘）、`delete_detach`（核心线程内存账）、`retire_plan` 墓碑、`delete_tail` → `spawn_delete` 后台 `SessionDelete::run`（先停 guest 再删墓碑条目）、`sweep_retired` 启动续删、`FenceRelease` 后台撤权 |

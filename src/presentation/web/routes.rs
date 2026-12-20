@@ -281,16 +281,6 @@ pub const ROUTES: &[Route] = &[
         statuses: &[200, 400],
         note: "yes 为假只给预览（blockers 点名占用的会话/服务）；yes 为真被占用就如实拒绝，否则删掉这个精确版本",
     },
-    Route {
-        id: "suggest",
-        method: "POST",
-        pattern: "/api/suggest-models",
-        capability: "SessionOps::suggest_models",
-        request: "{task,kind}",
-        response: "{ok,agents}",
-        statuses: &[200, 400],
-        note: "核心推荐 agent 草案（带理由；用户可改）",
-    },
 ];
 
 /// 目的：命中结果：路由 + 路径参数（按 pattern 里出现的名字取值；已百分号解码）。

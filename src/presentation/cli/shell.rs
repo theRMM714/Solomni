@@ -299,11 +299,8 @@ fn parse_session_flow(tail: &[&str]) -> Result<Value, String> {
         i += 1;
     }
     let mode = mode.ok_or("缺少 --mode")?;
-    if !matches!(mode.as_str(), "single" | "collab" | "proxy") {
-        return Err(format!(
-            "--mode 只认 single / collab / proxy（收到 {}）",
-            mode
-        ));
+    if !matches!(mode.as_str(), "single" | "proxy") {
+        return Err(format!("--mode 只认 single / proxy（收到 {}）", mode));
     }
     let mut obj = serde_json::Map::new();
     obj.insert("mode".to_string(), Value::String(mode));
@@ -350,7 +347,7 @@ fn run_op(
             Ok(v) => v,
             Err(e) => {
                 outln!(
-                    "[用法] {}；写法：solomni session create --mode single|collab|proxy [agents...]",
+                    "[用法] {}；写法：solomni session create --mode single|proxy [agents...]",
                     e
                 );
                 return Outcome::Done(2);

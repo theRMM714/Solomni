@@ -31,13 +31,6 @@ pub struct Content {
 }
 
 impl Content {
-    /// 目的：空内容。
-    pub fn empty() -> Content {
-        Content {
-            entries: Vec::new(),
-        }
-    }
-
     /// 目的：把线格式（transcript 事件里的行 + 其余事实）读成条目。
     /// 参数：events = 落盘流水里的 JSON 事件。
     /// 约束：认不出的行与事件留在 Raw 里，下一次写回原样出现。
@@ -112,26 +105,6 @@ impl Content {
         self.lines().find(|l| l.id == id)
     }
 
-    /// 目的：追加一条行（写扩展共用的基础写）。
-    pub fn push_line(&mut self, line: LineView) {
-        self.entries.push(Entry::Line(Box::new(line)));
-    }
-
-    /// 目的：追加一条事实（kind 由写扩展自己定，本体不解释）。
-    /// 参数：kind = 线上 type；body = 铺平后的载荷（不含 type，这里补上）。
-    pub fn push_fact(&mut self, kind: &str, mut body: serde_json::Value) {
-        if let serde_json::Value::Object(m) = &mut body {
-            m.insert(
-                "type".to_string(),
-                serde_json::Value::String(kind.to_string()),
-            );
-        }
-        self.entries.push(Entry::Fact {
-            kind: kind.to_string(),
-            body,
-        });
-    }
-
     /// 目的：某个 kind 的全部事实（按落盘顺序）。
     pub fn facts(&self, kind: &str) -> Vec<&serde_json::Value> {
         self.entries
@@ -187,32 +160,6 @@ impl Content {
         rows.get(aligned).map(|l| l.id).unwrap_or(u64::MAX)
     }
 
-    /// 目的：读时变换：藏掉落在区间里的行（区间由调用方解释，如留档折叠）。
-    /// 参数：ranges = 半开区间 [before, from) 的列表。
-    /// 约束：带 line 的事实随那一行一起藏；不带的事实（如留档标记本身）留着。
-    pub fn hide(&self, ranges: &[(u64, u64)]) -> Content {
-        let hidden = |id: u64| {
-            ranges
-                .iter()
-                .any(|(before, from)| *before <= id && id < *from)
-        };
-        let entries = self
-            .entries
-            .iter()
-            .filter(|e| match e {
-                Entry::Line(l) => !hidden(l.id),
-                Entry::Fact { body, .. } => body
-                    .get("line")
-                    .and_then(|l| l.as_u64())
-                    .map(|id| !hidden(id))
-                    .unwrap_or(true),
-                Entry::Raw(_) => true,
-            })
-            .cloned()
-            .collect();
-        Content { entries }
-    }
-
     /// 目的：写时变换：只保留 id < keep 的条目（回档删除 / 恢复才用，属版本控制）。
     /// 参数：keep = 保留 id。
     /// 约束：先对齐回复边界；第一条被截的行之后的事实一并丢弃（事件流是时序的）。
@@ -239,27 +186,6 @@ impl Content {
             }
         }
         Content { entries }
-    }
-
-    /// 目的：读时变换：被「改需求」取代的旧行不进内容（历史仍在，审计看得到）。
-    /// 约束：取代关系由写扩展追加的 `supersede` 事实声明（targets = 旧行的 id）。
-    pub fn superseded(&self) -> Content {
-        let mut ranges = Vec::new();
-        for ev in self.facts("supersede") {
-            let Some(targets) = ev.get("targets").and_then(|v| v.as_array()) else {
-                continue;
-            };
-            for t in targets {
-                if let Some(id) = t.as_u64() {
-                    // 单行区间：hide 用半开区间 [id, id+1)。
-                    ranges.push((id, id + 1));
-                }
-            }
-        }
-        if ranges.is_empty() {
-            return self.clone();
-        }
-        self.hide(&ranges)
     }
 
     /// 目的：当前活动视图（转录只追加，没有折叠区间）。

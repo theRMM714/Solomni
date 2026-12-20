@@ -77,7 +77,7 @@ Loop { id: "discuss", builder: Some("discuss"), cast: vec![Cast { role: "discuss
 - **装配只有一处**：`src/units/business/agentloop/domain/assemble.rs` 按开放配置、模块与就绪服务表投影工具；工作台策略只接执行者与回合钩子，提示词与原生声明都读同一份 `SeatFace`。
 - **换席携带段与参与者**（`session::TurnRun.loop_id` / `TurnRun.role`）：驱动换身份时由会话更新身份与授权策略（`AgentSession::enter_identity` → `MemberTools::enter_identity`）。开放配置固定时，换席后的工具面与声明面仍相同，变的只是身份、机制说明与 `LoopPolicy` 的 `deny`/`ask`。
 - **典型用法是显式写一份开放清单**：例如给单机/执行会话开放 `read`、`list`、`grep`、`write`、`edit`、`patch`、`delete`、`shell`、需要的 `work_*` 与模块工具；若还要讨论，再把 `say`、`agree`、`leave`、`ask` 加进同一份列表。它不按角色自动收窄；不想让某段写盘时，用该段的 `deny` 在授权层拦。
-- **核心操作不走 agent 会话**：整理方案 / 节点验收 / 名单 / 判定 / 总验收由需求方（`collab`、`slate`）直接发一次请求，自带提示词段（`prompts/ops/planning.yaml`）与工具 id；面 = 该工具 + 只读核实面（`agentloop::core_op`）。只读核实环境固定只开 `read` / `list` / `grep`，不受用户开放配置影响。原生通道由声明槽给声明，信封通道由提示词段写清载荷——总表同样不进提示词。它们既不占参与者位，也不在 `systools/loops.yaml` 的 `cast` 里。
+- **multi_node 是普通工具**：由会话模式固定工具组带进面；调用时为每个节点建普通单机会话并注入 `submit_report` 回报工具，按 `deps` 解锁，全部完成后通知主会话。原来的讨论段、协作会话模式与核心操作链路已删除。
 
 ## 三、越权校验
 
@@ -265,7 +265,7 @@ prompts/
 - 工具面由开放配置投影：声明面与放行面同源同值（进请求体的声明槽与恒定工具块、执行校验读同一份 id）；`Loop.deny` / `Loop.ask` 仍在执行前按段判定；越权调用如实拒绝并落工具行，回执写明当前段 / 参与者位与这一刻能调的 id；悬空引用由装配期 `loop_check::problems()` 挡下。
 - 核心操作与执行席回报都从**工具参数**取载荷。
 - 代理会话复用**通用成员循环**（没有「代理专用」分支）；工具动作经队列桥回核心线程执行。
-- 呈现面：Web 建工作向导含代理形态，会话状态栏显示上下文用量与共享区提交；上下文卡片的累计行读 meta 的 `usage_totals`；「过期内容换成占位符」与保底在创建向导与会话配置里设（动作 `set_context_freshness`），约定文档名单同在两处（创建走 `create_session` 的 `context_docs`、改走 `set_context_docs`）；CLI 有 `resident` / `secret` 入口，版本资源经独立 `solomni work <动作>`。链的流程见 [task-chain.md](../collab/task-chain.md)。
+- 呈现面：Web 建工作向导含代理形态，会话状态栏显示上下文用量与共享区提交；上下文卡片的累计行读 meta 的 `usage_totals`；「过期内容换成占位符」与保底在创建向导与会话配置里设（动作 `set_context_freshness`），约定文档名单同在两处（创建走 `create_session` 的 `context_docs`、改走 `set_context_docs`）；CLI 有 `resident` / `secret` 入口，版本资源经独立 `solomni work <动作>`。。
 
 ## 十二、联动
 

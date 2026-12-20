@@ -9,5 +9,4 @@ pub mod layout;
 pub mod permission;
 pub mod receipt;
 pub mod registry_model;
-pub mod taskchain;
 pub mod tool_names;

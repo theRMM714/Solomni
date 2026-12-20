@@ -306,8 +306,6 @@ pub(crate) fn route(
             match faces.commands.execute(call) {
                 // 生成类只回**事件台头部序号**：事实由长轮询按 since 订阅。
                 Ok(CommandResult::Advanced(adv)) => ok_json(json!({ "head": adv.head })),
-                // 回档 / 改需求返回完整重放（前端整体重建）。
-                Ok(CommandResult::Replayed(events)) => ok_json(json!({ "events": events })),
                 // 其余给一份结构化结果（{ok:true} / {sid,agents} …）。
                 Ok(CommandResult::Done(v)) => {
                     // 设置保存后把最新的 storage 策略推给存储面（不重启；下次构建/回收生效）。
@@ -667,43 +665,9 @@ pub(crate) fn route(
             ok_json(json!({ "ok": true }))
         }
 
-        // ---- 核心推荐模型 ----
-        "suggest" => {
-            let req = match parse_body(body) {
-                Ok(v) => v,
-                Err(e) => return complaint(400, e),
-            };
-            let task = str_field(&req, "task");
-            // 前端旧字段叫 mode，两者同义：都只是会话类型 id。
-            let raw = str_field(&req, "kind");
-            let raw = if raw.trim().is_empty() {
-                str_field(&req, "mode")
-            } else {
-                raw
-            };
-            let kind = match parse_kind(&raw) {
-                Ok(k) => k,
-                Err(e) => return complaint(400, e),
-            };
-            match faces.session_ops.suggest_models(&task, &kind) {
-                Ok(agents) => ok_json(json!({ "ok": true, "agents": agents })),
-                Err(e) => complaint(400, e),
-            }
-        }
-
         // 目录里有、这里却没有分支 = 程序缺陷（契约测试会逐条点名）。
         _ => complaint(500, "路由目录与处理器不一致（程序缺陷）"),
     }
-}
-
-/// 目的：请求里的会话类型 → 类型 id：唯一解析处；空值如实报错（路由据此回 400）。
-/// 约束：不复制会话类型表——在册与否由工作单元按 systools/profiles.yaml 判。
-pub fn parse_kind(s: &str) -> Result<String, String> {
-    let kind = s.trim();
-    if kind.is_empty() {
-        return Err("kind 不能为空（要会话类型表里的一个）".to_string());
-    }
-    Ok(kind.to_string())
 }
 
 /// 概览状态：模块清单 + 供应商/模型视图 + 核心默认 + 进行中会话（均无密钥）。

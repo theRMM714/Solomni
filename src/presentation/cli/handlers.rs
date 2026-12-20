@@ -3,7 +3,7 @@
 //! 不管：词法与参数校验（已由 `Op` 派生）、业务规则（各单元）、终端渲染（`commands` / `flows` 继续负责）。
 //! 联动：`shell` 在 `Op` 校验后按 id 查表；`commands` / `flows` 提供具体实现；契约在 `solomni-cli`。
 
-use super::flows::{collab_flow, proxy_flow, single_flow};
+use super::flows::{proxy_flow, single_flow};
 use super::shell;
 use crate::presentation::faces::Faces;
 use crate::units::business::runtime::api::CliActionHost;
@@ -104,16 +104,6 @@ pub(crate) fn single_handler(
     single_flow(&ctx.faces, system, args, &ctx.opts, ctx.handlers)
 }
 
-pub(crate) fn collab_handler(
-    ctx: &CliContext,
-    _system: &(dyn System + 'static),
-    _op: &Op,
-    args: &Value,
-) -> Outcome {
-    collab_flow(&ctx.faces, args, &ctx.opts);
-    Outcome::Done(0)
-}
-
 pub(crate) fn proxy_handler(
     ctx: &CliContext,
     system: &(dyn System + 'static),
@@ -185,14 +175,10 @@ pub(crate) fn create_session_handler(
     if let Some(mode) = args.get("mode").and_then(Value::as_str) {
         return match mode {
             "single" => single_flow(&ctx.faces, system, args, &ctx.opts, ctx.handlers),
-            "collab" => {
-                collab_flow(&ctx.faces, args, &ctx.opts);
-                Outcome::Done(0)
-            }
             "proxy" => proxy_flow(&ctx.faces, system, None, &ctx.opts, ctx.handlers),
             other => {
                 ctx.emit_line(&format!(
-                    "[用法] --mode 只认 single / collab / proxy（收到 {}）",
+                    "[用法] --mode 只认 single / proxy（收到 {}）",
                     other
                 ));
                 Outcome::Done(2)

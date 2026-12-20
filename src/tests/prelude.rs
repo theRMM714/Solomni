@@ -5,10 +5,6 @@
 
 pub(crate) use super::doubles::*;
 
-pub use crate::units::business::collab::service::discussion::{
-    Discussion, MAX_ROUNDS, Member, TurnOut,
-};
-
 pub use crate::units::business::llm::api::Channel;
 
 pub use crate::units::business::llm::api::{BoxedChat, Chat, Chunk, CompleteOpts, Completion, Msg};
@@ -47,11 +43,6 @@ pub use crate::units::business::workspace::ports::WorkspaceStore;
 
 pub use crate::units::business::session_ops::api::{ConfigAgent, SessionEdit, SessionSpec};
 pub use crate::units::business::transcript::api::SessionEvent;
-
-pub use crate::units::business::collab::api::{CollabEvent, Pending};
-
-/// 目的：裁决卡的选项 id（契约）：测试按它作答，不按文案。
-pub use crate::units::business::collab::api::{OPT_BEGIN, OPT_PLAN_SAY, OPT_SLATE_CONFIRM};
 
 pub(crate) use crate::units::business::runtime::service::Core;
 

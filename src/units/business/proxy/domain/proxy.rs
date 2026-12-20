@@ -223,6 +223,7 @@ impl ControlAction {
 /// 目的：代理转达要代答的那张卡时，校验它给的选项 id **属于那张卡的选项集**（不合法如实拒绝）。
 /// 约束：代理**只认选项 id**，不给任何"从一句话猜选项"的规则——猜会替用户做主
 ///   （围栏卡的第一项正是"无围栏跑一次"，猜出来就是把用户的权限授出去）。
+#[cfg(test)]
 pub fn relay_reply(
     options: &[crate::units::business::transcript::api::OptionView],
     reply: &str,

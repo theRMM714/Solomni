@@ -99,17 +99,9 @@ pub fn work_root_of(history: &dyn History, meta: &SessionMeta) -> Result<String,
 /// 目的：一个 agent 的配置归属哪份名单：协作成员会话的名单在主会话，
 ///   proxy 子工作（父是代理）或顶层会话自己就是名单所有者；嵌套协作继续向上找。
 /// 约束：同一 agent 全树只有一份配置——子会话编辑写回这里，不留两份会漂的 meta。
-pub fn config_owner_of(history: &dyn History, meta: &SessionMeta) -> Result<SessionMeta, String> {
-    let mut owner = meta.clone();
-    while let Some(p) = owner.parent.clone() {
-        let pm = history.meta(&p)?;
-        if pm.spec.driven() {
-            owner = pm;
-        } else {
-            break;
-        }
-    }
-    Ok(owner)
+pub fn config_owner_of(_history: &dyn History, meta: &SessionMeta) -> Result<SessionMeta, String> {
+    // 名单归这条会话自己：没有可上溯的协作主会话。
+    Ok(meta.clone())
 }
 
 /// 目的：一台共享 guest 的**树级装配 meta**——把作用域根与其整棵子树的 agent 并成一份。

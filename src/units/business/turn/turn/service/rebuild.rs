@@ -4,7 +4,6 @@
 //! 联动：`runtime` 的启用与回档只经这里重建会话；代理会话由 `runtime` 的代理用例经 `build_proxy` 取。
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
 use crate::kernel::ports::HostProbe;
 use crate::units::business::catalog::modules::api::Module;
@@ -75,28 +74,7 @@ impl Turn {
         let issued = crate::units::business::turn_state::api::issued_in(events);
         let desk = self.desk_for(&meta.name, issued);
         desk.rebuild(issued);
-        let built = if meta.spec.driven() {
-            {
-                // 按这条会话声明里的流程序列重建：本层不认识任何具体流程（工厂是组合根注入的）。
-                let ids = meta.spec.flow_ids();
-                let setup = crate::units::business::turn_state::api::FlowSetup {
-                    settings: registry.snapshot(),
-                    core_channel: None,
-                    roster: meta.agents.clone(),
-                    delegated: meta.delegate,
-                    sandboxes: sandboxes.clone(),
-                    // 重建出来的整队进**同一条队**（按转录里已发出的卡号续号，已答过的不重问）。
-                    ask: crate::units::business::turn_state::api::desk_face(Arc::clone(&desk)),
-                };
-                let pipeline = crate::units::business::turn_state::api::sequence_of(
-                    &ids,
-                    &setup,
-                    &*self.flows,
-                    Some((meta, events)),
-                )?;
-                Session::Flow(Box::new(pipeline))
-            }
-        } else if !meta.is_proxy() {
+        let built = if !meta.is_proxy() {
             // 没有流程的单 agent：按 meta.agents[0] 重建（名单是唯一真相；模块数不限）。
             {
                 let a = meta

@@ -21,7 +21,7 @@ impl SessionOpsService {
         line: u64,
     ) -> Result<(SessionMeta, Option<u64>), String> {
         let meta = self.history.meta(sid)?;
-        if meta.parent.is_some() || meta.spec.driven() || meta.spec.auto {
+        if meta.parent.is_some() || meta.spec.auto {
             return Err("只能 fork 顶层单 agent 会话（子会话与流程型会话不参与）".to_string());
         }
         let anchor = if meta.worktree {
@@ -47,7 +47,7 @@ impl SessionOpsService {
         line: u64,
     ) -> Result<Vec<serde_json::Value>, String> {
         let (source_meta, raw) = self.history.load(source_sid)?;
-        if source_meta.parent.is_some() || source_meta.spec.driven() || source_meta.spec.auto {
+        if source_meta.parent.is_some() || source_meta.spec.auto {
             return Err("只能 fork 顶层单 agent 会话（子会话与流程型会话不参与）".to_string());
         }
         if line >= raw.next_id() {
@@ -77,7 +77,7 @@ impl SessionOpsService {
 
     fn try_anchor_session(&self, sid: &str) -> Result<(), String> {
         let (meta, raw) = self.history.load(sid)?;
-        if !meta.worktree || meta.parent.is_some() || meta.spec.driven() {
+        if !meta.worktree || meta.parent.is_some() {
             return Ok(());
         }
         let Some(agent) = meta.agents.first().map(|a| a.name.clone()) else {

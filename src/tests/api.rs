@@ -3,7 +3,6 @@
 //! 不管：HTTP 路由（本目录 routes）、协作回合内部（`src/tests/collab/`）、会话领域规则（`src/tests/session/`）。
 //! 联动：`src/units/business/runtime/api/` 与 `src/units/business/runtime/service/`。
 
-mod collab;
 mod compaction;
 mod core;
 mod events;

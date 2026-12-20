@@ -6,9 +6,7 @@
 
 use crate::tests::builders::versioned_workspace;
 use crate::tests::doubles::module_of;
-use crate::units::business::session_model::api::{
-    MEETING, RunState, SINGLE, SessionMeta, WorkspaceDecl,
-};
+use crate::units::business::session_model::api::{RunState, SINGLE, SessionMeta, WorkspaceDecl};
 use crate::units::business::tools::api::{MemberEnvFacts, member_env};
 use crate::units::business::workbench::api::{Area, Bench, VERSIONED_POLICY, WorkRoots};
 use crate::units::business::workspace::api::{
@@ -99,7 +97,7 @@ fn profile_narrows_with_the_chain() {
         }),
         narrowing: None,
     };
-    let mut child = meta("root--a", Some("root"), Side::Host, MEETING);
+    let mut child = meta("root--a", Some("root"), Side::Host, SINGLE);
     child.permission = PermissionOverride {
         ceiling: None,
         narrowing: Some(PermissionLayer {
@@ -145,7 +143,7 @@ fn shared_scope_applies_root_then_narrows_and_keeps_hard_deny() {
             deny: Vec::new(),
         },
     );
-    let mut child = meta("root--a", Some("root"), Side::Host, MEETING);
+    let mut child = meta("root--a", Some("root"), Side::Host, SINGLE);
     child.workspace = with_shared(
         child.workspace.clone(),
         SharedEdit {

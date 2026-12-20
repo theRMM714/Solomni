@@ -11,12 +11,9 @@ use crate::units::business::session_model::api::SINGLE;
 pub(crate) fn envelope_parse_clean() {
     let r =
         crate::units::business::llm::api::parse("{\"type\":\"ask\",\"text\":\"要 A 还是 B？\"}");
-    assert!(matches!(
-        r.verb,
-        crate::units::business::llm::api::Verb::Ask
-    ));
     assert_eq!(r.text, "要 A 还是 B？");
     assert!(!r.degraded);
+    assert!(r.tools.is_empty());
 }
 
 #[test]
@@ -31,34 +28,17 @@ pub(crate) fn envelope_wrapped_json_still_parses() {
     let r = crate::units::business::llm::api::parse(
         "好的：{\"type\":\"agree\",\"text\":\"同意\"} 以上。",
     );
-    assert!(matches!(
-        r.verb,
-        crate::units::business::llm::api::Verb::Agree
-    ));
+    assert_eq!(r.text, "同意");
     assert!(!r.degraded);
 }
 
 #[test]
 pub(crate) fn envelope_text_may_be_omitted() {
-    let r = crate::units::business::llm::api::parse("{\"type\":\"agree\"}");
-    assert!(
-        matches!(r.verb, crate::units::business::llm::api::Verb::Agree),
-        "缺 text 不影响表态"
-    );
+    let r = crate::units::business::llm::api::parse("{\"type\":\"text\"}");
     assert_eq!(r.text, "", "缺 text = 空串");
     assert!(!r.degraded);
-    let say = crate::units::business::llm::api::parse("{\"type\":\"say\"}");
-    assert!(
-        matches!(say.verb, crate::units::business::llm::api::Verb::Say) && !say.degraded,
-        "缺 text 的发言仍是干净信封"
-    );
-    assert!(say.text.is_empty());
-    // 缺 name 的工具信封仍是 malformed 信号，不被缺省 text 收编成发言。
+    // 缺 name 的工具信封仍是 malformed 信号，不被缺省 text 收编成文本。
     let bad = crate::units::business::llm::api::parse("{\"type\":\"tool\",\"args\":{}}");
-    assert!(matches!(
-        bad.verb,
-        crate::units::business::llm::api::Verb::Tool
-    ));
     assert!(bad.tools.iter().any(|t| t.malformed.is_some()));
 }
 
@@ -235,7 +215,7 @@ pub(crate) fn malformed_envelopes_are_classified_so_the_model_gets_the_right_fix
 #[test]
 pub(crate) fn envelope_tool_parses_name_and_args() {
     let r = crate::units::business::llm::api::parse(TOOL_CALL);
-    assert_eq!(r.verb, crate::units::business::llm::api::Verb::Tool);
+    assert!(!r.tools.is_empty());
     let inv = r.tools.first().cloned().expect("应有调用申请");
     assert_eq!(inv.name, "scan");
     assert!(
@@ -271,11 +251,6 @@ pub(crate) fn envelope_tool_parses_name_and_args() {
     );
     // name 缺失 = 工具信封但不合法 → **独立的 malformed 信号**（不再按原文发言收录）。
     let bad = crate::units::business::llm::api::parse("{\"type\":\"tool\",\"args\":{}}");
-    assert_eq!(
-        bad.verb,
-        crate::units::business::llm::api::Verb::Tool,
-        "看得出是想发工具信封"
-    );
     assert!(
         !bad.degraded,
         "malformed 与 degraded 是两回事（后者是信封缺失）"

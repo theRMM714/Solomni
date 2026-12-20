@@ -261,16 +261,12 @@ mod tests {
             roles: vec!["worker".to_string()],
             loops: vec![Loop {
                 id: "talk".to_string(),
-                builder: Some("discuss".to_string()),
                 cast: vec![Cast {
                     role: "worker".to_string(),
-                    min: 1,
-                    tools: vec!["say".to_string()],
+                    tools: Vec::new(),
                 }],
                 deny: vec![FS_WRITE.to_string()],
                 ask: Vec::new(),
-                accepts: Vec::new(),
-                produces: None,
             }],
         }
     }
@@ -343,7 +339,7 @@ mod tests {
     #[test]
     fn mode_tools_are_the_face_and_keep_loop_verdicts() {
         let (loops, book) = (declared(), book());
-        let open = ids(&["read", "say", "write"]);
+        let open = ids(&["read", "write"]);
         let report = explain(shape(&loops, &book, &open));
         assert_eq!(report.face, open, "放行面就是会话模式固定工具命中的 id");
         assert_eq!(report.declared, open, "两面同源");

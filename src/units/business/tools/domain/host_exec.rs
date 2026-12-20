@@ -18,6 +18,7 @@ use crate::units::business::sandbox::api::{
 use crate::units::business::tools::api::ToolExec;
 
 /// 目的：直接造一个本机执行面（不经策略表）：给只建工具面、不建会话的装配与测试用。
+#[cfg(test)]
 pub fn host_sandbox(tools: Arc<dyn ToolExec + Send + Sync>) -> Arc<dyn Sandbox> {
     Arc::new(HostSandbox {
         tools,

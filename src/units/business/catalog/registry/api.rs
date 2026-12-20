@@ -3,9 +3,7 @@
 //! 不管：四份 yaml 的内存形态与写路径（在 domain 与 service.rs）；持久化机制（在 ports / detail）。
 //! 联动：runtime 只持 Box<dyn Registry>；实现见 service.rs；消费方是 runtime 与呈现层。
 
-pub use crate::units::business::catalog::registry::domain::picks::{
-    model_listing, resolve_picks, unique_instance_name,
-};
+pub use crate::units::business::catalog::registry::domain::picks::unique_instance_name;
 pub use crate::units::business::catalog::registry::domain::providers::{
     AppSettings, LimitSettings, Settings, validate_context_list,
 };
@@ -91,7 +89,6 @@ pub trait Registry: Send + Sync {
     /// 这个模型登记在册吗。
     fn has_model(&self, id: &str) -> bool;
     /// 登记处里一个模型都没有吗（推荐与代拟的前置判据）。
-    fn any_models(&self) -> bool;
     /// 这个名字在册吗；不在 = 临时组合的实例（界面按此区分）。
     fn has_agent(&self, name: &str) -> bool;
     /// 该模型的工具调用形态：它自己的优先，其次核心默认，都没有 = envelope。
@@ -112,7 +109,6 @@ pub trait Registry: Send + Sync {
     /// 目的：按 draft 的供应商 + api_model 实测发送形状（要真实网络；不落盘）。
     fn probe_channel_shapes(&self, provider: &str, api_model: &str) -> Result<ShapeReport, String>;
     /// 登记处**快照**：协作会话自持一份（与今日 `settings.clone()` 同义，语义不变）。
-    fn snapshot(&self) -> Settings;
     // ---- 写：只有这里改登记处，改完就落盘 ----
     /// 新建/更新供应商。更新时 `api_key` 留空 = 保留原密钥（界面从不回显密钥）。
     fn provider_upsert(&mut self, id: &str, base_url: &str, api_key: &str) -> Result<(), String>;

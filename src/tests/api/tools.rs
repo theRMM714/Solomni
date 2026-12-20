@@ -10,8 +10,6 @@ use super::support::spawn;
 use crate::presentation::faces::Faces;
 use crate::units::business::runtime::api::Handle;
 use crate::units::business::runtime::api::{Caller, CommandCall, CommandResult};
-use crate::units::business::session_model::api::MEETING;
-use crate::units::business::transcript::api::SessionEvent;
 use crate::units::business::turn::turn::api::Output;
 use std::sync::Arc;
 
@@ -86,44 +84,6 @@ fn native_model_save_is_gated_by_measurement_but_envelope_is_not() {
             .map(|m| m.tools),
         Some(crate::units::pure::registry_model::api::ToolMode::Standard),
         "保存的就是实测通过的原生形态"
-    );
-}
-
-#[test]
-fn suggest_models_pushes_on_a_system_session_and_leaves_no_trace() {
-    let handle = spawn(
-        vec![module_of("a")],
-        vec![
-            "{\"type\":\"tool\",\"name\":\"slate\",\"args\":{\"picks\":[{\"name\":\"甲\",\"modules\":[\"a\"],\"model\":\"m\",\"why\":\"对口\"}]}}",
-        ],
-    );
-    let faces = Faces::from_handle(&handle);
-    let agents = faces
-        .session_ops
-        .suggest_models("做个东西", MEETING)
-        .expect("核心推荐");
-    assert_eq!(agents.len(), 1, "回包只给名单（渲染那一步的契约不变）");
-    let (batches, _head, _oldest) = handle.events().snapshot(
-        Some(crate::units::business::session_model::api::SYSTEM_SID_SUGGEST),
-        0,
-    );
-    assert!(
-        !batches.is_empty(),
-        "核心这一趟的行必须推出来（系统会话也是推的落脚点）"
-    );
-    let _: Vec<&SessionEvent> = batches.iter().flat_map(|l| l.events.iter()).collect();
-    assert!(
-        faces.history.list().expect("历史").is_empty(),
-        "系统会话只推不留：推荐没有工作区，不该落盘"
-    );
-    assert!(
-        !faces
-            .session_ops
-            .session_views(&[])
-            .expect("会话视图")
-            .iter()
-            .any(|v| v.sid == crate::units::business::session_model::api::SYSTEM_SID_SUGGEST),
-        "系统会话不进会话列表（前端因此不会为它建标签页）"
     );
 }
 

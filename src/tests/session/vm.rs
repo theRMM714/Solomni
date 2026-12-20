@@ -5,7 +5,7 @@
 
 use super::super::builders::*;
 use super::super::prelude::*;
-use crate::units::business::session_model::api::{MEETING, PROXY, SINGLE, ServiceSpec};
+use crate::units::business::session_model::api::{PROXY, SINGLE, ServiceSpec};
 
 /// 目的：核心重启后启用一条 VM 历史会话——必须真的准备并拉起共享 guest，且不跑模型。
 #[test]
@@ -64,7 +64,7 @@ pub(crate) fn child_sessions_share_the_main_guest_and_follow_its_tier() {
     seed_session(
         &hist,
         "w",
-        MEETING,
+        SINGLE,
         vec![agent_meta("a", &["a"], None), agent_meta("b", &["b"], None)],
         vm_spec(),
     );
@@ -102,6 +102,11 @@ pub(crate) fn child_sessions_share_the_main_guest_and_follow_its_tier() {
         Arc::new(InMemorySysIo::new()),
         Arc::new(InMemoryPackages::empty()),
     );
+    reopen_workspace(
+        &core,
+        "w",
+        crate::units::business::workbench::api::VERSIONED_POLICY,
+    );
     let child_meta = hist.meta("w--a").expect("读子会话");
     assert_eq!(
         crate::units::business::conversation::session::api::guest_lease_for(
@@ -126,7 +131,7 @@ pub(crate) fn child_sessions_share_the_main_guest_and_follow_its_tier() {
         .expect("子会话不能单独改档位");
     assert!(err.contains("子会话"), "{}", err);
     // 主会话留在 VM 档改配：子会话的 exec 要同步成主会话的。
-    let mut edit = edit_of(vec![("a", &["a"], ""), ("b", &["b"], "")]);
+    let mut edit = edit_of(vec![("a", &["a"], "")]);
     edit.sandbox = crate::units::business::sandbox::api::SandboxDecl {
         policy: "vm".to_string(),
         params: serde_json::json!({ "guest": crate::tests::test_guest("vm-spec") }),

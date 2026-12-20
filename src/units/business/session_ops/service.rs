@@ -1,6 +1,6 @@
 //! 目的：会话用例的方法族入口——`SessionOpsService` 的门面（字段、构造）与跨子模块共用的形状与判据。
 //! 管：`SessionOpsService` 的字段与构造、建工作的两段结果、改配的准备结果、模块声明的能力表、运行包重建判据。
-//! 不管：报告与档位（`report.rs`）、配置读写（`config.rs`）、调用参数（`model.rs`）、宿主工具路径（`host.rs`）、视图（`views.rs`）、建工作与 guest 启动（`create.rs`）、启用与拟名单（`activation.rs` / `suggest.rs`）、guest 任务本身（`guest_job.rs`）。
+//! 不管：报告与档位（`report.rs`）、配置读写（`config.rs`）、调用参数（`model.rs`）、宿主工具路径（`host.rs`）、视图（`views.rs`）、建工作与 guest 启动（`create.rs`）、启用（`activation.rs`）、guest 任务本身（`guest_job.rs`）。
 //! 联动：runtime 与呈现层经这里的方法名调用；各子模块 impl 同一个 `SessionOpsService`。
 //!   `Turn` / `Registry` / `HostProbe` 都是方法形参、不是字段：本单元不持第二份 `Turn`。
 
@@ -13,7 +13,6 @@ mod host;
 mod model;
 mod place;
 mod report;
-mod suggest;
 mod views;
 
 use crate::kernel::ports::{HostProbe, Log};
@@ -22,16 +21,15 @@ use crate::units::business::catalog::packages::api as pkgs;
 use crate::units::business::catalog::packages::api::Packages;
 use crate::units::business::catalog::registry::api::Registry;
 
-use crate::units::business::llm::api::{Channel, Llm};
-use crate::units::business::prompt::api::Prompt;
+use crate::units::business::llm::api::Channel;
 use crate::units::business::provision::api::Provision;
 use crate::units::business::session_model::api::{Delegation, HistoryView, RunState, SessionMeta};
 use crate::units::business::session_ops::api::{
-    AgentSuggestion, ConfigAgent, ContinueView, EditGuest, FilesAgentRootView, FilesAgentView,
-    FilesRootsView, FilesView, GuestBoot, PermissionSharedView, PermissionView, PreparedActivation,
-    ProxySeed, ReadyActivation, RuntimeDiagnosis, RuntimeReport, SandboxChoice, SandboxChoices,
-    SessionConfig, SessionEdit, SessionOpened, SessionSpec, SessionTypeView, SessionView,
-    ThinkingView, WorkspaceView,
+    ConfigAgent, ContinueView, EditGuest, FilesAgentRootView, FilesAgentView, FilesRootsView,
+    FilesView, GuestBoot, PermissionSharedView, PermissionView, PreparedActivation, ProxySeed,
+    ReadyActivation, RuntimeDiagnosis, RuntimeReport, SandboxChoice, SandboxChoices, SessionConfig,
+    SessionEdit, SessionOpened, SessionSpec, SessionTypeView, SessionView, ThinkingView,
+    WorkspaceView,
 };
 use crate::units::business::session_ops::domain::{
     merge_into_one, session_started, validate_work_name,
@@ -39,7 +37,7 @@ use crate::units::business::session_ops::domain::{
 use crate::units::business::tools::api::{ToolExec, Tools};
 use crate::units::business::transcript::api::{OptionView, SessionEvent};
 use crate::units::business::turn::turn::api::PROXY_PRIVATE_DIR;
-use crate::units::business::turn_state::api::{Gates, History};
+use crate::units::business::turn_state::api::History;
 use crate::units::business::turn_state::api::{Session, Turn};
 use crate::units::business::vm::api::Vm;
 use crate::units::business::workspace::api::Workspace;
@@ -100,17 +98,13 @@ pub struct SessionOpsService {
     provision: Arc<dyn Provision + Send + Sync>,
     /// 目的：模块子业务（**不持它的端口**，R12）——模块清单事实的唯一上游。
     modules: Arc<dyn Modules + Send + Sync>,
-    /// llm 用例面：按解析出来的通道造收发句柄。
-    llm: Arc<dyn Llm + Send + Sync>,
     /// 工具执行面（**不持它的端口**，R12）：跑外部/内置工具、释放围栏授权都走它。
     tools: Arc<dyn ToolExec + Send + Sync>,
-    /// 提示词单元：只按名字取段。
-    prompt: Arc<dyn Prompt>,
     /// 工具总表与机制参与者位的入站面（授权两张表）：表本体在工具单元里，与册子互不依赖。
     systools: Arc<dyn Tools>,
     log: Arc<dyn Log + Send + Sync>,
-    /// 目的：流程工厂（组合根注入）：建工作按会话类型表里的流程序列逐段造，本层不认识任何具体流程。
-    flows: Arc<dyn crate::units::business::turn_state::api::Flows>,
+    /// 目的：会话形状声明（组合根注入）：建工作按会话类型表解析规格与段。
+    decls: Arc<crate::units::business::session_model::api::SessionDecls>,
     /// 目的：已知上传会话所在的暂存目录（upload_id → `.uploads`）；盘上的 meta + part 是持久事实。
     uploads: std::sync::Mutex<BTreeMap<String, PathBuf>>,
 }
@@ -131,12 +125,10 @@ impl SessionOpsService {
         packages: Arc<dyn Packages + Send + Sync>,
         provision: Arc<dyn Provision + Send + Sync>,
         modules: Arc<dyn Modules + Send + Sync>,
-        llm: Arc<dyn Llm + Send + Sync>,
         tools: Arc<dyn ToolExec + Send + Sync>,
-        prompt: Arc<dyn Prompt>,
         systools: Arc<dyn Tools>,
         log: Arc<dyn Log + Send + Sync>,
-        flows: Arc<dyn crate::units::business::turn_state::api::Flows>,
+        decls: Arc<crate::units::business::session_model::api::SessionDecls>,
     ) -> SessionOpsService {
         SessionOpsService {
             root,
@@ -149,12 +141,10 @@ impl SessionOpsService {
             packages,
             provision,
             modules,
-            llm,
             tools,
-            prompt,
             systools,
             log,
-            flows,
+            decls,
             uploads: std::sync::Mutex::new(BTreeMap::new()),
         }
     }
@@ -185,15 +175,11 @@ pub(crate) enum PreparedSession {
 pub(crate) struct PendingSession {
     meta: Box<SessionMeta>,
     metas: Vec<AgentMeta>,
-    task: Option<String>,
-    delegate: bool,
     name: String,
     agent_names: Vec<String>,
     sandboxes: crate::units::business::workbench::api::Benches,
     /// 每个 agent 已解析好的通道（提交段直接装配，不再可能因"没模型"失败）。
     channels: BTreeMap<String, Channel>,
-    /// 协作会话核心自己的通道（协作必须有；单 agent 未用核心默认时为空）。
-    core_channel: Option<Channel>,
     /// 失败时要撤掉的会话树（只对顶层会话给：子会话与父共用一棵树与一个工作区）。
     /// 撤的顺序是"树目录 → 本次新建的空工作区"，由 create 模块的 Discard 自己保证。
     discard: Option<place::Discard>,

@@ -55,12 +55,10 @@
 
 ## 三、设计取舍的窄 allow 清单
 
-- 有些 lint 指出的是**有意的设计取舍**，不是没修。这些一律**就近窄 allow + 写清理由**，不允许宽范围放行（`src/units/business/collab/service/collab.rs`）。下表只列设计取舍类 allow；测试装配用的空实现、字段级 `dead_code` 等不在此列：
+- 有些 lint 指出的是**有意的设计取舍**，不是没修。这些一律**就近窄 allow + 写清理由**，不允许宽范围放行。下表只列设计取舍类 allow；测试装配用的空实现、字段级 `dead_code` 等不在此列（例子见 `src/units/business/runtime/service/core.rs` 的 `Core::new`）：
 
 | lint | 位置 | 为什么是取舍而不是缺陷 |
 | --- | --- | --- |
-| `too_many_arguments` | `src/units/business/collab/service/collab.rs` 的 `start`、`src/units/business/collab/service/slate.rs` 的 `restore`、`src/units/business/agentloop/domain/session.rs` 的 `new` / `restore`、`src/units/business/runtime/service/core.rs` 的 `Core::new`、`src/units/business/session_ops/service/guest_job.rs` 的 `new` | 全是**组合根注入的构造函数**：参数天然多，收口成参数对象只是把参数挪个地方、并让装配更难读 |
-| `too_many_arguments` | `src/units/business/agentloop/engine/core_op.rs` 的 `core_operation`、`src/units/business/agentloop/engine/round.rs` 的 `converse_with`、`src/units/business/collab/service/discussion.rs` 的 `turn_with`、`src/units/business/collab/service/synthesis.rs` 的 `Execution::review`、`src/units/business/agentloop/engine/driver.rs` 的 `discussion_turn`、`src/units/business/collab/service/collab.rs` 的 `judge_clear` / `review_nodes` | 同一组参数（身份 / 工具面 / 通道 / 消息 / 出口 / 对照表 / 重填说明）：它们必须一路透传，收口成参数对象只是把参数挪个地方（`turn_with` 只服务内存测试通道） |
 | `dead_code` | `src/units/business/runtime/api.rs` 的 `SessionOps::create_work` / `exists` 与 `TurnOps::is_running` 与 `LogOps::warn` | **入站契约是发布给前端的接口面**：二进制 crate 里暂时没有生产调用点的接口方法会被 `dead_code` 误报（`is_running` 是运行态的**权威查询**——`SessionView.running` 只是事件台对账副本，最终一致；`warn` 供呈现层降级提示） |
 | `dead_code` | `src/units/business/transcript/domain/events.rs` 的 `enum SessionEvent` | 事件词汇里的字段**不全在 bin 的生产路径被读**（例如 `Push` 的 `kind` / `payload`、`Usage` 的用量与 `Rewound` 的行只被呈现层与状态派生读）；词汇就是线格式，字段随契约保留，删掉会让呈现侧拿不到事实 |
 | `dead_code` | `crates/kernel/src/kernel/ports.rs` 的 `FenceCase` / `FenceVerdict` / `FenceGate::decide`，`src/units/business/tools/service/fence.rs` 的 `ToolFenceGate::decide` / `strict_refusal` / `unfenced_note` | 围栏裁决只在 Windows 生效；非 Windows 保留同一执行端口形状（`ProcessRunner::run` 的 `gate` 参数），调用方才不用处处按平台分叉。这些项在 Windows 生产路径使用，只在非 Windows 的 bin 目标没有调用点，`dead_code` 是误报 |

@@ -5,147 +5,8 @@
 
 use super::super::builders::*;
 use super::super::prelude::*;
-use crate::units::business::session_model::api::{MEETING, PROXY, SINGLE, ServiceSpec};
+use crate::units::business::session_model::api::{PROXY, SINGLE};
 use crate::units::business::transcript::api::Content;
-
-/// 目的：共享 guest 的子会话也能改配置；写回该 agent 的唯一名单，而不是留一份会漂的副本。
-#[test]
-pub(crate) fn child_edit_writes_back_to_the_agent_roster() {
-    let hist = Arc::new(InMemoryHistory::new());
-    seed_session(
-        &hist,
-        "w",
-        MEETING,
-        vec![agent_meta("a", &["a"], None), agent_meta("b", &["b"], None)],
-        Default::default(),
-    );
-    let child = SessionMeta {
-        context_docs: Vec::new(),
-        usage_totals: Default::default(),
-        context_freshness: false,
-        freshness_keep_percent: 80,
-        name: "w--a".to_string(),
-        spec: ServiceSpec::plain(SINGLE, "单机", "solo"),
-        delegate: false,
-        modules: vec!["a".to_string()],
-        task: None,
-        ts: 2,
-        agents: vec![agent_meta("a", &["a"], None)],
-        sandbox: crate::units::business::sandbox::api::SandboxDecl::host(),
-        facts: Default::default(),
-        permission: Default::default(),
-        access: crate::units::business::sandbox::api::AccessPlan::host(false),
-        parent: Some("w".to_string()),
-        node: None,
-        delegation: None,
-        thinking: None,
-        run: RunState::Active,
-        worktree: true,
-        workspace: versioned_workspace(),
-    };
-    hist.create(&child).expect("子会话落盘");
-    let mut core = core_with_pkgs(
-        vec![module_of("a"), module_of("b"), module_of("c")],
-        gw(BTreeMap::new(), Vec::new()),
-        Arc::new(SilentRunner),
-        Arc::new(FakeCatalog::new(vec!["m".to_string()])),
-        Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
-        Arc::new(InMemoryPackages::empty()),
-    );
-    // 伪造 meta 的装配：工作区没走过创建，得先补一条记录（策略是会话引用的那条）。
-    reopen_workspace(
-        &core,
-        "w",
-        crate::units::business::workbench::api::VERSIONED_POLICY,
-    );
-    let (prepared, job) = core
-        .prepare_edit("w--a", edit_of(vec![("a", &["c"], "")]))
-        .expect("子会话可以改模块");
-    assert!(job.is_none(), "本机档不需要 guest");
-    assert_eq!(prepared.new_meta.agents[0].modules, vec!["c".to_string()]);
-    let owner = prepared
-        .new_children
-        .iter()
-        .find(|m| m.name == "w")
-        .expect("写回主会话的名单");
-    assert_eq!(
-        owner.agents[0].modules,
-        vec!["c".to_string()],
-        "同一 agent 只有一份配置"
-    );
-    core.commit_edit(prepared).expect("提交改配");
-    assert_eq!(
-        hist.meta("w").expect("主会话").agents[0].modules,
-        vec!["c".to_string()]
-    );
-    assert_eq!(
-        hist.meta("w--a").expect("子会话").agents[0].modules,
-        vec!["c".to_string()]
-    );
-}
-
-/// 目的：树里同一模块被分给两个 agent 时允许（共用），并把落盘名单去重。
-#[test]
-pub(crate) fn tree_wide_module_overlap_is_allowed_on_child_edit() {
-    let hist = Arc::new(InMemoryHistory::new());
-    seed_session(
-        &hist,
-        "w",
-        MEETING,
-        vec![agent_meta("a", &["a"], None), agent_meta("b", &["b"], None)],
-        Default::default(),
-    );
-    let child = SessionMeta {
-        context_docs: Vec::new(),
-        usage_totals: Default::default(),
-        context_freshness: false,
-        freshness_keep_percent: 80,
-        name: "w--a".to_string(),
-        spec: ServiceSpec::plain(SINGLE, "单机", "solo"),
-        delegate: false,
-        modules: vec!["a".to_string()],
-        task: None,
-        ts: 2,
-        agents: vec![agent_meta("a", &["a"], None)],
-        sandbox: crate::units::business::sandbox::api::SandboxDecl::host(),
-        facts: Default::default(),
-        permission: Default::default(),
-        access: crate::units::business::sandbox::api::AccessPlan::host(false),
-        parent: Some("w".to_string()),
-        node: None,
-        delegation: None,
-        thinking: None,
-        run: RunState::Active,
-        worktree: true,
-        workspace: versioned_workspace(),
-    };
-    hist.create(&child).expect("子会话落盘");
-    let mut core = core_with_pkgs(
-        vec![module_of("a"), module_of("b")],
-        gw(BTreeMap::new(), Vec::new()),
-        Arc::new(SilentRunner),
-        Arc::new(FakeCatalog::new(vec!["m".to_string()])),
-        Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
-        Arc::new(InMemoryPackages::empty()),
-    );
-    // 伪造 meta 的装配：工作区没走过创建，得先补一条记录（策略是会话引用的那条）。
-    reopen_workspace(
-        &core,
-        "w",
-        crate::units::business::workbench::api::VERSIONED_POLICY,
-    );
-    let prepared = core
-        .prepare_edit("w--a", edit_of(vec![("a", &["b"], "")]))
-        .expect("同一模块可被多个 agent 共用");
-    assert_eq!(prepared.0.new_meta.modules, vec!["b".to_string()]);
-    assert_eq!(
-        prepared.0.new_children[0].modules,
-        vec!["b".to_string()],
-        "主会话的扁平清单去重（两个 agent 都用 b 时只留一份）"
-    );
-}
 
 /// 目的：上下文「继续」只在后端判定有断点时出现——单 agent 末条是用户才有，末条是 AI 没有。
 #[test]
@@ -425,13 +286,7 @@ pub(crate) fn root_edit_keeps_child_narrowing_and_child_cannot_widen() {
         .sid;
     let child = core
         .turn
-        .spawn_agent_session(
-            &parent,
-            "a",
-            &crate::units::business::turn_state::api::Identity::new("execute", "executor"),
-            core.registry.as_ref(),
-            core.probe.as_ref(),
-        )
+        .spawn_agent_session(&parent, "a", core.registry.as_ref(), core.probe.as_ref())
         .unwrap();
     // 子：档位钉在离线（根的默认也是离线，属于合法收窄）+ 共享区只读 src。
     let mut child_edit = edit_of(vec![("a", &["a"], "")]);
@@ -613,13 +468,7 @@ pub(crate) fn quick_profile_switch_updates_root_and_children_cannot_widen() {
     let parent = core.create_work(spec).unwrap().sid;
     let child = core
         .turn
-        .spawn_agent_session(
-            &parent,
-            "a",
-            &crate::units::business::turn_state::api::Identity::new("execute", "executor"),
-            core.registry.as_ref(),
-            core.probe.as_ref(),
-        )
+        .spawn_agent_session(&parent, "a", core.registry.as_ref(), core.probe.as_ref())
         .unwrap();
     core.set_permission_profile(&parent, ProfileId::Offline)
         .expect("根快速切档");

@@ -5,7 +5,6 @@
 
 use super::*;
 use crate::presentation::faces::Faces;
-use crate::units::business::collab::api::CollabEvent;
 
 /// 目的：工具面解释的可读行文：会话形状、工具来源、逐 id 的判定，再补孤儿与不一致。
 /// 参数：`v` = `explain_tools` 动作的回包（解释报告的 JSON）。
@@ -299,12 +298,6 @@ fn head(glyph: &str, ink: theme::Ink, name: &str, verb: &str) -> String {
 
 fn render_rich(events: &[SessionEvent]) {
     for e in events {
-        // 协作机制自己的事件（整理 / 待审 / 节点 / 回报 / 验收 / 交付）：词汇归协作单元，
-        // 这里按它的 typed 视图画；认不出来的一律落回下面的通用臂。
-        if let Some(ce) = CollabEvent::of(e) {
-            render_collab_rich(&ce);
-            continue;
-        }
         match e {
             SessionEvent::Notice(n) => term::say(&format!(
                 "{} {}",
@@ -362,161 +355,6 @@ fn render_rich(events: &[SessionEvent]) {
             // 别的机制推来的行：本层不认识它的含义（渲染归发起方），这里不猜。
             SessionEvent::Push { .. } | SessionEvent::Ended | SessionEvent::Rewound { .. } => {}
         }
-    }
-}
-
-/// 目的：协作机制的富文本渲染：整理 / 待审 / 节点派发 / 回报 / 验收 / 交付（讨论结束与总结不打：它们有自己的转录行）。
-/// 约束：这是**协作机制自己的呈现**，会话层不认识这些变体（见 src/units/business/transcript/domain/events.rs 的 Push 契约）。
-fn render_collab_rich(ce: &CollabEvent) {
-    match ce {
-        CollabEvent::Plan(plan) => {
-            term::say(&head("▸", theme::Ink::Ice2, "整理", ""));
-            for row in plan.lines() {
-                term::say(&format!("  {}", row));
-            }
-        }
-        CollabEvent::PlanReview { plan, chain } => {
-            term::say(&head("◈", theme::Ink::Amber, "待审", "同意之后才开工"));
-            for row in plan.lines() {
-                term::say(&format!("  {}", row));
-            }
-            for n in &chain.nodes {
-                term::say(&format!(
-                    "  {} {} {}",
-                    term::ink(theme::Ink::Dim, &format!("[{}]", n.id)),
-                    term::bold(theme::Ink::Fg2, &n.title),
-                    term::ink(theme::Ink::Dim, &format!("→ {}", n.assignee))
-                ));
-            }
-        }
-        CollabEvent::NodeStarted {
-            node,
-            sid,
-            assignee,
-        } => term::say(&format!(
-            "{} {} {}",
-            term::ink(theme::Ink::Ice2, "→"),
-            term::bold(theme::Ink::Fg2, &format!("节点 {}", node)),
-            term::ink(
-                theme::Ink::Dim,
-                &format!("子会话 {} · 负责人 {}", sid, assignee)
-            )
-        )),
-        CollabEvent::Report { id, text, rework } => {
-            let verb = if *rework > 0 {
-                format!("返工第 {} 轮", rework)
-            } else {
-                String::new()
-            };
-            term::say(&head("◆", theme::Ink::Ice2, id, &verb));
-            for row in text.lines() {
-                term::say(&format!("  {}", row));
-            }
-        }
-        CollabEvent::Review { items, raw } => {
-            term::say(&head("◈", theme::Ink::Ice2, "验收", ""));
-            if items.is_empty() {
-                term::say(&format!(
-                    "  {}",
-                    term::ink(theme::Ink::Dim, "（清单解析失败，原文如下）")
-                ));
-                for row in raw.lines() {
-                    term::say(&format!("  {}", term::ink(theme::Ink::Dim, row)));
-                }
-            }
-            for i in items {
-                let (glyph, ink) = check_mark(&i.status);
-                term::say(&format!(
-                    "  {} {} {}",
-                    term::ink(ink, glyph),
-                    i.item,
-                    term::ink(theme::Ink::Dim, &i.note)
-                ));
-            }
-        }
-        CollabEvent::Delivery { ok, over_rework } => {
-            let (glyph, ink, text) = if *ok {
-                ("✓", theme::Ink::Green, "全部通过，交付用户。")
-            } else if *over_rework {
-                ("◈", theme::Ink::Amber, "返工超限仍未通过，交用户裁决。")
-            } else {
-                ("✗", theme::Ink::Red, "未能通过，详见上面的验收清单。")
-            };
-            term::say(&format!(
-                "{} {}",
-                term::ink(ink, glyph),
-                term::ink(ink, text)
-            ));
-        }
-        // 总结有自己的一行转录（[总结]），这里不重复打。
-        CollabEvent::DiscussionDone { .. } | CollabEvent::Summary(_) => {}
-    }
-}
-
-/// 目的：协作机制的朴素渲染（非交互 / 管道）：只把事实逐行打出来。
-fn render_collab_plain(ce: &CollabEvent) {
-    match ce {
-        // 总结有自己的一行转录（[总结]），这里不重复打。
-        CollabEvent::DiscussionDone { .. } | CollabEvent::Summary(_) => {}
-        CollabEvent::NodeStarted {
-            node,
-            sid,
-            assignee,
-        } => term::say(&format!(
-            "[派发] 节点 {} → 子会话 {}（负责人 {}）",
-            node, sid, assignee
-        )),
-        CollabEvent::Plan(p) => term::say(&format!("[整理] \n{}", p)),
-        CollabEvent::PlanReview { plan, chain } => {
-            term::say(&format!("[待审] 方案如下，点「同意」才开工：\n{}", plan));
-            for n in &chain.nodes {
-                term::say(&format!(
-                    "  - {}（{}）负责人 {} 依赖 {:?}",
-                    n.id, n.title, n.assignee, n.deps
-                ));
-            }
-        }
-        CollabEvent::Report { id, text, rework } => {
-            if *rework > 0 {
-                term::say(&format!("[执行·返工{}] [{}] {}", rework, id, text));
-            } else {
-                term::say(&format!("[执行] [{}] {}", id, text));
-            }
-        }
-        CollabEvent::Review { items, raw } => {
-            term::say("[验收]");
-            if items.is_empty() {
-                term::say(&format!("（清单解析失败，原文如下）\n{}", raw));
-            }
-            for i in items {
-                term::say(&format!(
-                    "  [{}] {} {}",
-                    i.status.to_uppercase(),
-                    i.item,
-                    i.note
-                ));
-            }
-        }
-        CollabEvent::Delivery { ok, over_rework } => {
-            if *ok {
-                term::say("[交付] 全部通过，交付用户。");
-            } else if *over_rework {
-                term::say("[裁决] 返工超限仍未通过，交用户裁决。");
-            } else {
-                term::say("[交付] 未能通过。");
-            }
-        }
-    }
-}
-
-fn check_mark(status: &str) -> (&'static str, theme::Ink) {
-    let s = status.to_ascii_lowercase();
-    if s.contains("pass") || s.contains("ok") || s.contains("done") || s.contains("通过") {
-        ("✓", theme::Ink::Green)
-    } else if s.contains("fail") || s.contains("未通过") || s.contains("错误") {
-        ("✗", theme::Ink::Red)
-    } else {
-        ("·", theme::Ink::Dim)
     }
 }
 
@@ -645,10 +483,6 @@ fn tokens(n: u64) -> String {
 
 pub(super) fn render_plain(events: &[SessionEvent]) {
     for e in events {
-        if let Some(ce) = CollabEvent::of(e) {
-            render_collab_plain(&ce);
-            continue;
-        }
         match e {
             SessionEvent::Notice(n) => term::say(n),
             SessionEvent::Transcript(lines) => {

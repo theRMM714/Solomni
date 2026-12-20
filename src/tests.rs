@@ -9,7 +9,6 @@ pub(crate) mod boot;
 mod builders;
 mod builds;
 mod cli;
-mod collab;
 mod commands;
 mod config;
 mod context;
@@ -19,7 +18,6 @@ pub(crate) mod doubles;
 mod entry;
 mod fakes;
 mod fence_reach;
-mod flow;
 mod kernel;
 mod llm;
 mod modules;
@@ -38,10 +36,8 @@ mod runtime;
 mod secrets;
 mod session;
 mod shell;
-mod slate;
 mod startup;
 mod storage;
-mod taskchain;
 mod toolchains;
 mod tools;
 mod vm;
@@ -220,52 +216,6 @@ impl crate::units::business::llm::api::Chat for SlowChat {
     }
 }
 
-/// 目的：阻塞到被放行的通道：把"生成中"变成**可观察且可控**的状态。
-///   为什么需要它：协作的泵目前**没有取消检查**（见缺口账），只能靠放行来结束，
-///   否则测试会一直等到整段讨论跑完。
-pub(crate) struct GatedChat {
-    pub started: std::sync::Arc<std::sync::atomic::AtomicUsize>,
-    pub release: std::sync::Arc<std::sync::atomic::AtomicBool>,
-}
-
-impl crate::units::business::llm::api::Chat for GatedChat {
-    fn complete(
-        &mut self,
-        _m: &[crate::units::business::llm::api::Msg],
-        _opts: crate::units::business::llm::api::CompleteOpts<'_>,
-        on: &mut dyn FnMut(crate::units::business::llm::api::Chunk) -> bool,
-    ) -> crate::units::business::llm::api::Completion {
-        use std::sync::atomic::Ordering;
-        let n = self.started.fetch_add(1, Ordering::Relaxed);
-        if !on(crate::units::business::llm::api::Chunk::Start) {
-            return crate::units::business::llm::api::Completion::text("");
-        }
-        // 第一次调用立刻返回（让"已产生的行"真的落下来），之后才阻塞：
-        // 这样既能观察"生成中途"的状态，又能靠放行结束。
-        if n == 0 {
-            return crate::units::business::llm::api::Completion::text(
-                "{\"type\":\"say\",\"text\":\"我先说\"}",
-            );
-        }
-        // 等放行；但**也要尊重分片回调**——「停止」正是靠 on 返回 false 在调用中途生效的。
-        while !self.release.load(Ordering::Relaxed) {
-            if !on(crate::units::business::llm::api::Chunk::Text(
-                "…".to_string(),
-            )) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        crate::units::business::llm::api::Completion::text("{\"type\":\"agree\",\"text\":\"同意\"}")
-    }
-}
-
-/// 目的：一律发"阻塞到放行"通道的网关。
-pub(crate) struct GatedGateway {
-    pub started: std::sync::Arc<std::sync::atomic::AtomicUsize>,
-    pub release: std::sync::Arc<std::sync::atomic::AtomicBool>,
-}
-
 /// 目的：记录每次问询收到的消息，再转发给内层通道。
 pub(crate) struct RecordingChat {
     pub inner: crate::units::business::llm::api::BoxedChat,
@@ -321,57 +271,6 @@ impl crate::units::business::llm::ports::ChatGateway for RecordingGateway {
     ) -> crate::units::business::llm::api::BoxedChat {
         self.inner.core_channel(c)
     }
-}
-
-impl crate::units::business::llm::ports::ChatGateway for GatedGateway {
-    fn probe_tools(
-        &self,
-        _c: &crate::units::business::llm::api::Channel,
-    ) -> Result<crate::units::business::llm::api::ProbeOutcome, String> {
-        Err("脚本替身没有真实供应商，测不了工具调用支持".to_string())
-    }
-    fn member_channel(
-        &self,
-        _c: &crate::units::business::llm::api::Channel,
-        _id: &str,
-    ) -> crate::units::business::llm::api::BoxedChat {
-        Box::new(GatedChat {
-            started: std::sync::Arc::clone(&self.started),
-            release: std::sync::Arc::clone(&self.release),
-        })
-    }
-    fn core_channel(
-        &self,
-        _c: &crate::units::business::llm::api::Channel,
-    ) -> crate::units::business::llm::api::BoxedChat {
-        Box::new(GatedChat {
-            started: std::sync::Arc::clone(&self.started),
-            release: std::sync::Arc::clone(&self.release),
-        })
-    }
-}
-
-/// 目的：装配一个「生成阻塞到放行」的核心（观察"生成期间读接口不排队"）。
-pub(crate) fn gated_ops(
-    modules: Vec<crate::units::business::catalog::modules::api::Module>,
-) -> (
-    crate::units::business::runtime::api::Handle,
-    crate::presentation::faces::Faces,
-    std::sync::Arc<std::sync::atomic::AtomicUsize>,
-    std::sync::Arc<std::sync::atomic::AtomicBool>,
-) {
-    let gateway = GatedGateway {
-        started: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
-        release: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-    };
-    let started = std::sync::Arc::clone(&gateway.started);
-    let release = std::sync::Arc::clone(&gateway.release);
-    let handle = crate::units::business::runtime::api::Handle::spawn(doubles::core_with_gateway(
-        modules, gateway,
-    ))
-    .expect("起核心线程");
-    let faces = crate::presentation::faces::Faces::from_handle(&handle);
-    (handle, faces, started, release)
 }
 
 /// 目的：一律发慢通道的网关（可选网关参数：慢通道要自定义时序，`ops_with` 覆盖不了）。

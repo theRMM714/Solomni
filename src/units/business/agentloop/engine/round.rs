@@ -1,7 +1,7 @@
-//! 目的：轮循环与行构造——一次成员回复的完整翻译（converse_with）、请求装配（assemble）、行构造（build_round_lines）与轮 / 回复词汇（Round / verb_of / verb_tag / arg_text）。
+//! 目的：轮循环与行构造——一次回复的完整翻译（converse_with）、请求装配（assemble）、行构造（build_round_lines）与轮 / 回复词汇（Round）。
 //! 管：实时与重建共用的唯一构造函数——两边的消息与行必须逐条一致。
-//! 不管：状态机（discussion.rs）；工具执行机制（在 tools 的端口后）。
-//! 联动：被 driver / discussion / collab 消费；状态机在 discussion.rs。
+//! 不管：工具执行机制（在 tools 的端口后）。
+//! 联动：被 driver 消费。
 
 use super::decls::{ToolDecls, tool_decls};
 use super::tools::*;
@@ -10,7 +10,7 @@ use crate::kernel::api::types::ToolOutcome;
 use crate::units::business::agentloop::api::reply_msgs;
 use crate::units::business::agentloop::domain::member_tools::MemberTools;
 use crate::units::business::i18n::api::{Lang, render};
-use crate::units::business::llm::api::{self as envelope, Verb};
+use crate::units::business::llm::api::{self as envelope};
 use crate::units::business::llm::api::{Chat, Chunk, CompleteOpts, Msg};
 use crate::units::business::tools::api::{ResultBudget, cap_result_with, continuation_for};
 use crate::units::business::transcript::api::{LineView, SessionEvent, ToolCallView};
@@ -58,44 +58,6 @@ pub fn assemble(
 ///   出口当参数传而不是让回调捕获它——否则回调借着 sink，调用方随后用不了同一个 sink。
 pub type RoundSink<'a> = dyn FnMut(&Round, &mut dyn FnMut(SessionEvent)) + 'a;
 
-/// 目的：讨论行的**逐成员外送回调**：拿到刚定稿的行 + 本次的出口。
-///   出口当参数传而不是让回调捕获它——否则回调借着 sink，`step`/`open` 的调用方随后用不了它。
-pub type LineSink<'a> = dyn FnMut(&[LineView], &mut dyn FnMut(SessionEvent)) + 'a;
-
-/// 目的：表态动词的**行标签**：讨论转录行写成 `[谁:say] 内容`（行格式与回档解析同一处定义）。
-pub fn verb_tag(v: Verb) -> &'static str {
-    match v {
-        Verb::Say => "say",
-        Verb::Ask => "ask",
-        Verb::Leave => "leave",
-        Verb::Agree => "agree",
-        Verb::Tool => "tool",
-    }
-}
-
-/// 目的：原生通道的工具名 → 讨论动词：**只认协作动词**，其余一律不认识（不认识 = 越权，如实拒绝）。
-pub fn verb_of(name: &str) -> Option<Verb> {
-    match name {
-        "say" => Some(Verb::Say),
-        "agree" => Some(Verb::Agree),
-        "leave" => Some(Verb::Leave),
-        "ask" => Some(Verb::Ask),
-        _ => None,
-    }
-}
-
-/// 目的：原生调用的参数里取正文（供应商给的是一段 JSON 文本；取不到就是空串——不猜）。
-pub fn arg_text(args_json: &str) -> String {
-    serde_json::from_str::<serde_json::Value>(args_json)
-        .ok()
-        .and_then(|v| {
-            v.get("text")
-                .and_then(|t| t.as_str())
-                .map(|s| s.to_string())
-        })
-        .unwrap_or_default()
-}
-
 /// 目的：一轮模型调用的产出（一轮 = 一条文本转录行；有工具时紧跟一条工具行）。
 /// 约束：原始输出不进工具行——由 Round.raw 随该回复首轮携带，工具行只记参数与回执。
 pub struct Round {
@@ -115,11 +77,6 @@ pub struct Round {
     /// 目的：这次调用失败了（超时 / 网络）：非空 = **没有拿到模型回复**，这一轮不该落转录。
     ///   上层据此如实告知用户并中断本轮（用户可以点「继续」重试）。
     pub error: Option<String>,
-    /// 目的：这一轮是一次**表态**（讨论席的协作动词）：它是该回合的收尾轮，行上带动词标签。
-    ///   执行席不表态（恒为 None）。
-    pub verb: Option<Verb>,
-    /// 目的：这一轮的回复**没写成信封**（散文 / 信封写坏）：如实传给上层，不假装它是一次规范回复。
-    pub degraded: bool,
     /// 目的：这一轮是**被中断的半句**：用户中途打断了生成，已经流到界面上的那部分留成一条转录行。
     ///   约束：它**不进对话**（text_msgs 为空，行上带 cut）——点「继续」是从断点**重开一轮**，
     ///   不是把这半句当发言续写（见 docs/session/session-model.md）。
@@ -223,10 +180,6 @@ pub fn converse_with(
     sink: &mut dyn FnMut(SessionEvent),
     // 工具层提问端口：围栏这类"装不上就先问"的执行层经它请用户裁决（None = 没有可回答的前端）。
     ask: Option<&dyn crate::kernel::ports::AskUser>,
-    // 本回合的提示（讨论席的开场/轮转词；执行席常为空——它的指令在派发行里）。
-    turn: &[Msg],
-    // 本回合认不认**协作表态**（讨论席认：见到动词就是这一回合的发言，收尾）。
-    verbs: bool,
 ) -> Vec<Round> {
     // 身份 + 本回合工具 + 对话 + 本回合提示：**唯一的装配点**。
     // 工具面由会话装配机按开放配置给出；这里只按当前身份取声明面与放行面（见 crate::units::business::agentloop::api::TurnRun）。
@@ -241,14 +194,11 @@ pub fn converse_with(
         &ids,
         with_modules,
         &dialogue,
-        turn,
+        &[],
     );
     // 对话在最终 messages 里的连续区间：只交给请求记录折叠，装配本身不省一条消息。
     let dialogue_span = {
-        let start = msgs
-            .len()
-            .saturating_sub(turn.len())
-            .saturating_sub(dialogue.len());
+        let start = msgs.len().saturating_sub(dialogue.len());
         start..start + dialogue.len()
     };
     // 观察账本随会话保存（回档时清空），这里不动它——它的语义是"这一段转录里的读取证据"。
@@ -312,7 +262,7 @@ pub fn converse_with(
             // turn 夹在两段之间时仍留在原位（占位块落最早一段的起点）。
             let history = {
                 let mut spans = vec![dialogue_span.clone()];
-                let loop_start = dialogue_span.end + turn.len();
+                let loop_start = dialogue_span.end;
                 if msgs.len() > loop_start {
                     spans.push(loop_start..msgs.len());
                 }
@@ -362,8 +312,6 @@ pub fn converse_with(
                     tool: None,
                     finish: done.finish.clone(),
                     error: None,
-                    verb: None,
-                    degraded: false,
                     cut: true,
                     usage,
                 });
@@ -381,8 +329,6 @@ pub fn converse_with(
                 tool: None,
                 finish: String::new(),
                 error: Some(err),
-                verb: None,
-                degraded: false,
                 cut: false,
                 usage,
             });
@@ -436,54 +382,6 @@ pub fn converse_with(
                     reply = again;
                     repaired = Some(out.what.join("；"));
                 }
-            }
-        }
-        // ── 讨论席的**表态**：这一轮就是它的发言——不执行任何调用，本回合到此收尾（与单 agent 末轮同一形态）──
-        // 两条通道各认各的：native 从结构化槽位认动词，信封从信封自己的动词字段认（散文不算表态）。
-        if verbs && !user_stopped {
-            let from_envelope = |r: &envelope::Reply| -> Option<(Verb, String, bool)> {
-                if r.degraded {
-                    None
-                } else if r.verb != Verb::Tool {
-                    // 旧控制信封仍能读（测试与既有脚本）；新提示词只教工具形态。
-                    Some((r.verb, r.text.clone(), false))
-                } else {
-                    // 工具形态：say / agree / leave / ask 也是普通工具调用。
-                    r.tools
-                        .iter()
-                        .find_map(|c| verb_of(&c.name).map(|v| (v, arg_text(&c.args_json), false)))
-                }
-            };
-            let said: Option<(Verb, String, bool)> = if mode.native_surface() {
-                calls
-                    .iter()
-                    .find_map(|c| verb_of(&c.name).map(|v| (v, arg_text(&c.args_json), false)))
-                    .or_else(|| from_envelope(&reply))
-            } else {
-                from_envelope(&reply)
-            };
-            if let Some((verb, text, degraded)) = said {
-                let has_line = !text.trim().is_empty() || !reasoning.trim().is_empty();
-                let text_msgs = if has_line {
-                    vec![Msg::assistant(text.trim().to_string())]
-                } else {
-                    Vec::new()
-                };
-                push_round!(Round {
-                    reply: reply_id,
-                    text,
-                    reasoning,
-                    text_msgs,
-                    raw: String::new(),
-                    tool: None,
-                    finish,
-                    error: None,
-                    verb: Some(verb),
-                    degraded,
-                    cut: false,
-                    usage,
-                });
-                return rounds;
             }
         }
         // ── 信封通道：供应商偶尔把调用放进原生槽位：两套形态互斥，不能执行，但也绝不静默丢——
@@ -547,8 +445,6 @@ pub fn converse_with(
                 }),
                 finish,
                 error: None,
-                verb: None,
-                degraded: false,
                 cut: false,
                 usage,
             });
@@ -678,8 +574,6 @@ pub fn converse_with(
                         }),
                         finish: finish.clone(),
                         error: None,
-                        verb: None,
-                        degraded: false,
                         cut: false,
                         usage,
                     });
@@ -728,8 +622,6 @@ pub fn converse_with(
                         }),
                         finish: finish.clone(),
                         error: None,
-                        verb: None,
-                        degraded: false,
                         cut: false,
                         usage,
                     });
@@ -791,8 +683,6 @@ pub fn converse_with(
                     }),
                     finish: finish.clone(),
                     error: None,
-                    verb: None,
-                    degraded: true,
                     cut: false,
                     usage,
                 });
@@ -915,8 +805,6 @@ pub fn converse_with(
                         }),
                         finish: finish.clone(),
                         error: None,
-                        verb: None,
-                        degraded: false,
                         cut: false,
                         usage,
                     });
@@ -947,8 +835,6 @@ pub fn converse_with(
                     tool: None,
                     finish,
                     error: None,
-                    verb: None,
-                    degraded: reply.degraded || reply.verb == Verb::Tool,
                     cut: false,
                     usage,
                 });
@@ -961,13 +847,11 @@ pub fn converse_with(
 /// 目的：一轮的转录行：文本行（有正文/思维链时）+ 工具行（有工具时）。
 ///   **不依赖 `&mut self`**：它由逐轮回调在 `converse_with` 内部调用，那时 `self` 已被拆开。
 ///   行号从 `next_line` 递增（回调里记不了账，所以由调用方在回合收尾时按同一批行补 marks）。
-///   `turn` = 这一行属于哪个回合（讨论席的回合号）；None = 用该轮自己的回复号（单 agent 每轮各成回合）。
-///   **行格式只有这一处定义**：单 agent 与讨论席的行都从这里出（回档按同一口径解析回发言）。
+///   **行格式只有这一处定义**（回档按同一口径解析回发言）。
 pub fn build_round_lines(
     id: &str,
     round: &Round,
     next_line: &std::cell::Cell<u64>,
-    turn: Option<u64>,
 ) -> Vec<LineView> {
     let text = round.text.trim().to_string();
     let has_line = !text.is_empty() || !round.reasoning.trim().is_empty();
@@ -977,11 +861,11 @@ pub fn build_round_lines(
     } else {
         Some(round.reasoning.clone())
     };
-    // 回合号：讨论席一轮一个回合号（整场工作单调递增）；单 agent 的每一轮各成"回合"（回档按它对齐）。
-    let turn = turn.unwrap_or(round.reply);
-    // 说话人与动词是**结构化字段**（正文里不再带 [谁:动词] 标签）；渲染由 LineView::render 拼回。
+    // 每一轮各成"回合"（回档按它对齐）。
+    let turn = round.reply;
+    // 说话人是结构化字段；文本回复不带动词标签。
     let speaker = id.to_string();
-    let verb = round.verb.map(verb_tag).unwrap_or_default();
+    let verb = "";
     let make = |line: String,
                 verb: &str,
                 kind: &str,

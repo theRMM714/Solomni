@@ -20,12 +20,10 @@
 | `src/units/business/agentloop/domain/explain.rs` | 工具面的解释（纯函数，不碰 IO、不执行）：与装配共用 `open_ids` 投影，列出开放配置原文、声明面/放行面（同源同值）、每个 id 的授权判定与理由（`Allow` / `Ask` / `Deny`，理由来自同一条段声明）、孤儿 id 与文本点名了面外工具（`leaks`）；给 `session explain` 与人读诊断用 |
 | `src/units/business/agentloop/domain/policy.rs` | 授权端口：`Policy::decide`（准不准，结论 `Allow` / `Ask` / `Deny`）与实现 `LoopPolicy`（装配期从段表拷下 `deny` / `ask`，运行期不查表；先按 `deny` 拒、再按放行面判、再按 `ask` 抬起提问；`LoopPolicy::none()` 是不抑制的默认）、能力组到工具 id 的映射 `ids_of`、`ask_card` 造那一张 `kind = policy` 的卡；职责与「在不在场」分开 |
 | `src/units/business/agentloop/domain/assembly.rs` | 一席的整场装配：参数对象 `MemberEnvParts` / `MemberSpec` / `SingleSpec` / `RebuildSpec` / `ProxySpec`，`member_tools` 造工具面活对象（**只在本单元内构造与持有**）、`open_exec` 按声明与事实从 `SandboxPolicies` 开执行句柄，以及 `single_session` / `rebuild_single` / `proxy_session` 三个在世形态入口 |
-| `src/units/business/agentloop/domain/verify.rs` | 核实用例环境：按 `VerifySpec` 装配一个只读核实用例 `CoreVerify`（工具面、放行名单、围栏）；调用方给沙箱，本文件不取事实 |
 | `src/units/business/agentloop/domain/ports.rs` | 装配一席的端口参数对象 `SessionPorts`（llm / 日志 / 提示词册 / 工具总表 / 工具执行 / 虚拟机 / 常驻服务 / 工作区 / 压缩通道 / 会话形状声明 `SessionDecls`）；与装配机同单元，否则 `mechanism` 内成环 |
 | `src/units/business/agentloop/domain/reply.rs` | 消息回灌：一次模型回复与工具结果 → 发给模型的消息序列（实时与重建的唯一来源） |
 | `src/units/business/agentloop/engine.rs` | 引擎门面：声明 `core_op` / `decls` / `driver` / `io` / `round` / `tools` 六个子模块 |
 | `src/units/business/agentloop/engine/driver.rs` | 单回合驱动：在一条 `AgentSession` 上跑发言 / 派发 / 讨论席回合 / 继续 / 压缩（五个 `&mut self` 方法，取消与短暂事件出口按形参传） |
-| `src/units/business/agentloop/engine/core_op.rs` | 核心操作回路：在工具面上跑一次核心操作（面 = 本条动作 + 读面，不再跨段合并；取载荷、走只读核实、把事实推给调用方），取消与分片的包装只在这里 |
 | `src/units/business/agentloop/engine/decls.rs` | 工具声明面的值类型与 `tool_decls` 装配（`round` 与 `tools` 共用一份） |
 | `src/units/business/agentloop/engine/feedback.rs` | 工具拒绝回执与可用清单（`available_tools` / `refuse` / `deny`） |
 | `src/units/business/agentloop/engine/io.rs` | 回合 IO 与结论：`TurnIo`（调用参数 / 裁决队 / 提问端口）与 `MemberTurn` / `CompactedTurn` |

@@ -7,9 +7,8 @@ use super::*;
 use crate::presentation::faces::Faces;
 use crate::units::business::runtime::api::Handle;
 use crate::units::business::session_ops::api::{
-    AgentSuggestion, FilesView, RuntimeDiagnosis, RuntimeReport, SandboxChoices, SessionConfig,
-    SessionEdit, SessionOpened, SessionOps, SessionSpec, SessionTypeView, SessionView,
-    WorkspaceView,
+    FilesView, RuntimeDiagnosis, RuntimeReport, SandboxChoices, SessionConfig, SessionEdit,
+    SessionOpened, SessionOps, SessionSpec, SessionTypeView, SessionView, WorkspaceView,
 };
 
 use crate::tests::doubles::{
@@ -19,14 +18,12 @@ use crate::tests::ops_with;
 use crate::units::business::catalog::modules::api::{ModulesOps, Roster};
 use crate::units::business::catalog::packages::api::Problem;
 use crate::units::business::catalog::registry::api::{AppSettings, RegistryOps};
-use crate::units::business::collab::api::{CheckView, CollabEvent};
 use crate::units::business::llm::api::{ProbeOutcome, ShapeReport};
 use crate::units::business::transcript::api::{ContextUsage, LineView, ToolCallView};
 use crate::units::business::transcript::api::{DecisionAnswer, DecisionEnvelope, DecisionMessage};
 use crate::units::pure::registry_model::api::Agent;
 use crate::units::pure::registry_model::api::AgentView;
 use crate::units::pure::registry_model::api::ModelDraft;
-use crate::units::pure::taskchain::api::{NodeStatus, TaskChain, TaskNode};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -63,13 +60,6 @@ fn tool(module: &str, ok: bool, args: &str) -> ToolCallView {
         reply: 1,
         observations: Vec::new(),
         shell: None,
-    }
-}
-fn check(item: &str, status: &str) -> CheckView {
-    CheckView {
-        item: item.into(),
-        status: status.into(),
-        note: format!("{item}注"),
     }
 }
 fn usage(exact: bool) -> ContextUsage {
@@ -110,21 +100,6 @@ fn report() -> RuntimeReport {
         rejected: vec!["坏的清单".into()],
         rejected_packages: vec!["坏的包".into()],
     }
-}
-fn chain() -> TaskChain {
-    let node = TaskNode {
-        id: "n1".into(),
-        title: "写测试".into(),
-        objective: String::new(),
-        assignee: "a".into(),
-        deps: Vec::new(),
-        status: NodeStatus::Pending,
-        sub_session: None,
-        report: None,
-        acceptance: None,
-        reported: false,
-    };
-    TaskChain { nodes: vec![node] }
 }
 fn line(kind: &str, speaker: &str, text: &str) -> LineView {
     LineView {
@@ -168,64 +143,6 @@ fn vocabulary() -> Vec<SessionEvent> {
     vec![
         SessionEvent::Notice("通告".into()),
         SessionEvent::Transcript(transcript()),
-        CollabEvent::DiscussionDone {
-            round: 1,
-            over_cap: false,
-        }
-        .push(),
-        CollabEvent::Plan("第一步\n第二步".into()).push(),
-        CollabEvent::PlanReview {
-            plan: "方案".into(),
-            chain: chain(),
-        }
-        .push(),
-        CollabEvent::NodeStarted {
-            node: "n1".into(),
-            sid: "s1".into(),
-            assignee: "a".into(),
-        }
-        .push(),
-        CollabEvent::Report {
-            id: "r1".into(),
-            text: "做完了".into(),
-            rework: 0,
-        }
-        .push(),
-        CollabEvent::Report {
-            id: "r2".into(),
-            text: "改好了".into(),
-            rework: 1,
-        }
-        .push(),
-        CollabEvent::Review {
-            items: Vec::new(),
-            raw: "原文".into(),
-        }
-        .push(),
-        CollabEvent::Review {
-            items: vec![
-                check("清单", "pass"),
-                check("第二条", "fail"),
-                check("第三条", "待定"),
-            ],
-            raw: String::new(),
-        }
-        .push(),
-        CollabEvent::Delivery {
-            ok: true,
-            over_rework: false,
-        }
-        .push(),
-        CollabEvent::Delivery {
-            ok: false,
-            over_rework: true,
-        }
-        .push(),
-        CollabEvent::Delivery {
-            ok: false,
-            over_rework: false,
-        }
-        .push(),
         SessionEvent::Ended,
         SessionEvent::DecisionCard {
             card: DecisionCard {
@@ -300,9 +217,6 @@ impl SessionOps for FakeCore {
     }
     fn fix_start(&self, _: &str, _: Vec<String>) -> Result<(), String> {
         Err("没装补齐".into())
-    }
-    fn suggest_models(&self, _: &str, _: &str) -> Result<Vec<AgentSuggestion>, String> {
-        Err("没装推荐".into())
     }
     fn workspaces(&self) -> Result<Vec<WorkspaceView>, String> {
         Err("没装工作区清单".into())
@@ -529,10 +443,7 @@ fn rich_renders_the_event_vocabulary() {
     ui(true);
     let lines = said(|| render_rich(&vocabulary()));
     let needles = concat!(
-        "通告|甲 开始干活，稍等|整理|待审|同意之后才开工|方案|[n1]|写测试|→ a|节点 n1|",
-        "子会话 s1 · 负责人 a|r1|做完了|返工第 1 轮|改好了|验收|清单解析失败|原文|清单|",
-        "第二条|第三条|全部通过，交付用户。|返工超限仍未通过，交用户裁决。|",
-        "未能通过，详见上面的验收清单。|选一个|甲 在等你作答|甲 答了 c1：选了 o1|",
+        "通告|甲 开始干活，稍等|选一个|甲 在等你作答|甲 答了 c1：选了 o1|",
         "作废 2 张没答的卡（c1、c2）：会话停了|",
         "约定文档 AGENTS.md · 全文 999 字节，已截断（正文只进模型，不在这里刷屏）",
     );
@@ -567,12 +478,7 @@ fn plain_renders_flat_text() {
     let needles = concat!(
         "通告|---- 转录 ----|",
         "[压缩] 第 3 行之前已压成摘要；此后原样保留（仍可查看）：\n旧内容|",
-        "[系统] 提醒|正文|[派发] 节点 n1 → 子会话 s1（负责人 a）|",
-        "[整理] \n第一步|[待审] 方案如下，点「同意」才开工：\n方案|",
-        "  - n1（写测试）负责人 a 依赖 []|[执行] [r1] 做完了|[执行·返工1] [r2] 改好了|",
-        "[验收]|（清单解析失败，原文如下）\n原文|  [PASS] 清单 清单注|",
-        "  [FAIL] 第二条 第二条注|  [待定] 第三条 第三条注|[交付] 全部通过，交付用户。|",
-        "[裁决] 返工超限仍未通过，交用户裁决。|[交付] 未能通过。|",
+        "[系统] 提醒|正文|",
         "[裁决] 有一张卡在等你：选一个（甲）——按提示作答|[裁决] 甲 答了 c1：选了 o1|",
         "[裁决] 作废 2 张没答的卡（c1、c2）：会话停了|",
         "约定文档 AGENTS.md · 全文 999 字节，已截断（正文只进模型，不在这里刷屏）",
@@ -611,12 +517,4 @@ fn print_tool_marks_results_and_trims_args() {
     assert_eq!(tokens(9_999), "9999");
     assert_eq!(tokens(10_000), "10.0k");
     assert_eq!(tokens(12_345), "12.3k");
-    assert_eq!(check_mark("PASS").0, "✓");
-    assert!(check_mark("PASS").1 == theme::Ink::Green);
-    assert_eq!(check_mark("通过").0, "✓");
-    assert_eq!(check_mark("fail: x").0, "✗");
-    assert!(check_mark("fail: x").1 == theme::Ink::Red);
-    assert_eq!(check_mark("错误").0, "✗");
-    assert_eq!(check_mark("待定").0, "·");
-    assert!(check_mark("待定").1 == theme::Ink::Dim);
 }

@@ -1,5 +1,5 @@
 //! 目的：会话的成员工具面——一个成员这一回合能调什么（内置工具 + 自己模块的外部工具）。
-//! 管：`MemberTools`（工具面 + 观察账本 + sandbox 根）、只含值的 `ToolFace`、核实用例的端口 `CoreVerify`、按模块汇总的工具表（`tool_table` / `service_ops_for_modules`）与 shell 现场视图。
+//! 管：`MemberTools`（工具面 + 观察账本 + sandbox 根）、只含值的 `ToolFace`、按模块汇总的工具表（`tool_table` / `service_ops_for_modules`）与 shell 现场视图。
 //! 不管：工具总表与参与者位声明（在 tools 能力与 `session::domain::mechanism`）；工具执行（在 `units::business::tools`）。
 //! 联动：由 `session.rs` 装配进会话；执行经 `crate::units::business::tools::api::ToolExec`。
 
@@ -283,39 +283,6 @@ pub(crate) struct MemberTools {
     pub prompt: Arc<dyn crate::units::business::prompt::api::Prompt>,
     /// 目的：授权端口：这一次调用准不准（装配时注入默认策略；与"在不在场上"分开）。
     pub policy: Arc<dyn crate::units::business::agentloop::domain::policy::Policy>,
-}
-
-/// 目的：核心操作回路里「先核实」的那半个环境——判定一个名字是不是只读核实工具、把它跑一次。
-///   契约只收自己的用法（R16：api 面不收活对象）：调用方递 `&mut MemberTools` 的实现，
-///   `session::api::core_operation` 与 `slate::api::Request` 的公共签名里只出现这一个端口。
-pub trait CoreVerify {
-    /// 目的：这个名字是不是本席可用的只读核实工具（读面那三个内置工具之一）。
-    fn is_readonly(&self, name: &str) -> bool;
-    /// 目的：跑一次只读核实工具，回执行回执（读到的东西进本席观察账本）。
-    fn run_readonly(&mut self, name: &str, args: &str) -> crate::kernel::api::types::ToolOutcome;
-}
-
-impl CoreVerify for MemberTools {
-    fn is_readonly(&self, name: &str) -> bool {
-        use crate::units::pure::tool_names::api::{GREP, LIST, READ};
-        matches!(name, READ | LIST | GREP)
-            && self.face.builtin_tools.contains_key(name)
-            && self.face.allowed.iter().any(|n| n == name)
-    }
-
-    fn run_readonly(&mut self, name: &str, args: &str) -> crate::kernel::api::types::ToolOutcome {
-        let done = self.tools.run_builtin(
-            &self.face.bench,
-            &self.face.builtin_tools,
-            std::mem::take(&mut self.observations),
-            None,
-            crate::units::business::tools::api::ResultBudget::full(),
-            name,
-            args,
-        );
-        self.observations = done.observations;
-        done.outcome
-    }
 }
 
 impl MemberTools {

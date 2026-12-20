@@ -36,7 +36,6 @@
 ## 改动本单元时必须同步
 
 - 改 `Turn` 的字段或访问器 → `src/units/business/turn/turn/service/{facts,admit,rebuild,turn,flow}.rs`（直取点）、`src/units/business/runtime/service/core.rs`、`docs/turn/README.md`。
-- 改 `Flow` 契约 → 协作各流程实现（`src/units/business/collab/service/`）、`src/units/business/turn/turn/service/flow.rs`、`docs/collab/README.md`。
 - 改裁决队 → `src/units/business/runtime/service/handle.rs`、`src/presentation/cli/gate.rs`、`docs/session/session-model.md` 的「请用户裁决」。
 - 改 `History` / `HistoryOps` → 会话单元的实现（`src/units/business/conversation/session/service.rs`）、`src/units/business/runtime/service/contracts.rs`、`src/presentation/faces.rs`。
 

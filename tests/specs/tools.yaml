@@ -31,6 +31,9 @@ cases:
   - id: cargo/tests::tools::grep
     tier: T1
     note: 遍历剪枝与模式匹配（.workignore / 隐藏 / 二进制 / glob / 上下文）
+  - id: cargo/tests::tools::multi_node
+    tier: T1
+    note: multi_node 工具：DAG 校验、依赖解锁、子会话回报与完成通知
   - id: cargo/tests::tools::patch
     tier: T1
     note: 补丁工具

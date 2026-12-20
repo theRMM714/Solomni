@@ -11,13 +11,10 @@ use crate::units::business::agentloop::api::AgentSession;
 use crate::units::business::catalog::registry::api::Registry;
 use crate::units::business::conversation::session::api::Persister;
 use crate::units::business::session_model::api::SessionId;
-use crate::units::business::session_model::api::SessionMeta;
 use crate::units::business::transcript::api::{DecisionQueue, SessionEvent};
-/// 目的：生成入口（单 agent / 节点 / 协作 / 成员 / 压缩）与脱离调用方的点火器。
+/// 目的：生成入口（单 agent / 节点 / 压缩）与脱离调用方的点火器。
 pub(crate) use crate::units::business::turn::turn::service::generation::{
-    collab_generation, compact, single_generation, spawn_detached_collab,
-    spawn_detached_collab_answer, spawn_detached_continue, spawn_detached_dispose,
-    spawn_detached_node, spawn_detached_proxy, start_child_collab,
+    compact, single_generation, spawn_detached_continue, spawn_detached_node, spawn_detached_proxy,
 };
 /// 目的：一次模型调用的通道参数（测试访问器与生产共用这一份判据）。
 #[cfg(test)]
@@ -103,33 +100,7 @@ pub fn event_bus() -> Arc<dyn Events> {
     crate::units::business::turn::turn::service::bus::EventBus::shared()
 }
 
-/// 目的：协作在工作线程上要做的事：处置一张**已经出队**的回答（放行类要接着跑泵），或从断点继续。
-///   为什么要分：回答的**落定**（校验 / 出队 / 记账）在核心线程上做完，长流程的处置才在这里跑；
-///   两者都不属于对外契约（前端只发"回答"，不问后端怎么推进）。
-pub(crate) enum CollabWork {
-    /// 目的：处置一张已经出队的回答（队列给的处置票）。
-    Dispose(crate::units::business::turn_state::api::GateTicket),
-    Resume,
-}
-
-/// 目的：一次"要一个成员回合"的请求：泵在工作线程上让出，回头找主线程驱动（它才拿得到各 agent 的会话）。
-pub(crate) struct AskReq {
-    pub(crate) agent: String,
-    /// 目的：这一回合的段与角色（成员会话按它取身份块与工具面）。
-    pub(crate) who: crate::units::business::turn_state::api::Identity,
-    /// 目的：本回合的**身份块**（由泵按当前提示词册现渲染）。
-    pub(crate) identity: String,
-    /// 目的：本回合的提示（开场词 / 轮转词）。
-    pub(crate) turn: Vec<crate::units::business::llm::api::Msg>,
-    pub(crate) cancel: Arc<AtomicBool>,
-    pub(crate) opts: crate::units::business::llm::api::CompleteOpts<'static>,
-    /// 目的：这一回合属于第几轮（写进 agent 会话的回合标记）。
-    pub(crate) round: usize,
-    /// 目的：回合 id（整场工作单调递增；两边对得上就靠它）。
-    pub(crate) turn_id: u64,
-}
-
-/// 目的：生成前的**准备结果**：能跑（`Run`）、只回事件不跑（`Immediate`）、不是单 agent（`NotSingle`）。
+/// 目的：生成前的**准备结果**：能跑（`Run`）、只回事件不跑（`Immediate`）。
 ///   由 `Turn::prepare_single` / `prepare_node` 在核心线程上产出，交给工作线程跑模型调用。
 pub(crate) enum Prepared {
     Run {
@@ -147,16 +118,6 @@ pub(crate) enum Prepared {
         persister: Persister,
     },
     Immediate(Vec<SessionEvent>),
-    NotSingle,
-}
-
-/// 目的：回档重建的**描述**（改需求那条路径要宿主执行重建，本层不持生命周期）。
-///   `content` 是读出来的样子（折叠与取代已在读时做完）；`next` 是沿用"全量最大 id + 1"的续号。
-pub(crate) struct RestoreRequest {
-    pub(crate) sid: String,
-    pub(crate) meta: SessionMeta,
-    pub(crate) content: crate::units::business::transcript::api::Content,
-    pub(crate) next: u64,
 }
 
 /// 目的：**回合推进需要宿主代做的入口**（业务循环自己做不了、必须在核心线程或宿主的线程上做的那几件）。
@@ -188,7 +149,7 @@ pub trait TurnHost: Send + Sync + Clone + 'static {
     /// 目的：本核心的事件台（多端订阅；生成线程按它外送短暂事件与定稿事件）。
     fn events(&self) -> Arc<dyn Events>;
 
-    /// 目的：确保这条会话的 guest 已经起来（单 agent 回合、节点、协作、成员回合共用的兜底）。
+    /// 目的：确保这条会话的 guest 已经起来（单 agent 回合、节点共用的兜底）。
     /// 错误：准备启动失败、启动失败或同一台 guest 正在启动。
     fn ensure_guest(&self, sid: &str) -> Result<(), String>;
 
@@ -231,29 +192,15 @@ pub trait TurnHost: Send + Sync + Clone + 'static {
     /// 目的：multi_node 全部完成时叫醒主会话：把通知文本作为主会话的新输入跑一轮。
     ///   失败只记日志（通知已落盘）；这条在脱离调用方的线程里跑。
     fn wake_after_multi_node(&self, _sid: &str, _text: &str);
-
-    /// 目的：回答一张裁决卡（**宿主的命令入口**）：先把回答落定，放行类再接着推进；长流程由宿主点火。
-    /// 参数：`sid` = 会话；`card` = 卡号；`option` = 选项 id；`note` = 附言。
-    /// 返回：推进回执（只带事件台头部序号）。
-    /// 错误：没有挂起、卡号不是队首、选项不属于那张卡——原样拒绝。
-    fn answer_card(
-        &self,
-        sid: &str,
-        card: &str,
-        option: &str,
-        note: &str,
-    ) -> Result<Advance, String>;
 }
 
-/// 目的：回合的入站契约：说一句、继续、写需求、回答裁决卡、看裁决队、撤回同意、压缩、在跑吗。
+/// 目的：回合的入站契约：说一句、继续、回答裁决卡、看裁决队、压缩、在跑吗。
 ///   宿主（runtime 的 `Handle`）实现它；呈现层按屏幕只取这一面。
 pub trait TurnOps: Send + Sync {
     /// 目的：单 agent 会话里说一句（生成可被 `stop` 中止）。
     fn say(&self, sid: &str, text: &str, out: Output) -> Result<Advance, String>;
-    /// 目的：继续一次会话：被停止过就先解冻整棵子树再接着走；协作从断点推进，单 agent / 代理补一轮「继续」。
+    /// 目的：继续一次会话：被停止过就先解冻整棵子树再接着走，补一轮「继续」。
     fn continue_flow(&self, sid: &str, out: Output) -> Result<Advance, String>;
-    /// 目的：协作会话：写下本次需求（起点那一关）；其余推进一律走"回答一张卡"。
-    fn set_task(&self, sid: &str, text: &str) -> Result<Advance, String>;
     /// 目的：**回答一张裁决卡**（唯一的回答口）：带卡片 id + 选项 id（+ 附言）。
     /// 约束：校验选项 id 属于**当时那张卡**的选项集（防旧卡的答案放行新请求）；不合就如实拒绝。
     /// 与「停止」同一条直路：这一答先落定（出队 + 记一条回答），处置再脱离调用方跑。
@@ -267,7 +214,6 @@ pub trait TurnOps: Send + Sync {
     /// 目的：当前挂着的那一队裁决（None = 没有等你定的事）：队首卡按选项渲染，后面还在等的几张如实列出。
     /// 约束：判据只有这一处——推的事件与快照的 pending 都从它派生（见 docs/session/session-model.md）。
     fn open_queue(&self, sid: &str) -> Result<Option<DecisionQueue>, String>;
-    fn withdraw_agree(&self, sid: &str, agent: &str) -> Result<Advance, String>;
     /// 目的：压缩这个会话的上下文（AI 自己压；压不动如实说）。
     fn compact(&self, sid: &str) -> Result<Advance, String>;
     #[allow(dead_code)]

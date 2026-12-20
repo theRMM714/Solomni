@@ -274,10 +274,6 @@ impl Registry for RegistryService {
         self.settings.models.contains_key(id)
     }
 
-    fn any_models(&self) -> bool {
-        !self.settings.models.is_empty()
-    }
-
     fn has_agent(&self, name: &str) -> bool {
         self.settings.agents.contains_key(name)
     }
@@ -300,10 +296,6 @@ impl Registry for RegistryService {
 
     fn thinking_supports(&self, model: Option<&str>, level: &str) -> bool {
         self.settings.thinking_supports(model, level)
-    }
-
-    fn snapshot(&self) -> Settings {
-        self.settings.clone()
     }
 
     // ---- 写 ----

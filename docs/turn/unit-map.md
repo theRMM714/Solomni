@@ -23,11 +23,10 @@
 | `src/units/business/turn/turn/service/facts.rs` | 一席事实的取用：`sandboxes`（把每席计划交 `workspace::api::seat_benches`）/ `permissions_for`（`session_model::api::permissions`）/ `shared_scope_for`（`workspace::api::scope_from`）/ `workspace_decl_chain` / `access_for_agent` / `member_env`（`tools::api::member_env`）/ `member_face` 的取数与转调、`context_budget` 的窗口与阈值，以及 `build_single` 取完事实后交 `agentloop` 装配；只经各单元 `api` 取，不持端口 |
 | `src/units/business/turn/turn/service/rebuild.rs` | 从落盘重建会话：`workspace_binding_of`（外部根复检）、`rebuild_session`（单 agent / 协作 / 代理三形态）、`replay_dialogue`（转录还原与压缩边界）、`build_proxy`（代理会话装配）与 `PROXY_PRIVATE_DIR` / `SPEAKER` |
 | `src/units/business/turn/turn/service/turn.rs` | 单 agent 回合的收发：`refresh_tool_mode`（形态变了先提示）、`prepare_single` / `prepare_node`（生成前准备与节点派发准备）、`single_say` / `continue_flow`、放取会话（`take_single` / `take_flow`）、交回时按落盘运行态作废裁决队（`void_gates_of` / `void_gates_in_subtree`）、`compact_plan` 与 `note_system` |
-| `src/units/business/turn/turn/service/flow.rs` | 协作流水线推进与协作动作：链推进 `advance_chain`、节点派发 `drive_node` / `spawn_ready_nodes` / `spawn_sub_session`、协作步 `collab_advance` / `collab_resume`（取用 `take_flow_raw`）、裁决卡动作 `collab_set_task` / `collab_answer` / `take_card` / `dispose_and_advance` / `withdraw_agree` / `collab_pending`，以及放回 `put_single` / `put_single_recorded` / `put_collab` |
 | `src/units/business/turn/turn/service/history.rs` | 事件收编与逐轮落盘手柄：`record_events`（收编 + 定稿事件落盘）、`persister`（取增量落盘手柄）、`set_subtree_run`（停止 / 继续时整棵子树的运行态）、`dispatch_target` 与 `notice_row`；落盘实现在 `conversation::session` |
 | `src/units/business/turn/turn/service/model.rs` | 一次模型调用的通道参数与思考片段：`llm_opts` / `llm_opts_for` / `thinking_fragment_for`（流式开关、预算、按登记处解析思考档）；建会话与回合推进共用这一份判据 |
 | `src/units/business/turn/turn/service/generation.rs` | 生成的点火器：节点执行、继续、代理回合、协作推进、协作回答处置、裁决处置各起一条脱离调用方的线程；线程名与错误文案是对外可见的运行时事实 |
 | `src/units/business/turn/turn/service/generation/single.rs` | 单 agent 与节点的生成循环：核心只占「取 / 交」两步，生成在工作线程上跑，逐轮外送并落盘 |
-| `src/units/business/turn/turn/service/generation/member.rs` | 成员回合：为协作泵的一个请求取该 agent 的会话、跑完把回合结果带回（子会话自己的事件台与逐轮落盘） |
+| `src/units/business/turn/turn/service/multi.rs` | multi_node 工具：校验 DAG、为每个节点建 single 子会话并注入 submit_report、按依赖解锁、全部完成后通知主会话 |
+| `src/units/business/turn/turn/service/store.rs` | Turn 的会话收放与子会话派生：节点同步执行、按父会话造子会话、代理收尾通知与用量累计 |
 | `src/units/business/turn/turn/service/generation/compact.rs` | 手动压缩：让模型自己压，队列只占「取 / 交」，压不动如实说 |
-| `src/units/business/turn/turn/service/generation/collab.rs` | 协作泵：开始讨论 / 回答 / 继续，与主线程握手（`AskReq` / `MemberTurn`），事件边产边送 |

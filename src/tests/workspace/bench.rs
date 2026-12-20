@@ -188,7 +188,6 @@ pub(crate) fn vm_stable_root_is_the_workspace_not_the_session_tree() {
         workspace_root: workspace.clone(),
         tree_root: tree.to_path_buf(),
         list: Vec::new(),
-        codec: None,
     };
     let (rw_one, ro_one) = stable_roots(&boxes(&tree_one));
     let (rw_two, ro_two) = stable_roots(&boxes(&tree_two));
@@ -213,7 +212,6 @@ pub(crate) fn vm_stable_root_is_the_workspace_not_the_session_tree() {
         workspace_root: workspace.clone(),
         tree_root: PathBuf::from("elsewhere").join("trees").join("w"),
         list: Vec::new(),
-        codec: None,
     };
     let why = check_stable_roots(&stray, &bridge).expect_err("树不在工作区里要拒");
     assert!(why.contains("会话树根不在工作区内"), "{why}");
@@ -230,7 +228,6 @@ pub(crate) fn vm_stable_roots_keep_the_external_shared_area() {
         workspace_root: workspace.clone(),
         tree_root: workspace.join("trees").join("w"),
         list: Vec::new(),
-        codec: None,
     };
     let (rw, _ro) = stable_roots(&boxes);
     assert_eq!(

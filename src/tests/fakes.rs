@@ -4,8 +4,8 @@
 //! 联动：docs/testing/doubles.md、tests/doubles。
 
 use crate::units::business::llm::api::Channel;
+use crate::units::business::llm::api::parse;
 use crate::units::business::llm::api::{Chat, Chunk, CompleteOpts, Msg};
-use crate::units::business::llm::api::{Verb, parse};
 use crate::units::business::llm::detail::fake_chat::{DemoGateway, FakeChat};
 use crate::units::business::llm::ports::ChatGateway;
 
@@ -130,38 +130,17 @@ fn demo_gateway_member_channel_names_the_module_and_replies() {
     let mut chat = DemoGateway.member_channel(&unreachable_channel(), "reviewer");
     let (out, _) = call(chat.as_mut(), false);
     let reply = parse(&out);
-    assert!(
-        matches!(reply.verb, Verb::Say),
-        "测试成员通道回一条发言：{}",
-        out
-    );
+    assert!(!reply.degraded, "测试成员通道回一条文本：{}", out);
     assert!(reply.text.contains("reviewer"), "{}", out);
 }
 
 #[test]
-fn demo_gateway_core_channel_replies_with_a_checklist_tool_call() {
+fn demo_gateway_core_channel_replies_with_a_text_envelope() {
     let mut chat = DemoGateway.core_channel(&unreachable_channel());
     let (first, _) = call(chat.as_mut(), false);
-    assert!(matches!(parse(&first).verb, Verb::Say), "{}", first);
-    // 核心操作走**工具调用**：测试通道发手写信封，清单在 checklist 的参数里。
-    let (second, _) = call(chat.as_mut(), false);
-    let r = parse(&second);
-    let tool = r
-        .tools
-        .iter()
-        .find(|t| t.name == "checklist")
-        .unwrap_or_else(|| panic!("验收清单必须走 checklist 工具调用：{}", second));
-    let payload: serde_json::Value =
-        serde_json::from_str(&tool.args_json).expect("参数必须是合法 JSON");
-    assert!(
-        payload
-            .get("items")
-            .and_then(|v| v.as_array())
-            .map(|a| !a.is_empty())
-            .unwrap_or(false),
-        "{}",
-        second
-    );
+    let r = parse(&first);
+    assert!(!r.degraded, "{}", first);
+    assert!(r.tools.is_empty(), "{}", first);
 }
 
 #[test]
@@ -176,14 +155,6 @@ fn demo_gateway_scripts_are_valid_envelopes() {
     let mut core_chat = DemoGateway.core_channel(&unreachable_channel());
     let (say, _) = call(core_chat.as_mut(), false);
     assert!(!parse(&say).degraded, "{}", say);
-    // 核心操作走工具调用：测试通道发的是**手写信封**，载荷与真实通道同形。
-    let (list, _) = call(core_chat.as_mut(), false);
-    let r = parse(&list);
-    assert!(
-        !r.degraded && r.tools.iter().any(|t| t.name == "checklist"),
-        "验收清单走 checklist 工具调用：{}",
-        list
-    );
 }
 
 #[test]

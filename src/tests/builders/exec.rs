@@ -15,32 +15,17 @@ pub(crate) struct ExecLike {
 
 /// 目的：执行入口的两种对象：成员本身（不带工具面）或测试用的一席（成员 + 工具环境）。
 pub(crate) trait Seat {
-    fn parts_mut(
-        &mut self,
-    ) -> (
-        &mut crate::units::business::collab::service::discussion::Member,
-        Option<&mut MemberTools>,
-    );
+    fn parts_mut(&mut self) -> (&mut Member, Option<&mut MemberTools>);
 }
 
-impl Seat for crate::units::business::collab::service::discussion::Member {
-    fn parts_mut(
-        &mut self,
-    ) -> (
-        &mut crate::units::business::collab::service::discussion::Member,
-        Option<&mut MemberTools>,
-    ) {
+impl Seat for Member {
+    fn parts_mut(&mut self) -> (&mut Member, Option<&mut MemberTools>) {
         (self, None)
     }
 }
 
 impl Seat for WithTools {
-    fn parts_mut(
-        &mut self,
-    ) -> (
-        &mut crate::units::business::collab::service::discussion::Member,
-        Option<&mut MemberTools>,
-    ) {
+    fn parts_mut(&mut self) -> (&mut Member, Option<&mut MemberTools>) {
         (&mut self.member, self.tools.as_mut())
     }
 }
@@ -62,10 +47,7 @@ pub(crate) fn run_execution<S: Seat>(
         }
         let identity = member.params.identity(prompt, member.mode);
         let id = member.id.clone();
-        let user = prompt.render(
-            Segment::ExecuteUser,
-            &[("tasks", tasks.to_string()), ("rework", String::new())],
-        );
+        let user = format!("你的任务：{tasks}");
         let mut views = Vec::new();
         let mut noop = |_c: crate::units::business::llm::api::Chunk| true;
         let mut sink = |_e: crate::units::business::transcript::api::SessionEvent| {};
@@ -86,8 +68,6 @@ pub(crate) fn run_execution<S: Seat>(
             &mut sink,
             // 不接工具层提问：默认路径就是"没有可回答的前端 = fail-closed 拒绝"。
             None,
-            &[],
-            false,
         );
         let text = rounds.last().map(|r| r.text.clone()).unwrap_or_default();
         out.reports.insert(id.clone(), text);

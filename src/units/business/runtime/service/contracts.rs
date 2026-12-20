@@ -4,7 +4,6 @@
 //! 联动：呈现层经 entry/faces.rs 拿到这里实现的窄契约；每个方法都进核心线程执行。
 
 use super::*;
-use crate::units::business::lifecycle::api::RebuildDeps;
 
 impl SessionOps for Handle {
     fn create_work(&self, spec: SessionSpec) -> Result<(SessionOpened, u64), String> {
@@ -151,21 +150,6 @@ impl SessionOps for Handle {
         self.call(move |core| core.fix_start(&policy, ids))
     }
 
-    fn suggest_models(&self, task: &str, kind: &str) -> Result<Vec<AgentSuggestion>, String> {
-        let task = task.to_string();
-        let kind = kind.to_string();
-        let (agents, rows) = self.call(move |core| core.suggest_models(&task, &kind))?;
-        // 核心的行**照推**（推是底层收发消息的统一定律，一次推荐也不例外），推到系统会话：
-        // 它不在任何会话表里，前端因此不会为它建标签页；落盘策略是 Drop（只推不留）。
-        if !rows.is_empty() {
-            self.bus.push(
-                crate::units::business::session_model::api::SYSTEM_SID_SUGGEST,
-                &rows,
-            );
-        }
-        Ok(agents)
-    }
-
     fn session_types(&self) -> Result<Vec<SessionTypeView>, String> {
         self.call(|core| Ok(core.session_types()))
     }
@@ -210,36 +194,7 @@ impl TurnOps for Handle {
             let s = sid.to_string();
             move |core| core.turn.resume_subtree(&s)
         })?;
-        let spec = self
-            .call({
-                let s = sid.to_string();
-                move |core| Ok(core.session_spec(&s))
-            })
-            .unwrap_or_default();
-        if spec.is_some_and(|s| s.driven()) {
-            return crate::units::business::turn::turn::api::collab_generation(
-                self,
-                sid,
-                CollabWork::Resume,
-            );
-        }
         crate::units::business::turn::turn::api::single_generation(self, sid, None, out)
-    }
-
-    fn set_task(&self, sid: &str, text: &str) -> Result<Advance, String> {
-        // 短步骤（不调模型之外的东西；但代拟路径要接着拟名单与落盘）——留在核心线程上。
-        let (sid, text) = (sid.to_string(), text.to_string());
-        let bus = Arc::clone(&self.bus);
-        self.call(move |core| {
-            let events = core.turn.collab_set_task(
-                &sid,
-                &text,
-                core.registry.as_ref(),
-                core.probe.as_ref(),
-            )?;
-            let head = bus.push(&sid, &events);
-            Ok(Advance { head })
-        })
     }
 
     /// **回答一张裁决卡**（唯一的回答口）：与「停止」同一条直路——回答**先落定**
@@ -252,47 +207,17 @@ impl TurnOps for Handle {
         option: &str,
         note: &str,
     ) -> Result<Advance, String> {
-        let (answered, events) = self.call({
+        let events = self.call({
             let (sid, card, option, note) = (
                 sid.to_string(),
                 card.to_string(),
                 option.to_string(),
                 note.to_string(),
             );
-            move |core| core.turn.take_card(&sid, &card, &option, &note)
+            move |core| core.turn.answer_card(&sid, &card, &option, &note)
         })?;
-        let mut head = self.bus.push(sid, &events);
-        match answered {
-            // 等在工作线程上的那一关（工具级确认）：回答已经写进等待格，没有要推进的事。
-            Answered::Waiting(_) => Ok(Advance { head }),
-            Answered::Gate(ticket, _) => {
-                // 短步骤（就地收尾）：这一关要不要现在写完再放行，由发起它的机制说了算——
-                // 驱动不认关卡种类（流程面 `settles_inline`）。
-                let inline = {
-                    let sid = sid.to_string();
-                    let ask = ticket.ask.clone();
-                    self.call(move |core| Ok(core.turn.settles_inline(&sid, &ask)))?
-                };
-                if inline {
-                    let more = self.call({
-                        let sid = sid.to_string();
-                        move |core| {
-                            core.turn.dispose_and_advance(
-                                &sid,
-                                &ticket,
-                                core.registry.as_ref(),
-                                core.probe.as_ref(),
-                            )
-                        }
-                    })?;
-                    head = self.bus.push(sid, &more);
-                    return Ok(Advance { head });
-                }
-                // 放行 / 重派 / 请教 / 判明确性：长流程——脱离调用方点火（回答本身已经落定）。
-                crate::units::business::turn::turn::api::spawn_detached_dispose(self, sid, ticket);
-                Ok(Advance { head })
-            }
-        }
+        let head = self.bus.push(sid, &events);
+        Ok(Advance { head })
     }
 
     /// 当前挂着的那一队裁决（队首卡 + 后面还在等的那几张）：CLI 与 Web 照同一份渲染。
@@ -302,22 +227,6 @@ impl TurnOps for Handle {
         self.call(move |core| {
             core.turn
                 .open_queue(&sid, core.registry.as_ref(), core.probe.as_ref())
-        })
-    }
-
-    fn withdraw_agree(&self, sid: &str, agent: &str) -> Result<Advance, String> {
-        let sid = sid.to_string();
-        let agent = agent.to_string();
-        let bus = Arc::clone(&self.bus);
-        self.call(move |core| {
-            let events = core.turn.withdraw_agree(
-                &sid,
-                &agent,
-                core.registry.as_ref(),
-                core.probe.as_ref(),
-            )?;
-            let head = bus.push(&sid, &events);
-            Ok(Advance { head })
         })
     }
 
@@ -333,37 +242,6 @@ impl TurnOps for Handle {
 impl RuntimeOps for Handle {
     fn activate(&self, sid: &str) -> Result<SessionView, String> {
         self.activate_session(sid)
-    }
-
-    fn update_task(&self, sid: &str, text: &str) -> Result<Vec<serde_json::Value>, String> {
-        let sid = sid.to_string();
-        let text = text.to_string();
-        // 改需求改写盘上转录并推重置快照上事件台，刷新/多端才看到同一条需求；
-        // 重建归这一层（生命周期由宿主管）：turn 只交回「哪条会话 + 事件切片 + 下一个行号」。
-        let active = self.call({
-            let sid = sid.clone();
-            move |core| {
-                let req = core.turn.update_task_outcome(
-                    &sid,
-                    &text,
-                    core.registry.as_ref(),
-                    core.probe.as_ref(),
-                )?;
-                core.lifecycle.restore_session(
-                    &mut core.turn,
-                    RebuildDeps {
-                        registry: core.registry.as_ref(),
-                        probe: core.probe.as_ref(),
-                    },
-                    &req.sid,
-                    &req.meta,
-                    &req.content,
-                    req.next,
-                )
-            }
-        })?;
-        self.bus.push_snapshot(&sid, active.clone());
-        Ok(active)
     }
 
     /// 中断 = 取消正在跑的生成；这两步都不走命令队列里的长操作，生成期间照样立刻生效。

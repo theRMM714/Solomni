@@ -90,23 +90,6 @@ impl AnswerSlot {
     }
 }
 
-/// 目的：一张**已经出队**的回答交给发起方处置时带的东西（选项 + 附言 + 这一问的材料）。
-/// 约束：`ask` 自带机制名与载荷（含那条建议），队列不解释它——解释归发起方。
-pub struct GateTicket {
-    pub option: String,
-    pub note: String,
-    /// 目的：这一问的材料，装箱（它比票本身大一个量级，票随 Answered 传一手不该整块搬）。
-    pub ask: Box<Ask>,
-}
-
-/// 目的：一次回答落在哪一种关上（处置归发起方）。
-pub enum Answered {
-    /// 工具级确认这类**等在工作线程上**的关：回答已写进等待格，发起方会被唤醒。
-    Waiting(Vec<SessionEvent>),
-    /// 核心各关卡：处置票 + 要外送的事件（那条回答 + 队首换人后的新卡）。
-    Gate(GateTicket, Vec<SessionEvent>),
-}
-
 /// 队列里的一格：卡号 + 这一问（消息、选项、机制名与载荷）；`slot` 有值 = 这一问等在工作线程上。
 struct Entry {
     id: String,
@@ -117,11 +100,6 @@ struct Entry {
 /// 目的：一个会话的**裁决通道**（入站面）：发起方挂卡与等答、回答口按队首认卡；队列本体与校验在实现里。
 /// 约束：别的单元只拿这个端口，拿不到带锁的队列结构（R16）；等答用的等待格在实现里现造、不外传。
 pub trait Gates: Send + Sync {
-    /// 目的：挂一张卡（**不阻塞**）。
-    /// 参数：`card` = 沿用的原卡号（重建时那张没人答的卡用它自己的号；`None` = 新发一个）；`ask` = 这一问。
-    /// 返回：卡号与要外送的事件（推的与快照同源）。
-    fn later(&self, card: Option<&str>, ask: &Ask) -> (String, Vec<SessionEvent>);
-
     /// 目的：挂一张卡并**阻塞等一个回答**（工具级确认这类等在工作线程上的关）。
     /// 参数：`ask` = 这一问；`emit` = 卡片事件的出口——**先外送再等**，界面才看得到那一问。
     /// 返回：回答的选项 id，或"为什么没有答案"（用户停止 / 没人答）。
@@ -130,9 +108,9 @@ pub trait Gates: Send + Sync {
 
     /// 目的：回答**队首那张**卡：校验卡号与选项，写回答并出队。
     /// 参数：`note` = 附言（进那条回答记录；怎么用由发起方定）。
-    /// 返回：这一答落在哪一种关上（等在工作线程上的那一关已被唤醒）。
+    /// 返回：要外送的事件（那条回答 + 队首换人后的新卡）：等待方已被唤醒。
     /// 错误：没有挂起、卡号不是队首、选项不属于那张卡——一律如实拒绝且**不留痕**。
-    fn answer(&self, card: &str, option: &str, note: &str) -> Result<Answered, String>;
+    fn answer(&self, card: &str, option: &str, note: &str) -> Result<Vec<SessionEvent>, String>;
 
     /// 目的：当前那一队裁决（队首卡 + 后面还在等的几张）。
     /// 返回：没挂起 = `None`。
@@ -142,16 +120,9 @@ pub trait Gates: Send + Sync {
     /// 返回：没挂起 = `None`；有挂起时与推的那条卡片事件是同一份事实。
     fn json(&self) -> Option<serde_json::Value>;
 
-    /// 目的：队首那一问（卡号 + 这一问）。
-    /// 返回：没挂起 = `None`。
-    fn head(&self) -> Option<(String, Ask)>;
-
     /// 目的：队列空不空（空 = 没挂起的事）。
+    #[cfg(test)]
     fn is_empty(&self) -> bool;
-
-    /// 目的：把队首**原样出队**（「继续」那条路重派节点用）。
-    /// 约束：不记回答、不唤醒任何人。
-    fn drop_head(&self);
 
     /// 目的：整队作废（用户按停止 / 会话被关闭 = 拒绝），等待方一律解开。
     /// 返回：作废的卡号（本来就没挂着 = 空）。
@@ -212,6 +183,7 @@ impl DecisionDoor {
     }
 
     /// 目的：队列空不空（空 = 没挂起的事）。
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.inner
             .lock()
@@ -221,6 +193,7 @@ impl DecisionDoor {
     }
 
     /// 目的：队首那一问（卡号 + 这一问）；没挂起 = `None`。
+    #[cfg(test)]
     pub fn head(&self) -> Option<(String, Ask)> {
         let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         g.queue.front().map(|e| (e.id.clone(), e.ask.clone()))
@@ -247,7 +220,12 @@ impl DecisionDoor {
     /// 参数：`note` = 附言（进那条回答记录；怎么用由发起方定）。
     /// 返回：这一答落在哪一种关上（等在工作线程上的那一关已被唤醒）。
     /// 错误：没有挂起、卡号不是队首、选项不属于那张卡——一律如实拒绝且**不留痕**（不出队、不记回答）。
-    pub fn answer(&self, card: &str, option: &str, note: &str) -> Result<Answered, String> {
+    pub fn answer(
+        &self,
+        card: &str,
+        option: &str,
+        note: &str,
+    ) -> Result<Vec<SessionEvent>, String> {
         let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let Some(head) = g.queue.front() else {
             return Err("[裁决] 现在没有等你定的事。".to_string());
@@ -275,23 +253,13 @@ impl DecisionDoor {
             card: entry.id.clone(),
             by: "用户".to_string(),
             option: option.to_string(),
-            note: note.clone(),
+            note,
         })];
         evs.extend(announce(&mut g));
-        match blocking {
-            Some(slot) => {
-                slot.resolve(option);
-                Ok(Answered::Waiting(evs))
-            }
-            None => Ok(Answered::Gate(
-                GateTicket {
-                    option: option.to_string(),
-                    note,
-                    ask: Box::new(entry.ask),
-                },
-                evs,
-            )),
+        if let Some(slot) = blocking {
+            slot.resolve(option);
         }
+        Ok(evs)
     }
 
     /// 目的：按转录**重建整队**：清空这一队并续上卡号（重建的判据是转录，不是内存里那一份）。
@@ -307,13 +275,6 @@ impl DecisionDoor {
         g.queue.clear();
         g.announced = None;
         g.issued = g.issued.max(issued);
-    }
-
-    /// 目的：把队首**原样出队**（「继续」那条路重派节点用）：不记回答、不唤醒任何人。
-    pub fn drop_head(&self) {
-        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        g.queue.pop_front();
-        g.announced = None;
     }
 
     /// 目的：整队作废（用户按停止 / 会话被关闭 = 拒绝）：等待方一律解开。
@@ -334,10 +295,6 @@ impl DecisionDoor {
 }
 
 impl Gates for DecisionDoor {
-    fn later(&self, card: Option<&str>, ask: &Ask) -> (String, Vec<SessionEvent>) {
-        self.push(card, ask.clone(), None)
-    }
-
     fn wait(&self, ask: &Ask, emit: &mut dyn FnMut(SessionEvent)) -> SlotWake {
         // **先登记再推卡**：否则用户手快会答在一张还没进队的卡上，答案丢掉、发起方干等。
         let slot = AnswerSlot::new();
@@ -348,7 +305,7 @@ impl Gates for DecisionDoor {
         slot.wait()
     }
 
-    fn answer(&self, card: &str, option: &str, note: &str) -> Result<Answered, String> {
+    fn answer(&self, card: &str, option: &str, note: &str) -> Result<Vec<SessionEvent>, String> {
         DecisionDoor::answer(self, card, option, note)
     }
 
@@ -360,16 +317,9 @@ impl Gates for DecisionDoor {
         DecisionDoor::json(self)
     }
 
-    fn head(&self) -> Option<(String, Ask)> {
-        DecisionDoor::head(self)
-    }
-
+    #[cfg(test)]
     fn is_empty(&self) -> bool {
         DecisionDoor::is_empty(self)
-    }
-
-    fn drop_head(&self) {
-        DecisionDoor::drop_head(self)
     }
 
     fn void(&self) -> Vec<String> {
@@ -627,8 +577,8 @@ mod tests {
     #[test]
     fn one_queue_serves_first_come_first_served() {
         let door = DecisionDoor::default();
-        let (first, _) = door.later(None, &ask_of("第一问"));
-        let (second, _) = door.later(None, &ask_of("第二问"));
+        let (first, _) = door.push(None, ask_of("第一问"), None);
+        let (second, _) = door.push(None, ask_of("第二问"), None);
         assert_eq!(door.head().map(|(id, _)| id), Some(first.clone()));
         let wrong = match door.answer(&second, "ok", "") {
             Err(e) => e,
@@ -647,9 +597,9 @@ mod tests {
     #[test]
     fn a_rebuilt_card_keeps_the_number_it_was_given() {
         let door = DecisionDoor::default();
-        let (kept, _) = door.later(Some("d7"), &ask_of("沿用的那一问"));
+        let (kept, _) = door.push(Some("d7"), ask_of("沿用的那一问"), None);
         assert_eq!(kept, "d7");
-        let (next, _) = door.later(None, &ask_of("新的一问"));
+        let (next, _) = door.push(None, ask_of("新的一问"), None);
         assert_eq!(next, "d8", "续号从最大的已发卡号往后走");
     }
 
@@ -660,7 +610,7 @@ mod tests {
         let mut ask = ask_of("哪一段的卡");
         ask.kind = "plan_review".to_string();
         ask.payload = serde_json::json!({ "nodes": ["n1"] });
-        let (_, evs) = door.later(None, &ask);
+        let (_, evs) = door.push(None, ask.clone(), None);
         assert!(
             evs.iter().any(|e| matches!(
                 e,

@@ -20,7 +20,7 @@ use crate::units::business::conversation::session::ports::HistoryStore;
 use crate::units::business::llm::api::{Channel, Chat, CompleteOpts, Msg};
 use crate::units::business::llm::ports::{ChatGateway, ModelCatalog};
 use crate::units::business::prompt::ports::PromptSource;
-use crate::units::business::session_model::api::{MEETING, SINGLE, ServiceSpec, SessionMeta};
+use crate::units::business::session_model::api::{SINGLE, ServiceSpec, SessionMeta};
 use crate::units::business::tools::ports::SysIo;
 use crate::units::business::transcript::api::Content;
 use crate::units::business::workspace::ports::WorkspaceStore;
@@ -540,11 +540,11 @@ fn history_store_double_roundtrips_lists_deletes_and_propagates_failure() {
     assert_eq!(listed.len(), 1);
     assert!(listed[0].done, "ended 之后 done = true");
     let mut renamed = meta("w1");
-    renamed.spec = ServiceSpec::plain(MEETING, "会议", "discussant");
+    renamed.spec = ServiceSpec::plain(SINGLE, "单机", "solo");
     h.save_meta(&renamed).expect("写回元信息");
     assert_eq!(
         h.load("w1").expect("读回").0.spec.kind,
-        MEETING,
+        SINGLE,
         "meta 是会话身份的唯一真相"
     );
     assert!(h.delete("w1").expect("删除成功"), "删除已存在的会话 = true");
@@ -571,14 +571,15 @@ fn history_store_double_roundtrips_lists_deletes_and_propagates_failure() {
 #[test]
 fn prompt_source_double_loads_the_builtin_book_and_propagates_failure() {
     let p = TestPrompts::ok().load().expect("内置提示词册必须合法");
-    assert!(!p.core.chat_protocol.is_empty(), "册子里的段落不能是空的");
+    assert!(!p.core.agent.system.is_empty(), "册子里的段落不能是空的");
     assert_eq!(
         TestPrompts::ok()
             .load()
             .expect("重复加载稳定")
             .core
-            .chat_protocol,
-        p.core.chat_protocol
+            .agent
+            .system,
+        p.core.agent.system
     );
     assert_eq!(
         TestPrompts::ok().fail_with("册子缺失").load().unwrap_err(),

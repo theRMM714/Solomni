@@ -1,11 +1,11 @@
 //! 目的：单 agent 与节点的生成循环：取出会话、在工作线程上跑、交回核心。
 //! 管：`run_prepared` 是两者的公共收尾与逐轮外送。
-//! 不管：命令分发、协作泵、压缩。
-//! 联动：`turn::api::TurnHost`、`generation/collab.rs`、`service/{turn,flow}`
+//! 不管：命令分发、压缩。
+//! 联动：`turn::api::TurnHost`、`service/{turn,store}`
 
 use crate::units::business::agentloop::api::TurnIo;
 use crate::units::business::transcript::api::SessionEvent;
-use crate::units::business::turn::turn::api::{Advance, CollabWork, Output, Prepared, TurnHost};
+use crate::units::business::turn::turn::api::{Advance, Output, Prepared, TurnHost};
 
 /// 目的：单 agent 生成：**核心队列只占两步短命令**（取出会话 / 交回会话），生成本身在工作线程上跑。 为什么必须这样：生成要跑几十秒到几分钟，它若占着唯一的命令队列， 读接口（历史列表 / 状态）与其它会话的命令全排在它后面——界面因此"假死"。 不变量：会话状态只被一个线程碰——生成期间由工作线程独占，核心表里只留"生成中"这一态。
 pub(crate) fn single_generation<H: TurnHost>(
@@ -32,15 +32,11 @@ pub(crate) fn node_generation<H: TurnHost>(
     host: &H,
     child: &str,
     objective: &str,
-    who: Option<&crate::units::business::turn_state::api::Identity>,
 ) -> Result<Advance, String> {
     host.ensure_guest(child)?;
     let prepared = host.core_env({
         let (child, objective) = (child.to_string(), objective.to_string());
-        let who = who.cloned();
-        move |turn, registry, probe| {
-            turn.prepare_node(&child, &objective, who.as_ref(), registry, probe)
-        }
+        move |turn, registry, probe| turn.prepare_node(&child, &objective, registry, probe)
     })?;
     run_prepared(host, child, prepared, None)
 }
@@ -58,14 +54,6 @@ pub(crate) fn run_prepared<H: TurnHost>(
         Prepared::Immediate(events) => {
             let head = bus.push(sid, &events);
             return Ok(Advance { head });
-        }
-        // 协作会话的「继续」同样 own-and-return：泵在它自己的工作线程上跑（见 collab_generation）。
-        Prepared::NotSingle => {
-            if text.is_some() {
-                return Err("该会话不是单 agent 模式".to_string());
-            }
-            // 协作会话的"继续"：走同一条 own-and-return（泵在工作线程上）。
-            return super::collab_generation(host, sid, CollabWork::Resume);
         }
         Prepared::Run {
             session,
@@ -182,7 +170,7 @@ pub(crate) fn run_prepared<H: TurnHost>(
     })?;
     if wake.handled {
         for (child, task) in wake.ready {
-            super::spawn_detached_node(host, &child, &task, None);
+            super::spawn_detached_node(host, &child, &task);
         }
         if let Some((parent, text)) = wake.notice {
             let me = host.clone();
@@ -194,9 +182,8 @@ pub(crate) fn run_prepared<H: TurnHost>(
         }
         return Ok(Advance { head: seq });
     }
-    // 这是**子会话**完成：叫醒父会话推进任务链（脱离本次调用，不等它跑完）。
+    // 这是**子会话**完成：代理父叫醒它去判断下一步（脱离本次调用，不等它跑完）。
     if let Some(parent) = parent {
-        // 代理父：叫醒它去判断下一步（不替它决定）；别的父（有流程的会话）：推进流程。
         let is_proxy = host
             .core({
                 let p = parent.clone();
@@ -205,8 +192,6 @@ pub(crate) fn run_prepared<H: TurnHost>(
             .unwrap_or(false);
         if is_proxy {
             super::spawn_detached_proxy(host, &parent);
-        } else {
-            super::spawn_detached_collab(host, &parent);
         }
     }
     Ok(Advance { head: seq })

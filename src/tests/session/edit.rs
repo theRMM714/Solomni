@@ -5,7 +5,7 @@
 
 use super::super::builders::*;
 use super::super::prelude::*;
-use crate::units::business::session_model::api::{MEETING, SINGLE, ServiceSpec};
+use crate::units::business::session_model::api::{SINGLE, ServiceSpec};
 use crate::units::business::transcript::api::Content;
 
 #[test]
@@ -185,13 +185,6 @@ pub(crate) fn edit_session_enforces_the_same_rules_as_creation() {
         vec![agent_meta("a", &["a"], None)],
         TargetSpec::default(),
     );
-    seed_session(
-        &hist,
-        "c",
-        MEETING,
-        vec![agent_meta("a", &["a"], None), agent_meta("b", &["b"], None)],
-        TargetSpec::default(),
-    );
     let mut core = core_with_pkgs(
         vec![module_of("a"), module_of("b")],
         gw(BTreeMap::new(), vec!["[]".into()]),
@@ -205,19 +198,10 @@ pub(crate) fn edit_session_enforces_the_same_rules_as_creation() {
         .edit_session("w", edit_of(vec![("a", &["没有这个模块"], "")]))
         .unwrap_err();
     assert!(e.contains("无此模块"), "{}", e);
-    core.edit_session("c", edit_of(vec![("x", &["a"], ""), ("y", &["a"], "")]))
-        .expect("同一模块可被多个 agent 共用");
-    let shared = core.session_config("c").unwrap();
-    assert!(
-        shared
-            .agents
-            .iter()
-            .all(|a| a.modules == vec!["a".to_string()])
-    );
     let mut bad_tier = edit_of(vec![("x", &["a"], "")]);
     bad_tier.sandbox = crate::units::business::sandbox::api::SandboxDecl::of("docker");
     assert!(
-        core.edit_session("c", bad_tier)
+        core.edit_session("w", bad_tier)
             .unwrap_err()
             .contains("没有这个执行环境策略")
     );
@@ -237,7 +221,7 @@ pub(crate) fn edit_session_enforces_the_same_rules_as_creation() {
     seed_session(
         &hist2,
         "c",
-        MEETING,
+        SINGLE,
         vec![agent_meta("x", &["a"], None)],
         TargetSpec {
             side: Side::Guest,
