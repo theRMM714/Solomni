@@ -201,7 +201,8 @@ pub(crate) fn build_guest_image_artifact(
     root: &Path,
     on_line: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
-    let url = link("guest.debian.snapshot").ok_or_else(|| "links.yaml 缺 guest.debian.snapshot".to_string())?;
+    let url = link("guest.debian.snapshot")
+        .ok_or_else(|| "links.yaml 缺 guest.debian.snapshot".to_string())?;
     let pin = link("guest.debian.snapshot.sha256")
         .ok_or_else(|| "links.yaml 缺 guest.debian.snapshot.sha256".to_string())?;
     let name = url
@@ -210,7 +211,8 @@ pub(crate) fn build_guest_image_artifact(
         .filter(|n| !n.is_empty())
         .ok_or_else(|| format!("guest.debian.snapshot 不是可识别的 URL：{url}"))?;
     let cache = crate::units::resource::vmstore::api::paths(root).downloads();
-    kfs::ensure_dir(&cache).map_err(|fault| format!("建 {} 失败：{}", cache.display(), fault.message))?;
+    kfs::ensure_dir(&cache)
+        .map_err(|fault| format!("建 {} 失败：{}", cache.display(), fault.message))?;
     let tar = cache.join(name);
     let fetch = crate::units::business::provision::detail::fetch::HttpFetch::new(15, 7200);
     if !tar.is_file() {
@@ -236,7 +238,8 @@ pub(crate) fn build_guest_image_artifact(
     for stale in ["disk.raw", "rootfs.ext4"] {
         let p = cache.join(stale);
         if p.is_file() {
-            kfs::remove_tree(&p).map_err(|fault| format!("清旧缓存 {} 失败：{}", p.display(), fault.message))?;
+            kfs::remove_tree(&p)
+                .map_err(|fault| format!("清旧缓存 {} 失败：{}", p.display(), fault.message))?;
         }
     }
     let mut dep = target;

@@ -497,9 +497,15 @@ mod tests {
         let ids: Vec<&str> = linux.iter().map(|d| d.id.as_str()).collect();
         assert!(ids.contains(&"vm.qemu.linux") && ids.contains(&"vm.virtiofsd.linux"));
         assert!(!ids.contains(&"vm.qemu.windows"), "windows 条目不该出现");
-        assert!(ids.contains(&"vm.guest.debian-13"), "shared guest 在 linux 上");
+        assert!(
+            ids.contains(&"vm.guest.debian-13"),
+            "shared guest 在 linux 上"
+        );
         let windows = for_host(&all, "windows", "x86_64");
         let wids: Vec<&str> = windows.iter().map(|d| d.id.as_str()).collect();
-        assert!(wids.contains(&"vm.guest.debian-13"), "同一 shared guest 也在 windows 上");
+        assert!(
+            wids.contains(&"vm.guest.debian-13"),
+            "同一 shared guest 也在 windows 上"
+        );
     }
 }

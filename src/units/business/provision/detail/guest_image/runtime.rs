@@ -71,7 +71,10 @@ fn chroot_failure(what: &str, out: &crate::kernel::api::process::Done) -> String
 
 /// 目的：guest 根里的 Python / C/C++ / cifs 客户端由构建期 chroot apt 安装，不再在运行期启动 guest 后装。
 /// 约束：apt 失败即硬失败（不能拿缺包的镜像冒充已装好）；装完清掉 apt lists 与 deb 缓存。
-pub(crate) fn install_runtime_packages(base: &Path, on_line: &mut dyn FnMut(&str)) -> Result<(), String> {
+pub(crate) fn install_runtime_packages(
+    base: &Path,
+    on_line: &mut dyn FnMut(&str),
+) -> Result<(), String> {
     // 临时用宿主的 resolv.conf；装完由 configure_guest_network 换成 slirp 的固定 DNS。
     if let Ok(host) = fs::read("/etc/resolv.conf") {
         let resolv = base.join("etc").join("resolv.conf");
@@ -128,7 +131,12 @@ pub(crate) fn install_node_and_wrappers(
         return Err(chroot_failure("chroot 安装 Node", &out));
     }
     let wrappers = "#!/bin/bash\nset -euo pipefail\nexport PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nmkdir -p /usr/local/bin\nprintf '#!/bin/sh\\nexec /usr/bin/gcc -B/usr/bin \"$@\"\\n' > /usr/local/bin/gcc\nprintf '#!/bin/sh\\nexec /usr/bin/g++ -B/usr/bin \"$@\"\\n' > /usr/local/bin/g++\nprintf '#!/bin/sh\\nexec /usr/bin/gcc -B/usr/bin \"$@\"\\n' > /usr/local/bin/cc\nprintf '#!/bin/sh\\nexec /usr/bin/g++ -B/usr/bin \"$@\"\\n' > /usr/local/bin/c++\nchmod 0755 /usr/local/bin/gcc /usr/local/bin/g++ /usr/local/bin/cc /usr/local/bin/c++\nsync\n";
-    let out = run_in_guest_root(base, "solomni-gcc-wrapper.sh", wrappers, Duration::from_secs(120))?;
+    let out = run_in_guest_root(
+        base,
+        "solomni-gcc-wrapper.sh",
+        wrappers,
+        Duration::from_secs(120),
+    )?;
     if !out.ok() {
         return Err(chroot_failure("写 gcc/g++ 包装", &out));
     }
@@ -168,14 +176,21 @@ pub(crate) fn configure_guest_network(base: &Path) -> Result<(), String> {
     )
     .map_err(|e| format!("写 10-solomni.network 失败：{e}"))?;
     let script = "#!/bin/bash\nset -euo pipefail\nexport PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nsystemctl enable systemd-networkd.service systemd-resolved.service\n";
-    let out = run_in_guest_root(base, "solomni-network-enable.sh", script, Duration::from_secs(120))?;
+    let out = run_in_guest_root(
+        base,
+        "solomni-network-enable.sh",
+        script,
+        Duration::from_secs(120),
+    )?;
     if !out.ok() {
-        return Err(chroot_failure("启用 systemd-networkd / systemd-resolved", &out));
+        return Err(chroot_failure(
+            "启用 systemd-networkd / systemd-resolved",
+            &out,
+        ));
     }
     let resolv = base.join("etc").join("resolv.conf");
     let _ = fs::remove_file(&resolv);
-    fs::write(&resolv, "nameserver 10.0.2.3\n")
-        .map_err(|e| format!("写 resolv.conf 失败：{e}"))?;
+    fs::write(&resolv, "nameserver 10.0.2.3\n").map_err(|e| format!("写 resolv.conf 失败：{e}"))?;
     Ok(())
 }
 
@@ -186,13 +201,19 @@ pub(crate) fn disable_cloud_init(base: &Path, on_line: &mut dyn FnMut(&str)) -> 
     if cli.is_file() {
         on_line("清理 cloud-init 实例状态（cloud-init clean --logs --machine-id）…");
         let script = "#!/bin/bash\nset -euo pipefail\nexport PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\ncloud-init clean --logs --machine-id\n";
-        let out = run_in_guest_root(base, "solomni-cloud-init-clean.sh", script, Duration::from_secs(300))?;
+        let out = run_in_guest_root(
+            base,
+            "solomni-cloud-init-clean.sh",
+            script,
+            Duration::from_secs(300),
+        )?;
         if !out.ok() {
             return Err(chroot_failure("cloud-init clean", &out));
         }
     }
     let cloud = base.join("etc").join("cloud");
-    kfs::ensure_dir(&cloud).map_err(|fault| format!("建 {} 失败：{}", cloud.display(), fault.message))?;
+    kfs::ensure_dir(&cloud)
+        .map_err(|fault| format!("建 {} 失败：{}", cloud.display(), fault.message))?;
     fs::write(cloud.join("cloud-init.disabled"), b"")
         .map_err(|e| format!("写 cloud-init.disabled 失败：{e}"))?;
     Ok(())
@@ -213,7 +234,10 @@ mod tests {
     #[test]
     fn runtime_packages_cover_default_runtime_and_cifs() {
         for want in ["python3", "gcc", "g++", "make", "libc6-dev", "cifs-utils"] {
-            assert!(RUNTIME_PACKAGES.split_whitespace().any(|p| p == want), "{want}");
+            assert!(
+                RUNTIME_PACKAGES.split_whitespace().any(|p| p == want),
+                "{want}"
+            );
         }
     }
 }

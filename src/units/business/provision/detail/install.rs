@@ -42,7 +42,6 @@ impl Installers for HostInstallers {
     ) -> Result<(), String> {
         install_toolchain(cached, dest, dep, on_line)
     }
-
 }
 
 /// 目的：基础工具链条目——解归档到安装目录；Zig 包再写 cc / gcc / g++ / clang 包装。
