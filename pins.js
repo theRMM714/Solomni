@@ -8,6 +8,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 
 const ROOT = __dirname;
 const LINKS = path.join(ROOT, "links.yaml");
@@ -97,6 +98,16 @@ function linkTarget(key, url) {
     if (!gh) throw new Error(key + " 不是 GitHub release 资产：" + url);
     return { kind: "github", label: key, owner: gh.owner, repo: gh.repo, tag: gh.tag, asset: gh.asset };
   }
+  if (key === "guest.debian.snapshot") {
+    // Debian cloud 只发同目录 SHA512SUMS：先验 sha512，再对流过的同一份字节算 sha256。
+    return {
+      kind: "debian-snapshot",
+      label: key,
+      url,
+      sumsUrl: new URL("SHA512SUMS", new URL(".", url)).href,
+      name: basenameOfUrl(url),
+    };
+  }
   return { kind: "sidecar", label: key, url: url + ".sha256", github: githubRelease(url) };
 }
 
@@ -128,6 +139,34 @@ function parseShasums(text) {
 function shaFromShasums(text, name) {
   const map = parseShasums(text);
   return map.get(name) || null;
+}
+
+/** 目的：解析 Debian 的 SHA512SUMS（哈希 128 位十六进制 + 文件名），按文件名取。 */
+function sha512FromShasums(text, name) {
+  for (const raw of text.split(/\r?\n/)) {
+    const m = raw.match(/^\s*([0-9a-f]{128})\s+\*?(.+?)\s*$/i);
+    if (m && path.basename(m[2]) === name) return m[1].toLowerCase();
+  }
+  return null;
+}
+
+/** 目的：流式下载并同时算一份字节的 sha256 / sha512（给只发 SHA512SUMS 的上游用）。 */
+async function fetchFileDigests(url) {
+  const res = await fetch(url, {
+    headers: requestHeaders(url),
+    redirect: "follow",
+    signal: AbortSignal.timeout(15 * 60 * 1000),
+  });
+  if (!res.ok) throw new Error(url + " 返回 HTTP " + res.status);
+  if (!res.body) throw new Error(url + " 没有响应体");
+  const sha256 = crypto.createHash("sha256");
+  const sha512 = crypto.createHash("sha512");
+  for await (const chunk of res.body) {
+    const buf = Buffer.from(chunk);
+    sha256.update(buf);
+    sha512.update(buf);
+  }
+  return { sha256: sha256.digest("hex"), sha512: sha512.digest("hex") };
 }
 
 /** 目的：按 tarball URL 在 Zig 的 index.json 里找 shasum（不靠平台名拼接）。 */
@@ -280,6 +319,15 @@ async function resolveTarget(t) {
       if (!hash) throw new Error(t.url + " 里没有 " + t.name);
       return hash;
     }
+    case "debian-snapshot": {
+      const want512 = sha512FromShasums(await fetchText(t.sumsUrl), t.name);
+      if (!want512) throw new Error(t.sumsUrl + " 里没有 " + t.name);
+      const got = await fetchFileDigests(t.url);
+      if (got.sha512 !== want512) {
+        throw new Error(t.url + " 的 sha512 与 " + t.sumsUrl + " 不符：实际 " + got.sha512 + "，上游 " + want512);
+      }
+      return got.sha256;
+    }
     case "zig": {
       const hash = findZigShasum(JSON.parse(await fetchText(t.url)), t.tarball);
       if (!hash) throw new Error(t.url + " 里没有 " + t.tarball);
@@ -379,7 +427,8 @@ function usage() {
     "  bump smbd <tag>        同时换 smbd 的 URL 与哈希（如 smbd-v0.1.1）",
     "",
     "校验源：winlibs / smbd 用 <url>.sha256；Node 用 SHASUMS256.txt；Zig 用 index.json；",
-    "Python 与自托管 release 用 SHA256SUMS，缺失时回退 GitHub API 的资产 digest。",
+    "Python 与自托管 release 用 SHA256SUMS，缺失时回退 GitHub API 的资产 digest；",
+    "Debian cloud 快照用同目录 SHA512SUMS 校 sha512，再流式对同一份字节算 sha256。",
     "GitHub API 受限时设置 GITHUB_TOKEN。",
   ].join("\n");
 }
@@ -414,6 +463,7 @@ module.exports = {
   firstSha,
   parseShasums,
   shaFromShasums,
+  sha512FromShasums,
   findZigShasum,
   replaceTrailingValue,
   main,

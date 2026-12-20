@@ -47,7 +47,7 @@
 ## 二、统一 guest 虚拟根：固定快照 → 两平台同一份
 
 - 清单里带 `guest:` 的条目现在只有一条 `vm.guest.debian-13`：`os: any`、`kind: archive`、`source: release:guest/debian-13-<快照>/debian-13-amd64-<快照>.tar.xz`，sha256 按 64 位 pin 住。归档解到 `data/.vm/guest/debian-13`，里面是 `rootfs.ext4` + 通用内核 `vmlinuz` + `initrd.img` + `guest.yaml`；Linux 与 Windows 消费同一个 sha256。
-- 构建入口是隐藏模式 `solomni --build-guest-image`（`.github/workflows/guest-image.yml` 手动 workflow 调用）：输入是 `links.yaml` 的固定日期快照 `guest.debian.snapshot` 与其 `guest.debian.snapshot.sha256`（不是滚动 `latest`）。构建前清掉旧虚拟根与旧 `disk.raw` / `rootfs.ext4`，不拿上次的中间物冒充这次快照。CI 在 Linux runner 上构建、打包并发布 `guest/debian-13-<快照>` 的 release；Windows 本地不造 ext4，也不需要 `unshare` / `mke2fs`。
+- 构建入口是隐藏模式 `solomni --build-guest-image`（`.github/workflows/guest-image.yml` 手动 workflow 调用）：输入是 `links.yaml` 的固定日期快照 `guest.debian.snapshot` 与其 `guest.debian.snapshot.sha256`（不是滚动 `latest`；`node pins.js check` 用同目录 `SHA512SUMS` 校 sha512，再对流过的同一份字节算 sha256）。构建前清掉旧虚拟根与旧 `disk.raw` / `rootfs.ext4`，不拿上次的中间物冒充这次快照。CI 在 Linux runner 上构建、打包并发布 `guest/debian-13-<快照>` 的 release；Windows 本地不造 ext4，也不需要 `unshare` / `mke2fs`。
 - 构造顺序（`install_guest_rootfs`，配方按 `family: debian` 取；initrd 的差异只在 `initrd.rs` 的配方）：
 
 1. 缓存里解开固定快照 tar，得到 `disk.raw`（GNU sparse，用系统 `tar`）。
