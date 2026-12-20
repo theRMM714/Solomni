@@ -391,6 +391,11 @@ impl Turn {
             }
             return Ok(child);
         }
+        // 成员会话是这场会话模式的一部分：模式固定工具组与创建时注入随父会话走；
+        // 不另拼一份名单（身份会随段换，但工具面不是由段决定的）。
+        let mut child_spec = ServiceSpec::plain("", "", &who.role).in_loop(&who.loop_id);
+        child_spec.tools = pmeta.spec.tools.clone();
+        child_spec.injected_tools = pmeta.spec.injected_tools.clone();
         let meta = SessionMeta {
             context_docs: Vec::new(),
             usage_totals: Default::default(),
@@ -400,7 +405,7 @@ impl Turn {
             name: child.clone(),
             // 子会话是"一个 agent 在自己的沙箱里干活"：没有流程，身份是流程给的那一段与角色
             //（驱动不认识具体流程的身份，所以由调用方把段与角色传进来）。
-            spec: ServiceSpec::plain("", "", &who.role).in_loop(&who.loop_id),
+            spec: child_spec,
             delegate: false,
             modules: a.modules.clone(),
             // 会话跨整场工作，所以记**工作的需求**（节点目标由链记着，随回合下发）。

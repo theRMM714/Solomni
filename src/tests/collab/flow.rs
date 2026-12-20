@@ -331,11 +331,8 @@ pub(crate) fn core_operation_runs_readonly_verification_before_the_op() {
             allowed: vec!["read".to_string(), "plan".to_string()],
             // 手工面的声明与放行同一份（这条路径是核心核实环境，不过装配机）。
             declared: vec!["read".to_string(), "plan".to_string()],
-            abilities: crate::units::pure::registry_model::api::DEFAULT_ABILITIES
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
-            open_commands: vec!["*".to_string()],
+            mode_tools: Vec::new(),
+            injected_tools: Vec::new(),
             with_modules: false,
             notes: crate::units::business::tools::api::ToolNotes::default(),
         },

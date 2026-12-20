@@ -503,7 +503,16 @@ impl Core {
             crate::units::business::conversation::session::api::work_root_of(history, &meta)?;
         let book = self.systools.book();
         let commands = self.systools.command_book();
-        let open_commands = self.registry().app_settings().open_commands;
+        let mode_tools = meta.spec.tools.clone();
+        let injected_tools = meta.spec.injected_tools.clone();
+        let policy_tools = self
+            .turn
+            .bench_policies
+            .get(crate::units::business::workbench::api::policy_for_worktree(
+                meta.worktree,
+            ))
+            .map(|p| p.tools())
+            .unwrap_or_default();
         let loop_id = if loop_id.trim().is_empty() {
             meta.spec.loop_id.as_str()
         } else {
@@ -533,7 +542,9 @@ impl Core {
                 loop_id,
                 role,
                 agent: &name,
-                open_commands: &open_commands,
+                mode_tools: &mode_tools,
+                policy_tools: &policy_tools,
+                injected_tools: &injected_tools,
                 workspace_name: Some(workspace.as_str()),
                 modules: &modules,
                 services: &services,

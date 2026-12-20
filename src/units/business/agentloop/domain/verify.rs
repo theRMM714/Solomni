@@ -11,7 +11,6 @@ use crate::units::business::agentloop::domain::assemble::{FaceInput, assemble};
 use crate::units::business::agentloop::domain::member_tools::{CoreVerify, MemberTools, ToolFace};
 use crate::units::business::llm::api::Llm;
 use crate::units::business::prompt::api::Prompt;
-use crate::units::business::session_model::api::FS_READ;
 use crate::units::business::tools::api::{Observations, ToolBook, ToolExec};
 use crate::units::business::workbench::api::Bench;
 use crate::units::pure::registry_model::api::ToolMode;
@@ -57,14 +56,14 @@ pub fn verify_tools(spec: &VerifySpec<'_>) -> Option<Box<dyn CoreVerify>> {
     sb.module_data.clear();
     let book = spec.book.clone();
     let residents = crate::units::business::residents::api::NoResidents;
-    let open = [READ.to_string(), LIST.to_string(), GREP.to_string()];
+    let read_tools = [READ.to_string(), LIST.to_string(), GREP.to_string()];
     let seat = assemble(FaceInput {
         role: spec.seat,
         // 核心核实没有工作区：共享区工具一个也不发。
         workspace_name: None,
-        abilities: &[FS_READ.to_string()],
-        // 核心核实是产品内部的只读小环境：固定只开放三个读工具，不受用户开放配置约束。
-        open_commands: &open,
+        // 核心核实是产品内部的只读小环境：固定三个只读工具。
+        mode_tools: &read_tools,
+        injected_tools: &[],
         modules: &[],
         commands: spec.commands,
         bench: &sb,
@@ -104,8 +103,8 @@ pub fn verify_tools(spec: &VerifySpec<'_>) -> Option<Box<dyn CoreVerify>> {
             full_declared: seat.declared.clone(),
             allowed: seat.allowed,
             declared: seat.declared,
-            abilities: vec![FS_READ.to_string()],
-            open_commands: open.to_vec(),
+            mode_tools: read_tools.to_vec(),
+            injected_tools: Vec::new(),
             with_modules: seat.with_modules,
             notes: seat.notes,
         },

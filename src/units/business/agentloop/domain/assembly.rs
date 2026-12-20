@@ -65,10 +65,10 @@ pub struct MemberSpec<'a> {
     pub shell: Arc<ShellSlot>,
     /// 目的：工具环境事实（围栏 / 注入项 / 运行路径 / 工具链根），由 turn 侧的 `env` 派生后拷入。
     pub env: MemberEnvParts,
-    /// 目的：这个 agent 的能力组（工作台策略按它开执行者与回合钩子）。
-    pub abilities: &'a [String],
-    /// 目的：开放给 Agent 的命令/工具模式（精确 id、前缀 `*` 或全量 `*`；空 = 全部关闭）。
-    pub open_commands: &'a [String],
+    /// 目的：会话模式固定的核心工具组（创建时从 Profile.tools 快照）。
+    pub mode_tools: &'a [String],
+    /// 目的：创建者在创建时注入的会话协议工具。
+    pub injected_tools: &'a [String],
     /// 目的：这一会话所在的工作台策略 id（工作区的属性，不在会话声明里）：共享区动作与回合钩子按它开。
     pub policy: &'a str,
     /// 目的：这一会话工作区的不透明参数：共享区归属按它派生。
@@ -183,8 +183,8 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
     let mut seat = assemble_face(FaceInput {
         role: spec.role,
         workspace_name: Some(sb.work_name.as_str()).filter(|n| !n.is_empty()),
-        abilities: spec.abilities,
-        open_commands: spec.open_commands,
+        mode_tools: spec.mode_tools,
+        injected_tools: spec.injected_tools,
         modules: spec.modules,
         commands: command_book.as_ref(),
         bench: sb,
@@ -228,8 +228,8 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
             declared: seat.declared,
             loop_id: spec.loop_id.to_string(),
             role: seat.role,
-            abilities: spec.abilities.to_vec(),
-            open_commands: spec.open_commands.to_vec(),
+            mode_tools: spec.mode_tools.to_vec(),
+            injected_tools: spec.injected_tools.to_vec(),
             // 模块工具按开放配置与已装模块进入面；说明块素材在同一个装配机里算好（服务操作已并进模块表）。
             with_modules: seat.with_modules,
             notes: seat.notes,

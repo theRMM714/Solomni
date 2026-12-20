@@ -28,8 +28,6 @@ fn meta(name: &str) -> SessionMeta {
             modules: vec!["a".to_string()],
             model: None,
             chara: String::new(),
-
-            abilities: None,
         }],
         sandbox: crate::units::business::sandbox::api::SandboxDecl::host(),
         facts: Default::default(),

@@ -218,11 +218,6 @@ impl Handle {
                 }
                 lang
             },
-            open_commands: match args.get("open_commands") {
-                Some(serde_json::Value::Null) | None => current.open_commands.clone(),
-                Some(v) => serde_json::from_value::<Vec<String>>(v.clone())
-                    .map_err(|e| format!("settings.open_commands 配置非法：{}", e))?,
-            },
         };
         self.set_settings(settings)
     }

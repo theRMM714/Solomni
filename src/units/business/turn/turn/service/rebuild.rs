@@ -13,7 +13,7 @@ use crate::units::business::catalog::registry::api::Registry;
 use crate::units::business::agentloop::api::{AgentSession, SessionParams};
 use crate::units::business::conversation::session::api::{guest_lease_for, work_root_of};
 use crate::units::business::llm::api::{Channel, Msg};
-use crate::units::business::session_model::api::{EXEC, FS_READ, SessionMeta};
+use crate::units::business::session_model::api::SessionMeta;
 use crate::units::business::turn_state::api::Session;
 use crate::units::business::turn_state::api::Turn;
 
@@ -166,9 +166,6 @@ impl Turn {
                         crate::units::business::catalog::packages::api::PackagePlan::default()
                     };
                 // 工具环境事实（围栏 / 注入项 / 运行路径 / 工具链根）由这里经 `env` 派生后按值拷进 `session`。
-                // 能力组按落盘声明（与实时同一份，不在重建时重算）。
-                let abilities = a.abilities();
-                let open_commands = registry.app_settings().open_commands.clone();
                 // 执行租约在装配之前算好：装配按它开这一席的执行面。
                 let lease = guest_lease_for(self.history.as_ref(), meta)?;
                 let member = crate::units::business::agentloop::api::MemberSpec {
@@ -183,8 +180,8 @@ impl Turn {
                     lease: &lease,
                     shell: self.shell_slot(&sb.session),
                     env: self.member_env(&modules, &sb, meta.facts.side, &host_plan, &meta.access),
-                    abilities: &abilities,
-                    open_commands: &open_commands,
+                    mode_tools: &meta.spec.tools,
+                    injected_tools: &meta.spec.injected_tools,
                     policy,
                     workspace: &meta.workspace,
                 };
@@ -631,7 +628,6 @@ impl Turn {
         params.seat_system = Some(crate::units::business::prompt::api::Segment::ProxySystem);
         // 执行租约在装配之前算好：虚拟机档代理与子工作共用顶层那台 guest（本机档为空）。
         let lease = guest_lease_for(self.history.as_ref(), meta)?;
-        let open_commands = registry.app_settings().open_commands.clone();
         let member = crate::units::business::agentloop::api::MemberSpec {
             modules: &[],
             bench: &sb,
@@ -649,10 +645,8 @@ impl Turn {
                 &crate::units::business::catalog::packages::api::PackagePlan::default(),
                 &meta.access,
             ),
-            // 代理发言席是核心：给 exec（shell）与 fs-read（read/list/grep）做验收性核对（跑测试 / 看产物），
-            // 不替执行席产出；无 shared-write 故不发写版本组；具体工具仍由开放配置决定。
-            abilities: &[EXEC.to_string(), FS_READ.to_string()],
-            open_commands: &open_commands,
+            mode_tools: &meta.spec.tools,
+            injected_tools: &meta.spec.injected_tools,
             policy,
             workspace: &meta.workspace,
         };

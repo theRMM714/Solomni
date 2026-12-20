@@ -49,8 +49,6 @@ pub struct PlanRequest<'a> {
     /// 目的：这一席的工作面（寻址与权限面已落值）。
     /// 约束：None = 不要执行者与回合钩子（只要策略可解释的默认值）。
     pub bench: Option<&'a Bench>,
-    /// 目的：这个 agent 的能力组（策略按它决定挂哪些版本工具执行者）。
-    pub abilities: &'a [String],
     /// 目的：策略参数（会话声明里那一段不透明 JSON；策略自己解释）。
     /// 约束：端口契约的字段，今天的 versioned / plain 都不读它——留给要旋钮的策略。
     #[allow(dead_code)]
@@ -164,6 +162,11 @@ pub trait BenchPolicy: Send + Sync {
     /// 目的：按这一席的事实开出执行者与回合钩子。
     /// 错误：参数不合法或工作面缺事实时逐字报给调用方（装配期失败即这一席没有工具）。
     fn plan(&self, req: &PlanRequest<'_>) -> Result<BenchPlan, String>;
+    /// 目的：这个会话策略带进工具面的固定工具组（如独立工作树带来的 work_* 族）。
+    /// 约束：整场会话恒定；创建时按会话的工作树策略取一次，不按能力组或回合增删。
+    fn tools(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// 目的：工作台策略表——组合根接哪几个由它决定；会话只按 id 取。

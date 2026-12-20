@@ -81,12 +81,10 @@ pub(crate) fn shared_policy_offers_only_the_auto_commit_driver() {
     let policy = crate::units::business::versions::api::shared_policy(Arc::clone(&rw.versions));
     assert!(policy.shared_writable());
     assert!(policy.capabilities().is_empty());
-    let abilities: Vec<String> = Vec::new();
     let params = serde_json::Value::Null;
     let plan = policy
         .plan(&crate::units::business::workbench::api::PlanRequest {
             bench: None,
-            abilities: &abilities,
             params: &params,
         })
         .unwrap();

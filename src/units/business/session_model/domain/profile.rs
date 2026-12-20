@@ -50,6 +50,14 @@ pub struct ServiceSpec {
     /// 约束：由会话类型声明，不按类型 id 或机制名判定；`true` 的类型不得再声明流程。
     #[serde(default)]
     pub auto: bool,
+    /// 目的：这条会话的模式固定工具组（创建时从 Profile.tools 快照）。
+    /// 约束：整场不变；不因回合、角色或就绪状态增删。
+    #[serde(default)]
+    pub tools: Vec<String>,
+    /// 目的：创建者（例如 multi-node 编排工具）在创建这条会话时注入的协议工具。
+    /// 约束：创建时定稿；与模式固定工具组一起进工具面，整场不变。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub injected_tools: Vec<String>,
 }
 
 impl ServiceSpec {
@@ -62,6 +70,8 @@ impl ServiceSpec {
             role: role_id.to_string(),
             flows: Vec::new(),
             auto: false,
+            tools: Vec::new(),
+            injected_tools: Vec::new(),
         }
     }
 
@@ -111,6 +121,10 @@ pub struct Profile {
     /// 约束：默认 false——没标 = 只有人经呈现层能建；人的入口不受它限制。
     #[serde(default)]
     pub agent_visible: bool,
+    /// 目的：这个会话模式固定的核心工具组（单机 / 代理各自不同）。
+    /// 约束：只列命令目录里的工具 id；创建时快照进 ServiceSpec.tools，改这里不影响已建会话。
+    #[serde(default)]
+    pub tools: Vec<String>,
 }
 
 /// 目的：会话类型总表（`systools/profiles.yaml` 的顶层形状）。
@@ -146,6 +160,8 @@ impl Profiles {
                 },
                 flows: p.flows.clone(),
                 auto: p.auto,
+                tools: p.tools.clone(),
+                injected_tools: Vec::new(),
             })
     }
 
@@ -363,6 +379,7 @@ mod tests {
                     flows: Vec::new(),
                     auto: false,
                     agent_visible: true,
+                    tools: Vec::new(),
                 },
                 Profile {
                     id: MEETING.to_string(),
@@ -372,6 +389,7 @@ mod tests {
                     flows: vec!["discuss".to_string(), "execute".to_string()],
                     auto: false,
                     agent_visible: true,
+                    tools: Vec::new(),
                 },
                 Profile {
                     id: PROXY.to_string(),
@@ -381,6 +399,7 @@ mod tests {
                     flows: Vec::new(),
                     auto: true,
                     agent_visible: false,
+                    tools: Vec::new(),
                 },
             ],
         };
