@@ -424,20 +424,26 @@ mod tests {
             Some(own.to_ascii_lowercase().as_str()),
             "清单条目自己的 pin 优先"
         );
-        dep.source = "guest.debian.image".to_string();
+        dep.source = "guest.debian.linux".to_string();
         dep.sha256 = String::new();
         assert_eq!(pinned_sha256(&dep, &links), None, "都没 pin = 不校验");
     }
 
-    /// 目的：清单里的 Debian 虚拟根必须写明 family——构造配方只按显式声明取，不靠 id 或目录名猜。
+    /// 目的：清单只有一个 debian-13 虚拟根条目——两平台同源的 archive 归档，pin 是 64 位 sha256。
     #[test]
-    fn manifest_declares_the_debian_family() {
+    fn manifest_declares_one_shared_guest_archive() {
         let all = deps().expect("清单可解析");
-        let dep = all
+        let guests: Vec<&Dep> = all
             .iter()
-            .find(|d| d.id == "vm.guest.linux")
-            .expect("有 Linux 虚拟根条目");
-        assert_eq!(dep.family.as_deref(), Some("debian"));
+            .filter(|d| d.guest.as_deref() == Some("debian-13"))
+            .collect();
+        assert_eq!(guests.len(), 1, "改回两条独立虚拟根链会破坏同源验收");
+        let dep = guests[0];
+        assert_eq!(dep.os, "any", "两平台都消费同一份");
+        assert_eq!(dep.kind, "archive");
+        assert!(dep.source.starts_with("release:guest/"), "{}", dep.source);
+        assert_eq!(dep.sha256.len(), 64, "自托管资产要按 64 位 sha256 钉住");
+        assert!(dep.sha256.bytes().any(|b| b != b'0'), "占位 sha 不算 pin");
     }
 
     /// 目的：内嵌清单与台账必须自洽——每条依赖的下载源都解析得成 https。
@@ -491,7 +497,9 @@ mod tests {
         let ids: Vec<&str> = linux.iter().map(|d| d.id.as_str()).collect();
         assert!(ids.contains(&"vm.qemu.linux") && ids.contains(&"vm.virtiofsd.linux"));
         assert!(!ids.contains(&"vm.qemu.windows"), "windows 条目不该出现");
-        assert!(ids.contains(&"vm.guest.linux"), "linux guest 在 linux 上");
-        assert!(!ids.contains(&"vm.guest.windows"), "windows guest 不该出现");
+        assert!(ids.contains(&"vm.guest.debian-13"), "shared guest 在 linux 上");
+        let windows = for_host(&all, "windows", "x86_64");
+        let wids: Vec<&str> = windows.iter().map(|d| d.id.as_str()).collect();
+        assert!(wids.contains(&"vm.guest.debian-13"), "同一 shared guest 也在 windows 上");
     }
 }

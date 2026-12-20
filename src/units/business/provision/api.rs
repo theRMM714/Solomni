@@ -159,6 +159,15 @@ pub fn vm_tools_report(
     ]
 }
 
+/// 目的：CI 构建统一 guest 虚拟根的隐藏入口（固定快照 → 那一格共享目录）；不是用户命令面。
+/// 约束：只在 Linux 宿主上可用（构造链调用 unshare / mke2fs 等系统工具）；构建本身在 detail 实现。
+pub fn build_guest_image(
+    root: &std::path::Path,
+    on_line: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    crate::units::business::provision::detail::guest_image::build_guest_image_artifact(root, on_line)
+}
+
 /// 目的：未接入的补齐面——组合根未注入时的默认值；调用如实失败，不假装可用。
 pub struct NoProvision;
 

@@ -50,51 +50,12 @@ fn provision_deps(root: &Path, fetch: Arc<dyn Fetcher>) -> ProvisionDeps {
         images: Arc::new(Ext4Images::new(root, Arc::clone(&fetch))),
         procs: Arc::new(BookProcs::new(root)),
         fetch,
-        probe: Arc::new(crate::kernel::detail::host_probe::HostProbeAdapter),
     }
 }
 
-/// 目的：不带 vm 的补齐入站面（只查状态、只装不需要 guest 的条目）。
-/// 约束：guest-runtime 会被如实拒绝；需要时用 `provision_with_vm`。
+/// 目的：补齐入站面——状态、清单解析、下载解包与虚拟根归档安装（不再需要起 guest 做运行期编排）。
 pub(crate) fn provision(root: &Path) -> ProvisionService {
     ProvisionService::new(root, provision_deps(root, fetch()))
-}
-
-/// 目的：带 vm 的补齐入站面；guest-runtime 编排需要它。
-pub(crate) fn provision_with_vm(root: &Path, vm: Arc<dyn Vm + Send + Sync>) -> ProvisionService {
-    ProvisionService::with_vm(root, provision_deps(root, fetch()), vm)
-}
-
-/// 目的：带供给 vm 的补齐入站面——vm 只持内部 `none` 共享档，进程台账按产品根现场打开。
-pub(crate) fn provision_with_guest_vm(root: &Path) -> ProvisionService {
-    provision_with_vm(
-        root,
-        provision_vm(crate::kernel::detail::procs::ProcessBook::open(
-            &layout::state(root),
-        )),
-    )
-}
-
-/// 目的：供给编排专用的 vm 入站面：只持内部 `none` 共享档（只经 QGA，不挂载、不建可写层）。
-/// 约束：与会话 vm 分开装配——`none` 不进用户候选链，避免 `clients` 为空的 guest 被静默当成无共享。
-pub(crate) fn provision_vm(
-    book: Arc<crate::kernel::detail::procs::ProcessBook>,
-) -> Arc<dyn Vm + Send + Sync> {
-    provision_vm_with(Arc::new(
-        crate::units::business::vm::detail::QemuEngine::new().with_book(book),
-    ))
-}
-
-/// 目的：同上，但允许注入引擎替身（回归测试用）；生产入口只用 `provision_vm`。
-pub(crate) fn provision_vm_with(
-    engine: Arc<dyn crate::units::business::vm::ports::VmEngine + Send + Sync>,
-) -> Arc<dyn Vm + Send + Sync> {
-    Arc::new(crate::units::business::vm::service::VmService::new(
-        engine,
-        vec![Arc::new(
-            crate::units::business::vm::detail::NoneShare::new(),
-        )],
-    ))
 }
 
 /// 目的：登记处读写面（`data/.home` 这块盘归 `home` 单元）——组合根只装一次，登记处 / 隐秘字段 / 模块覆盖共用。
@@ -339,7 +300,7 @@ pub(crate) struct SystemPorts {
 /// 目的：启动相命令用的系统维护入站面——存储 / 补齐 / 构建 / 工作区 / 模块与工具链事实按产品根现场装。
 /// 约束：只在这里装一次；单元自己不构造别的单元的适配器（依赖由本函数注入）。
 pub(crate) fn system(root: &Path, base: &BaseFacts) -> Result<SystemService, String> {
-    let provision: Arc<dyn Provision + Send + Sync> = Arc::new(provision_with_guest_vm(root));
+    let provision: Arc<dyn Provision + Send + Sync> = Arc::new(provision(root));
     let storage: Arc<dyn crate::units::business::maintenance::storage::api::Storage + Send + Sync> =
         Arc::new(storage(
             root,

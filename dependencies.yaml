@@ -7,12 +7,12 @@
 #   install  装到产品根下的哪个目录（相对路径，用 / 分段）
 #   probe    判"在不在场"的那个路径（相对产品根；文件或目录存在即在位）
 #   source   下载源：links.yaml 的键，或 release:<release-tag>/<资产名>（= links.yaml 的 release.base + tag + 资产名，项目自托管便携包）
-#   kind     安装方式：archive（默认，解归档）/ appimage / file（单文件直下）/ guest-disk（单文件 + 画像）/ guest-rootfs（多步构造）/ guest-runtime（起 guest 自证运行能力）/ toolchain（基础工具链：装进 .tools/toolchains 并登记 active.json）
+#   kind     安装方式：archive（默认，解归档）/ appimage / file（单文件直下）/ guest-rootfs（Linux 构建入口 `--build-guest-image` 的内部构造配方，不在本清单使用）/ toolchain（基础工具链：装进 .tools/toolchains 并登记 active.json）
 #   guest    虚拟机档的**虚拟根名**（只有 guest 类条目有；`install` 指它那一格目录，一个虚拟根可以由多条条目共同装）
 #   toolchain 【可选】kind: toolchain 的载荷：tool（active.json 的工具 id）/ version（安装布局与 active.json 的版本）/
 #            target（宿主目标名，与 install 路径同一套写法）/ bins（相对安装目录、写进 active.json 的 bin 目录）/
 #            wrappers（可选，装完写 cc / gcc / g++ / clang 包装——Zig 包用）
-#   family   【可选】Linux 虚拟根的发行版族（只有 guest-rootfs 有；构造配方按它取，当前只有 debian）
+#   family   【可选】Linux 虚拟根的发行版族（只有 guest-rootfs 构造配方有；当前只有 debian）
 #   strip    解包时剥掉归档里的前 N 段目录（缺省 0）
 #   size_mb  大致体积（提示与带宽预估）
 #   sha256   【可选】归档 / 单文件的 sha256（64 位十六进制）。**校验值与它守护的那条连接写在同一条**：
@@ -22,7 +22,8 @@
 #            不写 = 没有校验（`latest` 这种会随上游滚动的源只能这样）：靠解包 / 解析成功判，不假装验过。
 #   note     一句话
 #
-# 规则：这里只收"不预置、不分发、按需下载"的依赖；guest 镜像按已定方向**不自托管**（指上游 cdimage）。
+# 规则：这里只收"不预置、不分发、按需下载"的依赖。guest 镜像由 Linux CI 从固定 Debian 快照构建并作为
+# 自托管 release 资产发布（`guest/debian-13-<快照>`）；两平台消费同一份 pin 住的归档，来源固定在 links.yaml。
 # 自托管的便携包一律保持**原样**，并登记进 dependencies/THIRD-PARTY-NOTICES.md（许可证 + 对应源码）。
 deps:
   # ---- 基础工具链：运行前提（模块工具与构建按它们跑），装进 .tools/toolchains 并写 active.json ----
@@ -231,49 +232,19 @@ deps:
     sha256: e96ffa12bdea2feddd7091b4196f61c2ecd549f3db79fd9b792867c7c68e152c
     note: Windows 虚拟机档的 QEMU（官方源码在 MSYS2（mingw-w64）下自建的便携包，--enable-slirp；DLL 与固件都在包内，引擎按便携布局指 -L）
 
-  # guest 镜像指上游 `latest`（会随上游滚动）：无法 pin，按"下载成功 + 解包/解析成功"判。
-  - id: vm.guest.linux
-    os: linux
+  # 两平台共用同一份 Debian 13 虚拟根：Linux CI 从固定快照构建（solomni --build-guest-image），
+  # 发布为 guest/<tag> 的 Release 资产；Linux / Windows 按本条的 sha256 消费同一份归档。
+  - id: vm.guest.debian-13
+    os: any
     arch: x86_64
-    kind: guest-rootfs
+    kind: archive
     guest: debian-13
-    family: debian
     install: data/.vm/guest/debian-13
     probe: data/.vm/guest/debian-13/rootfs.ext4
-    source: guest.debian.image
-    size_mb: 400
-    note: Debian 13 虚拟根（cloud 镜像 → rootfs → 装 qemu-guest-agent 与通用内核 → 打包成 rootfs.ext4 磁盘镜像并按源镜像回填特权位 / 属主，目录中间产物清掉）；需要 sfdisk / dd / debugfs / ar / tar / unshare / mke2fs / chroot
-  - id: vm.guest-runtime.linux
-    os: linux
-    arch: x86_64
-    kind: guest-runtime
-    guest: debian-13
-    install: data/.vm/guest/debian-13
-    probe: data/.vm/guest/debian-13/.runtimes-ready
-    source: guest.debian.image
-    size_mb: 0
-    note: Linux guest 的运行期编排（agent 已由 guest-rootfs 装进镜像，跳过首启；维护启动刷新 apt 并装 python3 与 C-C++，Node 用固定版本官方二进制，逐个自证后才写进 guest.yaml 的 runtimes）
-  - id: vm.guest.windows
-    os: windows
-    arch: x86_64
-    kind: guest-disk
-    guest: debian-13
-    install: data/.vm/guest/debian-13
-    probe: data/.vm/guest/debian-13/rootfs.qcow2
-    source: guest.debian.qcow2
-    size_mb: 330
-    note: Windows 宿主用的 Debian cloud qcow2（单文件直下 + 写 guest.yaml 画像）；agent 与运行包由 vm.guest-runtime.windows 的 Rust 编排装上
-  - id: vm.guest-runtime.windows
-    os: windows
-    arch: x86_64
-    kind: guest-runtime
-    guest: debian-13
-    install: data/.vm/guest/debian-13
-    probe: data/.vm/guest/debian-13/.runtimes-ready
-    source: guest.debian.qcow2
-    size_mb: 0
-    note: Windows guest 的运行期编排（首启 cloud-init 装 qemu-guest-agent → 维护启动先整份刷新 apt lists，再装必需的 python3 / cifs-utils / C-C++ 与固定版本 Node → 逐个自证 python -V / node --version / gcc 编译，只把自证过的写进 guest.yaml 的 runtimes）；镜像源与 vm.guest.windows 同一份 qcow2（走缓存）
-
+    source: release:guest/debian-13-20261217-2695/debian-13-amd64-20261217-2695.tar.xz
+    size_mb: 498
+    sha256: a3aa65c08fda8d1b195b8802e81bb6e6d0ae8e28b627719dee2e1437460329f1
+    note: Debian 13 虚拟根（rootfs.ext4 + 通用内核 + initrd + guest.yaml；构建期烘 python / node / C++ 与 cifs-utils，去 cloud-init 首启，两平台同一份）
   - id: vm.smbd.windows
     os: windows
     arch: x86_64

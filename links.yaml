@@ -50,9 +50,10 @@ toolchain.zig.0.15.2.macos-aarch64: https://ziglang.org/download/0.15.2/zig-aarc
 toolchain.zig.0.15.2.macos-aarch64.sha256: 3cc2bab367e185cdfb27501c4b30b1b0653c28d9f73df8dc91488e66ece5fa6b
 toolchain.zig.0.15.2.windows-x86_64: https://ziglang.org/download/0.15.2/zig-x86_64-windows-0.15.2.zip
 toolchain.zig.0.15.2.windows-x86_64.sha256: 3a0ed1e8799a2f8ce2a6e6290a9ff22e6906f8227865911fb7ddedc3cc14cb0c
-guest.debian.image: https://cdimage.debian.org/cdimage/cloud/trixie/latest/debian-13-genericcloud-amd64.tar.xz
-# 直接用磁盘镜像（qcow2）：不用解 tar.xz，firmware 引导即可（Windows / macOS 宿主没有 9p，root 必须是磁盘）。
-guest.debian.qcow2: https://cdimage.debian.org/cdimage/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2
+# 固定日期的 Debian cloud 快照（构建期唯一输入；不从 latest 滚）：20261217-2695。
+guest.debian.snapshot: https://cloud.debian.org/images/cloud/trixie/20261217-2695/debian-13-genericcloud-amd64-20261217-2695.tar.xz
+guest.debian.snapshot.sha256: 402d907d6a8c8f794e5f25617c830b80dc4c08796222b2f13e9ecde3511ea813
+# 上游摘要在同目录 SHA512SUMS：fa99a94c…f6197e（sha256 是本项目按下载内容算的钉）。
 guest.debian.pool: https://deb.debian.org/debian/pool/main/q/qemu/
 guest.debian.linux: https://deb.debian.org/debian/pool/main/l/linux/
 # 自托管依赖的下载根；具体版本在 dependencies.yaml 的 `release:<tag>/<资产>`，按依赖族各自发 release。

@@ -1,7 +1,7 @@
 //! 目的：Linux 虚拟根产物（`rootfs.ext4`）的真机验收——4 KiB 块与"打包会丢"的特权位 / 属主。
 //! 管：经产品入口还原虚拟根后，读镜像超级块与 debugfs 属性做判据。
 //! 不管：镜像怎么构造（provision 的实现分区）、guest 起不起来（e2e 的 `vm` 旅程）。
-//! 联动：tests/linux/probes.rs 挂载；缺口 test.real-machine-behavior（tests/gaps.yaml）；docs/vm/README.md 的虚拟根构造。
+//! 联动：tests/linux/probes.rs 挂载；同一份产物也由 Windows 的 guest_image 探针验；docs/vm/README.md 的虚拟根构造。
 
 use crate::probe::bin;
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,42 +23,34 @@ const PRESERVED: &[(&str, u32, u32, u32)] = &[
     ("/var/mail", 0o042775, 0, 8),
 ];
 
-/// 目的：构造链要用的宿主工具（与清单条目 `vm.guest.linux` 的 note 同一份）。
-const HOST_TOOLS: &[&str] = &[
-    "sfdisk", "dd", "debugfs", "ar", "tar", "unshare", "mke2fs", "chroot",
-];
+/// 目的：这条探针读镜像属性要用的宿主工具（构造已搬去 Linux CI，产品用户不再需要那套构造工具）。
+const HOST_TOOLS: &[&str] = &["debugfs"];
 
 /// 目的：验 Linux 虚拟根产物：ext4 块大小是 4 KiB，`PRESERVED` 那几条特权位 / 属主如实回填。
-/// 约束：先经产品入口还原虚拟根再验——判的是**当前配方**刚造出来的镜像，不是盘上可能过期的残留；
-///   因此这条探针要几十分钟且必须联网，只作收口用的真机档（`SOLOMNI_VM_LIVE=1`），不进 CI。
+/// 约束：先经产品入口还原虚拟根再验——判的是清单当前 pin 的同一份归档解出来的镜像，不是盘上可能过期的残留；
+///   这条探针要联网下载统一产物，只作收口用的真机档（`SOLOMNI_VM_LIVE=1`），不进 CI。
 #[cfg_attr(
     not(target_os = "linux"),
-    ignore = "非 Linux 宿主：Windows 落的是 rootfs.qcow2，看不到 ext4 镜像"
+    ignore = "非 Linux 宿主：Windows 的同源 T4 探针在 tests/windows/probes/guest_image.rs"
 )]
 #[test]
 fn guest_root_image_is_4k_blocked_and_keeps_privileged_attrs() {
     let name = "guest_root_image_is_4k_blocked_and_keeps_privileged_attrs";
     if std::env::var("SOLOMNI_VM_LIVE").as_deref() != Ok("1") {
         eprintln!(
-            "[探针] 未开启虚拟机档真机验收：{name} 会还原并重建虚拟根（几十分钟、要联网），已跳过；要真跑设 SOLOMNI_VM_LIVE=1"
+            "[探针] 未开启虚拟机档真机验收：{name} 会经 --reset 还原虚拟根（下载统一产物、要联网），已跳过；要真跑设 SOLOMNI_VM_LIVE=1"
         );
         return;
     }
     let missing = missing_host_tools();
     if !missing.is_empty() {
         eprintln!(
-            "[探针] 本机缺构造工具（{}）：{name} 已跳过；装 e2fsprogs / binutils / util-linux 后重跑",
+            "[探针] 本机缺读镜像工具（{}）：{name} 已跳过；装 e2fsprogs 后重跑",
             missing.join("、")
         );
         return;
     }
     let root = product_root();
-    if !Path::new("/dev/kvm").exists() {
-        eprintln!(
-            "[探针] 本机没有硬件加速（/dev/kvm 不在场，清单的运行期编排要真起一次 guest）：{name} 已跳过"
-        );
-        return;
-    }
     let Some((guest, install)) = ext4_guest_dep(&root) else {
         eprintln!("[探针] 本机清单没有产出 rootfs.ext4 的虚拟根条目：{name} 已跳过");
         return;
@@ -159,7 +151,7 @@ fn parent_of(path: &str) -> String {
     }
 }
 
-/// 目的：本机清单里"产出 rootfs.ext4 的虚拟根条目"，回 (虚拟根名, 装到产品根下的哪一格)。
+/// 目的：本机清单里"probe 是 rootfs.ext4 的虚拟根条目"，回 (虚拟根名, 装到产品根下的哪一格)。
 /// 约束：读产品自己的状态命令（清单已按宿主过滤过）；本机没有这条就返回 None，调用方如实 env-skip。
 fn ext4_guest_dep(root: &Path) -> Option<(String, PathBuf)> {
     let out = Command::new(bin())
@@ -186,12 +178,12 @@ fn ext4_guest_dep(root: &Path) -> Option<(String, PathBuf)> {
     })
 }
 
-/// 目的：按清单把缺的依赖补齐（QEMU / 共享 helper / 虚拟根镜像的下载与解包）。
+/// 目的：按清单把缺的依赖补齐（QEMU / 共享 helper / 虚拟根归档的下载与解包）。
 fn ensure_deps(root: &Path) {
     run_solomni(root, &["--provision", "--ensure", "--yes"], "补齐依赖");
 }
 
-/// 目的：还原并重建虚拟根（缺口原文的 reset_guest）——断言的对象因此是当前配方刚造出来的那份。
+/// 目的：还原虚拟根（reset_guest）——断言的对象因此是当前清单 pin 的那份归档解出来的镜像。
 fn reset_guest(root: &Path, guest: &str) {
     run_solomni(
         root,

@@ -53,15 +53,6 @@ pub struct QemuEngine {
 }
 
 impl QemuEngine {
-    /// 目的：组合根专用（不带可写层：供给编排与测试用）。
-    pub fn new() -> QemuEngine {
-        QemuEngine {
-            overlay_dir: None,
-            book: None,
-            log: None,
-        }
-    }
-
     /// 目的：组合根专用（带每租约可写层的落点：会话的 guest 盘写在这里，删会话即丢）。
     pub fn with_overlay_dir(dir: PathBuf) -> QemuEngine {
         QemuEngine {

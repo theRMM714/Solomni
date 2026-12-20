@@ -27,6 +27,5 @@
 | `src/units/business/vm/detail/qemu/seed.rs` | 首启种子的小 HTTP 服务（cloud-init NoCloud net）：只认 `/user-data` 与 `/meta-data`，随 boot 收掉 |
 | `src/units/business/vm/detail/copy.rs` | `ShareBackend` 的 QGA 复制实现（仅开发/应急）：建目录脚本与宿主侧 tar 打包/解包（按趟同步；不参与用户链，实时共享是 `share_smb.rs` / `share_virtiofs.rs`） |
 | `src/units/business/vm/detail/share_ninep.rs` | `ShareBackend` 的 9p 实现：-fsdev / -device 参数与 guest 端 mount 脚本 |
-| `src/units/business/vm/detail/share_none.rs` | `ShareBackend` 的内部无共享实现：空计划、无同步，只给供给编排 |
 | `src/units/business/vm/detail/share_virtiofs.rs` | `ShareBackend` 的 virtiofs 实现：起停 virtiofsd（vhost-user 守护进程，按进程组清理，收树经 `kernel::api::kill_tree`）、-chardev / vhost-user-fs-pci 参数与 guest 端 mount 脚本 |
 | `src/units/business/vm/detail/share_smb.rs` | `ShareBackend` 的 SMB 实现：探测/起停用户态 smbd helper（匿名共享，凭据随租约回收）、guestfwd 隧道参数与 guest 端 mount -t cifs 脚本 |

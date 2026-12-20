@@ -34,6 +34,16 @@ pub(crate) fn before_root(args: &[String]) -> Option<i32> {
             &args[i + 1..],
         ));
     }
+    // 隐藏模式：CI 构建统一 guest 虚拟根（固定 Debian 快照 → 可发布目录）；必须在 main 把旗语当命令词查帮助之前认。
+    if args.iter().any(|a| a == "--build-guest-image") {
+        let raw = args
+            .windows(2)
+            .find(|w| w[0] == "--root")
+            .map(|w| std::path::PathBuf::from(&w[1]))
+            .unwrap_or_else(|| std::path::PathBuf::from("."));
+        let (root, _) = super::root::resolve_root(&raw);
+        return Some(super::probes::guest_image::build(&root));
+    }
     // 隐藏模式：走**产品自己那套**出站链路打一次最小 HTTPS 请求，三态如实回报
     // （ok / no-net / tls-fail|fail）——CI 三平台据此验本构建的 TLS 栈，不需要任何密钥。
     if let Some(i) = args.iter().position(|a| a == "--https-check") {

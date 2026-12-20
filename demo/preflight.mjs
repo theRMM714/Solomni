@@ -184,7 +184,7 @@ export function vmPreflight(state, model, guest, guests) {
     return {
       reason: "guest 画像没有声明自带 python：" + yaml,
       hints: [
-        "让运行期编排把装好的能力写进 guest.yaml 的 runtimes（solomni --provision --ensure=vm.guest-runtime.windows --yes）",
+        "先补齐虚拟根（solomni --provision --ensure=vm.guest.debian-13 --yes；默认运行能力已由构建期写进 guest.yaml 的 runtimes）",
         "或自己往 runtimes/ 放一个 python 包（虚拟机档的选型诊断两处都认）",
       ],
     };

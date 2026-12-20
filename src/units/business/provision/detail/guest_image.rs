@@ -6,13 +6,14 @@
 mod deb;
 mod image;
 mod initrd;
+mod runtime;
 
 pub(crate) use deb::*;
 pub(crate) use image::*;
 pub(crate) use initrd::*;
+pub(crate) use runtime::*;
 
 use crate::kernel::api::fs as kfs;
-use crate::units::pure::layout::api as layout;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -160,6 +161,9 @@ pub(crate) fn install_guest_rootfs(
     let abi = ensure_guest_kernel(&cache, &base, fetch, on_line)?;
     ensure_guest_qga(&cache, &base, fetch, on_line)?;
     sanitize_guest_base(&base)?;
+    bake_default_runtimes(&base, on_line)?;
+    configure_guest_network(&base)?;
+    disable_cloud_init(&base, on_line)?;
     ensure_guest_initrd(&base, &abi, family, on_line)?;
     link_guest_kernel(&base, &abi)?;
     let py3 = base.join("usr").join("bin").join("python3");
@@ -167,17 +171,16 @@ pub(crate) fn install_guest_rootfs(
     if py3.is_file() && !py.exists() {
         let _ = symlink("python3", &py);
     }
-    // 画像：虚拟根对世界的自我介绍（列表显示名与 os 从这里读）；运行能力由运行期编排另写。
-    if !layout::guest_spec(&base).is_file() {
-        let image = crate::units::business::sandbox::api::GuestImage::linux(
-            "debian-13-genericcloud-amd64",
-            base.join("rootfs.ext4"),
-            None,
-            None,
-        );
-        write_image(&base, &image, &[], &["9p", "virtiofs"])?;
-        on_line("写 guest.yaml（QGA 通道画像）");
-    }
+    // 画像：虚拟根对世界的自我介绍（列表显示名与 os 从这里读）；运行能力在构建期已逐个自证。
+    let image = crate::units::business::sandbox::api::GuestImage::linux(
+        "debian-13-genericcloud-amd64",
+        base.join("rootfs.ext4"),
+        None,
+        None,
+    );
+    let runtimes: Vec<String> = DEFAULT_RUNTIMES.iter().map(|s| (*s).to_string()).collect();
+    write_image(&base, &image, &runtimes, DEFAULT_CLIENTS)?;
+    on_line("写 guest.yaml（QGA 通道、默认运行能力与共享客户端画像）");
     // 运行产物是**磁盘镜像**（会话靠每租约可写层并发，谁也不写基础镜像）；目录只在这条构造链里当中间产物。
     pack_guest_base(&base, &cache, on_line)?;
     // rdump 与 mke2fs 都拿不到源镜像里的特权位 / 属主、属组：按刚读出的清单在**镜像上**回填并核对。
@@ -188,16 +191,61 @@ pub(crate) fn install_guest_rootfs(
         ));
     }
     restore_guest_image_attrs(&base.join("rootfs.ext4"), &attrs)?;
-    // agent 已经装进镜像：运行期编排看到这个标记就跳过 cloud-init 首启。
-    kfs::write(
-        None,
-        &base.join(".qga-ready"),
-        "guest-rootfs 已装 qemu-guest-agent（打包进磁盘镜像）\n".as_bytes(),
-        kfs::Expect::Any,
-    )
-    .map(|_| ())
-    .map_err(|fault| format!("写 .qga-ready 失败：{}", fault.message))?;
     Ok(())
+}
+
+/// 目的：CI 的 guest 虚根构建入口——以 links.yaml 的固定快照为输入，产出两平台共用的那一格虚拟根目录。
+/// 约束：只跑在 Linux 宿主（`unshare -r` / `mke2fs -d` 等构造工具只在 Linux 有）；构建前清掉旧虚根与旧中间物，
+///   不拿上一次的 disk.raw / rootfs.ext4 冒充这次快照。
+pub(crate) fn build_guest_image_artifact(
+    root: &Path,
+    on_line: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    let url = link("guest.debian.snapshot").ok_or_else(|| "links.yaml 缺 guest.debian.snapshot".to_string())?;
+    let pin = link("guest.debian.snapshot.sha256")
+        .ok_or_else(|| "links.yaml 缺 guest.debian.snapshot.sha256".to_string())?;
+    let name = url
+        .rsplit('/')
+        .next()
+        .filter(|n| !n.is_empty())
+        .ok_or_else(|| format!("guest.debian.snapshot 不是可识别的 URL：{url}"))?;
+    let cache = crate::units::resource::vmstore::api::paths(root).downloads();
+    kfs::ensure_dir(&cache).map_err(|fault| format!("建 {} 失败：{}", cache.display(), fault.message))?;
+    let tar = cache.join(name);
+    let fetch = crate::units::business::provision::detail::fetch::HttpFetch::new(15, 7200);
+    if !tar.is_file() {
+        on_line(&format!("下载固定快照 {name}"));
+        fetch.download(&url, &tar, on_line)?;
+    }
+    let got = fetch.digest(&tar)?;
+    if !got.eq_ignore_ascii_case(pin.trim()) {
+        return Err(format!(
+            "快照校验不符：{} 的 sha256 是 {got}，links.yaml 记的是 {pin}",
+            tar.display()
+        ));
+    }
+    let target = crate::units::business::provision::domain::deps()?
+        .into_iter()
+        .find(|d| d.guest.as_deref() == Some("debian-13"))
+        .ok_or_else(|| "dependencies.yaml 没有共用的 debian-13 虚拟根归档条目".to_string())?;
+    let base = under(root, &target.install);
+    if base.exists() {
+        kfs::remove_tree(&base)
+            .map_err(|fault| format!("清旧虚拟根 {} 失败：{}", base.display(), fault.message))?;
+    }
+    for stale in ["disk.raw", "rootfs.ext4"] {
+        let p = cache.join(stale);
+        if p.is_file() {
+            kfs::remove_tree(&p).map_err(|fault| format!("清旧缓存 {} 失败：{}", p.display(), fault.message))?;
+        }
+    }
+    let mut dep = target;
+    dep.kind = "guest-rootfs".to_string();
+    dep.family = Some("debian".to_string());
+    dep.source = "guest.debian.snapshot".to_string();
+    dep.sha256.clear();
+    dep.size_mb = 0;
+    install_guest_rootfs(root, &dep, &tar, &fetch, on_line)
 }
 
 /// 目的：把构造好的 rootfs 目录打成**磁盘镜像**（`rootfs.ext4`，raw），然后删掉目录中间产物。

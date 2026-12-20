@@ -4,7 +4,6 @@
 //! 联动：service 按清单的 kind 选一个方法调用；本文件直接碰宿主文件系统与外部工具。
 
 use crate::kernel::api::fs as kfs;
-use crate::units::pure::layout::api as layout;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -44,15 +43,6 @@ impl Installers for HostInstallers {
         install_toolchain(cached, dest, dep, on_line)
     }
 
-    fn guest_disk(
-        &self,
-        cached: &Path,
-        dest: &Path,
-        probe: &str,
-        on_line: &mut dyn FnMut(&str),
-    ) -> Result<(), String> {
-        install_guest_disk(cached, dest, probe, on_line)
-    }
 }
 
 /// 目的：基础工具链条目——解归档到安装目录；Zig 包再写 cc / gcc / g++ / clang 包装。
@@ -224,37 +214,5 @@ pub(crate) fn install_appimage(
     }
     let _ = kfs::remove_tree(&dest.join("AppDir"));
     let _ = kfs::remove_tree(&dest.join("squashfs-root"));
-    Ok(())
-}
-
-/// 目的：Windows 宿主的 guest 磁盘——qcow2 单文件落盘，并写一份 guest.yaml 画像（命令通道 QGA）。
-pub(crate) fn install_guest_disk(
-    cached: &Path,
-    dest: &Path,
-    probe: &str,
-    on_line: &mut dyn FnMut(&str),
-) -> Result<(), String> {
-    // 磁盘是**可变状态**（guest 里已经装过 agent / 运行包），不能拿缓存里的原始镜像覆盖它；
-    // 只有不在场时才落盘。运行期编排（guest-runtime）负责把它编到可用。
-    let name = Path::new(probe)
-        .file_name()
-        .ok_or_else(|| format!("probe 没有文件名：{}", probe))?;
-    if dest.join(name).is_file() {
-        on_line("guest 镜像已在场，不覆盖（运行期状态在里面）");
-    } else {
-        install_file(cached, dest, probe)?;
-    }
-    let yaml = layout::guest_spec(dest);
-    if !yaml.is_file() {
-        kfs::write(
-            None,
-            &yaml,
-            "# 由产品生成：命令通道 QGA；共享客户端由运行期编排装好 cifs-utils 后声明（见 guest-runtime）。\n\nid: debian-13-genericcloud-amd64\nos: linux\narch: amd64\nagent: qga\nclients: []\nruntimes: []\n".as_bytes(),
-            kfs::Expect::Any,
-        )
-        .map(|_| ())
-        .map_err(|fault| format!("写 guest.yaml 失败：{}", fault.message))?;
-        on_line("写 guest.yaml（QGA 通道画像）");
-    }
     Ok(())
 }

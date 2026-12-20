@@ -190,7 +190,7 @@ pub(crate) fn clear_install(root: &Path, dep: &Dep) -> Result<(), String> {
     let probe = under(root, &dep.probe);
     let install = under(root, &dep.install);
     let target = match dep.kind.as_str() {
-        "guest-runtime" | "file" => probe,
+        "file" => probe,
         _ => install,
     };
     kfs::remove_tree(&target)
