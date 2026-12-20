@@ -12,7 +12,7 @@ const path = require("path");
 const { rel } = require("../../lib/fsutil.js");
 
 /** 要判的词 → 该改成什么。 */
-const BANNED = [{ word: "席位", fix: "运行期的位置写「席」，声明层的槽写「参与者位」" }];
+const BANNED = [{ word: "席位", fix: "运行期的位置写「席」" }];
 
 /** 口径表：它必须能写剔除词，否则没人知道该写什么。 */
 const AUTHORITY = "docs/conventions.md";

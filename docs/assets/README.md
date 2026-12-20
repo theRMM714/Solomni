@@ -7,16 +7,16 @@
 ## 管什么 / 不管什么
 
 - 管：**落点**——`prompts/`、`systools/`、`locales/` 三处的拼法（只经 `layout` 的介质名，别处不再 `join`）。
-- 管：**固定文档清单**——`systools/` 下可读的 `names.yaml` / `profiles.yaml` / `loops.yaml`（`Doc` 一个变体一份），文件名只在这里出现。
+- 管：**固定文档清单**——`systools/` 下可读的 `names.yaml` / `profiles.yaml`（`Doc` 一个变体一份），文件名只在这里出现。
 - 管：**读法**——按文档读全文（`read`）；提示词册递归收 `.yaml`、按路径排序、逐份读出（`prompt_docs`）。装配必须确定：同一份代码在任何机器上装配出同一册子。
-- 不管：**文档形态与解码**——`profiles.yaml` 的 `Profiles`、`loops.yaml` 的 `Loops` 与校验规则归 `session_model`，提示词册的合并与渲染归 `prompt`；统一命令目录由 `tools` 编译期读入，不经过本单元。资源单元不依赖任何业务 DTO。
+- 不管：**文档形态与解码**——`profiles.yaml` 的 `Profiles` 与校验规则归 `session_model`，提示词册的合并与渲染归 `prompt`；统一命令目录由 `tools` 编译期读入，不经过本单元。资源单元不依赖任何业务 DTO。
 - 不管：**`commands.yaml`**——它由 `tools` 的 `include_str!` 编译期编入（命令、工具与动作共用一份目录），不是运行期盘 IO，因此不在 `Doc` 里。
 - 不管：**`locales/` 的运行期读取**——文案在编译期由 `kernel` 的 `include_str!` 编进来；本单元只给落点，免得别处另拼。
 - 不管：**`bin/` 与 `modules/`**——前者由 `layout` 给、后者是模块源码（归 `content` 的私有区与之分离）。
 
 ## 入站契约与状态归属
 
-- 入站面：`api`——`Assets`（`read(doc)` / `prompt_docs()`）、`Doc`（三份固定文档）、`PromptDoc`（一份提示词文档）、`paths(install) -> AssetPaths`（落点派生，纯函数，今天没有生产读者）。
+- 入站面：`api`——`Assets`（`read(doc)` / `prompt_docs()`）、`Doc`（两份固定文档）、`PromptDoc`（一份提示词文档）、`paths(install) -> AssetPaths`（落点派生，纯函数，今天没有生产读者）。
 - 出站端口：`AssetFiles` **只由 `service.rs` 持有**（R12）；真实实现 `detail::FsAssetFs` 只由组合根构造。
 - 状态归属：**无内存状态**——`AssetsService` 只持落点派生器与端口，每次读都重新落盘取；不缓存文件内容。
 - 契约方向：`prompt` / `tools` / `conversation` 的装配输入适配器持有 `Arc<dyn Assets>`，本单元**不依赖任何业务单元**。
@@ -24,7 +24,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：`kernel`（`layout` 的介质名）
-- 谁在用我：`prompt`（提示词册）、`tools`（保留名）、`session_model`（会话形状的两份声明）、`entry`（组合根装配）
+- 谁在用我：`prompt`（提示词册）、`tools`（保留名）、`session_model`（会话类型表）、`entry`（组合根装配）
 
 ## 一、盘上有什么
 
@@ -36,7 +36,6 @@
 | 提示词册 | `prompts/`（递归 `.yaml`） | `prompt`（合并成 `Prompts`） | 否 |
 | 名字表 | `systools/names.yaml` | `tools`（保留名） | 否 |
 | 会话类型表 | `systools/profiles.yaml` | `session_model`（`Profiles` + 校验） | 否 |
-| 段表 | `systools/loops.yaml` | `session_model`（`Loops` + 校验） | 否 |
 | 命令表 | `各单元的 cli_commands.yaml` | `tools`（编译期 `include_str!`） | 否 |
 | 界面语言 | `locales/<tag>.ftl` | `kernel`（编译期 `include_str!`） | 否 |
 
@@ -52,7 +51,7 @@
 
 - **`locales/` 没有运行期读者**：文案编译期编入，因此 `AssetPaths::locales()` 与 `layout::locales()` 今天只有测试在读（已注明 `#[allow(dead_code)]`）。真要支持多语言热加载，从这里起步。
 - **没有热更新 / 安装**：随包内容只随发行版走；要支持"安装语言包 / 提示词包"，得先给本单元加写入面与清单（不是拼路径的事）。
-- **`systools/` 的其余文档**：今天三份在 `Doc` 里（`commands.yaml` 编译进二进制，不在 `Doc`）；新增一份 = 加一个变体 + 一行 `file_name`/`label`，并同步本页 §一 的表格。
+- **`systools/` 的文档**：今天两份在 `Doc` 里（各单元 `cli_commands.yaml` 编译进二进制，不在 `Doc`）；新增一份 = 加一个变体 + 一行 `file_name`/`label`，并同步本页 §一 的表格。
 
 ## 改动本单元时必须同步
 

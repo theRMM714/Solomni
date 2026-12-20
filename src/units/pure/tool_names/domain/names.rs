@@ -66,7 +66,7 @@ pub fn is_freeform(name: &str) -> bool {
     name == PATCH
 }
 
-/// 目的：越权调用：这一席没有这个工具（它的面由参与者位决定）——**如实拒绝**，不执行。
+/// 目的：越权调用：这一席没有这个工具（它的面由会话固定工具组决定）——**如实拒绝**，不执行。
 pub fn refuse(name: &str) -> ToolOutcome {
     ToolOutcome::new(
         false,

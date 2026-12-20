@@ -1,7 +1,7 @@
-//! 目的：工具面的可解释视图——各会话事实来源交出哪些 id、这一段准不准、面上有没有总表不认识的 id。
+//! 目的：工具面的可解释视图——各会话事实来源交出哪些 id、每个 id 是否在放行面、面上有没有总表不认识的 id。
 //! 管：ExplainInput / ExplainReport 的形状与纯函数 explain（与装配同源：同一份 face_ids 投影、同一份策略判定）。
 //! 不管：取数（在 runtime 的 explain_tools 动作）；打印（在呈现层）；策略语义（在 policy）。
-//! 联动：装配与解释共用 `assemble::open_ids`，判定用 `policy::verdict_of`，两处都不许另写一套。
+//! 联动：装配与解释共用 `assemble::face_ids`，判定用 `policy::verdict_of`，两处都不许另写一套。
 
 use std::collections::BTreeMap;
 
@@ -16,17 +16,12 @@ use crate::units::business::agentloop::domain::member_tools::{
 use crate::units::business::agentloop::domain::policy::{ToolRequest, Verdict, verdict_of};
 use crate::units::business::catalog::modules::api::Module;
 use crate::units::business::residents::api::ServiceView;
-use crate::units::business::session_model::api::Loops;
 use crate::units::business::tools::api::ToolBook;
 
 /// 目的：解释一席工具面要的全部形状事实（都由调用方从会话 meta 与各端口取来，本函数不碰 IO）。
 pub struct ExplainInput<'a> {
-    /// 目的：会话类型 id（只用于报告）。
+    /// 目的：会话类型 id（只用于报告，也是机制提示词的键）。
     pub kind: &'a str,
-    /// 目的：这一回合在哪个流程段。
-    pub loop_id: &'a str,
-    /// 目的：这一回合的参与者 id。
-    pub role: &'a str,
     /// 目的：当前回合是哪个 agent。
     pub agent: &'a str,
     /// 目的：会话模式固定的核心工具组。
@@ -39,15 +34,13 @@ pub struct ExplainInput<'a> {
     pub workspace_name: Option<&'a str>,
     /// 目的：这个 agent 装的模块。
     pub modules: &'a [Module],
-    /// 目的：常驻服务视图（只有已就绪的服务才有操作可交）。
+    /// 目的：常驻服务视图（未就绪也带静态声明的操作）。
     pub services: &'a [ServiceView],
-    /// 目的：段与角色的声明表。
-    pub loops: &'a Loops,
     /// 目的：工具总表（判「面里的 id 有没有形状」）。
     pub book: &'a ToolBook,
     /// 目的：组合根命令簿（按它的 toolbook 算开放配置命中的 id）。
     pub commands: &'a crate::units::business::tools::api::CommandBook,
-    /// 目的：这一席可能收进提示词的**静态文本**（段标签, 原文）；空 = 不查「文本点名了面外的工具」。
+    /// 目的：这一席可能收进提示词的**静态文本**（文本标签, 原文）；空 = 不查「文本点名了面外的工具」。
     pub texts: &'a [(String, String)],
 }
 
@@ -58,12 +51,12 @@ pub struct ToolLine {
     pub tool: String,
     /// 目的：判定三档之一：allow / ask / deny。
     pub verdict: String,
-    /// 目的：为什么是这个判定（抑制它的是哪一段的哪条能力组、或为什么不用问）。
+    /// 目的：为什么是这个判定（在放行面里，或不在）。
     pub why: String,
 }
 
 /// 目的：一处**文本与面不一致**：提示词文本点了这个 id，这一席的面里却没有它。
-///   （来源：机制说明写死了工具名、模块说明提了别的模块的工具、段被 deny 抑制后文本还在。）
+///   （来源：机制说明写死了工具名、模块说明提了别的模块的工具。）
 #[derive(Debug, Clone, Serialize)]
 pub struct Leak {
     /// 目的：哪段文本点的名（段标签）。
@@ -77,10 +70,6 @@ pub struct Leak {
 pub struct ExplainReport {
     /// 目的：会话类型 id。
     pub kind: String,
-    /// 目的：流程段 id。
-    pub loop_id: String,
-    /// 目的：参与者 id。
-    pub role: String,
     /// 目的：agent 实例名。
     pub agent: String,
     /// 目的：工作名（没有工作区为空）。
@@ -91,10 +80,6 @@ pub struct ExplainReport {
     pub policy_tools: Vec<String>,
     /// 目的：创建者注入的会话协议工具。
     pub injected_tools: Vec<String>,
-    /// 目的：这一段抑制的能力组（Loop.deny）。
-    pub deny: Vec<String>,
-    /// 目的：这一段要用户点头的动作 id（Loop.ask）。
-    pub ask: Vec<String>,
     /// 目的：可调面（会话事实来源并出的 id）——**放行面**，这一席真能调的。
     pub face: Vec<String>,
     /// 目的：**声明面**（进请求体工具声明槽与提示词清单的那份）；与 `face` 同源同值。
@@ -105,7 +90,7 @@ pub struct ExplainReport {
     pub orphans: Vec<String>,
     /// 目的：提示词文本点名了面外的工具（模型会照着调，调一次拒一次）。
     pub leaks: Vec<Leak>,
-    /// 目的：这次解释发现的不一致（段没在册、没有可调工具等）。
+    /// 目的：这次解释发现的不一致（没有可调工具、文本缺少等）。
     pub notes: Vec<String>,
 }
 
@@ -121,22 +106,7 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
     wanted.extend(input.injected_tools.iter().cloned());
     let face = face_ids(&wanted, &table, input.commands);
     let declared = face.clone();
-    let (deny, ask) = match input.loops.of(input.loop_id) {
-        Some(seg) => (seg.deny.clone(), seg.ask.clone()),
-        None => (Vec::new(), Vec::new()),
-    };
     let mut notes: Vec<String> = Vec::new();
-    if input.loops.of(input.loop_id).is_none() {
-        notes.push(format!(
-            "流程段 {} 不在册（systools/loops.yaml）：没有段级抑制与点头规则",
-            input.loop_id
-        ));
-    } else if input.loops.cast_of(input.loop_id, input.role).is_none() {
-        notes.push(format!(
-            "角色 {} 不在这一段（{}）的参与者位里",
-            input.role, input.loop_id
-        ));
-    }
     if face.is_empty() {
         notes.push(
             "这一席没有任何可调工具（模式、策略、模块与创建者注入都没有交出工具）".to_string(),
@@ -148,18 +118,9 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
         let req = ToolRequest {
             tool: id,
             allowed: &face,
-            loop_id: input.loop_id,
-            role: input.role,
         };
-        let (verdict, why) = match verdict_of(input.loop_id, &deny, &ask, &req) {
-            Verdict::Allow => (
-                "allow",
-                format!(
-                    "这一段（{}）不抑制它，也没有把它列进要点头的动作",
-                    input.loop_id
-                ),
-            ),
-            Verdict::Ask { why } => ("ask", why),
+        let (verdict, why) = match verdict_of(&req) {
+            Verdict::Allow => ("allow", "在放行面里，没有额外授权规则".to_string()),
             Verdict::Deny(why) => ("deny", why),
         };
         if input.book.get(id).is_none() && !is_module_tool(&table, id) {
@@ -194,15 +155,11 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
     }
     ExplainReport {
         kind: input.kind.to_string(),
-        loop_id: input.loop_id.to_string(),
-        role: input.role.to_string(),
         agent: input.agent.to_string(),
         workspace: input.workspace_name.map(str::to_string),
         mode_tools: input.mode_tools.to_vec(),
         policy_tools: input.policy_tools.to_vec(),
         injected_tools: input.injected_tools.to_vec(),
-        deny,
-        ask,
         face,
         declared,
         tools,
@@ -254,22 +211,6 @@ fn is_module_tool(table: &BTreeMap<String, ModuleTools>, id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::units::business::session_model::api::{Cast, FS_WRITE, Loop};
-
-    fn declared() -> Loops {
-        Loops {
-            roles: vec!["worker".to_string()],
-            loops: vec![Loop {
-                id: "talk".to_string(),
-                cast: vec![Cast {
-                    role: "worker".to_string(),
-                    tools: Vec::new(),
-                }],
-                deny: vec![FS_WRITE.to_string()],
-                ask: Vec::new(),
-            }],
-        }
-    }
 
     fn book() -> ToolBook {
         let text = [
@@ -286,11 +227,9 @@ mod tests {
         yaml_serde::from_str(&text).expect("工具表要解析得了")
     }
 
-    fn shape<'a>(loops: &'a Loops, book: &'a ToolBook, mode: &'a [String]) -> ExplainInput<'a> {
+    fn shape<'a>(book: &'a ToolBook, mode: &'a [String]) -> ExplainInput<'a> {
         ExplainInput {
             kind: "single",
-            loop_id: "talk",
-            role: "worker",
             agent: "alice",
             mode_tools: mode,
             policy_tools: &[],
@@ -298,7 +237,6 @@ mod tests {
             workspace_name: None,
             modules: &[],
             services: &[],
-            loops,
             book,
             commands: crate::presentation::cli::catalog::command_book().expect("命令簿可构建"),
             texts: &[],
@@ -311,7 +249,7 @@ mod tests {
 
     #[test]
     fn leaks_are_ids_the_text_names_but_the_face_lacks() {
-        let (loops, book) = (declared(), book());
+        let book = book();
         let open = ids(&["read", "say"]);
         let texts = [
             (
@@ -320,14 +258,14 @@ mod tests {
             ),
             ("模块说明".to_string(), "already 不是工具名".to_string()),
         ];
-        let mut input = shape(&loops, &book, &open);
+        let mut input = shape(&book, &open);
         input.texts = &texts;
         let report = explain(input);
         assert_eq!(report.leaks.len(), 1, "{:?}", report.leaks);
         assert_eq!(report.leaks[0].segment, "机制说明");
         assert_eq!(report.leaks[0].tool, "edit");
 
-        let bare = explain(shape(&loops, &book, &open));
+        let bare = explain(shape(&book, &open));
         assert!(bare.leaks.is_empty());
         assert!(
             bare.notes.iter().any(|n| n.contains("没有提供提示词文本")),
@@ -337,41 +275,26 @@ mod tests {
     }
 
     #[test]
-    fn mode_tools_are_the_face_and_keep_loop_verdicts() {
-        let (loops, book) = (declared(), book());
+    fn mode_tools_are_the_face_and_every_entry_is_allowed() {
+        let book = book();
         let open = ids(&["read", "write"]);
-        let report = explain(shape(&loops, &book, &open));
+        let report = explain(shape(&book, &open));
         assert_eq!(report.face, open, "放行面就是会话模式固定工具命中的 id");
         assert_eq!(report.declared, open, "两面同源");
         assert_eq!(report.mode_tools, open);
-        let write = report
-            .tools
-            .iter()
-            .find(|t| t.tool == "write")
-            .expect("write 被开放，应有判定");
-        assert_eq!(write.verdict, "deny", "段 deny 在授权层判，不从面里删");
+        assert!(
+            report.tools.iter().all(|t| t.verdict == "allow"),
+            "默认策略没有额外授权规则：{:?}",
+            report.tools
+        );
         assert!(report.orphans.is_empty(), "{:?}", report.orphans);
     }
 
     #[test]
-    fn a_segment_outside_the_table_is_called_out() {
-        let (loops, book) = (declared(), book());
-        let open = ids(&["read"]);
-        let mut input = shape(&loops, &book, &open);
-        input.loop_id = "nowhere";
-        let report = explain(input);
-        assert!(
-            report.notes.iter().any(|n| n.contains("不在册")),
-            "{:?}",
-            report.notes
-        );
-    }
-
-    #[test]
     fn an_empty_tool_face_is_called_out() {
-        let (loops, book) = (declared(), book());
+        let book = book();
         let open: Vec<String> = Vec::new();
-        let report = explain(shape(&loops, &book, &open));
+        let report = explain(shape(&book, &open));
         assert!(report.face.is_empty());
         assert!(
             report.notes.iter().any(|n| n.contains("没有任何可调工具")),

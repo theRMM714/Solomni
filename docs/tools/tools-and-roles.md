@@ -1,12 +1,12 @@
-# 工具、流程段与参与者
+# 工具、会话类型与工具面
 
-> 定位：工具面、静止段与角色、授权判定与 multi_node 节点子会话的唯一权威。
-> 效力：规范｜核对：2026-12-21｜依据：`src/units/business/agentloop/domain/assemble.rs`、`systools/profiles.yaml`、`systools/loops.yaml`
+> 定位：工具面、会话类型与机制提示、授权判定与 multi_node 节点子会话的唯一权威。
+> 效力：规范｜核对：2026-12-21｜依据：`src/units/business/agentloop/domain/assemble.rs`、`systools/profiles.yaml`、`prompts/shared/mechanisms.yaml`
 
 ## 适用与判据
-- 工具面的来源、静止段与角色的声明、越权判定与节点子会话以本文为准（`docs/tools/tools-and-roles.md`）。
+- 工具面的来源、会话类型与机制提示、越权判定与节点子会话以本文为准（`docs/tools/tools-and-roles.md`）。
 - 模块工具在各自 `module.yaml` 声明（`MODULE_SPEC.md`），本文只管系统工具。
-- 违反由 T0 结构审查与 `src/tests/detail/` 的悬空引用用例判定。
+- 违反由 T0 结构审查与 `src/tests/detail/` 的装配用例判定。
 
 ## 一、一份命令目录与字段
 
@@ -28,29 +28,26 @@ commands:
 ```
 
 - **命令目录只说"这个工具长什么样"**：没有 `capability` / `publish` / `callers` / `effect` / `reach` / `scope`。谁能在 Agent 工具面调用由会话的固定工具面决定，执行环境边界由权限 / 围栏端口决定。
-- **没有逐次确认的工具卡**：一般工具调用不产生裁决卡；需要人定夺的是围栏这类工具层提问，以及静止段显式声明要点头的工具（见三）。
+- **没有逐次确认的工具卡**：一般工具调用不产生裁决卡；需要人定夺的是围栏这类工具层提问。
 - **工具描述只描述自身**：`tool: true` 条目的 `brief` / `desc` 不点名其它命令 / 工具 id，不写编排步骤或冲突处置（判据：`src/tests/detail/prompt.rs` 的 `tool_descriptions_only_name_themselves`）；编排提示写在身份说明或任务提示词里。
 - **列目录是"核实"的前提**：`read` 只读文件、`grep` 按模式找行，没有 `list` 就确认不了资料齐不齐；`read` 遇到目录会如实引导到 `list`。
 - **`grep` 的默认过滤是检索面口径**：目录递归时按 `.gitignore` + 版本库目录里的 `.workignore`、点号开头的隐藏文件、二进制（前 8 KiB 含 NUL）剪枝，不跟符号链接；`hidden` / `no_ignore` 是逃生口，显式给单个文件路径时不过滤。过滤名单只有一份，维护入口是 `work_ignore`（见 [workspace](../workspace/README.md)）。
 - 参数不合法 → **如实拒绝并落工具行**。
 
-### 静止段与角色
+### 会话类型与机制提示
 
 ```yaml
-roles: [proxy, solo]
-loops:
-  - id: standard
-    cast:
-      - role: solo
-  - id: proxy
-    cast:
-      - role: proxy
+profiles:
+  - id: single
+    name: 单机
+    auto: false
+    agent_visible: true
+    tools: [...]
 ```
 
-- 段与角色声明在 `systools/loops.yaml`：`roles` 是参与者 id 白名单，`loops` 是静止段（`src/units/business/session_model/domain/mechanism.rs` 的 `Loop` / `Cast`）。当前只有 `standard`（`solo`）与 `proxy`（`proxy`）两条静止段，恰好各一个参与者位；每个会话类型在 `systools/profiles.yaml` 的 `loop` 指向它，创建会话时角色从该段 cast 的第一个参与者位解析出来，整场会话不变。
-- **参与者（role）= 段里出演的身份 id**：只是 `roles` 里的一个名字，没有按角色另列的工具名单。工具面由会话事实决定（见二），角色只进身份块与授权判定（`src/units/business/agentloop/domain/policy.rs` 的 `ToolRequest`）。
-- `Cast.tools` 与 `Loop.ask` 仍是声明字段：它们列出的工具 id 必须在工具总表里，装配期由 `loop_check::problems()` 硬失败（`src/units/business/conversation/session/domain/loop_check.rs`）；当前两条段都没有声明这两个字段，`deny` 也为空。
-- **不做参与者继承**：重复列几个 id 没有代价，继承会引入隐式耦合。
+- 会话身份只有 `systools/profiles.yaml` 的会话类型（`single` / `proxy`）：`id` / `name` / `hint` / `auto` / `agent_visible` / `tools`。
+- 创建会话时解析成 `ServiceSpec` 快照：`kind` / `name` / `auto` / `tools` / `injected_tools`；`auto` 决定走代理身份提示词（`prompts/roles/proxy.yaml`），`tools` 是核心固定工具组，创建后整场不变。
+- 机制说明按 `ServiceSpec.kind` 选择 `prompts/shared/mechanisms.yaml` 的 `kinds`（当前 `single` / `proxy`）；没有独立的 `role` 字段。
 
 ## 二、可用工具面（创建时合成）
 
@@ -72,7 +69,7 @@ loops:
 | 创建者注入 | `ServiceSpec.injected_tools`：`multi_node` 建节点子会话时注入 `submit_report` | `src/units/business/turn/turn/service/multi.rs` |
 
 - **工具面只回答“有没有这个工具”**：不按就绪状态筛。`ServiceView.operations` 来自 `ServiceDecl.operations` 的静态声明（`src/units/business/residents/service.rs` 的 `services`），服务未就绪（stopped / disabled / failed）也照样在面里，调用失败由回执说明。
-- **面不随回合或角色变**：同一会话里没有换席；`loop_id` / `role` 只影响身份块与授权判定。换一个会话类型就换一份 `Profile.tools`，那是创建时事实而不是授权收窄。
+- **工具面在创建时确定、整场不变**：没有换席，也不按回合重算；换一个会话类型就换一份 `Profile.tools`，那是创建时事实而不是授权收窄。
 - **装配不做解析**：面里只有 id，执行时按 id 找实现（内置 / 模块 / 服务 / 核心自有各一处），找不到如实回执。
 - **声明的面就是执行校验的面**：`SeatFace.declared` 进请求体的工具声明槽与恒定工具块，`SeatFace.allowed` 是执行校验与拒绝回执的判据；这一份投影下同源同值（`src/tests/tools/face.rs`）。
 - **为什么 `shell` 可以在面里**：独立工作树里围栏恒为「私有沙箱 rw + 模块目录只读」，版本化工作区的主副本永不进容器；共享工作树里私有沙箱就是共享工作树、shell 靠围栏 confine 在其中读写（`src/units/business/tools/domain/fence.rs`）。
@@ -83,22 +80,18 @@ loops:
 
 ## 三、越权校验
 
-- **工具面由会话事实固定，越权判定由授权端口给出**：
-    - 面里的 id 才可能执行；不在声明面里的调用在派发前被如实拒绝（未知工具 / 本席没有工具），不产生副作用、不当表态。
-    - 面里的 id 仍可能被当前静止段的声明拒绝（`deny` 抑制能力组）或要求点头（`ask` 列工具 id）。段抑制不删面，只在执行前判；当前两条段都没声明，因此面内全部直接放行。
-    - 代码里没有“哪个角色能调哪个工具”的固定名单；要换一组工具，改该会话类型的 `Profile.tools`（创建时快照）或模块。要在某段额外拦一类动作，写该段的 `deny`。
-- 授权判定的约束：
-
-- **在场与准不准是两个端口**：`assemble` 给出 `allowed` / `declared`；准不准问 `Policy::decide`（`src/units/business/agentloop/domain/policy.rs`），请求带工具 id、这一席的放行面与段 / 角色。默认实现 `LoopPolicy` 只按段判：`deny` 列抑制哪几组能力（可选 `fs-read` / `fs-write` / `exec` / `shared-write`），结论有三种：`Allow`（放行）、`Ask`（先问用户）、`Deny`（拒绝）。
-- **抑制先于放行面、放行面先于问**：判定顺序固定为 **段抑制 → 放行面 → `ask`**。被抑制的动作不会变成一次弹窗；放行面之外的动作也拿不到点头机会。
-- **拒绝的消息带上下文**：段抑制的拒绝写明是哪一段、哪一组能力、这一回合的放行面；放行面拒绝列出这一刻能调的 id（`policy.rs` 的 `verdict_of` / `granted_note`）。
-- **抑制写在段上，不写工具名**：`deny` 写能力组，能力组到 id 的映射只有一份（`policy::ids_of`），所以加一个写工具不需要动任何抑制声明。
-- **要点头的动作也写在段上，按工具 id 写**：`Loop.ask` 列的是这一段里要用户点头才执行的动作 id。引擎把它翻成一张 `kind = policy` 的卡（`policy::ask_card`，选项固定 `allow` / `deny`），走会话的裁决通道；**只有答了 `allow` 才执行**，`deny` / 没人答 / 被停止 / 构不出选项 / 这一趟没有可回答的前端，一律当没放行（回执写明这一次没有执行，`src/units/business/agentloop/engine/tools.rs` 的 `gate`）。当前两条段为空。
-- **引擎每次调用都过一遍授权**：`src/units/business/agentloop/engine/tools.rs` 的 `run_branch` 先按声明面判在场（`face_has`），再问 `Policy`，然后才进内置 / shell / 模块 / 核心自有工具四条执行路；授权拒绝不产生副作用、不当表态；要问的动作在这一步停下来等答复，答了才继续。
+- **工具面固定，授权只看放行面**：
+    - 面里的 id 才可能执行；不在声明面里的调用在派发前被如实拒绝（未知工具 / 这一席没有工具），不产生副作用、不当表态。
+    - 执行前 `Policy::decide` 只回答“在不在这一回合的放行面”：默认 `DefaultPolicy` 在放行面里就 `Allow`，否则 `Deny` 并列出能调的 id（`src/units/business/agentloop/domain/policy.rs`）。
+    - 默认策略没有按会话类型的额外授权规则。
+    - 代码里没有“哪个角色能调哪个工具”的固定名单；要换一组工具，改该会话类型的 `Profile.tools`（创建时快照）或模块。
+- **授权请求的形状**：`ToolRequest` 只有 `tool` 与 `allowed`；`Policy::decide` 返回 `Allow` 或 `Deny`（理由进回执）。
+- **拒绝的消息带上下文**：放行面拒绝列出这一刻能调的 id（`policy.rs` 的 `verdict_of` / `granted_note`）。
+- **引擎每次调用都过一遍授权**：`src/units/business/agentloop/engine/tools.rs` 的 `run_branch` 先按声明面判在场（`face_has`），再问 `Policy`，然后才进内置 / shell / 模块 / 核心自有工具四条执行路；授权拒绝不产生副作用、不当表态。
 - **原生模式与信封模式走同一个校验点**；两者**互斥但等价**——等价性一破，回放就与实时不一致。
 - 越权调用 → **如实拒绝 + 落工具行**（用户要能看到“它越权了”）。
-- **悬空引用**（参与者位或段声明引用总表里不存在的工具 id）→ **装配期 `loop_check::problems()` 硬失败**（`src/tests/detail/` 锁死）。`SystemTools::problems()` 另管总表自身：id 非空且无空白。
-- `--audit=structure` 只比文件与文档结构，不解析这些声明；改段 / 工具表要跑全量入口（或至少 `src/tests/detail/` 的用例）。
+- **系统工具总表自洽**：`SystemTools::problems()` 检查 id 非空且无空白。`src/tests/detail/prompt.rs` 锁住机制册的 `kinds` 都来自已声明的会话类型。
+- `--audit=structure` 只比文件与文档结构，不解析这些声明；改工具表要跑全量入口（或至少 `src/tests/detail/` 的用例）。
 - 可解释性的约束见「九、工具面解释」。
 
 ## 四、命令契约与分发（一份目录，多条适配器）
@@ -125,7 +118,7 @@ loops:
 - profile：只有 offline / online 两档；`online` 要求所选执行环境声明 `net_public`，否则创建 / 切档 / 编辑被拒。带围栏的执行环境要求围栏真强制（`allow_degraded=false`），装不上就拒绝；只有创建时显式选 `none` 并确认风险的会话不做 OS 围栏。
 - 平台：Linux / macOS 用 sh；Windows 用 PowerShell（pwsh 7 优先、5.1 回退）；VM Linux guest 用 /bin/sh。围栏基线：本机 Linux / macOS 的只读基线只对 `/dev/null` 例外给写权。
 - 状态：最近一次 shell 在会话状态栏出 chip；数据来自 `SessionView.shell`，不替代转录里的工具行。重建 / 回放的会话按转录派生（`historical`）。
-- **工具是否可用只看该会话的固定工具面**：`single` 与 `proxy` 的 `Profile.tools` 都列了 `shell`；节点子会话继承 `single` 的固定工具组。角色不另发一份名单。
+- **工具是否可用只看该会话的固定工具面**：`single` 与 `proxy` 的 `Profile.tools` 都列了 `shell`；节点子会话继承 `single` 的固定工具组。工具面没有另按角色发放的名单。
 - 路径：shell 不接受模型给的 path 参数，不适用「七、路径模型」的寻址表；边界是围栏。隐私：shell 不注入模块的隐秘字段；模块私有区不在它的 rw 里。
 
 ## 六、节点子会话与 submit_report
@@ -162,28 +155,28 @@ loops:
 - **二进制内容由模块工具或用户投喂产出**，内置 `write` 不是二进制通道；产出后先用 `work_add` 暂存、再用 `work_commit` 记进会话 work 并 `work_push` 发布。
 - **用户也能引用**：输入框里用 `@` 挑文件：`@work:相对路径` / `@sandbox:<agent>/相对路径`（给人用）；核心按本环境的写法渲染成绝对路径之后才进转录与上下文；引用别人的私有沙箱时如实说明无权读取，且不泄漏对方的真实路径。
 
-## 八、提示词按角色与模块分配
+## 八、提示词按会话类型与模块分配
 
 ```text
 prompts/
-  shared/  agent.yaml（agent 身份）、mechanisms.yaml（按角色 id 的机制说明）、tools.yaml（工具约定）、texts.yaml（文案兜底）
+  shared/  agent.yaml（agent 身份）、mechanisms.yaml（按会话类型 id 的机制说明）、tools.yaml（工具约定）、texts.yaml（文案兜底）
   roles/   proxy.yaml（代理会话的身份提示词）
 ```
 
 - 每份文件里具体有哪些键、每个键干什么：[prompts.md](../prompt/prompts.md)。
-- **角色只有 `solo` 与 `proxy` 两个**，由 `systools/loops.yaml` 的 `roles` 登记、由静止段的 cast 解析：`solo` 走 `prompts/shared/agent.yaml` 的 agent 身份段，`proxy` 走 `prompts/roles/proxy.yaml`；机制说明按 `mechanisms.yaml` 的 `seats` 匹配参与者 id，只为讲形态与边界，不写工具名。
-- **身份必须可派生**：每回合由会话 meta 的 `loop_id` / `role` 现取（`TurnRun`，`src/units/business/agentloop/domain/session/prompt.rs`）；重启后重建出同样的身份与上下文（回放与实时产出同样的消息），所以身份不能是运行时内存里的临时状态。
-- **参与者位 = 一个角色在这一段里的身份位**（`loops.yaml` 的 `cast`，类型是 `src/units/business/session_model/domain/mechanism.rs` 的 `Cast`）；信封模式下这一回合能用的信封清单要渲染进该回合的上下文（原生通道则由声明槽给出）。工具面不随参与者位声明；它来自会话事实（见二）。
-- **节点子会话没有专属角色**：它与它的单机父会话坐在同一个静止段与角色上；差别只是 `ServiceSpec.injected_tools` 多出 `submit_report`，工具面因此多一个工具。
-- **`solo` 没有回报工具**：普通单机会话没有 `submit_report` 的消费者；那是 `multi_node` 为节点子会话注入、并由节点收尾读取的工具（见六）。
+- **两种会话类型**：`single` 走 `prompts/shared/agent.yaml` 的 agent 身份段，`proxy` 走 `prompts/roles/proxy.yaml`（`ServiceSpec.auto` / `is_proxy_spec` 决定代理身份，不靠另一个角色字段）。
+- **机制说明按 kind 匹配**：`prompts/shared/mechanisms.yaml` 的 `kinds` 对上 `ServiceSpec.kind`（`CoreTexts::mechanisms_for`）才注入；只为讲形态与边界，不写工具名。
+- **身份必须可派生**：每回合从会话 meta 与 `SessionParams` 现渲染；`seat_system` 决定是否用代理身份段。`TurnRun`（`src/units/business/agentloop/domain/session/prompt.rs`）只有 `identity`。
+- **节点子会话同样是 `single`**：没有专属类型或角色；差别只是 `ServiceSpec.injected_tools` 多出 `submit_report`，工具面因此多一个工具。
+- **普通单机会话没有回报工具**：没有 `submit_report` 的消费者；那是 `multi_node` 为节点子会话注入、并由节点收尾读取的工具（见六）。
 
 ## 九、工具面解释与诊断
 
-- **工具面能被问出来**：`explain_tools`（`session_id` 必填，`agent` / `loop` / `role` 可选）按会话 meta 的会话事实重算一份报告（`src/units/business/agentloop/domain/explain.rs`）：`kind` / `loop_id` / `role` / `agent` / `workspace` / `mode_tools` / `policy_tools` / `injected_tools` / `deny` / `ask` / `face` / `declared` / 每个 id 的授权判定（`allow` / `ask` / `deny`）与理由 / 面里但没有形状的孤儿 id / 文本点名了面外工具的 `leaks` / `notes`。
+- **工具面能被问出来**：`explain_tools`（`session_id` 必填，`agent` 可选）按会话 meta 的会话事实重算一份报告（`src/units/business/agentloop/domain/explain.rs`）：`kind` / `agent` / `workspace` / `mode_tools` / `policy_tools` / `injected_tools` / `face` / `declared` / 每个 id 的授权判定（`allow` / `deny`）与理由 / 面里但没有形状的孤儿 id / 文本点名了面外工具的 `leaks` / `notes`。
 - **解释与装配同源**：报告与装配共用 `face_ids` 投影与 `verdict_of` 判定，所以解释不会与真实放行不一致。
-- **拒绝也说得清上下文**：越权（`note_unauthorized`）与未知工具（`check_call`）的回执写明当时在哪个段 / 角色、这一回合的面里实际有哪些 id（`src/units/business/agentloop/engine/tools.rs`）。
-- `leaks` 用这一席的静态提示词文本（按角色的身份段、机制段与装上的模块 `brief` / `system`）对照面，按词边界找“点了名、面里却没有”的 id（`Prompt::audit_texts`）。
-- CLI 入口：`solomni session explain <会话> [--agent <名>] [--loop <段>] [--role <角色>]` 打印可读行文，`--json` 打原始报告；`explain_tools` 动作本身也同一份报告（`src/units/business/session_ops/cli_commands.yaml`）。
+- **拒绝也说得清上下文**：越权（`note_unauthorized`）与未知工具（`check_call`）的回执写明当时的会话类型、这一回合的面里实际有哪些 id（`src/units/business/agentloop/engine/tools.rs`）。
+- `leaks` 用这一会话类型的静态提示词文本（身份段、按 kind 取的机制段与装上的模块 `brief` / `system`）对照面，按词边界找“点了名、面里却没有”的 id（`Prompt::audit_texts`）。
+- CLI 入口：`solomni session explain-tools <会话> [--agent <名>]` 打印可读行文，`--json` 打原始报告；`explain_tools` 动作本身也同一份报告（`src/units/business/session_ops/cli_commands.yaml`）。
 
 ## 十、边界
 
@@ -191,7 +184,7 @@ prompts/
 
 | 场景 | 约定 |
 | --- | --- |
-| 工具调用 | 先按声明面判在场（`face_has`），再按段判授权（当前两段为空），然后才进内置 / shell / 模块 / 核心自有工具四条执行路；越权调用如实拒绝并落工具行 |
+| 工具调用 | 先按声明面判在场（`face_has`），再问 `DefaultPolicy`（只看放行面），然后才进内置 / shell / 模块 / 核心自有工具四条执行路；越权调用如实拒绝并落工具行 |
 | 建会话 = 建 + 写开头 + 开工 | `create_session` 的一份声明两处调用：**人经呈现层**给 `name` / `kind`（`systools/profiles.yaml` 里的一个 id）/ `agents`（`sandbox` 必选）先建出会话，后续用 `send_message` 发言推进；**核心代理**给 `kind`（只能是 `catalog_agents` 的 `scope=types` 里 `agent_visible` 的类型——当前只有 `single`）+ `agents`（`ref`，或 `name` + `modules` + `model` + `chara`）+ `task`，建好就开工。`sandbox` / `permission` / `workspace` / `root` / `worktree` / `context_freshness` 等参数人与模型共用同一份声明。`worktree` 是这条会话是否使用独立工作树（省略 = 独立工作树）；独立工作树要求带文件围栏的执行环境，共享工作树允许无沙箱与带围栏；子会话沿父会话继承。后续补充 / 返工 / 代答走 `send_session_message`（代答要显式给 `reply` = 那张卡上的选项 id） |
 | 历史态的启用 / 继续 / 恢复归档 | 历史态（只读历史与 `stopped`）只给这一状态下有用的那一个动作：`archived` 给「恢复归档」（翻回 `active`，不唤醒）、`stopped` 与其余给「启用会话」（`activate_session` 从盘上重建、确保 guest、解冻整棵子树，不跑模型）。停着不给「继续」——派发会被闸拒。启用后 `SessionView.continue` 说有断点时才显示上下文动作（“继续”），走 `control_session` 的 `continue`；它不替用户发言（末条已是用户发言就直接问模型）；代理不显示 |
 | 代理工具的生命周期 | `interrupt` = 取消整棵子树在跑的生成、作废等裁决的队，不动运行态；`stop` = 先整棵子树落成 `stopped`（拦住派发与唤醒）再中断；`continue` = 解冻（`stopped` → `active`）并接着走；`archive` = 整棵子树标成 `archived`、从列表收起，不是终态；`restore` = 翻回 `active`，不唤醒、不产生模型调用。都不改写历史 |
@@ -209,7 +202,7 @@ prompts/
 - 冲突按文件级三方比较判定，整次暂停并逐条点名，不做自动合并；`work_push` / `work_pull` 逐提交重放时冲突：上游与会话头都不动，工作副本写冲突标记，`crates/work/src/local.rs` 保留剩余提交与冲突树；执行席把最终结果写进工作副本、只对冲突路径用 `work_add` 暂存，再继续。
 - 文本、图片、视频与其它二进制都按字节处理；提交详情与文件预览给 hash、大小与扩展名媒体类型提示，文本预览最多 16 KiB；单文件超过 64 MiB 走分块清单（块 8 MiB），超过 16 GiB 时提交 / 上传明确拒绝。
 - 用户投喂是同一条提交路径里的权威提交（作者 = user）。用户在 Web 会话状态栏看提交历史、提交详情与文本预览（`work_log` / `work_show`）；终端里用独立 `solomni work log` / `show` 查看当前 work。
-- **工具面**由会话事实固定（`Profile.tools` ∪ 工作台策略 `tools()` ∪ 模块工具 ∪ `injected_tools`）：声明面与放行面同源同值，不按就绪状态筛；`Loop.deny` / `Loop.ask` 仍在执行前按段判定（当前两段为空）；越权调用如实拒绝并落工具行；悬空引用由装配期 `loop_check::problems()` 挡下。
+- **工具面**由会话事实固定（`Profile.tools` ∪ 工作台策略 `tools()` ∪ 模块工具 ∪ `injected_tools`）：声明面与放行面同源同值，不按就绪状态筛；默认授权只看放行面；越权调用如实拒绝并落工具行。
 - **节点子会话**：`multi_node` 是普通工具；每个节点一个 `single` 子会话并注入 `submit_report`；父会话 `meta.multi_nodes` 存 JSON 快照，重启后按它重新派发 `Running` 节点并补发未完成的汇总通知。
 - 代理会话复用通用成员循环（没有“代理专用”分支）；工具动作经队列桥回核心线程执行。
 - 呈现面：Web 建工作向导含代理类型，会话状态栏显示上下文用量与共享区提交；上下文卡片的累计行读 meta 的 `usage_totals`；「过期内容换成占位符」与保底在创建向导与会话配置里设，约定文档名单同在两处（创建走 `create_session` 的 `context_docs`、改走 `set_context_docs`）；CLI 有 `resident` / `secret` 入口，版本资源经独立 `solomni work <动作>`。
@@ -237,7 +230,7 @@ prompts/
 - 内部协议旗语（守门子进程、探针、路由目录、围栏台账）不进命令面：它们在 `各单元的 cli_commands.yaml` 的 `internal` 段声明，由 `--help --all` 披露；`src/presentation/cli/argv.rs` 的透传 / 吞下名单与 `src/entry/args.rs`、`src/guard.rs` 的分派由 `src/tests/commands.rs` 的反向门禁与声明对账。
 
 ## 检查
-- 系统工具总表与静止段声明的一致性 → `src/tests/detail/`（`SystemTools::problems()` 管总表自身，`loop_check::problems()` 管参与者位与段声明的工具 id 都在总表里）。
+- 系统工具总表与机制册的自洽 → `src/tests/detail/`（`SystemTools::problems()` 管总表自身；机制册 `kinds` 必须在会话类型表中）。
 - 命令表与两处分派的一致性 → `src/tests/commands.rs`（另含表自检与手册行文）。
 - 工具面与越权 → `src/tests/tools/` 与 `src/tests/api/`；节点子会话 → `src/tests/tools/multi_node.rs`。
 

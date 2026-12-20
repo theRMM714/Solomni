@@ -34,8 +34,8 @@ impl Turn {
         if let Ok((existing, _)) = self.history.load(&child) {
             return Ok(existing.name);
         }
-        let mut child_spec = ServiceSpec::plain("", "", &pmeta.spec.role);
-        child_spec.loop_id = pmeta.spec.loop_id.clone();
+        let mut child_spec = ServiceSpec::plain("", "");
+        child_spec.kind = pmeta.spec.kind.clone();
         child_spec.tools = pmeta.spec.tools.clone();
         child_spec.injected_tools = pmeta.spec.injected_tools.clone();
         let meta = SessionMeta {

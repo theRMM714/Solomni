@@ -1,6 +1,6 @@
 //! 目的：会话的成员工具面——一个成员这一回合能调什么（内置工具 + 自己模块的外部工具）。
 //! 管：`MemberTools`（工具面 + 观察账本 + sandbox 根）、只含值的 `ToolFace`、按模块汇总的工具表（`tool_table` / `service_ops_for_modules`）与 shell 现场视图。
-//! 不管：工具总表与参与者位声明（在 tools 能力与 `session::domain::mechanism`）；工具执行（在 `units::business::tools`）。
+//! 不管：工具总表与会话类型声明（在 tools 与 session_model）；工具执行（在 `units::business::tools`）。
 //! 联动：由 `session.rs` 装配进会话；执行经 `crate::units::business::tools::api::ToolExec`。
 
 use crate::kernel::api::clock;
@@ -223,14 +223,8 @@ pub struct ToolFace {
     ///   而撤下服务时删项同样要让前缀重付一次——留着它至多是一次调不起来，由放行面与执行层如实拒。
     ///   要收窄这一席能调什么只能动 `allowed` 或授权层，不许动这里：声明一变，请求体最前面那段就整段重付。
     pub declared: Vec<String>,
-    /// 目的：这一回合在哪个流程段。
-    pub loop_id: String,
-    /// 目的：这一回合的参与者 id（流程段声明的参与者位）——工具调用的审计记录用它当调用者身份。
-    pub role: String,
-    /// 目的：会话模式固定的核心工具组（换席时按同一份会话事实重算面）。
-    pub mode_tools: Vec<String>,
-    /// 目的：创建者在创建时注入的会话协议工具（整场不变）。
-    pub injected_tools: Vec<String>,
+    /// 目的：会话类型 id（机制说明的键；工具调用的审计记录用它当调用者）。
+    pub kind: String,
     /// 目的：这个回合是否带模块工具表（开放配置下恒为 true，模块工具按开放模式命中）。
     pub with_modules: bool,
     /// 目的：工具说明块的素材（patch 语法 / 模块工具 / 模块工具参数）：装配期算一次，随回合注入。
@@ -257,15 +251,9 @@ pub(crate) struct MemberTools {
     pub driver: Option<Arc<dyn crate::units::business::workbench::api::BenchDriver>>,
     /// 目的：上下文判定面（始终有）：写入门禁、过期读取、约定文档。
     pub context: Arc<dyn crate::units::business::context::api::ContextHooks>,
-    /// 目的：组合根命令簿（换席重算开放配置时仍按同一份 toolbook 选 id）。
-    pub commands: Arc<solomni_cli::CommandBook>,
-    /// 目的：这一席的工作台策略（换席时重开共享区动作名单要用，与 `modules` 同一个理由）。
-    pub bench_policy: Option<Arc<dyn crate::units::business::workbench::api::BenchPolicy>>,
-    /// 目的：工作台策略参数（会话声明里那一段不透明 JSON）：换席重开计划时原样回传。
-    pub workspace_params: serde_json::Value,
     /// 目的：本次会话的观察账本（哪些文件完整读过 / 由核心写过）：改动前的证据（见 crate::units::business::tools::api::Observations）。
     pub observations: crate::units::business::tools::api::Observations,
-    /// 目的：这个会话最近一次 shell 的实时状态（状态栏卡片）；没有 shell 的参与者位为 None。
+    /// 目的：这个会话最近一次 shell 的实时状态（状态栏卡片）；没有 shell 的席为 None。
     pub shell_live: Option<Arc<ShellSlot>>,
     /// 目的：**回复 id 计数器**：一次模型回复一个号，跨重启单调（重建时按转录里的最大值续号）。
     ///   转录行靠它分组（哪几行属于同一次回复），会话靠它按回复原子回档。
@@ -277,8 +265,6 @@ pub(crate) struct MemberTools {
     ///   循环只问“这一回合的工具面里有没有它、谁认领它”（见 `kernel::ports::ToolHandler`）。
     ///   空 = 这一席没有这类工具（讨论席与普通执行席都是空）。
     pub handlers: Vec<Arc<dyn crate::units::pure::exec_model::api::ToolHandler>>,
-    /// 目的：这个成员的模块：换席时现拼工具面要用（模块工具按开放配置与模块表进入面）。
-    pub modules: Vec<crate::units::business::catalog::modules::api::Module>,
     /// 目的：提示词面（换席时现拼说明块的素材）：**不持它的端口**（R12）。
     pub prompt: Arc<dyn crate::units::business::prompt::api::Prompt>,
     /// 目的：授权端口：这一次调用准不准（装配时注入默认策略；与"在不在场上"分开）。
@@ -286,47 +272,9 @@ pub(crate) struct MemberTools {
 }
 
 impl MemberTools {
-    /// 目的：把这一回合的活工具面**换成另一段里的另一个角色**（换身份的唯一入口）：发放名单、模块工具表、
-    ///   说明块与共享区工具执行者都交给会话的装配机现拼，调用方不得自己改 `face.allowed`。
-    /// 约束：身份没变就原样返回；未知段或角色由装配机退化成空面（装配期已由 `loop_check::problems` 拦下）。
-    /// 目的：本会话的**声明面** id（工具声明槽、提示词里的工具清单与身份块的 `has_tool` 条件读它）。
-    /// 约束：跨席不变——凡是要进请求体前缀的东西都从这里取，不许从 `allowed` 取。
+    /// 目的：本会话的**声明面** id（工具声明槽与提示词里的工具清单读它）。
     pub(crate) fn declared(&self) -> &[String] {
         &self.face.declared
-    }
-
-    pub(crate) fn enter_identity(&mut self, loop_id: &str, role: &str) {
-        if self.face.loop_id == loop_id && self.face.role == role {
-            return;
-        }
-        let next = super::assemble::assemble(super::assemble::FaceInput {
-            role,
-            workspace_name: Some(self.face.bench.work_name.as_str()).filter(|n| !n.is_empty()),
-            mode_tools: &self.face.mode_tools,
-            injected_tools: &self.face.injected_tools,
-            modules: &self.modules,
-            commands: self.commands.as_ref(),
-            bench: &self.face.bench,
-            prompt: &*self.prompt,
-            residents: &*self.residents,
-            policy: self.bench_policy.clone(),
-            workspace_params: &self.workspace_params,
-        });
-        self.face.allowed = next.allowed;
-        // 换席换的是**放行面**：声明面只并进来、不删（取舍见 `ToolFace::declared` 的约束）。
-        // 同一份内容重算出来时这一段什么都不做，请求体的工具声明数组因此逐字节不变。
-        for id in next.declared {
-            if !self.face.declared.contains(&id) {
-                self.face.declared.push(id);
-            }
-        }
-        self.face.modules = next.modules;
-        self.face.with_modules = next.with_modules;
-        self.face.notes = next.notes;
-        self.face.loop_id = loop_id.to_string();
-        self.face.role = next.role;
-        self.handlers = next.handlers;
-        self.driver = next.driver;
     }
 
     /// 目的：取下一个回复 id（一次模型回复调用一次）。
@@ -385,7 +333,7 @@ impl MemberTools {
     /// 约束：文本由代码按面渲染，**不写进提示词册子**——册子的机制段受「不得点名工具」的门禁判
     ///   （`src/tests/detail/prompt.rs` 的 `shared_segments_never_name_a_tool`），这里点名的正是面里的 id。
     pub(crate) fn seat_note(&self) -> String {
-        let mechanism = self.prompt.mechanism(&self.face.role).trim().to_string();
+        let mechanism = self.prompt.mechanism(&self.face.kind).trim().to_string();
         let granted =
             if self.face.mode == crate::units::pure::registry_model::api::ToolMode::ShellOnly {
                 let mut ids: Vec<String> = self
@@ -406,10 +354,7 @@ impl MemberTools {
             } else {
                 format!("这一回合能调：{}。", self.face.allowed.join("、"))
             };
-        let mut out = format!(
-            "== 这一席（段 {}｜{}）==",
-            self.face.loop_id, self.face.role
-        );
+        let mut out = format!("== 这一席（{}）==", self.face.kind);
         if !mechanism.is_empty() {
             out.push('\n');
             out.push_str(&mechanism);

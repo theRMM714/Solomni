@@ -102,17 +102,17 @@ pub(crate) fn prompt_env_shared_mode_follows_the_fact() {
 #[test]
 pub(crate) fn prompt_book_loads_from_yaml() {
     let p = test_prompts();
-    // 机制册按**适用参与者**分发：每条非空、都写了适用参与者（参与者归 systools/loops.yaml 的 roles）。
+    // 机制册按**适用会话类型**分发：每条非空、都写了适用会话类型（kind 归 systools/profiles.yaml）。
     assert!(p.core.mechanisms.len() >= 2, "机制册至少要覆盖单机 / 代理");
     for m in &p.core.mechanisms {
-        assert!(!m.text.trim().is_empty(), "机制说明不能为空：{:?}", m.seats);
-        assert!(!m.seats.is_empty(), "每条机制都要写清适用参与者");
+        assert!(!m.text.trim().is_empty(), "机制说明不能为空：{:?}", m.kinds);
+        assert!(!m.kinds.is_empty(), "每条机制都要写清适用会话类型");
     }
-    assert!(p.core.mechanisms_for("solo").contains("单 agent 工作"));
+    assert!(p.core.mechanisms_for("single").contains("单 agent 工作"));
     assert!(p.core.mechanisms_for("proxy").contains("派完活就让出回合"));
     assert!(
         p.core.mechanisms_for("planner").trim().is_empty(),
-        "没配说明的参与者拿到空串"
+        "没配说明的会话类型拿到空串"
     );
 }
 
@@ -319,7 +319,7 @@ pub(crate) fn session_at_roots_go_by_the_session_guest() {
     use crate::units::business::agentloop::api::SessionParams;
     // 会话的 @ 根由参数派生：没有 guest（本机档）就恒等，有 guest 就与同一 guest 造的桥给同一种写法。
     let sb = test_sandbox("甲", &["data"]);
-    let host = SessionParams::from_workspace("甲", &sb, &[], "standard", "solo");
+    let host = SessionParams::from_workspace("甲", &sb, &[]);
     let host_roots = host.ref_roots();
     assert!(host_roots.path_codec.is_some(), "会话的 @ 根要带翻译器");
     assert_eq!(
@@ -332,8 +332,7 @@ pub(crate) fn session_at_roots_go_by_the_session_guest() {
         crate::units::business::vm::api::GuestOs::Macos,
         crate::units::business::vm::api::GuestOs::Windows,
     ] {
-        let p =
-            SessionParams::from_workspace("甲", &sb, &[], "standard", "solo").with_guest(Some(g));
+        let p = SessionParams::from_workspace("甲", &sb, &[]).with_guest(Some(g));
         let r = p.ref_roots();
         let codec = r.path_codec.as_ref().expect("带 guest 的会话要有翻译器");
         // 三种 guest 各自给的写法必须与各自方言的桥一致（提示词里的写法与转录里的写法同源）。

@@ -53,10 +53,8 @@ pub struct MemberSpec<'a> {
     pub unavailable: BTreeMap<String, Vec<String>>,
     /// 目的：工具形态（原生 / 信封）。
     pub mode: ToolMode,
-    /// 目的：这一回合坐的流程段 id（standard / discuss / execute / proxy）。
-    pub loop_id: &'a str,
-    /// 目的：这一回合的参与者 id（用户建的单 agent 会话 = solo，协作子会话 = executor）。
-    pub role: &'a str,
+    /// 目的：会话类型 id（mechanism 提示词的键）。
+    pub kind: &'a str,
     /// 目的：这一会话的执行环境声明（策略 id + 不透明参数）：装配时据此开一个执行面。
     pub decl: &'a crate::units::business::sandbox::api::SandboxDecl,
     /// 目的：这一席的执行租约（虚拟机档 = 共享 guest 的租约；本机档为空串）。
@@ -136,7 +134,7 @@ pub struct RebuildSpec<'a> {
 
 /// 目的：装配一条代理会话所需的全部事实（参数、席事实、通道、预算、模型与过期清理开关）。
 pub struct ProxySpec<'a> {
-    /// 目的：会话参数（身份是参与者提示词 `proxy`）。
+    /// 目的：会话参数（身份是代理提示词 `proxy`）。
     pub params: SessionParams,
     /// 目的：这一席的工具面事实。
     pub member: MemberSpec<'a>,
@@ -181,7 +179,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
     // 工作台策略按**工作区**取：没有这个策略时这一席没有共享区动作（组合根装配期已校验）。
     let bench_policy = ports.bench_policies.get(spec.policy);
     let mut seat = assemble_face(FaceInput {
-        role: spec.role,
+        kind: spec.kind,
         workspace_name: Some(sb.work_name.as_str()).filter(|n| !n.is_empty()),
         mode_tools: spec.mode_tools,
         injected_tools: spec.injected_tools,
@@ -226,10 +224,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
             // 这一席的工具面**由装配机按开放配置合成**（越权校验的唯一判据）：给什么写什么，代码里不留第二份名单。
             allowed: seat.allowed,
             declared: seat.declared,
-            loop_id: spec.loop_id.to_string(),
-            role: seat.role,
-            mode_tools: spec.mode_tools.to_vec(),
-            injected_tools: spec.injected_tools.to_vec(),
+            kind: seat.kind,
             // 模块工具按开放配置与已装模块进入面；说明块素材在同一个装配机里算好（服务操作已并进模块表）。
             with_modules: seat.with_modules,
             notes: seat.notes,
@@ -242,25 +237,15 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
         residents: Arc::clone(&ports.residents),
         driver: seat.driver,
         context,
-        commands: command_book,
-        bench_policy: bench_policy.clone(),
-        workspace_params: spec.workspace.params.clone(),
         observations: Observations::default(),
         shell_live: Some(Arc::clone(&spec.shell)),
         // 从零开始；按落盘转录重建时由调用方按转录里的最大值续号（见 rebuild_single）。
         reply_seq: 0,
         line: Default::default(),
         handlers: seat.handlers,
-        // 换席要现拼一席：模块、角色与说明块素材都留在活对象上（不靠会话外再传一遍）。
-        modules: spec.modules.to_vec(),
         prompt: Arc::clone(&ports.prompt),
-        // 授权：装配期按当前段的声明拍平（抑制哪些能力组、哪些要点头）；换策略只换这一处注入。
-        policy: Arc::new(
-            crate::units::business::agentloop::domain::policy::LoopPolicy::of(
-                ports.decls.loops(),
-                spec.loop_id,
-            ),
-        ),
+        // 授权：默认策略没有额外规则，只认这一席的放行面。
+        policy: crate::units::business::agentloop::domain::policy::default_policy(),
     }
 }
 
@@ -288,16 +273,10 @@ pub fn single_session(
         ),
     );
     // **会话参数**：身份块每回合由它现渲染（不存进消息列表）。
-    let params = SessionParams::from_workspace(
-        &a.name,
-        spec.member.bench,
-        spec.member.modules,
-        spec.member.loop_id,
-        spec.member.role,
-    )
-    .with_chara(a.chara.clone())
-    .with_guest(spec.guest);
-    // 单 agent 工作：用户自己开的那场对话（不是任务链的节点）——身份是 solo。
+    let params = SessionParams::from_workspace(&a.name, spec.member.bench, spec.member.modules)
+        .with_chara(a.chara.clone())
+        .with_guest(spec.guest);
+    // 单 agent 工作：用户自己开的那场对话——身份是 single。
     let tools = member_tools(ports, &spec.member);
     let mut s = AgentSession::new(
         &a.name,

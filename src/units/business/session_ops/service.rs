@@ -100,7 +100,7 @@ pub struct SessionOpsService {
     modules: Arc<dyn Modules + Send + Sync>,
     /// 工具执行面（**不持它的端口**，R12）：跑外部/内置工具、释放围栏授权都走它。
     tools: Arc<dyn ToolExec + Send + Sync>,
-    /// 工具总表与机制参与者位的入站面（授权两张表）：表本体在工具单元里，与册子互不依赖。
+    /// 工具总表的入站面：表本体在工具单元里，与册子互不依赖。
     systools: Arc<dyn Tools>,
     log: Arc<dyn Log + Send + Sync>,
     /// 目的：会话形状声明（组合根注入）：建工作按会话类型表解析规格与段。

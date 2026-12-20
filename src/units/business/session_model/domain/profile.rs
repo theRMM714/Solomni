@@ -1,12 +1,10 @@
-//! 目的：会话类型表——一个会话类型坐一段静止段；装配期的规则校验在这里。
-//! 管：`Profiles` / `Profile` / `ServiceSpec` 的形状与校验（段在册、agent 能建哪些）；
+//! 目的：会话类型表——每种会话类型的声明与解析后的 `ServiceSpec`。
+//! 管：`Profiles` / `Profile` / `ServiceSpec` 的形状与校验（类型 id 与 agent 可见性）；
 //!   会话创建时把选中的类型**解析成** `ServiceSpec` 落进 meta，装配只看那份声明。
-//! 不管：yaml 解析（在 `detail/yaml_decls.rs`）；段与角色的声明（在 `domain/mechanism.rs`）；跨表聚合（在 `domain/decls.rs`）；会话装配（在 `turn` 的重建里）。
+//! 不管：yaml 解析（在 `detail/yaml_decls.rs`）；声明聚合（在 `domain/decls.rs`）；会话装配（在 `turn` 的重建里）。
 //! 联动：组合根装载并在装配期调用 `validate`；创建期按类型表校验名单。
 
 use serde::{Deserialize, Serialize};
-
-use crate::units::business::session_model::domain::mechanism::Loops;
 
 /// 目的：产品自带的单机类型 id（一个 agent、没有流程）。
 /// 约束：只有产品自带的会话类型表与测试知道它——代码按声明分支，不按 id 分支。
@@ -16,11 +14,7 @@ pub const SINGLE: &str = "single";
 /// 约束：只有产品自带的会话类型表与测试知道它——代码按声明分支，不按 id 分支。
 #[cfg(test)]
 pub const PROXY: &str = "proxy";
-/// 目的：核心代理会话坐的段（代理式会话没有流程，坐它唯一的角色 proxy）。
-/// 约束：产品自带类型表里的代理项声明它；代码按声明里的 `auto` 判定，不认这个名字。
-#[cfg(test)]
-pub const PROXY_LOOP: &str = "proxy";
-/// 目的：一条会话落盘的**解析后声明**：哪一类会话、这一回合坐在哪一段的哪个角色。
+/// 目的：一条会话落盘的**解析后声明**：哪一类会话、整块是否交给核心代理。
 /// 约束：装配只看这份声明（不按类型名分岔）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServiceSpec {
@@ -29,12 +23,6 @@ pub struct ServiceSpec {
     /// 目的：会话类型的显示名（界面渲染用，如 单机 / 代理）。
     #[serde(default)]
     pub name: String,
-    /// 目的：这一回合所在段的 id（会话按类型声明的静止段）。
-    #[serde(default)]
-    pub loop_id: String,
-    /// 目的：这一回合坐的**角色** id（由段的参与者位解析出来，如 solo / proxy）。
-    #[serde(default)]
-    pub role: String,
     /// 目的：整块交给核心代理（没有名单、没有本次需求，核心在该会话里工作并自己决定做什么）。
     /// 约束：由会话类型声明，不按类型 id 或机制名判定。
     #[serde(default)]
@@ -50,14 +38,12 @@ pub struct ServiceSpec {
 }
 
 impl ServiceSpec {
-    /// 目的：造一条没有流程的声明（单 agent 会话；子会话也用它）。
+    /// 目的：造一条普通会话声明（单 agent 会话；子会话也用它）。
     #[cfg(test)]
-    pub fn plain(kind: &str, name: &str, role_id: &str) -> ServiceSpec {
+    pub fn plain(kind: &str, name: &str) -> ServiceSpec {
         ServiceSpec {
             kind: kind.to_string(),
             name: name.to_string(),
-            loop_id: String::new(),
-            role: role_id.to_string(),
             auto: false,
             tools: Vec::new(),
             injected_tools: Vec::new(),
@@ -70,7 +56,7 @@ impl ServiceSpec {
     }
 }
 
-/// 目的：一个会话类型：它坐的静止段、显示名、能不能由 agent 建与固定工具组。
+/// 目的：一个会话类型：显示名、能不能由 agent 建与固定工具组。
 #[derive(Debug, Clone, Deserialize)]
 pub struct Profile {
     /// 目的：会话类型 id（命令与落盘用，如 single / proxy）。
@@ -81,9 +67,6 @@ pub struct Profile {
     /// 目的：给界面的一句说明（选类型时显示这句差别；空 = 不额外解释）。
     #[serde(default)]
     pub hint: String,
-    /// 目的：静止段 id（yaml 键 `loop`）。
-    #[serde(default, rename = "loop")]
-    pub loop_id: String,
     /// 目的：整块交给核心代理的类型（没有名单、没有需求；核心在该会话里自己决定做什么）。
     #[serde(default)]
     pub auto: bool,
@@ -106,19 +89,13 @@ pub struct Profiles {
 
 impl Profiles {
     /// 目的：把一个类型解析成落盘声明；没有这个类型返回 `None`。
-    pub fn spec_of(&self, kind: &str, loops: &Loops) -> Option<ServiceSpec> {
+    pub fn spec_of(&self, kind: &str) -> Option<ServiceSpec> {
         self.profiles
             .iter()
             .find(|p| p.id == kind)
             .map(|p| ServiceSpec {
                 kind: p.id.clone(),
                 name: self.label_of(&p.id),
-                role: loops
-                    .of(&p.loop_id)
-                    .and_then(|l| l.cast.first())
-                    .map(|c| c.role.clone())
-                    .unwrap_or_default(),
-                loop_id: p.loop_id.clone(),
                 auto: p.auto,
                 tools: p.tools.clone(),
                 injected_tools: Vec::new(),
@@ -146,10 +123,10 @@ impl Profiles {
         self.profiles.iter().any(|p| p.id == kind)
     }
 
-    /// 目的：装配期校验：类型 id 唯一且无空白、每类都声明了在册的段。
+    /// 目的：装配期校验：类型 id 唯一且无空白。
     /// 返回：`Ok(())` 表示这张表可以拿去装配。
     /// 错误：文案点名 `systools/profiles.yaml` 与出问题的那一项。
-    pub fn validate(&self, loops: &Loops) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), String> {
         if self.profiles.is_empty() {
             return Err("会话类型表是空的（systools/profiles.yaml）".to_string());
         }
@@ -168,18 +145,6 @@ impl Profiles {
                 ));
             }
             seen.push(&p.id);
-            if p.loop_id.trim().is_empty() {
-                return Err(format!(
-                    "会话类型 {} 没有声明静止段（systools/profiles.yaml）",
-                    p.id
-                ));
-            }
-            if loops.of(&p.loop_id).is_none() {
-                return Err(format!(
-                    "会话类型 {} 的静止段没声明：{}（systools/profiles.yaml）",
-                    p.id, p.loop_id
-                ));
-            }
         }
         Ok(())
     }
@@ -188,43 +153,14 @@ impl Profiles {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::units::business::session_model::domain::mechanism::{Cast, Loop};
 
-    fn cast(role_id: &str) -> Cast {
-        Cast {
-            role: role_id.to_string(),
-            tools: Vec::new(),
-        }
-    }
-
-    fn loops() -> Loops {
-        Loops {
-            roles: vec!["proxy".to_string(), "solo".to_string()],
-            loops: vec![
-                Loop {
-                    id: "standard".to_string(),
-                    cast: vec![cast("solo")],
-                    deny: Vec::new(),
-                    ask: Vec::new(),
-                },
-                Loop {
-                    id: "proxy".to_string(),
-                    cast: vec![cast("proxy")],
-                    deny: Vec::new(),
-                    ask: Vec::new(),
-                },
-            ],
-        }
-    }
-
-    fn base() -> (Loops, Profiles) {
-        let profiles = Profiles {
+    fn base() -> Profiles {
+        Profiles {
             profiles: vec![
                 Profile {
                     id: SINGLE.to_string(),
                     name: "单机".to_string(),
                     hint: "一个 agent 直接干活。".to_string(),
-                    loop_id: "standard".to_string(),
                     auto: false,
                     agent_visible: true,
                     tools: Vec::new(),
@@ -233,71 +169,45 @@ mod tests {
                     id: PROXY.to_string(),
                     name: "代理".to_string(),
                     hint: "决定权交给核心。".to_string(),
-                    loop_id: PROXY_LOOP.to_string(),
                     auto: true,
                     agent_visible: false,
                     tools: Vec::new(),
                 },
             ],
-        };
-        (loops(), profiles)
+        }
     }
 
     #[test]
     fn the_shape_it_documents_validates() {
-        let (loops, p) = base();
-        assert_eq!(p.validate(&loops), Ok(()), "基准表必须合法");
+        let p = base();
+        assert_eq!(p.validate(), Ok(()), "基准表必须合法");
         let ids: Vec<String> = p.profiles.iter().map(|x| x.id.clone()).collect();
         assert_eq!(ids, vec![SINGLE, PROXY]);
-        let single = p.spec_of(SINGLE, &loops).expect("单机");
-        assert_eq!(single.loop_id, "standard");
-        assert_eq!(single.role, "solo");
-        let proxy = p.spec_of(PROXY, &loops).expect("代理");
-        assert_eq!(proxy.loop_id, "proxy");
-        assert_eq!(proxy.role, "proxy");
-        assert!(
-            p.spec_of("临时", &loops).is_none(),
-            "没声明的类型解析不出声明"
-        );
+        let single = p.spec_of(SINGLE).expect("单机");
+        assert!(!single.auto, "单机不交给核心");
+        let proxy = p.spec_of(PROXY).expect("代理");
+        assert!(proxy.auto, "代理整块交给核心");
+        assert!(p.spec_of("临时").is_none(), "没声明的类型解析不出声明");
     }
 
     #[test]
     fn a_type_id_must_be_unique_and_not_empty() {
-        let (loops, mut p) = base();
+        let mut p = base();
         p.profiles[0].id = "  ".to_string();
-        assert!(
-            p.validate(&loops)
-                .unwrap_err()
-                .contains("会话类型的 id 是空的")
-        );
+        assert!(p.validate().unwrap_err().contains("会话类型的 id 是空的"));
 
-        let (loops, mut p) = base();
+        let mut p = base();
         p.profiles[0].id = "单 机".to_string();
-        assert!(p.validate(&loops).unwrap_err().contains("不能含空白"));
+        assert!(p.validate().unwrap_err().contains("不能含空白"));
 
-        let (loops, mut p) = base();
+        let mut p = base();
         p.profiles[1].id = SINGLE.to_string();
-        assert!(p.validate(&loops).unwrap_err().contains("会话类型重复"));
-    }
-
-    #[test]
-    fn a_type_needs_a_declared_standing_loop() {
-        let (loops, mut p) = base();
-        p.profiles[0].loop_id.clear();
-        assert!(p.validate(&loops).unwrap_err().contains("没有声明静止段"));
-
-        let (loops, mut p) = base();
-        p.profiles[0].loop_id = "ghost".to_string();
-        assert!(
-            p.validate(&loops)
-                .unwrap_err()
-                .contains("静止段没声明：ghost")
-        );
+        assert!(p.validate().unwrap_err().contains("会话类型重复"));
     }
 
     #[test]
     fn only_the_types_marked_visible_are_open_to_agents() {
-        let (_, p) = base();
+        let p = base();
         let ids: Vec<&str> = p
             .profiles
             .iter()
@@ -313,7 +223,7 @@ mod tests {
         let err = Profiles {
             profiles: Vec::new(),
         }
-        .validate(&loops())
+        .validate()
         .unwrap_err();
         assert!(err.contains("会话类型表是空的"), "{}", err);
     }

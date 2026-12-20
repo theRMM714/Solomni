@@ -1,7 +1,7 @@
 //! 目的：两种工作树会话的工作台执行者与回合钩子——独立工作树经工作副本与 work_* 动作发布，共享工作树直接改共享区并自动提交 main。
 //! 管：`VersionedPolicy`（id / 能力位 / 版本工具执行者）与 `SharedPolicy`（共享区可写、写后自动提交 main）及各自开的驱动。
 //! 不管：动作本身（`service/work_tools`）；门禁与回合钩子（`service/driver`）；树怎么摆（`workspace`）。
-//! 联动：`turn` 按 `shared_writable`（false）造参与者位的工作面；`agentloop` 装配期按 `tools()` 取得这一策略带进工具面的固定工具组，并拿到执行者与回合钩子。
+//! 联动：`turn` 按 `shared_writable`（false）造这一席的工作面；`agentloop` 装配期按 `tools()` 取得这一策略带进工具面的固定工具组，并拿到执行者与回合钩子。
 
 use crate::units::business::versions::api::Versions;
 use crate::units::business::versions::service::driver::shared_driver;

@@ -18,7 +18,7 @@ fn meta(name: &str) -> SessionMeta {
         context_freshness: false,
         freshness_keep_percent: 80,
         name: name.to_string(),
-        spec: ServiceSpec::plain(SINGLE, "单机", "solo"),
+        spec: ServiceSpec::plain(SINGLE, "单机"),
         delegate: false,
         modules: vec!["a".to_string()],
         task: None,
@@ -666,7 +666,7 @@ fn fs_history_roundtrips_lists_deletes_and_rejects_broken_meta() {
     assert!(listed[0].done, "ended 之后 done = true");
 
     let mut renamed = meta("w1");
-    renamed.spec = ServiceSpec::plain(SINGLE, "单机", "solo");
+    renamed.spec = ServiceSpec::plain(SINGLE, "单机");
     h.save_meta(&renamed).expect("写回元信息");
     assert_eq!(
         h.load("w1").expect("读回").0.spec.kind,
@@ -695,7 +695,7 @@ fn fs_history_nests_children_inside_their_parent_dir() {
     let root = scratch("fs-history-children");
     let h = FsHistory::new(root.clone());
     let mut parent = meta("p");
-    parent.spec = ServiceSpec::plain(SINGLE, "单机", "solo");
+    parent.spec = ServiceSpec::plain(SINGLE, "单机");
     h.create(&parent).expect("建父会话");
     let mut child = meta("p--甲");
     child.parent = Some("p".to_string());

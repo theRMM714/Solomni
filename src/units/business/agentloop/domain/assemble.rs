@@ -74,8 +74,8 @@ pub fn serviced_tools(
 
 /// 目的：装配一席工具面要的**全部输入**：回合身份 + 开放配置 + 会话侧的模块/沙箱 + 端口面。
 pub struct FaceInput<'a> {
-    /// 目的：这一回合的参与者 id。
-    pub role: &'a str,
+    /// 目的：会话类型 id（机制提示词的键）。
+    pub kind: &'a str,
     /// 目的：工作区 id；没有工作区为空。
     pub workspace_name: Option<&'a str>,
     /// 目的：会话模式固定的核心工具组（创建时从 Profile.tools 快照）。
@@ -88,7 +88,7 @@ pub struct FaceInput<'a> {
     pub bench: &'a Bench,
     pub prompt: &'a dyn Prompt,
     pub residents: &'a dyn ResidentOps,
-    /// 目的：这个参与者位的工作台策略（按它开执行者与回合钩子）；没有工作区的参与者位给 None。
+    /// 目的：这一席的工作台策略（按它开执行者与回合钩子）；没有工作区给 None。
     pub policy: Option<Arc<dyn crate::units::business::workbench::api::BenchPolicy>>,
     /// 目的：工作台策略参数（会话声明里那一段不透明 JSON；策略自己解释）。
     pub workspace_params: &'a serde_json::Value,
@@ -97,7 +97,7 @@ pub struct FaceInput<'a> {
 /// 目的：一席工具面装配出的**纯值**：发放名单、模块工具表、说明块与共享区工具的执行者。
 /// 约束：`modules` 与 `with_modules` 必须同一次装配产出——模块表发了、说明块却说没有，模型会瞎试。
 pub struct SeatFace {
-    pub role: String,
+    pub kind: String,
     /// 目的：这一席**真能调**的 id（开放配置命中的目录与模块工具）：执行校验与回执读它。
     pub allowed: Vec<String>,
     /// 目的：**声明面**——这一会话恒定的一份 id（进请求体的工具声明槽与提示词清单）。
@@ -172,7 +172,7 @@ pub fn assemble(input: FaceInput<'_>) -> SeatFace {
         notes.module_tools = format!("{}\n{}", notes.module_tools, module_tool_lines.join("\n"));
     }
     SeatFace {
-        role: input.role.to_string(),
+        kind: input.kind.to_string(),
         allowed,
         declared,
         modules: table,

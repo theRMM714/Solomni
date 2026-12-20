@@ -100,7 +100,7 @@ pub(crate) fn run_branch(
             String::new(),
             crate::units::pure::tool_names::api::refuse(name),
         )
-    } else if let Some(outcome) = authorized(ctx, &face_id(ctx, module, name), *ask) {
+    } else if let Some(outcome) = authorized(ctx, &face_id(ctx, module, name)) {
         // 在场、但这一席不给用（或问了没点头）：回执说清原因；拒绝路径不产生任何副作用。
         (String::new(), outcome)
     } else if crate::units::pure::tool_names::api::is_builtin(name) {
@@ -170,67 +170,19 @@ pub(crate) fn run_branch(
     (label, outcome, branch, facts, shell)
 }
 
-/// 目的：授权判定——这一次调用准不准、要不要先问一次；没拿到点头就如实拒绝（fail-closed）。
-/// 参数：`ctx` = 这一回合的工具面与身份；`name` = 要调的工具 id（已在面内）；`ask` = 会话的提问端口（没有就是没有前端）。
+/// 目的：授权判定——这一次调用准不准；不准就如实拒绝（fail-closed）。
+/// 参数：`ctx` = 这一回合的工具面与身份；`name` = 要调的工具 id（已在面内）。
 /// 返回：`None` = 放行；`Some(回执)` = 不执行，回执说明原因。
 /// 约束：顺序固定为「在场（face_has，调用方已判）→ 授权（这里）→ 分发」；授权不写观察账本、不提交共享区。
-fn authorized(
-    ctx: &MemberTools,
-    name: &str,
-    ask: Option<&dyn crate::kernel::ports::AskUser>,
-) -> Option<ToolOutcome> {
-    use crate::units::business::agentloop::domain::policy::ToolRequest;
+fn authorized(ctx: &MemberTools, name: &str) -> Option<ToolOutcome> {
+    use crate::units::business::agentloop::domain::policy::{ToolRequest, Verdict};
     let req = ToolRequest {
         tool: name,
         allowed: &ctx.face.allowed,
-        loop_id: &ctx.face.loop_id,
-        role: &ctx.face.role,
     };
-    gate(ctx.policy.decide(&req), &req, &ctx.face.bench.agent, ask)
-}
-
-/// 目的：把策略的结论落成结果：准 → 放行；不准 → 拒绝；要问 → 问一次，只有「允许这一次」才放行。
-/// 参数：`agent` = 撞上这一问的 agent 实例名（卡片信封第二段）。
-/// 约束：唯独 `Chosen(OPT_ALLOW)` 放行；拒绝、没人答、停止、构不出选项、没有前端一律不执行。
-fn gate(
-    verdict: crate::units::business::agentloop::domain::policy::Verdict,
-    req: &crate::units::business::agentloop::domain::policy::ToolRequest<'_>,
-    agent: &str,
-    ask: Option<&dyn crate::kernel::ports::AskUser>,
-) -> Option<ToolOutcome> {
-    use crate::kernel::api::types::AskOutcome;
-    use crate::units::business::agentloop::domain::policy::{OPT_ALLOW, Verdict, ask_card};
-    match verdict {
+    match ctx.policy.decide(&req) {
         Verdict::Allow => None,
         Verdict::Deny(why) => Some(refuse(why)),
-        Verdict::Ask { why } => {
-            let card = ask_card(agent, req, &why);
-            let Some(port) = ask else {
-                return Some(refuse(format!(
-                    "这一问没人能答（这一趟没有可回答的前端）：{}；{} 没有执行。",
-                    card.title, req.tool
-                )));
-            };
-            match port.ask(&card) {
-                AskOutcome::Chosen(id) if id == OPT_ALLOW => None,
-                AskOutcome::Chosen(_) => Some(refuse(format!(
-                    "你这一次没有同意（{}）：{} 没有执行。",
-                    card.title, req.tool
-                ))),
-                AskOutcome::NoAnswer => Some(refuse(format!(
-                    "这一问没人答（{}）：{} 没有执行——没人点头就当没放行。",
-                    card.title, req.tool
-                ))),
-                AskOutcome::Stopped => Some(refuse(format!(
-                    "这一问被停止（{}）：{} 没有执行。",
-                    card.title, req.tool
-                ))),
-                AskOutcome::NoOptions => Some(refuse(format!(
-                    "这一问构不出可答的选项（{}）：{} 没有执行。",
-                    card.title, req.tool
-                ))),
-            }
-        }
     }
 }
 
@@ -280,8 +232,7 @@ fn adopt_batch(
 /// 目的：这次调用在**声明面**里吗（这件工具整场会话是否被声明）：内置与核心自有工具按 id 清单；
 ///   模块工具按限定 id `<模块>.<工具>`。判据只有这一处——执行侧与"如实说一句没有这件工具"都读它。
 /// 约束：这里**不判这一席能不能调**——那由放行面在授权层判（`domain::policy::verdict_of`）。
-///   两面分开是因为工具声明必须跨席恒定：把「不能调」做成「不在场」，每换一次席就要重发一份
-///   不同的声明，请求体最前面那段前缀就整段作废。
+///   工具面整场会话恒定；把「不能调」做成「不在场」，每次收窄都要重发一份不同的声明。
 pub(crate) fn face_has(ctx: &MemberTools, module: Option<&str>, name: &str) -> bool {
     face_hit(ctx, module, name).is_some()
 }
@@ -337,13 +288,9 @@ fn handler_for<'a>(
     ctx.handlers.iter().find(|h| h.owns(name))
 }
 
-/// 目的：现在在哪个段、哪个角色（回执里说清"我是谁"，模型才知道这一段准不准调）。
+/// 目的：现在是什么会话类型（回执里说清"我是谁"）。
 fn where_of(ctx: &MemberTools) -> String {
-    if ctx.face.loop_id.is_empty() {
-        format!("角色 {}", ctx.face.role)
-    } else {
-        format!("段 {} · 角色 {}", ctx.face.loop_id, ctx.face.role)
-    }
+    format!("类型 {}", ctx.face.kind)
 }
 
 /// 目的：这一回合的面长什么样（前若干个 id + 总数），给越权与未知工具的回执用。
@@ -582,7 +529,7 @@ pub(crate) fn run_batch(
             ctx.log.info(
                 "action",
                 &crate::units::business::tools::api::action_audit(
-                    &ctx.face.role,
+                    &ctx.face.kind,
                     &name,
                     outcome.ok,
                     &outcome.output,
@@ -1031,133 +978,5 @@ pub(crate) fn dispatch_external(
             let why = format!("模块 {} 未声明工具 {}", module, inv.name);
             (module.clone(), deny(&ctx.face, why))
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::kernel::api::types::{Ask, AskOutcome};
-    use crate::kernel::ports::AskUser;
-    use crate::units::business::agentloop::domain::policy::{
-        OPT_ALLOW, OPT_DENY, ToolRequest, Verdict,
-    };
-
-    /// 目的：按固定答复回话的提问端口——同时记下问过哪几张卡。
-    struct Answering {
-        /// 这一次的答复。
-        reply: AskOutcome,
-        /// 问过的卡片标题（断言"该问才问"）。
-        seen: std::sync::Mutex<Vec<String>>,
-    }
-
-    impl Answering {
-        /// 目的：造一个只会回 \`reply\` 的端口。
-        fn new(reply: AskOutcome) -> Answering {
-            Answering {
-                reply,
-                seen: std::sync::Mutex::new(Vec::new()),
-            }
-        }
-    }
-
-    impl AskUser for Answering {
-        fn ask(&self, ask: &Ask) -> AskOutcome {
-            self.seen.lock().expect("锁没坏").push(ask.title.clone());
-            self.reply.clone()
-        }
-        fn halt(&self, _why: &str) {}
-    }
-
-    /// 目的：答了「允许这一次」才放行——这是唯一的放行路径。
-    #[test]
-    fn an_allowed_answer_lets_the_call_through() {
-        let req = ToolRequest {
-            tool: crate::units::pure::tool_names::api::WRITE,
-            allowed: &[],
-            loop_id: "asking",
-            role: "solo",
-        };
-        let port = Answering::new(AskOutcome::Chosen(OPT_ALLOW.to_string()));
-        let verdict = Verdict::Ask {
-            why: "要你点头".to_string(),
-        };
-        assert!(gate(verdict, &req, "甲", Some(&port)).is_none());
-        assert_eq!(port.seen.lock().expect("锁没坏").len(), 1, "该问且只问一次");
-    }
-
-    /// 目的：答「不允许」就不执行，回执说清是哪一问没通过。
-    #[test]
-    fn a_refused_answer_stops_the_call() {
-        let req = ToolRequest {
-            tool: crate::units::pure::tool_names::api::WRITE,
-            allowed: &[],
-            loop_id: "asking",
-            role: "solo",
-        };
-        let port = Answering::new(AskOutcome::Chosen(OPT_DENY.to_string()));
-        let verdict = Verdict::Ask {
-            why: "要你点头".to_string(),
-        };
-        let out = gate(verdict, &req, "甲", Some(&port)).expect("不许放行");
-        assert!(!out.ok);
-        assert!(out.output.contains("没有执行"), "{}", out.output);
-    }
-
-    /// 目的：没人答就当没放行（不静默执行）。
-    #[test]
-    fn nobody_answering_stops_the_call() {
-        let req = ToolRequest {
-            tool: crate::units::pure::tool_names::api::WRITE,
-            allowed: &[],
-            loop_id: "asking",
-            role: "solo",
-        };
-        let port = Answering::new(AskOutcome::NoAnswer);
-        let verdict = Verdict::Ask {
-            why: "要你点头".to_string(),
-        };
-        let out = gate(verdict, &req, "甲", Some(&port)).expect("不许放行");
-        assert!(!out.ok);
-        assert!(out.output.contains("没人点头"), "{}", out.output);
-    }
-
-    /// 目的：没有前端就不问、也不执行。
-    #[test]
-    fn with_no_frontend_the_call_never_runs() {
-        let req = ToolRequest {
-            tool: crate::units::pure::tool_names::api::WRITE,
-            allowed: &[],
-            loop_id: "asking",
-            role: "solo",
-        };
-        let verdict = Verdict::Ask {
-            why: "要你点头".to_string(),
-        };
-        let out = gate(verdict, &req, "甲", None).expect("不许放行");
-        assert!(!out.ok);
-        assert!(out.output.contains("没有可回答的前端"), "{}", out.output);
-    }
-
-    /// 目的：策略直接拒绝的动作不去问用户（问了也放行不了）。
-    #[test]
-    fn a_denied_policy_never_asks() {
-        let req = ToolRequest {
-            tool: crate::units::pure::tool_names::api::WRITE,
-            allowed: &[],
-            loop_id: "discuss",
-            role: "discussant",
-        };
-        let port = Answering::new(AskOutcome::Chosen(OPT_ALLOW.to_string()));
-        let out = gate(
-            Verdict::Deny("这一段不给写".to_string()),
-            &req,
-            "甲",
-            Some(&port),
-        )
-        .expect("不许放行");
-        assert!(!out.ok);
-        assert!(out.output.contains("这一段不给写"), "{}", out.output);
-        assert!(port.seen.lock().expect("锁没坏").is_empty(), "不许问");
     }
 }

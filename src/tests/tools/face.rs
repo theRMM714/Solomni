@@ -144,7 +144,7 @@ pub(crate) fn the_declaration_face_survives_a_narrower_seat() {
             .iter()
             .take_while(|m| {
                 m.role == crate::units::business::llm::api::Role::System
-                    && !m.content.starts_with("== 这一席（段")
+                    && !m.content.starts_with("== 这一席（")
             })
             .map(|m| m.content.clone())
             .collect()
@@ -160,7 +160,7 @@ pub(crate) fn the_declaration_face_survives_a_narrower_seat() {
     };
     let at = tail
         .iter()
-        .rposition(|m| m.content.starts_with("== 这一席（段"))
+        .rposition(|m| m.content.starts_with("== 这一席（"))
         .expect("席的事实没进请求体");
     assert!(
         at + 2 >= tail.len(),
@@ -772,7 +772,7 @@ pub(crate) fn work_versioning_tools_are_in_the_catalog() {
 
 /// 目的：**工具说明块与原生声明只列这一回合的面**：两条通道的清单都由同一份 `face.allowed` 派生，
 ///   绝不把总表里别的工具递给模型——工具说明之间会互相点名，点名面外的 id 就是在教模型去撞墙。
-///   覆盖单 agent（standard/solo，面里有写工具与共享区动作）× 两通道。
+///   覆盖单 agent（single，面里有写工具与共享区动作）× 两通道。
 ///   判据：① 说明块/声明里**按词**出现的工具 id 都在这份面里；② 面里的每个 id 都被列出来（不漏发）。
 #[test]
 pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
@@ -783,8 +783,7 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
 
     struct Seat {
         label: &'static str,
-        loop_id: &'static str,
-        role: &'static str,
+        kind: &'static str,
         open: Vec<String>,
         /// 这一席**该有**的 id（先钉住面本身，下面的通道断言才不是在一个假面上成立）。
         expect: &'static [&'static str],
@@ -794,8 +793,7 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
     let ids = |list: &[&str]| list.iter().map(|id| id.to_string()).collect::<Vec<_>>();
     let seats = vec![Seat {
         label: "单 agent（开放读写/执行/版本工具）",
-        loop_id: "standard",
-        role: "solo",
+        kind: "single",
         open: ids(&[
             "read",
             "list",
@@ -830,7 +828,7 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
         let agent = "甲";
         let sb = test_sandbox(agent, &[]);
         let face = assemble(FaceInput {
-            role: seat.role,
+            kind: seat.kind,
             workspace_name: Some(sb.work_name.as_str()),
             mode_tools: &seat.open,
             injected_tools: &[],
@@ -873,8 +871,7 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
             .expect("成员带工具环境");
             let face_mut = &mut tools.face;
             face_mut.mode = mode;
-            face_mut.loop_id = seat.loop_id.to_string();
-            face_mut.role = seat.role.to_string();
+            face_mut.kind = seat.kind.to_string();
             face_mut.allowed = face.allowed.clone();
             // 两面都要给：在场性读声明面，这一席准不准读放行面（夹具手工装配，不留默认值）。
             face_mut.declared = face.declared.clone();
@@ -934,7 +931,7 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
                 );
                 // 机制说明是**席的事实**，落在历史之后的回合事实块里；`messages[1]` 只剩恒定内容——
                 // 那一格在整段对话之前，随席变一次就让已发出的对话全部重付（见 `MemberTools::seat_note`）。
-                let mechanism = tools.prompt.mechanism(seat.role);
+                let mechanism = tools.prompt.mechanism(seat.kind);
                 let note = tools.seat_note();
                 if !mechanism.trim().is_empty() {
                     assert!(
@@ -952,7 +949,7 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
                     );
                 }
                 assert!(
-                    note.contains("这一回合能调：") && note.contains(seat.role),
+                    note.contains("这一回合能调：") && note.contains(seat.kind),
                     "{}：回合事实块要点名这一席与实际能调的面：\n{}",
                     seat.label,
                     note
@@ -1012,9 +1009,8 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
 
     struct Seat {
         label: String,
-        loop_id: String,
-        role: String,
-        /// 这个类型是不是"整块交给核心代理"（身份用参与者提示词段，不用 agent 身份）。
+        kind: String,
+        /// 这个类型是不是"整块交给核心代理"（身份用代理身份提示词段，不用 agent 身份）。
         seat_system: bool,
     }
     let decls = test_decls();
@@ -1022,15 +1018,11 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
     let mut seats: Vec<Seat> = Vec::new();
     for kind in [SINGLE, PROXY] {
         let spec = decls.spec_of(kind).expect("产品自带的会话类型");
-        let phases: Vec<(String, String)> = vec![(spec.loop_id.clone(), spec.role.clone())];
-        for (loop_id, role) in phases {
-            seats.push(Seat {
-                label: format!("{}/{}", loop_id, role),
-                loop_id,
-                role,
-                seat_system: spec.auto,
-            });
-        }
+        seats.push(Seat {
+            label: kind.to_string(),
+            kind: kind.to_string(),
+            seat_system: spec.auto,
+        });
     }
     assert!(
         seats.len() >= 2,
@@ -1092,7 +1084,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                             Arc::clone(&versioned)
                         };
                         let face = assemble(FaceInput {
-                            role: &seat.role,
+                            kind: &seat.kind,
                             workspace_name: Some(sb.work_name.as_str()),
                             mode_tools: &open,
                             injected_tools: &[],
@@ -1124,13 +1116,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                         assert!(!face.allowed.is_empty(), "{}：面不该是空的", cell);
 
                         // 身份块：L0 只写整场会话不变的事实，一个工具 id 都不该出现。
-                        let mut p = SessionParams::from_workspace(
-                            agent,
-                            &sb,
-                            &modules,
-                            &seat.loop_id,
-                            &seat.role,
-                        );
+                        let mut p = SessionParams::from_workspace(agent, &sb, &modules);
                         p.shared_writable = sb.shared_writable;
                         p.tools_this_turn = face.declared.clone();
                         if vm {
@@ -1192,8 +1178,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                         {
                             let f = &mut tools.face;
                             f.mode = mode;
-                            f.loop_id = seat.loop_id.clone();
-                            f.role = seat.role.clone();
+                            f.kind = seat.kind.clone();
                             f.allowed = face.allowed.clone();
                             f.declared = face.declared.clone();
                             f.modules = tool_table(&modules);
@@ -1300,7 +1285,7 @@ fn face_is_mode_tools_and_creator_injection_without_wildcards() {
     ];
     let injected = ["set_settings".to_string(), "ghost_injected".to_string()];
     let face = assemble(FaceInput {
-        role: "solo",
+        kind: "single",
         workspace_name: None,
         mode_tools: &mode,
         injected_tools: &injected,
@@ -1321,7 +1306,7 @@ fn face_is_mode_tools_and_creator_injection_without_wildcards() {
     assert_eq!(face.allowed, face.declared, "面与声明同源同值");
     let none: Vec<String> = Vec::new();
     let empty = assemble(FaceInput {
-        role: "solo",
+        kind: "single",
         workspace_name: None,
         mode_tools: &none,
         injected_tools: &[],

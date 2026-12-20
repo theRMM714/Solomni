@@ -56,7 +56,10 @@ pub(crate) fn the_six_proxy_tools_are_declared_with_schemas() {
         assert!(!schema.desc.trim().is_empty(), "{} 缺说明", name);
         assert!(schema.params.is_some(), "{} 缺参数契约", name);
     }
-    assert!(!st.tools.contains_key("proxy"), "proxy 是参与者，不是工具");
+    assert!(
+        !st.tools.contains_key("proxy"),
+        "proxy 是会话类型，不是工具"
+    );
 }
 #[test]
 pub(crate) fn without_a_grant_nothing_reaches_the_host() {
@@ -539,7 +542,7 @@ pub(crate) fn a_finished_child_notifies_the_proxy_without_dumping_its_transcript
         .expect("建子工作");
     assert_eq!(
         child, "w-notify--c1",
-        "子会话名 = 父名 -- 参与者名（不另起时间戳）"
+        "子会话名 = 父名 -- agent 名（不另起时间戳）"
     );
     let notified = handle
         .call({

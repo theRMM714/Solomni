@@ -8,7 +8,7 @@ use crate::presentation::faces::Faces;
 
 /// 目的：工具面解释的可读行文：会话形状、工具来源、逐 id 的判定，再补孤儿与不一致。
 /// 参数：`v` = `explain_tools` 动作的回包（解释报告的 JSON）。
-/// 返回：要打印的行（头信息 → 开放配置 → 逐 id → 孤儿 → 文本点名了面外的工具 → 注意）。
+/// 返回：要打印的行（头信息 → 工具来源 → 逐 id → 孤儿 → 文本点名了面外的工具 → 注意）。
 pub(super) fn explain_lines(v: &serde_json::Value) -> Vec<String> {
     let s = |key: &str| -> String {
         v.get(key)
@@ -36,11 +36,9 @@ pub(super) fn explain_lines(v: &serde_json::Value) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let workspace = s("workspace");
     out.push(format!(
-        "[工具面] {} · 类型 {} · 段 {} · 角色 {}{}",
+        "[工具面] {} · 类型 {}{}",
         s("agent"),
         s("kind"),
-        s("loop_id"),
-        s("role"),
         if workspace.is_empty() {
             String::new()
         } else {
@@ -53,8 +51,6 @@ pub(super) fn explain_lines(v: &serde_json::Value) -> Vec<String> {
     if !injected.is_empty() {
         out.push(format!("  创建者注入 {}", joined(&injected)));
     }
-    out.push(format!("  抑制（deny）{}", joined(&strings("deny"))));
-    out.push(format!("  要点头（ask）{}", joined(&strings("ask"))));
     let lines: Vec<serde_json::Value> = v
         .get("tools")
         .and_then(serde_json::Value::as_array)

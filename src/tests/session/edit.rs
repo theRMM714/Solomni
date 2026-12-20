@@ -503,7 +503,7 @@ pub(crate) fn session_meta_exec_section_roundtrips_and_defaults_to_host() {
         context_freshness: false,
         freshness_keep_percent: 80,
         name: "w".to_string(),
-        spec: ServiceSpec::plain(SINGLE, "单机", "solo"),
+        spec: ServiceSpec::plain(SINGLE, "单机"),
         delegate: false,
         modules: vec!["a".to_string()],
         task: None,

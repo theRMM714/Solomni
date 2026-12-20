@@ -142,16 +142,6 @@ impl Turn {
         let mut session = self.take_single(child)?;
         self.refresh_context_budget(registry, &mut session);
         session.set_thinking(llm.thinking.clone());
-        // 身份必须是段表里登记过的一位：没登记就如实报错，不交给装配去猜。
-        let loop_id = session.params().loop_id.clone();
-        let role = session.role().to_string();
-        let loops = self.decls.loops();
-        if loops.of(&loop_id).is_none() || loops.cast_of(&loop_id, &role).is_none() {
-            return Err(format!(
-                "会话 {} 的段或角色没登记：{}/{}",
-                child, loop_id, role
-            ));
-        }
         let identity = session
             .params()
             .identity(&*self.prompt, session.tool_mode());
