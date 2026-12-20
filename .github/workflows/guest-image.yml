@@ -11,6 +11,8 @@ on:
         required: false
         type: boolean
         default: true
+  push:
+    branches: [task/guest-shared-artifact] # 临时：验证本 workflow；验证后移除
 
 permissions:
   contents: read
