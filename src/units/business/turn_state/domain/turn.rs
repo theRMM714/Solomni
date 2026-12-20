@@ -22,6 +22,7 @@ use crate::units::business::tools::api::{ToolExec, Tools};
 use crate::units::business::turn_state::api::{Flows, History};
 use crate::units::business::turn_state::domain::decisions::Gates;
 use crate::units::business::turn_state::domain::live::{Session, TurnState};
+use crate::units::business::turn_state::domain::multi::MultiBook;
 use crate::units::business::workbench::api::BenchPolicies;
 use crate::units::business::workspace::api::Workspace;
 
@@ -31,6 +32,8 @@ use crate::units::business::workspace::api::Workspace;
 pub struct Turn {
     /// 目的：在世会话表、运行态与创建占位、裁决队、每会话的 shell 活进程槽。
     pub(crate) state: TurnState,
+    /// 目的：multi_node 工具启动的运行：节点 → 子会话的调度与完成通知状态。
+    pub(crate) multi: MultiBook,
     /// 目的：工作区用例面：目录布局、沙箱寻址与文件寻址按它问。
     pub(crate) workspace: Arc<dyn Workspace + Send + Sync>,
     /// 目的：工作台策略表：一席的共享区动作、执行者与回合钩子按会话声明里的策略 id 从它开。
@@ -100,6 +103,7 @@ impl Turn {
     ) -> Turn {
         Turn {
             state: TurnState::new(),
+            multi: MultiBook::default(),
             workspace,
             bench_policies,
             context,

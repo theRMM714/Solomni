@@ -28,6 +28,7 @@ pub use crate::units::business::turn_state::domain::builder::{
 /// 目的：在世会话形态（宿主与测试只经它取用）。
 ///   回合状态本身（`TurnState`）是内部结构：它只被 `Turn` 持有，不出单元。
 pub use crate::units::business::turn_state::domain::live::Session;
+pub use crate::units::business::turn_state::domain::multi::{MultiNode, MultiRun, MultiStatus};
 /// 目的：复合流程：装配期把若干段流程串成一条。
 #[allow(unused_imports)]
 pub use crate::units::business::turn_state::domain::sequence::Sequence;

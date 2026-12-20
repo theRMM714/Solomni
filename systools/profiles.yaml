@@ -11,7 +11,7 @@ profiles:
     hint: 一个 agent 直接干活：选 1 个模块 = 直连式，选多个 = 组合式。
     loop: standard
     flows: []
-    tools: [read, list, grep, write, edit, patch, delete, shell]
+    tools: [read, list, grep, write, edit, patch, delete, shell, multi_node]
     agent_visible: true
 
   - id: collab
@@ -27,4 +27,4 @@ profiles:
     loop: proxy
     auto: true
     flows: []
-    tools: [read, list, grep, shell, catalog_agents, create_session, send_session_message, observe_session, read_session_messages, control_session]
+    tools: [read, list, grep, shell, catalog_agents, create_session, send_session_message, observe_session, read_session_messages, control_session, multi_node]
