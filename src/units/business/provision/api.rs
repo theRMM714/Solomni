@@ -165,7 +165,9 @@ pub fn build_guest_image(
     root: &std::path::Path,
     on_line: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
-    crate::units::business::provision::detail::guest_image::build_guest_image_artifact(root, on_line)
+    crate::units::business::provision::detail::guest_image::build_guest_image_artifact(
+        root, on_line,
+    )
 }
 
 /// 目的：未接入的补齐面——组合根未注入时的默认值；调用如实失败，不假装可用。

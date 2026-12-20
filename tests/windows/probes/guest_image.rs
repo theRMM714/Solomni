@@ -26,15 +26,24 @@ fn windows_consumes_the_same_guest_artifact() {
     let disk = dir.join("rootfs.ext4");
     assert!(disk.is_file(), "统一产物缺 rootfs.ext4：{}", disk.display());
     for want in ["vmlinuz", "initrd.img", "guest.yaml"] {
-        assert!(dir.join(want).is_file(), "共用虚拟根缺 {want}（不能 -kernel 直启）");
+        assert!(
+            dir.join(want).is_file(),
+            "共用虚拟根缺 {want}（不能 -kernel 直启）"
+        );
     }
     let (magic, block) = superblock(&disk);
     assert_eq!(magic, 0xEF53, "rootfs.ext4 的 ext4 magic 不对");
     assert_eq!(block, 4096, "统一产物的块大小必须是 4096");
     let yaml = std::fs::read_to_string(dir.join("guest.yaml")).expect("读 guest.yaml");
     assert!(yaml.contains("agent: qga"), "{yaml}");
-    assert!(yaml.contains("clients: [9p, virtiofs, cifs]"), "Windows 的 cifs 客户端要在共用画像里：{yaml}");
-    assert!(yaml.contains("runtimes: [python, node, cc, gcc]"), "默认运行能力没写进画像：{yaml}");
+    assert!(
+        yaml.contains("clients: [9p, virtiofs, cifs]"),
+        "Windows 的 cifs 客户端要在共用画像里：{yaml}"
+    );
+    assert!(
+        yaml.contains("runtimes: [python, node, cc, gcc]"),
+        "默认运行能力没写进画像：{yaml}"
+    );
     println!("[虚拟根] Windows 侧共用产物判据成立：ext4 4 KiB，内核 / initrd / 画像齐全");
 }
 
