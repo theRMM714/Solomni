@@ -913,7 +913,9 @@ mod tests {
             .expect("hypervisor 项");
         assert!(hyper.met);
         let guest = rs.iter().find(|r| r.id == "guest").expect("guest 项");
-        assert!(guest.met);
+        let ok = cfg!(any(windows, target_os = "linux"));
+        assert_eq!(guest.met, ok, "{}", guest.detail);
+        assert!(ok || guest.detail.contains("尚未真机验收"));
         let qemu = rs.iter().find(|r| r.id == "qemu").expect("qemu 项");
         assert!(!qemu.met, "没有 qemu 就不能判 met");
         let wants_download = cfg!(any(windows, target_os = "linux"));
