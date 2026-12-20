@@ -66,7 +66,7 @@
 
 - **Binary Asset**: `debian-13-amd64-20261217-2695.tar.xz`（`rootfs.ext4` + `vmlinuz` + `initrd.img` + `guest.yaml`，随 `guest/debian-13-20261217-2695` Release 提供）
 - **Version / Source**: Debian 13 (trixie) genericcloud amd64 快照 `20261217-2695`，由 `https://cloud.debian.org/images/cloud/trixie/20261217-2695/debian-13-genericcloud-amd64-20261217-2695.tar.xz` 构建；上游 `SHA512SUMS` 在同一目录。
-- **License**: Debian 各软件包的各自许可证（完整署名与许可证文本在镜像里的 `/usr/share/doc/<包>/copyright`）；内置 Node 24.11.0 为 MIT；qemu-guest-agent 等按所装包版本。
+- **License**: **Debian 13 作为发行版不按单一许可证发布**——`main` 是符合 Debian 自由软件指引（DFSG，发行政策而非许可证）的软件包集合，各包分别许可；完整版权与许可证全文在镜像的 `/usr/share/doc/<包>/copyright`。例：`base-files` / `apt` GPL-2+，`systemd` / `libc6` LGPL-2.1+，Linux 内核 GPL-2，内置 Node 24.11.0 MIT；`qemu-guest-agent` 以其包内 copyright 为准。
 - **Corresponding Source**: Debian 官方源码归档（`https://deb.debian.org/debian/` 的源码包；亦可经 snapshot.debian.org 取该快照）；Node 官方发行包 `https://nodejs.org/dist/`；本仓 `links.yaml` 记快照来源与 sha256。
 - **Note**: 镜像由 `.github/workflows/guest-image.yml` 在 Linux runner 上从固定 Debian 快照构建（`solomni --build-guest-image`）；构建期装 python3 / C-C++ / cifs-utils 与 Node，禁用 cloud-init，并把默认运行能力写进 `guest.yaml`。两个平台消费同一份归档。
 
@@ -150,7 +150,7 @@ Each asset's URL and sha256 are paired in `links.yaml`; checksums are generated 
 
 - **Binary Asset**: `debian-13-amd64-20261217-2695.tar.xz` (`rootfs.ext4` + `vmlinuz` + `initrd.img` + `guest.yaml`, provided with the `guest/debian-13-20261217-2695` Release)
 - **Version / Source**: Debian 13 (trixie) genericcloud amd64 snapshot `20261217-2695`, built from `https://cloud.debian.org/images/cloud/trixie/20261217-2695/debian-13-genericcloud-amd64-20261217-2695.tar.xz`; upstream `SHA512SUMS` is in the same directory.
-- **License**: Each Debian package's own license (full notices are in `/usr/share/doc/<package>/copyright` inside the image); the bundled Node 24.11.0 is MIT; qemu-guest-agent follows the installed package version.
+- **License**: **Debian 13 as a distribution is not released under a single license** — `main` is a set of packages complying with the Debian Free Software Guidelines (DFSG, a distribution policy, not a license), each under its own license. Full copyright and license texts are in `/usr/share/doc/<package>/copyright` inside the image. Examples: `base-files` / `apt` GPL-2+; `systemd` / `libc6` LGPL-2.1+; the Linux kernel GPL-2; bundled Node 24.11.0 MIT; `qemu-guest-agent` follows its package copyright.
 - **Corresponding Source**: Debian official source archive (`https://deb.debian.org/debian/` source packages; the same snapshot is available via snapshot.debian.org); official Node distribution `https://nodejs.org/dist/`; snapshot origin and sha256 are recorded in `links.yaml`.
 - **Note**: The image is built by `.github/workflows/guest-image.yml` on a Linux runner from the pinned Debian snapshot (`solomni --build-guest-image`); the build installs python3 / C-C++ / cifs-utils and Node, disables cloud-init, and records the default runtime capabilities in `guest.yaml`. Both platforms consume the same archive.
 
