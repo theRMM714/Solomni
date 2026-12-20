@@ -22,7 +22,7 @@
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
-- 经 `::api` 用到：`collab`、`permission`、`registry_model`、`session_model`、`tools`、`transcript`
+- 经 `::api` 用到：`permission`、`registry_model`、`session_model`、`tools`、`transcript`
 - 谁在用我：`runtime`
 - **不引用 `runtime`**：两者同为 `usecase`，`runtime` 已向下指向 `proxy`，反向引用会成环（`units.yaml`）。
 

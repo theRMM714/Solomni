@@ -90,6 +90,10 @@ pub struct SessionMeta {
     /// 约束：只累计供应商**精确**报回的调用（字符估算不进）；由核心线程在会话交回时累加。
     #[serde(default, skip_serializing_if = "UsageTotals::is_empty")]
     pub usage_totals: UsageTotals,
+    /// 目的：multi_node 编排的运行快照（运行号 → MultiRun 的 JSON；形状只有 turn 解释）。
+    /// 约束：只有发起 multi_node 的父会话有；重启后 turn 据它恢复未结束的节点。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub multi_nodes: Option<serde_json::Value>,
     /// 目的：运行态：停止后不再被派发或唤醒；关闭是终态。缺省（active）= 正常运行。
     ///   它与"这一刻在不在跑"（推的 `Working`，短暂不落盘）是两件事：**它是持久事实**，
     ///   重启/回档后照样成立（见 docs/session/session-model.md 二）。

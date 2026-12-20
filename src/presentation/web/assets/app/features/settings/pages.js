@@ -589,8 +589,6 @@ function settingsForm() {
   const cot = checkRow('思维链显示', state.settings.show_reasoning, settingsCopy.reasoning);
   const to = numberInput('首响应超时', state.settings.llm_timeout_secs, 10, 3600,
     { unit: '秒', help: settingsCopy.firstResponseTimeout });
-  const remind = numberInput('提醒次数上限', state.settings.discuss_remind_cap, 0, 20,
-    { unit: '次', help: settingsCopy.remindCap });
   const pct = numberInput('自动压缩阈值', state.settings.compact_at_percent, 0, 100,
     { unit: '%', help: settingsCopy.compactAt });
   const keep = numberInput('压缩保留比例', state.settings.compact_keep_percent, 0, 100,
@@ -649,7 +647,7 @@ function settingsForm() {
     { unit: 'GiB', help: settingsCopy.storageMinFree });
   const stLog = numberInput('日志保留天数', st.log_keep_days == null ? 14 : st.log_keep_days, 0, 3650,
     { unit: '天', help: settingsCopy.storageLogDays });
-  return { stream, cot, to, remind, pct, keep, compactModel, promptHistory, guests, outbound, outboundBg, processes, perOwner, loopback, qemuPath, virtiofsdPath, smbdPath, thinkLevels, writeAcl, stPeriodic, stInterval, stCap, stKeep, stVolume, stFree, stLog };
+  return { stream, cot, to, pct, keep, compactModel, promptHistory, guests, outbound, outboundBg, processes, perOwner, loopback, qemuPath, virtiofsdPath, smbdPath, thinkLevels, writeAcl, stPeriodic, stInterval, stCap, stKeep, stVolume, stFree, stLog };
 }
 
 function parseSettingLines(text) {
@@ -663,7 +661,6 @@ function collectSettings(f) {
     show_reasoning: f.cot.box.checked,
     thinking: { levels: f.thinkLevels.list() },
     llm_timeout_secs: Number(f.to.input.value) || 300,
-    discuss_remind_cap: Number(f.remind.input.value) || 0,
     compact_at_percent: Number(f.pct.input.value) || 0,
     compact_keep_percent: Number(f.keep.input.value) || 0,
     compact_model: f.compactModel.value || '',

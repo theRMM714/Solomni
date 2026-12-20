@@ -497,6 +497,7 @@ pub(crate) fn session_meta_exec_section_roundtrips_and_defaults_to_host() {
         pins: BTreeMap::from([("python".to_string(), "3.12.4".to_string())]),
     });
     let meta = SessionMeta {
+        multi_nodes: None,
         context_docs: vec!["AGENTS.md".to_string()],
         usage_totals: Default::default(),
         context_freshness: false,
@@ -536,6 +537,7 @@ pub(crate) fn session_meta_exec_section_roundtrips_and_defaults_to_host() {
     );
     // 运行态是**持久事实**：停止 / 关闭写进 meta 后重启照样成立。
     let stopped = SessionMeta {
+        multi_nodes: None,
         context_docs: Vec::new(),
         usage_totals: Default::default(),
         context_freshness: false,

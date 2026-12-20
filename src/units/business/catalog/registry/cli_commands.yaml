@@ -353,10 +353,6 @@ commands:
       context_docs:
         type: array
         desc: 约定文档名单（字符串数组，工作根下的相对路径，最多 16 条）：只作**新建会话**的缺省，改它不影响已开会话；空数组 = 默认不注入
-      discuss_remind_cap:
-        type: integer
-        min: 0
-        desc: 一轮内最多提醒几次
       prompt_history:
         type: integer
         min: 0

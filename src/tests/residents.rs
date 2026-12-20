@@ -4,7 +4,7 @@
 //! 联动：src/units/business/residents/api.rs；装配见 src/entry/assembly.rs。
 
 use super::prelude::*;
-use crate::units::business::catalog::modules::api::ServiceDecl;
+use crate::units::business::catalog::modules::api::{OperationDecl, ServiceDecl};
 use crate::units::business::residents::api::{ResidentOps, ServiceState, ServiceView};
 
 /// 目的：一个带两个常驻服务（回显 / 一调就死）与一个未知适配器服务、一个停用服务的模块。
@@ -16,10 +16,25 @@ fn demo_modules() -> Vec<Module> {
         desc: String::new(),
         enabled,
         options: Default::default(),
+        operations: Default::default(),
     };
     m.manifest
         .services
         .insert("echo".to_string(), svc("fake", "tools/echo", true));
+    m.manifest
+        .services
+        .get_mut("echo")
+        .expect("echo 服务")
+        .operations
+        .insert(
+            "echo".to_string(),
+            OperationDecl {
+                desc: "回显一次".to_string(),
+                parameters: Some(
+                    serde_json::json!({"type":"object","properties":{"x":{"type":"string"}}}),
+                ),
+            },
+        );
     m.manifest
         .services
         .insert("boom".to_string(), svc("dying", "tools/boom", true));
@@ -234,4 +249,21 @@ pub(crate) fn start_enabled_starts_only_author_enabled_services() {
         "未知适配器的拉起要如实报失败：{:?}",
         lines
     );
+}
+
+/// 目的：服务未就绪时也把静态声明的操作交给工具面；就绪后以适配器发现的操作为准。
+#[test]
+pub(crate) fn stopped_services_still_carry_static_operations_into_faces() {
+    let h = harness();
+    let stopped = view(&h, "echo");
+    assert_eq!(stopped.state, ServiceState::Stopped);
+    assert_eq!(stopped.operations.len(), 1, "静态操作在面里");
+    assert_eq!(stopped.operations[0].name, "echo");
+    let by = crate::units::business::agentloop::api::service_ops_of(std::slice::from_ref(&stopped));
+    assert_eq!(by.get("demo").map(Vec::len), Some(1));
+
+    h.residents.start("demo", "echo", "L1").expect("启动");
+    let ready = view(&h, "echo");
+    assert_eq!(ready.state, ServiceState::Ready);
+    assert_eq!(ready.operations.len(), 1, "就绪后仍有同一个操作");
 }

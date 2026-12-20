@@ -169,17 +169,7 @@ pub(crate) fn run_prepared<H: TurnHost>(
         move |turn| Ok(turn.multi_child_done(&sid))
     })?;
     if wake.handled {
-        for (child, task) in wake.ready {
-            super::spawn_detached_node(host, &child, &task);
-        }
-        if let Some((parent, text)) = wake.notice {
-            let me = host.clone();
-            let _ = std::thread::Builder::new()
-                .name("solomni-multi-notify".to_string())
-                .spawn(move || {
-                    me.wake_after_multi_node(&parent, &text);
-                });
-        }
+        super::super::multi::dispatch_advance(host, wake);
         return Ok(Advance { head: seq });
     }
     // 这是**子会话**完成：代理父叫醒它去判断下一步（脱离本次调用，不等它跑完）。

@@ -42,7 +42,7 @@ pub struct Turn {
     pub(crate) context: Arc<dyn crate::units::business::context::api::Context>,
     /// 目的：执行环境策略表：一席的执行面按这一会话的声明从它开来。
     pub(crate) policies: Arc<SandboxPolicies>,
-    /// 目的：常驻服务管理面：已就绪服务的操作并入一席的工具面。
+    /// 目的：常驻服务管理面：服务声明的操作并入一席的工具面（未就绪也进面）。
     pub(crate) residents: Arc<dyn ResidentOps + Send + Sync>,
     /// 目的：隐秘字段管理面：装配期按模块解析注入项。
     pub(crate) secrets: Arc<dyn SecretOps + Send + Sync>,

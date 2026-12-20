@@ -200,9 +200,6 @@ impl Handle {
                 })?,
                 None => current.prompt_history,
             },
-            discuss_remind_cap: num("discuss_remind_cap")
-                .map(|v| v as u32)
-                .unwrap_or(current.discuss_remind_cap),
             lang: {
                 let lang = args
                     .get("lang")

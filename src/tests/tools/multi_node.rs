@@ -6,7 +6,7 @@
 use super::super::prelude::*;
 use crate::tests::single_work;
 use crate::units::business::runtime::api::{Caller, CommandCall, CommandResult};
-use crate::units::business::turn::turn::api::Output;
+use crate::units::business::turn::turn::api::{Output, TurnHost};
 
 fn report(agent: &str) -> String {
     serde_json::json!({
@@ -119,4 +119,122 @@ fn multi_node_tool_runs_nodes_by_dependency_and_notifies_the_parent() {
         "通知要带节点产出：{}",
         text
     );
+}
+
+/// 目的：multi_node 的运行快照在父会话 meta 里；清掉内存态后能恢复并继续解锁依赖。
+#[test]
+fn multi_node_snapshot_survives_a_restart_and_resumes_the_running_node() {
+    let gateway = gw(BTreeMap::new(), Vec::new());
+    let handle = crate::units::business::runtime::api::Handle::spawn(
+        crate::tests::doubles::core_with_gateway(vec![module_of("a")], gateway),
+    )
+    .expect("起核心线程");
+    let faces = crate::presentation::faces::Faces::from_handle(&handle);
+    let (opened, _) = faces
+        .session_ops
+        .create_work(single_work("w-multi-restart", &["a"]))
+        .expect("建单机会话");
+    let sid = opened.sid.clone();
+    let args = serde_json::json!({
+        "nodes": [
+            {"id": "n1", "agent": "a", "task": "做第一步"},
+            {"id": "n2", "agent": "a", "task": "做第二步", "deps": ["n1"]}
+        ]
+    });
+    let task_args = args.clone();
+    let who = sid.clone();
+    let (_, ready) = handle
+        .core_env(move |turn, registry, probe| {
+            turn.start_multi_node(&who, &task_args, registry, probe)
+        })
+        .expect("直接执行 multi_node 启动");
+    assert_eq!(ready.len(), 1, "无依赖的 n1 就绪");
+    let c1 = format!("{}--mn1-1", sid);
+    let c2 = format!("{}--mn1-2", sid);
+    assert_eq!(ready[0].0, c1);
+
+    let (meta, _) = faces.history.open(&sid).expect("读父会话");
+    let snapshot = meta
+        .multi_nodes
+        .clone()
+        .expect("父会话已落盘 multi_node 快照");
+    let json = serde_json::to_string(&snapshot).expect("序列化快照");
+    assert!(
+        json.contains("Running") && json.contains("Pending"),
+        "{}",
+        json
+    );
+    assert!(json.contains(&c1) && json.contains(&c2));
+
+    let resumed = handle
+        .core(move |turn| {
+            turn.multi = Default::default();
+            Ok(turn.resume_multi_nodes())
+        })
+        .expect("按盘上快照恢复");
+    assert_eq!(resumed.ready.len(), 1, "重启后 n1 重新就绪");
+    assert_eq!(resumed.ready[0].0, c1);
+
+    let done1 = handle
+        .core({
+            let c1 = c1.clone();
+            move |turn| Ok(turn.multi_child_done(&c1))
+        })
+        .expect("n1 收尾");
+    assert_eq!(done1.ready.len(), 1, "n1 完成后解锁 n2");
+    assert_eq!(done1.ready[0].0, c2);
+    let done2 = handle
+        .core({
+            let c2 = c2.clone();
+            move |turn| Ok(turn.multi_child_done(&c2))
+        })
+        .expect("n2 收尾");
+    assert!(done2.notice.is_some(), "全部完成后发通知");
+    assert!(done2.notice.unwrap().1.contains("多节点执行完成"));
+    let (after, _) = faces.history.open(&sid).expect("读父会话");
+    assert!(after.multi_nodes.is_none(), "通知后清理运行快照");
+}
+
+/// 目的：节点失败时，失败向下游传播、无关分支照常推进，全部结算后发失败汇总。
+#[test]
+fn multi_node_failure_is_summarized_and_blocks_dependents() {
+    let gateway = gw(BTreeMap::new(), Vec::new());
+    let handle = crate::units::business::runtime::api::Handle::spawn(
+        crate::tests::doubles::core_with_gateway(vec![module_of("a")], gateway),
+    )
+    .expect("起核心线程");
+    let faces = crate::presentation::faces::Faces::from_handle(&handle);
+    let (opened, _) = faces
+        .session_ops
+        .create_work(single_work("w-multi-fail", &["a"]))
+        .expect("建单机会话");
+    let sid = opened.sid.clone();
+    let args = serde_json::json!({
+        "nodes": [
+            {"id": "a", "agent": "a", "task": "会失败的节点"},
+            {"id": "b", "agent": "a", "task": "依赖失败节点的节点", "deps": ["a"]},
+            {"id": "c", "agent": "a", "task": "独立节点"}
+        ]
+    });
+    let who = sid.clone();
+    handle
+        .core_env(move |turn, registry, probe| turn.start_multi_node(&who, &args, registry, probe))
+        .expect("直接执行 multi_node 启动");
+    let c1 = format!("{}--mn1-1", sid);
+    let c3 = format!("{}--mn1-3", sid);
+    let fail = handle
+        .core({
+            let c1 = c1.clone();
+            move |turn| Ok(turn.multi_child_failed(&c1, "模型通道断开"))
+        })
+        .expect("节点一失败回调");
+    assert!(fail.handled);
+    assert!(fail.notice.is_none(), "还有独立分支 c 在跑，不能提前通知");
+    let done = handle
+        .core(move |turn| Ok(turn.multi_child_done(&c3)))
+        .expect("独立节点完成");
+    let notice = done.notice.expect("全部结算后通知").1;
+    assert!(notice.contains("1 成功，2 失败"), "{}", notice);
+    assert!(notice.contains("执行失败：模型通道断开"), "{}", notice);
+    assert!(notice.contains("依赖 a 失败，未执行"), "{}", notice);
 }

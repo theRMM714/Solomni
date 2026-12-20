@@ -31,8 +31,8 @@ kernel：crate，不在单元图里，只被依赖
 
 - **种类是单元的事实，不是按依赖深度算出来的名次**：`pure` 的判据是内容（无 IO、无状态、无端口、可穷举测试），`mechanism` 与 `usecase` 的判据是有没有自己的流程（见下文第五节）。深度（`depthsOf`）只回执，不参与判据。
 - 路径只编码**角色**，不编码种类：`pure` 的单元住 `src/units/pure/<单元>/`，盘主单元住 `src/units/resource/<单元>/`，其余业务单元住 `src/units/business/<单元>/`，顶层不再有平铺单元——`business` 同时住 `mechanism` 与 `usecase`，正是「桶不编码种类」的证据。三个桶各自双向判：`src/units/pure/` 下的目录必须正好是 `pure`（`units.js` 的 `shapeProblems`）；`src/units/resource/` 只收盘主，盘面归属由主人表判（`tests/gates/structure/disk-owners.js`，口径见 [io.md](io.md)）；每个单元恰好住一个桶（`tests/gates/structure/unit-buckets.js`）。门禁认单元名一律走 `tests/gates/structure/unitpath.js`（`unitOfPath` / `unitOfModule` / `unitDir` / `BUCKETS`），禁止位次假设。
-- **`pure` 的判据是「无 IO、无状态、无端口、可穷举测试」**，不是「没有业务语义」。权限判定、任务链推演这类有领域词但全部可穷举的规则就该是 `pure`；否则它们无家可归，只能被各切片复制一遍（违反 R13）。纯单元按**概念**切（registry-model、permission、taskchain），不按类型切；内容判据由 `tests/gates/structure/units.js` 的 `pureProblems` 机器判定。
-- **`mechanism` 与 `usecase` 的区别是「有没有流水线」**：`mechanism` 持有状态或与外界打交道（存储、进程、通道、登记处）；`usecase` 是一个用例一条流程（session_ops、lifecycle、turn-flow、collab…），流程、事务、补偿留在用例，适配器只做翻译与一行调用。
+- **`pure` 的判据是「无 IO、无状态、无端口、可穷举测试」**，不是「没有业务语义」。权限判定、工具名这类有领域词但全部可穷举的规则就该是 `pure`；否则它们无家可归，只能被各切片复制一遍（违反 R13）。纯单元按**概念**切（registry-model、permission、tool_names），不按类型切；内容判据由 `tests/gates/structure/units.js` 的 `pureProblems` 机器判定。
+- **`mechanism` 与 `usecase` 的区别是「有没有流水线」**：`mechanism` 持有状态或与外界打交道（存储、进程、通道、登记处）；`usecase` 是一个用例一条流程（session_ops、lifecycle、turn…），流程、事务、补偿留在用例，适配器只做翻译与一行调用。
 
 ## 二、种类表
 

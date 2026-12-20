@@ -19,7 +19,9 @@ pub(crate) use crate::units::business::turn::turn::service::generation::{
 /// 目的：一次模型调用的通道参数（测试访问器与生产共用这一份判据）。
 #[cfg(test)]
 pub use crate::units::business::turn::turn::service::model::llm_opts;
-pub(crate) use crate::units::business::turn::turn::service::multi::multi_node_start;
+pub(crate) use crate::units::business::turn::turn::service::multi::{
+    multi_node_start, resume_multi_nodes,
+};
 /// 目的：回放一段转录得到对话与压缩边界（重建会话与回档都只经这里）。
 #[allow(unused_imports)]
 pub use crate::units::business::turn::turn::service::rebuild::replay_dialogue;

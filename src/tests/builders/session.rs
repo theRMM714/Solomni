@@ -200,6 +200,7 @@ pub(crate) fn seed_session(
 ) {
     let (sandbox, facts) = sandbox_of(&exec);
     hist.create(&SessionMeta {
+        multi_nodes: None,
         context_docs: Vec::new(),
         usage_totals: Default::default(),
         context_freshness: false,

@@ -20,7 +20,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：`kernel`（`api::env`、`contracts::note` 的码表与说明形状）。
-- 谁在用我：`main` / `guard`（装渲染器）、`presentation`（界面文案）、`runtime`、`agentloop`、`tools`、`collab`、`registry`。
+- 谁在用我：`main` / `guard`（装渲染器）、`presentation`（界面文案）、`runtime`、`agentloop`、`tools`、`registry`。
 
 ## 一、为什么是独立单元
 

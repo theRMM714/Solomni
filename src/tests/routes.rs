@@ -308,6 +308,7 @@ fn report() -> RuntimeReport {
 
 fn meta(name: &str) -> SessionMeta {
     SessionMeta {
+        multi_nodes: None,
         context_docs: Vec::new(),
         freshness_keep_percent: 80,
         usage_totals: Default::default(),

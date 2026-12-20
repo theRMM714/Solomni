@@ -30,7 +30,7 @@ Solomni 是一个**跑在自己机器上的 agent 运行环境（AgentOS）**：
 
 ## 当前能力
 
-- **三种形态**：单 agent / 小组协作 / 代理（决定权整块交给核心）。形态、流程与用户旅程见 [PRODUCT.md](PRODUCT.md)。
+- **两种会话类型**：单 agent / 代理（决定权整块交给核心）；单 agent 可调用 `multi_node` 工具派带依赖的节点子会话。会话语义与用户旅程见 [PRODUCT.md](PRODUCT.md)。
 - **模块即插即用**：`modules/` 里放一个带合法 `module.yaml` 的文件夹就出现，移走就消失——不注册、不编译、不重启（契约见 [MODULE_SPEC.md](MODULE_SPEC.md)）。
 - **会话与历史**：一个会话一个目录 `data/session/<会话>/`；转录只追加与回放、上下文压缩、消息锚点与 fork、共享区版本化（独立 `solomni work` 与产品内 `work_*` 工具），以及用户侧的提交历史查看。
 - **三重隔离**：内置文件工具越界拒绝（shell 的边界是围栏）→ 工具进程 / shell 走守门进程（环境白名单 / 进程树 / 超时或取消杀整棵树）→ 平台围栏（Windows AppContainer、Linux Landlock、macOS seatbelt）；装不上就如实报告能力等级。
@@ -130,7 +130,6 @@ tools:                       # 可选：模块工具表
 ```bash
 node start.js --web
 node demo/run-demo.mjs         # 组合式：一个 agent 装三个模块（python / node / C++）
-node demo/run-demo-collab.mjs  # 小组协作：三个 agent 各持一份能力协商，走完整条流程
 node demo/run-demo-mcp.mjs     # MCP：单 agent 只装 mcp-toolbox，拉起常驻服务并真调它的操作
 node demo/run-demo-proxy.mjs   # 代理：只跟核心说话；三场拼装（只执行 / 只讨论 / 会议）由它挑人、建子工作、代答关卡
 node demo/run-demo-vm.mjs      # 虚拟机档：单 agent 在 guest 里跑 harvest，产物经实时共享直接落宿主

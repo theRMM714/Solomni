@@ -299,6 +299,7 @@ impl SessionOpsService {
             None => registry.app_settings().context_docs,
         };
         let mut meta = SessionMeta {
+            multi_nodes: None,
             usage_totals: Default::default(),
             context_freshness: freshness_on,
             freshness_keep_percent: freshness_keep,
@@ -797,6 +798,7 @@ impl SessionOpsService {
             None => registry.app_settings().context_docs,
         };
         let mut meta = SessionMeta {
+            multi_nodes: None,
             usage_totals: Default::default(),
             context_freshness: freshness_on,
             freshness_keep_percent: freshness_keep,

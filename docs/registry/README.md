@@ -16,7 +16,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 - 所属单元：`catalog`（`mechanism`）；本页的子业务同单元的 `modules` / `packages` / `secrets` 子业务直接调用，不经 `api`。
 - 本子业务经 `::api` 用到：`catalog`（`modules`）、`exec_model`、`kernel`、`llm`、`permission`、`registry_model`、`workspace`
-- 谁在用本子业务：`collab`、`conversation`（`slate`）、`entry`、`lifecycle`、`presentation`（`Faces.registry` 的 `RegistryOps`）、`runtime`、`turn`（`env` / `turn`）、`turn_state`、`session_ops`
+- 谁在用本子业务：`conversation`、`entry`、`lifecycle`、`presentation`（`Faces.registry` 的 `RegistryOps`）、`runtime`、`turn`（`env` / `turn`）、`turn_state`、`session_ops`
 
 ## 一、工具调用探测（`--probe-tools`）
 - 把"支不支持 function calling"变成事实，而不是靠猜：命令行跑 `solomni --probe-tools <模型 id>`。
@@ -49,7 +49,7 @@
 ## 四、写回与写面
 - 探测写回只发生在 `--probe-tools`：`envelope` / `native` 都写回 `models.yaml` 的 `tools`；`--probe-shape` 永不写回。
 - 写面（登记 / 移除 / 设核心默认 / 探测 / 改设置）以统一命令目录里的命令暴露（`各单元的 cli_commands.yaml`），执行体在 `src/units/business/runtime/service/action.rs` 的 `execute_registry`。
-- 这些命令默认不开放给 Agent（`open_commands` 缺省全部关闭；供应商与密钥是产品级资源），显式开放后才进入 Agent 工具面。
+- 这些命令不在任何会话模式固定工具组或工作台策略工具组里，普通 Agent 工具面不含它们；只有会话声明显式把对应 id 纳入工具组时才会进面。
 - 改一个写方法要同时改命令目录、执行体与前端调用点。
 - 密钥回显边界：界面只呈现「供应商 id + 端点」与「模型 id + 展示名」，永不携带密钥；更新供应商时 `api_key` 留空 = 保留原值。
 

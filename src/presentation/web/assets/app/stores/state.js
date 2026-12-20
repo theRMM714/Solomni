@@ -11,7 +11,7 @@ import { setCatalog } from '../core/i18n.js';
 
 const DEFAULT_SETTINGS = {
   streaming: true, show_reasoning: true, llm_timeout_secs: 300,
-  discuss_remind_cap: 3, compact_at_percent: 70, compact_keep_percent: 15, compact_model: '',
+  compact_at_percent: 70, compact_keep_percent: 15, compact_model: '',
   limits: { outbound: 8, outbound_background: 2, processes: 8, processes_per_owner: 4, loopback: 16 },
   context_docs: [],
 };

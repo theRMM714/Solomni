@@ -56,8 +56,8 @@
       "id": "usecase",
       "type": "backend",
       "label": "usecase · 用例",
-      "sublabel": "9 个单元",
-      "tag": "collab · turn · work · runtime · system",
+      "sublabel": "8 个单元",
+      "tag": "conversation · lifecycle · maintenance · proxy · runtime · session_ops · system · turn",
       "sources": [
         {
           "path": "units.yaml"
@@ -71,7 +71,7 @@
       "id": "mechanism",
       "type": "backend",
       "label": "mechanism · 状态与机制",
-      "sublabel": "23 个单元",
+      "sublabel": "24 个单元",
       "tag": "agentloop · tools · llm · workspace · vm",
       "sources": [
         {
@@ -86,8 +86,8 @@
       "id": "pure",
       "type": "backend",
       "label": "pure · 纯",
-      "sublabel": "8 个单元 · 无 IO",
-      "tag": "exec_model · permission · registry_model · taskchain · tool_names",
+      "sublabel": "7 个单元 · 无 IO",
+      "tag": "exec_model · permission · registry_model · tool_names",
       "sources": [
         {
           "path": "src/units/pure/"

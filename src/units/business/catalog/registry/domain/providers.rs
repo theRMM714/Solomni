@@ -218,10 +218,6 @@ pub struct AppSettings {
     /// 约束：0..=50；只影响留存与展示，不改变发送内容。
     #[serde(default = "default_prompt_history")]
     pub prompt_history: u8,
-    /// 目的：**一轮内对同一个成员最多提醒几次**（提醒 = 系统注入"你还没用讨论动词表态"）。
-    ///    到顶就放它过去：主会话如实记一行"未回应"，整轮继续（不阻塞）。
-    #[serde(default = "default_discuss_remind_cap")]
-    pub discuss_remind_cap: u32,
     /// 目的：界面语言（回执说明用哪种语言渲染给**人**看）——模型通道固定源语言，不受它影响。
     /// 约束：必须是 `locales/` 里登记过的标签；默认 zh-CN，改它不必迁移已有数据。
     #[serde(default = "default_lang")]
@@ -231,10 +227,6 @@ pub struct AppSettings {
 /// 目的：界面语言的缺省值（源语言）。
 fn default_lang() -> String {
     crate::units::business::i18n::api::SOURCE_LANG.to_string()
-}
-
-fn default_discuss_remind_cap() -> u32 {
-    3
 }
 
 /// 目的：max_guests 的默认值（2 台）。
@@ -281,7 +273,6 @@ impl Default for AppSettings {
             compact_model: String::new(),
             context_docs: default_context_docs(),
             prompt_history: default_prompt_history(),
-            discuss_remind_cap: 3,
             lang: default_lang(),
         }
     }

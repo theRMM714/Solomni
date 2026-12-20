@@ -1,9 +1,9 @@
-# 会话、协作、代理、代拟 的用例声明（一个单元一份；文件名 = 单元名）。
+# 会话、代理 的用例声明（一个单元一份；文件名 = 单元名）。
 # 文件级条目：一个 Rust 测试模块 = 一条；搬实现只改适配层，这里仍指向行为。
 # 格式：- id: cargo/tests::<模块路径> | e2e/<旅程 id>，紧跟 tier 与一句 note。
 
 unit: conversation
-title: 会话、协作、代理、代拟
+title: 会话、代理
 
 cases:
   - id: cargo/tests::api::compaction
@@ -36,18 +36,6 @@ cases:
   - id: e2e/files
     tier: T5
     note: 上传不覆盖 + 文件清单 + @ 引用改写（含空格与句读）
-  - id: e2e/ref-collab
-    tier: T5
-    note: 协作里引用私沙：如实说明只有该 agent 能读
-  - id: e2e/collab
-    tier: T5
-    note: 协作五阶段：待审 → 开工 → 交付
-  - id: e2e/delegate
-    tier: T5
-    note: 代拟：复用 + 组装，确认后名单写回 meta
-  - id: e2e/collab-state-machine
-    tier: T5
-    note: 协作状态机六条判据：收敛 / 退场 / 上限 / 返工 / 撤回 / ask 中止
   - id: e2e/proxy
     tier: T5
     note: 代理模式：自己挑人、建子工作、停止即全停

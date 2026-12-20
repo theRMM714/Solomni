@@ -27,11 +27,11 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：`catalog`、`kernel`、`llm`、`prompt`、`tool_names`、`workspace`
-- 谁在用我：`agentloop`、`collab`、`conversation`、`entry`、`lifecycle`、`presentation`、`proxy`、`runtime`、`transcript`、`turn`、`turn_state`、`session_ops`
+- 谁在用我：`agentloop`、`conversation`、`entry`、`lifecycle`、`presentation`、`proxy`、`runtime`、`transcript`、`turn`、`turn_state`、`session_ops`
 
 ## 改动本单元时必须同步
 
-- 工具表与流程段与参与者的同步见 [tools-and-roles.md](tools-and-roles.md) 与 `systools/`。
+- 工具表与段与参与者的同步见 [tools-and-roles.md](tools-and-roles.md) 与 `systools/`。
 - 围栏机制的同步细则（平台探针、台账、ACE、解释器基线）与围栏落点（必要 / 可选、授不上的行为、平台差异）都在 [kernel](../kernel/README.md) 的「一、围栏落点：必要与可选」与「二、工具进程与守门协议」。
 - `FencePlan.net` 的平台落点以 kernel 的「二、工具进程与守门协议」为准；tools 只派生**计划**，不解释平台能力。
 - 授权面按**注入的事实**派生：
@@ -47,4 +47,4 @@
 | 文件 | 内容 |
 | --- | --- |
 | [`unit-map.md`](unit-map.md) | 逐文件职责（T0 与磁盘双向比对） |
-| [`tools-and-roles.md`](tools-and-roles.md) | 系统工具、流程段与参与者（身份）与「谁能用哪些工具」 |
+| [`tools-and-roles.md`](tools-and-roles.md) | 系统工具、段与参与者（身份）与「谁能用哪些工具」 |

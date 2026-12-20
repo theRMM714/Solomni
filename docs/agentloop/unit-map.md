@@ -10,20 +10,20 @@
 | 文件 | 职责 |
 | --- | --- |
 | `src/units/business/agentloop.rs` | 单元根：声明 `api` / `domain` / `engine` 三个入口 |
-| `src/units/business/agentloop/api.rs` | 入站面：重导出会话对象与回合事实、面装配与整场装配（含 `SessionPorts` 与三种在世形态的入口）、核实环境、消息回灌与核心操作回路 |
-| `src/units/business/agentloop/domain.rs` | 定义入口：声明 `assemble` / `assembly` / `explain` / `member_tools` / `policy` / `ports` / `reply` / `session` / `verify` 九个概念子模块 |
+| `src/units/business/agentloop/api.rs` | 入站面：重导出会话对象与回合事实、面装配与整场装配（含 `SessionPorts` 与 single / proxy 入口）、工具面解释与消息回灌 |
+| `src/units/business/agentloop/domain.rs` | 定义入口：声明 `assemble` / `assembly` / `explain` / `member_tools` / `policy` / `ports` / `reply` / `session` 八个概念子模块 |
 | `src/units/business/agentloop/domain/session.rs` | 单 agent 会话运行时：上下文、行 id、回合与回复簿记、压缩、观察账本与新鲜度判定 |
 | `src/units/business/agentloop/domain/session/context_docs.rs` | 约定文档上下文：名单（意图）与账本（现状）两份事实、`DocAction` 收敛判据（注入 / 判变化 / 停止跟踪）、头部注入行与变化 / 删除回执 |
 | `src/units/business/agentloop/domain/session/prompt.rs` | 系统提示拼装：agent 身份与代理会话身份两条入口、模块提示、回合参数、环境块 |
-| `src/units/business/agentloop/domain/member_tools.rs` | 成员工具面：本回合可调的工具、观察账本与执行面句柄 `exec: Arc<dyn sandbox::api::Sandbox>`（本机 / 客机由策略在装配期开出，`ToolFace` 不再带 `side` / `guest_lease` / 运行期路径）；工作台策略与它给的回合钩子 `driver: Option<Arc<dyn BenchDriver>>`（换席时随面重开）；只含值的 `ToolFace` 与核实用例端口 `CoreVerify`；shell 状态槽与按内容日志派生最近一次 shell（`last_shell`） |
-| `src/units/business/agentloop/domain/assemble.rs` | 工具面的**唯一装配机**：`assemble(FaceInput) -> SeatFace` 按 `open_commands` 投影命令目录、已装模块与已就绪服务操作；同时按工作台策略的 `plan` 配执行者与回合钩子（`FaceInput.policy` + `workspace_params`，本单元不认识版本化）；另含纯派生 `open_ids` / `service_ops_of` / `serviced_tools`。段与角色不参与工具名额 |
-| `src/units/business/agentloop/domain/explain.rs` | 工具面的解释（纯函数，不碰 IO、不执行）：与装配共用 `open_ids` 投影，列出开放配置原文、声明面/放行面（同源同值）、每个 id 的授权判定与理由（`Allow` / `Ask` / `Deny`，理由来自同一条段声明）、孤儿 id 与文本点名了面外工具（`leaks`）；给 `session explain` 与人读诊断用 |
+| `src/units/business/agentloop/domain/member_tools.rs` | 成员工具面：会话创建时定下的工具 id、观察账本与执行面句柄 `exec`；工作台策略与它给的回合钩子 `driver`；只含值的 `ToolFace`；shell 状态槽与按内容日志派生最近一次 shell（`last_shell`） |
+| `src/units/business/agentloop/domain/assemble.rs` | 工具面的**唯一装配机**：`assemble(FaceInput) -> SeatFace` 用 `face_ids` 把模式工具组、工作台策略 `tools()`、模块工具与 `injected_tools` 选进面；`service_ops_of` 把常驻服务视图的 `operations`（含未就绪的静态声明）并入，`serviced_tools` 拼服务参数行；同时按 `policy.plan` 配执行者与回合钩子 |
+| `src/units/business/agentloop/domain/explain.rs` | 工具面的解释（纯函数，不碰 IO、不执行）：与装配共用 `face_ids` 与服务操作派生，列出 `mode_tools` / `policy_tools` / `injected_tools`、声明面/放行面、每个 id 的授权判定与理由、孤儿 id 与文本点名了面外工具（`leaks`）；给 `session explain` 与人读诊断用 |
 | `src/units/business/agentloop/domain/policy.rs` | 授权端口：`Policy::decide`（准不准，结论 `Allow` / `Ask` / `Deny`）与实现 `LoopPolicy`（装配期从段表拷下 `deny` / `ask`，运行期不查表；先按 `deny` 拒、再按放行面判、再按 `ask` 抬起提问；`LoopPolicy::none()` 是不抑制的默认）、能力组到工具 id 的映射 `ids_of`、`ask_card` 造那一张 `kind = policy` 的卡；职责与「在不在场」分开 |
 | `src/units/business/agentloop/domain/assembly.rs` | 一席的整场装配：参数对象 `MemberEnvParts` / `MemberSpec` / `SingleSpec` / `RebuildSpec` / `ProxySpec`，`member_tools` 造工具面活对象（**只在本单元内构造与持有**）、`open_exec` 按声明与事实从 `SandboxPolicies` 开执行句柄，以及 `single_session` / `rebuild_single` / `proxy_session` 三个在世形态入口 |
 | `src/units/business/agentloop/domain/ports.rs` | 装配一席的端口参数对象 `SessionPorts`（llm / 日志 / 提示词册 / 工具总表 / 工具执行 / 虚拟机 / 常驻服务 / 工作区 / 压缩通道 / 会话形状声明 `SessionDecls`）；与装配机同单元，否则 `mechanism` 内成环 |
 | `src/units/business/agentloop/domain/reply.rs` | 消息回灌：一次模型回复与工具结果 → 发给模型的消息序列（实时与重建的唯一来源） |
-| `src/units/business/agentloop/engine.rs` | 引擎门面：声明 `core_op` / `decls` / `driver` / `io` / `round` / `tools` 六个子模块 |
-| `src/units/business/agentloop/engine/driver.rs` | 单回合驱动：在一条 `AgentSession` 上跑发言 / 派发 / 讨论席回合 / 继续 / 压缩（五个 `&mut self` 方法，取消与短暂事件出口按形参传） |
+| `src/units/business/agentloop/engine.rs` | 引擎门面：声明 `decls` / `driver` / `feedback` / `io` / `round` / `tools` 六个子模块 |
+| `src/units/business/agentloop/engine/driver.rs` | 单回合驱动：在一条 `AgentSession` 上跑发言 / 派发 / 继续 / 压缩（取消与短暂事件出口按形参传） |
 | `src/units/business/agentloop/engine/decls.rs` | 工具声明面的值类型与 `tool_decls` 装配（`round` 与 `tools` 共用一份） |
 | `src/units/business/agentloop/engine/feedback.rs` | 工具拒绝回执与可用清单（`available_tools` / `refuse` / `deny`） |
 | `src/units/business/agentloop/engine/io.rs` | 回合 IO 与结论：`TurnIo`（调用参数 / 裁决队 / 提问端口）与 `MemberTurn` / `CompactedTurn` |

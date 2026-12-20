@@ -36,7 +36,7 @@
 | 提示词册 | `prompts/`（递归 `.yaml`） | `prompt`（合并成 `Prompts`） | 否 |
 | 名字表 | `systools/names.yaml` | `tools`（保留名） | 否 |
 | 会话类型表 | `systools/profiles.yaml` | `session_model`（`Profiles` + 校验） | 否 |
-| 流程段表 | `systools/loops.yaml` | `session_model`（`Loops` + 校验） | 否 |
+| 段表 | `systools/loops.yaml` | `session_model`（`Loops` + 校验） | 否 |
 | 命令表 | `各单元的 cli_commands.yaml` | `tools`（编译期 `include_str!`） | 否 |
 | 界面语言 | `locales/<tag>.ftl` | `kernel`（编译期 `include_str!`） | 否 |
 

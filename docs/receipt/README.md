@@ -19,7 +19,7 @@
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
 - 经 `::api` 用到：无（`pure`）。
-- 谁在用我：`tools` / `agentloop` / `collab` / `vm` / `guard` / `i18n`。
+- 谁在用我：`tools` / `agentloop` / `vm` / `guard` / `i18n`。
 
 ## 一、为什么独立成单元
 

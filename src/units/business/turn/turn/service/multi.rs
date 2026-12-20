@@ -138,6 +138,180 @@ fn parse_nodes(args: &serde_json::Value) -> Result<Vec<ParsedNode>, String> {
     Ok(out)
 }
 
+fn settled(status: MultiStatus) -> bool {
+    matches!(status, MultiStatus::Done | MultiStatus::Failed)
+}
+
+/// 目的：一次状态推进的产物：待点火节点与全部结算后的通知。
+struct AdvanceStep {
+    ready: Vec<(String, String)>,
+    notice: Option<(String, String)>,
+}
+
+/// 目的：从一个节点的收尾推进整张图：传播失败、解锁已满足依赖的节点、全部结算时生成通知。
+fn advance_run(run: &mut MultiRun) -> AdvanceStep {
+    loop {
+        let failed: BTreeSet<String> = run
+            .nodes
+            .iter()
+            .filter(|n| n.status == MultiStatus::Failed)
+            .map(|n| n.id.clone())
+            .collect();
+        let mut hit = false;
+        for node in &mut run.nodes {
+            if node.status == MultiStatus::Pending && node.deps.iter().any(|d| failed.contains(d)) {
+                let dep = node
+                    .deps
+                    .iter()
+                    .find(|d| failed.contains(*d))
+                    .cloned()
+                    .unwrap_or_default();
+                node.status = MultiStatus::Failed;
+                node.note = format!("依赖 {} 失败，未执行", dep);
+                hit = true;
+            }
+        }
+        if !hit {
+            break;
+        }
+    }
+    let done: BTreeSet<String> = run
+        .nodes
+        .iter()
+        .filter(|n| n.status == MultiStatus::Done)
+        .map(|n| n.id.clone())
+        .collect();
+    let mut ready = Vec::new();
+    for node in &mut run.nodes {
+        if node.status == MultiStatus::Pending && node.deps.iter().all(|d| done.contains(d)) {
+            node.status = MultiStatus::Running;
+            ready.push((node.child.clone(), node.task.clone()));
+        }
+    }
+    let mut notice = None;
+    if !run.notified && run.nodes.iter().all(|n| settled(n.status)) {
+        run.notified = true;
+        let failures = run
+            .nodes
+            .iter()
+            .filter(|n| n.status == MultiStatus::Failed)
+            .count();
+        let mut text = if failures == 0 {
+            format!("[多节点执行完成] 全部 {} 个节点已交付：", run.nodes.len())
+        } else {
+            format!(
+                "[多节点执行结束] 全部 {} 个节点已结算：{} 成功，{} 失败：",
+                run.nodes.len(),
+                run.nodes.len() - failures,
+                failures
+            )
+        };
+        for node in &run.nodes {
+            let label = if failures == 0 {
+                String::new()
+            } else {
+                match node.status {
+                    MultiStatus::Done => "（成功）",
+                    MultiStatus::Failed => "（失败）",
+                    _ => "（未结束）",
+                }
+                .to_string()
+            };
+            let short: String = node.note.chars().take(600).collect();
+            text.push_str(&format!(
+                "\n- {}{}（{}）：{}",
+                node.id, label, node.agent, short
+            ));
+        }
+        text.push_str("\n请根据这些回报继续处理。");
+        notice = Some((run.parent.clone(), text));
+    }
+    AdvanceStep { ready, notice }
+}
+
+/// 目的：multi_node 启动后统一点火就绪节点、发完成通知（成功与失败路径共用）。
+pub(crate) fn dispatch_advance<H: TurnHost>(host: &H, wake: MultiAdvance) {
+    for (child, task) in wake.ready {
+        crate::units::business::turn::turn::api::spawn_detached_node(host, &child, &task);
+    }
+    if let Some((parent, text)) = wake.notice {
+        let me = host.clone();
+        let _ = std::thread::Builder::new()
+            .name("solomni-multi-notify".to_string())
+            .spawn(move || {
+                me.wake_after_multi_node(&parent, &text);
+            });
+    }
+}
+
+/// 目的：一个 multi_node 节点失败后通知调度：标失败、传播依赖失败、解锁其它节点，并持久化。
+pub(crate) fn multi_node_failed<H: TurnHost>(host: &H, child: &str, error: &str) {
+    let (child, error) = (child.to_string(), error.to_string());
+    let Ok(wake) = host.core(move |turn| Ok(turn.multi_child_failed(&child, &error))) else {
+        return;
+    };
+    if wake.handled {
+        dispatch_advance(host, wake);
+    }
+}
+
+/// 目的：重启后由启动线程恢复所有父会话的 multi_node 快照：把中断的 Running 节点重新派发。
+pub(crate) fn resume_multi_nodes<H: TurnHost>(host: &H) {
+    let Ok(resume) = host.core(|turn| Ok(turn.resume_multi_nodes())) else {
+        return;
+    };
+    let wake = MultiAdvance {
+        handled: true,
+        ready: resume.ready,
+        notice: None,
+    };
+    dispatch_advance(host, wake);
+    for (parent, text) in resume.notices {
+        let me = host.clone();
+        let _ = std::thread::Builder::new()
+            .name("solomni-multi-notify".to_string())
+            .spawn(move || {
+                me.wake_after_multi_node(&parent, &text);
+            });
+    }
+}
+
+/// 目的：重启恢复时带回的待派节点与待发通知。
+#[derive(Debug, Default)]
+pub(crate) struct MultiResume {
+    pub ready: Vec<(String, String)>,
+    pub notices: Vec<(String, String)>,
+}
+
+impl Turn {
+    fn save_multi_snapshot(&mut self, parent: &str) -> Result<(), String> {
+        let active: BTreeMap<u64, &MultiRun> = self
+            .multi
+            .runs
+            .iter()
+            .filter(|(_, run)| {
+                run.parent == parent
+                    && !(run.notified && run.nodes.iter().all(|n| settled(n.status)))
+            })
+            .map(|(k, v)| (*k, v))
+            .collect();
+        let snapshot = if active.is_empty() {
+            None
+        } else {
+            Some(
+                serde_json::to_value(active)
+                    .map_err(|e| format!("序列化 multi_node 快照失败：{e}"))?,
+            )
+        };
+        let mut meta = self.history.meta(parent)?;
+        if meta.multi_nodes != snapshot {
+            meta.multi_nodes = snapshot;
+            self.history.save_meta(&meta)?;
+        }
+        Ok(())
+    }
+}
+
 impl Turn {
     /// 目的：multi_node 工具的执行体：校验节点图、为每个节点建单机子会话、派发无依赖节点。
     /// 返回：给模型的回执与应立刻点火的 (子会话名, 任务) 对。
@@ -185,6 +359,7 @@ impl Turn {
             let mut spec = base.clone();
             spec.injected_tools = vec![crate::units::pure::tool_names::api::REPORT.to_string()];
             let meta = SessionMeta {
+                multi_nodes: None,
                 context_docs: Vec::new(),
                 usage_totals: Default::default(),
                 context_freshness: false,
@@ -244,6 +419,12 @@ impl Turn {
                 notified: false,
             },
         );
+        if let Err(e) = self.save_multi_snapshot(parent) {
+            self.log.warn(
+                "turn::multi_node",
+                &format!("multi_node 启动快照落盘失败：{e}"),
+            );
+        }
         let out = serde_json::json!({
             "ok": true,
             "output": format!("已启动 multi_node：{} 个节点，{} 个就绪任务已派发；其余节点按依赖解锁，全部完成后会通知主会话。", total, ready.len()),
@@ -252,56 +433,152 @@ impl Turn {
     }
 
     /// 目的：一个子会话生成收尾后的推进：记产出 → 解锁依赖已满足的节点 → 全部完成时给出通知。
-    /// 约束：只处理 multi_node 建出的子会话；别的子会话返回 handled=false，让旧的父会话叫醒路径照常走。
+    /// 约束：只处理 multi_node 建出的、正在跑的节点；别的子会话返回 handled=false，让旧的父会话叫醒路径照常走。
     pub(crate) fn multi_child_done(&mut self, child: &str) -> MultiAdvance {
         let Some((runno, idx)) = self.multi.by_child.get(child).copied() else {
             return MultiAdvance::default();
         };
         let note = self.node_note(child);
-        let Some(run) = self.multi.runs.get_mut(&runno) else {
+        let Some(parent) = self.multi.runs.get(&runno).map(|r| r.parent.clone()) else {
             return MultiAdvance::default();
         };
-        if run.nodes[idx].status == MultiStatus::Done {
-            return MultiAdvance {
-                handled: true,
-                ..Default::default()
+        let wake = {
+            let Some(run) = self.multi.runs.get_mut(&runno) else {
+                return MultiAdvance::default();
             };
+            if run.nodes[idx].status != MultiStatus::Running {
+                return MultiAdvance {
+                    handled: true,
+                    ..Default::default()
+                };
+            }
+            run.nodes[idx].status = MultiStatus::Done;
+            run.nodes[idx].note = note;
+            let step = advance_run(run);
+            MultiAdvance {
+                handled: true,
+                ready: step.ready,
+                notice: step.notice,
+            }
+        };
+        if let Err(e) = self.save_multi_snapshot(&parent) {
+            self.log
+                .warn("turn::multi_node", &format!("multi_node 快照落盘失败：{e}"));
         }
-        run.nodes[idx].status = MultiStatus::Done;
-        run.nodes[idx].note = note;
-        let done: BTreeSet<String> = run
-            .nodes
-            .iter()
-            .filter(|n| n.status == MultiStatus::Done)
-            .map(|n| n.id.clone())
-            .collect();
-        let mut ready: Vec<(String, String)> = Vec::new();
-        for node in &mut run.nodes {
-            if node.status == MultiStatus::Pending && node.deps.iter().all(|d| done.contains(d)) {
-                node.status = MultiStatus::Running;
-                ready.push((node.child.clone(), node.task.clone()));
+        wake
+    }
+
+    /// 目的：一个子会话生成失败后的推进：记失败 → 传播依赖失败 → 解锁其它分支 → 全部结算时给出汇总通知。
+    pub(crate) fn multi_child_failed(&mut self, child: &str, error: &str) -> MultiAdvance {
+        let Some((runno, idx)) = self.multi.by_child.get(child).copied() else {
+            return MultiAdvance::default();
+        };
+        let Some(parent) = self.multi.runs.get(&runno).map(|r| r.parent.clone()) else {
+            return MultiAdvance::default();
+        };
+        let wake = {
+            let Some(run) = self.multi.runs.get_mut(&runno) else {
+                return MultiAdvance::default();
+            };
+            if settled(run.nodes[idx].status) {
+                return MultiAdvance {
+                    handled: true,
+                    ..Default::default()
+                };
+            }
+            run.nodes[idx].status = MultiStatus::Failed;
+            run.nodes[idx].note = format!("执行失败：{error}");
+            let step = advance_run(run);
+            MultiAdvance {
+                handled: true,
+                ready: step.ready,
+                notice: step.notice,
+            }
+        };
+        if let Err(e) = self.save_multi_snapshot(&parent) {
+            self.log
+                .warn("turn::multi_node", &format!("multi_node 快照落盘失败：{e}"));
+        }
+        wake
+    }
+
+    /// 目的：重启后恢复所有父会话的 multi_node 快照：中断的 Running 节点回到 Pending 并按依赖重新派发。
+    /// 返回：待点火的节点与待补发的完成通知（调用方逐项点火）。
+    pub(crate) fn resume_multi_nodes(&mut self) -> MultiResume {
+        let listed = match self.history.list() {
+            Ok(v) => v,
+            Err(e) => {
+                self.log.warn(
+                    "turn::multi_node",
+                    &format!("multi_node 重启恢复读列表失败：{e}"),
+                );
+                return MultiResume::default();
+            }
+        };
+        let mut touched: BTreeSet<String> = BTreeSet::new();
+        for view in listed {
+            let meta = match self.history.meta(&view.name) {
+                Ok(m) => m,
+                Err(_) => continue,
+            };
+            let Some(raw) = meta.multi_nodes.clone() else {
+                continue;
+            };
+            let runs: BTreeMap<u64, MultiRun> = match serde_json::from_value(raw) {
+                Ok(v) => v,
+                Err(e) => {
+                    self.log.warn(
+                        "turn::multi_node",
+                        &format!("multi_node 快照损坏，跳过 {}：{e}", view.name),
+                    );
+                    continue;
+                }
+            };
+            for (runno, mut run) in runs {
+                if self.multi.runs.contains_key(&runno) {
+                    self.log.warn(
+                        "turn::multi_node",
+                        &format!("multi_node 运行号 {} 重复，跳过恢复", runno),
+                    );
+                    continue;
+                }
+                for (i, node) in run.nodes.iter_mut().enumerate() {
+                    if node.status == MultiStatus::Running {
+                        node.status = MultiStatus::Pending;
+                    }
+                    self.multi.by_child.insert(node.child.clone(), (runno, i));
+                }
+                if run.notified && !run.nodes.iter().all(|n| settled(n.status)) {
+                    run.notified = false;
+                }
+                touched.insert(run.parent.clone());
+                self.multi.next = self.multi.next.max(runno);
+                self.multi.runs.insert(runno, run);
             }
         }
-        let all_done = run.nodes.iter().all(|n| n.status == MultiStatus::Done);
-        let mut notice = None;
-        if all_done && !run.notified {
-            run.notified = true;
-            let mut text = format!("[多节点执行完成] 全部 {} 个节点已交付：", run.nodes.len());
-            for node in &run.nodes {
-                let short: String = node.note.chars().take(600).collect();
-                text.push_str(&format!("\n- {}（{}）：{}", node.id, node.agent, short));
+        let ids: Vec<u64> = self.multi.runs.keys().copied().collect();
+        let mut resume = MultiResume::default();
+        for runno in ids {
+            let Some(run) = self.multi.runs.get_mut(&runno) else {
+                continue;
+            };
+            let step = advance_run(run);
+            resume.ready.extend(step.ready);
+            if let Some(notice) = step.notice {
+                resume.notices.push(notice);
             }
-            text.push_str("\n请根据这些回报继续处理。");
-            notice = Some((run.parent.clone(), text));
         }
-        MultiAdvance {
-            handled: true,
-            ready,
-            notice,
+        for parent in touched {
+            if let Err(e) = self.save_multi_snapshot(&parent) {
+                self.log.warn(
+                    "turn::multi_node",
+                    &format!("multi_node 恢复快照落盘失败：{e}"),
+                );
+            }
         }
+        resume
     }
 }
-
 /// 目的：runtime 动作入口：启动一个 multi_node 运行，并点火就绪节点对应的生成线程。
 pub(crate) fn multi_node_start<H: TurnHost>(
     host: &H,
@@ -312,9 +589,14 @@ pub(crate) fn multi_node_start<H: TurnHost>(
     let a = args.clone();
     let (out, ready) =
         host.core_env(move |turn, registry, probe| turn.start_multi_node(&p, &a, registry, probe))?;
-    for (child, task) in ready {
-        super::generation::spawn_detached_node(host, &child, &task);
-    }
+    dispatch_advance(
+        host,
+        MultiAdvance {
+            handled: true,
+            ready,
+            notice: None,
+        },
+    );
     Ok(out)
 }
 

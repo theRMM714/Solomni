@@ -501,6 +501,7 @@ pub(crate) fn guest_lease_follows_the_tier_and_the_proxy_root() {
         };
         let (sandbox, facts) = crate::tests::builders::sandbox_of(&spec);
         SessionMeta {
+            multi_nodes: None,
             context_docs: Vec::new(),
             usage_totals: Default::default(),
             context_freshness: false,

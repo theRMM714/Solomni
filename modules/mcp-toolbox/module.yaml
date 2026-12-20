@@ -17,3 +17,19 @@ services:
     command: python tools/server.py
     desc: 本机小工具箱：时间 / UUID / SHA-256 / 进程内便签
     enabled: false
+    operations:
+      now:
+        desc: "取当前 UTC 时间（ISO 8601 与 epoch 毫秒）。"
+        parameters: {"type":"object","properties":{},"required":[]}
+      uuid:
+        desc: "生成一个随机 UUIDv4。"
+        parameters: {"type":"object","properties":{},"required":[]}
+      sha256:
+        desc: "计算一段文本的 SHA-256 摘要。"
+        parameters: {"type":"object","properties":{"text":{"type":"string","description":"要摘要的文本"}},"required":["text"]}
+      remember:
+        desc: "把一条 key → value 记在本服务进程的内存里（服务停止或重启即消失）。"
+        parameters: {"type":"object","properties":{"key":{"type":"string"},"value":{"type":"string"}},"required":["key"]}
+      recall:
+        desc: "取回本服务进程内存里记住的 value。"
+        parameters: {"type":"object","properties":{"key":{"type":"string"}},"required":["key"]}

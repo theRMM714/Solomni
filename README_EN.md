@@ -32,7 +32,7 @@ Solomni is an **agent runtime environment (AgentOS) that runs on your own machin
 
 ## What works today
 
-- **Three forms**: single agent / group collaboration / proxy (the whole decision goes to the core). See [PRODUCT.md](PRODUCT.md).
+- **Two session types**: single agent / proxy (the whole decision goes to the core); a single-agent session can call the `multi_node` tool to spawn dependent node sub-sessions. See [PRODUCT.md](PRODUCT.md).
 - **Modules are drop-in**: a folder with a valid `module.yaml` under `modules/` appears; remove it and it is gone — no registration, no build, no restart
   (contract in [MODULE_SPEC.md](MODULE_SPEC.md)).
 - **Sessions and history**: one directory per session (`data/session/<session>/`); append-only transcript and replay, context compaction, message anchors and fork,
@@ -188,9 +188,8 @@ runs the flow on the built-in demo channel just to look successful.
 ```bash
 node start.js --web
 node demo/run-demo.mjs         # composite: one agent holding three modules (python / node / C++)
-node demo/run-demo-collab.mjs  # collaboration: three agents with separate powers, end to end
 node demo/run-demo-mcp.mjs     # MCP: one agent holding only mcp-toolbox, starts the resident service and calls it
-node demo/run-demo-proxy.mjs   # proxy: talk to the core only; three compositions (execute-only / discuss-only / meeting), it picks people and answers their gates
+node demo/run-demo-proxy.mjs   # proxy: talk to the core only; it picks people, creates child sessions and answers their gates
 node demo/run-demo-vm.mjs      # VM tier: one agent running harvest inside the guest; artifacts land on the host live
 ```
 
