@@ -36,12 +36,8 @@ pub(crate) fn before_root(args: &[String]) -> Option<i32> {
     }
     // 隐藏模式：CI 构建统一 guest 虚拟根（固定 Debian 快照 → 可发布目录）；必须在 main 把旗语当命令词查帮助之前认。
     if args.iter().any(|a| a == "--build-guest-image") {
-        let raw = args
-            .windows(2)
-            .find(|w| w[0] == "--root")
-            .map(|w| std::path::PathBuf::from(&w[1]))
-            .unwrap_or_else(|| std::path::PathBuf::from("."));
-        let (root, _) = super::root::resolve_root(&raw);
+        // 与其它 pre-parse 隐藏模式一样：不带 --root，按当前目录取产品根（CI 在仓库根调用）。
+        let (root, _) = super::root::resolve_root(&std::path::PathBuf::from("."));
         return Some(super::probes::guest_image::build(&root));
     }
     // 隐藏模式：走**产品自己那套**出站链路打一次最小 HTTPS 请求，三态如实回报
