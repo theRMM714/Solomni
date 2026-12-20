@@ -13,6 +13,7 @@ const require = createRequire(import.meta.url);
 const pins = require(path.join(ROOT, "pins.js"));
 
 const H = "0123456789abcdef".repeat(4);
+const H512 = "0123456789abcdef".repeat(8);
 
 // ① 扁平台账：只认 键: 值，注释与空行跳过，重复键报错。
 const flat = pins.parseFlatText("a.b: https://x/y\n# 注释\n\nc.sha256: " + H + "\n");
@@ -87,6 +88,19 @@ t = pins.linkTarget("smbd.windows", "https://github.com/o/r/releases/download/v1
 assert.equal(t.kind, "sidecar");
 assert.equal(t.url, "https://github.com/o/r/releases/download/v1/smbd.exe.sha256");
 assert.equal(t.github.tag, "v1");
+
+// ⑤b Debian cloud 快照：同目录只有 SHA512SUMS；先校 sha512，再取流式算出的 sha256。
+t = pins.linkTarget(
+  "guest.debian.snapshot",
+  "https://cloud.debian.org/images/cloud/trixie/20261217-2695/debian-13-genericcloud-amd64-20261217-2695.tar.xz",
+);
+assert.equal(t.kind, "debian-snapshot");
+assert.equal(t.sumsUrl, "https://cloud.debian.org/images/cloud/trixie/20261217-2695/SHA512SUMS");
+assert.equal(t.name, "debian-13-genericcloud-amd64-20261217-2695.tar.xz");
+assert.equal(pins.sha512FromShasums(H512 + "  " + t.name + "\n", t.name), H512);
+assert.equal(pins.sha512FromShasums(H + "  " + t.name + "\n", t.name), null);
+t = pins.linkTarget("vm.qemu.linux", "https://github.com/o/r/releases/download/qemu/1/a.bin");
+assert.equal(t.kind, "sidecar", "非 guest 快照仍走原 sidecar");
 
 // ⑥ 原地重写：保留缩进与行尾空白，只换值。
 assert.equal(pins.replaceTrailingValue("  sha256: old  ", H), "  sha256: " + H + "  ");
