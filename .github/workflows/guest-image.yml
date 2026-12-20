@@ -83,10 +83,12 @@ jobs:
           sha256sum "$asset" > SHA256SUMS
           sha256sum -c SHA256SUMS
           cat SHA256SUMS
-          echo "asset=$asset" >> "$GITHUB_OUTPUT"
-          echo "tag=guest/debian-13-${snap}" >> "$GITHUB_OUTPUT"
-          echo "snap=${snap}" >> "$GITHUB_OUTPUT"
-          echo "url=$url" >> "$GITHUB_OUTPUT"
+          {
+            echo "asset=$asset"
+            echo "tag=guest/debian-13-${snap}"
+            echo "snap=${snap}"
+            echo "url=$url"
+          } >> "$GITHUB_OUTPUT"
           { echo '### 统一 guest 虚拟根已打包'; echo ''; cat SHA256SUMS; echo ''; echo "- 快照: $url"; echo "- 归档成员: rootfs.ext4, vmlinuz, initrd.img, guest.yaml"; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 发布 guest/debian-13-<快照> 预发布（不覆盖既有 release）
