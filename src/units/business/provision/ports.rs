@@ -94,14 +94,6 @@ pub trait Installers: Send + Sync {
         dep: &crate::units::business::provision::domain::Dep,
         on_line: &mut dyn FnMut(&str),
     ) -> Result<(), String>;
-    /// 目的：guest 磁盘——单文件落盘并写一份画像（运行期状态在里面，不覆盖）。
-    fn guest_disk(
-        &self,
-        cached: &Path,
-        dest: &Path,
-        probe: &str,
-        on_line: &mut dyn FnMut(&str),
-    ) -> Result<(), String>;
 }
 
 /// 目的：guest 根文件系统镜像——按清单把镜像装出来，服务层不碰 ext4 工具链。

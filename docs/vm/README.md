@@ -2,7 +2,7 @@
 
 > `vm` 是一种**执行环境策略**，登记进 `sandbox` 的注册表（`src/units/business/vm/domain/policy.rs` 的 `VmPolicy`）；会话只说「用 `vm` 策略 + 参数 `guest: <虚拟根名>`」，解释权在本单元（口径见 [docs/sandbox/README.md](../sandbox/README.md)）。
 > 定位：客机侧的承载判定、就绪检测与 guest 生命周期；运行包由 `packages` 选好并派生执行计划（`catalog::packages::api::ExecPlan`），本单元只消费它。
-> 效力：规范｜核对：2026-11-28｜依据：`src/units/business/vm/api.rs`
+> 效力：规范｜核对：2026-12-20｜依据：`src/units/business/vm/api.rs`
 
 ## 管什么 / 不管什么
 - 管：**执行环境策略 `vm`**（自我介绍、声明校验、把「虚拟根名」解成客机事实）、客机侧承载判定与就绪检测（本机能不能承载虚拟机；缺哪几项、每项怎么补），以及 guest 生命周期（按会话租约起 / 跑 / 销毁）与 guest 只读诊断。
@@ -23,7 +23,7 @@
 ## 一、适配器与组合
 - 引擎：`QemuEngine`（唯一引擎）。
 - 命令通道：`QemuHandle`（QEMU + QGA）；chardev 就绪前连上的那条会被 QEMU RST，握手失败即重连再握手——通道被换掉不是故障。
-- 共享后端（用户档，默认在前）：`VirtioFsShare`（QEMU vhost-user-fs，Linux 默认档）、`NinePShare`（挂载式共享，Linux 回退档）、`SmbShare`（用户态 SMB helper + guestfwd 隧道，Windows 默认档，硬前置）、`CopyShare`（QGA 复制，仅开发 / 应急，`SOLOMNI_VM_SHARE=copy`，不参与用户链）、`NoneShare`（内部无共享档，只给供给编排）。
+- 共享后端（用户档，默认在前）：`VirtioFsShare`（QEMU vhost-user-fs，Linux 默认档）、`NinePShare`（挂载式共享，Linux 回退档）、`SmbShare`（用户态 SMB helper + guestfwd 隧道，Windows 默认档，硬前置）、`CopyShare`（QGA 复制，仅开发 / 应急，`SOLOMNI_VM_SHARE=copy`，不参与用户链）。
 - 平台组合是数据（`default_combos` / `share_chain`）：共享档在起 guest 那一刻按候选挑，不在装配期定；空候选只从用户档里挑，copy 只有在显式候选（开发 / 应急开关）里才会被选。
 - 加速器只用硬件加速：`accel=kvm` / `accel=whpx` / `accel=hvf`；不退回软件模拟（TCG）——软件模拟慢到没有可用性（同一台 guest 慢 2–5 倍，共享挂载会在慢启动里间歇失败），没有硬件加速时虚拟机档就绪项判否、启动如实拒绝。
 - 共享要隧道时给 `restrict=on` 网卡；共享挂载（Windows 的 SMB/cifs）有界重试 3 次，仍失败才判这次起 guest 失败，并在回执里给出尝试次数与最后一次 mount 报错；smbd 自己的输出带 `[虚拟机] smbd：` 前缀转出来，不和 guest 侧现场混在一起。
@@ -48,7 +48,7 @@
 - Windows 验收前提：硬件加速（WHPX）可用——`accel` 取 `whpx`（`src/units/business/vm/detail/qemu.rs:26`）；取不到时虚拟机档就绪项判否，启动如实报「本平台没有可用的硬件加速：虚拟机档只走硬件加速（KVM / WHPX / HVF），不退回软件模拟」（`src/units/business/vm/detail/qemu.rs:236`），不降级。
 - guest 内诊断入口：CLI 交互命令 `diagnose <会话>` 造一次 `guest_diagnose` 动作（`各单元的 cli_commands.yaml`，人的命令面，参数 `session_id` 必填非空）——只读列出 guest 进程表（pid / ppid / 状态 / CPU 占用 / RSS / 运行时长 / 命令与参数）、CPU 汇总、内存、负载、挂载与内核 / 核数；诊断本身只读、不写 guest 文件（为复用既有 fenced 通道，宿主会按既有机制写一份策略临时文件，helper 读取后立即删除）、不改会话状态、不套 per-agent 围栏，guest 内走 helper 的只读诊断模式，宿主侧只用已持有的 QGA 通道（不新增外部端口，见 `src/units/business/vm/service.rs` 的 `guest_diagnose`）。
 - 诊断失败如实分类：没有活 guest / 只有 Linux guest / QGA 通道不通 / guest 诊断助手不在或不支持 / guest 缺 python3 / 诊断超时 / 输出不可解析；「读不到」不说成「没有进程」（`src/units/business/vm/domain/diagnose.rs`）。
-- 验收证据：T5 旅程 `vm` 段（`tests/cross-platform/e2e/driver.js`，`SOLOMNI_VM_LIVE=1` 才跑）验 guest 内工具与 shell、私沙写回宿主、按「停止」后 guest 不留残留进程、删会话销毁 guest 与共享守护进程而不动外部根；外部工作区子场景按**当次允许集**判四条——shell 读外部根被拒且回执带 EACCES（errno=13）、声明 `fs.read: workspace` 的夹具模块 `wsprobe` 读得到宿主写下的 marker（这条才证明外部根真挂进 guest）、写外部根被拒且宿主不出现该文件、写私沙落回宿主；Linux 的 9p / virtiofs 两趟与 Windows 的 SMB/cifs（含 `SOLOMNI_UNC_ROOT` 给的 UNC 外部根）均已验。虚拟根产物本身（ext4 块大小与特权位 / 属主回填）由 T4 探针 `tests/linux/probes/guest_image.rs` 现造现验（Windows 落 `rootfs.qcow2`，看不到那份镜像）。
+- 验收证据：T5 旅程 `vm` 段（`tests/cross-platform/e2e/driver.js`，`SOLOMNI_VM_LIVE=1` 才跑）验 guest 内工具与 shell、私沙写回宿主、按「停止」后 guest 不留残留进程、删会话销毁 guest 与共享守护进程而不动外部根；外部工作区子场景按**当次允许集**判四条——shell 读外部根被拒且回执带 EACCES（errno=13）、声明 `fs.read: workspace` 的夹具模块 `wsprobe` 读得到宿主写下的 marker（这条才证明外部根真挂进 guest）、写外部根被拒且宿主不出现该文件、写私沙落回宿主；Linux 的 9p / virtiofs 两趟与 Windows 的 SMB/cifs（含 `SOLOMNI_UNC_ROOT` 给的 UNC 外部根）均已验。虚拟根产物本身（ext4 块大小与特权位 / 属主回填）由 T4 探针 `tests/linux/probes/guest_image.rs` 用清单的同一份 `rootfs.ext4` 验（Windows 用同一份 ext4，不再有单独的 qcow2）。
 - 共享后端按平台组合验：Windows 走 WHPX + SMB；Linux 走 KVM，virtiofs 与 9p 两趟各跑一次，实际档位由 guest 挂载表的 `fstype` 判（见 [docs/testing/execution-ci.md](../testing/execution-ci.md) 的「虚拟机档与真机行为（本地 opt-in）」）。
 - 诊断的真机断言也在 `vm` 段里：guest 里起一个后台忙进程后，`guest_diagnose` 要列出该 pid 与 CPU / 内存 / 负载 / 挂载——那张挂载表同时就是共享档的判据。
 - 多台虚拟机档会话并发时各写自己的每租约可写层（不共写基础镜像），同时台上限 `max_guests`（见「五、并发与可写层」）。
@@ -73,14 +73,14 @@
 - 本机档定版只认包；多版本而没有定版 = 该模块的工具不可用并提示定版；没有包、没有 base、也没有可用回退 = 缺能力；`system` 类包不服务本机档。
 - 直接动作、常驻服务、`--build` 与成员循环同一把尺子；它们没有定版入口，多版本取包库稳定序第一个；运行包集合在会话装配时固定，放入新包后重新启用会话生效。
 - 虚拟机档装载（只发生在虚拟机档）：prefix 包在起 guest 后把 `<prefix>/bin/*` 软链进 `/usr/local/bin`（裸名命令因此可用）；system 包按 `provides_paths` 把只读载荷叠写进系统路径（复制合并 + "已叠"标记，失败不落标记）。
-- 虚拟机档缺包 = 该模块的工具跑不了：在「开始」那一刻如实拒绝（不拉一台跑不了工具的 guest——没有工具，用户完不成工作，降级对他没有意义）；能力由两处之一满足：`data/runtimes/` 包库，或 guest 里可用（`guest.yaml` 的 `runtimes`；产品供给的镜像由运行期编排写入并逐个自证）。
+- 虚拟机档缺包 = 该模块的工具跑不了：在「开始」那一刻如实拒绝（不拉一台跑不了工具的 guest——没有工具，用户完不成工作，降级对他没有意义）；能力由两处之一满足：`data/runtimes/` 包库，或 guest 里可用（`guest.yaml` 的 `runtimes`；产品供给的镜像由构建期 chroot 逐个自证后写入）。
 - 选型不成立（同一能力多版本而用户没定版 / 定版指定的版本不在库里 / 两个包写进同一处路径）=「开始」那一刻如实拒绝，由用户解决选型后再开始。
 - 模块工具在 guest 里只能串行（`module.yaml` 的 `tools.<名>.parallel` 不改变这一点）：同一租约一把锁、一台 guest 只有一条 QGA 命令通道；`parallel` 表达的是"可并发"的意图，在不具备并发条件的执行环境里以串行为准（不算违约）。
 
 ## 五、并发与可写层
 - 每个主会话树一条 guest 租约（固定 `-m 2048 -smp 2`）；协作子会话与 proxy 根及其子工作都共用这一条。
 - 同时台上限是设置项 `max_guests`（默认 2，0 = 不限制），按主会话树计数，到上限如实拒绝；同一租约重启不占新名额（见 `REGISTRY_SPEC.md` 与 `src/units/business/vm/domain/exec.rs` 的 `admit_guest`）。
-- 会话启动时用 qemu-img 在基础镜像上建一份每租约可写层（`data/.vm/overlays/<租约>.qcow2`），删会话即丢——多台并发不同写一份基础镜像；供给编排直写基础镜像（它要改的就是镜像本身，`GuestSpec.isolated = false`）。
+- 会话启动时用 qemu-img 在基础镜像上建一份每租约可写层（`data/.vm/overlays/<租约>.qcow2`），删会话即丢——多台并发不同写一份基础镜像。
 - 启用 = 按基础镜像重建 guest：guest 内未落到宿主挂载点（共享区 / 外部工作区 / 沙箱 / 模块目录）的改动不保留。
 - root 只有磁盘镜像一种（qcow2 / raw ext4；`sandbox::api::classify_base` 只认这个）：会话每次叠一份每租约可写层，谁也不写基础镜像；有内核就直启（`root=/dev/vda`），没有就靠镜像自带引导。
 - 还原到初始状态：设置 → 存储空间 / `solomni --provision --reset=<虚拟根> --yes` 会删掉 `data/.vm/guest/<名>` 再按清单重装（不备份、不可撤销）；成功后同时清该虚拟根的构建缓存；它不是删除虚拟根：基础镜像仍会重建出来；有活跃 guest 或构建锁时拒绝。
@@ -98,25 +98,21 @@
 - 起停本身不在核心线程上跑（两段式见 `docs/runtime/README.md` 的「长步骤的边界」）。
 - 执行路径上 guest 表锁只用来取租约，`exec` 在该租约自己的锁下跑：跨租约并行、同一租约串行；工作区版本库的写闸同理按工作分。
 
-## 六、依赖、虚拟根与运行期自证
+## 六、依赖、虚拟根与构建期自证
+
 - 依赖由 `provision` 单元按清单（`dependencies.yaml` + `links.yaml`，需用户同意、只写项目内）装进 `data/.vm/`。
 - 依赖（QEMU / `virtiofsd` / SMB helper / 镜像）不预置、不分发（解归档的入口程序装完补可执行位——便携包里的 zip 常常不带 unix 权限位），由 `provision` 单元在 Linux / Windows 上按 `dependencies.yaml` + `links.yaml` 下载并解包进项目内 `data/.vm/`（需用户同意；入口 `solomni --provision --ensure --yes`；下载后按台账核对 sha256——自托管资产在清单条目里（`release:<tag>/<资产>` + `sha256:`）、链接类在 `links.yaml` 里成对，不 pin 的源如实不校验）。
 - 产品检测、指路并给出补齐入口；`qemu_path` / `virtiofsd_path` / `smbd_path` 可登记（配置界面的「外部工具」写这三项，登记值优先，写空 = 回自动发现）。
-- Linux：QEMU（pkgforge Anylinux AppImage）、virtiofsd 与默认虚拟根 `debian-13`（cloud 镜像 rootfs → `rootfs.ext4` 磁盘镜像 + 通用内核 + initrd + qemu-guest-agent，装进 `data/.vm/guest/debian-13/`；会话的可写层叠在镜像上）；构造配方按清单 `family: debian` 取，当前只有 Debian 一份。
-- Windows：官方源码在 MSYS2（mingw-w64）下自建的 QEMU 11.1.1 便携包（`--enable-slirp`，固件按真实文件打包）、Debian cloud qcow2（与 Linux 同一个虚拟根 `debian-13`，装进 `data/.vm/guest/debian-13/`）与 `guest.yaml`。
-- 虚拟根里真有什么由 `kind: guest-runtime` 的运行期编排（Rust 侧，不依赖仓库脚本）起一次 guest 逐个自证后写进画像。
-- 两端都只把自证过的能力写进 `guest.yaml` 的 `runtimes`（例如 `[python, node, cc, gcc]`；`gcc` 是 `build.needs` 用的可执行名）。
-- Windows：首启经 cloud-init 装 `qemu-guest-agent`；维护启动装 `python3` / `cifs-utils` / C-C++（`gcc` `g++` `make` `libc6-dev`），并从固定版本官方二进制装 Node。
-- Linux：`guest-rootfs` 把 agent 装进磁盘镜像（`.qga-ready` 标记让编排跳过首启）；维护启动装 `python3` 与 C-C++，并从固定版本官方二进制装 Node；共享客户端保持镜像声明的 9p / virtiofs。
-- 两端都是普通 ext4 磁盘根；C/C++ 走 Debian apt 标准路径，Node 走官方发行包的固定 URL + sha256。
-- Linux 镜像是普通 ext4 磁盘根，由 `unshare -r` + `mke2fs -d` 打包（镜像里的属主才是 root），打包后按源镜像回填特权位与 uid/gid——rdump 与 mke2fs 都拿不到它们；整段编排在 Rust 侧。
-- 全量补齐（`--ensure --yes`）时这一条起不了 guest（缺 KVM / WHPX 这类机器事实）只如实跳过并继续；显式点名（`--ensure=vm.guest-runtime.linux`）才硬失败。
+- **两平台共用一份 guest 虚拟根 `debian-13`**：清单只有一条 `vm.guest.debian-13`（`os: any`、`kind: archive`），从 `guest/debian-13-<快照>` 的 release 下载 `debian-13-amd64-<快照>.tar.xz` 解到 `data/.vm/guest/debian-13`——`rootfs.ext4` + 通用内核 `vmlinuz` + `initrd.img` + `guest.yaml`，sha256 同一份。构造只在 Linux 构建机（隐藏模式 `solomni --build-guest-image`）做：固定 Debian 快照 → 通用内核 → qemu-guest-agent → initrd → 构建期 chroot 装默认运行能力 → 禁用 cloud-init → ext4 → 属性回填；细节见 [docs/provision/README.md](../provision/README.md)。
+- 虚拟根里真有什么由构建期 chroot 逐个自证，写进 `guest.yaml` 的 `runtimes`（`[python, node, cc, gcc]`）与 `clients`（`[9p, virtiofs, cifs]`）。不再有 `guest-runtime` 的运行期编排：补齐虚拟根只需下载 / 解包，不需要起 guest，也不依赖 KVM / WHPX。
+- Windows 与 Linux 一样走 `-kernel` / `-initrd` / `-append console=ttyS0 root=/dev/vda rw` 直启（`-drive if=virtio` 指向每租约可写层）：不再有单独的 Windows qcow2、cloud-init 首启或运行期 apt 装包。
+- Linux 镜像由 `unshare -r` + `mke2fs -d` 打成普通 ext4 磁盘根（镜像里的属主才是 root）；打包后按源镜像回填特权位与 uid/gid——rdump 与 mke2fs 都拿不到它们。C/C++ 走 Debian 包的 `/usr/bin/gcc`、`/usr/bin/g++`，Node 走官方发行包的固定 URL + sha256。
 - 虚拟根 = 项目内 `data/.vm/guest/<名>` 的一格目录：一份磁盘镜像（`rootfs.ext4` / `rootfs.qcow2` / `disk.qcow2` / `disk.raw` / `rootdisk.qcow2`）——会话的每租约可写层叠在它上面；可选 `vmlinuz` / `initrd.img`（有内核就直启并传 `root=/dev/vda`，没有就靠镜像自带引导）。
-- 一格目录里的 `guest.yaml` 声明画像（`id` / `arch` / `os` / `agent` / `clients` / `runtimes`）：`runtimes` 是 guest 里确实可用的运行能力名，如 python / node，选型诊断据此不必再要 `data/runtimes/` 包；缺省按目录名与 Debian 默认（os 缺省 linux），不认识的值如实拒收。
-- 清单（`dependencies.yaml`）给每条 guest 条目一个 `guest:` 名，多条条目可以共同装一个虚拟根；名字按 guest 的「发行版-大版本」取（`debian-13`），不按宿主平台取——两个宿主装的是同一个 Debian 13；界面读 provision 的虚拟根清单，不自己看盘。
+- 一格目录里的 `guest.yaml` 声明画像（`id` / `arch` / `os` / `agent` / `clients` / `runtimes`）：`runtimes` 是 guest 里确实可用的运行能力名（如 python / node），选型诊断据此不必再要 `data/runtimes/` 包；缺省按目录名与 Debian 默认（os 缺省 linux），不认识的值如实拒收。
+- 清单（`dependencies.yaml`）给每条 guest 条目一个 `guest:` 名（当前只有一条 `debian-13`，两平台同一份）；名字按 guest 的「发行版-大版本」取，不按宿主平台取。界面读 provision 的虚拟根清单，不自己看盘。
 - 真机验收的门槛：总闸 `SOLOMNI_VM_LIVE=1`（旅程段与平台探针都读它，缺省打 `[探针]` 跳过，不算通过）；`SOLOMNI_VM_QEMU` / `SOLOMNI_VM_VIRTIOFSD` 是夹具登记进 `settings.yaml` 的**工具路径**，登记与否决定这一趟算哪一共享档——Linux 要跑两趟：装了 virtiofsd 并登记它跑 virtiofs，本机确实没有 virtiofsd 时跑 9p；`SOLOMNI_VM_GUEST` 点名虚拟根，不设就取清单里装齐的那个（名字不写死在测试里）；`SOLOMNI_UNC_ROOT` 给第二个外部根。Windows 的 smbd 没有环境变量入口，走清单补齐或登记的 `smbd_path`。完整约定见 [docs/testing/execution-ci.md](../testing/execution-ci.md) 的「虚拟机档与真机行为（本地 opt-in）」。
 - 共享边界的读写验收按**当次允许集**判，不另设只读挂载档的探针（判据见本文「稳定挂载根」）：`vm` 旅程段的外部工作区子场景钉四条——只读授予写不进且宿主目录不出现新文件、可写挂载的写入实时落回宿主，另两条分辨「不给读」（EACCES，errno=13）与「没挂上」（ENOENT）。Linux 的 9p / virtiofs 两趟与 Windows 的 SMB/cifs（含 UNC 外部根）均已拿到证据。
-- 取消的真机证据在 `vm` 旅程段里：一条长命令跑着时按「停止」，回执要 `[shell] 用户停止`、guest 内不留残留 `sleep`、会话不再在跑——判决以无孤儿 + 快速返回为准（不依赖共享后端，`NoneShare` 也能成立）。`timeout_secs` 到点的超时回执与「两台 guest 共用一份基础镜像而互不写坏」的并发可写层当前没有等价用例，记在 `tests/gaps.yaml` 的 `vm.live-overlay-and-timeout`。
+- 取消的真机证据在 `vm` 旅程段里：一条长命令跑着时按「停止」，回执要 `[shell] 用户停止`、guest 内不留残留 `sleep`、会话不再在跑——判决以无孤儿 + 快速返回为准（不依赖共享后端）。`timeout_secs` 到点的超时回执与「两台 guest 共用一份基础镜像而互不写坏」的并发可写层当前没有等价用例，记在 `tests/gaps.yaml` 的 `vm.live-overlay-and-timeout`。
 - 直调通道只到状态行，cwd·耗时尾行由工具层在端到端 shell 回执里追加（见 [tools-and-roles.md](../tools/tools-and-roles.md) 的「执行类系统工具：shell」）。
 - macOS 保持检测 + 指路（缺口见 `tests/macos/gaps.yaml`）；产品侧构造链当前只有 Debian 配方，其它 Linux 发行版可用预构造镜像 + `guest.yaml`。
 
@@ -141,7 +137,7 @@
 
 ## 改动本单元时必须同步
 - `RUNTIME_SPEC.md` → 包契约；`docs/builds/README.md` → 构建；本单元的用例测试在 `src/tests/vm/`。
-- 改虚拟根构造或运行期编排 → `docs/provision/README.md`；改 `GuestSpec.seed` / `guest_wait_agent` 要同时改那里的编排。
+- 改虚拟根构造 / 默认运行能力 / 统一产物 → `docs/provision/README.md`（构造与构建入口）；改 `GuestSpec.seed` / `guest_wait_agent` 契约要同步那里的编排说明。
 - 新增端口或替身 → `docs/testing/doubles.md` 的端口矩阵。
 - `REGISTRY_SPEC.md` → `max_guests` 等设置字段；`docs/tools/tools-and-roles.md` → 路径模型与系统工具寻址。
 

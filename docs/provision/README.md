@@ -1,7 +1,7 @@
 # provision（依赖补齐）
 
 > 定位：把「不预置、不分发」的依赖按清单下载、解包进产品内，并管一次补齐作业。
-> 效力：规范｜核对：2026-11-28｜依据：`src/units/business/provision/api.rs`
+> 效力：规范｜核对：2026-12-20｜依据：`src/units/business/provision/api.rs`
 > 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
 
 ## 管什么 / 不管什么
@@ -32,9 +32,7 @@
 | `archive`（默认） | 解归档到 `install`。 |
 | `appimage` | 自带 `--appimage-extract`，不依赖 FUSE；保持包内原布局（applet 按 `argv[0]` 找 `../shared/bin/<名>`）。 |
 | `file` | 单文件直下，按 `probe` 的文件名落盘。 |
-| `guest-disk` | 单文件（Debian cloud qcow2）+ `guest.yaml` 基础画像；镜像已在场时**不覆盖**（运行期状态在里面）。 |
-| `guest-rootfs` | Debian 虚拟根多步构造，见「二、guest-rootfs」；构造配方按清单 `family` 取。 |
-| `guest-runtime` | 虚拟根的运行期编排，见「三、guest-runtime」。 |
+| `guest-rootfs` | 只给构建入口用的 Linux 构造配方（当前清单不用）；由 `solomni --build-guest-image` 调用，见「二」。 |
 | `toolchain` | 基础工具链（Python / Node / C-C++）：装进 `.tools/toolchains/`，登记 `active.json`——布局与 `--ensure` 语义见下。 |
 
 - 解归档的入口程序（清单 `probe` 指到的那个）装完会补**可执行位**：zip 不一定带 unix 权限位，解出来会是不能跑的 0644（例如 `virtiofsd` 的便携包）。
@@ -46,41 +44,41 @@
 - 装完（以及 `env.js` 装好构建期 Zig cc 后）由登记者以磁盘在场项为准写 `.tools/toolchains/active.json`：产品 `--provision` 时 Rust 侧按清单全量重写，`env.js` 只合并 `cc` 条目（保留已有 python / node）；格式是 `{target, profile:[工具 id], tools:[{id, version, bin:[…], env:{}}]}`（临时文件 + rename 原子提交）。启动期（`entry::toolchains`）只读这一份把项目内 `bin` 前置到 PATH，不重新扫盘。
 - **组别名**：`--ensure=toolchain` 按清单的 `kind` 取**还没按当前清单装好**的条目 id，装好的不重装（260 MB 的包不重解）；一条不缺时直接打印 `toolchain：没有缺项，无需补齐`，不起作业、不联网。`--ensure=<id>`（如 `toolchain.node.windows-x86_64`）仍按 id 点名；裸 `--ensure` 是清单全量（含 QEMU / guest 等大件）；kind 与 id 不能混写（如实拒绝）。
 
-## 二、guest-rootfs：Debian 虚拟根的多步构造
+## 二、统一 guest 虚拟根：固定快照 → 两平台同一份
 
-- 一条 `guest-rootfs` 的构造配方由清单的 `family` 显式指定；当前只有 `debian`（Debian 13 cloud 镜像），配方只描述 initrd 这一步（配置路径 / 模块写法 / 构建命令 / 产物）。内核 / agent / 系统清理 / 运行期编排仍是 Debian 专用。别的发行版可以走预构造镜像 + `guest.yaml`（不经过这条构造链）；要由产品构造时再补同形状的配方，不运行时嗅探、不回落 Debian，没声明或不认识的 `family` 如实拒绝。
-- 一条 `guest-rootfs` 条目按顺序做这些事，只写项目内：
+- 清单里带 `guest:` 的条目现在只有一条 `vm.guest.debian-13`：`os: any`、`kind: archive`、`source: release:guest/debian-13-<快照>/debian-13-amd64-<快照>.tar.xz`，sha256 按 64 位 pin 住。归档解到 `data/.vm/guest/debian-13`，里面是 `rootfs.ext4` + 通用内核 `vmlinuz` + `initrd.img` + `guest.yaml`；Linux 与 Windows 消费同一个 sha256。
+- 构建入口是隐藏模式 `solomni --build-guest-image`（`.github/workflows/guest-image.yml` 手动 workflow 调用）：输入是 `links.yaml` 的固定日期快照 `guest.debian.snapshot` 与其 `guest.debian.snapshot.sha256`（不是滚动 `latest`）。构建前清掉旧虚拟根与旧 `disk.raw` / `rootfs.ext4`，不拿上次的中间物冒充这次快照。CI 在 Linux runner 上构建、打包并发布 `guest/debian-13-<快照>` 的 release；Windows 本地不造 ext4，也不需要 `unshare` / `mke2fs`。
+- 构造顺序（`install_guest_rootfs`，配方按 `family: debian` 取；initrd 的差异只在 `initrd.rs` 的配方）：
 
-1. 缓存里解开 cloud 镜像 tar，得到 `disk.raw`（GNU sparse，用系统 `tar`）。
+1. 缓存里解开固定快照 tar，得到 `disk.raw`（GNU sparse，用系统 `tar`）。
 2. `sfdisk` 读 GPT 取 root 分区，`dd` 切出 `rootfs.ext4`。
-3. `debugfs rdump` 把 rootfs 解成目录树。**此时先读出一份「打包会丢」的属性清单**（特权位 setuid / setgid / sticky、非 root 属主与属组）——随后要装内核与 agent，目录树不再与源镜像一一对应。
-4. 装通用内核。cloud 镜像自带内核的 `CONFIG_NET_9P` 没编（`# CONFIG_NET_9P is not set`），共享回退档 9p 就用不了；所以只在「已装 ABI 真带 `9pnet_virtio` 模块」时沿用，否则装与 rootfs 同 Debian 大版本的**普通**通用内核（排除 `-rt-` / `-cloud-`）。
-5. 装 `qemu-guest-agent`：候选按 rootfs 的 Debian 大版本排（`debian_major` 读 `/etc/debian_version`，同代的排前），**每一份都要在基础根里 `unshare -r` + `chroot` 跑一次 `qemu-ga --version` 自证**，起不来的直接换下一份。原因：`deb.debian.org` 的 `pool/main/q/qemu/` 跨 suite 共用一个目录，只看"数字最新"会拿到 sid 的 RC——它按更新的 liburing 符号版本链接（`LIBURING_2.10`），在 stable 镜像里每次启动就被 `ld.so` 判死，guest 的 agent 单元烧光 systemd 的重启预算后永不再起，表现是「等 guest 里的 qemu-guest-agent 超时」。全部候选都自证不过就硬失败，不把跑不起来的 agent 交出去。
-6. 清掉 cloud 镜像留下的 `fstab` 与 remount 单元（root 由内核命令行给出），按配方的配置路径与写法补 9p / virtio 模块，在 chroot 里生成 initrd（执行器固定 guest PATH，失败带退出码与输出尾部），并把 `vmlinuz` / `initrd.img` 两个稳定软链换指。
-7. 写基础 `guest.yaml` 画像。
-8. `unshare -r` + `mke2fs -d` 把目录树打包成 `rootfs.ext4` 磁盘镜像（4 KiB 块）；镜像里的属主才是 root。
-9. 在镜像上**回填第 3 步读出的属性**并核对：rdump / mke2fs 拿不到特权位与 uid/gid。
-10. 写 `.qga-ready`（agent 已进镜像），删掉目录中间产物，只留镜像 + 内核 + initrd + `guest.yaml`。
+3. `debugfs rdump` 把 rootfs 解成目录树。**此时先读出一份「打包会丢」的属性清单**（特权位 setuid / setgid / sticky、非 root 属主与属组）。
+4. 装通用内核。cloud 内核的 `CONFIG_NET_9P` 没编，9p 回退档用不了；只在「已装 ABI 真带 `9pnet_virtio` 模块」时沿用，否则装与 rootfs 同 Debian 大版本的**普通**通用内核（排除 `-rt-` / `-cloud-`）。
+5. 装 `qemu-guest-agent`：候选按 Debian 大版本排（同代优先），每份都要在基础根里 `unshare -r` + `chroot` 跑 `qemu-ga --version` 自证；自证不过就换下一份，全不过硬失败。
+6. 清掉 cloud 镜像留下的 `fstab` 与 remount 单元；补 9p / virtio 模块，在 chroot 里生成 initrd，并换 `vmlinuz` / `initrd.img` 两个稳定软链。
+7. **构建期烘默认运行能力**（不再有运行期编排）：chroot 里 apt 装 `python3 gcc g++ make libc6-dev xz-utils curl ca-certificates cifs-utils`；Node 走 `links.yaml` 固定 URL + sha256 的官方二进制解到 `/opt/solomni/toolchains/node/24.11.0`；写 `gcc/g++/cc/c++` 包装，并在 chroot 里跑 `python -V` / `node --version` / 一次最小 C++ 编译自证。默认运行能力只有 `python`、`node`、`cc`、`gcc`。
+8. 写 systemd-networkd DHCP 配置（`10-solomni.network`）并启用 `systemd-networkd` / `systemd-resolved`；`resolv.conf` 指向 slirp 的 `10.0.2.3`。这是 cloud-init 被关掉后两平台共用的配网。
+9. `cloud-init clean --logs --machine-id` 清掉实例状态与 machine-id，并写 `/etc/cloud/cloud-init.disabled`（官方关闭方式）；首启不再联网、不再走 cloud-init 时序。
+10. 写 `guest.yaml`：`clients: [9p, virtiofs, cifs]`、`runtimes: [python, node, cc, gcc]`（构建期已自证）、`agent: qga`。一份画像同时服务两平台（Linux 共享链仍取 9p / virtiofs，Windows 取 cifs）。
+11. `unshare -r` + `mke2fs -d` 把目录树打成 `rootfs.ext4`（4 KiB 块）；在镜像上**回填第 3 步的属性**并核对。
+12. 删掉目录中间产物，只留 `rootfs.ext4`、`vmlinuz`、`initrd.img`、`guest.yaml`。
 
-- 调用的系统工具：`tar` / `sfdisk` / `dd` / `debugfs` / `ar` / `unshare` / `mke2fs` / `chroot`。
-- 重跑时：缓存里的 `disk.raw` / `rootfs.ext4` 与已解出的目录树直接复用；打新镜像前先删掉上一次的 `rootfs.ext4`（否则那份旧镜像会被一起打进新镜像）。
+- 构建机（只在 CI 的 Linux 侧）调用的系统工具：`tar` / `sfdisk` / `dd` / `debugfs` / `ar` / `unshare` / `mke2fs` / `chroot`。产品用户只下载并解包归档，不需要这些工具，也不需要本机有 KVM / WHPX 才能补齐虚拟根。
+- 产物格式是 tar.xz（`archive` 解包走纯 Rust）：实测当前基线压缩后 522,132,060 B（约 498 MiB）；解包后 `rootfs.ext4` 2,923,397,120 B（2788 MiB，目录占用 1251 MiB，`dumpe2fs` in-use 约 1385 MiB、稀疏实占约 1.4 GB）。`debian:13-slim` 的直接量（Docker Hub OCI）：压缩层 29,929,815 B，解包 79,108,986 B，78 包 / Installed-Size 120,115 KiB；没有内核、systemd、init、qemu-guest-agent、python3、node、gcc、g++、cifs-utils。当前全量基线 366 包 / 752,866 KiB；slim 当不了 VM 根，仍要补回内核 / init / qga / 运行包 / 配网与自证，本轮不切基线。
 
-## 三、guest-runtime：虚拟根运行期编排
+## 三、统一产物的消费与画像
 
-- 经 `vm::api` 起一次 guest，装运行包并**逐个自证**，只把自证过的能力写进 `guest.yaml` 的 `runtimes`：
-  - Windows 虚拟根：首启经 cloud-init 种子装 `qemu-guest-agent`，落 `.qga-ready`。
-  - Linux 虚拟根：agent 由 `guest-rootfs` 装进镜像，`.qga-ready` 让编排跳过首启；维护启动先按 QEMU 用户网络配网。
-  - 维护启动两端同一条路：整份刷新 apt lists、装 python3 与 C-C++（gcc / g++ / make / libc6-dev），并从固定版本官方二进制装 Node（Windows 另加 cifs-utils，客户端声明写成 cifs；Linux 保持镜像声明的 9p/virtiofs）。
-  - 自证命令是 `python -V`、`node --version` 与一次最小 C++ 编译：三者都通了才声明；通过后写 `.runtimes-ready`，失败不写（下次重试）。
-  - 当前基础镜像按 2.3 GB 构造（留 1.5 GB 余量）；不是这个基线的虚拟根**不在支持范围**，不自动修补——删除 `data/.vm/guest/<名>` 后重新 `--provision --ensure --yes`。
-  - 全量补齐时这一条失败只如实跳过并继续；显式点名才硬失败——它依赖本机能起 guest。
+- 两平台消费同一条 `vm.guest.debian-13` 依赖；Windows 侧与 Linux 一样走 `-kernel` / `-initrd` / `-append console=ttyS0 root=/dev/vda rw` 直启（`-drive if=virtio` 仍是每租约可写层叠在 `rootfs.ext4` 上的根）。
+- 不再有 `guest-runtime` 的「起 guest、apt 装包、写 `.runtimes-ready`」链：默认运行能力与共享客户端是构建期装好、自证、写进 `guest.yaml` 的；`guest.yaml` 的 `runtimes` 是构建期 chroot 自证的结论。
+- 补齐不再需要 vm 入站面（也不再要求起 guest）；虚拟机档的可就绪性仍由 `vm` 的 tier 判据读 `guest.yaml` 与共享客户端决定。
+- 当前基线：`rootfs.ext4` 2788 MiB（`used` 1251 MiB 由 `pack_guest_base` 的目录占用计算，按 `used + max(1.5 GiB, used/2)` 取整）；不是该基线的虚拟根不在支持范围，删掉 `data/.vm/guest/<名>` 后重新 `--provision --ensure --yes`（或 `--reset`）即可按清单重装。
 
 ## 四、安装身份与台账
 
 - **装好 ≠ 探针在场**：每条依赖有一个安装身份，算自清单字段、pin 的 sha256 与工具链载荷（再加一个模式版本号，安装布局或判定口径变了就加一）。身份不同的旧产物是「旧安装」，不是「装好了」。
 - 台账在 `data/.vm/state/deps.json`：`{依赖 id: {identity, placement}}`——**装的是哪份内容**与**装在哪**分开记，`placement` 是清单的 `install` / `probe`（相对产品根）。每装好一条就以临时文件 + rename 写一次（后面某条失败时，前面装好的不会白装）。
 - **位置变了只搬家**：清单把同一条的 `install` / `probe` 改到别处、而身份没变时，把旧落点的产物 rename 到新落点（跨卷才退化成复制 + 删源），不下载也不重解；台账落点跟着更新。这正是安装目录不算进身份的理由——位置不是内容。
-- 身份变了（pin 升级、清单改内容或载荷、模式版本加一）就先清掉这条依赖自己产出的那份东西再重装：`guest-disk` / `guest-rootfs` / `archive` / `appimage` / `toolchain` 清整个 `install` 目录，`file` / `guest-runtime` 只清 `probe`；缓存按 pin 现验：旧 pin 下缓存的那份会在下次下载时被替换一次（校验仍不符才如实报错）。
+- 身份变了（pin 升级、清单改内容或载荷、模式版本加一）就先清掉这条依赖自己产出的那份东西再重装：`archive` / `appimage` / `toolchain`（以及构建用 `guest-rootfs`）清整个 `install` 目录，`file` 只清 `probe`；缓存按 pin 现验：旧 pin 下缓存的那份会在下次下载时被替换一次（校验仍不符才如实报错）。
 - 状态（`status` / `--provision` / 界面的「缺什么」）与 `--ensure=<kind>` 的缺项判定都走这套：`present` = 探针在**清单写的落点**在场且身份一致；探针在场但身份不符时 `stale` 为真，界面与 CLI 能分清「没装」与「装的是旧版本」。
 
 ## 五、缓存与完整性
@@ -94,9 +92,9 @@
 
 ## 六、自托管依赖的 Release 版本
 
-- 按依赖族发版：QEMU 用 `qemu/<版本>`，virtiofsd 用 `virtiofsd/<版本>`；不走一个包住所有依赖的 `deps` 大包。
+- 按依赖族发版：QEMU 用 `qemu/<版本>`，virtiofsd 用 `virtiofsd/<版本>`，guest 虚拟根用 `guest/debian-13-<快照>`；不走一个包住所有依赖的 `deps` 大包。
 - 清单写 `source: release:<tag>/<资产>`；`links.yaml` 的 `release.base` 只是下载根，不带具体版本。
-- 每个 release 带 `SHA256SUMS`；QEMU 的 release 同时带 GPL 对应源码与打包源码，virtiofsd 的 release 带许可证副本。
+- 每个 release 带 `SHA256SUMS`；QEMU 的 release 同时带 GPL 对应源码与打包源码，virtiofsd 的 release 带许可证副本，guest 虚拟根带 Debian 快照来源 / 许可说明（见 `dependencies/THIRD-PARTY-NOTICES.md`）。
 - 旧 release 在仍被 Solomni 版本引用时**不删、不覆盖**；升级时新增 tag，旧 tag 保留。
 - 哈希仍由 `node pins.js update` 生成；`pins.js check` 只读比对当前 pin，不判断是否有新版本。
 
@@ -104,7 +102,7 @@
 
 - 主程序**每次判据取用时**自动采用项目内补齐的可执行文件（`api::Provision::tool_location` 的 `provisioned` 那份；显式登记优先，取到的是拼接产品根后的绝对路径）——装完即生效，不需要重启进程。
 - 共享后端全部在装配期持有，哪一档在起 guest 那一刻按候选挑（见 [docs/vm/README.md](../vm/README.md) 的「多平台组合」）。
-- 补齐面与会话面是**两份 vm 入站面**：补齐面只持内部 `none`（运行期编排只经 QGA，不挂载），会话面只持用户档；`none` 不进用户候选链——否则 `clients` 为空的 guest 会被静默当成无共享启动。
+- 补齐面不持 vm 入站面：虚拟根只是归档下载与解包，不再起 guest。
 
 ## 八、作业与进度
 
@@ -120,7 +118,7 @@
 - **自托管 release 资产按依赖族发版**（`source: release:<tag>/<资产>`），连 `sha256:` 一起登记（值由 `node pins.js update` 从该 release 的 `SHA256SUMS` 或 GitHub API digest 生成）；链接类源的校验值写进 `links.yaml` 的 `<键>.sha256`。升级资产时 URL 与校验值必须同一个 diff 改掉（`dependencies.yaml`）；哈希不手抄，跑 `node pins.js update` 后用 `node pins.js check` 复核。
 - 改入站契约或路由 → `docs/presentation/contracts.md` 的 ROUTES 表与 `src/tests/routes.rs`（契约测试机器比对）。
 - 改下载 / 解包机制 → kernel 的 `io::net` / `unpack` 单元地图。
-- 改 guest 运行期编排 → [docs/vm/README.md](../vm/README.md) 与 vm 的 `GuestSpec.seed` / `guest_wait_agent` 契约。
+- 改 guest 构造 / 默认运行能力 / 画像 → [docs/vm/README.md](../vm/README.md) 与 `src/units/business/provision/detail/guest_image/runtime.rs`；改 Windows 直启看 `src/units/business/vm/detail/qemu.rs` 的 `engine_args`。
 
 ## 本目录
 

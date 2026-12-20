@@ -1,0 +1,116 @@
+# 手动构建并发布两平台共用的 Debian 13 guest 虚拟根（不是验收门禁）。
+# 输入是 links.yaml 的固定快照；产物是 rootfs.ext4 + vmlinuz + initrd.img + guest.yaml 的 tar.xz 与 SHA256SUMS，
+# 发到 guest/debian-13-<快照> 的预发布。构建只在 Linux runner 上做（需要 unshare -r / mke2fs -d，无 KVM 也可）。
+name: guest 虚拟根镜像
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "构建后创建 guest/<tag> 预发布（离线验证构建可关）"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guest-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 构建并发布统一 guest 虚拟根
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: write # 只在发布步骤里用 GITHUB_TOKEN 创建 release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      # 与 quality job 同一口径：Rust / cc / python / node 走 env.js，组件与供应链工具走 setup-dev。
+      - name: 装齐项目内开发工具链（env.js + setup-dev）
+        shell: bash
+        run: |
+          set -euo pipefail
+          node env.js setup --yes
+          node setup-dev.js --yes
+
+      - name: 安装 guest 构造的系统工具（e2fsprogs / util-linux / binutils / xz）
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends e2fsprogs util-linux binutils xz-utils
+
+      # 构造里的 unshare -r / chroot 要非特权 userns；Ubuntu 24.04 runner 默认用 AppArmor 限制它。
+      - name: 放开 runner 的非特权 user namespace（仅本次构建）
+        shell: bash
+        run: |
+          set -euo pipefail
+          knob=$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo '无此开关')
+          echo "runner 原状 kernel.apparmor_restrict_unprivileged_userns=${knob}"
+          if [ "$knob" != "0" ] && [ "$knob" != "无此开关" ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          unshare -Ur true
+          echo "userns 可建"
+
+      - name: 构建统一 guest 虚拟根（固定链接快照 → data/.vm/guest/debian-13）
+        shell: bash
+        run: |
+          set -euo pipefail
+          node dev.js run -- cargo build --bin solomni
+          node dev.js run -- ./target/debug/solomni --build-guest-image
+
+      - name: 打包 tar.xz 与 SHA256SUMS
+        id: pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          url=$(grep -E '^guest\.debian\.snapshot:' links.yaml | awk '{print $2}')
+          snap=$(basename "$url" | sed -E 's/^debian-13-genericcloud-amd64-(.+)\.tar\.xz$/\1/')
+          test -n "$snap"
+          asset="debian-13-amd64-${snap}.tar.xz"
+          tar -C data/.vm/guest/debian-13 -cJf "$asset" rootfs.ext4 vmlinuz initrd.img guest.yaml
+          sha256sum "$asset" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          cat SHA256SUMS
+          echo "asset=$asset" >> "$GITHUB_OUTPUT"
+          echo "tag=guest/debian-13-${snap}" >> "$GITHUB_OUTPUT"
+          echo "snap=${snap}" >> "$GITHUB_OUTPUT"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          { echo '### 统一 guest 虚拟根已打包'; echo ''; cat SHA256SUMS; echo ''; echo "- 快照: $url"; echo "- 归档成员: rootfs.ext4, vmlinuz, initrd.img, guest.yaml"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 发布 guest/debian-13-<快照> 预发布（不覆盖既有 release）
+        if: ${{ inputs.publish }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.pack.outputs.tag }}
+          ASSET: ${{ steps.pack.outputs.asset }}
+          SNAP: ${{ steps.pack.outputs.snap }}
+          SNAPSHOT_URL: ${{ steps.pack.outputs.url }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::release $TAG 已存在：旧 release 不覆盖，请用新快照或手工处理"
+            exit 1
+          fi
+          cat > release-notes.md <<EOF
+          # Debian 13 统一 guest 虚拟根（${SNAP}）
+
+          - 源快照: ${SNAPSHOT_URL}
+          - 归档成员: rootfs.ext4 + vmlinuz + initrd.img + guest.yaml
+          - 构建: Linux runner 上 solomni --build-guest-image（.github/workflows/guest-image.yml）
+          - 默认运行能力: python / node / cc / gcc；共享客户端: 9p / virtiofs / cifs；cloud-init 已禁用
+          - 许可证与对应源码说明: dependencies/THIRD-PARTY-NOTICES.md
+          EOF
+          gh release create "$TAG" "$ASSET" SHA256SUMS --title "Debian 13 guest 虚拟根 ${SNAP}" --notes-file release-notes.md --prerelease

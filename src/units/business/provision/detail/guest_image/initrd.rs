@@ -205,7 +205,7 @@ mod tests {
             arch: "x86_64".to_string(),
             install: "data/.vm/guest/debian".to_string(),
             probe: "data/.vm/guest/debian/rootfs.ext4".to_string(),
-            source: "guest.debian.image".to_string(),
+            source: "guest.debian.snapshot".to_string(),
             kind: "guest-rootfs".to_string(),
             guest: Some("debian".to_string()),
             family: family.map(str::to_string),

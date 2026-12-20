@@ -2,14 +2,13 @@
 //! 管：什么时候下 / 验 / 装 / 记台账 / 清旧安装，进度行与后台作业状态，guest 根的重建流程。
 //! 不管：网络取数（Fetcher）、宿主落点（HostFs）、安装机制（Installers）、镜像构造（GuestImage）、
 //!   台账格式（Ledger）、进程事实（Procs）、清单语义与规则（domain）。
-//! 联动：呈现层经 api::Provision；组合根构造六个适配器并注入；guest-runtime 的运行期编排在 guest.rs。
+//! 联动：呈现层经 api::Provision；组合根构造六个适配器并注入。
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::kernel::ports::HostProbe;
 use crate::units::business::provision::api::{DepStatus, GuestBase, HostTool, ProcInfo, Provision};
 use crate::units::business::provision::domain::{
     Dep, Entry, deps, for_host, install_identity, is_toolchain, links, pinned_sha256, placement_of,
@@ -19,7 +18,6 @@ use crate::units::business::provision::ports::{
     Fetcher, GuestImage, HostFs, Installers, Ledger, Procs,
 };
 use crate::units::business::vm::api::ToolPath;
-use crate::units::business::vm::api::Vm;
 use crate::units::pure::exec_model::api::JobState;
 
 /// 目的：一次补齐要用的端口组合——由 `ProvisionService` 借出，后台线程自己持有一份。
@@ -30,8 +28,6 @@ pub(crate) struct Pipeline<'a> {
     pub(crate) installers: &'a dyn Installers,
     pub(crate) images: &'a dyn GuestImage,
     pub(crate) fetch: &'a dyn Fetcher,
-    pub(crate) probe: &'a dyn HostProbe,
-    pub(crate) vm: Option<&'a (dyn Vm + Send + Sync)>,
 }
 
 /// 目的：组合根交给补齐单元的全部出站端口——端口由本单元声明，适配器由根在装配时选。
@@ -42,7 +38,6 @@ pub struct ProvisionDeps {
     pub images: Arc<dyn GuestImage>,
     pub procs: Arc<dyn Procs>,
     pub fetch: Arc<dyn Fetcher>,
-    pub probe: Arc<dyn HostProbe>,
 }
 
 /// 目的：依赖补齐的实现——持产品根与全部出站端口；作业状态与取消旗在本层。
@@ -54,15 +49,12 @@ pub struct ProvisionService {
     images: Arc<dyn GuestImage>,
     procs: Arc<dyn Procs>,
     fetch: Arc<dyn Fetcher>,
-    probe: Arc<dyn HostProbe>,
-    /// Windows guest 的运行期编排要起 guest；组合根或 --provision 入口注入；只查状态时可为 None。
-    vm: Option<Arc<dyn Vm + Send + Sync>>,
     job: Arc<Mutex<JobState>>,
     cancel: Arc<AtomicBool>,
 }
 
 impl ProvisionService {
-    /// 目的：以产品根与全部出站端口建一个实现（只查状态、或只装不启动 guest 的条目用；guest-runtime 会被如实拒绝）。
+    /// 目的：以产品根与全部出站端口建一个实现。
     pub fn new(root: &Path, deps: ProvisionDeps) -> ProvisionService {
         ProvisionService {
             root: root.to_path_buf(),
@@ -72,22 +64,8 @@ impl ProvisionService {
             images: deps.images,
             procs: deps.procs,
             fetch: deps.fetch,
-            probe: deps.probe,
-            vm: None,
             job: Arc::new(Mutex::new(JobState::default())),
             cancel: Arc::new(AtomicBool::new(false)),
-        }
-    }
-
-    /// 目的：带 vm 入站面的实现（组合根 / --provision 入口用）；guest-runtime 编排需要它。
-    pub fn with_vm(
-        root: &Path,
-        deps: ProvisionDeps,
-        vm: Arc<dyn Vm + Send + Sync>,
-    ) -> ProvisionService {
-        ProvisionService {
-            vm: Some(vm),
-            ..ProvisionService::new(root, deps)
         }
     }
 
@@ -99,8 +77,6 @@ impl ProvisionService {
             installers: self.installers.as_ref(),
             images: self.images.as_ref(),
             fetch: self.fetch.as_ref(),
-            probe: self.probe.as_ref(),
-            vm: self.vm.as_deref(),
         }
     }
 
@@ -200,8 +176,6 @@ impl Provision for ProvisionService {
         let root = self.root.clone();
         let job = Arc::clone(&self.job);
         let cancel = Arc::clone(&self.cancel);
-        let vm = self.vm.clone();
-        let probe = Arc::clone(&self.probe);
         let fetch = Arc::clone(&self.fetch);
         let host = Arc::clone(&self.host);
         let ledger = Arc::clone(&self.ledger);
@@ -217,8 +191,6 @@ impl Provision for ProvisionService {
                 installers: installers.as_ref(),
                 images: images.as_ref(),
                 fetch: fetch.as_ref(),
-                probe: probe.as_ref(),
-                vm: vm.as_deref(),
             };
             let r = run_ensure(&pipeline, &ids, &cancel, &mut on_line);
             if let Ok(mut j) = job.lock() {
@@ -479,7 +451,7 @@ pub(crate) fn run(
     if picked.is_empty() {
         return Err("没有匹配的依赖 id（用 --provision 看清单）".to_string());
     }
-    // 显式点名 vs 全量补齐：运行期编排的失败在两种情形下处置不同（见下面 guest-runtime 分支）。
+    // 显式点名与全量补齐在「已在位的基础工具链要不要跳过」上不同。
     let explicit = !ids.is_empty();
     let cache = crate::units::resource::vmstore::api::paths(pipeline.root).downloads();
     pipeline.host.mkdir_all(&cache)?;
@@ -519,28 +491,24 @@ pub(crate) fn run(
             on_line(&format!("{}：装的是旧版本，清掉重装", dep.id));
             pipeline.ledger.clear(dep)?;
             pipeline.ledger.forget(&dep.id)?;
-            ledger = pipeline.ledger.snapshot();
         }
-        // 运行期编排自己不下东西：它要的镜像必须已由 guest-disk 装好；缺了编排会如实拒绝。
-        if dep.kind != "guest-runtime" {
-            let pinned = pinned_sha256(dep, links);
-            // 缓存按 pin 现验：旧 pin 下缓存的那份不是错误证据，而是该换一份——删掉重下一次。
-            let cached_ok = pipeline.host.is_file(&cached)
-                && verify_cached(&dep.id, pinned.as_deref(), &cached, &url, pipeline.fetch).is_ok();
-            if cached_ok {
-                on_line(&format!("{}：用缓存 {}", dep.id, asset));
+        let pinned = pinned_sha256(dep, links);
+        // 缓存按 pin 现验：旧 pin 下缓存的那份不是错误证据，而是该换一份——删掉重下一次。
+        let cached_ok = pipeline.host.is_file(&cached)
+            && verify_cached(&dep.id, pinned.as_deref(), &cached, &url, pipeline.fetch).is_ok();
+        if cached_ok {
+            on_line(&format!("{}：用缓存 {}", dep.id, asset));
+        } else {
+            if pipeline.host.is_file(&cached) {
+                on_line(&format!("{}：缓存与 pin 不符，重新下载", dep.id));
+                pipeline.host.remove_file(&cached)?;
             } else {
-                if pipeline.host.is_file(&cached) {
-                    on_line(&format!("{}：缓存与 pin 不符，重新下载", dep.id));
-                    pipeline.host.remove_file(&cached)?;
-                } else {
-                    on_line(&format!("{}：下载 {}", dep.id, url));
-                }
-                pipeline.fetch.download(&url, &cached, on_line)?;
+                on_line(&format!("{}：下载 {}", dep.id, url));
             }
-            // 完整性闸：刚下好的这份必须与 pin 一致（再不符就是台账或上游的问题，如实报错）。
-            verify_cached(&dep.id, pinned.as_deref(), &cached, &url, pipeline.fetch)?;
+            pipeline.fetch.download(&url, &cached, on_line)?;
         }
+        // 完整性闸：刚下好的这份必须与 pin 一致（再不符就是台账或上游的问题，如实报错）。
+        verify_cached(&dep.id, pinned.as_deref(), &cached, &url, pipeline.fetch)?;
         let dest = under(pipeline.root, &dep.install);
         pipeline.host.mkdir_all(&dest)?;
         let installed = match dep.kind.as_str() {
@@ -552,10 +520,6 @@ pub(crate) fn run(
                 .installers
                 .file(&cached, &dest, &dep.probe)
                 .map_err(|e| format!("{}：{}", dep.id, e)),
-            "guest-disk" => pipeline
-                .installers
-                .guest_disk(&cached, &dest, &dep.probe, on_line)
-                .map_err(|e| format!("{}：{}", dep.id, e)),
             "guest-rootfs" => pipeline
                 .images
                 .install(dep, &cached, on_line)
@@ -564,27 +528,6 @@ pub(crate) fn run(
                 .installers
                 .toolchain(&cached, &dest, dep, on_line)
                 .map_err(|e| format!("{}：{}", dep.id, e)),
-            "guest-runtime" => {
-                let r = super::guest::install_guest_runtime(
-                    pipeline.root,
-                    dep,
-                    pipeline.probe,
-                    pipeline.vm,
-                    explicit,
-                    on_line,
-                );
-                match (r, explicit) {
-                    (Ok(()), _) => Ok(()),
-                    // 全量补齐（没点名）时：起不了 guest 是**机器事实**（缺 KVM / WHPX 这类），
-                    // 不该拖垮其余依赖——如实说清并继续；这一条的探针仍然没满足，就绪状态照实报。
-                    (Err(e), false) => {
-                        on_line(&format!("{}：运行期编排跳过（{}）", dep.id, e));
-                        continue;
-                    }
-                    // 显式点名这一条 = 你要的就是它：失败即失败。
-                    (Err(e), true) => Err(format!("{}：{}", dep.id, e)),
-                }
-            }
             _ => pipeline
                 .installers
                 .extract(&cached, &dest, dep.strip)

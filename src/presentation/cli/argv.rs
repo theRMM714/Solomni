@@ -115,6 +115,7 @@ const OPAQUE: &[&str] = &[
     "--proc-watchdog",
     "--fence-run",
     "--https-check",
+    "--build-guest-image",
     "--unpack",
     "--print-fence-env",
     "--fence-verify",

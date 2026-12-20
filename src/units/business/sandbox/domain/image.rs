@@ -88,23 +88,6 @@ impl GuestImage {
         PathBridge::new(std::env::consts::OS, self.os.dialect())
     }
 }
-impl GuestClients {
-    /// 目的：这份能力按 guest.yaml 认的写法列出来（9p / virtiofs / cifs，固定顺序）。
-    pub fn names(&self) -> Vec<&'static str> {
-        let mut out = Vec::new();
-        if self.nine_p {
-            out.push("9p");
-        }
-        if self.virtio_fs {
-            out.push("virtiofs");
-        }
-        if self.cifs {
-            out.push("cifs");
-        }
-        out
-    }
-}
-
 /// 目的：guest 的平台名（os-arch，如 linux-x86_64）——运行包按它选分平台子目录。
 pub fn guest_platform(os: GuestOs, arch: GuestArch) -> String {
     format!("{}-{}", os.as_str(), arch.as_str())
@@ -260,7 +243,7 @@ pub fn write_image(
     let list = runtimes.join(", ");
     let clients = clients.join(", ");
     let text = format!(
-        "# 由产品生成：命令通道 QGA；共享客户端 {clients}；运行能力 [{list}]（运行期编排装好并逐个自证过的；\n# 这里没列的 = 镜像里确实没有。虚拟机档的选型诊断据此认定列出的能力已满足，不必再往 runtimes/ 放包）。\n\nid: {id}\narch: {arch}\nos: {os}\nagent: qga\nclients: [{clients}]\nruntimes: [{list}]\n",
+        "# 由产品生成：命令通道 QGA；共享客户端 {clients}；运行能力 [{list}]（构建期装好并逐个自证过的；\n# 这里没列的 = 镜像里确实没有。虚拟机档的选型诊断据此认定列出的能力已满足，不必再往 runtimes/ 放包）。\n\nid: {id}\narch: {arch}\nos: {os}\nagent: qga\nclients: [{clients}]\nruntimes: [{list}]\n",
         clients = clients,
         list = list,
         id = image.id,

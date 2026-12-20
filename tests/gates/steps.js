@@ -12,7 +12,7 @@ const markers = require("../lib/markers.js");
 
 const E2E_TIMEOUT_MS = 20 * 60 * 1000;
 const ENV_BOOTSTRAP_TIMEOUT_MS = 5 * 60 * 1000;
-// 虚拟机档真机验收（SOLOMNI_VM_LIVE=1）里，平台目标要现造虚拟根（还原 + 重建 rootfs + 起一次 guest 自证运行包），
+// 虚拟机档真机验收（SOLOMNI_VM_LIVE=1）里，平台目标要下载统一 guest 归档并还原虚拟根，
 // L4 旅程要真起 guest 走完几段发言：两者都比缺省档慢一个量级，缺省的子进程预算装不下（会被 SIGKILL 成"超时"）。
 const VM_LIVE_TIMEOUT_MS = 3 * 60 * 60 * 1000;
 

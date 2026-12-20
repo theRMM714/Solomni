@@ -1,4 +1,4 @@
-//! 目的：补齐管线的适配器边界用例——真实端口下的缓存与哈希、状态、安装、续传与起 guest。
+//! 目的：补齐管线的适配器边界用例——真实端口下的缓存与哈希、状态、安装与续传。
 //! 管：清单条目经真实文件系统与真实端口跑通整条管线；基础工具链「安装→启动期读回」的往返。
 //! 不管：清单解析、身份判定、版本挑选这些纯规则（紧跟实现的内联用例）；端口实现（见 `ports.rs`）。
 //! 联动：被测实现是 `units::business::provision::{service,detail}`，组合根 `crate::entry::assembly`。
@@ -44,7 +44,6 @@ pub(super) fn adapters(root: &Path) -> ProvisionDeps {
         ),
         procs: Arc::new(BookProcs::new(root)),
         fetch,
-        probe: Arc::new(crate::kernel::detail::host_probe::HostProbeAdapter),
     }
 }
 
@@ -61,7 +60,6 @@ pub(super) fn run(
     ids: &[String],
     cancel: &AtomicBool,
     on_line: &mut dyn FnMut(&str),
-    vm: Option<&(dyn crate::units::business::vm::api::Vm + Send + Sync)>,
 ) -> Result<(), String> {
     let deps = adapters(root);
     let pipeline = Pipeline {
@@ -71,8 +69,6 @@ pub(super) fn run(
         installers: deps.installers.as_ref(),
         images: deps.images.as_ref(),
         fetch: deps.fetch.as_ref(),
-        probe: deps.probe.as_ref(),
-        vm,
     };
     run_pipeline(&pipeline, all, links, ids, cancel, on_line)
 }
@@ -371,7 +367,6 @@ fn archive_probe_gets_an_executable_bit() {
         &[],
         &AtomicBool::new(false),
         &mut |_| {},
-        None,
     )
     .expect("补齐");
     let mode = fs::metadata(
@@ -425,7 +420,6 @@ fn install_file_uses_probe_name() {
         &[],
         &AtomicBool::new(false),
         &mut |_| {},
-        None,
     )
     .expect("单文件安装");
     assert!(
@@ -435,53 +429,6 @@ fn install_file_uses_probe_name() {
             .join("rootfs.qcow2")
             .is_file()
     );
-    let _ = fs::remove_dir_all(&root);
-}
-
-/// 目的：Windows guest 磁盘——qcow2 落盘并写 guest.yaml 画像。
-#[test]
-fn guest_disk_install_writes_guest_yaml() {
-    let root = crate::tests::scratch("provision-disk");
-    let cache = crate::units::pure::layout::api::vm(&root).join("cache");
-    fs::create_dir_all(&cache).expect("建缓存");
-    fs::write(cache.join("d.qcow2"), b"qcow2").expect("写缓存");
-    let dep = Dep {
-        id: "g".to_string(),
-        os: "windows".to_string(),
-        arch: "x86_64".to_string(),
-        kind: "guest-disk".to_string(),
-        install: "data/.vm/guest/debian".to_string(),
-        probe: "data/.vm/guest/debian/rootfs.qcow2".to_string(),
-        guest: Some("debian".to_string()),
-        family: None,
-        toolchain: None,
-        source: "release:d.qcow2".to_string(),
-        strip: 0,
-        size_mb: 0,
-        sha256: String::new(),
-        note: String::new(),
-    };
-    let mut links = BTreeMap::new();
-    links.insert(
-        "release.base".to_string(),
-        "https://example.invalid".to_string(),
-    );
-    run(
-        &root,
-        &[dep],
-        &links,
-        &[],
-        &AtomicBool::new(false),
-        &mut |_| {},
-        None,
-    )
-    .expect("guest-disk 安装");
-    let base = crate::units::pure::layout::api::vm(&root)
-        .join("guest")
-        .join("debian");
-    assert!(base.join("rootfs.qcow2").is_file());
-    let y = fs::read_to_string(base.join("guest.yaml")).expect("guest.yaml");
-    assert!(y.contains("agent: qga"), "{}", y);
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -523,7 +470,7 @@ fn guest_bases_merge_manifest_entries_by_guest() {
     let both = svc
         .guest_bases_of(&[
             dep("g.img", "data/.vm/guest/debian/vmlinuz", "debian"),
-            dep("g.rt", "data/.vm/guest/debian/.runtimes-ready", "debian"),
+            dep("g.extra", "data/.vm/guest/debian/initrd.img", "debian"),
         ])
         .expect("清单");
     assert_eq!(both.len(), 1, "同一个虚拟根归并成一条：{:?}", both);
@@ -536,94 +483,12 @@ fn guest_bases_merge_manifest_entries_by_guest() {
         "画像声明的运行能力要带出来（界面据此说明它自带什么）"
     );
     assert!(!both[0].ready, "少一条就不算装齐");
-    assert_eq!(both[0].missing, vec!["g.rt".to_string()]);
+    assert_eq!(both[0].missing, vec!["g.extra".to_string()]);
     assert_eq!(both[0].install, "data/.vm/guest/debian");
     let one = svc
         .guest_bases_of(&[dep("g.img", "data/.vm/guest/debian/vmlinuz", "debian")])
         .expect("清单");
     assert!(one[0].ready && one[0].missing.is_empty(), "{:?}", one[0]);
-    let _ = fs::remove_dir_all(&root);
-}
-
-/// 目的：全量补齐时运行期编排起不了 guest 只如实跳过（不拖垮其余依赖）；显式点名它仍然硬失败。
-#[test]
-fn guest_runtime_failure_is_soft_for_the_whole_set_but_hard_when_named() {
-    let root = crate::tests::scratch("provision-soft-runtime");
-    let cache = crate::units::pure::layout::api::vm(&root).join("cache");
-    fs::create_dir_all(&cache).expect("建缓存");
-    fs::write(cache.join("a.bin"), b"x").expect("写缓存");
-    let mk = |id: &str, kind: &str, install: &str, probe: &str, source: &str| Dep {
-        id: id.to_string(),
-        os: "any".to_string(),
-        arch: "any".to_string(),
-        kind: kind.to_string(),
-        install: install.to_string(),
-        probe: probe.to_string(),
-        guest: Some("debian".to_string()),
-        family: None,
-        toolchain: None,
-        source: source.to_string(),
-        strip: 0,
-        size_mb: 0,
-        sha256: String::new(),
-        note: String::new(),
-    };
-    let file_dep = mk(
-        "x.file",
-        "file",
-        "data/.vm/x",
-        "data/.vm/x/a.bin",
-        "release:a.bin",
-    );
-    // 虚拟根还没装 + 没注入 vm 入站面：这一条必然失败，正好用来验软失败。
-    let rt_dep = mk(
-        "vm.guest-runtime.linux",
-        "guest-runtime",
-        "data/.vm/guest/debian",
-        "data/.vm/guest/debian/.runtimes-ready",
-        "release:a.bin",
-    );
-    let all = [file_dep, rt_dep];
-    let links = BTreeMap::from([(
-        "release.base".to_string(),
-        "https://example.invalid".to_string(),
-    )]);
-    let mut lines: Vec<String> = Vec::new();
-    let mut sink = |l: &str| lines.push(l.to_string());
-    run(
-        &root,
-        &all,
-        &links,
-        &[],
-        &AtomicBool::new(false),
-        &mut sink,
-        None,
-    )
-    .expect("全量补齐不该因为起不了 guest 而失败");
-    assert!(
-        lines.iter().any(|l| l.contains("运行期编排跳过")),
-        "没点名时编排失败要如实跳过：{:?}",
-        lines
-    );
-    assert!(
-        crate::units::pure::layout::api::vm(&root)
-            .join("x")
-            .join("a.bin")
-            .is_file(),
-        "其余依赖照样装好"
-    );
-    // 显式点名这一条 = 你要的就是它：失败即失败。
-    let err = run(
-        &root,
-        &all,
-        &links,
-        &["vm.guest-runtime.linux".to_string()],
-        &AtomicBool::new(false),
-        &mut |_| {},
-        None,
-    )
-    .expect_err("显式点名要硬失败");
-    assert!(err.contains("vm.guest-runtime.linux"), "{}", err);
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -703,7 +568,6 @@ fn install_core_uses_cache_and_checks_probe() {
         &[],
         &AtomicBool::new(false),
         &mut |l| lines.push(l.to_string()),
-        None,
     )
     .expect("从缓存装");
     assert!(
@@ -765,7 +629,6 @@ fn a_moved_placement_relocates_without_downloading() {
         &[],
         &AtomicBool::new(false),
         &mut |_| {},
-        None,
     )
     .expect("先按旧落点装好");
     fs::remove_file(&tar_path).expect("删掉缓存");
@@ -779,7 +642,6 @@ fn a_moved_placement_relocates_without_downloading() {
         &[],
         &AtomicBool::new(false),
         &mut |l| lines.push(l.to_string()),
-        None,
     )
     .expect("换位置只该搬家，不该碰网络");
     assert!(

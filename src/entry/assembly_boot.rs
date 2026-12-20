@@ -419,9 +419,8 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
         );
 
     // 依赖补齐面先建出来：runtime 的核心（选虚拟根要读清单）与呈现层（setup 路由）各持同一份。
-    // vm 用**补齐面专用**的那份：运行期编排显式点名内部 none，不能拿会话 vm 顶替（那边只有用户档）。
     let provision: Arc<dyn crate::units::business::provision::api::Provision + Send + Sync> =
-        Arc::new(crate::entry::assembly::provision_with_guest_vm(&root));
+        Arc::new(crate::entry::assembly::provision(&root));
     // **存储空间**：回收策略来自 settings；构建与呈现层共用同一份。
     // 装配与探针同一份（crate::entry::assembly），真日志端口与正在写的日志由这里注入。
     let storage_service = Arc::new(crate::entry::assembly::storage(

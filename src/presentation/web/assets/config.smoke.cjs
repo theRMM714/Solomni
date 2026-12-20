@@ -101,7 +101,7 @@ function check(name, cond, extra) {
 /* 路径用中性书写形式（斜杠 + 无盘符），只验呈现，不代表任何机器路径。 */
 const GUESTS = [
   { guest: "debian-13", label: "debian-13-genericcloud-amd64", os: "linux", arch: "amd64", ready: true, missing: [], install: "data/.vm/guest/debian-13", runtimes: ["python"] },
-  { guest: "debian-12", label: "debian-12-genericcloud-amd64", os: "linux", arch: "amd64", ready: false, missing: ["vm.guest-runtime.linux"], install: "data/.vm/guest/debian-12" },
+  { guest: "debian-12", label: "debian-12-genericcloud-amd64", os: "linux", arch: "amd64", ready: false, missing: ["vm.guest.debian-13"], install: "data/.vm/guest/debian-12" },
 ];
 /** 一组策略视图：本机恒可选；客机的可用性 / 逐项前置由参数给（呈现层只照抄）。 */
 const POLICY_HOST = {
@@ -130,7 +130,7 @@ const VM_NEEDS_STUCK = [
   { id: "hypervisor", label: "虚拟机监视器", met: false, detail: "本机虚拟机监视器不可用（要启用「虚拟机平台」组件）", fix: { kind: "host_setting", summary: "启用「虚拟机平台」组件，然后重启", deps: [], consent: false } },
   { id: "guest", label: "guest 后端验收", met: false, detail: "guest 本体尚未接入（工具进程仍在宿主上跑，没有真正的 guest）", fix: { kind: "none", summary: "等产品的 guest 接入", deps: [], consent: false } },
   { id: "qemu", label: "QEMU", met: false, detail: "没有找到 qemu-system-x86_64.exe（按PATH找过）", fix: { kind: "download", summary: "在创建向导或配置界面点「补齐依赖…」把它下载进项目内；也可自行安装 QEMU 并放进 PATH", deps: ["vm.qemu.windows"], consent: true } },
-  { id: "base", label: "虚拟根", met: false, detail: "没有选定虚拟根", fix: { kind: "download", summary: "在创建向导或配置界面点「补齐依赖…」把虚拟根装进项目内", deps: ["vm.guest.windows"], consent: true } },
+  { id: "base", label: "虚拟根", met: false, detail: "没有选定虚拟根", fix: { kind: "download", summary: "在创建向导或配置界面点「补齐依赖…」把虚拟根装进项目内", deps: ["vm.guest.debian-13"], consent: true } },
 ];
 const CFG = {
   sid: "w", kind: "single", flows: false, started: true,
@@ -267,7 +267,7 @@ const sandbox = {
       return jsonRes({ tiers: {
         policies: [host, vm, none],
         guests: [{ guest: "debian-13", label: "debian-13", os: "linux", arch: "amd64", ready: tiersGuestReady,
-          missing: tiersGuestReady ? [] : ["vm.guest-runtime.linux"], install: "data/.vm/guest/debian-13", runtimes: ["python"] }],
+          missing: tiersGuestReady ? [] : ["vm.guest.debian-13"], install: "data/.vm/guest/debian-13", runtimes: ["python"] }],
         capabilities: {},
       } });
     }
@@ -622,7 +622,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const guestBlockMsg = findByClass(reg.get('#modal-root'), 'modal-msg')[0];
   check('wizard: 拦住时说明缺哪几条',
     !!guestBlockMsg && String(guestBlockMsg.textContent).indexOf('还没装齐') >= 0
-    && String(guestBlockMsg.textContent).indexOf('vm.guest-runtime.linux') >= 0,
+    && String(guestBlockMsg.textContent).indexOf('vm.guest.debian-13') >= 0,
     guestBlockMsg && guestBlockMsg.textContent);
   let guestClickErrored = null;
   try { wizGuestSetup.onclick(); await sleep(120); } catch (e) { guestClickErrored = e && e.message; }

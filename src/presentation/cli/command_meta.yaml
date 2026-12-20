@@ -15,6 +15,9 @@ internal:
 - name: unpack
   usage: --unpack <归档> <目标目录>
   brief: 纯 Rust 解归档，不依赖用户装了什么解压工具（仅内部）
+- name: build-guest-image
+  usage: --build-guest-image
+  brief: CI 用的 guest 虚拟根构建：固定 Debian 快照 → 统一产物目录（仅内部）
 - name: print-host-capabilities
   usage: --print-host-capabilities
   brief: 本机围栏策略此刻声明的能力清单，一行一个 id（仅内部）
