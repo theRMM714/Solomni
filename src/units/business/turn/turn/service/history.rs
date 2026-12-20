@@ -56,9 +56,6 @@ impl Turn {
             Some(crate::units::business::turn_state::api::Session::Single(s)) => {
                 out.extend(s.note_notice(text))
             }
-            Some(crate::units::business::turn_state::api::Session::Flow(m)) => {
-                m.notice(text, &mut |e| out.push(e))
-            }
             None => out.push(SessionEvent::Notice(text.to_string())),
         }
         out

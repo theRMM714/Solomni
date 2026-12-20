@@ -92,14 +92,12 @@ impl SessionOpsService {
     }
 
     /// 目的：把名单里每个 agent 的通道解析成**确定值**（核心默认或显式模型），失败带具体原因。
-    /// 约束：建工作/起 guest 之前调用——没有可用模型就不该留下任何会话或工作区；
-    ///   协作还要求核心自己的通道（编排 / 整理 / 验收都走它）。
+    /// 约束：建工作/起 guest 之前调用——没有可用模型就不该留下任何会话或工作区。
     fn resolve_channels(
         &self,
         registry: &dyn Registry,
         metas: &[AgentMeta],
-        need_core: bool,
-    ) -> Result<(BTreeMap<String, Channel>, Option<Channel>), String> {
+    ) -> Result<BTreeMap<String, Channel>, String> {
         let mut channels = BTreeMap::new();
         for a in metas {
             let c = registry
@@ -107,16 +105,7 @@ impl SessionOpsService {
                 .map_err(|e| format!("agent {} 没有可用模型通道：{}", a.name, e))?;
             channels.insert(a.name.clone(), c);
         }
-        let core = if need_core {
-            Some(
-                registry
-                    .core_channel()
-                    .map_err(|e| format!("核心没有可用模型通道：{}", e))?,
-            )
-        } else {
-            None
-        };
-        Ok((channels, core))
+        Ok(channels)
     }
 
     /// 目的：创建的第一段（核心，毫秒级）——校验 / 占名 / 建工作区 / 出计划；要起 guest 时把那一段交出去。
@@ -134,13 +123,15 @@ impl SessionOpsService {
         validate_work_name(&spec.name)?;
         // 选中的会话类型在这里**解析成声明**：后面所有分岔只看声明（流程 / 段与角色），不看名字。
         // 会话形状只由类型表定：没有这个类型就建不出来（没有现拼流程的旁路）。
-        let decl = self.flows.decls().spec_of(&spec.kind).ok_or_else(|| {
+        let decl = self.decls.spec_of(&spec.kind).ok_or_else(|| {
             format!(
                 "会话类型表里没有「{}」这个类型（systools/profiles.yaml）",
                 spec.kind
             )
         })?;
-        let driven = decl.driven();
+        if spec.delegate && !decl.auto {
+            return Err("代拟名单已随旧协作流程删除：请直接给出 agent 名单".to_string());
+        }
         // 执行环境属于**主会话**：子会话整段沿用父会话的声明与事实（父会话的事实在建它时已经验过），
         // 自己给的那份不生效——代理可能照着工具契约随手填一个，不能让它换掉整棵子树的执行环境。
         let parent_meta = match parent {
@@ -192,7 +183,7 @@ impl SessionOpsService {
         });
         // **代理形态**（第三人形态）：没有名单、没有需求——用户选这一形态就是**授予全权**。
         // 它不是一个 agent 工作，装配与其余形态没有共同点，所以在这里就地分岔、不往下走。
-        if !driven && decl.auto {
+        if decl.auto {
             if !spec.agents.is_empty() || spec.task.is_some() {
                 return Err(
                     "代理类型不接受 agent 名单或本次需求：决定权是整块交给核心的".to_string(),
@@ -234,30 +225,12 @@ impl SessionOpsService {
                 None,
             ));
         }
-        // 代拟路径（协作、未给 agent）允许先空着，由核心按需求拟名单；其余形态必须有 agent。
-        if spec.agents.is_empty() && !spec.delegate {
+        if spec.agents.is_empty() {
             return Err("至少要有一个 agent".to_string());
         }
-        // **人数由流程自己报**（讨论至少两人、执行至少一人）：不够就建不出来；代拟路径留到确认名单时再查。
         // **单模式的组合语义**：点名了多个 agent = 模块并成一个**临时组合**（去重、保序；模型取核心默认）。
-        if !spec.delegate {
-            let need = self.flows.decls().min_agents(&decl.flow_ids());
-            if spec.agents.len() < need {
-                let label = if decl.name.trim().is_empty() {
-                    decl.kind.clone()
-                } else {
-                    decl.name.clone()
-                };
-                return Err(format!(
-                    "{} 的流程至少要 {} 个 agent（现在 {} 个）：人数由流程的参与者位要求决定",
-                    label,
-                    need,
-                    spec.agents.len()
-                ));
-            }
-        }
         let mut spec = spec;
-        if !driven && spec.agents.len() > 1 {
+        if spec.agents.len() > 1 {
             spec.agents = vec![merge_into_one(&spec.agents, &spec.name)];
         }
         let roster = self.modules.roster();
@@ -279,13 +252,9 @@ impl SessionOpsService {
             }
         }
         // 类型约束（模块可以为空，上面只校验真实存在与归属不冲突）
-        if driven {
-            if spec.task.as_deref().unwrap_or("").trim().is_empty() {
-                return Err("有流程的会话必须填写本次需求".to_string());
-            }
-        } else if spec.agents.len() != 1 {
+        if spec.agents.len() != 1 {
             // 代理式会话在函数开头就返回了（它没有 agent 名单）。
-            return Err("没有流程的会话只接受一个 agent（模块数不限）".to_string());
+            return Err("会话只接受一个 agent（模块数不限）".to_string());
         }
         // 工作根：顶层会话就是自己；子会话沿父链走到顶（整棵树只有一个 work/）。
         let root = match parent {
@@ -311,11 +280,9 @@ impl SessionOpsService {
         }
         // **模型通道前置判据**：合并后的名单里每个 agent 都要有确定通道；协作还要求核心通道。
         // 放在建工作区 / 起 guest 之前——失败就不留下任何半成品。
-        let (channels, core_channel) = self.resolve_channels(registry, &metas, driven)?;
+        let channels = self.resolve_channels(registry, &metas)?;
         // 模块扁平清单（展示用；顺序按 agent 名单展开，同一模块被多个 agent 共用时只留一份）
         let module_ids = flat_modules(&metas);
-        // 代拟：给了 agent 就不再代拟（名单已经有了，不让核心盖掉用户的选择）。
-        let delegate = spec.delegate && metas.is_empty();
 
         let name = spec.name.clone();
         let agent_names: Vec<String> = metas.iter().map(|m| m.name.clone()).collect();
@@ -338,7 +305,7 @@ impl SessionOpsService {
             context_docs: docs,
             name: name.clone(),
             spec: decl,
-            delegate,
+            delegate: false,
             modules: module_ids.clone(),
             task: spec.task.clone(),
             ts: crate::kernel::api::procs::unix_seconds(),
@@ -484,7 +451,7 @@ impl SessionOpsService {
             created: place.created,
         });
         // 代拟名单还没确认：沙箱/模块都不知道，先不起 guest；第一次真正生成前 ensure_guest 再起。
-        let boot = if meta.facts.on_guest() && !(meta.delegate && meta.agents.is_empty()) {
+        let boot = if meta.facts.on_guest() {
             // 共享 guest：按整棵树装配（proxy 子工作都进代理根那一台），租约取作用域根。
             let (lease, scope_meta) = guest_scope(self.history.as_ref(), &meta)?
                 .ok_or_else(|| "虚拟机档会话没有解析出 guest 作用域".to_string())?;
@@ -531,13 +498,10 @@ impl SessionOpsService {
             PreparedSession::Pending(Box::new(PendingSession {
                 meta: Box::new(meta),
                 metas,
-                task: spec.task,
-                delegate,
                 name,
                 agent_names,
                 sandboxes,
                 channels,
-                core_channel,
                 discard,
             })),
             boot,
@@ -561,18 +525,15 @@ impl SessionOpsService {
         let PendingSession {
             meta,
             metas,
-            task,
-            delegate,
             name,
             agent_names,
             sandboxes,
             mut channels,
-            core_channel,
             discard,
         } = *pending;
         let roster = self.modules.roster();
 
-        let (session, mut events) = if !meta.spec.driven() {
+        let (session, mut events) = {
             // 没有流程：单 agent（模块数不限）。代理式会话在准备段就建好返回了，不走这条装配路。
             {
                 let a = metas.first().ok_or("至少要有一个 agent")?;
@@ -658,37 +619,6 @@ impl SessionOpsService {
                     &meta,
                 ));
                 (Session::Single(s), opened)
-            }
-        } else {
-            {
-                let task = task.as_deref().unwrap_or("").trim().to_string();
-                // 裁决队按会话 id 取：核心各关卡与这一席的工具级确认共用同一条队。
-                let door = self.desk_of(turn, &name);
-                let core_channel =
-                    core_channel.ok_or_else(|| "有流程的会话缺少核心模型通道".to_string())?;
-                // 按这条会话声明里的流程序列装配：本层不认识任何具体流程（工厂是组合根注入的）。
-                let ids = meta.spec.flow_ids();
-                let setup = crate::units::business::turn_state::api::FlowSetup {
-                    settings: registry.snapshot(),
-                    core_channel: Some(core_channel),
-                    roster: metas.clone(),
-                    delegated: delegate,
-                    sandboxes: sandboxes.clone(),
-                    ask: crate::units::business::turn_state::api::desk_face(Arc::clone(&door)),
-                };
-                let mut pipeline = crate::units::business::turn_state::api::sequence_of(
-                    &ids,
-                    &setup,
-                    &*self.flows,
-                    None,
-                )?;
-                let mut out = Vec::new();
-                crate::units::business::turn_state::api::Flow::begin_with(
-                    &mut pipeline,
-                    &task,
-                    &mut |e| out.push(e),
-                );
-                (Session::Flow(Box::new(pipeline)), out)
             }
         };
         // 会话身份落盘：失败即失败（名字即目录，这是承诺，不假装已保存）。
@@ -851,7 +781,7 @@ impl SessionOpsService {
         registry.core_channel()?;
         let (freshness_on, freshness_keep) = freshness.unwrap_or((false, 80));
         // 形状取类型表里那一份（段、角色、流程）；工具面由开放配置决定。
-        let spec = self.flows.decls().spec_of(kind).ok_or_else(|| {
+        let spec = self.decls.spec_of(kind).ok_or_else(|| {
             format!(
                 "会话类型表里没有「{}」这个类型（systools/profiles.yaml）",
                 kind

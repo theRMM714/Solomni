@@ -8,13 +8,11 @@ use crate::presentation::faces::Faces;
 use crate::units::business::runtime::api::{
     Caller, CommandCall, CommandOps, CommandResult, CommandView, RuntimeOps,
 };
-use crate::units::business::session_model::api::{
-    HistoryView, MEETING, SINGLE, ServiceSpec, SessionMeta,
-};
+use crate::units::business::session_model::api::{HistoryView, SINGLE, ServiceSpec, SessionMeta};
 use crate::units::business::session_ops::api::{
-    AgentSuggestion, ConfigAgent, FilesAgentView, FilesRootsView, FilesView, RuntimeReport,
-    SandboxChoices, SessionConfig, SessionEdit, SessionOpened, SessionOps, SessionSpec,
-    SessionTypeView, SessionView, WorkspaceView,
+    ConfigAgent, FilesAgentView, FilesRootsView, FilesView, RuntimeReport, SandboxChoices,
+    SessionConfig, SessionEdit, SessionOpened, SessionOps, SessionSpec, SessionTypeView,
+    SessionView, WorkspaceView,
 };
 use crate::units::business::transcript::api::DecisionQueue;
 use crate::units::business::turn::turn::api::{Advance, Output};
@@ -275,8 +273,7 @@ impl CommandOps for FakeFaces {
         self.guard()?;
         Ok(match call.id.as_str() {
             "create_session" => CommandResult::Done(json!({ "sid": "w1", "agents": ["a"] })),
-            "update_task" => CommandResult::Replayed(Vec::new()),
-            "send_message" | "set_task" | "answer_card" | "withdraw" | "compact" => {
+            "send_message" | "answer_card" | "compact" => {
                 CommandResult::Advanced(Advance { head: 1 })
             }
             "upload_begin" => CommandResult::Done(json!({
@@ -526,7 +523,7 @@ impl SessionOps for FakeFaces {
                 permission_narrowed: false,
                 permission_parent: None,
                 running: false,
-                can_update_task: h.kind == MEETING,
+                can_update_task: false,
                 run: h.run.as_str().to_string(),
                 pending: None,
                 continue_action: None,
@@ -579,17 +576,6 @@ impl SessionOps for FakeFaces {
     fn fix_start(&self, _: &str, _: Vec<String>) -> Result<(), String> {
         self.guard()
     }
-    fn suggest_models(&self, _task: &str, _kind: &str) -> Result<Vec<AgentSuggestion>, String> {
-        self.guard()?;
-        Ok(vec![AgentSuggestion {
-            name: "甲".to_string(),
-            modules: vec!["m".to_string()],
-            model: "m1".to_string(),
-            why: "因为".to_string(),
-            reuse: false,
-            chara: String::new(),
-        }])
-    }
 }
 
 impl TurnOps for FakeFaces {
@@ -601,10 +587,6 @@ impl TurnOps for FakeFaces {
     fn continue_flow(&self, _sid: &str, _out: Output) -> Result<Advance, String> {
         self.guard()?;
         Ok(Advance { head: 8 })
-    }
-    fn set_task(&self, _sid: &str, _text: &str) -> Result<Advance, String> {
-        self.guard()?;
-        Ok(Advance { head: 9 })
     }
     fn answer_card(
         &self,
@@ -628,10 +610,6 @@ impl TurnOps for FakeFaces {
             .expect("假卡形状"),
             waiting: Vec::new(),
         }))
-    }
-    fn withdraw_agree(&self, _sid: &str, _agent: &str) -> Result<Advance, String> {
-        self.guard()?;
-        Ok(Advance { head: 10 })
     }
     fn compact(
         &self,
@@ -687,10 +665,6 @@ impl RuntimeOps for FakeFaces {
             workspace_missing: false,
             capabilities: Vec::new(),
         })
-    }
-    fn update_task(&self, _sid: &str, _text: &str) -> Result<Vec<serde_json::Value>, String> {
-        self.guard()?;
-        Ok(vec![json!({ "type": "line", "line": "重放" })])
     }
     fn interrupt(&self, _sid: &str) -> Vec<String> {
         self.running.swap(false, Ordering::Relaxed);
@@ -1023,7 +997,6 @@ fn shape_matches(pattern: &str, url: &str) -> bool {
 fn sample_body(route: &routes::Route) -> &'static str {
     match route.id {
         "action" => r#"{"kind":"single","agents":[]}"#,
-        "suggest" => r#"{"task":"t","kind":"single"}"#,
         "storage.clean" => r#"{"kind":"build-cache","confirm":true}"#,
         "setup.ensure" => r#"{"policy":"vm"}"#,
         _ => "{}",
@@ -1360,7 +1333,7 @@ fn every_api_route_reports_capability_failure_as_4xx() {
 fn request_bodies_are_validated_before_anything_else() {
     let ops = fake_ops(None);
     for route in ROUTES {
-        if !matches!(route.id, "action" | "suggest") {
+        if !matches!(route.id, "action") {
             continue;
         }
         let (code, text) = call(&ops, route.method, &sample_url(route), "不是 JSON");
@@ -1461,20 +1434,6 @@ fn success_shapes_are_pinned_per_route() {
         ),
         (
             "POST",
-            "/api/commands/update_task",
-            r#"{"session_id":"w1","text":"新需求"}"#,
-            200,
-            "\"events\"",
-        ),
-        (
-            "POST",
-            "/api/commands/withdraw",
-            r#"{"session_id":"w1","agent":"甲"}"#,
-            200,
-            "\"head\"",
-        ),
-        (
-            "POST",
             "/api/commands/edit_session",
             r#"{"session_id":"w1","agents":[],"sandbox":"host"}"#,
             200,
@@ -1526,13 +1485,6 @@ fn success_shapes_are_pinned_per_route() {
         ("GET", "/api/history", "", 200, "\"sessions\""),
         ("GET", "/api/history/w1", "", 200, "\"meta\""),
         ("POST", "/api/history/w1/delete", "", 200, "\"ok\""),
-        (
-            "POST",
-            "/api/suggest-models",
-            r#"{"task":"t","kind":"single"}"#,
-            200,
-            "\"agents\"",
-        ),
         ("GET", "/api/processes", "", 200, "\"procs\""),
         ("GET", "/api/setup/status", "", 200, "\"pending\""),
         ("GET", "/api/setup/plan?policy=vm", "", 200, "\"steps\""),

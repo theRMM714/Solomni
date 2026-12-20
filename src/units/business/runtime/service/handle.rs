@@ -320,16 +320,6 @@ impl crate::units::business::turn::turn::api::TurnHost for Handle {
     fn unregister_job(&self, sid: &str, flag: &Arc<std::sync::atomic::AtomicBool>) {
         self.jobs.unregister(sid, flag)
     }
-
-    fn answer_card(
-        &self,
-        sid: &str,
-        card: &str,
-        option: &str,
-        note: &str,
-    ) -> Result<crate::units::business::turn::turn::api::Advance, String> {
-        TurnOps::answer_card(self, sid, card, option, note)
-    }
 }
 
 impl crate::units::business::runtime::api::HostToolOps for Handle {

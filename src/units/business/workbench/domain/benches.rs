@@ -5,7 +5,6 @@
 
 use crate::units::business::workbench::domain::bench::Bench;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 /// 目的：一次工作内的全部 agent 工作面。
 #[derive(Debug, Clone, Default)]
@@ -20,9 +19,6 @@ pub struct Benches {
     pub tree_root: PathBuf,
     /// 目的：每席的工作面（顺序即名单顺序）。
     pub list: Vec<Bench>,
-    /// 目的：这场会话的路径翻译器（虚拟机档 guest↔宿主；本机档 None = 恒等）。
-    /// 约束：@ 改写发生在名单确认**之前**（协作需求），那时 `list` 还是空的，所以这里单独存一份。
-    pub codec: Option<Arc<dyn crate::kernel::ports::PathCodec>>,
 }
 
 impl Benches {

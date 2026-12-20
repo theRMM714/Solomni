@@ -116,6 +116,5 @@ pub fn seat_benches(facts: &SeatFacts<'_>) -> Result<Benches, String> {
         workspace_root: facts.roots.workspace_root.clone(),
         tree_root: facts.roots.tree_root.clone(),
         list,
-        codec: facts.codec.clone(),
     })
 }

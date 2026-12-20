@@ -3,8 +3,6 @@
 //! 不管：会话状态与转录（`domain/session.rs`）、提示词模板与落盘（`prompt` 能力）。
 //! 联动：`domain/session.rs` 重导出，`api.rs` 对外给呈现层；模板在 `units/business/prompt`。
 
-use crate::units::business::llm::api::Msg;
-
 /// 目的：**身份块的系统提示**：把 `{{env}}` / `{{tool_calling}}` 两件事按同一口径填进模板。 模块只是能力包（没有"发言"这回事）；发言席是 agent，所以这份 system 按 agent 成文。 `brief` 是能力摘要，`system` 是工具用法；两者都来自模块声明。 env 由 tools 的 systool 按该 agent 的沙箱渲染后传入。 **机制说明与工具清单都不在这里**（L0 只放整场会话不变的事实）：机制按参与者位随回合注入，能用哪些工具也随回合注入（见 `MemberTools::turn_block`）。
 #[allow(clippy::too_many_arguments)]
 pub fn agent_system(
@@ -318,18 +316,11 @@ pub fn env_block(
     )
 }
 
-/// 目的：跑**一个回合**要的那几样（单 agent / 节点 / 讨论成员共用同一条轮循环，差别只在这里）： 身份块（谁）、参与者位（机制与授权）、本回合提示（说什么）、表态约定、回合号（行按它对上）。
+/// 目的：跑**一个回合**要的那几样（单 agent / 节点共用同一条轮循环，差别只在这里）：身份块（谁）与参与者位（机制与授权）。
 pub struct TurnRun<'a> {
     /// 目的：本回合的身份块（驱动按当前提示词册现渲染；不进对话）。
     pub identity: &'a str,
     /// 目的：本回合坐的流程段与参与者 id（工具面按它们现拼）——**每回合必给**。
-    ///   讨论席 / 节点按回合给；单 agent 给会话自己的那一段与角色。
     pub loop_id: &'a str,
     pub role: &'a str,
-    /// 目的：本回合的提示（讨论席的开场/轮转词；执行席常为空——它的指令在派发行里）。
-    pub turn: Vec<Msg>,
-    /// 目的：本回合认不认**协作表态**（讨论席认；执行席不认）。
-    pub verbs: bool,
-    /// 目的：本回合的回合号（转录行按它对上）；None = 用该轮自己的回复号（单 agent 的每轮各成回合）。
-    pub turn_id: Option<u64>,
 }

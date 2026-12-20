@@ -169,9 +169,7 @@ impl PromptSource for TestPrompts {
 }
 
 /// 目的：测试用的**会话类型表**：走与产品同一条装配路径（读产品自带的 `systools/profiles.yaml`）。
-/// 约束：表改了这里跟着变——测试断言的是产品怎么被装配，不是另写一份类型表。
-///   唯一的追加是只给测试的形状 `execute`（只跑执行流程）：产品表里没有单执行流程的类型，
-///   而要单独钉执行段的用例需要它。
+/// 约束：表改了这里跟着变——测试断言的是产品怎么被装配，不另写一份类型表。
 pub(crate) fn test_decls()
 -> std::sync::Arc<crate::units::business::session_model::api::SessionDecls> {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -180,19 +178,7 @@ pub(crate) fn test_decls()
     )
     .load()
     .expect("内置会话形状声明必须合法");
-    let mut profiles = decls.profiles().clone();
-    profiles.profiles.push(
-        yaml_serde::from_str(
-            "id: execute\nname: 执行\nhint: 只跑执行流程（测试用）\nflows: [execute]\nagent_visible: true\n",
-        )
-        .expect("测试形状"),
-    );
-    std::sync::Arc::new(
-        crate::units::business::session_model::api::SessionDecls::new(
-            decls.loops().clone(),
-            profiles,
-        ),
-    )
+    std::sync::Arc::new(decls)
 }
 
 pub(crate) fn test_prompts() -> Prompts {

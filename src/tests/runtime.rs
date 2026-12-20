@@ -9,7 +9,7 @@ use super::prelude::*;
 // 只有非 macOS 的用例用得到这个面（macOS 上其余用例整体 cfg 掉）。
 #[cfg(not(target_os = "macos"))]
 use crate::presentation::faces::Faces;
-use crate::units::business::session_model::api::{MEETING, PROXY, SINGLE};
+use crate::units::business::session_model::api::{PROXY, SINGLE};
 
 /// 造一台"根在给定目录、补齐面报给定清单"的核心（只为验外部工具路径的取法）。
 fn runtime_rooted(
@@ -676,43 +676,6 @@ pub(crate) fn vm_tool_paths_follow_provisioned_packages_without_restart() {
         .expect("qemu 是一项前置");
     assert!(!qemu.met, "登记优先：{:?}", qemu);
     let _ = std::fs::remove_dir_all(&root);
-}
-
-/// 目的：裁决的**建议由核心 AI 给**（随 plan 那一次调用一起产出，不额外花调用）：
-///   它出现在推的 Decision 事件里（前端卡片上的"建议"就是它）。
-#[test]
-pub(crate) fn plan_review_carries_the_core_advice() {
-    let mut member = BTreeMap::new();
-    member.insert(
-        "a".to_string(),
-        vec!["{\"type\":\"agree\",\"text\":\"同意\"}".to_string()],
-    );
-    let mut core = core_with(
-        vec![module_of("a")],
-        gw(
-            member,
-            vec![
-                "{\"type\":\"tool\",\"name\":\"plan\",\"args\":{\"plan\":\"方案：做\",\"advice\":\"我建议开工\",\"nodes\":[{\"id\":\"n1\",\"title\":\"做\",\"objective\":\"做完\",\"assignee\":\"a\",\"deps\":[]}]}}".to_string(),
-            ],
-        ),
-    );
-    let sid = core
-        .create_work(execute_work("w", &["a"], "任务"))
-        .unwrap()
-        .sid;
-    let events = advance(&mut core, &sid);
-    let advice = events.iter().find_map(|e| match e {
-        SessionEvent::DecisionCard { card, gate, .. } if gate == "plan_review" => {
-            Some(card.message.detail.clone())
-        }
-        _ => None,
-    });
-    assert_eq!(
-        advice.as_deref(),
-        Some("我建议开工"),
-        "方案待审的裁决要带上核心 AI 给的建议：{:?}",
-        events.iter().map(|e| e.to_json()).collect::<Vec<_>>()
-    );
 }
 
 #[test]
@@ -1418,28 +1381,6 @@ fn creating_a_proxy_without_core_default_is_refused() {
         .create_work(spec)
         .expect_err("代理没有核心默认必须拒绝");
     assert!(err.contains("代理会话没有可用模型通道"), "{}", err);
-    assert!(
-        core.lifecycle.history_list().is_empty(),
-        "失败不应留下会话记录"
-    );
-}
-
-/// 目的：协作的成员即使都显式指定了模型，核心自己还要通道（编排 / 整理 / 验收）。
-#[test]
-fn creating_a_collab_without_core_default_is_refused_even_with_explicit_models() {
-    let mut core = core_with_settings_modules(
-        InMemorySettings::without_core(),
-        vec![module_of("a"), module_of("b")],
-    );
-    let mut spec = work("no-core-collab", MEETING, &["a", "b"]);
-    spec.task = Some("做个东西".to_string());
-    for a in &mut spec.agents {
-        a.model = Some("m".to_string());
-    }
-    let err = core
-        .create_work(spec)
-        .expect_err("协作没有核心默认必须拒绝");
-    assert!(err.contains("核心没有可用模型通道"), "{}", err);
     assert!(
         core.lifecycle.history_list().is_empty(),
         "失败不应留下会话记录"

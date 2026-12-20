@@ -91,7 +91,7 @@ impl HistoryStore for InMemoryHistory {
             .map(|m| HistoryView {
                 name: m.name.clone(),
                 kind: m.spec.kind.clone(),
-                flows: m.spec.driven(),
+                flows: false,
                 auto: m.spec.is_proxy_spec(),
                 ts: m.ts,
                 done: events

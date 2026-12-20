@@ -4,8 +4,10 @@
 //! 联动：本单元的 `api.rs` 转出 `cancel_flag`，适配器只读 `Cancelled`。
 
 /// 目的：一次调用的停止位包装；只读，置位由原子持有者做。
+#[cfg(test)]
 struct CancelFlag(std::sync::Arc<std::sync::atomic::AtomicBool>);
 
+#[cfg(test)]
 impl crate::units::business::llm::api::Cancelled for CancelFlag {
     fn cancelled(&self) -> bool {
         self.0.load(std::sync::atomic::Ordering::Relaxed)
@@ -15,6 +17,7 @@ impl crate::units::business::llm::api::Cancelled for CancelFlag {
 /// 目的：包一个停止位；同一个原子可以包多次，读到的是同一事实。
 /// 参数：`flag` —— 调用方持有的停止位（停止时由它置位）。
 /// 返回：只读端口；适配器轮询它关闭在途请求。
+#[cfg(test)]
 pub fn cancel_flag(
     flag: std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> std::sync::Arc<dyn crate::units::business::llm::api::Cancelled> {

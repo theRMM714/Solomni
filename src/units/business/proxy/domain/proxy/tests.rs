@@ -328,17 +328,16 @@ fn catalog_renders_only_the_requested_scope() {
 /// （猜会替用户做主：围栏卡的第一项正是"无围栏跑一次"）。
 #[test]
 fn relay_reply_only_accepts_an_option_id_from_that_card() {
-    use crate::units::business::collab::api::{OPT_ASK_REPLY, OPT_BEGIN, OPT_SLATE_CANCEL};
     use crate::units::business::transcript::api::OptionView;
     let o = |id: &str| OptionView {
         id: id.to_string(),
         label: id.to_string(),
     };
-    let slate = vec![o(OPT_SLATE_CANCEL), o(OPT_BEGIN)];
-    assert_eq!(relay_reply(&slate, OPT_BEGIN), Ok(OPT_BEGIN.to_string()));
+    let slate = vec![o("slate_cancel"), o("begin")];
+    assert_eq!(relay_reply(&slate, "begin"), Ok("begin".to_string()));
     assert_eq!(
-        relay_reply(&slate, &format!(" {} ", OPT_BEGIN)),
-        Ok(OPT_BEGIN.to_string()),
+        relay_reply(&slate, &format!(" {} ", "begin")),
+        Ok("begin".to_string()),
         "两侧空白 trim 之后仍按选项 id 校验"
     );
     assert!(
@@ -346,11 +345,8 @@ fn relay_reply_only_accepts_an_option_id_from_that_card() {
         "不在卡上的选项不许猜（否则等于替用户做主）"
     );
     assert!(relay_reply(&slate, "").is_err(), "空串不算代答");
-    let ask = vec![o(OPT_ASK_REPLY)];
-    assert_eq!(
-        relay_reply(&ask, OPT_ASK_REPLY),
-        Ok(OPT_ASK_REPLY.to_string())
-    );
+    let ask = vec![o("ask_reply")];
+    assert_eq!(relay_reply(&ask, "ask_reply"), Ok("ask_reply".to_string()));
 }
 
 /// 转达与控制都要留下"谁、为什么"的可回放记录。

@@ -14,7 +14,7 @@
 - 管：**模型视图**——思考片段、树上可用思考档与按根设置（`ThinkingView` / `thinking_view_for_root`）；单次调用的通道参数 `llm_opts` / `llm_opts_for` 判据在 turn（`src/units/business/turn/turn/service/model.rs`），本单元只转调。
 - 管：**运行报告**——包库可用版本、缺失清单、执行环境视图（`RuntimeReport` / `SandboxChoices`：可按策略 id 列出可选的执行环境策略）与权限视图（`PermissionView`）。
 - 管：**guest 生命周期**——`GuestBoot` / `EditGuest` / `GuestDiagnose` 的起停诊断两段式（单次销毁的 `GuestStop` 归 `vm`），以及稳定根的判据（`stable_roots` / `check_stable_roots`）。
-- 管：**建议与激活**——`suggest_models` 按需求拟名单、`activation_build_request` / `prepare_activation` / `commit_activation` 启用历史会话的两段。
+- 管：**建议与激活**——`activation_build_request` / `prepare_activation` / `commit_activation` 启用历史会话的两段。
 - 不管：命令队列与生成驱动——谁在什么时候取走会话、生成完怎么放回，由 `runtime` 决定（本单元只提供用例方法）。
 - 不管：会话本体（`turn` 的 `AgentSession`）、在世表与运行态（`turn_state`）、落盘与转录（`session`）、沙箱与工作区机制（`workspace`）、虚拟机实现（`vm`）与执行计划派生（`catalog` 的 `packages`）。
 - 不管：登记处与探针本体——`&dyn Registry` / `&dyn HostProbe` 由调用方按次传入，`SessionOpsService` 不持有它们（R12）。

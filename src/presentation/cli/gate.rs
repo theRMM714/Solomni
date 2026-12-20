@@ -15,12 +15,8 @@ pub(super) fn drain(faces: &Faces, sid: &str, from: u64) -> u64 {
     head
 }
 
-/// 目的：一次命令之后的订阅。回档/改需求给的是**重放快照**（不是增量事实）：终端不重复打， 只把游标推到当前头部（不重渲已有的行）。
-pub(super) fn follow(faces: &Faces, sid: &str, cursor: &mut u64, acted: CommandResult) {
-    if matches!(acted, CommandResult::Replayed(_)) {
-        *cursor = faces.events.head();
-        return;
-    }
+/// 目的：一次命令之后的订阅：把游标推到命令产生的新事实之后。
+pub(super) fn follow(faces: &Faces, sid: &str, cursor: &mut u64, _acted: CommandResult) {
     *cursor = drain(faces, sid, *cursor);
 }
 
@@ -537,7 +533,6 @@ pub(crate) fn create_session_action(faces: &Faces, ask: SessionAsk<'_>) -> Resul
 mod tests {
     use super::*;
     use crate::kernel::api::types::Ask;
-    use crate::units::business::collab::api::Pending;
     use crate::units::business::transcript::api::{DecisionCard, card_of, waiter_of};
 
     /// 目的：用生产那一条派生造卡（三段话与选项原样来自发起方，卡号由队列发）。
@@ -557,6 +552,23 @@ mod tests {
             notes: Vec::new(),
         };
         card_of(&ask, "card-1")
+    }
+
+    fn test_ask(name: &str, title: &str) -> Ask {
+        Ask {
+            role: "tools".to_string(),
+            name: name.to_string(),
+            title: title.to_string(),
+            body: String::new(),
+            detail: String::new(),
+            options: vec![
+                ("allow".to_string(), "允许".to_string()),
+                ("deny".to_string(), "拒绝".to_string()),
+            ],
+            kind: "policy".to_string(),
+            payload: serde_json::json!({}),
+            notes: Vec::new(),
+        }
     }
 
     /// 目的：非 TTY 逐行原样：标题 / 正文 / 详情 / 选项各一行，空段不占行。
@@ -655,13 +667,9 @@ mod tests {
     #[test]
     fn print_waiting_prints_one_line_per_waiter() {
         term::test_ui(false, 80, 24, false, false, theme::Level::None);
-        let ask = Pending::Ask {
-            member: "甲".to_string(),
-            question: "选哪个？".to_string(),
-        };
         let waiting = vec![
-            waiter_of(&ask.ask(""), "d2"),
-            waiter_of(&Pending::ConfirmBegin.ask(""), "d3"),
+            waiter_of(&test_ask("甲", "选哪个？"), "d2"),
+            waiter_of(&test_ask("核心", "要不要开工？"), "d3"),
         ];
         let (_, lines) = term::capture(|| print_waiting(&waiting));
         term::reset_ui();
@@ -712,7 +720,6 @@ mod tests {
     #[test]
     fn interrupt_skips_a_card_while_eof_stops_it() {
         use crate::tests::doubles::{module_of, work};
-        use crate::units::business::collab::api::Pending;
         use crate::units::business::session_model::api::SINGLE;
         use crate::units::business::turn_state::api::SlotWake;
 
@@ -730,7 +737,8 @@ mod tests {
         };
         let waiter = {
             let door = std::sync::Arc::clone(&door);
-            std::thread::spawn(move || door.wait(&Pending::ConfirmBegin.ask(""), &mut |_| {}))
+            let ask = test_ask("甲", "要不要开工？");
+            std::thread::spawn(move || door.wait(&ask, &mut |_| {}))
         };
         let mut spins = 0;
         while door.is_empty() && spins < 500 {

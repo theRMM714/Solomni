@@ -15,20 +15,6 @@ commands:
     cli: []
     tool: false
     visibility: local
-  - name: collab
-    group: session
-    phase: core
-    executor: core
-    runtime: services
-    brief: 多 agent 协作，由同一个主持人收口
-    params:
-      agents:
-        type: string
-        rest: true
-        desc: agent 名（省略或 ? = 由核心代拟名单）
-    cli: []
-    tool: false
-    visibility: local
   - name: proxy
     group: session
     phase: core
@@ -208,9 +194,8 @@ commands:
         type: string
         values:
         - single
-        - collab
         - proxy
-        desc: 会话类型快捷方式（单机 / 协作 / 核心代理）；与 kind 二选一，省略按 kind 解析
+        desc: 会话类型快捷方式（单机 / 核心代理）；与 kind 二选一，省略按 kind 解析
     cli:
     - session
     - create

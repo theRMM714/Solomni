@@ -1,9 +1,9 @@
-//! 目的：成员回合驱动——在一条 AgentSession 上跑一个回合（单 agent 的话 / 子会话的任务 / 讨论席的发言 / 压缩）。
-//! 管：say / dispatch_task / discussion_turn / continue_reply / compact_session 五个方法，以及它们用的私有装配（压缩、发送视图、轮循环接线）。
+//! 目的：单 agent 回合驱动——在一条 AgentSession 上跑一个回合（单 agent 的话 / 子会话的任务 / 压缩）。
+//! 管：say / dispatch_task / continue_reply / compact_session 四个方法，以及它们用的私有装配（压缩、发送视图、轮循环接线）。
 //! 不管：会话类型与状态（归会话单元的 domain）；轮循环本体（在 round.rs）；工具循环（在 tools.rs）；裁决队与提问端口的形状（在 io.rs 与各自端口后）。
-//! 联动：turn 能力的生成流程取 AgentSession 后调这五个方法；契约见 docs/session/session-model.md。
+//! 联动：turn 能力的生成流程取 AgentSession 后调这些方法；契约见 docs/session/session-model.md。
 
-use super::io::{CompactedTurn, MemberTurn, TurnIo};
+use super::io::{CompactedTurn, TurnIo};
 use super::round::{Round, RoundSink, assemble, build_round_lines, converse_with};
 use crate::units::business::agentloop::api::{AgentSession, TurnRun, delta_visible, stream_piece};
 use crate::units::business::llm::api::{Chunk, Msg};
@@ -199,54 +199,6 @@ impl AgentSession {
         rounds_events(self, identity, io, cancel, emit, sink);
     }
 
-    /// 目的：讨论席的一个**成员回合**：与单 agent / 节点**同一条轮循环**（见 TurnRun），
-    ///   差别只有三样：身份块、这一回合的段与角色（授权按它判）、本回合提示；外加认协作表态（动词）。
-    ///   产出落进**本会话**（这是它在这场工作里的经历）：回合标记（系统行）+ 逐轮的权威行；
-    ///   返回这一回合的结论（表态 / 正文 / 思维链）交主会话收下（核实行留在它自己的会话里）。
-    #[allow(clippy::too_many_arguments)]
-    pub fn discussion_turn(
-        &mut self,
-        identity: &str,
-        loop_id: &str,
-        role: &str,
-        turn: Vec<Msg>,
-        turn_id: u64,
-        round: usize,
-        io: &TurnIo,
-        cancel: &AtomicBool,
-        emit: &mut dyn FnMut(SessionEvent),
-        sink: &mut dyn FnMut(SessionEvent),
-    ) -> Result<MemberTurn, String> {
-        maybe_compact(self, identity, None, sink);
-        // 回合标记是**系统消息**（不是谁说的）：进上下文与转录都按 system，回档按同一口径还原。
-        for e in self.note_system(&format!("[回合 t{}｜第 {} 轮]", turn_id, round)) {
-            sink(e);
-        }
-        let spec = TurnRun {
-            identity,
-            loop_id,
-            role,
-            turn,
-            verbs: true,
-            turn_id: Some(turn_id),
-        };
-        let rounds = run_rounds(self, &spec, io, cancel, emit, sink);
-        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
-            return Err("已停止".to_string());
-        }
-        // 末轮就是这一回合的结论（表态轮，或"没表态"的散文轮）；调用失败如实报错。
-        let last = rounds.last().ok_or_else(|| "已停止".to_string())?;
-        if let Some(err) = &last.error {
-            return Err(err.clone());
-        }
-        Ok(MemberTurn::verdict(
-            last.verb,
-            last.text.clone(),
-            last.degraded,
-            last.truncated(),
-        ))
-    }
-
     /// 目的：继续：末条已是用户发言，直接用现有对话问模型（不新增用户消息）。
     pub fn continue_reply(
         &mut self,
@@ -285,7 +237,6 @@ impl AgentSession {
 }
 
 /// 单 agent / 节点的一回合：**同一条轮循环**（见 TurnRun），身份就是会话当前坐的那一段与角色。
-/// 讨论回合（`discussion_turn`）只是换了 TurnRun 的几个参数——没有第二条循环。
 fn rounds_events(
     s: &mut AgentSession,
     identity: &str,
@@ -300,9 +251,6 @@ fn rounds_events(
         identity,
         loop_id: &loop_id,
         role: &role,
-        turn: Vec::new(),
-        verbs: false,
-        turn_id: None,
     };
     run_rounds(s, &spec, io, cancel, emit, sink);
 }
@@ -335,7 +283,7 @@ fn run_rounds(
         }
         // 中断标记由轮自己带（round.cut）：取消位是**这次生成**的状态，不是"构造这一行时"的状态——
         // 用它判标记会把恰好收完的那一轮也打成半句。
-        let views = build_round_lines(&label, round, &next_line, spec.turn_id);
+        let views = build_round_lines(&label, round, &next_line);
         if !views.is_empty() {
             s(SessionEvent::Transcript(views.clone()));
         }
@@ -629,8 +577,6 @@ fn run(
             sink,
             // 工具层提问端口（围栏这类"装不上就先问"）：用户回答走会话的裁决队。
             io.ask.as_deref(),
-            &spec.turn,
-            spec.verbs,
         )
     };
     s.enter_identity(&saved_loop, &saved_role);

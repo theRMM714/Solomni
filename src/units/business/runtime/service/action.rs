@@ -363,19 +363,10 @@ impl Handle {
                     serde_json::json!({ "ok": true, "state": state }),
                 ))
             }
-            "set_task" => self
-                .set_task(&s("session_id"), &s("text"))
-                .map(CommandResult::Advanced),
             // **唯一的回答口**：带卡片 id + 选项 id（+ 附言），校验属于当时那张卡的选项集。
             "answer_card" => self
                 .answer_card(&s("session_id"), &s("card"), &s("option"), &s("note"))
                 .map(CommandResult::Advanced),
-            "withdraw" => self
-                .withdraw_agree(&s("session_id"), &s("agent"))
-                .map(CommandResult::Advanced),
-            "update_task" => self
-                .update_task(&s("session_id"), &s("text"))
-                .map(CommandResult::Replayed),
             "compact" => TurnOps::compact(self, &s("session_id")).map(CommandResult::Advanced),
             "set_permission_profile" => {
                 let sid = s("session_id");

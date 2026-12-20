@@ -21,7 +21,6 @@ layout: pure
 permission: pure
 receipt: pure
 registry_model: pure
-taskchain: pure
 tool_names: pure
 
 # mechanism 状态与机制
@@ -51,7 +50,6 @@ workbench: mechanism
 workspace: mechanism
 
 # usecase 用例
-collab: usecase
 conversation: usecase
 lifecycle: usecase
 maintenance: usecase

@@ -1,7 +1,7 @@
 //! 目的：工作区单元的入站面——其它单元与呈现层只准用这里（不许碰 `domain` / `ports`）。
 //! 管：`Workspace` 用例 trait（记录、共享区寻址、会话树布局，以及建 / 加入 / 清点 / 删工作区）、
 //!   席的工作面组装（`seat_benches` 与它的参数对象）、共享区归属规则（`edit_of` / `edit_params` / `scope_from`）、
-//!   @ 改写用的引用根（`ref_roots`）、外部根策略（`roots`）。
+//!   外部根策略（`roots`）。
 //! 不管：工作面本身的形状与寻址语义（`mechanism` 契约单元 `workbench`）；版本化用例（`versions`）；落盘机制（`detail/`）。
 //! 联动：实现见 `service.rs`；`tools` / `agentloop` 只认 `workbench` 的形状，`turn` 用本面组装每席的工作面。
 
@@ -28,19 +28,6 @@ pub use crate::units::business::workspace::domain::seats::{
 pub use crate::units::business::workspace::service::roots::{
     ambient, policy, product_root, recheck, resolve,
 };
-
-/// 目的：用户输入里 @ 引用要的根（共享区 + 本会话的路径翻译器）——协作 / 主持人的话用它改写。
-/// 参数：`boxes` = 这次工作的每席工作面清单。
-/// 约束：private 恒为 None——这些入口没有"自己的沙箱"（与说话人无关的共读文本）。
-pub fn ref_roots(
-    boxes: &crate::units::business::workbench::api::Benches,
-) -> crate::units::business::prompt::api::RefRoots {
-    crate::units::business::prompt::api::RefRoots {
-        work: boxes.shared.clone(),
-        private: None,
-        path_codec: boxes.codec.clone(),
-    }
-}
 
 /// 目的：新建一个工作区的入参（建会话时没指定已存在的工作区：绑了根按根复用 / 按目录名新开，产品内按给名新开）。
 /// 约束：`root` 是外部根（要过 `roots::resolve`）；工作区恒铺版本库，是否独立工作树归会话。

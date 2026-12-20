@@ -54,20 +54,11 @@ impl Handle {
                 &created.session,
                 SessionEvent::Notice(d::relay_note(d::MessageKind::Task)),
             );
-            let decl = self.call({
-                let c = created.session.clone();
-                move |core| core.turn.dispatch_target(&c)
-            })?;
-            if decl.driven() {
-                crate::units::business::turn::turn::api::start_child_collab(self, &created.session);
-            } else {
-                crate::units::business::turn::turn::api::spawn_detached_node(
-                    self,
-                    &created.session,
-                    &spec.task,
-                    None,
-                );
-            }
+            crate::units::business::turn::turn::api::spawn_detached_node(
+                self,
+                &created.session,
+                &spec.task,
+            );
         }
         let _ = caller;
         Ok(created)
@@ -123,11 +114,7 @@ impl Handle {
                             let s = sid.to_string();
                             move |core| Ok(core.session_spec(&s))
                         })?;
-                        if decl.as_ref().is_some_and(|d| d.driven()) {
-                            crate::units::business::turn::turn::api::spawn_detached_collab(
-                                self, sid,
-                            )
-                        } else if decl.as_ref().is_some_and(|d| d.is_proxy_spec()) {
+                        if decl.as_ref().is_some_and(|d| d.is_proxy_spec()) {
                             crate::units::business::turn::turn::api::spawn_detached_proxy(self, sid)
                         } else {
                             crate::units::business::turn::turn::api::spawn_detached_continue(

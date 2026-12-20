@@ -5,16 +5,6 @@
 
 use serde::Deserialize;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Verb {
-    Say,
-    Ask,
-    Leave,
-    Agree,
-    /// 模块申请调用工具（联动引擎的工具循环；本形态无工具时按原文收录）。
-    Tool,
-}
-
 /// 目的：工具信封不合法时的**判定类别**：类别决定回给模型的修法（文案在提示词册）。
 ///    每类都是可判定的确切事实，不是猜测：说清"哪儿不对"，让模型下一轮能改对。
 ///    扫到结尾时的**确切状态**：还缺哪个收尾字符、是不是断在字符串中间。
@@ -67,11 +57,11 @@ pub struct ToolInvoke {
 
 #[derive(Debug, Clone)]
 pub struct Reply {
-    pub verb: Verb,
     pub text: String,
     /// 目的：信封解析是否干净；不干净时 text = 原始输出（照进转录，不丢字）。
+    #[allow(dead_code)] // 信封缺失的降级标记：仍写进测试与后续展示，生产路径目前不消费
     pub degraded: bool,
-    /// 目的：verb = Tool 时申请的调用（**一次回复可以发多个**：单数形态一个、calls 数组多个）；其余动词恒为空。
+    /// 目的：这次回复申请的调用（**一次回复可以发多个**：单数形态一个、calls 数组多个）；文本回复恒为空。
     ///    只有一条表示：不另设"单数/复数"两个字段，否则两边会漂移。
     pub tools: Vec<ToolInvoke>,
 }
@@ -79,8 +69,8 @@ pub struct Reply {
 #[derive(Deserialize)]
 struct Envelope {
     #[serde(rename = "type")]
-    verb: String,
-    /// 可省略：缺省为空串（leave / agree 常只表态不留言）。
+    kind: String,
+    /// 可省略：缺省为空串。
     #[serde(default)]
     text: String,
 }
@@ -199,7 +189,6 @@ pub fn parse(raw: &str) -> Reply {
             Ok(t) if t.kind == "tool" => match build_invokes(&t, raw, &obj) {
                 Ok(tools) => {
                     return Reply {
-                        verb: Verb::Tool,
                         // text = 信封之外的那段正文（模型常在同一轮里先写一句再发信封）；只剩信封时为空串。
                         // 信封 JSON 永不进 text：界面因此不会把 JSON 糊上屏，回复级 raw 另存完整原文供重建。
                         text: strip_once(raw, &obj).trim().to_string(),
@@ -216,15 +205,8 @@ pub fn parse(raw: &str) -> Reply {
         if let Ok(env) = serde_json::from_str::<Envelope>(&obj) {
             // type = tool 却走到这里 = ToolEnvelope 已判不合法（缺 name 等）：这是 malformed 信号，
             // 不能当普通信封收（否则缺 name 的工具信封会被静默当成发言）。
-            if env.verb != "tool" {
-                let verb = match env.verb.as_str() {
-                    "ask" => Verb::Ask,
-                    "leave" => Verb::Leave,
-                    "agree" => Verb::Agree,
-                    _ => Verb::Say,
-                };
+            if env.kind != "tool" {
                 return Reply {
-                    verb,
                     text: env.text,
                     degraded: false,
                     tools: Vec::new(),
@@ -239,7 +221,6 @@ pub fn parse(raw: &str) -> Reply {
         let frag = &raw[start..];
         if mentions_tool_type(frag) {
             return Reply {
-                verb: Verb::Tool,
                 text: raw[..start].trim().to_string(),
                 degraded: false,
                 tools: vec![ToolInvoke {
@@ -264,7 +245,6 @@ pub fn parse(raw: &str) -> Reply {
                 None => raw[..raw.find('{').unwrap_or(0)].to_string(),
             };
             return Reply {
-                verb: Verb::Tool,
                 text: text.trim().to_string(),
                 degraded: false,
                 tools: vec![ToolInvoke {
@@ -279,7 +259,6 @@ pub fn parse(raw: &str) -> Reply {
         }
     }
     Reply {
-        verb: Verb::Say,
         text: raw.trim().to_string(),
         degraded: true,
         tools: Vec::new(),

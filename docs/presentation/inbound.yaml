@@ -22,5 +22,5 @@ src/presentation/cli/gate.rs: provision registry_model sandbox
 src/presentation/cli/handlers.rs: i18n registry_model runtime system tools catalog/modules catalog/registry catalog/secrets residents session_ops
 src/presentation/cli/shell.rs: catalog/modules runtime system tools turn/turn
 src/presentation/cli/module_run.rs: catalog/modules kernel tools
-src/presentation/cli/view.rs: catalog/packages collab sandbox transcript session_ops
+src/presentation/cli/view.rs: catalog/packages sandbox transcript session_ops
 src/presentation/cli/term.rs: kernel terminal

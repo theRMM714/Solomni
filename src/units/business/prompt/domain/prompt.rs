@@ -56,27 +56,6 @@ pub struct Prompts {
 ///    加/改一段提示词的步骤因此固定成两步：`prompts/` 里加键 → 这里加一个变体（缺了编译不过）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Segment {
-    ChatProtocol,
-    DiscussOpener,
-    DiscussStep,
-    DiscussAutonomyNote,
-    SynthesizeSystem,
-    SynthesizeUser,
-    /// 讨论收敛后写总结：核心代理的一次普通生成（讨论段的产物）。
-    SummarizeSystem,
-    /// 讨论全文是唯一变量（transcript）。
-    SummarizeUser,
-    ExecuteUser,
-    ReviewSystem,
-    ReviewUser,
-    NodeReviewSystem,
-    NodeReviewUser,
-    SlateSystem,
-    SlateUser,
-    SlateModeSingle,
-    SlateModeCollab,
-    VerdictSystem,
-    VerdictUser,
     /// 核心代理（proxy）的身份提示词：在用户授予的任务级授权范围内代用户决定与转达。
     ProxySystem,
     AgentSystem,
@@ -98,8 +77,6 @@ pub enum Segment {
     ToolsThisTurn,
     /// 压缩回合给模型的指令。
     CompactPrompt,
-    /// 讨论轮次里“上一轮没表态”的提醒。
-    DiscussReminder,
     ModuleToolParamsHeader,
 }
 
@@ -178,18 +155,6 @@ pub struct CoreTexts {
     /// 目的：**机制说明册**：每条按适用参与者位分发，见 `mechanisms_for`。
     ///    AI 不知道机制就只会写散文——所以哪个参与者位拿哪一段，是**数据**，不是代码分支。
     pub mechanisms: Vec<Mechanism>,
-    pub chat_protocol: String,
-    pub discuss: DiscussPrompts,
-    pub synthesize: SynthPrompts,
-    /// 目的：讨论收敛后由核心代理写总结（讨论段的产物，执行段的需求）。
-    pub summarize: SummarizePrompts,
-    pub execute: ExecutePrompts,
-    pub review: ReviewPrompts,
-    /// 目的：节点级验收（任务链：逐节点核对当前目标）。
-    pub node_review: NodeReviewPrompts,
-    pub slate: SlatePrompts,
-    /// 目的：判定用户对裁决的回应是否明确到可以开工/放行。
-    pub verdict: VerdictPrompts,
     /// 目的：核心代理（proxy）的身份提示词。
     pub proxy: ProxyPrompts,
     /// 目的：一个 agent 的职责提示词（由它的模块合成为一份能力包）。
@@ -218,77 +183,14 @@ pub struct CoreTexts {
     pub tools_this_turn: String,
     /// 目的：压缩回合给模型的指令。
     pub compact_prompt: String,
-    /// 目的：讨论轮次里“上一轮没表态”的提醒。
-    pub discuss_reminder: String,
     /// 目的：模块工具参数段的小标题（module_tool_params 的取值）。
     pub module_tool_params_header: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct DiscussPrompts {
-    /// 目的：opener 变量：protocol, task
-    pub opener: String,
-    /// 目的：step 变量：transcript
-    pub step: String,
-    pub autonomy_note: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct VerdictPrompts {
-    pub system: String,
-    /// 目的：user 变量：kind, payload, text
-    pub user: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct SynthPrompts {
-    pub system: String,
-    /// 目的：user 变量：transcript
-    pub user: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct SummarizePrompts {
-    pub system: String,
-    /// 目的：user 变量：transcript
-    pub user: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct ProxyPrompts {
     /// 目的：核心代理的身份提示词（能用哪些工具由机制参与者位按回合注入，不在这里列清单）。
     pub system: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct ExecutePrompts {
-    /// 目的：user 变量：tasks
-    pub user: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct ReviewPrompts {
-    pub system: String,
-    /// 目的：user 变量：plan, reports
-    pub user: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct NodeReviewPrompts {
-    pub system: String,
-    /// 目的：user 变量：nodes
-    pub user: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct SlatePrompts {
-    pub system: String,
-    /// 目的：user 变量：mode, agents, modules, models, task
-    pub user: String,
-    /// 目的：形态描述（{{mode}} 的取值）：单 agent。
-    pub mode_single: String,
-    /// 目的：形态描述（{{mode}} 的取值）：协作。
-    pub mode_collab: String,
 }
 
 /// 目的：条件片段的判定轴（闭集）：键是事实轴，值是允许的取值——**键间全部命中、同键多值任一命中**。
@@ -443,25 +345,6 @@ impl CoreTexts {
     /// 目的：**按名字取一段原文**：册子的布局只在这里露面（新加一段 = 这里加一支 match）。
     pub fn segment(&self, seg: Segment) -> &str {
         match seg {
-            Segment::ChatProtocol => &self.chat_protocol,
-            Segment::DiscussOpener => &self.discuss.opener,
-            Segment::DiscussStep => &self.discuss.step,
-            Segment::DiscussAutonomyNote => &self.discuss.autonomy_note,
-            Segment::SynthesizeSystem => &self.synthesize.system,
-            Segment::SynthesizeUser => &self.synthesize.user,
-            Segment::SummarizeSystem => &self.summarize.system,
-            Segment::SummarizeUser => &self.summarize.user,
-            Segment::ExecuteUser => &self.execute.user,
-            Segment::ReviewSystem => &self.review.system,
-            Segment::ReviewUser => &self.review.user,
-            Segment::NodeReviewSystem => &self.node_review.system,
-            Segment::NodeReviewUser => &self.node_review.user,
-            Segment::SlateSystem => &self.slate.system,
-            Segment::SlateUser => &self.slate.user,
-            Segment::SlateModeSingle => &self.slate.mode_single,
-            Segment::SlateModeCollab => &self.slate.mode_collab,
-            Segment::VerdictSystem => &self.verdict.system,
-            Segment::VerdictUser => &self.verdict.user,
             Segment::ProxySystem => &self.proxy.system,
             Segment::AgentSystem => &self.agent.system,
             Segment::AgentChara => &self.agent.chara,
@@ -475,7 +358,6 @@ impl CoreTexts {
             Segment::PathRules => &self.path_rules,
             Segment::ToolsThisTurn => &self.tools_this_turn,
             Segment::CompactPrompt => &self.compact_prompt,
-            Segment::DiscussReminder => &self.discuss_reminder,
             Segment::ModuleToolParamsHeader => &self.module_tool_params_header,
         }
     }

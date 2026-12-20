@@ -89,13 +89,7 @@ pub(crate) fn history_delete_cascades_to_children_and_refuses_child_delete() {
         .sid;
     let child = core
         .turn
-        .spawn_agent_session(
-            &parent,
-            "a",
-            &crate::units::business::turn_state::api::Identity::new("execute", "executor"),
-            core.registry.as_ref(),
-            core.probe.as_ref(),
-        )
+        .spawn_agent_session(&parent, "a", core.registry.as_ref(), core.probe.as_ref())
         .unwrap();
     // 子会话不允许单独删，理由要明确，且拒绝后它仍在。
     let err = core
@@ -294,23 +288,11 @@ pub(crate) fn work_root_walks_to_the_top_across_nested_sub_sessions() {
         .sid;
     let mid = core
         .turn
-        .spawn_agent_session(
-            &top,
-            "a",
-            &crate::units::business::turn_state::api::Identity::new("execute", "executor"),
-            core.registry.as_ref(),
-            core.probe.as_ref(),
-        )
+        .spawn_agent_session(&top, "a", core.registry.as_ref(), core.probe.as_ref())
         .unwrap();
     let low = core
         .turn
-        .spawn_agent_session(
-            &mid,
-            "a",
-            &crate::units::business::turn_state::api::Identity::new("execute", "executor"),
-            core.registry.as_ref(),
-            core.probe.as_ref(),
-        )
+        .spawn_agent_session(&mid, "a", core.registry.as_ref(), core.probe.as_ref())
         .unwrap();
     let history = core.history_handle();
     let root_of = |sid: &str| {
@@ -332,16 +314,9 @@ pub(crate) fn identity_carries_no_seat_mechanism_and_renders_the_same_twice() {
         p.identity(&prompt, mode)
     };
     let solo = identity("solo");
-    let discussant = identity("discussant");
-    let executor = identity("executor");
     let proxy = identity("proxy");
     assert_eq!(solo, identity("solo"), "同一份参数渲染两次必须逐字相等");
-    for (role, text) in [
-        ("solo", &solo),
-        ("discussant", &discussant),
-        ("executor", &executor),
-        ("proxy", &proxy),
-    ] {
+    for (role, text) in [("solo", &solo), ("proxy", &proxy)] {
         let mechanism = prompt.mechanism(role);
         assert!(!mechanism.trim().is_empty(), "{} 有机制说明", role);
         assert!(
@@ -351,8 +326,6 @@ pub(crate) fn identity_carries_no_seat_mechanism_and_renders_the_same_twice() {
             text
         );
     }
-    assert_eq!(solo, discussant, "L0 只随会话变，不随参与者位变");
-    assert_eq!(solo, executor, "L0 只随会话变，不随参与者位变");
 }
 
 /// 目的：子树里任一节点在生成中就**整体拒绝**：不能删到一半留下半个状态。
@@ -373,13 +346,7 @@ pub(crate) fn history_delete_refuses_when_any_node_in_the_subtree_is_running() {
         .sid;
     let child = core
         .turn
-        .spawn_agent_session(
-            &parent,
-            "a",
-            &crate::units::business::turn_state::api::Identity::new("execute", "executor"),
-            core.registry.as_ref(),
-            core.probe.as_ref(),
-        )
+        .spawn_agent_session(&parent, "a", core.registry.as_ref(), core.probe.as_ref())
         .unwrap();
     core.turn
         .take_single(&child)
@@ -526,11 +493,6 @@ pub(crate) fn create_work_validates_user_choices() {
     );
     assert!(meta.agents[0].transient, "并出来的是临时 agent");
     let _ = core.lifecycle.history_delete(&mut core.turn, "x");
-    assert!(
-        core.create_work(execute_work("x", &["a"], "  "))
-            .unwrap_err()
-            .contains("必须填写本次需求")
-    );
     let mut bad_model = work("x", SINGLE, &["a"]);
     bad_model.agents[0].model = Some("ghost".to_string());
     assert!(
@@ -1138,13 +1100,7 @@ pub(crate) fn deletion_tombstone_hides_subtree_and_startup_sweep_finishes_it() {
         .sid;
     let child = core
         .turn
-        .spawn_agent_session(
-            &parent,
-            "a",
-            &crate::units::business::turn_state::api::Identity::new("execute", "executor"),
-            core.registry.as_ref(),
-            core.probe.as_ref(),
-        )
+        .spawn_agent_session(&parent, "a", core.registry.as_ref(), core.probe.as_ref())
         .unwrap();
     let plan = core.lifecycle.delete_plan(&parent).unwrap();
     core.lifecycle.delete_detach(&mut core.turn, &plan).unwrap();

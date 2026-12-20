@@ -173,7 +173,7 @@ fn single_mode_merges_multiple_agents_into_one_transient() {
 #[test]
 fn a_session_type_outside_the_table_cannot_be_created() {
     let (_h, faces) = ops_with(vec![module_of("a"), module_of("b")], Vec::new());
-    let mut spec = super::super::doubles::collab_work("拼的", &["a", "b"], false, "做点事");
+    let mut spec = super::super::single_work("拼的", &["a", "b"]);
     spec.kind = "custom".to_string();
     let why = match faces.session_ops.create_work(spec) {
         Ok(_) => panic!("表里没有的类型必须拒绝"),

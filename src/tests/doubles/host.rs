@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::tests::builders::decl_of;
-use crate::units::business::session_model::api::MEETING;
+use crate::units::business::session_model::api::SINGLE;
 
 /// 目的：记录型围栏端口：记录按会话（`lease_releases`）与按次（`released` / `leases`）两类释放请求。
 pub(crate) struct RecordingFence {
@@ -190,38 +190,20 @@ pub(crate) fn with_turn_io<T>(
     f(&io, &cancel, &mut noop)
 }
 
-/// 目的：把模块包成"每模块一个临时 agent"（协作的成员语义）。
-pub(crate) fn agents_of(modules: &[&str]) -> Vec<AgentMeta> {
-    modules
-        .iter()
-        .map(|m| AgentMeta {
-            name: m.to_string(),
-            transient: true,
-            modules: vec![m.to_string()],
-            model: None,
-            chara: String::new(),
-        })
-        .collect()
-}
-
 /// 目的：测试用工作规格（模型留空 = 走核心默认 m）。单 agent 形态：1 个 agent（模块数不限；单模块时以模块名给 agent 起名，便于断言说话人）；协作形态：每模块一个 agent（成员 id = agent 名 = 模块名）。
 pub(crate) fn work(name: &str, kind: &str, modules: &[&str]) -> SessionSpec {
-    let agents = if kind == MEETING {
-        agents_of(modules)
+    let agent_name = if modules.len() == 1 {
+        modules[0]
     } else {
-        let agent_name = if modules.len() == 1 {
-            modules[0]
-        } else {
-            "组合"
-        };
-        vec![AgentMeta {
-            name: agent_name.to_string(),
-            transient: true,
-            modules: modules.iter().map(|s| s.to_string()).collect(),
-            model: None,
-            chara: String::new(),
-        }]
+        "组合"
     };
+    let agents = vec![AgentMeta {
+        name: agent_name.to_string(),
+        transient: true,
+        modules: modules.iter().map(|s| s.to_string()).collect(),
+        model: None,
+        chara: String::new(),
+    }];
     SessionSpec {
         context_docs: None,
         freshness: None,
@@ -324,20 +306,9 @@ pub(crate) fn installed_dep(
     }
 }
 
-/// 目的：只跑执行流程的工作规格（执行席只要 1 个 agent，含需求）。
-/// 约束：形状来自测试类型表里追加的 `execute`（见 `test_decls`）；产品表里没有只跑执行流程的类型。
+/// 目的：一条带任务的工作规格（单 agent、模块可多个）。
 pub(crate) fn execute_work(name: &str, modules: &[&str], task: &str) -> SessionSpec {
-    // 每个模块一个 agent：执行流程按负责人派节点，名字要能与脚本对上。
-    let mut w = work(name, "execute", modules);
-    w.agents = agents_of(modules);
-    w.task = Some(task.to_string());
-    w
-}
-
-/// 目的：协作工作规格（含需求）。
-pub(crate) fn collab_work(name: &str, modules: &[&str], delegate: bool, task: &str) -> SessionSpec {
-    let mut w = work(name, MEETING, modules);
-    w.delegate = delegate;
+    let mut w = work(name, SINGLE, modules);
     w.task = Some(task.to_string());
     w
 }

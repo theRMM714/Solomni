@@ -11,5 +11,5 @@ pub use crate::units::business::transcript::domain::content::{
 pub use crate::units::business::transcript::domain::events::{
     ContextUsage, DecisionAnswer, DecisionCard, DecisionEnvelope, DecisionMessage, DecisionQueue,
     DecisionWaiter, LineView, OptionView, SessionEvent, ToolCallView, card_of, event_of, idle,
-    interrupted_note, json_of, note_of, qualify, stopped_note, waiter_of, working,
+    interrupted_note, json_of, note_of, qualify, stopped_note, waiter_of,
 };

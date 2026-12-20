@@ -16,11 +16,11 @@ use crate::units::pure::registry_model::api::AgentMeta;
 /// 目的：子会话收尾后返回给生成驱动的一步：还该派哪些节点、是否该通知主会话。
 #[derive(Debug, Default)]
 pub(crate) struct MultiAdvance {
-    /// 这一次收尾是不是 multi_node 的运行（是的话别再走旧的父会话叫醒）。
+    /// 目的：这一次收尾是不是 multi_node 的运行（是的话别再走旧的父会话叫醒）。
     pub handled: bool,
-    /// 新就绪、可以派发的 (子会话名, 任务) 对。
+    /// 目的：新就绪、可以派发的 (子会话名, 任务) 对。
     pub ready: Vec<(String, String)>,
-    /// 全部完成时给主会话的 (会话名, 通知文本)。
+    /// 目的：全部完成时给主会话的 (会话名, 通知文本)。
     pub notice: Option<(String, String)>,
 }
 
@@ -139,7 +139,7 @@ fn parse_nodes(args: &serde_json::Value) -> Result<Vec<ParsedNode>, String> {
 }
 
 impl Turn {
-    /// 目的：multi_node 工具的执行体：校验节点图、为每个节点建单机子会话（注入 submit_report）、派发无依赖节点。
+    /// 目的：multi_node 工具的执行体：校验节点图、为每个节点建单机子会话、派发无依赖节点。
     /// 返回：给模型的回执与应立刻点火的 (子会话名, 任务) 对。
     pub(crate) fn start_multi_node(
         &mut self,
@@ -313,7 +313,7 @@ pub(crate) fn multi_node_start<H: TurnHost>(
     let (out, ready) =
         host.core_env(move |turn, registry, probe| turn.start_multi_node(&p, &a, registry, probe))?;
     for (child, task) in ready {
-        super::generation::spawn_detached_node(host, &child, &task, None);
+        super::generation::spawn_detached_node(host, &child, &task);
     }
     Ok(out)
 }

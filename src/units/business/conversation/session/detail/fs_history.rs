@@ -119,7 +119,7 @@ impl FsHistory {
         Some(HistoryView {
             name: meta.name,
             kind: meta.spec.kind.clone(),
-            flows: meta.spec.driven(),
+            flows: false,
             auto: meta.spec.is_proxy_spec(),
             ts: meta.ts,
             done,

@@ -495,16 +495,6 @@ pub struct Roster {
     pub rejected: Vec<String>,
 }
 
-/// 目的：模块公地清单（拟名单时给模型看）：id / 简述。
-pub fn listing(roster: &Roster) -> String {
-    roster
-        .modules
-        .iter()
-        .map(|m| format!("- {}：{}", m.manifest.id, m.manifest.brief))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 /// 目的：布尔字段的作者默认（缺省 true）。
 fn default_true() -> bool {
     true

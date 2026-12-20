@@ -107,7 +107,7 @@ impl SessionOpsService {
     /// 目的：会话类型表翻成界面要的样子（名字、一句说明、要不要名单与需求）。
     /// 约束：顺序照声明；要不要需求按声明里的流程（有流程才必填本次需求）；代理式（没有流程、坐核心代理席）不要名单。
     pub(crate) fn session_types(&self) -> Vec<SessionTypeView> {
-        let decls = self.flows.decls();
+        let decls = &self.decls;
         decls
             .profiles()
             .profiles
@@ -122,10 +122,10 @@ impl SessionOpsService {
                         p.name.clone()
                     },
                     hint: p.hint.clone(),
-                    flows: !p.flows.is_empty(),
+                    flows: false,
                     roster: !auto,
-                    needs_task: !p.flows.is_empty(),
-                    min_agents: decls.min_agents(&p.flows),
+                    needs_task: false,
+                    min_agents: 0,
                     agent_visible: p.agent_visible,
                 }
             })
@@ -141,21 +141,13 @@ impl SessionOpsService {
         sid: &str,
         running: bool,
         entry: Option<&HistoryView>,
-        has_pending: bool,
+        _has_pending: bool,
     ) -> Option<ContinueView> {
-        let flows = entry.is_some_and(|h| h.flows);
+        let _flows = entry.is_some_and(|h| h.flows);
         let auto = entry.is_some_and(|h| h.auto);
         let run = entry.map(|h| h.run.as_str()).unwrap_or("active");
         if running || run == "archived" || run == RunState::Stopped.as_str() {
             return None;
-        }
-        if flows {
-            // 有流程的会话没有「断点重答」这回事：泵没在跑就从断点推进（挂起卡优先由卡承担）。
-            return (!has_pending).then(|| ContinueView {
-                kind: "resume".to_string(),
-                label: "继续".to_string(),
-                reason: "流程没有在跑".to_string(),
-            });
         }
         if auto {
             return None;
@@ -199,10 +191,7 @@ impl SessionOpsService {
             turn.running_iter().cloned().collect();
         let listed: Vec<(String, bool)> = turn
             .sessions_iter()
-            .map(|(sid, s)| {
-                let done = s.is_done();
-                (sid.clone(), done)
-            })
+            .map(|(sid, _s)| (sid.clone(), false))
             .chain(running)
             .collect();
         // 思考视图按**工作根**算一次、整棵子树复用（同一条工作里所有会话共享一个档位）。
@@ -225,13 +214,7 @@ impl SessionOpsService {
                     .unwrap_or_else(crate::units::business::sandbox::api::SandboxDecl::host);
                 let facts = entry.map(|h| h.facts.clone()).unwrap_or_default();
                 let readiness = self.policies.readiness(&sandbox, &sandbox.target(&facts));
-                // 「改需求」能力位：有本次需求行才给。在表里看会话种类；不在表里（生成中/未打开）
-                // 看落盘 meta 的形态（那是名单与形态的单一真相）。
-                let can_update_task = match turn.session(&sid) {
-                    Some(Session::Flow(_)) => true,
-                    Some(Session::Single(_)) => false,
-                    None => flows,
-                };
+                let can_update_task = false;
                 // 待裁决：**判据只有队本身**（核心各关卡与工具级确认排在同一条队上）——
                 // 正在生成的会话（对象在工作线程手里）照样取得到；推的卡片事件与它是同一份。
                 let pending = turn.desk().peek_gate(&sid).and_then(|d| d.json());
@@ -241,7 +224,7 @@ impl SessionOpsService {
                 // 只有持续对话的会话才有单一上下文；协作主会话由核心按次组上下文，不伪造数字。
                 let context = match turn.session(&sid) {
                     Some(Session::Single(s)) => s.context_usage(),
-                    _ => None,
+                    None => None,
                 };
                 let (permission_profile, permission_label, permission_narrowed, permission_parent) =
                     match self.history.meta(&sid) {
@@ -286,7 +269,7 @@ impl SessionOpsService {
                 // 最近一次发送视图的替换统计只活在活会话里：重建后为 None，面板就不显示这一行。
                 let freshness_stats = match turn.session(&sid) {
                     Some(Session::Single(s)) => s.freshness_stats(),
-                    _ => None,
+                    None => None,
                 };
                 // 累计用量是**这条会话自己**的账面（子会话各记各的，不汇总到工作根）：与"当前上下文用量"分开。
                 let usage_totals = self
@@ -578,7 +561,6 @@ impl SessionOpsService {
         }
         let line = match turn.session(&sid) {
             Some(Session::Single(s)) => s.next_line,
-            Some(Session::Flow(m)) => m.next_line(),
             None => 0,
         };
         let part = upload_part_path(&dir, upload_id);
@@ -907,23 +889,5 @@ impl SessionOpsService {
     ) -> Result<(SessionMeta, Vec<serde_json::Value>), String> {
         let (meta, content) = self.history.load(sid)?;
         Ok((meta, content.folded_away().to_events()))
-    }
-
-    /// 目的：取这个会话的**裁决队**（核心各关卡与工具级确认共用同一条）。
-    /// 约束：新队按转录里已发出的卡号续号——卡号会话内唯一、跨重启稳定（已答过的不重问）。
-    pub(super) fn desk_of(&self, turn: &Turn, sid: &str) -> Arc<dyn Gates> {
-        if let Some(d) = turn.desk().peek_gate(sid) {
-            return d;
-        }
-        let issued = self
-            .history
-            .load(sid)
-            .map(|(_, content)| {
-                crate::units::business::turn_state::api::issued_in(
-                    &content.folded_away().to_events(),
-                )
-            })
-            .unwrap_or(0);
-        turn.desk_for(sid, issued)
     }
 }

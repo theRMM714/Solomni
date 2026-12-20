@@ -772,8 +772,7 @@ pub(crate) fn work_versioning_tools_are_in_the_catalog() {
 
 /// 目的：**工具说明块与原生声明只列这一回合的面**：两条通道的清单都由同一份 `face.allowed` 派生，
 ///   绝不把总表里别的工具递给模型——工具说明之间会互相点名，点名面外的 id 就是在教模型去撞墙。
-///   覆盖两席 × 两通道：单 agent（standard/solo，面里有写工具与共享区动作）与讨论参与者
-///   （discuss/discussant，段的 deny 在装配期把 fs-write / shared-write 减掉，面里没有写工具）。
+///   覆盖单 agent（standard/solo，面里有写工具与共享区动作）× 两通道。
 ///   判据：① 说明块/声明里**按词**出现的工具 id 都在这份面里；② 面里的每个 id 都被列出来（不漏发）。
 #[test]
 pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
@@ -793,45 +792,35 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
         forbid: &'static [&'static str],
     }
     let ids = |list: &[&str]| list.iter().map(|id| id.to_string()).collect::<Vec<_>>();
-    let seats = vec![
-        Seat {
-            label: "单 agent（开放读写/执行/版本工具）",
-            loop_id: "standard",
-            role: "solo",
-            open: ids(&[
-                "read",
-                "list",
-                "grep",
-                "write",
-                "edit",
-                "patch",
-                "delete",
-                "shell",
-                "work_clone",
-                "work_add",
-                "work_commit",
-                "work_push",
-                "work_ignore",
-                "work_pull",
-                "work_sync",
-                "work_restore",
-                "work_status",
-                "work_log",
-                "work_show",
-                "work_diff",
-            ]),
-            expect: &["read", "patch", "shell", "work_commit"],
-            forbid: &["say", "submit_report"],
-        },
-        Seat {
-            label: "讨论参与者（discuss/discussant）",
-            loop_id: "discuss",
-            role: "discussant",
-            open: ids(&["read", "list", "grep", "say", "agree", "leave", "ask"]),
-            expect: &["read", "say", "agree", "leave", "ask"],
-            forbid: &["write", "edit", "patch", "delete", "shell", "work_commit"],
-        },
-    ];
+    let seats = vec![Seat {
+        label: "单 agent（开放读写/执行/版本工具）",
+        loop_id: "standard",
+        role: "solo",
+        open: ids(&[
+            "read",
+            "list",
+            "grep",
+            "write",
+            "edit",
+            "patch",
+            "delete",
+            "shell",
+            "work_clone",
+            "work_add",
+            "work_commit",
+            "work_push",
+            "work_ignore",
+            "work_pull",
+            "work_sync",
+            "work_restore",
+            "work_status",
+            "work_log",
+            "work_show",
+            "work_diff",
+        ]),
+        expect: &["read", "patch", "shell", "work_commit"],
+        forbid: &["submit_report"],
+    }];
 
     let prompt = test_prompts();
     let book = test_systools().tools;
@@ -1018,7 +1007,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
     use crate::units::business::catalog::modules::api::ModuleManifest;
     use crate::units::business::residents::api::NoResidents;
     use crate::units::business::sandbox::api::GuestOs;
-    use crate::units::business::session_model::api::{MEETING, PROXY};
+    use crate::units::business::session_model::api::PROXY;
     use crate::units::pure::registry_model::api::ToolMode;
 
     struct Seat {
@@ -1029,23 +1018,11 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
         seat_system: bool,
     }
     let decls = test_decls();
-    let loops = decls.loops();
     // 座次由**真声明**派生：产品表改了，矩阵自动跟着变（不在这里另写一份类型表）。
     let mut seats: Vec<Seat> = Vec::new();
-    for kind in [SINGLE, MEETING, PROXY] {
+    for kind in [SINGLE, PROXY] {
         let spec = decls.spec_of(kind).expect("产品自带的会话类型");
-        let phases: Vec<(String, String)> = if spec.flows.is_empty() {
-            vec![(spec.loop_id.clone(), spec.role.clone())]
-        } else {
-            spec.flows
-                .iter()
-                .map(|flow| {
-                    let l = loops.of(flow).expect("类型引用的流程段在册");
-                    let role = l.cast.first().expect("流程段有参与者位").role.clone();
-                    (flow.clone(), role)
-                })
-                .collect()
-        };
+        let phases: Vec<(String, String)> = vec![(spec.loop_id.clone(), spec.role.clone())];
         for (loop_id, role) in phases {
             seats.push(Seat {
                 label: format!("{}/{}", loop_id, role),
@@ -1056,8 +1033,8 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
         }
     }
     assert!(
-        seats.len() >= 4,
-        "矩阵至少要覆盖单机 / 讨论 / 执行 / 代理：{:?}",
+        seats.len() >= 2,
+        "矩阵至少要覆盖单机 / 代理：{:?}",
         seats.len()
     );
 
@@ -1303,7 +1280,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
             }
         }
     }
-    assert!(cells >= 40, "矩阵格数太少，维度没跑全：{}", cells);
+    assert!(cells >= 16, "矩阵格数太少，维度没跑全：{}", cells);
 }
 
 /// 目的：工具面只来自会话事实里的 mode_tools 与创建者注入的工具：都是精确 id（不再有 `work_*` 模式）；目录里不存在的 id 不进面。

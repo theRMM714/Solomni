@@ -10,8 +10,10 @@ pub use crate::units::business::tools::domain::env::{MemberEnvFacts, member_env}
 pub use crate::units::business::tools::domain::fence::{
     plan_for_call, plan_for_session, plan_standalone,
 };
+#[cfg(test)]
+pub use crate::units::business::tools::domain::host_exec::host_sandbox;
 pub use crate::units::business::tools::domain::host_exec::{
-    host_capabilities, host_policy, host_sandbox, none_policy,
+    host_capabilities, host_policy, none_policy,
 };
 /// 目的：测试用——守护「提示词里的补丁演示必须能被解析器接受」。
 #[cfg(test)]

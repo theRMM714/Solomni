@@ -13,8 +13,6 @@
 | `session_ops`（会话用例） | [README.md](session-ops/README.md)、[unit-map.md](session-ops/unit-map.md) |
 | `lifecycle`（会话历史生命周期） | [README.md](lifecycle/README.md)、[unit-map.md](lifecycle/unit-map.md) |
 | `conversation`：`session`（会话） | [README.md](session/README.md)、[unit-map.md](session/unit-map.md)、[session-model.md](session/session-model.md) |
-| `conversation`：`slate`（名单） | [README.md](slate/README.md)、[unit-map.md](slate/unit-map.md) |
-| `collab`（协作会话） | [README.md](collab/README.md)、[unit-map.md](collab/unit-map.md)、[task-chain.md](collab/task-chain.md) |
 | `proxy`（核心代理工具） | [README.md](proxy/README.md)、[unit-map.md](proxy/unit-map.md) |
 | `turn`：`turn`（回合状态） | [README.md](turn/README.md)、[unit-map.md](turn/unit-map.md) |
 | `maintenance`：`builds`（模块构建） | [README.md](builds/README.md)、[unit-map.md](builds/unit-map.md) |
@@ -47,7 +45,6 @@
 | `system`（系统维护与自检） | [README.md](system/README.md)、[unit-map.md](system/unit-map.md) |
 | `prompt`（提示词册） | [README.md](prompt/README.md)、[unit-map.md](prompt/unit-map.md)、[prompts.md](prompt/prompts.md) |
 | `residents`（常驻服务） | [README.md](residents/README.md)、[unit-map.md](residents/unit-map.md) |
-| `taskchain`（任务链） | [README.md](taskchain/README.md)、[unit-map.md](taskchain/unit-map.md) |
 | `tool_names`（系统工具保留名） | [README.md](tool-names/README.md)、[unit-map.md](tool-names/unit-map.md) |
 | `vmstore`（虚拟机盘资源，`data/.vm`） | [README.md](vmstore/README.md)、[unit-map.md](vmstore/unit-map.md) |
 | `sessions`（会话盘资源，`data/session`） | [README.md](sessions/README.md)、[unit-map.md](sessions/unit-map.md) |

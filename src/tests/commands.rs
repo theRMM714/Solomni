@@ -601,6 +601,6 @@ fn help_hierarchy_lists_resources_actions_and_params() {
     assert!(catalog::help_for_words(&["session", "work"], false).is_err());
     let create = catalog::detail("session create").expect("session create 参数帮助");
     assert!(create.contains("--mode"), "{create}");
-    assert!(create.contains("single|collab|proxy"), "{create}");
+    assert!(create.contains("single|proxy"), "{create}");
     assert!(catalog::help_for_words(&["session", "bogus"], false).is_err());
 }

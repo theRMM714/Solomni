@@ -97,24 +97,9 @@ impl ChatGateway for DemoGateway {
     }
 
     fn core_channel(&self, _channel: &Channel) -> BoxedChat {
-        // 核心操作走**工具调用**（见 docs/tools/tools-and-roles.md）：演示通道没有原生能力，
-        // 所以发手写信封——它是这条通道唯一能用的形态。载荷形状与真实通道完全一致。
-        let env = |tool: &str, args: &str| {
-            format!(
-                "{{\"type\":\"tool\",\"name\":\"{}\",\"args\":{}}}",
-                tool, args
-            )
-        };
+        // 核心通道的演示回话：一条普通文本回复（旧的协作核心操作信封已随协作流程删除）。
         Box::new(FakeChat::new(vec![
             "{\"type\":\"say\",\"text\":\"（演示）核心通道。\"}".to_string(),
-            env(
-                "checklist",
-                "{\"items\":[{\"item\":\"演示项\",\"status\":\"pass\",\"evidence\":\"演示\"}]}",
-            ),
-            env(
-                "plan",
-                "{\"plan\":\"（演示）方案\",\"nodes\":[{\"id\":\"n1\",\"title\":\"做\",\"objective\":\"做\",\"assignee\":\"a\",\"deps\":[]}]}",
-            ),
         ]))
     }
 }

@@ -27,7 +27,7 @@
 | 核心操作为什么必须走工具调用、载荷形状 | [docs/tools/tools-and-roles.md](docs/tools/tools-and-roles.md) 的「核心操作必须走工具调用」 |
 | 提示词按参与者怎么分配 | [docs/tools/tools-and-roles.md](docs/tools/tools-and-roles.md) 的「提示词按参与者分配」 |
 | 路径模型（占位符 → 本环境写法、越界拒绝、编码、`@` 引用） | [docs/tools/tools-and-roles.md](docs/tools/tools-and-roles.md) 的「路径模型」 |
-| 回报与验收的语义（`submit_report` / `node_verdict` / `checklist` / `verdict`） | [docs/tools/tools-and-roles.md](docs/tools/tools-and-roles.md) 的「可用工具面」；链的流程见 [docs/collab/task-chain.md](docs/collab/task-chain.md) |
+| 节点回报的语义（`submit_report`） | [docs/tools/tools-and-roles.md](docs/tools/tools-and-roles.md) 的「可用工具面」 |
 | 围栏与能力等级（守门进程、平台后端、降级） | [ARCHITECTURE.md](ARCHITECTURE.md) 的「跨平台机制」 |
 | 围栏落点判据、真机验收与探针 | [docs/kernel/README.md](docs/kernel/README.md) 的「围栏落点：必要与可选」；探针见 [TESTING.md](TESTING.md) |
 | 模块工具怎么声明 | [MODULE_SPEC.md](MODULE_SPEC.md) |
@@ -44,7 +44,7 @@
 ## 改动时必须同步
 
 - `各单元的 cli_commands.yaml` → 加 / 改一个系统工具：唯一真相在这里，同次补实现、让该发它的**来源**交出它的 id（或把它加进参与者位的机制动作 / 会话类型的系统工具）与测试
-- `systools/loops.yaml` → 改参与者 / 流程段（`roles` / `loops`）：同次同步 `prompts/shared/mechanisms.yaml` 的 `seats`（参与者 id 必须对得上）、`各单元的 cli_commands.yaml`，以及流程实现注册表里对应的注册项 `src/units/business/collab/service/builders.rs`（只有新实现名才要改）
+- `systools/loops.yaml` → 改参与者 / 流程段（`roles` / `loops`）：同次同步 `prompts/shared/mechanisms.yaml` 的 `seats`（参与者 id 必须对得上）、`各单元的 cli_commands.yaml`
 - `systools/names.yaml` → 加 / 改保留目录名：同次同步落盘布局文档 [docs/session/session-model.md](docs/session/session-model.md)
 - `systools/profiles.yaml` → 改会话类型 / 流程顺序：同次确认流程段已在 `systools/loops.yaml` 的 `loops` 声明（参与者位与人数在那边），并同步机制册 `prompts/shared/mechanisms.yaml` 的条目（装配期校验，见 [docs/session/session-model.md](docs/session/session-model.md)）
 - `docs/tools/tools-and-roles.md` → 改路径模型 / 围栏口径：同次同步 [ARCHITECTURE.md](ARCHITECTURE.md)

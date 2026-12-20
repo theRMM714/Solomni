@@ -5,7 +5,7 @@
 
 use super::builders::*;
 use super::prelude::*;
-use crate::units::business::session_model::api::{MEETING, SINGLE};
+use crate::units::business::session_model::api::SINGLE;
 
 #[test]
 pub(crate) fn settings_resolves_model_to_channel() {
@@ -234,47 +234,6 @@ pub(crate) fn agent_crud_and_work_with_agents() {
         meta.agents[0].chara, "严谨的资料整理者",
         "建会话时人设进会话快照"
     );
-
-    // 协作：多 agent；同工作内重名自动加尾号
-    let mut dup = collab_work("c", &["a", "b"], false, "需求");
-    dup.agents[1].name = dup.agents[0].name.clone();
-    let o = core.create_work(dup).unwrap();
-    assert_eq!(o.agents, vec!["a".to_string(), "a-2".to_string()]);
-
-    // 同一模块可跨 agent 共用
-    let cross = SessionSpec {
-        context_docs: None,
-        freshness: None,
-        worktree: true,
-        name: "cross".to_string(),
-        kind: MEETING.to_string(),
-        agents: vec![
-            AgentMeta {
-                name: "x".to_string(),
-                transient: true,
-                modules: vec!["a".to_string()],
-                model: None,
-                chara: String::new(),
-            },
-            AgentMeta {
-                name: "y".to_string(),
-                transient: true,
-                modules: vec!["a".to_string()],
-                model: None,
-                chara: String::new(),
-            },
-        ],
-        task: Some("需求".to_string()),
-        delegate: false,
-        permission: None,
-        sandbox: decl_of(crate::units::pure::exec_model::api::Side::Host, None),
-        workspace: None,
-        root: None,
-    };
-    let opened = core.create_work(cross).expect("同一模块可跨 agent 共用");
-    assert_eq!(opened.agents, vec!["x".to_string(), "y".to_string()]);
-    let (meta, _) = core.lifecycle.history_open("cross").expect("打开会话");
-    assert_eq!(meta.modules, vec!["a".to_string()], "meta.modules 去重");
 
     assert!(core.registry_mut().agent_remove("调研").unwrap());
     assert!(core.registry().agent_views().is_empty());

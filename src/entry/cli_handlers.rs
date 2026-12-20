@@ -4,8 +4,8 @@
 //! 联动：`boot_tail` 把 `registry()` 交给 `cli::run` / `shell::run_words`；覆盖门禁查 `registry().ids()`。
 
 use crate::presentation::cli::handlers::{
-    CoreRegistry, collab_handler, create_session_handler, exit_handler, modules_handler,
-    proxy_handler, rescan_handler, single_handler, web_handler,
+    CoreRegistry, create_session_handler, exit_handler, modules_handler, proxy_handler,
+    rescan_handler, single_handler, web_handler,
 };
 use solomni_cli::HandlerRegistry;
 
@@ -24,9 +24,6 @@ fn build() -> CoreRegistry {
     registry
         .bind("single", single_handler)
         .unwrap_or_else(|e| panic!("single handler 注册失败：{}", e));
-    registry
-        .bind("collab", collab_handler)
-        .unwrap_or_else(|e| panic!("collab handler 注册失败：{}", e));
     registry
         .bind("proxy", proxy_handler)
         .unwrap_or_else(|e| panic!("proxy handler 注册失败：{}", e));

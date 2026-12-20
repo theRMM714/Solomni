@@ -60,19 +60,6 @@ pub struct SessionOpened {
     pub facts: Vec<SessionEvent>,
 }
 
-/// 目的：核心推荐的 agent 草案（名字 + 模块 + 模型 + 理由；用户可改，核心不代选）。
-///   reuse = 直接复用登记处已存的 agent（模块与模型都取它自己的，核心不代拟模型）。
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct AgentSuggestion {
-    pub name: String,
-    pub modules: Vec<String>,
-    pub model: String,
-    pub why: String,
-    pub reuse: bool,
-    /// 目的：人设 / 身份（复用项取登记处自己的；组装项取核心建议）。
-    pub chara: String,
-}
-
 /// 目的：运行能力诊断的**组合**：包选择问题与模块入口问题各归其所有者，报告只做聚合。
 /// 约束：`untagged` 让前端拿到的 JSON 仍是扁平的 `{ "Missing": ... }` / `{ "MissingEntry": ... }`。
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -576,8 +563,6 @@ pub trait SessionOps: Send + Sync {
     ) -> Result<Vec<crate::units::pure::exec_model::api::FixStep>, String>;
     /// 目的：按策略起补齐作业（`ids` 为空 = 现在缺的那些）。
     fn fix_start(&self, policy: &str, ids: Vec<String>) -> Result<(), String>;
-    /// 目的：核心按任务推荐的 agent 草案（带理由；用户可改）。
-    fn suggest_models(&self, task: &str, kind: &str) -> Result<Vec<AgentSuggestion>, String>;
     /// 目的：会话类型表给界面看的那份（选类型时的名字与说明、要不要名单与需求）。
     /// 约束：按 systools/profiles.yaml 的声明顺序；界面渲染它，不自己复制类型知识。
     fn session_types(&self) -> Result<Vec<SessionTypeView>, String>;

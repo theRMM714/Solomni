@@ -4,7 +4,6 @@
 //! 联动：src/units.rs 声明本桶；docs/architecture/direction.md 记三角色桶口径；单元名判据一律走 tests/gates/structure/unitpath.js。
 pub mod agentloop;
 pub mod catalog;
-pub mod collab;
 pub mod context;
 pub mod conversation;
 pub mod i18n;

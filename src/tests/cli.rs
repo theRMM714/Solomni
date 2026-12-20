@@ -215,15 +215,38 @@ fn pick_agents_guides_on_empty_registry_and_names_the_unknown() {
 #[test]
 fn waiting_list_is_built_line_by_line() {
     // 等待者用**生产那一条派生**造（Pending → 等待者），不手搓结构体。
-    let ask = Pending::Ask {
-        member: "甲".to_string(),
-        question: "选哪个？".to_string(),
+    let ask = crate::kernel::api::types::Ask {
+        role: "tools".to_string(),
+        name: "甲".to_string(),
+        title: "选哪个？".to_string(),
+        body: String::new(),
+        detail: String::new(),
+        options: vec![
+            ("allow".to_string(), "允许".to_string()),
+            ("deny".to_string(), "拒绝".to_string()),
+        ],
+        kind: "policy".to_string(),
+        payload: serde_json::json!({}),
+        notes: Vec::new(),
     };
-    let begin = Pending::ConfirmBegin;
+    let begin = crate::kernel::api::types::Ask {
+        role: "tools".to_string(),
+        name: "核心".to_string(),
+        title: "要不要开工？".to_string(),
+        body: String::new(),
+        detail: String::new(),
+        options: vec![
+            ("allow".to_string(), "允许".to_string()),
+            ("deny".to_string(), "拒绝".to_string()),
+        ],
+        kind: "policy".to_string(),
+        payload: serde_json::json!({}),
+        notes: Vec::new(),
+    };
     assert!(cli::waiting_lines(&[]).is_empty(), "没人等就一行都不占");
     let lines = cli::waiting_lines(&[
-        crate::units::business::transcript::api::waiter_of(&ask.ask(""), "d2"),
-        crate::units::business::transcript::api::waiter_of(&begin.ask(""), "d3"),
+        crate::units::business::transcript::api::waiter_of(&ask, "d2"),
+        crate::units::business::transcript::api::waiter_of(&begin, "d3"),
     ]);
     assert_eq!(lines.len(), 3, "一条头 + 每位等待者一行：{:?}", lines);
     assert!(
@@ -243,7 +266,6 @@ fn waiting_list_is_built_line_by_line() {
 /// 约束：停止不套用任何默认项（没有默认项）；等待方被解开、会话随后不再被派发。
 #[test]
 fn eof_answers_a_pending_card_by_stopping_instead_of_hanging() {
-    use crate::units::business::collab::api::Pending;
     use crate::units::business::turn_state::api::SlotWake;
 
     let (handle, faces) = ops_with(vec![module_of("a")], Vec::new());
@@ -261,7 +283,21 @@ fn eof_answers_a_pending_card_by_stopping_instead_of_hanging() {
     // 造一个"工作线程正等答"的现场：线程在裁决通道上挂卡并阻塞等，主线程等卡进队。
     let waiter = {
         let door = Arc::clone(&door);
-        std::thread::spawn(move || door.wait(&Pending::ConfirmBegin.ask(""), &mut |_| {}))
+        let ask = crate::kernel::api::types::Ask {
+            role: "tools".to_string(),
+            name: "甲".to_string(),
+            title: "要不要开工？".to_string(),
+            body: String::new(),
+            detail: String::new(),
+            options: vec![
+                ("allow".to_string(), "允许".to_string()),
+                ("deny".to_string(), "拒绝".to_string()),
+            ],
+            kind: "policy".to_string(),
+            payload: serde_json::json!({}),
+            notes: Vec::new(),
+        };
+        std::thread::spawn(move || door.wait(&ask, &mut |_| {}))
     };
     let mut spins = 0;
     while door.is_empty() && spins < 500 {

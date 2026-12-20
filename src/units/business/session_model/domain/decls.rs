@@ -1,13 +1,13 @@
-//! 目的：会话形状的声明聚合——流程段表与会话类型表放在一处，跨表不变量只在这里。
-//! 管：`SessionDecls`（两张表 + 装配期校验 + 按类型解析规格 / 最少人数 / 标签 / 已知判定）。
-//! 不管：单张表自己的形状与规则（`mechanism.rs` / `profile.rs`）；装载（`detail/yaml_decls.rs`）；流程实现（collab 的注册表）。
-//! 联动：组合根装载它、装配期调 `validate`；`work` / `collab` / `turn` 经 `Flows::decls()` 读它。
+//! 目的：会话形状的声明聚合——段表与会话类型表放在一处，跨表不变量只在这里。
+//! 管：`SessionDecls`（两张表 + 装配期校验 + 按类型解析规格 / 标签 / 已知判定）。
+//! 不管：单张表自己的形状与规则（`mechanism.rs` / `profile.rs`）；装载（`detail/yaml_decls.rs`）。
+//! 联动：组合根装载它、装配期调 `validate`；`turn` / `session_ops` 经 `SessionDecls` 读它。
 
 use super::mechanism::Loops;
 use super::profile::{Profiles, ServiceSpec};
 
 /// 目的：一份会话形状声明的全量：段与角色（`loops.yaml`）+ 会话类型（`profiles.yaml`）。
-/// 约束：跨表的引用（类型的 flows / loop 指向段）只在 `validate` 里判；单表规则留在各自的类型上。
+/// 约束：跨表的引用（类型的 loop 指向段）只在 `validate` 里判；单表规则留在各自的类型上。
 #[derive(Debug, Clone)]
 pub struct SessionDecls {
     /// 目的：段与角色表。
@@ -32,7 +32,7 @@ impl SessionDecls {
         &self.profiles
     }
 
-    /// 目的：装配期校验：两张表各自的规则加上跨表的引用与产物链。
+    /// 目的：装配期校验：两张表各自的规则加上跨表的引用。
     /// 返回：`Ok(())` 表示这份声明可以拿去装配。
     /// 错误：文案点名出问题的那一项与文件位置。
     pub fn validate(&self) -> Result<(), String> {
@@ -46,20 +46,15 @@ impl SessionDecls {
     }
 
     /// 目的：这个类型是不是表里的一个预设。
+    #[cfg(test)]
     pub fn known(&self, kind: &str) -> bool {
         self.profiles.known(kind)
-    }
-
-    /// 目的：这一串流程开跑至少要有几个 agent。
-    pub fn min_agents(&self, flows: &[String]) -> usize {
-        self.profiles.min_agents(flows, &self.loops)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::units::business::session_model::domain::artifact::Kind;
     use crate::units::business::session_model::domain::mechanism::{Cast, Loop};
     use crate::units::business::session_model::domain::profile::Profile;
 
@@ -68,16 +63,12 @@ mod tests {
             roles: vec!["member".to_string()],
             loops: vec![Loop {
                 id: "work".to_string(),
-                builder: Some("work".to_string()),
                 cast: vec![Cast {
                     role: "member".to_string(),
-                    min: 2,
                     tools: Vec::new(),
                 }],
                 deny: Vec::new(),
                 ask: Vec::new(),
-                accepts: vec![Kind::Requirement],
-                produces: None,
             }],
         }
     }
@@ -88,8 +79,7 @@ mod tests {
                 id: "team".to_string(),
                 name: "组队".to_string(),
                 hint: String::new(),
-                loop_id: String::new(),
-                flows: vec!["work".to_string()],
+                loop_id: "work".to_string(),
                 auto: false,
                 agent_visible: true,
                 tools: Vec::new(),
@@ -103,52 +93,16 @@ mod tests {
         assert_eq!(d.validate(), Ok(()), "基准声明必须合法");
         assert_eq!(d.profiles().label_of("team"), "组队");
         assert!(d.known("team"));
-        assert_eq!(d.min_agents(&["work".to_string()]), 2);
         let spec = d.spec_of("team").expect("声明的类型");
-        assert_eq!(spec.flows, vec!["work"]);
+        assert_eq!(spec.loop_id, "work");
+        assert_eq!(spec.role, "member");
     }
 
     #[test]
-    fn a_flow_that_is_not_a_segment_is_refused() {
+    fn a_type_pointing_at_an_unknown_segment_is_refused() {
         let mut p = profiles();
-        p.profiles[0].flows = vec!["ghost".to_string()];
+        p.profiles[0].loop_id = "ghost".to_string();
         let err = SessionDecls::new(loops(), p).validate().unwrap_err();
-        assert!(err.contains("流程没注册：ghost"), "{}", err);
-    }
-
-    #[test]
-    fn a_new_segment_can_reuse_a_declared_implementation() {
-        let mut l = loops();
-        l.loops.push(Loop {
-            id: "review".to_string(),
-            builder: Some("work".to_string()),
-            cast: vec![Cast {
-                role: "member".to_string(),
-                min: 3,
-                tools: vec!["say".to_string()],
-            }],
-            deny: Vec::new(),
-            ask: Vec::new(),
-            accepts: vec![Kind::Requirement],
-            produces: None,
-        });
-        let mut p = profiles();
-        p.profiles.push(Profile {
-            id: "review_team".to_string(),
-            name: "复核".to_string(),
-            hint: String::new(),
-            loop_id: String::new(),
-            flows: vec!["review".to_string()],
-            auto: false,
-            agent_visible: true,
-            tools: Vec::new(),
-        });
-        let d = SessionDecls::new(l, p);
-        assert_eq!(d.validate(), Ok(()), "新段复用已有实现名也算合法声明");
-        assert_eq!(d.min_agents(&["review".to_string()]), 3);
-        assert_eq!(
-            d.spec_of("review_team").expect("声明的类型").flows,
-            vec!["review"]
-        );
+        assert!(err.contains("静止段没声明：ghost"), "{}", err);
     }
 }

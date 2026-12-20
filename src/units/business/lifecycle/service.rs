@@ -1,10 +1,9 @@
 //! 目的：lifecycle 单元的方法族入口——`Lifecycle` 的门面（字段、构造）与两段的公共形状。
 //! 管：`Lifecycle` 的字段与构造。
 //! 不管：列表 / 打开 / 删除收尾（`history.rs`）。
-//! 联动：runtime 经 `api` 调用本单元；`Turn` / `RebuildDeps` 都是方法形参，本单元不持第二份 `Turn`。
+//! 联动：runtime 经 `api` 调用本单元；`Turn` 是方法形参，本单元不持第二份 `Turn`。
 
 mod history;
-mod restore;
 
 /// 目的：删除收尾对象与撤权回调定义在 `history.rs`，测试经 `api` 取（生产路径按返回值用，不按名字取）。
 #[cfg(test)]
@@ -17,7 +16,7 @@ use crate::units::business::residents::api::ResidentOps;
 use crate::units::business::session_model::api::{HistoryView, SessionMeta};
 use crate::units::business::tools::api::ToolExec;
 use crate::units::business::turn_state::api::History;
-use crate::units::business::turn_state::api::{Session, Turn};
+use crate::units::business::turn_state::api::Turn;
 use crate::units::business::vm::api::Vm;
 use std::sync::Arc;
 

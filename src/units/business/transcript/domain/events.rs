@@ -198,16 +198,6 @@ pub fn stopped_note() -> String {
         .to_string()
 }
 
-/// 目的：运行态：**这一刻谁在干活**。它在每个干活的人开始前推一条（带名字），收尾推空闲——
-///   前端据此显示"正在工作：某某"与「停止」按钮（见 docs/session/session-model.md 二之二）。
-///   为什么要有它：核心自己的模型调用（整理 / 裁决判定 / 验收）也在干活，不推的话界面显示的
-///   就一直是上一个成员的名字，用户无法判断会话到底在不在跑。
-pub fn working(agent: &str) -> SessionEvent {
-    SessionEvent::Working {
-        agent: Some(agent.to_string()),
-    }
-}
-
 /// 目的：收尾 / 空闲 / 等用户（下一棒开始时会再推自己的名字）。
 pub fn idle() -> SessionEvent {
     SessionEvent::Working { agent: None }
@@ -326,6 +316,7 @@ pub struct LineView {
 }
 
 impl LineView {
+    #[cfg(test)]
     /// 目的：**模型发言行**：谁说的 + 动词（空 = 该身份没有动词，如单 agent 的正文行）。
     pub fn speech(speaker: &str, verb: &str, line: String) -> LineView {
         LineView {
@@ -337,6 +328,7 @@ impl LineView {
         }
     }
 
+    #[cfg(test)]
     /// 目的：**用户说的行**：第二段是核心给用户行起的标签（需求 / 开始 / 撤回 / 同意方案…），空 = 普通发言。
     pub fn user(verb: &str, line: String) -> LineView {
         LineView {
@@ -348,6 +340,7 @@ impl LineView {
         }
     }
 
+    #[cfg(test)]
     /// 目的：**核心自己的行**：系统注入的提醒/边界（`speaker` 空 = 没有说话人），
     ///   或核心的分隔/说明行（如"代拟"、"节点"）。正文即所见。
     pub fn system(speaker: &str, line: String) -> LineView {
@@ -360,41 +353,8 @@ impl LineView {
         }
     }
 
-    /// 目的：构造一条**内容类系统提示**行（转录一等行，**不进模型上下文**）。
-    /// 约束：与 `system` 的区别——`system` 是上下文里的系统消息；`notice` 只给人看。
-    pub fn notice(line: String) -> LineView {
-        LineView {
-            kind: "notice".to_string(),
-            line,
-            ..Default::default()
-        }
-    }
-
-    /// 目的：**核心写下的记录行**：计划 / 验收清单 / 交付这类"核心的裁决事实"，带说话人，只给人看。
-    ///   约束：种类仍是 `notice`——"只给人看、不进模型上下文"的唯一判据就是它（重建按 kind 跳过，
-    ///   见 turn::turn::service::rebuild）；**不能**用 `system`，那会变成上下文里的系统消息。
-    ///   与 `notice` 的区别只有说话人：`notice` 是没有署名的系统提示，`record` 署名到核心的某个身份。
-    pub fn record(speaker: &str, line: String) -> LineView {
-        LineView {
-            speaker: speaker.to_string(),
-            kind: "notice".to_string(),
-            line,
-            ..Default::default()
-        }
-    }
-
-    /// 目的：**讨论的轮次分隔行**：正文 = 轮次号（结构化，不再从"轮次 2"里抠数字）。
-    pub fn round(n: usize) -> LineView {
-        LineView {
-            speaker: "轮次".to_string(),
-            kind: "round".to_string(),
-            line: n.to_string(),
-            ..Default::default()
-        }
-    }
-
     /// 目的：渲染成**文本**：`[谁:动词] 正文` / `[谁] 正文` / `[轮次 N]` / 正文。
-    ///   提示词里的转录、回档重建、回放比较都读它——"行怎么变成文本"只有这一处。
+    #[cfg(test)]
     pub fn render(&self) -> String {
         if self.kind == "round" {
             return format!("[{} {}]", self.speaker, self.line);
@@ -514,15 +474,7 @@ impl SessionEvent {
     }
 }
 
-impl SessionEvent {
-    /// 目的：造一条机制事件：`kind` 即线上 `type`，`payload` 铺在顶层（与落盘/长轮询同一形态）。
-    pub fn push(kind: &str, payload: serde_json::Value) -> SessionEvent {
-        SessionEvent::Push {
-            kind: kind.to_string(),
-            payload,
-        }
-    }
-}
+impl SessionEvent {}
 
 /// 目的：一张卡（信封 + 消息 + 选项集）：卡号以队列发的为准，问的内容原样来自 `Ask`。
 /// 参数：`ask` = 这一问；`id` = 会话内唯一的卡号。

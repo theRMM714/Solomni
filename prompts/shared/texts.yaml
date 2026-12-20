@@ -16,7 +16,6 @@ module_rules: |-
 tools_this_turn: |-
   【工具说明】
   {{tools}}
-discuss_reminder: "你上一轮没有用讨论动词表态（只写了正文或什么都没说）。这一轮请明确表态：say（发表意见）/ agree（同意当前方案）/ leave（退出）/ ask（要用户决定）。"
 compact_prompt: |-
   上下文要压缩了。上面是较早的对话（更近的内容原样保留，不在本次摘要里）。
   把以上内容写成一份摘要，调用 compact 工具：

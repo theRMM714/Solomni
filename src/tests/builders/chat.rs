@@ -5,29 +5,6 @@
 
 use super::*;
 
-pub(crate) fn scripted_discussion(scripts: Vec<Vec<String>>, allow: bool) -> Discussion {
-    let members: Vec<Member> = scripts
-        .into_iter()
-        .enumerate()
-        .map(|(i, s)| {
-            let id = format!("m{}", i);
-            Member::new(
-                &id,
-                crate::tests::doubles::test_params(&id),
-                crate::units::pure::registry_model::api::ToolMode::Envelope,
-                scripted(s),
-            )
-        })
-        .collect();
-    Discussion::new(
-        members,
-        allow,
-        std::sync::Arc::new(test_prompts()),
-        Default::default(),
-        String::new(),
-    )
-}
-
 pub(crate) struct ReasoningChat;
 
 impl Chat for ReasoningChat {

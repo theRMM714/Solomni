@@ -1,30 +1,12 @@
-# 目的：流程段与参与者的唯一声明处（段 = loop，参与者 = 名单里的 id）。
-# 约束：会话类型表（systools/profiles.yaml）的 flows / loop 只能引用这里声明过的段；
-#   builder 是流程实现名（代码按它注册），没有 builder 的段是静止段（没有流程的会话坐它）。
-#   参与者只登记 id：提示词按顶层键进册子（prompts/），核心操作（总结 / 拟任务 / 验收）由需求方自带提示词，不占参与者。
+# 目的：静止段与参与者的唯一声明处（段 = loop，参与者 = 名单里的 id）。
+# 约束：会话类型表（systools/profiles.yaml）的 loop 只能引用这里声明过的段。
+#   参与者只登记 id：提示词按顶层键进册子（prompts/），核心操作由需求方自带提示词。
 # 联动：装载器 src/units/business/session_model/detail/yaml_decls.rs；形状在 domain/mechanism.rs。
 
-roles: [proxy, discussant, executor, solo]
+roles: [proxy, solo]
 
 loops:
-  - id: discuss
-    builder: discuss
-    accepts: [requirement]
-    produces: summary
-    deny: [fs-write, shared-write]
-    cast:
-      - role: discussant
-        min: 2
-        tools: [say, agree, leave, ask]
-  - id: execute
-    builder: execute
-    accepts: [requirement, summary]
-    cast:
-      - role: executor
-        min: 1
-        tools: [submit_report]
   - id: standard
-    accepts: [requirement]
     cast:
       - role: solo
   - id: proxy

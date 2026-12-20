@@ -21,8 +21,6 @@ use crate::units::business::turn::turn::api::{Advance, Output};
 pub trait RuntimeOps: Send + Sync {
     /// 目的：启用一条历史会话：从盘上重建、确保 guest、解冻整棵子树；**不产生模型调用**。
     fn activate(&self, sid: &str) -> Result<SessionView, String>;
-    /// 目的：改需求：同样返回完整重放。
-    fn update_task(&self, sid: &str, text: &str) -> Result<Vec<serde_json::Value>, String>;
     /// 目的：中断——取消整棵子树里正在跑的生成、作废等裁决的队；**不动运行态**（派发与唤醒照常）。
     /// 返回：**实际停下的会话**（空 = 本来就没在跑）。
     fn interrupt(&self, sid: &str) -> Vec<String>;
@@ -127,11 +125,10 @@ pub trait CommandOps: Send + Sync {
 }
 
 /// 目的：动作结果：生成类只回**事件台头部序号**（事实在事件台上，订阅者自己按 since 取）；
-///   回档 / 改需求给完整重放（那是快照，不是增量事实）；其余给一份结构化结果（如 `{ok:true}`）。
+///   其余给一份结构化结果（如 `{ok:true}`）。
 #[derive(Debug)]
 pub enum CommandResult {
     Advanced(Advance),
-    Replayed(Vec<serde_json::Value>),
     Done(serde_json::Value),
 }
 
@@ -225,17 +222,6 @@ pub fn action_and_print(
                 return 0;
             }
             emit("[完成]");
-            0
-        }
-        Ok(CommandResult::Replayed(events)) => {
-            if json {
-                emit(
-                    &serde_json::to_string_pretty(&serde_json::Value::Array(events))
-                        .unwrap_or_default(),
-                );
-            } else {
-                emit("[完成]");
-            }
             0
         }
         Ok(CommandResult::Advanced(_)) => {

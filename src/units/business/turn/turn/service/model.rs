@@ -66,13 +66,4 @@ impl Turn {
     ) -> Result<LlmOpts, String> {
         llm_opts_for(self.history.as_ref(), registry, sid, want_stream)
     }
-
-    /// 目的：本会话的思考片段（档位取工作根，模型取本会话首个 agent）。
-    pub(crate) fn thinking_fragment_for(
-        &self,
-        registry: &dyn Registry,
-        sid: &str,
-    ) -> Result<Option<Arc<serde_json::Value>>, String> {
-        thinking_fragment_for(self.history.as_ref(), registry, sid)
-    }
 }

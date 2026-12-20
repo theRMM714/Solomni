@@ -820,11 +820,6 @@ impl AgentSession {
         Some(self.note_compacted(plan.up_to, summary))
     }
 
-    /// 目的：给接下来的行打上回合 id（节点执行也用整场工作的同一套计数：回档才对得上）。
-    pub fn set_turn(&mut self, turn_id: u64) {
-        self.cur_turn = turn_id;
-    }
-
     /// 目的：回档重建后把行号与**工具行锚**一起推到"全量下一个 id"（永不回退）。
     pub fn set_next_line(&mut self, next: u64) {
         self.next_line = next;

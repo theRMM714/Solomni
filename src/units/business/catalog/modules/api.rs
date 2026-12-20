@@ -17,7 +17,7 @@ pub use crate::units::business::catalog::modules::domain::module::{
     BuildDecl, FS_READ_DOMAINS, FS_WRITE_DOMAINS, FsPerms, Module, ModuleManifest, NET_MODES,
     Permissions, RUN_MODES, Roster, ServiceDecl, ToolDecl, check_build, check_config,
     check_module_id, check_permissions, check_runtimes, check_services, check_tools, check_version,
-    entry_candidates, listing, local_entry,
+    entry_candidates, local_entry,
 };
 
 /// 目的：模块公地的只读面（呈现层与消费方）——清单事实与启停有效值。

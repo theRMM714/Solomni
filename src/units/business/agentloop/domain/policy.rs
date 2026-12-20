@@ -3,9 +3,9 @@
 //! 不管：工具面怎么合成（`assemble`）、工具形状（`tools` 总表）、沙箱档位（`permission`）。
 //! 联动：装配时按当前段拍平成值注入 `MemberTools`（`LoopPolicy::of`）；引擎每次调用前问它（`src/units/business/agentloop/engine/tools.rs`）。
 
-use std::sync::Arc;
-
 use crate::units::business::session_model::api::{EXEC, FS_READ, FS_WRITE, Loops, SHARED_WRITE};
+#[cfg(test)]
+use std::sync::Arc;
 
 /// 目的：一次调用的授权请求：调哪个工具、这一席的放行面、在哪个流程段的哪个角色下。
 pub struct ToolRequest<'a> {
@@ -162,6 +162,7 @@ pub fn ask_card(agent: &str, req: &ToolRequest<'_>, why: &str) -> crate::kernel:
 }
 
 /// 目的：装配时注入的默认策略（不抑制、不问）。
+#[cfg(test)]
 pub fn default_policy() -> Arc<dyn Policy> {
     Arc::new(LoopPolicy::none())
 }

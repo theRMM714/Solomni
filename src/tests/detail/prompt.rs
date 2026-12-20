@@ -43,16 +43,6 @@ fn catalog_and_mechanism_roles_are_self_consistent() {
         "流程段与总表必须自洽：{:?}",
         loop_problems(decls.loops(), &st.tools)
     );
-    // 悬空引用会被 problems 逮到。
-    let mut broken = st.tools.clone();
-    broken.remove("agree");
-    assert!(
-        loop_problems(decls.loops(), &broken)
-            .iter()
-            .any(|p| p.contains("引用了不存在的系统工具")),
-        "悬空引用必须被挡下：{:?}",
-        loop_problems(decls.loops(), &broken)
-    );
 }
 
 /// 机制册必须与流程段声明自洽：**适用的参与者**都在册；而且真实会话路径上每一席都拿得到机制说明——
@@ -63,7 +53,7 @@ fn mechanism_book_covers_every_seat_in_play() {
     let decls = YamlDecls::new(assets_at(&root))
         .load()
         .expect("读会话形状声明");
-    for kind in ["single", "collab", "proxy"] {
+    for kind in ["single", "proxy"] {
         assert!(decls.known(kind), "缺会话类型：{}", kind);
     }
     let prompts = YamlPrompts::new(assets_at(&root))
@@ -83,7 +73,7 @@ fn mechanism_book_covers_every_seat_in_play() {
             );
         }
     }
-    for role in ["solo", "discussant", "executor", "proxy"] {
+    for role in ["solo", "proxy"] {
         assert!(
             !prompts.core.mechanisms_for(role).trim().is_empty(),
             "{} 没有机制说明",
@@ -243,7 +233,6 @@ fn a_turn_identity_block_stays_within_budget() {
         core.path_rules.as_str(),
         core.tools_this_turn.as_str(),
         core.compact_prompt.as_str(),
-        core.discuss_reminder.as_str(),
     ]
     .iter()
     .map(|s| s.chars().count())
@@ -323,8 +312,7 @@ fn the_patch_demo_in_prompts_parses() {
 /// 判据：工具总表的每个 id 当词按边界扫这些段；命中 = 有一席会看到它拿不到的工具
 /// （"none 档还看得见 work_*""讨论席看得见写工具"就是这一类）。
 /// 为什么是这些段：它们每一席都会渲染，而工具清单只能由「本回合可调面」派生（工具块、补丁指南、模块工具参数）。
-/// 例外（按需注入，不算不变量）：`discuss_reminder`（只在讨论轮、且四个动词在面里时）、
-/// `compact_prompt`（压缩请求自带该工具）、`patch_guide`（面里有补丁工具才追加）。
+/// 例外（按需注入，不算不变量）：`compact_prompt`（压缩请求自带该工具）、`patch_guide`（面里有补丁工具才追加）。
 #[test]
 fn shared_segments_never_name_a_tool() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -356,7 +344,6 @@ fn shared_segments_never_name_a_tool() {
     blocks.push(("agent.system".into(), core.agent.system.clone()));
     blocks.push(("agent.chara".into(), core.agent.chara.clone()));
     blocks.push(("proxy.system".into(), core.proxy.system.clone()));
-    blocks.push(("chat_protocol".into(), core.chat_protocol.clone()));
     blocks.push(("path_rules".into(), core.path_rules.clone()));
     blocks.push(("module_rules".into(), core.module_rules.clone()));
     blocks.push(("tools_this_turn".into(), core.tools_this_turn.clone()));

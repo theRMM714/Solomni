@@ -155,7 +155,7 @@ impl SessionOpsService {
         if metas.is_empty() {
             return Err("至少要有一个 agent".to_string());
         }
-        if !meta.spec.driven() && metas.len() != 1 {
+        if metas.len() != 1 {
             return Err("没有流程的会话只接受一个 agent（模块数不限）".to_string());
         }
         // 子会话的名单是主名单的一份视图：只能改这一席的模块 / 模型 / 权限，不能在子会话里增删或改名。

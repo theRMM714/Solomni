@@ -557,7 +557,7 @@ async function openWizard(wsOrDraft) {
       const t = typeNow() || {};
       const proxy = !t.roster;
       taskField.className = proxy ? 'wf-field hidden' : 'wf-field';
-      recBtn.className = proxy ? 'btn btn-lead hidden' : 'btn btn-lead';
+      recBtn.className = 'btn btn-lead hidden';
       if (proxy) {
         partWrap.appendChild(emptyHint(
           '（代理形态不需要选人）核心会用登记处里当前有效的 agent 与模块自己组队，' +
@@ -606,39 +606,6 @@ async function openWizard(wsOrDraft) {
       if (!t.flows && w.agents.length > 1) w.agents = [w.agents[0]];
       renderAll();
     });
-
-    recBtn.onclick = async () => {
-      const t = typeNow() || {};
-      if (!t.roster) { c.setMsg('这类会话不需要名单：核心自己挑人', true); return; }
-      const task = taskIn.value.trim();
-      if (!task) { c.setMsg('先写下本次需求，核心才能据此推荐', true); return; }
-      c.setMsg('核心根据需求推荐中…');
-      try {
-        const r = await api('POST', '/api/suggest-models', { task, kind: w.kind });
-        const rec = (r.agents || []).filter((a) => a && (a.name || (a.modules || []).length));
-        if (!rec.length) { c.setMsg('核心未给出可用建议', true); return; }
-        const asItem = (a) => {
-          const reg = a.reuse === true ? state.agents.find((x) => x.name === a.name) : null;
-          return {
-            name: a.name || (a.modules && a.modules[0]) || 'agent',
-            transient: a.reuse !== true,
-            reuse: a.reuse === true,
-            modules: ((reg && reg.modules) ? reg.modules : (a.modules || [])).slice(),
-            model: a.model || (reg && reg.model) || '',
-            chara: a.reuse === true && reg ? (reg.chara || a.chara || '') : (a.chara || ''),
-            note: reg ? (reg.note || '') : '',
-            why: a.why || null,
-          };
-        };
-        const items = rec.map(asItem);
-        const one = !t.flows;
-        w.agents = one ? [items[0]] : items;
-        renderAll();
-        c.setMsg(one
-          ? '核心建议 agent「' + items[0].name + '」（见下方卡片；名字、人设、模块、模型都可改）'
-          : '核心已给出建议（见下方卡片；每条都可改）');
-      } catch (e) { c.setMsg(e.message, true); }
-    };
 
     // 真正下发（重名时先经 choiceModal 让用户裁决，绝不用原生 confirm）
     // 要等：虚拟机档在这一步里起 guest（拉 QEMU + 等 agent，首次几十秒到几分钟）——按钮转圈 + 说清在等什么。

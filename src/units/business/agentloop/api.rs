@@ -1,7 +1,7 @@
 //! 目的：运行时的入站面——其它单元与呈现层只准用这里（不许碰 `domain` / `engine`）。
 //! 管：重导出会话对象与回合事实、面装配与整场装配、核实环境、回档算术、消息回灌与核心操作回路。
 //! 不管：`domain` / `engine` 的内部实现；历史落盘、裁决队列与会话树（在会话单元）；端口实现（在各自机制单元）。
-//! 联动：会话单元的装配与用例、turn 的生成流程、work 与 collab 的调度、runtime 的核心操作都从这里取；契约见 docs/agentloop/README.md。
+//! 联动：会话单元的装配与用例、turn 的生成流程都从这里取；契约见 docs/agentloop/README.md。
 
 #[allow(unused_imports)]
 pub use crate::units::business::agentloop::domain::assemble::{
@@ -21,12 +21,14 @@ pub use crate::units::business::agentloop::domain::explain::{
 };
 #[allow(unused_imports)]
 pub use crate::units::business::agentloop::domain::member_tools::{
-    CoreVerify, ModuleTools, ServiceOp, ShellLive, ShellSlot, ToolFace, last_shell,
-    service_ops_for_modules, tool_table,
+    ModuleTools, ServiceOp, ShellLive, ShellSlot, ToolFace, last_shell, service_ops_for_modules,
+    tool_table,
 };
+#[cfg(test)]
+pub use crate::units::business::agentloop::domain::policy::default_policy;
 #[allow(unused_imports)]
 pub use crate::units::business::agentloop::domain::policy::{
-    LoopPolicy, Policy, ToolRequest, Verdict, default_policy,
+    LoopPolicy, Policy, ToolRequest, Verdict,
 };
 #[allow(unused_imports)]
 pub use crate::units::business::agentloop::domain::ports::SessionPorts;
@@ -39,16 +41,10 @@ pub use crate::units::business::agentloop::domain::session::{
     expired_note, freshness_view, stream_piece, summary_message, unique_work_name,
 };
 #[allow(unused_imports)]
-pub use crate::units::business::agentloop::domain::verify::{VerifySpec, verify_tools};
-#[allow(unused_imports)]
-pub use crate::units::business::agentloop::engine::core_op::{
-    CHECKLIST, CORE_OP_TOOLS, NODE_VERDICT, PLAN, SLATE, VERDICT, core_operation,
-};
-#[allow(unused_imports)]
-pub use crate::units::business::agentloop::engine::io::{CompactedTurn, MemberTurn, TurnIo};
+pub use crate::units::business::agentloop::engine::io::{CompactedTurn, TurnIo};
 #[allow(unused_imports)]
 pub use crate::units::business::agentloop::engine::round::{
-    LineSink, Round, RoundSink, build_round_lines, converse_with, verb_tag,
+    Round, RoundSink, build_round_lines, converse_with,
 };
 
 /// 目的：测试直调工具批执行器（连同它吃的调用形态）；生产路径只经回合引擎，不从这里取。

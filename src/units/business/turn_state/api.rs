@@ -1,45 +1,26 @@
 //! 目的：回合状态与裁决机制的入站面——别的单元与呈现层只准用这里（不许碰 `domain`）。
-//! 管：在世会话与回合状态（`Turn` / `Session`）、裁决队端口、流程插件契约与工厂、提问桥、
+//! 管：在世会话与回合状态（`Turn` / `Session`）、裁决队端口、提问桥、
 //!   落盘与队列两个端口面（`History` / `HistoryOps`）。
 //! 不管：`domain` 的内部实现、回合驱动与生成（在 `turn`）、落盘实现（在 `conversation::session`）；
 //!   装配一席的端口参数对象随装配机留在 `agentloop`（`SessionPorts`），这里不再转出。
-//! 联动：`turn` 的驱动与生成线程按 `Flow` 推进任何流程；`collab` 实现 `Flow`；`runtime` 持有 `Turn`。
+//! 联动：`turn` 的驱动与生成线程推进单 agent 回合；`runtime` 持有 `Turn`。
 
 use std::sync::Arc;
 
 use crate::kernel::ports::AskUser;
-use crate::units::business::session_model::api::{AskDesk, HistoryView, SessionMeta};
+use crate::units::business::session_model::api::{HistoryView, SessionMeta};
 use crate::units::business::transcript::api::{Content, SessionEvent};
 
 #[allow(unused_imports)]
 pub use crate::units::business::turn_state::domain::decisions::{
-    Answered, Decisions, GateTicket, Gates, SlotWake, decisions, issued_in,
-};
-// 流程面：驱动只认这几个名字（推一步 / 让出一回合 / 交回后的处置 / 可派的活）。
-pub use crate::units::business::turn_state::domain::flow::{
-    Flow, Handback, Identity, MemberAsk, Settle, WorkPlan,
-};
-// 流程工厂面：组合根把实现注入 turn / work，装配点只按 id 取段。
-pub use crate::units::business::turn_state::domain::flows::{FlowSetup, Flows, sequence_of};
-// 流程实现注册面：组合根登记实现，装配点只按段声明查表，不认识任何具体流程。
-pub use crate::units::business::turn_state::domain::builder::{
-    BuildRequest, FlowBuilder, FlowBuilders,
+    Decisions, Gates, SlotWake, decisions, issued_in,
 };
 /// 目的：在世会话形态（宿主与测试只经它取用）。
 ///   回合状态本身（`TurnState`）是内部结构：它只被 `Turn` 持有，不出单元。
 pub use crate::units::business::turn_state::domain::live::Session;
 pub use crate::units::business::turn_state::domain::multi::{MultiNode, MultiRun, MultiStatus};
-/// 目的：复合流程：装配期把若干段流程串成一条。
-#[allow(unused_imports)]
-pub use crate::units::business::turn_state::domain::sequence::Sequence;
 /// 目的：回合状态本体（在世表 + 运行态 + 装配一席要用的入站面）的出口。
 pub use crate::units::business::turn_state::domain::turn::Turn;
-
-/// 目的：把这条会话的**裁决通道收窄成流程段的发起面**：挂起一张卡 + 问"有没有人在等"。
-/// 参数：`door` = 该会话的裁决通道（与工具层共用同一条）。
-pub fn desk_face(door: Arc<dyn Gates>) -> Arc<dyn AskDesk> {
-    crate::units::business::turn_state::domain::ask::desk_face(door)
-}
 
 /// 目的：造这个会话的**工具层提问端口**（登记一张卡、外送并落盘、停会话都走同一会话那条道）。
 /// 参数：`door` = 该会话的裁决通道；`sid` = 会话名；`emit` = 推一条事件；`stop` = 停这个会话。

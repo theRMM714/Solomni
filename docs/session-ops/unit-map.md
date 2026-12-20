@@ -25,5 +25,4 @@
 | `src/units/business/session_ops/service/report.rs` | 运行包报告与执行环境视图（`SandboxChoices` 按策略 id 列可选）：模块声明的能力、包库可用版本、缺失清单、权限视图；平台 / 库判定与计划派生在 `catalog` 的 `packages`（`run_plan`），本文件只留 `plan_for_meta_with` 取会话与名册后转调 |
 | `src/units/business/session_ops/service/host.rs` | 宿主工具路径：QEMU / virtiofsd / smbd 与共享工具选择（用 kernel 平台事实 `IS_WINDOWS`） |
 | `src/units/business/session_ops/service/guest_job.rs` | 起停 guest 的两段式：核心准备参数（`GuestBoot` / `GuestDiagnose`），调用方线程执行；稳定根判据（`stable_roots` / `check_stable_roots`）也在这里 |
-| `src/units/business/session_ops/service/suggest.rs` | 拟名单入口：按本次需求推荐 agent 名单（队列分发与行解析在 `runtime`） |
 | `src/units/business/session_ops/service/activation.rs` | 会话启用与激活两段：构建请求、准备与提交；按转录重建与准入转调 `turn`（`ensure_session` / `resume_subtree`） |

@@ -6,18 +6,29 @@
 use super::*;
 use crate::units::business::session_model::api::ServiceSpec;
 
-pub(crate) fn chain_node(id: &str, deps: &[&str]) -> crate::units::pure::taskchain::api::TaskNode {
-    crate::units::pure::taskchain::api::TaskNode {
-        id: id.to_string(),
-        title: format!("节点{}", id),
-        objective: format!("把 {} 做完", id),
-        assignee: "甲".to_string(),
-        deps: deps.iter().map(|d| d.to_string()).collect(),
-        status: crate::units::pure::taskchain::api::NodeStatus::Pending,
-        sub_session: None,
-        report: None,
-        acceptance: None,
-        reported: false,
+/// 目的：测试用的成员回合夹具：一条可脚本化的通道 + 这一回合的会话参数与身份。
+pub(crate) struct Member {
+    pub id: String,
+    pub params: crate::units::business::agentloop::api::SessionParams,
+    pub mode: crate::units::pure::registry_model::api::ToolMode,
+    pub chat: Option<BoxedChat>,
+    pub present: bool,
+}
+
+impl Member {
+    pub fn new(
+        id: &str,
+        params: crate::units::business::agentloop::api::SessionParams,
+        mode: crate::units::pure::registry_model::api::ToolMode,
+        chat: BoxedChat,
+    ) -> Member {
+        Member {
+            id: id.to_string(),
+            params,
+            mode,
+            chat: Some(chat),
+            present: true,
+        }
     }
 }
 

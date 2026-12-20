@@ -4,43 +4,6 @@
 //! 联动：`src/units/business/runtime/api.rs` 的 `SessionEvent` 与呈现层的 `LineView`。
 
 use super::*;
-use crate::units::business::transcript::api::Content;
-
-/// 目的：测试里**回答当前那张裁决卡**（卡号从会话的挂起取）：返回这一答产生的事件。
-/// 约束：与呈现层同一条路——带选项 id（+ 附言），由 `collab_answer` 校验与落档。
-pub(crate) fn answer_card(
-    core: &mut Core,
-    sid: &str,
-    option: &str,
-    note: &str,
-) -> Result<Vec<SessionEvent>, String> {
-    let queue = core
-        .turn
-        .open_queue(sid, core.registry.as_ref(), core.probe.as_ref())?
-        .ok_or("现在没有挂着的裁决卡")?;
-    core.turn.collab_answer(
-        sid,
-        &queue.card.id,
-        option,
-        note,
-        core.registry.as_ref(),
-        core.probe.as_ref(),
-    )
-}
-
-/// 目的：推流程一步（只执行的会话没有开头关卡：建好后由它自己去拟计划）。
-pub(crate) fn advance(core: &mut Core, sid: &str) -> Vec<SessionEvent> {
-    let events = core
-        .turn
-        .collab_advance(sid, core.registry.as_ref(), core.probe.as_ref())
-        .expect("推进流程");
-    // 与生产路径同口径：工作线程把这一步产生的事件一并落档。
-    let hist = core.history_handle();
-    for e in &events {
-        let _ = hist.append(sid, &Content::of_events(&[e.to_json()]));
-    }
-    events
-}
 
 /// 目的：从事件流里抽出转录行并**渲染成文本**（行怎么变文本只有 LineView::render 一处）。
 pub(crate) fn replay_lines(events: &[serde_json::Value]) -> Vec<String> {

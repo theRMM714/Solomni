@@ -15,7 +15,7 @@ fn the_shipped_table_covers_the_three_modes_and_its_roles_exist() {
     let decls = YamlDecls::new(assets_at(&root))
         .load()
         .expect("产品自带会话形状声明必须合法");
-    for kind in ["single", "collab", "proxy"] {
+    for kind in ["single", "proxy"] {
         assert!(decls.known(kind), "缺会话类型：{}", kind);
     }
     let st = YamlSystools::new(assets_at(&root))
@@ -27,23 +27,6 @@ fn the_shipped_table_covers_the_three_modes_and_its_roles_exist() {
     assert!(
         problems.is_empty(),
         "流程段与系统工具总表不一致：{:?}",
-        problems
-    );
-}
-
-#[test]
-fn every_flow_segment_names_a_registered_implementation() {
-    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let decls = YamlDecls::new(assets_at(&root))
-        .load()
-        .expect("产品自带会话形状声明必须合法");
-    // 段声明点名的实现必须有注册项：少一条就是「声明写得出、跑不起来」。
-    let problems = decls
-        .loops()
-        .builder_problems(crate::units::business::collab::api::FLOW_BUILDERS);
-    assert!(
-        problems.is_empty(),
-        "段声明的实现名没有注册：{:?}",
         problems
     );
 }
@@ -82,11 +65,11 @@ fn a_missing_or_broken_table_is_an_assembly_error() {
     // 语法对、规则不对：同样装配失败，文案点名文件与出问题的那一项。
     std::fs::write(
         dir.join("profiles.yaml"),
-        "profiles:\n  - id: single\n    flows: [ghost]\n",
+        "profiles:\n  - id: single\n    loop: ghost\n",
     )
     .expect("造没注册流程的表");
     let err = YamlDecls::new(assets_at(&broken)).load().unwrap_err();
-    assert!(err.contains("流程没注册：ghost"), "{}", err);
+    assert!(err.contains("静止段没声明：ghost"), "{}", err);
 
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -1,13 +1,12 @@
 //! 目的：会话的落盘策略——哪种会话留档、哪些事件算定稿、系统会话的 sid 约定。
-//! 管：`PersistPolicy` / `is_system_session` / `SYSTEM_SID_SUGGEST` / `persist_policy_for`。
+//! 管：`PersistPolicy` / `is_system_session` / `persist_policy_for`。
 //! 不管：流水怎么写到盘上（`HistoryStore` 端口与 `Persister`）、什么时候写（调用方）。
 //! 联动：`session::service` 的 `persist_events` 按这里的策略过滤；`#` 开头的系统会话只推不留。
 
 use crate::units::business::transcript::api::SessionEvent;
 
 /// 目的：**这个会话要不要留档**：由**会话种类**定，不由调用点定。
-///  - `Keep`：定稿事件落盘（单 agent 会话与协作会话都要回放——前者是模型上下文的一部分，
-///    后者是派生状态的来源）；
+///  - `Keep`：定稿事件落盘（单 agent 会话要回放——它是模型上下文的一部分）；
 ///  - `Drop`：只推不留（**系统会话**：一次性动作，如"让核心推荐 agent"，重启后本来就该是空的）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PersistPolicy {
@@ -40,10 +39,6 @@ impl PersistPolicy {
 pub fn is_system_session(sid: &str) -> bool {
     sid.starts_with('#')
 }
-
-/// 目的：核心推荐（suggest_models）的系统会话 sid：一次性的推荐动作**没有工作区**，
-///  它的行只推给在场的前端看（推荐是弹窗里的一次问答），不落盘，也不进会话列表。
-pub const SYSTEM_SID_SUGGEST: &str = "#suggest";
 
 /// 目的：这个会话的落盘策略——判定只有这一处（会话种类 → 策略）。
 pub fn persist_policy_for(sid: &str) -> PersistPolicy {
