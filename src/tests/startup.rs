@@ -292,35 +292,6 @@ fn missing_settings_file_still_loads_defaults_for_first_run() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 目的：已有 settings.yaml 没写 `open_commands` 时也按“全部关闭”解析，不能落回旧来源路径。
-#[test]
-fn settings_without_open_commands_defaults_to_nothing_open() {
-    let dir = crate::tests::scratch("settings-open-commands-default");
-    let store = crate::entry::assembly::settings_store(&dir);
-    let home = crate::units::pure::layout::api::home(&dir);
-    std::fs::create_dir_all(&home).expect("建 .home");
-    std::fs::write(home.join("settings.yaml"), "show_reasoning: true\n").expect("写 settings.yaml");
-    let loaded = store.load().expect("缺少 open_commands 的配置要能读");
-    assert!(
-        loaded.app.open_commands.is_empty(),
-        "缺省必须全部关闭：{:?}",
-        loaded.app.open_commands
-    );
-
-    // 显式配置仍原样读回（精确 id / 前缀模式 / 全量 *）。
-    std::fs::write(
-        home.join("settings.yaml"),
-        "open_commands:\n  - read\n  - work_*\n  - '*'\n",
-    )
-    .expect("写显式开放配置");
-    let loaded = store.load().expect("显式开放配置要能读");
-    assert_eq!(
-        loaded.app.open_commands,
-        vec!["read".to_string(), "work_*".to_string(), "*".to_string()]
-    );
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
 /// 目的：启动报告里的 `fs/net` 是「本机能力 + 本次授权」的结果，不是全局要求。
 #[test]
 fn fence_report_folds_authorization_into_the_path_capability() {

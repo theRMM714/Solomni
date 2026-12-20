@@ -1262,12 +1262,13 @@ fn explain_tools_reports_the_face_the_session_would_hand_out() {
         .filter_map(serde_json::Value::as_str)
         .collect();
     assert!(face.contains(&"read"), "读面恒发：{:?}", face);
-    assert_eq!(
-        v["open_commands"],
-        serde_json::json!(["*"]),
-        "报告要回放生效的开放配置"
+    let mode_tools = v["mode_tools"].as_array().expect("报告有模式固定工具组");
+    assert!(
+        mode_tools.iter().any(|t| t == "read"),
+        "单机模式固定工具组至少含 read：{:?}",
+        mode_tools
     );
-    assert_eq!(v["face"], v["declared"], "开放配置下放行面与声明面同源");
+    assert_eq!(v["face"], v["declared"], "放行面与声明面同源");
     assert_eq!(v["loop_id"].as_str(), Some("standard"), "静止段");
     assert!(
         v["tools"]

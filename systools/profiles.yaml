@@ -11,12 +11,14 @@ profiles:
     hint: 一个 agent 直接干活：选 1 个模块 = 直连式，选多个 = 组合式。
     loop: standard
     flows: []
+    tools: [read, list, grep, write, edit, patch, delete, shell]
     agent_visible: true
 
   - id: collab
     name: 会议
     hint: 多个 agent 各自独立沙箱：先讨论收敛，核心写总结，再按任务链执行、统一验收。
     flows: [discuss, execute]
+    tools: [read, list, grep, write, edit, patch, delete, shell, say, agree, leave, ask, submit_report]
     agent_visible: true
 
   - id: proxy
@@ -25,3 +27,4 @@ profiles:
     loop: proxy
     auto: true
     flows: []
+    tools: [read, list, grep, shell, catalog_agents, create_session, send_session_message, observe_session, read_session_messages, control_session]

@@ -7,7 +7,7 @@ use super::*;
 use crate::presentation::faces::Faces;
 use crate::units::business::collab::api::CollabEvent;
 
-/// 目的：工具面解释的可读行文：会话形状、开放配置、逐 id 的判定，再补孤儿与不一致。
+/// 目的：工具面解释的可读行文：会话形状、工具来源、逐 id 的判定，再补孤儿与不一致。
 /// 参数：`v` = `explain_tools` 动作的回包（解释报告的 JSON）。
 /// 返回：要打印的行（头信息 → 开放配置 → 逐 id → 孤儿 → 文本点名了面外的工具 → 注意）。
 pub(super) fn explain_lines(v: &serde_json::Value) -> Vec<String> {
@@ -48,7 +48,12 @@ pub(super) fn explain_lines(v: &serde_json::Value) -> Vec<String> {
             format!(" · 工作区 {}", workspace)
         }
     ));
-    out.push(format!("  开放配置 {}", joined(&strings("open_commands"))));
+    out.push(format!("  模式工具 {}", joined(&strings("mode_tools"))));
+    out.push(format!("  策略工具 {}", joined(&strings("policy_tools"))));
+    let injected = strings("injected_tools");
+    if !injected.is_empty() {
+        out.push(format!("  创建者注入 {}", joined(&injected)));
+    }
     out.push(format!("  抑制（deny）{}", joined(&strings("deny"))));
     out.push(format!("  要点头（ask）{}", joined(&strings("ask"))));
     let lines: Vec<serde_json::Value> = v

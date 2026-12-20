@@ -1,4 +1,4 @@
-//! 目的：会话装配的纯派生与**唯一的工具面装配机**——按开放配置投影命令目录、并入已就绪服务操作、生成说明块。
+//! 目的：会话装配的纯派生与**唯一的工具面装配机**——按会话事实（模式固定工具、工作树策略、模块、创建者注入）投影命令目录、并入服务操作、生成说明块。
 //! 管：`assemble`（一席工具面的整装）与 `service_ops_of` / `serviced_tools` 这两个纯函数。
 //! 不管：工具总表与开放配置的读写（在 tools / catalog）；模块命令的实现（在模块）；会话对象的拼装（在 `super::assembly`）。
 //! 联动：`super::assembly`、核心操作回路、核心核实、回合换席（`MemberTools::install_seat`）都调 `assemble`，不得各写一份。
@@ -81,10 +81,10 @@ pub struct FaceInput<'a> {
     pub role: &'a str,
     /// 目的：工作区 id；没有工作区为空。
     pub workspace_name: Option<&'a str>,
-    /// 目的：这个 agent 的能力组（工作台策略据此开执行者与回合钩子）。
-    pub abilities: &'a [String],
-    /// 目的：开放给 Agent 的命令/工具 id 模式（精确 id、前缀 `*` 或全量 `*`；空 = 全部关闭）。
-    pub open_commands: &'a [String],
+    /// 目的：会话模式固定的核心工具组（创建时从 Profile.tools 快照）。
+    pub mode_tools: &'a [String],
+    /// 目的：创建者（如 multi-node 编排工具）在创建时注入的会话协议工具。
+    pub injected_tools: &'a [String],
     pub modules: &'a [Module],
     /// 目的：组合根命令簿（开放配置按它的 toolbook 选 id；不再回读中央命令文件）。
     pub commands: &'a crate::units::business::tools::api::CommandBook,
@@ -114,41 +114,24 @@ pub struct SeatFace {
     pub driver: Option<Arc<dyn crate::units::business::workbench::api::BenchDriver>>,
 }
 
-/// 目的：开放配置命中的工具 id：精确 id、`*` 全量或前缀 `*`；模块工具按 `<模块>.<工具>` 计入。
-fn open_allows(patterns: &[String], id: &str) -> bool {
-    for raw in patterns {
-        let p = raw.trim();
-        if p.is_empty() {
-            continue;
-        }
-        if p == "*" || p == id {
-            return true;
-        }
-        if let Some(prefix) = p.strip_suffix('*')
-            && id.starts_with(prefix)
-        {
-            return true;
-        }
-    }
-    false
-}
-
-/// 目的：按开放模式在唯一命令目录与模块工具表里选出 id（目录序在前，模块序在后）。
-pub(crate) fn open_ids(
-    patterns: &[String],
+/// 目的：按会话事实在唯一命令目录与模块工具表里选出 id（目录序在前，模块序在后）。
+///   入参 wanted = 会话模式固定工具 ∪ 工作树策略工具 ∪ 创建者注入工具；模块工具按其模块表全进面。
+///   约束：只认目录/模块表里真有的 id——这张表只说“有没有这个工具”，不看运行期就绪状态。
+pub(crate) fn face_ids(
+    wanted: &[String],
     table: &BTreeMap<String, ModuleTools>,
     commands: &crate::units::business::tools::api::CommandBook,
 ) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for id in commands.toolbook().keys() {
-        if open_allows(patterns, id) && !out.contains(id) {
+        if wanted.iter().any(|want| want == id) && !out.contains(id) {
             out.push(id.clone());
         }
     }
     for (module, mt) in table {
         for name in mt.commands.keys().chain(mt.services.keys()) {
             let id = format!("{}.{}", module, name);
-            if open_allows(patterns, &id) && !out.contains(&id) {
+            if !out.contains(&id) {
                 out.push(id);
             }
         }
@@ -170,13 +153,17 @@ pub fn assemble(input: FaceInput<'_>) -> SeatFace {
         (true, Some(policy)) => policy
             .plan(&crate::units::business::workbench::api::PlanRequest {
                 bench: Some(input.bench),
-                abilities: input.abilities,
                 params: input.workspace_params,
             })
             .unwrap_or_default(),
         _ => crate::units::business::workbench::api::BenchPlan::default(),
     };
-    let allowed = open_ids(input.open_commands, &table, input.commands);
+    let mut wanted: Vec<String> = input.mode_tools.to_vec();
+    wanted.extend(input.injected_tools.iter().cloned());
+    if let Some(policy) = input.policy.as_ref() {
+        wanted.extend(policy.tools());
+    }
+    let allowed = face_ids(&wanted, &table, input.commands);
     let declared = allowed.clone();
     let mut notes = tool_notes(
         input.prompt,

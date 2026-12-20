@@ -238,10 +238,6 @@ impl Turn {
         host_plan: &PackagePlan,
         access: &crate::units::business::sandbox::api::AccessPlan,
     ) -> crate::units::business::agentloop::api::ToolFace {
-        let abilities: Vec<String> = crate::units::pure::registry_model::api::DEFAULT_ABILITIES
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
         let spec = MemberSpec {
             modules,
             bench: sb,
@@ -253,8 +249,8 @@ impl Turn {
             lease,
             shell: self.shell_slot(&sb.session),
             env: self.member_env(modules, sb, facts.side, host_plan, access),
-            abilities: &abilities,
-            open_commands: &[],
+            mode_tools: &[],
+            injected_tools: &[],
             policy,
             workspace,
         };
@@ -287,8 +283,6 @@ impl Turn {
         workspace: &crate::units::business::session_model::api::WorkspaceDecl,
     ) -> (AgentSession, Vec<SessionEvent>) {
         // 形态按登记处解析；通道已在前置判据里解析成功，这里不再有"没有通道"的分支。
-        let abilities = a.abilities();
-        let open_commands = registry.app_settings().open_commands.clone();
         let spec = SingleSpec {
             agent: a,
             member: MemberSpec {
@@ -303,8 +297,8 @@ impl Turn {
                 lease,
                 shell: self.shell_slot(&sb.session),
                 env: self.member_env(modules, sb, facts.side, host_plan, access),
-                abilities: &abilities,
-                open_commands: &open_commands,
+                mode_tools: &shape.tools,
+                injected_tools: &shape.injected_tools,
                 policy,
                 workspace,
             },

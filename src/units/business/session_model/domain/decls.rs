@@ -92,6 +92,7 @@ mod tests {
                 flows: vec!["work".to_string()],
                 auto: false,
                 agent_visible: true,
+                tools: Vec::new(),
             }],
         }
     }
@@ -140,6 +141,7 @@ mod tests {
             flows: vec!["review".to_string()],
             auto: false,
             agent_visible: true,
+            tools: Vec::new(),
         });
         let d = SessionDecls::new(l, p);
         assert_eq!(d.validate(), Ok(()), "新段复用已有实现名也算合法声明");

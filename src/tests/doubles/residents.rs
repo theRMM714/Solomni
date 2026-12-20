@@ -304,11 +304,8 @@ pub(crate) fn member_with_service_tools(
             allowed,
             loop_id: "standard".to_string(),
             role: "solo".to_string(),
-            abilities: crate::units::pure::registry_model::api::DEFAULT_ABILITIES
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
-            open_commands: vec!["*".to_string()],
+            mode_tools: Vec::new(),
+            injected_tools: Vec::new(),
             with_modules: true,
             notes: Default::default(),
         },

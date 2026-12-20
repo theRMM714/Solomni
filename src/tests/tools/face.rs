@@ -662,8 +662,6 @@ pub(crate) fn changing_the_declared_mode_takes_effect_on_the_next_generation() {
                 modules: vec!["a".to_string()],
                 model: Some("m".to_string()),
                 chara: String::new(),
-
-                abilities: None,
             }],
             task: None,
             delegate: false,
@@ -782,13 +780,12 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
     use crate::units::business::agentloop::api::{FaceInput, assemble};
     use crate::units::business::agentloop::engine::decls::tool_decls;
     use crate::units::business::residents::api::NoResidents;
-    use crate::units::pure::registry_model::api::{DEFAULT_ABILITIES, ToolMode};
+    use crate::units::pure::registry_model::api::ToolMode;
 
     struct Seat {
         label: &'static str,
         loop_id: &'static str,
         role: &'static str,
-        abilities: Vec<String>,
         open: Vec<String>,
         /// 这一席**该有**的 id（先钉住面本身，下面的通道断言才不是在一个假面上成立）。
         expect: &'static [&'static str],
@@ -801,7 +798,6 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
             label: "单 agent（开放读写/执行/版本工具）",
             loop_id: "standard",
             role: "solo",
-            abilities: ids(&DEFAULT_ABILITIES),
             open: ids(&[
                 "read",
                 "list",
@@ -831,7 +827,6 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
             label: "讨论参与者（discuss/discussant）",
             loop_id: "discuss",
             role: "discussant",
-            abilities: ids(&["fs-read", "fs-write", "shared-write"]),
             open: ids(&["read", "list", "grep", "say", "agree", "leave", "ask"]),
             expect: &["read", "say", "agree", "leave", "ask"],
             forbid: &["write", "edit", "patch", "delete", "shell", "work_commit"],
@@ -848,8 +843,8 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
         let face = assemble(FaceInput {
             role: seat.role,
             workspace_name: Some(sb.work_name.as_str()),
-            abilities: &seat.abilities,
-            open_commands: &seat.open,
+            mode_tools: &seat.open,
+            injected_tools: &[],
             modules: &[],
             commands: crate::presentation::cli::catalog::command_book().expect("命令簿可构建"),
             bench: &sb,
@@ -897,7 +892,6 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
             face_mut.modules = face.modules.clone();
             face_mut.with_modules = face.with_modules;
             face_mut.notes = face.notes.clone();
-            face_mut.abilities = seat.abilities.clone();
             let out_of_face = |text: &str| -> Vec<String> {
                 book.keys()
                     .filter(|id| mentions_id(text, id))
@@ -1025,7 +1019,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
     use crate::units::business::residents::api::NoResidents;
     use crate::units::business::sandbox::api::GuestOs;
     use crate::units::business::session_model::api::{MEETING, PROXY};
-    use crate::units::pure::registry_model::api::{DEFAULT_ABILITIES, ToolMode};
+    use crate::units::pure::registry_model::api::ToolMode;
 
     struct Seat {
         label: String,
@@ -1087,9 +1081,13 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
     let versioned =
         crate::units::business::versions::api::versioned_policy(Arc::clone(&work.versions));
     let plain = crate::units::business::versions::api::shared_policy(Arc::clone(&work.versions));
-    let abilities: Vec<String> = DEFAULT_ABILITIES.iter().map(|s| s.to_string()).collect();
     let params = serde_json::Value::Null;
-    let open = vec!["*".to_string()];
+    let open: Vec<String> = crate::presentation::cli::catalog::command_book()
+        .expect("命令簿可构建")
+        .toolbook()
+        .keys()
+        .cloned()
+        .collect();
     let mut cells = 0usize;
 
     for seat in &seats {
@@ -1119,8 +1117,8 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                         let face = assemble(FaceInput {
                             role: &seat.role,
                             workspace_name: Some(sb.work_name.as_str()),
-                            abilities: &abilities,
-                            open_commands: &open,
+                            mode_tools: &open,
+                            injected_tools: &[],
                             modules: &modules,
                             commands: crate::presentation::cli::catalog::command_book()
                                 .expect("命令簿可构建"),
@@ -1226,7 +1224,6 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                             f.notes = test_notes(&sb, &modules);
                             f.bench = sb.clone();
                             f.builtin_tools = book.clone();
-                            f.abilities = abilities.clone();
                             f.tools_this_turn = prompt
                                 .text(crate::units::business::prompt::api::Segment::ToolsThisTurn)
                                 .to_string();
@@ -1309,62 +1306,55 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
     assert!(cells >= 40, "矩阵格数太少，维度没跑全：{}", cells);
 }
 
-/// 目的：开放配置按精确 id、前缀 `*` 与全量 `*` 命中目录，声明面与放行面一致。
+/// 目的：工具面只来自会话事实里的 mode_tools 与创建者注入的工具：都是精确 id（不再有 `work_*` 模式）；目录里不存在的 id 不进面。
 #[test]
-fn open_commands_match_exact_and_prefix_patterns() {
+fn face_is_mode_tools_and_creator_injection_without_wildcards() {
     use crate::units::business::agentloop::api::{FaceInput, assemble};
     use crate::units::business::residents::api::NoResidents;
     let prompt = crate::tests::doubles::test_prompt();
     let sb = test_sandbox("甲", &[]);
     let params = serde_json::Value::Null;
-    let open = vec![
+    let commands = crate::presentation::cli::catalog::command_book().expect("命令簿可构建");
+    let mode = [
         "read".to_string(),
-        "set_settings".to_string(),
+        "write".to_string(),
         "work_*".to_string(),
+        "ghost_tool".to_string(),
     ];
+    let injected = ["set_settings".to_string(), "ghost_injected".to_string()];
     let face = assemble(FaceInput {
         role: "solo",
         workspace_name: None,
-        abilities: &[],
-        open_commands: &open,
+        mode_tools: &mode,
+        injected_tools: &injected,
         modules: &[],
-        commands: crate::presentation::cli::catalog::command_book().expect("命令簿可构建"),
+        commands,
         bench: &sb,
         prompt: &*prompt,
         residents: &NoResidents,
         policy: None,
         workspace_params: &params,
     });
-    for id in ["read", "set_settings", "work_commit", "work_status"] {
-        assert!(
-            face.allowed.iter().any(|x| x == id),
-            "开放配置应命中 {}：{:?}",
-            id,
-            face.allowed
-        );
+    for id in ["read", "write", "set_settings"] {
+        assert!(face.allowed.iter().any(|x| x == id), "应在面里：{}", id);
     }
-    for id in ["write", "shell", "upsert_provider"] {
-        assert!(
-            !face.allowed.iter().any(|x| x == id),
-            "未开放的 {} 不应出现：{:?}",
-            id,
-            face.allowed
-        );
+    for id in ["work_commit", "ghost_tool", "ghost_injected"] {
+        assert!(!face.allowed.iter().any(|x| x == id), "不该在面里：{}", id);
     }
-    assert_eq!(face.allowed, face.declared);
+    assert_eq!(face.allowed, face.declared, "面与声明同源同值");
     let none: Vec<String> = Vec::new();
     let empty = assemble(FaceInput {
         role: "solo",
         workspace_name: None,
-        abilities: &[],
-        open_commands: &none,
+        mode_tools: &none,
+        injected_tools: &[],
         modules: &[],
-        commands: crate::presentation::cli::catalog::command_book().expect("命令簿可构建"),
+        commands,
         bench: &sb,
         prompt: &*prompt,
         residents: &NoResidents,
         policy: None,
         workspace_params: &params,
     });
-    assert!(empty.allowed.is_empty(), "空开放列表 = 全部关闭");
+    assert!(empty.allowed.is_empty(), "没有来源就没有工具");
 }

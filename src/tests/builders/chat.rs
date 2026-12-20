@@ -297,11 +297,8 @@ pub(crate) fn native_member(
                 // 替身手工造的面：声明面与放行面同一份（生产路径由装配机分两面，见 agentloop::domain::assemble）。
                 declared: allowed.clone(),
                 allowed,
-                abilities: crate::units::pure::registry_model::api::DEFAULT_ABILITIES
-                    .iter()
-                    .map(|s| s.to_string())
-                    .collect(),
-                open_commands: vec!["*".to_string()],
+                mode_tools: Vec::new(),
+                injected_tools: Vec::new(),
                 with_modules: true,
                 notes: crate::tests::doubles::test_notes(&sb, &[]),
             },

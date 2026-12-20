@@ -227,10 +227,10 @@ pub struct ToolFace {
     pub loop_id: String,
     /// 目的：这一回合的参与者 id（流程段声明的参与者位）——工具调用的审计记录用它当调用者身份。
     pub role: String,
-    /// 目的：这个 agent 的能力组（换席重开工作台策略时原样回传）。
-    pub abilities: Vec<String>,
-    /// 目的：开放配置的原始模式列表（换席时按同一份配置重算面）。
-    pub open_commands: Vec<String>,
+    /// 目的：会话模式固定的核心工具组（换席时按同一份会话事实重算面）。
+    pub mode_tools: Vec<String>,
+    /// 目的：创建者在创建时注入的会话协议工具（整场不变）。
+    pub injected_tools: Vec<String>,
     /// 目的：这个回合是否带模块工具表（开放配置下恒为 true，模块工具按开放模式命中）。
     pub with_modules: bool,
     /// 目的：工具说明块的素材（patch 语法 / 模块工具 / 模块工具参数）：装配期算一次，随回合注入。
@@ -335,8 +335,8 @@ impl MemberTools {
         let next = super::assemble::assemble(super::assemble::FaceInput {
             role,
             workspace_name: Some(self.face.bench.work_name.as_str()).filter(|n| !n.is_empty()),
-            abilities: &self.face.abilities,
-            open_commands: &self.face.open_commands,
+            mode_tools: &self.face.mode_tools,
+            injected_tools: &self.face.injected_tools,
             modules: &self.modules,
             commands: self.commands.as_ref(),
             bench: &self.face.bench,

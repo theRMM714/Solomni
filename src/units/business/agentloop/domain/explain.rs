@@ -1,5 +1,5 @@
-//! 目的：工具面的可解释视图——开放配置命中哪些 id、这一段准不准、面上有没有总表不认识的 id。
-//! 管：ExplainInput / ExplainReport 的形状与纯函数 explain（与装配同源：同一份开放配置投影、同一份策略判定）。
+//! 目的：工具面的可解释视图——各会话事实来源交出哪些 id、这一段准不准、面上有没有总表不认识的 id。
+//! 管：ExplainInput / ExplainReport 的形状与纯函数 explain（与装配同源：同一份 face_ids 投影、同一份策略判定）。
 //! 不管：取数（在 runtime 的 explain_tools 动作）；打印（在呈现层）；策略语义（在 policy）。
 //! 联动：装配与解释共用 `assemble::open_ids`，判定用 `policy::verdict_of`，两处都不许另写一套。
 
@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use crate::units::business::agentloop::domain::assemble::{
-    open_ids, service_ops_of, serviced_tools,
+    face_ids, service_ops_of, serviced_tools,
 };
 use crate::units::business::agentloop::domain::member_tools::{
     ModuleTools, service_ops_for_modules, tool_table,
@@ -29,8 +29,12 @@ pub struct ExplainInput<'a> {
     pub role: &'a str,
     /// 目的：当前回合是哪个 agent。
     pub agent: &'a str,
-    /// 目的：开放给 Agent 的命令/工具 id 模式（与装配同一份设置）。
-    pub open_commands: &'a [String],
+    /// 目的：会话模式固定的核心工具组。
+    pub mode_tools: &'a [String],
+    /// 目的：工作树策略带来的固定工具组（versioned = work_*；plain = 无）。
+    pub policy_tools: &'a [String],
+    /// 目的：创建者在创建这个会话时注入的会话协议工具。
+    pub injected_tools: &'a [String],
     /// 目的：工作名；没有工作区为空。
     pub workspace_name: Option<&'a str>,
     /// 目的：这个 agent 装的模块。
@@ -81,15 +85,19 @@ pub struct ExplainReport {
     pub agent: String,
     /// 目的：工作名（没有工作区为空）。
     pub workspace: Option<String>,
-    /// 目的：开放配置的原始模式列表。
-    pub open_commands: Vec<String>,
+    /// 目的：会话模式固定的核心工具组。
+    pub mode_tools: Vec<String>,
+    /// 目的：工作树策略带来的固定工具组。
+    pub policy_tools: Vec<String>,
+    /// 目的：创建者注入的会话协议工具。
+    pub injected_tools: Vec<String>,
     /// 目的：这一段抑制的能力组（Loop.deny）。
     pub deny: Vec<String>,
     /// 目的：这一段要用户点头的动作 id（Loop.ask）。
     pub ask: Vec<String>,
-    /// 目的：可调面（开放配置命中的 id）——**放行面**，这一席真能调的。
+    /// 目的：可调面（会话事实来源并出的 id）——**放行面**，这一席真能调的。
     pub face: Vec<String>,
-    /// 目的：**声明面**（进请求体工具声明槽与提示词清单的那份）；开放配置下与 `face` 同源同值。
+    /// 目的：**声明面**（进请求体工具声明槽与提示词清单的那份）；与 `face` 同源同值。
     pub declared: Vec<String>,
     /// 目的：逐 id 的判定。
     pub tools: Vec<ToolLine>,
@@ -97,7 +105,7 @@ pub struct ExplainReport {
     pub orphans: Vec<String>,
     /// 目的：提示词文本点名了面外的工具（模型会照着调，调一次拒一次）。
     pub leaks: Vec<Leak>,
-    /// 目的：这次解释发现的不一致（段没在册、开放配置为空等）。
+    /// 目的：这次解释发现的不一致（段没在册、没有可调工具等）。
     pub notes: Vec<String>,
 }
 
@@ -108,7 +116,10 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
     let mut table = tool_table(input.modules);
     let started = service_ops_for_modules(service_ops_of(input.services), input.modules);
     serviced_tools(&started, &mut table);
-    let face = open_ids(input.open_commands, &table, input.commands);
+    let mut wanted: Vec<String> = input.mode_tools.to_vec();
+    wanted.extend(input.policy_tools.iter().cloned());
+    wanted.extend(input.injected_tools.iter().cloned());
+    let face = face_ids(&wanted, &table, input.commands);
     let declared = face.clone();
     let (deny, ask) = match input.loops.of(input.loop_id) {
         Some(seg) => (seg.deny.clone(), seg.ask.clone()),
@@ -126,8 +137,10 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
             input.role, input.loop_id
         ));
     }
-    if input.open_commands.iter().all(|p| p.trim().is_empty()) {
-        notes.push("开放配置为空：这一席没有任何可调工具".to_string());
+    if face.is_empty() {
+        notes.push(
+            "这一席没有任何可调工具（模式、策略、模块与创建者注入都没有交出工具）".to_string(),
+        );
     }
     let mut tools: Vec<ToolLine> = Vec::new();
     let mut orphans: Vec<String> = Vec::new();
@@ -185,7 +198,9 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
         role: input.role.to_string(),
         agent: input.agent.to_string(),
         workspace: input.workspace_name.map(str::to_string),
-        open_commands: input.open_commands.to_vec(),
+        mode_tools: input.mode_tools.to_vec(),
+        policy_tools: input.policy_tools.to_vec(),
+        injected_tools: input.injected_tools.to_vec(),
         deny,
         ask,
         face,
@@ -275,13 +290,15 @@ mod tests {
         yaml_serde::from_str(&text).expect("工具表要解析得了")
     }
 
-    fn shape<'a>(loops: &'a Loops, book: &'a ToolBook, open: &'a [String]) -> ExplainInput<'a> {
+    fn shape<'a>(loops: &'a Loops, book: &'a ToolBook, mode: &'a [String]) -> ExplainInput<'a> {
         ExplainInput {
             kind: "single",
             loop_id: "talk",
             role: "worker",
             agent: "alice",
-            open_commands: open,
+            mode_tools: mode,
+            policy_tools: &[],
+            injected_tools: &[],
             workspace_name: None,
             modules: &[],
             services: &[],
@@ -324,13 +341,13 @@ mod tests {
     }
 
     #[test]
-    fn open_commands_are_the_face_and_keep_loop_verdicts() {
+    fn mode_tools_are_the_face_and_keep_loop_verdicts() {
         let (loops, book) = (declared(), book());
         let open = ids(&["read", "say", "write"]);
         let report = explain(shape(&loops, &book, &open));
-        assert_eq!(report.face, open, "放行面就是开放配置命中的 id");
-        assert_eq!(report.declared, open, "开放配置下两面同源");
-        assert_eq!(report.open_commands, open);
+        assert_eq!(report.face, open, "放行面就是会话模式固定工具命中的 id");
+        assert_eq!(report.declared, open, "两面同源");
+        assert_eq!(report.mode_tools, open);
         let write = report
             .tools
             .iter()
@@ -355,13 +372,13 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_open_config_is_called_out() {
+    fn an_empty_tool_face_is_called_out() {
         let (loops, book) = (declared(), book());
         let open: Vec<String> = Vec::new();
         let report = explain(shape(&loops, &book, &open));
         assert!(report.face.is_empty());
         assert!(
-            report.notes.iter().any(|n| n.contains("开放配置为空")),
+            report.notes.iter().any(|n| n.contains("没有任何可调工具")),
             "{:?}",
             report.notes
         );

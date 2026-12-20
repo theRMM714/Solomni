@@ -416,10 +416,10 @@ pub(crate) fn the_proxy_session_runs_a_turn_through_the_generic_loop() {
         text
     );
 }
-/// 目的：代理席 lifting 后能验收、不产出、不发布——shell / read / work_clone 在面内（不报「没有工具」），
-///   write / work_commit 在面外（越权拒绝）。经 create_proxy → 通用成员循环钉住代理的**真实装配面**。
+/// 目的：代理席的工具面 = 代理模式固定工具组 + 独立工作树策略带来的整个 work_* 族（不再有 abilities 筛）；
+///   write 不在代理模式里（拒绝），work_clone 真执行。经 create_proxy → 通用成员循环钉住代理的**真实装配面**。
 #[test]
-pub(crate) fn proxy_seat_can_accept_but_cannot_write_or_publish() {
+pub(crate) fn proxy_seat_gets_mode_tools_plus_worktree_tools() {
     use crate::units::business::turn::turn::api::Output;
 
     let (handle, faces) = super::super::ops_with(
@@ -433,54 +433,26 @@ pub(crate) fn proxy_seat_can_accept_but_cannot_write_or_publish() {
             "好",
         ],
     );
-    let mut st = faces.registry.settings().expect("读设置");
-    st.open_commands = [
-        "read",
-        "list",
-        "grep",
-        "shell",
-        "work_clone",
-        "work_status",
-        "work_log",
-        "work_show",
-        "work_diff",
-        "catalog_agents",
-        "create_session",
-        "send_session_message",
-        "observe_session",
-        "read_session_messages",
-        "control_session",
-    ]
-    .into_iter()
-    .map(str::to_string)
-    .collect();
-    faces.registry.set_settings(st).expect("写设置");
     let sid = handle
         .call(|core| core.create_proxy("w-proxy-accept", 7))
         .expect("建代理会话");
     faces.turn.say(&sid, "开始", Output::Final).expect("跑一轮");
     let (_meta, events) = faces.history.open(&sid).expect("打开代理会话");
     let text = serde_json::to_string(&events).expect("转录");
-    // 面外：写面（在总表、不在本席面）与发布动作（不在总表）都拒绝。
+    // 面外：write 不在代理模式固定工具里，如实拒绝。
     assert!(
         text.contains("没有工具 write"),
         "write 该被越权拒绝：{}",
         text
     );
     assert!(
-        text.contains("这一席没有工具 work_commit"),
-        "work_commit 该被拒绝（代理无 shared-write）：{}",
+        !text.contains("没有工具 work_commit"),
+        "work_commit 在独立工作树策略的 work_* 工具组里，不该报没有工具：{}",
         text
     );
-    // 面内：work_clone 真的执行（忠实快照回执）；拒绝回执列出的可用面含读面 + shell + work_clone + 只读版本组，共 15 个。
     assert!(
         text.contains("已克隆到沙箱"),
         "work_clone 该在面内并执行：{}",
-        text
-    );
-    assert!(
-        text.contains("可用：catalog_agents、control_session、create_session、grep、list、observe_session、read、read_session_messages、send_session_message、shell、work_clone、work_diff、work_log、work_show、work_status"),
-        "代理面 = 读面三 + shell + work_clone + 只读版本组四 + 六会话工具：{}",
         text
     );
 }
@@ -551,8 +523,6 @@ pub(crate) fn a_finished_child_notifies_the_proxy_without_dumping_its_transcript
                     modules: vec!["m1".to_string()],
                     model: None,
                     chara: String::new(),
-
-                    abilities: None,
                 }],
                 task: "做事".to_string(),
                 request_id: "r1".to_string(),
@@ -721,8 +691,6 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
         modules: vec!["m1".to_string()],
         model: None,
         chara: String::new(),
-
-        abilities: None,
     }];
     assert!(
         faces
@@ -957,8 +925,6 @@ pub(crate) fn ai_created_child_inherits_the_proxy_environment() {
                         modules: vec!["m1".to_string()],
                         model: None,
                         chara: String::new(),
-
-                        abilities: None,
                     }],
                     task: "做事".to_string(),
                     request_id: "r-env".to_string(),
