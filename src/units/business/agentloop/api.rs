@@ -24,12 +24,10 @@ pub use crate::units::business::agentloop::domain::member_tools::{
     ModuleTools, ServiceOp, ShellLive, ShellSlot, ToolFace, last_shell, service_ops_for_modules,
     tool_table,
 };
-#[cfg(test)]
+#[allow(unused_imports)]
 pub use crate::units::business::agentloop::domain::policy::default_policy;
 #[allow(unused_imports)]
-pub use crate::units::business::agentloop::domain::policy::{
-    LoopPolicy, Policy, ToolRequest, Verdict,
-};
+pub use crate::units::business::agentloop::domain::policy::{Policy, ToolRequest, Verdict};
 #[allow(unused_imports)]
 pub use crate::units::business::agentloop::domain::ports::SessionPorts;
 #[allow(unused_imports)]

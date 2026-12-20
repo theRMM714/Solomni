@@ -245,13 +245,7 @@ fn rounds_events(
     emit: &mut dyn FnMut(SessionEvent),
     sink: &mut dyn FnMut(SessionEvent),
 ) {
-    // 会话当前坐的段与角色原样传回去：换与还原因此对任何回合都是同一个动作。
-    let (loop_id, role) = (s.params().loop_id.clone(), s.role().to_string());
-    let spec = TurnRun {
-        identity,
-        loop_id: &loop_id,
-        role: &role,
-    };
+    let spec = TurnRun { identity };
     run_rounds(s, &spec, io, cancel, emit, sink);
 }
 
@@ -521,64 +515,56 @@ fn run(
 ) -> Vec<Round> {
     let label = s.id.clone();
     let llm = io.llm.clone();
-    // 本回合的身份：**按段与角色一起换**。同一个会话会用两种身份干活（说话 / 干活），工具面由开放配置决定。
-    // 会让提示词还停在上一身份；`enter_identity` 让会话的装配机现拼这一份（声明与执行都读它），跑完一并还原。
-    let (saved_loop, saved_role) = (s.params().loop_id.clone(), s.role().to_string());
-    s.enter_identity(spec.loop_id, spec.role);
     // 两个回调（流式分片 / 工具完成）都要外送短暂事件：把 emit 借出来共享（顺序因此天然正确）。
     let emit = std::cell::RefCell::new(emit);
     let mut acc = String::new();
     // 发给模型的对话视图：开着过期清理时，过期读取已换成占位符（见 send_view）。
     let view = send_view(s);
     let window = s.context_window();
-    let rounds = {
-        let AgentSession { chat, tools, .. } = s;
-        converse_with(
-            chat.as_mut(),
-            tools.as_mut(),
-            spec.identity,
-            view,
-            llm,
-            window,
-            &label,
-            cancel,
-            &mut |chunk| {
-                let mut kind = "text";
-                let mut piece = String::new();
-                match &chunk {
-                    Chunk::Start => {
-                        acc.clear();
-                        kind = "start";
-                    }
-                    Chunk::Text(t) => {
-                        let (send, next) = stream_piece(&acc, t);
-                        piece = send;
-                        acc = next;
-                    }
-                    Chunk::Reasoning(r) => {
-                        kind = "reasoning";
-                        piece = r.clone();
-                    }
+    let AgentSession { chat, tools, .. } = s;
+    converse_with(
+        chat.as_mut(),
+        tools.as_mut(),
+        spec.identity,
+        view,
+        llm,
+        window,
+        &label,
+        cancel,
+        &mut |chunk| {
+            let mut kind = "text";
+            let mut piece = String::new();
+            match &chunk {
+                Chunk::Start => {
+                    acc.clear();
+                    kind = "start";
                 }
-                // 空片段不刷事件流：信封被抑制、重复快照合并掉的片都不该让前端每秒收几十条空 delta。
-                if delta_visible(kind, &piece) {
-                    (emit.borrow_mut())(SessionEvent::Delta {
-                        speaker: label.clone(),
-                        kind: kind.to_string(),
-                        text: piece,
-                    });
+                Chunk::Text(t) => {
+                    let (send, next) = stream_piece(&acc, t);
+                    piece = send;
+                    acc = next;
                 }
-                !cancel.load(std::sync::atomic::Ordering::Relaxed)
-            },
-            &mut |view: &ToolCallView| {
-                (emit.borrow_mut())(SessionEvent::ToolCall(view.clone()));
-            },
-            on_round,
-            sink,
-            // 工具层提问端口（围栏这类"装不上就先问"）：用户回答走会话的裁决队。
-            io.ask.as_deref(),
-        )
-    };
-    s.enter_identity(&saved_loop, &saved_role);
-    rounds
+                Chunk::Reasoning(r) => {
+                    kind = "reasoning";
+                    piece = r.clone();
+                }
+            }
+            // 空片段不刷事件流：信封被抑制、重复快照合并掉的片都不该让前端每秒收几十条空 delta。
+            if delta_visible(kind, &piece) {
+                (emit.borrow_mut())(SessionEvent::Delta {
+                    speaker: label.clone(),
+                    kind: kind.to_string(),
+                    text: piece,
+                });
+            }
+            !cancel.load(std::sync::atomic::Ordering::Relaxed)
+        },
+        &mut |view: &ToolCallView| {
+            (emit.borrow_mut())(SessionEvent::ToolCall(view.clone()));
+        },
+        on_round,
+        sink,
+        // 工具层提问端口（围栏这类"装不上就先问"）：用户回答走会话的裁决队。
+        io.ask.as_deref(),
+    )
 }

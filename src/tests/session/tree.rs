@@ -536,8 +536,8 @@ pub(crate) fn guest_lease_follows_the_tier_and_the_proxy_root() {
         Some("proxy-root".to_string()),
         "代理根虚拟机档也共用顶层那台（租约 = 自身工作名）"
     );
-    let solo = meta("solo", None, Side::Guest, SINGLE);
-    assert_eq!(guest_lease(&solo), Some("solo".to_string()));
+    let solo = meta("single", None, Side::Guest, SINGLE);
+    assert_eq!(guest_lease(&solo), Some("single".to_string()));
     let host = meta("host", None, Side::Host, SINGLE);
     assert_eq!(guest_lease(&host), None, "本机档没有 guest");
 }

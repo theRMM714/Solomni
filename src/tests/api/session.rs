@@ -1269,14 +1269,13 @@ fn explain_tools_reports_the_face_the_session_would_hand_out() {
         mode_tools
     );
     assert_eq!(v["face"], v["declared"], "放行面与声明面同源");
-    assert_eq!(v["loop_id"].as_str(), Some("standard"), "静止段");
     assert!(
         v["tools"]
             .as_array()
             .expect("报告逐 id 有判定")
             .iter()
             .all(|t| t["verdict"].as_str() != Some("deny")),
-        "静止段不抑制任何能力组"
+        "默认策略没有额外授权规则"
     );
     assert_eq!(
         v["orphans"].as_array().map(Vec::len),

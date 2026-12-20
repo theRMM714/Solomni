@@ -56,7 +56,7 @@ fn meta(name: &str) -> SessionMeta {
         context_freshness: false,
         freshness_keep_percent: 80,
         name: name.to_string(),
-        spec: ServiceSpec::plain(SINGLE, "单机", "solo"),
+        spec: ServiceSpec::plain(SINGLE, "单机"),
         delegate: false,
         modules: vec!["a".to_string()],
         task: None,
@@ -541,7 +541,7 @@ fn history_store_double_roundtrips_lists_deletes_and_propagates_failure() {
     assert_eq!(listed.len(), 1);
     assert!(listed[0].done, "ended 之后 done = true");
     let mut renamed = meta("w1");
-    renamed.spec = ServiceSpec::plain(SINGLE, "单机", "solo");
+    renamed.spec = ServiceSpec::plain(SINGLE, "单机");
     h.save_meta(&renamed).expect("写回元信息");
     assert_eq!(
         h.load("w1").expect("读回").0.spec.kind,

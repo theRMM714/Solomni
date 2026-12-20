@@ -254,8 +254,7 @@ pub(crate) fn native_member(
                 mode: crate::units::pure::registry_model::api::ToolMode::Standard,
                 full_allowed: Vec::new(),
                 full_declared: Vec::new(),
-                loop_id: "standard".to_string(),
-                role: "solo".to_string(),
+                kind: "single".to_string(),
                 modules,
                 bench: sb.clone(),
                 tools_this_turn: test_prompts()
@@ -274,8 +273,6 @@ pub(crate) fn native_member(
                 // 替身手工造的面：声明面与放行面同一份（生产路径由装配机分两面，见 agentloop::domain::assemble）。
                 declared: allowed.clone(),
                 allowed,
-                mode_tools: Vec::new(),
-                injected_tools: Vec::new(),
                 with_modules: true,
                 notes: crate::tests::doubles::test_notes(&sb, &[]),
             },
@@ -286,21 +283,12 @@ pub(crate) fn native_member(
             residents: Arc::new(crate::units::business::residents::api::NoResidents),
             // 这些用例只跑工具面：写工具落地后不自动提交（没有工作区）。
             driver: None,
-            commands: std::sync::Arc::new(
-                crate::presentation::cli::catalog::command_book()
-                    .expect("命令簿可构建")
-                    .clone(),
-            ),
             context: test_context_view(&sb),
-            bench_policy: None,
-            workspace_params: serde_json::Value::Null,
             observations: crate::units::business::tools::api::Observations::default(),
             shell_live: None,
             reply_seq: 0,
             line: Default::default(),
             handlers: Vec::new(),
-            // 替身不换席：模块表与提示词面只备空值（换席另有专门用例走真装配机）。
-            modules: Vec::new(),
             prompt: Arc::new(test_prompts()),
             policy: crate::units::business::agentloop::api::default_policy(),
         }),

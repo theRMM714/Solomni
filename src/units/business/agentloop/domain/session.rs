@@ -278,30 +278,6 @@ impl AgentSession {
         &self.params
     }
 
-    /// 目的：这一回合的参与者 id（流程换段时由驱动按回合现换，跑完还原）。
-    pub fn role(&self) -> &str {
-        &self.params.role
-    }
-
-    /// 目的：换角色——只在回合内由驱动调用，回合结束必须还原，否则下一回合会带着上一段的身份。
-    pub(crate) fn set_identity(&mut self, loop_id: &str, role: &str) {
-        self.params.loop_id = loop_id.to_string();
-        self.params.role = role.to_string();
-    }
-
-    /// 目的：**换到另一段里的另一个角色**：身份与授权同换（段与角色是回合的值，会话只是这一回合坐在它上面）。
-    ///   工具面交给会话自己的装配机现拼（`MemberTools::enter_identity`），这里不另写一份名单。
-    /// 约束：会话没有工具环境时只换身份；身份没变时是 no-op。
-    pub(crate) fn enter_identity(&mut self, loop_id: &str, role: &str) {
-        self.set_identity(loop_id, role);
-        if let Some(tools) = self.tools.as_mut() {
-            tools.enter_identity(loop_id, role);
-            // 身份块的环境条件（`when.has_tool`）按**声明面**判：这一份跨席不变，
-            // 于是身份块 L0 在整场会话里是同一个字节序列——它也在请求体前缀里，动一下就重付整段对话。
-            self.params.tools_this_turn = tools.declared().to_vec();
-        }
-    }
-
     /// 目的：改写要用的真实根：由参数派生，不另存一份。写法与工作环境块**同一座桥**（虚拟机档 = guest 写法）。
     pub(crate) fn roots(&self) -> crate::units::business::prompt::api::RefRoots {
         self.params.ref_roots()
@@ -938,8 +914,6 @@ mod tests {
             chara: String::new(),
             modules: Vec::new(),
             seat_system: None,
-            role: "solo".to_string(),
-            loop_id: "standard".to_string(),
             guest: None,
             shared_writable: false,
             tools_this_turn: Vec::new(),

@@ -302,10 +302,7 @@ pub(crate) fn member_with_service_tools(
             // 替身手工造的面：声明面与放行面同一份（生产路径由装配机分两面）。
             declared: allowed.clone(),
             allowed,
-            loop_id: "standard".to_string(),
-            role: "solo".to_string(),
-            mode_tools: Vec::new(),
-            injected_tools: Vec::new(),
+            kind: "single".to_string(),
             with_modules: true,
             notes: Default::default(),
         },
@@ -316,21 +313,12 @@ pub(crate) fn member_with_service_tools(
         residents,
         // 工具面用例不接工作区：写工具落地后不自动提交。
         driver: None,
-        commands: std::sync::Arc::new(
-            crate::presentation::cli::catalog::command_book()
-                .expect("命令簿可构建")
-                .clone(),
-        ),
         context: test_context_view(&sb),
-        bench_policy: None,
-        workspace_params: serde_json::Value::Null,
         observations: Default::default(),
         shell_live: None,
         reply_seq: 0,
         line: Default::default(),
         handlers: Vec::new(),
-        // 替身不换席：模块表与提示词面只备空值（换席另有专门用例走真装配机）。
-        modules: Vec::new(),
         prompt: Arc::new(test_prompts()),
         policy: crate::units::business::agentloop::api::default_policy(),
     }

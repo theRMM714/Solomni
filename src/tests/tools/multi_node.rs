@@ -57,7 +57,7 @@ fn multi_node_tool_runs_nodes_by_dependency_and_notifies_the_parent() {
             id: "multi_node".to_string(),
             args,
             caller: Caller::Role {
-                role: "solo".to_string(),
+                role: "agent".to_string(),
                 work: sid.clone(),
                 agent: "a".to_string(),
             },

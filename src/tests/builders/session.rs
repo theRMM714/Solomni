@@ -110,8 +110,7 @@ pub(crate) fn member_with_tools(
                 mode: crate::units::pure::registry_model::api::ToolMode::Envelope,
                 full_allowed: Vec::new(),
                 full_declared: Vec::new(),
-                loop_id: "standard".to_string(),
-                role: "solo".to_string(),
+                kind: "single".to_string(),
                 modules,
                 bench: test_sandbox("m0", &[]),
                 tools_this_turn: test_prompts()
@@ -130,8 +129,6 @@ pub(crate) fn member_with_tools(
                 // 替身手工造的面：声明面与放行面同一份（生产路径由装配机分两面）。
                 declared: allowed.clone(),
                 allowed,
-                mode_tools: Vec::new(),
-                injected_tools: Vec::new(),
                 with_modules: true,
                 notes: crate::tests::doubles::test_notes(&test_sandbox("m0", &[]), &[]),
             },
@@ -142,21 +139,12 @@ pub(crate) fn member_with_tools(
             residents: Arc::new(crate::units::business::residents::api::NoResidents),
             // 这些用例只跑工具面：写工具落地后不自动提交（没有工作区）。
             driver: None,
-            commands: std::sync::Arc::new(
-                crate::presentation::cli::catalog::command_book()
-                    .expect("命令簿可构建")
-                    .clone(),
-            ),
             context: test_context_view(&test_sandbox("m0", &[])),
-            bench_policy: None,
-            workspace_params: serde_json::Value::Null,
             observations: crate::units::business::tools::api::Observations::default(),
             shell_live: None,
             reply_seq: 0,
             line: Default::default(),
             handlers: Vec::new(),
-            // 替身不换席：模块表与提示词面只备空值（换席另有专门用例走真装配机）。
-            modules: Vec::new(),
             prompt: Arc::new(test_prompts()),
             policy: crate::units::business::agentloop::api::default_policy(),
         }),
@@ -187,7 +175,7 @@ pub(crate) fn agent_meta(name: &str, modules: &[&str], model: Option<&str>) -> A
 pub(crate) fn seeded_spec(kind: &str) -> ServiceSpec {
     crate::tests::doubles::test_decls()
         .spec_of(kind)
-        .unwrap_or_else(|| ServiceSpec::plain(kind, kind, "solo"))
+        .unwrap_or_else(|| ServiceSpec::plain(kind, kind))
 }
 
 /// 目的：直接把一份 meta 放进内存历史（模拟"重启后从盘上读回该会话"）。

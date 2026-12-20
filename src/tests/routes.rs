@@ -314,7 +314,7 @@ fn meta(name: &str) -> SessionMeta {
         usage_totals: Default::default(),
         context_freshness: false,
         name: name.to_string(),
-        spec: ServiceSpec::plain(SINGLE, "单机", "solo"),
+        spec: ServiceSpec::plain(SINGLE, "单机"),
         delegate: false,
         modules: vec!["m".to_string()],
         task: None,

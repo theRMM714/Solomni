@@ -48,7 +48,7 @@ pub struct Turn {
     pub(crate) secrets: Arc<dyn SecretOps + Send + Sync>,
     /// 目的：工具执行面：一席的工具环境要它跑外部 / 内置工具。
     pub(crate) tools: Arc<dyn ToolExec + Send + Sync>,
-    /// 目的：工具总表与机制参与者位：内置工具表与段声明从它读。
+    /// 目的：工具总表：内置工具表从它读；会话类型声明另由 `decls` 携带。
     pub(crate) systools: Arc<dyn Tools>,
     /// 目的：提示词册：一席的工具说明与压缩提示从它取段。
     pub(crate) prompt: Arc<dyn Prompt>,
@@ -140,7 +140,6 @@ impl Turn {
             bench_policies: Arc::clone(&self.bench_policies),
             context: Arc::clone(&self.context),
             compact: Arc::clone(&self.compact),
-            decls: Arc::clone(&self.decls),
         }
     }
 

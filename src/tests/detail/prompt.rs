@@ -22,14 +22,10 @@ fn names_table_lists_directory_reserved_names() {
     }
 }
 
-/// 总表与流程段声明必须自洽：悬空引用会被挡下（不靠人看）。
+/// 系统工具总表必须自洽。
 #[test]
-fn catalog_and_mechanism_roles_are_self_consistent() {
-    use crate::units::business::conversation::session::api::loop_problems;
+fn catalog_is_self_consistent() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let decls = YamlDecls::new(assets_at(&root))
-        .load()
-        .expect("读会话形状声明");
     let st = YamlSystools::new(assets_at(&root))
         .load(crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
         .expect("读系统工具与名字表");
@@ -38,17 +34,12 @@ fn catalog_and_mechanism_roles_are_self_consistent() {
         "总表必须自洽：{:?}",
         st.problems()
     );
-    assert!(
-        loop_problems(decls.loops(), &st.tools).is_empty(),
-        "流程段与总表必须自洽：{:?}",
-        loop_problems(decls.loops(), &st.tools)
-    );
 }
 
-/// 机制册必须与流程段声明自洽：**适用的参与者**都在册；而且真实会话路径上每一席都拿得到机制说明——
+/// 机制册必须与会话类型声明自洽：**适用的类型**都在册；每种类型都拿得到机制说明——
 /// 对应关系是数据，这里只校验不写死。
 #[test]
-fn mechanism_book_covers_every_seat_in_play() {
+fn mechanism_book_covers_every_kind_in_play() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let decls = YamlDecls::new(assets_at(&root))
         .load()
@@ -59,30 +50,30 @@ fn mechanism_book_covers_every_seat_in_play() {
     let prompts = YamlPrompts::new(assets_at(&root))
         .load()
         .expect("读提示词册");
-    // 装载时已校验两张表；这里只锁机制册的适用参与者都在声明里。
-    let roles = &decls.loops().roles;
-    let role_ids: Vec<&str> = roles.iter().map(|r| r.as_str()).collect();
+    // 装载时已校验；这里只锁机制册的适用类型都在声明里。
+    let kinds: Vec<&str> = decls
+        .profiles()
+        .profiles
+        .iter()
+        .map(|p| p.id.as_str())
+        .collect();
     assert!(!prompts.core.mechanisms.is_empty(), "机制册不能为空");
     for m in &prompts.core.mechanisms {
-        assert!(!m.seats.is_empty(), "一条机制至少要有一个适用参与者");
-        for r in &m.seats {
-            assert!(
-                role_ids.contains(&r.as_str()),
-                "适用参与者没在机制声明里：{}",
-                r
-            );
+        assert!(!m.kinds.is_empty(), "一条机制至少要有一个适用会话类型");
+        for k in &m.kinds {
+            assert!(kinds.contains(&k.as_str()), "适用类型没在会话声明里：{}", k);
         }
     }
-    for role in ["solo", "proxy"] {
+    for kind in ["single", "proxy"] {
         assert!(
-            !prompts.core.mechanisms_for(role).trim().is_empty(),
+            !prompts.core.mechanisms_for(kind).trim().is_empty(),
             "{} 没有机制说明",
-            role
+            kind
         );
     }
     assert!(
         prompts.core.mechanisms_for("planner").trim().is_empty(),
-        "没配说明的参与者拿到空串"
+        "没配说明的会话类型拿到空串"
     );
 }
 
@@ -356,7 +347,7 @@ fn shared_segments_never_name_a_tool() {
         core.tool_calling_native.clone(),
     ));
     for m in &core.mechanisms {
-        blocks.push((format!("机制说明 {:?}", m.seats), m.text.clone()));
+        blocks.push((format!("机制说明 {:?}", m.kinds), m.text.clone()));
     }
     let mut leaks: Vec<String> = Vec::new();
     for (label, text) in &blocks {

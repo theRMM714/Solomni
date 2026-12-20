@@ -160,8 +160,8 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
         authorized,
         runtime_needed,
     );
-    // **会话形状的声明**（systools/loops.yaml + systools/profiles.yaml）：段与角色、会话类型各一张表，
-    // 两张表合起来是会话形状的唯一声明处（提示词册子与工具面都以它为口径）；装配期就校验。
+    // **会话类型声明**（systools/profiles.yaml）：会话类型的固定工具组与 auto / agent_visible 由它声明；
+    // 装配期校验并交给 runtime；机制册子的 kinds 也以它为口径。
     let assets: std::sync::Arc<dyn crate::units::resource::assets::api::Assets> =
         std::sync::Arc::new(crate::units::resource::assets::service::AssetsService::new(
             &root,
@@ -190,8 +190,8 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
             std::process::exit(1);
         }
     };
-    // 工具总表与机制参与者位必须自洽（悬空引用 / 缺能力都是装配错误）：装配期就挡下，不拖到运行期。
-    // 三张表归**工具单元**（加载器在它自己的 detail 里；装载后由它的 service 持有）。
+    // 工具总表自身要自洽（id 非空且无空白）；装配期就挡下，不拖到运行期。
+    // 名字表与工具总表归**工具单元**（加载器在它自己的 detail 里；装载后由它的 service 持有）。
     let systools_source = crate::units::business::tools::detail::yaml_systools::YamlSystools::new(
         std::sync::Arc::clone(&assets),
     );
@@ -252,20 +252,6 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
         tools_svc.clone();
     let systools: Arc<dyn crate::units::business::tools::api::Tools + Send + Sync> = tools_svc;
-
-    // 流程段、角色与工具总表必须自洽（参与者位里的机制动作都在总表）：
-    // 悬空引用是装配错误，与上面的工具总表自检同一条时机。
-    let loop_problems = crate::units::business::conversation::session::api::loop_problems(
-        decls.loops(),
-        &crate::units::business::tools::api::Tools::book(&*systools),
-    );
-    if !loop_problems.is_empty() {
-        eprintln!(
-            "[装配失败] 系统工具与流程段不自洽：{}",
-            loop_problems.join("；")
-        );
-        std::process::exit(1);
-    }
 
     // 保留名表（内置工具名）由**组合根**问一次工具单元后交进去：清单校验归 modules，名字空间归 tools，
     // 两边不互相依赖。模块 id 还与产品命令词互斥（它是动作 id 前缀），命令词在这里并进同一份保留名。

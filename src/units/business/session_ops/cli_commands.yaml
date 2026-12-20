@@ -362,9 +362,9 @@ commands:
     - session
     - guest-diagnose
   - name: explain_tools
-    brief: 只读诊断一条会话的工具面：按会话声明与当前开放配置重算这一刻的面，列出声明面、判定与理由及不一致情况。
+    brief: 只读诊断一条会话的工具面：按会话声明重算这一刻的面，列出声明面、判定与理由及不一致情况。
     desc: |
-      只读诊断一条会话的工具面：按会话声明与当前开放配置重算这一刻的声明面与放行面，列出每个 id 的授权判定与理由（放行 / 需确认 / 拒绝）、
+      只读诊断一条会话的工具面：按会话声明重算这一刻的声明面与放行面，列出每个 id 的授权判定与理由（放行 / 需确认 / 拒绝）、
       面里没有形状的孤儿 id，以及文本点名了面外工具的情况。**不改会话状态、不执行任何工具**。
     group: session
     phase: core
@@ -380,12 +380,6 @@ commands:
       agent:
         type: string
         desc: 看哪个 agent 的工具面；省略 = 会话里的第一个 agent
-      loop:
-        type: string
-        desc: 按哪个流程段看；省略 = 会话 meta 里记的段
-      role:
-        type: string
-        desc: 按哪个角色看；省略 = 会话 meta 里记的角色
     visibility: user
     cli:
     - session

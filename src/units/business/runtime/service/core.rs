@@ -41,7 +41,7 @@ pub struct Core {
     authority: Arc<crate::kernel::api::fence::FenceAuthority>,
     /// 目的：机器级预授的端口（组合根接 entry 的 SetupHost）；None = 测试装配，不预授。
     fence_ensure: Option<Arc<dyn Fn() -> Result<(), String> + Send + Sync>>,
-    /// 目的：工具总表与机制参与者位的入站面（授权两张表；名字表由组合根另取）——**表本体在 `tools` 单元里**，与册子互不依赖。
+    /// 目的：工具总表的入站面（名字表由组合根另取）——**表本体在 `tools` 单元里**，与册子互不依赖。
     pub(super) systools: Arc<dyn Tools>,
     /// 目的：回合状态本体（`turn_state`）——在世会话表、运行态与创建占位、裁决队、每会话的 shell 活进程槽。
     ///   一席的装配不在这里（在 `agentloop` 的 `domain/assembly.rs`）。
@@ -52,8 +52,6 @@ pub struct Core {
     /// 目的：会话历史生命周期（`usecase`）——历史列出 / 只读打开 / 删除收尾 / 回档三模式都经它。
     ///   回合状态本体按形参交过去（`&mut turn`），它不持第二份。
     pub(crate) lifecycle: crate::units::business::lifecycle::api::Lifecycle,
-    /// 目的：会话形状声明（类型表与段表）——解释工具面时按它重算，不另存一份。
-    pub(super) decls: Arc<crate::units::business::session_model::api::SessionDecls>,
     /// 目的：执行环境策略注册表——补编与呈现层要按声明解析出「在哪一侧、哪个客机」。
     pub(super) policies: crate::units::business::sandbox::api::SandboxPolicies,
     /// 目的：提示词册的入站面——解释工具面时要读这一席的静态文本（查"文本点了名、面里没有"）；
@@ -164,7 +162,6 @@ impl Core {
             turn,
             session_ops,
             lifecycle,
-            decls,
             policies,
         };
         c.sync_compact_choice();
@@ -449,15 +446,13 @@ impl Core {
         )
     }
 
-    /// 目的：按会话 meta 重算一席的工具面，并说清每个 id 的判定与这一段准不准（只读）。
-    /// 参数：`sid` = 会话 id；`agent` / `loop_id` / `role` 留空时用会话 meta 里的值。
+    /// 目的：按会话 meta 重算一席的工具面，并说清每个 id 在不在放行面（只读）。
+    /// 参数：`sid` = 会话 id；`agent` 留空时用会话里的第一个 agent。
     /// 返回：解释报告；会话或 agent 不存在、模块清单读不到时报错。
     pub(crate) fn explain_tools(
         &self,
         sid: &str,
         agent: &str,
-        loop_id: &str,
-        role: &str,
     ) -> Result<crate::units::business::agentloop::api::ExplainReport, String> {
         let meta = self.history.meta(sid)?;
         let name = if agent.trim().is_empty() {
@@ -495,19 +490,9 @@ impl Core {
             ))
             .map(|p| p.tools())
             .unwrap_or_default();
-        let loop_id = if loop_id.trim().is_empty() {
-            meta.spec.loop_id.as_str()
-        } else {
-            loop_id
-        };
-        let role = if role.trim().is_empty() {
-            meta.spec.role.as_str()
-        } else {
-            role
-        };
-        // 对账素材：这一席会收进提示词的静态段 + 它装的模块说明。
-        // 模块文本按模块进册子（每个模块各写各的 brief/system），所以按模块逐条给，段标签带上模块 id。
-        let mut texts = self.prompt.audit_texts(role);
+        // 对账素材：这一席会收进提示词的静态文本 + 它装的模块说明。
+        // 模块文本按模块进册子（每个模块各写各的 brief/system），所以按模块逐条给，标签带上模块 id。
+        let mut texts = self.prompt.audit_texts(&meta.spec.kind);
         for m in &modules {
             texts.push((
                 format!("模块 {} 的能力摘要", m.manifest.id),
@@ -521,8 +506,6 @@ impl Core {
         Ok(crate::units::business::agentloop::api::explain(
             crate::units::business::agentloop::api::ExplainInput {
                 kind: &meta.spec.kind,
-                loop_id,
-                role,
                 agent: &name,
                 mode_tools: &mode_tools,
                 policy_tools: &policy_tools,
@@ -530,7 +513,6 @@ impl Core {
                 workspace_name: Some(workspace.as_str()),
                 modules: &modules,
                 services: &services,
-                loops: self.decls.loops(),
                 book: &book,
                 commands: commands.as_ref(),
                 texts: &texts,

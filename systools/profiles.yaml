@@ -1,19 +1,17 @@
-# 会话类型表：一个会话类型坐一段静止段（systools/loops.yaml；跨表校验在 src/units/business/session_model/domain/decls.rs）。
+# 会话类型表：每种类型声明固定工具组、auto 与 agent_visible；校验在 src/units/business/session_model/domain/profile.rs。
 # id = 命令与落盘用（只写 ASCII，CLI 里好敲）；name = 界面渲染用（侧栏、向导直接显示它）。
-# 装配期会校验：id 唯一且无空白、loop 已注册。
+# 装配期会校验：id 唯一且无空白。
 # auto: true = 整块交给核心代理（没有名单、没有本次需求，核心在会话里自己决定做什么）。
 # agent_visible: true = agent 能经 create_session 建这个类型（默认 false：只有人经呈现层能建）。
 profiles:
   - id: single
     name: 单机
     hint: 一个 agent 直接干活：选 1 个模块 = 直连式，选多个 = 组合式。
-    loop: standard
     tools: [read, list, grep, write, edit, patch, delete, shell, multi_node]
     agent_visible: true
 
   - id: proxy
     name: 代理
     hint: 决定权整块交给核心：它自己挑人、建子工作并代你回答关卡。
-    loop: proxy
     auto: true
     tools: [read, list, grep, shell, catalog_agents, create_session, send_session_message, observe_session, read_session_messages, control_session, multi_node]

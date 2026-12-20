@@ -1,9 +1,9 @@
 //! 目的：会话的系统提示拼装：身份块、工具面、本回合提示、表态约定与回合号。
-//! 管：agent 身份与参与者位身份两条入口共用一份装配；模块提示与回合参数的类型也在这里。
+//! 管：agent 身份与代理身份两条入口共用一份装配；模块提示与回合参数的类型也在这里。
 //! 不管：会话状态与转录（`domain/session.rs`）、提示词模板与落盘（`prompt` 能力）。
 //! 联动：`domain/session.rs` 重导出，`api.rs` 对外给呈现层；模板在 `units/business/prompt`。
 
-/// 目的：**身份块的系统提示**：把 `{{env}}` / `{{tool_calling}}` 两件事按同一口径填进模板。 模块只是能力包（没有"发言"这回事）；发言席是 agent，所以这份 system 按 agent 成文。 `brief` 是能力摘要，`system` 是工具用法；两者都来自模块声明。 env 由 tools 的 systool 按该 agent 的沙箱渲染后传入。 **机制说明与工具清单都不在这里**（L0 只放整场会话不变的事实）：机制按参与者位随回合注入，能用哪些工具也随回合注入（见 `MemberTools::turn_block`）。
+/// 目的：**身份块的系统提示**：把 `{{env}}` / `{{tool_calling}}` 两件事按同一口径填进模板。 模块只是能力包（没有"发言"这回事）；发言席是 agent，所以这份 system 按 agent 成文。 `brief` 是能力摘要，`system` 是工具用法；两者都来自模块声明。 env 由 tools 的 systool 按该 agent 的沙箱渲染后传入。 **机制说明与工具清单都不在这里**（L0 只放整场会话不变的事实）：机制按会话类型随回合注入，能用哪些工具也随回合注入（见 `MemberTools::turn_block`）。
 #[allow(clippy::too_many_arguments)]
 pub fn agent_system(
     prompt: &dyn crate::units::business::prompt::api::Prompt,
@@ -24,7 +24,7 @@ pub fn agent_system(
     )
 }
 
-/// 目的：**参与者位身份块**（不是 agent 的核心身份）：渲染参与者提示词段 + 环境 + 调用约定。 代理会话（proxy）用它：它的身份是参与者提示词（`prompts/roles/proxy.yaml`）， 不是"某个 agent 的模块能力包"；环境 / 调用约定与 agent 身份同一份口径。
+/// 目的：**代理身份块**（不是 agent 的核心身份）：渲染代理身份提示词段 + 环境 + 调用约定。 代理会话（proxy）用它：它的身份是代理提示词（`prompts/roles/proxy.yaml`）， 不是"某个 agent 的模块能力包"；环境 / 调用约定与 agent 身份同一份口径。
 #[allow(clippy::too_many_arguments)]
 pub fn seat_system(
     prompt: &dyn crate::units::business::prompt::api::Prompt,
@@ -36,7 +36,7 @@ pub fn seat_system(
     render_system(prompt, segment, agent, "", &[], env, mode)
 }
 
-/// 两处身份（agent / 参与者位）**共用这一份装配**：模板不同，变量与取值口径完全相同——
+/// 两处身份（agent / 代理）**共用这一份装配**：模板不同，变量与取值口径完全相同——
 /// 各写一份必然漂移。
 #[allow(clippy::too_many_arguments)]
 fn render_system(
@@ -128,13 +128,8 @@ pub struct SessionParams {
     pub chara: String,
     /// 目的：模块能力包：id + 能力摘要 + 工具用法（顺序即装配顺序）。
     pub modules: Vec<ModulePrompt>,
-    /// 目的：**参与者提示词段**：`None` = 普通 agent（模块能力包 + `AgentSystem`）； `Some(seg)` = 不是 agent 的核心身份（代理这类），身份块渲染 `seg` 那一段参与者提示词。 存段名而不是渲染好的文本：身份块**每回合现渲染**（册子一改，下一次调用就生效）。
+    /// 目的：**代理身份提示词段**：`None` = 普通 agent（模块能力包 + `AgentSystem`）； `Some(seg)` = 不是 agent 的核心身份（代理这类），身份块渲染 `seg` 那一段代理提示词。 存段名而不是渲染好的文本：身份块**每回合现渲染**（册子一改，下一次调用就生效）。
     pub seat_system: Option<crate::units::business::prompt::api::Segment>,
-    /// 目的：这一回合的**角色**（solo / executor / discussant / proxy…）：身份块与机制说明按它取。
-    ///   约束：这是「当前的角色」——流程换段时驱动随回合换它、跑完还原（`TurnRun.role`）。
-    pub role: String,
-    /// 目的：这一回合坐在哪个**流程段**（standard / discuss / execute / proxy）：授权策略按它取 deny/ask。
-    pub loop_id: String,
     /// 目的：这场会话跑在哪种 guest 里（本机档 = None）——工作环境块按它选 guest 档，路径按 guest 拼法渲染。
     pub guest: Option<crate::units::business::sandbox::api::GuestOs>,
     /// 目的：共享区是不是当可写工作树（单树直写）——环境块据此说清共享区的用法，不写死"只读主副本"。
@@ -149,8 +144,6 @@ impl SessionParams {
         agent: &str,
         sb: &crate::units::business::workbench::api::Bench,
         modules: &[crate::units::business::catalog::modules::api::Module],
-        loop_id: &str,
-        role: &str,
     ) -> SessionParams {
         SessionParams {
             agent: agent.to_string(),
@@ -168,8 +161,6 @@ impl SessionParams {
                 })
                 .collect(),
             seat_system: None,
-            role: role.to_string(),
-            loop_id: loop_id.to_string(),
             guest: None,
             shared_writable: sb.shared_writable,
             tools_this_turn: Vec::new(),
@@ -228,7 +219,7 @@ impl SessionParams {
     ) -> String {
         let env = env_block(prompt, self, mode);
         match self.seat_system {
-            // 参与者位身份（代理这类不是 agent 的核心）：同一份机制 / 环境 / 调用约定口径。
+            // 代理身份（不是 agent 的核心）：同一份机制 / 环境 / 调用约定口径。
             Some(seg) => seat_system(prompt, seg, &self.agent, &env, mode),
             None => agent_system(prompt, &self.agent, &self.chara, &self.modules, &env, mode),
         }
@@ -316,11 +307,8 @@ pub fn env_block(
     )
 }
 
-/// 目的：跑**一个回合**要的那几样（单 agent / 节点共用同一条轮循环，差别只在这里）：身份块（谁）与参与者位（机制与授权）。
+/// 目的：跑**一个回合**要的那几样（单 agent / 节点共用同一条轮循环）：身份块（谁）。
 pub struct TurnRun<'a> {
     /// 目的：本回合的身份块（驱动按当前提示词册现渲染；不进对话）。
     pub identity: &'a str,
-    /// 目的：本回合坐的流程段与参与者 id（工具面按它们现拼）——**每回合必给**。
-    pub loop_id: &'a str,
-    pub role: &'a str,
 }

@@ -227,9 +227,8 @@ impl Turn {
         sb: &Bench,
         unavailable: BTreeMap<String, Vec<String>>,
         mode: ToolMode,
-        // 这一回合的段与角色：用户建的单 agent 会话 = standard/solo，协作子会话 = 流程的成员角色。
-        loop_id: &str,
-        role: &str,
+        // 会话类型 id（机制提示词的键）。
+        kind: &str,
         facts: &crate::units::business::sandbox::api::SandboxFacts,
         decl: &crate::units::business::sandbox::api::SandboxDecl,
         lease: &str,
@@ -243,8 +242,7 @@ impl Turn {
             bench: sb,
             unavailable,
             mode,
-            loop_id,
-            role,
+            kind,
             decl,
             lease,
             shell: self.shell_slot(&sb.session),
@@ -290,9 +288,7 @@ impl Turn {
                 bench: sb,
                 unavailable,
                 mode: registry.tool_mode(a.model.as_deref()),
-                // 单 agent 工作：用户自己开的那场对话（不是任务链的节点）——坐会话类型声明的那一席。
-                loop_id: &shape.loop_id,
-                role: &shape.role,
+                kind: &shape.kind,
                 decl,
                 lease,
                 shell: self.shell_slot(&sb.session),

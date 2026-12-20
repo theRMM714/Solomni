@@ -9,9 +9,8 @@
 
 ## 一、形态
 
-- 会话类型只有两种，声明在 `systools/profiles.yaml`，各自坐在 `systools/loops.yaml` 的一个静止段上。`single`（单机）是一个 agent 直接干活：静止段 `standard`、角色 `solo`、`agent_visible: true`；`proxy`（代理）把决定权整块交给核心代理：静止段 `proxy`、角色 `proxy`、`auto: true`、默认只有人经呈现层能建。
-- 创建时把类型解析成 `ServiceSpec` 落进 `meta.yaml` 的 `spec`：`kind` / `name` / `loop_id` / `role` / `auto` / `tools` / `injected_tools`。之后装配只看这份声明；类型表里没有的 id 建不出来（`src/units/business/session_ops/service/create.rs`）。`tools` 是 `Profile.tools` 的快照，`injected_tools` 是创建者在创建时注入的工具（multi_node 节点子会话得到 `submit_report`）。
-- 段与角色在创建时解析、整场不变：当前只有 `standard`（`solo`）与 `proxy`（`proxy`）。段可以声明抑制的能力组（`deny`）与要用户点头的工具 id（`ask`）；当前两条段都没有声明。
+- 会话类型只有两种，声明在 `systools/profiles.yaml`：`single`（单机）是一个 agent 直接干活，`agent_visible: true`；`proxy`（代理）把决定权整块交给核心代理，`auto: true`、默认只有人经呈现层能建。
+- 创建时把类型解析成 `ServiceSpec` 落进 `meta.yaml` 的 `spec`：`kind` / `name` / `auto` / `tools` / `injected_tools`。之后装配只看这份声明；类型表里没有的 id 建不出来（`src/units/business/session_ops/service/create.rs`）。`tools` 是 `Profile.tools` 的快照，`injected_tools` 是创建者在创建时注入的工具（multi_node 节点子会话得到 `submit_report`）。
 - **工具面在创建时确定、整场不变**：`Profile.tools` 的固定工具组 ∪ 工作台策略 `tools()`（独立工作树 `VersionedPolicy` 给 `work_clone` 与 work 全组；共享工作树 `SharedPolicy` 给空）∪ 该 agent 的模块工具与常驻服务的静态声明操作 ∪ `ServiceSpec.injected_tools`。工具面只回答“有没有这个工具”，不按就绪状态筛：未就绪服务的静态声明操作照样在面里。细则见 [tools-and-roles.md](../tools/tools-and-roles.md)。
 - 会话树：顶层会话由人建；代理用 `create_session` 建子会话（只收 `agent_visible` 的 `single` 类型），`multi_node` 为每个节点建一个单机子会话。子会话在 `data/session/<父会话>/children/<父名>--<名字>/`，可以任意深度嵌套；`meta.parent` 是归属判据。整棵树共用工作区的同一个共享区 `work/`（工作根 = 沿 `meta.parent` 走到顶）。
 - 在世会话只有 `Session::Single` 一种（`src/units/business/turn_state/domain/live.rs`）；单机、代理与节点子会话都是它，走同一套会话机制与同一条轮循环。
@@ -92,7 +91,6 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - **裁决通道**：任何需要用户裁决的 yes/no 走同一条 `kernel::Ask` 通道与同一份队列（`src/units/business/turn_state/domain/decisions.rs`）：形状是卡（id + 信封 + 消息 + 选项集）；同一会话一次只问一条；回答只有一条命令（动作 `answer_card`，按选项 id 校验）；卡片、回答与整队作废都落盘，重启按转录重建。
 - 关卡只认卡与选项 id，不解释业务含义；发起方自己收场。没有默认项（`AskOutcome` 只有 `Chosen` / `NoAnswer` / `Stopped` / `NoOptions`）；没人答就是没放行。
 - 工具层的提问（如围栏装不上）走 `kernel::ports::AskUser` 的 `wait` 时序（阻塞等一个选项）；会话停止时整队作废、等待方按「停止 = 拒绝」解开。
-- **策略提出的那一问**：静止段的 `ask` 列出要点头的工具 id，引擎把它翻成 `kind = policy` 的卡（`src/units/business/agentloop/domain/policy.rs` 的 `ask_card`，选项 `allow` / `deny`）；只有答了 `allow` 才执行，其余一律当没放行（回执写明没有执行）。
 - **落盘的运行态**（`meta.yaml` 的 `run` 段）：`active` / `stopped` / `archived`。`stopped` 拒绝派发与唤醒，启用是显式的恢复动作（不产生模型调用）；`archived` 从列表收起、拒绝派发与唤醒，恢复归档翻回 `active`，不唤醒。判据只有一处：`SessionMeta::dispatch_refusal`（`src/units/business/session_model/domain/history.rs`）。
 - 中断 ≠ 停止：中断只取消在跑的生成、作废等裁决的队，运行态保持 `active`；停止先把整棵子树落成 `stopped`，再中断正在跑的生成。
 - **停止要取消在途请求**：LLM 出站适配器等待响应 / 下一个数据块时轮询取消位；生成循环在解析载荷、执行任何工具之前再检查一次取消。
@@ -121,7 +119,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - 同一个会话的工具面由会话事实在创建时定下，整场不变：`Profile.tools` ∪ 工作台策略 `tools()` ∪ 该 agent 的模块工具与常驻服务的静态声明操作 ∪ `ServiceSpec.injected_tools`（`src/units/business/agentloop/domain/assemble.rs`）。它只回答“有没有这个工具”，不按就绪状态筛：`ServiceView.operations` 来自 `ServiceDecl.operations` 静态声明，服务未就绪也在面里；调用失败由回执说明。
 - **面分两份，各有各的读者**：**声明面**（`SeatFace.declared`）是进请求体的工具声明槽与恒定工具块读的那份；**放行面**（`SeatFace.allowed`）是执行校验与拒绝回执的唯一判据。这份投影下两者同源同值；分开保留是为了让「声明恒定、放行可单独收窄」这个前缀缓存约束可测（`src/tests/tools/face.rs` 的 `the_declaration_face_survives_a_narrower_seat`）。
 - 每回合的注入是三块：**L0 身份块**（会话级）、**L1 恒定工具块**（按声明面渲）、以及排在**历史之后**的**回合事实块**（这一席怎么运转 + 这一刻能看的工具）。**整本工具总表不进提示词**；声明的是这一会话装配得到的那一份（细则见 [tools-and-roles.md](../tools/tools-and-roles.md) 与 [prompts.md](../prompt/prompts.md) 的「三块注入」）。
-- **工具面只有一个投影入口**：`src/units/business/agentloop/domain/assemble.rs` 的 `face_ids` 从命令目录、已装模块与静态服务操作里选出 id；`assemble` 把它包成 `SeatFace`。`model` / `loop_id` / `role` 只决定身份块与授权判定，不决定工具面；段与角色整场不变。
+- **工具面只有一个投影入口**：`src/units/business/agentloop/domain/assemble.rs` 的 `face_ids` 从命令目录、已装模块与静态服务操作里选出 id；`assemble` 把它包成 `SeatFace`。会话类型 `kind` 只决定机制提示词（`mechanisms.kinds`）与代理身份，不决定工具面；整场不变。
 - **派发三类工具同一条路径**：这一回合的工具面里，系统工具走 `ToolExec::run_builtin`，模块工具走 `dispatch_external`，核心自有工具（代理工具等）问注入的 `ToolHandler` 谁认领它——三类同一条路径（`crates/kernel/src/kernel/ports.rs` 的 `ToolHandler`，见 [architecture/README.md](../architecture/README.md)）。
 - **多节点节点子会话的 `submit_report` 不是会话类型的固定工具**：它只在 `multi_node` 建节点子会话时经 `ServiceSpec.injected_tools` 注入（见六）。
 
@@ -237,7 +235,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 
 ## 十一、联动
 
-- 系统工具、静止段与角色、工具面与节点子会话：见 [tools-and-roles.md](../tools/tools-and-roles.md)
+- 系统工具、会话类型与工具面、节点子会话：见 [tools-and-roles.md](../tools/tools-and-roles.md)
 - 产品视角：见 [PRODUCT.md](../../PRODUCT.md)
 - 持久化、工作区与版本：[workspace/README.md](../workspace/README.md)
 
@@ -248,7 +246,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - 工具面与节点子会话 → `src/tests/tools/face.rs`、`src/tests/tools/multi_node.rs`。
 
 ## 路由
-- 工具、静止段与角色：[../tools/tools-and-roles.md](../tools/tools-and-roles.md)
+- 工具、会话类型与工具面：[../tools/tools-and-roles.md](../tools/tools-and-roles.md)
 - 呈现层契约：[../presentation/contracts.md](../presentation/contracts.md)
 - 权限语义：[../permission/README.md](../permission/README.md)
 - 架构约束：[../architecture/README.md](../architecture/README.md)

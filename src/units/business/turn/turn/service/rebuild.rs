@@ -105,11 +105,7 @@ impl Turn {
                 let mode = registry.tool_mode(a.model.as_deref());
                 // **会话参数**：与建立时同一个口径（身份块每回合现渲染，不进消息列表）。
                 let params = crate::units::business::agentloop::api::SessionParams::from_workspace(
-                    &a.name,
-                    &sb,
-                    &modules,
-                    &meta.spec.loop_id,
-                    &meta.spec.role,
+                    &a.name, &sb, &modules,
                 )
                 .with_chara(a.chara.clone())
                 .with_guest(crate::units::business::sandbox::api::guest_os_of(
@@ -128,8 +124,6 @@ impl Turn {
                         &meta.target(),
                         &modules,
                     );
-                // 段与角色取落盘声明里的那一份（成员 / 节点会话是流程的成员角色）——与实时同一个口径。
-                let (loop_id, role) = (meta.spec.loop_id.clone(), meta.spec.role.clone());
                 let host_plan =
                     if meta.facts.side == crate::units::pure::exec_model::api::Side::Host {
                         crate::units::business::catalog::packages::api::host_plan_for(
@@ -151,9 +145,7 @@ impl Turn {
                     bench: &sb,
                     unavailable,
                     mode,
-                    // 身份与段/角色**同一把尺子**（重建与实时不能各写一份）。
-                    loop_id: &loop_id,
-                    role: &role,
+                    kind: &meta.spec.kind,
                     decl: &meta.sandbox,
                     lease: &lease,
                     shell: self.shell_slot(&sb.session),
@@ -594,15 +586,11 @@ impl Turn {
             .pop()
             .ok_or_else(|| "代理会话没有私有沙箱路径".to_string())?;
         let tool_mode = registry.tool_mode(None);
-        // 身份是**参与者提示词**（proxy），不是某个 agent 的模块能力包：
+        // 身份是**代理身份提示词**（proxy），不是某个 agent 的模块能力包：
         // 流程 / 环境 / 调用约定仍与 agent 身份同一份口径（见 workspace 的 render_system）。
-        let mut params =
-            SessionParams::from_workspace(SPEAKER, &sb, &[], &meta.spec.loop_id, &meta.spec.role)
-                .with_guest(crate::units::business::sandbox::api::guest_os_of(
-                    &self.root,
-                    probe,
-                    &meta.target(),
-                ));
+        let mut params = SessionParams::from_workspace(SPEAKER, &sb, &[]).with_guest(
+            crate::units::business::sandbox::api::guest_os_of(&self.root, probe, &meta.target()),
+        );
         params.seat_system = Some(crate::units::business::prompt::api::Segment::ProxySystem);
         // 执行租约在装配之前算好：虚拟机档代理与子工作共用顶层那台 guest（本机档为空）。
         let lease = guest_lease_for(self.history.as_ref(), meta)?;
@@ -611,8 +599,7 @@ impl Turn {
             bench: &sb,
             unavailable: BTreeMap::new(),
             mode: tool_mode,
-            loop_id: &meta.spec.loop_id,
-            role: &meta.spec.role,
+            kind: &meta.spec.kind,
             decl: &meta.sandbox,
             lease: &lease,
             shell: self.shell_slot(&sb.session),

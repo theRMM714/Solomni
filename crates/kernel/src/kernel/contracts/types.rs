@@ -57,7 +57,7 @@ impl From<crate::kernel::contracts::run::RunOutcome> for ToolOutcome {
 }
 
 /// 目的：一条**请用户裁决**的问题：谁在问（信封）+ 消息三段 + 选项集——通道只管送，不解释内容。
-/// 约束：请求方（工具执行层、流程段、围栏这类机制）与通道（会话的裁决队）共用这一个形状，所以它属于 kernel（R6）；
+/// 约束：请求方（工具执行层、围栏这类机制）与通道（会话的裁决队）共用这一个形状，所以它属于 kernel（R6）；
 ///   问什么、有几个选项、每个选项做什么都由请求方实现，通道只把选项 **id** 原样还给请求方。
 ///   `kind / payload` 是请求方自己的机制载荷：通道不解释，只随卡一起存，重建时原样还回去。
 ///   端口见 `crate::kernel::ports::AskUser` 与会话侧的 `AskDesk`；选项 id 与卡片的派生见 docs/session/session-model.md 的「请用户裁决」。
