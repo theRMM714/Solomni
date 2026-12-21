@@ -4,6 +4,7 @@
 //! 联动：被测入口是产品二进制的 `--setup`；口径见 `docs/testing/execution-ci.md` 与 `docs/testing/levels.md`。
 
 use crate::probe::{bin, scratch};
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
