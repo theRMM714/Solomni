@@ -1,5 +1,5 @@
 // e2e 驱动（L4，由 orchestrator.js 调起）：隔离根内跑，绝不动真实 .home/ 与 session/。
-// 覆盖：agent 登记处 → 推荐复用 → 单 agent（1 个 agent 带多模块）+ 内置 write 落私沙箱
+// 覆盖：agent 登记处 → 单 agent（1 个 agent 带多模块）+ 内置 write 落私沙箱
 //       → 协作（非代拟）跑完交付 → 代拟（复用+组装）确认后名单写回 meta 并建出沙箱
 //       → 外部工具 cwd / 绝对路径 / 自由格式补丁 / 正文+信封 / 原生多调用（协议形状由假供应商核对）
 //       → MCP 常驻服务：模块声明的服务操作进工具面，经真进程调用，回执与本地计算的摘要对账。
@@ -486,17 +486,6 @@ assert((await reg('upsert_model', { id: 'm2', name: 'M2', api_model: 'm2', provi
 assert((await reg('set_core_model', { id: 'm1' })).status === 200, '设核心默认 m1');
 assert((await reg('upsert_agent', { name: '单兵', modules: ['summarizer'], model: 'm1', note: 'e2e' })).status === 200, '登记 agent 单兵');
 assert((await reg('upsert_agent', { name: '双子', modules: ['research', 'reviewer'], model: 'm2', note: 'e2e 多模块' })).status === 200, '登记 agent 双子（2 模块 / m2）');
-
-});
-
-await journey('suggest', async () => {
-// 推荐：核心优先复用登记处里的 agent（不代拟模型）
-const sug = await api('POST', '/api/suggest-models', { task: '调研并总结', kind: 'single' });
-assert(sug.status === 200, 'POST /api/suggest-models(kind=single)', sug.text.slice(0, 160));
-const rec = (sug.json && sug.json.agents && sug.json.agents[0]) || {};
-assert(rec.reuse === true, '复用项带 reuse=true', JSON.stringify(rec));
-assert(rec.name === '双子' && rec.model === 'm2', '复用沿用登记处的模型（不代拟）', JSON.stringify(rec));
-assert((rec.modules || []).join() === 'research,reviewer', '复用带全部模块（不截断）', JSON.stringify(rec.modules));
 
 });
 

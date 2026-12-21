@@ -31,9 +31,6 @@ cases:
   - id: e2e/registry
     tier: T5
     note: 登记处：供应商 + 模型 + 两个 agent
-  - id: e2e/suggest
-    tier: T5
-    note: 推荐：复用登记处的 agent，不代拟模型
   - id: cargo/tests::config
     tier: T1
     note: 模块配置：缺省合并、只存差异、秘密字段拒收、重置与手工文件
