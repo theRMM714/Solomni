@@ -4,7 +4,6 @@
 //! 联动：被测入口是产品二进制的 `--setup`；口径见 `docs/testing/execution-ci.md` 与 `docs/testing/levels.md`。
 
 use crate::probe::{bin, scratch};
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
@@ -187,8 +186,8 @@ fn posix_shim_refuses_to_point_at_itself() {
     let stage = Stage::new("portable-self-ref");
     let shim = stage.root.join("bin").join("solomni");
     std::fs::create_dir_all(shim.parent().expect("bin 目录")).expect("建 bin");
-    std::fs::copy(bin(), &shim).expect("把真身摆到 shim 位");
-    std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755)).expect("给执行位");
+    // 硬链接不写可执行文件，避免与其它并行测试线程 fork 时继承写 fd 而在 Linux 上 ETXTBSY。
+    std::fs::hard_link(bin(), &shim).expect("把真身链到 shim 位");
 
     let out = Command::new(&shim)
         .arg("--root")
