@@ -1,0 +1,80 @@
+{
+  "scope": "weekly",
+  "unit": null,
+  "shard": null,
+  "shards": 5,
+  "shardsExpected": 5,
+  "shardReports": [
+    {
+      "shard": "0/5",
+      "status": "all-caught",
+      "summary": "solomni：100 mutants tested in 2h: 81 caught, 19 unviable；solomni-kernel：29 mutants tested in 8m: 29 caught",
+      "ms": 6874998
+    },
+    {
+      "shard": "1/5",
+      "status": "all-caught",
+      "summary": "solomni：100 mutants tested in 2h: 72 caught, 28 unviable；solomni-kernel：29 mutants tested in 8m: 28 caught, 1 unviable",
+      "ms": 6274017
+    },
+    {
+      "shard": "2/5",
+      "status": "all-caught",
+      "summary": "solomni：100 mutants tested in 2h: 93 caught, 7 unviable；solomni-kernel：29 mutants tested in 8m: 28 caught, 1 unviable",
+      "ms": 7600494
+    },
+    {
+      "shard": "3/5",
+      "status": "all-caught",
+      "summary": "solomni：100 mutants tested in 2h: 91 caught, 9 unviable；solomni-kernel：29 mutants tested in 9m: 29 caught",
+      "ms": 7766671
+    },
+    {
+      "shard": "4/5",
+      "status": "all-caught",
+      "summary": "solomni：96 mutants tested in 80m: 90 caught, 6 unviable；solomni-kernel：29 mutants tested in 8m: 28 caught, 1 unviable",
+      "ms": 5252637
+    }
+  ],
+  "files": [
+    "src/units/business/catalog/registry/detail/yaml_settings.rs",
+    "src/units/business/context/domain/freshness.rs",
+    "src/units/business/context/service.rs",
+    "src/units/business/conversation/slate/service.rs",
+    "crates/kernel/src/kernel/detail/launch.rs",
+    "crates/kernel/src/kernel/detail/ledger.rs",
+    "crates/kernel/src/kernel/detail/reveal.rs",
+    "crates/kernel/src/kernel/detail/unpack.rs",
+    "crates/kernel/src/kernel/domain/path.rs",
+    "src/units/business/llm/detail/repair.rs",
+    "src/units/pure/permission/domain/permission/base.rs",
+    "src/units/pure/permission/domain/permission/profile.rs",
+    "src/units/pure/permission/domain/shared_scope.rs",
+    "src/units/business/versions/service.rs",
+    "src/units/business/versions/domain/types.rs",
+    "src/units/business/vm/domain/guest.rs",
+    "src/units/business/vm/domain/exec.rs",
+    "src/units/business/vm/service.rs",
+    "src/units/business/workspace/domain/scope.rs",
+    "src/units/business/workspace/domain/seats.rs",
+    "src/units/business/workspace/service/roots.rs"
+  ],
+  "timeoutSecs": 180,
+  "exitCode": 0,
+  "status": "all-caught",
+  "summary": "0/5 solomni：100 mutants tested in 2h: 81 caught, 19 unviable；solomni-kernel：29 mutants tested in 8m: 29 caught；1/5 solomni：100 mutants tested in 2h: 72 caught, 28 unviable；solomni-kernel：29 mutants tested in 8m: 28 caught, 1 unviable；2/5 solomni：100 mutants tested in 2h: 93 caught, 7 unviable；solomni-kernel：29 mutants tested in 8m: 28 caught, 1 unviable；3/5 solomni：100 mutants tested in 2h: 91 caught, 9 unviable；solomni-kernel：29 mutants tested in 9m: 29 caught；4/5 solomni：96 mutants tested in 80m: 90 caught, 6 unviable；solomni-kernel：29 mutants tested in 8m: 28 caught, 1 unviable",
+  "ms": 7766671,
+  "log": [
+    "target/logs/mutation-weekly-shard-0-of-5-solomni.log",
+    "target/logs/mutation-weekly-shard-0-of-5-solomni-kernel.log",
+    "target/logs/mutation-weekly-shard-1-of-5-solomni.log",
+    "target/logs/mutation-weekly-shard-1-of-5-solomni-kernel.log",
+    "target/logs/mutation-weekly-shard-2-of-5-solomni.log",
+    "target/logs/mutation-weekly-shard-2-of-5-solomni-kernel.log",
+    "target/logs/mutation-weekly-shard-3-of-5-solomni.log",
+    "target/logs/mutation-weekly-shard-3-of-5-solomni-kernel.log",
+    "target/logs/mutation-weekly-shard-4-of-5-solomni.log",
+    "target/logs/mutation-weekly-shard-4-of-5-solomni-kernel.log"
+  ],
+  "mergedAt": "2026-12-21T13:42:46.764Z"
+}
