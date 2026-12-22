@@ -1115,8 +1115,8 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
       'workspace 的 symlink 可读、native 二进制可执行（x 位不是 0666）',
       posixOut.slice(0, 500),
     );
-    assert(posixOut.includes('SCRIPT-OK'), 'chmod +x 后的脚本可执行', posixOut.slice(0, 500));
-    assert(posixOut.includes('SHEBANG-OK'), '相对脚本的 shebang 解释器（env node）被围栏放行', posixOut.slice(0, 500));
+    assert(/^SCRIPT-OK$/m.test(posixOut), 'chmod +x 后的脚本可执行', posixOut.slice(0, 500));
+    assert(/^SHEBANG-OK$/m.test(posixOut), '相对脚本的 shebang 解释器（env node）被围栏放行', posixOut.slice(0, 500));
     assert(
       /^HOME=\/var\/lib\/solomni\/work\/agents\//m.test(posixOut),
       'HOME 落在 guest 本地执行卷',

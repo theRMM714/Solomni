@@ -83,7 +83,7 @@
 - 同时台上限是设置项 `max_guests`（默认 2，0 = 不限制），按主会话树计数，到上限如实拒绝；同一租约重启不占新名额（见 `REGISTRY_SPEC.md` 与 `src/units/business/vm/domain/exec.rs` 的 `admit_guest`）。
 - 会话启动时用 qemu-img 在基础镜像上建一份每租约可写层（`data/.vm/overlays/<租约>.qcow2`），删会话即丢——多台并发不同写一份基础镜像。
 - 启用 = 按基础镜像重建 guest：guest 内未落到宿主挂载点（共享区 / 外部工作区 / 沙箱 / 模块目录）的改动不保留。
-- 每租约还有一块 guest 本地执行卷（`data/.vm/overlays/<租约>.exec.qcow2`，8 GiB 稀疏、第二块 virtio-blk `/dev/vdb`，每次起 guest 重建并挂在 `/var/lib/solomni/work`）：**只有 shell 调用**用它上面的家目录作 `HOME`（`/var/lib/solomni/work/agents/<私沙目录名>`），`TMPDIR` / `TMP` / `TEMP` 指其 `tmp`，`PATH` 前置其 `.local/bin` 与 `bin`；模块工具的 `HOME` 仍是模块 userdata，不受影响。helper 在 Landlock restrict 前建好这棵家目录并纳入该次允许集（rw）。它只补 guest 本地的可写可执行的 POSIX 面，不是宿主共享工作树的替代——工作树仍以宿主挂载为准。
+- 每租约还有一块 guest 本地执行卷（`data/.vm/overlays/<租约>.exec.qcow2`，8 GiB 稀疏、第二块 virtio-blk `/dev/vdb`，每次起 guest 重建并挂在 `/var/lib/solomni/work`）：**只有 shell 调用**用它上面的家目录作 `HOME`（`/var/lib/solomni/work/agents/<私沙目录名>`），`TMPDIR` / `TMP` / `TEMP` 指其 `tmp`，`PATH` 前置其 `.local/bin` 与 `bin`；模块工具的 `HOME` 仍是模块 userdata，不受影响（`$HOME/.work` 软链回沙箱自己的 `.work`，`solomni work` 的受控端点配置仍按 `$HOME/.work/endpoint.json` 找得到）。helper 在 Landlock restrict 前建好这棵家目录并纳入该次允许集（rw）。它只补 guest 本地的可写可执行的 POSIX 面，不是宿主共享工作树的替代——工作树仍以宿主挂载为准。
 - root 只有磁盘镜像一种（qcow2 / raw ext4；`sandbox::api::classify_base` 只认这个）：会话每次叠一份每租约可写层，谁也不写基础镜像；有内核就直启（`root=/dev/vda`），没有就靠镜像自带引导。
 - 还原到初始状态：设置 → 存储空间 / `solomni --provision --reset=<虚拟根> --yes` 会删掉 `data/.vm/guest/<名>` 再按清单重装（不备份、不可撤销）；成功后同时清该虚拟根的构建缓存；它不是删除虚拟根：基础镜像仍会重建出来；有活跃 guest 或构建锁时拒绝。
 - guest 内 per-agent 围栏：宿主把该 agent 的围栏翻成 guest 路径与允许集，经 guest 内 Linux helper（Landlock + no_new_privs）执行；helper 缺失或装不上时 fail-closed，不回退到无围栏执行。
