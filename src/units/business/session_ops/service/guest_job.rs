@@ -9,10 +9,11 @@ use crate::kernel::ports::{HostProbe, Log};
 use crate::units::business::catalog::packages::api::ExecPlan;
 use crate::units::business::sandbox::api::classify_base;
 use crate::units::business::vm::api::{
-    GuestDiagnosis, GuestRun, GuestSpec, Vm, admit_guest, mounts_from, package_setup_scripts,
+    GuestDiagnosis, GuestRun, GuestSpec, Vm, admit_guest, exec_volume_mount_script, mounts_from,
+    package_setup_scripts,
 };
 use crate::units::business::workbench::api::Benches;
-use crate::units::resource::vmstore::api::resolve_guest;
+use crate::units::resource::vmstore::api::{paths, resolve_guest};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -92,6 +93,8 @@ impl GuestBoot {
             .ok_or_else(|| "这条虚拟机档会话没有选定虚拟根".to_string())?;
         let dir = resolve_guest(&root, name)?;
         let image = classify_base(&dir, probe.as_ref())?;
+        // 每租约一块 guest 本地执行卷：HOME/TMPDIR/PATH 落在它上面，符号链接与执行位都是 guest 的 ext4 语义。
+        let exec_disk = paths(&root).exec_volume(&lease);
         // 共享 guest 只挂**稳定根**：工作树与模块根各一处，新子会话/新模块按状态出现；
         // 具体某个 agent 能看什么由 guest 内 helper 按当次围栏限制，不靠宿主挂载点枚举。
         let (mut rw, ro_tree) = stable_roots(&sandboxes);
@@ -128,8 +131,28 @@ impl GuestBoot {
             // 会话要每租约可写层：多台并发不能同写一份基础镜像。
             isolated: true,
             cache_disk: None,
+            exec_disk: Some(exec_disk),
         };
         vm.guest_start(&spec)?;
+        // 本地执行卷要在跑任何带围栏的调用前挂好；挂不上就停掉 guest，不带着半配置继续。
+        let mounted = vm.guest_run(
+            &lease,
+            &GuestRun {
+                command: exec_volume_mount_script(),
+                args_json: "{}".to_string(),
+                env: Vec::new(),
+                cwd: String::new(),
+                timeout_secs: 60,
+                output_limit: crate::units::business::vm::api::OutputLimit::Head,
+            },
+        );
+        if !mounted.ok {
+            vm.guest_stop(&lease);
+            return Err(format!(
+                "准备 guest 本地执行卷失败：{}",
+                mounted.output.trim()
+            ));
+        }
         vm.guest_set_packages(
             &lease,
             plan.packages

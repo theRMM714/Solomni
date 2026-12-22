@@ -14,7 +14,7 @@ pub use crate::units::business::vm::domain::exec::{
     copy_share_enabled, share_chain, tier_readiness, tier_refusal, vm_requirements,
 };
 pub use crate::units::business::vm::domain::guest::{
-    GuestRun, GuestSpec, OutputLimit, mounts_from, package_setup_scripts,
+    GuestRun, GuestSpec, OutputLimit, exec_volume_mount_script, mounts_from, package_setup_scripts,
 };
 pub use crate::units::business::vm::domain::tool::{ToolPath, ToolReport, VmTools};
 pub use crate::units::business::vm::service::job::GuestStop;

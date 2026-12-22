@@ -8,7 +8,7 @@ use crate::kernel::api::net;
 use crate::kernel::api::process::{Spawn, Stream, spawn};
 use crate::kernel::detail::procs::ProcessBook;
 use crate::units::business::sandbox::api::{GuestArch, GuestImage, GuestOs};
-use crate::units::business::vm::domain::guest::{GuestRun, GuestSpec};
+use crate::units::business::vm::domain::guest::{EXEC_VOLUME_MIB, GuestRun, GuestSpec};
 use crate::units::business::vm::ports::{GuestChannel, GuestVm, SharePlan, VmEngine};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
@@ -174,6 +174,14 @@ pub fn engine_args(
             cache.display()
         ));
     }
+    // 会话本地执行卷：会话 guest 的第二块 virtio-blk（vdb；构建 guest 不设这一块）。
+    if let Some(exec) = &spec.exec_disk {
+        a.push("-drive".to_string());
+        a.push(format!(
+            "file={},if=virtio,format=qcow2,discard=unmap,detect-zeroes=unmap",
+            exec.display()
+        ));
+    }
     // 有内核就直启、由命令行给根设备；没有内核靠镜像自带引导（固件）。
     if spec.image.kernel.is_some() {
         a.push("-append".to_string());
@@ -255,6 +263,15 @@ impl VmEngine for QemuEngine {
                 Some(path)
             }
             _ => None,
+        };
+        // 本地执行卷：每次启动重建一块空盘（与根可写层同生命周期），guest 侧由调用方 mkfs + 挂载。
+        let exec_disk = match &spec.exec_disk {
+            Some(path) => {
+                let _ = fs::remove_tree(path);
+                create_disk(&exe, path, EXEC_VOLUME_MIB)?;
+                Some(path.clone())
+            }
+            None => None,
         };
         // 有效启动规格：有可写层就用它当根，基础镜像退成只读后备（内核 / initrd 仍取自基础根）。
         let mut effective = spec.clone();
@@ -338,6 +355,7 @@ impl VmEngine for QemuEngine {
             port,
             seed,
             overlay,
+            exec_disk,
         };
         // agent 要等内核起来才通；投种子时（首启装 agent）不等，交给编排轮询，其余情况先等到就绪再挂载/回命令。
         if spec.seed.is_none() {
@@ -558,6 +576,7 @@ mod tests {
             port,
             seed: None,
             overlay: None,
+            exec_disk: None,
         };
         assert!(handle.ping(), "被 RST 的那条连接要能靠重连救回来");
         server.join().expect("服务器线程");
@@ -633,6 +652,7 @@ mod tests {
             seed: None,
             isolated: false,
             cache_disk: None,
+            exec_disk: None,
         };
         let with = engine_args(&spec, "opts", false, false, Some("http://10.0.2.2:9/"), &[]);
         assert!(
@@ -660,6 +680,7 @@ mod tests {
             seed: None,
             isolated: false,
             cache_disk: None,
+            exec_disk: None,
         };
         let without = engine_args(&spec, "opts", false, false, None, &[]);
         assert!(
@@ -680,6 +701,40 @@ mod tests {
         );
     }
 
+    /// 目的：会话本地执行卷同样是一块 virtio-blk（qcow2 + discard），与构建缓存卷是两块盘。
+    #[test]
+    fn exec_disk_becomes_a_virtio_drive() {
+        let image = GuestImage::linux("t", std::path::PathBuf::from("/img/root.qcow2"), None, None);
+        let mut spec = GuestSpec {
+            lease: "w".to_string(),
+            image,
+            mounts: Vec::new(),
+            net: false,
+            engine_path: None,
+            share_path: None,
+            shares: Vec::new(),
+            seed: None,
+            isolated: false,
+            cache_disk: None,
+            exec_disk: None,
+        };
+        let without = engine_args(&spec, "opts", false, false, None, &[]);
+        assert!(
+            !without.iter().any(|a| a.contains("exec.qcow2")),
+            "没有本地执行卷就不该多一块盘：{:?}",
+            without
+        );
+        spec.exec_disk = Some(std::path::PathBuf::from("/exec/e.qcow2"));
+        let args = engine_args(&spec, "opts", false, false, None, &[]);
+        assert!(
+            args.windows(2).any(|w| w[0] == "-drive"
+                && w[1].contains("file=/exec/e.qcow2")
+                && w[1].contains("format=qcow2")
+                && w[1].contains("discard=unmap")),
+            "本地执行卷要作为 virtio 盘挂上：{:?}",
+            args
+        );
+    }
     /// 目的：有可写层就把镜像的根换成它（内核仍取自基础根）；没有就原样。
     #[test]
     fn overlay_replaces_the_disk_root() {

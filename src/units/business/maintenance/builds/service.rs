@@ -412,6 +412,7 @@ impl BuildsService {
             seed: None,
             isolated: true,
             cache_disk: Some(volume),
+            exec_disk: None,
         };
         self.log.info(
             "builds::guest",
