@@ -632,37 +632,95 @@ setTimeout(async () => {
       if (!loopFoldDom) loadErrors.push('回合折叠检查：' + JSON.stringify(r));
     } catch (e) { loadErrors.push('回合折叠检查失败：' + e.message); }
   }
-  // **转录只有一条滚动**：全局唯一浮标挂在 #stream 末尾；回合体不再各自挂 scroll（旧版每回合内滚，
-  // 折叠回合末条很长时展开回合会被压成 0 高——这是真机复现过的 bug）。
-  let singleScroll = false;
+  // **双滚动**：全局唯一浮标仍在 #stream 末尾；展开回合的 .loop-body 是内层滚动区。
+  // 滚动监听用 #stream 的 capture 委托（scroll 不冒泡；回合体不挂 scroll handler）。
+  // 跟随 = 外层在底 && 最新回合内层在底；内层滚离底后新内容不把用户拉回；浮标同时滚外层与最新内层。
+  let nestedScroll = false;
   if (!loadErrors.length) {
     try {
       const r = vm.runInNewContext(
         "(function () {" +
-          " const s = { sid: 'sc', lines: [], live: [], fold: {}, scroll: {} };" +
-          " state.sessions.set('sc', s); state.activeSid = 'sc';" +
+          " const s = { sid: 'ns', lines: [], live: [], fold: {}, scroll: {} };" +
+          " state.sessions.set('ns', s); state.activeSid = 'ns';" +
           " const box = document.querySelector('#stream'); box.children.length = 0;" +
           " absorb(s, { type: 'transcript', lines: [" +
-          "   { id: 1, kind: 'user', speaker: '用户', line: '开始' }," +
-          "   { id: 2, reply: 2, kind: 'msg', speaker: '甲', verb: 'say', line: '回答' }" +
+          "   { id: 1, reply: 1, kind: 'user', speaker: '用户', line: '开始' }," +
+          "   { id: 2, reply: 2, kind: 'msg', speaker: '甲', verb: 'say', line: '第一回合回答' }," +
+          "   { id: 3, reply: 3, kind: 'user', speaker: '用户', line: '再来' }," +
+          "   { id: 4, reply: 4, kind: 'msg', speaker: '甲', verb: 'say', line: '第二回合回答' }" +
           " ]});" +
           " renderStream(true);" +
           " const cls = (n) => String(n.className || '').split(' ');" +
           " const all = []; (function walk(n) { for (const c of (n.children || [])) { all.push(c); walk(c); } })(box);" +
           " const jumps = all.filter((n) => cls(n).indexOf('jump-bottom') >= 0);" +
           " const bodies = all.filter((n) => cls(n).indexOf('loop-body') >= 0);" +
-          " return {" +
-          "   jumps: jumps.length," +
-          "   lastIsJump: box.children[box.children.length - 1] === jumps[0]," +
-          "   loopScrollHandlers: bodies.filter((b) => b._h && b._h.scroll).length," +
-          " };" +
+          " const jump = jumps[0];" +
+          " const newest = bodies[bodies.length - 1];" +
+          " box.scrollHeight = 1000; box.clientHeight = 400; box.scrollTop = 600;" +
+          " newest.scrollHeight = 1000; newest.clientHeight = 300; newest.scrollTop = 700;" +
+          " const onScroll = (box._h.scroll || [])[0];" +
+          " if (onScroll) onScroll({ target: box });" +
+          " const hiddenAtBottom = cls(jump).indexOf('hidden') >= 0 && cls(jump).indexOf('fresh') < 0;" +
+          " newest.scrollTop = 100;" +
+          " if (onScroll) onScroll({ target: newest });" +
+          " const shownAway = cls(jump).indexOf('hidden') < 0 && cls(jump).indexOf('fresh') < 0;" +
+          " const outerBefore = box.scrollTop, innerBefore = newest.scrollTop;" +
+          " absorb(s, { type: 'transcript', lines: [{ id: 5, reply: 5, kind: 'msg', speaker: '甲', verb: 'say', line: '新消息' }] });" +
+          " renderStream();" +
+          " const keptAway = box.scrollTop === outerBefore && newest.scrollTop === innerBefore;" +
+          " const fresh = cls(jump).indexOf('fresh') >= 0;" +
+          " const click = (jump._h.click || [])[0];" +
+          " if (click) click();" +
+          " const jumped = box.scrollTop === box.scrollHeight && newest.scrollTop === newest.scrollHeight && cls(jump).indexOf('hidden') >= 0 && cls(jump).indexOf('fresh') < 0;" +
+          " return { jumps: jumps.length, lastIsJump: box.children[box.children.length - 1] === jump," +
+          "   loopBodyHandlers: bodies.filter((b) => b._h && b._h.scroll).length," +
+          "   streamHandlers: (box._h.scroll || []).length, hiddenAtBottom: hiddenAtBottom," +
+          "   shownAway: shownAway, keptAway: keptAway, fresh: fresh, jumped: jumped };" +
           "})()",
         sandbox
       );
-      singleScroll = r.jumps === 1 && r.lastIsJump && r.loopScrollHandlers === 0;
-      if (!singleScroll) loadErrors.push('单一滚动检查：' + JSON.stringify(r));
-    } catch (e) { loadErrors.push('单一滚动检查失败：' + e.message); }
+      nestedScroll = r.jumps === 1 && r.lastIsJump && r.loopBodyHandlers === 0 && r.streamHandlers === 1
+        && r.hiddenAtBottom && r.shownAway && r.keptAway && r.fresh && r.jumped;
+      if (!nestedScroll) loadErrors.push('双滚动检查：' + JSON.stringify(r));
+    } catch (e) { loadErrors.push('双滚动检查失败：' + e.message); }
   }
+  // **双滚动重建恢复**：同会话整帧重建按回合 key 保存/恢复各 .loop-body.scrollTop，外层 scrollTop 同时恢复；
+  // 跟随态的整帧重建则外层与最新回合内层一起贴底（实现见 stream.js 的 scrollToBottom）。
+  let nestedRestore = false;
+  if (!loadErrors.length) {
+    try {
+      const r = vm.runInNewContext(
+        "(function () {" +
+          " const s = { sid: 'rs', lines: [], live: [], fold: {}, scroll: {} };" +
+          " state.sessions.set('rs', s); state.activeSid = 'rs';" +
+          " const box = document.querySelector('#stream'); box.children.length = 0;" +
+          " absorb(s, { type: 'transcript', lines: [" +
+          "   { id: 1, reply: 1, kind: 'user', speaker: '用户', line: '开始' }," +
+          "   { id: 2, reply: 2, kind: 'msg', speaker: '甲', verb: 'say', line: '第一回合回答' }," +
+          "   { id: 3, reply: 3, kind: 'user', speaker: '用户', line: '再来' }," +
+          "   { id: 4, reply: 4, kind: 'msg', speaker: '甲', verb: 'say', line: '第二回合回答' }" +
+          " ]});" +
+          " renderStream(true);" +
+          " const cls = (n) => String(n.className || '').split(' ');" +
+          " const bodiesOf = function () { const out = []; (function walk(n) { for (const c of (n.children || [])) { if (cls(c).indexOf('loop-body') >= 0) out.push(c); walk(c); } })(box); return out; };" +
+          " const before = bodiesOf();" +
+          " box.scrollHeight = 2000; box.clientHeight = 400; box.scrollTop = 100;" +
+          " before[0].scrollHeight = 1000; before[0].clientHeight = 300; before[0].scrollTop = 120;" +
+          " before[1].scrollHeight = 1000; before[1].clientHeight = 300; before[1].scrollTop = 40;" +
+          " const onScroll = (box._h.scroll || [])[0]; if (onScroll) onScroll({ target: box });" +
+          " renderStream(true);" +
+          " const after = bodiesOf();" +
+          " const outerRestored = box.scrollTop === 100;" +
+          " const innerRestored = after.length === 2 && after[0] !== before[0] && after[0].scrollTop === 120 && after[1].scrollTop === 40;" +
+          " return { outerRestored: outerRestored, innerRestored: innerRestored, stop: after[0] && after[0].scrollTop, stop2: after[1] && after[1].scrollTop };" +
+          "})()",
+        sandbox
+      );
+      nestedRestore = r.outerRestored && r.innerRestored;
+      if (!nestedRestore) loadErrors.push('双滚动重建恢复检查：' + JSON.stringify(r));
+    } catch (e) { loadErrors.push('双滚动重建恢复检查失败：' + e.message); }
+  }
+
   // **乐观回显被权威行替换**：待定行没有 id，替换时必须整帧重建，不能留下旧节点。
   let pendingReplaced = false;
   if (!loadErrors.length) {
@@ -1423,14 +1481,14 @@ setTimeout(async () => {
   const ok = alerts.length === 0 && loadErrors.length === 0 && rendered && tierWarned && identityKept
     && pollConn === "已连接" && pollApplied && hydratedHistory && liveReplaced && liveClearedOnIdle && toolReasoningRendered
     && snapshotApplies && readonlyRule && continueBarRules
-    && taskButtonRule && decisionCardRule && onlyLastStreams && liveMarkdown && lineRule && toolOnlyReasoning && incrementalAppend && loopFoldDom && pendingReplaced && noticeRow && modalDismiss && runningRules && atMenuRefetches && slashMenu
+    && taskButtonRule && decisionCardRule && onlyLastStreams && liveMarkdown && lineRule && toolOnlyReasoning && incrementalAppend && loopFoldDom && nestedScroll && nestedRestore && pendingReplaced && noticeRow && modalDismiss && runningRules && atMenuRefetches && slashMenu
     && wizardProxy && wizardBlocked && sessionNoteRule && historyRunTag && fenceBanner && flowView && flowSwitch && tabLadder
     && statusBarRules && thinkingMenuRules && shellCardRules && consoleErrors.length === 0;
   if (!ok) {
     console.log("alerts（原生弹窗被调用的次数，应为 0）:", JSON.stringify(alerts));
     console.log("notice 渲染:", rendered, "| 虚拟机档不可用提示:", tierWarned, "| 身份标题保留:", identityKept);
     console.log("轮询状态点:", JSON.stringify(pollConn), "| 事件已应用:", pollApplied, "| 盘上转录已补:", hydratedHistory, "| 流式被替换:", liveReplaced, "| 空闲清理:", liveClearedOnIdle, "| 思维链:", toolReasoningRendered);
-    console.log("重置快照重置:", snapshotApplies, "| 只读会话:", readonlyRule, "| 只读条恢复入口:", continueBarRules, "| notice 行:", noticeRow, "| 弹层判据:", modalDismiss, "| tool-only 思维链:", toolOnlyReasoning, "| 增量追加:", incrementalAppend, "| 回合折叠:", loopFoldDom, "| 乐观替换:", pendingReplaced);
+    console.log("重置快照重置:", snapshotApplies, "| 只读会话:", readonlyRule, "| 只读条恢复入口:", continueBarRules, "| notice 行:", noticeRow, "| 弹层判据:", modalDismiss, "| tool-only 思维链:", toolOnlyReasoning, "| 增量追加:", incrementalAppend, "| 回合折叠:", loopFoldDom, "| 双滚动:", nestedScroll, "| 双滚动重建恢复:", nestedRestore, "| 乐观替换:", pendingReplaced);
     console.log("流式 Markdown:", liveMarkdown, "| 运行态归一（事件为准 / 快照只对账）:", runningRules, "| @ 菜单每次重拉:", atMenuRefetches, "| / 命令菜单:", slashMenu);
     console.log("向导代理形态:", wizardProxy, "| 会话级说明:", sessionNoteRule, "| 侧栏运行态:", historyRunTag, "| 围栏横幅:", fenceBanner, "| 流程视图:", flowView, "| 流程随会话切换:", flowSwitch, "| 标签梯级:", tabLadder, "| 状态栏:", statusBarRules);
     console.log("应用侧 console.error:", JSON.stringify(consoleErrors.slice(0, 3)));

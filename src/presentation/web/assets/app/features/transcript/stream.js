@@ -1,16 +1,18 @@
-/* 目的：流式区（打字指示、实时块、增量重画）、整帧重建入口 renderStream，以及转录唯一的滚动跟随锁存与浮标。
+/* 目的：流式区（打字指示、实时块、增量重画）、整帧重建入口 renderStream，以及双滚动的跟随锁存与浮标。
  * 管：buildStreamBoxes / updateLiveGroup / renderLive / renderStream / 合并渲染节拍（scheduleLiveTick）/
- *   #stream 的跟随锁存（boxes.follow）与全局唯一的「回到底部」浮标（boxes.jump）。
+ *   双滚动跟随锁存（boxes.follow = 外层 #stream 在底 && 最新回合 .loop-body 在底）与全局唯一的「回到底部」浮标（boxes.jump）。
  * 不管：不定义行的长相（./parts.js）、不定义气泡与回合（./turn.js）、不决定整帧时机（./page.js）、
  *   跟随判定的边界（./scroll.js 的纯函数）。
  * 联动：裁决门要整帧重画时经 app.renderGate 晚绑定，避免与本模块互相 import；
- *   滚动条只有 #stream 一条，浮标挂在容器末尾，整帧重建时随容器一起重建。 */
+ *   外层 #stream 滚回合；展开回合的 .loop-body 限高内滚（到顶/底后由原生链式滚动交给 #stream）。
+ *   滚动监听挂在 #stream 上，以 capture 委托接收外层与子滚动盒的 scroll（scroll 不冒泡），只挂一次；
+ *   浮标挂容器末尾，整帧重建时随容器一起重建。 */
 
 import { mdNode, toolCard, reasoningBlock, shortPath, flushScroll } from './parts.js';
 import { renderDone, syncLoops } from './turn.js';
 import { boxes } from './dom.js';
 import { transcriptCopy } from './copy.js';
-import { followAfterScroll } from './scroll.js';
+import { followAfterScroll, contentHeight, scrollTopFrom } from './scroll.js';
 
 let g, doc, state, ui, app;
 
@@ -27,23 +29,30 @@ function syncTyping(s) {
   boxes.typing.className = busy && !hasLive ? 'typing' : 'typing hidden';
 }
 
-/* 跟随锁存只有一把：#stream 是转录唯一的滚动容器（回合不再各自内滚）。
- * 锁存只由 #stream 的 scroll 事件与「回到底部」动作推进；渲染路径只认锁存，不能每帧再按"距底多近"重判——
+/* 双滚动跟随锁存：外层 #stream 在底 && 最新回合 .loop-body 在底才算跟随。
+ * 锁存只由 #stream 的 scroll capture 事件与「回到底部」动作推进；渲染路径只认锁存，不能每帧再按"距底多近"重判——
  * 容差以内的轻微上滚会被下一帧立刻吃掉，用户就永远逃不出底部（边界算法见 ./scroll.js）。 */
 function isFollow() { return boxes.follow !== false; }
 function setFollow(v) { boxes.follow = !!v; }
 
-/// #stream 的内容高度；桩 DOM 没有布局时按 0 算——只用来判断"这一帧有没有新内容"。
+/// 最新回合（当前回合）的句柄；空会话 / 还没有回合时为 null。
+function newestLoop() { return boxes.loops.length ? boxes.loops[boxes.loops.length - 1] : null; }
+/// 最新回合的内层滚动盒；空会话 / 还没有回合时为 null。
+function newestBody() { const lp = newestLoop(); return lp && lp.body ? lp.body : null; }
+
+/// 内容高度：外层 + 最新回合内层（内层限高后，增长只反映在内层 scrollHeight 上）。
+/// 桩 DOM 没有布局时按 0 算——只用来判断"这一帧有没有新内容"。
 function streamHeight() {
-  const box = $('#stream');
-  return box && typeof box.scrollHeight === 'number' ? box.scrollHeight : 0;
+  return contentHeight($('#stream'), newestBody());
 }
 
-/// 贴底：跟随态下的增量与整帧重建都只经这里写滚动位置。
+/// 贴底：跟随态下的增量与整帧重建都只经这里写滚动位置——外层与最新回合内层一起到底。
 function scrollToBottom() {
   const box = $('#stream');
   if (!box) return;
-  box.scrollTop = typeof box.scrollHeight === 'number' ? box.scrollHeight : 0;
+  if (typeof box.scrollHeight === 'number') box.scrollTop = box.scrollHeight;
+  const inner = newestBody();
+  if (inner && typeof inner.scrollHeight === 'number') inner.scrollTop = inner.scrollHeight;
 }
 
 /// 浮标显隐：不跟随才出现；只有不跟随期间真来了新内容才点亮「新消息」，回到底部即清。
@@ -62,12 +71,16 @@ function jumpToBottom() {
   syncJump(false);
 }
 
-/// #stream 的滚动事件是锁存的唯一来源；程序写入 scrollTop 也会触发，回到底部时自然恢复跟随。
-function onStreamScroll() {
+/// #stream 的 scroll capture 事件是锁存的唯一来源：外层与最新回合内层都经这里；其它后代（旧回合内层、<pre>）不参与。
+/// 程序写入 scrollTop 也会触发，回到底部时自然恢复跟随。
+function onStreamScroll(event) {
   const box = $('#stream');
   if (!box) return;
+  const inner = newestBody();
+  const target = event && event.target;
+  if (target && target !== box && target !== inner) return;
   const was = isFollow();
-  setFollow(followAfterScroll(box));
+  setFollow(followAfterScroll(box, inner));
   if (was !== isFollow()) syncJump(false);
 }
 
@@ -96,9 +109,9 @@ function buildStreamBoxes(sid) {
   boxes.typing = doc.createElement('div'); boxes.typing.className = 'typing hidden'; boxes.typing.textContent = 'agent 工作中';
   boxes.jump = makeJump();
   box.appendChild(boxes.done); box.appendChild(boxes.live); box.appendChild(boxes.typing); box.appendChild(boxes.jump);
-  // 滚动容器本身不随整帧重建，scroll 监听只挂一次；锁存只由它推进。
+  // 滚动容器本身不随整帧重建，scroll 监听只挂一次；capture 委托收外层与子滚动盒（scroll 不冒泡）。
   if (!boxes.scrollBound && box.addEventListener) {
-    box.addEventListener('scroll', onStreamScroll, { passive: true });
+    box.addEventListener('scroll', onStreamScroll, { passive: true, capture: true });
     boxes.scrollBound = true;
   }
   boxes.owner = sid;
@@ -231,8 +244,26 @@ function restoreTop(top) {
   void box.scrollHeight;
   box.scrollTop = top;
 }
+/// 整帧重建前记下各回合内层的滚动位置（按回合 key）：同会话重画时外层与内层都要回到原处。
+function scanLoopTops() {
+  const tops = new Map();
+  for (const lp of boxes.loops) {
+    if (lp.body && typeof lp.body.scrollTop === 'number') tops.set(lp.key, lp.body.scrollTop);
+  }
+  return tops;
+}
+function restoreLoopTops(tops) {
+  if (!tops) return;
+  for (const lp of boxes.loops) {
+    const top = scrollTopFrom(tops, lp.key);
+    if (top === null || !lp.body) continue;
+    // 同 restoreTop：先逼出刚重建的布局，再写 scrollTop。
+    void lp.body.scrollHeight;
+    lp.body.scrollTop = top;
+  }
+}
 
-/// 收尾：跟随就贴底，不跟随就保持视口、有新内容才点亮浮标。
+/// 收尾：跟随即外层与最新回合内层一起贴底，不跟随就保持视口、有新内容才点亮浮标。
 function settleScroll(fresh) {
   if (isFollow()) { scrollToBottom(); syncJump(false); }
   else syncJump(fresh);
@@ -262,6 +293,7 @@ function renderStream(force) {
   const switching = boxes.owner !== s.sid;
   const full = force === true || switching || !boxes.done || !boxes.live;
   const prevTop = scanTop();
+  const prevLoopTops = switching ? null : scanLoopTops();
   const prevCount = boxes.doneState.count;
   const prevH = streamHeight();
   let rebuilt = false;
@@ -288,10 +320,10 @@ function renderStream(force) {
   syncTyping(s);
   syncLoops(s);
   const frame = full || rebuilt;
-  // 重建把容器清空了，滚动位置回到 0：等折叠状态与打字指示都落定后，跟随就贴底，否则写回重建前的位置。
+  // 重建把容器清空了，滚动位置回到 0：等折叠状态与打字指示都落定后，跟随就贴底，否则写回重建前的外层与各内层位置。
   if (frame) {
     if (isFollow()) scrollToBottom();
-    else restoreTop(prevTop);
+    else { restoreTop(prevTop); restoreLoopTops(prevLoopTops); }
   }
   // 整帧重建本身不算「新消息」；只有增量追加出了真内容才点亮浮标。
   settleScroll(!frame && (boxes.doneState.count !== prevCount || streamHeight() > prevH));
