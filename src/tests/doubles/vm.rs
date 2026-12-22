@@ -299,13 +299,14 @@ impl crate::units::business::vm::ports::GuestChannel for FakeChannel {
         // 记录形状沿用既有前缀（既有用例按 `fenced:<租约>:<agent>:<cwd>:<rw>` 断言），
         // 后面再追加只读根与诊断标记——诊断用例据此断言「走的是只读系统允许集」。
         self.calls.lock().expect("锁").push(format!(
-            "fenced:{}:{}:{}:{}:{}:{}",
+            "fenced:{}:{}:{}:{}:{}:{}:{}",
             self.lease,
             access.agent,
             access.cwd,
             access.rw.join(","),
             access.ro_tree.join(","),
-            access.diagnose
+            access.diagnose,
+            access.exec_home
         ));
         if let Some(result) = &self.fenced_result {
             return result.clone();

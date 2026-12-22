@@ -1098,6 +1098,38 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
       vmShellFile
     );
 
+    // POSIX 语义（真机）：Windows 宿主的 cifs 共享盘要能建 symlink、执行 native 二进制；HOME/TMPDIR 在 guest 本地执行卷上；
+    // 解释器白名单要沿 shebang / env 的下一跳走到 node。固定 marker 由 mock 的「虚拟机档 POSIX」分支发。
+    const saidVmPosix = await act(nameVm, 'send_message', { text: '虚拟机档 POSIX 语义' });
+    assert(saidVmPosix.status === 200, '虚拟机档 POSIX 发言', saidVmPosix.text.slice(0, 200));
+    const lvp = await lines(nameVm);
+    const posixVm = (lvp.filter((x) => x.tool).pop() || {}).tool || {};
+    const posixOut = String(posixVm.output || '');
+    assert(
+      posixVm.name === 'shell' && posixVm.ok === true && posixOut.includes('POSIX-ALL-OK'),
+      'VM 本地执行卷上 symlink / native 二进制 / chmod +x / shebang 解释器 / npm 全走通',
+      JSON.stringify(posixVm).slice(0, 700),
+    );
+    assert(
+      posixOut.includes('VM-POSIX-OK') && posixOut.includes('TRUE-RC=0'),
+      'workspace 的 symlink 可读、native 二进制可执行（x 位不是 0666）',
+      posixOut.slice(0, 500),
+    );
+    assert(posixOut.includes('SCRIPT-OK'), 'chmod +x 后的脚本可执行', posixOut.slice(0, 500));
+    assert(posixOut.includes('SHEBANG-OK'), '相对脚本的 shebang 解释器（env node）被围栏放行', posixOut.slice(0, 500));
+    assert(
+      /^HOME=\/var\/lib\/solomni\/work\/agents\//m.test(posixOut),
+      'HOME 落在 guest 本地执行卷',
+      posixOut.slice(0, 600),
+    );
+    assert(
+      /^TMPDIR=\/var\/lib\/solomni\/work\/agents\/.+\/tmp$/m.test(posixOut),
+      'TMPDIR 指本地执行卷的 tmp',
+      posixOut.slice(0, 600),
+    );
+    assert(/^FS=ext4$/m.test(posixOut), 'HOME 在 guest 本地 ext4 卷上（不是 cifs）', posixOut.slice(0, 600));
+    assert(posixOut.includes('LOCAL-OK'), '本地执行卷的 HOME 可写', posixOut.slice(0, 600));
+
     const saidVmEp = await act(nameVm, 'send_message', { text: '虚拟机档端点' });
     assert(saidVmEp.status === 200, '虚拟机档端点发言', saidVmEp.text.slice(0, 200));
     const lve = await lines(nameVm);

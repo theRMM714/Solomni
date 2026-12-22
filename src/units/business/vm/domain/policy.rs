@@ -237,6 +237,7 @@ impl Sandbox for VmSandbox {
                     cwd: req.cwd.display().to_string(),
                     timeout_secs: req.timeout.as_secs(),
                     output_limit: OutputLimit::Shell,
+                    local_home: true,
                 };
                 ExecOutcome::plain(self.vm.guest_run_fenced_cancellable(
                     &self.lease,
@@ -280,6 +281,7 @@ impl Sandbox for VmSandbox {
                     cwd: req.cwd.display().to_string(),
                     timeout_secs: 30,
                     output_limit: OutputLimit::Head,
+                    local_home: false,
                 };
                 ExecOutcome::plain(self.vm.guest_run_fenced(&self.lease, &run, &req.fence))
             }

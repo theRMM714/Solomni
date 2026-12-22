@@ -380,6 +380,7 @@ impl VmEngine for QemuEngine {
                 cwd: String::new(),
                 timeout_secs: 30,
                 output_limit: crate::units::business::vm::domain::guest::OutputLimit::Head,
+                local_home: false,
             });
             if !out.ok {
                 handle.stop();
@@ -818,6 +819,7 @@ mod tests {
             cwd: "/w".to_string(),
             timeout_secs: 3,
             output_limit: OutputLimit::Shell,
+            local_home: false,
         };
         let host = shell_receipt("hello\n", "", ShellEnd::Exit(Some(0)));
         let guest = shell_outcome(&run, "hello\n", "", 0, false);

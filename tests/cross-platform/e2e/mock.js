@@ -400,6 +400,43 @@ http.createServer((req, res) => {
       } else {
         content = JSON.stringify({ type: 'say', text: 'guest shell 跑完了' });
       }
+    } else if (user.includes('虚拟机档 POSIX')) {
+      // VM 档 POSIX 语义：workspace 内 symlink、native 二进制执行、chmod +x 脚本、相对脚本 shebang 与 npm 的 env node。
+      let boundary = -1;
+      for (let i = 0; i < msgs.length; i++) if (msgs[i].role === 'user') boundary = i;
+      const ran = msgs.slice(boundary + 1).filter((m) => m.role === 'tool').length;
+      if (ran === 0) {
+        const posix = [
+          'set -e',
+          "printf 'VM-POSIX-OK\\n' > posix.txt",
+          'ln -s posix.txt link.txt',
+          'readlink link.txt',
+          'cat link.txt',
+          'cp /bin/true ./true-bin',
+          './true-bin',
+          'echo TRUE-RC=$?',
+          "printf '#!/bin/sh\\necho SCRIPT-OK\\n' > run.sh",
+          'chmod +x run.sh',
+          './run.sh',
+          "printf '#!/usr/bin/env node\\nconsole.log(\\\"SHEBANG-OK\\\")\\n' > shebang.js",
+          'chmod +x shebang.js',
+          './shebang.js',
+          'npm --version',
+          'echo HOME=$HOME',
+          'echo TMPDIR=$TMPDIR',
+          'df -T "$HOME" | tail -n 1 | awk \'{print "FS=" $2}\'',
+          "printf 'LOCAL-OK\\n' > \"$HOME/home-probe.txt\"",
+          'cat "$HOME/home-probe.txt"',
+          'echo POSIX-ALL-OK',
+        ].join('\n');
+        calls = [{
+          id: 'call_vm_posix',
+          type: 'function',
+          function: { name: 'shell', arguments: JSON.stringify({ command: posix, timeout_secs: 300 }) },
+        }];
+      } else {
+        content = JSON.stringify({ type: 'say', text: 'POSIX 语义验完了' });
+      }
     } else if (user.includes('虚拟机档端点')) {
       // VM 档第三次发言：在 guest 里跑独立 solomni work（经宿主受控端点）。
       let boundary = -1;
