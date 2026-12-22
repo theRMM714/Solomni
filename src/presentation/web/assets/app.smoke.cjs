@@ -1399,6 +1399,47 @@ setTimeout(async () => {
       if (!statusBarRules) loadErrors.push("状态栏检查：" + JSON.stringify(r));
     } catch (e) { loadErrors.push("状态栏检查失败：" + e.message); }
   }
+  // **状态栏原地更新 / 切会话**：同 sid 刷新复用节点、保留 scrollLeft、不整栏重建；A→B→A 必须重建并显示当前会话。
+  let statusBarLive = false;
+  if (!loadErrors.length) {
+    try {
+      const lr = vm.runInNewContext(
+        "(function () {" +
+          " const box = document.querySelector('#session-status');" +
+          " function txt(n) { let t = String(n.textContent || ''); for (const c of (n.children || [])) t += ' ' + txt(c); return t; }" +
+          " const chip = function (n, sub) { return String(n.className).indexOf('status-chip') === 0 && txt(n).indexOf(sub) >= 0; };" +
+          " state.sessions.clear();" +
+          " const now = Math.floor(Date.now() / 1000);" +
+          " const mk = function (sid, total, head) { return { sid: sid, kind: 'single', flows: false, auto: false, readonly: false, running: false, sending: false," +
+          "   permission_label: '联网', permission_profile: 'online', permission_narrowed: false, permission_parent: null," +
+          "   thinking: { level: null, default_level: 'high', label: 'high', options: [{ id: 'high', label: 'high' }], note: '' }," +
+          "   shell: null, context: { prompt_tokens: total, completion_tokens: 0, total_tokens: total, window: 128000, exact: true }," +
+          "   usage_totals: { calls: 1, prompt: total, completion: 0, cache_read: 0, cache_creation: 0 }," +
+          "   context_freshness: false, context_docs: [], work: { head: { id: head, author: 'a', time: now, message: 'm' }, commits: [], total: 1 }, workAt: 1, workError: '', workDirty: false, workLoading: false }; };" +
+          " const sa = mk('sa', 1000, 1); state.sessions.set(sa.sid, sa); state.activeSid = sa.sid; syncStatusbar(sa);" +
+          " const bar1 = box.children[0]; const inner1 = bar1.children[1]; const chips1 = inner1.children.slice(); inner1.scrollLeft = 55;" +
+          " const ctx1 = chips1.filter(function (c) { return chip(c, 'tok'); })[0];" +
+          " sa.context = { prompt_tokens: 2048, completion_tokens: 0, total_tokens: 2048, window: 128000, exact: true }; sa.usage_totals = { calls: 2, prompt: 2048, completion: 0, cache_read: 0, cache_creation: 0 };" +
+          " syncStatusbar(sa);" +
+          " const bar2 = box.children[0]; const inner2 = bar2.children[1];" +
+          " const sameNodes = bar2 === bar1 && inner2 === inner1 && inner2.children.length === chips1.length && chips1.every(function (c, i) { return inner2.children[i] === c; });" +
+          " const ctx2 = inner2.children.filter(function (c) { return chip(c, 'tok'); })[0];" +
+          " const liveOk = sameNodes && inner2.scrollLeft === 55 && ctx2 === ctx1 && txt(ctx2).indexOf('2K tok') >= 0;" +
+          " const sb = mk('sb', 4000, 2); state.sessions.set(sb.sid, sb); state.activeSid = sb.sid; syncStatusbar(sb);" +
+          " const inner3 = box.children[0].children[1];" +
+          " const switchedDetail = inner3 !== inner1 && txt(inner3).indexOf('4K tok') >= 0 && txt(inner3).indexOf('#2 work') >= 0;" +
+          " state.activeSid = sa.sid; syncStatusbar(sa);" +
+          " const inner4 = box.children[0].children[1];" +
+          " const backOk = txt(inner4).indexOf('2K tok') >= 0 && txt(inner4).indexOf('#1 work') >= 0 && txt(inner4).indexOf('4K tok') < 0;" +
+          " return { liveOk: liveOk, switchedDetail: switchedDetail, backOk: backOk, scroll: inner2.scrollLeft, ctx: ctx2 ? txt(ctx2) : '', back: txt(inner4) };" +
+          "})()",
+        sandbox
+      );
+      statusBarLive = lr.liveOk && lr.switchedDetail && lr.backOk;
+      statusBarRules = statusBarRules && statusBarLive;
+      if (!statusBarLive) loadErrors.push("状态栏原地更新检查：" + JSON.stringify(lr));
+    } catch (e) { loadErrors.push("状态栏原地更新检查失败：" + e.message); }
+  }
   // **思考菜单**：有共同默认档时直接勾默认档、不出现「随模型默认」；没有统一默认时才出现「跟随默认」。
   let thinkingMenuRules = false;
   if (!loadErrors.length) {

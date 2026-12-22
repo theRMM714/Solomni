@@ -14,6 +14,7 @@ const shellRunning = (...a) => app.shellRunning(...a);
 const shellSecs = (...a) => app.shellSecs(...a);
 const shellStatusLabel = (...a) => app.shellStatusLabel(...a);
 const openWorkHistory = (...a) => app.openWorkHistory(...a);
+const currentStatusChip = (...a) => app.currentStatusChip(...a);
 
 async function loadWork(sid, force) {
   const s = state.sessions.get(sid);
@@ -154,15 +155,37 @@ function freshnessNote(stats) {
   return '本次替换 ' + stats.replaced + ' 处 · 省 ≈' + app.fmtTokens(stats.saved_tokens) + ' tokens。';
 }
 
-function openContextCard(s, anchor) {
-  const box = popoverBox('上下文用量');
+/* 最近一次上下文卡片：打开期间随 context / usage_totals 刷新重绘（syncStatusbar 调 paintContextCard）。 */
+let contextCardOpen = null; // { sid, s, box, body, sig, place }
+
+/// 上下文卡的绘制签名：卡片正文读到的全部事实（变了才重画，避免每帧重置滚动位置）。
+function contextCardSig(s) {
+  const c = s.context || null;
+  const u = s.usage_totals || null;
+  const st = s.freshness_stats || null;
+  const set = state.settings || {};
+  return JSON.stringify([
+    c && [c.total_tokens, c.window, c.exact],
+    u && [u.calls, u.prompt, u.completion, u.cache_read, u.cache_creation],
+    !!s.context_freshness,
+    Number(s.freshness_keep_percent == null ? 80 : s.freshness_keep_percent),
+    st && [st.judged, st.replaced, st.saved_tokens, st.skipped ? 1 : 0],
+    Array.isArray(s.context_docs) ? s.context_docs : [],
+    Number(set.compact_at_percent || 0),
+    Number(set.compact_keep_percent || 0),
+    set.compact_model || '',
+  ]);
+}
+
+/// 把上下文卡正文画进 body（刷新时整块重画；外层 popover 节点与锚点不动）。
+function fillContextCard(body, s) {
+  body.innerHTML = '';
   const c = s.context;
   const u = s.usage_totals;
   const on = !!s.context_freshness;
   const keepPct = Number(s.freshness_keep_percent == null ? 80 : s.freshness_keep_percent);
   if (!c && !(u && u.calls)) {
-    box.appendChild(popoverNote(workCopy.noContext));
-    ui.popover(anchor, box, { label: '上下文用量' });
+    body.appendChild(popoverNote(workCopy.noContext));
     return;
   }
   const at = Number((state.settings && state.settings.compact_at_percent) || 0);
@@ -184,32 +207,32 @@ function openContextCard(s, anchor) {
       mark.dataset.tip = '自动压缩阈值 ' + at + '%';
       bar.appendChild(mark);
     }
-    box.appendChild(bar);
+    body.appendChild(bar);
   }
-  box.appendChild(popoverRow('已用', c ? app.fmtTokens(used) + ' tokens' : '—'));
-  box.appendChild(popoverRow(
+  body.appendChild(popoverRow('已用', c ? app.fmtTokens(used) + ' tokens' : '—'));
+  body.appendChild(popoverRow(
     '窗口',
     c && c.window ? app.fmtTokens(c.window) + ' tokens' : app.fmtTokens(win) + ' tokens（兜底）',
   ));
-  box.appendChild(popoverRow('占用', pct == null ? '—' : pct.toFixed(1) + '%'));
+  body.appendChild(popoverRow('占用', pct == null ? '—' : pct.toFixed(1) + '%'));
   if (u && u.calls) {
-    box.appendChild(popoverRow('累计输入 / 输出', app.fmtTokens(u.prompt) + ' / ' + app.fmtTokens(u.completion)));
+    body.appendChild(popoverRow('累计输入 / 输出', app.fmtTokens(u.prompt) + ' / ' + app.fmtTokens(u.completion)));
     // 缓存是**累计花费**的一部分：读/写都进 meta，命中率按累计读 / 累计输入算。
     const hit = app.cacheHitPercent(u.cache_read, u.prompt);
     const cache = ['读 ' + app.fmtTokens(u.cache_read)];
     if (hit != null) cache.push('命中 ' + Math.round(hit) + '%');
     if (Number(u.cache_creation) > 0) cache.push('写 ' + app.fmtTokens(u.cache_creation));
-    box.appendChild(popoverRow('缓存（累计）', cache.join(' · ')));
-    box.appendChild(popoverNote('共 ' + app.fmtInt(u.calls) + ' 次模型调用（含压缩）；回档不清零。'));
+    body.appendChild(popoverRow('缓存（累计）', cache.join(' · ')));
+    body.appendChild(popoverNote('共 ' + app.fmtInt(u.calls) + ' 次模型调用（含压缩）；回档不清零。'));
   } else {
-    box.appendChild(popoverRow('累计输入 / 输出', '—'));
-    box.appendChild(popoverNote(workCopy.noTotals));
+    body.appendChild(popoverRow('累计输入 / 输出', '—'));
+    body.appendChild(popoverNote(workCopy.noTotals));
   }
-  box.appendChild(popoverRow('过期占位符', on ? '开 · 保底 ' + keepPct + '%' : '关'));
-  if (on) box.appendChild(popoverNote(freshnessNote(s.freshness_stats)));
+  body.appendChild(popoverRow('过期占位符', on ? '开 · 保底 ' + keepPct + '%' : '关'));
+  if (on) body.appendChild(popoverNote(freshnessNote(s.freshness_stats)));
   // 跟踪中的约定文档（工作根名单）：只读呈现，编辑在会话配置的「上下文」区。
   const docs = Array.isArray(s.context_docs) ? s.context_docs : [];
-  box.appendChild(popoverRow('约定文档', docs.length ? docs.join(' · ') : '不跟踪'));
+  body.appendChild(popoverRow('约定文档', docs.length ? docs.join(' · ') : '不跟踪'));
   // 压缩的三项是**全局设置**：收成一条可点的小字，点进设置中心，不再占三行。
   const keep = Number((state.settings && state.settings.compact_keep_percent) || 0);
   const link = doc.createElement('div');
@@ -219,19 +242,45 @@ function openContextCard(s, anchor) {
     ((state.settings && state.settings.compact_model) || '默认（会话同模型）');
   link.dataset.tip = '点开设置中心「生成与上下文」改这三项';
   link.onclick = () => { ui.closePopover(); app.openSettingsHub('generate'); };
-  box.appendChild(link);
+  body.appendChild(link);
   if (c) {
     const badge = doc.createElement('span');
     badge.className = 'badge-soft ' + (c.exact ? 'ok' : 'warn');
     badge.textContent = c.exact ? '供应商 usage（精确）' : '按字符估算';
-    box.appendChild(badge);
-    box.appendChild(popoverNote(c.exact
+    body.appendChild(badge);
+    body.appendChild(popoverNote(c.exact
       ? '数字来自供应商返回的 usage；工具结果回灌的瞬间可能略小于下一请求。'
       : '供应商没回 usage：按对话字符 ÷ 4 估算，只作参考。'));
   }
-  ui.popover(anchor, box, { label: '上下文用量' });
 }
 
+function paintContextCard() {
+  const o = contextCardOpen;
+  if (!o) return;
+  const cur = state.sessions.get(o.sid) || o.s;
+  if (!cur) return;
+  const sig = contextCardSig(cur);
+  if (sig === o.sig) return;
+  o.sig = sig;
+  o.s = cur;
+  fillContextCard(o.body, cur);
+  if (typeof o.place === 'function') o.place();
+}
+
+function openContextCard(s, anchor) {
+  const box = popoverBox('上下文用量');
+  const body = doc.createElement('div');
+  body.className = 'popover-body';
+  box.appendChild(body);
+  const pop = ui.popover(anchor, box, {
+    label: '上下文用量',
+    onClose: () => { if (contextCardOpen && contextCardOpen.box === box) contextCardOpen = null; },
+  });
+  contextCardOpen = { sid: s.sid, s, box, body, sig: '', place: pop.place };
+  fillContextCard(body, s);
+  contextCardOpen.sig = contextCardSig(s);
+  if (typeof pop.place === 'function') pop.place();
+}
 /* 手动压缩：协作主会话没有一条持续对话，由成员会话各自压。 */
 function compactNow(s) {
   if (!s) return;
@@ -283,7 +332,11 @@ function openWorkCard(s, anchor) {
     if (!s.workLoading) {
       loadWork(s.sid, true).then(() => {
         if (state.activeSid === s.sid && !s.work) return;
-        if (state.activeSid === s.sid) { ui.closePopover(); openWorkCard(s, anchor); }
+        if (state.activeSid === s.sid) {
+          ui.closePopover();
+          // 加载期间状态栏可能原地刷新过：用当前（仍 connected）的 work chip 作锚点，别用旧的 detached 节点。
+          openWorkCard(s, currentStatusChip('work') || anchor);
+        }
       });
     }
   } else if (!s.work.head) {
@@ -331,5 +384,6 @@ export function mount(root, deps) {
   ({ doc, state, api, ui, app } = deps);
   btn = ui.btn;
   Object.defineProperty(root, "shellCardOpen", { get: () => shellCardOpen, set: (v) => { shellCardOpen = v; }, configurable: true, enumerable: true });
-  Object.assign(root, { loadWork, popoverBox, popoverRow, popoverNote, shellCardSig, fillShellCard, paintShellCard, openShellCard, openContextCard, compactNow, openToolsMenu, openWorkCard });
+  Object.defineProperty(root, "contextCardOpen", { get: () => contextCardOpen, set: (v) => { contextCardOpen = v; }, configurable: true, enumerable: true });
+  Object.assign(root, { loadWork, popoverBox, popoverRow, popoverNote, shellCardSig, fillShellCard, paintShellCard, openShellCard, contextCardSig, fillContextCard, paintContextCard, openContextCard, compactNow, openToolsMenu, openWorkCard });
 }
