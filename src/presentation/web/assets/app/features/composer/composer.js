@@ -9,7 +9,9 @@ import { getLayout, setLayout } from '../../core/layout.js';
 
 let g, doc, state, api, ui, app;
 let h;
-let manualH = 0; // 手动拖过的输入区高度（>0 时优先于自动增高）
+let manualH = 0; // 手动固定高度（>0 = 固定高度、内容框内滚动；0 = 自动增高）
+let bounds = { min: 48, max: 600 }; // 输入区高度上下限，取 textarea 的 computed style
+let splitterCtl = null;
 const act = (...a) => app.act(...a);
 const commandUrl = (...a) => app.commandUrl(...a);
 const compactNow = (...a) => app.compactNow(...a);
@@ -24,10 +26,16 @@ const $ = (sel) => doc.querySelector(sel);
 /* 输入区与上下文继续的显隐：只按后端给的视图（readonly / run / continue_action / running）渲染。
  * 已停止 = 历史态：输入区收起，恢复入口在只读条上（「启用会话」）；中断不停会话，输入区照常可写。 */
 function syncComposer(s) {
+  const hidden = !s || s.readonly || s.run === 'stopped';
   const composer = $('#composer');
   if (composer) {
-    if (!s || s.readonly || s.run === 'stopped') composer.classList.add('hidden');
+    if (hidden) composer.classList.add('hidden');
     else composer.classList.remove('hidden');
+  }
+  const splitter = $('#composer-splitter');
+  if (splitter) {
+    if (hidden) splitter.classList.add('hidden');
+    else splitter.classList.remove('hidden');
   }
   renderReadonly(s);
   syncStatusbar(s);
@@ -318,8 +326,39 @@ async function atOnInput() {
   loadPathRoots(s.sid); // 顺手把路径根应用上（同一份缓存，命中即立刻生效）
 }
 
+/* 输入区高度上下限以 CSS 的 computed min/max-height 为准；桩 DOM 没有布局时退回 48–600。 */
+function readBounds(t) {
+  try {
+    const cs = g && g.getComputedStyle ? g.getComputedStyle(t) : null;
+    const min = parseFloat(cs && cs.minHeight);
+    const max = parseFloat(cs && cs.maxHeight);
+    if (Number.isFinite(min) && Number.isFinite(max) && max >= min) return { min: min, max: max };
+  } catch (e) { /* 桩 DOM 没有布局 */ }
+  return { min: 48, max: 600 };
+}
+
+/* 当前渲染高度：拖动与键盘的起点必须是用户看到的高度（不是记忆里的 manualH）。 */
+function currentHeight() {
+  const t = $('#input');
+  if (!t) return manualH || 48;
+  let hgt = 0;
+  try { hgt = t.getBoundingClientRect ? t.getBoundingClientRect().height : 0; } catch (e) { /* 桩 DOM 没有布局 */ }
+  if (!(hgt > 0)) hgt = Number(t.offsetHeight) || 0;
+  if (!(hgt > 0)) hgt = parseFloat(t.style.height) || 0;
+  return hgt > 0 ? Math.round(hgt) : (manualH || 48);
+}
+
+function syncAria() { if (splitterCtl) splitterCtl.sync(); }
+
+/* 自动增高（只到上限）；手动固定高度时不动高度、内容在框内滚动。 */
 function autoGrow() {
-  const t = $('#input'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px';
+  const t = $('#input');
+  if (!t) return;
+  if (manualH > 0) { syncAria(); return; }
+  t.style.height = 'auto';
+  const want = Math.min(Number(t.scrollHeight) || 0, bounds.max);
+  t.style.height = Math.max(bounds.min, want) + 'px';
+  syncAria();
 }
 
 /* 中断生成：只置位服务端的中止开关；in-flight 的 say/continue 会立刻收尾返回。
@@ -369,15 +408,19 @@ export function mount(root, deps) {
   // 输入区高拖拽：手动高度优先于自动增高，双击复位回自动；持久化。
   const handle = $('#composer-splitter');
   const t = $('#input');
+  splitterCtl = null;
   if (handle && t) {
-    manualH = getLayout(g, 'composerH') || 0;
+    bounds = readBounds(t);
+    const stored = Number(getLayout(g, 'composerManualH')) || 0;
+    manualH = stored > 0 ? Math.max(bounds.min, Math.min(bounds.max, Math.round(stored))) : 0;
+    if (stored !== manualH) setLayout(g, 'composerManualH', manualH);
     if (manualH > 0) t.style.height = manualH + 'px';
-    attachSplitter({
+    splitterCtl = attachSplitter({
       handle, orientation: 'horizontal',
-      get: () => manualH || 48,
-      set: (px) => { manualH = px; t.style.height = px + 'px'; setLayout(g, 'composerH', px); },
-      min: 48, max: 600,
-      reset: () => { manualH = 0; setLayout(g, 'composerH', 0); autoGrow(); },
+      get: () => currentHeight(),
+      set: (px) => { manualH = px; t.style.height = px + 'px'; setLayout(g, 'composerManualH', px); },
+      min: bounds.min, max: bounds.max,
+      reset: () => { manualH = 0; setLayout(g, 'composerManualH', 0); autoGrow(); },
     });
   }
 }

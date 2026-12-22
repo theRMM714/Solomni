@@ -398,7 +398,7 @@ body {
   display: flex; gap: var(--sp-2); align-items: flex-end;
 }
 .composer textarea {
-  flex: 1; min-width: 0; resize: none; min-height: 48px; max-height: 200px;
+  flex: 1; min-width: 0; resize: none; min-height: 48px; max-height: 600px;
   background: var(--color-surface); color: var(--color-text);
   border: 1px solid var(--color-border); border-radius: var(--r-2);
   padding: var(--sp-2) var(--sp-3); font: inherit; line-height: var(--lh-snug);
@@ -436,10 +436,16 @@ body {
 }
 .btn-add svg { width: 20px; height: 20px; }
 .btn-add:hover { color: var(--color-accent); }
-/* ---- 可拖拽分隔条（侧栏宽 / 输入区高 / 终端高） ---- */
-.splitter { flex: none; background: transparent; }
+/* ---- 可拖拽分隔条（侧栏宽 / 输入区高 / 终端高） ----
+ * 视觉 6px；::before 把命中带沿分隔方向扩到 22px（不占布局）；触摸按分隔条而不是滚页面。 */
+.splitter { flex: none; position: relative; z-index: 1; background: transparent; touch-action: none; user-select: none; -webkit-user-select: none; }
 .splitter-v { width: 6px; cursor: col-resize; }
 .splitter-h { height: 6px; cursor: row-resize; }
+.splitter::before { content: ""; position: absolute; }
+.splitter-v::before { top: 0; bottom: 0; left: -8px; right: -8px; }
+.splitter-h::before { left: 0; right: 0; top: -8px; bottom: -8px; }
+/* 终端分隔条在终端头上方：下缘不压住关闭按钮所在的标题行。 */
+.terminal-splitter::before { bottom: 0; }
 .splitter:hover, .splitter:focus-visible { background: var(--color-accent-weak); outline: none; }
 .sidebar.rail ~ .splitter-v { display: none; }
 @media (max-width: 899px) { .splitter-v { display: none; } }
@@ -469,9 +475,8 @@ body {
   }
   .drawer-mask.show { display: block; }
   .line, .turn, .flow > * { max-width: none; }
-  /* 移动端：输入区铺满，输入框更高更好点 */
+  /* 移动端：输入区铺满；输入框高度沿用同一 48–600 上下限 */
   .composer-inner { max-width: none; }
-  .composer textarea { min-height: 58px; max-height: 180px; }
   .btn-add { width: 48px; height: 48px; }
   .btn { padding: 11px 18px; }
   .topbar .icon-btn { width: 40px; height: 40px; }

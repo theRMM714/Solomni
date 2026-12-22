@@ -52,6 +52,7 @@
 
 ## 二、视觉、文案与开发陈列
 
+- **输入区高度**：分隔条视觉 6px，`::before` 把命中带沿分隔方向扩到 22px（触屏 `touch-action:none` 可拖不滚页）；手动拖出的高度是固定高度、内容在框内滚动，输入 / @ 插入 / 发送清空都不改它；CSS 与 JS 共用 48–600px 上下限（窄屏同界），拖动起点取当前渲染高度、上限没有死区；双击复位回自动增高并跨刷新保持；只读 / 已停止时 `#composer` 与 `#composer-splitter` 一起隐藏。判据：`composer.smoke.cjs`、`splitter.smoke.cjs`。
 - **没有打开会话时主区是空态**：一句说明 + 「新建工作」主按钮，输入区收起（没有会话可发消息，摆着只会让人误点）。
 - **只做深色**：`ui.css` 的 `:root` 声明 `color-scheme: dark`（原生单选 / 滚动条跟随深色，未选中的圆点不再是实心白点）；触屏（`hover: none`）把图标按钮与状态 chip 放大到 ≥40px。色板与语义层都在 `src/presentation/web/assets/tokens.css`（中性色阶 + 5 档字号 + 4/8 间距 + 3 档阴影 + 动效时长）；`src/presentation/web/assets/ui.css` 与 `src/presentation/web/assets/style.css` 只用 `var(--…)`，不得出现字面量颜色、时长，也不得写字面量 `font-size` / `line-height` / `font-family`。判据是 `src/presentation/web/assets/tokens.smoke.cjs`。
 - **表单几何统一**：字段是「左标签列 + 右控件列」的两列网格，列宽、控件宽度上限与控件高度走令牌（`--w-label` / `--w-num` / `--w-select` / `--h-control`），全站同一左缘；帮助图标在标签文字之前，圆框按钮尺寸不变、里面感叹号字形放大；单位跟在输入框后（`.wf-unit-suffix`），不写进标签括号；说明类文案只进帮助图标（detail）或常显 safety，首层不放括号解释；分组标题由 `ui.sectionTitle` 统一（整行居中、字号大一档、帮助图标在前），状态 / 报告类整块走整宽而不是塞进控件列（`src/presentation/web/assets/app/ui/forms.js`、`assets/style.css`）。
