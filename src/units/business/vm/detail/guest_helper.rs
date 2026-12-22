@@ -99,25 +99,68 @@ def install_dir(bin_dir):
     return bin_dir
 
 
+def shebang_words(path):
+    try:
+        with open(path, "rb") as f:
+            first = f.readline(256)
+    except OSError:
+        return []
+    if not first.startswith(b'#!'):
+        return []
+    text = first[2:].decode("utf-8", "replace").strip()
+    return text.split()
+
+
+def path_command(name, path_var):
+    if not name:
+        return ""
+    if os.path.isabs(name):
+        return name if os.path.isfile(name) and os.access(name, os.X_OK) else ""
+    for entry in path_var.split(":"):
+        entry = entry.strip('"')
+        if not entry:
+            continue
+        candidate = os.path.join(entry, name)
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return ""
+
+
+def follow_interpreters(path, path_var, dirs, seen):
+    # 看这层入口的真身目录；脚本再沿 shebang 找它自己 exec 的解释器（如 npm -> env -> node）。
+    if not path or path in seen:
+        return
+    seen.add(path)
+    dirs.add(install_dir(os.path.dirname(path)))
+    real = os.path.realpath(path)
+    if real != path:
+        dirs.add(install_dir(os.path.dirname(real)))
+    words = shebang_words(real)
+    if not words:
+        return
+    interp = words[0]
+    if os.path.basename(interp) == "env":
+        i = 1
+        while i < len(words) and (words[i].startswith("-") or "=" in words[i]):
+            i += 1
+        if i < len(words):
+            follow_interpreters(path_command(words[i], path_var), path_var, dirs, seen)
+        return
+    if os.path.isabs(interp) and os.access(interp, os.X_OK):
+        follow_interpreters(interp, path_var, dirs, seen)
+
+
 def interpreter_dirs(script):
     path_var = os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin")
     dirs = set()
+    seen = set()
     for raw in script.replace("\n", " ").split(" "):
         token = raw.strip("\"'()")
         if not token or token.startswith(("-", "/", "%")):
             continue
         if os.path.isabs(token):
             continue
-        for entry in path_var.split(":"):
-            entry = entry.strip('"')
-            if not entry:
-                continue
-            candidate = os.path.join(entry, token)
-            if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
-                dirs.add(install_dir(os.path.dirname(candidate)))
-                real = os.path.realpath(candidate)
-                dirs.add(install_dir(os.path.dirname(real)))
-                break
+        follow_interpreters(path_command(token, path_var), path_var, dirs, seen)
     return sorted(d for d in dirs if d and os.path.isdir(d))
 
 
@@ -617,4 +660,59 @@ pub fn install(channel: &mut dyn GuestChannel) -> Result<(), String> {
         return Err(format!("给 guest 助手加执行位失败：{}", chmod.output));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 目的：解释器白名单要沿 shebang / `env` 的下一跳把真身安装根放行——
+    ///   npm 的 `#!/usr/bin/env node` 不会再次被 Landlock 误拒。
+    #[test]
+    fn interpreter_dirs_follow_shebang_and_env() {
+        let Some(py) = crate::tests::doubles::python() else {
+            eprintln!("[探针] 本机没有可用的 python，跳过 guest helper 解释器用例");
+            return;
+        };
+        let root = crate::tests::scratch("guest-helper-interpreters");
+        let bin = root.join("bin");
+        let node_root = root.join("node");
+        std::fs::create_dir_all(&bin).expect("建 bin");
+        std::fs::create_dir_all(node_root.join("bin")).expect("建 node/bin");
+        std::fs::write(bin.join("npm"), "#!/usr/bin/env node\nconsole.log(1)\n").expect("写 npm");
+        std::fs::write(node_root.join("bin").join("node"), "ELF-binary\n").expect("写 node");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            for p in [bin.join("npm"), node_root.join("bin").join("node")] {
+                std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755))
+                    .expect("给执行位");
+            }
+        }
+        let body = HELPER_SCRIPT
+            .rsplit_once("\nmain()")
+            .expect("helper 末尾要有 main() 调用")
+            .0;
+        let harness = root.join("harness.py");
+        std::fs::write(
+            &harness,
+            format!(
+                "{body}\nimport os as _os\n_os.chdir(sys.argv[1])\n_os.environ['PATH'] = sys.argv[2]\nprint('|'.join(interpreter_dirs('cd x && npm install')))\n"
+            ),
+        )
+        .expect("写 harness");
+        let out = std::process::Command::new(py)
+            .arg(&harness)
+            .arg(&root)
+            .arg("bin:node/bin")
+            .output()
+            .expect("跑 python harness");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "harness 要成功：{stderr}\n{stdout}");
+        assert!(
+            stdout.contains(&node_root.to_string_lossy().into_owned()),
+            "npm 的 shebang env node 要为 node 真身安装根放行：{stdout} / {stderr}"
+        );
+    }
 }
