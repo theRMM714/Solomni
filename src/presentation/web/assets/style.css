@@ -98,15 +98,21 @@ body {
 }
 
 /* ---- 转录流 ---- */
-.stream { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-5) var(--sp-4) var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-5); }
+/* #stream 是外层滚动：滚的是回合；展开回合的 .loop-body 另有限高的内层滚动（到顶/底后由原生链式滚动交给外层）。
+ * 顶部内边距 24px 与吸顶头的负 top 配对；scroll-padding-top 让键盘 / scrollIntoView 的目标不被吸顶头盖住。 */
+.stream {
+  flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-5) var(--sp-4) var(--sp-6);
+  display: flex; flex-direction: column; gap: var(--sp-5);
+  scroll-padding-top: calc(var(--sp-5) + var(--sp-6));
+  overscroll-behavior-y: contain;
+}
 /* 定稿容器与流式容器：display:contents 让它们不参与布局，
  * 子节点仍是 .stream 这个 flex 容器的直接项目（对齐与间距保持原样）。 */
 .stream-done, .stream-live { display: contents; }
 /* ---- 回合：一次触发到收尾（用户发言 / 派发行 / 轮次行开启，到下一行触发为止） ---- */
-/* 回合是折叠的单位，不是滚动的单位：#stream 是转录唯一的滚动容器。
- * 折叠只留头行 + 该回合最后一条助手正文；展开就按内容自然高度铺开，整条转录共用一条滚动条。
- * 这样「折叠回合的末条正文很长」不会再挤掉后面展开回合的高度（旧版每个回合各自内滚，
- * 展开回合会被压成 0 高、只剩头行）。 */
+/* 回合是折叠与内层滚动的单位：外层 #stream 滚回合；展开回合的 .loop-body 限高内滚，
+ * 折叠回合按自然高度显示末条（不设上限、不内滚）。
+ * .loop 保持 flex:none（不参与收缩分配），折叠回合的长末条不会再把展开回合压成 0 高。 */
 .loop {
   display: flex; flex-direction: column; flex: none;
   width: 100%; max-width: var(--w-read); margin: 0 auto;
@@ -114,7 +120,13 @@ body {
 /* 回合之间的分界：一条细线，一眼能看出「到上一轮了」。
  * 只画在下一个回合头顶，不额外占高度，折叠 / 展开混排时边界也不会糊。 */
 .loop + .loop { border-top: 1px solid var(--color-border); padding-top: var(--sp-3); }
-.loop-head { display: flex; align-items: center; gap: 8px; flex: none; }
+/* 回合头吸顶：负 top 抵消 #stream 的 24px 顶部内边距，贴到 scrollport 顶；
+ * background 必须不透明（头盖在滚过的正文上），z-index 1 低于全局浮标的 2。 */
+.loop-head {
+  display: flex; align-items: center; gap: 8px; flex: none;
+  position: sticky; top: calc(-1 * var(--sp-5)); z-index: 1;
+  background: var(--color-bg);
+}
 .loop-who { font-size: var(--fs-s); color: var(--color-text-dim); white-space: nowrap; }
 .loop-meta { font-size: var(--fs-s); color: var(--color-text-dim); white-space: nowrap; }
 .loop-preview {
@@ -129,8 +141,14 @@ body {
 .loop-body {
   display: flex; flex-direction: column; gap: var(--sp-5);
   flex: none;
+  max-height: min(60dvh, 560px);
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
   padding: 2px 0 var(--sp-2);
 }
+/* 限高只产生内层滚动，不压缩内容；超高的部分由 .loop-body 自己滚，到顶/底后链到外层 #stream。 */
+.loop-body > * { flex: none; }
+.loop.collapsed .loop-body { max-height: none; overflow: visible; }
 /* 折叠回合露在外面的"末条"只该是一句话：那一轮的头行（身份 / 折叠箭头）与它自己的思维链 / 工具组都省掉
  * ——回合头已经交代了是谁、几次回复、几个工具，再露一遍是把同一件事说两次。 */
 .loop.collapsed .loop-body .turn > .turn-head { display: none; }
@@ -213,7 +231,7 @@ body {
 .typing::after { content: "▍"; animation: blink var(--dur-pulse) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 
-/* ---- 回到底部浮标（跟随锁存解除时钉在流式区右下角） ---- */
+/* ---- 回到底部浮标（跟随锁存解除时钉在流式区右下角；点它同时滚外层与最新回合内层） ---- */
 .jump-bottom {
   position: sticky; bottom: var(--sp-4); z-index: 2;
   flex: none; align-self: flex-end; display: inline-flex; align-items: center; gap: var(--sp-1);

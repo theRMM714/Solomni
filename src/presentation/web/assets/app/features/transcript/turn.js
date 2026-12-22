@@ -2,7 +2,7 @@
  * 管：buildTurn / appendFinalRow / placePart / renderDone，回合的建、挂、折叠（openLoop / applyLoop / syncLoops / syncLoopHead），
  *   以及 DOM 归属（boxes.owner 等）。
  * 不管：不吸收事件、不做整帧策略、不处理裁决卡、不管滚动锁存与浮标（见 ./events.js、./cards.js、./stream.js）。
- * 联动：行部件来自 ./parts.js，纯映射来自 ./model.js；滚动只有 #stream 一条（见 ./stream.js）。 */
+ * 联动：行部件来自 ./parts.js，纯映射来自 ./model.js；外层 #stream 滚回合、展开回合的 .loop-body 限高内滚（见 ./stream.js 与 style.css）。 */
 
 import { boxes } from './dom.js';
 import { turnWorthy, turnKey, turnText, turnReasoning, loopStarts, bodyPart, loopsOf } from './model.js';
@@ -17,7 +17,8 @@ let g, doc, state, ui, app;
 /* 定稿渲染分两层：
  *   回合（section.loop）= 一次触发到收尾（用户发言 / 派发行 / 讨论轮次行开启，直到下一行触发）；
  *   轮（article.turn）= 一次模型回复（同 reply 的正文 / 思维链 / 工具行）。
- * 回合是折叠的单位（滚动整块交给 #stream）：折叠只留回合头 + 该回合最后一条助手正文。
+ * 回合是折叠与内层滚动的单位：外层 #stream 滚回合，展开回合的 .loop-body 限高内滚（折叠时按自然高度不内滚）；
+ *   折叠只留回合头 + 该回合最后一条助手正文。
  * 增量：只处理 s.lines 里还没渲染过的尾部；同一 reply 的后续行只重建这一轮（折叠状态按 key 恢复）。
  * 整帧重建只发生在：切会话、重置快照、思维链开关、会话说明变化、渲染计数倒退。 */
 
@@ -119,7 +120,7 @@ function buildTurn(group, s) {
 /* ---------- 回合：一次触发到收尾 ----------
  * 结构：section.loop
  *          div.loop-head（chevron + 谁 + 次数 + 折叠时的末条预览）
- *          div.loop-body（这一回合的全部行与气泡，按内容自然高度排布；滚动只有 #stream）
+ *          div.loop-body（这一回合的全部行与气泡；展开时限高内滚，折叠时按自然高度）
  * 折叠只把**子节点**挂 .hidden，回合头永远在；未写过折叠状态的回合里，
  *   最新那个展开、其余折叠（打开历史会话就只剩各回合的头与末条）。 */
 
@@ -296,7 +297,7 @@ function placePart(l, s) {
   lp.tail = bodyPart(l) ? turn.node : null;
 }
 
-/// 画定稿行。返回 true 表示这一步把定稿容器整帧重建了（调用方据此恢复 #stream 的滚动位置）。
+/// 画定稿行。返回 true 表示这一步把定稿容器整帧重建了（调用方据此恢复外层与各内层滚动位置）。
 function renderDone(s, full) {
   if (!boxes.done) return false;
   const note = sessionNote(s);

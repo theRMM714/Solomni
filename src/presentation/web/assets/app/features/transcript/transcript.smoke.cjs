@@ -206,6 +206,25 @@ check(scroll.followAfterScroll({ scrollHeight: 1000, scrollTop: 888, clientHeigh
 check(scroll.followAfterScroll({ scrollHeight: 1000, scrollTop: 887, clientHeight: 100 }) === false, "越过容差即解除跟随");
 check(scroll.followAfterScroll({ scrollHeight: 500, scrollTop: 0, clientHeight: 500 }) === true, "短内容始终跟随");
 
+/* ---------- 双滚动：外层在底 && 最新回合内层在底才跟随；内容高度含内层；内层位置按回合 key 恢复 ---------- */
+const outerBottom = { scrollHeight: 1000, scrollTop: 600, clientHeight: 400 };
+const outerAway = { scrollHeight: 1000, scrollTop: 580, clientHeight: 400 };
+const innerBottom = { scrollHeight: 1300, scrollTop: 1000, clientHeight: 300 };
+const innerAway = { scrollHeight: 1300, scrollTop: 980, clientHeight: 300 };
+check(scroll.followAfterScroll(outerBottom, innerBottom) === true, "外层与最新回合内层都在底才跟随");
+check(scroll.followAfterScroll(outerBottom, innerAway) === false, "最新回合内层滚离底部即解除跟随");
+check(scroll.followAfterScroll(outerAway, innerBottom) === false, "外层滚离底部即解除跟随");
+check(scroll.followAfterScroll(outerBottom, null) === true, "没有内层（空会话 / 未展开）时只看外层");
+check(scroll.followAfterScroll(outerBottom, { scrollHeight: 400, scrollTop: 0, clientHeight: 400 }) === true, "内层内容不满一屏算在底部");
+check(scroll.contentHeight({ scrollHeight: 1727 }, { scrollHeight: 1544 }) === 3271, "内容高度含最新回合内层 scrollHeight");
+check(scroll.contentHeight({ scrollHeight: 1000 }, null) === 1000, "没有内层时内容高度只看外层");
+const savedTops = new Map([["L1", 120], ["L2", 0], ["L9", "坏"]]);
+check(scroll.scrollTopFrom(savedTops, "L1") === 120 && scroll.scrollTopFrom(savedTops, "L2") === 0,
+  "整帧重建按回合 key 恢复内层滚动位置（0 也合法）");
+check(scroll.scrollTopFrom(savedTops, "L8") === null && scroll.scrollTopFrom(null, "L1") === null,
+  "没有记录不恢复（交回跟随贴底）");
+check(scroll.scrollTopFrom(savedTops, "L9") === null, "非数值滚动位置不恢复");
+
   if (fails.length) {
     for (const f of fails) console.log("FAIL " + f);
     console.log("TRANSCRIPT-SMOKE-FAIL");
