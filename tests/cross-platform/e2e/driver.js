@@ -1118,6 +1118,11 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
     assert(/^SCRIPT-OK$/m.test(posixOut), 'chmod +x 后的脚本可执行', posixOut.slice(0, 500));
     assert(/^SHEBANG-OK$/m.test(posixOut), '相对脚本的 shebang 解释器（env node）被围栏放行', posixOut.slice(0, 500));
     assert(
+      /^NPM-BIN-OK$/m.test(posixOut),
+      'npm 默认 install 的 .bin 符号链接可执行，并经 shebang env node 跑通',
+      posixOut.slice(0, 700),
+    );
+    assert(
       /^HOME=\/var\/lib\/solomni\/work\/agents\//m.test(posixOut),
       'HOME 落在 guest 本地执行卷',
       posixOut.slice(0, 600),
