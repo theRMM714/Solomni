@@ -13,6 +13,7 @@
 | `src/units/business/vm/api.rs` | 入站面：`Vm` 用例 trait（guest 生命周期与 `guest_diagnose` 只读诊断）与策略入口 `vm_policy`（四个参数：产品根、宿主探针、引擎、外部工具位置的取法）、就绪检测与共享链的重导出；约束是这些判据只给策略实现与自检用，会话侧经 `sandbox::api::SandboxPolicies` 问；执行计划、入口诊断与镜像派生各有主（`catalog` 的 `packages` / `modules` 与 `sandbox`） |
 | `src/units/business/vm/service/job.rs` | 销毁任务 `GuestStop`：按租约清单逐条 `guest_stop`（幂等），只装参数不做事，`run` 由调用方线程执行 |
 | `src/units/business/vm/service.rs` | 用例与端口持有者：持 `VmEngine` / `ShareBackend`（R12），按租约管理 guest（每租约一把锁：跨租约并行、同一租约串行）；`guest_diagnose` 用只读系统允许集走 helper 诊断模式并如实区分失败原因 |
+| `src/units/business/vm/service/tests.rs` | `VmService` 的单元测试：租约互斥、按次围栏允许集、诊断、`stage_exec` 与 `local_home` 只给 shell 等（`#[cfg(test)] mod tests;` 的落点） |
 | `src/units/business/vm/ports.rs` | 出站端口：`VmEngine` / `GuestVm` / `GuestChannel`（起 / 跑 / 销毁 guest）与 `ShareBackend` / `SharePlan`（宿主↔guest 共享） |
 | `src/units/business/vm/domain.rs` | 纯逻辑的模块声明：`diagnose` / `exec` / `guest` / `policy` / `tool` |
 | `src/units/business/vm/domain/diagnose.rs` | guest 只读诊断的纯逻辑：报告结构（键与 helper 输出一一对应）、`parse_report` 的合法性判定，以及失败原因文案（没有活 guest / 非 Linux guest / 通道不通 / helper 不可用 / 缺 python3 / 超时 / 执行失败 / 输出不可解析） |
