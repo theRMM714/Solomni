@@ -762,7 +762,7 @@ pub(crate) fn core_with_pkgs_probe(
 #[allow(clippy::too_many_arguments)]
 fn core_with_pkgs_probe_settings(
     modules: Vec<Module>,
-    gateway: ScriptGateway,
+    gateway: impl ChatGateway + Send + Sync + 'static,
     runner: Arc<impl ProcessRunner + 'static>,
     catalog: Arc<FakeCatalog>,
     history: Arc<InMemoryHistory>,
@@ -820,6 +820,26 @@ fn core_with_pkgs_probe_settings(
         Arc::new(crate::units::business::residents::api::NoResidents),
         Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
         test_decls(),
+    )
+}
+
+/// 目的：指定网关 + 共享内存历史 + 内存文件系统的装配（先建会话再换一个核心从同一份盘上历史重建的用例用它）。
+pub(crate) fn core_with_history_gateway(
+    modules: Vec<Module>,
+    gateway: impl ChatGateway + Send + Sync + 'static,
+    history: Arc<InMemoryHistory>,
+    io: Arc<InMemorySysIo>,
+) -> Core {
+    core_with_pkgs_probe_settings(
+        modules,
+        gateway,
+        Arc::new(SilentRunner),
+        Arc::new(FakeCatalog::new(vec!["m".to_string()])),
+        history,
+        io,
+        Arc::new(InMemoryPackages::empty()),
+        test_host_probe(),
+        InMemorySettings::new(),
     )
 }
 

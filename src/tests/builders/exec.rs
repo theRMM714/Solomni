@@ -65,6 +65,8 @@ pub(crate) fn run_execution<S: Seat>(
             &mut |v: &crate::units::business::transcript::api::ToolCallView| views.push(v.clone()),
             &mut |_r: &crate::units::business::agentloop::engine::round::Round,
                   _s: &mut dyn FnMut(crate::units::business::transcript::api::SessionEvent)| {},
+            &mut |_u: crate::units::business::agentloop::engine::round::CallUsage,
+                  _s: &mut dyn FnMut(crate::units::business::transcript::api::SessionEvent)| {},
             &mut sink,
             // 不接工具层提问：默认路径就是"没有可回答的前端 = fail-closed 拒绝"。
             None,

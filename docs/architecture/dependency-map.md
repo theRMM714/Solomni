@@ -41,7 +41,7 @@ flowchart RL
 | mechanism · 状态与机制 | `agentloop` | `llm` | 31 |
 | mechanism · 状态与机制 | `agentloop` | `prompt` | 20 |
 | mechanism · 状态与机制 | `tools` | `workbench` | 20 |
-| mechanism · 状态与机制 | `agentloop` | `transcript` | 19 |
+| mechanism · 状态与机制 | `agentloop` | `transcript` | 18 |
 | mechanism · 状态与机制 | `agentloop` | `sandbox` | 17 |
 | mechanism · 状态与机制 | `vm` | `sandbox` | 17 |
 | mechanism · 状态与机制 | `agentloop` | `workbench` | 16 |

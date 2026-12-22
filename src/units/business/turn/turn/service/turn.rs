@@ -241,6 +241,8 @@ impl Turn {
         }
         match self.take(sid) {
             Some(Session::Single(s)) => {
+                // 生成期间会话对象不在表里：它这次生成的精确用量账本留在核心，视图据此叠加已发生的调用。
+                self.track_usage(sid.to_string(), s.usage_delta_handle());
                 self.mark_running(sid.to_string());
                 Ok(s)
             }

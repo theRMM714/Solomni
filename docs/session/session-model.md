@@ -52,6 +52,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - 一个回合 = 对一条会话发起一次生成：用户发言（`say`）、核心派发任务（`dispatch_task`）或上下文继续（`continue_reply`）。回合是唯一入口；CLI / Web 只是点火（`src/units/business/turn/turn/service/generation.rs`）。
 - 回合内按轮推进：一轮 = 一次模型调用及其发出的工具调用。模型不再发起工具调用即收尾。模型调用次数没有上限，直到模型给出最终答复或用户中断 / 停止（`src/units/business/agentloop/engine/round.rs`）。
 - 每轮跑完就形成这一轮的转录行并同时进入事件台与落盘；流式增量不落盘。单 agent、代理与节点子会话走同一条轮循环（`src/units/business/agentloop/engine/round.rs`）。
+- **每条回复返回结束即报上下文用量**：轮循环在 `chat.complete` 返回（流式结束）后、解析与工具执行之前，把这一次调用的 `done.usage` 交给用量回调（`UsageSink`，`src/units/business/agentloop/engine/round.rs`）；一次模型调用发一条 `usage` 事件（同一次回复里多个工具调用只发一次，`line` 是该回复首行的行 id），经 `sink` 落盘并推送。工具轮的 `on_round` 在工具执行（`run_batch`）之后才跑，不能作为用量上报点；`driver.rs` 也不再在回合末按 Round 累加（用例 `src/tests/api/usage.rs::usage_is_reported_per_call_at_stream_end_before_tools_run`、`one_reply_with_many_tool_calls_reports_and_counts_once`）。
 - 用户发言直接压入一条用户消息；派发任务由核心注入一条派发行；`continue_reply` 不替用户发言。
 
 ### 系统消息
@@ -74,8 +75,9 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 | **系统会话**（sid 以 `#` 开头） | 同上 | **不留**：一次性动作，重启后本来就该是空的；不进会话表 |
 
 - 短暂事件（`Delta` 增量 / `Working` 运行态 / `ToolCall` 实时工具卡）任何会话都不落，只给在场的前端看。
-- **上下文用量是独立事件**：`usage` 记最近一次模型调用的 prompt / completion / total、当时的窗口与是否精确；它不落成转录行、不进模型上下文，随会话流水落盘。`SessionView.context` 只对有持续对话的 `Session::Single`。
-- **累计花费是 meta 事实**：`SessionMeta.usage_totals`（calls / prompt / completion / cache_read / cache_creation）跨回合、跨压缩累加供应商精确报回的用量；字符估算不进账。
+- **上下文用量是独立事件**：`usage` 记最近一次模型调用的 prompt / completion / total、当时的窗口与是否精确；每条完整回复返回结束就发一条（不等整个回合收尾），不落成转录行、不进模型上下文，随会话流水落盘。`SessionView.context` 只对有持续对话的 `Session::Single`，生成中照旧省略（界面靠 `usage` 事件逐次更新）。
+- **没报 usage 时逐次估算**：完整回复的 `done.usage` 为空时按本次发送视图（消息 + 回复正文）字符 ÷ 4 估一份、标 `exact:false` 后同样逐次上报；估算不进累计。中断 / 失败的调用不重报旧值（不产生新的完整用量就既不更新 `last_usage` 也不发 `usage` 事件；被停的调用若供应商仍报回了真实 usage 则照常记一次）。
+- **累计花费是 meta 事实**：`SessionMeta.usage_totals`（calls / prompt / completion / cache_read / cache_creation）跨回合、跨压缩累加供应商精确报回的用量，**一次模型调用只记一次**（含压缩调用；同一次回复的多个工具调用共用一份，不按工具行重复）；字符估算不进账。生成中 `sessions[].usage_totals` 读 meta 累计加这次生成已发生的增量（`Turn::live_usage`，工作线程逐次记入会话的共享 `usage_delta`），会话交回核心时并进 meta 并摘掉增量——回合末与 meta 一致、不重复计（用例 `src/tests/api/usage.rs::usage_totals_grows_during_generation_then_matches_meta_at_turn_end`）。
 - **shell 状态也是快照**：`SessionView.shell` 取最近一次 shell 的运行槽；重建 / 回放按转录派生（`last_shell`）。
 - **裁决卡与回答**按上表落盘：`DecisionCard` / `DecisionAnswer` 留，系统会话不留；会话内一次只问一条（`src/units/business/turn_state/domain/decisions.rs`）。
 - **会话表由后端给**：`GET /api/history/{name}` 一次给全盘上转录 + 事件台上它之外的尾巴，并给出头部序号当水位（见 [contracts.md](../presentation/contracts.md)）。

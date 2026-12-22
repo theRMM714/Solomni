@@ -121,6 +121,7 @@ impl Turn {
         self.unmark_running(sid);
         self.put(sid.to_string(), Session::Single(s));
         self.flush_usage_totals(sid, usage_delta);
+        self.clear_usage(sid);
         let (meta, _) = self.history.load(sid).ok()?;
         let parent = meta.parent.clone()?;
         // 代理模式的父：把"这个子会话停下了"如实告诉它（**不转发子会话转录**），
@@ -141,6 +142,7 @@ impl Turn {
         self.unmark_running(sid);
         self.put(sid.to_string(), Session::Single(s));
         self.flush_usage_totals(sid, usage_delta);
+        self.clear_usage(sid);
         let mut ev = events.to_vec();
         self.record_events(sid, &mut ev);
     }
@@ -167,6 +169,7 @@ impl Turn {
     ///  只解除"生成中"，下次访问按落盘转录重建——绝不把会话卡在"生成中"。
     pub(crate) fn abort_running(&mut self, sid: &str) {
         self.unmark_running(sid);
+        self.clear_usage(sid);
     }
 
     /// 目的：回答队首那张卡（工具级确认）：校验、出队、唤醒等待方，并把回答与换卡事件落盘。
