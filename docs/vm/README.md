@@ -45,6 +45,7 @@
 <!-- END:platform-status -->
 
 - 组合：Linux QEMU/KVM + virtiofs（virtiofsd 不在场或不能执行时退 9p）；Windows QEMU/WHPX + SMB guestfwd（缺 smbd 时虚拟机档不可用，先补齐，不降级）。
+- Windows 的 SMB/cifs 共享盘用 `mfsymlinks` 模拟符号链接（Minshall+French 链接，宿主侧看到的是普通文件）、`file_mode=0755` 合成带 x 的权限位（全体文件可执行；`chmod` 不逐文件生效，逐文件 mode 要另做 metadata 层）。Linux 宿主的 virtiofs / 9p 直接透传宿主文件模式，不套这组参数。
 - Windows 验收前提：硬件加速（WHPX）可用——`accel` 取 `whpx`（`src/units/business/vm/detail/qemu.rs:26`）；取不到时虚拟机档就绪项判否，启动如实报「本平台没有可用的硬件加速：虚拟机档只走硬件加速（KVM / WHPX / HVF），不退回软件模拟」（`src/units/business/vm/detail/qemu.rs:236`），不降级。
 - guest 内诊断入口：CLI 交互命令 `diagnose <会话>` 造一次 `guest_diagnose` 动作（`各单元的 cli_commands.yaml`，人的命令面，参数 `session_id` 必填非空）——只读列出 guest 进程表（pid / ppid / 状态 / CPU 占用 / RSS / 运行时长 / 命令与参数）、CPU 汇总、内存、负载、挂载与内核 / 核数；诊断本身只读、不写 guest 文件（为复用既有 fenced 通道，宿主会按既有机制写一份策略临时文件，helper 读取后立即删除）、不改会话状态、不套 per-agent 围栏，guest 内走 helper 的只读诊断模式，宿主侧只用已持有的 QGA 通道（不新增外部端口，见 `src/units/business/vm/service.rs` 的 `guest_diagnose`）。
 - 诊断失败如实分类：没有活 guest / 只有 Linux guest / QGA 通道不通 / guest 诊断助手不在或不支持 / guest 缺 python3 / 诊断超时 / 输出不可解析；「读不到」不说成「没有进程」（`src/units/business/vm/domain/diagnose.rs`）。

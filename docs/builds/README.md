@@ -66,7 +66,7 @@
 - `.cmd` 只写 ASCII：cmd 按控制台代码页解释批处理字节，非 ASCII 的 `rem` 注释会把下一行整行吞掉，构建直接失败；`chcp 65001` 在管道 stdio 下也救不了。
 - 失败判定用 `||`，不要用 `if errorlevel`：`g++ … || exit /b 1`；`if errorlevel 1` 的语义是「errorlevel ≥ 1」，编译器崩溃时退出码是负数（如 `0xC0000409`），判断为假、脚本以 0 退出，产品只能靠入口复验发现——归因会变得含糊。
 - 说明文字写进模块 README，`--build` 与门禁都按这条判（结构审查的 platform 门禁 `tests/gates/structure/platform.js` 扫 `.cmd` / `.bat` 的非 ASCII 与 BOM）。
-- 会话里要执行的相对入口（`tools.*.command` 的首 token）复制到 `/usr/local/lib/solomni/modules/<模块>/<入口>` 并给执行位，cwd 仍是共享的模块根（数据与 userdata 不动）——共享盘（cifs 的合成权限位）不承载执行位，脚本一律用解释器跑（`bash x.sh`）。
+- 会话里要执行的相对入口（`tools.*.command` 的首 token）复制到 `/usr/local/lib/solomni/modules/<模块>/<入口>` 并给执行位，cwd 仍是共享的模块根（数据与 userdata 不动）——共享盘是合成权限位（Windows 的 cifs 用 `file_mode=0755` 全体可执行），不保证逐文件 `chmod`，脚本仍按解释器跑（`bash x.sh`）。
 
 ## 改动本单元时必须同步
 - `MODULE_SPEC.md` → `build:` 字段契约；`RUNTIME_SPEC.md` → 运行包契约与 `kind` 装配。
