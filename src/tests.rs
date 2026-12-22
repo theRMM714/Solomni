@@ -69,6 +69,11 @@ pub(crate) fn test_guest(name: &str) -> String {
     name.to_string()
 }
 
+/// 目的：写一份测试夹具文件（测试层共用，免各处重复 `std::fs::write` 的收尾）。
+pub(crate) fn write_fixture(path: &std::path::Path, bytes: &[u8]) {
+    std::fs::write(path, bytes).expect("写测试夹具");
+}
+
 /// 目的：隔离落点 `target/test-scratch/contract/<name>`（target/ 不入库）。每次先清空再建。
 pub(crate) fn scratch(name: &str) -> std::path::PathBuf {
     let d = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
