@@ -427,7 +427,7 @@ http.createServer((req, res) => {
           'npm --version',
           'echo HOME=$HOME',
           'echo TMPDIR=$TMPDIR',
-          'df -T "$HOME" | tail -n 1 | awk \'{print "FS=" $2}\'',
+          'stat -f -c "FS=%t %T" "$HOME"',
           "printf 'LOCAL-OK\\n' > \"$HOME/home-probe.txt\"",
           'cat "$HOME/home-probe.txt"',
           'echo POSIX-ALL-OK',
