@@ -58,6 +58,8 @@ pub(super) struct QemuHandle {
     pub(super) seed: Option<SeedServer>,
     /// 目的：每租约可写层文件；stop / Drop 时删掉（删会话即丢写层）。
     pub(super) overlay: Option<PathBuf>,
+    /// 目的：每租约 guest 本地执行卷；stop / Drop 时删掉（与会话同生命周期）。
+    pub(super) exec_disk: Option<PathBuf>,
 }
 
 impl QemuHandle {
@@ -78,6 +80,9 @@ impl QemuHandle {
             daemon.stop();
         }
         if let Some(path) = self.overlay.take() {
+            let _ = fs::remove_tree(&path);
+        }
+        if let Some(path) = self.exec_disk.take() {
             let _ = fs::remove_tree(&path);
         }
     }
@@ -222,6 +227,7 @@ impl QemuHandle {
                 "ro": access.ro,
                 "ro_tree": access.ro_tree,
                 "private": access.private,
+                "exec_home": access.exec_home,
                 "net": access.net,
                 // 本次执行的超时秒数：guest helper 到点杀整棵进程树。
                 "timeout_secs": run.timeout_secs,

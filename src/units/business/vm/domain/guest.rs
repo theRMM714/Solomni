@@ -54,6 +54,9 @@ pub struct GuestSpec {
     /// 目的：构建期缓存卷（宿主上的 qcow2）——挂成第二块 virtio-blk 盘，由调用方在 guest 里挂载与对账。
     /// 约束：只有构建 guest 给；会话 guest 与供给编排为 None（它们的盘布局不受影响）。
     pub cache_disk: Option<PathBuf>,
+    /// 目的：每租约的 guest 本地执行卷（宿主 qcow2）——会话 guest 挂成第二块 virtio-blk，由调用方在 guest 里建文件系统并挂载。
+    /// 约束：只有会话 guest 给；构建 guest 的 vdb 是 cache_disk，二者不并给。
+    pub exec_disk: Option<PathBuf>,
 }
 
 /// 目的：一次 guest 执行要用的 per-agent 允许集（已是 guest 写法）。
@@ -65,6 +68,9 @@ pub struct GuestAccess {
     pub ro: Vec<String>,
     pub ro_tree: Vec<String>,
     pub private: String,
+    /// 目的：guest 本地执行卷上的这个 agent 的家目录（空 = 没给本地卷，仍用 private）。
+    /// 约束：只在有 home 的围栏调用里填；由 helper 在 Landlock restrict 前建好并纳入 rw 规则。
+    pub exec_home: String,
     pub cwd: String,
     /// 目的：本次执行要不要保留出站网络；false = guest helper 里 unshare 一个空网络命名空间。
     pub net: bool,
@@ -88,6 +94,17 @@ impl GuestAccess {
         }
         rw.sort();
         rw.dedup();
+        let exec_home = if fence.home.as_os_str().is_empty() {
+            String::new()
+        } else {
+            let leaf = fence
+                .home
+                .file_name()
+                .and_then(|n| n.to_str())
+                .filter(|s| !s.is_empty())
+                .unwrap_or(fence.tag.as_str());
+            format!("{}/{}", EXEC_HOME_ROOT, safe_home_segment(leaf))
+        };
         GuestAccess {
             agent: fence.tag.clone(),
             rw: map(&rw),
@@ -98,6 +115,7 @@ impl GuestAccess {
             } else {
                 to_guest_path(&fence.home, os, mounts)
             },
+            exec_home,
             cwd: if fence.cwd.as_os_str().is_empty() {
                 String::new()
             } else {
@@ -110,6 +128,35 @@ impl GuestAccess {
     }
 }
 
+/// 目的：guest 本地执行卷的固定挂载点——每租约一块 ext4 盘，给 agent 一个可建链接、可执行的本地 POSIX 面。
+pub const EXEC_VOLUME_MOUNT: &str = "/var/lib/solomni/work";
+/// 目的：本地执行卷上的每个 agent 家目录的父根（HOME / TMPDIR / PATH 前缀都在这下面）。
+pub const EXEC_HOME_ROOT: &str = "/var/lib/solomni/work/agents";
+/// 目的：会话 guest 里本地执行卷的盘设备（根是 vda；构建 guest 的 vdb 是缓存卷，不挂这一块）。
+pub const EXEC_VOLUME_DEVICE: &str = "/dev/vdb";
+/// 目的：本地执行卷的虚拟大小（MiB）；稀疏 qcow2，用多少算多少。
+pub const EXEC_VOLUME_MIB: u64 = 8192;
+
+/// 目的：把每租约的本地执行卷挂到 guest 固定点——没有文件系统就建；挂不上重建一次文件系统再挂，仍失败非零退出。
+/// 约束：挂载点是固定常量（helper 的 exec_home 与它同源）；盘是每次启动新建的空卷。
+pub fn exec_volume_mount_script() -> String {
+    format!(
+        r#"set -e
+MNT={mnt}
+DEV={dev}
+mkdir -p "$MNT"
+if [ -z "$(blkid -o value -s TYPE "$DEV" 2>/dev/null)" ]; then
+  mkfs.ext4 -q -F "$DEV" >/dev/null || {{ printf '本地执行卷建不出文件系统：%s' "$DEV"; exit 1; }}
+fi
+if ! mount -t ext4 "$DEV" "$MNT" 2>/dev/null; then
+  mkfs.ext4 -q -F "$DEV" >/dev/null 2>&1 || {{ printf '本地执行卷建不出文件系统：%s' "$DEV"; exit 1; }}
+  mount -t ext4 "$DEV" "$MNT" || {{ printf '本地执行卷挂不上：%s' "$DEV"; exit 1; }}
+fi
+chmod 0755 "$MNT""#,
+        mnt = sh_quote(EXEC_VOLUME_MOUNT),
+        dev = sh_quote(EXEC_VOLUME_DEVICE),
+    )
+}
 /// 目的：guest 执行输出的截断方式，同时决定回执形状：工具回执只留开头；shell 回执按 shell 契约装配。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputLimit {
@@ -168,6 +215,25 @@ fn safe_segment(s: &str) -> String {
             }
         })
         .collect()
+}
+
+/// 目的：本地执行卷上的家目录段——保留中文等合法文件名字符，只把路径分隔符 / NUL 换成下划线；点段与非空兜底到 `agent`。
+fn safe_home_segment(s: &str) -> String {
+    let cleaned: String = s
+        .chars()
+        .map(|c| {
+            if c == '/' || c == '\\' || c == '\0' {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    if cleaned.is_empty() || cleaned.chars().all(|c| c == '.') {
+        "agent".to_string()
+    } else {
+        cleaned
+    }
 }
 
 /// 目的：把一次 guest 运行的路径译成 guest 拼法——只译**工作目录**与**本机路径型环境变量**（同方言原样）。
@@ -380,6 +446,7 @@ mod tests {
         assert_eq!(access.ro, vec!["/mnt/r1".to_string()]);
         assert_eq!(access.ro_tree, vec!["/mnt/r".to_string()]);
         assert_eq!(access.private, "/mnt/home");
+        assert_eq!(access.exec_home, "/var/lib/solomni/work/agents/home");
         assert_eq!(access.cwd, "/mnt/work");
         assert!(access.net);
         assert!(!access.diagnose);
@@ -387,7 +454,19 @@ mod tests {
         let empty = fence_plan("", vec![Grant::read("/host/r")]);
         let access = GuestAccess::from_fence(&empty, GuestOs::Linux, &mounts);
         assert!(access.private.is_empty());
+        assert!(
+            access.exec_home.is_empty(),
+            "没有 home 的围栏调用不拿本地执行卷家目录"
+        );
         assert_eq!(access.rw, Vec::<String>::new());
+
+        let mount = exec_volume_mount_script();
+        assert!(mount.contains("/var/lib/solomni/work"), "{mount}");
+        assert!(mount.contains("/dev/vdb"), "{mount}");
+        assert!(
+            mount.contains("mkfs.ext4") && mount.contains("mount -t ext4"),
+            "{mount}"
+        );
     }
 
     #[test]

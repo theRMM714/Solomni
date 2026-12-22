@@ -126,14 +126,16 @@ def path_command(name, path_var):
     return ""
 
 
-def follow_interpreters(path, path_var, dirs, seen):
+def follow_interpreters(path, path_var, dirs, seen, add_self=True):
     # 看这层入口的真身目录；脚本再沿 shebang 找它自己 exec 的解释器（如 npm -> env -> node）。
+    # add_self=False：命令里直接执行的相对脚本（其所在目录早由 rw 规则覆盖），只追它的解释器。
     if not path or path in seen:
         return
     seen.add(path)
-    dirs.add(install_dir(os.path.dirname(path)))
+    if add_self:
+        dirs.add(install_dir(os.path.dirname(path)))
     real = os.path.realpath(path)
-    if real != path:
+    if add_self and real != path:
         dirs.add(install_dir(os.path.dirname(real)))
     words = shebang_words(real)
     if not words:
@@ -150,7 +152,7 @@ def follow_interpreters(path, path_var, dirs, seen):
         follow_interpreters(interp, path_var, dirs, seen)
 
 
-def interpreter_dirs(script):
+def interpreter_dirs(script, cwd=""):
     path_var = os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin")
     dirs = set()
     seen = set()
@@ -160,7 +162,13 @@ def interpreter_dirs(script):
             continue
         if os.path.isabs(token):
             continue
-        follow_interpreters(path_command(token, path_var), path_var, dirs, seen)
+        candidate = path_command(token, path_var)
+        if candidate:
+            follow_interpreters(candidate, path_var, dirs, seen)
+            continue
+        local = os.path.join(cwd, token) if cwd else ""
+        if local and os.path.isfile(local) and os.access(local, os.X_OK):
+            follow_interpreters(local, path_var, dirs, seen, False)
     return sorted(d for d in dirs if d and os.path.isdir(d))
 
 
@@ -559,7 +567,15 @@ def main():
     private = policy.get("private", "")
     if private:
         required_dir(private, handled, fd, read_ok, handled)
-    for p in interpreter_dirs(policy.get("script", "")):
+    exec_home = policy.get("exec_home", "")
+    if exec_home and not policy.get("diagnose"):
+        for sub in ("", "tmp", "bin", ".local/bin"):
+            try:
+                os.makedirs(os.path.join(exec_home, sub), exist_ok=True)
+            except OSError as e:
+                die("exec_home(" + exec_home + "): " + str(e))
+        add_dir(exec_home, handled, fd, read_ok, handled)
+    for p in interpreter_dirs(policy.get("script", ""), cwd):
         add_dir(p, read_ok, fd, read_ok, handled)
 
     if libc.prctl(38, 1, 0, 0, 0) != 0:
@@ -587,12 +603,16 @@ def main():
     for k in policy.get("env_names", []):
         if k and k in os.environ:
             env[k] = os.environ[k]
-    home = private or cwd
+    home = exec_home or private or cwd
     if home:
         env["HOME"] = home
-        env["TMPDIR"] = home
-        env["TMP"] = home
-        env["TEMP"] = home
+        scratch = os.path.join(exec_home, "tmp") if exec_home else home
+        env["TMPDIR"] = scratch
+        env["TMP"] = scratch
+        env["TEMP"] = scratch
+    if exec_home:
+        env["PATH"] = (os.path.join(exec_home, ".local", "bin") + ":"
+                       + os.path.join(exec_home, "bin") + ":" + env["PATH"])
 
     # 本次调用没有网络 reach：给子进程一个空网络命名空间。失败必须 fail-closed，
     # 不能把"应该断网"悄悄降级成"照常联网"。
@@ -681,10 +701,19 @@ mod tests {
         std::fs::create_dir_all(node_root.join("bin")).expect("建 node/bin");
         std::fs::write(bin.join("npm"), "#!/usr/bin/env node\nconsole.log(1)\n").expect("写 npm");
         std::fs::write(node_root.join("bin").join("node"), "ELF-binary\n").expect("写 node");
+        std::fs::write(
+            root.join("localscript.js"),
+            "#!/usr/bin/env node\nconsole.log(2)\n",
+        )
+        .expect("写 localscript.js");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            for p in [bin.join("npm"), node_root.join("bin").join("node")] {
+            for p in [
+                bin.join("npm"),
+                node_root.join("bin").join("node"),
+                root.join("localscript.js"),
+            ] {
                 std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755))
                     .expect("给执行位");
             }
@@ -697,7 +726,7 @@ mod tests {
         std::fs::write(
             &harness,
             format!(
-                "{body}\nimport os as _os\n_os.chdir(sys.argv[1])\n_os.environ['PATH'] = sys.argv[2]\nprint('|'.join(interpreter_dirs('cd x && npm install')))\n"
+                "{body}\nimport os as _os\n_os.chdir(sys.argv[1])\n_os.environ['PATH'] = sys.argv[2]\nprint('NPM=' + '|'.join(interpreter_dirs('cd x && npm install')))\nprint('REL=' + '|'.join(interpreter_dirs('./localscript.js', _os.getcwd())))\n"
             ),
         )
         .expect("写 harness");
@@ -710,9 +739,16 @@ mod tests {
         let stdout = String::from_utf8_lossy(&out.stdout);
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(out.status.success(), "harness 要成功：{stderr}\n{stdout}");
+        let node_want = node_root.to_string_lossy().into_owned();
+        let npm = stdout.lines().find(|l| l.starts_with("NPM=")).unwrap_or("");
         assert!(
-            stdout.contains(&node_root.to_string_lossy().into_owned()),
+            npm.contains(&node_want),
             "npm 的 shebang env node 要为 node 真身安装根放行：{stdout} / {stderr}"
+        );
+        let rel = stdout.lines().find(|l| l.starts_with("REL=")).unwrap_or("");
+        assert!(
+            rel.contains(&node_want),
+            "cwd 里直接执行的相对脚本，其 shebang 解释器也要放行：{stdout} / {stderr}"
         );
     }
 }

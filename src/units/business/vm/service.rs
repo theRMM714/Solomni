@@ -336,6 +336,7 @@ impl Vm for VmService {
                 .map(|s| s.to_string())
                 .collect(),
             private: String::new(),
+            exec_home: String::new(),
             cwd: String::new(),
             net: false,
             diagnose: true,
@@ -444,6 +445,7 @@ mod tests {
             seed: None,
             isolated: false,
             cache_disk: None,
+            exec_disk: None,
         }
     }
 

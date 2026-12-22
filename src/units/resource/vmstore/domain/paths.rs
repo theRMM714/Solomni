@@ -66,6 +66,12 @@ impl Paths {
         self.vm().join("overlays")
     }
 
+    /// 目的：每租约的 guest 本地执行卷（`<overlays>/<租约>.exec.qcow2`；随会话 guest 一起收）。
+    pub fn exec_volume(&self, lease: &str) -> PathBuf {
+        self.overlays()
+            .join(format!("{}.exec.qcow2", safe_segment(lease)))
+    }
+
     /// 目的：构建状态目录（`<build-state>/`）。
     pub fn build_states(&self) -> PathBuf {
         self.vm().join("build-state")
@@ -155,6 +161,10 @@ mod tests {
         );
         assert_eq!(p.downloads(), vm.join("cache"));
         assert_eq!(p.overlays(), vm.join("overlays"));
+        assert_eq!(
+            p.exec_volume("debian-13"),
+            vm.join("overlays").join("debian-13.exec.qcow2")
+        );
         assert_eq!(
             p.build_state("demo"),
             vm.join("build-state").join("demo.json")
