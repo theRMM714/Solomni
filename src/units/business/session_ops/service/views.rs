@@ -271,12 +271,14 @@ impl SessionOpsService {
                     Some(Session::Single(s)) => s.freshness_stats(),
                     None => None,
                 };
-                // 累计用量是**这条会话自己**的账面（子会话各记各的，不汇总到工作根）：与"当前上下文用量"分开。
-                let usage_totals = self
+                // 累计用量是这条会话自己的账面：生成中对象在工作线程上，视图把这次生成已发生的真实调用增量叠在 meta 累计上；
+                // 交回时 put_single 把增量并进 meta 并摘掉它，所以回合末不重复。
+                let mut usage_totals = self
                     .history
                     .meta(&sid)
                     .map(|m| m.usage_totals)
                     .unwrap_or_default();
+                usage_totals.add(turn.live_usage(&sid));
                 let thinking = match work_root(self.history.as_ref(), &sid) {
                     Ok(root) => thinking_cache
                         .entry(root.clone())

@@ -58,6 +58,19 @@ pub fn assemble(
 ///   出口当参数传而不是让回调捕获它——否则回调借着 sink，调用方随后用不了同一个 sink。
 pub type RoundSink<'a> = dyn FnMut(&Round, &mut dyn FnMut(SessionEvent)) + 'a;
 
+/// 目的：一次模型调用返回结束时的用量事实：供应商报回的原始 usage（没报 = None）、这次是否被用户停下、
+///   以及没报 usage 时给完整回复兜底估算用的字符数（发送视图的消息 + 本轮回复）。
+/// 约束：只在 `chat.complete` 返回后、解析与工具执行之前由 `converse_with` 交出一次；不做任何累加。
+pub struct CallUsage {
+    pub usage: Option<crate::units::business::llm::api::TokenUsage>,
+    pub cancelled: bool,
+    pub estimated_chars: usize,
+}
+
+/// 目的：一次模型调用返回结束后的用量回调：拿到这次调用的用量事实 + 本次出口（与 `RoundSink` 同法传 sink）。
+/// 约束：在 `chat.complete` 返回后、解析与工具执行之前调用；同一次模型调用只调一次（一回复多工具调用不重复）。
+pub type UsageSink<'a> = dyn FnMut(CallUsage, &mut dyn FnMut(SessionEvent)) + 'a;
+
 /// 目的：一轮模型调用的产出（一轮 = 一条文本转录行；有工具时紧跟一条工具行）。
 /// 约束：原始输出不进工具行——由 Round.raw 随该回复首轮携带，工具行只记参数与回执。
 pub struct Round {
@@ -81,9 +94,6 @@ pub struct Round {
     ///   约束：它**不进对话**（text_msgs 为空，行上带 cut）——点「继续」是从断点**重开一轮**，
     ///   不是把这半句当发言续写（见 docs/session/session-model.md）。
     pub cut: bool,
-    /// 目的：这一轮的供应商用量（`None` = 没报 / 失败轮）；回合末由驱动并进会话的累计。
-    /// 约束：原样透传，不做估算——账面上只记真实花费。
-    pub usage: Option<crate::units::business::llm::api::TokenUsage>,
 }
 
 impl Round {
@@ -177,6 +187,8 @@ pub fn converse_with(
     on: &mut dyn FnMut(Chunk) -> bool,
     on_tool: &mut dyn FnMut(&ToolCallView),
     on_round: &mut RoundSink<'_>,
+    // 一次模型调用返回结束（解析与工具执行之前）交出的用量事实：核心据此逐次上报与记账。
+    on_usage: &mut UsageSink<'_>,
     sink: &mut dyn FnMut(SessionEvent),
     // 工具层提问端口：围栏这类"装不上就先问"的执行层经它请用户裁决（None = 没有可回答的前端）。
     ask: Option<&dyn crate::kernel::ports::AskUser>,
@@ -288,6 +300,24 @@ pub fn converse_with(
         let user_stopped = done.cancelled || cancel.load(std::sync::atomic::Ordering::Relaxed);
         // 这一轮的用量先取出来：下面几处分支会遮蔽 `done`（工具批次结果同名）。
         let usage = done.usage;
+        // 流式结束 / 这一次模型调用返回结束：**就在这一格**把用量交出去（解析与工具执行之前）。
+        // 供应商报回的 usage 是精确事实；没报时只给完整回复按发送视图字符估算（中断 / 失败不伪造估算）。
+        if done.error.is_none() {
+            let estimated_chars = msgs
+                .iter()
+                .map(|m| m.content.chars().count())
+                .sum::<usize>()
+                + done.raw.chars().count()
+                + done.reasoning.chars().count();
+            on_usage(
+                CallUsage {
+                    usage,
+                    cancelled: user_stopped,
+                    estimated_chars,
+                },
+                sink,
+            );
+        }
         if user_stopped {
             // 这一轮只记录"未执行"的失败行；循环顶部据此退出，不再发起下一次调用。
             aborted = true;
@@ -313,7 +343,6 @@ pub fn converse_with(
                     finish: done.finish.clone(),
                     error: None,
                     cut: true,
-                    usage,
                 });
             }
         }
@@ -330,7 +359,6 @@ pub fn converse_with(
                 finish: String::new(),
                 error: Some(err),
                 cut: false,
-                usage,
             });
             return rounds;
         }
@@ -446,7 +474,6 @@ pub fn converse_with(
                 finish,
                 error: None,
                 cut: false,
-                usage,
             });
             return rounds;
         }
@@ -575,7 +602,6 @@ pub fn converse_with(
                         finish: finish.clone(),
                         error: None,
                         cut: false,
-                        usage,
                     });
                 }
                 continue;
@@ -623,7 +649,6 @@ pub fn converse_with(
                         finish: finish.clone(),
                         error: None,
                         cut: false,
-                        usage,
                     });
                     continue;
                 }
@@ -684,7 +709,6 @@ pub fn converse_with(
                     finish: finish.clone(),
                     error: None,
                     cut: false,
-                    usage,
                 });
             }
             // 合法信封：**一次回复里的多个调用一起执行**（同一套声明并发调度），各成一条工具行。
@@ -806,7 +830,6 @@ pub fn converse_with(
                         finish: finish.clone(),
                         error: None,
                         cut: false,
-                        usage,
                     });
                 }
             }
@@ -836,7 +859,6 @@ pub fn converse_with(
                     finish,
                     error: None,
                     cut: false,
-                    usage,
                 });
                 return rounds;
             }

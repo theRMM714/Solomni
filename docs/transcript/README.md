@@ -33,6 +33,7 @@
 - 日志本体是 `Content`：一串 `Entry`（`Line` 转录行 / `Fact` 带 kind 的事实 / `Raw` 不认识的事件）。**基础面只追加**（`push_line` / `push_fact`），没有基础截断——行 id 单调、不重用。
 - 写扩展各自追加自己的 kind：流程追加 `stage`，压缩追加 `compact`，改需求追加 `supersede`（带旧需求行 id）。kind 不参与决策，因此不需要注册表。
 - 读扩展不改数据、只产出视图：`folded_away`（当前活动视图）、`superseded`（过滤被替代的需求行）、`cut_before`（fork 前缀复制与裁尾）、`last_usage`、`last_compaction`。
+- `usage` 事实的 `line` 是那次模型调用产出回复的首行 id：`cut_before` 在 fork 前缀时按它随前缀一起裁掉（只留前缀回复的用量），`last_usage` 取剩余事实里的最后一条（用例 `src/tests/api/usage.rs::fork_prefix_keeps_only_included_usage_and_rebuild_restores_it`）。
 - 「活动视图」不是截断：转录只追加，旧行不删除。`cut_before` 只用于 fork 复制到目标行的前缀。
 - 落盘不在本单元：线格式与本体的互转是 `of_events` / `to_events`，文件由会话单元的 `FsHistory` 读写；本单元不碰 IO。
 ## 改动本单元时必须同步

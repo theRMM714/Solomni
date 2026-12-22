@@ -4,7 +4,7 @@
 //! 联动：`runtime` 持一份 `Turn` 并经它放取会话；取事实的一侧从 `session_ports` 取入站面，再交 `agentloop` 装配。
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use crate::kernel::ports::Log;
 use crate::units::business::agentloop::api::SessionPorts;
@@ -17,7 +17,7 @@ use crate::units::business::prompt::api::Prompt;
 use crate::units::business::residents::api::ResidentOps;
 use crate::units::business::sandbox::api::SandboxPolicies;
 use crate::units::business::session_model::api::SessionDecls;
-use crate::units::business::session_model::api::SessionId;
+use crate::units::business::session_model::api::{SessionId, UsageTotals};
 use crate::units::business::tools::api::{ToolExec, Tools};
 use crate::units::business::turn_state::api::History;
 use crate::units::business::turn_state::domain::decisions::Gates;
@@ -232,5 +232,20 @@ impl Turn {
     /// 目的：读会话最近一次 shell 的快照；没跑过就是 None。
     pub fn shell_view(&self, sid: &str) -> Option<ShellLive> {
         self.state.shell_view(sid)
+    }
+
+    /// 目的：登记这次生成共用的用量账本（`take_single` 取会话时挂上）。
+    pub fn track_usage(&mut self, sid: SessionId, delta: Arc<Mutex<UsageTotals>>) {
+        self.state.track_usage(sid, delta);
+    }
+
+    /// 目的：读生成中会话已经发生的真实调用累计（视图叠加到 meta 累计上；没有 = 全零）。
+    pub fn live_usage(&self, sid: &str) -> UsageTotals {
+        self.state.live_usage(sid)
+    }
+
+    /// 目的：摘掉生成中会话的用量账本（生成交回 / 崩溃收尾时调用）。
+    pub fn clear_usage(&mut self, sid: &str) {
+        self.state.clear_usage(sid);
     }
 }

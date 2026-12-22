@@ -4,10 +4,12 @@
 //! 联动：turn 能力的生成流程取 AgentSession 后调这些方法；契约见 docs/session/session-model.md。
 
 use super::io::{CompactedTurn, TurnIo};
-use super::round::{Round, RoundSink, assemble, build_round_lines, converse_with};
+use super::round::{
+    CallUsage, Round, RoundSink, UsageSink, assemble, build_round_lines, converse_with,
+};
 use crate::units::business::agentloop::api::{AgentSession, TurnRun, delta_visible, stream_piece};
 use crate::units::business::llm::api::{Chunk, Msg};
-use crate::units::business::transcript::api::{LineView, SessionEvent, ToolCallView};
+use crate::units::business::transcript::api::{ContextUsage, LineView, SessionEvent, ToolCallView};
 use std::sync::atomic::AtomicBool;
 
 /// 目的：只把被总结的前缀发给模型、只声明 compact 工具，跑一次模型并返回摘要。
@@ -63,7 +65,11 @@ pub fn compact_turn(
     };
     let done = chat.complete(&msgs, opts, &mut keep);
     // 压缩调用也是真实花费：并进会话的累计（下一轮据此不再重复触发压缩的那份估算不在此列）。
-    if let Some(u) = done.usage {
+    // 优先本次 `Completion.usage`；通道只在 `last_usage` 留了同一次成功事实的，完整成功时也认。
+    let reported = done
+        .usage
+        .or_else(|| done.error.is_none().then(|| chat.last_usage()).flatten());
+    if let Some(u) = reported {
         s.note_usage(u);
     }
     if let Some(err) = done.error {
@@ -264,12 +270,17 @@ fn run_rounds(
     sink: &mut dyn FnMut(SessionEvent),
 ) -> Vec<Round> {
     let label = s.id.clone();
+    let window = s.context_window();
+    // 这次生成的精确用量账本：工作线程逐次回调直接记账，核心视图把它叠加到 meta 累计上。
+    let usage_live = s.usage_delta_handle();
+    // 约定文档变了就先追加回执，再问模型：追加在末尾，所以不动已缓存的前缀。
+    // 必须赶在下面捕获 `next_line` **之前**：注入行会推进 `s.next_line`，否则回复行号会与它撞号。
+    sync_context_docs(s, sink);
     // 取消位在整段回合里只读地观察：每一轮构造行/收尾时都重新读，不能用开始时的快照。
     let next_line = std::cell::Cell::new(s.next_line);
-    // 这次问询第一行会落在哪个 id：usage 事件跟着它，回档到它之前时用量一起失效。
-    let usage_line = next_line.get();
     let per_round: std::cell::RefCell<Vec<Vec<LineView>>> = std::cell::RefCell::new(Vec::new());
     let error: std::cell::RefCell<Option<String>> = std::cell::RefCell::new(None);
+    let last_usage: std::cell::RefCell<Option<ContextUsage>> = std::cell::RefCell::new(None);
     let mut on_round = |round: &Round, s: &mut dyn FnMut(SessionEvent)| {
         if let Some(err) = round.error.clone() {
             *error.borrow_mut() = Some(err);
@@ -283,17 +294,38 @@ fn run_rounds(
         }
         per_round.borrow_mut().push(views);
     };
-    // 约定文档变了就先追加回执，再问模型：追加在末尾，所以不动已缓存的前缀。
-    sync_context_docs(s, sink);
-    let rounds = run(s, spec, io, cancel, emit, &mut on_round, sink);
-    s.next_line = next_line.get();
-
-    // 这一回合每一轮（工具轮、被截断的轮、失败轮都算只记它实际报回的）的精确用量并进累计：
-    // 回合可能调用多次模型，`last_usage` 只留最后一次，账面必须逐轮加。
-    for r in &rounds {
-        if let Some(u) = r.usage {
-            s.note_usage(u);
-        }
+    // 一次模型调用返回结束（解析与工具执行之前）就交用量：每条回复各发一次，同回复多工具调用也只一次。
+    // 精确报回 → 按实际入账并上报；没报 → 完整回复按发送视图字符估算（估算不进累计）；被停 / 失败不重报旧值。
+    let mut on_usage = |call: CallUsage, s: &mut dyn FnMut(SessionEvent)| {
+        let usage = match call.usage {
+            Some(tokens) => {
+                // 供应商精确报回的调用是真实花费（被用户停下的调用只要报回了也算）。
+                AgentSession::add_usage(&usage_live, tokens);
+                ContextUsage::from_tokens(tokens, window)
+            }
+            None if call.cancelled => return,
+            None => ContextUsage::estimated(call.estimated_chars, window),
+        };
+        *last_usage.borrow_mut() = Some(usage);
+        s(SessionEvent::Usage {
+            usage,
+            line: next_line.get(),
+        });
+    };
+    let rounds = run(
+        s,
+        spec,
+        io,
+        cancel,
+        emit,
+        (&mut on_round, &mut on_usage),
+        sink,
+    );
+    // 行号与工具行锚一起推进（`set_next_line` 同步 tools 的原子锚）。
+    s.set_next_line(next_line.get());
+    // 最后一次完整回复的用量是会话的"最近一次调用"；全失败 / 被停没有产生用量时不动旧值。
+    if let Some(usage) = last_usage.into_inner() {
+        s.set_last_usage(Some(usage));
     }
 
     // 只补记账（不构造行、不外送）：顺序与出账时序一致。
@@ -344,25 +376,6 @@ fn run_rounds(
                 }
             }
         }
-    }
-    // 至少有一次成功调用：更新用量（供应商精确 / 字符估算），状态栏据此刷新。
-    // 全失败时不更新——别把上一次/上一次成功的数字冒充成这一次的。
-    if rounds.iter().any(|r| r.error.is_none()) {
-        let usage = s
-            .chat
-            .last_usage()
-            .map(|t| {
-                crate::units::business::transcript::api::ContextUsage::from_tokens(
-                    t,
-                    s.context_window,
-                )
-            })
-            .unwrap_or_else(|| s.estimate_usage());
-        s.set_last_usage(Some(usage));
-        sink(SessionEvent::Usage {
-            usage,
-            line: usage_line,
-        });
     }
     // 停止优先于同一次调用的错误：用户按了停止就是「我停的」，不再报成故障。
     let stopped = cancel.load(std::sync::atomic::Ordering::Relaxed);
@@ -504,15 +517,17 @@ fn sync_context_docs(s: &mut AgentSession, sink: &mut dyn FnMut(SessionEvent)) {
 
 /// 以现有对话跑一次工具循环；流式时逐片外送短暂 Delta（信封正文不外流，避免糊屏）。
 /// identity = 本回合的身份块（由驱动按当前提示词册现渲染；不进对话）。
+/// hooks = 逐轮落行与逐次用量两个回调（同 `converse_with` 的取舍：回调各带 sink 参数，收成一对免得参数再拆散）。
 fn run(
     s: &mut AgentSession,
     spec: &TurnRun<'_>,
     io: &TurnIo,
     cancel: &AtomicBool,
     emit: &mut dyn FnMut(SessionEvent),
-    on_round: &mut RoundSink<'_>,
+    hooks: (&mut RoundSink<'_>, &mut UsageSink<'_>),
     sink: &mut dyn FnMut(SessionEvent),
 ) -> Vec<Round> {
+    let (on_round, on_usage) = hooks;
     let label = s.id.clone();
     let llm = io.llm.clone();
     // 两个回调（流式分片 / 工具完成）都要外送短暂事件：把 emit 借出来共享（顺序因此天然正确）。
@@ -563,6 +578,7 @@ fn run(
             (emit.borrow_mut())(SessionEvent::ToolCall(view.clone()));
         },
         on_round,
+        on_usage,
         sink,
         // 工具层提问端口（围栏这类"装不上就先问"）：用户回答走会话的裁决队。
         io.ask.as_deref(),

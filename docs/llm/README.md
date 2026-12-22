@@ -25,7 +25,7 @@
 
 ## 一、token 用量与流式回退
 
-- **token 用量是通道事实**：`Completion.usage` 带供应商回的 prompt / completion / total（拿不到 = None），`Chat::last_usage()` 让调用方在一次工具循环结束后读最近一次用量。
+- **token 用量是通道事实**：`Completion.usage` 带这一次调用供应商回的 prompt / completion / total（拿不到 = None）；会话驱动在每次 `chat.complete` 返回后就按它逐次上报（`src/units/business/agentloop/engine/round.rs`），不再等工具循环结束。`Chat::last_usage()` 保留通道最近一次成功调用的用量，供诊断与压缩调用在本次结果没带 usage 时兜底。
 - 流式请求带本协议的「流式用量」参数（OpenAI 兼容是 `stream_options.include_usage`）；供应商 400/422 明确拒绝该参数时，`HttpChat` 问 `Protocol::drop_stream_usage` 摘掉它**只重试一次**（此时还没收到内容，不会重复正文），用量退回「拿不到」。
 - 非流式直接读响应体 `usage`。
 - **两种供应商形状归一**：Anthropic 的 `input_tokens` 只是"没命中缓存的输入"，归一后 prompt = input + cache_read + cache_creation、total = prompt + completion；OpenAI 形状 `prompt_tokens` 已含命中缓存的部分。流式分块只报一部分字段时 `TokenUsage::widen` 按字段取大合并，不拿半份覆盖整份；两种口径的判定与归一都在 `Protocol::event` / `Protocol::reply` 的实现里。
