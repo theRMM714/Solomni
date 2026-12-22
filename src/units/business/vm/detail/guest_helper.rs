@@ -575,6 +575,14 @@ def main():
             except OSError as e:
                 die("exec_home(" + exec_home + "): " + str(e))
         add_dir(exec_home, handled, fd, read_ok, handled)
+        # 受控端点配置按 $HOME/.work 找：把沙箱的 work 实例挂过来，HOME 换了之后 `solomni work` 仍能走端点。
+        if private:
+            link = os.path.join(exec_home, ".work")
+            if not os.path.lexists(link):
+                try:
+                    os.symlink(private.rstrip("/") + "/.work", link)
+                except OSError:
+                    pass
     for p in interpreter_dirs(policy.get("script", ""), cwd):
         add_dir(p, read_ok, fd, read_ok, handled)
 
