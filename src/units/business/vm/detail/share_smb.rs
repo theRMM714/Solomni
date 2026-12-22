@@ -63,7 +63,8 @@ pub(crate) fn smb_plan(mounts: &[GuestMount], port: u16) -> SharePlan {
         // 有界重试：SMB 握手在慢启动 / 嵌套虚拟化下会瞬时报 "server abruptly closed"；一次就判整台起不来
         // 会把瞬时失败放大成"虚拟机档不可用"。三次都失败必须**非零退出**（循环末尾的子命令不许吞掉失败）。
         guest_scripts.push(format!(
-            "mkdir -p {g} && n=0 && ok=0 && while [ $n -lt 3 ]; do n=$((n+1)); if mount -t cifs //{ip}/s{i} {g} -o port={p},guest,soft,nounix,noserverino,uid=0,gid=0,file_mode=0666,dir_mode=0777{ro}; then ok=1; break; fi; sleep 2; done; if [ $ok -ne 1 ]; then printf '共享 %s 挂载失败（已尝试 %s 次）' {g} $n; exit 1; fi",
+            // mfsymlinks：无 Unix 扩展的 SMB（Windows 宿主）也能建符号链接；file_mode 带 x：共享盘上的 native 二进制可执行（合成权限位没有 per-file chmod，限全有/全无）。
+            "mkdir -p {g} && n=0 && ok=0 && while [ $n -lt 3 ]; do n=$((n+1)); if mount -t cifs //{ip}/s{i} {g} -o port={p},guest,soft,mfsymlinks,nounix,noserverino,uid=0,gid=0,file_mode=0755,dir_mode=0777{ro}; then ok=1; break; fi; sleep 2; done; if [ $ok -ne 1 ]; then printf '共享 %s 挂载失败（已尝试 %s 次）' {g} $n; exit 1; fi",
             g = sh_quote(&m.guest),
             ip = GUEST_SMB_IP,
             i = i,
@@ -223,6 +224,13 @@ mod tests {
         assert!(
             !script.contains("dir_mode=0777,ro"),
             "可写挂载不该带 ro：{:?}",
+            script
+        );
+        assert!(
+            script.contains("mfsymlinks")
+                && script.contains("file_mode=0755")
+                && !script.contains("file_mode=0666"),
+            "无 Unix 扩展的 cifs 要靠 mfsymlinks 建链接、靠带 x 的 file_mode 执行 native 二进制：{:?}",
             script
         );
         assert!(
