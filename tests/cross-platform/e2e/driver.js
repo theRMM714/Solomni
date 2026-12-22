@@ -1127,7 +1127,7 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
       'TMPDIR 指本地执行卷的 tmp',
       posixOut.slice(0, 600),
     );
-    assert(/^FS=ext4$/m.test(posixOut), 'HOME 在 guest 本地 ext4 卷上（不是 cifs）', posixOut.slice(0, 600));
+    assert(/^FS=ef53\b/m.test(posixOut), 'HOME 在 guest 本地 ext4 卷上（statfs f_type=EF53，不是 cifs）', posixOut.slice(0, 600));
     assert(posixOut.includes('LOCAL-OK'), '本地执行卷的 HOME 可写', posixOut.slice(0, 600));
 
     const saidVmEp = await act(nameVm, 'send_message', { text: '虚拟机档端点' });
