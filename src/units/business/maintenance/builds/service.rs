@@ -555,6 +555,7 @@ impl BuildsService {
                 cwd: String::new(),
                 timeout_secs: 30,
                 output_limit: crate::units::business::vm::api::OutputLimit::Head,
+                local_home: false,
             },
         );
         // 构建失败：缓存留着（现场可复现），但清临时目录并 trim，避免失败也把卷撑大。
@@ -602,6 +603,7 @@ impl BuildsService {
                 cwd: String::new(),
                 timeout_secs,
                 output_limit: crate::units::business::vm::api::OutputLimit::HeadAndTail,
+                local_home: false,
             },
         )
     }

@@ -144,6 +144,7 @@ impl GuestBoot {
                 cwd: String::new(),
                 timeout_secs: 60,
                 output_limit: crate::units::business::vm::api::OutputLimit::Head,
+                local_home: false,
             },
         );
         if !mounted.ok {
@@ -172,6 +173,7 @@ impl GuestBoot {
                     cwd: String::new(),
                     timeout_secs: 30,
                     output_limit: crate::units::business::vm::api::OutputLimit::Head,
+                    local_home: false,
                 },
             );
             if !out.ok {

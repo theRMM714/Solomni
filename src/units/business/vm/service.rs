@@ -103,6 +103,10 @@ impl VmService {
                     held.os,
                     &held.mounts,
                 );
+                // 本地执行卷的家目录只给 shell：模块工具的 HOME 是模块 userdata（它用 HOME 下的 config.json）。
+                if !run.local_home {
+                    access.exec_home.clear();
+                }
                 // 只读挂载的包前缀（/opt/...）也要进 per-agent 允许集：命令经 /usr/local/bin
                 // 的软链调用包内解释器时，Landlock 检查的是目标路径。
                 for m in &held.mounts {
@@ -242,6 +246,7 @@ impl Vm for VmService {
             cwd: String::new(),
             timeout_secs: 30,
             output_limit: OutputLimit::Head,
+            local_home: false,
         });
         if !out.ok {
             return Err(format!("把模块入口落进 guest 失败：{}", out.output.trim()));
@@ -348,6 +353,7 @@ impl Vm for VmService {
             cwd: String::new(),
             timeout_secs: diag::DIAGNOSE_TIMEOUT_SECS,
             output_limit: OutputLimit::Head,
+            local_home: false,
         };
         let out = held.vm.channel().exec_fenced(&run, &access);
         if out.ok {
@@ -373,6 +379,7 @@ impl Vm for VmService {
             cwd: String::new(),
             timeout_secs: diag::DIAGNOSE_TIMEOUT_SECS,
             output_limit: OutputLimit::Head,
+            local_home: false,
         });
         let said = probe.output.trim().to_string();
         if said.contains(diag::PROBE_NO_HELPER) {
@@ -457,6 +464,7 @@ mod tests {
             cwd: String::new(),
             timeout_secs: 30,
             output_limit: OutputLimit::Head,
+            local_home: false,
         }
     }
 
@@ -533,6 +541,55 @@ mod tests {
         assert!(
             !recorded.contains("/h/empty"),
             "空 guest 路径不加入只读树：{recorded}"
+        );
+    }
+
+    /// 目的：本地执行卷的家目录只给 shell（local_home）；模块工具仍用模块 userdata 作 HOME。
+    #[test]
+    fn local_home_goes_only_to_shell_runs() {
+        let engine = FakeEngine::new();
+        let vm = VmService::new(Arc::new(engine.clone()), shares());
+        vm.guest_start(&spec("L")).expect("guest_start");
+        let fence = FencePlan {
+            tag: "甲".to_string(),
+            lease: "L".to_string(),
+            home: PathBuf::from("/h/trees/t/s01"),
+            cwd: PathBuf::from("/h/trees/t/s01"),
+            grants: Vec::new(),
+            net: NetPolicy::Off,
+        };
+        let mut shell = run("echo hi");
+        shell.local_home = true;
+        assert!(vm.guest_run_fenced("L", &shell, &fence).ok);
+        let last = engine
+            .calls
+            .lock()
+            .expect("锁")
+            .iter()
+            .rev()
+            .find(|c| c.starts_with("fenced:"))
+            .cloned()
+            .expect("要有 fenced 记录");
+        assert!(
+            last.contains("/var/lib/solomni/work/agents/s01"),
+            "shell 要拿 guest 本地执行卷的家目录：{last}"
+        );
+
+        let module = run("echo hi");
+        assert!(!module.local_home, "模块工具默认不用本地执行卷的家目录");
+        assert!(vm.guest_run_fenced("L", &module, &fence).ok);
+        let last = engine
+            .calls
+            .lock()
+            .expect("锁")
+            .iter()
+            .rev()
+            .find(|c| c.starts_with("fenced:"))
+            .cloned()
+            .expect("要有 fenced 记录");
+        assert!(
+            !last.contains("/var/lib/solomni/work/agents/"),
+            "模块工具的 HOME 是模块 userdata，不该被本地执行卷家目录顶掉：{last}"
         );
     }
 

@@ -663,6 +663,7 @@ pub fn install(channel: &mut dyn GuestChannel) -> Result<(), String> {
         cwd: String::new(),
         timeout_secs: 30,
         output_limit: crate::units::business::vm::domain::guest::OutputLimit::Head,
+        local_home: false,
     });
     if !mk.ok {
         return Err(format!("建 guest 助手目录失败：{}", mk.output));
@@ -675,6 +676,7 @@ pub fn install(channel: &mut dyn GuestChannel) -> Result<(), String> {
         cwd: String::new(),
         timeout_secs: 30,
         output_limit: crate::units::business::vm::domain::guest::OutputLimit::Head,
+        local_home: false,
     });
     if !chmod.ok {
         return Err(format!("给 guest 助手加执行位失败：{}", chmod.output));

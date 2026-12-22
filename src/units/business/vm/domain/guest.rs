@@ -179,6 +179,8 @@ pub struct GuestRun {
     pub timeout_secs: u64,
     /// 目的：输出超限时的截断方式。
     pub output_limit: OutputLimit,
+    /// 目的：这一趟是否用 guest 本地执行卷承载 HOME/TMPDIR/PATH（只有 shell 是 true；模块工具的 HOME 是模块 userdata）。
+    pub local_home: bool,
 }
 
 /// 目的：模块入口在 guest 本地副本里的落点（`/usr/local/lib/solomni/modules/<模块>/<入口>`）。
@@ -264,6 +266,7 @@ pub fn translate_run(run: &GuestRun, os: GuestOs, mounts: &[GuestMount]) -> Gues
         },
         timeout_secs: run.timeout_secs,
         output_limit: run.output_limit,
+        local_home: run.local_home,
     }
 }
 
