@@ -16,6 +16,7 @@ const openShellCard = (...a) => app.openShellCard(...a);
 const openToolsMenu = (...a) => app.openToolsMenu(...a);
 const openWorkCard = (...a) => app.openWorkCard(...a);
 const paintShellCard = (...a) => app.paintShellCard(...a);
+const paintContextCard = (...a) => app.paintContextCard(...a);
 const refreshState = (...a) => app.refreshState(...a);
 
 /// 选择器简写：模块内的 DOM 查找一律走注入的 doc。
@@ -186,58 +187,46 @@ function bindStatusDrag(inner) {
   });
 }
 
-function syncStatusbar(s) {
-  const box = $('#session-status');
-  if (!box) return;
-  if (!s || state.activeSid !== s.sid) {
-    box.classList.add('hidden');
-    box.innerHTML = '';
-    return;
-  }
-  const print = statusPrintOf(s);
-  if (s.statusPrint === print) {
-    box.classList.remove('hidden');
-    paintShellCard();
-    return;
-  }
-  s.statusPrint = print;
-  box.innerHTML = '';
-  box.classList.remove('hidden');
-  const inner = doc.createElement('div');
-  inner.className = 'session-status-inner';
-  inner.tabIndex = 0;
-  inner.setAttribute('role', 'group');
-  inner.setAttribute('aria-label', '会话状态，可横向滚动');
-  bindStatusDrag(inner);
+/* 状态栏 DOM 视图：同一会话的刷新只原地更新槽位内容（不换节点、不 innerHTML=''），
+ * 切会话才整栏重建；槽位集合变化就地增删。横向 scrollLeft 由同一个 inner 保留。
+ * 视图缓存放在模块里而不是会话对象上（切走再切回不能拿旧 print 跳过绘制）。 */
+let statusView = null; // { sid, bar, inner, prev, next, chips, print, kinds }
 
-  // 网络档位：proxy 与子会话都必须看得见它实际用的档（档位由执行环境能不能出站决定）。
-  if (s.permission_label) {
-    const permChip = ui.statusChip({
-      icon: 'shield',
+function slotKinds(s) {
+  const kinds = [];
+  if (s.permission_label) kinds.push('permission');
+  if (s.thinking) kinds.push('thinking');
+  if (s.shell) kinds.push('shell');
+  if (!s.flows) kinds.push('context');
+  kinds.push('tools');
+  kinds.push('work');
+  return kinds;
+}
+
+function chipTextNode(chip) {
+  return Array.from(chip.children || []).find((c) => String(c.className).split(' ').includes('status-chip-text')) || null;
+}
+
+/// 一个 chip 槽位的当前展示事实（文案 / tip / 配色）；只为当前会话计算，建节点与原地更新共用。
+function chipView(kind, s) {
+  if (kind === 'permission') {
+    return {
+      icon: 'shield', label: '网络档位',
       text: s.permission_label + (s.permission_narrowed ? '（收窄）' : ''),
-      label: '网络档位',
-      title: '当前网络档位：' + s.permission_label + '（点开可切换；子会话只能收窄）',
-    });
-    permChip.onclick = () => openPermissionMenu(permChip, s);
-    inner.appendChild(permChip);
+      tip: '当前网络档位：' + s.permission_label + '（点开可切换；子会话只能收窄）',
+      cls: '',
+    };
   }
-
-  // 思考强度：工作根一个档；只列这组模型都登记了的档。
-  if (s.thinking) {
+  if (kind === 'thinking') {
     const th = s.thinking;
-    const thChip = ui.statusChip({
-      icon: 'cpu',
+    return {
+      icon: 'cpu', label: '思考强度',
       text: '思考 ' + (th.label || '未设置'),
-      label: '思考强度',
-      title: (th.note ? th.note : '当前思考强度：' + (th.label || '未设置') + '（点开可切换；子会话与工作根共享）'),
+      tip: th.note ? th.note : '当前思考强度：' + (th.label || '未设置') + '（点开可切换；子会话与工作根共享）',
       cls: th.note ? 'warn' : '',
-    });
-    thChip.onclick = () => openThinkingMenu(thChip, s);
-    inner.appendChild(thChip);
+    };
   }
-
-  // shell：运行中 / 最近一次的结果；点开看命令、cwd、退出码与回执预览。
-  if (s.shell) {
+  if (kind === 'shell') {
     const sh = s.shell;
     const running = shellRunning(sh);
     const dur = fmtDuration(shellSecs(sh));
@@ -253,66 +242,96 @@ function syncStatusbar(s) {
       text = 'shell ' + code + hist + since;
     } else if (sh.exit_code == null) text = 'shell ' + (sh.ok ? '完成' : '中止') + since;
     else text = 'shell 退出码 ' + sh.exit_code + since;
-    const shellChip = ui.statusChip({
-      icon: 'terminal',
-      text,
-      label: 'shell',
-      title: (running ? '正在执行：' : '最近一次：') + sh.command,
+    return {
+      icon: 'terminal', label: 'shell', text,
+      tip: (running ? '正在执行：' : '最近一次：') + sh.command,
       cls: running ? 'warn' : (sh.ok ? '' : 'danger'),
-    });
-    shellChip.onclick = () => openShellCard(s, shellChip);
-    inner.appendChild(shellChip);
+    };
   }
-
-  // 协作主会话没有一条持续发给模型的对话：不显示上下文 chip（不伪造数字）。
-  if (!s.flows) {
+  if (kind === 'context') {
     const c = s.context;
     // 窗口登记为 0 = 本轮没拿到窗口：按后端 128K 兜底算占用，与卡片同一份口径。
     const win = Number((c && c.window) || 0) || 128000;
     const pct = c ? Math.min(100, (Number(c.total_tokens || 0) / win) * 100) : null;
-    const label = c
+    const text = c
       ? (c.exact ? '' : '≈') + fmtTokens(c.total_tokens) + ' tok · ' + pct.toFixed(1) + '%'
       : '上下文 —';
     const tip = c
       ? '上下文：' + (c.exact ? '供应商 usage（精确）' : '按字符估算') +
         '；' + fmtTokens(c.total_tokens) + ' / ' + fmtTokens(win) + ' tokens'
       : '已经有模型调用后显示上下文用量';
-    const chip = ui.statusChip({
-      icon: 'chart',
-      text: label,
-      label: '上下文用量',
-      title: tip,
-      cls: ctxChipClass(pct),
-      onClick: () => openContextCard(s, chip),
-    });
-    inner.appendChild(chip);
+    return { icon: 'chart', label: '上下文用量', text, tip, cls: ctxChipClass(pct) };
   }
-
-  // 工具：先放手动压缩；所有会话都给入口，协作主会话的项置灰并写明原因。
-  const toolsChip = ui.statusChip({
-    icon: 'gear',
-    text: '工具 · 压缩',
-    label: '工具与压缩',
-    title: '压缩上下文（/compact）',
-    onClick: () => openToolsMenu(toolsChip, s),
-  });
-  inner.appendChild(toolsChip);
-
-  // 共享区提交：head + 相对时间；点击看详情 / 全部提交。
+  if (kind === 'tools') {
+    return { icon: 'gear', label: '工具与压缩', text: '工具 · 压缩', tip: '压缩上下文（/compact）', cls: '' };
+  }
+  // work
   const work = s.work;
   const head = work && work.head;
-  let workLabel = 'work …';
-  if (s.workError) workLabel = 'work 不可用';
-  else if (work) workLabel = head ? '#' + head.id + ' work · ' + timeAgo(head.time) : 'work 空';
-  const workChip = ui.statusChip({
-    icon: 'git',
-    text: workLabel,
-    label: '共享区提交',
-    title: head ? ('#' + head.id + ' ' + head.author + '：' + head.message) : '共享区提交历史',
+  let text = 'work …';
+  if (s.workError) text = 'work 不可用';
+  else if (work) text = head ? '#' + head.id + ' work · ' + timeAgo(head.time) : 'work 空';
+  return {
+    icon: 'git', label: '共享区提交', text,
+    tip: head ? ('#' + head.id + ' ' + head.author + '：' + head.message) : '共享区提交历史',
     cls: s.workError ? 'warn' : '',
-    onClick: () => openWorkCard(s, workChip),
+  };
+}
+
+/// chip 的点击动作：按当前显示的会话对象取，不捕获建节点时的旧 s（会话对象替换 / 切回都对得上）。
+function chipAction(kind, chip) {
+  const cur = statusView && state.sessions.get(statusView.sid);
+  if (!cur || state.activeSid !== cur.sid) return;
+  if (kind === 'permission') openPermissionMenu(chip, cur);
+  else if (kind === 'thinking') openThinkingMenu(chip, cur);
+  else if (kind === 'shell') openShellCard(cur, chip);
+  else if (kind === 'context') openContextCard(cur, chip);
+  else if (kind === 'tools') openToolsMenu(chip, cur);
+  else if (kind === 'work') openWorkCard(cur, chip);
+}
+
+/// 新建一个 chip 节点（只在整栏重建或槽位新增时调用）。context / tools 保留原有调用形状（末尾下箭头）。
+function buildChip(kind, s) {
+  const view = chipView(kind, s);
+  const withCaret = kind === 'context' || kind === 'tools';
+  let chip;
+  chip = ui.statusChip({
+    icon: view.icon, text: view.text, label: view.label, title: view.tip, cls: view.cls,
+    onClick: withCaret ? () => chipAction(kind, chip) : undefined,
   });
-  inner.appendChild(workChip);
+  chip.onclick = () => chipAction(kind, chip);
+  return chip;
+}
+
+/// 原地刷新一个已有 chip 的文案 / tip / 配色（不换节点，保住 anchor / 焦点 / 悬停态）。
+function paintChip(kind, chip, s) {
+  const view = chipView(kind, s);
+  const t = chipTextNode(chip);
+  if (t) t.textContent = view.text;
+  if (view.tip) chip.dataset.tip = view.tip;
+  else delete chip.dataset.tip;
+  chip.className = 'status-chip' + (view.cls ? ' ' + view.cls : '');
+}
+
+function isExpanded(chip) {
+  const v = chip.getAttribute ? chip.getAttribute('aria-expanded') : (chip.attrs && chip.attrs['aria-expanded']);
+  return v === 'true';
+}
+
+function buildStatusbar(box, s) {
+  box.innerHTML = '';
+  const inner = doc.createElement('div');
+  inner.className = 'session-status-inner';
+  inner.tabIndex = 0;
+  inner.setAttribute('role', 'group');
+  inner.setAttribute('aria-label', '会话状态，可横向滚动');
+  bindStatusDrag(inner);
+  const chips = {};
+  for (const kind of slotKinds(s)) {
+    const chip = buildChip(kind, s);
+    chips[kind] = chip;
+    inner.appendChild(chip);
+  }
   const bar = doc.createElement('div');
   bar.className = 'session-status-bar';
   const prev = statusScrollBtn('prev', '向左滚动', inner, -1);
@@ -321,9 +340,75 @@ function syncStatusbar(s) {
   bar.appendChild(inner);
   bar.appendChild(next);
   box.appendChild(bar);
+  statusView = { sid: s.sid, bar, inner, prev, next, chips, print: '', kinds: '' };
   statusScroll = { inner, prev, next };
   updateStatusScroll();
+}
+
+/// 同一会话内的槽位差异：就地增删 / 重排节点（保留已有 chip 节点与横向滚动位置）。
+function reconcileStatusbar(s) {
+  const view = statusView;
+  const kinds = slotKinds(s);
+  for (const kind of Object.keys(view.chips)) {
+    if (kinds.indexOf(kind) >= 0) continue;
+    const chip = view.chips[kind];
+    // 锚在这枚被移除的 chip 上的卡片 / tip 不能留成孤儿。
+    if (isExpanded(chip)) ui.closePopover();
+    if (chip.parentNode === view.inner) view.inner.removeChild(chip);
+    delete view.chips[kind];
+  }
+  let same = view.inner.children.length === kinds.length;
+  for (const kind of kinds) {
+    if (!view.chips[kind]) {
+      view.chips[kind] = buildChip(kind, s);
+      same = false;
+    } else {
+      paintChip(kind, view.chips[kind], s);
+    }
+  }
+  if (same) {
+    for (let i = 0; i < kinds.length; i += 1) {
+      if (view.inner.children[i] !== view.chips[kinds[i]]) { same = false; break; }
+    }
+  }
+  if (!same) for (const kind of kinds) view.inner.appendChild(view.chips[kind]);
+  updateStatusScroll();
+}
+
+function syncStatusbar(s) {
+  const box = $('#session-status');
+  if (!box) return;
+  if (!s || state.activeSid !== s.sid) {
+    if (statusView) {
+      ui.closePopover();
+      ui.closeMenu();
+      statusView = null;
+      statusScroll = { inner: null, prev: null, next: null };
+    }
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  box.classList.remove('hidden');
+  const print = statusPrintOf(s);
+  const kinds = slotKinds(s).join(',');
+  if (!statusView || statusView.sid !== s.sid) {
+    // 切会话：整栏重建（旧 chip 的闭包 / 定位锚点都属于上一个会话）。卡片与菜单一起收掉。
+    ui.closePopover();
+    ui.closeMenu();
+    buildStatusbar(box, s);
+  } else if (statusView.print !== print || statusView.kinds !== kinds) {
+    reconcileStatusbar(s);
+  }
+  statusView.print = print;
+  statusView.kinds = kinds;
   paintShellCard();
+  paintContextCard();
+}
+
+/// 当前显示在状态栏里的某类 chip（共享区卡加载完成重开时取稳定锚点）。
+function currentStatusChip(kind) {
+  return statusView && statusView.chips ? (statusView.chips[kind] || null) : null;
 }
 
 /// 挂载：装配依赖并把本模块的入口交给组装点。
@@ -331,5 +416,5 @@ export function mount(root, deps) {
   ({ g, doc, state, api, ui, app } = deps);
   ({ icon } = ui);
   if (g && g.addEventListener) g.addEventListener('resize', () => updateStatusScroll());
-  Object.assign(root, { openPermissionMenu, openThinkingMenu, switchThinking, switchPermission, syncStatusbar });
+  Object.assign(root, { openPermissionMenu, openThinkingMenu, switchThinking, switchPermission, syncStatusbar, currentStatusChip });
 }

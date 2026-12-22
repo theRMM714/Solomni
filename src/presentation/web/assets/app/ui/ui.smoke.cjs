@@ -21,7 +21,7 @@ function el(tag) {
     setAttribute(k, v) { node.attrs[k] = String(v); if (k === "aria-label") node.ariaLabel = String(v); },
     addEventListener(t, f) { (node._h[t] = node._h[t] || []).push(f); },
     removeEventListener() {},
-    contains(n) { return node.children.indexOf(n) >= 0; },
+    contains(n) { let c = n; while (c) { if (c === node) return true; c = c.parentNode; } return false; },
     getBoundingClientRect() { return { left: 10, top: 0, right: 120, bottom: 24 }; },
   };
   // 与真实 DOM 一致：innerHTML = '' 清空子节点（下拉换选项靠它）。
@@ -257,6 +257,74 @@ fire("focusin", { target: tipTarget });
 check("聚焦也开小卡片", menuRoot.children.length === tipBase + 1);
 fire("focusout", { target: tipTarget });
 check("失焦收起", menuRoot.children.length === tipBase);
+
+// tip / pinned 分层：点击打开的 pinned 卡片不会被悬停 tip 顶掉；pinned 期间不弹 tip；
+// 空 data-tip 忽略；卡片内部 data-tip 不触发 tip；菜单先收 tip 且不并存；Esc / 点外面 / aria-expanded 不回归。
+ui.closeMenu(); ui.closePopover();
+const layerBase = menuRoot.children.length;
+const pinAnchor = el("button");
+const pinTip = el("div");
+pinTip.dataset.tip = "pinned 锚点的悬停说明";
+pinTip.closest = (sel) => (sel === "[data-tip]" ? pinTip : null);
+const pinBody = el("div");
+const insideTip = el("span");
+insideTip.dataset.tip = "卡片内的说明";
+insideTip.closest = (sel) => (sel === "[data-tip]" ? insideTip : null);
+pinBody.appendChild(insideTip);
+const pin = ui.popover(pinAnchor, pinBody, { label: "钉住的卡片" });
+check("pinned 打开写 aria-expanded=true", pinAnchor.attrs["aria-expanded"] === "true", pinAnchor.attrs["aria-expanded"]);
+fire("pointerover", { target: pinTip });
+check("pinned 打开期间 hover 其它 data-tip：不弹 tip、pinned 不动", menuRoot.children.length === layerBase + 1 && menuRoot.children[menuRoot.children.length - 1] === pin.node, menuRoot.children.length);
+fire("focusin", { target: pinTip });
+check("pinned 打开期间 focusin 其它 data-tip：不弹 tip", menuRoot.children.length === layerBase + 1);
+fire("pointerover", { target: insideTip });
+check("pinned 卡片内部的 data-tip 不触发 tip", menuRoot.children.length === layerBase + 1 && menuRoot.children.indexOf(pin.node) >= 0, menuRoot.children.length);
+fire("pointerout", { target: pinTip, relatedTarget: body });
+fire("focusout", { target: pinTip });
+check("pointerout / focusout 只收 tip：pinned 不受影响", pin.node.parentNode === menuRoot && menuRoot.children.length === layerBase + 1);
+pin.close();
+check("关闭 pinned：移除卡片并恢复 aria-expanded=false", menuRoot.children.length === layerBase && pinAnchor.attrs["aria-expanded"] === "false");
+
+// 空 data-tip 不弹 tip（composer 的 data-tip="" 等）。
+const emptyTip = el("span");
+emptyTip.dataset.tip = "";
+emptyTip.closest = (sel) => (sel === "[data-tip]" ? emptyTip : null);
+fire("pointerover", { target: emptyTip });
+check("空 data-tip 不弹 tip", menuRoot.children.length === layerBase, menuRoot.children.length);
+
+// tip → 显式 popover 的替换：tip 先收、pinned 打开；之后 pointerout 不会误关 pinned。
+const tip2 = el("div");
+tip2.dataset.tip = "普通悬停提示";
+tip2.closest = (sel) => (sel === "[data-tip]" ? tip2 : null);
+fire("pointerover", { target: tip2 });
+check("可悬停的 data-tip 正常开 tip", menuRoot.children.length === layerBase + 1 && String(menuRoot.children[menuRoot.children.length - 1].className).indexOf("tip") >= 0);
+const pin2 = ui.popover(pinAnchor, el("div"), {});
+check("ui.popover 先收 tip 再开 pinned（不叠两张）", menuRoot.children.length === layerBase + 1 && menuRoot.children[menuRoot.children.length - 1] === pin2.node, menuRoot.children.length);
+fire("pointerout", { target: tip2, relatedTarget: body });
+check("tip 已被替换后 pointerout 不会关掉 pinned", pin2.node.parentNode === menuRoot);
+fire("pointerover", { target: tip2 });
+check("pinned 期间悬停不叠 tip", menuRoot.children.length === layerBase + 1 && menuRoot.children[menuRoot.children.length - 1] === pin2.node);
+fire("pointerdown", { target: pinAnchor });
+check("按在 pinned 锚点上不关", pin2.node.parentNode === menuRoot);
+fire("keydown", { key: "Escape" });
+check("Esc 关闭 pinned", pin2.node.parentNode === null && menuRoot.children.length === layerBase && pinAnchor.attrs["aria-expanded"] === "false");
+const pin3 = ui.popover(pinAnchor, el("div"), {});
+fire("pointerdown", { target: body });
+check("点 pinned 外面关闭", pin3.node.parentNode === null && menuRoot.children.length === layerBase);
+
+// 菜单：打开先收 tip；菜单期间 hover 不弹 tip；关菜单后恢复。
+fire("pointerover", { target: tip2 });
+check("菜单前 tip 存在", menuRoot.children.length === layerBase + 1);
+const menuAnchor = el("button");
+const menuNode = ui.menu(menuAnchor, [{ label: "项" }]);
+check("打开菜单先收 tip：不与 tip 并存", menuRoot.children.length === layerBase + 1 && menuRoot.children[menuRoot.children.length - 1] === menuNode && !menuRoot.children.some((n) => String(n.className).indexOf("tip") >= 0), menuRoot.children.length);
+fire("pointerover", { target: tip2 });
+check("菜单打开期间 hover 不弹 tip", menuRoot.children.length === layerBase + 1 && menuRoot.children[menuRoot.children.length - 1] === menuNode);
+ui.closeMenu();
+fire("pointerover", { target: tip2 });
+check("菜单关掉后 hover 恢复 tip", menuRoot.children.length === layerBase + 1 && String(menuRoot.children[menuRoot.children.length - 1].className).indexOf("tip") >= 0);
+fire("pointerout", { target: tip2, relatedTarget: body });
+check("tip 离开后清空", menuRoot.children.length === layerBase);
 
 /* ---- 名单 chips（约定文档那类自由条目）：增删去重与空态 ---- */
 const seen = [];

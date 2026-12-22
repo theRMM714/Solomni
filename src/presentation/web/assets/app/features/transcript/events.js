@@ -41,11 +41,13 @@ function absorb(s, ev) {
         prompt_tokens: ev.prompt_tokens || 0,
         completion_tokens: ev.completion_tokens || 0,
         total_tokens: ev.total_tokens || 0,
-        g: ev.window || 0,
+        window: ev.window || 0,
         exact: ev.exact === true,
         cache_read: typeof ev.cache_read === 'number' ? ev.cache_read : null,
         cache_creation: typeof ev.cache_creation === 'number' ? ev.cache_creation : null,
       };
+      // 累计用量（usage_totals）逐条随 /api/state 刷新：每条 usage 都立刻对账一次，别等 3 秒兜底。
+      progress.needState = true;
       return true;
     // 留档回档：折叠分界。内容保留在文件里，可恢复。
     case 'rewind':

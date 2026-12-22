@@ -141,7 +141,8 @@ events.absorb(s1, { type: "ended" });
 check(s1.done === true && s1.running === false && s1.live.length === 0, "结束事件收掉流式块");
 
 events.absorb(s1, { type: "usage", total_tokens: 5, window: 9 });
-check(s1.context.total_tokens === 5 && s1.context.g === 9, "用量只更新状态栏，不进转录");
+check(s1.context.total_tokens === 5 && s1.context.window === 9, "用量只更新状态栏，不进转录（窗口记在 window，不是 g）");
+check(events.progress.needState === true, "每条 usage 都置位对账，让 /api/state 立刻带回最新 usage_totals");
 
 /* ---------- 协作的裁决事实不自造行：计划 / 验收清单 / 交付由后端落成带 id 的行 ---------- */
 const sx = mkSession("sx");

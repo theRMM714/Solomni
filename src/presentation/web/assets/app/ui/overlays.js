@@ -86,6 +86,7 @@ export function createOverlays(dom, icons) {
 
   function menu(anchor, items) {
     closeMenu();
+    hideTip(); // 菜单与悬停 tip 不并存：打开菜单先收 tip
     const m = el('div', 'menu');
     attr(m, 'role', 'menu');
     for (const it of (items || [])) {
@@ -190,21 +191,14 @@ export function createOverlays(dom, icons) {
     };
   }
 
-  /* 锚定小卡片：状态 chip 的详情。点外面 / Esc 关闭；上一张没关就换下一张。 */
+  /* 锚定小卡片分两层：pinned（点击打开的固定卡：状态 chip 详情、help 说明）与 tip（data-tip 悬停 / 聚焦提示）。
+   * 两层各有自己的状态与生命周期：pinned 打开期间不弹 tip、也不被 tip 顶掉；hideTip 只收 tip；
+   * 菜单打开期间不弹 tip，打开菜单先收 tip。两层都挂 #menu-root，共用同一套视口夹取与关闭判据。 */
   let openPopover = null;
-  function closePopover() {
-    if (!openPopover) return;
-    const p = openPopover;
-    openPopover = null;
-    if (p._cleanup) p._cleanup();
-    if (typeof p.onClose === 'function') p.onClose();
-    if (p.node && p.node.parentNode) p.node.parentNode.removeChild(p.node);
-    else if (p.node && p.node.remove) p.node.remove();
-    if (p.anchor && p.anchor.setAttribute) p.anchor.setAttribute('aria-expanded', 'false');
-  }
+  let openTip = null;
 
-  function popover(anchor, content, opts) {
-    closePopover();
+  /// 挂在卡片上的统一交互：点外面 / Esc / 视口滚动收起，按视口夹取位置；返回清理函数与重定位。
+  function mountCard(anchor, content, opts, onDismiss) {
     const o = opts || {};
     const node = el('div', 'popover' + (o.cls ? ' ' + o.cls : ''));
     attr(node, 'role', 'dialog');
@@ -212,7 +206,7 @@ export function createOverlays(dom, icons) {
     node.appendChild(content);
     const root = doc.querySelector('#menu-root') || doc.body;
     root.appendChild(node);
-    // 锚点可能被整帧重建换掉（状态栏会重建 chip）：沿用最后一次量到的位置，别把卡片弹到 0,0。
+    // 锚点可能被整帧重建换掉：沿用最后一次量到的位置，别把卡片弹到 0,0。
     let lastRect = null;
     const place = () => {
       const now = anchor && typeof anchor.getBoundingClientRect === 'function'
@@ -240,20 +234,23 @@ export function createOverlays(dom, icons) {
     place();
     const onDown = (e) => {
       if (e.target === node || (node.contains && node.contains(e.target))) return;
-      if (e.target === anchor || (anchor.contains && anchor.contains(e.target))) return;
-      closePopover();
+      if (e.target === anchor || (anchor && anchor.contains && anchor.contains(e.target))) return;
+      onDismiss();
     };
     const onKey = (e) => {
       if (e.key === 'Escape') {
         if (e.stopPropagation) e.stopPropagation();
-        closePopover();
+        onDismiss();
       }
     };
-    // 页面 / 视口滚动 → 收起（卡片是 fixed，锚点会跑）；卡片自己的滚动（长回执）不关。
+    // 卡片外的滚动 → 收起（卡片是 fixed，锚点会跑）；卡片自己的滚动（长回执）不关。
+    // #stream 的滚动不移动状态栏等容器外的锚点：不关；锚点就在 #stream 里才关。
     const onViewport = (e) => {
       const t = e && e.target;
       if (t && (t === node || (node.contains && node.contains(t)))) return;
-      closePopover();
+      const stream = streamRoot(t);
+      if (stream && !(stream.contains && stream.contains(anchor))) return;
+      onDismiss();
     };
     if (doc.addEventListener) {
       doc.addEventListener('pointerdown', onDown, true);
@@ -263,12 +260,10 @@ export function createOverlays(dom, icons) {
       g.addEventListener('resize', place);
       g.addEventListener('scroll', onViewport, true);
     }
-    if (anchor && anchor.setAttribute) anchor.setAttribute('aria-expanded', 'true');
-    openPopover = {
-      anchor,
+    return {
       node,
-      onClose: o.onClose,
-      _cleanup: () => {
+      place,
+      cleanup: () => {
         if (doc.removeEventListener) {
           doc.removeEventListener('pointerdown', onDown, true);
           doc.removeEventListener('keydown', onKey, true);
@@ -279,36 +274,77 @@ export function createOverlays(dom, icons) {
         }
       },
     };
-    return { node, close: closePopover, place };
   }
 
-  /* 统一悬停：带 data-tip 的节点悬停 / 聚焦时开锚定小卡片（复用 popover 的视口夹取与关闭判据）。
+  /// 滚动目标是否落在 #stream 子树里（#stream 的滚动不移动容器外的锚点）。
+  function streamRoot(t) {
+    let cur = t;
+    while (cur) {
+      if (cur.id === 'stream') return cur;
+      cur = cur.parentNode || null;
+    }
+    return null;
+  }
+
+  function closePopover() {
+    hideTip();
+    if (!openPopover) return;
+    const p = openPopover;
+    openPopover = null;
+    if (p._cleanup) p._cleanup();
+    if (typeof p.onClose === 'function') p.onClose();
+    if (p.node && p.node.parentNode) p.node.parentNode.removeChild(p.node);
+    else if (p.node && p.node.remove) p.node.remove();
+    if (p.anchor && p.anchor.setAttribute) p.anchor.setAttribute('aria-expanded', 'false');
+  }
+
+  function popover(anchor, content, opts) {
+    const o = opts || {};
+    hideTip();
+    closePopover();
+    const card = mountCard(anchor, content, o, closePopover);
+    if (anchor && anchor.setAttribute) anchor.setAttribute('aria-expanded', 'true');
+    openPopover = { anchor, node: card.node, onClose: o.onClose, _cleanup: card.cleanup };
+    return { node: card.node, close: closePopover, place: card.place };
+  }
+
+  /* 统一悬停：带非空 data-tip 的节点悬停 / 聚焦时开锚定 tip 小卡片。
    * 顶替浏览器原生 title 与旧 CSS 单行气泡：气泡长在节点上，会被滚动容器（侧栏列表）裁掉；
-   * 小卡片挂 #menu-root，不受容器裁剪。卡片不接鼠标（pointer-events: none），移入即视为离开锚点。 */
-  let tipAnchor = null;
+   * tip 挂 #menu-root，不受容器裁剪。卡片不接鼠标（pointer-events: none），移入即视为离开锚点。
+   * pinned 卡片 / 菜单打开期间不弹 tip；pinned 卡片内部的 data-tip 不触发 tip；空 data-tip 忽略。 */
   function hideTip() {
-    if (tipAnchor && openPopover && openPopover.anchor === tipAnchor) closePopover();
-    tipAnchor = null;
+    if (!openTip) return;
+    const t = openTip;
+    openTip = null;
+    if (t._cleanup) t._cleanup();
+    if (t.node && t.node.parentNode) t.node.parentNode.removeChild(t.node);
+    else if (t.node && t.node.remove) t.node.remove();
+    if (t.anchor && t.anchor.setAttribute) t.anchor.setAttribute('aria-expanded', 'false');
   }
   function showTip(t) {
-    if (tipAnchor === t) return;
+    if (!t) return;
+    const text = t.dataset && t.dataset.tip;
+    if (!text) return; // 空 data-tip 不弹
+    if (openPopover || openMenu) return; // 钉住的卡片 / 菜单打开时，hover 不抢浮层
+    if (openTip && openTip.anchor === t) return;
     hideTip();
-    tipAnchor = t;
-    popover(t, el('div', 'tip-body', t.dataset.tip || ''), {
-      cls: 'tip',
-      label: t.dataset.tip || '',
-      onClose: () => { tipAnchor = null; },
-    });
+    const card = mountCard(t, el('div', 'tip-body', text), { cls: 'tip', label: text }, hideTip);
+    if (t.setAttribute) t.setAttribute('aria-expanded', 'true');
+    openTip = { anchor: t, node: card.node, _cleanup: card.cleanup };
   }
   function tipOf(e) {
     const t = e && e.target;
-    return t && typeof t.closest === 'function' ? t.closest('[data-tip]') : null;
+    if (!t || typeof t.closest !== 'function') return null;
+    // 已打开的 pinned 卡片内部的 data-tip 不触发悬停提示（否则悬停先关卡，链接点不到）。
+    if (openPopover && openPopover.node && openPopover.node.contains && openPopover.node.contains(t)) return null;
+    const hit = t.closest('[data-tip]');
+    return hit && hit.dataset && hit.dataset.tip ? hit : null;
   }
   if (doc.addEventListener) {
     doc.addEventListener('pointerover', (e) => { const t = tipOf(e); if (t) showTip(t); else hideTip(); });
     doc.addEventListener('pointerout', (e) => {
-      const t = tipAnchor;
-      if (!t) return;
+      if (!openTip) return;
+      const t = openTip.anchor;
       const to = e.relatedTarget;
       if (to && (to === t || (t.contains && t.contains(to)))) return;
       hideTip();
