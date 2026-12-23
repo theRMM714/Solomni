@@ -34,6 +34,17 @@ pub struct PromptTool {
     pub parameters: serde_json::Value,
 }
 
+/// 目的：请求结构的一块——哪类块、内容是什么由后端给出，先后就是 `PromptRecord::parts` 的数组序。
+/// 约束：前端只按这个顺序渲染，不再自己决定「messages 然后 tools」。
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PromptPart {
+    /// 目的：顶层 tools 字段的声明（独立于 messages）；按缓存前缀层级排在消息之前。
+    Tools { tools: Vec<PromptTool> },
+    /// 目的：`messages[]` 里的一条消息（历史折叠占位也是其中一条）。
+    Message { message: PromptMessage },
+}
+
 /// 目的：一条完整请求。`truncated` 只表示为了留存上限截过正文，不代表发送时被截。
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct PromptRecord {
@@ -42,8 +53,8 @@ pub struct PromptRecord {
     pub source: String,
     pub module: String,
     pub model: String,
-    pub messages: Vec<PromptMessage>,
-    pub tools: Vec<PromptTool>,
+    /// 目的：请求的组成块，顺序由后端决定：有工具声明时第一块是 `tools`，其后按 `messages[]` 原序。
+    pub parts: Vec<PromptPart>,
     pub truncated: bool,
 }
 
@@ -192,24 +203,27 @@ fn total_bytes(records: &VecDeque<PromptRecord>) -> usize {
 }
 
 fn record_bytes(r: &PromptRecord) -> usize {
-    let messages: usize = r
-        .messages
-        .iter()
-        .map(|m| {
-            m.content.len()
-                + m.answering.len()
-                + m.calls
+    let mut bytes = 0usize;
+    for part in &r.parts {
+        match part {
+            PromptPart::Tools { tools } => {
+                bytes += tools
                     .iter()
-                    .map(|c| c.args_json.len() + c.id.len() + c.name.len())
-                    .sum::<usize>()
-        })
-        .sum();
-    let tools: usize = r
-        .tools
-        .iter()
-        .map(|t| t.name.len() + t.description.len() + t.parameters.to_string().len())
-        .sum();
-    messages + tools + 256
+                    .map(|t| t.name.len() + t.description.len() + t.parameters.to_string().len())
+                    .sum::<usize>();
+            }
+            PromptPart::Message { message } => {
+                bytes += message.content.len()
+                    + message.answering.len()
+                    + message
+                        .calls
+                        .iter()
+                        .map(|c| c.args_json.len() + c.id.len() + c.name.len())
+                        .sum::<usize>();
+            }
+        }
+    }
+    bytes + 256
 }
 
 /// 目的：把装配时已知的对话区间与本回合追加的工具循环折成**一个**占位块。
@@ -311,8 +325,18 @@ fn build_record(
         source: source.to_string(),
         module: module.to_string(),
         model: model.to_string(),
-        messages: folded,
-        tools: tools_out,
+        parts: {
+            let mut parts = Vec::with_capacity(folded.len() + 1);
+            if !tools_out.is_empty() {
+                parts.push(PromptPart::Tools { tools: tools_out });
+            }
+            parts.extend(
+                folded
+                    .into_iter()
+                    .map(|message| PromptPart::Message { message }),
+            );
+            parts
+        },
         truncated,
     }
 }
