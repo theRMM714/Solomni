@@ -11,7 +11,7 @@ export const promptHistoryCopy = {
   back: '← 返回列表',
   truncatedFlag: '已截断',
   truncatedWarn: '这条记录超过单条上限，正文与参数已按 UTF-8 边界截断。',
-  detail: '按实际 messages[] 顺序记录：会话对话与当前回合的工具循环（用户 / 助手 / 工具结果 / note / 压缩摘要）折成一条 {{session_history}}，不保存这段正文；一次性任务的整段输入按实际消息显示。身份、回合块与 turn 照原顺序展示；工具声明是请求的独立字段，单独列在后面。',
+  detail: '由后端给出的有序请求结构：顶层工具声明（请求的独立 tools 字段，不属于 messages）在最前，随后是按实际 messages[] 顺序的每条消息。会话对话与当前回合的工具循环（用户 / 助手 / 工具结果 / note / 压缩摘要）折成一条 {{session_history}}，不保存这段正文；一次性任务的整段输入按实际消息显示。块的种类与先后以后端 parts 为准，前端只按数组序展示。',
   sourceCore: '核心编排（内部）',
   sourceMember: '成员会话',
   sourceUnknown: '未知',
@@ -26,5 +26,7 @@ export const promptHistoryCopy = {
     tools: '工具声明',
   },
   toolsHead: (n) => '工具声明（' + n + ' 条，请求的独立字段）',
+  unknownPart: (kind) => '未识别的请求块 · ' + (kind || '?'),
+  unknownPartSummary: '原始 JSON',
   listLead: (limit) => '保留最近 ' + limit + ' 条实际发给供应商的请求；点一条看完整结构。',
 };

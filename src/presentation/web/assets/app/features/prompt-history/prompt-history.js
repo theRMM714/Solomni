@@ -1,5 +1,5 @@
-/* 目的：提示词请求记录：按实际 messages[] 顺序展示最近发出去的请求（记录层已把历史折成 {{session_history}}）。
- * 管：列表 → 详情两层视图；消息 / 工具声明 / 截断标记的只读渲染。
+/* 目的：提示词请求记录：按后端给出的有序 parts 展示最近发出去的请求（记录层已把历史折成 {{session_history}}）。
+ * 管：列表 → 详情两层视图；按 kind 渲染工具声明 / 消息 / 未知块与截断标记的只读渲染；不决定块的存在与先后。
  * 不管：记录本身（后端 prompt_history 动作）、动作鉴权、路径与设置。
  * 联动：状态栏「工具」菜单与 /prompt_history 都调 app.openPromptHistory；入口由 main.js 装配。 */
 
@@ -97,6 +97,38 @@ function toolsBlock(tools) {
   return box;
 }
 
+/** 后端给出的有序 parts 里的一块；kind 决定渲染，顺序就是数组序（前端不重排）。 */
+function partBlock(part) {
+  if (part && part.kind === 'tools') return toolsBlock(part.tools || []);
+  if (part && part.kind === 'message') return messageBlock(part.message || {});
+  return unknownPartBlock(part);
+}
+
+/** 未知 kind 不静默丢：把原块按 JSON 显示出来，后端先加新种类也看得见。 */
+function unknownPartBlock(part) {
+  const box = el('div', 'prompt-msg prompt-part-unknown');
+  box.appendChild(el('div', 'prompt-role', copy.unknownPart(part && part.kind)));
+  const item = doc.createElement('details');
+  item.className = 'prompt-tool';
+  const sum = doc.createElement('summary');
+  sum.textContent = copy.unknownPartSummary;
+  item.appendChild(sum);
+  item.appendChild(el('pre', 'tool-pre', JSON.stringify(part, null, 2)));
+  box.appendChild(item);
+  return box;
+}
+
+/** 顶部摘要的两个计数——与下面渲染同一份 parts。 */
+function partStats(parts) {
+  let messages = 0;
+  let tools = 0;
+  for (const part of parts || []) {
+    if (part && part.kind === 'message') messages += 1;
+    else if (part && part.kind === 'tools') tools += (part.tools || []).length;
+  }
+  return { messages, tools };
+}
+
 async function detailView(box, seq, back) {
   box.textContent = '';
   back.hidden = false;
@@ -109,12 +141,14 @@ async function detailView(box, seq, back) {
     meta.appendChild(metaRow(copy.labels.time, new Date(Number(r.at) * 1000).toLocaleString()));
     meta.appendChild(metaRow(copy.labels.source, sourceLabel(r)));
     meta.appendChild(metaRow(copy.labels.model, r.model || copy.noModelShort));
-    meta.appendChild(metaRow(copy.labels.messages, String((r.messages || []).length)));
-    meta.appendChild(metaRow(copy.labels.tools, String((r.tools || []).length) + ' 条'));
+    const parts = r.parts || [];
+    const stats = partStats(parts);
+    meta.appendChild(metaRow(copy.labels.messages, String(stats.messages)));
+    meta.appendChild(metaRow(copy.labels.tools, String(stats.tools) + ' 条'));
     if (r.truncated) meta.appendChild(el('div', 'prompt-warn', copy.truncatedWarn));
     box.appendChild(meta);
-    for (const m of (r.messages || [])) box.appendChild(messageBlock(m));
-    if (r.tools && r.tools.length) box.appendChild(toolsBlock(r.tools));
+    // 块的存在与先后由后端 parts 决定：这里只按数组序逐块渲染，新增 kind 也不改这里的排序。
+    for (const part of parts) box.appendChild(partBlock(part));
   } catch (e) {
     box.textContent = '';
     box.appendChild(el('div', 'wf-hint', copy.failure(e.message || String(e))));
