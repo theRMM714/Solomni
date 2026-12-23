@@ -3,7 +3,7 @@
  * 复用判定（CI 的 acceptance-reuse job 唯一逻辑；--self-test 覆盖所有分支）。
  * 管：读「同一 head sha 上本工作流的历史运行 + 各运行的 job 结论」与本次的变更分类，判本次能否复用那次验收结论，
  *     并给出被复用的 lane 清单（交给 gate 判「skipped 是否合法」）；--self-test 用纯输入跑全部样例。
- * 为什么需要：Ready 触发的 run 会为必填检查 `验收闸门` 新建一条 check run，同一 sha 即便已有全绿结论也要重跑三平台
+ * 为什么需要：Ready 触发的 run 会为必填检查 `验收闸门` 新建一条 check run，同一 sha 即便已有全绿结论也要重跑平台 lane
  *     （规则集按 head sha + context 名判定，见 docs/testing/execution-ci.md 的「规则集」）。
  * 立场（fail-closed）：证据不完整就是不复用——事件不是 pull_request / workflow_dispatch、head sha 不符、
  *     未完成、结论不是 success、那次运行的 `验收闸门` 不是 success、本次要求的 lane 在那次里没有「至少一条且全部 success」，
@@ -17,7 +17,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 
-// lane → 那次运行里对应的 job 名前缀（矩阵 job 名字带平台后缀，所以按前缀配对）。
+// lane → 那次运行里对应的 job 名前缀。矩阵 job 名带平台后缀；可复用工作流的 job 名带「调用方 / 内部 job」前缀，
+// 两种形状都从同一个 lane 名前缀开始，所以按前缀配对（macOS 已移出 PR 验收，不再要求它的 job）。
 const LANE_JOBS = {
   docs: "文档审查",
   structure: "结构审查",
@@ -133,6 +134,8 @@ function main() {
 }
 
 const job = (name, conclusion = "success") => ({ name, conclusion });
+// 当前 PR / 普通派发的形状：quality、e2e 只有 Windows / Linux 两平台（macOS 已移出 PR 矩阵与验收闸门）；
+// job 名来自可复用工作流，GitHub 报成「<调用方 job 名> / <内部 job 名>」。
 const green = (id, event = "workflow_dispatch") => ({
   id,
   event,
@@ -144,12 +147,10 @@ const green = (id, event = "workflow_dispatch") => ({
     job("文档审查"),
     job("结构审查"),
     job("工作流静态检查"),
-    job("质量与单元（ubuntu-latest）"),
-    job("质量与单元（windows-latest）"),
-    job("质量与单元（macos-latest）"),
-    job("端到端（ubuntu-latest）"),
-    job("端到端（windows-latest）"),
-    job("端到端（macos-latest）"),
+    job("质量与单元（ubuntu-latest） / 质量与单元"),
+    job("质量与单元（windows-latest） / 质量与单元"),
+    job("端到端（ubuntu-latest） / 端到端"),
+    job("端到端（windows-latest） / 端到端"),
   ],
 });
 const base = { headSha: "abc123", currentRunId: "999", codeChanged: "true", docsChanged: "true" };

@@ -41,7 +41,7 @@ pub(crate) fn before_root(args: &[String]) -> Option<i32> {
         return Some(super::probes::guest_image::build(&root));
     }
     // 隐藏模式：走**产品自己那套**出站链路打一次最小 HTTPS 请求，三态如实回报
-    // （ok / no-net / tls-fail|fail）——CI 三平台据此验本构建的 TLS 栈，不需要任何密钥。
+    // （ok / no-net / tls-fail|fail）——平台 CI（PR 的 Windows / Linux；macOS 手动）据此验本构建的 TLS 栈，不需要任何密钥。
     if let Some(i) = args.iter().position(|a| a == "--https-check") {
         return Some(super::probes::https_check(args, i));
     }

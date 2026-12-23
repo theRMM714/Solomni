@@ -71,7 +71,7 @@ cargo deny check
 > 9 项：4 项没有环境跳过出口（不过即硬失败），5 项在工具 / 环境不具备时可记 `env-skip`（不算通过）。
 <!-- END:gate-steps -->
 
-- 环境跳过不算通过；没装工具要写明怎么装（`node setup-dev.js`，条目清单 [dev-tools.js](../../dev-tools.js)）。交叉静态检查是**开发机专属**（CI 由三平台矩阵各自原生 `--all-targets` 覆盖，记 `skip-platform`）；有交叉 C 编译器就按原生口径跑 clippy，没有只做 `cargo check`。target 与交叉 C 编译器清单都与开发环境同源。
+- 环境跳过不算通过；没装工具要写明怎么装（`node setup-dev.js`，条目清单 [dev-tools.js](../../dev-tools.js)）。交叉静态检查是**开发机专属**（CI 由 PR 的 Windows / Linux 原生矩阵各自 `--all-targets` 覆盖，macOS 由手动 `macos.yml` 按需跑同一份，记 `skip-platform`）；有交叉 C 编译器就按原生口径跑 clippy，没有只做 `cargo check`。target 与交叉 C 编译器清单都与开发环境同源。
 - 设计取舍类 lint 要**带理由窄 allow**，清单见 [quality-isolation.md](quality-isolation.md)。每步都有墙钟上限（超时 = 硬失败，证据进报告 `timeouts`），每步用时超预算只标 `[slow]`、不改变成败。
 
 ### T1：单元测试

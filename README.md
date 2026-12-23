@@ -80,7 +80,7 @@ node dev.js test|fmt|clippy   # 本机开发回路：改一层验一层；cargo 
 ```
 
 - 开发环境的**条目清单**是 [dev-tools.js](dev-tools.js)（唯一真相）：`setup-dev.js` 按它装，`run-tests.js` 按它查 / `env-skip`。
-  必装：rustfmt / clippy / cargo-audit / cargo-deny / typescript（T0 判据本身）；可选：交叉 target 与交叉 C 编译器（装好后别的平台的 `#[cfg]` 在本机也能 clippy；权威验收仍是 CI 三平台原生矩阵）、llvm-tools-preview / cargo-llvm-cov（覆盖率发现模式）与 playwright（L4 浏览器腿）。
+  必装：rustfmt / clippy / cargo-audit / cargo-deny / typescript（T0 判据本身）；可选：交叉 target 与交叉 C 编译器（装好后别的平台的 `#[cfg]` 在本机也能 clippy；权威验收仍是 CI 的 Windows / Linux 原生矩阵，macOS 由手动工作流按需验证）、llvm-tools-preview / cargo-llvm-cov（覆盖率发现模式）与 playwright（L4 浏览器腿）。
   交叉 target 只装**本机能验证**的那些（清单的 `targets[].hosts` 声明宿主），Apple 目标只在 macOS 宿主装；前端依赖由一次 `npm ci` 装齐，版本只由 `package.json` + `package-lock.json` 钉。
 - 与运行环境分开的理由：只想跑产品的人不需要这些；门禁在只有运行环境的机器上仍能跑，可选项目缺失如实 `env-skip`。
 - `node setup-dev.js --check` 只校验必装项（`--strict` 才要求清单全齐）；`node run-tests.js --strict-env` 把必装工具缺失记为失败，CI 的 `quality` job 用它，缺工具不许冒充通过。
@@ -148,7 +148,7 @@ C++ 模块的产物不入库：创建会话前会按 `module.yaml` 的 `build:` 
 - 不是服务端：只绑 `127.0.0.1`，没有账号。
 
 **质量**：`node run-tests.js` 是唯一入口——T0 九项（步骤与 `env-skip` 口径见 [TESTING.md](TESTING.md) 与 [docs/testing/levels.md](docs/testing/levels.md) 的 T0 生成段；查清单用 `--list`）+ 单元 +
-跨平台集成 + 前端冒烟 + 端到端；平台围栏的真机探针由三平台 CI 跑（见 [TESTING.md](TESTING.md)）。
+跨平台集成 + 前端冒烟 + 端到端；平台围栏的真机探针由 PR 的 Windows / Linux CI 跑，macOS 由手动工作流按需跑（见 [TESTING.md](TESTING.md)）。
 
 ## 文档指引
 

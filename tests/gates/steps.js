@@ -246,14 +246,14 @@ const STEPS = [
     deps: [],
     inputs: ["src/**/*.rs", "tests/**/*.rs", "Cargo.toml", "dev-tools.js", "env.js"],
     run(ctx) {
-      // 开发机专属：CI 由三平台矩阵各自原生编译 --all-targets 覆盖，这里不跑。
+      // 开发机专属：CI 由 PR 的 Windows / Linux 矩阵各自原生编译 --all-targets 覆盖（macOS 手动按需），这里不跑。
       if (process.env.CI) {
         ctx.step.announce("T0 交叉静态检查");
         ctx.step.announceDone("skip-platform", "CI 各平台原生编译已覆盖");
         finish(ctx, {
           step: "T0 交叉静态检查",
           status: "skip-platform",
-          detail: "CI：三平台矩阵各自原生 cargo clippy --all-targets 已覆盖本平台；交叉检查是开发机补齐它平台的手段，这里不跑",
+          detail: "CI：PR 的 Windows / Linux 矩阵各自原生 cargo clippy --all-targets 已覆盖本平台（macOS 由手动 macos.yml 按需跑同一份）；交叉检查是开发机补齐它平台的手段，这里不跑",
         });
         return;
       }

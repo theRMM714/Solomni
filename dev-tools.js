@@ -19,7 +19,7 @@ module.exports = {
   // rustup target add + cargo clippy --target：平台专属 #[cfg] 与平台测试目标本机不编译，靠它提前发现。
   // hosts 是"该在哪种宿主上装"：只看本机能验证的目标，不给注定 env-skip 的目标排队。
   // zig 是该目标 C 依赖（ring 经 rustls）要的交叉 C 编译器在 Zig 里的目标名；没有它就只能 cargo check。
-  // 可选：权威验收是 CI 三平台原生矩阵；缺交叉 C 工具链 / Apple SDK 的机器按 env-skip 如实记账。
+  // 可选：权威验收是 CI 的 Windows / Linux 原生矩阵（macOS 由手动工作流按需验证）；缺交叉 C 工具链 / Apple SDK 的机器按 env-skip 如实记账。
   targets: [
     { triple: "x86_64-unknown-linux-gnu", hosts: ["windows", "macos"], zig: "x86_64-linux-gnu", why: "Linux 专属 #[cfg] 与 Linux 测试目标", required: false },
     { triple: "x86_64-pc-windows-gnu", hosts: ["linux", "macos"], zig: "x86_64-windows-gnu", why: "Windows 专属 #[cfg] 与 Windows 测试目标", required: false },

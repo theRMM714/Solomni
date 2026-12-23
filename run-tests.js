@@ -200,7 +200,7 @@ function runAudit(scope) {
  * 四步：测试进程内 profile → 插桩构建产品 → L4 子进程 profile → 合并报告，按风险区统计 80/60/100。
  * 只报不拦：桶或变更行不达标只打回执（tests/coverage-policy.json 的 reportOnly），要卡线用 --strict。
  * 只在 Linux 上采集：Windows 的 child.kill('SIGINT') 是 TerminateProcess，产品进程来不及在 atexit
- * 写出 profile，子进程覆盖率会凭空缺失；三平台的安全行为矩阵与平台探针仍由 quality job 每 PR 跑。
+ * 写出 profile，子进程覆盖率会凭空缺失；安全行为矩阵与平台探针仍由 PR 的 Windows / Linux quality job 跑，macOS 由手动工作流按需跑。
  * 缺工具直接失败（不再 env-skip），否则门禁会被"没装工具"冒充通过。
  */
 function runCoverage() {
