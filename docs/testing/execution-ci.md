@@ -1,7 +1,7 @@
 # 执行入口、报告与 CI
 
 > 定位：测试执行入口、报告状态、成功标记与 CI 流程的唯一权威。
-> 效力：规范｜核对：2026-12-10｜依据：`run-tests.js`
+> 效力：规范｜核对：2026-12-24｜依据：`run-tests.js`
 
 ## 适用与判据
 - 跑入口、读报告、认成功标记、发布 CI 报告时以本文为准（`docs/testing/execution-ci.md`）。
@@ -63,7 +63,7 @@ node run-tests.js
 5. `T0 格式（fmt --check）`（硬失败）；
 6. `T0 静态检查（clippy）`（硬失败）；
 7. `T0 编译告警`（硬失败）；
-8. `T0 交叉静态检查`（本宿主登记的各 target）（**开发机专属**：有交叉 C 编译器时跑 `cargo clippy --target … --all-targets -- -D warnings`，没有就退回 `cargo check --target … --all-targets`——前者与原生门禁同口径，兜平台专属 `#[cfg]`（含测试）的告警与类型错误；target 与交叉 C 编译器都来自 `dev-tools.js` 的 `targets` / `zig` 两段，target 未装或工具链起不来 = `env-skip`；**CI 上记 `skip-platform` 直接跳过**，因为三平台矩阵各自原生 `--all-targets` 已覆盖）；
+8. `T0 交叉静态检查`（本宿主登记的各 target）（**开发机专属**：有交叉 C 编译器时跑 `cargo clippy --target … --all-targets -- -D warnings`，没有就退回 `cargo check --target … --all-targets`——前者与原生门禁同口径，兜平台专属 `#[cfg]`（含测试）的告警与类型错误；target 与交叉 C 编译器都来自 `dev-tools.js` 的 `targets` / `zig` 两段，target 未装或工具链起不来 = `env-skip`；**CI 上记 `skip-platform` 直接跳过**，因为 PR 的 Windows / Linux 原生矩阵各自 `--all-targets` 已覆盖；macOS 由手动工作流按需跑同一份）；
 9. `T0 依赖重复（cargo tree）`（硬失败；重复项必须写进 `tests/dependency-policy.json` 的 `allow`——crate、理由、复核条件三样齐全，未记录即失败）；
 10. `T0 供应链（audit/deny）`（工具缺失或取不到 advisory 数据 = env-skip）；
 11. `L1 单元（主程序 + kernel crate）`（默认并行；`--serial` 改为串行，仅诊断用）；
@@ -226,7 +226,7 @@ node run-tests.js --coverage
 - 变更行用 `git diff <base>...HEAD -- "*.rs"` 的新侧新增行，只判报告里有执行面的行；测试文件、seam 与注释/空行不计。纯搬运（换文件、换路径限定、rustfmt 重排、统一改名）另作识别，不计入分母，三层判据依次是：整函数在抹掉注释与字符串、去掉路径限定后 token 相似度 ≥0.98；把 rustfmt 拆开的续行并成一条语句、成员链取末段、再按本次 diff 的等长增删块投票得出改名表（票数 ≥5 且占比 ≥80%）后逐字相同；最后才按「归一化后逐字相同、且本次 PR 触及文件的基线版本里出现过」兜底（每个基线键只抵一次）；回执打印不计的行数（`tests/coverage.mjs` 的 `movedLines`）。搬运行不是新逻辑，但新写的行照旧要覆盖——兜底只认基线里已有同形内容的行。`coverage.yml` 取全历史；手动 `workflow_dispatch` 可给 `diff_base`（例如 PR base sha）用于 `COVERAGE_DIFF_BASE` 做变更行统计，定时运行不给基线、只判风险桶。
 - 统计前剔除 `src/tests/**`、`tests/**`、`*tests.rs` 与 `#[cfg(test)]` 到配对右花括号的整段；否则内联测试会把覆盖率抬高。`policy.excludes` 的显式 seam 豁免必须逐条写文件、行段与理由，评估时打印豁免行数。
 - Linux 同时采集测试进程与产品子进程：先 `cargo llvm-cov --workspace --all-targets --no-report`，再用同一份插桩环境 `cargo build --bin solomni`，然后以 `E2E_COVERAGE=1` 跑 L4（优雅停止让子进程写 profile），最后合并 `*.profraw` 出报告。测试或 E2E 失败（坏跑）非零退出；桶与变更行不达标只打回执、退出 0。
-- Windows 不判定行覆盖：Node 的 `SIGINT` 在 Windows 是 `TerminateProcess`，产品子进程来不及写 profile；只靠进程内报告会让产品桶假性不达标。macOS 不在本门禁内，避免为同一结论再付一份 runner。平台专有行为由三平台 `quality` 的真机探针与安全行为矩阵承担，不靠行覆盖替代。
+- Windows 不判定行覆盖：Node 的 `SIGINT` 在 Windows 是 `TerminateProcess`，产品子进程来不及写 profile；只靠进程内报告会让产品桶假性不达标。macOS 不在本门禁内，避免为同一结论再付一份 runner。平台专有行为由各平台 `quality` 的真机探针与安全行为矩阵承担，不靠行覆盖替代。
 - 工具缺失（`cargo-llvm-cov` 或 `llvm-tools-preview`）直接失败并打印安装命令，不再记 env-skip；`coverage.yml` 经 `env.js setup` + `setup-dev` 装进项目内（`cargo-llvm-cov` 落 `.tools/bin`、`llvm-tools-preview` 落项目内 rustup），与本机同一口径。
 - 报告落 `target/coverage/`；未覆盖的生产路径在本次内补测或给出显式 seam，不留缺口条目。
 
@@ -310,10 +310,11 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 ### CI（GitHub Actions）：跨平台与真机的参考事实来源
 
 - 跨平台验收工作流是 `.github/workflows/test.yml`，**两种触发：PR（目标 `main`，且已 Ready for review）与手动 `workflow_dispatch`**。合并 PR 的 `push` 不再触发本工作流（main 不重跑门禁、不碰 `ci-report`）；缓存播种在独立的 `.github/workflows/cache-seed.yml`（push 到 `main` 的清单路径过滤 + 手动派发）。Draft PR 的 `opened` / `synchronize` 仍会创建 run，但所有 job 跳过（不耗 runner，也不发布 `ci-report`）；标 Ready（`ready_for_review`）才跑验收，之后的推送同样重跑。
+- **PR 验收只覆盖 Windows / Linux**：`quality` / `e2e` 的矩阵只有 `windows-latest` / `ubuntu-latest`。macOS 已移出 PR 矩阵与 `验收闸门`（GitHub macOS runner 池不足会把必填检查拖到数小时），改由独立的手动 `.github/workflows/macos.yml`（仅 `workflow_dispatch`）按需验证：不设 `验收闸门`、不写 `ci-report`，失败不会把同 sha 的必填检查刷红。平台步骤收在可复用工作流 `.github/workflows/quality.yml` / `e2e.yml`，PR 与 macOS 两条入口共用同一份实现。
 - **同一 sha 已全绿时不重跑（仅 PR 事件）**：`acceptance-reuse` job 先查同一 `head_sha` 上本工作流的历史运行，要求那次 `验收闸门` 与本次分类要求的每条 lane 都 success；命中就只跑 `changes` / `acceptance-reuse` / `gate` 三条轻量 job，其余 lane 与 `publish-report` 全跳过，`gate` 的结论里带来源运行号。判据与 fail-closed 在 `tests/ci-reuse.mjs`（`--self-test` 13 例，与 `tests/ci-gate.mjs` 的自测同在 `acceptance-reuse` job 里先跑）；取不到数据、结论不是 success、sha 不符、事件是 `push`、或本次要求的 lane 那次没跑绿——一律照常全跑。`workflow_dispatch` 自身永不复用：它就是去拿他平台真机结论的入口。
 - PR 验收 PR head 提交（`SOURCE_SHA`），报告的 `sha` 因此等于 PR 头；手动派发验收 `github.sha`。
 - **并发取消**：同一 PR ref 的 `test-${{ github.ref }}` 组、以及独立覆盖率工作流的 `coverage` 组都是 `cancel-in-progress: true`：同一 ref / 组的新运行（新 push 或手动派发）直接取消上一轮，旧提交不继续占 runner。发布侧 `ci-report-publish` / `ci-mutation-publish` job 级并发仍串行等待，不能同时在写同一份报告分支。
-- 矩阵 `windows-latest / ubuntu-latest / macos-latest`（`fail-fast: false`，一个平台失败不影响另外两个出结论）。
+- 矩阵 `windows-latest / ubuntu-latest`（`fail-fast: false`，一个平台失败不影响另一个出结论）；macOS 只在 `macos.yml` 手动跑。
 - 来自 fork 的 PR 照跑测试，但不发布 `ci-report`（token 只读）。
 - **Linux 分片的前置条件**：`quality` 在跑门禁前先记录 runner 的**原生状态**——`kernel.apparmor_restrict_unprivileged_userns` 的改前值与非特权 `unshare -Ur` 建不建得出（当前 `ubuntu-latest` 实测：开关 = 1、建不出），并就地核实「只给单个可执行文件授 `userns` 的 AppArmor profile」这条出路（在开关仍为 1 时装载后确实建得出，记为 notice；装载失败或不成立记为 warning，不判 job 成败），然后才把开关置 0（内核/发行版没这个开关或本来就是 0 就不动）。受影响面与出路因此每次运行都留机器凭证，不靠散文断言；步骤在 `.github/workflows/test.yml`。**这只改测试环境、不改判据**：产品在建不出命名空间的机器上仍按 `no-relay` 拒绝执行，并把原因与用户可执行的出路一并交出（`crates/kernel/src/kernel/detail/process.rs` 与 `src/entry/startup.rs`，文本在 `locales/zh-CN.ftl`）。两侧都有探针：正向 `tests/linux/probes/relay.rs`，受限现场 `tests/linux/probes/relay_restricted.rs`——后者在测试侧用只拦 `unshare(2)` 的 seccomp 过滤器造现场（同一个 syscall、同一个 `EPERM`），不需要 root、不改本机状态，所以不归 `--fence-live` 管。
 
@@ -336,7 +337,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 - `code_changed`：至少一个非叙述型文档路径（`docs/presentation/contracts.md` 也算代码——ROUTES 表由 `src/tests/routes.rs` 的 `include_str!` 消费）；
 - `docs_changed`：至少一个文档路径（`*.md`、`docs/**`、`LICENSE`；contracts.md 同时算文档，文档审查也查它的链接）。
 
-| PR | `docs` 文档审查 | `structure` 结构审查 | `workflow` 工作流静态检查 | `quality` / `e2e` 三平台 | `gate` |
+| PR | `docs` 文档审查 | `structure` 结构审查 | `workflow` 工作流静态检查 | `quality` / `e2e`（Windows / Linux） | `gate` |
 | --- | --- | --- | --- | --- | --- |
 | 纯文档 | 跑 | 跑 | 跑（恒跑） | 跳过（闸门判为合法） | 跑 |
 | 纯代码 | 跳过（闸门判为合法） | 跑 | 跑（恒跑） | 跑 | 跑 |
@@ -344,7 +345,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 | 同 sha 已有全绿运行（Ready 复跑） | 跳过 | 跳过 | 跳过 | 跳过 | 跑（按复用证据判 skipped 合法，并标来源运行） |
 
 - **结构审查始终跑**：代码变更会破坏代码↔文档结构（新增 `src/**/*.rs` 没进 unit-map），文档变更同样会（删 unit-map 一行、删提示词键表一个键、从 `SYSTOOL.md` 删表名）。所以它不是“纯文档检查”，而是两边都要对得上的门禁。
-- 它平台无关，只跑一次，不放进三平台的 `quality`。
+- 它平台无关，只跑一次，不放进平台的 `quality`。
 
 - `quality` / `e2e` / `docs` 用 **job 级 `if` 跳过**；`docs` 名字固定，跳过就上报一条同名的 skipped。`structure` / `workflow` 恒跑（除 Draft、取消与同 sha 复用外不跳过）：它们的 `skipped` 只允许来自复用证据——`tests/ci-gate.mjs` 对这两路的 `allowSkip` 只在 `REUSED_RUN` 与 lane 清单命中时为真，没有复用记录时仍是恒为 false。
 - `quality` / `e2e` 是矩阵 job，而 `jobs.<job_id>.if` 在**矩阵展开之前**求值（[GitHub 文档](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idif)），被跳过时不会展开成 `（windows-latest）` 等名字，只报一条名字带字面量 `${{ matrix.os }}` 的 skipped。按平台名配置的required context 因此永远停在 pending——纯文档 PR 会卡在「检查全绿/跳过，但不能合并」。所以平台 job 不进规则集。
@@ -352,7 +353,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 - **不要改成 workflow 级 `paths-ignore`**：workflow 不启动时 required context 根本不会上报，会永远停在 pending。
 
 - `gate`（检查名 `验收闸门`）在非 Draft 的 run 里始终运行，汇总五个 lane（`docs` / `structure` / `workflow` / `quality` / `e2e`）的 `needs.*.result`，按 `changes` 的分类结果与 `acceptance-reuse` 的复用证据判「跳过是否合法」（判定逻辑在 `tests/ci-gate.mjs`，自测 13 个样例，含「coverage 失败不参与判定」与「复用清单缺一条时那路 skipped 仍判失败」；`changes` 只提供分类输入，失败只告警、不单独判失败）：
-- `code_changed=false` 时 `quality` / `e2e` 可以 skipped，`docs_changed=false` 时 `docs` 可以 skipped；命中复用时 `REUSED_LANES` 里列出的 lane 才可 skipped，未列出的仍按恒跑判（`.github/workflows/test.yml`、`tests/ci-gate.mjs`、`tests/ci-reuse.mjs`）。其余任何 skipped / failure / cancelled 都判失败。`changes` 自身不参与判定（它只是路由；失败时下游已按全量兜底），所以分类器故障不会单独阻塞合并，但真跑挂了的 job 一定会被闸门拦下。`gate` 不写 `ci-report`，结论只在 PR 检查项里。
+- `code_changed=false` 时 `quality` / `e2e` 可以 skipped，`docs_changed=false` 时 `docs` 可以 skipped；命中复用时 `REUSED_LANES` 里列出的 lane 才可 skipped，未列出的仍按恒跑判（`.github/workflows/test.yml`、`tests/ci-gate.mjs`、`tests/ci-reuse.mjs`）。其余任何 skipped / failure / cancelled 都判失败。`changes` 自身不参与判定（它只是路由；失败时下游已按全量兜底），所以分类器故障不会单独阻塞合并，但真跑挂了的 job 一定会被闸门拦下。`gate` 不写 `ci-report`，结论只在 PR 检查项里。macOS 不在 PR 矩阵里，也不进 `gate` 的核对；它的手动结果不产生必填检查。
 
 - `changes` 先跑分类器自测；全量入口的「变更分流自检」步骤也会跑同一个 `--self-test`。分类器**从 base 取副本**（`git show base:tests/ci-changes.mjs`）再执行——PR 改自己的分类脚本不能把自己判成全文档；base 还没有该文件时两路都跑。取不到 diff、空 diff 或未知路径时同样落回全量。
 - 新分类器写 `code_changed` / `docs_changed`；分类字段缺失（例如 base 的分类器还没有该键）时，下游条件按 `!= 'false'` 兜底为全量跑，不会出现启动期全跳过。
@@ -365,7 +366,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 - Draft 的 run 里依赖 job 都跳过，发布也跳过：不拿空产物发报告。
 
 - **报告统一到 `ci-report`**：该分支每次运行都会被重建为空分支再写入，只留最近一次运行。目录按 lane 分键：
-- `runs/structure/`、`runs/docs/`、`runs/<os>/`。文档审查 / 结构审查与三平台共用同一个分支。
+- `runs/structure/`、`runs/docs/`、`runs/<os>/`。文档审查 / 结构审查与 Windows / Linux 平台共用同一个分支；macOS 手动验证不写它。
 - 纯代码 PR 没有 `runs/docs/`，纯文档 PR 没有平台目录；读的时候按存在的 key 比 `sha`。`gate` 不写报告，别在 `ci-report` 里找它。
 
 > **规则集**：`main` 的唯一必填检查是 `验收闸门`（`gate`）。`文档审查` / `结构审查` / `工作流静态检查` / 平台 job 都不是 required context——
@@ -376,7 +377,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 > `gh api repos/<owner>/<repo>/rulesets --jq '.[].id'`，再取对应 id 的 `required_status_checks`。
 
 - `workflow_dispatch` 的 `clean` 输入（`true`）跳过缓存恢复，按干净机器跑；PR 触发没有这个输入，缓存照用。缓存覆盖**项目内**路径，分两份：**工具链缓存**（`platform/<os>/rustup`、`platform/<os>/cargo/bin`、`.tools/toolchains`、`.tools/mingw64`、`.tools/bin`；key = `dependencies.yaml` + `links.yaml` + `dev-tools.js` 哈希，不给 restore-keys——半套工具链比全新安装更坏；`cargo/bin` 里的 rustup 代理与 `rustup/` 里的工具链同进同出，只恢复一半时项目内 `cargo` 能打印版本却选不出 toolchain）；由 `cache-seed.yml` 与 `quality`（手动派发到 main）保存，e2e / coverage / mutants 只恢复，免得空 `.tools/bin` 抢住同 key）；**依赖与编译产物缓存**（`platform/<os>/cargo/registry`、`platform/<os>/cargo/git`，以及 `target/debug`；key 含 `Cargo.lock`，带 `cargo-` 前缀 restore-keys）。**不缓存 `target/` 根**（报告与日志必须来自本次运行）。
-- **恢复与保存拆开**：所有 ref 都用 `actions/cache/restore`（PR 读 main 的缓存），只有 `main` 上的运行才 `actions/cache/save`——PR 的缓存作用域只对同分支可见，存了只会挤掉主线缓存项；save 失败不挡验收。main 的缓存由独立的 `.github/workflows/cache-seed.yml` 播种：只在 `push` 到 main 且缓存键输入变化时触发（`Cargo.lock`、`dependencies.yaml`、`links.yaml`、`dev-tools.js` 与本文件）或 `workflow_dispatch`。三平台各自恢复工具链缓存（与 quality 同一 key/path），未命中才装并保存；cargo 依赖与编译产物缓存未命中时，用 quality 的编译步骤子集暖缓存（`node run-tests.js --only=build,check,clippy,warnings,unit,target/cross-platform,target/windows,target/linux,target/macos`，安全模式、不写报告）再保存，命中就跳过。播种是缓存维护、不是验收门禁：job 级 `continue-on-error`（失败不改变 main 的结论）。手动派发到 main 的 quality 的保存仍留作兜底。缓存身份包含 `path`，改路径即新缓存项，首次冷启动重下一次。旧项由 GitHub 的淘汰策略回收，分两层：没配 `restore-keys` 的（工具链）失联后 7 天未访问即删除；配了前缀回退的（`cargo` / `coverage-cargo` / `playwright`）会被回退命中、不断刷新最后访问时间，7 天规则不触发，只在仓库缓存总量触到 10 GB 上限时按最后访问时间从旧到新淘汰——要立刻回收只能用 `gh api -X DELETE /repos/<owner>/<repo>/actions/caches/<id>` 逐条删。
+- **恢复与保存拆开**：所有 ref 都用 `actions/cache/restore`（PR 读 main 的缓存），只有 `main` 上的运行才 `actions/cache/save`——PR 的缓存作用域只对同分支可见，存了只会挤掉主线缓存项；save 失败不挡验收。main 的缓存由独立的 `.github/workflows/cache-seed.yml` 播种：只在 `push` 到 main 且缓存键输入变化时触发（`Cargo.lock`、`dependencies.yaml`、`links.yaml`、`dev-tools.js` 与本文件）或 `workflow_dispatch`。Windows / Linux 各自恢复工具链缓存（与 quality 同一 key/path），未命中才装并保存；cargo 依赖与编译产物缓存未命中时，用 quality 的编译步骤子集暖缓存（`node run-tests.js --only=build,check,clippy,warnings,unit,target/cross-platform,target/windows,target/linux`，安全模式、不写报告）再保存，命中就跳过。自动矩阵不含 macOS：macOS 不再自动播种；需要 macOS 缓存时对 `main` 手动派发 `macos.yml`，由同一份可复用 quality 的 save 条件写回缓存。播种是缓存维护、不是验收门禁：job 级 `continue-on-error`（失败不改变 main 的结论）。手动派发到 main 的 quality 的保存仍留作兜底。缓存身份包含 `path`，改路径即新缓存项，首次冷启动重下一次。旧项由 GitHub 的淘汰策略回收，分两层：没配 `restore-keys` 的（工具链）失联后 7 天未访问即删除；配了前缀回退的（`cargo` / `coverage-cargo` / `playwright`）会被回退命中、不断刷新最后访问时间，7 天规则不触发，只在仓库缓存总量触到 10 GB 上限时按最后访问时间从旧到新淘汰——要立刻回收只能用 `gh api -X DELETE /repos/<owner>/<repo>/actions/caches/<id>` 逐条删。
 - **CI 开发工具链统一项目内（与本机同一口径）**：quality / e2e / coverage 跑 `node env.js setup --yes`（quality / coverage 再跑 `node setup-dev.js --yes`）装齐 Rust / cc / python / node / 组件 / 供应链工具，探针在场即跳过；`setup-node` 固定 24 只作点火，门禁入口 re-exec 到项目内 node。cargo-mutants（CI 专用，不在开发清单）仍用 `taiki-e/install-action` 预编译装，落项目内 `CARGO_HOME/bin`——不写项目外。
 - 工具链预安装用时经 `SOLOMNI_CI_PREINSTALL_MS` 带进门禁报告，在 `steps` 里以「CI 前置：开发工具链安装」出现——安装不在 `run-tests.js` 内，只能这样进报告。
 
@@ -384,26 +385,27 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 
 | 场景 | 本地为什么不够 | CI 提供什么 |
 | --- | --- | --- |
-| 平台专属代码（`kernel/detail/confine/` 各平台文件、`tests/<平台>/`） | 平台目标的 `main.rs` 首行是 `#![cfg(target_os = …)]`：非本平台的目标整目标为空，代码根本不编译 | 三平台各编译并各跑一次 |
+| 平台专属代码（`kernel/detail/confine/` 各平台文件、`tests/<平台>/`） | 平台目标的 `main.rs` 首行是 `#![cfg(target_os = …)]`：非本平台的目标整目标为空，代码根本不编译 | PR 的 Windows / Linux 各编译并各跑一次；macOS 按需手动 |
 | 真机围栏（ACL / 容器 profile / Landlock / seatbelt） | 本地默认安全模式会跳过会改本机状态的探针 | 一次性 runner 上真跑，并验撤权与 profile 回收 |
 | HTTPS/TLS 出站链路 | 受限环境可能取不到系统 TLS 凭证（判据见 [levels.md](levels.md) 的 T4），本地只能 env-skip | 干净 runner 上真连公网端点 |
-| T0 九项（clippy 只编译当前平台的 `#[cfg]`；交叉静态检查在本机无目标或交叉 C 工具链时 env-skip；依赖图随平台变；供应链要联网装工具） | 本机只能代表本平台（判的是**平台差异**，不是「改了门禁就要派发」） | 三平台各跑同一套平台相关门禁（结构审查由独立 `structure` job 跑一次）：硬失败项零容忍，环境项记 `env-skip` |
-| 三种语言的模块（python / node / C++）在真进程里跑 | 本机只代表本平台的解释器与编译器 | 三平台各跑一次真工具链路，indexer 现场编译 |
-| 发布前验收 | 本地通过 ≠ 三平台通过 | 三平台报告 + 三平台 `TEST-REPORT-ACCEPTED` |
+| T0 九项（clippy 只编译当前平台的 `#[cfg]`；交叉静态检查在本机无目标或交叉 C 工具链时 env-skip；依赖图随平台变；供应链要联网装工具） | 本机只能代表本平台（判的是**平台差异**，不是「改了门禁就要派发」） | Windows / Linux 的 PR 各跑同一套平台相关门禁（结构审查由独立 `structure` job 跑一次）：硬失败项零容忍，环境项记 `env-skip`；macOS 按需手动跑同一份可复用 quality |
+| 三种语言的模块（python / node / C++）在真进程里跑 | 本机只代表本平台的解释器与编译器 | Windows / Linux 的 PR 各跑一次真工具链路，indexer 现场编译；macOS 按需手动 |
+| 发布前验收 | 本地通过 ≠ 平台通过 | Windows / Linux 报告 + `TEST-REPORT-ACCEPTED`；macOS 由 `macos.yml` 手动验证 |
 
 - 文档审查与结构审查本身是本地可复现的确定性检查；CI 里跑它们是为了让 `gate` 能给出合并判定（它们不是 required context），不是补平台结论。工作流静态检查同理：闸门判定自测本地可跑（`node tests/ci-gate.mjs --self-test`），`actionlint` / `zizmor` 只在 CI 装。
 - zizmor 是**阻断项**：版本固定 `1.32.0`，发现任何 finding（退出码 11–14）即 workflow job 失败、`gate` 红；`test.yml` 的只读 job 的 checkout 已全设 `persist-credentials: false`，2 个需要 `git push` 的发布 job 保留凭据并用行内 `zizmor: ignore[artipacked]` + 理由豁免。阻断依据：非 Draft run 的 workflow job 全绿，zizmor 摘要 `No findings to report. Good job!` 无漂移（ignored/suppressed 计数随工作流结构变，不写死）（其中两次整跑失败是 `quality` / `structure` 失败，与 zizmor 无关）。
 
 - **什么时候手动派发**：Draft 阶段不自动跑 CI，需要他平台结论时手动派发；PR 标 Ready 后自动跑，不必再派发。
 - 手动派发还用于「没有 PR 的分支」与「干净机器复验」。
+- **macOS 手动验证**：macOS 不在 PR CI 与 `验收闸门` 里。要验证 macOS 时手动派发 `.github/workflows/macos.yml`（输入 `clean` 可选）：`gh workflow run macos.yml --ref <分支>`；它调用与 PR 相同的 `quality.yml` / `e2e.yml` 跑 `macos-latest`，上传 `test-report-macos-latest` / `e2e-report-macos-latest`，不写 `ci-report`。
 - 判据只有一条——这次改动的验收结论**是否依赖本机之外**（其它平台能不能编译通过、真机围栏与解释器链路、TLS 出站）：
 
 - **依赖** → Draft 期手动派发一次（或直接 Ready 让 PR 跑），并按下面的读法比对 `sha`；
 - **不依赖** → 本地入口就是验收结论；PR 标 Ready 时会照跑，但不把 CI 的 `env-skip` 当通过。
-- **纯叙述型文档** → 不依赖本机之外：本地 `node run-tests.js --docs`（文档审查 + 结构审查）通过即可；PR 标 Ready 时走 `changes` + `docs` + `structure` + `workflow` + `gate`，不产生三平台验收。
+- **纯叙述型文档** → 不依赖本机之外：本地 `node run-tests.js --docs`（文档审查 + 结构审查）通过即可；PR 标 Ready 时走 `changes` + `docs` + `structure` + `workflow` + `gate`，不产生平台验收。
 - 用户明确要求派发时例外。
 
-- **触发**：PR 标 Ready（或对 Ready 的 PR 推送）即自动跑；Draft 不跑；`push` 到 `main` 不再触发本工作流（缓存播种走独立的 `.github/workflows/cache-seed.yml`，不跑验收）。需要单独验证某个分支或干净机器时手动派发，用 `gh` 发起，`--ref` 指向要验证的分支（`main` 禁止直接 push，通常派发任务分支 `task/<简述>`，`AGENTS.md`）：
+- **触发**：PR 标 Ready（或对 Ready 的 PR 推送）即自动跑；Draft 不跑；`push` 到 `main` 不再触发本工作流（缓存播种走独立的 `.github/workflows/cache-seed.yml`，不跑验收）。需要单独验证某个分支或干净机器时手动派发 `test.yml`，用 `gh` 发起，`--ref` 指向要验证的分支（`main` 禁止直接 push，通常派发任务分支 `task/<简述>`，`AGENTS.md`）：
 
 > **Draft 的 run 只证明工作流文件被接受**（YAML 解析通过）：所有 job 跳过、不产报告、不发布 `ci-report`，
 > 不能当任何验收结论。要验证工作流本身（产物上传/下载、合并与发布链路），必须手动派发或等 Ready 后跑一次。
@@ -415,6 +417,7 @@ gh workflow run test.yml --ref <分支>
 - 按干净机器跑（跳过缓存）时加 `-f clean=true`。Ready 的 PR 不必另派发；触发后按下面的读法比对 `sha`。
 
 - **报告怎么读（硬规矩）**：只用 `git` 或 git CLI 拉滚动分支，**禁止轮询网页**（报告只发布到 `ci-report` 滚动分支，发布逻辑在 `tests/ci-publish.mjs`）；时机无法确认时委托用户拉取。
+- **macOS 手动结果**不在 `ci-report`：`gh run view <run-id>` 看 job 结论，`gh run download <run-id> -n test-report-macos-latest` / `-n e2e-report-macos-latest` 取报告与日志；它不产生 `验收闸门`，不改变 main 的必填检查。
 - 代码 / 文档 / 结构验收都读 `ci-report`：
 
 ```text
@@ -425,13 +428,13 @@ git show origin/ci-report:runs/structure/test-report.json
 # 文档审查（有文档变更时才有）
 git show origin/ci-report:runs/docs/meta.json
 git show origin/ci-report:runs/docs/test-report.json
-# 三平台（有代码变更时才有）
+# Windows / Linux 两平台（有代码变更时才有）
 git show origin/ci-report:runs/windows/meta.json        # run / sha / mode / failed / qualityFailed
 git show origin/ci-report:runs/windows/test-report.json  # 与本地 target/test-report.json 同构
 git show origin/ci-report:runs/windows/logs/<某一步>.log  # 失败证据原文
 ```
 
-- `runs/<key>/` 的 key 取 `structure` / `docs` / `windows` / `linux` / `macos`；纯文档 PR 只有前两个，纯代码 PR 只有 `structure` + 三个平台。判定顺序：
+- `runs/<key>/` 的 key 取 `structure` / `docs` / `windows` / `linux`；纯文档 PR 只有前两个，纯代码 PR 只有 `structure` + 两个平台。macOS 手动结果不写 `ci-report`，看 `macos.yml` 的 Actions 产物与日志。判定顺序：
 
 1. **先比 `sha`**：`meta.json` 的 `sha` 必须等于要验收的那个提交；不等 = 这次 CI 还没覆盖它，别拿旧结论当新证据。
 2. 再看 `failed` 与 `qualityFailed`（都为假才算通过）。
@@ -445,12 +448,12 @@ git show origin/ci-report:runs/windows/logs/<某一步>.log  # 失败证据原�
 > （包 SID 在令牌的 `TokenAppContainerSid` 字段里，不在组列表里），按它判会把生效的容器记成降级。
 > 容器是否生效用**行为对照**（授权落点写得进、父目录按名可用、父目录内容不可见），见 [levels.md](levels.md) 的 T4。
 
-- **等多久再拉（推荐节奏）**：触发之后（PR 标 Ready 或手动派发）**先等 5 分钟**再拉 `ci-report`；若本次跑了的 lane 的 `meta.json` 的 `sha` 还对不上（这次 run 没结束），**每次再等 2 分钟**重拉一次，直到对应 key 的 `sha` 都对得上（纯文档看 `runs/structure` + `runs/docs`；有代码看 `runs/structure` + 三平台），或确认 run 已失败/取消。
+- **等多久再拉（推荐节奏）**：触发之后（PR 标 Ready 或手动派发）**先等 5 分钟**再拉 `ci-report`；若本次跑了的 lane 的 `meta.json` 的 `sha` 还对不上（这次 run 没结束），**每次再等 2 分钟**重拉一次，直到对应 key 的 `sha` 都对得上（纯文档看 `runs/structure` + `runs/docs`；有代码看 `runs/structure` + Windows / Linux），或确认 run 已失败/取消。
 - 等的是 git 拉取，不是网页轮询——报告只在 `ci-report`（发布逻辑在 `tests/ci-publish.mjs`）；时间上拿不准（比如 runner 排队很久）就委托用户拉取。
 
 - **发布通道**（由 `tests/ci-publish.mjs` 在 CI 里自助发布，成败都发）：
 
-- Actions 注释：失败逐条 `::error::`（带断言原文），通过一条 `::notice::` 概览——匿名可读，不需要凭据；`ci-report` 滚动分支（三路共用）：同一路径每次覆盖，**只留最近一次**；结构审查在 `runs/structure/`，文档审查在 `runs/docs/`，三平台在 `runs/<os>/`（要历史看 Actions 产物 `test-report-<os>`）；**Ready 的 PR 与手动派发都发布** `ci-report`（`push` 不触发；Draft 的 run 全部跳过，不发布）；PR 报告的 `sha` 是 PR head（fork PR 不发布，见上）；报告发布失败（例如 token 权限不对）只是 `::warning::`，**不影响**测试本身的成败——所以"没读到报告"不等于"测试没过"。
+- Actions 注释：失败逐条 `::error::`（带断言原文），通过一条 `::notice::` 概览——匿名可读，不需要凭据；`ci-report` 滚动分支（三路共用）：同一路径每次覆盖，**只留最近一次**；结构审查在 `runs/structure/`，文档审查在 `runs/docs/`，Windows / Linux 在 `runs/<os>/`（要历史看 Actions 产物 `test-report-<os>`）；**Ready 的 PR 与 `test.yml` 的手动派发都发布** `ci-report`（`macos.yml` 不写；`push` 不触发；Draft 的 run 全部跳过，不发布）；PR 报告的 `sha` 是 PR head（fork PR 不发布，见上）；报告发布失败（例如 token 权限不对）只是 `::warning::`，**不影响**测试本身的成败——所以"没读到报告"不等于"测试没过"。
 
 - **本地与 CI 的关系**：本地入口是快速反馈；CI 在 Ready 的 PR 上自动跑（Draft 期按需手动派发），给出**跨平台与真机**的最终判据。
 - 本次改动若结论依赖本机之外，则本地 + CI 两边都跑通、且 CI 的 `sha` 对得上才算验收完成；否则本地入口通过即验收完成（PR 的 CI 结果照读，`env-skip` 不算通过；判据见 [gaps-acceptance.md](gaps-acceptance.md)）。
@@ -470,7 +473,7 @@ git show origin/ci-report:runs/windows/logs/<某一步>.log  # 失败证据原�
 - CI 合并后的平台报告由 `tests/ci-merge.mjs` 生成：`mode` 固定为 `full`，保留上述环境字段与 `steps` / `envSkips` / `quality` / `globalGaps` / `gaps` / `failed`，不保留 `timeouts` 与 `steps[].slow`。
 - `toolchain`（`rustc` / `cargo` / `git` 版本）由 **quality 半份**带入（`base.toolchain`）；缺 quality 半份（只有 e2e 的合并）时为 `null`——不猜、不回填。
 - `mode: "docs"` / `mode: "structure"` 的报告不走 `ci-merge.mjs`（没有 e2e 半份），由 `tests/ci-publish.mjs` 直接发布到 `ci-report` 的 `runs/docs/` / `runs/structure/`；它们的 `gaps` / `globalGaps` 为空，`steps` 只有 `T0 文档审查` / `T0 结构审查`（本地 `--docs` 是 `T0 文档门禁`），不代表平台缺口验收。
-- `runs/<key>/meta.json` 的 key 是 `structure` / `docs` / `windows` / `linux` / `macos`，也带 `mode`（`full` / `docs` / `structure` / `none`），读报告时先比 `sha`，再认 `mode`。
+- `runs/<key>/meta.json` 的 key 是 `structure` / `docs` / `windows` / `linux`；macOS 手动验证只留 Actions 产物，不写 `ci-report`。它带 `mode`（`full` / `docs` / `structure` / `none`），读报告时先比 `sha`，再认 `mode`。
 - 报告没有 `test-fail` / `blocked` 这两个状态：失败只有 `fail`，缺口只有 `gap`。
 
 ## 二、成功标记
@@ -480,7 +483,7 @@ git show origin/ci-report:runs/windows/logs/<某一步>.log  # 失败证据原�
 <!-- BEGIN:success-markers -->
 | 标记 | 含义（`tests/lib/markers.js`） | 产生处 |
 | --- | --- | --- |
-| `TEST-REPORT-OK` | 本次车道的步骤没有失败；--docs / --audit 模式下只代表对应审查通过，不代表代码 / 三平台 / L4 已验收 | `run-tests.js` |
+| `TEST-REPORT-OK` | 本次车道的步骤没有失败；--docs / --audit 模式下只代表对应审查通过，不代表代码 / 平台 / L4 已验收 | `run-tests.js` |
 | `TEST-REPORT-FAIL` | 本次车道有硬失败步骤或 T0 任一项不过（同时以非零退出码暴露） | `run-tests.js` |
 | `TEST-REPORT-ACCEPTED` | 本平台与跨平台缺口账为空；只在整跑模式打印，审查模式不打印 | `run-tests.js` |
 | `FRONTEND-SMOKE-OK` | 前端冒烟全部通过（steps.js 据此判通过） | `src/presentation/web/assets/smoke.cjs` |
@@ -499,7 +502,7 @@ git show origin/ci-report:runs/windows/logs/<某一步>.log  # 失败证据原�
 
 ## 检查
 - 入口与报告 → `node run-tests.js`；模式 / 车道 / gate / 步骤 / 标记清单 → `node run-tests.js --list`。
-- CI → `.github/workflows/test.yml` 与 `ci-report` 的 `sha` 比对。
+- CI → `.github/workflows/test.yml` 与 `ci-report` 的 `sha` 比对；macOS 手动 → `.github/workflows/macos.yml` 的 Actions 产物与日志。
 - 成功标记 → `node run-tests.js` 的输出与 `target/` 下的 `test-report.json`。
 
 ## 路由

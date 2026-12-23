@@ -1,0 +1,205 @@
+# 可复用的平台质量门禁：test.yml（PR / 普通手动派发）与 macos.yml（手动 macOS 验证）共用这一份实现。
+# 调用方负责触发条件、平台矩阵与验收闸门；本文件只承接平台相关的 quality job。契约见 docs/testing/execution-ci.md。
+name: 平台质量门禁（可复用）
+
+on:
+  workflow_call:
+    inputs:
+      os:
+        description: "GitHub 托管 runner 标签"
+        required: true
+        type: string
+      oskey:
+        description: "平台键（windows / linux / macos），决定项目内缓存路径"
+        required: true
+        type: string
+      clean:
+        description: "跳过缓存，按干净机器跑"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: 质量与单元
+    runs-on: ${{ inputs.os }}
+    # 比 e2e 宽：要额外装 Rust 组件与供应链工具（setup-dev；供应链门禁见 docs/testing/levels.md 的 T0）。
+    # 冷机要全量引导工具链（Rust / MinGW / python / node / 组件 / 供应链工具），给足墙钟；缓存命中后远快于此。
+    timeout-minutes: 60
+    # 开发工具链统一项目内（与本机同一口径）：env.js setup 装 Rust/cc/python/node，setup-dev 装组件与供应链工具。
+    # OS_KEY 让缓存路径落 platform/<os>/——与 env.js 默认的 CARGO_HOME / RUSTUP_HOME 同一路径。
+    env:
+      OS_KEY: ${{ inputs.oskey }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 只读 job：不写仓库，关闭令牌持久化（zizmor artipacked）。
+          persist-credentials: false
+          # fork PR 的 head 分支在对方仓；用 base 仓为每个 PR 建的 refs/pull/<N>/head（同仓 PR 同样可用）。
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || github.sha }}
+
+      # 点火 node：固定 24（与项目内 node 同主版本）；门禁入口 re-exec 到项目内 node，这里只负责点火。
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      # 工具链缓存：Rust / cc / python / node / 供应链工具（探针在场即跳过安装）。
+      # cargo/bin 里的 rustup 代理与 rustup 里的工具链是**一个整体**：只恢复代理、没有工具链时
+      # 项目内 cargo 能打印版本却选不出 toolchain，env.js 会当场停下（缓存版本一变就撞上）。
+      # 缓存身份 = 清单 + 链接台账 + 开发工具清单的哈希：任一版本变动整体失效；
+      # 不给 restore-keys——半套工具链比全新安装更坏（身份不符的缓存宁可不要）。
+      - name: 恢复项目内工具链缓存（inputs.clean 时跳过）
+        if: ${{ !inputs.clean }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            platform/${{ env.OS_KEY }}/rustup
+            platform/${{ env.OS_KEY }}/cargo/bin
+            .tools/toolchains
+            .tools/mingw64
+            .tools/bin
+            .tools/zig
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+
+      # 只缓存依赖（registry / git）与 debug 产物：cargo/bin 归工具链缓存（代理与工具链同进同出），
+      # 不缓存 target/ 根——报告与日志来自本次运行，不能被上一次的缓存顶替。
+      - name: 建项目内 CARGO_HOME（缓存要求目录先存在）
+        if: ${{ !inputs.clean }}
+        shell: bash
+        run: mkdir -p "platform/${OS_KEY}/cargo"
+
+      # 只缓存项目内路径：缓存身份含 path，改路径即新缓存项（旧项自动淘汰，见 docs/testing/execution-ci.md）。
+      # 恢复所有 ref（PR 读 main 的缓存）；保存只在 main，见每个 job 末尾的 save 步骤。
+      - name: 恢复依赖与编译产物缓存（inputs.clean 时跳过）
+        if: ${{ !inputs.clean }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            platform/${{ env.OS_KEY }}/cargo/registry
+            platform/${{ env.OS_KEY }}/cargo/git
+            target/debug
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-cargo-
+
+      # 前端类型检查用项目内 node_modules（清单与锁文件入库）；不跑第三方安装脚本。
+      - name: 安装前端类型检查依赖（npm ci）
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # 装齐项目内开发工具链（与本机同一口径；缓存命中即跳过）：Rust/cc/python/node 经 env.js，
+      # 组件 / 交叉 target / 供应链工具经 setup-dev。用时经 SOLOMNI_CI_PREINSTALL_MS 带进门禁报告。
+      - name: 装齐项目内开发工具链（env.js + setup-dev）
+        shell: bash
+        run: |
+          set -euo pipefail
+          start=$(node -e 'console.log(Date.now())')
+          node env.js setup --yes
+          node setup-dev.js --yes
+          echo "SOLOMNI_CI_PREINSTALL_MS=$(( $(node -e 'console.log(Date.now())') - start ))" >> "$GITHUB_ENV"
+
+      # Linux 的端口级回环中继要新建网络命名空间；非特权路径得叠 user namespace，而 Ubuntu 23.10+ 默认用
+      # AppArmor 挡住未受约束进程建 user namespace（kernel.apparmor_restrict_unprivileged_userns=1）——受影响的
+      # 机器上中继探针只能 env-skip，而 --fence-live 不容忍安全类跳过。
+      # 这一步先**如实记录 runner 的原生状态**（开关值 + 非特权 user namespace 建不建得出），并核实「只给单个
+      # 可执行文件授 userns 的 AppArmor profile」这条出路在不在本机成立（记事实，不判成败——给用户的答案不能是没验过的形状），
+      # 再把测试环境放开，让正向用例在 CI 上真跑。产品侧行为不变：建不出命名空间时仍按 no-relay 拒绝执行并如实告知出路。
+      - name: 放开 runner 的非特权 user namespace（仅 Linux，测试环境前置条件）
+        if: ${{ inputs.oskey == 'linux' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 改前的原生状态：这是「受影响面」的机器凭证，不是散文断言（口径见 docs/testing/execution-ci.md）。
+          knob=$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo "无此开关")
+          if unshare -Ur true 2>/dev/null; then native="非特权 user namespace 可建"; else native="非特权 user namespace 建不出"; fi
+          echo "::notice title=runner 原生受限状态（改前）kernel.apparmor_restrict_unprivileged_userns=${knob}：${native}"
+          # 出路核实：受限机器上「只给这一个可执行文件授 userns」是否真能建出非特权 user namespace。
+          if [ "${knob}" = "1" ] && command -v apparmor_parser >/dev/null 2>&1; then
+            aa_dir=$(mktemp -d)
+            cp "$(command -v unshare)" "${aa_dir}/aa-userns-probe"
+            printf 'abi <abi/4.0>,\ninclude if exists <tunables/global>\n\nprofile aa-userns-probe "%s/aa-userns-probe" flags=(unconfined) {\n  userns,\n}\n' "${aa_dir}" | sudo tee /etc/apparmor.d/aa-userns-probe >/dev/null
+            if sudo apparmor_parser -r /etc/apparmor.d/aa-userns-probe; then
+              if "${aa_dir}/aa-userns-probe" -Ur true 2>/dev/null; then
+                echo "::notice title=出路核实：开关=1 时装一份只含 userns 的 profile 后可建非特权 user namespace"
+              else
+                echo "::warning title=出路核实：装了只含 userns 的 profile 仍建不出——给用户的那条 profile 出路在本 runner 不成立"
+              fi
+            else
+              echo "::warning title=出路核实：本 runner 装载 AppArmor profile 失败，这条出路需真机复核"
+            fi
+            sudo apparmor_parser -R /etc/apparmor.d/aa-userns-probe || true
+            sudo rm -f /etc/apparmor.d/aa-userns-probe
+            rm -rf "${aa_dir}"
+          fi
+          if [ "${knob}" != "0" ] && [ "${knob}" != "无此开关" ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            if unshare -Ur true 2>/dev/null; then echo "改后可建：中继探针按真跑处理"; else echo "::warning::改后仍建不出：这一步没把测试环境放开，探针的 env-skip 会被 --fence-live 判红"; fi
+          else
+            echo "本机没有这个限制（内核或发行版不带该开关，或已是 0），不改"
+          fi
+
+      # 结构审查已由 structure job 跑过；这里只跑平台相关门禁与测试（--skip-audit）。
+      - name: 质量门禁 + 单元 + 平台探针（跳过 L4 与结构审查）
+        # --strict-env：必装工具（rustfmt / clippy / cargo-audit / cargo-deny）缺失或取不到数据时，不许记 env-skip 冒充通过。
+        run: node run-tests.js --fence-live --skip-e2e --skip-audit --strict-env
+
+      # 锁文件漂移：改了 Cargo.toml 却没带 Cargo.lock 时，cargo 会在 CI 里默默更新锁文件、测试照样绿，
+      # 合并后仓库里的锁就过期了。只读工作树：本次运行改过锁文件即失败（改动原文打进日志）。
+      - name: 锁文件漂移检查（Cargo.lock 必须与清单一致）
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$(git status --porcelain -- Cargo.lock)" ]; then
+            echo "::error title=Cargo.lock 漂移::Cargo.lock 被本次运行改动（Cargo.toml / Cargo.lock 必须同一提交）"
+            git --no-pager diff -- Cargo.lock
+            exit 1
+          fi
+          echo "Cargo.lock 无漂移"
+
+      - name: 抓 macOS 沙箱拒绝记录（无论成败都留；非 macOS 跳过）
+        if: always() && runner.os == 'macOS'
+        run: |
+          mkdir -p target/test-logs
+          # 内核把每次沙箱拒绝写进统一日志（"Sandbox: <进程> deny(1) <操作> <路径>"）。
+          # 失败时它是"缺哪条放行"的原始证据；通过时它是"围栏确实生效并拦过越界读"的正面证据。
+          sudo log show --last 10m --style compact --predicate 'eventMessage CONTAINS "Sandbox"' 2>/dev/null | tail -n 200 > target/test-logs/sandbox-denials.log || true
+          echo "沙箱拒绝记录行数：$(wc -l < target/test-logs/sandbox-denials.log)"
+
+      - name: 留产物（报告与日志，供人下载；无论成败）
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-report-${{ inputs.os }}
+          path: |
+            target/test-report.json
+            target/test-logs/
+          if-no-files-found: ignore
+
+      # 保存只在 main：PR 的缓存作用域只对同分支可见，存了只会挤掉主线缓存项；save 失败不挡验收。
+      - name: 保存项目内工具链缓存（仅 main）
+        if: ${{ !inputs.clean && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            platform/${{ env.OS_KEY }}/rustup
+            platform/${{ env.OS_KEY }}/cargo/bin
+            .tools/toolchains
+            .tools/mingw64
+            .tools/bin
+            .tools/zig
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+
+      - name: 保存依赖与编译产物缓存（仅 main）
+        if: ${{ !inputs.clean && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            platform/${{ env.OS_KEY }}/cargo/registry
+            platform/${{ env.OS_KEY }}/cargo/git
+            target/debug
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}

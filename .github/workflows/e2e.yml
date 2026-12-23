@@ -1,0 +1,143 @@
+# 可复用的平台端到端门禁：test.yml（PR / 普通手动派发）与 macos.yml（手动 macOS 验证）共用这一份实现。
+# 调用方负责触发条件、平台矩阵与验收闸门；本文件只承接平台相关的 e2e job。契约见 docs/testing/execution-ci.md。
+name: 平台端到端（可复用）
+
+on:
+  workflow_call:
+    inputs:
+      os:
+        description: "GitHub 托管 runner 标签"
+        required: true
+        type: string
+      oskey:
+        description: "平台键（windows / linux / macos），决定项目内缓存路径"
+        required: true
+        type: string
+      clean:
+        description: "跳过缓存，按干净机器跑"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: 端到端
+    runs-on: ${{ inputs.os }}
+    # HTTP 旅程 + 浏览器旅程各起一次编排器；浏览器缺失时要下载 Chromium，冷机还要全量引导工具链，留足墙钟。
+    timeout-minutes: 60
+    # 开发工具链统一项目内（与本机同一口径）；OS_KEY 让缓存路径落 platform/<os>/（env.js 默认路径）。
+    env:
+      OS_KEY: ${{ inputs.oskey }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 只读 job：不写仓库，关闭令牌持久化（zizmor artipacked）。
+          persist-credentials: false
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || github.sha }}
+
+      # 点火 node：固定 24；ci-e2e 入口 re-exec 到项目内 node，这里只负责点火。
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      # 工具链缓存：与 quality 同一 key（同机同清单共用一份）；探针在场即跳过安装。
+      - name: 恢复项目内工具链缓存（inputs.clean 时跳过）
+        if: ${{ !inputs.clean }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            platform/${{ env.OS_KEY }}/rustup
+            platform/${{ env.OS_KEY }}/cargo/bin
+            .tools/toolchains
+            .tools/mingw64
+            .tools/bin
+            .tools/zig
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+
+      # 浏览器 E2E 用项目内 playwright（根 package.json + 锁文件）；不跑安装脚本，浏览器由 CLI 单独下载。
+      - name: 安装浏览器 E2E 依赖（npm ci）
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: 建项目内 CARGO_HOME（缓存要求目录先存在）
+        if: ${{ !inputs.clean }}
+        shell: bash
+        run: mkdir -p "platform/${OS_KEY}/cargo"
+
+      # 只缓存项目内路径：缓存身份含 path，改路径即新缓存项（旧项自动淘汰，见 docs/testing/execution-ci.md）。
+      # 恢复所有 ref（PR 读 main 的缓存）；保存只在 main，见每个 job 末尾的 save 步骤。
+      - name: 恢复依赖与编译产物缓存（inputs.clean 时跳过）
+        if: ${{ !inputs.clean }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            platform/${{ env.OS_KEY }}/cargo/registry
+            platform/${{ env.OS_KEY }}/cargo/git
+            target/debug
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-cargo-
+
+      # 浏览器二进制单独缓存：按 playwright 锁文件版本取，换版本自动失效。
+      - name: 恢复浏览器缓存（inputs.clean 时跳过）
+        if: ${{ !inputs.clean }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-
+
+      # 装齐项目内工具链（与本机同一口径；缓存命中即跳过）：e2e 要构建产品、编 indexer、跑 python/node 模块工具。
+      # 组件 / 供应链工具由 quality job 的 setup-dev 装（同一份工具链缓存），这里不重复装。
+      - name: 装齐项目内工具链（env.js）
+        run: node env.js setup --yes
+
+      # 自己构建产品（不依赖 quality job 的产物，才能和它并行）：构建 + HTTP 旅程 + 浏览器旅程 + 写 e2e-report.json。
+      - name: 跑 L4 端到端（HTTP + 浏览器）
+        run: node tests/ci-e2e.mjs
+
+      # 上传根必须与 quality 一致（都是 target/）：发布端把产物 cp 进 target/ 再找 target/e2e-report.json；
+      # 若把夹具日志（tests/...）也放进同一个产物，上传根会被抬到仓库根，报告就变成 target/target/e2e-report.json。
+      - name: 汇总 e2e 夹具日志（上传根统一为 target/）
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p target/e2e-logs
+          if [ -d tests/cross-platform/e2e/root/data/logs ]; then cp -R tests/cross-platform/e2e/root/data/logs/. target/e2e-logs/; fi
+
+      - name: 留产物（e2e 报告与日志；无论成败）
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-report-${{ inputs.os }}
+          path: |
+            target/e2e-report.json
+            target/test-logs/
+            target/e2e-logs/
+            target/e2e-browser/
+          if-no-files-found: ignore
+
+      # 保存只在 main（同 quality job）：PR 只恢复 main 的缓存，不往缓存池里加同分支私有项。
+      # 工具链缓存只由 quality 保存（它跑 setup-dev，.tools/bin 齐全）；这里只恢复不保存，
+      # 免得空 .tools/bin 抢先占住同 key，让供应链工具每次重装。
+      - name: 保存依赖与编译产物缓存（仅 main）
+        if: ${{ !inputs.clean && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            platform/${{ env.OS_KEY }}/cargo/registry
+            platform/${{ env.OS_KEY }}/cargo/git
+            target/debug
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}
+
+      - name: 保存浏览器缓存（仅 main）
+        if: ${{ !inputs.clean && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}

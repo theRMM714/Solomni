@@ -1,4 +1,4 @@
-# 三平台测试：GitHub 托管 runner 是一次性机器，「会改本机状态」的真机围栏测试只在这里开。
+# PR 验收（Windows / Linux）：GitHub 托管 runner 是一次性机器，「会改本机状态」的真机围栏测试只在这里开。
 # 本地默认安全模式（见 TESTING.md）：会改本机状态的测试要显式 --fence-live。
 #
 # 触发：**PR（目标 main，且已 Ready for review）与手动 workflow_dispatch**。合并 PR 的 push 不再触发本工作流
@@ -11,6 +11,9 @@
 # job 结构：平台相关的是 quality（平台门禁 + 单元 + 探针 + 前端冒烟）与 e2e（L4 端到端）；
 # 覆盖率报告只在 Linux 采集（子进程 profile 依赖 POSIX 信号正常退出）；它不进 gate，只报不拦，已挪出本工作流，
 # 独立为 .github/workflows/coverage.yml（周一 UTC 03:00 定时 + 手动派发）——不再让每个代码 PR 付这份观察成本。
+# 平台：PR 与这里的 workflow_dispatch 只跑 Windows / Linux（quality / e2e 矩阵）。macOS 已移出 PR 验收与验收闸门，
+# 改由独立的手动 .github/workflows/macos.yml（workflow_dispatch）按需验证——runner 池不够时它不再占住 PR 的
+# 必填检查。平台 job 的步骤收在可复用工作流 quality.yml / e2e.yml 里，两条入口共用一份实现。
 # 平台无关的是 changes（分流）、docs（文档审查）、structure（结构审查）、workflow（工作流静态检查）、
 # gate（验收闸门）与 publish-report（汇总发布）。
 # 有代码变更 → quality / e2e；有文档变更 → docs；structure / workflow 始终跑（结构代码和文档两边都能破坏；
@@ -22,7 +25,8 @@
 # changes / acceptance-reuse / gate 三条轻量 job，其余 lane 与 publish-report 全跳过——Ready 触发会
 # 为必填检查新建一条 check run，同一 commit 不必再占三平台 runner。判据与 fail-closed 在 tests/ci-reuse.mjs
 # （含 --self-test）；workflow_dispatch 永不复用，它始终是去拿真机结论的入口。
-# 报告统一到 ci-report：runs/structure、runs/docs、runs/<os>；gate 只做闸门，不产报告。
+# 报告统一到 ci-report：runs/structure、runs/docs、runs/<os>（Windows / Linux）；gate 只做闸门，不产报告。
+# macOS 手动验证只留 Actions 产物，不写 ci-report。
 # changes 只是路由，不要设为 required（卡住不应阻塞合并）；也不要用 workflow 级 paths-ignore（required check 会永远 pending）。
 # 第三方 action 一律 SHA pin（行尾注释保留可读版本）；升级时同一个 diff 改 SHA 与注释，不跑无人审的浮动 tag。
 # 缓存只读不写：任何 ref 都能恢复，保存只在 main（PR 的缓存分支作用域只对同分支可见，存了只会挤掉主线缓存项）。
@@ -288,18 +292,14 @@ jobs:
           zizmor --persona=regular --format=plain .github/workflows
 
   quality:
+    # 可复用工作流的调用方：平台步骤在 .github/workflows/quality.yml，test.yml 只保留触发条件与平台矩阵。
     name: 质量与单元（${{ matrix.os }}）
     needs: [changes, acceptance-reuse]
     # 有代码变更才跑；结构审查由独立 structure job 承担，这里用 --skip-audit。同一 sha 已全绿时由复用判定跳过。
+    # PR 只跑 Windows / Linux；macOS 走独立的手动 macos.yml，不进验收闸门。
     if: ${{ github.event_name != 'push' && always() && !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (needs.changes.result != 'success' || needs.changes.outputs.code_changed != 'false') && needs.acceptance-reuse.outputs.reused != 'true' }}
-    runs-on: ${{ matrix.os }}
-    # 比 e2e 宽：要额外装 Rust 组件与供应链工具（setup-dev；供应链门禁见 docs/testing/levels.md 的 T0）。
-    # 冷机要全量引导工具链（Rust / MinGW / python / node / 组件 / 供应链工具），给足墙钟；缓存命中后远快于此。
-    timeout-minutes: 60
-    # 开发工具链统一项目内（与本机同一口径）：env.js setup 装 Rust/cc/python/node，setup-dev 装组件与供应链工具。
-    # OS_KEY 让缓存路径落 platform/<os>/——与 env.js 默认的 CARGO_HOME / RUSTUP_HOME 同一路径。
-    env:
-      OS_KEY: ${{ matrix.oskey }}
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -308,190 +308,20 @@ jobs:
             oskey: windows
           - os: ubuntu-latest
             oskey: linux
-          - os: macos-latest
-            oskey: macos
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # 只读 job：不写仓库，关闭令牌持久化（zizmor artipacked）。
-          persist-credentials: false
-          # fork PR 的 head 分支在对方仓；用 base 仓为每个 PR 建的 refs/pull/<N>/head（同仓 PR 同样可用）。
-          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || github.sha }}
-
-      # 点火 node：固定 24（与项目内 node 同主版本）；门禁入口 re-exec 到项目内 node，这里只负责点火。
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24"
-
-      # 工具链缓存：Rust / cc / python / node / 供应链工具（探针在场即跳过安装）。
-      # cargo/bin 里的 rustup 代理与 rustup 里的工具链是**一个整体**：只恢复代理、没有工具链时
-      # 项目内 cargo 能打印版本却选不出 toolchain，env.js 会当场停下（缓存版本一变就撞上）。
-      # 缓存身份 = 清单 + 链接台账 + 开发工具清单的哈希：任一版本变动整体失效；
-      # 不给 restore-keys——半套工具链比全新安装更坏（身份不符的缓存宁可不要）。
-      - name: 恢复项目内工具链缓存（inputs.clean 时跳过）
-        if: ${{ !inputs.clean }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            platform/${{ env.OS_KEY }}/rustup
-            platform/${{ env.OS_KEY }}/cargo/bin
-            .tools/toolchains
-            .tools/mingw64
-            .tools/bin
-            .tools/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
-
-      # 只缓存依赖（registry / git）与 debug 产物：cargo/bin 归工具链缓存（代理与工具链同进同出），
-      # 不缓存 target/ 根——报告与日志来自本次运行，不能被上一次的缓存顶替。
-      - name: 建项目内 CARGO_HOME（缓存要求目录先存在）
-        if: ${{ !inputs.clean }}
-        shell: bash
-        run: mkdir -p "platform/${OS_KEY}/cargo"
-
-      # 只缓存项目内路径：缓存身份含 path，改路径即新缓存项（旧项自动淘汰，见 docs/testing/execution-ci.md）。
-      # 恢复所有 ref（PR 读 main 的缓存）；保存只在 main，见每个 job 末尾的 save 步骤。
-      - name: 恢复依赖与编译产物缓存（inputs.clean 时跳过）
-        if: ${{ !inputs.clean }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            platform/${{ env.OS_KEY }}/cargo/registry
-            platform/${{ env.OS_KEY }}/cargo/git
-            target/debug
-          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-cargo-
-
-      # 前端类型检查用项目内 node_modules（清单与锁文件入库）；不跑第三方安装脚本。
-      - name: 安装前端类型检查依赖（npm ci）
-        run: npm ci --ignore-scripts --no-audit --no-fund
-
-      # 装齐项目内开发工具链（与本机同一口径；缓存命中即跳过）：Rust/cc/python/node 经 env.js，
-      # 组件 / 交叉 target / 供应链工具经 setup-dev。用时经 SOLOMNI_CI_PREINSTALL_MS 带进门禁报告。
-      - name: 装齐项目内开发工具链（env.js + setup-dev）
-        shell: bash
-        run: |
-          set -euo pipefail
-          start=$(node -e 'console.log(Date.now())')
-          node env.js setup --yes
-          node setup-dev.js --yes
-          echo "SOLOMNI_CI_PREINSTALL_MS=$(( $(node -e 'console.log(Date.now())') - start ))" >> "$GITHUB_ENV"
-
-      # Linux 的端口级回环中继要新建网络命名空间；非特权路径得叠 user namespace，而 Ubuntu 23.10+ 默认用
-      # AppArmor 挡住未受约束进程建 user namespace（kernel.apparmor_restrict_unprivileged_userns=1）——受影响的
-      # 机器上中继探针只能 env-skip，而 --fence-live 不容忍安全类跳过。
-      # 这一步先**如实记录 runner 的原生状态**（开关值 + 非特权 user namespace 建不建得出），并核实「只给单个
-      # 可执行文件授 userns 的 AppArmor profile」这条出路在不在本机成立（记事实，不判成败——给用户的答案不能是没验过的形状），
-      # 再把测试环境放开，让正向用例在 CI 上真跑。产品侧行为不变：建不出命名空间时仍按 no-relay 拒绝执行并如实告知出路。
-      - name: 放开 runner 的非特权 user namespace（仅 Linux，测试环境前置条件）
-        if: ${{ matrix.oskey == 'linux' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # 改前的原生状态：这是「受影响面」的机器凭证，不是散文断言（口径见 docs/testing/execution-ci.md）。
-          knob=$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null || echo "无此开关")
-          if unshare -Ur true 2>/dev/null; then native="非特权 user namespace 可建"; else native="非特权 user namespace 建不出"; fi
-          echo "::notice title=runner 原生受限状态（改前）kernel.apparmor_restrict_unprivileged_userns=${knob}：${native}"
-          # 出路核实：受限机器上「只给这一个可执行文件授 userns」是否真能建出非特权 user namespace。
-          if [ "${knob}" = "1" ] && command -v apparmor_parser >/dev/null 2>&1; then
-            aa_dir=$(mktemp -d)
-            cp "$(command -v unshare)" "${aa_dir}/aa-userns-probe"
-            printf 'abi <abi/4.0>,\ninclude if exists <tunables/global>\n\nprofile aa-userns-probe "%s/aa-userns-probe" flags=(unconfined) {\n  userns,\n}\n' "${aa_dir}" | sudo tee /etc/apparmor.d/aa-userns-probe >/dev/null
-            if sudo apparmor_parser -r /etc/apparmor.d/aa-userns-probe; then
-              if "${aa_dir}/aa-userns-probe" -Ur true 2>/dev/null; then
-                echo "::notice title=出路核实：开关=1 时装一份只含 userns 的 profile 后可建非特权 user namespace"
-              else
-                echo "::warning title=出路核实：装了只含 userns 的 profile 仍建不出——给用户的那条 profile 出路在本 runner 不成立"
-              fi
-            else
-              echo "::warning title=出路核实：本 runner 装载 AppArmor profile 失败，这条出路需真机复核"
-            fi
-            sudo apparmor_parser -R /etc/apparmor.d/aa-userns-probe || true
-            sudo rm -f /etc/apparmor.d/aa-userns-probe
-            rm -rf "${aa_dir}"
-          fi
-          if [ "${knob}" != "0" ] && [ "${knob}" != "无此开关" ]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-            if unshare -Ur true 2>/dev/null; then echo "改后可建：中继探针按真跑处理"; else echo "::warning::改后仍建不出：这一步没把测试环境放开，探针的 env-skip 会被 --fence-live 判红"; fi
-          else
-            echo "本机没有这个限制（内核或发行版不带该开关，或已是 0），不改"
-          fi
-
-      # 结构审查已由 structure job 跑过；这里只跑平台相关门禁与测试（--skip-audit）。
-      - name: 质量门禁 + 单元 + 平台探针（跳过 L4 与结构审查）
-        # --strict-env：必装工具（rustfmt / clippy / cargo-audit / cargo-deny）缺失或取不到数据时，不许记 env-skip 冒充通过。
-        run: node run-tests.js --fence-live --skip-e2e --skip-audit --strict-env
-
-      # 锁文件漂移：改了 Cargo.toml 却没带 Cargo.lock 时，cargo 会在 CI 里默默更新锁文件、测试照样绿，
-      # 合并后仓库里的锁就过期了。只读工作树：本次运行改过锁文件即失败（改动原文打进日志）。
-      - name: 锁文件漂移检查（Cargo.lock 必须与清单一致）
-        if: always()
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -n "$(git status --porcelain -- Cargo.lock)" ]; then
-            echo "::error title=Cargo.lock 漂移::Cargo.lock 被本次运行改动（Cargo.toml / Cargo.lock 必须同一提交）"
-            git --no-pager diff -- Cargo.lock
-            exit 1
-          fi
-          echo "Cargo.lock 无漂移"
-
-      - name: 抓 macOS 沙箱拒绝记录（无论成败都留；非 macOS 跳过）
-        if: always() && runner.os == 'macOS'
-        run: |
-          mkdir -p target/test-logs
-          # 内核把每次沙箱拒绝写进统一日志（"Sandbox: <进程> deny(1) <操作> <路径>"）。
-          # 失败时它是"缺哪条放行"的原始证据；通过时它是"围栏确实生效并拦过越界读"的正面证据。
-          sudo log show --last 10m --style compact --predicate 'eventMessage CONTAINS "Sandbox"' 2>/dev/null | tail -n 200 > target/test-logs/sandbox-denials.log || true
-          echo "沙箱拒绝记录行数：$(wc -l < target/test-logs/sandbox-denials.log)"
-
-      - name: 留产物（报告与日志，供人下载；无论成败）
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: test-report-${{ matrix.os }}
-          path: |
-            target/test-report.json
-            target/test-logs/
-          if-no-files-found: ignore
-
-      # 保存只在 main：PR 的缓存作用域只对同分支可见，存了只会挤掉主线缓存项；save 失败不挡验收。
-      - name: 保存项目内工具链缓存（仅 main）
-        if: ${{ !inputs.clean && github.ref == 'refs/heads/main' }}
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            platform/${{ env.OS_KEY }}/rustup
-            platform/${{ env.OS_KEY }}/cargo/bin
-            .tools/toolchains
-            .tools/mingw64
-            .tools/bin
-            .tools/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
-
-      - name: 保存依赖与编译产物缓存（仅 main）
-        if: ${{ !inputs.clean && github.ref == 'refs/heads/main' }}
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            platform/${{ env.OS_KEY }}/cargo/registry
-            platform/${{ env.OS_KEY }}/cargo/git
-            target/debug
-          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}
+    uses: ./.github/workflows/quality.yml # zizmor: ignore[self-repository] actionlint 1.7.12 还不认 $/ 同仓写法，保持显式相对路径
+    with:
+      os: ${{ matrix.os }}
+      oskey: ${{ matrix.oskey }}
+      clean: ${{ github.event_name == 'workflow_dispatch' && inputs.clean == true }}
 
   e2e:
+    # 可复用工作流的调用方：平台步骤在 .github/workflows/e2e.yml，test.yml 只保留触发条件与平台矩阵。
     name: 端到端（${{ matrix.os }}）
     needs: [changes, acceptance-reuse]
-    # 有代码变更才跑；文档-only 时跳过。同一 sha 已全绿时由复用判定跳过。
+    # 有代码变更才跑；文档-only 时跳过。同一 sha 已全绿时由复用判定跳过。PR 只跑 Windows / Linux。
     if: ${{ github.event_name != 'push' && always() && !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (needs.changes.result != 'success' || needs.changes.outputs.code_changed != 'false') && needs.acceptance-reuse.outputs.reused != 'true' }}
-    runs-on: ${{ matrix.os }}
-    # HTTP 旅程 + 浏览器旅程各起一次编排器；浏览器缺失时要下载 Chromium，冷机还要全量引导工具链，留足墙钟。
-    timeout-minutes: 60
-    # 开发工具链统一项目内（与本机同一口径）；OS_KEY 让缓存路径落 platform/<os>/（env.js 默认路径）。
-    env:
-      OS_KEY: ${{ matrix.oskey }}
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -500,118 +330,11 @@ jobs:
             oskey: windows
           - os: ubuntu-latest
             oskey: linux
-          - os: macos-latest
-            oskey: macos
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # 只读 job：不写仓库，关闭令牌持久化（zizmor artipacked）。
-          persist-credentials: false
-          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || github.sha }}
-
-      # 点火 node：固定 24；ci-e2e 入口 re-exec 到项目内 node，这里只负责点火。
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24"
-
-      # 工具链缓存：与 quality 同一 key（同机同清单共用一份）；探针在场即跳过安装。
-      - name: 恢复项目内工具链缓存（inputs.clean 时跳过）
-        if: ${{ !inputs.clean }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            platform/${{ env.OS_KEY }}/rustup
-            platform/${{ env.OS_KEY }}/cargo/bin
-            .tools/toolchains
-            .tools/mingw64
-            .tools/bin
-            .tools/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
-
-      # 浏览器 E2E 用项目内 playwright（根 package.json + 锁文件）；不跑安装脚本，浏览器由 CLI 单独下载。
-      - name: 安装浏览器 E2E 依赖（npm ci）
-        run: npm ci --ignore-scripts --no-audit --no-fund
-
-      - name: 建项目内 CARGO_HOME（缓存要求目录先存在）
-        if: ${{ !inputs.clean }}
-        shell: bash
-        run: mkdir -p "platform/${OS_KEY}/cargo"
-
-      # 只缓存项目内路径：缓存身份含 path，改路径即新缓存项（旧项自动淘汰，见 docs/testing/execution-ci.md）。
-      # 恢复所有 ref（PR 读 main 的缓存）；保存只在 main，见每个 job 末尾的 save 步骤。
-      - name: 恢复依赖与编译产物缓存（inputs.clean 时跳过）
-        if: ${{ !inputs.clean }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            platform/${{ env.OS_KEY }}/cargo/registry
-            platform/${{ env.OS_KEY }}/cargo/git
-            target/debug
-          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-cargo-
-
-      # 浏览器二进制单独缓存：按 playwright 锁文件版本取，换版本自动失效。
-      - name: 恢复浏览器缓存（inputs.clean 时跳过）
-        if: ${{ !inputs.clean }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: target/playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-playwright-
-
-      # 装齐项目内工具链（与本机同一口径；缓存命中即跳过）：e2e 要构建产品、编 indexer、跑 python/node 模块工具。
-      # 组件 / 供应链工具由 quality job 的 setup-dev 装（同一份工具链缓存），这里不重复装。
-      - name: 装齐项目内工具链（env.js）
-        run: node env.js setup --yes
-
-      # 自己构建产品（不依赖 quality job 的产物，才能和它并行）：构建 + HTTP 旅程 + 浏览器旅程 + 写 e2e-report.json。
-      - name: 跑 L4 端到端（HTTP + 浏览器）
-        run: node tests/ci-e2e.mjs
-
-      # 上传根必须与 quality 一致（都是 target/）：发布端把产物 cp 进 target/ 再找 target/e2e-report.json；
-      # 若把夹具日志（tests/...）也放进同一个产物，上传根会被抬到仓库根，报告就变成 target/target/e2e-report.json。
-      - name: 汇总 e2e 夹具日志（上传根统一为 target/）
-        if: always()
-        shell: bash
-        run: |
-          mkdir -p target/e2e-logs
-          if [ -d tests/cross-platform/e2e/root/data/logs ]; then cp -R tests/cross-platform/e2e/root/data/logs/. target/e2e-logs/; fi
-
-      - name: 留产物（e2e 报告与日志；无论成败）
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-report-${{ matrix.os }}
-          path: |
-            target/e2e-report.json
-            target/test-logs/
-            target/e2e-logs/
-            target/e2e-browser/
-          if-no-files-found: ignore
-
-      # 保存只在 main（同 quality job）：PR 只恢复 main 的缓存，不往缓存池里加同分支私有项。
-      # 工具链缓存只由 quality 保存（它跑 setup-dev，.tools/bin 齐全）；这里只恢复不保存，
-      # 免得空 .tools/bin 抢先占住同 key，让供应链工具每次重装。
-      - name: 保存依赖与编译产物缓存（仅 main）
-        if: ${{ !inputs.clean && github.ref == 'refs/heads/main' }}
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            platform/${{ env.OS_KEY }}/cargo/registry
-            platform/${{ env.OS_KEY }}/cargo/git
-            target/debug
-          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}
-
-      - name: 保存浏览器缓存（仅 main）
-        if: ${{ !inputs.clean && github.ref == 'refs/heads/main' }}
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: target/playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+    uses: ./.github/workflows/e2e.yml # zizmor: ignore[self-repository] actionlint 1.7.12 还不认 $/ 同仓写法，保持显式相对路径
+    with:
+      os: ${{ matrix.os }}
+      oskey: ${{ matrix.oskey }}
+      clean: ${{ github.event_name == 'workflow_dispatch' && inputs.clean == true }}
 
   gate:
     name: 验收闸门
@@ -763,7 +486,8 @@ jobs:
 
           # 每个平台把 quality 与 e2e 两份报告合并成该平台唯一的 test-report.json（tests/ci-merge.mjs），
           # 再由 ci-publish.mjs 用 Git Data API 一次提交写内容、失败证据与报告。串行调用避免三平台同时覆盖 ci-report。
-          for platform in windows-latest ubuntu-latest macos-latest; do
+          # PR 验收只跑 Windows / Linux；macOS 手动工作流只留 Actions 产物，不写 ci-report。
+          for platform in windows-latest ubuntu-latest; do
             rm -rf target
             mkdir -p target/test-logs
 
@@ -782,7 +506,6 @@ jobs:
             case "${platform}" in
               windows-latest) runner_os="Windows" ;;
               ubuntu-latest) runner_os="Linux" ;;
-              macos-latest) runner_os="macOS" ;;
               *) echo "未知平台：${platform}" >&2; exit 1 ;;
             esac
 

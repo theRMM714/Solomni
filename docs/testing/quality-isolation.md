@@ -50,7 +50,7 @@
 
 - 当前 `node run-tests.js` 已执行 [levels.md](levels.md) 的 T0 全部九项：**步骤、可行状态（含报告里的 `fail` / `quality-fail` / `env-skip`）与环境跳过口径以该文 T0 生成段为准**；`env-skip` 不算通过，没有容差基线（注释契约的存量快照只减不增，见「五、门禁之外」，`run-tests.js`）。
 
-- 三平台各自跑同一套检查（`.github/workflows/test.yml`）：clippy 只编译当前平台的 `#[cfg]` 代码（Windows 的容器围栏在 unix 上不存在，反之亦然），依赖上 Windows 走 native-tls、unix 走 rustls——所以**任一项都必须在三平台 CI 上分别成立**（`.github/workflows/test.yml`）。
+- Windows / Linux 在 PR 里各自跑同一套检查（`.github/workflows/test.yml` 调用的可复用 `quality.yml` / `e2e.yml`），macOS 由手动 `macos.yml` 按需跑同一份实现：clippy 只编译当前平台的 `#[cfg]` 代码（Windows 的容器围栏在 unix 上不存在，反之亦然），依赖上 Windows 走 native-tls、unix 走 rustls——所以**任一项都必须在各平台原生 CI 上分别成立**。
 - 格式偏差与平台无关，但路径先做**词法归一**（收掉 `.` 与 `..` 段）：同一个文件被多个测试目标用 `#[path]` 引用时（rustfmt 在 unix 上会报成 `tests/<目标>/../helpers/probe.rs`）不会被算成两个。
 
 ## 三、设计取舍的窄 allow 清单

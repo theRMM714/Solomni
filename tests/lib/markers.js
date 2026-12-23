@@ -23,7 +23,7 @@ const TEXT = {
 };
 
 const MARKERS = [
-  { text: TEXT.REPORT_OK, owner: "run-tests.js", meaning: "本次车道的步骤没有失败；--docs / --audit 模式下只代表对应审查通过，不代表代码 / 三平台 / L4 已验收" },
+  { text: TEXT.REPORT_OK, owner: "run-tests.js", meaning: "本次车道的步骤没有失败；--docs / --audit 模式下只代表对应审查通过，不代表代码 / 平台 / L4 已验收" },
   { text: TEXT.REPORT_FAIL, owner: "run-tests.js", meaning: "本次车道有硬失败步骤或 T0 任一项不过（同时以非零退出码暴露）" },
   { text: TEXT.REPORT_ACCEPTED, owner: "run-tests.js", meaning: "本平台与跨平台缺口账为空；只在整跑模式打印，审查模式不打印" },
   { text: TEXT.FRONTEND_SMOKE_OK, owner: "src/presentation/web/assets/smoke.cjs", meaning: "前端冒烟全部通过（steps.js 据此判通过）" },

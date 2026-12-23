@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * CI 变更分流：把一次 PR 的改动分成两路。
- * - code_changed：至少一个非叙述型文档路径 → 三平台（quality / e2e）+ 结构审查；
+ * - code_changed：至少一个非叙述型文档路径 → 平台 CI（quality / e2e；PR 的矩阵是 Windows / Linux）+ 结构审查；
  * - docs_changed：至少一个文档路径 → 文档审查 + 结构审查。
  * 结构审查两路都要跑：代码变更会破坏代码↔文档一致性，文档变更同样会。
  * 机器契约文档（docs/presentation/contracts.md）算代码：它的 ROUTES 表被 Rust 测试消费；
@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = process.env.SOLOMNI_ROOT
   ? path.resolve(process.env.SOLOMNI_ROOT)
   : path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-// 机器契约型文档：被代码/测试直接消费，改它们必须跑三平台（当前由 src/tests/routes.rs 的 include_str! 消费）。
+// 机器契约型文档：被代码/测试直接消费，改它们必须跑平台 CI（当前由 src/tests/routes.rs 的 include_str! 消费）。
 const CONTRACT_DOCS = new Set(["docs/presentation/contracts.md"]);
 const EXACT_DOCS = new Set(["LICENSE"]);
 
@@ -50,7 +50,7 @@ function isDocsReviewPath(file) {
 
 /**
  * 纯判定：
- * - code：存在非叙述型文档路径（含 contracts.md）→ 三平台 + 结构审查；
+ * - code：存在非叙述型文档路径（含 contracts.md）→ 平台 CI + 结构审查；
  * - docs：存在文档路径（含 contracts.md）→ 文档审查 + 结构审查。
  * 空 diff 不在这里兜底（两个都 false），由 main 按全量处理。
  */
@@ -197,7 +197,7 @@ function main() {
   writeOutputs(codeChanged, docsChanged);
   writeSummary(codeChanged, docsChanged, files);
   console.log("[变更分流] 文件 " + files.length + " 个；code_changed=" + codeChanged + "；docs_changed=" + docsChanged);
-  if (codeChanged) console.log("[变更分流] 跑三平台（quality / e2e）+ 结构审查");
+  if (codeChanged) console.log("[变更分流] 跑平台 CI（quality / e2e：PR 为 Windows / Linux）+ 结构审查");
   if (docsChanged) console.log("[变更分流] 跑文档审查 + 结构审查");
   if (!codeChanged && !docsChanged) console.log("[变更分流] 无可用变更，按全量兜底");
 }

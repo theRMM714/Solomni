@@ -1,9 +1,9 @@
 # 缓存播种：只在会影响缓存键的清单变化后跑（push 到 main 的 paths 过滤），也可手动 workflow_dispatch。
-# 旧设计把 cache-seed 挂在 test.yml 的 push 触发上：每次合并都要三个 OS 各起一个 job（即使缓存全命中），
-# macOS 池拿不到 runner 时 15 分钟后的 cancelled 还会把 main 判红；而 cargo 依赖/编译产物缓存只在
-# 「手动派发到 main 的 quality」保存，实际从未落过地。现在：
 # - 路径过滤 = 缓存键的输入清单（Cargo.lock / dependencies.yaml / links.yaml / dev-tools.js）与本文件，
 #   清单不变（缓存键不变）的合并不再起这趟 job；
+# - 自动矩阵只播种 Windows / Linux（PR 验收的两个平台）。macOS 已移出 PR CI 与验收闸门，也不再自动播种
+#   （GitHub macOS runner 池不足）；需要 macOS 缓存时，对 main 手动派发 macos.yml，它按同一份可复用 quality/e2e
+#   里的 save 条件写回同一个缓存键；
 # - 工具链缓存未命中才装并保存（与 quality 的 key/path 逐字一致）；
 # - cargo 依赖/编译产物缓存未命中时，用 quality 的编译步骤（只选编译/测试步骤，不写报告）暖缓存并保存，
 #   让 main 的合并自动产出供后续 PR 恢复的 target/debug；
@@ -46,8 +46,6 @@ jobs:
             oskey: windows
           - os: ubuntu-latest
             oskey: linux
-          - os: macos-latest
-            oskey: macos
     steps:
       # 只读 job：只装缓存到项目内目录，不写仓库。
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -121,7 +119,7 @@ jobs:
       - name: 预热 cargo 依赖与编译产物（未命中时）
         if: ${{ steps.cargo.outputs.cache-hit != 'true' }}
         continue-on-error: true
-        run: node run-tests.js --only=build,check,clippy,warnings,unit,target/cross-platform,target/windows,target/linux,target/macos
+        run: node run-tests.js --only=build,check,clippy,warnings,unit,target/cross-platform,target/windows,target/linux
 
       - name: 保存依赖与编译产物缓存（仅 main 未命中时）
         if: ${{ github.ref == 'refs/heads/main' && !cancelled() && steps.cargo.outputs.cache-hit != 'true' }}

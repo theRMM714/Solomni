@@ -1,0 +1,42 @@
+# macOS 手动验证：macOS 不在 PR CI 里，也不进入验收闸门（GitHub macOS runner 池不足会把 PR 的必填检查拖到不可用）。
+# 只在手动 workflow_dispatch 时跑；复用 quality.yml / e2e.yml，与 PR 的 Windows / Linux 是同一份平台步骤。
+# 本工作流不设验收闸门、不写 ci-report：macOS 失败只让这次手动运行失败，不会把同 sha 的「验收闸门」刷红。
+# 结果看 Actions 产物 test-report-macos-latest / e2e-report-macos-latest 与 job 日志；派发：gh workflow run macos.yml --ref <分支>。
+name: macOS 验证（手动）
+
+on:
+  workflow_dispatch:
+    inputs:
+      clean:
+        description: "跳过缓存，按干净机器跑"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# 同一 ref 只留最新一次手动验证；新派发取消上一轮。
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: 质量与单元（macos-latest）
+    permissions:
+      contents: read
+    uses: ./.github/workflows/quality.yml # zizmor: ignore[self-repository] actionlint 1.7.12 还不认 $/ 同仓写法，保持显式相对路径
+    with:
+      os: macos-latest
+      oskey: macos
+      clean: ${{ inputs.clean == true }}
+
+  e2e:
+    name: 端到端（macos-latest）
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e.yml # zizmor: ignore[self-repository] actionlint 1.7.12 还不认 $/ 同仓写法，保持显式相对路径
+    with:
+      os: macos-latest
+      oskey: macos
+      clean: ${{ inputs.clean == true }}
