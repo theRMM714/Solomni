@@ -56,10 +56,10 @@
 4. 装通用内核。cloud 内核的 `CONFIG_NET_9P` 没编，9p 回退档用不了；只在「已装 ABI 真带 `9pnet_virtio` 模块」时沿用，否则装与 rootfs 同 Debian 大版本的**普通**通用内核（排除 `-rt-` / `-cloud-`）。
 5. 装 `qemu-guest-agent`：候选按 Debian 大版本排（同代优先），每份都要在基础根里 `unshare -r` + `chroot` 跑 `qemu-ga --version` 自证；自证不过就换下一份，全不过硬失败。
 6. 清掉 cloud 镜像留下的 `fstab` 与 remount 单元；补 9p / virtio 模块，在 chroot 里生成 initrd，并换 `vmlinuz` / `initrd.img` 两个稳定软链。
-7. **构建期烘默认运行能力**（不再有运行期编排）：chroot 里 apt 装 `python3 gcc g++ make libc6-dev xz-utils curl ca-certificates cifs-utils`；Node 走 `links.yaml` 固定 URL + sha256 的官方二进制解到 `/opt/solomni/toolchains/node/24.11.0`；写 `gcc/g++/cc/c++` 包装，并在 chroot 里跑 `python -V` / `node --version` / 一次最小 C++ 编译自证。默认运行能力只有 `python`、`node`、`cc`、`gcc`。
+7. **构建期烘默认运行能力**（不再有运行期编排）：chroot 里 apt 装 `python3 gcc g++ make libc6-dev xz-utils curl ca-certificates cifs-utils bash`；Node 走 `links.yaml` 固定 URL + sha256 的官方二进制解到 `/opt/solomni/toolchains/node/24.11.0`；写 `gcc/g++/cc/c++` 包装，并在 chroot 里跑 `python -V` / `node --version` / bash 的 pipefail + `[[ ]]` / 一次最小 C++ 编译自证。默认运行能力是 `python`、`node`、`cc`、`gcc`、`bash`；有 bash 时 shell 工具的顶层命令用 `bash -c`，没有就回退 `/bin/sh -c`，`/bin/sh` 仍是 dash。
 8. 写 systemd-networkd DHCP 配置（`10-solomni.network`）并启用 `systemd-networkd` / `systemd-resolved`；`resolv.conf` 指向 slirp 的 `10.0.2.3`。这是 cloud-init 被关掉后两平台共用的配网。
 9. `cloud-init clean --logs --machine-id` 清掉实例状态与 machine-id，并写 `/etc/cloud/cloud-init.disabled`（官方关闭方式）；首启不再联网、不再走 cloud-init 时序。
-10. 写 `guest.yaml`：`clients: [9p, virtiofs, cifs]`、`runtimes: [python, node, cc, gcc]`（构建期已自证）、`agent: qga`。一份画像同时服务两平台（Linux 共享链仍取 9p / virtiofs，Windows 取 cifs）。
+10. 写 `guest.yaml`：`clients: [9p, virtiofs, cifs]`、`runtimes: [python, node, cc, gcc, bash]`（构建期已自证）、`agent: qga`。一份画像同时服务两平台（Linux 共享链仍取 9p / virtiofs，Windows 取 cifs）。
 11. `unshare -r` + `mke2fs -d` 把目录树打成 `rootfs.ext4`（4 KiB 块）；在镜像上**回填第 3 步的属性**并核对。
 12. 删掉目录中间产物，只留 `rootfs.ext4`、`vmlinuz`、`initrd.img`、`guest.yaml`。
 

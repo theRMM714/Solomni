@@ -18,6 +18,7 @@ envs:
     text: |-
       【工作环境】
       system: linux
+      命令行：shell 工具优先 bash -c（存在 bash 时），否则 sh -c；/bin/sh 不假定是 bash（Debian / Ubuntu 的 sh 是 dash）。
       共享工作区：{{work_root}}
       你的沙箱（可写工作副本）：{{sandbox_root}}
       {{module_roots}}
@@ -39,6 +40,7 @@ envs:
     text: |-
       【工作环境】
       system: macOS 宿主
+      命令行：shell 工具优先 bash -c（存在 bash 时），否则 sh -c；macOS 自带的 bash 是 3.2。
       共享工作区：{{work_root}}
       你的沙箱（可写工作副本）：{{sandbox_root}}
       {{module_roots}}
@@ -49,6 +51,8 @@ envs:
     text: |-
       【工作环境】
       system: Linux guest（虚拟机内；下列路径都是 guest 内 POSIX 写法，宿主路径不存在）
+      命令行：shell 工具在 /usr/bin/bash 存在时用 bash -c，否则用 sh -c；默认镜像带 bash。
+      /bin/sh 仍是 dash：sh 脚本、shebang 与 npm run 默认仍按 sh 执行。
       路径桥：宿主 D:\a\b → guest /solomni-host/d/a/b
       共享工作区：{{work_root}}
       你的沙箱（可写工作副本）：{{sandbox_root}}

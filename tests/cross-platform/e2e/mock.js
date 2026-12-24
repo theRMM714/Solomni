@@ -408,6 +408,10 @@ http.createServer((req, res) => {
       if (ran === 0) {
         const posix = [
           'set -e',
+          'set -o pipefail',
+          'if [ -n "$BASH_VERSION" ]; then echo BASH-OK; fi',
+          'echo SHELL=$SHELL',
+          'echo NPM-SHELL=$npm_config_script_shell',
           "printf 'VM-POSIX-OK\\n' > posix.txt",
           'ln -s posix.txt link.txt',
           'readlink link.txt',

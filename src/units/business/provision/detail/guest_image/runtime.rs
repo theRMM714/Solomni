@@ -7,15 +7,15 @@ use super::*;
 use crate::units::business::provision::domain::{links, source_url};
 use std::time::Duration;
 
-/// 目的：构建期烘入的默认运行能力——只有 Python、Node、C/C++ 三类（cc / gcc 是同一项 C/C++ 能力在模块声明里的两个名字）。
-pub(crate) const DEFAULT_RUNTIMES: &[&str] = &["python", "node", "cc", "gcc"];
+/// 目的：构建期烘入的默认运行能力——Python、Node、C/C++ 与 bash（cc / gcc 是同一项 C/C++ 能力在模块声明里的两个名字）。
+pub(crate) const DEFAULT_RUNTIMES: &[&str] = &["python", "node", "cc", "gcc", "bash"];
 
 /// 目的：统一产物实际装上的共享客户端。Linux 用 9p / virtiofs，Windows 用 cifs，一份画像把三者都列出来。
 pub(crate) const DEFAULT_CLIENTS: &[&str] = &["9p", "virtiofs", "cifs"];
 
 /// 目的：默认运行能力的 apt 包名——Python、C/C++ 工具链与 cifs 客户端都在构建期装齐。
 pub(crate) const RUNTIME_PACKAGES: &str =
-    "python3 gcc g++ make libc6-dev xz-utils curl ca-certificates cifs-utils";
+    "python3 gcc g++ make libc6-dev xz-utils curl ca-certificates cifs-utils bash";
 
 /// 目的：guest 的 Node 用固定版本官方二进制安装。
 /// 约束：版本 / URL / sha256 的唯一真相在 links.yaml；升级时同 diff 改那两行与这里的版本常量。
@@ -145,7 +145,7 @@ pub(crate) fn install_node_and_wrappers(
 
 /// 目的：在 chroot 里自证 Python / Node / C++ 编译都能跑（与运行期的能力自证同一口径）。
 pub(crate) fn prove_default_runtimes(base: &Path) -> Result<(), String> {
-    let script = "#!/bin/bash\nset -euo pipefail\nexport PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\npython3 -V\nnode --version\ncommand -v gcc\ncommand -v g++\ngcc --version | head -1\ng++ --version | head -1\ng++ -print-prog-name=cc1plus\nprintf '#include <iostream>\\nint main(){return 0;}\\n' > /tmp/solomni-cc.cpp\ng++ -std=c++17 /tmp/solomni-cc.cpp -o /tmp/solomni-cc\n/tmp/solomni-cc\nrm -f /tmp/solomni-cc.cpp /tmp/solomni-cc\n";
+    let script = "#!/bin/bash\nset -euo pipefail\nexport PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\npython3 -V\nnode --version\ncommand -v bash\nbash --version | head -1\nbash -c 'set -o pipefail; [[ \"bash\" == \"bash\" ]] && echo bash-ok'\ncommand -v gcc\ncommand -v g++\ngcc --version | head -1\ng++ --version | head -1\ng++ -print-prog-name=cc1plus\nprintf '#include <iostream>\\nint main(){return 0;}\\n' > /tmp/solomni-cc.cpp\ng++ -std=c++17 /tmp/solomni-cc.cpp -o /tmp/solomni-cc\n/tmp/solomni-cc\nrm -f /tmp/solomni-cc.cpp /tmp/solomni-cc\n";
     let out = run_in_guest_root(base, "solomni-prove.sh", script, Duration::from_secs(300))?;
     if !out.ok() {
         return Err(chroot_failure("chroot 运行能力自证", &out));
@@ -223,17 +223,25 @@ pub(crate) fn disable_cloud_init(base: &Path, on_line: &mut dyn FnMut(&str)) -> 
 mod tests {
     use super::*;
 
-    /// 目的：默认运行能力只声明 python / node / cc / gcc 这四项（别把别的能力说成已装）。
+    /// 目的：默认运行能力只声明真正烘过并自证过的几项（别把别的能力说成已装）。
     #[test]
     fn default_runtimes_are_only_the_baked_ones() {
-        assert_eq!(DEFAULT_RUNTIMES, &["python", "node", "cc", "gcc"]);
+        assert_eq!(DEFAULT_RUNTIMES, &["python", "node", "cc", "gcc", "bash"]);
         assert_eq!(DEFAULT_CLIENTS, &["9p", "virtiofs", "cifs"]);
     }
 
     /// 目的：apt 包表里 python / C++ / cifs 客户端齐全，不依赖运行期再联网装。
     #[test]
     fn runtime_packages_cover_default_runtime_and_cifs() {
-        for want in ["python3", "gcc", "g++", "make", "libc6-dev", "cifs-utils"] {
+        for want in [
+            "python3",
+            "gcc",
+            "g++",
+            "make",
+            "libc6-dev",
+            "cifs-utils",
+            "bash",
+        ] {
             assert!(
                 RUNTIME_PACKAGES.split_whitespace().any(|p| p == want),
                 "{want}"

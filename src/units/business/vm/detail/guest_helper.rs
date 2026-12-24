@@ -622,6 +622,12 @@ def main():
         env["PATH"] = (os.path.join(exec_home, ".local", "bin") + ":"
                        + os.path.join(exec_home, "bin") + ":" + env["PATH"])
 
+    # 默认镜像带 bash：shell 工具的顶层命令优先 bash -c；没有就回退 /bin/sh（Debian 上是 dash）。
+    # /bin/sh 的链接本身不动——shebang / `sh 脚本` / npm 自己的 script-shell 仍按 sh。
+    shell = "/usr/bin/bash" if os.access("/usr/bin/bash", os.X_OK) else "/bin/sh"
+    env["SHELL"] = shell
+    env["npm_config_script_shell"] = shell
+
     # 本次调用没有网络 reach：给子进程一个空网络命名空间。失败必须 fail-closed，
     # 不能把"应该断网"悄悄降级成"照常联网"。
     if not policy.get("net", True):
@@ -630,13 +636,13 @@ def main():
 
     try:
         child = subprocess.Popen(
-            ["/bin/sh", "-c", policy.get("script", "")],
+            [shell, "-c", policy.get("script", "")],
             env=env,
             cwd=cwd or None,
             start_new_session=True,
         )
     except OSError as e:
-        die("spawn(/bin/sh): " + str(e))
+        die("spawn(" + shell + "): " + str(e))
     CHILD = child
     try:
         code = child.wait(timeout=timeout_secs)
@@ -761,4 +767,13 @@ mod tests {
             "cwd 里直接执行的相对脚本，其 shebang 解释器也要放行：{stdout} / {stderr}"
         );
     }
+}
+
+/// 目的：shell 工具在 guest 里优先 bash，没有就回退 /bin/sh；并把 SHELL 与 npm 的 script-shell 对齐到实际解释器。
+#[test]
+fn helper_prefers_bash_when_available() {
+    assert!(HELPER_SCRIPT.contains("os.access(\"/usr/bin/bash\", os.X_OK)"));
+    assert!(HELPER_SCRIPT.contains("env[\"SHELL\"] = shell"));
+    assert!(HELPER_SCRIPT.contains("env[\"npm_config_script_shell\"] = shell"));
+    assert!(HELPER_SCRIPT.contains("[shell, \"-c\", policy.get(\"script\", \"\")]"));
 }

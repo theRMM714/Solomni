@@ -116,7 +116,7 @@ profiles:
 - 回放只读结构化事实：`last_shell` 从内容日志 `Content` 取最后一条带命令的 shell 工具行的 `shell` 事实（cwd / 耗时毫秒 / 围栏准备 / 退出码 / 状态 / 是否截断），不解析回执正文；没有结构化事实的行跳过，派生快照标 `historical`（`src/units/business/agentloop/domain/member_tools.rs`）。
 - **授予固定，调用参数里没有范围旋钮**：每次调用的围栏都一样——私有沙箱 rw、模块目录 / 基础与项目工具链 ro、net 按会话档位（offline 恒 false）；版本化工作区的主副本永不进容器（先由工作树工具检出到当前沙箱；跑测试用 `work_clone` 拷一份含未跟踪依赖的忠实快照）；共享工作树里私有沙箱就是共享工作树、整棵可写。唯一的显式例外是 `local_ports`。
 - profile：只有 offline / online 两档；`online` 要求所选执行环境声明 `net_public`，否则创建 / 切档 / 编辑被拒。带围栏的执行环境要求围栏真强制（`allow_degraded=false`），装不上就拒绝；只有创建时显式选 `none` 并确认风险的会话不做 OS 围栏。
-- 平台：Linux / macOS 用 sh；Windows 用 PowerShell（pwsh 7 优先、5.1 回退）；VM Linux guest 用 /bin/sh。围栏基线：本机 Linux / macOS 的只读基线只对 `/dev/null` 例外给写权。
+- 平台：Linux / macOS 的 shell 工具优先 `bash -c`（PATH 上有 bash 时），否则 `sh -c`；Windows 用 PowerShell（pwsh 7 优先、5.1 回退）；VM Linux guest 在 `/usr/bin/bash` 存在时用 `bash -c`，否则 `/bin/sh -c`。`/bin/sh` 在 Debian 仍是 dash：`sh` 脚本、shebang 与 `npm run` 的默认 script-shell 仍走 sh。实际解释器与 `SHELL` / `npm_config_script_shell` 一致。围栏基线：本机 Linux / macOS 的只读基线只对 `/dev/null` 例外给写权。
 - 状态：最近一次 shell 在会话状态栏出 chip；数据来自 `SessionView.shell`，不替代转录里的工具行。重建 / 回放的会话按转录派生（`historical`）。
 - **工具是否可用只看该会话的固定工具面**：`single` 与 `proxy` 的 `Profile.tools` 都列了 `shell`；节点子会话继承 `single` 的固定工具组。工具面没有另按角色发放的名单。
 - 路径：shell 不接受模型给的 path 参数，不适用「七、路径模型」的寻址表；边界是围栏。隐私：shell 不注入模块的隐秘字段；模块私有区不在它的 rw 里。

@@ -53,6 +53,18 @@ pub(crate) fn prompt_env_book_distributes_by_environment() {
         "虚拟机档要说清给的是 guest 内路径：{}",
         guest
     );
+    for block in [&lin, &mac, &guest] {
+        assert!(
+            block.contains("bash -c") && block.contains("sh -c"),
+            "POSIX 环境块要说清 shell 工具的实际解释器及回退：{}",
+            block
+        );
+    }
+    assert!(
+        guest.contains("dash") && guest.contains("/usr/bin/bash"),
+        "VM Linux 块要说清默认镜像的 bash 与 /bin/sh 的 dash 不是一回事：{}",
+        guest
+    );
     assert!(
         p.core
             .env_for(&facts("vm", "windows", "versioned"))
