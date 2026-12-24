@@ -77,7 +77,7 @@ async function openTerminal() {
     fontFamily: token('--font-mono', 'monospace'),
     fontSize: 14,
     theme: {
-      background: token('--color-bg', '#121110'),
+      background: token('--color-surface-shell', '#121110'),
       foreground: token('--color-text', '#ece8e1'),
       cursor: token('--color-accent', '#8fc7d1'),
       selectionBackground: token('--color-accent-weak', '#223234'),

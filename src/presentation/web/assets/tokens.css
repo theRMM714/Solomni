@@ -3,13 +3,14 @@
  *   页面与组件只准引用 var(--…)，不许写字面量颜色、时长、字号与字体（tokens.smoke.cjs 守着）。
  * 联动：/ui.css 是组件层，/style.css 是页面组装层；三者加载顺序 tokens → ui → style。 */
 :root {
-  /* ---- 色板：暖石墨阶（底 → 抬升） + 冰青强调 + 状态三色 ---- */
+  /* ---- 色板：暖石墨四档表面（外壳 → 纸面 → 抬起 → 浮层） + 冰青强调 + 状态三色 ---- */
   --c-graphite-900: #121110;
-  --c-graphite-800: #1c1a17;
-  --c-graphite-700: #24221e;
-  --c-graphite-600: #2d2a25;
-  --c-graphite-500: #3a3630;
-  --c-graphite-400: #7a7264;
+  --c-graphite-800: #1d1b18;
+  --c-graphite-700: #292620;
+  --c-graphite-650: #332e28;
+  --c-graphite-600: #36322c;
+  --c-graphite-500: #4a4339;
+  --c-graphite-400: #857b6b;
   --c-graphite-300: #a49d92;
   --c-graphite-100: #ece8e1;
   --c-ice-400: #a6dbe4;
@@ -19,11 +20,12 @@
   --c-amber-500: #dcb05a;
   --c-red-500: #e2837a;
 
-  /* ---- 语义：背景 / 表面 / 描边 ---- */
-  --color-bg: var(--c-graphite-900);
-  --color-surface: var(--c-graphite-800);
-  --color-surface-2: var(--c-graphite-700);
-  --color-surface-3: var(--c-graphite-600);
+  /* ---- 语义：四档表面 + 交互态，固定角色，不按相邻关系轮换 ---- */
+  --color-surface-shell: var(--c-graphite-900); /* 外壳：顶栏、侧栏、底部停靠区 */
+  --color-bg: var(--c-graphite-800);             /* 纸面：主转录与通用页面底 */
+  --color-surface: var(--c-graphite-700);       /* 抬起：用户消息、卡片、分组 */
+  --color-surface-2: var(--c-graphite-650);     /* 控件或抬起层上的悬停面 */
+  --color-surface-3: var(--c-graphite-600);     /* 浮层：弹窗、菜单、提示卡 */
   --color-border: var(--c-graphite-500);
   --color-border-strong: var(--c-graphite-400);
   --color-overlay: rgba(10, 9, 8, .72);
@@ -41,9 +43,10 @@
   --color-ok: var(--c-green-500);
   --color-warn: var(--c-amber-500);
   --color-err: var(--c-red-500);
-  --color-warn-weak: rgba(220, 176, 90, .12);
+  --color-ok-weak: #253320;
+  --color-warn-weak: #392e1d;
   --color-warn-line: rgba(220, 176, 90, .45);
-  --color-err-weak: rgba(226, 131, 122, .12);
+  --color-err-weak: #3d2621;
   --color-err-line: rgba(226, 131, 122, .45);
 
   /* ---- 间距（4 基数） ---- */
