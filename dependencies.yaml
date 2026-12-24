@@ -246,8 +246,8 @@ deps:
     install: data/.vm/guest/debian-13
     probe: data/.vm/guest/debian-13/rootfs.ext4
     source: release:guest/debian-13-20261217-2695/debian-13-amd64-20261217-2695.tar.xz
-    size_mb: 498
-    sha256: a3aa65c08fda8d1b195b8802e81bb6e6d0ae8e28b627719dee2e1437460329f1
+    size_mb: 565
+    sha256: 8ed79918260a5105e846e592374fbef70123eae9572102eb8a1831abc82433c4
     note: Debian 13 虚拟根（rootfs.ext4 + 通用内核 + initrd + guest.yaml；构建期烘 Python / Node / TypeScript / C-C++ / bash / 常用开发工具与 cifs-utils，去 cloud-init 首启，两平台同一份）
   - id: vm.smbd.windows
     os: windows
