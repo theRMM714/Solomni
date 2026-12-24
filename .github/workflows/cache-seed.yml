@@ -56,7 +56,7 @@ jobs:
       # 点火 node：与 quality 同一版本；env.js 只用内置模块，不需要先 npm ci。
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: "26"
 
       # 与 quality 的恢复 key / path 逐字一致；这里是真恢复（不是 lookup-only），暖缓存前需要工具链在场。
       - name: 恢复项目内工具链缓存

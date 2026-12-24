@@ -18,38 +18,38 @@
 rustup.init.windows: https://win.rustup.rs/x86_64
 rustup.init.unix: https://sh.rustup.rs
 winlibs.upstream.releases: https://github.com/brechtsanders/winlibs_mingw/releases
-winlibs.upstream.asset: https://github.com/brechtsanders/winlibs_mingw/releases/download/16.2.0posix-14.0.0-ucrt-r2/winlibs-x86_64-posix-seh-gcc-16.2.0-mingw-w64ucrt-14.0.0-r2.zip
-# 来源：同一个 release 里的 `winlibs-x86_64-posix-seh-gcc-16.2.0-mingw-w64ucrt-14.0.0-r2.zip.sha256`
+winlibs.upstream.asset: https://github.com/brechtsanders/winlibs_mingw/releases/download/16.2.0posix-23.1.3-14.0.0-ucrt-r3/winlibs-x86_64-posix-seh-gcc-16.2.0-mingw-w64ucrt-14.0.0-r3.zip
+# 来源：同一个 release 里的 `winlibs-x86_64-posix-seh-gcc-16.2.0-mingw-w64ucrt-14.0.0-r3.zip.sha256`
 # （GitHub API 该资产的 digest 字段是同一个值）。升版本时照上游重取，不要手抄下载结果。
-winlibs.upstream.asset.sha256: d5dbafc4a170e762ca6143151ec918fb9e2c72736fb14cd704abebc6bdd5276a
+winlibs.upstream.asset.sha256: 3c69305081e4a647144339a936244fcf7d3d9e558319e1ad7be2cd2886d4b6a1
 # 基础工具链（项目内 .tools/toolchains；由 dependencies.yaml 的 kind: toolchain 条目消费）。
-# Python 来源：python-build-standalone 20261021 release 资产的 digest（GitHub API）。
-toolchain.python.3.14.9.linux-x86_64: https://github.com/astral-sh/python-build-standalone/releases/download/20261021/cpython-3.14.9+20261021-x86_64-unknown-linux-gnu-install_only.tar.gz
-toolchain.python.3.14.9.linux-x86_64.sha256: dfa4c5a40c47f338f41658017be550c72247c391e6bfb1fa4da03ebc8451abdf
-toolchain.python.3.14.9.windows-x86_64: https://github.com/astral-sh/python-build-standalone/releases/download/20261021/cpython-3.14.9+20261021-x86_64-pc-windows-msvc-install_only.tar.gz
-toolchain.python.3.14.9.windows-x86_64.sha256: 60739023ce2d9dee1dfde665c73bc61735cd8ecc5e0277345f1dc0ba6c0fc9ba
-toolchain.python.3.14.9.macos-x86_64: https://github.com/astral-sh/python-build-standalone/releases/download/20261021/cpython-3.14.9+20261021-x86_64-apple-darwin-install_only.tar.gz
-toolchain.python.3.14.9.macos-x86_64.sha256: 600cf336dd007e7c72318214fd0708a56c555b516964175df4a748e4ff0487a2
-toolchain.python.3.14.9.macos-aarch64: https://github.com/astral-sh/python-build-standalone/releases/download/20261021/cpython-3.14.9+20261021-aarch64-apple-darwin-install_only.tar.gz
-toolchain.python.3.14.9.macos-aarch64.sha256: 226d696642a8a53d03b4d5b255b1c319b1575a6d44bd723a953c9f507755e36a
+# Python 来源：python-build-standalone 20261215 release 资产的 digest（GitHub API）。
+toolchain.python.3.15.3.linux-x86_64: https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3+20261215-x86_64-unknown-linux-gnu-install_only.tar.gz
+toolchain.python.3.15.3.linux-x86_64.sha256: 77d546b24ce1aa47a12680ce41ed6daab65f55777fe56de6592a1bab71dbe49f
+toolchain.python.3.15.3.windows-x86_64: https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3+20261215-x86_64-pc-windows-msvc-install_only.tar.gz
+toolchain.python.3.15.3.windows-x86_64.sha256: 99a8b2506ed3cf898e92b8eb1105dde2e86e22a22e107206c316edbe5082fa68
+toolchain.python.3.15.3.macos-x86_64: https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3+20261215-x86_64-apple-darwin-install_only.tar.gz
+toolchain.python.3.15.3.macos-x86_64.sha256: dac94977ad1c1cbf87f2fea190eae3bc088bc5bafb424db33914640a887304e9
+toolchain.python.3.15.3.macos-aarch64: https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3+20261215-aarch64-apple-darwin-install_only.tar.gz
+toolchain.python.3.15.3.macos-aarch64.sha256: 9c1903c3ab5bfc0af38a946b434b03e85c5a531f4ca1d13271f599e606a52536
 # Node 来源：nodejs.org 的 SHASUMS256.txt。
-toolchain.node.24.11.0.linux-x86_64: https://nodejs.org/dist/v24.11.0/node-v24.11.0-linux-x64.tar.xz
-toolchain.node.24.11.0.linux-x86_64.sha256: 46da9a098973ab7ba4fca76945581ecb2eaf468de347173897044382f10e0a0a
-toolchain.node.24.11.0.windows-x86_64: https://nodejs.org/dist/v24.11.0/node-v24.11.0-win-x64.zip
-toolchain.node.24.11.0.windows-x86_64.sha256: 1054540bce22b54ec7e50ebc078ec5d090700a77657607a58f6a64df21f49fdd
-toolchain.node.24.11.0.macos-x86_64: https://nodejs.org/dist/v24.11.0/node-v24.11.0-darwin-x64.tar.gz
-toolchain.node.24.11.0.macos-x86_64.sha256: 3884671e87f46f773832d98a0a6cabcc5ec4f637084f0f3515b69e66ea27f2f1
-toolchain.node.24.11.0.macos-aarch64: https://nodejs.org/dist/v24.11.0/node-v24.11.0-darwin-arm64.tar.gz
-toolchain.node.24.11.0.macos-aarch64.sha256: 0be2ab2816a4fa02d1acff014a434f29f56d8d956f5af6a98b70ced6c5f4d201
-# Zig 来源：ziglang.org/download/index.json 的 0.15.2 shasum。
-toolchain.zig.0.15.2.linux-x86_64: https://ziglang.org/download/0.15.2/zig-x86_64-linux-0.15.2.tar.xz
-toolchain.zig.0.15.2.linux-x86_64.sha256: 02aa270f183da276e5b5920b1dac44a63f1a49e55050ebde3aecc9eb82f93239
-toolchain.zig.0.15.2.macos-x86_64: https://ziglang.org/download/0.15.2/zig-x86_64-macos-0.15.2.tar.xz
-toolchain.zig.0.15.2.macos-x86_64.sha256: 375b6909fc1495d16fc2c7db9538f707456bfc3373b14ee83fdd3e22b3d43f7f
-toolchain.zig.0.15.2.macos-aarch64: https://ziglang.org/download/0.15.2/zig-aarch64-macos-0.15.2.tar.xz
-toolchain.zig.0.15.2.macos-aarch64.sha256: 3cc2bab367e185cdfb27501c4b30b1b0653c28d9f73df8dc91488e66ece5fa6b
-toolchain.zig.0.15.2.windows-x86_64: https://ziglang.org/download/0.15.2/zig-x86_64-windows-0.15.2.zip
-toolchain.zig.0.15.2.windows-x86_64.sha256: 3a0ed1e8799a2f8ce2a6e6290a9ff22e6906f8227865911fb7ddedc3cc14cb0c
+toolchain.node.26.15.1.linux-x86_64: https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.xz
+toolchain.node.26.15.1.linux-x86_64.sha256: 382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae
+toolchain.node.26.15.1.windows-x86_64: https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip
+toolchain.node.26.15.1.windows-x86_64.sha256: d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e
+toolchain.node.26.15.1.macos-x86_64: https://nodejs.org/dist/v26.15.1/node-v26.15.1-darwin-x64.tar.gz
+toolchain.node.26.15.1.macos-x86_64.sha256: e03baed9ebdf74d98987bff133984d3546458ace517fe6669c6e995ff0c61a32
+toolchain.node.26.15.1.macos-aarch64: https://nodejs.org/dist/v26.15.1/node-v26.15.1-darwin-arm64.tar.gz
+toolchain.node.26.15.1.macos-aarch64.sha256: 61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515
+# Zig 来源：ziglang.org/download/index.json 的 0.17.1 shasum。
+toolchain.zig.0.17.1.linux-x86_64: https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
+toolchain.zig.0.17.1.linux-x86_64.sha256: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+toolchain.zig.0.17.1.macos-x86_64: https://ziglang.org/download/0.17.1/zig-x86_64-macos-0.17.1.tar.xz
+toolchain.zig.0.17.1.macos-x86_64.sha256: 9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7
+toolchain.zig.0.17.1.macos-aarch64: https://ziglang.org/download/0.17.1/zig-aarch64-macos-0.17.1.tar.xz
+toolchain.zig.0.17.1.macos-aarch64.sha256: 75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d
+toolchain.zig.0.17.1.windows-x86_64: https://ziglang.org/download/0.17.1/zig-x86_64-windows-0.17.1.zip
+toolchain.zig.0.17.1.windows-x86_64.sha256: b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e
 # 固定日期的 Debian cloud 快照（构建期唯一输入；不从 latest 滚）：20261217-2695。
 guest.debian.snapshot: https://cloud.debian.org/images/cloud/trixie/20261217-2695/debian-13-genericcloud-amd64-20261217-2695.tar.xz
 guest.debian.snapshot.sha256: 402d907d6a8c8f794e5f25617c830b80dc4c08796222b2f13e9ecde3511ea813

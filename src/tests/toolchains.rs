@@ -95,7 +95,7 @@ pub(crate) fn project_bins_come_first_and_missing_profile_entries_are_reported()
     let raw = active(
         target,
         &["python", "node"],
-        &[("python", "3.14.9", &["py-bin"], &[("TEST_ROOT", "/x")])],
+        &[("python", "3.15.3", &["py-bin"], &[("TEST_ROOT", "/x")])],
     );
     let host = root.join("host-bin");
     let current = std::env::join_paths([host.as_path()]).unwrap();
@@ -103,7 +103,7 @@ pub(crate) fn project_bins_come_first_and_missing_profile_entries_are_reported()
     let parts: Vec<_> = std::env::split_paths(&c.path).collect();
     assert_eq!(parts.first(), Some(&root.join("py-bin")));
     assert!(parts.iter().any(|p| p == &host));
-    assert_eq!(c.active, vec![("python".to_string(), "3.14.9".to_string())]);
+    assert_eq!(c.active, vec![("python".to_string(), "3.15.3".to_string())]);
     assert_eq!(c.missing, vec!["node".to_string()]);
     assert!(c.env.contains(&("TEST_ROOT".to_string(), "/x".to_string())));
 }
@@ -115,7 +115,7 @@ pub(crate) fn missing_bin_is_reported_and_not_put_on_path() {
     let raw = active(
         target,
         &["python"],
-        &[("python", "3.14.9", &["no-such-bin"], &[])],
+        &[("python", "3.15.3", &["no-such-bin"], &[])],
     );
     let c = compose(&root, &raw, std::ffi::OsStr::new(""), target).expect("应能合成");
     assert!(c.active.is_empty());
@@ -130,7 +130,7 @@ pub(crate) fn unsafe_bin_paths_are_refused() {
     let raw = active(
         target,
         &["python"],
-        &[("python", "3.14.9", &["../escape"], &[])],
+        &[("python", "3.15.3", &["../escape"], &[])],
     );
     let c = compose(&root, &raw, std::ffi::OsStr::new(""), target).expect("应能合成");
     assert!(c.active.is_empty());

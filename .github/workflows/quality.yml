@@ -44,7 +44,7 @@ jobs:
       # 点火 node：固定 24（与项目内 node 同主版本）；门禁入口 re-exec 到项目内 node，这里只负责点火。
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: "26"
 
       # 工具链缓存：Rust / cc / python / node / 供应链工具（探针在场即跳过安装）。
       # cargo/bin 里的 rustup 代理与 rustup 里的工具链是**一个整体**：只恢复代理、没有工具链时

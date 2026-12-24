@@ -21,9 +21,9 @@
 | `src/units/business/provision/detail/fetch.rs` | `HttpFetch`：ureq 取文本、sha256、选源测速与断点续传 |
 | `src/units/business/provision/detail/host.rs` | `RealHost`：存在性、建目录、原子写、删除、执行位；以及 `symlink` / `run_tool` / `write_exe` 等宿主原语（平台文件原语经 `kernel::api` 的 `fs_meta`） |
 | `src/units/business/provision/detail/ledger.rs` | `FileLedger`：`data/.vm/state/deps.json` 读写（`{identity, placement}`）、探针在场判定、装好登记与清旧、旧落点产物 rename 到新落点（跨卷退化复制 + 删源）、`active.json` 的工具链登记 |
-| `src/units/business/provision/detail/install.rs` | `HostInstallers`：归档解包、单文件复制、AppImage 自解包、Zig 包装脚本 |
+| `src/units/business/provision/detail/install.rs` | `HostInstallers`：归档解包、单文件复制、AppImage 自解包、Zig 包装脚本、Node 自带 npm 安装 TypeScript 并自证 |
 | `src/units/business/provision/detail/guest_image.rs` | `Ext4Images` 适配器与 `build_guest_image_artifact`：`install_guest_rootfs` 的多步构造（镜像 tar → rootfs 目录 → 内核 → initrd → agent → 运行包 → ext4）、基线打包、`guest.yaml` 画像 |
-| `src/units/business/provision/detail/guest_image/runtime.rs` | 构建期烘默认运行能力：chroot apt 装 python3 / C-C++ / cifs-utils、Node 固定版、gcc/g++ 包装与自证；systemd-networkd 配网、禁用 cloud-init 与 machine-id 清理 |
+| `src/units/business/provision/detail/guest_image/runtime.rs` | 构建期烘默认运行能力：chroot apt 装 Python / C-C++ / bash / 常用开发工具、Node 固定版与 TypeScript、gcc/g++ 包装与自证；systemd-networkd 配网、禁用 cloud-init 与 machine-id 清理 |
 | `src/units/business/provision/detail/guest_image/deb.rs` | deb 与内核 / agent 的选型、解包与落位：分区定位、版本比较、`ar` 解包、ABI 判定、`vmlinuz` / `initrd.img` 软链 |
 | `src/units/business/provision/detail/guest_image/initrd.rs` | initrd 配方与生成：`GuestFamily` 表、initramfs-tools 配置与脚本、模块去重合并、`unshare` + `chroot` 执行、失败输出尾 |
 | `src/units/business/provision/detail/guest_image/image.rs` | ext4 属性与调试工具：`GuestAttr` 回填、`debugfs` 命令拼装、目录占用统计、保留清单之外的清理 |

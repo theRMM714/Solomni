@@ -95,15 +95,17 @@ fn install_node_typescript(
         .join("npm")
         .join("bin")
         .join("npm-cli.js");
-    let (npm_cli, prefix) = if win_npm.is_file() {
-        (win_npm, dir.to_path_buf())
+    let (npm_cli, prefix, packages_dir) = if win_npm.is_file() {
+        let root = dir.to_path_buf();
+        let packages = root.join("node_modules");
+        (win_npm, root, packages)
     } else if unix_npm.is_file() {
-        (
-            unix_npm,
-            dir.parent()
-                .ok_or_else(|| format!("node 没有安装根：{}", node_exe.display()))?
-                .to_path_buf(),
-        )
+        let root = dir
+            .parent()
+            .ok_or_else(|| format!("node 没有安装根：{}", node_exe.display()))?
+            .to_path_buf();
+        let packages = root.join("lib").join("node_modules");
+        (unix_npm, root, packages)
     } else {
         return Err(format!(
             "node 工具链里找不到自带 npm-cli.js，不能安装 TypeScript {version}：{}",
@@ -146,11 +148,7 @@ fn install_node_typescript(
             out.code
         ));
     }
-    let pkg = if cfg!(windows) {
-        prefix.join("node_modules").join("typescript")
-    } else {
-        prefix.join("lib").join("node_modules").join("typescript")
-    };
+    let pkg = packages_dir.join("typescript");
     let tsc = pkg.join("bin").join("tsc");
     if !tsc.is_file() {
         return Err(format!(

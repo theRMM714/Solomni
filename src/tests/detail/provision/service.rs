@@ -708,7 +708,7 @@ fn toolchain_dep(id: &str, target: &str, install: &str, bins: &[&str], tool: &st
         arch: std::env::consts::ARCH.to_string(),
         install: install.to_string(),
         probe: format!("{}/{}", install, bins.first().copied().unwrap_or("bin")),
-        source: "toolchain.python.3.14.9.windows-x86_64".to_string(),
+        source: "toolchain.python.3.15.3.windows-x86_64".to_string(),
         kind: "toolchain".to_string(),
         guest: None,
         toolchain: Some(ToolchainSpec {
