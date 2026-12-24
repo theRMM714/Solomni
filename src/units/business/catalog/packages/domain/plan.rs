@@ -114,7 +114,7 @@ pub struct BaseFacts {
 pub fn base_id_for(cap: &str) -> Option<&'static str> {
     match cap {
         "python" | "python3" => Some("python"),
-        "node" => Some("node"),
+        "node" | "typescript" => Some("node"),
         "cc" | "gcc" | "g++" | "c++" | "clang" | "clang++" => Some("cc"),
         _ => None,
     }
@@ -427,6 +427,7 @@ pub fn has_host_executable(probe: &dyn ExecProbe, cap: &str) -> bool {
     let names: &[&str] = match cap {
         "python" => &["python", "python3"],
         "node" => &["node"],
+        "typescript" => &["tsc"],
         "cc" | "c-c++" => &["cc", "gcc", "g++", "clang", "clang++"],
         "bash" => &["bash"],
         _ => return probe.has_exe(cap),

@@ -702,6 +702,14 @@ function toolchainIdentityPin() {
     "c936afade0b996008570b9bd08a26bcb0e085ebe2ed14581635f2ea4f9d8c043",
     "身份材料布局要与 Rust install_identity 逐字节一致"
   );
+  const withTs = {
+    ...dep, id: "toolchain.node.ts-test", tool: "node", sizeMb: 36, binsJoined: "bin", typescript: "7.1.2",
+  };
+  assert.equal(
+    envLayer.installIdentity(withTs),
+    "cf507413aeb7a9073bca8a03ae2f375113170fcb2c23136f97999e0feb53b5db",
+    "Node 的 typescript 版本也要进身份，且与 Rust install_identity 同口径"
+  );
   console.log("PASS toolchain-identity-pin");
 }
 
@@ -737,6 +745,24 @@ async function toolchainInstallCases() {
       const p = path.join(s, path.relative(dep.install, dep.probe));
       fs.mkdirSync(path.dirname(p), { recursive: true });
       fs.writeFileSync(p, "");
+    }
+    if (dep.tool === "node") {
+      // Node 工具链安装 TypeScript 要用自带 npm：夹具里放一个会写出版本自证 tsc 的 npm-cli 桩。
+      const probeRel = path.relative(dep.install, dep.probe);
+      const top = IS_WIN ? path.dirname(probeRel) : path.dirname(path.dirname(probeRel));
+      const npmRel = IS_WIN
+        ? path.join(top, "node_modules", "npm", "bin", "npm-cli.js")
+        : path.join(top, "lib", "node_modules", "npm", "bin", "npm-cli.js");
+      const npmPath = path.join(s, npmRel);
+      fs.mkdirSync(path.dirname(npmPath), { recursive: true });
+      fs.writeFileSync(npmPath, [
+        "const fs=require('fs'), path=require('path');",
+        "const a=process.argv; const pre=a[a.indexOf('--prefix')+1];",
+        "const spec=a.find(x=>String(x).startsWith('typescript@'))||'typescript@0'; const ver=spec.split('@').pop();",
+        "const dir=path.join(pre, process.platform==='win32'?'node_modules':'lib/node_modules','typescript');",
+        "fs.mkdirSync(path.join(dir,'bin'),{recursive:true});",
+        "fs.writeFileSync(path.join(dir,'bin','tsc'), 'process.stdout.write(\"Version '+ver+'\\\\n\");\\n');",
+      ].join("\n"));
     }
     const isZip = IS_WIN && dep.tool === "node";
     const out = path.join(dir, dep.tool + (isZip ? ".zip" : ".tar.gz"));

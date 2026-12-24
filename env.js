@@ -1386,7 +1386,7 @@ function readToolchainDep(tool) {
     const bins = line.match(/^bins:\s*\[(.*)\]$/);
     if (bins) { dep.binsRaw = bins[1]; continue; }
     const kv = line.match(/^([a-z_]+):\s*(\S+)$/);
-    if (kv && ["install", "probe", "source", "strip", "tool", "version", "target", "wrappers", "size_mb"].includes(kv[1])) {
+    if (kv && ["install", "probe", "source", "strip", "tool", "version", "target", "wrappers", "size_mb", "typescript"].includes(kv[1])) {
       dep[kv[1]] = kv[2];
     }
   }
@@ -1403,6 +1403,7 @@ function readToolchainDep(tool) {
     strip: Number(dep.strip || 0),
     sizeMb: Number(dep.size_mb || 0),
     wrappers: dep.wrappers === "true",
+    typescript: dep.typescript || "",
     installRel,
     probeRel: dep.probe,
     install: path.join(ROOT, ...dep.install.split("/")),
@@ -1421,7 +1422,8 @@ function readToolchainDep(tool) {
 function installIdentity(dep) {
   const own = String(dep.sha256 || "").trim();
   const pin = (own || LINKS[dep.source + ".sha256"] || "").toLowerCase();
-  const toolchain = dep.tool + "|" + dep.version + "|" + dep.target + "|" + dep.binsJoined + "|" + dep.wrappers;
+  const toolchain = dep.tool + "|" + dep.version + "|" + dep.target + "|" + dep.binsJoined + "|" + dep.wrappers +
+    (dep.typescript ? "|typescript=" + dep.typescript : "");
   const material = "schema=1\nid=" + dep.id + "\nkind=toolchain\nsource=" + dep.source + "\npin=" + pin +
     "\nguest=\nfamily=\nsize=" + dep.sizeMb + "\ntoolchain=" + toolchain + "\n";
   return crypto.createHash("sha256").update(material, "utf8").digest("hex");
@@ -1463,6 +1465,39 @@ function registerInstalledToolchains() {
  * 目的：把清单里的 python/node 装进项目内（与产品 provision 同一安装位置；解包即用，无包装）。
  * 约束：先解到临时目录、探针在场才 rename 替换旧目录；归档一次性下载（不做续传，与 Zig 同口径）。
  */
+/**
+ * 目的：给已解开的 Node 工具链装固定版本的 TypeScript（用该包自带的 npm；清单的 toolchain.typescript 有值才装）。
+ * 约束：只用项目内缓存；--ignore-scripts；装完用 tsc --version 对版本。夹具包里没有 npm-cli 时如实跳过（不是真 Node 包）。
+ */
+function installNodeTypescript(dep) {
+  if (!dep.typescript) return;
+  const dir = path.dirname(dep.probe);
+  const layouts = [
+    { npm: path.join(dir, "node_modules", "npm", "bin", "npm-cli.js"), prefix: dir },
+    { npm: path.join(dir, "..", "lib", "node_modules", "npm", "bin", "npm-cli.js"), prefix: path.resolve(dir, "..") },
+  ].map((x) => ({ npm: path.normalize(x.npm), prefix: path.normalize(x.prefix) }));
+  const one = layouts.find((x) => fs.existsSync(x.npm));
+  if (!one) {
+    log("node 自带 npm 不在场，跳过 TypeScript " + dep.typescript + "（残缺包）");
+    return;
+  }
+  const cache = path.join(TOOLS, "npm-cache");
+  fs.mkdirSync(cache, { recursive: true });
+  log("installing TypeScript " + dep.typescript + " into " + path.relative(ROOT, one.prefix) + " ...");
+  const r = spawnSync(process.execPath, [
+    one.npm, "install", "--global", "--prefix", one.prefix,
+    "--ignore-scripts", "--no-audit", "--no-fund", "--cache", cache, "typescript@" + dep.typescript,
+  ], { stdio: "inherit", env: { ...process.env, npm_config_update_notifier: "false" } });
+  if (r.error || r.status !== 0) die("TypeScript " + dep.typescript + " 安装失败：" + (r.error ? r.error.message : "exit " + r.status));
+  const pkg = path.join(one.prefix, IS_WIN ? "node_modules" : "lib/node_modules", "typescript", "bin", "tsc");
+  if (!fs.existsSync(pkg)) die("TypeScript 装完没有 tsc：" + pkg);
+  const v = spawnSync(process.execPath, [pkg, "--version"], { encoding: "utf8" });
+  if (v.status !== 0 || !String(v.stdout || "").includes(dep.typescript)) {
+    die("TypeScript 版本自证失败：期望 " + dep.typescript + "，实际 " + String(v.stdout || v.stderr || "").trim());
+  }
+  log("TypeScript " + dep.typescript + " ready: " + path.relative(ROOT, pkg));
+}
+
 function installRuntimeToolchain(dep) {
   const url = link(dep.source);
   const want = link(dep.source + ".sha256").toLowerCase();
@@ -1509,6 +1544,7 @@ function installRuntimeToolchain(dep) {
   fs.rmSync(tmp, { recursive: true, force: true });
   fs.rmSync(archive, { force: true });
   log("project-local " + dep.tool + " ready: " + path.relative(ROOT, dep.install));
+  if (dep.tool === "node") installNodeTypescript(dep);
 }
 
 /**

@@ -60,6 +60,122 @@ pub(crate) fn install_toolchain(
         write_zig_wrappers(dest)?;
         on_line("已写 cc / gcc / g++ / clang 包装（Zig 提供）");
     }
+    if let Some(version) = spec.typescript.as_deref().filter(|v| !v.trim().is_empty()) {
+        install_node_typescript(dest, dep, version, on_line)?;
+    }
+    Ok(())
+}
+
+/// 目的：Node 工具链装完再用它自带的 npm 装固定版本的 TypeScript（离线时也随运行包可用）。
+/// 约束：只用项目内缓存；--ignore-scripts；装完用 tsc --version 对版本，不对就硬失败。
+fn install_node_typescript(
+    dest: &Path,
+    dep: &Dep,
+    version: &str,
+    on_line: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    let rel = dep
+        .probe
+        .strip_prefix(&dep.install)
+        .map(|s| s.trim_start_matches(['/', '\\']))
+        .ok_or_else(|| format!("probe 不在 install 之下：{} / {}", dep.install, dep.probe))?;
+    let node_exe = dest.join(rel);
+    let dir = node_exe
+        .parent()
+        .ok_or_else(|| format!("node 探针没有父目录：{}", node_exe.display()))?;
+    let win_npm = dir
+        .join("node_modules")
+        .join("npm")
+        .join("bin")
+        .join("npm-cli.js");
+    let unix_npm = dir
+        .join("..")
+        .join("lib")
+        .join("node_modules")
+        .join("npm")
+        .join("bin")
+        .join("npm-cli.js");
+    let (npm_cli, prefix) = if win_npm.is_file() {
+        (win_npm, dir.to_path_buf())
+    } else if unix_npm.is_file() {
+        (
+            unix_npm,
+            dir.parent()
+                .ok_or_else(|| format!("node 没有安装根：{}", node_exe.display()))?
+                .to_path_buf(),
+        )
+    } else {
+        return Err(format!(
+            "node 工具链里找不到自带 npm-cli.js，不能安装 TypeScript {version}：{}",
+            dir.display()
+        ));
+    };
+    on_line(&format!("用 Node 自带 npm 安装 TypeScript {version}…"));
+    let cache = dest.join(".npm-cache");
+    let args = vec![
+        npm_cli.to_string_lossy().into_owned(),
+        "install".to_string(),
+        "--global".to_string(),
+        "--prefix".to_string(),
+        prefix.to_string_lossy().into_owned(),
+        "--ignore-scripts".to_string(),
+        "--no-audit".to_string(),
+        "--no-fund".to_string(),
+        "--cache".to_string(),
+        cache.to_string_lossy().into_owned(),
+        format!("typescript@{version}"),
+    ];
+    let out = crate::kernel::api::process::run_to_end(&crate::kernel::api::process::Run {
+        program: &node_exe,
+        args: &args,
+        env: &[],
+        cwd: Some(dest),
+        timeout: std::time::Duration::from_secs(900),
+        stdin: None,
+        owner: "provision",
+    })
+    .map_err(|e| format!("TypeScript {version} 安装起不来：{e}"))?;
+    if !out.ok() {
+        let tail: String = String::from_utf8_lossy(&out.stderr)
+            .trim()
+            .chars()
+            .take(500)
+            .collect();
+        return Err(format!(
+            "TypeScript {version} 安装失败（退出码 {:?}）：{tail}",
+            out.code
+        ));
+    }
+    let pkg = if cfg!(windows) {
+        prefix.join("node_modules").join("typescript")
+    } else {
+        prefix.join("lib").join("node_modules").join("typescript")
+    };
+    let tsc = pkg.join("bin").join("tsc");
+    if !tsc.is_file() {
+        return Err(format!(
+            "TypeScript {version} 装完没有 tsc：{}",
+            tsc.display()
+        ));
+    }
+    let args = vec![tsc.to_string_lossy().into_owned(), "--version".to_string()];
+    let out = crate::kernel::api::process::run_to_end(&crate::kernel::api::process::Run {
+        program: &node_exe,
+        args: &args,
+        env: &[],
+        cwd: Some(dest),
+        timeout: std::time::Duration::from_secs(120),
+        stdin: None,
+        owner: "provision",
+    })
+    .map_err(|e| format!("TypeScript {version} 自证起不来：{e}"))?;
+    if !out.ok() || !out.stdout_text().trim().contains(version) {
+        return Err(format!(
+            "TypeScript 版本自证失败：期望 {version}，实际 {}",
+            out.stdout_text().trim()
+        ));
+    }
+    on_line(&format!("TypeScript {version} 已装好并自证"));
     Ok(())
 }
 

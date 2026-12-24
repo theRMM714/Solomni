@@ -8,7 +8,7 @@ use crate::units::business::provision::domain::{links, source_url};
 use std::time::Duration;
 
 /// 目的：构建期烘入的默认运行能力——Python、Node、C/C++ 与 bash（cc / gcc 是同一项 C/C++ 能力在模块声明里的两个名字）。
-pub(crate) const DEFAULT_RUNTIMES: &[&str] = &["python", "node", "cc", "gcc", "bash"];
+pub(crate) const DEFAULT_RUNTIMES: &[&str] = &["python", "node", "cc", "gcc", "bash", "typescript"];
 
 /// 目的：统一产物实际装上的共享客户端。Linux 用 9p / virtiofs，Windows 用 cifs，一份画像把三者都列出来。
 pub(crate) const DEFAULT_CLIENTS: &[&str] = &["9p", "virtiofs", "cifs"];
@@ -23,6 +23,8 @@ pub(crate) const NODE_TOP: &str = "node-v24.11.0-linux-x64";
 pub(crate) const NODE_ROOT: &str = "/opt/solomni/toolchains/node/24.11.0";
 pub(crate) const NODE_KEY: &str = "toolchain.node.24.11.0.linux-x86_64";
 pub(crate) const NODE_SHA_KEY: &str = "toolchain.node.24.11.0.linux-x86_64.sha256";
+/// 目的：guest 的 Node 工具链还要用自带 npm 装的 TypeScript 版本；与 dependencies.yaml 的 toolchain.typescript 同口径（有测试比对）。
+pub(crate) const TYPESCRIPT_VERSION: &str = "7.1.2";
 
 /// 目的：在基础根里跑一段 chroot 脚本（非特权用户命名空间 + 挂 proc）——apt / Node / 自证共用这一条通道。
 /// 参数：name = 基础根 /tmp 下的脚本名；body = 脚本全文；timeout = 子进程预算。
@@ -110,11 +112,15 @@ pub(crate) fn node_install_script() -> Result<String, String> {
          ln -sfn {root}/{top}/bin/node /usr/local/bin/node; \
          ln -sfn {root}/{top}/bin/npm /usr/local/bin/npm; \
          ln -sfn {root}/{top}/bin/npx /usr/local/bin/npx; \
+         npm install --global --prefix {root}/{top} --ignore-scripts --no-audit --no-fund --cache /tmp/solomni-npm-cache typescript@{ts}; \
+         ln -sfn {root}/{top}/bin/tsc /usr/local/bin/tsc; \
+         rm -rf /tmp/solomni-npm-cache; \
          rm -f /tmp/solomni-node.tar.xz; sync",
         root = NODE_ROOT,
         top = NODE_TOP,
         url = url,
-        sha = sha
+        sha = sha,
+        ts = TYPESCRIPT_VERSION
     ))
 }
 
@@ -145,7 +151,7 @@ pub(crate) fn install_node_and_wrappers(
 
 /// 目的：在 chroot 里自证 Python / Node / C++ 编译都能跑（与运行期的能力自证同一口径）。
 pub(crate) fn prove_default_runtimes(base: &Path) -> Result<(), String> {
-    let script = "#!/bin/bash\nset -euo pipefail\nexport PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\npython3 -V\nnode --version\ncommand -v bash\nbash --version | head -1\nbash -c 'set -o pipefail; [[ \"bash\" == \"bash\" ]] && echo bash-ok'\ncommand -v gcc\ncommand -v g++\ngcc --version | head -1\ng++ --version | head -1\ng++ -print-prog-name=cc1plus\nprintf '#include <iostream>\\nint main(){return 0;}\\n' > /tmp/solomni-cc.cpp\ng++ -std=c++17 /tmp/solomni-cc.cpp -o /tmp/solomni-cc\n/tmp/solomni-cc\nrm -f /tmp/solomni-cc.cpp /tmp/solomni-cc\n";
+    let script = "#!/bin/bash\nset -euo pipefail\nexport PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\npython3 -V\nnode --version\ncommand -v bash\nbash --version | head -1\nbash -c 'set -o pipefail; [[ \"bash\" == \"bash\" ]] && echo bash-ok'\ncommand -v tsc\ntsc --version\nprintf 'const n: number = 1;\\n' > /tmp/solomni.ts\ntsc --noEmit /tmp/solomni.ts\nrm -f /tmp/solomni.ts\ncommand -v gcc\ncommand -v g++\ngcc --version | head -1\ng++ --version | head -1\ng++ -print-prog-name=cc1plus\nprintf '#include <iostream>\\nint main(){return 0;}\\n' > /tmp/solomni-cc.cpp\ng++ -std=c++17 /tmp/solomni-cc.cpp -o /tmp/solomni-cc\n/tmp/solomni-cc\nrm -f /tmp/solomni-cc.cpp /tmp/solomni-cc\n";
     let out = run_in_guest_root(base, "solomni-prove.sh", script, Duration::from_secs(300))?;
     if !out.ok() {
         return Err(chroot_failure("chroot 运行能力自证", &out));
@@ -226,7 +232,10 @@ mod tests {
     /// 目的：默认运行能力只声明真正烘过并自证过的几项（别把别的能力说成已装）。
     #[test]
     fn default_runtimes_are_only_the_baked_ones() {
-        assert_eq!(DEFAULT_RUNTIMES, &["python", "node", "cc", "gcc", "bash"]);
+        assert_eq!(
+            DEFAULT_RUNTIMES,
+            &["python", "node", "cc", "gcc", "bash", "typescript"]
+        );
         assert_eq!(DEFAULT_CLIENTS, &["9p", "virtiofs", "cifs"]);
     }
 

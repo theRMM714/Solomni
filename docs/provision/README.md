@@ -39,7 +39,7 @@
 
 ### 基础工具链（`kind: toolchain`）
 
-- 清单的 `toolchain` 段是载荷：`tool`（工具 id，如 `python` / `node` / `cc`）、`version`（安装布局与 `active.json` 的版本）、`target`（可选的宿主目标名）、`bins`（相对 `install` 的目录，进 PATH）。缺段或空字段在安装时如实拒绝，不猜版本或布局。
+- 清单的 `toolchain` 段是载荷：`tool`（工具 id，如 `python` / `node` / `cc`）、`version`（安装布局与 `active.json` 的版本）、`target`（可选的宿主目标名）、`bins`（相对 `install` 的目录，进 PATH）、`typescript`（可选：Node 工具链用自带 npm 装的 TypeScript 固定版本，装完 `tsc --version` 自证）。缺段或空字段在安装时如实拒绝，不猜版本或布局。
 - **构建期与运行期共用同一份 Zig**：Linux / macOS 源码构建时，`env.js` 在宿主 `cc` 缺失或不能构建时，按同一条 `toolchain.cc.*` 条目把 Zig 装进 `install` 路径并前置到构建 PATH；之后 `--ensure=toolchain` 看到它已在场，只登记 `active.json`，不重复下载。包装把 `ZIG_GLOBAL_CACHE_DIR` / `ZIG_LOCAL_CACHE_DIR` 钉在安装目录内，不写 `~/.cache/zig`。macOS 链接系统框架仍需 Xcode CLT / SDK（Zig 包不含 SDK）。
 - 装完（以及 `env.js` 装好构建期 Zig cc 后）由登记者以磁盘在场项为准写 `.tools/toolchains/active.json`：产品 `--provision` 时 Rust 侧按清单全量重写，`env.js` 只合并 `cc` 条目（保留已有 python / node）；格式是 `{target, profile:[工具 id], tools:[{id, version, bin:[…], env:{}}]}`（临时文件 + rename 原子提交）。启动期（`entry::toolchains`）只读这一份把项目内 `bin` 前置到 PATH，不重新扫盘。
 - **组别名**：`--ensure=toolchain` 按清单的 `kind` 取**还没按当前清单装好**的条目 id，装好的不重装（260 MB 的包不重解）；一条不缺时直接打印 `toolchain：没有缺项，无需补齐`，不起作业、不联网。`--ensure=<id>`（如 `toolchain.node.windows-x86_64`）仍按 id 点名；裸 `--ensure` 是清单全量（含 QEMU / guest 等大件）；kind 与 id 不能混写（如实拒绝）。
@@ -56,10 +56,10 @@
 4. 装通用内核。cloud 内核的 `CONFIG_NET_9P` 没编，9p 回退档用不了；只在「已装 ABI 真带 `9pnet_virtio` 模块」时沿用，否则装与 rootfs 同 Debian 大版本的**普通**通用内核（排除 `-rt-` / `-cloud-`）。
 5. 装 `qemu-guest-agent`：候选按 Debian 大版本排（同代优先），每份都要在基础根里 `unshare -r` + `chroot` 跑 `qemu-ga --version` 自证；自证不过就换下一份，全不过硬失败。
 6. 清掉 cloud 镜像留下的 `fstab` 与 remount 单元；补 9p / virtio 模块，在 chroot 里生成 initrd，并换 `vmlinuz` / `initrd.img` 两个稳定软链。
-7. **构建期烘默认运行能力**（不再有运行期编排）：chroot 里 apt 装 `python3 gcc g++ make libc6-dev xz-utils curl ca-certificates cifs-utils bash`；Node 走 `links.yaml` 固定 URL + sha256 的官方二进制解到 `/opt/solomni/toolchains/node/24.11.0`；写 `gcc/g++/cc/c++` 包装，并在 chroot 里跑 `python -V` / `node --version` / bash 的 pipefail + `[[ ]]` / 一次最小 C++ 编译自证。默认运行能力是 `python`、`node`、`cc`、`gcc`、`bash`；有 bash 时 shell 工具的顶层命令用 `bash -c`，没有就回退 `/bin/sh -c`，`/bin/sh` 仍是 dash。
+7. **构建期烘默认运行能力**（不再有运行期编排）：chroot 里 apt 装 `python3 gcc g++ make libc6-dev xz-utils curl ca-certificates cifs-utils bash`；Node 走 `links.yaml` 固定 URL + sha256 的官方二进制解到 `/opt/solomni/toolchains/node/24.11.0`，随后用自带 npm 装固定版本 TypeScript（`typescript` 字段，`tsc --version` 自证）；写 `gcc/g++/cc/c++` 包装，并在 chroot 里跑 `python -V` / `node --version` / bash 的 pipefail + `[[ ]]` / 一次最小 TypeScript 类型检查 / 一次最小 C++ 编译自证。默认运行能力是 `python`、`node`、`cc`、`gcc`、`bash`、`typescript`；有 bash 时 shell 工具的顶层命令用 `bash -c`，没有就回退 `/bin/sh -c`，`/bin/sh` 仍是 dash。
 8. 写 systemd-networkd DHCP 配置（`10-solomni.network`）并启用 `systemd-networkd` / `systemd-resolved`；`resolv.conf` 指向 slirp 的 `10.0.2.3`。这是 cloud-init 被关掉后两平台共用的配网。
 9. `cloud-init clean --logs --machine-id` 清掉实例状态与 machine-id，并写 `/etc/cloud/cloud-init.disabled`（官方关闭方式）；首启不再联网、不再走 cloud-init 时序。
-10. 写 `guest.yaml`：`clients: [9p, virtiofs, cifs]`、`runtimes: [python, node, cc, gcc, bash]`（构建期已自证）、`agent: qga`。一份画像同时服务两平台（Linux 共享链仍取 9p / virtiofs，Windows 取 cifs）。
+10. 写 `guest.yaml`：`clients: [9p, virtiofs, cifs]`、`runtimes: [python, node, cc, gcc, bash, typescript]`（构建期已自证）、`agent: qga`。一份画像同时服务两平台（Linux 共享链仍取 9p / virtiofs，Windows 取 cifs）。
 11. `unshare -r` + `mke2fs -d` 把目录树打成 `rootfs.ext4`（4 KiB 块）；在镜像上**回填第 3 步的属性**并核对。
 12. 删掉目录中间产物，只留 `rootfs.ext4`、`vmlinuz`、`initrd.img`、`guest.yaml`。
 
