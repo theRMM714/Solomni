@@ -427,6 +427,10 @@ fn container_reaches_listed_host_ports_through_the_relay() {
     let cleanup = fence_cleanup(&root);
     let sandbox = root.join("sandbox");
     std::fs::create_dir_all(&sandbox).expect("建夹具沙箱");
+    // Node 26 的入口格式判定会逐级向上找 package.json；sandbox 在 target/tmp 内，
+    // 够不到的仓库根清单会报 ERR_INVALID_PACKAGE_CONFIG——把作用域清单留在沙箱里。
+    std::fs::write(sandbox.join("package.json"), "{ \"type\": \"commonjs\" }")
+        .expect("写探针作用域 package.json");
     let client = sandbox.join("relay-client.js");
     std::fs::write(&client, RELAY_CLIENT).expect("写探针脚本");
     let allowed_out = sandbox.join("relay-allowed.txt");

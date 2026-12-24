@@ -47,7 +47,7 @@ jobs:
           # 变更行统计要拿基线做 git diff；浅克隆没有基线提交。
           fetch-depth: 0
 
-      # 点火 node：固定 24；coverage 入口 re-exec 到项目内 node，这里只负责点火。
+      # 点火 node：固定 26；coverage 入口 re-exec 到项目内 node，这里只负责点火。
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
