@@ -1,5 +1,5 @@
-//! 目的：`process` 的非 Windows 后端——没有容器围栏准备，用进程组收树，shell 走 sh。
-//! 管：进程组创建与按组杀树；把 shell 脚本经 stdin 交给 `sh -c`。
+//! 目的：`process` 的非 Windows 后端——没有容器围栏准备，用进程组收树，shell 优先 bash、无 bash 回退 sh。
+//! 管：进程组创建与按组杀树；把 shell 脚本经 stdin 交给 `bash -c` / `sh -c`。
 //! 不管：一次执行的公共轮询与回执（在门面）；围栏策略与文案。
 //! 联动：由 `crates/kernel/src/kernel/detail/process.rs` 在非 Windows 目标选中。
 
@@ -69,14 +69,14 @@ pub(super) fn kill_tree(child: &mut std::process::Child) {
     }
 }
 
-/// 目的：非 Windows 的 shell——外层守门进程本身就是 `sh -c`，这里再起一个 sh 读 stdin。
-/// 约束：脚本不会与命令的 stdin 抢同一条流。
+/// 目的：非 Windows 的 shell——外层守门进程本身就是 `sh -c`，这里再起一个 bash（没有就 sh）读 stdin。
+/// 约束：脚本不会与命令的 stdin 抢同一条流；SHELL 与 npm 的 script-shell 指向真正执行它的那个解释器。
 pub(super) fn run_shell(
     tools: &ProcTools,
     run: &ShellRun<'_>,
     policy: &crate::kernel::contracts::fence::FenceRunPolicy,
 ) -> RunOutcome {
-    let command = "sh -c \"$(cat)\"";
+    let command = r#"if command -v bash >/dev/null 2>&1; then SHELL=$(command -v bash); export SHELL; npm_config_script_shell="$SHELL"; export npm_config_script_shell; exec bash -c "$(cat)"; else SHELL=/bin/sh; export SHELL; npm_config_script_shell=/bin/sh; export npm_config_script_shell; exec sh -c "$(cat)"; fi"#;
     tools.run_inner(
         run.fence,
         policy,
