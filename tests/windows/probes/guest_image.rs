@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// 目的：验 Windows 侧消费的统一 guest 虚拟根——与 Linux 同一份归档解出来的 ext4、内核、initrd 与画像。
-/// 约束：要 `SOLOMNI_VM_LIVE=1` 才联网补齐（下载 `guest/debian-13-<快照>` 的 498 MiB 归档）；缺省打 `[探针]` 跳过。
+/// 约束：要 `SOLOMNI_VM_LIVE=1` 才联网补齐（下载 `guest/debian-13-<快照>` 的 565 MiB 归档）；缺省打 `[探针]` 跳过。
 #[test]
 fn windows_consumes_the_same_guest_artifact() {
     let name = "windows_consumes_the_same_guest_artifact";

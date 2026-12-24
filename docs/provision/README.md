@@ -64,14 +64,14 @@
 12. 删掉目录中间产物，只留 `rootfs.ext4`、`vmlinuz`、`initrd.img`、`guest.yaml`。
 
 - 构建机（只在 CI 的 Linux 侧）调用的系统工具：`tar` / `sfdisk` / `dd` / `debugfs` / `ar` / `unshare` / `mke2fs` / `chroot`。产品用户只下载并解包归档，不需要这些工具，也不需要本机有 KVM / WHPX 才能补齐虚拟根。
-- 产物格式是 tar.xz（`archive` 解包走纯 Rust）：实测当前基线压缩后 522,132,060 B（约 498 MiB）；解包后 `rootfs.ext4` 2,923,397,120 B（2788 MiB，目录占用 1251 MiB，`dumpe2fs` in-use 约 1385 MiB、稀疏实占约 1.4 GB）。`debian:13-slim` 的直接量（Docker Hub OCI）：压缩层 29,929,815 B，解包 79,108,986 B，78 包 / Installed-Size 120,115 KiB；没有内核、systemd、init、qemu-guest-agent、python3、node、gcc、g++、cifs-utils。当前全量基线 366 包 / 752,866 KiB；slim 当不了 VM 根，仍要补回内核 / init / qga / 运行包 / 配网与自证，本轮不切基线。
+- 产物格式是 tar.xz（`archive` 解包走纯 Rust）。当前基线（20261217-2695 重打后）压缩后 592,096,612 B（约 565 MiB）；解包后 `rootfs.ext4` 3,249,913,856 B（3099 MiB，目录占用 1563 MiB，`dumpe2fs` in-use 约 1704 MiB）。`debian:13-slim` 的直接量（Docker Hub OCI）：压缩层 29,929,815 B，解包 79,108,986 B，78 包 / Installed-Size 120,115 KiB；没有内核、systemd、init、qemu-guest-agent、python3、node、gcc、g++、cifs-utils。当前全量基线 418 包 / 984,331 KiB；slim 当不了 VM 根，仍要补回内核 / init / qga / 运行包 / 配网与自证，本轮不切基线。
 
 ## 三、统一产物的消费与画像
 
 - 两平台消费同一条 `vm.guest.debian-13` 依赖；Windows 侧与 Linux 一样走 `-kernel` / `-initrd` / `-append console=ttyS0 root=/dev/vda rw` 直启（`-drive if=virtio` 仍是每租约可写层叠在 `rootfs.ext4` 上的根）。
 - 不再有 `guest-runtime` 的「起 guest、apt 装包、写 `.runtimes-ready`」链：默认运行能力与共享客户端是构建期装好、自证、写进 `guest.yaml` 的；`guest.yaml` 的 `runtimes` 是构建期 chroot 自证的结论。
 - 补齐不再需要 vm 入站面（也不再要求起 guest）；虚拟机档的可就绪性仍由 `vm` 的 tier 判据读 `guest.yaml` 与共享客户端决定。
-- 当前基线：`rootfs.ext4` 2788 MiB（`used` 1251 MiB 由 `pack_guest_base` 的目录占用计算，按 `used + max(1.5 GiB, used/2)` 取整）；不是该基线的虚拟根不在支持范围，删掉 `data/.vm/guest/<名>` 后重新 `--provision --ensure --yes`（或 `--reset`）即可按清单重装。
+- 当前基线：`rootfs.ext4` 3099 MiB（`used` 1563 MiB 由 `pack_guest_base` 的目录占用计算，按 `used + max(1.5 GiB, used/2)` 取整）；不是该基线的虚拟根不在支持范围，删掉 `data/.vm/guest/<名>` 后重新 `--provision --ensure --yes`（或 `--reset`）即可按清单重装。
 
 ## 四、安装身份与台账
 
