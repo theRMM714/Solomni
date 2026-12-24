@@ -129,7 +129,7 @@
 | `ModuleTrustStore`（modules） | `InMemoryModuleTrust`（经 `test_modules_with_trust`） | 信任落盘可观察 | 不适用 | 不适用 | `detail::YamlModuleTrust` | 已验收 |
 | `PackageSource` | `InMemoryPackages` | 不适用 | 不适用（错误进 `rejected`） | 不适用 | `FsPackages` | 已验收；**持有者只有 `packages::service.rs`**（R12） |
 | `ContentFs`（content） | 不适用（用例直接用真实 `FsContentFs` + 隔离根） | 树 sha256 / 字节数可观察 | 读不动 / 不安全来源路径如实报错 | 不适用 | `FsContentFs`（写盘经 `kernel::api::fs`）；URL 下载走 download 单元注入的 `Download` | 已验收（`src/tests/detail/modules.rs`：暂存/换入/槽位/移除、幂等与占用；`src/tests/detail/download.rs`：失败保留稳定 `.part`） |
-| `Engine`（download） | 测试内 `FakeEngine`（`src/tests/detail/download.rs`） | `probe_calls` 与 `fetch_sources` | 可脚本化每个候选的探测码/速度；失败探测仍按原顺序交给 fetch | 不适用（取消归通用 crate 的集成测试） | `HttpEngine`：2 MB 探速、后台准入守卫、委派 `solomni-download`（crate 的 `crates/download/tests/transfer.rs` 覆盖范围/重试/摘要/锁） | 已验收（`src/tests/detail/download.rs`：镜像候选、快速源排首、回落顺序） |
+| `Engine`（download） | 测试内 `FakeEngine` / `ProgressEngine`（`src/tests/detail/download.rs`） | `probe_calls`、`fetch_sources`；`ProgressEngine` 回放进度样本 | 可脚本化每个候选的探测码/速度；失败探测仍按原顺序交给 fetch | 不适用（取消归通用 crate 的集成测试） | `HttpEngine`：2 MB 探速、后台准入守卫、进度回调、委派 `solomni-download`（crate 的 `crates/download/tests/transfer.rs` 覆盖范围/重试/摘要/锁） | 已验收（`src/tests/detail/download.rs`：镜像候选、快速源排首、回落顺序、已知/未知总长进度回执、真实 HttpEngine 回调） |
 | `SourceDigest`（builds） | 不适用（用真实 `BuildStore` + 临时产品根） | 指纹可观察（同一份源稳定 / 加一个源文件就变 / 构建期能力集变了也变） | 不适用 | 不适用 | `builds/detail::fingerprint::BuildStore` | 行为由本机构建验证与 T5 旅程覆盖（实现用例已移除，缺口 `test.capability-coverage-after-impl-test-removal`） |
 | `BuildStates`（builds） | 同上 | 状态往返（写进去能原样读回）、按次家目录落点 | 不适用 | 不适用 | 同上 | 同上（实现用例已移除） |
 | `BuildCache`（builds） | 同上 | 卷 / 锁 / 待清理账 / 用量元数据 / 脚本文本可观察 | 不适用 | 不适用 | `builds/detail::cache::CacheOnDisk` | 同上（实现用例已移除） |

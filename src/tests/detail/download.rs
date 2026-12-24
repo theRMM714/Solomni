@@ -13,6 +13,7 @@ use crate::units::business::download::service::{DownloadService, source_candidat
 use crate::units::resource::content::api::ContentInstall;
 use crate::units::resource::content::detail::FsContentFs;
 use crate::units::resource::content::service::ContentService;
+use solomni_download::Progress;
 
 struct FakeEngine {
     fetch_sources: Mutex<Option<Vec<String>>>,
@@ -44,6 +45,7 @@ impl Engine for FakeEngine {
         sources: &[String],
         destination: &Path,
         _expected_sha256: Option<&str>,
+        _on_progress: &mut dyn FnMut(Progress),
     ) -> Result<solomni_download::Downloaded, String> {
         *self.fetch_sources.lock().unwrap() = Some(sources.to_vec());
         Ok(solomni_download::Downloaded {
@@ -207,13 +209,134 @@ fn http_engine_fetches_through_its_real_agent_and_returns_the_digest() {
     let engine = crate::units::business::download::detail::HttpEngine::new(
         crate::kernel::api::net::client(15, 7200),
     );
+    let mut updates = Vec::new();
     let got = engine
-        .fetch(&[url], &destination, Some(&expected))
+        .fetch(&[url], &destination, Some(&expected), &mut |snapshot| {
+            updates.push(snapshot)
+        })
         .expect("HttpEngine fetch through local source");
     server.join().expect("local server thread");
+    assert!(
+        updates
+            .iter()
+            .any(|snapshot| snapshot.total == Some(data.len() as u64)),
+        "HttpEngine 必须把 crate 的总长进度转出来：{updates:?}"
+    );
     assert_eq!(got.bytes, data.len() as u64);
     assert_eq!(got.sha256, expected);
     assert_eq!(fs::read(&destination).expect("read engine result"), data);
+}
+
+struct ProgressEngine {
+    samples: Vec<Progress>,
+}
+
+impl Engine for ProgressEngine {
+    fn probe(&self, _url: &str) -> Result<Probe, String> {
+        Ok(Probe {
+            code: 200,
+            bytes_per_sec: 100.0,
+        })
+    }
+
+    fn fetch(
+        &self,
+        _sources: &[String],
+        destination: &Path,
+        _expected_sha256: Option<&str>,
+        on_progress: &mut dyn FnMut(Progress),
+    ) -> Result<solomni_download::Downloaded, String> {
+        for sample in &self.samples {
+            on_progress(*sample);
+        }
+        let bytes = self.samples.last().map_or(0, |sample| sample.downloaded);
+        Ok(solomni_download::Downloaded {
+            path: destination.to_path_buf(),
+            bytes,
+            sha256: "b".repeat(64),
+            resumed_from: 0,
+            already_present: false,
+        })
+    }
+}
+
+#[test]
+fn progress_lines_are_throttled_to_twenty_known_total_buckets() {
+    let engine = Arc::new(ProgressEngine {
+        samples: [0, 100, 499, 500, 999, 1000]
+            .into_iter()
+            .map(|downloaded| Progress {
+                downloaded,
+                total: Some(1000),
+            })
+            .collect(),
+    });
+    let service = DownloadService::new(engine, None);
+    let destination = body_path(&crate::tests::scratch("download-progress-known"));
+    let mut lines = Vec::new();
+    service
+        .download("https://example.test/a", &destination, None, &mut |line| {
+            lines.push(line.to_string())
+        })
+        .expect("fake progress engine");
+    let progress: Vec<_> = lines
+        .iter()
+        .filter(|line| line.starts_with("下载中"))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        progress,
+        [
+            "下载中 0%：0 B / 1000 B",
+            "下载中 10%：100 B / 1000 B",
+            "下载中 49%：499 B / 1000 B",
+            "下载中 50%：500 B / 1000 B",
+            "下载中 99%：999 B / 1000 B",
+        ]
+    );
+    assert_eq!(
+        lines.last().map(String::as_str),
+        Some("下载完成：1000 字节")
+    );
+}
+
+#[test]
+fn progress_lines_for_an_unknown_total_advance_every_sixteen_mib() {
+    let samples: Vec<Progress> = [
+        0,
+        1024,
+        16 * 1024 * 1024,
+        17 * 1024 * 1024,
+        33 * 1024 * 1024,
+    ]
+    .into_iter()
+    .map(|downloaded| Progress {
+        downloaded,
+        total: None,
+    })
+    .collect();
+    let engine = Arc::new(ProgressEngine { samples });
+    let service = DownloadService::new(engine, None);
+    let destination = body_path(&crate::tests::scratch("download-progress-unknown"));
+    let mut lines = Vec::new();
+    service
+        .download("https://example.test/a", &destination, None, &mut |line| {
+            lines.push(line.to_string())
+        })
+        .expect("fake progress engine");
+    let progress: Vec<_> = lines
+        .iter()
+        .filter(|line| line.starts_with("下载中"))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        progress,
+        [
+            "下载中：已下 1.0 KB",
+            "下载中：已下 16.0 MB",
+            "下载中：已下 33.0 MB",
+        ]
+    );
 }
 
 #[test]

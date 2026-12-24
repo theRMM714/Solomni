@@ -74,13 +74,16 @@ impl Engine for HttpEngine {
         sources: &[String],
         destination: &std::path::Path,
         expected_sha256: Option<&str>,
+        on_progress: &mut dyn FnMut(solomni_download::Progress),
     ) -> Result<solomni_download::Downloaded, String> {
         let mut acquire = || -> Result<Guard, String> {
             let permit = background_permit()?;
             Ok(Box::new(permit))
         };
+        let mut forward = |progress| on_progress(progress);
         let mut request = solomni_download::Request::new(sources.iter().cloned(), destination)
-            .guard(&mut acquire);
+            .guard(&mut acquire)
+            .on_progress(&mut forward);
         if let Some(expected) = expected_sha256 {
             request = request.expected_sha256(expected);
         }
