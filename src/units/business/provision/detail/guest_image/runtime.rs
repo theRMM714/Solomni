@@ -25,7 +25,7 @@ pub(crate) const NODE_SHA_KEY: &str = "toolchain.node.26.15.1.linux-x86_64.sha25
 /// 目的：guest 的 Node 工具链还要用自带 npm 装的 TypeScript 版本；与 dependencies.yaml 的 toolchain.typescript 同口径（有测试比对）。
 pub(crate) const TYPESCRIPT_VERSION: &str = "7.1.2";
 
-/// 目的：在基础根里跑一段 chroot 脚本（非特权用户命名空间 + 挂 proc）——apt / Node / 自证共用这一条通道。
+/// 目的：在基础根里跑一段 chroot 脚本（非特权用户命名空间 + 新 PID 命名空间挂 proc）——apt / Node / 自证共用这一条通道。
 /// 参数：name = 基础根 /tmp 下的脚本名；body = 脚本全文；timeout = 子进程预算。
 /// 返回：子进程原始回执；起不了 unshare 或脚本无法落盘如实报错。
 pub(crate) fn run_in_guest_root(
@@ -37,23 +37,28 @@ pub(crate) fn run_in_guest_root(
     let script = base.join("tmp").join(name);
     fs::create_dir_all(script.parent().expect("有父目录")).map_err(|e| e.to_string())?;
     fs::write(&script, body).map_err(|e| format!("写 {name} 失败：{e}"))?;
-    // /proc 绑定失败不致命，但要如实留一行，不静默吞掉。
-    let inner = format!(
-        "if mount --bind /proc {proc} 2>/dev/null; then :; else echo 'solomni: /proc 绑定失败（继续）' >&2; fi; chroot {root} /bin/bash /tmp/{name}",
-        proc = base.join("proc").display(),
-        root = base.display(),
-    );
-    let args = vec![
-        "-r".to_string(),
-        "-m".to_string(),
-        "sh".to_string(),
-        "-c".to_string(),
-        inner,
-    ];
-    let out = run_tool("unshare", args, None, timeout);
+    let out = run_tool("unshare", guest_root_args(base, name), None, timeout);
     let _ = fs::remove_file(&script);
     let out = out.map_err(|e| format!("起不了 unshare（需要 util-linux）：{e}"))?;
     Ok(out)
+}
+
+/// 目的：给 chroot 造带可用 /proc 的 unshare 参数——原生 Go 写的 tsc 启动时要读 /proc/self/exe。
+/// 约束：/proc 只能在调用者拥有的 PID 命名空间里挂，所以同时 -p --fork；路径逐项传参，不拼 shell。
+fn guest_root_args(base: &Path, name: &str) -> Vec<String> {
+    let proc_dir = base.join("proc");
+    let _ = fs::create_dir_all(&proc_dir);
+    vec![
+        "-r".to_string(),
+        "-m".to_string(),
+        "-p".to_string(),
+        "--fork".to_string(),
+        format!("--mount-proc={}", proc_dir.display()),
+        "chroot".to_string(),
+        base.display().to_string(),
+        "/bin/bash".to_string(),
+        format!("/tmp/{name}"),
+    ]
 }
 
 /// 目的：把 `run_in_guest_root` 的失败折成一句带退出码与输出尾的话。
@@ -264,6 +269,29 @@ pub(crate) fn disable_cloud_init(base: &Path, on_line: &mut dyn FnMut(&str)) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 目的：chroot 自证必须带可用的 /proc——原生 tsc 的 os.Executable 要读 /proc/self/exe，缺它会 panic。
+    #[test]
+    fn guest_root_args_mount_proc_in_a_pid_namespace() {
+        let args = guest_root_args(Path::new("/guest-root"), "solomni-prove.sh");
+        assert!(
+            args.iter().any(|a| a == "-p"),
+            "要新 PID 命名空间：{args:?}"
+        );
+        assert!(args.iter().any(|a| a == "--fork"), "要 --fork：{args:?}");
+        let want = format!(
+            "--mount-proc={}",
+            Path::new("/guest-root").join("proc").display()
+        );
+        assert!(
+            args.iter().any(|a| a == &want),
+            "要在 chroot 根自己的 /proc 挂 procfs：{args:?}"
+        );
+        assert!(
+            !args.iter().any(|a| a.contains("mount --bind")),
+            "不再用挂不上的 bind 写法"
+        );
+    }
 
     /// 目的：默认运行能力只声明真正烘过并自证过的几项（别把别的能力说成已装）。
     #[test]
