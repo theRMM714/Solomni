@@ -40,10 +40,18 @@ fn windows_consumes_the_same_guest_artifact() {
         yaml.contains("clients: [9p, virtiofs, cifs]"),
         "Windows 的 cifs 客户端要在共用画像里：{yaml}"
     );
-    assert!(
-        yaml.contains("runtimes: [python, node, cc, gcc]"),
-        "默认运行能力没写进画像：{yaml}"
-    );
+    let runtimes = yaml
+        .lines()
+        .find_map(|line| line.strip_prefix("runtimes:"))
+        .map(|line| line.trim().trim_start_matches('[').trim_end_matches(']'))
+        .unwrap_or("");
+    let runtimes: Vec<&str> = runtimes.split(',').map(str::trim).collect();
+    for want in ["python", "node", "cc", "gcc"] {
+        assert!(
+            runtimes.contains(&want),
+            "默认运行能力没写进画像（缺 {want}）：{yaml}"
+        );
+    }
     println!("[虚拟根] Windows 侧共用产物判据成立：ext4 4 KiB，内核 / initrd / 画像齐全");
 }
 
