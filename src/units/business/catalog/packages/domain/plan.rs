@@ -110,6 +110,15 @@ pub struct BaseFacts {
     pub fallback: std::collections::BTreeMap<String, HostFallback>,
 }
 
+/// 目的：把运行能力的已知别名归一到规范名——模块声明的能力与 guest 自带能力用同一把尺子。
+pub fn canonical_capability(cap: &str) -> &str {
+    match cap {
+        "python3" => "python",
+        "gcc" => "cc",
+        _ => cap,
+    }
+}
+
 /// 目的：能力名 → 基础 profile 的工具 id；不是基础能力就返回 None。
 pub fn base_id_for(cap: &str) -> Option<&'static str> {
     match cap {
@@ -459,7 +468,10 @@ pub fn diagnoses(
         }
         let versions = lib.versions_of(&cap);
         if versions.is_empty() {
-            if guest_runtimes.iter().any(|g| g == &cap) {
+            if guest_runtimes
+                .iter()
+                .any(|g| canonical_capability(g) == canonical_capability(&cap))
+            {
                 // guest 镜像自带这个能力：不必再放 runtimes/ 包，也不算缺。
                 continue;
             }

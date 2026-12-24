@@ -449,6 +449,12 @@ http.createServer((req, res) => {
           'stat -f -c "FS=%t %T" "$HOME"',
           "printf 'LOCAL-OK\\n' > \"$HOME/home-probe.txt\"",
           'cat "$HOME/home-probe.txt"',
+          'for t in gdb pkg-config cmake ninja autoconf automake patch zip unzip git; do command -v $t >/dev/null || exit 1; done',
+          'echo DEV-TOOLS-OK',
+          'tsc --version',
+          'cmake --version | head -1',
+          'make --version | head -1',
+          'gcc --version | head -1',
           'echo POSIX-ALL-OK',
         ].join('\n');
         calls = [{

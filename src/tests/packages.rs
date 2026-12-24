@@ -186,6 +186,16 @@ pub(crate) fn exec_vm_tier_reports_missing_ambiguous_and_unavailable() {
             .packages
             .is_empty()
     );
+    // 别名：模块声明的 python3 / gcc 与 guest 自带的 python / cc 是同一能力（以前是字符串全等，会误报缺）。
+    let aliased = vec![
+        module_with_runtimes("a", &["python3"]),
+        module_with_runtimes("b", &["gcc"]),
+    ];
+    let guest_alias = vec!["python".to_string(), "cc".to_string()];
+    assert!(
+        pkgs::diagnoses(&aliased, &empty, &spec, &guest_alias).is_empty(),
+        "python3 / gcc 要按规范名匹配 guest 自带的 python / cc"
+    );
     // 多版本且未定版 = 不替用户选
     let two = Library::build(
         vec![pkg("python", "3.12.4"), pkg("python", "3.11.9")],
