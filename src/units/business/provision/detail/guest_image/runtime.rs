@@ -14,8 +14,7 @@ pub(crate) const DEFAULT_RUNTIMES: &[&str] = &["python", "node", "cc", "gcc", "b
 pub(crate) const DEFAULT_CLIENTS: &[&str] = &["9p", "virtiofs", "cifs"];
 
 /// 目的：默认运行能力的 apt 包名——Python、C/C++ 工具链与 cifs 客户端都在构建期装齐。
-pub(crate) const RUNTIME_PACKAGES: &str =
-    "python3 gcc g++ make libc6-dev xz-utils curl ca-certificates cifs-utils bash";
+pub(crate) const RUNTIME_PACKAGES: &str = "python3 gcc g++ make libc6-dev xz-utils curl ca-certificates cifs-utils bash gdb pkg-config cmake ninja-build autoconf automake patch zip unzip git python3-pip python3-venv python3-dev";
 
 /// 目的：guest 的 Node 用固定版本官方二进制安装。
 /// 约束：版本 / URL / sha256 的唯一真相在 links.yaml；升级时同 diff 改那两行与这里的版本常量。
@@ -149,10 +148,47 @@ pub(crate) fn install_node_and_wrappers(
     Ok(())
 }
 
-/// 目的：在 chroot 里自证 Python / Node / C++ 编译都能跑（与运行期的能力自证同一口径）。
+/// 目的：构建期逐项自证默认工具链（Python / Node / bash / TypeScript / C 与 C++ / make / 常用开发工具）。
 pub(crate) fn prove_default_runtimes(base: &Path) -> Result<(), String> {
-    let script = "#!/bin/bash\nset -euo pipefail\nexport PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\npython3 -V\nnode --version\ncommand -v bash\nbash --version | head -1\nbash -c 'set -o pipefail; [[ \"bash\" == \"bash\" ]] && echo bash-ok'\ncommand -v tsc\ntsc --version\nprintf 'const n: number = 1;\\n' > /tmp/solomni.ts\ntsc --noEmit /tmp/solomni.ts\nrm -f /tmp/solomni.ts\ncommand -v gcc\ncommand -v g++\ngcc --version | head -1\ng++ --version | head -1\ng++ -print-prog-name=cc1plus\nprintf '#include <iostream>\\nint main(){return 0;}\\n' > /tmp/solomni-cc.cpp\ng++ -std=c++17 /tmp/solomni-cc.cpp -o /tmp/solomni-cc\n/tmp/solomni-cc\nrm -f /tmp/solomni-cc.cpp /tmp/solomni-cc\n";
-    let out = run_in_guest_root(base, "solomni-prove.sh", script, Duration::from_secs(300))?;
+    let script = r#"#!/bin/bash
+set -euo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+python3 -V
+node --version
+command -v bash
+bash --version | head -1
+bash -c 'set -o pipefail; [[ "bash" == "bash" ]] && echo bash-ok'
+command -v tsc
+tsc --version | grep -F 'Version {ts}'
+printf 'const n: number = 1;\n' > /tmp/solomni.ts
+tsc --noEmit /tmp/solomni.ts
+rm -f /tmp/solomni.ts
+for tool in gdb cmake ninja pkg-config autoconf automake patch zip unzip git; do
+  command -v "$tool" >/dev/null || { echo "missing: $tool" >&2; exit 1; }
+done
+python3 -m pip --version
+python3 -m venv --help >/dev/null
+command -v gcc
+command -v g++
+gcc --version | head -1
+g++ --version | head -1
+g++ -print-prog-name=cc1plus
+printf '#include <iostream>\nint main(){return 0;}\n' > /tmp/solomni-cc.cpp
+g++ -std=c++17 /tmp/solomni-cc.cpp -o /tmp/solomni-cc
+/tmp/solomni-cc
+rm -f /tmp/solomni-cc.cpp /tmp/solomni-cc
+printf '#include <stdio.h>\nint main(void){return 0;}\n' > /tmp/solomni-c.c
+gcc -std=c11 /tmp/solomni-c.c -o /tmp/solomni-c
+/tmp/solomni-c
+rm -f /tmp/solomni-c.c /tmp/solomni-c
+mkdir -p /tmp/solomni-make
+printf 'all:\n\t@echo make-ok > /tmp/solomni-make/out\n' > /tmp/solomni-make/Makefile
+make -C /tmp/solomni-make
+grep -q '^make-ok$' /tmp/solomni-make/out
+rm -rf /tmp/solomni-make
+"#
+    .replace("{ts}", TYPESCRIPT_VERSION);
+    let out = run_in_guest_root(base, "solomni-prove.sh", &script, Duration::from_secs(300))?;
     if !out.ok() {
         return Err(chroot_failure("chroot 运行能力自证", &out));
     }
@@ -250,6 +286,19 @@ mod tests {
             "libc6-dev",
             "cifs-utils",
             "bash",
+            "gdb",
+            "pkg-config",
+            "cmake",
+            "ninja-build",
+            "autoconf",
+            "automake",
+            "patch",
+            "zip",
+            "unzip",
+            "git",
+            "python3-pip",
+            "python3-venv",
+            "python3-dev",
         ] {
             assert!(
                 RUNTIME_PACKAGES.split_whitespace().any(|p| p == want),

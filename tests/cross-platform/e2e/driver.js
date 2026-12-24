@@ -1137,6 +1137,9 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
     );
     assert(/^FS=ef53\b/m.test(posixOut), 'HOME 在 guest 本地 ext4 卷上（statfs f_type=EF53，不是 cifs）', posixOut.slice(0, 600));
     assert(posixOut.includes('LOCAL-OK'), '本地执行卷的 HOME 可写', posixOut.slice(0, 600));
+    assert(/^DEV-TOOLS-OK$/m.test(posixOut), 'C/C++ 与常用开发工具齐（gdb/pkg-config/cmake/ninja/autoconf/automake/patch/zip/unzip/git）', posixOut.slice(0, 600));
+    assert(/^Version 7\.1\.2$/m.test(posixOut), 'guest 内 tsc 7.1.2 可执行', posixOut.slice(0, 600));
+    assert(/^GNU Make /m.test(posixOut) && /^gcc \(/m.test(posixOut), 'guest 内 make 与 gcc 可执行', posixOut.slice(0, 600));
 
     const saidVmEp = await act(nameVm, 'send_message', { text: '虚拟机档端点' });
     assert(saidVmEp.status === 200, '虚拟机档端点发言', saidVmEp.text.slice(0, 200));
