@@ -584,6 +584,10 @@ fn container_loopback_probe_host_and_self() {
     let base = std::env::temp_dir().join(format!("solomni-loopback-probe-{}", std::process::id()));
     let leaf = base.join("leaf");
     std::fs::create_dir_all(&leaf).expect("建探针目录");
+    // Node 26 的入口格式判定从脚本目录向上找 package.json；走到围栏外的仓库根会 EPERM。
+    // 按「模块目录就是发现边界」在 leaf 里放一份作用域清单，终止这次查找。
+    std::fs::write(leaf.join("package.json"), "{ \"type\": \"commonjs\" }")
+        .expect("写探针作用域 package.json");
     std::fs::write(
         leaf.join("probe.js"),
         r#"const net = require('net');
@@ -721,6 +725,10 @@ fn container_two_processes_in_one_container_share_loopback() {
     let base = std::env::temp_dir().join(format!("solomni-two-proc-{}", std::process::id()));
     let leaf = base.join("leaf");
     std::fs::create_dir_all(&leaf).expect("建探针目录");
+    // Node 26 的入口格式判定从脚本目录向上找 package.json；走到围栏外的仓库根会 EPERM。
+    // 按「模块目录就是发现边界」在 leaf 里放一份作用域清单，终止这次查找。
+    std::fs::write(leaf.join("package.json"), "{ \"type\": \"commonjs\" }")
+        .expect("写探针作用域 package.json");
     std::fs::write(
         leaf.join("server.js"),
         r#"const net = require('net');

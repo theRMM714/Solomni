@@ -88,7 +88,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # 点火 node：固定 24；mutation-plan 经 env.js 解析环境，node 只负责点火。
+      # 点火 node：固定 26；mutation-plan 经 env.js 解析环境，node 只负责点火。
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
@@ -144,7 +144,7 @@ jobs:
           # 只读 job：突变调查不写仓库，关闭令牌持久化（zizmor artipacked）。
           persist-credentials: false
 
-      # 点火 node：固定 24；ci-mutation 经 env.js 解析环境，node 只负责点火。
+      # 点火 node：固定 26；ci-mutation 经 env.js 解析环境，node 只负责点火。
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"

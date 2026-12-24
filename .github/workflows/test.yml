@@ -35,7 +35,7 @@
 # 开发工具链统一项目内（与本机同一口径）：quality / e2e 跑 env.js setup（+ setup-dev）装齐
 # Rust / cc / python / node / 组件 / 供应链工具，探针在场即跳过；工具链缓存按清单哈希取，由 cache-seed.yml
 # 与 quality（手动派发到 main）保存。
-# setup-node 固定 24 只作点火：门禁入口 re-exec 到项目内 node（env.js 的 reexecProjectNode）。
+# setup-node 固定 26 只作点火：门禁入口 re-exec 到项目内 node（env.js 的 reexecProjectNode）。
 name: 测试
 
 on:

@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || github.sha }}
 
-      # 点火 node：固定 24；ci-e2e 入口 re-exec 到项目内 node，这里只负责点火。
+      # 点火 node：固定 26；ci-e2e 入口 re-exec 到项目内 node，这里只负责点火。
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
