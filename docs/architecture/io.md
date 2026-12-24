@@ -45,7 +45,7 @@
 - 认单元名一律走 `tests/gates/structure/unitpath.js`（`unitOfPath` / `unitOfModule` / `unitDir` / `unitPrefix`），禁止按路径位次假设。
 
 ## 四、并发准入
-- 出站请求先取名额再发：`kernel::api::admit::acquire_outbound(lane, owner, &wait)` 交一个 RAII `Permit`，丢掉即还；机制在 `crates/kernel/src/kernel/detail/io/admit.rs`。模型流式 / 非流式与模型目录走交互车道（owner `llm:<host>`），补齐、下载与自检走后台车道（owner `provision` / `probe`）。
+- 出站请求先取名额再发：`kernel::api::admit::acquire_outbound(lane, owner, &wait)` 交一个 RAII `Permit`，丢掉即还；机制在 `crates/kernel/src/kernel/detail/io/admit.rs`。模型流式 / 非流式与模型目录走交互车道（owner `llm:<host>`），补齐、下载与自检走后台车道（owner `provision` / `download` / `probe`；下载单元每次尝试取一次名额，读体结束即还）。
 - 两条车道：交互可用满上限；后台最多占后台份额；有交互在排队时，新后台请求不拿名额，已在跑的不抢占。
 - 一次性工具进程（`ProcTools` 的 `run` / `run_shell`）在准备围栏前取交互名额，owner 取租约（空则 agent）：拒绝时连围栏准备都不做；等待者可被本次执行的停止位打断。长驻 daemon 不占这份配额（它们由 `max_guests` 与结构上限约束）。
 - 宿主程序经 `run_to_end` 走后台名额（后台份额取 `limits.processes` 的一半，至少 1），owner 由调用点给（`provision` / `guest-image` / `vm` / `storage`）。

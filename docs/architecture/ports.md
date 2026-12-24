@@ -31,7 +31,6 @@
 | `Content` | `data/modules`（模块私有区）与 `data/runtimes` 的入站面：落点、私有区的确保存在、运行包根；清理解释不在这里 |
 | `ContentInstall` | 运行包的磁盘文件面：`slots` 扫 `<id>/<version>` 槽位；`lock_install` 跨进程锁；`stage` / `discard_stage` / `commit_stage` 暂存与原子换入；`remove_slot` 先改名再删 |
 | `ContentFs` | 内容盘的文件机制：目录/文件原语、树 sha256 与统计、归档解包、锁；只由 `content` 的 service 持有（写盘一律走 `kernel::api::fs`） |
-| `ContentFetch` | 内容盘的下载窄口（`download(url,dest)`）；由 `content` 的 service 持有，组合根把 provision 的 `Fetcher` 适配注入；`stage` 的 https 来源用它 |
 | `Assets` | 随包只读内容（`prompts/`、`systools/`）的入站面：按 `Doc` 读文本、枚举提示词册（按路径排序）；文档形态与解码不在这里 |
 | `AssetFiles` | 随包内容的文件机制：按路径读全文、递归收 `.yaml`（不跟符号链接）；只由 `assets` 的 service 持有 |
 | `ModuleStateStore` | 模块与服务的启停覆盖落盘（`data/.home/modules.yaml`） |
@@ -44,7 +43,9 @@
 | `SpaceSurvey` | 可回收空间的盘点：时间戳、宿主总量 / 可用量、各分类（构建卷 / 下载缓存 / 可写层 / 日志 / 用户数据）与条目；只读 |
 | `SpaceReclaim` | 回收动作：跨进程回收锁（凭据 drop 释放）、按分类删条目、按模块排队清理、构建卷压缩、上次回收摘要读写、构建占用判定 |
 | `GuestLiveness` | 有没有 guest 在跑（删除可写层与还原虚拟根的前置判据） |
-| `Fetcher` | 取数：按 URL 取文本、算文件 sha256、按候选源下载（测速选源 + 断点续传 + 逐行回执） |
+| `Fetcher` | 取数：按 URL 取文本、算文件 sha256、下载委派 download 单元（`expected_sha256` 由调用方传）；内容盘不再有独立下载窄口 |
+| `Download`（download） | 产品下载入站面：一个 URL 到目标的可靠下载，返回字节数、sha256 与是否复用断点；`provision` 与 `content` 经它使用下载 |
+| `Engine`（download） | 下载单元出站端口：`probe` 做 2 MB 测速，`fetch` 按候选顺序把源交给 `solomni-download`；只由 service 持有，真实 `HttpEngine` 由组合根构造 |
 | `HostFs` | 依赖落盘的宿主侧原语：存在性、建目录、原子写、删除、执行位 |
 | `Ledger` | 依赖台账（`data/.vm/state/deps.json`）：快照（身份 + 落点）、在场判定、guest 画像、装好登记与清旧、位置变了只搬家（`relocate`）、工具链生效登记 |
 | `Installers` | 按 `kind` 落盘：归档解包、单文件、AppImage、工具链包装、guest 磁盘与 `guest.yaml` 画像 |

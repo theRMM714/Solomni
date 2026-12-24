@@ -31,5 +31,5 @@
 | `src/entry/probes/https.rs` | 探针：`--https-check`（出站 HTTPS） |
 | `src/entry/probes/routes.rs` | 探针：`--print-routes`（HTTP 路由目录） |
 | `src/entry/probes/unpack.rs` | 探针：`--unpack`（解归档） |
-| `src/entry/probes/guest_image.rs` | 隐藏模式 `--build-guest-image`：CI 构建统一 guest 虚拟根（转调 `provision::api::build_guest_image`） |
+| `src/entry/probes/guest_image.rs` | 隐藏模式 `--build-guest-image`：CI 构建统一 guest 虚拟根（组合根注入 `Fetcher`，转调 provision 的 `detail::guest_image::build_guest_image_artifact`） |
 | `src/guard.rs` | 守门模式分发：围栏守门（--fence-run）、进程守门（--proc-watchdog）、围栏台账按条处置 |

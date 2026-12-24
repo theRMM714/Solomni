@@ -3,10 +3,9 @@
 //! 不管：清单语义与安装编排（见 `service.rs`）。
 //! 联动：被测实现是 `units::business::provision::detail` 的各端口适配器。
 
-use crate::units::business::provision::detail::fetch::HttpFetch;
 use crate::units::business::provision::detail::host::RealHost;
 use crate::units::business::provision::detail::procs::BookProcs;
-use crate::units::business::provision::ports::{Fetcher, HostFs, Procs};
+use crate::units::business::provision::ports::{HostFs, Procs};
 use std::fs;
 
 /// 目的：宿主落点端口的契约——建、查、删都能在临时根上往返，静默失败即不成立。
@@ -41,7 +40,7 @@ fn fetcher_digests_file_contents_as_lowercase_hex() {
     let root = crate::tests::scratch("provision-ports-digest");
     let file = root.join("payload.bin");
     fs::write(&file, b"abc").expect("写文件");
-    let fetch = HttpFetch::new(15, 7200);
+    let fetch = crate::entry::assembly::fetcher();
     let digest = fetch.digest(&file).expect("摘要要成功");
     assert_eq!(
         digest,

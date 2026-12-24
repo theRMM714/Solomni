@@ -4,6 +4,7 @@
 //! 联动：隔离根由 `tests::scratch` 提供；真实适配器清单见 docs/testing/doubles.md。
 
 mod clock;
+mod download;
 mod fs;
 mod http;
 mod keyring;

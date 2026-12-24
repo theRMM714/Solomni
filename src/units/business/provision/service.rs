@@ -505,7 +505,9 @@ pub(crate) fn run(
             } else {
                 on_line(&format!("{}：下载 {}", dep.id, url));
             }
-            pipeline.fetch.download(&url, &cached, on_line)?;
+            pipeline
+                .fetch
+                .download(&url, &cached, pinned.as_deref(), on_line)?;
         }
         // 完整性闸：刚下好的这份必须与 pin 一致（再不符就是台账或上游的问题，如实报错）。
         verify_cached(&dep.id, pinned.as_deref(), &cached, &url, pipeline.fetch)?;

@@ -128,7 +128,8 @@
 | `ModuleStateStore`（modules） | `InMemoryModuleState`（经 `test_modules_store`） | 覆盖落盘可观察 | 不适用 | 不适用 | `detail::YamlModuleState` | 已验收 |
 | `ModuleTrustStore`（modules） | `InMemoryModuleTrust`（经 `test_modules_with_trust`） | 信任落盘可观察 | 不适用 | 不适用 | `detail::YamlModuleTrust` | 已验收 |
 | `PackageSource` | `InMemoryPackages` | 不适用 | 不适用（错误进 `rejected`） | 不适用 | `FsPackages` | 已验收；**持有者只有 `packages::service.rs`**（R12） |
-| `ContentFs`（content） | 不适用（用例直接用真实 `FsContentFs` + 隔离根） | 树 sha256 / 字节数可观察 | 读不动 / 不安全来源路径如实报错 | 不适用 | `FsContentFs`（写盘经 `kernel::api::fs`；`ContentFetch` 的 HTTP 适配由组合根注入） | 已验收（`src/tests/detail/modules.rs`：暂存/换入/槽位/移除、幂等与占用） |
+| `ContentFs`（content） | 不适用（用例直接用真实 `FsContentFs` + 隔离根） | 树 sha256 / 字节数可观察 | 读不动 / 不安全来源路径如实报错 | 不适用 | `FsContentFs`（写盘经 `kernel::api::fs`）；URL 下载走 download 单元注入的 `Download` | 已验收（`src/tests/detail/modules.rs`：暂存/换入/槽位/移除、幂等与占用；`src/tests/detail/download.rs`：失败保留稳定 `.part`） |
+| `Engine`（download） | 测试内 `FakeEngine`（`src/tests/detail/download.rs`） | `probe_calls` 与 `fetch_sources` | 可脚本化每个候选的探测码/速度；失败探测仍按原顺序交给 fetch | 不适用（取消归通用 crate 的集成测试） | `HttpEngine`：2 MB 探速、后台准入守卫、委派 `solomni-download`（crate 的 `crates/download/tests/transfer.rs` 覆盖范围/重试/摘要/锁） | 已验收（`src/tests/detail/download.rs`：镜像候选、快速源排首、回落顺序） |
 | `SourceDigest`（builds） | 不适用（用真实 `BuildStore` + 临时产品根） | 指纹可观察（同一份源稳定 / 加一个源文件就变 / 构建期能力集变了也变） | 不适用 | 不适用 | `builds/detail::fingerprint::BuildStore` | 行为由本机构建验证与 T5 旅程覆盖（实现用例已移除，缺口 `test.capability-coverage-after-impl-test-removal`） |
 | `BuildStates`（builds） | 同上 | 状态往返（写进去能原样读回）、按次家目录落点 | 不适用 | 不适用 | 同上 | 同上（实现用例已移除） |
 | `BuildCache`（builds） | 同上 | 卷 / 锁 / 待清理账 / 用量元数据 / 脚本文本可观察 | 不适用 | 不适用 | `builds/detail::cache::CacheOnDisk` | 同上（实现用例已移除） |
@@ -154,7 +155,7 @@
 | `SpaceSurvey`（storage） | 不适用（用真实 `DiskSurvey` + 临时产品根） | `SpaceFacts` 可观察（时间戳、宿主余量、分类与条目；非 full 不扫用户数据） | 不适用（读不到按 0 计） | 不适用 | `storage/detail::survey::DiskSurvey` | 契约测试已验收（`src/tests/storage.rs`） |
 | `SpaceReclaim`（storage） | 同上 | 锁独占与 drop 释放、删除后现场、排队标记内容、上次摘要往返、构建占用拒绝 | 构建锁被人持着时拒绝删除（抢锁而非看文件） | 不适用 | `storage/detail::reclaim::DiskReclaim` | 契约测试已验收（`src/tests/storage.rs`） |
 | `GuestLiveness`（storage） | 同上 | 无台账时如实说没有 | 不适用 | 不适用 | `storage/detail::guests::ProcessGuests` | 契约测试已验收（`src/tests/storage.rs`） |
-| `Fetcher`（provision） | 不适用（用真实 `HttpFetch` + 临时产品根；联网用例才真下载） | `digest` 按内容稳定、两次同值；下载的选源与续传在适配层内部 | 不适用（网络失败如实报错，由 service 落进 `job.lines`） | 不适用 | `provision/detail::fetch::HttpFetch` | 契约测试已验收（`src/tests/detail/provision/`） |
+| `Fetcher`（provision） | 不适用（用真实 `HttpFetch` + 临时产品根；联网用例才真下载） | `digest` 按内容稳定、两次同值；下载委派 download 单元的 `Download`，返回事实 | 不适用（网络失败如实报错，由 service 落进 `job.lines`） | 不适用 | `provision/detail::fetch::HttpFetch` → `download::api::Download`（选源与续传见 download 单元） | 契约测试已验收（`src/tests/detail/provision/`） |
 | `HostFs`（provision） | 同上（真实 `RealHost`） | 目录 / 文件的建、查、删往返；unix 执行位真的落上 | 不适用（错误文案由适配层给） | 不适用 | `provision/detail::host::RealHost` | 契约测试已验收（`src/tests/detail/provision/`） |
 | `Ledger`（provision） | 同上（真实 `FileLedger`） | 探针在场 → `present`；`record` 记安装身份；`forget` 后台账为空 | 不适用（台账读不到按空处理） | 不适用 | `provision/detail::ledger::FileLedger`（`data/.vm/state/deps.json`、`.tools/toolchains/active.json`） | 契约测试已验收（`src/tests/detail/provision/`） |
 | `Installers`（provision） | 同上（真实 `HostInstallers`） | 单文件按 probe 名落盘、guest 磁盘写画像、工具链解包并写包装 | 不适用 | 不适用 | `provision/detail::install::HostInstallers` | 契约测试已验收（`src/tests/detail/provision/` 的安装用例 + ext4 / 工具链端到端） |

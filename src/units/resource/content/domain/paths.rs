@@ -58,6 +58,11 @@ impl ContentPaths {
         self.runtimes().join(".staging")
     }
 
+    /// 目的：URL 安装归档的稳定下载目录；失败后这里的分片留给下一次续传，不随一次暂存目录清掉。
+    pub fn downloads(&self) -> PathBuf {
+        self.staging().join("downloads")
+    }
+
     /// 目的：待回收区（删除先改名到这里，再删）。
     pub fn trash(&self) -> PathBuf {
         self.runtimes().join(".trash")

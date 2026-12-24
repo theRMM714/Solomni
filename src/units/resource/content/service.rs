@@ -3,11 +3,12 @@
 //! 不管：路径形状（在 `domain/paths.rs`）；文件系统调用（在 `detail/`）；包语义与占用判定（在 runtime 用例）。
 //! 联动：端口在 `ports.rs`；被 `api::Content` 与 `api::ContentInstall` 的调用方消费。
 
+use crate::units::business::download::api::Download;
 use crate::units::resource::content::api::{
     Content, ContentInstall, InstallRecord, ModuleArea, SlotRecord, Staged,
 };
 use crate::units::resource::content::domain::paths::ContentPaths;
-use crate::units::resource::content::ports::{ContentFetch, ContentFs};
+use crate::units::resource::content::ports::ContentFs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -16,7 +17,7 @@ use std::time::Duration;
 pub struct ContentService {
     paths: ContentPaths,
     fs: Box<dyn ContentFs + Send + Sync>,
-    fetch: Option<Arc<dyn ContentFetch>>,
+    download: Option<Arc<dyn Download>>,
 }
 
 /// 目的：运行包槽位的安全目录名（与清单 version 的校验同向；防 `..` / 分隔符）。
@@ -52,13 +53,13 @@ impl ContentService {
         ContentService {
             paths: ContentPaths::at(install),
             fs,
-            fetch: None,
+            download: None,
         }
     }
 
-    /// 目的：接上下载端口（只有 URL 来源需要它；组合根接 provision 的 Fetcher 适配）。
-    pub fn with_fetch(mut self, fetch: Arc<dyn ContentFetch>) -> Self {
-        self.fetch = Some(fetch);
+    /// 目的：接上产品下载单元（只有 URL 来源需要它；组合根在装配时注入）。
+    pub fn with_download(mut self, download: Arc<dyn Download>) -> Self {
+        self.download = Some(download);
         self
     }
 
@@ -120,17 +121,14 @@ impl ContentService {
             return Err("来源为空：给本地目录、本地归档或 https 归档 URL".to_string());
         }
         if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
-            let Some(fetch) = &self.fetch else {
+            let Some(download) = &self.download else {
                 return Err("没有接入下载端口，不能从 URL 安装；给本地目录或归档".to_string());
             };
-            let archive = token_dir.join(Self::archive_name(trimmed));
-            fetch.download(trimmed, &archive)?;
-            let got = self.fs.digest_file(&archive)?;
-            if let Some(want) = expect_sha256
-                && !want.eq_ignore_ascii_case(&got)
-            {
-                return Err(format!("来源 sha256 不符：期望 {}，实际 {}", want, got));
-            }
+            // 归档放在跨调用稳定的 downloads 目录；失败只清本次解压目录，分片留给下一次续传。
+            let archive = self.paths.downloads().join(Self::archive_name(trimmed));
+            let got = download
+                .download(trimmed, &archive, expect_sha256, &mut |_| {})?
+                .sha256;
             source_sha256 = Some(got);
             self.fs.unpack(&archive, &extracted)?;
             let _ = self.fs.remove_file(&archive);

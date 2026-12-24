@@ -1,7 +1,7 @@
 //! 目的：provision 的出站端口——编排需要什么就声明什么，实现放在 detail。
 //! 管：取数（网络/摘要）这一组抽象；下游按端口签名实现，service 只按语义调用。
 //! 不管：具体协议、超时、代理（在 detail::fetch）；清单怎么解析（在 service）。
-//! 联动：service 持有 Arc<dyn Fetcher>；组合根构造 detail::fetch::HttpFetch 注入。
+//! 联动：service 持有 Arc<dyn Fetcher>；组合根构造 detail::fetch::HttpFetch 注入，下载由 download 单元实现。
 
 use std::path::Path;
 
@@ -13,9 +13,14 @@ pub trait Fetcher: Send + Sync {
     /// 目的：算文件摘要（小写十六进制）——完整性判据。
     fn digest(&self, path: &Path) -> Result<String, String>;
 
-    /// 目的：把 URL 下到目标文件——选源后带续传；半截文件留作下次断点。
-    fn download(&self, url: &str, dest: &Path, on_line: &mut dyn FnMut(&str))
-    -> Result<(), String>;
+    /// 目的：把 URL 下到目标文件——交给 download 单元；`expected_sha256` 有值时整份必须匹配。
+    fn download(
+        &self,
+        url: &str,
+        dest: &Path,
+        expected_sha256: Option<&str>,
+        on_line: &mut dyn FnMut(&str),
+    ) -> Result<(), String>;
 }
 
 /// 目的：宿主文件系统的少数落点操作——编排只表达"建这个目录 / 删这个文件"，具体错误文案在适配层。

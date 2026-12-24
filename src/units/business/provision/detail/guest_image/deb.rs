@@ -155,7 +155,7 @@ pub(crate) fn ensure_guest_kernel(
         .ok_or_else(|| "内核源里没找到 amd64 通用内核包".to_string())?;
     let deb = cache.join(&name);
     if !deb.is_file() {
-        fetch.download(&format!("{}{}", url, name), &deb, on_line)?;
+        fetch.download(&format!("{}{}", url, name), &deb, None, on_line)?;
     }
     on_line(&format!("装入通用内核（带 9p 模块）：{}", name));
     extract_deb(&deb, base, cache)?;
@@ -321,7 +321,7 @@ pub(crate) fn ensure_guest_qga(
     for name in candidates.iter().take(MAX_TRIED) {
         let deb = cache.join(name);
         if !deb.is_file() {
-            fetch.download(&format!("{}{}", url, name), &deb, on_line)?;
+            fetch.download(&format!("{}{}", url, name), &deb, None, on_line)?;
         }
         let _ = fs::remove_dir_all(&stage);
         fs::create_dir_all(&stage).map_err(|e| format!("建 {} 失败：{}", stage.display(), e))?;
