@@ -37,6 +37,8 @@ pub(crate) fn run_in_guest_root(
     let script = base.join("tmp").join(name);
     fs::create_dir_all(script.parent().expect("有父目录")).map_err(|e| e.to_string())?;
     fs::write(&script, body).map_err(|e| format!("写 {name} 失败：{e}"))?;
+    let proc_dir = base.join("proc");
+    fs::create_dir_all(&proc_dir).map_err(|e| format!("建 {} 失败：{e}", proc_dir.display()))?;
     let out = run_tool("unshare", guest_root_args(base, name), None, timeout);
     let _ = fs::remove_file(&script);
     let out = out.map_err(|e| format!("起不了 unshare（需要 util-linux）：{e}"))?;
@@ -46,14 +48,12 @@ pub(crate) fn run_in_guest_root(
 /// 目的：给 chroot 造带可用 /proc 的 unshare 参数——原生 Go 写的 tsc 启动时要读 /proc/self/exe。
 /// 约束：/proc 只能在调用者拥有的 PID 命名空间里挂，所以同时 -p --fork；路径逐项传参，不拼 shell。
 fn guest_root_args(base: &Path, name: &str) -> Vec<String> {
-    let proc_dir = base.join("proc");
-    let _ = fs::create_dir_all(&proc_dir);
     vec![
         "-r".to_string(),
         "-m".to_string(),
         "-p".to_string(),
         "--fork".to_string(),
-        format!("--mount-proc={}", proc_dir.display()),
+        format!("--mount-proc={}", base.join("proc").display()),
         "chroot".to_string(),
         base.display().to_string(),
         "/bin/bash".to_string(),
