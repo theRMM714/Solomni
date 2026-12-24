@@ -30,7 +30,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
 .btn {
   display: inline-flex; align-items: center; justify-content: center;
   gap: var(--sp-2); min-height: var(--h-control);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   background: var(--color-surface-2);
   color: var(--color-text);
   border-radius: var(--r-2);
@@ -80,7 +80,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
     background-color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out);
 }
-.icon-btn:hover { color: var(--color-text); background: var(--color-surface-2); border-color: var(--color-border); }
+.icon-btn:hover { color: var(--color-text); background: var(--color-surface-2); border-color: var(--color-border-strong); }
 .icon-btn:active { transform: scale(.96); }
 .icon-btn.danger:hover { color: var(--color-err); border-color: var(--color-err-line); }
 .ui-icon { display: inline-flex; width: 16px; height: 16px; }
@@ -101,7 +101,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
   width: 100%;
   min-height: var(--h-control);
   background: var(--color-surface-2);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--r-1);
   color: var(--color-text);
   padding: var(--sp-1) var(--sp-2);
@@ -129,15 +129,14 @@ select.field-input { cursor: pointer; }
 }
 .modal-panel {
   width: min(720px, 100%); margin: auto;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface-3);
   border-radius: var(--r-2);
   box-shadow: var(--shadow-3);
   display: flex; flex-direction: column;
   animation: panel-in var(--dur-base) var(--ease-out);
 }
 .modal-panel.wide { width: min(880px, 100%); }
-.modal-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--color-border); }
+.modal-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); }
 .modal-title { flex: 1; font-weight: 600; }
 .modal-close { color: var(--color-text-dim); }
 .modal-close:hover { color: var(--color-err); }
@@ -145,7 +144,7 @@ select.field-input { cursor: pointer; }
 .modal-msg { min-height: 1.2em; padding: 0 var(--sp-4) var(--sp-3); font-size: var(--fs-base); color: var(--color-text-dim); }
 .modal-msg.err { color: var(--color-err); }
 /* 操作区：固定在弹层底部，正文再长也不把主行动推到首屏之外。 */
-.modal-foot { flex: none; display: flex; padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--color-border); }
+.modal-foot { flex: none; display: flex; padding: var(--sp-3) var(--sp-4); }
 .modal-foot:empty { display: none; }
 .modal-foot .form-actions { width: 100%; margin: 0; padding: 0; border-top: 0; }
 
@@ -160,15 +159,14 @@ select.field-input { cursor: pointer; }
 }
 .notice-panel {
   width: min(460px, 100%);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface-3);
   border-radius: var(--r-2);
   box-shadow: var(--shadow-3);
   display: flex; flex-direction: column; max-height: 70vh;
   animation: panel-in var(--dur-base) var(--ease-out);
 }
-.notice-panel.notice-warn { border-color: var(--color-warn-line); }
-.notice-panel.notice-err { border-color: var(--color-err); }
+.notice-panel.notice-warn { background: var(--color-warn-weak); }
+.notice-panel.notice-err { background: var(--color-err-weak); }
 .notice-title { padding: var(--sp-4) var(--sp-4) 0; font-weight: 600; font-size: var(--fs-base); }
 .notice-text { padding: var(--sp-2) var(--sp-4) var(--sp-1); overflow-y: auto; color: var(--color-text-dim); white-space: pre-wrap; font-size: var(--fs-base); line-height: var(--lh-base); }
 .notice-text.notice-danger { color: var(--color-err); }
@@ -188,7 +186,7 @@ select.field-input { cursor: pointer; }
 }
 .status-chip:hover,
 .status-chip[aria-expanded="true"] {
-  color: var(--color-text); background: var(--color-surface-2); border-color: var(--color-border);
+  color: var(--color-text); background: var(--color-surface-2); border-color: var(--color-border-strong);
 }
 .status-chip .ui-icon { width: 14px; height: 14px; flex: none; }
 /* 可点的 chip 末尾一个下箭头：不点开也能看出这里能点。 */
@@ -201,7 +199,7 @@ select.field-input { cursor: pointer; }
 .popover {
   position: fixed; z-index: var(--z-notice);
   width: min(420px, calc(100vw - 24px)); max-height: 70vh; overflow-y: auto;
-  background: var(--color-surface); border: 1px solid var(--color-border-strong);
+  background: var(--color-surface-3);
   border-radius: var(--r-2); box-shadow: var(--shadow-3);
   padding: var(--sp-4); animation: panel-in var(--dur-fast) var(--ease-out);
 }
@@ -244,7 +242,7 @@ select.field-input { cursor: pointer; }
 /* ---- 浮层菜单（铅笔 / 更多） ---- */
 .menu {
   position: fixed; z-index: var(--z-notice); min-width: 180px;
-  background: var(--color-surface); border: 1px solid var(--color-border-strong);
+  background: var(--color-surface-3);
   border-radius: var(--r-2); box-shadow: var(--shadow-3);
   padding: var(--sp-1); display: flex; flex-direction: column; gap: 1px;
   animation: panel-in var(--dur-fast) var(--ease-out);
@@ -294,11 +292,11 @@ select.field-input { cursor: pointer; }
 .detail-line { display: flex; align-items: center; gap: var(--sp-1); }
 .detail-lead { margin: 0; color: var(--color-text-dim); font-size: var(--fs-s); line-height: var(--lh-base); }
 .detail-safety {
-  margin: 0; padding-left: var(--sp-2);
-  border-left: 2px solid var(--color-warn);
+  margin: 0; padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-1); background: var(--color-warn-weak);
   color: var(--color-warn); font-size: var(--fs-s); line-height: var(--lh-snug);
 }
-.detail-safety.err { border-left-color: var(--color-err); color: var(--color-err); }
+.detail-safety.err { background: var(--color-err-weak); color: var(--color-err); }
 
 /* ---- toast ---- */
 .toast-root {
@@ -308,14 +306,13 @@ select.field-input { cursor: pointer; }
 }
 .toast {
   max-width: min(520px, 86vw); padding: var(--sp-2) var(--sp-3);
-  background: var(--color-surface-2); color: var(--color-text);
-  border: 1px solid var(--color-border); border-left: 2px solid var(--color-accent);
+  background: var(--color-surface-3); color: var(--color-text);
   border-radius: var(--r-2); box-shadow: var(--shadow-2); font-size: var(--fs-s);
   animation: toast-in var(--dur-base) var(--ease-out);
 }
-.toast.ok { border-left-color: var(--color-ok); }
-.toast.warn { border-left-color: var(--color-warn); }
-.toast.err { border-left-color: var(--color-err); }
+.toast.ok { color: var(--color-ok); }
+.toast.warn { color: var(--color-warn); }
+.toast.err { color: var(--color-err); }
 
 /* ---- 空态 / 骨架 / 小徽标 ---- */
 .empty { margin: auto; text-align: center; color: var(--color-text-dim); }
@@ -324,7 +321,7 @@ select.field-input { cursor: pointer; }
 .empty .btn { margin-top: var(--sp-4); }
 .empty .hint { font-size: var(--fs-s); margin-top: var(--sp-3); color: var(--color-text-dim); opacity: .8; }
 .chip {
-  background: var(--color-surface-2); border: 1px solid var(--color-border); color: var(--color-text);
+  background: var(--color-surface-2); border: 1px solid var(--color-border-strong); color: var(--color-text);
   border-radius: var(--r-pill); padding: 2px 10px; font-size: var(--fs-s); cursor: pointer;
 }
 .chip:hover { border-color: var(--color-accent); color: var(--color-accent); }

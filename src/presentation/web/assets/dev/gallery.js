@@ -1,4 +1,4 @@
-/* 目的：debug 构建里的组件陈列页：令牌、组件、图标与转录状态轨，一处看全。
+/* 目的：debug 构建里的组件陈列页：令牌、组件、图标与转录状态，一处看全。
  * 管：只读渲染；按钮只触发本地浮层，不发任何 API。
  * 不管：产品页面本身；发行版不嵌入（见 build.rs 的 dev 目录规则）。
  * 联动：组件来自 app/ui/，样式来自 tokens.css / ui.css / style.css。 */
@@ -29,14 +29,17 @@ function section(title, note) {
 
 /* 色彩：只列语义令牌，值由 tokens.css 决定。 */
 const colors = [
-  ['bg', '--color-bg'], ['surface', '--color-surface'], ['surface-2', '--color-surface-2'],
+  ['surface-shell', '--color-surface-shell'], ['bg', '--color-bg'],
+  ['surface', '--color-surface'], ['surface-2', '--color-surface-2'], ['surface-3', '--color-surface-3'],
   ['border', '--color-border'], ['border-strong', '--color-border-strong'],
   ['text', '--color-text'], ['text-dim', '--color-text-dim'],
   ['accent', '--color-accent'], ['accent-weak', '--color-accent-weak'],
-  ['ok', '--color-ok'], ['warn', '--color-warn'], ['err', '--color-err'],
+  ['ok', '--color-ok'], ['ok-weak', '--color-ok-weak'],
+  ['warn', '--color-warn'], ['warn-weak', '--color-warn-weak'],
+  ['err', '--color-err'], ['err-weak', '--color-err-weak'],
 ];
 {
-  const s = section('色彩', '深色只有一层底；抬升靠 surface，分隔靠 border。');
+  const s = section('色彩', '四档表面：外壳 → 纸面 → 抬起 → 浮层；surface-2 是抬起层的交互面。结构分区比照色面，线只留给控件与内容语义。');
   const grid = el('div', 'gal-swatches');
   for (const [name, v] of colors) {
     const box = el('div', 'gal-swatch');
@@ -106,7 +109,7 @@ const colors = [
 
 /* 浮层。 */
 {
-  const s = section('浮层', '菜单、提示与折叠共用同一套边框与阴影。');
+  const s = section('浮层', '菜单、提示与折叠共用第四档表面与阴影。');
   const row = el('div', 'gal-row');
   const menuBtn = btn('打开菜单');
   menuBtn.onclick = () => menu(menuBtn, [
@@ -144,17 +147,18 @@ const colors = [
   s.appendChild(grid);
 }
 
-/* 转录状态轨：这一版唯一的持续动效。 */
+/* 转录状态：不画行首轨；提示与结论用表面块，普通行留在纸面上。 */
 {
-  const s = section('转录状态轨', '左缘 2px：工作中呼吸，完成收成 1px 中性线，失败转 err。');
+  const s = section('转录状态', '普通行不占背景；提示与结论用表面块，状态文字同时说明含义。');
   const box = el('div', 'gal-track');
   const line = (cls, text) => {
     const n = el('div', 'line ' + cls);
     n.appendChild(el('div', '', text));
     return n;
   };
-  box.appendChild(line('', '完成的轮次：左缘是一条安静的中性线。'));
-  box.appendChild(line('streaming', '正在工作：左缘 2px 冰青，1.6 秒呼吸。'));
-  box.appendChild(line('bad', '失败：左缘转 err，状态不只靠颜色，正文也说明。'));
+  box.appendChild(line('', '普通行：保持同一阅读栏与字阶，没有行首色条。'));
+  box.appendChild(line('sys notice', '系统提示：警示弱底块。'));
+  box.appendChild(line('plan', '核心提问：冰青弱底块。'));
+  box.appendChild(line('bad', '失败：错误弱底块，正文也说明发生了什么。'));
   s.appendChild(box);
 }

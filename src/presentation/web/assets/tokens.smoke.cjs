@@ -154,31 +154,58 @@ function contrast(a, b) {
   const lo = Math.min(l1, l2);
   return (hi + 0.05) / (lo + 0.05);
 }
-const PAIRS = [
-  ["--color-text", "--color-bg", 4.5],
-  ["--color-text", "--color-surface", 4.5],
-  ["--color-text", "--color-surface-2", 4.5],
-  ["--color-text-dim", "--color-bg", 4.5],
-  ["--color-text-dim", "--color-surface", 4.5],
-  ["--color-text-dim", "--color-surface-2", 4.5],
+const SURFACES = ["--color-surface-shell", "--color-bg", "--color-surface", "--color-surface-2", "--color-surface-3"];
+const ON_SURFACE = ["--color-text", "--color-text-dim", "--color-accent", "--color-ok", "--color-warn", "--color-err"];
+const PAIRS = [];
+for (const bg of SURFACES) {
+  for (const fg of ON_SURFACE) PAIRS.push([fg, bg, 4.5]);
+  PAIRS.push(["--color-border-strong", bg, 3], ["--color-focus", bg, 3]);
+}
+PAIRS.push(
   ["--color-text", "--color-accent-weak", 4.5],
   ["--color-text-dim", "--color-accent-weak", 4.5],
-  ["--color-accent", "--color-bg", 4.5],
-  ["--color-accent", "--color-surface", 4.5],
+  ["--color-accent", "--color-accent-weak", 4.5],
+  ["--color-text", "--color-ok-weak", 4.5],
+  ["--color-text-dim", "--color-ok-weak", 4.5],
+  ["--color-ok", "--color-ok-weak", 4.5],
+  ["--color-text", "--color-warn-weak", 4.5],
+  ["--color-text-dim", "--color-warn-weak", 4.5],
+  ["--color-warn", "--color-warn-weak", 4.5],
+  ["--color-text", "--color-err-weak", 4.5],
+  ["--color-text-dim", "--color-err-weak", 4.5],
+  ["--color-err", "--color-err-weak", 4.5],
   ["--color-accent-contrast", "--color-accent", 4.5],
   ["--color-text-inverse", "--color-err", 4.5],
-  ["--color-ok", "--color-bg", 4.5],
-  ["--color-warn", "--color-bg", 4.5],
-  ["--color-err", "--color-bg", 4.5],
-  ["--color-ok", "--color-surface-2", 4.5],
-  ["--color-warn", "--color-surface-2", 4.5],
-  ["--color-err", "--color-surface-2", 4.5],
-  ["--color-border-strong", "--color-bg", 3],
-  ["--color-border-strong", "--color-surface", 3],
-  ["--color-border-strong", "--color-surface-2", 3],
-  ["--color-focus", "--color-bg", 3],
-  ["--color-focus", "--color-surface", 3],
-];
+);
+/* 表面是同一色系的有序明度阶梯：外壳 → 纸面 → 抬起 → 交互面 → 浮层。 */
+const surfaceLums = SURFACES.map((name) => luminance(resolveColor(name)));
+for (let i = 1; i < surfaceLums.length; i += 1) {
+  if (!(surfaceLums[i] > surfaceLums[i - 1])) problems.push("表面阶梯没有逐档变亮：" + SURFACES[i - 1] + " → " + SURFACES[i]);
+}
+/* ---- 结构分区只靠表面，不再长出描边；控件边界与内容语义线不在此列。 ---- */
+function ruleBody(css, selector) {
+  const needle = "\n" + selector + " {";
+  const at = (css + "\n").indexOf(needle);
+  if (at < 0) return null;
+  const end = css.indexOf("}", at + needle.length);
+  return end < 0 ? null : css.slice(at + needle.length, end);
+}
+const NO_STRUCTURAL_BORDER = {
+  "style.css": [".topbar", ".sidebar", ".tabs", ".loop + .loop", ".flow", ".session-status", ".composer",
+    ".sidebar-foot", ".form-actions", ".form-sec-title", ".settings-foot", ".settings-core",
+    ".gate-card", ".reg-item", ".mod-card", ".agent-item", ".mod-tile", ".history-item",
+    ".work-row", ".work-detail", ".cfg-sec", ".prompt-row"],
+  "ui.css": [".modal-panel", ".modal-head", ".modal-foot", ".notice-panel", ".popover", ".menu"],
+};
+for (const [file, selectors] of Object.entries(NO_STRUCTURAL_BORDER)) {
+  const css = file === "ui.css" ? ui : page;
+  for (const selector of selectors) {
+    const body = ruleBody(css, selector);
+    if (body && /(?:^|[;\s])border(?:-(?:top|right|bottom|left))?\s*:/i.test(body)) {
+      problems.push(file + " 的结构分区又画了描边：" + selector);
+    }
+  }
+}
 let pairCount = 0;
 for (const [fgName, bgName, need] of PAIRS) {
   const fg = resolveColor(fgName);
