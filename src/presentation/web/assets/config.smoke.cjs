@@ -687,7 +687,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const wtBox = wtWrap && wtWrap.children.find((c) => c.tag === 'input');
   check('none: 工作树开关在场且默认独立', !!wtBox && wtBox.checked === true,
     'labels=' + findByClass(noneRoot, 'chk-label').map((n) => n.textContent).join('|'));
-  check('none: 说明共享工作树直接改共享区', allText(noneRoot).indexOf('共享工作树直接改共享区') >= 0);
+  // 工作树说明不再铺在开关下：同名说明只在标签前的帮助弹层里。
+  const wtHelpLabel = findByClass(noneRoot, 'wf-label').find((n) => walk(n, []).some((c) => String(c.className) === 'wf-label-text' && String(c.textContent) === '工作树'));
+  const wtHelpBtn = wtHelpLabel && findByClass(wtHelpLabel, 'help-btn')[0];
+  let wtHelpText = '';
+  if (wtHelpBtn && wtHelpBtn._h && wtHelpBtn._h.click) {
+    wtHelpBtn._h.click[0]({ preventDefault() {}, stopPropagation() {} });
+    wtHelpText = allText(reg.get('#menu-root'));
+    vm.runInContext('ui.closePopover()', ctx);
+  }
+  check('none: 说明共享工作树直接改共享区（只在工作树帮助里）',
+    allText(noneRoot).indexOf('共享工作树直接改共享区') < 0 && wtHelpText.indexOf('共享工作树直接改共享区') >= 0);
   wtBox.checked = false; (wtBox._h.change || []).forEach((f) => f());
   await sleep(80);
   noneRoot = reg.get('#modal-root');

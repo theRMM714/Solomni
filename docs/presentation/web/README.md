@@ -57,10 +57,10 @@
 - **输入区高度**：分隔条视觉 6px，`::before` 把命中带沿分隔方向扩到 22px（触屏 `touch-action:none` 可拖不滚页）；手动拖出的高度是固定高度、内容在框内滚动，输入 / @ 插入 / 发送清空都不改它；CSS 与 JS 共用 48–600px 上下限（窄屏同界），拖动起点取当前渲染高度、上限没有死区；双击复位回自动增高并跨刷新保持；只读 / 已停止时 `#composer` 与 `#composer-splitter` 一起隐藏。判据：`composer.smoke.cjs`、`splitter.smoke.cjs`。
 - **没有打开会话时主区是空态**：一句说明 + 「新建工作」主按钮，输入区收起（没有会话可发消息，摆着只会让人误点）。
 - **只做深色**：`ui.css` 的 `:root` 声明 `color-scheme: dark`（原生单选 / 滚动条跟随深色，未选中的圆点不再是实心白点）；触屏（`hover: none`）把图标按钮与状态 chip 放大到 ≥40px。色板与语义层都在 `src/presentation/web/assets/tokens.css`（四档同系表面 + 5 档字号 + 4/8 间距 + 3 档阴影 + 动效时长）；四档是外壳 `--color-surface-shell` → 纸面 `--color-bg` → 抬起 `--color-surface` → 浮层 `--color-surface-3`，`--color-surface-2` 只做抬起层上的交互面。表面按固定角色分配、同一色系逐档变亮；结构分区靠表面与留白，不画描边，冰青只标当前与操作，绿 / 黄 / 红只标执行语义。`src/presentation/web/assets/ui.css` 与 `src/presentation/web/assets/style.css` 只用 `var(--…)`，不得出现字面量颜色、时长，也不得写字面量 `font-size` / `line-height` / `font-family`。判据是 `src/presentation/web/assets/tokens.smoke.cjs`。
-- **表单几何统一**：字段是「左标签列 + 右控件列」的两列网格，列宽、控件宽度上限与控件高度走令牌（`--w-label` / `--w-num` / `--w-select` / `--h-control`），全站同一左缘；帮助图标在标签文字之前，圆框按钮尺寸不变、里面感叹号字形放大；单位跟在输入框后（`.wf-unit-suffix`），不写进标签括号；说明类文案只进帮助图标（detail）或常显 safety，首层不放括号解释；分组标题由 `ui.sectionTitle` 统一（整行抬起表面块、左对齐、字号大一档、帮助图标在前），状态 / 报告类整块走整宽而不是塞进控件列（`src/presentation/web/assets/app/ui/forms.js`、`assets/style.css`）。
+- **表单几何统一**：字段是「左标签列 + 右控件列」的两列网格，列宽、控件宽度上限与控件高度走令牌（`--w-label` / `--w-num` / `--w-select` / `--h-control`），全站同一左缘；帮助图标在标签文字之前，圆框按钮尺寸不变、里面感叹号字形放大；单位跟在输入框后（`.wf-unit-suffix`），不写进标签括号；字段的说明类文案（lead / detail）只进标签前的帮助图标，常显区只留 safety 与当前问题；输入框只留 placeholder 提示；分组标题由 `ui.sectionTitle` 统一（整行抬起表面块、左对齐、字号大一档、帮助图标在前），状态 / 报告类整块走整宽而不是塞进控件列（`src/presentation/web/assets/app/ui/forms.js`、`assets/style.css`）。
 - **对比度是门禁**：同一脚本对 54 组前景 / 背景按 WCAG 复算，正文 ≥ 4.5:1、控件边界与焦点 ≥ 3:1；色值或配对改了没重算，`frontend-smoke` 直接失败。它还守住五档表面的逐档变亮，以及顶层结构、回合、设置分组和浮层不得重新长出描边。`--color-bg` 这个名字被 `src/tests/routes.rs` 钉住，改名要同改测试。
 - **图标只有一处来源**：`src/presentation/web/assets/app/ui/icons.js` 的 `ICONS`（内联 SVG、`stroke="currentColor"`、`aria-hidden="true"`）；字符字形不当图标用，图标按钮必须有 `aria-label` 或 `title`。
-- **文案事实不删、只换位置**：首层只留做决定所需的信息（`lead` ≤ 40 汉字），原理与影响范围收进 `ui.detail`（短说明 → ⓘ 弹层，长说明 → 原生 `details` 的「详情」）；安全、不可逆、生效范围类文案用 `safety` 常显、不折叠、不截断。每个有首层文案的功能一份 `copy.js`（纯数据，不是组件），`src/presentation/web/assets/copy.smoke.cjs` 禁止 `copy.js` 之外出现 ≥ 40 汉字的内联中文。
+- **文案事实不删、只换位置**：字段下不再铺长期说明——字段的 `lead`、`detail` 与逐项差别都放进标签前的 ⓘ 帮助弹层（多子项按「本项说明；子项名：说明」列全），常显区只留 `safety` 和当前问题（缺项 / 冲突 / 禁用拒因）；只描述本项的短提示才放输入框 placeholder。安全、不可逆、生效范围类文案用 `safety` 常显、不折叠、不截断。每个有说明文案的功能一份 `copy.js`（纯数据，不是组件），`src/presentation/web/assets/copy.smoke.cjs` 禁止 `copy.js` 之外出现 ≥ 40 汉字的内联中文。
 - **动效只表示「正在工作」**：生成 / 工具执行时展示流式光标，流程节点和运行状态灯呼吸；完成后不再留中性状态轨。弹层进出 120ms。`prefers-reduced-motion: reduce` 下 `tokens.css` 把全部时长归零，不另写分支。
 - **组件陈列页是开发工具**：`src/presentation/web/assets/dev/gallery.html` 经 `/assets/dev/gallery.html` 访问，只在 debug 构建嵌入（`build.rs` 的 `DEV_ONLY_DIRS` + `PROFILE`；`src/tests/routes.rs` 的 `dev_assets_follow_build_profile` 双向断言），发行版不带；`src/presentation/web/assets/dev/gallery.smoke.cjs` 校验它引用的是真实组件工厂、不写死颜色、不引外网。
 
@@ -69,7 +69,7 @@
 - 增删路由 → 五处同改：`src/presentation/web/routes.rs` 的 `ROUTES`、前端调用点、`docs/presentation/contracts.md` 的 ROUTES 段、`src/tests/routes.rs`（机器比对）、`demo/*.mjs` 的调用点；前端资源改动跑冒烟。
 - 增删前端文件 → **不改路由**：`build.rs` 编译期扫描 `assets/` 自动进嵌入表（经 `/assets/{*path}` 提供）；新扩展名要先加进 `build.rs` 的 `SERVED`，否则构建失败。
 - 改令牌、字号阶梯、间距或对比度配对 → 同改 `tokens.smoke.cjs`（5 档字号严格递增且 `--fs-base: 16px`、`--sp-*` 是 4 的倍数、颜色令牌为不透明 hex、未引用令牌失败、54 组对比度、表面阶梯与结构描边守卫）；改组件外观 → 同步 `src/presentation/web/assets/dev/gallery.js` 的对应分区并跑 `src/presentation/web/assets/dev/gallery.smoke.cjs`。
-- 改首层文案 → 落进该功能的 `copy.js`（`lead` / `detail` / `safety` 三段），跑 `copy.smoke.cjs`；不要为了省事把长说明塞回首层。
+- 改说明文案 → 落进该功能的 `copy.js`（`lead` / `detail` / `safety` 三段），跑 `copy.smoke.cjs`；说明只进 ⓘ 帮助弹层，不要贴回字段下面常显。
 - 增删或移动前端模块 → 依赖方向由 `tests/gates/structure/webLayers.js` 判定（`structure/web-layers`），并跑 `node run-tests.js` 的 `frontend-smoke`；分区职责改完同步本页与 [`unit-map.md`](unit-map.md)。
 - 测试缺口：本单元是适配器、不是业务单元，没有独立的缺口账；缺口记在 `tests/gaps.yaml`；格式见 [docs/testing/gaps-acceptance.md](../../../docs/testing/gaps-acceptance.md) 的「缺口账」。
 

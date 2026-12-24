@@ -164,10 +164,10 @@ const sandbox = {
           tiers: {
             default: "host",
             policies: [
-              { decl: { id: "host", name: "本机", hint: "直接在本机跑（不套客机）", capabilities: ["fenced"], params: null }, needs: [], available: true, refusal: "", fixable: false },
+              { decl: { id: "host", name: "本机", hint: "直接在本机跑（不套客机）", desc: "本机围栏的完整说明。", capabilities: ["fenced"], params: null }, needs: [], available: true, refusal: "", fixable: false },
               {
                 decl: {
-                  id: "vm", name: "客机", hint: "在虚拟机里跑（镜像与运行包按 guest 走）", capabilities: ["fenced","vm_guest"],
+                  id: "vm", name: "客机", hint: "在虚拟机里跑（镜像与运行包按 guest 走）", desc: "客机的完整说明。", capabilities: ["fenced","vm_guest"],
                   params: { guest: { type: "string", required: true, non_empty: true, desc: "虚拟根名", values: ["debian"] } },
                   choices: { guest: "guests" },
                 },
@@ -980,6 +980,7 @@ setTimeout(async () => {
   let wizardGuest = false;
   let wizardBlocked = false;
   let wizardTierRefusal = false;
+  let wizardHelp = false;
   if (!loadErrors.length) {
     try {
       await vm.runInNewContext("openWizard(state.workspaces[0])", sandbox);
@@ -987,6 +988,34 @@ setTimeout(async () => {
       const all = [];
       (function walk(n) { for (const c of (n.children || [])) { all.push(c); walk(c); } })(root);
       const texts = all.map((n) => String(n.textContent || "")).join("|");
+      // 说明不再铺在字段下：普通说明只在标签前帮助图标里；多子项列出跨策略各自的说明。
+      const fieldHelpBtn = (label) => {
+        const lab = all.find((n) => String(n.className) === "wf-label"
+          && (n.children || []).some((c) => String(c.className) === "wf-label-text" && String(c.textContent) === label));
+        return lab && (lab.children || []).find((c) => String(c.className) === "help-btn");
+      };
+      const openHelpText = (btn) => {
+        if (!btn || !btn._h || !btn._h.click) return "";
+        btn._h.click[0]({ preventDefault() {}, stopPropagation() {} });
+        let out = "";
+        (function walk(n) { for (const c of (n.children || [])) { out += "|" + String(c.textContent || ""); walk(c); } })(els.get("#menu-root"));
+        sandbox.ui.closePopover();
+        return out;
+      };
+      const envHelp = openHelpText(fieldHelpBtn("执行环境"));
+      const treeHelp = openHelpText(fieldHelpBtn("工作树"));
+      wizardHelp = texts.indexOf("执行环境决定会话在哪里跑") < 0
+        && texts.indexOf("这条会话是否使用独立工作树") < 0
+        && texts.indexOf("一个 agent 直接干活。") < 0
+        && envHelp.indexOf("执行环境决定会话在哪里跑") >= 0
+        && envHelp.indexOf("直接在本机跑最省事") >= 0
+        && envHelp.indexOf("本机：直接在本机跑（不套客机）") >= 0
+        && envHelp.indexOf("本机围栏的完整说明。") >= 0
+        && envHelp.indexOf("客机：在虚拟机里跑（镜像与运行包按 guest 走）") >= 0
+        && envHelp.indexOf("客机的完整说明。") >= 0
+        && treeHelp.indexOf("这条会话是否使用独立工作树") >= 0
+        && treeHelp.indexOf("独立工作树需要带文件围栏的执行环境") >= 0;
+      if (!wizardHelp) loadErrors.push("向导字段帮助检查：说明应只在帮助图标里且列出逐项说明");
       const sel = all.filter((n) => (n.children || []).length >= 3)
         .find((n) => (n.children || []).some((o) => o.value === "proxy"));
       // 选项名字来自后端类型表（name），选中后说明换成该类型的 hint：界面不写死类型知识。
@@ -995,8 +1024,20 @@ setTimeout(async () => {
         (sel._h.change || []).forEach((fn) => fn());
       }
       const texts2 = all.map((n) => String(n.textContent || "")).join("|");
-      wizardProxy = !!sel && texts.indexOf("代理") >= 0 && texts2.indexOf("决定权整块交给核心") >= 0;
-      if (!wizardProxy) loadErrors.push("向导代理类型检查：没有找到 proxy 选项或说明");
+      // 类型说明不铺在字段下，只在「会话类型」标签前的帮助里；点开读当前类型的 hint。
+      let typeHelpText = "";
+      const typeHelp = sel && sel.parentNode && (sel.parentNode.children || []).find((n) => (n.children || []).some((c) => String(c.className) === "help-btn"));
+      const typeHelpBtn = typeHelp && (typeHelp.children || []).find((n) => String(n.className) === "help-btn");
+      if (typeHelpBtn && typeHelpBtn._h && typeHelpBtn._h.click) {
+        typeHelpBtn._h.click[0]({ preventDefault() {}, stopPropagation() {} });
+        (function walk(n) { for (const c of (n.children || [])) { typeHelpText += "|" + String(c.textContent || ""); walk(c); } })(els.get("#menu-root"));
+        sandbox.ui.closePopover();
+      }
+      wizardProxy = !!sel && texts.indexOf("代理") >= 0
+        && texts2.indexOf("决定权整块交给核心") < 0
+        && typeHelpText.indexOf("决定权整块交给核心") >= 0
+        && typeHelpText.indexOf("核心自己挑人") >= 0;
+      if (!wizardProxy) loadErrors.push("向导代理类型检查：没有找到 proxy 选项或帮助说明");
       // 没有登记任何模型：创建按钮必须禁用，并说清先去登记（后端也会拒绝）。
       const createBtn = all.find((n) => (n.tag === "button" || n.tagName === "BUTTON") && n.textContent === "创建并开始");
       wizardBlocked = !!createBtn && createBtn.disabled === true &&
@@ -1607,7 +1648,7 @@ setTimeout(async () => {
     console.log("轮询状态点:", JSON.stringify(pollConn), "| 事件已应用:", pollApplied, "| 盘上转录已补:", hydratedHistory, "| 流式被替换:", liveReplaced, "| 空闲清理:", liveClearedOnIdle, "| 思维链:", toolReasoningRendered);
     console.log("重置快照重置:", snapshotApplies, "| 只读会话:", readonlyRule, "| 只读条恢复入口:", continueBarRules, "| notice 行:", noticeRow, "| 弹层判据:", modalDismiss, "| tool-only 思维链:", toolOnlyReasoning, "| 增量追加:", incrementalAppend, "| 回合折叠:", loopFoldDom, "| 双滚动:", nestedScroll, "| 双滚动重建恢复:", nestedRestore, "| 乐观替换:", pendingReplaced);
     console.log("流式 Markdown:", liveMarkdown, "| 运行态归一（事件为准 / 快照只对账）:", runningRules, "| @ 菜单每次重拉:", atMenuRefetches, "| / 命令菜单:", slashMenu);
-    console.log("向导代理形态:", wizardProxy, "| 会话级说明:", sessionNoteRule, "| 侧栏运行态:", historyRunTag, "| 围栏横幅:", fenceBanner, "| 流程视图:", flowView, "| 流程随会话切换:", flowSwitch, "| 标签梯级:", tabLadder, "| 状态栏:", statusBarRules);
+    console.log("向导代理形态:", wizardProxy, "| 字段帮助:", wizardHelp, "| 会话级说明:", sessionNoteRule, "| 侧栏运行态:", historyRunTag, "| 围栏横幅:", fenceBanner, "| 流程视图:", flowView, "| 流程随会话切换:", flowSwitch, "| 标签梯级:", tabLadder, "| 状态栏:", statusBarRules);
     console.log("应用侧 console.error:", JSON.stringify(consoleErrors.slice(0, 3)));
     console.log("loadErrors:", JSON.stringify(loadErrors));
   }

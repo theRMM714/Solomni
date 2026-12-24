@@ -200,6 +200,17 @@ check("字段 = 标签 + 输入", fd.className === "wf-field" && fd.children[0].
 const fdHelp = ui.field("超时", ti, { detail: "说明文字" });
 const fdLabel = fdHelp.children[0] || { children: [] };
 check("帮助图标在标签文字之前", (fdLabel.children[0] || {}).className === "help-btn" && (fdLabel.children[1] || {}).textContent === "超时");
+const fdLead = ui.field("保留比例", ti, { lead: "字段说明", detail: "完整说明" });
+check("字段说明 lead 不再在控件下常显", fdLead.children.length === 2 && !fdLead.children.some((c) => c.className === "wf-lead"));
+const fdLeadLabel = fdLead.children[0] || { children: [] };
+const fdLeadHelp = fdLeadLabel.children[0] || {};
+fdLeadHelp._h.click[0]({ preventDefault() {}, stopPropagation() {} });
+const fdLeadPop = menuRoot.children[0] || { children: [] };
+const fdLeadBody = fdLeadPop.children[0] || { children: [] };
+check("lead 与 detail 一起进字段帮助", fdLeadBody.children.some((c) => c.textContent === "字段说明\n\n完整说明"));
+ui.closePopover();
+const fdLeadOnly = ui.field("仅说明", ti, { lead: "只有 lead 也进帮助" });
+check("只有 lead 的字段也画帮助图标", ((fdLeadOnly.children[0] || { children: [] }).children[0] || {}).className === "help-btn");
 const st = ui.sectionTitle("并发准入", { detail: "分组说明" });
 check("分组标题：居中容器 + 帮助在前 + 文字", st.className === "form-sec-title" &&
   (st.children[0] || {}).className === "help-btn" &&

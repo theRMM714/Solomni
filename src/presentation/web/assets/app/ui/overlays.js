@@ -29,7 +29,7 @@ export function createOverlays(dom, icons) {
 
   /**
    * 说明按钮：圆框感叹号，点开锚定小卡片。放在字段标题旁（forms 的 label 行）
-   * 或一段说明的末尾；里面装 lead / detail / safety，安全类文案仍然常显、不藏。
+   * 或一段说明的末尾；里面装 lead / detail / safety，安全类文案仍由调用方常显、不藏。
    */
   function help(o) {
     const opts = o || {};
@@ -44,8 +44,8 @@ export function createOverlays(dom, icons) {
       if (e.stopPropagation) e.stopPropagation();
       if (openPopover && openPopover.anchor === b) { closePopover(); return; }
       const body = el('div', 'help-body');
-      // lead 是常显的第一层文案（字段下方 / 段落旁），弹层里只放 detail，避免同一句话说两遍。
-      const text = opts.detail || opts.lead;
+      // 字段的 lead / detail 都只在帮助里读；每次点开时取现值，类型等动态说明换了会跟着变。
+      const text = [opts.lead, opts.detail].filter(Boolean).join('\n\n');
       if (text) body.appendChild(el('p', 'help-text', text));
       if (opts.safety) {
         body.appendChild(el('p', 'detail-safety' + (opts.safetyKind ? ' ' + opts.safetyKind : ''), opts.safety));
@@ -64,7 +64,8 @@ export function createOverlays(dom, icons) {
     const wrap = el('div', 'detail');
     const line = el('div', 'detail-line');
     if (opts.detail) {
-      line.appendChild(help({ lead: opts.lead, detail: opts.detail, label: opts.helpLabel || '说明' }));
+      // detail() 的 lead 仍在其旁边常显，所以帮助里只放 detail，别重复同一句。
+      line.appendChild(help({ detail: opts.detail, label: opts.helpLabel || '说明' }));
     }
     if (opts.lead) line.appendChild(el('p', 'detail-lead', opts.lead));
     if (line.children.length) wrap.appendChild(line);

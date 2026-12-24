@@ -510,11 +510,7 @@ body {
   position: absolute; left: 0; top: 50%; transform: translateY(-50%);
 }
 .wf-label-text { min-width: 0; }
-.wf-field:has(> .wf-label) > .wf-lead {
-  grid-column: 2; grid-row: 2; margin: 0;
-  color: var(--color-text-dim); font-size: var(--fs-s); line-height: var(--lh-base);
-}
-.wf-field:has(> .wf-label) > :not(.wf-label):not(.wf-lead) { grid-column: 2; }
+.wf-field:has(> .wf-label) > :not(.wf-label) { grid-column: 2; }
 .wf-field:has(> .wf-label) > .detail-safety { grid-column: 1 / -1; }
 /* 控件按类型收敛尺寸：数字窄、下拉定宽、文本铺满控件列；不再同一个表单里高矮胖瘦各一套。 */
 .wf-field > input.field-input[type="number"],
@@ -563,9 +559,8 @@ body {
     display: flex; flex-direction: column; gap: var(--sp-1); align-items: stretch;
   }
   .wf-field:has(> .wf-label) > .wf-label { order: 0; justify-content: flex-start; }
-  .wf-field:has(> .wf-label) > :not(.wf-label):not(.wf-lead):not(.detail-safety) { order: 1; }
-  .wf-field:has(> .wf-label) > .wf-lead { order: 2; }
-  .wf-field:has(> .wf-label) > .detail-safety { order: 3; }
+  .wf-field:has(> .wf-label) > :not(.wf-label):not(.detail-safety) { order: 1; }
+  .wf-field:has(> .wf-label) > .detail-safety { order: 2; }
   .form-actions .btn { flex: 1; }
 }
 

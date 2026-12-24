@@ -23,7 +23,6 @@ export const settingsCopy = {
     detail: '只记录最近 N 次模型调用：按后端给出的有序 parts 保存，对话与当前工具循环折成 {{session_history}} 占位；0 = 关闭并清空。',
   },
   sandboxHard: {
-    lead: '执行环境（沙箱策略）在创建会话时必选：本机围栏、无沙箱、客机。这里只保留机器级授权。',
     detail: '执行环境（沙箱策略）在创建会话时必选：本机围栏、无沙箱、客机。这里只保留机器级授权；策略本身不在设置里改。',
   },
   windowsAcl: {
