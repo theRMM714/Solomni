@@ -14,6 +14,8 @@ let eventPolls = 0;
 const consoleErrors = [];
 // /api/sessions/{sid}/files 的桩：按会话记被拉取的次数——"每次打开 @ 菜单都重拉"靠它验。
 const filesBySid = new Map();
+// 执行环境候选的临时覆盖（仅向导拒因用例用，用完清空，避免污染其它用例）。
+let tiersStub = null;
 // /api/state 的桩：**在跑的会话由后端会话表给**（前端不再从事件流里造会话）。
 // smoke-w 一开始就在跑：启动时的状态刷新据此建标签页并补盘上转录，随后轮询把实时行接上。
 const stateStub = {
@@ -154,6 +156,7 @@ const sandbox = {
       return new Promise(() => {}); // 长轮询挂着等新事件（不空转）
     }
     if (u.indexOf("/api/tiers") === 0) {
+      if (tiersStub) return { ok: true, json: async () => tiersStub(u) };
       // 执行环境的选择表由后端给：策略自带可用性、逐项前置、参数与补法；界面照抄，不写死策略名。
       return {
         ok: true,
@@ -976,6 +979,7 @@ setTimeout(async () => {
   let wizardProxy = false;
   let wizardGuest = false;
   let wizardBlocked = false;
+  let wizardTierRefusal = false;
   if (!loadErrors.length) {
     try {
       await vm.runInNewContext("openWizard(state.workspaces[0])", sandbox);
@@ -1066,6 +1070,78 @@ setTimeout(async () => {
         }
       }
     } catch (e) { loadErrors.push("向导代理形态检查失败：" + e.message); }
+  }
+  // **被禁用的执行环境必须给出拒因**：availability=false 可以是外部根 / 独立工作树的冲突，不一定有条 unmet needs。
+  // 这些后端 refusal 必须在向导里说清；切换独立工作树后，选项可用性与拒因也要立刻重画。
+  if (!loadErrors.length) {
+    try {
+      tiersStub = (url) => {
+        const wt = /[?&]worktree=1/.test(url);
+        return {
+          tiers: {
+            policies: [
+              { decl: { id: "host", name: "本机围栏", hint: "跑在本机", capabilities: ["fenced"], params: null },
+                needs: [{ id: "fs", label: "文件系统围栏", detail: "本机可用", met: true, fix: { summary: "" } }],
+                available: false, refusal: "共享区在外部目录，不能这样授", fixable: false },
+              { decl: { id: "none", name: "无沙箱", hint: "不套围栏", capabilities: [], params: null },
+                needs: [], available: !wt,
+                refusal: wt ? "独立工作树需要带文件围栏的执行环境，请取消独立工作树" : "", fixable: false },
+              { decl: { id: "vm", name: "客机", hint: "跑在虚拟机", capabilities: ["fenced", "vm_guest"],
+                  params: { guest: { type: "string", required: true, desc: "虚拟根名", values: ["debian"] } } },
+                needs: [], available: true, refusal: "", fixable: true },
+            ],
+            guests: [{ guest: "debian", label: "debian", os: "linux", arch: "amd64", ready: true, missing: [], runtimes: [] }],
+            capabilities: {},
+          },
+        };
+      };
+      await vm.runInNewContext("ui.closeModal(); openWizard(state.workspaces[0])", sandbox);
+      const collect = () => {
+        const out = [];
+        (function walk(n) { for (const c of (n.children || [])) { out.push(c); walk(c); } })(els.get("#modal-root"));
+        return out;
+      };
+      const pickWt = (all) => {
+        for (const n of all) {
+          if (String(n.textContent) === "独立工作树" && String(n.className) === "chk-label") {
+            let p = n.parentNode; while (p && String(p.className) !== "chk") p = p.parentNode;
+            if (p) return p.children[0];
+          }
+        }
+        return null;
+      };
+      let all = collect();
+      let text = all.map((n) => String(n.textContent || "")).join("|");
+      const first = text.indexOf("「本机围栏」现在不能选：共享区在外部目录") >= 0
+        && text.indexOf("「无沙箱」现在不能选：独立工作树需要带文件围栏的执行环境，请取消独立工作树") >= 0
+        && all.filter((n) => n.type === "radio" && n.name === "wf-sandbox").map((n) => n.disabled).join(",") === "true,true,false";
+      let unlocked = false, relocked = false;
+      let wtBox = pickWt(all);
+      if (wtBox) {
+        wtBox.checked = false; (wtBox._h.change || []).forEach((f) => f());
+        await new Promise((r) => setTimeout(r, 20));
+        all = collect(); text = all.map((n) => String(n.textContent || "")).join("|");
+        const rs = all.filter((n) => n.type === "radio" && n.name === "wf-sandbox");
+        unlocked = rs.length === 3 && rs[1].disabled === false
+          && text.indexOf("不能选：独立工作树需要带文件围栏的执行环境") < 0
+          && text.indexOf("「本机围栏」现在不能选：共享区在外部目录") >= 0;
+        rs[1].checked = true; (rs[1]._h.change || []).forEach((f) => f());
+        all = collect(); text = all.map((n) => String(n.textContent || "")).join("|");
+        unlocked = unlocked && all.filter((n) => n.type === "radio" && n.name === "wf-sandbox")[1].checked === true;
+        wtBox = pickWt(all);
+        if (wtBox) {
+          wtBox.checked = true; (wtBox._h.change || []).forEach((f) => f());
+          await new Promise((r) => setTimeout(r, 20));
+          all = collect(); text = all.map((n) => String(n.textContent || "")).join("|");
+          const back = all.filter((n) => n.type === "radio" && n.name === "wf-sandbox");
+          relocked = back.length === 3 && back[0].disabled && back[1].disabled && back[2].checked
+            && text.indexOf("「无沙箱」现在不能选：独立工作树需要带文件围栏的执行环境，请取消独立工作树") >= 0;
+        }
+      }
+      wizardTierRefusal = first && unlocked && relocked;
+      if (!wizardTierRefusal) loadErrors.push("向导执行环境拒因检查：" + JSON.stringify({ first, unlocked, relocked, text: text.slice(0, 900) }));
+    } catch (e) { loadErrors.push("向导执行环境拒因检查失败：" + e.message); }
+    finally { tiersStub = null; try { await vm.runInNewContext("ui.closeModal()", sandbox); } catch (e) {} }
   }
   // **会话级说明**：代理身份与"已停止 / 已归档"都要说清（转录最上方一行，不冒充任何一方的发言）。
   let sessionNoteRule = false;

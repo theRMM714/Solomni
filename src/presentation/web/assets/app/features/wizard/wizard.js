@@ -231,9 +231,10 @@ async function openWizard(wsOrDraft) {
       const pick = policies.find((p) => p.available);
       w.sandbox = pick ? pick.decl.id : '';
       w.sandboxParams = {};
-      for (const [id, box] of policyInputs) box.checked = id === w.sandbox;
-      renderSandbox();
     }
+    for (const [id, box] of policyInputs) box.checked = id === w.sandbox;
+    // 可用性与拒因都随 worktree 重取而变；选项没选中也要重画，不能留旧的“不能选”说明。
+    renderSandbox();
   }
   sandboxField.appendChild(sandboxLabel); sandboxField.appendChild(sandboxGroup);
   sandboxField.appendChild(sandboxDesc);
@@ -320,12 +321,14 @@ async function openWizard(wsOrDraft) {
     sandboxDesc.textContent = selDesc;
     sandboxDesc.classList.toggle('hidden', !selDesc);
     // 前置逐项照抄后端：**每个当前不可用的策略**都列（不只选中的——选不中才更需要知道怎么修）。
+    // availability 也可能因外部根 / 独立工作树冲突而为 false（needs 全 met），这样的 refusal 同样要说清。
     for (const p of policies) {
       const unmet = (p.needs || []).filter((n) => !n.met);
-      if (!unmet.length) continue;
+      if (p.available && !unmet.length) continue;
+      const detail = unmet.map((n) => '· ' + n.label + '：' + n.detail + (n.fix && n.fix.summary ? '（' + n.fix.summary + '）' : '')).join('\n');
       needBox.appendChild(ui.hint(
         '「' + (p.decl.name || p.decl.id) + '」现在不能选：' + (p.refusal || '本机不具备它的前置条件') +
-        '\n' + unmet.map((n) => '· ' + n.label + '：' + n.detail + (n.fix && n.fix.summary ? '（' + n.fix.summary + '）' : '')).join('\n'),
+        (detail ? '\n' + detail : ''),
         'err'
       ));
       if (p.fixable) {
@@ -725,12 +728,13 @@ async function openWizard(wsOrDraft) {
     c.body.appendChild(field('会话类型', typeSel));
     c.body.appendChild(typeHint);
     c.body.appendChild(sandboxField);
-    c.body.appendChild(ctxField);
-    c.body.appendChild(docsField);
-    c.body.appendChild(profileField);
+    // 执行环境的拒因、当选档的参数与缺口紧跟选项：不能让人滚过其它字段才看见为什么不能选。
     c.body.appendChild(needBox);
     c.body.appendChild(paramBox);
     c.body.appendChild(gapHint);
+    c.body.appendChild(ctxField);
+    c.body.appendChild(docsField);
+    c.body.appendChild(profileField);
     c.body.appendChild(partWrap);
     c.body.appendChild(modelWrap);
     c.body.appendChild(taskField);

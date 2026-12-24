@@ -114,6 +114,8 @@ textarea.field-input { resize: vertical; min-height: 72px; padding: var(--sp-2);
 select.field-input { cursor: pointer; }
 .chk { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-s); line-height: var(--lh-snug); cursor: pointer; }
 .chk input { box-sizing: border-box; width: 16px; height: 16px; flex: none; margin: 0.25em 0 0; accent-color: var(--color-accent); }
+/* 不可选的行必须看上去也不可选：原生 disabled 只灰了圆点，标签文字还在骗人点。 */
+.chk:has(input:disabled) { color: var(--color-text-dim); cursor: not-allowed; }
 .chk-text { display: flex; flex-direction: column; gap: 2px; line-height: var(--lh-snug); }
 .chk-note { color: var(--color-text-dim); font-size: var(--fs-s); line-height: var(--lh-base); }
 
