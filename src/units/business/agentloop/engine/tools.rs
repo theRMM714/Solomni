@@ -814,6 +814,7 @@ pub(crate) fn run_shell(
         && let Err(e) = crate::units::business::agentloop::detail::shell_control::prepare(
             &ctx.face.bench.private,
             &cwd_view,
+            ctx.face.guest_os,
             &mut call.script,
         )
     {

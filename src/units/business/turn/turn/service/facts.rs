@@ -247,6 +247,10 @@ impl Turn {
             lease,
             shell: self.shell_slot(&sb.session),
             env: self.member_env(modules, sb, facts.side, host_plan, access),
+            guest_os: facts
+                .guest_os
+                .as_deref()
+                .map(|os| GuestOs::parse(os).expect("沙箱事实里的 guest OS 必须可解析")),
             mode_tools: &[],
             injected_tools: &[],
             policy,
@@ -293,6 +297,7 @@ impl Turn {
                 lease,
                 shell: self.shell_slot(&sb.session),
                 env: self.member_env(modules, sb, facts.side, host_plan, access),
+                guest_os: guest,
                 mode_tools: &shape.tools,
                 injected_tools: &shape.injected_tools,
                 policy,
