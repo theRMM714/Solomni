@@ -2129,6 +2129,7 @@ dependencies = [
  "serde",
  "serde_json",
  "solomni-cli",
+ "solomni-download",
  "solomni-kernel",
  "solomni-work",
  "tar",
@@ -2150,6 +2151,17 @@ dependencies = [
  "serde",
  "serde_json",
  "yaml_serde",
+]
+
+[[package]]
+name = "solomni-download"
+version = "0.1.0"
+dependencies = [
+ "httpdate",
+ "serde",
+ "serde_json",
+ "solomni-kernel",
+ "ureq",
 ]
 
 [[package]]

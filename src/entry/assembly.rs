@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::units::business::catalog::packages::api::BaseFacts;
+use crate::units::business::download::api::Download as DownloadUnit;
+use crate::units::business::download::detail::HttpEngine;
+use crate::units::business::download::service::DownloadService;
 use crate::units::business::maintenance::builds::service::BuildsService;
 use crate::units::business::maintenance::storage::api::StoragePolicy;
 use crate::units::business::maintenance::storage::service::StorageService;
@@ -24,21 +27,22 @@ use crate::units::business::system::api::FencePolicy;
 use crate::units::business::system::service::{SystemDeps, SystemService};
 use crate::units::business::vm::api::Vm;
 
-/// 目的：一次性取数适配器——补齐与探针共用同一组超时（连接 15s，整体 7200s）。
-fn fetch() -> Arc<dyn Fetcher> {
-    Arc::new(HttpFetch::new(15, 7200))
+/// 目的：下载单元的传输装法——Agent 的连接/整体超时与补齐共用一档（15s / 7200s）。
+fn download_with_agent(agent: ureq::Agent) -> Arc<dyn DownloadUnit> {
+    let engine = Arc::new(HttpEngine::new(agent));
+    let mirror = crate::kernel::api::env::var("SOLOMNI_GH_MIRROR");
+    Arc::new(DownloadService::new(engine, mirror))
 }
 
-/// 目的：把 provision 的 Fetcher 借给内容盘的运行包下载口（同一份 HTTP 机制，不另起一套）。
-pub(crate) fn content_fetch()
--> Arc<dyn crate::units::resource::content::ports::ContentFetch + Send + Sync> {
-    struct HttpContentFetch(Arc<dyn Fetcher>);
-    impl crate::units::resource::content::ports::ContentFetch for HttpContentFetch {
-        fn download(&self, url: &str, dest: &Path) -> Result<(), String> {
-            self.0.download(url, dest, &mut |_| {})
-        }
-    }
-    Arc::new(HttpContentFetch(fetch()))
+/// 目的：产品下载单元——组合根装一次；内容盘、补齐和探针经它走同一份状态机。
+pub(crate) fn download() -> Arc<dyn DownloadUnit> {
+    download_with_agent(crate::kernel::api::net::client(15, 7200))
+}
+
+/// 目的：补齐取数适配器——文本和摘要共用 Agent，下载交给同一份下载单元（不另起一套）。
+pub(crate) fn fetcher() -> Arc<dyn Fetcher> {
+    let agent = crate::kernel::api::net::client(15, 7200);
+    Arc::new(HttpFetch::new(agent.clone(), download_with_agent(agent)))
 }
 
 /// 目的：补齐单元的端口组合——根只给产品根与取数端口，其余适配器在这里落成。
@@ -55,7 +59,7 @@ fn provision_deps(root: &Path, fetch: Arc<dyn Fetcher>) -> ProvisionDeps {
 
 /// 目的：补齐入站面——状态、清单解析、下载解包与虚拟根归档安装（不再需要起 guest 做运行期编排）。
 pub(crate) fn provision(root: &Path) -> ProvisionService {
-    ProvisionService::new(root, provision_deps(root, fetch()))
+    ProvisionService::new(root, provision_deps(root, fetcher()))
 }
 
 /// 目的：登记处读写面（`data/.home` 这块盘归 `home` 单元）——组合根只装一次，登记处 / 隐秘字段 / 模块覆盖共用。

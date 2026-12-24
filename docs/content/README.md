@@ -17,13 +17,13 @@
 ## 入站契约与状态归属
 
 - 入站面：`api`——`paths(install) -> ContentPaths`（落点派生，纯函数）、`Content`（`area` / `ensure_userdata` / `runtimes`）、`ContentInstall`（槽位 / 暂存 / 换入 / 移除的文件面）。
-- 出站端口：`ContentFs` **只由 `service.rs` 持有**（R12）；真实实现 `detail::FsContentFs` 只由组合根构造。
+- 出站端口：`ContentFs` **只由 `service.rs` 持有**（R12）；真实实现 `detail::FsContentFs` 只由组合根构造。URL 安装经 download 单元的 `api::Download`，不在这里留下载窄口。
 - 状态归属：**无内存状态**——派生器只持产品安装根，其余每次重算；`ensure_userdata` 的结果是文件系统事实，不缓存。
-- 契约方向：`catalog` 的模块扫描器（`catalog::modules::detail::FsModules`）依赖 `Content`，本单元**不依赖任何业务 DTO**（`Module` 归 `catalog`）——资源单元不反向依赖业务。
+- 契约方向：`catalog` 的模块扫描器（`catalog::modules::detail::FsModules`）依赖 `Content`；除下载的 `api::Download` 外，本单元**不依赖任何业务 DTO**（`Module` 归 `catalog`）。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
-- 经 `::api` 用到：`kernel`（`layout` 的介质名）
+- 经 `::api` 用到：`download`（URL 安装）、`kernel`（`layout` 的介质名）
 - 谁在用我：`catalog`（模块扫描与私有区事实）、`session_ops`（guest 的模块根挂载）、`entry`（组合根装配）
 
 ## 一、盘上有什么
@@ -39,6 +39,7 @@
 | 运行包投放口 | `data/runtimes` | `catalog::packages`（`package.yaml`） | 是（用户投放 / 安装器写入） |
 | 已装版本槽位 | `data/runtimes/<id>/<version>` | `catalog::packages` 读 `package.yaml`；`content` 管 `install.json` | 是（`ContentInstall` 唯一写入） |
 | 安装工作区 | `data/runtimes/.staging`、`.trash`、`.install.lock` | `content` 安装器 | 是（隐藏，扫描不看） |
+| URL 下载暂存 | `data/runtimes/.staging/downloads` | `content` 的 URL `stage`（目标文件名稳定，失败后 `.part` 与 `.part.json` 留作续传） | 是（隐藏；下一次安装复用） |
 
 - 模块源码在 **安装根**的 `modules/<id>`（随包只读），与私有区严格分离：`userdata/` 已完全不落源码树。构建产物例外——`builds` 把模块目录挂成可写、cwd 就在里面，产物回写到 `modules/<id>/build`；那是**源码树里的本地产物**，由 `.gitignore` 忽略，不搬进数据根（数据根只放数据）。
 - 私有区与源码的对应只经 `Content::area(id)` 表达；业务层要拿"模块能写哪儿"，拿的是 `Module.private`（`catalog` 扫描时从本单元问来的），而不是自己拼路径。
@@ -58,7 +59,7 @@
 ## 改动本单元时必须同步
 
 - 新增 / 改动落点 → 本页 §一 的表格与 [state.md](../architecture/state.md) 的盘面契约。
-- 改动端口形状（`ContentFs` / `ContentFetch`）→ [docs/testing/doubles.md](../testing/doubles.md) 的端口矩阵。
+- 改动端口形状（`ContentFs`）→ [docs/testing/doubles.md](../testing/doubles.md) 的端口矩阵；URL 下载契约在 [download](../download/README.md)。
 - 改动私有区契约 → [MODULE_SPEC.md](../../MODULE_SPEC.md) 的模块目录说明与 [docs/modules/README.md](../modules/README.md)。
 - 盘面布局改动的唯一权威是 `src/units/pure/layout/domain.rs`；本页不重复常量。
 

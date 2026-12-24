@@ -42,10 +42,10 @@ kernel：crate，不在单元图里，只被依赖
 | 种类 | 单元 | 依赖闭包可及 |
 | --- | --- | --- |
 | pure（纯） | `boot`、`exec_model`、`layout`、`permission`、`receipt`、`registry_model`、`tool_names` | `pure` |
-| mechanism（状态与机制） | `agentloop`、`assets`、`catalog`、`content`、`context`、`home`、`i18n`、`llm`、`prompt`、`provision`、`residents`、`sandbox`、`session_model`、`sessions`、`terminal`、`tools`、`transcript`、`turn_state`、`versions`、`viewdrive`、`vm`、`vmstore`、`workbench`、`workspace` | `pure`、`mechanism` |
+| mechanism（状态与机制） | `agentloop`、`assets`、`catalog`、`content`、`context`、`download`、`home`、`i18n`、`llm`、`prompt`、`provision`、`residents`、`sandbox`、`session_model`、`sessions`、`terminal`、`tools`、`transcript`、`turn_state`、`versions`、`viewdrive`、`vm`、`vmstore`、`workbench`、`workspace` | `pure`、`mechanism` |
 | usecase（用例） | `conversation`、`lifecycle`、`maintenance`、`proxy`、`runtime`、`session_ops`、`system`、`turn` | `pure`、`mechanism`、`usecase` |
 
-> 3 种种类、39 个单元：本表由 `units.yaml` 生成（`node tests/docs-sync.mjs --write`），不手写；`kernel` 是 crate 不是单元（方向由 Cargo 强制），适配器（`presentation/`、`entry/`）不入表。
+> 3 种种类、40 个单元：本表由 `units.yaml` 生成（`node tests/docs-sync.mjs --write`），不手写；`kernel` 是 crate 不是单元（方向由 Cargo 强制），适配器（`presentation/`、`entry/`）不入表。
 <!-- END:unit-table -->
 
 - **闭包 B（硬判）**：`pure` 单元的依赖闭包只含 `pure` 单元。纯净不是一次引用就够——A 引用 B、B 引用带 IO 的单元，A 一样脏（`tests/gates/structure/units.js` 的 `directionProblems`）。

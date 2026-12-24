@@ -508,7 +508,7 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
             &root,
             Box::new(crate::units::resource::content::detail::FsContentFs),
         )
-        .with_fetch(crate::entry::assembly::content_fetch()),
+        .with_download(crate::entry::assembly::download()),
     );
     let package_history: Arc<dyn crate::units::business::turn_state::api::History + Send + Sync> =
         Arc::new(

@@ -4,7 +4,6 @@
 //! 联动：被测实现是 `units::business::provision::{service,detail}`，组合根 `crate::entry::assembly`。
 
 use crate::units::business::provision::api::Provision;
-use crate::units::business::provision::detail::fetch::HttpFetch;
 use crate::units::business::provision::detail::guest_image::*;
 use crate::units::business::provision::detail::host::RealHost;
 use crate::units::business::provision::detail::install::HostInstallers;
@@ -26,7 +25,7 @@ use std::sync::atomic::AtomicBool;
 
 /// 目的：测试里用一个真实取数实现（不联网的用例只用它的摘要与路径函数）。
 pub(super) fn test_fetch() -> Arc<dyn Fetcher> {
-    Arc::new(HttpFetch::new(15, 7200))
+    crate::entry::assembly::fetcher()
 }
 
 /// 目的：一套真实端口实现的搬运包——测试构造服务时少写几行类型。
@@ -79,8 +78,8 @@ pub(super) fn verify_cached(
     cached: &Path,
     url: &str,
 ) -> Result<(), String> {
-    let fetch = HttpFetch::new(15, 7200);
-    verify_cached_pinned(id, pinned, cached, url, &fetch)
+    let fetch = crate::entry::assembly::fetcher();
+    verify_cached_pinned(id, pinned, cached, url, fetch.as_ref())
 }
 
 pub(super) fn sha256_file(path: &Path) -> Result<String, String> {

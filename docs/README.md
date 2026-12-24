@@ -41,6 +41,7 @@
 | `versions`（版本化工作区） | [README.md](versions/README.md)、[unit-map.md](versions/unit-map.md) |
 | `terminal`（托管终端与行编辑） | [README.md](terminal/README.md)、[unit-map.md](terminal/unit-map.md) |
 | `viewdrive`（视图盘） | [README.md](viewdrive/README.md)、[unit-map.md](viewdrive/unit-map.md) |
+| `download`（产品下载接线：候选源、测速与回执） | [README.md](download/README.md)、[unit-map.md](download/unit-map.md) |
 | `provision`（依赖补齐） | [README.md](provision/README.md)、[unit-map.md](provision/unit-map.md) |
 | `system`（系统维护与自检） | [README.md](system/README.md)、[unit-map.md](system/unit-map.md) |
 | `prompt`（提示词册） | [README.md](prompt/README.md)、[unit-map.md](prompt/unit-map.md)、[prompts.md](prompt/prompts.md) |

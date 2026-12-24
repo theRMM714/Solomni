@@ -1,5 +1,5 @@
 //! 目的：内容盘的出站端口（只有本单元 `service.rs` 持有，R12）。
-//! 管：目录、文件、树摘要与解包这类文件机制；网络下载另有一个窄端口。
+//! 管：目录、文件、树摘要与解包这类文件机制；网络下载归 download 单元的 api，不再在这里造窄口。
 //! 不管：路径怎么派生（在 `domain/paths.rs`）；上层语义与是否允许写。
 //! 联动：适配器在 `detail/fs_content.rs`，只由组合根构造。
 
@@ -35,9 +35,4 @@ pub trait ContentFs: Send + Sync {
     fn unpack(&self, archive: &Path, dest: &Path) -> Result<(), String>;
     /// 目的：有界等待的跨进程独占锁；guard drop 释放。
     fn lock(&self, path: &Path, wait: Duration, what: &str) -> Result<Box<dyn Send>, String>;
-}
-
-/// 目的：下载一个 URL 到本地文件（复用 provision 的 Fetcher 机制，经组合根适配注入）。
-pub trait ContentFetch: Send + Sync {
-    fn download(&self, url: &str, dest: &Path) -> Result<(), String>;
 }

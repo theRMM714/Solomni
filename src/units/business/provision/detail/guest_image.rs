@@ -199,6 +199,7 @@ pub(crate) fn install_guest_rootfs(
 ///   不拿上一次的 disk.raw / rootfs.ext4 冒充这次快照。
 pub(crate) fn build_guest_image_artifact(
     root: &Path,
+    fetch: &dyn Fetcher,
     on_line: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
     let url = link("guest.debian.snapshot")
@@ -214,10 +215,9 @@ pub(crate) fn build_guest_image_artifact(
     kfs::ensure_dir(&cache)
         .map_err(|fault| format!("建 {} 失败：{}", cache.display(), fault.message))?;
     let tar = cache.join(name);
-    let fetch = crate::units::business::provision::detail::fetch::HttpFetch::new(15, 7200);
     if !tar.is_file() {
         on_line(&format!("下载固定快照 {name}"));
-        fetch.download(&url, &tar, on_line)?;
+        fetch.download(&url, &tar, Some(pin.trim()), on_line)?;
     }
     let got = fetch.digest(&tar)?;
     if !got.eq_ignore_ascii_case(pin.trim()) {
@@ -248,7 +248,7 @@ pub(crate) fn build_guest_image_artifact(
     dep.source = "guest.debian.snapshot".to_string();
     dep.sha256.clear();
     dep.size_mb = 0;
-    install_guest_rootfs(root, &dep, &tar, &fetch, on_line)
+    install_guest_rootfs(root, &dep, &tar, fetch, on_line)
 }
 
 /// 目的：把构造好的 rootfs 目录打成**磁盘镜像**（`rootfs.ext4`，raw），然后删掉目录中间产物。

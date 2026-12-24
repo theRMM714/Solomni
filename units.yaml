@@ -29,6 +29,7 @@ assets: mechanism
 catalog: mechanism
 content: mechanism
 context: mechanism
+download: mechanism
 home: mechanism
 i18n: mechanism
 llm: mechanism
