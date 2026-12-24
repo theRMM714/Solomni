@@ -41,7 +41,7 @@ export function createWsStream(deps) {
     if (!url) { deps.onConn(false, '尚无 ws_url'); return false; }
     ws = deps.WebSocket(url);
     closePromise = new Promise((resolve) => {
-      ws.onclose = () => { deps.onConn(false); ws = null; resolve(); };
+      ws.onclose = () => { deps.onConn(false); ws = null; resolve(undefined); };
     });
     ws.onopen = () => { deps.onConn(true); send({ type: 'subscribe', since }); };
     ws.onmessage = (ev) => { try { handle(JSON.parse(ev.data)); } catch (e) { deps.onError(e); } };

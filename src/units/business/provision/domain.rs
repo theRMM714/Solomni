@@ -74,6 +74,9 @@ pub struct ToolchainSpec {
     /// 目的：装完是否写 cc / gcc / g++ / clang 包装——Zig 包用它把 zig cc 装成常规编译器名。
     #[serde(default)]
     pub wrappers: bool,
+    /// 目的：Node 工具链还要用自带 npm 装的 TypeScript 固定版本（空 = 不装）。
+    #[serde(default)]
+    pub typescript: Option<String>,
 }
 
 /// 目的：解析内嵌的依赖清单。
@@ -180,13 +183,19 @@ pub(crate) fn install_identity(dep: &Dep) -> String {
         .toolchain
         .as_ref()
         .map(|t| {
+            let ts = t
+                .typescript
+                .as_deref()
+                .map(|v| format!("|typescript={v}"))
+                .unwrap_or_default();
             format!(
-                "{}|{}|{}|{}|{}",
+                "{}|{}|{}|{}|{}{}",
                 t.tool,
                 t.version,
                 t.target.clone().unwrap_or_default(),
                 t.bins.join(","),
-                t.wrappers
+                t.wrappers,
+                ts
             )
         })
         .unwrap_or_default();
@@ -380,11 +389,28 @@ mod tests {
             target: Some("test-target".to_string()),
             bins: vec!["bin".to_string(), "sbin".to_string()],
             wrappers: false,
+            typescript: None,
         });
         assert_eq!(
             install_identity(&dep),
             "c936afade0b996008570b9bd08a26bcb0e085ebe2ed14581635f2ea4f9d8c043",
             "身份材料布局要与 env.js 的 installIdentity 逐字节一致"
+        );
+        let mut with_ts = dep.clone();
+        with_ts.id = "toolchain.node.ts-test".to_string();
+        with_ts.size_mb = 36;
+        with_ts.toolchain = Some(ToolchainSpec {
+            tool: "node".to_string(),
+            version: "9.9.9".to_string(),
+            target: Some("test-target".to_string()),
+            bins: vec!["bin".to_string()],
+            wrappers: false,
+            typescript: Some("7.1.2".to_string()),
+        });
+        assert_eq!(
+            install_identity(&with_ts),
+            "cf507413aeb7a9073bca8a03ae2f375113170fcb2c23136f97999e0feb53b5db",
+            "Node 的 typescript 版本也要进身份，且与 env.js 同口径"
         );
     }
 

@@ -55,6 +55,7 @@ deps:
       version: 24.11.0
       target: windows-x86_64
       bins: [node-v24.11.0-win-x64]
+      typescript: 7.1.2
     note: 本机档模块工具的 Node（官方二进制，解包即用）
   - id: toolchain.cc.windows-x86_64
     os: windows
@@ -98,6 +99,7 @@ deps:
       version: 24.11.0
       target: linux-x86_64
       bins: [node-v24.11.0-linux-x64/bin]
+      typescript: 7.1.2
     note: 本机档模块工具的 Node（官方二进制，解包即用）
   - id: toolchain.cc.linux-x86_64
     os: linux
@@ -141,6 +143,7 @@ deps:
       version: 24.11.0
       target: macos-x86_64
       bins: [node-v24.11.0-darwin-x64/bin]
+      typescript: 7.1.2
     note: 本机档模块工具的 Node（官方二进制，解包即用）
   - id: toolchain.cc.macos-x86_64
     os: macos
@@ -184,6 +187,7 @@ deps:
       version: 24.11.0
       target: macos-aarch64
       bins: [node-v24.11.0-darwin-arm64/bin]
+      typescript: 7.1.2
     note: 本机档模块工具的 Node（官方二进制，解包即用）
   - id: toolchain.cc.macos-aarch64
     os: macos

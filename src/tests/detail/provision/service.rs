@@ -717,6 +717,7 @@ fn toolchain_dep(id: &str, target: &str, install: &str, bins: &[&str], tool: &st
             target: Some(target.to_string()),
             bins: bins.iter().map(|b| b.to_string()).collect(),
             wrappers: false,
+            typescript: None,
         }),
         family: None,
         strip: 0,
