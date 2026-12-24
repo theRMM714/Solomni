@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::units::business::agentloop::domain::member_tools::{
-    ModuleTools, ServiceOp, service_ops_for_modules, tool_table,
+    ModuleTools, ServiceOp, ToolInfo, catalog_of, service_ops_for_modules, tool_table,
 };
 use crate::units::business::catalog::modules::api::Module;
 use crate::units::business::prompt::api::Prompt;
@@ -95,16 +95,13 @@ pub struct FaceInput<'a> {
 }
 
 /// 目的：一席工具面装配出的**纯值**：发放名单、模块工具表、说明块与共享区工具的执行者。
-/// 约束：`modules` 与 `with_modules` 必须同一次装配产出——模块表发了、说明块却说没有，模型会瞎试。
 pub struct SeatFace {
     pub kind: String,
     /// 目的：这一席**真能调**的 id（开放配置命中的目录与模块工具）：执行校验与回执读它。
     pub allowed: Vec<String>,
-    /// 目的：**声明面**——这一会话恒定的一份 id（进请求体的工具声明槽与提示词清单）。
-    /// 约束：声明面与放行面都由同一次开放配置投影得出；换席不增不减。
-    pub declared: Vec<String>,
+    /// 目的：工具卡素材（按可调面顺序的 id / group / 摘要）。
+    pub catalog: Vec<ToolInfo>,
     pub modules: BTreeMap<String, ModuleTools>,
-    pub with_modules: bool,
     pub notes: ToolNotes,
     pub handlers: Vec<Arc<dyn ToolHandler>>,
     /// 目的：这一席的回合边界钩子（版本化策略才有）；引擎只按它调，不认识版本库。
@@ -161,7 +158,6 @@ pub fn assemble(input: FaceInput<'_>) -> SeatFace {
         wanted.extend(policy.tools());
     }
     let allowed = face_ids(&wanted, &table, input.commands);
-    let declared = allowed.clone();
     let mut notes = tool_notes(
         input.prompt,
         input.bench,
@@ -171,12 +167,12 @@ pub fn assemble(input: FaceInput<'_>) -> SeatFace {
     if !module_tool_lines.is_empty() {
         notes.module_tools = format!("{}\n{}", notes.module_tools, module_tool_lines.join("\n"));
     }
+    let catalog = catalog_of(&allowed, &table, input.commands);
     SeatFace {
         kind: input.kind.to_string(),
         allowed,
-        declared,
+        catalog,
         modules: table,
-        with_modules: true,
         notes,
         handlers: plan.handlers,
         driver: plan.driver,

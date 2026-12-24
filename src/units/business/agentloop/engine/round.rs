@@ -16,6 +16,31 @@ use crate::units::business::tools::api::{ResultBudget, cap_result_with, continua
 use crate::units::business::transcript::api::{LineView, SessionEvent, ToolCallView};
 use crate::units::pure::receipt::api as codes;
 
+/// 目的：把 tool_call 网关在调度前展开成真实能力——工具行的名字、模块归属与并发性都按真实工具算。
+///   约束：只展开顶层的 tool_call；坏参数留成 fault 行、不当成真实调用；元工具不能被套进网关。
+fn expand_tool_calls(plan: &mut [Planned]) {
+    use crate::units::pure::tool_names::api;
+    for p in plan.iter_mut() {
+        if p.module.is_some() || p.tool != api::TOOL_CALL || p.fault.is_some() {
+            continue;
+        }
+        match crate::units::business::agentloop::domain::member_tools::parse_tool_call(&p.args) {
+            Ok((_, tool, _)) if api::is_meta(&tool) => {
+                p.fault = Some(format!(
+                    "tool_call 不能套元工具 {}；元工具请直接调用。",
+                    tool
+                ));
+            }
+            Ok((module, tool, args)) => {
+                p.module = module;
+                p.tool = tool;
+                p.args = args;
+            }
+            Err(why) => p.fault = Some(why),
+        }
+    }
+}
+
 /// 目的：一次工具调用的产出：调用视图 + 它压进历史的消息。
 pub struct ToolRun {
     pub view: ToolCallView,
@@ -23,35 +48,45 @@ pub struct ToolRun {
     pub msgs: Vec<Msg>,
 }
 
-/// 目的：拼一次模型调用的消息：**身份（L0）+ 本回合事实（L1）+ 对话 + 本回合提示**。
+/// 目的：拼一次模型调用的消息：**身份（L0）+ 工具卡 + 工具使用说明 + 对话 + 本回合提示**。
 ///   为什么只有这一处：身份与本回合事实都是**派生**的（登记处 + 提示词册 + 这一回合的身份），
 ///   它们不占对话的位置——对话里只有真正发生过的事（谁说了什么、调了什么工具）。
 ///   实时与重建都从这里拼，所以"回放与实时产出同样的消息"只约束对话本身。
+pub struct Assembled {
+    pub msgs: Vec<Msg>,
+    /// 目的：对话在 msgs 里的连续区间——请求记录的折叠与工具循环的起点都读它。
+    /// 约束：必须由装配当场记下，不许下游按“总长 - 对话长”反推（前缀里还有派生块）。
+    pub dialogue: std::ops::Range<usize>,
+}
+
 pub fn assemble(
     identity: &str,
     tools: Option<&MemberTools>,
-    ids: &[String],
-    with_modules: bool,
     dialogue: &[Msg],
     turn: &[Msg],
-) -> Vec<Msg> {
-    // 席的事实（这一席怎么运转 + 这一刻能调什么）：派生内容，放在**历史之后**。
-    // 放在 `messages[1]` 那一格会让整段已发出的对话重新计费（实测命中率归零），放尾部只多几十字符。
-    let seat = tools.map(|ctx| ctx.seat_note()).unwrap_or_default();
-    let mut out: Vec<Msg> = Vec::with_capacity(dialogue.len() + turn.len() + 3);
+) -> Assembled {
+    // 稳定前缀：身份 → 工具卡（有什么）→ 使用说明（怎么查/怎么调）。
+    // 三者整场会话不变，放在 history 前面对齐 prompt 前缀缓存；不再往历史尾部注入。
+    let mut out: Vec<Msg> = Vec::with_capacity(dialogue.len() + turn.len() + 4);
     out.push(Msg::system(identity));
     if let Some(ctx) = tools {
-        let block = ctx.turn_block(ids, with_modules);
-        if !block.is_empty() {
-            out.push(Msg::system(block));
+        let card = ctx.tool_card_block();
+        if !card.is_empty() {
+            out.push(Msg::system(card));
+        }
+        let usage = ctx.tool_usage_block();
+        if !usage.is_empty() {
+            out.push(Msg::system(usage));
         }
     }
+    let dialogue_start = out.len();
     out.extend(dialogue.iter().cloned());
-    if !seat.is_empty() {
-        out.push(Msg::system(seat));
-    }
+    let dialogue_end = out.len();
     out.extend(turn.iter().cloned());
-    out
+    Assembled {
+        msgs: out,
+        dialogue: dialogue_start..dialogue_end,
+    }
 }
 
 /// 目的：逐轮产出回调：拿到刚定稿的一轮 + 本次的出口。
@@ -193,26 +228,12 @@ pub fn converse_with(
     // 工具层提问端口：围栏这类"装不上就先问"的执行层经它请用户裁决（None = 没有可回答的前端）。
     ask: Option<&dyn crate::kernel::ports::AskUser>,
 ) -> Vec<Round> {
-    // 身份 + 本回合工具 + 对话 + 本回合提示：**唯一的装配点**。
-    // 工具面由会话装配机按开放配置给出；这里只按当前身份取声明面与放行面（见 crate::units::business::agentloop::api::TurnRun）。
-    let (ids, with_modules) = match tools.as_ref() {
-        // 提示词里的工具清单按**声明面**：与请求体的工具声明同一份，换席一个字节都不动。
-        Some(ctx) => (ctx.face.declared.clone(), ctx.face.with_modules),
-        None => (Vec::new(), false),
-    };
-    let mut msgs = assemble(
-        identity,
-        tools.as_deref(),
-        &ids,
-        with_modules,
-        &dialogue,
-        &[],
-    );
+    // 身份 + 工具卡 + 工具使用说明 + 对话 + 本回合提示：**唯一的装配点**。
+    let assembled = assemble(identity, tools.as_deref(), &dialogue, &[]);
+    let mut msgs = assembled.msgs;
     // 对话在最终 messages 里的连续区间：只交给请求记录折叠，装配本身不省一条消息。
-    let dialogue_span = {
-        let start = msgs.len().saturating_sub(dialogue.len());
-        start..start + dialogue.len()
-    };
+    // 约束：必须取装配当场记下的区间；按长度反推会被尾部派生块（seat）顶偏。
+    let dialogue_span = assembled.dialogue;
     // 观察账本随会话保存（回档时清空），这里不动它——它的语义是"这一段转录里的读取证据"。
     let mut rounds: Vec<Round> = Vec::new();
     // 逐轮产出：**一轮跑完就把它交出去**（调用方据此立刻外送与落盘，不必等整个回合结束）。
@@ -486,7 +507,7 @@ pub fn converse_with(
             if !calls.is_empty() {
                 // 自由格式工具（patch）的正文在 body 参数里：原生协议要求参数是 JSON 对象，正文就成了 JSON 字符串。
                 // 模型漏转义时核心先按无歧义方式补好；补不了就落一条说清原因的失败行，绝不退化成空串喂给工具。
-                let plan: Vec<Planned> = calls
+                let mut plan: Vec<Planned> = calls
                     .iter()
                     .map(|c| {
                         let (module, tool) = decls
@@ -509,6 +530,7 @@ pub fn converse_with(
                         }
                     })
                     .collect();
+                expand_tool_calls(&mut plan);
                 // 调度：**连续**声明可并发的调用合成一批并发跑，其余各自独占（写入类因此是批次之间的屏障）。
                 // 结果按原始下标返回，随后一律按原序回填——并发只影响执行，不影响上下文里的顺序。
                 note_unauthorized(ctx, &plan, sink);
@@ -722,7 +744,7 @@ pub fn converse_with(
                 {
                     reply.text = invokes[0].lead.clone();
                 }
-                let plan: Vec<Planned> = invokes
+                let mut plan: Vec<Planned> = invokes
                     .iter()
                     .map(|t| {
                         // 自由格式的正文在信封之后（不必转义），普通工具的参数仍是一段 JSON。
@@ -734,6 +756,7 @@ pub fn converse_with(
                         Planned::new(t.module.clone(), t.name.clone(), args)
                     })
                     .collect();
+                expand_tool_calls(&mut plan);
                 // 内置工具（read/write/edit/grep）优先且不属于任何模块；外部工具按模块定 cwd。
                 note_unauthorized(ctx, &plan, sink);
                 let budget = if user_stopped {
@@ -964,4 +987,43 @@ pub fn build_round_lines(
         first.raw = round.raw.clone();
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tool_call_gateway_expands_before_scheduling() {
+        let mut plan = vec![
+            Planned::new(
+                None,
+                "tool_call".to_string(),
+                r#"{"id":"work_status","args":{"x":1}}"#.to_string(),
+            ),
+            Planned::new(
+                None,
+                "tool_call".to_string(),
+                r#"{"id":"indexer.query","args":{"q":"a"}}"#.to_string(),
+            ),
+            Planned::new(
+                None,
+                "tool_call".to_string(),
+                r#"{"id":"tool_help"}"#.to_string(),
+            ),
+            Planned::new(None, "tool_call".to_string(), r#"{"id":""}"#.to_string()),
+        ];
+        expand_tool_calls(&mut plan);
+        assert_eq!(
+            (plan[0].module.clone(), plan[0].tool.as_str()),
+            (None, "work_status")
+        );
+        assert_eq!(plan[0].args, "{\"x\":1}");
+        assert_eq!(
+            (plan[1].module.clone().as_deref(), plan[1].tool.as_str()),
+            (Some("indexer"), "query")
+        );
+        assert!(plan[2].fault.as_deref().unwrap_or("").contains("元工具"));
+        assert!(plan[3].fault.is_some(), "坏参数留下失败行，不执行");
+    }
 }

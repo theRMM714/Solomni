@@ -21,8 +21,8 @@ pub use crate::units::business::agentloop::domain::explain::{
 };
 #[allow(unused_imports)]
 pub use crate::units::business::agentloop::domain::member_tools::{
-    ModuleTools, ServiceOp, ShellLive, ShellSlot, ToolFace, last_shell, service_ops_for_modules,
-    tool_table,
+    ModuleTools, ServiceOp, ShellLive, ShellSlot, ToolFace, declared_for, last_shell,
+    service_ops_for_modules, tool_table,
 };
 #[allow(unused_imports)]
 pub use crate::units::business::agentloop::domain::policy::default_policy;

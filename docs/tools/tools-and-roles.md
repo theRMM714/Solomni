@@ -1,7 +1,7 @@
 # 工具、会话类型与工具面
 
 > 定位：工具面、会话类型与机制提示、授权判定与 multi_node 节点子会话的唯一权威。
-> 效力：规范｜核对：2026-12-21｜依据：`src/units/business/agentloop/domain/assemble.rs`、`systools/profiles.yaml`、`prompts/shared/mechanisms.yaml`
+> 效力：规范｜核对：2026-12-24｜依据：`src/units/business/agentloop/domain/assemble.rs`、`systools/profiles.yaml`、`prompts/shared/mechanisms.yaml`
 
 ## 适用与判据
 - 工具面的来源、会话类型与机制提示、越权判定与节点子会话以本文为准（`docs/tools/tools-and-roles.md`）。
@@ -58,12 +58,12 @@ profiles:
   ∪ 该 agent 的模块工具             # 已装模块的 <模块>.<工具> 与常驻服务的静态声明操作
   ∪ ServiceSpec.injected_tools      # 创建者注入（multi_node 节点子会话：submit_report）
 )
-声明面 = 放行面 = 这个集合
+能力面 allowed = 这个集合（整场不变）；声明面 declared = 按 ToolMode 从能力面投影（见下）
 ```
 
 | 层 | 提供什么 | 判据 |
 | --- | --- | --- |
-| 会话类型固定工具组 | `Profile.tools`，创建时写成 `ServiceSpec.tools` 快照（改表不影响已建会话）：`single` 为 `read` / `list` / `grep` / `write` / `edit` / `patch` / `delete` / `shell` / `multi_node`；`proxy` 为 `read` / `list` / `grep` / `shell` / `catalog_agents` / `create_session` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session` / `multi_node` | `systools/profiles.yaml` 与 `src/units/business/session_model/domain/profile.rs` |
+| 会话类型固定工具组 | `Profile.tools`，创建时写成 `ServiceSpec.tools` 快照（改表不影响已建会话）：`single` 为 `read` / `list` / `grep` / `write` / `edit` / `patch` / `delete` / `shell` / `multi_node` + `tool_search` / `tool_help` / `tool_call`；`proxy` 为 `read` / `list` / `grep` / `shell` / `catalog_agents` / `create_session` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session` / `multi_node` + 三个元工具 | `systools/profiles.yaml` 与 `src/units/business/session_model/domain/profile.rs` |
 | 工作台策略工具 | `VersionedPolicy::tools()`：`work_clone` + 只读版本组（`work_status` / `work_log` / `work_show` / `work_diff`）+ 写版本组（`work_add` / `work_commit` / `work_push` / `work_ignore` / `work_pull` / `work_sync` / `work_restore`）；`SharedPolicy` 不给 | `src/units/business/versions/service/policies.rs` |
 | 模块工具 | 该 agent 已装模块的 `<模块>.<工具>`，以及该模块的常驻服务操作 `<模块>.<服务>.<操作>`（`ServiceDecl.operations` 的静态声明） | `module.yaml` 与 `src/units/business/agentloop/domain/assemble.rs` 的 `service_ops_of` / `serviced_tools` |
 | 创建者注入 | `ServiceSpec.injected_tools`：`multi_node` 建节点子会话时注入 `submit_report` | `src/units/business/turn/turn/service/multi.rs` |
@@ -71,9 +71,9 @@ profiles:
 - **工具面只回答“有没有这个工具”**：不按就绪状态筛。`ServiceView.operations` 来自 `ServiceDecl.operations` 的静态声明（`src/units/business/residents/service.rs` 的 `services`），服务未就绪（stopped / disabled / failed）也照样在面里，调用失败由回执说明。
 - **工具面在创建时确定、整场不变**：没有换席，也不按回合重算；换一个会话类型就换一份 `Profile.tools`，那是创建时事实而不是授权收窄。
 - **装配不做解析**：面里只有 id，执行时按 id 找实现（内置 / 模块 / 服务 / 核心自有各一处），找不到如实回执。
-- **声明的面就是执行校验的面**：`SeatFace.declared` 进请求体的工具声明槽与恒定工具块，`SeatFace.allowed` 是执行校验与拒绝回执的判据；这一份投影下同源同值（`src/tests/tools/face.rs`）。
+- **能力面与声明面分开**：`ToolFace.allowed` 是能力面（授权、拒绝回执、工具卡、`tool_call` 网关与 CLI 工具门读它，整场不变）；`ToolFace.declared` 只按 `ToolMode` 从能力面投影（`declared_for`：standard = 11 个核心工具，shell-only = 仅 `shell`，envelope = 空），只进请求体的独立 `tools[]` 字段。换模式只重投影 declared，不改 allowed（`src/tests/tools/face.rs`）。
 - **为什么 `shell` 可以在面里**：独立工作树里围栏恒为「私有沙箱 rw + 模块目录只读」，版本化工作区的主副本永不进容器；共享工作树里私有沙箱就是共享工作树、shell 靠围栏 confine 在其中读写（`src/units/business/tools/domain/fence.rs`）。
-- **注入口径（唯一）**：**总表不进提示词**，**身份块（L0）也不写机制与工具名**——三块分工见 [prompts.md](../prompt/prompts.md) 的「三块注入」：L0 是整场会话不变的身份 / 环境 / 调用约定；L1 是**恒定工具块**（按 `SeatFace.declared` 渲：信封通道列工具与参数，原生通道由声明槽下发名 / 说明 / JSON Schema）；**这一席怎么运转 + 这一刻的判定**由代码按面渲成回合事实块，**放在历史之后**、本回合提示之前。
+- **注入口径（唯一）**：**总表不进提示词**。稳定前缀依次是 `messages[0]` 身份（身份 / 环境 / 纯提示词模块）、`messages[1]` 工具卡（按 `ToolFace.allowed` 分组列 `id — 一句话摘要`）、`messages[2]` 工具使用说明（`mechanism` + 按 `ToolMode` 取一条 `tool_calling_*`）；之后才是对话与本回合提示。参数 schema 由独立 `tools[]`（`declared` 投影）或 `tool_help` 给，模块 `system` 与 patch 指南也从 `tool_help` 按需取；历史尾部不再追加任何派生块。细则见 [prompts.md](../prompt/prompts.md) 的「稳定前缀」。
 - **回执预算（唯一）**：所有工具回执（read / grep / list / shell / 模块工具 / 核心操作的只读核实）送回模型前受两级预算。第一级是单条静态上限 16k 字符（开头约 1/4、结尾约 3/4）。第二级按本批剩余上下文收紧：`ResultBudget` 取 `min(16k, (窗口 - 已用 - reserve) × 4 × 50% / 本批调用数)`，`reserve = min(2000 token, 窗口 / 10)`；算出的每条上限低于 1000 字符即视为上下文枯竭，整批预检失败、任何工具都不执行。实现唯一在 `src/units/pure/exec_model/domain/budget.rs`；截断加 `result.truncated` 与 `result.truncated.context` 两条 `Note`。
 - **装配只有一处**：`src/units/business/agentloop/domain/assemble.rs` 按上述会话事实与模块 / 服务表投影工具；工作台策略只接执行者与回合钩子，提示词与原生声明都读同一份 `SeatFace`。
 - **multi_node 是普通工具**：由会话类型固定工具组带进面；调用时为每个节点建普通单机子会话并注入 `submit_report`，按 `deps` 解锁，全部完成后通知主会话。它不是一个会话类型，也不改变本会话的工具面。
@@ -81,13 +81,13 @@ profiles:
 ## 三、越权校验
 
 - **工具面固定，授权只看放行面**：
-    - 面里的 id 才可能执行；不在声明面里的调用在派发前被如实拒绝（未知工具 / 这一席没有工具），不产生副作用、不当表态。
+    - 面里的 id 才可能执行；不在能力面里的调用在派发前被如实拒绝（未知工具 / 这一席没有工具），不产生副作用、不当表态。
     - 执行前 `Policy::decide` 只回答“在不在这一回合的放行面”：默认 `DefaultPolicy` 在放行面里就 `Allow`，否则 `Deny` 并列出能调的 id（`src/units/business/agentloop/domain/policy.rs`）。
     - 默认策略没有按会话类型的额外授权规则。
     - 代码里没有“哪个角色能调哪个工具”的固定名单；要换一组工具，改该会话类型的 `Profile.tools`（创建时快照）或模块。
 - **授权请求的形状**：`ToolRequest` 只有 `tool` 与 `allowed`；`Policy::decide` 返回 `Allow` 或 `Deny`（理由进回执）。
 - **拒绝的消息带上下文**：放行面拒绝列出这一刻能调的 id（`policy.rs` 的 `verdict_of` / `granted_note`）。
-- **引擎每次调用都过一遍授权**：`src/units/business/agentloop/engine/tools.rs` 的 `run_branch` 先按声明面判在场（`face_has`），再问 `Policy`，然后才进内置 / shell / 模块 / 核心自有工具四条执行路；授权拒绝不产生副作用、不当表态。
+- **引擎每次调用都过一遍授权**：`src/units/business/agentloop/engine/tools.rs` 的 `run_branch` 先按能力面判在场（`face_has`），再问 `Policy`，然后才进内置 / shell / 模块 / 核心自有工具四条执行路；`tool_search` / `tool_help` 只读，`tool_call` 展开成真实工具后走同一条路径。授权拒绝不产生副作用、不当表态。
 - **原生模式与信封模式走同一个校验点**；两者**互斥但等价**——等价性一破，回放就与实时不一致。
 - 越权调用 → **如实拒绝 + 落工具行**（用户要能看到“它越权了”）。
 - **系统工具总表自洽**：`SystemTools::problems()` 检查 id 非空且无空白。`src/tests/detail/prompt.rs` 锁住机制册的 `kinds` 都来自已声明的会话类型。
@@ -172,7 +172,7 @@ prompts/
 
 ## 九、工具面解释与诊断
 
-- **工具面能被问出来**：`explain_tools`（`session_id` 必填，`agent` 可选）按会话 meta 的会话事实重算一份报告（`src/units/business/agentloop/domain/explain.rs`）：`kind` / `agent` / `workspace` / `mode_tools` / `policy_tools` / `injected_tools` / `face` / `declared` / 每个 id 的授权判定（`allow` / `deny`）与理由 / 面里但没有形状的孤儿 id / 文本点名了面外工具的 `leaks` / `notes`。
+- **工具面能被问出来**：`explain_tools`（`session_id` 必填，`agent` 可选）按会话 meta 的会话事实重算一份报告（`src/units/business/agentloop/domain/explain.rs`）：`kind` / `agent` / `workspace` / `mode_tools` / `policy_tools` / `injected_tools` / `face` / `declared`（按当前 `mode` 投影）/ `mode` / 能力面每个 id 的授权判定（`allow` / `deny`）与理由 / 面里但没有形状的孤儿 id / 文本点名了面外工具的 `leaks` / `notes`。
 - **解释与装配同源**：报告与装配共用 `face_ids` 投影与 `verdict_of` 判定，所以解释不会与真实放行不一致。
 - **拒绝也说得清上下文**：越权（`note_unauthorized`）与未知工具（`check_call`）的回执写明当时的会话类型、这一回合的面里实际有哪些 id（`src/units/business/agentloop/engine/tools.rs`）。
 - `leaks` 用这一会话类型的静态提示词文本（身份段、按 kind 取的机制段与装上的模块 `brief` / `system`）对照面，按词边界找“点了名、面里却没有”的 id（`Prompt::audit_texts`）。
@@ -184,7 +184,7 @@ prompts/
 
 | 场景 | 约定 |
 | --- | --- |
-| 工具调用 | 先按声明面判在场（`face_has`），再问 `DefaultPolicy`（只看放行面），然后才进内置 / shell / 模块 / 核心自有工具四条执行路；越权调用如实拒绝并落工具行 |
+| 工具调用 | 先按能力面判在场（`face_has`），再问 `DefaultPolicy`（只看能力面），然后才进内置 / shell / 模块 / 核心自有工具四条执行路；元工具走同一授权，`tool_call` 展开成真实工具再执行；越权调用如实拒绝并落工具行 |
 | 建会话 = 建 + 写开头 + 开工 | `create_session` 的一份声明两处调用：**人经呈现层**给 `name` / `kind`（`systools/profiles.yaml` 里的一个 id）/ `agents`（`sandbox` 必选）先建出会话，后续用 `send_message` 发言推进；**核心代理**给 `kind`（只能是 `catalog_agents` 的 `scope=types` 里 `agent_visible` 的类型——当前只有 `single`）+ `agents`（`ref`，或 `name` + `modules` + `model` + `chara`）+ `task`，建好就开工。`sandbox` / `permission` / `workspace` / `root` / `worktree` / `context_freshness` 等参数人与模型共用同一份声明。`worktree` 是这条会话是否使用独立工作树（省略 = 独立工作树）；独立工作树要求带文件围栏的执行环境，共享工作树允许无沙箱与带围栏；子会话沿父会话继承。后续补充 / 返工 / 代答走 `send_session_message`（代答要显式给 `reply` = 那张卡上的选项 id） |
 | 历史态的启用 / 继续 / 恢复归档 | 历史态（只读历史与 `stopped`）只给这一状态下有用的那一个动作：`archived` 给「恢复归档」（翻回 `active`，不唤醒）、`stopped` 与其余给「启用会话」（`activate_session` 从盘上重建、确保 guest、解冻整棵子树，不跑模型）。停着不给「继续」——派发会被闸拒。启用后 `SessionView.continue` 说有断点时才显示上下文动作（“继续”），走 `control_session` 的 `continue`；它不替用户发言（末条已是用户发言就直接问模型）；代理不显示 |
 | 代理工具的生命周期 | `interrupt` = 取消整棵子树在跑的生成、作废等裁决的队，不动运行态；`stop` = 先整棵子树落成 `stopped`（拦住派发与唤醒）再中断；`continue` = 解冻（`stopped` → `active`）并接着走；`archive` = 整棵子树标成 `archived`、从列表收起，不是终态；`restore` = 翻回 `active`，不唤醒、不产生模型调用。都不改写历史 |
@@ -202,7 +202,7 @@ prompts/
 - 冲突按文件级三方比较判定，整次暂停并逐条点名，不做自动合并；`work_push` / `work_pull` 逐提交重放时冲突：上游与会话头都不动，工作副本写冲突标记，`crates/work/src/local.rs` 保留剩余提交与冲突树；执行席把最终结果写进工作副本、只对冲突路径用 `work_add` 暂存，再继续。
 - 文本、图片、视频与其它二进制都按字节处理；提交详情与文件预览给 hash、大小与扩展名媒体类型提示，文本预览最多 16 KiB；单文件超过 64 MiB 走分块清单（块 8 MiB），超过 16 GiB 时提交 / 上传明确拒绝。
 - 用户投喂是同一条提交路径里的权威提交（作者 = user）。用户在 Web 会话状态栏看提交历史、提交详情与文本预览（`work_log` / `work_show`）；终端里用独立 `solomni work log` / `show` 查看当前 work。
-- **工具面**由会话事实固定（`Profile.tools` ∪ 工作台策略 `tools()` ∪ 模块工具 ∪ `injected_tools`）：声明面与放行面同源同值，不按就绪状态筛；默认授权只看放行面；越权调用如实拒绝并落工具行。
+- **工具面**由会话事实固定（`Profile.tools` ∪ 工作台策略 `tools()` ∪ 模块工具 ∪ `injected_tools`）：`allowed` 是能力面，`declared` 按 `ToolMode` 投影，不按就绪状态筛；默认授权只看能力面；越权调用如实拒绝并落工具行。
 - **节点子会话**：`multi_node` 是普通工具；每个节点一个 `single` 子会话并注入 `submit_report`；父会话 `meta.multi_nodes` 存 JSON 快照，重启后按它重新派发 `Running` 节点并补发未完成的汇总通知。
 - 代理会话复用通用成员循环（没有“代理专用”分支）；工具动作经队列桥回核心线程执行。
 - 呈现面：Web 建工作向导含代理类型，会话状态栏显示上下文用量与共享区提交；上下文卡片的累计行读 meta 的 `usage_totals`；「过期内容换成占位符」与保底在创建向导与会话配置里设，约定文档名单同在两处（创建走 `create_session` 的 `context_docs`、改走 `set_context_docs`）；CLI 有 `resident` / `secret` 入口，版本资源经独立 `solomni work <动作>`。

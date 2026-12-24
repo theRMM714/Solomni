@@ -482,6 +482,7 @@ impl Core {
         let commands = self.systools.command_book();
         let mode_tools = meta.spec.tools.clone();
         let injected_tools = meta.spec.injected_tools.clone();
+        let tool_mode = self.registry.tool_mode(who.model.as_deref());
         let policy_tools = self
             .turn
             .bench_policies
@@ -516,6 +517,7 @@ impl Core {
                 book: &book,
                 commands: commands.as_ref(),
                 texts: &texts,
+                mode: tool_mode,
             },
         ))
     }

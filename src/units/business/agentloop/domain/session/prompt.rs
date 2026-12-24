@@ -3,7 +3,7 @@
 //! 不管：会话状态与转录（`domain/session.rs`）、提示词模板与落盘（`prompt` 能力）。
 //! 联动：`domain/session.rs` 重导出，`api.rs` 对外给呈现层；模板在 `units/business/prompt`。
 
-/// 目的：**身份块的系统提示**：把 `{{env}}` / `{{tool_calling}}` 两件事按同一口径填进模板。 模块只是能力包（没有"发言"这回事）；发言席是 agent，所以这份 system 按 agent 成文。 `brief` 是能力摘要，`system` 是工具用法；两者都来自模块声明。 env 由 tools 的 systool 按该 agent 的沙箱渲染后传入。 **机制说明与工具清单都不在这里**（L0 只放整场会话不变的事实）：机制按会话类型随回合注入，能用哪些工具也随回合注入（见 `MemberTools::turn_block`）。
+/// 目的：**身份块的系统提示**：把 `{{env}}` 填进模板。 模块只是能力包（没有"发言"这回事）；发言席是 agent，所以这份 system 按 agent 成文。 只有纯提示词模块（无 tools / services）把 `brief` 能力摘要与 `system` 用法注入身份块；有工具的模块把两者交给工具卡与 `tool_help`。 env 由 tools 的 systool 按该 agent 的沙箱渲染后传入。 **机制说明、工具清单与调用约定都不在这里**：它们在稳定前缀的 `MemberTools::tool_card_block` / `tool_usage_block`。
 #[allow(clippy::too_many_arguments)]
 pub fn agent_system(
     prompt: &dyn crate::units::business::prompt::api::Prompt,
@@ -46,11 +46,12 @@ fn render_system(
     chara: &str,
     modules: &[ModulePrompt],
     env: &str,
-    mode: crate::units::pure::registry_model::api::ToolMode,
+    _mode: crate::units::pure::registry_model::api::ToolMode,
 ) -> String {
     use crate::units::business::prompt::api::Segment;
     let parts = modules
         .iter()
+        .filter(|m| m.inject)
         .map(|m| {
             let brief = m.brief.trim();
             if brief.is_empty() {
@@ -80,21 +81,6 @@ fn render_system(
             ("chara_block", chara_block),
             ("modules", modules_block),
             ("env", env.to_string()),
-            // 两套调用约定**互斥**：一个通道只用一套（同时教会让模型在正文里讲解参数而被误判成调用）
-            (
-                "tool_calling",
-                match mode {
-                    crate::units::pure::registry_model::api::ToolMode::Standard => {
-                        prompt.text(Segment::ToolCallingNative).to_string()
-                    }
-                    crate::units::pure::registry_model::api::ToolMode::ShellOnly => {
-                        prompt.text(Segment::ToolCallingShellOnly).to_string()
-                    }
-                    crate::units::pure::registry_model::api::ToolMode::Envelope => {
-                        prompt.text(Segment::ToolCallingEnvelope).to_string()
-                    }
-                },
-            ),
         ],
     )
 }
@@ -109,6 +95,8 @@ pub struct ModulePrompt {
     pub brief: String,
     /// 目的：工具用法（参数 / 路径 / 输入输出 / 错误 / 前置条件）。
     pub system: String,
+    /// 目的：是否进身份块。无工具/服务的纯提示词模块为 true；有工具的模块改成 help 按需查。
+    pub inject: bool,
 }
 
 /// 目的：会话参数：拼请求要的**前提**（身份、环境）。**不是对话**——不占对话列表的位置， 每次模型调用由驱动现渲染（见 `identity`）。  为什么单独有个位置：参数是**派生**的（登记处 + 提示词册 + 工作区路径）。把它渲染成 "第 0 条消息"存进会话，就等于让参数冒充对话：回档、压缩、重建都得单独照顾那一条， 参数一改还得把整个会话重建一遍。
@@ -158,6 +146,7 @@ impl SessionParams {
                     id: m.manifest.id.clone(),
                     brief: m.manifest.brief.clone(),
                     system: m.manifest.system.clone(),
+                    inject: m.manifest.tools.is_empty() && m.manifest.services.is_empty(),
                 })
                 .collect(),
             seat_system: None,

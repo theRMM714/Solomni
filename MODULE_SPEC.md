@@ -72,7 +72,7 @@ modules/<模块 id>/
 - 占用内置保留名（`read` / `write` / `edit` / `patch` / `delete` / `list` / `grep` / `submit_report`）= 拒收；内置工具属核心，调用不写 `module`。
 - 工具身份是（模块 id, 工具名）这一对：不同模块可以声明同名工具，调用时写明 `module` 就各归各模块。
 - 省略 `module` 时，只有该 agent 恰好一个模块才替它定，否则如实报错并列出可用的 `模块.工具`。
-- 模块不发言，agent 发言：模块被装进哪个 agent，就以那个 agent 的名义说话；一个 agent 装多个模块时，它的工具说明 = 这些 `system` 的合成，能力摘要 = 这些 `brief` 的一行。
+- 模块不发言，agent 发言：模块被装进哪个 agent，就以那个 agent 的名义说话；一个 agent 装多个模块时，工具卡按模块分组并用 `brief` 做组说明（每个工具一行摘要），各模块的 `system` 只在该模块工具的 `tool_help` 里按需返回，不再常驻身份块。
 - `parallel`（缺省 false = 独占串行）：只该给只读、无副作用的工具写 true；同一模块被多个 agent 共用时，未声明 `parallel` 的调用在模块内跨 agent 串行（保护模块自己的私有区），声明了的只读调用可并发；不同模块、内置工具与各 agent 的沙箱写入不受影响；声明即承诺，把有副作用的工具写成可并发，后果由模块作者承担。
 - 调用：agent 发 `tool` 信封；参数是 JSON 对象，经 stdin 送入工具进程（不进命令行，杜绝注入）。
 - 编码：stdin 与 stdout 统一 UTF-8（由核心为子进程强制）。
@@ -84,7 +84,7 @@ modules/<模块 id>/
 - 独立入口：声明的 `tools`（与 `services`）就是模块不经 agent 可直接跑的入口——CLI 的 `solomni tool <模块 id>.<工具名> [参数]`（`solomni <模块 id>` 看模块手册、`--schema` 看参数）、`resident …` 与 Web 的模块面板走同一份动作目录；工具同时是动作表里的一条动作（id = `module.<模块 id>.<工具名>`）。
 - 产品外直跑：`solomni module-run [--module <目录>] list` 看工具、`solomni module-run [--module <目录>] <工具> --help` 看由 `params` 派生的用法、`solomni module-run [--module <目录>] <工具> [参数…]` 把参数 JSON 经 stdin 交给工具的 `command`。省略 `--module` 时从当前目录向上找最近的 `module.yaml`。这条入口只读清单，不取产品根、不读设置、信任或秘密 vault，也不起服务或 LLM；工具以当前用户权限在模块根里运行（无围栏），stdout/stderr 与退出码原样透传。参数声明与 stdin JSON 契约仍与产品内调用同一套。
 - 直接调用仍按本模块 `params` 校验；可选 `workspace` 给一份工作目录（缺省 = 模块自己的私有区 `data/modules/<id>/userdata`），围栏与 agent 会话同一口径。
-- 只写 `system`、不声明任何入口的模块在列表里如实标注「只能经 agent 使用」；没有额外的独立入口声明节——声明了哪个工具，就是能直跑哪个（动作表见 `docs/tools/tools-and-roles.md`）。
+- 只写 `system`、不声明任何入口（`tools` / `services`）的纯提示词模块仍把 `brief` + `system` 注入身份块，并在列表里如实标注「只能经 agent 使用」；没有额外的独立入口声明节——声明了哪个工具，就是能直跑哪个（动作表见 `docs/tools/tools-and-roles.md`）。
 - 模块工具的入参若会落到私有区，语义由模块作者校验；围栏只保证不越出私有区。
 - 工具看到的路径：可读写的是该 agent 的私有沙箱（工作副本，永远全权）；模块目录对 agent 的内置文件工具永久只读——agent 只有模块的使用权；模块工具 / 服务进程可写自己的私有区（`data/modules/<id>/userdata`）；共享区主副本对 agent 只读，独立工作树会话改动经 `work_add` / `work_commit` / `work_push` 发布，冲突按回执手动解决。
 

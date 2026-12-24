@@ -83,6 +83,9 @@ pub(crate) fn member_with_tools(
         "m0".to_string(),
         ModuleTools {
             root: abs(&["mods", "root"]),
+            system: String::new(),
+            brief: String::new(),
+            descs: BTreeMap::new(),
             commands,
             books: BTreeMap::new(),
             parallel: BTreeSet::new(),
@@ -90,6 +93,10 @@ pub(crate) fn member_with_tools(
         },
     );
     let allowed = face_allowed(&modules);
+    let declared = crate::units::business::agentloop::api::declared_for(
+        crate::units::pure::registry_model::api::ToolMode::Envelope,
+        &allowed,
+    );
     let m = Member::new(
         id,
         crate::tests::doubles::test_params(id),
@@ -108,8 +115,6 @@ pub(crate) fn member_with_tools(
         tools: Some(MemberTools {
             face: crate::units::business::agentloop::api::ToolFace {
                 mode: crate::units::pure::registry_model::api::ToolMode::Envelope,
-                full_allowed: Vec::new(),
-                full_declared: Vec::new(),
                 kind: "single".to_string(),
                 modules,
                 bench: test_sandbox("m0", &[]),
@@ -127,9 +132,9 @@ pub(crate) fn member_with_tools(
                 runtime_roots: Vec::new(),
                 // 测试替身按"执行席"发放全部内置工具与模块的限定 id（机制下的越权校验另有专门用例）。
                 // 替身手工造的面：声明面与放行面同一份（生产路径由装配机分两面）。
-                declared: allowed.clone(),
+                declared,
                 allowed,
-                with_modules: true,
+                catalog: Vec::new(),
                 notes: crate::tests::doubles::test_notes(&test_sandbox("m0", &[]), &[]),
             },
             llm: test_llm_demo(),

@@ -10,7 +10,9 @@ use std::sync::Arc;
 
 use crate::kernel::api::fence::FencePlan;
 use crate::units::business::agentloop::domain::assemble::{FaceInput, assemble as assemble_face};
-use crate::units::business::agentloop::domain::member_tools::{MemberTools, ShellSlot, ToolFace};
+use crate::units::business::agentloop::domain::member_tools::{
+    MemberTools, ShellSlot, ToolFace, declared_for,
+};
 use crate::units::business::agentloop::domain::ports::SessionPorts;
 use crate::units::business::agentloop::domain::session::{
     AgentSession, CompactChatFactory, SessionParams,
@@ -178,7 +180,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
     let command_book = ports.systools.command_book();
     // 工作台策略按**工作区**取：没有这个策略时这一席没有共享区动作（组合根装配期已校验）。
     let bench_policy = ports.bench_policies.get(spec.policy);
-    let mut seat = assemble_face(FaceInput {
+    let seat = assemble_face(FaceInput {
         kind: spec.kind,
         workspace_name: Some(sb.work_name.as_str()).filter(|n| !n.is_empty()),
         mode_tools: spec.mode_tools,
@@ -191,14 +193,10 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
         policy: bench_policy.clone(),
         workspace_params: &spec.workspace.params,
     });
-    // shell-only：原生声明/放行只留 shell；模块表与核心 handler 保留给 CLI 门（full_* 记完整面）。
-    let full_allowed = seat.allowed.clone();
-    let full_declared = seat.declared.clone();
-    if spec.mode == ToolMode::ShellOnly {
-        let only_shell = |id: &String| crate::units::pure::tool_names::api::is_exec(id);
-        seat.allowed.retain(only_shell);
-        seat.declared.retain(only_shell);
-    }
+    // 模式只投影原生声明面；能力面（allowed）不随模式收窄——授权、tool_call 与 CLI 门读它。
+    let allowed = seat.allowed.clone();
+    let declared = declared_for(spec.mode, &allowed);
+    let catalog = seat.catalog.clone();
     let context = ports
         .context
         .view(crate::units::business::context::api::ContextRoots {
@@ -209,8 +207,6 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
     MemberTools {
         face: ToolFace {
             mode: spec.mode,
-            full_allowed,
-            full_declared,
             modules: seat.modules,
             bench: sb.clone(),
             tools_this_turn: ports.prompt.text(Segment::ToolsThisTurn).to_string(),
@@ -222,11 +218,10 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
             module_env: spec.env.module_env.clone(),
             runtime_roots: spec.env.runtime_roots.clone(),
             // 这一席的工具面**由装配机按开放配置合成**（越权校验的唯一判据）：给什么写什么，代码里不留第二份名单。
-            allowed: seat.allowed,
-            declared: seat.declared,
+            allowed,
+            declared,
+            catalog,
             kind: seat.kind,
-            // 模块工具按开放配置与已装模块进入面；说明块素材在同一个装配机里算好（服务操作已并进模块表）。
-            with_modules: seat.with_modules,
             notes: seat.notes,
         },
         llm: Arc::clone(&ports.llm),

@@ -151,9 +151,15 @@ pub fn last_shell(content: &Content) -> Option<ShellLive> {
 #[derive(Debug, Clone)]
 pub struct ModuleTools {
     pub root: PathBuf,
+    /// 目的：模块级用法（module.yaml 的 system）——只在工具 help 里出现，不再常驻身份块。
+    pub system: String,
+    /// 目的：模块的一句话摘要（module.yaml 的 brief）——工具卡的组说明。
+    pub brief: String,
     /// 目的：工具名 → 启动命令（模块作者在 module.yaml 的 tools.<名字>.command 里声明）。
     pub commands: BTreeMap<String, String>,
-    /// 目的：工具名 → 参数契约（只含**声明了** params 的工具；没声明的工具不校验、不进提示词）。
+    /// 目的：工具名 → 一句话摘要（含没有参数契约的工具：books 为空时仍要有 desc）。
+    pub descs: BTreeMap<String, String>,
+    /// 目的：工具名 → 参数契约（只含**声明了** params 的工具；没声明的工具不校验）。
     pub books: BTreeMap<String, crate::units::business::tools::api::ToolSchema>,
     /// 目的：声明了 parallel 的工具名（只读、无副作用；同一回复里的多个可并发调用会真的并发跑）。
     pub parallel: BTreeSet<String>,
@@ -175,6 +181,14 @@ pub struct ServiceOp {
     pub description: String,
     /// 目的：参数契约——服务给的 **JSON Schema 原样**（可能为空）；核心不校验，只声明给模型。
     pub parameters: Option<serde_json::Value>,
+}
+
+/// 目的：工具卡的一项——给模型看的 id、组与一句话摘要（参数与用法不在卡里，按需 help）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ToolInfo {
+    pub id: String,
+    pub group: String,
+    pub summary: String,
 }
 
 /// 目的：成员工具面里**只有值**的那一半：来自 module.yaml（按模块分组的放行表）+ 本成员的沙箱与身份。
@@ -207,26 +221,17 @@ pub struct ToolFace {
     /// 目的：shell 的只读工具链根：项目内基础 profile + 该 agent 模块的运行包根。
     /// 约束：只进 shell 的 per-call 围栏；模块工具的放行仍走它自己的命令解释器基线。
     pub runtime_roots: Vec<PathBuf>,
-    /// 目的：这一回合**可以调的工具 id**（由会话装配机按开放配置与已装模块合成）。
-    ///   存在的理由：把"谁能用哪些工具"变成**校验**，而不是提示词里的一句话。
-    /// 约束：这是**放行面**（随席变）；进请求体工具声明槽与提示词清单的是 `declared`。
+    /// 目的：**会话能力面**——这一席真能调的全部 id（由会话装配机按开放配置与已装模块合成）。
+    ///   授权、tool_call 网关与 CLI 工具门都读这一份；**不随模式收窄**。
     pub allowed: Vec<String>,
-    /// 目的：**完整放行面**（CLI 工具门用；shell-only 下与原生 `allowed` 不同）。
-    #[allow(dead_code)] // 会话客户端落地前先留完整面；原生面只读 allowed/declared
-    pub full_allowed: Vec<String>,
-    /// 目的：**完整声明面**（CLI 工具门与目录用）。
-    #[allow(dead_code)] // 同上
-    pub full_declared: Vec<String>,
-    /// 目的：**声明面**——本会话恒定的那份工具 id（工具声明槽、提示词里的工具清单与 `has_tool` 判据读它）。
-    /// 约束：开放配置下与 `allowed` 由同一次投影得出（同值）；换席不增不减，声明恒定以保住请求体前缀：
-    ///   整体替换会让会话中途就绪的服务出现在放行面却不在声明面（信封通道等于没告诉模型它有这件工具），
-    ///   而撤下服务时删项同样要让前缀重付一次——留着它至多是一次调不起来，由放行面与执行层如实拒。
-    ///   要收窄这一席能调什么只能动 `allowed` 或授权层，不许动这里：声明一变，请求体最前面那段就整段重付。
+    /// 目的：**原生声明面**——按模式从能力面投影出的 tools[] 子集（standard=核心工具，
+    ///   shell-only=仅 shell，envelope=空）。声明变不会改授权；两者是两份不同的读者。
     pub declared: Vec<String>,
+    /// 目的：工具卡的素材——按能力面顺序带着 id / group / 一句话摘要。
+    ///   卡只讲“有什么”；参数 schema 与长用法走 tool_help。
+    pub catalog: Vec<ToolInfo>,
     /// 目的：会话类型 id（机制说明的键；工具调用的审计记录用它当调用者）。
     pub kind: String,
-    /// 目的：这个回合是否带模块工具表（开放配置下恒为 true，模块工具按开放模式命中）。
-    pub with_modules: bool,
     /// 目的：工具说明块的素材（patch 语法 / 模块工具 / 模块工具参数）：装配期算一次，随回合注入。
     pub notes: crate::units::business::tools::api::ToolNotes,
 }
@@ -272,97 +277,300 @@ pub(crate) struct MemberTools {
 }
 
 impl MemberTools {
-    /// 目的：本会话的**声明面** id（工具声明槽与提示词里的工具清单读它）。
-    pub(crate) fn declared(&self) -> &[String] {
-        &self.face.declared
-    }
-
     /// 目的：取下一个回复 id（一次模型回复调用一次）。
     pub(crate) fn next_reply(&mut self) -> u64 {
         self.reply_seq += 1;
         self.reply_seq
     }
 
-    /// 目的：**恒定的工具块**（L1，`messages[1]`）：整场会话声明的那份工具的写法说明。
-    ///   这里只放**跨席不变**的东西：信封通道的工具清单（按声明面渲）与 patch 的语法 / 传输写法。
-    /// 约束：机制说明与「这一席能调什么」**不在这里**——它们随席变，放在这个位置会让 `messages[1]`
-    ///   之后的整段对话前缀作废（实测：这一格一变命中率归零）。那些事实走 `seat_note` 追加到历史尾部。
-    ///   空串 = 这一格没有要说的话（调用方不注入空块）。
-    pub(crate) fn turn_block(&self, ids: &[String], with_modules: bool) -> String {
-        // 原生通道的工具面由**声明槽**下发（名字 / 说明 / JSON Schema），这里不再重复文字清单：
-        // 只保留声明表达不了的内容（patch 的自由格式写法）。信封通道仍由这段文字承载全部工具说明。
-        let native = self.face.mode.native_surface();
-        let mut parts: Vec<String> = Vec::new();
-        if !native {
-            for id in ids {
-                if let Some(schema) = self.face.builtin_tools.get(id) {
-                    // 人用参数（`human` 声明）由声明自己裁掉，这里不再按角色/工具名写死。
-                    parts.push(format!("{}\n{}", id, schema.render_for_prompt()));
-                }
-            }
+    /// 目的：工具卡（L1 稳定前缀）——按组列“有什么”：id 与一行摘要。
+    ///   参数 schema 与长用法不在卡里；它们走 tool_help / --help --json。
+    /// 约束：读会话能力面（allowed），不读按模式投影的 declared——卡在三种模式下同一份。
+    pub(crate) fn tool_card_block(&self) -> String {
+        if self.face.allowed.is_empty() {
+            return "这一席没有可调的工具。".to_string();
         }
-        // patch 是自由格式工具：它不在参数清单里，写法跟一段补丁正文（只有面里拿到它时才给）。
-        // 传输方式随通道变：原生写进 body 参数，信封跟在信封之后；不能烘死成一种通道的说法。
-        if ids
-            .iter()
-            .any(|i| i == crate::units::pure::tool_names::api::PATCH)
-        {
-            parts.push(self.face.notes.patch_guide.clone());
-            parts.push(if native {
-                self.face.notes.patch_transport_native.clone()
-            } else {
-                self.face.notes.patch_transport_envelope.clone()
-            });
-        }
-        if with_modules && !native {
-            parts.push(self.face.notes.module_tools.clone());
-            parts.push(self.face.notes.module_tool_params.clone());
-        }
-        if parts.is_empty() {
-            String::new()
+        let infos = if self.face.catalog.is_empty() {
+            fallback_catalog(&self.face)
         } else {
-            self.face
-                .tools_this_turn
-                .replace("{{tools}}", &parts.join("\n"))
+            self.face.catalog.clone()
+        };
+        let mut groups: BTreeMap<String, Vec<&ToolInfo>> = BTreeMap::new();
+        for info in &infos {
+            groups.entry(info.group.clone()).or_default().push(info);
         }
+        let body = groups
+            .into_iter()
+            .map(|(group, items)| {
+                let mut lines = vec![format!("[{}]", group)];
+                for item in items {
+                    let summary = first_line(&item.summary);
+                    if summary.is_empty() {
+                        lines.push(format!("- {}", item.id));
+                    } else {
+                        lines.push(format!("- {} — {}", item.id, summary));
+                    }
+                }
+                lines.join("\n")
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        self.face.tools_this_turn.replace("{{tools}}", &body)
     }
 
-    /// 目的：**这一席的回合事实**——排在历史之后的系统块：这一席在流程里怎么运转 + 这一刻真能调哪些工具。
-    ///   为什么在尾部而不是 `messages[1]`：那一格在整段对话之前，变一个字节就让已发出的对话全部重付
-    ///   （实测换 `messages[1]` 文本后命中率从 99.6% 掉到 0）；放尾部只多几十字符，前缀照旧命中。
-    /// 约束：文本由代码按面渲染，**不写进提示词册子**——册子的机制段受「不得点名工具」的门禁判
-    ///   （`src/tests/detail/prompt.rs` 的 `shared_segments_never_name_a_tool`），这里点名的正是面里的 id。
-    pub(crate) fn seat_note(&self) -> String {
+    /// 目的：工具使用说明（L1 稳定前缀）——会话机制 + 本模式的调用协议。
+    ///   标准/信封指向 tool_search / tool_help / tool_call；shell-only 指向 solomni CLI 的 --help --json。
+    pub(crate) fn tool_usage_block(&self) -> String {
+        use crate::units::business::prompt::api::Segment;
+        use crate::units::pure::registry_model::api::ToolMode;
         let mechanism = self.prompt.mechanism(&self.face.kind).trim().to_string();
-        let granted =
-            if self.face.mode == crate::units::pure::registry_model::api::ToolMode::ShellOnly {
-                let mut ids: Vec<String> = self
-                    .face
-                    .full_allowed
-                    .iter()
-                    .filter(|id| !crate::units::pure::tool_names::api::is_exec(id))
-                    .cloned()
-                    .collect();
-                ids.sort();
-                ids.dedup();
-                format!(
-                    "CLI 工具门可用：{}。用 solomni tool <id> 调用。",
-                    ids.join("、")
-                )
-            } else if self.face.allowed.is_empty() {
-                "这一回合没有可调的工具。".to_string()
-            } else {
-                format!("这一回合能调：{}。", self.face.allowed.join("、"))
-            };
-        let mut out = format!("== 这一席（{}）==", self.face.kind);
+        let usage = match self.face.mode {
+            ToolMode::Standard => self.prompt.text(Segment::ToolCallingNative),
+            ToolMode::Envelope => self.prompt.text(Segment::ToolCallingEnvelope),
+            ToolMode::ShellOnly => self.prompt.text(Segment::ToolCallingShellOnly),
+        };
+        let mut out = String::new();
         if !mechanism.is_empty() {
-            out.push('\n');
-            out.push_str(&mechanism);
+            out.push_str(&format!(
+                "== 这一席（{}）==\n{}\n",
+                self.face.kind, mechanism
+            ));
         }
-        out.push('\n');
-        out.push_str(&granted);
+        out.push_str(usage.trim());
         out
     }
+
+    /// 目的：工具查询元工具的回执（tool_search / tool_help 都是只读，不改会话状态）。
+    pub(crate) fn meta_outcome(
+        &self,
+        name: &str,
+        args_json: &str,
+    ) -> crate::kernel::api::types::ToolOutcome {
+        use crate::kernel::api::types::ToolOutcome;
+        use crate::units::pure::tool_names::api::{TOOL_HELP, TOOL_SEARCH};
+        let args = match tool_args_object(args_json) {
+            Ok(a) => a,
+            Err(e) => return ToolOutcome::new(false, e),
+        };
+        if name == TOOL_SEARCH {
+            let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
+            return ToolOutcome::new(true, self.search_json(query));
+        }
+        if name == TOOL_HELP {
+            return match args.get("id").and_then(|v| v.as_str()) {
+                Some(id) => match self.help_json(id) {
+                    Ok(s) => ToolOutcome::new(true, s),
+                    Err(e) => ToolOutcome::new(false, e),
+                },
+                None => ToolOutcome::new(false, "tool_help 需要 id 参数（工具 id）".to_string()),
+            };
+        }
+        ToolOutcome::new(false, format!("不是查询元工具：{}", name))
+    }
+
+    /// 目的：tool_search 的 JSON 回执——匹配 id / 组 / 摘要 / 参数说明（读能力面，不读全量总表）。
+    pub(crate) fn search_json(&self, query: &str) -> String {
+        let infos = if self.face.catalog.is_empty() {
+            fallback_catalog(&self.face)
+        } else {
+            self.face.catalog.clone()
+        };
+        let terms: Vec<String> = query
+            .split_whitespace()
+            .map(|s| s.to_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let mut rows = Vec::new();
+        for info in &infos {
+            let hay = self.help_json(&info.id).unwrap_or_default().to_lowercase();
+            if terms.iter().all(|term| hay.contains(term.as_str())) {
+                rows.push(serde_json::json!({
+                    "id": info.id,
+                    "group": info.group,
+                    "summary": first_line(&info.summary),
+                }));
+            }
+        }
+        serde_json::to_string_pretty(&serde_json::json!({
+            "query": query,
+            "matches": rows,
+        }))
+        .unwrap_or_default()
+    }
+
+    /// 目的：一张工具的完整用法（JSON）：id / 组 / 摘要 / 参数 schema / 模块级用法 / 补丁指南。
+    /// 约束：只给本会话能力面（allowed）里的 id；help 与原生声明同源（同一 schema，不另写说明）。
+    pub(crate) fn help_json(&self, id: &str) -> Result<String, String> {
+        use crate::units::business::prompt::api::Segment;
+        use crate::units::pure::tool_names::api;
+        if !self.face.allowed.iter().any(|t| t == id) {
+            return Err(format!(
+                "这一席没有工具 {}：不在本会话能力面里，不能查它的用法。",
+                id
+            ));
+        }
+        let info = self
+            .face
+            .catalog
+            .iter()
+            .chain(fallback_catalog(&self.face).iter())
+            .find(|i| i.id == id)
+            .cloned();
+        let mut doc = serde_json::Map::new();
+        doc.insert("id".to_string(), serde_json::json!(id));
+        if let Some(info) = &info {
+            doc.insert("group".to_string(), serde_json::json!(info.group));
+            doc.insert(
+                "summary".to_string(),
+                serde_json::json!(first_line(&info.summary)),
+            );
+        }
+        let kind = if api::is_builtin(id) || api::is_exec(id) {
+            "builtin"
+        } else if id.contains('.') {
+            "module"
+        } else {
+            "action"
+        };
+        doc.insert("kind".to_string(), serde_json::json!(kind));
+        if let Some(schema) = self.face.builtin_tools.get(id) {
+            doc.insert("description".to_string(), serde_json::json!(schema.desc));
+            doc.insert(
+                "params".to_string(),
+                serde_json::to_value(&schema.params).unwrap_or(serde_json::Value::Null),
+            );
+            doc.insert("parallel".to_string(), serde_json::json!(schema.parallel));
+        }
+        if let Some((module, name)) = id.split_once('.')
+            && let Some(mt) = self.face.modules.get(module)
+        {
+            doc.insert(
+                "module".to_string(),
+                serde_json::json!({
+                    "id": module,
+                    "brief": mt.brief,
+                    "usage": mt.system,
+                    "rules": self.prompt.text(Segment::ModuleRules).trim(),
+                }),
+            );
+            if let Some(schema) = mt.books.get(name) {
+                doc.insert("description".to_string(), serde_json::json!(schema.desc));
+                doc.insert(
+                    "params".to_string(),
+                    serde_json::to_value(&schema.params).unwrap_or(serde_json::Value::Null),
+                );
+                doc.insert("parallel".to_string(), serde_json::json!(schema.parallel));
+            } else if let Some(op) = mt.services.get(name) {
+                doc.insert("description".to_string(), serde_json::json!(op.description));
+                if let Some(parameters) = &op.parameters {
+                    doc.insert("params".to_string(), parameters.clone());
+                }
+            } else if let Some(desc) = mt.descs.get(name) {
+                doc.insert("description".to_string(), serde_json::json!(desc));
+            }
+        }
+        if id.contains('.')
+            && (!self.face.notes.module_tools.is_empty()
+                || !self.face.notes.module_tool_params.is_empty())
+        {
+            doc.insert(
+                "module_tools".to_string(),
+                serde_json::json!(self.face.notes.module_tools),
+            );
+            doc.insert(
+                "module_tool_params".to_string(),
+                serde_json::json!(self.face.notes.module_tool_params),
+            );
+        }
+        if id == api::PATCH {
+            doc.insert(
+                "guide".to_string(),
+                serde_json::json!(self.face.notes.patch_guide),
+            );
+            let transport = match self.face.mode {
+                crate::units::pure::registry_model::api::ToolMode::Envelope => {
+                    &self.face.notes.patch_transport_envelope
+                }
+                _ => &self.face.notes.patch_transport_native,
+            };
+            doc.insert("transport".to_string(), serde_json::json!(transport));
+        }
+        serde_json::to_string_pretty(&serde_json::Value::Object(doc))
+            .map_err(|e| format!("工具帮助序列化失败：{}", e))
+    }
+}
+
+/// 目的：读一个工具参数的 JSON 对象；tool_search / tool_help 只收这一种形状。
+fn tool_args_object(args_json: &str) -> Result<serde_json::Map<String, serde_json::Value>, String> {
+    let v: serde_json::Value =
+        serde_json::from_str(args_json).map_err(|e| format!("参数不是合法 JSON：{}", e))?;
+    match v {
+        serde_json::Value::Object(m) => Ok(m),
+        _ => Err("参数必须是一个 JSON 对象".to_string()),
+    }
+}
+
+/// 目的：tool_call 的入参拆成 (module, name, args_json)——id 是能力面的 canonical id。
+///   模块工具 id = <module>.<tool>（服务操作可以是 <module>.<service>.<op>：只拆第一段）。
+pub(crate) fn parse_tool_call(args_json: &str) -> Result<(Option<String>, String, String), String> {
+    let args = tool_args_object(args_json)?;
+    let id = args
+        .get("id")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "tool_call 需要 id 参数（字符串，取工具卡里的 canonical id）".to_string())?;
+    let inner = match args.get("args") {
+        None => serde_json::json!({}),
+        Some(serde_json::Value::Object(m)) => serde_json::Value::Object(m.clone()),
+        Some(_) => {
+            return Err("tool_call 的 args 必须是 JSON 对象（省略 = {}）".to_string());
+        }
+    };
+    let (module, name) = match id.split_once('.') {
+        Some((m, n)) if !m.is_empty() && !n.is_empty() => (Some(m.to_string()), n.to_string()),
+        Some(_) => return Err(format!("tool_call 的 id 不合法：{}", id)),
+        None => (None, id.to_string()),
+    };
+    Ok((
+        module,
+        name,
+        serde_json::to_string(&inner).unwrap_or_else(|_| "{}".to_string()),
+    ))
+}
+
+/// 目的：卡里的一行摘要——取第一行，别把多行说明塞进索引。
+fn first_line(s: &str) -> String {
+    s.lines().next().unwrap_or("").trim().to_string()
+}
+
+/// 目的：测试替身或不完整面（没有 catalog 元数据）的卡兜底：按允许 id 直接给 id + 摘要。
+fn fallback_catalog(face: &ToolFace) -> Vec<ToolInfo> {
+    face.allowed
+        .iter()
+        .map(|id| {
+            let (group, summary) = if let Some(schema) = face.builtin_tools.get(id) {
+                ("工具".to_string(), first_line(&schema.desc))
+            } else if let Some((module, name)) = id.split_once('.') {
+                let mt = face.modules.get(module);
+                (
+                    format!("模块 {}", module),
+                    mt.and_then(|m| m.descs.get(name).cloned())
+                        .or_else(|| {
+                            mt.and_then(|m| m.services.get(name).map(|s| s.description.clone()))
+                        })
+                        .unwrap_or_default(),
+                )
+            } else {
+                ("其他".to_string(), String::new())
+            };
+            ToolInfo {
+                id: id.clone(),
+                group,
+                summary,
+            }
+        })
+        .collect()
 }
 
 /// 目的：已就绪服务**只保留这个 agent 工具面里的模块**——服务清单是全局的，
@@ -375,6 +583,88 @@ pub fn service_ops_for_modules(
     started
         .into_iter()
         .filter(|(id, _)| allowed.contains(id.as_str()))
+        .collect()
+}
+
+/// 目的：standard 的完整 schema 声明集（确认过的核心工具 + 三个查询/调用元工具）。
+///   注意：这不是能力面，只是原生声明槽的投影；授权读 allowed。
+fn is_core_tool(id: &str) -> bool {
+    matches!(
+        id,
+        "read"
+            | "list"
+            | "grep"
+            | "write"
+            | "edit"
+            | "patch"
+            | "delete"
+            | "shell"
+            | "tool_search"
+            | "tool_help"
+            | "tool_call"
+    )
+}
+
+/// 目的：模式 → 原生声明子集：standard 核心工具；shell-only 仅执行类；envelope 无声明。
+///   可调集合（allowed）不随模式变：授权、tool_call 与 CLI 门都读 allowed。
+pub fn declared_for(
+    mode: crate::units::pure::registry_model::api::ToolMode,
+    allowed: &[String],
+) -> Vec<String> {
+    use crate::units::pure::registry_model::api::ToolMode;
+    match mode {
+        ToolMode::Standard => allowed
+            .iter()
+            .filter(|id| is_core_tool(id.as_str()))
+            .cloned()
+            .collect(),
+        ToolMode::ShellOnly => allowed
+            .iter()
+            .filter(|id| crate::units::pure::tool_names::api::is_exec(id))
+            .cloned()
+            .collect(),
+        ToolMode::Envelope => Vec::new(),
+    }
+}
+
+/// 目的：把能力面投影成工具卡素材——优先取命令目录的 group / brief；模块工具按模块分组。
+///   分组只是展示：真正可调的是 ids（能力面），本函数不授权、不补造未在面里的 id。
+pub fn catalog_of(
+    ids: &[String],
+    modules: &BTreeMap<String, ModuleTools>,
+    commands: &crate::units::business::tools::api::CommandBook,
+) -> Vec<ToolInfo> {
+    ids.iter()
+        .map(|id| {
+            if let Some(cmd) = commands.commands().iter().find(|c| &c.name == id) {
+                return ToolInfo {
+                    id: id.clone(),
+                    group: cmd.group.clone(),
+                    summary: first_line(&cmd.brief),
+                };
+            }
+            if let Some((module, name)) = id.split_once('.')
+                && let Some(mt) = modules.get(module)
+            {
+                let summary = mt
+                    .descs
+                    .get(name)
+                    .cloned()
+                    .or_else(|| mt.books.get(name).map(|s| s.desc.clone()))
+                    .or_else(|| mt.services.get(name).map(|s| s.description.clone()))
+                    .unwrap_or_default();
+                return ToolInfo {
+                    id: id.clone(),
+                    group: format!("模块 {}", module),
+                    summary: first_line(&summary),
+                };
+            }
+            ToolInfo {
+                id: id.clone(),
+                group: "其他".to_string(),
+                summary: String::new(),
+            }
+        })
         .collect()
 }
 
@@ -391,11 +681,19 @@ pub fn tool_table(
                 m.manifest.id.clone(),
                 ModuleTools {
                     root: m.root.clone(),
+                    system: m.manifest.system.clone(),
+                    brief: m.manifest.brief.clone(),
                     commands: m
                         .manifest
                         .tools
                         .iter()
                         .map(|(name, decl)| (name.clone(), decl.command.clone()))
+                        .collect(),
+                    descs: m
+                        .manifest
+                        .tools
+                        .iter()
+                        .map(|(name, decl)| (name.clone(), decl.desc.clone()))
                         .collect(),
                     books: m
                         .manifest

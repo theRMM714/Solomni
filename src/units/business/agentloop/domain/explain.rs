@@ -11,12 +11,13 @@ use crate::units::business::agentloop::domain::assemble::{
     face_ids, service_ops_of, serviced_tools,
 };
 use crate::units::business::agentloop::domain::member_tools::{
-    ModuleTools, service_ops_for_modules, tool_table,
+    ModuleTools, declared_for, service_ops_for_modules, tool_table,
 };
 use crate::units::business::agentloop::domain::policy::{ToolRequest, Verdict, verdict_of};
 use crate::units::business::catalog::modules::api::Module;
 use crate::units::business::residents::api::ServiceView;
 use crate::units::business::tools::api::ToolBook;
+use crate::units::pure::registry_model::api::ToolMode;
 
 /// 目的：解释一席工具面要的全部形状事实（都由调用方从会话 meta 与各端口取来，本函数不碰 IO）。
 pub struct ExplainInput<'a> {
@@ -42,6 +43,8 @@ pub struct ExplainInput<'a> {
     pub commands: &'a crate::units::business::tools::api::CommandBook,
     /// 目的：这一席可能收进提示词的**静态文本**（文本标签, 原文）；空 = 不查「文本点名了面外的工具」。
     pub texts: &'a [(String, String)],
+    /// 目的：会话当前的工具调用形态（决定 declared 的投影）。
+    pub mode: ToolMode,
 }
 
 /// 目的：面里一个 id 的授权判定。
@@ -82,8 +85,10 @@ pub struct ExplainReport {
     pub injected_tools: Vec<String>,
     /// 目的：可调面（会话事实来源并出的 id）——**放行面**，这一席真能调的。
     pub face: Vec<String>,
-    /// 目的：**声明面**（进请求体工具声明槽与提示词清单的那份）；与 `face` 同源同值。
+    /// 目的：**声明面**——按 mode 从能力面投影出的原生 tools[] 子集。
     pub declared: Vec<String>,
+    /// 目的：当前会话的工具调用形态。
+    pub mode: ToolMode,
     /// 目的：逐 id 的判定。
     pub tools: Vec<ToolLine>,
     /// 目的：面里但工具总表与模块工具表都没有的 id（执行侧会当未知工具拒）。
@@ -105,7 +110,7 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
     wanted.extend(input.policy_tools.iter().cloned());
     wanted.extend(input.injected_tools.iter().cloned());
     let face = face_ids(&wanted, &table, input.commands);
-    let declared = face.clone();
+    let declared = declared_for(input.mode, &face);
     let mut notes: Vec<String> = Vec::new();
     if face.is_empty() {
         notes.push(
@@ -114,7 +119,7 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
     }
     let mut tools: Vec<ToolLine> = Vec::new();
     let mut orphans: Vec<String> = Vec::new();
-    for id in &declared {
+    for id in &face {
         let req = ToolRequest {
             tool: id,
             allowed: &face,
@@ -162,6 +167,7 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
         injected_tools: input.injected_tools.to_vec(),
         face,
         declared,
+        mode: input.mode,
         tools,
         orphans,
         leaks,
@@ -240,6 +246,7 @@ mod tests {
             book,
             commands: crate::presentation::cli::catalog::command_book().expect("命令簿可构建"),
             texts: &[],
+            mode: ToolMode::Standard,
         }
     }
 
@@ -279,8 +286,8 @@ mod tests {
         let book = book();
         let open = ids(&["read", "write"]);
         let report = explain(shape(&book, &open));
-        assert_eq!(report.face, open, "放行面就是会话模式固定工具命中的 id");
-        assert_eq!(report.declared, open, "两面同源");
+        assert_eq!(report.face, open, "能力面就是会话模式固定工具命中的 id");
+        assert_eq!(report.declared, open, "standard 下两个核心工具都进声明面");
         assert_eq!(report.mode_tools, open);
         assert!(
             report.tools.iter().all(|t| t.verdict == "allow"),

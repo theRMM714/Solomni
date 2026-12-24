@@ -267,6 +267,9 @@ pub(crate) fn member_with_service_tools(
         module.to_string(),
         crate::units::business::agentloop::api::ModuleTools {
             root: abs(&["mods", module]),
+            system: String::new(),
+            brief: String::new(),
+            descs: BTreeMap::new(),
             commands: BTreeMap::new(),
             books: BTreeMap::new(),
             parallel: std::collections::BTreeSet::new(),
@@ -274,6 +277,10 @@ pub(crate) fn member_with_service_tools(
         },
     );
     let allowed = crate::tests::builders::face_allowed(&modules);
+    let declared = crate::units::business::agentloop::api::declared_for(
+        crate::units::pure::registry_model::api::ToolMode::Envelope,
+        &allowed,
+    );
     let exec_svc: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
         test_tools_svc_with(
             Arc::new(SilentRunner),
@@ -283,8 +290,6 @@ pub(crate) fn member_with_service_tools(
     crate::units::business::agentloop::domain::member_tools::MemberTools {
         face: crate::units::business::agentloop::api::ToolFace {
             mode: crate::units::pure::registry_model::api::ToolMode::Envelope,
-            full_allowed: Vec::new(),
-            full_declared: Vec::new(),
             modules,
             bench: sb.clone(),
             tools_this_turn: test_prompts()
@@ -300,10 +305,10 @@ pub(crate) fn member_with_service_tools(
             module_env: Default::default(),
             runtime_roots: Vec::new(),
             // 替身手工造的面：声明面与放行面同一份（生产路径由装配机分两面）。
-            declared: allowed.clone(),
+            declared,
             allowed,
+            catalog: Vec::new(),
             kind: "single".to_string(),
-            with_modules: true,
             notes: Default::default(),
         },
         llm: test_llm_demo(),

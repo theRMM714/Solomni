@@ -43,3 +43,54 @@ commands:
         desc: 遗留问题；没有就留空
     visibility: internal
     cli: []
+  - name: tool_search
+    brief: 按关键词搜索本会话可调的能力，返回 id、分组与一句摘要。
+    desc: 按关键词搜索本会话可调的能力（工具与动作），返回 id、分组与一句摘要；查询为空时列出全部。搜到后可继续查该能力的完整用法。
+    group: 工具
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    parallel: true
+    params:
+      query:
+        type: string
+        desc: 关键词（空格分隔，全部命中才算）；省略 = 全部
+    visibility: internal
+    cli: []
+  - name: tool_help
+    brief: 查一个能力的完整用法：说明、参数 schema 与补丁等特殊工具的指南。
+    desc: 查一个能力的完整用法：说明、参数 schema 与补丁等特殊工具的指南。只能查本会话能力面里的 id；返回 JSON 文本。
+    group: 工具
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    parallel: true
+    params:
+      id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 能力的 canonical id（工具卡里的 id；模块工具是 <module>.<tool>）
+    visibility: internal
+    cli: []
+  - name: tool_call
+    brief: 按 canonical id 调用未进原生声明槽的能力：args 对象按该能力的参数契约传。
+    desc: 按 canonical id 调用未进原生声明槽的能力：参数放进 args 对象，必须符合该能力的参数契约。核心仍按原授权与执行路径校验。
+    group: 工具
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      id:
+        type: string
+        required: true
+        non_empty: true
+        desc: 要调的能力的 canonical id（工具卡里的 id）
+      args:
+        type: object
+        desc: 参数对象；符合 tool_help 返回的 schema，省略 = {}
+    visibility: internal
+    cli: []

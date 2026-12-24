@@ -16,18 +16,18 @@ flowchart RL
   K_usecase["usecase · 用例<br/>8 个单元"]
   K_mechanism["mechanism · 状态与机制<br/>24 个单元"]
   K_pure["pure · 纯<br/>7 个单元"]
-  K_mechanism -->|"137 处 / 39 对"| K_pure
+  K_mechanism -->|"142 处 / 39 对"| K_pure
   K_usecase -->|"113 处 / 20 对"| K_pure
   K_usecase -->|"490 处 / 65 对"| K_mechanism
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
-| mechanism · 状态与机制 | pure · 纯 | 39 | 137 |
+| mechanism · 状态与机制 | pure · 纯 | 39 | 142 |
 | usecase · 用例 | pure · 纯 | 20 | 113 |
 | usecase · 用例 | mechanism · 状态与机制 | 65 | 490 |
 
-> 3 种跨种类边、124 对单元、740 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨种类边、124 对单元、745 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-kinds -->
 
 ## 二、同种类：没有先后，只有不成环
@@ -37,9 +37,9 @@ flowchart RL
 <!-- BEGIN:dependency-same -->
 | 种类 | 从 | 到 | 引用处 |
 | --- | --- | --- | --- |
-| mechanism · 状态与机制 | `agentloop` | `tools` | 39 |
+| mechanism · 状态与机制 | `agentloop` | `tools` | 44 |
 | mechanism · 状态与机制 | `agentloop` | `llm` | 31 |
-| mechanism · 状态与机制 | `agentloop` | `prompt` | 20 |
+| mechanism · 状态与机制 | `agentloop` | `prompt` | 22 |
 | mechanism · 状态与机制 | `tools` | `workbench` | 20 |
 | mechanism · 状态与机制 | `agentloop` | `transcript` | 18 |
 | mechanism · 状态与机制 | `vm` | `sandbox` | 18 |
@@ -202,8 +202,8 @@ flowchart RL
 | `session_ops` | `tools` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `system` | `provision` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `turn` | `prompt` | usecase · 用例 → mechanism · 状态与机制 | 1 |
-| `agentloop` | `tool_names` | mechanism · 状态与机制 → pure · 纯 | 24 |
-| `agentloop` | `registry_model` | mechanism · 状态与机制 → pure · 纯 | 20 |
+| `agentloop` | `tool_names` | mechanism · 状态与机制 → pure · 纯 | 28 |
+| `agentloop` | `registry_model` | mechanism · 状态与机制 → pure · 纯 | 21 |
 | `catalog` | `registry_model` | mechanism · 状态与机制 → pure · 纯 | 15 |
 | `sandbox` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 7 |
 | `catalog` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 5 |

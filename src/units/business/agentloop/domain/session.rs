@@ -328,11 +328,11 @@ impl AgentSession {
             docs: Default::default(),
         };
         s.set_next_line(0);
-        // 身份块的环境条件读声明面（整场会话恒定）；执行校验读放行面，两份各有各的读者。
+        // 环境 has_tool 读会话能力面（整场会话恒定）；不再读按模式投影的声明面。
         s.params.tools_this_turn = s
             .tools
             .as_ref()
-            .map(|t| t.declared().to_vec())
+            .map(|t| t.face.allowed.clone())
             .unwrap_or_default();
         s
     }
@@ -388,6 +388,11 @@ impl AgentSession {
             docs: Default::default(),
         };
         s.set_next_line(next);
+        s.params.tools_this_turn = s
+            .tools
+            .as_ref()
+            .map(|t| t.face.allowed.clone())
+            .unwrap_or_default();
         s
     }
 
@@ -400,6 +405,11 @@ impl AgentSession {
     pub fn set_tool_mode(&mut self, mode: crate::units::pure::registry_model::api::ToolMode) {
         if let Some(t) = self.tools.as_mut() {
             t.face.mode = mode;
+            // 模式只重投影声明面；能力面（allowed）不随模式动——授权/watch 读它。
+            t.face.declared = crate::units::business::agentloop::domain::member_tools::declared_for(
+                mode,
+                &t.face.allowed,
+            );
         }
     }
 

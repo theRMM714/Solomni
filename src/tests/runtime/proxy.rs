@@ -604,8 +604,8 @@ pub(crate) fn the_proxy_identity_is_the_role_prompt() {
     );
     assert!(identity.contains("w-role"), "环境块不能缺席：{}", identity);
     assert!(
-        identity.contains("工具调用约定："),
-        "调用约定不能缺席（少了模型不知道能调工具）：{}",
+        !identity.contains("工具调用约定："),
+        "工具使用说明移到稳定前缀的独立块，不再重复进身份块：{}",
         identity
     );
 
@@ -622,14 +622,14 @@ pub(crate) fn the_proxy_identity_is_the_role_prompt() {
         .expect("问身份")
         .expect("普通会话在表里");
     assert!(plain.contains("w-role-plain"), "{}", plain);
-    assert!(plain.contains("工具调用约定："), "{}", plain);
+    assert!(!plain.contains("工具调用约定："), "{}", plain);
     assert!(
         !plain.contains("你是核心代理"),
         "普通会话不该有代理席：{}",
         plain
     );
-    // 机制说明是**回合事实**（L1，随工具清单一同注入），两份身份块里都不该有它；
-    // 按会话类别取哪一份由 MemberTools::turn_block 判，另有面级用例覆盖。
+    // 机制说明进入稳定前缀的「工具使用说明」块，两份身份块里都不该有它；
+    // 按会话类别取哪一份由 MemberTools::tool_usage_block 判，另有面级用例覆盖。
     assert!(!plain.contains("单 agent 工作"), "{}", plain);
     assert!(!plain.contains("派完活就让出回合"), "{}", plain);
 }
