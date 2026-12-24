@@ -483,6 +483,7 @@ assert((await reg('upsert_provider', { id: 'mock', base_url: MOCK_BASE + '/v1', 
 // 假供应商按**手写信封**回话（见 mock.js）：这里显式选信封，别用缺省 native。
 assert((await reg('upsert_model', { id: 'm1', name: 'M1', api_model: 'm1', provider: 'mock', note: '', tools: 'envelope' })).status === 200, '登记模型 m1');
 assert((await reg('upsert_model', { id: 'm2', name: 'M2', api_model: 'm2', provider: 'mock', note: '', tools: 'envelope' })).status === 200, '登记模型 m2');
+assert((await reg('upsert_model', { id: 'm3', name: 'M3', api_model: 'm3', provider: 'mock', note: '', tools: 'shell-only' })).status === 200, '登记 shell-only 模型 m3');
 assert((await reg('set_core_model', { id: 'm1' })).status === 200, '设核心默认 m1');
 assert((await reg('upsert_agent', { name: '单兵', modules: ['summarizer'], model: 'm1', note: 'e2e' })).status === 200, '登记 agent 单兵');
 assert((await reg('upsert_agent', { name: '双子', modules: ['research', 'reviewer'], model: 'm2', note: 'e2e 多模块' })).status === 200, '登记 agent 双子（2 模块 / m2）');
@@ -1236,6 +1237,57 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
       const vfp = require('child_process').spawnSync('pgrep', ['-af', 'virtiofsd'], { encoding: 'utf8' });
       const vfAlive = (vfp.stdout || '').split('\n').filter((l) => l.includes('--socket-path') && l.includes('solomni-virtiofs-'));
       assert(vfAlive.length === 0, '删除会话后 virtiofsd 进程销毁', vfAlive.join(' | ').slice(0, 240));
+    }
+    // shell-only 模型只有一个 shell；这一段专门走前缀 + CLI 工具门（Windows 宿主 → Linux guest）。
+    const nameVmShell = 'e2e-vm-shell-only-' + Date.now();
+    const cShellOnly = await api('POST', '/api/commands/create_session', {
+      sandbox: { policy: 'vm', params: { guest: vmGuest }, pins: {} },
+      name: nameVmShell, kind: 'single',
+      agents: [{ name: '探针兵', transient: true, modules: [], model: 'm3' }],
+    });
+    assert(cShellOnly.status === 200, '直接建虚拟机档 shell-only 工作', cShellOnly.text.slice(0, 300));
+    if (cShellOnly.status === 200) {
+      const saidShellOnly = await act(nameVmShell, 'send_message', { text: '虚拟机档 shell-only' });
+      assert(saidShellOnly.status === 200, '虚拟机档 shell-only 发言', saidShellOnly.text.slice(0, 200));
+      const lShellOnly = await lines(nameVmShell);
+      const only = (lShellOnly.filter((x) => x.tool).pop() || {}).tool || {};
+      const onlyOut = String(only.output || '');
+      assert(
+        only.name === 'shell' && only.ok === true && onlyOut.includes('SHIM-SHELL-ONLY-OK'),
+        '虚拟机的 shell-only 模型经 CLI 工具门成功执行（前缀能被 bash 解析）',
+        JSON.stringify(only).slice(0, 800),
+      );
+      assert(
+        onlyOut.includes('"id": "shell"') && !onlyOut.includes('function global:solomni'),
+        'guest 的 solomni 函数用 POSIX 入口和 guest 路径运行，输出真实目录',
+        onlyOut.slice(0, 500),
+      );
+      assert(
+        /Debian GNU\/Linux/.test(onlyOut),
+        '这条 shell-only 命令实际跑在 guest（不是宿主）',
+        onlyOut.slice(0, 500),
+      );
+      const catFile = path.join(dir(nameVmShell), '探针兵', 'shell-only-catalog.json');
+      assert(
+        fs.existsSync(catFile) && fs.readFileSync(catFile, 'utf8').includes('"id": "shell"'),
+        'shell-only 写进 cwd 的工具目录回落到宿主私有沙箱',
+        catFile,
+      );
+      const delShellOnly = await api('POST', '/api/history/' + encodeURIComponent(nameVmShell) + '/delete', {});
+      assert(delShellOnly.status === 200, '删除虚拟机档 shell-only 会话', delShellOnly.text.slice(0, 200));
+      assert(await waitDirGone(dir(nameVmShell), 30000), '删除 shell-only 会话后目录清掉', nameVmShell);
+      assert(
+        await waitNoLiveProc((p) => p.purpose === 'guest', 60000),
+        '删除 shell-only 会话后 guest 销毁',
+        JSON.stringify(await liveProcs()).slice(0, 300),
+      );
+      if (hostWindows) {
+        assert(
+          await waitNoLiveProc((p) => p.purpose === 'share:smb', 60000),
+          '删除 shell-only 会话后 SMB 共享守护进程销毁',
+          JSON.stringify(await liveProcs()).slice(0, 300),
+        );
+      }
     }
     // 虚拟机档 + 外部工作区（opt-in 真机）：会话树与外部根各挂一条稳定根；guest 内的可见面按**当次允许集**判——
     // 共享主副本不进 shell 的围栏，只有声明 fs.read: workspace 的工具调用读得到它（写一律被拒）。

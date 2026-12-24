@@ -1,20 +1,15 @@
-//! 目的：shell-only 的会话工具门——私有目录的请求/响应队列，shim 在 shell 里调用。
-//! 管：shim 落盘与 PATH 前缀、队列轮询、用本回合完整工具面执行、响应回写；平台 shim 由 backend 选。
+//! 目的：shell-only 的会话工具门——按实际执行目标的 OS 生成 shim 入口，私有目录的请求/响应队列，shim 在 shell 里调用。
+//! 管：shim 落盘与 PATH 前缀、队列轮询、用本回合完整工具面执行、响应回写；前端语法与路径按 guest OS 或宿主选。
 //! 不管：工具实现、CLI 人类门、围栏（sandbox 执行面）。
 //! 联动：`tools::run_shell` 在 ShellOnly 模式调用；队列在 `kernel::api::control`。
 
-#[cfg(unix)]
 mod unix;
-#[cfg(windows)]
 mod windows;
-#[cfg(unix)]
-use unix as backend;
-#[cfg(windows)]
-use windows as backend;
 
 use crate::kernel::api::control::{ControlError, Queue};
 use crate::kernel::api::fs;
 use crate::units::business::agentloop::domain::member_tools::MemberTools;
+use crate::units::business::sandbox::api::GuestOs;
 use crate::units::business::sandbox::api::{ExecOutcome, ExecRequest};
 use crate::units::business::tools::api::{ResultBudget, ToolOutcome};
 use std::path::Path;
@@ -22,8 +17,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 const SHIM: &str = include_str!("shell_control/solomni.py");
 
-/// 目的：建私有 shim 目录、写 Python shim、调平台 backend 写入口并给 PATH 前缀。
-pub(crate) fn prepare(private: &Path, cwd_view: &str, script: &mut String) -> Result<(), String> {
+/// 目的：建私有 shim 目录、写 Python shim、按实际执行目标选入口前缀并拼在用户脚本前。
+/// 约束：guest 目标按 guest OS 选语法并用 guest 视图路径；本机目标按宿主 OS 与宿主路径选。
+pub(crate) fn prepare(
+    private: &Path,
+    cwd_view: &str,
+    guest_os: Option<GuestOs>,
+    script: &mut String,
+) -> Result<(), String> {
     let dir = private.join(".solomni");
     let _ = fs::remove_tree(&dir);
     fs::ensure_dir(&dir).map_err(|e| format!("建 shell 工具门目录失败：{}", e.message))?;
@@ -34,8 +35,27 @@ pub(crate) fn prepare(private: &Path, cwd_view: &str, script: &mut String) -> Re
         fs::Expect::Any,
     )
     .map_err(|e| format!("写 solomni shim 失败：{}", e.message))?;
-    let shim_view = Path::new(cwd_view).join(".solomni");
-    let prefix = backend::prepare(&dir, &shim_view.to_string_lossy())?;
+    let host_py = dir.join("solomni.py");
+    let host_py = host_py.to_string_lossy();
+    // guest 视图路径按 guest 方言拼接；不能用宿主 Path，否则跨方言时会混用分隔符。
+    let sep = if guest_os == Some(GuestOs::Windows) {
+        '\\'
+    } else {
+        '/'
+    };
+    let view_py = format!(
+        "{}{}.solomni{}{}",
+        cwd_view.trim_end_matches(['/', '\\']),
+        sep,
+        sep,
+        "solomni.py"
+    );
+    let prefix = match guest_os {
+        Some(GuestOs::Windows) => windows::prefix(&view_py),
+        Some(_) => unix::prefix(&view_py),
+        None if crate::kernel::api::platform::IS_WINDOWS => windows::prefix(&host_py),
+        None => unix::prefix(&host_py),
+    };
     *script = format!("{}{}", prefix, script);
     Ok(())
 }
@@ -195,4 +215,90 @@ fn answer(
         "output": outcome.output,
         "exit": if outcome.ok { 0 } else { 3 },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::units::business::sandbox::api::GuestOs;
+
+    fn prepared(
+        name: &str,
+        guest_os: Option<GuestOs>,
+        cwd_view: &str,
+    ) -> (String, std::path::PathBuf) {
+        let private = crate::tests::scratch(name).join("private");
+        let mut script = "echo ok".to_string();
+        prepare(&private, cwd_view, guest_os, &mut script).expect("写 shell-only 前缀");
+        assert!(private.join(".solomni").join("solomni.py").is_file());
+        (script, private)
+    }
+
+    #[test]
+    fn linux_guest_gets_posix_prefix_and_guest_visible_shim() {
+        let (script, _) = prepared(
+            "shell-control-linux-guest",
+            Some(GuestOs::Linux),
+            "/solomni-host/d/work/private",
+        );
+        assert!(
+            script.starts_with("solomni() {"),
+            "Linux guest 必须用 POSIX 函数前缀：{script}"
+        );
+        assert!(
+            script.contains("'/solomni-host/d/work/private/.solomni/solomni.py'"),
+            "shim 必须是 guest 可见路径：{script}"
+        );
+        assert!(script.ends_with("echo ok"));
+        assert!(!script.contains("function global:solomni"));
+        #[cfg(unix)]
+        {
+            let out = std::process::Command::new("bash")
+                .args(["-n", "-c", &script])
+                .output()
+                .expect("调用 bash -n");
+            assert!(
+                out.status.success(),
+                "Linux guest 脚本必须能被 bash 解析：{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+    }
+
+    #[test]
+    fn windows_guest_gets_powershell_prefix_and_guest_visible_shim() {
+        let (script, _) = prepared(
+            "shell-control-windows-guest",
+            Some(GuestOs::Windows),
+            "C:\\work\\private",
+        );
+        assert!(
+            script.starts_with("function global:solomni { python '"),
+            "Windows guest 必须用 PowerShell 函数前缀：{script}"
+        );
+        assert!(
+            script.contains("'C:\\work\\private\\.solomni\\solomni.py'"),
+            "Windows guest 的 shim 必须是 guest 路径：{script}"
+        );
+        assert!(script.ends_with("echo ok"));
+        assert!(!script.contains("solomni() {"));
+    }
+
+    #[test]
+    fn host_keeps_host_path_prefix() {
+        let view = if cfg!(windows) {
+            "Z:\\not-the-host-path"
+        } else {
+            "/not-the-host-path"
+        };
+        let (script, private) = prepared("shell-control-host", None, view);
+        let host_py = private
+            .join(".solomni")
+            .join("solomni.py")
+            .to_string_lossy()
+            .into_owned();
+        assert!(script.contains(&host_py), "本机档继续用宿主路径：{script}");
+        assert!(!script.contains(view), "本机档不能误用视图路径：{script}");
+        assert!(script.ends_with("echo ok"));
+    }
 }

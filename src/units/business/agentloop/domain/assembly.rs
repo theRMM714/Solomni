@@ -65,6 +65,8 @@ pub struct MemberSpec<'a> {
     pub shell: Arc<ShellSlot>,
     /// 目的：工具环境事实（围栏 / 注入项 / 运行路径 / 工具链根），由 turn 侧的 `env` 派生后拷入。
     pub env: MemberEnvParts,
+    /// 目的：这一席实际执行目标的 guest OS；None = 本机档。
+    pub guest_os: Option<GuestOs>,
     /// 目的：会话模式固定的核心工具组（创建时从 Profile.tools 快照）。
     pub mode_tools: &'a [String],
     /// 目的：创建者在创建时注入的会话协议工具。
@@ -215,6 +217,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
             // 围栏、模块注入项、运行路径与工具链根都由 turn 侧的 env 派生后拷进来（本文件不给第二份）。
             fence: spec.env.fence.clone(),
             access: spec.env.access.clone(),
+            guest_os: spec.guest_os,
             module_env: spec.env.module_env.clone(),
             runtime_roots: spec.env.runtime_roots.clone(),
             // 这一席的工具面**由装配机按开放配置合成**（越权校验的唯一判据）：给什么写什么，代码里不留第二份名单。

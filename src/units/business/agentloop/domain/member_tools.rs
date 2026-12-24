@@ -215,6 +215,9 @@ pub struct ToolFace {
     pub fence: crate::kernel::api::fence::FencePlan,
     /// 目的：本会话的访问计划（隔离与围栏要求）：执行面按它决定装不装机制。
     pub access: crate::units::business::sandbox::api::AccessPlan,
+    /// 目的：这一席实际执行目标的 guest OS；None = 本机档。
+    /// 约束：shell-only 的 shim 前缀与路径按它选，不按宿主编译平台猜。
+    pub guest_os: Option<crate::units::business::sandbox::api::GuestOs>,
     /// 目的：模块 id → 该模块隐私字段的注入项（env 名 → 值）；起进程时只走环境，不进命令行。
     pub module_env: std::collections::BTreeMap<String, Vec<(String, String)>>,
     /// 目的：本机档运行包的生效 PATH（由 packages 计划给出；虚拟机档 / 没有包 = None）。

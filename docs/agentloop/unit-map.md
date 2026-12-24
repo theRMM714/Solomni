@@ -28,8 +28,8 @@
 | `src/units/business/agentloop/engine/feedback.rs` | 工具拒绝回执与可用清单（`available_tools` / `refuse` / `deny`） |
 | `src/units/business/agentloop/engine/io.rs` | 回合 IO 与结论：`TurnIo`（调用参数 / 裁决队 / 提问端口）与 `MemberTurn` / `CompactedTurn` |
 | `src/units/business/agentloop/engine/round.rs` | 轮循环与行构造：请求装配 `assemble`、`converse_with`、`build_round_lines`（唯一构造函数）、轮 / 回复词汇 |
-| `src/units/business/agentloop/detail/shell_control.rs` | shell-only 的会话工具门：私有目录 shim、队列轮询、用完整工具面执行 |
-| `src/units/business/agentloop/detail/shell_control/windows.rs` | Windows shim 入口：PowerShell 函数前缀 |
-| `src/units/business/agentloop/detail/shell_control/unix.rs` | Unix shim 入口：sh 函数前缀 |
+| `src/units/business/agentloop/detail/shell_control.rs` | shell-only 的会话工具门：私有目录 shim、队列轮询、用完整工具面执行；按实际执行目标的 OS 选前缀并用 guest 视图路径 |
+| `src/units/business/agentloop/detail/shell_control/windows.rs` | PowerShell 语法的 shim 入口：Windows 宿主与 Windows guest 共用 |
+| `src/units/business/agentloop/detail/shell_control/unix.rs` | POSIX shell 语法的 shim 入口：Linux / macOS 宿主与 guest 共用 |
 | `src/units/business/agentloop/detail/shell_control/solomni.py` | shell-only 的 Python shim：参数转 JSON、请求/响应队列 |
 | `src/units/business/agentloop/engine/tools.rs` | 成员回合的工具循环：能力面在场（`face_has`）→ `Policy`（只看能力面）→ `tool_search` / `tool_help` 只读 / `tool_call` 展开为真实工具 → 并发调度 → 执行 → 回填；shell 与模块命令都经 `Sandbox::precheck` / `run`，引擎不按执行环境分叉；版本化动作全部经工作台策略给的 `BenchDriver`（门禁 / 写前拦 / 写后存档 / 批末采纳 / 过期读取），引擎不认识版本库 |

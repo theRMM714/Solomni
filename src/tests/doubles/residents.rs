@@ -302,6 +302,7 @@ pub(crate) fn member_with_service_tools(
                 crate::kernel::api::fence::NetPolicy::from_flag(false),
             ),
             access: crate::units::business::sandbox::api::AccessPlan::host(false),
+            guest_os: None,
             module_env: Default::default(),
             runtime_roots: Vec::new(),
             // 替身手工造的面：声明面与放行面同一份（生产路径由装配机分两面）。

@@ -379,6 +379,26 @@ http.createServer((req, res) => {
     } else if (sawToolResult && allUser.includes('跑 shell')) {
       // shell 的第二轮：两次调用都拿到结果后收尾（第一条成功、第二条非零退出）。
       content = JSON.stringify({ type: 'say', text: 'shell 跑完了' });
+    } else if (user.includes('虚拟机档 shell-only')) {
+      // shell-only 的 VM 段：经 shell 工具调 solomni CLI 工具门，验证 guest 前缀与 guest shim 路径。
+      let boundary = -1;
+      for (let i = 0; i < msgs.length; i++) if (msgs[i].role === 'user') boundary = i;
+      const ran = msgs.slice(boundary + 1).filter((m) => m.role === 'tool').length;
+      if (ran === 0) {
+        calls = [{
+          id: 'call_vm_shell_only',
+          type: 'function',
+          function: {
+            name: 'shell',
+            arguments: JSON.stringify({
+              command: "solomni tools --json > shell-only-catalog.json && cat shell-only-catalog.json && grep '^PRETTY_NAME=' /etc/os-release && printf 'SHIM-SHELL-ONLY-OK\\n'",
+              timeout_secs: 60,
+            }),
+          },
+        }];
+      } else {
+        content = JSON.stringify({ type: 'say', text: 'guest shell-only 跑完了' });
+      }
     } else if (sawToolResult && user.includes('虚拟机档 shell')) {
       // VM 档第二次发言：先跑一条 guest shell，拿到结果后收尾。
       let boundary = -1;

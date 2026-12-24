@@ -53,13 +53,16 @@ pub(crate) fn runtime_base_roots_are_only_put_on_host_member_tools() {
         host.runtime_roots.contains(&abs(&["base"])),
         "基础工具链根要进宿主 shell 的只读根"
     );
+    assert!(host.guest_os.is_none(), "本机档不能带 guest OS");
+    let mut vm_facts = crate::units::business::sandbox::api::SandboxFacts::guest("guest");
+    vm_facts.guest_os = Some("linux".to_string());
     let vm = core.turn.member_face(
         &[],
         &sb,
         BTreeMap::new(),
         crate::units::pure::registry_model::api::ToolMode::Envelope,
         "single",
-        &crate::units::business::sandbox::api::SandboxFacts::guest("guest"),
+        &vm_facts,
         &crate::units::business::sandbox::api::SandboxDecl::of(
             crate::units::business::sandbox::api::VM_POLICY,
         ),
@@ -72,5 +75,10 @@ pub(crate) fn runtime_base_roots_are_only_put_on_host_member_tools() {
     assert!(
         !vm.runtime_roots.contains(&abs(&["base"])),
         "宿主基础工具链根不能进 guest 围栏"
+    );
+    assert_eq!(
+        vm.guest_os,
+        Some(crate::units::business::sandbox::api::GuestOs::Linux),
+        "虚拟机档的实际 guest OS 要随工具面带到 shell-only 前缀"
     );
 }
