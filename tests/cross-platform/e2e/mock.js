@@ -248,15 +248,14 @@ http.createServer((req, res) => {
       }
     } else if (sys.includes('mcp-toolbox') && allUser.includes('MCP 工具箱')) {
       // MCP 常驻服务（L4）：操作以「模块 + 服务名.操作名」寻址；回执来自真进程，夹具只转述。
-      // **参数契约必须先声明给模型**（真实模型曾因看不到 text/key 而反复瞎试）：少了就如实拒绝，
-      // 让「服务操作被调用并成功」那条断言失败，而不是静默放行。
-      // 收尾用**纯正文**（普通说话不必包成工具）：把服务给的摘要原样念回来。
-      if (!sys.includes('要摘要的文本')) {
-        content = '参数契约没有声明给我：toolbox.sha256 缺 text 的说明，无法调用。';
+      // 工具卡只给 id 与摘要，**参数契约按需向 tool_help 要**（不再假设它常驻系统提示词）。
+      // 模型必须先查 help 看到 text 的说明，再调真服务；收尾用纯正文把服务给的摘要原样念回来。
+      if (!allUser.includes('要摘要的文本')) {
+        content = env('tool_help', { id: 'mcp-toolbox.toolbox.sha256' });
+      } else if (!allUser.includes(SHA_SOLOMNI)) {
+        content = JSON.stringify({ type: 'tool', module: 'mcp-toolbox', name: 'toolbox.sha256', args: { text: 'solomni' } });
       } else {
-        content = sawToolResult
-          ? '服务算出的摘要：' + SHA_SOLOMNI
-          : JSON.stringify({ type: 'tool', module: 'mcp-toolbox', name: 'toolbox.sha256', args: { text: 'solomni' } });
+        content = '服务算出的摘要：' + SHA_SOLOMNI;
       }
     } else if (sys.includes('你是核心代理')) {
       // 代理模式（T5 旅程）：核心代用户挑人 → 建子工作 → 转达，最后收尾。

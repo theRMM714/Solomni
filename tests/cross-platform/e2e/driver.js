@@ -841,6 +841,9 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
       console.log('   工具 ' + (r.module || '') + '.' + r.name + (r.ok ? ' 成功' : ' 失败') + ' → '
         + String(r.output || '').replace(/\s+/g, ' ').slice(0, 300));
     }
+    const helpRow = rowsM.filter((r) => r.name === 'tool_help').pop();
+    assert(!!helpRow && helpRow.ok === true,
+      '服务操作的参数契约经 tool_help 按需查到', JSON.stringify(helpRow || {}).slice(0, 300));
     const shaRow = rowsM.filter((r) => r.module === MCP_MODULE && r.name === 'toolbox.sha256').pop();
     assert(!!shaRow && shaRow.ok === true,
       '服务操作 toolbox.sha256 被调用并成功（经常驻服务路由）', JSON.stringify(shaRow || {}).slice(0, 300));
