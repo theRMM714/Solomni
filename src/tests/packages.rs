@@ -32,7 +32,7 @@ pub(crate) fn base_capabilities_prefer_project_then_usable_host_fallback() {
     let has = |_: &str| false;
     let bin_ok = |_: &Path| true;
     let current = OsStr::new("");
-    let base = vec![("python".to_string(), "3.14.9".to_string())];
+    let base = vec![("python".to_string(), "3.15.3".to_string())];
     let mut fallback = BTreeMap::new();
     fallback.insert(
         "cc".to_string(),
@@ -63,7 +63,7 @@ pub(crate) fn base_capabilities_prefer_project_then_usable_host_fallback() {
         plan.providers.get("python"),
         Some(&pkgs::Provider::Base {
             id: "python".to_string(),
-            version: "3.14.9".to_string(),
+            version: "3.15.3".to_string(),
         })
     );
     assert_eq!(plan.providers.get("gcc"), Some(&pkgs::Provider::Host));
@@ -186,7 +186,7 @@ pub(crate) fn exec_vm_tier_reports_missing_ambiguous_and_unavailable() {
             .packages
             .is_empty()
     );
-    // 别名：模块声明的 python3 / gcc 与 guest 自带的 python / cc 是同一能力（以前是字符串全等，会误报缺）。
+    // 别名：模块声明的 python3 / gcc 与 guest 自带的 python / cc 是同一能力。
     let aliased = vec![
         module_with_runtimes("a", &["python3"]),
         module_with_runtimes("b", &["gcc"]),

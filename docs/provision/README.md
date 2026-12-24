@@ -56,7 +56,7 @@
 4. 装通用内核。cloud 内核的 `CONFIG_NET_9P` 没编，9p 回退档用不了；只在「已装 ABI 真带 `9pnet_virtio` 模块」时沿用，否则装与 rootfs 同 Debian 大版本的**普通**通用内核（排除 `-rt-` / `-cloud-`）。
 5. 装 `qemu-guest-agent`：候选按 Debian 大版本排（同代优先），每份都要在基础根里 `unshare -r` + `chroot` 跑 `qemu-ga --version` 自证；自证不过就换下一份，全不过硬失败。
 6. 清掉 cloud 镜像留下的 `fstab` 与 remount 单元；补 9p / virtio 模块，在 chroot 里生成 initrd，并换 `vmlinuz` / `initrd.img` 两个稳定软链。
-7. **构建期烘默认运行能力**（不再有运行期编排）：chroot 里 apt 装 `python3 gcc g++ make libc6-dev xz-utils curl ca-certificates cifs-utils bash` 以及常用开发工具 `gdb pkg-config cmake ninja-build autoconf automake patch zip unzip git python3-pip python3-venv python3-dev`；Node 走 `links.yaml` 固定 URL + sha256 的官方二进制解到 `/opt/solomni/toolchains/node/24.11.0`，随后用自带 npm 装固定版本 TypeScript（`typescript` 字段，`tsc --version` 自证）；写 `gcc/g++/cc/c++` 包装，并在 chroot 里跑 `python -V` / `node --version` / bash 的 pipefail + `[[ ]]` / 一次最小 TypeScript 类型检查 / 一次最小 C++ 编译自证。默认运行能力是 `python`、`node`、`cc`、`gcc`、`bash`、`typescript`；有 bash 时 shell 工具的顶层命令用 `bash -c`，没有就回退 `/bin/sh -c`，`/bin/sh` 仍是 dash。
+7. **构建期烘默认运行能力**（不再有运行期编排）：chroot 里 apt 装 `python3 gcc g++ make libc6-dev xz-utils curl ca-certificates cifs-utils bash` 以及常用开发工具 `gdb pkg-config cmake ninja-build autoconf automake patch zip unzip git python3-pip python3-venv python3-dev`；Node 走 `links.yaml` 固定 URL + sha256 的官方二进制解到 `/opt/solomni/toolchains/node/26.15.1`，随后用自带 npm 装固定版本 TypeScript（`typescript` 字段，`tsc --version` 自证）；写 `gcc/g++/cc/c++` 包装，并在 chroot 里跑 `python -V` / `node --version` / bash 的 pipefail + `[[ ]]` / 一次最小 TypeScript 类型检查 / 一次最小 C++ 编译自证。默认运行能力是 `python`、`node`、`cc`、`gcc`、`bash`、`typescript`；有 bash 时 shell 工具的顶层命令用 `bash -c`，没有就回退 `/bin/sh -c`，`/bin/sh` 仍是 dash。
 8. 写 systemd-networkd DHCP 配置（`10-solomni.network`）并启用 `systemd-networkd` / `systemd-resolved`；`resolv.conf` 指向 slirp 的 `10.0.2.3`。这是 cloud-init 被关掉后两平台共用的配网。
 9. `cloud-init clean --logs --machine-id` 清掉实例状态与 machine-id，并写 `/etc/cloud/cloud-init.disabled`（官方关闭方式）；首启不再联网、不再走 cloud-init 时序。
 10. 写 `guest.yaml`：`clients: [9p, virtiofs, cifs]`、`runtimes: [python, node, cc, gcc, bash, typescript]`（构建期已自证）、`agent: qga`。一份画像同时服务两平台（Linux 共享链仍取 9p / virtiofs，Windows 取 cifs）。
@@ -95,7 +95,7 @@
 - 按依赖族发版：QEMU 用 `qemu/<版本>`，virtiofsd 用 `virtiofsd/<版本>`，guest 虚拟根用 `guest/debian-13-<快照>`；不走一个包住所有依赖的 `deps` 大包。
 - 清单写 `source: release:<tag>/<资产>`；`links.yaml` 的 `release.base` 只是下载根，不带具体版本。
 - 每个 release 带 `SHA256SUMS`；QEMU 的 release 同时带 GPL 对应源码与打包源码，virtiofsd 的 release 带许可证副本，guest 虚拟根带 Debian 快照来源 / 许可说明（见 `dependencies/THIRD-PARTY-NOTICES.md`）。
-- 旧 release 在仍被 Solomni 版本引用时**不删、不覆盖**；升级时新增 tag，旧 tag 保留。
+- QEMU / virtiofsd 的旧 release 在仍被 Solomni 版本引用时**不删、不覆盖**；升级时新增 tag，旧 tag 保留。**guest 虚拟根的 `guest/debian-13-<快照>` 例外**：用户已明确要求旧 guest release 不保留，重建同一快照（换默认运行能力等）或升快照时直接删除旧 release 与 tag、重建同名预发布。
 - 哈希仍由 `node pins.js update` 生成；`pins.js check` 只读比对当前 pin，不判断是否有新版本。
 
 ## 七、补齐后的生效方式

@@ -84,7 +84,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: "26"
 
       # 分类器自带样例自测与 include_str! 文档消费自检：自测失败 = job 失败，下游按全量兜底。
       # 从 base 取分类器副本再执行：PR 若改 tests/ci-changes.mjs 想把自己判成全文档，改的是 head 的脚本，
@@ -140,7 +140,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: "26"
 
       # 闸门与复用判据都是纯函数：合进去之前先在这一步把全部样例跑过（缺证据必须判「不复用」）。
       - name: 闸门 / 复用判定自检
@@ -199,7 +199,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: "26"
 
       # 只跑文档自身的检查（门户/链接/根文档路由），不编译、不跑三平台。
       - name: 文档审查
@@ -230,7 +230,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: "26"
 
       # 只跑代码↔文档结构审查，不编译、不跑三平台。
       - name: 结构审查
@@ -262,7 +262,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: "26"
 
       # 闸门 / 复用 / 发布批量提交的纯函数自测：要合并进去的 gate 逻辑必须在这一步就验过（各 13 例，含「覆盖率不参与判定」
       # 与「复用证据不完整就不赦免 skipped」；ci-publish 自测钉住 Git Data API 的 5 请求序列与 base_tree）。
@@ -360,7 +360,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: "26"
 
       - name: 按变更类型核对五个 lane
         env:

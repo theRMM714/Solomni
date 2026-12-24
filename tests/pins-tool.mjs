@@ -39,8 +39,8 @@ assert.equal(pins.firstSha("没有哈希"), null);
 assert.equal(pins.shaFromShasums(H + "  node.tar.xz\n", "node.tar.xz"), H);
 assert.equal(pins.shaFromShasums(H + "  *node.tar.xz\n", "node.tar.xz"), H);
 assert.equal(pins.shaFromShasums(H + "  other.tar.xz\n", "node.tar.xz"), null);
-assert.equal(pins.findZigShasum({ "0.15.2": { "x86_64-linux": { tarball: "u", shasum: H.toUpperCase() } } }, "u"), H);
-assert.equal(pins.findZigShasum({ "0.15.2": { "x86_64-linux": { tarball: "u" } } }, "u"), null);
+assert.equal(pins.findZigShasum({ "0.17.1": { "x86_64-linux": { tarball: "u", shasum: H.toUpperCase() } } }, "u"), H);
+assert.equal(pins.findZigShasum({ "0.17.1": { "x86_64-linux": { tarball: "u" } } }, "u"), null);
 
 // ④ GitHub release 坐标与自托管 source：旧 base=.../dependencies/ 与新 base=.../download/ 都要认。
 const gh = pins.githubRelease("https://github.com/o/r/releases/download/t/a.bin");
@@ -69,21 +69,21 @@ assert.equal(rt.asset, "a.bin");
 assert.equal(rt.url, "https://github.com/o/r/releases/download/virtiofsd/1.14.0/a.bin");
 
 // ⑤ 链接键 → 校验源：Node 用 SHASUMS256.txt，Zig 用 index.json，Python 用 release digest。
-let t = pins.linkTarget("toolchain.node.24.11.0.linux-x86_64", "https://nodejs.org/dist/v24.11.0/node-v24.11.0-linux-x64.tar.xz");
+let t = pins.linkTarget("toolchain.node.26.15.1.linux-x86_64", "https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.xz");
 assert.equal(t.kind, "shasums");
-assert.equal(t.url, "https://nodejs.org/dist/v24.11.0/SHASUMS256.txt");
-assert.equal(t.name, "node-v24.11.0-linux-x64.tar.xz");
-t = pins.linkTarget("toolchain.zig.0.15.2.linux-x86_64", "https://ziglang.org/download/0.15.2/zig-x86_64-linux-0.15.2.tar.xz");
+assert.equal(t.url, "https://nodejs.org/dist/v26.15.1/SHASUMS256.txt");
+assert.equal(t.name, "node-v26.15.1-linux-x64.tar.xz");
+t = pins.linkTarget("toolchain.zig.0.17.1.linux-x86_64", "https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz");
 assert.equal(t.kind, "zig");
 assert.equal(t.url, "https://ziglang.org/download/index.json");
 t = pins.linkTarget(
-  "toolchain.python.3.14.9.linux-x86_64",
-  "https://github.com/astral-sh/python-build-standalone/releases/download/20261021/cpython-3.14.9+20261021-x86_64-unknown-linux-gnu-install_only.tar.gz",
+  "toolchain.python.3.15.3.linux-x86_64",
+  "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.15.3+20261215-x86_64-unknown-linux-gnu-install_only.tar.gz",
 );
 assert.equal(t.kind, "github");
 assert.equal(t.owner, "astral-sh");
-assert.equal(t.tag, "20261021");
-assert.equal(t.asset, "cpython-3.14.9+20261021-x86_64-unknown-linux-gnu-install_only.tar.gz");
+assert.equal(t.tag, "20261215");
+assert.equal(t.asset, "cpython-3.15.3+20261215-x86_64-unknown-linux-gnu-install_only.tar.gz");
 t = pins.linkTarget("smbd.windows", "https://github.com/o/r/releases/download/v1/smbd.exe");
 assert.equal(t.kind, "sidecar");
 assert.equal(t.url, "https://github.com/o/r/releases/download/v1/smbd.exe.sha256");

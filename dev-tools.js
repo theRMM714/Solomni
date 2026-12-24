@@ -33,13 +33,13 @@ module.exports = {
   // 版本与产品运行期的 cc 同源（dependencies.yaml 的 toolchain.cc.*），下载源与校验值在 links.yaml。
   // 装到 .tools/zig/<版本>：与产品运行期那份（.tools/toolchains/<目标>/cc）分开，免得两份包装互相覆盖。
   zig: {
-    version: "0.15.2",
-    install: ".tools/zig/0.15.2",
+    version: "0.17.1",
+    install: ".tools/zig/0.17.1",
     sources: {
-      "windows-x86_64": "toolchain.zig.0.15.2.windows-x86_64",
-      "linux-x86_64": "toolchain.zig.0.15.2.linux-x86_64",
-      "macos-x86_64": "toolchain.zig.0.15.2.macos-x86_64",
-      "macos-aarch64": "toolchain.zig.0.15.2.macos-aarch64",
+      "windows-x86_64": "toolchain.zig.0.17.1.windows-x86_64",
+      "linux-x86_64": "toolchain.zig.0.17.1.linux-x86_64",
+      "macos-x86_64": "toolchain.zig.0.17.1.macos-x86_64",
+      "macos-aarch64": "toolchain.zig.0.17.1.macos-aarch64",
     },
   },
 

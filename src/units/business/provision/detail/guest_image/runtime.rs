@@ -18,10 +18,10 @@ pub(crate) const RUNTIME_PACKAGES: &str = "python3 gcc g++ make libc6-dev xz-uti
 
 /// 目的：guest 的 Node 用固定版本官方二进制安装。
 /// 约束：版本 / URL / sha256 的唯一真相在 links.yaml；升级时同 diff 改那两行与这里的版本常量。
-pub(crate) const NODE_TOP: &str = "node-v24.11.0-linux-x64";
-pub(crate) const NODE_ROOT: &str = "/opt/solomni/toolchains/node/24.11.0";
-pub(crate) const NODE_KEY: &str = "toolchain.node.24.11.0.linux-x86_64";
-pub(crate) const NODE_SHA_KEY: &str = "toolchain.node.24.11.0.linux-x86_64.sha256";
+pub(crate) const NODE_TOP: &str = "node-v26.15.1-linux-x64";
+pub(crate) const NODE_ROOT: &str = "/opt/solomni/toolchains/node/26.15.1";
+pub(crate) const NODE_KEY: &str = "toolchain.node.26.15.1.linux-x86_64";
+pub(crate) const NODE_SHA_KEY: &str = "toolchain.node.26.15.1.linux-x86_64.sha256";
 /// 目的：guest 的 Node 工具链还要用自带 npm 装的 TypeScript 版本；与 dependencies.yaml 的 toolchain.typescript 同口径（有测试比对）。
 pub(crate) const TYPESCRIPT_VERSION: &str = "7.1.2";
 

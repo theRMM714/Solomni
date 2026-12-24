@@ -33,7 +33,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: "26"
 
       # 与 quality job 同一口径：Rust / cc / python / node 走 env.js，组件与供应链工具走 setup-dev。
       - name: 装齐项目内开发工具链（env.js + setup-dev）
@@ -91,7 +91,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           { echo '### 统一 guest 虚拟根已打包'; echo ''; cat SHA256SUMS; echo ''; echo "- 快照: $url"; echo "- 归档成员: rootfs.ext4, vmlinuz, initrd.img, guest.yaml"; } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: 发布 guest/debian-13-<快照> 预发布（不覆盖既有 release）
+      - name: 发布 guest/debian-13-<快照> 预发布（同名旧 release 直接覆盖）
         if: ${{ inputs.publish }}
         shell: bash
         env:
@@ -103,8 +103,8 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "::error::release $TAG 已存在：旧 release 不覆盖，请用新快照或手工处理"
-            exit 1
+            echo "release $TAG 已存在：旧 guest release 不保留，删除后重建"
+            gh release delete "$TAG" --yes --cleanup-tag
           fi
           cat > release-notes.md <<EOF
           # Debian 13 统一 guest 虚拟根（${SNAP}）

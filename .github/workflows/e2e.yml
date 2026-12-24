@@ -41,7 +41,7 @@ jobs:
       # 点火 node：固定 24；ci-e2e 入口 re-exec 到项目内 node，这里只负责点火。
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: "26"
 
       # 工具链缓存：与 quality 同一 key（同机同清单共用一份）；探针在场即跳过安装。
       - name: 恢复项目内工具链缓存（inputs.clean 时跳过）
