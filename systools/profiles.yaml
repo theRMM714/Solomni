@@ -7,11 +7,11 @@ profiles:
   - id: single
     name: 单机
     hint: 一个 agent 直接干活：选 1 个模块 = 直连式，选多个 = 组合式。
-    tools: [read, list, grep, write, edit, patch, delete, shell, multi_node]
+    tools: [read, list, grep, write, edit, patch, delete, shell, multi_node, tool_search, tool_help, tool_call]
     agent_visible: true
 
   - id: proxy
     name: 代理
     hint: 决定权整块交给核心：它自己挑人、建子工作并代你回答关卡。
     auto: true
-    tools: [read, list, grep, shell, catalog_agents, create_session, send_session_message, observe_session, read_session_messages, control_session, multi_node]
+    tools: [read, list, grep, shell, catalog_agents, create_session, send_session_message, observe_session, read_session_messages, control_session, multi_node, tool_search, tool_help, tool_call]

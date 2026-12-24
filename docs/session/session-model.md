@@ -119,8 +119,8 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 ## 五、工具面：创建时确定，不随回合改变
 
 - 同一个会话的工具面由会话事实在创建时定下，整场不变：`Profile.tools` ∪ 工作台策略 `tools()` ∪ 该 agent 的模块工具与常驻服务的静态声明操作 ∪ `ServiceSpec.injected_tools`（`src/units/business/agentloop/domain/assemble.rs`）。它只回答“有没有这个工具”，不按就绪状态筛：`ServiceView.operations` 来自 `ServiceDecl.operations` 静态声明，服务未就绪也在面里；调用失败由回执说明。
-- **面分两份，各有各的读者**：**声明面**（`SeatFace.declared`）是进请求体的工具声明槽与恒定工具块读的那份；**放行面**（`SeatFace.allowed`）是执行校验与拒绝回执的唯一判据。这份投影下两者同源同值；分开保留是为了让「声明恒定、放行可单独收窄」这个前缀缓存约束可测（`src/tests/tools/face.rs` 的 `the_declaration_face_survives_a_narrower_seat`）。
-- 每回合的注入是三块：**L0 身份块**（会话级）、**L1 恒定工具块**（按声明面渲）、以及排在**历史之后**的**回合事实块**（这一席怎么运转 + 这一刻能看的工具）。**整本工具总表不进提示词**；声明的是这一会话装配得到的那一份（细则见 [tools-and-roles.md](../tools/tools-and-roles.md) 与 [prompts.md](../prompt/prompts.md) 的「三块注入」）。
+- **面分两份，各有各的读者**：**能力面**（`ToolFace.allowed`）是授权、拒绝回执、工具卡、`tool_call` 网关与 CLI 工具门读的唯一判据，整场不变；**声明面**（`ToolFace.declared`）是 `declared_for(ToolMode, allowed)` 从能力面投影出的原生 `tools[]` 子集（standard = 11 个核心，shell-only = 仅 shell，envelope = 空）。换模式只重投影声明，不动能力面（`src/tests/tools/face.rs` 的 `tool_blocks_and_decls_list_only_this_turns_face`）。
+- 每回合的稳定前缀是三块：**L0 身份块**、**工具卡**（`messages[1]`，按 `allowed` 分组列 id + 摘要）、**工具使用说明**（`messages[2]`，机制 + 按 `ToolMode` 的调用约定）。**整本工具总表不进提示词**；参数 schema 只由 `tools[]` 或 `tool_help` 给，模块 `system` / patch 指南也从 `tool_help` 按需取；历史尾部不再放派生块（细则见 [tools-and-roles.md](../tools/tools-and-roles.md) 与 [prompts.md](../prompt/prompts.md) 的「稳定前缀」）。
 - **工具面只有一个投影入口**：`src/units/business/agentloop/domain/assemble.rs` 的 `face_ids` 从命令目录、已装模块与静态服务操作里选出 id；`assemble` 把它包成 `SeatFace`。会话类型 `kind` 只决定机制提示词（`mechanisms.kinds`）与代理身份，不决定工具面；整场不变。
 - **派发三类工具同一条路径**：这一回合的工具面里，系统工具走 `ToolExec::run_builtin`，模块工具走 `dispatch_external`，核心自有工具（代理工具等）问注入的 `ToolHandler` 谁认领它——三类同一条路径（`crates/kernel/src/kernel/ports.rs` 的 `ToolHandler`，见 [architecture/README.md](../architecture/README.md)）。
 - **多节点节点子会话的 `submit_report` 不是会话类型的固定工具**：它只在 `multi_node` 建节点子会话时经 `ServiceSpec.injected_tools` 注入（见六）。
@@ -131,10 +131,10 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 
 | | 是什么 | 放哪 | 何时进请求 |
 | --- | --- | --- | --- |
-| **会话参数** | 身份（agent 名 + 模块能力包）、工作环境（本环境写法的根目录）、调用约定 | `SessionParams`（结构化字段） | **每次调用现渲染**成一条系统消息 |
+| **会话参数** | 身份（agent 名 + 纯提示词模块能力包）、工作环境（本环境写法的根目录） | `SessionParams`（结构化字段） | **每次调用现渲染**成身份块；工具卡与使用说明由 `MemberTools` 按同一会话事实现渲染 |
 | **对话** | 用户说了什么、模型答了什么、调了什么工具 | `dialogue: Vec<Msg>` | 原样带上 |
 
-- 请求由唯一一处装配（`engine::assemble`）：`[身份][本回合工具面][对话…][本回合提示]`。参数是派生的（登记处 + 提示词册 + 工作区路径）；把它渲染成“第 0 条消息”存进会话，就等于让参数冒充对话。
+- 请求由唯一一处装配（`engine::assemble`）：`[身份][工具卡][工具使用说明][对话…][本回合提示]`，另附独立 `tools[]`（声明面）。参数是派生的（登记处 + 提示词册 + 工作区路径）；把它渲染成“第 0 条消息”存进会话，就等于让参数冒充对话。`assemble` 返回的 `Assembled.dialogue` 记下对话区间，`prompt_log` 折叠只用这个区间（不再按总长反推）。
 - 分开之后：新会话 / fork 从头组装对话；压缩只算对话的字符数；改形态只改参数里的一格，下一回合自然生效；“回放与实时产出同样的消息”只约束对话本身——对话是事实，参数是派生。
 
 ## 六、节点执行只有一条管道

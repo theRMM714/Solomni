@@ -15,6 +15,16 @@ pub const GREP: &str = "grep";
 /// 目的：执行类系统工具——一次性 shell（机制在 kernel 的 ProcessRunner / guest，不在 SysIo）。
 pub const SHELL: &str = "shell";
 
+/// 目的：按需发现/查询/调用的元工具（不是 builtin 执行面；由 agentloop 的引擎认领）。
+pub const TOOL_SEARCH: &str = "tool_search";
+pub const TOOL_HELP: &str = "tool_help";
+pub const TOOL_CALL: &str = "tool_call";
+
+/// 目的：引擎认领的三个元工具——名字表外的“按需发现”入口。
+pub fn is_meta(name: &str) -> bool {
+    name == TOOL_SEARCH || name == TOOL_HELP || name == TOOL_CALL
+}
+
 /// 目的：执行席的**回报**工具：不碰文件，只把"做完了什么"承载成一次工具调用。
 ///    为什么是工具而不是正文 JSON：回报会驱动核心（判节点完成），属于核心操作（见 tools-and-roles.md）。
 pub const REPORT: &str = "submit_report";
@@ -55,6 +65,9 @@ pub fn names() -> Vec<String> {
         REPORT.to_string(),
         WORK_CLONE.to_string(),
         SHELL.to_string(),
+        TOOL_SEARCH.to_string(),
+        TOOL_HELP.to_string(),
+        TOOL_CALL.to_string(),
     ]
 }
 
@@ -94,6 +107,9 @@ mod tests {
             "submit_report",
             "work_clone",
             "shell",
+            "tool_search",
+            "tool_help",
+            "tool_call",
         ]
         .iter()
         .map(|s| s.to_string())

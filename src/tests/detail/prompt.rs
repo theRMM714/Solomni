@@ -352,6 +352,10 @@ fn shared_segments_never_name_a_tool() {
     let mut leaks: Vec<String> = Vec::new();
     for (label, text) in &blocks {
         for id in st.tools.keys() {
+            // 三个按需发现元工具由 Profile 固定纳入每一席（single/proxy 都有），且工具使用说明必须点名它们。
+            if crate::units::pure::tool_names::api::is_meta(id) {
+                continue;
+            }
             if mentions_id(text, id) {
                 leaks.push(format!("{} 提到 {}", label, id));
             }

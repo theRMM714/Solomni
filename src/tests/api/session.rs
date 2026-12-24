@@ -1268,7 +1268,12 @@ fn explain_tools_reports_the_face_the_session_would_hand_out() {
         "单机模式固定工具组至少含 read：{:?}",
         mode_tools
     );
-    assert_eq!(v["face"], v["declared"], "放行面与声明面同源");
+    assert_eq!(v["mode"], "envelope", "默认测试模型用信封形态");
+    assert_eq!(
+        v["declared"],
+        serde_json::json!([]),
+        "envelope 没有原生声明面"
+    );
     assert!(
         v["tools"]
             .as_array()

@@ -73,6 +73,54 @@ pub(crate) fn run_one(
     (label, outcome, facts, shell)
 }
 
+/// 目的：三个元工具的执行面——tool_search / tool_help 只读；tool_call 递归走同一条 run_branch。
+///   约束：递归先过 target 的在场与授权（run_branch 自己会判）；元工具本身不再套元工具。
+fn run_meta_branch(
+    ctx: &MemberTools,
+    name: &str,
+    args_json: &str,
+    ctl: &CallCtl<'_>,
+) -> BranchDone {
+    use crate::units::pure::tool_names::api;
+    let mut branch = ctx.observations.clone();
+    branch.set_reply(ctx.reply_seq);
+    if name == api::TOOL_CALL {
+        let outcome = match crate::units::business::agentloop::domain::member_tools::parse_tool_call(
+            args_json,
+        ) {
+            Ok((_module, tool, _args)) if api::is_meta(&tool) => {
+                crate::kernel::api::types::ToolOutcome::new(
+                    false,
+                    format!("tool_call 不能套元工具 {}；元工具请直接调用。", tool),
+                )
+            }
+            Ok((module, tool, args)) => {
+                let (label, outcome, branch, facts, shell) =
+                    run_branch(ctx, module.as_deref(), &tool, &args, ctl);
+                let mut outcome = outcome;
+                crate::units::business::tools::api::cap_result_with(
+                    &mut outcome,
+                    crate::units::business::tools::api::continuation_for(
+                        module.as_deref().unwrap_or(""),
+                        &tool,
+                    ),
+                    ctl.budget,
+                );
+                return (label, outcome, branch, facts, shell);
+            }
+            Err(e) => crate::kernel::api::types::ToolOutcome::new(false, e),
+        };
+        return (String::new(), outcome, branch, Vec::new(), None);
+    }
+    let mut outcome = ctx.meta_outcome(name, args_json);
+    crate::units::business::tools::api::cap_result_with(
+        &mut outcome,
+        crate::units::business::tools::api::continuation_for("", name),
+        ctl.budget,
+    );
+    (String::new(), outcome, branch, Vec::new(), None)
+}
+
 /// 目的：一次调用的执行体（**不碰本成员的账本**）：分支各持账本副本，由调用方按原始顺序合并/接管。
 ///   为什么这样：并发批次里多个调用同时跑，而账本是可变状态；只读类调用的结果不依赖账本，
 ///   所以"副本 + 按原序提交"与串行执行的结果完全相同（见 crate::units::business::tools::api::Observations::absorb）。
@@ -103,6 +151,8 @@ pub(crate) fn run_branch(
     } else if let Some(outcome) = authorized(ctx, &face_id(ctx, module, name)) {
         // 在场、但这一席不给用（或问了没点头）：回执说清原因；拒绝路径不产生任何副作用。
         (String::new(), outcome)
+    } else if module.is_none() && crate::units::pure::tool_names::api::is_meta(name) {
+        return run_meta_branch(ctx, name, args_json, ctl);
     } else if crate::units::pure::tool_names::api::is_builtin(name) {
         // 门禁看的是"这一批调用发出时模型还能看到的观察"：批前快照，同批 read 不授权后面的 write。
         let facts = gate_facts.to_vec();
@@ -249,7 +299,7 @@ pub(crate) fn face_hit<'a>(
     // 不能因为“没写 module”就落进模块工具的兜底分支。
     let in_face = |id: &str| {
         ctx.face
-            .declared
+            .allowed
             .iter()
             .map(String::as_str)
             .find(|t| *t == id)
@@ -346,7 +396,8 @@ pub(crate) fn is_parallel(face: &ToolFace, module: Option<&str>, name: &str) -> 
             .map(|m| m.parallel.contains(name))
             .unwrap_or(false),
         None => {
-            crate::units::pure::tool_names::api::is_builtin(name)
+            (crate::units::pure::tool_names::api::is_builtin(name)
+                || crate::units::pure::tool_names::api::is_meta(name))
                 && face
                     .builtin_tools
                     .get(name)
@@ -369,6 +420,7 @@ fn module_schema() -> ToolSchema {
 fn schema_for(ctx: &MemberTools, module: Option<&str>, tool: &str) -> Option<ToolSchema> {
     if crate::units::pure::tool_names::api::is_builtin(tool)
         || crate::units::pure::tool_names::api::is_exec(tool)
+        || crate::units::pure::tool_names::api::is_meta(tool)
         || handler_for(ctx, tool).is_some()
     {
         return ctx.face.builtin_tools.get(tool).cloned();

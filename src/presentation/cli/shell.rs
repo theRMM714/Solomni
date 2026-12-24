@@ -221,8 +221,20 @@ pub(crate) fn run_words(
         }
         return Outcome::Done(0);
     };
+    if help
+        && head == "tool"
+        && cut.rest.len() > 1
+        && !matches!(cut.rest[1], "run" | "list" | "show")
+    {
+        // 人直接写 solomni tool <id> --help --json：与 tool run <id> --schema 同一份工具手册。
+        return crate::presentation::cli::tooling_cmd(faces, &cut.rest[1..], json, true);
+    }
     if let Some((op, used)) = catalog::resolve(&cut.rest) {
         let tail = &cut.rest[used..];
+        if help && matches!(op.id.as_str(), "tool" | "tool_show") && !tail.is_empty() {
+            // solomni tool <id> --help --json：具体工具的手册要查 schema，不是命令目录里 tool 命令的通用手册。
+            return crate::presentation::cli::tooling_cmd(faces, tail, json, true);
+        }
         if help {
             match catalog::help_for_words(&cut.rest, false) {
                 Ok(text) => out!("{}", text),

@@ -27,6 +27,11 @@ fn early_exit(flags: &presentation::cli::argv::Flags) -> Option<i32> {
     // --help 在任意前缀都只做目录解析：不装配核心、不读设置、不起服务。
     if flags.help {
         let words: Vec<&str> = flags.positionals.iter().map(String::as_str).collect();
+        // 具体工具的手册要工具门结合模块目录与 schema 才能出（solomni tool [run|show] <id> --help --json）；
+        // 不在启动前截成命令目录的通用手册，交给装配后的 tooling 路由。
+        if words.first() == Some(&"tool") {
+            return None;
+        }
         match presentation::cli::catalog::help_for_words(&words, flags.all) {
             Ok(text) => {
                 print!("{}", text);

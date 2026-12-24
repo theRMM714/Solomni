@@ -13,23 +13,18 @@ use crate::units::business::session_model::api::SINGLE;
 pub(crate) fn tool_mode_change_needs_no_session_rebuild() {
     let hist = Arc::new(InMemoryHistory::new());
     let io = Arc::new(InMemorySysIo::new());
+    let seen = Arc::new(Mutex::new(Vec::new()));
     let mut core = native_core(
         NativeGateway {
             scripts: Mutex::new(vec![vec![NativeStep::Text(
                 "{\"type\":\"say\",\"text\":\"答一\"}".to_string(),
             )]]),
-            seen: Default::default(),
+            seen: Arc::clone(&seen),
         },
         Arc::clone(&hist),
         Arc::clone(&io),
     );
     let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
-    let before = core.single_identity(&sid).expect("身份块");
-    assert!(
-        before.contains("只输出一个 JSON 工具调用"),
-        "建会话时是信封形态：{}",
-        before
-    );
     with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
             &sid,
@@ -48,9 +43,19 @@ pub(crate) fn tool_mode_change_needs_no_session_rebuild() {
         "用户那句话在对话里：{:?}",
         said
     );
+    {
+        let log = seen.lock().expect("锁");
+        let envelope = log
+            .iter()
+            .flat_map(|msgs| msgs.iter())
+            .filter(|m| m.role == "system")
+            .any(|m| m.content.contains("手写 JSON 信封"));
+        assert!(envelope, "建会话时是信封形态：工具使用说明应走手写信封");
+    }
 
     // 登记处把模型判成原生（产品里就是「测工具调用」那一下）：形态不钉在会话里。
     core.registry_mut().probe_model_tools("m").expect("探测");
+    seen.lock().expect("锁").clear();
     with_turn_io(|io, cancel, emit| {
         core.turn.single_say(
             &sid,
@@ -63,12 +68,15 @@ pub(crate) fn tool_mode_change_needs_no_session_rebuild() {
         )
     })
     .unwrap();
-    let after = core.single_identity(&sid).expect("身份块");
-    assert!(
-        after.contains("原生工具调用"),
-        "形态改了，身份块跟着改（不必重建会话）：{}",
-        after
-    );
+    {
+        let log = seen.lock().expect("锁");
+        let native = log
+            .iter()
+            .flat_map(|msgs| msgs.iter())
+            .filter(|m| m.role == "system")
+            .any(|m| m.content.contains("原生工具调用") && m.content.contains("tool_call"));
+        assert!(native, "形态改了，工具使用说明跟着换（不必重建会话）");
+    }
     let dialogue = core.single_history(&sid).unwrap();
     assert!(
         dialogue.iter().any(|m| m.content.contains("问一")),
@@ -86,7 +94,7 @@ pub(crate) fn tool_mode_change_needs_no_session_rebuild() {
 ///   提示词块与原生声明槽读**声明面**，执行校验读放行面：这一席调不动的照样声明，
 ///   由授权层拒并在回执里说明（收窄声明会作废整段历史的前缀，见 PR #198 的实测）。
 #[test]
-pub(crate) fn the_declaration_face_survives_a_narrower_seat() {
+pub(crate) fn declaration_face_is_mode_projection_and_prefix_is_stable() {
     let io = Arc::new(InMemorySysIo::new());
     let declared = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::new(Mutex::new(Vec::new()));
@@ -103,71 +111,53 @@ pub(crate) fn the_declaration_face_survives_a_narrower_seat() {
         assert!(
             systems
                 .iter()
-                .all(|s| !s.contains("【工具说明】") || !s.contains("- path（string")),
-            "原生模式不再把工具参数重复成文字块：{:?}",
-            systems
-        );
-        assert!(
-            systems.iter().all(|s| !s.contains("offset（integer")),
-            "系统消息里不许出现工具清单：{:?}",
+                .all(|s| !s.contains("offset（integer") && !s.contains("- path（string")),
+            "原生模式不把参数 schema 重复成文字：{:?}",
             systems
         );
     }
-    // 每条声明渲染成线上那一份内容（名字 + 说明 + 参数 Schema）再整串比对：
-    // 名字序列相同但说明或 Schema 变了、或换了顺序，前缀同样从那个位置起不命中。
-    let wire = |log: &DeclLog, i: usize| {
-        let held = log.lock().expect("锁");
+    let wire = |i: usize| {
+        let held = declared.lock().expect("锁");
         held[i]
             .iter()
             .map(|(n, d, p)| format!("{n}|{d}|{p}"))
             .collect::<Vec<String>>()
             .join("\n")
     };
-    let first = wire(&declared, 0);
-    m.tools.as_mut().expect("工具环境").face.allowed = vec!["read".to_string()];
-    let _ = run_execution(std::slice::from_mut(&mut m), "任务", &prompts);
-    let second = wire(&declared, 1);
-    assert_eq!(
-        second, first,
-        "放行面收窄到 [read] 之后，请求体的工具声明必须逐字节不变"
-    );
+    let first = wire(0);
+    assert!(first.contains("write|"), "核心工具要有完整声明：{}", first);
     assert!(
-        first.contains("write|") && first.matches('|').count() >= 6,
-        "声明面里带着这一席调不动的工具（这才证明读的不是放行面）：{}",
+        !first.contains("work_clone|") && !first.contains("submit_report|"),
+        "非核心能力不进原生声明槽（留在能力面、走 tool_call）：{}",
         first
     );
-
-    // 请求体**头部的系统段**（L0 身份块 + 恒定工具块）同样跨席逐字节不变；随席变的只有尾部那块席的事实。
     let head = |i: usize| -> Vec<String> {
         let log = seen.lock().expect("锁");
         log[i]
             .iter()
-            .take_while(|m| {
-                m.role == crate::units::business::llm::api::Role::System
-                    && !m.content.starts_with("== 这一席（")
-            })
+            .take_while(|m| m.role == crate::units::business::llm::api::Role::System)
             .map(|m| m.content.clone())
             .collect()
     };
-    assert_eq!(
-        head(1),
-        head(0),
-        "头部系统段随席变化了——那一格在整段对话之前，变一次就让已发出的对话全部重付"
-    );
-    let tail = {
+    let h0 = head(0);
+    assert_eq!(h0.len(), 3, "identity + tool card + usage：{:?}", h0);
+    let _ = run_execution(std::slice::from_mut(&mut m), "任务二", &prompts);
+    assert_eq!(h0, head(1), "稳定前缀跨回合不变");
+    {
         let log = seen.lock().expect("锁");
-        log[1].clone()
-    };
-    let at = tail
-        .iter()
-        .rposition(|m| m.content.starts_with("== 这一席（"))
-        .expect("席的事实没进请求体");
-    assert!(
-        at + 2 >= tail.len(),
-        "席的事实要落在历史尾部，不占头部：位置 {} · 共 {} 条",
-        at,
-        tail.len()
-    );
+        let msgs = &log[1];
+        let after_user = msgs
+            .iter()
+            .position(|m| m.role != crate::units::business::llm::api::Role::System)
+            .unwrap_or(0);
+        assert!(
+            msgs[after_user..]
+                .iter()
+                .all(|m| m.role != crate::units::business::llm::api::Role::System),
+            "工具使用说明不再在历史尾部注入：{:?}",
+            msgs
+        );
+    }
 }
 
 /// 目的：**拒绝回执里的「可用」只列这一回合的面**：审计现场拿到的是
@@ -206,7 +196,6 @@ pub(crate) fn a_refusal_lists_only_this_turns_face() {
     let tools = m.tools.as_mut().expect("工具环境");
     tools.face.allowed = face;
     tools.face.modules.clear();
-    tools.face.with_modules = false;
     let prompts = test_prompts();
     let exec = run_execution(std::slice::from_mut(&mut m), "任务", &prompts);
     let trace = exec.traces.get("a").expect("应记一条失败的工具行");
@@ -776,217 +765,126 @@ pub(crate) fn work_versioning_tools_are_in_the_catalog() {
 ///   判据：① 说明块/声明里**按词**出现的工具 id 都在这份面里；② 面里的每个 id 都被列出来（不漏发）。
 #[test]
 pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
-    use crate::units::business::agentloop::api::{FaceInput, assemble};
+    use crate::units::business::agentloop::api::{FaceInput, assemble, declared_for};
     use crate::units::business::agentloop::engine::decls::tool_decls;
     use crate::units::business::residents::api::NoResidents;
     use crate::units::pure::registry_model::api::ToolMode;
 
-    struct Seat {
-        label: &'static str,
-        kind: &'static str,
-        open: Vec<String>,
-        /// 这一席**该有**的 id（先钉住面本身，下面的通道断言才不是在一个假面上成立）。
-        expect: &'static [&'static str],
-        /// 这一席**不该有**的 id。
-        forbid: &'static [&'static str],
-    }
-    let ids = |list: &[&str]| list.iter().map(|id| id.to_string()).collect::<Vec<_>>();
-    let seats = vec![Seat {
-        label: "单 agent（开放读写/执行/版本工具）",
-        kind: "single",
-        open: ids(&[
-            "read",
-            "list",
-            "grep",
-            "write",
-            "edit",
-            "patch",
-            "delete",
-            "shell",
-            "work_clone",
-            "work_add",
-            "work_commit",
-            "work_push",
-            "work_ignore",
-            "work_pull",
-            "work_sync",
-            "work_restore",
-            "work_status",
-            "work_log",
-            "work_show",
-            "work_diff",
-        ]),
-        expect: &["read", "patch", "shell", "work_commit"],
-        forbid: &["submit_report"],
-    }];
-
     let prompt = test_prompts();
     let book = test_systools().tools;
     let params = serde_json::Value::Null;
+    let agent = "甲";
+    let sb = test_sandbox(agent, &[]);
+    let open: Vec<String> = [
+        "read",
+        "list",
+        "grep",
+        "write",
+        "edit",
+        "patch",
+        "delete",
+        "shell",
+        "work_clone",
+        "work_add",
+        "work_commit",
+        "work_push",
+        "work_ignore",
+        "work_pull",
+        "work_sync",
+        "work_restore",
+        "work_status",
+        "work_log",
+        "work_show",
+        "work_diff",
+        "tool_search",
+        "tool_help",
+        "tool_call",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    let face = assemble(FaceInput {
+        kind: "single",
+        workspace_name: Some(sb.work_name.as_str()),
+        mode_tools: &open,
+        injected_tools: &[],
+        modules: &[],
+        commands: crate::presentation::cli::catalog::command_book().expect("命令簿可构建"),
+        bench: &sb,
+        prompt: &prompt,
+        residents: &NoResidents,
+        policy: None,
+        workspace_params: &params,
+    });
 
-    for seat in seats {
-        let agent = "甲";
-        let sb = test_sandbox(agent, &[]);
-        let face = assemble(FaceInput {
-            kind: seat.kind,
-            workspace_name: Some(sb.work_name.as_str()),
-            mode_tools: &seat.open,
-            injected_tools: &[],
-            modules: &[],
-            commands: crate::presentation::cli::catalog::command_book().expect("命令簿可构建"),
-            bench: &sb,
-            prompt: &prompt,
-            residents: &NoResidents,
-            policy: None,
-            workspace_params: &params,
-        });
-        for id in seat.expect {
-            assert!(
-                face.allowed.iter().any(|t| t == id),
-                "{} 的面该有 {}：{:?}",
-                seat.label,
-                id,
-                face.allowed
-            );
+    for mode in [ToolMode::Standard, ToolMode::Envelope, ToolMode::ShellOnly] {
+        let mut tools = native_member(
+            agent,
+            Arc::new(InMemorySysIo::new()),
+            Vec::new(),
+            Default::default(),
+            Default::default(),
+        )
+        .tools
+        .expect("成员带工具环境");
+        {
+            let f = &mut tools.face;
+            f.mode = mode;
+            f.kind = "single".to_string();
+            f.allowed = face.allowed.clone();
+            f.declared = declared_for(mode, &face.allowed);
+            f.catalog = face.catalog.clone();
+            f.modules = face.modules.clone();
+            f.notes = face.notes.clone();
+            f.builtin_tools = book.clone();
         }
-        for id in seat.forbid {
-            assert!(
-                !face.allowed.iter().any(|t| t == id),
-                "{} 的面不该有 {}：{:?}",
-                seat.label,
-                id,
-                face.allowed
-            );
+        let card = tools.tool_card_block();
+        let usage = tools.tool_usage_block();
+        for id in &face.allowed {
+            assert!(card.contains(id.as_str()), "{:?} 的工具卡漏了 {}", mode, id);
         }
-        // 两条通道共用同一份面，只有模式不同：面由装配机产出，通道只决定它怎么被说给模型。
-        for (mode, channel) in [(ToolMode::Standard, "原生"), (ToolMode::Envelope, "信封")] {
-            let mut tools = native_member(
-                agent,
-                Arc::new(InMemorySysIo::new()),
-                Vec::new(),
-                Default::default(),
-                Default::default(),
-            )
-            .tools
-            .expect("成员带工具环境");
-            let face_mut = &mut tools.face;
-            face_mut.mode = mode;
-            face_mut.kind = seat.kind.to_string();
-            face_mut.allowed = face.allowed.clone();
-            // 两面都要给：在场性读声明面，这一席准不准读放行面（夹具手工装配，不留默认值）。
-            face_mut.declared = face.declared.clone();
-            face_mut.modules = face.modules.clone();
-            face_mut.with_modules = face.with_modules;
-            face_mut.notes = face.notes.clone();
-            let out_of_face = |text: &str| -> Vec<String> {
-                book.keys()
-                    .filter(|id| mentions_id(text, id))
-                    .filter(|id| !face.declared.contains(*id))
-                    .cloned()
-                    .collect()
-            };
-            if mode == ToolMode::Standard {
-                let decls = tool_decls(&tools.face);
-                assert!(
-                    !decls.list.is_empty(),
-                    "{} / {} 通道的声明不能为空：{:?}",
-                    seat.label,
-                    channel,
-                    face.allowed
-                );
-                let text = decls
-                    .list
-                    .iter()
-                    .map(|d| format!("{}\n{}\n{}", d.name, d.description, d.parameters))
-                    .collect::<Vec<String>>()
-                    .join("\n");
-                let leaks = out_of_face(&text);
-                assert!(
-                    leaks.is_empty(),
-                    "{} / {} 通道的声明点名了面外的工具：{:#?}\n面：{:?}",
-                    seat.label,
-                    channel,
-                    leaks,
-                    face.allowed
-                );
-                // 不漏发：面里的每个 id 都该有一条同名声明（这两席都没挂模块，不存在模块限定名）。
-                let names: BTreeSet<&str> = decls.list.iter().map(|d| d.name.as_str()).collect();
-                for id in &face.declared {
-                    assert!(
-                        names.contains(id.as_str()),
-                        "{} / {} 通道少声明了面里的 {}：{:?}",
-                        seat.label,
-                        channel,
-                        id,
-                        names
-                    );
+        let text = format!("{}\n{}", card, usage);
+        let leaks: Vec<String> = book
+            .keys()
+            .filter(|id| mentions_id(&text, id))
+            .filter(|id| !face.allowed.contains(*id))
+            .cloned()
+            .collect();
+        assert!(
+            leaks.is_empty(),
+            "{:?} 的块点名了面外 id：{:?}",
+            mode,
+            leaks
+        );
+        assert!(
+            usage.contains(tools.prompt.mechanism("single").trim()),
+            "{:?} 的使用说明块没有机制说明",
+            mode
+        );
+        let decls = tool_decls(&tools.face);
+        let names: BTreeSet<&str> = decls.list.iter().map(|d| d.name.as_str()).collect();
+        match mode {
+            ToolMode::Standard => {
+                assert!(!decls.list.is_empty(), "standard 必须声明核心工具");
+                for id in &tools.face.declared {
+                    assert!(names.contains(id.as_str()), "standard 声明漏了 {}", id);
                 }
-            } else {
-                let block = tools.turn_block(&tools.face.declared, tools.face.with_modules);
-                assert!(
-                    !block.is_empty(),
-                    "{} / {} 通道的说明块不能为空",
-                    seat.label,
-                    channel
-                );
-                // 机制说明是**席的事实**，落在历史之后的回合事实块里；`messages[1]` 只剩恒定内容——
-                // 那一格在整段对话之前，随席变一次就让已发出的对话全部重付（见 `MemberTools::seat_note`）。
-                let mechanism = tools.prompt.mechanism(seat.kind);
-                let note = tools.seat_note();
-                if !mechanism.trim().is_empty() {
-                    assert!(
-                        note.contains(mechanism.trim()),
-                        "{}：回合事实块没带这一席的机制说明：\n{}",
-                        seat.label,
-                        note
-                    );
-                    assert!(
-                        !block.contains(mechanism.trim()),
-                        "{} / {} 通道的恒定块里混进了随席变的机制说明：\n{}",
-                        seat.label,
-                        channel,
-                        block
-                    );
-                }
-                assert!(
-                    note.contains("这一回合能调：") && note.contains(seat.kind),
-                    "{}：回合事实块要点名这一席与实际能调的面：\n{}",
-                    seat.label,
-                    note
-                );
-                assert!(
-                    !face.allowed.iter().any(|id| !note.contains(id.as_str())),
-                    "{}：回合事实块漏列了这一席能调的工具：{:?}",
-                    seat.label,
-                    face.allowed
-                );
-                let leaks = out_of_face(&block);
-                assert!(
-                    leaks.is_empty(),
-                    "{} / {} 通道的说明块点名了面外的工具：{:#?}\n面：{:?}\n说明块：\n{}",
-                    seat.label,
-                    channel,
-                    leaks,
-                    face.allowed,
-                    block
-                );
-                // 逐条列出的形态是"单独成行、整行就是这个 id"（`tools_block` 按 `{id}\n说明` 拼）：
-                // 按行取比按词扫更严——说明之间会互相点名，按词命中可能是别的工具的说明在提它。
-                let mut listed: Vec<&str> = block
-                    .lines()
-                    .map(str::trim)
-                    .filter(|line| face.declared.iter().any(|id| id == line))
-                    .collect();
-                let mut wanted: Vec<&str> = face.declared.iter().map(String::as_str).collect();
-                listed.sort_unstable();
-                wanted.sort_unstable();
-                assert_eq!(
-                    listed, wanted,
-                    "{} / {} 通道的说明块列出的工具与这一回合的面不一致：\n{}",
-                    seat.label, channel, block
-                );
+                assert!(!names.contains("work_commit"), "非核心能力不该进原生声明槽");
+                assert!(usage.contains("tool_help") && usage.contains("tool_call"));
+            }
+            ToolMode::Envelope => {
+                assert!(decls.list.is_empty(), "信封没有原生声明槽");
+                assert!(usage.contains("tool_help"));
+            }
+            ToolMode::ShellOnly => {
+                assert_eq!(names.into_iter().collect::<Vec<_>>(), vec!["shell"]);
+                assert!(usage.contains("--help --json"));
             }
         }
+        // 长用法（patch 指南）只在 help 里，不再进稳定前缀。
+        let help = tools.help_json("patch").expect("patch 的 help 要能查到");
+        assert!(help.contains("*** Update File") && help.contains("guide"));
+        assert!(!card.contains("*** Update File"));
     }
 }
 
@@ -999,7 +897,9 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
 ///   ③ plain 档的面里没有工作台动作，versioned + 有共享区来源的席的面里有；④ 环境块按共享区档说事实。
 #[test]
 pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
-    use crate::units::business::agentloop::api::{FaceInput, SessionParams, assemble, tool_table};
+    use crate::units::business::agentloop::api::{
+        FaceInput, SessionParams, assemble, declared_for, tool_table,
+    };
     use crate::units::business::agentloop::engine::decls::tool_decls;
     use crate::units::business::catalog::modules::api::ModuleManifest;
     use crate::units::business::residents::api::NoResidents;
@@ -1118,7 +1018,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                         // 身份块：L0 只写整场会话不变的事实，一个工具 id 都不该出现。
                         let mut p = SessionParams::from_workspace(agent, &sb, &modules);
                         p.shared_writable = sb.shared_writable;
-                        p.tools_this_turn = face.declared.clone();
+                        p.tools_this_turn = face.allowed.clone();
                         if vm {
                             p.guest = Some(GuestOs::Linux);
                         }
@@ -1152,7 +1052,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                             known
                                 .iter()
                                 .filter(|id| mentions_id(text, id))
-                                .filter(|id| !only_outside || !face.declared.contains(id))
+                                .filter(|id| !only_outside || !face.allowed.contains(id))
                                 .cloned()
                                 .collect()
                         };
@@ -1180,9 +1080,9 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                             f.mode = mode;
                             f.kind = seat.kind.clone();
                             f.allowed = face.allowed.clone();
-                            f.declared = face.declared.clone();
+                            f.declared = declared_for(mode, &face.allowed);
+                            f.catalog = face.catalog.clone();
                             f.modules = tool_table(&modules);
-                            f.with_modules = face.with_modules;
                             f.notes = test_notes(&sb, &modules);
                             f.bench = sb.clone();
                             f.builtin_tools = book.clone();
@@ -1190,67 +1090,30 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                                 .text(crate::units::business::prompt::api::Segment::ToolsThisTurn)
                                 .to_string();
                         }
-                        // 两条通道的 L1 都要真的渲染：原生通道过去的矩阵只渲声明槽，
-                        // patch 传输说明与模块参数从未进过任何断言（调用写法与通道不匹配也测不出来）。
-                        let block = tools.turn_block(&tools.face.declared, tools.face.with_modules);
-                        let text = if mode == ToolMode::Standard {
+                        // 新的稳定前缀：工具卡 + 使用说明总是渲染；standard 另看原生声明。
+                        let card = tools.tool_card_block();
+                        let usage = tools.tool_usage_block();
+                        assert!(
+                            !card.is_empty() && !usage.is_empty(),
+                            "{}：能力卡与使用说明不能为空",
+                            cell
+                        );
+                        let mut text = format!("{}\n{}", card, usage);
+                        if mode == ToolMode::Standard {
                             let decls = tool_decls(&tools.face);
                             assert!(!decls.list.is_empty(), "{}：原生声明不能为空", cell);
-                            let mut text = decls
-                                .list
-                                .iter()
-                                .map(|d| format!("{}\n{}\n{}", d.name, d.description, d.parameters))
-                                .collect::<Vec<String>>()
-                                .join("\n");
-                            let has_patch = tools
-                                .face
-                                .declared
-                                .iter()
-                                .any(|id| id == crate::units::pure::tool_names::api::PATCH);
-                            if !block.is_empty() {
-                                if has_patch {
-                                    assert!(
-                                        block.contains("body 参数"),
-                                        "{}：原生通道拿到 patch 却没教它把正文写进 body：\n{}",
-                                        cell,
-                                        block
-                                    );
-                                    assert!(
-                                        !block.contains("信封之后"),
-                                        "{}：原生通道的 patch 传输说明用了信封写法：\n{}",
-                                        cell,
-                                        block
-                                    );
-                                }
-                                text.push('\n');
-                                text.push_str(&block);
-                            } else {
-                                assert!(!has_patch, "{}：原生通道有 patch 却没有回合说明块", cell);
-                            }
-                            text
-                        } else {
-                            assert!(!block.is_empty(), "{}：信封通道的说明块不能为空", cell);
-                            if tools
-                                .face
-                                .declared
-                                .iter()
-                                .any(|id| id == crate::units::pure::tool_names::api::PATCH)
-                            {
-                                assert!(
-                                    block.contains("信封之后"),
-                                    "{}：信封通道的 patch 传输说明没教它把正文跟在信封之后：\n{}",
-                                    cell,
-                                    block
-                                );
-                                assert!(
-                                    !block.contains("body 参数"),
-                                    "{}：信封通道的 patch 传输说明混进了原生的 body 写法：\n{}",
-                                    cell,
-                                    block
-                                );
-                            }
-                            block
-                        };
+                            text.push('\n');
+                            text.push_str(
+                                &decls
+                                    .list
+                                    .iter()
+                                    .map(|d| {
+                                        format!("{}\n{}\n{}", d.name, d.description, d.parameters)
+                                    })
+                                    .collect::<Vec<String>>()
+                                    .join("\n"),
+                            );
+                        }
                         let leaks = named(&text, true);
                         assert!(
                             leaks.is_empty(),
@@ -1303,7 +1166,11 @@ fn face_is_mode_tools_and_creator_injection_without_wildcards() {
     for id in ["work_commit", "ghost_tool", "ghost_injected"] {
         assert!(!face.allowed.iter().any(|x| x == id), "不该在面里：{}", id);
     }
-    assert_eq!(face.allowed, face.declared, "面与声明同源同值");
+    assert_eq!(
+        face.catalog.len(),
+        face.allowed.len(),
+        "每个可调 id 都有工具卡素材"
+    );
     let none: Vec<String> = Vec::new();
     let empty = assemble(FaceInput {
         kind: "single",
@@ -1319,4 +1186,98 @@ fn face_is_mode_tools_and_creator_injection_without_wildcards() {
         workspace_params: &params,
     });
     assert!(empty.allowed.is_empty(), "没有来源就没有工具");
+}
+
+/// 目的：请求记录的折叠区间必须由装配当场给出：历史前的派生前缀不进区间，第一句对话不能被漏在外面。
+#[test]
+pub(crate) fn prompt_history_fold_starts_at_the_first_dialogue_message() {
+    use crate::units::business::llm::api::Msg;
+    use crate::units::business::llm::prompt_log::{PromptLog, PromptPart};
+
+    let with = native_member(
+        "a",
+        Arc::new(InMemorySysIo::new()),
+        Vec::new(),
+        Default::default(),
+        Default::default(),
+    );
+    let tools = with.tools.expect("带工具面");
+    let dialogue = vec![
+        Msg::user("u1".to_string()),
+        Msg::assistant("a1".to_string()),
+        Msg::user("u2".to_string()),
+    ];
+    let assembled = crate::units::business::agentloop::engine::round::assemble(
+        "I",
+        Some(&tools),
+        &dialogue,
+        &[],
+    );
+    assert_eq!(
+        assembled.dialogue,
+        3..6,
+        "identity + card + usage 之后才是对话"
+    );
+    assert_eq!(assembled.msgs.len(), 6);
+    assert_eq!(assembled.msgs[0].content, "I");
+    assert!(assembled.msgs[1].content.contains("【本会话工具卡】"));
+    assert!(assembled.msgs[2].content.contains("工具使用约定"));
+
+    let log = PromptLog::new(1);
+    let seq = log.record(
+        "member",
+        "a",
+        "m",
+        &assembled.msgs,
+        &[],
+        Some(&[assembled.dialogue]),
+    );
+    let rec = log.get(seq).expect("记录");
+    let contents: Vec<&str> = rec
+        .parts
+        .iter()
+        .filter_map(|p| match p {
+            PromptPart::Message { message } => Some(message.content.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        contents.len(),
+        4,
+        "前三个前缀块 + 一个历史占位：{:?}",
+        contents
+    );
+    assert_eq!(contents[0], "I");
+    assert_eq!(
+        contents[3], "{{session_history}}",
+        "第一句对话也在历史占位里"
+    );
+}
+
+/// 目的：tool_search / tool_help 只读能力面；help 与声明同源（schema）并把 patch 长用法放到按需查询。
+#[test]
+pub(crate) fn meta_tools_search_and_help_only_within_the_face() {
+    let with = native_member(
+        "a",
+        Arc::new(InMemorySysIo::new()),
+        Vec::new(),
+        Default::default(),
+        Default::default(),
+    );
+    let tools = with.tools.expect("带工具面");
+    let search = tools.meta_outcome("tool_search", r#"{"query":"read"}"#);
+    assert!(search.ok, "{}", search.output);
+    assert!(
+        search.output.contains("\"id\": \"read\""),
+        "{}",
+        search.output
+    );
+    let help = tools.meta_outcome("tool_help", r#"{"id":"read"}"#);
+    assert!(help.ok, "{}", help.output);
+    assert!(help.output.contains("\"params\"") && help.output.contains("offset"));
+    let outside = tools.meta_outcome("tool_help", r#"{"id":"set_settings"}"#);
+    assert!(!outside.ok, "能力面外的 id 不给 help：{}", outside.output);
+    let patch = tools.meta_outcome("tool_help", r#"{"id":"patch"}"#);
+    assert!(patch.ok, "{}", patch.output);
+    assert!(patch.output.contains("*** Update File") && patch.output.contains("guide"));
 }

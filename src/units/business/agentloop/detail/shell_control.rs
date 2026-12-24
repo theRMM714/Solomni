@@ -53,8 +53,7 @@ pub(crate) fn run(ctx: &MemberTools, exec: &ExecRequest<'_>, cancel: &AtomicBool
         }
     };
     let mut worker = ctx.clone();
-    worker.face.allowed = worker.face.full_allowed.clone();
-    worker.face.declared = worker.face.full_declared.clone();
+    // 能力面（allowed）本来就不随模式收窄；CLI 工具门读同一份即可。
     let stop = std::sync::Arc::new(AtomicBool::new(false));
     let stop_for_worker = std::sync::Arc::clone(&stop);
     std::thread::scope(|s| {
@@ -109,17 +108,28 @@ fn answer(
 ) -> serde_json::Value {
     let tool = req.get("tool").and_then(|v| v.as_str()).unwrap_or("");
     if tool == "__tools__" {
-        // 只列这一席**真能调**的 id；不能拿总表（那会把 work_*、人类动作和未启动服务都列出来）。
-        let mut ids: Vec<String> = worker
-            .face
-            .full_allowed
-            .iter()
-            .filter(|id| !crate::units::pure::tool_names::api::is_exec(id))
-            .cloned()
-            .collect();
-        ids.sort();
-        ids.dedup();
-        return serde_json::json!({ "ok": true, "output": ids.join("\n"), "exit": 0 });
+        // 只列这一席**真能调**的能力（按组：id / summary）——与 tool_search 同一份能力面。
+        let query = req
+            .get("args")
+            .and_then(|a| a.get("query"))
+            .and_then(|q| q.as_str())
+            .unwrap_or("");
+        return serde_json::json!({
+            "ok": true,
+            "output": worker.search_json(query),
+            "exit": 0,
+        });
+    }
+    if tool == "__help__" {
+        let id = req
+            .get("args")
+            .and_then(|a| a.get("id"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        return match worker.help_json(id) {
+            Ok(text) => serde_json::json!({ "ok": true, "output": text, "exit": 0 }),
+            Err(e) => serde_json::json!({ "ok": false, "output": e, "exit": 2 }),
+        };
     }
     if tool.is_empty() {
         return serde_json::json!({ "ok": false, "output": "没有工具 id", "exit": 2 });

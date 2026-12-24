@@ -29,19 +29,15 @@ pub fn compact_turn(
     let thinking = if spec.is_some() { None } else { s.thinking() };
     let cut = plan.cut.min(s.dialogue.len());
     // 整条消息**只有这一处装配**：身份 + 本回合工具（只有 compact）+ 被总结前缀 + 压缩提示。
-    let msgs = assemble(
+    let assembled = assemble(
         identity,
         s.tools.as_ref(),
-        &["compact".to_string()],
-        false,
         &s.dialogue[..cut],
         &[Msg::user(prompt.to_string())],
     );
+    let msgs = assembled.msgs;
     // 被总结前缀在最终 messages 里的连续区间：只交给请求记录折叠。
-    let history = {
-        let start = msgs.len().saturating_sub(cut + 1);
-        start..start + cut
-    };
+    let history = assembled.dialogue;
     if let Some(c) = spec.as_ref() {
         let chars: usize = msgs.iter().map(|m| m.content.chars().count()).sum();
         let estimate = (chars / 4).max(if chars > 0 { 1 } else { 0 }) as u64;
