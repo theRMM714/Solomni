@@ -292,6 +292,8 @@ http.createServer((req, res) => {
       const n = msgs.slice(boundary + 1).filter((m) => m.role === 'tool').length;
       const w = workRoot || '';
       const call = (id, name, args) => [{ id, type: 'function', function: { name, arguments: JSON.stringify(args) } }];
+      // standard 只声明核心与元工具；模块工具经 tool_call 网关走真实 canonical id。
+      const toolCall = (id, canonical, args) => call(id, 'tool_call', { id: canonical, args });
       if (!w) {
         content = JSON.stringify({ type: 'say', text: '没从系统提示词里取到共享区根（guest 写法）' });
       } else if (n === 0) {
@@ -312,10 +314,9 @@ http.createServer((req, res) => {
           timeout_secs: 30,
         });
       } else if (n === 1) {
-        // 原生通道上的模块工具名 = {模块}_{工具}（见 native-tools 段）；参数经 stdin JSON 进工具进程。
-        calls = call('call_ext_read', 'wsprobe_probe', { path: w + '/marker.txt' });
+        calls = toolCall('call_ext_read', 'wsprobe.probe', { path: w + '/marker.txt' });
       } else if (n === 2) {
-        calls = call('call_ext_deny', 'wsprobe_probe', { path: w + '/deny.txt', content: 'DENIED\n' });
+        calls = toolCall('call_ext_deny', 'wsprobe.probe', { path: w + '/deny.txt', content: 'DENIED\n' });
       } else if (n === 3) {
         // 私沙（会话树）可写：写回宿主要落在 session/<名>/<agent>/ 下。
         calls = call('call_ext_priv', 'shell', {
@@ -538,8 +539,8 @@ http.createServer((req, res) => {
           content = JSON.stringify({ type: 'tool', name: 'work_add', args: { paths: ['g.txt'] } });
         } else if (user.includes('虚拟机档')) {
           // 虚拟机档验收：读 guest 的 /etc/os-release，证明工具真在 guest 里跑（宿主不是 Debian）。
-          // 这条会话走**原生通道**：线上名 = {模块}_{工具}（协议里没有 module 字段）。
-          calls = [{ id: 'call_vm', type: 'function', function: { name: 'toolbox_read_txt', arguments: JSON.stringify({ path: '/etc/os-release' }) } }];
+          // standard 的声明面只有核心与元工具，模块工具要经 tool_call 网关传 canonical id。
+          calls = [{ id: 'call_vm', type: 'function', function: { name: 'tool_call', arguments: JSON.stringify({ id: 'toolbox.read_txt', args: { path: '/etc/os-release' } }) } }];
         } else if (user.includes('顺便')) {
           content = '我先看一下这个文件。' + JSON.stringify(env);
         } else {
