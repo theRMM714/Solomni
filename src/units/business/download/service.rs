@@ -1,5 +1,5 @@
 //! 目的：下载用例——候选源派生、测速选源、把多条源按优先级交给传输，并把结果说成一行。
-//! 管：镜像前缀候选、2 MB 测速排序、失败探测时保原顺序、完成与续传行。
+//! 管：镜像前缀候选、2 MB 测速排序、失败探测时保原顺序、节流进度、完成与续传行。
 //! 不管：HTTP 传输与真实响应（在 detail）、下载状态机（在通用 crate）、落盘位置。
 //! 联动：`api::Download` 的实现；经 `ports::Engine` 调用 `detail::HttpEngine`。
 
@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use crate::units::business::download::api::{Download, Downloaded};
 use crate::units::business::download::ports::{Engine, Probe};
+use solomni_download::Progress;
 
 /// 目的：实现下载单元；镜像前缀来自装配，不在这里读环境。
 pub struct DownloadService {
@@ -73,7 +74,12 @@ impl Download for DownloadService {
     ) -> Result<Downloaded, String> {
         let candidates = source_candidates(url, self.mirror.as_deref());
         let ordered = self.probe_and_order(candidates, on_line)?;
-        let outcome = self.engine.fetch(&ordered, destination, expected_sha256)?;
+        let outcome = {
+            let mut lines = ProgressLines::default();
+            let mut report = |snapshot| lines.observe(snapshot, on_line);
+            self.engine
+                .fetch(&ordered, destination, expected_sha256, &mut report)?
+        };
         if outcome.already_present {
             on_line(&format!("已有完整文件，摘要相符：{} 字节", outcome.bytes));
         } else if outcome.resumed_from > 0 {
@@ -86,6 +92,58 @@ impl Download for DownloadService {
             on_line(&format!("下载完成：{} 字节", outcome.bytes));
         }
         Ok(outcome)
+    }
+}
+
+/// 目的：把逐块进度节流成人能读的行——已知总长每 5% 一行，未知总长每 16 MB 一行。
+#[derive(Default)]
+struct ProgressLines {
+    last: Option<(bool, u64)>,
+}
+
+impl ProgressLines {
+    fn observe(&mut self, snapshot: Progress, on_line: &mut dyn FnMut(&str)) {
+        match snapshot.total {
+            Some(total) if total > 0 => {
+                if snapshot.downloaded >= total {
+                    return;
+                }
+                let step = (total / 20).max(1);
+                let key = (true, snapshot.downloaded / step);
+                if self.last == Some(key) {
+                    return;
+                }
+                self.last = Some(key);
+                let percent = (snapshot.downloaded as u128 * 100 / total as u128) as u64;
+                on_line(&format!(
+                    "下载中 {percent}%：{} / {}",
+                    amount(snapshot.downloaded),
+                    amount(total)
+                ));
+            }
+            None => {
+                if snapshot.downloaded == 0 {
+                    return;
+                }
+                let key = (false, snapshot.downloaded / (16 * 1024 * 1024));
+                if self.last == Some(key) {
+                    return;
+                }
+                self.last = Some(key);
+                on_line(&format!("下载中：已下 {}", amount(snapshot.downloaded)));
+            }
+            Some(_) => {}
+        }
+    }
+}
+
+fn amount(bytes: u64) -> String {
+    if bytes >= 1024 * 1024 {
+        format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+    } else if bytes >= 1024 {
+        format!("{:.1} KB", bytes as f64 / 1024.0)
+    } else {
+        format!("{bytes} B")
     }
 }
 

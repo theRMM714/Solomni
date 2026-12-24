@@ -45,7 +45,7 @@
 | `GuestLiveness` | 有没有 guest 在跑（删除可写层与还原虚拟根的前置判据） |
 | `Fetcher` | 取数：按 URL 取文本、算文件 sha256、下载委派 download 单元（`expected_sha256` 由调用方传）；内容盘不再有独立下载窄口 |
 | `Download`（download） | 产品下载入站面：一个 URL 到目标的可靠下载，返回字节数、sha256 与是否复用断点；`provision` 与 `content` 经它使用下载 |
-| `Engine`（download） | 下载单元出站端口：`probe` 做 2 MB 测速，`fetch` 按候选顺序把源交给 `solomni-download`；只由 service 持有，真实 `HttpEngine` 由组合根构造 |
+| `Engine`（download） | 下载单元出站端口：`probe` 做 2 MB 测速，`fetch` 按候选顺序把源交给 `solomni-download` 并经进度回调报字节/总长，由 service 节流成回执行；只由 service 持有，真实 `HttpEngine` 由组合根构造 |
 | `HostFs` | 依赖落盘的宿主侧原语：存在性、建目录、原子写、删除、执行位 |
 | `Ledger` | 依赖台账（`data/.vm/state/deps.json`）：快照（身份 + 落点）、在场判定、guest 画像、装好登记与清旧、位置变了只搬家（`relocate`）、工具链生效登记 |
 | `Installers` | 按 `kind` 落盘：归档解包、单文件、AppImage、工具链包装、guest 磁盘与 `guest.yaml` 画像 |
