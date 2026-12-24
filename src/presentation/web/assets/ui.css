@@ -289,7 +289,7 @@ select.field-input { cursor: pointer; }
 /* 圆框与按钮尺寸不变，只把里面的感叹号放大到看得清。 */
 .help-btn .ui-icon { width: 0.9em; height: 0.9em; }
 .help-body { display: flex; flex-direction: column; gap: var(--sp-2); max-width: 44ch; }
-.help-text { margin: 0; color: var(--color-text); font-size: var(--fs-s); line-height: var(--lh-base); }
+.help-text { margin: 0; color: var(--color-text); font-size: var(--fs-s); line-height: var(--lh-base); white-space: pre-line; }
 .detail { display: flex; flex-direction: column; gap: var(--sp-1); }
 .detail-line { display: flex; align-items: center; gap: var(--sp-1); }
 .detail-lead { margin: 0; color: var(--color-text-dim); font-size: var(--fs-s); line-height: var(--lh-base); }

@@ -184,8 +184,17 @@ async function openWizard(wsOrDraft) {
   const sandboxField = doc.createElement('div'); sandboxField.className = 'wf-field';
   const sandboxLabel = doc.createElement('div'); sandboxLabel.className = 'wf-label'; sandboxLabel.textContent = '执行环境';
   const sandboxGroup = doc.createElement('div'); sandboxGroup.className = 'form-col';
-  // 选中的执行环境的说明：长说明只显示当前选中项，避免每一项都摊开一大段。
-  const sandboxDesc = ui.hint('');
+  // 说明只进帮助图标：本项说明 + 每个执行环境自己的名称、短说明与长说明。
+  const sandboxHelp = { lead: wizardCopy.sandbox.lead, detail: '' };
+  function syncSandboxHelp() {
+    const list = policies.map((p) => {
+      const name = p.decl.name || p.decl.id;
+      const how = [String(p.decl.hint || '').trim(), String(p.decl.desc || '').trim()].filter(Boolean).join('\n');
+      return name + (how ? '：' + how : '');
+    }).join('\n');
+    sandboxHelp.detail = [wizardCopy.sandbox.detail, list].filter(Boolean).join('\n\n');
+  }
+  syncSandboxHelp();
   // 创建按钮在弹层里才建：换执行环境时要能立刻重算它的可用性。
   let createRefresh = null;
   // 执行环境可用性（含与工作台围栏的配对）由后端 sandbox_choices 判定：不合的置灰（不隐藏——要让人看见它存在、也知道为什么不能选）。
@@ -210,8 +219,6 @@ async function openWizard(wsOrDraft) {
     });
     policyInputs.set(p.decl.id, rr.box);
     sandboxGroup.appendChild(rr.wrap);
-    // 每个策略的说明由它自己的声明给（界面不编、也不写死名字）。
-    if (p.decl.hint) sandboxGroup.appendChild(ui.hint(p.decl.hint));
   }
   // 工作树开关会改变围栏需求：先重取一次候选表，再刷新各档的可用性与选中项。
   async function refreshTiers() {
@@ -237,12 +244,11 @@ async function openWizard(wsOrDraft) {
     renderSandbox();
   }
   sandboxField.appendChild(sandboxLabel); sandboxField.appendChild(sandboxGroup);
-  sandboxField.appendChild(sandboxDesc);
-  ui.attachHelp(sandboxField, wizardCopy.sandbox);
+  ui.attachHelp(sandboxField, sandboxHelp);
   // 上下文：过期内容替换与保底。挂在形态与执行环境之后：先定形态与环境，再定这轮的上下文策略。
   const ctxField = doc.createElement('div'); ctxField.className = 'wf-field';
   const ctxLabel = doc.createElement('div'); ctxLabel.className = 'wf-label'; ctxLabel.textContent = '上下文';
-  const freshOn = checkbox('过期内容换成占位符', !!w.context_freshness, wizardCopy.context.lead);
+  const freshOn = checkbox('过期内容换成占位符', !!w.context_freshness);
   const keepNow = () => Math.max(0, Math.min(90, Math.round(Number(w.freshness_keep_percent)) || 0));
   const freshKeep = numberInput('保底缓存（前多少内容原样保留，%）', keepNow(), 0, 90);
   const syncCtx = () => { freshKeep.input.disabled = !w.context_freshness; };
@@ -266,16 +272,13 @@ async function openWizard(wsOrDraft) {
   });
   docsField.appendChild(docsLabel); docsField.appendChild(docsBox.node);
   ui.attachHelp(docsField, wizardCopy.docs);
-  // 网络档位：只影响出站网络；执行环境自己的围栏另算。
-  const profileField = doc.createElement('div'); profileField.className = 'wf-field';
-  const profileLabel = doc.createElement('div'); profileLabel.className = 'wf-label'; profileLabel.textContent = '网络档位';
+  // 网络档位：只影响出站网络；执行环境自己的围栏另算。说明只进字段的帮助图标。
   const profileSel = selectInput([
     { value: 'offline', label: '离线（默认）' },
     { value: 'online', label: '联网' },
   ], w.permission || 'offline');
   profileSel.addEventListener('change', () => { w.permission = profileSel.value; });
-  profileField.appendChild(profileLabel); profileField.appendChild(profileSel);
-  profileField.appendChild(ui.hint(wizardCopy.permission));
+  const profileField = field('网络档位', profileSel, { lead: wizardCopy.permission });
   // 选中策略的现状与补法：缺项逐条列现状，能补就给一个入口（补法由后端说，界面不编话）。
   const needBox = doc.createElement('div'); needBox.className = 'form-col';
   // 选中策略的参数：取值域由后端解析好（如虚拟根清单），界面只按下拉/输入框画。
@@ -315,11 +318,7 @@ async function openWizard(wsOrDraft) {
   function renderSandbox() {
     needBox.innerHTML = '';
     paramBox.innerHTML = '';
-    // 长说明只显示当前选中的执行环境（策略自述，界面不编）。
-    const selNow = policyNow();
-    const selDesc = (selNow && selNow.decl && selNow.decl.desc) || '';
-    sandboxDesc.textContent = selDesc;
-    sandboxDesc.classList.toggle('hidden', !selDesc);
+    syncSandboxHelp();
     // 前置逐项照抄后端：**每个当前不可用的策略**都列（不只选中的——选不中才更需要知道怎么修）。
     // availability 也可能因外部根 / 独立工作树冲突而为 false（needs 全 met），这样的 refusal 同样要说清。
     for (const p of policies) {
@@ -377,12 +376,9 @@ async function openWizard(wsOrDraft) {
     const wsName = doc.createElement('div');
     wsName.className = 'wf-static';
     wsName.textContent = ws.name + (ws.root ? '（共享区：' + ws.root + '）' : '（共享区：产品内）');
-    const wsHint = ui.hint('工作区恒有版本库；是否独立工作树由这条会话自己决定。');
     const workspaceWrap = doc.createElement('div');
     workspaceWrap.appendChild(wsName);
-    workspaceWrap.appendChild(wsHint);
-    ui.attachHelp(workspaceWrap, wizardCopy.workspace);
-    const worktreeBox = checkbox('独立工作树', !!w.worktree, wizardCopy.worktree.lead);
+    const worktreeBox = checkbox('独立工作树', !!w.worktree);
     worktreeBox.box.addEventListener('change', () => {
       w.worktree = !!worktreeBox.box.checked;
       refreshTiers().then(() => { if (createRefresh) createRefresh(); });
@@ -398,12 +394,21 @@ async function openWizard(wsOrDraft) {
     if (!w.kind && types[0]) w.kind = types[0].kind;
     // 当前类型的形状：roster 假 = 决定权整块交给核心（不问名单）；flows 假 = 没有流程（单 agent 轮循环）。
     const typeNow = () => app.typeOf(w.kind) || null;
-    const typeHint = doc.createElement('div'); typeHint.className = 'wf-hint';
-    function typeHintText() {
-      const t = typeNow();
-      return (t && t.hint) || '';
+    function hintText(h) {
+      if (!h) return '';
+      return typeof h === 'object' ? [h.lead, h.detail].filter(Boolean).join('\n\n') : String(h);
     }
+    const typeHelp = { detail: '' };
+    function syncTypeHelp() {
+      const t = typeNow() || {};
+      // 代理形态的说明在 copy.js，只随会话类型帮助出现。
+      const proxy = t.roster === false ? hintText(wizardCopy.modeProxy) : '';
+      typeHelp.detail = [hintText(t.hint), proxy].filter(Boolean).join('\n\n');
+    }
+    syncTypeHelp();
+    const typeField = field('会话类型', typeSel, typeHelp);
     const partWrap = doc.createElement('div'); partWrap.className = 'wf-field';
+    const partHelp = { detail: '' };
     const modelWrap = doc.createElement('div'); modelWrap.className = 'wf-models';
     const taskIn = areaInput('本次需求（协作必填；也可写上，核心据此推荐）');
     if (w.task) taskIn.value = w.task;   // 草稿重开：同上
@@ -552,29 +557,21 @@ async function openWizard(wsOrDraft) {
 
     function renderParts() {
       partWrap.innerHTML = '';
-      const text = typeHintText();
-      typeHint.innerHTML = '';
-      if (text && typeof text === 'object') typeHint.appendChild(ui.detail(text));
-      else typeHint.textContent = text;
-      // 决定权整块交给核心的类型没有名单也没有模型要选：把该说的说清，把不该问的收起来。
+      syncTypeHelp();
+      // 若首个类型没有 hint（后来才选到有 hint 的），在这里补上帮助图标；已有则原地不动。
+      ui.attachHelp(typeField, typeHelp);
+      // 决定权整块交给核心的类型没有名单也没有模型要选：把不该问的收起来，说明在会话类型的帮助里。
       const t = typeNow() || {};
       const proxy = !t.roster;
       taskField.className = proxy ? 'wf-field hidden' : 'wf-field';
       recBtn.className = 'btn btn-lead hidden';
-      if (proxy) {
-        partWrap.appendChild(emptyHint(
-          '（代理形态不需要选人）核心会用登记处里当前有效的 agent 与模块自己组队，' +
-          '按你的目标建出一个或多个子工作，并代你回答它们的关卡。'
-        ));
-        return;
-      }
+      if (proxy) { partHelp.detail = ''; return; }
+      partHelp.detail = t.flows ? '可多个，各自独立沙箱。' : '恰好 1 个；模块数不限。';
       const lab = doc.createElement('div'); lab.className = 'wf-label';
       lab.textContent = t.flows ? 'agent 名单' : 'agent';
       partWrap.appendChild(lab);
+      ui.attachHelp(partWrap, partHelp);
       partWrap.appendChild(agentSection());
-      const rule = doc.createElement('div'); rule.className = 'wf-hint';
-      rule.textContent = t.flows ? '可多个，各自独立沙箱。' : '恰好 1 个；模块数不限。';
-      partWrap.appendChild(rule);
     }
 
     function renderModels() {
@@ -725,8 +722,7 @@ async function openWizard(wsOrDraft) {
     c.body.appendChild(field('工作区', workspaceWrap, wizardCopy.workspace));
     c.body.appendChild(worktreeField);
     c.body.appendChild(field('会话名', nameIn));
-    c.body.appendChild(field('会话类型', typeSel));
-    c.body.appendChild(typeHint);
+    c.body.appendChild(typeField);
     c.body.appendChild(sandboxField);
     // 执行环境的拒因、当选档的参数与缺口紧跟选项：不能让人滚过其它字段才看见为什么不能选。
     c.body.appendChild(needBox);

@@ -90,7 +90,7 @@ const colors = [
   // 帮助图标在标签文字之前；单位跟在输入框后面，不写进标签括号。
   s.appendChild(numberInput('首响应超时', 300, 10, 3600, { unit: '秒', help: { detail: '等第一个响应的预算，不是整次流的总时长。' } }).wrap);
   s.appendChild(numberInput('可回收缓存总预算', 20, 0, 4096, { unit: 'GiB', help: { detail: '只约束可回收缓存，不约束会话与虚拟根。' } }).wrap);
-  s.appendChild(field('压缩保留比例', textInput('15'), { lead: '首层说明只留做决定需要的一句话。', detail: '原理、影响范围与边界条件收进这里；帮助图标在标签前面。' }));
+  s.appendChild(field('压缩保留比例', textInput('15'), { lead: '字段说明也进帮助图标，不在控件下常显。', detail: '原理、影响范围与边界条件也在这里；帮助图标在标签前面。' }));
   const row = el('div', 'gal-row');
   row.appendChild(checkbox('流式传输', true));
   row.appendChild(checkRow('流式传输（开关行）', true, { detail: '左标签 + 右勾选，和字段同一两列几何。' }).wrap);
@@ -99,8 +99,8 @@ const colors = [
   row.appendChild(r.wrap);
   s.appendChild(row);
   s.appendChild(detail({
-    lead: '首层只说做决定需要的事实。',
-    detail: '原理、影响范围与边界条件收进这里；安全与不可逆提示常显。',
+    lead: '独立说明块也可以带 lead。',
+    detail: '原理、影响范围与边界条件收进帮助；安全与不可逆提示常显。',
     safety: '这条是安全提示，永远不折叠。',
   }));
   s.appendChild(hint('这是一条旁注。', 'warn'));

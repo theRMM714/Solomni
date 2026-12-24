@@ -13,9 +13,9 @@ export function createForms(dom, overlays, icons) {
     return i;
   }
 
-  /// 帮助图标：说明（detail）只进感叹号按钮；没有 detail 的 copy 不画按钮。
+  /// 帮助图标：lead / detail 都只进感叹号按钮里的说明，不再有常显的首层说明。
   function helpNode(copy) {
-    return copy && copy.detail && overlays ? overlays.help(copy) : null;
+    return copy && (copy.lead || copy.detail) && overlays ? overlays.help(copy) : null;
   }
 
   /// 标签行：帮助图标在前、标签文字在后（全站统一，扫读时先看到「这里有说明」）。
@@ -29,13 +29,9 @@ export function createForms(dom, overlays, icons) {
     return lab;
   }
 
-  /// 常显说明：lead 挂在控件下方（控制列第 2 行），safety 常显、不折叠、不截断。
+  /// 常显说明只留给 safety（不可逆 / 安全类）；lead / detail 都只走标签前的帮助图标。
   function attachNotes(wrap, copy) {
     if (!copy) return wrap;
-    if (copy.lead) {
-      const lead = doc.createElement('p'); lead.className = 'wf-lead'; lead.textContent = copy.lead;
-      wrap.appendChild(lead);
-    }
     if (copy.safety) {
       const s = doc.createElement('p');
       s.className = 'detail-safety' + (copy.safetyKind ? ' ' + copy.safetyKind : '');
@@ -66,9 +62,9 @@ export function createForms(dom, overlays, icons) {
   }
 
   /**
-   * 把说明挂到已有字段上：still 用字段已有的标签行，把帮助图标放到标签文字之前。
-   * 控件工厂（numberInput 等）先建好节点，调用方拿到 copy 再挂；detail 走帮助图标，
-   * lead / safety 仍按 attachNotes 常显。
+   * 把说明挂到已有字段上：仍用字段已有的标签行，把帮助图标放到标签文字之前。
+   * 控件工厂（numberInput 等）先建好节点，调用方拿到 copy 再挂；lead / detail 只走帮助图标，
+   * safety 仍按 attachNotes 常显。
    */
   function attachHelp(wrap, copy) {
     if (!wrap || !copy) return wrap;
@@ -76,7 +72,7 @@ export function createForms(dom, overlays, icons) {
     for (const n of wrap.children || wrap.childNodes || []) {
       if (n.className === 'wf-label') { lab = n; break; }
     }
-    if (lab && copy.detail && !(lab.dataset && lab.dataset.help)) {
+    if (lab && (copy.lead || copy.detail) && !(lab.dataset && lab.dataset.help)) {
       let textEl = null;
       for (const n of lab.children || []) {
         if (n.className === 'wf-label-text') { textEl = n; break; }
@@ -169,7 +165,7 @@ export function createForms(dom, overlays, icons) {
     return { wrap, box };
   }
 
-  /** 勾选：note 是常显的补充一句话；helpCopy 进帮助图标（detail 只在那里）。 */
+  /** 勾选：note 只给当前问题 / 状态；说明类文案放 helpCopy，只进帮助图标。 */
   function checkbox(labelText, checked, note, helpCopy) { return choice('checkbox', labelText, checked, note, helpCopy); }
 
   /**
