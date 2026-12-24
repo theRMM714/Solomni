@@ -112,7 +112,7 @@ jobs:
           - 源快照: ${SNAPSHOT_URL}
           - 归档成员: rootfs.ext4 + vmlinuz + initrd.img + guest.yaml
           - 构建: Linux runner 上 solomni --build-guest-image（.github/workflows/guest-image.yml）
-          - 默认运行能力: python / node / cc / gcc；共享客户端: 9p / virtiofs / cifs；cloud-init 已禁用
+          - 默认运行能力: python / node / cc / gcc / bash / typescript；共享客户端: 9p / virtiofs / cifs；C/C++ 常用开发工具齐备；cloud-init 已禁用
           - 许可证与对应源码说明: dependencies/THIRD-PARTY-NOTICES.md
           EOF
           gh release create "$TAG" "$ASSET" SHA256SUMS --title "Debian 13 guest 虚拟根 ${SNAP}" --notes-file release-notes.md --prerelease
