@@ -55,7 +55,7 @@ jobs:
             .tools/mingw64
             .tools/bin
             .tools/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('Cargo.toml', 'dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
 
       # 浏览器 E2E 用项目内 playwright（根 package.json + 锁文件）；不跑安装脚本，浏览器由 CLI 单独下载。
       - name: 安装浏览器 E2E 依赖（npm ci）

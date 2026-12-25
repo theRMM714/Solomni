@@ -49,7 +49,7 @@ jobs:
       # 工具链缓存：Rust / cc / python / node / 供应链工具（探针在场即跳过安装）。
       # cargo/bin 里的 rustup 代理与 rustup 里的工具链是**一个整体**：只恢复代理、没有工具链时
       # 项目内 cargo 能打印版本却选不出 toolchain，env.js 会当场停下（缓存版本一变就撞上）。
-      # 缓存身份 = 清单 + 链接台账 + 开发工具清单的哈希：任一版本变动整体失效；
+      # 缓存身份 = 根 Cargo.toml（rust-version）+ 清单 + 链接台账 + 开发工具清单的哈希：任一版本变动整体失效；
       # 不给 restore-keys——半套工具链比全新安装更坏（身份不符的缓存宁可不要）。
       - name: 恢复项目内工具链缓存（inputs.clean 时跳过）
         if: ${{ !inputs.clean }}
@@ -62,7 +62,7 @@ jobs:
             .tools/mingw64
             .tools/bin
             .tools/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('Cargo.toml', 'dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
 
       # 只缓存依赖（registry / git）与 debug 产物：cargo/bin 归工具链缓存（代理与工具链同进同出），
       # 不缓存 target/ 根——报告与日志来自本次运行，不能被上一次的缓存顶替。
@@ -191,7 +191,7 @@ jobs:
             .tools/mingw64
             .tools/bin
             .tools/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('Cargo.toml', 'dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
 
       - name: 保存依赖与编译产物缓存（仅 main）
         if: ${{ !inputs.clean && github.ref == 'refs/heads/main' }}
