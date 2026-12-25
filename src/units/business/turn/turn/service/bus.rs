@@ -122,17 +122,21 @@ impl EventFeed for EventBus {
         sid: &str,
         transcript: &[serde_json::Value],
     ) -> (Vec<serde_json::Value>, u64) {
+        // 盘上 `Content::to_events` 会把相邻行合成一条 transcript 事件，事件台上常是一行一条：
+        // 合流去重按**条目**比较，不能按「整条事件的 JSON 字符串」比较（两边的分组可以不同）。
+        let transcript = transcript_atoms(transcript);
         let mut left: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
-        for ev in transcript {
+        for ev in &transcript {
             if let Ok(k) = serde_json::to_string(ev) {
                 *left.entry(k).or_insert(0) += 1;
             }
         }
         let (lines, head) = self.snapshot_since_reset(sid);
-        let mut on_bus: Vec<serde_json::Value> = lines
+        let on_bus: Vec<serde_json::Value> = lines
             .into_iter()
             .flat_map(|l| l.events.into_iter().map(|e| e.to_json()))
             .collect();
+        let mut on_bus = transcript_atoms(&on_bus);
         let mut start = 0usize;
         for (i, v) in on_bus.iter().enumerate() {
             if let Ok(k) = serde_json::to_string(v)
@@ -156,6 +160,29 @@ impl EventFeed for EventBus {
         }
         (tail, head)
     }
+}
+
+/// 目的：把 transcript 事件拆成条目级原子：一行一条单行 transcript，其它事件原样。
+/// 约束：只改比较粒度，不改前端吸收的语义；空 lines 的异常事件原样保留。
+fn transcript_atoms(events: &[serde_json::Value]) -> Vec<serde_json::Value> {
+    let mut atoms = Vec::new();
+    for ev in events {
+        let lines = ev
+            .get("type")
+            .and_then(|t| t.as_str())
+            .is_some_and(|t| t == "transcript")
+            .then(|| ev.get("lines").and_then(|l| l.as_array()))
+            .flatten();
+        match lines {
+            Some(lines) if !lines.is_empty() => {
+                for line in lines {
+                    atoms.push(serde_json::json!({ "type": "transcript", "lines": [line] }));
+                }
+            }
+            _ => atoms.push(ev.clone()),
+        }
+    }
+    atoms
 }
 
 impl Events for EventBus {
