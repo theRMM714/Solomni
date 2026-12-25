@@ -1138,6 +1138,13 @@ mod tests {
             "shim 里的 read 必须回并外层账本：{:?}",
             tools.observations.facts()
         );
+        assert!(
+            done[0].2.iter().any(|f| {
+                f.source == crate::units::business::tools::api::ObservationSource::Read
+            }),
+            "这条 shell 工具行自己的 observations 也要带 shim read 的事实：{:?}",
+            done[0].2
+        );
 
         // 第二批：批前快照现在带上 read 事实 → edit 放行。
         let done = run_batch(
