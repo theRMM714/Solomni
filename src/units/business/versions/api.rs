@@ -4,23 +4,27 @@
 //! 联动：实现见 `service.rs`；`tools` / `turn` / `work` 经本面取版本化。
 
 pub use solomni_work::api::{CHUNK_BYTES, MAX_ASSET_BYTES};
+#[allow(unused_imports)]
+pub use solomni_work::api::{
+    HistorySquashRange, HistorySquashReport, HistorySquashRequest, SquashPushRequest,
+};
 
 pub use crate::units::business::workbench::api::VersionRef;
 
 /// 目的：`work_*` 工具的名字、取参与回执拼装——`tools` 与 `turn` 只从这里取，不碰 domain。
 #[allow(unused_imports)]
 pub use crate::units::business::versions::domain::work_tools::{
-    ADD, COMMIT, DIFF, IGNORE, IgnoreReport, LOG, PULL, PUSH, RESTORE, SHOW, STATUS, SYNC,
-    commit_id_arg, is_work_tool, render_add, render_commit, render_diff, render_ignore, render_log,
-    render_pull, render_push, render_restore, render_show, render_show_file, render_status,
-    render_sync, str_arg, str_list,
+    ADD, COMMIT, DIFF, IGNORE, IgnoreReport, LOG, PULL, PUSH, PUSH_SQUASH, RESTORE, SHOW, STATUS,
+    SYNC, commit_id_arg, is_work_tool, render_add, render_commit, render_diff, render_ignore,
+    render_log, render_pull, render_push, render_push_squash, render_restore, render_show,
+    render_show_file, render_status, render_sync, str_arg, str_list,
 };
 
 #[allow(unused_imports)]
 pub use crate::units::business::versions::domain::types::{
     AddReport, Change, ChangeKind, CommitReport, CommitRequest, CommitSummary, DiffEntry,
     DiffReport, DiffRequest, DiffScope, PullReport, PullRequest, PushReport, PushRequest,
-    RebaseView, RestoreReport, SyncReport, WorkStatus,
+    RebaseView, RestoreReport, SquashPushReport, SyncReport, WorkStatus,
 };
 
 /// 目的：`work_*` 工具执行者——`turn` 装配工具面时按席的面发放的工具 id 现取。
@@ -74,6 +78,19 @@ pub struct WorkLog {
     pub total: usize,
     /// 目的：还有更早的提交没放进这一页。
     pub truncated: bool,
+}
+
+/// 目的：提交历史的一页：固定历史视图、总条数、总页数与页内提交。
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct WorkHistoryPage {
+    pub head: Option<CommitSummary>,
+    pub commits: Vec<WorkLogEntry>,
+    pub page: usize,
+    pub page_size: usize,
+    pub total_items: usize,
+    pub total_pages: usize,
+    /// 目的：这份页集合所属的只读历史视图；之后翻页原样带回。
+    pub view: String,
 }
 
 /// 目的：提交详情里的一条改动（带对象大小与媒体提示）。
@@ -185,6 +202,20 @@ pub trait Versions: Send + Sync {
         session: &str,
         req: &PullRequest,
     ) -> Result<PullReport, String>;
+    /// 目的：把会话相对同步基线的已提交净改动合成当前主线上的一个新提交，并把两边同步到同一状态。
+    fn work_push_squash(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        req: &SquashPushRequest,
+    ) -> Result<SquashPushReport, String>;
+    /// 目的：用户把工作区主 work 的当前历史折叠成一个提交；不供 agent 工具或沙箱端点调用。
+    fn work_history_squash(
+        &self,
+        work: &str,
+        req: &HistorySquashRequest,
+    ) -> Result<HistorySquashReport, String>;
     /// **外部采纳**：把共享区磁盘与主线 head 的差异记成一条 author=external 的主线提交；paths 空 = 整树。
     /// 约束：外部磁盘是真相；与共享工作树自动提交同一条写入路径，不做冲突拦截。
     fn work_sync(&self, work: &str, paths: &[String], time: i64) -> Result<SyncReport, String>;
@@ -232,6 +263,14 @@ pub trait Versions: Send + Sync {
     /// 目的：提交历史（新→旧，可按 id 分页）+ 当前 head + 每条是否在当前祖先链上。
     /// 约束：只读；不返回整棵树或文件内容。
     fn work_log(&self, work: &str, limit: usize, before: Option<u64>) -> Result<WorkLog, String>;
+    /// 目的：提交历史页码分页；不带 view 时建立新视图，之后同一视图内按页读取。
+    fn work_history_page(
+        &self,
+        work: &str,
+        page: usize,
+        page_size: usize,
+        view: Option<&str>,
+    ) -> Result<WorkHistoryPage, String>;
     /// 目的：一条提交的详情（改动清单、对象大小与媒体提示）。
     fn work_commit_view(&self, work: &str, commit: u64) -> Result<CommitDetail, String>;
     /// 目的：该提交里某个文件的内容预览；路径必须真在这条提交的树里。

@@ -95,8 +95,28 @@ impl WorkService {
         self.backend.pull(home)
     }
 
+    pub fn push_squash(
+        &self,
+        home: &Path,
+        req: &SquashPushRequest,
+    ) -> Result<SquashPushReport, String> {
+        self.backend.push_squash(home, req)
+    }
+
+    pub fn squash_history(
+        &self,
+        home: &Path,
+        req: &HistorySquashRequest,
+    ) -> Result<HistorySquashReport, String> {
+        self.backend.squash_history(home, req)
+    }
+
     pub fn log(&self, home: &Path, limit: usize, before: Option<u64>) -> Result<WorkLog, String> {
         self.backend.log(home, limit, before)
+    }
+
+    pub fn log_full(&self, home: &Path) -> Result<WorkLog, String> {
+        self.backend.log_full(home)
     }
 
     pub fn commit_view(&self, home: &Path, id: u64) -> Result<CommitDetail, String> {

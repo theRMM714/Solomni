@@ -128,6 +128,27 @@ pub(crate) fn work_endpoint_cli_is_scoped_and_rejects_home_override() {
         .unwrap();
     assert_ne!(init.code, 0);
     assert!(init.stderr.contains("不允许初始化"), "{}", init.stderr);
+
+    let history = rw
+        .versions
+        .work_cli(
+            "w",
+            "a",
+            &all,
+            &[
+                "history".to_string(),
+                "squash".to_string(),
+                "--all".to_string(),
+                "--message".to_string(),
+                "不应允许".to_string(),
+            ],
+        )
+        .unwrap();
+    assert_ne!(
+        history.code, 0,
+        "通用历史重建不能经 agent 的 shell 端点通过"
+    );
+    assert!(history.stderr.contains("用户操作"), "{}", history.stderr);
 }
 
 fn add(rw: &RealWork, rel: &str) {
@@ -170,6 +191,45 @@ pub(crate) fn work_status_reports_staged_unstaged_untracked_and_position() {
     assert_eq!(st.ahead, 0);
     assert_eq!(st.behind, 0);
     assert_eq!(st.head, st.branch);
+}
+
+/// 目的：白名单里的 work_push_squash 能一次发布本地净改动，返回后会话和主 work 同一 head。
+#[test]
+pub(crate) fn work_push_squash_tool_publishes_once_and_syncs_the_session_work() {
+    use crate::units::business::versions::api::WorkHandler;
+    use crate::units::pure::exec_model::api::{ToolCtx, ToolHandler};
+    use crate::units::pure::permission::api::SharedScope;
+    let rw = real_work("tool-push-squash", &["a"]);
+    rw.shared_write("base.txt", "base");
+    rw.versions.work_sync("w", &[], 1).unwrap();
+    rw.versions.work_status("w", "a", "s").unwrap();
+    rw.write("a", "one.txt", "one");
+    add(&rw, "one.txt");
+    rw.versions
+        .work_commit_staged("w", "a", "s", &commit_req(&[], &[], "one", 2))
+        .unwrap();
+    rw.write("a", "two.txt", "two");
+    add(&rw, "two.txt");
+    rw.versions
+        .work_commit_staged("w", "a", "s", &commit_req(&[], &[], "two", 3))
+        .unwrap();
+    let h = WorkHandler::new(rw.versions.clone(), "w", "a", SharedScope::default());
+    let out = h.run(
+        &ToolCtx {
+            session: "s",
+            agent: "a",
+            line: 1,
+        },
+        "work_push_squash",
+        r#"{"message":"工具合成发布"}"#,
+    );
+    assert!(out.ok, "{}", out.output);
+    assert!(out.output.contains("折叠了 2 条"), "{}", out.output);
+    assert_eq!(rw.shared_read("one.txt"), "one");
+    assert_eq!(rw.shared_read("two.txt"), "two");
+    let st = rw.versions.work_status("w", "a", "s").unwrap();
+    assert_eq!(st.head, st.branch);
+    assert_eq!((st.ahead, st.behind), (0, 0));
 }
 
 #[test]
@@ -371,6 +431,183 @@ pub(crate) fn work_log_merges_candidates_paginates_and_reports_truncation() {
     assert!(!rest.truncated);
     let tail = rw.versions.work_log("w", 20, Some(sync_id)).unwrap();
     assert!(tail.commits.is_empty(), "游标是最旧一条时应无更早条目");
+}
+
+/// 目的：历史页按页取、总数/总页正确，超过旧 200 条上限也能到任意页；同一 view 内新提交不改变页集合。
+#[test]
+pub(crate) fn work_history_page_counts_and_keeps_a_stable_view_past_200_rows() {
+    let rw = real_work("history-page", &["a"]);
+    rw.versions.work_status("w", "a", "s").unwrap();
+    let home = rw.session_work_home("w", "a");
+    for i in 0..205usize {
+        rw.write("a", "f.txt", &format!("v{i}"));
+        rw.work.add(&home, &["f.txt".to_string()]).unwrap();
+        rw.work
+            .commit(
+                &home,
+                &solomni_work::api::CommitRequest {
+                    message: format!("m{i}"),
+                    author: "a".to_string(),
+                    time: i as i64 + 1,
+                },
+            )
+            .unwrap();
+    }
+    let first = rw.versions.work_history_page("w", 1, 20, None).unwrap();
+    assert_eq!(
+        first.total_items, 205,
+        "单个会话 work 的全部提交都进分页索引"
+    );
+    assert_eq!(first.total_pages, 11);
+    assert_eq!(first.commits.len(), 20);
+    assert_eq!(first.page, 1);
+    let view = first.view.clone();
+
+    let last = rw
+        .versions
+        .work_history_page("w", 11, 20, Some(&view))
+        .unwrap();
+    assert_eq!(last.commits.len(), 5);
+    assert_eq!(last.total_items, 205);
+    assert!(
+        rw.versions
+            .work_history_page("w", 12, 20, Some(&view))
+            .is_err()
+    );
+    assert!(rw.versions.work_history_page("w", 0, 20, None).is_err());
+    assert!(rw.versions.work_history_page("w", 1, 0, None).is_err());
+
+    let second_before = rw
+        .versions
+        .work_history_page("w", 2, 20, Some(&view))
+        .unwrap();
+    rw.write("a", "f.txt", "new");
+    rw.work.add(&home, &["f.txt".to_string()]).unwrap();
+    rw.work
+        .commit(
+            &home,
+            &solomni_work::api::CommitRequest {
+                message: "new".to_string(),
+                author: "a".to_string(),
+                time: 999,
+            },
+        )
+        .unwrap();
+    let second_after = rw
+        .versions
+        .work_history_page("w", 2, 20, Some(&view))
+        .unwrap();
+    assert_eq!(
+        second_before.commits, second_after.commits,
+        "同一 view 的页集合固定"
+    );
+    assert_eq!(second_after.total_items, 205);
+    let fresh = rw.versions.work_history_page("w", 1, 20, None).unwrap();
+    assert_eq!(fresh.total_items, 206, "重新打开视图才看到新提交");
+    assert_ne!(fresh.view, view);
+    assert!(
+        rw.versions
+            .work_history_page("w", 1, 50, Some(&view))
+            .is_err()
+    );
+}
+
+/// 目的：用户重建主 work 历史会让旧页码视图失效，下一次打开得到新历史。
+#[test]
+pub(crate) fn work_history_squash_invalidates_an_open_page_view() {
+    use crate::units::business::versions::api::{HistorySquashRange, HistorySquashRequest};
+    let rw = real_work("history-squash-view", &["a"]);
+    rw.shared_write("a.txt", "a");
+    rw.versions.work_sync("w", &[], 1).unwrap();
+    rw.shared_write("a.txt", "b");
+    rw.versions.work_sync("w", &[], 2).unwrap();
+    let view = rw.versions.work_history_page("w", 1, 20, None).unwrap();
+    assert!(view.total_items >= 2);
+    let report = rw
+        .versions
+        .work_history_squash(
+            "w",
+            &HistorySquashRequest {
+                range: HistorySquashRange::All,
+                message: "重建主历史".to_string(),
+                author: "user".to_string(),
+                time: 100,
+            },
+        )
+        .unwrap();
+    assert_eq!(report.folded, 2);
+    assert!(
+        rw.versions
+            .work_history_page("w", 1, 20, Some(&view.view))
+            .is_err()
+    );
+    let fresh = rw.versions.work_history_page("w", 1, 20, None).unwrap();
+    assert_eq!(fresh.total_items, 1);
+    assert_eq!(fresh.commits[0].message, "重建主历史");
+    assert_eq!(fresh.commits[0].parent, None);
+}
+
+/// 目的：用户重建主线不必先处理 agent；会话 work 的同步基线保留，下一次 work_push_squash 自动接上新主线。
+#[test]
+pub(crate) fn main_history_rebuild_leaves_session_work_to_follow_via_push_squash() {
+    use crate::units::business::versions::api::{
+        HistorySquashRange, HistorySquashRequest, SquashPushRequest,
+    };
+    let rw = real_work("history-follow", &["a"]);
+    rw.shared_write("a.txt", "a");
+    rw.versions.work_sync("w", &[], 1).unwrap();
+    rw.shared_write("b.txt", "b");
+    rw.versions.work_sync("w", &[], 2).unwrap();
+    rw.versions.work_status("w", "a", "s").unwrap();
+    rw.write("a", "one.txt", "one");
+    add(&rw, "one.txt");
+    rw.versions
+        .work_commit_staged("w", "a", "s", &commit_req(&[], &[], "one", 3))
+        .unwrap();
+    rw.write("a", "two.txt", "two");
+    add(&rw, "two.txt");
+    rw.versions
+        .work_commit_staged("w", "a", "s", &commit_req(&[], &[], "two", 4))
+        .unwrap();
+    rw.shared_write("main-only.txt", "main");
+    rw.versions.work_sync("w", &[], 5).unwrap();
+    let report = rw
+        .versions
+        .work_history_squash(
+            "w",
+            &HistorySquashRequest {
+                range: HistorySquashRange::All,
+                message: "用户重建主线".to_string(),
+                author: "user".to_string(),
+                time: 6,
+            },
+        )
+        .unwrap();
+    assert_eq!(report.folded, 3);
+    let main_head = rw.versions.work_head("w").unwrap();
+    let before = rw.versions.work_status("w", "a", "s").unwrap();
+    assert_ne!(before.branch, main_head, "用户动作不要求会话先同步");
+    let pushed = rw
+        .versions
+        .work_push_squash(
+            "w",
+            "a",
+            "s",
+            &SquashPushRequest {
+                message: "会话跟随主线".to_string(),
+                author: "a".to_string(),
+                time: 7,
+            },
+        )
+        .unwrap();
+    assert_eq!(pushed.folded, 2);
+    assert_eq!(pushed.commit, rw.versions.work_head("w").unwrap());
+    let after = rw.versions.work_status("w", "a", "s").unwrap();
+    assert_eq!(after.head, after.branch);
+    assert_eq!((after.ahead, after.behind), (0, 0));
+    assert_eq!(rw.shared_read("one.txt"), "one");
+    assert_eq!(rw.shared_read("two.txt"), "two");
+    assert_eq!(rw.shared_read("main-only.txt"), "main");
 }
 
 /// 目的：ignore add 不只改主线，也传播到已存在的会话 work；op=list 不写任何候选。

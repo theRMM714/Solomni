@@ -69,6 +69,29 @@ commands:
         desc: 明确接受主线内容丢失的冲突路径（正常应为空；用于人工确认过的特殊解决；仍含冲突标记的文件即使列出也会被拒）
     visibility: user
     cli: []
+  - name: work_push_squash
+    brief: 把会话 work 相对同步基线的净改动合并成主线上的一个新提交，然后让会话 work 与主线完全同步。
+    desc: |
+      把会话 work 相对同步基线（上次与主线对齐时的文件树）的已提交净改动合成主线上的一个新增提交。
+      主线已有历史不改写；新提交以当前 main 头为父。成功后会话 work 的 HEAD、工作树与可见历史和主线完全相同，旧本地提交丢弃。
+      主线相对基线已有改动时先做三方合并；有冲突就失败并列出冲突路径，主线不动，先 work_pull 解决再重试。
+      只发布已经 work_commit 的本地提交，不包含暂存或未提交改动；没有本地提交时只把会话 work 对齐到主线。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        desc: 人的入口必填（操作哪条会话）；会话内调用省略（取当前会话）
+      message:
+        type: string
+        required: true
+        non_empty: true
+        desc: 合成后的主线提交说明
+    visibility: user
+    cli: []
   - name: work_ignore
     brief: 读写本次工作的**过滤名单** \`.workignore\`（放在版本库目录里，不进共享区，也不会被提交）。
     desc: |
@@ -138,6 +161,63 @@ commands:
       before:
         type: string
         desc: 只取 id 小于它的提交（翻页：给上一页最早一条的提交号，十进制字符串）
+    visibility: user
+    cli: []
+  - name: work_history_page
+    brief: 按页码读取提交历史的一页；同一 view 内页集合固定，并返回总条数与总页数。
+    desc: |
+      提交历史的页码分页：只返回当前页，不再一次把全部提交送给前端。
+      不带 view 时建立新的只读历史视图；之后翻页把同一个 view 带回。新提交要重新打开或刷新视图才会出现。
+      回执带 page、page_size、total_items、total_pages；page 越界、视图过期或每页条数变化都如实报错。
+      这是用户查看历史的动作，不进 agent 的 work_* 工具白名单。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        desc: 会话 id（用于找到它的工作区与提交历史）
+      page:
+        type: integer
+        min: 1
+        default: 1
+        desc: 页码（从 1 开始）
+      page_size:
+        type: integer
+        min: 1
+        max: 100
+        default: 20
+        desc: 每页条数（20 / 50 / 100；新视图建立后固定，改值需重开视图）
+      view:
+        type: string
+        desc: 之前回执里的历史视图标识；翻页必须原样带回
+    visibility: user
+    cli: []
+  - name: work_history_squash
+    brief: 用户把工作区共享区主线的全部提交重建为一个新提交。
+    desc: |
+      用户动作：把工作区主 work 的当前 HEAD 连续历史折叠成一个新提交，文件树不变、提交号变化。
+      已进入上游的提交不能在上游之外改写；有未完成重放冲突或暂存区有未提交改动时拒绝。
+      会话 work 的同步基线不要求用户预先处理；它们之后经 work_push_squash 跟随主线。
+      这个名字与通用 work history squash 一样不进入 agent 的 work_* 工具白名单，也不经受控 shell 端点放行。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      work:
+        type: string
+        required: true
+        desc: 工作区下任一顶层会话树名（用于定位工作区及其主 work）
+      message:
+        type: string
+        required: true
+        non_empty: true
+        desc: 新提交说明
     visibility: user
     cli: []
   - name: work_show

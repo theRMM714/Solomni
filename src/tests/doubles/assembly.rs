@@ -1080,6 +1080,7 @@ pub(crate) fn core_with_gateway_probe(
 pub(crate) struct RealWork {
     pub layout: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync>,
     pub versions: Arc<dyn crate::units::business::versions::api::Versions + Send + Sync>,
+    pub work: solomni_work::WorkService,
     pub workspace_id: String,
     pub workspace_dir: PathBuf,
     pub shared: PathBuf,
@@ -1171,7 +1172,9 @@ fn real_work_with_limits(name: &str, agents: &[&str], limits: Option<(u64, u64, 
         }
         None => backend,
     };
-    let work_service = solomni_work::WorkService::with_backend(Arc::new(backend));
+    let backend = Arc::new(backend);
+    let work_service = solomni_work::WorkService::with_backend(Arc::clone(&backend) as _);
+    let work = solomni_work::WorkService::with_backend(backend as _);
     let versions: Arc<dyn crate::units::business::versions::api::Versions + Send + Sync> = Arc::new(
         crate::units::business::versions::service::VersionService::new(
             Arc::clone(&layout),
@@ -1182,6 +1185,7 @@ fn real_work_with_limits(name: &str, agents: &[&str], limits: Option<(u64, u64, 
     RealWork {
         layout,
         versions,
+        work,
         workspace_id: top.id,
         workspace_dir: roots.workspace_root,
         shared: roots.shared,

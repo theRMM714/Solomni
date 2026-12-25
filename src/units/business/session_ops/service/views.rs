@@ -686,6 +686,30 @@ impl SessionOpsService {
         self.versions.work_log(&work, limit, before)
     }
 
+    /// 目的：提交历史的页码页；不带 view 建立新快照，之后在同一视图里翻页。
+    pub fn work_history_page(
+        &self,
+        sid: &str,
+        page: usize,
+        page_size: usize,
+        view: Option<&str>,
+    ) -> Result<crate::units::business::versions::api::WorkHistoryPage, String> {
+        let work = self.work_history_root(sid)?;
+        self.versions
+            .work_history_page(&work, page, page_size, view)
+    }
+
+    /// 目的：用户重建工作区主 work 当前历史的一个提交；整棵树生成中拒绝。
+    pub fn work_history_squash(
+        &self,
+        turn: &Turn,
+        work: &str,
+        req: &crate::units::business::versions::api::HistorySquashRequest,
+    ) -> Result<crate::units::business::versions::api::HistorySquashReport, String> {
+        self.refuse_running(turn, work)?;
+        self.versions.work_history_squash(work, req)
+    }
+
     /// 目的：一条提交的详情（只读）。
     pub fn work_commit_view(
         &self,

@@ -24,6 +24,7 @@ const CONFIG: &str = "config.yaml";
 const HEAD: &str = "head";
 const STAGE: &str = "stage.json";
 const REPLAY: &str = "replay.json";
+const SYNC_BASE: &str = "sync-base";
 const OBJECTS: &str = "objects";
 const COMMITS: &str = "commits";
 const LOCK: &str = "lock";
@@ -236,6 +237,83 @@ impl LocalBackend {
                 Err(e) => Err(format!("清提交头失败：{}", e)),
             },
         }
+    }
+
+    fn sync_base(home: &Path) -> Result<Option<u64>, String> {
+        let path = home.join(SYNC_BASE);
+        match fs::read_to_string(&path) {
+            Ok(text) => {
+                let t = text.trim();
+                if t.is_empty() {
+                    Ok(None)
+                } else {
+                    t.parse::<u64>()
+                        .map(Some)
+                        .map_err(|_| format!("同步基线文件非法：{}", path.display()))
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("读同步基线失败：{e}")),
+        }
+    }
+
+    fn set_sync_base(home: &Path, base: Option<u64>) -> Result<(), String> {
+        let path = home.join(SYNC_BASE);
+        match base {
+            Some(id) => atomic_write(&path, format!("{id}\n").as_bytes()),
+            None => match fs::remove_file(&path) {
+                Ok(()) => Ok(()),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(format!("清同步基线失败：{e}")),
+            },
+        }
+    }
+
+    fn local_only(home: &Path, head: Option<u64>) -> Result<(Vec<u64>, Option<u64>), String> {
+        let chain = Self::chain(home, head)?;
+        let base = Self::sync_base(home)?;
+        let end = match base {
+            Some(id) => chain
+                .iter()
+                .position(|c| *c == id)
+                .ok_or_else(|| format!("同步基线提交 {id} 不在本分支历史中：先执行 work pull"))?,
+            None => chain.len(),
+        };
+        let mut local = chain[..end].to_vec();
+        local.reverse();
+        Ok((local, base))
+    }
+
+    fn prune_history(home: &Path, head: Option<u64>) -> Result<(), String> {
+        let keep = Self::ancestors(home, head)?;
+        let dir = home.join(COMMITS);
+        let entries = match fs::read_dir(&dir) {
+            Ok(e) => e,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(format!("读提交目录失败：{e}")),
+        };
+        for entry in entries {
+            let entry = entry.map_err(|e| format!("读提交目录项失败：{e}"))?;
+            let path = entry.path();
+            if path.extension().and_then(|s| s.to_str()) != Some("json") {
+                continue;
+            }
+            let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            let Ok(id) = u64::from_str_radix(stem, 16) else {
+                continue;
+            };
+            if keep.contains(&id) {
+                continue;
+            }
+            match fs::remove_file(&path) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(format!("清理旧提交 {id} 失败：{e}")),
+            }
+        }
+        Ok(())
     }
 
     fn commit_path(home: &Path, id: u64) -> PathBuf {
@@ -692,20 +770,7 @@ impl LocalBackend {
                         worktree_tree: Tree::new(),
                     });
                 }
-                let mut local_only: Vec<u64> = Vec::new();
-                if let Some(head) = local_head {
-                    let up_anc = Self::ancestors(upstream, upstream_head)?;
-                    let mut stopped = false;
-                    for id in Self::chain(local, Some(head))? {
-                        if up_anc.contains(&id) {
-                            stopped = true;
-                            break;
-                        }
-                        local_only.push(id);
-                    }
-                    let _ = stopped;
-                    local_only.reverse();
-                }
+                let (local_only, _) = Self::local_only(local, local_head)?;
                 let worktree_tree = Self::tree(local, local_head)?;
                 if local_only.is_empty() {
                     return Ok(ReplayOutcome {
@@ -867,7 +932,13 @@ impl LocalBackend {
             upstream_head = up_head;
             let local_anc = Self::ancestors(&ctx.home, head)?;
             let up_anc = Self::ancestors(up, up_head)?;
-            ahead = local_anc.difference(&up_anc).count();
+            ahead = match Self::sync_base(&ctx.home)? {
+                Some(base) => Self::chain(&ctx.home, head)?
+                    .iter()
+                    .take_while(|id| **id != base)
+                    .count(),
+                None => local_anc.difference(&up_anc).count(),
+            };
             behind = up_anc.difference(&local_anc).count();
         }
         Ok((upstream_head, ahead, behind))
@@ -970,6 +1041,7 @@ impl Backend for LocalBackend {
         let _meta = Self::load_messages(&home, self.state_root.as_deref())?;
         let (_gate, _files) = self.lock_homes(std::slice::from_ref(&home))?;
         let mut meta = Self::read_meta(&home)?;
+        let previous = meta.upstream.clone();
         meta.upstream = match upstream {
             None => None,
             Some(addr) => {
@@ -987,6 +1059,9 @@ impl Backend for LocalBackend {
             }
         };
         self.write_meta(&home, &meta)?;
+        if previous != meta.upstream {
+            Self::set_sync_base(&home, None)?;
+        }
         Ok(meta)
     }
 
@@ -1529,7 +1604,6 @@ impl Backend for LocalBackend {
                 });
             }
         }
-        Self::sync_store(&ctx.home, up)?;
         Self::sync_store(up, &ctx.home)?;
         let outcome = self.replay(&ctx, up, Direction::Push, &req.accept_upstream_loss)?;
         if outcome.replayed > 0 {
@@ -1556,6 +1630,9 @@ impl Backend for LocalBackend {
         }
         let new_up_head = Self::head(up)?;
         let local_now = Self::head(&ctx.home)?;
+        if local_now.is_some() && local_now == new_up_head {
+            Self::set_sync_base(&ctx.home, new_up_head)?;
+        }
         let unpushed = match local_now {
             Some(_) => {
                 let local_anc = Self::ancestors(&ctx.home, local_now)?;
@@ -1579,7 +1656,6 @@ impl Backend for LocalBackend {
         };
         let up_head = Self::head(up)?;
         Self::sync_store(up, &ctx.home)?;
-        Self::sync_store(&ctx.home, up)?;
         let existing = Self::read_replay(&ctx.home)?;
         if existing.is_some() {
             let outcome = self.replay(&ctx, up, Direction::Pull, &[])?;
@@ -1594,6 +1670,7 @@ impl Backend for LocalBackend {
                 Self::set_head(&ctx.home, outcome.new_head)?;
                 Self::clear_stage(&ctx.home)?;
             }
+            Self::set_sync_base(&ctx.home, up_head)?;
             let final_head = Self::head(&ctx.home)?;
             return Ok(PullReport {
                 local_head: final_head,
@@ -1604,6 +1681,7 @@ impl Backend for LocalBackend {
         }
         let local_head = Self::head(&ctx.home)?;
         if local_head == up_head {
+            Self::set_sync_base(&ctx.home, up_head)?;
             return Ok(PullReport {
                 local_head,
                 upstream_head: up_head,
@@ -1617,6 +1695,7 @@ impl Backend for LocalBackend {
             let new_tree = Self::tree(&ctx.home, up_head)?;
             self.update_worktree(&ctx.home, &ctx.root, &old_local_tree, &new_tree, true)?;
             Self::set_head(&ctx.home, up_head)?;
+            Self::set_sync_base(&ctx.home, up_head)?;
             return Ok(PullReport {
                 local_head: up_head,
                 upstream_head: up_head,
@@ -1624,29 +1703,13 @@ impl Backend for LocalBackend {
                 aligned: true,
             });
         };
-        let up_anc = Self::ancestors(up, up_head)?;
-        let mut local_only: Vec<u64> = Vec::new();
-        for id in Self::chain(&ctx.home, Some(local_id))? {
-            if up_anc.contains(&id) {
-                break;
-            }
-            local_only.push(id);
-        }
+        let (local_only, _) = Self::local_only(&ctx.home, Some(local_id))?;
         if local_only.is_empty() {
-            // 本分支已含上游最新（领先）或落后可快进：后者把上游提交纳入本分支。
-            let local_anc = Self::ancestors(&ctx.home, Some(local_id))?;
-            if up_head.is_some_and(|id| local_anc.contains(&id)) {
-                return Ok(PullReport {
-                    local_head: Some(local_id),
-                    upstream_head: up_head,
-                    replayed: 0,
-                    aligned: true,
-                });
-            }
             if let Some(up_id) = up_head {
                 let new_tree = Self::tree(&ctx.home, Some(up_id))?;
                 self.update_worktree(&ctx.home, &ctx.root, &old_local_tree, &new_tree, true)?;
                 Self::set_head(&ctx.home, Some(up_id))?;
+                Self::set_sync_base(&ctx.home, up_head)?;
                 return Ok(PullReport {
                     local_head: Some(up_id),
                     upstream_head: up_head,
@@ -1673,12 +1736,169 @@ impl Backend for LocalBackend {
             Self::set_head(&ctx.home, outcome.new_head)?;
             Self::clear_stage(&ctx.home)?;
         }
+        Self::set_sync_base(&ctx.home, up_head)?;
         let final_head = Self::head(&ctx.home)?;
         Ok(PullReport {
             local_head: final_head,
             upstream_head: up_head,
             replayed: outcome.replayed,
             aligned: outcome.replayed == 0,
+        })
+    }
+
+    fn push_squash(
+        &self,
+        home: &Path,
+        req: &SquashPushRequest,
+    ) -> Result<SquashPushReport, String> {
+        if req.message.trim().is_empty() {
+            return Err("提交说明不能为空".to_string());
+        }
+        let (ctx, _gate, _files) = self.ctx(home, true)?;
+        let Some((up, up_meta)) = &ctx.upstream else {
+            return Err("未设置上游".to_string());
+        };
+        let up_root = PathBuf::from(&up_meta.root);
+        if Self::read_replay(&ctx.home)?.is_some() {
+            return Err("还有未完成的重放：先处理冲突，再执行 squash 推送".to_string());
+        }
+        let local_head = Self::head(&ctx.home)?;
+        let up_head = Self::head(up)?;
+        self.ensure_clean_tracked(&ctx.home, &ctx.root, local_head)?;
+        let old_local_tree = Self::tree(&ctx.home, local_head)?;
+        let (local_only, base) = Self::local_only(&ctx.home, local_head)?;
+        let folded = local_only.len();
+        Self::sync_store(up, &ctx.home)?;
+        let base_tree = Self::tree(&ctx.home, base)?;
+        let up_tree = Self::tree(up, up_head)?;
+        let merged = if folded == 0 {
+            up_tree.clone()
+        } else {
+            match plan_merge(&base_tree, &old_local_tree, &up_tree) {
+                Ok(plan) => plan.tree,
+                Err(conflicts) => {
+                    let paths: Vec<&str> = conflicts.iter().map(|c| c.path.as_str()).collect();
+                    return Err(format!(
+                        "squash 推送冲突：{}。先处理冲突（可 work_pull），再重试；主线未改动",
+                        paths.join("、")
+                    ));
+                }
+            }
+        };
+        let changes = tree_changes(&up_tree, &merged);
+        let final_head = if merged == up_tree {
+            up_head
+        } else {
+            let dirty = self.dirty_against(&up_root, &up_tree, &merged)?;
+            if !dirty.is_empty() {
+                return Err(format!(
+                    "上游工作区有未提交改动，squash 推送已拒绝：{}——先把上游工作区当前内容同步成提交，再重试",
+                    dirty.join("、")
+                ));
+            }
+            let parent = up_head;
+            let id = derive_commit_id(parent, &merged, &req.author, req.time, &req.message);
+            let commit = Commit {
+                id,
+                parent,
+                author: req.author.clone(),
+                time: req.time,
+                message: req.message.clone(),
+                tree: merged.clone(),
+            };
+            Self::copy_tree_objects(&ctx.home, up, &merged)?;
+            Self::write_commit(up, &commit)?;
+            self.update_worktree(up, &up_root, &up_tree, &merged, false)?;
+            Self::set_head(up, Some(id))?;
+            Self::write_commit(&ctx.home, &commit)?;
+            Some(id)
+        };
+        self.update_worktree(&ctx.home, &ctx.root, &old_local_tree, &merged, true)?;
+        Self::set_head(&ctx.home, final_head)?;
+        Self::clear_stage(&ctx.home)?;
+        Self::set_sync_base(&ctx.home, final_head)?;
+        Self::prune_history(&ctx.home, final_head)?;
+        Ok(SquashPushReport {
+            upstream_head: final_head,
+            folded,
+            changes,
+        })
+    }
+
+    fn squash_history(
+        &self,
+        home: &Path,
+        req: &HistorySquashRequest,
+    ) -> Result<HistorySquashReport, String> {
+        if req.message.trim().is_empty() {
+            return Err("提交说明不能为空".to_string());
+        }
+        let (ctx, _gate, _files) = self.ctx(home, false)?;
+        let head = Self::head(&ctx.home)?.ok_or_else(|| "还没有提交，不能重建历史".to_string())?;
+        if Self::read_replay(&ctx.home)?.is_some() {
+            return Err("有未完成的重放冲突：先解决冲突，再重建历史".to_string());
+        }
+        let head_tree = Self::tree(&ctx.home, Some(head))?;
+        if let Some(stage) = Self::read_stage(&ctx.home)?
+            && !tree_changes(&head_tree, &stage.tree).is_empty()
+        {
+            return Err("暂存区还有未提交改动：先提交或恢复，再重建历史".to_string());
+        }
+        let chain = Self::chain(&ctx.home, Some(head))?;
+        let (folded, boundary) = match &req.range {
+            HistorySquashRange::All => (chain.len(), None),
+            HistorySquashRange::Last(n) => {
+                if *n < 2 {
+                    return Err("--last 至少为 2".to_string());
+                }
+                if *n > chain.len() {
+                    return Err(format!("--last {n} 超过当前历史长度 {}", chain.len()));
+                }
+                (*n, chain.get(*n).copied())
+            }
+            HistorySquashRange::Range { base, tip } => {
+                if *tip != head {
+                    return Err("range 的 tip 必须等于当前 HEAD".to_string());
+                }
+                let Some(pos) = chain.iter().position(|id| id == base) else {
+                    return Err(format!("range 的 base #{base} 不在当前 HEAD 的祖先链上"));
+                };
+                if pos < 2 {
+                    return Err("range 至少包含两个提交（排除 base、包含 tip）".to_string());
+                }
+                (pos, Some(*base))
+            }
+        };
+        if folded < 2 {
+            return Err("至少需要两个提交才能重建历史".to_string());
+        }
+        if let Some((up, _)) = &ctx.upstream {
+            let up_anc = Self::ancestors(up, Self::head(up)?)?;
+            if chain[..folded].iter().any(|id| up_anc.contains(id)) {
+                return Err(
+                    "选择的提交已进入上游历史，不能在上游之外改写；可只合并尚未进入上游的本地提交"
+                        .to_string(),
+                );
+            }
+        }
+        let id = derive_commit_id(boundary, &head_tree, &req.author, req.time, &req.message);
+        let commit = Commit {
+            id,
+            parent: boundary,
+            author: req.author.clone(),
+            time: req.time,
+            message: req.message.clone(),
+            tree: head_tree,
+        };
+        Self::write_commit(&ctx.home, &commit)?;
+        Self::set_head(&ctx.home, Some(id))?;
+        Self::clear_stage(&ctx.home)?;
+        Self::prune_history(&ctx.home, Some(id))?;
+        Ok(HistorySquashReport {
+            previous_head: head,
+            head: id,
+            parent: boundary,
+            folded,
         })
     }
 
@@ -1727,6 +1947,45 @@ impl Backend for LocalBackend {
             commits: entries,
             total,
             truncated,
+        })
+    }
+
+    fn log_full(&self, home: &Path) -> Result<WorkLog, String> {
+        let (ctx, _gate, _files) = self.ctx(home, false)?;
+        let head = Self::head(&ctx.home)?;
+        let head_anc = Self::ancestors(&ctx.home, head)?;
+        let up_anc = match &ctx.upstream {
+            Some((up, _)) => Self::ancestors(up, Self::head(up)?)?,
+            None => BTreeSet::new(),
+        };
+        let mut commits = Self::all_commits(&ctx.home)?;
+        commits.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| b.id.cmp(&a.id)));
+        let total = commits.len();
+        let mut entries = Vec::new();
+        for c in commits {
+            let changes = Self::changes_count(&ctx.home, &c)?;
+            entries.push(WorkLogEntry {
+                id: c.id,
+                parent: c.parent,
+                author: c.author.clone(),
+                time: c.time,
+                message: c.message.clone(),
+                changes,
+                on_head: head_anc.contains(&c.id),
+                in_upstream: up_anc.contains(&c.id),
+            });
+        }
+        let summary = match head {
+            Some(id) => Self::read_commit(&ctx.home, id)?
+                .as_ref()
+                .map(CommitSummary::from),
+            None => None,
+        };
+        Ok(WorkLog {
+            head: summary,
+            commits: entries,
+            total,
+            truncated: false,
         })
     }
 

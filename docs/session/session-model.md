@@ -40,7 +40,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - **虚拟机档的挂载布局**：起 guest 时把工作区根（`data/workspaces/<工作区>`）与外部工作区根各挂一条稳定挂载，另加模块树根。稳定根按工作区取，不按会话树取。外部根是 UNC / 网络路径时只有虚拟机档支持（guest 内写成 `/solomni-host/unc/<server>/<share>/…`）；版本化工作区的主副本默认不进按次允许集。
 - **环境属于顶层工作**：`sandbox`（策略 id / 定版 / 参数 / 风险确认）由人建主会话时必选，创建时解析成本次 `AccessPlan` 写进 `meta.yaml` 的 `access`，整棵子树只读继承；核心代理建子会话时不能自选环境。同一 agent 全树只有一份名单：子会话编辑模块 / 模型时写回这份名单。
 - 会话权限是根 ceiling + 子会话逐层 narrowing（`src/units/pure/permission/domain/permission.rs`）；共享区归属单独一层：根写 `workspace.params`、子只能更窄（`src/units/business/workspace/domain/scope.rs`）。
-- **共享区是版本化工作区**：独立工作树会话首次使用时把主 work 当前头拉到会话 work 与沙箱；`work_add` 暂存、`work_commit` 提交到会话 work 的本地分支、`work_push` 把本地提交逐个重放到主 work 并更新共享区，`work_pull` 把上游变化重放到会话 work 而不发布。冲突时上游与会话头都不动，crate 把合并结果与冲突标记写进沙箱并在 `crates/work/src/local.rs` 记剩余提交，解决后 `work_add` 冲突路径再重试。共享工作树会话直接写共享区，工具写入 / 批次后由 `SharedDriver` 自动提交 main。用户上传走可续传分片协议（`src/units/business/session_ops/service/views.rs`）。
+- **共享区是版本化工作区**：独立工作树会话首次使用时把主 work 当前头拉到会话 work 与沙箱；`work_add` 暂存、`work_commit` 提交到会话 work 的本地分支、`work_push` 把同步基线之后的本地提交逐个重放到主 work 并更新共享区，`work_pull` 把上游变化重放到会话 work 而不发布。同步基线是会话 work 自己保存的上次对齐提交；主 work 上的用户“重建历史”不改它，也不要求先处理会话。`work_push_squash` 把基线之后的净改动一次三方合并成主 work 一个新提交，然后让会话 HEAD、工作树与可见历史和主线完全相同并清掉旧本地提交；冲突时主线不动、返回冲突路径。冲突时上游与会话头都不动，crate 把合并结果与冲突标记写进沙箱并在 `crates/work/src/local.rs` 记剩余提交，解决后 `work_add` 冲突路径再重试。共享工作树会话直接写共享区，工具写入 / 批次后由 `SharedDriver` 自动提交 main。用户上传走可续传分片协议（`src/units/business/session_ops/service/views.rs`）。
 - 文本、图片、视频与其它二进制都按字节处理（`src/units/business/versions/service.rs`）。
 - **会话权限层**只有网络两档：meta.yaml 的 permission.ceiling（根）与 permission.narrowing（子）只写 profile（offline / online），缺省是离线（`PermissionDefaults::default()`）；共享区归属是三态（all / none / 路径数组）+ 黑名单，写在 meta.yaml 的 `workspace.params`。语义见 [docs/permission/README.md](../permission/README.md) 与 [docs/workspace/README.md](../workspace/README.md)。
 - **出站网络按会话定**：执行环境策略在创建时把权限档编译进 `AccessPlan.net`（`NetPolicy`），会话工具与 VM guest 网卡都读它；`online` 要求策略声明 `net_public`，否则创建 / 切档 / 编辑被拒。未声明任何网络能力的策略（如完全信任的 `none`）不显示网络档位。独立模块工具、常驻服务与构建没有会话，按显式 `FenceRunPolicy` 跑。Windows 只放行公网出站，不授 private network / loopback（见 [docs/kernel/README.md](../kernel/README.md)）。
@@ -149,7 +149,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 
 ## 七、消息锚点与 fork
 
-- 转录只追加，行 id 永不复用；没有历史回退入口。工作区主 work 的历史前进只通过会话 work 的 `work_push`；消息级 fork 取代回退，只新建会话、不改动原会话。
+- 转录只追加，行 id 永不复用；没有历史回退入口。工作区主 work 的新提交来自会话 work 的 `work_push` / `work_push_squash`、共享工作树自动提交与用户投喂；用户还可以从工作区菜单显式“重建历史”，把共享区主线当前连续历史折叠成一个新提交。消息级 fork 取代回退，只新建会话、不改动原会话。
 - **消息锚点**：顶层独立工作树会话在生成完成后按本轮最后一行（以及本轮最后一条用户行）记录一条锚点，锚点用 `snapshot` 把当前可见工作副本拍成不可变提交并记进工作区 `.anchors/<会话>.json`；锚点不移动任何分支头。
 - **fork**：`fork_session` 复制到目标消息为止的转录前缀与会话配置；有工作树时在新会话的树里建一份 work（`fork_from` 复制历史并检出锚点快照，上游 = 主 work），原会话与原主 work 都不动；没有工作树时只复制消息前缀与会话状态。只支持顶层单 agent 会话。
 
@@ -206,7 +206,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - **保底 = 只替换前缀之后**：先按字符数（≈4 字符 / token）估出发送视图总量，前 `freshness_keep_percent`% 的消息原样保留、只替换其后的过期读。
 - **省得不够就不换**：一次替换省下的正文不到 8000 字符（≈2K tokens）时整次回退、原样发送。判定失败、没有工作区、开关关、省得不够，都原样发送——不静默丢内容。
 - **两边都判，对照物各是各的**：读事实里的 `worktree` 为空 = 读的是主副本，由 `context` 对照共享工作树根；非空且等于本席私沙标识 = 对照该会话的私有工作树根。
-- **shell / 模块工具改的也算**：它们写的是自己的沙箱、不自动进观察账本，所以沙箱里的读会被它们改过期；主副本要等 `work_push` 才变。
+- **shell / 模块工具改的也算**：它们写的是自己的沙箱、不自动进观察账本，所以沙箱里的读会被它们改过期；主副本要等 `work_push` / `work_push_squash` 才变。
 - **入口**：会话配置的「上下文」区与创建向导的同两项都走 `set_context_freshness`，参数 `{session_id, on, keep_percent}`；作用在工作根、生成中拒绝切换，在建会话时给定则随创建一起落 meta。`SessionView.freshness_keep_percent` / `freshness_stats` 是同一份事实的快照。
 
 ## 九、思考强度（会话级）

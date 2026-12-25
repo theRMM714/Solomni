@@ -238,6 +238,20 @@ impl Handle {
                 let root = self.call(move |core| core.reveal_workspace_root(&id))?;
                 Ok(CommandResult::Done(serde_json::json!({ "root": root })))
             }
+            "work_history_squash" => {
+                let work = s("work");
+                let message = s("message");
+                let req = crate::units::business::versions::api::HistorySquashRequest {
+                    range: crate::units::business::versions::api::HistorySquashRange::All,
+                    message,
+                    author: "user".to_string(),
+                    time: crate::kernel::api::procs::unix_seconds(),
+                };
+                let report = self.call(move |core| core.work_history_squash(&work, &req))?;
+                Ok(CommandResult::Done(
+                    serde_json::json!({ "ok": true, "report": report }),
+                ))
+            }
             "send_message" => {
                 // 整段输入恰好是 `/compact`：命令走动作，不把命令本身发给模型。
                 // 服务端收口，Web 旧缓存 / CLI 直接输入也能触发。
@@ -503,6 +517,19 @@ impl Handle {
                 let r = self.call(move |core| core.work_log(&sid, limit, before))?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_log(&r), "log": r
+                })))
+            }
+            "work_history_page" => {
+                let sid = version_sid(args)?;
+                let page = args.get("page").and_then(|v| v.as_u64()).unwrap_or(1) as usize;
+                let page_size =
+                    args.get("page_size").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
+                let view = str_arg_opt(args, "view");
+                let r = self.call(move |core| {
+                    core.work_history_page(&sid, page, page_size, view.as_deref())
+                })?;
+                Ok(CommandResult::Done(serde_json::json!({
+                    "ok": true, "history": r
                 })))
             }
             "work_show" => {

@@ -35,6 +35,7 @@ pub const SHARED_TOOLS: &[&str] = &[
     "work_add",
     "work_commit",
     "work_push",
+    "work_push_squash",
     "work_ignore",
     "work_pull",
     "work_sync",

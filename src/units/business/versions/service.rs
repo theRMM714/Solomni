@@ -38,6 +38,20 @@ pub struct VersionService {
     work: WorkService,
     aux: Arc<dyn WorkAux>,
     gate: Mutex<()>,
+    history_views: Mutex<HistoryViews>,
+}
+
+#[derive(Default)]
+struct HistoryViews {
+    next: u64,
+    views: std::collections::BTreeMap<String, CachedHistory>,
+}
+
+struct CachedHistory {
+    work: String,
+    head: Option<dw::CommitSummary>,
+    entries: Vec<dw::WorkLogEntry>,
+    page_size: usize,
 }
 
 /// 目的：某个 work 实例在本机的定位（配置目录 + 工作树根 + 所属工作区）。
@@ -59,6 +73,7 @@ impl VersionService {
             work,
             aux,
             gate: Mutex::new(()),
+            history_views: Mutex::new(HistoryViews::default()),
         }
     }
 
@@ -259,6 +274,80 @@ impl VersionService {
 
     fn now() -> i64 {
         crate::kernel::api::procs::unix_seconds()
+    }
+
+    fn history_snapshot(
+        &self,
+        work: &str,
+    ) -> Result<(Option<dw::CommitSummary>, Vec<dw::WorkLogEntry>), String> {
+        let homes = self.candidate_homes(work)?;
+        let primary = self.primary(work)?;
+        let primary_log = self.work.log_full(&primary.home)?;
+        let primary_ids: BTreeSet<u64> = primary_log.commits.iter().map(|c| c.id).collect();
+        let head = primary_log.head.map(|h| dw::CommitSummary {
+            id: h.id,
+            author: h.author,
+            time: h.time,
+            message: h.message,
+        });
+        let mut seen: BTreeSet<u64> = BTreeSet::new();
+        let mut rows: Vec<dw::WorkLogEntry> = Vec::new();
+        for home in homes {
+            let log = match self.work.log_full(&home) {
+                Ok(log) => log,
+                Err(_) => continue,
+            };
+            for c in log.commits {
+                if !seen.insert(c.id) {
+                    continue;
+                }
+                rows.push(dw::WorkLogEntry {
+                    id: c.id,
+                    parent: c.parent,
+                    author: c.author,
+                    session: String::new(),
+                    time: c.time,
+                    message: c.message,
+                    changes: c.changes,
+                    on_head: c.on_head,
+                    pushed: primary_ids.contains(&c.id),
+                });
+            }
+        }
+        rows.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| b.id.cmp(&a.id)));
+        Ok((head, rows))
+    }
+
+    fn clear_history_views(&self, work: &str) {
+        if let Ok(mut cache) = self.history_views.lock() {
+            cache.views.retain(|_, view| view.work != work);
+        }
+    }
+
+    fn page_of(
+        head: Option<dw::CommitSummary>,
+        entries: &[dw::WorkLogEntry],
+        page: usize,
+        page_size: usize,
+        view: &str,
+    ) -> Result<dw::WorkHistoryPage, String> {
+        let total_items = entries.len();
+        let total_pages = total_items.div_ceil(page_size);
+        let max_page = total_pages.max(1);
+        if page > max_page {
+            return Err(format!("页码超出范围：共 {total_pages} 页"));
+        }
+        let start = (page - 1).saturating_mul(page_size);
+        let end = (start + page_size).min(total_items);
+        Ok(dw::WorkHistoryPage {
+            head,
+            commits: entries[start..end].to_vec(),
+            page,
+            page_size,
+            total_items,
+            total_pages,
+            view: view.to_string(),
+        })
     }
 }
 
@@ -471,6 +560,37 @@ impl dw::Versions for VersionService {
         })
     }
 
+    fn work_push_squash(
+        &self,
+        work: &str,
+        agent: &str,
+        session: &str,
+        req: &dw::SquashPushRequest,
+    ) -> Result<dw::SquashPushReport, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = session;
+        let sw = self.session_work(work, agent)?;
+        let r = self.work.push_squash(&sw.home, req)?;
+        self.clear_history_views(work);
+        Ok(dw::SquashPushReport {
+            commit: r.upstream_head,
+            folded: r.folded,
+            changes: Self::convert_changes(r.changes),
+        })
+    }
+
+    fn work_history_squash(
+        &self,
+        work: &str,
+        req: &dw::HistorySquashRequest,
+    ) -> Result<dw::HistorySquashReport, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        let primary = self.primary(work)?;
+        let r = self.work.squash_history(&primary.home, req)?;
+        self.clear_history_views(work);
+        Ok(r)
+    }
+
     fn work_sync(&self, work: &str, paths: &[String], time: i64) -> Result<dw::SyncReport, String> {
         let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
         let primary = self.primary(work)?;
@@ -665,6 +785,53 @@ impl dw::Versions for VersionService {
         })
     }
 
+    fn work_history_page(
+        &self,
+        work: &str,
+        page: usize,
+        page_size: usize,
+        view: Option<&str>,
+    ) -> Result<dw::WorkHistoryPage, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        if page == 0 {
+            return Err("页码必须从 1 开始".to_string());
+        }
+        if page_size == 0 || page_size > 100 {
+            return Err("每页条数必须在 1 到 100 之间".to_string());
+        }
+        if let Some(token) = view {
+            let cache = self.history_views.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(c) = cache.views.get(token).filter(|c| c.work == work) else {
+                return Err("历史视图已过期，请重新打开提交历史".to_string());
+            };
+            if c.page_size != page_size {
+                return Err("每页条数已变化，请重新打开提交历史".to_string());
+            }
+            return Self::page_of(c.head.clone(), &c.entries, page, page_size, token);
+        }
+        let (head, entries) = self.history_snapshot(work)?;
+        let mut cache = self.history_views.lock().unwrap_or_else(|e| e.into_inner());
+        cache.next += 1;
+        let token = format!("history-{}-{}", std::process::id(), cache.next);
+        let page_data = Self::page_of(head.clone(), &entries, page, page_size, &token);
+        cache.views.insert(
+            token.clone(),
+            CachedHistory {
+                work: work.to_string(),
+                head,
+                entries,
+                page_size,
+            },
+        );
+        while cache.views.len() > 8 {
+            let Some(oldest) = cache.views.keys().next().cloned() else {
+                break;
+            };
+            cache.views.remove(&oldest);
+        }
+        page_data
+    }
+
     fn work_commit_view(&self, work: &str, commit: u64) -> Result<dw::CommitDetail, String> {
         let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
         for home in self.candidate_homes(work)? {
@@ -835,6 +1002,23 @@ impl solomni_work::Backend for ScopedBackend {
         self.inner.pull(home)
     }
 
+    fn push_squash(
+        &self,
+        home: &std::path::Path,
+        req: &wa::SquashPushRequest,
+    ) -> Result<wa::SquashPushReport, String> {
+        self.require_commit("squash 推送")?;
+        self.inner.push_squash(home, req)
+    }
+
+    fn squash_history(
+        &self,
+        _home: &std::path::Path,
+        _req: &wa::HistorySquashRequest,
+    ) -> Result<wa::HistorySquashReport, String> {
+        Err("重建历史是用户操作，受控 agent 端点不提供".to_string())
+    }
+
     fn log(
         &self,
         home: &std::path::Path,
@@ -843,6 +1027,11 @@ impl solomni_work::Backend for ScopedBackend {
     ) -> Result<wa::WorkLog, String> {
         self.require_read()?;
         self.inner.log(home, limit, before)
+    }
+
+    fn log_full(&self, home: &std::path::Path) -> Result<wa::WorkLog, String> {
+        self.require_read()?;
+        self.inner.log_full(home)
     }
 
     fn commit_view(&self, home: &std::path::Path, id: u64) -> Result<wa::CommitDetail, String> {
