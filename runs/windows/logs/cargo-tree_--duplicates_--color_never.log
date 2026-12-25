@@ -1,0 +1,223 @@
+base64 v0.22.1
+└── alacritty_terminal v0.26.0
+    └── solomni v0.1.0 (D:\a\Solomni\Solomni)
+
+base64 v0.23.1
+├── hyper-util v0.1.21
+│   ├── hyper-tls v0.6.0
+│   │   └── reqwest v0.13.5
+│   │       ├── solomni v0.1.0 (D:\a\Solomni\Solomni)
+│   │       └── solomni-kernel v0.1.0 (D:\a\Solomni\Solomni\crates\kernel)
+│   │           ├── solomni v0.1.0 (D:\a\Solomni\Solomni)
+│   │           ├── solomni-download v0.1.0 (D:\a\Solomni\Solomni\crates\download)
+│   │           │   └── solomni v0.1.0 (D:\a\Solomni\Solomni)
+│   │           └── solomni-work v0.1.0 (D:\a\Solomni\Solomni\crates\work)
+│   │               └── solomni v0.1.0 (D:\a\Solomni\Solomni)
+│   └── reqwest v0.13.5 (*)
+├── reqwest v0.13.5 (*)
+├── solomni v0.1.0 (D:\a\Solomni\Solomni)
+├── ureq v3.5.2
+│   ├── solomni v0.1.0 (D:\a\Solomni\Solomni)
+│   ├── solomni-download v0.1.0 (D:\a\Solomni\Solomni\crates\download) (*)
+│   └── solomni-kernel v0.1.0 (D:\a\Solomni\Solomni\crates\kernel) (*)
+└── ureq-proto v0.7.1
+    └── ureq v3.5.2 (*)
+
+bitflags v1.3.2
+└── portable-pty v0.9.0
+    └── solomni-kernel v0.1.0 (D:\a\Solomni\Solomni\crates\kernel) (*)
+
+bitflags v2.13.2
+├── alacritty_terminal v0.26.0 (*)
+├── crossterm v0.29.0 (https://github.com/crossterm-rs/crossterm?rev=df83d817fe216a7e57927301140c86614c5ce568#df83d817)
+│   ├── solomni v0.1.0 (D:\a\Solomni\Solomni)
+│   └── solomni-kernel v0.1.0 (D:\a\Solomni\Solomni\crates\kernel) (*)
+├── nix v0.28.0
+│   └── portable-pty v0.9.0 (*)
+├── tower-http v0.6.11
+│   └── reqwest v0.13.5 (*)
+└── vte v0.15.0
+    └── alacritty_terminal v0.26.0 (*)
+
+syn v2.0.119
+└── thiserror-impl v1.0.69 (proc-macro)
+    └── thiserror v1.0.69
+        └── filedescriptor v0.8.3
+            └── portable-pty v0.9.0 (*)
+
+syn v3.0.6
+├── displaydoc v0.2.7 (proc-macro)
+│   ├── icu_collections v2.4.0
+│   │   ├── icu_normalizer v2.4.0
+│   │   │   └── idna_adapter v1.2.2
+│   │   │       └── idna v1.1.0
+│   │   │           └── url v2.5.9
+│   │   │               ├── reqwest v0.13.5 (*)
+│   │   │               └── tower-http v0.6.11 (*)
+│   │   └── icu_properties v2.4.0
+│   │       └── idna_adapter v1.2.2 (*)
+│   ├── icu_locale_core v2.4.0
+│   │   ├── icu_properties v2.4.0 (*)
+│   │   └── icu_provider v2.4.0
+│   │       ├── icu_normalizer v2.4.0 (*)
+│   │       └── icu_properties v2.4.0 (*)
+│   ├── icu_properties v2.4.0 (*)
+│   ├── icu_provider v2.4.0 (*)
+│   ├── tinystr v0.8.5
+│   │   ├── icu_locale_core v2.4.0 (*)
+│   │   └── unic-langid-impl v0.9.6
+│   │       └── unic-langid v0.9.6
+│   │           ├── fluent-bundle v0.16.0
+│   │           │   └── solomni v0.1.0 (D:\a\Solomni\Solomni)
+│   │           ├── fluent-langneg v0.13.1
+│   │           │   └── fluent-bundle v0.16.0 (*)
+│   │           ├── intl-memoizer v0.5.3
+│   │           │   └── fluent-bundle v0.16.0 (*)
+│   │           ├── intl_pluralrules v7.0.2
+│   │           │   └── fluent-bundle v0.16.0 (*)
+│   │           └── solomni v0.1.0 (D:\a\Solomni\Solomni)
+│   └── zerotrie v0.2.5
+│       ├── icu_properties v2.4.0 (*)
+│       └── icu_provider v2.4.0 (*)
+├── futures-macro v0.3.34 (proc-macro)
+│   └── futures-util v0.3.34
+│       ├── hyper-util v0.1.21 (*)
+│       ├── reqwest v0.13.5 (*)
+│       ├── solomni v0.1.0 (D:\a\Solomni\Solomni)
+│       ├── solomni-kernel v0.1.0 (D:\a\Solomni\Solomni\crates\kernel) (*)
+│       ├── tokio-tungstenite v0.30.0
+│       │   ├── solomni v0.1.0 (D:\a\Solomni\Solomni)
+│       │   └── solomni-kernel v0.1.0 (D:\a\Solomni\Solomni\crates\kernel) (*)
+│       ├── tower v0.5.3
+│       │   ├── reqwest v0.13.5 (*)
+│       │   └── tower-http v0.6.11 (*)
+│       └── tower-http v0.6.11 (*)
+├── serde_derive v1.0.230 (proc-macro)
+│   └── serde v1.0.230
+│       ├── solomni v0.1.0 (D:\a\Solomni\Solomni)
+│       ├── solomni-cli v0.1.0 (D:\a\Solomni\Solomni\crates\cli)
+│       │   └── solomni v0.1.0 (D:\a\Solomni\Solomni)
+│       ├── solomni-download v0.1.0 (D:\a\Solomni\Solomni\crates\download) (*)
+│       ├── solomni-kernel v0.1.0 (D:\a\Solomni\Solomni\crates\kernel) (*)
+│       ├── solomni-work v0.1.0 (D:\a\Solomni\Solomni\crates\work) (*)
+│       └── yaml_serde v0.10.7
+│           ├── solomni v0.1.0 (D:\a\Solomni\Solomni)
+│           ├── solomni-cli v0.1.0 (D:\a\Solomni\Solomni\crates\cli) (*)
+│           └── solomni-work v0.1.0 (D:\a\Solomni\Solomni\crates\work) (*)
+├── synstructure v0.14.0
+│   ├── yoke-derive v0.8.4 (proc-macro)
+│   │   └── yoke v0.8.4
+│   │       ├── icu_collections v2.4.0 (*)
+│   │       ├── icu_provider v2.4.0 (*)
+│   │       ├── zerotrie v0.2.5 (*)
+│   │       └── zerovec v0.11.9
+│   │           ├── icu_collections v2.4.0 (*)
+│   │           ├── icu_locale_core v2.4.0 (*)
+│   │           ├── icu_normalizer v2.4.0 (*)
+│   │           ├── icu_properties v2.4.0 (*)
+│   │           ├── icu_provider v2.4.0 (*)
+│   │           ├── potential_utf v0.1.6
+│   │           │   └── icu_collections v2.4.0 (*)
+│   │           └── tinystr v0.8.5 (*)
+│   └── zerofrom-derive v0.1.8 (proc-macro)
+│       └── zerofrom v0.1.8
+│           ├── icu_collections v2.4.0 (*)
+│           ├── icu_provider v2.4.0 (*)
+│           ├── yoke v0.8.4 (*)
+│           ├── zerotrie v0.2.5 (*)
+│           └── zerovec v0.11.9 (*)
+├── thiserror-impl v2.0.21 (proc-macro)
+│   └── thiserror v2.0.21
+│       ├── fluent-syntax v0.12.0
+│       │   └── fluent-bundle v0.16.0 (*)
+│       └── tungstenite v0.30.0
+│           └── tokio-tungstenite v0.30.0 (*)
+├── tokio-macros v2.7.2 (proc-macro)
+│   └── tokio v1.54.1
+│       ├── async-compression v0.4.51
+│       │   └── tower-http v0.6.11 (*)
+│       ├── hyper v1.12.0
+│       │   ├── hyper-tls v0.6.0 (*)
+│       │   ├── hyper-util v0.1.21 (*)
+│       │   └── reqwest v0.13.5 (*)
+│       ├── hyper-tls v0.6.0 (*)
+│       ├── hyper-util v0.1.21 (*)
+│       ├── reqwest v0.13.5 (*)
+│       ├── solomni v0.1.0 (D:\a\Solomni\Solomni)
+│       ├── solomni-kernel v0.1.0 (D:\a\Solomni\Solomni\crates\kernel) (*)
+│       ├── tokio-native-tls v0.3.1
+│       │   ├── hyper-tls v0.6.0 (*)
+│       │   └── reqwest v0.13.5 (*)
+│       ├── tokio-tungstenite v0.30.0 (*)
+│       ├── tokio-util v0.7.20
+│       │   ├── reqwest v0.13.5 (*)
+│       │   └── tower-http v0.6.11 (*)
+│       ├── tower v0.5.3 (*)
+│       └── tower-http v0.6.11 (*)
+├── yoke-derive v0.8.4 (proc-macro) (*)
+├── zerofrom-derive v0.1.8 (proc-macro) (*)
+└── zerovec-derive v0.11.7 (proc-macro)
+    └── zerovec v0.11.9 (*)
+
+thiserror v1.0.69 (*)
+
+thiserror v2.0.21 (*)
+
+thiserror-impl v1.0.69 (proc-macro) (*)
+
+thiserror-impl v2.0.21 (proc-macro) (*)
+
+windows-link v0.2.1
+├── parking_lot_core v0.9.12
+│   └── parking_lot v0.12.5
+│       ├── alacritty_terminal v0.26.0 (*)
+│       └── crossterm v0.29.0 (https://github.com/crossterm-rs/crossterm?rev=df83d817fe216a7e57927301140c86614c5ce568#df83d817) (*)
+└── windows-sys v0.61.2
+    ├── home v0.5.12
+    │   └── alacritty_terminal v0.26.0 (*)
+    ├── interprocess v2.4.11
+    │   └── solomni-work v0.1.0 (D:\a\Solomni\Solomni\crates\work) (*)
+    ├── mio v1.2.4
+    │   └── tokio v1.54.1 (*)
+    ├── miow v0.6.1
+    │   └── alacritty_terminal v0.26.0 (*)
+    ├── schannel v0.1.29
+    │   └── native-tls v0.2.18
+    │       ├── hyper-tls v0.6.0 (*)
+    │       ├── reqwest v0.13.5 (*)
+    │       ├── tokio-native-tls v0.3.1 (*)
+    │       └── ureq v3.5.2 (*)
+    ├── serial2 v0.2.40
+    │   └── portable-pty v0.9.0 (*)
+    ├── socket2 v0.6.5
+    │   ├── hyper-util v0.1.21 (*)
+    │   └── tokio v1.54.1 (*)
+    ├── solomni v0.1.0 (D:\a\Solomni\Solomni)
+    ├── solomni-kernel v0.1.0 (D:\a\Solomni\Solomni\crates\kernel) (*)
+    ├── tokio v1.54.1 (*)
+    ├── winapi-util v0.1.11
+    │   ├── ignore v0.4.34
+    │   │   ├── solomni v0.1.0 (D:\a\Solomni\Solomni)
+    │   │   └── solomni-work v0.1.0 (D:\a\Solomni\Solomni\crates\work) (*)
+    │   ├── same-file v1.0.6
+    │   │   ├── ignore v0.4.34 (*)
+    │   │   └── walkdir v2.5.0
+    │   │       └── ignore v0.4.34 (*)
+    │   └── walkdir v2.5.0 (*)
+    ├── windows-native-keyring-store v1.1.0
+    │   └── solomni-kernel v0.1.0 (D:\a\Solomni\Solomni\crates\kernel) (*)
+    └── zip v9.3.0
+        ├── solomni v0.1.0 (D:\a\Solomni\Solomni)
+        └── solomni-kernel v0.1.0 (D:\a\Solomni\Solomni\crates\kernel) (*)
+
+windows-link v0.101.0
+└── windows-sys v0.101.0
+    └── polling v3.12.0
+        └── alacritty_terminal v0.26.0 (*)
+
+windows-sys v0.59.0
+└── alacritty_terminal v0.26.0 (*)
+
+windows-sys v0.61.2 (*)
+
+windows-sys v0.101.0 (*)

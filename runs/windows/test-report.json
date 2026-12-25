@@ -1,0 +1,321 @@
+{
+  "mode": "full",
+  "platform": "win32",
+  "arch": "x64",
+  "osKey": "windows",
+  "profile": "debug",
+  "fenceLive": true,
+  "doctor": {
+    "arch": "x86_64",
+    "externals": {
+      "curl": "C:\\Windows\\system32\\curl.exe",
+      "node": "D:\\a\\Solomni\\Solomni\\.tools/toolchains/windows-x86_64/node/26.15.1/node-v26.15.1-win-x64\\node.exe",
+      "python": "D:\\a\\Solomni\\Solomni\\.tools/toolchains/windows-x86_64/python/3.15.3/python\\python.exe"
+    },
+    "fence": {
+      "fs": true,
+      "net": true,
+      "note": "Windows：AppContainer（文件系统可达范围；net 决定是否授 internetClient）与 Job Object（进程树）都由内核强制",
+      "tree": true
+    },
+    "platform": "windows",
+    "processes": [],
+    "storage": {
+      "cap_bytes": 21474836480,
+      "categories": [
+        {
+          "auto": true,
+          "bytes": 0,
+          "id": "build-cache",
+          "items": 0
+        },
+        {
+          "auto": true,
+          "bytes": 0,
+          "id": "download-cache",
+          "items": 0
+        },
+        {
+          "auto": true,
+          "bytes": 0,
+          "id": "overlays",
+          "items": 0
+        },
+        {
+          "auto": true,
+          "bytes": 0,
+          "id": "logs",
+          "items": 0
+        },
+        {
+          "auto": false,
+          "bytes": 0,
+          "id": "guest-bases",
+          "items": 0
+        },
+        {
+          "auto": false,
+          "bytes": 0,
+          "id": "sessions",
+          "items": 0
+        },
+        {
+          "auto": false,
+          "bytes": 0,
+          "id": "module-outputs",
+          "items": 0
+        }
+      ],
+      "free_bytes": 147662503936,
+      "last_gc": null,
+      "managed_bytes": 0,
+      "over_cap": false
+    },
+    "toolchains": {
+      "active": [
+        {
+          "id": "python",
+          "version": "3.15.3"
+        },
+        {
+          "id": "node",
+          "version": "26.15.1"
+        },
+        {
+          "id": "cc",
+          "version": "16.2.0"
+        }
+      ],
+      "fallback": {},
+      "lines": [
+        "项目内：python 3.15.3、node 26.15.1、cc 16.2.0"
+      ],
+      "missing": [],
+      "profile": [
+        "python",
+        "node",
+        "cc"
+      ]
+    },
+    "vm_tier": {
+      "available": false,
+      "requirements": [
+        {
+          "deps": [],
+          "detail": "本机虚拟机监视器可用（Windows 虚拟机平台）；虚拟机档只走硬件加速，不退回软件模拟",
+          "fix": "",
+          "fixKind": "none",
+          "id": "hypervisor",
+          "label": "虚拟机监视器",
+          "met": true
+        },
+        {
+          "deps": [],
+          "detail": "guest 后端已就位，本平台已通过真机验收；用户共享档当前不可用",
+          "fix": "",
+          "fixKind": "none",
+          "id": "guest",
+          "label": "guest 后端验收",
+          "met": true
+        },
+        {
+          "deps": [
+            "vm.smbd.windows"
+          ],
+          "detail": "共享档 smb 不可用（PATH 上没有，项目内也没有补齐）：虚拟机档不可用",
+          "fix": "点「补齐虚拟机依赖」把 smbd 装进项目内（只写项目内，需用户同意），或自行安装 smbd 并放进 PATH / 在设置里登记完整路径；集成环境可用 solomni --provision --ensure --yes。",
+          "fixKind": "download",
+          "id": "share",
+          "label": "共享档",
+          "met": false
+        },
+        {
+          "deps": [
+            "vm.qemu.windows"
+          ],
+          "detail": "没有找到 qemu-system-x86_64（PATH 上没有，项目内也没有补齐）",
+          "fix": "在创建向导或配置界面点「补齐虚拟机依赖」把它下载进项目内（只写项目内，需用户同意）；也可自行安装 QEMU 并放进 PATH，或在设置里登记它的完整路径（登记值失效时清空即可恢复自动发现）。集成环境里没有界面时可用 solomni --provision --ensure --yes",
+          "fixKind": "download",
+          "id": "qemu",
+          "label": "QEMU",
+          "met": false
+        }
+      ]
+    }
+  },
+  "toolchain": {
+    "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+    "cargo": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+    "git": "git version 2.56.1.windows.2"
+  },
+  "steps": [
+    {
+      "step": "CI 前置：开发工具链安装",
+      "status": "pass",
+      "detail": "在 run-tests 之前完成（CI 墙钟）",
+      "ms": 1507
+    },
+    {
+      "step": "cargo build",
+      "status": "pass",
+      "detail": "",
+      "ms": 119264
+    },
+    {
+      "step": "T0 编译（--all-targets）",
+      "status": "pass",
+      "detail": "",
+      "ms": 52693
+    },
+    {
+      "step": "T0 格式（fmt --check）",
+      "status": "pass",
+      "detail": "",
+      "ms": 2526
+    },
+    {
+      "step": "T0 静态检查（clippy）",
+      "status": "pass",
+      "detail": "",
+      "ms": 26783
+    },
+    {
+      "step": "T0 编译告警",
+      "status": "pass",
+      "detail": "",
+      "ms": 0
+    },
+    {
+      "step": "T0 交叉静态检查",
+      "status": "skip-platform",
+      "detail": "CI：PR 的 Windows / Linux 矩阵各自原生 cargo clippy --all-targets 已覆盖本平台（macOS 由手动 macos.yml 按需跑同一份）；交叉检查是开发机补齐它平台的手段，这里不跑",
+      "ms": 0
+    },
+    {
+      "step": "T0 依赖重复（cargo tree）",
+      "status": "pass",
+      "detail": "允许的重复（理由见 tests/dependency-policy.json）：base64、bitflags、syn、thiserror、thiserror-impl、windows-link、windows-sys；本平台未出现（跨平台条目）：cfg_aliases、getrandom、nix、serde、serde_core、signal-hook、zbus_utils",
+      "ms": 337
+    },
+    {
+      "step": "T0 供应链（audit/deny）",
+      "status": "pass",
+      "detail": "通过：audit、deny",
+      "ms": 8011
+    },
+    {
+      "step": "L1 单元（主程序 + kernel crate）",
+      "status": "pass",
+      "detail": "1282 passed / 0 failed",
+      "ms": 165112
+    },
+    {
+      "step": "目标 cross-platform",
+      "status": "pass",
+      "detail": "18 passed / 0 failed",
+      "ms": 54938
+    },
+    {
+      "step": "目标 windows",
+      "status": "pass",
+      "detail": "19 passed / 0 failed；env-skip 1 条",
+      "ms": 6206
+    },
+    {
+      "step": "目标 linux",
+      "status": "pass",
+      "detail": "1 passed / 0 failed / 21 条按平台门控跳过",
+      "ms": 1798
+    },
+    {
+      "step": "目标 macos",
+      "status": "pass",
+      "detail": "1 passed / 0 failed / 12 条按平台门控跳过",
+      "ms": 1242
+    },
+    {
+      "step": "前端冒烟",
+      "status": "pass",
+      "detail": "前端冒烟：19 个全部通过（app.smoke.cjs、app\\core\\core.smoke.cjs、app\\features\\composer\\composer.smoke.cjs、app\\features\\modules\\config.smoke.mjs、app\\features\\prompt-history\\prompt-history.smoke.mjs、app\\features\\sidebar\\sidebar.smoke.cjs、app\\features\\status-bar\\status-bar.smoke.cjs、app\\features\\terminal\\terminal.smoke.cjs、app\\features\\transcript\\transcript.smoke.cjs、app\\features\\work\\work-history.smoke.cjs、app\\stores\\stores.smoke.cjs、app\\ui\\splitter.smoke.cjs、app\\ui\\ui.smoke.cjs、config.smoke.cjs、copy.smoke.cjs、dev\\gallery.smoke.cjs、md.smoke.cjs、modals.smoke.cjs、tokens.smoke.cjs） / FRONTEND-SMOKE-OK",
+      "ms": 5443
+    },
+    {
+      "step": "前端类型检查（tsc）",
+      "status": "pass",
+      "detail": "",
+      "ms": 194
+    },
+    {
+      "step": "开发回路自检",
+      "status": "pass",
+      "detail": "DEV-LOOP-OK",
+      "ms": 658
+    },
+    {
+      "step": "依赖哈希工具自检",
+      "status": "pass",
+      "detail": "PINS-TOOL-OK",
+      "ms": 125
+    },
+    {
+      "step": "变更分流自检",
+      "status": "pass",
+      "detail": "[变更分流] 自检通过：分类样例 21 条，include 文档 1 个",
+      "ms": 109
+    },
+    {
+      "step": "环境引导自检",
+      "status": "pass",
+      "detail": "ENV-BOOTSTRAP-OK",
+      "ms": 3633
+    },
+    {
+      "step": "突变工作流自检",
+      "status": "pass",
+      "detail": "MUTATION-WORKFLOW-OK",
+      "ms": 514
+    },
+    {
+      "step": "T0 项目外写",
+      "status": "pass",
+      "detail": "",
+      "ms": 2
+    },
+    {
+      "step": "L4 端到端",
+      "status": "pass",
+      "detail": "[e2e] 视图盘回收：撤掉 Z:，登记已清 / [e2e] 围栏回收（退出码 0）：[围栏] 清理完成：已还原 35 处原始权限、撤销 15 条授权、删除 6 个容器 profile | [围栏] 清理完成：产品根内没有台账外的孤儿授权 | [围栏] 清理完成：扫掉 0 个本程序建过的容器 profile | [围栏] 清理完成：没有残留的视图盘盘符映射（构建 87.1s）",
+      "ms": 28912
+    },
+    {
+      "step": "L4 浏览器端到端",
+      "status": "pass",
+      "detail": "[e2e] 视图盘回收：撤掉 Z:，登记已清 / [e2e] 围栏回收（退出码 0）：[围栏] 清理完成：没有台账：本程序没在本机写过权限项 | [围栏] 清理完成：产品根内没有台账外的孤儿授权 | [围栏] 清理完成：扫掉 0 个本程序建过的容器 profile | [围栏] 清理完成：没有残留的视图盘盘符映射（构建 87.1s）",
+      "ms": 11560
+    }
+  ],
+  "envSkips": [
+    "[探针] 本机解释器目录授得进（构造不出\"授不上\"这一态）：真机探针跳过（不静默当作通过）",
+    "[探针] 未开启虚拟机档真机验收：windows_consumes_the_same_guest_artifact 会补齐统一的 guest 虚拟根（下载产物、要联网），已跳过；要真跑设 SOLOMNI_VM_LIVE=1",
+    "[探针] 未开启虚拟机档会话验收：设 SOLOMNI_VM_LIVE=1、SOLOMNI_VM_QEMU 后重跑"
+  ],
+  "quality": {
+    "failed": 0,
+    "steps": []
+  },
+  "globalGaps": [
+    "module.acp-adapter",
+    "vm.windows-macos-guest",
+    "release.binary-distribution",
+    "vm.live-overlay-and-timeout",
+    "ui.text-catalog",
+    "i18n.second-language",
+    "sandbox.access-axis-unproven",
+    "residents.service-fence",
+    "terminal.web-e2e-journey"
+  ],
+  "gaps": [
+    "workspace.reveal-host-launch-unverified"
+  ],
+  "failed": 0
+}
