@@ -686,6 +686,12 @@ pub fn run_to_end(run: &Run<'_>) -> Result<Done, String> {
     run_to_end_with(admit::global(), run)
 }
 
+/// 目的：当前宿主实际会用的 shell 与版本——提示词环境块用它说事实，不再用“可能是 5.1”。
+/// 约束：只读探针；无沙箱档允许 Store 的 pwsh 7 别名，围栏档仍按真身判据回退。
+pub(crate) fn host_shell_description(unfenced: bool) -> String {
+    platform::host_shell_description(unfenced)
+}
+
 /// 目的：`run_to_end` 的实现体；准入实例可注入，测试据此验证排队与拒绝而不动全局配额。
 fn run_to_end_with(admission: &admit::Admission, run: &Run<'_>) -> Result<Done, String> {
     let wait = admit::Wait::new(admit::WAIT_BUDGET);

@@ -295,8 +295,8 @@ fn cli_schema_json(
             "3": "工具执行失败（参数解析通过，但结果 ok=false）",
         },
         "bulk_args": {
-            "--args-json": "<JSON 对象：整段参数，省掉逐旗语>",
-            "--args-file": "<路径：从文件读同一份 JSON 对象；可带 UTF-8 BOM>",
+            "--args-json": "<JSON 对象：整段参数，省掉逐旗语；Windows PowerShell 5.1 会剥双引号>",
+            "--args-file": "<路径：从文件读同一份 JSON 对象；可带 UTF-8 BOM；优先用这个>",
         },
     });
     if let Some(json) = &op.json {
@@ -305,7 +305,7 @@ fn cli_schema_json(
     let name = id.split_once('.').map(|(_, n)| n).unwrap_or(id);
     if crate::units::pure::tool_names::api::is_freeform(name) {
         doc["freeform"] = serde_json::Value::String(
-            "自由格式正文放 args.body；用 --args-json '{\"body\":\"<正文>\"}' 或 --args-file <JSON 文件> 传。"
+            "自由格式正文放 args.body；用 --args-file <JSON 文件> 传（优先；文件可带 UTF-8 BOM）；Windows PowerShell 5.1 会剥 --args-json 里的双引号。"
                 .to_string(),
         );
     }
@@ -340,11 +340,11 @@ fn cli_help_text(op: &crate::units::business::tools::api::Op, path: &str) -> Str
         .map(|(_, n)| n)
         .unwrap_or(op.id.as_str());
     if crate::units::pure::tool_names::api::is_freeform(name) {
-        out.push_str("自由格式正文放 args.body：--args-json '{\"body\":\"<正文>\"}' 或 --args-file <JSON 文件>。\n");
+        out.push_str("自由格式正文放 args.body：--args-file <JSON 文件>（优先；文件可带 UTF-8 BOM），或 --args-json（Windows PowerShell 5.1 会剥双引号）。\n");
     }
     out.push_str("通用旗语：--schema（JSON 契约）/ --help（本帮助）/ --json（结果包成 JSON）；");
     out.push_str(
-        "--args-json '<JSON 对象>' 或 --args-file <路径> 可传整段 JSON（文件可带 BOM）。\n",
+        "--args-file <路径> 可传整段 JSON（文件可带 UTF-8 BOM，优先）；--args-json '<JSON 对象>' 在 Windows PowerShell 5.1 会剥掉内嵌双引号。\n",
     );
     out.push_str(
         "退出码：0 成功 / 1 执行失败 / 2 用法或确认门槛不对 / 3 工具执行失败（ok=false）。\n",
@@ -358,8 +358,8 @@ fn cli_help_text(op: &crate::units::business::tools::api::Op, path: &str) -> Str
 fn cli_tool_run_help(worker: &MemberTools) -> String {
     let mut out = String::from(
         "用法：solomni tool run <id> [参数…] [--schema | --help | --json]\n\
-         整段 JSON：--args-json '<JSON 对象>' 或 --args-file <路径>（文件可带 UTF-8 BOM）。\n\
-         自由格式工具（如 patch）的正文放 args.body，例如 --args-json '{\"body\":\"<补丁正文>\"}'。\n\
+         整段 JSON：--args-file <路径> 优先（文件可带 UTF-8 BOM）；--args-json 在 Windows PowerShell 5.1 会剥掉内嵌双引号。\n\
+         自由格式工具（如 patch）的正文放 args.body；用 --args-file <JSON 文件> 传（文件可带 UTF-8 BOM）。\n\
          退出码：0 成功 / 1 执行失败 / 2 用法或确认门槛不对 / 3 工具执行失败（结果 ok=false）。\n\
          单个工具的参数契约用 `solomni tool run <id> --schema`（JSON）或 --help（文本）；两者是同一份契约，不必都查。\n\
          本席可用 tool run 目标：\n",
@@ -377,7 +377,7 @@ fn cli_tool_run_help(worker: &MemberTools) -> String {
 fn cli_root_help() -> String {
     "用法：solomni <命令路径> [参数…] [--schema | --help | --json]\n\
      本席可用命令与一句话摘要见【本会话工具卡】；机器可读的命令索引用 `solomni --schema`。\n\
-     单个命令的契约用 `solomni <命令路径> --schema`；整段 JSON 用 --args-json '<JSON 对象>' 或 --args-file <路径>。\n\
+     单个命令的契约用 `solomni <命令路径> --schema`；整段 JSON 优先用 --args-file <路径>（--args-json 在 Windows PowerShell 5.1 会剥双引号）。\n\
      退出码：0 成功 / 1 执行失败 / 2 用法或确认门槛不对 / 3 工具执行失败（结果 ok=false）。\n"
         .to_string()
 }
@@ -444,8 +444,11 @@ fn parse_cli_arguments(
                     .get(i + 1)
                     .ok_or_else(|| "--args-json 缺值".to_string())?;
                 direct = Some(
-                    serde_json::from_str(raw)
-                        .map_err(|e| format!("--args-json 不是合法 JSON：{e}"))?,
+                    serde_json::from_str(raw).map_err(|e| {
+                        format!(
+                            "--args-json 不是合法 JSON：{e}。Windows PowerShell 5.1 会剥掉参数里的双引号：改用 --args-file <路径> 或逐旗语（文件可带 UTF-8 BOM）"
+                        )
+                    })?,
                 );
                 i += 2;
             }
@@ -529,8 +532,8 @@ fn cli_answer(
                     "command": "solomni tool run",
                     "usage": "solomni tool run <id> [参数…] [--schema | --help | --json]",
                     "bulk_args": {
-                        "--args-json": "<JSON 对象：整段参数，省掉逐旗语>",
-                        "--args-file": "<路径：从文件读同一份 JSON 对象；可带 UTF-8 BOM>",
+                        "--args-json": "<JSON 对象：整段参数，省掉逐旗语；Windows PowerShell 5.1 会剥双引号>",
+                        "--args-file": "<路径：从文件读同一份 JSON 对象；可带 UTF-8 BOM；优先用这个>",
                     },
                     "note": "自由格式工具（如 patch）的正文放 args.body；单个工具的契约用 `solomni tool run <id> --schema`。",
                     "exit_codes": { "0": "成功", "1": "执行失败", "2": "用法或确认门槛不对", "3": "工具执行失败（结果 ok=false）" },
@@ -800,6 +803,10 @@ mod tests {
                 && help.contains("--args-file")
                 && help.contains("tool run <id>"),
             "组级帮助要回答整段 JSON 怎么传：{help}"
+        );
+        assert!(
+            help.contains("Windows PowerShell 5.1") && help.contains("优先"),
+            "组级帮助要说清 PowerShell 5.1 的引号陷阱并优先 --args-file：{help}"
         );
 
         // 顶层 --help 给用法与索引入口，不重印整张工具卡。

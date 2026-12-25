@@ -855,7 +855,17 @@ fn work_import_root_respects_workignore_and_still_takes_explicit_paths() {
     let outside = std::env::temp_dir().join(format!("solomni-ext-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&outside);
     let external = outside.join("project");
-    for rel in ["README.md", "src/a.txt", "node_modules/x.js", ".git/config"] {
+    for rel in [
+        "README.md",
+        "src/a.txt",
+        "node_modules/x.js",
+        ".git/config",
+        ".tmp/s01/props.js",
+        ".solomni/solomni.py",
+        "AppData/Local/PowerShell/StartupProfileData-NonInteractive",
+        "npm-cache/_logs/x.log",
+        "node-compile-cache/a.bin",
+    ] {
         let p = external.join(rel);
         std::fs::create_dir_all(p.parent().expect("父目录")).expect("造目录");
         std::fs::write(&p, rel).expect("造文件");

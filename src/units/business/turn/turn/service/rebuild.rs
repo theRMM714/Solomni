@@ -113,7 +113,8 @@ impl Turn {
                     &a.name, &sb, &modules,
                 )
                 .with_chara(a.chara.clone())
-                .with_guest(guest_os);
+                .with_guest(guest_os)
+                .with_unfenced(meta.access.unfenced);
                 let (history, marks, line_reply, line_ids, compacted_upto, compacted_line) =
                     replay_dialogue(events, mode);
                 let unavailable =
@@ -592,7 +593,9 @@ impl Turn {
         // 流程 / 环境 / 调用约定仍与 agent 身份同一份口径（见 workspace 的 render_system）。
         let guest_os =
             crate::units::business::sandbox::api::guest_os_of(&self.root, probe, &meta.target());
-        let mut params = SessionParams::from_workspace(SPEAKER, &sb, &[]).with_guest(guest_os);
+        let mut params = SessionParams::from_workspace(SPEAKER, &sb, &[])
+            .with_guest(guest_os)
+            .with_unfenced(meta.access.unfenced);
         params.seat_system = Some(crate::units::business::prompt::api::Segment::ProxySystem);
         // 执行租约在装配之前算好：虚拟机档代理与子工作共用顶层那台 guest（本机档为空）。
         let lease = guest_lease_for(self.history.as_ref(), meta)?;

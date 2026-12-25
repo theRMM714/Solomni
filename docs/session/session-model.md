@@ -198,7 +198,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 
 > **读过的内容被改了，就别再拿旧内容当事实。** 与压缩同属"改发送视图、不动转录"。
 
-- **读事实随工具行落盘**：成功的非截断 `read` 在工具行的观察事实里记「覆盖区间 + 读来源」与读到的那段行窗口摘要（`read_window`）；发送视图用的读事实由 `ObservationFact::read_facts` 派生。空文件、越界段、`lossy` 与单行截断都不产生读事实。
+- **读事实随工具行落盘**：成功的非截断 `read` 在工具行的观察事实里记「覆盖区间 + 读来源」与读到的那段行窗口摘要（`read_window`；摘要哈希的正是展示的那些行，不按 offset 二次切片）；发送视图用的读事实由 `ObservationFact::read_facts` 派生。空文件、越界段、`lossy` 与单行截断都不产生读事实。读事实在**该工具行定稿时**进本轮台账，每次模型调用前重算发送视图——同回合内先读后被改，下一次调用就看到占位符。
 - **开关与保底都是落盘事实**：`meta.context_freshness`（默认关）与 `meta.freshness_keep_percent`（默认 80，范围 0–90）；两个值都写在**工作根** meta 上、子会话沿根继承——建会话的实时路径与重建都读根 meta，子 spec 自带的 `context_freshness` / `context_docs` 不生效（避免落一份、重建又读另一份）。
 - **判定按内容，结论分三态**：整份指纹相同 = `SameVersion`；路径在当前工作树里已不在 = `Changed`；否则按读事实里的行窗口摘要在当前正文里找同样内容的连续行窗口——找到 = `Shifted`，找不到 = `Changed`（`src/units/business/context/domain/freshness.rs` 与 `src/units/business/context/service.rs`）。
 - **两个消费者对 `Shifted` 取不同答案**：占位符只换 `Changed`；写门禁只认 `SameVersion`。这仍由 `context` 统一提供事实与判决，调用方各自取不同结论（`src/units/business/context/service.rs`）。

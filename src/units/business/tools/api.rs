@@ -30,8 +30,8 @@ pub use crate::units::business::tools::domain::table::{SystemTools, action_audit
 pub use solomni_cli::{ArgFault, ToolBook, ToolSchema, json_schema_lines};
 pub use solomni_cli::{CommandBook, InternalFlag, Phase, Runtime};
 pub use solomni_cli::{
-    Executor, Op, OpBook, complete as complete_op, parse as parse_op, usage as op_usage,
-    usage_named,
+    Executor, Op, OpBook, complete as complete_op, parse as parse_op, required_param_labels,
+    required_usage_named, usage as op_usage, usage_named,
 };
 
 use crate::units::business::workbench::api::WriteGate;

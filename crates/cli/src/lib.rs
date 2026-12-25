@@ -12,7 +12,10 @@ pub mod schema;
 
 pub use commands::{Command, CommandBook, InternalFlag, Phase, Runtime};
 pub use handler::{HandlerRegistry, Outcome};
-pub use op::{Executor, Op, OpBook, complete, parse, usage, usage_named};
+pub use op::{
+    Executor, Op, OpBook, complete, parse, required_param_labels, required_usage_named, usage,
+    usage_named,
+};
 pub use params::{Param, ParamType};
 pub use schema::{ArgFault, ToolBook, ToolSchema, json_schema_lines};
 

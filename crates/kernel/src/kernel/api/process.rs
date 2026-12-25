@@ -9,6 +9,18 @@ pub use crate::kernel::detail::procs::daemon::Daemon;
 pub use crate::kernel::detail::procs::pty::{Pty, Size as PtySize, open as open_pty};
 pub use crate::kernel::detail::procs::spawn::{Spawn, Stream, spawn};
 
+/// 目的：当前宿主实际会用的 shell 与版本——提示词环境块只写探到的事实（Windows PowerShell / pwsh / bash / sh）。
+///   无沙箱会话允许 Store 的 pwsh 7 应用执行别名；围栏档仍回退 Windows PowerShell 5.1。
+/// 约束：结果按 unfenced 两个值缓存（探针不随每次提示词渲染重复起进程）。
+pub fn host_shell_description(unfenced: bool) -> String {
+    use std::sync::OnceLock;
+    static FENCED: OnceLock<String> = OnceLock::new();
+    static UNFENCED: OnceLock<String> = OnceLock::new();
+    let slot = if unfenced { &UNFENCED } else { &FENCED };
+    slot.get_or_init(|| crate::kernel::detail::process::host_shell_description(unfenced))
+        .clone()
+}
+
 /// 目的：把一条由系统 shell 解释的命令串（`module.yaml` 的 `command`）跑到结束——只给无围栏的独立直跑器用。
 /// 约束：不装围栏、不裁剪环境、不用产品根；子进程继承调用者当前权限与环境（独立直跑的明确降级）。
 ///   需要围栏的产品内调用走 `ProcessRunner`，不经过这里。`command` 必须是已按声明校验过的作者声明。

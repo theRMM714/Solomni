@@ -493,19 +493,7 @@ impl AgentSession {
         reply: u64,
         fact: crate::units::business::workbench::api::ReadFact,
     ) {
-        let same = |r: &ReadAt| {
-            r.fact.worktree == fact.worktree
-                && r.fact.path == fact.path
-                && r.fact.blob == fact.blob
-                && r.fact.from == fact.from
-                && r.fact.to == fact.to
-        };
-        if let Some(r) = self.reads.iter_mut().find(|r| same(r)) {
-            r.body = body;
-            r.reply = reply;
-            return;
-        }
-        self.reads.push(ReadAt { body, reply, fact });
+        record_read_at(&mut self.reads, body, reply, fact);
     }
 
     /// 目的：本会话的读台账（发送视图与重建共用）。
@@ -874,6 +862,29 @@ impl AgentSession {
     }
 }
 
+/// 目的：把一条读事实接到读台账（`AgentSession::note_read_at` 与引擎的逐轮发送视图共用）。
+/// 约束：同一次读（工作树、路径、版本、行区间都相同）只留一条，新的正文与回复号覆盖旧值。
+pub(crate) fn record_read_at(
+    reads: &mut Vec<ReadAt>,
+    body: String,
+    reply: u64,
+    fact: crate::units::business::workbench::api::ReadFact,
+) {
+    let same = |r: &ReadAt| {
+        r.fact.worktree == fact.worktree
+            && r.fact.path == fact.path
+            && r.fact.blob == fact.blob
+            && r.fact.from == fact.from
+            && r.fact.to == fact.to
+    };
+    if let Some(r) = reads.iter_mut().find(|r| same(r)) {
+        r.body = body;
+        r.reply = reply;
+        return;
+    }
+    reads.push(ReadAt { body, reply, fact });
+}
+
 /// 目的：流式外送规则：信封之前照常外送，一旦累积文本里出现 "{" 就不再外送后续片段
 ///   （模型可能在同一轮里先写正文再发 tool 信封——信封绝不能当正文流上屏）。
 ///   返回（本片可外送的部分, 新的累积文本）。纯函数，便于单测。
@@ -942,6 +953,7 @@ mod tests {
             guest: None,
             shared_writable: false,
             tools_this_turn: Vec::new(),
+            unfenced: false,
         };
         AgentSession::new(
             "s",

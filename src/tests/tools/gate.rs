@@ -129,6 +129,47 @@ pub(crate) fn read_facts_carry_the_window_digest() {
     assert!(wrote.read_facts().is_empty(), "写来源不能当成读过");
 }
 
+/// 目的：read 的分段窗口指纹必须恰好哈希它展示的那些行；offset 不能把 window 再切掉一次。
+#[test]
+pub(crate) fn builtin_read_window_digest_hashes_the_visible_lines_once() {
+    use crate::units::business::context::api::window_digest;
+    let io = std::sync::Arc::new(InMemorySysIo::new());
+    let sb = test_sandbox("a1", &[]);
+    let text: String = (1..=80).map(|i| format!("line-{i:03}\n")).collect();
+    io.seed(&["demo", "a1", "many.txt"], &text);
+    let path = s(&["demo", "a1", "many.txt"]);
+    let exec = test_tools_svc_with(
+        std::sync::Arc::new(SilentRunner),
+        std::sync::Arc::clone(&io),
+        std::sync::Arc::new(NoFenceHost),
+    );
+    let done = exec.run_builtin(
+        &sb,
+        &test_systools().tools,
+        Observations::default(),
+        None,
+        crate::units::business::tools::api::ResultBudget::full(),
+        "read",
+        &format!("{{\"path\":\"{}\",\"offset\":30,\"limit\":10}}", path),
+    );
+    assert!(done.outcome.ok, "{}", done.outcome.output);
+    let facts = done.observations.facts();
+    assert_eq!(facts.len(), 1, "一次分段读要落一条观察事实");
+    let window = facts[0].read_window.as_ref().expect("分段读要带行窗口");
+    assert_eq!((window.from, window.to), (30, 39));
+    let visible: Vec<&str> = text.lines().skip(29).take(10).collect();
+    assert_eq!(
+        window.digest,
+        window_digest(&visible),
+        "窗口指纹要哈希第 30-39 行，不能被 offset 再切一次"
+    );
+    assert_ne!(
+        window.digest,
+        window_digest(&[]),
+        "非空窗口不能得到空串的 SHA-256"
+    );
+}
+
 /// 目的：单行被显示上限截断时，读到的不是原文，不能成为"全文观察"。
 #[test]
 pub(crate) fn read_with_a_truncated_line_is_not_full() {

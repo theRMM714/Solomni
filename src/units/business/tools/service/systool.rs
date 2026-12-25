@@ -582,12 +582,10 @@ fn read(
             total,
             ObservationSource::Read,
             if !page.lossy && !line_cut && total > 0 {
-                let selected: Vec<&str> = lines
-                    .iter()
-                    .skip(offset - 1)
-                    .take(to.saturating_sub(offset) + 1)
-                    .copied()
-                    .collect();
+                // `lines` 已经是从本次 offset 起的那一屏（`page.text`），不要再按 offset 切一次：
+                // 二次 skip 会让后段窗口的指纹变成空串或只哈希尾部，过期判定就不可信。
+                let take = to.saturating_sub(offset) + 1;
+                let selected: Vec<&str> = lines.iter().take(take).copied().collect();
                 Some(ReadWindow {
                     from: offset as u32,
                     to: to as u32,

@@ -330,15 +330,6 @@ fn run_rounds(
             break;
         }
         s.cur_reply = round.reply;
-        // 读台账：完整读的观察事实跟着它那条工具结果消息的正文走（发送视图据此判过期）。
-        for c in views.iter().filter_map(|v| v.tool.as_ref()) {
-            let body = crate::units::business::agentloop::api::tool_result_body(c);
-            for fact in &c.observations {
-                for read in fact.read_facts() {
-                    s.note_read_at(body.clone(), fact.reply, read);
-                }
-            }
-        }
         let has_line = !round.text.trim().is_empty() || !round.reasoning.trim().is_empty();
         let mut it = views.into_iter();
         match &round.tool {
@@ -389,53 +380,92 @@ fn run_rounds(
     rounds
 }
 
-/// 目的：发给模型的对话视图——过期读取换成占位符，其余原样；同时把这次替换的统计写回会话。
+/// 目的：一轮的发送视图状态——读台账随工具行逐轮增长，每次模型调用前重新判过期。
 ///
 /// 约束：只改**派生视图**，不动 `dialogue` 与转录。开关关、没有工作区、判定失败三者都原样返回——
 ///   判定失败宁可供旧内容，也不悄悄丢内容。主副本的读对照主线树，私有沙箱的读对照沙箱当前内容。
 ///   保底：前 freshness_keep_percent 的内容原样保留（前缀缓存靠它保住），只替换其后的过期读。
-fn send_view(s: &mut AgentSession) -> Vec<crate::units::business::llm::api::Msg> {
-    let computed = freshness_now(s);
-    s.set_freshness_stats(computed.as_ref().map(|(_, stats)| *stats));
-    match computed {
-        Some((view, _)) => view,
-        None => s.dialogue.clone(),
-    }
+///   读事实由 `note_view` 在每条工具行定稿时记入；渲染在下一次模型调用前发生，同一回合内也能生效。
+struct FreshnessPass {
+    enabled: bool,
+    keep_percent: u8,
+    context: Option<std::sync::Arc<dyn crate::units::business::context::api::ContextHooks>>,
+    reads: Vec<crate::units::business::agentloop::api::ReadAt>,
+    stats: Option<crate::units::business::agentloop::api::FreshnessStats>,
 }
 
-/// 目的：算这一次的发送视图与替换统计；None = 不做替换（开关关 / 没有工作区 / 判定失败）。
-fn freshness_now(
-    s: &AgentSession,
-) -> Option<(
-    Vec<crate::units::business::llm::api::Msg>,
-    crate::units::business::agentloop::api::FreshnessStats,
-)> {
-    if !s.context_freshness() || s.reads().is_empty() {
-        return None;
+impl FreshnessPass {
+    fn new(s: &AgentSession) -> Self {
+        Self {
+            enabled: s.context_freshness(),
+            keep_percent: s.freshness_keep_percent(),
+            context: s.tools.as_ref().map(|t| t.context.clone()),
+            reads: s.reads().to_vec(),
+            stats: s.freshness_stats(),
+        }
     }
-    let context = s.tools.as_ref()?.context.clone();
-    let reads: Vec<&crate::units::business::agentloop::api::ReadAt> = s.reads().iter().collect();
-    let facts: Vec<crate::units::business::workbench::api::ReadFact> =
-        reads.iter().map(|r| r.fact.clone()).collect();
-    if facts.is_empty() {
-        return None;
+
+    /// 目的：把一条刚定稿的工具行里的读事实接进本轮台账——下一轮发送视图就能判它是否过期。
+    fn note_view(&mut self, view: &ToolCallView) {
+        let body = crate::units::business::agentloop::api::tool_result_body(view);
+        for fact in &view.observations {
+            for read in fact.read_facts() {
+                crate::units::business::agentloop::domain::session::record_read_at(
+                    &mut self.reads,
+                    body.clone(),
+                    fact.reply,
+                    read,
+                );
+            }
+        }
     }
-    // 占位符策略：只有内容真变了（Changed）才换；版本变了但那段内容还在（Shifted）照旧供着。
-    let stale: Vec<bool> = context
-        .stale_reads(&facts)
-        .into_iter()
-        .map(|v| v.is_stale())
-        .collect();
-    let judged: Vec<(&crate::units::business::agentloop::api::ReadAt, bool)> =
-        reads.into_iter().zip(stale).collect();
-    // 保底按**字符**算（与压缩估算同一口径：4 字符 ≈ 1 token）。
-    let total_chars: usize = s.dialogue.iter().map(|m| m.content.chars().count()).sum();
-    let keep_percent = s.freshness_keep_percent();
-    let keep_chars = total_chars * keep_percent as usize / 100;
-    let (view, mut stats) =
-        crate::units::business::agentloop::api::freshness_view(&s.dialogue, &judged, keep_chars);
-    stats.keep_percent = keep_percent;
-    Some((view, stats))
+
+    /// 目的：按当前台账渲染本轮的对话发送视图，并把统计留给会话视图。
+    ///   None = 不做替换；调用方拿到原样的对话切片（`render` 会把 stats 置空，与旧 send_view 同口径）。
+    fn render(
+        &mut self,
+        dialogue: &[crate::units::business::llm::api::Msg],
+    ) -> Vec<crate::units::business::llm::api::Msg> {
+        let computed = self.freshness(dialogue);
+        self.stats = computed.as_ref().map(|(_, stats)| *stats);
+        match computed {
+            Some((view, _)) => view,
+            None => dialogue.to_vec(),
+        }
+    }
+
+    fn freshness(
+        &self,
+        dialogue: &[crate::units::business::llm::api::Msg],
+    ) -> Option<(
+        Vec<crate::units::business::llm::api::Msg>,
+        crate::units::business::agentloop::api::FreshnessStats,
+    )> {
+        if !self.enabled || self.reads.is_empty() {
+            return None;
+        }
+        let context = self.context.as_ref()?;
+        let facts: Vec<crate::units::business::workbench::api::ReadFact> =
+            self.reads.iter().map(|r| r.fact.clone()).collect();
+        if facts.is_empty() {
+            return None;
+        }
+        // 占位符策略：只有内容真变了（Changed）才换；版本变了但那段内容还在（Shifted）照旧供着。
+        let stale: Vec<bool> = context
+            .stale_reads(&facts)
+            .into_iter()
+            .map(|v| v.is_stale())
+            .collect();
+        let judged: Vec<(&crate::units::business::agentloop::api::ReadAt, bool)> =
+            self.reads.iter().zip(stale).collect();
+        // 保底按**字符**算（与压缩估算同一口径：4 字符 ≈ 1 token）。
+        let total_chars: usize = dialogue.iter().map(|m| m.content.chars().count()).sum();
+        let keep_chars = total_chars * self.keep_percent as usize / 100;
+        let (view, mut stats) =
+            crate::units::business::agentloop::api::freshness_view(dialogue, &judged, keep_chars);
+        stats.keep_percent = self.keep_percent;
+        Some((view, stats))
+    }
 }
 
 /// 目的：回合开始前把**约定文档**的上下文向名单收敛一次：该注入的注入、该报变化的报变化、
@@ -529,54 +559,77 @@ fn run(
     // 两个回调（流式分片 / 工具完成）都要外送短暂事件：把 emit 借出来共享（顺序因此天然正确）。
     let emit = std::cell::RefCell::new(emit);
     let mut acc = String::new();
-    // 发给模型的对话视图：开着过期清理时，过期读取已换成占位符（见 send_view）。
-    let view = send_view(s);
+    // 本轮发送视图的活状态：读事实随每条工具行记入，下一次模型调用前重算占位符。
+    // 对话原文始终完整留在 msgs 里；只把渲染后的切片交给通道，不污染转录。
+    let freshness = std::rc::Rc::new(std::cell::RefCell::new(FreshnessPass::new(s)));
+    let dialogue = s.dialogue.clone();
+    let mut wrapped_on_round = {
+        let freshness = std::rc::Rc::clone(&freshness);
+        move |round: &Round, sink: &mut dyn FnMut(SessionEvent)| {
+            if let Some(tool) = &round.tool {
+                freshness.borrow_mut().note_view(&tool.view);
+            }
+            on_round(round, sink);
+        }
+    };
+    let mut render = {
+        let freshness = std::rc::Rc::clone(&freshness);
+        move |conversation: &[Msg]| -> Vec<Msg> { freshness.borrow_mut().render(conversation) }
+    };
     let window = s.context_window();
-    let AgentSession { chat, tools, .. } = s;
-    converse_with(
-        chat.as_mut(),
-        tools.as_mut(),
-        spec.identity,
-        view,
-        llm,
-        window,
-        &label,
-        cancel,
-        &mut |chunk| {
-            let mut kind = "text";
-            let mut piece = String::new();
-            match &chunk {
-                Chunk::Start => {
-                    acc.clear();
-                    kind = "start";
+    let rounds = {
+        let AgentSession { chat, tools, .. } = s;
+        converse_with(
+            chat.as_mut(),
+            tools.as_mut(),
+            spec.identity,
+            dialogue,
+            llm,
+            window,
+            &label,
+            cancel,
+            &mut |chunk| {
+                let mut kind = "text";
+                let mut piece = String::new();
+                match &chunk {
+                    Chunk::Start => {
+                        acc.clear();
+                        kind = "start";
+                    }
+                    Chunk::Text(t) => {
+                        let (send, next) = stream_piece(&acc, t);
+                        piece = send;
+                        acc = next;
+                    }
+                    Chunk::Reasoning(r) => {
+                        kind = "reasoning";
+                        piece = r.clone();
+                    }
                 }
-                Chunk::Text(t) => {
-                    let (send, next) = stream_piece(&acc, t);
-                    piece = send;
-                    acc = next;
+                // 空片段不刷事件流：信封被抑制、重复快照合并掉的片都不该让前端每秒收几十条空 delta。
+                if delta_visible(kind, &piece) {
+                    (emit.borrow_mut())(SessionEvent::Delta {
+                        speaker: label.clone(),
+                        kind: kind.to_string(),
+                        text: piece,
+                    });
                 }
-                Chunk::Reasoning(r) => {
-                    kind = "reasoning";
-                    piece = r.clone();
-                }
-            }
-            // 空片段不刷事件流：信封被抑制、重复快照合并掉的片都不该让前端每秒收几十条空 delta。
-            if delta_visible(kind, &piece) {
-                (emit.borrow_mut())(SessionEvent::Delta {
-                    speaker: label.clone(),
-                    kind: kind.to_string(),
-                    text: piece,
-                });
-            }
-            !cancel.load(std::sync::atomic::Ordering::Relaxed)
-        },
-        &mut |view: &ToolCallView| {
-            (emit.borrow_mut())(SessionEvent::ToolCall(view.clone()));
-        },
-        on_round,
-        on_usage,
-        sink,
-        // 工具层提问端口（围栏这类"装不上就先问"）：用户回答走会话的裁决队。
-        io.ask.as_deref(),
-    )
+                !cancel.load(std::sync::atomic::Ordering::Relaxed)
+            },
+            &mut |view: &ToolCallView| {
+                (emit.borrow_mut())(SessionEvent::ToolCall(view.clone()));
+            },
+            &mut wrapped_on_round,
+            on_usage,
+            sink,
+            // 工具层提问端口（围栏这类"装不上就先问"）：用户回答走会话的裁决队。
+            io.ask.as_deref(),
+            Some(&mut render),
+        )
+    };
+    // 本轮记下的读事实与最后一次发送的替换统计回写会话（重建按转录重放同一本账）。
+    let fresh = freshness.borrow();
+    s.reads = fresh.reads.clone();
+    s.set_freshness_stats(fresh.stats);
+    rounds
 }

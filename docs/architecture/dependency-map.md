@@ -38,13 +38,13 @@ flowchart RL
 | 种类 | 从 | 到 | 引用处 |
 | --- | --- | --- | --- |
 | mechanism · 状态与机制 | `agentloop` | `tools` | 55 |
-| mechanism · 状态与机制 | `agentloop` | `llm` | 31 |
+| mechanism · 状态与机制 | `agentloop` | `llm` | 33 |
 | mechanism · 状态与机制 | `agentloop` | `prompt` | 22 |
 | mechanism · 状态与机制 | `agentloop` | `sandbox` | 19 |
 | mechanism · 状态与机制 | `tools` | `workbench` | 19 |
 | mechanism · 状态与机制 | `agentloop` | `transcript` | 18 |
 | mechanism · 状态与机制 | `vm` | `sandbox` | 18 |
-| mechanism · 状态与机制 | `agentloop` | `workbench` | 16 |
+| mechanism · 状态与机制 | `agentloop` | `workbench` | 17 |
 | mechanism · 状态与机制 | `tools` | `i18n` | 12 |
 | mechanism · 状态与机制 | `catalog` | `llm` | 9 |
 | mechanism · 状态与机制 | `workspace` | `workbench` | 8 |
@@ -52,10 +52,10 @@ flowchart RL
 | mechanism · 状态与机制 | `provision` | `vm` | 6 |
 | mechanism · 状态与机制 | `provision` | `vmstore` | 6 |
 | mechanism · 状态与机制 | `session_model` | `sandbox` | 6 |
+| mechanism · 状态与机制 | `agentloop` | `context` | 5 |
 | mechanism · 状态与机制 | `agentloop` | `i18n` | 5 |
 | mechanism · 状态与机制 | `tools` | `sandbox` | 5 |
 | mechanism · 状态与机制 | `agentloop` | `residents` | 4 |
-| mechanism · 状态与机制 | `agentloop` | `context` | 4 |
 | mechanism · 状态与机制 | `catalog` | `home` | 4 |
 | mechanism · 状态与机制 | `tools` | `llm` | 4 |
 | mechanism · 状态与机制 | `turn_state` | `session_model` | 4 |
