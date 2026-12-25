@@ -116,6 +116,51 @@ fn fs_workspace_builds_the_real_layout_and_lists_only_files() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// 目的：验证删掉一棵会话树时，树拥有的私沙、会话 work 实例与锚点索引一起消失；共享区、主 work 与工作区记录不动。
+/// 约束：`discard_layout` 必须覆盖 `.works/<树>` 与 `.anchors/<树>.json`，不能只删 `trees/<树>`。
+#[test]
+fn discard_layout_removes_every_tree_owned_location_but_not_the_workspace() {
+    let root = scratch("fs-workspace-discard");
+    let ws = FsWorkspace::new(root.join("workspaces"));
+    let top = crate::units::business::workspace::domain::entity::WorkspaceTop {
+        id: "w".to_string(),
+        name: "w".to_string(),
+        root: None,
+        root_locus: None,
+        created_at: 0,
+    };
+    ws.write(&top).expect("写工作区记录");
+    ws.prepare(&top, true).expect("建工作区骨架");
+    let agents = vec!["a".to_string(), "b".to_string()];
+    ws.ensure_tree(&top, "w", &agents).expect("铺会话树");
+    let dir = root.join("workspaces").join("w");
+    let anchor = dir.join(".anchors").join("w.json");
+    std::fs::create_dir_all(anchor.parent().expect("锚点目录")).expect("建锚点目录");
+    std::fs::write(&anchor, b"{}").expect("写锚点索引");
+    assert!(
+        dir.join(".works")
+            .join("w")
+            .join("a")
+            .join(".work")
+            .is_dir()
+    );
+    assert!(dir.join("trees").join("w").join("a").is_dir());
+    assert!(anchor.is_file());
+
+    ws.discard_tree(&top, "w", &agents).expect("撤会话树");
+
+    assert!(!dir.join("trees").join("w").exists(), "私沙树要删掉");
+    assert!(
+        !dir.join(".works").join("w").exists(),
+        "会话 work 实例要删掉"
+    );
+    assert!(!anchor.exists(), "锚点索引要删掉");
+    assert!(dir.join("work").is_dir(), "共享区不属于单棵树");
+    assert!(dir.join(".work").is_dir(), "主 work 不属于单棵树");
+    assert!(dir.join("workspace.yaml").is_file(), "工作区记录不动");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// 用量按区统计：文件数与**真实字节**（删除前如实交代用），空工作区不是错误。
 #[test]
 fn fs_workspace_reports_usage_by_area() {

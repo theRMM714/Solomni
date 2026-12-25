@@ -30,7 +30,7 @@
 - 计划段（`delete_plan`，**调用方线程**）：读元信息 → 拒绝单独删子会话 → 按 meta.parent 收整棵子树 → 去重 guest 租约 → 列待删目录（子树由叶到根）。只读盘，不碰 `Turn`，不进核心队列。
 - 内存段（`delete_detach`，**核心线程**）：拒绝删除仍在运行的子树节点 → 移出内存 → 忘掉裁决队。核心线程不读盘、不删目录。
 - 墓碑段（`retire_plan`，**调用方线程**）：`History::retire` 把顶层会话目录原子改名进 `data/session/.trash/<名>--<时间戳>/`——从这一刻起 `list` 与按名读取都看不见整棵子树（`FsHistory` 的 `list` / `find` 跳过墓碑区）。同目录的 `<句柄>.json` 是**续删账**（子树、guest 租约、撤树信息）：进程中途死掉后，启动的 `sweep_retired` 凭它补停 guest、撤树、撤围栏（`finish_retired`）。
-- 收尾段（**后台线程**）：`delete_reap_residents` 回收常驻服务租约 → `delete_tail` 组出 `SessionDelete` → `spawn_delete` 在 `session-delete` 线程 `run`：**先停 guest、再删墓碑条目**（`drop_retired`），再撤树，最后按租约撤围栏授权；失败只记日志。进程中途退出留下的墓碑条目由下一次启动的 `sweep_retired` 续删（幂等）。
+- 收尾段（**后台线程**）：`delete_reap_residents` 回收常驻服务租约 → `delete_tail` 组出 `SessionDelete` → `spawn_delete` 在 `session-delete` 线程 `run`：**先停 guest、再删墓碑条目**（`drop_retired`），再撤整棵树的树级落点（私沙、`.works/<树>`、`.anchors/<树>.json`），最后按租约撤围栏授权；失败只记日志。进程中途退出留下的墓碑条目由下一次启动的 `sweep_retired` 续删（幂等）。
 
 ## 改动本单元时必须同步
 
