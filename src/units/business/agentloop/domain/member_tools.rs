@@ -189,6 +189,9 @@ pub struct ToolInfo {
     pub id: String,
     pub group: String,
     pub summary: String,
+    /// 目的：shell-only 工具卡上的人读 CLI 前缀（不含 solomni）；非 shell-only 不消费。
+    #[serde(skip)]
+    pub cli_path: String,
 }
 
 /// 目的：成员工具面里**只有值**的那一半：来自 module.yaml（按模块分组的放行表）+ 本成员的沙箱与身份。
@@ -209,6 +212,8 @@ pub struct ToolFace {
     /// 目的：内置工具的参数契约（来自 `各单元的 cli_commands.yaml` 的 tools）：说明与校验都按它来。
     ///   它属于**工具面**，不属于沙箱——沙箱只管路径。
     pub builtin_tools: crate::units::business::tools::api::ToolBook,
+    /// 目的：唯一命令目录：shell-only 的真实 CLI 语法解析与工具卡派生读它（与 --help 同源）。
+    pub commands: crate::units::business::tools::api::CommandBook,
     /// 目的：模块 id → 它缺的运行包能力（本档位下该模块的工具不执行；空表 = 都能执行）。
     pub unavailable: BTreeMap<String, Vec<String>>,
     /// 目的：本成员工具进程的围栏（可达范围 + 断网）：策略在 runtime 派生，机制在 ProcessRunner 适配层安装。
@@ -288,7 +293,8 @@ impl MemberTools {
 
     /// 目的：工具卡（L1 稳定前缀）——按组列“有什么”：id 与一行摘要。
     ///   参数 schema 与长用法不在卡里；它们走 tool_help / --help --json。
-    /// 约束：读会话能力面（allowed），不读按模式投影的 declared——卡在三种模式下同一份。
+    /// 约束：读会话能力面（allowed）；标准 / 信封列 canonical id，shell-only 派生为人读 solomni CLI 前缀。
+    ///   shell-only 不列标准模式专用的元工具；工具卡与提示词共用同一份能力面，不另造名单。
     pub(crate) fn tool_card_block(&self) -> String {
         if self.face.allowed.is_empty() {
             return "这一席没有可调的工具。".to_string();
@@ -298,8 +304,13 @@ impl MemberTools {
         } else {
             self.face.catalog.clone()
         };
+        let shell_only =
+            self.face.mode == crate::units::pure::registry_model::api::ToolMode::ShellOnly;
         let mut groups: BTreeMap<String, Vec<&ToolInfo>> = BTreeMap::new();
         for info in &infos {
+            if shell_only && crate::units::pure::tool_names::api::is_meta(&info.id) {
+                continue;
+            }
             groups.entry(info.group.clone()).or_default().push(info);
         }
         let body = groups
@@ -308,7 +319,15 @@ impl MemberTools {
                 let mut lines = vec![format!("[{}]", group)];
                 for item in items {
                     let summary = first_line(&item.summary);
-                    if summary.is_empty() {
+                    if shell_only && item.id != crate::units::pure::tool_names::api::SHELL {
+                        let path = item.cli_path.as_str();
+                        if summary.is_empty() {
+                            lines.push(format!("- solomni {path}"));
+                        } else {
+                            lines.push(format!("- solomni {path} — {summary}"));
+                        }
+                        lines.push(format!("  参数：solomni {path} --schema"));
+                    } else if summary.is_empty() {
                         lines.push(format!("- {}", item.id));
                     } else {
                         lines.push(format!("- {} — {}", item.id, summary));
@@ -322,7 +341,7 @@ impl MemberTools {
     }
 
     /// 目的：工具使用说明（L1 稳定前缀）——会话机制 + 本模式的调用协议。
-    ///   标准/信封指向 tool_search / tool_help / tool_call；shell-only 指向 solomni CLI 的 --help --json。
+    ///   标准/信封指向 tool_search / tool_help / tool_call；shell-only 指向人读 solomni CLI 与 --schema。
     pub(crate) fn tool_usage_block(&self) -> String {
         use crate::units::business::prompt::api::Segment;
         use crate::units::pure::registry_model::api::ToolMode;
@@ -571,6 +590,7 @@ fn fallback_catalog(face: &ToolFace) -> Vec<ToolInfo> {
                 id: id.clone(),
                 group,
                 summary,
+                cli_path: shell_cli_spelling(id, None, &face.modules),
             }
         })
         .collect()
@@ -609,7 +629,7 @@ fn is_core_tool(id: &str) -> bool {
 }
 
 /// 目的：模式 → 原生声明子集：standard 核心工具；shell-only 仅执行类；envelope 无声明。
-///   可调集合（allowed）不随模式变：授权、tool_call 与 CLI 门都读 allowed。
+///   可调集合（allowed）不随模式变：授权、tool_call 与 CLI 门都读 allowed（shell-only 的 CLI 卡另外隐藏标准专用元工具）。
 pub fn declared_for(
     mode: crate::units::pure::registry_model::api::ToolMode,
     allowed: &[String],
@@ -644,6 +664,7 @@ pub fn catalog_of(
                     id: id.clone(),
                     group: cmd.group.clone(),
                     summary: first_line(&cmd.brief),
+                    cli_path: shell_cli_spelling(id, Some(commands), modules),
                 };
             }
             if let Some((module, name)) = id.split_once('.')
@@ -660,15 +681,42 @@ pub fn catalog_of(
                     id: id.clone(),
                     group: format!("模块 {}", module),
                     summary: first_line(&summary),
+                    cli_path: shell_cli_spelling(id, Some(commands), modules),
                 };
             }
             ToolInfo {
                 id: id.clone(),
                 group: "其他".to_string(),
                 summary: String::new(),
+                cli_path: shell_cli_spelling(id, Some(commands), modules),
             }
         })
         .collect()
+}
+
+/// 目的：把一条能力 id 投影成人类 CLI 前缀（不含 solomni）。有 cli 路径的用命令表；
+///   work_* 用 work 子命令；模块工具用 模块 工具；其余走已有的 tool run 资源。
+pub(crate) fn shell_cli_spelling(
+    id: &str,
+    commands: Option<&crate::units::business::tools::api::CommandBook>,
+    modules: &BTreeMap<String, ModuleTools>,
+) -> String {
+    if let Some(cmd) = commands.and_then(|book| book.commands().iter().find(|c| c.name == id))
+        && !cmd.cli.is_empty()
+    {
+        return cmd.cli.join(" ");
+    }
+    if let Some(rest) = id.strip_prefix("work_") {
+        return format!("work {}", rest.replace('_', "-"));
+    }
+    if let Some((module, name)) = id.split_once('.')
+        && modules
+            .get(module)
+            .is_some_and(|mt| mt.commands.contains_key(name))
+    {
+        return format!("{module} {name}");
+    }
+    format!("tool run {id}")
 }
 
 /// 目的：放行表：模块 id → 该模块的（目录, 工具表）。

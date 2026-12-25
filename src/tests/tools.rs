@@ -3,7 +3,6 @@
 //! 不管：用例本身。
 //! 联动：src/tests/tools/。
 
-mod clone;
 mod dispatch;
 mod face;
 mod gate;

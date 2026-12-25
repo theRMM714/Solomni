@@ -450,6 +450,85 @@ pub(crate) fn detail_op(op: &Op) -> String {
     out
 }
 
+/// 目的：a sheet's public spelling with the executable prefix, or the command id when it has no CLI path.
+fn schema_head(op: &Op) -> String {
+    if op.cli.is_empty() {
+        format!("solomni {}", op.id)
+    } else {
+        format!("solomni {}", op.cli.join(" "))
+    }
+}
+
+/// 目的：一条命令的机器可读契约：同一份 Op 的 id / 摘要 / 用法 / 参数 / 退出码 / JSON 字段。
+pub(crate) fn schema_op(op: &Op) -> serde_json::Value {
+    let head = schema_head(op);
+    let desc = book()
+        .commands()
+        .iter()
+        .find(|c| c.name == op.id)
+        .and_then(|c| c.desc.clone())
+        .unwrap_or_else(|| op.schema.desc.clone());
+    let mut doc = serde_json::json!({
+        "id": op.id,
+        "command": head,
+        "summary": op.brief,
+        "description": desc,
+        "usage": usage_named(op, &head),
+        "params": op.schema.params,
+        "json_schema": op.schema.to_json_schema(),
+        "exit_codes": {"0": "成功", "1": "执行失败", "2": "用法或确认门槛不对"},
+    });
+    if let Some(json) = &op.json {
+        doc["json"] = serde_json::Value::String(json.clone());
+    }
+    doc
+}
+
+/// 目的：顶层 `--schema` 的资源索引：只列可见资源与可见命令的写法，不展开参数。
+pub(crate) fn schema_index() -> serde_json::Value {
+    let mut resources: Vec<serde_json::Value> = Vec::new();
+    for (name, desc) in book().resources() {
+        if name.contains(' ') {
+            continue;
+        }
+        let children: Vec<serde_json::Value> = ops()
+            .ops()
+            .iter()
+            .filter(|op| op.cli.first().is_some_and(|first| first == name) && visible(op, false))
+            .map(|op| serde_json::json!({"usage": usage_named(op, &schema_head(op)), "summary": op.brief}))
+            .collect();
+        if children.is_empty() {
+            continue;
+        }
+        resources
+            .push(serde_json::json!({"resource": name, "summary": desc, "commands": children}));
+    }
+    serde_json::json!({"command": "solomni", "resources": resources})
+}
+
+/// 目的：`<资源> --schema` 的该资源命令索引；未知资源返回 None。
+pub(crate) fn schema_group(words: &[&str]) -> Option<serde_json::Value> {
+    if words.is_empty() {
+        return Some(schema_index());
+    }
+    let mut children: Vec<serde_json::Value> = Vec::new();
+    for op in ops().ops() {
+        if op.cli.len() <= words.len() || !visible(op, false) {
+            continue;
+        }
+        if !op.cli[..words.len()].iter().zip(words).all(|(a, b)| a == b) {
+            continue;
+        }
+        children.push(
+            serde_json::json!({"usage": usage_named(op, &schema_head(op)), "summary": op.brief}),
+        );
+    }
+    if children.is_empty() {
+        return None;
+    }
+    Some(serde_json::json!({"resource": words.join(" "), "commands": children}))
+}
+
 /// 目的：一行参数说明（名字、取值提示、说明），从参数声明派生；位置参数也可用具名旗语给。
 pub(crate) fn param_row(name: &str, p: &crate::units::pure::registry_model::api::Param) -> String {
     let spec = if p.ty == ParamType::Boolean {

@@ -246,6 +246,7 @@ pub fn run(
         json: false,
         help: false,
         version: false,
+        schema: false,
         interactive: true,
         web_port: web_default_port,
         workspace: startup.workspace,

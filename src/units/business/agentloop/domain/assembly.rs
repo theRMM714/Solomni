@@ -195,7 +195,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
         policy: bench_policy.clone(),
         workspace_params: &spec.workspace.params,
     });
-    // 模式只投影原生声明面；能力面（allowed）不随模式收窄——授权、tool_call 与 CLI 门读它。
+    // 模式只投影原生声明面；能力面（allowed）不随模式变——授权、tool_call 与 CLI 门读它。
     let allowed = seat.allowed.clone();
     let declared = declared_for(spec.mode, &allowed);
     let catalog = seat.catalog.clone();
@@ -213,6 +213,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
             bench: sb.clone(),
             tools_this_turn: ports.prompt.text(Segment::ToolsThisTurn).to_string(),
             builtin_tools: ports.systools.book(),
+            commands: command_book.as_ref().clone(),
             unavailable: spec.unavailable.clone(),
             // 围栏、模块注入项、运行路径与工具链根都由 turn 侧的 env 派生后拷进来（本文件不给第二份）。
             fence: spec.env.fence.clone(),

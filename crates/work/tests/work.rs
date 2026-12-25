@@ -413,3 +413,124 @@ fn cli_json_outputs_commit_ids_as_strings() {
     let status: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(status["local_head"].as_str(), Some(id.as_str()));
 }
+
+#[test]
+fn clone_copies_the_upstream_working_tree_without_changing_version_state() {
+    let base = temp("clone");
+    let (up_home, up_root) = init(&base, "up");
+    fs::write(up_root.join("a.txt"), "甲").unwrap();
+    assert_eq!(io(&up_home, &["add", "a.txt"]).0, 0);
+    assert_eq!(io(&up_home, &["commit", "-m", "base"]).0, 0);
+    fs::create_dir_all(up_root.join("sub")).unwrap();
+    fs::create_dir_all(up_root.join("node_modules")).unwrap();
+    let bin: Vec<u8> = (0u8..=255).collect();
+    fs::write(up_root.join("sub").join("b.bin"), &bin).unwrap();
+    fs::write(up_root.join("node_modules").join("dep.js"), "依赖").unwrap();
+    fs::write(up_root.join(".env"), "SECRET=1").unwrap();
+    let up_head = WorkService::local().info(&up_home).unwrap().head;
+
+    let (child_home, child_root) = init(&base, "child");
+    assert_eq!(io(&child_home, &["set-upstream", &arg(&up_home)]).0, 0);
+    let before = WorkService::local().info(&child_home).unwrap().head;
+    let (code, out, err) = io(&child_home, &["clone"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains(".clone/test"), "{out}");
+
+    let copy = child_root.join(".clone").join("test");
+    assert_eq!(fs::read(copy.join("a.txt")).unwrap(), "甲".as_bytes());
+    assert_eq!(fs::read(copy.join("sub").join("b.bin")).unwrap(), bin);
+    assert_eq!(
+        fs::read_to_string(copy.join("node_modules").join("dep.js")).unwrap(),
+        "依赖"
+    );
+    assert_eq!(fs::read_to_string(copy.join(".env")).unwrap(), "SECRET=1");
+    assert_eq!(WorkService::local().info(&child_home).unwrap().head, before);
+    assert_eq!(WorkService::local().info(&up_home).unwrap().head, up_head);
+    assert!(!up_root.join(".clone").exists(), "clone 不该写 upstream");
+}
+
+#[test]
+fn clone_paths_subset_and_clean_keep_the_old_contract() {
+    let base = temp("clone-paths");
+    let (up_home, up_root) = init(&base, "up");
+    fs::create_dir_all(up_root.join("sub")).unwrap();
+    fs::write(up_root.join("a.txt"), "a").unwrap();
+    fs::write(up_root.join("sub").join("b.txt"), "b").unwrap();
+    let (child_home, child_root) = init(&base, "child");
+    assert_eq!(io(&child_home, &["set-upstream", &arg(&up_home)]).0, 0);
+
+    let (code, out, err) = io(
+        &child_home,
+        &[
+            "clone",
+            "--label",
+            "subset",
+            "--paths",
+            "sub",
+            "--paths",
+            "missing.txt",
+        ],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let copy = child_root.join(".clone").join("subset");
+    assert!(copy.join("sub").join("b.txt").is_file());
+    assert!(!copy.join("a.txt").exists());
+    assert!(out.contains("missing.txt"), "{out}");
+
+    let (code, out, err) = io(&child_home, &["clone", "--label", "subset", "--clean"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(!copy.exists());
+    let (code, out, _) = io(&child_home, &["clone", "--label", "subset", "--clean"]);
+    assert_eq!(code, 0);
+    assert!(out.contains("不存在"), "{out}");
+
+    let (code, _, err) = io(&child_home, &["clone", "--label", "../escape"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("副本名不合法"), "{err}");
+    let (code, _, err) = io(&child_home, &["clone", "--label", "a/b"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("单层"), "{err}");
+
+    let (noup_home, _noup_root) = init(&base, "noup");
+    let (code, _, err) = io(&noup_home, &["clone"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("upstream"), "{err}");
+}
+
+#[test]
+fn cli_schema_is_machine_readable_and_does_not_execute() {
+    let base = temp("schema");
+    let (home, root) = init(&base, "schema");
+    fs::write(root.join("schema.txt"), "x").unwrap();
+    assert_eq!(io(&home, &["add", "schema.txt"]).0, 0);
+
+    let (code, out, err) = io(&home, &["commit", "--schema", "-m", "must-not-commit"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let doc: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(doc["id"], "commit");
+    assert_eq!(doc["params"]["message"]["required"], true);
+    assert!(
+        doc["usage"]
+            .as_str()
+            .unwrap()
+            .contains("solomni work commit")
+    );
+    assert!(WorkService::local().info(&home).unwrap().head.is_none());
+
+    let (code, out, err) = io(&home, &["--schema"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let root_doc: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert!(
+        root_doc["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["command"] == "solomni work clone")
+    );
+
+    let (code, out, err) = io(&home, &["clone", "--schema"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let clone: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(clone["params"]["label"]["default"], "test");
+    assert_eq!(clone["params"]["clean"]["type"], "boolean");
+}

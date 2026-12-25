@@ -193,6 +193,7 @@ fn single_dash_words_are_rejected_as_short_flags() {
         json: false,
         help: false,
         version: false,
+        schema: false,
         interactive: true,
         web_port: 49181,
         workspace: None,
@@ -455,6 +456,7 @@ fn workspace_command_lists_creates_and_deletes_explicitly() {
         json: false,
         help: false,
         version: false,
+        schema: false,
         interactive: true,
         web_port: 49181,
         workspace: None,
@@ -507,6 +509,7 @@ fn help_renders_into_the_transcript_in_tui_mode() {
         json: false,
         help: false,
         version: false,
+        schema: false,
         interactive: true,
         web_port: 49181,
         workspace: None,
@@ -550,4 +553,59 @@ fn workspace_trust_gate_never_binds_without_a_prompt() {
         lines.iter().any(|l| l.contains("还不是工作区")),
         "{lines:?}"
     );
+}
+
+/// 目的：--schema 只输出这一命令的结构化契约（JSON），不执行真实动作；旗语走与 --help 同一份目录。
+#[test]
+fn schema_flag_reports_contract_without_running_command() {
+    term::test_ui(true, 120, 40, false, true, theme::Level::True);
+    let (handle, faces) = crate::tests::ops_with(vec![], vec![]);
+    let system = crate::tests::boot::Fake::default();
+    let opts = shell::Opts {
+        json: false,
+        help: false,
+        version: false,
+        schema: true,
+        interactive: true,
+        web_port: 49181,
+        workspace: None,
+        workspace_skip: None,
+        no_version_control: false,
+        sandbox: None,
+    };
+    let run = |words: &[&str]| {
+        term::capture(|| {
+            match shell::run_words(
+                &faces,
+                &system,
+                words,
+                &opts,
+                crate::entry::cli_handlers::registry(),
+            ) {
+                shell::Outcome::Done(code) => code,
+                _ => -1,
+            }
+        })
+    };
+    let (code, lines) = run(&["session", "fork"]);
+    assert_eq!(code, 0, "{lines:?}");
+    let doc: serde_json::Value =
+        serde_json::from_str(&lines.join("\n")).expect("--schema 只输出 JSON");
+    assert_eq!(doc["id"], "fork_session");
+    assert_eq!(doc["command"], "solomni session fork");
+    assert_eq!(doc["params"]["session_id"]["required"], true);
+    assert!(doc["json_schema"].is_object());
+
+    let (code, lines) = run(&["workspace", "create", "--name", "schema-must-not-exist"]);
+    assert_eq!(code, 0, "{lines:?}");
+    let doc: serde_json::Value =
+        serde_json::from_str(&lines.join("\n")).expect("--schema 只输出 JSON");
+    assert_eq!(doc["id"], "workspace");
+    assert!(doc["usage"].as_str().unwrap().contains("solomni workspace"));
+    assert!(
+        faces.session_ops.workspaces().expect("列工作区").is_empty(),
+        "--schema 绝不执行 create，连空名工作区也不该出现"
+    );
+    term::reset_ui();
+    drop(handle);
 }

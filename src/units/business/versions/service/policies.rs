@@ -10,7 +10,6 @@ use crate::units::business::workbench::api::{
     BenchPlan, BenchPolicy, PLAIN_POLICY, PlanRequest, SHARED_TOOLS, VERSION_READ_TOOLS,
     VERSIONED_POLICY, VERSIONS_CAP,
 };
-use crate::units::pure::tool_names::api::WORK_CLONE;
 use std::sync::Arc;
 
 /// 目的：版本化的工作区策略：共享区只读、工具面 = 共享区动作、回合边界由驱动接管。
@@ -48,8 +47,8 @@ impl BenchPolicy for VersionedPolicy {
     }
 
     fn tools(&self) -> Vec<String> {
-        // work_clone（宿主侧批量拷贝，与 read/write 同信任边界）与整组版本工具。
-        let mut tools: Vec<String> = vec![WORK_CLONE.to_string()];
+        // 整组版本工具。
+        let mut tools: Vec<String> = Vec::new();
         tools.extend(VERSION_READ_TOOLS.iter().map(|t| t.to_string()));
         tools.extend(SHARED_TOOLS.iter().map(|t| t.to_string()));
         tools

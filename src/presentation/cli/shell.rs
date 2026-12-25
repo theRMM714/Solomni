@@ -22,6 +22,8 @@ pub(crate) struct Opts {
     pub(crate) help: bool,
     /// 目的：要版本（`--version` / `-v`）。
     pub(crate) version: bool,
+    /// 目的：只看结构化命令契约（--schema），不执行。
+    pub(crate) schema: bool,
     /// 目的：在转录中心里跑：可以就地确认，`web` 用缺省端口，`exit` 真的退出。
     pub(crate) interactive: bool,
     /// 目的：转录中心里 `web` 不带端口时的缺省值。
@@ -89,6 +91,7 @@ pub(crate) struct Words<'a> {
     pub(crate) json: bool,
     pub(crate) help: bool,
     pub(crate) version: bool,
+    pub(crate) schema: bool,
     pub(crate) rest: Vec<&'a str>,
 }
 
@@ -99,11 +102,13 @@ fn split_words<'a>(
     json: bool,
     help: bool,
     version: bool,
+    schema: bool,
 ) -> Result<Words<'a>, &'a str> {
     let mut cut = Words {
         json,
         help,
         version,
+        schema,
         rest: Vec::new(),
     };
     let mut flags_done = false;
@@ -127,6 +132,10 @@ fn split_words<'a>(
                     cut.version = true;
                     continue;
                 }
+                "--schema" => {
+                    cut.schema = true;
+                    continue;
+                }
                 _ => {
                     if short_flag(word) {
                         return Err(word);
@@ -142,7 +151,7 @@ fn split_words<'a>(
 /// 目的：这一次调用要不要常驻运行时（视图盘、存储自动任务、常驻服务、围栏授权）；判据只认命令声明里的 `runtime`，不另立名单：手册与版本永远不要，模块工具调用要。
 /// 约束：不查模块清单——非命令词的无尾词只可能是模块手册或拼错的命令，两者都只打印，不执行任何东西。
 pub(crate) fn needs_runtime(words: &[&str], help: bool, version: bool) -> bool {
-    let Ok(cut) = split_words(words, false, help, version) else {
+    let Ok(cut) = split_words(words, false, help, version, false) else {
         return true;
     };
     if cut.help || cut.version {
@@ -169,7 +178,7 @@ pub(crate) fn run_words(
     opts: &Opts,
     handlers: &'static super::handlers::CoreRegistry,
 ) -> Outcome {
-    let cut = match split_words(words, opts.json, opts.help, opts.version) {
+    let cut = match split_words(words, opts.json, opts.help, opts.version, opts.schema) {
         Ok(cut) => cut,
         Err(word) => {
             outln!(
@@ -182,6 +191,9 @@ pub(crate) fn run_words(
     let json = cut.json;
     let help = cut.help;
     let version = cut.version;
+    if cut.schema {
+        return schema_words(faces, &cut.rest);
+    }
     // `version` 已是独立入口：TUI 里这一条本地动作仍留界面，不依赖产品装配。
     if !help && cut.rest.as_slice() == ["version"] {
         outln!("{}", catalog::version_text());
@@ -280,6 +292,60 @@ pub(crate) fn run_words(
             head
         ),
     }
+    Outcome::Done(2)
+}
+
+/// 目的：`--schema` 的只读查询：按当前命令目录 / 模块清单输出机器可读契约，不执行任何命令。
+/// 约束：命令、模块、工具门的写法与 `--help` 同源；资源只有组索引、叶子有完整参数契约。
+fn schema_words(faces: &Faces, words: &[&str]) -> Outcome {
+    fn print(v: &Value) {
+        outln!("{}", serde_json::to_string_pretty(v).unwrap_or_default());
+    }
+    if words.is_empty() {
+        print(&catalog::schema_index());
+        return Outcome::Done(0);
+    }
+    let head = words[0];
+    if head == "tool" && words.len() > 1 && !matches!(words[1], "run" | "list" | "show") {
+        return crate::presentation::cli::tooling_cmd(faces, &words[1..], true, true);
+    }
+    if let Some((op, used)) = catalog::resolve(words) {
+        let tail = &words[used..];
+        if matches!(op.id.as_str(), "tool" | "tool_show") && !tail.is_empty() {
+            return crate::presentation::cli::tooling_cmd(faces, tail, true, true);
+        }
+        print(&catalog::schema_op(op));
+        return Outcome::Done(0);
+    }
+    if let Some(module) = modules(faces).into_iter().find(|m| m.manifest.id == head) {
+        if let Some(tool) = words.get(1) {
+            let Some(decl) = module.manifest.tools.get(*tool) else {
+                outln!("[提示] 模块 {} 没有工具 {}", head, tool);
+                return Outcome::Done(2);
+            };
+            let mut op = tool_op(&module, tool, decl);
+            op.cli = vec![module.manifest.id.clone(), (*tool).to_string()];
+            let mut doc = catalog::schema_op(&op);
+            doc["module"] = json!(module.manifest.id);
+            doc["version"] = json!(module.manifest.version);
+            print(&doc);
+            return Outcome::Done(0);
+        }
+        let enabled = faces
+            .modules
+            .module_enabled(&module.manifest.id)
+            .unwrap_or(false);
+        print(&manual_json(&module, enabled));
+        return Outcome::Done(0);
+    }
+    if let Some(v) = catalog::schema_group(words) {
+        print(&v);
+        return Outcome::Done(0);
+    }
+    outln!(
+        "[提示] 没有命令 {}（solomni --help 看全部命令）",
+        words.join(" ")
+    );
     Outcome::Done(2)
 }
 

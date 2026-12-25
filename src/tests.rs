@@ -6,7 +6,7 @@
 mod access;
 mod api;
 pub(crate) mod boot;
-mod builders;
+pub(crate) mod builders;
 mod builds;
 mod cli;
 mod commands;

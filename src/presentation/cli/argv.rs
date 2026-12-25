@@ -94,6 +94,13 @@ pub(crate) const FLAGS: &[Flag] = &[
         hidden: false,
     },
     Flag {
+        long: "--schema",
+        short: None,
+        value: None,
+        desc: "只输出这条命令的结构化参数契约（JSON），不执行",
+        hidden: false,
+    },
+    Flag {
         long: "--help",
         short: Some("-h"),
         value: None,
@@ -143,6 +150,8 @@ pub(crate) struct Flags {
     pub(crate) sandbox: Option<String>,
     /// 目的：机器可读回执（启动命令按 JSON 输出）。
     pub(crate) json: bool,
+    /// 目的：只看结构化命令契约（--schema），不执行。
+    pub(crate) schema: bool,
     pub(crate) help: bool,
     pub(crate) version: bool,
     pub(crate) all: bool,
@@ -250,6 +259,10 @@ pub(crate) fn parse(args: &[String]) -> Result<Flags, String> {
             "--json" => {
                 no_value(&inline, name)?;
                 flags.json = true;
+            }
+            "--schema" => {
+                no_value(&inline, name)?;
+                flags.schema = true;
             }
             "--help" | "-h" => {
                 no_value(&inline, name)?;

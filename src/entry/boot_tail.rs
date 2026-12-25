@@ -59,6 +59,7 @@ pub(crate) fn run(b: Booted<'_>) -> i32 {
             json: b.flags.json,
             help: b.flags.help,
             version: b.flags.version,
+            schema: b.flags.schema,
             interactive: false,
             web_port: b
                 .flags
