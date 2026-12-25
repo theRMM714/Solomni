@@ -5,7 +5,7 @@
 
 import { activePath, generating } from '../../stores/sessions.js';
 import { fmtDateTime } from '../../core/format.js';
-import { sessionCapabilities } from '../../stores/state.js';
+import { sandboxCapabilities, sessionCapabilities } from '../../stores/state.js';
 import { sidebarCopy } from './copy.js';
 import { attachSplitter } from '../../ui/splitter.js';
 import { getLayout, setLayout } from '../../core/layout.js';
@@ -505,6 +505,7 @@ async function openHistory(name) {
       parent: (r.meta && r.meta.parent) || null,
       // 历史回放同样按工作台能力位画行内动作（回档/恢复留档）：视图由 /api/state 给。
       capabilities: sessionCapabilities(state.views && state.views.get(name)),
+      sandbox_capabilities: sandboxCapabilities(state.views && state.views.get(name)),
       lines: [], live: [], pending: null, sending: false,
       running: false, working: null, running_known: false,
       activating: false, continue_action: null,

@@ -3,7 +3,7 @@
  * 不管：不写会话状态、不发事件；保存走统一动作分发。
  * 联动：模型选项来自 app.modelOptions；弹层来自 app/openModal；刷新走 app.refreshState。 */
 
-import { thinkingLabel } from '../../stores/settings.js';
+import { hasNetworkTier, thinkingLabel } from '../../stores/settings.js';
 import { sessionConfigCopy } from './copy.js';
 
 let g, doc, api, ui, app;
@@ -93,6 +93,11 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
   const choices = (cfg.choices && cfg.choices.policies) || [];
   const guests = (cfg.choices && cfg.choices.guests) || [];
   const policyNow = () => choices.find((p) => p.decl && p.decl.id === draft.sandbox.policy) || null;
+  const networkTierNow = () => {
+    const p = policyNow();
+    return !!(p && p.decl && hasNetworkTier(p.decl.capabilities));
+  };
+  let netTierBlock = null;
   const guestInfoNow = () => guests.find((g) => g.guest === draft.sandbox.params.guest) || null;
   const needBox = ui.div('form-col');
   const paramBox = ui.div('form-col');
@@ -117,6 +122,7 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
   secT.appendChild(paramBox);
   // 逐项前置照抄后端（缺哪几项、每项怎么补），界面不自己编话、也不笼统说"前置条件不具备"。
   function renderSandbox() {
+    if (netTierBlock) netTierBlock.className = networkTierNow() ? 'form-col' : 'form-col hidden';
     needBox.innerHTML = '';
     paramBox.innerHTML = '';
     // 前置逐项照抄后端：**每个当前不可用的策略**都列（不只选中的——选不中才更需要知道怎么修）。
@@ -236,7 +242,9 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
   // 沙箱恒可读写、模块目录恒只读、工具面只由角色面决定——没有「逐工具决定」这种东西。
   const secPerm = ui.div('cfg-sec');
   secPerm.appendChild(ui.div('cfg-sec-title', '网络与共享区'));
-  secPerm.appendChild(ui.detail(sessionConfigCopy.network));
+  netTierBlock = ui.div('form-col');
+  netTierBlock.appendChild(ui.detail(sessionConfigCopy.network));
+  secPerm.appendChild(netTierBlock);
   const perm = draft.permission || {};
   const parseLines = (text) => String(text || '')
     .split(/[\n,]/).map((s) => s.trim()).filter((s) => s.length > 0);
@@ -251,9 +259,10 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
   Array.from(prof.children || []).forEach((o, i) => {
     if (parentProfile && i > parentIndex) o.disabled = true;
   });
-  secPerm.appendChild(field('网络档位', prof));
+  netTierBlock.appendChild(field('网络档位', prof));
   const profHint = ui.hint('');
-  secPerm.appendChild(profHint);
+  netTierBlock.appendChild(profHint);
+  netTierBlock.className = networkTierNow() ? 'form-col' : 'form-col hidden';
   const syncProf = () => {
     const p = profiles.find((x) => x.id === prof.value);
     profHint.textContent = p ? p.summary : '';
@@ -378,7 +387,7 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
       agents: draft.agents.map((a) => ({ name: a.name.trim(), modules: a.modules.slice(), model: a.model || '', chara: a.chara || '' })),
       // 执行环境整份提交：策略 + 参数 + 定版（定版是会话级选择，跟着执行环境走）。
       sandbox: { policy: draft.sandbox.policy, params: draft.sandbox.params, pins: pins, acknowledge: !!draft.sandbox.acknowledge },
-      permission: { profile: prof.value },
+      ...(networkTierNow() ? { permission: { profile: prof.value } } : {}),
       shared: {
         read: getRead(),
         write: getWrite(),

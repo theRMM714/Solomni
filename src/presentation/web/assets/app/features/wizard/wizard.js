@@ -4,6 +4,7 @@
  * 联动：agent 表单与模块选择来自 app/features/agents；会话配置来自 session-config。 */
 
 import { wizardCopy } from './copy.js';
+import { hasNetworkTier } from '../../stores/settings.js';
 
 let g, doc, state, api, ui, app;
 let areaInput, btn, busyButton, checkbox, chipList, emptyHint, field, fold, hint, numberInput, selectInput, textInput;
@@ -178,6 +179,10 @@ async function openWizard(wsOrDraft) {
   if (typeof w.sandbox !== 'string') w.sandbox = '';
   if (!w.sandboxParams || typeof w.sandboxParams !== 'object') w.sandboxParams = {};
   const policyNow = () => policies.find((p) => p.decl && p.decl.id === w.sandbox) || null;
+  const networkTierNow = () => {
+    const p = policyNow();
+    return !!(p && p.decl && hasNetworkTier(p.decl.capabilities));
+  };
   const guestList = (sandboxChoices && sandboxChoices.guests) || [];
   // 参数里选了虚拟根时，它的装机事实按值去 guests 表里查（表是引擎给的，不按策略 id 分支）。
   const guestInfoNow = () => guestList.find((g) => g.guest === w.sandboxParams.guest) || null;
@@ -316,6 +321,7 @@ async function openWizard(wsOrDraft) {
   }
   /// 按当前选中的策略重画：前置（缺什么、怎么补）+ 参数（取值域由后端给）。
   function renderSandbox() {
+    profileField.className = 'wf-field' + (networkTierNow() ? '' : ' hidden');
     needBox.innerHTML = '';
     paramBox.innerHTML = '';
     syncSandboxHelp();
@@ -667,7 +673,8 @@ async function openWizard(wsOrDraft) {
       const t = typeNow() || {};
       if (!t.roster) {
         // 决定权交给核心的类型：没有名单、没有需求——选这个类型就是授予全权（档位由上面的选择显式落盘）。
-        const proxyBody = { name, kind: w.kind, agents: [], sandbox: sandboxDecl, permission: w.permission || 'offline', worktree: !!w.worktree };
+        const proxyBody = { name, kind: w.kind, agents: [], sandbox: sandboxDecl, worktree: !!w.worktree };
+        if (networkTierNow()) proxyBody.permission = w.permission || 'offline';
         proxyBody.context_freshness = !!w.context_freshness;
         proxyBody.freshness_keep_percent = keepNow();
         proxyBody.context_docs = (w.context_docs || []).slice();
@@ -703,7 +710,8 @@ async function openWizard(wsOrDraft) {
       const names = agents.map((a) => a.name);
       const dup = names.filter((n, i) => names.indexOf(n) !== i)[0];
       // 工作树是会话属性：请求里带这条会话的开关；工作区只带 id。
-      const body = { name, kind: w.kind, agents, sandbox: sandboxDecl, permission: w.permission || 'offline', worktree: !!w.worktree };
+      const body = { name, kind: w.kind, agents, sandbox: sandboxDecl, worktree: !!w.worktree };
+      if (networkTierNow()) body.permission = w.permission || 'offline';
       body.context_freshness = !!w.context_freshness;
       body.freshness_keep_percent = keepNow();
       body.context_docs = (w.context_docs || []).slice();

@@ -4,6 +4,7 @@
  * 联动：由 app/main.js 装配；渲染经 app.renderAll / app.markNeedState 晚绑定，避免与转录模块互相 import。 */
 
 import { actionsCopy } from './copy.js';
+import { sandboxCapabilities } from '../../stores/state.js';
 
 let api, ui, app, state;
 
@@ -100,6 +101,7 @@ function applyActivation(s, v) {
   s.permission_label = v.permission_label || s.permission_label;
   s.permission_narrowed = !!v.permission_narrowed;
   s.permission_parent = v.permission_parent || null;
+  s.sandbox_capabilities = sandboxCapabilities(v);
   // 启用时后端已按转录回填 shell 快照：贴回来，不用等下一次 /api/state。
   if (v.shell) s.shell = v.shell;
 }

@@ -8,7 +8,7 @@
 
 - 管：**执行环境声明** `SandboxDecl`（策略 id + 定版 `pins` + 不透明 `params` + 无沙箱风险确认 `acknowledge`）与解析出来的**事实** `SandboxFacts`（`policy` / `side` / `guest` / `guest_os` / `guest_arch`）。
 - 管：**策略契约** `SandboxPolicy`（自我介绍 `decl`、声明校验 `check`、事实求值 `facts`、开一席执行句柄 `open`，以及机器能力 `machine`、这条会话就绪不成立 `readiness`、自带运行能力 `provided`、拒绝对不对 `refusal` / `machine_refusal`、把声明与权限档编译成 `AccessPlan` 的 `access`）与**注册表** `SandboxPolicies`（按 id 取策略、判据统一出口、未登记如实报错；没有缺省回落）。
-- 管：**策略能力矩阵** `PolicyCapability`（`fenced` / `fs_scope` / `fs_deny` / `net_off` / `net_public` / `net_local_ports` / `net_domain_allowlist` / `process_tree` / `env_whitelist` / `vm_guest`）：策略在 `decl.capabilities` 里声明实现了哪些，界面与创建校验据此列出能力、参数与说明；没实现的不列出；`net_local_ports` 这类**按本机**判的能力，本机落不下去时同样不列出——
+- 管：**策略能力矩阵** `PolicyCapability`（`fenced` / `fs_scope` / `fs_deny` / `net_off` / `net_public` / `net_local_ports` / `net_domain_allowlist` / `process_tree` / `env_whitelist` / `vm_guest`）：策略在 `decl.capabilities` 里声明实现了哪些，界面与创建校验据此列出能力、参数与说明；没实现的不列出（如没有声明任何网络能力的策略不显示网络档位）；`net_local_ports` 这类**按本机**判的能力，本机落不下去时同样不列出——
 `PolicyDecl.capabilities` 只有能力清单，没有逐项的「可用性 + 原因」字段，要标不可用得先扩这个结构（`src/units/business/sandbox/domain/facts.rs`）。
 - 管：能力清单的机器可读出口：`--print-host-capabilities`（`src/entry/probes/capabilities.rs` 转调 `tools::api::host_capabilities`，与 `decl` 同一份）。落不下去时的原因与出路不写进能力表，走启动报告与回执说明（见 [permission 门户](../permission/README.md)）。
 - 管：**会话级权限语义** `AccessPlan` / `AccessRequirements` / `Isolation`：策略在创建会话时把「用哪个隔离、文件 / 网络 / 进程 / 环境要求、`NetPolicy`、能否降级」编译成一份不可变事实，落进 `meta.yaml` 的 `access`，后续执行只读它；`unfenced` 只由 `none` 产生。

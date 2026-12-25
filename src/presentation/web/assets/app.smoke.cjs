@@ -164,10 +164,10 @@ const sandbox = {
           tiers: {
             default: "host",
             policies: [
-              { decl: { id: "host", name: "本机", hint: "直接在本机跑（不套客机）", desc: "本机围栏的完整说明。", capabilities: ["fenced"], params: null }, needs: [], available: true, refusal: "", fixable: false },
+              { decl: { id: "host", name: "本机", hint: "直接在本机跑（不套客机）", desc: "本机围栏的完整说明。", capabilities: ["fenced", "net_off", "net_public"], params: null }, needs: [], available: true, refusal: "", fixable: false },
               {
                 decl: {
-                  id: "vm", name: "客机", hint: "在虚拟机里跑（镜像与运行包按 guest 走）", desc: "客机的完整说明。", capabilities: ["fenced","vm_guest"],
+                  id: "vm", name: "客机", hint: "在虚拟机里跑（镜像与运行包按 guest 走）", desc: "客机的完整说明。", capabilities: ["fenced", "net_off", "net_public", "vm_guest"],
                   params: { guest: { type: "string", required: true, non_empty: true, desc: "虚拟根名", values: ["debian"] } },
                   choices: { guest: "guests" },
                 },
@@ -1121,13 +1121,13 @@ setTimeout(async () => {
         return {
           tiers: {
             policies: [
-              { decl: { id: "host", name: "本机围栏", hint: "跑在本机", capabilities: ["fenced"], params: null },
+              { decl: { id: "host", name: "本机围栏", hint: "跑在本机", capabilities: ["fenced", "net_off", "net_public"], params: null },
                 needs: [{ id: "fs", label: "文件系统围栏", detail: "本机可用", met: true, fix: { summary: "" } }],
                 available: false, refusal: "共享区在外部目录，不能这样授", fixable: false },
               { decl: { id: "none", name: "无沙箱", hint: "不套围栏", capabilities: [], params: null },
                 needs: [], available: !wt,
                 refusal: wt ? "独立工作树需要带文件围栏的执行环境，请取消独立工作树" : "", fixable: false },
-              { decl: { id: "vm", name: "客机", hint: "跑在虚拟机", capabilities: ["fenced", "vm_guest"],
+              { decl: { id: "vm", name: "客机", hint: "跑在虚拟机", capabilities: ["fenced", "net_off", "net_public", "vm_guest"],
                   params: { guest: { type: "string", required: true, desc: "虚拟根名", values: ["debian"] } } },
                 needs: [], available: true, refusal: "", fixable: true },
             ],
@@ -1529,6 +1529,7 @@ setTimeout(async () => {
           " const now = Math.floor(Date.now() / 1000);" +
           " const mk = function (sid, total, head) { return { sid: sid, kind: 'single', flows: false, auto: false, readonly: false, running: false, sending: false," +
           "   permission_label: '联网', permission_profile: 'online', permission_narrowed: false, permission_parent: null," +
+          "   sandbox_capabilities: ['net_off', 'net_public']," +
           "   thinking: { level: null, default_level: 'high', label: 'high', options: [{ id: 'high', label: 'high' }], note: '' }," +
           "   shell: null, context: { prompt_tokens: total, completion_tokens: 0, total_tokens: total, window: 128000, exact: true }," +
           "   usage_totals: { calls: 1, prompt: total, completion: 0, cache_read: 0, cache_creation: 0 }," +

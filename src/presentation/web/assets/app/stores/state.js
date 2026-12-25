@@ -67,6 +67,11 @@ export function sessionCapabilities(v) {
   return Array.isArray(v && v.capabilities) ? v.capabilities.slice() : [];
 }
 
+/** 目的：会话所选执行环境声明的策略能力 id（与 /api/tiers 的 decl.capabilities 同源）；空 = 未声明任何能力。 */
+export function sandboxCapabilities(v) {
+  return Array.isArray(v && v.sandbox_capabilities) ? v.sandbox_capabilities.slice() : [];
+}
+
 function newSession(v, h) {
   return {
     sid: v.sid, kind: v.kind || '', flows: !!v.flows, auto: !!v.auto,
@@ -77,6 +82,7 @@ function newSession(v, h) {
     can_update_task: !!v.can_update_task,
     continue_action: v.continue || null,
     capabilities: sessionCapabilities(v),
+    sandbox_capabilities: sandboxCapabilities(v),
     sandbox: v.sandbox, sandbox_ready: v.sandbox_ready, sandbox_missing: v.sandbox_missing || [],
     permission_profile: v.permission_profile || '', permission_label: v.permission_label || '',
     thinking: v.thinking || null,
@@ -101,6 +107,7 @@ function align(state, cur, v) {
   cur.can_update_task = !!v.can_update_task;
   // 能力位随工作台策略走：启用版本管理的会话才有留档/删除/恢复（前端只认这份投影）。
   cur.capabilities = sessionCapabilities(v);
+  cur.sandbox_capabilities = sandboxCapabilities(v);
   cur.run = v.run || 'active';
   // 类型与流程是落盘事实：变了就跟着变（类型表改名不影响已开会话的 kind）。
   if (v.kind !== undefined) cur.kind = v.kind;

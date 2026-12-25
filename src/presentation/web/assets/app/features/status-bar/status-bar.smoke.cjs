@@ -149,6 +149,7 @@ function makeSession(overrides) {
     sid: "s1", kind: "single", flows: false, auto: false, readonly: false, running: false, sending: false,
     thinking: { level: null, default_level: "high", label: "high", options: [{ id: "high", label: "high" }], note: "" },
     permission_label: "联网", permission_profile: "online", permission_narrowed: false, permission_parent: null,
+    sandbox_capabilities: ["net_off", "net_public"],
     shell: { command: "echo hi", cwd: "/w", started_at: now - 5, finished_at: now - 2, elapsed_secs: 3, exit_code: 0, ok: true, status: "exit", output: "hi" },
     context: { prompt_tokens: 18000, completion_tokens: 432, total_tokens: 18432, window: 128000, exact: true },
     usage_totals: { calls: 3, prompt: 20000, completion: 1200, cache_read: 18000, cache_creation: 0 },
@@ -392,6 +393,15 @@ async function main() {
   {{ state.activeSid = "s1"; app.syncStatusbar(s1); const chip = chipByText("tok"); pointerClick(chip, chipParts(chip).shape, { hover: false });
     state.activeSid = null; app.syncStatusbar(null);
     check("无活跃会话：状态栏隐藏清空、详情卡收掉", statusBox.classList.contains("hidden") && statusBox.children.length === 0 && menuRoot.children.length === 0, { hidden: statusBox.classList.contains("hidden"), menu: menuSnap() });
+  }}
+
+  /* ===== 13. 策略没声明网络能力（无沙箱）＝完全信任：不显示网络档位 chip ===== */
+  resetOverlays();
+  {{ const sNoNet = makeSession({ sid: "s-nonet", sandbox_capabilities: [] });
+    showStatus(sNoNet);
+    check("无网络能力：不显示网络档位 chip", !chipByText("联网") && !chips().some((c) => textOf(c).includes("联网")), chips().map(textOf));
+    check("无网络能力：其余 chip 不受影响（5 个）", chips().length === 5, chips().map(textOf));
+    state.sessions.delete("s-nonet");
   }}
 
   if (fails.length) {

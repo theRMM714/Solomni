@@ -58,6 +58,18 @@ function walk(n, out) { out.push(n); for (const c of n.children) walk(c, out); r
 function allText(n) { return walk(n, []).map((x) => (x.textContent == null ? "" : String(x.textContent))).join("\n"); }
 function findByClass(n, cls) { return walk(n, []).filter((x) => String(x.className).split(" ").indexOf(cls) >= 0); }
 function findButton(n, label) { return walk(n, []).find((x) => x.tag === "button" && x.textContent === label); }
+/** 字段是否可见：先找到它的 wf-label，再上溯到 wf-field；任一祖先带 hidden 就不算可见。 */
+function fieldShown(root, label) {
+  const lab = walk(root, []).find((n) => String(n.className).split(" ").indexOf("wf-label") >= 0 && allText(n).indexOf(label) >= 0);
+  let p = lab, field = null;
+  while (p) {
+    const cs = String(p.className).split(" ");
+    if (cs.indexOf("hidden") >= 0) return false;
+    if (cs.indexOf("wf-field") >= 0) field = p;
+    p = p.parentNode;
+  }
+  return !!field;
+}
 /** 向导里新建一个带指定模块（默认第一个）的临时 agent：+ 新建 → + 添加模块 → 勾选 → 确定 → 加入。 */
 function addTempAgentWithModule(root) {
   const find = (pred) => walk(root, []).find(pred);
@@ -105,13 +117,13 @@ const GUESTS = [
 ];
 /** 一组策略视图：本机恒可选；客机的可用性 / 逐项前置由参数给（呈现层只照抄）。 */
 const POLICY_HOST = {
-  decl: { id: "host", name: "本机", hint: "直接在本机跑（不套客机）", capabilities: ["fenced"], params: null },
+  decl: { id: "host", name: "本机", hint: "直接在本机跑（不套客机）", capabilities: ["fenced", "net_off", "net_public"], params: null },
   needs: [], available: true, refusal: "", fixable: false,
 };
 function policyVm(available, needs, guestValues) {
   return {
     decl: {
-      id: "vm", name: "客机", hint: "在虚拟机里跑（镜像与运行包按 guest 走）", capabilities: ["fenced","vm_guest"],
+      id: "vm", name: "客机", hint: "在虚拟机里跑（镜像与运行包按 guest 走）", capabilities: ["fenced", "net_off", "net_public", "vm_guest"],
       params: { guest: { type: "string", required: true, non_empty: true, desc: "虚拟根名", values: guestValues } },
       choices: { guest: "guests" },
     },
@@ -586,6 +598,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let wizardErrored = null;
   try { await vm.runInContext('openWizard(state.workspaces[0])', ctx); await sleep(80); } catch (e) { wizardErrored = e && e.message; }
   check('wizard: 打得开且说明客机策略不可用', !wizardErrored && allText(reg.get('#modal-root')).indexOf('现在不能选') >= 0, String(wizardErrored));
+  check('wizard: 声明了网络能力的策略显示网络档位', fieldShown(reg.get('#modal-root'), '网络档位'));
   const wizSetup = findSetupBtn(reg.get('#modal-root'));
   check('wizard: 不可用时给出补齐按钮', !!wizSetup && typeof wizSetup.onclick === 'function');
   let clickErrored = null;
@@ -710,6 +723,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('none: 向导里不再选工作台（由工作区定）',
     walk(noneRoot, []).filter((n) => n.type === 'radio' && n.name === 'wf-bench').length === 0);
   noneRadio.checked = true; (noneRadio._h.change || []).forEach((f) => f());
+  check('none: 没声明网络能力就不显示网络档位', !fieldShown(noneRoot, '网络档位'));
   const noneName = walk(noneRoot, []).find((n) => n.tag === 'input' && String(n.placeholder).indexOf('会话名') >= 0);
   noneName.value = 'none-check';
   addTempAgentWithModule(noneRoot);
@@ -729,6 +743,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('none: 提交带 acknowledge、带工作区 id、共享工作树、不带工作台',
     noneSent.sandbox && noneSent.sandbox.policy === 'none' && noneSent.sandbox.acknowledge === true
     && noneSent.workspace === 'ws-plain' && noneSent.worktree === false && noneSent.bench === undefined, noneCall && noneCall.body);
+  check('none: 完全信任的执行环境不提交网络档位', noneSent.permission === undefined, noneCall && noneCall.body);
 
   /* ---- 带围栏：工作区是 versioned → 只有带文件围栏的两档可用，无沙箱那一档置灰 ---- */
   closeModalIfAny();
@@ -804,7 +819,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     wsCall && wsCall.body);
   check('workspace-wizard: 建完直接进这个工作区的会话向导',
     allText(reg.get('#modal-root')).indexOf('新建会话') >= 0, allText(reg.get('#modal-root')).slice(0, 120));
+  /* ---- 无网络能力的执行环境（无沙箱）：配置里也不渲染网络档位，保存不提交 permission ---- */
   closeModalIfAny();
+  CFG.choices.policies.push(POLICY_NONE);
+  openConfig('w'); await sleep(80);
+  const cfgNetRoot = reg.get('#modal-root');
+  check('config: 有网络能力时网络档位在场', fieldShown(cfgNetRoot, '网络档位'));
+  const cfgRadios = walk(cfgNetRoot, []).filter((x) => x.type === 'radio' && x.name === 'cfg-sandbox');
+  const cfgNoneRadio = cfgRadios.find((x) => x.checked !== true && x.disabled !== true && x === cfgRadios[cfgRadios.length - 1]);
+  if (cfgNoneRadio) { cfgNoneRadio.checked = true; (cfgNoneRadio._h.change || []).forEach((f) => f()); }
+  check('config: 切到无网络能力的策略后隐藏网络档位', !!cfgNoneRadio && !fieldShown(cfgNetRoot, '网络档位'));
+  findButton(cfgNetRoot, '保存').onclick(); await sleep(60);
+  const cfgNetSave = JSON.parse(calls.filter((c) => /\/api\/commands\/edit_session$/.test(c.url)).pop().body);
+  check('config: 无网络能力时不提交 permission 字段', cfgNetSave.permission === undefined && !!cfgNetSave.shared, JSON.stringify(cfgNetSave));
+  closeModalIfAny();
+  CFG.choices.policies.pop();
 
   finish();
 })().catch((e) => { loadErrors.push("harness error: " + ((e && e.stack) || e)); finish(); });
