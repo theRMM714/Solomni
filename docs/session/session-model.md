@@ -43,7 +43,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - **共享区是版本化工作区**：独立工作树会话首次使用时把主 work 当前头拉到会话 work 与沙箱；`work_add` 暂存、`work_commit` 提交到会话 work 的本地分支、`work_push` 把本地提交逐个重放到主 work 并更新共享区，`work_pull` 把上游变化重放到会话 work 而不发布。冲突时上游与会话头都不动，crate 把合并结果与冲突标记写进沙箱并在 `crates/work/src/local.rs` 记剩余提交，解决后 `work_add` 冲突路径再重试。共享工作树会话直接写共享区，工具写入 / 批次后由 `SharedDriver` 自动提交 main。用户上传走可续传分片协议（`src/units/business/session_ops/service/views.rs`）。
 - 文本、图片、视频与其它二进制都按字节处理（`src/units/business/versions/service.rs`）。
 - **会话权限层**只有网络两档：meta.yaml 的 permission.ceiling（根）与 permission.narrowing（子）只写 profile（offline / online），缺省是离线（`PermissionDefaults::default()`）；共享区归属是三态（all / none / 路径数组）+ 黑名单，写在 meta.yaml 的 `workspace.params`。语义见 [docs/permission/README.md](../permission/README.md) 与 [docs/workspace/README.md](../workspace/README.md)。
-- **出站网络按会话定**：执行环境策略在创建时把权限档编译进 `AccessPlan.net`（`NetPolicy`），会话工具与 VM guest 网卡都读它；`online` 要求策略声明 `net_public`，否则创建 / 切档 / 编辑被拒。独立模块工具、常驻服务与构建没有会话，按显式 `FenceRunPolicy` 跑。Windows 只放行公网出站，不授 private network / loopback（见 [docs/kernel/README.md](../kernel/README.md)）。
+- **出站网络按会话定**：执行环境策略在创建时把权限档编译进 `AccessPlan.net`（`NetPolicy`），会话工具与 VM guest 网卡都读它；`online` 要求策略声明 `net_public`，否则创建 / 切档 / 编辑被拒。未声明任何网络能力的策略（如完全信任的 `none`）不显示网络档位。独立模块工具、常驻服务与构建没有会话，按显式 `FenceRunPolicy` 跑。Windows 只放行公网出站，不授 private network / loopback（见 [docs/kernel/README.md](../kernel/README.md)）。
 - 侧栏**可见**：节点子会话与代理建的子会话挂在父会话下（`meta.parent`），用户可进入查看与发言干预。
 - 侧栏顺序是树序，由核心给出（父会话紧跟它的子会话，深度优先、各自按时间倒序）；父会话已被删的子会话如实列在最后。
 

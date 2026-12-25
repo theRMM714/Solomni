@@ -1028,6 +1028,44 @@ fn set_permission_profile_requires_a_policy_that_can_reach_the_network() {
     switch("offline").expect("断网档位本来就成立");
 }
 
+/// 目的：会话视图带上所选执行环境声明过的策略能力 id，界面按它决定显示哪些控件（不按策略 id 猜）。
+#[test]
+fn session_view_carries_the_sandbox_policy_capabilities() {
+    let (_handle, faces) = ops_with(vec![module_of("a")], Vec::new());
+    let (host, _) = faces
+        .session_ops
+        .create_work(single_work("w-caps", &["a"]))
+        .expect("建本机围栏会话");
+    let views = faces
+        .session_ops
+        .session_views(&faces.history.list().expect("列历史"))
+        .expect("会话视图");
+    let hv = views.iter().find(|v| v.sid == host.sid).expect("宿主视图");
+    assert!(
+        hv.sandbox_capabilities.iter().any(|c| c == "net_public"),
+        "本机围栏声明了出站网络能力：{:?}",
+        hv.sandbox_capabilities
+    );
+
+    let mut none = single_work("w-caps-none", &["a"]);
+    none.worktree = false;
+    none.sandbox = crate::tests::builders::none_decl();
+    let (plain, _) = faces.session_ops.create_work(none).expect("建无沙箱会话");
+    let views = faces
+        .session_ops
+        .session_views(&faces.history.list().expect("列历史"))
+        .expect("会话视图");
+    let nv = views
+        .iter()
+        .find(|v| v.sid == plain.sid)
+        .expect("无沙箱视图");
+    assert!(
+        nv.sandbox_capabilities.is_empty(),
+        "无沙箱不声明任何策略能力：{:?}",
+        nv.sandbox_capabilities
+    );
+}
+
 #[test]
 fn set_thinking_action_switches_the_work_level_and_rejects_unmapped_levels() {
     use crate::units::pure::registry_model::api::ThinkingSpec;

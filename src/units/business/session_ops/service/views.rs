@@ -214,6 +214,17 @@ impl SessionOpsService {
                     .unwrap_or_else(crate::units::business::sandbox::api::SandboxDecl::host);
                 let facts = entry.map(|h| h.facts.clone()).unwrap_or_default();
                 let readiness = self.policies.readiness(&sandbox, &sandbox.target(&facts));
+                let sandbox_capabilities: Vec<String> = self
+                    .policies
+                    .of(&sandbox.policy)
+                    .map(|p| {
+                        p.decl()
+                            .capabilities
+                            .iter()
+                            .map(|c| c.id().to_string())
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 let can_update_task = false;
                 // 待裁决：**判据只有队本身**（核心各关卡与工具级确认排在同一条队上）——
                 // 正在生成的会话（对象在工作线程手里）照样取得到；推的卡片事件与它是同一份。
@@ -330,6 +341,7 @@ impl SessionOpsService {
                     sandbox: sandbox.policy.clone(),
                     sandbox_ready: readiness.ready(),
                     sandbox_missing: readiness.missing().iter().map(|s| s.to_string()).collect(),
+                    sandbox_capabilities,
                     permission_profile,
                     permission_label,
                     thinking,

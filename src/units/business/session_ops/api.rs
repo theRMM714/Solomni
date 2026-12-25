@@ -262,6 +262,10 @@ pub struct SessionView {
     pub sandbox_ready: bool,
     /// 目的：承载不了时缺什么（空 = 齐了）。
     pub sandbox_missing: Vec<String>,
+    /// 目的：所选执行环境策略声明的能力 id（与 `/api/tiers` 的 `decl.capabilities` 同源），界面据此决定显示哪些控件。
+    /// 约束：空 = 策略没有声明任何能力；界面不按策略 id 猜，只读这份声明。
+    #[serde(default)]
+    pub sandbox_capabilities: Vec<String>,
     /// 目的：生效权限档位 id（状态栏显示；子会话可能是收窄后的档）。
     pub permission_profile: String,
     /// 目的：生效权限档位标签。

@@ -3,7 +3,7 @@
  * 不管：不改会话内容；档位切换走统一动作分发。
  * 联动：档位目录来自 app/stores/settings.js；工作卡来自 app 上的 loadWork / openShellCard。 */
 
-import { PERMISSION_LABELS, PERMISSION_ORDER, thinkingLabel } from '../../stores/settings.js';
+import { PERMISSION_LABELS, PERMISSION_ORDER, hasNetworkTier, thinkingLabel } from '../../stores/settings.js';
 import { ctxChipClass, shellAbnormal, shellRunning, shellSecs, statusPrintOf } from './print.js';
 import { fmtDuration, fmtTokens, timeAgo } from '../../core/format.js';
 
@@ -194,7 +194,7 @@ let statusView = null; // { sid, bar, inner, prev, next, chips, print, kinds }
 
 function slotKinds(s) {
   const kinds = [];
-  if (s.permission_label) kinds.push('permission');
+  if (s.permission_label && hasNetworkTier(s.sandbox_capabilities)) kinds.push('permission');
   if (s.thinking) kinds.push('thinking');
   if (s.shell) kinds.push('shell');
   if (!s.flows) kinds.push('context');
