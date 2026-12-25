@@ -4,6 +4,7 @@
 //! 联动：service.rs 的 WorkService；api.rs 的回执形状。
 
 use crate::api::*;
+use crate::cli_schema;
 use crate::service::WorkService;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -70,6 +71,16 @@ pub fn execute_with(service: &WorkService, home: &Path, args: &[String]) -> CliO
 }
 
 fn run_parsed(service: &WorkService, fixed_home: Option<&Path>, parsed: Parsed) -> CliOutcome {
+    if parsed.schema {
+        let command = parsed.positionals.first().map(String::as_str);
+        return match cli_schema::schema(command) {
+            Ok(value) => CliOutcome::ok(format!(
+                "{}\n",
+                serde_json::to_string_pretty(&value).unwrap_or_default()
+            )),
+            Err(e) => CliOutcome::err(2, format!("{e}\n{}", help_text())),
+        };
+    }
     if parsed.help {
         let cmd = parsed.positionals.first().map(String::as_str);
         return CliOutcome::ok(command_help(cmd));
@@ -107,6 +118,8 @@ struct Parsed {
     options: BTreeMap<String, Vec<String>>,
     json: bool,
     help: bool,
+    schema: bool,
+    clean: bool,
 }
 
 fn parse(args: &[String]) -> Result<Parsed, String> {
@@ -114,12 +127,14 @@ fn parse(args: &[String]) -> Result<Parsed, String> {
     let mut options: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut json = false;
     let mut help = false;
+    let mut schema = false;
+    let mut clean = false;
     let mut i = 0usize;
     while i < args.len() {
         let arg = &args[i];
         match arg.as_str() {
             "--home" | "--root" | "--message" | "-m" | "--author" | "--limit" | "--before"
-            | "--commit" => {
+            | "--commit" | "--label" | "--paths" => {
                 let name = normalize_opt(arg);
                 let Some(v) = args.get(i + 1) else {
                     return Err(format!("{arg} 缺值"));
@@ -133,6 +148,14 @@ fn parse(args: &[String]) -> Result<Parsed, String> {
             }
             "--help" | "-h" => {
                 help = true;
+                i += 1;
+            }
+            "--schema" => {
+                schema = true;
+                i += 1;
+            }
+            "--clean" => {
+                clean = true;
                 i += 1;
             }
             other if other.starts_with('-') => return Err(format!("未知选项：{other}")),
@@ -154,6 +177,8 @@ fn parse(args: &[String]) -> Result<Parsed, String> {
         options,
         json,
         help,
+        schema,
+        clean,
     })
 }
 
@@ -212,6 +237,7 @@ fn dispatch(
         "restore" => cmd_restore(service, home, rest),
         "ignore" => cmd_ignore(service, home, rest),
         "sync" => cmd_sync(service, home, rest, parsed),
+        "clone" => cmd_clone(service, home, rest, parsed),
         "version" => Ok(Rendered {
             text: format!("solomni-work {}\n", env!("CARGO_PKG_VERSION")),
             data: serde_json::json!({ "version": env!("CARGO_PKG_VERSION") }),
@@ -661,6 +687,58 @@ fn cmd_sync(
     })
 }
 
+fn cmd_clone(
+    service: &WorkService,
+    home: &Path,
+    rest: &[String],
+    parsed: &Parsed,
+) -> Result<Rendered, (i32, String)> {
+    if !rest.is_empty() {
+        return Err((
+            2,
+            "用法：solomni work clone [--label 名] [--paths 路径…] [--clean]".to_string(),
+        ));
+    }
+    let paths: Vec<String> = parsed.options.get("--paths").cloned().unwrap_or_default();
+    let report = crate::clone::run(
+        service,
+        home,
+        option(parsed, "--label"),
+        &paths,
+        parsed.clean,
+    )
+    .map_err(io_err)?;
+    let text = if parsed.clean {
+        if report.cleaned {
+            format!(
+                "已清理 .clone/{}（直接删文件系统，不可找回）\n",
+                report.label
+            )
+        } else {
+            format!(".clone/{} 不存在（已是清理状态）\n", report.label)
+        }
+    } else {
+        let mut s = format!(
+            "已把 upstream 工作树拷到 .clone/{}：{} 个文件，{} 字节（{}）。不产生提交或 refs。\n",
+            report.label, report.copied, report.bytes, report.method
+        );
+        if report.skipped > 0 {
+            s.push_str(&format!("跳过 {} 个读不到的条目。\n", report.skipped));
+        }
+        if !report.missing.is_empty() {
+            s.push_str(&format!(
+                "paths 里有未匹配到：{}\n",
+                report.missing.join("、")
+            ));
+        }
+        s
+    };
+    Ok(Rendered {
+        text,
+        data: serde_json::to_value(&report).unwrap(),
+    })
+}
+
 fn io_err(e: String) -> (i32, String) {
     (1, format!("错误：{e}"))
 }
@@ -724,9 +802,10 @@ pub fn help_text() -> String {
         "  restore <路径…>                 把工作树路径恢复成本分支 head",
         "  ignore [list|add|remove] [规则…]  读写 .workignore",
         "  sync [路径…]                    把工作树当前内容记成一条提交（不经过暂存）",
+        "  clone [--label 名] [--paths 路径…] [--clean]  把 upstream 工作树忠实拷进 .clone/<label>，或清理该副本",
         "  version / help",
         "",
-        "通用选项：--home <目录> 指向 .work；--json 输出机器可读 JSON。",
+        "通用选项：--home <目录> 指向 .work；--json 输出机器可读 JSON；--schema 输出结构化命令契约。",
     ]
     .join("\n")
         + "\n"

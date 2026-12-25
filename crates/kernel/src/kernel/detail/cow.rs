@@ -1,7 +1,7 @@
 //! 目的：写时复制（reflink / clone）快路径——同卷共享 extent，省掉整份字节搬运。
 //! 管：按平台选中 FICLONE / clonefile / FSCTL_DUPLICATE_EXTENTS 的薄封装；克隆成功 true，不支持或失败 false。
 //! 不管：全量拷贝回退（`fs::copy_file`）、父目录建立、余量守卫与回执（在 tools）。
-//! 联动：经 `kernel::api::fs` 给 work_clone 的 SysIo 适配层用；调用方先建好父目录、失败再走全量拷贝。
+//! 联动：经 `kernel::api::fs` 给 tools 的写时复制与 work clone 用；调用方先建好父目录、失败再走全量拷贝。
 
 use std::path::Path;
 

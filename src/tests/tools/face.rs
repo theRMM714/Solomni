@@ -127,7 +127,7 @@ pub(crate) fn declaration_face_is_mode_projection_and_prefix_is_stable() {
     let first = wire(0);
     assert!(first.contains("write|"), "核心工具要有完整声明：{}", first);
     assert!(
-        !first.contains("work_clone|") && !first.contains("submit_report|"),
+        !first.contains("work_commit|") && !first.contains("submit_report|"),
         "非核心能力不进原生声明槽（留在能力面、走 tool_call）：{}",
         first
     );
@@ -735,7 +735,6 @@ pub(crate) fn work_versioning_tools_are_in_the_catalog() {
     let tools = test_tools_svc();
     let book = tools.book();
     for id in [
-        "work_clone",
         "work_add",
         "work_commit",
         "work_push",
@@ -784,7 +783,6 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
         "patch",
         "delete",
         "shell",
-        "work_clone",
         "work_add",
         "work_commit",
         "work_push",
@@ -841,7 +839,34 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
         let card = tools.tool_card_block();
         let usage = tools.tool_usage_block();
         for id in &face.allowed {
-            assert!(card.contains(id.as_str()), "{:?} 的工具卡漏了 {}", mode, id);
+            if mode == ToolMode::ShellOnly {
+                if crate::units::pure::tool_names::api::is_meta(id) {
+                    assert!(
+                        !card.contains(id.as_str()),
+                        "shell-only 的工具卡不该出现标准专用元工具 {id}"
+                    );
+                    continue;
+                }
+                let info = face
+                    .catalog
+                    .iter()
+                    .find(|i| &i.id == id)
+                    .expect("catalog 有这一项");
+                if id == "shell" {
+                    assert!(card.contains("shell"), "shell 要留在工具卡：{card}");
+                } else {
+                    assert!(
+                        card.contains(&format!("solomni {} —", info.cli_path)),
+                        "shell-only 的工具卡漏了 {id} 的 CLI：{card}"
+                    );
+                    assert!(
+                        card.contains(&format!("solomni {} --schema", info.cli_path)),
+                        "shell-only 的工具卡缺 --schema 入口：{card}"
+                    );
+                }
+            } else {
+                assert!(card.contains(id.as_str()), "{:?} 的工具卡漏了 {}", mode, id);
+            }
         }
         let text = format!("{}\n{}", card, usage);
         let leaks: Vec<String> = book
@@ -878,7 +903,7 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
             }
             ToolMode::ShellOnly => {
                 assert_eq!(names.into_iter().collect::<Vec<_>>(), vec!["shell"]);
-                assert!(usage.contains("--help --json"));
+                assert!(usage.contains("solomni") && usage.contains("--schema"));
             }
         }
         // 长用法（patch 指南）只在 help 里，不再进稳定前缀。

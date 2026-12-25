@@ -24,6 +24,12 @@ use std::path::PathBuf;
 
 /// 目的：装配核心之前就能回答的旗语：`--help`（含 `<命令> --help`）、`--version` 就地输出并给出退出码。
 fn early_exit(flags: &presentation::cli::argv::Flags) -> Option<i32> {
+    // --schema 在无命令词时给顶层目录索引；具体命令与模块留到装配后的分派（模块清单在那一层）。
+    if flags.schema && flags.positionals.is_empty() && flags.command.is_none() {
+        let v = presentation::cli::catalog::schema_index();
+        println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+        return Some(0);
+    }
     // --help 在任意前缀都只做目录解析：不装配核心、不读设置、不起服务。
     if flags.help {
         let words: Vec<&str> = flags.positionals.iter().map(String::as_str).collect();
@@ -185,6 +191,14 @@ fn main() {
             );
             std::process::exit(2);
         };
+        if flags.schema {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&presentation::cli::catalog::schema_op(op))
+                    .unwrap_or_default()
+            );
+            std::process::exit(0);
+        }
         // 维护命令不跑会话，也就不需要视图盘：只清扫上一次崩溃/强杀留下的盘符映射，不分配新的。
         entry::assembly::view_drive_sweep(&root);
         let system = match entry::assembly::system(&root, &base) {

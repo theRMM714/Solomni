@@ -11,7 +11,7 @@
 
 - 会话类型只有两种，声明在 `systools/profiles.yaml`：`single`（单机）是一个 agent 直接干活，`agent_visible: true`；`proxy`（代理）把决定权整块交给核心代理，`auto: true`、默认只有人经呈现层能建。
 - 创建时把类型解析成 `ServiceSpec` 落进 `meta.yaml` 的 `spec`：`kind` / `name` / `auto` / `tools` / `injected_tools`。之后装配只看这份声明；类型表里没有的 id 建不出来（`src/units/business/session_ops/service/create.rs`）。`tools` 是 `Profile.tools` 的快照，`injected_tools` 是创建者在创建时注入的工具（multi_node 节点子会话得到 `submit_report`）。
-- **工具面在创建时确定、整场不变**：`Profile.tools` 的固定工具组 ∪ 工作台策略 `tools()`（独立工作树 `VersionedPolicy` 给 `work_clone` 与 work 全组；共享工作树 `SharedPolicy` 给空）∪ 该 agent 的模块工具与常驻服务的静态声明操作 ∪ `ServiceSpec.injected_tools`。工具面只回答“有没有这个工具”，不按就绪状态筛：未就绪服务的静态声明操作照样在面里。细则见 [tools-and-roles.md](../tools/tools-and-roles.md)。
+- **工具面在创建时确定、整场不变**：`Profile.tools` 的固定工具组 ∪ 工作台策略 `tools()`（独立工作树 `VersionedPolicy` 给 work 全组；共享工作树 `SharedPolicy` 给空）∪ 该 agent 的模块工具与常驻服务的静态声明操作 ∪ `ServiceSpec.injected_tools`。工具面只回答“有没有这个工具”，不按就绪状态筛：未就绪服务的静态声明操作照样在面里。细则见 [tools-and-roles.md](../tools/tools-and-roles.md)。
 - 会话树：顶层会话由人建；代理用 `create_session` 建子会话（只收 `agent_visible` 的 `single` 类型），`multi_node` 为每个节点建一个单机子会话。子会话在 `data/session/<父会话>/children/<父名>--<名字>/`，可以任意深度嵌套；`meta.parent` 是归属判据。整棵树共用工作区的同一个共享区 `work/`（工作根 = 沿 `meta.parent` 走到顶）。
 - 在世会话只有 `Session::Single` 一种（`src/units/business/turn_state/domain/live.rs`）；单机、代理与节点子会话都是它，走同一套会话机制与同一条轮循环。
 - 落盘布局（机制口径，全项目只在这里画全）：
@@ -36,7 +36,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - `meta.yaml` 的 `agents` 是名单的唯一真相；`sandbox` 段是执行环境的唯一真相（策略 id / 定版 `pins` / 不透明 `params`，缺段按默认读回），`facts` 段是它解出来的事实快照。会话级权限层在 `permission.ceiling`（根）/ `permission.narrowing`（子）。约定文档名单在 `context_docs`（工作根持有、子会话沿根继承），建会话时解析出一份具体名单落盘，空 = 不注入。
 - **墓碑区**：`data/session/.trash/<名>--<时间戳>/`——删除时 `History::retire` 先把顶层会话目录原子改名进来，同目录 `<句柄>.json` 记「续删账」；后台 `drop_retired` 收尾，启动时 `sweep_retired` 续删。`.trash` 不是会话。
 - **工作区是一等实体，外部根是它的属性**：先定工作区（建会话时按外部根复用已有工作区、无根落产品内默认工作区 `default`，也可以显式加入已有工作区）；外部根写进 `workspace.yaml` 的 `root`，会话 meta 只记工作区 id，创建后不可改。`workspace_at` 命中就复用，未命中在交互终端里确认后才以它为外部根新建，非交互回退默认工作区。`.work/`、`.works/`、`.anchors/` 与各 agent 私沙永远留在产品内的工作区目录里。Windows 本机围栏只能授本产品拥有的目录，外部根要选虚拟机档或无沙箱；Windows 之外不受这条限制。
-- **是否独立工作树是会话属性**（`SessionMeta.worktree`）：创建时确定，子会话沿父会话继承，创建后不可改。`true` = 独立工作树：共享区只读、必须有文件围栏、工作台策略 `VersionedPolicy` 把 `work_clone` 与 work 全组带进工具面，并有版本驱动；`false` = 共享工作树：共享区可写、可用无沙箱或带围栏、`SharedPolicy` 不带版本工具，工具写入 / 批次结束后自动提交 main。工作区不保存策略，同一工作区可以混合两类会话；围栏需求由 `fence_requirement` 从共享区可写性派生（[workspace/README.md](../workspace/README.md)）。
+- **是否独立工作树是会话属性**（`SessionMeta.worktree`）：创建时确定，子会话沿父会话继承，创建后不可改。`true` = 独立工作树：共享区只读、必须有文件围栏、工作台策略 `VersionedPolicy` 把 work 全组带进工具面，并有版本驱动；`false` = 共享工作树：共享区可写、可用无沙箱或带围栏、`SharedPolicy` 不带版本工具，工具写入 / 批次结束后自动提交 main。工作区不保存策略，同一工作区可以混合两类会话；围栏需求由 `fence_requirement` 从共享区可写性派生（[workspace/README.md](../workspace/README.md)）。
 - **虚拟机档的挂载布局**：起 guest 时把工作区根（`data/workspaces/<工作区>`）与外部工作区根各挂一条稳定挂载，另加模块树根。稳定根按工作区取，不按会话树取。外部根是 UNC / 网络路径时只有虚拟机档支持（guest 内写成 `/solomni-host/unc/<server>/<share>/…`）；版本化工作区的主副本默认不进按次允许集。
 - **环境属于顶层工作**：`sandbox`（策略 id / 定版 / 参数 / 风险确认）由人建主会话时必选，创建时解析成本次 `AccessPlan` 写进 `meta.yaml` 的 `access`，整棵子树只读继承；核心代理建子会话时不能自选环境。同一 agent 全树只有一份名单：子会话编辑模块 / 模型时写回这份名单。
 - 会话权限是根 ceiling + 子会话逐层 narrowing（`src/units/pure/permission/domain/permission.rs`）；共享区归属单独一层：根写 `workspace.params`、子只能更窄（`src/units/business/workspace/domain/scope.rs`）。

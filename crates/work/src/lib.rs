@@ -7,6 +7,8 @@ pub mod api;
 mod asset;
 pub mod backend;
 pub mod cli;
+mod cli_schema;
+mod clone;
 pub mod endpoint;
 mod line_diff;
 mod local;

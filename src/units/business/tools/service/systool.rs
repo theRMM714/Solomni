@@ -14,7 +14,7 @@ use crate::units::business::workbench::api::{Area, Bench};
 use crate::units::business::workbench::api::{GateItem, Need, VersionRef};
 use crate::units::pure::receipt::api as codes;
 use crate::units::pure::tool_names::api::{
-    DELETE, EDIT, GREP, LIST, PATCH, READ, REPORT, WORK_CLONE, WRITE, is_freeform,
+    DELETE, EDIT, GREP, LIST, PATCH, READ, REPORT, WRITE, is_freeform,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -145,9 +145,6 @@ pub fn execute_with_budget(
         return delete(sb, io, obs, &args);
     }
     // 克隆工具：宿主侧把共享工作树拷进沙箱 scratch，不取单 path、不记共享观察（写的是私有沙箱）。
-    if name == WORK_CLONE {
-        return crate::units::business::tools::service::clone::run(sb, io, &args);
-    }
     let spec = match args.get("path").and_then(|p| p.as_str()) {
         Some(p) => p.to_string(),
         // 声明里每个内置工具都声明了必填 path，走到这里说明声明与实现不一致。

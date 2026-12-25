@@ -54,7 +54,7 @@ profiles:
 ```text
 本会话工具面 = dedupe(
   Profile.tools                     # 创建时快照为 ServiceSpec.tools，整场不变
-  ∪ 工作台策略 tools()              # 独立工作树：work_clone + work 全组；共享工作树：空
+  ∪ 工作台策略 tools()              # 独立工作树：work 全组（跑测试用 solomni work clone）；共享工作树：空
   ∪ 该 agent 的模块工具             # 已装模块的 <模块>.<工具> 与常驻服务的静态声明操作
   ∪ ServiceSpec.injected_tools      # 创建者注入（multi_node 节点子会话：submit_report）
 )
@@ -64,7 +64,7 @@ profiles:
 | 层 | 提供什么 | 判据 |
 | --- | --- | --- |
 | 会话类型固定工具组 | `Profile.tools`，创建时写成 `ServiceSpec.tools` 快照（改表不影响已建会话）：`single` 为 `read` / `list` / `grep` / `write` / `edit` / `patch` / `delete` / `shell` / `multi_node` + `tool_search` / `tool_help` / `tool_call`；`proxy` 为 `read` / `list` / `grep` / `shell` / `catalog_agents` / `create_session` / `send_session_message` / `observe_session` / `read_session_messages` / `control_session` / `multi_node` + 三个元工具 | `systools/profiles.yaml` 与 `src/units/business/session_model/domain/profile.rs` |
-| 工作台策略工具 | `VersionedPolicy::tools()`：`work_clone` + 只读版本组（`work_status` / `work_log` / `work_show` / `work_diff`）+ 写版本组（`work_add` / `work_commit` / `work_push` / `work_ignore` / `work_pull` / `work_sync` / `work_restore`）；`SharedPolicy` 不给 | `src/units/business/versions/service/policies.rs` |
+| 工作台策略工具 | `VersionedPolicy::tools()`：只读版本组（`work_status` / `work_log` / `work_show` / `work_diff`）+ 写版本组（`work_add` / `work_commit` / `work_push` / `work_ignore` / `work_pull` / `work_sync` / `work_restore`）；`SharedPolicy` 不给 | `src/units/business/versions/service/policies.rs` |
 | 模块工具 | 该 agent 已装模块的 `<模块>.<工具>`，以及该模块的常驻服务操作 `<模块>.<服务>.<操作>`（`ServiceDecl.operations` 的静态声明） | `module.yaml` 与 `src/units/business/agentloop/domain/assemble.rs` 的 `service_ops_of` / `serviced_tools` |
 | 创建者注入 | `ServiceSpec.injected_tools`：`multi_node` 建节点子会话时注入 `submit_report` | `src/units/business/turn/turn/service/multi.rs` |
 
@@ -102,7 +102,7 @@ profiles:
 - **工具面不靠全局开放清单**：哪些命令进入某会话的 Agent 工具面只看该会话的 `Profile.tools` 快照、工作台策略 `tools()`、该 agent 的模块工具与 `ServiceSpec.injected_tools`。登记处、密钥、安装与系统维护等动作不在任何 `Profile.tools` 或模块工具表里，因此不进 Agent 工具面；人仍可调用。
 - **结果形态**：`CommandResult` 保留 `Done(payload)` / `Advanced(事件头)` / `Replayed(events)`；审计分账（呈现侧进运行日志，模型侧进可回放转录工具行）。
 - **登记处与密钥动作**：`upsert_provider` / `remove_provider` / `discover_models` / `upsert_model` / `remove_model` / `set_core_model` / `probe_model_tools` / `probe_request_shape` / `upsert_agent` / `remove_agent` / `set_settings` 等与设置类动作在统一命令目录里；`api_key` 只进登记处。
-- **版本工具**：版本控制一级资源是独立 `solomni work`（`init` / `set-upstream` / `status` / `add` / `commit` / `push` / `pull` / `log` / `show` / `diff` / `restore` / `ignore` / `sync`）；产品内的 `work_add` / `work_commit` / `work_push` / `work_ignore` / `work_status` / `work_log` / `work_show` / `work_diff` / `work_pull` / `work_sync` / `work_restore` / `work_clone` 作为工具存在，是否进入某会话的工具面由工作台策略 `tools()` 决定（独立工作树有整组，共享工作树没有），处理器由工作台策略 `plan` 挂载。
+- **版本工具**：版本控制一级资源是独立 `solomni work`（`init` / `set-upstream` / `status` / `add` / `commit` / `push` / `pull` / `log` / `show` / `diff` / `restore` / `ignore` / `sync`）；产品内的 `work_add` / `work_commit` / `work_push` / `work_ignore` / `work_status` / `work_log` / `work_show` / `work_diff` / `work_pull` / `work_sync` / `work_restore` 作为工具存在；`work clone` 与 `work clone --clean` 是独立 work CLI 子命令，不在工具面；上述 `work_*` 动作是否进入某会话的工具面由工作台策略 `tools()` 决定（独立工作树有整组，共享工作树没有），处理器由工作台策略 `plan` 挂载。
 - **guest 诊断 / 请求记录 / 工具面解释 / 常驻服务控制 / 模块配置 / 隐秘字段**：都是同一目录里的命令；当前不在任何 `Profile.tools` 里，因此不进 Agent 工具面；人经呈现层或 CLI 可调用。`guest_diagnose` 只读诊断虚拟机档 guest；`prompt_history` 读最近真实请求结构；`explain_tools` 重算工具面报告；`control_resident` 管理常驻服务生命周期。
 - **模块工具与常驻服务操作**：静态模块工具与常驻服务的静态声明操作进入同一目录（id = `module.<模块id>.<工具名>` / `module.<模块id>.<服务>.<操作>`）；人经 `solomni tool run <id>` 或 Web 命令接口调用，Agent 经该会话工具面调用，共用 `ToolExec` 与围栏。
 - **读取与视图**：会话列表 / 配置 / 文件清单 / 历史仍是读接口，事实只有事件台一条来路；命令目录只承载行为契约。
@@ -114,7 +114,7 @@ profiles:
 - 回执结构：正文（stdout，有 stderr 时折成 `[stderr]` 段）在 `output`；结束状态与落点是 `Note`（稳定码 + 参数 + 轻重）。末行是 `[shell] cwd <本环境写法> · 耗时 <N> 秒`，围栏准备 ≥1 秒时另起一行。状态行四种：退出码 / 超时 / 用户停止 / 退出码未知。两者都在 = 这次调用真的跑过；都没有 = 没跑（围栏拒绝 / 无租约 / helper 起不来 / 共享同步失败）。
 - 截断由唯一的回执预算在送回模型前施加（`src/units/pure/exec_model/domain/budget.rs`）；状态行与 cwd·耗时说明不随正文被切。
 - 回放只读结构化事实：`last_shell` 从内容日志 `Content` 取最后一条带命令的 shell 工具行的 `shell` 事实（cwd / 耗时毫秒 / 围栏准备 / 退出码 / 状态 / 是否截断），不解析回执正文；没有结构化事实的行跳过，派生快照标 `historical`（`src/units/business/agentloop/domain/member_tools.rs`）。
-- **授予固定，调用参数里没有范围旋钮**：每次调用的围栏都一样——私有沙箱 rw、模块目录 / 基础与项目工具链 ro、net 按会话档位（offline 恒 false）；版本化工作区的主副本永不进容器（先由工作树工具检出到当前沙箱；跑测试用 `work_clone` 拷一份含未跟踪依赖的忠实快照）；共享工作树里私有沙箱就是共享工作树、整棵可写。唯一的显式例外是 `local_ports`。
+- **授予固定，调用参数里没有范围旋钮**：每次调用的围栏都一样——私有沙箱 rw、模块目录 / 基础与项目工具链 ro、net 按会话档位（offline 恒 false）；版本化工作区的主副本永不进容器（先由工作树工具检出到当前沙箱；跑测试用 `solomni work clone` 拷一份含未跟踪依赖的忠实快照）；共享工作树里私有沙箱就是共享工作树、整棵可写。唯一的显式例外是 `local_ports`。
 - profile：只有 offline / online 两档；`online` 要求所选执行环境声明 `net_public`，否则创建 / 切档 / 编辑被拒。带围栏的执行环境要求围栏真强制（`allow_degraded=false`），装不上就拒绝；只有创建时显式选 `none` 并确认风险的会话不做 OS 围栏。
 - 平台：Linux / macOS 的 shell 工具优先 `bash -c`（PATH 上有 bash 时），否则 `sh -c`；Windows 用 PowerShell（pwsh 7 优先、5.1 回退）；VM Linux guest 在 `/usr/bin/bash` 存在时用 `bash -c`，否则 `/bin/sh -c`。`/bin/sh` 在 Debian 仍是 dash：`sh` 脚本、shebang 与 `npm run` 的默认 script-shell 仍走 sh。实际解释器与 `SHELL` / `npm_config_script_shell` 一致。围栏基线：本机 Linux / macOS 的只读基线只对 `/dev/null` 例外给写权。
 - 状态：最近一次 shell 在会话状态栏出 chip；数据来自 `SessionView.shell`，不替代转录里的工具行。重建 / 回放的会话按转录派生（`historical`）。
@@ -197,8 +197,8 @@ prompts/
 
 - **共享区是版本化工作区**：主副本 `work/` 对 agent 只读，agent 只写自己的沙箱（工作副本）；共享工作树会话的共享区就是可写工作树。
 - `fork_session`（`session_id` + `line`）从某条消息的消息锚点 fork 新会话：复制消息前缀与会话配置；有独立工作树时建新分支、检出快照并复制暂存区，无工作树时只复制前缀与状态；只支持顶层单 agent 会话。
-- 版本工具由工作台策略带进工具面：`VersionedPolicy::tools()` 给 `work_clone`、只读版本组（`work_status` / `work_log` / `work_show` / `work_diff`）与写版本组（`work_add` / `work_commit` / `work_push` / `work_ignore` / `work_pull` / `work_sync` / `work_restore`）；`SharedPolicy::tools()` 为空。人的写版本动作在整棵工作树生成中拒绝。
-- **`work_clone` 不是版本化工具**：它是内置快照工具（与 `read` / `write` 同一信任边界），把共享工作树忠实拷贝（含 `node_modules` / `target` / `.venv` 等未跟踪依赖）进私有沙箱 `.clone/<label>`，供 `shell` 就地跑测试——不产生提交 / 基线 / refs，共享区零改动。它进入独立工作树会话的工具面是因为 `VersionedPolicy::tools()` 列了它（`src/units/business/versions/service/policies.rs`）。
+- 版本工具由工作台策略带进工具面：`VersionedPolicy::tools()` 给只读版本组（`work_status` / `work_log` / `work_show` / `work_diff`）与写版本组（`work_add` / `work_commit` / `work_push` / `work_ignore` / `work_pull` / `work_sync` / `work_restore`）；`SharedPolicy::tools()` 为空。人的写版本动作在整棵工作树生成中拒绝。
+- **快照走 work CLI，不属于工具面**：`solomni work clone [--label <名>] [--paths <路径>…] [--clean]` 把 upstream 分支的当前工作树（含未跟踪的 `node_modules` / `target` / `.venv` 与点文件，不剪 `.workignore`）忠实拷进当前 work 的 `.clone/<label>`；`--paths` 可重复只拷指定子路径，未命中的写入回执的 `missing`；全量上界估算后要留 15% 磁盘余量，`--clean` 永久删该副本；不写提交 / 基线 / refs，不碰 upstream，没设 upstream 就报错。标准模式可用 `shell` 调它，shell-only 的工具卡按 allowed 派生同一条 CLI。
 - 冲突按文件级三方比较判定，整次暂停并逐条点名，不做自动合并；`work_push` / `work_pull` 逐提交重放时冲突：上游与会话头都不动，工作副本写冲突标记，`crates/work/src/local.rs` 保留剩余提交与冲突树；执行席把最终结果写进工作副本、只对冲突路径用 `work_add` 暂存，再继续。
 - 文本、图片、视频与其它二进制都按字节处理；提交详情与文件预览给 hash、大小与扩展名媒体类型提示，文本预览最多 16 KiB；单文件超过 64 MiB 走分块清单（块 8 MiB），超过 16 GiB 时提交 / 上传明确拒绝。
 - 用户投喂是同一条提交路径里的权威提交（作者 = user）。用户在 Web 会话状态栏看提交历史、提交详情与文本预览（`work_log` / `work_show`）；终端里用独立 `solomni work log` / `show` 查看当前 work。

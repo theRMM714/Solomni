@@ -458,6 +458,11 @@ fn argv_accepts_both_spellings_and_reports_typos() {
     let flags = parse(&["--help", "--all"]).expect("--all 修饰 --help");
     assert!(flags.help && flags.all, "--help --all 连内部旗语一起列");
 
+    let flags = parse(&["--schema"]).expect("--schema 是全局旗语");
+    assert!(flags.schema && !flags.help && !flags.json);
+    let flags = parse(&["--schema", "--json"]).expect("--schema 可与 --json 同给");
+    assert!(flags.schema && flags.json);
+
     let err = parse(&["--por", "1"]).expect_err("拼错要报错");
     assert!(err.contains("你是不是想用 --port"), "给最近建议：{err}");
     let err = parse(&["--web=1"]).expect_err("布尔旗不带值");
@@ -527,4 +532,32 @@ fn editor_tab_completion_takes_unique_and_common_prefix() {
     let before = ed.line();
     ed.complete(&[]);
     assert_eq!(ed.line(), before, "没有候选就不动输入");
+}
+
+/// 目的：catalog 的 --schema 文档与 help 同源：id / 用法 / 参数与 JSON Schema 都来自同一份 Op。
+#[test]
+fn catalog_schema_document_is_the_structured_contract() {
+    let op = crate::presentation::cli::catalog::ops()
+        .ops()
+        .iter()
+        .find(|op| op.id == "fork_session")
+        .expect("fork_session 命令");
+    let doc = crate::presentation::cli::catalog::schema_op(op);
+    assert_eq!(doc["id"], "fork_session");
+    assert_eq!(doc["command"], "solomni session fork");
+    assert_eq!(doc["params"]["session_id"]["required"], true);
+    assert!(
+        doc["usage"]
+            .as_str()
+            .unwrap()
+            .contains("solomni session fork")
+    );
+    assert!(doc["description"].as_str().unwrap().contains("fork"));
+    let group =
+        crate::presentation::cli::catalog::schema_group(&["session"]).expect("session 分组 schema");
+    assert!(group["commands"].as_array().unwrap().iter().any(|c| {
+        c["usage"]
+            .as_str()
+            .is_some_and(|u| u.starts_with("solomni session fork"))
+    }));
 }

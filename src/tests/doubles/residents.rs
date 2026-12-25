@@ -296,6 +296,7 @@ pub(crate) fn member_with_service_tools(
                 .text(crate::units::business::prompt::api::Segment::ToolsThisTurn)
                 .to_string(),
             builtin_tools: test_systools().tools,
+            commands: Default::default(),
             unavailable: BTreeMap::new(),
             fence: crate::units::business::tools::api::plan_for_session(
                 &sb,

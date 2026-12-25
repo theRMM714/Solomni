@@ -4,7 +4,6 @@
 //! 不管：纯规则（在 `domain/`）；`systools/` 的 yaml 加载在 `detail/yaml_systools.rs`；哪些工具进 Agent 面由开放配置在会话装配机里决定。本文件不碰文件系统。
 //! 联动：对外两个面 `Tools` 与 `ToolExec`（见 `api.rs`）；装配在 `main.rs`。
 
-pub mod clone;
 pub mod fence;
 pub mod grep;
 pub mod systool;

@@ -420,7 +420,7 @@ pub(crate) fn the_proxy_session_runs_a_turn_through_the_generic_loop() {
     );
 }
 /// 目的：代理席的工具面 = 代理模式固定工具组 + 独立工作树策略带来的整个 work_* 族（不再有 abilities 筛）；
-///   write 不在代理模式里（拒绝），work_clone 真执行。经 create_proxy → 通用成员循环钉住代理的**真实装配面**。
+///   write 不在代理模式里（拒绝），work_* 在面内。经 create_proxy → 通用成员循环钉住代理的**真实装配面**。
 #[test]
 pub(crate) fn proxy_seat_gets_mode_tools_plus_worktree_tools() {
     use crate::units::business::turn::turn::api::Output;
@@ -454,8 +454,8 @@ pub(crate) fn proxy_seat_gets_mode_tools_plus_worktree_tools() {
         text
     );
     assert!(
-        text.contains("已克隆到沙箱"),
-        "work_clone 该在面内并执行：{}",
+        text.contains("未知工具：work_clone"),
+        "work_clone 已从标准工具面移除，应被越权拒绝：{}",
         text
     );
 }

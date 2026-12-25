@@ -140,13 +140,8 @@ tool_calling_native: |-
   有前后依赖的步骤分步发：先发前一步，拿到结果再发下一步。
   不要在正文里写 JSON 信封：正文信封不会被执行，只记成一条失败的工具行。
 tool_calling_shell_only: |-
-  工具使用约定：本通道只提供一个命令行执行工具。除它之外，所有操作（文件、检索、模块、回报）都经 CLI 工具门：
-  solomni tools --json [查询词]           # 本席可调能力目录（按组：id 与一句话摘要）
-  solomni tool <id> --help --json          # 该工具的完整参数与用法
-  solomni tool <id> --args-json '<json>' --json
-  solomni tool <id> --args-file <文件> --json
-  <id> 用能力卡里的 canonical id（模块工具是 <module>.<tool>）；stdout 是结果，stderr 是诊断，退出码非零即失败。
-  工具卡只给 id 与一句话摘要：先查 help 再调用，参数契约以 help 返回的 schema 为准。
-  复杂参数走 --args-json / --args-file / stdin（PowerShell 引号会二次解析时优先 --args-file）。不要用自然语言拼命令。
+  工具使用约定：本通道只提供一个 shell 工具。shell 里的 solomni 就是本席的 CLI，与人类用同一套词法和旗语：直接按【本会话工具卡】列出的 solomni 命令运行。
+  用法：solomni <资源> <动作> [旗语]。参数契约用 solomni <命令> --schema 看（JSON，不执行）；文本帮助用 --help；执行结果要 JSON 时加 --json。
+  stdout 是结果，stderr 是诊断，退出码非零即失败。【本会话工具卡】就是按本席权限过滤后的 solomni --help：卡里没有的命令或参数不要猜，不要造。
+  没有专属命令的内置工具走 solomni tool run <id>；复杂参数用该命令声明的旗语，或它已有的 --args-json / --args-file。
   要组合多个调用时写 Python / Node / Shell 脚本：交互式 shell 用 solomni，子进程里用 python .solomni/solomni.py（shell 函数不跨进程继承）。
-  自由格式工具（补丁）把正文放进 args.body；用 --args-file 传含换行的 JSON 最稳。

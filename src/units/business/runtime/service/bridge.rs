@@ -335,7 +335,6 @@ impl CommandHandler {
                 "observe_session",
                 "read_session_messages",
                 "send_session_message",
-                "work_clone",
                 "work_add",
                 "work_commit",
                 "work_push",

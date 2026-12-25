@@ -1,37 +1,6 @@
 # 业务单元自己的 CLI 声明（顶层 commands 段的条目）。
 # 由单元 api::cli_commands() 交给组合根的 CommandBook；字段契约见 crates/cli/src/commands.rs。
 commands:
-  - name: work_clone
-    brief: 把共享区（主副本）的工作树**忠实拷进你自己的沙箱** `.clone/<label>`，供在沙箱里就地跑测试（连未提交的依赖 node_modules / target / .venv 一起拷）。
-    desc: |
-      把共享区（主副本）的工作树**忠实拷进你自己的沙箱** `.clone/<label>`，供在沙箱里就地跑测试（连未提交的依赖 node_modules / target / .venv 一起拷）。
-      宿主侧批量 IO：产品进程读共享、写沙箱，不经容器围栏、不给共享区按会话 ACL；**不产生提交 / 基线 / refs，共享区零改动**。
-      clone 是纯文件系统快照（含未跟踪文件），只为跑测试，不进版本线。
-      磁盘守卫：克隆后所在卷剩余须 ≥ 总量的 15%，不足整次拒绝并提示用 paths 收窄。
-      action=clean 永久删 `.clone/<label>` 副本（直接删文件系统，不登记回收、不可找回）。
-    group: session
-    phase: core
-    executor: core
-    runtime: services
-    tool: true
-    params:
-      action:
-        type: string
-        values:
-        - clone
-        - clean
-        default: clone
-        desc: clone（拷副本，省略即此）/ clean（永久删该 label 的副本）
-      paths:
-        type: array
-        desc: 要拷的共享区子路径数组（相对共享区、/ 分隔；文件夹整棵展开）；省略 = 整棵共享区工作树。clean 时忽略
-      label:
-        type: string
-        non_empty: true
-        default: test
-        desc: 副本名（落在沙箱 .clone/<label>）；省略 = test。只允许单层名字，不得含路径分隔符或 ..
-    visibility: internal
-    cli: []
   - name: work_add
     brief: 把工作副本里点名的路径放进会话暂存区；不写提交，也不改共享区与主线。
     desc: |

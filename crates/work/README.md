@@ -37,9 +37,10 @@ solomni work diff [working|staged|branch|commit]
 solomni work restore <路径…>
 solomni work ignore [list|add|remove] [规则…]
 solomni work sync [路径…]
+solomni work clone [--label <名>] [--paths <路径>…] [--clean]
 ```
 
-`solomni work` 在产品启动前分派，不解析产品根、不读设置、不装配核心、不启服务；`--json` 输出机器可读回执。
+`solomni work` 在产品启动前分派，不解析产品根、不读设置、不装配核心、不启服务；`--json` 输出机器可读回执；`--schema` 只输出对应子命令或命令索引的结构化契约（JSON，不执行），`--help` 仍是文本帮助。
 在 Solomni 沙箱里（`$HOME/.work/endpoint.json` 存在且没有显式 `--home`）它自动改走产品受控端点：
 命令连同沙箱 token 经本地 IPC（Unix socket / Windows 命名管道）或共享目录邮箱交给宿主，由宿主按会话工作与权限执行；
 本地 IPC 连不上时自动退回邮箱。没有端点配置或带 `--home` 时仍是本地 work 行为。
@@ -71,4 +72,5 @@ solomni work sync [路径…]
   冲突期间 `commit` / `sync` / `restore` / `import` 拒绝执行。
 - `snapshot` 拍当前工作树为不移动分支头的提交（消息锚点）；`fork_from` 把某个提交复制进新 work 并检出，
   不设置上游，调用方再按“子分支 = 上游指向父分支”的规则绑定。
+- `clone` 是从 upstream 当前工作树拷出的测试用文件系统快照（不是 Git 克隆）：源是 `WorkMeta.upstream` 指向的 work 的当前根，目标 = 当前 work 根的 `.clone/<label>`；含点文件与未跟踪依赖，不应用 `.workignore`，不跟符号链接；`--paths` 可重复只拷这些子路径，未命中写进回执的 `missing`；按全量上界估算后要求目标卷余量 ≥15%，守卫通过才清旧副本；`--clean` 永久删该副本且不需要 upstream；全程不写提交 / refs，没设 upstream 时 `clone` 报错。
 - 本轮不提供 Git 后端；以后实现同一 `Backend` 契约即可替换。

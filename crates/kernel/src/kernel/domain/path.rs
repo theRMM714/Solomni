@@ -3,7 +3,7 @@
 //!   共享区相对路径的校验与拼接（clean_rel / validate_paths / join_rel）。
 //! 不管：真实文件系统访问（在 kernel::detail）；把用户输入解析回路径。
 //! 联动：各处拼对外路径时调用 slash；native / is_unc / unc_parts 由绑定校验、围栏与路径桥共用（与 R9 同源）；
-//!   clean_rel / join_rel 由 versions 工作区入口与 tools 的 work_clone 共用（纯路径原语，跨单元不各写一份）。
+//!   clean_rel / join_rel 由 versions 工作区入口、tools 文件寻址与 work clone 共用（纯路径原语，跨单元不各写一份）。
 
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf, Prefix};
