@@ -46,6 +46,8 @@ pub fn shell_payload(out: &str, err: &str) -> String {
 }
 
 /// 目的：收尾状态 → 一条说明——退出 0 是 info，非零是 warning，超时 / 信号是 error，用户停止是 warning。
+/// 说明的 severity 只表达「这次要注意什么」；成败看 `ToolOutcome.ok`，呈现层据 ok 决定红/绿。
+/// 失败的回执（ok=false）在装配层至少是 warning，不会被 info 级说明降成绿色。
 /// 约束：非零退出只说明"命令没正常完成"，**不**声称它被围栏拒绝（越界由围栏自己以退出码拒绝）。
 pub fn shell_end_note(end: ShellEnd) -> Note {
     match end {

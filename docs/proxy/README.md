@@ -8,6 +8,7 @@
 
 - 管：**六工具的声明与入参形状**（`src/units/business/proxy/domain/proxy.rs`）：`catalog_agents` / `create_session` / `send_session_message` / `observe_session` / `control_session` / `read_session_messages` 的 `*Args`、`CatalogScope` / `ObserveView` / `ControlAction` 的解析、`resolve_new_session` / `relay` / `observe_request` / `control_request` / `messages_request` / `render_catalog`；拒绝文案是逐字契约。
 - 管：**授权判据**（`Grant` / `authorize`）：没有授予、已过期、越出工具 / 模型 / 会话范围各自一句固定文案——"不能自行授权"是这段代码的性质，不是调用方的约定。
+- 管：**产物索引限额**（`ARTIFACT_LIMIT` / `cap_artifacts`）：`observe_session` 的 artifacts 略去 `node_modules` / `target` / `.git` / `__pycache__` / `.venv` / `venv` 等依赖或构建目录，最多列 200 条；`Snapshot.artifacts_total` 给过滤前的真实总数。`full` 视图不会因数千条依赖路径爆量。
 - 管：**执行面与幂等账**（`src/units/business/proxy/service/proxy.rs` 的 `ProxyTools::call`）：非代理工具与总表里没有的工具如实拒绝 → schema 校验与默认值 → 参数形状 → 幂等账（键 = 工具名 + `request_id`）→ 授权 → 交宿主；`create_session` / `send_session_message` / `control_session` 进幂等账，`observe_session` / `read_session_messages` 只读不进。
 - 管：**成员侧执行者** `ProxyHandler`（`kernel::ports::ToolHandler`）：代理会话那一回合把这六个工具接到 `ProxyTools` 上，其余工具不认领。
 - 管：**宿主契约** `ProxyHost`（`src/units/business/proxy/api.rs`）：`catalog` / `create_session` / `send` / `observe` / `control` / `messages` 六个动作；方法注释即约束（只读动作不推进、建会话不留半成品、失败如实回报）。

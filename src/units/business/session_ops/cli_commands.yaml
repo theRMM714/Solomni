@@ -178,15 +178,15 @@ commands:
         desc: 创建时的网络档位：offline / online；online 要求所选执行环境具备出站网络能力，没有就拒绝
       context_freshness:
         type: boolean
-        desc: 建会话时就打开过期内容替换（读过的文件被改后，那条工具结果在发给模型前换成占位符）；省略 = 关
+        desc: 建会话时就打开过期内容替换（读过的文件被改后，那条工具结果在发给模型前换成占位符）；约定在工作根 meta 上——顶层生效，子会话沿根继承（忽略本参数）；省略 = 关
       freshness_keep_percent:
         type: integer
-        desc: 过期内容保底百分比 0–90（前这么多内容原样保留，只替换其后的过期读）；省略 = 80，只有 context_freshness 为真时才生效
+        desc: 过期内容保底百分比 0–90（前这么多内容原样保留，只替换其后的过期读）；工作根事实，子会话沿根继承；省略 = 80，只有 context_freshness 为真时才生效
       context_docs:
         type: array
         desc: |-
           这条会话注入哪些约定文档（工作根下的相对路径数组，如 ["CLAUDE.md","AGENTS.md"]）；
-          省略 = 用设置里的 context_docs 默认；空数组 = 不注入任何约定文档
+          工作根事实，子会话沿根继承（忽略本参数）；省略 = 用设置里的 context_docs 默认；空数组 = 不注入任何约定文档
       request_id:
         type: string
         desc: 幂等标识（核心代理必填）：同一个 request_id 重放不会重复创建

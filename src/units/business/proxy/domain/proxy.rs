@@ -312,6 +312,9 @@ pub struct Snapshot {
     pub pending: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub artifacts: Option<Vec<String>>,
+    /// 目的：`artifacts` 为限额后的列表时，这里给过滤前的真实路径总数；等于 `artifacts.len()` 表示没截断。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artifacts_total: Option<usize>,
     /// 目的：该会话的消息总条数（`read_session_messages` 倒查的上界）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_count: Option<usize>,
@@ -321,6 +324,28 @@ pub struct Snapshot {
     /// 目的：自 `since` 以来的新增消息条数（给了 `since` 才有；解不出数字就当没给）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub new_messages: Option<usize>,
+}
+
+/// 目的：`observe_session` 产物索引一次最多列这么多；超出部分只经 `Snapshot.artifacts_total` 报总数。
+pub const ARTIFACT_LIMIT: usize = 200;
+
+/// 目的：产物索引限流——先略去依赖/构建目录的路径，再截到 `ARTIFACT_LIMIT`；返回（列表, 真实总数）。
+///   `full` 视图的 artifacts 不再被 node_modules 等成千上万条路径淹没，模型仍知道被省略了多少。
+pub fn cap_artifacts(all: Vec<String>) -> (Vec<String>, usize) {
+    let total = all.len();
+    let mut out: Vec<String> = all
+        .into_iter()
+        .filter(|p| {
+            !p.split('/').any(|seg| {
+                matches!(
+                    seg,
+                    "node_modules" | "target" | ".git" | "__pycache__" | ".venv" | "venv"
+                )
+            })
+        })
+        .collect();
+    out.truncate(ARTIFACT_LIMIT);
+    (out, total)
 }
 
 /// 目的：`read_session_messages` 回给代理的**一页消息**：`from` 是“距最新多少条”（0 = 最新一条），

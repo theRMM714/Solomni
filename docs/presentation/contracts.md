@@ -65,8 +65,9 @@
 - **一次命令 panic 不带垮核心**：接住并继续服务（回包通道断开，调用方得到「无回应」）。
 - **传输的线格式归呈现层**：请求形状、路由、错误码在 `src/presentation/web/routes.rs`；**事实**的线格式（`SessionEvent`、`*View`）
   仍在协调业务：通用事件在 `session`，机制自己的事件走 `SessionEvent::Push`、词汇归各自单元。两者不混——混在一起就是「到处内联 JSON 拼装」的成因。
-- **工具卡按结构化轻重上色，说明书由词表渲染**：工具行带 `severity`（`info` / `warning` / `error`）与 `notes`（稳定码 + 类型化参数），
-  卡片据此三色（绿勾 / 黄叹号 / 红叉）并把 `notes` 逐行接在正文后（`src/presentation/web/assets/app/features/transcript/parts.js`）；
+- **工具卡成败看 `ok`、注意事项看 `severity`，说明书由词表渲染**：工具行带 `ok`、`severity`（`info` / `warning` / `error`）与 `notes`（稳定码 + 类型化参数）。
+  失败一律红叉（即使 `severity=warning`）；成功且 `severity=warning` 才用黄叹号（截断等注意项）；成功且 `info` 是绿勾。卡片按这个判据三色并把 `notes` 逐行接在正文后（`src/presentation/web/assets/app/features/transcript/parts.js` 的 `toolTone`；CLI `print_tool` 同判据）；
+  实时 `tool_call` 与权威工具行带同一组 `ok / severity / notes`，流式卡片不再先按 `ok` 绿红、定稿再翻黄。
   **呈现层不解析回执正文**——结束状态、退出码、落点、耗时都是工具行里的结构化字段。
   词表来自 `/api/state` 的 `i18n.messages`（后端给模板源文本，前端只做 `{ $arg }` 替换；
   目录缺失的码按 `[code]` 原样显示，不编造文案）（`src/presentation/web/assets/app/core/i18n.js`）。

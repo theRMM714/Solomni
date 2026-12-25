@@ -444,10 +444,15 @@ fn render_lines(lines: &[crate::units::business::transcript::api::LineView]) {
 }
 
 fn print_tool(t: &crate::units::business::transcript::api::ToolCallView) {
-    let (glyph, ink) = if t.ok {
-        ("✓", theme::Ink::Green)
-    } else {
+    // 与 Web 的 toolTone 同一判据：失败一律红叉；成功且带 warning 用黄叹号；其余绿勾。
+    let (glyph, ink) = if !t.ok {
         ("✗", theme::Ink::Red)
+    } else if t.warning_severity() {
+        ("!", theme::Ink::Amber)
+    } else if t.error_severity() {
+        ("✗", theme::Ink::Red)
+    } else {
+        ("✓", theme::Ink::Green)
     };
     let label = t.label();
     let pad = 18usize.saturating_sub(width::cols(&label));

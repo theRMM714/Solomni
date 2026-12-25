@@ -1232,6 +1232,70 @@ fn create_work_takes_the_context_freshness_chosen_in_the_wizard() {
     assert_eq!(view.freshness_keep_percent, 60, "视图回报创建时的保底");
 }
 
+/// 目的：plain 会话也允许只读提交历史（work_log/work_show），但版本写动作仍然拒绝。
+#[test]
+fn plain_session_can_read_history_but_version_writes_stay_closed() {
+    // work_log 走真实 work 实例（需要真实落盘路径），不能用只读的内存工作区替身。
+    let mut member = std::collections::BTreeMap::new();
+    member.insert(
+        "a".to_string(),
+        vec!["{\"type\":\"say\",\"text\":\"完成\"}".to_string()],
+    );
+    let gateway = super::super::doubles::ScriptGateway::new(member, vec![]);
+    let handle = crate::units::business::runtime::api::Handle::spawn(
+        super::super::doubles::core_with_gateway_fs(vec![module_of("a")], gateway),
+    )
+    .expect("起核心线程");
+    let faces = Faces::from_handle(&handle);
+    let mut spec = single_work("w-plain-history", &["a"]);
+    spec.worktree = false;
+    spec.sandbox = crate::tests::builders::none_decl();
+    let (opened, _) = faces.session_ops.create_work(spec).expect("建 plain 会话");
+    let sid = opened.sid;
+    let done = faces
+        .commands
+        .execute(CommandCall {
+            id: "work_log".to_string(),
+            args: serde_json::json!({ "session_id": sid, "limit": 20 }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect("plain 的共享区自动提交历史必须可只读查看");
+    let CommandResult::Done(log) = done else {
+        panic!("work_log 应回 Done：{done:?}");
+    };
+    assert!(
+        log["log"]["commits"].is_array(),
+        "work_log 回包带提交列表：{log}"
+    );
+    let err = faces
+        .commands
+        .execute(CommandCall {
+            id: "work_show".to_string(),
+            args: serde_json::json!({ "session_id": sid, "commit": "9999" }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect_err("不存在的提交仍应报错");
+    assert!(
+        err.contains("没有提交点") && !err.contains("没有独立工作树"),
+        "work_show 应进入只读历史查询，而不是 plain 门禁：{err}"
+    );
+    let err = faces
+        .commands
+        .execute(CommandCall {
+            id: "work_ignore".to_string(),
+            args: serde_json::json!({ "session_id": sid, "op": "list" }),
+            caller: Caller::User,
+            out: Output::Final,
+        })
+        .expect_err("plain 的版本写动作仍要拒绝");
+    assert!(
+        err.contains("没有独立工作树"),
+        "版本写动作继续按 plain 拒绝：{err}"
+    );
+}
+
 #[test]
 fn thinking_view_uses_the_common_default_and_hides_unmapped_levels() {
     use crate::units::pure::registry_model::api::ThinkingSpec;

@@ -25,6 +25,8 @@ pub const AGENT_NATIVE_ENVELOPE_REFUSED: &str = "agent.native-envelope-refused";
 pub const AGENT_REPEAT_ADVICE_GENERIC: &str = "agent.repeat-advice-generic";
 /// 目的：连续失败建议·patch。
 pub const AGENT_REPEAT_ADVICE_PATCH: &str = "agent.repeat-advice-patch";
+/// 目的：连续失败建议·shell（按错误类别纠正，不误导去重复取证）。
+pub const AGENT_REPEAT_ADVICE_SHELL: &str = "agent.repeat-advice-shell";
 /// 目的：连续失败注记（name/streak/advice）。
 pub const AGENT_REPEAT_FAILURE_NOTE: &str = "agent.repeat-failure-note";
 /// 目的：已停止。
@@ -329,6 +331,7 @@ pub const ALL: &[&str] = &[
     AGENT_NATIVE_ENVELOPE_REFUSED,
     AGENT_REPEAT_ADVICE_GENERIC,
     AGENT_REPEAT_ADVICE_PATCH,
+    AGENT_REPEAT_ADVICE_SHELL,
     AGENT_REPEAT_FAILURE_NOTE,
     AGENT_STOPPED,
     AGENT_STOPPED_BATCH,

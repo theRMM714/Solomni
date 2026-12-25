@@ -233,8 +233,22 @@ pub(crate) fn tool_call_event_is_emitted_before_the_next_round() {
     let mut core = core_with_runner(vec![mod_a], gw(member, vec!["[]".into()]), runner);
     let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
     let mut seen: Vec<&str> = Vec::new();
+    let mut status_fields_checked = false;
     {
         let mut emit = |e: SessionEvent| {
+            if matches!(&e, SessionEvent::ToolCall(_)) {
+                let j = e.to_json();
+                assert_eq!(j["type"], "tool_call", "{j}");
+                assert!(
+                    j.get("severity").and_then(|v| v.as_str()).is_some(),
+                    "实时 tool_call 必须带 severity，流式卡片才能和定稿同色：{j}"
+                );
+                assert!(
+                    j.get("notes").is_some_and(|v| v.is_array()),
+                    "实时 tool_call 必须带 notes：{j}"
+                );
+                status_fields_checked = true;
+            }
             seen.push(match e {
                 SessionEvent::ToolCall(_) => "tool_call",
                 SessionEvent::Transcript(_) => "transcript",
@@ -265,6 +279,7 @@ pub(crate) fn tool_call_event_is_emitted_before_the_next_round() {
         "工具调用要发短暂 tool_call 事件：{:?}",
         seen
     );
+    assert!(status_fields_checked, "至少检查到一条 tool_call 的状态字段");
 }
 
 #[test]

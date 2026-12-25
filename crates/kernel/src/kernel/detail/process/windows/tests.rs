@@ -47,3 +47,62 @@ fn app_exec_alias_needs_a_reparse_point_without_a_target_and_no_length() {
         "0 字节但不是重解析点（建坏的文件）不是别名"
     );
 }
+
+/// 目的：会话级「无沙箱」在创建时已确认，不再逐次写回执/抬 warning；成功回执保持 info（绿色）。
+#[test]
+fn session_unfenced_policy_has_no_per_call_note_and_success_stays_info() {
+    use super::super::{AclStep, PrepareCtx, ProcTools};
+    use crate::kernel::contracts::fence::{FencePlan, FenceRunPolicy};
+    use crate::kernel::contracts::note::Severity;
+    use std::path::PathBuf;
+    let dir = crate::testkit::scratch("win-unfenced-note");
+    let tools = ProcTools::new(
+        PathBuf::from("not-used"),
+        dir.clone(),
+        dir.clone(),
+        AclStep::NotApplicable,
+    );
+    let fence = FencePlan {
+        tag: String::new(),
+        lease: String::new(),
+        home: dir.clone(),
+        cwd: dir.clone(),
+        grants: Vec::new(),
+        net: false.into(),
+    };
+    let policy = FenceRunPolicy {
+        unfenced: true,
+        ..Default::default()
+    };
+    let prepared = super::prepare(PrepareCtx {
+        tools: &tools,
+        fence: &fence,
+        policy: &policy,
+        command: "Write-Output ok",
+        ask: None,
+        gate: None,
+        strict: false,
+    });
+    assert!(prepared.stop.is_none());
+    assert!(
+        prepared.unfenced_note.is_none(),
+        "会话级无沙箱不逐次写回执、也不把成功调用抬成 warning"
+    );
+    let out = tools.assemble(
+        "ok".to_string(),
+        String::new(),
+        false,
+        Some(0),
+        super::super::FenceTrace {
+            events: &[],
+            plan: &fence,
+        },
+    );
+    assert!(out.ok);
+    assert_eq!(
+        out.severity,
+        Severity::Info,
+        "无沙箱的成功调用应是 info（绿色）"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

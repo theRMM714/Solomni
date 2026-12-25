@@ -109,10 +109,11 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - 一次回复在上下文里是「一条助手消息 + N 条结果」，由唯一的构造函数 `session::api::reply_msgs` 按当前形态产出。
 - **工具声明里的 `parallel` 决定并发**（缺省 false = 独占）：一次回复里连续的可并发调用合成一批并发跑，其余各自独占；工具行、结果消息与账本合并一律按原始调用顺序（`src/units/business/agentloop/domain/session.rs`）。
 - **观察账本**（`systool::Observations`）是进程内状态，不落盘：记本次会话读过 / 由核心写过哪些文件、当时的内容指纹与覆盖行区间，并随工具行进 `ToolCallView.observations`。它是**先读后改门禁**的依据（`context` 的 `SessionWriteGate`）：已存在的文件整份覆盖要求当前上下文里有这一版的全文覆盖，单处 `edit` 要求有这一版，`replace_all` 要求全文；新建文件不要求先读。
+- **shell-only 的内置读写走同一本账**：`solomni tool run read/edit/write/patch` 在 shim 的临时 worker 里执行，批前观察快照沿 `run_shell → shell_control::run` 传给写门禁，执行结束后把 worker 新增的观察并回外层账本；同一次 shell 里 `read` 后立刻 `edit` 仍不授权（模型还没看到读结果），下一次调用才看得到。
 - **只认产生调用之前已发出的行**：同批并行调用互不授权；压缩按 `up_to` 丢弃事实；按落盘重建的会话从转录里压缩点之后的观察事实重建账本。
 - **覆盖面按行记**：完整读 = `Full`；`offset` / `limit` 截过的读 = 看到的那段行区间；成功 `write` / `patch Add` 记 `Full`，成功 `edit` / `patch Update` 只记改动行（相邻 / 重叠区间合并）。版本是整份内容 SHA-256，变了就过期（`src/units/business/tools/api.rs` 的 `ObservationFact`；用例 `src/tests/tools/gate.rs` 与 `src/tests/workspace/work.rs`）。
 - **检查与落盘在同一把锁里**：`SysIo::mutate` 在按路径的跨进程文件锁里重读当前内容、再比一次版本，对不上就整份拒绝并返回 `FS_STALE_VERSION` / `FS_ALREADY_EXISTS`（`src/units/business/tools/detail/sys_io.rs`）。`patch` 的多文件改动走 `transact`，先全部校验 / 暂存再发布，任一文件失败就回滚。
-- **证据边界**：当前工作树里已存在的文件要求当前版本的观察；新文件不要求先读。不透明写者（shell / 模块工具）写的文件不进观察账本，它们改过的路径会过期。
+- **证据边界**：当前工作树里已存在的文件要求当前版本的观察；新文件不要求先读。不透明写者（shell 直写 / 模块工具）写的文件不进观察账本，它们改过的路径会过期；shell-only 里经 `solomni tool run` 的内置读写仍按上面的正常观察入账。
 - 会话的旁路配置记录（`{"type":"config"}`）只在编辑提交时追加，不进模型上下文，回放与状态派生跳过它。
 - 执行计划本身从不落盘（含真实路径，只在运行时派生）；围栏与网络要求由会话的 `AccessPlan` 落在会话元数据里，执行计划每次按它重新派生。
 
@@ -198,7 +199,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 > **读过的内容被改了，就别再拿旧内容当事实。** 与压缩同属"改发送视图、不动转录"。
 
 - **读事实随工具行落盘**：成功的非截断 `read` 在工具行的观察事实里记「覆盖区间 + 读来源」与读到的那段行窗口摘要（`read_window`）；发送视图用的读事实由 `ObservationFact::read_facts` 派生。空文件、越界段、`lossy` 与单行截断都不产生读事实。
-- **开关与保底都是落盘事实**：`meta.context_freshness`（默认关）与 `meta.freshness_keep_percent`（默认 80，范围 0–90）；两个值都写在**工作根** meta 上、子会话沿根继承。
+- **开关与保底都是落盘事实**：`meta.context_freshness`（默认关）与 `meta.freshness_keep_percent`（默认 80，范围 0–90）；两个值都写在**工作根** meta 上、子会话沿根继承——建会话的实时路径与重建都读根 meta，子 spec 自带的 `context_freshness` / `context_docs` 不生效（避免落一份、重建又读另一份）。
 - **判定按内容，结论分三态**：整份指纹相同 = `SameVersion`；路径在当前工作树里已不在 = `Changed`；否则按读事实里的行窗口摘要在当前正文里找同样内容的连续行窗口——找到 = `Shifted`，找不到 = `Changed`（`src/units/business/context/domain/freshness.rs` 与 `src/units/business/context/service.rs`）。
 - **两个消费者对 `Shifted` 取不同答案**：占位符只换 `Changed`；写门禁只认 `SameVersion`。这仍由 `context` 统一提供事实与判决，调用方各自取不同结论（`src/units/business/context/service.rs`）。
 - **过期只换那一条工具结果**：整条换成 `[已过期：<path> 第a-b、c-d行，读取后文件已修改；需要时重新 read]`；同一条工具结果里的多段读按消息归并成一个占位符。按正文定位消息，正文找不到就跳过。

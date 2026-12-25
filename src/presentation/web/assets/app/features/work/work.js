@@ -150,7 +150,8 @@ function openShellCard(s, anchor) {
 
 /* 过期占位符这一次做了什么：judged 是参与判定的过期读数，skipped = 省下的量不够付缓存失效。 */
 function freshnessNote(stats) {
-  if (!stats || !stats.judged) return workCopy.freshnessIdle;
+  if (!stats) return workCopy.freshnessIdle;
+  if (!stats.judged) return workCopy.freshnessClean;
   if (stats.skipped) return '本次判定 ' + stats.judged + ' 处：省下的量不够付一次缓存失效，没有替换。';
   return '本次替换 ' + stats.replaced + ' 处 · 省 ≈' + app.fmtTokens(stats.saved_tokens) + ' tokens。';
 }

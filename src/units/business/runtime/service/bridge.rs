@@ -41,7 +41,7 @@ impl Core {
     }
 
     /// 产物索引：共享区与各 agent 沙箱里的**相对路径**（不泄漏真实私有路径）。
-    fn proxy_artifacts(&self, sid: &str) -> Result<Vec<String>, String> {
+    fn proxy_artifacts(&self, sid: &str) -> Result<(Vec<String>, usize), String> {
         let files = self.files_view(sid)?;
         let mut out: Vec<String> = files.work.iter().map(|p| format!("work/{}", p)).collect();
         for a in &files.agents {
@@ -49,7 +49,7 @@ impl Core {
                 out.push(format!("{}/{}", a.name, p));
             }
         }
-        Ok(out)
+        Ok(d::cap_artifacts(out))
     }
 
     /// 目的：代理工具：只读清单（agent / 模块 / 模型），只回公开事实，不碰密钥与私有路径。
@@ -142,10 +142,11 @@ impl Core {
         } else {
             None
         };
-        let artifacts = if want(d::ObserveView::Artifacts) {
-            Some(self.proxy_artifacts(sid)?)
+        let (artifacts, artifacts_total) = if want(d::ObserveView::Artifacts) {
+            let (list, total) = self.proxy_artifacts(sid)?;
+            (Some(list), Some(total))
         } else {
-            None
+            (None, None)
         };
         let message_count = Some(self.proxy_lines(sid)?.len());
         // 游标 = 消息条数。`since` 只用来给"自上次以来新增几条"这个增量信号；
@@ -162,6 +163,7 @@ impl Core {
             state: state.to_string(),
             pending,
             artifacts,
+            artifacts_total,
             message_count,
             cursor: message_count.map(|n| n.to_string()),
             new_messages,

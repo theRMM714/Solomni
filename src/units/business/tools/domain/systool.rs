@@ -224,6 +224,13 @@ impl Observations {
     ///    规则与逐个记账一致：完整读到记为所见、部分读到只补空白（读到一半不会让已知变成未知）。
     ///    调用方**必须按原始调用顺序**合并——那样并发批次与串行执行的结果完全相同。
     pub fn absorb(&mut self, branch: &Observations) {
+        self.absorb_since(branch, 0);
+    }
+
+    /// 目的：把一次 shell-only CLI 执行（临时 worker）新增的观察并回调用方账本。
+    /// 约束：facts 只取 `facts_before` 之后的新增项（worker 基线是调用方账本的克隆，不能重复计入）；
+    ///   `seen` 与 `absorb` 同一规则合并；`written` / `removed` 不在此处合并（写回调在 CLI 内已自行处理）。
+    pub fn absorb_since(&mut self, branch: &Observations, facts_before: usize) {
         for (path, seen) in &branch.seen {
             match seen {
                 Seen::Known(h) => {
@@ -236,7 +243,8 @@ impl Observations {
                 }
             }
         }
-        self.facts.extend(branch.facts.iter().cloned());
+        let from = facts_before.min(branch.facts.len());
+        self.facts.extend(branch.facts[from..].iter().cloned());
     }
 
     fn known(&self, path: &Path) -> Option<u64> {

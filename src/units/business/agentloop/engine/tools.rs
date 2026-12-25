@@ -183,7 +183,11 @@ pub(crate) fn run_branch(
         }
         (String::new(), outcome)
     } else if crate::units::pure::tool_names::api::is_exec(name) {
-        let (outcome, facts) = run_shell(ctx, name, args_json, *ask, cancel, *budget);
+        let (outcome, facts, observed) =
+            run_shell(ctx, name, args_json, *ask, cancel, *budget, gate_facts);
+        if let Some(worker) = observed {
+            branch.absorb_since(&worker, facts_before);
+        }
         shell = facts;
         (String::new(), outcome)
     } else if let Some(h) = handler_for(ctx, name) {
@@ -773,15 +777,20 @@ pub(crate) fn run_shell(
     ask: Option<&dyn crate::kernel::ports::AskUser>,
     cancel: &std::sync::atomic::AtomicBool,
     budget: crate::units::business::tools::api::ResultBudget,
-) -> (ToolOutcome, Option<ShellFacts>) {
+    gate_facts: &[crate::units::business::tools::api::ObservationFact],
+) -> (ToolOutcome, Option<ShellFacts>, Option<Observations>) {
     use crate::units::business::tools::api;
     let Some(schema) = ctx.face.builtin_tools.get(name) else {
-        return (crate::units::pure::tool_names::api::refuse(name), None);
+        return (
+            crate::units::pure::tool_names::api::refuse(name),
+            None,
+            None,
+        );
     };
     let mut call = match api::parse_shell(schema, args_json) {
         Ok(c) => c,
         Err(e) => {
-            return (ToolOutcome::new(false, e), None);
+            return (ToolOutcome::new(false, e), None, None);
         }
     };
     if ctx.face.bench.private.as_os_str().is_empty() {
@@ -790,6 +799,7 @@ pub(crate) fn run_shell(
                 false,
                 "shell 没有私有沙箱（cwd 为空），这次调用没有执行。".to_string(),
             ),
+            None,
             None,
         );
     }
@@ -818,7 +828,7 @@ pub(crate) fn run_shell(
             &mut call.script,
         )
     {
-        return (refuse(e), None);
+        return (refuse(e), None, None);
     }
     let slot = ctx.shell_live.clone();
     if let Some(slot) = &slot {
@@ -838,10 +848,15 @@ pub(crate) fn run_shell(
         budget,
     };
     if let Some(why) = ctx.exec.precheck(&exec) {
-        return (refuse(why), None);
+        return (refuse(why), None, None);
     }
+    let mut observed = None;
     let got = if ctx.face.mode == crate::units::pure::registry_model::api::ToolMode::ShellOnly {
-        crate::units::business::agentloop::detail::shell_control::run(ctx, &exec, cancel)
+        let (got, worker) = crate::units::business::agentloop::detail::shell_control::run(
+            ctx, &exec, cancel, gate_facts,
+        );
+        observed = Some(worker);
+        got
     } else {
         ctx.exec.run(&exec)
     };
@@ -870,7 +885,7 @@ pub(crate) fn run_shell(
     if let Some(slot) = &slot {
         slot.finish(Some(&facts), outcome.ok, &outcome.output);
     }
-    (outcome, Some(facts))
+    (outcome, Some(facts), observed)
 }
 
 /// 目的：外部工具派发：先定模块（信封里的 module；省略时只有唯一模块才兜底），再查该模块的工具表。

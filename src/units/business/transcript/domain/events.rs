@@ -246,6 +246,16 @@ impl ToolCallView {
             format!("{}.{}", self.module, self.name)
         }
     }
+
+    /// 目的：呈现层判断“成功但带 warning”的显示档位，不必直接依赖内核的 Severity 类型。
+    pub fn warning_severity(&self) -> bool {
+        self.severity == crate::kernel::api::note::Severity::Warning
+    }
+
+    /// 目的：呈现层判断“成功但带 error”的显示档位。
+    pub fn error_severity(&self) -> bool {
+        self.severity == crate::kernel::api::note::Severity::Error
+    }
 }
 
 /// 目的：一条转录行：id = 会话内稳定序号（自 0 递增，回放可复现）。
@@ -467,6 +477,10 @@ impl SessionEvent {
                 "module": v.module,
                 "name": v.name,
                 "ok": v.ok,
+                // 流式卡片与权威转录共用同一套状态字段：不能流式时只有 ok（绿/红），
+                // 定稿后才忽然补出 warning（黄）。severity 描述注意事项，成败仍由 ok 判。
+                "severity": v.severity,
+                "notes": v.notes,
                 "args": v.args,
                 "output": v.output,
             }),

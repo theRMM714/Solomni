@@ -286,17 +286,27 @@ impl SessionOpsService {
 
         let name = spec.name.clone();
         let agent_names: Vec<String> = metas.iter().map(|m| m.name.clone()).collect();
-        // 过期内容替换与保底是**工作根**的会话级事实：顶层由创建向导决定，子会话沿根继承。
-        let (freshness_on, freshness_keep) = spec.freshness.unwrap_or((false, 80));
-        // 约定文档名单同样是工作根的落盘事实：没选取登记处默认，选了先过 `validate_context_list` 同一把尺子。
-        //   落一份具体名单而非引用——登记处怎么改都不影响这条会话，回放与实时才产出同一条请求。
-        let docs = match &spec.context_docs {
-            Some(list) => {
-                crate::units::business::catalog::registry::api::validate_context_list(list)
-                    .map_err(|e| format!("创建被拒：{}", e))?;
-                list.clone()
-            }
-            None => registry.app_settings().context_docs,
+        // 过期内容替换/保底与约定文档名单都是**工作根**的会话级事实：顶层由创建向导决定，子会话沿根继承。
+        // 子会话自己带的 freshness/context_docs 不生效——否则会出现「实时按子 spec，重建按根 meta」两套口径。
+        let (freshness_on, freshness_keep, docs) = if let Some(root_meta) = &parent_meta {
+            (
+                root_meta.context_freshness,
+                root_meta.freshness_keep_percent,
+                root_meta.context_docs.clone(),
+            )
+        } else {
+            let (on, keep) = spec.freshness.unwrap_or((false, 80));
+            // 约定文档名单：没选取登记处默认，选了先过 `validate_context_list` 同一把尺子。
+            //   落一份具体名单而非引用——登记处怎么改都不影响这条会话，回放与实时才产出同一条请求。
+            let docs = match &spec.context_docs {
+                Some(list) => {
+                    crate::units::business::catalog::registry::api::validate_context_list(list)
+                        .map_err(|e| format!("创建被拒：{}", e))?;
+                    list.clone()
+                }
+                None => registry.app_settings().context_docs,
+            };
+            (on, keep, docs)
         };
         let mut meta = SessionMeta {
             multi_nodes: None,
