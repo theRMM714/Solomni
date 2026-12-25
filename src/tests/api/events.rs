@@ -139,6 +139,61 @@ fn history_merge_is_the_transcript_plus_the_bus_tail_without_repeats() {
     }
 }
 
+/// 目的：合流去重按转录条目比较——盘上把相邻行合成一条 transcript 事件，事件台里却可能是一行一条。
+/// 约束：约定文档行与授予行只许各出现一次。
+#[test]
+fn history_merge_counts_transcript_lines_not_whole_event_groups() {
+    use crate::units::business::runtime::api::Handle;
+    use crate::units::business::session_model::api::PROXY;
+    use crate::units::business::session_ops::api::SessionSpec;
+    use crate::units::pure::exec_model::api::Side;
+
+    let ws = Arc::new(super::super::doubles::InMemoryWorkspace::new());
+    ws.seed_text("default", "AGENTS.md", "约定文档正文。\n");
+    let gateway = super::super::doubles::gw(std::collections::BTreeMap::new(), Vec::new());
+    let core =
+        super::super::doubles::core_with_workspace(vec![module_of("a")], gateway, Arc::clone(&ws));
+    let handle = Handle::spawn(core).expect("起核心线程");
+    let faces = Faces::from_handle(&handle);
+    let spec = SessionSpec {
+        context_docs: Some(vec!["AGENTS.md".to_string()]),
+        freshness: None,
+        worktree: true,
+        name: "w-merge-lines".to_string(),
+        kind: PROXY.to_string(),
+        agents: Vec::new(),
+        task: None,
+        delegate: false,
+        permission: None,
+        sandbox: super::super::builders::decl_of(Side::Host, None),
+        workspace: None,
+        root: None,
+    };
+    let (opened, _head) = faces.session_ops.create_work(spec).expect("建代理会话");
+    let (_meta, transcript) = faces.history.open(&opened.sid).expect("读盘上转录");
+    let (tail, _head) = handle.events().tail_excluding(&opened.sid, &transcript);
+    let mut line_ids = Vec::new();
+    for ev in transcript.iter().chain(tail.iter()) {
+        if ev.get("type").and_then(|t| t.as_str()) != Some("transcript") {
+            continue;
+        }
+        if let Some(lines) = ev.get("lines").and_then(|l| l.as_array()) {
+            for line in lines {
+                line_ids.push(
+                    line.get("id")
+                        .and_then(|id| id.as_u64())
+                        .expect("转录行带稳定 id"),
+                );
+            }
+        }
+    }
+    assert_eq!(
+        line_ids,
+        vec![0, 1],
+        "约定文档行与授予行经过盘上 + 尾巴合流后只能各出现一次：{line_ids:?}"
+    );
+}
+
 #[test]
 fn stop_takes_effect_while_generation_is_still_running() {
     // 慢通道与装配在 contract_tests 里共用（intent 的「生成中不许改」测试用的是同一个）。
