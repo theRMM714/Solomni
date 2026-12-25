@@ -125,7 +125,7 @@ node run-tests.js
 
 ### 环境引导自检（`tests/env-bootstrap.mjs`）
 
-- `env.js` 跑在门禁与产品**之前**（`start.bat` / `node env.js setup`）：它坏了等于用户装不上环境。这条自检用**真实子进程**（`<临时根>/env.js setup --yes`）+ **本地应答源**把 Windows 的 MinGW 引导链逐条钉住，并钉住**借用门槛**（借来的 cargo 能打印版本但构建不了时必须拒绝借用）；POSIX 上把 Linux / macOS 的 Zig cc 引导链逐条钉住（宿主 cc 可用时零下载、缺失且同意后才装、无 TTY 不下载、sha256 闸、`--target=` 翻译、macOS 缺 CLT 的准确前置）；只写 `target/test-scratch/`、不碰外网、不装 Rust（假 cargo / rustc）。另跑一次只读的 `node env.js` 自诊断：状态里必须始终有 `build:` 结论，借用不可用时明说"不借用"；并钉住工具链注入判据（active.json → PATH 前置 / `nodeBin` / 在场事实：target 不符不注入、不安全或不在场的 bin 不进 PATH、未登记回退宿主）、python/node 安装链（同意闸、sha256 闸、探针闸、台账身份、active.json 登记、在场跳过）、跨语言安装身份钉住（与 Rust `install_identity` 共享常量）与入口 re-exec（项目内 node 接管 / 守卫防循环 / 未登记与起不来回退宿主）。原样跑它：`node tests/env-bootstrap.mjs`。
+- `env.js` 跑在门禁与产品**之前**（`start.bat` / `node env.js setup`）：它坏了等于用户装不上环境。这条自检用**真实子进程**（`<临时根>/env.js setup --yes`）+ **本地应答源**把 Windows 的 MinGW 引导链逐条钉住，并钉住**借用门槛**（借来的 cargo 能打印版本但构建不了、或低于根 Cargo.toml 的 `rust-version` 时必须拒绝借用）；POSIX 上把 Linux / macOS 的 Zig cc 引导链逐条钉住（宿主 cc 可用时零下载、缺失且同意后才装、无 TTY 不下载、sha256 闸、`--target=` 翻译、macOS 缺 CLT 的准确前置）；只写 `target/test-scratch/`、不碰外网、不装 Rust（假 cargo / rustc）。另跑一次只读的 `node env.js` 自诊断：状态里必须始终有 `build:` 结论，借用不可用时明说"不借用"；并钉住工具链注入判据（active.json → PATH 前置 / `nodeBin` / 在场事实：target 不符不注入、不安全或不在场的 bin 不进 PATH、未登记回退宿主）、python/node 安装链（同意闸、sha256 闸、探针闸、台账身份、active.json 登记、在场跳过）、跨语言安装身份钉住（与 Rust `install_identity` 共享常量）与入口 re-exec（项目内 node 接管 / 守卫防循环 / 未登记与起不来回退宿主）。原样跑它：`node tests/env-bootstrap.mjs`。
 
 | 场景 | 判据 |
 | --- | --- |
@@ -136,6 +136,7 @@ node run-tests.js
 | sha256 不符 | 退出 1、报台账值 / 实际值 / 来源、**保留文件**；只有 `SOLOMNI_ACCEPT_ASSET_CHANGE=1` 放行 |
 | 源不认 Range / 传到一半断开 | 退出 1、明说下载没完成、分片与来源标记都留着 |
 | 借用来的工具链构建不了 | 退出 1、明说"借用不成立"与借来的 host、不打印 `environment ready`（替身：node 冒充 cargo，`--version` 能过、构建探测不过） |
+| 借用来的工具链低于 rust-version | 不借用、改装项目内工具链；比较器与根 Cargo.toml 的声明由自检钉住（`meetsRustVersion`） |
 | 项目内工具链装了一半 | 退出 1、说明项目内工具链构建不了、给"先卸再装"的修复步骤（下载中断会留下这种半套） |
 | POSIX 宿主 `cc` 可用 | 退出 0、零下载、不请求夹具源、不装项目内 cc |
 | POSIX 宿主 `cc` 缺失 + `--yes` | 退出 0、过 sha256、装出 `cc/gcc/g++/clang…` 包装、`--target=x86_64-unknown-linux-gnu` 翻成 Zig 认的形态 |
@@ -284,7 +285,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 ```
 
 - 入口与门禁共用同一份环境解析（[env.js](../../env.js)）：借用系统 `cargo` 可以，但 `CARGO_HOME` 与临时目录仍钉在项目内。
-- 借用的门槛是**能构建**：借用前编译并链接一个空程序，链接不了就当没有可用工具链（Windows 上 msvc host 缺 `link.exe` 是常见原因），如实报出 host 与编译器原文，再走项目内安装。
+- 借用的门槛是**能构建且满足根 Cargo.toml 的 `rust-version`**：借用前编译并链接一个空程序，链接不了就当没有可用工具链（Windows 上 msvc host 缺 `link.exe` 是常见原因）；`cargo -vV` 的 `release:` 低于 `rust-version` 同样不借用——不拿旧 Rust 硬顶新 MSRV，改装项目内工具链。两种拒绝都如实报出原因（host / 借来的版本与要求），再走项目内安装。
 
 - **开发环境同步**：换机器 / 换人开发时跑 `node setup-dev.js`（`--check` 只读校验）。它统一用**项目内**工具链（`platform/<os>/rustup`、`platform/<os>/cargo`），组件、交叉 target、项目内工具与前端 node 依赖（`npm ci` 装 `node_modules`）都装那里——**不写系统 `~/.rustup`、`~/.cargo`**；运行前提工具链（Python / Node）经 `env.js` 统一引导一并装进项目内（与 Rust 同等待遇），node/python 探测走注入后的 PATH；条目清单见 [dev-tools.js](../../dev-tools.js)。
 - 交叉 target 按宿主登记（`dev-tools.js` 的 `targets[].hosts`）：只装本机能验证的目标——Windows 宿主装 Linux 目标、Linux / macOS 宿主装 Windows 目标、只有 macOS 宿主装两个 Apple 目标；注定 `env-skip` 的目标不排队。装机侧（`setup-dev.js`）与门禁侧（`run-tests.js` 的 `CROSS_TARGETS`）按同一份 `hosts` 过滤，宿主 key 只在 `env.js` 的 `osKey` 推导一次。

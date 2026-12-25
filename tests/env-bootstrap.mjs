@@ -713,6 +713,18 @@ function toolchainIdentityPin() {
   console.log("PASS toolchain-identity-pin");
 }
 
+/** 目的：rust-version 门槛自检——借来的 cargo 低于根 Cargo.toml 的最低 Rust 时必须不借用。 */
+function rustVersionGateSelfCheck() {
+  const envLayer = require(path.join(ROOT, "env.js"));
+  assert.equal(envLayer.meetsRustVersion("1.101.0", "1.101"), true, "补零后的高版本要满足");
+  assert.equal(envLayer.meetsRustVersion("1.100.1", "1.101"), false, "低于 rust-version 的借用工具链不能放行");
+  assert.equal(envLayer.meetsRustVersion("1.101.0", null), true, "没有声明 rust-version 就不拦");
+  assert.equal(envLayer.meetsRustVersion("", "1.101"), false, "读不到借来工具的版本不能当满足");
+  const declared = (fs.readFileSync(path.join(ROOT, "Cargo.toml"), "utf8").match(/^\s*rust-version\s*=\s*"([^"]+)"/m) || [])[1] || null;
+  assert.equal(envLayer.requiredRustVersion(), declared, "要从根 Cargo.toml 读 rust-version");
+  console.log("PASS rust-version-gate");
+}
+
 /**
  * 目的：python/node 脚本侧安装链自检——真清单布局 + 本地应答源，钉住同意闸、校验闸、探针闸、
  *   台账身份与 active.json 合并登记、在场跳过（不重复下载）。
@@ -1138,6 +1150,7 @@ if (!IS_WIN) {
   // Windows 的 MinGW 用例不适用；POSIX 走 Zig cc 自举用例（本地夹具，不连外网）。
   await runPosixCases();
   toolchainIdentityPin();
+  rustVersionGateSelfCheck();
   await toolchainInstallCases();
   toolchainInjectionSelfCheck();
   reexecSelfCheck();
@@ -1147,6 +1160,7 @@ if (!IS_WIN) {
   fs.rmSync(SCRATCH, { recursive: true, force: true });
   for (const c of CASES) await runCase(c);
   toolchainIdentityPin();
+  rustVersionGateSelfCheck();
   await toolchainInstallCases();
   toolchainInjectionSelfCheck();
   reexecSelfCheck();
