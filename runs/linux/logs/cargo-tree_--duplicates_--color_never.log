@@ -1,0 +1,257 @@
+base64 v0.22.1
+└── alacritty_terminal v0.26.0
+    └── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+
+base64 v0.23.1
+├── hyper-util v0.1.21
+│   ├── hyper-rustls v0.27.10
+│   │   └── reqwest v0.13.5
+│   │       ├── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+│   │       └── solomni-kernel v0.1.0 (/home/runner/work/Solomni/Solomni/crates/kernel)
+│   │           ├── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+│   │           ├── solomni-download v0.1.0 (/home/runner/work/Solomni/Solomni/crates/download)
+│   │           │   └── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+│   │           └── solomni-work v0.1.0 (/home/runner/work/Solomni/Solomni/crates/work)
+│   │               └── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+│   └── reqwest v0.13.5 (*)
+├── reqwest v0.13.5 (*)
+├── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+├── ureq v3.5.2
+│   ├── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+│   ├── solomni-download v0.1.0 (/home/runner/work/Solomni/Solomni/crates/download) (*)
+│   └── solomni-kernel v0.1.0 (/home/runner/work/Solomni/Solomni/crates/kernel) (*)
+└── ureq-proto v0.7.1
+    └── ureq v3.5.2 (*)
+
+getrandom v0.2.17
+└── ring v0.17.14
+    ├── rustls v0.23.46
+    │   ├── hyper-rustls v0.27.10 (*)
+    │   ├── reqwest v0.13.5 (*)
+    │   ├── rustls-platform-verifier v0.7.1
+    │   │   ├── reqwest v0.13.5 (*)
+    │   │   ├── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+    │   │   └── solomni-kernel v0.1.0 (/home/runner/work/Solomni/Solomni/crates/kernel) (*)
+    │   ├── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+    │   ├── solomni-kernel v0.1.0 (/home/runner/work/Solomni/Solomni/crates/kernel) (*)
+    │   ├── tokio-rustls v0.26.6
+    │   │   ├── hyper-rustls v0.27.10 (*)
+    │   │   └── reqwest v0.13.5 (*)
+    │   └── ureq v3.5.2 (*)
+    └── rustls-webpki v0.103.16
+        ├── rustls v0.23.46 (*)
+        └── rustls-platform-verifier v0.7.1 (*)
+
+getrandom v0.4.3
+├── crypto-common v0.2.2
+│   ├── aead v0.6.1
+│   │   └── chacha20poly1305 v0.11.0
+│   │       └── solomni-kernel v0.1.0 (/home/runner/work/Solomni/Solomni/crates/kernel) (*)
+│   ├── cipher v0.5.2
+│   │   ├── aes v0.9.4
+│   │   │   └── secret-service v6.0.0
+│   │   │       └── solomni-kernel v0.1.0 (/home/runner/work/Solomni/Solomni/crates/kernel) (*)
+│   │   ├── cbc v0.2.1
+│   │   │   └── secret-service v6.0.0 (*)
+│   │   ├── chacha20 v0.10.2
+│   │   │   ├── chacha20poly1305 v0.11.0 (*)
+│   │   │   └── rand v0.10.5
+│   │   │       └── tungstenite v0.30.0
+│   │   │           └── tokio-tungstenite v0.30.0
+│   │   │               ├── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+│   │   │               └── solomni-kernel v0.1.0 (/home/runner/work/Solomni/Solomni/crates/kernel) (*)
+│   │   └── chacha20poly1305 v0.11.0 (*)
+│   ├── digest v0.11.3
+│   │   ├── blake2 v0.11.0
+│   │   │   └── argon2 v0.6.0
+│   │   │       └── solomni-kernel v0.1.0 (/home/runner/work/Solomni/Solomni/crates/kernel) (*)
+│   │   ├── hmac v0.13.0
+│   │   │   └── hkdf v0.13.0
+│   │   │       └── secret-service v6.0.0 (*)
+│   │   ├── sha1 v0.11.0
+│   │   │   └── tungstenite v0.30.0 (*)
+│   │   └── sha2 v0.11.1
+│   │       ├── lzma-rust2 v0.25.0
+│   │       │   ├── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+│   │       │   └── solomni-kernel v0.1.0 (/home/runner/work/Solomni/Solomni/crates/kernel) (*)
+│   │       │   [dev-dependencies]
+│   │       │   └── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+│   │       └── secret-service v6.0.0 (*)
+│   └── universal-hash v0.6.1
+│       └── poly1305 v0.9.1
+│           └── chacha20poly1305 v0.11.0 (*)
+├── password-hash v0.6.1
+│   └── argon2 v0.6.0 (*)
+├── phc v0.6.1
+│   └── password-hash v0.6.1 (*)
+├── rand v0.10.5 (*)
+├── secret-service v6.0.0 (*)
+├── solomni-kernel v0.1.0 (/home/runner/work/Solomni/Solomni/crates/kernel) (*)
+└── zip v9.3.0
+    ├── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+    └── solomni-kernel v0.1.0 (/home/runner/work/Solomni/Solomni/crates/kernel) (*)
+
+serde v1.0.230
+├── secret-service v6.0.0 (*)
+├── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+├── solomni-cli v0.1.0 (/home/runner/work/Solomni/Solomni/crates/cli)
+│   └── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+├── solomni-download v0.1.0 (/home/runner/work/Solomni/Solomni/crates/download) (*)
+├── solomni-kernel v0.1.0 (/home/runner/work/Solomni/Solomni/crates/kernel) (*)
+├── solomni-work v0.1.0 (/home/runner/work/Solomni/Solomni/crates/work) (*)
+├── yaml_serde v0.10.7
+│   ├── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+│   ├── solomni-cli v0.1.0 (/home/runner/work/Solomni/Solomni/crates/cli) (*)
+│   └── solomni-work v0.1.0 (/home/runner/work/Solomni/Solomni/crates/work) (*)
+├── zbus v6.6.0
+│   └── secret-service v6.0.0 (*)
+├── zbus_utils v6.2.0
+│   └── zbus v6.6.0 (*)
+└── zcheapstr v1.4.0
+    └── zbus v6.6.0 (*)
+
+serde v1.0.230
+└── zbus_utils v6.2.0
+    └── zbus_macros v6.6.0 (proc-macro)
+        └── zbus v6.6.0 (*)
+
+serde_core v1.0.230
+├── serde v1.0.230 (*)
+├── serde_json v1.0.157
+│   ├── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+│   ├── solomni-cli v0.1.0 (/home/runner/work/Solomni/Solomni/crates/cli) (*)
+│   ├── solomni-download v0.1.0 (/home/runner/work/Solomni/Solomni/crates/download) (*)
+│   ├── solomni-kernel v0.1.0 (/home/runner/work/Solomni/Solomni/crates/kernel) (*)
+│   └── solomni-work v0.1.0 (/home/runner/work/Solomni/Solomni/crates/work) (*)
+└── uuid v1.29.3
+    └── zbus v6.6.0 (*)
+
+serde_core v1.0.230
+└── serde v1.0.230 (*)
+
+syn v2.0.119
+└── thiserror-impl v1.0.69 (proc-macro)
+    └── thiserror v1.0.69
+        └── filedescriptor v0.8.3
+            └── portable-pty v0.9.0
+                └── solomni-kernel v0.1.0 (/home/runner/work/Solomni/Solomni/crates/kernel) (*)
+
+syn v3.0.6
+├── async-trait v0.1.92 (proc-macro)
+│   └── zbus v6.6.0 (*)
+├── displaydoc v0.2.7 (proc-macro)
+│   ├── icu_collections v2.4.0
+│   │   ├── icu_normalizer v2.4.0
+│   │   │   └── idna_adapter v1.2.2
+│   │   │       └── idna v1.1.0
+│   │   │           └── url v2.5.9
+│   │   │               ├── reqwest v0.13.5 (*)
+│   │   │               └── tower-http v0.6.11
+│   │   │                   └── reqwest v0.13.5 (*)
+│   │   └── icu_properties v2.4.0
+│   │       └── idna_adapter v1.2.2 (*)
+│   ├── icu_locale_core v2.4.0
+│   │   ├── icu_properties v2.4.0 (*)
+│   │   └── icu_provider v2.4.0
+│   │       ├── icu_normalizer v2.4.0 (*)
+│   │       └── icu_properties v2.4.0 (*)
+│   ├── icu_properties v2.4.0 (*)
+│   ├── icu_provider v2.4.0 (*)
+│   ├── tinystr v0.8.5
+│   │   ├── icu_locale_core v2.4.0 (*)
+│   │   └── unic-langid-impl v0.9.6
+│   │       └── unic-langid v0.9.6
+│   │           ├── fluent-bundle v0.16.0
+│   │           │   └── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+│   │           ├── fluent-langneg v0.13.1
+│   │           │   └── fluent-bundle v0.16.0 (*)
+│   │           ├── intl-memoizer v0.5.3
+│   │           │   └── fluent-bundle v0.16.0 (*)
+│   │           ├── intl_pluralrules v7.0.2
+│   │           │   └── fluent-bundle v0.16.0 (*)
+│   │           └── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+│   └── zerotrie v0.2.5
+│       ├── icu_properties v2.4.0 (*)
+│       └── icu_provider v2.4.0 (*)
+├── futures-macro v0.3.34 (proc-macro)
+│   └── futures-util v0.3.34
+│       ├── hyper-util v0.1.21 (*)
+│       ├── reqwest v0.13.5 (*)
+│       ├── secret-service v6.0.0 (*)
+│       ├── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+│       ├── solomni-kernel v0.1.0 (/home/runner/work/Solomni/Solomni/crates/kernel) (*)
+│       ├── tokio-tungstenite v0.30.0 (*)
+│       ├── tower v0.5.3
+│       │   ├── reqwest v0.13.5 (*)
+│       │   └── tower-http v0.6.11 (*)
+│       └── tower-http v0.6.11 (*)
+├── serde_derive v1.0.230 (proc-macro)
+│   ├── serde v1.0.230 (*)
+│   └── serde v1.0.230 (*)
+├── serde_repr v0.1.21 (proc-macro)
+│   └── zbus v6.6.0 (*)
+├── synstructure v0.14.0
+│   ├── yoke-derive v0.8.4 (proc-macro)
+│   │   └── yoke v0.8.4
+│   │       ├── icu_collections v2.4.0 (*)
+│   │       ├── icu_provider v2.4.0 (*)
+│   │       ├── zerotrie v0.2.5 (*)
+│   │       └── zerovec v0.11.9
+│   │           ├── icu_collections v2.4.0 (*)
+│   │           ├── icu_locale_core v2.4.0 (*)
+│   │           ├── icu_normalizer v2.4.0 (*)
+│   │           ├── icu_properties v2.4.0 (*)
+│   │           ├── icu_provider v2.4.0 (*)
+│   │           ├── potential_utf v0.1.6
+│   │           │   └── icu_collections v2.4.0 (*)
+│   │           └── tinystr v0.8.5 (*)
+│   └── zerofrom-derive v0.1.8 (proc-macro)
+│       └── zerofrom v0.1.8
+│           ├── icu_collections v2.4.0 (*)
+│           ├── icu_provider v2.4.0 (*)
+│           ├── yoke v0.8.4 (*)
+│           ├── zerotrie v0.2.5 (*)
+│           └── zerovec v0.11.9 (*)
+├── thiserror-impl v2.0.21 (proc-macro)
+│   └── thiserror v2.0.21
+│       ├── fluent-syntax v0.12.0
+│       │   └── fluent-bundle v0.16.0 (*)
+│       └── tungstenite v0.30.0 (*)
+├── tokio-macros v2.7.2 (proc-macro)
+│   └── tokio v1.54.1
+│       ├── async-compression v0.4.51
+│       │   └── tower-http v0.6.11 (*)
+│       ├── hyper v1.12.0
+│       │   ├── hyper-rustls v0.27.10 (*)
+│       │   ├── hyper-util v0.1.21 (*)
+│       │   └── reqwest v0.13.5 (*)
+│       ├── hyper-rustls v0.27.10 (*)
+│       ├── hyper-util v0.1.21 (*)
+│       ├── reqwest v0.13.5 (*)
+│       ├── solomni v0.1.0 (/home/runner/work/Solomni/Solomni)
+│       ├── solomni-kernel v0.1.0 (/home/runner/work/Solomni/Solomni/crates/kernel) (*)
+│       ├── tokio-rustls v0.26.6 (*)
+│       ├── tokio-tungstenite v0.30.0 (*)
+│       ├── tokio-util v0.7.20
+│       │   ├── reqwest v0.13.5 (*)
+│       │   └── tower-http v0.6.11 (*)
+│       ├── tower v0.5.3 (*)
+│       └── tower-http v0.6.11 (*)
+├── yoke-derive v0.8.4 (proc-macro) (*)
+├── zbus_macros v6.6.0 (proc-macro) (*)
+├── zbus_utils v6.2.0 (*)
+├── zerofrom-derive v0.1.8 (proc-macro) (*)
+└── zerovec-derive v0.11.7 (proc-macro)
+    └── zerovec v0.11.9 (*)
+
+thiserror v1.0.69 (*)
+
+thiserror v2.0.21 (*)
+
+thiserror-impl v1.0.69 (proc-macro) (*)
+
+thiserror-impl v2.0.21 (proc-macro) (*)
+
+zbus_utils v6.2.0 (*)
+
+zbus_utils v6.2.0 (*)
