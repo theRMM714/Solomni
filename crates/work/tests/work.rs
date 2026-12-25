@@ -549,4 +549,313 @@ fn cli_schema_is_machine_readable_and_does_not_execute() {
     let clone: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(clone["params"]["label"]["default"], "test");
     assert_eq!(clone["params"]["clean"]["type"], "boolean");
+
+    let (code, out, err) = io(&home, &["history", "squash", "--schema"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let history: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(history["id"], "history");
+    assert_eq!(history["params"]["message"]["required"], true);
+    assert_eq!(history["params"]["all"]["type"], "boolean");
+}
+
+fn commit_named(home: &Path, root: &Path, name: &str, text: &str, message: &str) -> u64 {
+    fs::write(root.join(name), text).unwrap();
+    let (code, out, err) = io(home, &["add", name]);
+    assert_eq!(code, 0, "{out}{err}");
+    let (code, out, err) = io(home, &["commit", "-m", message]);
+    assert_eq!(code, 0, "{out}{err}");
+    let head = WorkService::local().info(home).unwrap().head.unwrap();
+    assert!(out.contains(&head.to_string()), "{out}");
+    head
+}
+
+fn seeded_history(base: &Path, prefix: &str) -> (PathBuf, PathBuf, Vec<u64>) {
+    let (home, root) = init(base, prefix);
+    let mut ids = Vec::new();
+    for (i, name) in ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt"]
+        .iter()
+        .enumerate()
+    {
+        ids.push(commit_named(
+            &home,
+            &root,
+            name,
+            &format!("v{}", i + 1),
+            &format!("提交 {}", i + 1),
+        ));
+    }
+    (home, root, ids)
+}
+
+#[test]
+fn history_squash_all_last_and_range_rewrite_the_head_chain() {
+    let base = temp("squash-range");
+    let svc = WorkService::local();
+
+    let (home, root, ids) = seeded_history(&base, "all");
+    let (code, out, err) = io(&home, &["history", "squash", "--all", "-m", "重新开始"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let head = svc.info(&home).unwrap().head.unwrap();
+    assert_ne!(head, ids[4]);
+    assert!(out.contains("5"), "{out}");
+    let log = svc.log(&home, 20, None).unwrap();
+    assert_eq!(log.total, 1);
+    assert_eq!(log.commits[0].message, "重新开始");
+    assert_eq!(log.commits[0].parent, None);
+    for (i, name) in ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt"]
+        .iter()
+        .enumerate()
+    {
+        assert_eq!(
+            fs::read_to_string(root.join(name)).unwrap(),
+            format!("v{}", i + 1)
+        );
+    }
+    assert!(
+        svc.commit_view(&home, ids[0]).is_err(),
+        "旧提交应从重建后的历史里消失"
+    );
+
+    let (home, _root, ids) = seeded_history(&base, "last");
+    let (code, out, err) = io(
+        &home,
+        &["history", "squash", "--last", "2", "-m", "最近两条"],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let report = svc.log(&home, 20, None).unwrap();
+    assert_eq!(report.total, 4);
+    let new_head = svc.info(&home).unwrap().head.unwrap();
+    assert_ne!(new_head, ids[4]);
+    let detail = svc.commit_view(&home, new_head).unwrap();
+    assert_eq!(detail.parent, Some(ids[2]));
+    assert!(svc.commit_view(&home, ids[3]).is_err());
+    assert!(svc.commit_view(&home, ids[4]).is_err());
+    assert!(
+        svc.commit_view(&home, ids[2]).is_ok(),
+        "范围的边界父提交保留"
+    );
+
+    let (home, _root, ids) = seeded_history(&base, "range");
+    let range = format!("{}..{}", ids[1], ids[4]);
+    let (code, out, err) = io(
+        &home,
+        &["history", "squash", "--range", &range, "-m", "中间三条"],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let new_head = svc.info(&home).unwrap().head.unwrap();
+    let detail = svc.commit_view(&home, new_head).unwrap();
+    assert_eq!(
+        detail.parent,
+        Some(ids[1]),
+        "base 排除，新提交接在 base 后面"
+    );
+    assert_eq!(svc.log(&home, 20, None).unwrap().total, 3);
+    assert!(svc.commit_view(&home, ids[2]).is_err());
+    assert!(svc.commit_view(&home, ids[1]).is_ok());
+}
+
+#[test]
+fn history_squash_validates_range_selectors_upstream_and_staging() {
+    let base = temp("squash-invalid");
+    let svc = WorkService::local();
+    let (home, root, ids) = seeded_history(&base, "invalid");
+    let before = svc.info(&home).unwrap().head.unwrap();
+    let range = format!("{}..{}", ids[2], ids[1]);
+    let cases: Vec<Vec<String>> = vec![
+        vec![
+            "history".into(),
+            "squash".into(),
+            "--last".into(),
+            "1".into(),
+            "-m".into(),
+            "x".into(),
+        ],
+        vec![
+            "history".into(),
+            "squash".into(),
+            "--range".into(),
+            range,
+            "-m".into(),
+            "x".into(),
+        ],
+        vec!["history".into(), "squash".into(), "--all".into()],
+        vec![
+            "history".into(),
+            "squash".into(),
+            "--all".into(),
+            "--last".into(),
+            "2".into(),
+            "-m".into(),
+            "x".into(),
+        ],
+    ];
+    for args in cases {
+        let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+        let (code, _stdout, _stderr) = io(&home, &argv);
+        assert_ne!(code, 0, "{args:?} 应被拒绝");
+        assert_eq!(
+            svc.info(&home).unwrap().head,
+            Some(before),
+            "失败不能改 HEAD"
+        );
+    }
+
+    fs::write(root.join("a.txt"), "staged").unwrap();
+    assert_eq!(io(&home, &["add", "a.txt"]).0, 0);
+    let (code, _out, err) = io(&home, &["history", "squash", "--all", "-m", "x"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("暂存区"), "{err}");
+    assert_eq!(svc.info(&home).unwrap().head, Some(before));
+
+    let (up_home, up_root) = init(&base, "up-invalid");
+    commit_named(&up_home, &up_root, "main.txt", "main", "main 1");
+    let (child_home, child_root) = init(&base, "child-invalid");
+    assert_eq!(io(&child_home, &["set-upstream", &arg(&up_home)]).0, 0);
+    assert_eq!(io(&child_home, &["pull"]).0, 0);
+    commit_named(&child_home, &child_root, "x.txt", "x", "local 1");
+    commit_named(&child_home, &child_root, "y.txt", "y", "local 2");
+    let (code, _out, err) = io(&child_home, &["history", "squash", "--all", "-m", "x"]);
+    assert_ne!(code, 0);
+    assert!(err.contains("上游"), "{err}");
+    let (code, out, err) = io(
+        &child_home,
+        &["history", "squash", "--last", "2", "-m", "本地两条"],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+}
+
+#[test]
+fn squash_push_uses_the_sync_base_after_the_mainline_is_rebuilt() {
+    let base = temp("squash-main-rebuild");
+    let svc = WorkService::local();
+    let (up_home, up_root) = init(&base, "up-rebuild");
+    commit_named(&up_home, &up_root, "base.txt", "base", "base");
+    let (child_home, child_root) = init(&base, "child-rebuild");
+    assert_eq!(io(&child_home, &["set-upstream", &arg(&up_home)]).0, 0);
+    assert_eq!(io(&child_home, &["pull"]).0, 0);
+    let local1 = commit_named(&child_home, &child_root, "one.txt", "one", "one");
+    let local2 = commit_named(&child_home, &child_root, "two.txt", "two", "two");
+    commit_named(&up_home, &up_root, "main.txt", "main", "main moved");
+    let (code, out, err) = io(&up_home, &["history", "squash", "--all", "-m", "主线重建"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let rebuilt = svc.info(&up_home).unwrap().head.unwrap();
+    assert!(
+        svc.commit_view(&up_home, svc.info(&up_home).unwrap().head.unwrap())
+            .is_ok()
+    );
+    let report = svc
+        .push_squash(
+            &child_home,
+            &solomni_work::api::SquashPushRequest {
+                message: "把会话改动合进主线".into(),
+                author: "a".into(),
+                time: 123,
+            },
+        )
+        .unwrap();
+    assert_eq!(report.folded, 2);
+    let head = svc.info(&up_home).unwrap().head.unwrap();
+    assert_eq!(report.upstream_head, Some(head));
+    assert_eq!(svc.info(&child_home).unwrap().head, Some(head));
+    let detail = svc.commit_view(&up_home, head).unwrap();
+    assert_eq!(
+        detail.parent,
+        Some(rebuilt),
+        "主线新增一个提交，不改写主线历史"
+    );
+    assert!(up_root.join("main.txt").is_file());
+    assert_eq!(
+        fs::read_to_string(child_root.join("one.txt")).unwrap(),
+        "one"
+    );
+    assert_eq!(
+        fs::read_to_string(child_root.join("two.txt")).unwrap(),
+        "two"
+    );
+    let main_log: Vec<u64> = svc
+        .log(&up_home, 100, None)
+        .unwrap()
+        .commits
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
+    let child_log: Vec<u64> = svc
+        .log(&child_home, 100, None)
+        .unwrap()
+        .commits
+        .into_iter()
+        .map(|c| c.id)
+        .collect();
+    assert_eq!(child_log, main_log, "成功后会话与主线的可见当前历史一致");
+    assert!(svc.commit_view(&child_home, local1).is_err());
+    assert!(svc.commit_view(&child_home, local2).is_err());
+    let status = svc.status(&child_home).unwrap();
+    assert_eq!((status.ahead, status.behind), (0, 0));
+}
+
+#[test]
+fn squash_push_with_no_local_commits_aligns_after_mainline_rebuild() {
+    let base = temp("squash-align");
+    let svc = WorkService::local();
+    let (up_home, up_root) = init(&base, "up-align");
+    commit_named(&up_home, &up_root, "a.txt", "a", "a");
+    commit_named(&up_home, &up_root, "b.txt", "b", "b");
+    let (child_home, _child_root) = init(&base, "child-align");
+    assert_eq!(io(&child_home, &["set-upstream", &arg(&up_home)]).0, 0);
+    assert_eq!(io(&child_home, &["pull"]).0, 0);
+    let (code, out, err) = io(&up_home, &["history", "squash", "--all", "-m", "新历史"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let rebuilt = svc.info(&up_home).unwrap().head.unwrap();
+    let report = svc
+        .push_squash(
+            &child_home,
+            &solomni_work::api::SquashPushRequest {
+                message: "同步主线".into(),
+                author: "a".into(),
+                time: 124,
+            },
+        )
+        .unwrap();
+    assert_eq!(report.folded, 0);
+    assert_eq!(report.upstream_head, Some(rebuilt));
+    assert_eq!(svc.info(&child_home).unwrap().head, Some(rebuilt));
+    let status = svc.status(&child_home).unwrap();
+    assert_eq!((status.ahead, status.behind), (0, 0));
+}
+
+#[test]
+fn squash_push_conflict_leaves_both_heads_and_the_main_worktree_unchanged() {
+    let base = temp("squash-conflict");
+    let svc = WorkService::local();
+    let (up_home, up_root) = init(&base, "up-conflict");
+    commit_named(&up_home, &up_root, "a.txt", "base", "base");
+    let (child_home, child_root) = init(&base, "child-conflict");
+    assert_eq!(io(&child_home, &["set-upstream", &arg(&up_home)]).0, 0);
+    assert_eq!(io(&child_home, &["pull"]).0, 0);
+    fs::write(child_root.join("a.txt"), "mine").unwrap();
+    assert_eq!(io(&child_home, &["add", "a.txt"]).0, 0);
+    assert_eq!(io(&child_home, &["commit", "-m", "mine"]).0, 0);
+    fs::write(up_root.join("a.txt"), "theirs").unwrap();
+    assert_eq!(io(&up_home, &["add", "a.txt"]).0, 0);
+    assert_eq!(io(&up_home, &["commit", "-m", "theirs"]).0, 0);
+    let main_head = svc.info(&up_home).unwrap().head;
+    let child_head = svc.info(&child_home).unwrap().head;
+    let err = svc
+        .push_squash(
+            &child_home,
+            &solomni_work::api::SquashPushRequest {
+                message: "不能覆盖主线".into(),
+                author: "a".into(),
+                time: 55,
+            },
+        )
+        .unwrap_err();
+    assert!(err.contains("冲突") && err.contains("a.txt"), "{err}");
+    assert_eq!(svc.info(&up_home).unwrap().head, main_head);
+    assert_eq!(svc.info(&child_home).unwrap().head, child_head);
+    assert_eq!(fs::read_to_string(up_root.join("a.txt")).unwrap(), "theirs");
+    assert_eq!(
+        fs::read_to_string(child_root.join("a.txt")).unwrap(),
+        "mine"
+    );
 }

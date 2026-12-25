@@ -856,6 +856,27 @@ impl Core {
         self.session_ops.work_log(sid, limit, before)
     }
 
+    /// 目的：薄转发到版本服务的提交历史页码分页。
+    pub fn work_history_page(
+        &self,
+        sid: &str,
+        page: usize,
+        page_size: usize,
+        view: Option<&str>,
+    ) -> Result<crate::units::business::versions::api::WorkHistoryPage, String> {
+        self.session_ops
+            .work_history_page(sid, page, page_size, view)
+    }
+
+    /// 目的：薄转发到版本服务的用户历史重建用例。
+    pub fn work_history_squash(
+        &mut self,
+        work: &str,
+        req: &crate::units::business::versions::api::HistorySquashRequest,
+    ) -> Result<crate::units::business::versions::api::HistorySquashReport, String> {
+        self.session_ops.work_history_squash(&self.turn, work, req)
+    }
+
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn work_commit_view(
         &self,

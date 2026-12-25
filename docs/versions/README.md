@@ -8,11 +8,11 @@
 
 - 管：**产品适配**——`VersionService` 持 `Workspace` 与 `solomni-work::WorkService`，把旧入站面的 `(work 树, agent, session)` 翻成 work 实例：
   - 主 work：实例目录 = 工作区 `.work`，本分支根目录 = 共享区（产品内 `work/` 或外部根）；`work_import_root` / `work_sync` / `work_auto_commit` / `work_commit_user_file` 都落在主 work。
-  - 会话 work：实例目录 = `.works/<树>/<agent>/.work`，本分支根目录 = 该 agent 私有沙箱；上游 = 工作区主 work。首次使用时自动拉取上游当前头。`work_add` / `work_commit` / `work_push` / `work_pull` / `work_status` / `work_diff` / `work_restore` 都落在会话 work。
+  - 会话 work：实例目录 = `.works/<树>/<agent>/.work`，本分支根目录 = 该 agent 私有沙箱；上游 = 工作区主 work。首次使用时自动拉取上游当前头。`work_add` / `work_commit` / `work_push` / `work_push_squash` / `work_pull` / `work_status` / `work_diff` / `work_restore` 都落在会话 work。
   - 消息锚点与 fork：锚点用 crate 的 `snapshot` 把会话工作树拍成不移动 head 的提交，索引落工作区 `.anchors/<session>.json`；fork 用 `fork_from` 从锚点提交派生新树的新 work。
-- 管：**版本工具**的处理器与回执：`work_add` / `work_commit` / `work_push` / `work_ignore` / `work_pull` / `work_sync` / `work_restore` 与只读组 `work_status` / `work_log` / `work_show` / `work_diff`。工具名与回执文本由 `src/units/business/versions/domain/work_tools.rs` 渲染；是否进面由会话模式工具组与工作台策略的 `tools()` 决定，不硬编码工具面。
+- 管：**版本工具**的处理器与回执：`work_add` / `work_commit` / `work_push` / `work_push_squash` / `work_ignore` / `work_pull` / `work_sync` / `work_restore` 与只读组 `work_status` / `work_log` / `work_show` / `work_diff`。工具名与回执文本由 `src/units/business/versions/domain/work_tools.rs` 渲染；是否进面由会话模式工具组与工作台策略的 `tools()` 决定，不硬编码工具面。用户历史重建 `work_history_squash` 与分页读取 `work_history_page` 只是动作；通用 `work history squash` 不进 agent 工具组，受控 `ScopedBackend` 也拒绝它。
 - 管：**工作台策略**：`versioned`（独立工作树：共享区只读、围栏需求必填，给版本工具挂执行者）与 `plain`（共享工作树：共享区可写，回合边界用 `SharedDriver` 自动提交主 work）。
-- 管：**锚点索引与历史聚合**：产品侧按工作区保存会话锚点；`work_log` / `work_show` 跨主 work 与会话 work 找到提交（同号提交去重）。
+- 管：**锚点索引与历史聚合**：产品侧按工作区保存会话锚点；`work_log` / `work_history_page` / `work_show` 跨主 work 与会话 work 找到提交（同号提交去重）。历史页在新建视图时取一次快照并缓存轻量条目，之后按 `page` / `page_size` / `view` 返回稳定页并带 `total_pages`，不再受单向游标 200 条上限影响。
 - 不管：**版本控制语义与存储**——配置、对象库、提交、三方合并、冲突暂停与续做、上游同步都在 [`crates/work`](../../crates/work/README.md)；本单元不再嵌自己的版本库。
 - 不管：**目录在哪儿**——布局、沙箱、外部根绑定在 `workspace`；本单元只问根并写产品侧 `.works` / `.anchors`。
 
@@ -24,7 +24,8 @@
 - 状态归属：版本库状态（对象、提交、暂存、冲突续做、上游）归 work 实例；主 work 归工作区（`.work`），每个会话树每个 agent 一份会话 work（`.works/<树>/<agent>/.work`）。产品侧只额外持有消息锚点索引（工作区 `.anchors/`），由本单元读写。工作区布局必须由真实文件系统承载（`Workspace::layout_is_persistent`）；内存替身不执行版本操作。
 - **共享工作树**：工具写入共享区后，`SharedDriver` 在写入/批次结束调 `work_auto_commit` 把改动并成主 work 提交；工具面不发版本读写组。共享区的提交历史仍可在 Web / 动作面只读查看（`work_log` / `work_show`）；版本写动作（`work_add` / `work_commit` / `work_push` / `work_sync` / `work_restore` / `work_ignore` / `work_pull`）继续按 plain 拒绝。
 - **大资产**：主 work / 会话 work 的对象库按资产引用存（`b:` 单对象，`m:` 分块清单，见 [`crates/work`](../../crates/work/README.md)）；单文件上限 16 GiB，超过 64 MiB 走 8 MiB 分块。用户投喂经 `work_commit_user_file` 从落盘文件流式写共享区并做 user 提交；上传由 session_ops 的可续传分片协议推进，暂存在工作区 `.uploads/`。
-- **独立工作树**：首用时把上游（主 work）当前树拉到会话 work 与其沙箱；`work_add` 暂存、`work_commit` 提交到会话 work 的本地分支、`work_push` 把本地提交逐个重放到主 work 并更新共享区；`work_pull` 把上游变化重放到会话 work 而不发布。冲突时 crate 写冲突标记与 crate 的重放状态文件（`crates/work/src/local.rs`），解决后用 `work_add` 暂存冲突路径再重试。
+- **独立工作树**：首用时把上游（主 work）当前树拉到会话 work 与其沙箱；`work_add` 暂存、`work_commit` 提交到会话 work 的本地分支、`work_push` 把同步基线之后的本地提交逐个重放到主 work 并更新共享区；`work_pull` 把上游变化重放到会话 work 而不发布。**同步基线**是会话 work 自己保存的上次对齐提交，不靠找上游共同祖先；因此用户在主 work 上重建历史不需要先处理会话 work。`work_push_squash` 把基线之后的净改动一次三方合并成主 work 一个新提交，然后让两边 HEAD、工作树与可见历史完全相同并清掉旧本地提交；冲突时主线不动、报冲突路径。冲突时 crate 写冲突标记与重放状态（`crates/work/src/local.rs`），解决后用 `work_add` 暂存冲突路径再重试。
+- **用户重建历史**：工作区菜单“重建历史…”调用 `work_history_squash`，对主 work 当前 HEAD 的整条连续历史做 `history squash --all`。它不改工作树、不改会话 work 的同步基线；重建后旧的主线提交被替换、之后旧页码视图失效。历史页不是“旧提交永远可查”。
 - **过滤名单**：每份 work 实例有自己的 `.workignore`；`work_ignore` 读写主 work 并同步到已存在的会话 work，新会话 work 创建时继承主 work 当前名单。播种名单位于 [filter.rs](../../src/units/business/workbench/domain/filter.rs) 与 [rules.rs](../../crates/work/src/rules.rs)：VCS 元数据、依赖/构建缓存、clone scratch，以及运行期 HOME/工具缓存/临时材料（`AppData`、`npm-cache`、`node-compile-cache`、`.tmp`、`.solomni` 等）——它们不进工作区内容，也不触发自动提交。语法与发现语义在 `solomni-work`。
 - **工作树快照**：`solomni work clone [--label <名>] [--paths <路径>…] [--clean]` 由 work CLI 实现（`crates/work/src/clone.rs`），把 upstream 的当前工作树（含未跟踪依赖与点文件，不剪 `.workignore`）忠实拷进当前 work 的 `.clone/<label>`；全量上界估算后要留 15% 磁盘余量，`--clean` 永久删该副本，不写提交 / refs。
 - 会话 work 的 `.workconfig` 指向主 work 作为上游；产品内核的会话 work CLI 经**受控端点**执行：`src/entry/work_endpoint.rs` 为每个版本化会话树/agent 沙箱启动端点（沙箱 HOME 下 `.work` 里的 `endpoint.json` + Unix socket / Windows 命名管道 + `.work` 里的 `endpoint-mailbox`，token 按沙箱隔离）；`solomni work` 无 `--home` 时自动把命令交给宿主，由 `VersionService::work_cli` 的 `ScopedBackend` 按该席共享区归属收口，并拒绝 `--home`、`init`、改上游与无路径整树同步。铺会话树时在沙箱 `.work/bin` 先放等待入口，真实客户端由 entry 后台复制；文件清单与用量跳过 `.work`。沙箱围栏仍阻止 agent 直接改主 work。

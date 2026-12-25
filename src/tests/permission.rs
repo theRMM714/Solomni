@@ -445,6 +445,12 @@ fn no_write_scope_refuses_commit_and_push() {
     assert!(!c.ok && c.output.contains("提交被拒"), "{}", c.output);
     let p = h.run(&ctx, "work_push", "{}");
     assert!(!p.ok && p.output.contains("推送被拒"), "{}", p.output);
+    let s = h.run(&ctx, "work_push_squash", r#"{"message":"x"}"#);
+    assert!(
+        !s.ok && s.output.contains("squash 推送被拒"),
+        "{}",
+        s.output
+    );
 }
 
 /// 目的：条目写法是硬校验——相对、无空段、无上级段；点代表整棵。

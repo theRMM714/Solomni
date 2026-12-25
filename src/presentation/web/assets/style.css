@@ -326,6 +326,17 @@ body {
   display: flex; flex-direction: column; gap: var(--sp-1);
   max-height: 56vh; overflow-y: auto; padding-right: var(--sp-1);
 }
+.work-history-side { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.work-pager { display: flex; flex-direction: column; gap: var(--sp-1); color: var(--color-text-dim); font-size: var(--fs-xs); }
+.work-pager-meta { text-align: center; }
+.work-pager-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.work-pager-nav .work-page-num { min-width: 28px; padding: 3px 7px; }
+.work-page-num.current { background: var(--color-accent-weak); border-color: var(--color-accent); color: var(--color-text); }
+.work-pager-gap { padding: 0 2px; }
+.work-pager-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.work-jump { display: inline-flex; align-items: center; gap: 4px; }
+.work-jump-input { width: 64px; }
+.work-page-size { max-width: 120px; }
 .work-row {
   display: flex; flex-direction: column; gap: 2px; width: 100%;
   padding: 7px 9px; text-align: left;

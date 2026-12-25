@@ -241,6 +241,52 @@ pub struct WorkLog {
     pub truncated: bool,
 }
 
+/// 目的：`work history squash` 要折叠的连续范围。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HistorySquashRange {
+    All,
+    Last(usize),
+    Range { base: u64, tip: u64 },
+}
+
+/// 目的：用户发起的 work 历史重建请求。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistorySquashRequest {
+    pub range: HistorySquashRange,
+    pub message: String,
+    pub author: String,
+    pub time: i64,
+}
+
+/// 目的：历史重建回执：旧 head、新提交、父提交与被折叠的提交数。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct HistorySquashReport {
+    #[serde(serialize_with = "crate::api::commit_id::serialize")]
+    pub previous_head: u64,
+    #[serde(serialize_with = "crate::api::commit_id::serialize")]
+    pub head: u64,
+    #[serde(serialize_with = "crate::api::commit_id::serialize_opt")]
+    pub parent: Option<u64>,
+    pub folded: usize,
+}
+
+/// 目的：`work_push_squash` 把会话 work 的净改动合成为主线提交的请求。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SquashPushRequest {
+    pub message: String,
+    pub author: String,
+    pub time: i64,
+}
+
+/// 目的：squash 推送回执：新主线 head、被折叠的本地提交数与净改动。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SquashPushReport {
+    #[serde(serialize_with = "crate::api::commit_id::serialize_opt")]
+    pub upstream_head: Option<u64>,
+    pub folded: usize,
+    pub changes: Vec<Change>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ChangeView {
     pub path: String,

@@ -11,7 +11,7 @@
 - 管：依赖补齐的状态查询、补齐执行与虚拟根还原的确认门槛。
 - 管：模块构建在维护视角下的前置校验（模块存在、目标与出网开关）。
 - 管：便携维护（`--setup`）——shim 落盘与用户 PATH 的追加 / 摘除 / 还原（Windows 写注册表；unix 把 PATH 标记块写进用户 shell rc，写前经呈现层的确认问答）、只读状态视图、围栏机器级预授（预授成功顺手把授权记进设置）；写入结果按一句话回执交呈现层排版。
-- 不管：回收与补齐的实现（缓存回收归 `storage`、补齐归 `provision`）、构建编排（归 `builds`）、模块清单（归 `modules`）、工具链条目解析（归 `src/entry/toolchains.rs`）；版本库对象与提交只增不删（归 `versions`）。
+- 不管：回收与补齐的实现（缓存回收归 `storage`、补齐归 `provision`）、构建编排（归 `builds`）、模块清单（归 `modules`）、工具链条目解析（归 `src/entry/toolchains.rs`）；版本库文件不在存储回收范围，被折叠的旧提交由 work 的显式历史重建清理（归 `versions`）。
 - 不管：命令名、别名、分组与手册排版（归 `各单元的 cli_commands.yaml` 与 `src/presentation/cli/catalog.rs`）；也不解析 argv（归 `src/presentation/cli/boot.rs`）。
 
 ## 入站契约与状态归属

@@ -111,6 +111,18 @@ pub(crate) fn schema(command: Option<&str>) -> Result<Value, String> {
             json!({}),
             Some("PullReport: {local_head, upstream_head, replayed, aligned}"),
         ),
+        "history" => (
+            "把当前 HEAD 的连续历史重建为一个提交（子命令 squash）",
+            "solomni work history squash (--all | --last N | --range BASE..TIP) --message <说明>",
+            json!({
+                "subcommand": { "type": "string", "required": true, "positional": 1, "values": ["squash"], "desc": "唯一子命令 squash" },
+                "all": { "type": "boolean", "required": false, "flag": "--all", "desc": "合并当前 HEAD 的整条历史" },
+                "last": { "type": "integer", "required": false, "flag": "--last", "min": 2, "desc": "合并最近 N 个提交" },
+                "range": { "type": "string", "required": false, "flag": "--range", "desc": "BASE..TIP（排除 BASE，包含 TIP；TIP 必须是当前 HEAD）" },
+                "message": { "type": "string", "required": true, "non_empty": true, "flag": "--message", "alias": "-m", "desc": "新的提交说明" }
+            }),
+            Some("HistorySquashReport: {previous_head, head, parent, folded}"),
+        ),
         "log" => (
             "提交历史（新 → 旧，分页）",
             "solomni work log [--limit N] [--before ID]",
@@ -196,6 +208,7 @@ fn root() -> Value {
         ("commit", "提交暂存区"),
         ("push", "把本分支本地提交重放到上游"),
         ("pull", "把上游变化合并进本分支"),
+        ("history", "重建当前头的历史"),
         ("log", "提交历史"),
         ("show", "一条提交的详情"),
         ("diff", "四个范围的文件级差异"),

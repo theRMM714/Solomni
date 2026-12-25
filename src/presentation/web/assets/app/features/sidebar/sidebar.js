@@ -135,6 +135,13 @@ export function workspaceMenu(ws) {
   ];
   if (ws.root) items.push({ label: '更改根目录', icon: 'restore', onClick: () => rebindWorkspace(ws) });
   items.push({ label: '在文件夹显示', icon: 'folder', onClick: () => revealWorkspace(ws) });
+  items.push({
+    label: '重建历史…',
+    icon: 'restore',
+    disabled: !(ws.trees || []).length,
+    reason: '这个工作区还没有会话树，还没有可重建的提交历史',
+    onClick: () => rebuildWorkspaceHistory(ws),
+  });
   items.push({ sep: true }, { label: '删除工作区', icon: 'close', danger: true, onClick: () => deleteWorkspace(ws) });
   return items;
 }
@@ -144,6 +151,37 @@ async function revealWorkspace(ws) {
   try {
     await api('POST', commandUrl('reveal_workspace_root'), { workspace: ws.id });
   } catch (err) { ui.notice('操作失败', err.message, 'err'); }
+}
+
+/// 重建历史：只把共享区主 work 的 HEAD 连续链合成一个提交；会话 work 的同步基线不动。
+async function rebuildWorkspaceHistory(ws) {
+  const work = (ws.trees || [])[0];
+  if (!work) return;
+  const message = await ui.promptBox('重建历史',
+    '把工作区「' + ws.name + '」共享区主线的全部提交合并成一个新提交。\n' +
+    '文件内容不变，提交号会变化；各会话 work 在自己的同步基线里保留差异，不阻止本次重建。\n' +
+    '请填写新的提交说明：',
+    '重建共享区历史', '继续');
+  if (message === null) return;
+  const trimmed = message.trim();
+  if (!trimmed) { ui.notice('重建历史', '提交说明不能为空。', 'warn'); return; }
+  const ok = await ui.confirmBox('确认重建历史',
+    '工作区「' + ws.name + '」共享区当前主线历史会被替换为一个新提交。\n' +
+    '这不是回档：文件内容不变。已进入上游的共享区历史不能这样改写。',
+    '重建历史', true);
+  if (!ok) return;
+  try {
+    const r = await api('POST', commandUrl('work_history_squash'), { work, message: trimmed });
+    const report = r.report || r;
+    await refreshState();
+    for (const row of (state.history || [])) {
+      if (row.workspace === ws.id && state.sessions.get(row.name)) app.loadWork(row.name, true);
+    }
+    renderAll();
+    ui.toast('ok', '已重建历史：' + report.folded + ' 个提交合并成 #' + report.head);
+  } catch (err) {
+    ui.notice('重建历史失败', err.message, 'err');
+  }
 }
 
 /// 重命名工作区：只改显示名；名字可重名，非空、≤64 字符由后端校验，这里只挡空输入。

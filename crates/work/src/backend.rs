@@ -41,7 +41,18 @@ pub trait Backend: Send + Sync {
     fn import_root(&self, home: &Path, time: i64) -> Result<SyncReport, String>;
     fn push(&self, home: &Path, req: &PushRequest) -> Result<PushReport, String>;
     fn pull(&self, home: &Path) -> Result<PullReport, String>;
+    /// 目的：把会话相对同步基线的净改动合成当前主线上的一个新提交并同步两边。
+    fn push_squash(&self, home: &Path, req: &SquashPushRequest)
+    -> Result<SquashPushReport, String>;
+    /// 目的：把当前 work 的连续祖先范围折叠成一个新提交；仅用户入口调用。
+    fn squash_history(
+        &self,
+        home: &Path,
+        req: &HistorySquashRequest,
+    ) -> Result<HistorySquashReport, String>;
     fn log(&self, home: &Path, limit: usize, before: Option<u64>) -> Result<WorkLog, String>;
+    /// 目的：一次取回该 work 的全部当前日志，供产品侧建立只读分页视图。
+    fn log_full(&self, home: &Path) -> Result<WorkLog, String>;
     fn commit_view(&self, home: &Path, id: u64) -> Result<CommitDetail, String>;
     fn commit_file(&self, home: &Path, id: u64, path: &str) -> Result<CommitFileView, String>;
     fn diff(&self, home: &Path, req: &DiffRequest) -> Result<DiffReport, String>;

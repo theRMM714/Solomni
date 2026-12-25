@@ -17,16 +17,28 @@ function openWorkHistory(s, selected) {
   ui.openModal('提交历史 · ' + s.sid, (c) => {
     const wrap = doc.createElement('div');
     wrap.className = 'work-history';
+    const side = doc.createElement('div');
+    side.className = 'work-history-side';
     const list = doc.createElement('div');
     list.className = 'work-history-list';
+    const pager = doc.createElement('div');
+    pager.className = 'work-pager';
     const detail = doc.createElement('div');
     detail.className = 'work-detail';
-    wrap.appendChild(list); wrap.appendChild(detail);
+    side.appendChild(list); side.appendChild(pager);
+    wrap.appendChild(side); wrap.appendChild(detail);
     c.body.appendChild(wrap);
     c.setMsg(workCopy.historyNote);
     let page = null;
+    let view = null;
+    let current = 1;
+    let pageSize = 20;
+    let totalPages = 0;
+    let totalItems = 0;
     let selectedId = selected || null;
     let loading = false;
+    let seq = 0;
+    const headId = () => page && page.head ? page.head.id : null;
 
     const paintDetail = async (id) => {
       if (!id) {
@@ -49,8 +61,8 @@ function openWorkHistory(s, selected) {
       title.className = 'work-detail-title';
       title.textContent = '#' + d.id + (d.parent ? ' ← #' + d.parent : '');
       const badge = doc.createElement('span');
-      badge.className = 'badge-soft' + (s.work && s.work.head && s.work.head.id === d.id ? ' ok' : '');
-      badge.textContent = s.work && s.work.head && s.work.head.id === d.id ? '当前 head' : '历史提交';
+      badge.className = 'badge-soft' + (String(headId()) === String(d.id) ? ' ok' : '');
+      badge.textContent = String(headId()) === String(d.id) ? '当前 head' : '历史提交';
       head.appendChild(title); head.appendChild(badge);
       detail.appendChild(head);
       detail.appendChild(popoverRow('作者 / 时间', d.author + ' · ' + app.fmtDateTime(d.time)));
@@ -83,7 +95,6 @@ function openWorkHistory(s, selected) {
           row.onclick = () => previewCommitFile(detail, s, d.id, ch.path);
         } else {
           row.disabled = true;
-          // 禁用态保留原生 title（指针事件被浏览器抑制）。
           row.title = '该提交删除了这个文件';
         }
         changes.appendChild(row);
@@ -91,11 +102,10 @@ function openWorkHistory(s, selected) {
       detail.appendChild(changes);
     };
 
-    const paintList = (append) => {
+    const paintList = () => {
+      list.innerHTML = '';
       if (!page) return;
-      if (!append) list.innerHTML = '';
       for (const cm of page.commits) {
-        if (list.querySelector('[data-commit="' + cm.id + '"]')) continue;
         const row = doc.createElement('button');
         row.type = 'button';
         row.dataset.commit = String(cm.id);
@@ -110,35 +120,124 @@ function openWorkHistory(s, selected) {
         row.onclick = () => { selectedId = cm.id; paintDetail(cm.id); };
         list.appendChild(row);
       }
-    };
-    const loadPage = async (before) => {
-      if (loading) return;
-      loading = true;
-      try {
-        const body = { session_id: s.sid, limit: 50 };
-        if (before) body.before = before;
-        const r = (await api('POST', commandUrl('work_log'), body)).log;
-        page = r;
-        s.work = r;
-        s.workAt = Date.now();
-        app.syncStatusbar(s);
-        paintList(!!before);
-        if (r.truncated) {
-          const old = list.querySelector('.work-more');
-          if (old) old.remove();
-          const more = btn('加载更早', 'btn btn-ghost work-more');
-          more.onclick = () => loadPage(page.commits[page.commits.length - 1].id);
-          list.appendChild(more);
-        }
-        if (!selectedId) selectedId = r.head ? r.head.id : (r.commits[0] && r.commits[0].id);
-        paintDetail(selectedId);
-      } catch (e) {
-        c.setMsg('读取提交历史失败：' + e.message, true);
-      } finally {
-        loading = false;
+      if (!page.commits.length) {
+        const empty = doc.createElement('div');
+        empty.className = 'work-empty';
+        empty.textContent = '还没有提交。';
+        list.appendChild(empty);
       }
     };
-    loadPage(null);
+
+    const loadPage = async (nextPage, fresh) => {
+      if (loading) return;
+      loading = true;
+      paintPager();
+      const mine = ++seq;
+      try {
+        const body = { session_id: s.sid, page: nextPage, page_size: pageSize };
+        if (!fresh && view) body.view = view;
+        const r = (await api('POST', commandUrl('work_history_page'), body)).history;
+        if (mine !== seq) return;
+        page = r;
+        view = r.view;
+        current = r.page;
+        totalPages = r.total_pages;
+        totalItems = r.total_items;
+        if (fresh) selectedId = null;
+        paintList();
+        if (!selectedId) selectedId = r.head ? r.head.id : (r.commits[0] && r.commits[0].id);
+        paintDetail(selectedId);
+        c.setMsg(workCopy.historyNote);
+      } catch (e) {
+        if (mine !== seq) return;
+        c.setMsg('读取提交历史失败：' + e.message, true);
+      } finally {
+        if (mine === seq) { loading = false; paintPager(); }
+      }
+    };
+
+    const jumpTo = (n) => {
+      if (loading) return;
+      if (!Number.isInteger(n) || n < 1 || n > totalPages) {
+        c.setMsg('请输入 1 到 ' + Math.max(1, totalPages) + ' 的页码', true);
+        return;
+      }
+      loadPage(n, false);
+    };
+
+    const paintPager = () => {
+      pager.innerHTML = '';
+      if (!page || totalPages === 0) return;
+      const meta = doc.createElement('div');
+      meta.className = 'work-pager-meta';
+      meta.textContent = '第 ' + current + ' / ' + totalPages + ' 页 · 共 ' + totalItems + ' 条';
+      pager.appendChild(meta);
+      const nav = doc.createElement('div');
+      nav.className = 'work-pager-nav';
+      const prev = btn('上一页', 'btn btn-ghost');
+      prev.disabled = loading || current <= 1;
+      prev.onclick = () => jumpTo(current - 1);
+      nav.appendChild(prev);
+      const nums = new Set([1, totalPages, current]);
+      for (let i = Math.max(1, current - 2); i <= Math.min(totalPages, current + 2); i++) nums.add(i);
+      if (current <= 3) for (let i = 2; i <= Math.min(4, totalPages); i++) nums.add(i);
+      if (current >= totalPages - 2) for (let i = Math.max(1, totalPages - 3); i < totalPages; i++) nums.add(i);
+      const ordered = Array.from(nums).sort((x, y) => x - y);
+      let last = 0;
+      for (const n of ordered) {
+        if (n - last > 1) {
+          const gap = doc.createElement('span');
+          gap.className = 'work-pager-gap';
+          gap.textContent = '…';
+          nav.appendChild(gap);
+        }
+        const b = btn(String(n), 'btn btn-ghost work-page-num' + (n === current ? ' current' : ''));
+        b.disabled = loading;
+        if (n === current) b.setAttribute('aria-current', 'page');
+        b.onclick = () => jumpTo(n);
+        nav.appendChild(b);
+        last = n;
+      }
+      const next = btn('下一页', 'btn btn-ghost');
+      next.disabled = loading || current >= totalPages;
+      next.onclick = () => jumpTo(current + 1);
+      nav.appendChild(next);
+      pager.appendChild(nav);
+
+      const tools = doc.createElement('div');
+      tools.className = 'work-pager-tools';
+      const jump = doc.createElement('span');
+      jump.className = 'work-jump';
+      const input = doc.createElement('input');
+      input.type = 'number'; input.min = '1'; input.max = String(totalPages);
+      input.className = 'work-jump-input'; input.placeholder = '页码';
+      input.setAttribute('aria-label', '跳转页码');
+      const go = btn('跳转', 'btn btn-ghost');
+      go.disabled = loading;
+      const doJump = () => jumpTo(Number(input.value));
+      go.onclick = doJump;
+      input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); doJump(); } };
+      jump.appendChild(input); jump.appendChild(go);
+      tools.appendChild(jump);
+      const size = doc.createElement('select');
+      size.className = 'work-page-size'; size.setAttribute('aria-label', '每页条数');
+      for (const n of [20, 50, 100]) {
+        const opt = doc.createElement('option');
+        opt.value = String(n); opt.textContent = '每页 ' + n + ' 条';
+        if (n === pageSize) opt.selected = true;
+        size.appendChild(opt);
+      }
+      size.disabled = loading;
+      size.onchange = () => { pageSize = Number(size.value); loadPage(1, true); };
+      tools.appendChild(size);
+      const refresh = btn('刷新', 'btn btn-ghost');
+      refresh.disabled = loading;
+      refresh.onclick = () => loadPage(1, true);
+      tools.appendChild(refresh);
+      pager.appendChild(tools);
+    };
+
+    loadPage(1, true);
   }, true);
 }
 

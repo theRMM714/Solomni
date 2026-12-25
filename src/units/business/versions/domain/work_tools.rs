@@ -5,7 +5,7 @@
 
 use crate::units::business::versions::api::{
     AddReport, ChangeKind, CommitDetail, CommitFileView, CommitReport, DiffReport, PullReport,
-    PushReport, RestoreReport, SyncReport, WorkLog, WorkStatus,
+    PushReport, RestoreReport, SquashPushReport, SyncReport, WorkLog, WorkStatus,
 };
 
 /// 目的：把工作副本的路径放进会话暂存区（`work_add`，同 git add）。
@@ -14,6 +14,8 @@ pub const ADD: &str = "work_add";
 pub const COMMIT: &str = "work_commit";
 /// 目的：把会话分支上已提交的改动推送进主线（`work_push`，同 git push）。
 pub const PUSH: &str = "work_push";
+/// 目的：把会话 work 的净改动合成主线上的一个提交并同步两边（`work_push_squash`）。
+pub const PUSH_SQUASH: &str = "work_push_squash";
 /// 目的：读写本工作的过滤名单 `.workignore`（`work_ignore`）。
 pub const IGNORE: &str = "work_ignore";
 /// 目的：会话工作副本的四参照状态（`work_status`，只读）。
@@ -36,7 +38,17 @@ pub const RESTORE: &str = "work_restore";
 pub fn is_work_tool(name: &str) -> bool {
     matches!(
         name,
-        ADD | COMMIT | PUSH | IGNORE | STATUS | LOG | SHOW | DIFF | PULL | SYNC | RESTORE
+        ADD | COMMIT
+            | PUSH
+            | PUSH_SQUASH
+            | IGNORE
+            | STATUS
+            | LOG
+            | SHOW
+            | DIFF
+            | PULL
+            | SYNC
+            | RESTORE
     )
 }
 
@@ -123,6 +135,34 @@ pub fn render_push(r: &PushReport) -> String {
     out
 }
 
+/// 目的：work_push_squash 的回执：主线新 head、被折叠的本地提交与净改动。
+pub fn render_push_squash(r: &SquashPushReport) -> String {
+    let Some(id) = r.commit else {
+        return "主线此时还没有提交；本次没有需要发布的净改动。".to_string();
+    };
+    let mut adds = 0usize;
+    let mut mods = 0usize;
+    let mut dels = 0usize;
+    for c in &r.changes {
+        match c.kind {
+            ChangeKind::Add => adds += 1,
+            ChangeKind::Modify => mods += 1,
+            ChangeKind::Delete => dels += 1,
+        }
+    }
+    if r.changes.is_empty() {
+        format!(
+            "squash 推送完成：主线 head {id}；折叠了 {} 条本地提交但没有净改动。会话 work 已与主线同步。",
+            r.folded
+        )
+    } else {
+        format!(
+            "squash 推送完成：主线新提交 {id}；折叠了 {} 条本地提交（新增 {adds}，修改 {mods}，删除 {dels}）。会话 work 的旧本地历史已丢弃，HEAD 与可见历史和主线一致。",
+            r.folded
+        )
+    }
+}
+
 /// 目的：把 work_commit 的结果说成人能读的几行。
 /// 返回：提交 id 与新增 / 修改 / 删除 各若干行。
 pub fn render_commit(r: &CommitReport) -> String {
@@ -155,7 +195,7 @@ pub fn render_commit(r: &CommitReport) -> String {
             "\n沙箱里的同名文件如果还在，用 delete 工具清理；工作副本的删除不会自动跟着提交。",
         );
     }
-    out.push_str("\n要让它出现在共享区给别的 agent 看，用 work_push 推送（主线落一条提交）。");
+    out.push_str("\n要让它出现在共享区给别的 agent 看，用 work_push 逐条发布，或用 work_push_squash 合成一条主线提交并让两边完全同步。");
     out
 }
 

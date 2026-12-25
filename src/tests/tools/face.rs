@@ -732,12 +732,14 @@ pub(crate) fn changing_the_declared_mode_takes_effect_on_the_next_generation() {
 #[test]
 pub(crate) fn work_versioning_tools_are_in_the_catalog() {
     use crate::units::business::tools::api::Tools;
+    use crate::units::business::workbench::api::SHARED_TOOLS;
     let tools = test_tools_svc();
     let book = tools.book();
     for id in [
         "work_add",
         "work_commit",
         "work_push",
+        "work_push_squash",
         "work_ignore",
         "work_pull",
         "work_sync",
@@ -755,6 +757,16 @@ pub(crate) fn work_versioning_tools_are_in_the_catalog() {
     ));
     assert!(
         !book["work_add"].parallel && !book["work_commit"].parallel && !book["work_push"].parallel
+    );
+    assert!(SHARED_TOOLS.contains(&"work_push_squash"));
+    assert!(
+        !SHARED_TOOLS.contains(&"work_history_squash"),
+        "通用历史重建不进入 agent 的版本工具白名单"
+    );
+    assert!(!SHARED_TOOLS.contains(&"work_history_page"));
+    assert!(
+        book.contains_key("work_history_page") && book.contains_key("work_history_squash"),
+        "历史分页与重建作为用户动作进命令目录，但不进版本工具组"
     );
 }
 
@@ -786,6 +798,7 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
         "work_add",
         "work_commit",
         "work_push",
+        "work_push_squash",
         "work_ignore",
         "work_pull",
         "work_sync",

@@ -74,6 +74,15 @@ pub struct PushReport {
     pub unpushed: usize,
 }
 
+/// 目的：会话把净改动 squash 推送到主线后的回执。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SquashPushReport {
+    #[serde(serialize_with = "solomni_work::api::commit_id::serialize_opt")]
+    pub commit: Option<u64>,
+    pub folded: usize,
+    pub changes: Vec<Change>,
+}
+
 /// 目的：同步 / 自动提交 / 初始导入的结果。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct SyncReport {

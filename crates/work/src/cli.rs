@@ -120,6 +120,7 @@ struct Parsed {
     help: bool,
     schema: bool,
     clean: bool,
+    all: bool,
 }
 
 fn parse(args: &[String]) -> Result<Parsed, String> {
@@ -129,12 +130,13 @@ fn parse(args: &[String]) -> Result<Parsed, String> {
     let mut help = false;
     let mut schema = false;
     let mut clean = false;
+    let mut all = false;
     let mut i = 0usize;
     while i < args.len() {
         let arg = &args[i];
         match arg.as_str() {
             "--home" | "--root" | "--message" | "-m" | "--author" | "--limit" | "--before"
-            | "--commit" | "--label" | "--paths" => {
+            | "--commit" | "--label" | "--paths" | "--last" | "--range" => {
                 let name = normalize_opt(arg);
                 let Some(v) = args.get(i + 1) else {
                     return Err(format!("{arg} 缺值"));
@@ -158,6 +160,10 @@ fn parse(args: &[String]) -> Result<Parsed, String> {
                 clean = true;
                 i += 1;
             }
+            "--all" => {
+                all = true;
+                i += 1;
+            }
             other if other.starts_with('-') => return Err(format!("未知选项：{other}")),
             _ => {
                 positionals.push(arg.clone());
@@ -179,6 +185,7 @@ fn parse(args: &[String]) -> Result<Parsed, String> {
         help,
         schema,
         clean,
+        all,
     })
 }
 
@@ -231,6 +238,7 @@ fn dispatch(
         "commit" => cmd_commit(service, home, parsed),
         "push" => cmd_push(service, home),
         "pull" => cmd_pull(service, home),
+        "history" => cmd_history(service, home, rest, parsed),
         "log" => cmd_log(service, home, parsed),
         "show" => cmd_show(service, home, rest),
         "diff" => cmd_diff(service, home, rest, parsed),
@@ -456,6 +464,74 @@ fn cmd_pull(service: &WorkService, home: &Path) -> Result<Rendered, (i32, String
         fmt_id(report.upstream_head),
         report.replayed,
         if report.aligned { "，已对齐" } else { "" }
+    );
+    Ok(Rendered {
+        text,
+        data: serde_json::to_value(&report).unwrap(),
+    })
+}
+
+fn cmd_history(
+    service: &WorkService,
+    home: &Path,
+    rest: &[String],
+    parsed: &Parsed,
+) -> Result<Rendered, (i32, String)> {
+    if rest.first().map(String::as_str) != Some("squash") || rest.len() > 1 {
+        return Err((2, "用法：solomni work history squash (--all | --last N | --range BASE..TIP) --message <说明>".to_string()));
+    }
+    let selected = [
+        parsed.all,
+        parsed.options.contains_key("--last"),
+        parsed.options.contains_key("--range"),
+    ]
+    .into_iter()
+    .filter(|v| *v)
+    .count();
+    if selected != 1 {
+        return Err((2, "--all、--last、--range 必须且只能给一个".to_string()));
+    }
+    let range = if parsed.all {
+        HistorySquashRange::All
+    } else if let Some(n) = option(parsed, "--last") {
+        let n = n
+            .parse::<usize>()
+            .map_err(|_| (2, format!("--last 不是数字：{n}")))?;
+        HistorySquashRange::Last(n)
+    } else {
+        let raw = option(parsed, "--range").unwrap_or_default();
+        let Some((base, tip)) = raw.split_once("..") else {
+            return Err((2, "--range 必须写成 BASE..TIP".to_string()));
+        };
+        if tip.contains("..") {
+            return Err((2, "--range 只能写一个 BASE..TIP".to_string()));
+        }
+        HistorySquashRange::Range {
+            base: parse_id(base).map_err(|e| (2, e))?,
+            tip: parse_id(tip).map_err(|e| (2, e))?,
+        }
+    };
+    let message = option(parsed, "--message")
+        .filter(|m| !m.trim().is_empty())
+        .ok_or_else(|| (2, "history squash 需要非空的 --message".to_string()))?;
+    let author = option(parsed, "--author")
+        .map(str::to_string)
+        .or_else(|| std::env::var("SOLOMNI_WORK_AUTHOR").ok())
+        .unwrap_or_else(|| "user".to_string());
+    let report = service
+        .squash_history(
+            home,
+            &HistorySquashRequest {
+                range,
+                message: message.to_string(),
+                author,
+                time: now(),
+            },
+        )
+        .map_err(io_err)?;
+    let text = format!(
+        "已重建历史：{} 个提交合并成 #{}（旧 head #{}）\n",
+        report.folded, report.head, report.previous_head
     );
     Ok(Rendered {
         text,
@@ -796,6 +872,7 @@ pub fn help_text() -> String {
         "  commit -m <说明>                提交暂存区；--author 指定作者",
         "  push                            把本分支本地提交重放到上游并更新上游；冲突时暂停，解决并 add 后重试",
         "  pull                            把上游变化合并进本分支（保留本地提交）；冲突暂停同 push",
+        "  history squash (--all|--last N|--range A..B) --message <说明>  把当前 HEAD 的连续历史合并成一个新提交",
         "  log [--limit N] [--before ID]   提交历史",
         "  show <提交号> [路径]            提交详情或文件预览",
         "  diff [working|staged|branch|commit] [--commit ID] [路径…]",

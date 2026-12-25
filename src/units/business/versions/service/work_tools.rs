@@ -124,6 +124,37 @@ impl WorkHandler {
         }
     }
 
+    /// 目的：把会话相对同步基线的已提交净改动合成主线一个提交，并让两边完全同步。
+    fn push_squash(&self, session: &str, args: &serde_json::Value) -> ToolOutcome {
+        if !self.scope.may_commit() {
+            return outcome(
+                false,
+                "squash 推送被拒：当前会话没有共享区提交权限".to_string(),
+            );
+        }
+        let Some(message) = dw::str_arg(args, "message") else {
+            return outcome(
+                false,
+                "work_push_squash 要给 message（新的提交说明）".to_string(),
+            );
+        };
+        if message.trim().is_empty() {
+            return outcome(false, "work_push_squash 的 message 不能为空".to_string());
+        }
+        let req = dw::SquashPushRequest {
+            message,
+            author: self.agent.clone(),
+            time: crate::kernel::api::procs::unix_seconds(),
+        };
+        match self
+            .versions
+            .work_push_squash(&self.work, &self.agent, session, &req)
+        {
+            Ok(r) => outcome(true, dw::render_push_squash(&r)),
+            Err(e) => outcome(false, e),
+        }
+    }
+
     /// 目的：读 / 改本工作的过滤名单 `.workignore`（内容面与检索面共用的唯一名单）。
     /// 约束：`list` 只要共享区读权限；`add` / `remove` 改的是「哪些文件算工作区内容」，按共享区提交权限收口。
     fn ignore(&self, args: &serde_json::Value) -> ToolOutcome {
@@ -350,6 +381,7 @@ impl ToolHandler for WorkHandler {
             dw::ADD => self.add(ctx.session, &args),
             dw::COMMIT => self.commit(ctx.session, ctx.line, &args),
             dw::PUSH => self.push(ctx.session, ctx.agent, ctx.line, &args),
+            dw::PUSH_SQUASH => self.push_squash(ctx.session, &args),
             dw::IGNORE => self.ignore(&args),
             dw::STATUS => self.status(ctx.session),
             dw::LOG => self.log(&args),

@@ -49,6 +49,12 @@ function node() {
   check("工作区悬停含根路径与创建时间", rowExt.dataset.tip.includes("D:/x/proj") && rowExt.dataset.tip.includes("创建于"), rowExt.dataset.tip);
   const labelsExt = mod.workspaceMenu(wsExt).filter((i) => i.label).map((i) => i.label);
   check("外部根菜单含在文件夹显示与更改根目录", labelsExt.includes("在文件夹显示") && labelsExt.includes("更改根目录"), labelsExt.join("/"));
+  const rebuildExt = mod.workspaceMenu(wsExt).find((i) => i.label === "重建历史…");
+  check("工作区菜单有重建历史", !!rebuildExt, labelsExt.join("/"));
+  check("空工作区没有树时重建历史禁用", rebuildExt && rebuildExt.disabled === true, rebuildExt && rebuildExt.reason);
+  const withTree = { ...wsExt, trees: ["w"] };
+  const rebuildTree = mod.workspaceMenu(withTree).find((i) => i.label === "重建历史…");
+  check("有会话树时重建历史可点", rebuildTree && rebuildTree.disabled === false, rebuildTree && rebuildTree.reason);
   const rowBad = mod.workspaceRow({ ...wsExt, root_missing: true });
   check("失联工作区行标 bad", String(rowBad.className).split(/\s+/).includes("bad"), rowBad.className);
   check("失联行有失联徽标", rowBad.children.some((c) => c.textContent === "失联"));
