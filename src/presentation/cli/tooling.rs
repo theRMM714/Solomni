@@ -211,10 +211,14 @@ fn schema(faces: &Faces, id: &str, json: bool) -> Outcome {
     {
         row = Some(json!({ "id": id, "kind": "action", "desc": v.desc, "params": v.params }));
     }
-    let Some(row) = row else {
+    let Some(mut row) = row else {
         errln!("未知工具：{}", id);
         return Outcome::Done(2);
     };
+    row["help"] = serde_json::json!(format!(
+        "solomni tool run {id}\n{}\n参数契约：solomni tool run {id} --schema",
+        row["desc"].as_str().unwrap_or_default()
+    ));
     outln!("{}", serde_json::to_string_pretty(&row).unwrap_or_default());
     if !json {
         // 人看的同一份事实：上面就是 JSON，和 tool 的机器形状一致。
