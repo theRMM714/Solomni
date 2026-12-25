@@ -227,7 +227,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 | --- | --- |
 | 同一个 agent 的多个节点 | 每个节点一个独立子会话；依赖满足即派发，可并发 |
 | 不同 agent 的节点 | 同上：各自子在子会话里跑，可并发 |
-| 删主会话 | 级联：按 `meta.parent` 收集整棵子树 → `delete_detach`（核心线程）移出内存 → `retire_plan` 把顶层会话目录原子改名进 `data/session/.trash` → 后台 `spawn_delete` 先停 guest 再 `drop_retired` 删墓碑、撤树与按租约撤围栏授权；删除请求立即回执，启动时 `sweep_retired` 续删残留；子树里任一节点在生成中则整体拒绝 |
+| 删主会话 | 级联：按 `meta.parent` 收集整棵子树 → `delete_detach`（核心线程）移出内存 → `retire_plan` 把顶层会话目录原子改名进 `data/session/.trash` → 后台 `spawn_delete` 先停 guest 再 `drop_retired` 删墓碑、撤树（私沙、`.works/<树>`、`.anchors/<树>.json`）与按租约撤围栏授权；删除请求立即回执，启动时 `sweep_retired` 续删残留；子树里任一节点在生成中则整体拒绝 |
 | 删 agent 会话 | 不允许用户单独删：`HistoryOps::delete` 如实拒绝（由核心管理，删父会话会一起删掉）；内部的 `History::delete` 仍是纯存储机制 |
 | 停止主会话 | 不启新节点；已在跑的节点子会话各自停 |
 | 停止**代理会话** | 相关会话一起停（按编排归属级联）：用户点的那一下就是“全停” |

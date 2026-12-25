@@ -142,8 +142,8 @@ pub trait Workspace: Send + Sync {
     /// 约束：共享区 / 版本库 / 过滤规则属于工作区（建工作区时已铺好，这里不重复）；
     ///   只落目录，不产生会话 / 通道 / guest——建工作的唯一入口在 `work`。
     fn ensure_layout(&self, workspace: &str, tree: &str, agents: &[String]) -> Result<(), String>;
-    /// 目的：撤销一次失败的铺树：只删本产品刚建出的空沙箱与空树目录。
-    /// 约束：调用方只在会话**从未落盘**时调用；共享区里的用户文件绝不因为一次失败的创建被删。
+    /// 目的：撤掉一棵会话树的全部树级落点：`trees/<树>/`、`.works/<树>/` 与会话锚点 `.anchors/<树>.json`。
+    /// 约束：用于删除会话根或回滚未完成的铺树；共享区、主 work 与工作区记录绝不在这里删。
     fn discard_layout(&self, workspace: &str, tree: &str, agents: &[String]) -> Result<(), String>;
     /// 目的：一棵树的寻址根（共享区 / 树根 / 各 agent 私沙 / 版本库）：布局机制在适配层。
     fn roots(

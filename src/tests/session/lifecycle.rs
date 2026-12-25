@@ -108,6 +108,76 @@ pub(crate) fn history_delete_cascades_to_children_and_refuses_child_delete() {
     assert!(hist.load(&child).is_err(), "子会话随父一起消失");
 }
 
+/// 目的：在真实 FsWorkspace 上验证删父会话连带子会话，并清掉整棵树的私沙、`.works/<树>` 与锚点索引。
+/// 约束：`discard_layout` 回收三类树级落点，主 work、共享区与工作区记录保留。
+#[test]
+pub(crate) fn history_delete_clears_child_sessions_and_the_whole_tree_layout() {
+    let base = crate::tests::scratch("delete-tree-layout");
+    let product = base.join("product");
+    std::fs::create_dir_all(&product).expect("建隔离产品根");
+    let mut core = core_with_workdirs(
+        product.clone(),
+        vec![module_of("a")],
+        gw(BTreeMap::new(), vec![]),
+        real_workdirs(product.join("workspaces")),
+    );
+    let ws = core
+        .create_workspace(crate::units::business::workspace::api::WorkspaceSpec {
+            name: Some("ws-tree".to_string()),
+            root: None,
+        })
+        .expect("建真实工作区");
+    let mut spec = work("tree-root", SINGLE, &["a"]);
+    spec.workspace = Some(ws.id.clone());
+    let parent = core.create_work(spec).expect("建父会话").sid;
+    let child = core
+        .turn
+        .spawn_agent_session(&parent, "a", core.registry.as_ref(), core.probe.as_ref())
+        .expect("建子会话");
+    let dir = product.join("workspaces").join(&ws.id);
+    let anchor = dir.join(".anchors").join(format!("{parent}.json"));
+    std::fs::create_dir_all(anchor.parent().expect("锚点目录")).expect("建锚点目录");
+    std::fs::write(&anchor, b"{}").expect("写一条锚点索引");
+    assert!(dir.join("trees").join(&parent).join("a").is_dir());
+    assert!(
+        dir.join(".works")
+            .join(&parent)
+            .join("a")
+            .join(".work")
+            .is_dir(),
+        "铺树会建会话 work 实例"
+    );
+    assert!(anchor.is_file());
+
+    assert!(
+        core.lifecycle
+            .history_delete(&mut core.turn, &parent)
+            .expect("删父会话")
+    );
+    assert!(core.lifecycle.history_open(&parent).is_err(), "父会话消失");
+    assert!(
+        core.lifecycle.history_open(&child).is_err(),
+        "子会话一起消失"
+    );
+    assert!(!dir.join("trees").join(&parent).exists(), "私沙一起删");
+    assert!(
+        !dir.join(".works").join(&parent).exists(),
+        "会话 work 实例一起删"
+    );
+    assert!(!anchor.exists(), "锚点索引一起删");
+    assert!(dir.join(".work").is_dir(), "主 work 不随一棵树消失");
+    assert!(dir.join("work").is_dir(), "共享区不随一棵树消失");
+    assert!(
+        core.session_ops
+            .workspaces()
+            .expect("列工作区")
+            .iter()
+            .any(|w| w.id == ws.id && w.trees.is_empty()),
+        "工作区记录保留，只摘掉这棵树"
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// 目的：删除收尾里的围栏撤权**不占调用方等待路径**：目录先删完，再在后台线程按租约撤权。
 ///   回调被闸门挡住时 `run()` 仍要立刻返回；回调里能看到会话已经删掉（先删目录的快分支前提）。
 #[test]

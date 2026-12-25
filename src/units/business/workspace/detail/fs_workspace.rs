@@ -252,16 +252,30 @@ impl WorkspaceStore for FsWorkspace {
         &self,
         top: &WorkspaceTop,
         tree: &str,
-        agents: &[String],
+        _agents: &[String],
     ) -> Result<(), String> {
-        // 撤销一次**失败的铺树**：只删本产品刚建出的空沙箱与空树目录。
-        // 调用方只在会话**从未落盘**时调用；共享区（可能已有用户文件）与版本库不在这里清。
-        let base = topology::tree(&self.dir(&top.id), tree);
-        for a in agents {
-            let _ = fs::remove_tree(&base.join(a));
+        // 删一棵会话树的全部落点：私沙树、所有 agent 的会话 work 实例、锚点索引。
+        // 主 work、共享区（可能有用户文件）与工作区记录属于整个工作区，不在这里清。
+        let dir = self.dir(&top.id);
+        let targets = [
+            ("私沙树", topology::tree(&dir, tree)),
+            ("会话 work 实例", topology::works(&dir).join(tree)),
+            (
+                "锚点索引",
+                topology::anchors(&dir).join(format!("{tree}.json")),
+            ),
+        ];
+        let mut leftovers = Vec::new();
+        for (label, path) in targets {
+            if let Err(fault) = fs::remove_tree(&path) {
+                leftovers.push(format!("{label}（{}）：{}", path.display(), fault.message));
+            }
         }
-        let _ = fs::remove_tree(&base);
-        Ok(())
+        if leftovers.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("会话树 {tree} 未清干净：{}", leftovers.join("；")))
+        }
     }
 
     fn tree_roots(
