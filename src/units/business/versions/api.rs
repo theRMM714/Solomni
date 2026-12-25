@@ -93,6 +93,17 @@ pub struct WorkHistoryPage {
     pub view: String,
 }
 
+/// 目的：可选择查看提交历史的工作树：主线共享区，或当前会话树下某个 agent 的 work。
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct WorkHistoryTarget {
+    /// 目的：交给 `work_history_page` 的稳定选择值，不解析、只和列表比对。
+    pub id: String,
+    /// 目的：界面显示名：主线显示「主线」，会话 work 显示树下的 agent work 名。
+    pub label: String,
+    pub is_main: bool,
+    pub head: Option<CommitSummary>,
+}
+
 /// 目的：提交详情里的一条改动（带对象大小与媒体提示）。
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct ChangeView {
@@ -260,13 +271,16 @@ pub trait Versions: Send + Sync {
         time: i64,
         line: u64,
     ) -> Result<u64, String>;
-    /// 目的：提交历史（新→旧，可按 id 分页）+ 当前 head + 每条是否在当前祖先链上。
-    /// 约束：只读；不返回整棵树或文件内容。
+    /// 目的：**主线**提交历史（新→旧，可按 id 分页）+ 当前 head + 每条是否在当前祖先链上。
+    /// 约束：只读且只读主 work，不再混入各会话 work 的本地提交；不返回整棵树或文件内容。
     fn work_log(&self, work: &str, limit: usize, before: Option<u64>) -> Result<WorkLog, String>;
-    /// 目的：提交历史页码分页；不带 view 时建立新视图，之后同一视图内按页读取。
+    /// 目的：当前会话树可选的提交历史工作树（主线在前，各 agent work 不混入）。
+    fn work_history_targets(&self, work: &str) -> Result<Vec<WorkHistoryTarget>, String>;
+    /// 目的：某棵选中工作树的提交历史页码分页；不带 view 时建立该 work 的新视图，之后同一视图内按页读取。
     fn work_history_page(
         &self,
         work: &str,
+        target: &str,
         page: usize,
         page_size: usize,
         view: Option<&str>,

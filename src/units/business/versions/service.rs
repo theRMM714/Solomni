@@ -1,5 +1,5 @@
 //! 目的：版本化用例的产品适配层——会话/工作区只负责寻址，版本控制语义由 solomni-work crate 承担。
-//! 管：把旧的产品版本入站面（work_tree + agent + session）映射成主 work / 会话 work 与上游；锚点索引与分页聚合。
+//! 管：把旧的产品版本入站面（work_tree + agent + session）映射成主 work / 会话 work 与上游；锚点索引与按工作树分页。
 //! 不管：版本库存储、合并、冲突、上游同步（都在 solomni-work）；工作区布局（问 workspace）。
 //! 联动：api.rs 的 Versions trait；policies/driver/work_tools 只经 trait 调进来；crate 的 WorkService 持全部语义。
 
@@ -49,6 +49,7 @@ struct HistoryViews {
 
 struct CachedHistory {
     work: String,
+    target: String,
     head: Option<dw::CommitSummary>,
     entries: Vec<dw::WorkLogEntry>,
     page_size: usize,
@@ -276,46 +277,58 @@ impl VersionService {
         crate::kernel::api::procs::unix_seconds()
     }
 
-    fn history_snapshot(
-        &self,
-        work: &str,
-    ) -> Result<(Option<dw::CommitSummary>, Vec<dw::WorkLogEntry>), String> {
+    fn history_work_label(home: &std::path::Path) -> String {
+        home.parent()
+            .and_then(|dir| dir.file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "会话 work".to_string())
+    }
+
+    fn history_target_id(home: &std::path::Path, is_main: bool) -> String {
+        if is_main {
+            "main".to_string()
+        } else {
+            format!("work:{}", Self::history_work_label(home))
+        }
+    }
+
+    fn history_home(&self, work: &str, target: &str) -> Result<(std::path::PathBuf, bool), String> {
         let homes = self.candidate_homes(work)?;
-        let primary = self.primary(work)?;
-        let primary_log = self.work.log_full(&primary.home)?;
-        let primary_ids: BTreeSet<u64> = primary_log.commits.iter().map(|c| c.id).collect();
-        let head = primary_log.head.map(|h| dw::CommitSummary {
+        for (i, home) in homes.into_iter().enumerate() {
+            let is_main = i == 0;
+            if Self::history_target_id(&home, is_main) == target {
+                return Ok((home, is_main));
+            }
+        }
+        Err("没有这个工作树：请重新选择当前会话树下的一棵树".to_string())
+    }
+
+    fn history_snapshot_from_log(
+        log: wa::WorkLog,
+        main_ids: &BTreeSet<u64>,
+    ) -> (Option<dw::CommitSummary>, Vec<dw::WorkLogEntry>) {
+        let head = log.head.map(|h| dw::CommitSummary {
             id: h.id,
             author: h.author,
             time: h.time,
             message: h.message,
         });
-        let mut seen: BTreeSet<u64> = BTreeSet::new();
-        let mut rows: Vec<dw::WorkLogEntry> = Vec::new();
-        for home in homes {
-            let log = match self.work.log_full(&home) {
-                Ok(log) => log,
-                Err(_) => continue,
-            };
-            for c in log.commits {
-                if !seen.insert(c.id) {
-                    continue;
-                }
-                rows.push(dw::WorkLogEntry {
-                    id: c.id,
-                    parent: c.parent,
-                    author: c.author,
-                    session: String::new(),
-                    time: c.time,
-                    message: c.message,
-                    changes: c.changes,
-                    on_head: c.on_head,
-                    pushed: primary_ids.contains(&c.id),
-                });
-            }
-        }
-        rows.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| b.id.cmp(&a.id)));
-        Ok((head, rows))
+        let entries = log
+            .commits
+            .into_iter()
+            .map(|c| dw::WorkLogEntry {
+                id: c.id,
+                parent: c.parent,
+                author: c.author,
+                session: String::new(),
+                time: c.time,
+                message: c.message,
+                changes: c.changes,
+                on_head: c.on_head,
+                pushed: main_ids.contains(&c.id),
+            })
+            .collect();
+        (head, entries)
     }
 
     fn clear_history_views(&self, work: &str) {
@@ -734,60 +747,52 @@ impl dw::Versions for VersionService {
         before: Option<u64>,
     ) -> Result<dw::WorkLog, String> {
         let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
-        let homes = self.candidate_homes(work)?;
         let primary = self.primary(work)?;
-        let primary_log = self.work.log(&primary.home, MAX_LOG_LIMIT, None)?;
-        let primary_ids: BTreeSet<u64> = primary_log.commits.iter().map(|c| c.id).collect();
-        let mut seen: BTreeSet<u64> = BTreeSet::new();
-        let mut rows: Vec<dw::WorkLogEntry> = Vec::new();
-        for home in homes {
-            let log = match self.work.log(&home, MAX_LOG_LIMIT, None) {
-                Ok(log) => log,
-                Err(_) => continue,
-            };
-            for c in log.commits {
-                if !seen.insert(c.id) {
-                    continue;
-                }
-                rows.push(dw::WorkLogEntry {
-                    id: c.id,
-                    parent: c.parent,
-                    author: c.author,
-                    session: String::new(),
-                    time: c.time,
-                    message: c.message,
-                    changes: c.changes,
-                    on_head: c.on_head,
-                    pushed: primary_ids.contains(&c.id),
-                });
-            }
-        }
-        rows.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| b.id.cmp(&a.id)));
-        if let Some(cursor) = before
-            && let Some(pos) = rows.iter().position(|r| r.id == cursor)
-        {
-            rows = rows.split_off(pos + 1);
-        }
-        let total = rows.len();
-        let cap = limit.clamp(1, MAX_LOG_LIMIT);
-        let truncated = total > cap;
-        rows.truncate(cap);
+        let log = self
+            .work
+            .log(&primary.home, limit.clamp(1, MAX_LOG_LIMIT), before)?;
+        let total = log.total;
+        let truncated = log.truncated;
+        let main_ids: BTreeSet<u64> = log.commits.iter().map(|c| c.id).collect();
+        let (head, commits) = Self::history_snapshot_from_log(log, &main_ids);
         Ok(dw::WorkLog {
-            head: primary_log.head.map(|h| dw::CommitSummary {
-                id: h.id,
-                author: h.author,
-                time: h.time,
-                message: h.message,
-            }),
-            commits: rows,
+            head,
+            commits,
             total,
             truncated,
         })
     }
 
+    fn work_history_targets(&self, work: &str) -> Result<Vec<dw::WorkHistoryTarget>, String> {
+        let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+        let homes = self.candidate_homes(work)?;
+        let mut targets = Vec::with_capacity(homes.len());
+        for (i, home) in homes.iter().enumerate() {
+            let is_main = i == 0;
+            let log = self.work.log(home, 1, None)?;
+            targets.push(dw::WorkHistoryTarget {
+                id: Self::history_target_id(home, is_main),
+                label: if is_main {
+                    "主线".to_string()
+                } else {
+                    Self::history_work_label(home)
+                },
+                is_main,
+                head: log.head.map(|h| dw::CommitSummary {
+                    id: h.id,
+                    author: h.author,
+                    time: h.time,
+                    message: h.message,
+                }),
+            });
+        }
+        Ok(targets)
+    }
+
     fn work_history_page(
         &self,
         work: &str,
+        target: &str,
         page: usize,
         page_size: usize,
         view: Option<&str>,
@@ -801,7 +806,11 @@ impl dw::Versions for VersionService {
         }
         if let Some(token) = view {
             let cache = self.history_views.lock().unwrap_or_else(|e| e.into_inner());
-            let Some(c) = cache.views.get(token).filter(|c| c.work == work) else {
+            let Some(c) = cache
+                .views
+                .get(token)
+                .filter(|c| c.work == work && c.target == target)
+            else {
                 return Err("历史视图已过期，请重新打开提交历史".to_string());
             };
             if c.page_size != page_size {
@@ -809,7 +818,20 @@ impl dw::Versions for VersionService {
             }
             return Self::page_of(c.head.clone(), &c.entries, page, page_size, token);
         }
-        let (head, entries) = self.history_snapshot(work)?;
+        let (home, is_main) = self.history_home(work, target)?;
+        let log = self.work.log_full(&home)?;
+        let main_ids: BTreeSet<u64> = if is_main {
+            log.commits.iter().map(|c| c.id).collect()
+        } else {
+            let primary = self.primary(work)?;
+            self.work
+                .log_full(&primary.home)?
+                .commits
+                .iter()
+                .map(|c| c.id)
+                .collect()
+        };
+        let (head, entries) = Self::history_snapshot_from_log(log, &main_ids);
         let mut cache = self.history_views.lock().unwrap_or_else(|e| e.into_inner());
         cache.next += 1;
         let token = format!("history-{}-{}", std::process::id(), cache.next);
@@ -818,6 +840,7 @@ impl dw::Versions for VersionService {
             token.clone(),
             CachedHistory {
                 work: work.to_string(),
+                target: target.to_string(),
                 head,
                 entries,
                 page_size,

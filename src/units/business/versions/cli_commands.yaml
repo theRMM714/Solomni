@@ -163,13 +163,30 @@ commands:
         desc: 只取 id 小于它的提交（翻页：给上一页最早一条的提交号，十进制字符串）
     visibility: user
     cli: []
-  - name: work_history_page
-    brief: 按页码读取提交历史的一页；同一 view 内页集合固定，并返回总条数与总页数。
+  - name: work_history_targets
+    brief: 列出当前会话树可选的工作树（主线与各 agent 的 work）及其当前 head。
     desc: |
-      提交历史的页码分页：只返回当前页，不再一次把全部提交送给前端。
-      不带 view 时建立新的只读历史视图；之后翻页把同一个 view 带回。新提交要重新打开或刷新视图才会出现。
-      回执带 page、page_size、total_items、total_pages；page 越界、视图过期或每页条数变化都如实报错。
-      这是用户查看历史的动作，不进 agent 的 work_* 工具白名单。
+      只读。主线在前，其余是当前会话树下的 agent work；每项给稳定 id、显示名、是否主线，以及当前 head（还没有提交时为 null）。
+      这里只给选择清单，不返回提交列表；选定某个工作树后再按页码读它的提交历史。
+    group: session
+    phase: core
+    executor: core
+    runtime: services
+    tool: true
+    params:
+      session_id:
+        type: string
+        required: true
+        desc: 会话 id（用于定位它所在的工作区与会话树）
+    visibility: user
+    cli: []
+  - name: work_history_page
+    brief: 按页码读取选中工作树的提交历史一页；同一 view 内页集合固定，并返回总条数与总页数。
+    desc: |
+      提交历史的页码分页：只返回选中这棵工作树的当前页，不再把主线与各会话 work 混在一起。
+      必须带 worktree（工作树清单里的 id）。不带 view 时建立该工作树新的只读历史视图；之后翻页把同一个 view 带回。
+      新提交要重新打开或刷新视图才会出现。回执带 page、page_size、total_items、total_pages；page 越界、视图过期或每页条数变化都如实报错。
+      这是用户查看历史的动作，不进 agent 的版本工具白名单。
     group: session
     phase: core
     executor: core
@@ -180,6 +197,10 @@ commands:
         type: string
         required: true
         desc: 会话 id（用于找到它的工作区与提交历史）
+      worktree:
+        type: string
+        required: true
+        desc: 选中的工作树 id（主线或该会话树下某个 agent work；取自工作树清单）
       page:
         type: integer
         min: 1

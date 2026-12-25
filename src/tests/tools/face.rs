@@ -764,8 +764,11 @@ pub(crate) fn work_versioning_tools_are_in_the_catalog() {
         "通用历史重建不进入 agent 的版本工具白名单"
     );
     assert!(!SHARED_TOOLS.contains(&"work_history_page"));
+    assert!(!SHARED_TOOLS.contains(&"work_history_targets"));
     assert!(
-        book.contains_key("work_history_page") && book.contains_key("work_history_squash"),
+        book.contains_key("work_history_page")
+            && book.contains_key("work_history_targets")
+            && book.contains_key("work_history_squash"),
         "历史分页与重建作为用户动作进命令目录，但不进版本工具组"
     );
 }
