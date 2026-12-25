@@ -71,12 +71,16 @@
       <div id="composer-splitter" class="splitter splitter-h" aria-label="调整输入区高度"></div>
       <div id="composer" class="composer">
         <div id="at-menu" class="at-menu hidden"></div>
-        <div class="composer-inner">
-          <button id="btn-upload" class="btn btn-add" type="button" title="上传文件到本次工作的 work/" aria-label="上传文件"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 20h16"/></svg></button>
+        <div class="composer-card">
           <textarea id="input" rows="1" placeholder="输入消息…（Enter 发送，Shift+Enter 换行）"></textarea>
-          <button id="btn-update-task" class="btn hidden" title="改本次需求（回到需求行，追加新需求）">改需求</button>
-          <button id="btn-continue" class="btn hidden" title="">继续</button>
-          <button id="btn-send" class="btn btn-primary">发送</button>
+          <div class="composer-toolbar">
+            <button id="btn-upload" class="btn btn-add" type="button" title="上传文件到本次工作的 work/" aria-label="上传文件"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 20h16"/></svg></button>
+            <div class="composer-actions">
+              <button id="btn-update-task" class="btn hidden" title="改本次需求（回到需求行，追加新需求）">改需求</button>
+              <button id="btn-continue" class="btn hidden" title="">继续</button>
+              <button id="btn-send" class="btn btn-primary">发送</button>
+            </div>
+          </div>
         </div>
       </div>
       <div id="terminal-panel" class="terminal-panel hidden" aria-label="终端"></div>

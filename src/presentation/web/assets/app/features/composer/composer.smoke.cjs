@@ -2,10 +2,11 @@
  * 手动固定高度优先 autoGrow、拖动起点取渲染高度、bounds/上限一致、复位持久化、旧字段清理、aria、只读隐藏。
  * 每个场景独立子进程：layout 缓存与模块状态是模块级单例，模拟刷新必须换进程。 */
 const path = require('path');
+const fs = require('fs');
 const { spawnSync } = require('child_process');
 
 const LAYOUT_KEY = 'solomni.ui.layout';
-const CASES = ['empty', 'persisted', 'clamp', 'legacy48', 'legacy300', 'computed'];
+const CASES = ['empty', 'persisted', 'clamp', 'legacy48', 'legacy300', 'computed', 'responsive', 'markup'];
 
 function makeEl(id) {
   const el = { id, attrs: {}, style: {}, dataset: {}, className: '', textContent: '', value: '', children: [], listeners: {}, selectionStart: 0 };
@@ -32,13 +33,15 @@ function makeEl(id) {
 function makeWorld(opts) {
   opts = opts || {};
   const store = new Map(Object.entries(opts.store || {}));
-  const css = { min: opts.cssMin || 48, max: opts.cssMax || 600 };
+  const css = { min: opts.cssMin || 96, max: opts.cssMax || 600 };
   const g = {
     localStorage: {
       getItem: (k) => (store.has(k) ? store.get(k) : null),
       setItem: (k, v) => store.set(k, String(v)),
     },
   };
+  g.listeners = {};
+  g.addEventListener = (t, f) => { (g.listeners[t] = g.listeners[t] || []).push(f); };
   if (opts.computed) g.getComputedStyle = () => ({ minHeight: css.min + 'px', maxHeight: css.max + 'px' });
   const els = new Map();
   const doc = {
@@ -50,6 +53,7 @@ function makeWorld(opts) {
   const composer = makeEl('#composer'); els.set('#composer', composer);
   const atMenu = makeEl('#at-menu'); els.set('#at-menu', atMenu);
   const w = { store, css, g, doc, els, input, handle, composer, scrollH: 46, app: {}, cap: 0, released: 0 };
+  w.fireResize = () => { for (const f of g.listeners.resize || []) f({}); };
   Object.defineProperty(input, 'scrollHeight', { get: () => w.scrollH, configurable: true });
   input.getBoundingClientRect = () => {
     const raw = parseFloat(input.style.height);
@@ -92,8 +96,8 @@ function runCase(name) {
     const w = makeWorld(); const app = boot(w);
     ok(w.store.size === 0, 'mount 不应写 localStorage，实际 ' + JSON.stringify([...w.store]));
     ok(w.input.style.height === '' || w.input.style.height === undefined, 'mount 不应替自动模式写 inline 高，得 ' + w.input.style.height);
-    ok(w.handle.attrs['aria-valuenow'] === '48', '初始 aria-valuenow=48，得 ' + w.handle.attrs['aria-valuenow']);
-    ok(w.handle.attrs['aria-valuemin'] === '48' && w.handle.attrs['aria-valuemax'] === '600', 'aria 上下限 48/600，得 ' + w.handle.attrs['aria-valuemin'] + '/' + w.handle.attrs['aria-valuemax']);
+    ok(w.handle.attrs['aria-valuenow'] === '96', '初始 aria-valuenow=96，得 ' + w.handle.attrs['aria-valuenow']);
+    ok(w.handle.attrs['aria-valuemin'] === '96' && w.handle.attrs['aria-valuemax'] === '600', 'aria 上下限 96/600，得 ' + w.handle.attrs['aria-valuemin'] + '/' + w.handle.attrs['aria-valuemax']);
     w.scrollH = 120; app.autoGrow();
     ok(w.input.style.height === '120px' && w.handle.attrs['aria-valuenow'] === '120', 'autoGrow(120) 应写 120 并同步 aria，得 ' + show(w));
     w.scrollH = 900; app.autoGrow();
@@ -122,7 +126,7 @@ function runCase(name) {
     ok(w.input.style.height === '164px', '横向 ArrowDown 应减小 -16，得 ' + show(w));
     key(w, 'ArrowUp', true);
     ok(w.input.style.height === '228px', 'Shift+ArrowUp 增 64，得 ' + show(w));
-    key(w, 'Home'); ok(w.input.style.height === '48px' && w.handle.attrs['aria-valuenow'] === '48', 'Home → 48，得 ' + show(w));
+    key(w, 'Home'); ok(w.input.style.height === '96px' && w.handle.attrs['aria-valuenow'] === '96', 'Home → 96，得 ' + show(w));
     key(w, 'End'); ok(w.input.style.height === '600px' && w.handle.attrs['aria-valuenow'] === '600', 'End → 600，得 ' + show(w));
     drag(w, 400, -400);
     ok(w.input.style.height === '600px' && w.handle.attrs['aria-valuenow'] === '600', '上拖超上限夹到 600，得 ' + show(w));
@@ -130,11 +134,11 @@ function runCase(name) {
     fire(w.handle, 'dblclick', {});
     ok(w.input.style.height === '100px' && w.handle.attrs['aria-valuenow'] === '100', '双击复位回 autoGrow(100) 且 aria 同步，得 ' + show(w));
     ok(layoutOf(w).composerManualH === 0, '复位后 composerManualH=0，得 ' + JSON.stringify(layoutOf(w)));
-    // 模拟刷新：storage 原样给新 world；layout 缓存已是 0，mount 不应再写 48。
+    // 模拟刷新：storage 原样给新 world；layout 缓存已是 0，mount 不应再写 96。
     const w2 = makeWorld({ store: { [LAYOUT_KEY]: w.store.get(LAYOUT_KEY) } });
     const app2 = boot(w2);
-    ok(w2.input.style.height === '' || w2.input.style.height === undefined, '复位后重载不应自己写 48，得 ' + w2.input.style.height);
-    ok(w2.handle.attrs['aria-valuenow'] === '48', '复位后重载 aria=48，得 ' + w2.handle.attrs['aria-valuenow']);
+    ok(w2.input.style.height === '' || w2.input.style.height === undefined, '复位后重载不应自己写 96，得 ' + w2.input.style.height);
+    ok(w2.handle.attrs['aria-valuenow'] === '96', '复位后重载 aria=96，得 ' + w2.handle.attrs['aria-valuenow']);
     ok(layoutOf(w2).composerManualH === 0, '复位后重载仍 auto（composerManualH=0），得 ' + JSON.stringify(layoutOf(w2)));
     w2.scrollH = 120; app2.autoGrow();
     ok(w2.input.style.height === '120px', '复位后重载继续 autoGrow，得 ' + w2.input.style.height);
@@ -159,7 +163,7 @@ function runCase(name) {
     ok(w.input.style.height === '260px' && w.handle.attrs['aria-valuenow'] === '260' && layoutOf(w).composerManualH === 260, '从 300 下拖 40 应到 260（无死区），得 ' + show(w));
     w.scrollH = 60;
     fire(w.handle, 'dblclick', {});
-    ok(w.input.style.height === '60px' && w.handle.attrs['aria-valuenow'] === '60' && layoutOf(w).composerManualH === 0, '双击复位回 autoGrow(60)，得 ' + show(w));
+    ok(w.input.style.height === '96px' && w.handle.attrs['aria-valuenow'] === '96' && layoutOf(w).composerManualH === 0, '双击复位回 autoGrow 的新默认高度 96，得 ' + show(w));
   } else if (name === 'clamp') {
     const w = makeWorld({ store: { [LAYOUT_KEY]: JSON.stringify({ sidebarW: 264, terminalH: 300, composerManualH: 900 }) } });
     const app = boot(w);
@@ -175,7 +179,7 @@ function runCase(name) {
     ok(l0 && l0.sidebarW === 264 && l0.terminalH === 300, '清理旧字段不得丢其它布局，得 ' + JSON.stringify(l0));
     ok(l0 && l0.composerManualH === 0, '清理后 composerManualH=0，得 ' + JSON.stringify(l0));
     ok(w.input.style.height === '' || w.input.style.height === undefined, '旧 composerH=' + oldVal + ' 不得被当成手动高，得 ' + show(w));
-    ok(w.handle.attrs['aria-valuenow'] === '48', '旧值不生效 → aria 48，得 ' + show(w));
+    ok(w.handle.attrs['aria-valuenow'] === '96', '旧值不生效 → aria 96，得 ' + show(w));
     w.scrollH = 120; app.autoGrow();
     ok(w.input.style.height === '120px' && w.handle.attrs['aria-valuenow'] === '120', '清理后仍按自动增高，得 ' + show(w));
     drag(w, 400, 350);
@@ -189,6 +193,32 @@ function runCase(name) {
     ok(w.input.style.height === '300px' && w.handle.attrs['aria-valuenow'] === '300', 'autoGrow 上限取 computed max 300，得 ' + show(w));
     drag(w, 400, 500);
     ok(w.input.style.height === '200px' && w.handle.attrs['aria-valuenow'] === '200', '拖动夹取也跟随 computed bounds，得 ' + show(w));
+  } else if (name === 'responsive') {
+    const w = makeWorld({ computed: true, cssMin: 96, cssMax: 600 });
+    const app = boot(w);
+    w.css.min = 80; w.css.max = 580; w.fireResize();
+    ok(w.input.style.height === '80px' && w.handle.attrs['aria-valuemin'] === '80' && w.handle.attrs['aria-valuemax'] === '580' && w.handle.attrs['aria-valuenow'] === '80', '视口跨档后默认最小高与 aria 上下限随 computed style 更新，得 ' + show(w));
+    w.scrollH = 500; app.autoGrow();
+    ok(w.input.style.height === '500px' && w.handle.attrs['aria-valuenow'] === '500', '视口跨档后的自动增高继续跟随新 max，得 ' + show(w));
+    drag(w, 400, 500);
+    ok(w.input.style.height === '400px' && w.handle.attrs['aria-valuenow'] === '400', '跨档后拖动仍从当前渲染高度起算，得 ' + show(w));
+    w.css.min = 450; w.fireResize();
+    ok(w.input.style.height === '450px' && w.handle.attrs['aria-valuemin'] === '450' && w.handle.attrs['aria-valuenow'] === '450' && layoutOf(w).composerManualH === 450, '手动高度低于新下限时抬到下限并持久化，得 ' + show(w));
+    w.css.min = 96; w.css.max = 600; w.fireResize();
+    ok(w.input.style.height === '450px' && w.handle.attrs['aria-valuemin'] === '96' && w.handle.attrs['aria-valuenow'] === '450', '下限回落后保留合法手动高度，得 ' + show(w));
+    key(w, 'Home');
+    ok(w.input.style.height === '96px' && w.handle.attrs['aria-valuenow'] === '96', '动态上下限下 Home 仍到最小值，得 ' + show(w));
+  } else if (name === 'markup') {
+    const html = fs.readFileSync(path.join(__dirname, '../../../index.html'), 'utf8');
+    const start = html.indexOf('class="composer-card"');
+    const end = html.indexOf('id="terminal-panel"', start);
+    const card = start >= 0 && end > start ? html.slice(start, end) : '';
+    ok(start >= 0 && end > start, 'index.html 应有 composer-card 且包在终端面板之前');
+    for (const id of ['input', 'btn-upload', 'btn-send', 'btn-update-task', 'btn-continue']) {
+      ok(card.includes('id="' + id + '"'), '#' + id + ' 应位于输入卡内部');
+    }
+    ok(!html.includes('composer-inner'), '旧 composer-inner 结构已移除');
+    ok(card.indexOf('id="input"') < card.indexOf('id="btn-upload"') && card.indexOf('id="btn-upload"') < card.indexOf('id="btn-send"'), '输入框与工具条顺序应保留在当前阅读顺序');
   } else {
     fails.push('未知场景 ' + name);
   }

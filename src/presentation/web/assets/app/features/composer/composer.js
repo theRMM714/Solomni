@@ -326,7 +326,7 @@ async function atOnInput() {
   loadPathRoots(s.sid); // 顺手把路径根应用上（同一份缓存，命中即立刻生效）
 }
 
-/* 输入区高度上下限以 CSS 的 computed min/max-height 为准；桩 DOM 没有布局时退回 48–600。 */
+/* 输入区高度上下限以 CSS 的 computed min/max-height 为准；桩 DOM 没有布局时退回 96–600。 */
 function readBounds(t) {
   try {
     const cs = g && g.getComputedStyle ? g.getComputedStyle(t) : null;
@@ -334,27 +334,37 @@ function readBounds(t) {
     const max = parseFloat(cs && cs.maxHeight);
     if (Number.isFinite(min) && Number.isFinite(max) && max >= min) return { min: min, max: max };
   } catch (e) { /* 桩 DOM 没有布局 */ }
-  return { min: 48, max: 600 };
+  return { min: 96, max: 600 };
 }
 
 /* 当前渲染高度：拖动与键盘的起点必须是用户看到的高度（不是记忆里的 manualH）。 */
 function currentHeight() {
   const t = $('#input');
-  if (!t) return manualH || 48;
+  if (!t) return manualH || 96;
   let hgt = 0;
   try { hgt = t.getBoundingClientRect ? t.getBoundingClientRect().height : 0; } catch (e) { /* 桩 DOM 没有布局 */ }
   if (!(hgt > 0)) hgt = Number(t.offsetHeight) || 0;
   if (!(hgt > 0)) hgt = parseFloat(t.style.height) || 0;
-  return hgt > 0 ? Math.round(hgt) : (manualH || 48);
+  return hgt > 0 ? Math.round(hgt) : (manualH || 96);
 }
 
 function syncAria() { if (splitterCtl) splitterCtl.sync(); }
 
-/* 自动增高（只到上限）；手动固定高度时不动高度、内容在框内滚动。 */
+/* 自动增高（只到上限）；手动固定高度时内容在框内滚动，只有视口上下限变化才按新界夹取。 */
 function autoGrow() {
   const t = $('#input');
   if (!t) return;
-  if (manualH > 0) { syncAria(); return; }
+  bounds = readBounds(t);
+  if (manualH > 0) {
+    const clamped = Math.max(bounds.min, Math.min(bounds.max, manualH));
+    if (clamped !== manualH) {
+      manualH = clamped;
+      t.style.height = manualH + 'px';
+      setLayout(g, 'composerManualH', manualH);
+    }
+    syncAria();
+    return;
+  }
   t.style.height = 'auto';
   const want = Math.min(Number(t.scrollHeight) || 0, bounds.max);
   t.style.height = Math.max(bounds.min, want) + 'px';
@@ -419,8 +429,9 @@ export function mount(root, deps) {
       handle, orientation: 'horizontal',
       get: () => currentHeight(),
       set: (px) => { manualH = px; t.style.height = px + 'px'; setLayout(g, 'composerManualH', px); },
-      min: bounds.min, max: bounds.max,
+      min: () => bounds.min, max: () => bounds.max,
       reset: () => { manualH = 0; setLayout(g, 'composerManualH', 0); autoGrow(); },
     });
+    if (g.addEventListener) g.addEventListener('resize', autoGrow);
   }
 }

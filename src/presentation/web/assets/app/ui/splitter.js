@@ -5,15 +5,20 @@
 
 /**
  * @param {{ handle: any, orientation: 'vertical'|'horizontal', get: () => number,
- *   set: (px: number) => void, min: number, max: number, reset?: () => void, onResize?: (px: number) => void }} opts
+ *   set: (px: number) => void, min: number | (() => number), max: number | (() => number),
+ *   reset?: () => void, onResize?: (px: number) => void }} opts
  */
 export function attachSplitter(opts) {
-  const { handle, orientation, get, set, min, max, reset, onResize } = opts;
-  const clamp = (v) => Math.max(min, Math.min(max, Math.round(v)));
+  const { handle, orientation, get, set, reset, onResize } = opts;
+  const minOpt = opts.min;
+  const maxOpt = opts.max;
+  const minOf = typeof minOpt === 'function' ? minOpt : () => minOpt;
+  const maxOf = typeof maxOpt === 'function' ? maxOpt : () => maxOpt;
+  const clamp = (v) => Math.max(minOf(), Math.min(maxOf(), Math.round(v)));
   function paint(c) {
     handle.setAttribute('aria-valuenow', String(c));
-    handle.setAttribute('aria-valuemin', String(min));
-    handle.setAttribute('aria-valuemax', String(max));
+    handle.setAttribute('aria-valuemin', String(minOf()));
+    handle.setAttribute('aria-valuemax', String(maxOf()));
   }
   function apply(v) {
     const c = clamp(v);
@@ -98,8 +103,8 @@ export function attachSplitter(opts) {
     const shrink = orientation === 'horizontal' ? 'ArrowDown' : 'ArrowLeft';
     if (e.key === grow) v += step;
     else if (e.key === shrink) v -= step;
-    else if (e.key === 'Home') v = min;
-    else if (e.key === 'End') v = max;
+    else if (e.key === 'Home') v = minOf();
+    else if (e.key === 'End') v = maxOf();
     else return;
     e.preventDefault();
     apply(v);
