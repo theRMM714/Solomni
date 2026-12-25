@@ -3,7 +3,7 @@
 name = "solomni-work"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.98"
+rust-version = "1.101"
 license = "Apache-2.0"
 description = "Solomni 的轻量版本控制：分支实例、工作根、上游与可替换后端"
 

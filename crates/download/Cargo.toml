@@ -3,7 +3,7 @@
 name = "solomni-download"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.98"
+rust-version = "1.101"
 license = "Apache-2.0"
 description = "通用同步 HTTP 下载器：断点续传、重试、验证器校验与原子换入"
 
