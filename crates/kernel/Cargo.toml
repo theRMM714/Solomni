@@ -3,7 +3,7 @@
 name = "solomni-kernel"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.98"
+rust-version = "1.101"
 license = "Apache-2.0"
 description = "Solomni 的地基库：文件、网络、进程、终端与围栏机制"
 
