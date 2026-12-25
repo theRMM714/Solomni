@@ -60,6 +60,7 @@
   /* ---- 圆角 ---- */
   --r-1: 4px;
   --r-2: 8px;
+  --r-3: 12px;
   --r-pill: 999px;
 
   /* ---- 字体 / 字号 / 行高 ---- */
@@ -96,11 +97,17 @@
   --w-rail: 64px;
   --h-topbar: 44px;
   --w-read: 760px;
+  /* 输入卡的默认最小高度；窄屏在下方媒体查询里降到 80px，composer.js 从 computed style 读取。 */
+  --h-composer: 96px;
   /* 控件与表单的稳定尺寸：高度统一，标签列与控件列各有上限（页面层只引用，不另写死值）。 */
   --h-control: 32px;
   --w-label: 200px;
   --w-num: 112px;
   --w-select: 320px;
+}
+
+@media (max-width: 899px) {
+  :root { --h-composer: 80px; }
 }
 
 /* 系统要求减少动效：所有过渡与动画自动归零（令牌是唯一开关）。 */

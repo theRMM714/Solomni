@@ -69,8 +69,8 @@ body {
 
 /* ---- 会话标签：主 → 子 → 子子，按活跃路径逐层展开 ---- */
 .tabs {
-  flex: none; display: flex; flex-direction: column; gap: 0;
-  padding: 0 var(--sp-4); background: var(--color-bg);
+  flex: none; display: flex; flex-direction: column; gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-4); background: var(--color-surface);
 }
 /* 没有打开任何会话时不占高度。 */
 .tabs:empty { display: none; }
@@ -87,7 +87,6 @@ body {
 }
 .tab:hover { background: var(--color-surface-2); color: var(--color-text); }
 .tab.active { color: var(--color-text); background: var(--color-accent-weak); font-weight: 600; }
-.tab-row.sub .tab.active { background: var(--color-surface); }
 .tab .close { opacity: .5; display: inline-flex; }
 .tab .close .ui-icon { width: 12px; height: 12px; }
 .tab .close:hover { opacity: 1; color: var(--color-err); }
@@ -295,7 +294,6 @@ body {
 /* ---- 会话状态栏：上下文用量 / 共享区提交；点 chip 看详情 ---- */
 .session-status {
   flex: none; padding: 0 var(--sp-4);
-  background: var(--color-surface-shell);
 }
 .session-status-bar {
   width: 100%; max-width: var(--w-read); margin: 0 auto;
@@ -385,22 +383,37 @@ body {
   .work-detail { max-height: 34vh; }
 }
 
-/* ---- 输入区：PC 居中定宽长方形，移动端铺满 ---- */
+/* ---- 输入区：纸面上居中的输入卡，编辑区与动作同卡 ---- */
 .composer {
-  flex: none; padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom));
-  background: var(--color-surface-shell);
+  flex: none; padding: var(--sp-2) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom));
+  background: transparent;
 }
-.composer-inner {
+.composer-card {
   width: 100%; max-width: var(--w-read); margin: 0 auto;
-  display: flex; gap: var(--sp-2); align-items: flex-end;
+  background: var(--color-surface); border: 1px solid var(--color-border-strong);
+  border-radius: var(--r-3); overflow: hidden;
 }
 .composer textarea {
-  flex: 1; min-width: 0; resize: none; min-height: 48px; max-height: 600px;
-  background: var(--color-surface); color: var(--color-text);
-  border: 1px solid var(--color-border-strong); border-radius: var(--r-2);
-  padding: var(--sp-2) var(--sp-3); font: inherit; line-height: var(--lh-snug);
+  display: block; width: 100%; resize: none;
+  min-height: var(--h-composer); max-height: 600px;
+  background: transparent; color: var(--color-text);
+  border: none; border-radius: 0;
+  padding: var(--sp-3) var(--sp-4) var(--sp-2);
+  font: inherit; line-height: var(--lh-snug);
 }
-.composer textarea:focus { border-color: var(--color-accent); }
+.composer textarea:focus-visible { outline: none; }
+.composer-card:focus-within { border-color: var(--color-accent); }
+.composer-card:has(textarea:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.composer-toolbar {
+  display: flex; align-items: center; gap: var(--sp-2);
+  padding: 0 var(--sp-3) var(--sp-3);
+}
+.composer-actions {
+  min-width: 0; margin-left: auto;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2);
+}
+.composer-actions .btn { flex: none; }
+#composer-splitter { width: 100%; max-width: var(--w-read); margin: 0 auto; }
 
 /* ---- 终端面板：从底部顶出，xterm.js 渲染（尺寸拖拽见 splitter） ---- */
 .terminal-panel {
@@ -427,12 +440,12 @@ body {
 }
 .readonly-bar .readonly-note { color: var(--color-text-dim); font-size: var(--fs-s); }
 .readonly-bar .btn { flex: none; }
-.btn-add {
-  flex: none; width: 46px; height: 46px; padding: 0;
+.composer .btn-add {
+  flex: none; width: var(--h-control); height: var(--h-control); padding: 0;
   font-size: var(--fs-l); line-height: var(--lh-none); color: var(--color-text-dim);
 }
-.btn-add svg { width: 20px; height: 20px; }
-.btn-add:hover { color: var(--color-accent); }
+.composer .btn-add svg { width: 20px; height: 20px; }
+.composer .btn-add:hover { color: var(--color-accent); }
 /* ---- 可拖拽分隔条（侧栏宽 / 输入区高 / 终端高） ----
  * 视觉 6px；::before 把命中带沿分隔方向扩到 22px（不占布局）；触摸按分隔条而不是滚页面。 */
 .splitter { flex: none; position: relative; z-index: 1; background: transparent; touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -472,18 +485,12 @@ body {
   }
   .drawer-mask.show { display: block; }
   .line, .turn, .flow > * { max-width: none; }
-  /* 移动端：输入区铺满；输入框高度沿用同一 48–600 上下限 */
-  .composer-inner { max-width: none; }
-  .btn-add { width: 48px; height: 48px; }
+  /* 移动端：输入卡占可用宽度；默认最小高度由 --h-composer 降为 80px。 */
+  .composer-card { max-width: none; }
+  #composer-splitter { max-width: none; }
+  .composer .btn-add { width: 48px; height: 48px; }
   .btn { padding: 11px 18px; }
   .topbar .icon-btn { width: 40px; height: 40px; }
-}
-
-/* 窄屏也保持一行：上传 / 输入 / 发送。发送键掉到下一行会被误读成浮动按钮。 */
-@media (max-width: 640px) {
-  .composer-inner { flex-wrap: nowrap; }
-  .composer textarea { flex: 1 1 auto; }
-  .composer .btn { flex: none; }
 }
 
 .wf-field, .form-col { display: flex; flex-direction: column; gap: var(--sp-2); }

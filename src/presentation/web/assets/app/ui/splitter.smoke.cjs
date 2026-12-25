@@ -96,5 +96,17 @@ hv.listeners.pointerdown[0]({ button: 0, clientY: 200, pointerId: 2, preventDefa
 hv.listeners.pointermove[0]({ clientY: 150, pointerId: 2 }); ok(hh === 350, '横向上拖 +50，得 ' + hh);
 hv.listeners.pointerup[0]({ pointerId: 2 });
 
+// ---- 上下限可用取值函数传入；同步时不把当前值写回，键盘仍按最新上下限夹取 ----
+let ds = 300; let dmin = 100; let dmax = 500;
+const dh = makeHandle();
+const dyn = attachSplitter({ handle: dh, orientation: 'horizontal', get: () => ds, set: (px) => { ds = px; },
+  min: () => dmin, max: () => dmax });
+ok(dh.attrs['aria-valuemin'] === '100' && dh.attrs['aria-valuemax'] === '500', '动态上下限初始化写入 aria');
+dmin = 200; dmax = 400; dyn.sync();
+ok(dh.attrs['aria-valuemin'] === '200' && dh.attrs['aria-valuemax'] === '400' && dh.attrs['aria-valuenow'] === '300', '上下限变化后 sync 更新 min/max，当前值不动');
+key(dh, 'Home'); ok(ds === 200 && dh.attrs['aria-valuenow'] === '200', '动态下限下的 Home 取到 200，得 ' + ds);
+dmin = 260; key(dh, 'Home'); ok(ds === 260 && dh.attrs['aria-valuemin'] === '260', '最新下限被读取并夹取到 260，得 ' + ds);
+key(dh, 'End'); ok(ds === 400 && dh.attrs['aria-valuemax'] === '400', '动态上限下 End 取到 400，得 ' + ds);
+
 if (fails.length) { console.error('SPLITTER-SMOKE-FAIL', fails); process.exit(1); }
 console.log('SPLITTER-SMOKE-OK');

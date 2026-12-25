@@ -51,6 +51,36 @@ async function waitFor(fn, ms, label) {
   }
 }
 
+async function measureShell(page) {
+  return page.evaluate(() => {
+    const one = (s) => document.querySelector(s);
+    const rect = (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom }; };
+    const color = (name) => { const p = document.createElement('span'); p.style.color = 'var(' + name + ')'; document.body.appendChild(p); const out = getComputedStyle(p).color; p.remove(); return out; };
+    const main = one('.main');
+    const tabs = one('#tabs');
+    const card = one('.composer-card');
+    const input = one('#input');
+    const upload = one('#btn-upload');
+    const send = one('#btn-send');
+    const composer = one('#composer');
+    const status = one('#session-status');
+    if (!main || !tabs || !card || !input || !upload || !send || !composer) return { missing: true };
+    const cs = (e) => getComputedStyle(e);
+    const root = cs(document.documentElement);
+    return {
+      vw: innerWidth, vh: innerHeight,
+      main: rect(main), card: rect(card), tabs: rect(tabs), input: rect(input), upload: rect(upload), send: rect(send),
+      pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      mainBg: cs(main).backgroundColor, tabsBg: cs(tabs).backgroundColor, cardBg: cs(card).backgroundColor,
+      composerBg: cs(composer).backgroundColor, statusShown: cs(status).display !== 'none', statusBg: cs(status).backgroundColor,
+      accent: color('--color-accent'), inputMinH: parseFloat(cs(input).minHeight),
+      hComposer: parseFloat(root.getPropertyValue('--h-composer')), wRead: parseFloat(root.getPropertyValue('--w-read')),
+      cardRadius: parseFloat(cs(card).borderTopLeftRadius), cardBorder: cs(card).borderTopColor,
+      uploadInside: card.contains(upload), sendInside: card.contains(send), tabCount: tabs.querySelectorAll('.tab').length,
+    };
+  });
+}
+
 async function findSession(name) {
   const s = await api("GET", "/api/state");
   return (((s.json && s.json.sessions) || []).find((x) => x.sid === name)) || null;
@@ -211,6 +241,33 @@ async function saveArtifacts(context, page, stamp) {
     console.log("PASS 向导创建会话：" + workName + "（" + created.sid + "）");
     const sid = created.sid;
     await page.locator("#tabs .tab", { hasText: workName }).waitFor();
+    const wide = await measureShell(page);
+    assert(!wide.missing, "输入卡、标签栏与输入控件存在");
+    assert(wide.tabCount >= 1, "新会话出现会话标签");
+    assert(wide.tabsBg !== wide.mainBg && wide.tabsBg === wide.cardBg, "标签栏用独立台面与转录分色，并与输入卡同表面", JSON.stringify([wide.tabsBg, wide.mainBg, wide.cardBg]));
+    assert(wide.tabs.h >= 44, "标签栏有上下留白", String(wide.tabs.h));
+    assert(wide.composerBg === "rgba(0, 0, 0, 0)", "输入区外层不再铺宽底色", wide.composerBg);
+    assert(!wide.statusShown || wide.statusBg === "rgba(0, 0, 0, 0)", "会话状态栏只保留同宽内容列，不铺宽底色", wide.statusBg);
+    assert(Math.abs(wide.card.w - wide.wRead) <= 1 && wide.card.w <= wide.wRead + 1, "桌面输入卡与 760px 阅读列同宽", String(wide.card.w));
+    assert(Math.abs((wide.card.x - wide.main.x) - (wide.main.right - wide.card.right)) <= 2, "输入卡在转录列居中", JSON.stringify([wide.card, wide.main]));
+    assert(wide.cardRadius === 12 && wide.cardBorder && wide.cardBorder !== wide.mainBg, "输入卡有控件边界和圆角", JSON.stringify([wide.cardRadius, wide.cardBorder]));
+    assert(wide.uploadInside && wide.sendInside, "上传与发送按钮在输入卡内部");
+    assert(wide.upload.bottom <= wide.card.bottom + 1 && wide.send.bottom <= wide.card.bottom + 1 && wide.upload.x >= wide.card.x && wide.send.right <= wide.card.right + 1, "卡内工具按钮不越出边界");
+    assert(wide.inputMinH === 96 && wide.inputMinH === wide.hComposer && wide.input.h >= 96, "桌面默认输入高度为 96px", JSON.stringify([wide.inputMinH, wide.input.h]));
+    assert(wide.pageOverflow <= 0, "1280 档无横向滚动", String(wide.pageOverflow));
+
+    await page.locator("#input").focus();
+    await page.waitForFunction(() => document.activeElement && document.activeElement.id === "input");
+    const focusedCard = await page.evaluate(() => {
+      const card = document.querySelector('.composer-card');
+      const probe = document.createElement('span'); probe.style.color = 'var(--color-accent)'; document.body.appendChild(probe);
+      const accent = getComputedStyle(probe).color; probe.remove();
+      return getComputedStyle(card).borderTopColor === accent;
+    });
+    assert(focusedCard, "输入框聚焦时输入卡边框使用强调色");
+    await page.keyboard.press("Tab");
+    const nextFocus = await page.evaluate(() => { const a = document.activeElement; const s = getComputedStyle(a); return { id: a && a.id, visible: !!(a && a.matches(':focus-visible')), outline: s.outlineStyle, width: parseFloat(s.outlineWidth) }; });
+    assert(nextFocus.id === "btn-upload" && nextFocus.visible && nextFocus.outline === "solid" && nextFocus.width >= 2, "输入框之后 Tab 到卡内上传按钮，焦点轮廓可见", JSON.stringify(nextFocus));
 
     // ③ 发送并看到流式回复（假供应商先调工具、拿到结果后收尾）
     await page.fill("#input", "你好，先说一句");
@@ -259,6 +316,19 @@ async function saveArtifacts(context, page, stamp) {
     await chooser.setFiles({ name: "e2e-upload.txt", mimeType: "text/plain", buffer: Buffer.from("来自浏览器 E2E\n") });
     await page.locator(".toast", { hasText: "已上传到 work/" }).first().waitFor({ timeout: 20000 });
     console.log("PASS 浏览器上传文件到 work/");
+
+    // ⑦ 窄屏两档：输入卡用可用宽−32px，默认高度随 --h-composer 降到 80px；不得横向溢出
+    for (const [width, height] of [[768, 900], [375, 800]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(150);
+      const narrow = await measureShell(page);
+      assert(!narrow.missing && narrow.vw === width, width + " 档布局对象存在", JSON.stringify(narrow));
+      assert(narrow.pageOverflow <= 0, width + " 档无横向滚动", String(narrow.pageOverflow));
+      assert(Math.abs(narrow.card.w - (width - 32)) <= 2 && narrow.card.x >= 15 && narrow.card.right <= width - 15, width + " 档输入卡宽度为可用宽−32px 且保留两侧留白", JSON.stringify(narrow.card));
+      assert(narrow.inputMinH === 80 && narrow.hComposer === 80 && narrow.input.h >= 80, width + " 档默认最小高度随令牌降到 80px", JSON.stringify([narrow.inputMinH, narrow.hComposer, narrow.input.h]));
+      assert(narrow.uploadInside && narrow.sendInside && narrow.upload.bottom <= narrow.card.bottom + 1 && narrow.send.bottom <= narrow.card.bottom + 1, width + " 档按钮仍在输入卡内");
+      assert(narrow.composerBg === "rgba(0, 0, 0, 0)" && narrow.tabsBg !== narrow.mainBg, width + " 档仍保持标签台面与无满宽输入底");
+    }
 
     if (consoleErrors.length) {
       log(false, "浏览器控制台无错误", consoleErrors.slice(0, 5).join(" | "));
