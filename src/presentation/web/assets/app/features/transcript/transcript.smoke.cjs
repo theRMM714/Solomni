@@ -7,6 +7,7 @@ const model = require("./model.js");
 const events = require("./events.js");
 const scroll = require("./scroll.js");
 const flow = require("../flow/flow.js");
+const partsMod = require("./parts.js");
 
 async function main() {
 
@@ -16,6 +17,13 @@ const check = (ok, name) => { if (!ok) fails.push(name); };
 /* ---------- 行映射：种类 → 样式，身份只从字段来 ---------- */
 const tool = model.lineParts({ kind: "tool", speaker: "甲", tool: { speaker: "乙" }, reply: 3 })[0];
 check(tool.cls === "tool" && tool.who === "乙" && tool.text === "" && tool.reply === 3, "工具行取视图里的说话人");
+
+/* ---------- 工具卡配色：成败看 ok，注意事项看 severity（成功 warning 才是黄） ---------- */
+check(partsMod.toolTone({ ok: true, severity: "info" }).cls === "ok", "成功且 info → 绿");
+check(partsMod.toolTone({ ok: true, severity: "warning" }).cls === "warn", "成功但 warning → 黄");
+check(partsMod.toolTone({ ok: false, severity: "warning" }).cls === "bad", "失败即使 warning → 红");
+check(partsMod.toolTone({ ok: false, severity: "error" }).cls === "bad", "失败且 error → 红");
+check(partsMod.toolTone({ ok: true, severity: "error" }).cls === "bad", "成功但 error → 红");
 
 const compacted = model.lineParts({ kind: "compacted", line: "摘要", payload: { up_to: 12 } })[0];
 check(compacted.cls === "sys compacted" && compacted.who === "压缩"

@@ -184,6 +184,11 @@ fn note_repeat_failures(rounds: &[Round], views: &mut [ToolCallView]) {
                     Lang::source(),
                     &Note::info(codes::AGENT_REPEAT_ADVICE_PATCH),
                 )
+            } else if name == "shell" {
+                render(
+                    Lang::source(),
+                    &Note::info(codes::AGENT_REPEAT_ADVICE_SHELL),
+                )
             } else {
                 render(
                     Lang::source(),

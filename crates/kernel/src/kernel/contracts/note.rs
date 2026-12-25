@@ -122,8 +122,6 @@ pub mod codes {
     pub const FENCE_MECH_UNAVAILABLE: &str = "fence.mech.unavailable";
     /// 目的：机制层自检判「机制有效却装不上 = 我们写错了」（`reason` = 稳定原因 id，`detail` = 机制原样错误，可空）。
     pub const FENCE_MECH_BROKEN: &str = "fence.mech.broken";
-    /// 目的：本次执行无围栏的如实注记（无参）。
-    pub const FENCE_MECH_UNFENCED: &str = "fence.mech.unfenced";
     /// 目的：可选落点授不上、本次照常执行的提示（note）。
     pub const FENCE_MECH_OPTIONAL_NOTE: &str = "fence.mech.optional-note";
     /// 目的：外部工具的容器围栏未启用提示（无参）。
@@ -306,7 +304,6 @@ pub mod codes {
         FENCE_UNMET,
         FENCE_MECH_UNAVAILABLE,
         FENCE_MECH_BROKEN,
-        FENCE_MECH_UNFENCED,
         FENCE_MECH_OPTIONAL_NOTE,
         FENCE_MECH_UNAUTHORIZED,
         FENCE_MECH_UNAUTHORIZED_SERVICE,

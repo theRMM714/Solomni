@@ -510,6 +510,13 @@ fn print_tool_marks_results_and_trims_args() {
     assert!(has(&ok, "a.ls") && has(&ok, "cmd a b") && has(&ok, "✓"));
     let failed = said(|| print_tool(&tool("", false, &"x".repeat(100))));
     assert!(has(&failed, "ls") && has(&failed, "✗"));
+    let mut warned = tool("", true, "ok");
+    warned.severity = crate::kernel::api::note::Severity::Warning;
+    let warning = said(|| print_tool(&warned));
+    assert!(
+        has(&warning, "!") && !has(&warning, "✓") && !has(&warning, "✗"),
+        "成功但带 warning 用黄叹号：{warning:?}"
+    );
     assert!(!has(&failed, &"x".repeat(65)), "长参数预览会被截断");
     assert_eq!(arg_preview(""), "");
     assert_eq!(arg_preview("  a \n b  "), "a b");

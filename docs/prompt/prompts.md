@@ -57,8 +57,8 @@
 | 块 | 位置 | 内容 | 变不变 |
 | --- | --- | --- | --- |
 | **L0 身份块** | `messages[0]` | 身份段（`agent.system` / `proxy.system`）+ 人设 + 纯提示词模块（无 `tools` / `services`）的 `brief` / `system` + 工作环境块（按事实分发） | 整场会话不变；只有会话事实（平台、共享区模式、占位模块）变才变 |
-| **工具卡** | `messages[1]` | 会话能力面（`ToolFace.allowed`）按组列：标准 / 信封是 `id — 一句话摘要`；shell-only 是从命令目录派生的 `solomni <CLI>` 前缀、摘要与 `--schema` 入口（隐藏标准专用元工具）。组摘要用命令目录的 `group` / `brief` 与模块 `brief` | 整场会话不变：可调能力面不随 `ToolMode` 变 |
-| **工具使用说明** | `messages[2]` | 该席的机制说明（`prompt.mechanism(kind)`）+ 按 `ToolMode` 取一条 `tool_calling_*`：原生 / 信封教 `tool_search` → `tool_help` → `tool_call`，shell-only 教用同一套 `solomni` CLI：先按命令卡选命令，再以 `--schema` / `--help` 查契约，`--json` 仍只改变执行回执 | 只有 `kind` / `ToolMode` 变才变，仍在稳定前缀 |
+| **工具卡** | `messages[1]` | 会话能力面（`ToolFace.allowed`）按组列：标准 / 信封是 `id — 一句话摘要`；shell-only 是从命令目录派生的 `solomni <CLI>` 前缀、摘要、`--schema` 入口与**必填旗标**（隐藏标准专用元工具）。组摘要用命令目录的 `group` / `brief` 与模块 `brief` | 整场会话不变：可调能力面不随 `ToolMode` 变 |
+| **工具使用说明** | `messages[2]` | 该席的机制说明（`prompt.mechanism(kind)`）+ 按 `ToolMode` 取一条 `tool_calling_*`：原生 / 信封教 `tool_search` → `tool_help` → `tool_call`，shell-only 教用同一套 `solomni` CLI：先按命令卡选命令，再以 `--schema` / `--help` 查契约（二选一；`--args-json` / `--args-file` 传整段 JSON），`--json` 仍只改变执行回执 | 只有 `kind` / `ToolMode` 变才变，仍在稳定前缀 |
 
 - **两份面，两个读者**：`ToolFace.allowed` 是**能力面**（授权、拒绝回执、工具卡、`tool_call` 网关、CLI 工具门都读它，**不随模式收窄**；shell-only 在它上面按 `is_meta` 隐藏标准专用的 `tool_search` / `tool_help` / `tool_call`，显示与执行用同一过滤）；`ToolFace.declared` 是**原生声明面**，由 `declared_for(ToolMode, allowed)` 从能力面投影：`standard` = 11 个核心工具（`read` / `list` / `grep` / `write` / `edit` / `patch` / `delete` / `shell` / `tool_search` / `tool_help` / `tool_call`），`shell-only` = 仅 `shell`，`envelope` = 空。只有 `declared` 进请求体的独立 `tools[]` 字段（完整 schema）。
 - **按需发现**：未进 `tools[]` 的能力只在工具卡里有 id + 摘要；模型 `tool_search`（按 id / group / 摘要 / 参数说明搜）→ `tool_help`（返回该 id 的说明、参数 schema；模块用法取 `module.system`，补丁返回 `guide` 与按当前模式的 `transport`）→ `tool_call`（`{"id":"...","args":{...}}`）。`tool_call` 在调度前展开成真实能力：工具行记真实 id，授权与并发性仍按真实工具算。三个元工具本身也是本会话能力面里的 id。

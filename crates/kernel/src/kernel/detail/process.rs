@@ -622,6 +622,13 @@ impl ProcTools {
         } else {
             severity_of(&notes)
         };
+        // 说明的轻重不能把失败说成「只是提示」：围栏范围声明（fence.scope）是 info，
+        // 但跟随一次非零退出时整条回执仍然失败，至少是 warning（呈现层再按 ok 上红色）。
+        let severity = if ok {
+            severity
+        } else {
+            severity.max(Severity::Warning)
+        };
         RunOutcome {
             ok,
             severity,

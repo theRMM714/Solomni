@@ -181,6 +181,7 @@ agent-core-op-bad-json = { $tool } 的参数不是合法 JSON（{ $error }）：
 agent-core-op-no-call = 没有调用 { $tool }（核心操作必须走工具调用）：{ $raw }
 agent-stopped-batch = 用户已停止：这一轮的工具调用**没有执行**。
 agent-repeat-advice-patch = 先 read 目标文件，把要改的行连同缩进**整行照抄**进 SEARCH（别凭记忆写），再发一次。
+agent-repeat-advice-shell = 先按回执里的错误类别（用法看 --help/--schema，语法看 shell 类型，编码看 BOM/UTF-8，围栏看拒绝原因）换做法；不要原样重试，也不需要为了“先取证”重复读同一文件。
 agent-repeat-advice-generic = 先取证（read / list / grep）看清现状，再换一种做法重发，别原样重试。
 agent-repeat-failure-note = （本回合 { $name } 已连续失败 { $streak } 次：{ $advice }）
 agent-length-truncated-log = 模型输出被长度截断（finish_reason={ $finish }）：第 { $round } 轮，正文 { $chars } 字
@@ -206,7 +207,6 @@ fence-usage-watchdog = 用法：solomni { $flag } <核心 pid> <子进程 pid>�
 fence-usage-restore = 用法：solomni --fence-restore 路径（要整体收尾用 --fence-clean）
 fence-usage-profile-rm = 用法：solomni --fence-profile-rm <profile 名>
 fence-mech-line = [围栏] { $line }
-fence-mech-unfenced = 会话选择了无沙箱：本次不做文件围栏
 fence-mech-optional-note = [围栏] { $note }（可选落点，本次照常执行）
 fence-mech-unauthorized = [围栏] 容器围栏未启用（用户没授权在本机写权限）：外部工具按无围栏执行（能力等级见启动报告）。要启用：在设置里打开「允许 Windows 写本机目录 ACL」，或在 data/.home/settings.yaml 写 sandbox.machine.windows.write_acl: true
 fence-mech-unauthorized-service = [围栏] 容器围栏未启用（用户没授权在本机写权限）：常驻服务按无围栏执行（要启用：在设置里打开「允许 Windows 写本机目录 ACL」，或写 sandbox.machine.windows.write_acl: true）

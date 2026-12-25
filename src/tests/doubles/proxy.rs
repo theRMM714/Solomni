@@ -183,6 +183,7 @@ impl ProxyHost for FakeProxyHost {
             state: "running".to_string(),
             pending: None,
             artifacts: None,
+            artifacts_total: None,
             message_count: Some(count),
             cursor: Some(count.to_string()),
             new_messages: None,

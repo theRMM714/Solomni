@@ -189,6 +189,9 @@ pub struct ToolInfo {
     pub id: String,
     pub group: String,
     pub summary: String,
+    /// 目的：必填参数名——shell-only 的工具卡没有参数 schema，至少先把必填旗标亮出来。
+    #[serde(skip)]
+    pub required: Vec<String>,
     /// 目的：shell-only 工具卡上的人读 CLI 前缀（不含 solomni）；非 shell-only 不消费。
     #[serde(skip)]
     pub cli_path: String,
@@ -326,7 +329,12 @@ impl MemberTools {
                         } else {
                             lines.push(format!("- solomni {path} — {summary}"));
                         }
-                        lines.push(format!("  参数：solomni {path} --schema"));
+                        let req = if item.required.is_empty() {
+                            String::new()
+                        } else {
+                            format!("（必填：{}）", item.required.join("、"))
+                        };
+                        lines.push(format!("  参数：solomni {path} --schema{req}"));
                     } else if summary.is_empty() {
                         lines.push(format!("- {}", item.id));
                     } else {
@@ -591,6 +599,17 @@ fn fallback_catalog(face: &ToolFace) -> Vec<ToolInfo> {
                 group,
                 summary,
                 cli_path: shell_cli_spelling(id, None, &face.modules),
+                required: face
+                    .builtin_tools
+                    .get(id)
+                    .and_then(|s| s.params.as_ref())
+                    .map(|ps| {
+                        ps.iter()
+                            .filter(|(_, p)| p.required)
+                            .map(|(n, _)| n.clone())
+                            .collect()
+                    })
+                    .unwrap_or_default(),
             }
         })
         .collect()
@@ -665,6 +684,16 @@ pub fn catalog_of(
                     group: cmd.group.clone(),
                     summary: first_line(&cmd.brief),
                     cli_path: shell_cli_spelling(id, Some(commands), modules),
+                    required: cmd
+                        .params
+                        .as_ref()
+                        .map(|ps| {
+                            ps.iter()
+                                .filter(|(_, p)| p.required)
+                                .map(|(n, _)| n.clone())
+                                .collect()
+                        })
+                        .unwrap_or_default(),
                 };
             }
             if let Some((module, name)) = id.split_once('.')
@@ -682,6 +711,17 @@ pub fn catalog_of(
                     group: format!("模块 {}", module),
                     summary: first_line(&summary),
                     cli_path: shell_cli_spelling(id, Some(commands), modules),
+                    required: mt
+                        .books
+                        .get(name)
+                        .and_then(|s| s.params.as_ref())
+                        .map(|ps| {
+                            ps.iter()
+                                .filter(|(_, p)| p.required)
+                                .map(|(n, _)| n.clone())
+                                .collect()
+                        })
+                        .unwrap_or_default(),
                 };
             }
             ToolInfo {
@@ -689,6 +729,7 @@ pub fn catalog_of(
                 group: "其他".to_string(),
                 summary: String::new(),
                 cli_path: shell_cli_spelling(id, Some(commands), modules),
+                required: Vec::new(),
             }
         })
         .collect()

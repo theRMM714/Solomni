@@ -52,10 +52,10 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
         return Prepared {
             stop: None,
             prepared: false,
-            unfenced_note: ctx
-                .policy
-                .unfenced
-                .then(|| render(&Note::info(codes::FENCE_MECH_UNFENCED))),
+            // 会话级选择在创建时已经确认过：正常无围栏执行不是每次调用都要提醒的异常，
+            // 不往回执里塞说明，也不把 severity 抬成 warning（成功应保持绿色）。
+            // 逐次「本轮无围栏跑一次」仍由下面的 gate 裁决给出 unfenced_note。
+            unfenced_note: None,
             root: Some(ctx.tools.platform.root.clone()),
             ledger_dir: Some(ctx.tools.platform.dir.clone()),
         };

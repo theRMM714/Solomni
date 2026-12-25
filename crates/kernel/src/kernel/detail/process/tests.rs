@@ -307,7 +307,11 @@ fn fence_scope_is_declared_only_when_the_fence_held() {
         },
     );
     assert_eq!(codes_of(&failed), vec![codes::FENCE_SCOPE]);
-    assert_eq!(failed.severity, Severity::Info, "范围是事实，不当异常");
+    assert_eq!(
+        failed.severity,
+        Severity::Warning,
+        "范围说明本身是 info 事实，但非零退出的整条回执是失败，不能降到 info"
+    );
     let args = &failed.notes[0].args;
     assert_eq!(
         args.get("write").map(String::as_str),

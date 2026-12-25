@@ -201,7 +201,7 @@ prompts/
 - **快照走 work CLI，不属于工具面**：`solomni work clone [--label <名>] [--paths <路径>…] [--clean]` 把 upstream 分支的当前工作树（含未跟踪的 `node_modules` / `target` / `.venv` 与点文件，不剪 `.workignore`）忠实拷进当前 work 的 `.clone/<label>`；`--paths` 可重复只拷指定子路径，未命中的写入回执的 `missing`；全量上界估算后要留 15% 磁盘余量，`--clean` 永久删该副本；不写提交 / 基线 / refs，不碰 upstream，没设 upstream 就报错。标准模式可用 `shell` 调它，shell-only 的工具卡按 allowed 派生同一条 CLI。
 - 冲突按文件级三方比较判定，整次暂停并逐条点名，不做自动合并；`work_push` / `work_pull` 逐提交重放时冲突：上游与会话头都不动，工作副本写冲突标记，`crates/work/src/local.rs` 保留剩余提交与冲突树；执行席把最终结果写进工作副本、只对冲突路径用 `work_add` 暂存，再继续。
 - 文本、图片、视频与其它二进制都按字节处理；提交详情与文件预览给 hash、大小与扩展名媒体类型提示，文本预览最多 16 KiB；单文件超过 64 MiB 走分块清单（块 8 MiB），超过 16 GiB 时提交 / 上传明确拒绝。
-- 用户投喂是同一条提交路径里的权威提交（作者 = user）。用户在 Web 会话状态栏看提交历史、提交详情与文本预览（`work_log` / `work_show`）；终端里用独立 `solomni work log` / `show` 查看当前 work。
+- 用户投喂是同一条提交路径里的权威提交（作者 = user）。用户在 Web 会话状态栏看提交历史、提交详情与文本预览（`work_log` / `work_show`）；**共享工作树（plain）会话也都能只读查看**（只拒绝版本写动作），终端里用独立 `solomni work log` / `show` 查看当前 work。
 - **工具面**由会话事实固定（`Profile.tools` ∪ 工作台策略 `tools()` ∪ 模块工具 ∪ `injected_tools`）：`allowed` 是能力面，`declared` 按 `ToolMode` 投影，不按就绪状态筛；默认授权只看能力面；越权调用如实拒绝并落工具行。
 - **节点子会话**：`multi_node` 是普通工具；每个节点一个 `single` 子会话并注入 `submit_report`；父会话 `meta.multi_nodes` 存 JSON 快照，重启后按它重新派发 `Running` 节点并补发未完成的汇总通知。
 - 代理会话复用通用成员循环（没有“代理专用”分支）；工具动作经队列桥回核心线程执行。

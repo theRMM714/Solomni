@@ -653,7 +653,8 @@ impl SessionOpsService {
         })
     }
 
-    /// 目的：work 系列的共享前提——这条会话所在工作区要有版本库；plain 一律拒绝（不读也不写版本库）。
+    /// 目的：版本写动作与工作区版本状态的前提——这条会话要有独立工作树。
+    /// 约束：只读提交历史不走这里（见 `work_history_root`）：plain 共享区的自动提交 main 同样有历史。
     fn versioned_work_root(&self, sid: &str) -> Result<String, String> {
         let meta = self.history.meta(sid)?;
         let policy = crate::units::business::workbench::api::policy_for_worktree(meta.worktree);
@@ -662,10 +663,15 @@ impl SessionOpsService {
             policy,
         ) {
             return Err(format!(
-                "这个会话没有独立工作树（{}）：提交历史与版本动作不成立；共享区直接改文件即可",
+                "这个会话没有独立工作树（{}）：版本写动作与工作区版本状态不成立；共享区直接改文件即可（提交历史可只读查看）",
                 policy
             ));
         }
+        work_root(self.history.as_ref(), sid)
+    }
+
+    /// 目的：提交历史（只读）的根：不要求独立工作树；plain 的共享区自动提交 main 也能读。
+    fn work_history_root(&self, sid: &str) -> Result<String, String> {
         work_root(self.history.as_ref(), sid)
     }
 
@@ -676,7 +682,7 @@ impl SessionOpsService {
         limit: usize,
         before: Option<u64>,
     ) -> Result<crate::units::business::versions::api::WorkLog, String> {
-        let work = self.versioned_work_root(sid)?;
+        let work = self.work_history_root(sid)?;
         self.versions.work_log(&work, limit, before)
     }
 
@@ -686,7 +692,7 @@ impl SessionOpsService {
         sid: &str,
         commit: u64,
     ) -> Result<crate::units::business::versions::api::CommitDetail, String> {
-        let work = self.versioned_work_root(sid)?;
+        let work = self.work_history_root(sid)?;
         self.versions.work_commit_view(&work, commit)
     }
 
@@ -697,7 +703,7 @@ impl SessionOpsService {
         commit: u64,
         path: &str,
     ) -> Result<crate::units::business::versions::api::CommitFileView, String> {
-        let work = self.versioned_work_root(sid)?;
+        let work = self.work_history_root(sid)?;
         self.versions.work_commit_file(&work, commit, path)
     }
 

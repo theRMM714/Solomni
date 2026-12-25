@@ -258,7 +258,9 @@ fn bind_common<'a>(words: &'a [&'a str]) -> Option<(Option<Value>, Vec<&'a str>)
         if w == "--args-file" {
             let raw = words.get(i + 1)?;
             let text = std::fs::read_to_string(raw).ok()?;
-            let v: Value = serde_json::from_str(&text).ok()?;
+            // 同 shell-only 入口：Windows PowerShell 5.1 写的 UTF-8 文件可能带 BOM，不属于 JSON 正文。
+            let text = text.trim_start_matches('\u{feff}');
+            let v: Value = serde_json::from_str(text).ok()?;
             if !v.is_object() {
                 errln!("--args-file 必须是 JSON 对象");
                 return None;

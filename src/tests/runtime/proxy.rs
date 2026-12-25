@@ -953,6 +953,67 @@ pub(crate) fn ai_created_child_inherits_the_proxy_environment() {
     assert_eq!(meta.facts.guest, None, "AI 不能给子会话选虚拟根");
 }
 
+/// 目的：子会话沿根继承过期占位符开关与约定文档名单——不按子 spec 的另一套值走。
+#[test]
+pub(crate) fn ai_created_child_inherits_root_freshness_and_context_docs() {
+    let (handle, faces) = super::super::ops_with(vec![module_of("m1")], vec![]);
+    let proxy = handle
+        .call(|core| core.create_proxy("p-fresh", 1))
+        .expect("建代理");
+    handle
+        .call({
+            let proxy = proxy.clone();
+            move |core| core.set_context_freshness(&proxy, true, Some(60))
+        })
+        .expect("设置根过期占位符");
+    handle
+        .call({
+            let proxy = proxy.clone();
+            move |core| core.set_context_docs(&proxy, vec!["AGENTS.md".to_string()])
+        })
+        .expect("设置根约定文档");
+    let root = faces.history.open(&proxy).expect("根 meta").0;
+    assert!(root.context_freshness && root.freshness_keep_percent == 60);
+    assert_eq!(root.context_docs, vec!["AGENTS.md".to_string()]);
+    let child = handle
+        .call({
+            let proxy = proxy.clone();
+            move |core| {
+                let spec = d::NewSession {
+                    context_docs: Some(vec!["IGNORED.md".to_string()]),
+                    freshness: Some((false, 10)),
+                    kind: SINGLE.to_string(),
+                    agents: vec![AgentMeta {
+                        name: "a".to_string(),
+                        transient: true,
+                        modules: vec!["m1".to_string()],
+                        model: None,
+                        chara: String::new(),
+                    }],
+                    task: "做事".to_string(),
+                    request_id: "r-fresh-root".to_string(),
+                    name: None,
+                    sandbox: None,
+                    parent: Some(proxy),
+                    permission: None,
+                    workspace: None,
+                    root: None,
+                    worktree: true,
+                };
+                Ok(core.create_session(&spec)?.0.session)
+            }
+        })
+        .expect("建子会话");
+    let (meta, _) = faces.history.open(&child).expect("子会话落盘");
+    assert!(meta.context_freshness, "过期占位符开关必须沿根继承");
+    assert_eq!(meta.freshness_keep_percent, 60, "保底也沿根继承");
+    assert_eq!(
+        meta.context_docs,
+        vec!["AGENTS.md".to_string()],
+        "约定文档名单沿根继承，不采子 spec 的值"
+    );
+}
+
 /// 目的：代理也能从状态栏快速切档；不经过 edit_session（代理没有名单）。
 #[test]
 pub(crate) fn proxy_profile_can_be_quick_switched() {

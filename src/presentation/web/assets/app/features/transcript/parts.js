@@ -16,6 +16,15 @@ const SEVERITY = {
   error: { cls: 'bad', icon: 'close' },
 };
 
+/// 工具卡显示档位：**成败看 ok，注意事项看 severity**。
+///   失败一律红叉（哪怕回执的 severity 只是 warning：非零退出算没成功）；
+///   成功但带 warning（截断、围栏收窄等）仍黄叹号；成功且 info 才是绿勾。
+function toolTone(t) {
+  const info = t || {};
+  if (info.ok === false) return SEVERITY.error;
+  return SEVERITY[info.severity] || (info.ok ? SEVERITY.info : SEVERITY.error);
+}
+
 /// 思维链块：永远默认折叠，点击（原生 details）才展开。
 /// Markdown 容器：有渲染器就渲染，没有就退回纯文本（安全）。
 function mdNode(text) {
@@ -89,7 +98,7 @@ function toolDetail(label, text, sess, key, literal) {
 /// 流式 tool_call 与权威 transcript 的 tool 行共用这一个渲染函数，也共用同一个折叠键。
 function toolCard(t, sess, key, who) {
   const info = t || {};
-  const sev = SEVERITY[info.severity] || (info.ok ? SEVERITY.info : SEVERITY.error);
+  const sev = toolTone(info);
   const el = doc.createElement('div');
   el.className = 'line tool-card ' + sev.cls;
   el.dataset.tip = info.speaker ? info.speaker + ' 调用工具' : '工具调用';
@@ -236,10 +245,10 @@ function sessionNote(s) {
   return d;
 }
 
-export { mdNode, appendBody, foldOpen, foldBind, scrollKey, flushScroll, toolDetail, toolCard, buildRootList, shortPath, reasoningBlock, forkButton, lineBlock, sessionNote, pendingScroll };
+export { mdNode, appendBody, foldOpen, foldBind, scrollKey, flushScroll, toolDetail, toolCard, toolTone, buildRootList, shortPath, reasoningBlock, forkButton, lineBlock, sessionNote, pendingScroll };
 
 /// 挂载：装配依赖并把本模块的入口交给组装点。
 export function mount(root, deps) {
   ({ g, doc, state, ui, app } = deps);
-  Object.assign(root, { mdNode, appendBody, foldOpen, foldBind, scrollKey, flushScroll, toolDetail, toolCard, buildRootList, shortPath, reasoningBlock, forkButton, lineBlock, sessionNote, pendingScroll });
+  Object.assign(root, { mdNode, appendBody, foldOpen, foldBind, scrollKey, flushScroll, toolDetail, toolCard, toolTone, buildRootList, shortPath, reasoningBlock, forkButton, lineBlock, sessionNote, pendingScroll });
 }

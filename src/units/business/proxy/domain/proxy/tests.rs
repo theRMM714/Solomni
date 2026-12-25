@@ -396,3 +396,37 @@ fn messages_request_checks_from_and_count() {
     .unwrap();
     assert!(messages_request(&big).unwrap_err().contains("count"));
 }
+
+/// 产物索引限流：略去依赖/构建目录，超长只留上限内的，并用总数告知省略了多少。
+#[test]
+fn artifact_index_is_bounded_and_skips_dependency_noise() {
+    let mut all = vec!["work/AGENTS.md".to_string()];
+    all.extend((0..205).map(|i| format!("work/src/f{i}.rs")));
+    all.extend(
+        [
+            "a/node_modules/pkg/x.js",
+            "a/target/debug/x.exe",
+            "a/.git/HEAD",
+            "a/__pycache__/x.pyc",
+            "a/.venv/x.py",
+            "a/venv/x.py",
+        ]
+        .map(String::from),
+    );
+    let (listed, total) = cap_artifacts(all);
+    assert_eq!(total, 212, "真实总数如实带出");
+    assert_eq!(listed.len(), ARTIFACT_LIMIT, "超过上限的条目不再进入回执");
+    assert_eq!(listed[0], "work/AGENTS.md");
+    assert!(
+        listed.iter().all(|p| !p.contains("node_modules")
+            && !p.contains("target")
+            && !p.contains(".git")
+            && !p.contains("__pycache__")
+            && !p.contains(".venv")
+            && !p.contains("venv")),
+        "依赖/构建目录的路径不进入 artifacts：{listed:?}"
+    );
+    let (small, total) = cap_artifacts(vec!["work/a".to_string()]);
+    assert_eq!(small, vec!["work/a".to_string()]);
+    assert_eq!(total, 1, "未截断时总数等于列表长度");
+}

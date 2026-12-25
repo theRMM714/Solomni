@@ -35,7 +35,10 @@ envs:
       你的agent名：{{agent}}
       当前工作：{{work_name}}
       {{path_rules}}
-      本机命令行：PowerShell（退出码以最后一次原生命令的 `$LASTEXITCODE` 为准；`$?` 只是布尔）。
+      本机命令行：Windows PowerShell（可能是 Windows PowerShell 5.1：不支持 `&&` / `||`，用 `;` 或 `if (...)`；
+      `Get-Content` 读文本请加 `-Encoding UTF8`；`Select-Object -First/-Last` 会提前关闭管道，可能让 `$LASTEXITCODE=-1` 或吞掉原生命令的 stderr——
+      优先用命令自带的 limit，或先写文件再读；.NET API 的相对路径按进程 cwd、不随 `cd` 改变，优先用绝对路径。
+      退出码以最后一次原生命令的 `$LASTEXITCODE` 为准；`$?` 只是布尔）。
   - when: {sandbox: host, os: macos}
     text: |-
       【工作环境】
@@ -142,6 +145,7 @@ tool_calling_native: |-
 tool_calling_shell_only: |-
   工具使用约定：本通道只提供一个 shell 工具。shell 里的 solomni 就是本席的 CLI，与人类用同一套词法和旗语：直接按【本会话工具卡】列出的 solomni 命令运行。
   用法：solomni <资源> <动作> [旗语]。参数契约用 solomni <命令> --schema 看（JSON，不执行）；文本帮助用 --help；执行结果要 JSON 时加 --json。
-  stdout 是结果，stderr 是诊断，退出码非零即失败。【本会话工具卡】就是按本席权限过滤后的 solomni --help：卡里没有的命令或参数不要猜，不要造。
-  没有专属命令的内置工具走 solomni tool run <id>；复杂参数用该命令声明的旗语，或它已有的 --args-json / --args-file。
+  工具卡已标出必填旗标；--schema 与 --help 是同一份契约的 JSON / 文本两版，二选一即可，不必同一个命令两种都查。
+  stdout 是结果，stderr 是诊断；退出码 0 成功 / 2 用法或确认门槛不对 / 3 工具执行失败（结果 ok=false）。【本会话工具卡】是按本席权限过滤后的可用命令清单：卡里没有的命令或参数不要猜，不要造。
+  没有专属命令的内置工具走 solomni tool run <id>；组级帮助用 solomni tool run --help。整段 JSON 用 --args-json '<JSON 对象>' 或 --args-file <路径>（可带 UTF-8 BOM），可省掉逐旗语；patch 的正文放 args.body。
   要组合多个调用时写 Python / Node / Shell 脚本：交互式 shell 用 solomni，子进程里用 python .solomni/solomni.py（shell 函数不跨进程继承）。
