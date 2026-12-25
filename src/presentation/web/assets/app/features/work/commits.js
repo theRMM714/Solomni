@@ -1,5 +1,5 @@
-/* 目的：共享区提交历史的查看：列表、提交详情、文件预览。
- * 管：`openWorkHistory` 的弹层与分页、`previewCommitFile`。
+/* 目的：提交历史的查看：先选择当前会话树的工作树（主线或某个 agent work），再分页看该 work 的提交、详情与文件预览。
+ * 管：`openWorkHistory` 的工作树选择、该 work 的分页弹层、`previewCommitFile`。
  * 不管：工作卡本身与上下文/工具浮层（见 work.js）；取数与状态落库由 work.js 的 `loadWork` 负责。
  * 联动：由 app/main.js 装配；`work.js` 经 app.openWorkHistory 晚绑定打开，弹层与提示走 ui/ 与 dialog。 */
 
@@ -19,26 +19,146 @@ function openWorkHistory(s, selected) {
     wrap.className = 'work-history';
     const side = doc.createElement('div');
     side.className = 'work-history-side';
+    const chooser = doc.createElement('div');
+    chooser.className = 'work-history-chooser';
+    const chooserTitle = doc.createElement('div');
+    chooserTitle.className = 'work-target-title';
+    chooserTitle.textContent = '选择工作树';
+    const chooserHint = doc.createElement('div');
+    chooserHint.className = 'work-meta';
+    chooserHint.textContent = '选择主线或这个会话下的某个 agent work，再查看它的提交历史。';
+    const targetList = doc.createElement('div');
+    targetList.className = 'work-history-list work-target-list';
+    chooser.appendChild(chooserTitle); chooser.appendChild(chooserHint); chooser.appendChild(targetList);
+    const pane = doc.createElement('div');
+    pane.className = 'work-history-pane'; pane.hidden = true;
+    const branch = doc.createElement('div');
+    branch.className = 'work-history-branch';
+    const branchName = doc.createElement('span');
+    branchName.className = 'work-history-branch-name';
+    const branchBadge = doc.createElement('span');
+    branchBadge.className = 'badge-soft';
+    const switchBtn = btn('← 切换工作树', 'btn btn-ghost work-history-switch');
+    branch.appendChild(branchName); branch.appendChild(branchBadge); branch.appendChild(switchBtn);
     const list = doc.createElement('div');
     list.className = 'work-history-list';
     const pager = doc.createElement('div');
     pager.className = 'work-pager';
+    pane.appendChild(branch); pane.appendChild(list); pane.appendChild(pager);
     const detail = doc.createElement('div');
-    detail.className = 'work-detail';
-    side.appendChild(list); side.appendChild(pager);
+    detail.className = 'work-detail'; detail.hidden = true;
+    side.appendChild(chooser); side.appendChild(pane);
+    wrap.className = 'work-history choosing';
     wrap.appendChild(side); wrap.appendChild(detail);
     c.body.appendChild(wrap);
     c.setMsg(workCopy.historyNote);
+    let target = null;
     let page = null;
     let view = null;
     let current = 1;
     let pageSize = 20;
     let totalPages = 0;
     let totalItems = 0;
-    let selectedId = selected || null;
+    let selectedId = null;
+    let pendingSelected = selected || null;
     let loading = false;
     let seq = 0;
+    let targetSeq = 0;
     const headId = () => page && page.head ? page.head.id : null;
+
+    const paintTargets = (targets) => {
+      targetList.innerHTML = '';
+      if (!targets.length) {
+        const none = doc.createElement('div');
+        none.className = 'work-empty';
+        none.textContent = '没有可查看的工作树。';
+        targetList.appendChild(none);
+        return;
+      }
+      for (const t of targets) {
+        const row = doc.createElement('button');
+        row.type = 'button';
+        row.className = 'work-target-row';
+        row.dataset.worktree = t.id;
+        const head = doc.createElement('div');
+        head.className = 'work-target-row-head';
+        const name = doc.createElement('span');
+        name.className = 'work-target-name';
+        name.textContent = t.label;
+        const badge = doc.createElement('span');
+        badge.className = 'badge-soft' + (t.is_main ? ' ok' : '');
+        badge.textContent = t.is_main ? '主线 · 共享区' : '会话 work';
+        head.appendChild(name); head.appendChild(badge);
+        const meta = doc.createElement('div');
+        meta.className = 'work-meta';
+        meta.textContent = t.head
+          ? '当前 head #' + t.head.id + ' · ' + t.head.author + ' · ' + app.timeAgo(t.head.time)
+          : '还没有提交';
+        row.appendChild(head); row.appendChild(meta);
+        if (t.head) {
+          const msg = doc.createElement('div');
+          msg.className = 'work-msg';
+          msg.textContent = t.head.message;
+          row.appendChild(msg);
+        }
+        row.onclick = () => chooseTarget(t);
+        targetList.appendChild(row);
+      }
+    };
+
+    const loadTargets = async () => {
+      const mine = ++targetSeq;
+      targetList.innerHTML = '';
+      const loadingNote = doc.createElement('div');
+      loadingNote.className = 'work-empty';
+      loadingNote.textContent = '正在读取工作树…';
+      targetList.appendChild(loadingNote);
+      c.setMsg(workCopy.historyNote);
+      try {
+        const r = await api('POST', commandUrl('work_history_targets'), { session_id: s.sid });
+        if (mine !== targetSeq) return;
+        const targets = r.targets || [];
+        paintTargets(targets);
+        if (pendingSelected) {
+          const main = targets.find((t) => t.is_main);
+          if (main) chooseTarget(main, pendingSelected);
+        }
+      } catch (e) {
+        if (mine !== targetSeq) return;
+        targetList.innerHTML = '';
+        const err = doc.createElement('div');
+        err.className = 'work-empty';
+        err.textContent = '读取工作树失败：' + e.message;
+        targetList.appendChild(err);
+        c.setMsg('读取工作树失败：' + e.message, true);
+      }
+    };
+
+    const chooseTarget = (t, preselected) => {
+      if (loading) return;
+      target = t;
+      pendingSelected = preselected || null;
+      page = null; view = null; current = 1; totalPages = 0; totalItems = 0; selectedId = null;
+      chooser.hidden = true; pane.hidden = false; detail.hidden = false;
+      wrap.className = 'work-history';
+      branchName.textContent = t.label;
+      branchBadge.textContent = t.is_main ? '主线 · 共享区' : '会话 work';
+      branchBadge.className = 'badge-soft' + (t.is_main ? ' ok' : '');
+      list.innerHTML = ''; pager.innerHTML = '';
+      detail.innerHTML = '<div class="work-empty">读取中…</div>';
+      loadPage(1, true);
+    };
+
+    const showTargets = () => {
+      if (loading) return;
+      target = null; page = null; view = null; current = 1; totalPages = 0; totalItems = 0;
+      selectedId = null; pendingSelected = null;
+      chooser.hidden = false; pane.hidden = true; detail.hidden = true;
+      wrap.className = 'work-history choosing';
+      detail.innerHTML = ''; list.innerHTML = ''; pager.innerHTML = '';
+      loadTargets();
+    };
+    switchBtn.onclick = showTargets;
 
     const paintDetail = async (id) => {
       if (!id) {
@@ -131,10 +251,11 @@ function openWorkHistory(s, selected) {
     const loadPage = async (nextPage, fresh) => {
       if (loading) return;
       loading = true;
+      switchBtn.disabled = true;
       paintPager();
       const mine = ++seq;
       try {
-        const body = { session_id: s.sid, page: nextPage, page_size: pageSize };
+        const body = { session_id: s.sid, worktree: target.id, page: nextPage, page_size: pageSize };
         if (!fresh && view) body.view = view;
         const r = (await api('POST', commandUrl('work_history_page'), body)).history;
         if (mine !== seq) return;
@@ -143,7 +264,7 @@ function openWorkHistory(s, selected) {
         current = r.page;
         totalPages = r.total_pages;
         totalItems = r.total_items;
-        if (fresh) selectedId = null;
+        if (fresh) { selectedId = pendingSelected; pendingSelected = null; }
         paintList();
         if (!selectedId) selectedId = r.head ? r.head.id : (r.commits[0] && r.commits[0].id);
         paintDetail(selectedId);
@@ -152,7 +273,7 @@ function openWorkHistory(s, selected) {
         if (mine !== seq) return;
         c.setMsg('读取提交历史失败：' + e.message, true);
       } finally {
-        if (mine === seq) { loading = false; paintPager(); }
+        if (mine === seq) { loading = false; switchBtn.disabled = false; paintPager(); }
       }
     };
 
@@ -237,7 +358,7 @@ function openWorkHistory(s, selected) {
       pager.appendChild(tools);
     };
 
-    loadPage(1, true);
+    loadTargets();
   }, true);
 }
 

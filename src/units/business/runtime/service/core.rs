@@ -856,16 +856,25 @@ impl Core {
         self.session_ops.work_log(sid, limit, before)
     }
 
-    /// 目的：薄转发到版本服务的提交历史页码分页。
+    /// 目的：薄转发到版本服务的当前会话树可选工作树清单。
+    pub fn work_history_targets(
+        &self,
+        sid: &str,
+    ) -> Result<Vec<crate::units::business::versions::api::WorkHistoryTarget>, String> {
+        self.session_ops.work_history_targets(sid)
+    }
+
+    /// 目的：薄转发到版本服务的提交历史页码分页；target 只选一棵工作树。
     pub fn work_history_page(
         &self,
         sid: &str,
+        target: &str,
         page: usize,
         page_size: usize,
         view: Option<&str>,
     ) -> Result<crate::units::business::versions::api::WorkHistoryPage, String> {
         self.session_ops
-            .work_history_page(sid, page, page_size, view)
+            .work_history_page(sid, target, page, page_size, view)
     }
 
     /// 目的：薄转发到版本服务的用户历史重建用例。

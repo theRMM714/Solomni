@@ -687,16 +687,26 @@ impl SessionOpsService {
     }
 
     /// 目的：提交历史的页码页；不带 view 建立新快照，之后在同一视图里翻页。
+    pub fn work_history_targets(
+        &self,
+        sid: &str,
+    ) -> Result<Vec<crate::units::business::versions::api::WorkHistoryTarget>, String> {
+        let work = self.work_history_root(sid)?;
+        self.versions.work_history_targets(&work)
+    }
+
+    /// 目的：提交历史的页码页；不带 view 建立所选工作树的新快照，之后在同一视图里翻页。
     pub fn work_history_page(
         &self,
         sid: &str,
+        target: &str,
         page: usize,
         page_size: usize,
         view: Option<&str>,
     ) -> Result<crate::units::business::versions::api::WorkHistoryPage, String> {
         let work = self.work_history_root(sid)?;
         self.versions
-            .work_history_page(&work, page, page_size, view)
+            .work_history_page(&work, target, page, page_size, view)
     }
 
     /// 目的：用户重建工作区主 work 当前历史的一个提交；整棵树生成中拒绝。

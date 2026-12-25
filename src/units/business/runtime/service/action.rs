@@ -519,14 +519,28 @@ impl Handle {
                     "ok": true, "output": render_log(&r), "log": r
                 })))
             }
+            "work_history_targets" => {
+                let sid = version_sid(args)?;
+                let r = self.call(move |core| core.work_history_targets(&sid))?;
+                Ok(CommandResult::Done(serde_json::json!({
+                    "ok": true, "targets": r
+                })))
+            }
             "work_history_page" => {
                 let sid = version_sid(args)?;
+                let worktree = s("worktree");
+                if worktree.is_empty() {
+                    return Err(
+                        "work_history_page 要先给 worktree（从 work_history_targets 选择）"
+                            .to_string(),
+                    );
+                }
                 let page = args.get("page").and_then(|v| v.as_u64()).unwrap_or(1) as usize;
                 let page_size =
                     args.get("page_size").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
                 let view = str_arg_opt(args, "view");
                 let r = self.call(move |core| {
-                    core.work_history_page(&sid, page, page_size, view.as_deref())
+                    core.work_history_page(&sid, &worktree, page, page_size, view.as_deref())
                 })?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "history": r
