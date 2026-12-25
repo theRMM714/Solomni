@@ -553,6 +553,7 @@ fn catalog_schema_document_is_the_structured_contract() {
             .contains("solomni session fork")
     );
     assert!(doc["description"].as_str().unwrap().contains("fork"));
+    assert!(doc["help"].as_str().unwrap().contains("用法"));
     let group =
         crate::presentation::cli::catalog::schema_group(&["session"]).expect("session 分组 schema");
     assert!(group["commands"].as_array().unwrap().iter().any(|c| {

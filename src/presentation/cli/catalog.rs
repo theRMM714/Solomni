@@ -481,12 +481,14 @@ pub(crate) fn schema_op(op: &Op) -> serde_json::Value {
     if let Some(json) = &op.json {
         doc["json"] = serde_json::Value::String(json.clone());
     }
+    doc["help"] = serde_json::Value::String(detail_op(op));
     doc
 }
 
 /// 目的：顶层 `--schema` 的资源索引：只列可见资源与可见命令的写法，不展开参数。
 pub(crate) fn schema_index() -> serde_json::Value {
     let mut resources: Vec<serde_json::Value> = Vec::new();
+    let mut index = serde_json::json!({"command": "solomni"});
     for (name, desc) in book().resources() {
         if name.contains(' ') {
             continue;
@@ -503,7 +505,9 @@ pub(crate) fn schema_index() -> serde_json::Value {
         resources
             .push(serde_json::json!({"resource": name, "summary": desc, "commands": children}));
     }
-    serde_json::json!({"command": "solomni", "resources": resources})
+    index["resources"] = serde_json::Value::Array(resources);
+    index["help"] = serde_json::Value::String(help_text(false));
+    index
 }
 
 /// 目的：`<资源> --schema` 的该资源命令索引；未知资源返回 None。
@@ -526,7 +530,11 @@ pub(crate) fn schema_group(words: &[&str]) -> Option<serde_json::Value> {
     if children.is_empty() {
         return None;
     }
-    Some(serde_json::json!({"resource": words.join(" "), "commands": children}))
+    let mut doc = serde_json::json!({"resource": words.join(" "), "commands": children});
+    if let Ok(help) = help_for_words(words, false) {
+        doc["help"] = serde_json::Value::String(help);
+    }
+    Some(doc)
 }
 
 /// 目的：一行参数说明（名字、取值提示、说明），从参数声明派生；位置参数也可用具名旗语给。

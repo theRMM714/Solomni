@@ -515,7 +515,23 @@ fn cli_schema_is_machine_readable_and_does_not_execute() {
             .unwrap()
             .contains("solomni work commit")
     );
+    assert!(
+        doc["help"]
+            .as_str()
+            .unwrap()
+            .contains("solomni work commit")
+    );
     assert!(WorkService::local().info(&home).unwrap().head.is_none());
+
+    let (code, out, err) = io(&home, &["commit", "--help", "--schema"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let both: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert!(
+        both["help"]
+            .as_str()
+            .unwrap()
+            .contains("solomni work commit")
+    );
 
     let (code, out, err) = io(&home, &["--schema"]);
     assert_eq!(code, 0, "{out}{err}");

@@ -45,6 +45,10 @@ fn command_doc(
     if let Some(fields) = json_fields {
         doc["json"] = json!(fields);
     }
+    doc["help"] = json!(format!(
+        "solomni work {id}\n{summary}\n\n{}",
+        crate::cli::help_text()
+    ));
     doc
 }
 
@@ -204,7 +208,7 @@ fn root() -> Value {
     .into_iter()
     .map(|(name, summary)| json!({ "command": format!("solomni work {name}"), "summary": summary }))
     .collect();
-    json!({
+    let mut doc = json!({
         "command": "solomni work",
         "summary": "Solomni work —— 轻量版本控制",
         "usage": "solomni work <命令> [选项]",
@@ -215,5 +219,7 @@ fn root() -> Value {
             "--help": { "type": "boolean", "desc": "文本帮助" },
             "--schema": { "type": "boolean", "desc": "只输出这份结构化契约，不执行" }
         }
-    })
+    });
+    doc["help"] = json!(crate::cli::help_text());
+    doc
 }

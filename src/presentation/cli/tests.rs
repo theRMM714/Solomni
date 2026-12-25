@@ -535,6 +535,35 @@ fn help_renders_into_the_transcript_in_tui_mode() {
         lines.iter().any(|l| l.contains("查看该资源的动作")),
         "{lines:?}"
     );
+
+    let both = shell::Opts {
+        json: false,
+        help: true,
+        version: false,
+        schema: true,
+        interactive: true,
+        web_port: 49181,
+        workspace: None,
+        workspace_skip: None,
+        no_version_control: false,
+        sandbox: None,
+    };
+    let (code, lines) = term::capture(|| {
+        match shell::run_words(
+            &faces,
+            &system,
+            &["session", "fork"],
+            &both,
+            crate::entry::cli_handlers::registry(),
+        ) {
+            shell::Outcome::Done(code) => code,
+            _ => -1,
+        }
+    });
+    assert_eq!(code, 0, "{lines:?}");
+    let doc: serde_json::Value =
+        serde_json::from_str(&lines.join("\n")).expect("--help --schema 仍只输出一份 JSON");
+    assert!(doc["help"].as_str().unwrap().contains("用法"));
     term::reset_ui();
     drop(handle);
 }
@@ -595,6 +624,7 @@ fn schema_flag_reports_contract_without_running_command() {
     assert_eq!(doc["command"], "solomni session fork");
     assert_eq!(doc["params"]["session_id"]["required"], true);
     assert!(doc["json_schema"].is_object());
+    assert!(doc["help"].as_str().unwrap().contains("用法"));
 
     let (code, lines) = run(&["workspace", "create", "--name", "schema-must-not-exist"]);
     assert_eq!(code, 0, "{lines:?}");
