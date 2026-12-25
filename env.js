@@ -389,7 +389,34 @@ function cargoVv(r) {
   const v = spawnSync(r.cargo, ["-vV"], { cwd: ROOT, env: r.env, encoding: "utf8", timeout: 20000 });
   const text = ((v.stdout || "") + (v.stderr || "")).trim();
   const host = ((text.match(/^host:\s*(\S+)/m) || [])[1]) || "";
-  return { ok: !v.error && v.status === 0 && !!host, host, detail: text };
+  const release = ((text.match(/^release:\s*(\S+)/m) || [])[1]) || "";
+  return { ok: !v.error && v.status === 0 && !!host, host, release, detail: text };
+}
+
+/** 目的：根 Cargo.toml 的 `rust-version`（项目最低 Rust）；没声明或读不到时给 null。 */
+function requiredRustVersion() {
+  try {
+    const m = fs.readFileSync(path.join(ROOT, "Cargo.toml"), "utf8").match(/^\s*rust-version\s*=\s*"([^"]+)"/m);
+    return m ? m[1] : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/** 目的：点分版本比较（`1.101` 与 `1.101.0` 等价）；不是版本号返回 null。 */
+function versionTriple(v) {
+  const m = String(v || "").trim().match(/^(\d+)(?:\.(\d+))?(?:\.(\d+))?$/);
+  return m ? [Number(m[1]), Number(m[2] || 0), Number(m[3] || 0)] : null;
+}
+
+/** 目的：借来的 Rust 是否满足项目声明的最低版本；没声明或读不到时不拦。 */
+function meetsRustVersion(got, required) {
+  const want = versionTriple(required);
+  if (!want) return true;
+  const have = versionTriple(got);
+  if (!have) return false;
+  for (let i = 0; i < 3; i++) if (have[i] !== want[i]) return have[i] > want[i];
+  return true;
 }
 
 /** 输出尾部：错误原文留最后几行，去掉空行（探测器只负责给证据，不负责翻译）。 */
@@ -644,7 +671,15 @@ async function ensure(opts) {
       }
     }
     if (p.ok) {
-      log("borrowed Rust can build: host " + p.host);
+      const need = requiredRustVersion();
+      if (!meetsRustVersion(p.release, need)) {
+        log("borrowed Rust " + (p.release || "(no release)") + " is older than rust-version " + need +
+          " (host " + p.host + "): installing project-local toolchain instead");
+        r = null;
+        host = "";
+      } else {
+        log("borrowed Rust can build: host " + p.host);
+      }
     } else {
       // 借用是只读的；借来的东西构建不出来就等于没有工具链，明说原因再走安装流程。
       console.error("[env] 借用不成立：这套 cargo 能打印版本，却构建不出二进制。");
@@ -656,6 +691,7 @@ async function ensure(opts) {
       }
       console.error("[env] 不借用它：按下面的流程装项目内工具链（Windows 用 GNU，不需要 Visual Studio）。");
       r = null;
+      host = "";
     }
   } else if (r && r.source === "override") {
     // 显式指定压倒一切（与 SOLOMNI_MINGW_BIN 同一口径），但把探测结果如实说出来。
@@ -1668,6 +1704,6 @@ async function main() {
 
 // 只导出入口层（dev.js / setup-dev.js / start.js / 门禁的 tests/lib/proc.js）真正用到的这些；
 // 路径常量、下载与安装细节是这个文件自己的实现。readToolchainDep / installIdentity 供自检钉住跨语言身份口径。
-module.exports = { resolve, ensure, ensureProject, pinTemp, findProjectCargo, osKey: OS_KEY, probeBuild, readToolchainDep, installIdentity, projectNodeBin, reexecProjectNode, holdConsoleWhile, devZigDep, devZigReady, ensureDevZig, crossCC };
+module.exports = { resolve, ensure, ensureProject, pinTemp, findProjectCargo, osKey: OS_KEY, probeBuild, readToolchainDep, installIdentity, projectNodeBin, reexecProjectNode, holdConsoleWhile, devZigDep, devZigReady, ensureDevZig, crossCC, meetsRustVersion, requiredRustVersion };
 
 if (require.main === module) main();
