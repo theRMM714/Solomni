@@ -4,7 +4,9 @@
 //! 联动：由 `session.rs` 装配进会话；执行经 `crate::units::business::tools::api::ToolExec`。
 
 use crate::kernel::api::clock;
-use crate::units::business::tools::api::{ShellFacts, ToolExec};
+use crate::units::business::tools::api::{
+    ShellFacts, ToolExec, required_param_labels, required_usage_named,
+};
 use crate::units::business::transcript::api::Content;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -189,9 +191,13 @@ pub struct ToolInfo {
     pub id: String,
     pub group: String,
     pub summary: String,
-    /// 目的：必填参数名——shell-only 的工具卡没有参数 schema，至少先把必填旗标亮出来。
+    /// 目的：必填参数的显示标签（具名带 `--`、位置写 `<name>`）——工具卡第二行只提示必填项。
     #[serde(skip)]
     pub required: Vec<String>,
+    /// 目的：shell-only 工具卡主行的**只含必填参数**的完整 CLI 形态（含 `solomni` 前缀）。
+    ///   无必填参数时就是 `solomni <path>`；完整可选参数仍走 --schema / --help。
+    #[serde(skip)]
+    pub required_cli: String,
     /// 目的：shell-only 工具卡上的人读 CLI 前缀（不含 solomni）；非 shell-only 不消费。
     #[serde(skip)]
     pub cli_path: String,
@@ -324,17 +330,20 @@ impl MemberTools {
                     let summary = first_line(&item.summary);
                     if shell_only && item.id != crate::units::pure::tool_names::api::SHELL {
                         let path = item.cli_path.as_str();
-                        if summary.is_empty() {
-                            lines.push(format!("- solomni {path}"));
+                        let cli = if item.required_cli.is_empty() {
+                            format!("solomni {path}")
                         } else {
-                            lines.push(format!("- solomni {path} — {summary}"));
-                        }
-                        let req = if item.required.is_empty() {
-                            String::new()
-                        } else {
-                            format!("（必填：{}）", item.required.join("、"))
+                            item.required_cli.clone()
                         };
-                        lines.push(format!("  参数：solomni {path} --schema{req}"));
+                        if summary.is_empty() {
+                            lines.push(format!("- {cli}"));
+                        } else {
+                            lines.push(format!("- {cli} — {summary}"));
+                        }
+                        // 参数细节只在有必填项时提示；逐命令重复 --schema 已由 usage 段统一教过。
+                        if !item.required.is_empty() {
+                            lines.push(format!("  必填参数：{}", item.required.join("、")));
+                        }
                     } else if summary.is_empty() {
                         lines.push(format!("- {}", item.id));
                     } else {
@@ -594,22 +603,17 @@ fn fallback_catalog(face: &ToolFace) -> Vec<ToolInfo> {
             } else {
                 ("其他".to_string(), String::new())
             };
+            let cli_path = shell_cli_spelling(id, None, &face.modules);
+            let params = face.builtin_tools.get(id).and_then(|s| s.params.as_ref());
+            let required = required_param_labels(params);
+            let required_cli = required_usage_named(params, &format!("solomni {cli_path}"));
             ToolInfo {
                 id: id.clone(),
                 group,
                 summary,
-                cli_path: shell_cli_spelling(id, None, &face.modules),
-                required: face
-                    .builtin_tools
-                    .get(id)
-                    .and_then(|s| s.params.as_ref())
-                    .map(|ps| {
-                        ps.iter()
-                            .filter(|(_, p)| p.required)
-                            .map(|(n, _)| n.clone())
-                            .collect()
-                    })
-                    .unwrap_or_default(),
+                cli_path,
+                required_cli,
+                required,
             }
         })
         .collect()
@@ -679,21 +683,15 @@ pub fn catalog_of(
     ids.iter()
         .map(|id| {
             if let Some(cmd) = commands.commands().iter().find(|c| &c.name == id) {
+                let cli_path = shell_cli_spelling(id, Some(commands), modules);
+                let params = cmd.params.as_ref();
                 return ToolInfo {
                     id: id.clone(),
                     group: cmd.group.clone(),
                     summary: first_line(&cmd.brief),
-                    cli_path: shell_cli_spelling(id, Some(commands), modules),
-                    required: cmd
-                        .params
-                        .as_ref()
-                        .map(|ps| {
-                            ps.iter()
-                                .filter(|(_, p)| p.required)
-                                .map(|(n, _)| n.clone())
-                                .collect()
-                        })
-                        .unwrap_or_default(),
+                    required_cli: required_usage_named(params, &format!("solomni {cli_path}")),
+                    required: required_param_labels(params),
+                    cli_path,
                 };
             }
             if let Some((module, name)) = id.split_once('.')
@@ -706,30 +704,25 @@ pub fn catalog_of(
                     .or_else(|| mt.books.get(name).map(|s| s.desc.clone()))
                     .or_else(|| mt.services.get(name).map(|s| s.description.clone()))
                     .unwrap_or_default();
+                let cli_path = shell_cli_spelling(id, Some(commands), modules);
+                let params = mt.books.get(name).and_then(|s| s.params.as_ref());
                 return ToolInfo {
                     id: id.clone(),
                     group: format!("模块 {}", module),
                     summary: first_line(&summary),
-                    cli_path: shell_cli_spelling(id, Some(commands), modules),
-                    required: mt
-                        .books
-                        .get(name)
-                        .and_then(|s| s.params.as_ref())
-                        .map(|ps| {
-                            ps.iter()
-                                .filter(|(_, p)| p.required)
-                                .map(|(n, _)| n.clone())
-                                .collect()
-                        })
-                        .unwrap_or_default(),
+                    required_cli: required_usage_named(params, &format!("solomni {cli_path}")),
+                    required: required_param_labels(params),
+                    cli_path,
                 };
             }
+            let cli_path = shell_cli_spelling(id, Some(commands), modules);
             ToolInfo {
                 id: id.clone(),
                 group: "其他".to_string(),
                 summary: String::new(),
-                cli_path: shell_cli_spelling(id, Some(commands), modules),
+                required_cli: format!("solomni {cli_path}"),
                 required: Vec::new(),
+                cli_path,
             }
         })
         .collect()

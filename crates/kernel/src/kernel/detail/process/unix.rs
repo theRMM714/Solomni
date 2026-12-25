@@ -93,3 +93,55 @@ pub(super) fn run_shell(
         },
     )
 }
+
+/// 目的：当前宿主实际会用的 POSIX shell 与版本——提示词只写探到的事实，不写“可能是 bash/dash”。
+/// 约束：与 run_shell 的优先顺序一致（PATH 有 bash 就 bash，否则 /bin/sh）；版本探不到时如实写未探明。
+pub(super) fn host_shell_description(_unfenced: bool) -> String {
+    if let Some(path) = crate::kernel::detail::host_probe::find_exe("bash") {
+        return match probe_version(&path, &["--version"]) {
+            Some(v) => format!("bash（{v}）"),
+            None => "bash（版本未探明）".to_string(),
+        };
+    }
+    let target = std::fs::canonicalize("/bin/sh")
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| "sh".to_string());
+    if target.contains("dash") {
+        format!("dash（/bin/sh → {target}；版本未探明）")
+    } else if target.contains("bash") {
+        match probe_version(std::path::Path::new("/bin/sh"), &["--version"]) {
+            Some(v) => format!("bash（{v}）"),
+            None => "bash（/bin/sh；版本未探明）".to_string(),
+        }
+    } else {
+        format!("sh（/bin/sh → {target}；版本未探明）")
+    }
+}
+
+fn probe_version(path: &std::path::Path, args: &[&str]) -> Option<String> {
+    let args: Vec<String> = args.iter().map(|a| (*a).to_string()).collect();
+    let run = super::Run {
+        program: path,
+        args: &args,
+        env: &[],
+        cwd: None,
+        timeout: std::time::Duration::from_secs(5),
+        stdin: None,
+        owner: "shell-version",
+    };
+    let done = super::run_to_end(&run).ok()?;
+    if !done.ok() {
+        return None;
+    }
+    let text = done.stdout_text();
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty())?;
+    // GNU bash 5.3.20 的第一行形如 "GNU bash, version 5.3.20(1)-release (...)"；取版本号即可。
+    let version = line
+        .split_whitespace()
+        .skip_while(|w| *w != "version")
+        .nth(1)
+        .unwrap_or(line)
+        .trim_end_matches(',');
+    Some(version.split('(').next().unwrap_or(version).to_string())
+}

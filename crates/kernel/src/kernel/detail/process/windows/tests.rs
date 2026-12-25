@@ -5,22 +5,36 @@
 
 use super::{ExeFact, looks_like_app_exec_alias, pick_powershell};
 
-/// 目的：只有真身才选 pwsh 7；应用执行别名与缺失都回退 Windows PowerShell 5.1。
+/// 目的：围栏档只有真身才选 pwsh 7；应用执行别名与缺失都回退 Windows PowerShell 5.1。
 #[test]
 fn only_a_real_pwsh_is_chosen_and_alias_or_missing_falls_back() {
-    assert_eq!(pick_powershell(None, ExeFact::Real), "pwsh");
-    assert_eq!(pick_powershell(None, ExeFact::AppAlias), "powershell");
-    assert_eq!(pick_powershell(None, ExeFact::Missing), "powershell");
+    assert_eq!(pick_powershell(None, ExeFact::Real, false), "pwsh");
+    assert_eq!(
+        pick_powershell(None, ExeFact::AppAlias, false),
+        "powershell"
+    );
+    assert_eq!(pick_powershell(None, ExeFact::Missing, false), "powershell");
+}
+
+/// 目的：无沙箱档允许 Store 的 pwsh 7 应用执行别名（它能真起）；围栏档仍只认真身。
+#[test]
+fn unfenced_session_can_use_the_pwsh_store_alias() {
+    assert_eq!(pick_powershell(None, ExeFact::AppAlias, true), "pwsh");
+    assert_eq!(pick_powershell(None, ExeFact::Real, true), "pwsh");
+    assert_eq!(pick_powershell(None, ExeFact::Missing, true), "powershell");
 }
 
 /// 目的：显式覆盖压过一切（真机验 5.1 回退与测试夹具都走这条）。
 #[test]
 fn explicit_override_wins_over_the_fact() {
     assert_eq!(
-        pick_powershell(Some("powershell"), ExeFact::Real),
+        pick_powershell(Some("powershell"), ExeFact::Real, false),
         "powershell"
     );
-    assert_eq!(pick_powershell(Some("pwsh"), ExeFact::Missing), "pwsh");
+    assert_eq!(
+        pick_powershell(Some("pwsh"), ExeFact::Missing, false),
+        "pwsh"
+    );
 }
 
 /// 目的：别名判据的三态：普通文件不是别名、Store 版 0 字节重解析点是别名、符号链接按真身用。

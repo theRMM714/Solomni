@@ -92,6 +92,54 @@ pub(crate) fn shared_policy_offers_only_the_auto_commit_driver() {
     assert!(plan.driver.is_some(), "共享工作树要在回合边界自动提交");
 }
 
+/// 目的：自动提交（整树模式）只收工作区内容；运行期 HOME 缓存、node/npm 缓存与临时目录按种子规则排除。
+#[test]
+pub(crate) fn shared_auto_commit_skips_runtime_cache_and_scratch_noise() {
+    let rw = real_work("shared-noise", &["a"]);
+    rw.shared_write("src/keep.txt", "project content");
+    rw.shared_write(
+        "AppData/Local/Microsoft/Windows/PowerShell/StartupProfileData-NonInteractive",
+        "profile",
+    );
+    rw.shared_write("npm-cache/_logs/debug.log", "cache");
+    rw.shared_write("node-compile-cache/abc.bin", "cache");
+    rw.shared_write(".tmp/s01/props.js", "scratch");
+    rw.shared_write(".solomni/solomni.py", "shim");
+    let first = rw
+        .versions
+        .work_auto_commit(
+            "w",
+            "a",
+            "w",
+            &commit_req(&[], &[], "自动提交（工具批次）", 20),
+        )
+        .unwrap();
+    let id = first.commit.expect("有项目改动就要提交");
+    let view = rw.versions.work_commit_view("w", id).unwrap();
+    let paths: Vec<&str> = view.changes.iter().map(|c| c.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        vec!["src/keep.txt"],
+        "运行期缓存与临时目录不能进入工作区内容/自动提交"
+    );
+
+    rw.shared_write(
+        "AppData/Local/Microsoft/Windows/PowerShell/StartupProfileData-NonInteractive",
+        "profile changed again",
+    );
+    rw.shared_write("node-compile-cache/abc.bin", "cache changed");
+    let noop = rw
+        .versions
+        .work_auto_commit(
+            "w",
+            "a",
+            "w",
+            &commit_req(&[], &[], "自动提交（工具批次）", 21),
+        )
+        .unwrap();
+    assert_eq!(noop.commit, None, "只有被忽略的缓存变化时不能造提交");
+}
+
 /// 目的：产品版本 DTO 的 JSON 回执把提交号写成十进制字符串，覆盖 JS 精度上限。
 #[test]
 pub(crate) fn version_json_views_use_decimal_strings_for_commit_ids() {

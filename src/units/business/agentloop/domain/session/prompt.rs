@@ -124,6 +124,8 @@ pub struct SessionParams {
     pub shared_writable: bool,
     /// 目的：这一回合的可调面（工具 id）——环境块的 `has_tool` 条件按它判。
     pub tools_this_turn: Vec<String>,
+    /// 目的：这场会话是否选了「无沙箱」——它决定实际选的 PowerShell（无沙箱可走 Store 的 pwsh 7 别名）。
+    pub unfenced: bool,
 }
 
 impl SessionParams {
@@ -153,6 +155,7 @@ impl SessionParams {
             guest: None,
             shared_writable: sb.shared_writable,
             tools_this_turn: Vec::new(),
+            unfenced: false,
         }
     }
 
@@ -168,6 +171,12 @@ impl SessionParams {
         guest: Option<crate::units::business::sandbox::api::GuestOs>,
     ) -> SessionParams {
         self.guest = guest;
+        self
+    }
+
+    /// 目的：接上「不装 OS 围栏」的事实——环境块据此报告实际会用的 shell（围栏档回退 5.1，无沙箱档可用 pwsh 7）。
+    pub fn with_unfenced(mut self, unfenced: bool) -> SessionParams {
+        self.unfenced = unfenced;
         self
     }
 
@@ -265,6 +274,12 @@ pub fn env_block(
         Segment::PathRules,
         &[("sandbox_root", sandbox_root.clone())],
     );
+    // 本机档按当前宿主实际会用的 shell 与版本渲染；虚拟机档的块不使用这个变量。
+    let interpreter = if p.guest.is_none() {
+        crate::kernel::api::process::host_shell_description(p.unfenced)
+    } else {
+        String::new()
+    };
     // 工作环境按**事实**分发：平台、共享区模式、通道、模块与可调面都在这里给值（条件是册子里的 when）。
     use crate::units::pure::registry_model::api::ToolMode;
     let facts = crate::units::business::prompt::api::EnvFacts {
@@ -292,6 +307,7 @@ pub fn env_block(
             ("sandbox_root", sandbox_root),
             ("module_roots", module_roots),
             ("path_rules", path_rules),
+            ("interpreter", interpreter),
         ],
     )
 }

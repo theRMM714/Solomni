@@ -274,7 +274,8 @@ pub fn single_session(
     // **会话参数**：身份块每回合由它现渲染（不存进消息列表）。
     let params = SessionParams::from_workspace(&a.name, spec.member.bench, spec.member.modules)
         .with_chara(a.chara.clone())
-        .with_guest(spec.guest);
+        .with_guest(spec.guest)
+        .with_unfenced(spec.member.env.access.unfenced);
     // 单 agent 工作：用户自己开的那场对话——身份是 single。
     let tools = member_tools(ports, &spec.member);
     let mut s = AgentSession::new(

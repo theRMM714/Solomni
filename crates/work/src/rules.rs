@@ -21,7 +21,32 @@ target
 __pycache__
 .venv
 venv
-.clone";
+.clone
+# 运行期 HOME/TEMP 与工具缓存可能落在工作区根：这些不是工作区内容。
+.tmp
+.solomni
+AppData
+npm-cache
+node-compile-cache
+.npm
+.pnpm-store
+.cache
+.node-gyp
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.tox
+.nox
+.nuget
+.gradle
+.m2
+.next
+.turbo
+.parcel-cache
+.rustup
+.coverage
+.DS_Store
+Thumbs.db";
 
 pub const MAX_RULE_CHARS: usize = 512;
 pub const MAX_RULE_LINES: usize = 200;

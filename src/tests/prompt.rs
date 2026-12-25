@@ -128,6 +128,49 @@ pub(crate) fn prompt_book_loads_from_yaml() {
     );
 }
 
+/// 目的：身份块的环境行要报告实际会用的 shell 与版本（占位符必须被填掉），不再写“可能是 5.1”。
+#[test]
+pub(crate) fn identity_env_reports_the_detected_shell() {
+    let prompt = test_prompts();
+    let p = test_params("a");
+    let identity = p.identity(
+        &prompt,
+        crate::units::pure::registry_model::api::ToolMode::Envelope,
+    );
+    assert!(
+        !identity.contains("{{interpreter}}"),
+        "shell 占位符没填：{identity}"
+    );
+    assert!(
+        !identity.contains("可能是 Windows PowerShell"),
+        "不能再展示静态猜测：{identity}"
+    );
+    assert!(
+        identity.contains("本机命令行：") || identity.contains("命令行：实际使用"),
+        "环境块要给实际 shell 行：{identity}"
+    );
+    let after = identity.split("命令行：").nth(1).unwrap_or("");
+    assert!(
+        after.contains("PowerShell") || after.contains("bash") || after.contains("sh"),
+        "shell 行要带解释器信息：{identity}"
+    );
+}
+
+/// 目的：shell-only 用法段把 --args-file 放在前面，并说明 Windows PowerShell 5.1 的 --args-json 引号陷阱。
+#[test]
+pub(crate) fn shell_only_usage_prefers_args_file_on_powershell_51() {
+    let prompt = test_prompts();
+    let usage = prompt.text(crate::units::business::prompt::api::Segment::ToolCallingShellOnly);
+    assert!(
+        usage.contains("--args-file"),
+        "用法段要提 --args-file：{usage}"
+    );
+    assert!(
+        usage.contains("Windows PowerShell 5.1") && usage.contains("双引号"),
+        "用法段要说清 PowerShell 5.1 会剥 --args-json 的双引号：{usage}"
+    );
+}
+
 #[test]
 pub(crate) fn prompt_render_keeps_single_braces() {
     let ok = render("输出 {\"a\":1} 和 {{x}}", &[("x", "Y".to_string())]).unwrap();

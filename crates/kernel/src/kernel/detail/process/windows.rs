@@ -182,7 +182,7 @@ pub(super) fn run_shell(
     };
     let command = format!(
         "{} -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {}",
-        tools.powershell_program(),
+        tools.powershell_program_for(policy),
         name
     );
     // shell 的脚本不在命令行里，解释器基线看不到 node：Windows 容器里 node 需要跳过 realpath。
@@ -234,9 +234,12 @@ pub(crate) fn refuse_when_broken(
 }
 
 impl ProcTools {
-    /// 目的：这次 shell 用哪个 PowerShell（shell 后端与测试共用）。
-    pub(super) fn powershell_program(&self) -> &'static str {
-        resolve_powershell(self)
+    /// 目的：按这次执行的围栏策略选 PowerShell——无沙箱档允许 Store 的 pwsh 7 应用执行别名，围栏档仍回退 5.1。
+    pub(super) fn powershell_program_for(
+        &self,
+        policy: &crate::kernel::contracts::fence::FenceRunPolicy,
+    ) -> &'static str {
+        resolve_powershell(self, policy.unfenced)
     }
 
     /// 目的：把 shell 脚本写成临时 `.ps1`（shell 后端与测试共用）。
@@ -259,14 +262,19 @@ pub(super) enum ExeFact {
     AppAlias,
 }
 
-/// 目的：选这次 shell 的解释器：显式覆盖优先；pwsh 只有是真身才用，别名与缺失都回退 5.1。
+/// 目的：选这次 shell 的解释器：显式覆盖优先；无沙箱档允许 pwsh 别名（它能真起），围栏档只有真身才用。
 /// 约束：纯函数——事实由 `exe_fact` 给出，这里不碰文件系统；显式覆盖不做判据（只给真机验 5.1 回退）。
-fn pick_powershell(override_program: Option<&'static str>, pwsh: ExeFact) -> &'static str {
+fn pick_powershell(
+    override_program: Option<&'static str>,
+    pwsh: ExeFact,
+    unfenced: bool,
+) -> &'static str {
     if let Some(program) = override_program {
         return program;
     }
     match pwsh {
         ExeFact::Real => "pwsh",
+        ExeFact::AppAlias if unfenced => "pwsh",
         ExeFact::Missing | ExeFact::AppAlias => "powershell",
     }
 }
@@ -298,10 +306,86 @@ fn looks_like_app_exec_alias(attributes: u32, is_symlink: bool, len: u64) -> boo
     attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 && !is_symlink && len == 0
 }
 
-/// 目的：这次 shell 用哪个 PowerShell：显式覆盖优先，否则 pwsh 7 优先、powershell 5.1 回退（别名不算 pwsh 7）。
-fn resolve_powershell(tools: &ProcTools) -> &'static str {
+/// 目的：这次 shell 用哪个 PowerShell：显式覆盖优先，否则 pwsh 7 优先、powershell 5.1 回退（围栏档别名不算 pwsh 7）。
+fn resolve_powershell(tools: &ProcTools, unfenced: bool) -> &'static str {
     let found = crate::kernel::detail::host_probe::find_exe("pwsh");
-    pick_powershell(tools.platform.shell_ps, exe_fact(found.as_deref()))
+    pick_powershell(
+        tools.platform.shell_ps,
+        exe_fact(found.as_deref()),
+        unfenced,
+    )
+}
+
+/// 目的：当前宿主实际会用哪个 PowerShell、版本多少——提示词环境块只说事实，不再猜“可能是 5.1”。
+/// 约束：与 `pick_powershell` 同一条判据；版本探测失败只如实写“版本未探明”，不虚构版本号。
+pub(super) fn host_shell_description(unfenced: bool) -> String {
+    let found = crate::kernel::detail::host_probe::find_exe("pwsh");
+    let program = pick_powershell(None, exe_fact(found.as_deref()), unfenced);
+    let version = probe_powershell_version(program);
+    match (program, version) {
+        ("pwsh", Some(v)) => format!("PowerShell {v}（pwsh；支持 `&&` / `||`）"),
+        ("pwsh", None) => "PowerShell 7（pwsh；版本未探明；支持 `&&` / `||`）".to_string(),
+        (_, Some(v)) => format!(
+            "Windows PowerShell {v}（powershell；不支持 `&&` / `||`，用 `;` 或 `if (...)`）"
+        ),
+        (_, None) => {
+            "Windows PowerShell（powershell；版本未探明；不支持 `&&` / `||`，用 `;` 或 `if (...)`）"
+                .to_string()
+        }
+    }
+}
+
+/// 目的：跑一次只读版本探针（pwsh --version / powershell $PSVersionTable）；失败返回 None。
+fn probe_powershell_version(program: &str) -> Option<String> {
+    let args: Vec<String> = if program == "pwsh" {
+        vec!["--version".to_string()]
+    } else {
+        vec![
+            "-NoLogo".to_string(),
+            "-NoProfile".to_string(),
+            "-NonInteractive".to_string(),
+            "-Command".to_string(),
+            "$PSVersionTable.PSVersion.ToString()".to_string(),
+        ]
+    };
+    let found = crate::kernel::detail::host_probe::find_exe(program);
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+    if let Some(p) = found {
+        candidates.push(p);
+    }
+    // 别名路径若在探针进程起不来，退回按 PATH 名字再试一次；真起不来就返回 None。
+    candidates.push(std::path::PathBuf::from(program));
+    for path in candidates {
+        let run = super::Run {
+            program: &path,
+            args: &args,
+            env: &[],
+            cwd: None,
+            timeout: std::time::Duration::from_secs(8),
+            stdin: None,
+            owner: "shell-version",
+        };
+        let Ok(done) = super::run_to_end(&run) else {
+            continue;
+        };
+        if !done.ok() {
+            continue;
+        }
+        let text = done.stdout_text();
+        let line = text.lines().map(str::trim).find(|l| !l.is_empty())?;
+        let version = if program == "pwsh" {
+            line.strip_prefix("PowerShell")
+                .unwrap_or(line)
+                .trim()
+                .to_string()
+        } else {
+            line.to_string()
+        };
+        if !version.is_empty() {
+            return Some(version);
+        }
+    }
+    None
 }
 
 /// 目的：PowerShell 脚本前导的固定头部——Windows PowerShell 5.1 在容器里自动加载内核模块会带非终止错误；
@@ -310,8 +394,9 @@ fn resolve_powershell(tools: &ProcTools) -> &'static str {
 const PS_PRELUDE_HEAD: &str = concat!(
     "try { Import-Module Microsoft.PowerShell.Management, Microsoft.PowerShell.Utility -ErrorAction SilentlyContinue } catch { }\n",
     "$ErrorActionPreference = 'Stop'\n",
-    "try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }\n",
-    "$OutputEncoding = [System.Text.Encoding]::UTF8\n",
+    // UTF8 必须无 BOM：Windows PowerShell 5.1 的 [Text.Encoding]::UTF8 带 BOM，管道给原生程序会污染输入。
+    "try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }\n",
+    "$OutputEncoding = New-Object System.Text.UTF8Encoding($false)\n",
     // 当前定位必须落在脚本所在目录（即工具进程的工作目录）：切不过去就如实报到 stderr。
     "try { Set-Location -LiteralPath $PSScriptRoot -ErrorAction Stop }\n",
     "catch {\n",

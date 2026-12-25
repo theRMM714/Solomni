@@ -70,6 +70,8 @@ pub(crate) fn run_execution<S: Seat>(
             &mut sink,
             // 不接工具层提问：默认路径就是"没有可回答的前端 = fail-closed 拒绝"。
             None,
+            // 测试直调不走会话的过期清理；按原样发送。
+            None,
         );
         let text = rounds.last().map(|r| r.text.clone()).unwrap_or_default();
         out.reports.insert(id.clone(), text);

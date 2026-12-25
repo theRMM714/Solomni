@@ -279,20 +279,7 @@ pub fn usage_named(op: &Op, head: &str) -> String {
         if p.positional.is_some() || p.rest {
             continue;
         }
-        let head = if p.ty == ParamType::Boolean {
-            format!("--{}", name)
-        } else {
-            let hint = match &p.values {
-                Some(vals) => vals.join("|"),
-                None => type_hint(p),
-            };
-            if p.optional_value {
-                // 可光写旗语：`[--ensure[=<string>]]`。
-                format!("--{}[={}]", name, hint)
-            } else {
-                format!("--{} {}", name, hint)
-            }
-        };
+        let head = flag_text(name, p);
         if p.required && !p.optional_value {
             out.push(head);
         } else {
@@ -300,6 +287,72 @@ pub fn usage_named(op: &Op, head: &str) -> String {
         }
     }
     out.join(" ")
+}
+
+/// 目的：只按**必填参数**派生一条可复制的 CLI 骨架——给 shell-only 工具卡当主行（不重复列可选参数）。
+/// 约束：位置参数按序号、rest 次之、具名在后；可选参数一律省略，完整写法仍走 --schema / --help。
+pub fn required_usage_named(params: Option<&BTreeMap<String, Param>>, head: &str) -> String {
+    let mut out: Vec<String> = vec![head.to_string()];
+    let Some(params) = params else {
+        return out.join(" ");
+    };
+    for (_, name, p) in slots(params) {
+        if p.required {
+            out.push(slot_text(name, p));
+        }
+    }
+    if let Some((name, p)) = rest_param(params)
+        && p.required
+    {
+        out.push(slot_text(&format!("{}…", name), p));
+    }
+    for (name, p) in params {
+        if p.positional.is_some() || p.rest || !p.required {
+            continue;
+        }
+        out.push(flag_text(name, p));
+    }
+    out.join(" ")
+}
+
+/// 目的：只列必填参数的名字（具名带 `--`、位置写 `<name>`）——工具卡第二行只提示必填项。
+pub fn required_param_labels(params: Option<&BTreeMap<String, Param>>) -> Vec<String> {
+    let Some(params) = params else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = Vec::new();
+    for (_, name, p) in slots(params) {
+        if p.required {
+            out.push(format!("<{}>", name));
+        }
+    }
+    if let Some((name, p)) = rest_param(params)
+        && p.required
+    {
+        out.push(format!("<{}…>", name));
+    }
+    for (name, p) in params {
+        if p.positional.is_none() && !p.rest && p.required {
+            out.push(format!("--{}", name));
+        }
+    }
+    out
+}
+
+/// 目的：一个具名旗语的 CLI 写法（布尔不带值；可选值旗语带 `[=hint]`）。
+fn flag_text(name: &str, p: &Param) -> String {
+    if p.ty == ParamType::Boolean {
+        return format!("--{}", name);
+    }
+    let hint = match &p.values {
+        Some(vals) => vals.join("|"),
+        None => type_hint(p),
+    };
+    if p.optional_value {
+        format!("--{}[={}]", name, hint)
+    } else {
+        format!("--{} {}", name, hint)
+    }
 }
 
 /// 目的：一个位置参数的写法：必填 `<x>`、可选 `[x]`；有枚举就列出来。

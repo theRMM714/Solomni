@@ -1199,6 +1199,102 @@ pub(crate) fn stale_read_turns_into_a_placeholder_in_the_next_send_view() {
     );
 }
 
+/// 目的：同一回合里先 read、再改文件，**下一次模型调用**就必须看到过期占位符——不能等到下一回合。
+/// 约束：read 事实随工具行逐轮入账；第三次发送才出现占位符（第二次发送时文件还没改），转录保留原文。
+#[test]
+pub(crate) fn stale_read_is_replaced_within_the_same_turn() {
+    use crate::units::business::llm::api::ToolCall;
+    let hist = Arc::new(InMemoryHistory::new());
+    let io = Arc::new(InMemorySysIo::new());
+    let mut big = String::new();
+    for i in 1..=400 {
+        big.push_str(&format!(
+            "第{:03}行 这是一段用于撑大上下文以便触发展开替换的正文。\n",
+            i
+        ));
+    }
+    io.seed(&["default", "trees", "w", "a", "round.txt"], &big);
+    let path = s(&["default", "trees", "w", "a", "round.txt"]);
+    let changed = big.replace("第001行", "第001行已改");
+    let seen: SeenLog = Default::default();
+    let mut core = native_core(
+        NativeGateway {
+            // 同一回合的三次模型调用：read → write（整份覆盖，先读门允许）→ 收尾。
+            scripts: Mutex::new(vec![vec![
+                NativeStep::Calls(vec![ToolCall {
+                    id: "c1".to_string(),
+                    name: "read".to_string(),
+                    args_json: serde_json::json!({ "path": path }).to_string(),
+                }]),
+                NativeStep::Calls(vec![ToolCall {
+                    id: "c2".to_string(),
+                    name: "write".to_string(),
+                    args_json: serde_json::json!({ "path": path, "content": changed }).to_string(),
+                }]),
+                NativeStep::Text("{\"type\":\"say\",\"text\":\"改完了\"}".to_string()),
+            ]]),
+            seen: Arc::clone(&seen),
+        },
+        Arc::clone(&hist),
+        Arc::clone(&io),
+    );
+    core.registry_mut().probe_model_tools("m").expect("探测");
+    let mut spec = work("w", SINGLE, &["a"]);
+    spec.freshness = Some((true, 0));
+    let sid = core.create_work(spec).unwrap().sid;
+
+    with_turn_io(|io, cancel, emit| {
+        core.turn.single_say(
+            &sid,
+            "读 round.txt 然后改它",
+            io,
+            cancel,
+            emit,
+            core.registry.as_ref(),
+            core.probe.as_ref(),
+        )
+    })
+    .unwrap();
+
+    let seen = seen.lock().expect("锁");
+    assert_eq!(
+        seen.len(),
+        3,
+        "同一回合要发生三次模型调用（read、write、收尾）"
+    );
+    assert!(
+        !seen[1].iter().any(|m| m.content.starts_with("[已过期：")),
+        "写之前的发送还不能有占位符"
+    );
+    let placeholder = seen[2]
+        .iter()
+        .find(|m| m.content.starts_with("[已过期：") && m.content.contains("round.txt"));
+    let note = placeholder.unwrap_or_else(|| {
+        panic!(
+            "同一个回合的下一次发送没有过期占位符：{:?}",
+            seen[2]
+                .iter()
+                .map(|m| m.content.chars().take(60).collect::<String>())
+                .collect::<Vec<_>>()
+        )
+    });
+    assert!(note.content.contains("第1-400行"), "{}", note.content);
+    drop(seen);
+    let history = core.single_history(&sid).expect("单 agent 历史");
+    assert!(
+        history.iter().any(|m| m.content.contains("第001行")),
+        "转录仍保留读到时的原文"
+    );
+    let view = core
+        .session_ops
+        .session_view(&core.turn, core.registry.as_ref(), &sid)
+        .expect("会话视图");
+    let stats = view.freshness_stats.expect("最后一次发送要留下替换统计");
+    assert_eq!(stats.judged, 1);
+    assert_eq!(stats.replaced, 1);
+    assert!(!stats.skipped);
+}
+
 /// 目的：大文件只能分段读时，每段读各自记账、各自判过期、各自出占位符——分段读不再是盲区。
 #[test]
 pub(crate) fn stale_read_of_a_large_file_is_replaced_segment_by_segment() {

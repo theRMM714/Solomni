@@ -856,17 +856,32 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
                     assert!(card.contains("shell"), "shell 要留在工具卡：{card}");
                 } else {
                     assert!(
-                        card.contains(&format!("solomni {} —", info.cli_path)),
-                        "shell-only 的工具卡漏了 {id} 的 CLI：{card}"
+                        card.contains(&info.required_cli),
+                        "shell-only 的工具卡主行要是必填形态 CLI（{id} → {}）：{card}",
+                        info.required_cli
                     );
-                    assert!(
-                        card.contains(&format!("solomni {} --schema", info.cli_path)),
-                        "shell-only 的工具卡缺 --schema 入口：{card}"
-                    );
+                    if info.required.is_empty() {
+                        assert_eq!(
+                            info.required_cli,
+                            format!("solomni {}", info.cli_path),
+                            "无必填参数的工具卡主行只留命令名：{id}"
+                        );
+                    } else {
+                        assert!(
+                            card.contains(&format!("必填参数：{}", info.required.join("、"))),
+                            "有必填参数的工具卡要单独列出必填项：{id}：{card}"
+                        );
+                    }
                 }
             } else {
                 assert!(card.contains(id.as_str()), "{:?} 的工具卡漏了 {}", mode, id);
             }
+        }
+        if mode == ToolMode::ShellOnly {
+            assert!(
+                !card.contains(" --schema"),
+                "工具卡不再逐条重复 --schema 参数行（usage 段统一教过）：{card}"
+            );
         }
         let text = format!("{}\n{}", card, usage);
         let leaks: Vec<String> = book

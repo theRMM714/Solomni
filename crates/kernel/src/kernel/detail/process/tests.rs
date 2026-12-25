@@ -1367,7 +1367,8 @@ fn generated_shell_script_fails_on_unhandled_powershell_errors() {
         crate::kernel::layout_fixture::state(&dir),
         acl_off(),
     );
-    let program = tools.powershell_program();
+    let program =
+        tools.powershell_program_for(&crate::kernel::contracts::fence::FenceRunPolicy::default());
     if crate::kernel::detail::host_probe::find_exe(program).is_none() {
         eprintln!("[探针] 本机没有 {}：跳过 PowerShell 脚本契约", program);
         let _ = std::fs::remove_dir_all(&dir);
@@ -1407,6 +1408,12 @@ fn generated_shell_script_fails_on_unhandled_powershell_errors() {
             Some(0),
             "首个原生命令之前 $LASTEXITCODE 是空",
             Some("last-exit-null"),
+        ),
+        (
+            "if (($OutputEncoding.GetPreamble().Length -eq 0) -and ([Console]::OutputEncoding.GetPreamble().Length -eq 0)) { Write-Output 'utf8-no-bom' } else { Write-Output 'utf8-has-bom' }",
+            Some(0),
+            "Windows PowerShell 5.1 的 UTF8 编码不能带 BOM（管道给原生程序会脏输入）",
+            Some("utf8-no-bom"),
         ),
     ];
     for (script, want, why, must_see) in cases {
@@ -1455,6 +1462,83 @@ fn generated_shell_script_fails_on_unhandled_powershell_errors() {
         let _ = std::fs::remove_file(&path);
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 目的：真的用无沙箱策略跑一次 shell：PATH 里只有 Store 别名时也必须选到 pwsh 7，而不是回退 5.1。
+#[cfg(windows)]
+#[test]
+fn unfenced_real_shell_uses_pwsh7_when_the_store_alias_is_in_path() {
+    let Some(exe) = built_exe() else {
+        eprintln!("[探针] 未找到已构建的产品可执行文件，跳过无沙箱 pwsh 7 契约");
+        return;
+    };
+    if crate::kernel::detail::host_probe::find_exe("pwsh").is_none() {
+        eprintln!("[探针] 本机没有 pwsh：跳过无沙箱 pwsh 7 契约");
+        return;
+    }
+    let dir = crate::testkit::scratch("proc-shell-unfenced-pwsh");
+    let home = dir.join(".home");
+    let _ = std::fs::create_dir_all(&home);
+    let tools = ProcTools::new(
+        exe,
+        home.clone(),
+        crate::kernel::layout_fixture::state(&home),
+        acl_off(),
+    );
+    let mut spec = spec_for(&dir);
+    spec.home = dir.clone();
+    let out = tools.run_shell(
+        &crate::kernel::ports::ShellRun {
+            fence: &spec,
+            script: "Write-Output ('PSMAJOR=' + $PSVersionTable.PSVersion.Major)",
+            timeout: Duration::from_secs(30),
+            cancel: None,
+            path: None,
+            ask: None,
+            gate: None,
+        },
+        &crate::kernel::contracts::fence::FenceRunPolicy {
+            unfenced: true,
+            ..Default::default()
+        },
+    );
+    assert!(out.ok, "无沙箱 shell 应成功：{}", out.output);
+    assert!(
+        out.output.contains("PSMAJOR=7"),
+        "无沙箱会话应走 pwsh 7（而不是回退 5.1）：{}",
+        out.output
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 目的：环境块用的 shell 描述来自真实探测——不再写“可能是 5.1”，无沙箱档和围栏档各按实际选择。
+#[test]
+fn host_shell_description_reports_the_selected_interpreter() {
+    let fenced = super::host_shell_description(false);
+    let unfenced = super::host_shell_description(true);
+    eprintln!("fenced={fenced}");
+    eprintln!("unfenced={unfenced}");
+    assert!(!fenced.trim().is_empty() && !unfenced.trim().is_empty());
+    assert!(!fenced.contains("可能是"), "不能再用猜测文案：{fenced}");
+    assert!(!unfenced.contains("可能是"), "不能再用猜测文案：{unfenced}");
+    #[cfg(windows)]
+    {
+        assert!(
+            fenced.contains("PowerShell"),
+            "Windows 宿主应报告 PowerShell：{fenced}"
+        );
+        assert!(
+            unfenced.contains("PowerShell"),
+            "Windows 宿主应报告 PowerShell：{unfenced}"
+        );
+    }
+    #[cfg(unix)]
+    {
+        assert!(
+            fenced.contains("bash") || fenced.contains("sh") || fenced.contains("dash"),
+            "POSIX 宿主应报告 bash/sh/dash：{fenced}"
+        );
+    }
 }
 
 #[cfg(windows)]
