@@ -64,7 +64,7 @@ jobs:
             .tools/mingw64
             .tools/bin
             .tools/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('Cargo.toml', 'dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
 
       - name: 建项目内 CARGO_HOME（缓存要求目录先存在）
         if: ${{ !inputs.clean }}

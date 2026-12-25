@@ -1,5 +1,5 @@
 # 缓存播种：只在会影响缓存键的清单变化后跑（push 到 main 的 paths 过滤），也可手动 workflow_dispatch。
-# - 路径过滤 = 缓存键的输入清单（Cargo.lock / dependencies.yaml / links.yaml / dev-tools.js）与本文件，
+# - 路径过滤 = 缓存键的输入清单（Cargo.toml / Cargo.lock / dependencies.yaml / links.yaml / dev-tools.js）与本文件，
 #   清单不变（缓存键不变）的合并不再起这趟 job；
 # - 自动矩阵只播种 Windows / Linux（PR 验收的两个平台）。macOS 已移出 PR CI 与验收闸门，也不再自动播种
 #   （GitHub macOS runner 池不足）；需要 macOS 缓存时，对 main 手动派发 macos.yml，它按同一份可复用 quality/e2e
@@ -14,6 +14,7 @@ on:
   push:
     branches: [main]
     paths:
+      - Cargo.toml
       - Cargo.lock
       - dependencies.yaml
       - links.yaml
@@ -70,7 +71,7 @@ jobs:
             .tools/mingw64
             .tools/bin
             .tools/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('Cargo.toml', 'dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
 
       - name: 装齐项目内开发工具链（env.js + setup-dev）
         shell: bash
@@ -90,7 +91,7 @@ jobs:
             .tools/mingw64
             .tools/bin
             .tools/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('Cargo.toml', 'dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
 
       # 建项目内 CARGO_HOME（缓存要求目录先存在）。
       - name: 建项目内 CARGO_HOME

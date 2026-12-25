@@ -102,7 +102,7 @@ jobs:
             .tools/mingw64
             .tools/bin
             .tools/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('Cargo.toml', 'dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
       - name: 装齐项目内工具链（env.js）
         run: |
           mkdir -p platform/linux/cargo
@@ -159,7 +159,7 @@ jobs:
             .tools/mingw64
             .tools/bin
             .tools/zig
-          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('Cargo.toml', 'dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
 
       - name: 装齐项目内工具链（env.js）
         run: |
