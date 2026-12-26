@@ -213,10 +213,9 @@ impl Chat for NativeChat {
     }
 }
 
-/// 目的：原生形态的成员：沙箱用测试根，模块表为空，工具执行走内存 IO。
+/// 目的：原生形态的成员：沙箱用测试根，模块表为空，工具执行走替身 runner。
 pub(crate) fn native_member(
     id: &str,
-    io: Arc<InMemorySysIo>,
     steps: Vec<NativeStep>,
     declared: DeclLog,
     seen: SeenLog,
@@ -253,7 +252,7 @@ pub(crate) fn native_member(
         &allowed,
     );
     let exec_svc: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
-        test_tools_svc_with(Arc::new(SilentRunner), io, Arc::new(NoFenceHost));
+        test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
     WithTools {
         member: m,
         tools: Some(MemberTools {
@@ -281,7 +280,7 @@ pub(crate) fn native_member(
                 declared,
                 allowed,
                 catalog: Vec::new(),
-                notes: crate::tests::doubles::test_notes(&sb, &[]),
+                notes: crate::tests::doubles::test_notes(&[]),
             },
             llm: test_llm_demo(),
             log: Arc::new(crate::kernel::ports::NoopLog),
@@ -291,7 +290,6 @@ pub(crate) fn native_member(
             // 这些用例只跑工具面：写工具落地后不自动提交（没有工作区）。
             driver: None,
             context: test_context_view(&sb),
-            observations: crate::units::business::tools::api::Observations::default(),
             shell_live: None,
             reply_seq: 0,
             line: Default::default(),
@@ -351,7 +349,7 @@ impl ChatGateway for NativeGateway {
 pub(crate) fn native_core(
     gateway: NativeGateway,
     history: Arc<InMemoryHistory>,
-    io: Arc<InMemorySysIo>,
+    files: Arc<MemoryFiles>,
 ) -> Core {
     let gateway: Arc<dyn ChatGateway + Send + Sync> = Arc::new(gateway);
     let llm = test_llm(
@@ -359,7 +357,7 @@ pub(crate) fn native_core(
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
     );
     let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
-    let context = test_context_for_io(Arc::clone(&io));
+    let context = test_context_for_files(Arc::clone(&files));
     Core::new(
         crate::tests::root_dir(),
         registry_service(InMemorySettings::new(), Arc::clone(&llm)),
@@ -375,7 +373,7 @@ pub(crate) fn native_core(
         test_modules(Arc::new(VecSource(vec![module_of("a")]))),
         Arc::new(crate::units::business::maintenance::builds::api::NoBuilds),
         llm,
-        test_tools_svc_with(Arc::new(SilentRunner), io, Arc::new(NoFenceHost)),
+        test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost)),
         test_prompt(),
         test_tools_svc(),
         Arc::new(crate::kernel::ports::NoopLog),

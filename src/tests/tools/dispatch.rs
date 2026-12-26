@@ -202,8 +202,8 @@ pub(crate) fn external_tool_without_module_is_refused_when_agent_has_many_module
         feedback
     );
     assert!(
-        feedback.contains("read") && feedback.contains("write"),
-        "内置工具也要列出：{}",
+        feedback.contains("shell") && feedback.contains("submit_report"),
+        "系统工具也要列出：{}",
         feedback
     );
 }

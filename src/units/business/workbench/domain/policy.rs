@@ -4,13 +4,11 @@
 //! 不管：实现（`workspace` 的 versioned 与 plain）；组合根接哪几个；布局怎么落盘。
 //! 联动：`agentloop` 装配期调 `plan`、执行期调驱动；`turn` 注入策略表；视图按 `capabilities` 渲染。
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::units::pure::exec_model::api::ToolHandler;
 
 use crate::units::business::workbench::domain::bench::Bench;
-use crate::units::business::workbench::domain::observed::ObservationFact;
 
 /// 目的：两个内置策略的 id（会话声明里存的就是它们）。
 pub const VERSIONED_POLICY: &str = "versioned";
@@ -65,36 +63,17 @@ pub struct BenchPlan {
     pub driver: Option<Arc<dyn BenchDriver>>,
 }
 
-/// 目的：一次写工具落地之后的事实（共享工作树驱动据此自动提交 main）。
-pub struct WriteDone<'a> {
-    /// 目的：这一席的工作面。
-    pub bench: &'a Bench,
-    /// 目的：这次调用真正写过的绝对路径。
-    pub written: &'a [PathBuf],
-    /// 目的：这次调用删掉的绝对路径。
-    pub removed: &'a [PathBuf],
-    /// 目的：这次调用所属的转录行锚。
-    pub line: u64,
-}
-
 /// 目的：一批调用结束时的现场（共享工作树驱动据此采纳 shell / 模块工具的改动）。
 pub struct BatchDone<'a> {
     /// 目的：这一席的工作面。
     pub bench: &'a Bench,
-    /// 目的：这一批结束时的观察快照。
-    #[allow(dead_code)]
-    pub facts: &'a [ObservationFact],
     /// 目的：这一批最后一个工具调用所属的转录行锚。
     pub line: u64,
 }
 
 /// 目的：工作台驱动在回合边界要做的事——引擎只按这个契约调，不认识版本库。
-/// 约束：默认全部不做（没有驱动的席不实现任何一条）；实现方不得改观察账本。
+/// 约束：默认不做（没有驱动的席不实现任何一条）。
 pub trait BenchDriver: Send + Sync {
-    /// 目的：写工具落地后自动提交 main；Some = 挂到回执后的说明。
-    fn after_write(&self, _req: &WriteDone<'_>) -> Option<String> {
-        None
-    }
     /// 目的：一批结束后的采纳（shell / 模块工具改的东西）；Some = 挂到最后一个不透明工具回执后的说明。
     fn after_batch(&self, _req: &BatchDone<'_>) -> Option<String> {
         None

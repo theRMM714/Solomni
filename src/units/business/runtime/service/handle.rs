@@ -18,7 +18,7 @@ pub struct Handle {
     pub(super) bus: Arc<dyn Events>,
     /// 目的：日志句柄：呈现层经 LogOps 能力写日志，拿不到这个端口对象本身。
     pub(super) log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
-    /// 目的：代理会话注入成员侧执行者要的两份装配材料（与核心共享同一份，不在桥这一侧重装）。
+    /// 目的：工具总表：动作参数校验与代理工具声明共用同一份。
     pub(super) book: crate::units::business::tools::api::ToolBook,
     /// 目的：组合根命令簿的只读句柄（`CommandOps::list` 与代理命令处理器从这里读声明）。
     pub(super) commands: Arc<solomni_cli::CommandBook>,
@@ -124,11 +124,6 @@ impl Handle {
         }
         self.lifecycle.remove_workspace(id)?;
         Ok(serde_json::json!({ "workspace": name, "sessions": removed }))
-    }
-
-    /// 目的：内置工具声明表（只给呈现层的宿主工具门与目录用）。
-    pub(crate) fn book(&self) -> crate::units::business::tools::api::ToolBook {
-        self.book.clone()
     }
 
     /// 目的：受控 work 端点把一条 CLI 命令交给核心线程，按会话树 + agent 的共享区权限执行。
@@ -324,52 +319,3 @@ impl crate::units::business::turn::turn::api::TurnHost for Handle {
     }
 }
 
-impl crate::units::business::runtime::api::HostToolOps for Handle {
-    fn run_builtin(
-        &self,
-        id: &str,
-        args_json: &str,
-        cwd: &std::path::Path,
-    ) -> Result<serde_json::Value, String> {
-        let mut args: serde_json::Value =
-            serde_json::from_str(args_json).map_err(|e| format!("参数不是 JSON 对象：{}", e))?;
-        // 人直接跑时路径可以相对 cwd；Bench 只收绝对路径，先在这里归一。
-        if let Some(obj) = args.as_object_mut() {
-            for key in ["path", "workspace"] {
-                if let Some(serde_json::Value::String(raw)) = obj.get_mut(key) {
-                    let p = std::path::PathBuf::from(&*raw);
-                    if !p.is_absolute() {
-                        *raw = cwd.join(p).to_string_lossy().to_string();
-                    }
-                }
-            }
-        }
-        let bench = crate::units::business::workbench::api::Bench {
-            work_name: "host".to_string(),
-            session: "host".to_string(),
-            agent: "host".to_string(),
-            shared: cwd.to_path_buf(),
-            private: cwd.to_path_buf(),
-            modules: Default::default(),
-            module_data: Default::default(),
-            scope: Default::default(),
-            path_codec: None,
-            filter_rules: cwd.join(".workignore"),
-            shared_writable: true,
-            module_access: Default::default(),
-        };
-        let recorded = self.tools.run_builtin(
-            &bench,
-            &self.book,
-            Default::default(),
-            None,
-            crate::units::business::tools::api::ResultBudget::full(),
-            id,
-            &serde_json::to_string(&args).map_err(|e| e.to_string())?,
-        );
-        Ok(serde_json::json!({
-            "ok": recorded.outcome.ok,
-            "output": recorded.outcome.output,
-        }))
-    }
-}

@@ -158,12 +158,7 @@ pub fn assemble(input: FaceInput<'_>) -> SeatFace {
         wanted.extend(policy.tools());
     }
     let allowed = face_ids(&wanted, &table, input.commands);
-    let mut notes = tool_notes(
-        input.prompt,
-        input.bench,
-        input.modules,
-        &service_param_lines,
-    );
+    let mut notes = tool_notes(input.prompt, input.modules, &service_param_lines);
     if !module_tool_lines.is_empty() {
         notes.module_tools = format!("{}\n{}", notes.module_tools, module_tool_lines.join("\n"));
     }

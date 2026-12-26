@@ -231,7 +231,7 @@ impl ChatGateway for StepGateway {
 }
 
 /// 目的：把脚本网关 + 内存文件系统装成可观察事件台的核心手柄。
-fn spawn_step(gateway: StepGateway, io: Arc<InMemorySysIo>) -> (Handle, Faces) {
+fn spawn_step(gateway: StepGateway, io: Arc<MemoryFiles>) -> (Handle, Faces) {
     let handle = Handle::spawn(core_with_io_gateway(
         vec![module_of("a")],
         gateway.clone(),
@@ -275,29 +275,24 @@ fn views_of(faces: &Faces) -> Vec<crate::units::business::session_ops::api::Sess
         .expect("视图")
 }
 
-fn read_tool_call(path: &str) -> String {
-    serde_json::json!({"type": "tool", "name": "read", "args": {"path": path}}).to_string()
+fn lookup_tool_call(query: &str) -> String {
+    serde_json::json!({"type": "tool", "name": "tool_search", "args": {"query": query}}).to_string()
 }
 
 fn say_call(text: &str) -> String {
     serde_json::json!({"type": "say", "text": text}).to_string()
 }
 
-/// 目的：多轮工具循环里每次模型调用返回就上报；第一轮 Usage 早于工具执行，且第二次 complete 开始时已在事件台。
+/// 目的：多轮工具循环里每次模型调用返回就上报；第一轮 Usage 早于工具行，且第二次 complete 开始时第一轮已发。
 #[test]
-fn usage_is_reported_per_call_at_stream_end_before_tools_run() {
-    let io = Arc::new(InMemorySysIo::new());
-    let note = s(&["default", "trees", "w", "a", "note.txt"]);
-    io.seed(&["default", "trees", "w", "a", "note.txt"], "内容一行\n");
-    // 让 read 睡 3 秒：第一轮 Usage 若在工具执行前发出，应在这段窗口里单独出现。
-    io.slow_file(&["default", "trees", "w", "a", "note.txt"], 3000);
+fn usage_is_reported_per_call_before_tool_lines() {
     let u1 = TokenUsage::new(100, 10, Some(110));
     let u2 = TokenUsage::new(220, 20, Some(240));
     let gateway = StepGateway::new(vec![
-        Step::ok(read_tool_call(&note), Some(u1)),
-        Step::ok(say_call("读完"), Some(u2)),
+        Step::ok(lookup_tool_call("shell"), Some(u1)),
+        Step::ok(say_call("查完了"), Some(u2)),
     ]);
-    let (handle, faces) = spawn_step(gateway.clone(), Arc::clone(&io));
+    let (handle, faces) = spawn_step(gateway.clone(), Arc::new(MemoryFiles::new()));
     let sid = faces
         .session_ops
         .create_work(single_work("w", &["a"]))
@@ -305,42 +300,10 @@ fn usage_is_reported_per_call_at_stream_end_before_tools_run() {
         .0
         .sid;
     let (_, base, _) = handle.events().snapshot(Some(&sid), 0);
-    let worker = {
-        let turn = Arc::clone(&faces.turn);
-        let sid = sid.clone();
-        std::thread::spawn(move || turn.say(&sid, "读一下", Output::Stream))
-    };
-
-    // 工具还在睡时轮询事件台：第一轮 Usage 出现了，而工具行 / tool_call 都还没出现。
-    let mut first: Option<Vec<SessionEvent>> = None;
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while Instant::now() < deadline {
-        let seen = events_since(&handle, &sid, base);
-        if seen.iter().any(|e| matches!(e, SessionEvent::Usage { .. })) {
-            first = Some(seen);
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    let seen = first.expect("工具执行期间第一轮 Usage 就该出现（不是等整回合结束）");
-    assert!(
-        seen.iter()
-            .any(|e| matches!(e, SessionEvent::Usage { usage, .. } if usage.total_tokens == 110)),
-        "窗口里看到的是第一轮 110 的 Usage：{seen:?}"
-    );
-    assert!(
-        !seen.iter().any(|e| matches!(
-            e,
-            SessionEvent::Transcript(ls) if ls.iter().any(|l| l.tool.is_some())
-        )),
-        "工具行（工具执行完才落）还不该出现：{seen:?}"
-    );
-    assert!(
-        !seen.iter().any(|e| matches!(e, SessionEvent::ToolCall(_))),
-        "工具调用回调也在工具跑完之后：{seen:?}"
-    );
-
-    worker.join().expect("生成线程").expect("记一笔");
+    faces
+        .turn
+        .say(&sid, "查一下", Output::Final)
+        .expect("两轮工具循环");
     let all = events_since(&handle, &sid, base);
     let usages = usage_facts(&all);
     assert_eq!(usages.len(), 2, "两轮各报一次：{usages:?}");
@@ -406,23 +369,18 @@ fn usage_is_reported_per_call_at_stream_end_before_tools_run() {
 /// 目的：同一回复里的多个工具调用共用一份 usage——只发一次 Usage、只累计一次，工具行照常各占一行。
 #[test]
 fn one_reply_with_many_tool_calls_reports_and_counts_once() {
-    let io = Arc::new(InMemorySysIo::new());
-    let p1 = s(&["default", "trees", "w", "a", "one.txt"]);
-    let p2 = s(&["default", "trees", "w", "a", "two.txt"]);
-    io.seed(&["default", "trees", "w", "a", "one.txt"], "一\n");
-    io.seed(&["default", "trees", "w", "a", "two.txt"], "二\n");
     let u1 = TokenUsage::new(100, 10, Some(110));
     let u2 = TokenUsage::new(200, 20, Some(220));
     let many = serde_json::json!({"type": "tool", "calls": [
-        {"name": "read", "args": {"path": p1}},
-        {"name": "read", "args": {"path": p2}}
+        {"name": "tool_search", "args": {"query": "shell"}},
+        {"name": "tool_search", "args": {"query": "tool"}}
     ]})
     .to_string();
     let gateway = StepGateway::new(vec![
         Step::ok(many, Some(u1)),
         Step::ok(say_call("读完两处"), Some(u2)),
     ]);
-    let (handle, faces) = spawn_step(gateway.clone(), io);
+    let (handle, faces) = spawn_step(gateway.clone(), Arc::new(MemoryFiles::new()));
     let sid = faces
         .session_ops
         .create_work(single_work("w", &["a"]))
@@ -432,7 +390,7 @@ fn one_reply_with_many_tool_calls_reports_and_counts_once() {
     let (_, base, _) = handle.events().snapshot(Some(&sid), 0);
     faces
         .turn
-        .say(&sid, "读两处", Output::Final)
+        .say(&sid, "查两处", Output::Final)
         .expect("跑完两轮");
     let all = events_since(&handle, &sid, base);
     let usages = usage_facts(&all);
@@ -467,17 +425,11 @@ fn one_reply_with_many_tool_calls_reports_and_counts_once() {
 /// 目的：供应商没报 usage 时每条完整回复按发送视图字符估算——逐次一条、标估算、不计入累计。
 #[test]
 fn missing_provider_usage_falls_back_to_per_call_estimate_without_touching_totals() {
-    let io = Arc::new(InMemorySysIo::new());
-    let note = s(&["default", "trees", "w", "a", "note.txt"]);
-    io.seed(
-        &["default", "trees", "w", "a", "note.txt"],
-        "这一行内容用来让估算变大一些\n",
-    );
     let gateway = StepGateway::new(vec![
-        Step::ok(read_tool_call(&note), None),
+        Step::ok(lookup_tool_call("shell"), None),
         Step::ok(say_call("读完了"), None),
     ]);
-    let (handle, faces) = spawn_step(gateway, io);
+    let (handle, faces) = spawn_step(gateway, Arc::new(MemoryFiles::new()));
     let sid = faces
         .session_ops
         .create_work(single_work("w", &["a"]))
@@ -519,7 +471,7 @@ fn interrupted_or_failed_calls_never_reemit_the_previous_usage() {
         Step::fail(),
         Step::ok(say_call("恢复后完成"), Some(u3)),
     ]);
-    let (handle, faces) = spawn_step(gateway, Arc::new(InMemorySysIo::new()));
+    let (handle, faces) = spawn_step(gateway, Arc::new(MemoryFiles::new()));
     let sid = faces
         .session_ops
         .create_work(single_work("w", &["a"]))
@@ -598,20 +550,17 @@ fn interrupted_or_failed_calls_never_reemit_the_previous_usage() {
 /// 目的：生成中 /api/state 的 usage_totals 逐次增长（meta 累计 + 已发生增量），回合末并回 meta 后不重复不漂移。
 #[test]
 fn usage_totals_grows_during_generation_then_matches_meta_at_turn_end() {
-    let io = Arc::new(InMemorySysIo::new());
-    let note = s(&["default", "trees", "w", "a", "note.txt"]);
-    io.seed(&["default", "trees", "w", "a", "note.txt"], "一\n");
     let u1 = TokenUsage::new(100, 10, Some(110));
     let u2 = TokenUsage::new(220, 20, Some(240));
     let entered = Gate::new();
     let release = Gate::new();
     let gateway = StepGateway::new(vec![
-        Step::ok(read_tool_call(&note), Some(u1)),
+        Step::ok(lookup_tool_call("shell"), Some(u1)),
         Step::ok(say_call("读完"), Some(u2))
             .when_entered(Arc::clone(&entered))
             .blocked_by(Arc::clone(&release)),
     ]);
-    let (handle, faces) = spawn_step(gateway, io);
+    let (handle, faces) = spawn_step(gateway, Arc::new(MemoryFiles::new()));
     let sid = faces
         .session_ops
         .create_work(single_work("w", &["a"]))
@@ -741,21 +690,18 @@ fn context_doc_injection_and_reply_lines_do_not_collide() {
 /// 目的：fork 只保留被复制前缀里的 usage；重建按前缀的 last_usage 恢复上下文用量（不再读到被排除的后续回复）。
 #[test]
 fn fork_prefix_keeps_only_included_usage_and_rebuild_restores_it() {
-    let io = Arc::new(InMemorySysIo::new());
-    let note = s(&["default", "trees", "w", "a", "note.txt"]);
-    io.seed(&["default", "trees", "w", "a", "note.txt"], "一\n");
     let u1 = TokenUsage::new(100, 10, Some(110));
     let u2 = TokenUsage::new(220, 20, Some(240));
     let gateway = StepGateway::new(vec![
-        Step::ok(read_tool_call(&note), Some(u1)),
-        Step::ok(say_call("读完"), Some(u2)),
+        Step::ok(lookup_tool_call("shell"), Some(u1)),
+        Step::ok(say_call("查完了"), Some(u2)),
     ]);
     let hist = Arc::new(InMemoryHistory::new());
     let handle = Handle::spawn(core_with_history_gateway(
         vec![module_of("a")],
         gateway.clone(),
         Arc::clone(&hist),
-        Arc::clone(&io),
+        Arc::new(MemoryFiles::new()),
     ))
     .expect("起核心线程");
     gateway.attach(handle.events());
@@ -831,7 +777,7 @@ fn fork_prefix_keeps_only_included_usage_and_rebuild_restores_it() {
         vec![module_of("a")],
         gw(BTreeMap::new(), vec![]),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
     ))
     .expect("起重建核心");
     let rebuilt_faces = Faces::from_handle(&rebuilt);

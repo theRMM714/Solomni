@@ -40,7 +40,7 @@ function moduleChips(opts) {
     if (!ids.length) {
       const empty = doc.createElement('span');
       empty.className = 'mod-chips-empty';
-      empty.textContent = o.emptyText || '（还没有模块：零模块 agent 只用内置文件工具）';
+      empty.textContent = o.emptyText || '（还没有模块：零模块 agent 经 shell 读写文件）';
       box.appendChild(empty);
     }
     for (const id of ids) {

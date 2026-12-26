@@ -16,7 +16,7 @@ pub(crate) fn create_work_persists_and_history_replays() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
     );
     let sid = core
         .create_work(work("工作一", SINGLE, &["a"]))
@@ -73,7 +73,7 @@ pub(crate) fn history_delete_cascades_to_children_and_refuses_child_delete() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
     );
     // 不存在的会话：只清内存并如实回 false（非落盘会话没有围栏收尾段）。
     assert!(
@@ -350,7 +350,7 @@ pub(crate) fn work_root_walks_to_the_top_across_nested_sub_sessions() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
     );
     let top = core
         .create_work(execute_work("p", &["a"], "需求"))
@@ -407,7 +407,7 @@ pub(crate) fn history_delete_refuses_when_any_node_in_the_subtree_is_running() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
     );
     let parent = core
         .create_work(execute_work("p", &["a"], "需求"))
@@ -441,7 +441,7 @@ pub(crate) fn human_write_version_actions_refuse_while_generating() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
     );
     let sid = core.create_work(work("wv", SINGLE, &["a"])).unwrap().sid;
     core.turn
@@ -473,7 +473,7 @@ pub(crate) fn create_work_uses_the_chosen_sandbox_and_refuses_a_vm_without_a_gue
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
     );
     let host = core.create_work(work("h", SINGLE, &["a"])).unwrap().sid;
     assert_eq!(
@@ -506,7 +506,7 @@ pub(crate) fn create_work_validates_user_choices() {
             .unwrap_err()
             .contains("无此模块")
     );
-    // 模块可以为空：零模块 agent 照样建得出来（只用内建文件工具）。
+    // 模块可以为空：零模块 agent 照样建得出来（经 shell / CLI 读写文件）。
     let opened = core
         .create_work(work("零模块", SINGLE, &[]))
         .expect("零模块 agent 合法");
@@ -1155,7 +1155,7 @@ pub(crate) fn deletion_tombstone_hides_subtree_and_startup_sweep_finishes_it() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
     );
     let parent = core
         .create_work(execute_work("p", &["a"], "需求"))
@@ -1196,7 +1196,7 @@ pub(crate) fn startup_sweep_resumes_the_tree_discard_from_the_retire_note() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
     );
     let parent = core
         .create_work(execute_work("p", &["a"], "需求"))

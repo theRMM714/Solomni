@@ -209,11 +209,7 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
     crate::kernel::api::fs::install_lock_space(crate::kernel::api::fs::LockSpace::new(
         crate::units::pure::layout::api::locks(&root),
     ));
-    // 内置文件工具：纯 Rust 直接读写，不经过外部进程（编码问题不进本程序）。
-    let io = crate::units::business::tools::detail::FsSysIo::with_lock_dir(
-        crate::units::pure::layout::api::locks(&root),
-    );
-    // **工具单元**：三张表由加载器读进来，三个出站端口（外部执行 / 内置读写 / 围栏释放）
+    // **工具单元**：两张表由加载器读进来，两个出站端口（外部执行 / 围栏释放）
     // 只由它的 service 持有（R12）。装配期就挡下"悬空引用 / 缺能力"。
     let fence_host: Arc<dyn crate::kernel::ports::FenceHost + Send + Sync> =
         Arc::new(crate::kernel::detail::confine::FenceHostAdapter::new(
@@ -230,7 +226,6 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
     let tools_svc = match crate::units::business::tools::service::ToolsService::new(
         &systools_source,
         Arc::new(tools),
-        Arc::new(io),
         Arc::clone(&fence_host),
         Arc::clone(&command_book),
     ) {
@@ -495,10 +490,9 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
     // 启动时要按有效启停拉起常驻服务：留一份手柄（进程级租约，不属于任何会话）。
     let residents_boot = Arc::clone(&residents);
     let context: Arc<dyn crate::units::business::context::api::Context> = Arc::new(
-        crate::units::business::context::service::ContextService::new(
-            Arc::new(crate::units::business::context::detail::content::FsContentReader),
-            Arc::clone(&log),
-        ),
+        crate::units::business::context::service::ContextService::new(Arc::new(
+            crate::units::business::context::detail::content::FsContentReader,
+        )),
     );
     // 运行包安装面：内容盘主人 + 复用的下载/解包；包语义与占用判定在 runtime 用例。
     let content_install: Arc<

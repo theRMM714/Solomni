@@ -133,33 +133,6 @@ fn yaml_prompts_loads_the_shipped_book_and_reports_missing_or_broken_files() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// 目的：**散文与 schema 的同一事实**：read 的 limit 说明必须与它的缺省值和上限一致。
-///   提示词写"尽量多"、schema 却是 2000，模型会按前者预期一份超长回执，再把截断当成工具坏了。
-#[test]
-fn read_limit_description_matches_its_default_and_max() {
-    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let st = YamlSystools::new(assets_at(&root))
-        .load(crate::presentation::cli::catalog::command_book().expect("命令簿可构建"))
-        .expect("读工具总表");
-    let read = st.tools.get("read").expect("总表里有 read");
-    let limit = read
-        .params
-        .as_ref()
-        .and_then(|p| p.get("limit"))
-        .expect("read.limit 有参数声明");
-    assert_eq!(
-        limit.default.as_ref().and_then(|v| v.as_u64()),
-        Some(2000),
-        "read.limit 的缺省值"
-    );
-    assert_eq!(limit.max, Some(2000.0), "read.limit 的上限");
-    assert!(
-        limit.desc.contains("2000"),
-        "read.limit 的说明要与 schema 一致（写明 2000）：{}",
-        limit.desc
-    );
-}
-
 /// 目的：**模块公共规则只在一个地方**：路径写法、产物发布、userdata 边界原先逐字抄在每个模块的
 ///   system 里，三份副本必然漂移。它们上收到 `texts.yaml` 的 `module_rules`，由身份块只在有模块时注入一次。
 /// 判据：每个模块的 system 都不再含这三条公共句；公共段本身非空。
@@ -201,7 +174,7 @@ fn module_shared_rules_are_not_copied_into_each_module() {
 }
 
 /// 目的：**静态身份块有预算**：L0 每回合都进上下文，任何一段无意识的膨胀都会永久挤占任务上下文。
-/// 判据：在最重的组合（两个通道的调用约定与补丁传输都算上、模块非空、含工作环境）下，
+/// 判据：在最重的组合（两个通道的调用约定都算上、模块非空、含工作环境）下，
 ///   单回合身份块不超过 20000 字符（中文近似 token）；超了就该把内容移出 L0 或删冗余。
 #[test]
 fn a_turn_identity_block_stays_within_budget() {
@@ -217,9 +190,6 @@ fn a_turn_identity_block_stays_within_budget() {
         core.agent.chara.as_str(),
         core.tool_calling_native.as_str(),
         core.tool_calling_envelope.as_str(),
-        core.patch_guide.as_str(),
-        core.patch_transport_native.as_str(),
-        core.patch_transport_envelope.as_str(),
         core.module_rules.as_str(),
         core.path_rules.as_str(),
         core.tools_this_turn.as_str(),
@@ -252,58 +222,11 @@ fn a_turn_identity_block_stays_within_budget() {
     }
 }
 
-/// 目的：**提示词里的补丁演示必须能被真解析器接受**：模型照抄演示，演示错一行就是一轮轮回失败。
-/// 判据：渲染后的 `patch_guide` 里从第一个 `***` 行到最后一个 `***` 行的切片喂 `parse_patch` 必须成功，
-///   且恰好读出「一块 Update 改 note.txt + 一块 Add 新建 out.md」——少一行 `*** End File`、
-///   块序写反、标记写成两三个星号，都会在这里当场失败，而不是等真模型踩。
-#[test]
-fn the_patch_demo_in_prompts_parses() {
-    use crate::units::business::prompt::api::{Prompt, Segment};
-    use crate::units::business::tools::api::parse_patch;
-    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let p = YamlPrompts::new(assets_at(&root))
-        .load()
-        .expect("读提示词册");
-    let guide = p.render(
-        Segment::PatchGuide,
-        &[
-            ("work_root", "/work".to_string()),
-            ("sandbox_root", "/sandbox".to_string()),
-        ],
-    );
-    let lines: Vec<&str> = guide.lines().collect();
-    let first = lines
-        .iter()
-        .position(|l| l.starts_with("*** "))
-        .expect("演示里该有标记行");
-    let last = lines
-        .iter()
-        .rposition(|l| l.starts_with("*** "))
-        .expect("演示里该有标记行");
-    let demo = lines[first..=last].join("\n");
-    let blocks = parse_patch(&demo).unwrap_or_else(|f| panic!("演示解析失败（{f:?}）：\n{demo}"));
-    assert_eq!(
-        blocks.len(),
-        2,
-        "演示该是「改一处 + 新建一份」两块：{blocks:?}\n{demo}"
-    );
-    assert_eq!(
-        blocks[0].path(),
-        "/sandbox/note.txt",
-        "第一块改的是 note.txt：{demo}"
-    );
-    assert_eq!(
-        blocks[1].path(),
-        "/sandbox/out.md",
-        "第二块新建 out.md：{demo}"
-    );
-}
-
 /// 目的：**会话不变量段**里不出现任何工具名（环境块、身份、调用约定、机制说明、工具块标题）。
 /// 判据：工具总表的每个 id 当词按边界扫这些段；命中 = 有一席会看到它拿不到的工具
 /// （"none 档还看得见 work_*""讨论席看得见写工具"就是这一类）。
-/// 为什么是这些段：它们每一席都会渲染，而工具清单只能由「本回合可调面」派生（工具块、补丁指南、模块工具参数）。
-/// 例外（按需注入，不算不变量）：`compact_prompt`（压缩请求自带该工具）、`patch_guide`（面里有补丁工具才追加）。
+/// 为什么是这些段：它们每一席都会渲染，而工具清单只能由「本回合可调面」派生（工具块、模块工具参数）。
+/// 例外（按需注入，不算不变量）：`compact_prompt`（压缩请求自带该工具）。
 #[test]
 fn shared_segments_never_name_a_tool() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));

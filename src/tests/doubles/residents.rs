@@ -284,7 +284,6 @@ pub(crate) fn member_with_service_tools(
     let exec_svc: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
         test_tools_svc_with(
             Arc::new(SilentRunner),
-            Arc::new(InMemorySysIo::new()),
             Arc::new(NoFenceHost),
         );
     crate::units::business::agentloop::domain::member_tools::MemberTools {
@@ -321,7 +320,6 @@ pub(crate) fn member_with_service_tools(
         // 工具面用例不接工作区：写工具落地后不自动提交。
         driver: None,
         context: test_context_view(&sb),
-        observations: Default::default(),
         shell_live: None,
         reply_seq: 0,
         line: Default::default(),

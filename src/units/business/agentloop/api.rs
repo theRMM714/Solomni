@@ -46,9 +46,7 @@ pub use crate::units::business::agentloop::engine::round::{
 
 /// 目的：测试直调工具批执行器（连同它吃的调用形态）；生产路径只经回合引擎，不从这里取。
 #[cfg(test)]
-pub(crate) use crate::units::business::agentloop::engine::tools::{
-    Planned, decode_freeform, run_batch,
-};
+pub(crate) use crate::units::business::agentloop::engine::tools::{Planned, run_batch};
 
 /// 目的：本单元拥有的 CLI 声明（`cli_commands.yaml`）；组合根的 `catalog` 显式收取后拼进 `CommandBook`。
 pub fn cli_commands() -> Result<Vec<solomni_cli::Command>, String> {

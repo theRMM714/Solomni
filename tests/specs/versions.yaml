@@ -11,9 +11,6 @@ mutation:
     - src/units/business/versions/service.rs
     - src/units/business/versions/domain/types.rs
 cases:
-  - id: cargo/tests::workspace::gate
-    tier: T1
-    note: 上下文写入门禁的批量与拒绝形状
   - id: cargo/tests::workspace::ignore
     tier: T1
     note: 过滤名单的读改写（work_ignore）与「规则只管发现」

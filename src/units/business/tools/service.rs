@@ -1,32 +1,27 @@
-//! 目的：工具单元的**状态、用例与端口持有者**——执行工具、释放围栏授权。
-//! 管：状态是 `domain` 的 `SystemTools`（工具总表与名字表）；出站端口是 `SysIo`（本单元私有）
+//! 目的：工具单元的**状态、用例与端口持有者**——执行外部工具与 shell、释放围栏授权。
+//! 管：状态是 `domain` 的 `SystemTools`（工具总表与名字表）；出站端口是 `SystoolsSource`（加载）
 //!   与 kernel 共享的 `ProcessRunner` / `FenceHost` / `FenceGate`——**只有这里持有它们**（R12）。
 //! 不管：纯规则（在 `domain/`）；`systools/` 的 yaml 加载在 `detail/yaml_systools.rs`；哪些工具进 Agent 面由开放配置在会话装配机里决定。本文件不碰文件系统。
 //! 联动：对外两个面 `Tools` 与 `ToolExec`（见 `api.rs`）；装配在 `main.rs`。
 
 pub mod fence;
-pub mod grep;
-pub mod systool;
 
 use self::fence::ToolFenceGate;
 use crate::kernel::ports::{FenceGate, FenceHost, ProcessRunner};
-use crate::units::business::tools::api::{
-    Observations, Recorded, ToolBook, ToolExec, ToolOutcome, Tools,
-};
+use crate::units::business::tools::api::{ToolBook, ToolExec, ToolOutcome, Tools};
 use crate::units::business::tools::domain::budget::{self, Continuation};
 use crate::units::business::tools::domain::table::SystemTools;
-use crate::units::business::tools::ports::{SysIo, SystoolsSource};
+use crate::units::business::tools::ports::SystoolsSource;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, RwLock};
 
-/// 目的：工具单元——持三张表与四个端口，按用例答话。
+/// 目的：工具单元——持总表与命令簿，持有执行端口，按用例答话。
 pub struct ToolsService {
     /// **状态**：工具总表。
     catalog: SystemTools,
     /// 目的：组合根注入的命令簿（只读句柄）：CLI 声明与本单元工具总表同源。
     commands: std::sync::Arc<solomni_cli::CommandBook>,
     runner: Arc<dyn ProcessRunner>,
-    io: Arc<dyn SysIo + Send + Sync>,
     fence: Arc<dyn FenceHost + Send + Sync>,
     /// **裁决**：必要落点授不上时怎么处置（问用户 / 无围栏跑一次 / 拒绝）；回执文案归工具层。
     gate: Arc<dyn FenceGate>,
@@ -35,11 +30,10 @@ pub struct ToolsService {
 }
 
 impl ToolsService {
-    /// 目的：组合根专用构造——三张表由加载器读进来，三个端口由组合根 `new` 出来注入。
+    /// 目的：组合根专用构造——总表由加载器读进来，端口由组合根注入。
     pub fn new(
         source: &dyn SystoolsSource,
         runner: Arc<dyn ProcessRunner>,
-        io: Arc<dyn SysIo + Send + Sync>,
         fence: Arc<dyn FenceHost + Send + Sync>,
         commands: std::sync::Arc<solomni_cli::CommandBook>,
     ) -> Result<ToolsService, String> {
@@ -47,7 +41,6 @@ impl ToolsService {
             catalog: source.load(commands.as_ref())?,
             commands,
             runner,
-            io,
             fence,
             gate: Arc::new(ToolFenceGate),
             module_leases: Mutex::new(BTreeMap::new()),
@@ -172,37 +165,6 @@ impl ToolExec for ToolsService {
             Continuation::Command,
             budget,
         )
-    }
-
-    fn run_builtin(
-        &self,
-        sb: &crate::units::business::workbench::api::Bench,
-        builtin_tools: &ToolBook,
-        observations: Observations,
-        gate: Option<&dyn crate::units::business::workbench::api::WriteGate>,
-        budget: budget::ResultBudget,
-        name: &str,
-        args_json: &str,
-    ) -> Recorded {
-        let mut observations = observations;
-        let outcome = within_budget(
-            crate::units::business::tools::service::systool::execute_with_budget(
-                sb,
-                builtin_tools,
-                self.io.as_ref(),
-                &mut observations,
-                gate,
-                budget,
-                name,
-                args_json,
-            ),
-            budget::continuation_for("", name),
-            budget,
-        );
-        Recorded {
-            outcome,
-            observations,
-        }
     }
 
     fn release_call(&self, spec: &crate::kernel::api::fence::FencePlan) -> Result<(), String> {

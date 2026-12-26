@@ -21,7 +21,6 @@ use crate::units::business::catalog::modules::api::Module;
 use crate::units::business::llm::api::{Channel, Msg};
 use crate::units::business::prompt::api::Segment;
 use crate::units::business::sandbox::api::GuestOs;
-use crate::units::business::tools::api::{ObservationFact, Observations};
 use crate::units::business::transcript::api::{ContextUsage, SessionEvent};
 use crate::units::business::workbench::api::Bench;
 use crate::units::pure::registry_model::api::AgentMeta;
@@ -118,8 +117,6 @@ pub struct RebuildSpec<'a> {
     pub context: (u64, u8, u8),
     /// 目的：本会话的模型（agent 没填就是核心默认）。
     pub model: Option<String>,
-    /// 目的：观察账本（写门禁的授权证据），重建后与实时一致。
-    pub observations: Vec<ObservationFact>,
     /// 目的：约定文档名单（工作根 meta 的副本）：重建后回合边界仍按它收敛，与实时同一条判据。
     pub context_docs: Vec<String>,
     /// 目的：约定文档账本（路径 → 整份指纹与可用正文），重建后与实时一致。
@@ -223,7 +220,6 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
         residents: Arc::clone(&ports.residents),
         driver: seat.driver,
         context,
-        observations: Observations::default(),
         shell_live: Some(Arc::clone(&spec.shell)),
         // 从零开始；按落盘转录重建时由调用方按转录里的最大值续号（见 rebuild_single）。
         reply_seq: 0,
@@ -289,7 +285,6 @@ pub fn rebuild_single(ports: &SessionPorts, spec: RebuildSpec<'_>) -> AgentSessi
     let chat = ports.llm.member_channel(&spec.channel, &id);
     let mut tools = member_tools(ports, &spec.member);
     tools.reply_seq = spec.reply_seq;
-    tools.observations.restore_facts(spec.observations);
     let mut s = AgentSession::restore(
         &id,
         spec.params,

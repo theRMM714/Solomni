@@ -7,7 +7,6 @@ mod bench;
 mod config;
 mod external;
 mod filter;
-mod gate;
 mod identity;
 mod ignore;
 pub(crate) mod support;

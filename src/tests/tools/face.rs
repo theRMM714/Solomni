@@ -12,7 +12,7 @@ use crate::units::business::session_model::api::SINGLE;
 #[test]
 pub(crate) fn tool_mode_change_needs_no_session_rebuild() {
     let hist = Arc::new(InMemoryHistory::new());
-    let io = Arc::new(InMemorySysIo::new());
+    let io = Arc::new(MemoryFiles::new());
     let seen = Arc::new(Mutex::new(Vec::new()));
     let mut core = native_core(
         NativeGateway {
@@ -95,10 +95,9 @@ pub(crate) fn tool_mode_change_needs_no_session_rebuild() {
 ///   由授权层拒并在回执里说明（收窄声明会作废整段历史的前缀，见 PR #198 的实测）。
 #[test]
 pub(crate) fn declaration_face_is_mode_projection_and_prefix_is_stable() {
-    let io = Arc::new(InMemorySysIo::new());
     let declared = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::new(Mutex::new(Vec::new()));
-    let mut m = native_member("a", io, vec![], Arc::clone(&declared), Arc::clone(&seen));
+    let mut m = native_member("a", vec![], Arc::clone(&declared), Arc::clone(&seen));
     let prompts = test_prompts();
     let _ = run_execution(std::slice::from_mut(&mut m), "任务", &prompts);
     {
@@ -125,9 +124,10 @@ pub(crate) fn declaration_face_is_mode_projection_and_prefix_is_stable() {
             .join("\n")
     };
     let first = wire(0);
-    assert!(first.contains("write|"), "核心工具要有完整声明：{}", first);
+    assert!(first.contains("shell|"), "核心工具要有完整声明：{}", first);
+    assert!(first.contains("submit_report|"), "回报工具也是核心工具：{}", first);
     assert!(
-        !first.contains("work_commit|") && !first.contains("submit_report|"),
+        !first.contains("work_commit|"),
         "非核心能力不进原生声明槽（留在能力面、走 tool_call）：{}",
         first
     );
@@ -167,10 +167,8 @@ pub(crate) fn declaration_face_is_mode_projection_and_prefix_is_stable() {
 #[test]
 pub(crate) fn a_refusal_lists_only_this_turns_face() {
     use crate::units::business::llm::api::ToolCall;
-    let io = Arc::new(InMemorySysIo::new());
     let mut m = native_member(
         "a",
-        Arc::clone(&io),
         vec![
             NativeStep::Calls(vec![ToolCall {
                 id: "c1".to_string(),
@@ -188,9 +186,7 @@ pub(crate) fn a_refusal_lists_only_this_turns_face() {
         "agree".to_string(),
         "leave".to_string(),
         "ask".to_string(),
-        "read".to_string(),
-        "list".to_string(),
-        "grep".to_string(),
+        "shell".to_string(),
     ];
     // 审计现场没有模块工具（回执里的「未知工具」走的就是这条路）：只留系统面。
     let tools = m.tools.as_mut().expect("工具环境");
@@ -209,11 +205,11 @@ pub(crate) fn a_refusal_lists_only_this_turns_face() {
     assert!(
         trace[0]
             .output
-            .ends_with("可用：say、agree、leave、ask、read、list、grep"),
+            .ends_with("可用：say、agree、leave、ask、shell"),
         "回执只列这一回合真有的工具：{}",
         trace[0].output
     );
-    for absent in ["write", "shell", "submit_report", "work_commit", "patch"] {
+    for absent in ["write", "read", "submit_report", "work_commit", "patch"] {
         assert!(
             !trace[0].output.contains(absent),
             "总表里的 {} 不在这一回合的面上，不该出现在回执里：{}",
@@ -226,29 +222,25 @@ pub(crate) fn a_refusal_lists_only_this_turns_face() {
 #[test]
 pub(crate) fn native_mode_declares_tools_and_runs_multiple_structured_calls() {
     use crate::units::business::llm::api::ToolCall;
-    let io = Arc::new(InMemorySysIo::new());
-    io.seed(&["demo", "work", "note.txt"], "第一行\n第二行\n");
-    let note = s(&["demo", "work", "note.txt"]);
     let declared = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::new(Mutex::new(Vec::new()));
     let mut m = native_member(
         "a",
-        Arc::clone(&io),
         vec![
             // 一次回复里两个互不依赖的调用（原生协议本来就是数组）
             NativeStep::Calls(vec![
                 ToolCall {
                     id: "c1".to_string(),
-                    name: "read".to_string(),
-                    args_json: format!("{{\"path\":\"{}\"}}", note),
+                    name: "tool_search".to_string(),
+                    args_json: "{\"query\":\"shell\"}".to_string(),
                 },
                 ToolCall {
                     id: "c2".to_string(),
-                    name: "grep".to_string(),
-                    args_json: format!("{{\"path\":\"{}\",\"pattern\":\"第二\"}}", note),
+                    name: "submit_report".to_string(),
+                    args_json: "{\"summary\":\"完成\",\"changes\":\"没有改动\"}".to_string(),
                 },
             ]),
-            NativeStep::Text("{\"type\":\"say\",\"text\":\"读完了\"}".to_string()),
+            NativeStep::Text("{\"type\":\"say\",\"text\":\"交差了\"}".to_string()),
         ],
         Arc::clone(&declared),
         Arc::clone(&seen),
@@ -257,37 +249,39 @@ pub(crate) fn native_mode_declares_tools_and_runs_multiple_structured_calls() {
     let exec = run_execution(std::slice::from_mut(&mut m), "任务", &prompts);
     assert_eq!(
         exec.reports.get("a").map(|s| s.as_str()),
-        Some("读完了"),
+        Some("交差了"),
         "两个调用跑完后回到文本轮"
     );
 
-    // ① 声明真的发出去了：内置五个工具一个不少；patch 的参数契约是 body（不是信封里的 args）
+    // ① 声明真的发出去了：核心工具（shell / 回报 / 元工具）一个不少
     let decls = declared.lock().expect("锁");
     let first = &decls[0];
     let names: Vec<&str> = first.iter().map(|(n, _, _)| n.as_str()).collect();
-    for want in ["read", "write", "edit", "patch", "grep"] {
+    for want in ["shell", "submit_report", "tool_search", "tool_help", "tool_call"] {
         assert!(names.contains(&want), "没声明 {}：{:?}", want, names);
     }
-    let patch = first
+    let shell = first
         .iter()
-        .find(|(n, _, _)| n == "patch")
-        .expect("patch 的声明")
+        .find(|(n, _, _)| n == "shell")
+        .expect("shell 的声明")
         .2
         .clone();
     assert_eq!(
-        patch["required"],
-        serde_json::json!(["body"]),
-        "patch 在原生通道上用 body 承载补丁正文"
+        shell["required"],
+        serde_json::json!(["command"]),
+        "shell 必填 command"
     );
-    assert_eq!(patch["additionalProperties"], serde_json::json!(false));
-    // read 的声明来自 prompts/ 的声明（含 path 必填）
-    let read = first
+    let report = first
         .iter()
-        .find(|(n, _, _)| n == "read")
-        .expect("read 的声明")
+        .find(|(n, _, _)| n == "submit_report")
+        .expect("回报工具的声明")
         .2
         .clone();
-    assert_eq!(read["required"], serde_json::json!(["path"]));
+    let required = report["required"].as_array().expect("回报工具声明了必填参数");
+    assert!(
+        required.iter().any(|v| v == "summary") && required.iter().any(|v| v == "changes"),
+        "回报工具必填 summary / changes：{report}"
+    );
 
     // ② 两个调用各成一条工具行，结果按原顺序回填
     let trace = exec.traces.get("a").expect("工具调用应入册");
@@ -298,12 +292,12 @@ pub(crate) fn native_mode_declares_tools_and_runs_multiple_structured_calls() {
         trace.iter().map(|v| &v.name).collect::<Vec<_>>()
     );
     assert!(
-        trace[0].ok && trace[0].name == "read" && trace[0].output.contains("第一行"),
+        trace[0].ok && trace[0].name == "tool_search" && trace[0].output.contains("\"shell\""),
         "{:?}",
         trace[0]
     );
     assert!(
-        trace[1].ok && trace[1].name == "grep" && trace[1].output.contains(":2:第二行"),
+        trace[1].ok && trace[1].name == "submit_report" && trace[1].output.contains("完成"),
         "{:?}",
         trace[1]
     );
@@ -316,18 +310,15 @@ pub(crate) fn native_mode_declares_tools_and_runs_multiple_structured_calls() {
         with_calls.len(),
         1,
         "一次回复只推一条助手消息（多个调用都挂在它上面）：{:?}",
-        second
-            .iter()
-            .map(|m| (m.role, m.calls.len()))
-            .collect::<Vec<_>>()
+        second.iter().map(|m| (m.role, m.calls.len())).collect::<Vec<_>>()
     );
     let calls = &with_calls[0].calls;
     assert_eq!(calls.len(), 2, "两个调用都挂在这条助手消息上");
     assert_eq!(calls[0].id, "c1");
-    assert_eq!(calls[0].name, "read");
-    assert_eq!(calls[0].args_json, format!("{{\"path\":\"{}\"}}", note));
+    assert_eq!(calls[0].name, "tool_search");
+    assert_eq!(calls[0].args_json, "{\"query\":\"shell\"}");
     assert_eq!(calls[1].id, "c2");
-    assert_eq!(calls[1].name, "grep");
+    assert_eq!(calls[1].name, "submit_report");
     let results: Vec<&Msg> = second.iter().filter(|m| m.role == "tool").collect();
     assert_eq!(
         results.len(),
@@ -360,26 +351,20 @@ pub(crate) fn native_mode_declares_tools_and_runs_multiple_structured_calls() {
     );
     assert_eq!(results[1].answering, "c2");
     assert!(
-        results[0].content.contains("[工具结果] read") && results[0].content.contains("第一行"),
+        results[0].content.contains("[工具结果] tool_search"),
         "{:?}",
         results[0]
     );
-    assert!(results[1].content.contains(":2:第二行"), "{:?}", results[1]);
+    assert!(results[1].content.contains("完成"), "{:?}", results[1]);
 }
 
 #[test]
 pub(crate) fn native_mode_refuses_a_hand_written_envelope() {
-    let io = Arc::new(InMemorySysIo::new());
-    let target = s(&["demo", "work", "out.md"]);
-    let envelope = format!(
-        "正文先写着。{{\"type\":\"tool\",\"name\":\"write\",\"args\":{{\"path\":\"{}\",\"content\":\"x\"}}}}",
-        target
-    );
+    let envelope = "正文先写着。{\"type\":\"tool\",\"name\":\"tool_search\",\"args\":{\"query\":\"shell\"}}";
     let mut m = native_member(
         "a",
-        Arc::clone(&io),
         vec![
-            NativeStep::Text(envelope),
+            NativeStep::Text(envelope.to_string()),
             NativeStep::Text("{\"type\":\"say\",\"text\":\"知道了\"}".to_string()),
         ],
         Arc::new(Mutex::new(Vec::new())),
@@ -395,100 +380,9 @@ pub(crate) fn native_mode_refuses_a_hand_written_envelope() {
         "这条通道用**原生工具调用**：正文里的 JSON 信封不会被当成调用执行。需要工具时请直接发起工具调用（一次可以发起多个）。",
         "要如实说清本通道用原生调用"
     );
-    assert_eq!(io.get(&["demo", "work", "out.md"]), None, "绝不落盘");
+    assert_eq!(trace[0].name, "tool_search", "信封里的名字只作为失败行标签");
 }
 
-/// 目的：声明可并发的读取**真的并发**，且结果一律按**原始调用顺序**回填。
-///   第一个文件故意慢：它会**后完成**，但结果仍必须排在前面（上下文里不许乱序）。
-#[test]
-pub(crate) fn declared_parallel_reads_overlap_and_results_keep_the_call_order() {
-    use crate::units::business::llm::api::ToolCall;
-    let io = Arc::new(InMemorySysIo::new().slow(40));
-    io.seed(&["demo", "a", "a.txt"], "A1\nA2\n");
-    io.seed(&["demo", "work", "b.txt"], "B1\nB2\n");
-    // 先发的读 a.txt 慢 120ms（后完成），后发的读 b.txt 快——顺序只能靠"按原始下标回填"保住。
-    io.slow_file(&["demo", "a", "a.txt"], 120);
-    let a = s(&["demo", "a", "a.txt"]);
-    let b = s(&["demo", "work", "b.txt"]);
-    let call = |id: &str, path: &str| ToolCall {
-        id: id.to_string(),
-        name: "read".to_string(),
-        args_json: format!("{{\"path\":\"{}\"}}", path),
-    };
-    let mut m = native_member(
-        "a",
-        Arc::clone(&io),
-        vec![
-            NativeStep::Calls(vec![call("c1", &a), call("c2", &b)]),
-            NativeStep::Text("{\"type\":\"say\",\"text\":\"读完了\"}".to_string()),
-        ],
-        Arc::new(Mutex::new(Vec::new())),
-        Arc::new(Mutex::new(Vec::new())),
-    );
-    let prompts = test_prompts();
-    let exec = run_execution(std::slice::from_mut(&mut m), "任务", &prompts);
-    let peak = io.peak_concurrent_reads();
-    assert!(
-        peak >= 2,
-        "册子声明 parallel 的读取要真的并发（峰值 {}）",
-        peak
-    );
-    let trace = exec.traces.get("a").expect("两条工具行");
-    assert_eq!(trace.len(), 2);
-    assert!(
-        trace[0].output.contains("A1") && trace[1].output.contains("B1"),
-        "结果按原始调用顺序回填（慢的那个也排在前面）：{:?}",
-        trace
-            .iter()
-            .map(|v| v.output.chars().take(20).collect::<String>())
-            .collect::<Vec<_>>()
-    );
-}
-
-/// 目的：写入类独占执行：它是并发批次之间的**屏障**，并且能看到并发批次**合并后**的账本。
-#[test]
-pub(crate) fn a_writing_call_is_a_barrier() {
-    use crate::units::business::llm::api::ToolCall;
-    let io = Arc::new(InMemorySysIo::new().slow(30));
-    io.seed(&["demo", "a", "a.txt"], "原文\n");
-    let a = s(&["demo", "a", "a.txt"]);
-    let b = s(&["demo", "a", "b.txt"]);
-    let mut m = native_member(
-        "a",
-        Arc::clone(&io),
-        vec![
-            NativeStep::Calls(vec![
-                ToolCall {
-                    id: "c1".to_string(),
-                    name: "read".to_string(),
-                    args_json: format!("{{\"path\":\"{}\"}}", a),
-                },
-                ToolCall {
-                    id: "c2".to_string(),
-                    name: "write".to_string(),
-                    args_json: format!("{{\"path\":\"{}\",\"content\":\"新内容\\n\"}}", b),
-                },
-            ]),
-            NativeStep::Text("{\"type\":\"say\",\"text\":\"改好了\"}".to_string()),
-        ],
-        Arc::new(Mutex::new(Vec::new())),
-        Arc::new(Mutex::new(Vec::new())),
-    );
-    let prompts = test_prompts();
-    let exec = run_execution(std::slice::from_mut(&mut m), "任务", &prompts);
-    let trace = exec.traces.get("a").expect("两条工具行");
-    assert_eq!(trace.len(), 2);
-    assert!(trace[1].ok, "写入类排在并发批次之后：{}", trace[1].output);
-    assert_eq!(io.get(&["demo", "a", "a.txt"]).as_deref(), Some("原文\n"));
-    assert_eq!(io.get(&["demo", "a", "b.txt"]).as_deref(), Some("新内容\n"));
-    assert_eq!(
-        io.peak_concurrent_reads(),
-        1,
-        "写入类是屏障：它绝不与只读批次重叠"
-    );
-}
-
-/// 目的：模块工具的可并发性是**模块作者在 module.yaml 里的声明**：声明了才并发，没声明一律串行。
 #[test]
 pub(crate) fn module_tools_are_concurrent_only_when_declared() {
     use crate::units::business::llm::api::ToolCall;
@@ -511,7 +405,6 @@ pub(crate) fn module_tools_are_concurrent_only_when_declared() {
         ];
         let mut m = native_member(
             "a",
-            Arc::new(InMemorySysIo::new()),
             steps,
             Arc::new(Mutex::new(Vec::new())),
             Arc::new(Mutex::new(Vec::new())),
@@ -529,7 +422,6 @@ pub(crate) fn module_tools_are_concurrent_only_when_declared() {
         let svc: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
             test_tools_svc_with(
                 runner,
-                Arc::new(InMemorySysIo::new()),
                 Arc::new(NoFenceHost),
             );
         t.tools = Arc::clone(&svc);
@@ -568,7 +460,6 @@ pub(crate) fn module_lease_serializes_exclusive_calls_but_allows_parallel_reader
     fn exercise(runner: Arc<ParallelRunner>, parallel: bool) {
         let svc = test_tools_svc_with(
             Arc::clone(&runner) as Arc<dyn ProcessRunner>,
-            Arc::new(InMemorySysIo::new()),
             Arc::new(NoFenceHost),
         );
         let fence = FencePlan {
@@ -789,13 +680,6 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
     let agent = "甲";
     let sb = test_sandbox(agent, &[]);
     let open: Vec<String> = [
-        "read",
-        "list",
-        "grep",
-        "write",
-        "edit",
-        "patch",
-        "delete",
         "shell",
         "work_add",
         "work_commit",
@@ -833,7 +717,6 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
     for mode in [ToolMode::Standard, ToolMode::Envelope, ToolMode::ShellOnly] {
         let mut tools = native_member(
             agent,
-            Arc::new(InMemorySysIo::new()),
             Vec::new(),
             Default::default(),
             Default::default(),
@@ -936,10 +819,10 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
                 assert!(usage.contains("solomni") && usage.contains("--schema"));
             }
         }
-        // 长用法（patch 指南）只在 help 里，不再进稳定前缀。
-        let help = tools.help_json("patch").expect("patch 的 help 要能查到");
-        assert!(help.contains("*** Update File") && help.contains("guide"));
-        assert!(!card.contains("*** Update File"));
+        // 参数详情只在 help 里，不再进稳定前缀。
+        let help = tools.help_json("shell").expect("shell 的 help 要能查到");
+        assert!(help.contains("\"params\"") && help.contains("command"));
+        assert!(!card.contains("timeout_secs"));
     }
 }
 
@@ -1123,7 +1006,6 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                         // 回合事实块 / 原生声明：这一回合的文本，提到的 id 必须都在面里。
                         let mut tools = native_member(
                             agent,
-                            Arc::new(InMemorySysIo::new()),
                             Vec::new(),
                             Default::default(),
                             Default::default(),
@@ -1138,7 +1020,7 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                             f.declared = declared_for(mode, &face.allowed);
                             f.catalog = face.catalog.clone();
                             f.modules = tool_table(&modules);
-                            f.notes = test_notes(&sb, &modules);
+                            f.notes = test_notes(&modules);
                             f.bench = sb.clone();
                             f.builtin_tools = book.clone();
                             f.tools_this_turn = prompt
@@ -1196,8 +1078,7 @@ fn face_is_mode_tools_and_creator_injection_without_wildcards() {
     let params = serde_json::Value::Null;
     let commands = crate::presentation::cli::catalog::command_book().expect("命令簿可构建");
     let mode = [
-        "read".to_string(),
-        "write".to_string(),
+        "shell".to_string(),
         "work_*".to_string(),
         "ghost_tool".to_string(),
     ];
@@ -1215,7 +1096,7 @@ fn face_is_mode_tools_and_creator_injection_without_wildcards() {
         policy: None,
         workspace_params: &params,
     });
-    for id in ["read", "write", "set_settings"] {
+    for id in ["shell", "set_settings"] {
         assert!(face.allowed.iter().any(|x| x == id), "应在面里：{}", id);
     }
     for id in ["work_commit", "ghost_tool", "ghost_injected"] {
@@ -1251,7 +1132,6 @@ pub(crate) fn prompt_history_fold_starts_at_the_first_dialogue_message() {
 
     let with = native_member(
         "a",
-        Arc::new(InMemorySysIo::new()),
         Vec::new(),
         Default::default(),
         Default::default(),
@@ -1309,30 +1189,29 @@ pub(crate) fn prompt_history_fold_starts_at_the_first_dialogue_message() {
     );
 }
 
-/// 目的：tool_search / tool_help 只读能力面；help 与声明同源（schema）并把 patch 长用法放到按需查询。
+/// 目的：tool_search / tool_help 只读能力面；help 与声明同源（schema）。
 #[test]
 pub(crate) fn meta_tools_search_and_help_only_within_the_face() {
     let with = native_member(
         "a",
-        Arc::new(InMemorySysIo::new()),
         Vec::new(),
         Default::default(),
         Default::default(),
     );
     let tools = with.tools.expect("带工具面");
-    let search = tools.meta_outcome("tool_search", r#"{"query":"read"}"#);
+    let search = tools.meta_outcome("tool_search", r#"{"query":"shell"}"#);
     assert!(search.ok, "{}", search.output);
     assert!(
-        search.output.contains("\"id\": \"read\""),
+        search.output.contains("\"id\": \"shell\""),
         "{}",
         search.output
     );
-    let help = tools.meta_outcome("tool_help", r#"{"id":"read"}"#);
+    let help = tools.meta_outcome("tool_help", r#"{"id":"shell"}"#);
     assert!(help.ok, "{}", help.output);
-    assert!(help.output.contains("\"params\"") && help.output.contains("offset"));
+    assert!(help.output.contains("\"params\"") && help.output.contains("command"));
     let outside = tools.meta_outcome("tool_help", r#"{"id":"set_settings"}"#);
     assert!(!outside.ok, "能力面外的 id 不给 help：{}", outside.output);
-    let patch = tools.meta_outcome("tool_help", r#"{"id":"patch"}"#);
-    assert!(patch.ok, "{}", patch.output);
-    assert!(patch.output.contains("*** Update File") && patch.output.contains("guide"));
+    let report = tools.meta_outcome("tool_help", r#"{"id":"submit_report"}"#);
+    assert!(report.ok, "{}", report.output);
+    assert!(report.output.contains("\"params\"") && report.output.contains("summary"));
 }

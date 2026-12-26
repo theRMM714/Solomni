@@ -146,7 +146,6 @@ pub(crate) fn ops_with_vm(
         llm,
         doubles::test_tools_svc_with(
             std::sync::Arc::new(builders::SilentRunner),
-            std::sync::Arc::new(doubles::InMemorySysIo::new()),
             std::sync::Arc::new(doubles::NoFenceHost),
         ),
         doubles::test_prompt(),

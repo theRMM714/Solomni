@@ -80,7 +80,7 @@ fn resolve_new_session_checks_against_the_catalog() {
     let spec = resolve_new_session(&with_chara, &c).expect("临时项人设合法");
     assert_eq!(spec.agents[0].chara, "严谨的整理者", "人设去首尾空白");
 
-    // modules 可以省略：零模块 agent 只用内建文件工具。
+    // modules 可以省略：零模块 agent 经 shell / CLI 读写文件。
     let no_modules: CreateArgs = serde_json::from_value(serde_json::json!({
         "kind": "single",
         "agents": [{"name": "纯写作", "model": "gpt"}],

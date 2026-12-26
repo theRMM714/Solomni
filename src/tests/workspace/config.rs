@@ -28,7 +28,7 @@ pub(crate) fn session_config_reports_tier_missing_and_runtimes_dir() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
         Arc::new(InMemoryPackages::empty()),
     );
     let cfg = core.session_config("w").unwrap();

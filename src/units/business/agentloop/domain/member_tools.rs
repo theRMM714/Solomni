@@ -210,15 +210,15 @@ pub struct ToolFace {
     /// 目的：这条通道的工具调用形态：envelope = 手写信封（任何供应商都能用）；native = 供应商结构化槽位。
     ///   **两套互斥**：native 就不解析信封、正文里的信封也不执行（但如实记失败行）。
     pub mode: crate::units::pure::registry_model::api::ToolMode,
-    /// 目的：模块 id → 该模块的（目录, 工具表）；内置 read/write 不走这里。
+    /// 目的：模块 id → 该模块的（目录, 工具表）；系统工具不走这里。
     pub modules: BTreeMap<String, ModuleTools>,
 
-    /// 目的：本成员的沙箱：内置文件工具的寻址与越界依据（权限收口在 runtime）。
+    /// 目的：本成员的沙箱：shell 的 cwd 与寻址依据（权限收口在 runtime）。
     pub bench: crate::units::business::workbench::api::Bench,
     /// 目的：工具说明块的标题模板（来自提示词段 `tools_this_turn`；变量 `{{tools}}`）。
     /// 约束：只存指令模板；运行时回执由各自产生它们的代码返回。
     pub tools_this_turn: String,
-    /// 目的：内置工具的参数契约（来自 `各单元的 cli_commands.yaml` 的 tools）：说明与校验都按它来。
+    /// 目的：系统工具（回报 / shell / 元工具）的参数契约（来自 `各单元的 cli_commands.yaml`）：说明与校验都按它来。
     ///   它属于**工具面**，不属于沙箱——沙箱只管路径。
     pub builtin_tools: crate::units::business::tools::api::ToolBook,
     /// 目的：唯一命令目录：shell-only 的真实 CLI 语法解析与工具卡派生读它（与 --help 同源）。
@@ -249,7 +249,7 @@ pub struct ToolFace {
     pub catalog: Vec<ToolInfo>,
     /// 目的：会话类型 id（机制说明的键；工具调用的审计记录用它当调用者）。
     pub kind: String,
-    /// 目的：工具说明块的素材（patch 语法 / 模块工具 / 模块工具参数）：装配期算一次，随回合注入。
+    /// 目的：工具说明块的素材（模块工具 / 模块工具参数）：装配期算一次，随回合注入。
     pub notes: crate::units::business::tools::api::ToolNotes,
 }
 
@@ -271,10 +271,8 @@ pub(crate) struct MemberTools {
     /// 目的：这一席的回合边界钩子（版本化工作台才有）：写后自动存档、批末采纳按它调。
     /// 约束：None = 这一席没有工作台策略（核心核实用途、不版本化的策略）；引擎不认识版本库。
     pub driver: Option<Arc<dyn crate::units::business::workbench::api::BenchDriver>>,
-    /// 目的：上下文判定面（始终有）：写入门禁、约定文档。
+    /// 目的：上下文判定面（始终有）：约定文档。
     pub context: Arc<dyn crate::units::business::context::api::ContextHooks>,
-    /// 目的：本次会话的观察账本（哪些文件完整读过 / 由核心写过）：改动前的证据（见 crate::units::business::tools::api::Observations）。
-    pub observations: crate::units::business::tools::api::Observations,
     /// 目的：这个会话最近一次 shell 的实时状态（状态栏卡片）；没有 shell 的席为 None。
     pub shell_live: Option<Arc<ShellSlot>>,
     /// 目的：**回复 id 计数器**：一次模型回复一个号，跨重启单调（重建时按转录里的最大值续号）。
@@ -521,19 +519,6 @@ impl MemberTools {
                 serde_json::json!(self.face.notes.module_tool_params),
             );
         }
-        if id == api::PATCH {
-            doc.insert(
-                "guide".to_string(),
-                serde_json::json!(self.face.notes.patch_guide),
-            );
-            let transport = match self.face.mode {
-                crate::units::pure::registry_model::api::ToolMode::Envelope => {
-                    &self.face.notes.patch_transport_envelope
-                }
-                _ => &self.face.notes.patch_transport_native,
-            };
-            doc.insert("transport".to_string(), serde_json::json!(transport));
-        }
         serde_json::to_string_pretty(&serde_json::Value::Object(doc))
             .map_err(|e| format!("工具帮助序列化失败：{}", e))
     }
@@ -635,20 +620,7 @@ pub fn service_ops_for_modules(
 /// 目的：standard 的完整 schema 声明集（确认过的核心工具 + 三个查询/调用元工具）。
 ///   注意：这不是能力面，只是原生声明槽的投影；授权读 allowed。
 fn is_core_tool(id: &str) -> bool {
-    matches!(
-        id,
-        "read"
-            | "list"
-            | "grep"
-            | "write"
-            | "edit"
-            | "patch"
-            | "delete"
-            | "shell"
-            | "tool_search"
-            | "tool_help"
-            | "tool_call"
-    )
+    matches!(id, "shell" | "submit_report" | "tool_search" | "tool_help" | "tool_call")
 }
 
 /// 目的：模式 → 原生声明子集：standard 核心工具；shell-only 仅执行类；envelope 无声明。

@@ -12,4 +12,4 @@ mutation:
 cases:
   - id: cargo/tests::context
     tier: T1
-    note: 写入门禁与约定文档变化判定（当前实现）
+    note: 约定文档变化判定（同版本/改动/消失、完整与截断 diff）

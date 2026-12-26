@@ -31,10 +31,6 @@ pub(crate) fn tool_decls(face: &ToolFace) -> ToolDecls {
         if !face.declared.iter().any(|t| t == name) {
             continue;
         }
-        // patch 是自由格式：它的声明单独写（参数是 body 字符串，不是 JSON 信封的 args）
-        if crate::units::pure::tool_names::api::is_freeform(name) {
-            continue;
-        }
         decls
             .list
             .push(crate::units::business::tools::api::llm_tool_decl(
@@ -42,19 +38,6 @@ pub(crate) fn tool_decls(face: &ToolFace) -> ToolDecls {
             ));
         taken.push(name.clone());
         decls.wire.insert(name.clone(), (None, name.clone()));
-    }
-    if face
-        .declared
-        .iter()
-        .any(|t| t == crate::units::pure::tool_names::api::PATCH)
-    {
-        let patch = crate::units::business::tools::api::patch_decl();
-        taken.push(patch.name.clone());
-        decls.wire.insert(
-            patch.name.clone(),
-            (None, crate::units::pure::tool_names::api::PATCH.to_string()),
-        );
-        decls.list.push(patch);
     }
     // 模块工具按**开放配置与已装模块**进入面：面里没有 `<模块>.<工具>` 就不声明它们。
     for (id, mt) in &face.modules {

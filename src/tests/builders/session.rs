@@ -104,11 +104,7 @@ pub(crate) fn member_with_tools(
         scripted(script),
     );
     let exec_svc: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
-        test_tools_svc_with(
-            runner,
-            Arc::new(InMemorySysIo::new()),
-            Arc::new(NoFenceHost),
-        );
+        test_tools_svc_with(runner, Arc::new(NoFenceHost));
     // 该路径走模块声明的外部命令（scan）：空沙箱 + 内存 IO，内置工具不参与。
     WithTools {
         member: m,
@@ -137,7 +133,7 @@ pub(crate) fn member_with_tools(
                 declared,
                 allowed,
                 catalog: Vec::new(),
-                notes: crate::tests::doubles::test_notes(&test_sandbox("m0", &[]), &[]),
+                notes: crate::tests::doubles::test_notes(&[]),
             },
             llm: test_llm_demo(),
             log: Arc::new(crate::kernel::ports::NoopLog),
@@ -147,7 +143,6 @@ pub(crate) fn member_with_tools(
             // 这些用例只跑工具面：写工具落地后不自动提交（没有工作区）。
             driver: None,
             context: test_context_view(&test_sandbox("m0", &[])),
-            observations: crate::units::business::tools::api::Observations::default(),
             shell_live: None,
             reply_seq: 0,
             line: Default::default(),

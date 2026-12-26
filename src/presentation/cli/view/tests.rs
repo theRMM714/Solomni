@@ -58,7 +58,6 @@ fn tool(module: &str, ok: bool, args: &str) -> ToolCallView {
         notes: Vec::new(),
         call_id: "c1".into(),
         reply: 1,
-        observations: Vec::new(),
         shell: None,
     }
 }

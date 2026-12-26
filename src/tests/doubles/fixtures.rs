@@ -40,25 +40,6 @@ impl crate::units::business::llm::ports::EnvelopeRepair for NoRepair {
     }
 }
 
-/// 目的：一次内置工具调用（空账本）：只关心工具行为本身的用例用它；关心"改动前有没有读过"的用例自带 Observations 再调它。这里直接走 tools 的 domain（测试层允许）：生产路径是 `ToolExec::run_builtin`。
-pub(crate) fn run_builtin(
-    sb: &crate::units::business::workbench::api::Bench,
-    io: &dyn crate::units::business::tools::ports::SysIo,
-    name: &str,
-    args_json: &str,
-) -> crate::kernel::api::types::ToolOutcome {
-    let mut obs = crate::units::business::tools::api::Observations::default();
-    crate::units::business::tools::service::systool::execute(
-        sb,
-        &test_systools().tools,
-        io,
-        &mut obs,
-        None,
-        name,
-        args_json,
-    )
-}
-
 /// 目的：测试用模块工具声明：只给启动命令（参数契约在需要的用例里另行声明）。
 pub(crate) fn decl(command: &str) -> crate::units::business::catalog::modules::api::ToolDecl {
     crate::units::business::catalog::modules::api::ToolDecl {
@@ -125,12 +106,11 @@ pub(crate) fn test_params(agent: &str) -> crate::units::business::agentloop::api
     )
 }
 
-/// 目的：测试用工具说明块素材（patch 语法 + 给定的模块工具）。
+/// 目的：测试用工具说明块素材（给定的模块工具）。
 pub(crate) fn test_notes(
-    sb: &crate::units::business::workbench::api::Bench,
     modules: &[crate::units::business::catalog::modules::api::Module],
 ) -> crate::units::business::tools::api::ToolNotes {
-    crate::units::business::tools::api::tool_notes(&test_prompts(), sb, modules, &[])
+    crate::units::business::tools::api::tool_notes(&test_prompts(), modules, &[])
 }
 
 /// 目的：内存会话历史：供测试断言落盘与回放。

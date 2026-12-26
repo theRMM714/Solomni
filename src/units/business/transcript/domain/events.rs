@@ -203,7 +203,7 @@ pub fn idle() -> SessionEvent {
     SessionEvent::Working { agent: None }
 }
 
-/// 目的：一次工具调用的转录视图：module 为空串 = 内置工具（read/write）。
+/// 目的：一次工具调用的转录视图：module 为空串 = 系统工具（shell / 回报）。
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ToolCallView {
     /// 目的：发言席（agent 实例名）。
@@ -228,9 +228,6 @@ pub struct ToolCallView {
     /// 目的：这次调用属于哪一次模型回复（= 该回复第一行的稳定 id）：重建按它分组，回档按它原子截断。
     #[serde(default)]
     pub reply: u64,
-    /// 目的：这次调用产生的观察事实（读过 / 写过 / 改过哪些行、当时整份版本）；写入门禁据此判。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub observations: Vec<crate::units::business::tools::api::ObservationFact>,
     /// 目的：这次调用若是一次 shell，执行层当场算好的结构化事实（耗时 / 围栏准备 / 落点 / 退出码 / 状态 / 截断）；
     ///   实况卡片与会话回放都读它，不解析回执文本。
     #[serde(default, skip_serializing_if = "Option::is_none")]
