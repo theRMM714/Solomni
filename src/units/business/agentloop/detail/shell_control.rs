@@ -187,7 +187,8 @@ fn cli_target(worker: &MemberTools, words: &[String]) -> Option<(String, usize)>
     let mut best: Option<(String, usize)> = None;
     for id in &worker.face.allowed {
         if crate::units::pure::tool_names::api::is_meta(id)
-            || crate::units::pure::tool_names::api::is_exec(id)
+            || worker.face.commands.boundary_of(id)
+                == Some(crate::units::business::tools::api::Boundary::FencedProcess)
         {
             continue;
         }
@@ -236,6 +237,7 @@ fn op_for_id(worker: &MemberTools, id: &str) -> Option<crate::units::business::t
         brief: desc.clone(),
         phase: Phase::Core,
         executor: Executor::Core,
+        boundary: crate::units::business::tools::api::Boundary::FencedProcess,
         confirm: false,
         cli: Vec::new(),
         tool: true,
@@ -350,7 +352,8 @@ fn cli_schema_index(worker: &MemberTools) -> String {
     let mut commands = Vec::new();
     for id in &worker.face.allowed {
         if crate::units::pure::tool_names::api::is_meta(id)
-            || crate::units::pure::tool_names::api::is_exec(id)
+            || worker.face.commands.boundary_of(id)
+                == Some(crate::units::business::tools::api::Boundary::FencedProcess)
         {
             continue;
         }

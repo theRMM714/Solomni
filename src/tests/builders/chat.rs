@@ -250,6 +250,7 @@ pub(crate) fn native_member(
     let declared = crate::units::business::agentloop::api::declared_for(
         crate::units::pure::registry_model::api::ToolMode::Standard,
         &allowed,
+        crate::presentation::cli::catalog::command_book().unwrap(),
     );
     let exec_svc: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
         test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));

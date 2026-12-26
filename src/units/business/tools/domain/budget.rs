@@ -5,9 +5,14 @@
 
 pub use crate::units::pure::exec_model::api::{Continuation, ResultBudget, cap_result_with};
 
-/// 目的：按「模块 id + 工具名」判这次调用怎么续读：模块工具与 shell 属执行类，其余按文件类。
-pub fn continuation_for(module: &str, tool: &str) -> Continuation {
-    if !module.is_empty() || crate::units::pure::tool_names::api::is_exec(tool) {
+/// 目的：按「模块 id + 声明的执行边界」判这次调用怎么续读：模块工具与 fenced_process 属执行类，其余按文件类。
+pub fn continuation_for(
+    module: &str,
+    boundary: Option<crate::units::business::tools::api::Boundary>,
+) -> Continuation {
+    if !module.is_empty()
+        || boundary == Some(crate::units::business::tools::api::Boundary::FencedProcess)
+    {
         Continuation::Command
     } else {
         Continuation::Read

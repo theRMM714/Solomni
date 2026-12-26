@@ -1,5 +1,5 @@
 //! 目的：系统工具保留名的纯词汇——名字常量与「内置 / 执行类」的可穷举判定。
-//! 管：shell / submit_report 的保留名，及 is_builtin / is_exec / names / refuse。
+//! 管：shell / submit_report 的保留名，及 is_builtin / is_meta / names / refuse（执行边界由 commands 声明的 boundary 定）。
 //! 不管：参数校验、取缺省、拼回执（在 tools）；预算与截断（在 kernel）；名单与 `各单元的 commands.yaml` 的一致性由测试锁死。
 //! 联动：由 `src/units/pure/tool_names/api.rs` 导出；tools 与 agentloop 经 api 向下取用，不再横向借 tools 的词汇。
 
@@ -26,11 +26,6 @@ pub const REPORT: &str = "submit_report";
 ///    模块工具不得占用这些名字：测试 `module_tools_may_not_take_builtin_names`（src/tests/modules.rs）锁死。
 pub fn is_builtin(name: &str) -> bool {
     name == REPORT
-}
-
-/// 目的：这个系统工具名是不是执行类（shell）——同样按系统工具面发放与校验。
-pub fn is_exec(name: &str) -> bool {
-    name == SHELL
 }
 
 /// 目的：系统工具保留名清单（拼错误提示、模块工具不得占用）。
@@ -79,14 +74,6 @@ mod tests {
         assert!(is_builtin(REPORT), "submit_report 应是内置保留名");
         for n in [SHELL, "", "module_tool", "reportx", "Submit_Report", "read"] {
             assert!(!is_builtin(n), "{n} 不应是内置保留名");
-        }
-    }
-
-    #[test]
-    fn is_exec_is_only_shell() {
-        assert!(is_exec(SHELL));
-        for n in [REPORT, "", "shellx", "patch"] {
-            assert!(!is_exec(n), "{n} 不应是执行类");
         }
     }
 

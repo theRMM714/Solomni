@@ -32,6 +32,31 @@ pub enum Runtime {
     Services,
 }
 
+/// 目的：这条命令的**执行边界**：宿主可信进程内 / 必须经执行面起受围子进程 / 只由宿主 CLI 根前适配。
+/// 约束：与 `executor` 的落点正交；`tool: true` 的命令不许声明 `host_cli`，`fenced_process` 只给执行类工具。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Boundary {
+    /// 宿主进程内（核心线程 / 引擎 / UI / boot）：可信代码，不经过 OS 围栏。
+    #[default]
+    InProcess,
+    /// 必须经执行面起受围子进程（host 的 FencePlan；VM 档由 guest 边界替代）。
+    FencedProcess,
+    /// 只由宿主 CLI 根前适配：不装配核心、不进 tool 面（filetools / 独立 work CLI）。
+    HostCli,
+}
+
+impl Boundary {
+    /// 目的：声明与回执里用的名字。
+    pub fn name(self) -> &'static str {
+        match self {
+            Boundary::InProcess => "in_process",
+            Boundary::FencedProcess => "fenced_process",
+            Boundary::HostCli => "host_cli",
+        }
+    }
+}
+
 /// 目的：一条命令的声明。
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -59,6 +84,8 @@ pub struct Command {
     /// 目的：要不要常驻运行时（缺省 none）：分派点据此决定占不占视图盘、起不起后台任务与常驻服务。
     #[serde(default)]
     pub runtime: Runtime,
+    /// 目的：执行边界（in_process / fenced_process / host_cli）。与 executor 的落点正交，必须逐条声明。
+    pub boundary: Boundary,
     #[serde(default)]
     pub cli: Vec<String>,
     /// 目的：完整说明（工具/动作沿用旧 desc；命令缺省用 brief）。
@@ -140,6 +167,14 @@ impl CommandBook {
         } else {
             Err(format!("命令声明自相矛盾：{}", problems.join("；")))
         }
+    }
+
+    /// 目的：按命令名查它对模型工具调度声明的执行边界。
+    pub fn boundary_of(&self, name: &str) -> Option<Boundary> {
+        self.commands
+            .iter()
+            .find(|cmd| cmd.name == name)
+            .map(|cmd| cmd.boundary)
     }
 
     /// 目的：文件顺序的全部命令（手册与投影都读它）。

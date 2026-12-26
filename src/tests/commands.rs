@@ -702,3 +702,51 @@ fn work_cli_commands_are_declarations_of_the_standalone_work_cli() {
             .contains("clone")
     );
 }
+
+/// 目的：每条命令都必须在 commands 声明自己的执行边界；shell 是唯一 fenced_process，filetools/work_cli 只留 host_cli。
+#[test]
+fn command_boundaries_are_declared_and_match_the_execution_surface() {
+    use crate::units::business::tools::api::Boundary;
+    let b = book();
+    assert_eq!(b.boundary_of("shell"), Some(Boundary::FencedProcess));
+    assert_eq!(b.boundary_of("work_pull"), Some(Boundary::InProcess));
+    assert_eq!(b.boundary_of("create_session"), Some(Boundary::InProcess));
+    for id in [
+        "filetools_read",
+        "filetools_write",
+        "work_cli_init",
+        "work_cli_pull",
+    ] {
+        assert_eq!(b.boundary_of(id), Some(Boundary::HostCli), "{id}");
+    }
+    let fenced: Vec<&str> = b
+        .commands()
+        .iter()
+        .filter(|c| c.boundary == Boundary::FencedProcess)
+        .map(|c| c.name.as_str())
+        .collect();
+    assert_eq!(
+        fenced,
+        vec!["shell"],
+        "OS 围栏只给声明 fenced_process 的工具"
+    );
+    assert_eq!(
+        b.commands()
+            .iter()
+            .filter(|c| c.boundary == Boundary::HostCli)
+            .count(),
+        26
+    );
+    for c in b.commands() {
+        assert!(
+            !(c.tool && c.boundary == Boundary::HostCli),
+            "{} 是 host_cli 不能在工具面",
+            c.name
+        );
+        assert!(
+            !(c.boundary == Boundary::FencedProcess && !c.tool),
+            "{} 是 fenced_process 必须在工具面",
+            c.name
+        );
+    }
+}

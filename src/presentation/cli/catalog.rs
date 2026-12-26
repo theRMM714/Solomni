@@ -475,6 +475,7 @@ pub(crate) fn schema_op(op: &Op) -> serde_json::Value {
         "summary": op.brief,
         "description": desc,
         "usage": usage_named(op, &head),
+        "boundary": op.boundary.name(),
         "params": op.schema.params,
         "json_schema": op.schema.to_json_schema(),
         "exit_codes": {"0": "成功", "1": "执行失败", "2": "用法或确认门槛不对"},

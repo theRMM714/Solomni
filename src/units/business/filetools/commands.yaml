@@ -12,6 +12,7 @@ commands:
     group: filetools
     phase: core
     executor: core
+    boundary: host_cli
     runtime: none
     tool: false
     visibility: user
@@ -37,6 +38,7 @@ commands:
     group: filetools
     phase: core
     executor: core
+    boundary: host_cli
     runtime: none
     tool: false
     visibility: user
@@ -57,6 +59,7 @@ commands:
     group: filetools
     phase: core
     executor: core
+    boundary: host_cli
     runtime: none
     tool: false
     visibility: user
@@ -107,6 +110,7 @@ commands:
     group: filetools
     phase: core
     executor: core
+    boundary: host_cli
     runtime: none
     tool: false
     visibility: user
@@ -137,6 +141,7 @@ commands:
     group: filetools
     phase: core
     executor: core
+    boundary: host_cli
     runtime: none
     tool: false
     visibility: user
@@ -165,6 +170,7 @@ commands:
     group: filetools
     phase: core
     executor: core
+    boundary: host_cli
     runtime: none
     tool: false
     visibility: user
@@ -206,6 +212,7 @@ commands:
     group: filetools
     phase: core
     executor: core
+    boundary: host_cli
     runtime: none
     tool: false
     visibility: user
@@ -222,6 +229,7 @@ commands:
     group: filetools
     phase: core
     executor: core
+    boundary: host_cli
     runtime: none
     tool: false
     visibility: user
@@ -241,6 +249,7 @@ commands:
     group: filetools
     phase: core
     executor: core
+    boundary: host_cli
     runtime: none
     tool: false
     visibility: user

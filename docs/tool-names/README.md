@@ -6,12 +6,12 @@
 
 ## 管什么 / 不管什么
 
-- 管：五个系统工具保留名常量（`submit_report` / `shell` / `tool_search` / `tool_help` / `tool_call`）与纯谓词——`is_builtin`（只认 `submit_report`）、`is_exec`（只认 `shell`）、`is_meta`（`tool_search` / `tool_help` / `tool_call`）、`names`（保留名清单）、`refuse`（越权调用拒绝回执）。
+- 管：五个系统工具保留名常量（`submit_report` / `shell` / `tool_search` / `tool_help` / `tool_call`）与纯谓词——`is_builtin`（只认 `submit_report`）、`is_meta`（`tool_search` / `tool_help` / `tool_call`）、`names`（保留名清单）、`refuse`（越权调用拒绝回执）。
 - 不管：**纯领域词汇**——没有端口、没有 `service`；不做 IO、不碰会话、不认识 LLM。参数校验、回执拼装与预算上限留在 `tools` / `exec_model`；文件工具与版本契约在 `crates/filetools` / `crates/fs`，不占保留名。
 
 ## 入站契约与状态归属
 
-- 入站面：`api`（五个保留名常量 + `is_builtin` / `is_exec` / `is_meta` / `names` / `refuse`）。
+- 入站面：`api`（五个保留名常量 + `is_builtin` / `is_meta` / `names` / `refuse`）。
 - 消费者：`tools`（域内纯规则与执行编排）、`agentloop`（纯词汇、工具卡过滤与派发）、`turn` 与组合根（回报名 / 保留名清单），均经本 api 向下取用。
 - 状态归属：不持有状态；常量与纯函数，`refuse` 只产出一个 `ToolOutcome` 值（取自 `kernel::api::types`）。
 

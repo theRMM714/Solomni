@@ -9,6 +9,7 @@ commands:
     group: session
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -30,6 +31,7 @@ commands:
     group: session
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -58,6 +60,7 @@ commands:
     group: session
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -79,6 +82,7 @@ commands:
     group: session
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -104,6 +108,7 @@ commands:
     group: session
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -128,6 +133,7 @@ commands:
     group: session
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -147,6 +153,7 @@ commands:
     group: session
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -171,6 +178,7 @@ commands:
     group: session
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -190,6 +198,7 @@ commands:
     group: session
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -227,6 +236,7 @@ commands:
     group: session
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -249,6 +259,7 @@ commands:
     group: session
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -273,6 +284,7 @@ commands:
     group: session
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -309,6 +321,7 @@ commands:
     group: session
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -329,6 +342,7 @@ commands:
     group: session
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -349,6 +363,7 @@ commands:
     group: session
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:

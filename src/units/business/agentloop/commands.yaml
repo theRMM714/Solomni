@@ -10,6 +10,7 @@ commands:
     group: flow
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -25,6 +26,7 @@ commands:
     group: flow
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -49,6 +51,7 @@ commands:
     group: 工具
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     parallel: true
@@ -64,6 +67,7 @@ commands:
     group: 工具
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     parallel: true
@@ -81,6 +85,7 @@ commands:
     group: 工具
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:

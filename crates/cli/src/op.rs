@@ -7,7 +7,7 @@
 //!   文本永远只是 JSON 的投影：CLI/TUI 写的是同一份 schema 的位置参数与旗语，GUI 与模型直接传 JSON，
 //!   两条路进的是同一份 `check`。
 
-use crate::commands::{CommandBook, Phase, Runtime};
+use crate::commands::{Boundary, CommandBook, Phase, Runtime};
 use crate::params::{Param, ParamType};
 use crate::schema::{ArgFault, ToolSchema};
 use serde::Deserialize;
@@ -50,6 +50,8 @@ pub struct Op {
     pub brief: String,
     pub phase: Phase,
     pub executor: Executor,
+    /// 目的：执行边界（in_process / fenced_process / host_cli）。
+    pub boundary: Boundary,
     /// 目的：这条命令有写操作，需要 `--yes` 才算数（缺省只预览或只报状态）。
     pub confirm: bool,
     /// 目的：CLI 路径（`solomni` 之后的词）；空 = 不投影到 CLI。
@@ -91,6 +93,7 @@ impl OpBook {
                 brief: c.brief.clone(),
                 phase: c.phase,
                 executor: c.executor,
+                boundary: c.boundary,
                 confirm: c.confirm,
                 cli: c.cli.clone(),
                 tool: c.tool,
@@ -166,6 +169,19 @@ impl OpBook {
                     "{} 是转录相命令，执行者不能是 system（装配核心之前不会跑它）",
                     op.id
                 )),
+            }
+            // 执行边界与工具面必须自洽：不能把仅宿主 CLI 的命令放进 model 工具面。
+            if op.tool && op.boundary == Boundary::HostCli {
+                out.push(format!(
+                    "{} 是 host_cli 命令，不能声明 tool: true（它只能经宿主 CLI 根前适配）",
+                    op.id
+                ));
+            }
+            if op.boundary == Boundary::FencedProcess && !op.tool {
+                out.push(format!(
+                    "{} 声明 fenced_process 但它不在工具面（tool: false）",
+                    op.id
+                ));
             }
             // 运行需求与相位必须自洽：启动相在核心装配之前跑完，永远走轻量路径。
             if op.phase == Phase::Boot && op.runtime == Runtime::Services {

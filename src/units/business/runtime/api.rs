@@ -345,7 +345,7 @@ mod tests {
 
     fn demo_op() -> crate::units::business::tools::api::Op {
         let book = solomni_cli::CommandBook::from_yaml(
-            "commands:\n  - name: demo\n    group: test\n    phase: core\n    brief: 演示\n",
+            "commands:\n  - name: demo\n    group: test\n    phase: core\n    boundary: in_process\n    brief: 演示\n",
         )
         .expect("夹具声明可解析");
         solomni_cli::OpBook::from_commands(&book).ops()[0].clone()

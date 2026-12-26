@@ -5,6 +5,7 @@ commands:
     group: tool
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     brief: 按 canonical id 调一个工具：内置 / 模块工具 / 人的动作（目录见 tools）
     params:
@@ -32,6 +33,7 @@ commands:
     group: tool
     phase: core
     executor: core
+    boundary: in_process
     brief: 工具目录：内置工具、模块工具与人的动作的 canonical id
     cli:
     - tool
@@ -52,6 +54,7 @@ commands:
     group: 工具
     phase: core
     executor: core
+    boundary: fenced_process
     runtime: services
     tool: true
     params:
@@ -75,6 +78,7 @@ commands:
     group: tool
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     brief: 查看一条工具的参数声明（不执行）
     cli:

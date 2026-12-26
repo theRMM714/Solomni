@@ -5,6 +5,7 @@ commands:
     group: runtime
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     brief: 列已装运行包：版本、占用、定版、来源与拒收原因
     json: '{dir,packages:[{id,version,bytes,files,installedAt,source,sha256,sourceSha256,manual,declarers,usedBy,pinnedBy}],rejected}'
@@ -16,6 +17,7 @@ commands:
     group: runtime
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     brief: 安装运行包：本地目录 / 本地归档 / https 归档 URL；缺 --yes 只给安装计划
     confirm: true
@@ -38,6 +40,7 @@ commands:
     group: runtime
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     brief: 卸载一个运行包版本（必须给 id 与 version；被占用时如实拒绝并点名）
     confirm: true

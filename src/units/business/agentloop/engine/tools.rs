@@ -43,6 +43,12 @@ pub(crate) struct CallCtl<'a> {
     pub budget: crate::units::business::tools::api::ResultBudget,
 }
 
+/// 目的：这条工具在 commands 声明里的执行边界是不是 fenced_process（不再靠名字猜 shell）。
+fn declared_fenced(ctx: &MemberTools, name: &str) -> bool {
+    ctx.face.commands.boundary_of(name)
+        == Some(crate::units::business::tools::api::Boundary::FencedProcess)
+}
+
 /// 目的：执行一次工具调用：元工具就地分派，其余交给 run_branch。
 pub(crate) fn run_one(
     ctx: &mut MemberTools,
@@ -75,7 +81,7 @@ fn run_meta_branch(ctx: &MemberTools, name: &str, args_json: &str, ctl: &CallCtl
                     &mut outcome,
                     crate::units::business::tools::api::continuation_for(
                         module.as_deref().unwrap_or(""),
-                        &tool,
+                        ctx.face.commands.boundary_of(&tool),
                     ),
                     ctl.budget,
                 );
@@ -88,7 +94,10 @@ fn run_meta_branch(ctx: &MemberTools, name: &str, args_json: &str, ctl: &CallCtl
     let mut outcome = ctx.meta_outcome(name, args_json);
     crate::units::business::tools::api::cap_result_with(
         &mut outcome,
-        crate::units::business::tools::api::continuation_for("", name),
+        crate::units::business::tools::api::continuation_for(
+            "",
+            ctx.face.commands.boundary_of(name),
+        ),
         ctl.budget,
     );
     (String::new(), outcome, None)
@@ -127,7 +136,7 @@ pub(crate) fn run_branch(
             args_json,
         );
         (String::new(), outcome)
-    } else if crate::units::pure::tool_names::api::is_exec(name) {
+    } else if declared_fenced(ctx, name) {
         let (outcome, facts) = run_shell(ctx, name, args_json, *ask, cancel, *budget);
         shell = facts;
         (String::new(), outcome)
@@ -152,7 +161,10 @@ pub(crate) fn run_branch(
     let mut outcome = outcome;
     crate::units::business::tools::api::cap_result_with(
         &mut outcome,
-        crate::units::business::tools::api::continuation_for(module.unwrap_or(""), name),
+        crate::units::business::tools::api::continuation_for(
+            module.unwrap_or(""),
+            ctx.face.commands.boundary_of(name),
+        ),
         *budget,
     );
     (label, outcome, shell)
@@ -190,7 +202,7 @@ fn adopt_batch(ctx: &MemberTools, plan: &[Planned], done: &mut [Option<CallDone>
         if p.fault.is_some() {
             continue;
         }
-        if p.module.is_none() && !crate::units::pure::tool_names::api::is_exec(&p.tool) {
+        if p.module.is_none() && !declared_fenced(ctx, &p.tool) {
             continue;
         }
         if matches!(&done[i], Some((_, o, _)) if o.ok) {
@@ -237,7 +249,7 @@ pub(crate) fn face_hit<'a>(
             .find(|t| *t == id)
     };
     if crate::units::pure::tool_names::api::is_builtin(name)
-        || crate::units::pure::tool_names::api::is_exec(name)
+        || declared_fenced(ctx, name)
         || ctx.face.builtin_tools.contains_key(name)
     {
         in_face(name)
@@ -351,7 +363,7 @@ fn module_schema() -> ToolSchema {
 /// 目的：按这次调用找到工具声明；系统工具读总表，模块工具用派生声明。
 fn schema_for(ctx: &MemberTools, module: Option<&str>, tool: &str) -> Option<ToolSchema> {
     if crate::units::pure::tool_names::api::is_builtin(tool)
-        || crate::units::pure::tool_names::api::is_exec(tool)
+        || declared_fenced(ctx, tool)
         || crate::units::pure::tool_names::api::is_meta(tool)
         || handler_for(ctx, tool).is_some()
     {
@@ -392,7 +404,7 @@ fn check_call(
         }
     };
     // shell 的语义校验（命令长度 / timeout）放在执行前：非法命令不落进程。
-    if crate::units::pure::tool_names::api::is_exec(tool) {
+    if declared_fenced(ctx, tool) {
         crate::units::business::tools::api::parse_shell(&schema, args_json)?;
     }
     Ok(())

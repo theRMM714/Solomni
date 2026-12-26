@@ -25,7 +25,7 @@ fn op(id: &str) -> Op {
 
 /// 目的：解析器夹具——`help` 已迁入独立入口，旧声明的布尔/rest 形状仍在用例里验证解析器。
 fn help_book() -> OpBook {
-    let yaml = "commands:\n- name: help\n  group: help\n  phase: core\n  executor: ui\n  aliases:\n  - /help\n  - '?'\n  brief: 命令手册与旗语规范\n  params:\n    topic:\n      type: string\n      rest: true\n      desc: 要看的那条命令 / 模块 / 工具\n    all:\n      type: boolean\n      desc: 连内部协议旗语一起列出\n  cli:\n  - help\n  tool: false\n  visibility: local\n";
+    let yaml = "commands:\n- name: help\n  group: help\n  phase: core\n  executor: ui\n  boundary: in_process\n  aliases:\n  - /help\n  - '?'\n  brief: 命令手册与旗语规范\n  params:\n    topic:\n      type: string\n      rest: true\n      desc: 要看的那条命令 / 模块 / 工具\n    all:\n      type: boolean\n      desc: 连内部协议旗语一起列出\n  cli:\n  - help\n  tool: false\n  visibility: local\n";
     let book = CommandBook::from_yaml(yaml).expect("help 解析器夹具可解析");
     OpBook::from_commands(&book)
 }
@@ -263,6 +263,7 @@ fn defaults_are_filled_from_the_declaration() {
         brief: "缺省值夹具".to_string(),
         phase: Phase::Core,
         executor: Executor::Core,
+        boundary: crate::units::business::tools::api::Boundary::InProcess,
         confirm: false,
         cli: Vec::new(),
         tool: false,
@@ -342,6 +343,7 @@ fn broken_declarations_are_reported() {
         brief: "自相矛盾的声明".to_string(),
         phase: Phase::Core,
         executor: Executor::Core,
+        boundary: crate::units::business::tools::api::Boundary::InProcess,
         confirm: false,
         cli: Vec::new(),
         tool: false,
@@ -397,6 +399,7 @@ fn required_named_flags_lose_their_brackets() {
         brief: "供应商".to_string(),
         phase: Phase::Core,
         executor: Executor::Core,
+        boundary: crate::units::business::tools::api::Boundary::InProcess,
         confirm: false,
         cli: Vec::new(),
         tool: false,
@@ -418,7 +421,7 @@ fn required_named_flags_lose_their_brackets() {
 /// 统一 CLI 适配器：连字符旗语按参数名的下划线拼法认；数组旗语可重复累积。
 #[test]
 fn hyphenated_aliases_and_repeatable_array_flags_parse_from_one_declaration() {
-    let yaml = "commands:\n- name: probe\n  group: 测试\n  phase: core\n  executor: core\n  brief: 试探\n  params:\n    glob:\n      type: array\n      desc: 通配\n    ignore_case:\n      type: boolean\n    no_ignore:\n      type: boolean\n";
+    let yaml = "commands:\n- name: probe\n  group: 测试\n  phase: core\n  executor: core\n  boundary: in_process\n  brief: 试探\n  params:\n    glob:\n      type: array\n      desc: 通配\n    ignore_case:\n      type: boolean\n    no_ignore:\n      type: boolean\n";
     let book = CommandBook::from_yaml(yaml).expect("试探声明可解析");
     let probe = OpBook::from_commands(&book)
         .find("probe")

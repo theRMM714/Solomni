@@ -5,6 +5,7 @@ commands:
     group: module
     phase: core
     executor: core
+    boundary: in_process
     brief: 模块配置：看声明与值、改字段、重置（秘密字段只写不回显）
     params:
       action:
@@ -34,6 +35,7 @@ commands:
     group: module
     phase: core
     executor: ui
+    boundary: in_process
     brief: 模块清单：版本、启用状态与拒收原因
     cli:
     - module
@@ -43,6 +45,7 @@ commands:
     group: module
     phase: core
     executor: ui
+    boundary: in_process
     brief: 重扫模块与能力注册表
     cli:
     - module
@@ -54,6 +57,7 @@ commands:
     group: module
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -79,6 +83,7 @@ commands:
     group: module
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -95,6 +100,7 @@ commands:
     group: module
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -117,6 +123,7 @@ commands:
     group: module
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -135,6 +142,7 @@ commands:
     group: module
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:

@@ -258,6 +258,7 @@ impl AgentSession {
             t.face.declared = crate::units::business::agentloop::domain::member_tools::declared_for(
                 mode,
                 &t.face.allowed,
+                &t.face.commands,
             );
         }
     }

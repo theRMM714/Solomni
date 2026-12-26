@@ -343,7 +343,8 @@ impl CommandHandler {
             ];
             for id in book.toolbook().keys() {
                 if !crate::units::pure::tool_names::api::is_builtin(id)
-                    && !crate::units::pure::tool_names::api::is_exec(id)
+                    && book.boundary_of(id)
+                        != Some(crate::units::business::tools::api::Boundary::FencedProcess)
                     && !id.contains('.')
                     && !NON_DISPATCH.contains(&id.as_str())
                 {
