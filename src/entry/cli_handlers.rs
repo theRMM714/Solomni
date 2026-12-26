@@ -4,8 +4,8 @@
 //! 联动：`boot_tail` 把 `registry()` 交给 `cli::run` / `shell::run_words`；覆盖门禁查 `registry().ids()`。
 
 use crate::presentation::cli::handlers::{
-    CoreRegistry, create_session_handler, exit_handler, modules_handler, proxy_handler,
-    filetools_handler, rescan_handler, single_handler, web_handler,
+    CoreRegistry, create_session_handler, exit_handler, filetools_handler, modules_handler,
+    proxy_handler, rescan_handler, single_handler, web_handler,
 };
 use solomni_cli::HandlerRegistry;
 

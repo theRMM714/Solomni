@@ -610,8 +610,14 @@ fn help_hierarchy_lists_resources_actions_and_params() {
 #[test]
 fn filetools_commands_are_shell_bound_cli_declarations() {
     let names = [
-        "filetools_read", "filetools_list", "filetools_grep", "filetools_diff",
-        "filetools_write", "filetools_edit", "filetools_patch", "filetools_delete",
+        "filetools_read",
+        "filetools_list",
+        "filetools_grep",
+        "filetools_diff",
+        "filetools_write",
+        "filetools_edit",
+        "filetools_patch",
+        "filetools_delete",
         "filetools_move",
     ];
     for name in names {
@@ -635,6 +641,13 @@ fn filetools_commands_are_shell_bound_cli_declarations() {
         Some(1)
     );
     let profiles = include_str!("../../systools/profiles.yaml");
-    assert!(!profiles.contains("filetools_"), "不得把 filetools 加进 agent 工具面");
-    assert!(catalog::help_for_words(&["filetools"], false).unwrap().contains("read"));
+    assert!(
+        !profiles.contains("filetools_"),
+        "不得把 filetools 加进 agent 工具面"
+    );
+    assert!(
+        catalog::help_for_words(&["filetools"], false)
+            .unwrap()
+            .contains("read")
+    );
 }

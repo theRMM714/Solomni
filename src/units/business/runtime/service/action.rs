@@ -128,7 +128,10 @@ impl Handle {
         // 人的 CLI / Web 走同一份命令声明，直接进 filetools 单元的适配。
         if id.starts_with("filetools_") {
             if matches!(caller, Caller::Role { .. }) {
-                return Err("filetools 是 shell 本地命令：请经 shell 的 `solomni filetools …` 执行".to_string());
+                return Err(
+                    "filetools 是 shell 本地命令：请经 shell 的 `solomni filetools …` 执行"
+                        .to_string(),
+                );
             }
             let reply = crate::units::business::filetools::api::run(id, args, false);
             if reply.code != 0 {

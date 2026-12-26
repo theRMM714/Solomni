@@ -40,7 +40,7 @@
   - 事实为否（建不了）时不进 `rw`；`standalone` 的缺省工作目录退回模块根。
   - `prepare_fence` 跳过不存在的落点，不判整次失败。
 - 新增 / 修改系统工具或动作 → 改 `各单元的 commands.yaml`（`tool: true` 条目）与（需要时）`systools/profiles.yaml` 的固定工具组；尚未实现的方向记在 `systool_gaps.yaml`（仓库根；不替代测试缺口账）。
-- 文件工具（`solomni filetools`）的帮助 / 参数 / 版本契约 → `crates/filetools/src/help.rs`、`crates/filetools/src/cli.rs` 与 [tools-and-roles.md](tools-and-roles.md) 的「文件工具」；不在本单元。
+- 文件工具（`solomni filetools`）的帮助 / 参数 / 版本契约 → `src/units/business/filetools/commands.yaml`、`crates/filetools/src/api.rs` 与 [tools-and-roles.md](tools-and-roles.md) 的「文件工具」；不在本单元。
 - 新增 / 修改产品命令（命令名、别名、分组、参数声明、确认门槛、执行者）→ 改 `各单元的 commands.yaml`；写法、校验与补全由参数声明派生（`crates/cli/src/op.rs`），执行分派仍写在入口与终端层，表与分派的对齐由 `src/tests/commands.rs` 锁死。
 
 ## 本目录

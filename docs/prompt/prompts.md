@@ -21,7 +21,7 @@
 | `shared/agent.yaml` | `agent.system` / `agent.chara` | agent 身份骨架（人设块 + 纯提示词模块的 `brief` / `system` + 工作环境；**机制说明、调用约定与工具清单都不在这里**：工具卡与工具使用说明是后面的稳定前缀块，见「四、稳定前缀」）。`system` 的变量只有 agent / chara_block / modules / env；有 `tools` / `services` 的模块不注入身份块，`brief` 成工具卡摘要、`system` 进 `tool_help`。`chara` 是独立人设段（变量 chara，空人设不插入空标题） |
 | `roles/proxy.yaml` | `proxy.system` | 代理会话的身份提示词（在用户授予的任务级授权范围内代用户决定与转达；工具面由会话的固定工具组与模块决定）。代理会话**不是 agent**：它的身份块渲染这一段（`{{env}}` 与 agent 身份同一份口径，由 `agentloop::domain::session::prompt::seat_system` 选择），不是模块能力包；机制说明（`mechanisms.proxy`）在工具使用说明块里，工具卡与声明的口径同 agent（见「四、稳定前缀」） |
 
-> 运行时回执**不在册子**：工具回执与参数错误在 `tools`，信封不合法的修法在 `llm`，围栏/进程收尾在 `kernel`，清单行在 `registry` / `modules` / `tools`，`@` 引用说明在 `prompt/domain/refs.rs`。**文件工具的用法、版本契约与错误码不在册子**：它们是 `crates/filetools/src/help.rs` 的 CLI 帮助（`solomni help filetools`），可达边界由围栏 / guest 承担。
+> 运行时回执**不在册子**：工具回执与参数错误在 `tools`，信封不合法的修法在 `llm`，围栏/进程收尾在 `kernel`，清单行在 `registry` / `modules` / `tools`，`@` 引用说明在 `prompt/domain/refs.rs`。**文件工具的用法、版本契约与错误码不在册子**：它们由产品 `filetools` 单元的 `commands.yaml` 声明（`solomni filetools --help` 由统一命令目录投影），可达边界由围栏 / guest 承担。
 
 ## 二、怎么被装载、怎么被取用
 

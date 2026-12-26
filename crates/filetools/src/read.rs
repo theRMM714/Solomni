@@ -9,8 +9,10 @@ use solomni_fs::hash::content_hash;
 use std::path::Path;
 
 /// 目的：read 的缺省起始行（1 起）。
+#[cfg(test)]
 pub(crate) const DEFAULT_READ_OFFSET: usize = 1;
 /// 目的：read 的缺省行窗口大小。
+#[cfg(test)]
 pub(crate) const DEFAULT_READ_LIMIT: usize = 2000;
 
 /// 目的：一次 read 的回执：窗口行、整文件版本、总行数与是否到末尾。

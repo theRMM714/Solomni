@@ -25,7 +25,7 @@
 | 核心操作为什么必须走工具调用、载荷形状 | [docs/tools/tools-and-roles.md](docs/tools/tools-and-roles.md) 的「核心操作必须走工具调用」 |
 | 提示词按会话类型怎么分配 | [docs/tools/tools-and-roles.md](docs/tools/tools-and-roles.md) 的「提示词按会话类型分配」 |
 | 路径模型（占位符 → 本环境写法、提示词路径规则、编码、`@` 引用） | [docs/tools/tools-and-roles.md](docs/tools/tools-and-roles.md) 的「路径模型」 |
-| 文件工具（`solomni filetools`）的命令、版本契约与边界 | [docs/tools/tools-and-roles.md](docs/tools/tools-and-roles.md) 的「文件工具」；帮助唯一来源是 `crates/filetools/src/help.rs` |
+| 文件工具（`solomni filetools`）的命令、版本契约与边界 | [docs/tools/tools-and-roles.md](docs/tools/tools-and-roles.md) 的「文件工具」；帮助与参数唯一来源是 `src/units/business/filetools/commands.yaml`（统一命令目录投影） |
 | 节点回报的语义（`submit_report`） | [docs/tools/tools-and-roles.md](docs/tools/tools-and-roles.md) 的「可用工具面」 |
 | 围栏与能力等级（守门进程、平台后端、降级） | [ARCHITECTURE.md](ARCHITECTURE.md) 的「跨平台机制」 |
 | 围栏落点判据、真机验收与探针 | [docs/kernel/README.md](docs/kernel/README.md) 的「围栏落点：必要与可选」；探针见 [TESTING.md](TESTING.md) |
