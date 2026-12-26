@@ -1,4 +1,4 @@
-//! 目的：命令面——产品对外暴露的每一条命令都声明在 `各单元的 cli_commands.yaml`（转录相 `core` 与启动相 `boot` 共用一张表）。
+//! 目的：命令面——产品对外暴露的每一条命令都声明在 `各单元的 commands.yaml`（转录相 `core` 与启动相 `boot` 共用一张表）。
 //! 管：读表、校验表的骨架（名字与别名唯一、分组与说明不缺）、投影成 `Op`。
 //! 不管：写法（由参数声明派生，见 `op.rs`）、手册怎么排版（`presentation/cli/catalog.rs`）、命令怎么执行（各相自己的分派）。
 //! 联动：`op.rs` 把这张表投影成 op 书；`presentation/cli` 的手册与补全、`src/tests/commands.rs` 的覆盖门禁都读 op 书。
@@ -128,7 +128,7 @@ impl CommandBook {
     /// 目的：从 yaml 文本建表，并当场校验（结构错与内容错都如实报错，不静默放过）。
     pub fn from_yaml(text: &str) -> Result<CommandBook, String> {
         let file: File = yaml_serde::from_str(text)
-            .map_err(|e| format!("命令表非法（各单元的 cli_commands.yaml）：{}", e))?;
+            .map_err(|e| format!("命令表非法（各单元的 commands.yaml）：{}", e))?;
         let book = CommandBook {
             commands: file.commands,
             internal: file.internal,

@@ -39,7 +39,7 @@ pub trait LogOps: Send + Sync {
     fn error(&self, at: &str, msg: &str);
 }
 
-// ---------- 动作（声明在 各单元的 cli_commands.yaml；分发归 runtime） ----------
+// ---------- 动作（声明在 各单元的 commands.yaml；分发归 runtime） ----------
 /// 目的：一次动作的**调用者身份**——授权判据（动作表 `callers`）的输入。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Caller {
@@ -244,10 +244,10 @@ pub use crate::units::business::runtime::cli_commands::{
     CliCommandHost, register_action_handlers, register_command_handlers,
 };
 
-/// 目的：本单元拥有的 CLI 声明（`cli_commands.yaml`），由组合根的 `catalog::command_book()` 收进唯一命令簿。
-pub fn cli_commands() -> Result<Vec<solomni_cli::Command>, String> {
-    let book = solomni_cli::CommandBook::from_yaml(include_str!("cli_commands.yaml"))
-        .map_err(|e| format!("runtime 的 CLI 声明非法：{e}"))?;
+/// 目的：本单元拥有的 命令声明（`commands.yaml`），由组合根的 `catalog::command_book()` 收进唯一命令簿。
+pub fn commands() -> Result<Vec<solomni_cli::Command>, String> {
+    let book = solomni_cli::CommandBook::from_yaml(include_str!("commands.yaml"))
+        .map_err(|e| format!("runtime 的 命令声明非法：{e}"))?;
     Ok(book.commands().to_vec())
 }
 

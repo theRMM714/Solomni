@@ -114,7 +114,7 @@ pub(crate) fn boot<'a, R: std::io::BufRead, W: std::io::Write>(
         sandbox_cfg.machine.windows.write_acl,
     );
 
-    // 这一次调用要不要常驻运行时：判据只认命令声明里的 `runtime`（`各单元的 cli_commands.yaml`）。
+    // 这一次调用要不要常驻运行时：判据只认命令声明里的 `runtime`（`各单元的 commands.yaml`）。
     // 分派与启动引导共用这一份判定：一次性命令不占视图盘、不起存储自动任务、不拉常驻服务，也不做首次授权问答。
     let runtime_needed = {
         let words: Vec<&str> = flags.positionals.iter().map(String::as_str).collect();

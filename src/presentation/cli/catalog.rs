@@ -1,7 +1,7 @@
 //! 目的：命令目录的投影——手册、菜单、补全与未知命令建议都从同一条声明（Op）渲染。
 //! 管：资源/动作帮助层级、单条说明、补全候选与编辑距离建议；帮助在任意前缀纯目录解析。
-//! 不管：命令有哪些（在 各单元的 cli_commands.yaml，投影见 tools/domain/op.rs）；命令怎么执行；终端渲染。
-//! 联动：presentation/cli.rs 与 shell.rs 消费；命令表见 各单元的 cli_commands.yaml，解析与投影在 tools/domain/op.rs。
+//! 不管：命令有哪些（在 各单元的 commands.yaml，投影见 tools/domain/op.rs）；命令怎么执行；终端渲染。
+//! 联动：presentation/cli.rs 与 shell.rs 消费；命令表见 各单元的 commands.yaml，解析与投影在 tools/domain/op.rs。
 
 use super::MenuRow;
 use crate::units::business::tools::api::{
@@ -10,28 +10,28 @@ use crate::units::business::tools::api::{
 use crate::units::pure::registry_model::api::ParamType;
 use std::sync::OnceLock;
 
-/// 目的：组合根显式拼出的唯一命令簿：各业务单元的 `cli_commands()` 交来的声明 + TUI 本地动作 + 内部协议/资源元数据。
+/// 目的：组合根显式拼出的唯一命令簿：各业务单元的 `commands()` 交来的声明 + TUI 本地动作 + 内部协议/资源元数据。
 /// 约束：只在首次用到时构建并校验整体自洽（重词在跨单元处才看得见）；此后只读共享。
 fn build_book() -> Result<CommandBook, String> {
     let mut commands: Vec<solomni_cli::Command> = Vec::new();
     let parts: [Result<Vec<solomni_cli::Command>, String>; 11] = [
-        crate::units::business::agentloop::api::cli_commands(),
-        crate::units::business::catalog::modules::api::cli_commands(),
-        crate::units::business::catalog::registry::api::cli_commands(),
-        crate::units::business::catalog::secrets::api::cli_commands(),
-        crate::units::business::residents::api::cli_commands(),
-        crate::units::business::runtime::api::cli_commands(),
-        crate::units::business::session_ops::api::cli_commands(),
-        crate::units::business::system::api::cli_commands(),
-        crate::units::business::tools::api::cli_commands(),
-        crate::units::business::versions::api::cli_commands(),
-        crate::units::business::workspace::api::cli_commands(),
+        crate::units::business::agentloop::api::commands(),
+        crate::units::business::catalog::modules::api::commands(),
+        crate::units::business::catalog::registry::api::commands(),
+        crate::units::business::catalog::secrets::api::commands(),
+        crate::units::business::residents::api::commands(),
+        crate::units::business::runtime::api::commands(),
+        crate::units::business::session_ops::api::commands(),
+        crate::units::business::system::api::commands(),
+        crate::units::business::tools::api::commands(),
+        crate::units::business::versions::api::commands(),
+        crate::units::business::workspace::api::commands(),
     ];
     for part in parts {
         commands.extend(part?);
     }
     let ui = CommandBook::from_yaml(include_str!("ui_commands.yaml"))
-        .map_err(|e| format!("TUI 本地动作的 CLI 声明非法：{e}"))?;
+        .map_err(|e| format!("TUI 本地动作的 命令声明非法：{e}"))?;
     commands.extend(ui.commands().to_vec());
     let meta = CommandBook::from_yaml(include_str!("command_meta.yaml"))
         .map_err(|e| format!("命令元数据非法：{e}"))?;

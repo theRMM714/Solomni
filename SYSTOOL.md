@@ -7,7 +7,7 @@
 
 | 要找什么 | 读哪一份 |
 | --- | --- |
-| 一条动作**是什么**：id / 说明 / 参数契约 / 能否并发；按文件域 / 共享区版本化工作区 / 登记处动作 / 会话动作 / 代理工具 / 多节点工具分段（**谁能拿到它不在这张表里**，由会话模式的固定工具组、工作台策略、模块与创建者注入决定） | `各单元的 cli_commands.yaml` |
+| 一条动作**是什么**：id / 说明 / 参数契约 / 能否并发；按文件域 / 共享区版本化工作区 / 登记处动作 / 会话动作 / 代理工具 / 多节点工具分段（**谁能拿到它不在这张表里**，由会话模式的固定工具组、工作台策略、模块与创建者注入决定） | `各单元的 commands.yaml` |
 | 系统工具与模块工具的分别：**系统工具**由核心实现（声明在上表的工具总表），**模块工具**由模块自己的外部命令实现；模块工具是动态动作（`module.<模块id>.<工具名>`），清单来自各模块 | `modules/*/module.yaml`；[MODULE_SPEC.md](MODULE_SPEC.md) |
 | 工作区布局**固定占用的目录名**（agent 实例名不得占用） | `systools/names.yaml` |
 | 一个**会话类型**的 id、显示名、是否整块交给核心（`auto`）、agent 能不能建它（`agent_visible`）与固定的核心工具组 `tools` | `systools/profiles.yaml` |
@@ -42,7 +42,7 @@
 
 ## 改动时必须同步
 
-- `各单元的 cli_commands.yaml` → 加 / 改一个系统工具：唯一真相在这里，同次补实现，把它放进会话类型 `tools`（固定工具组）或创建者注入，并补测试
+- `各单元的 commands.yaml` → 加 / 改一个系统工具：唯一真相在这里，同次补实现，把它放进会话类型 `tools`（固定工具组）或创建者注入，并补测试
 - `systools/names.yaml` → 加 / 改保留目录名：同次同步落盘布局文档 [docs/session/session-model.md](docs/session/session-model.md)
 - `systools/profiles.yaml` → 改会话类型的 `tools` / `auto` / `agent_visible`：同次同步 `prompts/shared/mechanisms.yaml` 的 `kinds`（会话类型 id 必须对得上）与 [docs/session/session-model.md](docs/session/session-model.md)
 - `docs/tools/tools-and-roles.md` → 改路径模型 / 围栏口径：同次同步 [ARCHITECTURE.md](ARCHITECTURE.md)

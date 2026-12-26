@@ -1,7 +1,7 @@
 //! 目的：启动相命令的用例——操作数解析、回执分支与退出码，以及真实系统维护单元的装配面。
 //! 管：boot::run 的每一条命令与每种失败（人读 / --json）、System 的合成替身、真实装配的一次冒烟。
 //! 不管：命令表本身（commands.rs）、各单元的内部规则（各单元自己的用例）、入口分派（entry 的用例）。
-//! 联动：src/presentation/cli/boot.rs 与 src/units/business/system/{api,service}.rs；命令表见 各单元的 cli_commands.yaml。
+//! 联动：src/presentation/cli/boot.rs 与 src/units/business/system/{api,service}.rs；命令表见 各单元的 commands.yaml。
 
 use serde_json::{Value, json};
 

@@ -1,7 +1,7 @@
 //! 目的：命令契约的统一形状与文本解析器的用例——同一份声明派生写法、手册、补全与校验。
 //! 管：`OpBook` 覆盖全部命令、`usage` 由声明派生、`parse` 的每条词法规则、`complete` 与 `problems` 的自洽。
 //! 不管：命令怎么执行（各执行者自己的测试）、手册怎么排版（`src/tests/cli.rs`）。
-//! 联动：`各单元的 cli_commands.yaml`、`src/units/business/tools/domain/op.rs`。
+//! 联动：`各单元的 commands.yaml`、`src/units/business/tools/domain/op.rs`。
 
 use crate::units::business::tools::api::{
     CommandBook, Executor, Op, OpBook, Phase, Runtime, ToolSchema, complete_op, op_usage, parse_op,
