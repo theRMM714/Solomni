@@ -11,9 +11,7 @@ use crate::kernel::api::fs;
 use crate::units::business::agentloop::domain::member_tools::MemberTools;
 use crate::units::business::sandbox::api::GuestOs;
 use crate::units::business::sandbox::api::{ExecOutcome, ExecRequest};
-use crate::units::business::tools::api::{
-    ObservationFact, Observations, ResultBudget, ToolOutcome,
-};
+use crate::units::business::tools::api::{ResultBudget, ToolOutcome};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -63,53 +61,34 @@ pub(crate) fn prepare(
 }
 
 /// 目的：跑一次 shell，并在它存活期间服务 shim 请求。
-/// 参数：`gate_facts` 是这一批调用发出前的观察快照——shim 里的读写调用必须用同一份批前证据，
-///   同一次 shell 里的 read 不能授权它后面的 edit（结果还没回给模型）。
-/// 返回：执行结果 + 这次 shell 期间 worker 的观察账本；调用方按基线增量并回外层账本
-///   （否则 shim 里的 read 只活在这个临时克隆里，下一次 edit 仍然看不到）。
-pub(crate) fn run(
-    ctx: &MemberTools,
-    exec: &ExecRequest<'_>,
-    cancel: &AtomicBool,
-    gate_facts: &[ObservationFact],
-) -> (ExecOutcome, Observations) {
+/// 返回：执行结果。
+pub(crate) fn run(ctx: &MemberTools, exec: &ExecRequest<'_>, cancel: &AtomicBool) -> ExecOutcome {
     let dir = ctx.face.bench.private.join(".solomni");
     let queue = match Queue::open(&dir) {
         Ok(q) => q,
         Err(e) => {
-            return (
-                ExecOutcome::plain(ToolOutcome::new(
-                    false,
-                    format!("shell 工具门打不开：{:?}", e),
-                )),
-                Observations::default(),
-            );
+            return ExecOutcome::plain(ToolOutcome::new(
+                false,
+                format!("shell 工具门打不开：{:?}", e),
+            ));
         }
     };
     let mut worker = ctx.clone();
     // 能力面（allowed）本来就不随模式收窄；CLI 工具门读同一份即可。
     let stop = std::sync::Arc::new(AtomicBool::new(false));
     let stop_for_worker = std::sync::Arc::clone(&stop);
-    let (got, observations) = std::thread::scope(|s| {
+    std::thread::scope(|s| {
         let watcher = s.spawn(move || {
-            serve(&mut worker, &queue, &stop_for_worker, cancel, gate_facts);
-            worker.observations
+            serve(&mut worker, &queue, &stop_for_worker, cancel);
         });
         let got = ctx.exec.run(exec);
         stop.store(true, Ordering::Relaxed);
-        let observed = watcher.join().unwrap_or_else(|_| Observations::default());
-        (got, observed)
-    });
-    (got, observations)
+        let _ = watcher.join();
+        got
+    })
 }
 
-fn serve(
-    worker: &mut MemberTools,
-    queue: &Queue,
-    stop: &AtomicBool,
-    cancel: &AtomicBool,
-    gate_facts: &[ObservationFact],
-) {
+fn serve(worker: &mut MemberTools, queue: &Queue, stop: &AtomicBool, cancel: &AtomicBool) {
     loop {
         let mut any = false;
         loop {
@@ -117,7 +96,7 @@ fn serve(
                 Ok(Some(msg)) => {
                     any = true;
                     let resp = match serde_json::from_slice::<serde_json::Value>(&msg.payload) {
-                        Ok(req) => answer(worker, &req, cancel, gate_facts),
+                        Ok(req) => answer(worker, &req, cancel),
                         Err(_) => {
                             serde_json::json!({ "ok": false, "output": "请求不是合法 JSON", "exit": 2 })
                         }
@@ -302,13 +281,6 @@ fn cli_schema_json(
     if let Some(json) = &op.json {
         doc["json"] = serde_json::Value::String(json.clone());
     }
-    let name = id.split_once('.').map(|(_, n)| n).unwrap_or(id);
-    if crate::units::pure::tool_names::api::is_freeform(name) {
-        doc["freeform"] = serde_json::Value::String(
-            "自由格式正文放 args.body；用 --args-file <JSON 文件> 传（优先；文件可带 UTF-8 BOM）；Windows PowerShell 5.1 会剥 --args-json 里的双引号。"
-                .to_string(),
-        );
-    }
     doc
 }
 
@@ -334,14 +306,6 @@ fn cli_help_text(op: &crate::units::business::tools::api::Op, path: &str) -> Str
             ));
         }
     }
-    let name = op
-        .id
-        .split_once('.')
-        .map(|(_, n)| n)
-        .unwrap_or(op.id.as_str());
-    if crate::units::pure::tool_names::api::is_freeform(name) {
-        out.push_str("自由格式正文放 args.body：--args-file <JSON 文件>（优先；文件可带 UTF-8 BOM），或 --args-json（Windows PowerShell 5.1 会剥双引号）。\n");
-    }
     out.push_str("通用旗语：--schema（JSON 契约）/ --help（本帮助）/ --json（结果包成 JSON）；");
     out.push_str(
         "--args-file <路径> 可传整段 JSON（文件可带 UTF-8 BOM，优先）；--args-json '<JSON 对象>' 在 Windows PowerShell 5.1 会剥掉内嵌双引号。\n",
@@ -359,7 +323,6 @@ fn cli_tool_run_help(worker: &MemberTools) -> String {
     let mut out = String::from(
         "用法：solomni tool run <id> [参数…] [--schema | --help | --json]\n\
          整段 JSON：--args-file <路径> 优先（文件可带 UTF-8 BOM）；--args-json 在 Windows PowerShell 5.1 会剥掉内嵌双引号。\n\
-         自由格式工具（如 patch）的正文放 args.body；用 --args-file <JSON 文件> 传（文件可带 UTF-8 BOM）。\n\
          退出码：0 成功 / 1 执行失败 / 2 用法或确认门槛不对 / 3 工具执行失败（结果 ok=false）。\n\
          单个工具的参数契约用 `solomni tool run <id> --schema`（JSON）或 --help（文本）；两者是同一份契约，不必都查。\n\
          本席可用 tool run 目标：\n",
@@ -434,7 +397,7 @@ fn parse_cli_arguments(
     rest: &[String],
 ) -> Result<serde_json::Value, String> {
     use crate::units::business::tools::api::{arg_fault_text, parse_op};
-    // 沿用 tool run 已有的 --args-json / --args-file：patch 这类自由格式工具靠它给 body。
+    // 沿用 tool run 已有的 --args-json / --args-file 整段参数入口。
     let mut direct: Option<serde_json::Value> = None;
     let mut i = 0usize;
     while i < rest.len() {
@@ -510,7 +473,6 @@ fn cli_answer(
     worker: &mut MemberTools,
     m: &CliMods,
     cancel: &AtomicBool,
-    gate_facts: &[ObservationFact],
 ) -> (bool, String, i32) {
     if m.rest.is_empty() {
         if m.schema {
@@ -535,7 +497,7 @@ fn cli_answer(
                         "--args-json": "<JSON 对象：整段参数，省掉逐旗语；Windows PowerShell 5.1 会剥双引号>",
                         "--args-file": "<路径：从文件读同一份 JSON 对象；可带 UTF-8 BOM；优先用这个>",
                     },
-                    "note": "自由格式工具（如 patch）的正文放 args.body；单个工具的契约用 `solomni tool run <id> --schema`。",
+                    "note": "单个工具的契约用 `solomni tool run <id> --schema`。",
                     "exit_codes": { "0": "成功", "1": "执行失败", "2": "用法或确认门槛不对", "3": "工具执行失败（结果 ok=false）" },
                 })
                 .to_string(),
@@ -582,21 +544,13 @@ fn cli_answer(
         .split_once('.')
         .map(|(m, n)| (Some(m.to_string()), n.to_string()))
         .unwrap_or((None, id.clone()));
-    let args_json = if crate::units::pure::tool_names::api::is_freeform(&name) {
-        match args.get("body").and_then(|v| v.as_str()) {
-            Some(body) => body.to_string(),
-            None => return (false, "patch 需要 args.body（补丁正文）".to_string(), 2),
-        }
-    } else {
-        serde_json::to_string(&args).unwrap_or_else(|_| "{}".to_string())
-    };
+    let args_json = serde_json::to_string(&args).unwrap_or_else(|_| "{}".to_string());
     let ctl = crate::units::business::agentloop::engine::tools::CallCtl {
         ask: None,
         cancel,
-        gate_facts,
         budget: ResultBudget::full(),
     };
-    let (_, outcome, _, _) = crate::units::business::agentloop::engine::tools::run_one(
+    let (_, outcome, _) = crate::units::business::agentloop::engine::tools::run_one(
         worker,
         module.as_deref(),
         &name,
@@ -619,7 +573,6 @@ fn answer(
     worker: &mut MemberTools,
     req: &serde_json::Value,
     cancel: &AtomicBool,
-    gate_facts: &[ObservationFact],
 ) -> serde_json::Value {
     let argv: Vec<String> = req
         .get("argv")
@@ -631,7 +584,7 @@ fn answer(
         })
         .unwrap_or_default();
     let mods = take_cli_mods(&argv);
-    let (ok, output, exit) = cli_answer(worker, &mods, cancel, gate_facts);
+    let (ok, output, exit) = cli_answer(worker, &mods, cancel);
     serde_json::json!({ "ok": ok, "output": output, "exit": exit })
 }
 
@@ -722,13 +675,8 @@ mod tests {
 
     #[test]
     fn shell_cli_uses_allowed_face_for_schema_and_execution() {
-        use std::sync::Arc;
-        let io = Arc::new(crate::tests::doubles::InMemorySysIo::new());
-        io.seed(&["demo", "a1", "hello.txt"], "hello from memory");
-        let file = crate::tests::doubles::p(&["demo", "a1", "hello.txt"]);
         let mut tools = crate::tests::builders::native_member(
             "a1",
-            Arc::clone(&io),
             Vec::new(),
             Default::default(),
             Default::default(),
@@ -739,9 +687,8 @@ mod tests {
             .expect("命令簿可构建")
             .clone();
         let allowed = vec![
-            "read".to_string(),
-            "patch".to_string(),
             "fork_session".to_string(),
+            "tool_search".to_string(),
             "tool_help".to_string(),
         ];
         tools.face.mode = crate::units::pure::registry_model::api::ToolMode::ShellOnly;
@@ -758,7 +705,6 @@ mod tests {
             &mut tools,
             &serde_json::json!({ "argv": ["session", "fork", "--schema"] }),
             &cancel,
-            &[],
         );
         assert_eq!(out["exit"], 0, "{out}");
         let doc: serde_json::Value = serde_json::from_str(out["output"].as_str().unwrap()).unwrap();
@@ -773,28 +719,11 @@ mod tests {
             "schema 要说明 --args-json / --args-file 的整段传参：{doc}"
         );
 
-        // 自由格式工具（patch）必须说明正文怎么传。
-        let out = answer(
-            &mut tools,
-            &serde_json::json!({ "argv": ["tool", "run", "patch", "--schema"] }),
-            &cancel,
-            &[],
-        );
-        assert_eq!(out["exit"], 0, "{out}");
-        let doc: serde_json::Value = serde_json::from_str(out["output"].as_str().unwrap()).unwrap();
-        assert!(
-            doc["freeform"]
-                .as_str()
-                .is_some_and(|s| s.contains("args.body")),
-            "patch schema 要说明 args.body 怎么传：{doc}"
-        );
-
         // 组级帮助：`solomni tool run --help` 应回答整段 JSON 与可用目标，而不是落进未知命令。
         let out = answer(
             &mut tools,
             &serde_json::json!({ "argv": ["tool", "run", "--help"] }),
             &cancel,
-            &[],
         );
         assert_eq!(out["exit"], 0, "{out}");
         let help = out["output"].as_str().unwrap();
@@ -814,7 +743,6 @@ mod tests {
             &mut tools,
             &serde_json::json!({ "argv": ["--help"] }),
             &cancel,
-            &[],
         );
         assert_eq!(out["exit"], 0, "{out}");
         let help = out["output"].as_str().unwrap();
@@ -825,46 +753,26 @@ mod tests {
             "顶层帮助应给用法与索引入口，不重印工具卡：{help}"
         );
 
-        let out = answer(
-            &mut tools,
-            &serde_json::json!({ "argv": ["tool", "run", "read", "--path", file] }),
-            &cancel,
-            &[],
-        );
-        assert_eq!(out["exit"], 0, "{out}");
-        assert!(
-            out["output"]
-                .as_str()
-                .unwrap()
-                .contains("hello from memory"),
-            "{out}"
-        );
-
         // PowerShell 5.1 写出的 --args-file 可能带 UTF-8 BOM：读入后要剥掉再解析。
         let bom_dir = crate::tests::scratch("shell-cli-bom");
-        let bom = bom_dir.join("read-args.json");
-        let payload = serde_json::json!({ "path": file }).to_string();
+        let bom = bom_dir.join("fork-args.json");
+        let payload = serde_json::json!({ "session_id": "none", "line": 1 }).to_string();
         std::fs::write(&bom, format!("\u{feff}{payload}")).expect("写带 BOM 的 args 文件");
         let out = answer(
             &mut tools,
-            &serde_json::json!({ "argv": ["tool", "run", "read", "--args-file", bom.to_string_lossy()] }),
+            &serde_json::json!({ "argv": ["session", "fork", "--args-file", bom.to_string_lossy()] }),
             &cancel,
-            &[],
         );
-        assert_eq!(out["exit"], 0, "带 BOM 的 --args-file 应成功：{out}");
+        let text = out["output"].as_str().unwrap_or_default();
         assert!(
-            out["output"]
-                .as_str()
-                .unwrap()
-                .contains("hello from memory"),
-            "{out}"
+            !text.contains("不是合法 JSON") && !text.contains("不是合法 json"),
+            "带 BOM 的 --args-file 要剥掉 BOM 再解析：{out}"
         );
 
         let out = answer(
             &mut tools,
-            &serde_json::json!({ "argv": ["tool", "run", "tool_help", "--id", "read"] }),
+            &serde_json::json!({ "argv": ["tool", "run", "tool_help", "--id", "fork_session"] }),
             &cancel,
-            &[],
         );
         assert_eq!(out["exit"], 2, "{out}");
         assert!(
@@ -879,7 +787,6 @@ mod tests {
             &mut tools,
             &serde_json::json!({ "argv": ["session", "create", "--kind", "single"] }),
             &cancel,
-            &[],
         );
         assert_eq!(out["exit"], 2, "{out}");
         assert!(
@@ -888,293 +795,6 @@ mod tests {
                 .unwrap()
                 .contains("没有这个 solomni 命令"),
             "{out}"
-        );
-    }
-
-    /// 目的：shell-only 的写门禁只认批前快照；上一次 shell 的 read 必须能授权下一次 edit，
-    /// 而同一次 shell 里 read 完立刻 edit（模型还没看到结果）仍要被拒。
-    /// 边界：驱动的是 shim 的 answer 契约（与 CLI 子进程同一入口）；外层 run_branch 的合并由
-    /// absorb_since 的账本测试与 run_batch 覆盖。
-    #[test]
-    fn shell_cli_read_authorizes_next_edit_but_not_same_snapshot() {
-        use std::sync::Arc;
-        let io = Arc::new(crate::tests::doubles::InMemorySysIo::new());
-        io.seed(&["demo", "a1", "hello.txt"], "hello from memory\n");
-        let file = crate::tests::doubles::p(&["demo", "a1", "hello.txt"]);
-        let mut tools = crate::tests::builders::native_member(
-            "a1",
-            Arc::clone(&io),
-            Vec::new(),
-            Default::default(),
-            Default::default(),
-        )
-        .tools
-        .expect("成员带工具环境");
-        let book = crate::presentation::cli::catalog::command_book()
-            .expect("命令簿可构建")
-            .clone();
-        let allowed = vec!["read".to_string(), "edit".to_string()];
-        tools.face.mode = crate::units::pure::registry_model::api::ToolMode::ShellOnly;
-        tools.face.commands = book.clone();
-        tools.face.allowed = allowed.clone();
-        tools.face.catalog = crate::units::business::agentloop::domain::member_tools::catalog_of(
-            &allowed,
-            &tools.face.modules,
-            &book,
-        );
-        let cancel = std::sync::atomic::AtomicBool::new(false);
-        let before: Vec<ObservationFact> = Vec::new();
-
-        let read = answer(
-            &mut tools,
-            &serde_json::json!({ "argv": ["tool", "run", "read", "--path", file] }),
-            &cancel,
-            &before,
-        );
-        assert_eq!(read["exit"], 0, "{read}");
-        assert!(
-            read["output"]
-                .as_str()
-                .unwrap()
-                .contains("hello from memory"),
-            "{read}"
-        );
-        assert!(
-            tools
-                .observations
-                .facts()
-                .iter()
-                .any(|f| f.source == crate::units::business::tools::api::ObservationSource::Read),
-            "read 必须记观察事实：{:?}",
-            tools.observations.facts()
-        );
-
-        // 同一次 shell 仍用批前空快照：read 的结果还没回给模型，不能授权紧随其后的 edit。
-        let same = answer(
-            &mut tools,
-            &serde_json::json!({ "argv": ["tool", "run", "edit", "--path", file,
-                "--old_string", "from", "--new_string", "to"] }),
-            &cancel,
-            &before,
-        );
-        assert_eq!(same["exit"], 3, "{same}");
-        assert!(
-            same["output"].as_str().unwrap().contains("FS_NOT_OBSERVED"),
-            "{same}"
-        );
-        assert_eq!(
-            io.get(&["demo", "a1", "hello.txt"]).as_deref(),
-            Some("hello from memory\n"),
-            "被拒时不能写盘"
-        );
-
-        // 下一次 shell 的批前快照带上了上一次的 read 事实 → edit 放行。
-        let snapshot = tools.observations.facts().to_vec();
-        let edit = answer(
-            &mut tools,
-            &serde_json::json!({ "argv": ["tool", "run", "edit", "--path", file,
-                "--old_string", "from", "--new_string", "to"] }),
-            &cancel,
-            &snapshot,
-        );
-        assert_eq!(edit["exit"], 0, "{edit}");
-        assert_eq!(
-            io.get(&["demo", "a1", "hello.txt"]).as_deref(),
-            Some("hello to memory\n"),
-            "edit 应基于已观察版本落盘"
-        );
-        assert!(
-            tools.observations.facts().len() > snapshot.len(),
-            "edit 产生的新观察事实要留在账本：{:?}",
-            tools.observations.facts()
-        );
-    }
-
-    fn io_key(parts: &[&str]) -> String {
-        crate::tests::doubles::p(parts)
-    }
-
-    /// 目的：用不依赖 Python 的沙箱替身走完整 run_batch → shell_control → shim 请求环：
-    /// 同一 shell 里 read 后立刻 edit 必须被拒，run_batch 返回后 read 事实要回并外层账本，
-    /// 下一次 shell 的 edit 才能看到它。
-    struct ShimStub {
-        runs: std::sync::Mutex<Vec<Vec<Vec<String>>>>,
-        next: std::sync::atomic::AtomicUsize,
-    }
-
-    impl crate::units::business::sandbox::api::Sandbox for ShimStub {
-        fn run(
-            &self,
-            req: &crate::units::business::sandbox::api::ExecRequest<'_>,
-        ) -> crate::units::business::sandbox::api::ExecOutcome {
-            let seq = self.runs.lock().expect("锁").remove(0);
-            let queue = crate::kernel::api::control::Queue::open(req.cwd.join(".solomni"))
-                .expect("打开 shim 队列");
-            let mut ok = true;
-            let mut output = String::new();
-            for argv in seq {
-                let id = format!("t{}", self.next.fetch_add(1, Ordering::Relaxed));
-                let body = serde_json::json!({ "argv": argv }).to_string();
-                queue.send(&id, body.as_bytes()).expect("发送 shim 请求");
-                let raw = queue
-                    .wait_response(&id, std::time::Duration::from_secs(5))
-                    .expect("等 shim 响应");
-                let v: serde_json::Value = serde_json::from_slice(&raw).expect("响应是 JSON");
-                ok &= v["exit"].as_i64() == Some(0);
-                output.push_str(v["output"].as_str().unwrap_or_default());
-                output.push('\n');
-            }
-            crate::units::business::sandbox::api::ExecOutcome::plain(ToolOutcome::new(ok, output))
-        }
-    }
-
-    #[test]
-    fn shell_only_run_batch_merges_shim_observations_and_uses_batch_snapshot() {
-        use crate::units::business::agentloop::api::{Planned, run_batch};
-        use std::sync::Arc;
-        let io = Arc::new(crate::tests::doubles::InMemorySysIo::new());
-        let name = "shell-only-gate";
-        let root = crate::tests::scratch(name);
-        let private = root.join("private");
-        std::fs::create_dir_all(&private).expect("建私有目录");
-        let file_parts = [
-            "target",
-            "test-scratch",
-            "contract",
-            name,
-            "private",
-            "hello.txt",
-        ];
-        let file = io_key(&file_parts);
-        io.seed(&file_parts, "hello from memory\n");
-        let mut tools = crate::tests::builders::native_member(
-            "a1",
-            Arc::clone(&io),
-            Vec::new(),
-            Default::default(),
-            Default::default(),
-        )
-        .tools
-        .expect("成员带工具环境");
-        let book = crate::presentation::cli::catalog::command_book()
-            .expect("命令簿可构建")
-            .clone();
-        let allowed = vec!["shell".to_string(), "read".to_string(), "edit".to_string()];
-        tools.face.mode = crate::units::pure::registry_model::api::ToolMode::ShellOnly;
-        tools.face.commands = book.clone();
-        tools.face.allowed = allowed.clone();
-        tools.face.catalog = crate::units::business::agentloop::domain::member_tools::catalog_of(
-            &allowed,
-            &tools.face.modules,
-            &book,
-        );
-        let mut bench = tools.face.bench.clone();
-        bench.private = private.clone();
-        bench.shared = root.join("shared");
-        tools.face.bench = bench;
-        let stub = Arc::new(ShimStub {
-            runs: std::sync::Mutex::new(vec![
-                vec![
-                    vec![
-                        "tool".into(),
-                        "run".into(),
-                        "read".into(),
-                        "--path".into(),
-                        file.clone(),
-                    ],
-                    vec![
-                        "tool".into(),
-                        "run".into(),
-                        "edit".into(),
-                        "--path".into(),
-                        file.clone(),
-                        "--old_string".into(),
-                        "from".into(),
-                        "--new_string".into(),
-                        "to".into(),
-                    ],
-                ],
-                vec![vec![
-                    "tool".into(),
-                    "run".into(),
-                    "edit".into(),
-                    "--path".into(),
-                    file.clone(),
-                    "--old_string".into(),
-                    "from".into(),
-                    "--new_string".into(),
-                    "to".into(),
-                ]],
-            ]),
-            next: std::sync::atomic::AtomicUsize::new(0),
-        });
-        tools.exec = Arc::clone(&stub) as Arc<dyn crate::units::business::sandbox::api::Sandbox>;
-        let cancel = std::sync::atomic::AtomicBool::new(false);
-        let shell = || {
-            vec![Planned::new(
-                None,
-                "shell".to_string(),
-                serde_json::json!({ "command": "echo test" }).to_string(),
-            )]
-        };
-
-        // 第一批：同一脚本先 read 再 edit，门禁只能看到批前空快照 → edit 被拒。
-        let done = run_batch(
-            &mut tools,
-            &shell(),
-            None,
-            &cancel,
-            crate::units::business::tools::api::ResultBudget::full(),
-        );
-        assert!(
-            done[0].1.output.contains("FS_NOT_OBSERVED"),
-            "同批 read 不能授权同批 edit：{:?}",
-            done[0].1.output
-        );
-        assert_eq!(
-            io.get(&file_parts).as_deref(),
-            Some("hello from memory\n"),
-            "被拒时不能写盘"
-        );
-        assert!(
-            tools
-                .observations
-                .facts()
-                .iter()
-                .any(|f| f.source == crate::units::business::tools::api::ObservationSource::Read),
-            "shim 里的 read 必须回并外层账本：{:?}",
-            tools.observations.facts()
-        );
-        assert!(
-            done[0].2.iter().any(|f| {
-                f.source == crate::units::business::tools::api::ObservationSource::Read
-            }),
-            "这条 shell 工具行自己的 observations 也要带 shim read 的事实：{:?}",
-            done[0].2
-        );
-
-        // 第二批：批前快照现在带上 read 事实 → edit 放行。
-        let done = run_batch(
-            &mut tools,
-            &shell(),
-            None,
-            &cancel,
-            crate::units::business::tools::api::ResultBudget::full(),
-        );
-        assert!(
-            !done[0].1.output.contains("FS_NOT_OBSERVED"),
-            "{:?}",
-            done[0].1.output
-        );
-        assert_eq!(
-            io.get(&file_parts).as_deref(),
-            Some("hello to memory\n"),
-            "上一批 read 的观察必须授权这一次 edit：{:?}",
-            tools.observations.facts()
-        );
-        assert!(
-            stub.runs.lock().expect("锁").is_empty(),
-            "两次 shell 各消费一段脚本"
         );
     }
 }

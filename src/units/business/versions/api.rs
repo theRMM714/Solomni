@@ -9,8 +9,6 @@ pub use solomni_work::api::{
     HistorySquashRange, HistorySquashReport, HistorySquashRequest, SquashPushRequest,
 };
 
-pub use crate::units::business::workbench::api::VersionRef;
-
 /// 目的：`work_*` 工具的名字、取参与回执拼装——`tools` 与 `turn` 只从这里取，不碰 domain。
 #[allow(unused_imports)]
 pub use crate::units::business::versions::domain::work_tools::{
@@ -34,21 +32,6 @@ pub use crate::units::business::versions::service::work_tools::{WorkHandler, wor
 /// 目的：独立工作树与共享工作树的策略——组合根接策略表时成对接。
 #[allow(unused_imports)]
 pub use crate::units::business::versions::service::policies::{shared_policy, versioned_policy};
-
-/// 目的：一次写入门禁查询的结果：路径是否受管、当前内容与基线版本各是什么。
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(dead_code)]
-pub struct PathGateInfo {
-    /// 目的：工作树内的相对路径（斜杠分隔）。
-    pub path: String,
-    /// 目的：主线 head 树或会话分支 head 树里有这个路径（受管）。
-    /// 约束：受管才要求观察；新建 / 构建产物 / scratch 不受门禁。
-    pub tracked: bool,
-    /// 目的：沙箱当前内容的版本；文件不存在（含已删除）= None。
-    pub current: Option<VersionRef>,
-    /// 目的：受管版本的基线：优先会话分支 head，其次主线 head；都没有 = None。
-    pub base: Option<VersionRef>,
-}
 
 /// 目的：提交历史的一条（不含整棵树，列表可安全分页）。
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]

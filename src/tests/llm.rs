@@ -322,7 +322,7 @@ pub(crate) fn reasoning_is_kept_on_final_transcript_lines() {
     let mut core = core_with_io_gateway(
         vec![module_of("a")],
         ReasoningGateway,
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
     );
     let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
     let events = with_turn_io(|io, cancel, emit| {
@@ -405,12 +405,8 @@ pub(crate) fn envelope_only_round_produces_only_a_tool_line() {
 pub(crate) fn an_aborted_generation_never_executes_a_repairable_envelope() {
     // 被停止的生成留下的"只差一个括号"的信封：即便修复端口能修，也绝不执行——
     // 半截信封是停下来的产物，不是模型的意图（真实会话里第一轮三次都是这个形状）。
-    let note = s(&["w", "trees", "w", "a", "note.txt"]);
-    let raw = format!(
-        "{{\"type\":\"tool\",\"name\":\"write\",\"args\":{{\"path\":\"{}\",\"content\":\"正文\"}}",
-        note
-    );
-    let io = Arc::new(InMemorySysIo::new());
+    let raw = "{\"type\":\"tool\",\"name\":\"tool_search\",\"args\":{\"query\":\"shell\"}".to_string();
+    let io = Arc::new(MemoryFiles::new());
     // 中止网关：这一轮的通道回调返回 false（调用方要求停止）
     let mut core =
         core_with_io_gateway(vec![module_of("a")], AbortGateway { raw }, Arc::clone(&io));
@@ -443,22 +439,19 @@ pub(crate) fn an_aborted_generation_never_executes_a_repairable_envelope() {
         "要如实说清信封没写完：{}",
         views[0].output
     );
-    assert_eq!(
-        io.get(&["w", "trees", "w", "a", "note.txt"]),
-        None,
-        "绝不落盘"
+    assert!(
+        views[0].output.contains("tool_search") || views[0].name == "tool_search",
+        "失败行要说明是哪条调用没执行：{}",
+        views[0].output
     );
 }
 
 #[test]
 pub(crate) fn a_cancelled_generation_never_executes_a_valid_tool_envelope() {
     // 与上一条互补：信封本身**合法**，只是用户在生成途中按了停止。工具仍不得执行。
-    let note = s(&["w", "trees", "w", "a", "note.txt"]);
-    let raw = format!(
-        "{{\"type\":\"tool\",\"name\":\"write\",\"args\":{{\"path\":\"{}\",\"content\":\"正文\"}}}}",
-        note
-    );
-    let io = Arc::new(InMemorySysIo::new());
+    let raw =
+        "{\"type\":\"tool\",\"name\":\"tool_search\",\"args\":{\"query\":\"shell\"}}".to_string();
+    let io = Arc::new(MemoryFiles::new());
     let mut core =
         core_with_io_gateway(vec![module_of("a")], AbortGateway { raw }, Arc::clone(&io));
     let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
@@ -481,10 +474,13 @@ pub(crate) fn a_cancelled_generation_never_executes_a_valid_tool_envelope() {
             )
             .unwrap()
     };
-    assert_eq!(
-        io.get(&["w", "trees", "w", "a", "note.txt"]),
-        None,
-        "取消后合法信封也绝不落盘"
+    assert!(
+        events.iter().all(|e| !matches!(
+            e,
+            crate::units::business::transcript::api::SessionEvent::Transcript(lines)
+                if lines.iter().any(|l| l.tool.as_ref().is_some_and(|t| t.ok))
+        )),
+        "取消后合法信封也不执行：{events:?}"
     );
     assert!(
         events.iter().any(|e| matches!(
@@ -502,7 +498,7 @@ pub(crate) fn a_cancelled_generation_never_executes_a_valid_tool_envelope() {
 #[test]
 pub(crate) fn an_interrupted_generation_keeps_the_half_sentence_as_a_cut_line() {
     use crate::units::business::transcript::api::SessionEvent;
-    let io = Arc::new(InMemorySysIo::new());
+    let io = Arc::new(MemoryFiles::new());
     let mut core = core_with_io_gateway(
         vec![module_of("a")],
         AbortGateway {
@@ -629,63 +625,11 @@ pub(crate) fn a_truncated_output_is_reported_as_truncation_not_as_a_bad_envelope
     );
 }
 
-#[test]
-pub(crate) fn a_freeform_envelope_is_never_repaired() {
-    // 自由格式工具的信封本身不合法时：不做信封修复（修会把正文里的换行当作字符串内容转义掉），
-    // 如实报"信封没写完"，也绝不落盘。
-    let target = s(&["w", "m0", "out.md"]);
-    let raw = format!(
-        "{{\"type\":\"tool\",\"name\":\"patch\"\n*** Add File: {}\n正文第一行\n正文第二行\n*** End File\n",
-        target
-    );
-    let io = Arc::new(InMemorySysIo::new());
-    let mut member = BTreeMap::new();
-    member.insert(
-        "m0".to_string(),
-        vec![raw, "{\"type\":\"say\",\"text\":\"知道了\"}".to_string()],
-    );
-    let mut core = core_with_io_gateway(
-        vec![module_of("m0")],
-        gw(member, vec!["[]".into()]),
-        Arc::clone(&io),
-    );
-    let sid = core.create_work(work("w", SINGLE, &["m0"])).unwrap().sid;
-    let events = with_turn_io(|io, cancel, emit| {
-        core.turn.single_say(
-            &sid,
-            "打补丁",
-            io,
-            cancel,
-            emit,
-            core.registry.as_ref(),
-            core.probe.as_ref(),
-        )
-    })
-    .unwrap();
-    let views = tool_views(&events);
-    assert!(!views[0].ok, "{}", views[0].output);
-    assert!(
-        views[0].output.contains("还差"),
-        "要报信封本身没写完：{}",
-        views[0].output
-    );
-    assert!(
-        !views[0].output.contains("信封修复"),
-        "自由格式不做信封修复：{}",
-        views[0].output
-    );
-    assert_eq!(io.get(&["w", "m0", "out.md"]), None, "绝不落盘");
-}
-
 /// 目的：两种信封形态**互斥**：一封里既有 name 又有 calls = 字段不合法 → 记一条失败工具行、一个工具都不执行。
 #[test]
 pub(crate) fn envelope_rejects_mixing_the_single_and_calls_shapes() {
-    let io = Arc::new(InMemorySysIo::new());
-    let out = s(&["w", "trees", "w", "a", "out.md"]);
-    let raw = format!(
-        "{{\"type\":\"tool\",\"name\":\"write\",\"args\":{{\"path\":\"{}\",\"content\":\"x\"}},\"calls\":[{{\"name\":\"write\",\"args\":{{\"path\":\"{}\",\"content\":\"y\"}}}}]}}",
-        out, out
-    );
+    let io = Arc::new(MemoryFiles::new());
+    let raw = "{\"type\":\"tool\",\"name\":\"tool_search\",\"args\":{\"query\":\"x\"},\"calls\":[{\"name\":\"tool_search\",\"args\":{\"query\":\"y\"}}]}".to_string();
     let mut member = BTreeMap::new();
     member.insert(
         "a".to_string(),
@@ -716,9 +660,5 @@ pub(crate) fn envelope_rejects_mixing_the_single_and_calls_shapes() {
     assert_eq!(views.len(), 1, "只记一条失败工具行");
     assert!(!views[0].ok, "混用两种形态必须失败");
     assert!(views[0].output.contains("互斥"), "{}", views[0].output);
-    assert_eq!(
-        io.get(&["w", "trees", "w", "a", "out.md"]),
-        None,
-        "一个工具都不执行（绝不落盘）"
-    );
+    assert_eq!(views[0].name, "tool_search", "失败行标签是信封里的名字");
 }

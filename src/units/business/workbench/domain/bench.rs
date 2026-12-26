@@ -3,7 +3,7 @@
 //!   必须是**绝对路径**、组件里不含 . 与 ..、且落在某个允许的根之内（共享区 / 私有沙箱 / 成员模块目录）；
 //!   越界、相对路径、空段一律拒绝，并把允许的根列回去（如实报错，不纠正）。
 //! 不管：根从哪来（`workspace` 的每席组装）、路径拼接与目录创建（`workspace` 的适配层）。
-//! 联动：`tools` 的内置文件工具用它定位读写；`agentloop` 把它交给围栏与提示词；`versions` 用工作副本根。
+//! 联动：`agentloop` 把它交给围栏与提示词；`versions` 用工作副本根；`tools` 用沙箱根定 shell 的 cwd。
 
 use crate::kernel::api::path::slash;
 use crate::units::business::workbench::domain::area::Area;
@@ -132,7 +132,7 @@ impl Bench {
         }
     }
 
-    /// 目的：该落点这一席能不能写：版本化时内置文件工具不直接写共享主副本（写入走 work_commit）；
+    /// 目的：该落点这一席能不能写：版本化时不直接写共享主副本（写入走 work_commit）；
     ///    不版本化（`shared_writable`）时共享区就是可写工作树，但**逐路径仍要过写归属**；私有沙箱恒可写；模块目录永久只读。
     pub fn can_write(&self, area: &Area, path: &Path) -> bool {
         match area {
@@ -177,7 +177,7 @@ impl Bench {
                 }
             }
             Area::Module(id) => format!(
-                "模块 {} 的目录对 agent 的内置文件工具只读（含 userdata/）：模块数据由模块自己的工具 / 服务进程维护；请写进你自己的沙箱（工作副本）。",
+                "模块 {} 的目录对 agent 只读（含 userdata/）：模块数据由模块自己的工具 / 服务进程维护；请写进你自己的沙箱（工作副本）。",
                 id
             ),
             Area::Private => {

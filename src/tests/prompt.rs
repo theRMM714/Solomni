@@ -467,8 +467,8 @@ pub(crate) fn prompt_history_records_request_shape_and_folds_history() {
         Msg::user("这一轮"),
     ];
     let tools = vec![ToolDecl {
-        name: "read".to_string(),
-        description: "读文件".to_string(),
+        name: "shell".to_string(),
+        description: "跑命令".to_string(),
         parameters: serde_json::json!({ "type": "object" }),
     }];
     let span = 1..3;
@@ -496,7 +496,7 @@ pub(crate) fn prompt_history_records_request_shape_and_folds_history() {
         unreachable!("上一断言已确认首块是工具声明");
     };
     assert_eq!(tools.len(), 1, "工具声明单独保留");
-    assert_eq!(tools[0].name, "read");
+    assert_eq!(tools[0].name, "shell");
     assert!(!r.truncated);
     // JSON 契约：块由 kind 区分、顺序就是数组序；旧的顶层 messages / tools 字段不再输出。
     let json = serde_json::to_value(&r).unwrap();
@@ -541,7 +541,7 @@ fn prompt_history_folds_current_tool_loop_into_same_history() {
             "调用工具",
             vec![ToolCall {
                 id: "c1".to_string(),
-                name: "read".to_string(),
+                name: "shell".to_string(),
                 args_json: "{}".to_string(),
             }],
         ),

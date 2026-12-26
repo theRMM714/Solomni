@@ -25,7 +25,7 @@ pub(crate) fn activating_a_vm_history_session_boots_the_shared_guest() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
         Arc::new(InMemoryPackages::empty()),
     );
     // 伪造 meta 的装配：工作区没走过创建，得先补一条记录（策略是会话引用的那条）。
@@ -98,7 +98,7 @@ pub(crate) fn child_sessions_share_the_main_guest_and_follow_its_tier() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
         Arc::new(InMemoryPackages::empty()),
     );
     reopen_workspace(
@@ -181,7 +181,7 @@ pub(crate) fn proxy_children_share_the_proxy_tree_guest() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
         Arc::new(InMemoryPackages::empty()),
     );
     let child_meta = hist.meta("p--a").expect("读子工作");

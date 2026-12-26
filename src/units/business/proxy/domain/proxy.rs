@@ -815,7 +815,7 @@ fn parse_agents(items: &[serde_json::Value]) -> Result<Vec<ParsedAgent>, String>
                 Some(s) if !s.trim().is_empty() => s.trim().to_string(),
                 _ => return Err(format!("agents[{}] 缺少 name（新 agent 的名字）", i)),
             };
-            // modules 可以省略、也可以为空：零模块 agent 只用内建文件工具。
+            // modules 可以省略、也可以为空：零模块 agent 经 shell / CLI 读写文件。
             let modules = match obj.get("modules").and_then(|v| v.as_array()) {
                 Some(a) => {
                     let mut ids = Vec::new();

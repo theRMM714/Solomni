@@ -1,5 +1,5 @@
 //! 目的：turn 侧的会话重建——从落盘的事件与元数据重建出一条会话（单 agent / 协作 / 代理三种形态）。
-//! 管：外部工作区绑定的复检与绑定、`rebuild_session` 的三形态分支、转录还原（`replay_observations` / `replay_dialogue`）、代理会话的装配。
+//! 管：外部工作区绑定的复检与绑定、`rebuild_session` 的三形态分支、转录还原（`replay_dialogue` / `replay_docs`）、代理会话的装配。
 //! 不管：准入与派发闸（`service/admit.rs`）、沙箱与权限事实（`service/facts.rs`）、会话怎么落盘（`session`）。
 //! 联动：`runtime` 的启用与回档只经这里重建会话；代理会话由 `runtime` 的代理用例经 `build_proxy` 取。
 
@@ -157,7 +157,6 @@ impl Turn {
                 let (window, percent, keep_percent) =
                     self.context_budget(registry, a.model.as_deref());
                 // 回复 id 跨重启单调：从转录里的最大值续号，否则新回复会与旧回复并成一组。
-                let observations = replay_observations(events, compacted_upto);
                 let spec = crate::units::business::agentloop::api::RebuildSpec {
                     params,
                     member,
@@ -171,7 +170,6 @@ impl Turn {
                     reply_seq: content.max_reply(),
                     context: (window, percent, keep_percent),
                     model: a.model.clone().or_else(|| registry.core_model()),
-                    observations,
                     context_docs: doc_list.clone(),
                     docs: replay_docs(events, &doc_list),
                     usage: content.last_usage(),
@@ -195,9 +193,7 @@ impl Turn {
                 s.compacted_line = compacted_line;
                 s.next_line = s.marks.len() as u64;
                 s.set_reply_seq(content.max_reply());
-                let observations = replay_observations(events, compacted_upto);
                 s.set_docs(replay_docs(events, &doc_list));
-                s.restore_observations(observations);
                 s.set_last_usage(content.last_usage());
                 Session::Single(s)
             }
@@ -269,43 +265,6 @@ fn replay_docs(
         }
     }
     out
-}
-
-/// 目的：把转录里的观察事实**一次扫描**装回写门禁的账本。
-///
-/// 约束：压缩点之前的行不再授权写；回档后的转录本身已截断，不另判。
-fn replay_observations(
-    events: &[serde_json::Value],
-    compacted_upto: u64,
-) -> Vec<crate::units::business::tools::api::ObservationFact> {
-    let mut facts = Vec::new();
-    for ev in events {
-        if ev.get("type").and_then(|t| t.as_str()) != Some("transcript") {
-            continue;
-        }
-        let Some(lines) = ev.get("lines").and_then(|l| l.as_array()) else {
-            continue;
-        };
-        for l in lines {
-            let Some(t) = l.get("tool") else {
-                continue;
-            };
-            let Ok(c) = serde_json::from_value::<
-                crate::units::business::transcript::api::ToolCallView,
-            >(t.clone()) else {
-                continue;
-            };
-            for f in c.observations {
-                if f.schema != crate::units::business::tools::api::OBSERVATION_FORMAT
-                    || f.reply < compacted_upto
-                {
-                    continue;
-                }
-                facts.push(f);
-            }
-        }
-    }
-    facts
 }
 
 /// 目的：把转录事件还原成（对话, 每行历史长度, 每行回复号, 每行 id, 压缩点, 压缩行 id）。
@@ -611,44 +570,3 @@ impl Turn {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::replay_observations;
-
-    fn line(reply: u64, path: &str) -> serde_json::Value {
-        serde_json::json!({
-            "type": "transcript",
-            "lines": [{
-                "tool": {
-                    "speaker": "a",
-                    "module": "",
-                    "name": "read",
-                    "ok": true,
-                    "args": "{}",
-                    "output": "",
-                    "reply": reply,
-                    "observations": [{
-                        "schema": 1,
-                        "reply": reply,
-                        "path": path,
-                        "worktree": "a",
-                        "version": "v",
-                        "coverage": "Full",
-                        "total_lines": 1,
-                        "source": "Read"
-                    }]
-                }
-            }]
-        })
-    }
-
-    /// 目的：重启回填只认压缩点之后的行——压缩掉的观察不再授权写。
-    #[test]
-    fn replay_observations_drop_rows_before_the_compaction_point() {
-        let events = vec![line(3, "old.md"), line(5, "live.md")];
-        let facts = replay_observations(&events, 4);
-        assert_eq!(facts.len(), 1);
-        assert_eq!(facts[0].path, "live.md");
-        assert_eq!(facts[0].reply, 5);
-    }
-}

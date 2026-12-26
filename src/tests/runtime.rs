@@ -46,7 +46,6 @@ fn runtime_rooted(
             root.to_path_buf(),
             test_tools_svc_with(
                 Arc::new(SilentRunner),
-                Arc::new(InMemorySysIo::new()),
                 Arc::new(NoFenceHost),
             ),
             vm_tools,
@@ -60,7 +59,6 @@ fn runtime_rooted(
         llm,
         test_tools_svc_with(
             Arc::new(SilentRunner),
-            Arc::new(InMemorySysIo::new()),
             Arc::new(NoFenceHost),
         ),
         test_prompt(),
@@ -104,7 +102,6 @@ fn runtime_for_vm(
         llm,
         test_tools_svc_with(
             Arc::new(SilentRunner),
-            Arc::new(InMemorySysIo::new()),
             Arc::new(NoFenceHost),
         ),
         test_prompt(),
@@ -877,7 +874,7 @@ pub(crate) fn repeated_malformed_envelopes_each_get_a_failed_row() {
 #[test]
 pub(crate) fn prose_then_unclosed_tool_envelope_is_malformed_and_keeps_prose() {
     // 正文在前、坏信封在后（未闭合）：也要判 malformed，且正文照常显示、JSON 不上屏。
-    let raw = "好的。{\"type\":\"tool\",\"name\":\"write\",\"args\":{\"path\":\"a\"}";
+    let raw = "好的。{\"type\":\"tool\",\"name\":\"tool_search\",\"args\":{\"query\":\"x\"}";
     let mut member = BTreeMap::new();
     member.insert(
         "a".to_string(),
@@ -918,9 +915,9 @@ pub(crate) fn prose_then_unclosed_tool_envelope_is_malformed_and_keeps_prose() {
         rows
     );
     let views = tool_views(&events);
-    assert!(!views[0].ok && views[0].name == "write", "{:?}", views[0]);
+    assert!(!views[0].ok && views[0].name == "tool_search", "{:?}", views[0]);
     assert!(
-        views[0].args.contains("\"path\":\"a\""),
+        views[0].args.contains("\"query\":\"x\""),
         "参数尽力打捞：{:?}",
         views[0].args
     );
@@ -934,7 +931,7 @@ pub(crate) fn prose_then_unclosed_tool_envelope_is_malformed_and_keeps_prose() {
     assert!(h.iter().any(|m| m.role == "assistant" && m.content == raw));
     assert!(
         h.iter()
-            .any(|m| m.role == "user" && m.content.contains("[工具结果] write")),
+            .any(|m| m.role == "user" && m.content.contains("[工具结果] tool_search")),
         "{:?}",
         h
     );

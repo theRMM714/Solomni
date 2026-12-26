@@ -925,7 +925,7 @@ fn host_session_uses_package_bin_path() {
             "m".to_string(),
         ])),
         Arc::new(crate::tests::doubles::InMemoryHistory::new()),
-        Arc::new(crate::tests::doubles::InMemorySysIo::new()),
+        Arc::new(crate::tests::doubles::MemoryFiles::new()),
         packages,
         probe,
     );
@@ -1276,11 +1276,11 @@ fn explain_tools_reports_the_face_the_session_would_hand_out() {
         .iter()
         .filter_map(serde_json::Value::as_str)
         .collect();
-    assert!(face.contains(&"read"), "读面恒发：{:?}", face);
+    assert!(face.contains(&"shell"), "执行面恒发：{:?}", face);
     let mode_tools = v["mode_tools"].as_array().expect("报告有模式固定工具组");
     assert!(
-        mode_tools.iter().any(|t| t == "read"),
-        "单机模式固定工具组至少含 read：{:?}",
+        mode_tools.iter().any(|t| t == "shell"),
+        "单机模式固定工具组至少含 shell：{:?}",
         mode_tools
     );
     assert_eq!(v["mode"], "envelope", "默认测试模型用信封形态");

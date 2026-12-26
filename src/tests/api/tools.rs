@@ -63,7 +63,7 @@ fn native_model_save_is_gated_by_measurement_but_envelope_is_not() {
             seen: Default::default(),
         },
         Arc::new(InMemoryHistory::new()),
-        Arc::new(crate::tests::doubles::InMemorySysIo::new()),
+        Arc::new(crate::tests::doubles::MemoryFiles::new()),
     );
     let ok_handle = Handle::spawn(core).expect("起核心");
     let ok_ops = Faces::from_handle(&ok_handle);

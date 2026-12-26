@@ -21,7 +21,7 @@ pub(crate) fn edit_session_writes_meta_appends_config_record_and_rebuilds() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
         Arc::new(InMemoryPackages::empty()),
     );
     let sid = core.create_work(work("w", SINGLE, &["a"])).unwrap().sid;
@@ -148,7 +148,7 @@ pub(crate) fn edit_session_freezes_names_only_after_content() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
         Arc::new(InMemoryPackages::empty()),
     );
     // 没内容：名字与模块都能换。
@@ -191,7 +191,7 @@ pub(crate) fn edit_session_enforces_the_same_rules_as_creation() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
         Arc::new(InMemoryPackages::empty()),
     );
     let e = core
@@ -235,7 +235,7 @@ pub(crate) fn edit_session_enforces_the_same_rules_as_creation() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist2),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
         Arc::new(InMemoryPackages::with(&[
             "id: python\nversion: 3.12.4\nprefix: opt/rt/py312",
             "id: python\nversion: 3.11.9\nprefix: opt/rt/py311",
@@ -273,7 +273,7 @@ pub(crate) fn edit_session_enforces_the_same_rules_as_creation() {
 
 #[test]
 pub(crate) fn deleting_a_session_releases_its_fence_lease() {
-    use crate::tests::doubles::{InMemorySysIo, RecordingFence};
+    use crate::tests::doubles::RecordingFence;
     let hist = Arc::new(InMemoryHistory::new());
     let fence = Arc::new(RecordingFence::new());
     seed_session(
@@ -307,7 +307,6 @@ pub(crate) fn deleting_a_session_releases_its_fence_lease() {
         llm,
         test_tools_svc_with(
             Arc::new(SilentRunner),
-            Arc::new(InMemorySysIo::new()),
             Arc::clone(&fence) as Arc<dyn crate::kernel::ports::FenceHost + Send + Sync>,
         ),
         test_prompt(),
@@ -349,7 +348,7 @@ pub(crate) fn deleting_a_session_releases_its_fence_lease() {
 /// 约束：丢掉常驻会话是刻意的（下次调用按新档取令牌），但 release_by_lease 必须是 0 次。
 #[test]
 pub(crate) fn switching_the_network_profile_keeps_the_fence_lease() {
-    use crate::tests::doubles::{InMemorySysIo, RecordingFence};
+    use crate::tests::doubles::RecordingFence;
     use crate::units::pure::permission::api::ProfileId;
     let hist = Arc::new(InMemoryHistory::new());
     let fence = Arc::new(RecordingFence::new());
@@ -363,7 +362,6 @@ pub(crate) fn switching_the_network_profile_keeps_the_fence_lease() {
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
         test_tools_svc_with(
             Arc::new(SilentRunner),
-            Arc::new(InMemorySysIo::new()),
             Arc::clone(&fence) as Arc<dyn crate::kernel::ports::FenceHost + Send + Sync>,
         );
     let mut core = Core::new(
@@ -410,7 +408,7 @@ pub(crate) fn switching_the_network_profile_keeps_the_fence_lease() {
 #[cfg(windows)]
 #[test]
 pub(crate) fn toggling_machine_authorization_takes_effect_without_restart() {
-    use crate::tests::doubles::{InMemorySysIo, RecordingFence};
+    use crate::tests::doubles::RecordingFence;
     let fence = Arc::new(RecordingFence::new());
     let hist = Arc::new(InMemoryHistory::new());
     let gateway: Arc<dyn ChatGateway + Send + Sync> =
@@ -423,7 +421,6 @@ pub(crate) fn toggling_machine_authorization_takes_effect_without_restart() {
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
         test_tools_svc_with(
             Arc::new(SilentRunner),
-            Arc::new(InMemorySysIo::new()),
             Arc::clone(&fence) as Arc<dyn crate::kernel::ports::FenceHost + Send + Sync>,
         );
     let authority = Arc::new(crate::kernel::api::fence::FenceAuthority::new(false, false));
@@ -594,7 +591,7 @@ pub(crate) fn edit_to_unfenced_requires_acknowledgement_and_a_plain_bench() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
         Arc::new(InMemoryPackages::empty()),
     );
     // 缺省工作台是带围栏的 versioned：它靠围栏把共享区挡在可达范围之外。

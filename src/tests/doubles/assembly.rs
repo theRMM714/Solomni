@@ -7,12 +7,9 @@ use super::*;
 
 /// 目的：测试用上下文单元：真实文件读取器；需要文件内容的用例另造替身读者。
 pub(crate) fn test_context() -> Arc<dyn crate::units::business::context::api::Context> {
-    Arc::new(
-        crate::units::business::context::service::ContextService::new(
-            Arc::new(crate::units::business::context::detail::content::FsContentReader),
-            Arc::new(crate::kernel::ports::NoopLog),
-        ),
-    )
+    Arc::new(crate::units::business::context::service::ContextService::new(
+        Arc::new(crate::units::business::context::detail::content::FsContentReader),
+    ))
 }
 
 /// 目的：按一席工作面的根造上下文视图（测试手工工具面用）。
@@ -28,41 +25,7 @@ pub(crate) fn test_context_view(
 pub(crate) fn test_context_with_reader(
     reader: Arc<dyn crate::units::business::context::ports::ContentReader>,
 ) -> Arc<dyn crate::units::business::context::api::Context> {
-    Arc::new(
-        crate::units::business::context::service::ContextService::new(
-            reader,
-            Arc::new(crate::kernel::ports::NoopLog),
-        ),
-    )
-}
-
-/// 目的：造一份只按观察事实判定的写入门禁（测试替身不走版本库）。
-pub(crate) fn test_gate(
-    facts: &[crate::units::business::workbench::api::ObservationFact],
-) -> Arc<dyn crate::units::business::workbench::api::WriteGate> {
-    test_context()
-        .view(crate::units::business::context::api::ContextRoots {
-            shared: PathBuf::from("shared"),
-        })
-        .gate(facts)
-}
-
-/// 目的：造一份带指定日志的写入门禁，供审计断言用例用。
-pub(crate) fn test_gate_with_log(
-    facts: &[crate::units::business::workbench::api::ObservationFact],
-    log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
-) -> Arc<dyn crate::units::business::workbench::api::WriteGate> {
-    use crate::units::business::context::api::Context;
-    Arc::new(
-        crate::units::business::context::service::ContextService::new(
-            Arc::new(crate::units::business::context::detail::content::FsContentReader),
-            log,
-        ),
-    )
-    .view(crate::units::business::context::api::ContextRoots {
-        shared: PathBuf::from("shared"),
-    })
-    .gate(facts)
+    Arc::new(crate::units::business::context::service::ContextService::new(reader))
 }
 
 /// 目的：登记处子业务的测试装配：内存登记处 + 指定模型目录 + 指定通道 + 空日志。生产里这些端口由组合根注入，测试这里用替身顶。
@@ -388,7 +351,6 @@ pub(crate) fn core_with_services(
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
         test_tools_svc_with(
             runner,
-            Arc::new(InMemorySysIo::new()),
             Arc::new(NoFenceHost),
         );
     Core::new(
@@ -438,7 +400,6 @@ pub(crate) fn core_with_workspace(
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
         test_tools_svc_with(
             Arc::new(SilentRunner),
-            Arc::new(InMemorySysIo::new()),
             Arc::new(NoFenceHost),
         );
     Core::new(
@@ -492,7 +453,6 @@ pub(crate) fn core_with_workdirs(
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
         test_tools_svc_with(
             Arc::new(SilentRunner),
-            Arc::new(InMemorySysIo::new()),
             Arc::new(NoFenceHost),
         );
     Core::new(
@@ -564,7 +524,6 @@ pub(crate) fn core_with_workdirs_vm(
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
         test_tools_svc_with(
             Arc::new(SilentRunner),
-            Arc::new(InMemorySysIo::new()),
             Arc::new(NoFenceHost),
         );
     let policies = test_policies_at_with(root.clone(), Arc::clone(&toolexec));
@@ -594,11 +553,11 @@ pub(crate) fn core_with_workdirs_vm(
     )
 }
 
-/// 目的：注入指定内存文件系统的装配（断言内置文件工具真正落盘）。
+/// 目的：注入指定内存文件夹具的装配（兼容旧装配形状；文件工具已不再由产品提供）。
 pub(crate) fn core_with_io(
     modules: Vec<Module>,
     gateway: ScriptGateway,
-    io: Arc<InMemorySysIo>,
+    io: Arc<MemoryFiles>,
 ) -> Core {
     core_with_all(
         modules,
@@ -625,7 +584,6 @@ pub(crate) fn core_with_builds(
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
         test_tools_svc_with(
             Arc::new(SilentRunner),
-            Arc::new(InMemorySysIo::new()),
             Arc::new(NoFenceHost),
         );
     Core::new(
@@ -680,7 +638,7 @@ pub(crate) fn core_with_catalog(
         runner,
         catalog,
         Arc::new(InMemoryHistory::new()),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
     )
 }
 
@@ -691,7 +649,7 @@ pub(crate) fn core_with_all(
     runner: Arc<impl ProcessRunner + 'static>,
     catalog: Arc<FakeCatalog>,
     history: Arc<InMemoryHistory>,
-    io: Arc<InMemorySysIo>,
+    io: Arc<MemoryFiles>,
 ) -> Core {
     core_with_pkgs(
         modules,
@@ -711,7 +669,7 @@ pub(crate) fn core_with_pkgs(
     runner: Arc<impl ProcessRunner + 'static>,
     catalog: Arc<FakeCatalog>,
     history: Arc<InMemoryHistory>,
-    io: Arc<InMemorySysIo>,
+    io: Arc<MemoryFiles>,
     packages: Arc<InMemoryPackages>,
 ) -> Core {
     core_with_pkgs_probe(
@@ -735,7 +693,7 @@ pub(crate) fn core_with_pkgs_probe(
     runner: Arc<impl ProcessRunner + 'static>,
     catalog: Arc<FakeCatalog>,
     history: Arc<InMemoryHistory>,
-    io: Arc<InMemorySysIo>,
+    io: Arc<MemoryFiles>,
     packages: Arc<InMemoryPackages>,
     probe: Arc<dyn crate::kernel::ports::HostProbe + Send + Sync>,
 ) -> Core {
@@ -760,7 +718,7 @@ fn core_with_pkgs_probe_settings(
     runner: Arc<impl ProcessRunner + 'static>,
     catalog: Arc<FakeCatalog>,
     history: Arc<InMemoryHistory>,
-    io: Arc<InMemorySysIo>,
+    _io: Arc<MemoryFiles>,
     packages: Arc<InMemoryPackages>,
     probe: Arc<dyn crate::kernel::ports::HostProbe + Send + Sync>,
     settings: InMemorySettings,
@@ -790,7 +748,7 @@ fn core_with_pkgs_probe_settings(
     }
     let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
-        test_tools_svc_with(runner, io, Arc::new(NoFenceHost));
+        test_tools_svc_with(runner, Arc::new(NoFenceHost));
     Core::new(
         crate::tests::root_dir(),
         registry_service(settings, Arc::clone(&llm)),
@@ -822,7 +780,7 @@ pub(crate) fn core_with_history_gateway(
     modules: Vec<Module>,
     gateway: impl ChatGateway + Send + Sync + 'static,
     history: Arc<InMemoryHistory>,
-    io: Arc<InMemorySysIo>,
+    io: Arc<MemoryFiles>,
 ) -> Core {
     core_with_pkgs_probe_settings(
         modules,
@@ -845,7 +803,7 @@ pub(crate) fn core_with_all_network(
     runner: Arc<impl ProcessRunner + 'static>,
     catalog: Arc<FakeCatalog>,
     history: Arc<InMemoryHistory>,
-    io: Arc<InMemorySysIo>,
+    io: Arc<MemoryFiles>,
     _network: bool,
 ) -> Core {
     core_with_pkgs_probe_settings(
@@ -878,7 +836,6 @@ pub(crate) fn core_with_settings_modules(store: InMemorySettings, modules: Vec<M
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
         test_tools_svc_with(
             Arc::new(SilentRunner),
-            Arc::new(InMemorySysIo::new()),
             Arc::new(NoFenceHost),
         );
     Core::new(
@@ -919,7 +876,7 @@ pub(crate) fn gw(member: BTreeMap<String, Vec<String>>, core: Vec<String>) -> Sc
 pub(crate) fn core_with_io_gateway(
     modules: Vec<Module>,
     gateway: impl ChatGateway + Send + Sync + 'static,
-    io: Arc<InMemorySysIo>,
+    _io: Arc<MemoryFiles>,
 ) -> Core {
     let gateway: Arc<dyn crate::units::business::llm::ports::ChatGateway + Send + Sync> =
         Arc::new(gateway);
@@ -929,7 +886,7 @@ pub(crate) fn core_with_io_gateway(
     );
     let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
-        test_tools_svc_with(Arc::new(SilentRunner), io, Arc::new(NoFenceHost));
+        test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
     Core::new(
         crate::tests::root_dir(),
         registry_service(InMemorySettings::new(), Arc::clone(&llm)),
@@ -988,7 +945,6 @@ pub(crate) fn core_with_gateway_fs(
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
         test_tools_svc_with(
             Arc::new(SilentRunner),
-            Arc::new(InMemorySysIo::new()),
             Arc::new(NoFenceHost),
         );
     Core::new(
@@ -1041,7 +997,6 @@ pub(crate) fn core_with_gateway_probe(
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
         test_tools_svc_with(
             Arc::new(SilentRunner),
-            Arc::new(InMemorySysIo::new()),
             Arc::new(NoFenceHost),
         );
     Core::new(

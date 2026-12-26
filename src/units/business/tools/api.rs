@@ -1,5 +1,5 @@
 //! 目的：工具单元的入站面——其它单元与呈现层只准用这里（不许碰 `domain` / `ports`）。
-//! 管：`Tools`（拿总表与保留名）与 `ToolExec`（执行外部工具 / shell / 内置工具、释放围栏授权）两个 trait，并重导出领域共享类型；席的面由会话单元按总表合成。
+//! 管：`Tools`（拿总表与保留名）与 `ToolExec`（执行外部工具 / shell、释放围栏授权）两个 trait，并重导出领域共享类型；席的面由会话单元按总表合成。
 //! 不管：实现与机制（在 `service/` / `detail/`）；端口定义（在 `ports.rs`）；系统工具保留名词汇（在 `pure::tool_names`，消费方直接向下取）。
 //! 联动：实现见 `service.rs`；`runtime` 等消费方只持 `Arc<dyn Tools>` / `Arc<dyn ToolExec>`。
 
@@ -15,16 +15,12 @@ pub use crate::units::business::tools::domain::host_exec::host_sandbox;
 pub use crate::units::business::tools::domain::host_exec::{
     host_capabilities, host_policy, none_policy,
 };
-/// 目的：测试用——守护「提示词里的补丁演示必须能被解析器接受」。
-#[cfg(test)]
-pub use crate::units::business::tools::domain::patch::parse as parse_patch;
-pub use crate::units::business::tools::domain::patch::{EditFault, Fault};
 pub use crate::units::business::tools::domain::shell::{
     ShellFacts, did_run, facts as shell_facts, parse as parse_shell, place_notes, shared_exec_note,
     truncated,
 };
 pub use crate::units::business::tools::domain::systool::{
-    Observations, ToolNotes, ToolOutcome, arg_fault_text, patch_decl, tool_notes,
+    ToolNotes, ToolOutcome, arg_fault_text, tool_notes,
 };
 pub use crate::units::business::tools::domain::table::{SystemTools, action_audit};
 pub use solomni_cli::{ArgFault, ToolBook, ToolSchema, json_schema_lines};
@@ -32,11 +28,6 @@ pub use solomni_cli::{CommandBook, InternalFlag, Phase, Runtime};
 pub use solomni_cli::{
     Executor, Op, OpBook, complete as complete_op, parse as parse_op, required_param_labels,
     required_usage_named, usage as op_usage, usage_named,
-};
-
-use crate::units::business::workbench::api::WriteGate;
-pub use crate::units::business::workbench::api::{
-    Coverage, LineRange, OBSERVATION_FORMAT, ObservationFact, ObservationSource,
 };
 
 /// 目的：把一份参数契约渲染成供应商的原生工具声明（llm 专属形状留在这侧，`ToolSchema` 本体在业务无关的 `solomni-cli`）。
@@ -73,27 +64,15 @@ pub trait Tools: Send + Sync {
     fn problems(&self) -> Vec<String>;
 }
 
-/// 目的：一次内置工具调用的结果：结论与更新后的观察账本。
-/// 约束：账本属于会话，**按值进出**——调用方交一份，拿回更新后的那份；不把可变借用递给别的单元（R16）。
-#[derive(Debug, Clone)]
-pub struct Recorded {
-    /// 目的：这次调用的结论（回给模型的那一段文本）。
-    pub outcome: ToolOutcome,
-    /// 目的：更新后的观察账本（调用方原样接管）。
-    pub observations: Observations,
-}
-
 /// 目的：工具单元的**执行面**（`service.rs` 实现）：别的单元要执行工具、要释放围栏授权，走这里。
-/// 约束：出站端口 `SysIo` 由它持有（R12）；`ProcessRunner` / `FenceHost` 是 kernel 共享的机制端口。
-///   为什么 `SysIo` 的读写不在这里：它只被本单元自己的 domain（内置工具实现）用，
-///   别人要的是"跑一个工具"，不是"按路径读写文件"。
+/// 约束：`ProcessRunner` / `FenceHost` 是 kernel 共享的机制端口（R12）。
 pub trait ToolExec: Send + Sync {
     /// 执行一次**外部工具**（模块声明的那种）：围栏安装、守门进程、超时杀树、截断都在端口后面。
     /// 参数：`module` = 所属模块 id（按它取进程租约）；`env` = 该模块隐私字段的注入项（只经环境变量进进程，不进命令行）；
     ///   `path` = 本机档运行包的生效 PATH（`None` = 用围栏白名单里的 PATH）；
     ///   `parallel` = 该工具是否声明只读可并发（true 取共享租约，false 取独占租约）；
     ///   `ask` = 这一趟的**提问端口**（围栏的必要落点授不上时经它问用户）；`None` = 没有可回答的前端。
-    /// 约束：同一模块的独占调用跨 agent 串行；不同模块与内置工具不受影响。
+    /// 约束：同一模块的独占调用跨 agent 串行；不同模块不受影响。
     #[allow(clippy::too_many_arguments)]
     fn run_module(
         &self,
@@ -117,22 +96,6 @@ pub trait ToolExec: Send + Sync {
         policy: &crate::kernel::api::fence::FenceRunPolicy,
         budget: ResultBudget,
     ) -> ToolOutcome;
-
-    /// 执行一次**内置工具**：放行、寻址、参数校验在本单元的 domain，机制在 `SysIo` 后面。
-    /// 参数：`observations` = 会话的观察账本（按值传入）；`gate` = 写入门禁（`None` = 直调兜底，只给旧测试用）；
-    ///   `budget` = 本批回执预算，read 在**执行前**按它选行，整批不会超剩余上下文。
-    /// 返回：结论与更新后的账本（见 `Recorded`）。
-    #[allow(clippy::too_many_arguments)]
-    fn run_builtin(
-        &self,
-        sb: &crate::units::business::workbench::api::Bench,
-        builtin_tools: &ToolBook,
-        observations: Observations,
-        gate: Option<&dyn WriteGate>,
-        budget: ResultBudget,
-        name: &str,
-        args_json: &str,
-    ) -> Recorded;
 
     /// 一次调用的收尾：撤它自己的 ACE、删按次容器 profile 与临时目录（调用方只提出请求，不碰任何 ACL）。
     fn release_call(&self, spec: &crate::kernel::api::fence::FencePlan) -> Result<(), String>;

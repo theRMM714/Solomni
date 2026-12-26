@@ -88,7 +88,7 @@ pub fn plan_for_session(sb: &Bench, net: NetPolicy) -> FencePlan {
 /// 目的：**无会话**（人直接跑一个模块工具 / 常驻服务）的围栏——模块源码递归只读 + 它的私有区可写。
 /// 参数：`module_root` = 模块源码根（`modules/<id>`）；`private` = 私有区根
 ///   （`data/modules/<id>/userdata`，由 `content` 单元给）；`work_root` = 替代 HOME 的工作根。
-/// 约束：这是模块自身进程的口径；agent 的内置文件工具对模块目录（含私有区）只读。
+/// 约束：这是模块自身进程的口径；agent 的沙箱对模块目录（含私有区）只读。
 pub fn plan_standalone(
     module_root: &Path,
     private: Option<&Path>,

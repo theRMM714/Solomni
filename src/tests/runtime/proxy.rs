@@ -379,7 +379,7 @@ pub(crate) fn declaration_shape_is_enforced_before_semantics() {
     assert!(!out.ok, "声明里没写的键必须拒收：{}", out.output);
     let out = tools.call(&c, d::CATALOG, r#"{"scope":"everything"}"#);
     assert!(!out.ok && out.output.contains("scope"), "{}", out.output);
-    let out = tools.call(&c, "read", r#"{"path":"/x"}"#);
+    let out = tools.call(&c, "not_a_proxy_tool", r#"{}"#);
     assert!(
         !out.ok && out.output.contains("不是代理工具"),
         "{}",
@@ -428,11 +428,11 @@ pub(crate) fn proxy_seat_gets_mode_tools_plus_worktree_tools() {
     let (handle, faces) = super::super::ops_with(
         vec![],
         vec![
-            r#"{"type":"tool","name":"write","args":{"path":"x.txt","content":"y"}}"#,
+            r#"{"type":"tool","name":"submit_report","args":{"summary":"x","changes":"y"}}"#,
             r#"{"type":"tool","name":"work_commit","args":{}}"#,
             r#"{"type":"tool","name":"work_clone","args":{}}"#,
             r#"{"type":"tool","name":"shell","args":{}}"#,
-            r#"{"type":"tool","name":"read","args":{}}"#,
+            r#"{"type":"tool","name":"tool_search","args":{"query":"x"}}"#,
             "好",
         ],
     );
@@ -442,10 +442,10 @@ pub(crate) fn proxy_seat_gets_mode_tools_plus_worktree_tools() {
     faces.turn.say(&sid, "开始", Output::Final).expect("跑一轮");
     let (_meta, events) = faces.history.open(&sid).expect("打开代理会话");
     let text = serde_json::to_string(&events).expect("转录");
-    // 面外：write 不在代理模式固定工具里，如实拒绝。
+    // 面外：submit_report 不在代理模式固定工具里，如实拒绝。
     assert!(
-        text.contains("没有工具 write"),
-        "write 该被越权拒绝：{}",
+        text.contains("没有工具 submit_report"),
+        "submit_report 该被越权拒绝：{}",
         text
     );
     assert!(
@@ -755,7 +755,6 @@ pub(crate) fn vm_proxy_root_shell_runs_in_the_shared_guest() {
     let vm = Arc::new(RecordingVm::default());
     let toolexec = test_tools_svc_with(
         Arc::new(crate::tests::builders::SilentRunner),
-        Arc::new(InMemorySysIo::new()),
         Arc::new(NoFenceHost),
     );
     let policies = SandboxPolicies::new(vec![

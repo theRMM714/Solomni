@@ -99,10 +99,9 @@ pub(crate) fn test_context_workspace(
     ws: Arc<InMemoryWorkspace>,
 ) -> Arc<dyn crate::units::business::context::api::Context> {
     Arc::new(
-        crate::units::business::context::service::ContextService::new(
-            Arc::new(WorkspaceContentReader { ws }),
-            Arc::new(crate::kernel::ports::NoopLog),
-        ),
+        crate::units::business::context::service::ContextService::new(Arc::new(
+            WorkspaceContentReader { ws },
+        )),
     )
 }
 
@@ -392,21 +391,3 @@ impl WorkspaceStore for InMemoryWorkspace {
     }
 }
 
-/// 目的：内存文件系统：内置文件工具的读写落在这里（测试可断言内容与越界拒绝）。
-#[derive(Default)]
-pub(crate) struct InMemorySysIo {
-    pub(crate) files: Mutex<BTreeMap<String, String>>,
-    pub(crate) fail: Option<String>,
-    // 只在指定路径上失败：事务用例据此让"第 2 个文件"失败，验证前面的不会被留下。
-    pub(crate) fail_paths: Mutex<BTreeSet<String>>,
-    // 读取标注：模拟"超过单次上限"与"含非法 UTF-8"的文件（工具必须如实标注，而不是照改）。
-    pub(crate) lossy: bool,
-    pub(crate) cut: bool,
-    // 并发观测：**同时在读**的调用数与其峰值——并发用例据此断言"真的并发"（串行绝不会重叠）。
-    pub(crate) active: AtomicUsize,
-    pub(crate) peak: AtomicUsize,
-    // 每次读取的固定耗时（毫秒）：给并发留出可观测的窗口。
-    pub(crate) delay_ms: u64,
-    // 指定文件的额外耗时：用来构造"后发的先完成"，验结果仍按原始顺序回填。
-    pub(crate) extra: Mutex<BTreeMap<String, u64>>,
-}

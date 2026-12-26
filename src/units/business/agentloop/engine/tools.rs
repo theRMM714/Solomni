@@ -1,5 +1,5 @@
-//! 目的：成员回合里的工具循环——声明面 → 放行判定 → 并发调度 → 执行（内置 / 模块外部）→ 回填。
-//! 管：只认 MemberTools（这一回合的工具面与观察账本）；策略（放行表、并发调度）在这里。
+//! 目的：成员回合里的工具循环——声明面 → 放行判定 → 并发调度 → 执行（回报 / shell / 模块外部 / 核心自有）→ 回填。
+//! 管：只认 MemberTools（这一回合的工具面）；策略（放行表、并发调度）在这里。
 //! 不管：模型调用（在 llm / session 端口后）；工具机制本身（在 tools 的端口后面）。
 //! 联动：执行经 tools 的 ToolExec 端口；回填顺序与转录行形状见 docs/session/session-model.md。
 
@@ -8,25 +8,11 @@ use crate::kernel::api::types::ToolOutcome;
 use crate::units::business::agentloop::api::ToolFace;
 use crate::units::business::agentloop::domain::member_tools::MemberTools;
 use crate::units::business::llm::api::ToolInvoke;
-use crate::units::business::tools::api::{Observations, ShellFacts, ToolSchema};
+use crate::units::business::tools::api::{ShellFacts, ToolSchema};
 use crate::units::business::transcript::api::SessionEvent;
 
-/// 目的：一次调用的结果形态（标签，结果，观察事实，shell 结构化事实），只为把签名读短。
-pub(crate) type CallDone = (
-    String,
-    ToolOutcome,
-    Vec<crate::units::business::tools::api::ObservationFact>,
-    Option<ShellFacts>,
-);
-
-/// 目的：分支执行体的结果形态，在 CallDone 前多带一份观察账本副本（并发批次按原序合并）。
-pub(crate) type BranchDone = (
-    String,
-    ToolOutcome,
-    Observations,
-    Vec<crate::units::business::tools::api::ObservationFact>,
-    Option<ShellFacts>,
-);
+/// 目的：一次调用的结果形态（标签，结果，shell 结构化事实），只为把签名读短。
+pub(crate) type CallDone = (String, ToolOutcome, Option<ShellFacts>);
 
 /// 目的：一个待执行的调用：落到哪个工具、参数是什么（原生通道的线上名已翻回模块与工具）。
 /// 约束：`fault` 非空 = 参数解不出来、这条不执行而直接落失败行；`note` 记核心做过的无歧义修补，随回执给模型看。
@@ -50,16 +36,14 @@ impl Planned {
     }
 }
 
-/// 目的：一次调用的执行上下文（问卡、取消、批前观察快照），只为把签名读短。
+/// 目的：一次调用的执行上下文（问卡、取消、本批预算），只为把签名读短。
 pub(crate) struct CallCtl<'a> {
     pub ask: Option<&'a dyn crate::kernel::ports::AskUser>,
     pub cancel: &'a std::sync::atomic::AtomicBool,
-    pub gate_facts: &'a [crate::units::business::tools::api::ObservationFact],
     pub budget: crate::units::business::tools::api::ResultBudget,
 }
 
-/// 目的：执行一次工具调用：内置优先；外部工具按模块走（模块为空时由 dispatch_external 如实报错）。
-///   账本经**分支副本**回到本成员（见 run_branch）——串行与并发只有这一条执行路径。
+/// 目的：执行一次工具调用：元工具就地分派，其余交给 run_branch。
 pub(crate) fn run_one(
     ctx: &mut MemberTools,
     module: Option<&str>,
@@ -67,10 +51,7 @@ pub(crate) fn run_one(
     args_json: &str,
     ctl: &CallCtl<'_>,
 ) -> CallDone {
-    let (label, outcome, branch, facts, shell) = run_branch(ctx, module, name, args_json, ctl);
-    // 串行：分支的副本就是"这次调用之后"的账本，直接接管（与逐个记账等价）。
-    ctx.observations = branch;
-    (label, outcome, facts, shell)
+    run_branch(ctx, module, name, args_json, ctl)
 }
 
 /// 目的：三个元工具的执行面——tool_search / tool_help 只读；tool_call 递归走同一条 run_branch。
@@ -80,10 +61,8 @@ fn run_meta_branch(
     name: &str,
     args_json: &str,
     ctl: &CallCtl<'_>,
-) -> BranchDone {
+) -> CallDone {
     use crate::units::pure::tool_names::api;
-    let mut branch = ctx.observations.clone();
-    branch.set_reply(ctx.reply_seq);
     if name == api::TOOL_CALL {
         let outcome = match crate::units::business::agentloop::domain::member_tools::parse_tool_call(
             args_json,
@@ -95,9 +74,8 @@ fn run_meta_branch(
                 )
             }
             Ok((module, tool, args)) => {
-                let (label, outcome, branch, facts, shell) =
+                let (label, mut outcome, shell) =
                     run_branch(ctx, module.as_deref(), &tool, &args, ctl);
-                let mut outcome = outcome;
                 crate::units::business::tools::api::cap_result_with(
                     &mut outcome,
                     crate::units::business::tools::api::continuation_for(
@@ -106,11 +84,11 @@ fn run_meta_branch(
                     ),
                     ctl.budget,
                 );
-                return (label, outcome, branch, facts, shell);
+                return (label, outcome, shell);
             }
             Err(e) => crate::kernel::api::types::ToolOutcome::new(false, e),
         };
-        return (String::new(), outcome, branch, Vec::new(), None);
+        return (String::new(), outcome, None);
     }
     let mut outcome = ctx.meta_outcome(name, args_json);
     crate::units::business::tools::api::cap_result_with(
@@ -118,28 +96,22 @@ fn run_meta_branch(
         crate::units::business::tools::api::continuation_for("", name),
         ctl.budget,
     );
-    (String::new(), outcome, branch, Vec::new(), None)
+    (String::new(), outcome, None)
 }
 
-/// 目的：一次调用的执行体（**不碰本成员的账本**）：分支各持账本副本，由调用方按原始顺序合并/接管。
-///   为什么这样：并发批次里多个调用同时跑，而账本是可变状态；只读类调用的结果不依赖账本，
-///   所以"副本 + 按原序提交"与串行执行的结果完全相同（见 crate::units::business::tools::api::Observations::absorb）。
+/// 目的：一次调用的执行体：先在声明面校验在场与授权，再按类别分派（元工具 / 回报 / shell / 核心自有 / 模块）。
 pub(crate) fn run_branch(
     ctx: &MemberTools,
     module: Option<&str>,
     name: &str,
     args_json: &str,
     ctl: &CallCtl<'_>,
-) -> BranchDone {
+) -> CallDone {
     let CallCtl {
         ask,
         cancel,
-        gate_facts,
         budget,
     } = ctl;
-    let mut branch = ctx.observations.clone();
-    branch.set_reply(ctx.reply_seq);
-    let facts_before = branch.facts().len();
     // 这一趟若是一次 shell：执行层当场算好的结构化事实（耗时 / 围栏准备 / 退出码 / 状态 / 截断）。
     let mut shell: Option<ShellFacts> = None;
     let (label, outcome) = if !face_has(ctx, module, name) {
@@ -154,44 +126,18 @@ pub(crate) fn run_branch(
     } else if module.is_none() && crate::units::pure::tool_names::api::is_meta(name) {
         return run_meta_branch(ctx, name, args_json, ctl);
     } else if crate::units::pure::tool_names::api::is_builtin(name) {
-        // 门禁看的是"这一批调用发出时模型还能看到的观察"：批前快照，同批 read 不授权后面的 write。
-        let facts = gate_facts.to_vec();
-        // 上下文判定始终有：与版本驱动无关。
-        let gate = ctx.context.gate(&facts);
-        let done = ctx.tools.run_builtin(
-            &ctx.face.bench,
-            &ctx.face.builtin_tools,
-            branch,
-            Some(gate.as_ref()),
-            *budget,
-            name,
+        // 回报工具：不碰文件，按声明校验参数后把回报原样带出来（节点产出由它承载）。
+        let outcome = crate::units::business::tools::domain::systool::report_outcome(
+            ctx.face.builtin_tools.get(name),
             args_json,
         );
-        let mut outcome = done.outcome;
-        branch = done.observations;
-        let written = branch.take_written();
-        let removed = branch.take_removed();
-        if let Some(note) = ctx.driver.as_ref().and_then(|d| {
-            d.after_write(&crate::units::business::workbench::api::WriteDone {
-                bench: &ctx.face.bench,
-                written: &written,
-                removed: &removed,
-                line: ctx.line.load(std::sync::atomic::Ordering::Relaxed),
-            })
-        }) {
-            outcome.output.push_str(&note);
-        }
         (String::new(), outcome)
     } else if crate::units::pure::tool_names::api::is_exec(name) {
-        let (outcome, facts, observed) =
-            run_shell(ctx, name, args_json, *ask, cancel, *budget, gate_facts);
-        if let Some(worker) = observed {
-            branch.absorb_since(&worker, facts_before);
-        }
+        let (outcome, facts) = run_shell(ctx, name, args_json, *ask, cancel, *budget);
         shell = facts;
         (String::new(), outcome)
     } else if let Some(h) = handler_for(ctx, name) {
-        // 核心自有工具：与内置、模块走**同一条派发路径**，不是循环里的特例。
+        // 核心自有工具：与模块走**同一条派发路径**，不是循环里的特例。
         let tctx = crate::units::pure::exec_model::api::ToolCtx {
             session: &ctx.face.bench.session,
             agent: &ctx.face.bench.agent,
@@ -209,19 +155,14 @@ pub(crate) fn run_branch(
         };
         dispatch_external(ctx, &inv, *ask, *budget)
     };
-    // 统一兜底：无论内置、shell、模块还是核心自有工具，回执进上下文前都按这一批的预算收口。
+    // 统一兜底：无论回报、shell、模块还是核心自有工具，回执进上下文前都按这一批的预算收口。
     let mut outcome = outcome;
     crate::units::business::tools::api::cap_result_with(
         &mut outcome,
         crate::units::business::tools::api::continuation_for(module.unwrap_or(""), name),
         *budget,
     );
-    let facts = if branch.facts().len() > facts_before {
-        branch.facts()[facts_before..].to_vec()
-    } else {
-        Vec::new()
-    };
-    (label, outcome, branch, facts, shell)
+    (label, outcome, shell)
 }
 
 /// 目的：授权判定——这一次调用准不准；不准就如实拒绝（fail-closed）。
@@ -242,12 +183,7 @@ fn authorized(ctx: &MemberTools, name: &str) -> Option<ToolOutcome> {
 
 /// 目的：一批结束后让工作台策略采纳不透明写者（shell / 模块工具）的改动，回执挂在这一批最后一个跑成的那次调用后面。
 /// 约束：只有这一批里真的跑成过不透明工具才问策略；策略不带回合钩子（不版本化）时整段不做。
-fn adopt_batch(
-    ctx: &MemberTools,
-    plan: &[Planned],
-    done: &mut [Option<CallDone>],
-    facts: &[crate::units::business::tools::api::ObservationFact],
-) {
+fn adopt_batch(ctx: &MemberTools, plan: &[Planned], done: &mut [Option<CallDone>]) {
     let Some(driver) = ctx.driver.as_ref() else {
         return;
     };
@@ -264,7 +200,7 @@ fn adopt_batch(
         if p.module.is_none() && !crate::units::pure::tool_names::api::is_exec(&p.tool) {
             continue;
         }
-        if matches!(&done[i], Some((_, o, _, _)) if o.ok) {
+        if matches!(&done[i], Some((_, o, _)) if o.ok) {
             last = Some(i);
         }
     }
@@ -273,11 +209,10 @@ fn adopt_batch(
     };
     let note = driver.after_batch(&crate::units::business::workbench::api::BatchDone {
         bench: &ctx.face.bench,
-        facts,
         line: ctx.line.load(std::sync::atomic::Ordering::Relaxed),
     });
     if let Some(note) = note
-        && let Some((_, outcome, _, _)) = &mut done[i]
+        && let Some((_, outcome, _)) = &mut done[i]
     {
         outcome.output.push_str(&note);
     }
@@ -488,14 +423,13 @@ pub(crate) fn run_batch(
                 (
                     p.module.clone().unwrap_or_default(),
                     ToolOutcome::new(false, why.clone()),
-                    Vec::new(),
                     None,
                 )
             })
             .collect();
     }
     let mut done: Vec<Option<CallDone>> = (0..plan.len()).map(|_| None).collect();
-    // 参数在进工具前就解不出来的（自由格式正文坏到修不了）走同一条路：不执行、落一条说清原因的失败行。
+    // 参数在进工具前就解不出来的（tool_call 信封坏到修不了）走同一条路：不执行、落一条说清原因的失败行。
     let checks: Vec<Result<(), String>> = plan
         .iter()
         .map(|p| match &p.fault {
@@ -503,20 +437,18 @@ pub(crate) fn run_batch(
             None => check_call(ctx, p.module.as_deref(), &p.tool, &p.args),
         })
         .collect();
-    // 同批调用共享批前观察快照：这一批里 read 出来的内容，模型还没看到，不能授权同批后面的写。
-    let gate_facts = ctx.observations.facts().to_vec();
     let mut i = 0;
     while i < plan.len() {
         let p = &plan[i];
         let label = p.module.clone().unwrap_or_default();
         if let Err(why) = &checks[i] {
-            // 参数坏了不附工具清单（清单与"正文没解出来"无关，只会扰民）。
+            // 参数坏了不附工具清单（清单与"参数没解出来"无关，只会扰民）。
             let outcome = if p.fault.is_some() {
                 refuse(why.clone())
             } else {
                 deny(&ctx.face, why.clone())
             };
-            done[i] = Some((label, outcome, Vec::new(), None));
+            done[i] = Some((label, outcome, None));
             i += 1;
             continue;
         }
@@ -529,11 +461,10 @@ pub(crate) fn run_batch(
                 j += 1;
             }
             let ctx_ref: &MemberTools = ctx;
-            let batch: Vec<BranchDone> = std::thread::scope(|s| {
+            let batch: Vec<CallDone> = std::thread::scope(|s| {
                 let handles: Vec<_> = plan[i..j]
                     .iter()
                     .map(|p| {
-                        let facts = gate_facts.clone();
                         s.spawn(move || {
                             run_branch(
                                 ctx_ref,
@@ -543,7 +474,6 @@ pub(crate) fn run_batch(
                                 &CallCtl {
                                     ask,
                                     cancel,
-                                    gate_facts: &facts,
                                     budget,
                                 },
                             )
@@ -555,9 +485,8 @@ pub(crate) fn run_batch(
                     .map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
                     .collect()
             });
-            for (k, (label, outcome, branch, facts, shell)) in batch.into_iter().enumerate() {
-                ctx.observations.absorb(&branch);
-                done[i + k] = Some((label, outcome, facts, shell));
+            for (k, (label, outcome, shell)) in batch.into_iter().enumerate() {
+                done[i + k] = Some((label, outcome, shell));
             }
             i = j;
         } else {
@@ -569,17 +498,16 @@ pub(crate) fn run_batch(
                 &CallCtl {
                     ask,
                     cancel,
-                    gate_facts: &gate_facts,
                     budget,
                 },
             ));
             i += 1;
         }
     }
-    adopt_batch(ctx, plan, &mut done, &gate_facts);
+    adopt_batch(ctx, plan, &mut done);
     // 每一次调用都留一条**同形状的审计记录**（与呈现层的动作记录同一处格式化）：可查、可对账。
     for (p, slot) in plan.iter().zip(done.iter()) {
-        if let Some((_label, outcome, _facts, _shell)) = slot {
+        if let Some((_label, outcome, _shell)) = slot {
             let name =
                 crate::units::business::transcript::api::qualify(p.module.as_deref(), &p.tool);
             ctx.log.info(
@@ -598,176 +526,6 @@ pub(crate) fn run_batch(
         .collect()
 }
 
-/// 目的：把自由格式工具（patch）的参数解成**正文**——参数是 JSON 字符串，模型漏了转义时先在核心补，
-///   补不了就如实说清坏在哪；绝不退化成"工具收到空参数"，让模型去猜补丁哪里写错。
-/// 约束：只走无歧义修补（llm 的信封修复端口），不做猜测性重写；原生通道与信封通道的自由格式共用这一条路径。
-pub(crate) fn decode_freeform(
-    ctx: &MemberTools,
-    tool: &str,
-    raw: &str,
-) -> Result<(String, Option<String>), String> {
-    let (value, note) = match serde_json::from_str::<serde_json::Value>(raw) {
-        Ok(v) => (v, None),
-        Err(err) => {
-            let kind = crate::units::business::llm::api::classify_broken(raw);
-            let fixed = ctx.llm.repair(raw, &kind);
-            let again = fixed
-                .repaired
-                .as_deref()
-                .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok());
-            match again {
-                Some(v) => {
-                    let what = if fixed.what.is_empty() {
-                        "转义".to_string()
-                    } else {
-                        fixed.what.join("；")
-                    };
-                    ctx.log.warn(
-                        "engine::tool_args",
-                        &format!(
-                            "{tool} 的参数 JSON 不合法（{err}），核心按无歧义方式补好了：{what}"
-                        ),
-                    );
-                    (
-                        v,
-                        Some(format!(
-                            "参数 JSON 曾被核心按无歧义方式补过 {what}；这次就这么用，但下次请直接输出合法 JSON（换行写 \\n）。"
-                        )),
-                    )
-                }
-                None => {
-                    // 不是 JSON、也压根不像 JSON（不以 { 或 " 开头）= 模型把正文原样发了过来：
-                    // 自由格式本来就是"一段原样文本"，照原文收下，正文对不对交给补丁解析器判。
-                    let head = raw.trim_start();
-                    if !head.is_empty() && !head.starts_with('{') && !head.starts_with('"') {
-                        ctx.log.warn(
-                            "engine::tool_args",
-                            &format!(
-                                "{tool} 的参数不是 JSON 对象，按正文原文收下（{} 字符）",
-                                raw.chars().count()
-                            ),
-                        );
-                        return Ok((raw.to_string(), None));
-                    }
-                    ctx.log.warn(
-                        "engine::tool_args",
-                        &format!(
-                            "{tool} 的参数解不出来：{err}；原文：{}",
-                            first_chars(raw, 4000)
-                        ),
-                    );
-                    return Err(format!(
-                        "[{tool}] 的参数**不是合法 JSON**：{err}\n{}\n补丁正文是 JSON 字符串：换行要写成 \\n、引号前加反斜杠，正文的每一行都不能直接换行。核心没有执行这一次调用——把参数改好再发。",
-                        broken_hint(&kind)
-                    ));
-                }
-            }
-        }
-    };
-    // 参数整体只写成一段 JSON 字符串（少了一层 {"body": …}）也照收：内容在，就别让它白丢。
-    if let serde_json::Value::String(text) = &value {
-        ctx.log.warn(
-            "engine::tool_args",
-            &format!("{tool} 的参数是裸字符串，按正文收下"),
-        );
-        if text.trim().is_empty() {
-            return Err(format!(
-                "[{tool}] 的 body 是空的：补丁正文一个字都没有。正文要完整写进 body（换行写 \\n），核心没有执行这一次调用。"
-            ));
-        }
-        return Ok((text.clone(), note));
-    }
-    let serde_json::Value::Object(fields) = value else {
-        return Err(format!(
-            "[{tool}] 的参数该是一个 JSON 对象（形如 {{\"body\": \"…\"}}），收到的是 {}。核心没有执行这一次调用。",
-            json_kind(&value)
-        ));
-    };
-    let Some(body) = fields.get("body") else {
-        let keys: Vec<&str> = fields.keys().map(String::as_str).collect();
-        return Err(format!(
-            "[{tool}] 的参数里**没有 body**：补丁正文一个字都没收到（收到的键：{}）。正文必须写在 body 里——JSON 字符串，换行写 \\n。核心没有执行这一次调用。",
-            keys.join("、")
-        ));
-    };
-    let Some(text) = body.as_str() else {
-        return Err(format!(
-            "[{tool}] 的 body 不是字符串（收到的是 {}）：补丁正文要当整段文本放进 body。核心没有执行这一次调用。",
-            json_kind(body)
-        ));
-    };
-    if text.trim().is_empty() {
-        return Err(format!(
-            "[{tool}] 的 body 是空的：补丁正文一个字都没有。正文要完整写进 body（换行写 \\n），核心没有执行这一次调用。"
-        ));
-    }
-    Ok((text.to_string(), note))
-}
-
-/// 目的：把"坏在哪"写成一句人话——只说事实（位置 / 缺什么），不猜模型想写什么。
-fn broken_hint(kind: &crate::units::business::llm::api::Malformed) -> String {
-    use crate::units::business::llm::api::Malformed;
-    match kind {
-        Malformed::RawControl { ch, line, tail } => {
-            let mut why = format!(
-                "第 {line} 行的字符串里出现了没转义的{}（U+{:04X}），JSON 不允许这样写。",
-                control_name(*ch),
-                *ch as u32
-            );
-            if let Some(t) = tail {
-                why.push(' ');
-                why.push_str(&tail_hint(t));
-            }
-            why
-        }
-        Malformed::Unclosed(t) => tail_hint(t),
-        Malformed::Syntax(why) => format!("JSON 语法错误：{why}"),
-        Malformed::Shape(why) => format!("JSON 形状不对：{why}"),
-    }
-}
-
-/// 目的：未闭合时"还差什么"的那半句（与信封通道同一口径：断在字符串里 = 内容可能也没写完）。
-fn tail_hint(t: &crate::units::business::llm::api::Tail) -> String {
-    if t.in_string {
-        "JSON 断在字符串中间：缺收尾的引号与右花括号，内容也可能没写完。".to_string()
-    } else if t.missing.is_empty() {
-        "JSON 没写完。".to_string()
-    } else {
-        format!("JSON 没写完：还差 {}", t.missing)
-    }
-}
-
-/// 目的：控制字符的通俗名字（回执里给模型看的是"换行"，不是码点）。
-fn control_name(ch: char) -> &'static str {
-    match ch {
-        '\n' => "换行",
-        '\r' => "回车",
-        '\t' => "制表符",
-        _ => "控制字符",
-    }
-}
-
-/// 目的：JSON 值的种类名（回执里说"收到的是数字"，不把一整段原文倒回去）。
-fn json_kind(v: &serde_json::Value) -> &'static str {
-    match v {
-        serde_json::Value::Null => "null",
-        serde_json::Value::Bool(_) => "布尔值",
-        serde_json::Value::Number(_) => "数字",
-        serde_json::Value::String(_) => "字符串",
-        serde_json::Value::Array(_) => "数组",
-        serde_json::Value::Object(_) => "对象",
-    }
-}
-
-/// 目的：日志里留原始参数时按字符截断（不切坏 UTF-8，也不把整段补丁灌进日志）。
-fn first_chars(s: &str, max: usize) -> String {
-    let mut out: String = s.chars().take(max).collect();
-    if s.chars().nth(max).is_some() {
-        out.push('…');
-    }
-    out
-}
-
 /// 目的：执行一次 shell：按会话的固定授予派生围栏，host 走 ProcessRunner，VM 走 guest。
 /// 约束：没有 scope 这类范围旋钮；围栏恒为沙箱 rw + 模块目录只读，网络按会话档位。
 pub(crate) fn run_shell(
@@ -777,20 +535,15 @@ pub(crate) fn run_shell(
     ask: Option<&dyn crate::kernel::ports::AskUser>,
     cancel: &std::sync::atomic::AtomicBool,
     budget: crate::units::business::tools::api::ResultBudget,
-    gate_facts: &[crate::units::business::tools::api::ObservationFact],
-) -> (ToolOutcome, Option<ShellFacts>, Option<Observations>) {
+) -> (ToolOutcome, Option<ShellFacts>) {
     use crate::units::business::tools::api;
     let Some(schema) = ctx.face.builtin_tools.get(name) else {
-        return (
-            crate::units::pure::tool_names::api::refuse(name),
-            None,
-            None,
-        );
+        return (crate::units::pure::tool_names::api::refuse(name), None);
     };
     let mut call = match api::parse_shell(schema, args_json) {
         Ok(c) => c,
         Err(e) => {
-            return (ToolOutcome::new(false, e), None, None);
+            return (ToolOutcome::new(false, e), None);
         }
     };
     if ctx.face.bench.private.as_os_str().is_empty() {
@@ -799,7 +552,6 @@ pub(crate) fn run_shell(
                 false,
                 "shell 没有私有沙箱（cwd 为空），这次调用没有执行。".to_string(),
             ),
-            None,
             None,
         );
     }
@@ -815,7 +567,7 @@ pub(crate) fn run_shell(
         };
     }
     let started = std::time::Instant::now();
-    // cwd 用**本环境写法**：本机档是宿主路径，虚拟机档是 guest 内路径（与文件工具、提示词同一座路径桥）。
+    // cwd 用**本环境写法**：本机档是宿主路径，虚拟机档是 guest 内路径（与提示词同一座路径桥）。
     let cwd_view = match ctx.face.bench.path_codec.as_ref() {
         Some(codec) => codec.to_view(&ctx.face.bench.private),
         None => ctx.face.bench.private.display().to_string(),
@@ -828,7 +580,7 @@ pub(crate) fn run_shell(
             &mut call.script,
         )
     {
-        return (refuse(e), None, None);
+        return (refuse(e), None);
     }
     let slot = ctx.shell_live.clone();
     if let Some(slot) = &slot {
@@ -848,15 +600,10 @@ pub(crate) fn run_shell(
         budget,
     };
     if let Some(why) = ctx.exec.precheck(&exec) {
-        return (refuse(why), None, None);
+        return (refuse(why), None);
     }
-    let mut observed = None;
     let got = if ctx.face.mode == crate::units::pure::registry_model::api::ToolMode::ShellOnly {
-        let (got, worker) = crate::units::business::agentloop::detail::shell_control::run(
-            ctx, &exec, cancel, gate_facts,
-        );
-        observed = Some(worker);
-        got
+        crate::units::business::agentloop::detail::shell_control::run(ctx, &exec, cancel)
     } else {
         ctx.exec.run(&exec)
     };
@@ -885,7 +632,7 @@ pub(crate) fn run_shell(
     if let Some(slot) = &slot {
         slot.finish(Some(&facts), outcome.ok, &outcome.output);
     }
-    (outcome, Some(facts), observed)
+    (outcome, Some(facts))
 }
 
 /// 目的：外部工具派发：先定模块（信封里的 module；省略时只有唯一模块才兜底），再查该模块的工具表。

@@ -27,7 +27,7 @@ pub struct AgentSession {
     ///   身份与环境不在这里——它们由 params 现渲染（见 docs/tools/tools-and-roles.md 二）。
     pub(crate) dialogue: Vec<Msg>,
     pub(crate) chat: BoxedChat,
-    /// 目的：工具环境：内置文件工具按该 agent 的沙箱放行 + 该 agent 模块声明的外部工具。
+    /// 目的：工具环境：该 agent 的沙箱与工具面（shell / 回报 / 元工具 + 模块声明的外部工具）。
     pub(crate) tools: Option<MemberTools>,
     /// 目的：压缩回合的指令（提示词段；构造时取自册子）。
     pub(crate) compact_prompt: String,
@@ -288,17 +288,6 @@ impl AgentSession {
     pub fn set_reply_seq(&mut self, seq: u64) {
         if let Some(t) = self.tools.as_mut() {
             t.reply_seq = seq;
-        }
-    }
-
-    /// 目的：按落盘转录回填观察账本（重启后的写门禁仍看得到活动窗口里的读）。
-    /// 约束：只给重建路径；没有工具面的会话（核心压缩）无账本可填，因此是空操作。
-    pub fn restore_observations(
-        &mut self,
-        facts: Vec<crate::units::business::tools::api::ObservationFact>,
-    ) {
-        if let Some(t) = self.tools.as_mut() {
-            t.observations.restore_facts(facts);
         }
     }
 
@@ -601,10 +590,6 @@ impl AgentSession {
         self.dialogue.insert(0, summary_message(summary));
         for m in self.marks.iter_mut() {
             *m = m.saturating_sub(cut) + 1;
-        }
-        // 被压进摘要的那段工具行不再发给模型：它们的观察证据一并作废（重读比误改便宜）。
-        if let Some(t) = self.tools.as_mut() {
-            t.observations.retain_from(plan.up_to);
         }
         Some(self.note_compacted(plan.up_to, summary))
     }

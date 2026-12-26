@@ -164,7 +164,7 @@ pub(crate) fn agent_crud_and_work_with_agents() {
             .unwrap_err()
             .contains("不能为空")
     );
-    // 模块可以为空：零模块 agent 只用内建文件工具，照样合法。
+    // 模块可以为空：零模块 agent 经 shell / CLI 读写文件，照样合法。
     agent_upsert(&mut core, "零模块", &[], "", "").unwrap();
     assert_eq!(
         core.registry()

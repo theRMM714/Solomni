@@ -29,15 +29,12 @@ use crate::units::business::prompt::ports::PromptSource;
 use crate::units::business::runtime::service::Core;
 use crate::units::business::session_model::api::{HistoryView, SessionMeta};
 use crate::units::business::tools::ports::SystoolsSource;
-use crate::units::business::tools::ports::{FileRead, SysIo};
 use crate::units::business::workspace::ports::WorkspaceStore;
 use crate::units::pure::registry_model::api::ModelEntry;
 use crate::units::pure::registry_model::api::Provider;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 pub(crate) mod assembly;
 mod chat;

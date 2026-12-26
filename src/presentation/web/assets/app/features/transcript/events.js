@@ -120,7 +120,7 @@ function absorb(s, ev) {
       }
       return true;
     case 'tool_call':
-      // 工具调用发生在轮与轮之间：按到达顺序插进流式块里（module 为空 = 内置 read/write）。
+      // 工具调用发生在轮与轮之间：按到达顺序插进流式块里（module 为空 = 系统工具）。
       s.live.push({ kind: 'tool', tool: ev });
       // agent 提交会改共享区 head：让状态栏 / 提交弹窗下次刷新时跟上。
       if (ev.name === 'work_commit') s.workDirty = true;

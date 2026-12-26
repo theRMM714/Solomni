@@ -33,7 +33,7 @@ pub(crate) fn continue_hint_is_derived_from_the_session_state() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
         Arc::new(InMemoryPackages::empty()),
     );
     // 伪造 meta 的装配：工作区没走过创建，得先补一条记录（策略是会话引用的那条）。
@@ -87,7 +87,7 @@ pub(crate) fn stopped_session_offers_enable_instead_of_continue() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
         Arc::new(InMemoryPackages::empty()),
     );
     // 伪造 meta 的装配：工作区没走过创建，得先补一条记录（策略是会话引用的那条）。
@@ -141,7 +141,7 @@ pub(crate) fn archive_hides_dispatch_and_restore_brings_it_back() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
         Arc::new(InMemoryPackages::empty()),
     );
     // 伪造 meta 的装配：工作区没走过创建，得先补一条记录（策略是会话引用的那条）。
@@ -277,7 +277,7 @@ pub(crate) fn root_edit_keeps_child_narrowing_and_child_cannot_widen() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
         true,
     );
     let parent = core
@@ -363,7 +363,7 @@ pub(crate) fn creation_writes_the_chosen_profile_into_the_root_ceiling() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
         true,
     );
     let mut spec = work("wv", SINGLE, &["a"]);
@@ -391,7 +391,7 @@ pub(crate) fn creation_rejects_online_profile_when_the_policy_cannot_reach_netwo
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
         false,
     );
     let mut spec = work("wv-off", SINGLE, &["a"]);
@@ -422,7 +422,7 @@ pub(crate) fn edit_rejects_online_profile_when_the_policy_cannot_reach_network()
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
         false,
     );
     let mut base = work("wv-edit-off", SINGLE, &["a"]);
@@ -460,7 +460,7 @@ pub(crate) fn quick_profile_switch_updates_root_and_children_cannot_widen() {
         Arc::new(SilentRunner),
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
         Arc::clone(&hist),
-        Arc::new(InMemorySysIo::new()),
+        Arc::new(MemoryFiles::new()),
         true,
     );
     let mut spec = execute_work("p", &["a"], "需求");
