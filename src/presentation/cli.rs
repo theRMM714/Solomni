@@ -600,91 +600,18 @@ pub(crate) fn work_cli_dispatch(raw: &[String]) -> Option<i32> {
     Some(code)
 }
 
-/// 目的：一条 `work_cli_*` 命令按统一 schema 解析后的参数转回 old work CLI 的参数表并执行。
-/// 约束：这是 C2 迁移的临时执行桥；后续「库纯化」时会改为类型化调用。
-fn work_cli_argv(op: &Op, args: &serde_json::Value, json: bool) -> Vec<String> {
-    let mut argv: Vec<String> = vec![op.cli.last().cloned().unwrap_or_default()];
-    let Some(params) = op.schema.params.as_ref() else {
-        if json {
-            argv.push("--json".to_string());
-        }
-        return argv;
-    };
-    let mut slots: Vec<(u32, &String)> = params
-        .iter()
-        .filter_map(|(name, p)| p.positional.map(|i| (i, name)))
-        .collect();
-    slots.sort_by_key(|(i, _)| *i);
-    for (_, name) in &slots {
-        if let Some(value) = args.get(*name) {
-            if let Some(s) = value.as_str() {
-                argv.push(s.to_string());
-            } else {
-                argv.push(value.to_string());
-            }
-        }
-    }
-    for (name, p) in params {
-        if p.positional.is_some() || p.rest {
-            continue;
-        }
-        let Some(value) = args.get(name) else {
-            continue;
-        };
-        if p.ty.name() == "boolean" {
-            if value.as_bool() == Some(true) {
-                argv.push(format!("--{}", name));
-            }
-            continue;
-        }
-        let values: Vec<String> = match value {
-            serde_json::Value::Array(items) => items
-                .iter()
-                .map(|v| {
-                    v.as_str()
-                        .map(str::to_string)
-                        .unwrap_or_else(|| v.to_string())
-                })
-                .collect(),
-            serde_json::Value::String(s) => vec![s.clone()],
-            other => vec![other.to_string()],
-        };
-        for value in values {
-            argv.push(format!("--{}", name));
-            argv.push(value);
-        }
-    }
-    if let Some((name, _)) = params.iter().find(|(_, p)| p.rest)
-        && let Some(value) = args.get(name)
-    {
-        match value {
-            serde_json::Value::Array(items) => {
-                for item in items {
-                    argv.push(
-                        item.as_str()
-                            .map(str::to_string)
-                            .unwrap_or_else(|| item.to_string()),
-                    );
-                }
-            }
-            serde_json::Value::String(s) => argv.push(s.clone()),
-            other => argv.push(other.to_string()),
-        }
-    }
-    if json {
-        argv.push("--json".to_string());
-    }
-    argv
-}
-
 /// 目的：执行一条已按统一声明解析的 work_cli_* 命令（给根前入口与 TUI handler 共用）。
 pub(crate) fn work_cli_execute(
     op: &Op,
     args: &serde_json::Value,
     json: bool,
 ) -> (String, String, i32) {
-    let argv = work_cli_argv(op, args, json);
-    let out = crate::units::business::versions::api::work_cli_execute(&argv);
+    let out = crate::units::business::versions::api::work_cli_execute(&op.id, args, json)
+        .unwrap_or_else(|| solomni_work::api::CliOutcome {
+            code: 2,
+            stdout: String::new(),
+            stderr: format!("未知的 work 命令：{}\n", op.id),
+        });
     (out.stdout, out.stderr, out.code)
 }
 #[cfg(test)]

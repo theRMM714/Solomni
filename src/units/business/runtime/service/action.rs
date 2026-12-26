@@ -14,6 +14,7 @@ use crate::units::business::versions::api::{
 use crate::units::pure::registry_model::api::AgentMeta;
 
 // 三个子模块各管一类动作：建会话 / 模块工具 / 登记处。
+mod local_cli;
 mod module;
 mod registry;
 mod session;
@@ -124,23 +125,8 @@ impl Handle {
             }
             return self.run_module_action(caller, id, args);
         }
-        // filetools 是 shell 本地命令：Role（agent 工具调用）必须经 shell 执行才能套上那一席的围栏。
-        // 人的 CLI / Web 走同一份命令声明，直接进 filetools 单元的适配。
-        if id.starts_with("filetools_") {
-            if matches!(caller, Caller::Role { .. }) {
-                return Err(
-                    "filetools 是 shell 本地命令：请经 shell 的 `solomni filetools …` 执行"
-                        .to_string(),
-                );
-            }
-            let reply = crate::units::business::filetools::api::run(id, args, false);
-            if reply.code != 0 {
-                return Err(reply.text);
-            }
-            return Ok(CommandResult::Done(serde_json::json!({
-                "ok": true,
-                "output": reply.text,
-            })));
+        if let Some(result) = local_cli::try_run(id, caller, args) {
+            return result;
         }
         let s = |k: &str| {
             args.get(k)
@@ -928,7 +914,18 @@ impl CommandOps for Handle {
         let r = if id.starts_with("module.") {
             self.execute_action(&id, &caller, &call.args, call.out)
         } else {
-            match self.book.get(&id) {
+            let schema = self.book.get(&id).cloned().or_else(|| {
+                self.commands
+                    .commands()
+                    .iter()
+                    .find(|c| c.name == id)
+                    .map(|c| solomni_cli::ToolSchema {
+                        desc: c.desc.clone().unwrap_or_else(|| c.brief.clone()),
+                        params: c.params.clone(),
+                        parallel: c.parallel,
+                    })
+            });
+            match schema {
                 None => Err(format!("未知动作：{}", id)),
                 Some(schema) => {
                     let mut args = call.args;
@@ -948,7 +945,7 @@ impl CommandOps for Handle {
                     } else {
                         schema
                             .check(&args)
-                            .map_err(|fault| arg_fault_text(&id, schema, &fault))
+                            .map_err(|fault| arg_fault_text(&id, &schema, &fault))
                     };
                     match checked {
                         Err(e) => Err(e),

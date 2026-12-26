@@ -291,9 +291,97 @@ pub trait Versions: Send + Sync {
 }
 
 /// 目的：本单元拥有的 命令声明（会话 work_* 在 `commands.yaml`，独立 work CLI 在 `work_cli_commands.yaml`）；组合根的 `catalog` 显式收取后拼进 `CommandBook`。
-/// 目的：独立 work CLI 的根前执行入口——presentation 不直接取 work_cli 内部，只经本单元的 api。
-pub fn work_cli_execute(args: &[String]) -> solomni_work::api::CliOutcome {
-    super::work_cli::execute(args)
+/// 目的：独立 work CLI 命令按统一 schema 的参数对象执行（根前 CLI 与 CommandOps 共用）。
+/// 约束：presentation / runtime 不直接取 work_cli 内部，只经本函数的 api。
+pub fn work_cli_execute(
+    id: &str,
+    args: &serde_json::Value,
+    json: bool,
+) -> Option<solomni_work::api::CliOutcome> {
+    let all = commands().ok()?;
+    let command = all.iter().find(|c| c.name == id)?;
+    let argv = work_cli_argv(command, args, json);
+    Some(super::work_cli::execute(&argv))
+}
+
+/// 目的：把一条 work_cli 命令的统一 schema 参数对象转回执行层的 argv（命令行词法）。
+fn work_cli_argv(
+    command: &solomni_cli::Command,
+    args: &serde_json::Value,
+    json: bool,
+) -> Vec<String> {
+    let mut argv: Vec<String> = vec![command.cli.last().cloned().unwrap_or_default()];
+    let Some(params) = command.params.as_ref() else {
+        if json {
+            argv.push("--json".to_string());
+        }
+        return argv;
+    };
+    let mut slots: Vec<(u32, &String)> = params
+        .iter()
+        .filter_map(|(name, p)| p.positional.map(|i| (i, name)))
+        .collect();
+    slots.sort_by_key(|(i, _)| *i);
+    for (_, name) in &slots {
+        if let Some(value) = args.get(*name) {
+            if let Some(s) = value.as_str() {
+                argv.push(s.to_string());
+            } else {
+                argv.push(value.to_string());
+            }
+        }
+    }
+    for (name, p) in params {
+        if p.positional.is_some() || p.rest {
+            continue;
+        }
+        let Some(value) = args.get(name) else {
+            continue;
+        };
+        if p.ty.name() == "boolean" {
+            if value.as_bool() == Some(true) {
+                argv.push(format!("--{}", name));
+            }
+            continue;
+        }
+        let values: Vec<String> = match value {
+            serde_json::Value::Array(items) => items
+                .iter()
+                .map(|v| {
+                    v.as_str()
+                        .map(str::to_string)
+                        .unwrap_or_else(|| v.to_string())
+                })
+                .collect(),
+            serde_json::Value::String(s) => vec![s.clone()],
+            other => vec![other.to_string()],
+        };
+        for value in values {
+            argv.push(format!("--{}", name));
+            argv.push(value);
+        }
+    }
+    if let Some((name, _)) = params.iter().find(|(_, p)| p.rest)
+        && let Some(value) = args.get(name)
+    {
+        match value {
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    argv.push(
+                        item.as_str()
+                            .map(str::to_string)
+                            .unwrap_or_else(|| item.to_string()),
+                    );
+                }
+            }
+            serde_json::Value::String(s) => argv.push(s.clone()),
+            other => argv.push(other.to_string()),
+        }
+    }
+    if json {
+        argv.push("--json".to_string());
+    }
+    argv
 }
 
 pub fn commands() -> Result<Vec<solomni_cli::Command>, String> {

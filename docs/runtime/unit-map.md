@@ -28,6 +28,7 @@
 | `src/units/business/runtime/service/control.rs` | 会话子树控制：`stop_tree` 级联停止与 `void_gates` 作废等待中的裁决 |
 | `src/units/business/runtime/service/bridge.rs` | 代理工具的队列桥 `ProxyBridge`（实现 `proxy` 的 `ProxyHost`）、`Core` 的 `proxy_*` 视图族与 `inject_proxy_handler` |
 | `src/units/business/runtime/service/action.rs` | 命令分发主干：`base64_decode`、`authorize_action` / `audit_action` / `execute_action` 的分派与 `CommandOps` 实现，以及建会话载荷的核心两步（`prepare_session` / `commit_session`）、工作区台账臂（`rename_workspace` / `rebind_workspace_root` / `reveal_workspace_root`） |
+| `src/units/business/runtime/service/action/local_cli.rs` | 产品本地 CLI 命令的 CommandOps 适配：`filetools_*` 与 `work_cli_*` 的 Role 守卫、单元 api 调用与回执形状 |
 | `src/units/business/runtime/service/action/session.rs` | 建会话与控会话动作：`create_session_call` / `control_session_call` / `build_new_session` |
 | `src/units/business/runtime/service/action/module.rs` | 模块工具动作：可用性判定、授权、清单解析与执行（`run_module_action`） |
 | `src/units/business/runtime/service/action/registry.rs` | 登记处动作与设置：`execute_registry` / `apply_settings` / `probe_json`，以及探测回包的纯逻辑 `probe_view` 与其单测 |
