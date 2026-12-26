@@ -2165,6 +2165,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "solomni-filetools"
+version = "0.1.0"
+dependencies = [
+ "globset",
+ "ignore",
+ "regex",
+ "serde",
+ "serde_json",
+ "solomni-fs",
+]
+
+[[package]]
 name = "solomni-fs"
 version = "0.1.0"
 dependencies = [
