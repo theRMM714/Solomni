@@ -22,6 +22,7 @@
 | `catalog`：`packages`（运行包） | [README.md](packages/README.md)、[unit-map.md](packages/unit-map.md) |
 | `catalog`：`secrets`（隐秘字段） | [README.md](secrets/README.md)、[unit-map.md](secrets/unit-map.md) |
 | `tools`（工具与围栏） | [README.md](tools/README.md)、[unit-map.md](tools/unit-map.md)、[tools-and-roles.md](tools/tools-and-roles.md) |
+| `filetools`（文件工具命令） | [README.md](filetools/README.md)、[unit-map.md](filetools/unit-map.md) |
 | 文件工具（`solomni filetools`）与通用文件原语（`solomni-fs`） | [tools-and-roles.md](tools/tools-and-roles.md) 的「文件工具」、[kernel/unit-map.md](kernel/unit-map.md) 的「solomni-fs」 |
 | `permission`（权限） | [README.md](permission/README.md)、[unit-map.md](permission/unit-map.md) |
 | `receipt`（产品回执码表） | [README.md](receipt/README.md)、[unit-map.md](receipt/unit-map.md) |

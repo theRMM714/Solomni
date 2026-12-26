@@ -45,6 +45,7 @@ fn command_book_is_assembled_from_unit_contributions() {
         crate::units::business::catalog::modules::api::commands(),
         crate::units::business::catalog::registry::api::commands(),
         crate::units::business::catalog::secrets::api::commands(),
+        crate::units::business::filetools::api::commands(),
         crate::units::business::residents::api::commands(),
         crate::units::business::runtime::api::commands(),
         crate::units::business::session_ops::api::commands(),
@@ -603,4 +604,37 @@ fn help_hierarchy_lists_resources_actions_and_params() {
     assert!(create.contains("--mode"), "{create}");
     assert!(create.contains("single|proxy"), "{create}");
     assert!(catalog::help_for_words(&["session", "bogus"], false).is_err());
+}
+
+/// 目的：filetools 9 条命令进统一命令簿，但保持 `tool: false`：只经 shell 的 CLI，不进 agent 的 allowed 工具面。
+#[test]
+fn filetools_commands_are_shell_bound_cli_declarations() {
+    let names = [
+        "filetools_read", "filetools_list", "filetools_grep", "filetools_diff",
+        "filetools_write", "filetools_edit", "filetools_patch", "filetools_delete",
+        "filetools_move",
+    ];
+    for name in names {
+        let cmd = book()
+            .commands()
+            .iter()
+            .find(|c| c.name == name)
+            .unwrap_or_else(|| panic!("命令簿里没有 {name}"));
+        assert!(!cmd.tool, "{name} 不应进工具总表");
+        assert_eq!(cmd.visibility, "user");
+        assert_eq!(cmd.runtime, Runtime::None);
+        let sub = name.strip_prefix("filetools_").expect("filetools 前缀");
+        assert_eq!(cmd.cli, vec!["filetools".to_string(), sub.to_string()]);
+    }
+    let op = ops().find("filetools_read").expect("filetools_read 有 op");
+    assert_eq!(
+        op.schema.params.as_ref().unwrap()["offset"]
+            .default
+            .as_ref()
+            .and_then(|v| v.as_i64()),
+        Some(1)
+    );
+    let profiles = include_str!("../../systools/profiles.yaml");
+    assert!(!profiles.contains("filetools_"), "不得把 filetools 加进 agent 工具面");
+    assert!(catalog::help_for_words(&["filetools"], false).unwrap().contains("read"));
 }

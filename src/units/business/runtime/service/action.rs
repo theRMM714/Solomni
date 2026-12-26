@@ -124,6 +124,21 @@ impl Handle {
             }
             return self.run_module_action(caller, id, args);
         }
+        // filetools 是 shell 本地命令：Role（agent 工具调用）必须经 shell 执行才能套上那一席的围栏。
+        // 人的 CLI / Web 走同一份命令声明，直接进 filetools 单元的适配。
+        if id.starts_with("filetools_") {
+            if matches!(caller, Caller::Role { .. }) {
+                return Err("filetools 是 shell 本地命令：请经 shell 的 `solomni filetools …` 执行".to_string());
+            }
+            let reply = crate::units::business::filetools::api::run(id, args, false);
+            if reply.code != 0 {
+                return Err(reply.text);
+            }
+            return Ok(CommandResult::Done(serde_json::json!({
+                "ok": true,
+                "output": reply.text,
+            })));
+        }
         let s = |k: &str| {
             args.get(k)
                 .and_then(|v| v.as_str())

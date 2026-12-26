@@ -121,6 +121,10 @@ fn main() {
     if let Some(code) = presentation::cli::standalone::dispatch(&raw_args[1..]) {
         std::process::exit(code);
     }
+    // filetools 是统一 commands 声明里的本地命令，不取产品根也不装配核心。
+    if let Some(code) = presentation::cli::filetools_cli_dispatch(&raw_args[1..]) {
+        std::process::exit(code);
+    }
     // `--setup path` 生成的 shim 会把 `--root <安装根>` 放在最前面；独立入口不需要产品根，
     // 因此允许跳过这个前缀再认一级词（比如 shim 里的 `solomni filetools ...`）。
     let mut standalone_at = 1usize;
@@ -131,6 +135,11 @@ fn main() {
         && standalone_at < raw_args.len()
         && presentation::cli::standalone::find(&raw_args[standalone_at]).is_some()
         && let Some(code) = presentation::cli::standalone::dispatch(&raw_args[standalone_at..])
+    {
+        std::process::exit(code);
+    }
+    if standalone_at > 1
+        && let Some(code) = presentation::cli::filetools_cli_dispatch(&raw_args[standalone_at..])
     {
         std::process::exit(code);
     }

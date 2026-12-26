@@ -14,20 +14,20 @@
 ```mermaid
 flowchart RL
   K_usecase["usecase · 用例<br/>8 个单元"]
-  K_mechanism["mechanism · 状态与机制<br/>25 个单元"]
+  K_mechanism["mechanism · 状态与机制<br/>26 个单元"]
   K_pure["pure · 纯<br/>7 个单元"]
   K_mechanism -->|"132 处 / 38 对"| K_pure
   K_usecase -->|"113 处 / 20 对"| K_pure
-  K_usecase -->|"490 处 / 65 对"| K_mechanism
+  K_usecase -->|"491 处 / 66 对"| K_mechanism
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
 | mechanism · 状态与机制 | pure · 纯 | 38 | 132 |
 | usecase · 用例 | pure · 纯 | 20 | 113 |
-| usecase · 用例 | mechanism · 状态与机制 | 65 | 490 |
+| usecase · 用例 | mechanism · 状态与机制 | 66 | 491 |
 
-> 3 种跨种类边、123 对单元、735 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨种类边、124 对单元、736 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-kinds -->
 
 ## 二、同种类：没有先后，只有不成环
@@ -192,6 +192,7 @@ flowchart RL
 | `lifecycle` | `tools` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `proxy` | `session_model` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `proxy` | `tools` | usecase · 用例 → mechanism · 状态与机制 | 1 |
+| `runtime` | `filetools` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `runtime` | `context` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `runtime` | `content` | usecase · 用例 → mechanism · 状态与机制 | 1 |
 | `runtime` | `provision` | usecase · 用例 → mechanism · 状态与机制 | 1 |
@@ -241,7 +242,7 @@ flowchart RL
 | `workbench` | `exec_model` | mechanism · 状态与机制 → pure · 纯 | 1 |
 | `workspace` | `layout` | mechanism · 状态与机制 → pure · 纯 | 1 |
 
-> 123 对跨种类边；方向一律向内（用例 → 机制 → 纯），成环与反向由 `tests/gates/structure/units.js` 与 `structure/dependency` 判红，本表只记现状。
+> 124 对跨种类边；方向一律向内（用例 → 机制 → 纯），成环与反向由 `tests/gates/structure/units.js` 与 `structure/dependency` 判红，本表只记现状。
 <!-- END:dependency-cross -->
 
 ## 检查

@@ -187,3 +187,15 @@ pub(crate) fn create_session_handler(
     }
     crate::units::business::runtime::api::cli_action_handler(ctx, op, args)
 }
+
+/// 目的：filetools 命令的终端 handler：统一 schema 已校验参数，这里只把结果按文本或 JSON 交回终端。
+pub(crate) fn filetools_handler(
+    ctx: &CliContext,
+    _system: &(dyn System + 'static),
+    op: &Op,
+    args: &Value,
+) -> Outcome {
+    let reply = crate::units::business::filetools::api::run(&op.id, args, ctx.opts.json);
+    crate::presentation::cli::write_out(format_args!("{}", reply.text), false);
+    Outcome::Done(reply.code)
+}
