@@ -349,3 +349,43 @@ fn action_table_rejects_unknown_id_value_and_caller() {
         .unwrap_err();
     assert!(err.contains("不由分发器执行"), "{}", err);
 }
+
+/// 目的：work_cli_* 也走 CommandOps 的同一份 commands 声明；User 可执行，Role 不走它。
+#[test]
+fn commandops_validates_and_executes_work_cli_declarations() {
+    let handle = spawn(Vec::new(), Vec::new());
+    let faces = Faces::from_handle(&handle);
+    let call = CommandCall {
+        id: "work_cli_version".to_string(),
+        args: serde_json::json!({}),
+        caller: Caller::User,
+        out: Output::Final,
+    };
+    let result = faces
+        .commands
+        .execute(call)
+        .expect("work_cli_version 经 CommandOps 可执行");
+    match result {
+        CommandResult::Done(v) => {
+            assert!(
+                v["output"].as_str().unwrap().contains("solomni-work"),
+                "{v}"
+            );
+        }
+        _ => panic!("work_cli_version 应给 Done 回执"),
+    }
+    let role = faces
+        .commands
+        .execute(CommandCall {
+            id: "work_cli_version".to_string(),
+            args: serde_json::json!({}),
+            caller: Caller::Role {
+                role: "agent".to_string(),
+                work: "w".to_string(),
+                agent: "a".to_string(),
+            },
+            out: Output::Final,
+        })
+        .unwrap_err();
+    assert!(role.contains("独立 work CLI"), "{role}");
+}
