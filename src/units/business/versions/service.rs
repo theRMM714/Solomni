@@ -892,7 +892,7 @@ impl dw::Versions for VersionService {
         agent: &str,
         scope: &crate::units::pure::permission::api::SharedScope,
         args: &[String],
-    ) -> Result<solomni_work::cli::CliOutcome, String> {
+    ) -> Result<solomni_work::api::CliOutcome, String> {
         let _g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
         let sw = self.session_work(work, agent)?;
         let svc = WorkService::with_backend(Arc::new(ScopedBackend {

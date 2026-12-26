@@ -287,7 +287,7 @@ pub trait Versions: Send + Sync {
         agent: &str,
         scope: &crate::units::pure::permission::api::SharedScope,
         args: &[String],
-    ) -> Result<solomni_work::cli::CliOutcome, String>;
+    ) -> Result<solomni_work::api::CliOutcome, String>;
 }
 
 /// 目的：本单元拥有的 命令声明（会话 work_* 在 `commands.yaml`，独立 work CLI 在 `work_cli_commands.yaml`）；组合根的 `catalog` 显式收取后拼进 `CommandBook`。
