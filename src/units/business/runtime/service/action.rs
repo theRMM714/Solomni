@@ -264,7 +264,10 @@ impl Handle {
                     author: "user".to_string(),
                     time: crate::kernel::api::procs::unix_seconds(),
                 };
-                let report = self.call(move |core| core.work_history_squash(&work, &req))?;
+                let report = self.call(move |core| {
+                    core.session_ops
+                        .work_history_squash(&core.turn, &work, &req)
+                })?;
                 Ok(CommandResult::Done(
                     serde_json::json!({ "ok": true, "report": report }),
                 ))
@@ -512,7 +515,8 @@ impl Handle {
             "work_status" => {
                 let sid = version_sid(args)?;
                 let agent = str_arg_opt(args, "agent");
-                let r = self.call(move |core| core.work_status(&sid, agent.as_deref()))?;
+                let r =
+                    self.call(move |core| core.session_ops.work_status(&sid, agent.as_deref()))?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_status(&r), "status": r
                 })))
@@ -521,14 +525,14 @@ impl Handle {
                 let sid = version_sid(args)?;
                 let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
                 let before = commit_id_arg(args, "before")?;
-                let r = self.call(move |core| core.work_log(&sid, limit, before))?;
+                let r = self.call(move |core| core.session_ops.work_log(&sid, limit, before))?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_log(&r), "log": r
                 })))
             }
             "work_history_targets" => {
                 let sid = version_sid(args)?;
-                let r = self.call(move |core| core.work_history_targets(&sid))?;
+                let r = self.call(move |core| core.session_ops.work_history_targets(&sid))?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "targets": r
                 })))
@@ -547,7 +551,13 @@ impl Handle {
                     args.get("page_size").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
                 let view = str_arg_opt(args, "view");
                 let r = self.call(move |core| {
-                    core.work_history_page(&sid, &worktree, page, page_size, view.as_deref())
+                    core.session_ops.work_history_page(
+                        &sid,
+                        &worktree,
+                        page,
+                        page_size,
+                        view.as_deref(),
+                    )
                 })?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "history": r
@@ -559,11 +569,14 @@ impl Handle {
                     .ok_or_else(|| "work_show 要给 commit（提交号）".to_string())?;
                 let mut v = match str_arg_opt(args, "path") {
                     Some(p) => {
-                        let r = self.call(move |core| core.work_commit_file(&sid, commit, &p))?;
+                        let r = self.call(move |core| {
+                            core.session_ops.work_commit_file(&sid, commit, &p)
+                        })?;
                         serde_json::json!({ "output": render_show_file(&r), "file": r })
                     }
                     None => {
-                        let r = self.call(move |core| core.work_commit_view(&sid, commit))?;
+                        let r =
+                            self.call(move |core| core.session_ops.work_commit_view(&sid, commit))?;
                         serde_json::json!({ "output": render_show(&r), "commit": r })
                     }
                 };
@@ -583,7 +596,8 @@ impl Handle {
                     paths: str_list(args, "paths")?,
                     commit: commit_id_arg(args, "commit")?,
                 };
-                let r = self.call(move |core| core.work_diff(&sid, agent.as_deref(), &req))?;
+                let r = self
+                    .call(move |core| core.session_ops.work_diff(&sid, agent.as_deref(), &req))?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_diff(&r), "diff": r
                 })))
@@ -591,7 +605,10 @@ impl Handle {
             "work_pull" => {
                 let sid = version_sid(args)?;
                 let agent = str_arg_opt(args, "agent");
-                let r = self.call(move |core| core.work_pull(&sid, agent.as_deref()))?;
+                let r = self.call(move |core| {
+                    core.session_ops
+                        .work_pull(&core.turn, &sid, agent.as_deref())
+                })?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_pull(&r), "pull": r
                 })))
@@ -599,7 +616,8 @@ impl Handle {
             "work_sync" => {
                 let sid = version_sid(args)?;
                 let paths = str_list(args, "paths")?;
-                let r = self.call(move |core| core.work_sync(&sid, &paths))?;
+                let r =
+                    self.call(move |core| core.session_ops.work_sync(&core.turn, &sid, &paths))?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_sync(&r), "sync": r
                 })))
@@ -608,7 +626,10 @@ impl Handle {
                 let sid = version_sid(args)?;
                 let agent = str_arg_opt(args, "agent");
                 let paths = str_list(args, "paths")?;
-                let r = self.call(move |core| core.work_restore(&sid, agent.as_deref(), &paths))?;
+                let r = self.call(move |core| {
+                    core.session_ops
+                        .work_restore(&core.turn, &sid, agent.as_deref(), &paths)
+                })?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_restore(&r), "restore": r
                 })))
@@ -617,7 +638,10 @@ impl Handle {
                 let sid = version_sid(args)?;
                 let agent = str_arg_opt(args, "agent");
                 let paths = str_list(args, "paths")?;
-                let r = self.call(move |core| core.work_add(&sid, agent.as_deref(), &paths))?;
+                let r = self.call(move |core| {
+                    core.session_ops
+                        .work_add(&core.turn, &sid, agent.as_deref(), &paths)
+                })?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_add(&r)
                 })))
@@ -626,8 +650,14 @@ impl Handle {
                 let sid = version_sid(args)?;
                 let agent = str_arg_opt(args, "agent");
                 let message = str_arg_opt(args, "message").unwrap_or_default();
-                let r = self
-                    .call(move |core| core.work_commit_staged(&sid, agent.as_deref(), &message))?;
+                let r = self.call(move |core| {
+                    core.session_ops.work_commit_staged(
+                        &core.turn,
+                        &sid,
+                        agent.as_deref(),
+                        &message,
+                    )
+                })?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_commit(&r)
                 })))
@@ -636,8 +666,10 @@ impl Handle {
                 let sid = version_sid(args)?;
                 let agent = str_arg_opt(args, "agent");
                 let accept = str_list(args, "accept_main_loss")?;
-                let r =
-                    self.call(move |core| core.work_push_branch(&sid, agent.as_deref(), &accept))?;
+                let r = self.call(move |core| {
+                    core.session_ops
+                        .work_push_branch(&core.turn, &sid, agent.as_deref(), &accept)
+                })?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_push(&r)
                 })))
@@ -646,7 +678,10 @@ impl Handle {
                 let sid = version_sid(args)?;
                 let op = str_arg_opt(args, "op").unwrap_or_else(|| "list".to_string());
                 let patterns = str_list(args, "patterns")?;
-                let r = self.call(move |core| core.work_ignore(&sid, &op, &patterns))?;
+                let r = self.call(move |core| {
+                    core.session_ops
+                        .work_ignore(&core.turn, &sid, &op, &patterns)
+                })?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_ignore(&r)
                 })))
