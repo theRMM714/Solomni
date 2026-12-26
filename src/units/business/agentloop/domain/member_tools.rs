@@ -700,7 +700,8 @@ pub fn catalog_of(
 }
 
 /// 目的：把一条能力 id 投影成人类 CLI 前缀（不含 solomni）。有 cli 路径的用命令表；
-///   work_* 用 work 子命令；模块工具用 模块 工具；其余走已有的 tool run 资源。
+///   模块工具用 模块 工具；其余走已有的 tool run 资源（`work_*` 不再猜 `work add`：
+///   `solomni work <子命令>` 是独立 work CLI 的名称，不是会话 work 命令）。
 pub(crate) fn shell_cli_spelling(
     id: &str,
     commands: Option<&crate::units::business::tools::api::CommandBook>,
@@ -710,9 +711,6 @@ pub(crate) fn shell_cli_spelling(
         && !cmd.cli.is_empty()
     {
         return cmd.cli.join(" ");
-    }
-    if let Some(rest) = id.strip_prefix("work_") {
-        return format!("work {}", rest.replace('_', "-"));
     }
     if let Some((module, name)) = id.split_once('.')
         && modules
