@@ -13,19 +13,19 @@
 
 const JOURNEYS = [
   { id: "registry", unit: "catalog", title: "登记处：供应商 + 模型 + 两个 agent", deps: [] },
-  { id: "single-write", unit: "conversation", title: "单 agent：内置 write 落私沙箱 + 转录结构 + 删除回档", deps: ["registry"] },
+  { id: "single-write", unit: "conversation", title: "单 agent：shell 调 filetools 新建落私沙箱 + 转录结构", deps: ["registry"] },
   { id: "shell", unit: "tools", title: "零模块 shell：成功与退出码都落成工具行 + 回环中继拒产品端口（真机围栏档）", deps: ["registry"], requires: ["E2E_FENCE_LIVE"] },
   { id: "modules", unit: "tools", title: "多模块 cwd + 漏写 module 时唯一裸名回收", deps: ["registry"] },
   { id: "files", unit: "conversation", title: "上传不覆盖 + 文件清单 + @ 引用改写（含空格与句读）", deps: ["single-write"] },
   { id: "bad-envelope", unit: "tools", title: "非法工具信封：失败工具行且 JSON 不上屏", deps: ["registry"] },
   { id: "unclosed-envelope", unit: "tools", title: "未闭合信封：正文保留、坏 JSON 不上屏", deps: ["registry"] },
   { id: "abs-path", unit: "tools", title: "外部工具用真实绝对路径读投喂文件", deps: ["registry"] },
-  { id: "patch", unit: "tools", title: "自由格式补丁：原文落盘、不上屏", deps: ["registry"] },
+  { id: "patch", unit: "tools", title: "经 shell filetools 打补丁：先读版本、Expect 校验落盘、原文不上屏", deps: ["registry"] },
   { id: "prose", unit: "tools", title: "正文 + 工具信封同一轮：正文进转录，信封不上屏", deps: ["registry"] },
   { id: "mcp", unit: "tools", title: "MCP 常驻服务：真进程调用，回执与本地摘要对账", deps: ["registry"] },
   { id: "real-tools", unit: "tools", title: "三语言真模块链路 + 资产契约（PNG / MP4）", deps: ["registry"] },
   { id: "run-module", unit: "tools", title: "不经 AI 直跑模块工具（含运行包 PATH）", deps: ["registry"] },
-  { id: "native-tools", unit: "llm", title: "原生工具调用：一次回复两个调用，协议形状由假供应商核对", deps: ["registry"] },
+  { id: "native-tools", unit: "llm", title: "原生工具调用：一次回复两条 shell 调用（filetools 落盘），协议形状由假供应商核对", deps: ["registry"] },
   { id: "proxy", unit: "conversation", title: "代理模式：自己挑人、建子工作、停止即全停", deps: ["registry"] },
   // 依赖 native-tools：vm 段的假供应商按**原生槽位**回话（见 mock.js 的虚拟机档分支），
   // 而 m1 的通道要由 native-tools 的探测改写成 native——少了这条前置，工具调用会被核心按信封通道拒掉。

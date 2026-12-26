@@ -1,4 +1,4 @@
-// 一次性 e2e 假供应商：按提示词内容决定回哪种信封（内置工具 / 外部工具 / 讨论 / 回报 / 推荐 / 代拟 / 验收 / 回环中继对照）。
+// 一次性 e2e 假供应商：按提示词内容决定回哪种信封（shell + filetools / 外部工具 / 讨论 / 回报 / 推荐 / 代拟 / 验收 / 回环中继对照）。
 // 路径模型：核心会把"真实根目录"渲染进系统提示词，所以这里**从提示词里解析出根**再用（不在夹具里写死机器路径）。
 // 支持流式（j.stream）与非流式。
 const http = require('http');
@@ -116,12 +116,11 @@ http.createServer((req, res) => {
         content = JSON.stringify({ type: 'say', text: '端点验完了' });
       }
     } else if (sys.includes('【工作环境】') && user.includes('原生多调用') && !sawToolResult) {
-      // 原生通道：一次回复里给**两个**调用（各写一个文件）——验证协议形状与"一条助手消息 + N 条结果"。
-      const a = (sandboxRoot || 'sandbox-root') + '/native-a.txt';
-      const b = (sandboxRoot || 'sandbox-root') + '/native-b.txt';
+      // 原生通道：一次回复里给**两个** shell 调用（各经 solomni filetools 新建一个文件）——
+      // 验证协议形状与"一条助手消息 + N 条结果"。
       calls = [
-        { id: 'call_a', type: 'function', function: { name: 'write', arguments: JSON.stringify({ path: a, content: '第一个' }) } },
-        { id: 'call_b', type: 'function', function: { name: 'write', arguments: JSON.stringify({ path: b, content: '第二个' }) } },
+        { id: 'call_a', type: 'function', function: { name: 'shell', arguments: JSON.stringify({ command: "solomni filetools write native-a.txt --content '第一个' --json", timeout_secs: 30 }) } },
+        { id: 'call_b', type: 'function', function: { name: 'shell', arguments: JSON.stringify({ command: "solomni filetools write native-b.txt --content '第二个' --json", timeout_secs: 30 }) } },
       ];
     } else if (user.includes('单 agent（')) {
       // 一次性推荐（单 agent 模式）与代拟共用 `slate` 协议；两者只差编排模式那一段。
@@ -377,6 +376,42 @@ http.createServer((req, res) => {
         // 第二轮收尾（端口没解析出来时也走这里，由驱动的参数自证断言判红，不在夹具里静默少发一次调用）。
         content = JSON.stringify({ type: 'say', text: '回环中继验完了' });
       }
+    } else if (allUser.includes('打补丁') && sys.includes('【工作环境】')) {
+      // 补丁经 shell 调 solomni filetools：按本轮已收到的工具结果数推进——
+      //   ① read 拿整文件 version；② 把带 *** Expect 的补丁写成沙箱里的文件；③ patch --file；④ 收尾。
+      const PATCH_ORIG = '原始第一行\n原始第二行\n';
+      const expect = require('crypto').createHash('sha256').update(PATCH_ORIG, 'utf8').digest('hex');
+      const nPatch = (allUser.match(/\[工具结果\]/g) || []).length;
+      if (nPatch === 0) {
+        content = env('shell', { command: 'solomni filetools read mock-patch.txt --json', timeout_secs: 30 });
+      } else if (nPatch === 1) {
+        const patchText = [
+          '*** Add File: patch-added.txt',
+          '补丁新增文件',
+          '*** End File',
+          '*** Update File: mock-patch.txt',
+          '*** Expect: ' + expect,
+          '*** SEARCH',
+          '原始第一行',
+          '原始第二行',
+          '*** REPLACE',
+          '补丁第一行',
+          '补丁第二行「引号、换行、冒号：都不用转义」',
+          '*** End File',
+          '',
+        ].join('\n');
+        // .work/bin/solomni.cmd 的 %* 会把多行参数截断：补丁文件用单行 node -e（base64）落盘，
+        // 再由 solomni filetools patch --file 读它；改目标文件仍只走 filetools。
+        const b64 = Buffer.from(patchText, 'utf8').toString('base64');
+        content = env('shell', {
+          command: "node -e \"require('fs').writeFileSync('mock.patch', Buffer.from('" + b64 + "','base64'))\"",
+          timeout_secs: 30,
+        });
+      } else if (nPatch === 2) {
+        content = env('shell', { command: 'solomni filetools patch --file mock.patch --json', timeout_secs: 30 });
+      } else {
+        content = JSON.stringify({ type: 'say', text: '补丁打好了。' });
+      }
     } else if (sawToolResult && allUser.includes('跑 shell')) {
       // shell 的第二轮：两次调用都拿到结果后收尾（第一条成功、第二条非零退出）。
       content = JSON.stringify({ type: 'say', text: 'shell 跑完了' });
@@ -530,9 +565,16 @@ http.createServer((req, res) => {
           delete env.module; // 故意漏 module：验证核心如实报错而不猜
           content = JSON.stringify(env);
         } else if (user.includes('半截信封')) {
-          content = '好的。{"type":"tool","name":"write","args":{"path":"a"}';
+          content = '好的。{"type":"tool","name":"shell","args":{"path":"a"}';
         } else if (user.includes('坏信封')) {
-          content = '{"type":"tool","name":"write","args":{"path":"a.md","content":"abc"}]}';
+          // 合法工具名（shell）+ 坏括号：信封本身不合法，不该退化成「未知工具」或被执行。
+          // 在完整对象的最外层右括号前插一个 ]，与旧 write 形同：括号扫描平衡但 JSON 非法。
+          const bad = JSON.stringify({
+            type: 'tool',
+            name: 'shell',
+            args: { command: 'printf BAD-ENVELOPE-RAN > bad-envelope-ran.txt', timeout_secs: 30 },
+          });
+          content = bad.slice(0, -1) + ']}';
         } else if (user.includes('绝对路径')) {
           // 当前模型：共享区对 agent 只读，外部工具要先经 work_add 检出进沙箱再读。
           // 注意：本块上面有一个局部变量也叫 env（read_txt 的信封），这里不能调那个辅助函数。
@@ -546,19 +588,17 @@ http.createServer((req, res) => {
         } else {
           content = JSON.stringify(env);
         }
-      } else if (user.includes('打补丁')) {
-        // 自由格式补丁：信封之后**原样**跟补丁正文（不转义、不引号）——验证这条路径在真实二进制上通
-        const target = (sandboxRoot || 'sandbox-root') + '/mock-patch.txt';
-        content = '{"type":"tool","name":"patch"}\n'
-          + '*** Add File: ' + target + '\n'
-          + '补丁第一行\n'
-          + '补丁第二行「引号、换行、冒号：都不用转义」\n'
-          + '*** End File\n'
-          + '补丁已经给出。';
       } else {
-        // 内置 write：路径用**提示词里给出的真实沙箱根**（不写死机器路径）
-        const target = (sandboxRoot || 'sandbox-root') + '/mock-note.txt';
-        content = JSON.stringify({ type: 'tool', name: 'write', args: { path: target, content: '来自内置工具' } });
+        // 单 agent（模块无外部工具）：文件改动经 shell 调 solomni filetools（不带 --expect 只新建）。
+        // 提示词里没有文件工具名时（上传/@ 引用的旅程）只回一句文本，不额外造工具调用。
+        if (user.includes('记一笔')) {
+          content = env('shell', {
+            command: "solomni filetools write mock-note.txt --content '来自 filetools' --json",
+            timeout_secs: 30,
+          });
+        } else {
+          content = JSON.stringify({ type: 'say', text: '收到' });
+        }
       }
     } else {
       content = JSON.stringify({ type: 'say', text: '收到' });

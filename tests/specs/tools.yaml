@@ -50,7 +50,7 @@ cases:
     note: 外部工具用真实绝对路径读投喂文件
   - id: e2e/patch
     tier: T5
-    note: 自由格式补丁：原文落盘、不上屏
+    note: 经 shell filetools 打补丁：先读版本、Expect 校验落盘、原文不上屏
   - id: e2e/prose
     tier: T5
     note: 正文 + 工具信封同一轮：正文进转录，信封不上屏
