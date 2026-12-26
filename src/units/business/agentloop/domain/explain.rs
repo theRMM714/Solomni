@@ -220,14 +220,11 @@ mod tests {
 
     fn book() -> ToolBook {
         let text = [
-            "read: {desc: 读}",
-            "write: {desc: 写}",
-            "delete: {desc: 删}",
-            "list: {desc: 列}",
-            "grep: {desc: 搜}",
-            "edit: {desc: 改}",
-            "patch: {desc: 补}",
-            "say: {desc: 说}",
+            "shell: {desc: 跑命令}",
+            "submit_report: {desc: 回报}",
+            "tool_search: {desc: 找工具}",
+            "tool_help: {desc: 看用法}",
+            "tool_call: {desc: 调工具}",
         ]
         .join("\n");
         yaml_serde::from_str(&text).expect("工具表要解析得了")
@@ -257,11 +254,11 @@ mod tests {
     #[test]
     fn leaks_are_ids_the_text_names_but_the_face_lacks() {
         let book = book();
-        let open = ids(&["read", "say"]);
+        let open = ids(&["shell", "submit_report"]);
         let texts = [
             (
                 "机制说明".to_string(),
-                "先用 read 看清现场，再交给 edit 收尾".to_string(),
+                "先用 shell 看清现场，再交给 tool_search 收尾".to_string(),
             ),
             ("模块说明".to_string(), "already 不是工具名".to_string()),
         ];
@@ -270,7 +267,7 @@ mod tests {
         let report = explain(input);
         assert_eq!(report.leaks.len(), 1, "{:?}", report.leaks);
         assert_eq!(report.leaks[0].segment, "机制说明");
-        assert_eq!(report.leaks[0].tool, "edit");
+        assert_eq!(report.leaks[0].tool, "tool_search");
 
         let bare = explain(shape(&book, &open));
         assert!(bare.leaks.is_empty());
@@ -284,7 +281,7 @@ mod tests {
     #[test]
     fn mode_tools_are_the_face_and_every_entry_is_allowed() {
         let book = book();
-        let open = ids(&["read", "write"]);
+        let open = ids(&["shell", "submit_report"]);
         let report = explain(shape(&book, &open));
         assert_eq!(report.face, open, "能力面就是会话模式固定工具命中的 id");
         assert_eq!(report.declared, open, "standard 下两个核心工具都进声明面");

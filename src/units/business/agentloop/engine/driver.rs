@@ -473,7 +473,7 @@ fn run(
     let mut acc = String::new();
     let dialogue = s.dialogue.clone();
     let window = s.context_window();
-    let rounds = {
+    {
         let AgentSession { chat, tools, .. } = s;
         converse_with(
             chat.as_mut(),
@@ -521,6 +521,5 @@ fn run(
             // 工具层提问端口（围栏这类"装不上就先问"）：用户回答走会话的裁决队。
             io.ask.as_deref(),
         )
-    };
-    rounds
+    }
 }

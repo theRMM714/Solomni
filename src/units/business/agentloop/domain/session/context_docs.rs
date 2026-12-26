@@ -92,8 +92,7 @@ impl AgentSession {
     /// 参数：`path` 是工作区里的斜杠相对路径；`body` 是注入的正文（可能只是开头一段）；
     ///   `sha256` 是**整份文件**的指纹；`size` 是完整字节数；`truncated` = 正文只是开头。
     /// 约束：正文只活在 `line` 里——重建按它还原消息，`payload` 只放不参与还原的元数据（路径 / 指纹 /
-    ///   大小 / 是否截断），后续回合据此判"盘上还是不是这一份"；**不进观察账本**，记了就等于允许不经
-    ///   `read` 整份覆盖这份文档（见 docs/session/session-model.md 二）。
+    ///   大小 / 是否截断），后续回合据此判"盘上还是不是这一份"（见 docs/session/session-model.md 二）。
     pub fn note_context_doc(
         &mut self,
         path: &str,

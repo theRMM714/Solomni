@@ -127,7 +127,7 @@ pub(crate) fn run_branch(
         return run_meta_branch(ctx, name, args_json, ctl);
     } else if crate::units::pure::tool_names::api::is_builtin(name) {
         // 回报工具：不碰文件，按声明校验参数后把回报原样带出来（节点产出由它承载）。
-        let outcome = crate::units::business::tools::domain::systool::report_outcome(
+        let outcome = crate::units::business::tools::api::report_outcome(
             ctx.face.builtin_tools.get(name),
             args_json,
         );
@@ -166,7 +166,7 @@ pub(crate) fn run_branch(
 /// 目的：授权判定——这一次调用准不准；不准就如实拒绝（fail-closed）。
 /// 参数：`ctx` = 这一回合的工具面与身份；`name` = 要调的工具 id（已在面内）。
 /// 返回：`None` = 放行；`Some(回执)` = 不执行，回执说明原因。
-/// 约束：顺序固定为「在场（face_has，调用方已判）→ 授权（这里）→ 分发」；授权不写观察账本、不提交共享区。
+/// 约束：顺序固定为「在场（face_has，调用方已判）→ 授权（这里）→ 分发」；授权不写盘、不提交共享区。
 fn authorized(ctx: &MemberTools, name: &str) -> Option<ToolOutcome> {
     use crate::units::business::agentloop::domain::policy::{ToolRequest, Verdict};
     let req = ToolRequest {

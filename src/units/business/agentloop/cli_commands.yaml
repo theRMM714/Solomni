@@ -59,8 +59,8 @@ commands:
     visibility: internal
     cli: []
   - name: tool_help
-    brief: 查一个能力的完整用法：说明、参数 schema 与补丁等特殊工具的指南。
-    desc: 查一个能力的完整用法：说明、参数 schema 与补丁等特殊工具的指南。只能查本会话能力面里的 id；返回 JSON 文本。
+    brief: 查一个能力的完整用法：说明、参数 schema 与调用表单。
+    desc: 查一个能力的完整用法：说明、参数 schema 与调用表单。只能查本会话能力面里的 id；返回 JSON 文本。
     group: 工具
     phase: core
     executor: core

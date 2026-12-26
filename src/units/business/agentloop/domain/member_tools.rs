@@ -1,7 +1,7 @@
-//! 目的：会话的成员工具面——一个成员这一回合能调什么（内置工具 + 自己模块的外部工具）。
-//! 管：`MemberTools`（工具面 + 观察账本 + sandbox 根）、只含值的 `ToolFace`、按模块汇总的工具表（`tool_table` / `service_ops_for_modules`）与 shell 现场视图。
+//! 目的：会话的成员工具面——一个成员这一回合能调什么（系统工具 + 自己模块的外部工具）。
+//! 管：`MemberTools`（工具面 + 执行面）、只含值的 `ToolFace`、按模块汇总的工具表（`tool_table` / `service_ops_for_modules`）与 shell 现场视图。
 //! 不管：工具总表与会话类型声明（在 tools 与 session_model）；工具执行（在 `units::business::tools`）。
-//! 联动：由 `session.rs` 装配进会话；执行经 `crate::units::business::tools::api::ToolExec`。
+//! 联动：由 `session.rs` 装配进会话；执行经 `crate::units::business::sandbox::api::Sandbox`。
 
 use crate::kernel::api::clock;
 use crate::units::business::tools::api::{
