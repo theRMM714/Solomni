@@ -10,7 +10,7 @@
 - 管：系统工具里 `shell` 的参数 / 超时规则与派发，以及 `submit_report` 的参数校验与回执（`src/units/business/tools/domain/systool.rs` 的 `report_outcome`）；元工具（`tool_search` / `tool_help` / `tool_call`）由 `agentloop` 引擎认领。**文件读写不是系统工具**：没有 `read` / `write` / `edit` / `patch` / `delete` / `list` / `grep` 这些 agent 工具 id。
 - 管：模块工具进程的执行编排；拉起与围栏机制是 kernel 共享的 `ProcessRunner` / `confine`，VM 走 guest。
 - 管：围栏可达范围的派生（`src/units/business/tools/domain/fence.rs` 的 `for_call` / `for_session` / `standalone`）与工具层的围栏裁决（`src/units/business/tools/service/fence.rs` 的 `ToolFenceGate`），以及**一席的工具运行环境**（`src/units/business/tools/domain/env.rs` 的 `member_env`：围栏计划、模块变量、PATH 入口与工具链根；网络取会话 `AccessPlan.net`）。
-- 不管：**文件读写原语与文件工具**——`crates/fs`（`solomni-fs`）提供锁内事务与哈希，`crates/filetools`（`solomni filetools`）提供 `read` / `list` / `grep` / `write` / `edit` / `patch` / `delete` / `move` 独立入口；它们不进 agent 工具面，也不在本单元（见 [tools-and-roles.md](tools-and-roles.md) 的「文件工具」）。
+- 不管：**文件读写原语与文件工具**——`crates/fs`（`solomni-fs`）提供锁内事务与哈希，`crates/diff`（`solomni-diff`）提供纯文本行级差异，`crates/filetools`（`solomni filetools`）提供 `read` / `list` / `grep` / `diff` / `write` / `edit` / `patch` / `delete` / `move` 独立入口；它们不进 agent 工具面，也不在本单元（见 [tools-and-roles.md](tools-and-roles.md) 的「文件工具」）。
 - 不管：不放领域语义（会话类型是会话的身份，不是业务概念）；不选模型；不碰会话流水。
 - 不管：不额外授予会话读取外部目录；要读外部目录先纳入当前工作树或把它当工作区绑定。
 - 不管：沙箱怎么来（在 `workspace`，`api::seat_benches` 是唯一构造点）；包事实以「包根 + PATH 入口」两个值进来，本单元不认识包计划类型。

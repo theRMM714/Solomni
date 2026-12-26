@@ -1,8 +1,9 @@
-//! 目的：写类命令的编排——write / edit / delete / move / patch 一律经 `solomni_fs` 的锁内事务（CAS），失败不落盘。
-//! 管：路径规整后进事务、锁内先比对整文件版本再定位锚点、暂存与一次提交、回执形状；锁空间默认落系统临时目录（产品已装则沿用产品锁目录）。
+//! 目的：写类命令的编排——write / edit / delete / move / patch 一律经 `solomni_fs` 的锁内事务（CAS），失败不落盘；edit / patch 另有不写盘的 `--dry-run` 预览。
+//! 管：路径规整后进事务、锁内先比对整文件版本再定位锚点、暂存与一次提交、回执形状、dry-run 的差异预览；锁空间默认落系统临时目录（产品已装则沿用产品锁目录）。
 //! 不管：命令行参数解析（在 `cli.rs`）；纯字面 / 整行匹配规则（在 `text.rs` / `patch.rs`）；锁、暂存、发布与回滚机制（在 `solomni-fs`）。
 //! 联动：`cli.rs` 调用各 `*_file`；`patch.rs` 提供解析后的块。
 
+use crate::diff;
 use crate::error::Fault;
 use crate::patch;
 use crate::paths;
@@ -140,6 +141,48 @@ pub(crate) struct EditReceipt {
     pub replaced: usize,
 }
 
+/// 目的：一次 edit `--dry-run` 的预览：锁内校验后的当前版本、写入后的候选版本与统一差异；不写盘。
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct EditPreview {
+    pub command: &'static str,
+    pub dry_run: bool,
+    pub path: String,
+    pub current_version: String,
+    pub next_version: String,
+    pub bytes: usize,
+    pub replaced: usize,
+    pub changed: bool,
+    pub diff: String,
+}
+
+impl EditPreview {
+    /// 目的：给人看的预览回执：版本、替换处数、是否真的有变化与统一差异。
+    pub(crate) fn to_text(&self) -> String {
+        let mut out = format!(
+            "dry_run: {}\npath: {}\ncurrent_version: {}\nnext_version: {}\nbytes: {}\nreplaced: {}\nchanged: {}\n",
+            self.dry_run,
+            self.path,
+            self.current_version,
+            self.next_version,
+            self.bytes,
+            self.replaced,
+            self.changed
+        );
+        if !self.diff.is_empty() {
+            out.push_str("---\n");
+            out.push_str(&self.diff);
+            out.push('\n');
+        }
+        out
+    }
+}
+
+/// 目的：edit 的结果——真正写入后的回执，或 `--dry-run` 的预览。
+pub(crate) enum EditOutcome {
+    Written(EditReceipt),
+    Preview(EditPreview),
+}
+
 impl EditReceipt {
     /// 目的：给人看的回执。
     pub(crate) fn to_text(&self) -> String {
@@ -157,7 +200,8 @@ pub(crate) fn edit_file(
     old: &str,
     new: &str,
     replace_all: bool,
-) -> Result<EditReceipt, Fault> {
+    dry_run: bool,
+) -> Result<EditOutcome, Fault> {
     ensure_lock_space();
     let abs = paths::resolve(path)?;
     let display = paths::display(path);
@@ -174,19 +218,33 @@ pub(crate) fn edit_file(
                 text::AnchorFault::Ambiguous { lines } => text::anchor_ambiguous(path, &lines),
             },
         )?;
+        if dry_run {
+            let next_version = content_hash(out.as_bytes());
+            return Ok(EditOutcome::Preview(EditPreview {
+                command: "edit",
+                dry_run: true,
+                path: display.clone(),
+                current_version: current_hash,
+                next_version,
+                bytes: out.len(),
+                replaced,
+                changed: out != body_text,
+                diff: diff::preview_change(path, &body_text, &out),
+            }));
+        }
         tx.stage(
             &abs,
             Some(out.as_bytes()),
             Expect::Version(expect.to_string()),
         )?;
         let mut versions = tx.commit()?;
-        Ok(EditReceipt {
+        Ok(EditOutcome::Written(EditReceipt {
             command: "edit",
             path: display.clone(),
             version: versions.pop().unwrap_or_default(),
             bytes: out.len(),
             replaced,
-        })
+        }))
     })
 }
 
@@ -357,6 +415,60 @@ impl PatchReceipt {
     }
 }
 
+/// 目的：patch `--dry-run` 里一个文件的预览：动作、当前与候选版本、替换数、是否变化和统一差异。
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct PatchPreviewFile {
+    pub path: String,
+    pub action: &'static str,
+    pub current_version: Option<String>,
+    pub next_version: String,
+    pub bytes: usize,
+    pub replaced: usize,
+    pub changed: bool,
+    pub diff: String,
+}
+
+/// 目的：一次 patch `--dry-run` 的预览：按块顺序的候选改动（全部校验通过才有预览；不写盘）。
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct PatchPreview {
+    pub command: &'static str,
+    pub dry_run: bool,
+    pub files: Vec<PatchPreviewFile>,
+}
+
+impl PatchPreview {
+    /// 目的：给人看的预览回执：先给计划文件数，再逐文件给版本、动作与统一差异。
+    pub(crate) fn to_text(&self) -> String {
+        let mut out = format!("dry_run: {}\nplanned: {}\n", self.dry_run, self.files.len());
+        for (i, file) in self.files.iter().enumerate() {
+            if i > 0 {
+                out.push('\n');
+            }
+            out.push_str(&format!(
+                "path: {}\naction: {}\ncurrent_version: {}\nnext_version: {}\nbytes: {}\nreplaced: {}\nchanged: {}\n",
+                file.path,
+                file.action,
+                file.current_version.as_deref().unwrap_or("(absent)"),
+                file.next_version,
+                file.bytes,
+                file.replaced,
+                file.changed
+            ));
+            if !file.diff.is_empty() {
+                out.push_str(&file.diff);
+                out.push('\n');
+            }
+        }
+        out
+    }
+}
+
+/// 目的：patch 的结果——真正写入后的回执，或 `--dry-run` 的预览。
+pub(crate) enum PatchOutcome {
+    Written(PatchReceipt),
+    Preview(PatchPreview),
+}
+
 /// 目的：给补丁校验阶段的失败补上「整笔不写」的说明（已有该说明的锚点错误不重复加）。
 fn with_patch_note(mut fault: Fault) -> Fault {
     if !fault.message.contains("没有任何文件被写入") {
@@ -372,7 +484,8 @@ fn with_patch_note(mut fault: Fault) -> Fault {
 pub(crate) fn apply_patch(
     blocks: &[patch::Block],
     resolved: &[PathBuf],
-) -> Result<PatchReceipt, Fault> {
+    dry_run: bool,
+) -> Result<PatchOutcome, Fault> {
     ensure_lock_space();
     if blocks.len() != resolved.len() {
         return Err(Fault::new(
@@ -390,12 +503,18 @@ pub(crate) fn apply_patch(
             Add {
                 index: usize,
                 bytes: Vec<u8>,
+                next_version: String,
+                diff: String,
             },
             Update {
                 index: usize,
                 bytes: Vec<u8>,
                 replaced: usize,
                 expect: &'a str,
+                current_version: String,
+                next_version: String,
+                changed: bool,
+                diff: String,
             },
         }
         let prepared: Result<Vec<Plan<'_>>, Fault> = (|| {
@@ -417,9 +536,17 @@ pub(crate) fn apply_patch(
                             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
                             Err(e) => return Err(Fault::io(label, e)),
                         }
+                        let next_version = content_hash(content.as_bytes());
+                        let diff = if dry_run {
+                            diff::preview_new_file(label, content)
+                        } else {
+                            String::new()
+                        };
                         plans.push(Plan::Add {
                             index,
                             bytes: content.as_bytes().to_vec(),
+                            next_version,
+                            diff,
                         });
                     }
                     patch::Block::Update { expect, edits, .. } => {
@@ -432,11 +559,22 @@ pub(crate) fn apply_patch(
                             String::from_utf8(current).map_err(|_| Fault::invalid_utf8(label))?;
                         let (out, replaced) = patch::apply_edits(&body_text, edits)
                             .map_err(|fault| fault.into_fault(index + 1, label))?;
+                        let next_version = content_hash(out.as_bytes());
+                        let changed = out != body_text;
+                        let diff = if dry_run {
+                            diff::preview_change(label, &body_text, &out)
+                        } else {
+                            String::new()
+                        };
                         plans.push(Plan::Update {
                             index,
                             bytes: out.into_bytes(),
                             replaced,
                             expect: expect.as_str(),
+                            current_version: current_hash,
+                            next_version,
+                            changed,
+                            diff,
                         });
                     }
                 }
@@ -447,6 +585,52 @@ pub(crate) fn apply_patch(
             Ok(plans) => plans,
             Err(fault) => return Err(with_patch_note(fault)),
         };
+        if dry_run {
+            let mut files = Vec::with_capacity(plans.len());
+            for plan in plans {
+                match plan {
+                    Plan::Add {
+                        index,
+                        bytes,
+                        next_version,
+                        diff,
+                    } => files.push(PatchPreviewFile {
+                        path: displays[index].clone(),
+                        action: "add",
+                        current_version: None,
+                        next_version,
+                        bytes: bytes.len(),
+                        replaced: 0,
+                        changed: true,
+                        diff,
+                    }),
+                    Plan::Update {
+                        index,
+                        bytes,
+                        replaced,
+                        current_version,
+                        next_version,
+                        changed,
+                        diff,
+                        ..
+                    } => files.push(PatchPreviewFile {
+                        path: displays[index].clone(),
+                        action: "update",
+                        current_version: Some(current_version),
+                        next_version,
+                        bytes: bytes.len(),
+                        replaced,
+                        changed,
+                        diff,
+                    }),
+                }
+            }
+            return Ok(PatchOutcome::Preview(PatchPreview {
+                command: "patch",
+                dry_run: true,
+                files,
+            }));
+        }
         for plan in &plans {
             match plan {
                 Plan::Add { index, bytes, .. } => {
@@ -491,9 +675,9 @@ pub(crate) fn apply_patch(
                 }),
             }
         }
-        Ok(PatchReceipt {
+        Ok(PatchOutcome::Written(PatchReceipt {
             command: "patch",
             files,
-        })
+        }))
     })
 }

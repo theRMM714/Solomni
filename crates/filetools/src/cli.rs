@@ -4,7 +4,7 @@
 //! 联动：`lib.rs` 重导出 `run`；`solomni filetools` 独立入口转调；`--json` 走各回执的 serde 序列化。
 
 use crate::error::{FS_INVALID_UTF8, Fault};
-use crate::{grep, help, ops, patch, paths, read};
+use crate::{diff, grep, help, ops, patch, paths, read};
 use serde::Serialize;
 use solomni_fs::hash::is_content_hash;
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,13 +43,14 @@ fn execute(args: &[String], stdin: &mut dyn BufRead) -> (String, i32) {
         "read" => cmd_read(rest),
         "list" => cmd_list(rest),
         "grep" => cmd_grep(rest),
+        "diff" => cmd_diff(rest),
         "write" => cmd_write(rest, stdin),
         "edit" => cmd_edit(rest),
         "patch" => cmd_patch(rest, stdin),
         "delete" => cmd_delete(rest),
         "move" => cmd_move(rest),
         other => Err(CliError::Usage(format!(
-            "未知的 filetools 命令：{other}；可用命令：read / list / grep / write / edit / patch / delete / move（help 看说明）"
+            "未知的 filetools 命令：{other}；可用命令：read / list / grep / diff / write / edit / patch / delete / move（help 看说明）"
         ))),
     };
     match result {
@@ -479,10 +480,39 @@ fn cmd_write(args: &[String], stdin: &mut dyn BufRead) -> Result<(String, i32), 
     Ok((text, 0))
 }
 
+fn cmd_diff(args: &[String]) -> Result<(String, i32), CliError> {
+    let spec = Spec {
+        values: &["--context"],
+        flags: &[],
+        multi: &[],
+        min_pos: 2,
+        max_pos: 2,
+    };
+    let parsed = parse_args(args, &spec)?;
+    if parsed.help {
+        return Ok((help::help(&["diff"]), 0));
+    }
+    let context = match parsed.value("--context") {
+        Some(raw) => parse_bounded("--context", raw, 0, 50)?,
+        None => diff::DEFAULT_DIFF_CONTEXT,
+    };
+    let receipt = diff::diff_files(
+        Path::new(&parsed.positionals[0]),
+        Path::new(&parsed.positionals[1]),
+        context,
+    )?;
+    let text = if parsed.json {
+        render_json(&receipt)
+    } else {
+        receipt.to_text()
+    };
+    Ok((text, 0))
+}
+
 fn cmd_edit(args: &[String]) -> Result<(String, i32), CliError> {
     let spec = Spec {
         values: &["--expect", "--old", "--new", "--old-file", "--new-file"],
-        flags: &["--replace-all"],
+        flags: &["--replace-all", "--dry-run"],
         multi: &[],
         min_pos: 1,
         max_pos: 1,
@@ -505,17 +535,29 @@ fn cmd_edit(args: &[String]) -> Result<(String, i32), CliError> {
             "--old 不能为空：锚点必须是非空原文".to_string(),
         ));
     }
-    let receipt = ops::edit_file(
+    let outcome = ops::edit_file(
         Path::new(&parsed.positionals[0]),
         &expect,
         &old,
         &new,
         parsed.flag("--replace-all"),
+        parsed.flag("--dry-run"),
     )?;
-    let text = if parsed.json {
-        render_json(&receipt)
-    } else {
-        receipt.to_text()
+    let text = match outcome {
+        ops::EditOutcome::Written(receipt) => {
+            if parsed.json {
+                render_json(&receipt)
+            } else {
+                receipt.to_text()
+            }
+        }
+        ops::EditOutcome::Preview(preview) => {
+            if parsed.json {
+                render_json(&preview)
+            } else {
+                preview.to_text()
+            }
+        }
     };
     Ok((text, 0))
 }
@@ -575,7 +617,7 @@ fn cmd_move(args: &[String]) -> Result<(String, i32), CliError> {
 fn cmd_patch(args: &[String], stdin: &mut dyn BufRead) -> Result<(String, i32), CliError> {
     let spec = Spec {
         values: &["--file"],
-        flags: &[],
+        flags: &["--dry-run"],
         multi: &[],
         min_pos: 0,
         max_pos: 0,
@@ -607,11 +649,22 @@ fn cmd_patch(args: &[String], stdin: &mut dyn BufRead) -> Result<(String, i32), 
         }
         resolved.push(abs);
     }
-    let receipt = ops::apply_patch(&blocks, &resolved)?;
-    let text = if parsed.json {
-        render_json(&receipt)
-    } else {
-        receipt.to_text()
+    let outcome = ops::apply_patch(&blocks, &resolved, parsed.flag("--dry-run"))?;
+    let text = match outcome {
+        ops::PatchOutcome::Written(receipt) => {
+            if parsed.json {
+                render_json(&receipt)
+            } else {
+                receipt.to_text()
+            }
+        }
+        ops::PatchOutcome::Preview(preview) => {
+            if parsed.json {
+                render_json(&preview)
+            } else {
+                preview.to_text()
+            }
+        }
     };
     Ok((text, 0))
 }

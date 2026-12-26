@@ -5,7 +5,7 @@
 
 use crate::units::business::context::api::{Context, ContextHooks, ContextRoots, DocState};
 use crate::units::business::context::ports::ContentReader;
-use crate::units::business::workbench::api::{diff_text, render_hunks};
+use solomni_diff::{diff_text, render_hunks};
 use std::sync::Arc;
 
 /// 目的：上下文单元的实现：持有一个只读内容读取端口。

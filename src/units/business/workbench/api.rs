@@ -1,6 +1,6 @@
 //! 目的：工作台契约单元的入站面——其它单元与呈现层只准用这里。
 //! 管：一席工作面的形状与寻址语义（`Area` / `Bench` / `Benches`）、寻址根与用量（`WorkRoots` / `WorkFiles` /
-//!   `AreaUsage` / `WorkUsage` / `safe_file_name`）、过滤名单（`filter`）、行级差异（`line_diff`）与工作台策略契约（`policy`）。
+//!   `AreaUsage` / `WorkUsage` / `safe_file_name`）、过滤名单（`filter`）与工作台策略契约（`policy`）。
 //! 不管：实现（`workspace` 的布局、`versions` 的版本库）；装配（组合根）。
 //! 联动：`tools` 按 `Bench` 定位读写；`agentloop` 持 `Bench` 并按策略装配。
 
@@ -17,12 +17,6 @@ pub use crate::units::business::workbench::domain::filter;
 #[allow(unused_imports)] // 入站面：规则类型给调用方与测试取用
 pub use crate::units::business::workbench::domain::filter::{
     MAX_RULE_BYTES, MAX_RULE_CHARS, MAX_RULE_LINES, Rules, WORKIGNORE, WORKIGNORE_SEED, check_rule,
-};
-
-/// 目的：文件行级差异的共享算法与形状——版本差异与约定文档摘要共用这一份。
-#[allow(unused_imports)]
-pub use crate::units::business::workbench::domain::line_diff::{
-    DiffLine, DiffSign, Hunk, diff_text, render_hunks,
 };
 
 #[allow(unused_imports)]

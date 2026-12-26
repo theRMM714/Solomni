@@ -4,6 +4,7 @@
 //! 联动：只依赖本 crate 的公开入口、标准库临时目录与 `solomni-fs` 的哈希；不依赖 kernel / testkit。
 
 mod cli;
+mod diff;
 mod mutations;
 mod patch_parse;
 mod reading;

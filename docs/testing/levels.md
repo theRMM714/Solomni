@@ -97,7 +97,7 @@ cargo deny check
 - 旧留档 / 历史删除 / 恢复入口与运行时编排已移除，转录只追加；
 - 工具并发**按声明**调度（`parallel`：系统工具在册子、模块工具在 `module.yaml`）：连续的可并发调用真的并发（记录型替身断言"同时在跑"的峰值），未声明的一律串行、写入类是批次之间的屏障（`src/tests/builders/`）。
 - 工具行与结果**一律按原始调用顺序**回填（并发批次与串行结果相同）（`src/units/business/agentloop/domain/session.rs`）；
-- 系统工具的行为与边界：`shell` 的参数 / 超时 / 取消与 `submit_report` 的参数校验；文件工具（`solomni filetools`）的命令契约由 `crates/filetools/src/tests/` 覆盖（读取窗口与整文件版本、grep 过滤与退出码、edit 锚点、patch 语法与多文件事务、write / delete / move 的版本前置条件）。
+- 系统工具的行为与边界：`shell` 的参数 / 超时 / 取消与 `submit_report` 的参数校验；文件工具（`solomni filetools`）的命令契约由 `crates/filetools/src/tests/` 覆盖（读取窗口与整文件版本、grep 过滤与退出码、diff 版本 / 上下文 / 无末尾换行、edit 与 patch `--dry-run` 校验与零写盘、edit 锚点、patch 语法与多文件事务、write / delete / move 的版本前置条件）；纯差异算法另有 `crates/diff` 的单测。
 - 入站面对象在边界与错误路径上的行为；
 - 使用内存测试替身装配、经入站面驱动的协调业务行为。
 

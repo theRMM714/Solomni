@@ -1,0 +1,10 @@
+# 产品无关的文本行级差异库：Myers 最短编辑脚本、hunk 归并与统一差异渲染；无 IO、无产品依赖。
+[package]
+name = "solomni-diff"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.101"
+license = "Apache-2.0"
+description = "产品无关的文本行级差异：Myers 最短编辑脚本、hunk 归并与统一差异渲染"
+
+[dependencies]
