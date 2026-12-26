@@ -170,14 +170,21 @@ fn main() {
         std::process::exit(code);
     }
     // 独立入口只认第一个词：前置全局旗语不能悄悄退化成帮助（`--json work status` 必须明确报用法）。
-    if let Some(word) = flags.positionals.first()
-        && presentation::cli::standalone::find(word).is_some()
-    {
-        eprintln!(
-            "[用法] 独立入口 {} 要写在最前面：solomni {} ...（全局旗语放在它后面）",
-            word, word
-        );
-        std::process::exit(2);
+    if let Some(word) = flags.positionals.first() {
+        if presentation::cli::standalone::find(word).is_some() {
+            eprintln!(
+                "[用法] 独立入口 {} 要写在最前面：solomni {} ...（全局旗语放在它后面）",
+                word, word
+            );
+            std::process::exit(2);
+        }
+        if word == "work" || word == "filetools" {
+            eprintln!(
+                "[用法] 本地命令 {} 要写在最前面：solomni {} ...（全局旗语放在它后面）",
+                word, word
+            );
+            std::process::exit(2);
+        }
     }
     // 资源分组写法：solomni <资源> <动作>（含 system 维护命令与只给帮助的资源前缀）。
     if flags.command.is_none() && !flags.positionals.is_empty() {

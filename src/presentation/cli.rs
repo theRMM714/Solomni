@@ -507,7 +507,7 @@ pub(crate) fn work_cli_dispatch(raw: &[String]) -> Option<i32> {
         return None;
     }
     // 旧 work CLI 的 `-m` 是 `--message` 的简称；在统一词法之前归并成规范旗语。
-    let mut owned: Vec<String> = raw[at..].iter().cloned().collect();
+    let mut owned: Vec<String> = raw[at..].to_vec();
     for word in &mut owned {
         if word == "-m" {
             *word = "--message".to_string();
