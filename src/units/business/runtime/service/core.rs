@@ -814,7 +814,7 @@ impl Core {
         tree: &str,
         agent: &str,
         args: &[String],
-    ) -> Result<solomni_work::cli::CliOutcome, String> {
+    ) -> Result<solomni_work::api::CliOutcome, String> {
         let scope = self.turn.endpoint_scope_for(tree, agent)?;
         self.session_ops.work_cli(tree, agent, &scope, args)
     }

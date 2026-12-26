@@ -158,7 +158,7 @@ impl SessionOpsService {
         agent: &str,
         scope: &crate::units::pure::permission::api::SharedScope,
         args: &[String],
-    ) -> Result<solomni_work::cli::CliOutcome, String> {
+    ) -> Result<solomni_work::api::CliOutcome, String> {
         self.versions.work_cli(work, agent, scope, args)
     }
 }

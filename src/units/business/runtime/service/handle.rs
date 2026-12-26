@@ -132,7 +132,7 @@ impl Handle {
         tree: &str,
         agent: &str,
         args: &[String],
-    ) -> Result<solomni_work::cli::CliOutcome, String> {
+    ) -> Result<solomni_work::api::CliOutcome, String> {
         let tree = tree.to_string();
         let agent = agent.to_string();
         let args = args.to_vec();

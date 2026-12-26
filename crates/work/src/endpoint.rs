@@ -3,7 +3,7 @@
 //! 不管：具体 work 操作与权限（由调用方 handler 提供）；产品会话布局与扫描（entry 适配）。
 //! 联动：cli.rs 在检测到端点配置时走这里；宿主产品用 `serve_sandbox` 为每个沙箱启动服务。
 
-use crate::cli::CliOutcome;
+use crate::api::CliOutcome;
 use interprocess::local_socket::traits::Listener as _;
 use serde::{Deserialize, Serialize};
 use std::fs;

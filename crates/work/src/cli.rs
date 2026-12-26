@@ -9,31 +9,6 @@ use crate::service::WorkService;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-/// 目的：一次 CLI 执行的结果（供二进制与测试捕获，不直接打印）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CliOutcome {
-    pub code: i32,
-    pub stdout: String,
-    pub stderr: String,
-}
-
-impl CliOutcome {
-    fn ok(stdout: String) -> Self {
-        CliOutcome {
-            code: 0,
-            stdout,
-            stderr: String::new(),
-        }
-    }
-    fn err(code: i32, msg: String) -> Self {
-        CliOutcome {
-            code,
-            stdout: String::new(),
-            stderr: msg,
-        }
-    }
-}
-
 /// 目的：入口：执行 args（不含 `solomni work` 前缀）并按结果退出。
 pub fn run(args: &[String]) -> i32 {
     let out = execute(args);
