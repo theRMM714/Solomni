@@ -216,7 +216,7 @@ pub struct ToolFace {
     /// 目的：工具说明块的标题模板（来自提示词段 `tools_this_turn`；变量 `{{tools}}`）。
     /// 约束：只存指令模板；运行时回执由各自产生它们的代码返回。
     pub tools_this_turn: String,
-    /// 目的：系统工具（回报 / shell / 元工具）的参数契约（来自 `各单元的 cli_commands.yaml`）：说明与校验都按它来。
+    /// 目的：系统工具（回报 / shell / 元工具）的参数契约（来自 `各单元的 commands.yaml`）：说明与校验都按它来。
     ///   它属于**工具面**，不属于沙箱——沙箱只管路径。
     pub builtin_tools: crate::units::business::tools::api::ToolBook,
     /// 目的：唯一命令目录：shell-only 的真实 CLI 语法解析与工具卡派生读它（与 --help 同源）。

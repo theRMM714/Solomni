@@ -1,6 +1,6 @@
 //! 目的：multi_node 工具——把一张带依赖的节点图变成子会话、按依赖派发、全部结束后通知主会话。
 //! 管：参数校验（id / agent / deps / 环）、建子会话、节点状态推进、完成通知。
-//! 不管：工具声明与命令目录（agentloop/cli_commands.yaml）、子会话生成驱动（generation::single）、记录形状（turn_state::multi）。
+//! 不管：工具声明与命令目录（agentloop/commands.yaml）、子会话生成驱动（generation::single）、记录形状（turn_state::multi）。
 //! 联动：runtime 的 execute_action 调 multi_node_start；generation::run_prepared 在子会话收尾时调 multi_child_done。
 
 use std::collections::{BTreeMap, BTreeSet};

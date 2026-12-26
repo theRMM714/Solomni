@@ -140,9 +140,9 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 ## 六、节点执行只有一条管道
 
 - 一个节点的执行回合是核心的能力，不是前端的能力：核心把任务提示词作为派发行注入该 agent 的子会话（`note_task` / `dispatch_task`），再由生成线程跑该会话；CLI 与 Web 只是各自点火（`spawn_detached_node` / `node_generation`，`src/units/business/turn/turn/service/generation.rs`）。
-- **`multi_node` 是普通工具**：声明在 `src/units/business/agentloop/cli_commands.yaml`，实现在 `src/units/business/turn/turn/service/multi.rs`，状态在 `src/units/business/turn_state/domain/multi.rs`。参数 `nodes: [{id, agent, task, deps}]`：`id` 唯一、`deps` 在表内且无环；调用立即为每个节点建一个单机子会话（`parent` = 发起会话、`node` = 节点 id、`injected_tools = [submit_report]`），返回「已启动」后本会话可照常做别的事。
+- **`multi_node` 是普通工具**：声明在 `src/units/business/agentloop/commands.yaml`，实现在 `src/units/business/turn/turn/service/multi.rs`，状态在 `src/units/business/turn_state/domain/multi.rs`。参数 `nodes: [{id, agent, task, deps}]`：`id` 唯一、`deps` 在表内且无环；调用立即为每个节点建一个单机子会话（`parent` = 发起会话、`node` = 节点 id、`injected_tools = [submit_report]`），返回「已启动」后本会话可照常做别的事。
 - 调度：无依赖的节点立即派发；依赖全部 `Done` 的节点被解锁并派发；任一依赖 `Failed` 的 Pending 节点标为 `Failed`，note 写「依赖 X 失败，未执行」。每个节点一个独立子会话，依赖满足的节点可以并发。
-- **`submit_report` 只给节点子会话**（声明也在 `src/units/business/agentloop/cli_commands.yaml`，参数 `summary` / `changes` / `open`）。节点收尾的摘要取它最后一次 `submit_report` 的工具输出（`node_note`）；没有提交就退回最后一条转录行，仍没有则为「（该节点没有产出）」。
+- **`submit_report` 只给节点子会话**（声明也在 `src/units/business/agentloop/commands.yaml`，参数 `summary` / `changes` / `open`）。节点收尾的摘要取它最后一次 `submit_report` 的工具输出（`node_note`）；没有提交就退回最后一条转录行，仍没有则为「（该节点没有产出）」。
 - **全部结算时通知父会话**：全部成功发「[多节点执行完成] 全部 N 个节点已交付：」；存在失败发「[多节点执行结束] 全部 N 个节点已结算：X 成功，Y 失败：」。两种通知都逐节点列出 id、agent 与 note（失败路径标「（成功）」「（失败）」），并唤醒父会话处理。
 - **持久化恢复**：发起 `multi_node` 的父会话 `SessionMeta.multi_nodes` 存 JSON 快照（运行号 → `MultiRun`，只存未结算的运行）；每次节点状态推进后 `save_multi_snapshot` 写回 `meta.yaml`。进程重启时 `Handle::spawn` 调 `resume_multi_nodes`：读全部会话的 `multi_nodes` 快照，把中断的 `Running` 节点改回 `Pending`，重建子会话映射与运行号，再 `advance_run` 重新派发就绪节点、补发未发的通知。
 

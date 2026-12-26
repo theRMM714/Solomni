@@ -1,7 +1,7 @@
 //! 目的：multi_node 工具的契约——按依赖建子会话、注入报告工具、全部完成后通知主会话。
 //! 管：工具动作的端到端一步（调用 → 子会话 → 通知）。
 //! 不管：参数校验细节（在 turn::turn::service::multi 的纯测里）与旧协作流程。
-//! 联动：src/units/business/turn/turn/service/multi.rs、agentloop/cli_commands.yaml。
+//! 联动：src/units/business/turn/turn/service/multi.rs、agentloop/commands.yaml。
 
 use super::super::prelude::*;
 use crate::tests::single_work;

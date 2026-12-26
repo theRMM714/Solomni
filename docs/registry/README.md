@@ -48,7 +48,7 @@
 
 ## 四、写回与写面
 - 探测写回只发生在 `--probe-tools`：`envelope` / `native` 都写回 `models.yaml` 的 `tools`；`--probe-shape` 永不写回。
-- 写面（登记 / 移除 / 设核心默认 / 探测 / 改设置）以统一命令目录里的命令暴露（`各单元的 cli_commands.yaml`），执行体在 `src/units/business/runtime/service/action.rs` 的 `execute_registry`。
+- 写面（登记 / 移除 / 设核心默认 / 探测 / 改设置）以统一命令目录里的命令暴露（`各单元的 commands.yaml`），执行体在 `src/units/business/runtime/service/action.rs` 的 `execute_registry`。
 - 这些命令不在任何会话模式固定工具组或工作台策略工具组里，普通 Agent 工具面不含它们；只有会话声明显式把对应 id 纳入工具组时才会进面。
 - 改一个写方法要同时改命令目录、执行体与前端调用点。
 - 密钥回显边界：界面只呈现「供应商 id + 端点」与「模型 id + 展示名」，永不携带密钥；更新供应商时 `api_key` 留空 = 保留原值。
@@ -61,7 +61,7 @@
 
 ## 改动本单元时必须同步
 - `REGISTRY_SPEC.md` → 字段与拒收规则的唯一权威；`src/tests/registry.rs` → 用例。
-- `各单元的 cli_commands.yaml` + `src/units/business/runtime/service/action.rs` + `web` 的设置页 → 写方法三处同改。
+- `各单元的 commands.yaml` + `src/units/business/runtime/service/action.rs` + `web` 的设置页 → 写方法三处同改。
 - `docs/permission/README.md` → 权限与围栏语义；密钥永不进入提示词 / 转录 / 日志 / 模块工作区。
 
 ## 本目录

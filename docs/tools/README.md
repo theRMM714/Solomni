@@ -6,7 +6,7 @@
 
 ## 管什么 / 不管什么
 
-- 管：统一命令目录（`各单元的 cli_commands.yaml`，编译期编入；命令、动作与工具共用一份声明）与名字表（`systools/names.yaml`，经 `assets` 读盘）的解码与「按表校验调用」的判据；工具面由 `agentloop` 单元的唯一装配机（`src/units/business/agentloop/domain/assemble.rs`）按会话创建时的固定事实合成。
+- 管：统一命令目录（`各单元的 commands.yaml`，编译期编入；命令、动作与工具共用一份声明）与名字表（`systools/names.yaml`，经 `assets` 读盘）的解码与「按表校验调用」的判据；工具面由 `agentloop` 单元的唯一装配机（`src/units/business/agentloop/domain/assemble.rs`）按会话创建时的固定事实合成。
 - 管：系统工具里 `shell` 的参数 / 超时规则与派发，以及 `submit_report` 的参数校验与回执（`src/units/business/tools/domain/systool.rs` 的 `report_outcome`）；元工具（`tool_search` / `tool_help` / `tool_call`）由 `agentloop` 引擎认领。**文件读写不是系统工具**：没有 `read` / `write` / `edit` / `patch` / `delete` / `list` / `grep` 这些 agent 工具 id。
 - 管：模块工具进程的执行编排；拉起与围栏机制是 kernel 共享的 `ProcessRunner` / `confine`，VM 走 guest。
 - 管：围栏可达范围的派生（`src/units/business/tools/domain/fence.rs` 的 `for_call` / `for_session` / `standalone`）与工具层的围栏裁决（`src/units/business/tools/service/fence.rs` 的 `ToolFenceGate`），以及**一席的工具运行环境**（`src/units/business/tools/domain/env.rs` 的 `member_env`：围栏计划、模块变量、PATH 入口与工具链根；网络取会话 `AccessPlan.net`）。
@@ -39,9 +39,9 @@
   - domain 不读盘：私有区落点作为事实随沙箱注入（`Sandbox.module_data`）。
   - 事实为否（建不了）时不进 `rw`；`standalone` 的缺省工作目录退回模块根。
   - `prepare_fence` 跳过不存在的落点，不判整次失败。
-- 新增 / 修改系统工具或动作 → 改 `各单元的 cli_commands.yaml`（`tool: true` 条目）与（需要时）`systools/profiles.yaml` 的固定工具组；尚未实现的方向记在 `systool_gaps.yaml`（仓库根；不替代测试缺口账）。
+- 新增 / 修改系统工具或动作 → 改 `各单元的 commands.yaml`（`tool: true` 条目）与（需要时）`systools/profiles.yaml` 的固定工具组；尚未实现的方向记在 `systool_gaps.yaml`（仓库根；不替代测试缺口账）。
 - 文件工具（`solomni filetools`）的帮助 / 参数 / 版本契约 → `crates/filetools/src/help.rs`、`crates/filetools/src/cli.rs` 与 [tools-and-roles.md](tools-and-roles.md) 的「文件工具」；不在本单元。
-- 新增 / 修改产品命令（命令名、别名、分组、参数声明、确认门槛、执行者）→ 改 `各单元的 cli_commands.yaml`；写法、校验与补全由参数声明派生（`crates/cli/src/op.rs`），执行分派仍写在入口与终端层，表与分派的对齐由 `src/tests/commands.rs` 锁死。
+- 新增 / 修改产品命令（命令名、别名、分组、参数声明、确认门槛、执行者）→ 改 `各单元的 commands.yaml`；写法、校验与补全由参数声明派生（`crates/cli/src/op.rs`），执行分派仍写在入口与终端层，表与分派的对齐由 `src/tests/commands.rs` 锁死。
 
 ## 本目录
 

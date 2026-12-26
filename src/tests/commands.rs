@@ -1,7 +1,7 @@
-//! 目的：命令面门禁——`各单元的 cli_commands.yaml` 是唯一声明，投影成 op 书后由同一套解析器消费。
+//! 目的：命令面门禁——`各单元的 commands.yaml` 是唯一声明，投影成 op 书后由同一套解析器消费。
 //! 管：op 书自洽（重名、位置序号、枚举、相位与执行者）、手册覆盖、两相分派认得每条命令、启动相不再自写旗语词法。
 //! 不管：手册排版（`src/tests/cli.rs`）与命令行为（各业务测试）。
-//! 联动：`各单元的 cli_commands.yaml`、`src/units/business/tools/domain/op.rs`、`src/presentation/cli/boot.rs`、`src/presentation/cli.rs`。
+//! 联动：`各单元的 commands.yaml`、`src/units/business/tools/domain/op.rs`、`src/presentation/cli/boot.rs`、`src/presentation/cli.rs`。
 
 use crate::presentation::cli::argv;
 use crate::presentation::cli::catalog;
@@ -41,21 +41,21 @@ fn book() -> &'static CommandBook {
 #[test]
 fn command_book_is_assembled_from_unit_contributions() {
     let contributions = [
-        crate::units::business::agentloop::api::cli_commands(),
-        crate::units::business::catalog::modules::api::cli_commands(),
-        crate::units::business::catalog::registry::api::cli_commands(),
-        crate::units::business::catalog::secrets::api::cli_commands(),
-        crate::units::business::residents::api::cli_commands(),
-        crate::units::business::runtime::api::cli_commands(),
-        crate::units::business::session_ops::api::cli_commands(),
-        crate::units::business::system::api::cli_commands(),
-        crate::units::business::tools::api::cli_commands(),
-        crate::units::business::versions::api::cli_commands(),
-        crate::units::business::workspace::api::cli_commands(),
+        crate::units::business::agentloop::api::commands(),
+        crate::units::business::catalog::modules::api::commands(),
+        crate::units::business::catalog::registry::api::commands(),
+        crate::units::business::catalog::secrets::api::commands(),
+        crate::units::business::residents::api::commands(),
+        crate::units::business::runtime::api::commands(),
+        crate::units::business::session_ops::api::commands(),
+        crate::units::business::system::api::commands(),
+        crate::units::business::tools::api::commands(),
+        crate::units::business::versions::api::commands(),
+        crate::units::business::workspace::api::commands(),
     ];
     let mut total = 0;
     for list in contributions {
-        let list = list.expect("单元 CLI 声明可解析");
+        let list = list.expect("单元 命令声明可解析");
         assert!(!list.is_empty(), "每个单元都应至少交一条声明");
         total += list.len();
     }
@@ -338,7 +338,7 @@ fn dispatch_words_and_argv_flags_are_declared() {
     for word in head_literals(non_test(SHELL)) {
         assert!(
             declared.contains(&word),
-            "分派里的命令词 {} 没在 各单元的 cli_commands.yaml 声明",
+            "分派里的命令词 {} 没在 各单元的 commands.yaml 声明",
             word
         );
     }
@@ -570,7 +570,7 @@ fn executors_only_read_the_params_their_command_declares() {
             for read in reads_of(body) {
                 assert!(
                     declared.contains(&read),
-                    "命令 {} 的执行函数读参数 {}，但 各单元的 cli_commands.yaml 没声明它",
+                    "命令 {} 的执行函数读参数 {}，但 各单元的 commands.yaml 没声明它",
                     op.id,
                     read
                 );

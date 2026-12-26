@@ -10,8 +10,8 @@
 
 ## 一、一份命令目录与字段
 
-- 工具与命令**是什么**统一在 `各单元的 cli_commands.yaml`（一句话说明、参数契约、能不能并发、`tool` / `cli` 投影）；`tool: true` 的条目进入工具总表，`cli` 路径投影成 CLI 资源 / 动作。
-- **唯一命令目录**：`各单元的 cli_commands.yaml` 统一声明产品命令、动作、系统工具与编排命令；`tool: true` 的条目投影工具总表，CLI 路径在 `cli` 字段里，模块工具与常驻服务的静态声明操作按模块并入同一目录。人、Web、TUI 与 Agent 不再各持一份名单；Agent 这一侧的工具面由该会话创建时定下的固定集合给出（见二）。
+- 工具与命令**是什么**统一在 `各单元的 commands.yaml`（一句话说明、参数契约、能不能并发、`tool` / `cli` 投影）；`tool: true` 的条目进入工具总表，`cli` 路径投影成 CLI 资源 / 动作。
+- **唯一命令目录**：`各单元的 commands.yaml` 统一声明产品命令、动作、系统工具与编排命令；`tool: true` 的条目投影工具总表，CLI 路径在 `cli` 字段里，模块工具与常驻服务的静态声明操作按模块并入同一目录。人、Web、TUI 与 Agent 不再各持一份名单；Agent 这一侧的工具面由该会话创建时定下的固定集合给出（见二）。
 - **工具面没有全局开关**：不存在跨会话的开放清单。某个工具是否进入这条会话的 Agent 工具面，只看该会话的固定工具组、工作台策略、该 agent 的模块工具与创建者注入（见二）；执行环境边界仍由权限 / 围栏端口决定。
 
 ```yaml
@@ -95,7 +95,7 @@ profiles:
 
 ## 四、命令契约与分发（一份目录，多条适配器）
 
-- **唯一命令目录是参数契约的唯一真相**：`各单元的 cli_commands.yaml` 声明产品命令、动作、系统工具与编排命令；`tool: true` 的条目投影 `ToolBook`，`cli` 路径投影 CLI，脚本与交互流按资源分组解析。模块工具与常驻服务操作动态并入同一目录，不另建第二套清单。
+- **唯一命令目录是参数契约的唯一真相**：`各单元的 commands.yaml` 声明产品命令、动作、系统工具与编排命令；`tool: true` 的条目投影 `ToolBook`，`cli` 路径投影 CLI，脚本与交互流按资源分组解析。模块工具与常驻服务操作动态并入同一目录，不另建第二套清单。
 - **执行一处**：`CommandOps::execute`（`src/units/business/runtime/service/action.rs`）完成参数校验 → 分发 → 审计；不再按 `Caller` 身份拒绝，也不存在 `HUMAN_ACTIONS` 名单或 `human` 参数标记。
 - **多个适配器**：CLI / TUI 把词表解析成 `CommandCall`；Web 用 `GET /api/commands` 与 `POST /api/commands/{id}`；Agent 工具循环按该会话的固定工具面调用，经 `CommandHandler` 在核心线程执行同一个 `CommandCall`。
 - **工具面不靠全局开放清单**：哪些命令进入某会话的 Agent 工具面只看该会话的 `Profile.tools` 快照、工作台策略 `tools()`、该 agent 的模块工具与 `ServiceSpec.injected_tools`。登记处、密钥、安装与系统维护等动作不在任何 `Profile.tools` 或模块工具表里，因此不进 Agent 工具面；人仍可调用。
@@ -108,7 +108,7 @@ profiles:
 
 ## 五、执行类系统工具：shell
 
-- `各单元的 cli_commands.yaml` 的 `shell` 是唯一的执行类系统工具，参数里没有任何范围旋钮；它不新建执行机制：host 走 kernel 的 `ProcessRunner`，VM 走 guest helper。
+- `各单元的 commands.yaml` 的 `shell` 是唯一的执行类系统工具，参数里没有任何范围旋钮；它不新建执行机制：host 走 kernel 的 `ProcessRunner`，VM 走 guest helper。
 - 参数：`command`（必填）、`local_ports`（可选，最多 8 个，1–65535 的本机回环端口中继）、`timeout_secs`（缺省 120，最大 600）。cwd 固定私有沙箱；无交互 stdin / TTY；输出超限由回执预算统一收口；命令上限 8000 字符。
 - 回执结构：正文（stdout，有 stderr 时折成 `[stderr]` 段）在 `output`；结束状态与落点是 `Note`（稳定码 + 参数 + 轻重）。末行是 `[shell] cwd <本环境写法> · 耗时 <N> 秒`，围栏准备 ≥1 秒时另起一行。状态行四种：退出码 / 超时 / 用户停止 / 退出码未知。两者都在 = 这次调用真的跑过；都没有 = 没跑（围栏拒绝 / 无租约 / helper 起不来 / 共享同步失败）。
 - 截断由唯一的回执预算在送回模型前施加（`src/units/pure/exec_model/domain/budget.rs`）；状态行与 cwd·耗时说明不随正文被切。
@@ -122,9 +122,9 @@ profiles:
 
 ## 六、节点子会话与 submit_report
 
-- **`multi_node` 是普通工具**：声明在 `src/units/business/agentloop/cli_commands.yaml`，实现在 `src/units/business/turn/turn/service/multi.rs`，状态在 `src/units/business/turn_state/domain/multi.rs`。参数 `nodes: [{id, agent, task, deps}]`：`id` 唯一、`deps` 在节点表里且能拓扑排序（不得成环）；`agent` 必须是本会话名单或登记处里的名字。
+- **`multi_node` 是普通工具**：声明在 `src/units/business/agentloop/commands.yaml`，实现在 `src/units/business/turn/turn/service/multi.rs`，状态在 `src/units/business/turn_state/domain/multi.rs`。参数 `nodes: [{id, agent, task, deps}]`：`id` 唯一、`deps` 在节点表里且能拓扑排序（不得成环）；`agent` 必须是本会话名单或登记处里的名字。
 - 调用立即为每个节点建一个单机子会话（`kind = single`、`parent` = 发起会话、`node` = 节点 id）；`spec.injected_tools = ["submit_report"]`。无依赖的节点立即派发；依赖全部 `Done` 的节点解锁并派发；任一依赖 `Failed` 的 Pending 节点直接标 `Failed`（note「依赖 X 失败，未执行」）。每个节点一个独立子会话，依赖满足的节点可并发。
-- **`submit_report` 只注入节点子会话**：声明在 `src/units/business/agentloop/cli_commands.yaml`（参数 `summary` / `changes` / `open`），它就是这一轮的最终答复。普通单机 / 代理会话的 `Profile.tools` 没有它。节点收尾的产出摘要取最后一次 `submit_report` 的工具输出（`node_note`）；没提交就退回最后一条转录行，仍没有则为「（该节点没有产出）」。
+- **`submit_report` 只注入节点子会话**：声明在 `src/units/business/agentloop/commands.yaml`（参数 `summary` / `changes` / `open`），它就是这一轮的最终答复。普通单机 / 代理会话的 `Profile.tools` 没有它。节点收尾的产出摘要取最后一次 `submit_report` 的工具输出（`node_note`）；没提交就退回最后一条转录行，仍没有则为「（该节点没有产出）」。
 - **全部结算时通知父会话**：全部成功发「[多节点执行完成] 全部 N 个节点已交付：」；存在失败发「[多节点执行结束] 全部 N 个节点已结算：X 成功，Y 失败：」。两种通知都逐节点列出 id、agent 与 note（失败路径标「（成功）」「（失败）」），并以一条用户消息唤醒父会话继续处理。
 - **父会话的 `meta.multi_nodes` 存 JSON 快照**：只存未结算的运行（运行号 → `MultiRun`），每次节点状态推进后 `save_multi_snapshot` 写回 `meta.yaml`。`Handle::spawn` 启动时调 `resume_multi_nodes`：读全部会话的 `multi_nodes` 快照，把中断的 `Running` 节点改回 `Pending`，重建子会话映射与运行号，再 `advance_run` 重新派发就绪节点、补发未发的通知（`src/units/business/runtime/service/handle.rs`、`src/units/business/turn/turn/service/multi.rs`）。
 - 节点子会话的收尾先交回多节点调度（`multi_child_done`）；不是多节点节点且父是代理会话时，改为往父会话写子会话结束通知并唤醒父会话（`notify_proxy_of_child`）。
@@ -173,7 +173,7 @@ prompts/
 - **解释与装配同源**：报告与装配共用 `face_ids` 投影与 `verdict_of` 判定，所以解释不会与真实放行不一致。
 - **拒绝也说得清上下文**：越权（`note_unauthorized`）与未知工具（`check_call`）的回执写明当时的会话类型、这一回合的面里实际有哪些 id（`src/units/business/agentloop/engine/tools.rs`）。
 - `leaks` 用这一会话类型的静态提示词文本（身份段、按 kind 取的机制段与装上的模块 `brief` / `system`）对照面，按词边界找“点了名、面里却没有”的 id（`Prompt::audit_texts`）。
-- CLI 入口：`solomni session explain-tools <会话> [--agent <名>]` 打印可读行文，`--json` 打原始报告；`explain_tools` 动作本身也同一份报告（`src/units/business/session_ops/cli_commands.yaml`）。
+- CLI 入口：`solomni session explain-tools <会话> [--agent <名>]` 打印可读行文，`--json` 打原始报告；`explain_tools` 动作本身也同一份报告（`src/units/business/session_ops/commands.yaml`）。
 
 ## 十、边界
 
@@ -219,12 +219,12 @@ prompts/
 
 ## 十四、产品命令面
 
-- **命令目录是命令面的唯一声明**：`各单元的 cli_commands.yaml` 写每条命令 / 工具 / 动作的名字、别名、资源分组（`cli` 路径）、`phase`、执行者、说明与参数契约；`crates/cli/src/op.rs` 投影成 `Op` 书，手册、菜单、Tab 补全、未知命令建议、文本解析与分层 `--help` 都是它的派生。
+- **命令目录是命令面的唯一声明**：`各单元的 commands.yaml` 写每条命令 / 工具 / 动作的名字、别名、资源分组（`cli` 路径）、`phase`、执行者、说明与参数契约；`crates/cli/src/op.rs` 投影成 `Op` 书，手册、菜单、Tab 补全、未知命令建议、文本解析与分层 `--help` 都是它的派生。
 - **一份表**：命令与工具共用同一份编译期目录，读表在 `crates/cli/src/commands.rs`（`CommandBook`），文本 → JSON 的解析与校验只在 `crates/cli/src/op.rs` 一处（`parse` / `usage` / `complete`）；命令面不拥有行为——执行者三分：`system` 交 `src/presentation/cli/boot.rs`，`core` 与 `ui` 交 `src/presentation/cli/shell.rs`。
 - **编译进二进制**：表用 `include_str!` 编进来，`solomni --help` 在任何目录下都可用；工具总表同样来自这份编译期目录，没有第二份运行时读盘的 yaml。
 - **声明自洽在装配期硬失败**：相位与执行者必须配对、位置序号唯一、`rest` 不再写序号、可选值只给字符串——任一条不成立，`src/entry/assembly_boot.rs` 的 `command_ops()` 逐条报错并退出 1。
 - **调用面不止命令**：模块工具与命令共用同一套词法与回执——`solomni module list` 是模块清单，`solomni tool show <模块 id>.<工具名>` 看参数，`solomni tool run <id>` 执行模块工具或人可直调的动作，`solomni <模块 id>` 是模块手册；模块工具的调用与 agent 侧同一个 `CommandCall`（id = `module.<模块 id>.<工具名>`）。工作区命令是 `workspace list|create|delete`；文件工具是独立资源 `solomni filetools`（见「十五、文件工具」）。
-- 内部协议旗语（守门子进程、探针、路由目录、围栏台账）不进命令面：它们在 `各单元的 cli_commands.yaml` 的 `internal` 段声明，由 `--help --all` 披露；`src/presentation/cli/argv.rs` 的透传 / 吞下名单与 `src/entry/args.rs`、`src/guard.rs` 的分派由 `src/tests/commands.rs` 的反向门禁与声明对账。
+- 内部协议旗语（守门子进程、探针、路由目录、围栏台账）不进命令面：它们在 `各单元的 commands.yaml` 的 `internal` 段声明，由 `--help --all` 披露；`src/presentation/cli/argv.rs` 的透传 / 吞下名单与 `src/entry/args.rs`、`src/guard.rs` 的分派由 `src/tests/commands.rs` 的反向门禁与声明对账。
 
 ## 十五、文件工具（`solomni filetools`）
 

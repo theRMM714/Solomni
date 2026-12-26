@@ -1,6 +1,6 @@
 //! 目的：终端转录中心的用例：命令手册、转录提示符、模块清单与启动相命令的逐段断言。
 //! 管：上下文档与交互流的路由断言；替身主要来自 `crate::tests`。
-//! 不管：生产实现与命令声明（分别在各模块与 `cli_commands.yaml`）。
+//! 不管：生产实现与命令声明（分别在各模块与 `commands.yaml`）。
 //! 联动：`cli.rs`、`cli/shell.rs`、`cli/catalog.rs` 与 `docs/presentation/cli/unit-map.md`
 
 use super::*;

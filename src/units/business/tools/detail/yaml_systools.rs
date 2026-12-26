@@ -1,4 +1,4 @@
-//! 目的：系统工具与布局保留名的装配输入——`各单元的 cli_commands.yaml`（唯一命令目录，工具是其 `tool: true` 条目）+ `systools/names.yaml`（布局保留名）。
+//! 目的：系统工具与布局保留名的装配输入——`各单元的 commands.yaml`（唯一命令目录，工具是其 `tool: true` 条目）+ `systools/names.yaml`（布局保留名）。
 //! 管：经 `Assets` 读两份文档并反序列化成 `ToolBook` / 保留名；缺文件 / 非法如实报错，不静默造默认。
 //! 不管：表本体与校验规则（在 `domain`）；目录与读盘（在 `assets`）；装配（在入口层组合根）。
 //! 联动：实现 `ports::SystoolsSource`；它属于工具单元（放提示词单元会让 `prompt → tools` 成环，见 docs/architecture/direction.md）。

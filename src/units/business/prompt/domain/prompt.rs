@@ -42,7 +42,7 @@ pub fn render(template: &str, vars: Vars) -> Result<String, String> {
 }
 
 /// 目的：装配输入的**内存形态**：**只有提示词文本**（`prompts/`）。
-///    工具总表与会话类型表是**另一个单元的东西**（`各单元的 cli_commands.yaml` 与 `systools/profiles.yaml`）：
+///    工具总表与会话类型表是**另一个单元的东西**（`各单元的 commands.yaml` 与 `systools/profiles.yaml`）：
 ///    挂进这里就等于让提示词单元反过来依赖工具单元，两边成环。
 ///    **持有者只有本单元**（`service.rs` 一处，R4）。运行时回执与清单行归各产生它们的代码，
 ///    不再从这里共享；这里只有提示词段。

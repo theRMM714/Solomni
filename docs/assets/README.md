@@ -36,7 +36,7 @@
 | 提示词册 | `prompts/`（递归 `.yaml`） | `prompt`（合并成 `Prompts`） | 否 |
 | 名字表 | `systools/names.yaml` | `tools`（保留名） | 否 |
 | 会话类型表 | `systools/profiles.yaml` | `session_model`（`Profiles` + 校验） | 否 |
-| 命令表 | `各单元的 cli_commands.yaml` | `tools`（编译期 `include_str!`） | 否 |
+| 命令表 | `各单元的 commands.yaml` | `tools`（编译期 `include_str!`） | 否 |
 | 界面语言 | `locales/<tag>.ftl` | `kernel`（编译期 `include_str!`） | 否 |
 
 - 这些内容随包分发、可能装在只读位置，**运行期只读**。但它们仍是资源单元：只读不代表以后只读——一旦要支持热更新或语言包安装，落点与清单已经在这里，改的是本单元而不是二十处调用点。
@@ -51,7 +51,7 @@
 
 - **`locales/` 没有运行期读者**：文案编译期编入，因此 `AssetPaths::locales()` 与 `layout::locales()` 今天只有测试在读（已注明 `#[allow(dead_code)]`）。真要支持多语言热加载，从这里起步。
 - **没有热更新 / 安装**：随包内容只随发行版走；要支持"安装语言包 / 提示词包"，得先给本单元加写入面与清单（不是拼路径的事）。
-- **`systools/` 的文档**：今天两份在 `Doc` 里（各单元 `cli_commands.yaml` 编译进二进制，不在 `Doc`）；新增一份 = 加一个变体 + 一行 `file_name`/`label`，并同步本页 §一 的表格。
+- **`systools/` 的文档**：今天两份在 `Doc` 里（各单元 `commands.yaml` 编译进二进制，不在 `Doc`）；新增一份 = 加一个变体 + 一行 `file_name`/`label`，并同步本页 §一 的表格。
 
 ## 改动本单元时必须同步
 
