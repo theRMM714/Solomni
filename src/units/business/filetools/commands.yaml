@@ -1,7 +1,7 @@
 # filetools 单元的 commands 声明（顶层 commands 段）。
 # 由单元 api::commands() 交给组合根的 CommandBook；字段契约见 crates/cli/src/commands.rs。
-# 这些命令是 shell / CLI 的本地文件工具：tool: false，不进 agent 的 allowed 工具面，
-# 可达边界仍由执行它们的 shell 围栏给。
+# 这些命令同时是 agent 工具面里的 fenced_process 工具：经 ToolExec 起受围子进程；
+# 可达范围与 shell 共用同一份 FencePlan（私有沙箱可写，模块目录只读，网络按会话档）。
 commands:
   - name: filetools_read
     brief: 按行窗口读文本文件（UTF-8），回执带整文件 SHA-256 版本。
@@ -12,9 +12,9 @@ commands:
     group: filetools
     phase: core
     executor: core
-    boundary: host_cli
-    runtime: none
-    tool: false
+    boundary: fenced_process
+    runtime: services
+    tool: true
     visibility: user
     cli: [filetools, read]
     params:
@@ -38,9 +38,9 @@ commands:
     group: filetools
     phase: core
     executor: core
-    boundary: host_cli
-    runtime: none
-    tool: false
+    boundary: fenced_process
+    runtime: services
+    tool: true
     visibility: user
     cli: [filetools, list]
     params:
@@ -59,9 +59,9 @@ commands:
     group: filetools
     phase: core
     executor: core
-    boundary: host_cli
-    runtime: none
-    tool: false
+    boundary: fenced_process
+    runtime: services
+    tool: true
     visibility: user
     cli: [filetools, grep]
     params:
@@ -110,9 +110,9 @@ commands:
     group: filetools
     phase: core
     executor: core
-    boundary: host_cli
-    runtime: none
-    tool: false
+    boundary: fenced_process
+    runtime: services
+    tool: true
     visibility: user
     cli: [filetools, diff]
     params:
@@ -141,9 +141,9 @@ commands:
     group: filetools
     phase: core
     executor: core
-    boundary: host_cli
-    runtime: none
-    tool: false
+    boundary: fenced_process
+    runtime: services
+    tool: true
     visibility: user
     cli: [filetools, write]
     params:
@@ -170,9 +170,9 @@ commands:
     group: filetools
     phase: core
     executor: core
-    boundary: host_cli
-    runtime: none
-    tool: false
+    boundary: fenced_process
+    runtime: services
+    tool: true
     visibility: user
     cli: [filetools, edit]
     params:
@@ -212,9 +212,9 @@ commands:
     group: filetools
     phase: core
     executor: core
-    boundary: host_cli
-    runtime: none
-    tool: false
+    boundary: fenced_process
+    runtime: services
+    tool: true
     visibility: user
     cli: [filetools, patch]
     params:
@@ -229,9 +229,9 @@ commands:
     group: filetools
     phase: core
     executor: core
-    boundary: host_cli
-    runtime: none
-    tool: false
+    boundary: fenced_process
+    runtime: services
+    tool: true
     visibility: user
     cli: [filetools, delete]
     params:
@@ -249,9 +249,9 @@ commands:
     group: filetools
     phase: core
     executor: core
-    boundary: host_cli
-    runtime: none
-    tool: false
+    boundary: fenced_process
+    runtime: services
+    tool: true
     visibility: user
     cli: [filetools, move]
     params:

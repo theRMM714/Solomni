@@ -21,6 +21,13 @@ pub enum ExecKind<'a> {
         /// 目的：要跑的脚本。
         script: &'a str,
     },
+    /// 目的：一条 filetools 工具——必须在受围子进程里跑，参数 JSON 从 stdin 交给核心的 filetools 入口。
+    FileTools {
+        /// 目的：filetools 命令 id（`filetools_read` 等）。
+        id: &'a str,
+        /// 目的：统一 schema 校验过的参数 JSON。
+        args_json: &'a str,
+    },
     /// 目的：一个模块工具——命令由模块声明给，参数是信封里的原始 JSON。
     Module {
         /// 目的：模块 id。

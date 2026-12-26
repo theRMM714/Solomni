@@ -12,7 +12,7 @@
 
 - 工具与命令**是什么**统一在 `各单元的 commands.yaml`（一句话说明、参数契约、能不能并发、`tool` / `cli` 投影）；`tool: true` 的条目进入工具总表，`cli` 路径投影成 CLI 资源 / 动作。
 - **唯一命令目录**：`各单元的 commands.yaml` 统一声明产品命令、动作、系统工具与编排命令；`tool: true` 的条目投影工具总表，CLI 路径在 `cli` 字段里，模块工具与常驻服务的静态声明操作按模块并入同一目录。人、Web、TUI 与 Agent 不再各持一份名单；Agent 这一侧的工具面由该会话创建时定下的固定集合给出（见二）。
-- **执行边界写在声明里**：每条命令声明 `boundary`：`in_process`（宿主可信进程内：核心线程 / 引擎 / UI / boot）、`fenced_process`（必须经 `ToolExec` + `FencePlan` 起受围子进程；`shell` 是唯一此类）、`host_cli`（只由宿主 CLI 根前适配，不进工具面：filetools 与独立 work CLI）。工具调度按这份声明选执行面，不再按 `shell` 名字猜；`tool: true` 与 `host_cli` 的冲突在装配期拒绝（`tests::commands::command_boundaries_are_declared_and_match_the_execution_surface`）。
+- **执行边界写在声明里**：每条命令声明 `boundary`：`in_process`（宿主可信进程内：核心线程 / 引擎 / UI / boot）、`fenced_process`（必须经受围子进程：`shell` 走 shell 执行面，`filetools_*` 走同一个 exe 的 stdin-JSON helper；两者共用 `FencePlan`）、`host_cli`（只由宿主 CLI 根前适配，不进工具面：独立 work CLI）。工具调度按这份声明选执行面，不再按 `shell` 名字猜；`tool: true` 与 `host_cli` 的冲突在装配期拒绝（`tests::commands::command_boundaries_are_declared_and_match_the_execution_surface`）。
 - **工具面没有全局开关**：不存在跨会话的开放清单。某个工具是否进入这条会话的 Agent 工具面，只看该会话的固定工具组、工作台策略、该 agent 的模块工具与创建者注入（见二）；执行环境边界仍由权限 / 围栏端口决定。
 
 ```yaml
@@ -31,7 +31,7 @@ commands:
 - **命令目录只说"这个工具长什么样"**：没有 `capability` / `publish` / `callers` / `effect` / `reach` / `scope`。谁能在 Agent 工具面调用由会话的固定工具面决定，执行环境边界由权限 / 围栏端口决定。
 - **没有逐次确认的工具卡**：一般工具调用不产生裁决卡；需要人定夺的是围栏这类工具层提问。
 - **工具描述只描述自身**：`tool: true` 条目的 `brief` / `desc` 不点名其它命令 / 工具 id，不写编排步骤或冲突处置（判据：`src/tests/detail/prompt.rs` 的 `tool_descriptions_only_name_themselves`）；编排提示写在身份说明或任务提示词里。
-- **文件读写不是系统工具**：文件操作走独立入口 `solomni filetools`（见「十五、文件工具」），不进工具总表、不占保留名，也不在 `Profile.tools` 里。`grep` 的默认过滤（`.gitignore` / `.ignore`、隐藏、二进制）属于该入口自己的契约，不是工作区 `.workignore` 的检索面。
+- **文件读写不是系统工具**：`filetools_*` 9 条是普通 `fenced_process` 工具（`tool: true`，单机 / 代理的 `Profile.tools` 都含），不占系统工具保留名；根前 CLI `solomni filetools` 仍用同一份声明。`grep` 的默认过滤（`.gitignore` / `.ignore`、隐藏、二进制）属于该入口自己的契约，不是工作区 `.workignore` 的检索面。
 - 参数不合法 → **如实拒绝并落工具行**。
 
 ### 会话类型与机制提示
@@ -138,7 +138,7 @@ profiles:
   - 模型侧按「本环境」的绝对路径工作：本机档是宿主路径，虚拟机档是 guest 内路径（路径桥渲染）；用户 `@` 引用改写出来的也是这同一种写法（见下「用户也能引用」）。
   - 规矩只在提示词册的 `path_rules` 里说一次（见 [prompts.md](../prompt/prompts.md)）；`@` 引用的说明在 `src/units/business/prompt/domain/refs.rs`。
   - 虚拟机档的 guest 写法由核心在交给模块工具前译回宿主路径（`kernel::ports::PathCodec`）。
-  - **提示词里的路径规矩不是 `solomni filetools` 的输入校验**：`filetools` 的 `<path>` 可相对当前目录（shell 的 cwd，即私有沙箱）或绝对、可含 `..`；它不设允许根表，可达边界就是执行它的 shell 的围栏（本机档）或 guest 边界（虚拟机档）。
+  - **提示词里的路径规矩不是 `solomni filetools` 的输入校验**：`filetools` 的 `<path>` 可相对当前目录（shell 的 cwd，即私有沙箱）或绝对、可含 `..`；它不设允许根表，可达边界由 `filetools_*` 工具的 `FencePlan` 给（本机档：与 shell 同一个 plan；模型 toolcall 走受围 helper 子进程）。
   - 两档同一口径：版本化工作区的共享主副本不进 shell 围栏，发布到共享区走 `work_add` 暂存 + `work_commit`（记进会话 work）+ `work_push`；共享工作树共享区就是可写工作树（shell 的 `home`）；虚拟机档只是把同一个范围翻成 guest 写法再交给 guest helper。
 
 | 占位符 | 运行时替换为 | 说明 |
@@ -147,7 +147,7 @@ profiles:
 | `{{sandbox_root}}` | 该 agent 私有沙箱 `data/workspaces/<工作区>/trees/<树>/<agent实例名>/` 的绝对路径 | 只有它自己（永远全权）；也是 shell 的 cwd |
 | `{{module_roots}}` | 该 agent 使用的模块目录的绝对路径（只读表头 + 一行一个；无模块时给「成员模块目录：无」） | 只有使用该模块的 agent；模块目录与 `userdata/` 对 shell / 文件命令只读（围栏只给只读），模块工具 / 服务进程可写自己的私有区 |
 
-- **边界由围栏与 guest 承担**：没有 core 层的「系统文件工具允许根」校验；`solomni filetools` 与 shell 命令能到哪由 `FencePlan`（`src/units/business/tools/domain/fence.rs`）与平台围栏决定，虚拟机档由 guest 边界决定。模块工具的入参不查路径表，同样由围栏 / guest 边界约束。
+- **边界由围栏与 guest 承担**：没有 core 层的「系统文件工具允许根」校验；`filetools_*` 工具与 shell 命令能到哪由 `FencePlan`（`src/units/business/tools/domain/fence.rs`）与平台围栏决定；model toolcall 的 filetools 不经核心线程读盘，而经 `ExecKind::FileTools` 起受围 helper。虚拟机档目前没有 filetools 的受围 guest 入口，调用会如实拒绝（`src/units/business/vm/domain/policy.rs`）。模块工具的入参不查路径表，同样由围栏 / guest 边界约束。
 - **共享区归属约束版本工具**：`SharedScope`（三态 all / none / 路径数组 + 黑名单）约束 `work_add` / `work_commit` / `work_push` 等 `work_*` 动作的提交路径（`src/units/business/versions/service/work_tools.rs`），不约束 shell 里的 `solomni filetools`（按围栏可达范围）；私有沙箱不受共享区路径范围限制。[docs/permission/README.md](../permission/README.md)。
 - **编码**：`solomni filetools` 按严格 UTF-8 处理文本，非法字节报 `FS_INVALID_UTF8`（`crates/filetools/src/read.rs`、`crates/filetools/src/api.rs`）；所有 `work_*` 工具与版本库按字节处理。内容按块流式读写、不整份进上下文；超过 64 MiB 的文件按分块清单存（块 8 MiB，单文件上限 16 GiB），超限提交 / 上传整次拒绝。
 - **二进制内容由模块工具或用户投喂产出**：`solomni filetools` 的文本命令只处理 UTF-8 文本，不是二进制通道；产出后先用 `work_add` 暂存、再用 `work_commit` 记进会话 work 并 `work_push` 发布。
@@ -229,7 +229,7 @@ prompts/
 
 ## 十五、文件工具（`solomni filetools`）
 
-- **统一命令，不是 agent 工具**：`solomni filetools <命令>` 由产品 `filetools` 单元在 `src/units/business/filetools/commands.yaml` 声明（`tool: false`），文件操作实现是 `crates/filetools` 的类型化 API（`crates/filetools/src/api.rs`）。`main` 的 `filetools_cli_dispatch` 在取根前用同一份 commands 声明解析（不取产品根、不装配 core）。模型经 shell / 命令行调用它；`solomni filetools --help` 与单条 `--help` / `--json` 的文案由统一命令目录投影。
+- **同一份命令，也是 agent 工具**：`solomni filetools <命令>` 由产品 `filetools` 单元在 `src/units/business/filetools/commands.yaml` 声明（`tool: true`、`boundary: fenced_process`）；文件操作实现是 `crates/filetools` 的类型化 API（`crates/filetools/src/api.rs`）。`main` 的 `filetools_cli_dispatch` 在取根前用同一份 commands 声明解析（不取产品根、不装配 core）。模型既可用 shell 调 `solomni filetools`，也可直接调 `filetools_*` 工具：后者用同一份参数 schema 校验，经 `ExecKind::FileTools` 起受围 helper 子进程，与 shell 共用 `FencePlan`，不在核心线程读盘；`solomni filetools --help` 与单条 `--help` / `--json` 的文案由统一命令目录投影。
 - 命令：`read` / `list` / `grep` / `diff` / `write` / `edit` / `patch` / `delete` / `move`。帮助里写了每个命令的完整参数、回执形状与退出码（`0` 成功，grep 有命中；`1` 业务拒绝，grep 无命中；`2` 用法 / 参数 / patch 语法错误或 grep 读错）。
 - **版本令牌**：`version` / `--expect` / `--expect-dest` / `*** Expect` 都是整份文件**原始字节**的 SHA-256（64 位小写十六进制）；不看 mtime，也不是片段或行窗口的哈希。`read` 回执总带整文件 `version`（只读一个窗口也是整份），`grep` 的每个命中文件带 `version`；`list` 不带版本。
 - **严格 CAS，无 `--force`**：`write` 不带 `--expect` 只新建（已存在 → `FS_EXISTS`）；覆盖已有文件必须 `--expect <sha256>`，锁内比对不符 → `FS_STALE` 且不写盘。`edit` 必须带 `--expect`，先比整文件版本再按 `--old` 字面精确匹配（默认唯一；命中 0 处 → `FS_ANCHOR_NOT_FOUND`，多处 → `FS_ANCHOR_AMBIGUOUS`；`--replace-all` 全部替换），不做换行规范化。`delete` 必须带 `--expect`，仅普通文件（目录 / 链接 / 递归 → `FS_NOT_FILE`）。`move` 源必须带 `--expect`；目标已存在须带 `--expect-dest` 且匹配（否则 `FS_EXISTS` / `FS_STALE`），`from == to` 拒绝（`src/units/business/filetools/commands.yaml`、`crates/filetools/src/ops.rs`）。
@@ -237,10 +237,10 @@ prompts/
 - **写前预览 `--dry-run`**：`edit` 与 `patch` 支持只预览不写盘：锁内按正常写入的同一套版本、锚点与整笔规则校验后，回执给 `current_version`（Add 为 null）、`next_version`、`bytes`、`replaced`、`changed` 与统一差异；失败与真实写入同样拒（FS_STALE / FS_ANCHOR_* / FS_EXISTS），不暂存、不提交（`crates/filetools/src/ops.rs`、`crates/filetools/src/api.rs`）。
 - **`diff <old> <new>`**：只读比较两个普通文本文件，带各自整文件 `old_version` / `new_version`、字节与行数、`identical`、`removed` / `added` 与统一差异正文；`--context N` 为 hunk 前后各 N 行（0..=50，缺省 3）；有差异也退出 0，不校验版本前置条件、不写盘。无末尾换行按标准标 `No newline at end of file`；`--json` 给同一份字段（`crates/filetools/src/diff.rs`）。
 - **锁内事务**：所有写类命令经 `solomni-fs` 的 `transact_with`（锁内比对版本 → 暂存 → 一次发布；失败整体回滚，`crates/filetools/src/ops.rs`）；`patch` 的多文件与 `move` 的两路径共用一笔事务。`solomni-filetools` 不依赖产品单元；锁空间先装的产品锁目录优先，未装配时用系统临时目录下的 `solomni-filetools/locks`。
-- **路径与编码**：`<path>` 可相对当前目录或绝对，回执统一用 `/` 显示；不设允许根表，能到哪由执行它的 shell 的围栏 / guest 边界决定。`read` / `write` / `edit` / `patch` 的文本按严格 UTF-8（非法字节 → `FS_INVALID_UTF8`）；`read` 按行窗口 `--offset`（1 起，缺省 1）与 `--limit`（缺省 2000），offset 超出末行给 `window: none` 与总行数。
+- **路径与编码**：`<path>` 可相对当前目录或绝对，回执统一用 `/` 显示；不设允许根表，能到哪由执行它的 `FencePlan` 决定（直调工具时与 shell 同一 plan）。`read` / `write` / `edit` / `patch` 的文本按严格 UTF-8（非法字节 → `FS_INVALID_UTF8`）；`read` 按行窗口 `--offset`（1 起，缺省 1）与 `--limit`（缺省 2000），offset 超出末行给 `window: none` 与总行数。
 - **`grep` 的过滤**：默认遵守 `.gitignore` / `.ignore` 与 `.git/info/exclude`（不读全局与父目录规则），跳过点开头的隐藏项与前 8 KiB 含 NUL 的二进制，不跟符号链接；`--hidden` 与 `--no-ignore` 是逃生口；`--pattern` 必填非空，默认正则，`--fixed` / `--ignore-case` / `--glob`（可重复）/ `--context 0..=10` / `--max 1..=500` / `--files-only`。它不读工作区 `.workignore`。
 - **shell-only 的直通**：shell-only 会话里 `solomni` 是会话级函数前缀（`src/units/business/agentloop/detail/shell_control/unix.rs` / `src/units/business/agentloop/detail/shell_control/windows.rs`）；本机档 `solomni filetools …` 直通真实可执行文件、不经 shim 队列，其余命令仍走 shim 队列（按【本会话工具卡】）。
-- **`solomni tool run` 不再执行文件工具**：`solomni tool <id>` / `solomni tool run <id>` 只认模块工具与人可直调的动作（`src/presentation/cli/tooling.rs`）；`solomni tool run read` 一类会如实报「未知工具」。`shell` 直接由 shell 工具 / 终端跑，`solomni filetools` 是独立资源，不占保留名。
+- **`solomni tool run filetools_*`**：`filetools_*` 已是 `tool: true` 的人类动作目录条目（`src/presentation/cli/tooling.rs` 经 `Caller::User` 的 CommandOps）；agent 的 toolcall 不走这个入口，走受围的 `ExecKind::FileTools`。`solomni tool run read` 一类仍会如实报「未知工具」；`shell` 直接由 shell 工具 / 终端跑，不占保留名。
 - **差异引擎独立成 crate**：行级差异（Myers 最短编辑脚本、hunk 归并、统一差异渲染、无末尾换行标记）在 `crates/diff`（`solomni-diff`），不依赖产品单元、文件系统或 IO；`solomni-filetools` 的 `diff` 与 dry-run、`solomni-work` 的工作区差异与产品 `context` 的约定文档摘要共用这一份，`solomni-diff` 被允许用于任何需要文本差异的调用方。
 
 ## 检查
