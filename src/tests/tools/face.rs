@@ -735,7 +735,11 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
             f.mode = mode;
             f.kind = "single".to_string();
             f.allowed = face.allowed.clone();
-            f.declared = declared_for(mode, &face.allowed);
+            f.declared = declared_for(
+                mode,
+                &face.allowed,
+                crate::presentation::cli::catalog::command_book().unwrap(),
+            );
             f.catalog = face.catalog.clone();
             f.modules = face.modules.clone();
             f.notes = face.notes.clone();
@@ -1024,7 +1028,11 @@ pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
                             f.mode = mode;
                             f.kind = seat.kind.clone();
                             f.allowed = face.allowed.clone();
-                            f.declared = declared_for(mode, &face.allowed);
+                            f.declared = declared_for(
+                                mode,
+                                &face.allowed,
+                                crate::presentation::cli::catalog::command_book().unwrap(),
+                            );
                             f.catalog = face.catalog.clone();
                             f.modules = tool_table(&modules);
                             f.notes = test_notes(&modules);

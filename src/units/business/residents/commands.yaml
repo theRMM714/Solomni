@@ -5,6 +5,7 @@ commands:
     group: resident
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     brief: 常驻服务：列清单、启停、调用操作
     params:
@@ -44,6 +45,7 @@ commands:
     group: resident
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:

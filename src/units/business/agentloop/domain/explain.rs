@@ -110,7 +110,7 @@ pub fn explain(input: ExplainInput<'_>) -> ExplainReport {
     wanted.extend(input.policy_tools.iter().cloned());
     wanted.extend(input.injected_tools.iter().cloned());
     let face = face_ids(&wanted, &table, input.commands);
-    let declared = declared_for(input.mode, &face);
+    let declared = declared_for(input.mode, &face, input.commands);
     let mut notes: Vec<String> = Vec::new();
     if face.is_empty() {
         notes.push(

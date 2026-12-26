@@ -96,6 +96,7 @@ pub(crate) fn member_with_tools(
     let declared = crate::units::business::agentloop::api::declared_for(
         crate::units::pure::registry_model::api::ToolMode::Envelope,
         &allowed,
+        crate::presentation::cli::catalog::command_book().unwrap(),
     );
     let m = Member::new(
         id,

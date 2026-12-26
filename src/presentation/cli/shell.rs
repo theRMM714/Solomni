@@ -869,6 +869,7 @@ pub(crate) fn tool_op(module: &Module, name: &str, decl: &ToolDecl) -> Op {
         brief: decl.desc.clone(),
         phase: Phase::Core,
         executor: Executor::Core,
+        boundary: crate::units::business::tools::api::Boundary::FencedProcess,
         confirm: false,
         cli: Vec::new(),
         tool: false,

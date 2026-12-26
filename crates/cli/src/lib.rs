@@ -10,7 +10,7 @@ pub mod op;
 pub mod params;
 pub mod schema;
 
-pub use commands::{Command, CommandBook, InternalFlag, Phase, Runtime};
+pub use commands::{Boundary, Command, CommandBook, InternalFlag, Phase, Runtime};
 pub use handler::{HandlerRegistry, Outcome};
 pub use op::{
     Executor, Op, OpBook, complete, parse, required_param_labels, required_usage_named, usage,

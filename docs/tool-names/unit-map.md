@@ -9,5 +9,5 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/units/pure/tool_names/api.rs` | 入站面：五个保留名常量与 `is_builtin` / `is_exec` / `is_meta` / `names` / `refuse` 的重导出 |
+| `src/units/pure/tool_names/api.rs` | 入站面：五个保留名常量与 `is_builtin` / `is_meta` / `names` / `refuse` 的重导出 |
 | `src/units/pure/tool_names/domain/names.rs` | 保留名常量与可穷举纯谓词：内置（仅 `submit_report`）/ 执行类（`shell`）/ 元工具（`tool_search` / `tool_help` / `tool_call`）判定、保留名清单与越权拒绝回执（`ToolOutcome` 取自 `kernel::api::types`）；内联穷举测试 |

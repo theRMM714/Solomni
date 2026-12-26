@@ -5,6 +5,7 @@ commands:
     group: system
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     brief: 看最近实际发给供应商的请求结构（省略序号 = 列表）
     params:
@@ -21,6 +22,7 @@ commands:
     group: system
     phase: boot
     executor: system
+    boundary: in_process
     brief: 自检：这台机器能承载哪些能力与测试（JSON）
     json: '{"platform","arch","fence","externals","toolchains","processes","vmTier","storage"}'
     cli:
@@ -31,6 +33,7 @@ commands:
     group: system
     phase: boot
     executor: system
+    boundary: in_process
     brief: 依赖补齐状态与执行（不带写旗语只报状态）
     json: 状态 {"platform","arch","missing","deps"}；补齐 {"ensured":true,"lines"}；还原 {"applied","freedBytes","actions"}
     confirm: true
@@ -50,6 +53,7 @@ commands:
     group: system
     phase: boot
     executor: system
+    boundary: in_process
     brief: 存储空间报告（JSON）
     json: '{"managedBytes","categories","lastGc"}'
     cli:
@@ -60,6 +64,7 @@ commands:
     group: system
     phase: boot
     executor: system
+    boundary: in_process
     brief: 回收内容对象与构建缓存（默认 dry-run）
     json: '{"applied","freedBytes","actions","skipped"}；后台作业起来时 {"job"}'
     confirm: true
@@ -81,6 +86,7 @@ commands:
     group: system
     phase: boot
     executor: system
+    boundary: in_process
     brief: 在目标环境里构建一个模块声明的产物
     json: '{"module","target","skipped","output"}'
     params:
@@ -101,6 +107,7 @@ commands:
     group: system
     phase: boot
     executor: system
+    boundary: in_process
     brief: 便携 PATH 与围栏预授（fence 顺手记授权；省略值 = status）
     json: 状态 {"platform","root","path","fence"}；写入类模式 {"mode","lines"}
     params:
@@ -125,6 +132,7 @@ commands:
     group: system
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:

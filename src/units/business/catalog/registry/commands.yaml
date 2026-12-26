@@ -5,6 +5,7 @@ commands:
     group: provider
     phase: core
     executor: core
+    boundary: in_process
     brief: 供应商登记与连通性测试
     params:
       action:
@@ -35,6 +36,7 @@ commands:
     group: model
     phase: core
     executor: core
+    boundary: in_process
     brief: 模型登记与默认模型切换
     params:
       action:
@@ -72,6 +74,7 @@ commands:
     group: model
     phase: core
     executor: core
+    boundary: in_process
     brief: 设置核心默认模型
     params:
       model:
@@ -88,6 +91,7 @@ commands:
     group: agent
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -105,6 +109,7 @@ commands:
     group: provider
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -129,6 +134,7 @@ commands:
     group: provider
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -145,6 +151,7 @@ commands:
     group: provider
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -161,6 +168,7 @@ commands:
     group: model
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -205,6 +213,7 @@ commands:
     group: model
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -221,6 +230,7 @@ commands:
     group: model
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -237,6 +247,7 @@ commands:
     group: model
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -255,6 +266,7 @@ commands:
     group: model
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -273,6 +285,7 @@ commands:
     group: agent
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -303,6 +316,7 @@ commands:
     group: agent
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -321,6 +335,7 @@ commands:
     group: config
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:

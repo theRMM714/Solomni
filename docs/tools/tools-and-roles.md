@@ -12,6 +12,7 @@
 
 - 工具与命令**是什么**统一在 `各单元的 commands.yaml`（一句话说明、参数契约、能不能并发、`tool` / `cli` 投影）；`tool: true` 的条目进入工具总表，`cli` 路径投影成 CLI 资源 / 动作。
 - **唯一命令目录**：`各单元的 commands.yaml` 统一声明产品命令、动作、系统工具与编排命令；`tool: true` 的条目投影工具总表，CLI 路径在 `cli` 字段里，模块工具与常驻服务的静态声明操作按模块并入同一目录。人、Web、TUI 与 Agent 不再各持一份名单；Agent 这一侧的工具面由该会话创建时定下的固定集合给出（见二）。
+- **执行边界写在声明里**：每条命令声明 `boundary`：`in_process`（宿主可信进程内：核心线程 / 引擎 / UI / boot）、`fenced_process`（必须经 `ToolExec` + `FencePlan` 起受围子进程；`shell` 是唯一此类）、`host_cli`（只由宿主 CLI 根前适配，不进工具面：filetools 与独立 work CLI）。工具调度按这份声明选执行面，不再按 `shell` 名字猜；`tool: true` 与 `host_cli` 的冲突在装配期拒绝（`tests::commands::command_boundaries_are_declared_and_match_the_execution_surface`）。
 - **工具面没有全局开关**：不存在跨会话的开放清单。某个工具是否进入这条会话的 Agent 工具面，只看该会话的固定工具组、工作台策略、该 agent 的模块工具与创建者注入（见二）；执行环境边界仍由权限 / 围栏端口决定。
 
 ```yaml

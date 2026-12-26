@@ -4,5 +4,5 @@
 //! 联动：tools::api 从这里重导出迁出的词汇；agentloop 直接经本 api 向下取用。
 
 pub use crate::units::pure::tool_names::domain::names::{
-    REPORT, SHELL, TOOL_CALL, TOOL_HELP, TOOL_SEARCH, is_builtin, is_exec, is_meta, names, refuse,
+    REPORT, SHELL, TOOL_CALL, TOOL_HELP, TOOL_SEARCH, is_builtin, is_meta, names, refuse,
 };

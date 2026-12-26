@@ -5,6 +5,7 @@ commands:
     group: web
     phase: core
     executor: ui
+    boundary: in_process
     runtime: services
     brief: 转入 Web 转录中心（Ctrl+C 回到这里）
     params:
@@ -21,6 +22,7 @@ commands:
     group: exit
     phase: core
     executor: ui
+    boundary: in_process
     brief: 退出转录中心，回到系统 shell
     cli:
     - exit

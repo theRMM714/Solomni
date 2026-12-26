@@ -24,7 +24,7 @@ pub use crate::units::business::tools::domain::systool::{
 };
 pub use crate::units::business::tools::domain::table::{SystemTools, action_audit};
 pub use solomni_cli::{ArgFault, ToolBook, ToolSchema, json_schema_lines};
-pub use solomni_cli::{CommandBook, InternalFlag, Phase, Runtime};
+pub use solomni_cli::{Boundary, CommandBook, InternalFlag, Phase, Runtime};
 pub use solomni_cli::{
     Executor, Op, OpBook, complete as complete_op, parse as parse_op, required_param_labels,
     required_usage_named, usage as op_usage, usage_named,

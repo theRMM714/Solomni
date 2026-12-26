@@ -183,7 +183,7 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
     });
     // 模式只投影原生声明面；能力面（allowed）不随模式变——授权、tool_call 与 CLI 门读它。
     let allowed = seat.allowed.clone();
-    let declared = declared_for(spec.mode, &allowed);
+    let declared = declared_for(spec.mode, &allowed, command_book.as_ref());
     let catalog = seat.catalog.clone();
     let context = ports
         .context

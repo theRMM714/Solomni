@@ -543,7 +543,7 @@ pub fn converse_with(
                         // 模型可见的最末一处：与执行侧共用同一批预算（执行侧已收过的原样放回）。
                         cap_result_with(
                             &mut outcome,
-                            continuation_for(&label, &plan[i].tool),
+                            continuation_for(&label, ctx.face.commands.boundary_of(&plan[i].tool)),
                             budget,
                         );
                         // 核心替它补过转义就明说一句：模型才知道下次别把裸换行写进 JSON 字符串。
@@ -760,7 +760,11 @@ pub fn converse_with(
                         let (label, outcome, mut shell) = done[i].clone();
                         let mut outcome = annotate(outcome);
                         // 与原生通道同一处预算：信封通道的回执也收进同一批剩余空间（各工具按能力给的续读提示）。
-                        cap_result_with(&mut outcome, continuation_for(&label, &p.tool), budget);
+                        cap_result_with(
+                            &mut outcome,
+                            continuation_for(&label, ctx.face.commands.boundary_of(&p.tool)),
+                            budget,
+                        );
                         if let Some(facts) = shell.as_mut() {
                             facts.truncated =
                                 crate::units::business::tools::api::truncated(&outcome.notes);

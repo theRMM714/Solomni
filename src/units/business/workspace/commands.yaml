@@ -5,6 +5,7 @@ commands:
     group: workspace
     phase: core
     executor: core
+    boundary: in_process
     brief: 工作区：列清单、显式创建（可绑外部根）、显式删除
     params:
       action:
@@ -42,6 +43,7 @@ commands:
     group: workspace
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -64,6 +66,7 @@ commands:
     group: workspace
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -81,6 +84,7 @@ commands:
     group: workspace
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -103,6 +107,7 @@ commands:
     group: workspace
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:
@@ -127,6 +132,7 @@ commands:
     group: workspace
     phase: core
     executor: core
+    boundary: in_process
     runtime: services
     tool: true
     params:

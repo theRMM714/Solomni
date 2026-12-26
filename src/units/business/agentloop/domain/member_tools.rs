@@ -458,8 +458,15 @@ impl MemberTools {
                 serde_json::json!(first_line(&info.summary)),
             );
         }
-        let kind = if api::is_builtin(id) || api::is_exec(id) {
+        let kind = if api::is_builtin(id)
+            || self.face.commands.boundary_of(id)
+                == Some(crate::units::business::tools::api::Boundary::FencedProcess)
+        {
             "builtin"
+        } else if self.face.commands.boundary_of(id)
+            == Some(crate::units::business::tools::api::Boundary::HostCli)
+        {
+            "host_cli"
         } else if id.contains('.') {
             "module"
         } else {
@@ -627,6 +634,7 @@ fn is_core_tool(id: &str) -> bool {
 pub fn declared_for(
     mode: crate::units::pure::registry_model::api::ToolMode,
     allowed: &[String],
+    commands: &crate::units::business::tools::api::CommandBook,
 ) -> Vec<String> {
     use crate::units::pure::registry_model::api::ToolMode;
     match mode {
@@ -637,7 +645,10 @@ pub fn declared_for(
             .collect(),
         ToolMode::ShellOnly => allowed
             .iter()
-            .filter(|id| crate::units::pure::tool_names::api::is_exec(id))
+            .filter(|id| {
+                commands.boundary_of(id)
+                    == Some(crate::units::business::tools::api::Boundary::FencedProcess)
+            })
             .cloned()
             .collect(),
         ToolMode::Envelope => Vec::new(),
