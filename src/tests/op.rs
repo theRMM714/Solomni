@@ -414,3 +414,30 @@ fn required_named_flags_lose_their_brackets() {
         "provider --api-key <string> [--force] [--note <string>]"
     );
 }
+
+/// 统一 CLI 适配器：连字符旗语按参数名的下划线拼法认；数组旗语可重复累积。
+#[test]
+fn hyphenated_aliases_and_repeatable_array_flags_parse_from_one_declaration() {
+    let yaml = "commands:\n- name: probe\n  group: 测试\n  phase: core\n  executor: core\n  brief: 试探\n  params:\n    glob:\n      type: array\n      desc: 通配\n    ignore_case:\n      type: boolean\n    no_ignore:\n      type: boolean\n";
+    let book = CommandBook::from_yaml(yaml).expect("试探声明可解析");
+    let probe = OpBook::from_commands(&book)
+        .find("probe")
+        .expect("有 probe")
+        .clone();
+    assert_eq!(
+        parse_op(
+            &probe,
+            &["--ignore-case", "--glob", "*.rs", "--glob", "*.md"]
+        )
+        .unwrap(),
+        json!({"ignore_case": true, "glob": ["*.rs", "*.md"]})
+    );
+    assert_eq!(
+        parse_op(&probe, &["--glob", "a b", "--no-ignore"]).unwrap(),
+        json!({"glob": ["a b"], "no_ignore": true})
+    );
+    assert_eq!(
+        parse_op(&probe, &["--no-ignore-case"]).unwrap(),
+        json!({"ignore_case": false})
+    );
+}

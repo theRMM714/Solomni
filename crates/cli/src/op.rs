@@ -437,11 +437,59 @@ pub fn parse(op: &Op, words: &[&str]) -> Result<Value, ArgFault> {
                 modifiers.insert("json".to_string(), Value::Bool(true));
                 continue;
             }
-            // `--no-<布尔>` 取反：只对声明成布尔的参数成立。
-            if let Some(neg) = name.strip_prefix("no-") {
-                let Some((pname, p)) = params.get_key_value(neg) else {
-                    return Err(ArgFault::UnknownFlag(word.to_string()));
+            // 参数名先按原样认，再接受把连字符读成下划线的写法（`--ignore-case` ↔ `ignore_case`）。
+            let underscored = name.replace('-', "_");
+            if let Some((pname, p)) = params
+                .get_key_value(name)
+                .or_else(|| params.get_key_value(&underscored))
+            {
+                if out.contains_key(pname) && p.ty != ParamType::Array {
+                    return Err(ArgFault::Duplicate(pname.clone()));
+                }
+                if p.ty == ParamType::Boolean {
+                    if inline.is_some() {
+                        return Err(ArgFault::FlagNeedsValue(word.to_string()));
+                    }
+                    out.insert(pname.clone(), Value::Bool(true));
+                    continue;
+                }
+                let raw = match inline {
+                    Some(v) => v,
+                    None => match words.get(i) {
+                        // 下一个词不是旗语 ⇒ 它就是值（R1 的 `--x v` 写法）。
+                        Some(next_word) if !next_word.starts_with("--") => {
+                            i += 1;
+                            next_word.to_string()
+                        }
+                        // 声明了 optional_value：光写旗语就收空串（`--ensure` = 全量）。
+                        _ if p.optional_value => String::new(),
+                        // 其余：缺值，且不吞掉下一条旗语。
+                        _ => return Err(ArgFault::FlagNeedsValue(flag(name))),
+                    },
                 };
+                if p.ty == ParamType::Array {
+                    // 数组旗语可重复：`--glob *.rs --glob *.md`；单个值也允许是 JSON 数组。
+                    let mut values = match serde_json::from_str::<Value>(&raw) {
+                        Ok(Value::Array(items)) => items,
+                        _ => vec![Value::String(raw)],
+                    };
+                    match out.get_mut(pname) {
+                        Some(Value::Array(acc)) => acc.append(&mut values),
+                        _ => {
+                            out.insert(pname.clone(), Value::Array(values));
+                        }
+                    }
+                } else {
+                    out.insert(pname.clone(), coerce(pname, p, &raw)?);
+                }
+                continue;
+            }
+            // `--no-<布尔>` 取反：只对声明成布尔的参数成立。
+            if let Some(neg) = name.strip_prefix("no-")
+                && let Some((pname, p)) = params
+                    .get_key_value(neg)
+                    .or_else(|| params.get_key_value(&neg.replace('-', "_")))
+            {
                 if p.ty != ParamType::Boolean || inline.is_some() {
                     return Err(ArgFault::FlagNeedsValue(word.to_string()));
                 }
@@ -451,35 +499,7 @@ pub fn parse(op: &Op, words: &[&str]) -> Result<Value, ArgFault> {
                 out.insert(pname.clone(), Value::Bool(false));
                 continue;
             }
-            let Some((pname, p)) = params.get_key_value(name) else {
-                return Err(ArgFault::UnknownFlag(word.to_string()));
-            };
-            if out.contains_key(pname) {
-                return Err(ArgFault::Duplicate(pname.clone()));
-            }
-            if p.ty == ParamType::Boolean {
-                if inline.is_some() {
-                    return Err(ArgFault::FlagNeedsValue(word.to_string()));
-                }
-                out.insert(pname.clone(), Value::Bool(true));
-                continue;
-            }
-            let raw = match inline {
-                Some(v) => v,
-                None => match words.get(i) {
-                    // 下一个词不是旗语 ⇒ 它就是值（R1 的 `--x v` 写法）。
-                    Some(next_word) if !next_word.starts_with("--") => {
-                        i += 1;
-                        next_word.to_string()
-                    }
-                    // 声明了 optional_value：光写旗语就收空串（`--ensure` = 全量）。
-                    _ if p.optional_value => String::new(),
-                    // 其余：缺值，且不吞掉下一条旗语。
-                    _ => return Err(ArgFault::FlagNeedsValue(flag(name))),
-                },
-            };
-            out.insert(pname.clone(), coerce(pname, p, &raw)?);
-            continue;
+            return Err(ArgFault::UnknownFlag(word.to_string()));
         }
         // 位置参数：按声明顺序填（已经用旗语给过的不重复填，直接跳到下一个空位）。
         while slots
