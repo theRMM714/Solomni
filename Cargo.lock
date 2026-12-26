@@ -2127,6 +2127,7 @@ dependencies = [
  "serde",
  "serde_json",
  "solomni-cli",
+ "solomni-diff",
  "solomni-download",
  "solomni-filetools",
  "solomni-kernel",
@@ -2153,6 +2154,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "solomni-diff"
+version = "0.1.0"
+
+[[package]]
 name = "solomni-download"
 version = "0.1.0"
 dependencies = [
@@ -2172,6 +2177,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "solomni-diff",
  "solomni-fs",
 ]
 
@@ -2224,6 +2230,7 @@ dependencies = [
  "interprocess",
  "serde",
  "serde_json",
+ "solomni-diff",
  "solomni-kernel",
  "yaml_serde",
 ]

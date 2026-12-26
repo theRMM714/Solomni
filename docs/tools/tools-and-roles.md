@@ -229,15 +229,18 @@ prompts/
 ## 十五、文件工具（`solomni filetools`）
 
 - **独立入口，不是 agent 工具**：`solomni filetools <命令>` 由 `crates/filetools`（`solomni-filetools`）实现，`solomni-cli` 的独立入口表登记在 `src/presentation/cli/standalone.rs`（不取产品根、不装配 core）。模型经 shell / 命令行调用它；`solomni help filetools [命令]` / `solomni filetools --help` 与单条 `--help` / `--json` 的文案唯一来源是 `crates/filetools/src/help.rs`。
-- 命令：`read` / `list` / `grep` / `write` / `edit` / `patch` / `delete` / `move` / `help`。帮助里写了每个命令的完整参数、回执形状与退出码（`0` 成功，grep 有命中；`1` 业务拒绝，grep 无命中；`2` 用法 / 参数 / patch 语法错误或 grep 读错）。
+- 命令：`read` / `list` / `grep` / `diff` / `write` / `edit` / `patch` / `delete` / `move` / `help`。帮助里写了每个命令的完整参数、回执形状与退出码（`0` 成功，grep 有命中；`1` 业务拒绝，grep 无命中；`2` 用法 / 参数 / patch 语法错误或 grep 读错）。
 - **版本令牌**：`version` / `--expect` / `--expect-dest` / `*** Expect` 都是整份文件**原始字节**的 SHA-256（64 位小写十六进制）；不看 mtime，也不是片段或行窗口的哈希。`read` 回执总带整文件 `version`（只读一个窗口也是整份），`grep` 的每个命中文件带 `version`；`list` 不带版本。
 - **严格 CAS，无 `--force`**：`write` 不带 `--expect` 只新建（已存在 → `FS_EXISTS`）；覆盖已有文件必须 `--expect <sha256>`，锁内比对不符 → `FS_STALE` 且不写盘。`edit` 必须带 `--expect`，先比整文件版本再按 `--old` 字面精确匹配（默认唯一；命中 0 处 → `FS_ANCHOR_NOT_FOUND`，多处 → `FS_ANCHOR_AMBIGUOUS`；`--replace-all` 全部替换），不做换行规范化。`delete` 必须带 `--expect`，仅普通文件（目录 / 链接 / 递归 → `FS_NOT_FILE`）。`move` 源必须带 `--expect`；目标已存在须带 `--expect-dest` 且匹配（否则 `FS_EXISTS` / `FS_STALE`），`from == to` 拒绝（`crates/filetools/src/help.rs`、`crates/filetools/src/ops.rs`）。
 - **`patch` 多文件事务**：`*** Add File`（只允许新建，不能带 Expect）与 `*** Update File`（后面紧跟 `*** Expect: <sha256>`，再 `*** SEARCH` / `*** REPLACE` 整行匹配）两类块，以 `*** End File` 收尾；标记名不区分大小写，同一路径出现两次是用法错误；全部块先校验并暂存，任一失败整笔不写。缺失 / 错位 / 非法的 Expect 是用法错误（退出 2），格式对但锁内版本不符是 `FS_STALE`（退出 1）。（`crates/filetools/src/patch.rs`）
+- **写前预览 `--dry-run`**：`edit` 与 `patch` 支持只预览不写盘：锁内按正常写入的同一套版本、锚点与整笔规则校验后，回执给 `current_version`（Add 为 null）、`next_version`、`bytes`、`replaced`、`changed` 与统一差异；失败与真实写入同样拒（FS_STALE / FS_ANCHOR_* / FS_EXISTS），不暂存、不提交（`crates/filetools/src/ops.rs`、`cli.rs`）。
+- **`diff <old> <new>`**：只读比较两个普通文本文件，带各自整文件 `old_version` / `new_version`、字节与行数、`identical`、`removed` / `added` 与统一差异正文；`--context N` 为 hunk 前后各 N 行（0..=50，缺省 3）；有差异也退出 0，不校验版本前置条件、不写盘。无末尾换行按标准标 `No newline at end of file`；`--json` 给同一份字段（`crates/filetools/src/diff.rs`）。
 - **锁内事务**：所有写类命令经 `solomni-fs` 的 `transact_with`（锁内比对版本 → 暂存 → 一次发布；失败整体回滚，`crates/filetools/src/ops.rs`）；`patch` 的多文件与 `move` 的两路径共用一笔事务。`solomni-filetools` 不依赖产品单元；锁空间先装的产品锁目录优先，未装配时用系统临时目录下的 `solomni-filetools/locks`。
 - **路径与编码**：`<path>` 可相对当前目录或绝对，回执统一用 `/` 显示；不设允许根表，能到哪由执行它的 shell 的围栏 / guest 边界决定。`read` / `write` / `edit` / `patch` 的文本按严格 UTF-8（非法字节 → `FS_INVALID_UTF8`）；`read` 按行窗口 `--offset`（1 起，缺省 1）与 `--limit`（缺省 2000），offset 超出末行给 `window: none` 与总行数。
 - **`grep` 的过滤**：默认遵守 `.gitignore` / `.ignore` 与 `.git/info/exclude`（不读全局与父目录规则），跳过点开头的隐藏项与前 8 KiB 含 NUL 的二进制，不跟符号链接；`--hidden` 与 `--no-ignore` 是逃生口；`--pattern` 必填非空，默认正则，`--fixed` / `--ignore-case` / `--glob`（可重复）/ `--context 0..=10` / `--max 1..=500` / `--files-only`。它不读工作区 `.workignore`。
 - **shell-only 的直通**：shell-only 会话里 `solomni` 是会话级函数前缀（`src/units/business/agentloop/detail/shell_control/unix.rs` / `src/units/business/agentloop/detail/shell_control/windows.rs`）；本机档 `solomni filetools …` 直通真实可执行文件、不经 shim 队列，其余命令仍走 shim 队列（按【本会话工具卡】）。
 - **`solomni tool run` 不再执行文件工具**：`solomni tool <id>` / `solomni tool run <id>` 只认模块工具与人可直调的动作（`src/presentation/cli/tooling.rs`）；`solomni tool run read` 一类会如实报「未知工具」。`shell` 直接由 shell 工具 / 终端跑，`solomni filetools` 是独立资源，不占保留名。
+- **差异引擎独立成 crate**：行级差异（Myers 最短编辑脚本、hunk 归并、统一差异渲染、无末尾换行标记）在 `crates/diff`（`solomni-diff`），不依赖产品单元、文件系统或 IO；`solomni-filetools` 的 `diff` 与 dry-run、`solomni-work` 的工作区差异与产品 `context` 的约定文档摘要共用这一份，`solomni-diff` 被允许用于任何需要文本差异的调用方。
 
 ## 检查
 - 系统工具总表与机制册的自洽 → `src/tests/detail/`（`SystemTools::problems()` 管总表自身；机制册 `kinds` 必须在会话类型表中）。

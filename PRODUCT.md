@@ -65,7 +65,7 @@
 - agent 实例名不得占用布局保留名（名单在 `systools/names.yaml`）。
 
 - **构建 / 测试 / 跑脚本用 shell**（执行类系统工具）：cwd 固定私有沙箱，授予也是固定的——私有沙箱读写、模块目录与基础 / 项目工具链只读，网络按会话档位（离线不放行）；调用参数里没有范围旋钮。独立工作树会话的主副本不进容器（改动经 `work_add` / `work_commit` / `work_push` 发布）；共享工作树会话的共享树就是可写工作树。模块 userdata 不可写，不注入模块 secrets。
-- **文件读写用 `solomni filetools`**（经 shell / 命令行调用；`read` / `list` / `grep` / `write` / `edit` / `patch` / `delete` / `move`）：版本令牌是整份文件原始字节的 SHA-256；写类命令严格按版本前置条件（覆盖/编辑/删除/移动要 `--expect`，`patch` 的 Update 块必须带 `*** Expect`；没有 `--force`；多文件 `patch` 全有或全无）。路径可相对或绝对，不设允许根表，可达边界由 shell 的围栏（本机档）或 guest 边界（虚拟机档）承担。命令与版本契约见 `docs/tools/tools-and-roles.md` 的「文件工具」与 `crates/filetools/src/help.rs`（`solomni help filetools`）。
+- **文件读写用 `solomni filetools`**（经 shell / 命令行调用；`read` / `list` / `grep` / `diff` / `write` / `edit` / `patch` / `delete` / `move`）：版本令牌是整份文件原始字节的 SHA-256；写类命令严格按版本前置条件（覆盖/编辑/删除/移动要 `--expect`，`patch` 的 Update 块必须带 `*** Expect`；没有 `--force`；多文件 `patch` 全有或全无）。`edit` / `patch` 可带 `--dry-run`：锁内照样校验版本与锚点，返回候选版本与统一差异但不写盘；`diff <old> <new>` 只读比较两个文本文件，有差异也退出 0。路径可相对或绝对，不设允许根表，可达边界由 shell 的围栏（本机档）或 guest 边界（虚拟机档）承担。命令与版本契约见 `docs/tools/tools-and-roles.md` 的「文件工具」与 `crates/filetools/src/help.rs`（`solomni help filetools`）。
 - **一 agent 一格目录**：读不到别人的私有区、也写不进去；产物有归属，返工找得到人。模块目录不被任何 agent 拥有：agent 只有使用权，agent 的 shell / 文件命令对模块目录（含 `userdata/`）只读（围栏只给只读），模块数据由模块自己的工具 / 服务进程维护。
 - 跨 agent 流动只有 `work/`、共用模块的调用与进入上下文的转录这些明路。
 - **版本控制由 `solomni-work` 承担**：工作区的主 work（`.work/`，本分支根目录=共享区）是主线；每棵树每个 agent 的会话 work（`.works/<树>/<agent>/.work`，本分支根目录=私沙）以上游指向主 work。独立工作树会话的沙箱是它的工作副本，共享工作树会话直接写共享树。

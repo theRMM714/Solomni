@@ -1,16 +1,16 @@
 //! 目的：内置本地后端——把 `.work` 实例目录（配置 + 单分支对象库）落到文件系统。
 //! 管：初始化/打开、根占用登记、暂存、提交、推送/拉取、历史、差异、恢复、过滤、自动提交与导入。
 //! 不管：产品会话与工作区；CLI 渲染；未来 Git 后端的实现。
-//! 联动：api.rs 的 DTO、backend.rs 的契约、asset 的分块资产、util/merge/rules/line_diff 的纯逻辑。
+//! 联动：api.rs 的 DTO、backend.rs 的契约、asset 的分块资产、util/merge/rules 的纯逻辑与 `solomni-diff` 的差异渲染。
 
 use crate::api::*;
 use crate::asset::*;
 use crate::backend::Backend;
-use crate::line_diff::{diff_text, render_hunks};
 use crate::merge::{Tree, merge_attempt, plan_merge};
 use crate::rules::{self, Rules, WORKIGNORE, WORKIGNORE_SEED};
 use crate::util::*;
 use serde::{Deserialize, Serialize};
+use solomni_diff::{diff_text, render_hunks};
 use solomni_kernel::kernel::api::hash::content_hash;
 use solomni_kernel::kernel::api::lock::lock_within;
 use std::collections::{BTreeMap, BTreeSet};

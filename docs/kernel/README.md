@@ -201,7 +201,7 @@
 - **锁目录由组合根装一次**：装配期调 `install_lock_space(LockSpace::new(layout::locks(&root)))`（`src/main.rs`）；调用方不拼锁名、不猜锁文件放哪（键由落点身份派生，同一物理对象同键）。显式传入 `Some(&space)` 仍优先，测试据此换等待上限。
 - **宿主程序只经 `kernel::api::process::run_to_end`**（`Run` / `Done`）：等到底、超时杀整棵树、输出保留字节、可送 stdin；`Run` 带 `owner`，走后台并发名额。单元里「跑一个外部程序到结束」都走它。会话内的执行不走这里——那由 `sandbox` 的执行端口按策略开句柄。
 - **拉起宿主文件管理器只经 `kernel::api::reveal::reveal_in_folder`**：fire-and-forget 定位到目录（Windows `explorer.exe` / macOS `open` / 其余 `xdg-open`），前置判存在且是目录、拉起不看退出码（explorer 成功也退 1）；opener 不是产品子进程——不进进程账、不父死子亡，Unix 线程收尸。与 `run_to_end` 的分工：后者是「跑一个外部程序到结束并收输出」。
-- **文件工具不进内核**：`solomni-filetools`（`crates/filetools`）是产品无关的文件工具库与独立 CLI，`read` / `list` / `grep` / `write` / `edit` / `patch` / `delete` / `move` 的命令与版本契约都在那里；写类命令复用 `solomni-fs` 的锁内事务，不经过 agent 工具面（细节在 [../tools/tools-and-roles.md](../tools/tools-and-roles.md) 的「文件工具」）。
+- **文件工具不进内核**：`solomni-filetools`（`crates/filetools`）是产品无关的文件工具库与独立 CLI，`read` / `list` / `grep` / `diff` / `write` / `edit` / `patch` / `delete` / `move` 的命令与版本契约都在那里；写类命令复用 `solomni-fs` 的锁内事务，纯文本差异经 `solomni-diff`（`crates/diff`），不经过 agent 工具面（细节在 [../tools/tools-and-roles.md](../tools/tools-and-roles.md) 的「文件工具」）。
 - **策略不进内核**：能不能写、写什么内容归 `workbench`；版本语义归 `versions`；围栏与可达域归 `detail/confine`。内核只答「怎么安全地写、怎么安全地跑」。
 - 两个面各有一条门禁：`structure/fs-surface`（除 `crates/kernel/src/kernel/` 外不许 `std::fs` 变更原语与 `File::create` / `OpenOptions::new`）、`structure/process-surface`（除 `crates/kernel/src/kernel/` 外不许 `std::process::Command::new`）。判据在 `tests/gates/structure/`，清单见 [boundaries.md](../architecture/boundaries.md)。
 

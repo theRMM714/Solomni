@@ -76,7 +76,6 @@ flowchart RL
 | mechanism · 状态与机制 | `catalog` | `sandbox` | 1 |
 | mechanism · 状态与机制 | `catalog` | `i18n` | 1 |
 | mechanism · 状态与机制 | `content` | `download` | 1 |
-| mechanism · 状态与机制 | `context` | `workbench` | 1 |
 | mechanism · 状态与机制 | `prompt` | `assets` | 1 |
 | mechanism · 状态与机制 | `provision` | `download` | 1 |
 | mechanism · 状态与机制 | `residents` | `tools` | 1 |
@@ -108,7 +107,7 @@ flowchart RL
 | usecase · 用例 | `lifecycle` | `conversation` | 1 |
 | usecase · 用例 | `session_ops` | `turn` | 1 |
 
-> 70 对同种类边；同种类之间没有先后，只受「不成环」约束（判据 `structure/dependency` 的强连通分量）。
+> 69 对同种类边；同种类之间没有先后，只受「不成环」约束（判据 `structure/dependency` 的强连通分量）。
 <!-- END:dependency-same -->
 
 ## 三、跨种类：每条边都要向内

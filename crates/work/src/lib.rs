@@ -10,7 +10,6 @@ pub mod cli;
 mod cli_schema;
 mod clone;
 pub mod endpoint;
-mod line_diff;
 mod local;
 mod merge;
 mod rules;

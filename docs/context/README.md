@@ -7,7 +7,7 @@
 
 - 管：约定文档相对上次记录的变化判定（`DocState`：`Same` / `Changed { sha256, size, text, complete, diff }` / `Gone`）与行级差异摘要。
 - 管：`Context` / `ContextHooks` 端口与 `ContextRoots`（这一席的共享工作树根）、入站形状 `DocState`。
-- 不管：版本库、提交、分支、对齐（在 `versions`）；文件读写与工具执行（`solomni filetools` / `tools`）；消息发送、压缩与转录（`agentloop`）；行级差异算法（`workbench`）。
+- 不管：版本库、提交、分支、对齐（在 `versions`）；文件读写与工具执行（`solomni filetools` / `tools`）；消息发送、压缩与转录（`agentloop`）；行级差异算法（产品无关的 `solomni-diff` 在 `crates/diff`）。
 - **只管约定文档**：agent 工具面没有文件读写工具，`solomni filetools` 的写入以整文件版本作严格 CAS（`FS_STALE`）；本单元不保存任何文件读取状态。
 
 ## 入站契约与状态归属
@@ -20,7 +20,7 @@
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
-- 经 `::api` 用到：`workbench`（行级差异 `diff_text` / `render_hunks`）与 `kernel`（内容指纹、相对路径拼接与 `within` 校验）。
+- 用到：产品无关的 `solomni-diff`（行级差异 `diff_text` / `render_hunks`，直接依赖 `crates/diff`）与 `kernel`（内容指纹、相对路径拼接与 `within` 校验）。
 - 谁在用我：`agentloop`（回合边界的约定文档同步）、`turn_state` / `runtime`（持有与注入）、`entry`（组合根装配）。
 
 ## 改动本单元时必须同步

@@ -163,7 +163,7 @@ fn entries() -> Vec<StandaloneEntry> {
         },
         StandaloneEntry {
             word: "filetools",
-            brief: "文件工具：read / list / grep / write / edit / patch / delete / move（版本令牌）",
+            brief: "文件工具：read / list / grep / diff / write / edit / patch / delete / move（版本令牌）",
             help: filetools_help,
             run: filetools_run,
         },
