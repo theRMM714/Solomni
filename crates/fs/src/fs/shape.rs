@@ -1,7 +1,7 @@
 //! 目的：文件写与事务的纯形状——期望的旧状态、失败码与失败本身。
 //! 管：`Expect`（不看旧状态 / 必须不存在 / 必须是我读过的那个版本）、`Fault`（稳定码 + 中文原因）与 `FS_*` 失败码。
-//! 不管：拿锁、暂存、发布与回滚（在 `detail/fs`）；准不准写（策略在 workbench 的 `BenchDriver` 与 `SharedScope`）。
-//! 联动：`api::fs` 的 `write` / `append` / `stream_into` / `transact_with` 都收 `Expect`；`tools` 把 `Fault` 的码原样转进 `WriteFault`。
+//! 不管：拿锁、暂存、发布与回滚（在 `crates/fs/src/fs/detail.rs`）；准不准写（由调用方决定）。
+//! 联动：`solomni_fs::fs` 的 `write` / `append` / `stream_into` / `transact_with` 都收 `Expect`；调用方把 `Fault` 的码原样转进自己的失败形状。
 
 use std::fmt;
 use std::path::Path;

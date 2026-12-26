@@ -1,9 +1,9 @@
 //! 目的：`locus` 的非 Windows 后端——设备号 + inode；没有网络路径语义。
 //! 管：取落点身份、网络路径判定（恒 false）。
 //! 不管：逐级祖先比较（在门面）；路径文本规范化。
-//! 联动：由 `crates/kernel/src/kernel/detail/locus.rs` 在非 Windows 目标选中。
+//! 联动：由 `crates/fs/src/locus.rs` 在非 Windows 目标选中。
 
-use crate::kernel::domain::path::Locus;
+use super::Locus;
 use std::path::Path;
 
 /// 目的：取路径的落点身份（设备号 + inode）；没有该机制的平台如实报不支持。

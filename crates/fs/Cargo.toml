@@ -1,0 +1,20 @@
+# 产品无关的通用文件原语：锁内事务写、内容指纹（SHA-256）、跨进程文件锁、落点身份与 UNC 形态。
+[package]
+name = "solomni-fs"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.101"
+license = "Apache-2.0"
+description = "Solomni 的通用文件原语：锁内事务写、内容指纹、跨进程文件锁与落点身份"
+
+[dependencies]
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_WindowsProgramming",
+] }
+
+[lints.clippy]
+mod_module_files = "deny"

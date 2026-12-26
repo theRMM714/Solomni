@@ -1,7 +1,7 @@
 //! 目的：跨进程文件锁的协议——打开锁文件、有界等待或一问即答、拿不到就如实报错。
 //! 管：`lock_within`（25ms 轮询 `File::try_lock`，超时与打开失败都返回原因）、`try_lock`（非阻塞拿锁）、`held`（只问不拿）。
 //! 不管：锁文件放哪、等多久、锁保护的是什么、进程内互斥（各调用方按需自己持有）。
-//! 联动：workspace 的共享区锁与版本库锁、内核的围栏台账锁与视图盘记录锁、构建卷锁与回收锁都经它。
+//! 联动：`crates/fs/src/fs/detail.rs` 的跨进程事务锁与 `solomni-kernel::api::lock` 的调用方都经本面。
 
 use std::path::Path;
 use std::time::{Duration, Instant};

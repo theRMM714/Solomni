@@ -3,10 +3,9 @@
 //! 不管：标记块内容与幂等（system 单元 `setup/path/posix.rs`）；Windows 的用户 PATH 形态（注册表走 `UserPath`）。
 //! 联动：消费方是 `--setup` 的 POSIX 后端；用例经 `detect` 直测探测，替身直接实现端口不碰真实 HOME。
 
-use crate::kernel::detail::fs;
 use crate::kernel::detail::io::env;
-use crate::kernel::domain::fs::Expect;
 use crate::kernel::ports::{RcDialect, RcTarget, ShellRc};
+use solomni_fs::fs::{self, Expect};
 use std::path::{Path, PathBuf};
 
 /// 目的：rc 目标的真实实现（探测走进程环境的 HOME 与 SHELL 事实）。
