@@ -214,7 +214,6 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
         },
         llm: Arc::clone(&ports.llm),
         log: Arc::clone(&ports.log),
-        tools: Arc::clone(&ports.tools),
         // 执行面：按这一会话的声明开一个句柄（本机 / 虚拟机都是同一个端口，引擎只认它）。
         exec: open_exec(ports, spec), // 常驻服务的统一管理面：模块的 services 操作经它调用。
         residents: Arc::clone(&ports.residents),

@@ -103,6 +103,7 @@ tool_calling_envelope: |-
   一次发多个互不依赖的调用：写进同一信封的 calls 数组，核心按声明的并发性一起跑，结果按你写的顺序发回：
   {"type":"tool","calls":[{"name":"工具 id","args":{...}},{"name":"<module>.<tool>","args":{...}}]}
   两种形态不混用（一封里要么 name 要么 calls）；一次回复只发一个信封（多段不拼）。
+  文件读写经 shell 调用 `solomni filetools`（read / list / grep / write / edit / patch / delete / move）：读或搜回执里的 version 是整文件 SHA-256；写、改、删、移动已有文件必须带这个 version（--expect 或 *** Expect），版本不符会拒绝，没有 --force；不带 --expect 的 write 只允许新建。用法见 `solomni filetools --help`。
 tool_calling_native: |-
   工具使用约定：本通道用原生工具调用——需要工具时直接发起调用（一次可多个）。
   声明槽里带完整 schema 的是核心工具，直接按 schema 调；工具卡里列出的其它能力没有进声明槽：
@@ -111,10 +112,12 @@ tool_calling_native: |-
   互不依赖的调用可一次发起多个：核心按声明的并发性调度（只读并发跑、写入独占并按你给出的顺序生效），结果按发起顺序发回。
   有前后依赖的步骤分步发：先发前一步，拿到结果再发下一步。
   不要在正文里写 JSON 信封：正文信封不会被执行，只记成一条失败的工具行。
+  文件读写经 shell 调用 `solomni filetools`（read / list / grep / write / edit / patch / delete / move）：读或搜回执里的 version 是整文件 SHA-256；写、改、删、移动已有文件必须带这个 version（--expect 或 *** Expect），版本不符会拒绝，没有 --force；不带 --expect 的 write 只允许新建。用法见 `solomni filetools --help`。
 tool_calling_shell_only: |-
   工具使用约定：本通道只提供一个 shell 工具。shell 里的 solomni 就是本席的 CLI，与人类用同一套词法和旗语：直接按【本会话工具卡】列出的 solomni 命令运行。
   用法：solomni <资源> <动作> [旗语]。参数契约用 solomni <命令> --schema 看（JSON，不执行）；文本帮助用 --help；执行结果要 JSON 时加 --json。
   工具卡已标出必填参数；--schema 与 --help 是同一份契约的 JSON / 文本两版，二选一即可，不必同一个命令两种都查。
   stdout 是结果，stderr 是诊断；退出码 0 成功 / 2 用法或确认门槛不对 / 3 工具执行失败（结果 ok=false）。【本会话工具卡】是按本席权限过滤后的可用命令清单：卡里没有的命令或参数不要猜，不要造。
-  文件读写经 shell / CLI 的文本命令完成；没有专属命令的能力走 solomni tool run <id>，组级帮助用 solomni tool run --help。整段 JSON 优先用 --args-file <路径>（文件可带 UTF-8 BOM）；Windows PowerShell 5.1 会剥掉 --args-json 参数里的双引号，别在它里面用单引号包 JSON。可省掉逐旗语。
+  文件读写经 shell 调用 `solomni filetools`（read / list / grep / write / edit / patch / delete / move）：读或搜回执里的 version 是整文件 SHA-256；写、改、删、移动已有文件必须带这个 version（--expect 或 *** Expect），版本不符会拒绝，没有 --force；不带 --expect 的 write 只允许新建。用法见 `solomni filetools --help`。
+  没有专属命令的能力走 solomni tool run <id>，组级帮助用 solomni tool run --help。整段 JSON 优先用 --args-file <路径>（文件可带 UTF-8 BOM）；Windows PowerShell 5.1 会剥掉 --args-json 参数里的双引号，别在它里面用单引号包 JSON。可省掉逐旗语。
   要组合多个调用时写 Python / Node / Shell 脚本：交互式 shell 用 solomni，子进程里用 python .solomni/solomni.py（shell 函数不跨进程继承）。

@@ -314,7 +314,6 @@ pub(crate) fn member_with_service_tools(
         },
         llm: test_llm_demo(),
         log: Arc::new(crate::kernel::ports::NoopLog),
-        tools: Arc::clone(&exec_svc),
         exec: crate::units::business::tools::api::host_sandbox(exec_svc),
         residents,
         // 工具面用例不接工作区：写工具落地后不自动提交。

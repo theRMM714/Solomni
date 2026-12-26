@@ -11,7 +11,7 @@ use crate::units::business::llm::api::Llm;
 use crate::units::business::prompt::api::Prompt;
 use crate::units::business::residents::api::ResidentOps;
 use crate::units::business::sandbox::api::SandboxPolicies;
-use crate::units::business::tools::api::{ToolExec, Tools};
+use crate::units::business::tools::api::Tools;
 use crate::units::business::workbench::api::BenchPolicies;
 
 /// 目的：装配一场会话要用的入站面（组合根注入的同一批端口）。
@@ -24,8 +24,6 @@ pub struct SessionPorts {
     pub prompt: Arc<dyn Prompt>,
     /// 目的：工具总表：席的面合成与内置工具表都从它读。
     pub systools: Arc<dyn Tools>,
-    /// 目的：工具执行面：一席的工具环境要它跑外部 / 内置工具。
-    pub tools: Arc<dyn ToolExec + Send + Sync>,
     /// 目的：执行环境策略表：一席的执行面按这一会话的声明从它开来。
     pub policies: Arc<SandboxPolicies>,
     /// 目的：常驻服务管理面：已就绪服务的操作并入一席的工具面。
