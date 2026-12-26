@@ -13,7 +13,7 @@ const CLONE_DIR: &str = ".clone";
 const MIN_FREE_PERCENT: u128 = 15;
 
 #[derive(Debug, Clone, Serialize)]
-pub(crate) struct CloneReport {
+pub struct CloneReport {
     pub label: String,
     pub dir: String,
     pub copied: usize,
@@ -25,7 +25,7 @@ pub(crate) struct CloneReport {
 }
 
 /// 目的：把 upstream 的活态工作树（可选 paths 子集）拷到当前 work 的 .clone/<label>；clean 则删该副本。
-pub(crate) fn run(
+pub fn run(
     service: &WorkService,
     home: &Path,
     label_raw: Option<&str>,

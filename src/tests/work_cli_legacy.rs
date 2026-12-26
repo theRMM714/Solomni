@@ -1,8 +1,9 @@
-//! 目的：work 一级资源的独立用例：实例/根分离、独占、暂存提交、上游推送/拉取与 CLI 行为。
-//! 管：本地后端 + 独立 CLI 的端到端路径（真实文件系统临时目录）；不启动产品。
+//! 目的：work 一级资源的端到端用例：实例/根分离、独占、暂存提交、上游推送/拉取与 CLI 行为。
+//! 管：WorkService 本地后端 + versions::work_cli 的端到端路径（真实文件系统临时目录）。
 //! 不管：产品工作区/会话集成（产品侧测试）。
+//! 联动：versions::work_cli 的执行层与 work_cli_commands.yaml 的统一声明；WorkService 本地后端。
 
-use solomni_work::cli::execute;
+use crate::units::business::versions::work_cli::execute;
 use solomni_work::{LocalBackend, WorkService};
 use std::fs;
 use std::path::{Path, PathBuf};

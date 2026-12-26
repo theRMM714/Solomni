@@ -1,10 +1,9 @@
-//! 目的：虚拟机 guest 内的轻量 `solomni work` 客户端（宿主安装为 `solomni`；也可直接作为 `solomni-work` 调）。
-//! 约束：与宿主 CLI 共用同一份 crate 逻辑与端点协议；没有端点配置时退回本地 work。
+//! 目的：此 crate 不再自带 CLI；solomni work 的命令执行层已迁到产品 versions 单元。
+//! 约束：旧 solomni-work guest CLI 制品入口暂留为不可用桩；guest 制品重建归后续任务。
 
 fn main() {
-    let mut args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().map(String::as_str) == Some("work") {
-        args.remove(0);
-    }
-    std::process::exit(solomni_work::cli::run(&args));
+    eprintln!(
+        "solomni-work 的 CLI 已迁到产品命令层（solomni work …）；这个旧 guest 二进制入口暂不可用。"
+    );
+    std::process::exit(2);
 }

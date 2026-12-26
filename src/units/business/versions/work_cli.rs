@@ -1,29 +1,17 @@
-//! 目的：`solomni work` 独立 CLI 的参数解析、用例调用与文本/JSON 回执；不依赖产品启动。
+//! 目的：`solomni work` 独立 CLI 的产品侧执行层（原 crates/work CLI）：用例调用与文本/JSON 回执。
 //! 管：init / set-upstream / info / status / add / commit / push / pull / log / show / diff / restore / ignore / sync / help。
-//! 不管：产品命令目录（由产品顶层分派合并）、产品会话与工作区；不带产品根、设置或服务。
-//! 联动：service.rs 的 WorkService；api.rs 的回执形状。
+//! 不管：命令声明与参数词法（由 versions 的 work_cli_commands.yaml 统一）；产品会话与工作区。
+//! 联动：WorkService（solomni_work），work_cli_commands.yaml 的统一 schema，presentation/cli.rs 的根前 dispatch。
 
-use crate::api::*;
-use crate::cli_schema;
-use crate::service::WorkService;
+use super::work_cli_schema;
+use solomni_work::WorkService;
+use solomni_work::api::*;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-/// 目的：入口：执行 args（不含 `solomni work` 前缀）并按结果退出。
-pub fn run(args: &[String]) -> i32 {
-    let out = execute(args);
-    if !out.stdout.is_empty() {
-        print!("{}", out.stdout);
-    }
-    if !out.stderr.is_empty() {
-        eprint!("{}", out.stderr);
-    }
-    out.code
-}
-
 /// 目的：纯函数入口：解析并执行一条 work 命令，返回回执。
 pub fn execute(args: &[String]) -> CliOutcome {
-    if let Some(out) = crate::endpoint::try_remote(args) {
+    if let Some(out) = solomni_work::endpoint::try_remote(args) {
         return out;
     }
     let parsed = match parse(args) {
@@ -48,7 +36,7 @@ pub fn execute_with(service: &WorkService, home: &Path, args: &[String]) -> CliO
 fn run_parsed(service: &WorkService, fixed_home: Option<&Path>, parsed: Parsed) -> CliOutcome {
     if parsed.schema {
         let command = parsed.positionals.first().map(String::as_str);
-        return match cli_schema::schema(command) {
+        return match work_cli_schema::schema(command) {
             Ok(value) => CliOutcome::ok(format!(
                 "{}\n",
                 serde_json::to_string_pretty(&value).unwrap_or_default()
@@ -172,7 +160,7 @@ fn normalize_opt(arg: &str) -> String {
 }
 
 fn resolve_home(options: &BTreeMap<String, Vec<String>>) -> Result<PathBuf, String> {
-    let cwd = std::env::current_dir().map_err(|e| format!("取当前目录失败：{e}"))?;
+    let cwd = crate::kernel::api::env::current_dir().map_err(|e| format!("取当前目录失败：{e}"))?;
     if let Some(v) = options.get("--home").and_then(|v| v.last()) {
         let p = PathBuf::from(v);
         return if p.is_absolute() {
@@ -235,7 +223,8 @@ fn cmd_init(
     rest: &[String],
     parsed: &Parsed,
 ) -> Result<Rendered, (i32, String)> {
-    let cwd = std::env::current_dir().map_err(|e| (1, format!("取当前目录失败：{e}")))?;
+    let cwd =
+        crate::kernel::api::env::current_dir().map_err(|e| (1, format!("取当前目录失败：{e}")))?;
     let root = match option(parsed, "--root").or_else(|| rest.first().map(String::as_str)) {
         Some(v) => {
             let p = PathBuf::from(v);
@@ -395,7 +384,7 @@ fn cmd_commit(
         })?;
     let author = option(parsed, "--author")
         .map(str::to_string)
-        .or_else(|| std::env::var("SOLOMNI_WORK_AUTHOR").ok())
+        .or_else(|| crate::kernel::api::env::var("SOLOMNI_WORK_AUTHOR"))
         .unwrap_or_else(|| "user".to_string());
     let report = service
         .commit(
@@ -491,7 +480,7 @@ fn cmd_history(
         .ok_or_else(|| (2, "history squash 需要非空的 --message".to_string()))?;
     let author = option(parsed, "--author")
         .map(str::to_string)
-        .or_else(|| std::env::var("SOLOMNI_WORK_AUTHOR").ok())
+        .or_else(|| crate::kernel::api::env::var("SOLOMNI_WORK_AUTHOR"))
         .unwrap_or_else(|| "user".to_string());
     let report = service
         .squash_history(
@@ -710,7 +699,7 @@ fn cmd_sync(
     let message = option(parsed, "--message").unwrap_or("同步工作树");
     let author = option(parsed, "--author")
         .map(str::to_string)
-        .or_else(|| std::env::var("SOLOMNI_WORK_AUTHOR").ok())
+        .or_else(|| crate::kernel::api::env::var("SOLOMNI_WORK_AUTHOR"))
         .unwrap_or_else(|| "user".to_string());
     let report = service
         .commit_working(
@@ -751,7 +740,7 @@ fn cmd_clone(
         ));
     }
     let paths: Vec<String> = parsed.options.get("--paths").cloned().unwrap_or_default();
-    let report = crate::clone::run(
+    let report = solomni_work::clone::run(
         service,
         home,
         option(parsed, "--label"),

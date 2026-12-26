@@ -7,7 +7,7 @@
 
 # 根级：面袋与两个渠道入口
 src/presentation/faces.rs: catalog/modules catalog/registry catalog/secrets maintenance/storage provision residents runtime terminal turn/turn turn_state vm session_ops
-src/presentation/cli.rs: filetools registry_model runtime system terminal tools transcript turn/turn
+src/presentation/cli.rs: filetools registry_model runtime system terminal tools transcript turn/turn versions
 src/presentation/web.rs: agentloop catalog/secrets i18n kernel maintenance/storage runtime transcript turn/turn versions
 src/presentation/web/ws.rs: kernel
 

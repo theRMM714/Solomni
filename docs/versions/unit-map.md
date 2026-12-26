@@ -22,4 +22,6 @@
 | `src/units/business/versions/service.rs` | 产品适配器：`VersionService` 持 `Workspace`、`solomni-work::WorkService` 与 `WorkAux` 端口；把树/agent/session 映射到主 work 与会话 work（沙箱根、`.works/<树>/<agent>/.work`、上游=主 work），实现 `Versions` 全部方法（`work_commit_user_file` 把上传暂存文件流式写进共享区并提交）；锚点索引落在工作区 `.anchors/<session>.json`；`ScopedBackend` 是受控端点 CLI 的共享区权限壳（读 / 提交 / 路径范围 / 禁用 init 与改上游） |
 | `src/units/business/versions/service/driver.rs` | 共享工作树回合边界：工具写入/批次后调 `work_auto_commit` 记入主 work |
 | `src/units/business/versions/service/policies.rs` | 两种工作树的工作台策略实现：`versioned`（共享区只读、围栏必填、挂版本工具）与 `plain`（共享区可写、挂自动提交驱动）；工具可见性由会话模式工具组与工作台策略的 `tools()` 决定 |
+| `src/units/business/versions/work_cli.rs` | 独立 work CLI 的产品执行层：work_cli_* 的统一参数驱动 run_parsed/dispatch，调 WorkService，给出文本/JSON 回执 |
+| `src/units/business/versions/work_cli_schema.rs` | 独立 work CLI 执行层的 schema/help 辅助（work_cli.rs 的 --schema/--help 分支） |
 | `src/units/business/versions/service/work_tools.rs` | 成员侧 `work_*` 工具执行者：参数解析、路径权限收口与回执转交；`work_handlers` 按策略给出的工具名单现取执行者 |

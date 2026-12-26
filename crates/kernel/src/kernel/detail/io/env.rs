@@ -7,6 +7,11 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+/// 目的：本进程当前工作目录（读不到时把 io 错误原样交出）。
+pub fn current_dir() -> std::io::Result<PathBuf> {
+    std::env::current_dir()
+}
+
 /// 目的：读一个环境变量的文本值（不存在或不是 UTF-8 都是 `None`）。
 pub fn var(name: &str) -> Option<String> {
     std::env::var(name).ok()
