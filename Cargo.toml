@@ -2,7 +2,7 @@
 # 依赖刻意保持最小：serde 解析三种文本锚点，yaml_serde 读写 yaml（serde_yaml 的官方续作，上游已归档）。
 # 例外：LLM 出站流需要可取消的 HTTP 读与分层超时，故引入 tokio/reqwest；async 只存在于出站适配器。
 [workspace]
-members = ["crates/fs", "crates/kernel", "crates/work", "crates/cli", "crates/download"]
+members = ["crates/fs", "crates/filetools", "crates/kernel", "crates/work", "crates/cli", "crates/download"]
 
 [package]
 name = "solomni"
