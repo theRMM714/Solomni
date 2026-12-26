@@ -126,7 +126,7 @@ impl Handle {
         Ok(serde_json::json!({ "workspace": name, "sessions": removed }))
     }
 
-    /// 目的：受控 work 端点把一条 CLI 命令交给核心线程，按会话树 + agent 的共享区权限执行。
+    /// 目的：受控 work 端点把一条 CLI 命令交给核心线程：闭包内现算该席的共享区权限，再走同一个 session_ops work CLI 用例。
     pub(crate) fn work_endpoint_cli(
         &self,
         tree: &str,
@@ -136,7 +136,10 @@ impl Handle {
         let tree = tree.to_string();
         let agent = agent.to_string();
         let args = args.to_vec();
-        self.call(move |core| core.work_endpoint_cli(&tree, &agent, &args))
+        self.call(move |core| {
+            let scope = core.turn.endpoint_scope_for(&tree, &agent)?;
+            core.session_ops.work_cli(&tree, &agent, &scope, &args)
+        })
     }
 
     /// 目的：接上工具级确认：有交互前端（Web）在服务时才调，纯终端不调（生成线程不能空等一个没人回答的问题）。
