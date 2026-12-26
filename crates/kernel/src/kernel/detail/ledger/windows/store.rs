@@ -143,9 +143,8 @@ pub(crate) fn lock_ledger(dir: &Path) -> Result<LedgerGuard, String> {
         .map_err(|_| render(&Note::error(codes::FENCE_LEDGER_LOCK_POISONED)))?;
     std::fs::create_dir_all(dir)
         .map_err(|e| render(&Note::error(codes::FENCE_LEDGER_MKDIR_FAILED).arg("detail", e)))?;
-    // 跨进程那半是内核的文件锁契约；等多久是台账自己的策略。
-    let file =
-        crate::kernel::detail::lock::lock_within(&lock_path(dir), Duration::from_secs(60), "台账")?;
+    // 跨进程那半是 `solomni-fs` 的文件锁契约；等多久是台账自己的策略。
+    let file = solomni_fs::lock::lock_within(&lock_path(dir), Duration::from_secs(60), "台账")?;
     Ok(LedgerGuard {
         _proc: proc,
         _file: file,

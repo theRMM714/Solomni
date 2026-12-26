@@ -45,9 +45,9 @@ pub fn symlink(target: &str, link: &Path) -> io::Result<()> {
     backend::symlink(target, link)
 }
 
-/// 目的：把文件收紧为「仅所有者可读写」（不具备该概念的平台为空操作）。
+/// 目的：把文件收紧为「仅所有者可读写」（不具备该概念的平台为空操作）；实现与平台后端在 `solomni_fs::fs`。
 pub fn restrict_private_file(path: &Path) -> io::Result<()> {
-    backend::restrict_private_file(path)
+    solomni_fs::fs::restrict_private_file(path)
 }
 
 /// 目的：宿主上的实际占用字节（Unix 按块；其余按逻辑长度）。

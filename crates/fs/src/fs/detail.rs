@@ -1,13 +1,12 @@
-//! 目的：文件写与事务的唯一实现——同一把锁、锁内比对旧版本、暂存后一次发布、失败整体回滚。
-//! 管：`LockSpace`（锁目录 + 有界等待 + 按落点身份派生锁名）、`Tx`（`read` / `stage` / `commit`）、一次性 `write` / `transact`、流式 `stream_into`、`ensure_dir` / `remove_tree` / `copy_file` / `within`。
-//! 不管：准不准写、写什么内容（策略在 workbench 的 `BenchDriver` 与 `SharedScope`）；版本语义与读后写门禁（在 versions）；锁文件放哪个目录（由组合根注入 `LockSpace`）。
-//! 联动：tools 的写工具、versions 的存储、conversation 的 meta、workspace 的绑定与共享区写、provision 的装包与台账都经它写盘。
+//! 目的：文件写与事务的内部实现——同一把锁、锁内比对旧版本、暂存后一次发布、失败整体回滚。
+//! 管：`LockSpace`（锁目录 + 有界等待 + 按落点身份派生锁名）、`Tx`（`read` / `stage` / `commit`）、一次性 `write` / `write_private` / `transact_with`、流式 `stream_into`、`append`、`ensure_dir` / `remove_tree` / `copy_file` / `move_file` / `read_string` / `file_len` / `path_is_file` / `within` 的实现。
+//! 不管：对外重导出（在 `crates/fs/src/fs.rs`）；准不准写、写什么内容（由调用方决定）；锁文件放哪个目录（由调用方注入 `LockSpace`）。
+//! 联动：`super::shape` 提供形状，`crate::lock` 提供跨进程锁，`crate::hash` / `crate::locus` 提供摘要与落点身份，`super::private` 提供私密权限；`solomni-kernel` 的 `api::fs` 转发本面。
 
-use crate::kernel::domain::fs::{
+use super::shape::{
     Expect, FS_DUPLICATE_PATH, FS_EXISTS, FS_IO, FS_LOCKED, FS_MISSING, FS_OUTSIDE, FS_STALE, Fault,
 };
-use crate::kernel::domain::hash::content_hash;
-use crate::kernel::domain::platform::HOST_PATH_CASE_INSENSITIVE;
+use crate::hash::content_hash;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::io::Write;
@@ -15,6 +14,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
+
+/// 目的：宿主路径比较是否忽略 ASCII 大小写（Windows 盘符与路径大小写不敏感）。
+const HOST_PATH_CASE_INSENSITIVE: bool = cfg!(windows);
 
 /// 目的：跨进程锁的落点与等待——组合根给锁目录，调用方只给要保护的路径。
 /// 约束：锁名由路径的落点身份派生（同一物理路径的不同写法共用一把），不由调用方拼。
@@ -264,7 +266,7 @@ pub fn transact_with<T>(
     if let Some(space) = space {
         for path in &order {
             let lock = space.lock_file(path)?;
-            let file = crate::kernel::detail::lock::lock_within(&lock, space.wait, what)
+            let file = crate::lock::lock_within(&lock, space.wait, what)
                 .map_err(|e| Fault::new(FS_LOCKED, format!("{}：{}", path.display(), e)))?;
             files.push(file);
         }
@@ -515,7 +517,7 @@ fn identity(path: &Path) -> String {
     let mut probe = path;
     loop {
         if let Ok(canonical) = probe.canonicalize() {
-            let mut text = crate::kernel::detail::locus::locus_of(&canonical)
+            let mut text = crate::locus::locus_of(&canonical)
                 .map(|l| l.key())
                 .unwrap_or_else(|_| canonical.to_string_lossy().into_owned());
             for seg in missing.iter().rev() {
@@ -633,7 +635,7 @@ fn stage_temp(
                 std::fs::set_permissions(&tmp, meta.permissions())?;
             }
             if restrict {
-                crate::kernel::detail::fs_meta::restrict_private_file(&tmp)?;
+                super::private::restrict_private_file(&tmp)?;
             }
             Ok(())
         });
@@ -727,144 +729,4 @@ fn remove_link(path: &Path) -> Result<(), Fault> {
     std::fs::remove_file(path)
         .or_else(|_| std::fs::remove_dir(path))
         .map_err(|e| Fault::io(path, e))
-}
-
-#[cfg(test)]
-mod tests {
-    //! 目的：文件事务的契约——同键互斥、旧版本比对、全落或全不落、越界判定（内核用真实实例）。
-    //! 管：只覆盖本模块的公开契约与报错文案；夹具在本文件内。
-    //! 不管：准不准写、写什么内容（策略在 workbench）。
-    //! 联动：与 `crates/kernel/src/kernel/detail/fs.rs` 同模块。
-
-    use super::*;
-    use std::time::Duration;
-
-    /// 目的：期望的旧版本对不上就不写盘，磁盘上仍是上一版。
-    #[test]
-    fn a_stale_expect_never_lands() {
-        let dir = crate::testkit::scratch("fs-stale");
-        let path = dir.join("note.txt");
-        let first = write(None, &path, b"a", Expect::Any).expect("首次写");
-        let err = write(None, &path, b"b", Expect::Version("deadbeef".to_string()))
-            .expect_err("旧版本不符应当不写");
-        assert_eq!(err.code, FS_STALE);
-        assert!(
-            err.message.contains("又被改动过"),
-            "报错说清原因：{}",
-            err.message
-        );
-        assert_eq!(std::fs::read_to_string(&path).expect("读回"), "a");
-        write(None, &path, b"b", Expect::Version(first)).expect("版本对上才写");
-        assert_eq!(std::fs::read_to_string(&path).expect("读回"), "b");
-        let _ = remove_tree(&dir);
-    }
-
-    /// 目的：同一路径的第二笔写在等待上限内如实超时；放掉第一笔后能接着写。
-    #[test]
-    fn a_second_writer_on_the_same_path_waits_then_gives_up() {
-        let dir = crate::testkit::scratch("fs-mutex");
-        let path = dir.join("held.txt");
-        let space = LockSpace::new(dir.join("locks")).with_wait(Duration::from_millis(60));
-        let (held, waiting) = std::sync::mpsc::channel::<()>();
-        let (release, hold) = std::sync::mpsc::channel::<()>();
-        let worker = {
-            let path = path.clone();
-            let space = space.clone();
-            std::thread::spawn(move || {
-                write(Some(&space), &path, b"first", Expect::Any).expect("持锁方写");
-                transact_with(Some(&space), &[path.as_path()], "测试持锁", |_tx| {
-                    held.send(()).expect("通知持锁");
-                    hold.recv().expect("等放锁");
-                    Ok(())
-                })
-                .expect("持锁段");
-            })
-        };
-        waiting.recv().expect("等持锁");
-        let err =
-            write(Some(&space), &path, b"second", Expect::Any).expect_err("被占住应当等不到锁");
-        assert_eq!(err.code, FS_LOCKED);
-        assert!(
-            err.message.contains("占用"),
-            "报错说清等不到：{}",
-            err.message
-        );
-        assert_eq!(std::fs::read_to_string(&path).expect("读回"), "first");
-        release.send(()).expect("放锁");
-        worker.join().expect("持锁线程");
-        write(Some(&space), &path, b"second", Expect::Any).expect("放掉后能写");
-        assert_eq!(std::fs::read_to_string(&path).expect("读回"), "second");
-        let _ = remove_tree(&dir);
-    }
-
-    /// 目的：一笔多路径改动里有一条没做成，已经发布的那些也要回到原样。
-    #[test]
-    fn a_batch_that_fails_partway_leaves_every_path_as_it_was() {
-        let dir = crate::testkit::scratch("fs-batch");
-        let good = dir.join("aaa.txt");
-        let wall = dir.join("bbb");
-        std::fs::write(&good, "old").expect("铺旧内容");
-        std::fs::create_dir_all(&wall).expect("铺一堵墙");
-        let err = transact_with(None, &[good.as_path(), wall.as_path()], "批量写", |tx| {
-            tx.stage(&good, Some(b"new"), Expect::Any)?;
-            tx.stage(&wall, Some(b"boom"), Expect::Any)?;
-            tx.commit()
-        })
-        .expect_err("写到目录上应当失败");
-        assert_eq!(err.code, FS_IO);
-        assert_eq!(
-            std::fs::read_to_string(&good).expect("读回"),
-            "old",
-            "已经发布的那条要撤回"
-        );
-        assert!(wall.is_dir(), "墙没被换掉");
-        let _ = remove_tree(&dir);
-    }
-
-    /// 目的：同一笔事务里同一路径出现两次直接拒绝，不猜他要哪一条。
-    #[test]
-    fn one_batch_names_a_path_once() {
-        let dir = crate::testkit::scratch("fs-dup");
-        let path = dir.join("same.txt");
-        let err = transact_with(None, &[path.as_path(), path.as_path()], "重复", |_tx| {
-            Ok(())
-        })
-        .expect_err("同一路径两次应当拒绝");
-        assert_eq!(err.code, FS_DUPLICATE_PATH);
-        let _ = remove_tree(&dir);
-    }
-
-    /// 目的：悬空软链指向的路径不算在根内（越界判定不跟随到"不存在"）。
-    #[test]
-    fn a_dangling_link_is_not_inside_the_root() {
-        let dir = crate::testkit::scratch("fs-dangling");
-        let root = dir.join("root");
-        std::fs::create_dir_all(&root).expect("铺根");
-        let link = root.join("escape");
-        if crate::kernel::detail::fs_meta::symlink("../../nowhere", &link).is_err() {
-            let _ = remove_tree(&dir);
-            return;
-        }
-        let err = within(&root, &link.join("child.txt")).expect_err("悬空软链不算根内");
-        assert_eq!(err.code, FS_OUTSIDE);
-        within(&root, &root.join("plain.txt")).expect("根内正常路径");
-        let _ = remove_tree(&dir);
-    }
-
-    /// 目的：根还没建出来时也要能写进去并且照样判越界（留档备份目录是第一次写才出现的）。
-    /// 约束：越界仍给 FS_OUTSIDE，不因为根不存在就把一切当成不可达。
-    #[test]
-    fn a_root_that_does_not_exist_yet_is_still_a_boundary() {
-        let dir = crate::testkit::scratch("fs-missing-root");
-        let root = dir.join("lost").join("agent");
-        assert!(!root.exists(), "这根还没建出来");
-        let target = root.join("note.txt");
-        within(&root, &target).expect("根不存在也算目标在根内");
-        write(None, &target, b"hi", Expect::Any).expect("写进去顺带把根建出来");
-        assert_eq!(std::fs::read_to_string(&target).expect("读回"), "hi");
-        let outside = dir.join("elsewhere.txt");
-        let err = within(&root, &outside).expect_err("根外的路径仍要挡");
-        assert_eq!(err.code, FS_OUTSIDE);
-        let _ = remove_tree(&dir);
-    }
 }

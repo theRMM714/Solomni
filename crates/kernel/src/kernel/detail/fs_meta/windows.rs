@@ -1,5 +1,5 @@
 //! 目的：`fs_meta` 的 Windows 后端——可执行性按扩展名，软链不可建，权限位不适用。
-//! 管：可执行判定、执行位空操作、私密权限空操作、占用按逻辑长度、重解析点判定。
+//! 管：可执行判定、执行位空操作、占用按逻辑长度、重解析点判定。
 //! 不管：Unix 模式位与软链语义；调用方的错误文案。
 //! 联动：由 `crates/kernel/src/kernel/detail/fs_meta.rs` 按平台选中。
 
@@ -29,11 +29,6 @@ pub(crate) fn symlink(_target: &str, _link: &Path) -> io::Result<()> {
         io::ErrorKind::Unsupported,
         "本平台不支持软链",
     ))
-}
-
-/// 目的：Windows 的 ACL 不由模式位表达，空操作。
-pub(crate) fn restrict_private_file(_path: &Path) -> io::Result<()> {
-    Ok(())
 }
 
 /// 目的：Windows 按逻辑长度报占用。

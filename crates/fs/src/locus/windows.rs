@@ -1,9 +1,9 @@
 //! 目的：`locus` 的 Windows 后端——卷序列号 + 文件 id，映射盘的网络判定。
 //! 管：取落点身份、判 UNC 与映射盘。
 //! 不管：逐级祖先比较（在门面）；路径文本规范化。
-//! 联动：由 `crates/kernel/src/kernel/detail/locus.rs` 按平台选中。
+//! 联动：由 `crates/fs/src/locus.rs` 按平台选中。
 
-use crate::kernel::domain::path::Locus;
+use super::Locus;
 use std::path::Path;
 
 /// 目的：取路径的落点身份（跟随符号链接）。
@@ -44,7 +44,7 @@ pub(super) fn network_path(path: &Path) -> bool {
     use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
     use windows_sys::Win32::System::WindowsProgramming::DRIVE_REMOTE;
 
-    if crate::kernel::domain::path::is_unc(path) {
+    if crate::path::is_unc(path) {
         return true;
     }
     let Some(Component::Prefix(prefix)) = path.components().next() else {

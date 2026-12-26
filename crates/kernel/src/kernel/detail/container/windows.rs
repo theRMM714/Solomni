@@ -236,7 +236,7 @@ pub(crate) fn workspace_capability_name(path: &Path) -> String {
         .unwrap_or_else(|_| path.to_path_buf())
         .to_string_lossy()
         .to_lowercase();
-    let digest = crate::kernel::domain::hash::content_hash(key.as_bytes());
+    let digest = solomni_fs::hash::content_hash(key.as_bytes());
     format!("solomni.workspace.{}", &digest[..32])
 }
 

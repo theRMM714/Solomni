@@ -1,5 +1,5 @@
 //! 目的：`fs_meta` 的 Unix 后端——模式位、软链与块占用。
-//! 管：可执行判定与补齐、软链、私密权限（0600）、块占用、链接判定、可执行脚本（0755）。
+//! 管：可执行判定与补齐、软链、块占用、链接判定、可执行脚本（0755）。
 //! 不管：Windows 的重解析点与 ACL；调用方的错误文案。
 //! 联动：由 `crates/kernel/src/kernel/detail/fs_meta.rs` 按平台选中。
 
@@ -40,11 +40,6 @@ pub(crate) fn ensure_executable(path: &Path) {
 /// 目的：建 Unix 软链。
 pub(crate) fn symlink(target: &str, link: &Path) -> io::Result<()> {
     std::os::unix::fs::symlink(target, link)
-}
-
-/// 目的：把文件收紧为 0600。
-pub(crate) fn restrict_private_file(path: &Path) -> io::Result<()> {
-    fs::set_permissions(path, fs::Permissions::from_mode(0o600))
 }
 
 /// 目的：按实际块占用报字节数。
