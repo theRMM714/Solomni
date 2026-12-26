@@ -7,7 +7,7 @@
 ## 管什么 / 不管什么
 
 - 管：**建工作的两段**——`prepare_work`（核心：校验、占名、备工作区、解模块、出计划）与 `commit_work`（核心：装配会话、准入、开场事实）；中间那段慢步骤（`GuestBoot`）在调用方线程上跑，失败由 `abort_work` 撤销，占名与空目录都不留。
-- 管：**改配**——`session_config` / `prepare_edit` / `commit_edit` / `set_permission_profile`：权限档、思考档、上下文新鲜度与围栏撤权。
+- 管：**改配**——`session_config` / `prepare_edit` / `commit_edit` / `set_permission_profile`：权限档、思考档、约定文档名单与围栏撤权。
 - 管：**工作形态的落盘形状**——`SessionSpec` / `SessionOpened` / `SessionMeta` 的装配顺序、通道解析（`src/units/business/session_ops/service/create.rs` 的 `resolve_channels`）、工作区声明解析（同文件的 `resolve_workspace_decl`，落到 `session_model::api::WorkspaceDecl`）与工作名校验（`domain::validate_work_name`）。
 - 管：**视图**——`SessionView`（在世会话 × 历史的并集与继续判据）、`FilesView`、工作日志与提交历史。
 - 管：**消息锚点与 fork**——生成完成后给顶层独立工作树单会话按本轮所有新消息行记锚点（`Anchor`），由 `versions::work_anchor_lines` 拍工作副本与暂存区；`fork_source` / `finish_fork` 复制消息前缀并用锚点建新分支/检出，原会话不动；锚点失败只记日志，不阻塞生成。

@@ -60,13 +60,13 @@
 - **共享区只读**（版本化工作区）只在那一个模块声明了 `fs.read: workspace` 时、只对它的调用授一次；写共享主副本谁都做不到，改动走 `work_commit` / `work_push`（或一次合成发布的 `work_push_squash`）。plain 工作区共享区就是可写工作树（见「三」），带围栏时整棵进可写面。
 - 会话的只读面只有自己的沙箱、模块目录与工具链；要读外部目录先把它纳入当前工作树工作副本，或绑成工作区的外部根（工作区是一等实体，见 [workspace/README.md](../workspace/README.md)）。
 - **项目工具链与运行包**恒只读（可信执行基座，机器级一次性预授，与档位无关，见 [kernel/README.md](../kernel/README.md) 的「授权主体分两个」）。
-- 因此「读模块源码」「读写共享区」「执行落点在哪」都不是权限项：前者由工具面（工具面 / 模块声明）决定，后者恒为私有沙箱（见「四」）。
+- 因此「读模块源码」「读写共享区」「执行落点在哪」都不是权限项：可达范围由固定授予与围栏决定（模块目录只读、私有沙箱 rw、版本化主副本不进围栏），执行落点恒为私有沙箱（见「四」）。
 
 ## 三、共享区归属（规则在本单元，落盘与解释在 workspace）
 
-- 共享区在**版本控制工作台**里是主副本：外部进程读不到、写不到它，agent 只写沙箱，改动经 `work_add` / `work_commit` / `work_push`（或 `work_push_squash` 合成一次发布）。**不版本化（plain）**时共享区就是唯一工作树，内置文件工具直接写它，但每次写都要过写归属。
+- 共享区在**版本控制工作台**里是主副本：不进 shell 围栏，agent 只写沙箱，改动经 `work_add` / `work_commit` / `work_push`（或 `work_push_squash` 合成一次发布）。**不版本化（plain）**时共享区就是唯一工作树：`shell` 与 `solomni filetools` 直接写它（在围栏内），`SharedScope` 不约束它们。
 - 「这次会话能读 / 能写共享区的哪些路径」是 `SharedScope`（本单元的值类型：三态 all / none / 路径数组 + 黑名单）；声明写在 `meta.yaml` 的 `workspace.params`（会话只搬声明，参数由工作台单元解释）。没有全局默认范围，也没有全局硬黑名单——根用 `apply_root`，子用 `apply_narrowing`。
-- 它约束的是**内置文件工具与工作工具**的路径归属（谁能读、谁能直写、谁能拉、谁能提交），不是围栏里的 ACL——因此没有任何按会话的 ACL 授予与对账（依据见 [docs/workspace/README.md](../workspace/README.md)）。
+- 它约束的是**版本化工作工具**（`work_*` 与受控 `work` CLI）的路径归属（谁能读、谁能直写、谁能拉、谁能提交），不是围栏里的 ACL，也不约束 `shell` / `solomni filetools` 的可达范围——因此没有任何按会话的 ACL 授予与对账（依据见 [docs/workspace/README.md](../workspace/README.md)）。
 - 语义与校验在本单元 `src/units/pure/permission/domain/shared_scope.rs`；`workspace` 的 `scope_from` 只把策略参数读成 `SharedEdit` 再交给 `apply_root` / `apply_narrowing`（`src/units/business/workspace/domain/scope.rs`）。
 
 ## 四、执行落点恒为私有沙箱

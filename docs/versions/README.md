@@ -11,7 +11,7 @@
   - 会话 work：实例目录 = `.works/<树>/<agent>/.work`，本分支根目录 = 该 agent 私有沙箱；上游 = 工作区主 work。首次使用时自动拉取上游当前头。`work_add` / `work_commit` / `work_push` / `work_push_squash` / `work_pull` / `work_status` / `work_diff` / `work_restore` 都落在会话 work。
   - 消息锚点与 fork：锚点用 crate 的 `snapshot` 把会话工作树拍成不移动 head 的提交，索引落工作区 `.anchors/<session>.json`；fork 用 `fork_from` 从锚点提交派生新树的新 work。
 - 管：**版本工具**的处理器与回执：`work_add` / `work_commit` / `work_push` / `work_push_squash` / `work_ignore` / `work_pull` / `work_sync` / `work_restore` 与只读组 `work_status` / `work_log` / `work_show` / `work_diff`。工具名与回执文本由 `src/units/business/versions/domain/work_tools.rs` 渲染；是否进面由会话模式工具组与工作台策略的 `tools()` 决定，不硬编码工具面。用户动作 `work_history_targets` / `work_history_page` / `work_history_squash` 不在 agent 工具组里；通用 `work history squash` 受控 `ScopedBackend` 也拒绝它。
-- 管：**工作台策略**：`versioned`（独立工作树：共享区只读、围栏需求必填，给版本工具挂执行者）与 `plain`（共享工作树：共享区可写，回合边界用 `SharedDriver` 自动提交主 work）。
+- 管：**工作台策略**：`versioned`（独立工作树：共享区只读、围栏需求必填，给版本工具挂执行者）与 `plain`（共享工作树：共享区可写，`SharedDriver::after_batch` 在工具批次结束后自动提交主 work）。
 - 管：**锚点索引与按工作树历史**：产品侧按工作区保存会话锚点；`work_log` 只读主线；`work_history_targets` 列当前会话树可选工作树（主线 + 各 agent work）；`work_history_page` 只读所选那一棵 work，`view` 也绑定目标。历史页在新建视图时取一次单 work 快照并缓存轻量条目，之后按 `page` / `page_size` / `view` 返回稳定页并带 `total_pages`，不把主线与各会话 work 合并在一起。`work_show` 按提交号跨候选 work 找这条提交的详情（同号提交详情相同）。
 - 不管：**版本控制语义与存储**——配置、对象库、提交、三方合并、冲突暂停与续做、上游同步都在 [`crates/work`](../../crates/work/README.md)；本单元不再嵌自己的版本库。
 - 不管：**目录在哪儿**——布局、沙箱、外部根绑定在 `workspace`；本单元只问根并写产品侧 `.works` / `.anchors`。
@@ -22,7 +22,7 @@
 - **JSON 提交号**：`work_*` 动作回执、前端与 `solomni work --json` 里的提交号统一是十进制字符串（`solomni_work::api::commit_id`），入站提交号也只收十进制字符串；内部仍用 `u64`，避免 JavaScript 在 2^53 以上丢精度。
 - 出站依赖：`solomni_work::WorkService`（`Backend` 契约的实现由组合根注入，生产是本地后端，状态目录收在产品 `data/.work-state`）；`workspace::api::Workspace`（根与布局）。
 - 状态归属：版本库状态（对象、提交、暂存、冲突续做、上游）归 work 实例；主 work 归工作区（`.work`），每个会话树每个 agent 一份会话 work（`.works/<树>/<agent>/.work`）。产品侧只额外持有消息锚点索引（工作区 `.anchors/`），由本单元读写；删顶层会话树时，该树的 `.works/<树>` 与 `.anchors/<树>.json` 随 `Workspace::discard_layout` 一并回收。工作区布局必须由真实文件系统承载（`Workspace::layout_is_persistent`）；内存替身不执行版本操作。
-- **共享工作树**：工具写入共享区后，`SharedDriver` 在写入/批次结束调 `work_auto_commit` 把改动并成主 work 提交；工具面不发版本读写组。共享区的提交历史仍可在 Web / 动作面只读查看（`work_log` / `work_show`）；版本写动作（`work_add` / `work_commit` / `work_push` / `work_sync` / `work_restore` / `work_ignore` / `work_pull`）继续按 plain 拒绝。
+- **共享工作树**：工具批次（`shell` / 模块工具 / `solomni filetools`）写共享区后，`SharedDriver::after_batch` 调 `work_auto_commit` 把改动并成主 work 提交；工具面不发版本读写组。共享区的提交历史仍可在 Web / 动作面只读查看（`work_log` / `work_show`）；版本写动作（`work_add` / `work_commit` / `work_push` / `work_sync` / `work_restore` / `work_ignore` / `work_pull`）继续按 plain 拒绝。
 - **大资产**：主 work / 会话 work 的对象库按资产引用存（`b:` 单对象，`m:` 分块清单，见 [`crates/work`](../../crates/work/README.md)）；单文件上限 16 GiB，超过 64 MiB 走 8 MiB 分块。用户投喂经 `work_commit_user_file` 从落盘文件流式写共享区并做 user 提交；上传由 session_ops 的可续传分片协议推进，暂存在工作区 `.uploads/`。
 - **独立工作树**：首用时把上游（主 work）当前树拉到会话 work 与其沙箱；`work_add` 暂存、`work_commit` 提交到会话 work 的本地分支、`work_push` 把同步基线之后的本地提交逐个重放到主 work 并更新共享区；`work_pull` 把上游变化重放到会话 work 而不发布。**同步基线**是会话 work 自己保存的上次对齐提交，不靠找上游共同祖先；因此用户在主 work 上重建历史不需要先处理会话 work。`work_push_squash` 把基线之后的净改动一次三方合并成主 work 一个新提交，然后让两边 HEAD、工作树与可见历史完全相同并清掉旧本地提交；冲突时主线不动、报冲突路径。冲突时 crate 写冲突标记与重放状态（`crates/work/src/local.rs`），解决后用 `work_add` 暂存冲突路径再重试。
 - **用户重建历史**：工作区菜单“重建历史…”调用 `work_history_squash`，对主 work 当前 HEAD 的整条连续历史做 `history squash --all`。它不改工作树、不改会话 work 的同步基线；重建后主线 work 只剩新的一条，旧主线提交被替换、之后旧页码视图失效。会话 work 的旧链仍归它自己的 work 历史页，不再混进主线页。
@@ -34,8 +34,8 @@
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
-- 经 `::api` 用到：`workspace`、`workbench`（`VersionRef` / 策略形状）；crate 依赖 `solomni-work`。
-- 谁在用我：`session_ops`、`runtime`、`tools`、`agentloop`、~main~（策略表装配）。
+- 经 `::api` 用到：`workspace`、`workbench`（`Bench` / `BatchDone` / 策略形状）、`exec_model`、`permission`；crate 依赖 `solomni-work`。
+- 谁在用我：`session_ops`、`runtime`，以及组合根与呈现层（策略表装配）。
 - **不向外暴露版本库存储类型**：`api` 不再导出 `WorkStore` / `FsWorkStore` / `Commit` 等实现形状。
 
 ## 改动本单元时必须同步

@@ -1,18 +1,18 @@
 # tool_names（系统工具保留名）
 
-> 定位：纯领域——系统工具保留名常量与内置 / 执行 / 自由格式判定。
-> 效力：规范｜核对：2026-12-05｜依据：`src/units/pure/tool_names/api.rs`
+> 定位：纯领域——系统工具保留名常量与内置 / 执行 / 元工具判定。
+> 效力：规范｜核对：2026-12-26｜依据：`src/units/pure/tool_names/api.rs`
 > 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
 
 ## 管什么 / 不管什么
 
-- 管：九个系统工具保留名常量（read / write / edit / patch / delete / list / grep / submit_report / shell）与纯谓词——`is_builtin`（内置文件与回报）、`is_exec`（执行类 shell）、`is_freeform`（自由格式 patch）、`names`（保留名清单）、`refuse`（越权调用拒绝回执）。
-- 不管：**纯领域词汇**——没有端口、没有 `service`；不做 IO、不碰会话、不认识 LLM。参数校验、观察账本、回执拼装、预算上限与补丁声明留在 `tools`；预算截断机制留在 kernel。
+- 管：五个系统工具保留名常量（`submit_report` / `shell` / `tool_search` / `tool_help` / `tool_call`）与纯谓词——`is_builtin`（只认 `submit_report`）、`is_exec`（只认 `shell`）、`is_meta`（`tool_search` / `tool_help` / `tool_call`）、`names`（保留名清单）、`refuse`（越权调用拒绝回执）。
+- 不管：**纯领域词汇**——没有端口、没有 `service`；不做 IO、不碰会话、不认识 LLM。参数校验、回执拼装与预算上限留在 `tools` / `exec_model`；文件工具与版本契约在 `crates/filetools` / `crates/fs`，不占保留名。
 
 ## 入站契约与状态归属
 
-- 入站面：`api`（九个保留名常量 + `is_builtin` / `is_exec` / `is_freeform` / `names` / `refuse`）。
-- 消费者：`tools`（域内纯规则与执行编排）、`agentloop`（纯词汇）、`turn` 与组合根（回报名 / 保留名清单），均经本 api 向下取用。
+- 入站面：`api`（五个保留名常量 + `is_builtin` / `is_exec` / `is_meta` / `names` / `refuse`）。
+- 消费者：`tools`（域内纯规则与执行编排）、`agentloop`（纯词汇、工具卡过滤与派发）、`turn` 与组合根（回报名 / 保留名清单），均经本 api 向下取用。
 - 状态归属：不持有状态；常量与纯函数，`refuse` 只产出一个 `ToolOutcome` 值（取自 `kernel::api::types`）。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）

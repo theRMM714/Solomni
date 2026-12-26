@@ -27,7 +27,7 @@ Solomni is an **agent runtime environment (AgentOS) that runs on your own machin
 | --- | --- |
 | **Core** | The only program in the product (Rust). It provides the mechanisms: sessions and transcripts, task orchestration and acceptance, tool execution and fencing, the registry and context compaction |
 | **Module** | A folder `modules/<id>/`: a `module.yaml` (capability summary + tool usage + tool declarations, optionally resident services and secret fields) plus the tools themselves — any language, anything that runs |
-| **Agent** | A name + the modules it holds (possibly none: only built-in file tools and shell) + a model + its own sandbox. Whichever agent a module is loaded into, it speaks in that agent's name |
+| **Agent** | A name + the modules it holds (possibly none: only the shell, with file I/O through `solomni filetools`) + a model + its own sandbox. Whichever agent a module is loaded into, it speaks in that agent's name |
 | **Users** | People and agents. People use the interfaces (terminal / local web UI), agents use the module contract — the same modules, two doors |
 
 ## What works today
@@ -38,8 +38,9 @@ Solomni is an **agent runtime environment (AgentOS) that runs on your own machin
 - **Sessions and history**: one directory per session (`data/session/<session>/`); append-only transcript and replay, context compaction, message anchors and fork,
   versioned shared area (`solomni work` and the product `work_*` tools), plus user-facing commit history viewing.
 - **Shell**: a one-shot `shell` for build / test / scripts (single, node and proxy sessions). Its grants are fixed: the private sandbox is read-write, base / project toolchains, module dirs and authorized host roots are read-only, and the network follows the session profile (offline never dials out). Call parameters carry no scope knob. For independent-worktree sessions the main copy stays outside the container (publish changes via `work_*`); the shared tree of a shared-worktree session is the writable working tree. Module secrets are never injected.
-- **Three isolation layers**: path checks inside the built-in file tools (shell's boundary is the fence) → every tool process and shell runs behind the gate process (environment allowlist / process tree / timeout or cancel kills the whole tree)
-  → platform fences (Windows AppContainer, Linux Landlock, macOS seatbelt); if a mechanism cannot be installed, the capability grade is reported honestly.
+- **File tools**: file I/O goes through the standalone `solomni filetools` entry invoked from the shell (`read` / `list` / `grep` / `write` / `edit` / `patch` / `delete` / `move`); the version token is the SHA-256 of the whole file's raw bytes, writes require an exact version precondition (no `--force`), and a multi-file `patch` is all-or-nothing.
+- **Two isolation layers**: file I/O and every tool process / shell run behind the gate process (environment allowlist / process tree / timeout or cancel kills the whole tree)
+  → platform fences (Windows AppContainer, Linux Landlock, macOS seatbelt); the vm tier adds the guest boundary; if a mechanism cannot be installed, the capability grade is reported honestly.
 - **Two execution tiers**: host tier (default) and vm tier (module tools run inside a guest). The vm tier is pluggable along host × engine × guest × channel × share.
 - Combination details and prerequisites: [docs/vm/README.md](docs/vm/README.md). Without `smbd` the Windows vm tier is unavailable (provision it; no copy fallback); copy is a development/emergency-only channel and never a user backend. When the vm tier is unavailable on Linux / Windows, the web UI and the CLI install the same manifest into the project's `.vm/`; runtime package contract in [RUNTIME_SPEC.md](RUNTIME_SPEC.md).
 
@@ -169,7 +170,7 @@ tools:                       # optional: external tool table
 ```
 
 - External tools have one calling convention: **start command + arguments + a stdin/stdout receipt**; a long-running MCP service goes under `services`.
-- A tool process can reach that agent's private sandbox and the module directories it uses; independent-worktree sessions publish changes to the shared main copy via `work_add` / `work_commit` / `work_push` (conflicts are resolved manually following the receipt). Module directories (including `userdata/`) are read-only to the agent's file tools: agents have use rights only, and module data is maintained by the module's own tools and services.
+- A tool process can reach that agent's private sandbox and the module directories it uses; independent-worktree sessions publish changes to the shared main copy via `work_add` / `work_commit` / `work_push` (conflicts are resolved manually following the receipt). Module directories (including `userdata/`) are read-only to the agent's shell and file commands (the fence grants read-only): agents have use rights only, and module data is maintained by the module's own tools and services.
 - If it runs, it is a valid module; if it does not, the core reports the reason plainly — no guessing, no fallback.
 
 ### Run the demo
