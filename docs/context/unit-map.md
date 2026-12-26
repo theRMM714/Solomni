@@ -11,8 +11,6 @@
 | --- | --- |
 | `src/units/business/context.rs` | 单元根：目的 / 管 / 不管 / 联动与 `api` / `domain` / `ports` / `service` / `detail` 的 mod 声明 |
 | `src/units/business/context/api.rs` | 入站契约：`Context` / `ContextHooks`、`ContextRoots`、`ReadVerdict`、`DocState`、行窗口指纹函数；重导出判定所需的 `workbench` 形状 |
-| `src/units/business/context/domain.rs` | 纯定义入口：声明 `freshness` 子模块 |
-| `src/units/business/context/domain/freshness.rs` | 行窗口存在性判定与 `ReadVerdict` 派生（按内容，不看行号） |
 | `src/units/business/context/ports.rs` | 内容读取端口：`FileContent` 与 `ContentReader` |
 | `src/units/business/context/service.rs` | 用例实现：按内容判定过期、写入门禁 `SessionWriteGate`、约定文档 `doc_state` 与视图 |
 | `src/units/business/context/detail.rs` | 落盘实现入口：声明 `content` |
