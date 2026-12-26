@@ -123,14 +123,14 @@ fn main() {
     }
     // `--setup path` 生成的 shim 会把 `--root <安装根>` 放在最前面；独立入口不需要产品根，
     // 因此允许跳过这个前缀再认一级词（比如 shim 里的 `solomni filetools ...`）。
-    let mut after_root = 0usize;
-    while after_root + 1 < raw_args.len() && raw_args[after_root + 1] == "--root" {
-        after_root += 2;
+    let mut standalone_at = 1usize;
+    while standalone_at + 1 < raw_args.len() && raw_args[standalone_at] == "--root" {
+        standalone_at += 2;
     }
-    if after_root > 0
-        && after_root < raw_args.len()
-        && presentation::cli::standalone::find(&raw_args[after_root]).is_some()
-        && let Some(code) = presentation::cli::standalone::dispatch(&raw_args[after_root..])
+    if standalone_at > 1
+        && standalone_at < raw_args.len()
+        && presentation::cli::standalone::find(&raw_args[standalone_at]).is_some()
+        && let Some(code) = presentation::cli::standalone::dispatch(&raw_args[standalone_at..])
     {
         std::process::exit(code);
     }
