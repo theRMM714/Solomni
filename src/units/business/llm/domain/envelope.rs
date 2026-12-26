@@ -47,12 +47,6 @@ pub struct ToolInvoke {
     pub name: String,
     /// 目的：普通调用 = 规范化后的参数 JSON（经执行端口送入工具 stdin）；malformed = 提取到的对象或原文开头。
     pub args_json: String,
-    /// 目的：信封**之后**的那段正文（原样，只去掉行首空白）。
-    ///    自由格式工具（patch）的输入取这里：绝不能把手写信封**之前**的正文混进文件内容。
-    pub body: String,
-    /// 目的：信封**之前**的那段正文（原样，只去掉首尾空白）。
-    ///    自由格式工具显示只认它：补丁正文不该被当成 AI 发言渲染出来。
-    pub lead: String,
 }
 
 #[derive(Debug, Clone)]
@@ -103,7 +97,7 @@ struct CallEntry {
 }
 
 /// 一封工具信封 → 调用列表。两种形态互斥：混用、都缺、calls 为空、数组项缺 name 都如实报错（不猜）。
-fn build_invokes(t: &ToolEnvelope, raw: &str, obj: &str) -> Result<Vec<ToolInvoke>, String> {
+fn build_invokes(t: &ToolEnvelope) -> Result<Vec<ToolInvoke>, String> {
     if t.name.is_some() && t.calls.is_some() {
         return Err("一封工具信封里同时写了 name 与 calls：两种形态互斥，只能选一种".to_string());
     }
@@ -125,9 +119,6 @@ fn build_invokes(t: &ToolEnvelope, raw: &str, obj: &str) -> Result<Vec<ToolInvok
                     .filter(|m| !m.is_empty()),
                 name: c.name.trim().to_string(),
                 args_json: c.args.to_string(),
-                // 复数形态里没有"信封之后的正文"这回事（自由格式工具只能单发）
-                body: String::new(),
-                lead: String::new(),
             });
         }
         return Ok(out);
@@ -140,8 +131,6 @@ fn build_invokes(t: &ToolEnvelope, raw: &str, obj: &str) -> Result<Vec<ToolInvok
     }
     Ok(vec![ToolInvoke {
         malformed: None,
-        body: after(raw, obj),
-        lead: before(raw, obj),
         module: t
             .module
             .clone()
@@ -150,22 +139,6 @@ fn build_invokes(t: &ToolEnvelope, raw: &str, obj: &str) -> Result<Vec<ToolInvok
         name: name.trim().to_string(),
         args_json: t.args.to_string(),
     }])
-}
-
-/// 信封**之前**的那段正文（只去掉首尾空白）。自由格式工具显示只认它。
-fn before(raw: &str, obj: &str) -> String {
-    match raw.find(obj) {
-        Some(i) => raw[..i].trim().to_string(),
-        None => String::new(),
-    }
-}
-
-/// 信封**之后**的那段正文（原样；只去掉行首空白）。自由格式工具（patch）的输入从这里取。
-fn after(raw: &str, obj: &str) -> String {
-    match raw.find(obj) {
-        Some(i) => raw[i + obj.len()..].trim_start().to_string(),
-        None => String::new(),
-    }
 }
 
 /// 从原文里去掉被提取出的那段 JSON（只去第一次出现的位置），剩下的就是信封之外的正文。
@@ -186,7 +159,7 @@ pub fn parse(raw: &str) -> Reply {
     if let Some(obj) = extract_json_object(raw) {
         // tool 信封优先：name 缺失即视为不合法，落回普通信封解析（不猜测）。
         match serde_json::from_str::<ToolEnvelope>(&obj) {
-            Ok(t) if t.kind == "tool" => match build_invokes(&t, raw, &obj) {
+            Ok(t) if t.kind == "tool" => match build_invokes(&t) {
                 Ok(tools) => {
                     return Reply {
                         // text = 信封之外的那段正文（模型常在同一轮里先写一句再发信封）；只剩信封时为空串。
@@ -228,9 +201,6 @@ pub fn parse(raw: &str) -> Reply {
                     module: Some(salvage(frag, "module")).filter(|m| !m.is_empty()),
                     name: salvage(frag, "name"),
                     args_json: head_chars(frag, 200),
-                    // 信封本身就不合法：没有可执行的正文
-                    body: String::new(),
-                    lead: raw[..start].trim().to_string(),
                 }],
             };
         }
@@ -252,8 +222,6 @@ pub fn parse(raw: &str) -> Reply {
                     module: Some(salvage(probe, "module")).filter(|m| !m.is_empty()),
                     name: salvage(probe, "name"),
                     args_json: obj.clone().unwrap_or_else(|| head_chars(raw, 200)),
-                    body: String::new(),
-                    lead: raw[..raw.find('{').unwrap_or(0)].trim().to_string(),
                 }],
             };
         }

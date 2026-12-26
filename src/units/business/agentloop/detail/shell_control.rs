@@ -23,6 +23,7 @@ pub(crate) fn prepare(
     private: &Path,
     cwd_view: &str,
     guest_os: Option<GuestOs>,
+    host_exe: Option<&str>,
     script: &mut String,
 ) -> Result<(), String> {
     let dir = private.join(".solomni");
@@ -51,10 +52,10 @@ pub(crate) fn prepare(
         "solomni.py"
     );
     let prefix = match guest_os {
-        Some(GuestOs::Windows) => windows::prefix(&view_py),
-        Some(_) => unix::prefix(&view_py),
-        None if crate::kernel::api::platform::IS_WINDOWS => windows::prefix(&host_py),
-        None => unix::prefix(&host_py),
+        Some(GuestOs::Windows) => windows::prefix(&view_py, None),
+        Some(_) => unix::prefix(&view_py, None),
+        None if crate::kernel::api::platform::IS_WINDOWS => windows::prefix(&host_py, host_exe),
+        None => unix::prefix(&host_py, host_exe),
     };
     *script = format!("{}{}", prefix, script);
     Ok(())
@@ -600,7 +601,7 @@ mod tests {
     ) -> (String, std::path::PathBuf) {
         let private = crate::tests::scratch(name).join("private");
         let mut script = "echo ok".to_string();
-        prepare(&private, cwd_view, guest_os, &mut script).expect("写 shell-only 前缀");
+        prepare(&private, cwd_view, guest_os, None, &mut script).expect("写 shell-only 前缀");
         assert!(private.join(".solomni").join("solomni.py").is_file());
         (script, private)
     }

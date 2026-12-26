@@ -47,6 +47,7 @@ pub struct Turn {
     /// 目的：隐秘字段管理面：装配期按模块解析注入项。
     pub(crate) secrets: Arc<dyn SecretOps + Send + Sync>,
     /// 目的：工具执行面：一席的工具环境要它跑外部 / 内置工具。
+    #[allow(dead_code, reason = "执行面句柄保留给工具装配；内置文件工具移除后生产路径仅用 exec")]
     pub(crate) tools: Arc<dyn ToolExec + Send + Sync>,
     /// 目的：工具总表：内置工具表从它读；会话类型声明另由 `decls` 携带。
     pub(crate) systools: Arc<dyn Tools>,
@@ -134,7 +135,6 @@ impl Turn {
             log: Arc::clone(&self.log),
             prompt: Arc::clone(&self.prompt),
             systools: Arc::clone(&self.systools),
-            tools: Arc::clone(&self.tools),
             policies: Arc::clone(&self.policies),
             residents: Arc::clone(&self.residents),
             bench_policies: Arc::clone(&self.bench_policies),

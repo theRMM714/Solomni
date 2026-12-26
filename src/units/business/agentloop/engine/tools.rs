@@ -150,8 +150,6 @@ pub(crate) fn run_branch(
             module: module.map(|m| m.to_string()),
             name: name.to_string(),
             args_json: args_json.to_string(),
-            body: String::new(),
-            lead: String::new(),
         };
         dispatch_external(ctx, &inv, *ask, *budget)
     };
@@ -573,12 +571,20 @@ pub(crate) fn run_shell(
         None => ctx.face.bench.private.display().to_string(),
     };
     if ctx.face.mode == crate::units::pure::registry_model::api::ToolMode::ShellOnly
-        && let Err(e) = crate::units::business::agentloop::detail::shell_control::prepare(
-            &ctx.face.bench.private,
-            &cwd_view,
-            ctx.face.guest_os,
-            &mut call.script,
-        )
+        && let Err(e) = {
+            let host_exe = if ctx.face.guest_os.is_none() {
+                std::env::current_exe().ok().map(|p| p.to_string_lossy().into_owned())
+            } else {
+                None
+            };
+            crate::units::business::agentloop::detail::shell_control::prepare(
+                &ctx.face.bench.private,
+                &cwd_view,
+                ctx.face.guest_os,
+                host_exe.as_deref(),
+                &mut call.script,
+            )
+        }
     {
         return (refuse(e), None);
     }

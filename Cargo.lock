@@ -2130,6 +2130,7 @@ dependencies = [
  "serde_json",
  "solomni-cli",
  "solomni-download",
+ "solomni-filetools",
  "solomni-kernel",
  "solomni-work",
  "tar",

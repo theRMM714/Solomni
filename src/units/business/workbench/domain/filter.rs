@@ -11,6 +11,7 @@ use std::path::Path;
 pub const WORKIGNORE: &str = ".workignore";
 
 /// 目的：创建会话时播下的初始规则：VCS 元数据、依赖缓存与 clone scratch（用户之后可经 `work_ignore` 增删）。
+#[allow(dead_code, reason = "种子由工作区创建流程写入；工作台在本层只提供规则编译与测试夹具")]
 pub const WORKIGNORE_SEED: &str = "\
 # 工作区内容过滤：本文件决定哪些路径不算工作区内容（初始导入、未跟踪清单、提交展开与 grep 都按它）。
 # 语法同 .gitignore：一行一条规则；# 开头是注释；! 开头表示放行；/ 开头锚定工作区根；dir/ 只匹配目录。
@@ -59,6 +60,7 @@ pub struct Rules {
 impl Rules {
     /// 目的：把 `.workignore` 文本编译成匹配器；空文本 = 不过滤任何路径。
     /// 错误：某行规则语法不合法时如实报错——不静默跳过用户的规则。
+    #[allow(dead_code, reason = "检索工具移除后编译入口保留给工作区过滤测试与策略面")]
     pub fn compile(root: &Path, text: &str) -> Result<Rules, String> {
         if text.trim().is_empty() {
             return Ok(Rules { inner: None });

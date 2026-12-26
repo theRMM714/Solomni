@@ -5,7 +5,7 @@
 
 use crate::kernel::api::clock;
 use crate::units::business::tools::api::{
-    ShellFacts, ToolExec, required_param_labels, required_usage_named,
+    ShellFacts, required_param_labels, required_usage_named,
 };
 use crate::units::business::transcript::api::Content;
 use std::collections::{BTreeMap, BTreeSet};
@@ -262,8 +262,6 @@ pub(crate) struct MemberTools {
     pub llm: Arc<dyn crate::units::business::llm::api::Llm + Send + Sync>,
     /// 目的：运行日志：模型输出被长度截断这类"看不见的事实"要落盘，供事后确定问题。
     pub log: Arc<dyn crate::kernel::ports::Log + Send + Sync>,
-    /// 目的：工具执行面（**不持它的端口**，R12）：跑外部/内置工具都走它。
-    pub tools: Arc<dyn ToolExec + Send + Sync>,
     /// 目的：这一席的执行面（本机 / 虚拟机都由策略给）：shell 与模块工具都经它跑，引擎不认识档位。
     pub exec: Arc<dyn crate::units::business::sandbox::api::Sandbox + Send + Sync>,
     /// 目的：常驻服务的统一管理面——模块的 `services` 操作经它调用（**不持它的端口**，R12）。
