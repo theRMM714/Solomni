@@ -291,6 +291,11 @@ pub trait Versions: Send + Sync {
 }
 
 /// 目的：本单元拥有的 命令声明（会话 work_* 在 `commands.yaml`，独立 work CLI 在 `work_cli_commands.yaml`）；组合根的 `catalog` 显式收取后拼进 `CommandBook`。
+/// 目的：独立 work CLI 的根前执行入口——presentation 不直接取 work_cli 内部，只经本单元的 api。
+pub fn work_cli_execute(args: &[String]) -> solomni_work::api::CliOutcome {
+    super::work_cli::execute(args)
+}
+
 pub fn commands() -> Result<Vec<solomni_cli::Command>, String> {
     let book = solomni_cli::CommandBook::from_yaml(include_str!("commands.yaml"))
         .map_err(|e| format!("versions 的 命令声明非法：{e}"))?;

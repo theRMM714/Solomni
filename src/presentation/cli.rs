@@ -684,7 +684,7 @@ pub(crate) fn work_cli_execute(
     json: bool,
 ) -> (String, String, i32) {
     let argv = work_cli_argv(op, args, json);
-    let out = solomni_work::cli::execute(&argv);
+    let out = crate::units::business::versions::api::work_cli_execute(&argv);
     (out.stdout, out.stderr, out.code)
 }
 #[cfg(test)]

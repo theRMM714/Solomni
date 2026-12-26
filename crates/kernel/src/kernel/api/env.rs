@@ -10,4 +10,4 @@
         reason = "可执行文件路径只有 Windows 的启动面替身会经单元面取；其余平台保留同一形状，单元无需按平台分叉"
     )
 )]
-pub use crate::kernel::detail::io::env::{current_exe, temp_dir, var};
+pub use crate::kernel::detail::io::env::{current_dir, current_exe, temp_dir, var};

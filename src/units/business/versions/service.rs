@@ -899,7 +899,7 @@ impl dw::Versions for VersionService {
             inner: self.work.backend().clone(),
             scope: scope.clone(),
         }));
-        Ok(solomni_work::cli::execute_with(&svc, &sw.home, args))
+        Ok(super::work_cli::execute_with(&svc, &sw.home, args))
     }
 }
 

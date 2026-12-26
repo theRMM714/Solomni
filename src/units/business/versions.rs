@@ -8,3 +8,5 @@ pub mod detail;
 pub mod domain;
 pub mod ports;
 pub mod service;
+pub(crate) mod work_cli;
+mod work_cli_schema;

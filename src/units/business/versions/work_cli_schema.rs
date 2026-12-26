@@ -47,7 +47,7 @@ fn command_doc(
     }
     doc["help"] = json!(format!(
         "solomni work {id}\n{summary}\n\n{}",
-        crate::cli::help_text()
+        super::work_cli::help_text()
     ));
     doc
 }
@@ -233,6 +233,6 @@ fn root() -> Value {
             "--schema": { "type": "boolean", "desc": "只输出这份结构化契约，不执行" }
         }
     });
-    doc["help"] = json!(crate::cli::help_text());
+    doc["help"] = json!(super::work_cli::help_text());
     doc
 }
