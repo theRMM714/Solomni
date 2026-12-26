@@ -31,7 +31,7 @@
 - **独立 work CLI 的命令层**：`solomni work <子命令>` 的 17 条命令声明在 `src/units/business/versions/work_cli_commands.yaml`（`work_cli_*`），由 `presentation/cli.rs::work_cli_dispatch` 在取根前按统一 Op 解析；执行层 `src/units/business/versions/work_cli.rs` 调 `solomni_work::WorkService`，`solomni-work` crate 不再自带 CLI / `cli_schema`。
 - 会话 work 的 `.workconfig` 指向主 work 作为上游；产品内核的会话 work CLI 经**受控端点**执行：`src/entry/work_endpoint.rs` 为每个版本化会话树/agent 沙箱启动端点（沙箱 HOME 下 `.work` 里的 `endpoint.json` + Unix socket / Windows 命名管道 + `.work` 里的 `endpoint-mailbox`，token 按沙箱隔离）；`solomni work` 无 `--home` 时自动把命令交给宿主，由 `VersionService::work_cli` 的 `ScopedBackend` 按该席共享区归属收口，并拒绝 `--home`、`init`、改上游与无路径整树同步。铺会话树时在沙箱 `.work/bin` 先放等待入口，真实客户端由 entry 后台复制；文件清单与用量跳过 `.work`。沙箱围栏仍阻止 agent 直接改主 work。
 - 虚拟机 guest 内没有宿主 CLI：宿主把 `solomni-work` 的 Linux release 产物（`node build-guest-cli.js` 产出 `data/.vm/guest-cli/solomni`；`node start.js` 在已装 VM guest 且缺产物时自动构建）复制到沙箱 `.work/bin/solomni-linux`，guest helper 在落 Landlock 前装到 `/usr/local/bin/solomni`，端点走共享目录邮箱；没有该产物时 guest 内 `solomni work` 不可用，宿主侧端点不受影响。
-- 旧的 `session work` CLI 投影已移除：版本资源一级入口是独立 `solomni work`（18 条 `work_cli_*` 声明在 `work_cli_commands.yaml`，`work_cli_dispatch` 根前适配），产品里的 `work_*` 只作为工具与内部动作存在；会话 `work_*` 的 shell-only CLI 路径显示为 `solomni tool run work_*`。
+- 版本资源的一级 CLI 是 `solomni work <动词>`（17 条 `work_cli_*` 声明在 `work_cli_commands.yaml`，由 `work_cli_dispatch` 根前适配）。`work_*` 是同一资源在会话 tool 面的操作，shell-only 时投影为同一个 `solomni work <动词>` 路径；`try_remote` 仍按端点配置判断走本地 WorkService 还是会话端点。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 
