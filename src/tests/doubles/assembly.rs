@@ -21,8 +21,6 @@ pub(crate) fn test_context_view(
 ) -> Arc<dyn crate::units::business::context::api::ContextHooks> {
     test_context().view(crate::units::business::context::api::ContextRoots {
         shared: sb.shared.clone(),
-        private: sb.private.clone(),
-        private_id: sb.agent.clone(),
     })
 }
 
@@ -45,8 +43,6 @@ pub(crate) fn test_gate(
     test_context()
         .view(crate::units::business::context::api::ContextRoots {
             shared: PathBuf::from("shared"),
-            private: PathBuf::from("private"),
-            private_id: "a".to_string(),
         })
         .gate(facts)
 }
@@ -65,8 +61,6 @@ pub(crate) fn test_gate_with_log(
     )
     .view(crate::units::business::context::api::ContextRoots {
         shared: PathBuf::from("shared"),
-        private: PathBuf::from("private"),
-        private_id: "a".to_string(),
     })
     .gate(facts)
 }

@@ -140,7 +140,6 @@ fn single_mode_merges_multiple_agents_into_one_transient() {
         .session_ops
         .create_work(SessionSpec {
             context_docs: None,
-            freshness: None,
             worktree: true,
             name: "组合".to_string(),
             kind: SINGLE.to_string(),
@@ -1144,92 +1143,6 @@ fn set_thinking_action_switches_the_work_level_and_rejects_unmapped_levels() {
         "模型没有默认档"
     );
     assert_eq!(after.thinking.label, "未设置", "没有选择也没有默认");
-}
-
-#[test]
-fn set_context_freshness_action_flips_the_work_switch_and_reports_it() {
-    let handle = spawn(vec![module_of("a")], Vec::new());
-    let faces = Faces::from_handle(&handle);
-    let (opened, _) = faces
-        .session_ops
-        .create_work(single_work("w-fresh", &["a"]))
-        .expect("建会话");
-    let sid = opened.sid;
-    let view = |faces: &Faces| {
-        faces
-            .session_ops
-            .session_views(&faces.history.list().expect("列历史"))
-            .expect("会话视图")
-            .into_iter()
-            .find(|v| v.sid == sid)
-            .expect("找到会话")
-    };
-    assert!(
-        !view(&faces).context_freshness,
-        "默认关：只记读事实、不改发送视图"
-    );
-    assert_eq!(view(&faces).freshness_keep_percent, 80, "默认保底 80%");
-    let flip = |on: bool, keep: Option<u8>| {
-        let mut args = serde_json::json!({ "session_id": sid, "on": on });
-        if let Some(keep) = keep {
-            args["keep_percent"] = serde_json::json!(keep);
-        }
-        faces.commands.execute(CommandCall {
-            id: "set_context_freshness".to_string(),
-            args,
-            caller: Caller::User,
-            out: Output::Final,
-        })
-    };
-    flip(true, Some(70)).expect("开开关并设保底");
-    // 切开关会把子树会话从内存移除（与思考档一致），所以查**落盘事实**而不是视图。
-    let meta = faces.history.open(&sid).expect("读 meta").0;
-    assert!(meta.context_freshness, "开关写到工作根 meta 上");
-    assert_eq!(meta.freshness_keep_percent, 70, "保底也写在工作根 meta 上");
-    // 关开关不带百分比：百分比保持不变（下次再开会沿用它）。
-    flip(false, None).expect("关开关");
-    let meta = faces.history.open(&sid).expect("读 meta").0;
-    assert!(!meta.context_freshness);
-    assert_eq!(meta.freshness_keep_percent, 70, "不带百分比时沿用现值");
-    // 100% 等于永不替换，与关闭无异：只接受 0..=90。
-    let err = flip(true, Some(91)).expect_err("超过 90% 要拒绝");
-    assert!(err.contains("90%"), "错误要说清上限：{err}");
-    assert!(
-        !faces
-            .history
-            .open(&sid)
-            .expect("读 meta")
-            .0
-            .context_freshness,
-        "拒绝后不改落盘事实"
-    );
-}
-
-#[test]
-fn create_work_takes_the_context_freshness_chosen_in_the_wizard() {
-    let handle = spawn(vec![module_of("a")], Vec::new());
-    let faces = Faces::from_handle(&handle);
-    let opened = faces
-        .session_ops
-        .create_work(SessionSpec {
-            context_docs: None,
-            freshness: Some((true, 60)),
-            ..single_work("w-fresh-wizard", &["a"])
-        })
-        .expect("建会话");
-    let sid = opened.0.sid;
-    let meta = faces.history.open(&sid).expect("读 meta").0;
-    assert!(meta.context_freshness, "创建时勾选就落盘");
-    assert_eq!(meta.freshness_keep_percent, 60, "创建时的保底也落盘");
-    let view = faces
-        .session_ops
-        .session_views(&faces.history.list().expect("列历史"))
-        .expect("会话视图")
-        .into_iter()
-        .find(|v| v.sid == sid)
-        .expect("找到会话");
-    assert!(view.context_freshness, "视图回报创建时的开关");
-    assert_eq!(view.freshness_keep_percent, 60, "视图回报创建时的保底");
 }
 
 /// 目的：plain 会话也允许只读提交历史（work_log/work_show），但版本写动作仍然拒绝。

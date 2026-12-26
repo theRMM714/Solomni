@@ -1,12 +1,12 @@
-//! 目的：上下文单元的过期读取与约定文档判定（与版本库无关，只看当前工作树内容）。
-//! 管：同版本 / 行移位 / 内容改动 / 文件消失 / 共享与私有工作树分离 / 文档 diff 与截断。
-//! 不管：工具门禁与提交（另有专门用例）。
+//! 目的：上下文单元的约定文档判定与写入门禁（与版本库无关，只看当前工作树内容）。
+//! 管：文档 diff 与截断 / 文件消失 / 门禁过滤与审计。
+//! 不管：工具落盘与版本提交（另有专门用例）。
 //! 联动：`context::api` 与 `context::ports`。
 
 use crate::tests::prelude::*;
-use crate::units::business::context::api::{ContextRoots, DocState, ReadVerdict, window_digest};
+use crate::units::business::context::api::{ContextRoots, DocState};
 use crate::units::business::context::ports::{ContentReader, FileContent};
-use crate::units::business::workbench::api::{Need, ReadFact, VersionRef};
+use crate::units::business::workbench::api::{Need, VersionRef};
 use std::path::Path;
 
 struct MapReader {
@@ -58,78 +58,7 @@ impl ContentReader for MapReader {
 fn roots() -> ContextRoots {
     ContextRoots {
         shared: PathBuf::from("shared"),
-        private: PathBuf::from("private"),
-        private_id: "a".to_string(),
     }
-}
-
-fn read(worktree: &str, from: u64, to: u64, text: &str, digest: &str) -> ReadFact {
-    ReadFact {
-        worktree: worktree.to_string(),
-        path: "note.md".to_string(),
-        from,
-        to,
-        blob: crate::kernel::api::hash::content_hash(text.as_bytes()),
-        window_digest: digest.to_string(),
-    }
-}
-
-fn window(lines: &[&str]) -> String {
-    window_digest(lines)
-}
-
-/// 目的：同一版本、仅行号移位、读过内容被改、文件消失四态。
-#[test]
-pub(crate) fn stale_reads_separate_same_shifted_changed_and_missing() {
-    let reader = Arc::new(MapReader {
-        files: Mutex::new(BTreeMap::new()),
-    });
-    let old = "a\nb\nc\n";
-    reader.put("shared", "note.md", old);
-    let service = test_context_with_reader(Arc::clone(&reader) as Arc<dyn ContentReader>);
-    let view = service.view(roots());
-    let facts = vec![
-        read("", 1, 2, old, &window(&["a", "b"])),
-        read("", 3, 3, old, &window(&["c"])),
-    ];
-    assert_eq!(
-        view.stale_reads(&facts),
-        vec![ReadVerdict::SameVersion, ReadVerdict::SameVersion]
-    );
-
-    // 行号移位但读过的内容还在：Shifted；改掉的窗口：Changed。
-    reader.put("shared", "note.md", "zero\na\nb\nC\n");
-    assert_eq!(
-        view.stale_reads(&facts),
-        vec![ReadVerdict::Shifted, ReadVerdict::Changed]
-    );
-
-    // 文件不在：读过的东西不在了。
-    reader.remove("shared", "note.md");
-    assert_eq!(
-        view.stale_reads(&facts),
-        vec![ReadVerdict::Changed, ReadVerdict::Changed]
-    );
-}
-
-/// 目的：共享工作树的读与私有工作树的读各看自己的根，互不影响。
-#[test]
-pub(crate) fn stale_reads_use_the_readers_own_worktree() {
-    let reader = Arc::new(MapReader {
-        files: Mutex::new(BTreeMap::new()),
-    });
-    reader.put("shared", "note.md", "a\nb\n");
-    reader.put("private", "note.md", "a\nb\n");
-    let service = test_context_with_reader(Arc::clone(&reader) as Arc<dyn ContentReader>);
-    let view = service.view(roots());
-    let shared = read("", 1, 2, "a\nb\n", &window(&["a", "b"]));
-    let private = read("a", 1, 2, "a\nb\n", &window(&["a", "b"]));
-    reader.put("private", "note.md", "a\nB\n");
-    assert_eq!(
-        view.stale_reads(&[shared, private]),
-        vec![ReadVerdict::SameVersion, ReadVerdict::Changed],
-        "私有工作树变了不影响共享工作树上的读"
-    );
 }
 
 /// 目的：约定文档判定给指纹与正文；完整时给 diff，截断时不给 diff；文件消失 = Gone。
@@ -202,88 +131,6 @@ pub(crate) fn gate_refusal_is_audited_without_file_content() {
     );
 }
 
-/// 目的：line-window 的边界（同一行、整份长度、from=0、倒置）各走对；私有树同版本读也要判 SameVersion。
-#[test]
-pub(crate) fn stale_reads_cover_window_boundaries_and_private_same_version() {
-    let reader = Arc::new(MapReader {
-        files: Mutex::new(BTreeMap::new()),
-    });
-    reader.put("shared", "note.md", "a\nb\nc\n");
-    reader.put("private", "note.md", "a\nb\nc\n");
-    let service = test_context_with_reader(Arc::clone(&reader) as Arc<dyn ContentReader>);
-    let view = service.view(roots());
-
-    let private = read("a", 1, 2, "a\nb\nc\n", &window(&["a", "b"]));
-    assert_eq!(
-        view.stale_reads(&[private]),
-        vec![ReadVerdict::SameVersion],
-        "私有树的读事实要对照 private 根，不是被当作未知 tree 判 Changed"
-    );
-
-    assert_eq!(
-        view.stale_reads(&[read("", 2, 2, "old", &window(&["b"]))]),
-        vec![ReadVerdict::Shifted],
-        "单行窗口也参与移位判定"
-    );
-    assert_eq!(
-        view.stale_reads(&[read("", 1, 3, "old", &window(&["a", "b", "c"]))]),
-        vec![ReadVerdict::Shifted],
-        "窗口长度等于文件行数时也要找得到"
-    );
-    assert_eq!(
-        view.stale_reads(&[read("", 0, 1, "old", &window(&["a", "b"]))]),
-        vec![ReadVerdict::Changed],
-        "from=0 不是合法行号，即使指纹对得上也不能判 Shifted"
-    );
-    assert_eq!(
-        view.stale_reads(&[read("", 3, 1, "old", &window(&["b"]))]),
-        vec![ReadVerdict::Changed],
-        "from>to 不能算窗口"
-    );
-}
-
-/// 目的：截断的正文即使窗口指纹对得上也不能算移位（只看到前半）。
-#[test]
-pub(crate) fn stale_reads_reject_a_truncated_match() {
-    struct TruncatedReader;
-    impl ContentReader for TruncatedReader {
-        fn read(&self, _root: &Path, _rel: &str, _cap: u64) -> Result<Option<FileContent>, String> {
-            Ok(Some(FileContent {
-                hash: "now-other".to_string(),
-                size: 99,
-                text: Some("a\nb\nc\n".to_string()),
-                truncated: true,
-            }))
-        }
-    }
-    let service = test_context_with_reader(Arc::new(TruncatedReader));
-    let view = service.view(roots());
-    let r = read("", 1, 2, "old", &window(&["a", "b"]));
-    assert_eq!(view.stale_reads(&[r]), vec![ReadVerdict::Changed]);
-}
-
-/// 目的：过期判定读当前文件的上限固定在 64 MiB（过大的文件按过期处理）。
-#[test]
-pub(crate) fn stale_reads_pass_the_declared_freshness_cap() {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    struct CapReader(Arc<AtomicU64>);
-    impl ContentReader for CapReader {
-        fn read(&self, _root: &Path, _rel: &str, cap: u64) -> Result<Option<FileContent>, String> {
-            self.0.store(cap, Ordering::SeqCst);
-            Ok(None)
-        }
-    }
-    let seen = Arc::new(AtomicU64::new(0));
-    let service = test_context_with_reader(Arc::new(CapReader(Arc::clone(&seen))));
-    let view = service.view(roots());
-    let _ = view.stale_reads(&[read("", 1, 1, "old", &window(&["a"]))]);
-    assert_eq!(
-        seen.load(Ordering::SeqCst),
-        64 * 1024 * 1024,
-        "过期判定读文件的 cap 是 64 MiB"
-    );
-}
-
 /// 目的：写入门禁的过滤条件钉住 schema/path/worktree 三项，全文要求按行的并集判。
 #[test]
 pub(crate) fn write_gate_filters_observations_by_all_three_keys_and_requires_full_coverage() {
@@ -305,7 +152,6 @@ pub(crate) fn write_gate_filters_observations_by_all_three_keys_and_requires_ful
             coverage,
             total_lines: total,
             source: ObservationSource::Read,
-            read_window: None,
         };
     let gate = test_gate(&[fact(0, "note.md", "a", Coverage::Full, 1)]);
     assert_eq!(

@@ -16,9 +16,6 @@ use crate::units::business::tools::api::{ResultBudget, cap_result_with, continua
 use crate::units::business::transcript::api::{LineView, SessionEvent, ToolCallView};
 use crate::units::pure::receipt::api as codes;
 
-/// 目的：本轮发送视图渲染器——每次模型调用前按最新读台账重算对话视图，不污染对话原文。
-type ViewForSend<'a> = &'a mut dyn FnMut(&[Msg]) -> Vec<Msg>;
-
 /// 目的：把 tool_call 网关在调度前展开成真实能力——工具行的名字、模块归属与并发性都按真实工具算。
 ///   约束：只展开顶层的 tool_call；坏参数留成 fault 行、不当成真实调用；元工具不能被套进网关。
 fn expand_tool_calls(plan: &mut [Planned]) {
@@ -235,9 +232,6 @@ pub fn converse_with(
     sink: &mut dyn FnMut(SessionEvent),
     // 工具层提问端口：围栏这类"装不上就先问"的执行层经它请用户裁决（None = 没有可回答的前端）。
     ask: Option<&dyn crate::kernel::ports::AskUser>,
-    // 发送视图渲染器：每次模型调用前拿当前完整对话（不含身份/工具卡前缀）重新判过期；
-    // None = 原样发送。可选是为测试直调与不启过期清理的路径保留零成本。
-    mut view_for_send: Option<ViewForSend<'_>>,
 ) -> Vec<Round> {
     // 身份 + 工具卡 + 工具使用说明 + 对话 + 本回合提示：**唯一的装配点**。
     let assembled = assemble(identity, tools.as_deref(), &dialogue, &[]);
@@ -245,8 +239,6 @@ pub fn converse_with(
     // 对话在最终 messages 里的连续区间：只交给请求记录折叠，装配本身不省一条消息。
     // 约束：必须取装配当场记下的区间；按长度反推会被尾部派生块（seat）顶偏。
     let dialogue_span = assembled.dialogue;
-    // 稳定前缀（身份 / 工具卡 / 使用说明）的长度：每次渲染只替换它之后的对话段。
-    let prefix_len = dialogue_span.start;
     // 观察账本随会话保存（回档时清空），这里不动它——它的语义是"这一段转录里的读取证据"。
     let mut rounds: Vec<Round> = Vec::new();
     // 逐轮产出：**一轮跑完就把它交出去**（调用方据此立刻外送与落盘，不必等整个回合结束）。
@@ -291,8 +283,8 @@ pub fn converse_with(
         };
         // 逐轮累积思维链（原文以通道返回值为准：非流式通道不回 Chunk）。
         let mut reasoning = String::new();
-        // 这一轮真正发给通道的消息（过期替换只改派生视图）；用量估算也要按它算。
-        let sent: Vec<Msg>;
+        // 这一轮真正发给通道的消息；用量估算也要按它算。
+        let sent = msgs.clone();
         let done = {
             let mut sink = |chunk: Chunk| {
                 match &chunk {
@@ -316,19 +308,6 @@ pub fn converse_with(
                 }
                 spans
             };
-            // 发送前按最新读台账重算视图：同一回合里上一轮读过的内容若已被改，下一轮就会看到占位符。
-            sent = match view_for_send.as_deref_mut() {
-                Some(render) => {
-                    let conversation = &msgs[prefix_len..];
-                    let shown = render(conversation);
-                    debug_assert_eq!(shown.len(), conversation.len(), "发送视图必须保持对话条数");
-                    let mut out = Vec::with_capacity(prefix_len + shown.len());
-                    out.extend_from_slice(&msgs[..prefix_len]);
-                    out.extend(shown);
-                    out
-                }
-                None => msgs.clone(),
-            };
             let opts = CompleteOpts {
                 stream: llm.stream,
                 tools: if decls.list.is_empty() {
@@ -350,7 +329,7 @@ pub fn converse_with(
         // 这一轮的用量先取出来：下面几处分支会遮蔽 `done`（工具批次结果同名）。
         let usage = done.usage;
         // 流式结束 / 这一次模型调用返回结束：**就在这一格**把用量交出去（解析与工具执行之前）。
-        // 供应商报回的 usage 是精确事实；没报时只给完整回复按发送视图字符估算（中断 / 失败不伪造估算）。
+        // 供应商报回的 usage 是精确事实；没报时只给完整回复按实际发送的字符估算（中断 / 失败不伪造估算）。
         if done.error.is_none() {
             let estimated_chars = sent
                 .iter()

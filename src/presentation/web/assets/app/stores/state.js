@@ -128,11 +128,8 @@ function align(state, cur, v) {
   cur.permission_profile = v.permission_profile || cur.permission_profile;
   cur.permission_label = v.permission_label || cur.permission_label;
   if (v.thinking !== undefined) cur.thinking = v.thinking || null;
-  if (v.context_freshness !== undefined) cur.context_freshness = !!v.context_freshness;
-  if (v.freshness_keep_percent !== undefined) cur.freshness_keep_percent = Number(v.freshness_keep_percent);
   // 约定文档名单是工作根会话级事实（后端读工作根 meta）：整份替换，不做增量合并。
   if (Array.isArray(v.context_docs)) cur.context_docs = v.context_docs.slice();
-  cur.freshness_stats = v.freshness_stats || null;
   cur.permission_narrowed = !!v.permission_narrowed;
   cur.permission_parent = v.permission_parent || null;
   if (v.context !== undefined) cur.context = v.context || null;

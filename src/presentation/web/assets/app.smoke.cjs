@@ -1399,7 +1399,7 @@ setTimeout(async () => {
     } catch (e) { loadErrors.push('标签梯级检查失败：' + e.message); }
   }
   // **上下文卡片**：只留总量（累计输入/输出 + 缓存读与命中率），后三行压缩设置收成一行可点小字；
-  // 窗口没登记时按 128K 兜底算占用（后端同一兜底）；过期占位符给出本次替换条数与省下的量。
+  // 窗口没登记时按 128K 兜底算占用（后端同一兜底）。
   let ctxCard = false;
   if (!loadErrors.length) {
     try {
@@ -1407,9 +1407,7 @@ setTimeout(async () => {
         "(function () {" +
           " const s = { sid: 'cx', context: { total_tokens: 11229, window: 0, prompt_tokens: 20000, completion_tokens: 1200, cache_read: 18000, cache_creation: 0, exact: true }," +
           "   usage_totals: { calls: 3, prompt: 20000, completion: 1200, cache_read: 18000, cache_creation: 0 }," +
-          "   context_freshness: true, freshness_keep_percent: 80," +
-          "   context_docs: ['CLAUDE.md', 'AGENTS.md']," +
-          "   freshness_stats: { judged: 5, replaced: 3, saved_tokens: 4200, skipped: false } };" +
+          "   context_docs: ['CLAUDE.md', 'AGENTS.md'] };" +
           " openContextCard(s, {});" +
           " const root = document.querySelector('#menu-root');" +
           " const pop = root.children[root.children.length - 1];" +
@@ -1432,10 +1430,8 @@ setTimeout(async () => {
         /累计输入 \/ 输出 \| 20K \/ 1\.2K/.test(r.all) &&
         /缓存（累计） \| 读 18K · 命中 90%/.test(r.all) &&
         /共 3 次模型调用/.test(r.all) &&
-        /过期占位符 \| 开 · 保底 80%/.test(r.all) &&
         // 跟踪中的约定文档：只读呈现名单（编辑在会话配置那边）。
         /约定文档 \| CLAUDE\.md · AGENTS\.md/.test(r.all) &&
-        /本次替换 3 处 · 省 ≈4\.2K tokens/.test(r.all) &&
         /压缩：70% 触发 · 至少保留 15% 窗口/.test(r.all) &&
         r.links === 1 && r.linkIsFn && r.linkTitle.indexOf('设置中心') >= 0;
       if (!ctxCard) loadErrors.push('上下文卡片检查：' + JSON.stringify(r));
@@ -1533,7 +1529,7 @@ setTimeout(async () => {
           "   thinking: { level: null, default_level: 'high', label: 'high', options: [{ id: 'high', label: 'high' }], note: '' }," +
           "   shell: null, context: { prompt_tokens: total, completion_tokens: 0, total_tokens: total, window: 128000, exact: true }," +
           "   usage_totals: { calls: 1, prompt: total, completion: 0, cache_read: 0, cache_creation: 0 }," +
-          "   context_freshness: false, context_docs: [], work: { head: { id: head, author: 'a', time: now, message: 'm' }, commits: [], total: 1 }, workAt: 1, workError: '', workDirty: false, workLoading: false }; };" +
+          "   context_docs: [], work: { head: { id: head, author: 'a', time: now, message: 'm' }, commits: [], total: 1 }, workAt: 1, workError: '', workDirty: false, workLoading: false }; };" +
           " const sa = mk('sa', 1000, 1); state.sessions.set(sa.sid, sa); state.activeSid = sa.sid; syncStatusbar(sa);" +
           " const bar1 = box.children[0]; const inner1 = bar1.children[1]; const chips1 = inner1.children.slice(); inner1.scrollLeft = 55;" +
           " const ctx1 = chips1.filter(function (c) { return chip(c, 'tok'); })[0];" +

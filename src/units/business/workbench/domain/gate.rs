@@ -6,7 +6,7 @@
 /// 目的：写入门禁用的一份版本身份：只关心"这份内容是不是同一份"，不返回正文。
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct VersionRef {
-    /// 目的：整份内容的 SHA-256（与 `ReadFact.blob` / `Change.hash` 同源）。
+    /// 目的：整份内容的 SHA-256（与 `Change.hash` 同源）。
     pub hash: String,
     /// 目的：文件字节数；来自对象树的基线版本可能没有大小（门禁只用 hash）。
     pub size: Option<u64>,

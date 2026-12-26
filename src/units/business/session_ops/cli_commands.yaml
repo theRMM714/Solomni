@@ -176,12 +176,6 @@ commands:
       permission:
         type: string
         desc: 创建时的网络档位：offline / online；online 要求所选执行环境具备出站网络能力，没有就拒绝
-      context_freshness:
-        type: boolean
-        desc: 建会话时就打开过期内容替换（读过的文件被改后，那条工具结果在发给模型前换成占位符）；约定在工作根 meta 上——顶层生效，子会话沿根继承（忽略本参数）；省略 = 关
-      freshness_keep_percent:
-        type: integer
-        desc: 过期内容保底百分比 0–90（前这么多内容原样保留，只替换其后的过期读）；工作根事实，子会话沿根继承；省略 = 80，只有 context_freshness 为真时才生效
       context_docs:
         type: array
         desc: |-
@@ -693,31 +687,6 @@ commands:
     cli:
     - session
     - thinking
-  - name: set_context_freshness
-    brief: 切换这条工作（会话级）的过期内容替换：开着时，读过的文件被改过之后，那条工具结果在发给模型前换成占位符（省上下文；代价是替换点之后的缓存失效）。保底百分比保住发送视图的前缀（前缀缓存靠它）；替换省下的量不够付一次缓存失效时整体不换。写在工作根会话的 meta 上，子会话共享；生成中拒绝。
-    desc: 切换这条工作（会话级）的过期内容替换：开着时，读过的文件被改过之后，那条工具结果在发给模型前换成占位符（省上下文；代价是替换点之后的缓存失效）。保底百分比保住发送视图的前缀（前缀缓存靠它）；替换省下的量不够付一次缓存失效时整体不换。写在工作根会话的 meta 上，子会话共享；生成中拒绝。
-    group: session
-    phase: core
-    executor: core
-    runtime: services
-    tool: true
-    params:
-      session_id:
-        type: string
-        required: true
-        non_empty: true
-        desc: 会话 id（子会话也可以，作用在工作根上）
-      on:
-        type: boolean
-        desc: 开 / 关（省略 = 关）
-      keep_percent:
-        type: integer
-        desc: 保底百分比 0–90（0 = 不保底）；只接受 0–90，100 等于永不替换；省略 = 沿用现值
-    visibility: user
-    cli:
-    - session
-    - context
-    - freshness
   - name: set_context_docs
     brief: 改这条工作（会话级）的约定文档名单（工作根下的相对路径数组，顺序即注入顺序）。写在工作根会话的 meta 上，子会话共享；生成中拒绝。名单是**意图**：新加进来的文档在它之后的第一个回合边界注入（盘上没有就这回合什么都不做，之后写出来会自动补上）；去掉的只是**停止跟踪**——已经注入过的正文仍是转录事实，要连正文一起撤掉得回档。
     desc: 改这条工作（会话级）的约定文档名单（工作根下的相对路径数组，顺序即注入顺序）。写在工作根会话的 meta 上，子会话共享；生成中拒绝。名单是**意图**：新加进来的文档在它之后的第一个回合边界注入（盘上没有就这回合什么都不做，之后写出来会自动补上）；去掉的只是**停止跟踪**——已经注入过的正文仍是转录事实，要连正文一起撤掉得回档。

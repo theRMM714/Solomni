@@ -260,27 +260,14 @@ impl SessionOpsService {
                         Err(_) => (String::new(), String::new(), false, None),
                     };
                 let shell = turn.shell_view(&sid);
-                // 过期内容替换是**工作根**的会话级事实：子会话与工作根共享同一个开关与保底。
-                // 约定文档名单也在这份根 meta 里（子会话沿根共享同一份名单）：一次读齐三格。
-                let (context_freshness, freshness_keep_percent, context_docs) =
-                    match work_root(self.history.as_ref(), &sid) {
-                        Ok(root) => self
-                            .history
-                            .meta(&root)
-                            .map(|m| {
-                                (
-                                    m.context_freshness,
-                                    m.freshness_keep_percent,
-                                    m.context_docs,
-                                )
-                            })
-                            .unwrap_or((false, 80, Vec::new())),
-                        Err(_) => (false, 80, Vec::new()),
-                    };
-                // 最近一次发送视图的替换统计只活在活会话里：重建后为 None，面板就不显示这一行。
-                let freshness_stats = match turn.session(&sid) {
-                    Some(Session::Single(s)) => s.freshness_stats(),
-                    None => None,
+                // 约定文档名单是工作根会话级事实：子会话与工作根共享同一份名单。
+                let context_docs = match work_root(self.history.as_ref(), &sid) {
+                    Ok(root) => self
+                        .history
+                        .meta(&root)
+                        .map(|m| m.context_docs)
+                        .unwrap_or_default(),
+                    Err(_) => Vec::new(),
                 };
                 // 累计用量是这条会话自己的账面：生成中对象在工作线程上，视图把这次生成已发生的真实调用增量叠在 meta 累计上；
                 // 交回时 put_single 把增量并进 meta 并摘掉它，所以回合末不重复。
@@ -345,10 +332,7 @@ impl SessionOpsService {
                     permission_profile,
                     permission_label,
                     thinking,
-                    context_freshness,
-                    freshness_keep_percent,
                     context_docs,
-                    freshness_stats,
                     permission_narrowed,
                     permission_parent,
                     can_update_task,

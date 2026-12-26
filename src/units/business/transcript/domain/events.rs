@@ -228,7 +228,7 @@ pub struct ToolCallView {
     /// 目的：这次调用属于哪一次模型回复（= 该回复第一行的稳定 id）：重建按它分组，回档按它原子截断。
     #[serde(default)]
     pub reply: u64,
-    /// 目的：这次调用产生的观察事实（读过 / 写过 / 改过哪些行、当时整份版本）；发送视图据此判写入门禁。
+    /// 目的：这次调用产生的观察事实（读过 / 写过 / 改过哪些行、当时整份版本）；写入门禁据此判。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub observations: Vec<crate::units::business::tools::api::ObservationFact>,
     /// 目的：这次调用若是一次 shell，执行层当场算好的结构化事实（耗时 / 围栏准备 / 落点 / 退出码 / 状态 / 截断）；

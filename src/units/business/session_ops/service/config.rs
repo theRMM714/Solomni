@@ -19,7 +19,7 @@ impl SessionOpsService {
         sid: &str,
     ) -> Result<SessionConfig, String> {
         let (meta, events) = self.history_open(sid)?;
-        // 过期内容替换与保底是**工作根**的会话级事实：配置界面读根上的值。
+        // 思考强度与约定文档名单是**工作根**的会话级事实：配置界面读根上的值。
         let root = work_root(self.history.as_ref(), sid).unwrap_or_else(|_| sid.to_string());
         let root_meta = self.history.meta(&root)?;
         // 会话级判据（机器能力 + 这条会话选的虚拟根）只算一次：两处读同一个结论，不各算一遍。
@@ -52,8 +52,6 @@ impl SessionOpsService {
             net: meta.access.net.on(),
             permission: self.permission_view(turn, &meta)?,
             thinking: self.thinking_view_for_root(registry, &root),
-            context_freshness: root_meta.context_freshness,
-            freshness_keep_percent: root_meta.freshness_keep_percent,
             context_docs: root_meta.context_docs.clone(),
             runtime: self.runtime_report_for(probe, &meta.sandbox),
             runtimes_dir: crate::kernel::api::path::slash(&self.packages.runtimes_dir()),
@@ -511,8 +509,6 @@ impl SessionOpsService {
             "net": meta.access.net.on(),
             "pins": meta.sandbox.pins,
             "thinking": meta.thinking,
-            "context_freshness": meta.context_freshness,
-            "freshness_keep_percent": meta.freshness_keep_percent,
             "context_docs": meta.context_docs,
             "permission": serde_json::to_value(&meta.permission).unwrap_or(serde_json::Value::Null),
             "permission_effective": turn.permissions_for(meta).ok().map(|p| serde_json::json!({

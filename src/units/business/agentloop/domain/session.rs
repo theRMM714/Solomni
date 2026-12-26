@@ -4,7 +4,7 @@
 //! 联动：由 engine 驱动（`engine::converse_with`）；条目流与读时变换在 transcript 的 `Content`，历史视图在 `history.rs`。
 use crate::units::business::agentloop::domain::member_tools::MemberTools;
 use crate::units::business::llm::api::{BoxedChat, Msg, TokenUsage};
-use crate::units::business::session_model::api::{UsageTotals, default_freshness_keep_percent};
+use crate::units::business::session_model::api::UsageTotals;
 use crate::units::business::transcript::api::{LineView, SessionEvent, ToolCallView};
 use std::sync::{Arc, Mutex};
 
@@ -75,18 +75,8 @@ pub struct AgentSession {
     /// 目的：本会话解析好的思考参数片段（登记处按"这个 agent 的模型 + 工作根的档位"给）。
     /// 约束：只影响**出站请求**；会话重建时由生成前的准备段重新解析，不落盘。
     thinking: Option<std::sync::Arc<serde_json::Value>>,
-    /// 目的：**过期内容自动清理**开关（落盘在 meta，见 docs/session/session-model.md）。
-    /// 约束：false = 只记事实、发送视图原样；true = 发送前把过期读取换成占位符。
-    /// 它必须跟着会话走：回放与实时产出同一条请求，否则缓存与可复现性都坏。
-    context_freshness: bool,
-    /// 目的：**过期内容保底**：发送视图里前这么多内容原样保留（0 = 不保底）。
-    /// 约束：与开关一样由工作根 meta 派生；替换总量太小（不够付一次缓存失效）时整体不替换。
-    freshness_keep_percent: u8,
-    /// 目的：最近一次发送视图的替换统计（面板显示"本次替换 N 处 · 省 T tokens"）。
-    /// 约束：只反映**这一次**发送；开关关、判定失败或还没发过时为 None。
-    freshness_stats: Option<FreshnessStats>,
     /// 目的：**约定文档名单**（这条会话要跟踪哪些文档，工作根 meta 的副本）：回合边界的收敛按它判。
-    /// 约束：它是落盘事实（`SessionMeta.context_docs`）经装配带进来的**只读副本**，与 `freshness` 同一条路；
+    /// 约束：它是落盘事实（`SessionMeta.context_docs`）经装配带进来的**只读副本**；
     ///   名单是**意图**，`docs` 是**已注入的现状**——两者的差集决定这一回合补注入什么、停止跟踪什么。
     context_docs: Vec<String>,
     /// 目的：**约定文档账本**（路径 → 上次注入的整份指纹与正文）：每回合据此判"盘上变了没"。
@@ -94,19 +84,6 @@ pub struct AgentSession {
     ///   不单独落盘；正文只在**没被截断**时留着做 diff，截断过就置 None（长度不齐的 diff 会骗人）。
     ///   只装名单内的条目——名单外的文档即便转录里有注入行也不再跟踪（见 `replay_docs` 的名单过滤）。
     docs: std::collections::BTreeMap<String, DocSeen>,
-    /// 目的：本会话里"读过什么"的台账（读事实 + 当时那条工具结果消息的正文）。
-    /// 约束：**派生视图的输入**，不是对话内容；压缩会移走旧消息，所以按正文匹配、不按下标。
-    pub(crate) reads: Vec<ReadAt>,
-}
-
-/// 目的：一条读事实与它落成的那条工具结果消息的正文。
-/// 约束：正文用于在发送视图里定位消息（对话会被压缩移位，下标不可靠）；
-///   reply 是这条工具结果所在回复的行 id，压缩/回档据此同步作废（与观察账本同一水位）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ReadAt {
-    pub body: String,
-    pub reply: u64,
-    pub fact: crate::units::business::workbench::api::ReadFact,
 }
 
 /// 目的：一次压缩的切分计划。
@@ -140,126 +117,6 @@ pub trait CompactChatFactory: Send + Sync {
         module: &str,
         session_model: Option<&str>,
     ) -> Result<Option<CompactChatSpec>, String>;
-}
-
-/// 目的：过期读取的占位符——模型看到"这段内容不可信，要就重读"，而不是看不到它存在。
-/// 参数：ranges 是这条工具结果里所有过期段（同一份读的分段、或多次重叠读），按显示顺序排好。
-pub fn expired_note(path: &str, ranges: &[(u64, u64)]) -> String {
-    let mut parts = Vec::with_capacity(ranges.len());
-    for (from, to) in ranges {
-        if from == to {
-            parts.push(from.to_string());
-        } else {
-            parts.push(format!("{from}-{to}"));
-        }
-    }
-    format!(
-        "[已过期：{} 第{}行，读取后文件已修改；需要时重新 read]",
-        path,
-        parts.join("、")
-    )
-}
-
-/// 目的：一次发送视图的过期替换统计（面板显示"本次替换 N 处 · 省 T tokens"）。
-/// 约束：skipped = 判出了过期但省下的量不够付一次缓存失效，整体回退成原样。
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
-pub struct FreshnessStats {
-    /// 目的：这次判定过的读条数。
-    pub judged: u64,
-    /// 目的：实际换掉的条数（整体回退时为 0）。
-    pub replaced: u64,
-    /// 目的：换掉后估计省下的输入 token（4 字符 ≈ 1 token，与压缩估算同一口径）。
-    pub saved_tokens: u64,
-    /// 目的：这次用的保底百分比（0 = 不保底）。
-    pub keep_percent: u8,
-    /// 目的：省下的量太小，这次没有替换。
-    pub skipped: bool,
-}
-
-/// 目的：一次替换至少省这么多字符（≈2K token）才值得付一次缓存前缀失效。
-pub const FRESHNESS_MIN_SAVED_CHARS: usize = 8000;
-
-/// 目的：**发送视图**的派生——判成过期的那条工具结果换成占位符，其余逐字保留。
-/// 约束：按**正文**定位消息（压缩会把旧消息移走、下标不可靠）；正文找不到就跳过，
-///   绝不动别的行。reads 与 stale 同序，只包含确实判定过的读；同一条消息的多段读
-///   按消息归并成一个占位符（judged 按段计，replaced 按消息计）。
-///   保底：keep_chars 是前缀字符预算，从头累加到跨过它的消息之前一律原样（保住前缀缓存）。
-pub fn freshness_view(
-    dialogue: &[Msg],
-    reads: &[(&ReadAt, bool)],
-    keep_chars: usize,
-) -> (Vec<Msg>, FreshnessStats) {
-    let mut stats = FreshnessStats::default();
-    let mut msgs = dialogue.to_vec();
-    // 保底前缀的边界：第一条可以替换的消息下标。0 = 不保底（从第一条起都能换）；
-    // 预算盖住整段对话时停在末尾（一条都不换）。
-    let mut boundary = 0usize;
-    if keep_chars > 0 {
-        boundary = msgs.len();
-        let mut acc = 0usize;
-        for (i, m) in msgs.iter().enumerate() {
-            if acc >= keep_chars {
-                boundary = i;
-                break;
-            }
-            acc += m.content.chars().count();
-        }
-    }
-    // 同一条工具结果消息可能带多段读（分段读、或同一版本被读过多次）：
-    // 按消息归并，把该消息所有过期段合成一个占位符，只替换一次。
-    type StaleGroup<'a> = (usize, &'a str, Vec<(u64, u64)>);
-    let mut groups: Vec<StaleGroup<'_>> = Vec::new();
-    for (r, stale) in reads {
-        if !*stale {
-            continue;
-        }
-        stats.judged += 1;
-        let Some(idx) = msgs.iter().position(|m| m.content == r.body) else {
-            continue;
-        };
-        if idx < boundary {
-            continue;
-        }
-        match groups.iter_mut().find(|(g, _, _)| *g == idx) {
-            Some((_, _, ranges)) => ranges.push((r.fact.from, r.fact.to)),
-            None => groups.push((idx, r.fact.path.as_str(), vec![(r.fact.from, r.fact.to)])),
-        }
-    }
-    groups.sort_by_key(|(idx, _, _)| *idx);
-    let mut saved_chars = 0usize;
-    for (idx, path, mut ranges) in groups {
-        ranges.sort_unstable();
-        let mut merged: Vec<(u64, u64)> = Vec::with_capacity(ranges.len());
-        for (from, to) in ranges {
-            match merged.last_mut() {
-                Some(last) if from <= last.1.saturating_add(1) => last.1 = last.1.max(to),
-                _ => merged.push((from, to)),
-            }
-        }
-        let note = expired_note(path, &merged);
-        saved_chars += msgs[idx]
-            .content
-            .chars()
-            .count()
-            .saturating_sub(note.chars().count());
-        msgs[idx].content = note;
-        stats.replaced += 1;
-    }
-    // 省得太少就不换：换一次要付一次前缀缓存失效，不值。
-    if stats.replaced > 0 && saved_chars < FRESHNESS_MIN_SAVED_CHARS {
-        return (
-            dialogue.to_vec(),
-            FreshnessStats {
-                judged: stats.judged,
-                replaced: 0,
-                saved_tokens: 0,
-                keep_percent: stats.keep_percent,
-                skipped: true,
-            },
-        );
-    }
-    stats.saved_tokens = (saved_chars / 4) as u64;
-    (msgs, stats)
 }
 
 /// 目的：摘要消息（发送视图里是 **user 角色**）：`compact` 与重建共用一份口径，实时与回放才逐条相同。
@@ -309,10 +166,6 @@ impl AgentSession {
             compact_factory: None,
             model: None,
             thinking: None,
-            context_freshness: false,
-            freshness_keep_percent: default_freshness_keep_percent(),
-            freshness_stats: None,
-            reads: Vec::new(),
             id: id.to_string(),
             params,
             dialogue: Vec::new(),
@@ -369,10 +222,6 @@ impl AgentSession {
             compact_factory: None,
             model: None,
             thinking: None,
-            context_freshness: false,
-            freshness_keep_percent: default_freshness_keep_percent(),
-            freshness_stats: None,
-            reads: Vec::new(),
             id: id.to_string(),
             next_line: next,
             params,
@@ -451,54 +300,6 @@ impl AgentSession {
         if let Some(t) = self.tools.as_mut() {
             t.observations.restore_facts(facts);
         }
-    }
-
-    /// 目的：过期内容自动清理的开关（用户在界面上控制成本；落盘在 meta）。
-    pub fn set_context_freshness(&mut self, on: bool) {
-        self.context_freshness = on;
-    }
-
-    /// 目的：本会话是否开着过期清理。
-    pub fn context_freshness(&self) -> bool {
-        self.context_freshness
-    }
-
-    /// 目的：过期内容保底百分比（0 = 不保底）：由工作根 meta 派生，界面只读。
-    pub fn set_freshness_keep_percent(&mut self, percent: u8) {
-        self.freshness_keep_percent = percent;
-    }
-
-    /// 目的：本会话的保底百分比。
-    pub fn freshness_keep_percent(&self) -> u8 {
-        self.freshness_keep_percent
-    }
-
-    /// 目的：最近一次发送视图的替换统计（面板读；没发过时为 None）。
-    pub fn freshness_stats(&self) -> Option<FreshnessStats> {
-        self.freshness_stats
-    }
-
-    /// 目的：写回这一次发送视图的统计（只由驱动在发请求前调）。
-    pub(crate) fn set_freshness_stats(&mut self, stats: Option<FreshnessStats>) {
-        self.freshness_stats = stats;
-    }
-
-    /// 目的：记下"读过这个范围"（发送视图据此判断过期）。
-    /// 约束：body 必须是那条工具结果消息的**正文**——发送时按它定位消息，压缩移位后照样找得到。
-    ///   同一次读（工作树、路径、版本、行区间都相同）只留一条：重建会重放全部历史，
-    ///   同一标的被读过多次时以最新那条正文与回复为准（最可能还在发送视图里）。
-    pub fn note_read_at(
-        &mut self,
-        body: String,
-        reply: u64,
-        fact: crate::units::business::workbench::api::ReadFact,
-    ) {
-        record_read_at(&mut self.reads, body, reply, fact);
-    }
-
-    /// 目的：本会话的读台账（发送视图与重建共用）。
-    pub fn reads(&self) -> &[ReadAt] {
-        &self.reads
     }
 
     /// 目的：在压缩触发时现建总结通道；None = 会话同模型。
@@ -801,11 +602,10 @@ impl AgentSession {
         for m in self.marks.iter_mut() {
             *m = m.saturating_sub(cut) + 1;
         }
-        // 被压进摘要的那段工具行不再发给模型：它们的观察证据与读台账一并作废（重读比误改便宜）。
+        // 被压进摘要的那段工具行不再发给模型：它们的观察证据一并作废（重读比误改便宜）。
         if let Some(t) = self.tools.as_mut() {
             t.observations.retain_from(plan.up_to);
         }
-        self.reads.retain(|r| r.reply >= plan.up_to);
         Some(self.note_compacted(plan.up_to, summary))
     }
 
@@ -862,29 +662,6 @@ impl AgentSession {
     }
 }
 
-/// 目的：把一条读事实接到读台账（`AgentSession::note_read_at` 与引擎的逐轮发送视图共用）。
-/// 约束：同一次读（工作树、路径、版本、行区间都相同）只留一条，新的正文与回复号覆盖旧值。
-pub(crate) fn record_read_at(
-    reads: &mut Vec<ReadAt>,
-    body: String,
-    reply: u64,
-    fact: crate::units::business::workbench::api::ReadFact,
-) {
-    let same = |r: &ReadAt| {
-        r.fact.worktree == fact.worktree
-            && r.fact.path == fact.path
-            && r.fact.blob == fact.blob
-            && r.fact.from == fact.from
-            && r.fact.to == fact.to
-    };
-    if let Some(r) = reads.iter_mut().find(|r| same(r)) {
-        r.body = body;
-        r.reply = reply;
-        return;
-    }
-    reads.push(ReadAt { body, reply, fact });
-}
-
 /// 目的：流式外送规则：信封之前照常外送，一旦累积文本里出现 "{" 就不再外送后续片段
 ///   （模型可能在同一轮里先写正文再发 tool 信封——信封绝不能当正文流上屏）。
 ///   返回（本片可外送的部分, 新的累积文本）。纯函数，便于单测。
@@ -918,190 +695,4 @@ pub fn unique_work_name(base: &str, fallback: &str, exists: impl Fn(&str) -> boo
         base.trim()
     };
     crate::kernel::api::name::dedup_suffix(seed, exists)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn fact_with(from: u64, to: u64) -> crate::units::business::workbench::api::ReadFact {
-        crate::units::business::workbench::api::ReadFact {
-            worktree: String::new(),
-            path: "docs/README.md".to_string(),
-            from,
-            to,
-            blob: "abc".to_string(),
-            window_digest: String::new(),
-        }
-    }
-
-    fn fact() -> crate::units::business::workbench::api::ReadFact {
-        fact_with(3, 9)
-    }
-
-    /// 目的：只装读台账的会话——不接工具、不发请求，用来验台账的作废时机。
-    fn ledger_session() -> AgentSession {
-        let params = SessionParams {
-            agent: "a".to_string(),
-            work_name: "w".to_string(),
-            shared: std::path::PathBuf::from("shared"),
-            private: std::path::PathBuf::from("private"),
-            module_dirs: std::collections::BTreeMap::new(),
-            chara: String::new(),
-            modules: Vec::new(),
-            seat_system: None,
-            guest: None,
-            shared_writable: false,
-            tools_this_turn: Vec::new(),
-            unfenced: false,
-        };
-        AgentSession::new(
-            "s",
-            params,
-            Box::new(crate::units::business::llm::detail::fake_chat::FakeChat::new(Vec::new())),
-            None,
-            String::new(),
-        )
-    }
-
-    /// 目的：读台账与观察账本同水位——同版本同区间去重，压缩丢旧行。
-    #[test]
-    fn read_ledger_follows_compaction() {
-        let mut s = ledger_session();
-        s.dialogue.push(Msg::user("旧内容".to_string()));
-        s.dialogue.push(Msg::user("新内容".to_string()));
-        s.note_read_at("旧".to_string(), 3, fact_with(1, 2));
-        s.note_read_at("新".to_string(), 9, fact_with(3, 9));
-        s.note_read_at("新（重读）".to_string(), 11, fact_with(3, 9));
-        assert_eq!(s.reads().len(), 2, "同版本同区间再读只更新那一条");
-        assert_eq!(s.reads()[1].body, "新（重读）");
-        assert_eq!(s.reads()[1].reply, 11, "记最新的行号");
-
-        s.apply_compaction(&CompactionPlan { up_to: 5, cut: 1 }, "摘要");
-        assert_eq!(s.reads().len(), 1, "压缩点之前读完的随摘要作废");
-        assert_eq!(s.reads()[0].reply, 11);
-    }
-
-    // 省够门槛才有替换：正文得够长，短正文会整体回退（见 FRESHNESS_MIN_SAVED_CHARS）。
-    fn long_body(tag: &str) -> String {
-        format!("[工具结果] read\n{}", tag.repeat(3000))
-    }
-
-    #[test]
-    fn freshness_view_replaces_only_the_stale_tool_result() {
-        let stale = Msg::user(long_body("old "));
-        let fresh = Msg::user(long_body("new "));
-        let dialogue = vec![Msg::user("hi"), stale.clone(), fresh.clone()];
-        let r1 = ReadAt {
-            body: stale.content.clone(),
-            reply: 1,
-            fact: fact(),
-        };
-        let r2 = ReadAt {
-            body: fresh.content.clone(),
-            reply: 1,
-            fact: fact(),
-        };
-        let (out, stats) = freshness_view(&dialogue, &[(&r1, true), (&r2, false)], 0);
-        assert_eq!(out.len(), 3);
-        assert_eq!(
-            out[1].content,
-            "[已过期：docs/README.md 第3-9行，读取后文件已修改；需要时重新 read]"
-        );
-        assert_eq!(out[2].content, fresh.content);
-        assert_eq!(stats.judged, 1);
-        assert_eq!(stats.replaced, 1);
-        assert!(stats.saved_tokens > 2000);
-        assert!(!stats.skipped);
-    }
-
-    #[test]
-    fn freshness_view_merges_the_segments_of_one_tool_result() {
-        // 同一条工具结果里的多段读：相邻/重叠的段合并，隔开的段用顿号分开，只替换一次。
-        let body = Msg::user(long_body("old "));
-        let r1 = ReadAt {
-            body: body.content.clone(),
-            reply: 1,
-            fact: fact_with(3, 5),
-        };
-        let r2 = ReadAt {
-            body: body.content.clone(),
-            reply: 1,
-            fact: fact_with(6, 9),
-        };
-        let (out, stats) =
-            freshness_view(std::slice::from_ref(&body), &[(&r1, true), (&r2, true)], 0);
-        assert_eq!(
-            out[0].content,
-            "[已过期：docs/README.md 第3-9行，读取后文件已修改；需要时重新 read]"
-        );
-        assert_eq!(stats.judged, 2);
-        assert_eq!(stats.replaced, 1);
-
-        let r3 = ReadAt {
-            body: body.content.clone(),
-            reply: 1,
-            fact: fact_with(3, 5),
-        };
-        let r4 = ReadAt {
-            body: body.content.clone(),
-            reply: 1,
-            fact: fact_with(8, 9),
-        };
-        let (out, _) = freshness_view(std::slice::from_ref(&body), &[(&r3, true), (&r4, true)], 0);
-        assert_eq!(
-            out[0].content,
-            "[已过期：docs/README.md 第3-5、8-9行，读取后文件已修改；需要时重新 read]"
-        );
-    }
-
-    #[test]
-    fn freshness_view_skips_a_body_that_compaction_removed() {
-        let r = ReadAt {
-            body: "gone".to_string(),
-            reply: 1,
-            fact: fact(),
-        };
-        let (out, stats) = freshness_view(&[Msg::user("hi")], &[(&r, true)], 0);
-        assert_eq!(out.len(), 1);
-        assert_eq!(out[0].content, "hi");
-        assert_eq!(stats.judged, 1);
-        assert_eq!(stats.replaced, 0);
-    }
-
-    #[test]
-    fn freshness_view_keeps_the_floor_prefix_untouched() {
-        let stale = Msg::user(long_body("old "));
-        let fresh = Msg::user(long_body("new "));
-        let dialogue = vec![Msg::user("hi"), stale.clone(), fresh.clone()];
-        let r = ReadAt {
-            body: stale.content.clone(),
-            reply: 1,
-            fact: fact(),
-        };
-        // 保底预算盖住整段对话：一条都不换。
-        let keep = dialogue
-            .iter()
-            .map(|m| m.content.chars().count())
-            .sum::<usize>();
-        let (out, stats) = freshness_view(&dialogue, &[(&r, true)], keep);
-        assert_eq!(out[1].content, stale.content);
-        assert_eq!(stats.replaced, 0);
-    }
-
-    #[test]
-    fn freshness_view_skips_when_savings_do_not_pay_the_cache_loss() {
-        let stale = Msg::user("[工具结果] read\nold text");
-        let r = ReadAt {
-            body: stale.content.clone(),
-            reply: 1,
-            fact: fact(),
-        };
-        let dialogue = vec![stale.clone()];
-        let (out, stats) = freshness_view(&dialogue, &[(&r, true)], 0);
-        assert_eq!(out[0].content, stale.content);
-        assert_eq!(stats.judged, 1);
-        assert_eq!(stats.replaced, 0);
-        assert!(stats.skipped);
-    }
 }

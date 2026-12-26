@@ -36,7 +36,7 @@ pub use solomni_cli::{
 
 use crate::units::business::workbench::api::WriteGate;
 pub use crate::units::business::workbench::api::{
-    Coverage, LineRange, OBSERVATION_FORMAT, ObservationFact, ObservationSource, ReadWindow,
+    Coverage, LineRange, OBSERVATION_FORMAT, ObservationFact, ObservationSource,
 };
 
 /// 目的：把一份参数契约渲染成供应商的原生工具声明（llm 专属形状留在这侧，`ToolSchema` 本体在业务无关的 `solomni-cli`）。

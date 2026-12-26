@@ -71,15 +71,6 @@ pub struct SessionMeta {
     /// 目的：任务级委托（全权）：`Some` = 这条会话的核心可以用代理工具代用户决定。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delegation: Option<Delegation>,
-    /// 目的：**过期内容自动清理**开关（用户在界面上控制：省上下文，但每次判过期都要读对象库）。
-    /// 约束：必须落盘——回放与实时要产出同一条请求，开关状态不能只活在内存里。
-    ///   缺省 false = 只记读事实、发送视图原样（不付判定的成本）。
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub context_freshness: bool,
-    /// 目的：**过期内容保底**（百分比）：发送视图里前这么多内容原样保留，只替换其后的过期读取。
-    /// 约束：只写在工作根上（子会话沿根继承）；值域 0..=90，0 = 不保底。
-    #[serde(default = "default_freshness_keep_percent")]
-    pub freshness_keep_percent: u8,
     /// 目的：这条会话注入哪些**约定文档**（工作根下的相对路径，顺序即注入顺序）。
     /// 约束：只写在工作根上（子会话沿根继承）；建会话时从创建入参或登记处默认解析出**一份具体名单**落盘，
     ///   之后改登记处不影响这条会话——注入是发生过的事实，回放与实时必须产出同一条请求。
@@ -104,11 +95,6 @@ pub struct SessionMeta {
 /// 目的：meta 里省略工作树字段时的默认值（保留既有默认：独立工作树）。
 pub fn default_worktree() -> bool {
     true
-}
-
-/// 目的：meta 里省略保底百分比时的默认值（开启开关时的默认保底 80%）。
-pub fn default_freshness_keep_percent() -> u8 {
-    80
 }
 
 /// 目的：**单份约定文档的注入上限**（字节）：超过只注入开头并提示自行读剩余。

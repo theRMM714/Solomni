@@ -42,9 +42,6 @@ pub struct SessionSpec {
     /// 目的：本会话是否使用独立工作树（自己的分支、检出与索引）；false = 直接写共享工作树，自动提交 main。
     /// 约束：创建时确定；子会话沿父会话继承，不接受自选。
     pub worktree: bool,
-    /// 目的：创建时就打开过期内容替换（None = 关）：`(开, 保底百分比)`，保底 0..=90。
-    /// 约束：工作根事实——只对顶层生效；子会话沿根继承（忽略本值）。开启且没给百分比时用默认 80。
-    pub freshness: Option<(bool, u8)>,
     /// 目的：创建时选定的**约定文档名单**（工作根下的相对路径）；None = 用设置里的 `context_docs` 默认。
     /// 约束：只解析进工作根 meta 一次，之后改登记处不影响这条会话；子会话沿根继承（忽略本值）；
     ///   `Some(vec![])` = 不注入任何约定文档。
@@ -203,10 +200,6 @@ pub struct SessionConfig {
     pub permission: PermissionView,
     /// 目的：思考强度（工作根会话级）：当前档 + 可选档与不可用原因。
     pub thinking: ThinkingView,
-    /// 目的：过期内容替换开关（工作根会话级）：配置界面的「上下文」区据此画勾。
-    pub context_freshness: bool,
-    /// 目的：过期内容保底百分比（0 = 不保底；只写工作根）。
-    pub freshness_keep_percent: u8,
     /// 目的：跟踪的**约定文档名单**（工作根会话级，相对路径，顺序即注入顺序）：配置界面的「上下文」区据此显示。
     pub context_docs: Vec<String>,
     /// 目的：本机能不能承载**当前执行环境**：界面据此决定"开始"能不能点。
@@ -273,18 +266,9 @@ pub struct SessionView {
     pub permission_label: String,
     /// 目的：思考强度（工作根会话级）：状态栏 chip 的文字与菜单都用它。
     pub thinking: ThinkingView,
-    /// 目的：过期内容替换开关（工作根会话级）：状态栏「工具」菜单据此画勾。
-    /// 约束：总是出现（false = 关）；子会话沿工作根共享同一个值。
-    pub context_freshness: bool,
-    /// 目的：过期内容保底百分比（0 = 不保底）：与开关一样是工作根会话级。
-    pub freshness_keep_percent: u8,
     /// 目的：这条工作跟踪的**约定文档名单**（工作根下的相对路径，顺序即注入顺序）：配置页据此显示与编辑。
     /// 约束：总是出现（空 = 不跟踪任何约定文档）；它是工作根会话级事实，子会话沿根共享同一份。
     pub context_docs: Vec<String>,
-    /// 目的：最近一次发送视图的替换统计（判了几条、换了几条、省多少 token）。
-    /// 约束：只活在活会话里——重建后为 None，面板就不显示这一行。
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub freshness_stats: Option<crate::units::business::agentloop::api::FreshnessStats>,
     /// 目的：这条会话是不是带收窄层（子会话）。
     pub permission_narrowed: bool,
     /// 目的：子会话的父档位（根为空）；权限快速切换据此禁用更高档。
@@ -489,8 +473,6 @@ pub(crate) struct ProxySeed<'a> {
     pub(crate) sandbox: crate::units::business::sandbox::api::SandboxDecl,
     /// 目的：创建时选的权限档位；`None` = 默认离线档，代理不另外默认联网。
     pub(crate) profile: Option<crate::units::pure::permission::api::ProfileId>,
-    /// 目的：创建时定的过期内容替换（None = 关）：`(开, 保底百分比)`，写进新会话的工作根 meta。
-    pub(crate) freshness: Option<(bool, u8)>,
     /// 目的：创建时选的**约定文档名单**（工作根下的相对路径）；`None` = 用登记处 `context_docs` 默认。
     /// 约束：代理会话也吃这一格——人在向导里选了代理形制时同样要能定名单，不能让控件成为空壳。
     pub(crate) docs: Option<&'a [String]>,

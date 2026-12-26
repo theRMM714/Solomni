@@ -1,19 +1,8 @@
 //! 目的：观察事实的契约形状——「某个路径的某个整份版本，被看过哪些行」，是写入门禁唯一的证据口径。
-//! 管：`LineRange` / `Coverage` / `ObservationSource` / `ObservationFact`（含到 `ReadFact` 的还原）。
-//! 不管：账本（`tools` 的 `Observations` 记它）；门禁与过期判定（在 `context` 单元）。
+//! 管：`LineRange` / `Coverage` / `ObservationSource` / `ObservationFact`。
+//! 不管：账本（`tools` 的 `Observations` 记它）；门禁判定（在 `context` 单元）。
 //! 联动：`tools` 记事实、`context` 按它判、`agentloop` 把批前快照交给门禁。
 
-use crate::units::business::workbench::domain::readfact::ReadFact;
-/// 目的：读到的那段行窗口及其内容指纹——过期判定用自己的旧内容摘要，不读版本库历史对象。
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct ReadWindow {
-    /// 目的：窗口起始行（1 起）。
-    pub from: u32,
-    /// 目的：窗口结束行（含）。
-    pub to: u32,
-    /// 目的：窗口逐行内容的 SHA-256（行间以 `\n` 连接，不依赖版本库）。
-    pub digest: String,
-}
 /// 目的：一个从 1 开始、闭区间的行范围。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LineRange {
@@ -137,7 +126,7 @@ pub struct ObservationFact {
     pub path: String,
     /// 目的：空 = 主副本；否则 = agent 沙箱名。
     pub worktree: String,
-    /// 目的：整份内容的 SHA-256 十六进制串；必须与 ReadFact.blob / Change.hash 同算法。
+    /// 目的：整份内容的 SHA-256 十六进制串；必须与 Change.hash 同算法。
     pub version: String,
     /// 目的：这条事实覆盖了该版本的哪些行。
     pub coverage: Coverage,
@@ -145,33 +134,4 @@ pub struct ObservationFact {
     pub total_lines: u32,
     /// 目的：这条事实由哪种操作产生（诊断与显示）。
     pub source: ObservationSource,
-    /// 目的：读操作实际看到的那段行窗口（含内容指纹）；只有 read 来源有。
-    #[serde(default)]
-    pub read_window: Option<ReadWindow>,
-}
-
-impl ObservationFact {
-    /// 目的：把这条观察还原成 freshness 用的读取事实。
-    /// 约束：只有带行窗口指纹的 read 事实能用于过期判定；写 / 改 / 补丁不产生读取事实。
-    pub fn read_facts(&self) -> Vec<ReadFact> {
-        if self.schema != OBSERVATION_FORMAT || self.source != ObservationSource::Read {
-            return Vec::new();
-        }
-        let Some(window) = &self.read_window else {
-            return Vec::new();
-        };
-        let total = u64::from(self.total_lines);
-        let (from, to) = (u64::from(window.from), u64::from(window.to));
-        if total == 0 || from == 0 || from > to || from > total {
-            return Vec::new();
-        }
-        vec![ReadFact {
-            worktree: self.worktree.clone(),
-            path: self.path.clone(),
-            from,
-            to: to.min(total),
-            blob: self.version.clone(),
-            window_digest: window.digest.clone(),
-        }]
-    }
 }

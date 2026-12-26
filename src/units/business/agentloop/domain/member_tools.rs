@@ -271,7 +271,7 @@ pub(crate) struct MemberTools {
     /// 目的：这一席的回合边界钩子（版本化工作台才有）：写后自动存档、批末采纳按它调。
     /// 约束：None = 这一席没有工作台策略（核心核实用途、不版本化的策略）；引擎不认识版本库。
     pub driver: Option<Arc<dyn crate::units::business::workbench::api::BenchDriver>>,
-    /// 目的：上下文判定面（始终有）：写入门禁、过期读取、约定文档。
+    /// 目的：上下文判定面（始终有）：写入门禁、约定文档。
     pub context: Arc<dyn crate::units::business::context::api::ContextHooks>,
     /// 目的：本次会话的观察账本（哪些文件完整读过 / 由核心写过）：改动前的证据（见 crate::units::business::tools::api::Observations）。
     pub observations: crate::units::business::tools::api::Observations,

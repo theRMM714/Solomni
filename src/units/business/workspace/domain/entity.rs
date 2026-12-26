@@ -49,6 +49,6 @@ pub struct WorkSnip {
     pub size: u64,
     /// 目的：是否只读到开头（`bytes.len() < size`）。
     pub truncated: bool,
-    /// 目的：整份文件的 SHA-256 十六进制串（与读事实 `ReadFact.blob` 同算法，两路可对照）。
+    /// 目的：整份文件的 SHA-256 十六进制串（与 `Change.hash` 同算法，两路可对照）。
     pub sha256: String,
 }

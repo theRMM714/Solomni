@@ -1,5 +1,5 @@
 //! 目的：turn 侧的会话重建——从落盘的事件与元数据重建出一条会话（单 agent / 协作 / 代理三种形态）。
-//! 管：外部工作区绑定的复检与绑定、`rebuild_session` 的三形态分支、转录还原（`replay_ledgers` / `replay_dialogue`）、代理会话的装配。
+//! 管：外部工作区绑定的复检与绑定、`rebuild_session` 的三形态分支、转录还原（`replay_observations` / `replay_dialogue`）、代理会话的装配。
 //! 不管：准入与派发闸（`service/admit.rs`）、沙箱与权限事实（`service/facts.rs`）、会话怎么落盘（`session`）。
 //! 联动：`runtime` 的启用与回档只经这里重建会话；代理会话由 `runtime` 的代理用例经 `build_proxy` 取。
 
@@ -58,14 +58,9 @@ impl Turn {
         let work = work_root_of(self.history.as_ref(), meta)?;
         // 工具面按会话的工作树开关取，重建与实时同一条判据。
         let policy = crate::units::business::workbench::api::policy_for_worktree(meta.worktree);
-        // 过期清理开关与保底都是**工作根**的会话级事实：子会话沿根继承，自己 meta 里那份不作准。
+        // 约定文档名单是工作根的会话级事实（子会话沿根继承）：账本只装名单内的条目——离开名单的文档
+        // 即便转录里还有注入行也不再跟踪，否则重启后它会悄悄复活（判据见 `AgentSession::plan_context_docs`）。
         let root_meta = self.history.meta(&work)?;
-        let freshness = (
-            root_meta.context_freshness,
-            root_meta.freshness_keep_percent,
-        );
-        // 约定文档名单同理：账本由转录派生，但**只装名单内的条目**——离开名单的文档即便转录里还有注入行
-        // 也不再跟踪，否则重启后它会悄悄复活（判据见 `AgentSession::plan_context_docs`）。
         let doc_list = root_meta.context_docs.clone();
         // 外部根是否还能用要在重建前问一次：工作区被移走/权限变了就如实拒绝，不装看不见。
         self.workspace_binding_of(meta, probe)?;
@@ -162,7 +157,7 @@ impl Turn {
                 let (window, percent, keep_percent) =
                     self.context_budget(registry, a.model.as_deref());
                 // 回复 id 跨重启单调：从转录里的最大值续号，否则新回复会与旧回复并成一组。
-                let (observations, reads) = replay_ledgers(events, compacted_upto);
+                let observations = replay_observations(events, compacted_upto);
                 let spec = crate::units::business::agentloop::api::RebuildSpec {
                     params,
                     member,
@@ -176,9 +171,6 @@ impl Turn {
                     reply_seq: content.max_reply(),
                     context: (window, percent, keep_percent),
                     model: a.model.clone().or_else(|| registry.core_model()),
-                    freshness: freshness.0,
-                    freshness_keep_percent: freshness.1,
-                    reads,
                     observations,
                     context_docs: doc_list.clone(),
                     docs: replay_docs(events, &doc_list),
@@ -203,14 +195,9 @@ impl Turn {
                 s.compacted_line = compacted_line;
                 s.next_line = s.marks.len() as u64;
                 s.set_reply_seq(content.max_reply());
-                s.set_context_freshness(freshness.0);
-                s.set_freshness_keep_percent(freshness.1);
-                let (observations, reads) = replay_ledgers(events, compacted_upto);
+                let observations = replay_observations(events, compacted_upto);
                 s.set_docs(replay_docs(events, &doc_list));
                 s.restore_observations(observations);
-                for (reply, body, fact) in reads {
-                    s.note_read_at(body, reply, fact);
-                }
                 s.set_last_usage(content.last_usage());
                 Session::Single(s)
             }
@@ -222,11 +209,6 @@ impl Turn {
     }
 }
 
-/// 目的：把转录里的观察事实与读事实**一次扫描**装回两个账本：写门禁的账本 + 发送视图的读台账。
-///
-/// 约束：两个账本必须同水位——压缩点之前的行既不再授权写、也不再参与过期替换；
-///   回档后的转录本身已截断，不另判。正文按 `tool_result_body` 现算，必须与 `reply_msgs`
-///   同源（发送视图按正文找消息）。
 /// 目的：从转录行还原**约定文档账本**（路径 → 整份指纹 + 可用于行差异的完整正文）。
 /// 参数：`list` 是这条会话的约定文档名单（工作根 meta）——账本只装名单内的路径。
 /// 约束：以每条文档的最后一条行为准；回执只带摘要不带全文、注入被截断时也只存了开头，这两种情况正文都
@@ -289,19 +271,14 @@ fn replay_docs(
     out
 }
 
-fn replay_ledgers(
+/// 目的：把转录里的观察事实**一次扫描**装回写门禁的账本。
+///
+/// 约束：压缩点之前的行不再授权写；回档后的转录本身已截断，不另判。
+fn replay_observations(
     events: &[serde_json::Value],
     compacted_upto: u64,
-) -> (
-    Vec<crate::units::business::tools::api::ObservationFact>,
-    Vec<(
-        u64,
-        String,
-        crate::units::business::workbench::api::ReadFact,
-    )>,
-) {
+) -> Vec<crate::units::business::tools::api::ObservationFact> {
     let mut facts = Vec::new();
-    let mut reads = Vec::new();
     for ev in events {
         if ev.get("type").and_then(|t| t.as_str()) != Some("transcript") {
             continue;
@@ -318,21 +295,17 @@ fn replay_ledgers(
             >(t.clone()) else {
                 continue;
             };
-            let body = crate::units::business::agentloop::api::tool_result_body(&c);
             for f in c.observations {
                 if f.schema != crate::units::business::tools::api::OBSERVATION_FORMAT
                     || f.reply < compacted_upto
                 {
                     continue;
                 }
-                for read in f.read_facts() {
-                    reads.push((f.reply, body.clone(), read));
-                }
                 facts.push(f);
             }
         }
     }
-    (facts, reads)
+    facts
 }
 
 /// 目的：把转录事件还原成（对话, 每行历史长度, 每行回复号, 每行 id, 压缩点, 压缩行 id）。
@@ -628,8 +601,6 @@ impl Turn {
             channel: channel.clone(),
             context: (window, percent, keep_percent),
             model: registry.core_model(),
-            freshness: meta.context_freshness,
-            freshness_keep_percent: meta.freshness_keep_percent,
             // 代理会话自己就是一棵工作树的根，名单直接取它自己的 meta（与普通会话沿根取是同一条）。
             context_docs: meta.context_docs.clone(),
         };
@@ -642,7 +613,7 @@ impl Turn {
 
 #[cfg(test)]
 mod tests {
-    use super::replay_ledgers;
+    use super::replay_observations;
 
     fn line(reply: u64, path: &str) -> serde_json::Value {
         serde_json::json!({
@@ -664,24 +635,20 @@ mod tests {
                         "version": "v",
                         "coverage": "Full",
                         "total_lines": 1,
-                        "source": "Read",
-                        "read_window": { "from": 1, "to": 1, "digest": "d" }
+                        "source": "Read"
                     }]
                 }
             }]
         })
     }
 
-    /// 目的：重启回填只认压缩点之后的行——压缩掉的读既不授权写，也不再参与过期替换。
+    /// 目的：重启回填只认压缩点之后的行——压缩掉的观察不再授权写。
     #[test]
-    fn replay_ledgers_drop_rows_before_the_compaction_point() {
+    fn replay_observations_drop_rows_before_the_compaction_point() {
         let events = vec![line(3, "old.md"), line(5, "live.md")];
-        let (facts, reads) = replay_ledgers(&events, 4);
+        let facts = replay_observations(&events, 4);
         assert_eq!(facts.len(), 1);
         assert_eq!(facts[0].path, "live.md");
         assert_eq!(facts[0].reply, 5);
-        assert_eq!(reads.len(), 1);
-        assert_eq!(reads[0].0, 5);
-        assert_eq!(reads[0].2.path, "live.md");
     }
 }

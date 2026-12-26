@@ -161,7 +161,7 @@ async function openWizard(wsOrDraft) {
   // 有名单的类型共用一份 agent 卡片列表：单人的恰好 0/1 个，多人的可多个。
   const w = resumed ? wsOrDraft : {
     kind: '', agents: [], task: '', sandbox: '', guest: '', permission: 'offline',
-    context_freshness: false, freshness_keep_percent: 80, context_docs: defaultDocs(), __wizardDraft: true,
+    context_docs: defaultDocs(), __wizardDraft: true,
   };
   w.__ws = ws;
   if (typeof w.worktree !== 'boolean') w.worktree = true;
@@ -250,21 +250,6 @@ async function openWizard(wsOrDraft) {
   }
   sandboxField.appendChild(sandboxLabel); sandboxField.appendChild(sandboxGroup);
   ui.attachHelp(sandboxField, sandboxHelp);
-  // 上下文：过期内容替换与保底。挂在形态与执行环境之后：先定形态与环境，再定这轮的上下文策略。
-  const ctxField = doc.createElement('div'); ctxField.className = 'wf-field';
-  const ctxLabel = doc.createElement('div'); ctxLabel.className = 'wf-label'; ctxLabel.textContent = '上下文';
-  const freshOn = checkbox('过期内容换成占位符', !!w.context_freshness);
-  const keepNow = () => Math.max(0, Math.min(90, Math.round(Number(w.freshness_keep_percent)) || 0));
-  const freshKeep = numberInput('保底缓存（前多少内容原样保留，%）', keepNow(), 0, 90);
-  const syncCtx = () => { freshKeep.input.disabled = !w.context_freshness; };
-  freshOn.box.addEventListener('change', () => { w.context_freshness = !!freshOn.box.checked; syncCtx(); });
-  freshKeep.input.addEventListener('change', () => {
-    w.freshness_keep_percent = Math.max(0, Math.min(90, Math.round(Number(freshKeep.input.value) || 0)));
-    freshKeep.input.value = String(w.freshness_keep_percent);
-  });
-  ctxField.appendChild(ctxLabel); ctxField.appendChild(freshOn.wrap); ctxField.appendChild(freshKeep.wrap);
-  ui.attachHelp(ctxField, wizardCopy.context);
-  syncCtx();
   // 约定文档：这条工作注入哪些仓库约定文档。名单是**候选**——存不存在、能不能读由后端判，界面只管列。
   const docsField = doc.createElement('div'); docsField.className = 'wf-field';
   const docsLabel = doc.createElement('div'); docsLabel.className = 'wf-label'; docsLabel.textContent = '约定文档';
@@ -675,8 +660,6 @@ async function openWizard(wsOrDraft) {
         // 决定权交给核心的类型：没有名单、没有需求——选这个类型就是授予全权（档位由上面的选择显式落盘）。
         const proxyBody = { name, kind: w.kind, agents: [], sandbox: sandboxDecl, worktree: !!w.worktree };
         if (networkTierNow()) proxyBody.permission = w.permission || 'offline';
-        proxyBody.context_freshness = !!w.context_freshness;
-        proxyBody.freshness_keep_percent = keepNow();
         proxyBody.context_docs = (w.context_docs || []).slice();
         applyWorkspace(proxyBody);
         submitWithConfirm(proxyBody);
@@ -712,8 +695,6 @@ async function openWizard(wsOrDraft) {
       // 工作树是会话属性：请求里带这条会话的开关；工作区只带 id。
       const body = { name, kind: w.kind, agents, sandbox: sandboxDecl, worktree: !!w.worktree };
       if (networkTierNow()) body.permission = w.permission || 'offline';
-      body.context_freshness = !!w.context_freshness;
-      body.freshness_keep_percent = keepNow();
       body.context_docs = (w.context_docs || []).slice();
       applyWorkspace(body);
       if (task) body.task = task;
@@ -736,7 +717,6 @@ async function openWizard(wsOrDraft) {
     c.body.appendChild(needBox);
     c.body.appendChild(paramBox);
     c.body.appendChild(gapHint);
-    c.body.appendChild(ctxField);
     c.body.appendChild(docsField);
     c.body.appendChild(profileField);
     c.body.appendChild(partWrap);
@@ -767,7 +747,6 @@ async function startSession(body) {
     lines: [], live: [], pending: null, sending: false,
     running: false, working: null, running_known: false,
     context: null, shell: null, work: null, workAt: 0, workDirty: false, workError: '',
-    context_freshness: body.context_freshness === true, freshness_keep_percent: Number(body.freshness_keep_percent == null ? 80 : body.freshness_keep_percent),
     context_docs: Array.isArray(body.context_docs) ? body.context_docs.slice() : [],
     done: false, awaiting: null, fold: {}, scroll: {},
   };

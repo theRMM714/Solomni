@@ -169,7 +169,6 @@ pub(crate) fn single_work(
 ) -> crate::units::business::session_ops::api::SessionSpec {
     crate::units::business::session_ops::api::SessionSpec {
         context_docs: None,
-        freshness: None,
         worktree: true,
         name: name.to_string(),
         kind: crate::units::business::session_model::api::SINGLE.to_string(),
@@ -246,7 +245,7 @@ impl crate::units::business::llm::api::Chat for RecordingChat {
     }
 }
 
-/// 目的：包一层记录器：把每个成员通道收到的消息记下来（判"发送视图"用）。
+/// 目的：包一层记录器：把每个成员通道收到的消息记下来（判实际发给模型的消息用）。
 pub(crate) struct RecordingGateway {
     pub inner: crate::tests::doubles::ScriptGateway,
     pub seen: std::sync::Arc<std::sync::Mutex<Vec<Vec<String>>>>,

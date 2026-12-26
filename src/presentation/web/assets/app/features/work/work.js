@@ -148,14 +148,6 @@ function openShellCard(s, anchor) {
   paintShellCard();
 }
 
-/* 过期占位符这一次做了什么：judged 是参与判定的过期读数，skipped = 省下的量不够付缓存失效。 */
-function freshnessNote(stats) {
-  if (!stats) return workCopy.freshnessIdle;
-  if (!stats.judged) return workCopy.freshnessClean;
-  if (stats.skipped) return '本次判定 ' + stats.judged + ' 处：省下的量不够付一次缓存失效，没有替换。';
-  return '本次替换 ' + stats.replaced + ' 处 · 省 ≈' + app.fmtTokens(stats.saved_tokens) + ' tokens。';
-}
-
 /* 最近一次上下文卡片：打开期间随 context / usage_totals 刷新重绘（syncStatusbar 调 paintContextCard）。 */
 let contextCardOpen = null; // { sid, s, box, body, sig, place }
 
@@ -163,14 +155,10 @@ let contextCardOpen = null; // { sid, s, box, body, sig, place }
 function contextCardSig(s) {
   const c = s.context || null;
   const u = s.usage_totals || null;
-  const st = s.freshness_stats || null;
   const set = state.settings || {};
   return JSON.stringify([
     c && [c.total_tokens, c.window, c.exact],
     u && [u.calls, u.prompt, u.completion, u.cache_read, u.cache_creation],
-    !!s.context_freshness,
-    Number(s.freshness_keep_percent == null ? 80 : s.freshness_keep_percent),
-    st && [st.judged, st.replaced, st.saved_tokens, st.skipped ? 1 : 0],
     Array.isArray(s.context_docs) ? s.context_docs : [],
     Number(set.compact_at_percent || 0),
     Number(set.compact_keep_percent || 0),
@@ -183,8 +171,6 @@ function fillContextCard(body, s) {
   body.innerHTML = '';
   const c = s.context;
   const u = s.usage_totals;
-  const on = !!s.context_freshness;
-  const keepPct = Number(s.freshness_keep_percent == null ? 80 : s.freshness_keep_percent);
   if (!c && !(u && u.calls)) {
     body.appendChild(popoverNote(workCopy.noContext));
     return;
@@ -229,8 +215,6 @@ function fillContextCard(body, s) {
     body.appendChild(popoverRow('累计输入 / 输出', '—'));
     body.appendChild(popoverNote(workCopy.noTotals));
   }
-  body.appendChild(popoverRow('过期占位符', on ? '开 · 保底 ' + keepPct + '%' : '关'));
-  if (on) body.appendChild(popoverNote(freshnessNote(s.freshness_stats)));
   // 跟踪中的约定文档（工作根名单）：只读呈现，编辑在会话配置的「上下文」区。
   const docs = Array.isArray(s.context_docs) ? s.context_docs : [];
   body.appendChild(popoverRow('约定文档', docs.length ? docs.join(' · ') : '不跟踪'));
