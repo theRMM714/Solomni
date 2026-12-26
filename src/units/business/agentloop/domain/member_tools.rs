@@ -4,9 +4,7 @@
 //! 联动：由 `session.rs` 装配进会话；执行经 `crate::units::business::sandbox::api::Sandbox`。
 
 use crate::kernel::api::clock;
-use crate::units::business::tools::api::{
-    ShellFacts, required_param_labels, required_usage_named,
-};
+use crate::units::business::tools::api::{ShellFacts, required_param_labels, required_usage_named};
 use crate::units::business::transcript::api::Content;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -618,7 +616,10 @@ pub fn service_ops_for_modules(
 /// 目的：standard 的完整 schema 声明集（确认过的核心工具 + 三个查询/调用元工具）。
 ///   注意：这不是能力面，只是原生声明槽的投影；授权读 allowed。
 fn is_core_tool(id: &str) -> bool {
-    matches!(id, "shell" | "submit_report" | "tool_search" | "tool_help" | "tool_call")
+    matches!(
+        id,
+        "shell" | "submit_report" | "tool_search" | "tool_help" | "tool_call"
+    )
 }
 
 /// 目的：模式 → 原生声明子集：standard 核心工具；shell-only 仅执行类；envelope 无声明。

@@ -405,7 +405,8 @@ pub(crate) fn envelope_only_round_produces_only_a_tool_line() {
 pub(crate) fn an_aborted_generation_never_executes_a_repairable_envelope() {
     // 被停止的生成留下的"只差一个括号"的信封：即便修复端口能修，也绝不执行——
     // 半截信封是停下来的产物，不是模型的意图（真实会话里第一轮三次都是这个形状）。
-    let raw = "{\"type\":\"tool\",\"name\":\"tool_search\",\"args\":{\"query\":\"shell\"}".to_string();
+    let raw =
+        "{\"type\":\"tool\",\"name\":\"tool_search\",\"args\":{\"query\":\"shell\"}".to_string();
     let io = Arc::new(MemoryFiles::new());
     // 中止网关：这一轮的通道回调返回 false（调用方要求停止）
     let mut core =

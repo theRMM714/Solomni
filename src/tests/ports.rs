@@ -5,8 +5,8 @@
 
 use super::builders::{RecordingRunner, SilentRunner, versioned_workspace};
 use super::doubles::{
-    FakeCatalog, InMemoryHistory, InMemoryPackages, InMemorySettings, InMemoryWorkspace, NoFenceHost,
-    RecordingFence, ScriptGateway, SharedScript, TestPrompts, VecSource, module_of,
+    FakeCatalog, InMemoryHistory, InMemoryPackages, InMemorySettings, InMemoryWorkspace,
+    NoFenceHost, RecordingFence, ScriptGateway, SharedScript, TestPrompts, VecSource, module_of,
 };
 use crate::kernel::api::fence::FencePlan;
 use crate::kernel::ports::{FenceHost, ProcessRunner};

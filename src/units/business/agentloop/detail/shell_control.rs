@@ -470,11 +470,7 @@ fn parse_cli_arguments(
     Ok(value)
 }
 
-fn cli_answer(
-    worker: &mut MemberTools,
-    m: &CliMods,
-    cancel: &AtomicBool,
-) -> (bool, String, i32) {
+fn cli_answer(worker: &mut MemberTools, m: &CliMods, cancel: &AtomicBool) -> (bool, String, i32) {
     if m.rest.is_empty() {
         if m.schema {
             return (true, cli_schema_index(worker), 0);

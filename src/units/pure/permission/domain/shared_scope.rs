@@ -165,7 +165,10 @@ impl Default for SharedScope {
 
 impl SharedScope {
     /// 目的：共享区一条相对路径能不能读。
-    #[allow(dead_code, reason = "共享区读边界保留给权限契约测试；文件工具已改走 shell 与 filetools")]
+    #[allow(
+        dead_code,
+        reason = "共享区读边界保留给权限契约测试；文件工具已改走 shell 与 filetools"
+    )]
     pub fn read_ok(&self, rel: &str) -> bool {
         scope_ok(&self.read, &self.deny, rel)
     }

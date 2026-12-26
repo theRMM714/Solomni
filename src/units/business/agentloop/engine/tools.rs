@@ -56,12 +56,7 @@ pub(crate) fn run_one(
 
 /// 目的：三个元工具的执行面——tool_search / tool_help 只读；tool_call 递归走同一条 run_branch。
 ///   约束：递归先过 target 的在场与授权（run_branch 自己会判）；元工具本身不再套元工具。
-fn run_meta_branch(
-    ctx: &MemberTools,
-    name: &str,
-    args_json: &str,
-    ctl: &CallCtl<'_>,
-) -> CallDone {
+fn run_meta_branch(ctx: &MemberTools, name: &str, args_json: &str, ctl: &CallCtl<'_>) -> CallDone {
     use crate::units::pure::tool_names::api;
     if name == api::TOOL_CALL {
         let outcome = match crate::units::business::agentloop::domain::member_tools::parse_tool_call(
