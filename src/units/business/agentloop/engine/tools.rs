@@ -573,7 +573,9 @@ pub(crate) fn run_shell(
     if ctx.face.mode == crate::units::pure::registry_model::api::ToolMode::ShellOnly
         && let Err(e) = {
             let host_exe = if ctx.face.guest_os.is_none() {
-                std::env::current_exe().ok().map(|p| p.to_string_lossy().into_owned())
+                crate::kernel::api::env::current_exe()
+                    .ok()
+                    .map(|p| p.to_string_lossy().into_owned())
             } else {
                 None
             };
