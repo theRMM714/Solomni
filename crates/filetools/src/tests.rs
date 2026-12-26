@@ -3,6 +3,7 @@
 //! 不管：锁定机制的底层实现（在 `crates/fs` 的测试）；产品集成与 shell 围栏（由调用方测）。
 //! 联动：只依赖本 crate 的公开入口、标准库临时目录与 `solomni-fs` 的哈希；不依赖 kernel / testkit。
 
+mod api;
 mod cli;
 mod diff;
 mod mutations;

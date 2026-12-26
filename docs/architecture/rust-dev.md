@@ -49,7 +49,7 @@ units/business/maintenance/
 
 - 路径一律用 `PathBuf` / `Path` 组件拼接：**不得把 `/` 或 `\` 写进字符串再拼**（`crates/kernel/src/kernel/domain/path.rs`）。
 - **对外**（提示词、工具参数、回执、API）一律用 `/` 书写形式（Windows 反斜杠在 JSON 字符串里是非法转义），由 `crates/kernel/src/kernel/domain/path.rs` 的 `slash` 统一给出。
-- 编码：文本按严格 UTF-8 处理，非法字节如实标注（**不猜编码**，`crates/filetools/src/read.rs` / `crates/filetools/src/cli.rs` → `FS_INVALID_UTF8`）；为工具子进程强制 UTF-8 环境（`crates/kernel/src/kernel/detail/launch.rs` 的 `PYTHONUTF8` / `PYTHONIOENCODING`）。
+- 编码：文本按严格 UTF-8 处理，非法字节如实标注（**不猜编码**，`crates/filetools/src/read.rs` / `crates/filetools/src/api.rs` → `FS_INVALID_UTF8`）；为工具子进程强制 UTF-8 环境（`crates/kernel/src/kernel/detail/launch.rs` 的 `PYTHONUTF8` / `PYTHONIOENCODING`）。
 - 不假设平台：不写死盘符；模块工具的命令由模块作者声明，系统 `shell` 按平台选 sh / PowerShell。
 - 平台差异按机制分后端：门面 `<机制>.rs` 零平台分支，实现落在 `<机制>/{windows,linux,macos,unix,other}.rs` 或平台目录（`crates/kernel/src/kernel/detail/process.rs`、`crates/kernel/src/kernel/detail/confine/`）；共享常量与纯事实只在 `crates/kernel/src/kernel/domain/platform.rs`。cfg 的位置由 `structure/cfg-boundaries` 零豁免判定（本文第三节）。
 - 某平台没有接入的部分**就是没有**——文档与界面照实说。

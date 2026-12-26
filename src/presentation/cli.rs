@@ -440,7 +440,6 @@ pub(crate) use gate::{
 pub(crate) use width::{cols, cut, wrap};
 
 /// 目的：`solomni filetools …` 的根前轻量 CLI：按 filetools 单元的 commands 声明解析并调其 api，不取根、不装配核心。
-
 use crate::units::business::filetools::api;
 use crate::units::business::tools::api::{arg_fault_text, parse_op};
 
@@ -482,10 +481,7 @@ pub(crate) fn filetools_cli_dispatch(raw: &[String]) -> Option<i32> {
     };
     if cut.schema {
         let doc = catalog::schema_op(op);
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&doc).unwrap_or_default()
-        );
+        println!("{}", serde_json::to_string_pretty(&doc).unwrap_or_default());
         return Some(0);
     }
     let tail = &rest[used..];
