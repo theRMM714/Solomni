@@ -14,18 +14,6 @@ fn work_run(args: &[String]) -> i32 {
     solomni_work::cli::run(args)
 }
 
-fn filetools_help(words: &[&str]) -> String {
-    solomni_filetools::help(words)
-}
-
-fn filetools_run(args: &[String]) -> i32 {
-    let stdin = std::io::stdin();
-    let mut input = stdin.lock();
-    let stdout = std::io::stdout();
-    let mut output = stdout.lock();
-    solomni_filetools::run(args, &mut input, &mut output)
-}
-
 const HELP_DETAIL: &str = "solomni help [topic…] [--all]\n  命令手册与旗语规范\n\n  参数：\n  --all                 连内部协议旗语一起列出（启动命令本来就在手册里）\n  --topic <string>      要看的那条命令 / 模块 / 工具（省略 = 全部；help <模块> <工具> 看工具参数）（吃光剩余位置参数）\n  退出码：0 成功；1 执行失败；2 用法或确认门槛不对\n";
 
 /// 目的：`help` 这一条自己的详情（`--help help` / `help --help` 与 TUI 的同名路径）。
@@ -160,12 +148,6 @@ fn entries() -> Vec<StandaloneEntry> {
             brief: "独立版本控制：work 一级资源（不启动产品）",
             help: work_help,
             run: work_run,
-        },
-        StandaloneEntry {
-            word: "filetools",
-            brief: "文件工具：read / list / grep / diff / write / edit / patch / delete / move（版本令牌）",
-            help: filetools_help,
-            run: filetools_run,
         },
         StandaloneEntry {
             word: "module-run",

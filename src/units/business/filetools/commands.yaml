@@ -1,0 +1,265 @@
+# filetools 单元的 commands 声明（顶层 commands 段）。
+# 由单元 api::commands() 交给组合根的 CommandBook；字段契约见 crates/cli/src/commands.rs。
+# 这些命令是 shell / CLI 的本地文件工具：tool: false，不进 agent 的 allowed 工具面，
+# 可达边界仍由执行它们的 shell 围栏给。
+commands:
+  - name: filetools_read
+    brief: 按行窗口读文本文件（UTF-8），回执带整文件 SHA-256 版本。
+    desc: |
+      按行窗口读文本文件（UTF-8）；version 是整份文件原始字节的 SHA-256（不是窗口片段的哈希）。
+      offset 从 1 起（缺省 1），limit 缺省 2000；offset 超出末行不报错：window: none 并给出总行数。
+      非法 UTF-8 → FS_INVALID_UTF8；目录 → FS_NOT_FILE 并提示用 list。
+    group: filetools
+    phase: core
+    executor: core
+    runtime: none
+    tool: false
+    visibility: user
+    cli: [filetools, read]
+    params:
+      path:
+        type: string
+        required: true
+        positional: 1
+        desc: 文件路径（相对当前目录或绝对）
+      offset:
+        type: integer
+        min: 1
+        default: 1
+        desc: 起始行（1 起，缺省 1）
+      limit:
+        type: integer
+        min: 1
+        default: 2000
+        desc: 最多读 N 行（缺省 2000）
+  - name: filetools_list
+    brief: 列目录（按名字排序，带是否目录与字节数，不带版本）。
+    group: filetools
+    phase: core
+    executor: core
+    runtime: none
+    tool: false
+    visibility: user
+    cli: [filetools, list]
+    params:
+      path:
+        type: string
+        required: true
+        positional: 1
+        desc: 目录路径（相对当前目录或绝对）
+  - name: filetools_grep
+    brief: 搜索文件或目录递归；默认跳过隐藏与二进制，每个命中文件带整文件版本。
+    desc: |
+      搜索文件或目录递归；默认遵守 .gitignore / .ignore，跳过隐藏项与二进制文件，非法 UTF-8 按替换字显示并标 lossy。
+      pattern 必填非空；默认正则，fixed 按字面，ignore_case 忽略大小写；glob 可重复。
+      context 前后文 0..=10（缺省 0）；max 命中行数 1..=500（缺省 200）。
+      命中为 0 时仍输出统计回执（退出码 1）；参数 / 正则 / glob 错为用法错。
+    group: filetools
+    phase: core
+    executor: core
+    runtime: none
+    tool: false
+    visibility: user
+    cli: [filetools, grep]
+    params:
+      path:
+        type: string
+        required: true
+        positional: 1
+        desc: 文件或目录（相对当前目录或绝对）
+      pattern:
+        type: string
+        required: true
+        non_empty: true
+        desc: 必填、非空；默认按正则，fixed 按字面
+      glob:
+        type: array
+        desc: 可重复；匹配相对路径或文件名（如 *.rs、src/**/*.md）
+      ignore_case:
+        type: boolean
+        desc: 忽略大小写（CLI 也接受 --ignore-case）
+      fixed:
+        type: boolean
+        desc: 按字面匹配（不是正则）
+      context:
+        type: integer
+        min: 0
+        max: 10
+        default: 0
+        desc: 命中前后各 N 行上下文
+      max:
+        type: integer
+        min: 1
+        max: 500
+        default: 200
+        desc: 最多列出 N 条命中行
+      files_only:
+        type: boolean
+        desc: 只列命中文件、命中条数与整文件 version，不回正文
+      hidden:
+        type: boolean
+        desc: 放行点开头的文件 / 目录
+      no_ignore:
+        type: boolean
+        desc: 关闭 .gitignore / .ignore 忽略规则（不隐含 hidden）
+  - name: filetools_diff
+    brief: 只读比较两个文本文件（各自带整文件版本，不写盘）。
+    group: filetools
+    phase: core
+    executor: core
+    runtime: none
+    tool: false
+    visibility: user
+    cli: [filetools, diff]
+    params:
+      old:
+        type: string
+        required: true
+        positional: 1
+        desc: 旧侧文件路径（普通文本文件，严格 UTF-8）
+      new:
+        type: string
+        required: true
+        positional: 2
+        desc: 新侧文件路径（普通文本文件，严格 UTF-8）
+      context:
+        type: integer
+        min: 0
+        max: 50
+        default: 3
+        desc: hunk 前后各 N 行（缺省 3）
+  - name: filetools_write
+    brief: 新建文件，或带 expect 整份覆盖已有文件。
+    desc: |
+      新建文件，或带 expect 整份覆盖已有文件。
+      内容来自 content 或 content_file；不带 expect 只新建（已存在 → FS_EXISTS）。
+      expect 是锁内当前整文件原始字节的 SHA-256，不符 → FS_STALE 且不写盘。
+    group: filetools
+    phase: core
+    executor: core
+    runtime: none
+    tool: false
+    visibility: user
+    cli: [filetools, write]
+    params:
+      path:
+        type: string
+        required: true
+        positional: 1
+        desc: 目标文件路径
+      content:
+        type: string
+        desc: 整份内容（与 content_file 二选一）
+      content_file:
+        type: string
+        desc: 从文件读整份 UTF-8 文本（CLI 也接受 --content-file）
+      expect:
+        type: string
+        desc: 已有文件必须给，且等于锁内当前整文件原始字节的 SHA-256 才可整份覆盖
+  - name: filetools_edit
+    brief: 锁定版本后按字面锚点替换（默认要求唯一命中）。
+    desc: |
+      锁定版本后按字面锚点替换（默认要求唯一命中）。
+      必须给 expect；锚点用 old 或 old_file，新文本用 new 或 new_file。
+      replace_all 替换全部命中；dry_run 只预览：照常锁内校验版本与锚点，不写盘。
+    group: filetools
+    phase: core
+    executor: core
+    runtime: none
+    tool: false
+    visibility: user
+    cli: [filetools, edit]
+    params:
+      path:
+        type: string
+        required: true
+        positional: 1
+        desc: 目标文件路径
+      expect:
+        type: string
+        required: true
+        desc: 锁内当前整文件原始字节的 SHA-256（用 read 回执里的 version）
+      old:
+        type: string
+        desc: 要替换的原文（字面精确匹配，含空白与换行）；与 old_file 二选一；不能为空
+      new:
+        type: string
+        desc: 替换成什么（可为空串 = 删除）；与 new_file 二选一
+      old_file:
+        type: string
+        desc: 从文件读锚点原文（与 old 二选一）
+      new_file:
+        type: string
+        desc: 从文件读替换文本（与 new 二选一）
+      replace_all:
+        type: boolean
+        desc: 替换全部命中；不加时命中多处 → FS_ANCHOR_AMBIGUOUS
+      dry_run:
+        type: boolean
+        desc: 只预览：照常锁内校验版本与锚点，不写盘
+  - name: filetools_patch
+    brief: 用自由格式补丁改多个文件（全有或全无）。
+    desc: |
+      用自由格式补丁改多个文件（全有或全无）。
+      补丁正文从 file 读；Update File 块必须紧跟 *** Expect: <sha256>；Add File 只允许新建。
+      多文件一笔事务：全部校验并暂存后统一提交，任一失败整笔不写。
+    group: filetools
+    phase: core
+    executor: core
+    runtime: none
+    tool: false
+    visibility: user
+    cli: [filetools, patch]
+    params:
+      file:
+        type: string
+        desc: 补丁文件路径（不读 stdin；统一入口必须给）
+      dry_run:
+        type: boolean
+        desc: 只预览：整笔按正常规则校验，不写盘
+  - name: filetools_delete
+    brief: 锁定版本后删除普通文件（不可删目录 / 链接）。
+    group: filetools
+    phase: core
+    executor: core
+    runtime: none
+    tool: false
+    visibility: user
+    cli: [filetools, delete]
+    params:
+      path:
+        type: string
+        required: true
+        positional: 1
+        desc: 要删的文件路径
+      expect:
+        type: string
+        required: true
+        desc: 要删的那份整文件版本 SHA-256
+  - name: filetools_move
+    brief: 锁定版本后移动文件：源必须带 expect，覆盖已有目标需 expect_dest。
+    group: filetools
+    phase: core
+    executor: core
+    runtime: none
+    tool: false
+    visibility: user
+    cli: [filetools, move]
+    params:
+      from:
+        type: string
+        required: true
+        positional: 1
+        desc: 源文件路径
+      to:
+        type: string
+        required: true
+        positional: 2
+        desc: 目标文件路径
+      expect:
+        type: string
+        required: true
+        desc: 源文件当前整文件版本 SHA-256
+      expect_dest:
+        type: string
+        desc: 目标已存在时必须给且与目标当前版本一致的 SHA-256

@@ -439,5 +439,67 @@ pub(crate) use gate::{
 #[cfg(test)]
 pub(crate) use width::{cols, cut, wrap};
 
+/// 目的：`solomni filetools …` 的根前轻量 CLI：按 filetools 单元的 commands 声明解析并调其 api，不取根、不装配核心。
+
+use crate::units::business::filetools::api;
+use crate::units::business::tools::api::{arg_fault_text, parse_op};
+
+/// 目的：若 raw args 是 `filetools` 一级词，按其 commands 声明解析并执行；否则返回 None。
+pub(crate) fn filetools_cli_dispatch(raw: &[String]) -> Option<i32> {
+    let mut at = 0usize;
+    while at + 1 < raw.len() && raw[at] == "--root" {
+        at += 2;
+    }
+    if raw.get(at).map(String::as_str) != Some("filetools") {
+        return None;
+    }
+    let words: Vec<&str> = raw[at..].iter().map(String::as_str).collect();
+    let cut = match shell::split_words(&words, false, false, false, false) {
+        Ok(cut) => cut,
+        Err(word) => {
+            eprintln!("[用法] 没有旗语 {}（短旗只认 -h / -v）", word);
+            return Some(2);
+        }
+    };
+    let rest = cut.rest.as_slice();
+    if cut.version {
+        eprintln!("[提示] filetools 没有自己的版本；版本只有产品层 --version");
+        return Some(2);
+    }
+    if cut.help {
+        match catalog::help_for_words(rest, false) {
+            Ok(text) => print!("{}", text),
+            Err(message) => eprintln!("[提示] {}", message),
+        }
+        return Some(0);
+    }
+    let Some((op, used)) = catalog::resolve(rest) else {
+        eprintln!(
+            "[提示] 未知 filetools 命令：solomni {}（solomni filetools --help 看全部）",
+            rest.join(" ")
+        );
+        return Some(2);
+    };
+    if cut.schema {
+        let doc = catalog::schema_op(op);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&doc).unwrap_or_default()
+        );
+        return Some(0);
+    }
+    let tail = &rest[used..];
+    let args = match parse_op(op, tail) {
+        Ok(args) => args,
+        Err(fault) => {
+            eprintln!("[用法] {}", arg_fault_text(&op.id, &op.schema, &fault));
+            return Some(2);
+        }
+    };
+    let reply = api::run(&op.id, &args, cut.json);
+    print!("{}", reply.text);
+    Some(reply.code)
+}
+
 #[cfg(test)]
 mod tests;

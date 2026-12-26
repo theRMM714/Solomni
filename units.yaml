@@ -30,6 +30,7 @@ catalog: mechanism
 content: mechanism
 context: mechanism
 download: mechanism
+filetools: mechanism
 home: mechanism
 i18n: mechanism
 llm: mechanism

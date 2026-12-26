@@ -97,7 +97,7 @@ pub(crate) struct Words<'a> {
 
 /// 目的：切一次词：摘掉 `--json` / `--help` / `--version`，`--` 之后的词一律当值。
 /// 返回：单个短横的多字符词原样返回给调用方报用法错（R8：短旗只认 -h / -v）。
-fn split_words<'a>(
+pub(crate) fn split_words<'a>(
     words: &[&'a str],
     json: bool,
     help: bool,
