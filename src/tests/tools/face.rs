@@ -641,7 +641,6 @@ pub(crate) fn changing_the_declared_mode_takes_effect_on_the_next_generation() {
     let sid = core
         .create_work(SessionSpec {
             context_docs: None,
-            freshness: None,
             worktree: true,
             name: "w".to_string(),
             kind: SINGLE.to_string(),

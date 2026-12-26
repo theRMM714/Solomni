@@ -206,7 +206,6 @@ pub(crate) fn work(name: &str, kind: &str, modules: &[&str]) -> SessionSpec {
     }];
     SessionSpec {
         context_docs: None,
-        freshness: None,
         worktree: true,
         name: name.to_string(),
         kind: kind.to_string(),

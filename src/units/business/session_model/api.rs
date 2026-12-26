@@ -13,7 +13,6 @@ pub use crate::units::business::session_model::domain::decls::SessionDecls;
 #[allow(unused_imports)]
 pub use crate::units::business::session_model::domain::history::{
     CONTEXT_DOC_MAX_BYTES, Delegation, HistoryView, RunState, SessionMeta, UsageTotals,
-    default_freshness_keep_percent,
 };
 #[allow(unused_imports)]
 pub use crate::units::business::session_model::domain::persist::{

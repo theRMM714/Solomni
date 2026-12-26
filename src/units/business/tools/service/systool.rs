@@ -5,9 +5,7 @@
 
 use crate::kernel::api::note::Note;
 use crate::units::business::i18n::api::{Lang, render};
-use crate::units::business::tools::api::{
-    Coverage, LineRange, ObservationFact, ObservationSource, ReadWindow,
-};
+use crate::units::business::tools::api::{Coverage, LineRange, ObservationFact, ObservationSource};
 use crate::units::business::tools::domain::systool::*;
 use crate::units::business::tools::ports::{Expect, Mutation, SysIo, WriteFault, WriteOp};
 use crate::units::business::workbench::api::{Area, Bench};
@@ -246,7 +244,6 @@ fn observe(
     coverage: Coverage,
     total_lines: usize,
     source: ObservationSource,
-    read_window: Option<ReadWindow>,
 ) {
     let Some(rel) = origin.rel.as_ref() else {
         return;
@@ -260,7 +257,6 @@ fn observe(
         coverage,
         total_lines: total_lines as u32,
         source,
-        read_window,
     });
 }
 
@@ -581,19 +577,6 @@ fn read(
             coverage,
             total,
             ObservationSource::Read,
-            if !page.lossy && !line_cut && total > 0 {
-                // `lines` 已经是从本次 offset 起的那一屏（`page.text`），不要再按 offset 切一次：
-                // 二次 skip 会让后段窗口的指纹变成空串或只哈希尾部，过期判定就不可信。
-                let take = to.saturating_sub(offset) + 1;
-                let selected: Vec<&str> = lines.iter().take(take).copied().collect();
-                Some(ReadWindow {
-                    from: offset as u32,
-                    to: to as u32,
-                    digest: crate::units::business::context::api::window_digest(&selected),
-                })
-            } else {
-                None
-            },
         );
     }
     let mut out = header(body.join("\n"));
@@ -704,7 +687,6 @@ fn write(
         Coverage::Full,
         receipt.total_lines as usize,
         ObservationSource::Write,
-        None,
     );
     ToolOutcome::new(
         true,
@@ -824,7 +806,6 @@ fn edit(
         Coverage::Ranges(receipt.changed),
         receipt.total_lines as usize,
         ObservationSource::Edit,
-        None,
     );
     ToolOutcome::new(
         true,
@@ -1114,7 +1095,6 @@ fn apply_patch(
                 .get(path)
                 .copied()
                 .unwrap_or(ObservationSource::PatchUpdate),
-            None,
         );
     }
     ToolOutcome::new(

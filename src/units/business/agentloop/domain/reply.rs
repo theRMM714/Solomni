@@ -7,7 +7,7 @@ use crate::units::business::llm::api::Msg;
 use crate::units::business::transcript::api::ToolCallView;
 use crate::units::pure::registry_model::api::ToolMode;
 
-/// 目的：一条工具结果消息的**正文**（回放与实时唯一来源；发送视图按它定位读过的那条消息）。
+/// 目的：一条工具结果消息的**正文**（回放与实时唯一来源）。
 /// 约束：模型通道固定用源语言渲染说明——模型看到的是稳定文本，与界面语言无关。
 pub fn tool_result_body(c: &ToolCallView) -> String {
     let body = crate::units::business::i18n::api::render_receipt(

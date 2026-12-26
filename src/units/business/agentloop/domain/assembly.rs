@@ -24,7 +24,6 @@ use crate::units::business::sandbox::api::GuestOs;
 use crate::units::business::tools::api::{ObservationFact, Observations};
 use crate::units::business::transcript::api::{ContextUsage, SessionEvent};
 use crate::units::business::workbench::api::Bench;
-use crate::units::business::workbench::api::ReadFact;
 use crate::units::pure::registry_model::api::AgentMeta;
 use crate::units::pure::registry_model::api::ToolMode;
 
@@ -119,12 +118,6 @@ pub struct RebuildSpec<'a> {
     pub context: (u64, u8, u8),
     /// 目的：本会话的模型（agent 没填就是核心默认）。
     pub model: Option<String>,
-    /// 目的：过期内容自动清理的开关（落盘在**工作根** meta）。
-    pub freshness: bool,
-    /// 目的：过期内容保底百分比（0 = 不保底；与开关一样从工作根 meta 取）。
-    pub freshness_keep_percent: u8,
-    /// 目的：读台账（回复 id + 正文 + 读事实），重建后与实时一致。
-    pub reads: Vec<(u64, String, ReadFact)>,
     /// 目的：观察账本（写门禁的授权证据），重建后与实时一致。
     pub observations: Vec<ObservationFact>,
     /// 目的：约定文档名单（工作根 meta 的副本）：重建后回合边界仍按它收敛，与实时同一条判据。
@@ -136,7 +129,7 @@ pub struct RebuildSpec<'a> {
     pub usage: Option<ContextUsage>,
 }
 
-/// 目的：装配一条代理会话所需的全部事实（参数、席事实、通道、预算、模型与过期清理开关）。
+/// 目的：装配一条代理会话所需的全部事实（参数、席事实、通道、预算与模型）。
 pub struct ProxySpec<'a> {
     /// 目的：会话参数（身份是代理提示词 `proxy`）。
     pub params: SessionParams,
@@ -148,11 +141,7 @@ pub struct ProxySpec<'a> {
     pub context: (u64, u8, u8),
     /// 目的：本会话的模型（None = 核心默认）。
     pub model: Option<String>,
-    /// 目的：过期内容自动清理的开关（落盘在**工作根** meta）。
-    pub freshness: bool,
-    /// 目的：过期内容保底百分比（0 = 不保底；与开关一样从工作根 meta 取）。
-    pub freshness_keep_percent: u8,
-    /// 目的：约定文档名单（与开关一样从工作根 meta 取；顺序即注入顺序）。
+    /// 目的：约定文档名单（从工作根 meta 取；顺序即注入顺序）。
     pub context_docs: Vec<String>,
 }
 
@@ -203,8 +192,6 @@ pub fn member_tools(ports: &SessionPorts, spec: &MemberSpec<'_>) -> MemberTools 
         .context
         .view(crate::units::business::context::api::ContextRoots {
             shared: sb.shared.clone(),
-            private: sb.private.clone(),
-            private_id: sb.agent.clone(),
         });
     MemberTools {
         face: ToolFace {
@@ -291,7 +278,6 @@ pub fn single_session(
         spec.context,
         a.model.clone().or_else(|| spec.core_model.clone()),
         &ports.compact,
-        None,
     );
     (s, Vec::new())
 }
@@ -318,18 +304,9 @@ pub fn rebuild_single(ports: &SessionPorts, spec: RebuildSpec<'_>) -> AgentSessi
         ports.prompt.text(Segment::CompactPrompt).to_string(),
     );
     // 重建也要恢复上下文预算与最近一次用量：否则重启后自动压缩与状态栏都失忆。
-    apply_knobs(
-        &mut s,
-        spec.context,
-        spec.model,
-        &ports.compact,
-        Some((spec.freshness, spec.freshness_keep_percent)),
-    );
+    apply_knobs(&mut s, spec.context, spec.model, &ports.compact);
     s.set_context_docs(spec.context_docs);
     s.set_docs(spec.docs);
-    for (reply, body, fact) in spec.reads {
-        s.note_read_at(body, reply, fact);
-    }
     s.set_last_usage(spec.usage);
     s
 }
@@ -346,33 +323,22 @@ pub fn proxy_session(ports: &SessionPorts, spec: ProxySpec<'_>) -> AgentSession 
         Some(tools),
         ports.prompt.text(Segment::CompactPrompt).to_string(),
     );
-    apply_knobs(
-        &mut s,
-        spec.context,
-        spec.model,
-        &ports.compact,
-        Some((spec.freshness, spec.freshness_keep_percent)),
-    );
+    apply_knobs(&mut s, spec.context, spec.model, &ports.compact);
     // 名单在建场与重建时装一次：之后盘上怎么改都由回合边界按它收敛（见 docs/session/session-model.md 二）。
     s.set_context_docs(spec.context_docs);
     s
 }
 
-/// 目的：三处整场装配共用的会话参数尾巴：上下文预算、模型、压缩工厂（新鲜度只有重建与代理要恢复）。
+/// 目的：三处整场装配共用的会话参数尾巴：上下文预算、模型、压缩工厂。
 /// 约束：只设参数，不碰转录；顺序保持"先预算、后模型"——预算的上限由模型决定。
 fn apply_knobs(
     s: &mut AgentSession,
     context: (u64, u8, u8),
     model: Option<String>,
     compact: &Arc<dyn CompactChatFactory>,
-    freshness: Option<(bool, u8)>,
 ) {
     let (window, percent, keep_percent) = context;
     s.set_context_budget(window, percent, keep_percent);
     s.set_model(model);
     s.set_compact_factory(Arc::clone(compact));
-    if let Some((on, keep_percent)) = freshness {
-        s.set_context_freshness(on);
-        s.set_freshness_keep_percent(keep_percent);
-    }
 }

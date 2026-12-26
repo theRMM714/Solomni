@@ -1,5 +1,5 @@
 //! 目的：一次模型调用的通道参数与思考档——流式与预算取值、思考片段、树上可用思考档与按根设置。
-//! 管：思考档视图、`set_thinking`、`set_context_freshness`；`llm_opts` / `llm_opts_for` / 思考片段转调 turn（判据只有一处）。
+//! 管：思考档视图、`set_thinking`；`llm_opts` / `llm_opts_for` / 思考片段转调 turn（判据只有一处）。
 //! 不管：通道本身（llm 能力）、会话配置落盘（`config.rs`）。
 //! 联动：api 层的设置接口改思考档；调用参数与会话档位的判据在 `turn::api`。
 //!   本方法族只碰 registry / history / running / sessions 这四个字段。
@@ -168,41 +168,6 @@ impl SessionOpsService {
         self.history.save_meta(&meta)?;
         self.record_config(turn, &root, &meta);
         // 内存里的会话按旧参数装着：整棵丢掉，下一次访问按新档位从转录重建。
-        for s in subtree_of(self.history.as_ref(), &root) {
-            turn.take(&s);
-        }
-        Ok(())
-    }
-
-    /// 目的：切换这条工作的**过期内容替换**开关与保底：写在工作根 meta 上，整棵子树共享。
-    /// 约束：整棵 work tree 有会话在生成时拒绝（发送视图在回合内不换）；切换后丢掉内存里的会话，
-    ///   下一次访问按新开关从转录重建（开关是落盘事实，回放与实时必须同一条请求）。
-    ///   保底 percent 缺省沿用现值；只接受 0..=90（100% 等于永不替换，开关会形同关闭）。
-    pub(crate) fn set_context_freshness(
-        &mut self,
-        turn: &mut Turn,
-        sid: &str,
-        on: bool,
-        keep_percent: Option<u8>,
-    ) -> Result<(), String> {
-        let root = work_root(self.history.as_ref(), sid)?;
-        for s in subtree_of(self.history.as_ref(), &root) {
-            if turn.is_running(&s) {
-                return Err(Turn::running_refusal(&s));
-            }
-        }
-        let mut meta = self.history.meta(&root)?;
-        let keep = keep_percent.unwrap_or(meta.freshness_keep_percent);
-        if keep > 90 {
-            return Err("过期内容保底最多 90%（100% 等于永不替换）".to_string());
-        }
-        if meta.context_freshness == on && meta.freshness_keep_percent == keep {
-            return Ok(());
-        }
-        meta.context_freshness = on;
-        meta.freshness_keep_percent = keep;
-        self.history.save_meta(&meta)?;
-        self.record_config(turn, &root, &meta);
         for s in subtree_of(self.history.as_ref(), &root) {
             turn.take(&s);
         }

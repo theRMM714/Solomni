@@ -153,7 +153,7 @@ function makeSession(overrides) {
     shell: { command: "echo hi", cwd: "/w", started_at: now - 5, finished_at: now - 2, elapsed_secs: 3, exit_code: 0, ok: true, status: "exit", output: "hi" },
     context: { prompt_tokens: 18000, completion_tokens: 432, total_tokens: 18432, window: 128000, exact: true },
     usage_totals: { calls: 3, prompt: 20000, completion: 1200, cache_read: 18000, cache_creation: 0 },
-    context_freshness: false, freshness_keep_percent: 80, context_docs: ["AGENTS.md"],
+    context_docs: ["AGENTS.md"],
     work: { head: { id: 7, author: "tester", time: now - 60, message: "初始提交" }, commits: [], total: 1 },
     workAt: 1, workError: "", workDirty: false, workLoading: false,
   }, overrides || {});

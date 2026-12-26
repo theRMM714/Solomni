@@ -157,7 +157,6 @@ fn history_merge_counts_transcript_lines_not_whole_event_groups() {
     let faces = Faces::from_handle(&handle);
     let spec = SessionSpec {
         context_docs: Some(vec!["AGENTS.md".to_string()]),
-        freshness: None,
         worktree: true,
         name: "w-merge-lines".to_string(),
         kind: PROXY.to_string(),

@@ -198,8 +198,6 @@ pub(crate) fn seed_session(
         multi_nodes: None,
         context_docs: Vec::new(),
         usage_totals: Default::default(),
-        context_freshness: false,
-        freshness_keep_percent: 80,
         name: name.to_string(),
         spec: seeded_spec(kind),
         delegate: false,

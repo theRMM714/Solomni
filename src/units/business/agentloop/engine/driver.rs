@@ -1,5 +1,5 @@
 //! 目的：单 agent 回合驱动——在一条 AgentSession 上跑一个回合（单 agent 的话 / 子会话的任务 / 压缩）。
-//! 管：say / dispatch_task / continue_reply / compact_session 四个方法，以及它们用的私有装配（压缩、发送视图、轮循环接线）。
+//! 管：say / dispatch_task / continue_reply / compact_session 四个方法，以及它们用的私有装配（压缩、轮循环接线）。
 //! 不管：会话类型与状态（归会话单元的 domain）；轮循环本体（在 round.rs）；工具循环（在 tools.rs）；裁决队与提问端口的形状（在 io.rs 与各自端口后）。
 //! 联动：turn 能力的生成流程取 AgentSession 后调这些方法；契约见 docs/session/session-model.md。
 
@@ -380,98 +380,10 @@ fn run_rounds(
     rounds
 }
 
-/// 目的：一轮的发送视图状态——读台账随工具行逐轮增长，每次模型调用前重新判过期。
-///
-/// 约束：只改**派生视图**，不动 `dialogue` 与转录。开关关、没有工作区、判定失败三者都原样返回——
-///   判定失败宁可供旧内容，也不悄悄丢内容。主副本的读对照主线树，私有沙箱的读对照沙箱当前内容。
-///   保底：前 freshness_keep_percent 的内容原样保留（前缀缓存靠它保住），只替换其后的过期读。
-///   读事实由 `note_view` 在每条工具行定稿时记入；渲染在下一次模型调用前发生，同一回合内也能生效。
-struct FreshnessPass {
-    enabled: bool,
-    keep_percent: u8,
-    context: Option<std::sync::Arc<dyn crate::units::business::context::api::ContextHooks>>,
-    reads: Vec<crate::units::business::agentloop::api::ReadAt>,
-    stats: Option<crate::units::business::agentloop::api::FreshnessStats>,
-}
-
-impl FreshnessPass {
-    fn new(s: &AgentSession) -> Self {
-        Self {
-            enabled: s.context_freshness(),
-            keep_percent: s.freshness_keep_percent(),
-            context: s.tools.as_ref().map(|t| t.context.clone()),
-            reads: s.reads().to_vec(),
-            stats: s.freshness_stats(),
-        }
-    }
-
-    /// 目的：把一条刚定稿的工具行里的读事实接进本轮台账——下一轮发送视图就能判它是否过期。
-    fn note_view(&mut self, view: &ToolCallView) {
-        let body = crate::units::business::agentloop::api::tool_result_body(view);
-        for fact in &view.observations {
-            for read in fact.read_facts() {
-                crate::units::business::agentloop::domain::session::record_read_at(
-                    &mut self.reads,
-                    body.clone(),
-                    fact.reply,
-                    read,
-                );
-            }
-        }
-    }
-
-    /// 目的：按当前台账渲染本轮的对话发送视图，并把统计留给会话视图。
-    ///   None = 不做替换；调用方拿到原样的对话切片（`render` 会把 stats 置空，与旧 send_view 同口径）。
-    fn render(
-        &mut self,
-        dialogue: &[crate::units::business::llm::api::Msg],
-    ) -> Vec<crate::units::business::llm::api::Msg> {
-        let computed = self.freshness(dialogue);
-        self.stats = computed.as_ref().map(|(_, stats)| *stats);
-        match computed {
-            Some((view, _)) => view,
-            None => dialogue.to_vec(),
-        }
-    }
-
-    fn freshness(
-        &self,
-        dialogue: &[crate::units::business::llm::api::Msg],
-    ) -> Option<(
-        Vec<crate::units::business::llm::api::Msg>,
-        crate::units::business::agentloop::api::FreshnessStats,
-    )> {
-        if !self.enabled || self.reads.is_empty() {
-            return None;
-        }
-        let context = self.context.as_ref()?;
-        let facts: Vec<crate::units::business::workbench::api::ReadFact> =
-            self.reads.iter().map(|r| r.fact.clone()).collect();
-        if facts.is_empty() {
-            return None;
-        }
-        // 占位符策略：只有内容真变了（Changed）才换；版本变了但那段内容还在（Shifted）照旧供着。
-        let stale: Vec<bool> = context
-            .stale_reads(&facts)
-            .into_iter()
-            .map(|v| v.is_stale())
-            .collect();
-        let judged: Vec<(&crate::units::business::agentloop::api::ReadAt, bool)> =
-            self.reads.iter().zip(stale).collect();
-        // 保底按**字符**算（与压缩估算同一口径：4 字符 ≈ 1 token）。
-        let total_chars: usize = dialogue.iter().map(|m| m.content.chars().count()).sum();
-        let keep_chars = total_chars * self.keep_percent as usize / 100;
-        let (view, mut stats) =
-            crate::units::business::agentloop::api::freshness_view(dialogue, &judged, keep_chars);
-        stats.keep_percent = self.keep_percent;
-        Some((view, stats))
-    }
-}
-
 /// 目的：回合开始前把**约定文档**的上下文向名单收敛一次：该注入的注入、该报变化的报变化、
 ///   已离开名单的停止跟踪，然后才问模型。
 /// 约束：判据在 `AgentSession::plan_context_docs`（名单 = 意图，账本 = 现状），这里只负责问盘与落行；
-///   只追加、不改已发出的行（所以不动已缓存前缀，与过期占位符的"就地替换"是两回事）；
+///   只追加、不改已发出的行（所以不动已缓存前缀）；
 ///   这一席没有判定入口、或 `doc_state` 判不动（返回 None）时一律什么都不做——
 ///   宁可这轮不报变化，也不拿"读不到"当成"变了"或"没变"。
 ///   名单内的文档盘上没有 / 读不出正文时**不记账也不占行**（名单是**候选**），所以会话中途才写出来的
@@ -559,23 +471,7 @@ fn run(
     // 两个回调（流式分片 / 工具完成）都要外送短暂事件：把 emit 借出来共享（顺序因此天然正确）。
     let emit = std::cell::RefCell::new(emit);
     let mut acc = String::new();
-    // 本轮发送视图的活状态：读事实随每条工具行记入，下一次模型调用前重算占位符。
-    // 对话原文始终完整留在 msgs 里；只把渲染后的切片交给通道，不污染转录。
-    let freshness = std::rc::Rc::new(std::cell::RefCell::new(FreshnessPass::new(s)));
     let dialogue = s.dialogue.clone();
-    let mut wrapped_on_round = {
-        let freshness = std::rc::Rc::clone(&freshness);
-        move |round: &Round, sink: &mut dyn FnMut(SessionEvent)| {
-            if let Some(tool) = &round.tool {
-                freshness.borrow_mut().note_view(&tool.view);
-            }
-            on_round(round, sink);
-        }
-    };
-    let mut render = {
-        let freshness = std::rc::Rc::clone(&freshness);
-        move |conversation: &[Msg]| -> Vec<Msg> { freshness.borrow_mut().render(conversation) }
-    };
     let window = s.context_window();
     let rounds = {
         let AgentSession { chat, tools, .. } = s;
@@ -619,17 +515,12 @@ fn run(
             &mut |view: &ToolCallView| {
                 (emit.borrow_mut())(SessionEvent::ToolCall(view.clone()));
             },
-            &mut wrapped_on_round,
+            on_round,
             on_usage,
             sink,
             // 工具层提问端口（围栏这类"装不上就先问"）：用户回答走会话的裁决队。
             io.ask.as_deref(),
-            Some(&mut render),
         )
     };
-    // 本轮记下的读事实与最后一次发送的替换统计回写会话（重建按转录重放同一本账）。
-    let fresh = freshness.borrow();
-    s.reads = fresh.reads.clone();
-    s.set_freshness_stats(fresh.stats);
     rounds
 }

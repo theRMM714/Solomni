@@ -504,8 +504,6 @@ pub(crate) fn guest_lease_follows_the_tier_and_the_proxy_root() {
             multi_nodes: None,
             context_docs: Vec::new(),
             usage_totals: Default::default(),
-            context_freshness: false,
-            freshness_keep_percent: 80,
             name: name.to_string(),
             spec: crate::tests::builders::seeded_spec(kind),
             delegate: false,

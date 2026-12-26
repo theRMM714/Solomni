@@ -518,7 +518,6 @@ pub(crate) fn a_finished_child_notifies_the_proxy_without_dumping_its_transcript
         .call(|core| {
             let spec = d::NewSession {
                 context_docs: None,
-                freshness: None,
                 kind: SINGLE.to_string(),
                 agents: vec![AgentMeta {
                     name: "c1".to_string(),
@@ -641,7 +640,6 @@ pub(crate) fn create_work_with_proxy_mode_makes_a_delegated_session() {
     let (handle, faces) = super::super::ops_with(vec![], vec![]);
     let spec = crate::units::business::session_ops::api::SessionSpec {
         context_docs: None,
-        freshness: None,
         worktree: true,
         name: "w-user-proxy".to_string(),
         kind: PROXY.to_string(),
@@ -803,7 +801,6 @@ pub(crate) fn vm_proxy_root_shell_runs_in_the_shared_guest() {
     let guest = crate::tests::test_guest("proxy-vm-shell");
     let spec = SessionSpec {
         context_docs: None,
-        freshness: None,
         worktree: true,
         name: "w-proxy-vm-shell".to_string(),
         kind: PROXY.to_string(),
@@ -867,7 +864,6 @@ pub(crate) fn proxy_session_exposes_context_usage() {
     let faces = Faces::from_handle(&handle);
     let spec = crate::units::business::session_ops::api::SessionSpec {
         context_docs: None,
-        freshness: None,
         worktree: true,
         name: "w-proxy-ctx".to_string(),
         kind: PROXY.to_string(),
@@ -920,7 +916,6 @@ pub(crate) fn ai_created_child_inherits_the_proxy_environment() {
             move |core| {
                 let spec = d::NewSession {
                     context_docs: None,
-                    freshness: None,
                     kind: SINGLE.to_string(),
                     agents: vec![AgentMeta {
                         name: "a".to_string(),
@@ -953,9 +948,9 @@ pub(crate) fn ai_created_child_inherits_the_proxy_environment() {
     assert_eq!(meta.facts.guest, None, "AI 不能给子会话选虚拟根");
 }
 
-/// 目的：子会话沿根继承过期占位符开关与约定文档名单——不按子 spec 的另一套值走。
+/// 目的：子会话沿根继承约定文档名单——不按子 spec 的另一套值走。
 #[test]
-pub(crate) fn ai_created_child_inherits_root_freshness_and_context_docs() {
+pub(crate) fn ai_created_child_inherits_root_context_docs() {
     let (handle, faces) = super::super::ops_with(vec![module_of("m1")], vec![]);
     let proxy = handle
         .call(|core| core.create_proxy("p-fresh", 1))
@@ -963,17 +958,10 @@ pub(crate) fn ai_created_child_inherits_root_freshness_and_context_docs() {
     handle
         .call({
             let proxy = proxy.clone();
-            move |core| core.set_context_freshness(&proxy, true, Some(60))
-        })
-        .expect("设置根过期占位符");
-    handle
-        .call({
-            let proxy = proxy.clone();
             move |core| core.set_context_docs(&proxy, vec!["AGENTS.md".to_string()])
         })
         .expect("设置根约定文档");
     let root = faces.history.open(&proxy).expect("根 meta").0;
-    assert!(root.context_freshness && root.freshness_keep_percent == 60);
     assert_eq!(root.context_docs, vec!["AGENTS.md".to_string()]);
     let child = handle
         .call({
@@ -981,7 +969,6 @@ pub(crate) fn ai_created_child_inherits_root_freshness_and_context_docs() {
             move |core| {
                 let spec = d::NewSession {
                     context_docs: Some(vec!["IGNORED.md".to_string()]),
-                    freshness: Some((false, 10)),
                     kind: SINGLE.to_string(),
                     agents: vec![AgentMeta {
                         name: "a".to_string(),
@@ -1005,8 +992,6 @@ pub(crate) fn ai_created_child_inherits_root_freshness_and_context_docs() {
         })
         .expect("建子会话");
     let (meta, _) = faces.history.open(&child).expect("子会话落盘");
-    assert!(meta.context_freshness, "过期占位符开关必须沿根继承");
-    assert_eq!(meta.freshness_keep_percent, 60, "保底也沿根继承");
     assert_eq!(
         meta.context_docs,
         vec!["AGENTS.md".to_string()],
@@ -1065,7 +1050,6 @@ pub(crate) fn proxy_creation_rejects_explicit_online_when_the_policy_cannot_reac
     // 无沙箱 + 不版本控制：策略没有出站能力，但因为选了联网档而要拒绝。
     let spec = crate::units::business::session_ops::api::SessionSpec {
         context_docs: None,
-        freshness: None,
         worktree: false,
         name: "w-online".to_string(),
         kind: PROXY.to_string(),

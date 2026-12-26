@@ -1,22 +1,16 @@
-//! 目的：上下文单元的用例实现——写入门禁、过期读取判定、约定文档变化判定。
+//! 目的：上下文单元的用例实现——写入门禁、约定文档变化判定。
 //! 管：`ContextService` / 视图与 `SessionWriteGate`。
 //! 不管：文件读取（端口；实现在 `detail`）、版本库（本单元不依赖它）。
 //! 联动：组合根把 `ContextService` 注入 `Turn`，装配时按会话工作树造视图；引擎与工具只经 `api` 问。
 
 use crate::kernel::ports::Log;
-use crate::units::business::context::api::{
-    Context, ContextHooks, ContextRoots, DocState, ReadVerdict,
-};
-use crate::units::business::context::domain::freshness::verdict;
+use crate::units::business::context::api::{Context, ContextHooks, ContextRoots, DocState};
 use crate::units::business::context::ports::ContentReader;
 use crate::units::business::workbench::api::{
-    Coverage, GateFault, GateItem, Need, OBSERVATION_FORMAT, ObservationFact, ReadFact, VersionRef,
+    Coverage, GateFault, GateItem, Need, OBSERVATION_FORMAT, ObservationFact, VersionRef,
     WriteGate, diff_text, render_hunks,
 };
 use std::sync::Arc;
-
-/// 目的：过期判定读当前文件时的正文上限（超过按已过期处理，避免把超大文件整份读进内存）。
-const FRESHNESS_TEXT_CAP: u64 = 64 * 1024 * 1024;
 
 /// 目的：上下文单元的实现：持有一个只读内容读取端口。
 pub struct ContextService {
@@ -51,44 +45,6 @@ struct ContextView {
 impl ContextHooks for ContextView {
     fn gate(&self, facts: &[ObservationFact]) -> Arc<dyn WriteGate> {
         Arc::new(SessionWriteGate::new(facts, Arc::clone(&self.log)))
-    }
-
-    fn stale_reads(&self, reads: &[ReadFact]) -> Vec<ReadVerdict> {
-        reads
-            .iter()
-            .map(|read| {
-                let root = if read.worktree.is_empty() {
-                    Some(self.roots.shared.as_path())
-                } else if read.worktree == self.roots.private_id {
-                    Some(self.roots.private.as_path())
-                } else {
-                    None
-                };
-                let Some(root) = root else {
-                    return ReadVerdict::Changed;
-                };
-                let Ok(Some(now)) = self.reader.read(root, &read.path, FRESHNESS_TEXT_CAP) else {
-                    return ReadVerdict::Changed;
-                };
-                if now.hash == read.blob {
-                    return ReadVerdict::SameVersion;
-                }
-                if now.truncated || read.window_digest.is_empty() {
-                    return ReadVerdict::Changed;
-                }
-                let Some(text) = now.text.as_deref() else {
-                    return ReadVerdict::Changed;
-                };
-                verdict(
-                    &now.hash,
-                    text,
-                    &read.blob,
-                    read.from,
-                    read.to,
-                    &read.window_digest,
-                )
-            })
-            .collect()
     }
 
     fn doc_state(&self, rel: &str, known: &str, old: Option<&str>, cap: u64) -> Option<DocState> {

@@ -362,8 +362,6 @@ impl Turn {
                 multi_nodes: None,
                 context_docs: Vec::new(),
                 usage_totals: Default::default(),
-                context_freshness: false,
-                freshness_keep_percent: 80,
                 name: child.clone(),
                 spec,
                 delegate: false,

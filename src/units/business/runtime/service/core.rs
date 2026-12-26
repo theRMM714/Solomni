@@ -375,16 +375,6 @@ impl Core {
         }
     }
 
-    pub fn single_reads(
-        &self,
-        sid: &str,
-    ) -> Option<Vec<crate::units::business::agentloop::api::ReadAt>> {
-        match self.turn.session(sid) {
-            Some(Session::Single(s)) => Some(s.reads().to_vec()),
-            _ => None,
-        }
-    }
-
     /// 目的：测试用：往某个会话的流水追加事件（造「压过之后再重启」这类历史）。
     #[allow(dead_code)]
     pub fn history_append(
@@ -636,17 +626,6 @@ impl Core {
     pub(crate) fn set_thinking(&mut self, sid: &str, level: &str) -> Result<(), String> {
         self.session_ops
             .set_thinking(&mut self.turn, self.registry.as_ref(), sid, level)
-    }
-
-    /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）；保底 percent 缺省沿用现值。
-    pub(crate) fn set_context_freshness(
-        &mut self,
-        sid: &str,
-        on: bool,
-        keep_percent: Option<u8>,
-    ) -> Result<(), String> {
-        self.session_ops
-            .set_context_freshness(&mut self.turn, sid, on, keep_percent)
     }
 
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。

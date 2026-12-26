@@ -310,9 +310,7 @@ fn meta(name: &str) -> SessionMeta {
     SessionMeta {
         multi_nodes: None,
         context_docs: Vec::new(),
-        freshness_keep_percent: 80,
         usage_totals: Default::default(),
-        context_freshness: false,
         name: name.to_string(),
         spec: ServiceSpec::plain(SINGLE, "单机"),
         delegate: false,
@@ -371,8 +369,6 @@ impl SessionOps for FakeFaces {
     fn config(&self, _sid: &str) -> Result<SessionConfig, String> {
         self.guard()?;
         Ok(SessionConfig {
-            context_freshness: false,
-            freshness_keep_percent: 80,
             context_docs: Vec::new(),
             sid: "w1".to_string(),
             kind: SINGLE.to_string(),
@@ -499,9 +495,7 @@ impl SessionOps for FakeFaces {
         Ok(history
             .iter()
             .map(|h| SessionView {
-                freshness_keep_percent: 80,
                 context_docs: Vec::new(),
-                freshness_stats: None,
                 usage_totals: Default::default(),
                 sid: h.name.clone(),
                 kind: h.kind.clone(),
@@ -514,7 +508,6 @@ impl SessionOps for FakeFaces {
                 sandbox_capabilities: Vec::new(),
                 permission_profile: "offline".to_string(),
                 permission_label: "离线".to_string(),
-                context_freshness: false,
                 thinking: crate::units::business::session_ops::api::ThinkingView {
                     level: None,
                     default_level: None,
@@ -629,9 +622,7 @@ impl RuntimeOps for FakeFaces {
     fn activate(&self, _sid: &str) -> Result<SessionView, String> {
         self.guard()?;
         Ok(SessionView {
-            freshness_keep_percent: 80,
             context_docs: Vec::new(),
-            freshness_stats: None,
             usage_totals: Default::default(),
             sid: "w1".to_string(),
             kind: SINGLE.to_string(),
@@ -644,7 +635,6 @@ impl RuntimeOps for FakeFaces {
             sandbox_capabilities: Vec::new(),
             permission_profile: "offline".to_string(),
             permission_label: "离线".to_string(),
-            context_freshness: false,
             thinking: crate::units::business::session_ops::api::ThinkingView {
                 level: None,
                 default_level: None,

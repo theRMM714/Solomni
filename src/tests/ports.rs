@@ -53,8 +53,6 @@ fn meta(name: &str) -> SessionMeta {
         multi_nodes: None,
         context_docs: Vec::new(),
         usage_totals: Default::default(),
-        context_freshness: false,
-        freshness_keep_percent: 80,
         name: name.to_string(),
         spec: ServiceSpec::plain(SINGLE, "单机"),
         delegate: false,

@@ -172,7 +172,6 @@ impl Handle {
                     workspace: Some(meta.workspace.id.clone()),
                     root: None,
                     worktree: meta.worktree,
-                    freshness: Some((meta.context_freshness, meta.freshness_keep_percent)),
                     context_docs: Some(meta.context_docs.clone()),
                 };
                 let created = self.create_session_call(caller, &spec)?;
@@ -389,16 +388,6 @@ impl Handle {
                 let sid = s("session_id");
                 let level = s("level");
                 self.call(move |core| core.set_thinking(&sid, &level))?;
-                Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
-            }
-            "set_context_freshness" => {
-                let sid = s("session_id");
-                let on = args.get("on").and_then(|v| v.as_bool()).unwrap_or(false);
-                let keep_percent = args
-                    .get("keep_percent")
-                    .and_then(|v| v.as_u64())
-                    .map(|v| v.min(u8::MAX as u64) as u8);
-                self.call(move |core| core.set_context_freshness(&sid, on, keep_percent))?;
                 Ok(CommandResult::Done(serde_json::json!({ "ok": true })))
             }
             "set_context_docs" => {
@@ -1042,7 +1031,6 @@ impl Core {
             // 外部根是**工作区**的属性：只有新建工作区时才有意义（加进已有工作区时由它决定）。
             root: spec.root.clone(),
             worktree: spec.worktree,
-            freshness: spec.freshness,
             context_docs: spec.context_docs.clone(),
         };
         // 有父 = 子工作（`create_work_inner` 直接给 parent）；没有父 = 顶层会话，走同一个入口包装。

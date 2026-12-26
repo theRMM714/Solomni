@@ -524,7 +524,6 @@ pub(crate) fn create_work_validates_user_choices() {
     // 单模式的**组合语义**：点名多个 = 并成一个临时组合（模块去重、保序；模型取核心默认）。
     let two_agents = SessionSpec {
         context_docs: None,
-        freshness: None,
         worktree: true,
         name: "x".to_string(),
         kind: SINGLE.to_string(),
@@ -638,11 +637,6 @@ pub(crate) fn context_docs_inject_at_dialogue_head() {
         "上下文里是 user 角色（全 system 的请求被供应商拒收）"
     );
     assert_eq!(history[0].content, doc.line, "对话正文与转录行逐字相同");
-    // 注入不是"读工具读到的"：不进观察账本，否则等于允许不经 read 整份覆盖这份文档。
-    assert!(
-        core.single_reads(&sid).is_none_or(|r| r.is_empty()),
-        "注入内容不进读台账 / 观察账本"
-    );
 }
 
 /// 目的：约定文档账本（路径 → 整份指纹与可做行差异的正文）在**重建后与实时逐条一致**。

@@ -35,8 +35,7 @@ pub use crate::units::business::agentloop::domain::reply::{reply_msgs, tool_resu
 #[allow(unused_imports)]
 pub use crate::units::business::agentloop::domain::session::{
     AgentSession, CompactChatFactory, CompactChatSpec, CompactionPlan, DocAction, DocSeen,
-    FRESHNESS_MIN_SAVED_CHARS, FreshnessStats, ReadAt, SessionParams, TurnRun, delta_visible,
-    expired_note, freshness_view, stream_piece, summary_message, unique_work_name,
+    SessionParams, TurnRun, delta_visible, stream_piece, summary_message, unique_work_name,
 };
 #[allow(unused_imports)]
 pub use crate::units::business::agentloop::engine::io::{CompactedTurn, TurnIo};

@@ -208,7 +208,6 @@ impl SessionOpsService {
                     sandbox: sandbox_decl.clone(),
                     // 代理不特殊：用的仍是这次解析出来的执行环境（创建必选，没有缺省项）。
                     profile: spec.permission,
-                    freshness: spec.freshness,
                     docs: spec.context_docs.as_deref(),
                     worktree,
                 },
@@ -286,33 +285,26 @@ impl SessionOpsService {
 
         let name = spec.name.clone();
         let agent_names: Vec<String> = metas.iter().map(|m| m.name.clone()).collect();
-        // 过期内容替换/保底与约定文档名单都是**工作根**的会话级事实：顶层由创建向导决定，子会话沿根继承。
-        // 子会话自己带的 freshness/context_docs 不生效——否则会出现「实时按子 spec，重建按根 meta」两套口径。
-        let (freshness_on, freshness_keep, docs) = if let Some(root_meta) = &parent_meta {
-            (
-                root_meta.context_freshness,
-                root_meta.freshness_keep_percent,
-                root_meta.context_docs.clone(),
-            )
-        } else {
-            let (on, keep) = spec.freshness.unwrap_or((false, 80));
-            // 约定文档名单：没选取登记处默认，选了先过 `validate_context_list` 同一把尺子。
-            //   落一份具体名单而非引用——登记处怎么改都不影响这条会话，回放与实时才产出同一条请求。
-            let docs = match &spec.context_docs {
-                Some(list) => {
-                    crate::units::business::catalog::registry::api::validate_context_list(list)
-                        .map_err(|e| format!("创建被拒：{}", e))?;
-                    list.clone()
+        // 约定文档名单是**工作根**的会话级事实：顶层由创建向导决定，子会话沿根继承。
+        // 子会话自己带的 context_docs 不生效——否则会出现「实时按子 spec，重建按根 meta」两套口径。
+        let docs = match &parent_meta {
+            Some(root_meta) => root_meta.context_docs.clone(),
+            None => {
+                // 约定文档名单：没选取登记处默认，选了先过 `validate_context_list` 同一把尺子。
+                //   落一份具体名单而非引用——登记处怎么改都不影响这条会话，回放与实时才产出同一条请求。
+                match &spec.context_docs {
+                    Some(list) => {
+                        crate::units::business::catalog::registry::api::validate_context_list(list)
+                            .map_err(|e| format!("创建被拒：{}", e))?;
+                        list.clone()
+                    }
+                    None => registry.app_settings().context_docs,
                 }
-                None => registry.app_settings().context_docs,
-            };
-            (on, keep, docs)
+            }
         };
         let mut meta = SessionMeta {
             multi_nodes: None,
             usage_totals: Default::default(),
-            context_freshness: freshness_on,
-            freshness_keep_percent: freshness_keep,
             context_docs: docs,
             name: name.clone(),
             spec: decl,
@@ -616,9 +608,6 @@ impl SessionOpsService {
                     &policy,
                     &meta.workspace,
                 );
-                // 过期清理是**落盘事实**：装配时按 meta 装回开关与保底，默认关。
-                s.set_context_freshness(meta.context_freshness);
-                s.set_freshness_keep_percent(meta.freshness_keep_percent);
                 // 名单也装进会话运行态：回合边界的收敛按它判（新建时没写出的文档之后能补上）。
                 s.set_context_docs(meta.context_docs.clone());
                 // 约定文档按名单顺序注入**历史头部**：建会话这一刻读盘定稿，落成转录里的系统行——
@@ -769,7 +758,6 @@ impl SessionOpsService {
             granted_at,
             sandbox,
             profile,
-            freshness,
             docs,
             worktree,
         } = seed;
@@ -790,7 +778,6 @@ impl SessionOpsService {
         }
         // 先解析核心通道：没有模型就不建（工作区都还没有，失败什么都不留）。
         registry.core_channel()?;
-        let (freshness_on, freshness_keep) = freshness.unwrap_or((false, 80));
         // 形状取类型表里那一份（段、角色、流程）；工具面由开放配置决定。
         let spec = self.decls.spec_of(kind).ok_or_else(|| {
             format!(
@@ -810,8 +797,6 @@ impl SessionOpsService {
         let mut meta = SessionMeta {
             multi_nodes: None,
             usage_totals: Default::default(),
-            context_freshness: freshness_on,
-            freshness_keep_percent: freshness_keep,
             context_docs: doc_list,
             name: name.to_string(),
             spec,

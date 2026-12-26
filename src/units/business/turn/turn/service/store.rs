@@ -42,9 +42,6 @@ impl Turn {
             multi_nodes: None,
             context_docs: Vec::new(),
             usage_totals: Default::default(),
-            // 子会话的开关与保底沿**工作根**继承：重建时取自根 meta，这两格只是占位。
-            context_freshness: false,
-            freshness_keep_percent: 80,
             name: child.clone(),
             spec: child_spec,
             delegate: false,
