@@ -19,6 +19,5 @@
 | `src/units/business/workbench/domain/benches.rs` | 一次工作的全部工作面 `Benches`（共享区根 / 会话根 / 每席一份 `Bench` / 路径翻译器），按 agent 取 |
 | `src/units/business/workbench/domain/filter.rs` | 工作区过滤的唯一名单与匹配规则：`.workignore` 的文件名与播种内容、把规则文本编译成与 git 同引擎的匹配器（`Rules`）、按相对路径判定忽略（命中的目录连带整棵子树）；内容面与检索面都从这里取规则 |
 | `src/units/business/workbench/domain/roots.rs` | 寻址根与用量（`WorkRoots` / `WorkFiles` / `AreaUsage` / `WorkUsage`）与文件名净化 `safe_file_name` |
-| `src/units/business/workbench/domain/readfact.rs` | 读取事实 `ReadFact`：哪个工作树、哪个路径、读到哪几行、当时的整份指纹与行窗口指纹（随工具行落盘，过期由 `context` 派生） |
 | `src/units/business/workbench/domain/observed.rs` | 观察事实 `ObservationFact`：工具行落盘的「读过没有、读到哪」（路径、版本、覆盖行段 `Coverage`、总行数、来源、`read_window`）与格式号 `OBSERVATION_FORMAT`；门禁与写回执都从这里取 |
 | `src/units/business/workbench/domain/policy.rs` | 工作台策略的内部契约：策略 id、能力位、围栏需求 `fence_requirement()` → `FenceRequirement{required, shared}`（`SharedAccess`，由 `shared_writable` 派生）与按会话工作树开关取策略的 `policy_for_worktree`；开一席的现场 `PlanRequest` 与产出 `BenchPlan`（执行者、版本化回合钩子 `BenchDriver`）；按 id 取的策略表 `BenchPolicies` / `Policies`；共享区版本化动作的整组名单 `SHARED_TOOLS` 与能力位 `VERSIONS_CAP`；实现都在 `versions`（`versioned` 与 `plain`） |

@@ -8,9 +8,8 @@ title: 上下文管理
 mutation:
   schedule: weekly
   files:
-    - src/units/business/context/domain/freshness.rs
     - src/units/business/context/service.rs
 cases:
   - id: cargo/tests::context
     tier: T1
-    note: 过期读取按内容判定（同版本/移位/改动/消失）、共享与私有工作树分离、约定文档变化与截断
+    note: 写入门禁与约定文档变化判定（当前实现）

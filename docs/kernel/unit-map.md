@@ -24,11 +24,9 @@
 | `crates/kernel/src/kernel/contracts/run.rs` | 宿主执行端口的中性回执 `RunOutcome`（跑没跑、轻重、输出、说明；不含业务语义与文案） |
 | `crates/kernel/src/kernel/contracts/fence.rs` | 围栏**意图**：`FencePlan`（`home` / `cwd` / `grants` / `net`）、`Grant`（`path` + `Access` + `Reach`）、`NetPolicy`、`FenceRunPolicy` 与 `FenceBlocked`：纯数据，不含任何平台词汇 |
 | `crates/kernel/src/kernel/domain/actor.rs` | 命令队列（`Actor<S>`）：把一份核心状态搬到它自己的线程上，命令按到达顺序逐条执行，一条命令 panic 不带走整个核心；线程退出与 panic 都落日志。不含命令的业务语义 |
-| `crates/kernel/src/kernel/domain/hash.rs` | 内容指纹 SHA-256：增量实现（`Sha256` / `content_hash` / `is_content_hash`），共享区内容寻址与运行包/素材指纹的唯一键（纯逻辑，对外经 `api::hash`） |
-| `crates/kernel/src/kernel/domain/fs.rs` | 文件事务的纯形状：`Expect`（`Any` / `Absent` / `Version`）、`Fault`（稳定码 `FS_*` + 中文原因）与失败码常量；事务本身在 `crates/kernel/src/kernel/detail/fs.rs`（对外经 `api::fs`） |
 | `crates/kernel/src/kernel/domain/path_bridge.rs` | 路径方言桥：`PathDialect`（`Posix` / `Windows`）与 `PathBridge`（`for_session` / `to_guest` / `round_trips`），把宿主路径与客机路径互译（POSIX 镜像 `/solomni-host`、Windows 镜像 `C:\solomni-host` 与 UNC 段）；虚拟机的路径书写与宿主的视图路径共用这一份（纯逻辑，对外经 `api::path_bridge`） |
 | `crates/kernel/src/kernel/domain/fence.rs` | 沙箱策略对机制的要求与本次模式（`SandboxRequirements` / `SandboxMode`）、按次租约生成：纯机制 |
-| `crates/kernel/src/kernel/domain/path.rs` | 路径的对外书写形式（门面）：把路径统一写成 `/` 分隔的字符串；拆出 UNC 的 server / share，并给出落点身份 `Locus` 的键；平台实现在 `crates/kernel/src/kernel/domain/path/windows.rs` / `crates/kernel/src/kernel/domain/path/unix.rs` |
+| `crates/kernel/src/kernel/domain/path.rs` | 路径的对外书写形式（门面）：把路径统一写成 `/` 分隔的字符串，并重导出 `solomni_fs::path` 的 UNC 纯逻辑与 `Locus`；落点身份实现已下沉到 `crates/fs/src/locus.rs`，对外经 `api::locus`；平台路径后端在 `crates/kernel/src/kernel/domain/path/windows.rs` / `crates/kernel/src/kernel/domain/path/unix.rs` |
 | `crates/kernel/src/kernel/domain/path/windows.rs` | `path` 的 Windows 后端：把 `\\?\` / `\\?\UNC\` 扩展前缀还原成普通写法 |
 | `crates/kernel/src/kernel/domain/path/unix.rs` | `path` 的非 Windows 后端：没有扩展前缀，原样返回 |
 | `crates/kernel/src/kernel/domain/platform.rs` | 平台事实：可执行文件后缀、PATH 列表分隔符、宿主路径大小写语义、Windows 授权事实、宿主 OS / 架构与卷键 / UNC 纯判断、文件管理器程序名（`FOLDER_OPENER`）与一次性子进程收尸语义（`CHILD_REAP_NEEDED`） |
@@ -44,8 +42,7 @@
 | `crates/kernel/src/kernel/detail/host_probe/linux.rs` | `HostProbe` 的 Linux 虚拟化事实：`/dev/kvm` 存在 |
 | `crates/kernel/src/kernel/detail/host_probe/macos.rs` | `HostProbe` 的 macOS 虚拟化事实：恒可用 |
 | `crates/kernel/src/kernel/detail/host_probe/other.rs` | `HostProbe` 的兜底虚拟化事实：如实不可用 |
-| `crates/kernel/src/kernel/detail/fs_meta.rs` | 宿主文件元数据原语（门面）：可执行位、软链、私密权限、占用估算、链接判定与可执行脚本；按平台选中 `crates/kernel/src/kernel/detail/fs_meta/{windows,unix,other}.rs` |
-| `crates/kernel/src/kernel/detail/fs.rs` | 文件事务机制：`transact_with` 按路径排序取锁（进程内互斥 + 跨进程 `lock_within`）、同一目录暂存、一次发布、`Expect` 在锁内比对、失败整体回滚；`write` / `write_private` / `append` / `stream_into` / `ensure_dir` / `remove_tree` / `copy_file` / `move_file` / `within` 都从这里走；`LockSpace` 的锁目录由组合根经 `install_lock_space` 注入 |
+| `crates/kernel/src/kernel/detail/fs_meta.rs` | 宿主文件元数据原语（门面）：可执行位、软链、占用估算、链接判定与可执行脚本；`restrict_private_file` 转发 `solomni_fs::fs`；按平台选中 `crates/kernel/src/kernel/detail/fs_meta/{windows,unix,other}.rs` |
 | `crates/kernel/src/kernel/detail/fs_meta/windows.rs` | `fs_meta` 的 Windows 后端：可执行性按文件、权限位空操作、重解析点判定、占用按长度 |
 | `crates/kernel/src/kernel/detail/fs_meta/unix.rs` | `fs_meta` 的 Unix 后端：模式位、软链、0600、块占用、0755 脚本 |
 | `crates/kernel/src/kernel/detail/fs_meta/other.rs` | `fs_meta` 的兜底后端：没有模式位与软链，如实降级 |
@@ -58,11 +55,6 @@
 | `crates/kernel/src/kernel/detail/space/unix.rs` | `space` 的 Unix 后端：`statvfs` |
 | `crates/kernel/src/kernel/detail/space/windows.rs` | `space` 的 Windows 后端：`GetDiskFreeSpaceExW` |
 | `crates/kernel/src/kernel/detail/space/other.rs` | `space` 的兜底后端：如实返回 None |
-| `crates/kernel/src/kernel/detail/lock.rs` | 跨进程文件锁的协议（门面）：`lock_within` 打开锁文件、25ms 轮询 `try_lock`、有界等待；`try_lock` 非阻塞拿锁（有人持着给 `None`）；`held` 只问不拿（不建锁文件）。超时与打开失败都报原因 |
-| `crates/kernel/src/kernel/detail/lock/tests.rs` | 文件锁协议的契约用例：真文件真句柄，拿到后第二次在等待上限内超时、放掉后可再拿（`#[cfg(test)] mod tests;` 指向） |
-| `crates/kernel/src/kernel/detail/locus.rs` | 落点身份（门面）：按卷 + 文件 id 判同一物理对象与物理包含；平台实现在 `crates/kernel/src/kernel/detail/locus/windows.rs` / `crates/kernel/src/kernel/detail/locus/unix.rs` |
-| `crates/kernel/src/kernel/detail/locus/windows.rs` | `locus` 的 Windows 后端：卷序列号 + 文件 id、UNC 与映射盘判定 |
-| `crates/kernel/src/kernel/detail/locus/unix.rs` | `locus` 的非 Windows 后端：设备号 + inode、网络路径恒 false |
 | `crates/kernel/src/kernel/detail/io.rs` | IO 面（门面）：唯一直接碰 OS / 网络 / 进程 / 时钟的一层，声明 IO 子模块（`env`：进程环境；`net`：出站网络与入站回环；`admit`：并发准入） |
 | `crates/kernel/src/kernel/detail/io/net.rs` | 网络原语（门面）：声明 `backend` / `loopback` / `outbound` / `tcp`；出站让 ureq 与 reqwest 两条通道共用一份平台 TLS 决策，入站与回环 TCP 也只在这里落地 |
 | `crates/kernel/src/kernel/detail/io/net/backend.rs` | 平台 TLS 装配门面：三个出口（ureq 的 TLS 配置、reqwest 构建器注入、后端名称），按平台选中 `backend/{windows,unix}.rs` |
@@ -150,3 +142,27 @@
 | `crates/kernel/src/kernel/detail/acl/windows/access.rs` | 写 DACL 的资格预检：`owner_is_current_user` / `can_write_dacl` / `current_user_sid` 与模拟令牌、句柄与内存收尾 |
 | `crates/kernel/src/kernel/detail/acl/windows/sid.rs` | SID 的文本与二进制互转（`sid_to_string` / `sid_from_string`）；ACL 与台账共用同一份解析 |
 | `crates/kernel/src/kernel/detail/acl/windows/tests.rs` | ACL 纯逻辑单测：ACE 布局解析、身份判等、继承位、通用位展开与覆盖、完整性标签解析与挡写判据 |
+
+## solomni-fs：下沉的通用文件原语
+
+`crates/fs`（`solomni-fs`）不依赖任何产品单元；kernel 的 `api::fs` / `api::hash` / `api::lock` / `api::locus` 只做转发。`solomni-filetools` 直接依赖本 crate。
+
+| 文件 | 职责 |
+| --- | --- |
+| `crates/fs/src/lib.rs` | crate 入口：声明 `fs` / `hash` / `lock` / `locus` / `path` 与测试夹具 |
+| `crates/fs/src/fs.rs` | 文件原语模块入口：重导出形状、事务实现与私密文件权限 |
+| `crates/fs/src/fs/shape.rs` | 文件事务的纯形状：`Expect`、`Fault`、`FS_*` 稳定失败码 |
+| `crates/fs/src/fs/detail.rs` | 文件事务实现：`LockSpace`、`Tx`、`transact_with`、`write` / `stream_into`、锁内 `Expect` 比较与失败回滚 |
+| `crates/fs/src/fs/private.rs` | 私密文件权限的平台选择入口 |
+| `crates/fs/src/fs/private/windows.rs` | Windows 私密文件权限后端 |
+| `crates/fs/src/fs/private/unix.rs` | Unix 0600 私密文件权限后端 |
+| `crates/fs/src/fs/private/other.rs` | 其余平台的权限后端 |
+| `crates/fs/src/fs/tests.rs` | 文件事务契约测试：版本、互斥、回滚与越界 |
+| `crates/fs/src/hash.rs` | 内容指纹 SHA-256：增量 `Sha256`、`content_hash` 与 `is_content_hash` |
+| `crates/fs/src/lock.rs` | 跨进程文件锁协议：`lock_within` / `try_lock` / `held` |
+| `crates/fs/src/lock/tests.rs` | 文件锁协议的真实文件测试 |
+| `crates/fs/src/locus.rs` | 落点身份门面：按卷 + 文件 id 判同一物理对象与包含 |
+| `crates/fs/src/locus/windows.rs` | Windows 落点后端：卷序列号 + 文件 id、UNC 与映射盘判定 |
+| `crates/fs/src/locus/unix.rs` | 非 Windows 落点后端：设备号 + inode |
+| `crates/fs/src/path.rs` | 路径纯逻辑：UNC 拆分与 `is_unc` |
+| `crates/fs/src/testkit.rs` | 测试临时目录与软链夹具 |
