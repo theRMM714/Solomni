@@ -651,3 +651,54 @@ fn filetools_commands_are_shell_bound_cli_declarations() {
             .contains("read")
     );
 }
+
+/// 目的：独立 work CLI 的 17 条命令走同一本 commands；与 product 的 work_* 会话工具分开。
+#[test]
+fn work_cli_commands_are_declarations_of_the_standalone_work_cli() {
+    let names = [
+        "init",
+        "set-upstream",
+        "info",
+        "status",
+        "add",
+        "commit",
+        "push",
+        "pull",
+        "history",
+        "log",
+        "show",
+        "diff",
+        "restore",
+        "ignore",
+        "sync",
+        "clone",
+        "version",
+    ];
+    for name in names {
+        let id = format!("work_cli_{}", name.replace('-', "_"));
+        let cmd = book()
+            .commands()
+            .iter()
+            .find(|c| c.name == id)
+            .unwrap_or_else(|| panic!("命令簿里没有 {id}"));
+        assert!(!cmd.tool, "{id} 不应进工具总表");
+        assert_eq!(cmd.runtime, Runtime::None);
+        assert_eq!(cmd.cli, vec!["work".to_string(), name.to_string()]);
+    }
+    let session = book()
+        .commands()
+        .iter()
+        .find(|c| c.name == "work_status")
+        .expect("会话 work_status 仍在");
+    assert!(session.tool);
+    assert!(session.cli.is_empty(), "会话 work_* 不占 work CLI 的词");
+    let op = ops().find("work_cli_add").expect("work_cli_add 有 op");
+    let paths = &op.schema.params.as_ref().unwrap()["paths"];
+    assert!(paths.rest);
+    assert_eq!(paths.ty.name(), "array");
+    assert!(
+        catalog::help_for_words(&["work"], false)
+            .unwrap()
+            .contains("clone")
+    );
+}

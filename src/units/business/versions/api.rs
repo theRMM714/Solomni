@@ -290,9 +290,13 @@ pub trait Versions: Send + Sync {
     ) -> Result<solomni_work::cli::CliOutcome, String>;
 }
 
-/// 目的：本单元拥有的 命令声明（`commands.yaml`）；组合根的 `catalog` 显式收取后拼进 `CommandBook`。
+/// 目的：本单元拥有的 命令声明（会话 work_* 在 `commands.yaml`，独立 work CLI 在 `work_cli_commands.yaml`）；组合根的 `catalog` 显式收取后拼进 `CommandBook`。
 pub fn commands() -> Result<Vec<solomni_cli::Command>, String> {
     let book = solomni_cli::CommandBook::from_yaml(include_str!("commands.yaml"))
         .map_err(|e| format!("versions 的 命令声明非法：{e}"))?;
-    Ok(book.commands().to_vec())
+    let cli = solomni_cli::CommandBook::from_yaml(include_str!("work_cli_commands.yaml"))
+        .map_err(|e| format!("versions 的 work CLI 命令声明非法：{e}"))?;
+    let mut out = book.commands().to_vec();
+    out.extend(cli.commands().to_vec());
+    Ok(out)
 }

@@ -5,7 +5,7 @@
 
 use crate::presentation::cli::handlers::{
     CoreRegistry, create_session_handler, exit_handler, filetools_handler, modules_handler,
-    proxy_handler, rescan_handler, single_handler, web_handler,
+    proxy_handler, rescan_handler, single_handler, web_handler, work_cli_handler,
 };
 use solomni_cli::HandlerRegistry;
 
@@ -27,6 +27,16 @@ fn build() -> CoreRegistry {
         registry
             .bind(cmd.name.clone(), filetools_handler)
             .unwrap_or_else(|e| panic!("filetools CLI handler 注册失败：{}", e));
+    }
+    let versions = crate::units::business::versions::api::commands()
+        .unwrap_or_else(|e| panic!("versions 命令声明非法：{}", e));
+    for cmd in versions
+        .into_iter()
+        .filter(|c| c.name.starts_with("work_cli_"))
+    {
+        registry
+            .bind(cmd.name.clone(), work_cli_handler)
+            .unwrap_or_else(|e| panic!("work CLI handler 注册失败：{}", e));
     }
     registry
         .bind("single", single_handler)

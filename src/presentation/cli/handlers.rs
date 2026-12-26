@@ -199,3 +199,21 @@ pub(crate) fn filetools_handler(
     crate::presentation::cli::write_out(format_args!("{}", reply.text), false);
     Outcome::Done(reply.code)
 }
+
+/// 目的：独立 work CLI 的终端 handler：统一 schema 已校验参数，按同一份声明重建 old CLI 的 argv 并回显。
+pub(crate) fn work_cli_handler(
+    ctx: &CliContext,
+    _system: &(dyn System + 'static),
+    op: &Op,
+    args: &Value,
+) -> Outcome {
+    let (stdout, stderr, code) =
+        crate::presentation::cli::work_cli_execute(op, args, ctx.opts.json);
+    if !stdout.is_empty() {
+        crate::presentation::cli::write_out(format_args!("{}", stdout), false);
+    }
+    if !stderr.is_empty() {
+        crate::presentation::cli::write_err(format_args!("{}", stderr));
+    }
+    Outcome::Done(code)
+}
