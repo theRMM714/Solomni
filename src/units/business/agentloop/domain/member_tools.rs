@@ -700,8 +700,8 @@ pub fn catalog_of(
 }
 
 /// 目的：把一条能力 id 投影成人类 CLI 前缀（不含 solomni）。有 cli 路径的用命令表；
-///   模块工具用 模块 工具；其余走已有的 tool run 资源（`work_*` 不再猜 `work add`：
-///   `solomni work <子命令>` 是独立 work CLI 的名称，不是会话 work 命令）。
+///   会话 work_* 投影回同一个 `work <动词>` 资源词（与独立 work CLI 同一个 CLI 指令；
+///   本地/端点由 work 入口的 try_remote 判断）；模块工具用 模块 工具；其余走 tool run。
 pub(crate) fn shell_cli_spelling(
     id: &str,
     commands: Option<&crate::units::business::tools::api::CommandBook>,
@@ -711,6 +711,9 @@ pub(crate) fn shell_cli_spelling(
         && !cmd.cli.is_empty()
     {
         return cmd.cli.join(" ");
+    }
+    if let Some(rest) = id.strip_prefix("work_") {
+        return format!("work {}", rest.replace('_', "-"));
     }
     if let Some((module, name)) = id.split_once('.')
         && modules
@@ -868,6 +871,20 @@ mod tests {
                 .unwrap()
                 .fence_prep_secs,
             Some(1)
+        );
+    }
+    /// 目的：shell-only 的 work_* 也投影成资源名词+动词（同一个 work CLI 词，不落到 tool run）。
+    #[test]
+    fn shell_only_work_tools_project_to_the_work_resource_cli() {
+        let modules = std::collections::BTreeMap::new();
+        assert_eq!(shell_cli_spelling("work_pull", None, &modules), "work pull");
+        assert_eq!(
+            shell_cli_spelling("work_status", None, &modules),
+            "work status"
+        );
+        assert_eq!(
+            shell_cli_spelling("work_push_squash", None, &modules),
+            "work push-squash"
         );
     }
 }
