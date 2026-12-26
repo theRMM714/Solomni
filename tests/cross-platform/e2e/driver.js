@@ -1,7 +1,7 @@
 // e2e 驱动（L4，由 orchestrator.js 调起）：隔离根内跑，绝不动真实 .home/ 与 session/。
-// 覆盖：agent 登记处 → 单 agent（1 个 agent 带多模块）+ 内置 write 落私沙箱
+// 覆盖：agent 登记处 → 单 agent（1 个 agent 带多模块）+ 经 shell 调 solomni filetools 落私沙箱
 //       → 协作（非代拟）跑完交付 → 代拟（复用+组装）确认后名单写回 meta 并建出沙箱
-//       → 外部工具 cwd / 绝对路径 / 自由格式补丁 / 正文+信封 / 原生多调用（协议形状由假供应商核对）
+//       → 外部工具 cwd / 绝对路径 / shell 调 filetools 打补丁 / 正文+信封 / 原生多调用（协议形状由假供应商核对）
 //       → MCP 常驻服务：模块声明的服务操作进工具面，经真进程调用，回执与本地计算的摘要对账。
 //       → 通用资产：PNG / MP4 上传 → 提交文件预览给媒体类型 / 指纹 / 大小，二进制产物走 work_add + work_commit + work_push。
 //       → 父死子亡：核心被强杀后，常驻服务的进程跟着消失（最后一步，核心一死就没有后续场景了）。
@@ -491,7 +491,7 @@ assert((await reg('upsert_agent', { name: '双子', modules: ['research', 'revie
 });
 
 await journey('single-write', async () => {
-// 单 agent（模块无外部工具）：内置 write 落在该 agent 私沙箱
+// 单 agent（模块无外部工具）：文件改动经 shell 调 solomni filetools，落在该 agent 私沙箱
 name1 = 'e2e-single-' + Date.now();
 const c1 = await api('POST', '/api/commands/create_session', {
   sandbox: HOST_SANDBOX,
@@ -505,13 +505,16 @@ assert(/kind: single/.test(meta1), 'meta.spec.kind = single', meta1.split('\n').
 const said = await act(name1, 'send_message', { text: '记一笔' });
 assert(said.status === 200, '单 agent 发言', said.text.slice(0, 200));
 const note = path.join(dir(name1), '专属', 'mock-note.txt');
-assert(fs.existsSync(note) && fs.readFileSync(note, 'utf8') === '来自内置工具', '内置 write 落在该 agent 私沙箱', note);
+const noteBytes = fs.existsSync(note) ? fs.readFileSync(note) : Buffer.alloc(0);
+assert(fs.existsSync(note) && noteBytes.toString('utf8') === '来自 filetools', 'shell 调 filetools write 新建落在该 agent 私沙箱（不带 --expect 只新建）', note);
 
 // 转录结构：一轮模型调用 = 一行，工具调用自成一条 tool 行
 const l1 = await lines(name1);
 assert(l1.map((x) => x.id).join() === '0,1,2', '一次工具循环 = 用户行 + 工具行 + 文本行（id 连续）', JSON.stringify(l1.map((x) => x.id)));
 const t1 = (l1[1] || {}).tool || {};
-assert(t1.name === 'write' && t1.ok === true && t1.module === '', '工具调用是一条 tool 行（内置工具 module 为空）', JSON.stringify(t1).slice(0, 200));
+const noteSha = require('crypto').createHash('sha256').update(noteBytes).digest('hex');
+assert(t1.name === 'shell' && t1.ok === true && t1.module === '', '文件改动经 shell 落成一条 tool 行（系统工具 module 为空）', JSON.stringify(t1).slice(0, 300));
+assert(String(t1.output || '').includes('"version": "' + noteSha + '"'), 'write 回执带 version，且等于落盘文件原始字节的 SHA-256', String(t1.output || '').slice(0, 300));
 assert(l1[2] && !l1[2].tool, '最后一行是纯文本行', JSON.stringify(l1[2] || {}).slice(0, 160));
 
 });
@@ -716,9 +719,10 @@ const s1f = await act(name1f, 'send_message', { text: '坏信封' });
 assert(s1f.status === 200, '非法信封发言', s1f.text.slice(0, 200));
 const lf = await lines(name1f);
 const tf = lf.filter((x) => x.tool).pop() || {};
-assert(tf.tool && tf.tool.ok === false && tf.tool.name === 'write', '非法信封 → 一条 ok=false 的工具行（名字打捞为 write）', JSON.stringify(tf.tool || {}).slice(0, 200));
+assert(tf.tool && tf.tool.ok === false && tf.tool.name === 'shell', '非法信封 → 一条 ok=false 的工具行（名字按信封打捞为 shell）', JSON.stringify(tf.tool || {}).slice(0, 300));
+assert(tf.tool && /信封/.test(String(tf.tool.output || '')) && !/未知工具/.test(String(tf.tool.output || '')), '失败原因是信封本身不合法，没有退化成「未知工具」', String((tf.tool || {}).output || '').slice(0, 300));
 assert(lf.every((x) => !String(x.line || '').includes('"type"')), '非法信封的 JSON 没有上屏', JSON.stringify(lf.map((x) => String(x.line || '').slice(0, 40))));
-assert(!fs.existsSync(path.join(dir(name1f), '坏信封手', 'a.md')), '非法信封没有被执行（沙箱里没有 a.md）');
+assert(!fs.existsSync(path.join(dir(name1f), '坏信封手', 'bad-envelope-ran.txt')), '非法信封没有被执行（沙箱里没有标记文件）');
 
 });
 
@@ -735,7 +739,8 @@ const s1g = await act(name1g, 'send_message', { text: '半截信封' });
 assert(s1g.status === 200, '半截信封发言', s1g.text.slice(0, 200));
 const lu = await lines(name1g);
 const tu = lu.filter((x) => x.tool).pop() || {};
-assert(tu.tool && tu.tool.ok === false && tu.tool.name === 'write', '未闭合信封也记成失败的工具行', JSON.stringify(tu.tool || {}).slice(0, 200));
+assert(tu.tool && tu.tool.ok === false && tu.tool.name === 'shell', '未闭合信封补全后按 shell 调用校验参数、仍记成失败的工具行', JSON.stringify(tu.tool || {}).slice(0, 300));
+assert(tu.tool && !/未知工具/.test(String(tu.tool.output || '')), '未闭合信封的失败没有退化成「未知工具」', String((tu.tool || {}).output || '').slice(0, 300));
 assert(lu.some((x) => String(x.line || '').includes('好的。') && !String(x.line || '').includes('{')), '正文被保留下来（未闭合的坏 JSON 没有混进去）', JSON.stringify(lu.map((x) => String(x.line || '').slice(0, 40))));
 assert(lu.every((x) => !String(x.line || '').includes('"type"')), '未闭合信封的 JSON 没有上屏', JSON.stringify(lu.map((x) => String(x.line || '').slice(0, 40))));
 
@@ -765,7 +770,7 @@ assert(String((th.tool || {}).output || '').includes('绝对路径能读到'), '
 });
 
 await journey('patch', async () => {
-// 自由格式补丁：信封 + 之后原样跟补丁正文（不转义）——这条新路径必须在真实二进制上通
+// 补丁经 shell 调 solomni filetools：先 read 拿整文件 version，再写补丁文件并带 *** Expect 执行 patch。
 const name1p = 'e2e-patch-' + Date.now();
 const c1p = await api('POST', '/api/commands/create_session', {
   sandbox: HOST_SANDBOX,
@@ -773,21 +778,51 @@ const c1p = await api('POST', '/api/commands/create_session', {
   agents: [{ name: '补丁手', transient: true, modules: ['research'], model: 'm1' }],
 });
 assert(c1p.status === 200, '建「补丁」工作', c1p.text.slice(0, 200));
-const s1p = await act(name1p, 'send_message', { text: '打补丁' });
-assert(s1p.status === 200, '补丁发言', s1p.text.slice(0, 200));
+const patchDir = path.join(dir(name1p), '补丁手');
+const patchTarget = path.join(patchDir, 'mock-patch.txt');
+const patchAdded = path.join(patchDir, 'patch-added.txt');
+const patchFile = path.join(patchDir, 'mock.patch');
+const PATCH_ORIG = '原始第一行\n原始第二行\n';
+const PATCH_NEW = '补丁第一行\n补丁第二行「引号、换行、冒号：都不用转义」\n';
+const PATCH_ADDED = '补丁新增文件';
+const sha256 = (text) => require('crypto').createHash('sha256').update(text, 'utf8').digest('hex');
+fs.mkdirSync(patchDir, { recursive: true });
+fs.writeFileSync(patchTarget, PATCH_ORIG, 'utf8');
+const said1p = await act(name1p, 'send_message', { text: '打补丁' });
+assert(said1p.status === 200, '补丁发言', said1p.text.slice(0, 200));
 const lpatch = await lines(name1p);
-const tpatch = lpatch.filter((x) => x.tool).pop() || {};
-assert(tpatch.tool && tpatch.tool.name === 'patch' && tpatch.tool.ok === true, '自由格式补丁落成一条成功的工具行', JSON.stringify(tpatch.tool || {}).slice(0, 260));
-const patched = path.join(dir(name1p), '补丁手', 'mock-patch.txt');
-assert(fs.existsSync(patched), '补丁真的写下了文件');
+const rowsP = lpatch.filter((x) => x.tool).map((x) => x.tool);
 assert(
-  fs.readFileSync(patched, 'utf8') === '补丁第一行\n补丁第二行「引号、换行、冒号：都不用转义」',
-  '补丁内容原样落盘（引号/换行/中文都没被转义）',
-  JSON.stringify(fs.readFileSync(patched, 'utf8').slice(0, 200)),
+  rowsP.length === 3 && rowsP.every((t) => t.name === 'shell' && t.ok === true),
+  '先 read、再落补丁文件、再 patch：三条 shell 工具行都成功',
+  JSON.stringify(rowsP.map((t) => [t.name, t.ok])).slice(0, 300),
 );
 assert(
-  lpatch.every((x) => !String(x.line || '').includes('*** Add File') && !String(x.line || '').includes('补丁已经给出')),
-  '补丁正文与它后面的散话都没有上屏（它是工具输入，不是发言）',
+  String(rowsP[0] && rowsP[0].output).includes('"version": "' + sha256(PATCH_ORIG) + '"'),
+  '先读回执的 version = 原文件整字节 SHA-256',
+  String((rowsP[0] || {}).output || '').slice(0, 300),
+);
+assert(
+  fs.existsSync(patchFile) && fs.readFileSync(patchFile, 'utf8').includes('*** Expect: ' + sha256(PATCH_ORIG)),
+  '补丁文件把先读回执的 version 写进 *** Expect',
+  JSON.stringify((fs.existsSync(patchFile) ? fs.readFileSync(patchFile, 'utf8') : '').slice(0, 300)),
+);
+assert(
+  String(rowsP[2] && rowsP[2].output).includes('"command": "patch"')
+    && String(rowsP[2].output).includes('"version": "' + sha256(PATCH_NEW) + '"')
+    && String(rowsP[2].output).includes('patch-added.txt'),
+  'patch 回执给出 Update（带 Expect）与 Add 两个文件的新 version',
+  String((rowsP[2] || {}).output || '').slice(0, 500),
+);
+assert(
+  fs.existsSync(patchTarget) && fs.readFileSync(patchTarget, 'utf8') === PATCH_NEW,
+  '补丁更新后的内容原样落盘（引号/换行/中文都没被转义）',
+  JSON.stringify((fs.existsSync(patchTarget) ? fs.readFileSync(patchTarget, 'utf8') : '').slice(0, 200)),
+);
+assert(fs.existsSync(patchAdded) && fs.readFileSync(patchAdded, 'utf8') === PATCH_ADDED, '补丁里的 Add File 也落盘', patchAdded);
+assert(
+  lpatch.every((x) => !String(x.line || '').includes('*** Add File') && !String(x.line || '').includes('*** Update File') && !String(x.line || '').includes('补丁已经给出')),
+  '补丁正文没有作为发言上屏（它是工具输入，不是发言）',
   JSON.stringify(lpatch.map((x) => String(x.line || '').slice(0, 40))),
 );
 
@@ -994,10 +1029,20 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
     '同一次回复的工具行同号（一次回复原子落档）',
     JSON.stringify(toolsN.map((x) => x.tool && x.tool.reply)),
   );
-  assert(toolsN.every((x) => x.tool.ok === true), '两个调用都真的执行了', JSON.stringify(toolsN.map((x) => x.tool && x.tool.ok)));
+  assert(toolsN.every((x) => x.tool.name === 'shell' && x.tool.ok === true), '两个原生 shell 调用都真的执行了', JSON.stringify(toolsN.map((x) => [x.tool && x.tool.name, x.tool && x.tool.ok])));
+  assert(toolsN.every((x) => /solomni filetools write/.test(String(x.tool.args || ''))), '两条原生调用都用 shell 调 solomni filetools write', JSON.stringify(toolsN.map((x) => String(x.tool.args || '').slice(0, 120))));
+  const nativeA = path.join(dir(name1n), '多调手', 'native-a.txt');
+  const nativeB = path.join(dir(name1n), '多调手', 'native-b.txt');
   assert(
-    fs.existsSync(path.join(dir(name1n), '多调手', 'native-a.txt')) && fs.existsSync(path.join(dir(name1n), '多调手', 'native-b.txt')),
-    '两个调用各写下一个文件（顺序内的两个都真的跑了）',
+    fs.existsSync(nativeA) && fs.readFileSync(nativeA, 'utf8') === '第一个'
+      && fs.existsSync(nativeB) && fs.readFileSync(nativeB, 'utf8') === '第二个',
+    '两个调用各经 filetools 新建一个文件并落盘',
+  );
+  assert(
+    String(toolsN[0].tool.output).includes(require('crypto').createHash('sha256').update('第一个').digest('hex'))
+      && String(toolsN[1].tool.output).includes(require('crypto').createHash('sha256').update('第二个').digest('hex')),
+    '两条 shell 回执的 version 各等于落盘文件的 SHA-256',
+    JSON.stringify(toolsN.map((x) => String(x.tool.output || '').slice(0, 160))),
   );
   assert(ln.every((x) => !String(x.line || '').includes('"type"')), '原生通道的转录里没有信封 JSON', JSON.stringify(ln.map((x) => String(x.line || '').slice(0, 40))));
   const seen = await mockSeen();

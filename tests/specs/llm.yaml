@@ -21,4 +21,4 @@ cases:
     note: 供应商与模型调用
   - id: e2e/native-tools
     tier: T5
-    note: 原生工具调用：一次回复两个调用，协议形状由假供应商核对
+    note: 原生工具调用：一次回复两条 shell 调用（filetools 落盘），协议形状由假供应商核对

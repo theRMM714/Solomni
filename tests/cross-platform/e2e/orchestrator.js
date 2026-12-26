@@ -98,7 +98,7 @@ function writeToolbox(py) {
     "system: >-",
     "  你负责读文本。工具用法（参数以 JSON 对象经信封 args 传入）：",
     "  - read_txt：读文本并带行号输出，参数 {\"path\":\"…\"}（相对路径以本模块目录为基准）。",
-    "  读用户投喂的材料请优先用内置 read（路径用 agent 提示词里列出的真实根目录）。",
+    "  读用户投喂的材料请优先用 shell 调 solomni filetools read（路径用 agent 提示词里列出的真实根目录）。",
     "tools:",
     "  read_txt:",
     "    command: " + py + " tools/read_txt.py",

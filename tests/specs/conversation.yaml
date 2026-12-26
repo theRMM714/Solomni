@@ -35,7 +35,7 @@ cases:
     note: 会话树
   - id: e2e/single-write
     tier: T5
-    note: 单 agent：内置 write 落私沙箱 + 转录结构 + 删除回档
+    note: 单 agent：shell 调 filetools 新建落私沙箱 + 转录结构
   - id: e2e/files
     tier: T5
     note: 上传不覆盖 + 文件清单 + @ 引用改写（含空格与句读）
