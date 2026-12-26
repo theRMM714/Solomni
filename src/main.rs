@@ -121,6 +121,19 @@ fn main() {
     if let Some(code) = presentation::cli::standalone::dispatch(&raw_args[1..]) {
         std::process::exit(code);
     }
+    // `--setup path` 生成的 shim 会把 `--root <安装根>` 放在最前面；独立入口不需要产品根，
+    // 因此允许跳过这个前缀再认一级词（比如 shim 里的 `solomni filetools ...`）。
+    let mut after_root = 0usize;
+    while after_root + 1 < raw_args.len() && raw_args[after_root + 1] == "--root" {
+        after_root += 2;
+    }
+    if after_root > 0
+        && after_root < raw_args.len()
+        && presentation::cli::standalone::find(&raw_args[after_root]).is_some()
+        && let Some(code) = presentation::cli::standalone::dispatch(&raw_args[after_root..])
+    {
+        std::process::exit(code);
+    }
     // 内核只产生结构化说明：启动时把源语言渲染器装进去，诊断与回执才有可读文案。
     units::business::i18n::api::install_kernel_renderer();
     let args = raw_args;

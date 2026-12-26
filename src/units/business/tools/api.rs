@@ -20,7 +20,7 @@ pub use crate::units::business::tools::domain::shell::{
     truncated,
 };
 pub use crate::units::business::tools::domain::systool::{
-    ToolNotes, ToolOutcome, arg_fault_text, tool_notes,
+    ToolNotes, ToolOutcome, arg_fault_text, report_outcome, tool_notes,
 };
 pub use crate::units::business::tools::domain::table::{SystemTools, action_audit};
 pub use solomni_cli::{ArgFault, ToolBook, ToolSchema, json_schema_lines};
