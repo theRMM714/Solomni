@@ -25,7 +25,7 @@ Solomni 是一个**跑在自己机器上的 agent 运行环境（AgentOS）**：
 | --- | --- |
 | **核心** | 产品里唯一的程序（Rust）。提供机制：会话与转录、任务编排与验收、工具执行与围栏、登记处与上下文压缩 |
 | **模块** | 一个文件夹 `modules/<id>/`：一份 `module.yaml`（能力摘要 + 工具用法 + 工具声明，可声明常驻服务与隐秘字段）+ 工具本体。任何语言、任何能跑起来的东西 |
-| **agent** | 名字 + 它具备的模块（可以为空：只用内置文件工具与 shell）+ 模型 + 自己的沙箱。模块被装进哪个 agent，就以那个 agent 的名义说话 |
+| **agent** | 名字 + 它具备的模块（可以为空：只用 shell，文件读写经 `solomni filetools`）+ 模型 + 自己的沙箱。模块被装进哪个 agent，就以那个 agent 的名义说话 |
 | **使用者** | 人与 agent。人走界面（终端 / 本机网页），agent 走模块契约——同一批模块，两个门 |
 
 ## 当前能力
@@ -33,7 +33,8 @@ Solomni 是一个**跑在自己机器上的 agent 运行环境（AgentOS）**：
 - **两种会话类型**：单 agent / 代理（决定权整块交给核心）；单 agent 可调用 `multi_node` 工具派带依赖的节点子会话。会话语义与用户旅程见 [PRODUCT.md](PRODUCT.md)。
 - **模块即插即用**：`modules/` 里放一个带合法 `module.yaml` 的文件夹就出现，移走就消失——不注册、不编译、不重启（契约见 [MODULE_SPEC.md](MODULE_SPEC.md)）。
 - **会话与历史**：一个会话一个目录 `data/session/<会话>/`；转录只追加与回放、上下文压缩、消息锚点与 fork、共享区版本化（独立 `solomni work` 与产品内 `work_*` 工具），以及用户侧的提交历史查看。
-- **三重隔离**：内置文件工具越界拒绝（shell 的边界是围栏）→ 工具进程 / shell 走守门进程（环境白名单 / 进程树 / 超时或取消杀整棵树）→ 平台围栏（Windows AppContainer、Linux Landlock、macOS seatbelt）；装不上就如实报告能力等级。
+- **文件工具**：文件读写经 shell / 命令行调独立入口 `solomni filetools`（`read` / `list` / `grep` / `write` / `edit` / `patch` / `delete` / `move`）；版本令牌是整份文件原始字节的 SHA-256，写类命令要求严格的版本前置条件（无 `--force`），多文件 `patch` 全有或全无。
+- **两层隔离**：文件读写与 shell 都在守门进程里跑（环境白名单 / 进程树 / 超时或取消杀整棵树）→ 平台围栏（Windows AppContainer、Linux Landlock、macOS seatbelt）；虚拟机档另由 guest 边界约束；装不上就如实报告能力等级。
 - **两档执行**：本机档（默认）与虚拟机档（模块工具在 guest 里跑）。虚拟机档按宿主 × 引擎 × guest × 通道 × 共享五轴可插。
 - 组合、前提与缺口细节见 [docs/vm/README.md](docs/vm/README.md)：Windows 缺 `smbd` 时虚拟机档不可用（先补齐，不降级），copy 只是开发/应急通道、不参与用户档；虚拟机档在 Linux / Windows 上不可用时，网页与命令行按同一份清单补齐依赖（见下）；运行包契约见 [RUNTIME_SPEC.md](RUNTIME_SPEC.md)。
 
@@ -114,7 +115,7 @@ tools:                       # 可选：模块工具表
 
 - 模块工具只有一条调用约定：**启动命令 + 参数 + stdin/stdout 回执**；长驻 MCP 服务写进 `services`。
 - 模块可在 `config:` 声明用户配置（分组、类型、枚举 / 数组、条件显示、秘密字段）：非秘密值由核心存模块私有区，秘密值只落 `.home/` 并按 `env` 注入；表单在模块页与 `config` 命令里。
-- 工具进程可达该 agent 的私有沙箱与它使用的模块目录；独立工作树会话改动共享区主副本经 `work_add` / `work_commit` / `work_push` 发布（冲突按回执手动解决）。模块目录（含 `userdata/`）对 agent 的文件工具只读：agent 只有模块使用权，模块数据由模块自己的工具 / 服务进程维护。
+- 工具进程可达该 agent 的私有沙箱与它使用的模块目录；独立工作树会话改动共享区主副本经 `work_add` / `work_commit` / `work_push` 发布（冲突按回执手动解决）。模块目录（含 `userdata/`）对 agent 的 shell / 文件命令只读（围栏只给只读）：agent 只有模块使用权，模块数据由模块自己的工具 / 服务进程维护。
 - `shell` 授予固定：私有沙箱读写，模块目录 / 基础 / 项目工具链只读，网络按会话档位（离线不放行）；参数里没有 scope。独立工作树会话的主副本不进容器（改动经 `work_*` 发布）；共享工作树会话的共享树就是可写工作树。模块 userdata 不可写，不注入模块 secrets。
 - 能跑通就是合法模块；跑不通时核心如实报错，不猜、不兜底。
 

@@ -28,7 +28,7 @@ modules/<模块 id>/
 - 模块目录就是发现边界：运行时会向上找的东西要自带在模块目录里，让发现终止在模块根（Node 模块根放一份 `package.json`，或入口用 `.mjs`）。
 - 回报与验收都由系统工具承载，模块不参与：执行席做完调 `submit_report` 交回执（它就是这一轮的最终答复），节点与总验收由核心调 `node_verdict` / `checklist`，`fail` 点名要返工的节点 id；声明在 `各单元的 cli_commands.yaml`。
 - 模块交付要说明并验证自己的行为边界（正常 / 错误 / 边界、工具协议契约、资源清理与跨平台假设、观察面与交付前检查清单），细则见 `docs/testing/module-delivery.md`。
-- 制作：建文件夹写 `module.yaml`（`id` / `version` / `brief` / `system`；只有真需要外部程序时才写 `tools`）→ 脚本放进文件夹并确认能独立运行（参数走 stdin JSON、结果走 stdout）→ 按交付清单整理测试证据 → 放入 `modules/`；文件读写、精确改写、删除沙箱文件、关键词搜索这类通用能力核心已内置，不用自己造。
+- 制作：建文件夹写 `module.yaml`（`id` / `version` / `brief` / `system`；只有真需要外部程序时才写 `tools`）→ 脚本放进文件夹并确认能独立运行（参数走 stdin JSON、结果走 stdout）→ 按交付清单整理测试证据 → 放入 `modules/`；通用的文本读写 / 搜索 / 改写由 shell 里的 `solomni filetools` 提供，模块不用自己造。
 
 ## 一、顶层字段
 | 字段 | 类型 | 必填 | 默认 | 说明 |
@@ -51,7 +51,7 @@ modules/<模块 id>/
 - `system` 写工具用法；有 `tools` / `services` 的模块只写怎么用（参数、路径、输入输出、错误、前置条件），能力摘要写在 `brief`，不写"你负责 / 你是 / 你的职责 / 管辖边界"这类职责与人格描述。
 - 纯提示词模块没有工具可描述，`system` 写它要求模型遵守的行为约束，同样避免把 agent 人格化。
 - 不要在 `system` 里复述身份或工具面规则——它们由核心按会话固定事实注入，写了多余，也会随规则改动而漂。
-- `system` 与 `params.*.desc` 里**不写工具名**（`work_push`、`submit_report`，以及本模块自己的服务操作名如 `toolbox.now`）：工具名只允许出现在由「本回合可调面」派生的段里（工具块、补丁指南、模块工具参数）。写死名字会漏到拿不到它的那一席（不同会话模式的固定工具组不同、共享工作树会话不发工作台工具、缺运行包的模块不进面），提示词与实际可调面就对不上；要说做法就写"用本回合工具里的工作台工具"这类不点名的指代。随包模块已按此改写，改模块时照这几个样本对齐：`modules/harvest/module.yaml`、`modules/indexer/module.yaml`、`modules/render/module.yaml`、`modules/mcp-toolbox/module.yaml`、`modules/web_search/module.yaml`。
+- `system` 与 `params.*.desc` 里**不写工具名**（`work_push`、`submit_report`，以及本模块自己的服务操作名如 `toolbox.now`）：工具名只允许出现在由「本回合可调面」派生的段里（工具卡、`tool_help`、模块工具参数）。写死名字会漏到拿不到它的那一席（不同会话模式的固定工具组不同、共享工作树会话不发工作台工具、缺运行包的模块不进面），提示词与实际可调面就对不上；要说做法就写"用本回合工具里的工作台工具"这类不点名的指代。随包模块已按此改写，改模块时照这几个样本对齐：`modules/harvest/module.yaml`、`modules/indexer/module.yaml`、`modules/render/module.yaml`、`modules/mcp-toolbox/module.yaml`、`modules/web_search/module.yaml`。
 - `runtimes` 只声明能力名（`python` / `node` / `bash` / `cc`……），格式不合法或重复 = 拒收并说明原因；两档的就绪判据见 `docs/vm/README.md`。
 - 声明不构成保证：命令仍是模块作者的自由文本，能力没装载、命令跑不起来都如实报错，不静默兜底；唯一的例外是相对路径入口——它是模块内产物，建会话前会先查它到底在不在。
 - `userdata/` 是模块私有的跨任务状态区（缓存 / 记忆 / 配置）：**落点在数据根的 `data/modules/<id>/userdata`，不在模块目录里**；数据不出工作区；载入模块时确保它存在（产品唯一的自动写盘，幂等）；建不了不阻断加载、如实标注——这一席就拿不到私有可写落点。
@@ -61,7 +61,7 @@ modules/<模块 id>/
 ## 二、模块工具（`tools`）
 | 字段 | 类型 | 必填 | 默认 | 说明 |
 | --- | --- | --- | --- | --- |
-| `<工具名>` | 映射 | 否 | 空 | 工具名 → 声明；不得占用内置保留名 |
+| `<工具名>` | 映射 | 否 | 空 | 工具名 → 声明；不得占用系统工具保留名 |
 | `command` | 字符串 | 是 | - | 启动命令；工作目录 = 模块根目录；首个 token 决定入口形态 |
 | `desc` | 字符串 | 否 | 空 | 给模型看的一句话 |
 | `params` | 映射 | 否 | 无 | 参数契约；不写 = 核心不校验，`args` 原样交给工具，文本入口只收整段 JSON |
@@ -69,11 +69,11 @@ modules/<模块 id>/
 - `command` 必填，空 = 拒收；命令里的路径统一写 `/`（跨平台）。
 - 首个 token 决定入口形态：相对路径（含 `/` 或 `\`，如 `build/indexer`、`./tools/run.sh`）= 模块内的产物，模块目录下必须存在且能直接执行（unix 要求可执行位）——不在场时建会话就拒绝，并指到模块自己的 README。
 - 裸名（`python` / `node` / `indexer`）走 PATH 与 `runtimes` 能力；绝对路径不由模块目录判。
-- 占用内置保留名（`read` / `write` / `edit` / `patch` / `delete` / `list` / `grep` / `submit_report`）= 拒收；内置工具属核心，调用不写 `module`。
+- 占用系统工具保留名（`shell` / `submit_report` / `tool_search` / `tool_help` / `tool_call`）= 拒收；系统工具属核心，调用不写 `module`。
 - 工具身份是（模块 id, 工具名）这一对：不同模块可以声明同名工具，调用时写明 `module` 就各归各模块。
 - 省略 `module` 时，只有该 agent 恰好一个模块才替它定，否则如实报错并列出可用的 `模块.工具`。
 - 模块不发言，agent 发言：模块被装进哪个 agent，就以那个 agent 的名义说话；一个 agent 装多个模块时，工具卡按模块分组并用 `brief` 做组说明（每个工具一行摘要），各模块的 `system` 只在该模块工具的 `tool_help` 里按需返回，不再常驻身份块。
-- `parallel`（缺省 false = 独占串行）：只该给只读、无副作用的工具写 true；同一模块被多个 agent 共用时，未声明 `parallel` 的调用在模块内跨 agent 串行（保护模块自己的私有区），声明了的只读调用可并发；不同模块、内置工具与各 agent 的沙箱写入不受影响；声明即承诺，把有副作用的工具写成可并发，后果由模块作者承担。
+- `parallel`（缺省 false = 独占串行）：只该给只读、无副作用的工具写 true；同一模块被多个 agent 共用时，未声明 `parallel` 的调用在模块内跨 agent 串行（保护模块自己的私有区），声明了的只读调用可并发；不同模块、系统工具与各 agent 的沙箱写入不受影响；声明即承诺，把有副作用的工具写成可并发，后果由模块作者承担。
 - 调用：agent 发 `tool` 信封；参数是 JSON 对象，经 stdin 送入工具进程（不进命令行，杜绝注入）。
 - 编码：stdin 与 stdout 统一 UTF-8（由核心为子进程强制）。
 - 放行：核心只执行本模块 `tools` 里声明过的工具；表外一律拒绝并把可用清单发回（清单与调用面见 `docs/tools/tools-and-roles.md`）。
@@ -86,7 +86,7 @@ modules/<模块 id>/
 - 直接调用仍按本模块 `params` 校验；可选 `workspace` 给一份工作目录（缺省 = 模块自己的私有区 `data/modules/<id>/userdata`），围栏与 agent 会话同一口径。
 - 只写 `system`、不声明任何入口（`tools` / `services`）的纯提示词模块仍把 `brief` + `system` 注入身份块，并在列表里如实标注「只能经 agent 使用」；没有额外的独立入口声明节——声明了哪个工具，就是能直跑哪个（动作表见 `docs/tools/tools-and-roles.md`）。
 - 模块工具的入参若会落到私有区，语义由模块作者校验；围栏只保证不越出私有区。
-- 工具看到的路径：可读写的是该 agent 的私有沙箱（工作副本，永远全权）；模块目录对 agent 的内置文件工具永久只读——agent 只有模块的使用权；模块工具 / 服务进程可写自己的私有区（`data/modules/<id>/userdata`）；共享区主副本对 agent 只读，独立工作树会话改动经 `work_add` / `work_commit` / `work_push` 发布，冲突按回执手动解决。
+- 工具看到的路径：可读写的是该 agent 的私有沙箱（工作副本，永远全权）；模块目录对 agent 的 shell / 文件命令永久只读（围栏只给只读）——agent 只有模块的使用权；模块工具 / 服务进程可写自己的私有区（`data/modules/<id>/userdata`）；版本化工作区的共享主副本不进围栏，独立工作树会话改动经 `work_add` / `work_commit` / `work_push` 发布，冲突按回执手动解决；共享工作树会话的共享区就是可写工作树。
 
 ## 三、工具参数（`params`）
 | 字段 | 类型 | 必填 | 默认 | 说明 |
@@ -165,7 +165,7 @@ modules/<模块 id>/
 - 秘密字段只支持 `string` / `list`；不能有 `default` / `values` / `multiple`。多 key 用 `list`，注入时编码成 JSON 数组（一个 env 承载），脱敏按元素逐个掩。
 - 值不进提示词、转录、日志、模块工作区与命令行；回执只给“已配置”，不回显。
 - `config.json` 是**用户所有、核心写、模块只读**；模块自己的可变状态另放（如 `state.json`），不要回写 `config.json`。
-- 模块工具进程的 `HOME` = 该模块私有区（`data/modules/<id>/userdata`），读进程 HOME 下的 `config.json`；每次调用现读，不缓存。shell 的 `HOME` 仍是 agent 私有沙箱。agent 的文件工具对模块私有区只读：**非秘密字段对 agent 可见**，秘密字段不要放进去。
+- 模块工具进程的 `HOME` = 该模块私有区（`data/modules/<id>/userdata`），读进程 HOME 下的 `config.json`；每次调用现读，不缓存。shell 的 `HOME` 仍是 agent 私有沙箱。agent 的 shell / 文件命令对模块私有区只读（围栏只给只读）：**非秘密字段对 agent 可见**，秘密字段不要放进去。
 - 保存只校验类型 / 枚举 / 范围 / URL；可选 string 的全空白、list / 多选 enum 的空数组 = 未设置：保存时清掉覆盖并回落缺省，`validate` 不再拒空。必填不拦保存（允许先存半张，调用时再报缺）。
 - `show_if` 只认单层条件；不提供表达式、map / 判别联合与嵌套 object。
 - 通道密钥永不接触模块：只存在于登记处与核心的出站调用里，模块只持 id 引用。
@@ -256,7 +256,7 @@ config:
 ## 校验与拒收
 - 文件夹内没有合法 `module.yaml`，或 yaml 解析失败 → 该文件夹不是模块，不进清单，菜单少一项，永不崩溃。
 - `id` 与文件夹名不一致，或全局不唯一。
-- `tools` 占用内置保留名，或某个工具没写 `command`。
+- `tools` 占用系统工具保留名，或某个工具没写 `command`。
 - 相对路径入口在模块目录下不存在、或不能直接执行（unix 无可执行位）→ 建会话拒绝，并指到模块自己的 README。
 - `tools.<名>.params` 的 `type` 不在六种之内。
 - `runtimes` 里的能力名不合法（小写字母或数字开头，其余小写字母、数字、`-` `_` `.`，长度 1..=64）或重复。

@@ -82,7 +82,6 @@
 | `src/units/business/prompt/{domain/prompt.rs,domain/refs.rs,service.rs}` | 4 | 模板变量缺失 = **装配错误**（`prompts/` 或调用方写错），不在用户输入路径上；启动即炸好过渲染出半截文案 |
 | `crates/kernel/src/kernel/detail/process.rs` | 3 | `Command` 已声明 `Stdio::piped()`，`child.stdin` / `stdout` / `stderr` 的 `take()` 必为 `Some` |
 | `crates/kernel/src/kernel/detail/confine/macos.rs` | 2 | `CString::new` 的两个入参是不含 NUL 的字面量与临时路径 |
-| `src/units/business/tools/service/systool.rs` | 1 | `pending.get(path)` 的键由上一行同一函数算出 |
 | `src/units/business/agentloop/engine/tools.rs` | 2 | 每个工具调用在上一行都被配对写入了执行结果 |
 | `src/units/business/residents/service.rs` | 1 | `running.get_mut(&k)` 的键在同一函数内刚查过存在 |
 | `src/units/business/provision/service.rs` | 3 | 三个待写路径都由同一函数 `join` 出来，必带父目录 |

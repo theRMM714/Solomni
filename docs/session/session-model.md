@@ -105,25 +105,24 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - **行 id 稳定**：一轮模型调用 = 一条行，工具调用自成一条行；id 在会话内单调、回放可复现，永不复用。
 - 行上带 `reply`（= 该回复第一行的 id）：重建时按它把同一次回复的工具行归成一组。
 - **流式增量是短暂事件**：`delta` / `tool_call` 不落盘，历史只记定稿后的行；行上的判定走结构化字段（如降级的 `degraded: true`），呈现层不匹配行文本。
-- **工具调用形态**（`ToolMode`：`envelope` 手写信封 / `native` 原生调用）是登记处的事实（`models.yaml` 的 `tools`），不钉在会话里：每次生成前重新解析，变了就就地刷新系统提示并给用户一句通知；两套形态互斥。
+- **工具调用形态**（`ToolMode`：`standard` 原生完整面 / `shell-only` 原生但只声明 `shell`、其余能力经 CLI 工具门 / `envelope` 手写信封）是登记处的事实（`models.yaml` 的 `tools`），不钉在会话里：每次生成前重新解析，变了就就地刷新系统提示并给用户一句通知；三种形态互斥，`standard` 与 `shell-only` 都走原生槽位（声明面不同），`envelope` 不声明原生工具。
 - 一次回复在上下文里是「一条助手消息 + N 条结果」，由唯一的构造函数 `session::api::reply_msgs` 按当前形态产出。
-- **工具声明里的 `parallel` 决定并发**（缺省 false = 独占）：一次回复里连续的可并发调用合成一批并发跑，其余各自独占；工具行、结果消息与账本合并一律按原始调用顺序（`src/units/business/agentloop/domain/session.rs`）。
-- **观察账本**（`systool::Observations`）是进程内状态，不落盘：记本次会话读过 / 由核心写过哪些文件、当时的内容指纹与覆盖行区间，并随工具行进 `ToolCallView.observations`。它是**先读后改门禁**的依据（`context` 的 `SessionWriteGate`）：已存在的文件整份覆盖要求当前上下文里有这一版的全文覆盖，单处 `edit` 要求有这一版，`replace_all` 要求全文；新建文件不要求先读。
-- **shell-only 的内置读写走同一本账**：`solomni tool run read/edit/write/patch` 在 shim 的临时 worker 里执行，批前观察快照沿 `run_shell → shell_control::run` 传给写门禁，执行结束后把 worker 新增的观察并回外层账本；同一次 shell 里 `read` 后立刻 `edit` 仍不授权（模型还没看到读结果），下一次调用才看得到。
-- **只认产生调用之前已发出的行**：同批并行调用互不授权；压缩按 `up_to` 丢弃事实；按落盘重建的会话从转录里压缩点之后的观察事实重建账本。
-- **覆盖面按行记**：完整读 = `Full`；`offset` / `limit` 截过的读 = 看到的那段行区间；成功 `write` / `patch Add` 记 `Full`，成功 `edit` / `patch Update` 只记改动行（相邻 / 重叠区间合并）。版本是整份内容 SHA-256，变了就过期（`src/units/business/tools/api.rs` 的 `ObservationFact`；用例 `src/tests/tools/gate.rs` 与 `src/tests/workspace/work.rs`）。
-- **检查与落盘在同一把锁里**：`SysIo::mutate` 在按路径的跨进程文件锁里重读当前内容、再比一次版本，对不上就整份拒绝并返回 `FS_STALE_VERSION` / `FS_ALREADY_EXISTS`（`src/units/business/tools/detail/sys_io.rs`）。`patch` 的多文件改动走 `transact`，先全部校验 / 暂存再发布，任一文件失败就回滚。
-- **证据边界**：当前工作树里已存在的文件要求当前版本的观察；新文件不要求先读。不透明写者（shell 直写 / 模块工具）写的文件不进观察账本，它们改过的路径会过期；shell-only 里经 `solomni tool run` 的内置读写仍按上面的正常观察入账。
+- **工具声明里的 `parallel` 决定并发**（缺省 false = 独占）：一次回复里连续的可并发调用合成一批并发跑，其余各自独占；工具行与结果消息一律按原始调用顺序回填（`src/units/business/agentloop/domain/session.rs`）。
+- **文件读写不在工具面里**：没有 `read` / `write` / `edit` / `patch` / `delete` / `list` / `grep` 这些 agent 工具；读写经 shell / 命令行调用独立入口 `solomni filetools <命令>`（`read` / `list` / `grep` / `write` / `edit` / `patch` / `delete` / `move`），shell-only 会话同样经命令行（CLI）调用。命令、参数、退出码与补丁语法的唯一文案来源是 `crates/filetools/src/help.rs`（`solomni help filetools [命令]`）；用途与边界见 [tools-and-roles.md](../tools/tools-and-roles.md) 的「文件工具」。
+- **版本令牌是整份文件原始字节的 SHA-256**（64 位小写十六进制；不看 mtime，不是行窗口片段的哈希）：`read` 回执带整文件 `version`（只读一个窗口也是整份），`grep` 为每个命中文件列出 `version`。
+- **严格 CAS、没有 `--force`**：`write` 不带 `--expect` 只允许新建（目标已存在 → `FS_EXISTS`），覆盖已有文件必须 `write <path> --expect <sha256>`；`edit` 必须带 `--expect`，锁内先比整文件版本（不符 → `FS_STALE`，不写盘）再按字面锚点定位 `--old`（精确匹配，默认要求唯一；`--replace-all` 替换全部）；`delete` 必须带 `--expect` 且只删普通文件；`move` 源必须带 `--expect`，覆盖已有目标还要 `--expect-dest`。`patch` 的 `*** Update File` 必须紧跟 `*** Expect: <sha256>`，`Add File` 只允许新建。写类命令都经 `solomni-fs` 的锁内事务（`crates/filetools/src/ops.rs`）：检查与发布在同一把锁里，失败不落盘。
+- **`patch` 多文件事务**：每块以 `*** End File` 收尾；`SEARCH` 按整行匹配（保留缩进与换行风格）；同一路径出现两次是用法错误；全部块先校验并暂存，任一文件失败整笔不写（`crates/filetools/src/patch.rs`）。
+- **文件工具不设允许根表**：路径可相对当前目录或绝对，可达边界就是执行它的 shell 的围栏（本机档）或 guest 边界（虚拟机档）；独立工作树会话的共享主副本不进围栏，要读它先由工作树工具检出到当前沙箱。`work_*` 的提交路径仍按共享区的 `SharedScope` 收口。
 - 会话的旁路配置记录（`{"type":"config"}`）只在编辑提交时追加，不进模型上下文，回放与状态派生跳过它。
 - 执行计划本身从不落盘（含真实路径，只在运行时派生）；围栏与网络要求由会话的 `AccessPlan` 落在会话元数据里，执行计划每次按它重新派生。
 
 ## 五、工具面：创建时确定，不随回合改变
 
 - 同一个会话的工具面由会话事实在创建时定下，整场不变：`Profile.tools` ∪ 工作台策略 `tools()` ∪ 该 agent 的模块工具与常驻服务的静态声明操作 ∪ `ServiceSpec.injected_tools`（`src/units/business/agentloop/domain/assemble.rs`）。它只回答“有没有这个工具”，不按就绪状态筛：`ServiceView.operations` 来自 `ServiceDecl.operations` 静态声明，服务未就绪也在面里；调用失败由回执说明。
-- **面分两份，各有各的读者**：**能力面**（`ToolFace.allowed`）是授权、拒绝回执、工具卡、`tool_call` 网关与 CLI 工具门读的唯一判据，整场不变；**声明面**（`ToolFace.declared`）是 `declared_for(ToolMode, allowed)` 从能力面投影出的原生 `tools[]` 子集（standard = 11 个核心，shell-only = 仅 shell，envelope = 空）。换模式只重投影声明，不动能力面（`src/tests/tools/face.rs` 的 `tool_blocks_and_decls_list_only_this_turns_face`）。
-- 每回合的稳定前缀是三块：**L0 身份块**、**工具卡**（`messages[1]`，按 `allowed` 分组列 id + 摘要）、**工具使用说明**（`messages[2]`，机制 + 按 `ToolMode` 的调用约定）。**整本工具总表不进提示词**；参数 schema 只由 `tools[]` 或 `tool_help` 给，模块 `system` / patch 指南也从 `tool_help` 按需取；历史尾部不再放派生块（细则见 [tools-and-roles.md](../tools/tools-and-roles.md) 与 [prompts.md](../prompt/prompts.md) 的「稳定前缀」）。
+- **面分两份，各有各的读者**：**能力面**（`ToolFace.allowed`）是授权、拒绝回执、工具卡、`tool_call` 网关与 CLI 工具门读的唯一判据，整场不变；**声明面**（`ToolFace.declared`）是 `declared_for(ToolMode, allowed)` 从能力面投影出的原生 `tools[]` 子集（standard = 5 个核心工具：`shell` / `submit_report` / `tool_search` / `tool_help` / `tool_call`，按能力面存在才声明；shell-only = 仅 `shell`；envelope = 空）。换模式只重投影声明，不动能力面（`src/tests/tools/face.rs` 的 `tool_blocks_and_decls_list_only_this_turns_face`）。
+- 每回合的稳定前缀是三块：**L0 身份块**、**工具卡**（`messages[1]`，按 `allowed` 分组列 id + 摘要）、**工具使用说明**（`messages[2]`，机制 + 按 `ToolMode` 的调用约定）。**整本工具总表不进提示词**；参数 schema 只由 `tools[]` 或 `tool_help` 给，模块 `system` 也从 `tool_help` 按需取；历史尾部不再放派生块（细则见 [tools-and-roles.md](../tools/tools-and-roles.md) 与 [prompts.md](../prompt/prompts.md) 的「稳定前缀」）。
 - **工具面只有一个投影入口**：`src/units/business/agentloop/domain/assemble.rs` 的 `face_ids` 从命令目录、已装模块与静态服务操作里选出 id；`assemble` 把它包成 `SeatFace`。会话类型 `kind` 只决定机制提示词（`mechanisms.kinds`）与代理身份，不决定工具面；整场不变。
-- **派发三类工具同一条路径**：这一回合的工具面里，系统工具走 `ToolExec::run_builtin`，模块工具走 `dispatch_external`，核心自有工具（代理工具等）问注入的 `ToolHandler` 谁认领它——三类同一条路径（`crates/kernel/src/kernel/ports.rs` 的 `ToolHandler`，见 [architecture/README.md](../architecture/README.md)）。
+- **派发按类别但共用一条校验路径**：这一回合的工具面里，元工具（`tool_search` / `tool_help` / `tool_call`）在引擎内就地分派，回报工具（`submit_report`）走 `report_outcome`，执行类 `shell` 经 `ToolExec::run_shell`；模块工具走 `dispatch_external`，核心自有工具（`work_*`、代理工具等）问注入的 `ToolHandler` 谁认领它。所有类别都先过同一处能力面在场与 `Policy` 授权（`src/units/business/agentloop/engine/tools.rs`；`ToolHandler` 见 `crates/kernel/src/kernel/ports.rs`）。
 - **多节点节点子会话的 `submit_report` 不是会话类型的固定工具**：它只在 `multi_node` 建节点子会话时经 `ServiceSpec.injected_tools` 注入（见六）。
 
 ### 四之一、会话参数与对话分开
@@ -193,21 +192,6 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 ### 通用性
 
 - 压缩是所有 `Session::Single` 会话通用的能力：single、proxy 与节点子会话都适用；代理会话也是一条持续对话（窗口取核心默认模型），压缩与状态栏用量同一套。
-
-### 过期读取的占位符
-
-> **读过的内容被改了，就别再拿旧内容当事实。** 与压缩同属"改发送视图、不动转录"。
-
-- **读事实随工具行落盘**：成功的非截断 `read` 在工具行的观察事实里记「覆盖区间 + 读来源」与读到的那段行窗口摘要（`read_window`；摘要哈希的正是展示的那些行，不按 offset 二次切片）；发送视图用的读事实由 `ObservationFact::read_facts` 派生。空文件、越界段、`lossy` 与单行截断都不产生读事实。读事实在**该工具行定稿时**进本轮台账，每次模型调用前重算发送视图——同回合内先读后被改，下一次调用就看到占位符。
-- **开关与保底都是落盘事实**：`meta.context_freshness`（默认关）与 `meta.freshness_keep_percent`（默认 80，范围 0–90）；两个值都写在**工作根** meta 上、子会话沿根继承——建会话的实时路径与重建都读根 meta，子 spec 自带的 `context_freshness` / `context_docs` 不生效（避免落一份、重建又读另一份）。
-- **判定按内容，结论分三态**：整份指纹相同 = `SameVersion`；路径在当前工作树里已不在 = `Changed`；否则按读事实里的行窗口摘要在当前正文里找同样内容的连续行窗口——找到 = `Shifted`，找不到 = `Changed`（`src/units/business/context/domain/freshness.rs` 与 `src/units/business/context/service.rs`）。
-- **两个消费者对 `Shifted` 取不同答案**：占位符只换 `Changed`；写门禁只认 `SameVersion`。这仍由 `context` 统一提供事实与判决，调用方各自取不同结论（`src/units/business/context/service.rs`）。
-- **过期只换那一条工具结果**：整条换成 `[已过期：<path> 第a-b、c-d行，读取后文件已修改；需要时重新 read]`；同一条工具结果里的多段读按消息归并成一个占位符。按正文定位消息，正文找不到就跳过。
-- **保底 = 只替换前缀之后**：先按字符数（≈4 字符 / token）估出发送视图总量，前 `freshness_keep_percent`% 的消息原样保留、只替换其后的过期读。
-- **省得不够就不换**：一次替换省下的正文不到 8000 字符（≈2K tokens）时整次回退、原样发送。判定失败、没有工作区、开关关、省得不够，都原样发送——不静默丢内容。
-- **两边都判，对照物各是各的**：读事实里的 `worktree` 为空 = 读的是主副本，由 `context` 对照共享工作树根；非空且等于本席私沙标识 = 对照该会话的私有工作树根。
-- **shell / 模块工具改的也算**：它们写的是自己的沙箱、不自动进观察账本，所以沙箱里的读会被它们改过期；主副本要等 `work_push` / `work_push_squash` 才变。
-- **入口**：会话配置的「上下文」区与创建向导的同两项都走 `set_context_freshness`，参数 `{session_id, on, keep_percent}`；作用在工作根、生成中拒绝切换，在建会话时给定则随创建一起落 meta。`SessionView.freshness_keep_percent` / `freshness_stats` 是同一份事实的快照。
 
 ## 九、思考强度（会话级）
 

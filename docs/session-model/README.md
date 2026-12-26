@@ -6,7 +6,7 @@
 
 ## 管什么 / 不管什么
 
-- 管：会话元信息 `SessionMeta`（含 `UsageTotals` / `WorkspaceDecl` / `RunState` / `Delegation`）与历史视图 `HistoryView`、默认的新鲜度保留比例 `default_freshness_keep_percent`、单份约定文档的注入上限 `CONTEXT_DOC_MAX_BYTES`。
+- 管：会话元信息 `SessionMeta`（含 `UsageTotals` / `WorkspaceDecl` / `RunState` / `Delegation`）与历史视图 `HistoryView`、单份约定文档的注入上限 `CONTEXT_DOC_MAX_BYTES`。
 - 管：工作区声明 `WorkspaceDecl`（`src/units/business/session_model/domain/workspace.rs`：工作区 id + 不透明参数）：会话只说「在哪个工作区干活、参数是什么」，不解释参数的字段（今天参数里装的是共享区覆盖，由 `workspace` 解释）。
 - 管：权限链派生 `permissions`（`src/units/business/session_model/domain/access.rs`：缺省档位 → 根 ceiling → 每层 narrowing，子会话只能更窄）。
 - 管：会话类型表 `Profiles` / `Profile` / `SessionSpec` 与装配期校验、内置类型的 id。
@@ -28,7 +28,7 @@
 ## 一、为什么是独立单元
 
 - 会话单元 9.6k 行里，`SessionMeta`（128 处引用）、`SessionSpec`（53 处）、`RunState`（62 处）是全仓读得最多的形状；它们原先与回合引擎、裁决队列、工具面挤在同一个单元，导致 `turn` / `session_ops` / `runtime` 为了读一条元信息而依赖整个会话实现。
-- 拆出来以后：会话身份与声明有唯一家，读事实的单元只依赖这份声明，不再顺着会话对象向下拖。
+- 拆出来以后：会话身份与声明有唯一家，消费会话事实的单元只依赖这份声明，不再顺着会话对象向下拖。
 - 为什么是 `mechanism` 而不是 `pure`（纯单元判据）：`PersistPolicy` 认 `transcript::api::SessionEvent`（`mechanism`）；工作台声明与共享区覆盖的参数都是不透明 JSON，本单元不再引用 `workspace` 的类型。等 transcript 的载荷下沉（H3）后，本单元可搬进 `src/units/pure/` 并改 `pure`。
 
 ## 改动本单元时必须同步

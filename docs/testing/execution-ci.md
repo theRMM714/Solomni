@@ -183,7 +183,7 @@ node run-tests.js --fence-live
 - 读用户目录下的解释器被拒：doctor 报「没有 python」、L4 真工具场景报 python 不可达；
 - 拉子进程 / 抓管道受会话沙箱限制（Node 管道 stdio 被 EPERM、`status` 为 null）：把 stdout 重定向到文件再读（`stdio: ["ignore", fd, "ignore"]`），不要用管道。这一条与完整性标签是两件事。
 
-- **路径二：显式 Medium 及以上 + `NO_WRITE_UP` 落在容器的授写叶子上 → 容器写不进。** AppContainer 令牌恒为 Low，写 Medium 对象被完整性检查挡掉，Win32 给 `1314`（`0x80070522`，`A required privilege is not held by the client` / 「客户端没有所需的特权」）。**宿主进程是 Medium，所以内置文件工具照常能写**——「工具能写、shell 写不进」的不对称就是这条，不是 DACL 授权坏了。产品侧由 `prepare_fence` 授权后读标签如实报「落点的完整性标签」这一环（`FencePart::IntegrityLabel`，`crates/kernel/src/kernel/detail/acl/windows/label.rs`），不再报成功。
+- **路径二：显式 Medium 及以上 + `NO_WRITE_UP` 落在容器的授写叶子上 → 容器写不进。** AppContainer 令牌恒为 Low，写 Medium 对象被完整性检查挡掉，Win32 给 `1314`（`0x80070522`，`A required privilege is not held by the client` / 「客户端没有所需的特权」）。**宿主进程是 Medium，所以产品自身的写盘照常**——只有容器里的 shell / 模块工具（含经 shell 调用的 `solomni filetools`）写不进，不是 DACL 授权坏了。产品侧由 `prepare_fence` 授权后读标签如实报「落点的完整性标签」这一环（`FencePart::IntegrityLabel`，`crates/kernel/src/kernel/detail/acl/windows/label.rs`），不再报成功。
 
 - **判据（两条都要查）**：
 
@@ -241,7 +241,6 @@ node run-tests.js --coverage
 | 单元 | 文件 | 调度 |
 | --- | --- | --- |
 | `catalog` | `src/units/business/catalog/registry/detail/yaml_settings.rs` | weekly |
-| `context` | `src/units/business/context/domain/freshness.rs` | weekly |
 | `context` | `src/units/business/context/service.rs` | weekly |
 | `kernel` | `crates/kernel/src/kernel/detail/launch.rs` | weekly |
 | `kernel` | `crates/kernel/src/kernel/detail/ledger.rs` | weekly |
@@ -252,7 +251,6 @@ node run-tests.js --coverage
 | `permission` | `src/units/pure/permission/domain/permission/base.rs` | weekly |
 | `permission` | `src/units/pure/permission/domain/permission/profile.rs` | weekly |
 | `permission` | `src/units/pure/permission/domain/shared_scope.rs` | weekly |
-| `tools` | `src/units/business/tools/domain/patch.rs` | none |
 | `versions` | `src/units/business/versions/service.rs` | weekly |
 | `versions` | `src/units/business/versions/domain/types.rs` | weekly |
 | `vm` | `src/units/business/vm/domain/guest.rs` | weekly |
@@ -262,7 +260,7 @@ node run-tests.js --coverage
 | `workspace` | `src/units/business/workspace/domain/seats.rs` | weekly |
 | `workspace` | `src/units/business/workspace/service/roots.rs` | weekly |
 
-> 8 个单元、周检 20 个文件；本表由 `tests/specs/*.yaml` 的 `mutation` 块生成（`node tests/docs-sync.mjs --write`），不手写。
+> 8 个单元、周检 19 个文件；本表由 `tests/specs/*.yaml` 的 `mutation` 块生成（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:mutation-scope -->
 
 - 安全纯逻辑必须在 `weekly` 里（`src/units/pure/permission/domain/permission/base.rs`、`src/units/pure/permission/domain/permission/profile.rs`、`src/units/pure/permission/domain/shared_scope.rs`、`crates/kernel/src/kernel/detail/launch.rs`）；安全面的突变存活率目标 **≥90%**，在阶段出口人工审计，不接 CI 门禁。

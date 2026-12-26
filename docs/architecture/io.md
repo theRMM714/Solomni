@@ -29,6 +29,7 @@
 | 一次性宿主程序 | `crates/kernel/src/kernel/detail/process.rs` 的 `run_to_end` | `kernel::api::process`：`run_to_end`（`Run` → `Done`） | 会话内的执行走 `sandbox` 的执行端口，不走这里（`structure/process-surface`） |
 | 盘 | `src/units/pure/layout/domain.rs` 的访问器 + 主人单元 | `kernel::api::layout` 与主人单元的 `api` / 端口 | 主人表在 `tests/gates/structure/disk-owners.js`，一块盘一个主 |
 
+- **文件工具复用同一份写盘机制**：`crates/filetools` 的写类命令（`write` / `edit` / `patch` / `delete` / `move`）经 `solomni_fs::fs` 的 `transact_with`（`crates/filetools/src/ops.rs`）；`crates/fs`（`solomni-fs`）同时是 `kernel::api::fs` 的转发来源，不作为 agent 工具面出现。
 - **TLS 只有一份决策**：ureq 与 reqwest 两条通道共用 `crates/kernel/src/kernel/detail/io/net/backend.rs` 的平台判断；不合并传输——流式必须 async，统一的是策略与事实，不是传输栈。
 - **长驻进程的界面**：`Spawn` 带 program / args / cwd / env / 三路流 / 尾行 / 回声 / purpose / owner / marker / 账本，`spawn` 一次办完进程组长、父死子亡、长命线程、stderr 常驻抽干与入账；`Daemon` 给 `try_wait` / `wait_exit` / `stderr_tail` / `take_stdin` / `take_stdout` / `stop`，丢掉即收掉。
 - **入站服务只绑回环**：`serve` 固定 `127.0.0.1`，请求体有界，坏 body 由机制直接回 400；每请求一条线程，长轮询不挡别的请求。
