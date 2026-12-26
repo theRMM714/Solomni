@@ -160,7 +160,11 @@ pub(crate) fn exhausted_budget_skips_the_whole_batch() {
             "scan".to_string(),
             "{\"pattern\":\"x\"}".to_string(),
         ),
-        Planned::new(None, "shell".to_string(), "{\"command\":\"echo hi\"}".to_string()),
+        Planned::new(
+            None,
+            "shell".to_string(),
+            "{\"command\":\"echo hi\"}".to_string(),
+        ),
     ];
     let budget = crate::units::business::tools::api::ResultBudget::for_batch(20_000, 19_800, 2);
     assert!(budget.exhausted(), "构造前提：预算已枯竭");
@@ -212,11 +216,8 @@ pub(crate) fn module_and_service_params_share_one_header() {
     );
 
     // 只有服务参数时同样只出现一个标题，也不能退回"没声明参数"的空态。
-    let only_service = crate::units::business::tools::api::tool_notes(
-        &test_prompts(),
-        &[],
-        &service_sections,
-    );
+    let only_service =
+        crate::units::business::tools::api::tool_notes(&test_prompts(), &[], &service_sections);
     assert_eq!(
         only_service
             .module_tool_params
@@ -255,4 +256,3 @@ pub(crate) fn service_ops_are_scoped_to_the_agent_module_face() {
     );
     assert_eq!(filtered["m0"].len(), 1);
 }
-

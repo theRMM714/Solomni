@@ -7,9 +7,11 @@ use super::*;
 
 /// 目的：测试用上下文单元：真实文件读取器；需要文件内容的用例另造替身读者。
 pub(crate) fn test_context() -> Arc<dyn crate::units::business::context::api::Context> {
-    Arc::new(crate::units::business::context::service::ContextService::new(
-        Arc::new(crate::units::business::context::detail::content::FsContentReader),
-    ))
+    Arc::new(
+        crate::units::business::context::service::ContextService::new(Arc::new(
+            crate::units::business::context::detail::content::FsContentReader,
+        )),
+    )
 }
 
 /// 目的：按一席工作面的根造上下文视图（测试手工工具面用）。
@@ -349,10 +351,7 @@ pub(crate) fn core_with_services(
     );
     let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
-        test_tools_svc_with(
-            runner,
-            Arc::new(NoFenceHost),
-        );
+        test_tools_svc_with(runner, Arc::new(NoFenceHost));
     Core::new(
         crate::tests::root_dir(),
         registry_service(InMemorySettings::new(), Arc::clone(&llm)),
@@ -398,10 +397,7 @@ pub(crate) fn core_with_workspace(
     let context = test_context_workspace(Arc::clone(&ws));
     let work = test_workspace(ws);
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
-        test_tools_svc_with(
-            Arc::new(SilentRunner),
-            Arc::new(NoFenceHost),
-        );
+        test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
     Core::new(
         crate::tests::root_dir(),
         registry_service(InMemorySettings::new(), Arc::clone(&llm)),
@@ -451,10 +447,7 @@ pub(crate) fn core_with_workdirs(
     );
     let work = test_workspace(dirs);
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
-        test_tools_svc_with(
-            Arc::new(SilentRunner),
-            Arc::new(NoFenceHost),
-        );
+        test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
     Core::new(
         root,
         registry_service(InMemorySettings::new(), Arc::clone(&llm)),
@@ -522,10 +515,7 @@ pub(crate) fn core_with_workdirs_vm(
     );
     let work = test_workspace(dirs);
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
-        test_tools_svc_with(
-            Arc::new(SilentRunner),
-            Arc::new(NoFenceHost),
-        );
+        test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
     let policies = test_policies_at_with(root.clone(), Arc::clone(&toolexec));
     Core::new(
         root,
@@ -582,10 +572,7 @@ pub(crate) fn core_with_builds(
     );
     let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
-        test_tools_svc_with(
-            Arc::new(SilentRunner),
-            Arc::new(NoFenceHost),
-        );
+        test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
     Core::new(
         crate::tests::root_dir(),
         registry_service(InMemorySettings::new(), Arc::clone(&llm)),
@@ -834,10 +821,7 @@ pub(crate) fn core_with_settings_modules(store: InMemorySettings, modules: Vec<M
     );
     let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
-        test_tools_svc_with(
-            Arc::new(SilentRunner),
-            Arc::new(NoFenceHost),
-        );
+        test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
     Core::new(
         crate::tests::root_dir(),
         registry_service(store, Arc::clone(&llm)),
@@ -943,10 +927,7 @@ pub(crate) fn core_with_gateway_fs(
         Arc::new(FakeCatalog::new(vec!["m".to_string()])),
     );
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
-        test_tools_svc_with(
-            Arc::new(SilentRunner),
-            Arc::new(NoFenceHost),
-        );
+        test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
     Core::new(
         crate::tests::root_dir(),
         registry_service(InMemorySettings::new(), Arc::clone(&llm)),
@@ -995,10 +976,7 @@ pub(crate) fn core_with_gateway_probe(
     );
     let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
     let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
-        test_tools_svc_with(
-            Arc::new(SilentRunner),
-            Arc::new(NoFenceHost),
-        );
+        test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
     Core::new(
         crate::tests::root_dir(),
         registry_service(InMemorySettings::new(), Arc::clone(&llm)),

@@ -71,9 +71,11 @@ impl crate::units::business::context::ports::ContentReader for InMemoryContentRe
 pub(crate) fn test_context_for_files(
     io: Arc<MemoryFiles>,
 ) -> Arc<dyn crate::units::business::context::api::Context> {
-    Arc::new(crate::units::business::context::service::ContextService::new(
-        Arc::new(InMemoryContentReader { io }),
-    ))
+    Arc::new(
+        crate::units::business::context::service::ContextService::new(Arc::new(
+            InMemoryContentReader { io },
+        )),
+    )
 }
 impl ScriptedHost {
     pub(crate) fn new(replies: Vec<&str>) -> ScriptedHost {

@@ -390,4 +390,3 @@ impl WorkspaceStore for InMemoryWorkspace {
             .unwrap_or_else(|| std::path::PathBuf::from(format!("{}/work", top.id))))
     }
 }
-

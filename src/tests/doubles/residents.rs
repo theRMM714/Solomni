@@ -282,10 +282,7 @@ pub(crate) fn member_with_service_tools(
         &allowed,
     );
     let exec_svc: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
-        test_tools_svc_with(
-            Arc::new(SilentRunner),
-            Arc::new(NoFenceHost),
-        );
+        test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
     crate::units::business::agentloop::domain::member_tools::MemberTools {
         face: crate::units::business::agentloop::api::ToolFace {
             mode: crate::units::pure::registry_model::api::ToolMode::Envelope,

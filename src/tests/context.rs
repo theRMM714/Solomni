@@ -104,4 +104,3 @@ pub(crate) fn doc_state_reports_change_diff_truncation_and_gone() {
         Some(DocState::Gone)
     );
 }
-

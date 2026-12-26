@@ -4,7 +4,10 @@
 //! 联动：`Bench::resolve` 产出它；`tools` 的读写落点与 `versions` 的工作副本都按它分流。
 
 /// 目的：寻址落点（用于回执文案与越界提示）。
-#[allow(dead_code, reason = "读写文件工具移除后仅保留权限/工作台测试与策略面校验")]
+#[allow(
+    dead_code,
+    reason = "读写文件工具移除后仅保留权限/工作台测试与策略面校验"
+)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Area {
     /// 本工作共享区。

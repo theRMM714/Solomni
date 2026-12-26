@@ -125,7 +125,11 @@ pub(crate) fn declaration_face_is_mode_projection_and_prefix_is_stable() {
     };
     let first = wire(0);
     assert!(first.contains("shell|"), "核心工具要有完整声明：{}", first);
-    assert!(first.contains("submit_report|"), "回报工具也是核心工具：{}", first);
+    assert!(
+        first.contains("submit_report|"),
+        "回报工具也是核心工具：{}",
+        first
+    );
     assert!(
         !first.contains("work_commit|"),
         "非核心能力不进原生声明槽（留在能力面、走 tool_call）：{}",
@@ -257,7 +261,13 @@ pub(crate) fn native_mode_declares_tools_and_runs_multiple_structured_calls() {
     let decls = declared.lock().expect("锁");
     let first = &decls[0];
     let names: Vec<&str> = first.iter().map(|(n, _, _)| n.as_str()).collect();
-    for want in ["shell", "submit_report", "tool_search", "tool_help", "tool_call"] {
+    for want in [
+        "shell",
+        "submit_report",
+        "tool_search",
+        "tool_help",
+        "tool_call",
+    ] {
         assert!(names.contains(&want), "没声明 {}：{:?}", want, names);
     }
     let shell = first
@@ -277,7 +287,9 @@ pub(crate) fn native_mode_declares_tools_and_runs_multiple_structured_calls() {
         .expect("回报工具的声明")
         .2
         .clone();
-    let required = report["required"].as_array().expect("回报工具声明了必填参数");
+    let required = report["required"]
+        .as_array()
+        .expect("回报工具声明了必填参数");
     assert!(
         required.iter().any(|v| v == "summary") && required.iter().any(|v| v == "changes"),
         "回报工具必填 summary / changes：{report}"
@@ -310,7 +322,10 @@ pub(crate) fn native_mode_declares_tools_and_runs_multiple_structured_calls() {
         with_calls.len(),
         1,
         "一次回复只推一条助手消息（多个调用都挂在它上面）：{:?}",
-        second.iter().map(|m| (m.role, m.calls.len())).collect::<Vec<_>>()
+        second
+            .iter()
+            .map(|m| (m.role, m.calls.len()))
+            .collect::<Vec<_>>()
     );
     let calls = &with_calls[0].calls;
     assert_eq!(calls.len(), 2, "两个调用都挂在这条助手消息上");
@@ -360,7 +375,8 @@ pub(crate) fn native_mode_declares_tools_and_runs_multiple_structured_calls() {
 
 #[test]
 pub(crate) fn native_mode_refuses_a_hand_written_envelope() {
-    let envelope = "正文先写着。{\"type\":\"tool\",\"name\":\"tool_search\",\"args\":{\"query\":\"shell\"}}";
+    let envelope =
+        "正文先写着。{\"type\":\"tool\",\"name\":\"tool_search\",\"args\":{\"query\":\"shell\"}}";
     let mut m = native_member(
         "a",
         vec![
@@ -420,10 +436,7 @@ pub(crate) fn module_tools_are_concurrent_only_when_declared() {
         t.face.allowed.push("m0.scan".to_string());
         t.face.declared.push("m0.scan".to_string());
         let svc: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
-            test_tools_svc_with(
-                runner,
-                Arc::new(NoFenceHost),
-            );
+            test_tools_svc_with(runner, Arc::new(NoFenceHost));
         t.exec = crate::units::business::tools::api::host_sandbox(svc);
         m
     }
@@ -714,14 +727,9 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
     });
 
     for mode in [ToolMode::Standard, ToolMode::Envelope, ToolMode::ShellOnly] {
-        let mut tools = native_member(
-            agent,
-            Vec::new(),
-            Default::default(),
-            Default::default(),
-        )
-        .tools
-        .expect("成员带工具环境");
+        let mut tools = native_member(agent, Vec::new(), Default::default(), Default::default())
+            .tools
+            .expect("成员带工具环境");
         {
             let f = &mut tools.face;
             f.mode = mode;
@@ -1129,12 +1137,7 @@ pub(crate) fn prompt_history_fold_starts_at_the_first_dialogue_message() {
     use crate::units::business::llm::api::Msg;
     use crate::units::business::llm::prompt_log::{PromptLog, PromptPart};
 
-    let with = native_member(
-        "a",
-        Vec::new(),
-        Default::default(),
-        Default::default(),
-    );
+    let with = native_member("a", Vec::new(), Default::default(), Default::default());
     let tools = with.tools.expect("带工具面");
     let dialogue = vec![
         Msg::user("u1".to_string()),
@@ -1191,12 +1194,7 @@ pub(crate) fn prompt_history_fold_starts_at_the_first_dialogue_message() {
 /// 目的：tool_search / tool_help 只读能力面；help 与声明同源（schema）。
 #[test]
 pub(crate) fn meta_tools_search_and_help_only_within_the_face() {
-    let with = native_member(
-        "a",
-        Vec::new(),
-        Default::default(),
-        Default::default(),
-    );
+    let with = native_member("a", Vec::new(), Default::default(), Default::default());
     let tools = with.tools.expect("带工具面");
     let search = tools.meta_outcome("tool_search", r#"{"query":"shell"}"#);
     assert!(search.ok, "{}", search.output);

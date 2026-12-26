@@ -44,10 +44,7 @@ fn runtime_rooted(
         test_vm(),
         crate::tests::doubles::test_policies_at_with_tools(
             root.to_path_buf(),
-            test_tools_svc_with(
-                Arc::new(SilentRunner),
-                Arc::new(NoFenceHost),
-            ),
+            test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost)),
             vm_tools,
         ),
         test_bench_policies_with(work.versions.clone()),
@@ -57,10 +54,7 @@ fn runtime_rooted(
         test_modules(Arc::new(VecSource(vec![module_of("a")]))),
         Arc::new(crate::units::business::maintenance::builds::api::NoBuilds),
         llm,
-        test_tools_svc_with(
-            Arc::new(SilentRunner),
-            Arc::new(NoFenceHost),
-        ),
+        test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost)),
         test_prompt(),
         test_tools_svc(),
         Arc::new(crate::kernel::ports::NoopLog),
@@ -100,10 +94,7 @@ fn runtime_for_vm(
         test_modules(Arc::new(VecSource(modules))),
         Arc::new(crate::units::business::maintenance::builds::api::NoBuilds),
         llm,
-        test_tools_svc_with(
-            Arc::new(SilentRunner),
-            Arc::new(NoFenceHost),
-        ),
+        test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost)),
         test_prompt(),
         test_tools_svc(),
         Arc::new(crate::kernel::ports::NoopLog),
@@ -915,7 +906,11 @@ pub(crate) fn prose_then_unclosed_tool_envelope_is_malformed_and_keeps_prose() {
         rows
     );
     let views = tool_views(&events);
-    assert!(!views[0].ok && views[0].name == "tool_search", "{:?}", views[0]);
+    assert!(
+        !views[0].ok && views[0].name == "tool_search",
+        "{:?}",
+        views[0]
+    );
     assert!(
         views[0].args.contains("\"query\":\"x\""),
         "参数尽力打捞：{:?}",

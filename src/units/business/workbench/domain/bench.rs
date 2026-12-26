@@ -39,7 +39,10 @@ pub struct Bench {
     pub path_codec: Option<Arc<dyn crate::kernel::ports::PathCodec>>,
     /// 目的：过滤规则文件（版本库目录里的 `.workignore`）：检索面（grep）与内容面（哪些文件算工作区内容）共用这一份。
     /// 约束：只读这份规则；文件不存在时调用方按种子名单兜底，不在这里建目录。
-    #[allow(dead_code, reason = "内容过滤由 workspace/versions 写侧使用，工作台仅保留声明供测试与策略校验")]
+    #[allow(
+        dead_code,
+        reason = "内容过滤由 workspace/versions 写侧使用，工作台仅保留声明供测试与策略校验"
+    )]
     pub filter_rules: PathBuf,
     /// 目的：共享区当可写工作树（不版本化的策略是单树直写；版本化时共享区只读，写入走 `work_commit`）。
     pub shared_writable: bool,
@@ -60,7 +63,10 @@ pub struct ModuleAccess {
     pub net_off: bool,
 }
 
-#[allow(dead_code, reason = "路径落点与读写拒绝面保留给策略测试；文件工具已改走 solomni filetools")]
+#[allow(
+    dead_code,
+    reason = "路径落点与读写拒绝面保留给策略测试；文件工具已改走 solomni filetools"
+)]
 impl Bench {
     /// 目的：解析模型给的路径：必须是**绝对路径**、组件里不含 . 与 ..、且落在某个允许的根之内。
     ///    返回（落点, 归一化后的绝对路径）；拒绝时把允许的真实根目录列全。
