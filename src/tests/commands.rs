@@ -606,9 +606,9 @@ fn help_hierarchy_lists_resources_actions_and_params() {
     assert!(catalog::help_for_words(&["session", "bogus"], false).is_err());
 }
 
-/// 目的：filetools 9 条命令进统一命令簿，但保持 `tool: false`：只经 shell 的 CLI，不进 agent 的 allowed 工具面。
+/// 目的：filetools 9 条命令不只是 CLI，也是 agent 工具面里 `fenced_process` 的工具；标准会话工具面直接带上它们。
 #[test]
-fn filetools_commands_are_shell_bound_cli_declarations() {
+fn filetools_commands_are_fenced_model_tools() {
     let names = [
         "filetools_read",
         "filetools_list",
@@ -626,9 +626,14 @@ fn filetools_commands_are_shell_bound_cli_declarations() {
             .iter()
             .find(|c| c.name == name)
             .unwrap_or_else(|| panic!("命令簿里没有 {name}"));
-        assert!(!cmd.tool, "{name} 不应进工具总表");
+        assert!(cmd.tool, "{name} 应进工具总表");
         assert_eq!(cmd.visibility, "user");
-        assert_eq!(cmd.runtime, Runtime::None);
+        assert_eq!(cmd.runtime, Runtime::Services);
+        assert_eq!(
+            cmd.boundary,
+            crate::units::business::tools::api::Boundary::FencedProcess,
+            "{name} 必须以 fenced_process 跑"
+        );
         let sub = name.strip_prefix("filetools_").expect("filetools 前缀");
         assert_eq!(cmd.cli, vec!["filetools".to_string(), sub.to_string()]);
     }
@@ -641,10 +646,12 @@ fn filetools_commands_are_shell_bound_cli_declarations() {
         Some(1)
     );
     let profiles = include_str!("../../systools/profiles.yaml");
-    assert!(
-        !profiles.contains("filetools_"),
-        "不得把 filetools 加进 agent 工具面"
-    );
+    for name in names {
+        assert!(
+            profiles.matches(name).count() >= 2,
+            "{name} 必须进入单机与代理两类标准会话的工具面"
+        );
+    }
     assert!(
         catalog::help_for_words(&["filetools"], false)
             .unwrap()
@@ -703,7 +710,7 @@ fn work_cli_commands_are_declarations_of_the_standalone_work_cli() {
     );
 }
 
-/// 目的：每条命令都必须在 commands 声明自己的执行边界；shell 是唯一 fenced_process，filetools/work_cli 只留 host_cli。
+/// 目的：每条命令都必须在 commands 声明自己的执行边界；shell 与 filetools 走 fenced_process，独立 work CLI 只留 host_cli。
 #[test]
 fn command_boundaries_are_declared_and_match_the_execution_surface() {
     use crate::units::business::tools::api::Boundary;
@@ -713,10 +720,24 @@ fn command_boundaries_are_declared_and_match_the_execution_surface() {
     assert_eq!(b.boundary_of("create_session"), Some(Boundary::InProcess));
     for id in [
         "filetools_read",
+        "filetools_list",
+        "filetools_grep",
+        "filetools_diff",
         "filetools_write",
-        "work_cli_init",
-        "work_cli_pull",
+        "filetools_edit",
+        "filetools_patch",
+        "filetools_delete",
+        "filetools_move",
     ] {
+        let cmd = b
+            .commands()
+            .iter()
+            .find(|c| c.name == id)
+            .unwrap_or_else(|| panic!("命令簿里没有 {id}"));
+        assert_eq!(cmd.boundary, Boundary::FencedProcess, "{id}");
+        assert!(cmd.tool, "{id} 必须在工具面");
+    }
+    for id in ["work_cli_init", "work_cli_pull"] {
         assert_eq!(b.boundary_of(id), Some(Boundary::HostCli), "{id}");
     }
     let fenced: Vec<&str> = b
@@ -725,17 +746,15 @@ fn command_boundaries_are_declared_and_match_the_execution_surface() {
         .filter(|c| c.boundary == Boundary::FencedProcess)
         .map(|c| c.name.as_str())
         .collect();
-    assert_eq!(
-        fenced,
-        vec!["shell"],
-        "OS 围栏只给声明 fenced_process 的工具"
-    );
+    assert_eq!(fenced.len(), 10, "shell + 9 条 filetools 是受围工具");
+    assert!(fenced.contains(&"shell"));
+    assert!(fenced.contains(&"filetools_read"));
     assert_eq!(
         b.commands()
             .iter()
             .filter(|c| c.boundary == Boundary::HostCli)
             .count(),
-        26
+        17
     );
     for c in b.commands() {
         assert!(
@@ -749,4 +768,14 @@ fn command_boundaries_are_declared_and_match_the_execution_surface() {
             c.name
         );
     }
+    // standard 的声明投影要收下全部 fenced_process（shell 与 filetools），但不会把普通动作拉进标准声明面。
+    let allowed = vec!["filetools_read".to_string(), "work_pull".to_string()];
+    assert_eq!(
+        crate::units::business::agentloop::api::declared_for(
+            crate::units::pure::registry_model::api::ToolMode::Standard,
+            &allowed,
+            b,
+        ),
+        vec!["filetools_read".to_string()]
+    );
 }

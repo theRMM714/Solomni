@@ -118,6 +118,9 @@ fn main() {
     // 独立入口先于一切产品启动：`solomni work ...` 不解析产品根、不读设置、不装配核心。
     // 分派表只有一份（`solomni_cli::StandaloneBook`），这里不再写任何入口名。
     let raw_args: Vec<String> = std::env::args().collect();
+    if let Some(code) = presentation::cli::filetools_tool_helper(&raw_args[1..]) {
+        std::process::exit(code);
+    }
     if let Some(code) = presentation::cli::standalone::dispatch(&raw_args[1..]) {
         std::process::exit(code);
     }

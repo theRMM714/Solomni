@@ -137,7 +137,11 @@ pub(crate) fn run_branch(
         );
         (String::new(), outcome)
     } else if declared_fenced(ctx, name) {
-        let (outcome, facts) = run_shell(ctx, name, args_json, *ask, cancel, *budget);
+        let (outcome, facts) = if name.starts_with("filetools_") {
+            run_filetools(ctx, name, args_json, *ask, cancel, *budget)
+        } else {
+            run_shell(ctx, name, args_json, *ask, cancel, *budget)
+        };
         shell = facts;
         (String::new(), outcome)
     } else if let Some(h) = handler_for(ctx, name) {
@@ -404,8 +408,14 @@ fn check_call(
         }
     };
     // shell 的语义校验（命令长度 / timeout）放在执行前：非法命令不落进程。
-    if declared_fenced(ctx, tool) {
+    if tool == crate::units::pure::tool_names::api::SHELL {
         crate::units::business::tools::api::parse_shell(&schema, args_json)?;
+    } else if tool.starts_with("filetools_") {
+        let args: serde_json::Value =
+            serde_json::from_str(args_json).map_err(|e| format!("参数不是合法 JSON：{e}"))?;
+        schema.check_model(&args).map_err(|fault| {
+            crate::units::business::tools::api::arg_fault_text(tool, &schema, &fault)
+        })?;
     }
     Ok(())
 }
@@ -648,6 +658,74 @@ pub(crate) fn run_shell(
         slot.finish(Some(&facts), outcome.ok, &outcome.output);
     }
     (outcome, Some(facts))
+}
+
+/// 目的：执行一条 filetools 工具：参数按同一份 schema 校验后交 ToolExec 的受围子进程，不在核心线程碰文件。
+/// 约束：围栏与 shell 同一个 plan_for_call；helper 的 JSON 参数只走 stdin，不拼进命令字符串。
+fn run_filetools(
+    ctx: &MemberTools,
+    name: &str,
+    args_json: &str,
+    ask: Option<&dyn crate::kernel::ports::AskUser>,
+    cancel: &std::sync::atomic::AtomicBool,
+    budget: crate::units::business::tools::api::ResultBudget,
+) -> (ToolOutcome, Option<ShellFacts>) {
+    use crate::units::business::tools::api;
+    let Some(schema) = ctx.face.builtin_tools.get(name) else {
+        return (crate::units::pure::tool_names::api::refuse(name), None);
+    };
+    if ctx.face.bench.private.as_os_str().is_empty() {
+        return (
+            ToolOutcome::new(
+                false,
+                "filetools 没有私有沙箱（cwd 为空），这次调用没有执行。".to_string(),
+            ),
+            None,
+        );
+    }
+    let args: serde_json::Value = match serde_json::from_str(args_json) {
+        Ok(v) => v,
+        Err(e) => return (refuse(format!("参数不是合法 JSON：{e}")), None),
+    };
+    if let Err(fault) = schema.check_model(&args) {
+        return (refuse(api::arg_fault_text(name, schema, &fault)), None);
+    }
+    let mut fence =
+        api::plan_for_call(&ctx.face.bench, None, &ctx.face.fence).at(&ctx.face.bench.private);
+    fence.extend_read_tree(ctx.face.runtime_roots.iter().cloned());
+    let started = std::time::Instant::now();
+    let exec = crate::units::business::sandbox::api::ExecRequest {
+        kind: crate::units::business::sandbox::api::ExecKind::FileTools {
+            id: name,
+            args_json,
+        },
+        cwd: &ctx.face.bench.private,
+        access: &ctx.face.access,
+        fence,
+        timeout: std::time::Duration::from_secs(120),
+        ask,
+        cancel: Some(cancel),
+        budget,
+    };
+    if let Some(why) = ctx.exec.precheck(&exec) {
+        return (refuse(why), None);
+    }
+    let got = ctx.exec.run(&exec);
+    let mut outcome = got.outcome;
+    let cwd_view = match ctx.face.bench.path_codec.as_ref() {
+        Some(codec) => codec.to_view(&ctx.face.bench.private),
+        None => ctx.face.bench.private.display().to_string(),
+    };
+    if api::did_run(&outcome.notes) {
+        for note in api::place_notes(
+            &cwd_view,
+            started.elapsed().as_secs(),
+            got.fence_prep.map(|t| t.as_secs()),
+        ) {
+            outcome.push_note(note);
+        }
+    }
+    (outcome, None)
 }
 
 /// 目的：外部工具派发：先定模块（信封里的 module；省略时只有唯一模块才兜底），再查该模块的工具表。

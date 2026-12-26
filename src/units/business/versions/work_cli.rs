@@ -1,7 +1,7 @@
 //! 目的：`solomni work` 独立 CLI 的产品侧执行层（原 crates/work CLI）：用例调用与文本/JSON 回执。
 //! 管：init / set-upstream / info / status / add / commit / push / pull / log / show / diff / restore / ignore / sync / help。
-//! 不管：命令声明与参数词法（由 versions 的 work_cli_commands.yaml 统一）；产品会话与工作区。
-//! 联动：WorkService（solomni_work），work_cli_commands.yaml 的统一 schema，presentation/cli.rs 的根前 dispatch。
+//! 不管：命令声明与参数词法（由 versions 的 commands.yaml 统一）；产品会话与工作区。
+//! 联动：WorkService（solomni_work），commands.yaml 的统一 schema，presentation/cli.rs 的根前 dispatch。
 
 use super::work_cli_schema;
 use solomni_work::WorkService;

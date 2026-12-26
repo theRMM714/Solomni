@@ -8,7 +8,7 @@
 - 管：约定文档相对上次记录的变化判定（`DocState`：`Same` / `Changed { sha256, size, text, complete, diff }` / `Gone`）与行级差异摘要。
 - 管：`Context` / `ContextHooks` 端口与 `ContextRoots`（这一席的共享工作树根）、入站形状 `DocState`。
 - 不管：版本库、提交、分支、对齐（在 `versions`）；文件读写与工具执行（`solomni filetools` / `tools`）；消息发送、压缩与转录（`agentloop`）；行级差异算法（产品无关的 `solomni-diff` 在 `crates/diff`）。
-- **只管约定文档**：agent 工具面没有文件读写工具，`solomni filetools` 的写入以整文件版本作严格 CAS（`FS_STALE`）；本单元不保存任何文件读取状态。
+- **只管约定文档**：agent 的文件读写经 `filetools_*` 工具（或 `solomni filetools` CLI），写入以整文件版本作严格 CAS（`FS_STALE`）；本单元不保存任何文件读取状态。
 
 ## 入站契约与状态归属
 

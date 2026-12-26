@@ -8,13 +8,13 @@
 
 - 管：`filetools_*` 命令的 `commands.yaml` 声明（参数 schema、CLI 路径、可见性）与命令 id → 功能调用的适配。
 - 不管：读写、CAS（`--expect`）、补丁、删除与移动的规则——都在 `crates/filetools`（`solomni-filetools`）；它不带 CLI。
-- 不管：参数词法、命令目录投影、终端排版（在 `crates/cli` 与 `presentation/cli`）；围栏与权限（执行它的 shell）。
+- 不管：参数词法、命令目录投影、终端排版（在 `crates/cli` 与 `presentation/cli`）；围栏与权限（执行面的 `FencePlan` / `ExecKind::FileTools`）。
 
 ## 入站契约与状态归属
 
 - 入站：`api::commands()` 交命令声明；`api::run(id, args, json)` 是参数对象 → 文本/退出码的执行入口。
 - 无状态：所有文件事务状态由 `solomni-filetools` 的锁内事务管理；本单元不持缓存。
-- 这些命令是 `tool: false`：不进 agent 的 `allowed` 工具面；agent 经 shell 调 `solomni filetools …` 时，可达边界由那一席的 shell 围栏给出。
+- 这些命令是 `tool: true`、`boundary: fenced_process`：已进入单机 / 代理的 `Profile.tools`；agent 直调时经 `ExecKind::FileTools` 起受围 helper 子进程（与本机 shell 共用 `FencePlan`），不经核心线程读盘。`solomni filetools …` 仍是同一份声明的根前 CLI；虚拟机档目前没有 filetools 的受围 guest 入口（`src/units/business/vm/domain/policy.rs`）。
 - 单源：`commands.yaml` 是参数与 CLI 写法的唯一声明；`solomni filetools --help` / `--schema` 由同一份声明派生。
 - 统一入口不读 stdin：`write` 必须给 `content` / `content_file`，`patch` 必须给 `file`（见 `src/units/business/filetools/service.rs`）。
 

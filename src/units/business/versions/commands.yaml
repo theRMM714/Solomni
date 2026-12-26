@@ -379,3 +379,383 @@ commands:
         desc: 要恢复的路径数组（相对共享区、/ 分隔；必须在会话分支里）
     visibility: user
     cli: []
+
+# ---- 独立 work CLI（`solomni work <子命令>`）：host_cli，不装配核心，不进 agent 的 allowed 工具面 ----
+  - name: work_cli_init
+    brief: "在本分支目录建 .work 实例"
+    group: work
+    phase: core
+    executor: core
+    boundary: host_cli
+    runtime: none
+    tool: false
+    visibility: user
+    cli: ["work","init"]
+    params:
+      home:
+        type: string
+        desc: ".work 实例目录（省略 = 当前目录/.work）"
+      root:
+        type: string
+        required: false
+        positional: 1
+        desc: "本分支根目录（省略 = 当前目录）；也可用 --root 给"
+  - name: work_cli_set_upstream
+    brief: "把另一个分支的 .work（或含 .work 的工作根）设为上游"
+    group: work
+    phase: core
+    executor: core
+    boundary: host_cli
+    runtime: none
+    tool: false
+    visibility: user
+    cli: ["work","set-upstream"]
+    params:
+      home:
+        type: string
+        desc: ".work 实例目录（省略 = 当前目录/.work）"
+      upstream:
+        type: string
+        required: true
+        desc: "上游 .work 地址（或包含 .work 的工作根）"
+        positional: 1
+  - name: work_cli_info
+    brief: "显示实例、根、上游与提交头"
+    group: work
+    phase: core
+    executor: core
+    boundary: host_cli
+    runtime: none
+    tool: false
+    visibility: user
+    cli: ["work","info"]
+    params:
+      home:
+        type: string
+        desc: ".work 实例目录（省略 = 当前目录/.work）"
+  - name: work_cli_status
+    brief: "本分支 / 暂存 / 工作树 / 上游状态"
+    group: work
+    phase: core
+    executor: core
+    boundary: host_cli
+    runtime: none
+    tool: false
+    visibility: user
+    cli: ["work","status"]
+    params:
+      home:
+        type: string
+        desc: ".work 实例目录（省略 = 当前目录/.work）"
+  - name: work_cli_add
+    brief: "暂存文件或目录；不存在的受管路径 = 暂存删除"
+    group: work
+    phase: core
+    executor: core
+    boundary: host_cli
+    runtime: none
+    tool: false
+    visibility: user
+    cli: ["work","add"]
+    params:
+      home:
+        type: string
+        desc: ".work 实例目录（省略 = 当前目录/.work）"
+      paths:
+        type: array
+        required: true
+        rest: true
+        desc: "要暂存的路径（可多个）；不存在的受管路径 = 暂存删除"
+  - name: work_cli_commit
+    brief: "提交暂存区；--author 指定作者"
+    group: work
+    phase: core
+    executor: core
+    boundary: host_cli
+    runtime: none
+    tool: false
+    visibility: user
+    cli: ["work","commit"]
+    json: "CommitReport: {id, changes}"
+    params:
+      home:
+        type: string
+        desc: ".work 实例目录（省略 = 当前目录/.work）"
+      author:
+        type: string
+        required: false
+        desc: "提交作者（省略 = SOLOMNI_WORK_AUTHOR，再缺省 user）"
+      message:
+        type: string
+        required: true
+        non_empty: true
+        desc: "提交说明（一句话说清这次改了什么）"
+  - name: work_cli_push
+    brief: "把本分支本地提交重放到上游并更新上游"
+    group: work
+    phase: core
+    executor: core
+    boundary: host_cli
+    runtime: none
+    tool: false
+    visibility: user
+    cli: ["work","push"]
+    json: "PushReport: {upstream_head, replayed, changes, unpushed}"
+    params:
+      home:
+        type: string
+        desc: ".work 实例目录（省略 = 当前目录/.work）"
+  - name: work_cli_pull
+    brief: "把上游变化合并进本分支，保留本地提交"
+    group: work
+    phase: core
+    executor: core
+    boundary: host_cli
+    runtime: none
+    tool: false
+    visibility: user
+    cli: ["work","pull"]
+    json: "PullReport: {local_head, upstream_head, replayed, aligned}"
+    params:
+      home:
+        type: string
+        desc: ".work 实例目录（省略 = 当前目录/.work）"
+  - name: work_cli_history
+    brief: "把当前 HEAD 的连续历史重建为一个提交（子命令 squash）"
+    group: work
+    phase: core
+    executor: core
+    boundary: host_cli
+    runtime: none
+    tool: false
+    visibility: user
+    cli: ["work","history"]
+    json: "HistorySquashReport: {previous_head, head, parent, folded}"
+    params:
+      home:
+        type: string
+        desc: ".work 实例目录（省略 = 当前目录/.work）"
+      all:
+        type: boolean
+        required: false
+        desc: "合并当前 HEAD 的整条历史"
+      last:
+        type: integer
+        required: false
+        min: 2
+        desc: "合并最近 N 个提交"
+      message:
+        type: string
+        required: true
+        non_empty: true
+        desc: "新的提交说明"
+      range:
+        type: string
+        required: false
+        desc: "BASE..TIP（排除 BASE，包含 TIP；TIP 必须是当前 HEAD）"
+      subcommand:
+        type: string
+        required: true
+        positional: 1
+        values: ["squash"]
+        desc: "唯一子命令 squash"
+  - name: work_cli_log
+    brief: "提交历史（新 → 旧，分页）"
+    group: work
+    phase: core
+    executor: core
+    boundary: host_cli
+    runtime: none
+    tool: false
+    visibility: user
+    cli: ["work","log"]
+    json: "WorkLog"
+    params:
+      home:
+        type: string
+        desc: ".work 实例目录（省略 = 当前目录/.work）"
+      before:
+        type: string
+        required: false
+        desc: "只取 id 小于它的提交（翻页用上一页最早的提交号）"
+      limit:
+        type: integer
+        required: false
+        min: 1
+        default: 20
+        desc: "本页最多几条（缺省 20）"
+  - name: work_cli_show
+    brief: "一条提交的详情，或该提交里一个文件的预览"
+    group: work
+    phase: core
+    executor: core
+    boundary: host_cli
+    runtime: none
+    tool: false
+    visibility: user
+    cli: ["work","show"]
+    json: "CommitDetail / CommitFileView"
+    params:
+      home:
+        type: string
+        desc: ".work 实例目录（省略 = 当前目录/.work）"
+      id:
+        type: string
+        required: true
+        non_empty: true
+        positional: 1
+        desc: "提交号（十进制；也接受 0x 十六进制）"
+      path:
+        type: string
+        required: false
+        positional: 2
+        desc: "只看该提交里这个文件的内容预览（省略 = 提交详情）"
+  - name: work_cli_diff
+    brief: "working / staged / branch / commit 四个范围的文件级差异"
+    group: work
+    phase: core
+    executor: core
+    boundary: host_cli
+    runtime: none
+    tool: false
+    visibility: user
+    cli: ["work","diff"]
+    json: "DiffReport"
+    params:
+      home:
+        type: string
+        desc: ".work 实例目录（省略 = 当前目录/.work）"
+      commit:
+        type: string
+        required: false
+        desc: "scope=commit 时的提交号"
+      paths:
+        type: array
+        required: false
+        rest: true
+        desc: "只看这些路径（省略 = 全部）"
+      scope:
+        type: string
+        required: false
+        positional: 1
+        default: "working"
+        values: ["working","staged","branch","commit"]
+        desc: "比较范围（缺省 working）"
+  - name: work_cli_restore
+    brief: "把工作树路径恢复成本分支 head"
+    group: work
+    phase: core
+    executor: core
+    boundary: host_cli
+    runtime: none
+    tool: false
+    visibility: user
+    cli: ["work","restore"]
+    params:
+      home:
+        type: string
+        desc: ".work 实例目录（省略 = 当前目录/.work）"
+      paths:
+        type: array
+        required: true
+        rest: true
+        desc: "要恢复的路径（必须在会话分支里；不在分支里的路径整次拒绝）"
+  - name: work_cli_ignore
+    brief: "读写 .workignore 过滤名单"
+    group: work
+    phase: core
+    executor: core
+    boundary: host_cli
+    runtime: none
+    tool: false
+    visibility: user
+    cli: ["work","ignore"]
+    json: "IgnoreReport"
+    params:
+      home:
+        type: string
+        desc: ".work 实例目录（省略 = 当前目录/.work）"
+      op:
+        type: string
+        required: false
+        positional: 1
+        default: "list"
+        values: ["list","add","remove"]
+        desc: "list（缺省）/ add / remove"
+      patterns:
+        type: array
+        required: false
+        rest: true
+        desc: "add / remove 的规则行（语法同 .gitignore）"
+  - name: work_cli_sync
+    brief: "把工作树当前内容记成一条提交（不经过暂存）"
+    group: work
+    phase: core
+    executor: core
+    boundary: host_cli
+    runtime: none
+    tool: false
+    visibility: user
+    cli: ["work","sync"]
+    json: "SyncReport"
+    params:
+      home:
+        type: string
+        desc: ".work 实例目录（省略 = 当前目录/.work）"
+      author:
+        type: string
+        required: false
+        desc: "提交作者（省略 = SOLOMNI_WORK_AUTHOR，再缺省 user）"
+      message:
+        type: string
+        required: false
+        default: "同步工作树"
+        desc: "提交说明（缺省 = 同步工作树）"
+      paths:
+        type: array
+        required: false
+        rest: true
+        desc: "只同步这些路径（省略 = 整棵工作树）"
+  - name: work_cli_clone
+    brief: "把 upstream 分支的当前工作树忠实拷进 .clone/<label>，供就地跑测试；clean 删该副本"
+    group: work
+    phase: core
+    executor: core
+    boundary: host_cli
+    runtime: none
+    tool: false
+    visibility: user
+    cli: ["work","clone"]
+    json: "CloneReport: {label, dir, copied, bytes, skipped, missing, method}"
+    params:
+      home:
+        type: string
+        desc: ".work 实例目录（省略 = 当前目录/.work）"
+      clean:
+        type: boolean
+        required: false
+        desc: "true = 只删该 label 的副本，不拷贝（仍要 --label）"
+      label:
+        type: string
+        required: false
+        default: "test"
+        desc: "副本名（落在 .clone/<label>；省略 = test；只允许单层名字）"
+      paths:
+        type: array
+        required: false
+        rest: false
+        desc: "只拷这些上游路径（可重复；省略 = 整棵 upstream 工作树）"
+  - name: work_cli_version
+    brief: "显示 solomni-work 的版本"
+    group: work
+    phase: core
+    executor: core
+    boundary: host_cli
+    runtime: none
+    tool: false
+    visibility: user
+    cli: ["work","version"]
+    params:
+      home:
+        type: string
+        desc: ".work 实例目录（省略 = 当前目录/.work）"

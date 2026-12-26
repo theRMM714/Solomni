@@ -262,6 +262,24 @@ impl HostSandbox {
     }
 }
 
+/// 目的：构造 filetools helper 的启动命令：当前可执行文件的路径按平台 shell 语法转义，id 只接受安全的 ASCII 标识符。
+/// 约束：JSON 参数只走 stdin，不拼进命令行。
+fn filetools_child_command(id: &str) -> Result<(PathBuf, String), String> {
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        return Err(format!("filetools 工具 id 非法：{id}"));
+    }
+    let exe = crate::kernel::api::env::current_exe()
+        .map_err(|e| format!("取当前可执行文件失败，filetools 不能启动受围 helper：{e}"))?;
+    let path = exe.to_string_lossy();
+    let command = if crate::kernel::api::platform::IS_WINDOWS {
+        format!("\"{}\" --filetools-tool-stdin {}", path, id)
+    } else {
+        let path = format!("'{}'", path.replace('\'', "'\\''"));
+        format!("{} --filetools-tool-stdin {}", path, id)
+    };
+    Ok((exe, command))
+}
+
 impl Sandbox for HostSandbox {
     fn run(&self, req: &ExecRequest<'_>) -> ExecOutcome {
         let policy = fence_policy(req.access);
@@ -279,6 +297,35 @@ impl Sandbox for HostSandbox {
                 &policy,
                 req.budget,
             ),
+            ExecKind::FileTools { id, args_json } => {
+                let outcome = match filetools_child_command(id) {
+                    Ok((exe, command)) => {
+                        let mut fence = req.fence.clone();
+                        // 只为本机可执行文件本身补一条可信只读授予；不让 helper 看到安装目录的其余文件。
+                        fence
+                            .grants
+                            .push(crate::kernel::api::fence::Grant::trusted_read(exe));
+                        fence.normalize();
+                        self.tools.run_module(
+                            "filetools",
+                            &fence,
+                            &policy,
+                            &command,
+                            args_json,
+                            &[],
+                            self.runtime(),
+                            false,
+                            req.ask,
+                            req.budget,
+                        )
+                    }
+                    Err(why) => ToolOutcome::new(false, why),
+                };
+                return ExecOutcome {
+                    outcome,
+                    fence_prep: crate::kernel::api::process::take_fence_prep().map(|t| t.total),
+                };
+            }
             ExecKind::Module {
                 module,
                 command,
@@ -303,5 +350,112 @@ impl Sandbox for HostSandbox {
             outcome,
             fence_prep: prep,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::kernel::api::fence::{FencePlan, NetPolicy};
+    use crate::units::business::sandbox::api::ExecKind;
+    use crate::units::business::tools::api::ResultBudget;
+
+    #[derive(Clone)]
+    struct Seen {
+        module: String,
+        command: String,
+        args_json: String,
+        granted: Vec<PathBuf>,
+    }
+
+    struct Recorder {
+        seen: Arc<std::sync::Mutex<Option<Seen>>>,
+    }
+
+    impl ToolExec for Recorder {
+        fn run_module(
+            &self,
+            module: &str,
+            _fence: &FencePlan,
+            _policy: &crate::kernel::api::fence::FenceRunPolicy,
+            command: &str,
+            args_json: &str,
+            _env: &[(String, String)],
+            _path: Option<&std::ffi::OsStr>,
+            _parallel: bool,
+            _ask: Option<&dyn crate::kernel::ports::AskUser>,
+            _budget: ResultBudget,
+        ) -> ToolOutcome {
+            *self.seen.lock().unwrap() = Some(Seen {
+                module: module.to_string(),
+                command: command.to_string(),
+                args_json: args_json.to_string(),
+                granted: _fence.grants.iter().map(|g| g.path.clone()).collect(),
+            });
+            ToolOutcome::new(true, "ok".to_string())
+        }
+
+        fn run_shell(
+            &self,
+            _run: &crate::kernel::ports::ShellRun<'_>,
+            _policy: &crate::kernel::api::fence::FenceRunPolicy,
+            _budget: ResultBudget,
+        ) -> ToolOutcome {
+            ToolOutcome::new(false, "shell not expected".to_string())
+        }
+
+        fn release_call(&self, _spec: &FencePlan) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn release_by_lease(&self, _lease: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn filetools_node_uses_the_fenced_module_transport() {
+        let seen = Arc::new(std::sync::Mutex::new(None));
+        let sb = host_sandbox(Arc::new(Recorder {
+            seen: Arc::clone(&seen),
+        }));
+        let access = AccessPlan::host(false);
+        let fence = FencePlan {
+            tag: "agent".to_string(),
+            lease: "session".to_string(),
+            home: PathBuf::from("root").join("home"),
+            cwd: PathBuf::from("root").join("work"),
+            grants: Vec::new(),
+            net: NetPolicy::Off,
+        };
+        let args = r#"{"path":"a.txt"}"#;
+        let cwd = fence.cwd.clone();
+        let req = ExecRequest {
+            kind: ExecKind::FileTools {
+                id: "filetools_read",
+                args_json: args,
+            },
+            cwd: &cwd,
+            access: &access,
+            fence,
+            timeout: std::time::Duration::from_secs(5),
+            ask: None,
+            cancel: None,
+            budget: ResultBudget::full(),
+        };
+        let got = sb.run(&req);
+        assert!(got.outcome.ok);
+        let s = seen
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("helper transport was used");
+        assert_eq!(s.module, "filetools");
+        assert_eq!(s.args_json, args);
+        assert!(s.command.contains("--filetools-tool-stdin filetools_read"));
+        assert!(
+            s.granted
+                .contains(&crate::kernel::api::env::current_exe().unwrap())
+        );
     }
 }

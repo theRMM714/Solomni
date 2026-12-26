@@ -32,4 +32,4 @@
 | `src/units/business/agentloop/detail/shell_control/windows.rs` | PowerShell 语法的 shim 入口：Windows 宿主与 Windows guest 共用；本机档 `solomni filetools` 直通真实可执行文件，其余走 Python shim |
 | `src/units/business/agentloop/detail/shell_control/unix.rs` | POSIX shell 语法的 shim 入口：Linux / macOS 宿主与 guest 共用；本机档 `solomni filetools` 直通真实可执行文件，其余走 Python shim |
 | `src/units/business/agentloop/detail/shell_control/solomni.py` | shell-only 的 Python shim：参数转 JSON、请求/响应队列 |
-| `src/units/business/agentloop/engine/tools.rs` | 成员回合的工具循环：能力面在场（`face_has`）→ `Policy`（只看能力面）→ 元工具就地分派 / 回报 / `shell` / 核心自有 `ToolHandler` / 模块外部工具 → 并发调度 → 回填；`shell` 与模块命令都经 `Sandbox::precheck` / `run`，引擎不按执行环境分叉；批末采纳经工作台策略给的 `BenchDriver::after_batch`（只有共享工作树驱动实现），引擎不认识版本库 |
+| `src/units/business/agentloop/engine/tools.rs` | 成员回合的工具循环：能力面在场（`face_has`）→ `Policy`（只看能力面）→ 元工具就地分派 / 回报 / `shell` / `filetools_*` / 核心自有 `ToolHandler` / 模块外部工具 → 并发调度 → 回填；`shell` 与模块命令都经 `Sandbox::precheck` / `run`，引擎不按执行环境分叉；批末采纳经工作台策略给的 `BenchDriver::after_batch`（只有共享工作树驱动实现），引擎不认识版本库 |

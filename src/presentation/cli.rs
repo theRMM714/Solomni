@@ -439,6 +439,30 @@ pub(crate) use gate::{
 #[cfg(test)]
 pub(crate) use width::{cols, cut, wrap};
 
+/// 目的：filetools 受围 helper 入口：内部旗语 + 命令 id，参数 JSON 从 stdin 进入，回执按 JSON 格式原样输出。
+/// 约束：只由 HostSandbox 的 FileTools ExecKind 调用；不进命令簿、不进 --help、不装配核心。
+pub(crate) fn filetools_tool_helper(raw: &[String]) -> Option<i32> {
+    if raw.first().map(String::as_str) != Some("--filetools-tool-stdin") {
+        return None;
+    }
+    let id = raw.get(1).map(String::as_str).unwrap_or_default();
+    let mut input = String::new();
+    if let Err(e) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut input) {
+        eprintln!("[用法] filetools helper 读 stdin 失败：{e}");
+        return Some(2);
+    }
+    let args: serde_json::Value = match serde_json::from_str(&input) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("[用法] filetools helper 的参数不是合法 JSON：{e}");
+            return Some(2);
+        }
+    };
+    let reply = api::run(id, &args, true);
+    print!("{}", reply.text);
+    Some(reply.code)
+}
+
 /// 目的：`solomni filetools …` 的根前轻量 CLI：按 filetools 单元的 commands 声明解析并调其 api，不取根、不装配核心。
 use crate::units::business::filetools::api;
 use crate::units::business::tools::api::{arg_fault_text, parse_op};

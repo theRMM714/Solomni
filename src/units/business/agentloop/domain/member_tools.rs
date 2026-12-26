@@ -640,7 +640,11 @@ pub fn declared_for(
     match mode {
         ToolMode::Standard => allowed
             .iter()
-            .filter(|id| is_core_tool(id.as_str()))
+            .filter(|id| {
+                is_core_tool(id.as_str())
+                    || commands.boundary_of(id)
+                        == Some(crate::units::business::tools::api::Boundary::FencedProcess)
+            })
             .cloned()
             .collect(),
         ToolMode::ShellOnly => allowed

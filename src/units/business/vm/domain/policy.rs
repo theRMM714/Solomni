@@ -216,7 +216,15 @@ impl Sandbox for VmSandbox {
                 ExecKind::Module { .. } => {
                     "这条虚拟机档会话没有 guest 租约，工具没有执行。".to_string()
                 }
+                ExecKind::FileTools { .. } => {
+                    "这条虚拟机档会话没有 guest 租约，filetools 没有执行。".to_string()
+                }
             });
+        }
+        if matches!(req.kind, ExecKind::FileTools { .. }) {
+            return Some(
+                "虚拟机档还没有 filetools 工具的受围 guest 入口；请用本机档会话。".to_string(),
+            );
         }
         if req.fence.net.is_local() {
             return Some(
@@ -229,6 +237,12 @@ impl Sandbox for VmSandbox {
 
     fn run(&self, req: &ExecRequest<'_>) -> ExecOutcome {
         match &req.kind {
+            ExecKind::FileTools { .. } => {
+                ExecOutcome::plain(crate::kernel::api::types::ToolOutcome::new(
+                    false,
+                    "虚拟机档还没有 filetools 工具的受围 guest 入口；请用本机档会话。",
+                ))
+            }
             ExecKind::Shell { script, .. } => {
                 let run = GuestRun {
                     command: script.to_string(),
