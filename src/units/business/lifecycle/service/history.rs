@@ -92,6 +92,13 @@ impl TreeLayout {
     }
 }
 
+impl DeletePlan {
+    /// 目的：这次删除覆盖的会话（父在前、子在后）——事件台删除后按它清尾巴。
+    pub(crate) fn subtree(&self) -> &[String] {
+        &self.subtree
+    }
+}
+
 /// 目的：删除的**只读计划**——读盘、算子树与收尾要的目录/树信息，不碰 `Turn`。
 /// 约束：由调用方线程执行（慢也不占核心队列）；核心只拿它做内存里的复核与摘除。
 #[derive(Clone)]

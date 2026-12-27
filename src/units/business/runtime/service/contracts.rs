@@ -405,6 +405,9 @@ impl crate::units::business::turn_state::api::HistoryOps for Handle {
         let on_core = plan.clone();
         let t = std::time::Instant::now();
         self.call(move |core| core.lifecycle.delete_detach(&mut core.turn, &on_core))?;
+        for sid in plan.subtree() {
+            self.bus.forget(sid);
+        }
         let core_ms = t.elapsed().as_millis();
         // 常驻服务与围栏授权都是带锁的共享端口：不在核心线程上做。
         let t = std::time::Instant::now();
