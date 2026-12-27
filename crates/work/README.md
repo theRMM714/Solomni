@@ -47,8 +47,8 @@ solomni work clone [--label <名>] [--paths <路径>…] [--clean]
 本地 IPC 连不上时自动退回邮箱。没有端点配置或带 `--home` 时仍是本地 work 行为。
 回执里的提交号一律是十进制字符串（内部仍是 `u64`），输入也只收十进制字符串；这是为了避免 JavaScript 在 2^53 以上丢精度。
 
-`solomni-work` 另有同名 bin（`src/bin/solomni-work.rs`），供虚拟机 guest 安装成 `solomni`；
-`node build-guest-cli.js` 会构建 release 产物并放到 `data/.vm/guest-cli/solomni`，由宿主端点复制进沙箱；
+虚拟机 guest 用按 commands 声明选编的 `solomni-mini`（`src/bin/solomni-mini.rs`），不是 work 专用客户端：filetools 本地执行、work 仍经同一端点；
+`node build-guest-cli.js` 会构建它的 Linux release 产物并放到 `data/.vm/guest-cli/solomni`，由宿主端点复制进沙箱；
 `node start.js` 发现已装 VM guest 且缺该产物时会自动构建一次。
 
 ## 后端与存储

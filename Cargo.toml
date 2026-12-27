@@ -110,6 +110,10 @@ mod_module_files = "deny"
 name = "solomni"
 path = "src/main.rs"
 
+[[bin]]
+name = "solomni-mini"
+path = "src/bin/solomni-mini.rs"
+
 # 测试目标按平台分：tests/<平台>/ 放只有该平台能跑的探针（见 TESTING.md）。
 # 平台目标的 main.rs 首行 #![cfg(target_os = "…")]：在别的平台上整目标为空，既不报错也不假装跑过。
 [[test]]

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 构建虚拟机 guest 的 Linux `solomni work` 客户端，产出到 data/.vm/guest-cli/solomni。
+ * 构建虚拟机 guest 的 Linux `solomni-mini` 客户端，产出到 data/.vm/guest-cli/solomni。
  * 管：选目标三元组、复用项目内工具链/交叉 C 编译器、构建 solomni-work 的 release 二进制。
  * 不管：启动产品、装 guest；产品端点会把这个产物复制进会话沙箱，由 guest helper 装进 /usr/local/bin。
  * 用法：node build-guest-cli.js [--yes]
@@ -50,7 +50,7 @@ function die(message) {
     }
     buildEnv["CARGO_TARGET_" + triple.toUpperCase().replace(/-/g, "_") + "_LINKER"] = linkerFile;
   }
-  const r = spawnSync(cargo, ["build", "-p", "solomni-work", "--bin", "solomni-work", "--release", "--target", triple], {
+  const r = spawnSync(cargo, ["build", "--bin", "solomni-mini", "--release", "--target", triple], {
     cwd: ROOT,
     env: buildEnv,
     stdio: "inherit",
@@ -59,13 +59,13 @@ function die(message) {
     try { fs.unlinkSync(linkerFile); } catch (_) {}
   }
   if (r.error) die("cargo 无法执行：" + r.error.message);
-  if (r.status !== 0) die("guest 客户端构建失败（退出码 " + r.status + "）");
-  const built = path.join(ROOT, "target", triple, "release", "solomni-work");
+  if (r.status !== 0) die("guest 的 solomni-mini 构建失败（退出码 " + r.status + "）");
+  const built = path.join(ROOT, "target", triple, "release", "solomni-mini");
   if (!fs.existsSync(built)) die("构建成功但找不到 " + path.relative(ROOT, built));
   const outDir = path.join(ROOT, "data", ".vm", "guest-cli");
   fs.mkdirSync(outDir, { recursive: true });
   const out = path.join(outDir, "solomni");
   fs.copyFileSync(built, out);
   if (process.platform !== "win32") fs.chmodSync(out, 0o755);
-  console.log("[guest-cli] 已产出：" + path.relative(ROOT, out) + "（" + fs.statSync(out).size + " 字节）");
+  console.log("[guest-cli] 已产出 solomni-mini：" + path.relative(ROOT, out) + "（" + fs.statSync(out).size + " 字节）");
 })();

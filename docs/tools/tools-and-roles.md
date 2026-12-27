@@ -147,7 +147,7 @@ profiles:
 | `{{sandbox_root}}` | 该 agent 私有沙箱 `data/workspaces/<工作区>/trees/<树>/<agent实例名>/` 的绝对路径 | 只有它自己（永远全权）；也是 shell 的 cwd |
 | `{{module_roots}}` | 该 agent 使用的模块目录的绝对路径（只读表头 + 一行一个；无模块时给「成员模块目录：无」） | 只有使用该模块的 agent；模块目录与 `userdata/` 对 shell / 文件命令只读（围栏只给只读），模块工具 / 服务进程可写自己的私有区 |
 
-- **边界由围栏与 guest 承担**：没有 core 层的「系统文件工具允许根」校验；`filetools_*` 工具与 shell 命令能到哪由 `FencePlan`（`src/units/business/tools/domain/fence.rs`）与平台围栏决定；model toolcall 的 filetools 不经核心线程读盘，而经 `ExecKind::FileTools` 起受围 helper。虚拟机档目前没有 filetools 的受围 guest 入口，调用会如实拒绝（`src/units/business/vm/domain/policy.rs`）。模块工具的入参不查路径表，同样由围栏 / guest 边界约束。
+- **边界由围栏与 guest 承担**：没有 core 层的「系统文件工具允许根」校验；`filetools_*` 工具与 shell 命令能到哪由 `FencePlan`（`src/units/business/tools/domain/fence.rs`）与平台围栏决定；model toolcall 的 filetools 不经核心线程读盘，而经 `ExecKind::FileTools` 起受围 helper。虚拟机档仍经 guest helper 的 Landlock 调 guest-tools 的 solomni-mini（`--filetools-tool-stdin`，`src/units/business/vm/domain/policy.rs`）。模块工具的入参不查路径表，同样由围栏 / guest 边界约束。
 - **共享区归属约束版本工具**：`SharedScope`（三态 all / none / 路径数组 + 黑名单）约束 `work_add` / `work_commit` / `work_push` 等 `work_*` 动作的提交路径（`src/units/business/versions/service/work_tools.rs`），不约束 shell 里的 `solomni filetools`（按围栏可达范围）；私有沙箱不受共享区路径范围限制。[docs/permission/README.md](../permission/README.md)。
 - **编码**：`solomni filetools` 按严格 UTF-8 处理文本，非法字节报 `FS_INVALID_UTF8`（`crates/filetools/src/read.rs`、`crates/filetools/src/api.rs`）；所有 `work_*` 工具与版本库按字节处理。内容按块流式读写、不整份进上下文；超过 64 MiB 的文件按分块清单存（块 8 MiB，单文件上限 16 GiB），超限提交 / 上传整次拒绝。
 - **二进制内容由模块工具或用户投喂产出**：`solomni filetools` 的文本命令只处理 UTF-8 文本，不是二进制通道；产出后先用 `work_add` 暂存、再用 `work_commit` 记进会话 work 并 `work_push` 发布。
