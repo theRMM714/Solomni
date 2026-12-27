@@ -47,7 +47,7 @@ flowchart RL
 | mechanism · 状态与机制 | `tools` | `i18n` | 11 |
 | mechanism · 状态与机制 | `provision` | `vmstore` | 10 |
 | mechanism · 状态与机制 | `catalog` | `llm` | 9 |
-| mechanism · 状态与机制 | `provision` | `vm` | 8 |
+| mechanism · 状态与机制 | `provision` | `vm` | 9 |
 | mechanism · 状态与机制 | `workspace` | `workbench` | 8 |
 | mechanism · 状态与机制 | `provision` | `sandbox` | 7 |
 | mechanism · 状态与机制 | `agentloop` | `catalog` | 6 |
