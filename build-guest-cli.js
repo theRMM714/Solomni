@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * 构建虚拟机 guest 的 Linux `solomni-mini` 客户端，产出到 data/.vm/guest-cli/solomni。
- * 管：选目标三元组、复用项目内工具链/交叉 C 编译器、构建 solomni-work 的 release 二进制。
- * 不管：启动产品、装 guest；产品端点会把这个产物复制进会话沙箱，由 guest helper 装进 /usr/local/bin。
+ * 管：选目标三元组、复用项目内工具链/交叉 C 编译器、构建 solomni-mini 的 release 二进制。
+ * 不管：启动产品、装 guest；该产物由 `--build-guest-tools` 编入独立 guest-tools 层，产品端点可按会话把同一份 mini 复制进沙箱。
  * 用法：node build-guest-cli.js [--yes]
  */
 "use strict";
