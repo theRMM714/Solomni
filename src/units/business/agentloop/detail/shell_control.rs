@@ -56,9 +56,10 @@ pub(crate) fn prepare(
         Some(_) => unix::prefix(
             &view_py,
             Some(crate::units::business::vm::api::MINI_GUEST_PATH),
+            "python3",
         ),
         None if crate::kernel::api::platform::IS_WINDOWS => windows::prefix(&host_py, host_exe),
-        None => unix::prefix(&host_py, host_exe),
+        None => unix::prefix(&host_py, host_exe, "python"),
     };
     *script = format!("{}{}", prefix, script);
     Ok(())
@@ -626,6 +627,10 @@ mod tests {
         assert!(
             script.contains("'/opt/solomni/bin/solomni'"),
             "guest filetools 应直通新 mini：{script}"
+        );
+        assert!(
+            script.contains("else python3 '"),
+            "guest 只有 python3，不能生成找不到的 python：{script}"
         );
         assert!(script.ends_with("echo ok"));
         assert!(!script.contains("function global:solomni"));
