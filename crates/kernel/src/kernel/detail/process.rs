@@ -335,6 +335,9 @@ impl ProcTools {
         for (k, v) in confine::fence_env(fence, command) {
             cmd.env(k, v);
         }
+        if policy.unfenced {
+            cmd.env_remove(crate::kernel::detail::launch::FENCE_SCOPE_ENV);
+        }
         // 本机档运行包的生效 PATH：只覆盖这一趟，不改进程全局。
         if let Some(p) = path {
             cmd.env("PATH", confine::with_sandbox_bin(fence, p.to_os_string()));

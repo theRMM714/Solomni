@@ -151,6 +151,9 @@ pub fn shell_command(command: &str) -> Command {
     platform::shell_command(command)
 }
 
+/// 目的：`fence_env` 给子进程的只读范围上下文（JSON：`read` / `write` 根）——只用来给越界回执分类，不是权限来源。
+pub const FENCE_SCOPE_ENV: &str = "SOLOMNI_FENCE_SCOPE";
+
 /// 目的：环境白名单：子进程只拿到这些（其余一律不继承——密钥与无关凭据不进工具进程）。
 ///   解释器需要 HOME/TEMP 这类落点：全部指到该 agent 的私有沙箱里。
 pub fn fence_env(spec: &FencePlan, command: &str) -> Vec<(OsString, OsString)> {
@@ -192,8 +195,37 @@ pub fn fence_env(spec: &FencePlan, command: &str) -> Vec<(OsString, OsString)> {
     out.push((OsString::from("TMP"), home.clone().into_os_string()));
     // macOS / Linux 认 TMPDIR：不设的话进程会去读系统临时区（那不在可达范围内）。
     out.push((OsString::from("TMPDIR"), home.into_os_string()));
+    // 只用于回执质量：围栏的 OS 拒绝会丢掉路径类别（Windows 越界写甚至报 183「已存在」），
+    // filetools 用这份范围把明确的越界改判为 FS_OUTSIDE，并告诉调用方允许的根。
+    out.push((
+        OsString::from(FENCE_SCOPE_ENV),
+        OsString::from(fence_scope_json(spec)),
+    ));
     platform::adjust_env(&mut out, command);
     out
+}
+
+/// 目的：把本次围栏的读写根收成 JSON，传给 filetools 做越界失败分类。
+/// 约束：权限永远由围栏落实；这里只是范围的只读快照（读根含写根、home 与 cwd）。
+fn fence_scope_json(spec: &FencePlan) -> String {
+    let mut read: Vec<String> = Vec::new();
+    if !spec.home.as_os_str().is_empty() {
+        read.push(spec.home.to_string_lossy().into_owned());
+    }
+    if !spec.cwd.as_os_str().is_empty() {
+        read.push(spec.cwd.to_string_lossy().into_owned());
+    }
+    for grant in &spec.grants {
+        read.push(grant.path.to_string_lossy().into_owned());
+    }
+    read.sort();
+    read.dedup();
+    let write: Vec<String> = spec
+        .write_roots()
+        .iter()
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    serde_json::json!({ "read": read, "write": write }).to_string()
 }
 
 /// 目的：把沙箱私有的 `.work/bin` 放到工具进程 PATH 最前面——会话 work 的独立 CLI 从那里可达。
@@ -264,6 +296,22 @@ mod tests {
         assert_eq!(
             std::env::split_paths(&val("PATH").unwrap()).next(),
             Some(home.join(".work").join("bin"))
+        );
+        let scope_raw = val("SOLOMNI_FENCE_SCOPE").expect("范围上下文要随 fence_env 给子进程");
+        let scope: serde_json::Value =
+            serde_json::from_str(scope_raw.to_str().expect("范围上下文应是 UTF-8"))
+                .expect("范围上下文是 JSON");
+        assert!(
+            scope["write"]
+                .as_array()
+                .is_some_and(|v| v.iter().any(|p| p == home.to_string_lossy().as_ref())),
+            "允许写根要含私有沙箱：{scope}"
+        );
+        assert!(
+            scope["read"]
+                .as_array()
+                .is_some_and(|v| v.iter().any(|p| p == home.to_string_lossy().as_ref())),
+            "允许读根也含私有沙箱：{scope}"
         );
     }
 

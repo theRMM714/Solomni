@@ -455,6 +455,12 @@ pub fn run_fenced(
     }
     if enforced {
         report.enforced();
+    } else if fs.is_err() {
+        // 无文件系统围栏时，范围上下文会变成假的边界说明；按实际生效情况剥掉。
+        // SAFETY: 守门进程此时不需要并发读环境；只为即将 spawn 的子进程清一份诊断变量。
+        unsafe {
+            std::env::remove_var(crate::kernel::detail::launch::FENCE_SCOPE_ENV);
+        }
     }
     spawn_tool(spec, command, report)
 }
@@ -494,6 +500,13 @@ fn run_local(
             None
         }
     };
+    if !fs_ok {
+        // 文件系统围栏没落上，就不能让 filetools 拿计划范围当生效边界来分类。
+        // SAFETY: 守门进程此时不需要并发读环境；只为即将 spawn 的子进程清一份诊断变量。
+        unsafe {
+            std::env::remove_var(crate::kernel::detail::launch::FENCE_SCOPE_ENV);
+        }
+    }
     let outcome = container::run_relay(spec, command, ports, ruleset);
     if let Some(fd) = ruleset {
         unsafe {

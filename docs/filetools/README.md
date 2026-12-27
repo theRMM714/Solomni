@@ -18,7 +18,7 @@
 - 单源：`commands.yaml` 是参数与 CLI 写法的唯一声明；`solomni filetools --help` / `--schema` 由同一份声明派生。
 - 统一入口不读 stdin：`write` 必须给 `content` / `content_file`，`patch` 必须给 `file`（见 `src/units/business/filetools/service.rs`）。
 - Windows shell 调 CLI 的注意点：`.work/bin/solomni.cmd` 会在换行处截断多行 `--content`，多行内容走 `--content_file`；PowerShell 5.1 的 `Set-Content -Encoding UTF8` 会写 BOM，需要无 BOM 时用 `[IO.File]::WriteAllText(..., New-Object Text.UTF8Encoding($false))`（BOM 会被当正文字符计入版本）。
-- Windows 上越出围栏授权范围的路径可能表现为 `FS_IO` 的 `os error 5` / `183`（183 原话像「文件已存在」）；`Fault::io` 会补“授权范围之外、重试不会改变结果”的提示，别把它当普通冲突重试。
+- 越界失败的分类：`fence_env` 随子进程给一份只读的 `SOLOMNI_FENCE_SCOPE` JSON（read / write 的允许根；权限仍由围栏的 OS 机制落实，**无围栏或降级时不带**）。`service` 把 `FS_IO` 回执里的路径与对应的根比对，不在根内就改判 `FS_OUTSIDE`，并列出允许的根目录；普通根内 IO 错误保持原码。Windows 这类 OS 拒绝原话可能是 `os error 5` / `183`（183 像「文件已存在」），所以不能只凭 OS 错码分类。
 
 ## 依赖图位置（由源码的 `::api` 引用推导）
 

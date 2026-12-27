@@ -766,7 +766,11 @@ pub fn run_fenced(
 /// 目的：无围栏执行：容器不可用（外层没授权、profile 建不起来、容器起不来）时的如实降级——
 ///   命令仍交系统 shell 解释、cwd 仍是模块根，只是少了容器那层强制（启动报告里已说明能力等级）。
 pub(crate) fn run_unfenced(spec: &FencePlan, command: &str, report: &Sink) -> i32 {
-    match shell_command(command).current_dir(&spec.cwd).spawn() {
+    let mut cmd = shell_command(command);
+    cmd.current_dir(&spec.cwd);
+    // 没有围栏生效就不该拿范围上下文把普通权限错误说成「越界」。
+    cmd.env_remove(crate::kernel::detail::launch::FENCE_SCOPE_ENV);
+    match cmd.spawn() {
         Ok(mut child) => {
             report.exec();
             match child.wait() {

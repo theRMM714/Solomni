@@ -57,7 +57,11 @@ pub fn run_fenced(
             return FENCE_FAILED;
         }
     }
-    match shell_command(command).current_dir(&spec.cwd).spawn() {
+    let mut cmd = shell_command(command);
+    cmd.current_dir(&spec.cwd);
+    // 本平台没有可生效的围栏，不能把计划里的范围当成生效边界交给 filetools 分类。
+    cmd.env_remove(crate::kernel::detail::launch::FENCE_SCOPE_ENV);
+    match cmd.spawn() {
         Ok(mut child) => {
             report.exec();
             match child.wait() {
