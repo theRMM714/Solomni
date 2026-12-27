@@ -1,7 +1,7 @@
 //! 目的：字面锚点编辑的纯规则——不重叠地找全部命中、唯一的约束与逐段替换，外加给回执用的原文摘要。
 //! 管：`find_all`、`line_of`、`apply_literal_edit`（字面精确匹配，默认唯一、可全部替换）与锚点失败文案。
 //! 不管：锁、版本比较与写盘（在 `ops.rs`）；补丁的整行匹配（在 `patch.rs`）；换行风格转换（不做，文本原样拼接）。
-//! 联动：`ops.rs` 的 edit 走这里；`cli.rs` 渲染锚点失败。
+//! 联动：`ops.rs` 的 edit 走这里；`api.rs` 把锚点失败渲染成回执。
 
 use crate::error::{FS_ANCHOR_AMBIGUOUS, FS_ANCHOR_NOT_FOUND, Fault};
 use std::path::Path;

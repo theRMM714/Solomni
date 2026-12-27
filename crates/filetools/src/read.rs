@@ -1,19 +1,12 @@
 //! 目的：只读的两条命令——按行窗口读文本（带整文件版本）与列目录（按名字排序）。
 //! 管：`read_file`（整份读入算版本、严格 UTF-8、按 `.lines()` 口径取窗口）、`list_dir`（名字 / 是否目录 / 字节数）及回执的 text / JSON 形状。
 //! 不管：锁与写盘（在 `ops.rs`）；搜索（在 `grep.rs`）；网络与权限策略（不在本库）。
-//! 联动：`cli.rs` 解析参数后调用；版本用 `solomni_fs::hash::content_hash`（整份原始字节的 SHA-256）。
+//! 联动：`api::read` / `api::list` 调用 `read_file` / `list_dir`；版本用 `solomni_fs::hash::content_hash`（整份原始字节的 SHA-256）。
 
 use crate::error::{FS_NOT_DIR, Fault};
 use serde::Serialize;
 use solomni_fs::hash::content_hash;
 use std::path::Path;
-
-/// 目的：read 的缺省起始行（1 起）。
-#[cfg(test)]
-pub(crate) const DEFAULT_READ_OFFSET: usize = 1;
-/// 目的：read 的缺省行窗口大小。
-#[cfg(test)]
-pub(crate) const DEFAULT_READ_LIMIT: usize = 2000;
 
 /// 目的：一次 read 的回执：窗口行、整文件版本、总行数与是否到末尾。
 #[derive(Debug, Clone, Serialize)]

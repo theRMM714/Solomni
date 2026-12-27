@@ -1,9 +1,9 @@
-//! 目的：diff 与写前预览（edit / patch --dry-run）的契约单测——只读比较、版本、差异、验证与不写盘。
+//! 目的：diff 与写前预览（edit / patch dry-run）的契约单测——只读比较、版本、差异、验证与不写盘。
 //! 管：通用 diff 的版本/统计/上下文/无末尾换行/错误；edit 与 patch dry-run 的锁内校验、预览字段与零落盘。
-//! 不管：普通写入与事务（在 `tests/mutations.rs`）；帮助文案逐字（在 `tests/cli.rs`）；差异算法纯单元（在 `solomni-diff`）。
-//! 联动：夹具在 `tests/support.rs`；预览与 diff 都走公开 `run`。
+//! 不管：普通写入与事务（在 `tests/mutations.rs`）；参数词法与范围（在 `commands.yaml` 的统一 schema）；差异算法纯单元（在 `solomni-diff`）。
+//! 联动：夹具在 `tests/support.rs`；全部经 `solomni_filetools::api` 的类型化入口。
 
-use super::support::{Scratch, json, sha};
+use super::support::{Scratch, done, json, sha};
 
 #[test]
 fn diff_reports_versions_unified_hunks_and_does_not_write() {
@@ -12,7 +12,7 @@ fn diff_reports_versions_unified_hunks_and_does_not_write() {
     let changed = "alpha\nBETA\ngamma\ndelta\n";
     s.write("old.txt", original.as_bytes());
     s.write("new.txt", changed.as_bytes());
-    let out = s.run(&["diff", &s.arg("old.txt"), &s.arg("new.txt"), "--json"]);
+    let out = done(crate::api::diff(&s.path("old.txt"), &s.path("new.txt"), 3));
     out.ok();
     let value = json(&out);
     assert_eq!(value["command"], "diff");
@@ -39,7 +39,7 @@ fn diff_reports_versions_unified_hunks_and_does_not_write() {
     assert_eq!(s.names(), vec!["new.txt", "old.txt"]);
 
     // text 回执与 JSON 同源：版本、统计、统一差异正文都在。
-    let text = s.run(&["diff", &s.arg("old.txt"), &s.arg("new.txt")]);
+    let text = done(crate::api::diff(&s.path("old.txt"), &s.path("new.txt"), 3));
     text.ok()
         .has("old_version: ")
         .has("new_version: ")
@@ -52,7 +52,7 @@ fn diff_reports_versions_unified_hunks_and_does_not_write() {
 
     // 相同内容：成功、identical、diff 空串（即使是不同路径）。
     s.write("copy.txt", original.as_bytes());
-    let same = s.run(&["diff", &s.arg("old.txt"), &s.arg("copy.txt"), "--json"]);
+    let same = done(crate::api::diff(&s.path("old.txt"), &s.path("copy.txt"), 3));
     same.ok();
     let value = json(&same);
     assert_eq!(value["identical"], true);
@@ -61,15 +61,8 @@ fn diff_reports_versions_unified_hunks_and_does_not_write() {
     assert_eq!(value["added"], 0);
     assert_eq!(value["diff"], "");
 
-    // --context 只影响上下文行，不是差异是否存在。
-    let zero = s.run(&[
-        "diff",
-        &s.arg("old.txt"),
-        &s.arg("new.txt"),
-        "--context",
-        "0",
-        "--json",
-    ]);
+    // context 只影响上下文行，不是差异是否存在。
+    let zero = done(crate::api::diff(&s.path("old.txt"), &s.path("new.txt"), 0));
     zero.ok();
     let value = json(&zero);
     assert_eq!(value["context"], 0);
@@ -79,22 +72,6 @@ fn diff_reports_versions_unified_hunks_and_does_not_write() {
         !diff.contains("\n alpha\n"),
         "context=0 不应带上下文：{diff}"
     );
-
-    // context 越界与缺参数是用法错误。
-    s.run(&[
-        "diff",
-        &s.arg("old.txt"),
-        &s.arg("new.txt"),
-        "--context",
-        "51",
-    ])
-    .exit(2)
-    .has("--context");
-    s.run(&["diff", &s.arg("old.txt")]).exit(2).has("位置参数");
-    s.run(&["diff", "--help"])
-        .ok()
-        .has("用法：")
-        .has("--context");
 }
 
 #[test]
@@ -102,7 +79,11 @@ fn diff_marks_missing_final_newline_and_reports_read_errors() {
     let s = Scratch::new("diffeof");
     s.write("with.txt", b"same\n");
     s.write("without.txt", b"same");
-    let out = s.run(&["diff", &s.arg("with.txt"), &s.arg("without.txt"), "--json"]);
+    let out = done(crate::api::diff(
+        &s.path("with.txt"),
+        &s.path("without.txt"),
+        3,
+    ));
     out.ok();
     let value = json(&out);
     assert_eq!(value["identical"], false, "只差末尾换行也要报差异");
@@ -116,26 +97,21 @@ fn diff_marks_missing_final_newline_and_reports_read_errors() {
     assert_eq!(s.text("with.txt"), "same\n");
     assert_eq!(s.text("without.txt"), "same");
 
-    s.run(&["diff", &s.arg("missing.txt"), &s.arg("with.txt")])
-        .exit(1)
-        .has("FS_MISSING");
+    done(crate::api::diff(
+        &s.path("missing.txt"),
+        &s.path("with.txt"),
+        3,
+    ))
+    .exit(1)
+    .has("FS_MISSING");
     std::fs::create_dir(s.path("dir")).unwrap();
-    s.run(&["diff", &s.arg("dir"), &s.arg("with.txt")])
+    done(crate::api::diff(&s.path("dir"), &s.path("with.txt"), 3))
         .exit(1)
         .has("FS_NOT_FILE");
     s.write("bad.bin", &[0xff, 0xfe, 0xfd]);
-    s.run(&["diff", &s.arg("with.txt"), &s.arg("bad.bin")])
+    done(crate::api::diff(&s.path("with.txt"), &s.path("bad.bin"), 3))
         .exit(1)
         .has("FS_INVALID_UTF8");
-    s.run(&[
-        "diff",
-        "--context",
-        "x",
-        &s.arg("with.txt"),
-        &s.arg("without.txt"),
-    ])
-    .exit(2)
-    .has("--context");
 }
 
 #[test]
@@ -145,21 +121,18 @@ fn edit_dry_run_validates_like_a_write_but_never_writes() {
     let changed = "alpha\nBETA\ngamma\n";
     s.write("a.txt", original.as_bytes());
     let v1 = sha(original.as_bytes());
-    let a = s.arg("a.txt");
-    let base = [
-        "edit",
-        a.as_str(),
-        "--expect",
-        v1.as_str(),
-        "--old",
-        "beta",
-        "--new",
-        "BETA",
-        "--dry-run",
-    ];
-    let mut args = base.to_vec();
-    args.push("--json");
-    let out = s.run(&args);
+    let a = s.path("a.txt");
+
+    let out = done(crate::api::edit(
+        &a,
+        &v1,
+        Some("beta"),
+        Some("BETA"),
+        None,
+        None,
+        false,
+        true,
+    ));
     out.ok();
     let value = json(&out);
     assert_eq!(value["command"], "edit");
@@ -176,7 +149,16 @@ fn edit_dry_run_validates_like_a_write_but_never_writes() {
     assert_eq!(s.names(), vec!["a.txt"], "dry-run 不留下暂存文件");
 
     // text 回执也带版本与差异。
-    let text = s.run(&base);
+    let text = done(crate::api::edit(
+        &a,
+        &v1,
+        Some("beta"),
+        Some("BETA"),
+        None,
+        None,
+        false,
+        true,
+    ));
     text.ok()
         .has("dry_run: true")
         .has(&format!("current_version: {v1}"))
@@ -188,18 +170,16 @@ fn edit_dry_run_validates_like_a_write_but_never_writes() {
     assert_eq!(s.text("a.txt"), original);
 
     // 无变化：changed=false、diff 为空、next_version 仍是当前版本。
-    let noop = s.run(&[
-        "edit",
+    let noop = done(crate::api::edit(
         &a,
-        "--expect",
         &v1,
-        "--old",
-        "beta",
-        "--new",
-        "beta",
-        "--dry-run",
-        "--json",
-    ]);
+        Some("beta"),
+        Some("beta"),
+        None,
+        None,
+        false,
+        true,
+    ));
     noop.ok();
     let value = json(&noop);
     assert_eq!(value["changed"], false);
@@ -208,37 +188,42 @@ fn edit_dry_run_validates_like_a_write_but_never_writes() {
     assert_eq!(s.text("a.txt"), original);
 
     // dry-run 与真实写一样：旧版本、错误锚点都先拒绝，且不写盘。
-    let stale = s.run(&[
-        "edit",
+    let stale = done(crate::api::edit(
         &a,
-        "--expect",
         &sha(b"wrong"),
-        "--old",
-        "beta",
-        "--new",
-        "BETA",
-        "--dry-run",
-    ]);
+        Some("beta"),
+        Some("BETA"),
+        None,
+        None,
+        false,
+        true,
+    ));
     stale.exit(1).has("FS_STALE");
-    let missing_anchor = s.run(&[
-        "edit",
+    let missing_anchor = done(crate::api::edit(
         &a,
-        "--expect",
         &v1,
-        "--old",
-        "delta",
-        "--new",
-        "x",
-        "--dry-run",
-    ]);
+        Some("delta"),
+        Some("x"),
+        None,
+        None,
+        false,
+        true,
+    ));
     missing_anchor.exit(1).has("FS_ANCHOR_NOT_FOUND");
     assert_eq!(s.text("a.txt"), original);
     assert_eq!(s.names(), vec!["a.txt"]);
 
     // 同一版本随后能真正写入：预览没有推进任何状态。
-    let written = s.run(&[
-        "edit", &a, "--expect", &v1, "--old", "beta", "--new", "BETA",
-    ]);
+    let written = done(crate::api::edit(
+        &a,
+        &v1,
+        Some("beta"),
+        Some("BETA"),
+        None,
+        None,
+        false,
+        false,
+    ));
     written.ok();
     assert_eq!(s.text("a.txt"), changed);
 }
@@ -256,7 +241,7 @@ fn patch_dry_run_validates_the_whole_patch_and_never_writes() {
         s.arg("new.txt"),
         s.arg("b.txt"),
     );
-    let out = s.run_stdin(&["patch", "--dry-run", "--json"], patch.as_bytes());
+    let out = s.apply_patch(&patch, true);
     out.ok();
     let value = json(&out);
     assert_eq!(value["command"], "patch");
@@ -285,7 +270,7 @@ fn patch_dry_run_validates_the_whole_patch_and_never_writes() {
     assert_eq!(s.names(), vec!["b.txt"], "dry-run 不留暂存文件");
 
     // text 回执：计划数、每文件版本与差异都在；仍不写盘。
-    let text = s.run_stdin(&["patch", "--dry-run"], patch.as_bytes());
+    let text = s.apply_patch(&patch, true);
     text.ok()
         .has("dry_run: true")
         .has("planned: 2")
@@ -303,28 +288,26 @@ fn patch_dry_run_validates_the_whole_patch_and_never_writes() {
         s.arg("b.txt"),
         sha(b"not this"),
     );
-    let stale = s.run_stdin(&["patch", "--dry-run"], stale_patch.as_bytes());
+    let stale = s.apply_patch(&stale_patch, true);
     stale.exit(1).has("FS_STALE").has("没有任何文件被写入");
     assert!(!stale.output.contains("dry_run:"), "失败时不给预览回执");
     assert!(!s.exists("new.txt"));
     assert_eq!(s.text("b.txt"), original);
 
-    // 第二块锚点错同样整笔拒绝；Add 已存在同样失败。
-    let bad_anchor = format!(
+    // 重复路径整笔拒绝；第二块锚点错同样整笔拒绝。
+    let duplicate = format!(
         "*** Update File: {}\n*** Expect: {v}\n*** SEARCH\ntwo\n*** REPLACE\nTWO\n*** End File\n*** Update File: {}\n*** Expect: {v}\n*** SEARCH\n没有这行\n*** REPLACE\nx\n*** End File\n",
         s.arg("b.txt"),
         s.arg("b.txt"),
     );
-    s.run_stdin(&["patch", "--dry-run"], bad_anchor.as_bytes())
-        .exit(2)
-        .has("两次");
+    s.apply_patch(&duplicate, true).exit(2).has("两次");
     let bad_anchor = format!(
         "*** Update File: {}\n*** Expect: {v}\n*** SEARCH\ntwo\n*** REPLACE\nTWO\n*** End File\n*** Update File: {}\n*** Expect: {v}\n*** SEARCH\n没有这行\n*** REPLACE\nx\n*** End File\n",
         s.arg("b.txt"),
         s.arg("a.txt"),
     );
     s.write("a.txt", original.as_bytes());
-    s.run_stdin(&["patch", "--dry-run"], bad_anchor.as_bytes())
+    s.apply_patch(&bad_anchor, true)
         .exit(1)
         .has("FS_ANCHOR_NOT_FOUND");
     assert_eq!(s.text("b.txt"), original);
@@ -332,7 +315,7 @@ fn patch_dry_run_validates_the_whole_patch_and_never_writes() {
     assert_eq!(s.names(), vec!["a.txt", "b.txt"]);
 
     // 预览没有推进版本：原补丁随后能正常提交，并真正落到两个文件。
-    let wrote = s.run_stdin(&["patch", "--json"], patch.as_bytes());
+    let wrote = s.apply_patch(&patch, false);
     wrote.ok();
     assert_eq!(s.text("new.txt"), added);
     assert_eq!(s.text("b.txt"), changed);

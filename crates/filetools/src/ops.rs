@@ -1,7 +1,7 @@
 //! 目的：写类命令的编排——write / edit / delete / move / patch 一律经 `solomni_fs` 的锁内事务（CAS），失败不落盘；edit / patch 另有不写盘的 `--dry-run` 预览。
 //! 管：路径规整后进事务、锁内先比对整文件版本再定位锚点、暂存与一次提交、回执形状、dry-run 的差异预览；锁空间默认落系统临时目录（产品已装则沿用产品锁目录）。
-//! 不管：命令行参数解析（在 `cli.rs`）；纯字面 / 整行匹配规则（在 `text.rs` / `patch.rs`）；锁、暂存、发布与回滚机制（在 `solomni-fs`）。
-//! 联动：`cli.rs` 调用各 `*_file`；`patch.rs` 提供解析后的块。
+//! 不管：命令行参数解析（在产品 `filetools` 单元的统一命令 schema）；纯字面 / 整行匹配规则（在 `text.rs` / `patch.rs`）；锁、暂存、发布与回滚机制（在 `solomni-fs`）。
+//! 联动：`api.rs` 调用各 `*_file`；`patch.rs` 提供解析后的块。
 
 use crate::diff;
 use crate::error::Fault;
@@ -480,7 +480,7 @@ fn with_patch_note(mut fault: Fault) -> Fault {
 }
 
 /// 目的：执行一个已解析的补丁：先在同一把锁内逐个校验版本 / 锚点并算好新内容，再全部暂存、一次提交；任一失败整体不写。
-/// 参数：`blocks` 解析结果；`resolved` 按块顺序、已规整去重的绝对路径（`cli.rs` 已查过重复路径）。
+/// 参数：`blocks` 解析结果；`resolved` 按块顺序、已规整去重的绝对路径（`api.rs` 已查过重复路径）。
 pub(crate) fn apply_patch(
     blocks: &[patch::Block],
     resolved: &[PathBuf],

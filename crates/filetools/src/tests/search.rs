@@ -1,9 +1,19 @@
 //! 目的：grep 的契约单测——遍历剪枝、过滤、glob、上下文、上限截断、files-only、字面模式、版本与退出码。
-//! 管：.gitignore / 隐藏 / 二进制剪枝、--hidden 与 --no-ignore 逃生口、每个命中文件的整文件版本、无命中=1 / 错误=2。
-//! 不管：grep 的参数解析细节（在 `tests/cli.rs` 一并覆盖）；写类事务（在 `tests/mutations.rs`）。
-//! 联动：夹具在 `tests/support.rs`。
+//! 管：.gitignore / 隐藏 / 二进制剪枝、`hidden` 与 `no_ignore` 逃生口、每个命中文件的整文件版本、无命中=1 / 错误=2。
+//! 不管：grep 的参数词法与取值范围（在 `commands.yaml` 统一 schema）；写类事务（在 `tests/mutations.rs`）。
+//! 联动：夹具在 `tests/support.rs`；全部经 `solomni_filetools::api` 的类型化入口。
 
-use super::support::{Scratch, json, sha};
+use super::support::{Scratch, done, json, sha};
+use crate::api::GrepRequest;
+
+fn grep(path: std::path::PathBuf, pattern: &str) -> GrepRequest {
+    GrepRequest {
+        path,
+        pattern: pattern.to_string(),
+        max: 200,
+        ..Default::default()
+    }
+}
 
 fn seed_tree(s: &Scratch) {
     s.write("src/app.txt", "alpha one\nbeta\nALPHA two\n".as_bytes());
@@ -19,16 +29,11 @@ fn grep_prunes_ignore_hidden_binary_and_reports_versions() {
     seed_tree(&s);
     let app_bytes = "alpha one\nbeta\nALPHA two\n".as_bytes();
     let app_version = sha(app_bytes);
-    let root = s.root_arg();
+    let root = s.root().to_path_buf();
 
-    let out = s.run(&[
-        "grep",
-        &root,
-        "--pattern",
-        "alpha",
-        "--ignore-case",
-        "--json",
-    ]);
+    let mut request = grep(root.clone(), "alpha");
+    request.ignore_case = true;
+    let out = done(crate::api::grep(&request));
     out.ok();
     let value = json(&out);
     let files = value["files"].as_array().expect("files");
@@ -52,7 +57,7 @@ fn grep_prunes_ignore_hidden_binary_and_reports_versions() {
     assert!(value["scanned"].as_u64().unwrap() >= 2);
 
     // text 回执：命中行 "路径:行号:正文"，并带命中文件的版本
-    let text = s.run(&["grep", &root, "--pattern", "alpha", "--ignore-case"]);
+    let text = done(crate::api::grep(&request));
     text.ok()
         .has(&format!("version: {app_version}"))
         .has("app.txt:1:alpha one")
@@ -64,16 +69,9 @@ fn grep_prunes_ignore_hidden_binary_and_reports_versions() {
         .has("skipped_binary=1")
         .has("truncated=false");
 
-    // --no-ignore 只关忽略规则，隐藏仍跳过
-    let no_ignore = s.run(&[
-        "grep",
-        &root,
-        "--pattern",
-        "alpha",
-        "--ignore-case",
-        "--no-ignore",
-        "--json",
-    ]);
+    // no_ignore 只关忽略规则，隐藏仍跳过
+    request.no_ignore = true;
+    let no_ignore = done(crate::api::grep(&request));
     no_ignore.ok();
     let value = json(&no_ignore);
     assert_eq!(
@@ -91,16 +89,8 @@ fn grep_prunes_ignore_hidden_binary_and_reports_versions() {
     assert!(paths.iter().all(|path| !path.contains(".secret")));
 
     // 两个逃生口一起开：放行忽略与隐藏
-    let wide = s.run(&[
-        "grep",
-        &root,
-        "--pattern",
-        "alpha",
-        "--ignore-case",
-        "--hidden",
-        "--no-ignore",
-        "--json",
-    ]);
+    request.hidden = true;
+    let wide = done(crate::api::grep(&request));
     wide.ok();
     let value = json(&wide);
     assert_eq!(value["files_count"], 3);
@@ -127,20 +117,13 @@ fn grep_honors_glob_context_files_only_and_literal_mode() {
     s.write("dir/a.md", b"x one\nsecond\nx two\n");
     s.write("dir/b.txt", b"x three\n");
     s.write("dir/re.txt", b"a.b\naXb\n");
-    let dir = s.arg("dir");
+    let dir = s.path("dir");
 
     // glob 只留 *.md；context=1 带出前后文（命中用 : 分隔，上下文用 - 分隔）
-    let md = s.run(&[
-        "grep",
-        &dir,
-        "--pattern",
-        "x",
-        "--glob",
-        "*.md",
-        "--context",
-        "1",
-        "--json",
-    ]);
+    let mut md_request = grep(dir.clone(), "x");
+    md_request.globs = vec!["*.md".to_string()];
+    md_request.context = 1;
+    let md = done(crate::api::grep(&md_request));
     md.ok();
     let value = json(&md);
     assert_eq!(value["files_count"], 1);
@@ -154,16 +137,7 @@ fn grep_honors_glob_context_files_only_and_literal_mode() {
     assert_eq!(matches[1]["text"], "second");
     assert_eq!(matches[2]["line"], 3);
     assert_eq!(matches[2]["hit"], true);
-    let text = s.run(&[
-        "grep",
-        &dir,
-        "--pattern",
-        "x",
-        "--glob",
-        "*.md",
-        "--context",
-        "1",
-    ]);
+    let text = done(crate::api::grep(&md_request));
     text.ok()
         .has("a.md:1:x one")
         .has("a.md-2-second")
@@ -172,7 +146,9 @@ fn grep_honors_glob_context_files_only_and_literal_mode() {
         .lacks("x three");
 
     // files-only：只列文件、条数与版本，不回正文
-    let fo = s.run(&["grep", &dir, "--pattern", "x", "--files-only"]);
+    let mut files_only = grep(dir.clone(), "x");
+    files_only.files_only = true;
+    let fo = done(crate::api::grep(&files_only));
     fo.ok()
         .has("a.md")
         .has("hits: 2")
@@ -180,7 +156,7 @@ fn grep_honors_glob_context_files_only_and_literal_mode() {
         .has("version: ")
         .lacks(":1:x one")
         .lacks("matches:");
-    let value = json(&s.run(&["grep", &dir, "--pattern", "x", "--files-only", "--json"]));
+    let value = json(&done(crate::api::grep(&files_only)));
     assert_eq!(value["files_only"], true);
     assert_eq!(value["files_count"], 2);
     assert!(value["matches"].as_array().unwrap().is_empty());
@@ -197,18 +173,13 @@ fn grep_honors_glob_context_files_only_and_literal_mode() {
         .expect("a.md 命中");
     assert_eq!(a_md["version"], sha(b"x one\nsecond\nx two\n"));
 
-    // 默认正则：a.b 连 aXb 一起命中；--fixed 只认字面
-    let re = s.run(&["grep", &s.arg("dir/re.txt"), "--pattern", "a.b", "--json"]);
+    // 默认正则：a.b 连 aXb 一起命中；fixed 只认字面
+    let re = done(crate::api::grep(&grep(s.path("dir/re.txt"), "a.b")));
     re.ok();
     assert_eq!(json(&re)["hits"], 2);
-    let fixed = s.run(&[
-        "grep",
-        &s.arg("dir/re.txt"),
-        "--pattern",
-        "a.b",
-        "--fixed",
-        "--json",
-    ]);
+    let mut literal = grep(s.path("dir/re.txt"), "a.b");
+    literal.fixed = true;
+    let fixed = done(crate::api::grep(&literal));
     fixed.ok();
     let value = json(&fixed);
     assert_eq!(value["hits"], 1);
@@ -221,9 +192,10 @@ fn grep_stops_at_max_and_says_it_is_truncated() {
     let s = Scratch::new("grepmax");
     s.write("dir/a.txt", b"x1\nx2\nx3\n");
     s.write("dir/b.txt", b"x4\n");
-    let dir = s.arg("dir");
+    let mut request = grep(s.path("dir"), "x");
+    request.max = 1;
 
-    let out = s.run(&["grep", &dir, "--pattern", "x", "--max", "1", "--json"]);
+    let out = done(crate::api::grep(&request));
     out.ok();
     let value = json(&out);
     assert_eq!(value["hits"], 1);
@@ -231,22 +203,16 @@ fn grep_stops_at_max_and_says_it_is_truncated() {
     assert_eq!(value["files_count"], 1);
     assert_eq!(value["matches"].as_array().unwrap().len(), 1);
     assert_eq!(value["files"][0]["truncated"], true);
-    let text = s.run(&["grep", &dir, "--pattern", "x", "--max", "1"]);
+    let text = done(crate::api::grep(&request));
     text.ok().has("truncated=true").has("--max=1").has("note:");
 
     // 恰好等于 max 且没有更多命中：不算截断
     let s2 = Scratch::new("grepmax2");
     s2.write("dir/c.txt", b"x\n");
     s2.write("dir/d.txt", b"x\n");
-    let exact = s2.run(&[
-        "grep",
-        &s2.arg("dir"),
-        "--pattern",
-        "x",
-        "--max",
-        "2",
-        "--json",
-    ]);
+    let mut exact = grep(s2.path("dir"), "x");
+    exact.max = 2;
+    let exact = done(crate::api::grep(&exact));
     exact.ok();
     let value = json(&exact);
     assert_eq!(value["hits"], 2);
@@ -258,46 +224,30 @@ fn grep_stops_at_max_and_says_it_is_truncated() {
 fn grep_exit_codes_and_invalid_inputs() {
     let s = Scratch::new("greperr");
     s.write("a.txt", b"alpha\n");
-    let a = s.arg("a.txt");
+    let a = s.path("a.txt");
 
     // 无命中：退出 1，仍给统计回执（不是错误）
-    let none = s.run(&["grep", &a, "--pattern", "没有这个"]);
+    let none = done(crate::api::grep(&grep(a.clone(), "没有这个")));
     none.exit(1)
         .has("hits=0")
         .has("files=0")
         .has("没有命中")
         .lacks("[错误]");
     // 有命中：0
-    s.run(&["grep", &a, "--pattern", "alpha"]).ok();
-    // 非法正则 → 2，提示可加 --fixed
-    s.run(&["grep", &a, "--pattern", "["])
+    done(crate::api::grep(&grep(a.clone(), "alpha"))).ok();
+    // 非法正则 → 2，提示可加 fixed
+    done(crate::api::grep(&grep(a.clone(), "[")))
         .exit(2)
         .has("不是合法正则")
         .has("--fixed");
     // 非法 glob → 2
-    s.run(&["grep", &a, "--pattern", "a", "--glob", "["])
-        .exit(2)
-        .has("glob");
-    // 缺 / 空 pattern → 2
-    s.run(&["grep", &a]).exit(2).has("--pattern");
-    s.run(&["grep", &a, "--pattern", ""])
-        .exit(2)
-        .has("--pattern");
+    let mut bad_glob = grep(a.clone(), "a");
+    bad_glob.globs = vec!["[".to_string()];
+    done(crate::api::grep(&bad_glob)).exit(2).has("glob");
     // 路径不存在 → 2
-    s.run(&["grep", &s.arg("nope"), "--pattern", "a"])
+    done(crate::api::grep(&grep(s.path("nope"), "a")))
         .exit(2)
         .has("不存在");
-    // 参数越界 → 2
-    s.run(&["grep", &a, "--pattern", "a", "--max", "0"])
-        .exit(2)
-        .has("--max");
-    s.run(&["grep", &a, "--pattern", "a", "--context", "11"])
-        .exit(2)
-        .has("--context");
-    // 未知旗语 / --force → 2
-    s.run(&["grep", &a, "--pattern", "a", "--force"])
-        .exit(2)
-        .has("--force");
 }
 
 #[test]
@@ -305,8 +255,8 @@ fn grep_skips_binary_and_marks_invalid_utf8_as_lossy() {
     let s = Scratch::new("greplossy");
     s.write("dir/bin.dat", b"needle\0hidden\n");
     s.write("dir/lossy.txt", b"needle \xff\n");
-    let dir = s.arg("dir");
-    let out = s.run(&["grep", &dir, "--pattern", "needle", "--json"]);
+    let request = grep(s.path("dir"), "needle");
+    let out = done(crate::api::grep(&request));
     out.ok();
     let value = json(&out);
     assert_eq!(value["skipped_binary"], 1);
@@ -315,6 +265,6 @@ fn grep_skips_binary_and_marks_invalid_utf8_as_lossy() {
     let files = value["files"].as_array().unwrap();
     assert!(files[0]["path"].as_str().unwrap().ends_with("lossy.txt"));
     assert_eq!(files[0]["version"], sha(b"needle \xff\n"));
-    let text = s.run(&["grep", &dir, "--pattern", "needle"]);
+    let text = done(crate::api::grep(&request));
     text.ok().has("lossy").has("note:");
 }

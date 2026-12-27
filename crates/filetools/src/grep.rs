@@ -1,7 +1,7 @@
 //! 目的：grep 的匹配与输出编排——文件或目录递归，按正则 / 字面找行，带上下文、上限、过滤与每个命中文件的整文件版本。
 //! 管：模式编译、glob 过滤、`ignore` 目录遍历（.gitignore/.ignore、隐藏、二进制）、命中与上下文拼行、截断说明、text / JSON 回执。
-//! 不管：参数解析与退出码（在 `cli.rs`）；写盘与锁（不在 grep）；工作区专属过滤规则（只认标准忽略文件）。
-//! 联动：`cli.rs` 传 `GrepOptions`；版本用 `solomni_fs::hash::content_hash`。
+//! 不管：命令参数词法与取值范围（在产品 `filetools` 单元的统一命令 schema）；写盘与锁（不在 grep）；工作区专属过滤规则（只认标准忽略文件）。
+//! 联动：`api::grep` 把 `GrepRequest` 转成 `GrepOptions`；版本用 `solomni_fs::hash::content_hash`。
 
 use crate::paths;
 use globset::GlobSet;

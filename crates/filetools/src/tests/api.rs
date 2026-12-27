@@ -1,5 +1,5 @@
 //! 目的：`solomni-filetools::api` 的新类型化入口的契约测试——文本 / JSON 双回执、成功与用法失败。
-//! 管：read / write / edit / grep 的类型化调用与 code；不再经 `cli::run`。
+//! 管：read / write / edit / grep 的类型化调用与 code。
 //! 不管：锁内事务的细节（由原用例覆盖）；产品命令层的 schema 校验。
 
 use super::support::Scratch;
