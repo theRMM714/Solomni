@@ -48,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends e2fsprogs util-linux binutils xz-utils
+          sudo apt-get install -y --no-install-recommends e2fsprogs util-linux binutils xz-utils qemu-utils
 
       # 构造里的 unshare -r / chroot 要非特权 userns；Ubuntu 24.04 runner 默认用 AppArmor 限制它。
       - name: 放开 runner 的非特权 user namespace（仅本次构建）
@@ -69,6 +69,13 @@ jobs:
           set -euo pipefail
           node dev.js run -- cargo build --bin solomni
           node dev.js run -- ./target/debug/solomni --build-guest-image
+
+      - name: 构建 solomni-mini 与 guest-tools 独立层
+        shell: bash
+        run: |
+          set -euo pipefail
+          node build-guest-cli.js
+          node dev.js run -- ./target/debug/solomni --build-guest-tools
 
       - name: 打包 tar.xz 与 SHA256SUMS
         id: pack
@@ -112,7 +119,62 @@ jobs:
           - 源快照: ${SNAPSHOT_URL}
           - 归档成员: rootfs.ext4 + vmlinuz + initrd.img + guest.yaml
           - 构建: Linux runner 上 solomni --build-guest-image（.github/workflows/guest-image.yml）
-          - 默认运行能力: python / node / cc / gcc / bash / typescript；共享客户端: 9p / virtiofs / cifs；C/C++ 常用开发工具齐备；cloud-init 已禁用
+          - 基础镜像: 不含默认运行工具链；Python / Node / C-C++ / TypeScript 位于独立 guest-tools 层；共享客户端: 9p / virtiofs / cifs；cloud-init 已禁用
           - 许可证与对应源码说明: dependencies/THIRD-PARTY-NOTICES.md
           EOF
           gh release create "$TAG" "$ASSET" SHA256SUMS --title "Debian 13 guest 虚拟根 ${SNAP}" --notes-file release-notes.md --prerelease
+
+      - name: 发布不可变 guest-tools 版本（旧版本不删除）
+        if: ${{ inputs.publish }}
+        id: gt
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tools_dir=data/.vm/guest/debian-13/tools
+          version=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).version)' "$tools_dir/current.json")
+          test -n "$version"
+          dir="$tools_dir/$version"
+          test -f "$dir/guest-tools.qcow2"
+          test -f "$dir/guest-tools.json"
+          test -f "$dir/SHA256SUMS"
+          tag="guest-tools/linux-x86_64/$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "guest-tools release 已存在，保持不可变：$tag"
+          else
+            gh release create "$tag" "$dir/guest-tools.qcow2" "$dir/guest-tools.json" "$dir/SHA256SUMS" \
+              --prerelease --title "guest-tools linux-x86_64 $version" \
+              --notes "独立 guest-tools 层（base_abi=debian-13）。从基础 rootfs 装工具链并自证；以基础 rootfs 为 backing；旧版本保留。"
+          fi
+
+      - name: 更新 guest-tools 频道小 manifest（generation 单调）
+        if: ${{ inputs.publish }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.gt.outputs.version }}
+          GENERATION: ${{ github.run_number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          dir="data/.vm/guest/debian-13/tools/$VERSION"
+          read -r disk_sha _ < "$dir/SHA256SUMS"
+          size=$(stat -c%s "$dir/guest-tools.qcow2")
+          node - "$dir/guest-tools.json" "$VERSION" "$GENERATION" "$REPO" "$disk_sha" "$size" > "$dir/stable.json" <<'NODE'
+          const fs = require("fs");
+          const [manifestPath, version, generation, repo, diskSha, size] = process.argv.slice(2);
+          const m = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+          const tag = `guest-tools/linux-x86_64/${version}`;
+          const url = `https://github.com/${repo}/releases/download/${tag}/guest-tools.qcow2`;
+          process.stdout.write(JSON.stringify({schema: 1, generation: Number(generation), targets: {"linux-x86_64": {version, url, sha256: diskSha, size: Number(size), base_abi: m.base_abi, protocol: m.protocol, min_host: m.min_host}}}, null, 2));
+          NODE
+          cat "$dir/stable.json"
+          channel_tag=guest-tools-channel
+          if gh release view "$channel_tag" >/dev/null 2>&1; then :; else
+            gh release create "$channel_tag" --prerelease --title "guest-tools stable channel" --notes "固定地址的 guest-tools 频道小 manifest（stable.json 指向不可变版本资产）。"
+          fi
+          mkdir -p "$RUNNER_TEMP/guest-tools-channel"
+          cp "$dir/stable.json" "$RUNNER_TEMP/guest-tools-channel/stable.json"
+          gh release upload "$channel_tag" "$RUNNER_TEMP/guest-tools-channel/stable.json" --clobber
