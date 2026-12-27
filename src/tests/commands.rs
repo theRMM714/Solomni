@@ -659,6 +659,54 @@ fn filetools_commands_are_fenced_model_tools() {
     );
 }
 
+/// 目的：patch 的唯一命令声明必须把非 unified diff 的块语法、收尾与 `file` 必填投影到 help / schema / toolbook。
+#[test]
+fn patch_command_projects_exact_patch_syntax_and_required_file() {
+    let toolbook = book().toolbook();
+    let tool = toolbook
+        .get("filetools_patch")
+        .expect("toolbook 有 filetools_patch");
+    let op = ops()
+        .find("filetools_patch")
+        .expect("op 有 filetools_patch");
+    let help = catalog::detail_op(op);
+    let schema = catalog::schema_op(op);
+    let description = schema["description"]
+        .as_str()
+        .expect("schema 有 description");
+    let schema_help = schema["help"].as_str().expect("schema 有 help");
+    for (label, text) in [
+        ("toolbook", tool.desc.as_str()),
+        ("help", help.as_str()),
+        ("schema.description", description),
+        ("schema.help", schema_help),
+    ] {
+        for needle in [
+            "补丁不是 unified diff",
+            "*** SEARCH",
+            "*** REPLACE",
+            "*** End File",
+            "*** Expect: <sha256>",
+        ] {
+            assert!(text.contains(needle), "{label} 缺少 {needle:?}：\n{text}");
+        }
+    }
+    let file = &tool.params.as_ref().expect("params")["file"];
+    assert!(file.required, "file 在工具声明里必填");
+    assert_eq!(
+        schema["json_schema"]["required"],
+        serde_json::json!(["file"]),
+        "JSON schema 必须要求 file"
+    );
+    assert!(
+        matches!(
+            crate::units::business::tools::api::parse_op(op, &[]),
+            Err(crate::units::business::tools::api::ArgFault::Missing { .. })
+        ),
+        "缺 file 必须在统一词法层被拒，而不是进到运行时才失败"
+    );
+}
+
 /// 目的：独立 work CLI 的 17 条命令走同一本 commands；与 product 的 work_* 会话工具分开。
 #[test]
 fn work_cli_commands_are_declarations_of_the_standalone_work_cli() {
