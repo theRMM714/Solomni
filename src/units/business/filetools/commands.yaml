@@ -206,10 +206,21 @@ commands:
   - name: filetools_patch
     brief: 用自由格式补丁改多个文件（全有或全无）。
     desc: |
-      用自由格式补丁改多个文件（全有或全无）。
-      补丁正文从 file 读；Update File 块必须紧跟 *** Expect: <sha256>；Add File 只允许新建。
-      多文件一笔事务：全部校验并暂存后统一提交，任一失败整笔不写。
-      可选外层 *** Begin Patch / *** End Patch；每个 *** SEARCH 前可放独立 @@ 作 hunk 分隔（不参与匹配）。
+      补丁不是 unified diff：Update 块用 *** SEARCH / *** REPLACE 整行改写，且每块必须以 *** End File 收尾。
+      语法（可选外层 *** Begin Patch / *** End Patch；每个 *** SEARCH 前可放独立 @@ 作 hunk 分隔，不参与匹配）：
+        *** Add File: <path>
+        <新文件内容，逐行原样>
+        *** End File
+        *** Update File: <path>
+        *** Expect: <sha256>
+        *** SEARCH
+        <按整行匹配的原文（含缩进，可多行）>
+        *** REPLACE
+        <替换文本（可空）>
+        *** End File
+      标记行以 *** 开头，名字不区分大小写；Update 必须紧跟 *** Expect: <sha256>（用 read 回执的 version），Add 只允许新建且不能带 Expect。
+      SEARCH 按整行精确匹配；一块可有多组 SEARCH/REPLACE 并按顺序应用。同一路径不能出现两次；全部校验并暂存后统一提交，任一失败整笔不写。
+      file 是补丁文件路径，必填：把补丁正文写到文件后传入；统一入口不读 stdin。
     group: filetools
     phase: core
     executor: core
@@ -221,7 +232,8 @@ commands:
     params:
       file:
         type: string
-        desc: 补丁文件路径（不读 stdin；统一入口必须给）
+        required: true
+        desc: 补丁文件路径（必填；统一入口不读 stdin）
       dry_run:
         type: boolean
         desc: 只预览：整笔按正常规则校验，不写盘
