@@ -21,6 +21,9 @@ internal:
 - name: build-guest-tools
   usage: --build-guest-tools
   brief: CI 用的 guest-tools 独立层构建：基础 rootfs → qcow2 能力层（仅内部）
+- name: dump-guest-helper
+  usage: --dump-guest-helper <路径>
+  brief: CI 用的 guest helper 源文导出：随独立 solomni-mini 发布包打包（仅内部）
 - name: check-guest-tools
   usage: --check-guest-tools
   brief: 取 guest-tools 固定频道 manifest 并报告可用候选（仅内部）
