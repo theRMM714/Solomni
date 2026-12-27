@@ -209,6 +209,7 @@ commands:
       用自由格式补丁改多个文件（全有或全无）。
       补丁正文从 file 读；Update File 块必须紧跟 *** Expect: <sha256>；Add File 只允许新建。
       多文件一笔事务：全部校验并暂存后统一提交，任一失败整笔不写。
+      可选外层 *** Begin Patch / *** End Patch；每个 *** SEARCH 前可放独立 @@ 作 hunk 分隔（不参与匹配）。
     group: filetools
     phase: core
     executor: core

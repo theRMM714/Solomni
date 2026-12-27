@@ -1,4 +1,4 @@
-//! 目的：自由格式补丁的纯规则——解析 `*** Add File` / `*** Update File` / `*** Expect:` / `SEARCH` / `REPLACE` / `*** End File`，并做整行匹配编辑。
+//! 目的：自由格式补丁的纯规则——解析 *** Add File / *** Update File / *** Expect: / SEARCH / REPLACE / *** End File（可选 *** Begin Patch / *** End Patch 外壳与 SEARCH 前 @@ 分隔），并做整行匹配编辑。
 //! 管：`parse`（标记切段、Expect 必须紧跟 Update File、每块必须 End File 收尾）、`apply_edits`（按整行匹配、顺序应用、保留原换行风格）、错误文案。
 //! 不管：读 stdin / `--file`、重复路径与锁内事务（在 `cli.rs` 与 `ops.rs`）；字面锚点编辑（在 `text.rs`）。
 //! 联动：`ops::apply_patch` 调 `parse` 的结果；`cli.rs` 把解析错误按用法错误（退出 2）回执。
@@ -63,6 +63,10 @@ pub(crate) enum ParseError {
     ExpectMissing { line: usize },
     ExpectMisplaced { line: usize },
     ExpectInvalid { line: usize, value: String },
+    BeginPatchMisplaced { line: usize },
+    EndPatchMisplaced { line: usize },
+    AfterEndPatch { line: usize },
+    MissingEndPatch { line: usize },
 }
 
 impl fmt::Display for ParseError {
@@ -70,7 +74,7 @@ impl fmt::Display for ParseError {
         let text = match self {
             ParseError::Empty => "补丁正文是空的：从 stdin 或 --file 提供 *** Add File / *** Update File 块。".to_string(),
             ParseError::NoBlocks => "没认出任何补丁标记（要 *** Add File: 路径 或 *** Update File: 路径；Update 还要紧跟 *** Expect: <sha256>）".to_string(),
-            ParseError::UnknownMarker { line, text } => format!("第 {line} 行看不懂的标记 *** {text}（只认 Add File / Update File / Expect / SEARCH / REPLACE / End File）"),
+            ParseError::UnknownMarker { line, text } => format!("第 {line} 行看不懂的标记 *** {text}（只认 Add File / Update File / Expect / SEARCH / REPLACE / End File / Begin Patch / End Patch）"),
             ParseError::MissingPath { line, marker } => format!("第 {line} 行的 {marker} 后面没写路径"),
             ParseError::EmptyAdd { line } => format!("第 {line} 行的 Add File 后面没有内容"),
             ParseError::EmptyUpdate { line } => format!("第 {line} 行的 Update File 后面没有 SEARCH / REPLACE 块"),
@@ -88,6 +92,10 @@ impl fmt::Display for ParseError {
                     format!("第 {line} 行的 *** Expect 不是 64 位小写十六进制 SHA-256：{value:?}")
                 }
             }
+            ParseError::BeginPatchMisplaced { line } => format!("第 {line} 行的 *** Begin Patch 只能放在第一个块之前，且整份补丁只能有一次。"),
+            ParseError::EndPatchMisplaced { line } => format!("第 {line} 行的 *** End Patch 没有配对的 *** Begin Patch，或外壳位置不对：外壳可选，但写了就必须包住整份补丁。"),
+            ParseError::AfterEndPatch { line } => format!("第 {line} 行的标记出现在 *** End Patch 之后：*** End Patch 必须收尾整份补丁。"),
+            ParseError::MissingEndPatch { line } => format!("第 {line} 行的 *** Begin Patch 没有 *** End Patch 收尾。"),
         };
         f.write_str(&text)
     }
@@ -101,6 +109,8 @@ enum Marker {
     Replace,
     End,
     Expect,
+    BeginPatch,
+    EndPatch,
     Unknown(String),
 }
 
@@ -131,10 +141,34 @@ fn marker(line: &str) -> Option<(Marker, String)> {
         Marker::End
     } else if head.eq_ignore_ascii_case("Expect") {
         Marker::Expect
+    } else if head.eq_ignore_ascii_case("Begin Patch") {
+        Marker::BeginPatch
+    } else if head.eq_ignore_ascii_case("End Patch") {
+        Marker::EndPatch
     } else {
         Marker::Unknown(head.to_string())
     };
     Some((kind, tail.trim().to_string()))
+}
+
+/// 目的：Update 块里用作 hunk 分隔的独立 @@ 行（可带上下文标题）——不是搜索正文。
+fn is_hunk_separator(raw: &str) -> bool {
+    let text = raw.trim_end();
+    text == "@@" || text.starts_with("@@ ") || text.starts_with("@@\t")
+}
+
+/// 目的：只有下一处非空行是 SEARCH / End File / End Patch 的 @@，才当分隔符剥掉；正文里的 @@ 仍是内容。
+fn separator_before_block(lines: &[&str], at: usize) -> bool {
+    if !is_hunk_separator(lines[at]) {
+        return false;
+    }
+    let Some(next) = lines[at + 1..].iter().find(|l| !l.trim().is_empty()) else {
+        return false;
+    };
+    matches!(
+        marker(next).map(|(marker, _)| marker),
+        Some(Marker::Search | Marker::End | Marker::EndPatch)
+    )
 }
 
 /// 目的：解析补丁文本；标记之前的散行忽略，每个块必须以 `*** End File` 收尾。
@@ -142,8 +176,12 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Block>, ParseError> {
     if text.trim().is_empty() {
         return Err(ParseError::Empty);
     }
+    let lines: Vec<&str> = text.lines().collect();
     let mut sections: Vec<Section> = Vec::new();
-    for (i, raw) in text.lines().enumerate() {
+    for (i, raw) in lines.iter().enumerate() {
+        if separator_before_block(&lines, i) {
+            continue;
+        }
         if let Some((marker, rest)) = marker(raw) {
             sections.push(Section {
                 marker,
@@ -156,9 +194,14 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Block>, ParseError> {
         }
     }
     let mut blocks: Vec<Block> = Vec::new();
+    let mut begin_line: Option<usize> = None;
+    let mut ended = false;
     let mut i = 0usize;
     while i < sections.len() {
         let section = &sections[i];
+        if ended {
+            return Err(ParseError::AfterEndPatch { line: section.line });
+        }
         match &section.marker {
             Marker::Add => {
                 let path = need_path(section)?;
@@ -181,6 +224,20 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Block>, ParseError> {
                     }
                     _ => return Err(ParseError::MissingEnd { line: section.line }),
                 }
+            }
+            Marker::BeginPatch => {
+                if begin_line.is_some() || !blocks.is_empty() {
+                    return Err(ParseError::BeginPatchMisplaced { line: section.line });
+                }
+                begin_line = Some(section.line);
+                i += 1;
+            }
+            Marker::EndPatch => {
+                if begin_line.is_none() {
+                    return Err(ParseError::EndPatchMisplaced { line: section.line });
+                }
+                ended = true;
+                i += 1;
             }
             Marker::Update => {
                 let path = need_path(section)?;
@@ -229,6 +286,9 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Block>, ParseError> {
                             });
                             j += 1;
                             break;
+                        }
+                        Marker::BeginPatch | Marker::EndPatch => {
+                            return Err(ParseError::MissingEnd { line: start });
                         }
                         Marker::Search => {
                             if sec.body.iter().all(|l| l.trim().is_empty()) {
@@ -281,6 +341,11 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Block>, ParseError> {
                 });
             }
         }
+    }
+    if let Some(line) = begin_line
+        && !ended
+    {
+        return Err(ParseError::MissingEndPatch { line });
     }
     if blocks.is_empty() {
         return Err(ParseError::NoBlocks);
