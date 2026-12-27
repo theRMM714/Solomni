@@ -110,10 +110,10 @@ enum-state-present = 现在还在
 enum-state-absent = 现在不在了
 
 # 围栏维护子命令输出与内核机制提示（回执码基化 A4/A5）。
-fence-usage-revoke = 按 SID 撤一条围栏授权（台账外残留也照撤）；命令与旗标见帮助的完整视图
-fence-usage-watchdog = 围栏守护的内部协议：核心 pid 与子进程 pid（用户不用）；具体旗标见帮助的完整视图
-fence-usage-restore = 按路径还原一处围栏授权；整体收尾的操作见帮助的完整视图
-fence-usage-profile-rm = 按 profile 名移除一个容器 profile；命令与旗标见帮助的完整视图
+fence-usage-revoke = 按 SID 撤一条围栏授权（台账外残留也照撤）；用法与旗标见帮助的完整视图
+fence-usage-watchdog = 围栏守护的内部协议：核心 pid 与子进程 pid（用户不用）；用法与旗标见帮助的完整视图
+fence-usage-restore = 按路径还原一处围栏授权；整体收尾的用法见帮助的完整视图
+fence-usage-profile-rm = 按 profile 名移除一个容器 profile；用法与旗标见帮助的完整视图
 fence-mech-line = [围栏] { $line }
 fence-mech-optional-note = [围栏] { $note }（可选落点，本次照常执行）
 fence-mech-unauthorized = [围栏] 容器围栏未启用（用户没授权在本机写权限）：外部工具按无围栏执行（能力等级见启动报告）。要启用：在设置里打开「允许 Windows 写本机目录 ACL」，或在 data/.home/settings.yaml 写 sandbox.machine.windows.write_acl: true
