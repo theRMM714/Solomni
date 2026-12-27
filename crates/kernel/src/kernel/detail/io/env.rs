@@ -12,6 +12,11 @@ pub fn current_dir() -> std::io::Result<PathBuf> {
     std::env::current_dir()
 }
 
+/// 目的：本进程的完整命令行（solomni-mini 这种独立入口只从这里取 argv）。
+pub fn args() -> Vec<String> {
+    std::env::args().collect()
+}
+
 /// 目的：读一个环境变量的文本值（不存在或不是 UTF-8 都是 `None`）。
 pub fn var(name: &str) -> Option<String> {
     std::env::var(name).ok()

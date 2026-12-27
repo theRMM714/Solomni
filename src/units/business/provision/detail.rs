@@ -5,6 +5,7 @@
 
 pub mod fetch;
 pub mod guest_image;
+pub mod guest_tools;
 pub mod host;
 pub mod install;
 pub mod ledger;

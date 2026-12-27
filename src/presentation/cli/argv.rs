@@ -123,6 +123,7 @@ const OPAQUE: &[&str] = &[
     "--fence-run",
     "--https-check",
     "--build-guest-image",
+    "--build-guest-tools",
     "--unpack",
     "--print-fence-env",
     "--fence-verify",

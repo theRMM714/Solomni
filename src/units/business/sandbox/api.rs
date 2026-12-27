@@ -22,6 +22,12 @@ pub use crate::units::business::sandbox::domain::facts::{PolicyDecl, SandboxFact
 #[allow(unused_imports)]
 pub use crate::units::business::sandbox::domain::guest::{GuestArch, GuestOs};
 #[allow(unused_imports)]
+pub use crate::units::business::sandbox::domain::guest_tools::{
+    GUEST_TOOLS_PROTOCOL, GUEST_TOOLS_SCHEMA, GuestToolsManifest, current_pointer, disk_path,
+    guest_tools_dir, installed_guest_tools, installed_guest_tools_disk, manifest_path,
+    safe_version, version_dir,
+};
+#[allow(unused_imports)]
 pub use crate::units::business::sandbox::domain::image::{
     GuestAgent, GuestClients, GuestImage, classify_base, guest_image_of, guest_os_of,
     guest_platform, guest_platform_of, guest_runtimes_of, path_codec_of, write_image,

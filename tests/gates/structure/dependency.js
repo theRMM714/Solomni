@@ -50,6 +50,8 @@ function direction(root) {
     if (r === "src/presentation.rs" || r.startsWith("src/presentation/")) return "presentation";
     // 程序入口层：组合根 + 机器可读探针 + 围栏守门进程 + 入口层共用机制。它依赖所有人，任何人都不许依赖它。
     if (r === "src/main.rs" || r === "src/entry.rs" || r === "src/guard.rs" || r.startsWith("src/entry/") || r.startsWith("src/guard/")) return "entry";
+    // solomni-mini 是第二个独立入口：只装配 commands 声明的本地 CLI（filetools / work 转发），不装配核心。
+    if (r === "src/bin/solomni-mini.rs" || r === "src/mini.rs" || r.startsWith("src/mini/")) return "entry";
     if (r === "crates/kernel/src/kernel.rs" || r.startsWith("crates/kernel/src/kernel/")) return "kernel";
     if (r === "src/units.rs" || r.startsWith("src/units/")) return "units";
     if (r === "src/tests.rs" || r.startsWith("src/tests/")) return "tests";

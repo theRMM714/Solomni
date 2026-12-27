@@ -161,16 +161,11 @@ pub(crate) fn install_guest_rootfs(
     let abi = ensure_guest_kernel(&cache, &base, fetch, on_line)?;
     ensure_guest_qga(&cache, &base, fetch, on_line)?;
     sanitize_guest_base(&base)?;
-    bake_default_runtimes(&base, on_line)?;
+    install_base_packages(&base, on_line)?;
     configure_guest_network(&base)?;
     disable_cloud_init(&base, on_line)?;
     ensure_guest_initrd(&base, &abi, family, on_line)?;
     link_guest_kernel(&base, &abi)?;
-    let py3 = base.join("usr").join("bin").join("python3");
-    let py = base.join("usr").join("bin").join("python");
-    if py3.is_file() && !py.exists() {
-        let _ = symlink("python3", &py);
-    }
     // 画像：虚拟根对世界的自我介绍（列表显示名与 os 从这里读）；运行能力在构建期已逐个自证。
     let image = crate::units::business::sandbox::api::GuestImage::linux(
         "debian-13-genericcloud-amd64",
@@ -178,9 +173,9 @@ pub(crate) fn install_guest_rootfs(
         None,
         None,
     );
-    let runtimes: Vec<String> = DEFAULT_RUNTIMES.iter().map(|s| (*s).to_string()).collect();
-    write_image(&base, &image, &runtimes, DEFAULT_CLIENTS)?;
-    on_line("写 guest.yaml（QGA 通道、默认运行能力与共享客户端画像）");
+    // 基础层只声明共享客户端；运行工具链由已安装的 guest-tools 清单在画像派生时并入。
+    write_image(&base, &image, &[], DEFAULT_CLIENTS)?;
+    on_line("写 guest.yaml（QGA 通道与共享客户端画像；不写运行工具链）");
     // 运行产物是**磁盘镜像**（会话靠每租约可写层并发，谁也不写基础镜像）；目录只在这条构造链里当中间产物。
     pack_guest_base(&base, &cache, on_line)?;
     // rdump 与 mke2fs 都拿不到源镜像里的特权位 / 属主、属组：按刚读出的清单在**镜像上**回填并核对。

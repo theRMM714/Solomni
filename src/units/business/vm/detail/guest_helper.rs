@@ -19,6 +19,9 @@ pub const HELPER_SIGNAL_MARKER: &str = "solomni-guest-fence: signal";
 // 协议常量的唯一定义在 domain/diagnose.rs；这里重导出，维持通道侧与测试的既有取用面。
 pub use crate::units::business::vm::domain::diagnose::{HELPER_PATH, HELPER_TIMEOUT_MARKER};
 
+/// 目的：guest-tools 层里的 guest helper 源路径（宿主每次执行前据此装到 /usr/local/sbin）。
+pub const HELPER_GUEST_PATH: &str = "/opt/solomni/libexec/solomni-guest-fence";
+
 /// 目的：助手脚本正文。guest 只需 python3（虚拟根基线已自证）；缺 python3 时执行必然失败，不降级。
 pub const HELPER_SCRIPT: &str = r#"#!/usr/bin/env python3
 import ctypes
@@ -611,6 +614,15 @@ def main():
     for k in policy.get("env_names", []):
         if k and k in os.environ:
             env[k] = os.environ[k]
+    # guest-tools 的清单是工具入口 PATH 的事实来源；没有这张清单时沿用镜像基线。
+    try:
+        with open("/opt/solomni/guest-tools.json", "r", encoding="utf-8") as tools_file:
+            tools_manifest = json.load(tools_file)
+        tools_path = [p for p in tools_manifest.get("path", []) if isinstance(p, str) and p]
+        if tools_path:
+            env["PATH"] = ":".join(tools_path + [env.get("PATH", "")])
+    except (OSError, ValueError):
+        pass
     home = exec_home or private or cwd
     if home:
         env["HOME"] = home
@@ -682,7 +694,15 @@ pub fn install(channel: &mut dyn GuestChannel) -> Result<(), String> {
     if !mk.ok {
         return Err(format!("建 guest 助手目录失败：{}", mk.output));
     }
-    channel.put_file(HELPER_PATH, HELPER_SCRIPT.as_bytes())?;
+    let script = channel
+        .get_file(HELPER_GUEST_PATH)
+        .map_err(|e| format!("guest-tools 的 guest helper 不在场（{HELPER_GUEST_PATH}）：{e}"))?;
+    if script.is_empty() {
+        return Err(format!(
+            "guest-tools 的 guest helper 是空文件：{HELPER_GUEST_PATH}"
+        ));
+    }
+    channel.put_file(HELPER_PATH, &script)?;
     let chmod = channel.exec(&GuestRun {
         command: format!("chmod 0755 {}", HELPER_PATH),
         args_json: "{}".to_string(),
@@ -776,4 +796,12 @@ fn helper_prefers_bash_when_available() {
     assert!(HELPER_SCRIPT.contains("env[\"SHELL\"] = shell"));
     assert!(HELPER_SCRIPT.contains("env[\"npm_config_script_shell\"] = shell"));
     assert!(HELPER_SCRIPT.contains("[shell, \"-c\", policy.get(\"script\", \"\")]"));
+}
+
+/// 目的：guest helper 的 PATH 来自 guest-tools manifest，不写死工具入口。
+#[test]
+fn helper_takes_path_from_guest_tools_manifest() {
+    assert!(HELPER_SCRIPT.contains("/opt/solomni/guest-tools.json"));
+    assert!(HELPER_SCRIPT.contains("tools_manifest.get(\"path\""));
+    assert!(HELPER_SCRIPT.contains("env[\"PATH\"] = \":\".join(tools_path"));
 }

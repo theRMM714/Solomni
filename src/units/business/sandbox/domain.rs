@@ -9,6 +9,7 @@ pub mod decl;
 pub mod exec;
 pub mod facts;
 pub mod guest;
+pub mod guest_tools;
 pub mod image;
 pub mod policy;
 pub mod readiness;

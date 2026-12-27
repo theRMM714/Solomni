@@ -6,6 +6,7 @@
 
 pub use crate::kernel::api::path_bridge::PathBridge;
 pub use crate::units::business::sandbox::api::GuestOs;
+pub use crate::units::business::vm::detail::guest_helper::{HELPER_GUEST_PATH, HELPER_SCRIPT};
 pub use crate::units::business::vm::detail::qemu::create_disk;
 pub use crate::units::business::vm::domain::diagnose::GuestDiagnosis;
 #[allow(unused_imports)] // 入站面：清单只被策略实现与自检读，bin 本体不用

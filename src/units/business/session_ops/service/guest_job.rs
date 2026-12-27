@@ -92,7 +92,27 @@ impl GuestBoot {
             .as_deref()
             .ok_or_else(|| "这条虚拟机档会话没有选定虚拟根".to_string())?;
         let dir = resolve_guest(&root, name)?;
-        let image = classify_base(&dir, probe.as_ref())?;
+        let mut image = classify_base(&dir, probe.as_ref())?;
+        // 有兼容的 guest-tools 层就把该 qcow2 层作为基础盘（其 backing 是基础 rootfs），
+        // guest 自己的可写层再叠在它之上；基础镜像本体不改。
+        if let Some(tools) =
+            crate::units::business::sandbox::api::installed_guest_tools(&dir, probe.as_ref())
+        {
+            let target = crate::units::business::sandbox::api::guest_platform(image.os, image.arch);
+            if tools.compatible(&target) {
+                let disk = crate::units::business::sandbox::api::installed_guest_tools_disk(
+                    &dir,
+                    probe.as_ref(),
+                )
+                .ok_or_else(|| {
+                    format!(
+                        "guest-tools {} 的清单在场但工具盘缺失或不在场",
+                        tools.version
+                    )
+                })?;
+                image.disk = disk;
+            }
+        }
         // 每租约一块 guest 本地执行卷：HOME/TMPDIR/PATH 落在它上面，符号链接与执行位都是 guest 的 ext4 语义。
         let exec_disk = paths(&root).exec_volume(&lease);
         // 共享 guest 只挂**稳定根**：工作树与模块根各一处，新子会话/新模块按状态出现；

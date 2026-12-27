@@ -222,6 +222,15 @@ pub fn classify_base(base: &Path, probe: &dyn HostProbe) -> Result<GuestImage, S
         .as_ref()
         .and_then(|m| m.runtimes.clone())
         .unwrap_or_default();
+    // guest-tools 是独立的、可更新的能力层：只有目标与协议兼容的已安装 manifest 才并入画像；
+    // 不把 guest.yaml 静态声明的运行工具链当作证据。
+    if let Some(tools) =
+        crate::units::business::sandbox::domain::guest_tools::installed_guest_tools(base, probe)
+    {
+        if tools.compatible(&guest_platform(image.os, image.arch)) {
+            image.runtimes.extend(tools.runtimes);
+        }
+    }
     image.runtimes.sort();
     image.runtimes.dedup();
     Ok(image)
@@ -304,4 +313,57 @@ pub fn guest_runtimes_of(root: &Path, probe: &dyn HostProbe, spec: &TargetSpec) 
     guest_image_of(root, probe, spec)
         .map(|image| image.runtimes)
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guest_tools_manifest_merges_compatible_runtimes_only() {
+        let dir = crate::tests::scratch("guest-tools-profile");
+        std::fs::write(dir.join("rootfs.ext4"), b"x").unwrap();
+        std::fs::write(dir.join("guest.yaml"), "arch: amd64\nos: linux\n").unwrap();
+        let version = "0.1.0-test";
+        let vdir = dir.join("tools").join(version);
+        std::fs::create_dir_all(&vdir).unwrap();
+        let mut manifest = crate::units::business::sandbox::api::GuestToolsManifest {
+            schema: crate::units::business::sandbox::api::GUEST_TOOLS_SCHEMA,
+            version: version.to_string(),
+            generation: 1,
+            target: "linux-x86_64".to_string(),
+            base_abi: "debian-13".to_string(),
+            protocol: crate::units::business::sandbox::api::GUEST_TOOLS_PROTOCOL,
+            min_host: "0.1.0".to_string(),
+            runtimes: vec!["python".to_string(), "node".to_string()],
+            path: vec!["/opt/solomni/bin".to_string()],
+            commands: vec!["filetools".to_string()],
+        };
+        std::fs::write(
+            vdir.join("guest-tools.json"),
+            serde_json::to_string(&manifest).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("tools").join("current.json"),
+            r#"{"version":"0.1.0-test"}"#,
+        )
+        .unwrap();
+        let probe = crate::kernel::detail::HostProbeAdapter;
+        let image = classify_base(&dir, &probe).unwrap();
+        assert!(image.runtimes.contains(&"python".to_string()));
+        assert!(image.runtimes.contains(&"node".to_string()));
+        assert!(!image.runtimes.contains(&"gcc".to_string()));
+        manifest.target = "linux-aarch64".to_string();
+        std::fs::write(
+            vdir.join("guest-tools.json"),
+            serde_json::to_string(&manifest).unwrap(),
+        )
+        .unwrap();
+        let image = classify_base(&dir, &probe).unwrap();
+        assert!(
+            image.runtimes.is_empty(),
+            "不兼容 target 的 manifest 不能并入画像"
+        );
+    }
 }

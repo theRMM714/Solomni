@@ -56,22 +56,26 @@
 4. 装通用内核。cloud 内核的 `CONFIG_NET_9P` 没编，9p 回退档用不了；只在「已装 ABI 真带 `9pnet_virtio` 模块」时沿用，否则装与 rootfs 同 Debian 大版本的**普通**通用内核（排除 `-rt-` / `-cloud-`）。
 5. 装 `qemu-guest-agent`：候选按 Debian 大版本排（同代优先），每份都要在基础根里 `unshare -r` + `chroot` 跑 `qemu-ga --version` 自证；自证不过就换下一份，全不过硬失败。
 6. 清掉 cloud 镜像留下的 `fstab` 与 remount 单元；补 9p / virtio 模块，在 chroot 里生成 initrd，并换 `vmlinuz` / `initrd.img` 两个稳定软链。
-7. **构建期烘默认运行能力**（不再有运行期编排）：chroot 里 apt 装 `python3 gcc g++ make libc6-dev xz-utils curl ca-certificates cifs-utils bash` 以及常用开发工具 `gdb pkg-config cmake ninja-build autoconf automake patch zip unzip git python3-pip python3-venv python3-dev`；Node 走 `links.yaml` 固定 URL + sha256 的官方二进制解到 `/opt/solomni/toolchains/node/26.15.1`，随后用自带 npm 装固定版本 TypeScript（`typescript` 字段，`tsc --version` 自证）；写 `gcc/g++/cc/c++` 包装，并在 chroot 里跑 `python -V` / `node --version` / bash 的 pipefail + `[[ ]]` / 一次最小 TypeScript 类型检查 / 一次最小 C++ 编译自证。默认运行能力是 `python`、`node`、`cc`、`gcc`、`bash`、`typescript`；有 bash 时 shell 工具的顶层命令用 `bash -c`，没有就回退 `/bin/sh -c`，`/bin/sh` 仍是 dash。
+7. **基础层不烘默认运行能力**：只 chroot apt 装基础共享客户端 `cifs-utils`；Python / C-C++ / Node / TypeScript 与 `solomni-mini`、guest helper 都不写进 rootfs。工具链改由独立的 guest-tools 构建装进单独 qcow2 层（见下）。
 8. 写 systemd-networkd DHCP 配置（`10-solomni.network`）并启用 `systemd-networkd` / `systemd-resolved`；`resolv.conf` 指向 slirp 的 `10.0.2.3`。这是 cloud-init 被关掉后两平台共用的配网。
 9. `cloud-init clean --logs --machine-id` 清掉实例状态与 machine-id，并写 `/etc/cloud/cloud-init.disabled`（官方关闭方式）；首启不再联网、不再走 cloud-init 时序。
-10. 写 `guest.yaml`：`clients: [9p, virtiofs, cifs]`、`runtimes: [python, node, cc, gcc, bash, typescript]`（构建期已自证）、`agent: qga`。一份画像同时服务两平台（Linux 共享链仍取 9p / virtiofs，Windows 取 cifs）。
+10. 写 `guest.yaml`：`clients: [9p, virtiofs, cifs]`、`agent: qga`；`runtimes` 留空——基础镜像不再静态宣称工具链，宿主只并入已安装且 target / protocol 兼容的 guest-tools manifest 的 runtimes。
 11. `unshare -r` + `mke2fs -d` 把目录树打成 `rootfs.ext4`（4 KiB 块）；在镜像上**回填第 3 步的属性**并核对。
 12. 删掉目录中间产物，只留 `rootfs.ext4`、`vmlinuz`、`initrd.img`、`guest.yaml`。
 
-- 构建机（只在 CI 的 Linux 侧）调用的系统工具：`tar` / `sfdisk` / `dd` / `debugfs` / `ar` / `unshare` / `mke2fs` / `chroot`。产品用户只下载并解包归档，不需要这些工具，也不需要本机有 KVM / WHPX 才能补齐虚拟根。
-- 产物格式是 tar.xz（`archive` 解包走纯 Rust）。当前基线（20261217-2695 重打后）压缩后 592,096,612 B（约 565 MiB）；解包后 `rootfs.ext4` 3,249,913,856 B（3099 MiB，目录占用 1563 MiB，`dumpe2fs` in-use 约 1704 MiB）。`debian:13-slim` 的直接量（Docker Hub OCI）：压缩层 29,929,815 B，解包 79,108,986 B，78 包 / Installed-Size 120,115 KiB；没有内核、systemd、init、qemu-guest-agent、python3、node、gcc、g++、cifs-utils。当前全量基线 418 包 / 984,331 KiB；slim 当不了 VM 根，仍要补回内核 / init / qga / 运行包 / 配网与自证，本轮不切基线。
+- **guest-tools 独立工具层**：Linux 构建机先 `node build-guest-cli.js` 产出 `data/.vm/guest-cli/solomni`（`solomni-mini`），再跑隐藏模式 `solomni --build-guest-tools`。它从基础 `rootfs.ext4` 解出目录树（不改基础盘），复跑原 chroot 工具链配方（apt 包、Node / TypeScript、自证），写 `/opt/solomni/bin/solomni-mini`、`/opt/solomni/bin/solomni`、`/opt/solomni/libexec/solomni-guest-fence` 与 /opt/solomni/guest-tools.json，经 `mke2fs -d` 成整盘，再用 `qemu-img convert -O qcow2 -b ../../rootfs.ext4 -F raw` 生成 backing 层；落点 `data/.vm/guest/debian-13/tools/<version>/`（`guest-tools.qcow2`、`guest-tools.json`、`SHA256SUMS`）。版本号由基础 rootfs sha256 与工具链配方指纹派生；成功后只写 tools/current.json 指针，旧版本保留，失败不切指针。
+- guest-tools manifest（schema 1）的 `runtimes` / `path` / `target` / `base_abi` / `protocol` / `min_host` 是能力与入口的事实；guest helper 从 /opt/solomni/guest-tools.json 的 `path` 取 PATH，自身也由宿主在起 guest 时从该层的 `/opt/solomni/libexec/solomni-guest-fence` 装到 `/usr/local/sbin`；缺层或缺 helper 即 fail-closed。
+- 起 guest 时：`debian-13` 目录有兼容 `current` manifest 与工具盘 → 把 `image.disk` 换成 `guest-tools.qcow2`，再在它之上建每租约可写层；没有时仍只叠基础盘（没有运行工具层）。更新只切 `current`，不打断活跃租约。
+
+- 构建机（只在 CI 的 Linux 侧）调用 `tar` / `sfdisk` / `dd` / `debugfs` / `ar` / `unshare` / `mke2fs` / `chroot`；guest-tools 构建另要 `qemu-img convert` 的 backing 选项。产品用户只下载并解包归档，不需要这些工具，也不需要本机有 KVM / WHPX 才能补齐虚拟根。
+- 产物格式：基础镜像是 tar.xz（`archive` 解包走纯 Rust），guest-tools 是独立 qcow2 + manifest + SHA256SUMS；体积随基础快照与工具层版本变化，不在这里固定复制。
 
 ## 三、统一产物的消费与画像
 
 - 两平台消费同一条 `vm.guest.debian-13` 依赖；Windows 侧与 Linux 一样走 `-kernel` / `-initrd` / `-append console=ttyS0 root=/dev/vda rw` 直启（`-drive if=virtio` 仍是每租约可写层叠在 `rootfs.ext4` 上的根）。
-- 不再有 `guest-runtime` 的「起 guest、apt 装包、写 `.runtimes-ready`」链：默认运行能力与共享客户端是构建期装好、自证、写进 `guest.yaml` 的；`guest.yaml` 的 `runtimes` 是构建期 chroot 自证的结论。
+- 不再有 `guest-runtime` 的「起 guest、apt 装包、写 `.runtimes-ready`」链：基础层只声明共享客户端；运行能力来自已安装且兼容的 guest-tools manifest（`classify_base` 读 tools/current.json），不把 `guest.yaml` 的静态 runtimes 当作唯一来源。
 - 补齐不再需要 vm 入站面（也不再要求起 guest）；虚拟机档的可就绪性仍由 `vm` 的 tier 判据读 `guest.yaml` 与共享客户端决定。
-- 当前基线：`rootfs.ext4` 3099 MiB（`used` 1563 MiB 由 `pack_guest_base` 的目录占用计算，按 `used + max(1.5 GiB, used/2)` 取整）；不是该基线的虚拟根不在支持范围，删掉 `data/.vm/guest/<名>` 后重新 `--provision --ensure --yes`（或 `--reset`）即可按清单重装。
+- 工具层按版本目录并存、tools/current.json 指针切换；版本目录与 `guest-tools.json` 的 key 必须一致，当前旧版本不删除。具体体积与占用由构建产物报告，不在文档固定。
 
 ## 四、安装身份与台账
 
@@ -92,10 +96,10 @@
 
 ## 六、自托管依赖的 Release 版本
 
-- 按依赖族发版：QEMU 用 `qemu/<版本>`，virtiofsd 用 `virtiofsd/<版本>`，guest 虚拟根用 `guest/debian-13-<快照>`；不走一个包住所有依赖的 `deps` 大包。
+- 按依赖族发版：QEMU 用 `qemu/<版本>`，virtiofsd 用 `virtiofsd/<版本>`，guest 虚拟根用 `guest/debian-13-<快照>`，guest-tools 用 `guest-tools/<target>/<version>`；不走一个包住所有依赖的 `deps` 大包。
 - 清单写 `source: release:<tag>/<资产>`；`links.yaml` 的 `release.base` 只是下载根，不带具体版本。
 - 每个 release 带 `SHA256SUMS`；QEMU 的 release 同时带 GPL 对应源码与打包源码，virtiofsd 的 release 带许可证副本，guest 虚拟根带 Debian 快照来源 / 许可说明（见 `dependencies/THIRD-PARTY-NOTICES.md`）。
-- QEMU / virtiofsd 的旧 release 在仍被 Solomni 版本引用时**不删、不覆盖**；升级时新增 tag，旧 tag 保留。**guest 虚拟根的 `guest/debian-13-<快照>` 例外**：用户已明确要求旧 guest release 不保留，重建同一快照（换默认运行能力等）或升快照时直接删除旧 release 与 tag、重建同名预发布。
+- QEMU / virtiofsd / guest-tools 的旧 release 不删、不覆盖：升级时新增版本标签，旧版本保留；guest 虚拟根的 `guest/debian-13-<快照>` 仍是例外，用户已明确要求旧基础 guest release 不保留。
 - 哈希仍由 `node pins.js update` 生成；`pins.js check` 只读比对当前 pin，不判断是否有新版本。
 
 ## 七、补齐后的生效方式
@@ -118,7 +122,7 @@
 - **自托管 release 资产按依赖族发版**（`source: release:<tag>/<资产>`），连 `sha256:` 一起登记（值由 `node pins.js update` 从该 release 的 `SHA256SUMS` 或 GitHub API digest 生成）；链接类源的校验值写进 `links.yaml` 的 `<键>.sha256`。升级资产时 URL 与校验值必须同一个 diff 改掉（`dependencies.yaml`）；哈希不手抄，跑 `node pins.js update` 后用 `node pins.js check` 复核。
 - 改入站契约或路由 → `docs/presentation/contracts.md` 的 ROUTES 表与 `src/tests/routes.rs`（契约测试机器比对）。
 - 改下载机制 → [download 单元](../download/README.md) 与 [`crates/download`](../../crates/download/README.md)；解包 → kernel 的 `unpack` 单元地图。
-- 改 guest 构造 / 默认运行能力 / 画像 → [docs/vm/README.md](../vm/README.md) 与 `src/units/business/provision/detail/guest_image/runtime.rs`；改 Windows 直启看 `src/units/business/vm/detail/qemu.rs` 的 `engine_args`。
+- 改基础 guest 构造 / 共享客户端 / 画像 → [docs/vm/README.md](../vm/README.md) 与 `src/units/business/provision/detail/guest_image.rs`；改 guest-tools 工具链配方、manifest 或切换 → 同时改 [docs/vm/README.md](../vm/README.md) 与 `src/units/business/provision/detail/guest_tools.rs`；改 Windows 直启看 `src/units/business/vm/detail/qemu.rs` 的 `engine_args`。
 
 ## 本目录
 
