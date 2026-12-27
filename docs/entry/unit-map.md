@@ -24,6 +24,7 @@
 | `src/entry/startup.rs` | 启动事实与首次引导：围栏能力与授权、端口级回环中继的本机结论（落不下去时给出原因与出路，原因词与回执共用 `enum-reason-*`）、Windows 首次授权问答、机器级预授提示、视图盘字母（`resolve_view_letter`：预留字母被占时问人换一个，没有终端就按真实路径启动），以及与 Web 概览共用的 `FenceReport`（没有启动门） |
 | `src/entry/web.rs` | Web 通道启动：把围栏事实翻成呈现层结构后交给 `presentation::web::serve` |
 | `src/entry/work_endpoint.rs` | 会话 work 受控端点的常驻扫描：为版本化会话树/agent 沙箱起端点、安装宿主/guest CLI、把命令转发给 runtime 句柄 |
+| `src/entry/guest_tools_update.rs` | guest-tools 频道更新的启动期状态与提示：24h 限频异步检查、y/n/s 三选（更新 / 稍后 / 跳过此版本）、调用已验证的 `install_channel_target`；状态落 data/.vm/guest-tools-update.json，不打断活跃租约 |
 | `src/bin/solomni-mini.rs` | 第二个独立入口 `solomni-mini`：按 `CommandBook::local_cli_commands` 选编本地命令——filetools 本地执行、work 转发到同一宿主端点；不装配核心 / UI / LLM |
 | `src/mini.rs` | solomni-mini 的模块入口：只声明 `filetools`；由 bin 的 `#[path]` 引入 |
 | `src/mini/filetools.rs` | solomni-mini 复用产品 filetools 单元原 api / service 的模块包装（同一份实现，不复制命令或文案） |
