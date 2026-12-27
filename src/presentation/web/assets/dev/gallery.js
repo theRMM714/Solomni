@@ -94,7 +94,7 @@ const colors = [
   s.appendChild(numberInput('可回收缓存总预算', 20, 0, 4096, { unit: 'GiB', help: { detail: '只约束可回收缓存，不约束会话与虚拟根。' } }).wrap);
   s.appendChild(field('压缩保留比例', textInput('15'), { lead: '字段说明也进帮助图标，不在控件下常显。', detail: '原理、影响范围与边界条件也在这里；帮助图标在标签前面。' }));
   const row = el('div', 'gal-row');
-  row.appendChild(checkbox('流式传输', true));
+  row.appendChild(checkbox('流式传输', true).wrap);
   row.appendChild(checkRow('流式传输（开关行）', true, { detail: '左标签 + 右勾选，和字段同一两列几何。' }).wrap);
   row.appendChild(checkbox('启用全局周期回收', true, '', { detail: '关掉只停周期；构建前 headroom 始终启用。' }).wrap);
   const r = radio('本机档（脚本在宿主上跑）', true, 'gal-tier');
