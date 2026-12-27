@@ -56,16 +56,17 @@
 4. 装通用内核。cloud 内核的 `CONFIG_NET_9P` 没编，9p 回退档用不了；只在「已装 ABI 真带 `9pnet_virtio` 模块」时沿用，否则装与 rootfs 同 Debian 大版本的**普通**通用内核（排除 `-rt-` / `-cloud-`）。
 5. 装 `qemu-guest-agent`：候选按 Debian 大版本排（同代优先），每份都要在基础根里 `unshare -r` + `chroot` 跑 `qemu-ga --version` 自证；自证不过就换下一份，全不过硬失败。
 6. 清掉 cloud 镜像留下的 `fstab` 与 remount 单元；补 9p / virtio 模块，在 chroot 里生成 initrd，并换 `vmlinuz` / `initrd.img` 两个稳定软链。
-7. **基础层不烘默认运行能力**：只 chroot apt 装基础共享客户端 `cifs-utils`；Python / C-C++ / Node / TypeScript 与 `solomni-mini`、guest helper 都不写进 rootfs。工具链改由独立的 guest-tools 构建装进单独 qcow2 层（见下）。
+7. **基础层不烘默认运行能力**：只 chroot apt 装基础共享客户端 `cifs-utils`；Python / C-C++ / Node / TypeScript 与 `solomni-mini`、guest helper 都不写进 rootfs。工具链改由独立的 guest-tools 构建装进单独 qcow2 层，`solomni-mini` 与 helper 随产品独立发布（见下）。
 8. 写 systemd-networkd DHCP 配置（`10-solomni.network`）并启用 `systemd-networkd` / `systemd-resolved`；`resolv.conf` 指向 slirp 的 `10.0.2.3`。这是 cloud-init 被关掉后两平台共用的配网。
 9. `cloud-init clean --logs --machine-id` 清掉实例状态与 machine-id，并写 `/etc/cloud/cloud-init.disabled`（官方关闭方式）；首启不再联网、不再走 cloud-init 时序。
 10. 写 `guest.yaml`：`clients: [9p, virtiofs, cifs]`、`agent: qga`；`runtimes` 留空——基础镜像不再静态宣称工具链，宿主只并入已安装且 target / protocol 兼容的 guest-tools manifest 的 runtimes。
 11. `unshare -r` + `mke2fs -d` 把目录树打成 `rootfs.ext4`（4 KiB 块）；在镜像上**回填第 3 步的属性**并核对。
 12. 删掉目录中间产物，只留 `rootfs.ext4`、`vmlinuz`、`initrd.img`、`guest.yaml`。
 
-- **guest-tools 独立工具层**：Linux 构建机先 `node build-guest-cli.js` 产出 `data/.vm/guest-cli/solomni`（`solomni-mini`），再跑隐藏模式 `solomni --build-guest-tools`。它从基础 `rootfs.ext4` 解出目录树（不改基础盘），复跑原 chroot 工具链配方（apt 包、Node / TypeScript、自证），写 `/opt/solomni/bin/solomni-mini`、`/opt/solomni/bin/solomni`、`/opt/solomni/libexec/solomni-guest-fence` 与 /opt/solomni/guest-tools.json，经 `mke2fs -d` 成整盘，再用 `qemu-img convert -O qcow2 -b ../../rootfs.ext4 -F raw` 生成 backing 层；落点 `data/.vm/guest/debian-13/tools/<version>/`（`guest-tools.qcow2`、`guest-tools.json`、`SHA256SUMS`）。版本号由基础 rootfs sha256 与工具链配方指纹派生；成功后只写 tools/current.json 指针，旧版本保留，失败不切指针。 CI 工作流 `.github/workflows/guest-image.yml` 负责构建并发布不可变的 `guest-tools/linux-x86_64/<version>` release，并刷新固定地址的 guest-tools-channel/stable.json 频道指针。
-- guest-tools manifest（schema 1）的 `runtimes` / `path` / `target` / `base_abi` / `protocol` / `min_host` 是能力与入口的事实；guest helper 从 /opt/solomni/guest-tools.json 的 `path` 取 PATH，自身也由宿主在起 guest 时从该层的 `/opt/solomni/libexec/solomni-guest-fence` 装到 `/usr/local/sbin`；缺层或缺 helper 即 fail-closed。
+- **guest-tools 独立工具层**：Linux 构建机跑隐藏模式 `solomni --build-guest-tools`，从已装的基础 `rootfs.ext4` 解出目录树（不改基础盘），复跑 chroot 工具链配方（apt 包、Node / TypeScript、自证），只写 guest 内 /opt/solomni/guest-tools.json；不再装 `solomni-mini` 或 guest helper。经 `mke2fs -d` 成整盘，再用 `qemu-img convert -O qcow2 -b ../../rootfs.ext4 -F raw` 生成 backing 层；落点 `data/.vm/guest/debian-13/tools/<version>/`（`guest-tools.qcow2`、`guest-tools.json`、`SHA256SUMS`）。版本号 `tools-<hash>` 只由基础 rootfs sha256、schema/protocol 与工具链配方指纹派生，不含宿主产品版本；成功后只写 tools/current.json 指针，旧版本保留，失败不切指针。`.github/workflows/guest-tools.yml` 按 `dependencies.yaml` 的 base pin 安装基础层，负责发布不可变的 `guest-tools/linux-x86_64/<version>` release 并刷新固定地址的 guest-tools-channel/stable.json 频道指针。
+- guest-tools manifest（schema 1）的 `runtimes` / `path` / `target` / `base_abi` / `protocol` / `min_host` 是能力与入口的事实（不再有 `commands` 字段）；guest helper 从 guest 内 /opt/solomni/guest-tools.json 的 `path` 取 PATH。宿主在起 guest 时用自带的 `HELPER_SCRIPT` 以 QGA 写入 `/usr/local/sbin/solomni-guest-fence`，并把独立 `solomni-mini` 写入 `/opt/solomni/bin/solomni`（链接 `solomni-mini`）——缺任一必要输入即 fail-closed，不再从 guest-tools 层取 helper 或 mini。
 - 起 guest 时：`debian-13` 目录有兼容 `current` manifest 与工具盘 → 把 `image.disk` 换成 `guest-tools.qcow2`，再在它之上建每租约可写层；没有时仍只叠基础盘（没有运行工具层）。更新只切 `current`，不打断活跃租约。
+- **solomni-mini 独立发布**：随产品版本，`.github/workflows/solomni-mini.yml` 构建 Linux `solomni-mini` 与同协议版本的 guest helper，发到不可变标签 `solomni-mini/linux-x86_64/<product-version>-<sha>`（归档 + `SHA256SUMS`）。宿主在起会话 guest 前通过 `vm::api::guest_cli_path` 找本地 `data/.vm/guest-cli/solomni`（或交叉构建产物），随 `GuestSpec.guest_cli` 交给 QGA 注入；它不烘进基础或 guest-tools 层。
 
 - 构建机（只在 CI 的 Linux 侧）调用 `tar` / `sfdisk` / `dd` / `debugfs` / `ar` / `unshare` / `mke2fs` / `chroot`；guest-tools 构建另要 `qemu-img convert` 的 backing 选项。产品用户只下载并解包归档，不需要这些工具，也不需要本机有 KVM / WHPX 才能补齐虚拟根。
 - 产物格式：基础镜像是 tar.xz（`archive` 解包走纯 Rust），guest-tools 是独立 qcow2 + manifest + SHA256SUMS；体积随基础快照与工具层版本变化，不在这里固定复制。
@@ -97,7 +98,7 @@
 
 ## 六、自托管依赖的 Release 版本
 
-- 按依赖族发版：QEMU 用 `qemu/<版本>`，virtiofsd 用 `virtiofsd/<版本>`，guest 虚拟根用 `guest/debian-13-<快照>`，guest-tools 用 `guest-tools/<target>/<version>`；不走一个包住所有依赖的 `deps` 大包。
+- 按依赖族发版：QEMU 用 `qemu/<版本>`，virtiofsd 用 `virtiofsd/<版本>`，guest 虚拟根用 `guest/debian-13-<快照>`，guest-tools 用 `guest-tools/<target>/<version>`，solomni-mini 用 `solomni-mini/<target>/<version>`；三者各自独立 workflow，更新节奏互不绑定。
 - 清单写 `source: release:<tag>/<资产>`；`links.yaml` 的 `release.base` 只是下载根，不带具体版本。
 - 每个 release 带 `SHA256SUMS`；QEMU 的 release 同时带 GPL 对应源码与打包源码，virtiofsd 的 release 带许可证副本，guest 虚拟根带 Debian 快照来源 / 许可说明（见 `dependencies/THIRD-PARTY-NOTICES.md`）。
 - QEMU / virtiofsd / guest-tools 的旧 release 不删、不覆盖：升级时新增版本标签，旧版本保留；guest 虚拟根的 `guest/debian-13-<快照>` 仍是例外，用户已明确要求旧基础 guest release 不保留。

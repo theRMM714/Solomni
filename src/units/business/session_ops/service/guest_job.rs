@@ -113,6 +113,11 @@ impl GuestBoot {
                 image.disk = disk;
             }
         }
+        // solomni-mini 是随产品独立发布的 guest 资产：启动时经 QGA 注入，不再烘进 guest-tools 层。
+        let guest_cli =
+            crate::units::business::vm::api::guest_cli_path(&root).ok_or_else(|| {
+                "虚拟机 guest 需要 Linux solomni-mini：先运行 node build-guest-cli.js".to_string()
+            })?;
         // 每租约一块 guest 本地执行卷：HOME/TMPDIR/PATH 落在它上面，符号链接与执行位都是 guest 的 ext4 语义。
         let exec_disk = paths(&root).exec_volume(&lease);
         // 共享 guest 只挂**稳定根**：工作树与模块根各一处，新子会话/新模块按状态出现；
@@ -152,6 +157,7 @@ impl GuestBoot {
             isolated: true,
             cache_disk: None,
             exec_disk: Some(exec_disk),
+            guest_cli: Some(guest_cli),
         };
         vm.guest_start(&spec)?;
         // 本地执行卷要在跑任何带围栏的调用前挂好；挂不上就停掉 guest，不带着半配置继续。

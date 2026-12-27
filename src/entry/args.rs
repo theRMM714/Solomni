@@ -45,6 +45,27 @@ pub(crate) fn before_root(args: &[String]) -> Option<i32> {
         let (root, _) = super::root::resolve_root(&std::path::PathBuf::from("."));
         return Some(super::probes::guest_tools::build(&root));
     }
+    // 隐藏模式：CI 发布 solomni-mini 独立资产时，把和宿主协议强耦合的 guest helper 一同导出。
+    if let Some(i) = args.iter().position(|a| a == "--dump-guest-helper") {
+        let Some(dest) = args.get(i + 1) else {
+            eprintln!("--dump-guest-helper 需要目标路径");
+            return Some(2);
+        };
+        return Some(
+            match crate::kernel::api::fs::write(
+                None,
+                std::path::Path::new(dest),
+                crate::units::business::vm::api::HELPER_SCRIPT.as_bytes(),
+                crate::kernel::api::fs::Expect::Any,
+            ) {
+                Ok(_) => 0,
+                Err(e) => {
+                    eprintln!("写 guest helper 失败（{dest}）：{}", e.message);
+                    1
+                }
+            },
+        );
+    }
     // 隐藏探针：取 guest-tools 固定频道 manifest，报告是否有兼容且不同的版本。
     if args.iter().any(|a| a == "--check-guest-tools") {
         let (root, _) = super::root::resolve_root(&std::path::PathBuf::from("."));

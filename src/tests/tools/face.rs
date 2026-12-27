@@ -1220,3 +1220,16 @@ pub(crate) fn meta_tools_search_and_help_only_within_the_face() {
     assert!(report.ok, "{}", report.output);
     assert!(report.output.contains("\"params\"") && report.output.contains("summary"));
 }
+
+/// 目的：filetools 同为 fenced_process，但 shell-only 的原生声明槽只能有 shell；否则模型会绕开 CLI 门。
+#[test]
+fn shell_only_declares_only_shell_even_when_filetools_are_allowed() {
+    use crate::units::business::agentloop::api::declared_for;
+    use crate::units::pure::registry_model::api::ToolMode;
+    let commands = crate::presentation::cli::catalog::command_book().expect("命令簿可构建");
+    let allowed = vec!["shell".to_string(), "filetools_read".to_string()];
+    assert_eq!(
+        declared_for(ToolMode::ShellOnly, &allowed, commands),
+        vec!["shell".to_string()]
+    );
+}

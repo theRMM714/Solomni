@@ -1,0 +1,78 @@
+name: solomni-mini 客户端
+
+# solomni-mini 随产品版本发布；与基础 guest、guest-tools 层完全解耦。
+# 产物同时带协议强耦合的 guest helper；宿主启动 guest 时经 QGA 注入，不烘进 guest-tools 层。
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "构建后创建 solomni-mini/<target>/<version> release"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: solomni-mini-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 构建并发布 solomni-mini
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+      - name: 装齐项目内开发工具链（env.js + setup-dev）
+        shell: bash
+        run: |
+          set -euo pipefail
+          node env.js setup --yes
+          node setup-dev.js --yes
+      - name: 构建 solomni-mini 与 guest helper
+        shell: bash
+        run: |
+          set -euo pipefail
+          node dev.js run -- cargo build --bin solomni
+          node build-guest-cli.js
+          node dev.js run -- ./target/debug/solomni --dump-guest-helper data/.vm/guest-cli/solomni-guest-fence
+          test -s data/.vm/guest-cli/solomni
+          test -s data/.vm/guest-cli/solomni-guest-fence
+      - name: 打包 solomni-mini 与 SHA256SUMS
+        id: pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(awk '/^\[package\]/{f=1} f&&/^version[[:space:]]*=/{gsub(/"/,"",$3);print $3;exit}' Cargo.toml)
+          short=$(git rev-parse --short=12 HEAD)
+          asset="solomni-mini-linux-x86_64-${version}-${short}.tar.gz"
+          tar -C data/.vm/guest-cli -czf "$asset" solomni solomni-guest-fence
+          sha256sum "$asset" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          cat SHA256SUMS
+          { echo "version=${version}-${short}"; echo "asset=$asset"; } >> "$GITHUB_OUTPUT"
+      - name: 发布 solomni-mini/<target>/<version>（不可变）
+        if: ${{ inputs.publish }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.pack.outputs.version }}
+          ASSET: ${{ steps.pack.outputs.asset }}
+        run: |
+          set -euo pipefail
+          tag="solomni-mini/linux-x86_64/${VERSION}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "solomni-mini release 已存在，保持不可变：$tag"
+            exit 0
+          fi
+          gh release create "$tag" "$ASSET" SHA256SUMS --prerelease --title "solomni-mini linux-x86_64 ${VERSION}" \
+            --notes "随产品版本发布的 solomni-mini 与 guest helper。宿主起 guest 时经 QGA 注入；与 guest-tools 层独立。"

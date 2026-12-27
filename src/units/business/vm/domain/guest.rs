@@ -57,6 +57,8 @@ pub struct GuestSpec {
     /// 目的：每租约的 guest 本地执行卷（宿主 qcow2）——会话 guest 挂成第二块 virtio-blk，由调用方在 guest 里建文件系统并挂载。
     /// 约束：只有会话 guest 给；构建 guest 的 vdb 是 cache_disk，二者不并给。
     pub exec_disk: Option<PathBuf>,
+    /// 目的：独立 solomni-mini 的宿主文件——起 guest 后经 QGA 注入 /opt/solomni/bin；不来自 guest-tools 层。
+    pub guest_cli: Option<PathBuf>,
 }
 
 /// 目的：一次 guest 执行为该 agent 签发的 capability lease（已是 guest 写法）。

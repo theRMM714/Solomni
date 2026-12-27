@@ -629,7 +629,7 @@ fn is_core_tool(id: &str) -> bool {
     )
 }
 
-/// 目的：模式 → 原生声明子集：standard 核心工具；shell-only 仅执行类；envelope 无声明。
+/// 目的：模式 → 原生声明子集：standard 核心工具；shell-only 只声明 shell（其余走 CLI 门）；envelope 无声明。
 ///   可调集合（allowed）不随模式变：授权、tool_call 与 CLI 门都读 allowed（shell-only 的 CLI 卡另外隐藏标准专用元工具）。
 pub fn declared_for(
     mode: crate::units::pure::registry_model::api::ToolMode,
@@ -649,10 +649,7 @@ pub fn declared_for(
             .collect(),
         ToolMode::ShellOnly => allowed
             .iter()
-            .filter(|id| {
-                commands.boundary_of(id)
-                    == Some(crate::units::business::tools::api::Boundary::FencedProcess)
-            })
+            .filter(|id| id.as_str() == "shell")
             .cloned()
             .collect(),
         ToolMode::Envelope => Vec::new(),

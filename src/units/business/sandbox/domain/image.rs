@@ -336,7 +336,6 @@ mod tests {
             min_host: "0.1.0".to_string(),
             runtimes: vec!["python".to_string(), "node".to_string()],
             path: vec!["/opt/solomni/bin".to_string()],
-            commands: vec!["filetools".to_string()],
         };
         std::fs::write(
             vdir.join("guest-tools.json"),
