@@ -272,3 +272,64 @@ fn apply_edits_reports_which_edit_failed_and_maps_to_stable_codes() {
     assert_eq!(ambiguous.code, crate::error::FS_ANCHOR_AMBIGUOUS);
     assert!(ambiguous.message.contains("第 1、2 行"));
 }
+
+#[test]
+fn optional_patch_wrapper_and_hunk_separators_are_accepted() {
+    let text = format!(
+        "*** Begin Patch\n*** Update File: a.md\n*** Expect: {H}\n@@\n*** SEARCH\nold\n*** REPLACE\nnew\n@@ two\n*** SEARCH\nold2\n*** REPLACE\nnew2\n@@ -1,2 +1,2 @@\n*** SEARCH\nold3\n*** REPLACE\nnew3\n*** End File\n*** End Patch\n"
+    );
+    let got = parse(&text).expect("外壳与 @@ 都应接受");
+    assert_eq!(
+        got,
+        vec![Block::Update {
+            path: "a.md".to_string(),
+            expect: H.to_string(),
+            edits: vec![
+                edit("old", "new"),
+                edit("old2", "new2"),
+                edit("old3", "new3"),
+            ],
+            line: 2,
+        }]
+    );
+}
+
+#[test]
+fn at_at_inside_search_body_is_still_content() {
+    let text = format!(
+        "*** Update File: /a\n*** Expect: {H}\n*** SEARCH\nbefore\n@@ literal\nafter\n*** REPLACE\nnew\n*** End File\n"
+    );
+    let got = parse(&text).expect("正文里的 @@ 不能被吞");
+    assert_eq!(
+        got,
+        vec![Block::Update {
+            path: "/a".to_string(),
+            expect: H.to_string(),
+            edits: vec![edit("before\n@@ literal\nafter", "new")],
+            line: 1,
+        }]
+    );
+}
+
+#[test]
+fn patch_wrappers_must_be_balanced_and_at_the_edges() {
+    let body = format!(
+        "*** Update File: /a\n*** Expect: {H}\n*** SEARCH\nx\n*** REPLACE\ny\n*** End File\n"
+    );
+    assert_eq!(
+        parse(&format!("*** Begin Patch\n{body}")),
+        Err(ParseError::MissingEndPatch { line: 1 })
+    );
+    assert_eq!(
+        parse(&format!("{body}*** End Patch\n")),
+        Err(ParseError::EndPatchMisplaced { line: 8 })
+    );
+    assert_eq!(
+        parse(&format!("{body}*** Begin Patch\n{body}*** End Patch\n")),
+        Err(ParseError::BeginPatchMisplaced { line: 8 })
+    );
+    assert_eq!(
+        parse(&format!("*** Begin Patch\n{body}*** End Patch\n{body}")),
+        Err(ParseError::AfterEndPatch { line: 10 })
+    );
+}

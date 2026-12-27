@@ -258,6 +258,8 @@ fn command_help(command: &str) -> Option<String> {
             "语法：\n",
             "  *** Add File: <path>\n  <新文件内容，逐行原样>\n  *** End File\n",
             "  *** Update File: <path>\n  *** Expect: <sha256>\n  *** SEARCH\n  <按整行匹配的原文>\n  *** REPLACE\n  <替换文本（可空）>\n  *** End File\n\n",
+            "  · 可选外壳：整份补丁可包在 *** Begin Patch … *** End Patch 里（两行都可省略）；Update 块里可在每个 *** SEARCH 前放独立 @@（可带标题）作 hunk 分隔，\n",
+            "    它不参与匹配、不代替 SEARCH；*** Expect 仍必须紧跟 *** Update File。\n",
             "规则：\n",
             "  · 标记行以 \"*** \" 开头，名字不区分大小写；每块必须以 *** End File 收尾；标记前的散行忽略。\n",
             "  · Update File 必须紧跟 *** Expect: <sha256>（缺省 / 错位 / 值非法 → 用法错误 2）；值对但锁内版本不符 → FS_STALE（1）。\n",
