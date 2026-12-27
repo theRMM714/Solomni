@@ -28,6 +28,7 @@ fn spec(lease: &str) -> GuestSpec {
         isolated: false,
         cache_disk: None,
         exec_disk: None,
+        guest_cli: None,
     }
 }
 

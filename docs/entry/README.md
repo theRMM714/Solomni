@@ -56,7 +56,8 @@
 | `--https-check <url>` | 用产品自己的出站链路打一次最小 HTTPS 请求 | `ok` / `no-net` / `env-tls` / `tls-fail\|fail`；0，缺 URL 2 |
 | `--unpack <archive> <dest>` | 解归档：tar / tar.gz / tgz / tar.zst / tzst / tar.xz / txz / zip | 0 / 1 失败 / 2 用法错 |
 | `--build-guest-image` | CI：按 links.yaml 的固定 Debian 快照构建统一 guest 虚拟根目录 | 0 / 1 失败（过程走 stderr） |
-| `--build-guest-tools` | CI：从基础虚拟根构建独立 guest-tools qcow2 层并切 current；前提是已构建 `data/.vm/guest-cli/solomni` | 0 / 1 失败（过程走 stderr） |
+| `--build-guest-tools` | CI：从基础虚拟根构建独立 guest-tools qcow2 层并切 current（只装工具链，不需要 solomni-mini） | 0 / 1 失败（过程走 stderr） |
+| `--dump-guest-helper <路径>` | CI：把协议耦合的 guest helper 源文导出，随独立 solomni-mini 发布包一起打包 | 0；写失败 1，缺路径 2 |
 | `--print-routes` | HTTP 路由目录的唯一定义（见 [contracts.md](../presentation/contracts.md)） | JSON；0 |
 | `--print-fence-env <FenceJob JSON> -- <命令>` | 逐行输出运行期给工具进程的环境白名单 | `KEY=VALUE`；0，围栏参数非法 111 |
 | `--fence-verify <FenceJob JSON> -- <命令>` | 只做机制验证，不装围栏、不写权限项 | `enforced` / `env-unavailable …` / `broken …`；0，参数非法 111 |

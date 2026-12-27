@@ -488,6 +488,32 @@ fn guest_bases_merge_manifest_entries_by_guest() {
         .guest_bases_of(&[dep("g.img", "data/.vm/guest/debian/vmlinuz", "debian")])
         .expect("清单");
     assert!(one[0].ready && one[0].missing.is_empty(), "{:?}", one[0]);
+    // 已安装且兼容的 guest-tools manifest 的运行能力也要并入 GuestBase，选型界面才不会再报缺 python/node。
+    let vdir = base.join("tools").join("v-test");
+    fs::create_dir_all(&vdir).expect("建 guest-tools 版本目录");
+    fs::write(
+        base.join("tools").join("current.json"),
+        "{\"version\":\"v-test\"}",
+    )
+    .expect("写指针");
+    fs::write(
+        vdir.join("guest-tools.json"),
+        serde_json::json!({
+            "schema": 1, "version": "v-test", "generation": 1, "target": "linux-x86_64",
+            "base_abi": "debian-13", "protocol": 1, "min_host": "0.1.0",
+            "runtimes": ["go", "python", "node"], "path": []
+        })
+        .to_string(),
+    )
+    .expect("写 guest-tools manifest");
+    let merged = svc
+        .guest_bases_of(&[dep("g.img", "data/.vm/guest/debian/vmlinuz", "debian")])
+        .expect("清单");
+    assert_eq!(
+        merged[0].runtimes,
+        vec!["python", "node", "go"],
+        "guest-tools 的运行能力要并入 GuestBase"
+    );
     let _ = fs::remove_dir_all(&root);
 }
 

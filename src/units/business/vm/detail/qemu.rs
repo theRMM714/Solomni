@@ -390,7 +390,7 @@ impl VmEngine for QemuEngine {
         // 会话 guest 每次都是新的可写层：把 per-agent 围栏助手装进去；装不上这台 guest 就不能用。
         if spec.isolated
             && spec.image.os == GuestOs::Linux
-            && let Err(e) = super::guest_helper::install(&mut handle)
+            && let Err(e) = super::guest_helper::install(&mut handle, spec.guest_cli.as_deref())
         {
             handle.stop();
             return Err(e);
@@ -654,6 +654,7 @@ mod tests {
             isolated: false,
             cache_disk: None,
             exec_disk: None,
+            guest_cli: None,
         };
         let with = engine_args(&spec, "opts", false, false, Some("http://10.0.2.2:9/"), &[]);
         assert!(
@@ -682,6 +683,7 @@ mod tests {
             isolated: false,
             cache_disk: None,
             exec_disk: None,
+            guest_cli: None,
         };
         let without = engine_args(&spec, "opts", false, false, None, &[]);
         assert!(
@@ -718,6 +720,7 @@ mod tests {
             isolated: false,
             cache_disk: None,
             exec_disk: None,
+            guest_cli: None,
         };
         let without = engine_args(&spec, "opts", false, false, None, &[]);
         assert!(

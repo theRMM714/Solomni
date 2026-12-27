@@ -413,6 +413,7 @@ impl BuildsService {
             isolated: true,
             cache_disk: Some(volume),
             exec_disk: None,
+            guest_cli: crate::units::business::vm::api::guest_cli_path(&self.root),
         };
         self.log.info(
             "builds::guest",

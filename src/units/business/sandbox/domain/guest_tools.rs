@@ -35,8 +35,6 @@ pub struct GuestToolsManifest {
     pub runtimes: Vec<String>,
     #[serde(default)]
     pub path: Vec<String>,
-    #[serde(default)]
-    pub commands: Vec<String>,
 }
 
 impl GuestToolsManifest {

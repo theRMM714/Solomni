@@ -25,11 +25,10 @@ const BASE_ABI: &str = "debian-13";
 const GUEST_MANIFEST_PATH: &str = "opt/solomni/guest-tools.json";
 
 /// 目的：在 Linux CI 上从基础 rootfs 造出独立的 guest-tools qcow2 层与 manifest。
-/// 参数：root = 产品根；mini = 已构建的 Linux solomni-mini；on_line = 进度行。
-/// 错误：基础 rootfs / mini 缺失、chroot 装包自证失败、mke2fs / qemu-img 失败都如实返回；不修改基础 rootfs。
+/// 参数：root = 产品根；on_line = 进度行。
+/// 错误：基础 rootfs 缺失、chroot 装包自证失败、mke2fs / qemu-img 失败都如实返回；不修改基础 rootfs。
 pub(crate) fn build_guest_tools_artifact(
     root: &Path,
-    mini: &Path,
     on_line: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
     let guest_dir = resolve_guest(root, "debian-13")?;
@@ -38,12 +37,6 @@ pub(crate) fn build_guest_tools_artifact(
         return Err(format!(
             "基础虚拟根不在场：{}（先跑 --build-guest-image）",
             base_disk.display()
-        ));
-    }
-    if !mini.is_file() {
-        return Err(format!(
-            "solomni-mini 不在场：{}（先跑 node build-guest-cli.js）",
-            mini.display()
         ));
     }
     let base_sha = super::fetch::sha256_file(&base_disk)?;
@@ -69,7 +62,7 @@ pub(crate) fn build_guest_tools_artifact(
     }
     kfs::ensure_dir(&final_dir)
         .map_err(|f| format!("建 {} 失败：{}", final_dir.display(), f.message))?;
-    match build_into_dir(root, &base_disk, mini, &final_dir, &version, on_line) {
+    match build_into_dir(root, &base_disk, &final_dir, &version, on_line) {
         Ok(()) => {}
         Err(why) => {
             let _ = crate::kernel::api::fs::remove_tree(&final_dir);
@@ -83,11 +76,10 @@ pub(crate) fn build_guest_tools_artifact(
     Ok(())
 }
 
-/// 目的：一次构建主体：解基础树 → 装工具链并自证 → 写清单 / mini / helper → mke2fs → qcow2 diff。
+/// 目的：一次构建主体：解基础树 → 装工具链并自证 → 写清单 → mke2fs → qcow2 diff。
 fn build_into_dir(
     root: &Path,
     base_disk: &Path,
-    mini: &Path,
     final_dir: &Path,
     version: &str,
     on_line: &mut dyn FnMut(&str),
@@ -107,7 +99,7 @@ fn build_into_dir(
     bake_default_runtimes(&tree, on_line)?;
     // 工具构建时 apt 会临时写宿主 resolv.conf；回到会话网络配置（slirp 10.0.2.3）。
     configure_guest_network(&tree)?;
-    write_payload(&tree, mini, version)?;
+    write_payload(&tree, version)?;
     let full = work.join("guest-tools-full.ext4");
     make_ext4(&tree, &full, on_line)?;
     if !attrs.is_empty() {
@@ -152,30 +144,15 @@ fn build_into_dir(
     Ok(())
 }
 
-/// 目的：把 manifest、mini 与 guest helper 写进工具树。
-fn write_payload(tree: &Path, mini: &Path, version: &str) -> Result<(), String> {
-    let opt = tree.join("opt").join("solomni");
-    let bin = opt.join("bin");
-    kfs::ensure_dir(&bin).map_err(|f| format!("建 {} 失败：{}", bin.display(), f.message))?;
-    for name in ["solomni-mini", "solomni"] {
-        let dest = bin.join(name);
-        kfs::copy_file(mini, &dest)
-            .map_err(|f| format!("复制 mini 到 {} 失败：{}", dest.display(), f.message))?;
-        kfs::ensure_executable(&dest);
-    }
-    let helper =
-        tree.join(crate::units::business::vm::api::HELPER_GUEST_PATH.trim_start_matches('/'));
-    if let Some(parent) = helper.parent() {
+/// 目的：把工具层 manifest 写进工具树（solomni-mini / guest helper 不归 guest-tools 发布）。
+fn write_payload(tree: &Path, version: &str) -> Result<(), String> {
+    let path = tree.join(GUEST_MANIFEST_PATH);
+    if let Some(parent) = path.parent() {
         kfs::ensure_dir(parent)
             .map_err(|f| format!("建 {} 失败：{}", parent.display(), f.message))?;
     }
-    crate::kernel::api::fs::write_executable(
-        &helper,
-        crate::units::business::vm::api::HELPER_SCRIPT,
-    )
-    .map_err(|e| format!("写 guest helper 失败：{e}"))?;
     let text = manifest_json(version)?;
-    write_file(&tree.join(GUEST_MANIFEST_PATH), &text)?;
+    write_file(&path, &text)?;
     Ok(())
 }
 
@@ -184,7 +161,9 @@ fn version_for(base_sha: &str) -> String {
     let mut h = Sha256::new();
     h.update(base_sha.as_bytes());
     h.update(b"\n");
-    h.update(env!("CARGO_PKG_VERSION").as_bytes());
+    h.update(GUEST_TOOLS_SCHEMA.to_string().as_bytes());
+    h.update(b"\n");
+    h.update(GUEST_TOOLS_PROTOCOL.to_string().as_bytes());
     h.update(b"\n");
     h.update(super::guest_image::RUNTIME_PACKAGES.as_bytes());
     h.update(b"\n");
@@ -192,9 +171,8 @@ fn version_for(base_sha: &str) -> String {
     h.update(b"\n");
     h.update(super::guest_image::TYPESCRIPT_VERSION.as_bytes());
     h.update(b"\n");
-    h.update(crate::units::business::vm::api::HELPER_SCRIPT.as_bytes());
     let digest = h.finish_hex();
-    format!("{}-{}", env!("CARGO_PKG_VERSION"), &digest[..12])
+    format!("tools-{}", &digest[..12])
 }
 
 /// 目的：本轮安装层的完整 manifest。
@@ -206,7 +184,7 @@ fn manifest(version: &str) -> GuestToolsManifest {
         target: TARGET.to_string(),
         base_abi: BASE_ABI.to_string(),
         protocol: GUEST_TOOLS_PROTOCOL,
-        min_host: env!("CARGO_PKG_VERSION").to_string(),
+        min_host: "0.1.0".to_string(),
         runtimes: super::guest_image::DEFAULT_RUNTIMES
             .iter()
             .map(|s| (*s).to_string())
@@ -220,7 +198,6 @@ fn manifest(version: &str) -> GuestToolsManifest {
             "/sbin".to_string(),
             "/bin".to_string(),
         ],
-        commands: vec!["work".to_string(), "filetools".to_string()],
     }
 }
 
@@ -321,6 +298,11 @@ mod tests {
         assert_eq!(a, same);
         assert_ne!(a, b);
         assert!(safe_version(&a));
+        assert!(
+            a.starts_with("tools-"),
+            "工具层版本不再带宿主产品版本前缀：{a}"
+        );
+        assert!(!a.starts_with(concat!(env!("CARGO_PKG_VERSION"), "-")));
     }
 
     #[test]

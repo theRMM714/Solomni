@@ -53,7 +53,10 @@ pub(crate) fn prepare(
     );
     let prefix = match guest_os {
         Some(GuestOs::Windows) => windows::prefix(&view_py, None),
-        Some(_) => unix::prefix(&view_py, None),
+        Some(_) => unix::prefix(
+            &view_py,
+            Some(crate::units::business::vm::api::MINI_GUEST_PATH),
+        ),
         None if crate::kernel::api::platform::IS_WINDOWS => windows::prefix(&host_py, host_exe),
         None => unix::prefix(&host_py, host_exe),
     };
@@ -619,6 +622,10 @@ mod tests {
         assert!(
             script.contains("'/solomni-host/d/work/private/.solomni/solomni.py'"),
             "shim 必须是 guest 可见路径：{script}"
+        );
+        assert!(
+            script.contains("'/opt/solomni/bin/solomni'"),
+            "guest filetools 应直通新 mini：{script}"
         );
         assert!(script.ends_with("echo ok"));
         assert!(!script.contains("function global:solomni"));

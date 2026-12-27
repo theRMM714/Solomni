@@ -19,8 +19,8 @@ pub const HELPER_SIGNAL_MARKER: &str = "solomni-guest-fence: signal";
 // 协议常量的唯一定义在 domain/diagnose.rs；这里重导出，维持通道侧与测试的既有取用面。
 pub use crate::units::business::vm::domain::diagnose::{HELPER_PATH, HELPER_TIMEOUT_MARKER};
 
-/// 目的：guest-tools 层里的 guest helper 源路径（宿主每次执行前据此装到 /usr/local/sbin）。
-pub const HELPER_GUEST_PATH: &str = "/opt/solomni/libexec/solomni-guest-fence";
+/// 目的：独立 solomni-mini 在 guest 的安装位置；宿主启动后用 QGA 传入，并由 shell-only 入口直通。
+pub const MINI_GUEST_PATH: &str = "/opt/solomni/bin/solomni";
 
 /// 目的：助手脚本正文。guest 只需 python3（虚拟根基线已自证）；缺 python3 时执行必然失败，不降级。
 pub const HELPER_SCRIPT: &str = r#"#!/usr/bin/env python3
@@ -488,32 +488,6 @@ def main():
         os.unlink(path)
     except OSError:
         pass
-    # 宿主的会话 work 受控端点把 Linux CLI 放进沙箱 `.work/bin/solomni-linux`；共享盘不保证执行位，
-    # 在落 Landlock 之前把它装到 guest 本地 /usr/local/bin（该目录已在默认 PATH 里）。
-    home = policy.get("private") or policy.get("cwd") or ""
-    src = os.path.join(home, ".work", "bin", "solomni-linux") if home else ""
-    if src and os.path.isfile(src):
-        dst = "/usr/local/bin/solomni"
-        try:
-            st = os.stat(src)
-            fresh = False
-            if os.path.isfile(dst):
-                dt = os.stat(dst)
-                fresh = dt.st_size == st.st_size and dt.st_mtime >= st.st_mtime
-            if not fresh:
-                tmp = dst + "." + str(os.getpid()) + ".tmp"
-                flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-                fd = os.open(tmp, flags, 0o755)
-                with open(src, "rb") as rf, os.fdopen(fd, "wb") as wf:
-                    while True:
-                        chunk = rf.read(1 << 20)
-                        if not chunk:
-                            break
-                        wf.write(chunk)
-                os.chmod(tmp, 0o755)
-                os.replace(tmp, dst)
-        except OSError:
-            pass
     # 本机把本次 timeout_secs 写进策略；缺省 / 非法值退回 30 秒（helper 始终有界）。
     try:
         timeout_secs = int(policy.get("timeout_secs", 30))
@@ -692,10 +666,14 @@ def main():
 main()
 "#;
 
-/// 目的：把助手装进 guest（先建目录、写脚本、给执行位）；任一步失败都返回原因。
-pub fn install(channel: &mut dyn GuestChannel) -> Result<(), String> {
+/// 目的：把 host 的围栏助手与独立 solomni-mini 装进 guest（先建目录、写脚本/二进制、给执行位）；任一步失败都返回原因。
+/// 约束：助手来自本产品的 HELPER_SCRIPT；mini 来自 `GuestSpec.guest_cli`（不再从 guest-tools 层取）。
+pub fn install(
+    channel: &mut dyn GuestChannel,
+    mini: Option<&std::path::Path>,
+) -> Result<(), String> {
     let mk = channel.exec(&GuestRun {
-        command: "mkdir -p /usr/local/sbin".to_string(),
+        command: "mkdir -p /usr/local/sbin /opt/solomni/bin".to_string(),
         args_json: "{}".to_string(),
         env: Vec::new(),
         cwd: String::new(),
@@ -706,17 +684,24 @@ pub fn install(channel: &mut dyn GuestChannel) -> Result<(), String> {
     if !mk.ok {
         return Err(format!("建 guest 助手目录失败：{}", mk.output));
     }
-    let script = channel
-        .get_file(HELPER_GUEST_PATH)
-        .map_err(|e| format!("guest-tools 的 guest helper 不在场（{HELPER_GUEST_PATH}）：{e}"))?;
-    if script.is_empty() {
-        return Err(format!(
-            "guest-tools 的 guest helper 是空文件：{HELPER_GUEST_PATH}"
-        ));
+    channel.put_file(HELPER_PATH, HELPER_SCRIPT.as_bytes())?;
+    if let Some(mini) = mini {
+        let bytes = std::fs::read(mini)
+            .map_err(|e| format!("读 solomni-mini 失败（{}）：{e}", mini.display()))?;
+        if bytes.is_empty() {
+            return Err(format!("solomni-mini 是空文件：{}", mini.display()));
+        }
+        channel.put_file(MINI_GUEST_PATH, &bytes)?;
     }
-    channel.put_file(HELPER_PATH, &script)?;
+    let chmod_cmd = if mini.is_some() {
+        format!(
+            "chmod 0755 {HELPER_PATH} {MINI_GUEST_PATH} && ln -sf {MINI_GUEST_PATH} /opt/solomni/bin/solomni-mini"
+        )
+    } else {
+        format!("chmod 0755 {HELPER_PATH}")
+    };
     let chmod = channel.exec(&GuestRun {
-        command: format!("chmod 0755 {}", HELPER_PATH),
+        command: chmod_cmd,
         args_json: "{}".to_string(),
         env: Vec::new(),
         cwd: String::new(),
@@ -725,7 +710,10 @@ pub fn install(channel: &mut dyn GuestChannel) -> Result<(), String> {
         local_home: false,
     });
     if !chmod.ok {
-        return Err(format!("给 guest 助手加执行位失败：{}", chmod.output));
+        return Err(format!(
+            "给 guest 助手或 solomni-mini 加执行位失败：{}",
+            chmod.output
+        ));
     }
     Ok(())
 }
@@ -826,4 +814,64 @@ fn helper_takes_path_from_guest_tools_manifest() {
     assert!(HELPER_SCRIPT.contains("/opt/solomni/guest-tools.json"));
     assert!(HELPER_SCRIPT.contains("tools_manifest.get(\"path\""));
     assert!(HELPER_SCRIPT.contains("env[\"PATH\"] = \":\".join(tools_path"));
+}
+
+/// 目的：独立 solomni-mini 与 host 的 HELPER_SCRIPT 都由 QGA 注入 guest，不能再从 guest-tools 层取 helper。
+#[cfg(test)]
+mod install_tests {
+    use super::*;
+
+    struct InstallChannel {
+        files: Vec<(String, Vec<u8>)>,
+        commands: Vec<String>,
+    }
+
+    impl GuestChannel for InstallChannel {
+        fn exec(
+            &mut self,
+            run: &crate::units::business::vm::domain::guest::GuestRun,
+        ) -> crate::kernel::api::types::ToolOutcome {
+            self.commands.push(run.command.clone());
+            crate::kernel::api::types::ToolOutcome::new(true, "ok".to_string())
+        }
+
+        fn put_file(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
+            self.files.push((path.to_string(), bytes.to_vec()));
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn install_uploads_host_helper_and_standalone_mini() {
+        let root = crate::tests::scratch("guest-helper-install");
+        let mini = root.join("solomni-mini");
+        std::fs::write(&mini, b"standalone-mini").expect("写 mini");
+        let mut ch = InstallChannel {
+            files: Vec::new(),
+            commands: Vec::new(),
+        };
+        install(&mut ch, Some(&mini)).expect("安装 assistant+mini");
+        assert!(
+            ch.files
+                .iter()
+                .any(|(p, b)| p == HELPER_PATH && b.as_slice() == HELPER_SCRIPT.as_bytes()),
+            "应注入 host 的 helper 常量"
+        );
+        assert!(
+            ch.files
+                .iter()
+                .any(|(p, b)| p == MINI_GUEST_PATH && b == b"standalone-mini"),
+            "应注入独立 solomni-mini"
+        );
+        assert!(
+            ch.commands
+                .iter()
+                .any(|c| c.contains("chmod 0755") && c.contains(MINI_GUEST_PATH))
+        );
+        assert!(
+            !HELPER_SCRIPT.contains(".work/bin/solomni-linux"),
+            "旧的 .work/bin 复制路径应移除"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

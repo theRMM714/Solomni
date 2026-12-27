@@ -359,6 +359,27 @@ impl ProvisionService {
                 .unwrap_or_default();
             let base = under(&self.root, &install);
             let profile = self.ledger.profile(&base);
+            let mut runtimes = profile.runtimes.clone();
+            if let Some(tools) =
+                crate::units::business::provision::guest_tools::installed_manifest(&base)
+            {
+                let arch = match profile.arch.as_deref() {
+                    Some("amd64") | None => "x86_64",
+                    Some("arm64") => "aarch64",
+                    Some(other) => other,
+                };
+                if tools.compatible(&format!(
+                    "{}-{}",
+                    profile.os.as_deref().unwrap_or("linux"),
+                    arch
+                )) {
+                    for runtime in tools.runtimes {
+                        if !runtimes.contains(&runtime) {
+                            runtimes.push(runtime);
+                        }
+                    }
+                }
+            }
             out.push(GuestBase {
                 guest: name.clone(),
                 label: profile.id.unwrap_or_else(|| name.clone()),
@@ -367,7 +388,7 @@ impl ProvisionService {
                     .arch
                     .unwrap_or_else(|| std::env::consts::ARCH.to_string()),
                 // 注：guest.yaml 的 arch 用 amd64 / arm64 写法，这里原样带出，界面只当标签用。
-                runtimes: profile.runtimes,
+                runtimes,
                 ready: missing.is_empty(),
                 missing,
                 install,

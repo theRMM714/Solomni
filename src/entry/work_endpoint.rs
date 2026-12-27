@@ -146,55 +146,9 @@ fn install_client(sandbox: &Path, root: &Path) -> Result<(), String> {
     solomni_work::endpoint::install_client_binaries(sandbox, &exe, guest.as_deref())
 }
 
-/// 目的：找到虚拟机 guest 的 Linux CLI——优先显式环境变量，其次产品根约定目录与交叉构建产物。
+/// 目的：找到虚拟机 guest 的 Linux CLI——与 boot 注入共用 `vm::api::guest_cli_path`。
 fn guest_client_path(root: &Path) -> Option<PathBuf> {
-    if let Some(v) = std::env::var_os("SOLOMNI_GUEST_CLI") {
-        let p = PathBuf::from(v);
-        let p = if p.is_absolute() { p } else { root.join(p) };
-        if p.is_file() {
-            return Some(p);
-        }
-    }
-    let arch = std::env::consts::ARCH;
-    let triple = format!("{arch}-unknown-linux-gnu");
-    // guest 客户端固定用 release 产物（debug 产物体积过大，不适合逐沙箱复制）。
-    let mut roots = vec![root.to_path_buf()];
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(bin) = exe.parent()
-    {
-        if let Some(profile) = bin.file_name()
-            && (profile == "debug" || profile == "release")
-            && let Some(target) = bin.parent()
-            && target.file_name().is_some_and(|n| n == "target")
-            && let Some(repo) = target.parent()
-        {
-            roots.push(repo.to_path_buf());
-        }
-        roots.push(bin.to_path_buf());
-    }
-    let candidates: Vec<PathBuf> = roots
-        .into_iter()
-        .flat_map(|base| {
-            let configured = layout::vm(&base).join("guest-cli").join("solomni");
-            let cross = base
-                .join("target")
-                .join(&triple)
-                .join("release")
-                .join("solomni-mini");
-            let native = base.join("target").join("release").join("solomni-work");
-            [configured, cross, native]
-        })
-        .collect();
-    if let Some(found) = candidates.into_iter().find(|p| p.is_file()) {
-        return Some(found);
-    }
-    // Linux 宿主上当前产品二进制本身就是 Linux ELF；guest 若架构相同可直接运行（优先仍用上面专用产物）。
-    if std::env::consts::OS == "linux"
-        && let Ok(exe) = std::env::current_exe()
-    {
-        return Some(exe);
-    }
-    None
+    crate::units::business::vm::api::guest_cli_path(root)
 }
 
 #[cfg(test)]

@@ -6,7 +6,7 @@
 
 pub use crate::kernel::api::path_bridge::PathBridge;
 pub use crate::units::business::sandbox::api::GuestOs;
-pub use crate::units::business::vm::detail::guest_helper::{HELPER_GUEST_PATH, HELPER_SCRIPT};
+pub use crate::units::business::vm::detail::guest_helper::{HELPER_SCRIPT, MINI_GUEST_PATH};
 pub use crate::units::business::vm::detail::qemu::create_disk;
 pub use crate::units::business::vm::domain::diagnose::GuestDiagnosis;
 #[allow(unused_imports)] // 入站面：清单只被策略实现与自检读，bin 本体不用
@@ -90,4 +90,56 @@ pub fn vm_policy(
     std::sync::Arc::new(crate::units::business::vm::domain::policy::VmPolicy::new(
         root, probe, vm, tools, fixer,
     ))
+}
+
+/// 目的：找到虚拟机 guest 的 Linux solomni-mini——优先显式环境变量，其次产品根约定目录与交叉构建产物。
+/// 约束：与 work-endpoint 使用同一份解析；找不到时由调用方明确说明缺少这个独立产品资产。
+pub fn guest_cli_path(root: &std::path::Path) -> Option<std::path::PathBuf> {
+    if let Some(p) = crate::kernel::api::env::var("SOLOMNI_GUEST_CLI").map(std::path::PathBuf::from)
+    {
+        let p = if p.is_absolute() { p } else { root.join(p) };
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    let arch = std::env::consts::ARCH;
+    let triple = format!("{arch}-unknown-linux-gnu");
+    let mut roots = vec![root.to_path_buf()];
+    if let Ok(exe) = crate::kernel::api::env::current_exe()
+        && let Some(bin) = exe.parent()
+    {
+        if let Some(profile) = bin.file_name()
+            && (profile == "debug" || profile == "release")
+            && let Some(target) = bin.parent()
+            && target.file_name().is_some_and(|n| n == "target")
+            && let Some(repo) = target.parent()
+        {
+            roots.push(repo.to_path_buf());
+        }
+        roots.push(bin.to_path_buf());
+    }
+    let candidates: Vec<std::path::PathBuf> = roots
+        .into_iter()
+        .flat_map(|base| {
+            let configured = crate::units::pure::layout::api::vm(&base)
+                .join("guest-cli")
+                .join("solomni");
+            let cross = base
+                .join("target")
+                .join(&triple)
+                .join("release")
+                .join("solomni-mini");
+            let native = base.join("target").join("release").join("solomni-work");
+            [configured, cross, native]
+        })
+        .collect();
+    if let Some(found) = candidates.into_iter().find(|p| p.is_file()) {
+        return Some(found);
+    }
+    if std::env::consts::OS == "linux"
+        && let Ok(exe) = crate::kernel::api::env::current_exe()
+    {
+        return Some(exe);
+    }
+    None
 }
