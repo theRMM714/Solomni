@@ -191,6 +191,8 @@ fn version_for(base_sha: &str) -> String {
     h.update(super::guest_image::NODE_TOP.as_bytes());
     h.update(b"\n");
     h.update(super::guest_image::TYPESCRIPT_VERSION.as_bytes());
+    h.update(b"\n");
+    h.update(crate::units::business::vm::api::HELPER_SCRIPT.as_bytes());
     let digest = h.finish_hex();
     format!("{}-{}", env!("CARGO_PKG_VERSION"), &digest[..12])
 }

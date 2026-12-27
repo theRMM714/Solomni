@@ -155,8 +155,9 @@ def follow_interpreters(path, path_var, dirs, seen, add_self=True):
         follow_interpreters(interp, path_var, dirs, seen)
 
 
-def interpreter_dirs(script, cwd=""):
-    path_var = os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin")
+def interpreter_dirs(script, cwd="", path_var=None):
+    if path_var is None:
+        path_var = os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin")
     dirs = set()
     seen = set()
     for raw in script.replace("\n", " ").split(" "):
@@ -586,7 +587,18 @@ def main():
                     os.symlink(private.rstrip("/") + "/.work", link)
                 except OSError:
                     pass
-    for p in interpreter_dirs(policy.get("script", ""), cwd):
+    # Landlock 用的 PATH 先带 guest-tools 的入口目录：稍后子进程 env 的 PATH 也会这样前置；
+    # 若仍按宿主的旧 PATH 查解释器，/opt/solomni/bin/solomni 会被 Landlock 拒绝，shell 会回落到旧的 /usr/local/bin/solomni。
+    landlock_path = os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin")
+    try:
+        with open("/opt/solomni/guest-tools.json", "r", encoding="utf-8") as tools_file:
+            tools_manifest = json.load(tools_file)
+        tools_path = [p for p in tools_manifest.get("path", []) if isinstance(p, str) and p]
+        if tools_path:
+            landlock_path = ":".join(tools_path) + ":" + landlock_path
+    except (OSError, ValueError):
+        pass
+    for p in interpreter_dirs(policy.get("script", ""), cwd, landlock_path):
         add_dir(p, read_ok, fd, read_ok, handled)
 
     if libc.prctl(38, 1, 0, 0, 0) != 0:
@@ -736,6 +748,7 @@ mod tests {
         std::fs::create_dir_all(&bin).expect("建 bin");
         std::fs::create_dir_all(node_root.join("bin")).expect("建 node/bin");
         std::fs::write(bin.join("npm"), "#!/usr/bin/env node\nconsole.log(1)\n").expect("写 npm");
+        std::fs::write(bin.join("solomni"), "#!/bin/sh\necho hi\n").expect("写 solomni");
         std::fs::write(node_root.join("bin").join("node"), "ELF-binary\n").expect("写 node");
         std::fs::write(
             root.join("localscript.js"),
@@ -762,7 +775,7 @@ mod tests {
         std::fs::write(
             &harness,
             format!(
-                "{body}\nimport os as _os\n_os.chdir(sys.argv[1])\n_os.environ['PATH'] = sys.argv[2]\nprint('NPM=' + '|'.join(interpreter_dirs('cd x && npm install')))\nprint('REL=' + '|'.join(interpreter_dirs('./localscript.js', _os.getcwd())))\n"
+                "{body}\nimport os as _os\n_os.chdir(sys.argv[1])\n_os.environ['PATH'] = sys.argv[2]\nprint('NPM=' + '|'.join(interpreter_dirs('cd x && npm install')))\nprint('REL=' + '|'.join(interpreter_dirs('./localscript.js', _os.getcwd())))\nprint('TOOL=' + '|'.join(interpreter_dirs('solomni version', _os.getcwd(), sys.argv[2])))\n"
             ),
         )
         .expect("写 harness");
@@ -782,6 +795,15 @@ mod tests {
             "npm 的 shebang env node 要为 node 真身安装根放行：{stdout} / {stderr}"
         );
         let rel = stdout.lines().find(|l| l.starts_with("REL=")).unwrap_or("");
+        let tool = stdout
+            .lines()
+            .find(|l| l.starts_with("TOOL="))
+            .unwrap_or("");
+        assert!(
+            tool.split('|')
+                .any(|p| p == "bin" || p.ends_with("/bin") || p.ends_with("\\bin")),
+            "Landlock 的解释器放行要用 guest-tools 前置后的 PATH：{stdout} / {stderr}"
+        );
         assert!(
             rel.contains(&node_want),
             "cwd 里直接执行的相对脚本，其 shebang 解释器也要放行：{stdout} / {stderr}"
