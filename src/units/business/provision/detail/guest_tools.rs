@@ -101,6 +101,7 @@ fn build_into_dir(
     kfs::ensure_dir(&work).map_err(|f| format!("建 {} 失败：{}", work.display(), f.message))?;
     let tree = work.join("rootfs");
     on_line("解基础 rootfs（debugfs rdump）");
+    kfs::ensure_dir(&tree).map_err(|f| format!("建 {} 失败：{}", tree.display(), f.message))?;
     extract_guest_rootfs(base_disk, &tree)?;
     let attrs = guest_attrs_to_restore(base_disk, &tree)?;
     bake_default_runtimes(&tree, on_line)?;
