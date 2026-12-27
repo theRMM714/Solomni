@@ -131,6 +131,11 @@ pub struct GuestToolsChannelTarget {
     pub base_abi: String,
     pub protocol: u32,
     pub min_host: String,
+    /// 目的：同一版本的安装清单（runtimes / path / target 事实）；与 qcow2 一起用各自的 hash pin 住。
+    #[serde(default)]
+    pub manifest_url: String,
+    #[serde(default)]
+    pub manifest_sha256: String,
 }
 
 #[allow(dead_code)]
@@ -150,6 +155,12 @@ impl GuestToolsChannel {
             return None;
         }
         if !safe_version(&entry.version) || entry.url.trim().is_empty() || entry.size == 0 {
+            return None;
+        }
+        if entry.manifest_url.trim().is_empty()
+            || entry.manifest_sha256.len() != 64
+            || !entry.manifest_sha256.bytes().all(|b| b.is_ascii_hexdigit())
+        {
             return None;
         }
         if entry.sha256.len() != 64 || !entry.sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -199,6 +210,8 @@ mod tests {
                     base_abi: "debian-13".to_string(),
                     protocol: GUEST_TOOLS_PROTOCOL,
                     min_host: "0.1.0".to_string(),
+                    manifest_url: "https://example.invalid/guest-tools.json".to_string(),
+                    manifest_sha256: "b".repeat(64),
                 },
             )]),
         }
