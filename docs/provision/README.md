@@ -69,6 +69,7 @@
 
 - 构建机（只在 CI 的 Linux 侧）调用 `tar` / `sfdisk` / `dd` / `debugfs` / `ar` / `unshare` / `mke2fs` / `chroot`；guest-tools 构建另要 `qemu-img convert` 的 backing 选项。产品用户只下载并解包归档，不需要这些工具，也不需要本机有 KVM / WHPX 才能补齐虚拟根。
 - 产物格式：基础镜像是 tar.xz（`archive` 解包走纯 Rust），guest-tools 是独立 qcow2 + manifest + SHA256SUMS；体积随基础快照与工具层版本变化，不在这里固定复制。
+- 清单里的基线：`vm.guest.debian-13` 是基础归档，`vm.guest-tools.debian-13` 是 pin 住的 guest-tools tar.xz（含 current.json 与版本目录）；两者同 guest，`--provision --ensure` 会把缺的两条都补齐。固定发行标签与 sha256 在 dependencies.yaml；频道只用于发现更新。
 
 ## 三、统一产物的消费与画像
 
