@@ -46,12 +46,30 @@ jobs:
         with:
           node-version: "26"
 
+      # 虚拟机测试要从 `data/.vm/guest-cli/solomni` 找 guest 的 Linux mini。干净 runner 没有本地交叉构建产物；
+      # 取当前滚动 release 里的发布构建（带 SHA256SUMS 校验），与产品「用发布产物」的正常流程同源。
+      - name: 取当前 solomni-mini 发布（CI 的 guest CLI）
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p data/.vm/guest-cli .tmp/solomni-mini-ci
+          gh release download solomni-mini/linux-x86_64 \
+            --pattern solomni-mini-linux-x86_64.tar.gz \
+            --pattern SHA256SUMS \
+            --dir .tmp/solomni-mini-ci --clobber
+          (cd .tmp/solomni-mini-ci && sha256sum -c SHA256SUMS)
+          tar -xzf .tmp/solomni-mini-ci/solomni-mini-linux-x86_64.tar.gz -C data/.vm/guest-cli solomni
+          chmod +x data/.vm/guest-cli/solomni
+
       # 工具链缓存：Rust / cc / python / node / 供应链工具（探针在场即跳过安装）。
       # cargo/bin 里的 rustup 代理与 rustup 里的工具链是**一个整体**：只恢复代理、没有工具链时
       # 项目内 cargo 能打印版本却选不出 toolchain，env.js 会当场停下（缓存版本一变就撞上）。
       # 缓存身份 = 根 Cargo.toml（rust-version）+ 清单 + 链接台账 + 开发工具清单的哈希：任一版本变动整体失效；
       # 不给 restore-keys——半套工具链比全新安装更坏（身份不符的缓存宁可不要）。
       - name: 恢复项目内工具链缓存（inputs.clean 时跳过）
+        id: toolchains-cache
         if: ${{ !inputs.clean }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -72,8 +90,9 @@ jobs:
         run: mkdir -p "platform/${OS_KEY}/cargo"
 
       # 只缓存项目内路径：缓存身份含 path，改路径即新缓存项（旧项自动淘汰，见 docs/testing/execution-ci.md）。
-      # 恢复所有 ref（PR 读 main 的缓存）；保存只在 main，见每个 job 末尾的 save 步骤。
+      # 恢复可跨 ref（PR 读 main 的缓存）；未命中时按当前 ref 保存，PR 同一 ref 的重跑可直接复用。
       - name: 恢复依赖与编译产物缓存（inputs.clean 时跳过）
+        id: cargo-cache
         if: ${{ !inputs.clean }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -178,9 +197,9 @@ jobs:
             target/test-logs/
           if-no-files-found: ignore
 
-      # 保存只在 main：PR 的缓存作用域只对同分支可见，存了只会挤掉主线缓存项；save 失败不挡验收。
-      - name: 保存项目内工具链缓存（仅 main）
-        if: ${{ !inputs.clean && github.ref == 'refs/heads/main' }}
+      # 未命中才保存，且失败结束后也保存已产出的编译缓存；GitHub 按 ref 隔离缓存，PR 的缓存只给该 PR 重跑用。save 失败不挡验收。
+      - name: 保存项目内工具链缓存（未命中时）
+        if: ${{ always() && !inputs.clean && !cancelled() && steps.toolchains-cache.outputs.cache-hit != 'true' }}
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -193,8 +212,8 @@ jobs:
             .tools/zig
           key: ${{ runner.os }}-${{ runner.arch }}-toolchains-${{ hashFiles('Cargo.toml', 'dependencies.yaml', 'links.yaml', 'dev-tools.js') }}
 
-      - name: 保存依赖与编译产物缓存（仅 main）
-        if: ${{ !inputs.clean && github.ref == 'refs/heads/main' }}
+      - name: 保存依赖与编译产物缓存（未命中时）
+        if: ${{ always() && !inputs.clean && !cancelled() && steps.cargo-cache.outputs.cache-hit != 'true' }}
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
