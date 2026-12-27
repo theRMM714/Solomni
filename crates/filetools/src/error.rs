@@ -1,7 +1,7 @@
 //! 目的：文件工具自己的失败形状与稳定机器码——写路径错误、锚点错误与输入错误的统一回执。
 //! 管：`Fault`（稳定码 + 中文原因）、`FS_ANCHOR_*` / `FS_INVALID_UTF8` / `FS_NOT_FILE` / `FS_NOT_DIR` 常量，以及从 `solomni_fs::fs::Fault` 的转换。
-//! 不管：参数与用法错误（在 `cli.rs` 按退出码 2 处理）；锁、暂存、发布与回滚（在 `solomni-fs`）。
-//! 联动：读写编排在 `ops.rs`、`read.rs` 与 `grep.rs`；`cli.rs` 把失败渲染成 `[错误] [码] 原因`。
+//! 不管：参数与用法错误（在 `api.rs` 按退出码 2 处理）；锁、暂存、发布与回滚（在 `solomni-fs`）。
+//! 联动：读写编排在 `ops.rs`、`read.rs` 与 `grep.rs`；`api.rs` 把失败渲染成 `[错误] [码] 原因`。
 
 use crate::paths;
 use std::fmt;

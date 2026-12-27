@@ -1,6 +1,6 @@
 //! 目的：补丁解析与整行编辑的纯规则单测——块语法、Expect 位置与校验、End File 收尾、换行保持与失败事实。
 //! 管：`patch::parse` 的成功 / 失败形状与行号；`patch::apply_edits` 的顺序、整行匹配、CRLF / 无末尾换行保持与 EditFault。
-//! 不管：锁内事务与多文件原子性（在 `tests/mutations.rs`）；命令行参数（在 `tests/cli.rs`）。
+//! 不管：锁内事务与多文件原子性（在 `tests/mutations.rs`）；命令参数词法（在产品 `filetools` 单元的统一命令 schema）。
 //! 联动：直接调用 `crate::patch`。
 
 use crate::patch::{Block, Edit, EditFault, ParseError, apply_edits, parse};

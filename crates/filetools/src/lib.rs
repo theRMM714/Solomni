@@ -4,14 +4,9 @@
 //! 联动：读写经 `solomni-fs` 的锁内事务；产品 `filetools` 单元把统一 commands 参数转成本库调用。
 
 pub mod api;
-// 旧的 argv 解析器只在测试里留作行为对照；不在库的公开面。
-#[cfg(test)]
-mod cli;
 mod diff;
 mod error;
 mod grep;
-#[cfg(test)]
-mod help;
 mod ops;
 mod patch;
 mod paths;
@@ -20,8 +15,3 @@ mod text;
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-pub use cli::run;
-#[cfg(test)]
-pub use help::help;

@@ -1,7 +1,7 @@
 //! 目的：只读两文件差异与写前预览的共享回执——`diff` 与 `edit` / `patch --dry-run` 都用 `solomni-diff` 的同一份统一差异。
 //! 管：`read_text_side`（整文件读、SHA-256 版本、严格 UTF-8）、`Side`、`DiffReceipt`（text / JSON 形状）、`diff_files` 与预览渲染辅助。
-//! 不管：参数解析与退出码（在 `cli.rs`）；写盘与锁（在 `ops.rs` 与 `solomni-fs`）；差异算法本体（在 `solomni-diff`）。
-//! 联动：`cli.rs` 的 `diff` 调用 `diff_files`；`ops.rs` 的 dry-run 调用 `preview_change` / `preview_new_file`。
+//! 不管：命令行参数与取值范围（在产品 `filetools` 单元的统一命令 schema）；写盘与锁（在 `ops.rs` 与 `solomni-fs`）；差异算法本体（在 `solomni-diff`）。
+//! 联动：`api::diff` 调用 `diff_files`；`ops.rs` 的 dry-run 调用 `preview_change` / `preview_new_file`。
 
 use crate::error::Fault;
 use crate::paths;

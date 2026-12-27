@@ -1,7 +1,7 @@
 //! 目的：文件工具对路径的规整与显示——事务要用的绝对路径、回执要用的 `/` 书写形式、重复路径比较键。
 //! 管：`resolve`（词法规整 `.` / `..`，取最近已存在祖先的真实路径再补尾段）、`display`（统一 `/`）与 `key`（重复路径判定键）。
 //! 不管：沙箱 / 根限制（由调用方的 shell 围栏负责）；锁名派生（在 `solomni_fs::fs::LockSpace`）。
-//! 联动：`ops.rs`、`cli.rs` 用 `resolve` 后交给 `solomni-fs` 事务；报错与回执用 `display`。
+//! 联动：`ops.rs`、`api.rs` 用 `resolve` 后交给 `solomni-fs` 事务；报错与回执用 `display`。
 
 use crate::error::Fault;
 use std::path::{Component, Path, PathBuf};

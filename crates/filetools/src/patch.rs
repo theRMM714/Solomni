@@ -1,7 +1,7 @@
 //! 目的：自由格式补丁的纯规则——解析 *** Add File / *** Update File / *** Expect: / SEARCH / REPLACE / *** End File（可选 *** Begin Patch / *** End Patch 外壳与 SEARCH 前 @@ 分隔），并做整行匹配编辑。
 //! 管：`parse`（标记切段、Expect 必须紧跟 Update File、每块必须 End File 收尾）、`apply_edits`（按整行匹配、顺序应用、保留原换行风格）、错误文案。
-//! 不管：读 stdin / `--file`、重复路径与锁内事务（在 `cli.rs` 与 `ops.rs`）；字面锚点编辑（在 `text.rs`）。
-//! 联动：`ops::apply_patch` 调 `parse` 的结果；`cli.rs` 把解析错误按用法错误（退出 2）回执。
+//! 不管：读补丁正文文件、重复路径与锁内事务（在 `api.rs` 与 `ops.rs`）；字面锚点编辑（在 `text.rs`）。
+//! 联动：`api::patch` 调 `parse` 的结果并按失败类型回执；`ops::apply_patch` 应用解析后的块。
 
 use crate::error::{FS_ANCHOR_AMBIGUOUS, FS_ANCHOR_NOT_FOUND, Fault};
 use std::fmt;
