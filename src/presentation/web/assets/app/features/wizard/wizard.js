@@ -713,6 +713,18 @@ async function openWizard(wsOrDraft) {
     c.body.appendChild(field('会话名', nameIn));
     c.body.appendChild(typeField);
     c.body.appendChild(sandboxField);
+    // 只用只读状态提醒；更新入口统一在 设置 → 更新，这里绝不下载或拦住「创建并开始」。
+    const updateNotice = doc.createElement('div');
+    updateNotice.className = 'wf-hint hidden';
+    c.body.appendChild(updateNotice);
+    api('GET', '/api/guest-tools').then((r) => {
+      if (!r || !r.available || !r.candidate) return;
+      updateNotice.className = 'wf-hint';
+      updateNotice.textContent = 'guest-tools 有可用更新 ' + r.candidate.version + '（' + Math.round(r.candidate.size / 1048576) + ' MiB）；请到 设置 → 更新 安装。';
+      const go = btn('打开 设置 → 更新', 'btn btn-ghost');
+      go.onclick = () => app.openSettingsHub('updates', true);
+      updateNotice.appendChild(go);
+    }).catch(() => {});
     // 执行环境的拒因、当选档的参数与缺口紧跟选项：不能让人滚过其它字段才看见为什么不能选。
     c.body.appendChild(needBox);
     c.body.appendChild(paramBox);
