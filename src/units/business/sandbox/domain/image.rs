@@ -226,10 +226,9 @@ pub fn classify_base(base: &Path, probe: &dyn HostProbe) -> Result<GuestImage, S
     // 不把 guest.yaml 静态声明的运行工具链当作证据。
     if let Some(tools) =
         crate::units::business::sandbox::domain::guest_tools::installed_guest_tools(base, probe)
+        && tools.compatible(&guest_platform(image.os, image.arch))
     {
-        if tools.compatible(&guest_platform(image.os, image.arch)) {
-            image.runtimes.extend(tools.runtimes);
-        }
+        image.runtimes.extend(tools.runtimes);
     }
     image.runtimes.sort();
     image.runtimes.dedup();
