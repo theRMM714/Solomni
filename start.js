@@ -65,17 +65,38 @@ function runTests(cargoEnv) {
   process.exitCode = r.status === null ? 1 : r.status;
 }
 
+/** 目的：target 下是否有任何文件比 cutoff 新——用来判断 guest CLI 产物是否落后于源码。 */
+function filesNewerThan(target, cutoff) {
+  let st;
+  try { st = fs.statSync(target); } catch (_) { return false; }
+  if (st.isFile()) return st.mtimeMs > cutoff;
+  if (!st.isDirectory()) return false;
+  for (const e of fs.readdirSync(target, { withFileTypes: true })) {
+    if (filesNewerThan(path.join(target, e.name), cutoff)) return true;
+  }
+  return false;
+}
+
+/** 目的：guest CLI 产物是否落后于当前源码；只会在现有产物上做，不负责创建。 */
+function guestCliStale(artifact) {
+  let builtAt;
+  try { builtAt = fs.statSync(artifact).mtimeMs; } catch (_) { return true; }
+  const inputs = ["src", "Cargo.toml", "Cargo.lock", "build-guest-cli.js"];
+  return inputs.some((p) => filesNewerThan(path.join(ROOT, p), builtAt));
+}
+
 function ensureGuestCli(cargoEnv) {
   // 只有已经装了虚拟机 guest 才需要 guest CLI；没有 guest 的产品启动不为此多做一次交叉构建。
   const artifact = path.join(ROOT, "data", ".vm", "guest-cli", "solomni");
-  if (fs.existsSync(artifact)) return;
+  const exists = fs.existsSync(artifact);
+  if (exists && !guestCliStale(artifact)) return;
   const guests = path.join(ROOT, "data", ".vm", "guest");
   let provisioned = false;
   try {
     provisioned = fs.existsSync(guests) && fs.readdirSync(guests).length > 0;
   } catch (_) {}
   if (!provisioned) return;
-  log("building VM guest CLI (Linux solomni work client)...");
+  log((exists ? "guest CLI is stale; rebuilding" : "building VM guest CLI (Linux solomni work client)...") + " ...");
   const args = [path.join(ROOT, "build-guest-cli.js")];
   if (process.argv.includes("--yes")) args.push("--yes");
   const r = spawnSync(process.execPath, args, { cwd: ROOT, env: cargoEnv, stdio: "inherit" });
