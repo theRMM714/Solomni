@@ -8,7 +8,7 @@
 
 - 管：语言登记与协商（`Lang` / `resolve` / `pick` / `pick_with`）、整份目录（`messages`）、按说明渲染（`render` / `render_notes` / `render_receipt` / `label` / `enum_word`）。
 - 管：给内核装渲染器（`install_kernel_renderer`）——内核机制只产生说明，渲染由本单元提供。
-- 不管：说明的语义与码的含义（产生它的机制）；界面排版与上色（呈现层）。
+- 不管：说明的语义与码的含义（产生它的机制）；界面排版与上色（呈现层）；工具用法、参数、旗标、格式与示例（内置工具在 `各单元的 commands.yaml`，模块工具在各自 `module.yaml` 的 `tools` 声明）。locale 只承载用户可见文案，不复制工具契约。
 - 不管：语言设置怎么存（登记处）；环境变量怎么读（`kernel::api::env`）。
 
 ## 入站契约与状态归属
@@ -29,13 +29,15 @@
 
 ## 二、关键约束
 
-- 码是契约、文案可改：改措辞不动 `codes`；新增码必须同时补 `locales/zh-CN.ftl`（`catalog_covers_every_code` 用例钉住）。
+- 码是契约、文案可改：改措辞不动 `codes`；新增码必须同时补 `locales/zh-CN.ftl`（`catalog_covers_every_code` 用例钉住）并接入生产调用方。
+- **只给有生产者的码写文案**：码在码表登记后必须至少有一个生产调用方（测试专用引用不算）；无生产者的码连同 locale 文案、`ALL` 登记与只测试它的断言一起删除。判据是 `structure/receipt-codes`（`tests/gates/structure/receipt-codes.js`），覆盖检查仍是 `catalog_covers_every_code`。
+- **locale 不放工具用法**：文案只描述运行时事实与恢复出路，不复述工具的参数、旗标、补丁格式或调用示例；这些只在 `commands.yaml`（模块工具在各自 `module.yaml`）。
 - 未装渲染器时回退成稳定码 + 参数：测试与探针断言码，不依赖具体措辞。
 - 中文目录是源语言；其它语言只换目录，不换码。
 
 ## 改动本单元时必须同步
 
-- 新增 / 删除码 → `kernel::contracts::note` 的 `codes` 与 `catalog_covers_every_code` 用例。
+- 新增 / 删除码 → 码所在单元的 `ALL`（产品码 `src/units/pure/receipt/domain.rs`、内核机制码 `crates/kernel/src/kernel/contracts/note.rs`）、`locales/zh-CN.ftl`、生产调用方、`catalog_covers_every_code` 与 `structure/receipt-codes`。
 - 改渲染入口 → 内核的 `render` 槽（`crates/kernel/src/kernel/domain/render.rs`）与两处安装点（`main` / `guard`）。
 - 改语言协商 → `REGISTRY_SPEC.md` 的 `lang` 字段与设置页。
 

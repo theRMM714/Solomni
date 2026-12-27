@@ -1,7 +1,7 @@
 <!-- docs-template: spec -->
 # 依赖方向
 > 定位：依赖方向的唯一权威：单元有三种种类、闭包规则怎么判、kernel 与适配器的方向由谁判，以及 kernel 机制与入口分段两张副表怎么算。
-> 效力：规范｜核对：2026-12-13｜依据：`units.yaml`、`tests/gates/structure/units.js`、`dependency.js`、`docs/kernel/mechanisms.yaml`
+> 效力：规范｜核对：2026-12-28｜依据：`units.yaml`、`tests/gates/structure/units.js`、`dependency.js`、`docs/kernel/mechanisms.yaml`
 
 ## 适用与判据
 - 改代码前先读本文；单元种类与依赖方向以本文为准，违规由 T0 结构审查判定（`tests/gates/structure/units.js`、`dependency.js`、`kernel-mechanisms.js`），零豁免。

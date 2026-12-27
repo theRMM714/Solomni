@@ -385,26 +385,36 @@ fn builtin_module_tool_descriptions_only_name_themselves() {
     );
 }
 
-/// 目的：filetools 已进模型工具面，标准和信封的调用说明不再叫模型改走 `solomni filetools`；shell-only 仍走 CLI。
+/// 目的：提示词只教通用调用协议；具体工具的旗标、格式与操作细节只在 `commands.yaml` 声明里。
 #[test]
-fn standard_call_instructions_leave_filetools_to_the_tool_surface() {
+fn call_instructions_leave_tool_usage_to_command_declarations() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let p = YamlPrompts::new(assets_at(&root))
         .load()
         .expect("读提示词册");
     let core = &p.core;
-    for (name, text) in [
+    let mut blocks: Vec<(&str, &str)> = vec![
+        ("path_rules", core.path_rules.as_str()),
+        ("module_rules", core.module_rules.as_str()),
         ("tool_calling_native", core.tool_calling_native.as_str()),
         ("tool_calling_envelope", core.tool_calling_envelope.as_str()),
-    ] {
-        assert!(
-            !text.contains("文件读写经命令行调用") && !text.contains("`solomni filetools`"),
-            "{name} 不应再把 filetools 教成命令行调用"
-        );
+        ("tool_calling_shell_only", core.tool_calling_shell_only.as_str()),
+    ];
+    for mechanism in &core.mechanisms {
+        blocks.push(("mechanism", mechanism.text.as_str()));
     }
-    assert!(
-        core.tool_calling_shell_only
-            .contains("文件读写经 shell 调用"),
-        "shell-only 的 filetools CLI 用法仍然要有"
-    );
+    for (name, text) in blocks {
+        assert!(
+            !text.contains("filetools") && !text.contains("*** "),
+            "{name} 不应复述具体工具用法：{text}"
+        );
+        for token in text.split(|c: char| c.is_whitespace() || "，。；、（）()：:；".contains(c)) {
+            if token.starts_with("--") {
+                assert!(
+                    matches!(token, "--help" | "--schema" | "--json"),
+                    "{name} 只能保留通用调用旗标，具体工具旗标回到 commands.yaml：{token}"
+                );
+            }
+        }
+    }
 }

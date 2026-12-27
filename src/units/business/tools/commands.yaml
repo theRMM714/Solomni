@@ -8,6 +8,10 @@ commands:
     boundary: in_process
     runtime: services
     brief: 按 canonical id 调一个工具：内置 / 模块工具 / 人的动作（目录见 tools）
+    desc: |
+      按 canonical id 调一个工具：内置 / 模块工具 / 人的动作。
+      整段 JSON 参数优先用 args_file（文件可带 UTF-8 BOM）；Windows PowerShell 5.1 会剥掉 args_json 里的双引号，不要用单引号包 JSON；也可从 stdin 读。
+      参数与可调用 id 以本会话工具卡与本命令的帮助 / schema 为准。
     params:
       id:
         type: string
@@ -18,10 +22,10 @@ commands:
         desc: 只打印这条工具的参数声明（不执行）
       args_json:
         type: string
-        desc: 整段 JSON 参数（与具名旗二选一）
+        desc: 整段 JSON 参数（与具名旗二选一）；Windows PowerShell 5.1 会剥掉双引号，不要用单引号包 JSON；优先用 args_file
       args_file:
         type: string
-        desc: 从文件读整段 JSON 参数
+        desc: 从文件读整段 JSON 参数（文件可带 UTF-8 BOM）；整段 JSON 优先用它
       stdin:
         type: boolean
         desc: 从 stdin 读整段 JSON 参数

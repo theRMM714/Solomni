@@ -1,7 +1,7 @@
 <!-- docs-template: spec -->
 # 依赖地图
 > 定位：单元之间依赖边的唯一权威：跨种类与同种类各有哪几条边、各多少处、怎么重算、漂移怎么判。
-> 效力：规范｜核对：2026-12-13｜依据：`units.yaml`、`tests/gates/structure/units.js`、`tests/gates/structure/graph.js`、`tests/docs-sync.mjs`
+> 效力：规范｜核对：2026-12-28｜依据：`units.yaml`、`tests/gates/structure/units.js`、`tests/gates/structure/graph.js`、`tests/docs-sync.mjs`
 
 ## 适用与判据
 - 要看「谁依赖谁」读本文；单元种类与闭包规则（B/C）的定义以 [direction.md](direction.md) 为准，本文只把边摊开成可核对的三张表。

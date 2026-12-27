@@ -1,7 +1,7 @@
 # 文档与术语约定
 
 > 定位：文档分层、同步、术语与引用格式的唯一细则。
-> 效力：规范｜核对：2026-11-28｜依据：`AGENTS.md`
+> 效力：规范｜核对：2026-12-28｜依据：`AGENTS.md`
 
 ## 适用与判据
 - 写或改文档、定术语、写引用时以本文为准（`docs/conventions.md`）。
@@ -30,6 +30,7 @@
 - 引用一律用**相对仓库根的路径**（`docs/testing/levels.md`），不写机器路径、不写绝对路径。
 - 文档里的当前状态必须与代码一致；未实现的内容写进缺口账，不写成当前能力（`tests/gaps.yaml`）。
 - 门户与细则都只保留当前状态，不写变更历史。
+- 内置工具用法只在各单元的 `commands.yaml`，模块工具只在各自 `module.yaml`；提示词 / locale / 文档只链接或指代，不复述参数、旗标、默认值、格式与示例。工具卡、help 与 schema 由声明派生，由结构门禁与提示词测试锁定（`tests/gates/structure/tool-usage.js`、`src/tests/detail/prompt.rs`）。
 
 ## 三、术语
 
@@ -55,7 +56,7 @@
 | 某一席能调的工具 id 全集（能力面，整场不变）与按 ToolMode 从中投影的原生声明子集 | **能力面 / 声明面**（`ToolFace.allowed` / `ToolFace.declared`；`src/units/business/agentloop/domain/member_tools.rs` 的 `declared_for`） | 可用工具、发给它的工具 |
 | 面对这一次调用回答"准不准"的那个端口（与"在不在场"分开；默认只看这一席的放行面） | **授权端口**（`Policy` / `DefaultPolicy`；`src/units/business/agentloop/domain/policy.rs`） | 权限系统、权限校验、白名单 |
 | 系统工具里由 `tools` 单元直接实现、不经模块或核心动作的那组 | **内置工具**（只 `submit_report`，`is_builtin`）；执行类系统工具 `shell` 由 commands 声明的 `boundary: fenced_process` 定，三个元工具由 `is_meta` 判定 | — |
-| 产品无关的文件工具 CLI（`solomni filetools`：`read` / `list` / `grep` / `diff` / `write` / `edit` / `patch` / `delete` / `move`） | **文件工具**（`crates/filetools`；`filetools_*` 是 agent 工具面里的受围工具，也可经 shell / CLI 调用） | 内置文件工具、文件读写工具 |
+| 产品无关的文件工具 CLI（`solomni filetools`） | **文件工具**（`crates/filetools`；`filetools_*` 是 agent 工具面里的受围工具，也可经 shell / CLI 调用） | 内置文件工具、文件读写工具 |
 | 系统工具里执行外部命令、经 kernel 进程机制（守门进程 / guest）跑的那组 | **执行类系统工具**（当前 `shell`） | 终端、shell 工具 |
 | 模块声明的常驻外部服务（MCP / harness 等） | **常驻服务**（单元 `residents`） | 外部服务、后台进程、daemon |
 | 模块声明的隐秘信息（值归产品、只落 `data/.home/`） | **隐秘字段**（`src/units/business/catalog/secrets` 子业务） | 密钥（除非确指通道密钥）、凭据、secret |

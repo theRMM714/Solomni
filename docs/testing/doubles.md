@@ -1,7 +1,7 @@
 # 测试替身与 Fake 专项验收
 
 > 定位：替身语义的唯一权威：Stub / Fake / Mock / Spy / Fixture 的规范与端口测试矩阵。
-> 效力：规范｜核对：2026-11-28｜依据：`src/tests/doubles/`
+> 效力：规范｜核对：2026-12-28｜依据：`src/tests/doubles/`
 
 ## 适用与判据
 - 写或验收测试替身、新增端口时以本文为准（`docs/testing/doubles.md`）。

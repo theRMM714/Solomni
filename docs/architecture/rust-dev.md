@@ -1,7 +1,7 @@
 # Rust 开发规范
 
 > 定位：Rust 源码的模块布局、格式与静态检查、unsafe 边界、跨平台机制、依赖与测试入口的唯一规范。
-> 效力：规范｜核对：2026-11-25｜依据：`Cargo.toml`、`tests/gates/structure/cfg-boundaries.js`
+> 效力：规范｜核对：2026-12-28｜依据：`Cargo.toml`、`tests/gates/structure/cfg-boundaries.js`
 
 ## 适用与判据
 - 写或改 `.rs`、`Cargo.toml`、`deny.toml` 与模块目录结构时以本文为准；违反由 `node run-tests.js` 的结构审查、`node dev.js fmt` 与 `node dev.js clippy` 判定。

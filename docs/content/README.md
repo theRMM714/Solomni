@@ -1,7 +1,7 @@
 # content（内容盘资源）
 
 > 定位：`data/modules`（模块私有区）与 `data/runtimes`（运行包）这块盘的唯一主人——落点怎么算、私有区谁来建、运行包的安装/卸载与落盘。
-> 效力：规范｜核对：2026-11-28｜依据：`src/units/resource/content/api.rs`
+> 效力：规范｜核对：2026-12-28｜依据：`src/units/resource/content/api.rs`
 > 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
 
 ## 管什么 / 不管什么
@@ -61,7 +61,7 @@
 - 新增 / 改动落点 → 本页 §一 的表格与 [state.md](../architecture/state.md) 的盘面契约。
 - 改动端口形状（`ContentFs`）→ [docs/testing/doubles.md](../testing/doubles.md) 的端口矩阵；URL 下载契约在 [download](../download/README.md)。
 - 改动私有区契约 → [MODULE_SPEC.md](../../MODULE_SPEC.md) 的模块目录说明与 [docs/modules/README.md](../modules/README.md)。
-- 盘面布局改动的唯一权威是 `src/units/pure/layout/domain.rs`；本页不重复常量。
+- 盘面布局常量只认 `src/units/pure/layout/domain.rs`；本页不复述。
 
 ## 本目录
 

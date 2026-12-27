@@ -1,7 +1,7 @@
 # context（上下文管理）
 
 > 定位：约定文档的变化判定与摘要——只看当前工作树内容，不依赖版本库。
-> 效力：规范｜核对：2026-12-26｜依据：`src/units/business/context/api.rs`
+> 效力：规范｜核对：2026-12-28｜依据：`src/units/business/context/api.rs`
 
 ## 管什么 / 不管什么
 

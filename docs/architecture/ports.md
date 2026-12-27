@@ -1,7 +1,7 @@
 <!-- docs-template: spec -->
 # 端口：只画在 IO 与可替换点上
 > 定位：端口的唯一权威：什么该是端口、有哪些端口、谁是持有者。
-> 效力：规范｜核对：2026-12-05｜依据：`crates/kernel/src/kernel/ports.rs`、各单元 `ports.rs`
+> 效力：规范｜核对：2026-12-28｜依据：`crates/kernel/src/kernel/ports.rs`、各单元 `ports.rs`
 
 ## 适用与判据
 - 新增或改造端口前读本文；判据只有一条：**这里有 IO，或者这里有可替换的实现**（`tests/gates/structure/capability.js`）。
@@ -80,6 +80,6 @@
 
 ## 路由
 - 分层与依赖方向：[direction.md](direction.md)
-- 业务边界判据与硬要求：[boundaries.md](boundaries.md)
+- 业务边界与硬要求见 [boundaries.md](boundaries.md)。
 - 判定与围栏策略：[../permission/README.md](../permission/README.md)
 - 机制端口的落点：[../kernel/README.md](../kernel/README.md)
