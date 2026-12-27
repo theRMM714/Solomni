@@ -86,6 +86,9 @@ const sandbox = {
   setTimeout, clearTimeout,
   fetch: async (url) => {
     const u = String(url);
+    if (u.indexOf("/api/ws") === 0) {
+      return { ok: true, json: async () => ({ ws_url: 'ws://127.0.0.1:9/ws', boot_id: 'boot-smoke' }) };
+    }
     if (u.indexOf("/api/state") === 0) {
       return {
         ok: true,
@@ -111,6 +114,7 @@ const sandbox = {
           fence: stateStub.fence,
           sessions: stateStub.sessions,
           ws_url: 'ws://127.0.0.1:9/ws',
+          boot_id: 'boot-smoke',
         }),
       };
     }
@@ -213,7 +217,11 @@ class FakeWebSocket {
   constructor(url) {
     this.url = url; this.readyState = 0;
     this.onopen = this.onmessage = this.onclose = this.onerror = null;
-    setTimeout(() => { this.readyState = 1; if (this.onopen) this.onopen(); }, 0);
+    setTimeout(() => {
+      this.readyState = 1;
+      if (this.onopen) this.onopen();
+      if (this.onmessage) this.onmessage({ data: JSON.stringify({ type: 'hello', boot_id: 'boot-smoke', head: 2, oldest: 1 }) });
+    }, 0);
   }
   send(data) {
     const m = JSON.parse(data);
@@ -1639,19 +1647,77 @@ setTimeout(async () => {
       if (!shellCardRules) loadErrors.push("shell 卡片检查：" + JSON.stringify(r));
     } catch (e) { loadErrors.push("shell 卡片检查失败：" + e.message); }
   }
+  // 状态栏刷新契约：网络档位切换只改后端，快照刷新必须立刻把当前会话 chip 重绘成新档。
+  let statusbarRefresh = false;
+  if (!loadErrors.length) {
+    try {
+      const originalFetch = sandbox.fetch;
+      let perm = "offline";
+      const baseResp = await originalFetch("/api/state");
+      const baseSnap = await baseResp.json();
+      sandbox.fetch = async (url, init) => {
+        const u = String(url);
+        if (u.indexOf("/api/commands/set_permission_profile") === 0) {
+          const body = JSON.parse((init && init.body) || "{}");
+          perm = body.profile || "offline";
+          return { ok: true, json: async () => ({ ok: true }) };
+        }
+        if (u.indexOf("/api/state") === 0) {
+          const snap = JSON.parse(JSON.stringify(baseSnap));
+          snap.sessions = [{
+            sid: "sb", kind: "single", flows: false, auto: false, running: false, run: "active",
+            permission_profile: perm, permission_label: perm === "online" ? "联网" : "离线",
+            permission_narrowed: false, permission_parent: null,
+            sandbox_capabilities: ["net_off", "net_public"], sandbox: "host",
+            workspace_id: "ws-v", workspace_name: "ws-v", worktree: true, capabilities: [],
+          }];
+          snap.history = [{ name: "sb", kind: "single", done: false, run: "active", sandbox: { policy: "host" }, parent: null, workspace: "ws-v" }];
+          return { ok: true, json: async () => snap };
+        }
+        return originalFetch(url, init);
+      };
+      try {
+        const r = await vm.runInNewContext(`(async function () {
+          state.sessions.clear();
+          state.activeSid = "sb";
+          const s = { sid: "sb", kind: "single", flows: false, auto: false, readonly: false, running: false, sending: false,
+            permission_profile: "offline", permission_label: "离线", permission_narrowed: false, permission_parent: null,
+            sandbox_capabilities: ["net_off", "net_public"], shell: null, context: null, thinking: null, work: null,
+            workAt: Date.now(), workDirty: false, workError: "", lines: [], live: [], fold: {}, scroll: {}, hydrated: true, running_known: false };
+          state.sessions.set("sb", s);
+          syncStatusbar(s);
+          const chipTexts = function () {
+            const box = document.querySelector("#session-status"); const out = [];
+            (function walk(n) { for (const c of (n.children || [])) { if (String(c.className).split(" ")[0] === "status-chip") out.push(String(c.children.filter(function (x) { return String(x.className) === "status-chip-text"; })[0]?.textContent || "")); walk(c); } })(box);
+            return out;
+          };
+          const before = chipTexts();
+          await switchPermission("sb", "online");
+          const cur = state.sessions.get("sb");
+          return { before: before, after: chipTexts(), profile: cur.permission_profile, label: cur.permission_label };
+        })()`, sandbox);
+        const beforeOffline = r.before.some((t) => t.indexOf("离线") >= 0);
+        const afterOnline = r.after.some((t) => t.indexOf("联网") >= 0) && !r.after.some((t) => t.indexOf("离线") >= 0);
+        statusbarRefresh = beforeOffline && afterOnline && r.profile === "online" && r.label === "联网";
+        if (!statusbarRefresh) loadErrors.push("状态栏档位刷新检查：" + JSON.stringify(r));
+      } finally {
+        sandbox.fetch = originalFetch;
+      }
+    } catch (e) { loadErrors.push("状态栏档位刷新检查失败：" + e.message); }
+  }
   const ok = alerts.length === 0 && loadErrors.length === 0 && rendered && tierWarned && identityKept
     && pollConn === "已连接" && pollApplied && hydratedHistory && liveReplaced && liveClearedOnIdle && toolReasoningRendered
     && snapshotApplies && readonlyRule && continueBarRules
     && taskButtonRule && decisionCardRule && onlyLastStreams && liveMarkdown && lineRule && toolOnlyReasoning && incrementalAppend && loopFoldDom && nestedScroll && nestedRestore && pendingReplaced && noticeRow && modalDismiss && runningRules && atMenuRefetches && slashMenu
     && wizardProxy && wizardBlocked && sessionNoteRule && historyRunTag && fenceBanner && flowView && flowSwitch && tabLadder
-    && statusBarRules && thinkingMenuRules && shellCardRules && consoleErrors.length === 0;
+    && statusBarRules && thinkingMenuRules && shellCardRules && statusbarRefresh && consoleErrors.length === 0;
   if (!ok) {
     console.log("alerts（原生弹窗被调用的次数，应为 0）:", JSON.stringify(alerts));
     console.log("notice 渲染:", rendered, "| 虚拟机档不可用提示:", tierWarned, "| 身份标题保留:", identityKept);
     console.log("轮询状态点:", JSON.stringify(pollConn), "| 事件已应用:", pollApplied, "| 盘上转录已补:", hydratedHistory, "| 流式被替换:", liveReplaced, "| 空闲清理:", liveClearedOnIdle, "| 思维链:", toolReasoningRendered);
     console.log("重置快照重置:", snapshotApplies, "| 只读会话:", readonlyRule, "| 只读条恢复入口:", continueBarRules, "| notice 行:", noticeRow, "| 弹层判据:", modalDismiss, "| tool-only 思维链:", toolOnlyReasoning, "| 增量追加:", incrementalAppend, "| 回合折叠:", loopFoldDom, "| 双滚动:", nestedScroll, "| 双滚动重建恢复:", nestedRestore, "| 乐观替换:", pendingReplaced);
     console.log("流式 Markdown:", liveMarkdown, "| 运行态归一（事件为准 / 快照只对账）:", runningRules, "| @ 菜单每次重拉:", atMenuRefetches, "| / 命令菜单:", slashMenu);
-    console.log("向导代理形态:", wizardProxy, "| 字段帮助:", wizardHelp, "| 会话级说明:", sessionNoteRule, "| 侧栏运行态:", historyRunTag, "| 围栏横幅:", fenceBanner, "| 流程视图:", flowView, "| 流程随会话切换:", flowSwitch, "| 标签梯级:", tabLadder, "| 状态栏:", statusBarRules);
+    console.log("向导代理形态:", wizardProxy, "| 字段帮助:", wizardHelp, "| 会话级说明:", sessionNoteRule, "| 侧栏运行态:", historyRunTag, "| 围栏横幅:", fenceBanner, "| 流程视图:", flowView, "| 流程随会话切换:", flowSwitch, "| 标签梯级:", tabLadder, "| 状态栏:", statusBarRules, "| 档位刷新:", statusbarRefresh);
     console.log("应用侧 console.error:", JSON.stringify(consoleErrors.slice(0, 3)));
     console.log("loadErrors:", JSON.stringify(loadErrors));
   }

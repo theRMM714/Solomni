@@ -62,6 +62,16 @@ pub const ROUTES: &[Route] = &[
         note: "概览状态；一律不含密钥（`modules[].runtimes` 给创建向导预判虚拟根够不够；`i18n` 是回执说明的词表）",
     },
     Route {
+        id: "ws",
+        method: "GET",
+        pattern: "/api/ws",
+        capability: "传输元数据",
+        request: "—",
+        response: "{ws_url,boot_id}",
+        statuses: &[200],
+        note: "WebSocket 发现：每次重连前取当前地址与进程代次；不含业务状态",
+    },
+    Route {
         id: "module.config",
         method: "GET",
         pattern: "/api/modules/{id}/config",

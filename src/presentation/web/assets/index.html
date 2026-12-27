@@ -17,7 +17,7 @@
   <header class="topbar">
     <button id="btn-drawer" class="icon-btn" aria-label="收起或展开侧栏" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <div class="brand">Solomni <span class="brand-sub">转录中心</span></div>
-    <div id="conn-state" class="conn-state" title="服务器连接状态"><span class="dot dot-ok"></span><span id="conn-text">已连接</span></div>
+    <button id="conn-state" class="conn-state" type="button" title="连接状态" aria-label="连接状态" aria-expanded="false"><span class="dot dot-warn"></span><span id="conn-text" aria-live="polite">连接中…</span></button>
   </header>
 
   <!-- 顶部提示状态带：统一由 ui.callout 渲染，宿主只占位与显隐。 -->

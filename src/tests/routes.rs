@@ -1318,6 +1318,7 @@ fn every_api_route_reports_capability_failure_as_4xx() {
     for route in ROUTES {
         if route.capability == "静态资源"
             || route.id == "events"
+            || route.id == "ws"
             || route.id == "setup.job"
             || route.id == "dirs"
         {
@@ -1404,6 +1405,31 @@ fn events_sid_filter_decodes_percent_escapes() {
     );
 }
 
+/// 目的：发现接口与状态快照携带同一份 WS 地址与进程代次，前端重连据此重置游标。
+#[test]
+fn ws_discovery_and_state_carry_the_same_transport_generation() {
+    let bus = crate::units::business::turn::turn::api::event_bus();
+    let ops = fake_ops_on(None, bus);
+    let log: Arc<dyn crate::units::business::runtime::api::LogOps + Send + Sync> =
+        Arc::new(super::doubles::NoopLogOps);
+    let transport = web::WebTransport {
+        ws_url: "ws://127.0.0.1:34567".to_string(),
+        boot_id: "boot-a".to_string(),
+    };
+    let (code, _, text) =
+        web::route_with_transport(&ops, &fence(), &log, "GET", "/api/ws", "", &transport);
+    assert_eq!(code, 200, "{text}");
+    let v: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(v["ws_url"], json!("ws://127.0.0.1:34567"));
+    assert_eq!(v["boot_id"], json!("boot-a"));
+    let (code, _, state) =
+        web::route_with_transport(&ops, &fence(), &log, "GET", "/api/state", "", &transport);
+    assert_eq!(code, 200, "{state}");
+    let s: serde_json::Value = serde_json::from_str(&state).expect("JSON");
+    assert_eq!(s["ws_url"], v["ws_url"]);
+    assert_eq!(s["boot_id"], v["boot_id"]);
+}
+
 /// 目的：会话快照带工作树属性，不再下发工作台策略清单。
 #[test]
 fn state_carries_worktree_not_bench_policies() {
@@ -1429,6 +1455,7 @@ fn success_shapes_are_pinned_per_route() {
         ("GET", "/assets/ui.css", "", 200, ".btn"),
         ("GET", "/assets/app/ui/index.js", "", 200, "createUi"),
         ("GET", "/api/events?sid=&since=0", "", 200, "\"head\""),
+        ("GET", "/api/ws", "", 200, "\"boot_id\""),
         ("GET", "/api/dirs?path=.", "", 200, "\"path\""),
         ("GET", "/api/state", "", 200, "\"modules\""),
         ("GET", "/api/modules/demo/config", "", 200, "\"groups\""),

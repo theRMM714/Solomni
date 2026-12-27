@@ -96,9 +96,9 @@ function applyActivation(s, v) {
   s.sandbox = v.sandbox || s.sandbox;
   s.sandbox_ready = v.sandbox_ready;
   s.sandbox_missing = v.sandbox_missing || [];
-  // 启用返回的 SessionView 已经带生效权限：和会话状态一起贴回，别等下一次 /api/state 轮询。
-  s.permission_profile = v.permission_profile || s.permission_profile;
-  s.permission_label = v.permission_label || s.permission_label;
+  // 启用返回的 SessionView 已经带生效权限：显式字段覆盖，空值也按后端事实落下。
+  if (v.permission_profile !== undefined) s.permission_profile = v.permission_profile || '';
+  if (v.permission_label !== undefined) s.permission_label = v.permission_label || '';
   s.permission_narrowed = !!v.permission_narrowed;
   s.permission_parent = v.permission_parent || null;
   s.sandbox_capabilities = sandboxCapabilities(v);

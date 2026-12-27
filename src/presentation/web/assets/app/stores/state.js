@@ -37,6 +37,8 @@ export function createState() {
     rail: false,
     nodeBySid: new Map(),
     pathRoots: null,
+    wsUrl: null,
+    wsBootId: null,
   };
 }
 
@@ -125,8 +127,9 @@ function align(state, cur, v) {
   if (v.worktree !== undefined) cur.worktree = v.worktree !== false;
   cur.workspace_root = v.workspace_root || null;
   cur.workspace_missing = !!v.workspace_missing;
-  cur.permission_profile = v.permission_profile || cur.permission_profile;
-  cur.permission_label = v.permission_label || cur.permission_label;
+  // 权限是后端每个快照的权威事实：显式字段覆盖（空值也要落下来，不能拿旧档兜底）。
+  if (v.permission_profile !== undefined) cur.permission_profile = v.permission_profile || '';
+  if (v.permission_label !== undefined) cur.permission_label = v.permission_label || '';
   if (v.thinking !== undefined) cur.thinking = v.thinking || null;
   // 约定文档名单是工作根会话级事实（后端读工作根 meta）：整份替换，不做增量合并。
   if (Array.isArray(v.context_docs)) cur.context_docs = v.context_docs.slice();
@@ -181,6 +184,7 @@ export function projectSnapshot(state, s) {
   state.fence = s.fence || null;
   state.toolchains = s.toolchains || null;
   state.wsUrl = s.ws_url || null;
+  state.wsBootId = s.boot_id || null;
   // 外部工具现状（登记值 / 项目内那份 / 这次用哪份）：设置页直接渲染，不在前端重算。
   state.vm_tools = Array.isArray(s.vm_tools) ? s.vm_tools : [];
   // 回执说明的词表随快照下来：工具卡片按码取文本，不自己复制一份中文表。
