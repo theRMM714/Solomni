@@ -2,7 +2,7 @@
 
 > `vm` 是一种**执行环境策略**，登记进 `sandbox` 的注册表（`src/units/business/vm/domain/policy.rs` 的 `VmPolicy`）；会话只说「用 `vm` 策略 + 参数 `guest: <虚拟根名>`」，解释权在本单元（口径见 [docs/sandbox/README.md](../sandbox/README.md)）。
 > 定位：客机侧的承载判定、就绪检测与 guest 生命周期；运行包由 `packages` 选好并派生执行计划（`catalog::packages::api::ExecPlan`），本单元只消费它。
-> 效力：规范｜核对：2026-12-20｜依据：`src/units/business/vm/api.rs`
+> 效力：规范｜核对：2026-12-28｜依据：`src/units/business/vm/api.rs`
 
 ## 管什么 / 不管什么
 - 管：**执行环境策略 `vm`**（自我介绍、声明校验、把「虚拟根名」解成客机事实）、客机侧承载判定与就绪检测（本机能不能承载虚拟机；缺哪几项、每项怎么补），以及 guest 生命周期（按会话租约起 / 跑 / 销毁）与 guest 只读诊断。

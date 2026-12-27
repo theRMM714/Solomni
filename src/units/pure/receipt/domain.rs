@@ -3,12 +3,6 @@
 //! 不管：码的含义与渲染（在 i18n）；内核机制自己的诊断码（在 kernel 的 note 契约里）。
 //! 联动：i18n 的目录覆盖检查把本表与 kernel 的码表并起来判。
 
-/// 目的：核心操作参数非 JSON（tool/error/args）。
-pub const AGENT_CORE_OP_BAD_JSON: &str = "agent.core-op-bad-json";
-/// 目的：没有调用入口工具（tool/raw）。
-pub const AGENT_CORE_OP_NO_CALL: &str = "agent.core-op-no-call";
-/// 目的：核心操作入口工具不在清单（tool）。
-pub const AGENT_CORE_OP_UNKNOWN_TOOL: &str = "agent.core-op-unknown-tool";
 /// 目的：信封通道收到原生调用日志（count/finish）。
 pub const AGENT_ENVELOPE_NATIVE_LOG: &str = "agent.envelope-native-log";
 /// 目的：信封通道拒绝原生调用（name/finish/example）。
@@ -27,8 +21,6 @@ pub const AGENT_REPEAT_ADVICE_GENERIC: &str = "agent.repeat-advice-generic";
 pub const AGENT_REPEAT_ADVICE_SHELL: &str = "agent.repeat-advice-shell";
 /// 目的：连续失败注记（name/streak/advice）。
 pub const AGENT_REPEAT_FAILURE_NOTE: &str = "agent.repeat-failure-note";
-/// 目的：已停止。
-pub const AGENT_STOPPED: &str = "agent.stopped";
 /// 目的：用户已停止·整批未执行。
 pub const AGENT_STOPPED_BATCH: &str = "agent.stopped-batch";
 /// 目的：见 `LABEL_OK`。
@@ -37,10 +29,6 @@ pub const LABEL_ERROR: &str = "cli.error";
 pub const LABEL_OK: &str = "cli.ok";
 /// 目的：见 `LABEL_OK`。
 pub const LABEL_WARNING: &str = "cli.warning";
-/// 目的：协作发言缺信封、按发言收录的行尾标记。
-pub const COLLAB_ENVELOPE_MISSING: &str = "collab.envelope-missing";
-/// 目的：讨论成员本轮未回应（id）。
-pub const COLLAB_MEMBER_UNANSWERED: &str = "collab.member-unanswered";
 /// 目的：清理完成的逐行包装（line）。
 pub const FENCE_CLEAN_DONE_LINE: &str = "fence.clean.done-line";
 /// 目的：清理未完成的逐行包装（line）。
@@ -91,44 +79,6 @@ pub const FENCE_USAGE_RESTORE: &str = "fence.usage.restore";
 pub const FENCE_USAGE_REVOKE: &str = "fence.usage.revoke";
 /// 目的：proc-watchdog 用法行（flag）。
 pub const FENCE_USAGE_WATCHDOG: &str = "fence.usage.watchdog";
-/// 目的：grep 预算截断。
-pub const GREP_CUT_BUDGET: &str = "grep.cut-budget";
-/// 目的：grep 文件数截断（walked/limit）。
-pub const GREP_CUT_FILES: &str = "grep.cut-files";
-/// 目的：grep max 截断（max）。
-pub const GREP_CUT_MAX: &str = "grep.cut-max";
-/// 目的：grep 单文件命中截断（limit）。
-pub const GREP_CUT_PER_FILE: &str = "grep.cut-per-file";
-/// 目的：grep 命中文件抬头（`display` / `hits`）。
-pub const GREP_FILE_HEADER: &str = "grep.file-header";
-/// 目的：glob 不合法（`glob` / `error`）。
-pub const GREP_GLOB_INVALID: &str = "grep.glob-invalid";
-/// 目的：glob 不合法（`error`）。
-pub const GREP_GLOB_INVALID_SIMPLE: &str = "grep.glob-invalid-simple";
-/// 目的：grep glob 注记（globs）。
-pub const GREP_GLOB_NOTE: &str = "grep.glob-note";
-/// 目的：grep 匹配抬头（spec/pattern/mode/glob）。
-pub const GREP_HEADER: &str = "grep.header";
-/// 目的：grep 排除注记。
-pub const GREP_IGNORE_NOTE: &str = "grep.ignore-note";
-/// 目的：grep 长行注记（count）。
-pub const GREP_LONG_LINES: &str = "grep.long-lines";
-/// 目的：grep 编码注记。
-pub const GREP_LOSSY_NOTE: &str = "grep.lossy-note";
-/// 目的：grep 缺少 pattern。
-pub const GREP_MISSING_PATTERN: &str = "grep.missing-pattern";
-/// 目的：grep 匹配模式（mode/fold）。
-pub const GREP_MODE: &str = "grep.mode";
-/// 目的：grep 没有命中行。
-pub const GREP_NO_HITS: &str = "grep.no-hits";
-/// 目的：grep 关闭忽略注记。
-pub const GREP_NO_IGNORE_NOTE: &str = "grep.no-ignore-note";
-/// 目的：grep 非法正则（error）。
-pub const GREP_PATTERN_INVALID: &str = "grep.pattern-invalid";
-/// 目的：扫描失败（`display` / `error`）。
-pub const GREP_SCAN_FAILED: &str = "grep.scan-failed";
-/// 目的：grep 命中统计（hits/files/scanned/binary/denied）。
-pub const GREP_STATS: &str = "grep.stats";
 /// 目的：shell 命令太长（count/limit）。
 pub const SHELL_COMMAND_TOO_LONG: &str = "shell.command-too-long";
 /// 目的：本机档围栏准备的耗时（`prep` = 秒）。
@@ -143,130 +93,14 @@ pub const SHELL_PORTS_TOO_MANY: &str = "shell.ports-too-many";
 pub const SHELL_SHARED_EXEC: &str = "shell.shared-exec";
 /// 目的：参数不是合法 JSON（`error`）。
 pub const TOOLS_BAD_JSON: &str = "tools.bad-json";
-/// 目的：清理 clone 副本失败（`dir` / `label` / `error`）。
-pub const TOOLS_CLEANUP_FAILED: &str = "tools.cleanup-failed";
-/// 目的：clone 副本不存在无需清理（`dir` / `label`）。
-pub const TOOLS_CLONE_ABSENT: &str = "tools.clone-absent";
-/// 目的：clone label 不是单层目录名。
-pub const TOOLS_CLONE_BAD_LABEL: &str = "tools.clone-bad-label";
-/// 目的：已清理 clone 副本（`dir` / `label`）。
-pub const TOOLS_CLONE_CLEANED: &str = "tools.clone-cleaned";
-/// 目的：clone 复制中断（rel/error）。
-pub const TOOLS_CLONE_COPY_INTERRUPTED: &str = "tools.clone-copy-interrupted";
-/// 目的：clone label 非法（`error`）。
-pub const TOOLS_CLONE_LABEL_INVALID: &str = "tools.clone-label-invalid";
-/// 目的：clone 磁盘余量不足（estimate/free/total/percent）。
-pub const TOOLS_CLONE_LOW_DISK: &str = "tools.clone-low-disk";
-/// 目的：未命中 paths 的后缀（`missing`）。
-pub const TOOLS_CLONE_MISSING_PATHS: &str = "tools.clone-missing-paths";
-/// 目的：清理旧副本失败（`dir` / `label` / `error`）。
-pub const TOOLS_CLONE_OLD_CLEANUP_FAILED: &str = "tools.clone-old-cleanup-failed";
-/// 目的：clone paths 非数组。
-pub const TOOLS_CLONE_PATHS_NOT_ARRAY: &str = "tools.clone-paths-not-array";
-/// 目的：跳过无读权限文件的后缀（`skipped`）。
-pub const TOOLS_CLONE_SKIPPED: &str = "tools.clone-skipped";
-/// 目的：clone 测试入口注记（dir/label）。
-pub const TOOLS_CLONE_TEST_ENTRY: &str = "tools.clone-test-entry";
-/// 目的：未知 work_clone 动作（`other`）。
-pub const TOOLS_CLONE_UNKNOWN_ACTION: &str = "tools.clone-unknown-action";
-/// 目的：已克隆到沙箱（`dir` / `label` / `copied` / `bytes` / `method`）。
-pub const TOOLS_CLONED: &str = "tools.cloned";
-/// 目的：目标是目录、需 recursive（`spec`）。
-pub const TOOLS_DELETE_DIR: &str = "tools.delete-dir";
-/// 目的：delete 中断（spec/error）。
-pub const TOOLS_DELETE_INTERRUPTED: &str = "tools.delete-interrupted";
-pub const TOOLS_DELETE_MODULE: &str = "tools.delete-module";
-/// 目的：delete 拒绝（`spec` / `why` 机制原样）。
-pub const TOOLS_DELETE_REFUSED: &str = "tools.delete-refused";
-/// 目的：delete 单行（spec/kind）。
-pub const TOOLS_DELETE_ROW: &str = "tools.delete-row";
-pub const TOOLS_DELETE_SHARED_REDIRECT: &str = "tools.delete-shared-redirect";
-/// 目的：delete 回执抬头。
-pub const TOOLS_DELETED_HEADER: &str = "tools.deleted-header";
-/// 目的：edit 拒绝·超读取上限（spec）。
-pub const TOOLS_EDIT_CUT_REFUSED: &str = "tools.edit-cut-refused";
-/// 目的：edit 回执（spec/count/total）。
-pub const TOOLS_EDIT_DONE: &str = "tools.edit-done";
-/// 目的：edit 拒绝·非法 UTF-8（spec）。
-pub const TOOLS_EDIT_LOSSY_REFUSED: &str = "tools.edit-lossy-refused";
-/// 目的：edit 命中多处（count/lines）。
-pub const TOOLS_EDIT_MANY_HITS: &str = "tools.edit-many-hits";
-/// 目的：edit 没找到 old_string（total）。
-pub const TOOLS_EDIT_NOT_FOUND: &str = "tools.edit-not-found";
-/// 目的：edit 拒绝·新旧相同。
-pub const TOOLS_EDIT_SAME_STRINGS: &str = "tools.edit-same-strings";
-/// 目的：edit 成功摘要行（`spec` / `count`）。
-pub const TOOLS_EDIT_SUMMARY: &str = "tools.edit-summary";
-/// 目的：edit 目标行只差空白（`line` / `actual`）。
-pub const TOOLS_EDIT_WS_DIFF: &str = "tools.edit-ws-diff";
-/// 目的：list 空目录回执。
-pub const TOOLS_LIST_EMPTY: &str = "tools.list-empty";
-/// 目的：list 结果抬头（`spec` / `count`）。
-pub const TOOLS_LIST_HEADER: &str = "tools.list-header";
-/// 目的：list 单行（name/suffix/bytes）。
-pub const TOOLS_LIST_ROW: &str = "tools.list-row";
-/// 目的：缺少必填参数 path。
-pub const TOOLS_MISSING_PATH: &str = "tools.missing-path";
-/// 目的：缺少必填参数 paths。
-pub const TOOLS_MISSING_PATHS: &str = "tools.missing-paths";
-/// 目的：paths 为空。
-pub const TOOLS_PATHS_EMPTY: &str = "tools.paths-empty";
-/// 目的：paths 项不是路径字符串。
-pub const TOOLS_PATHS_NOT_STRING: &str = "tools.paths-not-string";
-/// 目的：已到文件末尾（`total`）。
-pub const TOOLS_READ_AT_END: &str = "tools.read-at-end";
-/// 目的：写前读失败但文件确实存在（`spec` / `error`）。
-pub const TOOLS_READ_FAILED_EXISTS: &str = "tools.read-failed-exists";
-/// 目的：写前读失败且无法确认存在（`spec` / `error` / `fallback`）。
-pub const TOOLS_READ_FAILED_UNKNOWN: &str = "tools.read-failed-unknown";
-/// 目的：read 结果抬头（`spec` / `bytes`）。
-pub const TOOLS_READ_HEADER: &str = "tools.read-header";
-/// 目的：read 目标是目录（spec）。
-pub const TOOLS_READ_IS_DIR: &str = "tools.read-is-dir";
-/// 目的：单行超本次预算被截断的行尾标记。
-pub const TOOLS_READ_LINE_CAPPED: &str = "tools.read-line-capped";
-/// 目的：read 单行截断注记（limit）。
-pub const TOOLS_READ_LINE_CUT: &str = "tools.read-line-cut";
-/// 目的：read 编码注记。
-pub const TOOLS_READ_LOSSY_NOTE: &str = "tools.read-lossy-note";
-/// 目的：read 继续读注记（from/to/total/offset）。
-pub const TOOLS_READ_MORE: &str = "tools.read-more";
-/// 目的：read 继续读注记·到上限（from/to/total/offset）。
-pub const TOOLS_READ_MORE_WINDOW: &str = "tools.read-more-window";
-/// 目的：read offset 越界。
-pub const TOOLS_READ_NOTHING: &str = "tools.read-nothing";
-/// 目的：offset 超出末行（`total`）。
-pub const TOOLS_READ_PAST_END: &str = "tools.read-past-end";
-/// 目的：只读了部分行（`from` / `to` / `total`）。
-pub const TOOLS_READ_RANGE: &str = "tools.read-range";
-/// 目的：read 单行截断原因。
-pub const TOOLS_READ_WHY_LINE_CUT: &str = "tools.read-why-line-cut";
-/// 目的：read 非法 UTF-8 原因。
-pub const TOOLS_READ_WHY_LOSSY: &str = "tools.read-why-lossy";
-/// 目的：read 窗口原因（from/to/total）。
-pub const TOOLS_READ_WHY_WINDOW: &str = "tools.read-why-window";
-/// 目的：找不到工作树相对路径（`spec`）。
-pub const TOOLS_REL_NOT_FOUND: &str = "tools.rel-not-found";
 /// 目的：report 单行（key/value）。
 pub const TOOLS_REPORT_LINE: &str = "tools.report-line";
 /// 目的：转录里一条工具行的状态句（`label` = 调用视图标签，`status` = ok/fail 枚举）。
 pub const TOOLS_RESULT: &str = "tools.result";
 /// 目的：发给模型的工具结果消息抬头（`label` = 调用视图标签）。
 pub const TOOLS_RESULT_HEADER: &str = "tools.result-header";
-/// 目的：找不到落点对应的根（`spec`）。
-pub const TOOLS_ROOT_NOT_FOUND: &str = "tools.root-not-found";
-/// 目的：共享区读取被拒（会话无读权限）。
-pub const TOOLS_SHARED_READ_DENIED: &str = "tools.shared-read-denied";
-/// 目的：遍历共享区失败（`error`）。
-pub const TOOLS_SHARED_WALK_FAILED: &str = "tools.shared-walk-failed";
 /// 目的：未知内置工具（`name`）。
 pub const TOOLS_UNKNOWN_TOOL: &str = "tools.unknown-tool";
-/// 目的：write 回执（spec/chars）。
-pub const TOOLS_WRITE_DONE: &str = "tools.write-done";
-/// 目的：write/edit 拒绝·无相对路径（spec）。
-pub const TOOLS_WRITE_REL_NOT_FOUND: &str = "tools.write-rel-not-found";
-/// 目的：write 拒绝·读不到（spec）。
-pub const TOOLS_WRITE_UNREADABLE: &str = "tools.write-unreadable";
 /// 目的：转录正文行被中断的行尾标记。
 pub const TRANSCRIPT_CUT: &str = "transcript.cut";
 /// 目的：转录正文行被输出长度截断的行尾标记。
@@ -304,9 +138,6 @@ pub const VM_QGA_WRITE_ZERO: &str = "vm.qga-write-zero";
 
 /// 目的：本表全部码（按码值排序）——目录覆盖检查与界面遍历用。
 pub const ALL: &[&str] = &[
-    AGENT_CORE_OP_BAD_JSON,
-    AGENT_CORE_OP_NO_CALL,
-    AGENT_CORE_OP_UNKNOWN_TOOL,
     AGENT_ENVELOPE_NATIVE_LOG,
     AGENT_ENVELOPE_NATIVE_REFUSED,
     AGENT_ENVELOPE_REPAIRED,
@@ -316,13 +147,10 @@ pub const ALL: &[&str] = &[
     AGENT_REPEAT_ADVICE_GENERIC,
     AGENT_REPEAT_ADVICE_SHELL,
     AGENT_REPEAT_FAILURE_NOTE,
-    AGENT_STOPPED,
     AGENT_STOPPED_BATCH,
     LABEL_ERROR,
     LABEL_OK,
     LABEL_WARNING,
-    COLLAB_ENVELOPE_MISSING,
-    COLLAB_MEMBER_UNANSWERED,
     FENCE_CLEAN_DONE_LINE,
     FENCE_CLEAN_FAILED_LINE,
     FENCE_CLEAN_NO_ORPHAN_ACES,
@@ -348,25 +176,6 @@ pub const ALL: &[&str] = &[
     FENCE_USAGE_RESTORE,
     FENCE_USAGE_REVOKE,
     FENCE_USAGE_WATCHDOG,
-    GREP_CUT_BUDGET,
-    GREP_CUT_FILES,
-    GREP_CUT_MAX,
-    GREP_CUT_PER_FILE,
-    GREP_FILE_HEADER,
-    GREP_GLOB_INVALID,
-    GREP_GLOB_INVALID_SIMPLE,
-    GREP_GLOB_NOTE,
-    GREP_HEADER,
-    GREP_IGNORE_NOTE,
-    GREP_LONG_LINES,
-    GREP_LOSSY_NOTE,
-    GREP_MISSING_PATTERN,
-    GREP_MODE,
-    GREP_NO_HITS,
-    GREP_NO_IGNORE_NOTE,
-    GREP_PATTERN_INVALID,
-    GREP_SCAN_FAILED,
-    GREP_STATS,
     SHELL_COMMAND_TOO_LONG,
     SHELL_PLACE_PREP,
     SHELL_PORT_NOT_NUMBER,
@@ -374,69 +183,10 @@ pub const ALL: &[&str] = &[
     SHELL_PORTS_TOO_MANY,
     SHELL_SHARED_EXEC,
     TOOLS_BAD_JSON,
-    TOOLS_CLEANUP_FAILED,
-    TOOLS_CLONE_ABSENT,
-    TOOLS_CLONE_BAD_LABEL,
-    TOOLS_CLONE_CLEANED,
-    TOOLS_CLONE_COPY_INTERRUPTED,
-    TOOLS_CLONE_LABEL_INVALID,
-    TOOLS_CLONE_LOW_DISK,
-    TOOLS_CLONE_MISSING_PATHS,
-    TOOLS_CLONE_OLD_CLEANUP_FAILED,
-    TOOLS_CLONE_PATHS_NOT_ARRAY,
-    TOOLS_CLONE_SKIPPED,
-    TOOLS_CLONE_TEST_ENTRY,
-    TOOLS_CLONE_UNKNOWN_ACTION,
-    TOOLS_CLONED,
-    TOOLS_DELETE_DIR,
-    TOOLS_DELETE_INTERRUPTED,
-    TOOLS_DELETE_MODULE,
-    TOOLS_DELETE_REFUSED,
-    TOOLS_DELETE_ROW,
-    TOOLS_DELETE_SHARED_REDIRECT,
-    TOOLS_DELETED_HEADER,
-    TOOLS_EDIT_CUT_REFUSED,
-    TOOLS_EDIT_DONE,
-    TOOLS_EDIT_LOSSY_REFUSED,
-    TOOLS_EDIT_MANY_HITS,
-    TOOLS_EDIT_NOT_FOUND,
-    TOOLS_EDIT_SAME_STRINGS,
-    TOOLS_EDIT_SUMMARY,
-    TOOLS_EDIT_WS_DIFF,
-    TOOLS_LIST_EMPTY,
-    TOOLS_LIST_HEADER,
-    TOOLS_LIST_ROW,
-    TOOLS_MISSING_PATH,
-    TOOLS_MISSING_PATHS,
-    TOOLS_PATHS_EMPTY,
-    TOOLS_PATHS_NOT_STRING,
-    TOOLS_READ_AT_END,
-    TOOLS_READ_FAILED_EXISTS,
-    TOOLS_READ_FAILED_UNKNOWN,
-    TOOLS_READ_HEADER,
-    TOOLS_READ_IS_DIR,
-    TOOLS_READ_LINE_CAPPED,
-    TOOLS_READ_LINE_CUT,
-    TOOLS_READ_LOSSY_NOTE,
-    TOOLS_READ_MORE,
-    TOOLS_READ_MORE_WINDOW,
-    TOOLS_READ_NOTHING,
-    TOOLS_READ_PAST_END,
-    TOOLS_READ_RANGE,
-    TOOLS_READ_WHY_LINE_CUT,
-    TOOLS_READ_WHY_LOSSY,
-    TOOLS_READ_WHY_WINDOW,
-    TOOLS_REL_NOT_FOUND,
     TOOLS_REPORT_LINE,
     TOOLS_RESULT,
     TOOLS_RESULT_HEADER,
-    TOOLS_ROOT_NOT_FOUND,
-    TOOLS_SHARED_READ_DENIED,
-    TOOLS_SHARED_WALK_FAILED,
     TOOLS_UNKNOWN_TOOL,
-    TOOLS_WRITE_DONE,
-    TOOLS_WRITE_REL_NOT_FOUND,
-    TOOLS_WRITE_UNREADABLE,
     TRANSCRIPT_CUT,
     TRANSCRIPT_TRUNCATED,
     VM_GUEST_EXITED,

@@ -36,6 +36,8 @@ const S = {
   envSurface: require("./structure/env-surface.js"),
   fsSurface: require("./structure/fs-surface.js"),
   processSurface: require("./structure/process-surface.js"),
+  receiptCodes: require("./structure/receipt-codes.js"),
+  toolUsage: require("./structure/tool-usage.js"),
   rootEntries: require("./structure/root-entries.js"),
   diskOwners: require("./structure/disk-owners.js"),
   ioOwners: require("./structure/io-owners.js"),
@@ -86,6 +88,8 @@ const GATES = [
   { id: "structure/selftest/gap-paths", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/structure/ledgers.js", "tests/gates/structure/selftest.js"], run: () => S.selftest.gapPaths() },
   { id: "structure/selftest/unit-direction", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/structure/units.js", "tests/gates/structure/selftest.js"], run: () => S.selftest.unitDirection() },
   { id: "structure/selftest/list", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/registry.js"], run: (root) => selfTest(root) },
+  { id: "structure/selftest/receipt-codes", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/structure/receipt-codes.js"], run: () => S.receiptCodes.selfTest() },
+  { id: "structure/selftest/tool-usage", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/structure/tool-usage.js"], run: () => S.toolUsage.selfTest() },
   { id: "structure/selftest/steps", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/steps.js"], run: () => require("./steps.js").selfTest() },
   { id: "structure/ignore-ban", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs", "tests/**/*.rs"], run: (root) => S.platform.ignoreBan(root) },
   { id: "structure/cfg-boundaries", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs"], run: (root) => S.cfgBoundaries.boundaries(root) },
@@ -93,6 +97,30 @@ const GATES = [
   { id: "structure/systools", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["systools/**/*.yaml", "SYSTOOL.md", "docs/tools/tools-and-roles.md"], run: (root) => S.docsTruth.systools(root) },
   { id: "structure/links", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["links.yaml", "dependencies.yaml", "env.js", "src/**/*.rs"], run: (root) => S.ledgers.links(root) },
   { id: "structure/deps-sha256", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["dependencies.yaml"], run: (root) => S.ledgers.depsSha256(root) },
+  {
+    id: "structure/receipt-codes",
+    lane: "structure",
+    step: "T0 结构审查",
+    kind: "text",
+    inputs: ["src/units/pure/receipt/domain.rs", "crates/kernel/src/kernel/contracts/note.rs", "src/**/*.rs", "crates/**/*.rs"],
+    run: (root, ctx) => {
+      const r = S.receiptCodes.receiptCodes(root);
+      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
+      return r.problems;
+    },
+  },
+  {
+    id: "structure/tool-usage",
+    lane: "structure",
+    step: "T0 结构审查",
+    kind: "text",
+    inputs: ["src/units/**/commands.yaml", "docs/**/*.md", "prompts/**/*.yaml", "locales/**/*.ftl", "*.md"],
+    run: (root, ctx) => {
+      const r = S.toolUsage.scan(root);
+      ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
+      return r.problems;
+    },
+  },
   { id: "structure/dependency", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs"], run: (root) => S.dependency.direction(root) },
   {
     id: "structure/units",

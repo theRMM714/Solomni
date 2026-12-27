@@ -1,7 +1,7 @@
 # 单元地图 · download
 
 > 定位：download（产品下载接线）逐文件职责的唯一权威；由 T0 结构审查与磁盘双向比对。
-> 效力：契约｜核对：2026-12-24｜依据：`src/units/business/download/api.rs`
+> 效力：契约｜核对：2026-12-28｜依据：`src/units/business/download/api.rs`
 
 > 分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)；通用状态机与独立测试在 [`crates/download`](../../crates/download/README.md)。
 

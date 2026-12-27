@@ -156,18 +156,27 @@ pub(crate) fn identity_env_reports_the_detected_shell() {
     );
 }
 
-/// 目的：shell-only 用法段把 --args-file 放在前面，并说明 Windows PowerShell 5.1 的 --args-json 引号陷阱。
+/// 目的：shell-only 用法段不复制 `tool run` 的 CLI 细节；args_file / PowerShell 引号陷阱由 `commands.yaml` 声明。
 #[test]
-pub(crate) fn shell_only_usage_prefers_args_file_on_powershell_51() {
+pub(crate) fn shell_only_usage_leaves_cli_details_to_tool_declaration() {
     let prompt = test_prompts();
     let usage = prompt.text(crate::units::business::prompt::api::Segment::ToolCallingShellOnly);
     assert!(
-        usage.contains("--args-file"),
-        "用法段要提 --args-file：{usage}"
+        !usage.contains("--args-file") && !usage.contains("Windows PowerShell 5.1"),
+        "用法段不应复述具体命令的旗标与引号细节：{usage}"
     );
+    let book = crate::presentation::cli::catalog::command_book().expect("命令簿可构建");
+    let tool = book
+        .commands()
+        .iter()
+        .find(|c| c.name == "tool")
+        .expect("命令簿有 tool");
+    let desc = tool.desc.as_deref().unwrap_or(tool.brief.as_str());
     assert!(
-        usage.contains("Windows PowerShell 5.1") && usage.contains("双引号"),
-        "用法段要说清 PowerShell 5.1 会剥 --args-json 的双引号：{usage}"
+        desc.contains("args_file")
+            && desc.contains("Windows PowerShell 5.1")
+            && desc.contains("双引号"),
+        "CLI 细节要留在 commands.yaml 的 tool 声明里：{desc}"
     );
 }
 

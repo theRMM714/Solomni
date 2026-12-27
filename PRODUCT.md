@@ -1,7 +1,7 @@
 # 产品与用户旅程
 
 > 定位：产品是什么、有什么功能、怎么运转；只写用户看到与经历的。
-> 效力：规范｜核对：2026-12-05｜依据：`src/presentation/web/routes.rs`
+> 效力：规范｜核对：2026-12-28｜依据：`src/presentation/web/routes.rs`
 
 ## 适用与判据
 - 描述产品行为、运行流程与用户旅程时以本文为准（`PRODUCT.md`）。
@@ -45,14 +45,14 @@
 | **单 agent** `single` | 恰好 1 个（模块数不限） | 任务清晰或轻量跨域：一个模型装下多份能力，也能调用 `multi_node` 工具派节点 |
 | **代理** `proxy` | 0（**没有名单**：核心自己挑人） | 目标清楚但执行路径要边做边定：**决定权整块交给核心**，由它挑人、建子会话、代你回答关卡 |
 
-- 单 agent 可以在一次回复里调用普通工具 `multi_node`：传入节点 `{id,agent,task,deps}`，由工具校验 DAG、为每个节点建普通 single 子会话并注入 `submit_report`、按依赖解锁；全部结算后通知主会话。多节点不是会话类型，也不是一个可恢复的流程。
+- 单 agent 可以在一次回复里调用普通工具 `multi_node`：传入节点定义，由工具校验 DAG、为每个节点建普通 single 子会话并注入 `submit_report`、按依赖解锁；全部结算后通知主会话。多节点不是会话类型，也不是一个可恢复的流程。
 - `proxy` 决定的是**谁拍板**，形态由用户选（核心可以建议，不代选）。
 
 ### agent：能力的最小承载单位
 
 - **只有 agent 发言。** 模块是能力摘要、工具用法与工具的载体，agent 是发言人：模块被装进哪个 agent，就以那个 agent 的名义说话（转录里的说话人、沙箱目录名、回报与子会话的归属都是 agent 实例名；没有「模块发言」这回事）。
 
-- 一个 agent = 名字 + 它具备的模块（可以为空：只用 shell 与 `solomni filetools`）+ 模型 + 人设（可选）+ 自己的沙箱；单 agent = 恰 1 个 agent（0 到多个模块合成一个 agent）。
+- 一个 agent = 名字 + 它具备的模块（可以为空：只用 shell 与文件工具）+ 模型 + 人设（可选）+ 自己的沙箱；单 agent = 恰 1 个 agent（0 到多个模块合成一个 agent）。
 - agent 存在 `data/.home/agents.yaml`，在设置里管理；建工作时可**临时用**（transient，不写登记处），也可顺手存成常驻。
 - 建会话时把 agent 的组合（名字 / 模块 / 模型 / 人设）取一份 **copy** 落进会话；之后改登记处不影响已开会话，会话配置里改的也只是这份 copy。
 - `note` 是给人看的一句话说明；`chara` 是给模型看的人设 / 身份，进这个 agent 的身份提示词（空 = 不产生人设块）。
@@ -64,8 +64,8 @@
 - **工作区是会话的父实体**：共享区 `work/`（用户投喂与成品；工作区可绑产品目录之外的外部根）、主 work `.work/`（工作区恒有）、各会话树各 agent 的会话 work `.works/<树>/<agent>/.work`、锚点索引 `.anchors/` 与各 agent 的私有沙箱（工作副本，`trees/<树>/<agent>/`）都在工作区盘 `data/workspaces/<工作区>/` 下，一个工作区可挂多棵会话树；会话盘 `data/session/<会话>/` 只放 `meta.yaml` / `transcript.jsonl` / `children/`（子会话落主会话目录内部，可再嵌套）——完整布局与命名规则见 [docs/session/session-model.md](docs/session/session-model.md) 与 [docs/workspace/README.md](docs/workspace/README.md)。
 - agent 实例名不得占用布局保留名（名单在 `systools/names.yaml`）。
 
-- **构建 / 测试 / 跑脚本用 shell**（执行类系统工具）：cwd 固定私有沙箱，授予也是固定的——私有沙箱读写、模块目录与基础 / 项目工具链只读，网络按会话档位（离线不放行）；调用参数里没有范围旋钮。独立工作树会话的主副本不进容器（改动经 `work_add` / `work_commit` / `work_push` 发布）；共享工作树会话的共享树就是可写工作树。模块 userdata 不可写，不注入模块 secrets。
-- **文件读写用 `solomni filetools`**（经 shell / 命令行调用；`read` / `list` / `grep` / `diff` / `write` / `edit` / `patch` / `delete` / `move`）：版本令牌是整份文件原始字节的 SHA-256；写类命令严格按版本前置条件（覆盖/编辑/删除/移动要 `--expect`，`patch` 的 Update 块必须带 `*** Expect`；没有 `--force`；多文件 `patch` 全有或全无）。`edit` / `patch` 可带 `--dry-run`：锁内照样校验版本与锚点，返回候选版本与统一差异但不写盘；`diff <old> <new>` 只读比较两个文本文件，有差异也退出 0。路径可相对或绝对，不设允许根表，可达边界由 shell 的围栏（本机档）或 guest 边界（虚拟机档）承担。命令与版本契约见 `docs/tools/tools-and-roles.md` 的「文件工具」与 `src/units/business/filetools/commands.yaml`（`solomni filetools --help`）。
+- **构建 / 测试 / 跑脚本用 shell**（执行类系统工具）：cwd 固定私有沙箱，授予也是固定的——私有沙箱读写、模块目录与基础 / 项目工具链只读，网络按会话档位（离线不放行）；调用参数里没有范围旋钮。独立工作树会话的主副本不进容器（改动经工作台版本工具发布）；共享工作树会话的共享树就是可写工作树。模块 userdata 不可写，不注入模块 secrets。
+- **文件读写用文件工具**：内置文件工具提供读写、搜索、差异比较、删除与移动，可经 shell / 命令行调用；不设允许根表，可达边界由 shell 的围栏（本机档）或 guest 边界（虚拟机档）承担。覆盖 / 编辑 / 删除 / 移动已有文件有严格版本前置条件，多文件 `patch` 全有或全无。命令与用法以 `src/units/business/filetools/commands.yaml` 为准（帮助由统一命令目录派生），能力与边界见 [docs/tools/tools-and-roles.md](docs/tools/tools-and-roles.md) 的「文件工具」。
 - **一 agent 一格目录**：读不到别人的私有区、也写不进去；产物有归属，返工找得到人。模块目录不被任何 agent 拥有：agent 只有使用权，agent 的 shell / 文件命令对模块目录（含 `userdata/`）只读（围栏只给只读），模块数据由模块自己的工具 / 服务进程维护。
 - 跨 agent 流动只有 `work/`、共用模块的调用与进入上下文的转录这些明路。
 - **版本控制由 `solomni-work` 承担**：工作区的主 work（`.work/`，本分支根目录=共享区）是主线；每棵树每个 agent 的会话 work（`.works/<树>/<agent>/.work`，本分支根目录=私沙）以上游指向主 work。独立工作树会话的沙箱是它的工作副本，共享工作树会话直接写共享树。
@@ -74,7 +74,7 @@
 - 冲突时工作副本写入冲突标记（`<<<<<<< local` / `=======` / `>>>>>>> upstream`），crate 的重放状态文件 保留剩余提交与冲突树；把最终结果写进工作副本、只对冲突路径 `work_add` 暂存，再 `work_push` / `work_pull` 续做。
 - **冲突期间**禁止 `work_commit` / `work_sync` / `work_restore`；解决期间上游头发生变化会拒绝继续，需先同步上游再发起（锚：`crates/work/src/local.rs`）。
 - 文本、图片、视频与其它二进制都按字节处理；提交详情与文件预览给 hash、大小与媒体类型，文本预览最多 16 KiB，二进制只给元数据；内容按块流式读写、不整份进上下文。超过 64 MiB 的文件按分块清单（块 8 MiB）存入内容寻址对象库，单文件进入共享区的上限是 16 GiB，超限提交 / 上传整次拒绝；上传（Web）按分片可续传，不把整份文件读进内存；既有超限文件仍可看元数据。
-- `solomni filetools` 的文本命令按严格 UTF-8 处理（不是二进制通道）；图片 / 视频 / 其它二进制由模块工具或用户投喂产出，再用 `work_add` + `work_commit` + `work_push` 提交。
+- 文件工具的文本命令按严格 UTF-8 处理（不是二进制通道）；图片 / 视频 / 其它二进制由模块工具或用户投喂产出，再经工作台工具提交到共享区。
 - 用户投喂走同一条提交路径（作者 = user）。消息锚点用 `snapshot` 把本轮可见工作副本拍成不可变提交并写入工作区锚点索引；fork 从锚点派生新树的 work 并检出、复制转录前缀，原会话与主 work 不动（见 [docs/session/session-model.md](docs/session/session-model.md)）。
 - **执行档位**（`exec` 段）：本机档（默认）= 脚本直接在宿主上跑；虚拟机档 = 一整套 guest。
 - 虚拟机档的选型、诊断、装配计划、逐项前置检测、guest 端口、QEMU 后端与**执行分派**都已就位（建会话 / 启用历史会话时按计划与沙箱装配挂载并拉起 guest，工具命令送进 guest，会话删除时销毁）。
@@ -88,7 +88,7 @@
 - 虚拟机档按 guest 平台装载包，能力也可由 guest 画像（`guest.yaml` 的 `runtimes`）满足。
 - 缺能力 = 本机档那次执行如实拒绝并说明缺什么，虚拟机档在「开始」前**拒绝创建**（没有工具用户完不成工作）；两者都**不是**会话崩溃（契约见 [docs/vm/README.md](docs/vm/README.md) 的「判据与预检」）。
 - **两层隔离，各说各的实际强度**：
-- ① 模块工具、`shell` 及其子进程（含 `solomni filetools`）都从**守门进程**里跑（环境白名单、超时连根杀树、进程数上限）；guest 内由 Linux helper 对齐同一组策略（只读基线、解释器目录、env 白名单、按次 `timeout_secs` 杀树、head/head+tail 输出）；Windows 的 shell 用容器 profile。
+- ① 模块工具、`shell` 及其子进程（含文件工具）都从**守门进程**里跑（环境白名单、超时连根杀树、进程数上限）；guest 内由 Linux helper 对齐同一组策略（只读基线、解释器目录、env 白名单、按次 `timeout_secs` 杀树、head/head+tail 输出）；Windows 的 shell 用容器 profile。
 - ② 文件系统围栏按平台接入（Linux Landlock、macOS seatbelt、Windows AppContainer）；没有 core 侧的路径白名单——文件读写与 shell 命令的可达范围由围栏（本机档）或 guest 边界（虚拟机档）决定。
 - **执行环境在创建会话时必选**：`host`（本机围栏）/ `none`（无沙箱）/ `vm`（客机）三选一，声明与解析结果落在会话 `meta.yaml`；没有全局默认，也没有“先建了再说”。本机装不了所需机制时，创建当场拒绝并说明缺什么。
 - **能力决定界面与参数**：策略自述能力（文件围栏、断网、出站、进程树、环境白名单、客机）；没实现的不列出，实现但本机不可用的列出并禁选，`none` 要用户显式确认风险。
@@ -115,7 +115,7 @@ $ start.bat                 # Windows（或 node start.js）；macOS/Linux 用 .
 
 ### multi_node：一个普通工具，派带依赖的节点
 
-- `multi_node` 的节点是 `{id, agent, task, deps}`：空图、重复 id、悬空依赖与依赖环都会拒绝，并且不建任何子会话。
+- `multi_node` 的节点图由工具校验：空图、重复节点、悬空依赖与依赖环都会拒绝，并且不建任何子会话。
 - 每个节点建一个普通 `single` 子会话（名称形如 `<父>--mn<运行号>-<节点序号>`，父会话是 `parent`）；创建规格里注入 `submit_report`，子会话用它与父会话/用户交代产出。
 - 无依赖的节点立即派发；依赖全部 `Done` 后才解锁依赖它的节点。节点失败会标为 `Failed` 并把依赖它的节点传播为失败，无关分支继续；全部结算后主会话收到汇总（全成功 `[多节点执行完成] 全部 N 个节点已交付：`，有失败 `[多节点执行结束] 全部 N 个节点已结算：X 成功，Y 失败：`）。
 - 运行快照写进父会话 `meta.yaml` 的 `multi_nodes`（多个运行按运行号记）；启动时由 `Handle::spawn` 恢复：把上次还在 `Running` 的节点重新置为待派发并按依赖推进。
@@ -127,7 +127,7 @@ $ start.bat                 # Windows（或 node start.js）；macOS/Linux 用 .
 > single harvest             # 直接用登记处的 agent（模块数不限）
 > single harvest notes       # 把点名 agent 的模块并成一个临时 agent
 > single                     # 登记处全部 agent 的模块并成一个（全选）
-（上下文 = 该 agent 的能力摘要与工具用法 + 用户消息，直接开工；`shell` 与 `solomni filetools` 随时可用，它声明的模块工具也可用）
+（上下文 = 该 agent 的能力摘要与工具用法 + 用户消息，直接开工；`shell` 与文件工具随时可用，它声明的模块工具也可用）
 ```
 - 工具的身份是 (模块, 工具名)：不同模块可以声明同名工具，调用时在信封的 `module` 字段里指明，各归各模块。
 

@@ -116,6 +116,4 @@ tool_calling_shell_only: |-
   用法：solomni <资源> <动作> [旗语]。参数契约用 solomni <命令> --schema 看（JSON，不执行）；文本帮助用 --help；执行结果要 JSON 时加 --json。
   工具卡已标出必填参数；--schema 与 --help 是同一份契约的 JSON / 文本两版，二选一即可，不必同一个命令两种都查。
   stdout 是结果，stderr 是诊断；退出码 0 成功 / 2 用法或确认门槛不对 / 3 工具执行失败（结果 ok=false）。【本会话工具卡】是按本席权限过滤后的可用命令清单：卡里没有的命令或参数不要猜，不要造。
-  文件读写经 shell 调用 `solomni filetools`（read / list / grep / diff / write / edit / patch / delete / move）：读或搜回执里的 version 是整文件 SHA-256；写、改、删、移动已有文件必须带这个 version（--expect 或 *** Expect），版本不符会拒绝，没有 --force；不带 --expect 的 write 只允许新建。写前可用 `edit --dry-run` / `patch --dry-run` 预览统一差异（不写盘），`diff <old> <new>` 只读比较两个文件。用法见 `solomni filetools --help`。
-  没有专属命令的能力走 solomni tool run <id>，组级帮助用 solomni tool run --help。整段 JSON 优先用 --args-file <路径>（文件可带 UTF-8 BOM）；Windows PowerShell 5.1 会剥掉 --args-json 参数里的双引号，别在它里面用单引号包 JSON。可省掉逐旗语。
   要组合多个调用时写 Python / Node / Shell 脚本：交互式 shell 用 solomni，子进程里用 python .solomni/solomni.py（shell 函数不跨进程继承）。

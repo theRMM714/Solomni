@@ -1,6 +1,6 @@
 # registry（登记处）
 > 定位：供应商 / 模型 / agent / 设置四份 yaml 的内存形态、解析链、写面与探测行为（值形态——agent、供应商、模型与思考档位——在 `pure` 的 [`registry_model`](../registry-model/README.md)）。
-> 效力：规范｜核对：2026-11-28｜依据：`src/units/business/catalog/registry/api.rs`
+> 效力：规范｜核对：2026-12-28｜依据：`src/units/business/catalog/registry/api.rs`
 
 ## 管什么 / 不管什么
 - 管：四份 yaml 的内存形态与用例、解析链（含思考强度目录与模型映射）、agent 登记处的写用例与代拟名单落地、密钥回显边界。

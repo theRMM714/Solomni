@@ -21,7 +21,7 @@
 | `shared/agent.yaml` | `agent.system` / `agent.chara` | agent 身份骨架（人设块 + 纯提示词模块的 `brief` / `system` + 工作环境；**机制说明、调用约定与工具清单都不在这里**：工具卡与工具使用说明是后面的稳定前缀块，见「四、稳定前缀」）。`system` 的变量只有 agent / chara_block / modules / env；有 `tools` / `services` 的模块不注入身份块，`brief` 成工具卡摘要、`system` 进 `tool_help`。`chara` 是独立人设段（变量 chara，空人设不插入空标题） |
 | `roles/proxy.yaml` | `proxy.system` | 代理会话的身份提示词（在用户授予的任务级授权范围内代用户决定与转达；工具面由会话的固定工具组与模块决定）。代理会话**不是 agent**：它的身份块渲染这一段（`{{env}}` 与 agent 身份同一份口径，由 `agentloop::domain::session::prompt::seat_system` 选择），不是模块能力包；机制说明（`mechanisms.proxy`）在工具使用说明块里，工具卡与声明的口径同 agent（见「四、稳定前缀」） |
 
-> 运行时回执**不在册子**：工具回执与参数错误在 `tools`，信封不合法的修法在 `llm`，围栏/进程收尾在 `kernel`，清单行在 `registry` / `modules` / `tools`，`@` 引用说明在 `prompt/domain/refs.rs`。**文件工具的用法、版本契约与错误码不在册子**：它们由产品 `filetools` 单元的 `commands.yaml` 声明（`solomni filetools --help` 由统一命令目录投影），可达边界由围栏 / guest 承担。
+> 运行时回执**不在册子**：工具回执与参数错误在 `tools`，信封不合法的修法在 `llm`，围栏/进程收尾在 `kernel`，清单行在 `registry` / `modules` / `tools`，`@` 引用说明在 `prompt/domain/refs.rs`。**文件工具的用法、版本契约与错误码不在册子**：它们由产品 `filetools` 单元的 `commands.yaml` 声明（帮助由统一命令目录投影），可达边界由围栏 / guest 承担。
 
 ## 二、怎么被装载、怎么被取用
 
@@ -57,7 +57,7 @@
 | --- | --- | --- | --- |
 | **L0 身份块** | `messages[0]` | 身份段（`agent.system` / `proxy.system`）+ 人设 + 纯提示词模块（无 `tools` / `services`）的 `brief` / `system` + 工作环境块（按事实分发） | 整场会话不变；只有会话事实（平台、共享区模式、占位模块）变才变 |
 | **工具卡** | `messages[1]` | 会话能力面（`ToolFace.allowed`）按组列：标准 / 信封是 `id — 一句话摘要`；shell-only 是从命令目录派生的**只含必填参数的 `solomni <CLI>` 完整形态**、摘要与 `必填参数：` 提示（无必填参数的工具只留主行；不再逐命令重复 `--schema`；隐藏标准专用元工具）。组摘要用命令目录的 `group` / `brief` 与模块 `brief` | 整场会话不变：可调能力面不随 `ToolMode` 变 |
-| **工具使用说明** | `messages[2]` | 该席的机制说明（`prompt.mechanism(kind)`）+ 按 `ToolMode` 取一条 `tool_calling_*`：原生 / 信封教 `tool_search` → `tool_help` → `tool_call`，shell-only 教用同一套 `solomni` CLI：先按命令卡选命令，再以 `--schema` / `--help` 查契约（二选一；整段 JSON 优先 `--args-file`——Windows PowerShell 5.1 会剥 `--args-json` 的内嵌双引号），`--json` 仍只改变执行回执 | 只有 `kind` / `ToolMode` 变才变，仍在稳定前缀 |
+| **工具使用说明** | `messages[2]` | 该席的机制说明（`prompt.mechanism(kind)`）+ 按 `ToolMode` 取一条 `tool_calling_*`：原生 / 信封教 `tool_search` → `tool_help` → `tool_call`，shell-only 教用同一套 `solomni` CLI：先按命令卡选命令，再以 `--schema` / `--help` 查契约（二选一），`--json` 仍只改变执行回执 | 只有 `kind` / `ToolMode` 变才变，仍在稳定前缀 |
 
 - **两份面，两个读者**：`ToolFace.allowed` 是**能力面**（授权、拒绝回执、工具卡、`tool_call` 网关、CLI 工具门都读它，**不随模式收窄**；shell-only 在它上面按 `is_meta` 隐藏标准专用的 `tool_search` / `tool_help` / `tool_call`，显示与执行用同一过滤）；`ToolFace.declared` 是**原生声明面**，由 `declared_for(ToolMode, allowed)` 从能力面投影：`standard` = 5 个核心工具（`shell` / `submit_report` / `tool_search` / `tool_help` / `tool_call`，按能力面存在才声明），`shell-only` = 仅 `shell`，`envelope` = 空。只有 `declared` 进请求体的独立 `tools[]` 字段（完整 schema）。
 - **按需发现**：未进 `tools[]` 的能力只在工具卡里有 id + 摘要；模型 `tool_search`（按 id / group / 摘要 / 参数说明搜）→ `tool_help`（返回该 id 的说明、参数 schema；模块用法取 `module.system`）→ `tool_call`（`{"id":"...","args":{...}}`）。`tool_call` 在调度前展开成真实能力：工具行记真实 id，授权与并发性仍按真实工具算。三个元工具本身也是本会话能力面里的 id。

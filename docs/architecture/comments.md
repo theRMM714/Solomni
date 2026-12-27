@@ -1,7 +1,7 @@
 <!-- docs-template: spec -->
 # 注释契约
 > 定位：`.rs` 注释的格式与内容边界：文件头四槽、`pub` 项条目槽、行内限量，以及零豁免的判定方式。
-> 效力：规范｜核对：2026-11-17｜依据：`tests/gates/structure/comments.js`、`run-hygiene.js`
+> 效力：规范｜核对：2026-12-28｜依据：`tests/gates/structure/comments.js`、`run-hygiene.js`
 
 ## 适用与判据
 - 写或改任何 `.rs` 注释前读本文；格式由 T0 的 `commentContract` 判据机器判定（零豁免），内容卫生（悬挂引用这类）另由 `run-hygiene.js` 报，不进 T0。

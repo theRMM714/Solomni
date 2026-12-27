@@ -1,7 +1,7 @@
 # 会话模型与上下文压缩
 
 > 定位：会话类型、会话树、回合、转录、工具面、子会话与上下文压缩的唯一权威。
-> 效力：规范｜核对：2026-12-21｜依据：`src/units/business/session_model/domain/profile.rs`、`src/units/business/agentloop/domain/assemble.rs`
+> 效力：规范｜核对：2026-12-28｜依据：`src/units/business/session_model/domain/profile.rs`、`src/units/business/agentloop/domain/assemble.rs`
 
 ## 适用与判据
 - 会话形态、会话树、回合、工具面、节点子会话、fork 与压缩以本文为准（`docs/session/session-model.md`）。
@@ -108,11 +108,10 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - **工具调用形态**（`ToolMode`：`standard` 原生完整面 / `shell-only` 原生但只声明 `shell`、其余能力经 CLI 工具门 / `envelope` 手写信封）是登记处的事实（`models.yaml` 的 `tools`），不钉在会话里：每次生成前重新解析，变了就就地刷新系统提示并给用户一句通知；三种形态互斥，`standard` 与 `shell-only` 都走原生槽位（声明面不同），`envelope` 不声明原生工具。
 - 一次回复在上下文里是「一条助手消息 + N 条结果」，由唯一的构造函数 `session::api::reply_msgs` 按当前形态产出。
 - **工具声明里的 `parallel` 决定并发**（缺省 false = 独占）：一次回复里连续的可并发调用合成一批并发跑，其余各自独占；工具行与结果消息一律按原始调用顺序回填（`src/units/business/agentloop/domain/session.rs`）。
-- **文件读写是 `filetools_*` 工具**：`filetools_read` / `filetools_list` / `filetools_grep` / `filetools_diff` / `filetools_write` / `filetools_edit` / `filetools_patch` / `filetools_delete` / `filetools_move` 9 个 id 是 `tool: true`、`boundary: fenced_process` 的普通工具；它们用同一份 schema，经 `ExecKind::FileTools` 起受围 helper 子进程执行，不在核心线程读盘。`solomni filetools <命令>` 仍是同一命令目录的根前 CLI 入口，shell-only 会话也经 CLI 调用。`edit` / `patch` 可带 `--dry-run` 只预览候选版本与统一差异；`diff <old> <new>` 只读比较两个文件。命令、参数契约与补丁语法的唯一来源是 `src/units/business/filetools/commands.yaml`（帮助由统一命令目录派生）；用途与边界见 [tools-and-roles.md](../tools/tools-and-roles.md) 的「文件工具」。
-- **版本令牌是整份文件原始字节的 SHA-256**（64 位小写十六进制；不看 mtime，不是行窗口片段的哈希）：`read` 回执带整文件 `version`（只读一个窗口也是整份），`grep` 为每个命中文件列出 `version`。
-- **严格 CAS、没有 `--force`**：`write` 不带 `--expect` 只允许新建（目标已存在 → `FS_EXISTS`），覆盖已有文件必须 `write <path> --expect <sha256>`；`edit` 必须带 `--expect`，锁内先比整文件版本（不符 → `FS_STALE`，不写盘）再按字面锚点定位 `--old`（精确匹配，默认要求唯一；`--replace-all` 替换全部）；`delete` 必须带 `--expect` 且只删普通文件；`move` 源必须带 `--expect`，覆盖已有目标还要 `--expect-dest`。`patch` 的 `*** Update File` 必须紧跟 `*** Expect: <sha256>`，`Add File` 只允许新建。写类命令都经 `solomni-fs` 的锁内事务（`crates/filetools/src/ops.rs`）：检查与发布在同一把锁里，失败不落盘。
-- **`patch` 多文件事务**：每块以 `*** End File` 收尾；`SEARCH` 按整行匹配（保留缩进与换行风格）；同一路径出现两次是用法错误；全部块先校验并暂存，任一文件失败整笔不写（`crates/filetools/src/patch.rs`）。
-- **文件工具不设允许根表**：路径可相对当前目录或绝对，可达边界是执行它的 `FencePlan`（直调 filetools 工具与 shell 共用同一 plan；虚拟机档经 guest helper 的 Landlock 调独立发布的 solomni-mini，不再回宿主文件系统）；独立工作树会话的共享主副本不进围栏，要读它先由工作树工具检出到当前沙箱。`work_*` 的提交路径仍按共享区的 `SharedScope` 收口。
+- **文件工具不设允许根表**：可达边界是执行它的 `FencePlan`（直调 filetools 工具与 shell 共用同一 plan；虚拟机档经 guest helper 的 Landlock 调独立发布的 solomni-mini，不再回宿主文件系统）；独立工作树会话的共享主副本不进围栏，要读它先由工作树工具检出到当前沙箱。`work_*` 的提交路径仍按共享区的 `SharedScope` 收口。
+- **文件读写是 `filetools_*` 工具**：由 `src/units/business/filetools/commands.yaml` 声明 `tool: true`、`boundary: fenced_process` 的普通工具；它们用同一份 schema，经 `ExecKind::FileTools` 起受围 helper 子进程执行，不在核心线程读盘。`solomni filetools` 仍是同一命令目录的根前 CLI 入口，shell-only 会话也经 CLI 调用；命令、参数契约与帮助由该声明派生。用法见 [tools-and-roles.md](../tools/tools-and-roles.md) 的「文件工具」。
+- **覆盖 / 编辑 / 删除 / 移动已有文件有严格版本前置**：锁内校验当前整文件版本，不符即拒绝、不写盘；写操作经 `solomni-fs` 的锁内事务（`crates/filetools/src/ops.rs`），检查与发布在同一把锁里，失败不落盘。
+- **多文件 `patch` 全有或全无**：全部输入先校验并暂存，任一文件失败整笔不写（`crates/filetools/src/patch.rs`）。
 - 会话的旁路配置记录（`{"type":"config"}`）只在编辑提交时追加，不进模型上下文，回放与状态派生跳过它。
 - 执行计划本身从不落盘（含真实路径，只在运行时派生）；围栏与网络要求由会话的 `AccessPlan` 落在会话元数据里，执行计划每次按它重新派生。
 
@@ -140,9 +139,9 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 ## 六、节点执行只有一条管道
 
 - 一个节点的执行回合是核心的能力，不是前端的能力：核心把任务提示词作为派发行注入该 agent 的子会话（`note_task` / `dispatch_task`），再由生成线程跑该会话；CLI 与 Web 只是各自点火（`spawn_detached_node` / `node_generation`，`src/units/business/turn/turn/service/generation.rs`）。
-- **`multi_node` 是普通工具**：声明在 `src/units/business/agentloop/commands.yaml`，实现在 `src/units/business/turn/turn/service/multi.rs`，状态在 `src/units/business/turn_state/domain/multi.rs`。参数 `nodes: [{id, agent, task, deps}]`：`id` 唯一、`deps` 在表内且无环；调用立即为每个节点建一个单机子会话（`parent` = 发起会话、`node` = 节点 id、`injected_tools = [submit_report]`），返回「已启动」后本会话可照常做别的事。
+- **`multi_node` 是普通工具**：声明在 `src/units/business/agentloop/commands.yaml`，实现在 `src/units/business/turn/turn/service/multi.rs`，状态在 `src/units/business/turn_state/domain/multi.rs`。节点图由工具校验：节点标识唯一、依赖在表内且无环；调用立即为每个节点建一个单机子会话（父会话、节点 id 与注入的 `submit_report` 记进创建规格），返回「已启动」后本会话可照常做别的事。
 - 调度：无依赖的节点立即派发；依赖全部 `Done` 的节点被解锁并派发；任一依赖 `Failed` 的 Pending 节点标为 `Failed`，note 写「依赖 X 失败，未执行」。每个节点一个独立子会话，依赖满足的节点可以并发。
-- **`submit_report` 只给节点子会话**（声明也在 `src/units/business/agentloop/commands.yaml`，参数 `summary` / `changes` / `open`）。节点收尾的摘要取它最后一次 `submit_report` 的工具输出（`node_note`）；没有提交就退回最后一条转录行，仍没有则为「（该节点没有产出）」。
+- **`submit_report` 只给节点子会话**（声明也在 `src/units/business/agentloop/commands.yaml`）。节点收尾的摘要取它最后一次 `submit_report` 的工具输出（`node_note`）；没有提交就退回最后一条转录行，仍没有则为「（该节点没有产出）」。
 - **全部结算时通知父会话**：全部成功发「[多节点执行完成] 全部 N 个节点已交付：」；存在失败发「[多节点执行结束] 全部 N 个节点已结算：X 成功，Y 失败：」。两种通知都逐节点列出 id、agent 与 note（失败路径标「（成功）」「（失败）」），并唤醒父会话处理。
 - **持久化恢复**：发起 `multi_node` 的父会话 `SessionMeta.multi_nodes` 存 JSON 快照（运行号 → `MultiRun`，只存未结算的运行）；每次节点状态推进后 `save_multi_snapshot` 写回 `meta.yaml`。进程重启时 `Handle::spawn` 调 `resume_multi_nodes`：读全部会话的 `multi_nodes` 快照，把中断的 `Running` 节点改回 `Pending`，重建子会话映射与运行号，再 `advance_run` 重新派发就绪节点、补发未发的通知。
 

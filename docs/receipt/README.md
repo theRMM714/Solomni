@@ -29,11 +29,13 @@
 ## 二、关键约束
 
 - 码是契约、可改文案不改码；新增码要同时补 `locales/zh-CN.ftl` 并让 i18n 的 `catalog_covers_every_code` 通过。
+- **每个码必须有生产调用方**：只被测试引用或无人引用的码必须删除，并同次删除 `ALL` 登记、locale 文案与只测试它的断言；判据是 `structure/receipt-codes`（`tests/gates/structure/receipt-codes.js`）。
+- locale 只承载用户可见文案，不复制工具用法、参数、旗标或格式；这些只在 `各单元的 commands.yaml`（模块工具在各自 `module.yaml`）。
 - `pure` 单元（如 `exec_model` 的预算）用到的那几个 `RESULT_*` 码留在内核：它们是内核机制自己产生的码，纯单元直接读契约值即可，不必为几个常量再连一条单元边。
 
 ## 改动本单元时必须同步
 
-- 新增 / 删除码 → `locales/zh-CN.ftl`、i18n 的覆盖用例。
+- 新增 / 删除码 → `locales/zh-CN.ftl`、`ALL`、生产调用方、i18n 的覆盖用例与 `structure/receipt-codes` 门禁。
 - 把某个码从内核搬进这里或反向搬 → `crates/kernel/src/kernel/contracts/note.rs` 的 `ALL` 与调用点同次改。
 
 ## 本目录

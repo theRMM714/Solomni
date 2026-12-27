@@ -1,16 +1,16 @@
 # tools（工具与围栏）
 
 > 定位：系统工具总表、工具执行与围栏、一席的工具运行环境。
-> 效力：规范｜核对：2026-12-26｜依据：`src/units/business/tools/api.rs`
+> 效力：规范｜核对：2026-12-28｜依据：`src/units/business/tools/api.rs`
 > 系统侧的门户是 [SYSTOOL.md](../../SYSTOOL.md)（入口与真相源表）；本目录是它的细则。本页 → [`unit-map.md`](unit-map.md)（逐文件职责，机器比对）；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)，测试规范见 [TESTING.md](../../TESTING.md)。
 
 ## 管什么 / 不管什么
 
 - 管：统一命令目录（`各单元的 commands.yaml`，编译期编入；命令、动作与工具共用一份声明）与名字表（`systools/names.yaml`，经 `assets` 读盘）的解码与「按表校验调用」的判据；工具面由 `agentloop` 单元的唯一装配机（`src/units/business/agentloop/domain/assemble.rs`）按会话创建时的固定事实合成。
-- 管：系统工具里 `shell` 的参数 / 超时规则与派发，以及 `submit_report` 的参数校验与回执（`src/units/business/tools/domain/systool.rs` 的 `report_outcome`）；元工具（`tool_search` / `tool_help` / `tool_call`）由 `agentloop` 引擎认领。**文件读写不是系统工具**：没有 `read` / `write` / `edit` / `patch` / `delete` / `list` / `grep` 这些 agent 工具 id。
+- 管：系统工具里 `shell` 的参数校验与派发，以及 `submit_report` 的参数校验与回执（`src/units/business/tools/domain/systool.rs` 的 `report_outcome`）；元工具（`tool_search` / `tool_help` / `tool_call`）由 `agentloop` 引擎认领。**`filetools` 是独立工具，不是 tools 单元的系统工具**：其命令声明在 `src/units/business/filetools/commands.yaml`，`filetools_*` 通过会话工具面提供，参数与行为以该声明为准。
 - 管：模块工具进程的执行编排；拉起与围栏机制是 kernel 共享的 `ProcessRunner` / `confine`，VM 走 guest。
 - 管：围栏可达范围的派生（`src/units/business/tools/domain/fence.rs` 的 `for_call` / `for_session` / `standalone`）与工具层的围栏裁决（`src/units/business/tools/service/fence.rs` 的 `ToolFenceGate`），以及**一席的工具运行环境**（`src/units/business/tools/domain/env.rs` 的 `member_env`：围栏计划、模块变量、PATH 入口与工具链根；网络取会话 `AccessPlan.net`）。
-- 不管：**文件读写原语与文件工具**——`crates/fs`（`solomni-fs`）提供锁内事务与哈希，`crates/diff`（`solomni-diff`）提供纯文本行级差异，`crates/filetools`（`solomni filetools`）提供 `read` / `list` / `grep` / `diff` / `write` / `edit` / `patch` / `delete` / `move` 独立入口；它们不进 agent 工具面，也不在本单元（见 [tools-and-roles.md](tools-and-roles.md) 的「文件工具」）。
+- 不管：**文件读写原语与文件工具**——`crates/fs`（`solomni-fs`）提供锁内事务与哈希，`crates/diff`（`solomni-diff`）提供纯文本行级差异；`crates/filetools` 是独立工具的实现，其命令声明、参数与行为以 `src/units/business/filetools/commands.yaml` 为准，不在本单元（见 [tools-and-roles.md](tools-and-roles.md) 的「文件工具」）。
 - 不管：不放领域语义（会话类型是会话的身份，不是业务概念）；不选模型；不碰会话流水。
 - 不管：不额外授予会话读取外部目录；要读外部目录先纳入当前工作树或把它当工作区绑定。
 - 不管：沙箱怎么来（在 `workspace`，`api::seat_benches` 是唯一构造点）；包事实以「包根 + PATH 入口」两个值进来，本单元不认识包计划类型。
@@ -40,7 +40,7 @@
   - 事实为否（建不了）时不进 `rw`；`standalone` 的缺省工作目录退回模块根。
   - `prepare_fence` 跳过不存在的落点，不判整次失败。
 - 新增 / 修改系统工具或动作 → 改 `各单元的 commands.yaml`（`tool: true` 条目）与（需要时）`systools/profiles.yaml` 的固定工具组；尚未实现的方向记在 `systool_gaps.yaml`（仓库根；不替代测试缺口账）。
-- 文件工具（`solomni filetools`）的帮助 / 参数 / 版本契约 → `src/units/business/filetools/commands.yaml`、`crates/filetools/src/api.rs` 与 [tools-and-roles.md](tools-and-roles.md) 的「文件工具」；不在本单元。
+- 文件工具（`filetools`）的命令、参数与帮助契约只在 `src/units/business/filetools/commands.yaml` 维护；本文与 [tools-and-roles.md](tools-and-roles.md) 只保留其架构与边界说明。
 - 新增 / 修改产品命令（命令名、别名、分组、参数声明、确认门槛、执行者）→ 改 `各单元的 commands.yaml`；写法、校验与补全由参数声明派生（`crates/cli/src/op.rs`），执行分派仍写在入口与终端层，表与分派的对齐由 `src/tests/commands.rs` 锁死。
 
 ## 本目录

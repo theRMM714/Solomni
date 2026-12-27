@@ -1,7 +1,7 @@
 # terminal（终端）
 
 > 定位：**托管交互式 PTY 终端**（开/写/resize/关/列/取输出）与**共享行编辑语义**——TUI / Web / 桌面共用；PTY 机制在内核 `open_pty`，终端设备事实在内核 `tty`。
-> 效力：规范｜核对：2026-12-12｜依据：`src/units/business/terminal/api.rs`
+> 效力：规范｜核对：2026-12-28｜依据：`src/units/business/terminal/api.rs`
 > 本目录是单元唯一细则入口：本页 → [`unit-map.md`](unit-map.md)；分层与依赖方向见 [direction.md](../architecture/direction.md)，业务边界判据见 [boundaries.md](../architecture/boundaries.md)。
 
 ## 管什么 / 不管什么
