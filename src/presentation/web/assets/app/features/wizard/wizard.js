@@ -273,7 +273,7 @@ async function openWizard(wsOrDraft) {
   const needBox = doc.createElement('div'); needBox.className = 'form-col';
   // 选中策略的参数：取值域由后端解析好（如虚拟根清单），界面只按下拉/输入框画。
   const paramBox = doc.createElement('div'); paramBox.className = 'form-col';
-  const gapHint = ui.hint('');
+  const gapBox = doc.createElement('div'); gapBox.className = 'callout-host hidden';
   /// 选中参数值在本机的事实（如虚拟根装了哪些运行能力、还缺什么）：按值查表，不按策略名分支。
   const guestHint = ui.hint('');
   function renderGuestHint() {
@@ -287,7 +287,7 @@ async function openWizard(wsOrDraft) {
   function syncGap() {
     const g = guestInfoNow();
     w.guestInfo = g;
-    if (!g || !g.ready) { gapHint.textContent = ''; gapHint.className = 'wf-hint hidden'; return; }
+    if (!g || !g.ready) { gapBox.innerHTML = ''; gapBox.className = 'callout-host hidden'; return; }
     const covered = {};
     (g.runtimes || []).forEach((c) => { covered[c] = true; });
     Object.keys((sandboxChoices && sandboxChoices.capabilities) || {}).forEach((c) => { covered[c] = true; });
@@ -297,12 +297,18 @@ async function openWizard(wsOrDraft) {
       const m = state.modules.find((x) => x.id === id);
       if (!m) continue;
       const miss = (m.runtimes || []).filter((c) => !covered[c]);
-      if (miss.length) lack.push(id + ' 需要 ' + miss.join('/'));
+      if (miss.length) lack.push({ id: id, miss: miss });
     }
-    gapHint.className = 'wf-hint' + (lack.length ? '' : ' hidden');
-    gapHint.textContent = lack.length
-      ? wizardCopy.gapLead + lack.join('；') + '。' + wizardCopy.gapDetail
-      : '';
+    if (!lack.length) { gapBox.innerHTML = ''; gapBox.className = 'callout-host hidden'; return; }
+    gapBox.className = 'callout-host';
+    gapBox.innerHTML = '';
+    gapBox.appendChild(ui.callout({
+      tone: 'warn',
+      title: wizardCopy.gapTitle,
+      text: wizardCopy.gapIntro,
+      items: lack.map((x) => ({ label: x.id, detail: '需要 ' + x.miss.join('、') })),
+      note: wizardCopy.gapNote,
+    }));
   }
   /// 按当前选中的策略重画：前置（缺什么、怎么补）+ 参数（取值域由后端给）。
   function renderSandbox() {
@@ -570,16 +576,16 @@ async function openWizard(wsOrDraft) {
       if (!(typeNow() || {}).roster) {
         modelWrap.appendChild(emptyHint('（代理会话走核心默认通道：模型按登记处的核心默认）'));
         if (!state.core) {
-          modelWrap.appendChild(ui.hint('（核心默认模型未设定：代理会话不能创建；先到「设置 → 模型与核心默认」选定）', 'warn'));
+          modelWrap.appendChild(ui.callout({ tone: 'warn', title: wizardCopy.cannotCreate, text: '核心默认模型未设定：代理会话不能创建；先到「设置 → 模型与核心默认」选定。' }));
         }
         return;
       }
       if (!state.models.length) {
-        modelWrap.appendChild(ui.hint('（未登记任何模型：不能创建会话。先到「设置 → 模型与核心默认」登记。）', 'warn'));
+        modelWrap.appendChild(ui.callout({ tone: 'warn', title: wizardCopy.cannotCreate, text: '未登记任何模型：不能创建会话。先到「设置 → 模型与核心默认」登记。' }));
         return;
       }
       if (!state.core && w.agents.some((a) => !a.model)) {
-        modelWrap.appendChild(ui.hint(wizardCopy.noCore, 'warn'));
+        modelWrap.appendChild(ui.callout({ tone: 'warn', title: wizardCopy.cannotCreate, text: wizardCopy.noCore }));
       }
     }
 
@@ -716,7 +722,7 @@ async function openWizard(wsOrDraft) {
     // 执行环境的拒因、当选档的参数与缺口紧跟选项：不能让人滚过其它字段才看见为什么不能选。
     c.body.appendChild(needBox);
     c.body.appendChild(paramBox);
-    c.body.appendChild(gapHint);
+    c.body.appendChild(gapBox);
     c.body.appendChild(docsField);
     c.body.appendChild(profileField);
     c.body.appendChild(partWrap);

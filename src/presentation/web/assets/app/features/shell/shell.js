@@ -60,24 +60,30 @@ async function refreshSnapshot() {
   if (registryChanged) registry.notify();
 }
 
+/// 顶部提示状态带：把一份 callout 规格画进宿主；空规格就整条收起。
+function paintCallout(selector, spec) {
+  const host = $(selector);
+  if (!host) return;
+  host.innerHTML = '';
+  if (!spec) { host.className = 'callout-host hidden'; return; }
+  host.className = 'callout-host';
+  host.appendChild(ui.callout({ density: 'banner', ...spec }));
+}
+
 /// 围栏横幅：本机机制缺项时提示——创建会话选用不了带围栏的执行环境，无沙箱不受影响。
 function renderFenceBanner() {
-  const box = $('#fence-banner');
-  const text = $('#fence-text');
-  if (!box || !text) return;
   const f = state.fence || {};
   const off = [];
   if (f.fs === false) off.push('文件系统围栏');
   if (f.net === false) off.push('网络围栏');
-  if (!off.length) {
-    box.className = 'fence-banner hidden';
-    text.textContent = '';
-    return;
-  }
-  box.className = 'fence-banner';
-  text.textContent = '本机缺' + off.join('、') + '：带围栏的执行环境创建时会被拒绝'
-    + (f.note ? '（' + f.note + '）' : '')
-    + '；可以改用「无沙箱」或换一台机器。';
+  if (!off.length) { paintCallout('#fence-banner', null); return; }
+  paintCallout('#fence-banner', {
+    tone: 'warn', title: shellCopy.fenceTitle,
+    text: '本机缺' + off.join('、') + '：带围栏的执行环境创建时会被拒绝'
+      + (f.note ? '（' + f.note + '）' : '')
+      + '；可以改用「无沙箱」或换一台机器。',
+    actions: [{ label: shellCopy.fenceAction, onClick: () => app.openSettingsHub('sandbox') }],
+  });
 }
 
 /// 目的：产品启动后的只读更新检查；有更新只亮横幅，不下载、不拦创建会话。
@@ -91,35 +97,27 @@ function checkUpdatesOnStartup() {
       if (r.guest && r.guest.available && r.guest.candidate) names.push('虚拟根 ' + r.guest.candidate.version);
       if (r.solomni_mini && r.solomni_mini.available && r.solomni_mini.candidate) names.push('solomni-mini ' + r.solomni_mini.candidate.version);
       if (!names.length) return;
-      const box = $('#update-banner');
-      const text = $('#update-text');
-      if (!box || !text) return;
-      text.textContent = '发现可用更新：' + names.join('、') + '。运行 solomni system update 查看并升级，或到 设置 → 安装与更新。';
-      box.className = 'fence-banner';
+      paintCallout('#update-banner', {
+        tone: 'info', title: shellCopy.updateTitle,
+        text: names.join('、') + '。运行 solomni system update 查看并升级，或到 设置 → 安装与更新。',
+        actions: [{ label: shellCopy.updateAction, onClick: () => app.openSettingsHub('updates', true) }],
+      });
     })
     .catch(() => {});
 }
 
 /// 基础工具链横幅：项目内缺失时列出缺失能力、宿主回退是否可授权、补全命令。
 function renderToolchainBanner() {
-  const box = $('#toolchain-banner');
-  const text = $('#toolchain-text');
-  if (!box || !text) return;
   const t = state.toolchains || {};
   const missing = Array.isArray(t.missing) ? t.missing : [];
-  if (!missing.length) {
-    box.className = 'fence-banner hidden';
-    text.textContent = '';
-    return;
-  }
+  if (!missing.length) { paintCallout('#toolchain-banner', null); return; }
   const fallback = t.fallback || {};
   const bad = missing.filter((id) => fallback[id] && fallback[id].fenced === false);
   const absent = missing.filter((id) => !fallback[id]);
   let msg = shellCopy.missingPrefix + missing.join('、') + '。' + shellCopy.provision;
   if (bad.length) msg += ' ' + shellCopy.fenced + bad.join('、') + shellCopy.fencedTail;
   if (absent.length) msg += ' ' + shellCopy.absent + absent.join('、') + '。';
-  text.textContent = msg;
-  box.className = 'fence-banner';
+  paintCallout('#toolchain-banner', { tone: 'warn', title: shellCopy.toolchainTitle, text: msg });
 }
 
 /* 传输（取批次、游标、断线重连）在 app/core/ws.js；这里只管裁剪对齐与批次的应用。
@@ -174,8 +172,6 @@ export function start() {
   $('#drawer-mask').onclick = () => app.closeDrawer();
   $('#btn-new-workspace').onclick = () => app.openWorkspaceWizard();
   $('#btn-settings').onclick = () => app.openSettingsHub('generate');
-  $('#fence-settings').onclick = () => app.openSettingsHub('sandbox');
-  $('#update-settings').onclick = () => app.openSettingsHub('updates', true);
   $('#btn-upload').onclick = () => app.pickUploadFile();
   app.setupSidebar();
 

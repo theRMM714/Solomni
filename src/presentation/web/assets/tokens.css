@@ -97,6 +97,7 @@
   --w-rail: 64px;
   --h-topbar: 44px;
   --w-read: 760px;
+  --w-callout: 640px;
   /* 输入卡的默认最小高度；窄屏在下方媒体查询里降到 80px，composer.js 从 computed style 读取。 */
   --h-composer: 96px;
   /* 控件与表单的稳定尺寸：高度统一，标签列与控件列各有上限（页面层只引用，不另写死值）。 */

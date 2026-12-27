@@ -51,7 +51,7 @@ function openSetupModal(target, onDone) {
         st = await api('GET', '/api/setup/status');
       } catch (e) {
         box.innerHTML = '';
-        box.appendChild(ui.hint('读不到依赖状态：' + e.message, 'err'));
+        box.appendChild(ui.callout({ tone: 'error', title: '读不到依赖状态', text: e.message }));
         return;
       }
       box.innerHTML = '';
@@ -60,7 +60,7 @@ function openSetupModal(target, onDone) {
       if (job.running) { watch(st); return; }
       const steps = (plan && plan.steps) || [];
       if (!steps.length) {
-        box.appendChild(ui.hint('这个执行环境不缺依赖：不需要补齐。', 'ok'));
+        box.appendChild(ui.callout({ tone: 'ok', title: '依赖已齐', text: '这个执行环境不需要补齐。' }));
         const close = btn('关闭', 'btn btn-block'); close.onclick = finish;
         box.appendChild(close);
         return;
