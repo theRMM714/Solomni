@@ -1705,19 +1705,46 @@ setTimeout(async () => {
       }
     } catch (e) { loadErrors.push("状态栏档位刷新检查失败：" + e.message); }
   }
+  // 连接三态 UI 与代次复位：右上角文案 / 灯色跟随监督器状态，旧进程的实时视图被清空。
+  let connUiRules = false;
+  let reconnectReset = false;
+  if (!loadErrors.length) {
+    try {
+      const r = vm.runInNewContext(`(function () {
+        setConn('reconnecting', { reason: '后端未启动', waitMs: 3000 });
+        const a = { text: document.querySelector('#conn-text').textContent, dot: document.querySelector('#conn-state .dot').className, cls: document.querySelector('#conn-state').className };
+        setConn('disconnected', { reason: '后端未启动', offline: false });
+        const b = { text: document.querySelector('#conn-text').textContent, dot: document.querySelector('#conn-state .dot').className, cls: document.querySelector('#conn-state').className };
+        setConn('connected', {});
+        const c = { text: document.querySelector('#conn-text').textContent, dot: document.querySelector('#conn-state .dot').className, cls: document.querySelector('#conn-state').className };
+        const s = { lines: [{ text: 'old' }], live: [{ kind: 'msg' }], hydrated: true, running_known: true, running: true, sending: true, floor: 9, liveSeq: 2 };
+        state.sessions.set('reconnect-check', s);
+        resetForReconnect();
+        const resetOk = s.lines.length === 0 && s.live.length === 0 && !s.hydrated && !s.running_known && !s.running && !s.sending && s.floor === undefined && progress.seq === 0;
+        state.sessions.delete('reconnect-check');
+        return { a: a, b: b, c: c, resetOk: resetOk };
+      })()`, sandbox);
+      connUiRules = r.a.text === '重连中…' && r.a.dot.includes('dot-warn') && r.a.cls.includes('conn-reconnecting')
+        && r.b.text === '已断连' && r.b.dot.includes('dot-bad') && r.b.cls.includes('conn-disconnected')
+        && r.c.text === '已连接' && r.c.dot.includes('dot-ok') && r.c.cls.includes('conn-connected');
+      reconnectReset = r.resetOk;
+      if (!connUiRules) loadErrors.push("连接三态 UI 检查：" + JSON.stringify(r));
+      if (!reconnectReset) loadErrors.push("重连复位检查：" + JSON.stringify(r));
+    } catch (e) { loadErrors.push("连接状态检查失败：" + e.message); }
+  }
   const ok = alerts.length === 0 && loadErrors.length === 0 && rendered && tierWarned && identityKept
     && pollConn === "已连接" && pollApplied && hydratedHistory && liveReplaced && liveClearedOnIdle && toolReasoningRendered
     && snapshotApplies && readonlyRule && continueBarRules
     && taskButtonRule && decisionCardRule && onlyLastStreams && liveMarkdown && lineRule && toolOnlyReasoning && incrementalAppend && loopFoldDom && nestedScroll && nestedRestore && pendingReplaced && noticeRow && modalDismiss && runningRules && atMenuRefetches && slashMenu
     && wizardProxy && wizardBlocked && sessionNoteRule && historyRunTag && fenceBanner && flowView && flowSwitch && tabLadder
-    && statusBarRules && thinkingMenuRules && shellCardRules && statusbarRefresh && consoleErrors.length === 0;
+    && statusBarRules && thinkingMenuRules && shellCardRules && statusbarRefresh && connUiRules && reconnectReset && consoleErrors.length === 0;
   if (!ok) {
     console.log("alerts（原生弹窗被调用的次数，应为 0）:", JSON.stringify(alerts));
     console.log("notice 渲染:", rendered, "| 虚拟机档不可用提示:", tierWarned, "| 身份标题保留:", identityKept);
     console.log("轮询状态点:", JSON.stringify(pollConn), "| 事件已应用:", pollApplied, "| 盘上转录已补:", hydratedHistory, "| 流式被替换:", liveReplaced, "| 空闲清理:", liveClearedOnIdle, "| 思维链:", toolReasoningRendered);
     console.log("重置快照重置:", snapshotApplies, "| 只读会话:", readonlyRule, "| 只读条恢复入口:", continueBarRules, "| notice 行:", noticeRow, "| 弹层判据:", modalDismiss, "| tool-only 思维链:", toolOnlyReasoning, "| 增量追加:", incrementalAppend, "| 回合折叠:", loopFoldDom, "| 双滚动:", nestedScroll, "| 双滚动重建恢复:", nestedRestore, "| 乐观替换:", pendingReplaced);
     console.log("流式 Markdown:", liveMarkdown, "| 运行态归一（事件为准 / 快照只对账）:", runningRules, "| @ 菜单每次重拉:", atMenuRefetches, "| / 命令菜单:", slashMenu);
-    console.log("向导代理形态:", wizardProxy, "| 字段帮助:", wizardHelp, "| 会话级说明:", sessionNoteRule, "| 侧栏运行态:", historyRunTag, "| 围栏横幅:", fenceBanner, "| 流程视图:", flowView, "| 流程随会话切换:", flowSwitch, "| 标签梯级:", tabLadder, "| 状态栏:", statusBarRules, "| 档位刷新:", statusbarRefresh);
+    console.log("向导代理形态:", wizardProxy, "| 字段帮助:", wizardHelp, "| 会话级说明:", sessionNoteRule, "| 侧栏运行态:", historyRunTag, "| 围栏横幅:", fenceBanner, "| 流程视图:", flowView, "| 流程随会话切换:", flowSwitch, "| 标签梯级:", tabLadder, "| 状态栏:", statusBarRules, "| 档位刷新:", statusbarRefresh, "| 连接三态:", connUiRules, "| 重连复位:", reconnectReset);
     console.log("应用侧 console.error:", JSON.stringify(consoleErrors.slice(0, 3)));
     console.log("loadErrors:", JSON.stringify(loadErrors));
   }

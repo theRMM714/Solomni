@@ -204,6 +204,7 @@ select.field-input { cursor: pointer; }
 .callout-info .callout-mark, .callout-info .callout-title { color: var(--color-accent); }
 .callout-ok { background: var(--color-ok-weak); }
 .callout-ok .callout-mark, .callout-ok .callout-title { color: var(--color-ok); }
+.callout + .callout { margin-top: var(--sp-2); }
 .callout.callout-banner {
   width: 100%; max-width: none; margin: 0; border-radius: 0; border-inline: 0;
   padding-inline: max(var(--sp-4), calc((100% - var(--w-callout)) / 2));
