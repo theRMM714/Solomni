@@ -16,7 +16,8 @@ pub mod routes;
 mod ws;
 use serde_json::json;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// 目的：默认监听端口（CLI 的 web 命令与启动参数共用这一个来源）。
 pub const DEFAULT_PORT: u16 = 3081;
@@ -102,34 +103,33 @@ pub(crate) fn serve_until(
     // 日志经**入站面**（faces.log）取——呈现层不持有端口对象。
     let log = Arc::clone(&faces.log);
     let fence = Arc::new(fence.clone());
-    // WS 服务（隔离 async 适配器）：独占回环端口，地址经 /api/state 广播给前端。
+    // WS 服务（隔离 async 适配器）：独占回环端口，地址与进程代次经 /api/ws 与 /api/state 广播。
+    let boot_id = new_boot_id();
     let ws_faces = faces.clone();
+    let ws_boot = boot_id.clone();
     let mut ws_server = net::serve_ws(0, "web-ws", move |ws| {
         let f = ws_faces.clone();
-        async move { ws::handle(ws, f).await }
+        let boot = ws_boot.clone();
+        async move { ws::handle(ws, f, boot).await }
     })?;
     let ws_url = ws_server.url();
+    let transport = WebTransport { ws_url, boot_id };
     let handler = {
         let faces = faces.clone();
         let fence = Arc::clone(&fence);
         let log = Arc::clone(&log);
-        let ws_url = ws_url.clone();
+        let transport = transport.clone();
         move |call: Call| {
             log.info("web::request", &format!("{} {}", call.method, call.path));
-            let (code, headers, text) =
-                route(&faces, &fence, &log, &call.method, &call.path, &call.body);
-            // 状态响应附带 WS 地址（传输事实，由传输层附加，不进 route 契约表）。
-            let body = if code == 200 && call.path.split('?').next() == Some("/api/state") {
-                match serde_json::from_str::<serde_json::Value>(&text) {
-                    Ok(mut v) => {
-                        v["ws_url"] = serde_json::json!(ws_url);
-                        v.to_string()
-                    }
-                    Err(_) => text,
-                }
-            } else {
-                text
-            };
+            let (code, headers, body) = route_with_transport(
+                &faces,
+                &fence,
+                &log,
+                &call.method,
+                &call.path,
+                &call.body,
+                &transport,
+            );
             Answer {
                 code,
                 headers: headers
@@ -154,6 +154,29 @@ pub(crate) fn serve_until(
     faces.terminal.close_all();
     println!("[提示] 已离开转录中心，回到终端。");
     Ok(())
+}
+
+/// 目的：传输层事实——当前 WS 地址与服务进程代次；不承载业务状态。
+#[derive(Clone, Default)]
+pub(crate) struct WebTransport {
+    /// 目的：当前进程提供的 WebSocket 根地址。
+    pub(crate) ws_url: String,
+    /// 目的：进程启动时生成的连接代次；重启后变化，前端据此重置事件游标。
+    pub(crate) boot_id: String,
+}
+
+fn new_boot_id() -> String {
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!(
+        "{:x}-{:x}-{:x}",
+        nanos,
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    )
 }
 
 type Reply = (u16, Vec<(&'static str, String)>, String);
@@ -213,6 +236,7 @@ const POLL_WAIT: Duration = Duration::from_secs(20);
 const POLL_TICK: Duration = Duration::from_millis(300);
 
 /// 目的：分发一次请求。**契约测试直接调它**（不经过 socket），逐条路由验成功/错误/空/边界。
+#[cfg(test)]
 pub(crate) fn route(
     faces: &Faces,
     fence: &FenceInfo,
@@ -220,6 +244,27 @@ pub(crate) fn route(
     method: &str,
     url: &str,
     body: &str,
+) -> Reply {
+    route_with_transport(
+        faces,
+        fence,
+        log,
+        method,
+        url,
+        body,
+        &WebTransport::default(),
+    )
+}
+
+/// 目的：按路由目录分发，并把传输层事实（WS 地址 / 进程代次）附进状态与发现响应。
+pub(crate) fn route_with_transport(
+    faces: &Faces,
+    fence: &FenceInfo,
+    log: &Arc<dyn crate::units::business::runtime::api::LogOps + Send + Sync>,
+    method: &str,
+    url: &str,
+    body: &str,
+    transport: &WebTransport,
 ) -> Reply {
     // 匹配交给路由目录；`id` 是分发键，所以代码与目录不会各写一份路径规则。
     let Some(m) = routes::matches(method, url) else {
@@ -261,8 +306,19 @@ pub(crate) fn route(
             ok_json(json!({ "lines": snap, "head": head, "oldest": oldest }))
         }
 
+        "ws" => ok_json(json!({
+            "ws_url": transport.ws_url,
+            "boot_id": transport.boot_id,
+        })),
+
         "state" => match state_json(faces, fence) {
-            Ok(v) => ok_json(v),
+            Ok(mut v) => {
+                if let Some(obj) = v.as_object_mut() {
+                    obj.insert("ws_url".to_string(), json!(transport.ws_url));
+                    obj.insert("boot_id".to_string(), json!(transport.boot_id));
+                }
+                ok_json(v)
+            }
             Err(e) => complaint(400, e),
         },
 

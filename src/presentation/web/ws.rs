@@ -3,8 +3,6 @@
 //! 不管：WS 协议与监听（内核 serve_ws）、事件台/终端业务（Faces 入站面）、路由目录（HTTP 侧）。
 //! 联动：web.rs serve 起内核 WS 服务时把本 handler 交它；事实经 faces.events / faces.terminal。
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
@@ -27,8 +25,8 @@ fn err(msg: impl Into<String>) -> WsMessage {
     text(json!({ "type": "error", "message": msg.into() }))
 }
 
-/// 目的：一条 WS 连接的生命周期——读客户端消息分发，写由出站通道统一送。
-pub async fn handle(ws: WsStream, faces: Faces) {
+/// 目的：一条 WS 连接的生命周期——先送进程代次 hello，收 subscribe 后推事件，再分发终端消息。
+pub async fn handle(ws: WsStream, faces: Faces, boot_id: String) {
     let (mut writer, mut reader) = ws.split();
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<WsMessage>();
 
@@ -41,39 +39,16 @@ pub async fn handle(ws: WsStream, faces: Faces) {
         }
     });
 
-    // 事件推送：订阅全部事件（sid=None），前端按会话应用；游标共享，subscribe 可重置。
-    let event_since = Arc::new(AtomicU64::new(0));
-    let ev_faces = faces.clone();
-    let ev_tx = tx.clone();
-    let ev_since = Arc::clone(&event_since);
-    let event_handle = tokio::spawn(async move {
-        loop {
-            let since = ev_since.load(Ordering::Relaxed);
-            let f = ev_faces.clone();
-            let snap = tokio::task::spawn_blocking(move || {
-                f.events.wait_snapshot(None, since, Instant::now() + WAIT)
-            })
-            .await;
-            let Ok((lines, head, oldest)) = snap else {
-                break;
-            };
-            if !lines.is_empty() {
-                let arr: Vec<Value> = lines.iter()
-                    .map(|l| json!({ "seq": l.seq, "sid": l.sid, "events": super::ev_json(&l.events) }))
-                    .collect();
-                if ev_tx
-                    .send(text(
-                        json!({ "type": "events", "lines": arr, "head": head, "oldest": oldest }),
-                    ))
-                    .is_err()
-                {
-                    break;
-                }
-                ev_since.store(head, Ordering::Relaxed);
-            }
-        }
-    });
+    // 握手先告诉客户端服务端代次与当前水位；客户端决定续传还是重新同步后再订阅。
+    let (_, head, oldest) = faces.events.snapshot(None, u64::MAX);
+    let _ = tx.send(text(json!({
+        "type": "hello",
+        "boot_id": boot_id,
+        "head": head,
+        "oldest": oldest,
+    })));
 
+    let mut event_handle: Option<tokio::task::JoinHandle<()>> = None;
     let mut opened: Vec<String> = Vec::new();
     while let Some(Ok(msg)) = reader.next().await {
         if msg.is_close() {
@@ -91,10 +66,40 @@ pub async fn handle(ws: WsStream, faces: Faces) {
             .to_string();
         match kind {
             "subscribe" => {
-                event_since.store(
-                    v.get("since").and_then(|s| s.as_u64()).unwrap_or(0),
-                    Ordering::Relaxed,
-                );
+                if event_handle.is_some() {
+                    continue;
+                }
+                let mut since = v.get("since").and_then(|s| s.as_u64()).unwrap_or(0);
+                let ev_faces = faces.clone();
+                let ev_tx = tx.clone();
+                event_handle = Some(tokio::spawn(async move {
+                    loop {
+                        let f = ev_faces.clone();
+                        let snap = tokio::task::spawn_blocking(move || {
+                            f.events.wait_snapshot(None, since, Instant::now() + WAIT)
+                        })
+                        .await;
+                        let Ok((lines, head, oldest)) = snap else {
+                            break;
+                        };
+                        if lines.is_empty() {
+                            if ev_tx.is_closed() {
+                                break;
+                            }
+                            continue;
+                        }
+                        let arr: Vec<Value> = lines.iter()
+                            .map(|l| json!({ "seq": l.seq, "sid": l.sid, "events": super::ev_json(&l.events) }))
+                            .collect();
+                        if ev_tx
+                            .send(text(json!({ "type": "events", "lines": arr, "head": head, "oldest": oldest })))
+                            .is_err()
+                        {
+                            break;
+                        }
+                        since = head;
+                    }
+                }));
             }
             "term_open" => {
                 let workspace = v
@@ -208,7 +213,9 @@ pub async fn handle(ws: WsStream, faces: Faces) {
     }
 
     // 断线：停推送任务，收掉本连接开的终端（终端是运行期态，连接没了就收）。
-    event_handle.abort();
+    if let Some(handle) = event_handle.take() {
+        handle.abort();
+    }
     writer_handle.abort();
     for id in opened {
         let _ = faces.terminal.close(&id);

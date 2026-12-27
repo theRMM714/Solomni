@@ -281,8 +281,9 @@ if (!loadErrors.length) {
     const labels = () => walk(page, []).filter((n) => String(n.className) === "mod-chip-label").map((n) => String(n.textContent));
     input.value = "  "; add.onclick();
     if (labels().length !== 4) return false;
-    const err = walk(page, []).find((n) => String(n.className).indexOf("cfg-hint") === 0 && String(n.textContent).indexOf("不能为空") >= 0);
-    if (!err) return false;
+    const err = walk(page, []).find((n) => String(n.className).indexOf("callout-text") === 0 && String(n.textContent).indexOf("不能为空") >= 0);
+    const errCard = walk(page, []).find((n) => String(n.className).split(" ").includes("callout-error"));
+    if (!err || !errCard) return false;
     input.value = "off"; add.onclick();
     if (labels().filter((x) => x === "off").length !== 1) return false;
     input.value = "xhigh"; add.onclick();

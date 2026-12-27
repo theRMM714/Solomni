@@ -40,6 +40,11 @@ w1.readonly = true; w1.continue_action = null;
 s.projectSnapshot(st, { sessions: [{ sid: "w1", continue: { id: "c" } }] });
 check(w1.continue_action === null, "只读视图不显示上下文继续");
 
+s.projectSnapshot(st, { sessions: [{ sid: "w1", permission_profile: "offline", permission_label: "离线" }] });
+check(w1.permission_profile === "offline" && w1.permission_label === "离线", "权限字段随快照更新");
+s.projectSnapshot(st, { sessions: [{ sid: "w1", permission_profile: "", permission_label: "" }] });
+check(w1.permission_profile === "" && w1.permission_label === "", "权限空值也覆盖旧档（不拿旧值兜底）");
+
 const errs = [];
 const reg = s.createRegistryWatch(st, (e) => errs.push(e.message));
 let hits = 0;

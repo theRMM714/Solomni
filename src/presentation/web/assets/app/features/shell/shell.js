@@ -1,15 +1,24 @@
-/* 目的：应用外壳：拉 /api/state 并重画、登记处变化的广播、围栏/工具链横幅、WS 传输的接线与连接状态。
- * 管：一次状态刷新要重画哪些地方、登记处指纹没变就不重画、事件流三条回调（裁剪对齐 / 批次应用 / 出错）怎么接、启动接线。
- * 不管：各功能怎么画（只调 app.* 上的入口）；事件吸收与渲染本身（见 features/transcript/）。
+/* 目的：应用外壳：拉 /api/state 并重画、登记处变化的广播、顶部统一提示状态带、WS 连接状态与重启后重同步。
+ * 管：一次状态刷新要重画哪些地方、登记处指纹没变就不重画、事件流回调怎么接、连接三态 UI、网络/可见唤醒、进程代次切换后的状态与历史重建。
+ * 不管：各功能怎么画（只调 app.* 上的入口）；事件吸收与渲染本身（见 features/transcript/）；重连退避与发现协议（见 core/ws.js）。
  * 联动：由 app/main.js 最后装配，并在所有功能挂好后调用 start()。 */
 
 import { shellCopy } from './copy.js';
 
-let doc, state, stores, api, ui, app;
+let g, doc, state, stores, api, ui, app;
 let registry;
 let eventStream;
 const loadWork = (...a) => app.loadWork(...a);
 const $ = (sel) => doc.querySelector(sel);
+
+const CONN_VIEW = {
+  connecting: { dot: 'dot-warn', text: '连接中…', label: '连接中' },
+  connected: { dot: 'dot-ok', text: '已连接', label: '已连接' },
+  reconnecting: { dot: 'dot-warn', text: '重连中…', label: '重连中' },
+  disconnected: { dot: 'dot-bad', text: '已断连', label: '已断连' },
+};
+let connPhase = 'connecting';
+let connInfo = {};
 
 /** 模型下拉的选项：needEmpty = 带「（核心默认）」空项（会话配置用）。 */
 function modelOptions(current, needEmpty) {
@@ -51,8 +60,9 @@ async function refreshSnapshot() {
   if (opened.length) app.renderTabs();
   const cur = app.activeSession();
   // 没有会话也要画主区：空态与「新建工作」入口是首屏唯一的去处。
-  if (!cur) { app.renderStream(true); app.syncComposer(null); }
+  if (!cur) { app.renderStream(true); app.syncComposer(null); app.syncStatusbar(null); }
   if (cur) {
+    app.syncStatusbar(cur);
     app.syncTyping(cur); app.syncSendButton(cur); app.syncComposer(cur);
     // 提交信息不塞进每 3 秒的 /api/state：按需、低频刷新（后台 agent 提交也能跟上）。
     if (!cur.workAt || Date.now() - cur.workAt > 15000) loadWork(cur.sid);
@@ -126,10 +136,68 @@ function renderToolchainBanner() {
 
 function pollLoop() { return eventStream.run(); }
 
-function setConn(ok, err) {
-  $('#conn-state .dot').className = 'dot ' + (ok ? 'dot-ok' : 'dot-bad');
-  $('#conn-text').textContent = ok ? '已连接' : '重连中…';
-  if (!ok) console.warn('事件流连接失败：', err || '');
+/// 连接三态：绿=已连接（握手完成），黄=连接中/重连中，红=已断连（宽限期后或浏览器离线）；颜色之外始终有文字。
+function setConn(phase, info) {
+  const prev = connPhase;
+  connPhase = CONN_VIEW[phase] ? phase : 'disconnected';
+  connInfo = info || {};
+  const view = CONN_VIEW[connPhase];
+  const btn = $('#conn-state');
+  const dot = $('#conn-state .dot');
+  const text = $('#conn-text');
+  if (dot) dot.className = 'dot ' + view.dot;
+  if (text) text.textContent = view.text;
+  const wait = connInfo.waitMs > 0 ? '；约 ' + Math.ceil(connInfo.waitMs / 1000) + ' 秒后自动重试' : '';
+  const reason = connInfo.reason || view.label;
+  if (btn) {
+    btn.className = 'conn-state conn-' + connPhase;
+    btn.title = connPhase === 'connected' ? '事件流已连接' : reason + wait + '；点击查看详情';
+    btn.setAttribute('aria-label', '连接状态：' + view.label + (connPhase === 'connected' ? '' : '。' + reason));
+  }
+  if (btn && typeof btn.getAttribute === 'function' && btn.getAttribute('aria-expanded') === 'true') ui.closePopover();
+  if (prev !== connPhase && connPhase !== 'connected') console.warn('事件流连接状态：', reason);
+}
+
+/// 连接状态详情：原因、后端代次、重试安排与“立即重试”；已连接时也能点开确认链路。
+function openConnPanel() {
+  const btn = $('#conn-state');
+  if (!btn) return;
+  if (typeof btn.getAttribute === 'function' && btn.getAttribute('aria-expanded') === 'true') { ui.closePopover(); return; }
+  const view = CONN_VIEW[connPhase];
+  const box = doc.createElement('div'); box.className = 'conn-panel';
+  const title = doc.createElement('div'); title.className = 'conn-panel-title'; title.textContent = '连接状态 · ' + view.label; box.appendChild(title);
+  const row = (label, value) => {
+    const r = doc.createElement('div'); r.className = 'conn-panel-row';
+    const k = doc.createElement('span'); k.className = 'k'; k.textContent = label;
+    const v = doc.createElement('span'); v.className = 'v'; v.textContent = value;
+    r.appendChild(k); r.appendChild(v); box.appendChild(r);
+  };
+  if (connInfo.reason) row(connPhase === 'connected' ? '状态' : '原因', connInfo.reason);
+  if (connInfo.bootId) row('后端代次', String(connInfo.bootId).slice(0, 12));
+  if (connPhase !== 'connected') {
+    row('重试', connInfo.offline ? '恢复联网后自动重连' : (connInfo.waitMs > 0 ? Math.ceil(connInfo.waitMs / 1000) + ' 秒后自动重试' : '立即重试'));
+    if (connInfo.attempt) row('已尝试', connInfo.attempt + ' 次');
+  }
+  const note = doc.createElement('div'); note.className = 'popover-note';
+  note.textContent = connPhase === 'connected' ? '事件流与终端共用这条连接。' : '断线期间会自动重试；点击下方按钮可立即再试。';
+  box.appendChild(note);
+  if (connPhase !== 'connected') {
+    const retry = ui.btn('立即重试', 'btn btn-primary');
+    retry.onclick = () => { ui.closePopover(); eventStream.retryNow('manual'); };
+    box.appendChild(retry);
+  }
+  ui.popover(btn, box, { label: '连接状态', placement: 'bottom' });
+}
+
+/// 后端进程换了一代：清掉旧进程的实时视图，再用 /api/state 与 /api/history 全量重建打开中的会话。
+async function resyncConnection() {
+  app.resetForReconnect();
+  await refreshState();
+  const opened = Array.from(state.sessions.values()).filter((s) => !s.hydrated && !s.hydrating);
+  await Promise.all(opened.map((s) => app.hydrateHistory(s)));
+  app.renderAll();
+  const cur = app.activeSession();
+  if (cur) { app.syncTyping(cur); app.syncSendButton(cur); app.syncComposer(cur); }
 }
 
 /// 事件应用/渲染出错：**不是断线**（连接好着，是界面自己没处理对）。
@@ -145,17 +213,25 @@ function eventError(err) {
 }
 
 export function mount(root, deps) {
-  ({ doc, state, stores, api, ui, app } = deps);
+  ({ g, doc, state, stores, api, ui, app } = deps);
   // 登记处一变，所有已打开的分页都跟着同步列表与下拉选项（stores.createRegistryWatch）。
   registry = stores.createRegistryWatch(state, (e) => console.error("登记处视图刷新失败：", e));
-  // 传输（取批次、游标、断线重连）在 core/ws.js；这里只接三条回调。
+  // 传输（取批次、游标、发现、退避、代次握手）在 core/ws.js；这里只接状态、裁剪、批次与出错四条回调。
   eventStream = deps.createWsStream({
-    onConn: setConn,
+    onStatus: setConn,
     onTrim: (...a) => app.trimAlign(...a),
     onLines: (...a) => app.applyLines(...a),
     onError: eventError,
   });
-  Object.assign(root, { modelOptions, registry, onRegistryChange, refreshState, renderFenceBanner, renderToolchainBanner, eventStream, pollLoop, setConn, eventError });
+  if (g && g.addEventListener) {
+    g.addEventListener('online', () => eventStream.retryNow('online'));
+    g.addEventListener('offline', () => eventStream.retryNow('offline'));
+  }
+  if (doc && doc.addEventListener) {
+    doc.addEventListener('visibilitychange', () => { if (!doc.hidden) eventStream.retryNow('visible'); });
+  }
+  setConn('connecting', { reason: '正在连接事件流' });
+  Object.assign(root, { modelOptions, registry, onRegistryChange, refreshState, renderFenceBanner, renderToolchainBanner, eventStream, pollLoop, setConn, eventError, resyncConnection, openConnPanel });
 }
 
 /* 启动接线：输入区、抽屉遮罩、首次刷新；由 main.js 在所有功能挂好之后调用。 */
@@ -173,9 +249,10 @@ export function start() {
   $('#btn-new-workspace').onclick = () => app.openWorkspaceWizard();
   $('#btn-settings').onclick = () => app.openSettingsHub('generate');
   $('#btn-upload').onclick = () => app.pickUploadFile();
+  $('#conn-state').onclick = openConnPanel;
   app.setupSidebar();
 
   refreshState()
-    .then(() => { checkUpdatesOnStartup(); pollLoop(); })
+    .then(() => { eventStream.prime(state.wsBootId); checkUpdatesOnStartup(); pollLoop(); })
     .catch((err) => ui.notice('初始化失败', err.message, 'err'));
 }

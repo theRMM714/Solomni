@@ -33,7 +33,7 @@
   子会话拿完整的一份（含定稿行）。客户端打开哪个标签页读哪条流，不靠"从别人的流里猜自己"。
 - **连接状态只看事件流的取用**：客户端把"取事件失败"（服务没起来 / 连接断了）与"事件应用/渲染出错"分开——
   后者不是断线，如实报错并留在日志里；两类都要落到日志，不能只亮状态点
-  （传输层 `src/presentation/web/assets/app/core/events.js` 把两类分别交给 `onConn` / `onError`）。
+   （传输层 `src/presentation/web/assets/app/core/ws.js` 把两类分别交给 `onStatus` / `onError`）。
 - **客户端请求有界**：`api()` 的一次调用可以带 `timeoutMs`（`src/presentation/web/assets/app/core/http.js`）——
   到点用 `AbortSignal` 中止并抛带 `timeout: true` / `status: 0` 的 `Error`；不带就不设上限
   （建会话、补编、上传都是长动作，按固定秒数掐会误杀）。**装饰性的状态读取必须给上限**
@@ -75,9 +75,13 @@
 ### 传输选择：WebSocket（事件台契约不变）
 
 事件台是**服务端单向推送**（命令走普通 HTTP POST）。实时传输用 **WebSocket**：内核入站回环 WS 适配器
-（`kernel::api::net::serve_ws`，隔离的 async 适配器，独占一个回环端口）承载，地址经 `/api/state` 的 `ws_url`
-广播给前端。一条连接**多路复用**事件推送与托管终端 I/O（`web/ws.rs`）：客户端连上发 `subscribe{since}`，
-服务端把事件批 `{type:"events",lines,head,oldest}` 推下来；终端开/写/resize/关/订阅与输出走同一连接。
+（`kernel::api::net::serve_ws`，隔离的 async 适配器，独占一个回环端口）承载。连接地址与进程代次 `boot_id` 由轻量发现接口
+`GET /api/ws` 下发，`/api/state` 也带同一份 `ws_url` / `boot_id`；每次连接或重连前先取当前地址。一条连接
+**多路复用**事件推送与托管终端 I/O（`web/ws.rs`）：服务端连上先发 `hello{boot_id,head,oldest}`，客户端据此决定续传或重同步，
+随后发 `subscribe{since}`；服务端把事件批 `{type:"events",lines,head,oldest}` 推下来，终端开/写/resize/关/订阅与输出走同一连接。
+`boot_id` 变了表示后端进程已重启：客户端先重置游标、重拉 `/api/state` 与打开会话历史并把水位对齐，再按新代次订阅；同一 `boot_id`
+的临时断线保留游标续传。连接监督器按指数退避（1s 起、15s 封顶、±20% 抖动）重试，`online` / 页面重新可见时立即重试；
+浏览器离线直接标为已断连且不空转建连，恢复联网后继续自动重连。
 `oldest` 是事件台里**还留着的最老序号**：事件台会裁剪（`BUS_MAX`/`BUS_KEEP`），`since` 之后那段
 可能已永久丢失——客户端据此**重新对齐**（拉一次历史重放），而不是按 `seq` 干等
 （干等会让后续批次全部滞留，只有刷新页面才恢复）。
@@ -126,6 +130,7 @@
 | GET | `/assets/{*path}` | 静态资源 | — | 编译期嵌入表里的文件 | 200, 404 |
 | GET | `/api/events` | 事件台（`EventBus`） | 查询 `sid` / `since` | `{lines:[{seq,sid,events}],head,oldest}` | 200 |
 | GET | `/api/state` | `ModulesOps::roster / module_enabled / service_enabled` + `SessionOps::session_views` + `RegistryOps` + `HistoryOps::list` | — | `{modules,services,rejected,fence,providers,models,core,agents,settings,vault,admission,session_types,sessions,history}`（`vault` 是 `unlocked` / `locked`）（`session_types` 是会话类型表给界面看的那份 `{kind,name,hint,flows,roster,needs_task,min_agents,agent_visible}`（`agent_visible` = agent 能不能经 `create_session` 建它；人的向导不看它）：向导与侧栏的名字都查它，前端不复制类型知识；`sessions[].worktree` 表示这条会话是否使用独立工作树（新建向导按它选择，创建后只读），`/api/tiers` 按 `workspace` 与 `worktree` 判执行环境可用性；`sessions[].sandbox_capabilities` 是所选执行环境策略声明的能力 id 清单（与 `/api/tiers` 的 `decl.capabilities` 同源；空 = 没声明任何能力），界面据此隐藏策略不具备的控件（如无网络能力时不显示网络档位）；`sessions[].kind` 是类型 id、`sessions[].flows` 有没有流程、`sessions[].auto` 是不是代理式（决定权整块交给核心）；`modules[].runtimes` 是模块声明的运行能力，创建向导据此预判虚拟根够不够；`modules[].version` 是模块自己的版本、`modules[].system` 是给 agent 的说明（模块页直接显示），`modules[].enabled` 与 `modules[].services[].enabled` 是**有效启停**；`services` 是常驻服务的**运行态** `{module,name,adapter,state,reason,operations}`；`sessions[].pending` 是**当前那张裁决卡**的快照，与推的 `decision_card` 同一份；`sessions[].context` 是最近一次模型调用的上下文用量，只对 `Session::Single`（single / proxy / agent 子会话）存在，生成中省略（由 `usage` 事件逐次更新）；`sessions[].usage_totals` 是 meta 里累计的模型花费（calls / prompt / completion / cache_read / cache_creation，全零 = 还没落过精确调用；生成中的会话在 meta 累计上叠加这次生成已发生的真实调用，会话交回后并进 meta 并摘掉增量——不重复计）；`sessions[].context_docs` 是工作根 meta 的约定文档名单（相对路径数组，顺序即注入顺序，空 = 不跟踪），编辑走动作 `set_context_docs`；`sessions[].shell` 是最近一次 shell 的运行状态（读工具行的结构化事实 `tool.shell`，不解析回执正文），没跑过就是 null；`i18n` 是回执说明的界面词表 `{lang,available,messages}`——语言按设置协商，`messages` 是稳定码到模板源文本的映射，前端只做 `{ $arg }` 替换；`admission` 是本机并发准入快照 `{outbound,processes,loopback,recent}`，每闸给 `{resource,active,queued,peak,refused}`，`recent` 是最近 64 条拒绝事件） | 200, 400 |
+| GET | `/api/ws` | 传输元数据 | — | `{ws_url,boot_id}` | 200 |
 | GET | `/api/modules/{id}/config` | `ModulesOps::config_values + SecretOps::declared` | — | `{module,version,groups,values,secrets,vault}`（声明含分组 / 字段类型 / 条件显示；`values` 是非秘密有效值；`secrets` 每项给 `configured` / `label` / `desc`，秘密值永不回显；`vault` 是 `unlocked` / `locked`） | 200, 400 |
 | GET | `/api/commands` | `CommandOps::list` | 查询 `sid` | `{commands:[{id,desc,params,available,reason}]}` | 200, 400 |
 | POST | `/api/commands/{id}` | `CommandOps::execute` | `{…按动作声明}` | `{head}` / `{events}`（重放快照） / `{ok,…}` | 200, 400 |

@@ -75,8 +75,16 @@ export function boot(g) {
     g, doc, state, stores: stateStore, api, ui, app,
     // 事件流要宿主提供的 fetch / setTimeout，由这里收口，功能自己不碰宿主。
     createWsStream: (hooks) => createWsStream({
-      wsUrl: () => state.wsUrl || null,
+      discover: async () => {
+        const r = await api('GET', '/api/ws', null, { timeoutMs: 5000 });
+        state.wsUrl = r.ws_url || null;
+        state.wsBootId = r.boot_id || null;
+        return r;
+      },
+      isOnline: () => !(g.navigator && g.navigator.onLine === false),
+      onEpochReset: (bootId) => app.resyncConnection ? app.resyncConnection(bootId) : undefined,
       setTimeout: (fn, ms) => g.setTimeout(fn, ms),
+      clearTimeout: (t) => g.clearTimeout(t),
       WebSocket: (url) => new g.WebSocket(url),
       ...hooks,
     }),

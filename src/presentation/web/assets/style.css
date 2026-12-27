@@ -16,10 +16,23 @@ body {
 }
 .brand { font-weight: 700; letter-spacing: .5px; }
 .brand-sub { color: var(--color-text-dim); font-weight: 400; font-size: var(--fs-s); margin-left: 6px; }
-.conn-state { margin-left: auto; font-size: var(--fs-s); color: var(--color-text-dim); display: flex; align-items: center; gap: 6px; }
-.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.conn-state {
+  margin-left: auto; display: flex; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2); background: none; border: 1px solid transparent;
+  border-radius: var(--r-pill); color: var(--color-text-dim);
+  font: inherit; font-size: var(--fs-s); cursor: pointer;
+}
+.conn-state:hover { color: var(--color-text); background: var(--color-surface-2); border-color: var(--color-border); }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
 .dot-ok { background: var(--color-ok); }
+.dot-warn { background: var(--color-warn); }
 .dot-bad { background: var(--color-err); }
+.conn-panel { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 240px; max-width: 320px; }
+.conn-panel-title { font-size: var(--fs-base); font-weight: 600; }
+.conn-panel-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); font-size: var(--fs-s); }
+.conn-panel-row .k { color: var(--color-text-dim); }
+.conn-panel-row .v { text-align: right; word-break: break-word; }
+.conn-panel .btn { align-self: flex-start; }
 
 /* ---- 顶部提示状态带：组件在 ui.css，宿主只负责占位与显隐 ---- */
 .callout-host { flex: none; }

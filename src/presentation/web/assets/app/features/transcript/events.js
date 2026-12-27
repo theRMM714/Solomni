@@ -250,10 +250,46 @@ async function trimAlign(oldest) {
 /* 别的模块（输入区、裁决卡）只经这个入口置位：下一轮轮询统一拉一次 /api/state。 */
 function markNeedState() { progress.needState = true; }
 
-export { applySnapshot, absorb, absorbEvents, applyBatch, applyLines, trimAlign, resyncActive, markNeedState, progress };
+/** 后端进程换了一代：清掉旧进程的实时知识、运行态与本地在途标记，等待快照与历史重放重建。 */
+function resetForReconnect() {
+  progress.seq = 0;
+  progress.needState = false;
+  progress.at = Date.now();
+  for (const s of state.sessions.values()) {
+    s.lines = [];
+    s.live = [];
+    s.liveSeq = 0;
+    s.pending = null;
+    s.awaiting = null;
+    s.done = false;
+    s.fold = {};
+    s.scroll = {};
+    s.flow = null;
+    s.context = null;
+    s.continue_action = null;
+    s.running = false;
+    s.working = null;
+    s.running_known = false;
+    s.sending = false;
+    s.answering = false;
+    s.activating = false;
+    s.hydrated = false;
+    s.hydrating = false;
+    s.buffer = [];
+    s.floor = undefined;
+    s.forceFull = true;
+    s.work = null;
+    s.workAt = 0;
+    s.workDirty = true;
+    s.workError = '';
+    s.shell = null;
+  }
+}
+
+export { applySnapshot, absorb, absorbEvents, applyBatch, applyLines, trimAlign, resyncActive, markNeedState, resetForReconnect, progress };
 
 /// 挂载：装配依赖并把本模块的入口交给组装点。
 export function mount(root, deps) {
   ({ g, state, api, app } = deps);
-  Object.assign(root, { applySnapshot, absorb, absorbEvents, applyBatch, applyLines, trimAlign, resyncActive, markNeedState, progress });
+  Object.assign(root, { applySnapshot, absorb, absorbEvents, applyBatch, applyLines, trimAlign, resyncActive, markNeedState, resetForReconnect, progress });
 }
