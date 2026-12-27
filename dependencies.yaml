@@ -256,7 +256,7 @@ deps:
     guest: debian-13
     install: data/.vm/guest/debian-13/tools
     probe: data/.vm/guest/debian-13/tools/current.json
-    source: release:guest-tools/linux-x86_64/tools-2c73665cb8cf/guest-tools-linux-x86_64-tools-2c73665cb8cf.tar.xz
+    source: release:guest-tools/linux-x86_64/guest-tools-linux-x86_64.tar.xz
     size_mb: 544
     sha256: 3b72a8632e15026231aa5166d11da63831b4f1c667334bf031068d100b78f066
     note: guest-tools 独立能力层基线（只装工具链；tar.xz 含 current.json 与版本目录：guest-tools.qcow2 + guest-tools.json + SHA256SUMS；不含 solomni-mini / guest helper）；与基础 rootfs 同源，由独立 guest-tools workflow/release 发布；--provision --ensure 安装
