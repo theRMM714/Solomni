@@ -463,7 +463,11 @@ mod tests {
             .iter()
             .filter(|d| d.guest.as_deref() == Some("debian-13"))
             .collect();
-        assert_eq!(guests.len(), 2, "基础虚拟根只一条；guest-tools 独立层另有一条同 guest 的归档");
+        assert_eq!(
+            guests.len(),
+            2,
+            "基础虚拟根只一条；guest-tools 独立层另有一条同 guest 的归档"
+        );
         let dep = guests
             .iter()
             .find(|d| d.id == "vm.guest.debian-13")
@@ -478,7 +482,13 @@ mod tests {
             .find(|d| d.id == "vm.guest-tools.debian-13")
             .expect("guest-tools 基线条目");
         assert_eq!(tools.kind, "archive");
-        assert!(tools.source.starts_with("release:guest-tools/linux-x86_64/"), "{}", tools.source);
+        assert!(
+            tools
+                .source
+                .starts_with("release:guest-tools/linux-x86_64/"),
+            "{}",
+            tools.source
+        );
         assert_eq!(tools.sha256.len(), 64);
         assert_eq!(tools.probe, "data/.vm/guest/debian-13/tools/current.json");
     }
