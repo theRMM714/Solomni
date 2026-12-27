@@ -53,6 +53,8 @@ const TRACKED_FILES = [
   "start.js",
   // 构建工具：交叉编译虚拟机 guest 的 Linux solomni-work 客户端（产出在 data/.vm/guest-cli）。
   "build-guest-cli.js",
+  // 发布维护：三个发布 workflow 合并 guest-tools-channel/stable.json 的对应段。
+  "guest-channel.js",
   "start.bat",
   "start.sh",
   "test.bat",

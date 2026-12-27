@@ -600,7 +600,26 @@ async function openWizard(wsOrDraft) {
 
     // 真正下发（重名时先经 choiceModal 让用户裁决，绝不用原生 confirm）
     // 要等：虚拟机档在这一步里起 guest（拉 QEMU + 等 agent，首次几十秒到几分钟）——按钮转圈 + 说清在等什么。
-    async function submit(body) {
+    async function submit(body, skipVmUpdateCheck = false) {
+      // 每次在“虚拟机模式启动”真正下发前查远端 hash；有更新先说清、让用户决定继续旧版还是去安装。
+      if (!skipVmUpdateCheck && body.sandbox && body.sandbox.policy === 'vm') {
+        let st = null;
+        try { st = await api('GET', '/api/guest-tools'); } catch (_) { st = null; }
+        if (st && st.check_vm_updates !== false) {
+          const labels = [];
+          if (st.available && st.candidate) labels.push('guest-tools ' + st.candidate.version);
+          if (st.guest && st.guest.available && st.guest.candidate) labels.push('虚拟根 ' + st.guest.candidate.version);
+          if (st.solomni_mini && st.solomni_mini.available && st.solomni_mini.candidate) labels.push('solomni-mini ' + st.solomni_mini.candidate.version);
+          if (labels.length) {
+            app.choiceModal('远端有更新', '检测到：' + labels.join('、') + '。仍用当前版本启动，还是先到 设置 → 安装与更新？', [
+              ['仍用当前版本启动', 'btn btn-primary', () => submit(body, true)],
+              ['打开 安装与更新', 'btn', () => app.openSettingsHub('updates', true)],
+              ['取消', 'btn btn-ghost', () => {}],
+            ]);
+            return;
+          }
+        }
+      }
       const release = busyButton(createBtn, '正在创建…');
       cancelBtn.disabled = true;
       c.setMsg(wizardCopy.creating);
@@ -718,9 +737,14 @@ async function openWizard(wsOrDraft) {
     updateNotice.className = 'wf-hint hidden';
     c.body.appendChild(updateNotice);
     api('GET', '/api/guest-tools').then((r) => {
-      if (!r || !r.available || !r.candidate) return;
+      if (!r) return;
+      const names = [];
+      if (r.available && r.candidate) names.push('guest-tools ' + r.candidate.version);
+      if (r.guest && r.guest.available && r.guest.candidate) names.push('虚拟根 ' + r.guest.candidate.version);
+      if (r.solomni_mini && r.solomni_mini.available && r.solomni_mini.candidate) names.push('solomni-mini ' + r.solomni_mini.candidate.version);
+      if (!names.length) return;
       updateNotice.className = 'wf-hint';
-      updateNotice.textContent = 'guest-tools 有可用更新 ' + r.candidate.version + '（' + Math.round(r.candidate.size / 1048576) + ' MiB）；请到 设置 → 安装与更新 安装。';
+      updateNotice.textContent = '远端有更新：' + names.join('、') + '；请到 设置 → 安装与更新 安装。';
       const go = btn('打开 设置 → 安装与更新', 'btn btn-ghost');
       go.onclick = () => app.openSettingsHub('updates', true);
       updateNotice.appendChild(go);

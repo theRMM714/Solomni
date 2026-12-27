@@ -63,10 +63,10 @@
 11. `unshare -r` + `mke2fs -d` 把目录树打成 `rootfs.ext4`（4 KiB 块）；在镜像上**回填第 3 步的属性**并核对。
 12. 删掉目录中间产物，只留 `rootfs.ext4`、`vmlinuz`、`initrd.img`、`guest.yaml`。
 
-- **guest-tools 独立工具层**：Linux 构建机跑隐藏模式 `solomni --build-guest-tools`，从已装的基础 `rootfs.ext4` 解出目录树（不改基础盘），复跑 chroot 工具链配方（apt 包、Node / TypeScript、自证），只写 guest 内 /opt/solomni/guest-tools.json；不再装 `solomni-mini` 或 guest helper。经 `mke2fs -d` 成整盘，再用 `qemu-img convert -O qcow2 -b ../../rootfs.ext4 -F raw` 生成 backing 层；落点 `data/.vm/guest/debian-13/tools/<version>/`（`guest-tools.qcow2`、`guest-tools.json`、`SHA256SUMS`）。版本号 `tools-<hash>` 只由基础 rootfs sha256、schema/protocol 与工具链配方指纹派生，不含宿主产品版本；成功后只写 tools/current.json 指针，旧版本保留，失败不切指针。`.github/workflows/guest-tools.yml` 按 `dependencies.yaml` 的 base pin 安装基础层，负责发布单一滚动的 `guest-tools/linux-x86_64` release（每次发布覆盖同名资产，版本身份在 guest-tools.json 与 channel generation 里） 并刷新固定地址的 guest-tools-channel/stable.json 频道指针。
+- **guest-tools 独立工具层**：Linux 构建机跑隐藏模式 `solomni --build-guest-tools`，从已装的基础 `rootfs.ext4` 解出目录树（不改基础盘），复跑 chroot 工具链配方（apt 包、Node / TypeScript、自证），只写 guest 内 /opt/solomni/guest-tools.json；不再装 `solomni-mini` 或 guest helper。经 `mke2fs -d` 成整盘，再用 `qemu-img convert -O qcow2 -b ../../rootfs.ext4 -F raw` 生成 backing 层；落点 `data/.vm/guest/debian-13/tools/<version>/`（`guest-tools.qcow2`、`guest-tools.json`、`SHA256SUMS`）。版本号 `tools-<hash>` 只由基础 rootfs sha256、schema/protocol 与工具链配方指纹派生，不含宿主产品版本；成功后只写 tools/current.json 指针，旧版本保留，失败不切指针。`.github/workflows/guest-tools.yml` 按 `dependencies.yaml` 的 base pin 安装基础层，负责发布单一滚动的 `guest-tools/linux-x86_64` release（每次发布覆盖同名资产，版本身份在 guest-tools.json 与 channel generation 里） 并把候选写入固定地址 `guest-tools-channel` release 的 `stable.json` 的 `targets` 段（generation 递增，其它段保留）。
 - guest-tools manifest（schema 1）的 `runtimes` / `path` / `target` / `base_abi` / `protocol` / `min_host` 是能力与入口的事实（不再有 `commands` 字段）；guest helper 从 guest 内 /opt/solomni/guest-tools.json 的 `path` 取 PATH。宿主在起 guest 时用自带的 `HELPER_SCRIPT` 以 QGA 写入 `/usr/local/sbin/solomni-guest-fence`，并把独立 `solomni-mini` 写入 `/opt/solomni/bin/solomni`（链接 `solomni-mini`）——缺任一必要输入即 fail-closed，不再从 guest-tools 层取 helper 或 mini。
 - 起 guest 时：`debian-13` 目录有兼容 `current` manifest 与工具盘 → 把 `image.disk` 换成 `guest-tools.qcow2`，再在它之上建每租约可写层；没有时仍只叠基础盘（没有运行工具层）。更新只切 `current`，不打断活跃租约。
-- **solomni-mini 独立发布**：随产品版本，`.github/workflows/solomni-mini.yml` 构建 Linux `solomni-mini` 与同协议版本的 guest helper，发到单一滚动 release `solomni-mini/linux-x86_64`（固定文件名归档 + `SHA256SUMS`，每次覆盖；版本写在归档元数据/备注中）。宿主在起会话 guest 前通过 `vm::api::guest_cli_path` 找本地 `data/.vm/guest-cli/solomni`（或交叉构建产物），随 `GuestSpec.guest_cli` 交给 QGA 注入；它不烘进基础或 guest-tools 层。
+- **solomni-mini 独立发布**：随产品版本，`.github/workflows/solomni-mini.yml` 构建 Linux `solomni-mini` 与同协议版本的 guest helper，发到单一滚动 release `solomni-mini/linux-x86_64`（固定文件名归档 + `SHA256SUMS`，每次覆盖；版本写在归档元数据/备注中）。发布同时把归档 sha256/size 与可执行文件 sha256 写入统一 ``guest-tools-channel` release 的 `stable.json`` 的 `solomni_mini` 段；Web 的 设置 → 安装与更新 可确认后下载校验并替换本地 `data/.vm/guest-cli/solomni`。启动 VM 时通过 `vm::api::guest_cli_path` 找它（或开发用 `SOLOMNI_GUEST_CLI` / 交叉构建产物），随 `GuestSpec.guest_cli` 交给 QGA 注入；它不烘进基础或 guest-tools 层。
 
 - 构建机（只在 CI 的 Linux 侧）调用 `tar` / `sfdisk` / `dd` / `debugfs` / `ar` / `unshare` / `mke2fs` / `chroot`；guest-tools 构建另要 `qemu-img convert` 的 backing 选项。产品用户只下载并解包归档，不需要这些工具，也不需要本机有 KVM / WHPX 才能补齐虚拟根。
 - 产物格式：基础镜像是 tar.xz（`archive` 解包走纯 Rust），guest-tools 是独立 qcow2 + manifest + SHA256SUMS；体积随基础快照与工具层版本变化，不在这里固定复制。
@@ -98,10 +98,10 @@
 
 ## 六、自托管依赖的 Release 版本
 
-- 按依赖族发版：QEMU 用 `qemu/<版本>`，virtiofsd 用 `virtiofsd/<版本>`，guest 虚拟根用 `guest/debian-13-<快照>`，guest-tools 用单一滚动 `guest-tools/<target>`，solomni-mini 用单一滚动 `solomni-mini/<target>`；三者各自独立 workflow，更新节奏互不绑定，guest-tools 与 solomni-mini 不为每次构建新增 release tag。
+- 按依赖族发版：QEMU 用 `qemu/<版本>`，virtiofsd 用 `virtiofsd/<版本>`，guest 虚拟根用 `guest/debian-13-<快照>`，guest-tools 用单一滚动 `guest-tools/<target>`，solomni-mini 用单一滚动 `solomni-mini/<target>`；三者各自独立 workflow，更新节奏互不绑定，guest-tools 与 solomni-mini 不为每次构建新增 release tag。三个发布 workflow 都更新同一个固定 release ``guest-tools-channel` release 的 `stable.json`` 的对应段（基础虚拟根 / guest-tools / solomni-mini），并递增 generation。
 - 清单写 `source: release:<tag>/<资产>`；`links.yaml` 的 `release.base` 只是下载根，不带具体版本。
 - 每个 release 带 `SHA256SUMS`；QEMU 的 release 同时带 GPL 对应源码与打包源码，virtiofsd 的 release 带许可证副本，guest 虚拟根带 Debian 快照来源 / 许可说明（见 `dependencies/THIRD-PARTY-NOTICES.md`）。
-- QEMU / virtiofsd 的旧 release 不删、不覆盖：升级时新增版本标签，旧版本保留；guest 虚拟根的 `guest/debian-13-<快照>` 每次源码快照新标签；guest-tools 与 solomni-mini 每类只留一个滚动 release tag，新版本覆盖资产并更新 guest-tools channel generation。
+- QEMU / virtiofsd 的旧 release 不删、不覆盖：升级时新增版本标签，旧版本保留；guest 虚拟根的 `guest/debian-13-<快照>` 每次源码快照新标签；guest-tools 与 solomni-mini 每类只留一个滚动 release tag，新版本覆盖资产并刷新统一 guest-tools channel 的对应段与 generation。
 - 哈希仍由 `node pins.js update` 生成；`pins.js check` 只读比对当前 pin，不判断是否有新版本。
 
 ## 七、补齐后的生效方式

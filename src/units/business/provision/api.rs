@@ -98,6 +98,14 @@ pub trait Provision: Send + Sync {
     ) -> Result<serde_json::Value, String> {
         Err("guest-tools 更新未接入".to_string())
     }
+    /// 目的：设置→安装与更新页确认后，按频道 hash 下载并安装 `solomni-mini`；confirm=false 不得下载。
+    fn solomni_mini_install(
+        &self,
+        _confirm: bool,
+        _on_line: &mut dyn FnMut(&str),
+    ) -> Result<serde_json::Value, String> {
+        Err("solomni-mini 更新未接入".to_string())
+    }
     /// 目的：本机依赖状态（缺什么、装到哪、从哪来）。
     fn status(&self) -> Result<Vec<DepStatus>, String>;
     /// 目的：本机的虚拟根清单（虚拟机档的候选；只列本机平台用得上的那些）。

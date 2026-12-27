@@ -341,7 +341,12 @@ pub(crate) fn route(
         },
         // ---- 设置→安装与更新：guest-tools 独立层（仅用户主动操作时才下载） ----
         "guest_tools.status" => match faces.provision.guest_tools_status() {
-            Ok(v) => ok_json(v),
+            Ok(mut v) => {
+                if let Ok(s) = faces.registry.settings() {
+                    v["check_vm_updates"] = serde_json::json!(s.check_vm_updates);
+                }
+                ok_json(v)
+            }
             Err(e) => complaint(400, e),
         },
         "guest_tools.install" => {
@@ -357,6 +362,24 @@ pub(crate) fn route(
             let outcome = faces
                 .provision
                 .guest_tools_install(confirm, &mut |line| lines.push(line.to_string()));
+            match outcome {
+                Ok(v) => ok_json(json!({ "ok": true, "result": v, "lines": lines })),
+                Err(e) => complaint(400, e),
+            }
+        }
+        "solomni_mini.install" => {
+            let req = match parse_body(body) {
+                Ok(v) => v,
+                Err(e) => return complaint(400, e),
+            };
+            let confirm = req
+                .get("confirm")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let mut lines: Vec<String> = Vec::new();
+            let outcome = faces
+                .provision
+                .solomni_mini_install(confirm, &mut |line| lines.push(line.to_string()));
             match outcome {
                 Ok(v) => ok_json(json!({ "ok": true, "result": v, "lines": lines })),
                 Err(e) => complaint(400, e),

@@ -43,6 +43,20 @@ impl HostFs for RealHost {
     fn make_executable(&self, path: &Path) {
         crate::kernel::api::fs::make_executable(path);
     }
+    fn file_len(&self, path: &Path) -> Result<u64, String> {
+        fs::file_len(path)
+            .map_err(|fault| format!("读 {} 大小失败：{}", path.display(), fault.message))
+    }
+
+    fn copy_file(&self, from: &Path, to: &Path) -> Result<(), String> {
+        fs::copy_file(from, to)
+            .map_err(|fault| format!("复制 {} 失败：{}", from.display(), fault.message))
+    }
+
+    fn move_file(&self, from: &Path, to: &Path) -> Result<(), String> {
+        fs::move_file(from, to)
+            .map_err(|fault| format!("移动 {} 失败：{}", from.display(), fault.message))
+    }
 
     fn try_lock(&self, path: &Path) -> Result<Option<Box<dyn Send>>, String> {
         let file = crate::kernel::api::lock::try_lock(path, "构建缓存卷")?;

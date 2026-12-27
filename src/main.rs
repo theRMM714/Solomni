@@ -293,13 +293,6 @@ fn main() {
     let interactive = ui && presentation::cli::start_ui(flags.plain, !flags.no_anim);
     // 一次性命令（命令行点名了命令）不打印启动期事实行：那是脚本与列表命令的噪音（警告/错误日志仍按终端阈值输出）。
     let boot = presentation::cli::Boot::new(interactive, !flags.positionals.is_empty());
-    // guest-tools 频道检查只在交互式 CLI 启动时跑：先读上次的异步结论（有候选才问），再后台刷新，不阻塞界面。
-    if interactive {
-        entry::guest_tools_update::remind(&root);
-    }
-    if interactive || flags.web {
-        entry::guest_tools_update::spawn_check(root.clone());
-    }
     // 启动相提问的出口：交互时进终端（问题进转录区、回答用固定输入框），非交互保持 stdin / stderr。
     let queue = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
     let mut prompt_in = if interactive {

@@ -107,7 +107,8 @@ pub fn installed_guest_tools_disk(base: &Path, probe: &dyn HostProbe) -> Option<
     probe.is_file(&disk).then_some(disk)
 }
 
-/// 目的：固定频道地址上的小 manifest——只声明哪一版适用于哪个 target / ABI，不携带裸 hash。
+/// 目的：固定频道地址上的小 manifest——声明 guest 基础虚拟根、guest-tools 与 solomni-mini 的当前发布；
+///  各部件仍按自己的 hash / 兼容约束筛选，发版 workflow 只改自己那一段。
 #[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct GuestToolsChannel {
@@ -116,6 +117,40 @@ pub struct GuestToolsChannel {
     pub generation: u64,
     #[serde(default)]
     pub targets: BTreeMap<String, GuestToolsChannelTarget>,
+    /// 目的：基础虚拟根（key = guest 名，如 debian-13）；sha256 是发布 tar.xz 的内容校验。
+    #[serde(default)]
+    pub guests: BTreeMap<String, ChannelArtifact>,
+    /// 目的：独立 Linux solomni-mini（key = target，如 linux-x86_64）；sha256 是其中的 solomni 可执行文件。
+    #[serde(default)]
+    pub solomni_mini: BTreeMap<String, ChannelArtifact>,
+}
+
+/// 目的：频道中基础虚拟根 / solomni-mini 的发布事实；下载与本地 hash 对账都用同一组字段。
+#[allow(dead_code)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ChannelArtifact {
+    pub version: String,
+    pub url: String,
+    pub sha256: String,
+    pub size: u64,
+    /// 目的：可执行文件自身（解包后）的 sha256；solomni-mini 用来对账本地 guest-cli，基础镜像留空。
+    #[serde(default)]
+    pub binary_sha256: String,
+}
+
+#[allow(dead_code)]
+impl ChannelArtifact {
+    /// 目的：字段完整且 hash 是 64 位十六进制、size 非零，才是可用的更新候选。
+    pub fn valid(&self) -> bool {
+        safe_version(&self.version)
+            && !self.url.trim().is_empty()
+            && self.size > 0
+            && self.sha256.len() == 64
+            && self.sha256.bytes().all(|b| b.is_ascii_hexdigit())
+            && (self.binary_sha256.is_empty()
+                || (self.binary_sha256.len() == 64
+                    && self.binary_sha256.bytes().all(|b| b.is_ascii_hexdigit())))
+    }
 }
 
 /// 目的：频道里一个 target 的一条发布——版本、下载地址、字节校验与兼容约束都在这里。
@@ -166,6 +201,22 @@ impl GuestToolsChannel {
         }
         version_at_least(host_version, &entry.min_host).then_some(entry)
     }
+
+    /// 目的：当前 guest 的基础虚拟根频道候选；hash / size / version 不完整时不返回。
+    pub fn guest_target(&self, guest: &str) -> Option<&ChannelArtifact> {
+        if self.schema != GUEST_TOOLS_SCHEMA {
+            return None;
+        }
+        self.guests.get(guest).filter(|a| a.valid())
+    }
+
+    /// 目的：当前目标的 solomni-mini 频道候选；hash / size / version 不完整时不返回。
+    pub fn solomni_mini_target(&self, target: &str) -> Option<&ChannelArtifact> {
+        if self.schema != GUEST_TOOLS_SCHEMA {
+            return None;
+        }
+        self.solomni_mini.get(target).filter(|a| a.valid())
+    }
 }
 
 /// 目的：判断宿主版本是否达到 manifest 的 min_host；只认可点分的十进制版本。
@@ -198,6 +249,8 @@ mod tests {
         GuestToolsChannel {
             schema: GUEST_TOOLS_SCHEMA,
             generation: 7,
+            guests: BTreeMap::new(),
+            solomni_mini: BTreeMap::new(),
             targets: BTreeMap::from([(
                 "linux-x86_64".to_string(),
                 GuestToolsChannelTarget {
@@ -251,5 +304,40 @@ mod tests {
             c.compatible_target("linux-x86_64", "debian-13", "0.1.0")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn channel_exposes_guest_and_mini_artifacts_only_when_hashes_are_well_formed() {
+        let mut c = channel();
+        c.guests.insert(
+            "debian-13".to_string(),
+            ChannelArtifact {
+                version: "debian-13-20261217-2695".to_string(),
+                url: "https://example.invalid/guest.tar.xz".to_string(),
+                sha256: "c".repeat(64),
+                size: 100,
+                binary_sha256: String::new(),
+            },
+        );
+        c.solomni_mini.insert(
+            "linux-x86_64".to_string(),
+            ChannelArtifact {
+                version: "0.1.0-abc".to_string(),
+                url: "https://example.invalid/mini.tar.gz".to_string(),
+                sha256: "d".repeat(64),
+                size: 20,
+                binary_sha256: "e".repeat(64),
+            },
+        );
+        assert_eq!(c.guest_target("debian-13").unwrap().size, 100);
+        assert_eq!(
+            c.solomni_mini_target("linux-x86_64").unwrap().binary_sha256,
+            "e".repeat(64)
+        );
+        c.solomni_mini
+            .get_mut("linux-x86_64")
+            .unwrap()
+            .binary_sha256 = "not-a-hash".to_string();
+        assert!(c.solomni_mini_target("linux-x86_64").is_none());
     }
 }
