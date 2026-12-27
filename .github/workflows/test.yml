@@ -34,7 +34,7 @@
 # 未命中才暖/保存）；本工作流在未命中时也按自己的 ref 保存，用于同一 PR 的失败重跑。
 # 开发工具链统一项目内（与本机同一口径）：quality / e2e 跑 env.js setup（+ setup-dev）装齐
 # Rust / cc / python / node / 组件 / 供应链工具，探针在场即跳过；工具链缓存按清单哈希取，由 cache-seed.yml
-# 与 quality（手动派发到 main）保存。
+# 与 quality（未命中时按当前 ref 保存）保存。
 # setup-node 固定 26 只作点火：门禁入口 re-exec 到项目内 node（env.js 的 reexecProjectNode）。
 name: 测试
 

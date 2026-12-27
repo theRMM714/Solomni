@@ -246,6 +246,14 @@ impl crate::units::business::provision::api::Provision for FakeProvision {
         self.guard()
             .map(|_| serde_json::json!({"ok": true, "version": "0.1.0-test", "changed": false}))
     }
+    fn solomni_mini_install(
+        &self,
+        _confirm: bool,
+        _on_line: &mut dyn FnMut(&str),
+    ) -> Result<serde_json::Value, String> {
+        self.guard()
+            .map(|_| serde_json::json!({"ok": true, "version": "0.1.0-test", "changed": false}))
+    }
 }
 
 fn fake_ops(fail: Option<&str>) -> Faces {
@@ -1486,6 +1494,13 @@ fn success_shapes_are_pinned_per_route() {
         // 登记处动作现在都走 /api/commands/{id}（上面已有成功用例盯着这条路由的形态）。
         ("GET", "/api/settings", "", 200, "\"settings\""),
         ("GET", "/api/guest-tools", "", 200, "\"available\""),
+        (
+            "POST",
+            "/api/solomni-mini/install",
+            r#"{"confirm":true}"#,
+            200,
+            "\"changed\"",
+        ),
         (
             "POST",
             "/api/guest-tools/install",

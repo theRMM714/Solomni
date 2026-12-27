@@ -15,7 +15,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: solomni-mini-${{ github.ref }}
+  # 三个发布 workflow 读改写同一个 stable.json（合并在各自发布步骤）；同组串行，避免互相覆盖 generation。
+  group: guest-artifacts-channel
   cancel-in-progress: false
 
 jobs:
@@ -76,3 +77,33 @@ jobs:
           fi
           gh release create "$tag" "$ASSET" SHA256SUMS --prerelease --title "solomni-mini linux-x86_64（当前 ${VERSION}）" \
             --notes "随产品版本发布的 solomni-mini 与 guest helper（当前 ${VERSION}）。宿主起 guest 时经 QGA 注入；与 guest-tools 层独立。这是单一滚动 release。"
+
+      - name: 更新统一 guest 频道（solomni-mini）
+        if: ${{ inputs.publish }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ steps.pack.outputs.version }}
+          ASSET: ${{ steps.pack.outputs.asset }}
+        run: |
+          set -euo pipefail
+          channel_dir="$RUNNER_TEMP/guest-channel"
+          mkdir -p "$channel_dir"
+          if gh release view guest-tools-channel >/dev/null 2>&1; then
+            gh release download guest-tools-channel --pattern stable.json --dir "$channel_dir" --clobber || true
+          else
+            gh release create guest-tools-channel --prerelease --title "guest 更新 stable channel" --notes "固定地址的 guest 更新频道小 manifest（基础虚拟根 / guest-tools / solomni-mini）。"
+          fi
+          archive_sha=$(awk '{print $1}' SHA256SUMS)
+          binary_sha=$(sha256sum data/.vm/guest-cli/solomni | awk '{print $1}')
+          size=$(stat -c%s "$ASSET")
+          prefix="https://github.com/${REPO}/releases/download/solomni-mini/linux-x86_64"
+          node - "$channel_dir/entry.json" "$VERSION" "$prefix/$ASSET" "$archive_sha" "$size" "$binary_sha" <<'NODE'
+          const fs = require("fs");
+          const [out, version, url, sha256, size, binary_sha256] = process.argv.slice(2);
+          fs.writeFileSync(out, JSON.stringify({ version, url, sha256, size: Number(size), binary_sha256 }, null, 2) + "\n");
+          NODE
+          node guest-channel.js merge --in "$channel_dir/stable.json" --out "$channel_dir/stable.json" \
+            --kind solomni-mini --key linux-x86_64 --entry "$channel_dir/entry.json"
+          gh release upload guest-tools-channel "$channel_dir/stable.json" --clobber

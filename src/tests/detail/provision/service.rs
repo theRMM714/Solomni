@@ -751,3 +751,103 @@ fn toolchain_dep(id: &str, target: &str, install: &str, bins: &[&str], tool: &st
         note: String::new(),
     }
 }
+
+/// 目的：给 guest 更新状态测试的只读文本取数替身；不联网，下载/摘要路径不走它。
+struct ChannelOnlyFetch(String);
+impl Fetcher for ChannelOnlyFetch {
+    fn text(&self, _url: &str) -> Result<String, String> {
+        Ok(self.0.clone())
+    }
+    fn digest(&self, path: &Path) -> Result<String, String> {
+        sha256_file(path)
+    }
+    fn download(
+        &self,
+        _url: &str,
+        _dest: &Path,
+        _expected_sha256: Option<&str>,
+        _on_line: &mut dyn FnMut(&str),
+    ) -> Result<(), String> {
+        Err("状态测试不应下载".to_string())
+    }
+}
+
+/// 目的：VM 启动前的更新状态按真实文件 hash 判定：manifest sha、guest pin sha、mini 二进制 sha。
+#[test]
+fn guest_status_compares_manifest_and_mini_hashes_not_only_versions() {
+    if std::env::var_os("SOLOMNI_GUEST_CLI").is_some() {
+        return; // 本机显式覆盖会影响 guest_cli_path；该用例只验证项目内路径。
+    }
+    let root = crate::tests::scratch("provision-guest-update-hash-status");
+    crate::tests::doubles::assembly::test_guest_at(&root, "debian-13");
+    let guest = crate::units::pure::layout::api::vm(&root)
+        .join("guest")
+        .join("debian-13");
+    let version = "v-test";
+    let vdir = guest.join("tools").join(version);
+    fs::create_dir_all(&vdir).expect("建 tools 版本目录");
+    fs::write(
+        guest.join("tools").join("current.json"),
+        "{\"version\":\"v-test\"}",
+    )
+    .expect("写 current");
+    let manifest = serde_json::json!({
+        "schema": 1, "version": version, "generation": 1, "target": "linux-x86_64",
+        "base_abi": "debian-13", "protocol": 1, "min_host": "0.1.0",
+        "runtimes": [], "path": []
+    });
+    fs::write(vdir.join("guest-tools.json"), manifest.to_string()).expect("写 manifest");
+    let manifest_sha = sha256_file(&vdir.join("guest-tools.json")).expect("manifest sha");
+    let cli = crate::units::pure::layout::api::vm(&root)
+        .join("guest-cli")
+        .join("solomni");
+    fs::create_dir_all(cli.parent().expect("cli 有父目录")).expect("建 guest-cli");
+    fs::write(&cli, b"fake local mini").expect("写 guest-cli");
+    let mini_sha = sha256_file(&cli).expect("mini sha");
+    let guest_dep = deps()
+        .expect("依赖清单")
+        .into_iter()
+        .find(|d| d.id == "vm.guest.debian-13")
+        .expect("debian-13 基础依赖");
+    let channel = serde_json::json!({
+        "schema": 1, "generation": 1,
+        "targets": {"linux-x86_64": {
+            "version": version, "url": "https://example.invalid/tools.qcow2",
+            "sha256": "a".repeat(64), "size": 10, "base_abi": "debian-13",
+            "protocol": 1, "min_host": "0.1.0",
+            "manifest_url": "https://example.invalid/guest-tools.json",
+            "manifest_sha256": manifest_sha
+        }},
+        "guests": {"debian-13": {
+            "version": "debian-13-20261217-2695", "url": "https://example.invalid/guest.tar.xz",
+            "sha256": guest_dep.sha256, "size": guest_dep.size_mb.max(1)
+        }},
+        "solomni_mini": {"linux-x86_64": {
+            "version": "0.1.0-abc", "url": "https://example.invalid/mini.tar.gz",
+            "sha256": "b".repeat(64), "size": 21, "binary_sha256": mini_sha
+        }}
+    });
+    let mut deps_with_fetch = adapters(&root);
+    deps_with_fetch.fetch = Arc::new(ChannelOnlyFetch(channel.to_string()));
+    let svc = ProvisionService::new(&root, deps_with_fetch);
+    let status = svc.guest_tools_status().expect("状态");
+    assert_eq!(status["available"], false, "manifest sha 与版本都对齐");
+    assert_eq!(status["guest"]["available"], false, "guest pin sha 对齐");
+    assert_eq!(
+        status["solomni_mini"]["available"], false,
+        "mini 二进制 sha 对齐"
+    );
+
+    let mut changed = channel;
+    changed["solomni_mini"]["linux-x86_64"]["binary_sha256"] = serde_json::json!("f".repeat(64));
+    let mut deps_with_fetch = adapters(&root);
+    deps_with_fetch.fetch = Arc::new(ChannelOnlyFetch(changed.to_string()));
+    let svc = ProvisionService::new(&root, deps_with_fetch);
+    let status = svc.guest_tools_status().expect("状态");
+    assert_eq!(status["guest"]["available"], false);
+    assert_eq!(
+        status["solomni_mini"]["available"], true,
+        "远端 binary hash 改变后要在 VM 启动前提示更新"
+    );
+    let _ = fs::remove_dir_all(&root);
+}

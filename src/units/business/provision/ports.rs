@@ -34,6 +34,12 @@ pub trait HostFs: Send + Sync {
     fn remove_dir_all(&self, path: &Path) -> Result<(), String>;
     /// 目的：给已落盘的文件补执行位（unix 0644 → 0755；别的平台空操作）。
     fn make_executable(&self, path: &Path);
+    /// 目的：读文件字节数（频道下载的大小对账）；不存在 / 读不动如实报错。
+    fn file_len(&self, path: &Path) -> Result<u64, String>;
+    /// 目的：复制一份文件（安装前留旧件备份）；父目录按需建。
+    fn copy_file(&self, from: &Path, to: &Path) -> Result<(), String>;
+    /// 目的：同卷挪文件到目标位置（校验通过后换上 solomni-mini）；目标已存在时的处理由平台实现负责。
+    fn move_file(&self, from: &Path, to: &Path) -> Result<(), String>;
     /// 目的：非阻塞独占一把按路径的跨进程锁；别人持着给 None，不等待。
     /// 约束：守卫 drop 即释放，进程退出也释放；调用方只在真正要动手的那段时间持有。
     fn try_lock(&self, path: &Path) -> Result<Option<Box<dyn Send>>, String>;

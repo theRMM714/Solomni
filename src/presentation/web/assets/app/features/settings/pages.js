@@ -730,6 +730,23 @@ function buildInstallUpdatesPage(c) {
   const intro = doc.createElement('div');
   intro.textContent = '虚拟根与 guest-tools 工具层各自独立安装和更新；更新只影响之后启动的 guest，旧版本保留。';
   wrap.appendChild(intro);
+  const vmUpdateCheck = checkRow('启动 VM 时检查更新', state.settings.check_vm_updates !== false);
+  wrap.appendChild(vmUpdateCheck.wrap);
+  const vmUpdateMsg = doc.createElement('div');
+  wrap.appendChild(vmUpdateMsg);
+  vmUpdateCheck.box.onchange = async () => {
+    const want = !!vmUpdateCheck.box.checked;
+    vmUpdateCheck.box.disabled = true;
+    vmUpdateMsg.textContent = '保存中…';
+    try {
+      await api('POST', app.commandUrl('set_settings'), { check_vm_updates: want });
+      state.settings.check_vm_updates = want;
+      vmUpdateMsg.textContent = want ? '启动 VM 时会检查更新。' : '已关闭：启动 VM 时不再检查更新。';
+    } catch (e) {
+      vmUpdateCheck.box.checked = !want;
+      vmUpdateMsg.textContent = '保存失败：' + e.message;
+    } finally { vmUpdateCheck.box.disabled = false; }
+  };
 
   wrap.appendChild(sectionTitle('虚拟根'));
   const baseList = doc.createElement('div');
@@ -815,6 +832,10 @@ function buildInstallUpdatesPage(c) {
     const cur = data && data.installed ? data.installed.version : '未安装';
     if (!candidate) { status.textContent = '已安装 ' + cur + '；没有适用于本机的更新。'; install.disabled = true; }
     else { status.textContent = '已安装 ' + cur + '；可用 ' + candidate.version + '（' + Math.round(candidate.size / 1048576) + ' MiB）。'; install.disabled = false; }
+    const more = [];
+    if (data && data.guest && data.guest.available && data.guest.candidate) more.push('虚拟根 ' + data.guest.candidate.version);
+    if (more.length) status.textContent += ' 远端有更新：' + more.join('、') + '。';
+    renderMini(data);
   }
   async function loadTools() {
     toolsMsg.textContent = '检查中…';
@@ -829,6 +850,31 @@ function buildInstallUpdatesPage(c) {
     install.disabled = true; toolsMsg.textContent = '下载、校验并安装中…';
     try { await api('POST', '/api/guest-tools/install', { confirm: true }); toolsMsg.textContent = '更新完成；新 guest 生效。'; await loadAll(); }
     catch (e) { toolsMsg.textContent = e.message; install.disabled = false; }
+  };
+  wrap.appendChild(sectionTitle('solomni-mini（VM guest 的 Linux CLI）'));
+  const miniStatus = doc.createElement('div');
+  wrap.appendChild(miniStatus);
+  const miniMsg = doc.createElement('div');
+  wrap.appendChild(miniMsg);
+  const miniBtn = btn('安装 solomni-mini', 'btn btn-primary');
+  miniBtn.disabled = true;
+  wrap.appendChild(miniBtn);
+  let miniCandidate = null;
+  function renderMini(data) {
+    const m = data && data.solomni_mini;
+    miniCandidate = m && m.available ? m.candidate : null;
+    if (!m || !m.candidate) { miniStatus.textContent = '频道暂无适用于 linux-x86_64 的 solomni-mini。'; miniBtn.disabled = true; return; }
+    if (!miniCandidate) { miniStatus.textContent = '已安装的 solomni-mini 与频道 hash 一致（' + m.candidate.version + '）。'; miniBtn.disabled = true; return; }
+    miniStatus.textContent = '远端有 solomni-mini 更新 ' + m.candidate.version + '；安装后下一次启动 VM 生效。';
+    miniBtn.textContent = '安装 solomni-mini ' + m.candidate.version;
+    miniBtn.disabled = false;
+  }
+  miniBtn.onclick = async () => {
+    if (!miniCandidate) return;
+    if (!globalThis.confirm('安装 solomni-mini ' + miniCandidate.version + '？下载校验后替换本机 guest CLI。')) return;
+    miniBtn.disabled = true; miniMsg.textContent = '下载、校验并解包中…';
+    try { await api('POST', '/api/solomni-mini/install', { confirm: true }); miniMsg.textContent = '已安装；新启动的 VM 生效。'; await loadTools(); }
+    catch (e) { miniMsg.textContent = e.message; }
   };
   c.body.appendChild(wrap);
   loadAll();

@@ -138,14 +138,62 @@ impl Provision for ProvisionService {
         let candidate = channel
             .compatible_target(target, abi, env!("CARGO_PKG_VERSION"))
             .cloned();
-        let available = candidate
+        // 更新判定看 sha256，不只看版本字符串：同版本文件被换/损坏也应要求重新更新。
+        let installed_manifest_sha = installed
             .as_ref()
-            .is_some_and(|c| installed.as_ref().is_none_or(|m| m.version != c.version));
+            .and_then(|m| {
+                self.fetch
+                    .digest(&crate::units::business::sandbox::api::manifest_path(
+                        &guest, &m.version,
+                    ))
+                    .ok()
+            })
+            .unwrap_or_default();
+        let hash_matches = candidate
+            .as_ref()
+            .is_some_and(|c| installed_manifest_sha.eq_ignore_ascii_case(c.manifest_sha256.trim()));
+        let available = candidate.as_ref().is_some_and(|c| {
+            installed.as_ref().is_none_or(|m| m.version != c.version) || !hash_matches
+        });
+        let guest_dep = crate::units::business::provision::domain::for_host(
+            &crate::units::business::provision::domain::deps().unwrap_or_default(),
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+        )
+        .into_iter()
+        .find(|d| d.id == "vm.guest.debian-13");
+        let guest_sha = guest_dep
+            .as_ref()
+            .map(|d| d.sha256.clone())
+            .unwrap_or_default();
+        let guest_candidate = channel.guest_target("debian-13");
+        let guest_available =
+            guest_candidate.is_some_and(|c| !guest_sha.eq_ignore_ascii_case(&c.sha256));
+        let mini_candidate = channel.solomni_mini_target("linux-x86_64");
+        let mini_sha = crate::units::business::vm::api::guest_cli_path(&self.root)
+            .and_then(|p| self.fetch.digest(&p).ok())
+            .unwrap_or_default();
+        let mini_available = mini_candidate.is_some_and(|c| {
+            !c.binary_sha256.is_empty()
+                && (mini_sha.is_empty() || !mini_sha.eq_ignore_ascii_case(&c.binary_sha256))
+        });
         Ok(serde_json::json!({
             "installed": installed,
             "candidate": candidate,
             "available": available,
             "generation": channel.generation,
+            "guest": {
+                "guest": "debian-13",
+                "sha256": guest_sha,
+                "candidate": guest_candidate,
+                "available": guest_available,
+            },
+            "solomni_mini": {
+                "target": "linux-x86_64",
+                "sha256": mini_sha,
+                "candidate": mini_candidate,
+                "available": mini_available,
+            },
         }))
     }
 
@@ -186,6 +234,99 @@ impl Provision for ProvisionService {
             on_line,
         )?;
         Ok(serde_json::json!({ "ok": true, "version": version, "changed": changed }))
+    }
+
+    fn solomni_mini_install(
+        &self,
+        confirm: bool,
+        on_line: &mut dyn FnMut(&str),
+    ) -> Result<serde_json::Value, String> {
+        if !confirm {
+            return Err("要确认（confirm=true）才会下载并安装 solomni-mini".to_string());
+        }
+        let link = crate::units::business::provision::domain::link("guest.tools.channel")
+            .ok_or_else(|| "links.yaml 缺 guest.tools.channel".to_string())?;
+        let text = self.fetch.text(&link)?;
+        let channel: crate::units::business::sandbox::api::GuestToolsChannel =
+            serde_json::from_str(&text)
+                .map_err(|e| format!("guest 更新频道 manifest 非法：{e}"))?;
+        let candidate = channel
+            .solomni_mini_target("linux-x86_64")
+            .cloned()
+            .ok_or_else(|| "频道没有兼容 linux-x86_64 的 solomni-mini 候选".to_string())?;
+        if candidate.binary_sha256.is_empty() {
+            return Err("频道 solomni-mini 候选缺 binary_sha256，不能安装".to_string());
+        }
+        let default_dest = crate::units::pure::layout::api::vm(&self.root)
+            .join("guest-cli")
+            .join("solomni");
+        let dest =
+            crate::units::business::vm::api::guest_cli_path(&self.root).unwrap_or(default_dest);
+        let current = if self.host.is_file(&dest) {
+            self.fetch.digest(&dest).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        if current.eq_ignore_ascii_case(&candidate.binary_sha256) {
+            return Ok(serde_json::json!({
+                "ok": true, "version": candidate.version, "changed": false,
+            }));
+        }
+        let cache_dir = crate::units::resource::vmstore::api::paths(&self.root).downloads();
+        self.host.mkdir_all(&cache_dir)?;
+        let archive = cache_dir.join(format!("solomni-mini-{}.tar.gz", candidate.version));
+        on_line(&format!("下载 solomni-mini {}…", candidate.version));
+        self.fetch
+            .download(&candidate.url, &archive, Some(&candidate.sha256), on_line)?;
+        let got = self.host.file_len(&archive)?;
+        if got != candidate.size {
+            return Err(format!(
+                "solomni-mini 大小不符：频道写 {}，下载 {} 字节",
+                candidate.size, got
+            ));
+        }
+        let dir = dest
+            .parent()
+            .ok_or_else(|| "solomni-mini 目标没有父目录".to_string())?;
+        let staging = dir.join(format!(".install-{}", candidate.version));
+        let _ = self.host.remove_dir_all(&staging);
+        self.host.mkdir_all(&staging)?;
+        if let Err(why) = self.installers.extract(&archive, &staging, 0) {
+            let _ = self.host.remove_dir_all(&staging);
+            return Err(format!("解包 solomni-mini 失败：{why}"));
+        }
+        let staged = staging.join("solomni");
+        if !self.host.is_file(&staged) {
+            let _ = self.host.remove_dir_all(&staging);
+            return Err("solomni-mini 归档里没有 solomni 可执行文件".to_string());
+        }
+        let binary_sha = self.fetch.digest(&staged)?;
+        if !binary_sha.eq_ignore_ascii_case(&candidate.binary_sha256) {
+            let _ = self.host.remove_dir_all(&staging);
+            return Err("solomni-mini 可执行文件的 sha256 与频道不符".to_string());
+        }
+        self.host.make_executable(&staged);
+        let backup = dir.join(".solomni.previous");
+        let had = self.host.is_file(&dest);
+        if had {
+            let _ = self.host.remove_file(&backup);
+            self.host.copy_file(&dest, &backup)?;
+            let _ = self.host.remove_file(&dest);
+        }
+        if let Err(e) = self.host.move_file(&staged, &dest) {
+            if had {
+                let _ = self.host.copy_file(&backup, &dest);
+            }
+            let _ = self.host.remove_dir_all(&staging);
+            return Err(format!("替换 solomni-mini 失败（旧版本已保留）：{e}"));
+        }
+        let _ = self.host.remove_dir_all(&staging);
+        let _ = self.host.remove_dir_all(&backup);
+        on_line("solomni-mini 已更新；新的 VM 启动生效");
+        Ok(serde_json::json!({
+            "ok": true, "version": candidate.version, "changed": true,
+            "sha256": binary_sha,
+        }))
     }
 
     fn status(&self) -> Result<Vec<DepStatus>, String> {

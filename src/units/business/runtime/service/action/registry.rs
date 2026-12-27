@@ -163,6 +163,10 @@ impl Handle {
                 .get("show_reasoning")
                 .and_then(|v| v.as_bool())
                 .unwrap_or(current.show_reasoning),
+            check_vm_updates: args
+                .get("check_vm_updates")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(current.check_vm_updates),
             thinking,
             sandbox,
             qemu_path: text("qemu_path", &current.qemu_path),
