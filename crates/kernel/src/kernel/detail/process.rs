@@ -143,6 +143,15 @@ impl ProcTools {
     }
 }
 
+/// 目的：只有 ShellRun 才把当前视图盘传给守门进程——模块/文件工具走宿主 cwd，不能沿用 shell 的视图盘。
+fn view_for_job(shell: bool) -> Option<crate::kernel::contracts::view::ViewSpec> {
+    if shell {
+        crate::kernel::contracts::view::active()
+    } else {
+        None
+    }
+}
+
 impl ProcessRunner for ProcTools {
     fn run(
         &self,
@@ -197,6 +206,9 @@ struct PrepareCtx<'a> {
     ask: Option<&'a dyn crate::kernel::ports::AskUser>,
     gate: Option<&'a dyn FenceGate>,
     strict: bool,
+    /// 目的：这是不是 ShellRun（视图盘只给 shell 型 cwd=home 的调用用；模块/文件工具走宿主 cwd）。
+    #[cfg_attr(not(windows), allow(dead_code, reason = "只有 Windows 的围栏准备读它"))]
+    shell: bool,
 }
 
 /// 目的：平台后端对「是否已准备围栏」的裁决：继续执行，或由裁决端口 / 机制错误直接收场。
@@ -280,6 +292,7 @@ impl ProcTools {
             ask,
             gate,
             strict: (policy.require_fs || policy.require_net) && !policy.allow_degraded,
+            shell: plan.shell,
         });
         if let Some(outcome) = stop {
             return outcome;
@@ -304,7 +317,8 @@ impl ProcTools {
             prepared,
             product_home: root,
             ledger_dir,
-            view: crate::kernel::contracts::view::active(),
+            // 视图盘只给 shell：同一 cwd 的模块/文件工具走宿主 cwd，否则相对 helper 程序名在容器里解析不到。
+            view: view_for_job(plan.shell),
             policy: *policy,
             report: channel.job_field(),
             channel: channel.channel_field(),

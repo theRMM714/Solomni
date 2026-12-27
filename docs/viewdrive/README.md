@@ -34,6 +34,7 @@
 - **映射按进程、字母跨进程**：映射与登记按进程分配、退出即撤；`reserved` 与「这次有没有映射」无关，留给下次启动。
 - **归属只认 pid + 进程创建时刻**：系统会复用 pid；对不上就不算还有人用。探不到活性时按「还活着」处理（宁可漏回收，也不误撤正在用的映射）。
 - **收尾顺序**：先撤视图盘再删临时树——释放要读记录文件，树先删就再也撤不掉盘符映射。
+- **视图盘只给 ShellRun**：`RunPlan.shell == false` 的模块 / `ExecKind::FileTools` 即使 `cwd == home` 也不传 `FenceJob.view`，`prepare_fence_with_view` 也不走视图盘；它们仍用宿主 cwd 与宿主程序名。`contracts::view::active_for_shell` 的 `cwd == home` 只是 shell 的必要条件，是否 shell 由 `process.rs` 的 `view_for_job` 声明（`crates/kernel/src/kernel/detail/process.rs`）。
 
 ## 三、平台差异
 

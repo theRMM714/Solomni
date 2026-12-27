@@ -67,12 +67,13 @@ pub(super) fn prepare(ctx: PrepareCtx<'_>) -> Prepared {
     if tools.platform.acl.authorized() == Some(true) {
         // 围栏准备单独计时：首调用逐条写 ACL 常常占掉整次耗时的绝大部分，回执要能分辨它。
         let fence_started = Instant::now();
-        let prep = confine::windows::prepare_fence(
+        let prep = confine::windows::prepare_fence_with_view(
             fence,
             ctx.command,
             &tools.platform.root,
             &tools.platform.dir,
             tools.log.as_ref(),
+            ctx.shell,
         );
         let steps = prep.steps.clone();
         super::FENCE_PREP.with(|slot| {
