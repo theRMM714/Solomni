@@ -139,7 +139,7 @@ fn full_help() -> String {
         "失败与退出码：",
         "  0  成功（grep：有命中；diff：能读出两份文件就有结果，有差异也是 0）。",
         "  1  业务拒绝：FS_STALE / FS_EXISTS / FS_MISSING / FS_ANCHOR_NOT_FOUND / FS_ANCHOR_AMBIGUOUS / FS_INVALID_UTF8 /",
-        "     FS_NOT_FILE / FS_NOT_DIR / FS_LOCKED / FS_IO 等；grep 无命中也是 1。",
+        "     FS_NOT_FILE / FS_NOT_DIR / FS_LOCKED / FS_IO / FS_OUTSIDE 等；grep 无命中也是 1。",
         "  2  用法 / 参数错误：未知命令或旗语、缺必填、数值非法、--expect 格式不对、patch 语法与 Expect 缺失或缺位、",
         "     grep 的参数 / 正则 / glob / 路径 / 读错误。",
         "  错误写到 stdout（与回执同一流）：“[用法] …” 或 “[错误] [稳定码] …”；未知旗语一律报错，--force 明确报不支持。",

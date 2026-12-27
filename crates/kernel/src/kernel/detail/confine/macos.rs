@@ -123,6 +123,7 @@ pub fn run_fenced(
     }
     // seatbelt 一次性整体装上：装不上 = 文件系统与（需要挡时的）网络一起没生效。
     let installed = install(spec, command);
+    let enforced = installed.is_ok();
     if let Err(e) = installed {
         let cause = if e.starts_with(PROFILE_REJECTED_MARK) {
             Cause::ProfileRejected
@@ -147,6 +148,13 @@ pub fn run_fenced(
         }
     } else {
         report.enforced();
+    }
+    if !enforced {
+        // seatbelt 没装上就是无围栏：不能把计划范围当成生效边界交给 filetools。
+        // SAFETY: 守门进程此时不需要并发读环境；只为即将 spawn 的子进程清一份诊断变量。
+        unsafe {
+            std::env::remove_var(crate::kernel::detail::launch::FENCE_SCOPE_ENV);
+        }
     }
     spawn_tool(spec, command, report)
 }

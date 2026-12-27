@@ -6,7 +6,7 @@
 use super::api::Reply;
 use serde_json::Value;
 use solomni_filetools::api as ft;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 fn text<'a>(args: &'a Value, name: &str) -> Option<&'a str> {
     args.get(name).and_then(Value::as_str)
@@ -119,6 +119,108 @@ fn call(id: &str, args: &Value) -> Result<ft::Reply, ft::Failure> {
     }
 }
 
+/// 目的：fence_env 放进子进程的只读范围上下文（JSON）——给越界失败的分类和“允许的根”回执用。
+/// 约束：不拿它授权；路径是否真能用仍由围栏的 OS 机制决定。
+struct FenceScope {
+    read: Vec<PathBuf>,
+    write: Vec<PathBuf>,
+}
+
+impl FenceScope {
+    fn from_env() -> Option<Self> {
+        let raw = crate::kernel::api::env::var("SOLOMNI_FENCE_SCOPE")?;
+        Self::from_json(&raw)
+    }
+
+    fn from_json(raw: &str) -> Option<Self> {
+        let value: Value = serde_json::from_str(raw).ok()?;
+        let paths = |key: &str| -> Option<Vec<PathBuf>> {
+            value
+                .get(key)?
+                .as_array()?
+                .iter()
+                .map(|v| v.as_str().map(PathBuf::from))
+                .collect()
+        };
+        let read = paths("read")?;
+        let write = paths("write")?;
+        if read.is_empty() && write.is_empty() {
+            return None;
+        }
+        Some(FenceScope { read, write })
+    }
+
+    /// 目的：目标是否落在给定根下；within 会走真实路径（盘符视图、junction、大小写别名都统一）。
+    fn contains(roots: &[PathBuf], path: &Path) -> bool {
+        roots
+            .iter()
+            .any(|root| crate::kernel::api::fs::within(root, path).is_ok())
+    }
+
+    fn allows_read(&self, path: &Path) -> bool {
+        Self::contains(&self.read, path) || Self::contains(&self.write, path)
+    }
+}
+
+fn scope_roots_text(roots: &[PathBuf]) -> String {
+    if roots.is_empty() {
+        "（无）".to_string()
+    } else {
+        roots
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join("；")
+    }
+}
+
+/// 目的：把 OS 围栏拒绝（FS_IO）改判成明确的越界码，并带上这次允许的根；只有 fence_env 带了范围才做。
+/// 约束：路径不在根内且不是可由用户修的冲突；不改是范围内的普通 IO 错误。
+fn classify_out_of_scope(failure: ft::Failure) -> ft::Failure {
+    let Some(scope) = FenceScope::from_env() else {
+        return failure;
+    };
+    rewrite_out_of_scope(failure, &scope)
+}
+
+fn rewrite_out_of_scope(failure: ft::Failure, scope: &FenceScope) -> ft::Failure {
+    if failure.code != 1 {
+        return failure;
+    }
+    let Some(body) = failure.text.strip_prefix("[错误] [FS_IO] ") else {
+        return failure;
+    };
+    let body = body.trim_end_matches('\n');
+    let (path_text, write) = if let Some((path, _)) = body.split_once(" 写盘失败：") {
+        (path, true)
+    } else if let Some((path, _)) = body.split_once(" 读写失败：") {
+        (path, false)
+    } else {
+        return failure;
+    };
+    let path = Path::new(path_text);
+    let inside = if write {
+        FenceScope::contains(&scope.write, path)
+    } else {
+        scope.allows_read(path)
+    };
+    if inside {
+        return failure;
+    }
+    let (action, note, roots) = if write {
+        ("写入", "没有写盘", &scope.write)
+    } else {
+        ("读取", "没有执行", &scope.read)
+    };
+    ft::Failure {
+        code: 1,
+        text: format!(
+            "[错误] [FS_OUTSIDE] {path_text} 不在本次允许{action}的根目录内。允许的根目录：{}。{note}；这是围栏范围限制，换名重试不会改变，请只在上述根目录内操作。\n",
+            scope_roots_text(roots)
+        ),
+    }
+}
+
 pub(super) fn run(id: &str, args: &Value, json: bool) -> Reply {
     match call(id, args) {
         Ok(reply) => Reply {
@@ -132,9 +234,84 @@ pub(super) fn run(id: &str, args: &Value, json: bool) -> Reply {
             },
             code: reply.code,
         },
-        Err(failure) => Reply {
-            text: failure.text,
-            code: failure.code,
-        },
+        Err(failure) => {
+            let failure = classify_out_of_scope(failure);
+            Reply {
+                text: failure.text,
+                code: failure.code,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn out_of_scope_io_gets_fs_outside_and_the_allowed_roots() {
+        let base = std::env::temp_dir().join(format!("solomni-ft-scope-{}", std::process::id()));
+        let root = base.join("allowed");
+        std::fs::create_dir_all(&root).expect("mkdir root");
+        let outside = base.join("escape.txt");
+        let inside = root.join("ok.txt");
+        let parsed = FenceScope::from_json(
+            &serde_json::json!({"read": [root.to_string_lossy()], "write": [root.to_string_lossy()]})
+                .to_string(),
+        )
+        .expect("scope JSON 要能解析");
+        assert_eq!(parsed.write, vec![root.clone()]);
+        let scope = FenceScope {
+            read: vec![root.clone()],
+            write: vec![root.clone()],
+        };
+        let write_failure = |path: &Path| ft::Failure {
+            code: 1,
+            text: format!(
+                "[错误] [FS_IO] {} 写盘失败：当文件已存在时，无法创建该文件。 (os error 183)\n",
+                path.display()
+            ),
+        };
+        let got = rewrite_out_of_scope(write_failure(&outside), &scope);
+        assert!(got.text.contains("[FS_OUTSIDE]"), "{}", got.text);
+        assert!(got.text.contains("允许的根目录"), "{}", got.text);
+        assert!(
+            got.text.contains(&root.display().to_string()),
+            "{}",
+            got.text
+        );
+        assert!(got.text.contains("没有写盘"), "{}", got.text);
+        assert_eq!(
+            rewrite_out_of_scope(write_failure(&inside), &scope).text,
+            write_failure(&inside).text,
+            "根内的普通 IO 错误不能改判为越界"
+        );
+
+        let read_failure = |path: &Path| ft::Failure {
+            code: 1,
+            text: format!(
+                "[错误] [FS_IO] {} 读写失败：拒绝访问。 (os error 5)\n",
+                path.display()
+            ),
+        };
+        let got = rewrite_out_of_scope(read_failure(&outside), &scope);
+        assert!(got.text.contains("[FS_OUTSIDE]"), "{}", got.text);
+        assert_eq!(
+            rewrite_out_of_scope(read_failure(&inside), &scope).text,
+            read_failure(&inside).text
+        );
+
+        let read_only = FenceScope {
+            read: vec![root.clone()],
+            write: Vec::new(),
+        };
+        let got = rewrite_out_of_scope(write_failure(&inside), &read_only);
+        assert!(got.text.contains("[FS_OUTSIDE]"), "{}", got.text);
+        assert!(
+            got.text.contains("（无）"),
+            "没有写根时也要说清楚：{}",
+            got.text
+        );
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
