@@ -23,9 +23,9 @@ pub use crate::units::business::sandbox::domain::facts::{PolicyDecl, SandboxFact
 pub use crate::units::business::sandbox::domain::guest::{GuestArch, GuestOs};
 #[allow(unused_imports)]
 pub use crate::units::business::sandbox::domain::guest_tools::{
-    GUEST_TOOLS_PROTOCOL, GUEST_TOOLS_SCHEMA, GuestToolsManifest, current_pointer, disk_path,
-    guest_tools_dir, installed_guest_tools, installed_guest_tools_disk, manifest_path,
-    safe_version, version_dir,
+    GUEST_TOOLS_PROTOCOL, GUEST_TOOLS_SCHEMA, GuestToolsChannel, GuestToolsChannelTarget,
+    GuestToolsManifest, current_pointer, disk_path, guest_tools_dir, installed_guest_tools,
+    installed_guest_tools_disk, manifest_path, safe_version, version_at_least, version_dir,
 };
 #[allow(unused_imports)]
 pub use crate::units::business::sandbox::domain::image::{
