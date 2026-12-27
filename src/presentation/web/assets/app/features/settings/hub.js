@@ -62,6 +62,7 @@ function openSettingsHub(page, layered = false) {
       },
       agents: (pane, ctx) => agentsPage(ctx),
       modules: (pane, ctx) => app.modulesPage(ctx),
+      updates: (pane, ctx) => app.buildGuestToolsUpdatesPage(ctx),
     };
     const settingsIds = new Set(['generate', 'sandbox', 'resources', 'storage']);
 

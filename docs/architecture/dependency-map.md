@@ -45,10 +45,11 @@ flowchart RL
 | mechanism · 状态与机制 | `vm` | `sandbox` | 18 |
 | mechanism · 状态与机制 | `agentloop` | `workbench` | 11 |
 | mechanism · 状态与机制 | `tools` | `i18n` | 11 |
+| mechanism · 状态与机制 | `provision` | `vmstore` | 10 |
 | mechanism · 状态与机制 | `catalog` | `llm` | 9 |
 | mechanism · 状态与机制 | `provision` | `vm` | 8 |
 | mechanism · 状态与机制 | `workspace` | `workbench` | 8 |
-| mechanism · 状态与机制 | `provision` | `vmstore` | 7 |
+| mechanism · 状态与机制 | `provision` | `sandbox` | 7 |
 | mechanism · 状态与机制 | `agentloop` | `catalog` | 6 |
 | mechanism · 状态与机制 | `session_model` | `sandbox` | 6 |
 | mechanism · 状态与机制 | `agentloop` | `i18n` | 5 |
@@ -56,7 +57,6 @@ flowchart RL
 | mechanism · 状态与机制 | `agentloop` | `residents` | 4 |
 | mechanism · 状态与机制 | `agentloop` | `context` | 4 |
 | mechanism · 状态与机制 | `catalog` | `home` | 4 |
-| mechanism · 状态与机制 | `provision` | `sandbox` | 4 |
 | mechanism · 状态与机制 | `turn_state` | `session_model` | 4 |
 | mechanism · 状态与机制 | `turn_state` | `agentloop` | 4 |
 | mechanism · 状态与机制 | `agentloop` | `session_model` | 3 |

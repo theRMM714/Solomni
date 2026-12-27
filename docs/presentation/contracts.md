@@ -133,6 +133,8 @@
 | GET | `/api/sessions/{sid}/files` | `SessionOps::files` | — | `{work,agents,roots,usage}` | 200, 404 |
 | GET | `/api/dirs` | 宿主目录浏览 | 查询 `path`（可选；省略 = 用户主目录） | `{path,parent,roots:[盘符],dirs:[{name,path}]}` | 200, 400 |
 | GET | `/api/settings` | `RegistryOps::settings` | — | `{settings}` | 200, 400 |
+| GET | `/api/guest-tools` | `Provision::guest_tools_status` | — | `{installed,candidate,available,generation}`（设置 → 更新页，只查不装） | 200, 400 |
+| POST | `/api/guest-tools/install` | `Provision::guest_tools_install` | `{confirm:bool}` | `{ok,result:{ok,version,changed},lines}`（confirm=true 才下载，校验后切 current） | 200, 400 |
 | GET | `/api/history` | `HistoryOps::list` | — | `{sessions}` | 200, 400 |
 | GET | `/api/history/{name}` | `HistoryOps::open` | — | `{meta,events,live,head,shell}`（`shell` 从转录派生：回放/重建后的状态栏快照；读工具行的结构化事实 `tool.shell`，不解析回执正文） | 200, 404 |
 | POST | `/api/history/{name}/delete` | `HistoryOps::delete` | — | `{ok}` | 200, 400 |

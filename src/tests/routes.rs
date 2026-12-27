@@ -231,6 +231,21 @@ impl crate::units::business::provision::api::Provision for FakeProvision {
     fn ensure_spec(&self, _spec: &str, _on_line: &mut dyn FnMut(&str)) -> Result<(), String> {
         self.guard()
     }
+    fn guest_tools_status(&self) -> Result<serde_json::Value, String> {
+        self.guard().map(|_| {
+            serde_json::json!({
+                "installed": null, "candidate": null, "available": false, "generation": 0
+            })
+        })
+    }
+    fn guest_tools_install(
+        &self,
+        _confirm: bool,
+        _on_line: &mut dyn FnMut(&str),
+    ) -> Result<serde_json::Value, String> {
+        self.guard()
+            .map(|_| serde_json::json!({"ok": true, "version": "0.1.0-test", "changed": false}))
+    }
 }
 
 fn fake_ops(fail: Option<&str>) -> Faces {
@@ -1470,6 +1485,14 @@ fn success_shapes_are_pinned_per_route() {
         ("GET", "/api/sessions/w1/files", "", 200, "\"roots\""),
         // 登记处动作现在都走 /api/commands/{id}（上面已有成功用例盯着这条路由的形态）。
         ("GET", "/api/settings", "", 200, "\"settings\""),
+        ("GET", "/api/guest-tools", "", 200, "\"available\""),
+        (
+            "POST",
+            "/api/guest-tools/install",
+            r#"{"confirm":true}"#,
+            200,
+            "\"changed\"",
+        ),
         ("GET", "/api/tiers", "", 200, "\"tiers\""),
         // 带工作区 id 但工作区不存在：如实 404（替身的工作区表是空的）。
         ("GET", "/api/tiers?workspace=nope", "", 404, "\"error\""),

@@ -295,7 +295,7 @@ fn main() {
     let boot = presentation::cli::Boot::new(interactive, !flags.positionals.is_empty());
     // guest-tools 频道检查只在交互式 CLI 启动时跑：先读上次的异步结论（有候选才问），再后台刷新，不阻塞界面。
     if interactive {
-        entry::guest_tools_update::maybe_prompt(&root);
+        entry::guest_tools_update::remind(&root);
     }
     if interactive || flags.web {
         entry::guest_tools_update::spawn_check(root.clone());
