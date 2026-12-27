@@ -59,10 +59,13 @@ pub struct GuestSpec {
     pub exec_disk: Option<PathBuf>,
 }
 
-/// 目的：一次 guest 执行要用的 per-agent 允许集（已是 guest 写法）。
-/// 约束：只由 host 侧从 FencePlan 翻译而来；guest 内 helper 只认这份策略，失败一律 fail-closed。
+/// 目的：一次 guest 执行为该 agent 签发的 capability lease（已是 guest 写法）。
+/// 约束：只由 host 侧从 FencePlan 翻译而来；一次执行一份，不落 guest 可写面。
+///   guest 内 helper 只认这份策略，由 Landlock 在本机内核逐次强制，失败一律 fail-closed。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuestAccess {
+    /// 目的：会话租约 id（与 `FencePlan.lease` 同源）——同一 guest 多 agent 区分权限代次的锚。
+    pub lease: String,
     pub agent: String,
     pub rw: Vec<String>,
     pub ro: Vec<String>,
@@ -106,6 +109,7 @@ impl GuestAccess {
             format!("{}/{}", EXEC_HOME_ROOT, safe_home_segment(leaf))
         };
         GuestAccess {
+            lease: fence.lease.clone(),
             agent: fence.tag.clone(),
             rw: map(&rw),
             ro: map(&fence.paths(Access::Read, Reach::Dir)),
@@ -440,6 +444,7 @@ mod tests {
             read_only: false,
         }];
         let access = GuestAccess::from_fence(&fence, GuestOs::Linux, &mounts);
+        assert_eq!(access.lease, "lease");
         assert_eq!(access.agent, "agent");
         assert_eq!(
             access.rw,

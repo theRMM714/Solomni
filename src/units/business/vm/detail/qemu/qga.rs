@@ -222,6 +222,8 @@ impl QemuHandle {
         let request = if let Some(access) = access {
             let policy = serde_json::json!({
                 "script": run.command,
+                "lease": access.lease,
+                "agent": access.agent,
                 "cwd": run.cwd,
                 "rw": access.rw,
                 "ro": access.ro,

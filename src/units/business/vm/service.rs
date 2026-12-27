@@ -333,6 +333,7 @@ impl Vm for VmService {
         }
         // 只读系统允许集：**不**按 agent 围栏，只给诊断要读的只读根（rw / private / cwd 全空）。
         let access = guest::GuestAccess {
+            lease: lease.to_string(),
             agent: "guest-diagnose".to_string(),
             rw: Vec::new(),
             ro: Vec::new(),
