@@ -93,6 +93,11 @@ pub trait Events: EventFeed {
     /// 约束：盘上转录已经被回档改写，事件台本身不能回退；没有这条事实，刷新/多端无法知道旧事件已作废。
     fn push_snapshot(&self, sid: &str, events: Vec<serde_json::Value>) -> u64;
 
+    /// 目的：删除会话后清掉事件台里该 sid 的旧事件，防同名新会话的历史合流把已删除内容拼回来。
+    fn forget(&self, sid: &str) {
+        let _ = sid;
+    }
+
     /// 目的：测试专用：往事件台放一条空事件批，让长轮询立刻返回（不真等 20 秒）。
     #[cfg(test)]
     fn seed_for_test(&self, sid: &str) -> u64;

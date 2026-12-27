@@ -206,4 +206,40 @@ impl Events for EventBus {
     fn seed_for_test(&self, sid: &str) -> u64 {
         Events::push(self, sid, &[])
     }
+    /// 目的：会话删除后清掉该 sid 的事件；同名新会话的历史合流不再看见已删除的旧尾巴。
+    fn forget(&self, sid: &str) {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        g.lines.retain(|l| l.sid != sid);
+        g.reset_at.remove(sid);
+        drop(g);
+        self.wake.notify_all();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn forget_removes_deleted_session_events_so_same_name_recreate_gets_no_stale_tail() {
+        let bus = EventBus::shared();
+        bus.push(
+            "t2",
+            &[crate::units::business::transcript::api::SessionEvent::Notice("旧消息".to_string())],
+        );
+        bus.push(
+            "other",
+            &[crate::units::business::transcript::api::SessionEvent::Notice("别人的".to_string())],
+        );
+        assert!(!bus.tail_excluding("t2", &[]).0.is_empty());
+        bus.forget("t2");
+        assert!(
+            bus.tail_excluding("t2", &[]).0.is_empty(),
+            "删除后同名新会话不能把旧事件当实时尾巴"
+        );
+        assert!(
+            !bus.tail_excluding("other", &[]).0.is_empty(),
+            "不能误删别的会话的事件"
+        );
+    }
 }
