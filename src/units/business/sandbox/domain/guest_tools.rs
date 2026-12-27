@@ -5,6 +5,7 @@
 
 use crate::kernel::ports::HostProbe;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// 目的：安装层 manifest 的当前 schema。
@@ -106,4 +107,138 @@ pub fn installed_guest_tools_disk(base: &Path, probe: &dyn HostProbe) -> Option<
     let manifest = installed_guest_tools(base, probe)?;
     let disk = disk_path(base, &manifest.version);
     probe.is_file(&disk).then_some(disk)
+}
+
+/// 目的：固定频道地址上的小 manifest——只声明哪一版适用于哪个 target / ABI，不携带裸 hash。
+#[allow(dead_code)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GuestToolsChannel {
+    pub schema: u32,
+    /// 目的：每次发布递增的频道代数；宿主用它判“有没有新版本”，不按版本字符串猜。
+    pub generation: u64,
+    #[serde(default)]
+    pub targets: BTreeMap<String, GuestToolsChannelTarget>,
+}
+
+/// 目的：频道里一个 target 的一条发布——版本、下载地址、字节校验与兼容约束都在这里。
+#[allow(dead_code)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GuestToolsChannelTarget {
+    pub version: String,
+    pub url: String,
+    pub sha256: String,
+    pub size: u64,
+    pub base_abi: String,
+    pub protocol: u32,
+    pub min_host: String,
+}
+
+#[allow(dead_code)]
+impl GuestToolsChannel {
+    /// 目的：从频道里取一个可用于当前 (target, base ABI, host) 的候选——结构、协议、ABI、宿主版本全满足才算。
+    pub fn compatible_target(
+        &self,
+        target: &str,
+        base_abi: &str,
+        host_version: &str,
+    ) -> Option<&GuestToolsChannelTarget> {
+        if self.schema != GUEST_TOOLS_SCHEMA {
+            return None;
+        }
+        let entry = self.targets.get(target)?;
+        if entry.protocol != GUEST_TOOLS_PROTOCOL || entry.base_abi != base_abi {
+            return None;
+        }
+        if !safe_version(&entry.version) || entry.url.trim().is_empty() || entry.size == 0 {
+            return None;
+        }
+        if entry.sha256.len() != 64 || !entry.sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        version_at_least(host_version, &entry.min_host).then_some(entry)
+    }
+}
+
+/// 目的：判断宿主版本是否达到 manifest 的 min_host；只认可点分的十进制版本。
+#[allow(dead_code)]
+pub fn version_at_least(host: &str, min: &str) -> bool {
+    fn parts(v: &str) -> Option<Vec<u64>> {
+        let mut out = Vec::new();
+        for p in v.split('.') {
+            if p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            out.push(p.parse().ok()?);
+        }
+        (!out.is_empty()).then_some(out)
+    }
+    let (Some(mut h), Some(mut n)) = (parts(host), parts(min)) else {
+        return false;
+    };
+    let len = h.len().max(n.len());
+    h.resize(len, 0);
+    n.resize(len, 0);
+    h >= n
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn channel() -> GuestToolsChannel {
+        GuestToolsChannel {
+            schema: GUEST_TOOLS_SCHEMA,
+            generation: 7,
+            targets: BTreeMap::from([(
+                "linux-x86_64".to_string(),
+                GuestToolsChannelTarget {
+                    version: "0.1.0-abc".to_string(),
+                    url: "https://example.invalid/tools.qcow2".to_string(),
+                    sha256: "a".repeat(64),
+                    size: 10,
+                    base_abi: "debian-13".to_string(),
+                    protocol: GUEST_TOOLS_PROTOCOL,
+                    min_host: "0.1.0".to_string(),
+                },
+            )]),
+        }
+    }
+
+    #[test]
+    fn channel_filters_incompatible_targets_and_requires_host_min() {
+        let mut c = channel();
+        assert!(
+            c.compatible_target("linux-x86_64", "debian-13", "0.1.0")
+                .is_some()
+        );
+        assert!(
+            c.compatible_target("linux-aarch64", "debian-13", "0.1.0")
+                .is_none()
+        );
+        assert!(
+            c.compatible_target("linux-x86_64", "debian-12", "0.1.0")
+                .is_none()
+        );
+        assert!(
+            c.compatible_target("linux-x86_64", "debian-13", "0")
+                .is_none()
+        );
+        c.targets.get_mut("linux-x86_64").unwrap().min_host = "9.0.0".to_string();
+        assert!(
+            c.compatible_target("linux-x86_64", "debian-13", "0.1.0")
+                .is_none()
+        );
+        assert!(version_at_least("0.10.0", "0.9.9"));
+        assert!(!version_at_least("0.1.x", "0.1.0"));
+    }
+
+    #[test]
+    fn channel_rejects_a_bare_or_malformed_hash() {
+        let mut c = channel();
+        c.targets.get_mut("linux-x86_64").unwrap().sha256 = "abc".to_string();
+        assert!(
+            c.compatible_target("linux-x86_64", "debian-13", "0.1.0")
+                .is_none()
+        );
+    }
 }
