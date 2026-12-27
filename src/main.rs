@@ -291,6 +291,8 @@ fn main() {
     // guest-tools 频道检查只在交互式 CLI 启动时跑：先读上次的异步结论（有候选才问），再后台刷新，不阻塞界面。
     if interactive {
         entry::guest_tools_update::maybe_prompt(&root);
+    }
+    if interactive || flags.web {
         entry::guest_tools_update::spawn_check(root.clone());
     }
     // 启动相提问的出口：交互时进终端（问题进转录区、回答用固定输入框），非交互保持 stdin / stderr。
