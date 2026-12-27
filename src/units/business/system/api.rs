@@ -67,6 +67,15 @@ pub struct ResetRequest {
     pub confirm: bool,
 }
 
+/// 目的：一次显式更新（`system update`）的检查 / 确认后安装请求。
+#[derive(Debug, Clone, Default)]
+pub struct UpdateRequest {
+    /// 目的：只更新的部件（`guest-tools` / `solomni-mini`）；缺省 = 全部可更新部件。
+    pub component: Option<String>,
+    /// 目的：真的安装；缺省只报状态。
+    pub confirm: bool,
+}
+
 /// 目的：一次构建请求（`--build`）。
 #[derive(Debug, Clone)]
 pub struct BuildRequest {
@@ -197,6 +206,11 @@ pub trait System: Send + Sync {
     fn reset(&self, req: ResetRequest, on_line: &mut dyn FnMut(&str)) -> Result<GcReport, Fault>;
     /// 目的：在目标环境里构建一个模块声明的产物。
     fn build(&self, req: BuildRequest) -> Result<Built, Fault>;
+    /// 目的：显式更新：读统一频道并按 hash 列出可更新部件；`confirm` 才下载安装，缺省只读。
+    fn update(&self, _req: UpdateRequest, _on_line: &mut dyn FnMut(&str)) -> Result<Value, Fault> {
+        Err(Fault::failed("更新未接入"))
+    }
+
     /// 目的：清理作业的状态快照（回收起了后台作业时，CLI 靠它等结束）。
     fn job(&self) -> JobState;
     /// 目的：便携维护（`--setup`）：PATH 与围栏机器级预授；`Status` 返回状态 JSON。

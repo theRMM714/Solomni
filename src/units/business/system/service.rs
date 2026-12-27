@@ -17,7 +17,7 @@ use crate::units::business::maintenance::storage::api::{
 use crate::units::business::provision::api::Provision;
 use crate::units::business::system::api::{
     BuildRequest, EnsureRequest, Facts, Fault, FenceFacts, GcRequest, ResetRequest, SetupMode,
-    SetupOps, System,
+    SetupOps, System, UpdateRequest,
 };
 use crate::units::pure::exec_model::api::JobState;
 
@@ -139,6 +139,55 @@ impl System for SystemService {
         }
     }
 
+    fn update(&self, req: UpdateRequest, on_line: &mut dyn FnMut(&str)) -> Result<Value, Fault> {
+        let status = self
+            .deps
+            .provision
+            .guest_tools_status()
+            .map_err(Fault::from)?;
+        let available = update_rows(&status);
+        let picked = req
+            .component
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let (gt, mini) = match picked {
+            None | Some("all") => (true, true),
+            Some("guest-tools") => (true, false),
+            Some("solomni-mini") => (false, true),
+            Some(other) => {
+                return Err(Fault::usage(format!(
+                    "未知更新部件：{other}（可用：guest-tools / solomni-mini / all）"
+                )));
+            }
+        };
+        let mut applied: Vec<&str> = Vec::new();
+        if req.confirm {
+            if gt && status["available"].as_bool() == Some(true) {
+                self.deps
+                    .provision
+                    .guest_tools_install(true, on_line)
+                    .map_err(Fault::from)?;
+                applied.push("guest-tools");
+            }
+            if mini && status["solomni_mini"]["available"].as_bool() == Some(true) {
+                self.deps
+                    .provision
+                    .solomni_mini_install(true, on_line)
+                    .map_err(Fault::from)?;
+                applied.push("solomni-mini");
+            }
+            if !applied.is_empty() {
+                self.deps.provision.clear_update_check();
+            }
+        }
+        Ok(serde_json::json!({
+            "available": available,
+            "applied": applied,
+            "preview": !req.confirm,
+        }))
+    }
+
     fn reset(&self, req: ResetRequest, on_line: &mut dyn FnMut(&str)) -> Result<GcReport, Fault> {
         if req.guest.trim().is_empty() {
             return Err(Fault::usage("--reset 要给虚拟根名（清单里的 guest）"));
@@ -209,4 +258,42 @@ impl System for SystemService {
     ) -> Result<Value, Fault> {
         self.setup.apply(mode, on_line, confirm)
     }
+}
+
+/// 目的：把 `/api/guest-tools` 同一份状态压成 `system update` 的候选表；guest 基础虚拟根只提示，不在这条命令里替换。
+fn update_rows(status: &Value) -> Vec<Value> {
+    let mut out = Vec::new();
+    if status["available"].as_bool() == Some(true) {
+        let installed = status["installed"]["version"].as_str().unwrap_or("未安装");
+        let cand = &status["candidate"];
+        out.push(serde_json::json!({
+            "component": "guest-tools",
+            "current": installed,
+            "candidate": cand["version"],
+            "size": cand["size"],
+            "actionable": true,
+        }));
+    }
+    if status["guest"]["available"].as_bool() == Some(true) {
+        let cand = &status["guest"]["candidate"];
+        out.push(serde_json::json!({
+            "component": "guest",
+            "current": status["guest"]["sha256"],
+            "candidate": cand["version"],
+            "size": cand["size"],
+            "actionable": false,
+            "note": "基础虚拟根快照随产品依赖 pin 升级；system update 不替换它",
+        }));
+    }
+    if status["solomni_mini"]["available"].as_bool() == Some(true) {
+        let cand = &status["solomni_mini"]["candidate"];
+        out.push(serde_json::json!({
+            "component": "solomni-mini",
+            "current": status["solomni_mini"]["sha256"],
+            "candidate": cand["version"],
+            "size": cand["size"],
+            "actionable": true,
+        }));
+    }
+    out
 }

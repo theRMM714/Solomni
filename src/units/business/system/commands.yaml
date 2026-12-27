@@ -49,6 +49,27 @@ commands:
     - system
     - provision
     tool: false
+  - name: update
+    group: system
+    phase: boot
+    executor: system
+    boundary: in_process
+    brief: 按统一频道检查并显式更新 guest-tools / solomni-mini（默认只报状态，--yes 才安装）
+    json: '{"available":[{"component","current","candidate","size","actionable"}],"applied":[],"preview":true}'
+    confirm: true
+    params:
+      component:
+        type: string
+        positional: 1
+        values:
+        - all
+        - guest-tools
+        - solomni-mini
+        desc: 可选更新部件；省略 = 全部可更新部件
+    cli:
+    - system
+    - update
+    tool: false
   - name: storage
     group: system
     phase: boot

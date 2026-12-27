@@ -730,7 +730,7 @@ function buildInstallUpdatesPage(c) {
   const intro = doc.createElement('div');
   intro.textContent = '虚拟根与 guest-tools 工具层各自独立安装和更新；更新只影响之后启动的 guest，旧版本保留。';
   wrap.appendChild(intro);
-  const vmUpdateCheck = checkRow('启动 VM 时检查更新', state.settings.check_vm_updates !== false);
+  const vmUpdateCheck = checkRow('启动时检查更新', state.settings.check_updates !== false);
   wrap.appendChild(vmUpdateCheck.wrap);
   const vmUpdateMsg = doc.createElement('div');
   wrap.appendChild(vmUpdateMsg);
@@ -739,9 +739,9 @@ function buildInstallUpdatesPage(c) {
     vmUpdateCheck.box.disabled = true;
     vmUpdateMsg.textContent = '保存中…';
     try {
-      await api('POST', app.commandUrl('set_settings'), { check_vm_updates: want });
-      state.settings.check_vm_updates = want;
-      vmUpdateMsg.textContent = want ? '启动 VM 时会检查更新。' : '已关闭：启动 VM 时不再检查更新。';
+      await api('POST', app.commandUrl('set_settings'), { check_updates: want });
+      state.settings.check_updates = want;
+      vmUpdateMsg.textContent = want ? '启动产品时会检查更新。' : '已关闭：启动产品时不再检查更新。';
     } catch (e) {
       vmUpdateCheck.box.checked = !want;
       vmUpdateMsg.textContent = '保存失败：' + e.message;

@@ -10,7 +10,7 @@ use crate::units::business::catalog::packages::api::BaseFacts;
 use crate::units::business::maintenance::builds::api::Built;
 use crate::units::business::maintenance::storage::api::{CleanOutcome, GcAction, GcReport};
 use crate::units::business::system::api::{
-    BuildRequest, EnsureRequest, Fault, FenceFacts, GcRequest, ResetRequest, System,
+    BuildRequest, EnsureRequest, Fault, FenceFacts, GcRequest, ResetRequest, System, UpdateRequest,
     toolchain_json, toolchain_lines,
 };
 use crate::units::business::tools::api::{Op, OpBook};
@@ -126,6 +126,22 @@ impl System for Fake {
         on_line("装好 python");
         Ok(())
     }
+    fn update(&self, req: UpdateRequest, on_line: &mut dyn FnMut(&str)) -> Result<Value, Fault> {
+        if self.fault == Some("update") {
+            return Err(Fault::failed("更新失败"));
+        }
+        if req.confirm {
+            on_line("已更新 guest-tools");
+        }
+        Ok(json!({
+            "available": [{
+                "component": "guest-tools", "current": "tools-old", "candidate": "tools-new",
+                "size": 1024, "actionable": true
+            }],
+            "applied": if req.confirm { json!(["guest-tools"]) } else { json!([]) },
+            "preview": !req.confirm,
+        }))
+    }
     fn reset(&self, _req: ResetRequest, on_line: &mut dyn FnMut(&str)) -> Result<GcReport, Fault> {
         if self.fault == Some("reset") {
             return self.usage("reset");
@@ -177,6 +193,7 @@ fn read_only_commands_print_receipts() {
         assert_eq!(boot::run(op("doctor"), &[], &fake, json), 0);
         assert_eq!(boot::run(op("storage"), &[], &fake, json), 0);
         assert_eq!(boot::run(op("provision"), &[], &fake, json), 0);
+        assert_eq!(boot::run(op("update"), &[], &fake, json), 0);
     }
 }
 
@@ -708,4 +725,26 @@ fn setup_report_lines_read_every_field() {
     assert!(lines[3].contains("/home/u/.bashrc") && lines[3].contains("posix"));
     assert!(lines[3].contains("块：在") && lines[3].contains("最新：否"));
     assert!(lines[4].contains("探测失败") && lines[4].contains("HOME"));
+}
+
+#[test]
+fn system_update_previews_then_installs_with_yes_and_rejects_bad_components() {
+    let fake = Fake::default();
+    for json in [false, true] {
+        assert_eq!(boot::run(op("update"), &[], &fake, json), 0);
+        assert_eq!(boot::run(op("update"), &faces(&["--yes"]), &fake, json), 0);
+        assert_eq!(
+            boot::run(op("update"), &faces(&["guest-tools", "--yes"]), &fake, json),
+            0
+        );
+        assert_eq!(boot::run(op("update"), &faces(&["bogus"]), &fake, json), 2);
+    }
+    let broken = Fake {
+        fault: Some("update"),
+        ..Fake::default()
+    };
+    assert_eq!(
+        boot::run(op("update"), &faces(&["--yes"]), &broken, false),
+        1
+    );
 }
