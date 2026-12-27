@@ -192,6 +192,41 @@ pub(crate) fn maybe_prompt(root: &Path) {
         PromptChoice::Later => eprintln!("[guest-tools 更新] 已稍后；下次启动继续提示。"),
     }
 }
+/// 目的：无已装 guest-tools 层时的首次安装入口（隐藏命令 `--install-guest-tools --yes`）。
+/// 约束：仍走频道 manifest 的兼容筛选与 `install_channel_target` 的哈希/size 校验；缺 --yes 只报告候选。
+pub(crate) fn install_from_channel(root: &Path, yes: bool) -> i32 {
+    let fetch = crate::entry::assembly::fetcher();
+    let (channel, target, abi, version) = match fetch_channel(root, fetch.as_ref()) {
+        Ok(x) => x,
+        Err(why) => {
+            eprintln!("[guest-tools 安装] {why}");
+            return 1;
+        }
+    };
+    let Some(candidate) = channel.compatible_target(&target, &abi, env!("CARGO_PKG_VERSION"))
+    else {
+        eprintln!("[guest-tools 安装] 频道候选已不兼容本机");
+        return 1;
+    };
+    if !yes {
+        println!(
+            "guest-tools {version}（{} MiB）可用；加 --yes 才会下载并安装。",
+            candidate.size / (1024 * 1024)
+        );
+        return 2;
+    }
+    let mut line = |text: &str| eprintln!("[guest-tools 安装] {text}");
+    match install_channel_target(root, &target, candidate, fetch.as_ref(), &mut line) {
+        Ok(_) => {
+            println!("guest-tools {version} 已安装并成为 current。");
+            0
+        }
+        Err(why) => {
+            eprintln!("[guest-tools 安装] 失败（未改 current）：{why}");
+            1
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {

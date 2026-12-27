@@ -125,6 +125,7 @@ const OPAQUE: &[&str] = &[
     "--build-guest-image",
     "--build-guest-tools",
     "--check-guest-tools",
+    "--install-guest-tools",
     "--unpack",
     "--print-fence-env",
     "--fence-verify",
