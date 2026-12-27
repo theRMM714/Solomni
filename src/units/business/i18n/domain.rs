@@ -318,7 +318,7 @@ mod tests {
         let note = Note::warning(codes::SHELL_SHARED_EXEC).arg("script", "./run.sh");
         assert_eq!(
             render(zh(), &note),
-            "[shell] 共享区不承载执行位：./run.sh 不能直接执行，用解释器跑（例如 bash ./run.sh 或 sh ./run.sh）"
+            "[shell] 共享区不承载执行位：./run.sh 不能直接执行，请改用解释器运行"
         );
         let place = Note::info(kcodes::SHELL_PLACE)
             .arg("cwd", "/work")

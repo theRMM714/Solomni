@@ -46,6 +46,8 @@ cargo deny check
 - 代码里 `link(...)` 引用的键都在台账里，台账里也没有没人用的键（新增外链要连同消费点一起进）；
 - **校验值与它守护的那条链接成对**：键写 `<链接键>.sha256`、值必须是 64 位十六进制、对应的链接键必须存在（`links.yaml`）（pin 与 URL 分居两处会腐烂：升级链接时漏改另一处，下载会反复判“不符 → 删文件 → 重跑”）；哈希由 `node pins.js update` 生成，结构审查只做离线的格式与配对检查，联网比对在 `pins-check` workflow。
 - **依赖清单（`dependencies.yaml`）的校验值格式**：写了 `sha256:` 就必须是 64 位十六进制；不写 = 没 pin（上游 `latest` 这种会滚动的源只能这样，如实不校验，不假装验过）（`dependencies.yaml`）。
+- **回执码是否有生产者**：两张码表的每个码至少有一个生产调用方（`structure/receipt-codes`）；无生产者即死码，删码、`ALL`、locale 文案与只测试它的断言。
+- **工具用法是否仍只有一份**：提示词、locale 与工具文档不复述内置工具的旗标、格式或调用示例（`structure/tool-usage` 与 `src/tests/detail/prompt.rs`）；用法只在各单元 `commands.yaml`，模块工具只在各自 `module.yaml`。
 - **门禁自己是否可信**：由结构车道里带 `selftest` 的 gate 判（清单以 `node run-tests.js --list` 为准）——解析器、项目外写、根用法、清单、步骤表、注释卫生、缺口路径、单元方向、回执码生产者、工具用法各有自测。它们都标了 `selftest`，所以 `--only=selftest` 跑的是同一批，不是另一套判据。解析器坏掉就是静默全绿——`cargo tree --duplicates` 退出码恒为 0。
 - **是否存在 `#[ignore]` 或未授权的跳过**：跳过只有一种合法写法——平台门控 `#[cfg_attr(not(target_os = "…"), ignore = "理由")]`（rustfmt 折成多行也认同一形态；平台测试目标在别的宿主上照常编译，好让 `cargo clippy --all-targets` 看得见，但不跑）；裸 `#[ignore]` 与其它写法由 `tests/gates/structure/platform.js` 的 `ignoreBan` 判失败，本平台目标 `ignored > 0` 仍判失败（`tests/gates/steps.js`）。
 
