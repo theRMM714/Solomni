@@ -56,10 +56,10 @@ flowchart RL
 | mechanism · 状态与机制 | `agentloop` | `residents` | 4 |
 | mechanism · 状态与机制 | `agentloop` | `context` | 4 |
 | mechanism · 状态与机制 | `catalog` | `home` | 4 |
+| mechanism · 状态与机制 | `provision` | `sandbox` | 4 |
 | mechanism · 状态与机制 | `turn_state` | `session_model` | 4 |
 | mechanism · 状态与机制 | `turn_state` | `agentloop` | 4 |
 | mechanism · 状态与机制 | `agentloop` | `session_model` | 3 |
-| mechanism · 状态与机制 | `provision` | `sandbox` | 3 |
 | mechanism · 状态与机制 | `residents` | `catalog` | 3 |
 | mechanism · 状态与机制 | `turn_state` | `transcript` | 3 |
 | mechanism · 状态与机制 | `turn_state` | `catalog` | 3 |
