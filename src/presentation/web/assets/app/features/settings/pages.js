@@ -11,7 +11,7 @@ let icon, btn, busyButton, textInput, field, sectionTitle, numberInput, areaInpu
 export function mount(root, deps) {
   ({ doc, state, api, ui, app } = deps);
   ({ icon, btn, busyButton, textInput, field, sectionTitle, numberInput, areaInput, selectInput, syncSelect, checkbox, checkRow, emptyHint } = ui);
-  Object.assign(root, { providersPage, thinkingTagsEditor, thinkingMapEditor, modelsPage, coreModelBlock, settingsForm, parseSettingLines, collectSettings, saveSettings, SETTINGS_PAGES, choiceModal, buildGuestToolsUpdatesPage });
+  Object.assign(root, { providersPage, thinkingTagsEditor, thinkingMapEditor, modelsPage, coreModelBlock, settingsForm, parseSettingLines, collectSettings, saveSettings, SETTINGS_PAGES, choiceModal, buildInstallUpdatesPage });
 }
 /* ---------- 设置①：供应商登记（录入 / 修改 / 删除） ---------- */
 function providersPage(c) {
@@ -721,19 +721,88 @@ const SETTINGS_PAGES = [
   { id: 'agents', group: '登记', label: 'agent 管理', icon: 'users' },
   { id: 'modules', group: '登记', label: '模块与服务', icon: 'folder' },
   { id: 'runtimes', group: '登记', label: '运行包', icon: 'box' },
-  { id: 'updates', group: '设置', label: '更新', icon: 'dot' },
+  { id: 'updates', group: '设置', label: '安装与更新', icon: 'dot' },
 ];
 
-/* ---------- 设置 · 更新：guest-tools 独立层的状态与用户确认安装 ---------- */
-function buildGuestToolsUpdatesPage(c) {
+/* ---------- 设置 · 安装与更新：虚拟根与 guest-tools 独立层的状态与用户确认安装 ---------- */
+function buildInstallUpdatesPage(c) {
   const wrap = doc.createElement('div');
   const intro = doc.createElement('div');
-  intro.textContent = 'guest-tools 工具层随 VM 基础镜像独立分发；更新只影响之后启动的 guest，旧版本保留。';
+  intro.textContent = '虚拟根与 guest-tools 工具层各自独立安装和更新；更新只影响之后启动的 guest，旧版本保留。';
   wrap.appendChild(intro);
+
+  wrap.appendChild(sectionTitle('虚拟根'));
+  const baseList = doc.createElement('div');
+  wrap.appendChild(baseList);
+  const baseMsg = doc.createElement('div');
+  wrap.appendChild(baseMsg);
+  let guests = [];
+  let deps = [];
+  let jobRunning = false;
+
+  function baseDepOf(g) {
+    return deps.find((d) => d.guest === g.guest && d.install === g.install) || null;
+  }
+
+  function renderBases() {
+    baseList.innerHTML = '';
+    if (!guests.length) {
+      baseList.appendChild(ui.hint('还没有读到虚拟根清单（provision 里没有已登记的虚拟根）。'));
+      return;
+    }
+    for (const g of guests) {
+      const dep = baseDepOf(g);
+      const row = doc.createElement('div'); row.className = 'cfg-line';
+      const head = doc.createElement('div');
+      const state = !dep ? '清单里没有基础条目' : dep.stale ? '需要更新' : dep.present ? '已安装' : '未安装';
+      head.textContent = (g.label || g.guest) + '（' + g.guest + '） · ' + state;
+      row.appendChild(head);
+      if (!g.ready) {
+        const missing = doc.createElement('div'); missing.className = 'cfg-dir';
+        missing.textContent = '还缺：' + ((g.missing || []).join('、') || '未知依赖');
+        row.appendChild(missing);
+      }
+      const need = !dep || !dep.present || dep.stale;
+      const action = btn(need ? (dep && dep.stale ? '更新虚拟根' : '安装虚拟根') : '重新安装虚拟根', need ? 'btn btn-primary' : 'btn');
+      action.disabled = !dep || jobRunning;
+      action.onclick = () => installBase(g, dep);
+      row.appendChild(action);
+      baseList.appendChild(row);
+    }
+  }
+
+  async function loadBases() {
+    baseMsg.textContent = '检查虚拟根…';
+    try {
+      const [tiers, st] = await Promise.all([
+        api('GET', '/api/tiers?worktree=1'),
+        api('GET', '/api/setup/status?since=0'),
+      ]);
+      guests = (tiers && tiers.tiers && tiers.tiers.guests) || [];
+      deps = (st && st.deps) || [];
+      jobRunning = !!(st && st.job && st.job.running);
+      renderBases();
+      baseMsg.textContent = jobRunning ? '已有安装作业在跑，等它完成后再安装。' : '';
+    } catch (e) { baseMsg.textContent = '读不到虚拟根状态：' + e.message; }
+  }
+
+  async function installBase(g, dep) {
+    if (!dep) return;
+    if (!globalThis.confirm('安装虚拟根「' + g.guest + '」？会下载并解包进项目内。')) return;
+    baseMsg.textContent = '正在开始安装虚拟根…';
+    try {
+      await api('POST', '/api/setup/ensure', { policy: 'vm', deps: [dep.id], confirm: true });
+      baseMsg.textContent = '安装已开始，进度在补齐窗口里。';
+      // 复用已有补齐作业的进度窗口：起好作业后再开，它会直接接着显示当前作业。
+      app.openSetupModal({ policy: 'vm', name: g.label || g.guest }, loadBases);
+    } catch (e) { baseMsg.textContent = '安装虚拟根失败：' + e.message; }
+  }
+
+  wrap.appendChild(sectionTitle('guest-tools 工具层'));
   const status = doc.createElement('div');
   wrap.appendChild(status);
-  const msg = doc.createElement('div');
-  wrap.appendChild(msg);
+  const toolsMsg = doc.createElement('div');
+  wrap.appendChild(toolsMsg);
   const row = doc.createElement('div'); row.className = 'wf-inline';
   const check = btn('检查更新', 'btn');
   const install = btn('立即更新', 'btn btn-primary');
@@ -747,21 +816,22 @@ function buildGuestToolsUpdatesPage(c) {
     if (!candidate) { status.textContent = '已安装 ' + cur + '；没有适用于本机的更新。'; install.disabled = true; }
     else { status.textContent = '已安装 ' + cur + '；可用 ' + candidate.version + '（' + Math.round(candidate.size / 1048576) + ' MiB）。'; install.disabled = false; }
   }
-  async function load() {
-    msg.textContent = '检查中…';
-    try { const data = await api('GET', '/api/guest-tools'); render(data); msg.textContent = ''; }
-    catch (e) { msg.textContent = e.message; }
+  async function loadTools() {
+    toolsMsg.textContent = '检查中…';
+    try { const data = await api('GET', '/api/guest-tools'); render(data); toolsMsg.textContent = ''; }
+    catch (e) { toolsMsg.textContent = e.message; }
   }
-  check.onclick = load;
+  async function loadAll() { await Promise.all([loadBases(), loadTools()]); }
+  check.onclick = loadAll;
   install.onclick = async () => {
     if (!candidate) return;
     if (!globalThis.confirm('更新 guest-tools 到 ' + candidate.version + '？只影响之后启动的 guest。')) return;
-    install.disabled = true; msg.textContent = '下载、校验并安装中…';
-    try { await api('POST', '/api/guest-tools/install', { confirm: true }); msg.textContent = '更新完成；新 guest 生效。'; await load(); }
-    catch (e) { msg.textContent = e.message; install.disabled = false; }
+    install.disabled = true; toolsMsg.textContent = '下载、校验并安装中…';
+    try { await api('POST', '/api/guest-tools/install', { confirm: true }); toolsMsg.textContent = '更新完成；新 guest 生效。'; await loadAll(); }
+    catch (e) { toolsMsg.textContent = e.message; install.disabled = false; }
   };
   c.body.appendChild(wrap);
-  load();
+  loadAll();
 }
 
 /* ---------- 通用：多选一弹层（顶替原生 confirm 的三选） ---------- */

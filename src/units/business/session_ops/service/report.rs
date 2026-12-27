@@ -136,15 +136,9 @@ impl SessionOpsService {
         root: Option<&std::path::Path>,
         worktree: Option<bool>,
     ) -> Vec<SandboxChoice> {
-        // 虚拟根域：只列装齐了的（没装齐的选了也起不来；缺什么另由 provision 面板说）。
-        let guests: Vec<String> = self
-            .provision
-            .guest_bases()
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|g| g.ready)
-            .map(|g| g.guest)
-            .collect();
+        // 虚拟根域：列全部已登记虚拟根。没装齐的也要能选到、看到缺什么并点「补齐依赖」；
+        // 不能因为 guest-tools 一层缺/过期就把没变的虚拟根从创建向导里藏掉。
+        let guests = guest_choice_names(self.provision.guest_bases().unwrap_or_default());
         let mut domains: BTreeMap<String, Vec<String>> = BTreeMap::new();
         domains.insert("guests".to_string(), guests);
         // 工作台策略 × 围栏需求匹配：与创建落点（resolve_place）共用 bench_fence_refusal，不另起第二套。
@@ -304,5 +298,32 @@ impl SessionOpsService {
                 .map(|p| p.spec())
                 .collect(),
         })
+    }
+}
+
+/// 目的：虚拟根取值域列清单里的全部虚拟根——未装齐的不藏掉，界面还要据此显示缺项与「补齐依赖」。
+fn guest_choice_names(
+    bases: Vec<crate::units::business::provision::api::GuestBase>,
+) -> Vec<String> {
+    bases.into_iter().map(|g| g.guest).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guest_choices_include_unready_roots() {
+        let g = crate::units::business::provision::api::GuestBase {
+            guest: "debian-13".to_string(),
+            label: "debian-13".to_string(),
+            os: "linux".to_string(),
+            arch: "amd64".to_string(),
+            runtimes: Vec::new(),
+            ready: false,
+            missing: vec!["vm.guest-tools.debian-13".to_string()],
+            install: "data/.vm/guest/debian-13".to_string(),
+        };
+        assert_eq!(guest_choice_names(vec![g]), vec!["debian-13"]);
     }
 }

@@ -1,7 +1,7 @@
 //! 目的：guest-tools 独立层从固定频道的确认安装——校验资产后写版本目录与 current 指针。
 //! 管：install_channel_target、同目录的 current 切换与文件写入。
 //! 不管：构建（detail::guest_tools）、频道检查（entry::guest_tools_update）、起 guest 时叠层（session_ops）。
-//! 联动：ProvisionService 的 Web 设置→更新 方法、entry 的 --install-guest-tools 入口与测试。
+//! 联动：ProvisionService 的 Web 设置→安装与更新 方法、entry 的 --install-guest-tools 入口与测试。
 
 use crate::kernel::api::fs as kfs;
 use crate::units::business::sandbox::api::{

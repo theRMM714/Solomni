@@ -339,7 +339,7 @@ pub(crate) fn route(
             ),
             Err(e) => complaint(404, e),
         },
-        // ---- 设置→更新：guest-tools 独立层（仅用户主动操作时才下载） ----
+        // ---- 设置→安装与更新：guest-tools 独立层（仅用户主动操作时才下载） ----
         "guest_tools.status" => match faces.provision.guest_tools_status() {
             Ok(v) => ok_json(v),
             Err(e) => complaint(400, e),

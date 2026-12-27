@@ -132,7 +132,7 @@ pub(crate) fn spawn_check(root: PathBuf) {
     });
 }
 
-/// 目的：启动期只提醒发现的候选，不阻塞、不下载、不询问；安装入口在 Web 设置 → 更新。
+/// 目的：启动期只提醒发现的候选，不阻塞、不下载、不询问；安装入口在 Web 设置 → 安装与更新。
 pub(crate) fn remind(root: &Path) {
     let state = read_state(root);
     let Some(pending) = state.pending else {
@@ -142,7 +142,7 @@ pub(crate) fn remind(root: &Path) {
         return;
     }
     eprintln!(
-        "[更新] guest-tools {} 可用（{} MiB）；到 设置 → 更新 查看并确认安装。",
+        "[更新] guest-tools {} 可用（{} MiB）；到 设置 → 安装与更新 查看并确认安装。",
         pending.candidate.version,
         pending.candidate.size / (1024 * 1024)
     );
