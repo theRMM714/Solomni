@@ -246,9 +246,20 @@ deps:
     install: data/.vm/guest/debian-13
     probe: data/.vm/guest/debian-13/rootfs.ext4
     source: release:guest/debian-13-20261217-2695/debian-13-amd64-20261217-2695.tar.xz
-    size_mb: 565
-    sha256: 8ed79918260a5105e846e592374fbef70123eae9572102eb8a1831abc82433c4
-    note: Debian 13 虚拟根（rootfs.ext4 + 通用内核 + initrd + guest.yaml；构建期烘 Python / Node / TypeScript / C-C++ / bash / 常用开发工具与 cifs-utils，去 cloud-init 首启，两平台同一份）
+    size_mb: 419
+    sha256: 547ea7e0d434e8e782a6b74ae84e0ebd34628db052a6236cdc9fca4696299afd
+    note: Debian 13 基础虚拟根（rootfs.ext4 + 通用内核 + initrd + guest.yaml；不烘 Python / Node / GCC / TypeScript，不放 solomni-mini / guest helper；去 cloud-init 首启，两平台同一份）
+  - id: vm.guest-tools.debian-13
+    os: any
+    arch: x86_64
+    kind: archive
+    guest: debian-13
+    install: data/.vm/guest/debian-13/tools
+    probe: data/.vm/guest/debian-13/tools/current.json
+    source: release:guest-tools/linux-x86_64/0.1.0-8c9ed4f696ff/guest-tools-linux-x86_64-0.1.0-8c9ed4f696ff.tar.xz
+    size_mb: 543
+    sha256: 9a9655b311c655780e5fc06b27a03c9c1d96aebdcc5868e93ec6da6d948d5f6b
+    note: guest-tools 独立能力层基线（tar.xz 含 current.json 与版本目录：guest-tools.qcow2 + guest-tools.json + SHA256SUMS）；与基础 rootfs 同源，由固定 guest-tools release 发布；--provision --ensure 安装
   - id: vm.smbd.windows
     os: windows
     arch: x86_64

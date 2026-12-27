@@ -455,21 +455,32 @@ mod tests {
         assert_eq!(pinned_sha256(&dep, &links), None, "都没 pin = 不校验");
     }
 
-    /// 目的：清单只有一个 debian-13 虚拟根条目——两平台同源的 archive 归档，pin 是 64 位 sha256。
+    /// 目的：debian-13 有两种同源归档——唯一的基础虚拟根 + 独立的 guest-tools 层；两者都按 64 位 sha256 钉住。
     #[test]
-    fn manifest_declares_one_shared_guest_archive() {
+    fn manifest_declares_shared_guest_and_guest_tools_baselines() {
         let all = deps().expect("清单可解析");
         let guests: Vec<&Dep> = all
             .iter()
             .filter(|d| d.guest.as_deref() == Some("debian-13"))
             .collect();
-        assert_eq!(guests.len(), 1, "改回两条独立虚拟根链会破坏同源验收");
-        let dep = guests[0];
+        assert_eq!(guests.len(), 2, "基础虚拟根只一条；guest-tools 独立层另有一条同 guest 的归档");
+        let dep = guests
+            .iter()
+            .find(|d| d.id == "vm.guest.debian-13")
+            .expect("基础虚拟根条目");
         assert_eq!(dep.os, "any", "两平台都消费同一份");
         assert_eq!(dep.kind, "archive");
         assert!(dep.source.starts_with("release:guest/"), "{}", dep.source);
         assert_eq!(dep.sha256.len(), 64, "自托管资产要按 64 位 sha256 钉住");
         assert!(dep.sha256.bytes().any(|b| b != b'0'), "占位 sha 不算 pin");
+        let tools = guests
+            .iter()
+            .find(|d| d.id == "vm.guest-tools.debian-13")
+            .expect("guest-tools 基线条目");
+        assert_eq!(tools.kind, "archive");
+        assert!(tools.source.starts_with("release:guest-tools/linux-x86_64/"), "{}", tools.source);
+        assert_eq!(tools.sha256.len(), 64);
+        assert_eq!(tools.probe, "data/.vm/guest/debian-13/tools/current.json");
     }
 
     /// 目的：内嵌清单与台账必须自洽——每条依赖的下载源都解析得成 https。
