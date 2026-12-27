@@ -51,16 +51,28 @@ pub(crate) fn before_root(args: &[String]) -> Option<i32> {
             eprintln!("--dump-guest-helper 需要目标路径");
             return Some(2);
         };
+        let dest = std::path::Path::new(dest);
+        let dest = if dest.is_absolute() {
+            dest.to_path_buf()
+        } else {
+            match crate::kernel::api::env::current_dir() {
+                Ok(cwd) => cwd.join(dest),
+                Err(e) => {
+                    eprintln!("取当前目录失败：{e}");
+                    return Some(1);
+                }
+            }
+        };
         return Some(
             match crate::kernel::api::fs::write(
                 None,
-                std::path::Path::new(dest),
+                &dest,
                 crate::units::business::vm::api::HELPER_SCRIPT.as_bytes(),
                 crate::kernel::api::fs::Expect::Any,
             ) {
                 Ok(_) => 0,
                 Err(e) => {
-                    eprintln!("写 guest helper 失败（{dest}）：{}", e.message);
+                    eprintln!("写 guest helper 失败（{}）：{}", dest.display(), e.message);
                     1
                 }
             },
