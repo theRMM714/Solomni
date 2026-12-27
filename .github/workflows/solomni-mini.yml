@@ -54,7 +54,7 @@ jobs:
           set -euo pipefail
           version=$(awk '/^\[package\]/{f=1} f&&/^version[[:space:]]*=/{gsub(/"/,"",$3);print $3;exit}' Cargo.toml)
           short=$(git rev-parse --short=12 HEAD)
-          asset="solomni-mini-linux-x86_64-${version}-${short}.tar.gz"
+          asset="solomni-mini-linux-x86_64.tar.gz"
           tar -C data/.vm/guest-cli -czf "$asset" solomni solomni-guest-fence
           sha256sum "$asset" > SHA256SUMS
           sha256sum -c SHA256SUMS
@@ -69,10 +69,10 @@ jobs:
           ASSET: ${{ steps.pack.outputs.asset }}
         run: |
           set -euo pipefail
-          tag="solomni-mini/linux-x86_64/${VERSION}"
+          # 每类资产只保留一个滚动 release tag；版本身份在归档内的产品版本中。
+          tag="solomni-mini/linux-x86_64"
           if gh release view "$tag" >/dev/null 2>&1; then
-            echo "solomni-mini release 已存在，保持不可变：$tag"
-            exit 0
+            gh release delete "$tag" --yes --cleanup-tag
           fi
-          gh release create "$tag" "$ASSET" SHA256SUMS --prerelease --title "solomni-mini linux-x86_64 ${VERSION}" \
-            --notes "随产品版本发布的 solomni-mini 与 guest helper。宿主起 guest 时经 QGA 注入；与 guest-tools 层独立。"
+          gh release create "$tag" "$ASSET" SHA256SUMS --prerelease --title "solomni-mini linux-x86_64（当前 ${VERSION}）" \
+            --notes "随产品版本发布的 solomni-mini 与 guest helper（当前 ${VERSION}）。宿主起 guest 时经 QGA 注入；与 guest-tools 层独立。这是单一滚动 release。"

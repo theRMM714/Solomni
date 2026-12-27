@@ -256,10 +256,10 @@ deps:
     guest: debian-13
     install: data/.vm/guest/debian-13/tools
     probe: data/.vm/guest/debian-13/tools/current.json
-    source: release:guest-tools/linux-x86_64/0.1.0-16381cda87c2/guest-tools-linux-x86_64-0.1.0-16381cda87c2.tar.xz
-    size_mb: 543
-    sha256: 6afb6adcff774506c32f075b8a3c0c0e6e259719982ae0a687824e68e944a1e7
-    note: guest-tools 独立能力层基线（tar.xz 含 current.json 与版本目录：guest-tools.qcow2 + guest-tools.json + SHA256SUMS）；与基础 rootfs 同源，由固定 guest-tools release 发布；--provision --ensure 安装
+    source: release:guest-tools/linux-x86_64/tools-2c73665cb8cf/guest-tools-linux-x86_64-tools-2c73665cb8cf.tar.xz
+    size_mb: 544
+    sha256: 3b72a8632e15026231aa5166d11da63831b4f1c667334bf031068d100b78f066
+    note: guest-tools 独立能力层基线（只装工具链；tar.xz 含 current.json 与版本目录：guest-tools.qcow2 + guest-tools.json + SHA256SUMS；不含 solomni-mini / guest helper）；与基础 rootfs 同源，由独立 guest-tools workflow/release 发布；--provision --ensure 安装
   - id: vm.smbd.windows
     os: windows
     arch: x86_64
