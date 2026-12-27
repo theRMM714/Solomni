@@ -133,7 +133,7 @@
 | GET | `/api/sessions/{sid}/files` | `SessionOps::files` | — | `{work,agents,roots,usage}` | 200, 404 |
 | GET | `/api/dirs` | 宿主目录浏览 | 查询 `path`（可选；省略 = 用户主目录） | `{path,parent,roots:[盘符],dirs:[{name,path}]}` | 200, 400 |
 | GET | `/api/settings` | `RegistryOps::settings` | — | `{settings}` | 200, 400 |
-| GET | `/api/guest-tools` | `Provision::guest_tools_status` | — | `{installed,candidate,available,generation,guest,solomni_mini,check_vm_updates}`（设置 → 安装与更新页与 VM 启动前检查；`guest`/`solomni_mini` 各含本机 sha256、频道候选与 `available`，只查不装） | 200, 400 |
+| GET | `/api/guest-tools` | `Provision::guest_tools_status` | — | `{installed,candidate,available,generation,guest,solomni_mini,check_updates}`（设置 → 安装与更新页与产品启动的 Web update banner；`guest`/`solomni_mini` 各含本机 sha256、频道候选与 `available`，只查不装） | 200, 400 |
 | POST | `/api/guest-tools/install` | `Provision::guest_tools_install` | `{confirm:bool}` | `{ok,result:{ok,version,changed},lines}`（confirm=true 才下载，校验后切 current） | 200, 400 |
 | POST | `/api/solomni-mini/install` | `Provision::solomni_mini_install` | `{confirm:bool}` | `{ok,result:{ok,version,changed},lines}`（confirm=true 才从频道下载，校验归档 sha256/size 与可执行文件 sha256 后替换本地 guest CLI） | 200, 400 |
 | GET | `/api/history` | `HistoryOps::list` | — | `{sessions}` | 200, 400 |

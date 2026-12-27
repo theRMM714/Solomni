@@ -291,6 +291,10 @@ fn main() {
     // 终端先进来：启动相的事实与提问都发生在终端里，而不是先写 stderr 再进 TUI。
     let ui = !web && flags.positionals.is_empty();
     let interactive = ui && presentation::cli::start_ui(flags.plain, !flags.no_anim);
+    // 产品启动（交互式 CLI）：只读频道 hash，非阻塞；有缓存的更新就提醒，用户自己运行 `solomni system update` 升级。
+    if interactive {
+        entry::guest_tools_update::startup(&root);
+    }
     // 一次性命令（命令行点名了命令）不打印启动期事实行：那是脚本与列表命令的噪音（警告/错误日志仍按终端阈值输出）。
     let boot = presentation::cli::Boot::new(interactive, !flags.positionals.is_empty());
     // 启动相提问的出口：交互时进终端（问题进转录区、回答用固定输入框），非交互保持 stdin / stderr。

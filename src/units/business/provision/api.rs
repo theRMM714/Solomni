@@ -98,6 +98,9 @@ pub trait Provision: Send + Sync {
     ) -> Result<serde_json::Value, String> {
         Err("guest-tools 更新未接入".to_string())
     }
+    /// 目的：用户确认更新后清掉产品启动的提醒缓存；默认未接入 = 无操作。
+    fn clear_update_check(&self) {}
+
     /// 目的：设置→安装与更新页确认后，按频道 hash 下载并安装 `solomni-mini`；confirm=false 不得下载。
     fn solomni_mini_install(
         &self,

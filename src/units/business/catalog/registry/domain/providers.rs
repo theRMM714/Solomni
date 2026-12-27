@@ -163,10 +163,10 @@ pub struct AppSettings {
     /// 目的：思维链显示：开启后每条回答下的思维链块才出现（永远默认折叠，点击展开）。
     #[serde(default = "default_true")]
     pub show_reasoning: bool,
-    /// 目的：启动 VM 模式时（创建/继续会话起 guest 前）检查基础虚拟根、guest-tools 与 solomni-mini 的频道 hash；
-    ///   默认开；关闭后启动不做更新检查（设置 → 安装与更新可改）。
+    /// 目的：产品启动时检查基础虚拟根、guest-tools 与 solomni-mini 的频道 hash 并提醒；
+    ///   默认开；关闭后启动不做更新检查（设置 → 安装与更新可改）；只检查、不安装。
     #[serde(default = "default_true")]
-    pub check_vm_updates: bool,
+    pub check_updates: bool,
     /// 目的：思考强度目录（全局）：默认 off / low / high / max，用户可追加。
     /// 约束：模型映射只能引用这里的档位；删掉仍被模型引用的档位会被拒绝。
     #[serde(default)]
@@ -263,7 +263,7 @@ impl Default for AppSettings {
         AppSettings {
             streaming: true,
             show_reasoning: true,
-            check_vm_updates: true,
+            check_updates: true,
             thinking: ThinkingCatalog::default(),
             sandbox: SandboxSettings::default(),
             qemu_path: String::new(),

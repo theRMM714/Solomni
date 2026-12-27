@@ -233,6 +233,7 @@ impl Provision for ProvisionService {
             self.fetch.as_ref(),
             on_line,
         )?;
+        self.clear_update_check();
         Ok(serde_json::json!({ "ok": true, "version": version, "changed": changed }))
     }
 
@@ -268,6 +269,7 @@ impl Provision for ProvisionService {
             String::new()
         };
         if current.eq_ignore_ascii_case(&candidate.binary_sha256) {
+            self.clear_update_check();
             return Ok(serde_json::json!({
                 "ok": true, "version": candidate.version, "changed": false,
             }));
@@ -322,11 +324,17 @@ impl Provision for ProvisionService {
         }
         let _ = self.host.remove_dir_all(&staging);
         let _ = self.host.remove_dir_all(&backup);
+        self.clear_update_check();
         on_line("solomni-mini 已更新；新的 VM 启动生效");
         Ok(serde_json::json!({
             "ok": true, "version": candidate.version, "changed": true,
             "sha256": binary_sha,
         }))
+    }
+
+    fn clear_update_check(&self) {
+        let path = crate::units::pure::layout::api::vm(&self.root).join("update-check.json");
+        let _ = self.host.remove_file(&path);
     }
 
     fn status(&self) -> Result<Vec<DepStatus>, String> {

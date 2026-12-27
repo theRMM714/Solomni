@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::units::business::maintenance::storage::api::{CleanOutcome, GcReport};
 use crate::units::business::system::api::JobState;
 use crate::units::business::system::api::{
-    BuildRequest, EnsureRequest, Fault, GcRequest, ResetRequest, SetupMode, System,
+    BuildRequest, EnsureRequest, Fault, GcRequest, ResetRequest, SetupMode, System, UpdateRequest,
 };
 use crate::units::business::tools::api::{ArgFault, Op, arg_fault_text, parse_op};
 
@@ -112,6 +112,7 @@ fn fault_text(op: &Op, fault: &ArgFault) -> String {
 fn needs_confirm(op: &Op, args: &Value) -> bool {
     match op.id.as_str() {
         "provision" => text(args, "reset").is_some() || text(args, "ensure").is_some(),
+        "update" => true,
         "gc" => true,
         _ => false,
     }
@@ -124,6 +125,7 @@ fn question(op: &Op, args: &Value) -> String {
             Some(c) => format!("确认清理存储类别 {}？[y/N]", c),
             None => "确认按策略回收存储？[y/N]".to_string(),
         },
+        "update" => "确认下载并应用可用更新？[y/N]".to_string(),
         // 会要求确认的写命令只有 gc / provision，而 provision 的写只来自 --reset 或 --ensure。
         _ => match text(args, "reset") {
             Some(guest) => format!("确认还原虚拟根 {}？会删掉它里面的状态并重建 [y/N]", guest),
@@ -148,6 +150,7 @@ fn run_once(op: &Op, system: &dyn System, args: &Value, json: bool, ask: &mut dy
             Err(f) => fail("[存储]", f, json),
         },
         "provision" => provision(system, args, json),
+        "update" => update(system, args, json),
         "gc" => gc(system, args, json),
         "build" => build(system, args, json),
         "setup" => setup(system, args, json, ask),
@@ -214,6 +217,74 @@ fn provision(system: &dyn System, args: &Value, json: bool) -> i32 {
             0
         }
         Err(f) => fail("[依赖检查]", f, json),
+    }
+}
+
+/// 目的：`system update`：默认只报可更新部件；`--yes` 才确认安装 guest-tools / solomni-mini。
+fn update(system: &dyn System, args: &Value, json: bool) -> i32 {
+    let req = UpdateRequest {
+        component: text(args, "component"),
+        confirm: yes(args),
+    };
+    let mut lines: Vec<String> = Vec::new();
+    let mut on_line = |line: &str| {
+        lines.push(line.to_string());
+        if !json {
+            outln!("[更新] {}", line);
+        }
+    };
+    match system.update(req, &mut on_line) {
+        Ok(mut v) => {
+            if json {
+                v["lines"] = json!(lines);
+                outln!("{}", pretty(&v));
+            } else {
+                print_update(&v);
+            }
+            0
+        }
+        Err(f) => fail("[更新]", f, json),
+    }
+}
+
+/// 目的：`system update` 的人读回执：候选、哪些能由本命令安装、本次实际装了什么。
+fn print_update(v: &Value) {
+    let rows = v["available"].as_array();
+    if rows.is_none_or(|r| r.is_empty()) {
+        outln!("[更新] 全部已是最新。");
+        return;
+    }
+    outln!("[更新] 可用更新：");
+    for row in rows.into_iter().flatten() {
+        let id = row["component"].as_str().unwrap_or("?");
+        let label = match id {
+            "guest" => "基础虚拟根",
+            "guest-tools" => "guest-tools",
+            "solomni-mini" => "solomni-mini",
+            other => other,
+        };
+        let from = row["current"].as_str().unwrap_or("?");
+        let to = row["candidate"].as_str().unwrap_or("?");
+        let size = row["size"].as_u64().unwrap_or(0) / (1024 * 1024);
+        if row["actionable"].as_bool() == Some(false) {
+            outln!(
+                "  {label} {from} → {to}（{}）",
+                row["note"].as_str().unwrap_or("")
+            );
+        } else {
+            outln!("  {label} {from} → {to}（{size} MiB）");
+        }
+    }
+    let applied = v["applied"].as_array();
+    if applied.is_some_and(|a| !a.is_empty()) {
+        let ids: Vec<&str> = applied
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        outln!("[更新] 已安装：{}", ids.join("、"));
+    } else if v["preview"].as_bool() == Some(true) {
+        outln!("[更新] 这是检查，没有改动；加 --yes 确认后才会下载并安装可更新的部件。");
     }
 }
 

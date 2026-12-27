@@ -127,7 +127,7 @@ pub const ROUTES: &[Route] = &[
         pattern: "/api/guest-tools",
         capability: "Provision::guest_tools_status",
         request: "—",
-        response: "{installed,candidate,available,generation,guest,solomni_mini,check_vm_updates}",
+        response: "{installed,candidate,available,generation,guest,solomni_mini,check_updates}",
         statuses: &[200, 400],
         note: "设置→安装与更新页：已装 guest-tools 版本与频道兼容候选；只查不装",
     },

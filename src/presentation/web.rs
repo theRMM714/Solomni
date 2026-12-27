@@ -343,7 +343,7 @@ pub(crate) fn route(
         "guest_tools.status" => match faces.provision.guest_tools_status() {
             Ok(mut v) => {
                 if let Ok(s) = faces.registry.settings() {
-                    v["check_vm_updates"] = serde_json::json!(s.check_vm_updates);
+                    v["check_updates"] = serde_json::json!(s.check_updates);
                 }
                 ok_json(v)
             }

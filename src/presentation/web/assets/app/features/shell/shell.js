@@ -80,6 +80,26 @@ function renderFenceBanner() {
     + '；可以改用「无沙箱」或换一台机器。';
 }
 
+/// 目的：产品启动后的只读更新检查；有更新只亮横幅，不下载、不拦创建会话。
+function checkUpdatesOnStartup() {
+  if (state.settings && state.settings.check_updates === false) return;
+  api('GET', '/api/guest-tools')
+    .then((r) => {
+      if (!r || r.check_updates === false) return;
+      const names = [];
+      if (r.available && r.candidate) names.push('guest-tools ' + r.candidate.version);
+      if (r.guest && r.guest.available && r.guest.candidate) names.push('虚拟根 ' + r.guest.candidate.version);
+      if (r.solomni_mini && r.solomni_mini.available && r.solomni_mini.candidate) names.push('solomni-mini ' + r.solomni_mini.candidate.version);
+      if (!names.length) return;
+      const box = $('#update-banner');
+      const text = $('#update-text');
+      if (!box || !text) return;
+      text.textContent = '发现可用更新：' + names.join('、') + '。运行 solomni system update 查看并升级，或到 设置 → 安装与更新。';
+      box.className = 'fence-banner';
+    })
+    .catch(() => {});
+}
+
 /// 基础工具链横幅：项目内缺失时列出缺失能力、宿主回退是否可授权、补全命令。
 function renderToolchainBanner() {
   const box = $('#toolchain-banner');
@@ -155,10 +175,11 @@ export function start() {
   $('#btn-new-workspace').onclick = () => app.openWorkspaceWizard();
   $('#btn-settings').onclick = () => app.openSettingsHub('generate');
   $('#fence-settings').onclick = () => app.openSettingsHub('sandbox');
+  $('#update-settings').onclick = () => app.openSettingsHub('updates', true);
   $('#btn-upload').onclick = () => app.pickUploadFile();
   app.setupSidebar();
 
   refreshState()
-    .then(pollLoop)
+    .then(() => { checkUpdatesOnStartup(); pollLoop(); })
     .catch((err) => ui.notice('初始化失败', err.message, 'err'));
 }
