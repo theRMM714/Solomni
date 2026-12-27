@@ -18,16 +18,16 @@ flowchart RL
   K_pure["pure · 纯<br/>7 个单元"]
   K_mechanism -->|"126 处 / 39 对"| K_pure
   K_usecase -->|"112 处 / 20 对"| K_pure
-  K_usecase -->|"481 处 / 66 对"| K_mechanism
+  K_usecase -->|"482 处 / 66 对"| K_mechanism
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
 | mechanism · 状态与机制 | pure · 纯 | 39 | 126 |
 | usecase · 用例 | pure · 纯 | 20 | 112 |
-| usecase · 用例 | mechanism · 状态与机制 | 66 | 481 |
+| usecase · 用例 | mechanism · 状态与机制 | 66 | 482 |
 
-> 3 种跨种类边、125 对单元、719 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨种类边、125 对单元、720 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-kinds -->
 
 ## 二、同种类：没有先后，只有不成环
@@ -162,13 +162,13 @@ flowchart RL
 | `proxy` | `registry_model` | usecase · 用例 → pure · 纯 | 4 |
 | `runtime` | `permission` | usecase · 用例 → pure · 纯 | 4 |
 | `session_ops` | `transcript` | usecase · 用例 → mechanism · 状态与机制 | 4 |
+| `session_ops` | `provision` | usecase · 用例 → mechanism · 状态与机制 | 4 |
 | `conversation` | `transcript` | usecase · 用例 → mechanism · 状态与机制 | 3 |
 | `lifecycle` | `workspace` | usecase · 用例 → mechanism · 状态与机制 | 3 |
 | `maintenance` | `sandbox` | usecase · 用例 → mechanism · 状态与机制 | 3 |
 | `maintenance` | `exec_model` | usecase · 用例 → pure · 纯 | 3 |
 | `maintenance` | `layout` | usecase · 用例 → pure · 纯 | 3 |
 | `runtime` | `workspace` | usecase · 用例 → mechanism · 状态与机制 | 3 |
-| `session_ops` | `provision` | usecase · 用例 → mechanism · 状态与机制 | 3 |
 | `session_ops` | `agentloop` | usecase · 用例 → mechanism · 状态与机制 | 3 |
 | `turn` | `permission` | usecase · 用例 → pure · 纯 | 3 |
 | `conversation` | `turn_state` | usecase · 用例 → mechanism · 状态与机制 | 2 |

@@ -129,7 +129,7 @@ pub const ROUTES: &[Route] = &[
         request: "—",
         response: "{installed,candidate,available,generation}",
         statuses: &[200, 400],
-        note: "设置→更新页：已装 guest-tools 版本与频道兼容候选；只查不装",
+        note: "设置→安装与更新页：已装 guest-tools 版本与频道兼容候选；只查不装",
     },
     Route {
         id: "guest_tools.install",
@@ -139,7 +139,7 @@ pub const ROUTES: &[Route] = &[
         request: "{confirm:bool}",
         response: "{ok,version,changed} / {lines}",
         statuses: &[200, 400],
-        note: "设置→更新页：只有 confirm=true 才下载校验并切 current；同步完成后只影响新 guest",
+        note: "设置→安装与更新页：只有 confirm=true 才下载校验并切 current；同步完成后只影响新 guest",
     },
     Route {
         id: "settings.get",

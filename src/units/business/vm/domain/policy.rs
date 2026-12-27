@@ -62,7 +62,7 @@ impl SandboxPolicy for VmPolicy {
                 ty: ParamType::String,
                 required: true,
                 non_empty: true,
-                desc: "虚拟根名（provision 装好的那些之一）".to_string(),
+                desc: "虚拟根名".to_string(),
                 default: None,
                 min: None,
                 max: None,
