@@ -7,6 +7,7 @@ import { createDom } from '../app/core/dom.js';
 import { createIcons, ICONS } from '../app/ui/icons.js';
 import { createButtons } from '../app/ui/buttons.js';
 import { createForms } from '../app/ui/forms.js';
+import { createCallout } from '../app/ui/callout.js';
 import { createOverlays } from '../app/ui/overlays.js';
 
 const dom = createDom(window);
@@ -16,6 +17,7 @@ const { btn, busyButton, iconButton, statusChip } = createButtons(dom, icons);
 const overlays = createOverlays(dom, icons);
 const { fold, menu, toast, popover, detail } = overlays;
 const { field, sectionTitle, textInput, numberInput, selectInput, checkbox, checkRow, radio, hint, emptyHint } = createForms(dom, overlays, icons);
+const { callout } = createCallout(dom, icons, btn);
 
 const root = document.querySelector('#gallery');
 
@@ -103,7 +105,14 @@ const colors = [
     detail: '原理、影响范围与边界条件收进帮助；安全与不可逆提示常显。',
     safety: '这条是安全提示，永远不折叠。',
   }));
-  s.appendChild(hint('这是一条旁注。', 'warn'));
+  s.appendChild(hint('这是一条旁注。'));
+  s.appendChild(callout({
+    tone: 'warn', title: '缺少运行能力', text: '当前执行环境没有声明这些模块需要的能力：',
+    items: [{ label: 'harvest', detail: '需要 python' }, { label: 'render', detail: '需要 node' }],
+    note: '可安装运行包、换一个执行环境，或改用其它执行环境。',
+    actions: [{ label: '去处理', onClick: () => {} }],
+  }));
+  s.appendChild(callout({ tone: 'error', title: '读取失败', text: '后端返回了错误，界面按原文展示。' }));
   s.appendChild(emptyHint('（空态提示）'));
 }
 

@@ -74,7 +74,7 @@ function renderRuntimes(c, box, data, reload) {
       declarers.length ? '被模块声明：' + declarers.join('、') : '没有模块声明这个能力'));
     cap.appendChild(head);
     if (usedBy.length) {
-      cap.appendChild(ui.hint('正在使用：' + usedBy.join('、') + ' —— 先停掉这些会话 / 常驻服务才能卸载这个能力的版本。', 'warn'));
+      cap.appendChild(ui.callout({ tone: 'warn', title: '卸载前需要先停止', text: '正在使用：' + usedBy.join('、') + '。先停掉这些会话或常驻服务，才能卸载这个能力的版本。' }));
     }
     for (const p of versions.slice().sort((a, b) => a.version.localeCompare(b.version))) {
       const row = el('div', 'storage-item');
@@ -151,10 +151,10 @@ function renderInstallPlan(c, out, r, reload, sourceOf, shaOf) {
   out.innerHTML = '';
   out.appendChild(el('div', 'cfg-line', '安装计划：' + r.id + ' ' + r.version + '（' + r.kind + '）'));
   out.appendChild(el('div', 'cfg-line', (r.bytes || 0) + ' 字节 · ' + (r.files || 0) + ' 个文件 · sha256 ' + (r.sha256 || '') ));
-  for (const w of (r.warnings || [])) out.appendChild(ui.hint(w, 'warn'));
-  for (const p of (r.problems || [])) out.appendChild(ui.hint('阻止：' + p, 'err'));
+  if ((r.warnings || []).length) out.appendChild(ui.callout({ tone: 'warn', title: '安装前注意', items: r.warnings }));
+  if ((r.problems || []).length) out.appendChild(ui.callout({ tone: 'error', title: '不能安装', items: (r.problems || []).map((p) => '阻止：' + p) }));
   if (r.alreadyInstalled) {
-    out.appendChild(ui.hint('已安装且内容一致：重装幂等，没有改动。', 'ok'));
+    out.appendChild(ui.callout({ tone: 'ok', title: '已是最新', text: '已安装且内容一致：重装幂等，没有改动。' }));
     return;
   }
   if ((r.problems || []).length) return;
@@ -190,10 +190,9 @@ function openRuntimeRemove(p, reload) {
         const r = await api('POST', '/api/runtimes/remove', { id: p.id, version: p.version, yes: false });
         out.textContent = '';
         out.appendChild(el('div', 'cfg-line', '将删除 ' + r.id + ' ' + r.version + '（' + (r.bytes || 0) + ' 字节 · ' + (r.files || 0) + ' 个文件）'));
-        for (const w of (r.warnings || [])) out.appendChild(ui.hint(w, 'warn'));
+        if ((r.warnings || []).length) out.appendChild(ui.callout({ tone: 'warn', title: '卸载前注意', items: r.warnings }));
         if (!r.removable) {
-          out.appendChild(ui.hint('现在不能卸载：这个能力正在使用', 'err'));
-          for (const b of (r.blockers || [])) out.appendChild(el('div', 'cfg-line cfg-bad', '· ' + b));
+          out.appendChild(ui.callout({ tone: 'error', title: '现在不能卸载', text: '这个能力正在使用。', items: r.blockers || [] }));
           return;
         }
         const ok = ui.btn('确认卸载', 'btn btn-primary');

@@ -176,6 +176,39 @@ select.field-input { cursor: pointer; }
 .notice-input .field-input { width: 100%; }
 .notice-actions { display: flex; gap: var(--sp-2); justify-content: flex-end; padding: var(--sp-3) var(--sp-4) var(--sp-4); }
 
+/* ---- 统一提示卡：四态同形；默认水平居中、内部左对齐，banner 拉通状态带 ---- */
+.callout {
+  width: min(100%, var(--w-callout)); margin-inline: auto;
+  display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: start;
+  gap: var(--sp-2) var(--sp-3); padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--color-border); border-radius: var(--r-2);
+  background: var(--color-surface); color: var(--color-text); text-align: left;
+}
+.callout-mark { display: inline-flex; align-items: center; justify-content: center; min-height: 21px; }
+.callout-mark .ui-icon { width: 18px; height: 18px; }
+.callout-main { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.callout-title { font-size: var(--fs-s); font-weight: 600; line-height: var(--lh-snug); }
+.callout-text, .callout-note, .callout-item { font-size: var(--fs-s); line-height: var(--lh-base); word-break: break-word; }
+.callout-note { color: var(--color-text-dim); }
+.callout-list { display: flex; flex-direction: column; gap: var(--sp-1); list-style: none; }
+.callout-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); }
+.callout-item-label { font-weight: 600; color: var(--color-text); }
+.callout-item-detail { color: var(--color-text-dim); }
+.callout-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-1); }
+.callout-actions .btn { min-height: 28px; padding: var(--sp-1) var(--sp-3); font-size: var(--fs-s); }
+.callout-warn { background: var(--color-warn-weak); border-color: var(--color-warn-line); }
+.callout-warn .callout-mark, .callout-warn .callout-title { color: var(--color-warn); }
+.callout-error { background: var(--color-err-weak); border-color: var(--color-err-line); }
+.callout-error .callout-mark, .callout-error .callout-title { color: var(--color-err); }
+.callout-info { background: var(--color-accent-weak); }
+.callout-info .callout-mark, .callout-info .callout-title { color: var(--color-accent); }
+.callout-ok { background: var(--color-ok-weak); }
+.callout-ok .callout-mark, .callout-ok .callout-title { color: var(--color-ok); }
+.callout.callout-banner {
+  width: 100%; max-width: none; margin: 0; border-radius: 0; border-inline: 0;
+  padding-inline: max(var(--sp-4), calc((100% - var(--w-callout)) / 2));
+}
+
 /* ---- 状态 chip + 锚定小卡片（会话状态栏） ---- */
 .status-chip {
   display: inline-flex; align-items: center; gap: var(--sp-1);

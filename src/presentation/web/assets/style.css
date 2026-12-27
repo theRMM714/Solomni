@@ -21,20 +21,8 @@ body {
 .dot-ok { background: var(--color-ok); }
 .dot-bad { background: var(--color-err); }
 
-/* ---- 围栏横幅：只在降级 / 要求未满足时出现 ---- */
-.fence-banner {
-  flex: none;
-  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px;
-  padding: 7px 12px; font-size: var(--fs-s);
-  background: var(--color-warn-weak);
-  color: var(--color-warn);
-}
-.fence-banner.fence-err {
-  background: var(--color-err-weak);
-  color: var(--color-err);
-}
-.fence-banner .fence-text { flex: 1 1 auto; min-width: 0; }
-.fence-banner .btn { flex: none; padding: 4px 10px; font-size: var(--fs-s); }
+/* ---- 顶部提示状态带：组件在 ui.css，宿主只负责占位与显隐 ---- */
+.callout-host { flex: none; }
 
 /* ---- 布局 ---- */
 .layout { flex: 1; display: flex; min-height: 0; }

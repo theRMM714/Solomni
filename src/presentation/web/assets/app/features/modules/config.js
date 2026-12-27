@@ -47,7 +47,7 @@ export function openModuleConfig(m, deps) {
         render(data);
       } catch (e) {
         box.innerHTML = '';
-        box.appendChild(ui.hint('读取配置失败：' + e.message, 'err'));
+        box.appendChild(ui.callout({ tone: 'error', title: '读取配置失败', text: e.message }));
       }
     }
 
@@ -64,7 +64,7 @@ export function openModuleConfig(m, deps) {
       const secrets = data.secrets || {};
       const next = [];
       if (data.vault === 'locked') {
-        box.appendChild(ui.hint('密钥 vault 已锁定：涉密字段保存会失败；请先用 secret unlock 解锁，或用恢复口令解锁', 'warn'));
+        box.appendChild(ui.callout({ tone: 'warn', title: '密钥库已锁定', text: '涉密字段保存会失败；请先用 secret unlock 解锁，或用恢复口令解锁。' }));
       }
       for (const group of groups) {
         const groupTitle = ui.div('cfg-sec-title', group.label);

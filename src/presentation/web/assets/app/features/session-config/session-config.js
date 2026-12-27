@@ -33,11 +33,11 @@ async function loadConfig(sid, c, box, setSync) {
     cfg = r.config || null;
   } catch (e) {
     box.innerHTML = '';
-    box.appendChild(ui.hint('读不到这个会话的配置：' + e.message, 'err'));
+    box.appendChild(ui.callout({ tone: 'error', title: '读不到会话配置', text: e.message }));
     return;
   }
   box.innerHTML = '';
-  if (!cfg) { box.appendChild(ui.hint('后端没有返回 config', 'err')); return; }
+  if (!cfg) { box.appendChild(ui.callout({ tone: 'error', title: '读不到会话配置', text: '后端没有返回 config。' })); return; }
   buildConfigForm(sid, cfg, c, box, setSync);
 }
 
@@ -102,7 +102,7 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
   const needBox = ui.div('form-col');
   const paramBox = ui.div('form-col');
   if (sandboxLocked) {
-    secT.appendChild(ui.hint('执行环境随主会话：子会话不能单独改策略与参数。', 'warn'));
+    secT.appendChild(ui.callout({ tone: 'warn', title: '随主会话', text: '子会话不能单独改执行环境的策略与参数。' }));
   }
   for (const p of choices) {
     const rr = ui.radio(p.decl.name || p.decl.id, draft.sandbox.policy === p.decl.id, 'cfg-sandbox', sandboxLocked || !p.available);
@@ -130,7 +130,7 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
       const needs = p.needs || [];
       const unmet = needs.filter((n) => !n.met);
       if (!unmet.length) continue;
-      needBox.appendChild(ui.hint('「' + ((p.decl && p.decl.name) || p.decl.id) + '」现在不能选：' + (p.refusal || '前置条件不具备'), 'err'));
+      needBox.appendChild(ui.callout({ tone: 'error', title: '「' + ((p.decl && p.decl.name) || p.decl.id) + '」现在不能选', text: p.refusal || '前置条件不具备' }));
       const box2 = ui.div('cfg-sec');
       box2.appendChild(ui.div('cfg-sec-title', '前置（' + unmet.length + ' 项未满足）'));
       for (const n of needs) {
@@ -233,7 +233,7 @@ function buildConfigForm(sid, cfg, c, box, setSync) {
   }
   for (const cap of Object.keys(draft.pins)) {
     if (!avail[cap]) {
-      secP.appendChild(ui.hint('已定版：' + cap + ' = ' + draft.pins[cap] + '（包库里现在看不到这个能力，确认版本或重新扫描）', 'warn'));
+      secP.appendChild(ui.callout({ tone: 'warn', title: '定版能力不可见', text: '已定版：' + cap + ' = ' + draft.pins[cap] + '；包库里现在看不到这个能力，请确认版本或重新扫描。' }));
     }
   }
   box.appendChild(secP);
@@ -452,7 +452,11 @@ function cfgRuntimeBlock(rt, dir, rescan) {
     sec.appendChild(ui.div('cfg-line cfg-ok', '没有缺口：模块声明的运行能力在依赖文件夹里都能找到。'));
   } else {
     for (const id of mIds) sec.appendChild(ui.div('cfg-line cfg-bad', '· 模块 ' + id + ' 缺：' + (missing[id] || []).join('、')));
-    sec.appendChild(ui.hint('把适用于本档位的运行包放进 ' + (dir || '依赖文件夹 runtimes/') + '，或点「管理运行包…」安装，再点上面的「重新扫描」（放入即出现；活动会话重新启用后生效）。', 'warn'));
+    sec.appendChild(ui.callout({
+      tone: 'warn', title: '缺少运行包',
+      text: '把适用于本档位的运行包放进 ' + (dir || '依赖文件夹 runtimes/') + '，或点「管理运行包…」安装，再点上面的「重新扫描」。',
+      note: '放入即出现；活动会话重新启用后生效。',
+    }));
   }
 
   const avail = rt.available || {};

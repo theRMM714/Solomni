@@ -23,6 +23,7 @@ for (const id of ["modal-root", "notice-root", "toast-root", "menu-root"]) {
 check(html.indexOf("http://") < 0 && html.indexOf("https://") < 0, "gallery.html 不应引外网资源");
 check(js.indexOf("createDom") >= 0 && js.indexOf("createIcons") >= 0 &&
   js.indexOf("createButtons") >= 0 && js.indexOf("createForms") >= 0 &&
+  js.indexOf("createCallout") >= 0 &&
   js.indexOf("createOverlays") >= 0, "gallery.js 应引用真实组件工厂");
 check(js.indexOf("ICONS") >= 0, "gallery.js 应陈列全部图标");
 check(!/#[0-9a-fA-F]{3,8}\b/.test(html + js), "陈列页不许写死颜色，颜色只走令牌");

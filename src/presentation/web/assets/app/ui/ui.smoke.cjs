@@ -249,6 +249,31 @@ const nt = ui.hint("读了后端字段", "warn");
 check("旁注带状态类", nt.className === "cfg-hint warn" && nt.textContent === "读了后端字段");
 check("旁注无状态类", ui.hint("纯说明").className === "cfg-hint");
 
+/* 统一提示卡：四态形状、居中类、列表、操作接线与 banner 密度。 */
+let calloutClicks = 0;
+const co = ui.callout({
+  tone: "warn", title: "可能缺少运行能力", text: "当前执行环境没有声明自带能力：",
+  items: [{ label: "harvest", detail: "需要 python" }, "纯文本条目"],
+  note: "可以换一个虚拟根。",
+  actions: [{ label: "去处理", onClick: () => { calloutClicks += 1; } }],
+});
+check("提示卡类名与四态", co.className === "callout callout-warn", co.className);
+check("提示卡使用 status 角色（非阻断）", co.attrs.role === "status", co.attrs.role);
+check("提示卡首列是图标", (co.children[0] || {}).className === "callout-mark" && ((co.children[0] || {}).children[0] || {}).className === "ui-icon");
+const coMain = co.children[1] || { children: [] };
+const coText = (cls) => (coMain.children || []).find((c) => c.className === cls);
+check("提示卡标题/正文/说明", (coText("callout-title") || {}).textContent === "可能缺少运行能力" && (coText("callout-text") || {}).textContent.indexOf("没有声明") >= 0 && (coText("callout-note") || {}).textContent === "可以换一个虚拟根。");
+const coList = coText("callout-list") || { children: [] };
+check("提示卡条目：结构化 + 纯文本", coList.children.length === 2 && coList.children[0].children[0].className === "callout-item-label" && coList.children[0].children[1].className === "callout-item-detail" && coList.children[1].children[0].textContent === "纯文本条目");
+const coAction = ((coText("callout-actions") || { children: [] }).children[0]) || {};
+check("提示卡操作是按钮", coAction.tagName === "BUTTON" && coAction.textContent === "去处理");
+coAction.onclick();
+check("提示卡操作接线", calloutClicks === 1, String(calloutClicks));
+const coErr = ui.callout({ tone: "error", title: "读取失败" });
+check("错误态用 alert 角色", coErr.className === "callout callout-error" && coErr.attrs.role === "alert", coErr.className + "/" + coErr.attrs.role);
+check("缺省态是 info", ui.callout({ text: "说明" }).className === "callout callout-info");
+check("banner 密度类", ui.callout({ tone: "info", density: "banner", text: "更新" }).className === "callout callout-info callout-banner");
+
 // 统一悬停：data-tip 悬停 / 聚焦开锚定小卡片，离开 / 失焦收起（顶替原生 title 与旧 CSS 气泡）。
 ui.closeMenu(); ui.closePopover();
 const tipBase = menuRoot.children.length;

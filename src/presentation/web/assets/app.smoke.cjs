@@ -1103,10 +1103,13 @@ setTimeout(async () => {
           const all2 = [];
           (function walk(n) { for (const c of (n.children || [])) { all2.push(c); walk(c); } })(root);
           const t2 = all2.map((n) => String(n.textContent || "")).join("|");
+          const gapCard = all2.find((n) => String(n.className || "").indexOf("callout-warn") >= 0);
           wizardGuest = !!guestSel
             && t2.indexOf("已装齐") >= 0
             && t2.indexOf("自带运行能力：python") >= 0
-            && t2.indexOf("这个执行环境可能要缺：research 需要 ruby") >= 0;
+            && t2.indexOf("可能缺少运行能力") >= 0
+            && t2.indexOf("需要 ruby") >= 0
+            && !!gapCard;
           if (!wizardGuest) loadErrors.push("向导执行环境检查：" + t2.slice(0, 900));
         }
       }
@@ -1282,20 +1285,23 @@ setTimeout(async () => {
       const r = vm.runInNewContext(
         "(function () {" +
           " const box = document.querySelector('#fence-banner');" +
-          " const text = document.querySelector('#fence-text');" +
+          " const cardText = function (n) { let t = String(n.textContent || ''); for (const c of (n.children || [])) t += '|' + cardText(c); return t; };" +
           " state.fence = { fs: false, net: true, note: '未授权写目录 ACL' };" +
           " renderFenceBanner();" +
-          " const missing = { cls: box.className, text: text.textContent };" +
+          " const card = box.children[0];" +
+          " const missing = { cls: box.className, cardCls: card && card.className, text: card ? cardText(card) : '' };" +
           " state.fence = { fs: true, net: true };" +
           " renderFenceBanner();" +
-          " const normal = { cls: box.className, text: text.textContent };" +
+          " const normal = { cls: box.className, count: box.children.length };" +
           " return { missing: missing, normal: normal }; })()",
         sandbox
       );
       fenceBanner =
         r.missing.cls.indexOf("hidden") < 0 &&
+        r.missing.cardCls.indexOf("callout-warn") >= 0 &&
+        r.missing.cardCls.indexOf("callout-banner") >= 0 &&
         r.missing.text.indexOf("文件系统围栏") >= 0 &&
-        r.normal.cls.indexOf("hidden") >= 0;
+        r.normal.cls.indexOf("hidden") >= 0 && r.normal.count === 0;
       if (!fenceBanner) loadErrors.push("围栏横幅检查：" + JSON.stringify(r));
     } catch (e) {
       loadErrors.push("围栏横幅检查失败：" + e.message);

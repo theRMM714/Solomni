@@ -7,17 +7,20 @@ import { createDom } from '../core/dom.js';
 import { createIcons } from './icons.js';
 import { createButtons } from './buttons.js';
 import { createForms } from './forms.js';
+import { createCallout } from './callout.js';
 import { createOverlays } from './overlays.js';
 
 export function createUi(g) {
   const dom = createDom(g);
   const icons = createIcons(dom);
   const overlays = createOverlays(dom, icons);
+  const buttons = createButtons(dom, icons);
   return {
     el: dom.el,
     ...icons,
-    ...createButtons(dom, icons),
+    ...buttons,
     ...createForms(dom, overlays, icons),
+    ...createCallout(dom, icons, buttons.btn),
     ...overlays,
   };
 }

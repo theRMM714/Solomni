@@ -20,22 +20,15 @@
     <div id="conn-state" class="conn-state" title="服务器连接状态"><span class="dot dot-ok"></span><span id="conn-text">已连接</span></div>
   </header>
 
+  <!-- 顶部提示状态带：统一由 ui.callout 渲染，宿主只占位与显隐。 -->
   <!-- 围栏横幅：只有“本进程降级”或“启动要求未满足”时显示；正常 / best_effort 不打扰。 -->
-  <div id="fence-banner" class="fence-banner hidden" role="status" aria-live="polite">
-    <span id="fence-text" class="fence-text"></span>
-    <button id="fence-settings" class="btn fence-btn" type="button">去设置</button>
-  </div>
+  <div id="fence-banner" class="callout-host hidden"></div>
 
   <!-- 基础工具链横幅：只在项目内 profile 缺失时显示；宿主回退与补全命令如实给出。 -->
-  <div id="toolchain-banner" class="fence-banner hidden" role="status" aria-live="polite">
-    <span id="toolchain-text" class="fence-text"></span>
-  </div>
+  <div id="toolchain-banner" class="callout-host hidden"></div>
 
   <!-- 更新提醒横幅：产品启动后异步只读检查，有更新才出现；不拦截操作。 -->
-  <div id="update-banner" class="fence-banner hidden" role="status" aria-live="polite">
-    <span id="update-text" class="fence-text"></span>
-    <button id="update-settings" class="btn fence-btn" type="button">安装与更新</button>
-  </div>
+  <div id="update-banner" class="callout-host hidden"></div>
 
   <div class="layout">
     <!-- 侧栏：新建 + 会话树 + 底部设置；收起时只留图标栏 -->

@@ -32,7 +32,8 @@
 - **弹层关闭判据**：按下与松开**都在遮罩上**才关（面板内拖选到外面松手不误关）；Esc 只关最上面一层（`ui.bindDismiss` 的弹层栈）。
 - **统一悬停**：带非空 `data-tip` 的节点悬停 / 聚焦开锚定 tip 小卡片（`overlays` 与点击卡片共用视口夹取与关闭判据，挂 `#menu-root` 不被滚动容器裁）；tip 与点击打开的 pinned 卡片分层——pinned / 菜单打开期间不弹 tip、悬停也不会把 pinned 顶掉，`hideTip` 只收 tip；pinned 卡片内部的 `data-tip` 不触发悬停提示（卡片里的链接仍可点），菜单打开先收 tip、不与 tip 并存；空 `data-tip` 忽略；禁用态节点保留原生 title（浏览器对 disabled 控件不派发指针事件）。判据：`ui.smoke.cjs` 的悬停 / tip-pinned 分层用例、`status-bar.smoke.cjs` 的状态 chip 交互用例。
 - **行内动作**（撤回）是图标按钮，hover 或键盘聚焦浮现、触屏常显，说明走原生 title（长说明不会被滚动容器裁掉）；一次性结果（已停止 / 已 fork / 已上传 / 设置已保存 / 已启用 / 已改需求）用 toast 反馈。
-- **围栏横幅**：`/api/state` 的 `fence` 给 `fs/net/tree`、`effective_fs/net`、`write_allowed` 与 `phase/error`；每次请求按运行期授权重算，不读启动快照。前端只在缺文件系统或网络围栏时显示（说明带围栏的执行环境不可选、可以改用「无沙箱」），机器能力齐全时不显示。首次授权与运行中开关都不重启，横幅随新状态显示或消失；恢复走控制台、`--setup=fence` 或 `SOLOMNI_FENCE_WRITE=1`。
+- **统一提示卡（Callout）**：`app/ui/callout.js` 是表单、设置、弹层与顶部状态带共用的唯一提示组件，按 `info / ok / warn / error` 四态统一图标、标题、正文、列表、说明与操作区；提示卡默认最大宽度 640px，在内容列中水平居中、内部左对齐（`--w-callout`）。新建向导的虚拟根运行能力缺口、表单和设置页的警告 / 错误、顶部围栏 / 工具链 / 更新状态带都走它；普通说明仍进帮助图标，一次性模态提示与瞬时 toast 维持各自语义。陈列见 `assets/dev/gallery.js`，判据是 `ui.smoke.cjs`、`tokens.smoke.cjs`、`app.smoke.cjs`。
+- **围栏状态带**：`/api/state` 的 `fence` 给 `fs/net/tree`、`effective_fs/net`、`write_allowed` 与 `phase/error`；每次请求按运行期授权重算，不读启动快照。前端只在缺文件系统或网络围栏时用 `ui.callout` 的 banner 密度显示（说明带围栏的执行环境不可选、可以改用「无沙箱」），机器能力齐全时不显示。首次授权与运行中开关都不重启，状态带随新状态显示或消失；恢复走控制台、`--setup=fence` 或 `SOLOMNI_FENCE_WRITE=1`。
 - 不管：不做业务判断、不持状态、不落盘；**永不接触端口对象，也拿不到 `Core` 本身**。
 
 ## 入站契约与状态归属

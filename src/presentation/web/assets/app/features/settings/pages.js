@@ -21,7 +21,7 @@ function providersPage(c) {
     const keyIn = textInput('api_key（保存后不回显）', 'password');
     const save = btn('登记 / 更新', 'btn btn-primary btn-block');
     if (state.vault === 'locked') {
-      c.body.appendChild(ui.hint('密钥 vault 已锁定：供应商 key 不能保存；请输入恢复口令解锁', 'warn'));
+      c.body.appendChild(ui.callout({ tone: 'warn', title: '密钥库已锁定', text: '供应商 key 不能保存；请输入恢复口令解锁。' }));
       const unlock = btn('用恢复口令解锁', 'btn');
       unlock.onclick = async () => {
         const passphrase = await ui.promptBox('解锁密钥 vault', '恢复口令（不会回显）', '', '解锁');
@@ -102,10 +102,10 @@ function thinkingTagsEditor(levels) {
   const input = textInput('新档位');
   input.className = 'field-input tag-input';
   const add = btn('+ 添加档位', 'mod-add');
-  const err = ui.hint('', 'err');
+  const errBox = doc.createElement('div'); errBox.className = 'callout-host hidden';
   const control = /[\u0000-\u001f\u007f-\u009f]/;
   addRow.appendChild(input); addRow.appendChild(add);
-  node.appendChild(chips); node.appendChild(err);
+  node.appendChild(chips); node.appendChild(errBox);
 
   const ids = [];
   for (const l of levels || []) {
@@ -114,7 +114,12 @@ function thinkingTagsEditor(levels) {
     ids.push(id);
   }
 
-  function showError(text) { err.textContent = text || ''; }
+  function showError(text) {
+    errBox.innerHTML = '';
+    if (!text) { errBox.className = 'callout-host hidden'; return; }
+    errBox.className = 'callout-host';
+    errBox.appendChild(ui.callout({ tone: 'error', title: '思考等级无效', text: text }));
+  }
   function render() {
     chips.innerHTML = '';
     if (!ids.length) {
