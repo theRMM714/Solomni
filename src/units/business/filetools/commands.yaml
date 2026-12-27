@@ -154,10 +154,10 @@ commands:
         desc: 目标文件路径
       content:
         type: string
-        desc: 整份内容（与 content_file 二选一）
+        desc: 整份内容（与 content_file 二选一）；含换行时用 content_file（Windows 的 .cmd 包装会在换行处截断参数）
       content_file:
         type: string
-        desc: 从文件读整份 UTF-8 文本（CLI 也接受 --content-file）
+        desc: 从文件读整份 UTF-8 文本（CLI 也接受 --content-file）；多行内容推荐用它；BOM 会作为正文字符保留
       expect:
         type: string
         desc: 已有文件必须给，且等于锁内当前整文件原始字节的 SHA-256 才可整份覆盖

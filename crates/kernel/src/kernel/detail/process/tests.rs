@@ -1884,3 +1884,20 @@ fn run_to_end_refuses_over_owner_budget_and_names_the_owner() {
     assert!(err.contains("installer"), "必须点名 owner：{err}");
     assert!(err.contains("预算"), "必须说清是 owner 预算：{err}");
 }
+
+/// 目的：Windows 视图盘只属于 shell 调用；模块/文件工具的运行不能拿它（否则 cwd 变 Z:，相对 helper 程序名在容器里解析不到）。
+#[cfg(windows)]
+#[test]
+fn only_shell_runs_get_the_windows_view_drive() {
+    let view = crate::kernel::contracts::view::ViewSpec {
+        letter: "Z:".to_string(),
+        root: PathBuf::from(r"C:\product"),
+    };
+    crate::kernel::contracts::view::install(Some(view));
+    assert!(
+        view_for_job(false).is_none(),
+        "模块/文件工具（非 shell）不能带视图盘"
+    );
+    assert!(view_for_job(true).is_some(), "shell 才保留视图盘");
+    crate::kernel::contracts::view::clear_if_letter("Z:");
+}

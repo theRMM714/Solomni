@@ -37,10 +37,18 @@ impl Fault {
     }
 
     /// 目的：把一次系统调用失败包成 `FS_IO`，路径统一用 `/` 显示。
+    /// 约束：Windows 上越出授权范围时 OS 会给 5 / 183 的原始错码（后者读起来像「已存在」）；
+    ///   补一句边界提示，别让调用方把这种失败当成可重试的普通冲突。
     pub(crate) fn io(path: &Path, why: impl fmt::Display) -> Fault {
+        let why = why.to_string();
+        let hint = if why.contains("(os error 5)") || why.contains("(os error 183)") {
+            "（这通常是路径在本次授权范围之外时的围栏拒绝；相同调用重试不会改变结果。）"
+        } else {
+            ""
+        };
         Fault::new(
             solomni_fs::fs::FS_IO,
-            format!("{} 读写失败：{}", paths::display(path), why),
+            format!("{} 读写失败：{}{}", paths::display(path), why, hint),
         )
     }
 
@@ -108,5 +116,23 @@ impl From<solomni_fs::fs::Fault> for Fault {
 impl From<Fault> for solomni_fs::fs::Fault {
     fn from(fault: Fault) -> solomni_fs::fs::Fault {
         solomni_fs::fs::Fault::new(fault.code, fault.message)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_boundary_io_error_gets_the_non_retry_hint() {
+        let fault = Fault::io(Path::new("x"), "拒绝访问。 (os error 5)");
+        assert!(fault.message.contains("授权范围之外"));
+        let fault = Fault::io(
+            Path::new("x"),
+            "当文件已存在时，无法创建该文件。 (os error 183)",
+        );
+        assert!(fault.message.contains("不会改变结果"));
+        let ordinary = Fault::io(Path::new("x"), "意外断开了连接");
+        assert!(!ordinary.message.contains("授权范围之外"));
     }
 }

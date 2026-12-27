@@ -172,6 +172,20 @@ fn print_slow_summary(prep: &FencePrep, log: &(dyn Log + Send + Sync)) {
     }
 }
 
+/// 目的：为一次围栏执行准备 Windows 授权（默认口径：允许当前 shell 视图盘；独立准备入口与测试沿用）。
+pub fn prepare_fence(
+    spec: &FencePlan,
+    command: &str,
+    root: &Path,
+    ledger_dir: &Path,
+    log: &(dyn Log + Send + Sync),
+) -> FencePrep {
+    prepare_fence_with_view(spec, command, root, ledger_dir, log, true)
+}
+
+/// 目的：同 `prepare_fence`，但由真正执行方明确这次是否 ShellRun——只有 shell 才允许视图盘；
+///   模块 / 文件工具的 cwd 即使等于 home，也走宿主 cwd。
+///
 /// 目的：把围栏要用的授权一次性做好（按 (SID, 路径, 权限) 去重，不重复改 ACL），并如实分出
 ///   **必要**落点（授不上就要问用户或拒绝）与**可选**落点（只记事实）。
 /// 约束：每条授权先落台账再动 ACL，写后核对；失败就回滚并如实记进结论（不静默降级）。归属分三种：
@@ -180,12 +194,13 @@ fn print_slow_summary(prep: &FencePrep, log: &(dyn Log + Send + Sync)) {
 ///   is_machine_target / is_trusted_base 与 record 的 GrantScope）。
 ///   台账锁只罩「读—改—写」（record/store.rs 的 with_ledger）：慢的 ACL 写在锁外，并发调用不互相排队；
 ///   同一落点的「复查 + 写」由 ledger 的路径互斥体串行（gate.rs），跨进程也串。
-pub fn prepare_fence(
+pub fn prepare_fence_with_view(
     spec: &FencePlan,
     command: &str,
     root: &Path,
     ledger_dir: &Path,
     log: &(dyn Log + Send + Sync),
+    view_allowed: bool,
 ) -> FencePrep {
     // 这一轮真正写下去的授权（用于如实记下足迹）。
     let mut written: Vec<(String, PathBuf, u32)> = Vec::new();
@@ -354,10 +369,11 @@ pub fn prepare_fence(
             ),
         );
     }
-    // 视图盘只对 shell 这类 cwd == 私有沙箱的调用生效：祖先链只补到产品根（含）一级，根外一级都不写（那 193 秒）。
-    // 模块工具的 cwd 是模块根，不走视图盘；它本来就不算深叶（deep 只对 cwd == private 成立），只补一条直接父目录 STAT。
-    let shell_view =
-        crate::kernel::contracts::view::active_for_shell(&spec.home, &spec.cwd).is_some();
+    // 视图盘只对 ShellRun 的 cwd == 私有沙箱调用生效（view_allowed 由执行方传）：祖先链只补到产品根（含）一级，
+    // 根外一级都不写（那 193 秒）。非 shell 的 FileTools 即便 cwd == private 也不走视图盘；
+    // 它仍按深叶补祖先 STAT，但走宿主 cwd 与宿主程序名。
+    let shell_view = view_allowed
+        && crate::kernel::contracts::view::active_for_shell(&spec.home, &spec.cwd).is_some();
     let plan_root = shell_view.then_some(product.as_path());
     let todo = grant_targets(spec, plan_root);
     for target in todo {

@@ -96,6 +96,7 @@ fn session_unfenced_policy_has_no_per_call_note_and_success_stays_info() {
         ask: None,
         gate: None,
         strict: false,
+        shell: true,
     });
     assert!(prepared.stop.is_none());
     assert!(

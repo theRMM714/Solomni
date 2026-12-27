@@ -262,14 +262,17 @@ impl HostSandbox {
     }
 }
 
-/// 目的：构造 filetools helper 的启动命令：当前可执行文件的路径按平台 shell 语法转义，id 只接受安全的 ASCII 标识符。
-/// 约束：JSON 参数只走 stdin，不拼进命令行。
+/// 目的：构造 filetools helper 的启动命令：当前可执行文件的**绝对路径**按平台 shell 语法转义，id 只接受安全的 ASCII 标识符。
+/// 约束：`current_exe` 在 Windows 上可能是相对路径；命令会换到围栏 cwd 再起，必须先把 exe 定成绝对路径。JSON 参数只走 stdin。
 fn filetools_child_command(id: &str) -> Result<(PathBuf, String), String> {
     if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
         return Err(format!("filetools 工具 id 非法：{id}"));
     }
     let exe = crate::kernel::api::env::current_exe()
         .map_err(|e| format!("取当前可执行文件失败，filetools 不能启动受围 helper：{e}"))?;
+    let exe = std::path::absolute(&exe).map_err(|e| {
+        format!("把当前可执行文件转成绝对路径失败，filetools 不能启动受围 helper：{e}")
+    })?;
     let path = exe.to_string_lossy();
     let command = if crate::kernel::api::platform::IS_WINDOWS {
         format!("\"{}\" --filetools-tool-stdin {}", path, id)
@@ -453,9 +456,8 @@ mod tests {
         assert_eq!(s.module, "filetools");
         assert_eq!(s.args_json, args);
         assert!(s.command.contains("--filetools-tool-stdin filetools_read"));
-        assert!(
-            s.granted
-                .contains(&crate::kernel::api::env::current_exe().unwrap())
-        );
+        let exe = std::path::absolute(crate::kernel::api::env::current_exe().unwrap()).unwrap();
+        assert!(s.granted.contains(&exe));
+        assert!(exe.is_absolute());
     }
 }
