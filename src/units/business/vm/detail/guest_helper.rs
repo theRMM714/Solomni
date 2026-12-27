@@ -748,6 +748,7 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             for p in [
                 bin.join("npm"),
+                bin.join("solomni"),
                 node_root.join("bin").join("node"),
                 root.join("localscript.js"),
             ] {

@@ -67,8 +67,9 @@ jobs:
         run: mkdir -p "platform/${OS_KEY}/cargo"
 
       # 只缓存项目内路径：缓存身份含 path，改路径即新缓存项（旧项自动淘汰，见 docs/testing/execution-ci.md）。
-      # 恢复所有 ref（PR 读 main 的缓存）；保存只在 main，见每个 job 末尾的 save 步骤。
+      # 恢复可跨 ref（PR 读 main 的缓存）；未命中时按当前 ref 保存，PR 同一 ref 的重跑可直接复用。
       - name: 恢复依赖与编译产物缓存（inputs.clean 时跳过）
+        id: cargo-cache
         if: ${{ !inputs.clean }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -82,6 +83,7 @@ jobs:
 
       # 浏览器二进制单独缓存：按 playwright 锁文件版本取，换版本自动失效。
       - name: 恢复浏览器缓存（inputs.clean 时跳过）
+        id: browser-cache
         if: ${{ !inputs.clean }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -120,11 +122,11 @@ jobs:
             target/e2e-browser/
           if-no-files-found: ignore
 
-      # 保存只在 main（同 quality job）：PR 只恢复 main 的缓存，不往缓存池里加同分支私有项。
+      # 未命中才按当前 ref 保存（包括失败结束后），让同一 PR 的重跑复用依赖/编译缓存。
       # 工具链缓存只由 quality 保存（它跑 setup-dev，.tools/bin 齐全）；这里只恢复不保存，
       # 免得空 .tools/bin 抢先占住同 key，让供应链工具每次重装。
-      - name: 保存依赖与编译产物缓存（仅 main）
-        if: ${{ !inputs.clean && github.ref == 'refs/heads/main' }}
+      - name: 保存依赖与编译产物缓存（未命中时）
+        if: ${{ always() && !inputs.clean && !cancelled() && steps.cargo-cache.outputs.cache-hit != 'true' }}
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -134,8 +136,8 @@ jobs:
             target/debug
           key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}
 
-      - name: 保存浏览器缓存（仅 main）
-        if: ${{ !inputs.clean && github.ref == 'refs/heads/main' }}
+      - name: 保存浏览器缓存（未命中时）
+        if: ${{ always() && !inputs.clean && !cancelled() && steps.browser-cache.outputs.cache-hit != 'true' }}
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
