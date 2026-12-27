@@ -215,6 +215,11 @@ fn main() {
     // 产品根规范化成**干净的绝对路径**：提示词里给 AI 的、以及各适配器给出的根都是它。
     let (root, root_note) = entry::root::resolve_root(&raw_root);
     let home = layout::home(&root);
+    // 首次安装 guest-tools 独立层：频道兼容筛选 → 显式 --yes → 校验安装并切 current（main 为入口层最高段）。
+    if args.iter().any(|a| a == "--install-guest-tools") {
+        let yes = args.iter().any(|a| a == "--yes");
+        std::process::exit(entry::guest_tools_update::install_from_channel(&root, yes));
+    }
     // 基础工具链：只写项目内 .tools；先应用 PATH，再跑诊断 / 构建 / 会话，模块工具与 build 因此都优先项目版本。
     let toolchains = entry::toolchains::apply(&root);
     // 启动期的人读事实（工具链 / 围栏 / 进程 / 便携 / 沙箱授权）交互时进转录区、非交互走 stderr；stdout 只留给命令结果（--json 可整段进管道）。

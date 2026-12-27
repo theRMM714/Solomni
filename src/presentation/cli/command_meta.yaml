@@ -24,6 +24,12 @@ internal:
 - name: check-guest-tools
   usage: --check-guest-tools
   brief: 取 guest-tools 固定频道 manifest 并报告可用候选（仅内部）
+- name: yes
+  usage: --yes
+  brief: 显式确认内部 guest-tools 首次安装（仅内部）
+- name: install-guest-tools
+  usage: --install-guest-tools [--yes]
+  brief: 首次安装 guest-tools 独立层：频道候选 → --yes 才下载 → 哈希/size 校验后切 current（仅内部）
 - name: print-host-capabilities
   usage: --print-host-capabilities
   brief: 本机围栏策略此刻声明的能力清单，一行一个 id（仅内部）
