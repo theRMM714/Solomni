@@ -217,6 +217,15 @@ fn core_for_external_vm(
     std::fs::write(external.join("marker.txt"), b"OUTSIDE").expect("写外部文件");
     // 虚拟根长在**注入的产品根**里：默认产品根解析不到它（`test_guest` 只造在当前目录）。
     let guest = test_guest_at(&product, "vm-ext");
+    // 场景 fixture：独立 solomni-mini 的文件存在即可让会话编排通过（真正注入由 qemu 层负责）。
+    let vm_ext_guest_cli = product
+        .join("data")
+        .join(".vm")
+        .join("guest-cli")
+        .join("solomni");
+    std::fs::create_dir_all(vm_ext_guest_cli.parent().expect("guest-cli parent"))
+        .expect("建 guest-cli");
+    std::fs::write(&vm_ext_guest_cli, b"fake-mini").expect("写 fake mini");
     let core = core_with_workdirs_vm(
         product.clone(),
         vec![module_of("a")],
