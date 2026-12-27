@@ -398,7 +398,10 @@ fn call_instructions_leave_tool_usage_to_command_declarations() {
         ("module_rules", core.module_rules.as_str()),
         ("tool_calling_native", core.tool_calling_native.as_str()),
         ("tool_calling_envelope", core.tool_calling_envelope.as_str()),
-        ("tool_calling_shell_only", core.tool_calling_shell_only.as_str()),
+        (
+            "tool_calling_shell_only",
+            core.tool_calling_shell_only.as_str(),
+        ),
     ];
     for mechanism in &core.mechanisms {
         blocks.push(("mechanism", mechanism.text.as_str()));
@@ -408,7 +411,8 @@ fn call_instructions_leave_tool_usage_to_command_declarations() {
             !text.contains("filetools") && !text.contains("*** "),
             "{name} 不应复述具体工具用法：{text}"
         );
-        for token in text.split(|c: char| c.is_whitespace() || "，。；、（）()：:；".contains(c)) {
+        for token in text.split(|c: char| c.is_whitespace() || "，。；、（）()：:；".contains(c))
+        {
             if token.starts_with("--") {
                 assert!(
                     matches!(token, "--help" | "--schema" | "--json"),
