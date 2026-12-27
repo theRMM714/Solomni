@@ -132,6 +132,22 @@ pub(crate) fn spawn_check(root: PathBuf) {
     });
 }
 
+/// 目的：启动提示的回答三态——y 更新、s 跳过此版本，其余一律稍后（不记跳过）。
+#[derive(Debug, PartialEq, Eq)]
+enum PromptChoice {
+    Update,
+    Later,
+    Skip,
+}
+
+fn prompt_choice(answer: &str) -> PromptChoice {
+    match answer.trim().to_ascii_lowercase().as_str() {
+        "y" | "yes" => PromptChoice::Update,
+        "s" | "skip" => PromptChoice::Skip,
+        _ => PromptChoice::Later,
+    }
+}
+
 /// 目的：交互式启动时显示上次异步检查的候选，让用户三选一：更新 / 稍后 / 跳过此版本。
 pub(crate) fn maybe_prompt(root: &Path) {
     let mut state = read_state(root);
@@ -150,8 +166,8 @@ pub(crate) fn maybe_prompt(root: &Path) {
     let Some(answer) = crate::presentation::cli::boot_prompt(&prompt) else {
         return;
     };
-    match answer.trim().to_ascii_lowercase().as_str() {
-        "y" | "yes" => {
+    match prompt_choice(&answer) {
+        PromptChoice::Update => {
             let fetch = crate::entry::assembly::fetcher();
             let mut line = |text: &str| eprintln!("[guest-tools 更新] {text}");
             match install_channel_target(
@@ -169,10 +185,24 @@ pub(crate) fn maybe_prompt(root: &Path) {
                 Err(why) => eprintln!("[guest-tools 更新] 失败（旧版本仍可用）：{why}"),
             }
         }
-        "s" | "skip" => {
+        PromptChoice::Skip => {
             state.skipped_version = Some(pending.candidate.version);
             let _ = write_state(root, &state);
         }
-        _ => eprintln!("[guest-tools 更新] 已稍后；下次启动继续提示。"),
+        PromptChoice::Later => eprintln!("[guest-tools 更新] 已稍后；下次启动继续提示。"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prompt_choice_is_strict_about_skip() {
+        assert_eq!(prompt_choice(" Y "), PromptChoice::Update);
+        assert_eq!(prompt_choice("skip"), PromptChoice::Skip);
+        assert_eq!(prompt_choice("s"), PromptChoice::Skip);
+        assert_eq!(prompt_choice("n"), PromptChoice::Later);
+        assert_eq!(prompt_choice("以后再说"), PromptChoice::Later);
     }
 }
