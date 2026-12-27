@@ -86,6 +86,18 @@ pub fn fixer(
 
 /// 目的：依赖补齐的入站用例面——状态、虚拟根清单、宿主工具取法、作业快照、起作业、取消。
 pub trait Provision: Send + Sync {
+    /// 目的：设置→更新页的 guest-tools 状态：已装版本 + 频道兼容候选。默认未接入。
+    fn guest_tools_status(&self) -> Result<serde_json::Value, String> {
+        Err("guest-tools 更新未接入".to_string())
+    }
+    /// 目的：设置→更新页确认后的安装；confirm=false 不得下载。
+    fn guest_tools_install(
+        &self,
+        _confirm: bool,
+        _on_line: &mut dyn FnMut(&str),
+    ) -> Result<serde_json::Value, String> {
+        Err("guest-tools 更新未接入".to_string())
+    }
     /// 目的：本机依赖状态（缺什么、装到哪、从哪来）。
     fn status(&self) -> Result<Vec<DepStatus>, String>;
     /// 目的：本机的虚拟根清单（虚拟机档的候选；只列本机平台用得上的那些）。

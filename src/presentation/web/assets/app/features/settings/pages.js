@@ -11,7 +11,7 @@ let icon, btn, busyButton, textInput, field, sectionTitle, numberInput, areaInpu
 export function mount(root, deps) {
   ({ doc, state, api, ui, app } = deps);
   ({ icon, btn, busyButton, textInput, field, sectionTitle, numberInput, areaInput, selectInput, syncSelect, checkbox, checkRow, emptyHint } = ui);
-  Object.assign(root, { providersPage, thinkingTagsEditor, thinkingMapEditor, modelsPage, coreModelBlock, settingsForm, parseSettingLines, collectSettings, saveSettings, SETTINGS_PAGES, choiceModal });
+  Object.assign(root, { providersPage, thinkingTagsEditor, thinkingMapEditor, modelsPage, coreModelBlock, settingsForm, parseSettingLines, collectSettings, saveSettings, SETTINGS_PAGES, choiceModal, buildGuestToolsUpdatesPage });
 }
 /* ---------- 设置①：供应商登记（录入 / 修改 / 删除） ---------- */
 function providersPage(c) {
@@ -721,7 +721,48 @@ const SETTINGS_PAGES = [
   { id: 'agents', group: '登记', label: 'agent 管理', icon: 'users' },
   { id: 'modules', group: '登记', label: '模块与服务', icon: 'folder' },
   { id: 'runtimes', group: '登记', label: '运行包', icon: 'box' },
+  { id: 'updates', group: '设置', label: '更新', icon: 'dot' },
 ];
+
+/* ---------- 设置 · 更新：guest-tools 独立层的状态与用户确认安装 ---------- */
+function buildGuestToolsUpdatesPage(c) {
+  const wrap = doc.createElement('div');
+  const intro = doc.createElement('div');
+  intro.textContent = 'guest-tools 工具层随 VM 基础镜像独立分发；更新只影响之后启动的 guest，旧版本保留。';
+  wrap.appendChild(intro);
+  const status = doc.createElement('div');
+  wrap.appendChild(status);
+  const msg = doc.createElement('div');
+  wrap.appendChild(msg);
+  const row = doc.createElement('div'); row.className = 'wf-inline';
+  const check = btn('检查更新', 'btn');
+  const install = btn('立即更新', 'btn btn-primary');
+  install.disabled = true;
+  row.appendChild(check); row.appendChild(install);
+  wrap.appendChild(row);
+  let candidate = null;
+  function render(data) {
+    candidate = data && data.available ? data.candidate : null;
+    const cur = data && data.installed ? data.installed.version : '未安装';
+    if (!candidate) { status.textContent = '已安装 ' + cur + '；没有适用于本机的更新。'; install.disabled = true; }
+    else { status.textContent = '已安装 ' + cur + '；可用 ' + candidate.version + '（' + Math.round(candidate.size / 1048576) + ' MiB）。'; install.disabled = false; }
+  }
+  async function load() {
+    msg.textContent = '检查中…';
+    try { const data = await api('GET', '/api/guest-tools'); render(data); msg.textContent = ''; }
+    catch (e) { msg.textContent = e.message; }
+  }
+  check.onclick = load;
+  install.onclick = async () => {
+    if (!candidate) return;
+    if (!globalThis.confirm('更新 guest-tools 到 ' + candidate.version + '？只影响之后启动的 guest。')) return;
+    install.disabled = true; msg.textContent = '下载、校验并安装中…';
+    try { await api('POST', '/api/guest-tools/install', { confirm: true }); msg.textContent = '更新完成；新 guest 生效。'; await load(); }
+    catch (e) { msg.textContent = e.message; install.disabled = false; }
+  };
+  c.body.appendChild(wrap);
+  load();
+}
 
 /* ---------- 通用：多选一弹层（顶替原生 confirm 的三选） ---------- */
 function choiceModal(title, question, actions) {

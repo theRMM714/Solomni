@@ -12,7 +12,7 @@ use crate::kernel::api::fs as kfs;
 use crate::kernel::api::hash::Sha256;
 use crate::units::business::sandbox::api::{
     GUEST_TOOLS_PROTOCOL, GUEST_TOOLS_SCHEMA, GuestToolsManifest, guest_tools_dir, safe_version,
-    version_at_least, version_dir,
+    version_dir,
 };
 use crate::units::resource::vmstore::api::{paths, resolve_guest};
 use std::path::Path;
@@ -306,84 +306,6 @@ fn qemu_backing_flag() -> Result<&'static str, String> {
     }
 }
 
-/// 目的：按频道候选的一次已确认升级落盘到版本目录并切 current；先验证 qcow2 与 manifest 的 hash/size。
-/// 约束：只影响之后启动的 guest；当前活跃租约仍用旧文件；任一校验失败不切指针，旧版本保留。
-#[allow(
-    dead_code,
-    reason = "供启动提示确认后的更新动作接入；当前先由 --check-guest-tools 报告候选"
-)]
-pub(crate) fn install_channel_target(
-    root: &Path,
-    platform: &str,
-    target: &crate::units::business::sandbox::api::GuestToolsChannelTarget,
-    fetch: &dyn crate::units::business::provision::ports::Fetcher,
-    on_line: &mut dyn FnMut(&str),
-) -> Result<bool, String> {
-    if !safe_version(&target.version) {
-        return Err(format!("频道里的版本号不合法：{}", target.version));
-    }
-    let guest_dir = resolve_guest(root, "debian-13")?;
-    let tools = guest_tools_dir(&guest_dir);
-    let final_dir = version_dir(&guest_dir, &target.version);
-    let final_disk = final_dir.join("guest-tools.qcow2");
-    let final_manifest = final_dir.join("guest-tools.json");
-    if final_disk.is_file() && final_manifest.is_file() {
-        switch_current(&tools, &target.version)?;
-        return Ok(false);
-    }
-    let cache = paths(root)
-        .downloads()
-        .join(format!("guest-tools-channel-{}", target.version));
-    kfs::ensure_dir(&cache).map_err(|f| format!("建 {} 失败：{}", cache.display(), f.message))?;
-    let manifest_file = cache.join("guest-tools.json");
-    fetch.download(
-        &target.manifest_url,
-        &manifest_file,
-        Some(&target.manifest_sha256),
-        on_line,
-    )?;
-    let text = kfs::read_string(&manifest_file).map_err(|f| f.message)?;
-    let manifest: GuestToolsManifest =
-        serde_json::from_str(&text).map_err(|e| format!("guest-tools manifest 非法：{e}"))?;
-    if manifest.version != target.version
-        || manifest.target != platform
-        || manifest.base_abi != target.base_abi
-        || manifest.protocol != target.protocol
-        || !version_at_least(env!("CARGO_PKG_VERSION"), &target.min_host)
-        || manifest.schema != GUEST_TOOLS_SCHEMA
-    {
-        return Err("频道候选的 manifest 与 target/base_abi/protocol/min_host 不一致".to_string());
-    }
-    let disk_file = cache.join("guest-tools.qcow2");
-    fetch.download(&target.url, &disk_file, Some(&target.sha256), on_line)?;
-    let got = kfs::file_len(&disk_file).map_err(|f| f.message)?;
-    if got != target.size {
-        return Err(format!(
-            "guest-tools 大小不符：频道写 {}，下载 {} 字节",
-            target.size, got
-        ));
-    }
-    if final_dir.exists() {
-        let _ = kfs::remove_tree(&final_dir);
-    }
-    kfs::ensure_dir(&final_dir)
-        .map_err(|f| format!("建 {} 失败：{}", final_dir.display(), f.message))?;
-    kfs::copy_file(&disk_file, &final_disk)
-        .map_err(|f| format!("安放 guest-tools 盘失败：{}", f.message))?;
-    write_file(&final_manifest, &text)?;
-    let sums = format!(
-        "{}  guest-tools.qcow2\n{}  guest-tools.json\n",
-        target.sha256, target.manifest_sha256
-    );
-    write_file(&final_dir.join("SHA256SUMS"), &sums)?;
-    switch_current(&tools, &target.version)?;
-    on_line(&format!(
-        "guest-tools {} 已安装并成为 current（旧版本仍在）",
-        target.version
-    ));
-    Ok(true)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -479,7 +401,14 @@ mod tests {
             reject: false,
         };
         assert!(
-            install_channel_target(&root, "linux-x86_64", &target, &fetch, &mut |_| {}).unwrap()
+            crate::units::business::provision::guest_tools::install_channel_target(
+                &root,
+                "linux-x86_64",
+                &target,
+                &fetch,
+                &mut |_| {}
+            )
+            .unwrap()
         );
         let installed = crate::units::business::sandbox::api::installed_guest_tools(
             &guest_dir,
@@ -494,7 +423,14 @@ mod tests {
             reject: true,
         };
         assert!(
-            install_channel_target(&root, "linux-x86_64", &bad, &bad_fetch, &mut |_| {}).is_err()
+            crate::units::business::provision::guest_tools::install_channel_target(
+                &root,
+                "linux-x86_64",
+                &bad,
+                &bad_fetch,
+                &mut |_| {}
+            )
+            .is_err()
         );
         let installed = crate::units::business::sandbox::api::installed_guest_tools(
             &guest_dir,

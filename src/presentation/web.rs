@@ -339,6 +339,29 @@ pub(crate) fn route(
             ),
             Err(e) => complaint(404, e),
         },
+        // ---- 设置→更新：guest-tools 独立层（仅用户主动操作时才下载） ----
+        "guest_tools.status" => match faces.provision.guest_tools_status() {
+            Ok(v) => ok_json(v),
+            Err(e) => complaint(400, e),
+        },
+        "guest_tools.install" => {
+            let req = match parse_body(body) {
+                Ok(v) => v,
+                Err(e) => return complaint(400, e),
+            };
+            let confirm = req
+                .get("confirm")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let mut lines: Vec<String> = Vec::new();
+            let outcome = faces
+                .provision
+                .guest_tools_install(confirm, &mut |line| lines.push(line.to_string()));
+            match outcome {
+                Ok(v) => ok_json(json!({ "ok": true, "result": v, "lines": lines })),
+                Err(e) => complaint(400, e),
+            }
+        }
         // ---- 基本设置 ----
         "settings.get" => match faces.registry.settings() {
             Ok(s) => ok_json(json!({ "settings": s })),

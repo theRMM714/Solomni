@@ -118,6 +118,76 @@ impl ProvisionService {
 }
 
 impl Provision for ProvisionService {
+    fn guest_tools_status(&self) -> Result<serde_json::Value, String> {
+        let guest = crate::units::resource::vmstore::api::resolve_guest(&self.root, "debian-13")?;
+        let installed = crate::units::business::provision::guest_tools::installed_manifest(&guest);
+        let target = installed
+            .as_ref()
+            .map(|m| m.target.as_str())
+            .unwrap_or("linux-x86_64");
+        let abi = installed
+            .as_ref()
+            .map(|m| m.base_abi.as_str())
+            .unwrap_or("debian-13");
+        let link = crate::units::business::provision::domain::link("guest.tools.channel")
+            .ok_or_else(|| "links.yaml 缺 guest.tools.channel".to_string())?;
+        let text = self.fetch.text(&link)?;
+        let channel: crate::units::business::sandbox::api::GuestToolsChannel =
+            serde_json::from_str(&text)
+                .map_err(|e| format!("guest-tools 频道 manifest 非法：{e}"))?;
+        let candidate = channel
+            .compatible_target(target, abi, env!("CARGO_PKG_VERSION"))
+            .cloned();
+        let available = candidate
+            .as_ref()
+            .is_some_and(|c| installed.as_ref().is_none_or(|m| m.version != c.version));
+        Ok(serde_json::json!({
+            "installed": installed,
+            "candidate": candidate,
+            "available": available,
+            "generation": channel.generation,
+        }))
+    }
+
+    fn guest_tools_install(
+        &self,
+        confirm: bool,
+        on_line: &mut dyn FnMut(&str),
+    ) -> Result<serde_json::Value, String> {
+        if !confirm {
+            return Err("要确认（confirm=true）才会下载并安装 guest-tools".to_string());
+        }
+        let guest = crate::units::resource::vmstore::api::resolve_guest(&self.root, "debian-13")?;
+        let installed = crate::units::business::provision::guest_tools::installed_manifest(&guest);
+        let target = installed
+            .as_ref()
+            .map(|m| m.target.clone())
+            .unwrap_or_else(|| "linux-x86_64".to_string());
+        let abi = installed
+            .as_ref()
+            .map(|m| m.base_abi.clone())
+            .unwrap_or_else(|| "debian-13".to_string());
+        let link = crate::units::business::provision::domain::link("guest.tools.channel")
+            .ok_or_else(|| "links.yaml 缺 guest.tools.channel".to_string())?;
+        let text = self.fetch.text(&link)?;
+        let channel: crate::units::business::sandbox::api::GuestToolsChannel =
+            serde_json::from_str(&text)
+                .map_err(|e| format!("guest-tools 频道 manifest 非法：{e}"))?;
+        let candidate = channel
+            .compatible_target(&target, &abi, env!("CARGO_PKG_VERSION"))
+            .cloned()
+            .ok_or_else(|| "没有兼容当前 target / base_abi / 宿主版本的候选".to_string())?;
+        let version = candidate.version.clone();
+        let changed = crate::units::business::provision::guest_tools::install_channel_target(
+            &self.root,
+            &target,
+            &candidate,
+            self.fetch.as_ref(),
+            on_line,
+        )?;
+        Ok(serde_json::json!({ "ok": true, "version": version, "changed": changed }))
+    }
+
     fn status(&self) -> Result<Vec<DepStatus>, String> {
         let links = links()?;
         let ledger = self.ledger.snapshot();

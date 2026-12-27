@@ -4,7 +4,7 @@
 //! 联动：main.rs 启动后 spawn_check；装配完成后 maybe_prompt；隐藏探针 --check-guest-tools 复用 fetch_channel。
 
 use crate::kernel::api::fs as kfs;
-use crate::units::business::provision::detail::guest_tools::install_channel_target;
+use crate::units::business::provision::guest_tools::install_channel_target;
 use crate::units::business::provision::ports::Fetcher;
 use crate::units::business::sandbox::api::{
     GuestToolsChannel, GuestToolsChannelTarget, installed_guest_tools,
@@ -132,66 +132,22 @@ pub(crate) fn spawn_check(root: PathBuf) {
     });
 }
 
-/// 目的：启动提示的回答三态——y 更新、s 跳过此版本，其余一律稍后（不记跳过）。
-#[derive(Debug, PartialEq, Eq)]
-enum PromptChoice {
-    Update,
-    Later,
-    Skip,
-}
-
-fn prompt_choice(answer: &str) -> PromptChoice {
-    match answer.trim().to_ascii_lowercase().as_str() {
-        "y" | "yes" => PromptChoice::Update,
-        "s" | "skip" => PromptChoice::Skip,
-        _ => PromptChoice::Later,
-    }
-}
-
-/// 目的：交互式启动时显示上次异步检查的候选，让用户三选一：更新 / 稍后 / 跳过此版本。
-pub(crate) fn maybe_prompt(root: &Path) {
-    let mut state = read_state(root);
-    let Some(pending) = state.pending.clone() else {
+/// 目的：启动期只提醒发现的候选，不阻塞、不下载、不询问；安装入口在 Web 设置 → 更新。
+pub(crate) fn remind(root: &Path) {
+    let state = read_state(root);
+    let Some(pending) = state.pending else {
         return;
     };
     if state.skipped_version.as_deref() == Some(pending.candidate.version.as_str()) {
         return;
     }
-    let prompt = format!(
-        "发现 guest-tools 新版本 {}（{} MiB，base_abi {}）。输入 y 更新、n 稍后、s 跳过此版本：",
+    eprintln!(
+        "[更新] guest-tools {} 可用（{} MiB）；到 设置 → 更新 查看并确认安装。",
         pending.candidate.version,
-        pending.candidate.size / (1024 * 1024),
-        pending.candidate.base_abi
+        pending.candidate.size / (1024 * 1024)
     );
-    let Some(answer) = crate::presentation::cli::boot_prompt(&prompt) else {
-        return;
-    };
-    match prompt_choice(&answer) {
-        PromptChoice::Update => {
-            let fetch = crate::entry::assembly::fetcher();
-            let mut line = |text: &str| eprintln!("[guest-tools 更新] {text}");
-            match install_channel_target(
-                root,
-                &pending.target,
-                &pending.candidate,
-                fetch.as_ref(),
-                &mut line,
-            ) {
-                Ok(_) => {
-                    state.pending = None;
-                    let _ = write_state(root, &state);
-                    eprintln!("[guest-tools 更新] 完成；新 guest 生效。");
-                }
-                Err(why) => eprintln!("[guest-tools 更新] 失败（旧版本仍可用）：{why}"),
-            }
-        }
-        PromptChoice::Skip => {
-            state.skipped_version = Some(pending.candidate.version);
-            let _ = write_state(root, &state);
-        }
-        PromptChoice::Later => eprintln!("[guest-tools 更新] 已稍后；下次启动继续提示。"),
-    }
 }
+
 /// 目的：无已装 guest-tools 层时的首次安装入口（隐藏命令 `--install-guest-tools --yes`）。
 /// 约束：仍走频道 manifest 的兼容筛选与 `install_channel_target` 的哈希/size 校验；缺 --yes 只报告候选。
 pub(crate) fn install_from_channel(root: &Path, yes: bool) -> i32 {
@@ -225,19 +181,5 @@ pub(crate) fn install_from_channel(root: &Path, yes: bool) -> i32 {
             eprintln!("[guest-tools 安装] 失败（未改 current）：{why}");
             1
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn prompt_choice_is_strict_about_skip() {
-        assert_eq!(prompt_choice(" Y "), PromptChoice::Update);
-        assert_eq!(prompt_choice("skip"), PromptChoice::Skip);
-        assert_eq!(prompt_choice("s"), PromptChoice::Skip);
-        assert_eq!(prompt_choice("n"), PromptChoice::Later);
-        assert_eq!(prompt_choice("以后再说"), PromptChoice::Later);
     }
 }
