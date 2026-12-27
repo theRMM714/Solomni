@@ -1732,19 +1732,43 @@ setTimeout(async () => {
       if (!reconnectReset) loadErrors.push("重连复位检查：" + JSON.stringify(r));
     } catch (e) { loadErrors.push("连接状态检查失败：" + e.message); }
   }
+  // 思维链限高滚动与滚动位置恢复：展开后可聚焦滚动，重建后回到原位置。
+  let cotScrollRules = false;
+  if (!loadErrors.length) {
+    try {
+      const r = vm.runInNewContext(`(function () {
+        const sess = { fold: {}, scroll: {} };
+        const d1 = reasoningBlock('长思维链', sess, 'cot-check');
+        const b1 = d1.children[1];
+        b1.scrollTop = 87;
+        (b1._h.scroll || []).forEach(function (f) { f(); });
+        const saved = sess.scroll['cot-check:body:scroll'];
+        flushScroll(sess);
+        const d2 = reasoningBlock('长思维链重建', sess, 'cot-check');
+        const b2 = d2.children[1];
+        b2.scrollTop = 0;
+        const before = b2.scrollTop;
+        flushScroll(sess);
+        return { cls: d1.className, tab: b1.tabIndex, label: b1.attrs['aria-label'], role: b1.attrs.role, saved: saved, before: before, after: b2.scrollTop };
+      })()`, sandbox);
+      cotScrollRules = r.cls === 'cot' && r.tab === 0 && r.label === '思维链内容，可滚动' && r.role === 'group'
+        && r.saved === 87 && r.before === 0 && r.after === 87;
+      if (!cotScrollRules) loadErrors.push("思维链滚动检查：" + JSON.stringify(r));
+    } catch (e) { loadErrors.push("思维链滚动检查失败：" + e.message); }
+  }
   const ok = alerts.length === 0 && loadErrors.length === 0 && rendered && tierWarned && identityKept
     && pollConn === "已连接" && pollApplied && hydratedHistory && liveReplaced && liveClearedOnIdle && toolReasoningRendered
     && snapshotApplies && readonlyRule && continueBarRules
     && taskButtonRule && decisionCardRule && onlyLastStreams && liveMarkdown && lineRule && toolOnlyReasoning && incrementalAppend && loopFoldDom && nestedScroll && nestedRestore && pendingReplaced && noticeRow && modalDismiss && runningRules && atMenuRefetches && slashMenu
     && wizardProxy && wizardBlocked && sessionNoteRule && historyRunTag && fenceBanner && flowView && flowSwitch && tabLadder
-    && statusBarRules && thinkingMenuRules && shellCardRules && statusbarRefresh && connUiRules && reconnectReset && consoleErrors.length === 0;
+    && statusBarRules && thinkingMenuRules && shellCardRules && statusbarRefresh && connUiRules && reconnectReset && cotScrollRules && consoleErrors.length === 0;
   if (!ok) {
     console.log("alerts（原生弹窗被调用的次数，应为 0）:", JSON.stringify(alerts));
     console.log("notice 渲染:", rendered, "| 虚拟机档不可用提示:", tierWarned, "| 身份标题保留:", identityKept);
     console.log("轮询状态点:", JSON.stringify(pollConn), "| 事件已应用:", pollApplied, "| 盘上转录已补:", hydratedHistory, "| 流式被替换:", liveReplaced, "| 空闲清理:", liveClearedOnIdle, "| 思维链:", toolReasoningRendered);
     console.log("重置快照重置:", snapshotApplies, "| 只读会话:", readonlyRule, "| 只读条恢复入口:", continueBarRules, "| notice 行:", noticeRow, "| 弹层判据:", modalDismiss, "| tool-only 思维链:", toolOnlyReasoning, "| 增量追加:", incrementalAppend, "| 回合折叠:", loopFoldDom, "| 双滚动:", nestedScroll, "| 双滚动重建恢复:", nestedRestore, "| 乐观替换:", pendingReplaced);
     console.log("流式 Markdown:", liveMarkdown, "| 运行态归一（事件为准 / 快照只对账）:", runningRules, "| @ 菜单每次重拉:", atMenuRefetches, "| / 命令菜单:", slashMenu);
-    console.log("向导代理形态:", wizardProxy, "| 字段帮助:", wizardHelp, "| 会话级说明:", sessionNoteRule, "| 侧栏运行态:", historyRunTag, "| 围栏横幅:", fenceBanner, "| 流程视图:", flowView, "| 流程随会话切换:", flowSwitch, "| 标签梯级:", tabLadder, "| 状态栏:", statusBarRules, "| 档位刷新:", statusbarRefresh, "| 连接三态:", connUiRules, "| 重连复位:", reconnectReset);
+    console.log("向导代理形态:", wizardProxy, "| 字段帮助:", wizardHelp, "| 会话级说明:", sessionNoteRule, "| 侧栏运行态:", historyRunTag, "| 围栏横幅:", fenceBanner, "| 流程视图:", flowView, "| 流程随会话切换:", flowSwitch, "| 标签梯级:", tabLadder, "| 状态栏:", statusBarRules, "| 档位刷新:", statusbarRefresh, "| 连接三态:", connUiRules, "| 重连复位:", reconnectReset, "| 思维链滚动:", cotScrollRules);
     console.log("应用侧 console.error:", JSON.stringify(consoleErrors.slice(0, 3)));
     console.log("loadErrors:", JSON.stringify(loadErrors));
   }

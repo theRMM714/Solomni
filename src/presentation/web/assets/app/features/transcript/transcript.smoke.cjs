@@ -3,6 +3,8 @@
  *   输出 TRANSCRIPT-SMOKE-OK / FAIL。
  * 盯的契约：行身份全读结构化字段；流式块按到达顺序累积、绝不丢；
  *   重置快照按「重置快照后的活动视图」整体重建；水位以下的批次丢掉而不是重放；裁剪后按历史重新对齐并作废实时运行态。 */
+const fs = require("fs");
+const path = require("path");
 const model = require("./model.js");
 const events = require("./events.js");
 const scroll = require("./scroll.js");
@@ -233,6 +235,14 @@ check(scroll.scrollTopFrom(savedTops, "L1") === 120 && scroll.scrollTopFrom(save
 check(scroll.scrollTopFrom(savedTops, "L8") === null && scroll.scrollTopFrom(null, "L1") === null,
   "没有记录不恢复（交回跟随贴底）");
 check(scroll.scrollTopFrom(savedTops, "L9") === null, "非数值滚动位置不恢复");
+
+/* ---------- 思维链高度上限：展开后自身滚动，不把正文推到很远 ---------- */
+const css = fs.readFileSync(path.join(__dirname, "..", "..", "..", "style.css"), "utf8");
+const cotRule = (css.match(/\.cot-body\s*\{[^}]*\}/) || [""])[0];
+check(/max-height\s*:\s*min\(40dvh,\s*320px\)/.test(cotRule), "思维链正文有高度上限");
+check(/overflow-y\s*:\s*auto/.test(cotRule), "思维链正文自身滚动");
+check(/overscroll-behavior-y\s*:\s*auto/.test(cotRule), "思维链滚动到边界后链给外层");
+check(/\.cot-body:focus-visible\s*\{/.test(css), "思维链滚动区有可见键盘焦点");
 
   if (fails.length) {
     for (const f of fails) console.log("FAIL " + f);

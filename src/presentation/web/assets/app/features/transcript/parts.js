@@ -178,6 +178,14 @@ function reasoningBlock(text, sess, key) {
   foldBind(sess, key, d);
   const s = doc.createElement('summary'); s.textContent = '思维链';
   const b = doc.createElement('div'); b.className = 'cot-body'; b.textContent = text;
+  b.tabIndex = 0;
+  b.setAttribute('tabindex', '0');
+  b.setAttribute('role', 'group');
+  b.setAttribute('aria-label', '思维链内容，可滚动');
+  const bodyKey = key + ':body';
+  const sk = scrollKey(bodyKey);
+  b.addEventListener('scroll', () => { sess.scroll = sess.scroll || {}; sess.scroll[sk] = b.scrollTop; });
+  pendingScroll.push({ pre: b, key: bodyKey });
   d.appendChild(s); d.appendChild(b);
   return d;
 }
