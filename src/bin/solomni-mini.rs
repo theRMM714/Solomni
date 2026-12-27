@@ -169,10 +169,10 @@ fn resolve(book: &CommandBook, words: &[&str]) -> Option<(usize, usize)> {
         if command.cli.is_empty() || command.cli.len() > words.len() {
             continue;
         }
-        if command.cli.iter().zip(words).all(|(a, b)| a == b) {
-            if best.is_none_or(|(_, used)| command.cli.len() > used) {
-                best = Some((idx, command.cli.len()));
-            }
+        if command.cli.iter().zip(words).all(|(a, b)| a == b)
+            && best.is_none_or(|(_, used)| command.cli.len() > used)
+        {
+            best = Some((idx, command.cli.len()));
         }
     }
     best
@@ -242,23 +242,23 @@ fn top_help(book: &CommandBook) -> String {
 }
 
 fn help_for(book: &CommandBook, words: &[&str]) -> Option<String> {
-    if let Some((idx, used)) = resolve(book, words) {
-        if used == words.len() {
-            let ops = OpBook::from_commands(book);
-            let command = &book.commands()[idx];
-            let op = &ops.ops()[idx];
-            let head = format!("solomni-mini {}", command.cli.join(" "));
-            let mut out = format!(
-                "{head} — {}\n\n用法：{}\n\n",
-                command.brief,
-                usage_named(op, &head)
-            );
-            out.push_str(command.desc.as_deref().unwrap_or(&command.brief));
-            out.push_str("\n\n");
-            out.push_str(&op.schema.render_for_prompt());
-            out.push('\n');
-            return Some(out);
-        }
+    if let Some((idx, used)) = resolve(book, words)
+        && used == words.len()
+    {
+        let ops = OpBook::from_commands(book);
+        let command = &book.commands()[idx];
+        let op = &ops.ops()[idx];
+        let head = format!("solomni-mini {}", command.cli.join(" "));
+        let mut out = format!(
+            "{head} — {}\n\n用法：{}\n\n",
+            command.brief,
+            usage_named(op, &head)
+        );
+        out.push_str(command.desc.as_deref().unwrap_or(&command.brief));
+        out.push_str("\n\n");
+        out.push_str(&op.schema.render_for_prompt());
+        out.push('\n');
+        return Some(out);
     }
     let group: Vec<&solomni_cli::Command> = book
         .commands()
