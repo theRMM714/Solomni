@@ -144,9 +144,11 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "guest-tools release 已存在，保持不可变：$tag"
           else
-            gh release create "$tag" "$dir/guest-tools.qcow2" "$dir/guest-tools.json" "$dir/SHA256SUMS" \
+            archive="guest-tools-linux-x86_64-${version}.tar.xz"
+            tar -C "$tools_dir" -cJf "$archive" current.json "$version"
+            gh release create "$tag" "$dir/guest-tools.qcow2" "$dir/guest-tools.json" "$dir/SHA256SUMS" "$archive" \
               --prerelease --title "guest-tools linux-x86_64 $version" \
-              --notes "独立 guest-tools 层（base_abi=debian-13）。从基础 rootfs 装工具链并自证；以基础 rootfs 为 backing；旧版本保留。"
+              --notes "独立 guest-tools 层（base_abi=debian-13）。从基础 rootfs 装工具链并自证；以基础 rootfs 为 backing；旧版本保留。tar.xz 是 --provision 的基线归档（含 current.json）。"
           fi
 
       - name: 更新 guest-tools 频道小 manifest（generation 单调）
