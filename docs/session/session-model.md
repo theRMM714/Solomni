@@ -112,7 +112,7 @@ data/workspaces/<工作区>/      # 工作区盘：一个工作区可以挂多�
 - **版本令牌是整份文件原始字节的 SHA-256**（64 位小写十六进制；不看 mtime，不是行窗口片段的哈希）：`read` 回执带整文件 `version`（只读一个窗口也是整份），`grep` 为每个命中文件列出 `version`。
 - **严格 CAS、没有 `--force`**：`write` 不带 `--expect` 只允许新建（目标已存在 → `FS_EXISTS`），覆盖已有文件必须 `write <path> --expect <sha256>`；`edit` 必须带 `--expect`，锁内先比整文件版本（不符 → `FS_STALE`，不写盘）再按字面锚点定位 `--old`（精确匹配，默认要求唯一；`--replace-all` 替换全部）；`delete` 必须带 `--expect` 且只删普通文件；`move` 源必须带 `--expect`，覆盖已有目标还要 `--expect-dest`。`patch` 的 `*** Update File` 必须紧跟 `*** Expect: <sha256>`，`Add File` 只允许新建。写类命令都经 `solomni-fs` 的锁内事务（`crates/filetools/src/ops.rs`）：检查与发布在同一把锁里，失败不落盘。
 - **`patch` 多文件事务**：每块以 `*** End File` 收尾；`SEARCH` 按整行匹配（保留缩进与换行风格）；同一路径出现两次是用法错误；全部块先校验并暂存，任一文件失败整笔不写（`crates/filetools/src/patch.rs`）。
-- **文件工具不设允许根表**：路径可相对当前目录或绝对，可达边界是执行它的 `FencePlan`（直调 filetools 工具与 shell 共用同一 plan；虚拟机档目前没有 filetools 的受围 guest 入口，会如实拒绝）；独立工作树会话的共享主副本不进围栏，要读它先由工作树工具检出到当前沙箱。`work_*` 的提交路径仍按共享区的 `SharedScope` 收口。
+- **文件工具不设允许根表**：路径可相对当前目录或绝对，可达边界是执行它的 `FencePlan`（直调 filetools 工具与 shell 共用同一 plan；虚拟机档经 guest helper 的 Landlock 调 guest-tools 的 solomni-mini，不再回宿主文件系统）；独立工作树会话的共享主副本不进围栏，要读它先由工作树工具检出到当前沙箱。`work_*` 的提交路径仍按共享区的 `SharedScope` 收口。
 - 会话的旁路配置记录（`{"type":"config"}`）只在编辑提交时追加，不进模型上下文，回放与状态派生跳过它。
 - 执行计划本身从不落盘（含真实路径，只在运行时派生）；围栏与网络要求由会话的 `AccessPlan` 落在会话元数据里，执行计划每次按它重新派生。
 

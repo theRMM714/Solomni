@@ -42,7 +42,7 @@ pub enum Boundary {
     InProcess,
     /// 必须经执行面起受围子进程（host 的 FencePlan；VM 档由 guest 边界替代）。
     FencedProcess,
-    /// 只由宿主 CLI 根前适配：不装配核心、不进 tool 面（filetools / 独立 work CLI）。
+    /// 只由宿主 CLI 根前适配：不装配核心、不进 tool 面（独立 work CLI 等）。
     HostCli,
 }
 
@@ -175,6 +175,15 @@ impl CommandBook {
             .iter()
             .find(|cmd| cmd.name == name)
             .map(|cmd| cmd.boundary)
+    }
+
+    /// 目的：solomni-mini 可选编的本地 CLI——有 CLI 词法且执行边界不是宿主进程内。
+    /// 约束：选编只认声明，不另立名单；当前是 filetools_* 与 work_cli_*。
+    pub fn local_cli_commands(&self) -> Vec<&Command> {
+        self.commands
+            .iter()
+            .filter(|cmd| !cmd.cli.is_empty() && cmd.boundary != Boundary::InProcess)
+            .collect()
     }
 
     /// 目的：文件顺序的全部命令（手册与投影都读它）。

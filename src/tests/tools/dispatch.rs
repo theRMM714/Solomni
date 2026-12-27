@@ -477,6 +477,72 @@ pub(crate) fn module_tools_go_into_the_guest_on_vm_tier() {
     assert_eq!(vm.runs.lock().expect("锁").len(), 1, "模块命令要送进 guest");
 }
 
+#[test]
+pub(crate) fn vm_filetools_use_the_fenced_guest_mini() {
+    use crate::units::business::sandbox::api::{
+        AccessPlan, ExecKind, ExecRequest, SandboxPolicies,
+    };
+    let vm = Arc::new(crate::tests::doubles::RecordingVm::default());
+    let policies = SandboxPolicies::new(vec![crate::units::business::vm::api::vm_policy(
+        crate::tests::root_dir(),
+        Arc::new(crate::kernel::detail::HostProbeAdapter),
+        vm.clone(),
+        Arc::new(crate::units::business::vm::api::VmTools::default),
+        None,
+    )]);
+    let decl = crate::units::business::sandbox::api::SandboxDecl {
+        policy: crate::units::business::sandbox::api::VM_POLICY.to_string(),
+        pins: Default::default(),
+        params: serde_json::json!({"guest": "w"}),
+        acknowledge: false,
+    };
+    let facts = crate::units::business::sandbox::api::SandboxFacts::host();
+    let exec = policies
+        .open(&crate::units::business::sandbox::api::OpenRequest {
+            session: "s",
+            lease: "w",
+            decl: &decl,
+            facts: &facts,
+            runtime_path: None,
+        })
+        .expect("客机执行面能开起来");
+    let cwd = std::path::PathBuf::from("guest-workspace");
+    let access = AccessPlan::host(false);
+    let fence = crate::kernel::api::fence::FencePlan {
+        tag: "a".to_string(),
+        lease: "w".to_string(),
+        home: cwd.clone(),
+        cwd: cwd.clone(),
+        net: (false).into(),
+        grants: Vec::new(),
+    };
+    let req = ExecRequest {
+        kind: ExecKind::FileTools {
+            id: "filetools_read",
+            args_json: r#"{"path":"a.txt"}"#,
+        },
+        cwd: &cwd,
+        access: &access,
+        fence,
+        timeout: std::time::Duration::from_secs(5),
+        ask: None,
+        cancel: None,
+        budget: crate::units::pure::exec_model::api::ResultBudget::full(),
+    };
+    assert!(
+        exec.precheck(&req).is_none(),
+        "VM FileTools 应有受围 guest 入口"
+    );
+    let got = exec.run(&req);
+    assert!(got.outcome.ok);
+    let runs = vm.runs.lock().expect("锁");
+    assert_eq!(runs.len(), 1);
+    assert_eq!(
+        runs[0],
+        "fenced:solomni --filetools-tool-stdin filetools_read"
+    );
+}
+
 /// 目的：本机围栏策略的机器能力跟运行中的授权事实走，不读启动时冻结的裸字段。
 /// 约束：Windows 上授权关闭时文件系统 / 网络两项都必须报不满足；授权打开并预授完成后立即变为满足。
 #[cfg(windows)]

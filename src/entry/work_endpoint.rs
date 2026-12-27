@@ -35,7 +35,7 @@ fn scan(root: PathBuf, workspaces: PathBuf, handle: Handle, log: Arc<dyn Log + S
         if provisioned {
             log.warn(
                 "entry::work_endpoint",
-                "未找到虚拟机 guest 的 Linux solomni 客户端（node build-guest-cli.js 可产出）；guest 内 solomni work 暂不可用",
+                "未找到虚拟机 guest 的 Linux solomni-mini 客户端（node build-guest-cli.js 可产出）；guest 内本地 CLI 暂不可用",
             );
         }
     }
@@ -180,7 +180,7 @@ fn guest_client_path(root: &Path) -> Option<PathBuf> {
                 .join("target")
                 .join(&triple)
                 .join("release")
-                .join("solomni-work");
+                .join("solomni-mini");
             let native = base.join("target").join("release").join("solomni-work");
             [configured, cross, native]
         })

@@ -14,7 +14,7 @@
 
 - 入站：`api::commands()` 交命令声明；`api::run(id, args, json)` 是参数对象 → 文本/退出码的执行入口。
 - 无状态：所有文件事务状态由 `solomni-filetools` 的锁内事务管理；本单元不持缓存。
-- 这些命令是 `tool: true`、`boundary: fenced_process`：已进入单机 / 代理的 `Profile.tools`；agent 直调时经 `ExecKind::FileTools` 起受围 helper 子进程（与本机 shell 共用 `FencePlan`），不经核心线程读盘。`solomni filetools …` 仍是同一份声明的根前 CLI；虚拟机档目前没有 filetools 的受围 guest 入口（`src/units/business/vm/domain/policy.rs`）。
+- 这些命令是 `tool: true`、`boundary: fenced_process`：已进入单机 / 代理的 `Profile.tools`；agent 直调时经 `ExecKind::FileTools` 起受围 helper 子进程（与本机 shell 共用 `FencePlan`），不经核心线程读盘。`solomni filetools …` 仍是同一份声明的根前 CLI；虚拟机档的 `ExecKind::FileTools` 经 guest helper 的 Landlock 调 guest-tools 里的 `solomni-mini` 同源入口（`--filetools-tool-stdin`），参数只走 stdin（`src/units/business/vm/domain/policy.rs`）。
 - 单源：`commands.yaml` 是参数与 CLI 写法的唯一声明；`solomni filetools --help` / `--schema` 由同一份声明派生。
 - 统一入口不读 stdin：`write` 必须给 `content` / `content_file`，`patch` 必须给 `file`（见 `src/units/business/filetools/service.rs`）。
 - Windows shell 调 CLI 的注意点：`.work/bin/solomni.cmd` 会在换行处截断多行 `--content`，多行内容走 `--content_file`；PowerShell 5.1 的 `Set-Content -Encoding UTF8` 会写 BOM，需要无 BOM 时用 `[IO.File]::WriteAllText(..., New-Object Text.UTF8Encoding($false))`（BOM 会被当正文字符计入版本）。

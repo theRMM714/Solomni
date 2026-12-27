@@ -779,3 +779,33 @@ fn command_boundaries_are_declared_and_match_the_execution_surface() {
         vec!["filetools_read".to_string()]
     );
 }
+
+/// 目的：solomni-mini 的本地 CLI 只由声明派生：有 CLI 词法且不在宿主进程内的全部命令，不手写选编名单。
+#[test]
+fn solomni_mini_local_cli_is_derived_from_command_declarations() {
+    use crate::units::business::tools::api::Boundary;
+    let b = book();
+    let local = b.local_cli_commands();
+    assert_eq!(local.len(), 26);
+    assert_eq!(
+        local
+            .iter()
+            .filter(|c| c.cli.first().is_some_and(|w| w == "filetools"))
+            .count(),
+        9
+    );
+    assert_eq!(
+        local
+            .iter()
+            .filter(|c| c.cli.first().is_some_and(|w| w == "work"))
+            .count(),
+        17
+    );
+    assert!(local.iter().all(|c| c.boundary != Boundary::InProcess));
+    assert!(local.iter().all(|c| !c.cli.is_empty()));
+    assert!(
+        !local.iter().any(|c| c.name == "shell"),
+        "shell 无 CLI，不进 mini"
+    );
+    assert!(!local.iter().any(|c| c.name == "create_session"));
+}

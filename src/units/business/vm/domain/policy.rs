@@ -221,11 +221,6 @@ impl Sandbox for VmSandbox {
                 }
             });
         }
-        if matches!(req.kind, ExecKind::FileTools { .. }) {
-            return Some(
-                "虚拟机档还没有 filetools 工具的受围 guest 入口；请用本机档会话。".to_string(),
-            );
-        }
         if req.fence.net.is_local() {
             return Some(
                 "local_ports 只在本机档生效：虚拟机档的 guest 回环是它自己的，不映射到宿主端口；这次调用没有执行。"
@@ -237,10 +232,23 @@ impl Sandbox for VmSandbox {
 
     fn run(&self, req: &ExecRequest<'_>) -> ExecOutcome {
         match &req.kind {
-            ExecKind::FileTools { .. } => {
-                ExecOutcome::plain(crate::kernel::api::types::ToolOutcome::new(
-                    false,
-                    "虚拟机档还没有 filetools 工具的受围 guest 入口；请用本机档会话。",
+            ExecKind::FileTools { id, args_json } => {
+                // 与宿主 filetools helper 同一个 stdin-JSON 合同：`solomni-mini` 在 guest 内本地实现，
+                // 仍走 guest helper 的 Landlock；参数只落 stdin，不拼进 shell 命令。
+                let run = GuestRun {
+                    command: format!("solomni --filetools-tool-stdin {id}"),
+                    args_json: args_json.to_string(),
+                    env: Vec::new(),
+                    cwd: req.cwd.display().to_string(),
+                    timeout_secs: req.timeout.as_secs(),
+                    output_limit: OutputLimit::Head,
+                    local_home: false,
+                };
+                ExecOutcome::plain(self.vm.guest_run_fenced_cancellable(
+                    &self.lease,
+                    &run,
+                    &req.fence,
+                    req.cancel,
                 ))
             }
             ExecKind::Shell { script, .. } => {
