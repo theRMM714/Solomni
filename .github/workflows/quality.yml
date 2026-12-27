@@ -100,8 +100,9 @@ jobs:
             platform/${{ env.OS_KEY }}/cargo/registry
             platform/${{ env.OS_KEY }}/cargo/git
             target/debug
-          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
           restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}-
             ${{ runner.os }}-${{ runner.arch }}-cargo-
 
       # 前端类型检查用项目内 node_modules（清单与锁文件入库）；不跑第三方安装脚本。
@@ -221,4 +222,4 @@ jobs:
             platform/${{ env.OS_KEY }}/cargo/registry
             platform/${{ env.OS_KEY }}/cargo/git
             target/debug
-          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
