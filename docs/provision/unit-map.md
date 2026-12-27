@@ -23,6 +23,7 @@
 | `src/units/business/provision/detail/ledger.rs` | `FileLedger`：`data/.vm/state/deps.json` 读写（`{identity, placement}`）、探针在场判定、装好登记与清旧、旧落点产物 rename 到新落点（跨卷退化复制 + 删源）、`active.json` 的工具链登记 |
 | `src/units/business/provision/detail/install.rs` | `HostInstallers`：归档解包、单文件复制、AppImage 自解包、Zig 包装脚本、Node 自带 npm 安装 TypeScript 并自证 |
 | `src/units/business/provision/detail/guest_image.rs` | `Ext4Images` 适配器与 `build_guest_image_artifact`：`install_guest_rootfs` 的多步构造（镜像 tar → rootfs 目录 → 内核 → initrd → agent → 运行包 → ext4）、基线打包、`guest.yaml` 画像 |
+| `src/units/business/provision/detail/guest_tools.rs` | 独立 guest-tools 构建：从基础 rootfs 解树、装并自证 Python/Node/C-C++ 工具链、写 manifest / mini / helper、mke2fs + qemu-img backing 产出 `tools/<version>/guest-tools.qcow2`，随后切 `current.json`；不改基础 rootfs |
 | `src/units/business/provision/detail/guest_image/runtime.rs` | 构建期烘默认运行能力：chroot apt 装 Python / C-C++ / bash / 常用开发工具、Node 固定版与 TypeScript、gcc/g++ 包装与自证；systemd-networkd 配网、禁用 cloud-init 与 machine-id 清理 |
 | `src/units/business/provision/detail/guest_image/deb.rs` | deb 与内核 / agent 的选型、解包与落位：分区定位、版本比较、`ar` 解包、ABI 判定、`vmlinuz` / `initrd.img` 软链 |
 | `src/units/business/provision/detail/guest_image/initrd.rs` | initrd 配方与生成：`GuestFamily` 表、initramfs-tools 配置与脚本、模块去重合并、`unshare` + `chroot` 执行、失败输出尾 |

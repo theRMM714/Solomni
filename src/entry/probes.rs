@@ -6,6 +6,7 @@
 pub mod capabilities;
 pub mod fence;
 pub mod guest_image;
+pub mod guest_tools;
 pub mod https;
 pub mod routes;
 pub mod unpack;

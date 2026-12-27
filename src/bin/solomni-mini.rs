@@ -1,10 +1,11 @@
 //! 目的：solomni-mini——按 commands 声明编出的本机 CLI，用于沙箱与虚拟机 guest。
 //! 管：filetools 命令的本地参数解析与执行；work 命令的参数原样交给同一份宿主端点；同源 help/schema。
 //! 不管：核心 / UI / LLM / 会话；也不复制第二套命令声明——本地集由 `CommandBook::local_cli_commands` 选出。
+//! 联动：presentation 的 `filetools` 根前 CLI / `CommandBook` 与命令声明；vm 的 guest helper 以 `--filetools-tool-stdin` 调本入口。
 
 pub use solomni_kernel::kernel;
 
-#[path = "../mini/mod.rs"]
+#[path = "../mini.rs"]
 mod mini;
 
 use mini::filetools;
@@ -26,7 +27,10 @@ fn local_book() -> Result<CommandBook, String> {
 }
 
 fn main() {
-    let raw: Vec<String> = std::env::args().skip(1).collect();
+    let raw: Vec<String> = crate::kernel::api::env::args()
+        .into_iter()
+        .skip(1)
+        .collect();
     std::process::exit(run(&raw));
 }
 

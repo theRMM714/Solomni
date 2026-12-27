@@ -18,16 +18,16 @@ flowchart RL
   K_pure["pure · 纯<br/>7 个单元"]
   K_mechanism -->|"125 处 / 38 对"| K_pure
   K_usecase -->|"112 处 / 20 对"| K_pure
-  K_usecase -->|"476 处 / 66 对"| K_mechanism
+  K_usecase -->|"479 处 / 66 对"| K_mechanism
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
 | mechanism · 状态与机制 | pure · 纯 | 38 | 125 |
 | usecase · 用例 | pure · 纯 | 20 | 112 |
-| usecase · 用例 | mechanism · 状态与机制 | 66 | 476 |
+| usecase · 用例 | mechanism · 状态与机制 | 66 | 479 |
 
-> 3 种跨种类边、124 对单元、713 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨种类边、124 对单元、716 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-kinds -->
 
 ## 二、同种类：没有先后，只有不成环
@@ -46,10 +46,10 @@ flowchart RL
 | mechanism · 状态与机制 | `agentloop` | `workbench` | 11 |
 | mechanism · 状态与机制 | `tools` | `i18n` | 11 |
 | mechanism · 状态与机制 | `catalog` | `llm` | 9 |
+| mechanism · 状态与机制 | `provision` | `vm` | 8 |
 | mechanism · 状态与机制 | `workspace` | `workbench` | 8 |
+| mechanism · 状态与机制 | `provision` | `vmstore` | 7 |
 | mechanism · 状态与机制 | `agentloop` | `catalog` | 6 |
-| mechanism · 状态与机制 | `provision` | `vm` | 6 |
-| mechanism · 状态与机制 | `provision` | `vmstore` | 6 |
 | mechanism · 状态与机制 | `session_model` | `sandbox` | 6 |
 | mechanism · 状态与机制 | `agentloop` | `i18n` | 5 |
 | mechanism · 状态与机制 | `tools` | `sandbox` | 5 |
@@ -59,13 +59,13 @@ flowchart RL
 | mechanism · 状态与机制 | `turn_state` | `session_model` | 4 |
 | mechanism · 状态与机制 | `turn_state` | `agentloop` | 4 |
 | mechanism · 状态与机制 | `agentloop` | `session_model` | 3 |
+| mechanism · 状态与机制 | `provision` | `sandbox` | 3 |
 | mechanism · 状态与机制 | `residents` | `catalog` | 3 |
 | mechanism · 状态与机制 | `turn_state` | `transcript` | 3 |
 | mechanism · 状态与机制 | `turn_state` | `catalog` | 3 |
 | mechanism · 状态与机制 | `versions` | `workbench` | 3 |
 | mechanism · 状态与机制 | `vm` | `catalog` | 3 |
 | mechanism · 状态与机制 | `agentloop` | `viewdrive` | 2 |
-| mechanism · 状态与机制 | `provision` | `sandbox` | 2 |
 | mechanism · 状态与机制 | `tools` | `llm` | 2 |
 | mechanism · 状态与机制 | `tools` | `workbench` | 2 |
 | mechanism · 状态与机制 | `tools` | `catalog` | 2 |
@@ -119,7 +119,7 @@ flowchart RL
 | --- | --- | --- | --- |
 | `session_ops` | `catalog` | usecase · 用例 → mechanism · 状态与机制 | 33 |
 | `runtime` | `catalog` | usecase · 用例 → mechanism · 状态与机制 | 30 |
-| `session_ops` | `sandbox` | usecase · 用例 → mechanism · 状态与机制 | 27 |
+| `session_ops` | `sandbox` | usecase · 用例 → mechanism · 状态与机制 | 30 |
 | `session_ops` | `workspace` | usecase · 用例 → mechanism · 状态与机制 | 27 |
 | `session_ops` | `versions` | usecase · 用例 → mechanism · 状态与机制 | 24 |
 | `turn` | `agentloop` | usecase · 用例 → mechanism · 状态与机制 | 23 |

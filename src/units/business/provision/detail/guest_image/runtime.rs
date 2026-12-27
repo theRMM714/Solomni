@@ -7,8 +7,12 @@ use super::*;
 use crate::units::business::provision::domain::{links, source_url};
 use std::time::Duration;
 
-/// 目的：构建期烘入的默认运行能力——Python、Node、C/C++ 与 bash（cc / gcc 是同一项 C/C++ 能力在模块声明里的两个名字）。
+/// 目的：guest-tools 工具层提供的运行能力——Python、Node、C/C++ 与 bash（cc / gcc 同名能力）。
+/// 约束：这些能力不在基础镜像里烘入；由独立 guest-tools 构建读取本清单。
 pub(crate) const DEFAULT_RUNTIMES: &[&str] = &["python", "node", "cc", "gcc", "bash", "typescript"];
+
+/// 目的：基础镜像仍必须有的共享客户端包（cifs-utils）；默认运行工具链一律归 guest-tools。
+pub(crate) const BASE_PACKAGES: &str = "cifs-utils";
 
 /// 目的：统一产物实际装上的共享客户端。Linux 用 9p / virtiofs，Windows 用 cifs，一份画像把三者都列出来。
 pub(crate) const DEFAULT_CLIENTS: &[&str] = &["9p", "virtiofs", "cifs"];
@@ -75,10 +79,11 @@ fn chroot_failure(what: &str, out: &crate::kernel::api::process::Done) -> String
     }
 }
 
-/// 目的：guest 根里的 Python / C/C++ / cifs 客户端由构建期 chroot apt 安装，不再在运行期启动 guest 后装。
-/// 约束：apt 失败即硬失败（不能拿缺包的镜像冒充已装好）；装完清掉 apt lists 与 deb 缓存。
-pub(crate) fn install_runtime_packages(
+/// 目的：在 chroot 根里安装一组 apt 包并清缓存——基础镜像与 guest-tools 施工共用这一条通道。
+fn install_apt_packages(
     base: &Path,
+    packages: &str,
+    what: &str,
     on_line: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
     // 临时用宿主的 resolv.conf；装完由 configure_guest_network 换成 slirp 的固定 DNS。
@@ -87,16 +92,36 @@ pub(crate) fn install_runtime_packages(
         let _ = fs::remove_file(&resolv);
         fs::write(&resolv, host).map_err(|e| format!("写 resolv.conf 失败：{e}"))?;
     }
-    on_line("在 chroot 里装默认运行能力（python3 / C-C++ / cifs-utils）…");
+    on_line(&format!("在 chroot 里装 {what}…"));
     let script = format!(
-        "#!/bin/bash\nset -euo pipefail\nexport PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nexport DEBIAN_FRONTEND=noninteractive\nmkdir -p /etc/apt/apt.conf.d\nprintf '%s\\n' 'Acquire::CompressionTypes::Order {{ \"xz\"; \"gz\"; }};' > /etc/apt/apt.conf.d/99solomni-compressed\nsed -i 's/^Types: deb deb-src/Types: deb/' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true\nrm -rf /var/lib/apt/lists /var/cache/apt/archives\nmkdir -p /var/lib/apt/lists\napt-get -o APT::Sandbox::User=root update -o Acquire::Languages=none\napt-get -o APT::Sandbox::User=root install -y --no-install-recommends {pkgs}\napt-get clean\nrm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*\n",
-        pkgs = RUNTIME_PACKAGES
+        "#!/bin/bash\nset -euo pipefail\nexport PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nexport DEBIAN_FRONTEND=noninteractive\nmkdir -p /etc/apt/apt.conf.d\nprintf '%s\\n' 'Acquire::CompressionTypes::Order {{ \"xz\"; \"gz\"; }};' > /etc/apt/apt.conf.d/99solomni-compressed\nsed -i 's/^Types: deb deb-src/Types: deb/' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true\nrm -rf /var/lib/apt/lists /var/cache/apt/archives\nmkdir -p /var/lib/apt/lists\napt-get -o APT::Sandbox::User=root update -o Acquire::Languages=none\napt-get -o APT::Sandbox::User=root install -y --no-install-recommends {packages}\napt-get clean\nrm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*\n",
     );
     let out = run_in_guest_root(base, "solomni-apt.sh", &script, Duration::from_secs(1800))?;
     if !out.ok() {
-        return Err(chroot_failure("chroot apt 安装默认运行能力", &out));
+        return Err(chroot_failure(&format!("chroot apt 安装 {what}"), &out));
     }
     Ok(())
+}
+
+/// 目的：基础镜像只装共享客户端依赖；Python / C-C++ / Node 等运行工具链不在基础层。
+pub(crate) fn install_base_packages(
+    base: &Path,
+    on_line: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    install_apt_packages(base, BASE_PACKAGES, "基础共享客户端（cifs-utils）", on_line)
+}
+
+/// 目的：guest-tools 层的 Python / C/C++ 等工具链由本函数 chroot apt 安装（不写基础镜像）。
+pub(crate) fn install_runtime_packages(
+    base: &Path,
+    on_line: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    install_apt_packages(
+        base,
+        RUNTIME_PACKAGES,
+        "guest-tools 运行工具链（python3 / C-C++ / 开发工具）",
+        on_line,
+    )
 }
 
 /// 目的：guest 内安装固定版本 Node 的 shell 片段（版本 / URL / sha256 只从 links.yaml 来）。
@@ -293,9 +318,9 @@ mod tests {
         );
     }
 
-    /// 目的：默认运行能力只声明真正烘过并自证过的几项（别把别的能力说成已装）。
+    /// 目的：guest-tools 的运行能力只声明自证过的那几项（别把别的能力说成已装）。
     #[test]
-    fn default_runtimes_are_only_the_baked_ones() {
+    fn guest_tools_runtimes_are_only_the_proven_ones() {
         assert_eq!(
             DEFAULT_RUNTIMES,
             &["python", "node", "cc", "gcc", "bash", "typescript"]
@@ -331,6 +356,18 @@ mod tests {
             assert!(
                 RUNTIME_PACKAGES.split_whitespace().any(|p| p == want),
                 "{want}"
+            );
+        }
+    }
+
+    /// 目的：基础镜像只留共享客户端包；运行工具链必须留在 guest-tools，不能回烘进基础。
+    #[test]
+    fn base_packages_do_not_include_toolchains() {
+        assert!(BASE_PACKAGES.split_whitespace().any(|p| p == "cifs-utils"));
+        for banned in ["python3", "gcc", "g++", "node", "typescript"] {
+            assert!(
+                !BASE_PACKAGES.split_whitespace().any(|p| p == banned),
+                "{banned}"
             );
         }
     }

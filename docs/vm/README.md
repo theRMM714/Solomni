@@ -58,7 +58,7 @@
 ## 三、判据与预检
 - 判据分两层：机器能力（`vm_capability`：hypervisor / guest 后端 / 引擎 / 共享档）决定虚拟机能不能选；虚拟根是会话级参数（`SandboxDecl.params.guest`）——创建（`create_session` 的 `guest`）或会话配置里从清单选（界面给下拉，不让人填路径），保存 /「开始」时才合并成严格判据（`tier_readiness` / `tier_refusal`）。
 - 会话级还会检查所选 guest 的 `clients` 有没有本平台用户档能承载的，没有就在起 guest 前拒绝并指路 `guest.yaml`。
-- 静态预检在「开始」那一刻一次走完：机器能力 × 虚拟根（名字 → `data/.vm/guest/<名>`，`vmstore::api::resolve_guest`）× guest 声明的运行能力（`guest.yaml` 的 `runtimes`）× 模块声明 × `packages` 的选包计划。
+- 静态预检在「开始」那一刻一次走完：机器能力 × 虚拟根（名字 → `data/.vm/guest/<名>`，`vmstore::api::resolve_guest`）× guest 能力画像（基础 `guest.yaml` 加已安装且 target / protocol 兼容的 `guest-tools` manifest 的 `runtimes`）× 模块声明 × `packages` 的选包计划。
 - 共享档按所选 guest 的 `clients` 再判：没有本平台用户档能承载的客户端就在起 guest 前拒绝，并指路 `guest.yaml`；copy 不参与这条判据（开发 / 应急开关除外）。
 - 外部工作区路径必须能在 guest 内表示：虚拟机档起 guest 前校验会话树根与（外部绑定时）外部工作区根都能经路径桥往返；Windows 的 UNC 路径经保留段编码后可表示（guest 内写成 `/solomni-host/unc/<server>/<share>/…`），虚拟机档因此支持 UNC 外部根；卷 GUID 形态与非 UTF-8 路径仍拒绝（没有单射的 guest 写法）。
 - 模块工具的入口（`module.yaml` 的 `tools.<名>.command`）：相对路径入口必须在场且能跑；两档都查——虚拟机档按 guest 的 os 解析名字，跨平台还看文件形式（宿主编出来的产物在 guest 里跑不了，一样算缺）。
@@ -74,7 +74,7 @@
 - 本机档定版只认包；多版本而没有定版 = 该模块的工具不可用并提示定版；没有包、没有 base、也没有可用回退 = 缺能力；`system` 类包不服务本机档。
 - 直接动作、常驻服务、`--build` 与成员循环同一把尺子；它们没有定版入口，多版本取包库稳定序第一个；运行包集合在会话装配时固定，放入新包后重新启用会话生效。
 - 虚拟机档装载（只发生在虚拟机档）：prefix 包在起 guest 后把 `<prefix>/bin/*` 软链进 `/usr/local/bin`（裸名命令因此可用）；system 包按 `provides_paths` 把只读载荷叠写进系统路径（复制合并 + "已叠"标记，失败不落标记）。
-- 虚拟机档缺包 = 该模块的工具跑不了：在「开始」那一刻如实拒绝（不拉一台跑不了工具的 guest——没有工具，用户完不成工作，降级对他没有意义）；能力由两处之一满足：`data/runtimes/` 包库，或 guest 里可用（`guest.yaml` 的 `runtimes`；产品供给的镜像由构建期 chroot 逐个自证后写入）。
+- 虚拟机档缺包 = 该模块的工具跑不了：在「开始」那一刻如实拒绝（不拉一台跑不了工具的 guest——没有工具，用户完不成工作，降级对他没有意义）；能力由两处之一满足：`data/runtimes/` 包库，或 guest 里可用（基础 `guest.yaml` 加 `guest-tools` manifest；产品基础层不再静态宣称运行能力，manifest 的 `runtimes` 才可信）。
 - 选型不成立（同一能力多版本而用户没定版 / 定版指定的版本不在库里 / 两个包写进同一处路径）=「开始」那一刻如实拒绝，由用户解决选型后再开始。
 - 模块工具在 guest 里只能串行（`module.yaml` 的 `tools.<名>.parallel` 不改变这一点）：同一租约一把锁、一台 guest 只有一条 QGA 命令通道；`parallel` 表达的是"可并发"的意图，在不具备并发条件的执行环境里以串行为准（不算违约）。
 
@@ -105,12 +105,12 @@
 - 依赖由 `provision` 单元按清单（`dependencies.yaml` + `links.yaml`，需用户同意、只写项目内）装进 `data/.vm/`。
 - 依赖（QEMU / `virtiofsd` / SMB helper / 镜像）不预置、不分发（解归档的入口程序装完补可执行位——便携包里的 zip 常常不带 unix 权限位），由 `provision` 单元在 Linux / Windows 上按 `dependencies.yaml` + `links.yaml` 下载并解包进项目内 `data/.vm/`（需用户同意；入口 `solomni --provision --ensure --yes`；下载后按台账核对 sha256——自托管资产在清单条目里（`release:<tag>/<资产>` + `sha256:`）、链接类在 `links.yaml` 里成对，不 pin 的源如实不校验）。
 - 产品检测、指路并给出补齐入口；`qemu_path` / `virtiofsd_path` / `smbd_path` 可登记（配置界面的「外部工具」写这三项，登记值优先，写空 = 回自动发现）。
-- **两平台共用一份 guest 虚拟根 `debian-13`**：清单只有一条 `vm.guest.debian-13`（`os: any`、`kind: archive`），从 `guest/debian-13-<快照>` 的 release 下载 `debian-13-amd64-<快照>.tar.xz` 解到 `data/.vm/guest/debian-13`——`rootfs.ext4` + 通用内核 `vmlinuz` + `initrd.img` + `guest.yaml`，sha256 同一份。构造只在 Linux 构建机（隐藏模式 `solomni --build-guest-image`）做：固定 Debian 快照 → 通用内核 → qemu-guest-agent → initrd → 构建期 chroot 装默认运行能力 → 禁用 cloud-init → ext4 → 属性回填；细节见 [docs/provision/README.md](../provision/README.md)。
-- 虚拟根里真有什么由构建期 chroot 逐个自证，写进 `guest.yaml` 的 `runtimes`（`[python, node, cc, gcc, bash, typescript]`）与 `clients`（`[9p, virtiofs, cifs]`）。不再有 `guest-runtime` 的运行期编排：补齐虚拟根只需下载 / 解包，不需要起 guest，也不依赖 KVM / WHPX。
+- **两平台共用一份 guest 虚拟根 `debian-13`**：基础条 `vm.guest.debian-13`（`os: any`、`kind: archive`）从 `guest/debian-13-<快照>` 的 release 下载 `debian-13-amd64-<快照>.tar.xz` 解到 `data/.vm/guest/debian-13`——`rootfs.ext4` + 通用内核 `vmlinuz` + `initrd.img` + `guest.yaml`。构造只在 Linux 构建机（隐藏模式 `solomni --build-guest-image`）做：固定 Debian 快照 → 通用内核 → qemu-guest-agent → initrd → 基础共享客户端 → 禁用 cloud-init → ext4 → 属性回填；不烘 Python / Node / GCC / TypeScript，不放 `solomni-mini` / guest helper。
+- 运行能力是独立的 **guest-tools 层**：Linux 构建机 `node build-guest-cli.js` 先产出 `solomni-mini`，再 `solomni --build-guest-tools` 从基础 rootfs 解树、装并自证工具链、写 manifest 与 helper，产出 `data/.vm/guest/debian-13/tools/<version>/guest-tools.qcow2`（backing = 基础 `rootfs.ext4`）+ `guest-tools.json` + `SHA256SUMS`，tools/current.json 指当前版本。宿主 `classify_base` 只合并 target / protocol 兼容的已安装 manifest；起 guest 时把工具层 qcow2 作为 `image.disk` 再叠每租约可写层。细节见 [docs/provision/README.md](../provision/README.md)。
 - Windows 与 Linux 一样走 `-kernel` / `-initrd` / `-append console=ttyS0 root=/dev/vda rw` 直启（`-drive if=virtio` 指向每租约可写层）：不再有单独的 Windows qcow2、cloud-init 首启或运行期 apt 装包。
-- Linux 镜像由 `unshare -r` + `mke2fs -d` 打成普通 ext4 磁盘根（镜像里的属主才是 root）；打包后按源镜像回填特权位与 uid/gid——rdump 与 mke2fs 都拿不到它们。C/C++ 走 Debian 包的 `/usr/bin/gcc`、`/usr/bin/g++`（另装 gdb / pkg-config / cmake / ninja-build / autoconf / automake / patch / zip / unzip / git / python3-pip / python3-venv / python3-dev 等常用开发工具），Node 走官方发行包的固定 URL + sha256。
+- Linux 基础镜像由 `unshare -r` + `mke2fs -d` 打成普通 ext4 磁盘根（镜像里的属主才是 root）；打包后按源镜像回填特权位与 uid/gid——rdump 与 mke2fs 都拿不到它们。C/C++ 走 guest-tools 层里 Debian 包的 `/usr/bin/gcc`、`/usr/bin/g++`（以及 gdb / pkg-config / cmake / ninja-build / autoconf / automake / patch / zip / unzip / git / python3-pip / python3-venv / python3-dev 等常用开发工具），Node 走官方发行包的固定 URL + sha256；这些都在独立工具层，不在基础镜像。
 - 虚拟根 = 项目内 `data/.vm/guest/<名>` 的一格目录：一份磁盘镜像（`rootfs.ext4` / `rootfs.qcow2` / `disk.qcow2` / `disk.raw` / `rootdisk.qcow2`）——会话的每租约可写层叠在它上面；可选 `vmlinuz` / `initrd.img`（有内核就直启并传 `root=/dev/vda`，没有就靠镜像自带引导）。
-- 一格目录里的 `guest.yaml` 声明画像（`id` / `arch` / `os` / `agent` / `clients` / `runtimes`）：`runtimes` 是 guest 里确实可用的运行能力名（如 python / node），选型诊断据此不必再要 `data/runtimes/` 包；缺省按目录名与 Debian 默认（os 缺省 linux），不认识的值如实拒收。
+- 一格目录里的 `guest.yaml` 声明基础画像（`id` / `arch` / `os` / `agent` / `clients`）；产品基础镜像的 `runtimes` 为空。宿主 `classify_base` 再把已安装且兼容的 guest-tools manifest 的 `runtimes` 并入能力画像，选型诊断据此不必再要 `data/runtimes/` 包。自定义镜像的 `guest.yaml` 缺省按目录名与 Debian 默认（os 缺省 linux），不认识的值如实拒收。
 - 清单（`dependencies.yaml`）给每条 guest 条目一个 `guest:` 名（当前只有一条 `debian-13`，两平台同一份）；名字按 guest 的「发行版-大版本」取，不按宿主平台取。界面读 provision 的虚拟根清单，不自己看盘。
 - 真机验收的门槛：总闸 `SOLOMNI_VM_LIVE=1`（旅程段与平台探针都读它，缺省打 `[探针]` 跳过，不算通过）；`SOLOMNI_VM_QEMU` / `SOLOMNI_VM_VIRTIOFSD` 是夹具登记进 `settings.yaml` 的**工具路径**，登记与否决定这一趟算哪一共享档——Linux 要跑两趟：装了 virtiofsd 并登记它跑 virtiofs，本机确实没有 virtiofsd 时跑 9p；`SOLOMNI_VM_GUEST` 点名虚拟根，不设就取清单里装齐的那个（名字不写死在测试里）；`SOLOMNI_UNC_ROOT` 给第二个外部根。Windows 的 smbd 没有环境变量入口，走清单补齐或登记的 `smbd_path`。完整约定见 [docs/testing/execution-ci.md](../testing/execution-ci.md) 的「虚拟机档与真机行为（本地 opt-in）」。
 - 共享边界的读写验收按**当次允许集**判，不另设只读挂载档的探针（判据见本文「稳定挂载根」）：`vm` 旅程段的外部工作区子场景钉四条——只读授予写不进且宿主目录不出现新文件、可写挂载的写入实时落回宿主，另两条分辨「不给读」（EACCES，errno=13）与「没挂上」（ENOENT）。Linux 的 9p / virtiofs 两趟与 Windows 的 SMB/cifs（含 UNC 外部根）均已拿到证据。
@@ -139,7 +139,7 @@
 
 ## 改动本单元时必须同步
 - `RUNTIME_SPEC.md` → 包契约；`docs/builds/README.md` → 构建；本单元的用例测试在 `src/tests/vm/`。
-- 改虚拟根构造 / 默认运行能力 / 统一产物 → `docs/provision/README.md`（构造与构建入口）；改 `GuestSpec.seed` / `guest_wait_agent` 契约要同步那里的编排说明。
+- 改虚拟根构造 / guest-tools / 统一产物 → `docs/provision/README.md`（构造与构建入口）；改 `GuestSpec.seed` / `guest_wait_agent` 契约要同步那里的编排说明。
 - 新增端口或替身 → `docs/testing/doubles.md` 的端口矩阵。
 - `REGISTRY_SPEC.md` → `max_guests` 等设置字段；`docs/tools/tools-and-roles.md` → 路径模型与系统工具寻址。
 
