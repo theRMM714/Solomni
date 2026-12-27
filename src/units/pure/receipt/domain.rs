@@ -23,8 +23,6 @@ pub const AGENT_MALFORMED_TRUNCATED_NOTE: &str = "agent.malformed-truncated-note
 pub const AGENT_NATIVE_ENVELOPE_REFUSED: &str = "agent.native-envelope-refused";
 /// 目的：连续失败建议·通用。
 pub const AGENT_REPEAT_ADVICE_GENERIC: &str = "agent.repeat-advice-generic";
-/// 目的：连续失败建议·patch。
-pub const AGENT_REPEAT_ADVICE_PATCH: &str = "agent.repeat-advice-patch";
 /// 目的：连续失败建议·shell（按错误类别纠正，不误导去重复取证）。
 pub const AGENT_REPEAT_ADVICE_SHELL: &str = "agent.repeat-advice-shell";
 /// 目的：连续失败注记（name/streak/advice）。
@@ -211,20 +209,6 @@ pub const TOOLS_LIST_ROW: &str = "tools.list-row";
 pub const TOOLS_MISSING_PATH: &str = "tools.missing-path";
 /// 目的：缺少必填参数 paths。
 pub const TOOLS_MISSING_PATHS: &str = "tools.missing-paths";
-/// 目的：patch 新建行（spec/chars）。
-pub const TOOLS_PATCH_ADD_ROW: &str = "tools.patch-add-row";
-/// 目的：patch 回执抬头（blocks/files）。
-pub const TOOLS_PATCH_DONE_HEADER: &str = "tools.patch-done-header";
-/// 目的：patch 某处改动不成立（block/edit/why/spec）。
-pub const TOOLS_PATCH_EDIT_FAILED: &str = "tools.patch-edit-failed";
-/// 目的：patch 空正文拒绝。
-pub const TOOLS_PATCH_EMPTY: &str = "tools.patch-empty";
-/// 目的：patch 整份覆盖行（spec/chars）。
-pub const TOOLS_PATCH_OVERWRITE_ROW: &str = "tools.patch-overwrite-row";
-/// 目的：patch 写盘事务失败（error）。
-pub const TOOLS_PATCH_TRANSACT_FAILED: &str = "tools.patch-transact-failed";
-/// 目的：patch Update 目标不存在（spec）。
-pub const TOOLS_PATCH_UPDATE_MISSING: &str = "tools.patch-update-missing";
 /// 目的：paths 为空。
 pub const TOOLS_PATHS_EMPTY: &str = "tools.paths-empty";
 /// 目的：paths 项不是路径字符串。
@@ -330,7 +314,6 @@ pub const ALL: &[&str] = &[
     AGENT_MALFORMED_TRUNCATED_NOTE,
     AGENT_NATIVE_ENVELOPE_REFUSED,
     AGENT_REPEAT_ADVICE_GENERIC,
-    AGENT_REPEAT_ADVICE_PATCH,
     AGENT_REPEAT_ADVICE_SHELL,
     AGENT_REPEAT_FAILURE_NOTE,
     AGENT_STOPPED,
@@ -425,13 +408,6 @@ pub const ALL: &[&str] = &[
     TOOLS_LIST_ROW,
     TOOLS_MISSING_PATH,
     TOOLS_MISSING_PATHS,
-    TOOLS_PATCH_ADD_ROW,
-    TOOLS_PATCH_DONE_HEADER,
-    TOOLS_PATCH_EDIT_FAILED,
-    TOOLS_PATCH_EMPTY,
-    TOOLS_PATCH_OVERWRITE_ROW,
-    TOOLS_PATCH_TRANSACT_FAILED,
-    TOOLS_PATCH_UPDATE_MISSING,
     TOOLS_PATHS_EMPTY,
     TOOLS_PATHS_NOT_STRING,
     TOOLS_READ_AT_END,

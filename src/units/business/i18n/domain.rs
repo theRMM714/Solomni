@@ -534,15 +534,6 @@ mod tests {
         assert_eq!(
             render(
                 zh(),
-                &Note::info(codes::TOOLS_PATCH_DONE_HEADER)
-                    .arg("blocks", 2)
-                    .arg("files", 3)
-            ),
-            "[patch] 已应用 2 块改动，写了 3 个文件："
-        );
-        assert_eq!(
-            render(
-                zh(),
                 &Note::info(codes::TOOLS_REPORT_LINE)
                     .arg("key", "summary")
                     .arg("value", "改了")
