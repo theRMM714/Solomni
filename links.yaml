@@ -53,6 +53,8 @@ toolchain.zig.0.17.1.windows-x86_64.sha256: b03f477a1943673e02aca0f570e8030dffd5
 # 固定日期的 Debian cloud 快照（构建期唯一输入；不从 latest 滚）：20261217-2695。
 guest.debian.snapshot: https://cloud.debian.org/images/cloud/trixie/20261217-2695/debian-13-genericcloud-amd64-20261217-2695.tar.xz
 guest.debian.snapshot.sha256: 402d907d6a8c8f794e5f25617c830b80dc4c08796222b2f13e9ecde3511ea813
+# guest-tools 固定频道的小 manifest 指针（滚动，资产本身另有 sha256/size 校验）：guest-tools-channel release 的 stable.json。
+guest.tools.channel: https://github.com/theRMM714/Solomni/releases/download/guest-tools-channel/stable.json
 # 上游摘要在同目录 SHA512SUMS：fa99a94c…f6197e（sha256 是本项目按下载内容算的钉）。
 guest.debian.pool: https://deb.debian.org/debian/pool/main/q/qemu/
 guest.debian.linux: https://deb.debian.org/debian/pool/main/l/linux/

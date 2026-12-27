@@ -45,6 +45,11 @@ pub(crate) fn before_root(args: &[String]) -> Option<i32> {
         let (root, _) = super::root::resolve_root(&std::path::PathBuf::from("."));
         return Some(super::probes::guest_tools::build(&root));
     }
+    // 隐藏探针：取 guest-tools 固定频道 manifest，报告是否有兼容且不同的版本。
+    if args.iter().any(|a| a == "--check-guest-tools") {
+        let (root, _) = super::root::resolve_root(&std::path::PathBuf::from("."));
+        return Some(super::probes::guest_tools::check_channel(&root));
+    }
     // 隐藏模式：走**产品自己那套**出站链路打一次最小 HTTPS 请求，三态如实回报
     // （ok / no-net / tls-fail|fail）——平台 CI（PR 的 Windows / Linux；macOS 手动）据此验本构建的 TLS 栈，不需要任何密钥。
     if let Some(i) = args.iter().position(|a| a == "--https-check") {
