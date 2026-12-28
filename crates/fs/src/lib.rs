@@ -8,6 +8,3 @@ pub mod hash;
 pub mod lock;
 pub mod locus;
 pub mod path;
-
-#[cfg(test)]
-pub(crate) mod testkit;

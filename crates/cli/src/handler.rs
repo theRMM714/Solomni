@@ -83,6 +83,7 @@ mod tests {
             brief: String::new(),
             phase: crate::commands::Phase::Core,
             executor: crate::op::Executor::Core,
+            boundary: crate::commands::Boundary::InProcess,
             confirm: false,
             cli: Vec::new(),
             tool: false,

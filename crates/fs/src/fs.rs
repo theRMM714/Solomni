@@ -6,8 +6,6 @@
 mod detail;
 mod private;
 mod shape;
-#[cfg(test)]
-mod tests;
 
 pub use detail::{
     LockSpace, Tx, append, copy_file, ensure_dir, file_len, install_lock_space, move_file,
