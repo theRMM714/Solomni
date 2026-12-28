@@ -55,7 +55,7 @@ const STEP_BUDGET_S = {
   "T0 交叉静态检查（aarch64-apple-darwin）": 600,
   "T0 交叉静态检查（x86_64-apple-darwin）": 600,
   "T0 静态检查（clippy）": 300,
-  "L1 单元（主程序 + kernel crate）": 300,
+  "L1 单元（主程序 + 全部 workspace crate）": 600,
   "前端类型检查（tsc）": 120,
   "环境引导自检": 120,
   "目标 cross-platform": 300,
@@ -116,8 +116,8 @@ function printList() {
   const stepIdW = Math.max(...model.steps.map((s) => s.id.length)) + 2;
   const stepNameW = Math.max(...model.steps.map((s) => s.name.length)) + 2;
   console.log("");
-  console.log("gate（--only=<id>；纯文本 / 只读；不写报告）：");
-  for (const g of model.gates) console.log("  " + g.id.padEnd(gateIdW) + g.lane.padEnd(11) + g.inputs.join(", "));
+  console.log("gate（--only=<id>；纯文本，不改源码；structure/graph 写被忽略的 Structure.html；不写报告）：");
+  for (const g of model.gates) console.log("  " + g.id.padEnd(gateIdW) + g.lane.padEnd(11) + (g.notesOnly ? "[只回执] " : "") + g.inputs.join(", "));
   console.log("");
   console.log("步骤（--only=<id>；不写报告；依赖自动补齐）：");
   for (const s of model.steps) console.log("  " + s.id.padEnd(stepIdW) + s.name.padEnd(stepNameW) + (s.deps.length ? "deps=" + s.deps.join(",") : "") + (s.requiresFull ? "（只能整跑）" : ""));
@@ -132,7 +132,8 @@ function printList() {
 // ---------- 审查车道（--docs / --audit=docs|structure / --only=<车道>） ----------
 
 /**
- * 审查车道：只跑纯文本审查，不跑 cargo、单元、平台目标、前端冒烟与 L4；全程只读并写本次报告。
+ * 审查车道：只跑纯文本审查，不跑 cargo、单元、平台目标、前端冒烟与 L4；不改源码/受版本管理文件，写本次报告。
+ *   唯一例外：`structure/graph` 按设计覆盖被忽略的仓库根 `Structure.html`（见 docs/architecture/direction.md）。
  * - all：文档审查 + 结构审查（本地 --docs，也是全量的 T0 结构审查步骤）；
  * - docs：只查文档自身（CI 的 docs job）；
  * - structure：只查代码↔文档结构（CI 的 structure job）。
@@ -533,7 +534,7 @@ function runChanged() {
   const { files, source } = gitChanged();
   if (!files) {
     console.log("[changed] " + source + "：按全量处理（宁可全量，不可漏测）");
-    if (opts.run) runSelection(["docs", "structure"]);
+    if (opts.run) return runFull();
     return;
   }
   const matchedGates = gates.GATES.filter((g) => files.some((f) => matchAny(g.inputs, f))).map((g) => g.id);

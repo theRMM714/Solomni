@@ -6,9 +6,11 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
+const { execFileSync } = require("child_process");
 const parsers = require("../lib/parsers.js");
 const gates = require("./registry.js");
 const markers = require("../lib/markers.js");
+const { matchAny } = require("../lib/fsutil.js");
 
 const E2E_TIMEOUT_MS = 20 * 60 * 1000;
 const ENV_BOOTSTRAP_TIMEOUT_MS = 5 * 60 * 1000;
@@ -106,7 +108,7 @@ const STEPS = [
     id: "build",
     name: "cargo build",
     deps: [],
-    inputs: ["Cargo.toml", "Cargo.lock", "src/**/*.rs", "src/**/*.toml"],
+    inputs: ["Cargo.toml", "Cargo.lock", "src/**/*.rs", "crates/**/*.rs"],
     run(ctx) {
       ctx.step.announce("cargo build");
       console.log(ctx.opts.fenceLive
@@ -131,10 +133,10 @@ const STEPS = [
     id: "check",
     name: "T0 编译（--all-targets）",
     deps: [],
-    inputs: ["src/**/*.rs", "tests/**/*.rs", "Cargo.toml", "Cargo.lock"],
+    inputs: ["src/**/*.rs", "crates/**/*.rs", "tests/**/*.rs", "Cargo.toml", "Cargo.lock"],
     run(ctx) {
       ctx.step.announce("T0 编译（--all-targets）");
-      const check = ctx.proc.sh("cargo", ["check", "--all-targets", "--color", "never"]);
+      const check = ctx.proc.sh("cargo", ["check", "--workspace", "--all-targets", "--color", "never"]);
       ctx.step.announceDone(check.code === 0 ? "完成" : "失败", check.code === 0 ? "" : check.log);
       finish(ctx, {
         step: "T0 编译（--all-targets）",
@@ -174,7 +176,7 @@ const STEPS = [
     id: "fmt",
     name: "T0 格式（fmt --check）",
     deps: [],
-    inputs: ["src/**/*.rs", "tests/**/*.rs", "src/**/*.toml"],
+    inputs: ["src/**/*.rs", "crates/**/*.rs", "tests/**/*.rs", "Cargo.toml"],
     run(ctx) {
       ctx.step.announce("T0 格式（fmt --check）");
       if (!ctx.proc.toolAvailable("fmt")) {
@@ -199,7 +201,7 @@ const STEPS = [
     id: "clippy",
     name: "T0 静态检查（clippy）",
     deps: [],
-    inputs: ["src/**/*.rs", "tests/**/*.rs", "Cargo.toml"],
+    inputs: ["src/**/*.rs", "crates/**/*.rs", "tests/**/*.rs", "Cargo.toml"],
     run(ctx) {
       ctx.step.announce("T0 静态检查（clippy）");
       if (!ctx.proc.toolAvailable("clippy")) {
@@ -209,7 +211,7 @@ const STEPS = [
         return;
       }
       // --keep-going：-D warnings 会让首个失败的单元中断调度；加上它所有目标单元都编译完，计数才可复现。
-      const r = ctx.proc.sh("cargo", ["clippy", "--all-targets", "--all-features", "--keep-going", "--color", "never", "--", "-D", "warnings"]);
+      const r = ctx.proc.sh("cargo", ["clippy", "--workspace", "--all-targets", "--all-features", "--keep-going", "--color", "never", "--", "-D", "warnings"]);
       const got = parsers.clippyLints(r.out);
       const total = Object.values(got).reduce((a, b) => a + b, 0);
       const ok = r.code === 0 && total === 0;
@@ -226,7 +228,7 @@ const STEPS = [
     id: "warnings",
     name: "T0 编译告警",
     deps: ["check"],
-    inputs: ["src/**/*.rs", "tests/**/*.rs"],
+    inputs: ["src/**/*.rs", "crates/**/*.rs", "tests/**/*.rs"],
     run(ctx) {
       ctx.step.announce("T0 编译告警");
       const got = parsers.checkWarnings(ctx.state.checkOut || "");
@@ -244,7 +246,7 @@ const STEPS = [
     id: "cross-check",
     name: "T0 交叉静态检查",
     deps: [],
-    inputs: ["src/**/*.rs", "tests/**/*.rs", "Cargo.toml", "dev-tools.js", "env.js"],
+    inputs: ["src/**/*.rs", "crates/**/*.rs", "tests/**/*.rs", "Cargo.toml", "dev-tools.js", "env.js"],
     run(ctx) {
       // 开发机专属：CI 由 PR 的 Windows / Linux 矩阵各自原生编译 --all-targets 覆盖（macOS 手动按需），这里不跑。
       if (process.env.CI) {
@@ -272,8 +274,8 @@ const STEPS = [
         const cross = envLayer.crossCC(target);
         const clippy = !!cross.env;
         const args = clippy
-          ? ["clippy", "--target", target, "--all-targets", "--color", "never", "--", "-D", "warnings"]
-          : ["check", "--target", target, "--all-targets", "--color", "never"];
+          ? ["clippy", "--workspace", "--target", target, "--all-targets", "--color", "never", "--", "-D", "warnings"]
+          : ["check", "--workspace", "--target", target, "--all-targets", "--color", "never"];
         const r = ctx.proc.sh("cargo", args, 600000, cross.env || null);
         const mode = clippy ? "clippy -D warnings（" + cross.why + "）" : "cargo check（" + cross.why + "）";
         if (r.code === 0) {
@@ -337,17 +339,18 @@ const STEPS = [
   },
   {
     id: "unit",
-    name: "L1 单元（主程序 + kernel crate）",
+    name: "L1 单元（主程序 + 全部 workspace crate）",
     deps: [],
-    inputs: ["src/**/*.rs", "crates/kernel/**/*.rs", "tests/**/*.rs", "Cargo.toml", "Cargo.lock"],
+    inputs: ["src/**/*.rs", "crates/**/*.rs", "tests/**/*.rs", "Cargo.toml", "Cargo.lock"],
     run(ctx) {
-      ctx.step.announce("L1 单元（主程序 + kernel crate）");
-      const unitArgs = ["test", "--color", "never", "--bin", "solomni", "--", "--nocapture"].concat(ctx.opts.serial ? ["--test-threads=1"] : []);
+      ctx.step.announce("L1 单元（主程序 + 全部 workspace crate）");
+      const unitArgs = ["test", "--color", "never", "--bins", "--", "--nocapture"].concat(ctx.opts.serial ? ["--test-threads=1"] : []);
       // 已构建的产品可执行文件路径交给测试：探针不猜 target 布局（cargo check/clippy 可能移走 uplift 的副本）。
       const unit = ctx.proc.sh("cargo", unitArgs, undefined, { SOLOMNI_TEST_BIN: ctx.bin });
-      // 内核独立 crate 的用例与主程序分开跑：内核不依赖业务替身，必须能单独验收。
-      const kernelArgs = ["test", "--color", "never", "-p", "solomni-kernel", "--", "--nocapture"].concat(ctx.opts.serial ? ["--test-threads=1"] : []);
-      const kernel = ctx.proc.sh("cargo", kernelArgs, undefined, { SOLOMNI_TEST_BIN: ctx.bin });
+      // 其余 workspace 包（kernel 与各机制 crate）一起跑：每个包自己的 lib/bin/integration 目标都由 Cargo 独立编译执行，
+      // kernel 不依赖业务替身的事实仍由独立包边界保证；不再漏掉 filetools/download/fs/work/cli/diff。
+      const wsArgs = ["test", "--color", "never", "--workspace", "--exclude", "solomni", "--", "--nocapture"].concat(ctx.opts.serial ? ["--test-threads=1"] : []);
+      const kernel = ctx.proc.sh("cargo", wsArgs);
       const uc = parsers.cargoCounts(unit.out);
       const kc = parsers.cargoCounts(kernel.out);
       uc.passed += kc.passed;
@@ -366,7 +369,7 @@ const STEPS = [
         (ctx.opts.strictEnv && !ctx.opts.fenceLive ? " / strict-env 必须同时 --fence-live" : "") +
         (ctx.opts.serial ? "；--serial" : "");
       ctx.step.announceDone(status === "pass" ? "完成" : "失败", unitDetail);
-      finish(ctx, { step: "L1 单元（主程序 + kernel crate）", status, detail: unitDetail, skips, raw: status === "pass" ? null : (unit.out + "\n" + kernel.out).slice(-1600) });
+      finish(ctx, { step: "L1 单元（主程序 + 全部 workspace crate）", status, detail: unitDetail, skips, raw: status === "pass" ? null : (unit.out + "\n" + kernel.out).slice(-1600) });
     },
   },
   ...["cross-platform", "windows", "linux", "macos"].map((t) => ({
@@ -548,11 +551,16 @@ const STEPS = [
       if (fs.existsSync(e2e)) {
         ctx.step.announce("L4 端到端");
         const r = ctx.proc.sh(process.execPath, [e2e], vmLiveBudget(E2E_TIMEOUT_MS));
-        ctx.step.announceDone(r.code === 0 ? "完成" : "失败", "");
+        const skips = parsers.skipsIn(r.out);
+        const ok = r.code === 0 && r.out.includes(markers.TEXT.E2E_OK);
+        const skipped = r.code === 0 && !ok && r.out.includes("E2E-SKIP");
+        const status = ok ? "pass" : skipped ? "env-skip" : "fail";
+        ctx.step.announceDone(status === "pass" ? "完成" : status === "env-skip" ? "env-skip" : "失败", "");
         finish(ctx, {
           step: "L4 端到端",
-          status: r.code === 0 && r.out.includes(markers.TEXT.E2E_OK) ? "pass" : "fail",
-          detail: r.out.trim().split(/\r?\n/).slice(-2).join(" / "),
+          status,
+          detail: skipped ? (skips[skips.length - 1] || r.out.trim().split(/\r?\n/).slice(-2).join(" / ")) : r.out.trim().split(/\r?\n/).slice(-2).join(" / "),
+          skips,
           raw: r.code === 0 ? null : r.out.slice(-800),
         });
       } else {
@@ -610,7 +618,7 @@ const OUTCOMES = {
   "selfcheck/ci-changes": { status: ["pass", "fail"], envSkip: null },
   "selfcheck/env-bootstrap": { status: ["pass", "fail", "env-skip"], envSkip: "非 Windows 平台那条路径不存在（自检打 [探针]）" },
   "selfcheck/mutation-workflow": { status: ["pass", "fail"], envSkip: null },
-  e2e: { status: ["pass", "fail", "gap"], envSkip: null },
+  e2e: { status: ["pass", "fail", "env-skip", "gap"], envSkip: "安全模式围栏不可用（driver 退出码 20，输出 E2E-SKIP）；整步未执行" },
   "outside-writes": { status: ["pass", "fail"], envSkip: null },
 };
 
@@ -619,7 +627,7 @@ const ALLOWED_STATUS = ["pass", "fail", "quality-fail", "env-skip", "skip-platfo
 const BY_ID = new Map(STEPS.map((s) => [s.id, s]));
 
 /** 步骤自测：id 唯一、名字不空、依赖存在且无环（步骤表是调度与 --only 的唯一依据）。 */
-function selfTest() {
+function selfTest(root) {
   const problems = [];
   const bad = (m) => problems.push("步骤表自检失败：" + m);
   const seen = new Set();
@@ -642,6 +650,22 @@ function selfTest() {
     if (!Array.isArray(o.status) || !o.status.length) bad(s.id + " 的状态声明为空");
     for (const st of o.status) if (!ALLOWED_STATUS.includes(st)) bad(s.id + " 声明了未知状态：" + st);
     if (!o.status.includes("pass")) bad(s.id + " 的状态声明里没有 pass");
+  }
+  // inputs 至少命中一个受版本管理的文件：glob 写错时 --changed 反查会静默漏掉这项检查。
+  if (root) {
+    let files = null;
+    try {
+      files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }).split(/\r?\n/).filter(Boolean);
+    } catch (e) {
+      files = null; // 没有 git（导出包）：跳过这一条，不假装验过
+    }
+    if (files) {
+      for (const s of STEPS) {
+        for (const p of s.inputs) {
+          if (!files.some((f) => matchAny([p], f))) bad(s.id + " 的 inputs 没命中任何受版本管理的文件：" + p);
+        }
+      }
+    }
   }
   // 无环：DFS 三色。
   const color = new Map();

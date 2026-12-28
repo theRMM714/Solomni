@@ -38,26 +38,19 @@ function listMutants() {
   const resolvedEnv = envLayer.resolve();
   const childEnv = Object.assign({}, resolvedEnv ? resolvedEnv.env : process.env);
   envLayer.pinTemp(childEnv);
-  const run = (withJson) => {
-    // --workspace 不能漏：根 Cargo.toml 同时有 [workspace] 与 [package] 时 cargo-mutants 默认只选根 package，
-    // kernel crate 的 `-f crates/...` 会静默产出 0 个变异体，范围就缩水了。
-    const args = ["mutants", "--list", "--workspace"];
-    if (withJson) args.push("--json");
-    for (const f of plan.files) args.push("-f", f);
-    // maxBuffer 必须显式放大：默认 1 MiB 装不下几百个变异体的 JSON，会 ENOBUFS 并悄悄退回固定片数。
-    return spawnSync("cargo", args, {
-      cwd: ROOT,
-      env: childEnv,
-      encoding: "utf8",
-      timeout: 15 * 60 * 1000,
-      maxBuffer: mutation.LIST_MAX_BUFFER,
-    });
-  };
-  let r = run(true);
-  // 老版本 cargo-mutants 没有 --list --json：退回纯文本，靠「file:line:col:」行数。
-  if (r.status !== 0 && /unexpected argument|unrecognized|unknown argument/i.test(String(r.stderr || ""))) {
-    r = run(false);
-  }
+  // 固定要求当前 cargo-mutants 支持 --list --json；工具太旧就显式失败，不退回纯文本猜数。
+  // --workspace 不能漏：根 Cargo.toml 同时有 [workspace] 与 [package] 时 cargo-mutants 默认只选根 package，
+  // kernel crate 的 `-f crates/...` 会静默产出 0 个变异体，范围就缩水了。
+  const args = ["mutants", "--list", "--workspace", "--json"];
+  for (const f of plan.files) args.push("-f", f);
+  // maxBuffer 必须显式放大：默认 1 MiB 装不下几百个变异体的 JSON，会 ENOBUFS 并悄悄退回固定片数。
+  const r = spawnSync("cargo", args, {
+    cwd: ROOT,
+    env: childEnv,
+    encoding: "utf8",
+    timeout: 15 * 60 * 1000,
+    maxBuffer: mutation.LIST_MAX_BUFFER,
+  });
   if (r.error) {
     const code = String(r.error.code || "");
     if (code === "ENOBUFS") {

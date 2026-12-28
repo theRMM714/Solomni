@@ -7,6 +7,7 @@ title: 运行编排与路由
 cases:
   - id: cargo/tests::routes
     tier: T3
+    shared: true
     note: 跨单元 api 面：路由（也覆盖 work / turn / permission）
   - id: cargo/tests::runtime::proxy
     tier: T1

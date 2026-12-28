@@ -54,27 +54,45 @@ function specsGate(root) {
   const { entries, problems: parseProblems } = plan.collect(root);
   problems.push(...parseProblems);
 
-  // 同单元内 id 重复：两条声明指向同一实现，必有其一过期。
-  const seen = new Set();
+  // 单元字段必须落在 units.yaml（或三个元/内核特例）；否则 --unit=<真实单元> 会静默选空。
+  const unitsFile = path.join(root, "units.yaml");
+  const allowedUnits = new Set(["kernel", "_contracts", "_platforms"]);
+  if (!fs.existsSync(unitsFile)) problems.push("测试声明：缺 units.yaml，无法核对 spec 的 unit 字段");
+  else {
+    for (const m of fs.readFileSync(unitsFile, "utf8").matchAll(/^([a-z_][a-z0-9_]*):\s*(?:pure|mechanism|usecase)\s*$/gm)) allowedUnits.add(m[1]);
+  }
   for (const e of entries) {
-    const key = e.unit + "|" + e.id;
-    if (seen.has(key)) problems.push("测试声明：" + e.spec + " 里 " + e.id + " 重复");
-    seen.add(key);
+    if (!allowedUnits.has(e.unit)) problems.push("测试声明：" + e.spec + " 的 unit " + e.unit + " 不在 units.yaml（也不是 kernel/_contracts/_platforms）");
+  }
+
+  // 重复 id：同单元重复永远错；跨单元共享只在每条都显式 shared: true 时允许（如 routes / detail::http）。
+  const byId = new Map();
+  for (const e of entries) {
+    if (!byId.has(e.id)) byId.set(e.id, []);
+    byId.get(e.id).push(e);
+  }
+  for (const [id, list] of byId) {
+    if (list.length < 2) continue;
+    const units = new Set(list.map((e) => e.unit));
+    if (units.size === 1) problems.push("测试声明：" + list[0].spec + " 里 " + id + " 重复");
+    else if (!list.every((e) => e.shared)) {
+      problems.push("测试声明：用例 " + id + " 被 " + [...units].join("、") + " 重复声明；跨单元共享必须在每处标 shared: true（否则归属不明）");
+    }
   }
   problems.push(...plan.verify(root, entries));
 
-  // 反向：带测试的文件必须被声明（否则删/搬了就没人知道）。
+  // 反向：带测试的文件必须被**精确模块**声明（父模块前缀不能吞掉子模块，否则子文件删/搬无人知道）。
   const declared = [];
   for (const e of entries) {
     const s = splitCaseId(e.id);
     if (s && s.kind === "cargo") declared.push(s.target);
   }
+  const declaredSet = new Set(declared);
   for (const mod of testModules(root)) {
     const full = mod; // testModules 已给出 tests:: 前缀的完整模块路径
-    const covered = declared.some((t) => full === t || full.startsWith(t + "::"));
-    if (!covered) {
+    if (!declaredSet.has(full)) {
       problems.push(
-        "测试声明：src/" + mod.split("::").join("/") + ".rs 有用例但没有声明——在对应单元的 tests/specs/<单元>.yaml 里加一条 cargo/" + full
+        "测试声明：src/" + mod.split("::").join("/") + ".rs 有用例但没有被精确声明——在对应单元的 tests/specs/<单元>.yaml 里加一条 cargo/" + full + "（不能用父模块前缀代替）"
       );
     }
   }

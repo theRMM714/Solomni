@@ -29,7 +29,10 @@ function rsFilesOf(dir, out = []) {
 function permissionValues(root) {
   const problems = [];
   const base = path.join(root, "src");
-  if (!fs.existsSync(base)) return problems;
+  if (!fs.existsSync(base)) {
+    problems.push("缺 src/：无法核对权限值边界");
+    return problems;
+  }
   const own = unitDir(root, "permission") + path.sep;
   for (const file of rsFilesOf(base)) {
     if (file.startsWith(own)) continue;

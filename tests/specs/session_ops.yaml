@@ -7,4 +7,5 @@ title: 会话配置、视图与 guest
 cases:
   - id: cargo/tests::routes
     tier: T3
-    note: 跨单元 api 面：工作配置与视图；本单元没有独立 T1 文件（缺口 test.capability-behavior-coverage）
+    shared: true
+    note: 跨单元 api 面：工作配置与视图（与 runtime 共享同一测试文件；本单元没有独立 T1 文件）

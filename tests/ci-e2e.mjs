@@ -36,8 +36,8 @@ function run(cmd, args, logName, timeoutMs, extraEnv) {
   return { code: r.error ? -1 : r.status, out: fs.readFileSync(logFile, "utf8"), error: r.error ? String(r.error.message) : null };
 }
 
-/** 探针级跳过（[探针] 前缀），与 run-tests.js 的 skipsIn 同一口径。 */
-const probes = (out) => out.split(/\r?\n/).filter((l) => l.includes("[探针]")).map((l) => l.trim());
+/** 探针级跳过（trim 后行首 [探针]），与 run-tests.js 的 skipsIn 同一口径。 */
+const probes = (out) => out.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith("[探针]"));
 
 function main() {
   let status = "pass";
@@ -80,20 +80,27 @@ function main() {
         const legMs = Date.now() - start;
         envSkips.push(...probes(r.out));
         const legOk = r.code === 0 && r.out.includes("E2E-OK");
+        // 全量跳过（围栏不可用等）：orchestrator 输出精确标记 E2E-SKIP；这是 env-skip，不是通过。
+        const legSkip = r.code === 0 && !legOk && r.out.includes("E2E-SKIP");
         // 报告里先放具体的 FAIL 行，再放最后两行（通常是 E2E-FAILED / 围栏回收）；
         // 否则汇总里只剩"failed=1"，看报告的人还得去翻整份日志。
         const failLine = r.out.split(/\r?\n/).find((l) => l.startsWith("FAIL "));
         const legDetail = (r.error ? "超时/起不来：" + r.error + " / " : "") +
           (failLine ? failLine + " / " : "") +
           r.out.trim().split(/\r?\n/).slice(-2).join(" / ");
-        if (!legOk) raw = (raw || "") + "\n" + r.out.slice(-800);
-        return { step: label, status: legOk ? "pass" : "fail", detail: legDetail, ms: legMs };
+        if (!legOk && !legSkip) raw = (raw || "") + "\n" + r.out.slice(-800);
+        const skipDetail = legSkip ? (probes(r.out).slice(-1)[0] || legDetail) : legDetail;
+        return { step: label, status: legOk ? "pass" : legSkip ? "env-skip" : "fail", detail: skipDetail, ms: legMs };
       };
       steps.push(runLeg("L4 端到端", "e2e-orchestrator.log", null, 25 * 60 * 1000));
       // 浏览器旅程：真实 Chromium（系统 Edge/Chrome 优先，缺了自动下载到 target/playwright）。
       steps.push(runLeg("L4 浏览器端到端", "e2e-browser-orchestrator.log", "browser.cjs", 15 * 60 * 1000));
       ms = steps.reduce((n, s) => n + s.ms, 0);
-      status = steps.every((s) => s.status === "pass") ? "pass" : "fail";
+      status = steps.some((s) => s.status === "fail")
+        ? "fail"
+        : steps.some((s) => s.status === "env-skip")
+          ? "env-skip"
+          : "pass";
       detail = steps.map((s) => s.step + "=" + s.status).join(" / ");
     }
   }

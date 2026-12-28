@@ -12,6 +12,7 @@ mutation:
 cases:
   - id: cargo/tests::detail::http
     tier: T2
+    shared: true
     note: 供应商 HTTP 契约（边界桩）
   - id: cargo/tests::fakes
     tier: T1

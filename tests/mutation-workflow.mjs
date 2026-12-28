@@ -83,7 +83,6 @@ function checkCounting() {
   assert.equal(mutation.countMutants(JSON.stringify(many)), 5000, "整段 JSON 数组要数得对");
   assert.equal(mutation.countMutants(JSON.stringify({ mutants: many })), 5000, "--list --json 的 {mutants:[…]} 形状要数得对");
   assert.equal(mutation.countMutants(many.map((m) => JSON.stringify(m)).join("\n")), 5000, "逐行 JSONL 要数得对");
-  assert.equal(mutation.countMutants("src/x.rs:3:7: replace + with -\nsrc/y.rs:9:2: replace < with >"), 2, "纯文本按 file:line:col 行数");
   assert.equal(mutation.countMutants(""), 0, "空输出算 0，不算错");
   assert.ok(mutation.LIST_MAX_BUFFER >= 8 * 1024 * 1024, "LIST_MAX_BUFFER 必须显著高于 Node 默认的 1 MiB");
   assert.ok(PLAN.includes("maxBuffer: mutation.LIST_MAX_BUFFER"), "plan 脚本必须把 LIST_MAX_BUFFER 传给 spawnSync");

@@ -12,7 +12,10 @@ function rootRouter(root) {
   const problems = [];
   const rootDocAllow = ["AGENTS.md"];
   const agentsDoc = path.join(root, "AGENTS.md");
-  if (!fs.existsSync(agentsDoc)) return problems;
+  if (!fs.existsSync(agentsDoc)) {
+    problems.push("缺 AGENTS.md：无法核对根文档路由表");
+    return problems;
+  }
   const rows = fs
     .readFileSync(agentsDoc, "utf8")
     .split(/\r?\n/)

@@ -10,7 +10,10 @@ const { spawnSync } = require("child_process");
 function templates(root) {
   const problems = [];
   const gov = path.join(root, "tests", "docs-gov.mjs");
-  if (!fs.existsSync(gov)) return problems;
+  if (!fs.existsSync(gov)) {
+    problems.push("缺 tests/docs-gov.mjs：无法校验文档模板（恢复该脚本或修正 docs/templates 门禁）");
+    return problems;
+  }
   const r = spawnSync(process.execPath, [gov, "--summary"], { cwd: root, encoding: "utf8" });
   if (r.stdout) process.stdout.write(r.stdout);
   if (r.status !== 0) problems.push("文档模板不合规：见上方 docs-gov 输出");

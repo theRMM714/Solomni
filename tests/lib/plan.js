@@ -1,14 +1,14 @@
 /**
  * 测试计划的收集与过滤（编排器只做这一件事：**声明 → 选择 → 派发**）。
  *
- * 收集：`tests/specs/*.yaml` 是唯一声明处，一条用例一行（id / tier / note / platforms）。
+ * 收集：`tests/specs/*.yaml` 是唯一声明处，一个测试模块/旅程一行（id / tier / note / platforms / shared）。
  * 过滤：`--unit` / `--tier` / `--journey` 都是"选子集"；另按本平台过滤一次（声明了 `platforms` 的
  * 用例只在列出的平台派发，被排除的由调用方打印出来——不派发不等于没声明）。选完由调用方派发。
  * 派发不看实现细节：cargo 用例按**测试路径前缀**成组跑，旅程按 id 走 e2e。
  */
 "use strict";
 
-const { loadSpecs, splitCaseId, cargoTargetExists, platformTargetExists, TIERS } = require("./spec");
+const { loadSpecs, splitCaseId, cargoTargetExists, cargoTargetHasTests, platformTargetExists, TIERS } = require("./spec");
 const journeys = require("../journeys/index.js");
 
 /** 读全部 spec 声明（附带的解析问题原样带回，由调用方决定怎么报）。 */
@@ -16,7 +16,7 @@ function collect(root) {
   const { specs, problems } = loadSpecs(root);
   const entries = [];
   for (const s of specs) {
-    for (const c of s.cases) entries.push({ unit: s.unit, spec: s.file, id: c.id, tier: c.tier, note: c.note || "", platforms: c.platforms || null });
+    for (const c of s.cases) entries.push({ unit: s.unit, spec: s.file, id: c.id, tier: c.tier, note: c.note || "", platforms: c.platforms || null, shared: c.shared === true });
   }
   return { entries, specs, problems };
 }
@@ -25,10 +25,6 @@ function collect(root) {
 function parseFilters(opts) {
   const list = (v) => String(v || "").split(",").map((x) => x.trim()).filter(Boolean);
   return { units: list(opts.unit), tiers: list(opts.tier), journeys: list(opts.journey) };
-}
-
-function isEmpty(f) {
-  return !f.units.length && !f.tiers.length && !f.journeys.length;
 }
 
 /** 三个过滤器维度是"与"（都要满足），维度内部是"或"。 */
@@ -75,6 +71,9 @@ function verify(root, entries) {
     }
     if (kind === "cargo" && !cargoTargetExists(root, target)) {
       problems.push("用例 " + e.id + "：找不到测试文件 " + target.replace(/^tests::/, "src/tests/").replace(/::/g, "/"));
+    }
+    if (kind === "cargo" && cargoTargetExists(root, target) && !cargoTargetHasTests(root, target)) {
+      problems.push("用例 " + e.id + "：声明的模块自身没有 #[test]（只有子模块/空文件）——请声明实际含测试的子模块");
     }
     if (kind === "platform" && !platformTargetExists(root, target)) {
       problems.push("用例 " + e.id + "：找不到 tests/" + target + "/");
@@ -152,7 +151,6 @@ function summary(entries) {
 module.exports = {
   collect,
   parseFilters,
-  isEmpty,
   select,
   outOfPlatform,
   verify,

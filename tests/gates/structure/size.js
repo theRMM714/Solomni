@@ -8,6 +8,7 @@
 const fs = require("fs");
 const path = require("path");
 const { rel } = require("../../lib/fsutil.js");
+const { mask } = require("../../lib/rust-mask.js");
 
 /** 各档上限（行）：hard 必须遵守，soft 只回执不动成败。 */
 const LIMITS = {
@@ -21,64 +22,6 @@ const LIMITS = {
 const EXEMPT = {};
 
 const HEADER_BUDGET = 120;
-
-/** 把字符串、字符与注释抹成空白（保留换行），供括号配平使用。 */
-function mask(text) {
-  const out = text.split("");
-  let i = 0;
-  while (i < text.length) {
-    const c = text[i];
-    if (c === '"' || c === "'") {
-      const q = c;
-      out[i] = " ";
-      i++;
-      while (i < text.length) {
-        const d = text[i];
-        if (d === "\\") {
-          out[i] = " ";
-          if (i + 1 < text.length && text[i + 1] !== "\n") out[i + 1] = " ";
-          i += 2;
-          continue;
-        }
-        out[i] = d === "\n" ? "\n" : " ";
-        if (d === q) {
-          i++;
-          break;
-        }
-        i++;
-      }
-      continue;
-    }
-    if (c === "/" && text[i + 1] === "/") {
-      while (i < text.length && text[i] !== "\n") out[i++] = " ";
-      continue;
-    }
-    if (c === "/" && text[i + 1] === "*") {
-      let depth = 1;
-      out[i] = out[i + 1] = " ";
-      i += 2;
-      while (i < text.length && depth > 0) {
-        if (text[i] === "/" && text[i + 1] === "*") {
-          depth++;
-          out[i] = out[i + 1] = " ";
-          i += 2;
-          continue;
-        }
-        if (text[i] === "*" && text[i + 1] === "/") {
-          depth--;
-          out[i] = out[i + 1] = " ";
-          i += 2;
-          continue;
-        }
-        out[i] = text[i] === "\n" ? "\n" : " ";
-        i++;
-      }
-      continue;
-    }
-    i++;
-  }
-  return out.join("");
-}
 
 /** 文件里 \`#[cfg(test)] mod x { ... }\` 块的行区间（1-based，闭区间），以及它指向的兄弟测试文件。 */
 function testModules(text) {

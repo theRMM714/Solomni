@@ -166,4 +166,41 @@ function unitDirection() {
   return problems;
 }
 
-module.exports = { parsers, outside, rootPaths, gapPaths, unitDirection };
+/** 运行器参数 / 规格目标判据自测：拼错开关必须显式拒绝；0 测试的父模块与同名目录不能被当成可派发目标。 */
+function runnerSelfTest(root) {
+  const problems = [];
+  const cli = require("../../lib/cli.js");
+  const spec = require("../../lib/spec.js");
+  const plan = require("../../lib/plan.js");
+  const bad = cli.parse(["--skip-e2ee"]);
+  if (!bad.invalid) problems.push("runner 自测：未知参数 --skip-e2ee 没有判 invalid（拼错开关会静默整跑）");
+  const good = cli.parse(["--changed", "--run", "--unit=proxy", "--tier=T1", "--only=selftest", "--serial"]);
+  if (good.invalid || !good.changed || !good.run || good.unit[0] !== "proxy" || good.tier[0] !== "T1" || good.only[0] !== "selftest" || !good.serial) {
+    problems.push("runner 自测：合法开关组合解析失败：" + JSON.stringify(good));
+  }
+  if (cli.usage().includes("17 个业务单元")) problems.push("runner 自测：--help 仍写死过期的 17 个业务单元");
+  if (typeof plan.isEmpty !== "undefined") problems.push("runner 自测：plan.isEmpty 应已删除（无调用方）");
+  const dir = path.join(root, ".tmp", "selftest-runner-" + process.pid);
+  try {
+    fs.mkdirSync(path.join(dir, "tests", "fakeonly"), { recursive: true });
+    if (spec.platformTargetExists(dir, "fakeonly")) problems.push("runner 自测：只有同名目录（无 main.rs）被当成平台目标");
+    fs.writeFileSync(path.join(dir, "tests", "fakeonly", "main.rs"), "#[test] fn t() {}\n");
+    if (!spec.platformTargetExists(dir, "fakeonly")) problems.push("runner 自测：有 main.rs 的平台目标没被认出来");
+    fs.mkdirSync(path.join(dir, "src", "tests", "demo"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "src", "tests", "demo.rs"), "mod child;\n");
+    fs.writeFileSync(path.join(dir, "src", "tests", "demo", "child.rs"), "#[test] fn child() {}\n");
+    if (spec.cargoTargetHasTests(dir, "tests::demo")) problems.push("runner 自测：只有子模块的父模块被当成有测试");
+    if (!spec.cargoTargetHasTests(dir, "tests::demo::child")) problems.push("runner 自测：含测试的子模块没被认出来");
+    const zero = plan.verify(dir, [{ id: "cargo/tests::demo", tier: "T1" }]);
+    if (!zero.some((p) => p.includes("没有 #[test]"))) problems.push("runner 自测：声明的 0 测试父模块没有判红");
+    const ok = plan.verify(dir, [{ id: "cargo/tests::demo::child", tier: "T1" }]);
+    if (ok.length) problems.push("runner 自测：合法子模块声明被拒：" + ok.join("；"));
+  } catch (e) {
+    problems.push("runner 自测跑不起来（不等于通过）：" + e.message);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  return problems;
+}
+
+module.exports = { parsers, outside, rootPaths, gapPaths, unitDirection, runnerSelfTest };
