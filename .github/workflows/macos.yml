@@ -42,7 +42,7 @@ jobs:
 
       # 质量阶段失败时后面的端到端按默认 success() 跳过（稀缺 runner 上 fail-fast）；质量阶段产物与缓存仍按 always() 保存。
       - name: 质量与单元
-        uses: ./.github/actions/quality
+        uses: ./.github/actions/quality # zizmor: ignore[self-repository] actionlint 1.7.12 还不认 $/ 同仓写法，保持显式相对路径
         with:
           os: macos-latest
           oskey: macos
@@ -50,7 +50,7 @@ jobs:
 
       # reuse-workspace：复用同一 job 前面质量阶段恢复的缓存、npm 依赖与工具链，不再重复恢复 / 安装。
       - name: 端到端
-        uses: ./.github/actions/e2e
+        uses: ./.github/actions/e2e # zizmor: ignore[self-repository] actionlint 1.7.12 还不认 $/ 同仓写法，保持显式相对路径
         with:
           os: macos-latest
           oskey: macos

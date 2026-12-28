@@ -277,6 +277,7 @@ jobs:
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
           # 不带参数 = 自动检查 .github/workflows 下所有 workflow（新文件自动纳入）；
           # 内联 bash 由 actionlint 调 shellcheck 检查（ubuntu runner 自带）。
+          # 组合动作（.github/actions/*/action.yml 是动作元数据，不是 workflow）由下面的 zizmor 扫描。
           "$(go env GOPATH)/bin/actionlint" -no-color
 
       # zizmor：GitHub Actions 的安全审查（未 pin 的 action、危险触发器、权限过宽等）。
@@ -286,13 +287,14 @@ jobs:
         with:
           tool: zizmor@1.32.0
 
-      - name: 工作流安全审查（zizmor）
+      - name: 工作流与组合动作安全审查（zizmor）
         run: |
           set -euo pipefail
-          zizmor --persona=regular --format=plain .github/workflows
+          # workflows 与组合动作（.github/actions）一起扫：同仓相对引用按既有约定用行内 ignore 保持显式 ./ 写法。
+          zizmor --persona=regular --format=plain .github/workflows .github/actions
 
   quality:
-    # 可复用工作流的调用方：平台步骤在 .github/workflows/quality.yml，test.yml 只保留触发条件与平台矩阵。
+    # 可复用工作流的调用方：步骤体在组合动作 .github/actions/quality（quality.yml 承接 job 外壳），test.yml 只保留触发条件与平台矩阵。
     name: 质量与单元（${{ matrix.os }}）
     needs: [changes, acceptance-reuse]
     # 有代码变更才跑；结构审查由独立 structure job 承担，这里用 --skip-audit。同一 sha 已全绿时由复用判定跳过。
@@ -315,7 +317,7 @@ jobs:
       clean: ${{ github.event_name == 'workflow_dispatch' && inputs.clean == true }}
 
   e2e:
-    # 可复用工作流的调用方：平台步骤在 .github/workflows/e2e.yml，test.yml 只保留触发条件与平台矩阵。
+    # 可复用工作流的调用方：步骤体在组合动作 .github/actions/e2e（e2e.yml 承接 job 外壳），test.yml 只保留触发条件与平台矩阵。
     name: 端到端（${{ matrix.os }}）
     needs: [changes, acceptance-reuse]
     # 有代码变更才跑；文档-only 时跳过。同一 sha 已全绿时由复用判定跳过。PR 只跑 Windows / Linux。
