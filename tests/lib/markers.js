@@ -1,5 +1,5 @@
 /**
- * 成功 / 失败标记的唯一声明：文本与含义只在这里写一遍。
+ * 成功 / 失败 / 环境跳过标记的唯一声明：文本与含义只在这里写一遍。
  * 目的：入口与门禁打印点引用常量；--list --json 的 markers[] 让文档按同一份声明生成"标记 → 含义"，
  *   不再各处手写字符串（散落的字面量改一处漏一处，读报告的人也会把不同标记当成一回事）。
  * 不归本入口打印的标记（e2e 编排、CI 发布）也在这里登记 owner，便于核对谁负责。
@@ -17,6 +17,7 @@ const TEXT = {
   MUTATION_WORKFLOW_OK: "MUTATION-WORKFLOW-OK",
   E2E_OK: "E2E-OK",
   E2E_FAILED: "E2E-FAILED",
+  E2E_SKIP: "E2E-SKIP",
   MUTATION_OK: "MUTATION-OK",
   MUTATION_FOUND: "MUTATION-FOUND",
   GATE_OK: "GATE-OK",
@@ -33,6 +34,7 @@ const MARKERS = [
   { text: TEXT.MUTATION_WORKFLOW_OK, owner: "tests/mutation-workflow.mjs", meaning: "突变工作流的矩阵形状 / 计划落盘 / 分片0起(k<n) / 计数缓冲 / 空分片失败 / 分片合并 / 缺片判红 / 发布顺序契约自检通过" },
   { text: TEXT.E2E_OK, owner: "tests/cross-platform/e2e/orchestrator.js", meaning: "L4 端到端编排通过（整跑与 ci-e2e 都按它判）" },
   { text: TEXT.E2E_FAILED, owner: "tests/cross-platform/e2e/orchestrator.js", meaning: "L4 端到端编排失败（失败证据在 e2e 日志）" },
+  { text: TEXT.E2E_SKIP, owner: "tests/cross-platform/e2e/orchestrator.js", meaning: "L4 端到端整段被环境跳过（驱动退出码 20；不算通过，步骤记 env-skip）" },
   { text: TEXT.MUTATION_OK, owner: "tests/ci-mutation.mjs", meaning: "突变测试全捕获（手动 / 每周工作流，不参与验收）" },
   { text: TEXT.MUTATION_FOUND, owner: "tests/ci-mutation.mjs", meaning: "突变测试有漏网（手动 / 每周工作流，不参与验收）" },
   { text: TEXT.GATE_OK, owner: "tests/ci-gate.mjs", meaning: "CI 验收闸门按变更分类核对五个 lane（docs / structure / workflow / quality / e2e）；覆盖率报告不在判定内" },
