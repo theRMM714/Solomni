@@ -36,14 +36,6 @@ impl InMemoryWorkspace {
             .expect("锁")
             .insert(format!("{}/work/{}", name, rel), text.as_bytes().to_vec());
     }
-
-    /// 目的：放一个**指定大小**的文件（用量断言用）：键与真实布局同构。
-    pub(crate) fn seed_bytes(&self, name: &str, area: &str, rel: &str, bytes: usize) {
-        self.files
-            .lock()
-            .expect("锁")
-            .insert(seed_key(name, area, rel), vec![0u8; bytes]);
-    }
 }
 
 /// 目的：测试用上下文读取器：直接读 `InMemoryWorkspace` 的共享区文件（约定文档用例的盘面替身）。

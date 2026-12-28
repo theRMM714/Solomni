@@ -11,10 +11,17 @@ pub use crate::units::business::llm::domain::cancel::cancel_flag;
 pub use crate::units::business::llm::domain::cancel::cancel_flag_ref;
 pub use crate::units::business::llm::domain::envelope::{Malformed, Tail, ToolInvoke, parse};
 pub use crate::units::business::llm::domain::malformed::malformed_report;
+/// 目的：请求记录的留存策略直测（纯内存状态）；生产方与其它单元只经 `Llm` 用例面读回执。
+#[cfg(test)]
+pub(crate) use crate::units::business::llm::prompt_log::PromptLog;
 pub use crate::units::business::llm::prompt_log::{
     DEFAULT_LIMIT as DEFAULT_PROMPT_HISTORY, MAX_LIMIT as MAX_PROMPT_HISTORY, PromptHistoryList,
     PromptRecord,
 };
+/// 目的：`PromptRecord.parts` 的块与消息类型（用例按名匹配留存结构）；生产代码只经 serde 序列化回执。
+/// 约束：本 crate 是二进制目标，这两个名字只在测试构建里被按名引用，非测试构建放行未用导入。
+#[allow(unused_imports)]
+pub use crate::units::business::llm::prompt_log::{PromptMessage, PromptPart};
 
 /// 目的：一种探测形状的**判据组**——决定「第二判据」是什么。
 /// 约束：一类判据只配一种「怎么算成立」，不得复用别组的判据（否则报告会把「端点收下了」

@@ -48,6 +48,14 @@ pub use crate::units::business::agentloop::engine::round::{
 #[cfg(test)]
 pub(crate) use crate::units::business::agentloop::engine::tools::{Planned, run_batch};
 
+/// 目的：请求装配（身份 + 工具卡 + 使用说明 + 对话 + 本回合）的直测入口；生产路径只经回合引擎。
+#[cfg(test)]
+pub(crate) use crate::units::business::agentloop::engine::round::assemble as assemble_request;
+
+/// 目的：原生工具声明面的直测入口（按声明面投影）；生产路径只经回合引擎。
+#[cfg(test)]
+pub(crate) use crate::units::business::agentloop::engine::decls::tool_decls;
+
 /// 目的：本单元拥有的 命令声明（`commands.yaml`）；组合根的 `catalog` 显式收取后拼进 `CommandBook`。
 pub fn commands() -> Result<Vec<solomni_cli::Command>, String> {
     let book = solomni_cli::CommandBook::from_yaml(include_str!("commands.yaml"))
