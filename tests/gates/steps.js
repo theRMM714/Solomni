@@ -350,7 +350,9 @@ const STEPS = [
       // 其余 workspace 包（kernel 与各机制 crate）一起跑：每个包自己的 lib/bin/integration 目标都由 Cargo 独立编译执行，
       // kernel 不依赖业务替身的事实仍由独立包边界保证；不再漏掉 filetools/download/fs/work/cli/diff。
       const wsArgs = ["test", "--color", "never", "--workspace", "--exclude", "solomni", "--", "--nocapture"].concat(ctx.opts.serial ? ["--test-threads=1"] : []);
-      const kernel = ctx.proc.sh("cargo", wsArgs);
+      // 与根包测试一样交出已构建的产品可执行文件：kernel 的真实 shell / 工具进程探针靠它运行，
+      // 不给会按“找不到二进制”跳过围栏契约（CI 明确不容忍这类跳过）。
+      const kernel = ctx.proc.sh("cargo", wsArgs, undefined, { SOLOMNI_TEST_BIN: ctx.bin });
       const uc = parsers.cargoCounts(unit.out);
       const kc = parsers.cargoCounts(kernel.out);
       uc.passed += kc.passed;
