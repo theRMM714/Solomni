@@ -1,14 +1,18 @@
-//! 目的：文件锁协议的测试：真文件、真句柄、真超时（用真实文件系统）。
-//! 管：只覆盖本模块的公开契约与报错文案；夹具在本文件内。
+//! 目的：文件锁协议的集成测试：真文件、真句柄、真超时（用真实文件系统）。
+//! 管：只覆盖 `solomni_fs::lock` 的公开契约与报错文案；夹具在 `crates/fs/tests/support/fixture.rs`。
 //! 不管：调用方怎么用这把锁（在各自的服务里）。
-//! 联动：与 `crates/fs/src/lock.rs` 同模块，`#[cfg(test)] mod tests;` 指到这里。
+//! 联动：经 `solomni_fs::lock` 公开面驱动；`cargo test -p solomni-fs` 自动发现。
 
-use super::*;
+#[path = "support/fixture.rs"]
+mod support;
+
+use solomni_fs::lock::{held, lock_within, try_lock};
+use std::time::Duration;
 
 /// 目的：拿到锁后第二次获取在等待上限内如实超时；放掉第一把后又能拿到。
 #[test]
 fn a_held_lock_times_out_and_is_free_after_release() {
-    let dir = crate::testkit::scratch("lock-within");
+    let dir = support::scratch("lock-within");
     let path = dir.join("guard.lock");
     let first = lock_within(&path, Duration::from_millis(200), "台账").expect("首把锁");
     let err = lock_within(&path, Duration::from_millis(120), "台账").expect_err("第二把应当是超时");
@@ -23,7 +27,7 @@ fn a_held_lock_times_out_and_is_free_after_release() {
 /// 目的：`try_lock` 不等——别人持着立刻拿 None；`held` 只问不拿，且不为缺席的锁建文件。
 #[test]
 fn try_lock_answers_at_once_and_held_leaves_no_trace() {
-    let dir = crate::testkit::scratch("lock-try");
+    let dir = support::scratch("lock-try");
     let path = dir.join("guard.lock");
     assert!(
         !held(&path, "构建缓存卷").expect("问缺席的锁"),
@@ -63,7 +67,7 @@ fn try_lock_answers_at_once_and_held_leaves_no_trace() {
 /// 约束：`held` 仍然只问不建（上一条用例钉着这条边界）。
 #[test]
 fn taking_a_lock_creates_its_missing_directory() {
-    let dir = crate::testkit::scratch("lock-missing-dir");
+    let dir = support::scratch("lock-missing-dir");
     let nested = dir.join("build-cache").join("debian-13.lock");
     let first = try_lock(&nested, "构建缓存卷")
         .expect("目录不在也要能拿锁")

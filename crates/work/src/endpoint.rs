@@ -125,15 +125,22 @@ fn home_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// 目的：判断这次调用是否应走产品端点；带 `--home` 的调用始终按本地 work 处理。
-/// 返回：配置存在时返回 `None` 以外的执行结果；没有端点配置返回 `None` 走本地 CLI。
-pub fn try_remote(args: &[String]) -> Option<CliOutcome> {
+/// 目的：按指定 HOME 判断并执行端点调用；带 `--home` 的调用始终按本地 work 处理。
+/// 参数：`home` 是沙箱 HOME（生产取进程环境，调用方已知落点时可直接给它）。
+/// 返回：配置存在时返回执行结果；没有端点配置返回 `None` 走本地 CLI。
+pub fn try_remote_at(home: &Path, args: &[String]) -> Option<CliOutcome> {
     if args.iter().any(|a| a == "--home") {
         return None;
     }
+    let config = read_config(home)?;
+    Some(call_remote(home, &config, args))
+}
+
+/// 目的：判断这次调用是否应走产品端点；带 `--home` 的调用始终按本地 work 处理。
+/// 返回：配置存在时返回 `None` 以外的执行结果；没有端点配置返回 `None` 走本地 CLI。
+pub fn try_remote(args: &[String]) -> Option<CliOutcome> {
     let home = home_dir()?;
-    let config = read_config(&home)?;
-    Some(call_remote(&home, &config, args))
+    try_remote_at(&home, args)
 }
 
 fn read_config(home: &Path) -> Option<EndpointConfig> {
@@ -628,86 +635,6 @@ fn mailbox_loop(mailbox: PathBuf, token: String, handler: EndpointHandler, stop:
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn scratch(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "solomni-endpoint-{tag}-{}-{}",
-            std::process::id(),
-            crate::util::nanos()
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    #[test]
-    fn local_and_mailbox_transports_serve_the_same_command() {
-        let sandbox = scratch("sandbox");
-        let handler: EndpointHandler = Arc::new(|args| {
-            Ok(CliOutcome {
-                code: 0,
-                stdout: args.join(" "),
-                stderr: String::new(),
-            })
-        });
-        let server = serve_sandbox(&sandbox, handler).unwrap();
-        let config = read_config(&sandbox).expect("端点配置");
-        assert!(
-            config.name.len() <= 107,
-            "本地 IPC 名要能进入 Linux 抽象命名空间（≤107 字节）：{}",
-            config.name
-        );
-        let line = serde_json::to_string(&WireRequest {
-            version: 1,
-            token: config.token.clone(),
-            args: vec!["status".to_string(), "--json".to_string()],
-        })
-        .unwrap();
-        let local = local_call(&config, &line).expect("本地 IPC");
-        assert_eq!(local.stdout, "status --json");
-        let mail = mailbox_call(&sandbox, &config, &line).expect("共享邮箱");
-        assert_eq!(mail.stdout, "status --json");
-        let wrong = serde_json::to_string(&WireRequest {
-            version: 1,
-            token: "wrong".to_string(),
-            args: vec!["status".to_string()],
-        })
-        .unwrap();
-        assert_eq!(
-            local_call(&config, &wrong).unwrap().code,
-            1,
-            "错误凭证必须被端点拒绝"
-        );
-        drop(server);
-        let _ = fs::remove_dir_all(&sandbox);
-    }
-
-    #[test]
-    fn install_clients_places_waiting_shim_and_host_binary() {
-        let sandbox = scratch("clients");
-        let src = scratch("client-src").join("stub");
-        fs::write(&src, b"stub").unwrap();
-        install_clients(&sandbox, &src, None).unwrap();
-        let bin = sandbox.join(".work").join("bin");
-        let shim = if std::env::consts::EXE_SUFFIX.is_empty() {
-            bin.join("solomni")
-        } else {
-            bin.join("solomni.cmd")
-        };
-        assert!(
-            shim.is_file(),
-            "入口应在真实客户端之前落位：{}",
-            shim.display()
-        );
-        let body = fs::read_to_string(&shim).unwrap();
-        assert!(body.contains("solomni-bin"), "入口应等待真实客户端：{body}");
-        assert!(
-            bin.join(format!("solomni-bin{}", std::env::consts::EXE_SUFFIX))
-                .is_file(),
-            "真实客户端应已复制"
-        );
-        let _ = fs::remove_dir_all(&sandbox);
-        let _ = fs::remove_dir_all(src.parent().unwrap());
-    }
 
     #[test]
     fn endpoint_config_and_wire_roundtrip() {

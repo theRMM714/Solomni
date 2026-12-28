@@ -76,6 +76,3 @@ pub fn held(path: &Path, what: &str) -> Result<bool, String> {
         Err(std::fs::TryLockError::Error(e)) => Err(format!("{}加锁失败：{}", what, e)),
     }
 }
-
-#[cfg(test)]
-mod tests;

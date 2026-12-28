@@ -1,14 +1,37 @@
-//! 目的：文件事务的契约——同键互斥、旧版本比对、全落或全不落、越界判定（用真实文件系统）。
-//! 管：只覆盖 `fs` 模块的公开契约与报错文案；夹具在本文件内。
+//! 目的：文件事务的集成契约——同键互斥、旧版本比对、全落或全不落、越界判定（用真实文件系统）。
+//! 管：只覆盖 `solomni_fs::fs` 的公开契约与报错文案；夹具在 `crates/fs/tests/support/fixture.rs`。
 //! 不管：准不准写、写什么内容（由调用方决定）。
-//! 联动：与 `crates/fs/src/fs.rs` 同模块，`#[cfg(test)] mod tests;` 指到这里。
-use super::*;
+//! 联动：经 `solomni_fs::fs` 公开面驱动；`cargo test -p solomni-fs` 自动发现。
+
+#[path = "support/fixture.rs"]
+mod support;
+
+use solomni_fs::fs::{
+    Expect, FS_DUPLICATE_PATH, FS_IO, FS_LOCKED, FS_OUTSIDE, FS_STALE, LockSpace, remove_tree,
+    transact_with, within, write,
+};
+use std::path::Path;
 use std::time::Duration;
+
+/// 目的：建一条测试用软链；Unix 上用 std 真建，其它平台如实返回 Unsupported。
+#[cfg(unix)]
+fn symlink(target: &str, link: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(target, link)
+}
+
+/// 目的：建一条测试用软链；Unix 上用 std 真建，其它平台如实返回 Unsupported。
+#[cfg(not(unix))]
+fn symlink(_target: &str, _link: &Path) -> std::io::Result<()> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "本平台不支持软链",
+    ))
+}
 
 /// 目的：期望的旧版本对不上就不写盘，磁盘上仍是上一版。
 #[test]
 fn a_stale_expect_never_lands() {
-    let dir = crate::testkit::scratch("fs-stale");
+    let dir = support::scratch("fs-stale");
     let path = dir.join("note.txt");
     let first = write(None, &path, b"a", Expect::Any).expect("首次写");
     let err = write(None, &path, b"b", Expect::Version("deadbeef".to_string()))
@@ -28,7 +51,7 @@ fn a_stale_expect_never_lands() {
 /// 目的：同一路径的第二笔写在等待上限内如实超时；放掉第一笔后能接着写。
 #[test]
 fn a_second_writer_on_the_same_path_waits_then_gives_up() {
-    let dir = crate::testkit::scratch("fs-mutex");
+    let dir = support::scratch("fs-mutex");
     let path = dir.join("held.txt");
     let space = LockSpace::new(dir.join("locks")).with_wait(Duration::from_millis(60));
     let (held, waiting) = std::sync::mpsc::channel::<()>();
@@ -65,7 +88,7 @@ fn a_second_writer_on_the_same_path_waits_then_gives_up() {
 /// 目的：一笔多路径改动里有一条没做成，已经发布的那些也要回到原样。
 #[test]
 fn a_batch_that_fails_partway_leaves_every_path_as_it_was() {
-    let dir = crate::testkit::scratch("fs-batch");
+    let dir = support::scratch("fs-batch");
     let good = dir.join("aaa.txt");
     let wall = dir.join("bbb");
     std::fs::write(&good, "old").expect("铺旧内容");
@@ -89,7 +112,7 @@ fn a_batch_that_fails_partway_leaves_every_path_as_it_was() {
 /// 目的：同一笔事务里同一路径出现两次直接拒绝，不猜他要哪一条。
 #[test]
 fn one_batch_names_a_path_once() {
-    let dir = crate::testkit::scratch("fs-dup");
+    let dir = support::scratch("fs-dup");
     let path = dir.join("same.txt");
     let err = transact_with(None, &[path.as_path(), path.as_path()], "重复", |_tx| {
         Ok(())
@@ -102,11 +125,11 @@ fn one_batch_names_a_path_once() {
 /// 目的：悬空软链指向的路径不算在根内（越界判定不跟随到"不存在"）。
 #[test]
 fn a_dangling_link_is_not_inside_the_root() {
-    let dir = crate::testkit::scratch("fs-dangling");
+    let dir = support::scratch("fs-dangling");
     let root = dir.join("root");
     std::fs::create_dir_all(&root).expect("铺根");
     let link = root.join("escape");
-    if crate::testkit::symlink("../../nowhere", &link).is_err() {
+    if symlink("../../nowhere", &link).is_err() {
         let _ = remove_tree(&dir);
         return;
     }
@@ -120,7 +143,7 @@ fn a_dangling_link_is_not_inside_the_root() {
 /// 约束：越界仍给 FS_OUTSIDE，不因为根不存在就把一切当成不可达。
 #[test]
 fn a_root_that_does_not_exist_yet_is_still_a_boundary() {
-    let dir = crate::testkit::scratch("fs-missing-root");
+    let dir = support::scratch("fs-missing-root");
     let root = dir.join("lost").join("agent");
     assert!(!root.exists(), "这根还没建出来");
     let target = root.join("note.txt");
