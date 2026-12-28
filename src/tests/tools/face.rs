@@ -681,8 +681,7 @@ pub(crate) fn work_versioning_tools_are_in_the_catalog() {
 ///   判据：① 说明块/声明里**按词**出现的工具 id 都在这份面里；② 面里的每个 id 都被列出来（不漏发）。
 #[test]
 pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
-    use crate::units::business::agentloop::api::{FaceInput, assemble, declared_for};
-    use crate::units::business::agentloop::engine::decls::tool_decls;
+    use crate::units::business::agentloop::api::{FaceInput, assemble, declared_for, tool_decls};
     use crate::units::business::residents::api::NoResidents;
     use crate::units::pure::registry_model::api::ToolMode;
 
@@ -847,9 +846,8 @@ pub(crate) fn tool_blocks_and_decls_list_only_this_turns_face() {
 #[test]
 pub(crate) fn prompt_matrix_never_names_a_tool_outside_the_face() {
     use crate::units::business::agentloop::api::{
-        FaceInput, SessionParams, assemble, declared_for, tool_table,
+        FaceInput, SessionParams, assemble, declared_for, tool_decls, tool_table,
     };
-    use crate::units::business::agentloop::engine::decls::tool_decls;
     use crate::units::business::catalog::modules::api::ModuleManifest;
     use crate::units::business::residents::api::NoResidents;
     use crate::units::business::sandbox::api::GuestOs;
@@ -1142,8 +1140,7 @@ fn face_is_mode_tools_and_creator_injection_without_wildcards() {
 /// 目的：请求记录的折叠区间必须由装配当场给出：历史前的派生前缀不进区间，第一句对话不能被漏在外面。
 #[test]
 pub(crate) fn prompt_history_fold_starts_at_the_first_dialogue_message() {
-    use crate::units::business::llm::api::Msg;
-    use crate::units::business::llm::prompt_log::{PromptLog, PromptPart};
+    use crate::units::business::llm::api::{Msg, PromptLog, PromptPart};
 
     let with = native_member("a", Vec::new(), Default::default(), Default::default());
     let tools = with.tools.expect("带工具面");
@@ -1152,12 +1149,8 @@ pub(crate) fn prompt_history_fold_starts_at_the_first_dialogue_message() {
         Msg::assistant("a1".to_string()),
         Msg::user("u2".to_string()),
     ];
-    let assembled = crate::units::business::agentloop::engine::round::assemble(
-        "I",
-        Some(&tools),
-        &dialogue,
-        &[],
-    );
+    let assembled =
+        crate::units::business::agentloop::api::assemble_request("I", Some(&tools), &dialogue, &[]);
     assert_eq!(
         assembled.dialogue,
         3..6,

@@ -19,13 +19,6 @@ impl FakeServiceAdapter {
     pub(crate) fn envs(&self) -> Vec<(String, String)> {
         self.envs.lock().expect("锁").clone()
     }
-    /// 目的：start 时收到的运行包 PATH 与围栏只读根。
-    pub(crate) fn paths(&self) -> Vec<Option<std::ffi::OsString>> {
-        self.paths.lock().expect("锁").clone()
-    }
-    pub(crate) fn roots(&self) -> Vec<Vec<std::path::PathBuf>> {
-        self.roots.lock().expect("锁").clone()
-    }
 }
 
 struct FakeServiceInstance {
@@ -223,6 +216,8 @@ impl crate::units::business::catalog::secrets::ports::SecretStore for InMemorySe
 
 /// 目的：已构建的产品可执行文件（守门进程就是它自己）；没有就 None（跳过真实进程用例）。
 /// 约束：门禁用 SOLOMNI_TEST_BIN 直接给路径（cargo check/clippy 可能移走 uplift 的副本）；单跑 cargo test 时按 target 布局找。
+/// 只在 unix 的真实边界用例里引用；其它宿主不编译它。
+#[cfg(unix)]
 pub(crate) fn built_exe() -> Option<std::path::PathBuf> {
     if let Some(p) = std::env::var_os("SOLOMNI_TEST_BIN").map(std::path::PathBuf::from)
         && p.is_file()
@@ -253,77 +248,6 @@ pub(crate) fn python() -> Option<&'static str> {
         }
     }
     None
-}
-
-/// 目的：一个带给定常驻服务操作的最小成员工具环境（模型侧工具面用例用）。
-pub(crate) fn member_with_service_tools(
-    module: &str,
-    residents: Arc<dyn crate::units::business::residents::api::ResidentOps + Send + Sync>,
-    op: crate::units::business::agentloop::api::ServiceOp,
-) -> crate::units::business::agentloop::domain::member_tools::MemberTools {
-    let sb = test_sandbox(module, &[]);
-    let mut modules = BTreeMap::new();
-    modules.insert(
-        module.to_string(),
-        crate::units::business::agentloop::api::ModuleTools {
-            root: abs(&["mods", module]),
-            system: String::new(),
-            brief: String::new(),
-            descs: BTreeMap::new(),
-            commands: BTreeMap::new(),
-            books: BTreeMap::new(),
-            parallel: std::collections::BTreeSet::new(),
-            services: [(op.tool.clone(), op)].into_iter().collect(),
-        },
-    );
-    let allowed = crate::tests::builders::face_allowed(&modules);
-    let declared = crate::units::business::agentloop::api::declared_for(
-        crate::units::pure::registry_model::api::ToolMode::Envelope,
-        &allowed,
-        crate::presentation::cli::catalog::command_book().unwrap(),
-    );
-    let exec_svc: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
-        test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
-    crate::units::business::agentloop::domain::member_tools::MemberTools {
-        face: crate::units::business::agentloop::api::ToolFace {
-            mode: crate::units::pure::registry_model::api::ToolMode::Envelope,
-            modules,
-            bench: sb.clone(),
-            tools_this_turn: test_prompts()
-                .text(crate::units::business::prompt::api::Segment::ToolsThisTurn)
-                .to_string(),
-            builtin_tools: test_systools().tools,
-            commands: Default::default(),
-            unavailable: BTreeMap::new(),
-            fence: crate::units::business::tools::api::plan_for_session(
-                &sb,
-                crate::kernel::api::fence::NetPolicy::from_flag(false),
-            ),
-            access: crate::units::business::sandbox::api::AccessPlan::host(false),
-            guest_os: None,
-            module_env: Default::default(),
-            runtime_roots: Vec::new(),
-            // 替身手工造的面：声明面与放行面同一份（生产路径由装配机分两面）。
-            declared,
-            allowed,
-            catalog: Vec::new(),
-            kind: "single".to_string(),
-            notes: Default::default(),
-        },
-        llm: test_llm_demo(),
-        log: Arc::new(crate::kernel::ports::NoopLog),
-        exec: crate::units::business::tools::api::host_sandbox(exec_svc),
-        residents,
-        // 工具面用例不接工作区：写工具落地后不自动提交。
-        driver: None,
-        context: test_context_view(&sb),
-        shell_live: None,
-        reply_seq: 0,
-        line: Default::default(),
-        handlers: Vec::new(),
-        prompt: Arc::new(test_prompts()),
-        policy: crate::units::business::agentloop::api::default_policy(),
-    }
 }
 
 // ---------- 常驻服务（MCP）的脚本化长驻会话替身 ----------

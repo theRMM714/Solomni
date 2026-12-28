@@ -89,14 +89,6 @@ pub(crate) fn test_sandbox(
     }
 }
 
-/// 目的：只读共享区的测试沙箱：模拟**生产里 agent 会话**的默认（共享主副本只读，写入走 work_commit）。
-pub(crate) fn test_sandbox_readonly(
-    agent: &str,
-    modules: &[&str],
-) -> crate::units::business::workbench::api::Bench {
-    test_sandbox(agent, modules)
-}
-
 /// 目的：测试用会话参数：agent 名 + 该 agent 的沙箱（无模块）。身份块由它现渲染。
 pub(crate) fn test_params(agent: &str) -> crate::units::business::agentloop::api::SessionParams {
     crate::units::business::agentloop::api::SessionParams::from_workspace(

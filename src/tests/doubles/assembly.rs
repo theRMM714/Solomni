@@ -74,15 +74,10 @@ pub(crate) fn test_llm_demo() -> Arc<dyn crate::units::business::llm::api::Llm +
 }
 
 /// 目的：测试用的工作区对：布局面（`Workspace`）与版本面（`Versions`）由同一份目录替身造出，与生产同一条装配路（R12）。
-/// 约束：布局方法在 `TestWork` 上直通，版本方法经 `Deref` 到 `dyn Versions`——用例照旧一处调两边；
-///   便利方法按"工作区 = 树 = 名字"约定补全参数（建会话时工作区按会话名现开，所以一个名字定位两边）。
+/// 约束：版本方法经 `Deref` 到 `dyn Versions`；布局方法与版本方法都直接从这两个面取。
 pub(crate) struct TestWork {
     pub layout: Arc<dyn crate::units::business::workspace::api::Workspace + Send + Sync>,
     pub versions: Arc<dyn crate::units::business::versions::api::Versions + Send + Sync>,
-    /// 目的：宿主探针——外部根校验要规范化路径、看元数据、试可写。
-    probe: Arc<dyn crate::kernel::ports::HostProbe + Send + Sync>,
-    /// 目的：产品根（外部根不能与它互相包含）。
-    product: std::path::PathBuf,
 }
 
 impl std::ops::Deref for TestWork {
@@ -90,84 +85,6 @@ impl std::ops::Deref for TestWork {
 
     fn deref(&self) -> &Self::Target {
         &*self.versions
-    }
-}
-
-impl TestWork {
-    /// 目的：建工作区 / 校验外部根时要的环境事实。
-    fn ctx(&self) -> crate::units::business::workspace::api::PlaceCtx<'_> {
-        crate::units::business::workspace::api::PlaceCtx {
-            product: &self.product,
-            side: crate::units::pure::exec_model::api::Side::Host,
-            probe: &*self.probe,
-        }
-    }
-
-    /// 目的：按存储键取工作区记录；没有就按给名现开一个产品内工作区（外部根用例自己走 create/ensure）。
-    fn top_of(
-        &self,
-        name: &str,
-    ) -> Result<crate::units::business::workspace::api::WorkspaceTop, String> {
-        if let Ok(top) = self.layout.top(name) {
-            return Ok(top);
-        }
-        let spec = crate::units::business::workspace::api::WorkspaceSpec {
-            name: Some(name.to_string()),
-            root: None,
-        };
-        self.layout.ensure(&spec, &self.ctx())
-    }
-
-    pub(crate) fn ensure_layout(&self, name: &str, agents: &[String]) -> Result<(), String> {
-        let top = self.top_of(name)?;
-        self.layout.ensure_layout(&top.id, name, agents)
-    }
-
-    pub(crate) fn discard_layout(&self, name: &str, agents: &[String]) -> Result<(), String> {
-        self.layout.discard_layout(name, name, agents)
-    }
-
-    pub(crate) fn work_has(&self, session: &str, name: &str) -> bool {
-        self.layout.work_has(session, name)
-    }
-
-    pub(crate) fn files(
-        &self,
-        session: &str,
-        agents: &[String],
-    ) -> Result<crate::units::business::workbench::api::WorkFiles, String> {
-        self.layout.files(session, session, agents)
-    }
-
-    pub(crate) fn usage(
-        &self,
-        session: &str,
-        agents: &[String],
-    ) -> Result<crate::units::business::workbench::api::WorkUsage, String> {
-        self.layout.usage(session, session, agents)
-    }
-
-    pub(crate) fn roots(
-        &self,
-        name: &str,
-        agents: &[String],
-    ) -> Result<crate::units::business::workbench::api::WorkRoots, String> {
-        self.layout.roots(name, name, agents)
-    }
-
-    pub(crate) fn is_external(&self, session: &str) -> bool {
-        self.layout.is_external(session)
-    }
-
-    pub(crate) fn shared_lock_path(
-        &self,
-        session: &str,
-    ) -> Result<Option<std::path::PathBuf>, String> {
-        self.layout.shared_lock_path(session)
-    }
-
-    pub(crate) fn write_work(&self, session: &str, name: &str, bytes: &[u8]) -> Result<(), String> {
-        self.layout.write_work(session, name, bytes)
     }
 }
 
@@ -193,12 +110,7 @@ pub(crate) fn test_workspace(dirs: Arc<dyn WorkspaceStore + Send + Sync>) -> Tes
             Arc::new(crate::units::business::versions::detail::FsWorkAux::new()),
         ),
     );
-    TestWork {
-        layout,
-        versions,
-        probe: test_host_probe(),
-        product: crate::tests::root_dir(),
-    }
+    TestWork { layout, versions }
 }
 
 /// 目的：把一条工作区记录原样补进核里——只有"记录与目录已经对得上"的用例才用它：
@@ -333,49 +245,6 @@ pub(crate) fn agent_upsert_chara(
     let modules: Vec<String> = modules.iter().map(|m| m.to_string()).collect();
     core.registry_mut()
         .agent_upsert(name, &modules, model, note, chara, &roster)
-}
-
-/// 目的：注入指定常驻服务面与隐秘字段面的装配（动作面、会话回收、env 注入的端到端断言用）。
-pub(crate) fn core_with_services(
-    modules: Vec<Module>,
-    gateway: ScriptGateway,
-    runner: Arc<dyn crate::kernel::ports::ProcessRunner>,
-    residents: Arc<dyn crate::units::business::residents::api::ResidentOps + Send + Sync>,
-    secrets: Arc<dyn crate::units::business::catalog::secrets::api::SecretOps + Send + Sync>,
-) -> Core {
-    let gateway: Arc<dyn crate::units::business::llm::ports::ChatGateway + Send + Sync> =
-        Arc::new(gateway);
-    let llm = test_llm(
-        Arc::clone(&gateway),
-        Arc::new(FakeCatalog::new(vec!["m".to_string()])),
-    );
-    let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
-    let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
-        test_tools_svc_with(runner, Arc::new(NoFenceHost));
-    Core::new(
-        crate::tests::root_dir(),
-        registry_service(InMemorySettings::new(), Arc::clone(&llm)),
-        test_history(),
-        work.layout.clone(),
-        work.versions.clone(),
-        test_vm(),
-        test_policies_with(Arc::clone(&toolexec)),
-        test_bench_policies_with(work.versions.clone()),
-        test_context(),
-        test_packages(Arc::new(InMemoryPackages::empty())),
-        test_provision(),
-        test_modules(Arc::new(VecSource(modules))),
-        Arc::new(crate::units::business::maintenance::builds::api::NoBuilds),
-        llm,
-        toolexec,
-        test_prompt(),
-        test_tools_svc(),
-        Arc::new(crate::kernel::ports::NoopLog),
-        test_host_probe(),
-        residents,
-        secrets,
-        test_decls(),
-    )
 }
 
 pub(crate) fn core_with(modules: Vec<Module>, gateway: ScriptGateway) -> Core {
@@ -537,62 +406,6 @@ pub(crate) fn core_with_workdirs_vm(
         test_tools_svc(),
         Arc::new(crate::kernel::ports::NoopLog),
         vm_capable_host_probe(),
-        Arc::new(crate::units::business::residents::api::NoResidents),
-        Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
-        test_decls(),
-    )
-}
-
-/// 目的：注入指定内存文件夹具的装配（兼容旧装配形状；文件工具已不再由产品提供）。
-pub(crate) fn core_with_io(
-    modules: Vec<Module>,
-    gateway: ScriptGateway,
-    io: Arc<MemoryFiles>,
-) -> Core {
-    core_with_all(
-        modules,
-        gateway,
-        Arc::new(SilentRunner),
-        Arc::new(FakeCatalog::new(vec!["m".to_string()])),
-        Arc::new(InMemoryHistory::new()),
-        io,
-    )
-}
-
-/// 目的：注入**构建面**的装配——创建会话前补编的用例要断言"编完才建 / 编不成不建"。
-/// 参数：`modules` = 清单事实；`builds` = 构建入站面（用例给真实现或替身）。
-pub(crate) fn core_with_builds(
-    modules: Vec<Module>,
-    builds: Arc<dyn crate::units::business::maintenance::builds::api::Builds + Send + Sync>,
-) -> Core {
-    let gateway: Arc<dyn ChatGateway + Send + Sync> = Arc::new(gw(BTreeMap::new(), Vec::new()));
-    let llm = test_llm(
-        Arc::clone(&gateway),
-        Arc::new(FakeCatalog::new(vec!["m".to_string()])),
-    );
-    let work = test_workspace(Arc::new(InMemoryWorkspace::new()));
-    let toolexec: Arc<dyn crate::units::business::tools::api::ToolExec + Send + Sync> =
-        test_tools_svc_with(Arc::new(SilentRunner), Arc::new(NoFenceHost));
-    Core::new(
-        crate::tests::root_dir(),
-        registry_service(InMemorySettings::new(), Arc::clone(&llm)),
-        test_history(),
-        work.layout.clone(),
-        work.versions.clone(),
-        test_vm(),
-        test_policies_with(Arc::clone(&toolexec)),
-        test_bench_policies_with(work.versions.clone()),
-        test_context(),
-        test_packages(Arc::new(InMemoryPackages::empty())),
-        test_provision(),
-        test_modules(Arc::new(VecSource(modules))),
-        builds,
-        llm,
-        toolexec,
-        test_prompt(),
-        test_tools_svc(),
-        Arc::new(crate::kernel::ports::NoopLog),
-        test_host_probe(),
         Arc::new(crate::units::business::residents::api::NoResidents),
         Arc::new(crate::units::business::catalog::secrets::api::NoSecrets),
         test_decls(),

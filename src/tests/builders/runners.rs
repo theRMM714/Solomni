@@ -123,82 +123,12 @@ impl ProcessRunner for RecordingRunner {
         run: &crate::kernel::ports::ShellRun<'_>,
         _policy: &crate::kernel::api::fence::FenceRunPolicy,
     ) -> RunOutcome {
-        // shell 也记进同一份 calls：cwd / "shell" / 脚本；超时与围栏看专门的 ShellRunner。
+        // shell 也记进同一份 calls：cwd / "shell" / 脚本。
         self.calls.lock().expect("锁").push((
             run.fence.cwd.clone(),
             "shell".to_string(),
             run.script.to_string(),
         ));
-        RunOutcome::new(self.ok, self.out.clone())
-    }
-}
-
-/// 目的：一次 shell 调用的事实记录（脚本、围栏、超时、取消旗、是否按次临时 profile、PATH）。
-pub(crate) struct ShellRecord {
-    /// 目的：这次调用的围栏。
-    pub(crate) fence: crate::kernel::api::fence::FencePlan,
-    /// 目的：脚本原文。
-    pub(crate) script: String,
-    /// 目的：按次超时。
-    pub(crate) timeout: std::time::Duration,
-    /// 目的：调用时取消旗是否已置位。
-    pub(crate) cancel_set: bool,
-    /// 目的：是否按次临时容器 profile。
-    /// 目的：这一趟的 PATH。
-    pub(crate) path: Option<std::ffi::OsString>,
-}
-
-/// 目的：记录型 shell runner——每次 `run_shell` 记下完整事实，按脚本回放固定输出。
-pub(crate) struct ShellRunner {
-    /// 目的：调用记录。
-    pub(crate) calls: Mutex<Vec<ShellRecord>>,
-    /// 目的：回放输出。
-    pub(crate) out: String,
-    /// 目的：回放成败。
-    pub(crate) ok: bool,
-}
-
-impl ShellRunner {
-    /// 目的：按给定输出与成败造一个 shell 替身。
-    pub(crate) fn new(out: &str, ok: bool) -> ShellRunner {
-        ShellRunner {
-            calls: Mutex::new(Vec::new()),
-            out: out.to_string(),
-            ok,
-        }
-    }
-}
-
-impl ProcessRunner for ShellRunner {
-    fn run(
-        &self,
-        _fence: &crate::kernel::api::fence::FencePlan,
-        _policy: &crate::kernel::api::fence::FenceRunPolicy,
-        _command: &str,
-        _args: &str,
-        _env: &[(String, String)],
-        _path: Option<&std::ffi::OsStr>,
-        _ask: Option<&dyn crate::kernel::ports::AskUser>,
-        _gate: Option<&dyn crate::kernel::ports::FenceGate>,
-    ) -> RunOutcome {
-        panic!("这个替身只该跑 shell");
-    }
-
-    fn run_shell(
-        &self,
-        run: &crate::kernel::ports::ShellRun<'_>,
-        _policy: &crate::kernel::api::fence::FenceRunPolicy,
-    ) -> RunOutcome {
-        self.calls.lock().expect("锁").push(ShellRecord {
-            fence: run.fence.clone(),
-            script: run.script.to_string(),
-            timeout: run.timeout,
-            cancel_set: run
-                .cancel
-                .map(|c| c.load(std::sync::atomic::Ordering::Relaxed))
-                .unwrap_or(false),
-            path: run.path.map(|p| p.to_os_string()),
-        });
         RunOutcome::new(self.ok, self.out.clone())
     }
 }
@@ -252,87 +182,5 @@ impl ProcessRunner for ParallelRunner {
         _policy: &crate::kernel::api::fence::FenceRunPolicy,
     ) -> RunOutcome {
         RunOutcome::new(true, format!("shell 跑完了 {}", run.script))
-    }
-}
-
-/// 目的：提问型 runner——跑之前先经**工具层提问端口**问一次（模拟围栏那类"这一环装不上就先问"的执行层）。
-/// 参数：`allow` = 只有收到这个选项 id 才真跑（别的选项、没有回答、没有端口一律不跑）。
-pub(crate) struct AskingRunner {
-    pub(crate) asked: Mutex<Vec<Vec<String>>>,
-    pub(crate) calls: Mutex<Vec<(PathBuf, String, String)>>,
-    /// 目的：只有收到这个选项 id 才真跑（别的选项、没有回答、没有端口一律不跑）。
-    pub(crate) allow: String,
-}
-
-impl AskingRunner {
-    pub(crate) fn new(allow: &str) -> AskingRunner {
-        AskingRunner {
-            asked: Mutex::new(Vec::new()),
-            calls: Mutex::new(Vec::new()),
-            allow: allow.to_string(),
-        }
-    }
-}
-
-impl ProcessRunner for AskingRunner {
-    fn run(
-        &self,
-        fence: &crate::kernel::api::fence::FencePlan,
-        _policy: &crate::kernel::api::fence::FenceRunPolicy,
-        command: &str,
-        args_json: &str,
-        _env: &[(String, String)],
-        _path: Option<&std::ffi::OsStr>,
-        ask: Option<&dyn crate::kernel::ports::AskUser>,
-        _gate: Option<&dyn crate::kernel::ports::FenceGate>,
-    ) -> RunOutcome {
-        let Some(ask) = ask else {
-            // 没有可回答的前端：没有可点的选项 = 不执行（fail-closed）。
-            return RunOutcome::new(
-                false,
-                "这一趟没有可回答的前端：这次调用没有执行".to_string(),
-            );
-        };
-        let request = crate::kernel::api::types::Ask {
-            role: "tools".to_string(),
-            name: fence.tag.clone(),
-            title: "围栏的这一环装不上，这次调用怎么跑？".to_string(),
-            body: "按规则不许悄悄按无围栏执行。".to_string(),
-            detail: "模块目录（C:/mods/a）授不上：写 DACL 失败（错误码 5）".to_string(),
-            options: vec![
-                (
-                    crate::units::business::tools::domain::fence::OPT_FENCE_UNFENCED.to_string(),
-                    "本轮无围栏跑一次".to_string(),
-                ),
-                (
-                    crate::units::business::tools::domain::fence::OPT_FENCE_ABORT.to_string(),
-                    "放弃这次调用".to_string(),
-                ),
-            ],
-            kind: "fence".to_string(),
-            payload: serde_json::json!({}),
-            notes: Vec::new(),
-        };
-        self.asked
-            .lock()
-            .expect("锁")
-            .push(request.options.iter().map(|(id, _)| id.clone()).collect());
-        if ask.ask(&request).decided() != Some(self.allow.as_str()) {
-            return RunOutcome::new(false, "用户没有放行这次调用：它没有执行".to_string());
-        }
-        self.calls.lock().expect("锁").push((
-            fence.cwd.clone(),
-            command.to_string(),
-            args_json.to_string(),
-        ));
-        RunOutcome::new(true, "按你的裁决无围栏跑了一次".to_string())
-    }
-
-    fn run_shell(
-        &self,
-        _run: &crate::kernel::ports::ShellRun<'_>,
-        _policy: &crate::kernel::api::fence::FenceRunPolicy,
-    ) -> RunOutcome {
-        RunOutcome::new(true, "shell 按你的裁决跑了一次".to_string())
     }
 }

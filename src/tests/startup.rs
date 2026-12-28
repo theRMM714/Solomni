@@ -220,23 +220,6 @@ fn view_letter_prompt_treats_an_empty_answer_as_giving_up() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 目的：旧版全局围栏键已经删除；再出现要如实拒绝，指向文件与出路。
-#[test]
-fn legacy_global_sandbox_keys_are_rejected() {
-    let dir = crate::tests::scratch("settings-legacy-sandbox");
-    let store = crate::entry::assembly::settings_store(&dir);
-    std::fs::create_dir_all(crate::units::pure::layout::api::home(&dir)).expect("建 .home");
-    std::fs::write(
-        crate::units::pure::layout::api::home(&dir).join("settings.yaml"),
-        "sandbox:\n  policy:\n    enforce:\n      filesystem: require\n",
-    )
-    .expect("写 settings.yaml");
-    let err = store.load().expect_err("旧全局围栏键要被拒绝");
-    assert!(err.contains("settings.yaml 配置非法"), "{err}");
-    assert!(err.contains("删掉多出来的键"), "{err}");
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
 /// 目的：settings.yaml 里有不认识的键时，报错要点名文件位置与出路（不能只丢 serde 行号）。
 #[test]
 fn unknown_settings_key_names_the_file_and_the_way_out() {

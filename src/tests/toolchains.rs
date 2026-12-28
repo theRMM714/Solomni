@@ -110,7 +110,10 @@ pub(crate) fn project_bins_come_first_and_missing_profile_entries_are_reported()
 
 #[test]
 pub(crate) fn missing_bin_is_reported_and_not_put_on_path() {
-    let Some(target) = target() else { return };
+    let Some(target) = target() else {
+        eprintln!("[探针] 当前平台没有工具链条目，跳过");
+        return;
+    };
     let root = crate::tests::scratch("toolchains-missing-bin");
     let raw = active(
         target,
@@ -125,7 +128,10 @@ pub(crate) fn missing_bin_is_reported_and_not_put_on_path() {
 
 #[test]
 pub(crate) fn unsafe_bin_paths_are_refused() {
-    let Some(target) = target() else { return };
+    let Some(target) = target() else {
+        eprintln!("[探针] 当前平台没有工具链条目，跳过");
+        return;
+    };
     let root = crate::tests::scratch("toolchains-unsafe");
     let raw = active(
         target,
@@ -139,7 +145,10 @@ pub(crate) fn unsafe_bin_paths_are_refused() {
 
 #[test]
 pub(crate) fn target_mismatch_is_an_error() {
-    let Some(target) = target() else { return };
+    let Some(target) = target() else {
+        eprintln!("[探针] 当前平台没有工具链条目，跳过");
+        return;
+    };
     let root = crate::tests::scratch("toolchains-target");
     let raw = active("not-a-target", &[], &[]);
     let err = compose(&root, &raw, std::ffi::OsStr::new(""), target).unwrap_err();
@@ -148,7 +157,10 @@ pub(crate) fn target_mismatch_is_an_error() {
 
 #[test]
 pub(crate) fn malformed_active_json_is_an_error() {
-    let Some(target) = target() else { return };
+    let Some(target) = target() else {
+        eprintln!("[探针] 当前平台没有工具链条目，跳过");
+        return;
+    };
     let root = crate::tests::scratch("toolchains-json");
     let err = compose(&root, "{not json", std::ffi::OsStr::new(""), target).unwrap_err();
     assert!(err.contains("active.json 非法"), "{}", err);
@@ -156,7 +168,10 @@ pub(crate) fn malformed_active_json_is_an_error() {
 
 #[test]
 pub(crate) fn compose_does_not_touch_the_process_environment() {
-    let Some(target) = target() else { return };
+    let Some(target) = target() else {
+        eprintln!("[探针] 当前平台没有工具链条目，跳过");
+        return;
+    };
     let root = crate::tests::scratch("toolchains-pure");
     std::fs::create_dir_all(root.join("bin")).unwrap();
     let raw = active(
@@ -171,7 +186,10 @@ pub(crate) fn compose_does_not_touch_the_process_environment() {
 
 #[test]
 pub(crate) fn active_roots_return_the_install_root_not_just_bin() {
-    let Some(target) = target() else { return };
+    let Some(target) = target() else {
+        eprintln!("[探针] 当前平台没有工具链条目，跳过");
+        return;
+    };
     let root = crate::tests::scratch("toolchains-roots");
     let bin = root
         .join(".tools")

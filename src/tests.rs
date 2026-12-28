@@ -42,7 +42,7 @@ mod toolchains;
 mod tools;
 mod vm;
 mod web_search;
-mod work_cli_legacy;
+mod work_cli;
 mod workspace;
 
 use builders::decl_of;

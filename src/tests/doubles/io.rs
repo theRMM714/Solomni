@@ -15,19 +15,6 @@ impl MemoryFiles {
     pub(crate) fn new() -> MemoryFiles {
         MemoryFiles::default()
     }
-
-    /// 目的：放一份测试文件（路径按路径组件给）。
-    pub(crate) fn seed(&self, parts: &[&str], text: &str) {
-        self.files
-            .lock()
-            .expect("锁")
-            .insert(p(parts), text.to_string());
-    }
-
-    /// 目的：读一份测试文件文本。
-    pub(crate) fn get(&self, parts: &[&str]) -> Option<String> {
-        self.files.lock().expect("锁").get(&p(parts)).cloned()
-    }
 }
 
 /// 目的：测试用上下文读取器：读同一份 `MemoryFiles` 的文件，供约定文档判定走内存盘。

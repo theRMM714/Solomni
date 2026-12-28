@@ -455,9 +455,9 @@ pub(crate) fn user_at_reference_is_rewritten_in_transcript_and_history() {
 
 /// 从记录的有序 parts 里取消息（保持顺序）——前端同样只看 parts，不认 `messages` / `tools` 顶层字段。
 fn prompt_record_messages(
-    r: &crate::units::business::llm::prompt_log::PromptRecord,
-) -> Vec<&crate::units::business::llm::prompt_log::PromptMessage> {
-    use crate::units::business::llm::prompt_log::PromptPart;
+    r: &crate::units::business::llm::api::PromptRecord,
+) -> Vec<&crate::units::business::llm::api::PromptMessage> {
+    use crate::units::business::llm::api::PromptPart;
     r.parts
         .iter()
         .filter_map(|p| match p {
@@ -471,8 +471,7 @@ fn prompt_record_messages(
 ///   区间外（身份 / 回合块 / 当前轮）原样保留；工具声明是请求的独立字段，不进 messages。
 #[test]
 pub(crate) fn prompt_history_records_request_shape_and_folds_history() {
-    use crate::units::business::llm::api::{Msg, ToolDecl};
-    use crate::units::business::llm::prompt_log::{PromptLog, PromptPart};
+    use crate::units::business::llm::api::{Msg, PromptLog, PromptPart, ToolDecl};
     let log = PromptLog::new(2);
     let msgs = vec![
         Msg::system("身份与机制"),
@@ -543,8 +542,7 @@ pub(crate) fn prompt_history_records_request_shape_and_folds_history() {
 /// 目的：本回合内追加的工具循环与对话段折进同一个占位块；夹在两段之间的 turn 留在原位。
 #[test]
 fn prompt_history_folds_current_tool_loop_into_same_history() {
-    use crate::units::business::llm::api::{Msg, ToolCall};
-    use crate::units::business::llm::prompt_log::PromptLog;
+    use crate::units::business::llm::api::{Msg, PromptLog, ToolCall};
     let log = PromptLog::new(1);
     let msgs = vec![
         Msg::system("身份"),
@@ -573,8 +571,7 @@ fn prompt_history_folds_current_tool_loop_into_same_history() {
 /// 目的：保留条数热改——0 立即关闭并清空，缩小上限立即裁掉最旧的。
 #[test]
 pub(crate) fn prompt_history_limit_is_hot_and_zero_disables() {
-    use crate::units::business::llm::api::Msg;
-    use crate::units::business::llm::prompt_log::PromptLog;
+    use crate::units::business::llm::api::{Msg, PromptLog};
     let log = PromptLog::new(2);
     let msgs = vec![Msg::user("x")];
     log.record("core", "", "m", &msgs, &[], None);
@@ -594,8 +591,7 @@ pub(crate) fn prompt_history_limit_is_hot_and_zero_disables() {
 /// 目的：单条超过留存上限时按 UTF-8 边界截断正文并如实标记，不把整份请求留在内存里。
 #[test]
 fn prompt_history_truncates_oversized_request() {
-    use crate::units::business::llm::api::Msg;
-    use crate::units::business::llm::prompt_log::PromptLog;
+    use crate::units::business::llm::api::{Msg, PromptLog};
     let log = PromptLog::new(1);
     let msgs = vec![Msg::user("x".repeat(8 * 1024 * 1024 + 1024))];
     let seq = log.record("core", "", "m", &msgs, &[], None);
@@ -615,8 +611,7 @@ fn prompt_history_truncates_oversized_request() {
 /// 目的：一次请求带很多大调用时，调用参数也要有总预算，不能把正文挤成空、把单条撑爆。
 #[test]
 fn prompt_history_caps_total_call_arguments() {
-    use crate::units::business::llm::api::{Msg, ToolCall};
-    use crate::units::business::llm::prompt_log::PromptLog;
+    use crate::units::business::llm::api::{Msg, PromptLog, ToolCall};
     let log = PromptLog::new(1);
     let calls = (0..200)
         .map(|i| ToolCall {
@@ -633,10 +628,8 @@ fn prompt_history_caps_total_call_arguments() {
         .parts
         .iter()
         .filter_map(|p| match p {
-            crate::units::business::llm::prompt_log::PromptPart::Message { message } => {
-                Some(message)
-            }
-            crate::units::business::llm::prompt_log::PromptPart::Tools { .. } => None,
+            crate::units::business::llm::api::PromptPart::Message { message } => Some(message),
+            crate::units::business::llm::api::PromptPart::Tools { .. } => None,
         })
         .flat_map(|m| m.calls.iter())
         .map(|c| c.args_json.len())

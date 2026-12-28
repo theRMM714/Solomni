@@ -65,79 +65,6 @@ impl crate::units::business::vm::ports::VmEngine for FakeEngine {
     }
 }
 
-/// 目的：共享后端的测试替身——恒可落、计划为空；记录 prepare / sync_in / sync_out / release。
-#[derive(Clone, Default)]
-pub(crate) struct FakeShare {
-    pub calls: Arc<Mutex<Vec<String>>>,
-}
-
-impl FakeShare {
-    /// 目的：空记录起步。
-    pub(crate) fn new() -> FakeShare {
-        FakeShare::default()
-    }
-}
-
-impl crate::units::business::vm::ports::ShareBackend for FakeShare {
-    fn id(&self) -> &'static str {
-        "fake"
-    }
-
-    fn supports(
-        &self,
-        _engine: &str,
-        _guest: &crate::units::business::sandbox::api::GuestImage,
-    ) -> bool {
-        true
-    }
-
-    fn prepare(
-        &self,
-        _engine: &str,
-        _mounts: &[crate::units::business::vm::domain::guest::GuestMount],
-        _share_tool: Option<&str>,
-    ) -> Result<
-        (
-            crate::units::business::vm::ports::SharePlan,
-            Box<dyn crate::units::business::vm::ports::ShareGuard>,
-        ),
-        String,
-    > {
-        self.calls.lock().expect("锁").push("prepare".to_string());
-        Ok((
-            crate::units::business::vm::ports::SharePlan {
-                kind: "fake",
-                engine_args: Vec::new(),
-                net_options: Vec::new(),
-                guest_scripts: Vec::new(),
-                needs_net: false,
-                needs_shared_mem: false,
-            },
-            Box::new(FakeGuard {
-                calls: self.calls.clone(),
-            }),
-        ))
-    }
-
-    fn sync_in(
-        &self,
-        _channel: &mut dyn crate::units::business::vm::ports::GuestChannel,
-        _mounts: &[crate::units::business::vm::domain::guest::GuestMount],
-    ) -> Result<(), String> {
-        self.calls.lock().expect("锁").push("sync_in".to_string());
-        Ok(())
-    }
-
-    fn sync_out(
-        &self,
-        _channel: &mut dyn crate::units::business::vm::ports::GuestChannel,
-        _mounts: &[crate::units::business::vm::domain::guest::GuestMount],
-    ) -> Result<(), String> {
-        self.calls.lock().expect("锁").push("sync_out".to_string());
-        Ok(())
-    }
-}
-
 /// 目的：带名字与"落得上吗"开关的共享替身——验起 guest 时按候选挑档、同步走**这一台**选中的那一档。
 pub(crate) struct NamedShare {
     pub(crate) name: &'static str,
@@ -161,11 +88,6 @@ impl NamedShare {
     pub(crate) fn emergency(mut self) -> NamedShare {
         self.emergency = true;
         self
-    }
-
-    /// 目的：它被调用过的动作（按发生顺序）。
-    pub(crate) fn calls(&self) -> Vec<String> {
-        self.calls.lock().expect("锁").clone()
     }
 }
 
@@ -233,23 +155,12 @@ impl crate::units::business::vm::ports::ShareBackend for NamedShare {
     }
 }
 
-/// 目的：NamedShare 的凭据替身——释放记一笔（与 FakeGuard 同形，不复用是为了不共用同一个记录）。
+/// 目的：NamedShare 的凭据替身——释放记一笔。
 pub(crate) struct FakeGuard2 {
     pub(crate) calls: Arc<Mutex<Vec<String>>>,
 }
 
 impl crate::units::business::vm::ports::ShareGuard for FakeGuard2 {
-    fn release(&mut self) {
-        self.calls.lock().expect("锁").push("release".to_string());
-    }
-}
-
-/// 目的：共享凭据替身——释放记录一笔。
-struct FakeGuard {
-    calls: Arc<Mutex<Vec<String>>>,
-}
-
-impl crate::units::business::vm::ports::ShareGuard for FakeGuard {
     fn release(&mut self) {
         self.calls.lock().expect("锁").push("release".to_string());
     }
@@ -504,15 +415,6 @@ pub(crate) fn test_policies_at_with_tools(
             None,
         ),
     ])
-}
-
-/// 目的：测试用的**工作台策略表**——版本化（拿得到版本库）与不版本化（单树直写）两条，与生产同一份形状。
-pub(crate) fn test_bench_policies() -> Arc<dyn crate::units::business::workbench::api::BenchPolicies>
-{
-    let work = crate::tests::doubles::assembly::test_workspace(Arc::new(
-        crate::tests::doubles::registry::InMemoryWorkspace::new(),
-    ));
-    test_bench_policies_with(work.versions)
 }
 
 /// 目的：同上，但版本化策略用调用方给的版本库（要观察会话动没动版本库时用这一条）。
