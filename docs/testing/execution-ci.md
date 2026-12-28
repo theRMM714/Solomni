@@ -327,7 +327,7 @@ MUTATION_SHARD=1/4 node tests/ci-mutation.mjs     # 只跑第 2 片（k 从 0 �
 | `acceptance-reuse` | 仅 PR 事件：取同 sha 的历史运行与 job 结论，判本次能否复用（命中则其余 lane job 全跳过） | `node tests/ci-reuse.mjs`（含 `node tests/ci-gate.mjs --self-test` 自检） |
 | `docs` | 有文档变更：文档审查（门户 / 链接 / 根文档路由） | `node run-tests.js --audit=docs` |
 | `structure` | 始终跑：结构审查（代码↔文档结构；文档与真相源比对 + 纯文本检查） | `node run-tests.js --audit=structure` |
-| `workflow` | 始终跑：工作流静态检查（闸门 / 复用判定自测 + actionlint 阻断 + zizmor 固定 1.32.0 阻断，findings 即失败；只读 checkout 全部关凭据，发布 job 有行内豁免） | `node tests/ci-gate.mjs --self-test` + `node tests/ci-reuse.mjs --self-test` + `node tests/ci-publish.mjs --self-test`；`actionlint -no-color`（阻断）；`zizmor@1.32.0 --persona=regular --format=plain .github/workflows`（findings 即失败） |
+| `workflow` | 始终跑：工作流静态检查（闸门 / 复用判定自测 + actionlint 阻断 + zizmor 固定 1.32.0 阻断，findings 即失败；只读 checkout 全部关凭据，发布 job 有行内豁免） | `node tests/ci-gate.mjs --self-test` + `node tests/ci-reuse.mjs --self-test` + `node tests/ci-publish.mjs --self-test`；`actionlint -no-color`（阻断；只吃 workflow）；`zizmor@1.32.0 --persona=regular --format=plain .github/workflows .github/actions`（findings 即失败；含组合动作） |
 | `gate` | 汇总五个 lane 的结果（`changes` 的分类 + `docs` / `structure` / `workflow` / `quality` / `e2e`；`coverage` 不在其中），规则集里唯一代表代码/文档验收的必填检查；不产报告 | `node tests/ci-gate.mjs` |
 | `publish-report` | 汇总三条 lane 的报告并发布 `ci-report` | `tests/ci-merge.mjs` + `tests/ci-publish.mjs` |
 

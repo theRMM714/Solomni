@@ -45,7 +45,7 @@ jobs:
           node-version: "26"
 
       - name: 质量与单元
-        uses: ./.github/actions/quality
+        uses: ./.github/actions/quality # zizmor: ignore[self-repository] actionlint 1.7.12 还不认 $/ 同仓写法，保持显式相对路径
         with:
           os: ${{ inputs.os }}
           oskey: ${{ inputs.oskey }}

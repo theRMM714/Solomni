@@ -84,7 +84,9 @@ runs:
     - name: 建项目内 CARGO_HOME（缓存要求目录先存在）
       if: ${{ inputs.clean != 'true' }}
       shell: bash
-      run: mkdir -p "platform/${{ inputs.oskey }}/cargo"
+      env:
+        OS_KEY: ${{ inputs.oskey }}
+      run: mkdir -p "platform/${OS_KEY}/cargo"
 
     # 只缓存项目内路径：缓存身份含 path，改路径即新缓存项（旧项自动淘汰，见 docs/testing/execution-ci.md）。
     # 恢复可跨 ref（PR 读 main 的缓存）；未命中时按当前 ref 保存，同一 ref 的重跑可直接复用。
@@ -110,13 +112,15 @@ runs:
     # 装齐项目内开发工具链（与本机同一口径；缓存命中即跳过）：Rust/cc/python/node 经 env.js，
     # 组件 / 交叉 target / 供应链工具经 setup-dev。用时经 SOLOMNI_CI_PREINSTALL_MS 带进门禁报告。
     - name: 装齐项目内开发工具链（env.js + setup-dev）
+      id: preinstall
       shell: bash
       run: |
         set -euo pipefail
         start=$(node -e 'console.log(Date.now())')
         node env.js setup --yes
         node setup-dev.js --yes
-        echo "SOLOMNI_CI_PREINSTALL_MS=$(( $(node -e 'console.log(Date.now())') - start ))" >> "$GITHUB_ENV"
+        # 经步骤输出传给门禁步骤（不写 GITHUB_ENV）。
+        echo "SOLOMNI_CI_PREINSTALL_MS=$(( $(node -e 'console.log(Date.now())') - start ))" >> "$GITHUB_OUTPUT"
 
     # Linux 的端口级回环中继要新建网络命名空间；非特权路径得叠 user namespace，而 Ubuntu 23.10+ 默认用
     # AppArmor 挡住未受约束进程建 user namespace（kernel.apparmor_restrict_unprivileged_userns=1）——受影响的
@@ -161,6 +165,8 @@ runs:
     # 结构审查已由 structure job 跑过；这里只跑平台相关门禁与测试（--skip-audit）。
     - name: 质量门禁 + 单元 + 平台探针（跳过 L4 与结构审查）
       shell: bash
+      env:
+        SOLOMNI_CI_PREINSTALL_MS: ${{ steps.preinstall.outputs.SOLOMNI_CI_PREINSTALL_MS }}
       run: node run-tests.js --fence-live --skip-e2e --skip-audit --strict-env
 
     # 锁文件漂移：改了 Cargo.toml 却没带 Cargo.lock 时，cargo 会在 CI 里默默更新锁文件、测试照样绿，

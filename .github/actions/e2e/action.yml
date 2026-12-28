@@ -47,7 +47,9 @@ runs:
     - name: 建项目内 CARGO_HOME（缓存要求目录先存在）
       if: ${{ inputs.reuse-workspace != 'true' && inputs.clean != 'true' }}
       shell: bash
-      run: mkdir -p "platform/${{ inputs.oskey }}/cargo"
+      env:
+        OS_KEY: ${{ inputs.oskey }}
+      run: mkdir -p "platform/${OS_KEY}/cargo"
 
     # 只缓存项目内路径：缓存身份含 path，改路径即新缓存项（旧项自动淘汰，见 docs/testing/execution-ci.md）。
     # 恢复可跨 ref（PR 读 main 的缓存）；未命中时按当前 ref 保存，PR 同一 ref 的重跑可直接复用。
