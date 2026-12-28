@@ -28,6 +28,18 @@ fn missing_rule(rule: &str, existing: &[String]) -> bool {
     !key.is_empty() && !existing.iter().any(|s| s.trim() == key)
 }
 
+/// 目的：给 `.workignore` 相关错误补上名单文件与移除命令，避免从错误文案里猜是哪里不合法。
+fn with_workignore_hint(home: &std::path::Path, error: String) -> String {
+    if error.contains("过滤规则") || error.contains("过滤名单") {
+        format!(
+            "{error}（过滤名单：{}；可用 `solomni work ignore --op remove --patterns <规则>` 移除非法规则）",
+            slash(&home.join(".workignore"))
+        )
+    } else {
+        error
+    }
+}
+
 fn asset_size_ok(size: u64) -> bool {
     size <= wa::MAX_ASSET_BYTES
 }
@@ -132,14 +144,24 @@ impl VersionService {
             .init(&home, &sandbox)
             .map_err(|e| format!("初始化会话 work 失败：{e}"))?;
         // 过滤名单只有一份：把主 work 当前缺失的规则补进会话 work。
-        let primary_rules = self.work.ignore(&primary_home, "list", &[])?.rules;
-        let session_rules = self.work.ignore(&home, "list", &[])?.rules;
+        let primary_rules = self
+            .work
+            .ignore(&primary_home, "list", &[])
+            .map_err(|e| with_workignore_hint(&primary_home, e))?
+            .rules;
+        let session_rules = self
+            .work
+            .ignore(&home, "list", &[])
+            .map_err(|e| with_workignore_hint(&home, e))?
+            .rules;
         let missing_rules: Vec<String> = primary_rules
             .into_iter()
             .filter(|r| missing_rule(r, &session_rules))
             .collect();
         if !missing_rules.is_empty() {
-            self.work.ignore(&home, "add", &missing_rules)?;
+            self.work
+                .ignore(&home, "add", &missing_rules)
+                .map_err(|e| with_workignore_hint(&primary_home, e))?;
         }
         self.work
             .set_upstream(&home, Some(&slash(&primary_home)))
@@ -149,7 +171,7 @@ impl VersionService {
         if pull_if_empty && info.head.is_none() && info.upstream_head.is_some() {
             self.work
                 .pull(&home)
-                .map_err(|e| format!("会话 work 拉取上游失败：{e}"))?;
+                .map_err(|e| with_workignore_hint(&home, format!("会话 work 拉取上游失败：{e}")))?;
         }
         Ok(Located {
             workspace_id: top.id,
