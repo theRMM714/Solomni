@@ -30,6 +30,9 @@ cases:
   - id: cargo/tests::vm::share
     tier: T1
     note: 共享目录
+  - id: cargo/tests::detail::vm
+    tier: T2
+    note: 虚拟机档真实进程/网络/文件系统适配器：QGA 重连、固件目录、种子 HTTP、helper 注入与固件缓存
   - id: e2e/vm
     tier: T5
     note: 虚拟机档：guest 内工具与 shell、外部工作区按当次允许集判读写、删除即销毁、共享后端按挂载表判实际档位（Linux virtiofs / 9p 两趟与 Windows SMB/cifs，含 UNC 外部根）

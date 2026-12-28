@@ -14,3 +14,6 @@ cases:
   - id: cargo/tests::builds
     tier: T1
     note: 构建入口判据与拒收说辞
+  - id: cargo/tests::detail::builds
+    tier: T2
+    note: 构建缓存卷的真实 POSIX 脚本语法、构建锁与残锁恢复、植入值转义

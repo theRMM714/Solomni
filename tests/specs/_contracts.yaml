@@ -11,3 +11,6 @@ cases:
     tier: T2
     shared: true
     note: 供应商 HTTP 边界桩（唯一允许的 mock 处）
+  - id: cargo/tests::detail::entry
+    tier: T2
+    note: 入口层契约：工作区扫描跳过未版本化树、Windows 视图盘租约 Drop 注销

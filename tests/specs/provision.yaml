@@ -17,3 +17,6 @@ cases:
   - id: cargo/tests::toolchains
     tier: T1
     note: 工具链与环境引导
+  - id: cargo/tests::detail::guest_tools
+    tier: T2
+    note: guest-tools 独立工具层的真实落盘安装、验证失败不切 current
