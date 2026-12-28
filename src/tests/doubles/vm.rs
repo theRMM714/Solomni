@@ -350,6 +350,8 @@ pub(crate) fn test_vm() -> Arc<dyn crate::units::business::vm::api::Vm + Send + 
 }
 
 /// 目的：带可控"起 guest 耗时 / 失败"的 vm 入站面——验核心不被慢步骤占住、失败不留痕。
+/// 约束：只给非 macOS 的虚拟机档用例用（macOS 的 guest 后端尚未真机验收，调用点与本函数同一道门）。
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn test_vm_with_engine(
     engine: FakeEngine,
 ) -> Arc<dyn crate::units::business::vm::api::Vm + Send + Sync> {

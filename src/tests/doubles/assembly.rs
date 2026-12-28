@@ -362,6 +362,8 @@ pub(crate) fn test_guest_at(root: &std::path::Path, name: &str) -> String {
 
 /// 目的：注入**产品根 + 工作区端口 + 可观察 VM 引擎**的装配（外部工作区 × 虚拟机档用例）。
 /// 约束：`core_with_workdirs` 装的是本机档默认件（`test_vm()` 的引擎不可注入、探针不声明能起虚拟机），这里两样都接上：引擎用调用方给的 `FakeEngine`（`specs` 记挂载计划），探针按"本机能起虚拟机"作答。历史用**真实 FsHistory**（落 `<产品根>/session`）：删会话要真删目录，`InMemoryHistory` 给不出这条事实。
+/// 约束：只给非 macOS 的虚拟机档用例用（macOS 的 guest 后端尚未真机验收，调用点与本函数同一道门）。
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn core_with_workdirs_vm(
     root: std::path::PathBuf,
     modules: Vec<Module>,

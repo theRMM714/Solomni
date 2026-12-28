@@ -167,8 +167,11 @@ impl Provision for ProvisionService {
             .map(|d| d.sha256.clone())
             .unwrap_or_default();
         let guest_candidate = channel.guest_target("debian-13");
-        let guest_available =
-            guest_candidate.is_some_and(|c| !guest_sha.eq_ignore_ascii_case(&c.sha256));
+        // 本机没有适用的 guest 依赖时（例如 macOS arm64：清单里的 guest 归档限 x86_64）没有可比的 pin，
+        // 不能拿空 sha 与候选比较而误报「有更新」。
+        let guest_available = guest_dep.as_ref().is_some_and(|dep| {
+            guest_candidate.is_some_and(|c| !dep.sha256.eq_ignore_ascii_case(&c.sha256))
+        });
         let mini_candidate = channel.solomni_mini_target("linux-x86_64");
         let mini_sha = crate::units::business::vm::api::guest_cli_path(&self.root)
             .and_then(|p| self.fetch.digest(&p).ok())
