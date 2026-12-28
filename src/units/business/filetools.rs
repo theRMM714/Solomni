@@ -5,3 +5,6 @@
 
 pub mod api;
 mod service;
+
+#[cfg(test)]
+pub(crate) mod local_cli;

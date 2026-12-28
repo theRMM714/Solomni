@@ -36,7 +36,7 @@ unsafe extern "system" fn on_console_event(_event: u32) -> i32 {
 }
 
 /// 目的：退出清理本体——撤本进程的视图盘登记与映射。
-fn cleanup(root: &Path) {
+pub(crate) fn cleanup(root: &Path) {
     view_drive::release_view_drive_within(root, EXIT_WAIT);
 }
 
@@ -96,7 +96,7 @@ pub(super) fn reserve_letter(root: &Path, want: Option<&str>) -> Result<ViewLett
 
 #[cfg(test)]
 mod tests {
-    use super::{cleanup, enabled};
+    use super::enabled;
 
     #[test]
     fn switch_only_off_for_zero() {
@@ -105,43 +105,5 @@ mod tests {
         assert!(enabled(None));
         assert!(enabled(Some("1")));
         assert!(enabled(Some("")));
-    }
-
-    /// 目的：控制台终止走的就是这条清理——记录里本进程的条目要撤掉，映射不在时记录文件整个删掉。
-    #[test]
-    fn exit_cleanup_drops_the_record() {
-        let home = std::env::temp_dir().join(format!("solomni-view-exit-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        let root = home.join("product-root");
-        std::fs::create_dir_all(&root).expect("建假产品根");
-        let pid = std::process::id();
-        let record = serde_json::json!({
-            "reserved": "Q:",
-            "entries": [{
-                "letter": "Q:",
-                "root": root.to_string_lossy(),
-                "users": [{
-                    "pid": pid,
-                    "created": crate::kernel::api::procs::created(pid).unwrap_or(0),
-                }],
-            }],
-        });
-        let record_dir = crate::units::pure::layout::api::state(&home);
-        std::fs::create_dir_all(&record_dir).expect("建记录目录");
-        let record_file = record_dir.join("view-drive.json");
-        std::fs::write(&record_file, record.to_string()).expect("写记录");
-        cleanup(&home);
-        // 条目撤掉、预留字母留着：盘符不常驻，字母要留到下次启动。
-        let text =
-            std::fs::read_to_string(&record_file).expect("退出清理后记录文件留着（还有预留字母）");
-        let left: serde_json::Value = serde_json::from_str(&text).expect("解析记录");
-        assert_eq!(left["reserved"], "Q:", "预留字母要留着：{}", text);
-        assert_eq!(
-            left["entries"].as_array().map(Vec::len),
-            Some(0),
-            "条目要撤干净：{}",
-            text
-        );
-        let _ = std::fs::remove_dir_all(&home);
     }
 }

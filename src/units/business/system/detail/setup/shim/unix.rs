@@ -95,18 +95,4 @@ mod tests {
         );
         assert!(text.contains(r#"'/opt/my dir/sol'\''omni' "$@""#), "{text}");
     }
-
-    /// 目的：同址判定两档都准：同一文件（含不同写法）为真，父子目录为假。
-    #[test]
-    fn same_path_compares_same_file_not_spelling() {
-        let dir = crate::tests::scratch("shim-same-path");
-        let file = dir.join("solomni");
-        std::fs::create_dir_all(&dir).expect("建目录");
-        std::fs::write(&file, "").expect("建文件");
-        assert!(same_path(&file, &dir.join("solomni")));
-        assert!(same_path(&file, &dir.join(".").join("solomni")));
-        assert!(!same_path(&file, &dir.join("other")));
-        assert!(!same_path(&dir, &file));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
 }

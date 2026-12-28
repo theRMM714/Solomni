@@ -1,14 +1,19 @@
-//! 目的：vm 用例面 VmService 的测试：guest 生命周期、按次围栏允许集、诊断与停机。
-//! 管：本模块的公开契约与状态机行为；替身来自 `crate::tests::doubles`。
-//! 不管：真实 QEMU / 共享后端（在 detail 层）、其它单元。
-//! 联动：与 `src/units/business/vm/service.rs` 同模块，`#[cfg(test)] mod tests;` 指到这里。
-use super::*;
+//! 目的：虚拟机档用例面 VmService 的状态机与诊断边界用例（内存替身驱动）。
+//! 管：guest 生命周期、按次围栏允许集、入口落盘、诊断解析与错误分类。
+//! 不管：真实 QEMU / 共享后端（在适配器边界用例与 T4/T5）；端口契约替身（见 doubles）。
+//! 联动：`src/units/business/vm/service.rs`；替身 `tests::doubles::{FakeEngine, NamedShare}`。
+
 use crate::kernel::api::fence::{FencePlan, NetPolicy};
+use crate::kernel::api::types::ToolOutcome;
 use crate::tests::doubles::{FakeEngine, NamedShare};
-use crate::units::business::sandbox::api::GuestImage;
+use crate::units::business::sandbox::api::{GuestImage, GuestOs};
+use crate::units::business::vm::api::Vm;
 use crate::units::business::vm::domain::diagnose as va;
-use crate::units::business::vm::ports::{GuestChannel, SharePlan};
+use crate::units::business::vm::domain::guest::{GuestMount, GuestRun, GuestSpec, OutputLimit};
+use crate::units::business::vm::ports::{GuestChannel, GuestVm, ShareBackend, SharePlan, VmEngine};
+use crate::units::business::vm::service::{VmService, first_detail};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 fn shares() -> Vec<Arc<dyn ShareBackend + Send + Sync>> {
@@ -178,58 +183,6 @@ fn stage_exec_rejects_entries_outside_the_module() {
             .expect_err("非法入口必须拒绝");
         assert!(err.contains("模块入口不合法"), "{bad:?} → {err}");
     }
-}
-
-#[test]
-fn stage_exec_copies_once_per_stamp_and_reports_guest_failure() {
-    let dir = crate::tests::scratch("vm-stage-exec");
-    let host = dir.join("tool.sh");
-    crate::tests::write_fixture(&host, b"#!/bin/sh\necho hi\n");
-
-    let engine = FakeEngine::new();
-    let vm = VmService::new(Arc::new(engine.clone()), shares());
-    vm.guest_start(&spec("L")).expect("guest_start");
-    let dest = vm
-        .stage_exec("L", "mod", &host, "./bin/tool")
-        .expect("stage_exec 应成功");
-    assert_eq!(dest, guest::staged_entry_path("mod", "bin/tool"));
-    assert_eq!(
-        engine
-            .calls
-            .lock()
-            .expect("锁")
-            .iter()
-            .filter(|c| c.starts_with("run:"))
-            .count(),
-        1,
-        "首次要把入口复制进 guest"
-    );
-
-    assert_eq!(
-        vm.stage_exec("L", "mod", &host, "bin/tool")
-            .expect("缓存命中"),
-        dest
-    );
-    assert_eq!(
-        engine
-            .calls
-            .lock()
-            .expect("锁")
-            .iter()
-            .filter(|c| c.starts_with("run:"))
-            .count(),
-        1,
-        "文件没变时不重复复制"
-    );
-
-    let mut failed = FakeEngine::new();
-    failed.exec_result = Some(ToolOutcome::new(false, "boom".to_string()));
-    let vm2 = VmService::new(Arc::new(failed), shares());
-    vm2.guest_start(&spec("F")).expect("guest_start");
-    let err = vm2
-        .stage_exec("F", "mod", &host, "bin/tool")
-        .expect_err("guest 复制失败要如实拒绝");
-    assert!(err.contains("把模块入口落进 guest 失败：boom"), "{err}");
 }
 
 #[test]

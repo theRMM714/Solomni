@@ -13,6 +13,8 @@ use crate::units::business::viewdrive::domain::ViewLetterChange;
 mod windows;
 #[cfg(windows)]
 use windows as backend;
+#[cfg(all(windows, test))]
+pub(crate) use windows::cleanup;
 #[cfg(not(windows))]
 mod unix;
 #[cfg(not(windows))]

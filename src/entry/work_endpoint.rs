@@ -94,7 +94,7 @@ fn scan(root: PathBuf, workspaces: PathBuf, handle: Handle, log: Arc<dyn Log + S
 }
 
 /// 目的：发现当前版本化工作区下的所有会话树 agent 沙箱：路径 → (树名, agent 名)。
-fn discover(workspaces: &Path) -> Vec<(PathBuf, String, String)> {
+pub(crate) fn discover(workspaces: &Path) -> Vec<(PathBuf, String, String)> {
     let mut out = Vec::new();
     let Ok(ws_entries) = fs::read_dir(workspaces) else {
         return out;
@@ -149,30 +149,4 @@ fn install_client(sandbox: &Path, root: &Path) -> Result<(), String> {
 /// 目的：找到虚拟机 guest 的 Linux CLI——与 boot 注入共用 `vm::api::guest_cli_path`。
 fn guest_client_path(root: &Path) -> Option<PathBuf> {
     crate::units::business::vm::api::guest_cli_path(root)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn discover_skips_unversioned_workspaces_and_symlinks() {
-        let base = std::env::temp_dir().join(format!(
-            "solomni-endpoint-scan-{}-{}",
-            std::process::id(),
-            crate::kernel::api::procs::unix_seconds()
-        ));
-        let ws = base.join("w");
-        let sandbox = ws.join("trees").join("t").join("a");
-        fs::create_dir_all(&sandbox).unwrap();
-        fs::create_dir_all(ws.join(".work")).unwrap();
-        fs::write(ws.join(".work").join("config.yaml"), "version: 1\n").unwrap();
-        let plain = base.join("plain");
-        fs::create_dir_all(plain.join("trees").join("t").join("a")).unwrap();
-        let got = discover(&base);
-        assert_eq!(got.len(), 1);
-        assert_eq!(got[0].1, "t");
-        assert_eq!(got[0].2, "a");
-        let _ = fs::remove_dir_all(&base);
-    }
 }

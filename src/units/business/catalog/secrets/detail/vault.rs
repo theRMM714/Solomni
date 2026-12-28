@@ -407,23 +407,6 @@ fn decode_array<const N: usize>(text: &str) -> Result<[u8; N], VaultError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
-
-    struct Fixed(Mutex<Option<Key>>);
-    impl VaultKeySource for Fixed {
-        fn load(&self) -> Result<Option<Key>, VaultError> {
-            Ok(self
-                .0
-                .lock()
-                .expect("锁")
-                .as_ref()
-                .map(|k| Key::from_bytes(*k.as_bytes())))
-        }
-        fn store(&self, key: &Key) -> Result<(), VaultError> {
-            *self.0.lock().expect("锁") = Some(Key::from_bytes(*key.as_bytes()));
-            Ok(())
-        }
-    }
 
     #[test]
     fn envelope_helpers_round_trip_and_reject_tamper() {
@@ -435,14 +418,5 @@ mod tests {
         let mut bad = wrap.clone();
         bad.ciphertext = B64.encode([0u8; 48]);
         assert!(unwrap_key(&kek, AAD_KEYRING, &bad).is_err());
-    }
-
-    #[test]
-    fn fixed_source_is_usable_for_initialization_shape() {
-        let source = Arc::new(Fixed(Mutex::new(None)));
-        assert!(source.load().expect("load").is_none());
-        let key = random_key().expect("key");
-        source.store(&key).expect("store");
-        assert!(source.load().expect("load").is_some());
     }
 }

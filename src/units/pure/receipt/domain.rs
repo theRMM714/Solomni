@@ -214,6 +214,10 @@ mod tests {
     #[test]
     fn all_is_sorted_and_unique() {
         assert!(!ALL.is_empty());
+        assert!(
+            ALL.windows(2).all(|pair| pair[0] <= pair[1]),
+            "码表要按码值有序"
+        );
         let mut values: Vec<&str> = ALL.to_vec();
         values.sort();
         values.dedup();

@@ -47,19 +47,19 @@ pub(super) fn connect_within(
     )
 }
 
-pub(super) struct QemuHandle {
+pub(crate) struct QemuHandle {
     /// 目的：QEMU 进程的句柄——收场、判退出与销账都经它（丢掉句柄就是收掉）。
-    pub(super) daemon: Option<Daemon>,
-    pub(super) reader: BufReader<TcpStream>,
-    pub(super) writer: TcpStream,
+    pub(crate) daemon: Option<Daemon>,
+    pub(crate) reader: BufReader<TcpStream>,
+    pub(crate) writer: TcpStream,
     /// 目的：QGA 的本地端口——通道被 QEMU 重置时照它重连（chardev 准备好之前连上的那条会被 RST）。
-    pub(super) port: u16,
+    pub(crate) port: u16,
     /// 目的：首启种子服务；正常会话启动是 None。
-    pub(super) seed: Option<SeedServer>,
+    pub(crate) seed: Option<SeedServer>,
     /// 目的：每租约可写层文件；stop / Drop 时删掉（删会话即丢写层）。
-    pub(super) overlay: Option<PathBuf>,
+    pub(crate) overlay: Option<PathBuf>,
     /// 目的：每租约 guest 本地执行卷；stop / Drop 时删掉（与会话同生命周期）。
-    pub(super) exec_disk: Option<PathBuf>,
+    pub(crate) exec_disk: Option<PathBuf>,
 }
 
 impl QemuHandle {

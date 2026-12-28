@@ -24,7 +24,7 @@ pub fn hypervisor_hint() -> &'static str {
 }
 
 /// 目的：一条虚拟机相关依赖在 `dependencies.yaml` 里的 id（带宿主平台后缀）：补齐时按它找条目。
-fn dep(base: &str) -> Vec<String> {
+pub(crate) fn dep(base: &str) -> Vec<String> {
     vec![format!("{}.{}", base, std::env::consts::OS)]
 }
 
@@ -118,8 +118,8 @@ pub fn vm_requirements(vm: &VmInputs<'_>) -> Vec<Requirement> {
     out
 }
 
-/// 本机虚拟机监视器的类型（如实说清是哪一种，不笼统说"虚拟化可用"）。
-fn hypervisor_kind() -> &'static str {
+/// 目的：本机虚拟机监视器的类型（如实说清是哪一种，不笼统说"虚拟化可用"）。
+pub(crate) fn hypervisor_kind() -> &'static str {
     if crate::kernel::api::platform::IS_WINDOWS {
         "Windows 虚拟机平台"
     } else if crate::kernel::api::platform::IS_LINUX {
@@ -242,7 +242,7 @@ pub fn share_carries(share: &str, engine: &str, guest: &GuestImage) -> bool {
 
 /// 目的：这一项要判到哪一步——有只要在场的，有非得能直接跑起来才算的。
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Need {
+pub(crate) enum Need {
     /// 目的：文件在场即可（QEMU 交给它自己的启动流程报错）。
     Present,
     /// 目的：必须能直接执行（共享 helper 是最后一步才用的，不能到启动那步才炸）。
@@ -282,7 +282,7 @@ fn choose(tool: &ToolPath, name: &str, need: Need, probe: &dyn HostProbe) -> Cho
 
 /// 目的：工具不可用时的现状一句话——把"试过哪条路、那条路上有没有东西"如实写出来。
 /// 约束：文案直接给出修法（清空登记即可改用项目内那份），不让用户自己猜优先级。
-fn tool_fault(tool: &ToolPath, need: Need, probe: &dyn HostProbe) -> String {
+pub(crate) fn tool_fault(tool: &ToolPath, need: Need, probe: &dyn HostProbe) -> String {
     let why = |p: &str| {
         if !probe.is_file(Path::new(p)) {
             "不在场"
@@ -334,7 +334,7 @@ pub fn share_available(share: &str, share_tool: &ToolPath, probe: &dyn HostProbe
 }
 
 /// 目的：本平台用户链**实际会选**的组合标签（"引擎/共享"）；开发/应急开关打开时标出 copy。
-fn effective_combo_label(share_tool: &ToolPath, probe: &dyn HostProbe) -> String {
+pub(crate) fn effective_combo_label(share_tool: &ToolPath, probe: &dyn HostProbe) -> String {
     if copy_share_enabled() {
         return "qemu/copy（应急）".to_string();
     }
@@ -347,7 +347,7 @@ fn effective_combo_label(share_tool: &ToolPath, probe: &dyn HostProbe) -> String
 /// 目的：共享档的现状——本平台用户链有没有能用的挂载式后端；没有就如实判否。
 /// 约束：这是**硬前置**，不再回退 copy；Linux 缺 virtiofsd 时 9p 仍算可用。
 ///   "怎么补"写在 how 里；copy 只由开发/应急开关启用，并在 detail 里明确标出。
-fn share_requirement(share_tool: &ToolPath, probe: &dyn HostProbe) -> Requirement {
+pub(crate) fn share_requirement(share_tool: &ToolPath, probe: &dyn HostProbe) -> Requirement {
     if copy_share_enabled() {
         return Requirement::met(
             "share",
@@ -416,14 +416,14 @@ fn share_requirement(share_tool: &ToolPath, probe: &dyn HostProbe) -> Requiremen
 }
 
 /// 目的：本平台用户链里性能最高的那一档（copy 不在其中）。
-fn top_user_combo() -> Option<&'static Combo> {
+pub(crate) fn top_user_combo() -> Option<&'static Combo> {
     default_combos(std::env::consts::OS)
         .iter()
         .find(|c| c.engine == "qemu" && USER_SHARES.contains(&c.share))
 }
 
 /// 目的：用户共享档缺失时怎么补（按平台给可操作的说法，不说"回退 copy"）。
-fn share_how(share: &str) -> String {
+pub(crate) fn share_how(share: &str) -> String {
     match share {
         "smb" => "点「补齐虚拟机依赖」把 smbd 装进项目内（只写项目内，需用户同意），或自行安装 smbd 并放进 PATH / 在设置里登记完整路径；集成环境可用 solomni --provision --ensure --yes。".to_string(),
         "virtiofs" => "点「补齐虚拟机依赖」把 virtiofsd 装进项目内（只写项目内，需用户同意），或自行安装 virtiofsd 并放进 PATH / 在设置里登记完整路径。Linux 没有 virtiofsd 时仍可用 9p；9p 也不可用才禁用 VM 档。".to_string(),
@@ -431,8 +431,8 @@ fn share_how(share: &str) -> String {
     }
 }
 
-/// 虚拟机监视器不可用时的解决指引（各平台说各自的办法）。
-fn hypervisor_how() -> &'static str {
+/// 目的：虚拟机监视器不可用时的解决指引（各平台说各自的办法）。
+pub(crate) fn hypervisor_how() -> &'static str {
     if crate::kernel::api::platform::IS_WINDOWS {
         "启用「虚拟机平台」组件（设置 → 应用 → 可选功能；或管理员 PowerShell 执行 dism /online /enable-feature /featurename:VirtualMachinePlatform /all），然后重启"
     } else if crate::kernel::api::platform::IS_LINUX {
@@ -595,7 +595,7 @@ pub fn capability_refusal(vm: &VmInputs<'_>) -> Option<String> {
 }
 
 /// 目的：一台机器/一条会话缺项时的同一套拒绝文案（缺几项就列几项，不各自编话）。
-fn refusal_text(what: &str, requirements: &[Requirement]) -> Option<String> {
+pub(crate) fn refusal_text(what: &str, requirements: &[Requirement]) -> Option<String> {
     let unmet: Vec<&str> = requirements
         .iter()
         .filter(|r| !r.met)
@@ -661,404 +661,4 @@ pub fn admit_guest(running: &[String], lease: &str, max: u32) -> Result<(), Stri
         ));
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::tests::doubles::FixedProbe;
-    use crate::units::business::sandbox::api::{GuestClients, GuestImage};
-    use crate::units::pure::exec_model::api::FixKind;
-    use std::path::PathBuf;
-
-    fn default_tools() -> VmTools {
-        VmTools {
-            qemu: ToolPath::default(),
-            share: ToolPath::default(),
-        }
-    }
-
-    #[test]
-    fn platform_hints_and_dependency_ids_are_platform_specific() {
-        if cfg!(windows) {
-            assert_eq!(hypervisor_kind(), "Windows 虚拟机平台");
-            assert!(hypervisor_hint().contains("虚拟机平台"));
-            assert!(hypervisor_how().contains("VirtualMachinePlatform"));
-        } else if cfg!(target_os = "linux") {
-            assert_eq!(hypervisor_kind(), "Linux KVM（/dev/kvm）");
-            assert!(hypervisor_hint().contains("/dev/kvm"));
-            assert!(hypervisor_how().contains("/dev/kvm"));
-        } else if cfg!(target_os = "macos") {
-            assert_eq!(hypervisor_kind(), "macOS 虚拟化框架");
-            assert!(hypervisor_hint().contains("macOS 11"));
-            assert!(hypervisor_how().contains("macOS 11"));
-        } else {
-            assert_eq!(hypervisor_kind(), "未知");
-            assert!(hypervisor_hint().contains("没有接入"));
-            assert!(hypervisor_how().contains("未接入"));
-        }
-        assert_eq!(
-            dep("vm.qemu"),
-            vec![format!("vm.qemu.{}", std::env::consts::OS)],
-            "依赖 id 必须带宿主平台后缀"
-        );
-        assert!(share_how("smb").contains("smbd"));
-        assert!(share_how("virtiofs").contains("virtiofsd"));
-        assert!(share_how("9p").contains("共享档"));
-    }
-
-    #[test]
-    fn verified_hosts_and_combo_tables_are_pinned() {
-        assert!(host_verified("linux"));
-        assert!(host_verified("windows"));
-        assert!(!host_verified("macos"), "macOS 还没真机验收，不是已验平台");
-        assert!(!host_verified("plan9"));
-
-        let combos = |host: &str| -> Vec<(&'static str, &'static str)> {
-            default_combos(host)
-                .iter()
-                .map(|c| (c.engine, c.share))
-                .collect()
-        };
-        assert_eq!(combos("linux"), vec![("qemu", "virtiofs"), ("qemu", "9p")]);
-        assert_eq!(combos("macos"), vec![("vz", "virtiofs"), ("qemu", "9p")]);
-        assert_eq!(combos("windows"), vec![("qemu", "smb")]);
-        assert!(combos("plan9").is_empty(), "没登记的平台不给伪组合");
-    }
-
-    #[test]
-    fn copy_share_setting_only_accepts_the_copy_token() {
-        assert!(copy_share_setting(Some("copy")));
-        assert!(copy_share_setting(Some("  COPY  ")), "大小写与空白都归一");
-        assert!(!copy_share_setting(Some("copycat")));
-        assert!(!copy_share_setting(Some("")));
-        assert!(!copy_share_setting(None));
-    }
-
-    #[test]
-    fn share_tool_and_carries_cover_every_share_and_client() {
-        assert_eq!(share_tool_of("virtiofs"), Some(VIRTIOFSD_BIN));
-        assert_eq!(share_tool_of("smb"), Some(SMBD_BIN));
-        assert_eq!(share_tool_of("9p"), None);
-        assert_eq!(share_tool_of("copy"), None);
-        assert_eq!(share_tool_of("nfs"), None);
-
-        let all = GuestClients {
-            nine_p: true,
-            virtio_fs: true,
-            cifs: true,
-        };
-        let mut img = GuestImage::linux("g", PathBuf::from("/g/rootfs.qcow2"), None, None);
-        img.clients = all;
-        for share in ["virtiofs", "9p", "smb", "copy"] {
-            assert!(share_carries(share, "qemu", &img));
-            assert!(!share_carries(share, "vz", &img));
-        }
-        assert!(!share_carries("nfs", "qemu", &img), "未知共享档一律 false");
-        let mut no_virtio = img.clone();
-        no_virtio.clients.virtio_fs = false;
-        assert!(!share_carries("virtiofs", "qemu", &no_virtio));
-        let mut no_9p = img.clone();
-        no_9p.clients.nine_p = false;
-        assert!(!share_carries("9p", "qemu", &no_9p));
-        let mut no_cifs = img.clone();
-        no_cifs.clients.cifs = false;
-        assert!(!share_carries("smb", "qemu", &no_cifs));
-
-        let mut win = img.clone();
-        win.os = GuestOs::Windows;
-        assert!(
-            !share_carries("copy", "qemu", &win),
-            "copy 脚本只支持 Linux guest"
-        );
-        let mut mac = img.clone();
-        mac.os = GuestOs::Macos;
-        assert!(
-            !share_carries("copy", "qemu", &mac),
-            "copy 脚本只支持 Linux guest"
-        );
-    }
-
-    #[test]
-    fn tool_fault_names_the_route_and_why_in_every_case() {
-        let mut probe = FixedProbe::default();
-        assert_eq!(
-            tool_fault(&ToolPath::default(), Need::Present, &probe),
-            "PATH 上没有，项目内也没有补齐"
-        );
-        let registered = ToolPath::new(Some("/reg/qemu"), None);
-        assert_eq!(
-            tool_fault(&registered, Need::Present, &probe),
-            "登记的 /reg/qemu 不在场，项目内也没有补齐"
-        );
-
-        probe.files.push(PathBuf::from("/reg/qemu"));
-        probe.not_executable.push(PathBuf::from("/reg/qemu"));
-        assert_eq!(
-            tool_fault(&registered, Need::Runnable, &probe),
-            "登记的 /reg/qemu 不能执行，项目内也没有补齐"
-        );
-        assert_eq!(
-            tool_fault(&registered, Need::Present, &probe),
-            "登记的 /reg/qemu 不能用，项目内也没有补齐"
-        );
-
-        let both = ToolPath::new(Some("/reg/qemu"), Some("/prov/qemu"));
-        let text = tool_fault(&both, Need::Present, &probe);
-        assert!(
-            text.contains("项目内补齐的那份在 /prov/qemu（清空登记即可改用）"),
-            "{text}"
-        );
-        probe.files.push(PathBuf::from("/prov/qemu"));
-        assert_eq!(
-            tool_fault(
-                &ToolPath::new(None, Some("/prov/qemu")),
-                Need::Present,
-                &probe
-            ),
-            "项目内补齐的那份不能用：/prov/qemu"
-        );
-    }
-
-    #[test]
-    fn share_chain_filters_by_host_engine_and_tool() {
-        let tools = ToolPath::default();
-        let empty = FixedProbe::default();
-        assert_eq!(share_chain("linux", &tools, &empty), vec!["9p"]);
-        assert_eq!(share_chain("macos", &tools, &empty), vec!["9p"]);
-        assert!(
-            share_chain("windows", &tools, &empty).is_empty(),
-            "Windows 缺 smbd 就没有用户共享档"
-        );
-        assert!(share_chain("plan9", &tools, &empty).is_empty());
-
-        let mut with_virtiofsd = FixedProbe::default();
-        with_virtiofsd.exes.push("virtiofsd".to_string());
-        assert_eq!(
-            share_chain("linux", &tools, &with_virtiofsd),
-            vec!["virtiofs", "9p"],
-            "Linux 有 virtiofsd 时 virtiofs 排前、9p 兜底"
-        );
-        assert_eq!(
-            share_chain("macos", &tools, &with_virtiofsd),
-            vec!["9p"],
-            "macOS 的 vz/virtiofs 组合不是 qemu 能试的，不能被并进 qemu 链"
-        );
-        let mut with_smbd = FixedProbe::default();
-        with_smbd.exes.push("smbd".to_string());
-        assert_eq!(share_chain("windows", &tools, &with_smbd), vec!["smb"]);
-    }
-
-    #[test]
-    fn share_available_requires_a_user_share_and_a_runnable_tool() {
-        let tools = ToolPath::default();
-        let mut probe = FixedProbe::default();
-        assert!(share_available("9p", &tools, &probe), "9p 不需要外部工具");
-        assert!(!share_available("virtiofs", &tools, &probe));
-        assert!(
-            !share_available("copy", &tools, &probe),
-            "copy 不是用户共享档"
-        );
-        assert!(!share_available("nfs", &tools, &probe));
-        probe.exes.push("virtiofsd".to_string());
-        assert!(share_available("virtiofs", &tools, &probe));
-        assert!(!share_available("smb", &tools, &probe));
-    }
-
-    #[test]
-    fn effective_combo_label_reads_the_first_available_user_share() {
-        let tools = ToolPath::default();
-        let probe = FixedProbe::default();
-        let expected = if cfg!(any(target_os = "linux", target_os = "macos")) {
-            "qemu/9p"
-        } else {
-            "未定"
-        };
-        assert_eq!(effective_combo_label(&tools, &probe), expected);
-        if cfg!(target_os = "linux") {
-            let mut probe = FixedProbe::default();
-            probe.exes.push("virtiofsd".to_string());
-            assert_eq!(effective_combo_label(&tools, &probe), "qemu/virtiofs");
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn share_requirement_explains_top_choice_and_which_share_is_used() {
-        let mut probe = FixedProbe::default();
-        let unmet_top = share_requirement(&ToolPath::default(), &probe);
-        assert!(unmet_top.met);
-        assert!(unmet_top.detail.contains("使用 9p"), "{}", unmet_top.detail);
-
-        probe.exes.push("virtiofsd".to_string());
-        let chosen = share_requirement(&ToolPath::default(), &probe);
-        assert!(chosen.met);
-        assert_eq!(chosen.detail, "共享档 virtiofs 可用（PATH：virtiofsd）");
-    }
-    #[test]
-    fn vm_requirements_reports_machine_facts_with_details_fixes_and_dependency_ids() {
-        let mut probe = FixedProbe {
-            hypervisor: true,
-            ..Default::default()
-        };
-        let tools = default_tools();
-        let inputs = VmInputs {
-            tools: &tools,
-            probe: &probe,
-        };
-        let rs = vm_requirements(&inputs);
-        let hyper = rs
-            .iter()
-            .find(|r| r.id == "hypervisor")
-            .expect("hypervisor 项");
-        assert!(hyper.met);
-        let guest = rs.iter().find(|r| r.id == "guest").expect("guest 项");
-        let ok = cfg!(any(windows, target_os = "linux"));
-        assert_eq!(guest.met, ok, "{}", guest.detail);
-        assert!(ok || guest.detail.contains("尚未真机验收"));
-        let qemu = rs.iter().find(|r| r.id == "qemu").expect("qemu 项");
-        assert!(!qemu.met, "没有 qemu 就不能判 met");
-        let wants_download = cfg!(any(windows, target_os = "linux"));
-        assert_eq!(
-            qemu.fix.kind,
-            if wants_download {
-                FixKind::Download
-            } else {
-                FixKind::None
-            }
-        );
-        if wants_download {
-            assert_eq!(
-                qemu.fix.deps,
-                vec![format!("vm.qemu.{}", std::env::consts::OS)]
-            );
-        }
-        if cfg!(target_os = "linux") {
-            assert!(
-                hyper.detail.contains("Linux KVM（/dev/kvm）"),
-                "{}",
-                hyper.detail
-            );
-            assert!(
-                guest.detail.contains("默认组合 qemu/9p"),
-                "{}",
-                guest.detail
-            );
-        }
-
-        probe.hypervisor = false;
-        let rs = vm_requirements(&VmInputs {
-            tools: &tools,
-            probe: &probe,
-        });
-        let hyper = rs
-            .iter()
-            .find(|r| r.id == "hypervisor")
-            .expect("hypervisor 项");
-        assert!(!hyper.met);
-        assert_eq!(hyper.fix.kind, FixKind::HostSetting);
-        assert_eq!(hyper.fix.summary, hypervisor_how());
-        if cfg!(target_os = "linux") {
-            assert!(
-                hyper.detail.contains("虚拟机监视器不可用"),
-                "{}",
-                hyper.detail
-            );
-        }
-    }
-
-    #[test]
-    fn tier_readiness_needs_a_guest_and_the_base_fix_follows_the_platform() {
-        let probe = FixedProbe {
-            hypervisor: true,
-            ..Default::default()
-        };
-        let tools = default_tools();
-        let spec = TargetSpec {
-            side: Side::Guest,
-            guest: None,
-            ..Default::default()
-        };
-        let readiness = tier_readiness(Path::new("/nonexistent"), &spec, &tools, &probe);
-        let base = readiness
-            .requirements
-            .iter()
-            .find(|r| r.id == "base")
-            .expect("base 项");
-        assert!(!base.met);
-        assert_eq!(base.detail, "没有选定虚拟根");
-        let wants_download = cfg!(any(windows, target_os = "linux"));
-        assert_eq!(
-            base.fix.kind,
-            if wants_download {
-                FixKind::Download
-            } else {
-                FixKind::None
-            }
-        );
-        if wants_download {
-            assert_eq!(
-                base.fix.deps,
-                vec![format!("vm.guest.{}", std::env::consts::OS)]
-            );
-        }
-        let host = TargetSpec {
-            side: Side::Host,
-            ..Default::default()
-        };
-        assert!(
-            tier_readiness(Path::new("/nonexistent"), &host, &tools, &probe)
-                .requirements
-                .is_empty()
-        );
-    }
-
-    #[test]
-    fn refusal_texts_explain_only_unmet_requirements() {
-        let probe = FixedProbe::default();
-        let tools = default_tools();
-        let vm = VmInputs {
-            tools: &tools,
-            probe: &probe,
-        };
-        let text = capability_refusal(&vm).expect("缺前置时必须有拒绝理由");
-        assert!(text.contains("虚拟机档现在不可用"), "{text}");
-        assert!(text.contains("请换本机档"), "{text}");
-        let spec = TargetSpec {
-            side: Side::Guest,
-            guest: None,
-            ..Default::default()
-        };
-        let text = tier_refusal(Path::new("/nonexistent"), &spec, &tools, &probe)
-            .expect("缺虚拟根时必须有拒绝理由");
-        assert!(text.contains("没有选定虚拟根"), "{text}");
-        let host = TargetSpec {
-            side: Side::Host,
-            ..Default::default()
-        };
-        assert!(tier_refusal(Path::new("/nonexistent"), &host, &tools, &probe).is_none());
-        assert!(refusal_text("x", &[Requirement::met("a", "a", "ok")]).is_none());
-        let msg = refusal_text("x", &[Requirement::unmet("a", "a", "缺A", Fix::none())])
-            .expect("有 unmet 就必须有理由");
-        assert!(msg.starts_with("x（缺A）"), "{msg}");
-        assert!(msg.contains("把缺的装进项目内"), "{msg}");
-    }
-
-    #[test]
-    fn top_user_combo_picks_the_performance_first_user_share_for_this_host() {
-        let got = top_user_combo().map(|c| c.share);
-        if cfg!(target_os = "linux") {
-            assert_eq!(got, Some("virtiofs"));
-        } else if cfg!(target_os = "macos") {
-            assert_eq!(
-                got,
-                Some("9p"),
-                "macOS 的首选 vz 不是 qemu 链，qemu 的 9p 才是用户组合"
-            );
-        } else if cfg!(windows) {
-            assert_eq!(got, Some("smb"));
-        } else {
-            assert_eq!(got, None);
-        }
-    }
 }

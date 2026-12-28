@@ -1,21 +1,39 @@
 //! 目的：真实适配器边界用例的入口：按适配器族分文件，每个文件只钉一族落盘契约。
-//! 管：子模块声明与各族的归属（文件/设置/模块与包/提示词/日志/HTTP/进程服务 MCP/便携维护/补齐管线）。
+//! 管：子模块声明与各族的归属（文件/设置/模块与包/提示词/日志/HTTP/进程服务 MCP/便携维护/补齐管线/构建缓存/虚拟机与视图盘/入口与本地 CLI）。
 //! 不管：各族用例的细节；内存替身与端口契约（见 docs/testing/doubles.md）。
 //! 联动：隔离根由 `tests::scratch` 提供；真实适配器清单见 docs/testing/doubles.md。
 
+mod assets;
+mod builds;
 mod clock;
+mod content;
 mod download;
+mod entry;
 mod fs;
+mod guest_tools;
+mod home;
 mod http;
 mod keyring;
 mod logs;
 mod mcp;
+mod mini;
 mod modules;
 mod profiles;
 mod prompt;
 mod provision;
+mod sandbox;
 mod setup;
+mod shell_control;
+#[cfg(unix)]
+mod shim;
 mod vault;
+mod versions;
+#[cfg(windows)]
+mod viewdrive;
+mod vm;
+mod vm_exec;
+mod vm_service;
+mod workspace;
 mod yaml;
 
 use super::scratch;

@@ -400,7 +400,7 @@ impl VmEngine for QemuEngine {
 }
 
 /// 目的：便携 QEMU 的固件目录——可执行文件的 `bin/` 的兄弟 `share/qemu`（存在才算）。
-fn firmware_dir(exe: &str) -> Option<PathBuf> {
+pub(crate) fn firmware_dir(exe: &str) -> Option<PathBuf> {
     let bin = Path::new(exe).parent()?;
     let dir = bin.parent()?.join("share").join("qemu");
     if dir.is_dir() { Some(dir) } else { None }
@@ -527,117 +527,16 @@ fn create_overlay(engine_exe: &str, base: &Path, overlay: &Path) -> Result<(), S
 mod qga;
 mod seed;
 
-use qga::{QemuHandle, connect_within};
-use seed::SeedServer;
+pub(crate) use qga::QemuHandle;
+use qga::connect_within;
+pub(crate) use seed::SeedServer;
 
 #[cfg(test)]
 mod tests {
     use super::qga::*;
     use super::*;
     use crate::kernel::domain::receipt::{ShellEnd, shell_receipt};
-    use crate::units::business::vm::domain::guest::{OutputLimit, SeedDocs};
-    use std::net::TcpStream;
-
-    /// 目的：QGA 通道被 QEMU 重置（chardev 未就绪时连上的那条会被 RST）不是故障——`ping` 要自己重连一次再握手。
-    #[test]
-    fn qga_ping_reconnects_after_a_reset_channel() {
-        use std::io::{BufRead, BufReader, Write};
-        use std::net::TcpListener;
-        let listener = TcpListener::bind("127.0.0.1:0").expect("绑端口");
-        let port = listener.local_addr().expect("地址").port();
-        let server = std::thread::spawn(move || {
-            // 第一条：接受后立刻丢掉（模拟 QEMU 在 chardev 就绪前 RST 掉的那条连接）。
-            let (first, _) = listener.accept().expect("accept#1");
-            drop(first);
-            // 第二条：正常服务一次 guest-sync（回它收到的那个 id）。
-            let (mut second, _) = listener.accept().expect("accept#2");
-            let read = second.try_clone().expect("clone");
-            let mut r = BufReader::new(read);
-            let mut line = String::new();
-            r.read_line(&mut line).expect("读请求");
-            let v: serde_json::Value = serde_json::from_str(line.trim()).expect("请求是 JSON");
-            let id = v
-                .get("arguments")
-                .and_then(|a| a.get("id"))
-                .and_then(|i| i.as_u64())
-                .expect("guest-sync 要带 id");
-            second
-                .write_all(format!("{{\"return\": {}}}\n", id).as_bytes())
-                .expect("写回包");
-            std::thread::sleep(Duration::from_millis(200));
-        });
-        let first = TcpStream::connect(("127.0.0.1", port)).expect("先连上（会被服务器丢掉）");
-        first
-            .set_read_timeout(Some(Duration::from_secs(2)))
-            .expect("读超时");
-        let mut handle = QemuHandle {
-            daemon: None,
-            reader: BufReader::new(first.try_clone().expect("clone")),
-            writer: first,
-            port,
-            seed: None,
-            overlay: None,
-            exec_disk: None,
-        };
-        assert!(handle.ping(), "被 RST 的那条连接要能靠重连救回来");
-        server.join().expect("服务器线程");
-    }
-    /// 目的：便携包的固件目录认 `bin/` 的兄弟 `share/qemu`；没有就给 None（不瞎指）。
-    #[test]
-    fn firmware_dir_is_beside_bin() {
-        let root = crate::tests::scratch("qemu-fw");
-        std::fs::create_dir_all(root.join("bin")).expect("建 bin");
-        std::fs::create_dir_all(root.join("share").join("qemu")).expect("建固件目录");
-        let exe = root.join("bin").join("qemu-system-x86_64");
-        let fw = firmware_dir(&exe.to_string_lossy()).expect("有固件目录");
-        assert_eq!(fw, root.join("share").join("qemu"));
-        assert!(
-            firmware_dir("/nonexistent/bin/qemu-system-x86_64").is_none(),
-            "没有固件目录就不能瞎指 -L"
-        );
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    /// 目的：首启种子服务只认 `/user-data` 与 `/meta-data`，其余 404；是真的本机 HTTP。
-    #[test]
-    fn seed_server_serves_cloud_init_documents() {
-        fn http_get(port: u16, path: &str) -> (u16, String) {
-            use std::io::{Read, Write};
-            let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).expect("连种子服务");
-            s.set_read_timeout(Some(Duration::from_secs(3)))
-                .expect("读超时");
-            write!(s, "GET {} HTTP/1.0\r\nHost: x\r\n\r\n", path).expect("写请求");
-            let mut buf = String::new();
-            let _ = s.read_to_string(&mut buf);
-            let status = buf
-                .split_whitespace()
-                .nth(1)
-                .and_then(|c| c.parse().ok())
-                .unwrap_or(0);
-            let body = buf.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
-            (status, body)
-        }
-        let mut server = SeedServer::start(&SeedDocs {
-            user_data: "#cloud-config\nruncmd: [true]\n".to_string(),
-            meta_data: "instance-id: t\n".to_string(),
-        })
-        .expect("起种子服务");
-        assert!(
-            server.url().starts_with("http://10.0.2.2:"),
-            "{}",
-            server.url()
-        );
-        let (s1, b1) = http_get(server.port(), "/user-data");
-        assert_eq!(s1, 200);
-        assert!(b1.contains("#cloud-config"), "{}", b1);
-        let (s2, b2) = http_get(server.port(), "/meta-data");
-        assert_eq!(s2, 200);
-        assert!(b2.contains("instance-id"), "{}", b2);
-        let (s3, _) = http_get(server.port(), "/nope");
-        assert_eq!(s3, 404);
-        server.stop();
-    }
-
+    use crate::units::business::vm::domain::guest::OutputLimit;
     /// 目的：有种子就给 -smbios 数据源指路；没有种子就不给。
     #[test]
     fn seed_url_adds_smbios_datasource() {

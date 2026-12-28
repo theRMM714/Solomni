@@ -129,7 +129,7 @@ fn host_network(path: &Path) -> String {
 }
 
 /// 目的：外部根与产品根互不包含——文本一次，落点身份再一次（UNC 别名、映射盘、8.3 短名都骗不过身份）。
-fn check_bounds(root: &Path, product: &Path) -> Result<(), String> {
+pub(crate) fn check_bounds(root: &Path, product: &Path) -> Result<(), String> {
     let text = root == product || product.starts_with(root) || root.starts_with(product);
     let place = crate::kernel::api::locus::place_contains(root, product)
         || crate::kernel::api::locus::place_contains(product, root);
@@ -194,47 +194,5 @@ mod tests {
             check_bounds(&root, &base.join("other")).is_ok(),
             "互不包含要放行"
         );
-    }
-
-    #[test]
-    fn check_bounds_catches_place_identity_containment_when_text_differs() {
-        let base = crate::tests::scratch("ws-roots-place-bounds");
-        std::fs::create_dir_all(base.join("a")).expect("建中间目录");
-        std::fs::create_dir_all(base.join("real").join("prod")).expect("建真实目录");
-        let alias = base.join("a").join("..").join("real");
-        let real = base.join("real");
-        let prod = real.join("prod");
-        assert!(
-            !alias.starts_with(&prod) && !prod.starts_with(&alias) && alias != prod,
-            "两边文本写法互不包含：{alias:?} / {prod:?}"
-        );
-        let first = crate::kernel::api::locus::place_contains(&alias, &prod);
-        let reverse = crate::kernel::api::locus::place_contains(&prod, &alias);
-        assert!(
-            first && !reverse,
-            "只有 root 物理包含 product：{first}/{reverse}"
-        );
-        assert!(
-            check_bounds(&alias, &prod).is_err(),
-            "落点身份要抓住 alias 根"
-        );
-
-        let alias_prod = alias.join("prod");
-        assert!(
-            !alias_prod.starts_with(&real) && !real.starts_with(&alias_prod) && alias_prod != real,
-            "反向的两边文本写法也互不包含"
-        );
-        let first = crate::kernel::api::locus::place_contains(&alias_prod, &real);
-        let reverse = crate::kernel::api::locus::place_contains(&real, &alias_prod);
-        assert!(
-            !first && reverse,
-            "只有 product 物理包含 root：{first}/{reverse}"
-        );
-        assert!(
-            check_bounds(&alias_prod, &real).is_err(),
-            "落点身份要抓住 alias 的产品根"
-        );
-
-        let _ = std::fs::remove_dir_all(&base);
     }
 }
