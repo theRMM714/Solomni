@@ -78,9 +78,11 @@ cargo deny check
 
 ### T1：单元测试
 
-- 位置：`src/tests/` 下**按业务分文件**的用例（一个子业务一个文件，用例多的按域分子目录，见 [gaps-acceptance.md](gaps-acceptance.md) 的目录与命名），以及实现文件内部的 `#[cfg(test)] mod tests`。用例清单声明在 `tests/specs/<单元>.yaml`（一条用例一行：`id` / `tier` / `note`，可选 `platforms` 限定平台——例如 `src/tests/fence_reach.rs` 只在 unix 成立，Windows 的可达范围由真机探针 `tests/windows/probes/reach.rs` 钉住），`src/tests` 下每个带 `#[test]` 的模块都必须被声明（门禁 `structure/specs`）——搬运文件只改这一行，删掉的用例不会静默消失。同一目录里还有真实适配器契约（`src/tests/detail/`，含 `src/tests/detail/mcp.rs`）与入口 / 围栏契约用例（`diagnostics.rs` / `fence_reach.rs`）：前者按 T2 判定，后者按真实进程边界判定。
+- 位置：`src/tests/` 下**按业务分文件**的用例（一个子业务一个文件，用例多的按域分子目录，见 [gaps-acceptance.md](gaps-acceptance.md) 的目录与命名），以及实现文件内部的 `#[cfg(test)] mod tests`。用例清单声明在 `tests/specs/<单元>.yaml`（一个测试模块 / 一段旅程一行：`id` / `tier` / `note`，可选 `platforms` 限定平台——例如 `src/tests/fence_reach.rs` 只在 unix 成立，Windows 的可达范围由真机探针 `tests/windows/probes/reach.rs` 钉住；跨单元共享的文件在每处标 `shared: true`），`src/tests` 下每个带 `#[test]` 的文件都必须被**精确模块 id**声明（父模块前缀不算）、声明的模块自身必须有测试，`unit` 必须属于 `units.yaml`（或 `kernel` / `_contracts` / `_platforms`）（门禁 `structure/specs`）——搬运文件只改这一行，删掉整个测试文件会立刻失配；单条用例在模块内部的增删由用例本身的行为断言兜底。同一目录里还有真实适配器契约（`src/tests/detail/`，含 `src/tests/detail/mcp.rs`）与入口 / 围栏契约用例（`diagnostics.rs` / `fence_reach.rs`）：前者按 T2 判定，后者按真实进程边界判定。
 
-- **只测入站面与内核**：T1 的被测对象是入站面对象（`units/<单元>/<子业务>/api.rs`）、端口契约与内核真实实例。`service` / `domain` / `detail` 的自由函数、内部结构与状态机不单独写用例——实现会频繁搬迁，钉住它的用例最先腐烂；这些行为经入站面用例或 T5 旅程覆盖（判据见 [../../TESTING.md](../../TESTING.md) 的「测试只钉可观察行为」与「不做内部实现测试」）。机器判据：`src/tests/**` 出现 `::service` / `::domain` / `::detail` 即失败（门禁 `structure/tests-api`，豁免只有替身与装配层）。
+- **只测入站面与内核**：T1 的被测对象是入站面对象（`units/<单元>/<子业务>/api.rs`）、端口契约与内核真实实例。`service` / `domain` / `detail` 的自由函数、内部结构与状态机不单独写用例——实现会频繁搬迁，钉住它的用例最先腐烂；这些行为经入站面用例或 T5 旅程覆盖（判据见 [../../TESTING.md](../../TESTING.md) 的「测试只钉可观察行为」与「不做内部实现测试」）。机器判据：`src/tests/**` 出现 `crate::units::…` 而不经 `::api` / `::ports` 即失败（门禁 `structure/tests-api`，豁免只有替身与装配层）；入口契约可直测 `crate::entry::*`，真实内核 / 适配器契约可使用 `crate::kernel::detail`。
+
+- **L1 执行面**：`node run-tests.js` 的 `L1 单元（主程序 + 全部 workspace crate）` 运行根包的两个 bin（`solomni` / `solomni-mini`）与 `crates/` 下全部 workspace 包的 lib / bin / integration 测试；平台目标（T3/T4）与 L4 由各自步骤运行。
 
 - 内联测试的准入（判据 `tests/gates/structure/size.js`）：只钉**纯函数与状态转换**，只做**全内存断言**，不碰真实进程 / 文件系统 / 网络；单块 ≤ 200 行（软）/ 400 行（硬）。例外：`crates/kernel/src/kernel/**` 的内核测试用**真实实例**（临时目录、真实进程、真文件系统），且不得引用 `crate::tests` 的业务替身（门禁 `structure/kernel-tests`）——内核稳定，替身会把"替身的行为"当成内核的事实。碰真实边界的用例一律写进 `src/tests/`，否则实现文件会长成第二个测试文件、而门禁数不到它。实现文件的实现按生产行计数，正是为了让"测试搬出去"成为首选解法。
 

@@ -1,6 +1,6 @@
 /**
- * 结构审查·用例不碰实现：src/tests 的用例只经**入站面**（`::api`）、**出站端口**（`::ports`）与组合根
- * （`crate::entry::assembly`）装配被测对象；不得直接引用 `::service` / `::domain` / `::detail`。
+ * 结构审查·用例不碰实现：src/tests 的用例只经**入站面**（`::api`）、**出站端口**（`::ports`）装配被测对象；
+ * 不得直接引用单元内部的任何其它分区（`::service` / `::domain` / `::detail` / `::engine` / `::prompt_log` / `::work_cli` 等）。
  * 目的：实现会频繁搬家，用例只钉**行为与旅程**；装配细节收敛到替身与组合根两处，搬家不再改用例。
  * 豁免：替身与装配脚手架（doubles / builders / prelude / fakes / detail 契约本身）——它们就是"怎么装"的那一层。
  * 真实适配器边界用例统一放 `src/tests/detail/`：那里与替身层同等级，不受本门禁约束。
@@ -24,12 +24,21 @@ const SCAFFOLD = [
   "src/tests/helpers/",
 ];
 
-const IMPL_USE = /crate::units::(?:(?:pure|resource|business)::[a-z_]+|[a-z_]+::[a-z_]+)::(service|domain|detail)\b/;
+// 任意 crate::units::… 路径只要在单元之后的片段里不含 api / ports，就是穿过入站面直接取实现。
+const UNIT_PATH = /crate::units::[A-Za-z0-9_:]+/g;
+
+function internalPath(pathText) {
+  const parts = pathText.split("::").slice(3); // 去掉 crate / units / pure|resource|business
+  return !(parts.includes("api") || parts.includes("ports"));
+}
 
 function testsApiOnly(root) {
   const problems = [];
   const base = path.join(root, "src", "tests");
-  if (!fs.existsSync(base)) return problems;
+  if (!fs.existsSync(base)) {
+    problems.push("src/tests 不存在：无法核对用例是否只经入站面/端口取实现");
+    return problems;
+  }
   const walk = (d) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const p = path.join(d, e.name);
@@ -40,13 +49,15 @@ function testsApiOnly(root) {
       if (!e.name.endsWith(".rs")) continue;
       const r = rel(root, p);
       if (SCAFFOLD.some((s) => (s.endsWith("/") ? r.startsWith(s) : r === s))) continue;
-      const lines = mask(fs.readFileSync(p, "utf8")).split(/\r?\n/);
+      const src = mask(fs.readFileSync(p, "utf8"));
+      const lines = src.split(/\r?\n/);
       for (let i = 0; i < lines.length; i++) {
-        const m = IMPL_USE.exec(lines[i]);
-        if (!m) continue;
-        problems.push(
-          `${r}:${i + 1} 用例不得直接引用单元的实现分区（::${m[1]}::）——改走 ::api / ::ports 或组合根 crate::entry::assembly，装配细节放替身层：${lines[i].trim()}`
-        );
+        for (const m of lines[i].matchAll(UNIT_PATH)) {
+          if (!internalPath(m[0])) continue;
+          problems.push(
+            `${r}:${i + 1} 用例不得直接引用单元的单元内实现（${m[0]}）——改走 ::api / ::ports，装配细节放替身层/组合根：${lines[i].trim()}`
+          );
+        }
       }
     }
   };

@@ -11,6 +11,8 @@ function promptKeys(root) {
   const problems = [];
   const promptsDoc = path.join(root, "docs", "prompt", "prompts.md");
   const promptsRoot = path.join(root, "prompts");
+  if (!fs.existsSync(promptsDoc)) problems.push("缺 docs/prompt/prompts.md：无法核对提示词键表");
+  if (!fs.existsSync(promptsRoot)) problems.push("缺 prompts/：无法核对提示词册");
   if (!fs.existsSync(promptsDoc) || !fs.existsSync(promptsRoot)) return problems;
   const stated = new Map(); // 文件（相对 prompts/）→ 表里提到的顶层键
   let tableFile = null;
@@ -55,7 +57,10 @@ function promptKeys(root) {
 function systools(root) {
   const problems = [];
   const systoolsDir = path.join(root, "systools");
-  if (!fs.existsSync(systoolsDir)) return problems;
+  if (!fs.existsSync(systoolsDir)) {
+    problems.push("缺 systools/：无法核对 systools 真相源表");
+    return problems;
+  }
   const tablesDoc = ["SYSTOOL.md", "docs/tools/tools-and-roles.md"]
     .map((f) => { const abs = path.join(root, f); return fs.existsSync(abs) ? fs.readFileSync(abs, "utf8") : ""; })
     .join("\n");

@@ -91,12 +91,7 @@ function unitBuckets(root) {
 
   const parsed = parseUnits(root);
   problems.push(...parsed.problems);
-  for (const unit of parsed.kinds.keys()) {
-    if (!homes.has(unit)) problems.push("单元桶：units.yaml 里的 " + unit + " 没有住在任何桶里");
-  }
-  for (const unit of homes.keys()) {
-    if (!parsed.kinds.has(unit)) problems.push("单元桶：src/units/ 下的 " + unit + " 没有在 units.yaml 登记");
-  }
+  // units.yaml ↔ src/units/ 的双向覆盖由 structure/units（shapeProblems）判；这里只判桶归属与桶 mod 声明，不重复报同一事实。
 
   const rootMods = declared(path.join(root, "src", "units.rs")).sort();
   const wantRoot = [...BUCKETS].sort();

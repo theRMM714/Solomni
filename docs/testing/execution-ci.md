@@ -14,7 +14,7 @@
 - 改一层、验一层用 [dev.js](../../dev.js)：固定子命令映射到 `cargo`，并注入 [env.js](../../env.js) 解析出的环境（工具链、缓存与临时目录全钉在项目内）：
 
 ```text
-node dev.js test      # L1 单元（cargo test --bin solomni）
+node dev.js test      # L1 单元（主程序两个 bin + 全部 workspace crate）
 node dev.js fmt       # T0 格式（cargo fmt --all -- --check）
 node dev.js clippy    # T0 静态检查（cargo clippy --all-targets --all-features --keep-going -- -D warnings）
 node dev.js run -- <命令…>   # 透传：任意命令用同一份项目内环境执行
@@ -26,7 +26,7 @@ node dev.js run -- <命令…>   # 透传：任意命令用同一份项目内环
 - **未注入就不要敲**：裸 shell 的 `cargo build/test/fmt/clippy/install` 会用 PATH 上的系统工具链（Windows 多为 msvc，缺 `link.exe`；门禁与 CI 用项目内 GNU），缓存与临时目录也会落到项目外（项目外写零容忍，见 [quality-isolation.md](quality-isolation.md) 的「项目外写」）；只把 `platform/<os>/cargo/bin` 加进系统 PATH 却不给 `RUSTUP_HOME`、用 ambient cargo 装东西，同样不成立。
 - **原因**：①工具链一致性——不注入就用 PATH 上的系统工具链（Windows 多为 msvc）；②项目外写零容忍——`CARGO_HOME`、临时目录必须钉在项目内（[quality-isolation.md](quality-isolation.md) 的「项目外写」）；③门禁解析器与 CI 用同一份环境（[env.js](../../env.js)），手工绕开会让本地结论与 CI 对不上。
 
-- 纯**叙述型文档**改动用审查模式（不跑 cargo、单元、平台目标与 L4，只读仓库并写本次报告）：
+- 纯**叙述型文档**改动用审查模式（不跑 cargo、单元、平台目标与 L4，不改源码/受版本管理文件并写本次报告；`structure/graph` 按设计覆盖被忽略的仓库根 `Structure.html`）：
 
 ```text
 node run-tests.js --docs             # 文档审查 + 结构审查（本地纯文档任务）
@@ -66,7 +66,7 @@ node run-tests.js
 8. `T0 交叉静态检查`（本宿主登记的各 target）（**开发机专属**：有交叉 C 编译器时跑 `cargo clippy --target … --all-targets -- -D warnings`，没有就退回 `cargo check --target … --all-targets`——前者与原生门禁同口径，兜平台专属 `#[cfg]`（含测试）的告警与类型错误；target 与交叉 C 编译器都来自 `dev-tools.js` 的 `targets` / `zig` 两段，target 未装或工具链起不来 = `env-skip`；**CI 上记 `skip-platform` 直接跳过**，因为 PR 的 Windows / Linux 原生矩阵各自 `--all-targets` 已覆盖；macOS 由手动工作流按需跑同一份）；
 9. `T0 依赖重复（cargo tree）`（硬失败；重复项必须写进 `tests/dependency-policy.json` 的 `allow`——crate、理由、复核条件三样齐全，未记录即失败）；
 10. `T0 供应链（audit/deny）`（工具缺失或取不到 advisory 数据 = env-skip）；
-11. `L1 单元（主程序 + kernel crate）`（默认并行；`--serial` 改为串行，仅诊断用）；
+11. `L1 单元（主程序 + 全部 workspace crate）`（默认并行；`--serial` 改为串行，仅诊断用）；
 12. 逐个运行四个测试目标 `cross-platform` / `windows` / `linux` / `macos`（同样默认并行；非本平台、整目标按平台门控跳过（用例全被 `cfg_attr(not(target_os = "…"), ignore = "…")` 挡下）的记 `skip-platform`，本平台目标 `ignored > 0` 即失败）；
 13. 前端冒烟；
 14. 开发回路自检（`tests/dev-loop.mjs`：`dev.js` 的子命令表与"环境没就绪就如实拒绝"）；

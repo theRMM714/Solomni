@@ -62,14 +62,23 @@ function groupFilesByPackage(files, packages, root) {
 }
 
 /** 每个被纳入的 package 用哪个 cargo test 目标：不能把根 bin 的过滤参数套到别的 crate 上。 */
-const TEST_ARGS_BY_PACKAGE = { solomni: ["--bin", "solomni"], "solomni-kernel": ["--lib"] };
+const TEST_ARGS_BY_PACKAGE = {
+  solomni: ["--bin", "solomni"],
+  "solomni-kernel": ["--lib"],
+  "solomni-cli": ["--lib"],
+  "solomni-diff": ["--lib"],
+  "solomni-download": ["--lib", "--tests"],
+  "solomni-filetools": ["--lib"],
+  "solomni-fs": ["--lib", "--tests"],
+  "solomni-work": ["--lib", "--tests"],
+};
 function testArgsForPackage(name) {
   const args = TEST_ARGS_BY_PACKAGE[name];
   if (!args) throw new Error("没有为包 " + name + " 定义突变测试目标：先在 tests/lib/mutation.js 的 TEST_ARGS_BY_PACKAGE 登记，不许默认跑全 workspace");
   return args.slice();
 }
 
-/** `cargo mutants --list --json` 的条目（JSON 数组 / {mutants:[…]} / 逐行 JSONL / 旧版纯文本行）。 */
+/** `cargo mutants --list --json` 的条目（整段 JSON 数组 / {mutants:[…]} / 逐行 JSONL）；认不出的输出返回空，由调用方显式报错。 */
 function listEntries(text) {
   const t = String(text).trim();
   if (!t) return [];
@@ -78,7 +87,7 @@ function listEntries(text) {
     if (Array.isArray(parsed)) return parsed;
     if (parsed && Array.isArray(parsed.mutants)) return parsed.mutants;
   } catch {
-    // 逐行 JSONL 或纯文本，继续往下解析
+    // 逐行 JSONL，继续往下解析
   }
   const lines = t.split(/\r?\n/).filter((l) => l.trim());
   if (lines.length && lines.every((l) => l.trim().startsWith("{"))) {
@@ -88,7 +97,7 @@ function listEntries(text) {
     }
     return out;
   }
-  return lines.filter((l) => /\.rs:\d+:\d+:/.test(l)).map((l) => ({ file: l.slice(0, l.indexOf(":")) }));
+  return [];
 }
 
 /** 每文件的变异体数量；`--list` 总数为 0 的声明文件（重导出壳 / 被漏掉的 package）要用它判出来。 */
@@ -193,7 +202,7 @@ function collect(root, opts) {
 /** `cargo mutants --list --json` 的输出随范围线性增长，Node 默认 1 MiB 的管道缓冲装不下；显式放大并留足余量。 */
 const LIST_MAX_BUFFER = 64 * 1024 * 1024;
 
-/** 数 --list 输出的变异体：优先整段 JSON，其次逐行 JSONL，最后退回纯文本「file:line:col: …」。 */
+/** 数 --list 输出的变异体：整段 JSON 或逐行 JSONL；认不出就是 0，不猜。 */
 function countMutants(text) {
   return mutantsByFile(text).total;
 }

@@ -22,29 +22,14 @@
     `node run-tests.js` 全绿。
   blocked_by: 缺少实现
 
-- id: vm.windows-macos-guest
-  scope: global
-  level: T4
-  why: |
-    当前 fenced guest 执行只承诺 Linux guest 的 /bin/sh；Windows guest 与 macOS guest 的
-    guest 内工具 / shell、围栏、agent 通道本期都不开发。macOS 已有 fence.guest-tier-not-wired
-    等平台缺口；Windows 没有对应能力。
-  how: |
-    本期不做；文档与产品状态如实写“不可用”，不把 Windows/macOS guest 当成已支持。
-    将来做需要：Windows guest 镜像与 guest 内 agent / 围栏 / PowerShell 通道；macOS 按现有平台缺口补。
-  accept: |
-    文档、启动报告与界面都如实说 Windows/macOS guest 本期不可用；任何代码路径不声称支持；
-    对应的平台缺口保留。将来补齐时另立验收。
-  blocked_by: |
-    本期不做（用户决定）；macOS 另有平台机制缺口，Windows guest 需要完整的新机制。
-
 - id: release.binary-distribution
   scope: global
   level: T5
   why: |
-    产品承诺"发行版二进制为纯 Rust，用户开箱即用，不装环境"，但仓库里没有任何发布链路：没有 release 工作流
-    （`.github/workflows` 只有 test / pins / mutants），没有打包脚本，也没有"拿到二进制怎么跑"的说明。现实里唯一的
-    入口是 `node start.js`——它要先有 Rust 才能构建核心，所以"用户"目前等于开发者。
+    产品承诺"发行版二进制为纯 Rust，用户开箱即用，不装环境"，但主产品 `solomni` 还没有发行链路：
+    现有 `guest-image.yml` / `guest-tools.yml` / `solomni-mini.yml` 只发 guest 资产与迷你 CLI，
+    没有主产品打包脚本，也没有"拿到二进制怎么跑"的说明。现实里主产品唯一的入口是 `node start.js`——
+    它要先有 Rust 才能构建核心，所以"用户"目前等于开发者。
     还有一件未决的事是**构建口味**：CI 借 Windows runner 自带的 msvc 工具链，而项目内安装的（`env.js` 的
     `installRust`、`setup-dev.js`）统一是 GNU。若发行产物由 msvc 产出，"本机绿"与发行版就不是同一套编译器 /
     CRT / 链接器行为（raw-dylib、FFI 与 CRT 交互都在其中）；反过来 GNU 产物需要实测不依赖 MinGW 运行时 DLL。
@@ -64,10 +49,10 @@
   scope: global
   level: T5
   why: |
-    移除实现耦合的 `SOLOMNI_VM_LIVE` 探针时，两件真机事实没有拿到等价用例：
-    多台虚拟机档会话共用一份基础镜像、各写自己的每租约可写层（原 `vm_live_two_guests_share_one_base_without_writing_it`），
-    以及 guest shell 的 `timeout_secs` 到点回执（原 `vm_live_cancel_kills_the_guest_process_tree` 只剩"取消"那半，
-    现由 `vm` 旅程段覆盖）。基础镜像被并发写坏、或超时后 guest 里留下孤儿进程，只有真跑才看得见。
+    两件真机事实当前没有等价用例：
+    多台虚拟机档会话共用一份基础镜像、各写自己的每租约可写层；
+    以及 guest shell 的 `timeout_secs` 到点回执（取消那半由 `vm` 旅程段覆盖）。
+    基础镜像被并发写坏、或超时后 guest 里留下孤儿进程，只有真跑才看得见。
   how: |
     1) 可写层：在 `vm` 旅程段里同时开两条虚拟机档会话（两个租约共用一个虚拟根），各写一个文件；
        断言基础镜像 `rootfs.ext4` 的 sha256 全程不变、两份写入互不可见、删会话后 `data/.vm/overlays/<租约>` 撤净。
@@ -121,7 +106,7 @@
     执行环境轴有三个登记项、两个真实实现：本机围栏与无沙箱共用 `HostPolicy`
     （`src/units/business/tools/domain/host_exec.rs` 的 `unfenced` 模式），虚拟机策略在
     `src/units/business/vm/domain/policy.rs`。「新增一个策略不用改 core」这件事没有可执行证据：
-    流程轴有 `flow_builders` 的注册项用例，工作台轴有 `any_policy_that_implements_the_port_is_visible_by_its_id`，
+    工作台轴有 `any_policy_that_implements_the_port_is_visible_by_its_id` 的注册项用例，
     执行环境轴只有真实实现，没有假策略用例。C 阶段那条验收（新增假策略、session / tools / agentloop 零改动）
     只在工作台侧成立。
   how: |

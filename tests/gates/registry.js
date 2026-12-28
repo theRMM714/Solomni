@@ -4,9 +4,12 @@
  *   影响面清单不另写一份，避免"第二权威"。
  * 车道没有第二份顺序表：`lane` 字段决定 gate 进哪条车道，**数组声明顺序即车道顺序**，
  *   所以加一条 gate 只需登记一处，漏登车道在结构上不可能发生（详见 LANES）。
- * 纯文本 / 只读：gate 不起 cargo；docs 的两项会 spawn 已有的 docs-gov.mjs / docs-sync.mjs（判据不搬家）。
+ * 纯文本：gate 不起 cargo，也不改源码/受版本管理文件；docs 的两项会 spawn 已有的 docs-gov.mjs / docs-sync.mjs（判据不搬家）；
+ *   唯一写盘是 structure/graph 按设计覆盖被 .gitignore 忽略的仓库根 Structure.html。
  */
 "use strict";
+const fs = require("fs");
+const path = require("path");
 const { execFileSync } = require("child_process");
 const { matchAny } = require("../lib/fsutil.js");
 
@@ -69,8 +72,8 @@ const GATES = [
   { id: "docs/portals", lane: "docs", step: "T0 文档审查", kind: "text", inputs: ["*.md", "docs/**/*.md"], run: (root) => D.portals.portals(root) },
   { id: "docs/root-router", lane: "docs", step: "T0 文档审查", kind: "text", inputs: ["*.md", "AGENTS.md"], run: (root) => D.rootRouter.rootRouter(root) },
   { id: "docs/index", lane: "docs", step: "T0 文档审查", kind: "text", inputs: ["docs/**/README.md", "docs/README.md"], run: (root) => D.unitIndex.unitIndex(root) },
-  { id: "docs/templates", lane: "docs", step: "T0 文档审查", kind: "spawn", inputs: ["docs/templates/**", "docs/**/*.md"], run: (root) => D.templates.templates(root) },
-  { id: "docs/generated", lane: "docs", step: "T0 文档审查", kind: "spawn", inputs: ["docs/**/*.md", "src/units/business/vm/domain/exec.rs", "tests/**/gaps.yaml"], run: (root) => D.generated.generated(root) },
+  { id: "docs/templates", lane: "docs", step: "T0 文档审查", kind: "spawn", inputs: ["docs/templates/**", "docs/**/*.md", "*.md"], run: (root) => D.templates.templates(root) },
+  { id: "docs/generated", lane: "docs", step: "T0 文档审查", kind: "spawn", inputs: ["docs/**/*.md", "README.md", "README_EN.md", "PRODUCT.md", "src/units/business/vm/domain/exec.rs", "tests/**/gaps.yaml", "tests/specs/*.yaml", "tests/gates/steps.js", "tests/lib/markers.js", "units.yaml", "tests/gates/structure/units.js"], run: (root) => D.generated.generated(root) },
   { id: "structure/targets", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["Cargo.toml", "tests/**/*.rs"], run: (root, ctx) => S.targets.registration(root, ctx) },
   { id: "structure/orphans", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["Cargo.toml", "tests/**/*.rs"], run: (root, ctx) => S.targets.orphans(root, ctx) },
   { id: "structure/gap-format", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["tests/**/gaps.yaml"], run: (root) => S.ledgers.gapFormat(root) },
@@ -90,7 +93,9 @@ const GATES = [
   { id: "structure/selftest/list", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/registry.js"], run: (root) => selfTest(root) },
   { id: "structure/selftest/receipt-codes", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/structure/receipt-codes.js"], run: () => S.receiptCodes.selfTest() },
   { id: "structure/selftest/tool-usage", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/structure/tool-usage.js"], run: () => S.toolUsage.selfTest() },
-  { id: "structure/selftest/steps", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/steps.js"], run: () => require("./steps.js").selfTest() },
+  { id: "structure/selftest/steps", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/steps.js"], run: (root) => require("./steps.js").selfTest(root) },
+  { id: "structure/selftest/authority", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/**/*.js"], run: (root) => require("./structure/selftest-authority.js").authoritySelfTest(root) },
+  { id: "structure/selftest/runner", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/lib/cli.js", "tests/lib/spec.js", "tests/lib/plan.js", "tests/gates/structure/selftest.js"], run: (root) => S.selftest.runnerSelfTest(root) },
   { id: "structure/ignore-ban", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs", "tests/**/*.rs"], run: (root) => S.platform.ignoreBan(root) },
   { id: "structure/cfg-boundaries", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs"], run: (root) => S.cfgBoundaries.boundaries(root) },
   { id: "structure/prompt-keys", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["docs/prompt/prompts.md", "prompts/**/*.yaml"], run: (root) => S.docsTruth.promptKeys(root) },
@@ -220,7 +225,8 @@ const GATES = [
     lane: "structure",
     step: "T0 结构审查",
     kind: "text",
-    inputs: ["units.yaml", "src/units/**/*.rs"],
+    notesOnly: true,
+    inputs: ["units.yaml", "src/units/**/*.rs", "docs/presentation/inbound.yaml", "docs/entry/layers.yaml", "docs/kernel/mechanisms.yaml"],
     run: (root, ctx) => {
       const r = S.graph.graph(root);
       ctx.stats.notes = (ctx.stats.notes || []).concat(r.notes);
@@ -379,6 +385,7 @@ const GATES = [
     lane: "structure",
     step: "T0 结构审查",
     kind: "text",
+    notesOnly: true,
     inputs: ["src/**/*.rs"],
     run: (root, ctx) => {
       ctx.stats.notes = (ctx.stats.notes || []).concat(S.deadParams.deadParamsNotes(root));
@@ -390,6 +397,7 @@ const GATES = [
     lane: "structure",
     step: "T0 结构审查",
     kind: "text",
+    notesOnly: true,
     inputs: ["src/**/*.rs"],
     run: (root, ctx) => {
       ctx.stats.notes = (ctx.stats.notes || []).concat(S.similar.similarNotes(root));
@@ -500,13 +508,25 @@ function selfTest(root) {
         if (!files.some((f) => matchAny([p], f))) bad(g.id + " 的 inputs 没命中任何受版本管理的文件：" + p);
       }
     }
+    // 盘上的 gate 模块与登记一一对应：新增模块没在 S/D/T 里 require（漏登）要报出来，不能静默失联。
+    const helpers = new Set(["unitpath.js", "selftest-authority.js"]);
+    for (const sub of ["structure", "docs"]) {
+      const dir = path.join(root, "tests", "gates", sub);
+      if (!fs.existsSync(dir)) continue;
+      for (const file of fs.readdirSync(dir)) {
+        if (!file.endsWith(".js") || helpers.has(file)) continue;
+        const full = path.resolve(dir, file);
+        const loaded = Object.keys(require.cache).some((k) => path.resolve(k) === full);
+        if (!loaded) bad("tests/gates/" + sub + "/" + file + " 没有在 registry 里 require（漏登门禁或误放 helper）");
+      }
+    }
   }
   return problems;
 }
 
 /** --list / --changed 共用的只读视图（不含函数，方便 JSON 化）。 */
 function listModel() {
-  return GATES.map((g) => ({ id: g.id, lane: g.lane, step: g.step, kind: g.kind, selftest: !!g.selftest, inputs: g.inputs.slice() }));
+  return GATES.map((g) => ({ id: g.id, lane: g.lane, step: g.step, kind: g.kind, selftest: !!g.selftest, notesOnly: !!g.notesOnly, inputs: g.inputs.slice() }));
 }
 
 module.exports = { GATES, LANES, LANE_ORDER_ALL, LANE_ORDER_SELFTEST, laneIds, find, runGates, runLane, selfTest, listModel };

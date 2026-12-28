@@ -50,7 +50,10 @@ function itemsOf(stmt, base) {
 function importNames(root) {
   const problems = [];
   const base = path.join(root, "src");
-  if (!fs.existsSync(base)) return problems;
+  if (!fs.existsSync(base)) {
+    problems.push("缺 src/：无法核对同名导入");
+    return problems;
+  }
   for (const file of rsFilesOf(base)) {
     const text = mask(fs.readFileSync(file, "utf8"));
     const starts = [];

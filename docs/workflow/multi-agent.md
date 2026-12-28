@@ -27,7 +27,7 @@
 - Lead 预建子分支与 worktree，一个分片一个：
 
   ```sh
-  git worktree add .worktrees/<分片> -b task/<任务>/<分片> task/<任务>
+  git worktree add .worktrees/<分片> -b task/<任务>-<分片> task/<任务>
   ```
 
 - 有依赖的分片等依赖集成后再建 worktree；依赖在任务板记 `blocked_by`，不靠口头顺序。
@@ -43,7 +43,7 @@
 
 ## 四、worker：worktree 内开发与汇报
 
-- 只在 `.worktrees/<分片>` 内工作；开工前确认当前分支是 `task/<任务>/<分片>`。
+- 只在 `.worktrees/<分片>` 内工作；开工前确认当前分支是 `task/<任务>-<分片>`。
 - 小步提交，每个提交对应一个可验收变化；代码、测试与文档放在同一次提交。
 - 本机回路：`node dev.js test|fmt|clippy`；只跑分片验收用 `node run-tests.js --only=<gate|lane|step>`。
 - 提交前 rebase 到任务分支，保持可 fast-forward 集成：
@@ -57,7 +57,7 @@
 
   ```text
   分片：A
-  子分支：task/<任务>/a
+子分支：task/<任务>-a
   HEAD：<sha>
   改动文件：...
   验收：<命令与结果>
@@ -72,14 +72,14 @@
   ```sh
   git switch task/<任务>
   git status --short
-  git log --oneline task/<任务>..task/<任务>/<分片>
-  git diff --stat task/<任务>...task/<任务>/<分片>
+  git log --oneline task/<任务>..task/<任务>-<分片>
+  git diff --stat task/<任务>...task/<任务>-<分片>
   ```
 
 - 用 squash 把子分支压成一个阶段提交：
 
   ```sh
-  git merge --squash task/<任务>/<分片>
+  git merge --squash task/<任务>-<分片>
   ```
 
 - 先跑分片验收，通过再提交；失败用 `git reset --hard HEAD` 清场，退回 worker 修复。
@@ -97,7 +97,7 @@
 
   ```sh
   git worktree remove .worktrees/<分片>
-  git branch -D task/<任务>/<分片>
+  git branch -D task/<任务>-<分片>
   ```
 
 - 依赖片集成后再建下一个 worktree；同一时间只集成一片。
@@ -125,26 +125,26 @@
 - Lead 按 [AGENTS.md](../../AGENTS.md) 的「六、请求受理」建 `task/export-csv` 分支与 Draft PR，然后建 A 的 worktree 并派发：
 
   ```sh
-  git worktree add .worktrees/a -b task/export-csv/a task/export-csv
+  git worktree add .worktrees/a -b task/export-csv-a task/export-csv
   ```
 
 - worker 在 `.worktrees/a` 完成后汇报；Lead 集成 A：
 
   ```sh
   git switch task/export-csv
-  git merge --squash task/export-csv/a
+  git merge --squash task/export-csv-a
   node run-tests.js --only=<A 分片验收>
   git add -A && git commit -m "feat(导出): 核心导出能力"
   git push
   git worktree remove .worktrees/a
-  git branch -D task/export-csv/a
+  git branch -D task/export-csv-a
   ```
 
 - A 集成后再建 B、C 的 worktree，重复派发与逐片集成：
 
   ```sh
-  git worktree add .worktrees/b -b task/export-csv/b task/export-csv
-  git worktree add .worktrees/c -b task/export-csv/c task/export-csv
+  git worktree add .worktrees/b -b task/export-csv-b task/export-csv
+  git worktree add .worktrees/c -b task/export-csv-c task/export-csv
   ```
 
 - PR 阶段记录样例：

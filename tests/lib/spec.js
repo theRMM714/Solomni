@@ -4,7 +4,7 @@
  * 重构搬目录就全量失真。声明与实现分开后，搬实现只动适配层，声明仍指向行为。
  *
  * 语法是**受限子集**（不是通用 YAML）：只认 unit / title / cases / mutation，
- * 以及每个 case 的 id / tier / note / platforms、mutation 的 schedule / files。
+ * 以及每个 case 的 id / tier / note / platforms / shared、mutation 的 schedule / files。
  * 认不出的语法一律报错（带行号）——静默忽略会让"声明了但没生效"看起来全绿。
  */
 "use strict";
@@ -63,7 +63,7 @@ function parseSpec(text, file) {
     }
     if (mode === "cases") {
       if (indent === 2 && t.startsWith("- ")) {
-        cur = { id: null, tier: null, note: "", platforms: null };
+        cur = { id: null, tier: null, note: "", platforms: null, shared: false };
         out.cases.push(cur);
         const kv = t.slice(2).match(/^([a-z]+):\s*(.*)$/);
         if (!kv || kv[1] !== "id") throw new Error(at() + " 列表项的第一行必须是 - id: …：" + t);
@@ -76,7 +76,12 @@ function parseSpec(text, file) {
         if (kv[1] === "tier") cur.tier = valueOf(kv[2]);
         else if (kv[1] === "note") cur.note = valueOf(kv[2]);
         else if (kv[1] === "platforms") cur.platforms = valueOf(kv[2]).split(",").map((x) => x.trim()).filter(Boolean);
-        else throw new Error(at() + " 未知字段：" + kv[1] + "（只认 tier / note / platforms）");
+        else if (kv[1] === "shared") {
+          const v = valueOf(kv[2]);
+          if (v !== "true" && v !== "false") throw new Error(at() + " shared 只能是 true / false，收到：" + v);
+          cur.shared = v === "true";
+        }
+        else throw new Error(at() + " 未知字段：" + kv[1] + "（只认 tier / note / platforms / shared）");
         continue;
       }
       throw new Error(at() + " 缩进不对（列表项 2 格、字段 4 格）：" + t);
@@ -142,24 +147,41 @@ function splitCaseId(id) {
  * 只为**静态可解析**：模块路径写得对但文件被搬走，这里立刻能报出来（用例不会静默消失）。
  */
 function cargoTargetExists(root, target) {
+  return cargoTargetFile(root, target) !== null;
+}
+
+/** cargo 用例 target 落到哪个 .rs 文件；不存在返回 null。 */
+function cargoTargetFile(root, target) {
   const parts = String(target).split("::");
-  if (parts[0] !== "tests" || parts.length < 2) return false;
+  if (parts[0] !== "tests" || parts.length < 2) return null;
   const rel = parts.slice(1);
   const base = path.join(root, "src", "tests");
-  // 依次尝试：tests/a/b.rs、tests/a/b/mod.rs、tests/a/b/（目录里有任意 .rs）
+  // 只认精确模块文件：tests/a/b.rs 或 tests/a/b/mod.rs（子模块必须各自声明）。
   const walk = (dir, i) => {
     const p = path.join(dir, rel[i]);
     const last = i === rel.length - 1;
-    if (last) return fs.existsSync(p + ".rs") || fs.existsSync(path.join(p, "mod.rs"));
-    if (!fs.existsSync(p) || !fs.statSync(p).isDirectory()) return false;
+    if (last) {
+      if (fs.existsSync(p + ".rs")) return p + ".rs";
+      if (fs.existsSync(path.join(p, "mod.rs"))) return path.join(p, "mod.rs");
+      return null;
+    }
+    if (!fs.existsSync(p) || !fs.statSync(p).isDirectory()) return null;
     return walk(p, i + 1);
   };
   return walk(base, 0);
 }
 
+/** 声明的模块文件自身必须有 #[test]（0 测试的父模块不吃声明；这是“声明空转”的硬门）。 */
+function cargoTargetHasTests(root, target) {
+  const file = cargoTargetFile(root, target);
+  if (!file) return false;
+  return /#\[(?:tokio::)?test\]|#\[(?:tokio::)?test\(/.test(fs.readFileSync(file, "utf8"));
+}
+
 /** platform 用例的 target 是 tests/<name>/ 这个 Rust 测试目标。 */
 function platformTargetExists(root, target) {
-  return fs.existsSync(path.join(root, "tests", target, "main.rs")) || fs.existsSync(path.join(root, "tests", target));
+  // 只认 Cargo [[test]] 入口；同名目录存在不代表它是可派发的平台目标。
+  return fs.existsSync(path.join(root, "tests", target, "main.rs"));
 }
 
 /** 读全部 spec（按文件名排序），返回 { specs, problems }；problems 是硬错误（门禁判红）。 */
@@ -187,4 +209,4 @@ function loadSpecs(root) {
   return { specs, problems };
 }
 
-module.exports = { KINDS, TIERS, PLATFORMS, parseSpec, splitCaseId, cargoTargetExists, platformTargetExists, loadSpecs };
+module.exports = { KINDS, TIERS, PLATFORMS, parseSpec, splitCaseId, cargoTargetExists, cargoTargetFile, cargoTargetHasTests, platformTargetExists, loadSpecs };

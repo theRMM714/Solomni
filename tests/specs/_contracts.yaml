@@ -9,4 +9,5 @@ cases:
     note: 端口契约总表（每个端口至少一条）
   - id: cargo/tests::detail::http
     tier: T2
+    shared: true
     note: 供应商 HTTP 边界桩（唯一允许的 mock 处）

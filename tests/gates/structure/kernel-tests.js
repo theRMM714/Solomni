@@ -16,7 +16,10 @@ const DOUBLE_USE = /\bcrate::tests::(doubles|builders|prelude|fakes)\b/;
 function kernelTests(root) {
   const problems = [];
   const base = path.join(root, "crates", "kernel", "src", "kernel");
-  if (!fs.existsSync(base)) return problems;
+  if (!fs.existsSync(base)) {
+    problems.push("缺 crates/kernel/src/kernel：无法核对内核测试边界");
+    return problems;
+  }
   const walk = (d) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const p = path.join(d, e.name);

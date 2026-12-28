@@ -11,7 +11,7 @@ const TIERS = ["T1", "T2", "T3", "T4", "T5"];
 
 /**
  * 解析 argv（不含 node 与脚本名）。
- * 未知参数一律忽略（历史开关与 start.js 的调用方式不变）；已知参数写错值则 invalid。
+ * 未知参数一律 invalid（避免拼错的开关静默变成整跑）；已知参数写错值也 invalid。
  */
 function parse(argv) {
   const o = {
@@ -68,6 +68,7 @@ function parse(argv) {
     }
     else if (a === "--run") o.run = true;
     else if (a === "--help" || a === "-h") o.help = true;
+    else { o.invalid = "未知参数：" + a + "（用 --help 看开关）"; return o; }
   }
   o.fenceLive = o.fenceLive || process.env.SOLOMNI_FENCE_LIVE === "1";
   const badTier = o.tier.find((t) => !TIERS.includes(t));
@@ -105,7 +106,7 @@ function usage() {
     "",
     "测试计划（清单声明在 tests/specs/*.yaml；子集不写报告、不打 TEST-REPORT-*）：",
     "  --plan               打印按声明解析出的计划（结合下面三个过滤器看会跑什么）",
-    "  --unit=<单元>        只跑这些单元（逗号分隔；17 个业务单元与 kernel）",
+    "  --unit=<单元>        只跑这些单元（逗号分隔；取值是 tests/specs 声明的 unit 与 kernel）",
     "  --tier=<T1..T5>      只跑这些层级（T1 单元 / T2 契约 / T3 行为 / T4 平台 / T5 旅程）",
     "  --journey=<id>       只跑这些旅程（自动带上前置段，见 tests/journeys/index.js）",
     "",
