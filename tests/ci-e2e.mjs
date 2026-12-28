@@ -1,7 +1,7 @@
 // CI 的 e2e job 入口（契约见 docs/testing/execution-ci.md）：本脚本承担
 // L4 端到端那一半。它构建产品、跑编排器，写一份 e2e-report.json 片段；发布 job 用
 // tests/ci-merge.mjs 把它并进该平台唯一的 test-report.json。判据与 run-tests.js 的 L4 步骤一致：
-// 退出码 0 且输出含 E2E-OK 才算通过。构建失败、报告缺失都算失败，不静默跳过。
+// 退出码 0 且输出含 E2E-OK 才算通过；E2E-SKIP 是整段环境跳过（不算通过）。构建失败、报告缺失都算失败，不静默跳过。
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import envLayer from "../env.js";
 
 const require = createRequire(import.meta.url);
+const markers = require("./lib/markers.js");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 // 入口 re-exec：项目内 node 在场就用它跑本入口（宿主 node 只点火），编排器随之统一。
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) envLayer.reexecProjectNode();
@@ -79,9 +80,9 @@ function main() {
         );
         const legMs = Date.now() - start;
         envSkips.push(...probes(r.out));
-        const legOk = r.code === 0 && r.out.includes("E2E-OK");
+        const legOk = r.code === 0 && r.out.includes(markers.TEXT.E2E_OK);
         // 全量跳过（围栏不可用等）：orchestrator 输出精确标记 E2E-SKIP；这是 env-skip，不是通过。
-        const legSkip = r.code === 0 && !legOk && r.out.includes("E2E-SKIP");
+        const legSkip = r.code === 0 && !legOk && r.out.includes(markers.TEXT.E2E_SKIP);
         // 报告里先放具体的 FAIL 行，再放最后两行（通常是 E2E-FAILED / 围栏回收）；
         // 否则汇总里只剩"failed=1"，看报告的人还得去翻整份日志。
         const failLine = r.out.split(/\r?\n/).find((l) => l.startsWith("FAIL "));
@@ -130,7 +131,7 @@ function main() {
     process.exit(1);
   }
   // gap = 编排还没迁入：如实记缺口，不冒用"端到端完成"的标记（与 run-tests.js 的 gap 语义一致）。
-  if (status === "pass") console.log("E2E-OK");
+  if (status === "pass") console.log(markers.TEXT.E2E_OK);
   else console.log("[gap] L4 端到端未跑（编排未迁入）");
 }
 

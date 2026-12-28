@@ -553,7 +553,7 @@ const STEPS = [
         const r = ctx.proc.sh(process.execPath, [e2e], vmLiveBudget(E2E_TIMEOUT_MS));
         const skips = parsers.skipsIn(r.out);
         const ok = r.code === 0 && r.out.includes(markers.TEXT.E2E_OK);
-        const skipped = r.code === 0 && !ok && r.out.includes("E2E-SKIP");
+        const skipped = r.code === 0 && !ok && r.out.includes(markers.TEXT.E2E_SKIP);
         const status = ok ? "pass" : skipped ? "env-skip" : "fail";
         ctx.step.announceDone(status === "pass" ? "完成" : status === "env-skip" ? "env-skip" : "失败", "");
         finish(ctx, {
