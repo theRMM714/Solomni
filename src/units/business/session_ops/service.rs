@@ -14,6 +14,9 @@ mod model;
 mod place;
 mod report;
 mod views;
+mod work_ops;
+
+pub(crate) use work_ops::WorkOpsService;
 
 use crate::kernel::ports::{HostProbe, Log};
 use crate::units::business::catalog::modules::api::{Module, Modules};
@@ -107,6 +110,8 @@ pub struct SessionOpsService {
     decls: Arc<crate::units::business::session_model::api::SessionDecls>,
     /// 目的：已知上传会话所在的暂存目录（upload_id → `.uploads`）；盘上的 meta + part 是持久事实。
     uploads: std::sync::Mutex<BTreeMap<String, PathBuf>>,
+    /// 目的：工作台 IO 面的可克隆实现：锚点、受控 work CLI 与只读版本查询在调用线程执行。
+    works: Arc<WorkOpsService>,
 }
 
 impl SessionOpsService {
@@ -130,6 +135,12 @@ impl SessionOpsService {
         log: Arc<dyn Log + Send + Sync>,
         decls: Arc<crate::units::business::session_model::api::SessionDecls>,
     ) -> SessionOpsService {
+        let works = Arc::new(WorkOpsService::new(
+            Arc::clone(&history),
+            Arc::clone(&versions),
+            Arc::clone(&bench_policies),
+            Arc::clone(&log),
+        ));
         SessionOpsService {
             root,
             history,
@@ -146,20 +157,22 @@ impl SessionOpsService {
             log,
             decls,
             uploads: std::sync::Mutex::new(BTreeMap::new()),
+            works,
         }
     }
 }
 
 impl SessionOpsService {
-    /// 目的：受控端点执行 work CLI（权限由调用方算好的该席共享区归属给出）。
-    pub(crate) fn work_cli(
+    /// 目的：生成收尾锚点与只读工作台面的可克隆句柄（调用线程直接用，不占核心队列）。
+    pub(crate) fn anchor_ops(
         &self,
-        work: &str,
-        agent: &str,
-        scope: &crate::units::pure::permission::api::SharedScope,
-        args: &[String],
-    ) -> Result<solomni_work::api::CliOutcome, String> {
-        self.versions.work_cli(work, agent, scope, args)
+    ) -> Arc<dyn crate::units::business::session_ops::api::AnchorOps> {
+        self.works.clone()
+    }
+
+    /// 目的：受控 work CLI 与只读工作台面的可克隆句柄（调用线程直接用，不占核心队列）。
+    pub(crate) fn work_ops(&self) -> Arc<dyn crate::units::business::session_ops::api::WorkOps> {
+        self.works.clone()
     }
 }
 

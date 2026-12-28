@@ -16,7 +16,8 @@
 | `src/units/business/session_ops/api.rs` | 入站 DTO 与 guest 三类：`SessionSpec` / `SessionOpened` / `SessionTypeView` / 视图与报告、`GuestBoot` / `EditGuest` / `GuestDiagnose`、两段式中间结果 `PreparedActivation` / `ReadyActivation` |
 | `src/units/business/session_ops/domain.rs` | 建工作的纯逻辑：工作名校验、模块去重、单会话合并、工作形态文案、开场事实判定 |
 | `src/units/business/session_ops/service.rs` | 工作方法族的入口：`SessionOpsService` 的入站面与两段结果（`PreparedSession` / `PendingSession` / `PreparedEdit`）、模块声明的能力表、运行包重建判据 |
-| `src/units/business/session_ops/service/anchor.rs` | 消息锚点与 fork：生成完成后只给顶层独立工作树单会话记锚点；`fork_source` / `finish_fork` 校验源会话、复制转录前缀并让版本库为新会话铺锚点分支/检出 |
+| `src/units/business/session_ops/service/anchor.rs` | 消息锚点的 fork 侧：`fork_source` / `finish_fork` / `anchor_at` 校验源会话、复制转录前缀并让版本库为新会话铺锚点分支/检出 |
+| `src/units/business/session_ops/service/work_ops.rs` | 工作台 IO 面：生成收尾锚点、只读版本查询（状态 / 差异 / 历史 / 提交展开）与受控 work CLI；`runtime` 在调用/生成线程直接持可克隆句柄，不占核心命令队列 |
 | `src/units/business/session_ops/service/create.rs` | 建工作两段与 guest 启动：占名、备工作区、装通道、起 guest、失败撤销；代理会话的创建与启动目录收成外部工作区的 `ambient_workspace` 也在这一处 |
 | `src/units/business/session_ops/service/place.rs` | 创建落点与回滚：`Place` / `Discard` / `Rollback`、按名字落一个工作区（`land_workspace`）、解析落点（`resolve_place`：子会话沿父链继承、顶层加入已有工作区或新建）；靠写访问控制项成立的围栏在这里拒绝外部共享区（`fences_owned_targets` / `refuse_external_root`）；工作区改名 / 换根（`rename_workspace` / `rebind_workspace_root`）从这里转发到工作区台账 |
 | `src/units/business/session_ops/service/config.rs` | 会话配置读写：配置视图、改配两段、权限档提交、围栏撤权、配置记录落盘 |

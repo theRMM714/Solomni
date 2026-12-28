@@ -1526,6 +1526,64 @@ fn generation_completion_records_a_message_anchor() {
     );
 }
 
+/// 目的：生成收尾锚点在调用线程执行：锚点替身阻塞时，核心命令队列仍能应答历史读取。
+#[test]
+fn generation_anchor_runs_off_the_core_queue() {
+    struct BlockingAnchors {
+        entered: std::sync::mpsc::Sender<()>,
+        release: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+    }
+    impl crate::units::business::session_ops::api::AnchorOps for BlockingAnchors {
+        fn anchor_session(&self, _sid: &str) {
+            let _ = self.entered.send(());
+            let _ = self
+                .release
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .recv();
+        }
+    }
+
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let gateway =
+        super::super::doubles::ScriptGateway::new(std::collections::BTreeMap::new(), vec![]);
+    let core = super::super::doubles::core_with_gateway_fs(vec![], gateway);
+    let core = super::super::doubles::core_with_anchor_ops(
+        core,
+        Arc::new(BlockingAnchors {
+            entered: entered_tx,
+            release: std::sync::Mutex::new(release_rx),
+        }),
+    );
+    let handle = crate::units::business::runtime::api::Handle::spawn(core).expect("起核心线程");
+
+    let anchor_handle = handle.clone();
+    let anchor_thread = std::thread::spawn(move || {
+        use crate::units::business::turn::turn::api::TurnHost;
+        anchor_handle.after_generation("anchor-probe");
+    });
+    entered_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("锚点替身应开始在收尾线程执行");
+
+    let (read_tx, read_rx) = std::sync::mpsc::channel();
+    let read_handle = handle.clone();
+    let reader = std::thread::spawn(move || {
+        let list = crate::units::business::turn_state::api::HistoryOps::list(&read_handle);
+        let _ = read_tx.send(list.map(|v| v.len()));
+    });
+    let result = read_rx.recv_timeout(Duration::from_secs(1));
+    let _ = release_tx.send(());
+    let _ = anchor_thread.join();
+    let _ = reader.join();
+    match result {
+        Ok(Ok(_)) => {}
+        Ok(Err(e)) => panic!("阻塞期间核心读取失败：{e}"),
+        Err(_) => panic!("锚点阻塞时核心队列 1 秒内没有应答：锚点仍占着核心线程"),
+    }
+}
+
 /// 目的：fork_session 从消息锚点复制转录前缀，并为新会话建独立工作树会话。
 #[test]
 fn fork_session_copies_message_prefix_and_creates_new_session() {

@@ -17,17 +17,17 @@ flowchart RL
   K_mechanism["mechanism · 状态与机制<br/>26 个单元"]
   K_pure["pure · 纯<br/>7 个单元"]
   K_mechanism -->|"128 处 / 39 对"| K_pure
-  K_usecase -->|"112 处 / 20 对"| K_pure
-  K_usecase -->|"482 处 / 66 对"| K_mechanism
+  K_usecase -->|"113 处 / 20 对"| K_pure
+  K_usecase -->|"485 处 / 66 对"| K_mechanism
 ```
 
 | 从 | 到 | 单元对 | 引用处 |
 | --- | --- | --- | --- |
 | mechanism · 状态与机制 | pure · 纯 | 39 | 128 |
-| usecase · 用例 | pure · 纯 | 20 | 112 |
-| usecase · 用例 | mechanism · 状态与机制 | 66 | 482 |
+| usecase · 用例 | pure · 纯 | 20 | 113 |
+| usecase · 用例 | mechanism · 状态与机制 | 66 | 485 |
 
-> 3 种跨种类边、125 对单元、722 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
+> 3 种跨种类边、125 对单元、726 处引用；本段由 `tests/gates/structure/units.js` 现算（`node tests/docs-sync.mjs --write`），不手写。
 <!-- END:dependency-kinds -->
 
 ## 二、同种类：没有先后，只有不成环
@@ -99,7 +99,7 @@ flowchart RL
 | usecase · 用例 | `runtime` | `session_ops` | 25 |
 | usecase · 用例 | `runtime` | `turn` | 19 |
 | usecase · 用例 | `turn` | `conversation` | 10 |
-| usecase · 用例 | `session_ops` | `conversation` | 8 |
+| usecase · 用例 | `session_ops` | `conversation` | 9 |
 | usecase · 用例 | `runtime` | `conversation` | 6 |
 | usecase · 用例 | `system` | `maintenance` | 6 |
 | usecase · 用例 | `runtime` | `proxy` | 5 |
@@ -122,11 +122,11 @@ flowchart RL
 | `runtime` | `catalog` | usecase · 用例 → mechanism · 状态与机制 | 30 |
 | `session_ops` | `sandbox` | usecase · 用例 → mechanism · 状态与机制 | 30 |
 | `session_ops` | `workspace` | usecase · 用例 → mechanism · 状态与机制 | 27 |
-| `session_ops` | `versions` | usecase · 用例 → mechanism · 状态与机制 | 24 |
+| `session_ops` | `versions` | usecase · 用例 → mechanism · 状态与机制 | 25 |
 | `turn` | `agentloop` | usecase · 用例 → mechanism · 状态与机制 | 23 |
 | `runtime` | `registry_model` | usecase · 用例 → pure · 纯 | 20 |
-| `session_ops` | `permission` | usecase · 用例 → pure · 纯 | 19 |
-| `session_ops` | `workbench` | usecase · 用例 → mechanism · 状态与机制 | 18 |
+| `session_ops` | `workbench` | usecase · 用例 → mechanism · 状态与机制 | 20 |
+| `session_ops` | `permission` | usecase · 用例 → pure · 纯 | 20 |
 | `turn` | `turn_state` | usecase · 用例 → mechanism · 状态与机制 | 18 |
 | `turn` | `catalog` | usecase · 用例 → mechanism · 状态与机制 | 16 |
 | `turn` | `session_model` | usecase · 用例 → mechanism · 状态与机制 | 15 |

@@ -501,8 +501,7 @@ impl Handle {
             "work_status" => {
                 let sid = version_sid(args)?;
                 let agent = str_arg_opt(args, "agent");
-                let r =
-                    self.call(move |core| core.session_ops.work_status(&sid, agent.as_deref()))?;
+                let r = self.work_ops.work_status(&sid, agent.as_deref())?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_status(&r), "status": r
                 })))
@@ -511,14 +510,14 @@ impl Handle {
                 let sid = version_sid(args)?;
                 let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
                 let before = commit_id_arg(args, "before")?;
-                let r = self.call(move |core| core.session_ops.work_log(&sid, limit, before))?;
+                let r = self.work_ops.work_log(&sid, limit, before)?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_log(&r), "log": r
                 })))
             }
             "work_history_targets" => {
                 let sid = version_sid(args)?;
-                let r = self.call(move |core| core.session_ops.work_history_targets(&sid))?;
+                let r = self.work_ops.work_history_targets(&sid)?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "targets": r
                 })))
@@ -536,15 +535,13 @@ impl Handle {
                 let page_size =
                     args.get("page_size").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
                 let view = str_arg_opt(args, "view");
-                let r = self.call(move |core| {
-                    core.session_ops.work_history_page(
-                        &sid,
-                        &worktree,
-                        page,
-                        page_size,
-                        view.as_deref(),
-                    )
-                })?;
+                let r = self.work_ops.work_history_page(
+                    &sid,
+                    &worktree,
+                    page,
+                    page_size,
+                    view.as_deref(),
+                )?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "history": r
                 })))
@@ -555,14 +552,11 @@ impl Handle {
                     .ok_or_else(|| "work_show 要给 commit（提交号）".to_string())?;
                 let mut v = match str_arg_opt(args, "path") {
                     Some(p) => {
-                        let r = self.call(move |core| {
-                            core.session_ops.work_commit_file(&sid, commit, &p)
-                        })?;
+                        let r = self.work_ops.work_commit_file(&sid, commit, &p)?;
                         serde_json::json!({ "output": render_show_file(&r), "file": r })
                     }
                     None => {
-                        let r =
-                            self.call(move |core| core.session_ops.work_commit_view(&sid, commit))?;
+                        let r = self.work_ops.work_commit_view(&sid, commit)?;
                         serde_json::json!({ "output": render_show(&r), "commit": r })
                     }
                 };
@@ -582,8 +576,7 @@ impl Handle {
                     paths: str_list(args, "paths")?,
                     commit: commit_id_arg(args, "commit")?,
                 };
-                let r = self
-                    .call(move |core| core.session_ops.work_diff(&sid, agent.as_deref(), &req))?;
+                let r = self.work_ops.work_diff(&sid, agent.as_deref(), &req)?;
                 Ok(CommandResult::Done(serde_json::json!({
                     "ok": true, "output": render_diff(&r), "diff": r
                 })))
