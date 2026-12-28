@@ -96,6 +96,7 @@ const GATES = [
   { id: "structure/selftest/steps", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/steps.js"], run: (root) => require("./steps.js").selfTest(root) },
   { id: "structure/selftest/authority", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/**/*.js"], run: (root) => require("./structure/selftest-authority.js").authoritySelfTest(root) },
   { id: "structure/selftest/runner", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/lib/cli.js", "tests/lib/spec.js", "tests/lib/plan.js", "tests/gates/structure/selftest.js"], run: (root) => S.selftest.runnerSelfTest(root) },
+  { id: "structure/selftest/specs", lane: "structure", step: "T0 结构审查", kind: "text", selftest: true, inputs: ["tests/gates/structure/specs.js", "tests/lib/spec.js", "tests/lib/plan.js", "tests/gates/structure/selftest.js"], run: () => S.selftest.specsSelfTest() },
   { id: "structure/ignore-ban", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs", "tests/**/*.rs"], run: (root) => S.platform.ignoreBan(root) },
   { id: "structure/cfg-boundaries", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["src/**/*.rs"], run: (root) => S.cfgBoundaries.boundaries(root) },
   { id: "structure/prompt-keys", lane: "structure", step: "T0 结构审查", kind: "text", inputs: ["docs/prompt/prompts.md", "prompts/**/*.yaml"], run: (root) => S.docsTruth.promptKeys(root) },

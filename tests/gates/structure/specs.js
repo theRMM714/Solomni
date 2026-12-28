@@ -4,7 +4,7 @@
  * 为什么要有它：用例散在 Rust 文件与 e2e 里时，"某单元有哪些用例"只能靠文件名猜；
  * 重构搬目录会让清单静默失真（删掉的用例没人发现、声明的用例早就搬走）。
  * 对账方向（任一处不一致都判红）：
- *   1. 声明 → 实现：cargo 目标文件存在、旅程在 `tests/journeys/index.js` 里、平台目标目录存在；
+ *   1. 声明 → 实现：cargo 目标文件存在且自身有测试、旅程在 `tests/journeys/index.js` 里、平台目标 `tests/<平台>/main.rs` 存在；
  *   2. 实现 → 声明：`src/tests` 下带测试的文件、旅程清单里的每一段，都必须被某份 spec 声明；
  *   3. 驱动 → 旅程清单：驱动里 `await journey('x'` 的 id 必须就是清单里的 id（声明了不跑 = 空转）。
  */
@@ -49,23 +49,16 @@ function driverJourneys(root) {
   return out;
 }
 
-function specsGate(root) {
+/** unit 字段必须落在 units.yaml 或三个元/内核特例。 */
+function unitProblems(entries, allowedUnits) {
+  return entries
+    .filter((e) => !allowedUnits.has(e.unit))
+    .map((e) => "测试声明：" + e.spec + " 的 unit " + e.unit + " 不在 units.yaml（也不是 kernel/_contracts/_platforms）");
+}
+
+/** 重复 id：同单元永远错；跨单元共享只在每条都显式 shared: true 时允许。 */
+function duplicateProblems(entries) {
   const problems = [];
-  const { entries, problems: parseProblems } = plan.collect(root);
-  problems.push(...parseProblems);
-
-  // 单元字段必须落在 units.yaml（或三个元/内核特例）；否则 --unit=<真实单元> 会静默选空。
-  const unitsFile = path.join(root, "units.yaml");
-  const allowedUnits = new Set(["kernel", "_contracts", "_platforms"]);
-  if (!fs.existsSync(unitsFile)) problems.push("测试声明：缺 units.yaml，无法核对 spec 的 unit 字段");
-  else {
-    for (const m of fs.readFileSync(unitsFile, "utf8").matchAll(/^([a-z_][a-z0-9_]*):\s*(?:pure|mechanism|usecase)\s*$/gm)) allowedUnits.add(m[1]);
-  }
-  for (const e of entries) {
-    if (!allowedUnits.has(e.unit)) problems.push("测试声明：" + e.spec + " 的 unit " + e.unit + " 不在 units.yaml（也不是 kernel/_contracts/_platforms）");
-  }
-
-  // 重复 id：同单元重复永远错；跨单元共享只在每条都显式 shared: true 时允许（如 routes / detail::http）。
   const byId = new Map();
   for (const e of entries) {
     if (!byId.has(e.id)) byId.set(e.id, []);
@@ -79,23 +72,39 @@ function specsGate(root) {
       problems.push("测试声明：用例 " + id + " 被 " + [...units].join("、") + " 重复声明；跨单元共享必须在每处标 shared: true（否则归属不明）");
     }
   }
+  return problems;
+}
+
+/** 带测试的文件必须被精确模块 id 声明（父模块前缀不能吞掉子模块）。 */
+function coverageProblems(modules, entries) {
+  const declared = new Set();
+  for (const e of entries) {
+    const s = splitCaseId(e.id);
+    if (s && s.kind === "cargo") declared.add(s.target);
+  }
+  return modules
+    .filter((mod) => !declared.has(mod))
+    .map((mod) => "测试声明：src/" + mod.split("::").join("/") + ".rs 有用例但没有被精确声明——在对应单元的 tests/specs/<单元>.yaml 里加一条 cargo/" + mod + "（不能用父模块前缀代替）");
+}
+
+function specsGate(root) {
+  const problems = [];
+  const { entries, problems: parseProblems } = plan.collect(root);
+  problems.push(...parseProblems);
+
+  // 单元字段必须落在 units.yaml（或三个元/内核特例）；否则 --unit=<真实单元> 会静默选空。
+  const unitsFile = path.join(root, "units.yaml");
+  const allowedUnits = new Set(["kernel", "_contracts", "_platforms"]);
+  if (!fs.existsSync(unitsFile)) problems.push("测试声明：缺 units.yaml，无法核对 spec 的 unit 字段");
+  else {
+    for (const m of fs.readFileSync(unitsFile, "utf8").matchAll(/^([a-z_][a-z0-9_]*):\s*(?:pure|mechanism|usecase)\s*$/gm)) allowedUnits.add(m[1]);
+  }
+  problems.push(...unitProblems(entries, allowedUnits));
+  problems.push(...duplicateProblems(entries));
   problems.push(...plan.verify(root, entries));
 
   // 反向：带测试的文件必须被**精确模块**声明（父模块前缀不能吞掉子模块，否则子文件删/搬无人知道）。
-  const declared = [];
-  for (const e of entries) {
-    const s = splitCaseId(e.id);
-    if (s && s.kind === "cargo") declared.push(s.target);
-  }
-  const declaredSet = new Set(declared);
-  for (const mod of testModules(root)) {
-    const full = mod; // testModules 已给出 tests:: 前缀的完整模块路径
-    if (!declaredSet.has(full)) {
-      problems.push(
-        "测试声明：src/" + mod.split("::").join("/") + ".rs 有用例但没有被精确声明——在对应单元的 tests/specs/<单元>.yaml 里加一条 cargo/" + full + "（不能用父模块前缀代替）"
-      );
-    }
-  }
+  problems.push(...coverageProblems(testModules(root), entries));
 
   // 旅程双向对账：清单 ↔ 声明 ↔ 驱动。
   const declaredJourneys = new Set();
@@ -119,4 +128,4 @@ function specsGate(root) {
   return problems;
 }
 
-module.exports = { specsGate, testModules, driverJourneys };
+module.exports = { specsGate, testModules, driverJourneys, unitProblems, duplicateProblems, coverageProblems };

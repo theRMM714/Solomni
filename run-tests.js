@@ -491,7 +491,8 @@ function runFiltered(p) {
     if (!targets.length) continue;
     console.log("[plan] " + a.title);
     for (const r of a.run(targets, ctx, serial, ROOT)) {
-      if (r.ok) console.log("  ok   " + r.label + "（" + r.detail + "）");
+      if (r.skip) console.log("  SKIP " + r.label + "（" + r.detail + "）");
+      else if (r.ok) console.log("  ok   " + r.label + "（" + r.detail + "）");
       else {
         bad++;
         console.log("  FAIL " + r.label + "（" + r.detail + "）");

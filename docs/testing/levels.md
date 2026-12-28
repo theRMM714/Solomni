@@ -84,7 +84,7 @@ cargo deny check
 
 - **L1 执行面**：`node run-tests.js` 的 `L1 单元（主程序 + 全部 workspace crate）` 运行根包的两个 bin（`solomni` / `solomni-mini`）与 `crates/` 下全部 workspace 包的 lib / bin / integration 测试；平台目标（T3/T4）与 L4 由各自步骤运行。
 
-- 内联测试的准入（判据 `tests/gates/structure/size.js`）：只钉**纯函数与状态转换**，只做**全内存断言**，不碰真实进程 / 文件系统 / 网络；单块 ≤ 200 行（软）/ 400 行（硬）。例外：`crates/kernel/src/kernel/**` 的内核测试用**真实实例**（临时目录、真实进程、真文件系统），且不得引用 `crate::tests` 的业务替身（门禁 `structure/kernel-tests`）——内核稳定，替身会把"替身的行为"当成内核的事实。碰真实边界的用例一律写进 `src/tests/`，否则实现文件会长成第二个测试文件、而门禁数不到它。实现文件的实现按生产行计数，正是为了让"测试搬出去"成为首选解法。
+- 内联测试的准入（判据 `tests/gates/structure/size.js`）：只钉**纯函数与状态转换**，只做**全内存断言**，不碰真实进程 / 文件系统 / 网络；单块 ≤ 200 行（软）/ 400 行（硬）。例外：`crates/kernel/src/kernel/**` 的内核测试用**真实实例**（临时目录、真实进程、真文件系统），且不得引用 `crate::tests` 的业务替身（门禁 `structure/kernel-tests`）——内核稳定，替身会把"替身的行为"当成内核的事实。碰真实边界的用例：根包代码写进 `src/tests/`（适配器契约放 `src/tests/detail/`），crate 内联则迁到该 crate 的 `tests/` 集成测试（`crates/fs`、`crates/work` 已如此）；否则实现文件会长成第二个测试文件、而门禁数不到它。实现文件的实现按生产行计数，正是为了让"测试搬出去"成为首选解法。
 
 - 内联测试块超 400 行时不要机械挪动：改成 `#[cfg(test)] mod tests;` 指向同目录的 `tests.rs`（模块体直接写进该文件，不包 `mod tests { }`），用例名与数量保持不变。
 
@@ -195,7 +195,7 @@ cargo deny check
 
 - 位置：`tests/cross-platform/e2e/`。
 
-- 旅程清单声明在 `tests/journeys/index.js`（id、前置段 `deps`、所需环境 `requires`），T5 条目在对应单元的 `tests/specs/<单元>.yaml`；驱动里 `await journey('<id>'` 的段必须与清单一致，否则门禁 `structure/specs` 判红。只跑其中几段：`node run-tests.js --journey=<id>[,<id>]`（自动带上前置段）。
+- 旅程清单声明在 `tests/journeys/index.js`（id、前置段 `deps`；环境档由驱动自己判并记 `[探针]`，清单不声明无人消费的环境字段），T5 条目在对应单元的 `tests/specs/<单元>.yaml`；驱动里 `await journey('<id>'` 的段必须与清单一致，否则门禁 `structure/specs` 判红。只跑其中几段：`node run-tests.js --journey=<id>[,<id>]`（自动带上前置段）。
 
 - 使用本地假供应商、隔离根和可重复夹具，验证完整用户旅程：
 
@@ -204,7 +204,7 @@ cargo deny check
 - **三种语言的模块在真进程里真的能用**：真模块（harvest=python / render=node / indexer=C++）按需复制进夹具，CI 里**现场编译 indexer**（编译器版本进日志；构建失败是**硬失败**，不 env-skip），再真跑 harvest.scan → render.report → indexer.build → indexer.query，断言报告按语料逐条列出目录、检索有命中。
 - **MCP 常驻服务**：夹具声明一个 `mcp-toolbox` 服务，先 `control_resident` enable + start，再建只装这一个模块的单 agent 会话——服务操作进模型工具面、经真进程被调用，回执与本地算出的摘要对账（真机演示见 `demo/run-demo-mcp.mjs`）。
 - **父死子亡**：核心被强杀后，常驻服务的进程跟着消失（服务启动时把自己的 pid 记进模块私有区 `data/modules/<id>/userdata`，SIGKILL 核心后按 pid 断言它已没了）——放在最后一步，核心一死就没有后续场景。
-- **真实浏览器旅程**（`tests/cross-platform/e2e/browser.cjs`）：优先系统 Edge / Chrome，缺失时把 Chromium 下载到 `target/playwright/`；覆盖建会话向导、发送与流式渲染、工具裁决卡提交、设置保存、存储按策略回收、文件上传六条旅程。就绪信号是应用自己发出的 `GET /api/state`（defer 子资源会拖住 DOMContentLoaded）；整页打开后它一直不回（浏览器的子资源队列偶发排队数十秒，服务端没收到）时整页重载重试一次，仍不回才判失败——只重试一次、只认这一种现象，其它失败不被掩盖。失败留 `target/e2e-browser/<时间戳>/` 的截图、HTML、控制台与 trace；控制台错误即失败。T5 不设行覆盖率，但旅程清单必须全过。
+- **真实浏览器旅程**（`tests/cross-platform/e2e/browser.cjs`）：优先系统 Edge / Chrome，缺失时把 Chromium 下载到 `target/playwright/`；覆盖首页就绪与 `/api/state`、建工作区与会话向导、发送消息并收到最终回复（假供应商不让模型调工具）、设置保存、存储按策略回收、文件上传、窄屏输入卡布局与控制台无错误。工具裁决卡提交与流式回复的中途增量没有浏览器断言（缺口 `e2e.browser-decision-and-streaming`）。就绪信号是应用自己发出的 `GET /api/state`（defer 子资源会拖住 DOMContentLoaded）；整页打开后它一直不回（浏览器的子资源队列偶发排队数十秒，服务端没收到）时整页重载重试一次，仍不回才判失败——只重试一次、只认这一种现象，其它失败不被掩盖。失败留 `target/e2e-browser/<时间戳>/` 的截图、HTML、控制台与 trace；控制台错误即失败。T5 不设行覆盖率，但旅程清单必须全过。
 - fork 和会话编辑；
 - **原生工具调用**：先在真二进制上探测（结论写回登记处），再跑一次"一次回复两个调用"，并让假供应商核对**发回去的历史就是协议形状**（一条助手消息带 `tool_calls` + 每条结果一条 `role:"tool"`）。
 - 夹具的 `data/.home/` 每次清空，免得上次跑出来的形态漏进这次；
