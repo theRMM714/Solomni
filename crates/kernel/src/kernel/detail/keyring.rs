@@ -166,6 +166,7 @@ pub fn delete(service: &str, account: &str) -> Result<(), KeyringError> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
     use super::KeyringError;
     #[cfg(not(all(unix, not(target_os = "macos"))))]
     use super::classify;

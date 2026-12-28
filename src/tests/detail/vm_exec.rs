@@ -9,7 +9,8 @@ use crate::units::business::vm::domain::exec::{
     Need, SMBD_BIN, VIRTIOFSD_BIN, VmInputs, capability_refusal, copy_share_setting,
     default_combos, dep, effective_combo_label, host_verified, hypervisor_hint, hypervisor_how,
     hypervisor_kind, refusal_text, share_available, share_carries, share_chain, share_how,
-    share_tool_of, tier_readiness, tier_refusal, tool_fault, top_user_combo, vm_requirements,
+    share_requirement, share_tool_of, tier_readiness, tier_refusal, tool_fault, top_user_combo,
+    vm_requirements,
 };
 use crate::units::business::vm::domain::tool::{ToolPath, VmTools};
 use crate::units::pure::exec_model::api::{Fix, FixKind, Requirement, Side, TargetSpec};
