@@ -7,4 +7,7 @@
 #[path = "../helpers/probe.rs"]
 mod probe;
 
+#[path = "../helpers/fence_contract.rs"]
+mod fence_contract;
+
 mod probes;

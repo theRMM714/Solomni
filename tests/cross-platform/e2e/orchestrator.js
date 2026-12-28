@@ -3,7 +3,7 @@
  * L4 端到端编排（跨平台）：清隔离根 → 起假供应商 → 起 Web → 跑断言驱动 → 收尾杀掉自己起的进程、
  * 回收视图盘与围栏痕迹。
  * 夹具根 = 本目录下的 root/：真实 .home/ 与 session/ 全程不被触碰。
- * 成功打印固定标记 E2E-OK（见 docs/testing/execution-ci.md）。
+ * 成功打印固定标记 E2E-OK；驱动整段被环境跳过（退出码 20）打印 E2E-SKIP（不算通过）；其余失败打印 E2E-FAILED。
  */
 "use strict";
 const { spawn } = require("child_process");
@@ -662,6 +662,8 @@ async function main() {
       SOLOMNI_FENCE_WRITE: fenceWrite,
     }),
   });
+  // 结果标记在 finally 的清理全部成功后才打印：回收失败会改判失败，不能同时留下“跳过/成功”的标记。
+  let marker = "";
   try {
     const ready = await waitReady("http://127.0.0.1:" + PORT_SRV + "/api/state", 60);
     if (!ready) {
@@ -694,11 +696,16 @@ async function main() {
         resolve(c === null ? 1 : c);
       });
     });
+    if (code === 20) {
+      // 驱动整段因环境跳过（如本机没有围栏）：不是成功，也不能输出 E2E-OK。
+      marker = "E2E-SKIP";
+      return 0;
+    }
     if (code !== 0) {
       console.log("E2E-FAILED（驱动退出码 " + code + "）");
       return code;
     }
-    console.log("E2E-OK");
+    marker = "E2E-OK";
     return 0;
   } finally {
     stop(mock);
@@ -728,6 +735,7 @@ async function main() {
       console.error("E2E-FAILED（视图盘回收未完成：本机留下了没人管的盘符映射）");
       return 1;
     }
+    if (marker) console.log(marker);
   }
 }
 

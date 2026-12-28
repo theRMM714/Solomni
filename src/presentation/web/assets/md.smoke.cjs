@@ -1,4 +1,4 @@
-/* Markdown 渲染器单测（无 DOM 依赖，纯字符串断言）。用法：node src/presentation/web/md.smoke.cjs */
+/* Markdown 渲染器单测（无 DOM 依赖，纯字符串断言）。用法：node src/presentation/web/assets/md.smoke.cjs */
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');

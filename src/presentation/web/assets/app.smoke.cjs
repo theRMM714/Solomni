@@ -1,5 +1,5 @@
 /* 前端冒烟测试（桩 DOM + 桩 fetch）：跑 app/ 分层入口的初始化路径，暴露引用错误。
- * 用法：node src/presentation/web/app.smoke.cjs   （输出 FRONTEND-INIT-OK / FAIL）
+ * 用法：node src/presentation/web/assets/app.smoke.cjs   （输出 FRONTEND-INIT-OK / FAIL）
  * 为什么需要：前端是 no-build 原生 JS，浏览器只在运行时才发现未定义变量，
  * 这类错误会让整个界面初始化失败（例：renderSidebar 误引用外部作用域变量）。
  */

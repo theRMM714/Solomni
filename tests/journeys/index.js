@@ -7,14 +7,15 @@
  * 留下的工作（比如上传场景要用单 agent 那段建出的会话）。选某一段时按 deps 把前置段一起带出来，
  * 别指望"只跑一段"能凭空造出前置状态。
  *
- * requires 是环境档（缺了如实记 [探针]，不算通过）：由驱动自己判，这里只做声明。
+ * 环境档（如真机围栏、虚拟机档 opt-in）由驱动自己判并如实记 [探针]；清单不声明环境档，免得出现无人消费的字段。
  */
 "use strict";
 
 const JOURNEYS = [
   { id: "registry", unit: "catalog", title: "登记处：供应商 + 模型 + 两个 agent", deps: [] },
   { id: "single-write", unit: "conversation", title: "单 agent：shell 调 filetools 新建落私沙箱 + 转录结构", deps: ["registry"] },
-  { id: "shell", unit: "tools", title: "零模块 shell：成功与退出码都落成工具行 + 回环中继拒产品端口（真机围栏档）", deps: ["registry"], requires: ["E2E_FENCE_LIVE"] },
+  // 环境档：真机围栏（--fence-live / CI 的 e2e job）；安全模式下驱动记 [探针] 跳过（driver.js 的 journey('shell')）。
+  { id: "shell", unit: "tools", title: "零模块 shell：成功与退出码都落成工具行 + 回环中继拒产品端口（真机围栏档）", deps: ["registry"] },
   { id: "modules", unit: "tools", title: "多模块 cwd + 漏写 module 时唯一裸名回收", deps: ["registry"] },
   { id: "files", unit: "conversation", title: "上传不覆盖 + 文件清单 + @ 引用改写（含空格与句读）", deps: ["single-write"] },
   { id: "bad-envelope", unit: "tools", title: "非法工具信封：失败工具行且 JSON 不上屏", deps: ["registry"] },
@@ -26,11 +27,13 @@ const JOURNEYS = [
   { id: "real-tools", unit: "tools", title: "三语言真模块链路 + 资产契约（PNG / MP4）", deps: ["registry"] },
   { id: "run-module", unit: "tools", title: "不经 AI 直跑模块工具（含运行包 PATH）", deps: ["registry"] },
   { id: "native-tools", unit: "llm", title: "原生工具调用：一次回复两条 shell 调用（filetools 落盘），协议形状由假供应商核对", deps: ["registry"] },
-  { id: "proxy", unit: "conversation", title: "代理模式：自己挑人、建子工作、停止即全停", deps: ["registry"] },
+  // 依赖 native-tools：本段按原生工具槽位回话（mock.js 的「你是核心代理」分支），m1 的通道要由 native-tools 探测改写为 native。
+  { id: "proxy", unit: "proxy", title: "代理模式：自己挑人、建子工作、停止即全停", deps: ["registry", "native-tools"] },
   // 依赖 native-tools：vm 段的假供应商按**原生槽位**回话（见 mock.js 的虚拟机档分支），
   // 而 m1 的通道要由 native-tools 的探测改写成 native——少了这条前置，工具调用会被核心按信封通道拒掉。
+  // 环境档：SOLOMNI_VM_LIVE=1 或 SOLOMNI_VM_QEMU，且虚拟根装齐；缺则驱动记 [探针] 跳过（driver.js 的 journey('vm')）。
   // 共享后端按环境分两趟：登记 SOLOMNI_VM_VIRTIOFSD 走 virtiofs，本机确实没有 virtiofsd 时走 9p（段内按挂载表判实际档位）。
-  { id: "vm", unit: "vm", title: "虚拟机档：guest 内工具与 shell、外部工作区、删除即销毁", deps: ["registry", "native-tools"], requires: ["SOLOMNI_VM_LIVE 或 SOLOMNI_VM_QEMU", "装齐的虚拟根"] },
+  { id: "vm", unit: "vm", title: "虚拟机档：guest 内工具与 shell、外部工作区、删除即销毁", deps: ["registry", "native-tools"] },
   { id: "parent-death", unit: "residents", title: "父死子亡：核心被强杀后常驻服务进程跟着消失", deps: ["registry", "mcp"] },
 ];
 

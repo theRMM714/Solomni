@@ -1,5 +1,5 @@
 /* 前端配置视图冒烟测试（桩 DOM + 桩 fetch）：跑会话列表的「打开 / 编辑」与配置面板。
- * 用法：node src/presentation/web/config.smoke.cjs   （输出 CONFIG-SMOKE-OK / CONFIG-SMOKE-FAIL）
+ * 用法：node src/presentation/web/assets/config.smoke.cjs   （输出 CONFIG-SMOKE-OK / CONFIG-SMOKE-FAIL）
  * 与 app.smoke.cjs 同一套写法的独立文件；同目录的 smoke.cjs 跑手会自动带上本文件。
  * 覆盖：条目三按钮（打开 / 编辑 / 删除）与「点条目不进会话」、正在生成中的编辑禁用与理由、
  *      冻结（started=true）与未冻结两种配置、档位 radio 切换与虚拟根选择器显隐、运行能力六项事实的中文呈现、
