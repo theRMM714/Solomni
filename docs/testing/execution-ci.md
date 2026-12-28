@@ -14,9 +14,9 @@
 - 改一层、验一层用 [dev.js](../../dev.js)：固定子命令映射到 `cargo`，并注入 [env.js](../../env.js) 解析出的环境（工具链、缓存与临时目录全钉在项目内）：
 
 ```text
-node dev.js test      # L1 单元（主程序两个 bin + 全部 workspace crate）
+node dev.js test      # 单元测试（--bin solomni；完整 L1（两个 bin + 全部 workspace crate）见 node run-tests.js --only=unit）
 node dev.js fmt       # T0 格式（cargo fmt --all -- --check）
-node dev.js clippy    # T0 静态检查（cargo clippy --all-targets --all-features --keep-going -- -D warnings）
+node dev.js clippy    # T0 静态检查（cargo clippy --workspace --all-targets --all-features --keep-going -- -D warnings）
 node dev.js run -- <命令…>   # 透传：任意命令用同一份项目内环境执行
 ```
 
