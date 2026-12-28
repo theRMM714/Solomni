@@ -120,7 +120,7 @@ runs:
         node env.js setup --yes
         node setup-dev.js --yes
         # 经步骤输出传给门禁步骤（不写 GITHUB_ENV）。
-        echo "SOLOMNI_CI_PREINSTALL_MS=$(( $(node -e 'console.log(Date.now())') - start ))" >> "$GITHUB_OUTPUT"
+        echo "preinstall_ms=$(( $(node -e 'console.log(Date.now())') - start ))" >> "$GITHUB_OUTPUT"
 
     # Linux 的端口级回环中继要新建网络命名空间；非特权路径得叠 user namespace，而 Ubuntu 23.10+ 默认用
     # AppArmor 挡住未受约束进程建 user namespace（kernel.apparmor_restrict_unprivileged_userns=1）——受影响的
@@ -166,7 +166,7 @@ runs:
     - name: 质量门禁 + 单元 + 平台探针（跳过 L4 与结构审查）
       shell: bash
       env:
-        SOLOMNI_CI_PREINSTALL_MS: ${{ steps.preinstall.outputs.SOLOMNI_CI_PREINSTALL_MS }}
+        SOLOMNI_CI_PREINSTALL_MS: ${{ steps.preinstall.outputs.preinstall_ms }}
       run: node run-tests.js --fence-live --skip-e2e --skip-audit --strict-env
 
     # 锁文件漂移：改了 Cargo.toml 却没带 Cargo.lock 时，cargo 会在 CI 里默默更新锁文件、测试照样绿，
