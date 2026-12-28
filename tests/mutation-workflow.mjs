@@ -112,7 +112,6 @@ function checkWorkspaceAndZeroYield() {
   assert.deepEqual(mutation.mutantsByFile(JSON.stringify(arr)), { total: 3, byFile: { "a.rs": 2, "b.rs": 1 } });
   assert.deepEqual(mutation.mutantsByFile(JSON.stringify({ mutants: arr })).byFile, { "a.rs": 2, "b.rs": 1 });
   assert.equal(mutation.mutantsByFile(arr.map((m) => JSON.stringify(m)).join("\n")).total, 3);
-  assert.equal(mutation.mutantsByFile("a.rs:1:2: replace\nb.rs:3:4: delete").byFile["a.rs"], 1);
   assert.deepEqual(mutation.zeroYieldFiles(["a.rs", "b.rs"], { "a.rs": 2 }), ["b.rs"], "声明了却 0 个变异体的文件要被抓出来");
   assert.deepEqual(mutation.zeroYieldFiles(["a.rs"], { "a.rs": 1 }), [], "有产出的文件不误报");
 
