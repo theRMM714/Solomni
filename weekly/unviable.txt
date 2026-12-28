@@ -1,0 +1,86 @@
+# mutation-shard-0/mutants.out/solomni/mutants.out
+src/units/business/context/service.rs:25:9: replace <impl Context for ContextService>::view -> Arc<dyn ContextHooks> with Arc::new(Default::default())
+src/units/business/context/service.rs:40:9: replace <impl ContextHooks for ContextView>::doc_state -> Option<DocState> with Some(Default::default())
+src/units/business/versions/service.rs:83:9: replace VersionService::primary -> Result<Located, String> with Ok(Default::default())
+src/units/business/versions/service.rs:103:9: replace VersionService::session_work -> Result<Located, String> with Ok(Default::default())
+src/units/business/versions/service.rs:112:9: replace VersionService::session_work_with_pull -> Result<Located, String> with Ok(Default::default())
+src/units/business/versions/service.rs:175:9: replace VersionService::convert_change -> dw::Change with Default::default()
+src/units/business/versions/service.rs:187:9: replace VersionService::convert_changes -> Vec<dw::Change> with vec![Default::default()]
+src/units/business/versions/service.rs:200:9: replace VersionService::convert_commit_detail -> dw::CommitDetail with Default::default()
+src/units/business/versions/service.rs:227:9: replace VersionService::convert_commit_file -> dw::CommitFileView with Default::default()
+src/units/business/versions/service.rs:239:9: replace VersionService::convert_diff -> wa::DiffRequest with Default::default()
+src/units/business/versions/service.rs:252:9: replace VersionService::convert_diff_report -> dw::DiffReport with Default::default()
+src/units/business/versions/service.rs:310:9: replace VersionService::history_snapshot_from_log -> (Option<dw::CommitSummary>, Vec<dw::WorkLogEntry>) with (None, vec![Default::default()])
+src/units/business/versions/service.rs:310:9: replace VersionService::history_snapshot_from_log -> (Option<dw::CommitSummary>, Vec<dw::WorkLogEntry>) with (Some(Default::default()), vec![])
+src/units/business/versions/service.rs:310:9: replace VersionService::history_snapshot_from_log -> (Option<dw::CommitSummary>, Vec<dw::WorkLogEntry>) with (Some(Default::default()), vec![Default::default()])
+src/units/business/versions/service.rs:347:9: replace VersionService::page_of -> Result<dw::WorkHistoryPage, String> with Ok(Default::default())
+src/units/business/versions/service.rs:392:9: replace <impl dw::Versions for VersionService>::work_commit_staged -> Result<dw::CommitReport, String> with Ok(Default::default())
+src/units/business/versions/service.rs:517:9: replace <impl dw::Versions for VersionService>::work_status -> Result<dw::WorkStatus, String> with Ok(Default::default())
+src/units/business/versions/service.rs:553:9: replace <impl dw::Versions for VersionService>::work_diff -> Result<dw::DiffReport, String> with Ok(Default::default())
+src/units/business/versions/service.rs:583:9: replace <impl dw::Versions for VersionService>::work_push_squash -> Result<dw::SquashPushReport, String> with Ok(Default::default())
+src/units/business/versions/service.rs:600:9: replace <impl dw::Versions for VersionService>::work_history_squash -> Result<dw::HistorySquashReport, String> with Ok(Default::default())
+src/units/business/versions/service.rs:674:9: replace <impl dw::Versions for VersionService>::work_ignore -> Result<dw::IgnoreReport, String> with Ok(Default::default())
+src/units/business/versions/service.rs:749:9: replace <impl dw::Versions for VersionService>::work_log -> Result<dw::WorkLog, String> with Ok(Default::default())
+src/units/business/versions/service.rs:767:9: replace <impl dw::Versions for VersionService>::work_history_targets -> Result<Vec<dw::WorkHistoryTarget>, String> with Ok(vec![Default::default()])
+src/units/business/versions/service.rs:800:9: replace <impl dw::Versions for VersionService>::work_history_page -> Result<dw::WorkHistoryPage, String> with Ok(Default::default())
+# mutation-shard-1/mutants.out/solomni/mutants.out
+src/units/business/versions/service.rs:859:9: replace <impl dw::Versions for VersionService>::work_commit_view -> Result<dw::CommitDetail, String> with Ok(Default::default())
+src/units/business/versions/service.rs:874:9: replace <impl dw::Versions for VersionService>::work_commit_file -> Result<dw::CommitFileView, String> with Ok(Default::default())
+src/units/business/versions/service.rs:896:9: replace <impl dw::Versions for VersionService>::work_cli -> Result<solomni_work::api::CliOutcome, String> with Ok(Default::default())
+src/units/business/versions/service.rs:936:9: replace <impl solomni_work::Backend for ScopedBackend>::init -> Result<wa::WorkMeta, String> with Ok(Default::default())
+src/units/business/versions/service.rs:940:9: replace <impl solomni_work::Backend for ScopedBackend>::load -> Result<wa::WorkMeta, String> with Ok(Default::default())
+src/units/business/versions/service.rs:949:9: replace <impl solomni_work::Backend for ScopedBackend>::set_upstream -> Result<wa::WorkMeta, String> with Ok(Default::default())
+src/units/business/versions/service.rs:953:9: replace <impl solomni_work::Backend for ScopedBackend>::info -> Result<wa::WorkInfo, String> with Ok(Default::default())
+src/units/business/versions/service.rs:958:9: replace <impl solomni_work::Backend for ScopedBackend>::status -> Result<wa::WorkStatus, String> with Ok(Default::default())
+src/units/business/versions/service.rs:972:9: replace <impl solomni_work::Backend for ScopedBackend>::commit -> Result<wa::CommitReport, String> with Ok(Default::default())
+src/units/business/versions/service.rs:981:9: replace <impl solomni_work::Backend for ScopedBackend>::snapshot -> Result<wa::CommitReport, String> with Ok(Default::default())
+src/units/business/versions/service.rs:1019:9: replace <impl solomni_work::Backend for ScopedBackend>::push -> Result<wa::PushReport, String> with Ok(Default::default())
+src/units/business/versions/service.rs:1024:9: replace <impl solomni_work::Backend for ScopedBackend>::pull -> Result<wa::PullReport, String> with Ok(Default::default())
+src/units/business/versions/service.rs:1033:9: replace <impl solomni_work::Backend for ScopedBackend>::push_squash -> Result<wa::SquashPushReport, String> with Ok(Default::default())
+src/units/business/versions/service.rs:1042:9: replace <impl solomni_work::Backend for ScopedBackend>::squash_history -> Result<wa::HistorySquashReport, String> with Ok(Default::default())
+src/units/business/versions/service.rs:1051:9: replace <impl solomni_work::Backend for ScopedBackend>::log -> Result<wa::WorkLog, String> with Ok(Default::default())
+src/units/business/versions/service.rs:1056:9: replace <impl solomni_work::Backend for ScopedBackend>::log_full -> Result<wa::WorkLog, String> with Ok(Default::default())
+src/units/business/versions/service.rs:1061:9: replace <impl solomni_work::Backend for ScopedBackend>::commit_view -> Result<wa::CommitDetail, String> with Ok(Default::default())
+src/units/business/versions/service.rs:1071:9: replace <impl solomni_work::Backend for ScopedBackend>::commit_file -> Result<wa::CommitFileView, String> with Ok(Default::default())
+src/units/business/versions/service.rs:1080:9: replace <impl solomni_work::Backend for ScopedBackend>::diff -> Result<wa::DiffReport, String> with Ok(Default::default())
+src/units/business/vm/service.rs:61:9: replace VmService::candidates -> Vec<Arc<dyn ShareBackend +Send +Sync>> with vec![Arc::new(Default::default())]
+src/units/business/vm/service.rs:84:9: replace VmService::run_guest -> ToolOutcome with Default::default()
+src/units/business/vm/service.rs:186:9: replace <impl Vm for VmService>::guest_run -> ToolOutcome with Default::default()
+src/units/business/vm/service.rs:195:9: replace <impl Vm for VmService>::guest_run_fenced -> ToolOutcome with Default::default()
+src/units/business/vm/service.rs:205:9: replace <impl Vm for VmService>::guest_run_fenced_cancellable -> ToolOutcome with Default::default()
+src/units/business/vm/service.rs:236:13: replace && with || in <impl Vm for VmService>::stage_exec
+src/units/business/vm/service.rs:281:50: replace + with * in <impl Vm for VmService>::guest_wait_agent
+src/units/business/vm/service.rs:320:9: replace <impl Vm for VmService>::guest_diagnose -> Result<crate::units::business::vm::api::GuestDiagnosis, String> with Ok(Default::default())
+src/units/business/vm/service.rs:426:5: replace fail -> ToolOutcome with Default::default()
+src/units/business/llm/detail/repair.rs:15:9: replace <impl EnvelopeRepair for UnambiguousRepair>::repair -> RepairOutcome with Default::default()
+# mutation-shard-1/mutants.out/solomni-kernel/mutants.out
+crates/kernel/src/kernel/detail/launch.rs:151:5: replace shell_command -> Command with Default::default()
+# mutation-shard-2/mutants.out/solomni/mutants.out
+src/units/business/llm/detail/repair.rs:60:5: replace nothing -> RepairOutcome with Default::default()
+src/units/business/versions/domain/types.rs:132:9: replace DiffScope::parse -> Result<Self, String> with Ok(Default::default())
+src/units/business/vm/domain/exec.rs:46:5: replace vm_requirements -> Vec<Requirement> with vec![Default::default()]
+src/units/business/vm/domain/exec.rs:178:5: replace default_combos -> &'static[Combo] with Vec::leak(vec![Default::default()])
+src/units/business/vm/domain/exec.rs:265:5: replace choose -> Chosen with Default::default()
+src/units/business/vm/domain/exec.rs:351:5: replace share_requirement -> Requirement with Default::default()
+src/units/business/vm/domain/exec.rs:420:5: replace top_user_combo -> Option<&'static Combo> with Some(Box::leak(Box::new(Default::default())))
+src/units/business/vm/domain/exec.rs:449:5: replace qemu_requirement -> Requirement with Default::default()
+# mutation-shard-2/mutants.out/solomni-kernel/mutants.out
+crates/kernel/src/kernel/detail/ledger.rs:204:5: replace ledger -> Ledger with Default::default()
+# mutation-shard-3/mutants.out/solomni/mutants.out
+src/units/business/vm/domain/exec.rs:476:5: replace guest_requirement -> Requirement with Default::default()
+src/units/business/vm/domain/exec.rs:539:5: replace guest_share_requirement -> Option<Requirement> with Some(Default::default())
+src/units/business/vm/domain/guest.rs:90:9: replace GuestAccess::from_fence -> GuestAccess with Default::default()
+src/units/business/vm/domain/guest.rs:250:5: replace translate_run -> GuestRun with Default::default()
+src/units/business/vm/domain/guest.rs:361:5: replace mounts_from -> Vec<GuestMount> with vec![Default::default()]
+src/units/business/workspace/service/roots.rs:33:9: replace && with || in policy
+src/units/business/workspace/service/roots.rs:32:9: replace && with || in policy
+src/units/pure/permission/domain/shared_scope.rs:44:9: replace ScopeMode::intersect -> ScopeMode with Default::default()
+# mutation-shard-4/mutants.out/solomni/mutants.out
+src/units/pure/permission/domain/shared_scope.rs:98:5: replace default_all -> ScopeMode with Default::default()
+src/units/pure/permission/domain/shared_scope.rs:103:9: replace <impl Serialize for ScopeMode>::serialize -> Result<S::Ok, S::Error> with Ok(Default::default())
+src/units/pure/permission/domain/shared_scope.rs:113:9: replace <impl Deserialize<'de> for ScopeMode>::deserialize -> Result<ScopeMode, D::Error> with Ok(Default::default())
+src/units/pure/permission/domain/shared_scope.rs:120:17: replace <impl Deserialize<'de> for ScopeMode>::deserialize::<impl Visitor<'de> for V>::visit_str -> Result<ScopeMode, E> with Ok(Default::default())
+src/units/pure/permission/domain/shared_scope.rs:130:17: replace <impl Deserialize<'de> for ScopeMode>::deserialize::<impl Visitor<'de> for V>::visit_seq -> Result<ScopeMode, A::Error> with Ok(Default::default())
+src/units/pure/permission/domain/permission/profile.rs:72:9: replace ProfileId::spec -> ProfileSpec with Default::default()
+# mutation-shard-4/mutants.out/solomni-kernel/mutants.out
+crates/kernel/src/kernel/detail/unpack.rs:219:5: replace write_file -> Result<File, String> with Ok(Default::default())
