@@ -251,6 +251,16 @@ pub(super) fn answer_gates(faces: &Faces, sid: &str, cursor: &mut u64) {
 
 /// 目的：回答之后**跟到这一段收尾**再回提示符：回答是直路（先落定、处置脱离调用方跑）， 不跟的话终端会在讨论还在跑的时候就回到提示符——用户既看不到后续，也等不到下一张卡。 判据：这条会话不在跑，且事件台连着几拍没有再长（等的是"脱离调用方那一段"，不是某一次生成）。
 pub(super) fn wait_quiet(faces: &Faces, sid: &str, cursor: &mut u64) {
+    wait_quiet_with(faces, sid, cursor, std::thread::sleep);
+}
+
+/// 目的：`wait_quiet` 的可注入轮询间隔版本——生产传 sleep，测试传计数闭包，避免用例靠真实时间猜拍数。
+fn wait_quiet_with(
+    faces: &Faces,
+    sid: &str,
+    cursor: &mut u64,
+    mut pause: impl FnMut(std::time::Duration),
+) {
     let mut last = u64::MAX;
     let mut quiet = 0u32;
     let started = std::time::Instant::now();
@@ -281,7 +291,7 @@ pub(super) fn wait_quiet(faces: &Faces, sid: &str, cursor: &mut u64) {
                 started.elapsed().as_secs()
             ));
         }
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        pause(std::time::Duration::from_millis(100));
     }
 }
 
@@ -311,6 +321,18 @@ pub(super) fn act_interactive(
     action: CliAction,
     cursor: &mut u64,
     out: Output,
+) -> Result<CommandResult, String> {
+    act_interactive_with(faces, sid, action, cursor, out, std::thread::sleep)
+}
+
+/// 目的：`act_interactive` 的可注入轮询间隔版本——生产传 sleep，测试传让出调度的闭包，避免真实等待。
+fn act_interactive_with(
+    faces: &Faces,
+    sid: &str,
+    action: CliAction,
+    cursor: &mut u64,
+    out: Output,
+    mut pause: impl FnMut(std::time::Duration),
 ) -> Result<CommandResult, String> {
     let (tx, rx) = std::sync::mpsc::channel();
     let (gen_ops, gen_sid) = (faces.clone(), sid.to_string());
@@ -369,7 +391,7 @@ pub(super) fn act_interactive(
                         started.elapsed().as_secs()
                     ));
                 }
-                std::thread::sleep(std::time::Duration::from_millis(50))
+                pause(std::time::Duration::from_millis(50))
             }
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                 term::live_clear();
@@ -683,14 +705,11 @@ mod tests {
     fn wait_quiet_returns_after_three_quiet_ticks() {
         let (_handle, faces) = crate::tests::ops_with(vec![], vec![]);
         term::test_ui(true, 80, 24, false, false, theme::Level::None);
-        let started = std::time::Instant::now();
         let mut cursor = 0;
-        wait_quiet(&faces, "没有这个会话", &mut cursor);
+        let mut pauses = 0usize;
+        wait_quiet_with(&faces, "没有这个会话", &mut cursor, |_| pauses += 1);
         term::reset_ui();
-        assert!(
-            started.elapsed() < std::time::Duration::from_secs(2),
-            "要自己收尾返回"
-        );
+        assert_eq!(pauses, 3, "首拍对齐 head 后，连续三拍静默各等一拍再返回");
         assert_eq!(cursor, faces.events.head(), "游标推到头部");
     }
 
@@ -700,20 +719,16 @@ mod tests {
         let (_handle, faces) = crate::tests::ops_with(vec![], vec![]);
         term::test_ui(true, 80, 24, false, false, theme::Level::None);
         let mut cursor = 0;
-        let started = std::time::Instant::now();
-        let r = act_interactive(
+        let r = act_interactive_with(
             &faces,
             "没有这个会话",
             CliAction::Say("你好".to_string()),
             &mut cursor,
             Output::Final,
+            |_| std::thread::yield_now(),
         );
         term::reset_ui();
         assert!(r.is_err(), "未知会话要如实报错：{:?}", r);
-        assert!(
-            started.elapsed() < std::time::Duration::from_secs(2),
-            "工作线程快速返回"
-        );
     }
 
     /// 目的：裁决卡上按 Ctrl+C = 撤回答（等同空行「先不答」）：卡还挂着、会话照等；只有真 EOF 才按停止收场。
@@ -735,16 +750,19 @@ mod tests {
                 .call(move |core| Ok(core.turn.desk_of(&s)))
                 .expect("取裁决队")
         };
+        let (card_tx, card_rx) = std::sync::mpsc::channel();
         let waiter = {
             let door = std::sync::Arc::clone(&door);
             let ask = test_ask("甲", "要不要开工？");
-            std::thread::spawn(move || door.wait(&ask, &mut |_| {}))
+            std::thread::spawn(move || {
+                door.wait(&ask, &mut |_ev| {
+                    let _ = card_tx.send(());
+                })
+            })
         };
-        let mut spins = 0;
-        while door.is_empty() && spins < 500 {
-            std::thread::sleep(std::time::Duration::from_millis(10));
-            spins += 1;
-        }
+        card_rx
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("裁决卡要先外送到队里");
         assert!(!door.is_empty(), "卡片要先进队");
         term::test_ui(false, 80, 24, false, false, theme::Level::None);
         let mut cursor = 0;

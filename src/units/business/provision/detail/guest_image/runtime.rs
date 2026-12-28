@@ -295,6 +295,35 @@ pub(crate) fn disable_cloud_init(base: &Path, on_line: &mut dyn FnMut(&str)) -> 
 mod tests {
     use super::*;
 
+    /// 目的：guest 镜像的 TypeScript 版本与 `dependencies.yaml` 的 Node 工具链条目同口径——两处事实由测试钉住，改一边不改另一边即失败。
+    #[test]
+    fn typescript_version_matches_toolchain_manifest() {
+        let mut nodes = 0;
+        for dep in
+            crate::units::business::provision::domain::deps().expect("dependencies.yaml 可解析")
+        {
+            let Some(tc) = dep.toolchain.as_ref() else {
+                continue;
+            };
+            if tc.tool == "node" {
+                nodes += 1;
+                assert_eq!(
+                    tc.typescript.as_deref(),
+                    Some(TYPESCRIPT_VERSION),
+                    "Node 工具链条目 {} 的 typescript 必须与 guest 镜像常量一致",
+                    dep.id
+                );
+            } else if let Some(ts) = tc.typescript.as_deref() {
+                assert_eq!(
+                    ts, TYPESCRIPT_VERSION,
+                    "工具链条目 {} 的 typescript 必须与 guest 镜像常量一致",
+                    dep.id
+                );
+            }
+        }
+        assert!(nodes >= 4, "dependencies.yaml 应包含各平台 Node 工具链条目");
+    }
+
     /// 目的：chroot 自证必须带可用的 /proc——原生 tsc 的 os.Executable 要读 /proc/self/exe，缺它会 panic。
     #[test]
     fn guest_root_args_mount_proc_in_a_pid_namespace() {

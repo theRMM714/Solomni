@@ -37,6 +37,9 @@ struct SlotState {
     released: bool,
     /// 本次解开是不是"用户停止 / 会话关闭"（整队作废）——它与"没人答"必须分开。
     stopped: bool,
+    /// 测试观测：当前有几个等待线程已挂起在条件变量上（生产代码不读它）。
+    #[cfg(test)]
+    waiting: usize,
 }
 
 /// 目的：一次**等在工作线程上**的裁决的等待格：发起方在这里等，回答写进来并唤醒它。
@@ -67,7 +70,36 @@ impl AnswerSlot {
                     SlotWake::Gone
                 };
             }
+            #[cfg(test)]
+            {
+                g.waiting += 1;
+                self.cv.notify_all();
+            }
             g = self.cv.wait(g).unwrap_or_else(|e| e.into_inner());
+            #[cfg(test)]
+            {
+                g.waiting -= 1;
+            }
+        }
+    }
+
+    /// 目的：测试用的确定性同步——等到第 `count` 个等待线程真的挂起后再解开，不靠 sleep 猜时序。
+    #[cfg(test)]
+    fn wait_until_waiting(&self, count: usize) {
+        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut attempts = 0u32;
+        while g.waiting < count {
+            attempts += 1;
+            assert!(attempts <= 8, "等待线程没有进入挂起");
+            let (next, timeout) = self
+                .cv
+                .wait_timeout(g, std::time::Duration::from_secs(2))
+                .unwrap_or_else(|e| e.into_inner());
+            g = next;
+            assert!(
+                !timeout.timed_out() || g.waiting >= count,
+                "等待线程没有进入挂起"
+            );
         }
     }
 
@@ -497,7 +529,7 @@ mod tests {
             let s = Arc::clone(&after);
             std::thread::spawn(move || s.wait())
         };
-        std::thread::sleep(Duration::from_millis(20));
+        after.wait_until_waiting(1);
         after.resolve("deny");
         assert_eq!(
             w.join().expect("等待线程"),
@@ -522,7 +554,7 @@ mod tests {
             let s = Arc::clone(&blocking);
             std::thread::spawn(move || s.wait())
         };
-        std::thread::sleep(Duration::from_millis(20));
+        blocking.wait_until_waiting(1);
         blocking.release(true);
         assert_eq!(h.join().expect("等待线程"), SlotWake::Stopped);
     }
