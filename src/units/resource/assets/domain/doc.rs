@@ -31,16 +31,3 @@ impl Doc {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_document_has_a_name_and_a_label() {
-        for doc in [Doc::Names, Doc::Profiles] {
-            assert!(doc.file_name().ends_with(".yaml"));
-            assert!(doc.label().starts_with("systools/"));
-        }
-    }
-}

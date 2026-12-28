@@ -64,7 +64,8 @@ const TRACKED_FILES = [
   "LICENSE",
 ];
 /** 本机产物与开发环境：都在 `.gitignore` 里，允许出现在根目录，但不入库。 */
-const LOCAL_ONLY = [".git", ".tmp", ".tools", ".local", ".shots", ".worktrees", "platform", "target", "node_modules", "Structure.html"];
+// `.agents`：DeepSeek Harness 等代理工具的本地 worktree 缓存（内部自带 .gitignore，不入库）。
+const LOCAL_ONLY = [".git", ".tmp", ".tools", ".local", ".shots", ".worktrees", ".agents", "platform", "target", "node_modules", "Structure.html"];
 const LOCAL_PATTERNS = [/^mutants\.out/, /^%SystemDrive%$/];
 /** 旧介质名：产品盘面收进 `data/` 之后，这些名字再回到根目录就说明有人在绕过 `layout`。 */
 const OLD_MEDIA = [".home", ".vm", "logs", "session", "runtimes"];

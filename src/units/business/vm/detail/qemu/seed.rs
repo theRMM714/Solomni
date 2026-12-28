@@ -7,13 +7,13 @@ use crate::kernel::api::net::{self, Answer, Loopback};
 use crate::units::business::vm::domain::guest::SeedDocs;
 
 /// 目的：首启种子的小 HTTP 服务（cloud-init NoCloud net）——只在这次 boot 期间活着，随 guest 一起收掉。
-pub(super) struct SeedServer {
+pub(crate) struct SeedServer {
     server: Loopback,
 }
 
 impl SeedServer {
     /// 目的：绑 127.0.0.1 的随机端口起服务；路径只认 `/user-data` 与 `/meta-data`，其余 404。
-    pub(super) fn start(docs: &SeedDocs) -> Result<SeedServer, String> {
+    pub(crate) fn start(docs: &SeedDocs) -> Result<SeedServer, String> {
         let user_data = docs.user_data.clone();
         let meta_data = docs.meta_data.clone();
         let server = net::serve(0, 64 * 1024, "cloud-init", move |call| {
@@ -30,17 +30,17 @@ impl SeedServer {
 
     /// 目的：实际监听的端口（只给测试；guest 走 `url()` 里的 10.0.2.2）。
     #[cfg(test)]
-    pub(super) fn port(&self) -> u16 {
+    pub(crate) fn port(&self) -> u16 {
         self.server.port()
     }
 
     /// 目的：cloud-init NoCloud net 的种子 URL（guest 经 slirp 的 10.0.2.2 访问宿主）。
-    pub(super) fn url(&self) -> String {
+    pub(crate) fn url(&self) -> String {
         format!("http://10.0.2.2:{}/", self.server.port())
     }
 
     /// 目的：停服务并等工作线程退出（幂等）。
-    pub(super) fn stop(&mut self) {
+    pub(crate) fn stop(&mut self) {
         self.server.stop();
     }
 }

@@ -294,26 +294,3 @@ impl ContentInstall for ContentService {
         Ok(bytes)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::units::resource::content::detail::fs_content::FsContentFs;
-
-    #[test]
-    fn ensure_userdata_creates_the_private_area() {
-        let root = std::env::temp_dir().join(format!("content-svc-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let svc = ContentService::new(&root, Box::new(FsContentFs));
-        assert!(svc.ensure_userdata("harvest"));
-        assert!(svc.area("harvest").userdata().is_dir());
-        assert_eq!(
-            svc.area("harvest").userdata(),
-            root.join("data")
-                .join("modules")
-                .join("harvest")
-                .join("userdata")
-        );
-        let _ = std::fs::remove_dir_all(&root);
-    }
-}

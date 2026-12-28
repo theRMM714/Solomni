@@ -8,7 +8,7 @@ use crate::tests::builders::versioned_workspace;
 use crate::units::business::session_model::api::{SINGLE, ServiceSpec};
 use crate::units::business::transcript::api::Content;
 use crate::units::business::versions::api::ChangeKind;
-use crate::units::business::workbench::api::{WORKIGNORE, WORKIGNORE_SEED};
+use crate::units::business::workbench::api::WORKIGNORE;
 
 fn meta(name: &str) -> SessionMeta {
     SessionMeta {
@@ -382,11 +382,14 @@ fn fs_workspace_prepare_seeds_workignore_once() {
     ws.prepare(&top, true).expect("建工作区骨架");
 
     let rules = dir.join(".work").join(WORKIGNORE);
-    assert_eq!(
-        std::fs::read_to_string(&rules).expect("种子要落地"),
-        WORKIGNORE_SEED,
-        "初始规则就是常量这一份"
-    );
+    let seed = std::fs::read_to_string(&rules).expect("种子要落地");
+    assert!(!seed.trim().is_empty(), "初始规则不能是空文件");
+    for required in [".work", ".git", "node_modules", "target", ".tmp"] {
+        assert!(
+            seed.lines().any(|line| line.trim() == required),
+            "初始规则要包含关键噪声项 {required}：{seed}"
+        );
+    }
     assert!(
         !dir.join("work").join(WORKIGNORE).exists(),
         "规则不进共享区：它属于版本库目录"

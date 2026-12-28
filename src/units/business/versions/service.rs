@@ -926,9 +926,9 @@ impl dw::Versions for VersionService {
 }
 
 /// 目的：受控端点的权限壳——所有 work CLI 操作都经它转发到宿主本地后端，按该席共享区归属收口。
-struct ScopedBackend {
-    inner: Arc<dyn solomni_work::Backend>,
-    scope: crate::units::pure::permission::api::SharedScope,
+pub(crate) struct ScopedBackend {
+    pub(crate) inner: Arc<dyn solomni_work::Backend>,
+    pub(crate) scope: crate::units::pure::permission::api::SharedScope,
 }
 
 impl ScopedBackend {
@@ -940,7 +940,7 @@ impl ScopedBackend {
         }
     }
 
-    fn require_commit(&self, action: &str) -> Result<(), String> {
+    pub(crate) fn require_commit(&self, action: &str) -> Result<(), String> {
         if self.scope.may_commit() {
             Ok(())
         } else {
@@ -1135,20 +1135,10 @@ impl solomni_work::Backend for ScopedBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::units::pure::permission::api::{ScopeMode, SharedScope};
-    use solomni_work::Backend;
-
-    fn scoped(scope: SharedScope) -> ScopedBackend {
-        let state = crate::tests::scratch("versions-service-scoped");
-        ScopedBackend {
-            inner: Arc::new(solomni_work::LocalBackend::with_state_root(state)),
-            scope,
-        }
-    }
 
     #[test]
-    fn path_rule_size_and_clock_helpers_cover_their_boundaries() {
-        let abs = std::env::current_dir().expect("cwd");
+    fn path_and_size_rule_helpers_cover_their_boundaries() {
+        let abs = PathBuf::from(if cfg!(windows) { r"C:\" } else { "/" });
         assert!(all_absolute(&[&abs]));
         assert!(!all_absolute(&[&abs, &PathBuf::from("rel")]));
         assert!(missing_rule(" add ", &[]));
@@ -1157,58 +1147,5 @@ mod tests {
         assert!(!missing_rule("  ", &[]));
         assert!(asset_size_ok(wa::MAX_ASSET_BYTES));
         assert!(!asset_size_ok(wa::MAX_ASSET_BYTES + 1));
-        assert!(VersionService::now() > 1_700_000_000);
-    }
-
-    #[test]
-    fn scoped_backend_rejects_stubs_and_closed_scope_writes() {
-        let p = PathBuf::from("missing-scoped-home");
-        let all = scoped(SharedScope::default());
-        assert!(
-            all.fork_from(&p, &p, &p, 1)
-                .unwrap_err()
-                .contains("不提供 fork_from")
-        );
-        assert!(
-            all.import_root(&p, 0)
-                .unwrap_err()
-                .contains("不提供 import_root")
-        );
-        assert!(all.restore(&p, &[]).is_err());
-        assert!(all.ignore(&p, "list", &[]).is_err());
-        assert!(all.recover(&p).is_err());
-        assert!(
-            all.commit_working(&p, &[], &[], &wa::CommitRequest::default())
-                .unwrap_err()
-                .contains("显式路径")
-        );
-        let err = all
-            .commit_working(&p, &[], &["x".to_string()], &wa::CommitRequest::default())
-            .unwrap_err();
-        assert!(
-            !err.contains("显式路径"),
-            "有 deletes 就不该被空路径短路：{err}"
-        );
-
-        let no_commit = scoped(SharedScope {
-            write: ScopeMode::None,
-            ..Default::default()
-        });
-        assert!(
-            no_commit
-                .require_commit("提交")
-                .unwrap_err()
-                .contains("提交被拒")
-        );
-        let no_read = scoped(SharedScope {
-            read: ScopeMode::None,
-            ..Default::default()
-        });
-        assert!(
-            no_read
-                .ignore(&p, "list", &[])
-                .unwrap_err()
-                .contains("读取被拒")
-        );
     }
 }

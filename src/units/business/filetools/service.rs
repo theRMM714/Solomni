@@ -250,10 +250,9 @@ mod tests {
 
     #[test]
     fn out_of_scope_io_gets_fs_outside_and_the_allowed_roots() {
-        let base = std::env::temp_dir().join(format!("solomni-ft-scope-{}", std::process::id()));
-        let root = base.join("allowed");
-        std::fs::create_dir_all(&root).expect("mkdir root");
-        let outside = base.join("escape.txt");
+        // 只构造路径：被测的是错误文本改写，不创建或删除任何目录。
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let outside = root.parent().expect("仓库根有父目录").join("escape.txt");
         let inside = root.join("ok.txt");
         let parsed = FenceScope::from_json(
             &serde_json::json!({"read": [root.to_string_lossy()], "write": [root.to_string_lossy()]})
@@ -312,6 +311,5 @@ mod tests {
             "没有写根时也要说清楚：{}",
             got.text
         );
-        let _ = std::fs::remove_dir_all(&base);
     }
 }

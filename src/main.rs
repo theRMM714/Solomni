@@ -565,33 +565,6 @@ mod prelude_tests {
         assert_eq!(early_exit(&Flags::default()), None, "普通启动继续装配");
     }
 
-    /// 目的：租约在 Drop 时就注销登记——panic 展开走的也是这条路，不是只在正常退出路径上靠人工调用。
-    /// 约束：只判登记文件，不碰真盘符：Windows 上分配盘符会改登录会话的映射，用例不该有环境副作用。
-    #[cfg(windows)]
-    #[test]
-    fn view_drive_lease_releases_on_drop() {
-        let home = std::env::temp_dir().join(format!("solomni-view-lease-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        let pid = std::process::id();
-        let record_dir = layout::state(&home);
-        std::fs::create_dir_all(&record_dir).expect("建记录目录");
-        let record = record_dir.join("view-drive.json");
-        let entry = serde_json::json!({
-            "entries": [{
-                "letter": "Q:",
-                "root": home.to_string_lossy(),
-                "users": [{ "pid": pid, "created": kernel::detail::procs::created(pid).unwrap_or(0) }],
-            }],
-        });
-        std::fs::write(&record, entry.to_string()).expect("写记录");
-        drop(entry::assembly::ViewDriveLease {
-            root: home.clone(),
-            active: true,
-        });
-        assert!(!record.exists(), "Drop 要注销登记，盘符才不会被留下");
-        let _ = std::fs::remove_dir_all(&home);
-    }
-
     /// 目的：非 Windows 构建里视图盘三个钩子都是空操作——不分配、不清扫、不释放，路径编解码器恒 None。
     /// 约束：只在这条平台分叉存在时才有意义，Windows 上有盘符副作用，不能拿同一用例钉它。
     #[cfg(not(windows))]

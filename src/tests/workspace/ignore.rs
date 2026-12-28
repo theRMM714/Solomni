@@ -21,6 +21,48 @@ pub(crate) fn work_ignore_lists_seed_then_add_dedupes_and_remove_drops() {
         listed.rules.iter().any(|l| l.trim() == "node_modules"),
         "初始名单含种子规则"
     );
+    for dir in [
+        ".work",
+        ".git",
+        ".svn",
+        ".hg",
+        "node_modules",
+        "target",
+        "__pycache__",
+        ".venv",
+        "venv",
+        ".clone",
+        ".tmp",
+        ".solomni",
+        "AppData",
+        "npm-cache",
+        "node-compile-cache",
+        ".npm",
+        ".pnpm-store",
+        ".cache",
+        ".node-gyp",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".tox",
+        ".nox",
+        ".nuget",
+        ".gradle",
+        ".m2",
+        ".next",
+        ".turbo",
+        ".parcel-cache",
+        ".rustup",
+        ".coverage",
+        ".DS_Store",
+        "Thumbs.db",
+    ] {
+        assert!(
+            listed.rules.iter().any(|l| l.trim() == dir),
+            "初始名单要含种子噪声项 {dir}：{:?}",
+            listed.rules
+        );
+    }
     let before = std::fs::read_to_string(&path).unwrap();
     assert!(before.contains("node_modules"));
     let added = rw
@@ -77,9 +119,52 @@ pub(crate) fn work_ignore_rejects_bad_rules_and_bad_ops_without_writing() {
     assert!(err.contains(".."), "{err}");
     let err = rw
         .versions
+        .work_ignore("w", "add", &["a/../../b".to_string()])
+        .unwrap_err();
+    assert!(err.contains(".."), "{err}");
+    let err = rw
+        .versions
+        .work_ignore("w", "add", &["\\\\server\\share".to_string()])
+        .unwrap_err();
+    assert!(err.contains("绝对路径"), "{err}");
+    let err = rw
+        .versions
         .work_ignore("w", "add", &["*".to_string()])
         .unwrap_err();
     assert!(err.contains("忽略全部文件"), "{err}");
+    for rule in ["**", "/*", "/**"] {
+        let err = rw
+            .versions
+            .work_ignore("w", "add", &[rule.to_string()])
+            .unwrap_err();
+        assert!(
+            err.contains("忽略全部文件"),
+            "规则 {rule:?} 要按忽略全部文件拒绝：{err}"
+        );
+    }
+    let err = rw
+        .versions
+        .work_ignore("w", "add", &["".to_string()])
+        .unwrap_err();
+    assert!(err.contains("空行"), "空规则要拒绝：{err}");
+    let err = rw
+        .versions
+        .work_ignore("w", "add", &["   ".to_string()])
+        .unwrap_err();
+    assert!(err.contains("空行"), "纯空白规则要拒绝：{err}");
+    let err = rw
+        .versions
+        .work_ignore("w", "add", &["a\0b".to_string()])
+        .unwrap_err();
+    assert!(err.contains("NUL"), "含 NUL 的规则要拒绝：{err}");
+    let long = "a".repeat(513);
+    let err = rw.versions.work_ignore("w", "add", &[long]).unwrap_err();
+    assert!(err.contains("太长"), "超长规则要拒绝：{err}");
+    let err = rw
+        .versions
+        .work_ignore("w", "remove", &["".to_string()])
+        .unwrap_err();
+    assert!(err.contains("空行"), "remove 的空规则要拒绝：{err}");
     let err = rw.versions.work_ignore("w", "add", &[]).unwrap_err();
     assert!(err.contains("至少一条"), "{err}");
     let err = rw
