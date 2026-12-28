@@ -49,7 +49,7 @@
 
 ## 三、待办（本阶段没做，别当成已完成）
 
-- **`locales/` 没有运行期读者**：文案编译期编入，因此 `AssetPaths::locales()` 与 `layout::locales()` 今天只有测试在读（已注明 `#[allow(dead_code)]`）。真要支持多语言热加载，从这里起步。
+- **`locales/` 没有运行期读者**：文案编译期编入（`include_str!`），`AssetPaths` 只派生当前有读者的 `prompts()` / `systools()`；`layout::locales()` 仍是由 `LOCALES` 派生的纯路径函数，随 `layout` 的路径测试覆盖。真要支持多语言热加载，从这里起步。
 - **没有热更新 / 安装**：随包内容只随发行版走；要支持"安装语言包 / 提示词包"，得先给本单元加写入面与清单（不是拼路径的事）。
 - **`systools/` 的文档**：今天两份在 `Doc` 里（各单元 `commands.yaml` 编译进二进制，不在 `Doc`）；新增一份 = 加一个变体 + 一行 `file_name`/`label`，并同步本页 §一 的表格。
 

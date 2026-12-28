@@ -19,4 +19,5 @@ cases:
     note: 便携维护：PATH 分段与 rc 标记块、端口替身往返、shim 与状态视图
   - id: cargo/tests::detail::shim
     tier: T2
+    platforms: linux, macos
     note: 便携 shim 的 unix 同址判定（点段写法与父子目录）

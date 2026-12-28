@@ -7,4 +7,5 @@ title: 视图盘
 cases:
   - id: cargo/tests::detail::viewdrive
     tier: T2
+    platforms: windows
     note: Windows 视图盘真实盘符预留/换字母、记录清扫与释放、控制台退出清理
