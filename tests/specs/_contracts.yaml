@@ -14,3 +14,6 @@ cases:
   - id: cargo/tests::detail::entry
     tier: T2
     note: 入口层契约：工作区扫描跳过未版本化树、Windows 视图盘租约 Drop 注销
+  - id: cargo/tests::detail::mini
+    tier: T2
+    note: solomni-mini 本地 CLI 契约：本地命令书是声明的子集，filetools read 真实文件端到端
