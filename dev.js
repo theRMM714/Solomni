@@ -33,7 +33,7 @@ const SCENARIOS = {
   },
   clippy: {
     why: "T0 静态检查（cargo clippy -D warnings）",
-    args: ["clippy", "--all-targets", "--all-features", "--keep-going", "--color", "never", "--", "-D", "warnings"],
+    args: ["clippy", "--workspace", "--all-targets", "--all-features", "--keep-going", "--color", "never", "--", "-D", "warnings"],
   },
 };
 

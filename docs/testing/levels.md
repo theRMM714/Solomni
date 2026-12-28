@@ -17,8 +17,8 @@
 
 ```text
 cargo fmt --all -- --check
-cargo check --all-targets
-cargo clippy --all-targets --all-features --keep-going -- -D warnings
+cargo check --workspace --all-targets
+cargo clippy --workspace --all-targets --all-features --keep-going -- -D warnings
 cargo tree --duplicates
 cargo audit
 cargo deny check
