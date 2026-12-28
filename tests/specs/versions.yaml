@@ -29,3 +29,6 @@ cases:
   - id: cargo/tests::work_cli
     tier: T1
     note: 独立 work CLI 的产品执行层：暂存/提交/推送拉取/冲突/历史/克隆
+  - id: cargo/tests::detail::versions
+    tier: T2
+    note: 版本化受控端点 ScopedBackend 的真实后端权限拒绝（读/提交/写/拒绝未提供操作）
