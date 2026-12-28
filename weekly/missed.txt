@@ -1,0 +1,17 @@
+# mutation-shard-0/mutants.out/solomni/mutants.out
+src/units/business/versions/service.rs:695:21: replace != with == in <impl dw::Versions for VersionService>::work_recover
+# mutation-shard-1/mutants.out/solomni/mutants.out
+src/units/business/versions/service.rs:804:40: replace > with == in <impl dw::Versions for VersionService>::work_history_page
+src/units/business/versions/service.rs:804:40: replace > with >= in <impl dw::Versions for VersionService>::work_history_page
+src/units/business/versions/service.rs:849:33: replace > with == in <impl dw::Versions for VersionService>::work_history_page
+src/units/business/versions/service.rs:849:33: replace > with >= in <impl dw::Versions for VersionService>::work_history_page
+src/units/business/vm/service.rs:411:29: replace > with >= in first_detail
+# mutation-shard-1/mutants.out/solomni-kernel/mutants.out
+crates/kernel/src/kernel/detail/launch.rs:212:8: delete ! in fence_scope_json
+crates/kernel/src/kernel/detail/launch.rs:215:8: delete ! in fence_scope_json
+# mutation-shard-3/mutants.out/solomni/mutants.out
+src/units/business/vm/domain/guest.rs:233:38: replace || with && in safe_home_segment
+src/units/business/vm/domain/guest.rs:233:25: replace || with && in safe_home_segment
+src/units/business/vm/domain/guest.rs:240:27: replace || with && in safe_home_segment
+# mutation-shard-4/mutants.out/solomni/mutants.out
+src/units/pure/permission/domain/shared_scope.rs:314:21: replace || with && in narrower
