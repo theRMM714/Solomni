@@ -480,6 +480,71 @@ pub(crate) struct ProxySeed<'a> {
     pub(crate) worktree: bool,
 }
 
+/// 目的：生成收尾消息锚点的执行面：在生成收尾线程上执行，不占核心命令队列。
+pub trait AnchorOps: Send + Sync {
+    /// 目的：给顶层独立工作树会话记本轮消息锚点；不适用的会话跳过，失败只记日志。
+    fn anchor_session(&self, sid: &str);
+}
+
+/// 目的：工作台 IO 的执行面：受控 work CLI 与只读版本查询在调用线程上执行，不占核心命令队列。
+pub trait WorkOps: Send + Sync {
+    /// 目的：受控执行一条 work CLI 命令（权限由调用方在核心线程算好）。
+    fn work_cli(
+        &self,
+        work: &str,
+        agent: &str,
+        scope: &crate::units::pure::permission::api::SharedScope,
+        args: &[String],
+    ) -> Result<solomni_work::api::CliOutcome, String>;
+    /// 目的：提交历史（只读）。
+    fn work_log(
+        &self,
+        sid: &str,
+        limit: usize,
+        before: Option<u64>,
+    ) -> Result<crate::units::business::versions::api::WorkLog, String>;
+    /// 目的：当前会话树可选的提交历史工作树（只读）。
+    fn work_history_targets(
+        &self,
+        sid: &str,
+    ) -> Result<Vec<crate::units::business::versions::api::WorkHistoryTarget>, String>;
+    /// 目的：某棵选中工作树的提交历史页码页（只读）。
+    fn work_history_page(
+        &self,
+        sid: &str,
+        target: &str,
+        page: usize,
+        page_size: usize,
+        view: Option<&str>,
+    ) -> Result<crate::units::business::versions::api::WorkHistoryPage, String>;
+    /// 目的：一条提交的详情（只读）。
+    fn work_commit_view(
+        &self,
+        sid: &str,
+        commit: u64,
+    ) -> Result<crate::units::business::versions::api::CommitDetail, String>;
+    /// 目的：一条提交里某个文件的内容预览（只读）。
+    fn work_commit_file(
+        &self,
+        sid: &str,
+        commit: u64,
+        path: &str,
+    ) -> Result<crate::units::business::versions::api::CommitFileView, String>;
+    /// 目的：会话工作副本的四参照状态（只读）。
+    fn work_status(
+        &self,
+        sid: &str,
+        agent: Option<&str>,
+    ) -> Result<crate::units::business::versions::api::WorkStatus, String>;
+    /// 目的：四个范围的文件级差异（只读）。
+    fn work_diff(
+        &self,
+        sid: &str,
+        agent: Option<&str>,
+        req: &crate::units::business::versions::api::DiffRequest,
+    ) -> Result<crate::units::business::versions::api::DiffReport, String>;
+}
+
 /// 目的：工作的入站契约：建工作、会话配置与编辑、文件与提交历史，以及运行报告与核心推荐。
 ///   呈现层按屏幕只取这一面；启用 / 改需求 / 回档 / 停止在 `runtime::api::RuntimeOps`。
 pub trait SessionOps: Send + Sync {

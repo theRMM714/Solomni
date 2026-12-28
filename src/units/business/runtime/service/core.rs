@@ -49,6 +49,10 @@ pub struct Core {
     /// 目的：工作与会话配置的用例面（`usecase`）——建工作 / 改配 / 视图 / 报告 / guest 起停都经它。
     ///   本单元只做命令队列、协作链推进与代理工具族；work 用例的方法原样转发。
     pub(crate) session_ops: SessionOpsService,
+    /// 目的：生成收尾锚点的执行面：生成收尾线程直接用，不占核心命令队列。
+    pub(crate) anchor_ops: Arc<dyn AnchorOps>,
+    /// 目的：工作台 IO 的执行面：work CLI 与只读工作台查询在调用线程直接用，不占核心命令队列。
+    pub(crate) work_ops: Arc<dyn WorkOps>,
     /// 目的：会话历史生命周期（`usecase`）——历史列出 / 只读打开 / 删除收尾 / 回档三模式都经它。
     ///   回合状态本体按形参交过去（`&mut turn`），它不持第二份。
     pub(crate) lifecycle: crate::units::business::lifecycle::api::Lifecycle,
@@ -131,6 +135,8 @@ impl Core {
             Arc::clone(&log),
             Arc::clone(&decls),
         );
+        let anchor_ops = session_ops.anchor_ops();
+        let work_ops = session_ops.work_ops();
         let lifecycle = crate::units::business::lifecycle::api::Lifecycle::new(
             crate::units::business::lifecycle::api::LifecycleDeps {
                 history: Arc::clone(&history),
@@ -161,6 +167,8 @@ impl Core {
             systools,
             turn,
             session_ops,
+            anchor_ops,
+            work_ops,
             lifecycle,
             policies,
         };

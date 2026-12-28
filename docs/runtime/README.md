@@ -37,6 +37,7 @@
 - 启用历史会话：`activate_session` 同样两段——核心读元信息 / 判已归档 / 准备 guest，调用方线程起 guest，核心提交（重建会话、解冻整棵子树）；启用本身不跑模型，失败不留「已解冻 / 已装进内存」的半成品（`src/units/business/runtime/service/activation.rs`）。
 - 删除会话：`delete_plan`（调用方线程：读元信息、收子树、列待删目录）→ `delete_detach`（核心线程：复核运行态、移出内存、忘掉裁决队）→ `retire_plan` 墓碑（顶层会话目录改名进 `data/session/.trash`，旁边记续删账；列表与按名读取立刻看不见它）→ `spawn_delete` 在后台线程跑收尾：先停 guest，再删墓碑条目（Windows 上 guest 可能还占着目录里的文件），再撤整棵树的树级落点（私沙、`.works/<树>`、`.anchors/<树>.json`）与后台撤围栏授权；HTTP 立即回执。启动时 `sweep_retired` 按续删账补停 guest、撤树（私沙、`.works/<树>`、`.anchors/<树>.json`）、撤围栏。核心线程不做读盘与目录删除。
 - 删除工作区：`Handle::delete_workspace_off_core`（调用方线程）逐棵树走上面同一条删除链，全删完后 `workspace.remove(id)`；核心线程只接每棵树的 `delete_detach` 内存账，不再替这个动作读盘 / 删目录。
+- 工作台 IO：`Handle` 持 `session_ops` 暴露的 `AnchorOps` / `WorkOps` 可克隆句柄（`src/units/business/session_ops/service/work_ops.rs`）。生成收尾锚点在生成收尾线程执行；受控 work CLI 的权限归属仍由核心短算，命令本体与只读工作台查询在调用线程执行；写工作台动作仍留在核心队列做 `&Turn` 生成态判定。
 
 ## 二、三条护栏
 

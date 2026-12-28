@@ -897,6 +897,15 @@ pub(crate) fn core_with_io_gateway(
     )
 }
 
+/// 目的：测试专用：替换核心的锚点执行面，验证生成收尾锚点不在核心命令队列上跑。
+pub(crate) fn core_with_anchor_ops(
+    mut core: Core,
+    anchor_ops: Arc<dyn crate::units::business::session_ops::api::AnchorOps>,
+) -> Core {
+    core.anchor_ops = anchor_ops;
+    core
+}
+
 /// 目的：真实文件系统承载 work 的网关装配——消息锚点、fork 与投喂需要真实 work 实例的用例用它。
 pub(crate) fn core_with_gateway_fs(
     modules: Vec<Module>,

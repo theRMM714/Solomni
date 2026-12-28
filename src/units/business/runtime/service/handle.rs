@@ -41,6 +41,10 @@ pub struct Handle {
     /// 目的：会话生命周期的用例面（与核心共享同一批 Arc 句柄）：删除的**读盘计划**在调用方线程算，
     ///  只有内存账经 `self.call` 回到核心线程——读盘再慢也不占核心队列。
     pub(super) lifecycle: crate::units::business::lifecycle::api::Lifecycle,
+    /// 目的：生成收尾锚点的执行面（与核心共享同一个实现）：在生成收尾线程执行，不占核心队列。
+    pub(super) anchor_ops: Arc<dyn AnchorOps>,
+    /// 目的：工作台 IO 的执行面（与核心共享同一个实现）：work CLI 与只读查询在调用线程执行。
+    pub(super) work_ops: Arc<dyn WorkOps>,
 }
 
 impl Handle {
@@ -58,6 +62,8 @@ impl Handle {
         let modules = core.modules_handle();
         let builds = core.builds_handle();
         let lifecycle = core.lifecycle.clone();
+        let anchor_ops = Arc::clone(&core.anchor_ops);
+        let work_ops = Arc::clone(&core.work_ops);
         // 队列与线程是纯机制：起线程、逐条执行、接住 panic 都在 kernel 的壳里。
         let actor = crate::kernel::api::actor::Actor::spawn(
             "solomni-core",
@@ -80,6 +86,8 @@ impl Handle {
             builds,
             booting: Arc::new(std::sync::Mutex::new(std::collections::BTreeSet::new())),
             lifecycle,
+            anchor_ops,
+            work_ops,
         };
         // 启动续删：上一次进程停在墓碑区的目录，在后台接着清（幂等；失败只记日志）。
         let sweep = handle.lifecycle.clone();
@@ -126,20 +134,16 @@ impl Handle {
         Ok(serde_json::json!({ "workspace": name, "sessions": removed }))
     }
 
-    /// 目的：受控 work 端点把一条 CLI 命令交给核心线程：闭包内现算该席的共享区权限，再走同一个 session_ops work CLI 用例。
+    /// 目的：受控 work 端点：核心线程只现算该席的共享区权限；CLI 命令本身在调用线程执行，不占核心队列。
     pub(crate) fn work_endpoint_cli(
         &self,
         tree: &str,
         agent: &str,
         args: &[String],
     ) -> Result<solomni_work::api::CliOutcome, String> {
-        let tree = tree.to_string();
-        let agent = agent.to_string();
-        let args = args.to_vec();
-        self.call(move |core| {
-            let scope = core.turn.endpoint_scope_for(&tree, &agent)?;
-            core.session_ops.work_cli(&tree, &agent, &scope, &args)
-        })
+        let (t, a) = (tree.to_string(), agent.to_string());
+        let scope = self.call(move |core| core.turn.endpoint_scope_for(&t, &a))?;
+        self.work_ops.work_cli(tree, agent, &scope, args)
     }
 
     /// 目的：接上工具级确认：有交互前端（Web）在服务时才调，纯终端不调（生成线程不能空等一个没人回答的问题）。
@@ -231,18 +235,14 @@ impl crate::units::business::turn::turn::api::TurnHost for Handle {
     }
 
     fn after_generation(&self, sid: &str) {
-        let sid = sid.to_string();
-        if let Err(e) = self.call({
-            let sid = sid.clone();
-            move |core| {
-                core.session_ops.anchor_session(&sid);
-                Ok(())
-            }
-        }) {
-            // 锚点失败不影响已完成的生成；下一次操作仍可继续。
+        // 锚点哈希在工作树 IO 面上做：生成收尾线程直接执行，核心队列同时仍能应答状态查询。
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.anchor_ops.anchor_session(sid)
+        }));
+        if done.is_err() {
             self.record_notice(
-                &sid,
-                SessionEvent::Notice(format!("[警告] 消息锚点保存失败：{}", e)),
+                sid,
+                SessionEvent::Notice("[警告] 消息锚点保存失败：锚点执行异常".to_string()),
             );
         }
     }
