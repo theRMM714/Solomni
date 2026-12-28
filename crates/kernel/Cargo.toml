@@ -23,7 +23,6 @@ chacha20poly1305 = "0.11"
 argon2 = "0.6"
 getrandom = "0.4"
 zeroize = "1"
-keyring-core = "1"
 # 入站回环 WebSocket：隔离的 async 适配器（与出站 LLM 流同例），每连接 current-thread runtime，
 # 回环明文 ws（只开 handshake、关 TLS）；split 全双工。核心状态机仍同步，async 只住在本适配器。
 tokio = { version = "1", features = ["rt", "net", "io-util", "sync", "time", "macros"] }
@@ -62,6 +61,9 @@ apple-native-keyring-store = { version = "1", features = ["keychain"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 secret-service = { version = "6", features = ["crypto-rust"] }
+
+[target.'cfg(not(all(unix, not(target_os = "macos"))))'.dependencies]
+keyring-core = "1"
 
 [target.'cfg(not(windows))'.dependencies]
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
