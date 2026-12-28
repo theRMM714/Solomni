@@ -45,6 +45,20 @@
   blocked_by: |
     本期不做（用户决定：仍在开发阶段）。发行链路与口味统一需要新建 CI 工作流与打包脚本，另立任务。
 
+- id: e2e.browser-decision-and-streaming
+  scope: global
+  level: T5
+  why: |
+    真实浏览器旅程（`tests/cross-platform/e2e/browser.cjs`）只断言发送后出现最终回复，假供应商不让模型调工具；
+    工具裁决卡的浏览器提交与流式回复的中途增量渲染没有断言，驱动里也没有调用裁决卡等待逻辑的旅程。
+  how: |
+    1) 在浏览器旅程里让假供应商先发一个需要用户裁决的工具调用，断言裁决卡出现、提交后回执与最终回复进入转录；
+    2) 让假供应商分块慢发，断言回复在流结束前已有部分上屏（同一消息的增量更新），保留最终全文断言；
+    3) 仍用本地假供应商，不依赖真模型；失败证据沿用现有旅程的截图、HTML、控制台与 trace 留档。
+  accept: |
+    两条断言在真实浏览器旅程中稳定通过，`node run-tests.js` 全绿；缺口条目销账。
+  blocked_by: 缺少浏览器层断言（现有旅程需改造 mock 与页面交互）
+
 - id: vm.live-overlay-and-timeout
   scope: global
   level: T5

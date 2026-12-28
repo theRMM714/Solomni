@@ -149,7 +149,7 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `crates/fs/src/lib.rs` | crate 入口：声明 `fs` / `hash` / `lock` / `locus` / `path`；`hash` / `lock` / `locus` / `path` 是 `kernel::api::{hash,lock,locus,path}` 的转发来源，测试夹具在 `testkit` |
+| `crates/fs/src/lib.rs` | crate 入口：声明 `fs` / `hash` / `lock` / `locus` / `path`；`hash` / `lock` / `locus` / `path` 是 `kernel::api::{hash,lock,locus,path}` 的转发来源 |
 | `crates/fs/src/fs.rs` | 文件写与事务的对外面：导出 `Expect` / `Fault` / `FS_*`、`LockSpace` / `Tx`、`write` / `write_private` / `stream_into` / `append` / `transact_with`、目录 / 复制 / 移动 / 读取与 `within`，以及 `restrict_private_file` |
 | `crates/fs/src/fs/shape.rs` | 文件事务的纯形状：`Expect`、`Fault`、`FS_*` 稳定失败码 |
 | `crates/fs/src/fs/detail.rs` | 文件事务实现：`LockSpace`、`Tx`、`transact_with`、`write` / `stream_into`、锁内 `Expect` 比较与失败回滚 |
@@ -157,12 +157,12 @@
 | `crates/fs/src/fs/private/windows.rs` | Windows 私密文件权限后端 |
 | `crates/fs/src/fs/private/unix.rs` | Unix 0600 私密文件权限后端 |
 | `crates/fs/src/fs/private/other.rs` | 其余平台的权限后端 |
-| `crates/fs/src/fs/tests.rs` | 文件事务契约测试：版本、互斥、回滚与越界 |
+| `crates/fs/tests/fs.rs` | 文件事务契约集成测试：版本、互斥、回滚与越界 |
 | `crates/fs/src/hash.rs` | 内容指纹 SHA-256：增量 `Sha256`、`content_hash` 与 `is_content_hash` |
 | `crates/fs/src/lock.rs` | 跨进程文件锁协议：`lock_within` / `try_lock` / `held` |
-| `crates/fs/src/lock/tests.rs` | 文件锁协议的真实文件测试 |
+| `crates/fs/tests/lock.rs` | 文件锁协议的真实文件集成测试 |
 | `crates/fs/src/locus.rs` | 落点身份门面：`Locus` 锁键（卷 + 文件 id）、同一落点与物理包含判定、网络路径判定 |
 | `crates/fs/src/locus/windows.rs` | Windows 落点后端：卷序列号 + 文件 id、UNC 与映射盘判定 |
 | `crates/fs/src/locus/unix.rs` | 非 Windows 落点后端：设备号 + inode |
 | `crates/fs/src/path.rs` | 路径纯逻辑：UNC 拆分与 `is_unc` |
-| `crates/fs/src/testkit.rs` | 测试临时目录与软链夹具 |
+| `crates/fs/tests/support/fixture.rs` | 集成测试的临时目录共享夹具（软链夹具留在 `crates/fs/tests/fs.rs`） |

@@ -203,4 +203,25 @@ function runnerSelfTest(root) {
   return problems;
 }
 
-module.exports = { parsers, outside, rootPaths, gapPaths, unitDirection, runnerSelfTest };
+/** spec 声明门禁（共享、unit、精确模块覆盖）的正反自测。 */
+function specsSelfTest() {
+  const problems = [];
+  const { unitProblems, duplicateProblems, coverageProblems } = require("./specs.js");
+  const entry = (id, unit, shared) => ({ id, unit, spec: "tests/specs/" + unit + ".yaml", shared: !!shared });
+  const unshared = [entry("cargo/tests::a", "alpha"), entry("cargo/tests::a", "beta"), entry("cargo/tests::x", "alpha"), entry("cargo/tests::x", "beta")];
+  const dup = duplicateProblems(unshared);
+  if (!dup.some((p) => p.includes("cargo/tests::a")) || !dup.some((p) => p.includes("cargo/tests::x"))) problems.push("spec 自测：跨单元未标 shared 的重复没有被判红");
+  const shared = unshared.map((e) => (e.id === "cargo/tests::x" ? Object.assign({}, e, { shared: true }) : e));
+  const dup2 = duplicateProblems(shared);
+  if (dup2.some((p) => p.includes("cargo/tests::x"))) problems.push("spec 自测：每条都标 shared 的跨单元共享仍被判红");
+  if (!dup2.some((p) => p.includes("cargo/tests::a"))) problems.push("spec 自测：未标 shared 的重复被 shared 掩盖");
+  if (!duplicateProblems([entry("cargo/tests::y", "alpha"), entry("cargo/tests::y", "alpha")]).length) problems.push("spec 自测：同单元重复没有被判红");
+  if (unitProblems(unshared, new Set(["alpha", "beta"])).length) problems.push("spec 自测：合法 unit 被拒");
+  if (!unitProblems([entry("cargo/tests::z", "ghost")], new Set(["alpha"])).length) problems.push("spec 自测：不在 units.yaml 的 unit 没有判红");
+  const cov = coverageProblems(["tests::demo", "tests::demo::child"], [entry("cargo/tests::demo", "alpha")]);
+  if (!cov.some((p) => p.includes("tests::demo::child"))) problems.push("spec 自测：父模块前缀吞掉了未声明的子模块");
+  if (cov.some((p) => p.includes("tests::demo.rs") || (p.includes("tests::demo ") && !p.includes("tests::demo::child")))) problems.push("spec 自测：已精确声明的模块被误报");
+  return problems;
+}
+
+module.exports = { parsers, outside, rootPaths, gapPaths, unitDirection, runnerSelfTest, specsSelfTest };
