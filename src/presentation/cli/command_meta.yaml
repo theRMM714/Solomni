@@ -90,6 +90,9 @@ resources:
   secret: 密钥声明、置值与 vault
   resident: 常驻服务管理
   runtime: 运行包：列已装、安装与卸载
+  filetools: 文件工具：读、列、搜、比较、写、改、补丁、删、移
+  work: 工作台：共享区版本、提交历史、差异、恢复、过滤与独立 work CLI
+  web: 转入 Web 转录中心（Ctrl+C 回到终端）
   system: 系统维护：自检、依赖补齐、存储、构建与安装
   flow: 流程内部编排命令（内部）
   module config: 模块配置

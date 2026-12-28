@@ -64,6 +64,14 @@ pub(crate) fn work_ignore_rejects_bad_rules_and_bad_ops_without_writing() {
     assert!(err.contains("绝对路径"), "{err}");
     let err = rw
         .versions
+        .work_ignore("w", "add", &["\\".to_string()])
+        .unwrap_err();
+    assert!(
+        err.contains("绝对路径"),
+        "单反斜杠也要按绝对路径拒绝：{err}"
+    );
+    let err = rw
+        .versions
         .work_ignore("w", "add", &["../up".to_string()])
         .unwrap_err();
     assert!(err.contains(".."), "{err}");
@@ -114,5 +122,24 @@ pub(crate) fn sandbox_listing_follows_workignore_but_named_files_still_count() {
             .any(|c| c.path == "node_modules/pkg/index.js"),
         "{:?}",
         report.changes
+    );
+}
+
+/// 目的：主 work 留有非法 .workignore 规则时，会话首次使用报错要指出名单文件与移除命令。
+#[test]
+pub(crate) fn invalid_primary_rule_error_names_workignore_and_removal_command() {
+    let rw = real_work("ignore-corrupt", &["a"]);
+    let path = rule_file(&rw);
+    let before = std::fs::read_to_string(&path).expect("读主 work 过滤名单");
+    std::fs::write(&path, format!("{before}\\\n")).expect("写入一条非法规则");
+    let err = rw.versions.work_status("w", "a", "s").unwrap_err();
+    assert!(err.contains(".workignore"), "报错要指出名单文件：{err}");
+    assert!(
+        err.contains("work ignore --op remove"),
+        "报错要给出移除命令：{err}"
+    );
+    assert!(
+        err.contains("绝对路径") || err.contains("不合法"),
+        "报错要说明是哪条规则的问题：{err}"
     );
 }

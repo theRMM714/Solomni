@@ -636,6 +636,24 @@ fn schema_flag_reports_contract_without_running_command() {
         faces.session_ops.workspaces().expect("列工作区").is_empty(),
         "--schema 绝不执行 create，连空名工作区也不该出现"
     );
+    let mut roots = std::collections::BTreeSet::new();
+    for op in catalog::ops().ops() {
+        if op.visibility != "internal" && op.visibility != "local" && !op.cli.is_empty() {
+            roots.insert(op.cli[0].clone());
+        }
+    }
+    let index = catalog::schema_index();
+    let indexed: std::collections::BTreeSet<String> = index["resources"]
+        .as_array()
+        .expect("顶层 --schema 的 resources 是数组")
+        .iter()
+        .filter_map(|r| r["resource"].as_str().map(str::to_string))
+        .collect();
+    let missing: Vec<&String> = roots.difference(&indexed).collect();
+    assert!(
+        missing.is_empty(),
+        "顶层 --schema 漏了可见 CLI 根：{missing:?}"
+    );
     term::reset_ui();
     drop(handle);
 }

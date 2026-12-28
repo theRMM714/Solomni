@@ -104,6 +104,11 @@ pub(crate) fn prompt_env_shared_mode_follows_the_fact() {
         versioned
     );
     assert!(
+        versioned.contains("被围栏拒绝不是故障") && versioned.contains("检出到沙箱"),
+        "版本化档要说清主副本对命令行/文件工具默认不可达，先检出到沙箱：{}",
+        versioned
+    );
+    assert!(
         direct.contains("唯一树（可直接写）"),
         "单树直写档要说清共享区可写：{}",
         direct
