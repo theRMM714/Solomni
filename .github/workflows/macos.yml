@@ -1,5 +1,6 @@
 # macOS 手动验证：macOS 不在 PR CI 里，也不进入验收闸门（GitHub macOS runner 池不足会把 PR 的必填检查拖到不可用）。
-# 只在手动 workflow_dispatch 时跑；复用 quality.yml / e2e.yml，与 PR 的 Windows / Linux 是同一份平台步骤。
+# 只在手动 workflow_dispatch 时跑；单车道顺序执行「质量与单元 → 端到端」：两个 job 合并成一个 job，只占一个 macOS runner，
+# 避免 macOS runner 容量不足时排两次队；步骤体与 PR 的 quality.yml / e2e.yml 是同一份组合动作（.github/actions/quality、e2e）。
 # 本工作流不设验收闸门、不写 ci-report：macOS 失败只让这次手动运行失败，不会把同 sha 的「验收闸门」刷红。
 # 结果看 Actions 产物 test-report-macos-latest / e2e-report-macos-latest 与 job 日志；派发：gh workflow run macos.yml --ref <分支>。
 name: macOS 验证（手动）
@@ -21,22 +22,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  quality:
-    name: 质量与单元（macos-latest）
-    permissions:
-      contents: read
-    uses: ./.github/workflows/quality.yml # zizmor: ignore[self-repository] actionlint 1.7.12 还不认 $/ 同仓写法，保持显式相对路径
-    with:
-      os: macos-latest
-      oskey: macos
-      clean: ${{ inputs.clean == true }}
+  verify:
+    name: macOS 验证（质量与单元 + 端到端）
+    runs-on: macos-latest
+    # 质量与端到端顺序跑：按两段各自 60 分钟上限叠加留足墙钟；缓存命中 / 工具链就绪后远快于此。
+    timeout-minutes: 120
+    env:
+      OS_KEY: macos
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 只读 job：不写仓库，关闭令牌持久化（zizmor artipacked）。
+          persist-credentials: false
 
-  e2e:
-    name: 端到端（macos-latest）
-    permissions:
-      contents: read
-    uses: ./.github/workflows/e2e.yml # zizmor: ignore[self-repository] actionlint 1.7.12 还不认 $/ 同仓写法，保持显式相对路径
-    with:
-      os: macos-latest
-      oskey: macos
-      clean: ${{ inputs.clean == true }}
+      # 点火 node：固定 26；门禁入口 re-exec 到项目内 node，这里只负责点火。
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+
+      # 质量阶段失败时后面的端到端按默认 success() 跳过（稀缺 runner 上 fail-fast）；质量阶段产物与缓存仍按 always() 保存。
+      - name: 质量与单元
+        uses: ./.github/actions/quality
+        with:
+          os: macos-latest
+          oskey: macos
+          clean: ${{ inputs.clean && 'true' || 'false' }}
+
+      # reuse-workspace：复用同一 job 前面质量阶段恢复的缓存、npm 依赖与工具链，不再重复恢复 / 安装。
+      - name: 端到端
+        uses: ./.github/actions/e2e
+        with:
+          os: macos-latest
+          oskey: macos
+          clean: ${{ inputs.clean && 'true' || 'false' }}
+          reuse-workspace: "true"
