@@ -2,13 +2,13 @@
 //! 管：bin/scratch/job_json/runtime_env/fenced_command/spawn_fenced/run_launcher/verify_fence/verdict/python 等辅助。
 //! 不管：crate 内部类型；只用命令行协议驱动被测二进制。
 //! 联动：tests/cross-platform/、tests/linux/、tests/macos/、tests/windows/、crates/kernel/src/kernel/detail/confine/。
-#![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 /// 目的：围栏装不上时的退出码（与 crates/kernel/src/kernel/detail/confine.rs 的 FENCE_FAILED 一致）。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub const FENCE_FAILED: i32 = 111;
 
 /// 目的：被测二进制（cargo 保证它在跑集成测试前已构建）。
@@ -29,6 +29,7 @@ pub fn scratch(name: &str) -> PathBuf {
 
 /// 目的：真机探针的总闸——只有 `--fence-live`（门禁注入 `SOLOMNI_FENCE_LIVE=1`）才允许改本机状态
 ///   （建 AppContainer profile、写目录 ACL）。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn live_enabled() -> bool {
     std::env::var("SOLOMNI_FENCE_LIVE")
         .map(|v| v == "1")
@@ -39,6 +40,7 @@ pub fn live_enabled() -> bool {
 /// 参数：`name` = 用例名（写进跳过原因，报告里对得上号）。
 /// 约束：行首必须是 `[探针]`（报告里的 envSkips 认这个前缀），它是「本机验不了」不是通过；
 ///   `--fence-live` 下门禁把含围栏 / ACL 字样的这类行判红（发布机必须真验，见 tests/gates/steps.js 的 securitySkipsIn）。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn skip_unless_live(name: &str) -> bool {
     if live_enabled() {
         return false;
@@ -94,6 +96,7 @@ pub fn job_json_net(rw: &[PathBuf], cwd: &Path, prepared: bool, net: bool) -> St
 /// 目的：带 `product_home` 的普通守门进程入参（net=off）：夹具要按自己的根记台账 / profile 时用它。
 ///   与 `job_json_local` 的区别只是网络档：这里不装回环中继。
 /// 参数：`lease` = 会话租约；容器身份按「租约 + agent」派生，同一 agent 名的不同夹具必须给不同租约。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn job_json_home(
     rw: &[PathBuf],
     cwd: &Path,
@@ -118,6 +121,7 @@ pub fn job_json_home(
 
 /// 目的：回环中继档的守门进程入参：`net` 是 `Local { ports }`——容器里只放行这几个宿主本机端口。
 ///   约束：真跑中继要先用 `prepare_fence` 把授权写进本机（含本产品可执行文件那一条），再给 `prepared = true`。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn job_json_local(
     rw: &[PathBuf],
     cwd: &Path,
@@ -147,6 +151,7 @@ pub fn job_json_local(
 
 /// 目的：带 `FenceRunPolicy` 的守门进程入参——验“要求强制但机制不可用”时的拒绝路径。
 /// 约束：缺省探针只测降级，主动要求 `allow_degraded=false` 才能钉住 fail-closed。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn job_json_net_policy(
     rw: &[PathBuf],
     cwd: &Path,
@@ -170,6 +175,7 @@ pub fn job_json_net_policy(
 
 /// 目的：带**只读根**的守门进程入参（只读档的探针用）：`ro` 只授这一层（不递归），`prepared` 说明外层有没有做完本机授权。
 ///   只读根的授权只在 Windows 上需要写 ACE；unix 的机制在守门进程内自足，所以 prepared 传什么都行。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn job_json_ro(rw: &[PathBuf], ro: &[PathBuf], cwd: &Path, prepared: bool) -> String {
     let mut grants: Vec<String> = rw.iter().map(|p| grant_json(p, "Write", "Tree")).collect();
     grants.extend(ro.iter().map(|p| grant_json(p, "Read", "Dir")));
@@ -179,6 +185,7 @@ pub fn job_json_ro(rw: &[PathBuf], ro: &[PathBuf], cwd: &Path, prepared: bool) -
 /// 目的：带**只读子树**的守门进程入参：模块目录对 agent 只读时用它——整棵子树可读（`Read` + `Tree`）。
 /// 参数：`lease` = 会话租约（同一 agent 名的不同夹具必须给不同租约）；`product_home` = 夹具的台账根
 ///   （给了就按它记台账 / 放容器临时目录，收尾才按同一根撤回；unix 的机制在守门进程内自足，可以不给）。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn job_json_tree(
     rw: &[PathBuf],
     ro_tree: &[PathBuf],
@@ -240,6 +247,7 @@ fn fenced_command(spec: &str, command: &str, extra: &[(&str, &str)]) -> Command 
 }
 
 /// 目的：按运行期同一套逻辑起守门进程（同样的环境；Unix 独立进程组；Windows 靠它自己的 Job Object）。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn spawn_fenced(spec: &str, command: &str) -> Child {
     let mut cmd = fenced_command(spec, command, &[]);
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -252,6 +260,7 @@ pub fn spawn_fenced(spec: &str, command: &str) -> Child {
 }
 
 /// 目的：与运行期 kill_tree 同一套语义：Unix 杀整个进程组，Windows 杀守门进程（Job Object 连根收）。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn kill_like_runtime(child: &mut Child) {
     #[cfg(unix)]
     unsafe {
@@ -265,6 +274,7 @@ pub fn kill_like_runtime(child: &mut Child) {
 }
 
 /// 目的：跑一次守门进程，拿回（退出码, stdout, stderr）——环境与运行期一致。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn run_launcher(spec: &str, command: &str) -> (Option<i32>, String, String) {
     run_launcher_env(spec, command, &[])
 }
@@ -349,6 +359,7 @@ impl FenceEvents {
     }
 
     /// 目的：这一项围栏没装上时的原因（None = 装上了或没提）。
+    #[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
     pub fn degraded_on(&self, piece: &str) -> Option<&str> {
         self.degraded
             .iter()
@@ -357,6 +368,7 @@ impl FenceEvents {
     }
 
     /// 目的：这一项围栏被拒绝执行时的原因（None = 没拒绝）。
+    #[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
     pub fn refused_on(&self, piece: &str) -> Option<&str> {
         self.refused
             .iter()
@@ -365,6 +377,7 @@ impl FenceEvents {
     }
 
     /// 目的：我们写错了（机制自检已过、规则/profile 却被拒）——探针遇到必须响亮失败。
+    #[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
     pub fn rejected(&self) -> bool {
         self.degraded
             .iter()
@@ -373,6 +386,7 @@ impl FenceEvents {
     }
 
     /// 目的：这次要求的围栏是否真的都装上了（正向边界声明的前提）。
+    #[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
     pub fn enforced(&self) -> bool {
         self.enforced
     }
@@ -413,12 +427,6 @@ pub fn run_launcher_events(
     let events = FenceEvents::read(&path);
     let _ = std::fs::remove_file(&path);
     (code, out, err, events)
-}
-
-/// 目的：只带回报文件跑一次，调用方不要 stdout/stderr 时省掉解包。
-pub fn run_launcher_events_plain(spec: &str, command: &str) -> (Option<i32>, FenceEvents) {
-    let (code, _out, _err, events) = run_launcher_events(spec, command, &[]);
-    (code, events)
 }
 
 /// 目的：给一个子进程装上「内核拒绝建命名空间」的现场——exec 之前装一条只拦 `unshare(2)` 的
@@ -497,6 +505,7 @@ fn deny_namespaces(cmd: &mut Command) {
 
 /// 目的：受限现场（见 `deny_namespaces`）下跑一次守门进程，并读回它的结构化回报。
 #[cfg(target_os = "linux")]
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn run_launcher_events_namespaces_denied(
     spec: &str,
     command: &str,
@@ -520,6 +529,7 @@ pub fn run_launcher_events_namespaces_denied(
 /// 目的：受限现场下问一次产品的只读入口（`--print-host-capabilities` / `--fence-verify` 这一类）。
 /// 约束：这两条只读本机事实、不装围栏也不执行命令，环境沿用调用方的（与不受限那一趟同条件才有可比性）。
 #[cfg(target_os = "linux")]
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn run_namespaces_denied(args: &[&str]) -> (Option<i32>, String, String) {
     let mut cmd = Command::new(bin());
     cmd.args(args);
@@ -534,6 +544,7 @@ pub fn run_namespaces_denied(args: &[&str]) -> (Option<i32>, String, String) {
 
 /// 目的：非 Linux 平台没有「非特权命名空间」这一档，这两个入口只用来让别的主机仍能编译这份探针。
 #[cfg(not(target_os = "linux"))]
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn run_launcher_events_namespaces_denied(
     _spec: &str,
     _command: &str,
@@ -543,6 +554,7 @@ pub fn run_launcher_events_namespaces_denied(
 }
 
 #[cfg(not(target_os = "linux"))]
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn run_namespaces_denied(_args: &[&str]) -> (Option<i32>, String, String) {
     panic!("受限现场只在 Linux 上造：非 Linux 主机这条用例应被 ignore 掉，不该跑到这里");
 }
@@ -553,6 +565,7 @@ pub fn run_namespaces_denied(_args: &[&str]) -> (Option<i32>, String, String) {
 /// 约束：台账与容器临时目录的落点是 **spec 里的 `product_home`**（`--fence-prepare` 在取根之前分派，`--root` 不参与）；
 ///   夹具必须把 `product_home` 写成夹具根，收尾才能按同一个根撤回。
 /// 返回：（退出码, stdout, stderr）；0 = 必要落点全授上。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn prepare_fence(spec: &str, command: &str) -> (Option<i32>, String, String) {
     prepare_fence_env(spec, command, &[])
 }
@@ -560,6 +573,7 @@ pub fn prepare_fence(spec: &str, command: &str) -> (Option<i32>, String, String)
 /// 目的：同上，并给**授权进程**补上调用方要的环境：解释器是按它的 PATH 解析的，
 ///   所以探针要把 PATH 钉在自己的夹具解释器上时，授权与运行必须看到**同一份** PATH——
 ///   否则授权授的是一个目录，容器里跑的是另一个（真机见过：授权跳过了，容器报 Access is denied）。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn prepare_fence_env(
     spec: &str,
     command: &str,
@@ -580,6 +594,7 @@ pub fn prepare_fence_env(
 
 /// 目的：按**这个夹具根**的台账收尾：只撤本根记过的授权、快照与 profile。
 /// 约束：绝不调用全机的 `--fence-clean`；根必须由本测试独占（`scratch` 保证）。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn fence_clean_local(root: &Path) -> Result<(), String> {
     let out = Command::new(bin())
         .arg("--fence-clean-local")
@@ -608,12 +623,14 @@ pub fn fence_clean_local(root: &Path) -> Result<(), String> {
 }
 
 /// 目的：夹具收尾的 RAII guard：断言失败 / panic 展开时也会按根收尾。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub struct FenceCleanup {
     root: PathBuf,
 }
 
 impl FenceCleanup {
     /// 目的：立即收尾（重复调用是幂等的；Drop 还会再调一次兜底）。
+    #[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
     pub fn clean_now(&self) -> Result<(), String> {
         fence_clean_local(&self.root)
     }
@@ -629,6 +646,7 @@ impl Drop for FenceCleanup {
 }
 
 /// 目的：为一个夹具根挂上按根收尾；根必须由本测试独占。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn fence_cleanup(root: &Path) -> FenceCleanup {
     FenceCleanup {
         root: root.to_path_buf(),
@@ -636,6 +654,7 @@ pub fn fence_cleanup(root: &Path) -> FenceCleanup {
 }
 
 /// 目的：读这个根台账里记着的容器 profile 名（没有就 None）。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn ledger_profile_name(root: &Path) -> Option<String> {
     let out = Command::new(bin())
         .arg("--root")
@@ -655,6 +674,7 @@ pub fn ledger_profile_name(root: &Path) -> Option<String> {
 /// 目的：本环境是否不允许容器围栏（探针据此如实跳过——依据是环境结论，不是被测代码的成功与否）。
 ///   判据是结构化事件：文件系统那一项没装上、且原因是环境挡住（`env-blocked`）或机制不可用（`unavailable`）。
 ///   规则被拒（`broken`/`*-rejected`）不算环境结论，那是我方写错，探针要响亮失败。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn env_blocks_container(events: &FenceEvents) -> bool {
     matches!(
         events.degraded_on("fs"),
@@ -664,12 +684,14 @@ pub fn env_blocks_container(events: &FenceEvents) -> bool {
 
 /// 目的：`--fence-prepare`（外层授权这一步）没成：本环境建不出容器身份或写不了目录 ACL。
 ///   为什么这里还看文本：授权发生在父进程，那条路不在本缺口范围内（结构化回报只覆盖守门进程）。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn prepare_was_refused(err: &str) -> bool {
     err.contains("授不上")
 }
 
 /// 目的：这一项围栏本机没装上（环境结论）→ 调用方如实跳过；规则被拒 = 我们写错了，响亮失败。
 ///   判据只认结构化回报：守门进程不再往 stderr 写面向用户的散文。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn unenforced(events: &FenceEvents, piece: &str) -> bool {
     assert!(
         !events.rejected(),
@@ -690,6 +712,7 @@ pub fn unenforced(events: &FenceEvents, piece: &str) -> bool {
 
 /// 目的：测试专用的自检注入开关（与 crates/kernel/src/kernel/detail/confine.rs 的 SELFCHECK_FAIL_FLAG 一致）。
 ///   打开它 = 让机制验证确定性地报「本机不允许」，用来覆盖那条正常 runner 上碰不到的分支。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub const SELFCHECK_FAIL_FLAG: &str = "SOLOMNI_FENCE_SELFCHECK_FAIL";
 
 /// 目的：机制验证（机器可读）：**不装围栏、不写任何权限项**，只问"这次能不能强制住"。
@@ -732,6 +755,7 @@ pub fn verdict_is_env_unavailable(verdict: &str) -> bool {
 
 /// 目的：本机有没有能用的 python（没有就如实跳过需要它的探针）。
 ///   平台差异如实处理：Linux / macOS 常见的是 python3，Windows 常见的是 python。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn python_command(script: &str) -> Option<String> {
     for name in ["python", "python3"] {
         if let Ok(o) = Command::new(name).arg("-c").arg("print(1)").output()
@@ -744,6 +768,7 @@ pub fn python_command(script: &str) -> Option<String> {
 }
 
 /// 目的：等一会儿（探针里等子进程写文件用）。
+#[allow(dead_code, reason = "共享探针模块，按测试目标子集消费")]
 pub fn wait(d: Duration) {
     std::thread::sleep(d);
 }

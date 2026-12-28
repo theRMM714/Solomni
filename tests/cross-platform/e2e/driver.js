@@ -1,11 +1,7 @@
 // e2e 驱动（L4，由 orchestrator.js 调起）：隔离根内跑，绝不动真实 .home/ 与 session/。
-// 覆盖：agent 登记处 → 单 agent（1 个 agent 带多模块）+ 经 shell 调 solomni filetools 落私沙箱
-//       → 协作（非代拟）跑完交付 → 代拟（复用+组装）确认后名单写回 meta 并建出沙箱
-//       → 外部工具 cwd / 绝对路径 / shell 调 filetools 打补丁 / 正文+信封 / 原生多调用（协议形状由假供应商核对）
-//       → MCP 常驻服务：模块声明的服务操作进工具面，经真进程调用，回执与本地计算的摘要对账。
-//       → 通用资产：PNG / MP4 上传 → 提交文件预览给媒体类型 / 指纹 / 大小，二进制产物走 work_add + work_commit + work_push。
-//       → 父死子亡：核心被强杀后，常驻服务的进程跟着消失（最后一步，核心一死就没有后续场景了）。
-//       → 代理模式：核心自己挑人、建子工作、转达，来源如实落档，停止即全停。
+// 覆盖：登记处 → 单 agent / shell / 多模块 / 上传与 @ 引用 / 信封 / 补丁 / 绝对路径 / 正文 + 信封
+//       → MCP 常驻服务与三语言真模块 → 原生多调用与代理 → 虚拟机档（opt-in）→ 父死子亡（最后一步）。
+// 旅程清单、依赖顺序与环境档说明在 tests/journeys/index.js；本文件只按 id 包段执行。
 const BASE = process.env.E2E_BASE || 'http://127.0.0.1:3099';
 // 假供应商端口由编排器指定：本机可能残留上一次的进程，固定端口会让驱动打到旧的那个。
 const MOCK_BASE = process.env.E2E_MOCK_BASE || 'http://127.0.0.1:8397';
@@ -117,6 +113,15 @@ async function waitPidFile(file, ms) {
     await new Promise((r) => setTimeout(r, 50));
   }
 }
+/** guest 镜像里装的 TypeScript 版本：唯一常量在产品 `guest_image/runtime.rs`（guest 装包与自证都用它），这里只读那一处，不再抄第二份版本号。 */
+function guestTypescriptVersion() {
+  const root = path.resolve(__dirname, '..', '..', '..');
+  const file = path.join(root, 'src', 'units', 'business', 'provision', 'detail', 'guest_image', 'runtime.rs');
+  const m = fs.readFileSync(file, 'utf8').match(/const TYPESCRIPT_VERSION: &str = "([^"]+)";/);
+  if (!m) throw new Error('读不到产品常量 TYPESCRIPT_VERSION：' + path.relative(root, file));
+  return m[1];
+}
+
 /** 等这个 pid 消失（到点返回 false）。 */
 async function waitPidGone(pid, ms) {
   const deadline = Date.now() + ms;
@@ -200,68 +205,6 @@ async function mockSeen() {
     return null;
   }
 }
-/** 等某会话的**裁决卡**出现（卡片 id 从快照取）：回答按卡认，不按文本猜。 */
-async function waitCard(sid, ms) {
-  const deadline = Date.now() + (ms || 15000);
-  for (;;) {
-    const s = await stateOk();
-    const v = ((s.json && s.json.sessions) || []).find((x) => x.sid === sid);
-    if (v && v.pending && v.pending.type === 'decision_card') return v.pending;
-    if (Date.now() > deadline) return null;
-    await new Promise((r) => setTimeout(r, 50));
-  }
-}
-/** 等这条会话**这一段收尾**：不在跑，且流水连着几拍没有再长。
- *  回答是**直路**（先落定、处置脱离调用方跑），所以"回答返回"不等于"这一段跑完"——
- *  客户端要接着跟到它收尾，才谈得上断言后续（讨论 / 关卡 / 转录）。
- *  判据用两个：见过"在跑"（脱离调用方那一段真的起来了）或流水长过（那一答本身也落盘）；
- *  之后要连着 8 拍（约 0.8s）没新事实才算收尾——快慢通道都不误判。
- *  代拟名单那一关的处置在核心线程上同步走完（从没"在跑"）：给 1.5s 的宽限再收，别把它当没收尾。 */
-async function settleSegment(sid, ms) {
-  const started = Date.now();
-  const deadline = started + (ms || 60000);
-  let last = -1;
-  let quiet = 0;
-  let sawRunning = false;
-  let seenGate = '';
-  for (;;) {
-    const s = await stateOk();
-    const v = ((s.json && s.json.sessions) || []).find((x) => x.sid === sid);
-    const h = await api('GET', '/api/history/' + encodeURIComponent(sid));
-    const len = ((h.json && h.json.events) || []).length;
-    if (v && v.running) sawRunning = true;
-    const anyPend = (((s.json && s.json.sessions) || []).find((x) => x.pending) || {});
-    if (anyPend.pending && anyPend.pending.gate !== seenGate) {
-      seenGate = anyPend.pending.gate;
-      console.log('    [诊断] 有待答卡：sid=' + anyPend.sid + ' gate=' + seenGate + ' id=' + anyPend.pending.id
-        + ' 选项=' + JSON.stringify((anyPend.pending.options || []).map((o) => o.id)));
-    }
-    const holder = (((s.json && s.json.sessions) || []).find((x) => x.pending && x.pending.gate === 'tool_ask'));
-    if (holder) {
-      // 围栏必要落点授不上的卡会挂在**跑工具的那一席**上（可能是子会话），不是主会话：扫全部会话才答得到。
-      // 没人答它就永远收不了尾；夹具选"本轮无围栏跑一次"（CI 上这张卡不出现），回执会如实标为无围栏。
-      await act(holder.sid, 'answer_card', { card: holder.pending.id, option: 'fence_unfenced_once', note: '' });
-    }
-    if (v && !v.running && len === last) quiet++;
-    else quiet = 0;
-    last = len;
-    if (!(v && v.running) && quiet >= 8 && (sawRunning || Date.now() - started > 1500)) return true;
-    if (Date.now() > deadline) return false;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-}
-
-/** 按**选项 id** 回答当前那张卡（+ 可选附言）：回答只有这一条命令。
- *  回答之后**跟到这一段收尾**（回答是直路，见 settleSegment）——下面的断言都建立在"这一段已经跑完"上。 */
-async function answer(sid, option, note) {
-  const card = await waitCard(sid);
-  assert(!!card, '有待答的裁决卡：' + sid, JSON.stringify(card));
-  if (!card) return { status: 0, text: 'no card' };
-  const r = await act(sid, 'answer_card', { card: card.id, option: option, note: note || '' });
-  assert(await settleSegment(sid, 90000), '回答之后这一段要收尾：' + sid);
-  return r;
-}
-
 /** 限时等一个请求收尾：超时记失败并返回（不让整个驱动被一次卡死拖挂）。 */
 async function settle(p, ms, label) {
   let done = false;
@@ -364,59 +307,8 @@ async function waitDirGone(path, ms) {
   }
 }
 
-/** 段间共用：走完审查关卡（协作的必经一步：整理完停在待审，用户明确开工才推进）。 */
-  /** 走完审查关卡：整理完停在待审，用户回一句**明确的开工**才推进（协作的必经一步）。 */
-async function approvePlan(name) {
-  const r = await answer(name, 'plan_say', '同意开工，按方案推进。');
-  assert(r.status === 200, '审查关卡：明确开工', r.text.slice(0, 200));
-  return [];
-}
-
-/* ---------- 段间共用：把转录行读成"人看到的文本"，并等裁决/交付 ----------
- * 只读事实、不含断言，所以放在旅程外面；段里只写"这一段承诺什么"。
- */
+/** 转录行别名：多处旅程按 id 读行（`lines` 的短名）。 */
 const all = (sid) => lines(sid);
-/** 一行 → 文本：**行身份在结构化字段里**（speaker / verb / kind），正文里没有标签——
- * 与 core 的 LineView::render 同一拼法（断言因此读"人看到的文本"）。 */
-function renderLine(l) {
-  const text = String(l.line || '');
-  const speaker = String(l.speaker || '');
-  const verb = String(l.verb || '');
-  if (l.kind === 'round') return '[' + speaker + ' ' + text + ']';
-  const label = speaker ? (verb ? speaker + ':' + verb : speaker) : '';
-  if (!label) return text;
-  return text ? '[' + label + '] ' + text : '[' + label + ']';
-}
-const joined = (ls) => ls.map(renderLine).join('\n');
-/** 全部事件（notice / delivery / ended 这些不是转录行，得从这里看）。 */
-async function eventsOf(sid) {
-  const r = await api('GET', '/api/history/' + encodeURIComponent(sid));
-  return (r.json && r.json.events) || [];
-}
-
-/** 等一张**推来**的裁决（Decision：短暂事件，只在**事件台**上、不落盘）：驱动据此点「继续」。 */
-async function waitForDecision(sid, kind, ms = 60000) {
-  const until = Date.now() + ms;
-  for (;;) {
-    const r = await api('GET', '/api/events?sid=' + encodeURIComponent(sid) + '&since=0');
-    const ev = JSON.stringify((r.json && r.json.lines) || []);
-    if (ev.includes('"kind":"' + kind + '"')) return ev;
-    if (Date.now() > until) return ev;
-    await new Promise((res) => setTimeout(res, 500));
-  }
-}
-
-/** 等链驱动跑完：节点在**自己的子会话**里跑，父会话的交付是异步产生的。 */
-async function waitForDelivery(sid, ms = 90000) {
-  const until = Date.now() + ms;
-  for (;;) {
-    const ev = await eventsOf(sid);
-    if (JSON.stringify(ev).includes('delivery')) return ev;
-    if (Date.now() > until) return ev;
-    await new Promise((r) => setTimeout(r, 500));
-  }
-}
-
 
 /* ---------- 旅程选择（E2E_JOURNEY）：按 tests/journeys/index.js 的声明一段一段跑 ----------
  * 空 = 全跑（CI 的默认形态）。给 id 就以 deps 把前置段一起带出来——
@@ -462,13 +354,14 @@ const tiers = await api('GET', '/api/tiers');
 const hostView = ((((tiers.json || {}).tiers || {}).policies) || []).find((p) => p.decl && p.decl.id === 'host');
 FENCED = !!(hostView && hostView.available);
 if (!FENCED) {
-  // 没有可用的文件围栏 = 没有版本控制工作台：L4 的旅程（资产、协作、外部工作区）全都依赖它。
+  // 没有可用的文件围栏 = 没有版本控制工作台：L4 的旅程（单 agent、上传、外部工作区等）全都依赖它。
   // 安全模式不写本机权限项，所以这里如实跳过，而不是把整条旅程降成另一套语义再假装跑过。
   console.log('[探针] 本机围栏未授权（安全模式）：L4 需要带围栏的版本控制工作台，跳过；用 node run-tests.js --fence-live 跑完整 e2e');
-  console.log('E2E-DONE exitCode=0');
+  console.log('E2E-DONE skipped=1');
+  // 整段被环境跳过要能与成功、失败分开：退出码 20 由编排器翻成 E2E-SKIP（不算通过）。
   // 与正常收尾同一条路：先让在途 fetch / 定时器落定再退，直接 process.exit 会在 Windows 上撞 libuv 的句柄断言。
-  process.exitCode = 0;
-  setTimeout(() => process.exit(0), 250);
+  process.exitCode = 20;
+  setTimeout(() => process.exit(20), 250);
   return;
 }
 
@@ -1187,7 +1080,12 @@ assert(ld.every((x) => !String(x.line || '').includes('"type"')), '整条转录�
     assert(/^FS=ef53\b/m.test(posixOut), 'HOME 在 guest 本地 ext4 卷上（statfs f_type=EF53，不是 cifs）', posixOut.slice(0, 600));
     assert(posixOut.includes('LOCAL-OK'), '本地执行卷的 HOME 可写', posixOut.slice(0, 600));
     assert(/^DEV-TOOLS-OK$/m.test(posixOut), 'C/C++ 与常用开发工具齐（gdb/pkg-config/cmake/ninja/autoconf/automake/patch/zip/unzip/git）', posixOut.slice(0, 600));
-    assert(/^Version 7\.1\.2$/m.test(posixOut), 'guest 内 tsc 7.1.2 可执行', posixOut.slice(0, 600));
+    const tsVersion = guestTypescriptVersion();
+    assert(
+      new RegExp('^Version ' + tsVersion.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'm').test(posixOut),
+      'guest 内 tsc ' + tsVersion + ' 可执行',
+      posixOut.slice(0, 600),
+    );
     assert(/^GNU Make /m.test(posixOut) && /^gcc \(/m.test(posixOut), 'guest 内 make 与 gcc 可执行', posixOut.slice(0, 600));
 
     const saidVmEp = await act(nameVm, 'send_message', { text: '虚拟机档端点' });

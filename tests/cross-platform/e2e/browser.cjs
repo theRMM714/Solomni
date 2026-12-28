@@ -1,6 +1,7 @@
 // 浏览器 E2E（L4，由 orchestrator.js 用 E2E_DRIVER=browser.cjs 调起）：
 // 复用同一套夹具 / 假供应商 / 端口，只把驱动换成真实浏览器里的关键旅程。
-// 判据是可见行为：建会话、流式回复、设置保存、存储回收、上传。
+// 判据是可见行为：建工作区与建会话、消息回复、设置保存、存储回收、上传；
+// 工具裁决卡提交与增量流式渲染不在本旅程覆盖内（缺口见 tests/gaps.yaml）。
 const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
@@ -269,7 +270,7 @@ async function saveArtifacts(context, page, stamp) {
     const nextFocus = await page.evaluate(() => { const a = document.activeElement; const s = getComputedStyle(a); return { id: a && a.id, visible: !!(a && a.matches(':focus-visible')), outline: s.outlineStyle, width: parseFloat(s.outlineWidth) }; });
     assert(nextFocus.id === "btn-upload" && nextFocus.visible && nextFocus.outline === "solid" && nextFocus.width >= 2, "输入框之后 Tab 到卡内上传按钮，焦点轮廓可见", JSON.stringify(nextFocus));
 
-    // ③ 发送并看到流式回复（假供应商先调工具、拿到结果后收尾）
+    // ③ 发送并看到回复（假供应商对这句直接回纯文本「收到」，不调工具；这里只断言最终文本可见）
     await page.fill("#input", "你好，先说一句");
     await page.click("#btn-send");
     await page.locator("#stream .turn-text").getByText("收到", { exact: false }).first().waitFor({ timeout: 30000 });

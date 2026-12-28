@@ -1,4 +1,4 @@
-// 一次性 e2e 假供应商：按提示词内容决定回哪种信封（shell + filetools / 外部工具 / 讨论 / 回报 / 推荐 / 代拟 / 验收 / 回环中继对照）。
+// 一次性 e2e 假供应商：按请求内容决定回手写信封、原生工具调用还是纯文本（shell + filetools / 三语言真模块 / MCP 工具箱 / 代理 / 虚拟机档 / 回环中继对照 / 补丁）。
 // 路径模型：核心会把"真实根目录"渲染进系统提示词，所以这里**从提示词里解析出根**再用（不在夹具里写死机器路径）。
 // 支持流式（j.stream）与非流式。
 const http = require('http');
@@ -6,10 +6,6 @@ const http = require('http');
 const SHA_SOLOMNI = require('crypto').createHash('sha256').update('solomni').digest('hex');
 /** 供应商这一侧看到的最后一条请求的消息形状：驱动据此断言"发回去的历史是不是协议形状"。 */
 let lastSeen = null;
-/** 返工会话里验收被调用的次数（第一次 fail，之后 pass）。 */
-// 返工会话的"第一次验收"按**这一次方案**记（方案文本带 #序号）：驱动重试/多次调用都不会把它用掉。
-const reworkSeen = new Set();
-let planSeq = 0;
 // 端口可指定：本机可能残留上一次跑的假供应商占着固定端口，新进程起不来而驱动仍打到旧的。
 const PORT = Number(process.env.E2E_MOCK_PORT || 8397);
 /** 回环中继对照组的命中账：按驱动给的标记计数，陈旧标记不算本次命中（驱动读 /__relay 对账）。 */
@@ -122,101 +118,6 @@ http.createServer((req, res) => {
         { id: 'call_a', type: 'function', function: { name: 'shell', arguments: JSON.stringify({ command: "solomni filetools write native-a.txt --content '第一个' --json", timeout_secs: 30 }) } },
         { id: 'call_b', type: 'function', function: { name: 'shell', arguments: JSON.stringify({ command: "solomni filetools write native-b.txt --content '第二个' --json", timeout_secs: 30 }) } },
       ];
-    } else if (user.includes('单 agent（')) {
-      // 一次性推荐（单 agent 模式）与代拟共用 `slate` 协议；两者只差编排模式那一段。
-      content = env('slate', { picks: [{ agent: '双子', why: '它正合适' }] });
-    } else if (user.includes('协作（若干')) {
-      // 代拟（协作模式）：复用项 + 组装项各一条。
-      content = env('slate', {
-        picks: [
-          { agent: '单兵', why: '单人够用' },
-          { name: '新助手', modules: ['research'], model: 'm1', why: '补上调研' },
-        ],
-      });
-    } else if (user.includes('== 在等用户定的事 ==')) {
-      // 用户对裁决的回应：判他的意图明确了吗（假供应商一律判"明确"，让流程能收尾）。
-      content = env('verdict', { clear: true, why: '他说得很明确，照他说的开工。' });
-    } else if (user.includes('== 讨论至今 ==')) {
-      // 讨论轮次的信封按**会话里已经出现的行**路由——状态机验收要按内容构造各种走向。
-      // 判据只用转录里的事实（说话人标签 / 轮次标记 / 任务原话），不改产品行为。
-      // 判断"这条请求属于哪个 agent"：系统提示词里带该 agent 的全部模块 system，用模块名认。
-      // 哪个 agent 在说话：系统提示词里带该 agent 全部模块的 system，用模块特征认（甲=摘要，乙=核对）。
-      // 认甲用**模块 id**（系统提示里带模块根目录那行），不要用描述性词：
-      // reviewer 的 system 里也有"摘要"（它负责核对摘要），而工具说明里会出现"压缩"之类的通用词——
-      // 拿它们当判据都会把乙也认成甲（退场场景于是两人都撤、名单空了）。
-      const isJia = sys.includes('summarizer');
-      // 到第几轮了：转录里 [轮次 N] 的条数（step 每轮开头推一条）。
-      const stepNo = (user.match(/\[轮次 (\d+)\]/g) || []).length;
-      const say = (t) => JSON.stringify({ type: 'say', text: t });
-      const agree = () => JSON.stringify({ type: 'agree', text: '同意' });
-      if (user.includes('上限')) {
-        // 谁都不 agree：一路 say 到轮次上限（MAX_ROUNDS=6）。
-        content = say('再议一轮');
-      } else if (user.includes('退场')) {
-        // 甲在第一轮 step 退场；此后它不该再被询问（再被问到 = leave 不可逆被破坏）。
-        content = isJia && stepNo <= 1 ? JSON.stringify({ type: 'leave', text: '我撤了' }) : agree();
-      } else if (user.includes('提问')) {
-        // 甲在第一步请教用户；回答之后（stepNo >= 2）直接同意，让这一段收敛。
-        // 不写"等你定"：用户已经答了，继续不收敛会把这一段拖到轮次上限。
-        content = isJia && stepNo <= 1 ? JSON.stringify({ type: 'ask', text: '用哪个方案？' }) : agree();
-      } else if (user.includes('不收敛')) {
-        // 首轮：甲说、乙同意 → 有人同意但没全票，不该收敛；次轮甲也同意才收敛。
-        content = isJia ? (stepNo <= 1 ? say('我还有意见') : agree()) : agree();
-      } else {
-        content = agree();
-      }
-    } else if (user.includes('讨论全文：')) {
-      // 讨论收敛后，核心代理把它写成**需求**（讨论段的产物 = 执行段的需求）。
-      // 夹具从成员发言里取出任务原话带过去：后面的走向判定（如「返工：第一次验收不过」）才看得见——
-      // 拿不到任务原话，执行段就只会拿到一句泛泛的总结，返工场景会被判成一次通过。
-      const m = user.match(/我建议直接动手｜([^\n]+)/);
-      content = '结论：' + (m ? m[1].trim() : '把事做完') + '；做完写清结果。';
-    } else if (user.includes('== 用户需求 ==')) {
-      // 把任务原话带进首轮发言：后续轮次的 step 提示**只带转录、不带任务**，
-      // 夹具要按会话构造走向，就得让关键字留在转录里（只用转录事实，不改产品行为）。
-      const task = (user.split('== 用户需求 ==')[1] || '').trim().split('\n')[0].trim();
-      content = JSON.stringify({ type: 'say', text: '我建议直接动手｜' + task });
-    } else if (user.includes('== 你的任务 ==')) {
-      // 回报本身也是一次工具调用：核心回灌结果后会再问一次，那一次用**纯正文**收尾（无信封 = 这一轮到此为止）。
-      content = sawToolResult
-        ? '回报已经交了。'
-        : env('submit_report', { summary: '做完了', changes: '无外部影响', open: '' });
-    } else if (user.includes('产出：')) {
-      // **节点级验收**：逐节点判"够不够当前目标"。夹具一律判过（要验不通过另设场景）。
-      content = env('node_verdict', {
-        // 节点序号由核心按阶段派生（n1-1）；判定必须落到这些 id 上。
-        verdicts: [{ node: 'n1-1', ok: true, note: '够用' }],
-        advice: '我建议放行：产出够用。',
-      });
-    } else if (user.includes('== 方案 ==')) {
-      // 返工会话：第一次验收给 fail（定向返工），之后给 pass——用来验"fail → 返工 → 重验 → 交付"闭环。
-      // 只认**带序号的返工方案**（只有"返工场景"有）：不能拿"提示词里出现返工"当判据——
-      // 工具说明里就写着"返工建议"，凡核心请求都会带上它（这是本夹具自己踩过的坑）。
-      const stamp = (user.match(/方案：返工一次 #(\d+)/) || [])[1];
-      if (stamp && !reworkSeen.has(stamp)) {
-        reworkSeen.add(stamp);
-        // 第一次验收没过，并**指名**要返工的节点 id（结构化字段，不是人名）。
-        content = env('checklist', {
-          items: [{ item: '方案条目', status: 'fail', evidence: '回报', reason: '还差一步', rework: 'n1-1' }],
-        });
-      } else {
-        content = env('checklist', { items: [{ item: '方案条目', status: 'pass', evidence: '回报' }] });
-      }
-    } else if (user.includes('== 讨论转录 ==')) {
-      // 按**用户提示词里的标记**路由，不按工具说明里的措辞：成员与核心的系统提示都会列工具说明，
-      // 拿"逐节点核对/总结讨论"这类词当判据会把别的请求也认成核心操作（工具总表一加工具就撞）。
-      // 核心整理的回执是**结构化任务链**（plan + nodes）：形状见 prompts/ops/planning.yaml。
-  // 负责人要取**提示词里给的名单**（退场场景下甲已不在名单里，写死甲会被自洽门禁如实挡下）。
-  const ulines = user.split('\n');
-  const ridx = ulines.findIndex((l) => l.includes('名单'));
-  const rosterLine = ridx >= 0 ? (ulines[ridx + 1] || '').trim() : '';
-  const who = rosterLine.split('、').map((s) => s.trim()).filter(Boolean)[0] || '甲';
-
-  // 判据取**任务原文**（"返工：第一次验收不过"）：只写"返工"会连云工具相那条场景的整理提示词也命中，
-  // 于是它被派了个"方案：返工一次"、总验收必然 fail → 那条场景白等一次暂停（曾白等 90 秒）。
-  content = user.includes('返工：第一次验收不过')
-    ? env('plan', { plan: '方案：返工一次 #' + (++planSeq), advice: '我建议批准：返工一次就能过。', nodes: [{ id: 'n1', title: '返工一次', objective: '把事重做一遍', assignee: who, deps: [] }] })
-    : env('plan', { plan: '方案：一次把事情做完', advice: '我建议现在开工：三件产物都能一次做完。', nodes: [{ id: 'n1', title: '做完', objective: '把事做完', assignee: who, deps: [] }] });
     } else if (sys.includes('harvest') && allUser.includes('真工具链路')) {
       // 真工具链路：按**整段对话里**已经收到的工具结果条数决定下一个调用（真进程、真三语言模块）。
       // 当前模型：首次 work_add 把 main 检出进沙箱并暂存资料；产物写沙箱，经 work_add 暂存、work_commit 记进会话分支，再 work_push 发布。
