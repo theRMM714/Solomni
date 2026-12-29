@@ -707,6 +707,144 @@ fn config_show(ctx: &dyn CliCommandHost, module: Option<String>, json: bool) -> 
     0
 }
 
+/// 目的：会话树命令：只读显示一条会话所在整棵会话树的人读行或原始 JSON。
+/// 参数：`args.session` = 任意会话 id；`json` = 打 `session_tree` 的原始结构。
+pub(super) fn session_tree_cmd(
+    ctx: &dyn CliCommandHost,
+    args: &Value,
+    json: bool,
+    usage: &str,
+) -> i32 {
+    let Some(sid) = text(args, "session") else {
+        ctx.emit_line(&format!("[用法] {}", usage));
+        return 2;
+    };
+    run_read_session_action(
+        ctx,
+        "session_tree",
+        json!({ "session": sid }),
+        json,
+        session_tree_lines,
+    )
+}
+
+/// 目的：主会话清单命令：只读列出所有顶层会话的人读行或原始 JSON。
+pub(super) fn session_list_cmd(ctx: &dyn CliCommandHost, json: bool) -> i32 {
+    run_read_session_action(ctx, "session_list", json!({}), json, session_list_lines)
+}
+
+/// 目的：跑一次只读会话动作并按 `--json` 或人读行输出；返回进程退出码。
+fn run_read_session_action(
+    ctx: &dyn CliCommandHost,
+    id: &str,
+    args: Value,
+    json: bool,
+    lines: fn(&Value) -> Vec<String>,
+) -> i32 {
+    match ctx.action_commands().execute(CommandCall {
+        id: id.to_string(),
+        args,
+        caller: Caller::User,
+        out: Output::Final,
+    }) {
+        Ok(CommandResult::Done(v)) => {
+            if json {
+                ctx.emit_line(&serde_json::to_string_pretty(&v).unwrap_or_default());
+            } else {
+                for line in lines(&v) {
+                    ctx.emit_line(&line);
+                }
+            }
+            0
+        }
+        Ok(_) => {
+            ctx.emit_line("[完成]");
+            0
+        }
+        Err(e) => {
+            ctx.emit_line(&format!("[错误] {}", e));
+            1
+        }
+    }
+}
+
+/// 目的：运行态的人读说法：正在生成优先，否则按持久运行态。
+fn session_state_text(run: &str, running: bool) -> &'static str {
+    if running {
+        return "运行中";
+    }
+    match run {
+        "stopped" => "已停止",
+        "archived" => "已归档",
+        "active" => "空闲",
+        _ => "未知",
+    }
+}
+
+/// 目的：`session_tree` 回执的人读行：父在前、子缩进；目标会话加标记。
+fn session_tree_lines(v: &Value) -> Vec<String> {
+    let root = v.get("root").and_then(Value::as_str).unwrap_or("");
+    let focus = v.get("session").and_then(Value::as_str).unwrap_or("");
+    let rows = v
+        .get("sessions")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut out = vec![format!("[会话树] {}（{} 个会话）", root, rows.len())];
+    let mut depths: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for row in rows {
+        let sid = row.get("session").and_then(Value::as_str).unwrap_or("");
+        let parent = row.get("parent").and_then(Value::as_str);
+        let depth = parent
+            .and_then(|p| depths.get(p).copied())
+            .map(|d| d + 1)
+            .unwrap_or(0);
+        depths.insert(sid.to_string(), depth);
+        let agent = row.get("agent").and_then(Value::as_str).unwrap_or("");
+        let run = row.get("run").and_then(Value::as_str).unwrap_or("");
+        let running = row.get("running").and_then(Value::as_bool).unwrap_or(false);
+        let mark = if sid == focus { "  ← 当前" } else { "" };
+        out.push(format!(
+            "{}{}  [{}]  {}{}",
+            "  ".repeat(depth),
+            sid,
+            agent,
+            session_state_text(run, running),
+            mark
+        ));
+    }
+    out
+}
+
+/// 目的：`session_list` 回执的人读行：会话 id、agent、工作区与运行态。
+fn session_list_lines(v: &Value) -> Vec<String> {
+    let rows = v
+        .get("sessions")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if rows.is_empty() {
+        return vec!["（没有主会话）".to_string()];
+    }
+    let mut out = vec![format!("[主会话] {} 个", rows.len())];
+    for row in rows {
+        let sid = row.get("session").and_then(Value::as_str).unwrap_or("");
+        let agent = row.get("agent").and_then(Value::as_str).unwrap_or("");
+        let workspace = row.get("workspace").and_then(Value::as_str).unwrap_or("");
+        let workspace = if workspace.is_empty() { "-" } else { workspace };
+        let run = row.get("run").and_then(Value::as_str).unwrap_or("");
+        let running = row.get("running").and_then(Value::as_bool).unwrap_or(false);
+        out.push(format!(
+            "  {}  [{}]  {}  {}",
+            sid,
+            agent,
+            workspace,
+            session_state_text(run, running)
+        ));
+    }
+    out
+}
+
 /// 目的：工作区命令：列清单 / 显式创建（可绑外部根）/ 显式删除。
 /// 约束：工作区的删除只有显式入口——这条命令与动作 `delete_workspace`；删会话不回收工作区。
 pub(super) fn workspace_cmd(
@@ -910,6 +1048,18 @@ where
     registry.bind(
         "session_create",
         |ctx: &C, _aux: &A, op: &Op, args: &Value| cli_action_handler(ctx, op, args),
+    )?;
+    registry.bind(
+        "session_tree",
+        |ctx: &C, _aux: &A, op: &Op, args: &Value| {
+            Outcome::Done(session_tree_cmd(ctx, args, ctx.json_output(), &usage(op)))
+        },
+    )?;
+    registry.bind(
+        "session_list",
+        |ctx: &C, _aux: &A, _op: &Op, _args: &Value| {
+            Outcome::Done(session_list_cmd(ctx, ctx.json_output()))
+        },
     )?;
     registry.bind("diagnose", |ctx: &C, _aux: &A, op: &Op, args: &Value| {
         Outcome::Done(diagnose_cmd(ctx, args, ctx.json_output(), &usage(op)))

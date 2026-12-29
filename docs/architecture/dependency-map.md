@@ -91,7 +91,7 @@ flowchart RL
 | mechanism · 状态与机制 | `turn_state` | `workspace` | 1 |
 | mechanism · 状态与机制 | `vm` | `i18n` | 1 |
 | mechanism · 状态与机制 | `vm` | `vmstore` | 1 |
-| usecase · 用例 | `runtime` | `session_ops` | 24 |
+| usecase · 用例 | `runtime` | `session_ops` | 26 |
 | usecase · 用例 | `runtime` | `turn` | 20 |
 | usecase · 用例 | `turn` | `conversation` | 10 |
 | usecase · 用例 | `session_ops` | `conversation` | 9 |

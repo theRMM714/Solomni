@@ -123,7 +123,7 @@ $ start.bat                 # Windows（或 node start.js）；macOS/Linux 用 .
 > solomni session create   # 人类：选内置标准预设
 > solomni session create   # 人类：内联临时 agent（agents 参数）
 ```
-- CLI 按资源归位：`agent create|list|show|remove`（`create` 可用 `--tools` 声明完整系统工具清单）、provider、model、module、`session create`（选 agent）。
+- CLI 按资源归位：`agent create|list|show|remove`（`create` 可用 `--tools` 声明完整系统工具清单）、provider、model、module、`session create`（选 agent）、`session tree`（看某会话所在整棵树）、`session list`（列顶层会话）；后两条只给人，不进入 agent 工具面。
 - 人类 `session_create` 与 agent `create_session` 是同一用例的两种声明表面；后者只收内联临时 agent，且只能以自己会话的权限、执行环境、工作区、工作树与约定文档创建子会话（锚：`src/units/business/session_ops/commands.yaml`）。
 
 ### 代理（`proxy`）：带会话工具的普通 agent

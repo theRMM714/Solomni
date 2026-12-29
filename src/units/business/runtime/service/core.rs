@@ -764,6 +764,21 @@ impl Core {
             .session_views(&self.turn, self.registry.as_ref(), history)
     }
 
+    /// 目的：薄转发到 `work` 的会话树只读投影（给定会话所在树）。
+    pub fn session_tree(
+        &self,
+        sid: &str,
+    ) -> Result<crate::units::business::session_ops::api::SessionTreeView, String> {
+        self.session_ops.session_tree(&self.turn, sid)
+    }
+
+    /// 目的：薄转发到 `work` 的主会话只读清单。
+    pub fn session_list(
+        &self,
+    ) -> Result<crate::units::business::session_ops::api::SessionListView, String> {
+        self.session_ops.session_list(&self.turn)
+    }
+
     /// 目的：薄转发到 `work` 的同名方法（runtime 只做应用编排）。
     pub fn session_exists(&self, name: &str) -> bool {
         self.session_ops.session_exists(&self.turn, name)

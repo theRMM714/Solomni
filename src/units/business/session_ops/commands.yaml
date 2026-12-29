@@ -61,6 +61,46 @@ commands:
     - session
     - create
     visibility: user
+  - name: session_tree
+    brief: 只读显示一个会话所在的整棵会话树（父子关系、会话 id、agent 名与运行态）
+    desc: |
+      给一个会话 id，解析到它所在的工作根，按树序列出整棵会话树：父在前、子在后，
+      每行给会话 id、父会话、agent 名与运行态（含此刻是否在生成），目标会话在 JSON 里单独标出。
+      只读，不含转录正文；不跨树。只给人用，不进入 agent 工具面。
+    group: session
+    phase: core
+    executor: core
+    boundary: in_process
+    runtime: services
+    human: true
+    agent: false
+    params:
+      session:
+        type: string
+        required: true
+        non_empty: true
+        positional: 1
+        desc: 会话 id（顶层或任意子会话；树按它所在的工作根取）
+    visibility: user
+    cli:
+    - session
+    - tree
+  - name: session_list
+    brief: 只读列出所有主（顶层）会话的 id、agent 名、工作区与运行态
+    desc: |
+      只读列出所有工作区里的主会话（顶层会话，不含子会话）：会话 id（即工作名/目录名）、
+      根 agent 名、工作区 id 与运行态（含此刻是否在生成）。只给人用，不进入 agent 工具面。
+    group: session
+    phase: core
+    executor: core
+    boundary: in_process
+    runtime: services
+    human: true
+    agent: false
+    visibility: user
+    cli:
+    - session
+    - list
   - name: create_session
     brief: 在当前会话下内联一个标准预设临时 agent（可带模块）建子会话，并立即开工。
     desc: |
@@ -95,6 +135,21 @@ commands:
         type: string
         desc: 工作名；省略 = 由核心按父会话 + agent 名派生
     visibility: internal
+    cli: []
+  - name: list_sessions
+    brief: 只读列出当前会话树的全部会话：父子关系、会话 id 与 agent 名
+    desc: |
+      只读列出调用者所在的那棵会话树（沿父会话到工作根，含全部后代）：按树序（父在前、子在后）
+      逐行给会话 id、父会话 id、agent 名、运行态与此刻是否在生成；不回转录正文，不跨树。
+    group: session
+    phase: core
+    executor: core
+    boundary: in_process
+    runtime: services
+    human: false
+    agent: true
+    parallel: true
+    visibility: user
     cli: []
   - name: diagnose
     group: session

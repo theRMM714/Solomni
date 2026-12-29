@@ -522,6 +522,53 @@ pub trait WorkOps: Send + Sync {
     ) -> Result<crate::units::business::versions::api::DiffReport, String>;
 }
 
+/// 目的：会话树的一行（只读投影；不含转录正文）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SessionTreeRow {
+    /// 目的：会话 id（即工作名/落盘目录名）。
+    pub session: String,
+    /// 目的：父会话 id；None = 这棵树的顶层。
+    pub parent: Option<String>,
+    /// 目的：根 agent 名（与历史列表同一口径）。
+    pub agent: String,
+    /// 目的：持久运行态（active / stopped / archived）。
+    pub run: String,
+    /// 目的：此刻是否在生成。
+    pub running: bool,
+}
+
+/// 目的：一棵会话树的只读视图（给人类 CLI 与 agent 会话工具共用）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SessionTreeView {
+    /// 目的：工作根（顶层会话名）：整棵树只有一个 work/。
+    pub root: String,
+    /// 目的：请求树时指定的会话 id（目标 / 调用者自己）。
+    pub session: String,
+    /// 目的：树序平铺行（父在前、子在后）。
+    pub sessions: Vec<SessionTreeRow>,
+}
+
+/// 目的：主（顶层）会话清单的一行（只读投影）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SessionListRow {
+    /// 目的：会话 id（即工作名/落盘目录名）。
+    pub session: String,
+    /// 目的：根 agent 名。
+    pub agent: String,
+    /// 目的：所在工作区 id。
+    pub workspace: String,
+    /// 目的：持久运行态（active / stopped / archived）。
+    pub run: String,
+    /// 目的：此刻是否在生成。
+    pub running: bool,
+}
+
+/// 目的：全部主（顶层）会话的只读清单。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SessionListView {
+    pub sessions: Vec<SessionListRow>,
+}
+
 /// 目的：工作的入站契约：建工作、会话配置与编辑、文件与提交历史，以及运行报告与核心推荐。
 ///   呈现层按屏幕只取这一面；启用 / 改需求 / 回档 / 停止在 `runtime::api::RuntimeOps`。
 pub trait SessionOps: Send + Sync {

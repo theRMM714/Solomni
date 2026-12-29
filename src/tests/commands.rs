@@ -920,3 +920,45 @@ fn solomni_mini_local_cli_is_derived_from_command_declarations() {
     );
     assert!(!local.iter().any(|c| c.name == "create_session"));
 }
+
+/// 目的：会话树/主会话清单只给人；agent 侧只有本树范围的 list_sessions。
+#[test]
+fn session_tree_and_list_surfaces_are_split() {
+    let book = book();
+    let find = |id: &str| {
+        book.commands()
+            .iter()
+            .find(|c| c.name == id)
+            .unwrap_or_else(|| panic!("命令簿缺 {id}"))
+    };
+    let tree = find("session_tree");
+    assert!(tree.human && !tree.agent, "session tree 只给人");
+    assert_eq!(tree.cli, vec!["session".to_string(), "tree".to_string()]);
+    let list = find("session_list");
+    assert!(list.human && !list.agent, "session list 只给人");
+    assert_eq!(list.cli, vec!["session".to_string(), "list".to_string()]);
+    let agent = find("list_sessions");
+    assert!(agent.agent && !agent.human, "list_sessions 是 agent 工具");
+    assert!(agent.parallel, "只读工具可并发");
+    let tools = book.agent_tool_ids();
+    assert!(
+        !tools
+            .iter()
+            .any(|id| id == "session_list" || id == "session_tree"),
+        "人命令不能进 agent 工具目录"
+    );
+    assert!(tools.iter().any(|id| id == "list_sessions"));
+    assert!(!book.toolbook().contains_key("session_list"));
+    assert!(!book.toolbook().contains_key("session_tree"));
+    let presets = crate::tests::doubles::test_presets();
+    let proxy = presets
+        .presets
+        .iter()
+        .find(|p| p.id == "proxy")
+        .expect("proxy 预设");
+    assert!(
+        proxy.tools.iter().any(|t| t == "list_sessions"),
+        "proxy 预设带 list_sessions：{:?}",
+        proxy.tools
+    );
+}

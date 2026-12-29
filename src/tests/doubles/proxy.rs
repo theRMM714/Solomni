@@ -166,6 +166,8 @@ impl ProxyHost for FakeProxyHost {
         Ok(dproxy::Snapshot {
             session: session.to_string(),
             state: "running".to_string(),
+            agent: "a".to_string(),
+            parent: Some("main".to_string()),
             pending: None,
             artifacts: None,
             artifacts_total: None,

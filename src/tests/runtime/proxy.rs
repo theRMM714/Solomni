@@ -287,6 +287,8 @@ pub(crate) fn observe_reports_no_message_bodies() {
     assert!(out.ok, "{}", out.output);
     let v: serde_json::Value = serde_json::from_str(&out.output).expect("回执是 JSON");
     assert_eq!(v["message_count"], 2, "{}", out.output);
+    assert_eq!(v["agent"], "a", "观察回执要带 agent 名：{}", out.output);
+    assert_eq!(v["parent"], "main", "观察回执要带父会话：{}", out.output);
     assert!(
         !out.output.contains("e1") && !out.output.contains("e2"),
         "观察不得回消息正文（正文走倒查）：{}",
@@ -1090,5 +1092,61 @@ pub(crate) fn proxy_creation_rejects_explicit_online_when_the_policy_cannot_reac
     assert!(
         faces.history.open("w-online").is_err(),
         "拒绝后不能留下会话"
+    );
+}
+
+/// 目的：observe_session 回执带上这条会话的 agent 名与父会话；仍不含消息正文。
+#[test]
+pub(crate) fn observe_reports_agent_and_parent_without_transcript() {
+    let (handle, _faces) = super::super::ops_with(vec![module_of("m1")], vec![]);
+    let proxy = handle
+        .call(|core| core.create_proxy("p-observe", 1))
+        .expect("建代理");
+    let child = handle
+        .call({
+            let proxy = proxy.clone();
+            move |core| {
+                let spec = d::NewSession {
+                    context_docs: None,
+                    agent: None,
+                    tools: None,
+                    agents: vec![AgentMeta {
+                        name: "a".to_string(),
+                        transient: true,
+                        modules: vec!["m1".to_string()],
+                        model: None,
+                        chara: String::new(),
+                    }],
+                    task: "做事".to_string(),
+                    request_id: "r-observe".to_string(),
+                    name: None,
+                    sandbox: None,
+                    parent: Some(proxy),
+                    permission: None,
+                    workspace: None,
+                    root: None,
+                    worktree: true,
+                };
+                Ok(core.create_session(&spec)?.0.session)
+            }
+        })
+        .expect("建子会话");
+    let child_view = handle
+        .call({
+            let child = child.clone();
+            move |core| core.proxy_observe(&child, d::ObserveView::Status, None)
+        })
+        .expect("观察子会话");
+    assert_eq!(child_view.agent, "a");
+    assert_eq!(child_view.parent.as_deref(), Some("p-observe"));
+    let root_view = handle
+        .call(|core| core.proxy_observe("p-observe", d::ObserveView::Status, None))
+        .expect("观察根会话");
+    assert_eq!(root_view.agent, "proxy");
+    assert_eq!(root_view.parent, None);
+    let value = serde_json::to_value(&child_view).expect("回执可序列化");
+    assert!(
+        value.get("messages").is_none() && value.get("message_count").is_some(),
+        "观察只回元信息，不回正文：{value}"
     );
 }

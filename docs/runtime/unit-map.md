@@ -16,7 +16,7 @@
 | --- | --- |
 | `src/units/business/runtime.rs` | 单元入口与公开面 |
 | `src/units/business/runtime/api.rs` | 入站契约：`RuntimeOps`（启用 / 改需求 / 停止）、`CommandOps`（命令目录与分发）、`LogOps` 与动作词汇（`Caller` / `CommandCall` / `ActionView` / `CommandResult`）；另有内核词汇 `i18n` / `Note` / `Severity` 的转出（呈现层因此不必依赖 kernel）；`CliActionHost` / `cli_action_handler` 是未专门注册的 `human` / `agent` / `engine` 表面命令共用的 CLI 动作 handler（呈现层只适配命令面、语言与输出 sink），`action_and_print` / `print_receipt` 从 runtime 单元统一给出回执判断；别处单元的形状不再经这里转出 |
-| `src/units/business/runtime/cli_commands.rs` | CLI 一次性命令的 runtime handler：`CliCommandHost` 把呈现层的 Faces 收窄为所需入站面；diagnose / explain / prompts / secret / resident / config / workspace 等 handler 与 `register_command_handlers`；以及 `register_action_handlers`（把所有 `human` / `agent` / `engine` 表面且无专门 handler 的命令接 `cli_action_handler`） |
+| `src/units/business/runtime/cli_commands.rs` | CLI 一次性命令的 runtime handler：`CliCommandHost` 把呈现层的 Faces 收窄为所需入站面；diagnose / explain / prompts / secret / resident / config / workspace / session tree / session list 等 handler 与 `register_command_handlers`；以及 `register_action_handlers`（把所有 `human` / `agent` / `engine` 表面且无专门 handler 的命令接 `cli_action_handler`） |
 | `src/units/business/runtime/cli_registry.rs` | 登记处资源的 CLI 一次性命令 flow：provider / agent / model / core 的列、看、写与动作面调用 |
 | `src/units/business/runtime/cli_packages.rs` | 运行包管理的一次性 CLI handler：`runtime list` / `install` / `remove` 的预览、`--yes` 与 JSON/人读回执 |
 | `src/units/business/runtime/service.rs` | 子模块声明与共用 import（各单元 `api` 的类型、压缩工厂、动作词汇）；不含任何用例身体 |
@@ -30,7 +30,7 @@
 | `src/units/business/runtime/service/bridge.rs` | 代理工具的队列桥 `ProxyBridge`（实现 `proxy` 的 `ProxyHost`）、`Core` 的 `proxy_*` 视图族与 `inject_proxy_handler` |
 | `src/units/business/runtime/service/action.rs` | 命令分发主干：`base64_decode`、`authorize_action` / `audit_action` / `execute_action` 的分派与 `CommandOps` 实现，以及建会话载荷的核心两步（`prepare_session` / `commit_session`）、工作区台账臂（`rename_workspace` / `rebind_workspace_root` / `reveal_workspace_root`） |
 | `src/units/business/runtime/service/action/local_cli.rs` | 产品本地 CLI 命令的 CommandOps 适配：`filetools_*` 与 `work_cli_*` 的 Role 守卫、单元 api 调用与回执形状 |
-| `src/units/business/runtime/service/action/session.rs` | 建会话与控会话动作：`create_session_call` / `control_session_call` / `build_new_session` |
+| `src/units/business/runtime/service/action/session.rs` | 建会话、控会话与只读视图动作：`create_session_call` / `control_session_call` / `build_new_session` / `read_session_view_action`（`session_tree` / `session_list` / `list_sessions`） |
 | `src/units/business/runtime/service/action/module.rs` | 模块工具动作：可用性判定、授权、清单解析与执行（`run_module_action`） |
 | `src/units/business/runtime/service/action/registry.rs` | 登记处动作与设置：`execute_registry` / `apply_settings` / `probe_json`，以及探测回包的纯逻辑 `probe_view` 与其单测 |
 | `src/units/business/runtime/service/env.rs` | guest 诊断的编排：`prepare_guest_diagnose` 定位会话的 guest 租约并交接给调用方线程（诊断本身在 `vm` 的 `GuestDiagnose`） |
